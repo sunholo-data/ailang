@@ -305,10 +305,12 @@ the dequantized multimodal tensors and processor config back into the fused dire
 `ollama create` restores vision (for scanned PDFs/tables in `ailang-parse` / `eparse` and WASM/UI
 screenshot debugging) with zero retraining.
 
-**Checked 2026-11-28:** after the splice `ollama show` lists vision and audio again. Listed is not the
-same as working. On the first image (red left half, blue right half) the untrained model answered
-correctly and the fine-tune named the two sides the wrong way round. Until a wider image check passes,
-treat the fine-tune's vision as unverified.
+**Checked 2026-11-28: the splice does not restore working vision.** After it, `ollama show` lists
+vision and audio again, and every tensor has the right name and shape. On 12 simple test images the
+untrained model answers 12 of 12 and the re-fused fine-tune 2 of 12, naming colours that are not in
+the picture. A capability flag and a shape check say the parts are present. Only showing the model
+an image says whether it can see. Whether the fault is the splice or the adapter is still open
+([pilot-5 log](./pilot-5.md#log)).
 
 ## 23. A weak model is the strictest test of your harness
 

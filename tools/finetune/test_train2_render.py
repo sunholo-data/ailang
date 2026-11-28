@@ -43,7 +43,7 @@ GEMMA4_CHAT_TEMPLATE = (
     "{%- endif -%}"
     "{%- if message.get('tool_calls') -%}"
     "{%- for tc in message['tool_calls'] -%}"
-    "{{- '<|call:' + tc['function']['name'] + '<call|>' -}}"
+    "{{- '<|call:' + tc['function']['name'] + '(' + (tc['function']['arguments'] | string) + ')<call|>' -}}"
     "{%- endfor -%}"
     "{%- endif -%}"
     "{%- if message.get('content') -%}{{- message['content'] -}}{%- endif -%}"
