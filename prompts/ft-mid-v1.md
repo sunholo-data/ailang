@@ -119,10 +119,10 @@ concat[a](list[a], list[a]) -> list[a]
 zip[a, b](list[a], list[b]) -> list[(a, b)]
 map[a, b]((a -> b), list[a]) -> list[b]
 filter[a]((a -> bool), list[a]) -> list[a]
-foldl[a, b]((b, a -> b), b, list[a]) -> b
-foldr[a, b]((a, b -> b), b, list[a]) -> b
-mapAccumL[a, b, s]((s, a -> (b, s)), s, list[a]) -> (list[b], s)
-sortBy[a]((a, a -> int), list[a]) -> list[a]
+foldl[a, b](((b, a) -> b), b, list[a]) -> b
+foldr[a, b](((a, b) -> b), b, list[a]) -> b
+mapAccumL[a, b, s](((s, a) -> (b, s)), s, list[a]) -> (list[b], s)
+sortBy[a](((a, a) -> int), list[a]) -> list[a]
 take[a](int, list[a]) -> list[a]
 range(int, int) -> list[int]
 drop[a](int, list[a]) -> list[a]
@@ -134,13 +134,13 @@ head_or[a](list[a], a) -> a
 last_or[a](list[a], a) -> a
 any[a]((a -> bool), list[a]) -> bool
 findIndex[a]((a -> bool), list[a]) -> Option[int]
-zipWith[a, b, c]((a, b -> c), list[a], list[b]) -> list[c]
+zipWith[a, b, c](((a, b) -> c), list[a], list[b]) -> list[c]
 flatMap[a, b]((a -> list[b]), list[a]) -> list[b]
 takeFlatMap[a, b](int, (a -> list[b]), list[a]) -> list[b]
 takeMap[a, b](int, (a -> b), list[a]) -> list[b]
 mapE[a, b, e]((a -> b ! {e}), list[a]) -> list[b] ! {e}
 filterE[a, e]((a -> bool ! {e}), list[a]) -> list[a] ! {e}
-foldlE[a, b, e]((b, a -> b ! {e}), b, list[a]) -> b ! {e}
+foldlE[a, b, e](((b, a) -> b ! {e}), b, list[a]) -> b ! {e}
 flatMapE[a, b, e]((a -> list[b] ! {e}), list[a]) -> list[b] ! {e}
 forEachE[a, e]((a -> () ! {e}), list[a]) -> () ! {e}
 maximumInt(list[int]) -> Option[int]
@@ -181,12 +181,12 @@ concat(list[string]) -> string
 repeat(string, int) -> string
 words(string) -> list[string]
 splitAny(string, list[string]) -> list[string]
-foldChars((a, string -> a), a, string) -> a
+foldChars(((a, string) -> a), a, string) -> a
 charAt(string, int) -> string
 charAtOpt(string, int) -> Option[string]
 charAt_or(string, int, string) -> string
 charCode(string) -> int
-foldSlices(string, string, a, (a, string -> a)) -> a
+foldSlices(string, string, a, ((a, string) -> a)) -> a
 mapSlicesJoin(string, string, (string -> string)) -> string
 replaceMany(string, list[(string, string)]) -> string
 decodeQuotedPrintable(string) -> string

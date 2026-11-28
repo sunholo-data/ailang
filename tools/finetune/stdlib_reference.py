@@ -17,11 +17,22 @@ whose path has a directory or file stem named after a held-out task is skipped a
 Each entry's program, and the rendered target (a `-- module: signature` comment line followed by
 the program), must pass `ailang check` with the pinned compiler on their own (indist_test.check:
 written to <tmp>/<module path>.ail). Functions with no verified program are listed in the report
-as still lacking an entry (the plan's second source, written by Opus, is not run here).
+as still lacking an entry.
+
+Second source (--written FILE): entries written for functions with no mined call site (the plan's
+Opus-written source), one JSON object per line with at least module, name, signature, program and
+source == "written". This script does not trust them: each is re-verified exactly as a mined entry
+is (the function is an enumerated export, the signature equals the enumerated one, the program
+imports and calls it, is at most --max-lines lines, and both program and rendered target pass the
+pinned check; the target is re-rendered here, never read from the file). Failures are dropped and
+counted by reason. Mined wins when both sources cover a function. The report then gives entries and
+yield by source and in total against N and the 70% floor.
 
   python3 -I tools/finetune/stdlib_reference.py [--desc FILE] [--out DIR] [--max-lines 40] [--workers 4]
+                                                [--written FILE]
 
-Writes DIR/reference.jsonl and DIR/reference_report.json (default DIR ~/models/finetune/data-p6).
+Writes DIR/reference.jsonl and DIR/reference_report.json (default DIR ~/models/finetune/data-p6);
+with --written both hold the merged result.
 """
 import argparse
 import collections
@@ -150,7 +161,12 @@ def calls(code, module, name):
 
 
 def target_text(entry):
-    return f"-- {entry['module']}: {entry['signature']}\n{entry['program'].strip()}\n"
+    # The docs print a multi-parameter function type as `(b, a -> b)`, which the compiler rejects
+    # when written as an annotation (it reads a tuple). A training target must not teach that form,
+    # so the comment line uses the form the compiler accepts. Imported here: build_mid_prompt
+    # imports this module.
+    from build_mid_prompt import annotation_form
+    return f"-- {entry['module']}: {annotation_form(entry['signature'])}\n{entry['program'].strip()}\n"
 
 
 def mine(funcs, recs, check, ids, max_lines=40, workers=4):
@@ -198,6 +214,72 @@ def mine(funcs, recs, check, ids, max_lines=40, workers=4):
     return entries, stats, sorted(set(heldout_skipped))
 
 
+def verify_written(funcs, written, check, max_lines=40, workers=4):
+    """Re-verify written entries with the mined rules; returns (kept, stats, dropped).
+    dropped is [{module, name, reason}] with reason one of: not_source_written, not_exported,
+    signature_mismatch, no_call, too_long, duplicate, fails_check, target_fails_check."""
+    sig = {(f["module"], f["name"]): f["signature"] for f in funcs}
+    stats, dropped, cands, seen = collections.Counter(), [], [], set()
+    stats["read"] = len(written)
+
+    def drop(e, reason):
+        stats[reason] += 1
+        dropped.append({"module": e.get("module"), "name": e.get("name"), "reason": reason})
+
+    for e in written:
+        key = (e.get("module"), e.get("name"))
+        code = (e.get("program") or "").strip()
+        if e.get("source") != "written":
+            drop(e, "not_source_written")
+        elif key not in sig:
+            drop(e, "not_exported")
+        elif e.get("signature") != sig[key]:
+            drop(e, "signature_mismatch")
+        elif not calls(code, *key):
+            drop(e, "no_call")
+        elif len(code.splitlines()) > max_lines:
+            drop(e, "too_long")
+        elif key in seen:
+            drop(e, "duplicate")
+        else:
+            seen.add(key)
+            ent = dict(e, program=code, lines=len(code.splitlines()))
+            ent["target"] = target_text(ent)
+            cands.append(ent)
+    with cf.ThreadPoolExecutor(workers) as ex:
+        res = list(ex.map(lambda e: (bool(check(e["program"])[0]), bool(check(e["target"])[0])), cands))
+    kept = []
+    for e, (prog_ok, target_ok) in zip(cands, res):
+        if not prog_ok:
+            drop(e, "fails_check")
+        elif not target_ok:
+            drop(e, "target_fails_check")
+        else:
+            kept.append(e)
+    stats["verified"] = len(kept)
+    return kept, stats, dropped
+
+
+def merge_entries(funcs, mined, written):
+    """One entry per function in enumeration order; mined wins. Returns (merged, superseded keys)."""
+    by = {(e["module"], e["name"]): e for e in written}
+    mined_keys = {(e["module"], e["name"]) for e in mined}
+    superseded = sorted(f"{m}.{n}" for (m, n) in by if (m, n) in mined_keys)
+    for e in mined:
+        by[(e["module"], e["name"])] = e
+    return [by[(f["module"], f["name"])] for f in funcs if (f["module"], f["name"]) in by], superseded
+
+
+def yield_by_source(entries, n):
+    """Entries and yield per source and in total against N and the floor."""
+    counts = collections.Counter(e["source"] for e in entries)
+    out = {s: {"entries": c, "yield": round(c / max(n, 1), 3)} for s, c in sorted(counts.items())}
+    floor_entries = int(-(-FLOOR * n // 1))
+    out["total"] = {"entries": len(entries), "yield": round(len(entries) / max(n, 1), 3), "n": n,
+                    "floor": FLOOR, "floor_entries": floor_entries, "floor_met": len(entries) >= floor_entries}
+    return out
+
+
 def report(funcs, recon, entries, stats, heldout_skipped):
     have = {(e["module"], e["name"]) for e in entries}
     per = collections.defaultdict(lambda: [0, 0])
@@ -221,15 +303,27 @@ def main(argv=None):
     ap.add_argument("--out", default=FT + "/data-p6")
     ap.add_argument("--max-lines", type=int, default=40)
     ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--written", default="", help="written entries (JSONL) to re-verify and merge; mined wins")
     a = ap.parse_args(argv)
     sys.path.insert(0, HERE)
     from indist_test import check
     funcs, recon = enumerate_functions()
     recs = [json.loads(line) for line in open(a.desc)]
     entries, stats, skipped = mine(funcs, recs, check, load_heldout(), a.max_lines, a.workers)
+    written_rep = None
+    if a.written:
+        written = [json.loads(line) for line in open(a.written) if line.strip()]
+        kept, wstats, dropped = verify_written(funcs, written, check, a.max_lines, a.workers)
+        entries, superseded = merge_entries(funcs, entries, kept)
+        wstats["superseded_by_mined"] = len(superseded)
+        written_rep = {"file": a.written, "sha256": hashlib.sha256(open(a.written, "rb").read()).hexdigest(),
+                       "stats": dict(wstats), "dropped": dropped, "superseded_by_mined": superseded}
     rep = report(funcs, recon, entries, stats, skipped)
     rep["inputs"] = {"desc": a.desc, "desc_sha256": hashlib.sha256(open(a.desc, "rb").read()).hexdigest(),
                      "compiler": AILANG, "stdlib": STD, "max_lines": a.max_lines}
+    if written_rep is not None:
+        rep["written"] = written_rep
+        rep["yield_by_source"] = yield_by_source(entries, len(funcs))
     os.makedirs(a.out, exist_ok=True)
     with open(os.path.join(a.out, "reference.jsonl"), "w") as f:
         for e in entries:
@@ -239,6 +333,9 @@ def main(argv=None):
     print(json.dumps({k: rep[k] for k in ("enumerated", "entries", "yield", "floor_entries", "floor_met", "programs_used", "stats")}))
     print("reconciliation:", json.dumps({k: v for k, v in recon.items()}))
     print("worst modules:", ", ".join(f"{m} {v['entries']}/{v['exports']}" for m, v in worst))
+    if written_rep is not None:
+        print("written:", json.dumps(written_rep["stats"]))
+        print("yield by source:", json.dumps(rep["yield_by_source"]))
 
 
 if __name__ == "__main__":

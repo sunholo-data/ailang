@@ -1162,7 +1162,7 @@
     },
     "ft-mid-v1": {
       "file": "prompts/ft-mid-v1.md",
-      "hash": "23c31d85b34eee146866b2295e375986670bca3f98992283b3ea55df0ea60bc5",
+      "hash": "e3d6cc50c9b53cfd621c3935d1015658eaa559e0a91f8af29ea02b4e373a4137",
       "description": "Fine-tune round 6: ft-compact-v1 plus pinned-stdlib signature tables for the 8 modules most imported by training programs (result, list, string, option, io, json, math, fs); 13.6KB, about 4,700 tokens; experimental, never active",
       "created": "2026-11-28",
       "tags": [

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Unit tests for the fine-tune round 6 tooling: build_mix5.py --prompt/--reference/--tokenizer,
-gate6.py and stdlib_reference.py (design_docs/planned/v1_1_0/m-finetune-round6-useful-12b.md,
+gate6.py, stdlib_reference.py (incl. --written) and build_mid_prompt.py (design_docs/planned/v1_1_0/m-finetune-round6-useful-12b.md,
 TST-FT6-03/04/05). Stdlib only: runs under python3 and the fine-tune venv alike."""
 import collections
 import contextlib
@@ -18,6 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
+import build_mid_prompt  # noqa: E402
 import build_mix5  # noqa: E402
 import gate6  # noqa: E402
 import stdlib_reference as sr  # noqa: E402
@@ -339,6 +340,155 @@ class StdlibReference(unittest.TestCase):
         ents, stats, _ = sr.mine(self.FUNCS[:1], [a, b], lambda c: (not (c.startswith("--") and "m/a" in c), ""), set(), workers=1)
         self.assertEqual(ents[0]["source_hash"], b["hash"])
         self.assertEqual(stats["target_fails_check"], 1)
+
+
+class MidPromptSignatures(unittest.TestCase):
+    """build_mid_prompt.annotation_form: printed `(b, a -> b)` becomes `((b, a) -> b)`."""
+
+    def test_annotation_form(self):
+        af = build_mid_prompt.annotation_form
+        cases = {
+            "foldl[a, b]((b, a -> b), b, list[a]) -> b": "foldl[a, b](((b, a) -> b), b, list[a]) -> b",
+            "mapAccumL[a, b, s]((s, a -> (b, s)), s, list[a]) -> (list[b], s)":
+                "mapAccumL[a, b, s](((s, a) -> (b, s)), s, list[a]) -> (list[b], s)",
+            "foldlE[a, b, e]((b, a -> b ! {e}), b, list[a]) -> b ! {e}": "foldlE[a, b, e](((b, a) -> b ! {e}), b, list[a]) -> b ! {e}",
+            # a parameter LIST that contains a function type is not itself a function type
+            "foldSlices(string, string, a, (a, string -> a)) -> a": "foldSlices(string, string, a, ((a, string) -> a)) -> a",
+            # valid as printed: one-parameter function types, tuples, records, unit
+            "map[a, b]((a -> b), list[a]) -> list[b]": "map[a, b]((a -> b), list[a]) -> list[b]",
+            "mapE[a, b, e]((a -> b ! {e}), list[a]) -> list[b] ! {e}": "mapE[a, b, e]((a -> b ! {e}), list[a]) -> list[b] ! {e}",
+            "zip[a, b](list[a], list[b]) -> list[(a, b)]": "zip[a, b](list[a], list[b]) -> list[(a, b)]",
+            "kv(string, Json) -> { key: string, value: Json }": "kv(string, Json) -> { key: string, value: Json }",
+            "jn(()) -> Json": "jn(()) -> Json",
+        }
+        for printed, want in cases.items():
+            self.assertEqual(af(printed), want, printed)
+            self.assertEqual(af(want), want, "not idempotent: " + want)
+
+    def test_probe_module(self):
+        types = {"Json": "std/json"}
+        got = build_mid_prompt.probe_module("std/list", "foldl[a, b](((b, a) -> b), b, list[a]) -> b", types)
+        self.assertIn("import std/list (foldl as target)\n", got)
+        self.assertIn("export func probe[a, b](p0: ((b, a) -> b), p1: b, p2: list[a]) -> b = target(p0, p1, p2)\n", got)
+        got = build_mid_prompt.probe_module("std/json", "getOr(Json, string, Json) -> Json", types)
+        self.assertIn("import std/json (Json)\n", got)
+        self.assertIn("export func probe(p0: Json, p1: string, p2: Json) -> Json = target(p0, p1, p2)\n", got)
+
+
+class WrittenReference(unittest.TestCase):
+    """stdlib_reference.py --written: re-verification, merge (mined wins), yield by source."""
+    FUNCS = StdlibReference.FUNCS + [{"module": "std/string", "name": "trimEnd", "signature": "trimEnd(string) -> string"}]
+
+    @staticmethod
+    def _w(module, name, sig, program, **kw):
+        return dict({"module": module, "name": name, "signature": sig, "program": program, "source": "written",
+                     "source_path": "", "source_hash": _hash(program), "writer": "w", "written_at": "2026-11-28"}, **kw)
+
+    NTH = "module w/nth\nimport std/list (nth)\nexport func f() = nth([1], 0)\n"
+    TRIM = "module w/trim\nimport std/string (trim)\nexport func f() = trim(\" a \")\n"
+
+    def test_failing_written_entry_is_dropped_and_counted(self):
+        bad = self._w("std/list", "nth", self.FUNCS[0]["signature"], self.NTH)
+        good = self._w("std/string", "trim", self.FUNCS[1]["signature"], self.TRIM)
+        checked = []
+
+        def check(code):
+            checked.append(code)
+            return ("w/nth" not in code, "")
+
+        kept, stats, dropped = sr.verify_written(self.FUNCS, [bad, good], check, workers=1)
+        self.assertEqual([(e["module"], e["name"]) for e in kept], [("std/string", "trim")])
+        self.assertEqual(stats["fails_check"], 1)
+        self.assertEqual(stats["read"], 2)
+        self.assertEqual(stats["verified"], 1)
+        self.assertEqual(dropped, [{"module": "std/list", "name": "nth", "reason": "fails_check"}])
+        # the kept target is re-rendered here and was itself checked
+        self.assertEqual(kept[0]["target"], sr.target_text(kept[0]))
+        self.assertIn(kept[0]["target"], checked)
+
+    def test_target_failure_is_dropped_too(self):
+        good = self._w("std/string", "trim", self.FUNCS[1]["signature"], self.TRIM, target="stale, ignored")
+        kept, stats, dropped = sr.verify_written(self.FUNCS, [good], lambda c: (not c.startswith("--"), ""), workers=1)
+        self.assertEqual(kept, [])
+        self.assertEqual(stats["target_fails_check"], 1)
+
+    def test_written_without_a_call_is_rejected(self):
+        ok = lambda c: (True, "")  # noqa: E731  the checker would accept it: rejection must not depend on it
+        no_ref = self._w("std/list", "nth", self.FUNCS[0]["signature"],
+                         "module w/x\nimport std/list (head)\nexport func f() = head([1])\n")
+        comment_only = self._w("std/string", "trim", self.FUNCS[1]["signature"],
+                               "module w/y\nimport std/string (trim)\n-- trim(s)\nexport func f() = 1\n")
+        prefix = self._w("std/string", "trim", self.FUNCS[1]["signature"],
+                         "module w/z\nimport std/string (trimEnd)\nexport func f() = trimEnd(\"a \")\n")
+        kept, stats, dropped = sr.verify_written(self.FUNCS, [no_ref, comment_only, prefix], ok, workers=1)
+        self.assertEqual(kept, [])
+        self.assertEqual(stats["no_call"], 3)
+        self.assertEqual({d["reason"] for d in dropped}, {"no_call"})
+
+    def test_other_rejections(self):
+        ok = lambda c: (True, "")  # noqa: E731
+        sig = self.FUNCS[1]["signature"]
+        rows = [self._w("std/string", "trim", "trim(int) -> string", self.TRIM),             # signature differs
+                self._w("std/string", "nope", "nope() -> int", self.TRIM),                   # not an export
+                self._w("std/string", "trim", sig, self.TRIM, source="mined"),               # wrong source tag
+                self._w("std/string", "trim", sig, self.TRIM + "-- x\n" * 45),               # > 40 lines
+                self._w("std/string", "trim", sig, self.TRIM),
+                self._w("std/string", "trim", sig, self.TRIM.replace("w/trim", "w/trim2"))]  # duplicate key
+        kept, stats, _ = sr.verify_written(self.FUNCS, rows, ok, workers=1)
+        self.assertEqual(len(kept), 1)
+        for k in ("signature_mismatch", "not_exported", "not_source_written", "too_long", "duplicate"):
+            self.assertEqual(stats[k], 1, k)
+
+    def test_mined_wins_on_conflict(self):
+        mined = [{"module": "std/list", "name": "nth", "signature": "s", "program": "M", "source": "mined"}]
+        written = [self._w("std/list", "nth", "s", "W"), self._w("std/string", "trimEnd", "s", "W2"),
+                   self._w("std/string", "trim", "s", "W3")]
+        merged, superseded = sr.merge_entries(self.FUNCS, mined, written)
+        self.assertEqual([(e["name"], e["source"]) for e in merged],
+                         [("nth", "mined"), ("trim", "written"), ("trimEnd", "written")])  # enumeration order
+        self.assertEqual(merged[0]["program"], "M")
+        self.assertEqual(superseded, ["std/list.nth"])
+
+    def test_yield_by_source_arithmetic(self):
+        ents = [{"source": "mined"}] * 264 + [{"source": "written"}] * 88
+        y = sr.yield_by_source(ents, 502)
+        self.assertEqual(y["mined"], {"entries": 264, "yield": 0.526})
+        self.assertEqual(y["written"], {"entries": 88, "yield": 0.175})
+        self.assertEqual(y["total"]["entries"], 352)
+        self.assertEqual(y["total"]["yield"], 0.701)
+        self.assertEqual(y["total"]["floor_entries"], 352)
+        self.assertTrue(y["total"]["floor_met"])
+        self.assertFalse(sr.yield_by_source(ents[:-1], 502)["total"]["floor_met"])  # 351 < 352
+        self.assertEqual(sr.yield_by_source([], 502)["total"], {"entries": 0, "yield": 0.0, "n": 502, "floor": 0.7,
+                                                                "floor_entries": 352, "floor_met": False})
+
+    def test_main_merges_and_reports_by_source(self):
+        td = tempfile.TemporaryDirectory()
+        self.addCleanup(td.cleanup)
+        desc = os.path.join(td.name, "desc.jsonl")
+        mined_code = "module m/a\nimport std/list (nth)\nexport func f() = nth([1], 0)\n"
+        with open(desc, "w") as f:
+            f.write(json.dumps({"hash": _hash("a"), "path": "/r/a.ail", "split": "train", "code": mined_code}) + "\n")
+        wfile = os.path.join(td.name, "written.jsonl")
+        with open(wfile, "w") as f:
+            for e in (self._w("std/list", "nth", self.FUNCS[0]["signature"], self.NTH),
+                      self._w("std/string", "trim", self.FUNCS[1]["signature"], self.TRIM),
+                      self._w("std/string", "trimEnd", self.FUNCS[2]["signature"], "module w/q\nexport func f() = 1\n")):
+                f.write(json.dumps(e) + "\n")
+        fake_check = mock.MagicMock(return_value=(True, ""))
+        fake_indist = mock.MagicMock(check=fake_check)
+        out = os.path.join(td.name, "out")
+        with mock.patch.object(sr, "enumerate_functions", return_value=(self.FUNCS, {})), \
+                mock.patch.dict(sys.modules, {"indist_test": fake_indist}), contextlib.redirect_stdout(io.StringIO()):
+            sr.main(["--desc", desc, "--out", out, "--workers", "1", "--written", wfile])
+        ents = [json.loads(line) for line in open(os.path.join(out, "reference.jsonl"))]
+        self.assertEqual([(e["name"], e["source"]) for e in ents], [("nth", "mined"), ("trim", "written")])
+        rep = json.load(open(os.path.join(out, "reference_report.json")))
+        self.assertEqual(rep["by_source"], {"mined": 1, "written": 1})
+        self.assertEqual(rep["yield_by_source"]["total"]["entries"], 2)
+        self.assertEqual(rep["written"]["stats"]["no_call"], 1)
+        self.assertEqual(rep["written"]["superseded_by_mined"], ["std/list.nth"])
+        self.assertEqual(rep["no_entry"], ["std/string.trimEnd"])
 
 
 if __name__ == "__main__":

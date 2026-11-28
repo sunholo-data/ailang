@@ -252,7 +252,7 @@ calls it, stored only if the pinned compiler accepts the program.
 | V23 | Prompt sizes, measured with the training tokenizer | `tools/finetune/build_mid_prompt.py` | compact 2,082 tokens; mid 4,733 (not the 1,600 and 6,000 estimated above). Mid adds about 2,650 tokens per example, so V22's 14 to 17 h is pessimistic: f1 under mid is 12.8M tokens against run e's 10.8M |
 | V24 | f1 under compact | dry run into `~/models/finetune/mix-pilot6-f1-dryrun/` | 2,001 train / 98 valid, 7.29M tokens, median 3,145, 9 dropped for length, 3 dropped as held-out paths |
 | V25 | Held-out leak in mixes a, c, d, e | two `benchmarks/prompt_injection/expected_ailang_*.ail` records marked `split: train` in `desc.jsonl`; found in each mix's `train.jsonl` | confirmed; fixed in `build_mix5.py` (a2948a38a). Every fine-tune scored 0 of 3 on that task in every arm, so no banked result gained. f1 is therefore run c's mix minus these records, not exactly run c's 2,004 |
-| V26 | Mined reference yield | `~/models/finetune/data-p6/reference_report.json` | 264 of 502 (52.6%), below the 352 floor; written entries (second source) in progress |
+| V26 | Reference yield | `~/models/finetune/data-p6/reference_report.json`; independent re-check of all written programs with the pinned compiler | mined 264, written 238, total 502 of 502; floor met; f2 will be built. P3 is resolved |
 | P1 | PENDING: the untrained model's pass rate under the compact and mid prompts | arm 0e | not measured |
 | P2 | PENDING: untrained + full prompt on the fixed harness | arm 0d | not measured |
 | P3 | PENDING: how many of the 502 reference entries verify. The 70% floor (352) decides whether f2 exists | Phase 1 | not attempted |
