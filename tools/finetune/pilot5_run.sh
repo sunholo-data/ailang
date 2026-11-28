@@ -8,6 +8,7 @@
 #   indist  held-back repository tasks: does the answer compile? (indist_test.py; MODELS="name[:limit] ...")
 #   test    single-shot language test, three prompts (pilot5_baseline.sh; ARMS="none slim" to pick)
 #   agent   held-out benchmarks in agent mode (--tool-policy lean --prompt-version ft-slim-v1), traced
+#           HELD_SET=core|stretch|all, AGENT_TAG=<suffix>, BIN=<eval binary>, NAME=<ollama model>
 set -u
 REPO=/Users/voightkampff/dev/sunholo-data/ailang
 FT=$HOME/models/finetune
@@ -17,13 +18,13 @@ MIX=${MIX:-$FT/mix-pilot5a}
 P5=$FT/pilot5/$RUN
 BASE=$HOME/models/gemma-4-12B-it-4bit
 PY=$FT/.venv/bin/python
-BIN=$FT/bin/ailang-ft3
+BIN=${BIN:-$FT/bin/ailang-ft3}   # eval-suite binary; ailang-ft4 carries the corrected run path (165ab8539)
 PINNED=$FT/bin/pinned
 EVALROOT=$FT/evalroot
 PORT=11437
 export AILANG_STDLIB_PATH=$FT/std-ft3/std
 export AILANG_OLLAMA_HTTP_TIMEOUT_SEC=1800
-NAME=gemma4-12b-ailang-p5$RUN
+NAME=${NAME:-gemma4-12b-ailang-p5$RUN}   # override to score another model, e.g. NAME=gemma4:12b-mxfp8
 LANE=ollama-gemma4-12b-p5$RUN
 mkdir -p "$P5/state"
 LOG=$P5/run.log
@@ -138,9 +139,10 @@ stage_agent(){
   [ -d "$EVALROOT/benchmarks" ] && [ ! -e "$EVALROOT/std" ] || die "bad eval root: $EVALROOT"
   local pv=${AGENT_PV:-ft-slim-v1}
   local pi_lane=pi-gemma4-12b-p5${RUN}-trace
-  local out_dir=$REPO/eval_results/finetune-pilot5/agent/$NAME
+  # AGENT_TAG keeps a re-run apart from earlier results (--skip-existing would otherwise reuse them).
+  local out_dir=$REPO/eval_results/finetune-pilot5/agent/$(echo "$NAME" | tr ':/' '__')${AGENT_TAG:+-$AGENT_TAG}
   local held
-  held=$(python3 -I -c "import json;h=json.load(open('tools/finetune/heldout.json'));print(','.join(h['core']+h['stretch']))")
+  held=$(python3 -I -c "import json;h=json.load(open('tools/finetune/heldout.json'));s='${HELD_SET:-all}';print(','.join(h['core']+h['stretch'] if s=='all' else h[s]))")
   mkdir -p "$(dirname "$out_dir")"
   trace_models "$pi_lane"
   with_proxy "$out_dir.trace.jsonl" in_evalroot env AILANG_MODELS_PATH="$P5/models.trace.yml" PATH="$PINNED:$PATH" \
