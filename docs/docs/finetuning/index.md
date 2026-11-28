@@ -72,6 +72,31 @@ algorithmic design to frontier models:
    keeps scanned-PDF/table/receipt OCR and UI/WASM screenshot debugging inside the same local
    AILANG-fluent model with zero extra retraining.
 
+### What fine-tuning can and cannot do here (stated 2026-11-28)
+
+After five pilots this is the position, written down so the next session does not have to
+rediscover it.
+
+- **There is already a working 12B AILANG model, and it is not a fine-tune.** The untrained Gemma 4
+  12B with the full teaching prompt passes 12 of 12 Core agent tasks and 16 of 23 overall. It is
+  released as the baseline, version 0 ([D-FT-20](./decisions.md)). Its cost is speed: about 34,000
+  prompt tokens per conversation and 5,000 to 7,000 thinking tokens per answer.
+- **Fine-tuning did teach the model AILANG.** With no prompt, the untrained model writes compiling
+  AILANG 0% to 4% of the time. After training on 2,000 to 3,500 examples that is 25% to 49%.
+- **It has not replaced the prompt.** A prompt is perfect recall: every rule and signature is in
+  front of the model on every request. Training is lossy recall: a fact sticks only if the model
+  has seen it several times in different settings, and AILANG fails a whole program for one wrong
+  import name. No fine-tune has matched the untrained model with the full prompt.
+- **The goal is now narrower.** A fine-tune earns its place by matching version 0 on the Core tasks
+  with a far shorter prompt and shorter thinking, which would make each task several times faster on
+  the rig. It is trained and served under the same mid-size prompt, and it looks up rare signatures
+  with `ailang docs` instead of memorising them.
+- **What is still unknown.** Whether a 12B model with a rank-32 adapter can also beat the full
+  prompt on accuracy. The small gated test in [pilot-5](./pilot-5.md) (about 2,000 examples, a few
+  hours of GPU) is how that is decided. If it does not move, the next step is full fine-tuning or a
+  larger Gemma, not another change to the data.
+- **Vision and audio are extras.** They come after a working text model ([D-FT-21](./decisions.md)).
+
 ## Status
 
 | Stage | State |

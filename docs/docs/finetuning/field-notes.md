@@ -348,3 +348,19 @@ examples of the same kind as the training data, including the templated reasonin
 better at predicting that text without getting better at writing programs that run.
 
 **The habit:** report loss as a check that training was stable. Decide on the gate.
+
+## 26. The written record is the handoff
+
+On 2026-11-28 the session supervising run e ran out of quota in the middle of an eval. Its timers
+stopped, and so did its memory of five days of work. A new session picked the run up from two
+sources: that session's local history file, and this site. The history gave the last hour. The site
+gave the plan, the gates, the earlier results and the decisions, and reading the two together is
+what showed the run had left its plan ([note 24](#24-read-the-run-against-its-own-plan)).
+
+The record also failed in one way. Its newest entries were written during the run, in the hopeful
+terms of a partial result ("breakthrough", "very achievable"), and they were not yet published. A
+reader arriving that evening would have seen a better story than the numbers supported.
+
+**The habit:** write the log row when the number lands, publish it the same day, and write the
+status line for a reader who has no other source. Assume the session will end without warning.
+
