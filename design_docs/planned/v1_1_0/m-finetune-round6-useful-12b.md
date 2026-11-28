@@ -253,6 +253,20 @@ calls it, stored only if the pinned compiler accepts the program.
 | P2 | PENDING: untrained + full prompt on the fixed harness | arm 0d | not measured |
 | P3 | PENDING: how many of the 502 reference entries verify. The 70% floor (352) decides whether f2 exists | Phase 1 | not attempted |
 
+## Where The Work Is Running (for whoever picks this up)
+
+Updated 2026-11-28. A session can end without warning, so the state lives on disk, not in a session.
+
+| What | Where |
+|---|---|
+| Phase 0 agent arms 0a to 0d | `~/models/finetune/pilot6/phase0_chain.sh`, started detached (`nohup`). Log: `~/models/finetune/pilot6/phase0_chain.log`, one `ARM <id> DONE` line per arm with its pass count |
+| To resume after a reboot or a kill | Run the same script again. Each arm is a `pilot5_run.sh agent` stage with its own state under `~/models/finetune/pilot5/{x4base,x4e,x4c,x4full}/state/`, and finished results are skipped |
+| Results | `eval_results/finetune-pilot5/agent/<model>-ft4/` (slim prompt) and `<model>-ft4-full/` (full prompt, the bar) |
+| Eval binary | `~/models/finetune/bin/ailang-ft4` (built from `165ab8539`) |
+| Fine-tune under test | `gemma4-12b-ailang-p5e-textonly` (run e) and `gemma4-12b-ailang-p5c` (run c) in Ollama |
+| Not yet started | Arm 0e (single-shot prompt-size curve), Phase 1 mixes, Phase 2 training. Tooling for these is being built; see the git log for `tools/finetune/` |
+| Do not | Run `ollama create` or `ollama rm` while an arm holds the rig lock; start a training run before arm 0e and arm 0d have been read |
+
 ## Quorum Record
 
 Two rounds on 2026-11-28, author and in-session controller Claude Fable 5.2 (verdict: pass, with
