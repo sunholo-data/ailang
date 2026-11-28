@@ -6,7 +6,8 @@
 #   train   train2.py, fresh adapter on the 4-bit base (GPU, rig lock)
 #   serve   fuse -> strip audio config -> ollama create gemma4-12b-ailang-p5$RUN
 #   indist  held-back repository tasks: does the answer compile? (indist_test.py; MODELS="name[:limit] ...")
-#   test    single-shot language test, three prompts (pilot5_baseline.sh; ARMS="none slim" to pick)
+#   test    single-shot language test, three prompts (pilot5_baseline.sh; ARMS="none slim" to pick;
+#           TEST_ARMS=ft-compact-v1 for one registered prompt; TEST_MAX_OUTPUT_TOKENS=12000; BIN is passed on)
 #   agent   held-out benchmarks in agent mode (--tool-policy lean --prompt-version ft-slim-v1), traced
 #           HELD_SET=core|stretch|all, AGENT_TAG=<suffix>, BIN=<eval binary>, NAME=<ollama model>
 set -u
@@ -91,7 +92,10 @@ blk=s[i:j].replace("  ollama-gemma4-12b:",f"  {lane}:",1).replace('api_name: "ge
 k=s.index("\nmodels:\n")+len("\nmodels:\n")
 open(out,"w").write(s[:k]+blk+s[k:])
 EOP
-  AILANG_MODELS_PATH="$P5/models.yml" tools/finetune/pilot5_baseline.sh "$LANE" "${TRIALS:-3}" "" "${ARMS:-none slim full}" 2>&1 | tee -a "$LOG"
+  # TEST_ARMS (else ARMS) may name a registered prompt version, e.g. TEST_ARMS=ft-compact-v1;
+  # TEST_MAX_OUTPUT_TOKENS=12000 sets the single-shot output limit (unset = the lane's 32000).
+  AILANG_MODELS_PATH="$P5/models.yml" BIN="$BIN" SS_MAX_OUTPUT_TOKENS="${TEST_MAX_OUTPUT_TOKENS:-}" \
+    tools/finetune/pilot5_baseline.sh "$LANE" "${TRIALS:-3}" "" "${TEST_ARMS:-${ARMS:-none slim full}}" 2>&1 | tee -a "$LOG"
 }
 
 trace_models(){
