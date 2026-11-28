@@ -344,9 +344,7 @@ func (r *AILANGRunner) Run(code string, timeout time.Duration) (*RunResult, erro
 	// Detect compile errors vs runtime errors (only meaningful when the
 	// process itself failed; timeout/memkill stderr is harness-written).
 	if !res.TimedOut && !res.MemExceeded && res.ExitCode != 0 {
-		if strings.Contains(res.Stderr, "parse error") ||
-			strings.Contains(res.Stderr, "type error") ||
-			strings.Contains(res.Stderr, "syntax error") {
+		if IsCompileFailure(res.Stderr) {
 			res.CompileOk = false
 		}
 	}

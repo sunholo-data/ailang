@@ -296,8 +296,7 @@ func gradeInWorkspace(spec *BenchmarkSpec, workspace string) ValidationResult {
 	// artifact, which was the legacy path's flaw.
 	runtimeOk := res.ExitCode == 0
 	combined := stdout + "\n" + stderr
-	compileOk := !strings.Contains(combined, "type error") &&
-		!strings.Contains(combined, "parse error") &&
+	compileOk := !IsCompileFailure(combined) &&
 		!strings.Contains(combined, "entrypoint 'main' not found")
 	// Multi-file workspace grading: no single submitted source (quine N/A here).
 	stdoutOk := runtimeOk && GradeStdout(spec, stdout, "")

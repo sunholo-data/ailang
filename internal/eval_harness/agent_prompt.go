@@ -78,14 +78,14 @@ Expected output:
 
 - Timeout: {{TIMEOUT}} seconds
 - Write your solution to: **{{SOLUTION_PATH}}**
-- Run your solution with: ailang run --entry main --caps {{CAPS}} solution.ail
+- Run your solution with: ailang run --entry main --caps {{CAPS}} benchmark/solution.ail
 - Your solution must produce output matching the expected output exactly
 
 ## Verification (REQUIRED)
 
 **Before finishing, you MUST verify your solution works correctly:**
 
-1. **Run your solution:** ` + "`ailang run --entry main --caps {{CAPS}} solution.ail`" + `
+1. **Run your solution:** ` + "`ailang run --entry main --caps {{CAPS}} benchmark/solution.ail`" + `
 2. **Check the output matches expected output exactly** (no extra newlines, spaces, etc.)
 3. **If output doesn't match, fix and re-run until it matches**
 4. **Only finish once you've confirmed output is correct**
@@ -159,7 +159,7 @@ func GenerateAgentPromptsWithSystemPrompt(spec *BenchmarkSpec, config AgentBench
 	// Replace {{VERIFICATION_STEPS}} and {{EXTRA_TOOLS}} based on condition
 	if cond.IncludeToolGuidance {
 		taskPrompt = strings.ReplaceAll(taskPrompt, "{{VERIFICATION_STEPS}}", getToolAwareVerificationSteps(strings.Join(spec.Caps, ",")))
-		taskPrompt = strings.ReplaceAll(taskPrompt, "{{EXTRA_TOOLS}}", "- **Verify contracts:** `ailang ai-check solution.ail` (Z3 finds counterexamples in your pure functions)")
+		taskPrompt = strings.ReplaceAll(taskPrompt, "{{EXTRA_TOOLS}}", "- **Verify contracts:** `ailang ai-check benchmark/solution.ail` (Z3 finds counterexamples in your pure functions)")
 	} else {
 		taskPrompt = strings.ReplaceAll(taskPrompt, "{{VERIFICATION_STEPS}}", getDefaultVerificationSteps(strings.Join(spec.Caps, ",")))
 		taskPrompt = strings.ReplaceAll(taskPrompt, "{{EXTRA_TOOLS}}", "")
@@ -239,7 +239,7 @@ export pure func safeSub(a: int, b: int) -> int
 = if a >= b then a - b else 0
 ` + "```" + `
 
-2. Run ` + "`ailang ai-check solution.ail`" + ` to verify. Z3 will either:
+2. Run ` + "`ailang ai-check benchmark/solution.ail`" + ` to verify. Z3 will either:
    - **VERIFIED**: Your function satisfies the contract for ALL valid inputs
    - **COUNTEREXAMPLE**: A specific input that violates your contract (e.g., "a=2, b=100 → result=-98")
 
@@ -256,7 +256,7 @@ export pure func safeSub(a: int, b: int) -> int
 
 **Suggested workflow:**
 1. Write your solution with ` + "`ensures`" + ` contracts on pure functions
-2. Run ` + "`ailang ai-check solution.ail`" + ` — if Z3 finds a counterexample, fix the bug
+2. Run ` + "`ailang ai-check benchmark/solution.ail`" + ` — if Z3 finds a counterexample, fix the bug
 3. Run ` + "`ailang run`" + ` to check expected output
 4. Iterate until both ai-check and output are correct`
 }

@@ -34,9 +34,9 @@ Expected output:
 ## Available Tools
 
 You have access to the `ailang` command:
-- **Run code:** `ailang run --entry main --caps {{CAPS}} solution.ail`
-- **Type check:** `ailang check solution.ail`
-- **Run tests:** `ailang test solution.ail`
+- **Run code:** `ailang run --entry main --caps {{CAPS}} benchmark/solution.ail`
+- **Type check:** `ailang check benchmark/solution.ail`
+- **Run tests:** `ailang test benchmark/solution.ail`
 {{EXTRA_TOOLS}}
 
 ## Common Pitfalls
