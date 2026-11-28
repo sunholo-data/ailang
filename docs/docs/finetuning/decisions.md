@@ -39,7 +39,7 @@ on the [Baseline](./baseline.md) or [Pilot-1](./pilot-1.md) page.
 | D-FT-17 | 2026-11-11 | Mark | **Held-out swap: `run_length_encode` becomes `run_length_encode_v2`** (the same task with a corrected expected output; PR #2229) | The old task's expected output depended on a lossy `show` that the language no longer prints. The old task stays excluded from training data. Arms run before the swap are compared on the 23 tasks both sets share; the swap landed while pilot-4's two diagnostic arms were running, so those drop the task too |
 | D-FT-18 | 2026-11-16 | Mark + measured | **Stop the on-policy repair line.** No pilot-5 on the same recipe | The kill criterion (D-FT-K) failed on every pilot: best fine-tune + slim prompt 10/23 against base + full prompt 16/23. Pilot-4's diagnostic arms showed the untrained model with the slim prompt scores 9/23, level with the best fine-tune, so three rounds of training added nothing measurable; and the fine-tune cannot use the full prompt (1/23). Recorded as a negative result ([pilot-4](./pilot-4.md)) |
 | D-FT-19 | 2026-11-16 | Mark | **Pilot-5: teach the language first** | The on-policy pilots trained agent habits on about 1,000 samples and never used the 2,733 verified programs in our repositories. The measured gap to the full prompt is language knowledge. Pilot-5 trains single-turn examples built from that code, and measures with a fast single-shot test before any agent eval ([plan](./pilot-5.md)) |
-| D-FT-20 | 2026-11-28 | Mark | **Release the baseline as version 0: the untrained Gemma 4 12B with the AILANG teaching prompt** (working name GemmaAILANG 12B, subject to a check of Google's naming terms). A fine-tune replaces it only when it matches it on the Core tasks | It is the only configuration that passes 12 of 12 Core agent tasks. Releasing it gives users a working local model now and gives every fine-tune a fixed bar. It contains no trained weights, so it can be rebuilt in minutes on each AILANG release |
+| D-FT-20 | 2026-11-28 | Mark | **The baseline is the untrained Gemma 4 12B with the AILANG teaching prompt, and it is not released as a packaged model.** Release (hosting, an Ollama model, the name) waits until a fine-tune passes the bar | It is the only configuration that passes 12 of 12 Core agent tasks, so it is the bar every fine-tune must match. Packaging it would ship a prompt and no weights of ours, and a prompt baked into an Ollama model is replaced by any agent that sends its own system message. Not worth the infrastructure until there are weights |
 | D-FT-21 | 2026-11-28 | Mark | **A working text model comes first; vision and audio are extras** | The first splice restored the capability flags but failed a real image check (2 of 12). It is not worth GPU time until the text model meets its bar |
 | D-FT-22 | 2026-11-28 | Mark + measured | **No new training run until the untrained model, run e and run c are compared on the Core tasks through the fixed harness.** The next round, if any, trains and serves under one mid-size prompt, builds the unbuilt parts of the pilot-5 plan, and starts with the small gated test | Run e missed both gates, two defects in the eval harness had lowered every weak-model score, and the runs had drifted from the plan ([field notes 23 and 24](./field-notes.md)) |
 
@@ -57,6 +57,15 @@ on the [Baseline](./baseline.md) or [Pilot-1](./pilot-1.md) page.
   in the task prompt; import errors banked as runtime errors), fixed in `165ab8539`. Agreed with
   Mark on 2026-11-28: no further training run until the untrained model, run e and run c have been
   compared on the Core held-out tasks through the fixed harness with the slim prompt.
+- **What to call the model.** Gemma 4 is released under Apache 2.0 (Google's open-source blog,
+  March 2026). Apache 2.0 section 6 grants no right to use the licensor's trade names or
+  trademarks, except as needed to describe where the work came from. So "a fine-tune of Gemma 4
+  12B" is plainly allowed, and a product name built on the mark, such as "GemmaAILANG", is not
+  granted by the licence. Working name until someone with authority checks Google's brand terms:
+  **AILANG 12B (fine-tuned from Gemma 4 12B)**. This is a reading of the licence, not legal advice.
+- **Round 6 plan.** `design_docs/planned/v1_1_0/m-finetune-round6-useful-12b.md`. Reviewed twice by
+  a three-model quorum on 2026-11-28 and blocked both times on stated premises and rules, all
+  folded in; the direction was not disputed. Awaiting ratification of its four freeze items.
 - **Weekly cadence and promotion gate.** Proposal: a new fine-tune must match or beat the previous
   one, and base + full prompt, on the held-out agent set before it is published.
 - **Staleness measurement.** Run the previous fine-tune against the new language each release; slow
