@@ -309,8 +309,12 @@ screenshot debugging) with zero retraining.
 vision and audio again, and every tensor has the right name and shape. On 12 simple test images the
 untrained model answers 12 of 12 and the re-fused fine-tune 2 of 12, naming colours that are not in
 the picture. A capability flag and a shape check say the parts are present. Only showing the model
-an image says whether it can see. Whether the fault is the splice or the adapter is still open
-([pilot-5 log](./pilot-5.md#log)).
+an image says whether it can see.
+
+**Control, 2026-11-29:** the untrained model sent through the same splice answers 12 of 12. The
+splice is sound. The text adapter changed how the model reads image tokens, so "the adapter only
+touches the language layers, vision is untouched" was wrong: the image tokens pass through those
+layers too ([pilot-5 log](./pilot-5.md#log)).
 
 ## 23. A weak model is the strictest test of your harness
 
