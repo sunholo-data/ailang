@@ -1,6 +1,6 @@
 # Fine-Tune Round 6: A 12B AILANG Model That Is Actually Useful
 
-**Status**: Planned. Quorum 2026-11-28: blocked twice (3 reviewers each round, all objections accepted and folded in below; see Quorum Record). Not re-run a third time. **F1 to F4 ratified by Mark, 2026-11-28 (D-FT-24).** Model name: `AILANG-gemma4-12B` (D-FT-23)
+**Status**: Planned. Quorum 2026-11-28: blocked twice (3 reviewers each round, all objections accepted and folded in below; see Quorum Record). Not re-run a third time. **F1 to F4 ratified by Mark, 2026-11-28 (D-FT-24).** Model name: AILANG 12B, repository path `<org>/ailang-gemma-4-12b`, per Google's Gemma variant naming guidelines (D-FT-23)
 **Target**: v1.1.0
 **Priority**: P1 (Medium)
 **Estimated**: 6 to 8 days elapsed, 60 to 80 GPU-hours on the rig (Phase 4, if needed, adds about 15), zero metered spend
