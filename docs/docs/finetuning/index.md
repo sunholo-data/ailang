@@ -2,8 +2,8 @@
 sidebar_position: 1
 title: Fine-tuning AILANG models
 description: Research log for training small, local AILANG-expert models — what we measured, what we decided, and what we publish.
-reviewed: 2026-11-25
-reviewBy: 2027-02-25
+reviewed: 2026-11-28
+reviewBy: 2027-02-28
 tier: internal
 ---
 
@@ -39,22 +39,51 @@ tokens on passes), **but habits cannot substitute for knowing the language**: an
 12B given the same 2.4 KB slim prompt matched our best habit fine-tune (`9–10/23` vs `10/23`,
 [D-FT-18](./decisions.md)), while the full teaching prompt lifted the untrained model to `16/23`.
 [Pilot-5](./pilot-5.md) ([D-FT-19](./decisions.md)) therefore reverses the order: **teach the
-language first** from verified repository and benchmark programs (measured on a fast single-shot
-gate), while preserving the model's test-time reasoning, and layer agent habits back in only once
-the language gate passes. See [Training data](./data.md).
+language first** from verified repository, benchmark and repair programs, while preserving the
+model's `<|channel>thought` reasoning, and train lean-`pi` agent episodes jointly in a single stage.
+See [Training data](./data.md).
+
+### What "workable at 12B" means — and our target workloads
+
+Even with the full 26k-token teaching prompt, untrained Gemma 4 12B passes **12 of 12 (`100%`) Core**
+benchmarks in agent mode, and **5 of 12 (`42%`) Stretch** competitive-programming puzzles
+([Pilot-1](./pilot-1.md)). The job of a 12B release fine-tune is **bounded, compiler-verified work at
+short context (~3–5k tokens, where 4-stream batching scales ~2.7×)** while escalating open-ended
+algorithmic design to frontier models:
+
+1. **Package-boundary cell workers (`Frontier Coordinator + N × 12B Package Agents`):** A frontier
+   model defines cross-package `export type` / `export func` signatures, `requires`/`ensures`
+   contracts, effect ceilings (`! {FS, Net @limit=3}`), and `*_test.ail` specs; 4+ parallel local 12B
+   workers implement or maintain individual packages inside compiler-enforced boundaries (`~2–4k`
+   tokens per package) and escalate upstream if an exported interface must change.
+2. **Autonomous package upgrades & cascades ([Autonomous Package Updates](../guides/autonomous-package-updates.md)):**
+   95% of the code already exists on disk. Local 12B workers bump `ailang.toml`, run `ailang lock` →
+   `ailang check --package .` → `ailang test --package .`, fix localized `IMP010` / arity / ADT /
+   effect-row breaks at `$0.00` (vs `$0.18–$0.25`/dependent in cloud) under the `always-PR` gate, and
+   escalate only non-trivial breaking redesigns.
+3. **Air-gapped private email & document parsing (`ailang-parse` / `eparse`):** Raw emails,
+   invoices, and contracts stay 100% on local Apple Silicon, while AILANG's capability sandbox
+   (`--caps FS,IO`, **no `Net`**, plus `Declassify` gates) mathematically prevents indirect prompt
+   injections inside untrusted documents from exfiltrating data — either by synthesizing deterministic
+   typed parsers once or calling the local 12B model via `std/ai` (`! {FS, AI @limit=1}`).
+4. **Multimodal + AILANG (`vision` + `audio` preserved on the 12.4B unified checkpoint):** Because
+   LoRA adapts only `language_model.model.layers.*`, preserving the frozen `vision_embedder` /
+   `embed_vision` (and `audio`) tensors during export ([Field note 22](./field-notes.md#22-text-only-fuse-tools-silently-drop-vision-and-audio-towers-from-unified-models))
+   keeps scanned-PDF/table/receipt OCR and UI/WASM screenshot debugging inside the same local
+   AILANG-fluent model with zero extra retraining.
 
 ## Status
 
 | Stage | State |
 |---|---|
 | [Baseline](./baseline.md) (size ladder, speed, parallelism) | done 2026-11-05; target picked: **Gemma 4 12B** |
-| [Training data](./data.md) (corpus, rules, mix) | 63 stdlib/core examples landed (95% stdlib coverage); Pilot 1–4 habit/repair mixes + Pilot-5 near-deduped repo descriptions (1,753) and verified benchmark solutions (491) built; Stage 1 expansion next |
+| [Training data](./data.md) (corpus, rules, mix) | 63 stdlib/core examples landed (95% stdlib coverage); Pilot 1–4 habit/repair mixes + Pilot-5 near-deduped repo descriptions (1,753), verified benchmark solutions (491), and `gemini-4-neon` reasoning traces (`2,907` + ~`500` compiler repairs) built |
 | [Pilot-1](./pilot-1.md) (12B LoRA) | negative, causes found (session gate, thinking format, context) |
 | [Pilot-2](./pilot-2.md) (served format, habit episodes) | agent protocol fixed (0 protocol misses), 3× fewer tokens, but 4/24 against base's 6/13 |
 | [Pilot-3](./pilot-3.md) (its own mistakes, repaired) | **10/24** with the slim prompt (pilot-2: 4/24); 6 newly pass, none newly fail. Left behind: dropped runaway writes, long loops |
 | [Pilot-4](./pilot-4.md) (second round, short writes, loop-breaking) | **5/23**, below pilot-3. Two diagnostic arms: the untrained model with the slim prompt scores 9/23 (10/23 with a working output limit), level with the best fine-tune (10/23); base with the full prompt scores 16/23 |
 | On-policy repair line | **stopped 2026-11-16** ([D-FT-18](./decisions.md)): three rounds of training added nothing measurable over the slim prompt alone. Fixed `max_tokens` enforcement on local rig models |
-| [Pilot-5](./pilot-5.md) (teach the language first) | **running** ([D-FT-19](./decisions.md)). Single-shot baseline: untrained 12B passes 0% (no prompt), 3% (slim) and **39%** (full prompt, 44% compile). Run a (1,504 repo programs) learned repo modules (34%/39% compile vs 0%/12.5% untrained) but did not transfer to benchmark tasks (0%/6% pass). Runs b & b2 (rank 128) diverged. Run c (+491 benchmark solutions, 2,004 total) reaches **44% slim-prompt compile** (matching full-prompt base!), yet passes **11% / 17% / 18%** (no / slim / full) vs the 39% gate because code-only targets suppressed reasoning (~430 tokens vs 3k–6k). Next: restore thinking in the examples and scale Stage 1 data |
+| [Pilot-5](./pilot-5.md) (teach the language first) | **Run e scored: gates not met** (single-shot pass 10% / 6% / 3% against a 39% gate; agent run stopped at 0 of 4 after two eval-harness defects were found and fixed, 2026-11-28; see the page for the final reading) ([D-FT-19](./decisions.md)). Single-shot baseline: untrained 12B passes 0% (no prompt), 3% (slim) and **39%** (full prompt, 44% compile). Run c (no thinking) matched **44% slim compile** (`17%` pass). Run d uncovered Gemma 4's Jinja non-tool thought stripping ([Field note 18](./field-notes.md#18-decode-the-unmasked-token-ids-chat-templates-can-silently-strip-your-targets)) and short `<\|tool_call>` drops below 500 tokens ([Field note 20](./field-notes.md#20-short-dropped-tool-calls-end-agent-loops-silently-dont-only-look-above-500-tokens)). **Run e** (`3,519` train, `100%` `<\|channel>thought` + `<\|tool_call>` verified) dropped validation loss to **`0.368`**, restored concise **`~700–1,000`-token thinking** ([Field note 21](./field-notes.md#21-read-step-0-loss-as-a-format-check-and-separate-one-shot-recall-from-agent-proficiency)), and is now scoring held-out single-shot and agent gates |
 | Published fine-tunes | per release, from an artifact bucket linked here ([D-FT-2](./decisions.md)) |
 
 ## Failed paths, and when to walk them again
@@ -84,7 +113,9 @@ judgement, not a measurement.
 | Give a fine-tune the full teaching prompt as a fallback | Worse than no training, twice: 1 of 23 in pilot-3, and 0% against 39% in pilot-5 run a | [Pilot-4](./pilot-4.md), [Pilot-5](./pilot-5.md) | The full prompt is part of the training examples, which needs a trainer that can take 27,000-token sequences |
 | Retry a dropped response in the agent harness | Not built. Five of six dropped runs were the model repeating itself, which a retry would not fix | [Pilot-4](./pilot-4.md) | Dropped responses are common in a model that otherwise writes correct programs |
 | Raise LoRA rank from 32 to 128 on 12B (pilot-5 runs b and b2) | Diverged twice: at step 160 (unscaled `scale=10`) and at steps 880–980 even with `scale=2.5` (`scale × rank = 320`), with no validation-loss advantage over rank 32 before breaking | [Pilot-5](./pilot-5.md) | Lower learning rate (`≤1e-5`) or QDoRA / gradient clipping if rank 32 saturates on the full 10k+ dataset |
-| Train code-only targets under `enable_thinking=True` with no `reasoning` field (pilot-5 runs a and c) | Reached 44% slim-prompt compile rate (matching full-prompt base), but trained an empty `<\|channel>thought\n<channel\|>` span that suppressed test-time reasoning (~430 tokens vs 3k–6k) and dropped pass-given-compile from 88% to 38% | [Pilot-5](./pilot-5.md) | Never for multi-step algorithmic tasks; always populate `reasoning` or mask the empty thought prefix |
+| Train code-only targets under `enable_thinking=True` with no `reasoning` field (pilot-5 runs a and c) | Reached 44% slim-prompt compile rate (matching full-prompt base), but trained an empty `<\|channel>thought\n<channel\|>` span that suppressed test-time reasoning (~430 tokens vs 3k–6k) and dropped pass-given-compile from 88% to 38% | [Pilot-5](./pilot-5.md) | Never for multi-step algorithmic tasks; always populate `reasoning` |
+| Trust `tokenizer.apply_chat_template` to keep `message['reasoning']` on non-tool turns (pilot-5 run d) | Gemma 4's HuggingFace Jinja template guards `<\|channel>thought` with `and message.get('tool_calls')`, silently stripping `reasoning` from all 2,148 single-turn items and episode final replies (output stayed at ~423 tokens) | [Field notes](./field-notes.md#18-decode-the-unmasked-token-ids-chat-templates-can-silently-strip-your-targets), [Pilot-5](./pilot-5.md) | Never without decoding the unmasked target token IDs; `train2.py` now patches the template and asserts `<\|channel>thought` on every reasoned turn |
+| Filter dropped tool calls only above 500 tokens (`--min-tokens 500`) or dilute `<\|tool_call>` below 20% of the mix (pilot-5 run d) | Hid short malformed `bash`/`read`/`edit` drops (`52–154` tokens) that terminated 25% of Pilot-4 runs (`6/24`) and 100% of Run d's early agent runs (`4/4`) via empty `stop` turns | [Field notes](./field-notes.md#20-short-dropped-tool-calls-end-agent-loops-silently-dont-only-look-above-500-tokens) | Always measure `--min-tokens 25` alongside `>=500`, and keep tool-calling turns well represented (`62%` of turns in Run e) |
 | A larger base model on the rig | Not trained. A 27B model takes 49 GB and the rig loads one model at a time, so it cannot run parallel agents | [Why](#why), above | The 12B cannot hold the language at any adapter size, or the rig can run several models at once |
 
 Two habits keep an old path from being walked again by accident. The untrained model is measured

@@ -48,6 +48,12 @@ on the [Baseline](./baseline.md) or [Pilot-1](./pilot-1.md) page.
   traces (or masking the empty `<|channel>thought` block) so the fine-tune retains 3k–6k tokens of
   algorithmic planning, and (2) completing the Stage 1 10k–13k mix (split long modules, `examples/`,
   single-turn compiler repairs, stdlib cards).
+- **After run e (2026-11-28).** Runs d and e took the first of those two gaps (reasoning) and not the
+  second (the full Stage 1 mix). Run e's single-shot pass rate is 10% / 6% / 3%, below run c. Its
+  agent run was stopped at 0 of 4 after two defects were found in the eval harness (wrong run path
+  in the task prompt; import errors banked as runtime errors), fixed in `165ab8539`. Agreed with
+  Mark on 2026-11-28: no further training run until the untrained model, run e and run c have been
+  compared on the Core held-out tasks through the fixed harness with the slim prompt.
 - **Weekly cadence and promotion gate.** Proposal: a new fine-tune must match or beat the previous
   one, and base + full prompt, on the held-out agent set before it is published.
 - **Staleness measurement.** Run the previous fine-tune against the new language each release; slow

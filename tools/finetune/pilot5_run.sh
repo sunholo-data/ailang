@@ -62,12 +62,7 @@ stage_train(){
 stage_serve(){
   need_disk serve 40
   "$PY" -I -m mlx_lm.fuse --model "$BASE" --adapter-path "$P5/adapters" --save-path "$P5/fused" --dequantize > "$P5/fuse.log" 2>&1 || die "fuse failed"
-  "$PY" -I - "$P5/fused/config.json" <<'EOP'
-import json,sys
-p=sys.argv[1]; c=json.load(open(p))
-for k in ["audio_config","audio_token_id","boa_token_id","eoa_token_index","eoa_token_id"]: c.pop(k,None)
-json.dump(c,open(p,"w"),indent=2)
-EOP
+  "$PY" -I tools/finetune/preserve_multimodal.py --base "$BASE" --fused "$P5/fused" >> "$P5/fuse.log" 2>&1 || die "preserve_multimodal failed"
   printf 'FROM %s\nPARAMETER temperature 1\nPARAMETER top_k 64\nPARAMETER top_p 0.95\n' "$P5/fused" > "$P5/Modelfile"
   ollama create "$NAME" -q mxfp8 -f "$P5/Modelfile" > "$P5/create.log" 2>&1 || die "ollama create failed"
   rm -rf "$P5/fused"   # ollama holds its own copy; the fused directory is 22 GB
@@ -162,7 +157,8 @@ c.pop("?",0)
 if any(k!=want for k in c): print("PROMPT-VERSION MISMATCH: arm is void"); sys.exit(3)
 EOP
   [ "${PIPESTATUS[0]}" = 0 ] || die "agent $NAME: prompt-version guard failed"
-  echo "agent $NAME dropped: $(python3 -I tools/finetune/trace_dropped.py "$out_dir.trace.jsonl")" | tee -a "$LOG"
+  echo "agent $NAME dropped (>=500t): $(python3 -I tools/finetune/trace_dropped.py "$out_dir.trace.jsonl")" | tee -a "$LOG"
+  echo "agent $NAME dropped (>=25t): $(python3 -I tools/finetune/trace_dropped.py --min-tokens 25 "$out_dir.trace.jsonl")" | tee -a "$LOG"
 }
 
 # One lock for the whole run; the rotation filler is asked to step aside at its next checkpoint.

@@ -883,6 +883,28 @@ Does NOT touch parser, typechecker, codegen, runtime, ollama config, opencode co
 4. The leaderboard renders the baseline vs fine-tuned cells side-by-side under M-EVAL-METRICS-TAXONOMY's cross-axis schema
 5. A published `docs/docs/reference/os-model-leaderboard/v0.25.0.md` shows the first concrete evidence (positive or negative) that local fine-tuning works for AILANG-specialist code generation
 
+## Target Workloads & Deployment Architecture (2026-11-28, Mark)
+
+To guide dataset composition, evaluation gates, and serving defaults for per-release 12B fine-tunes, we explicitly record the four target workloads where a local `gemma4-12b-ailang` model has structural leverage:
+
+1. **Package-Boundary Multi-Agent Swarms (`Frontier Coordinator + N × 12B Package Workers`):**
+   - **Division of labor:** A frontier coordinator (Opus / Neon / Carbon) authors package boundaries (`ailang.toml`, `export type`, `export func` signatures, `requires`/`ensures` contracts, effect ceilings like `! {FS, Net @limit=3}`, and `*_test.ail`), then dispatches parallel 12B package workers.
+   - **Why 12B fits:** Individual packages are `~2–4k` tokens plus `ailang iface` / `pkg-docs` dependency headers, keeping every worker inside the `~3–5k`-token KV-cache regime where `OLLAMA_NUM_PARALLEL=4` scales `~2.7×` on the 128 GB M4 Max rig. Compiler-enforced types, pure functions, and capability budgets guarantee independent package outputs compose cleanly.
+   - **Training slice to add post-Pilot-5e:** ~200–300 multi-file package trajectories teaching (a) implement-to-contract (`stub + failing *_test.ail → green package`), (b) `ailang check --package .` + `ailang test --package .` + `ailang pkg quality --strict .`, and (c) **boundary escalation** (stop and report to coordinator rather than mutating exported signatures or widening `[effects]` unilaterally).
+
+2. **Autonomous Package Upgrades & Registry Cascades (`ailang-packages`):**
+   - **Fit:** 95% of code already exists on disk; ~70% of cascades are non-breaking `ailang.toml` + `ailang lock` + `ailang test --package .` bumps, and breaking ones surface compiler-localized `IMP010`, `TC_ARITY_001`, ADT arm, or effect-row errors.
+   - **Safety:** Cascades run directory-confined under the `always-PR` gate (`M-PKG-AUTONOMOUS-CASCADE-SAFE`). Local 12B handles routine bumps at `$0.00` (replacing `$0.18–$0.25`/dependent cloud spend) and auto-escalates to frontier models if `ailang test --package .` is not green within ≤12 turns.
+
+3. **Private On-Device Email & Document Parsing (`ailang-parse` / `eparse`):**
+   - **Dual-layer privacy:** (1) Inference stays 100% on local Apple Silicon; (2) Execution runs under `--caps FS,IO` (**no `Net` capability**, plus `Declassify` where needed), mathematically preventing indirect prompt injections inside untrusted emails/PDFs from exfiltrating data.
+   - **Execution modes:** Synthesize deterministic typed `.ail` parsers once for bulk local archives, or invoke the same local 12B model via `std/ai` (`! {FS, AI @limit=1}`) for unstructured entity/intent extraction.
+   - **Corpus priority:** Keep strong representation of `std/xml`, `std/json`, `std/zip`, `std/string`, `Declassify`, and `ailang-parse` / `eparse` idioms.
+
+4. **Multimodal Vision + AILANG (`12.4B` Unified Checkpoint Preservation):**
+   - **Measured catch (2026-11-28):** Base `gemma4:12b-mxfp8` (`12.4B`) has `vision` and `audio` in Ollama, whereas `python -m mlx_lm.fuse` exports only `language_model.*` (`11.9B`), dropping `vision_embedder.*` / `embed_vision.*` (and `audio`) even though rank-32 text LoRA left those towers untouched.
+   - **Action item for `stage_serve`:** Splice dequantized `vision_embedder.*` / `embed_vision.*` tensors + processor config from the base checkpoint into `fused/` before `ollama create` (zero retraining required) so a single local `gemma4-12b-ailang` model handles scanned PDFs/tables/receipts in `ailang-parse`/`eparse` and UI/WASM screenshot debugging.
+
 ## Why this matters strategically
 
 Two reasons we want this pipeline ready (even if we don't run the first fine-tune for months):

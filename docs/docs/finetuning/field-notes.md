@@ -2,8 +2,8 @@
 sidebar_position: 2
 title: Field notes (what fine-tuning is like day to day)
 description: Lessons from running AILANG fine-tunes, each drawn from something that actually happened - where the time goes, why the score lies, and the habits that kept the work honest.
-reviewed: 2026-11-25
-reviewBy: 2027-02-25
+reviewed: 2026-11-28
+reviewBy: 2027-02-28
 tier: internal
 ---
 
@@ -114,6 +114,12 @@ Some of the biggest swings came from the plumbing, not the model:
   banked.
 - A collection script replaced the rig lock's release hook with its own, leaving the GPU "taken" by
   a process that had exited.
+- The agent task prompt told every model to run `ailang run … solution.ail` when the file was at
+  `benchmark/solution.ail`. Strong models corrected the path in one turn, so nobody saw it. A
+  fine-tuned 12B model followed it literally and lost 20 runs in four tasks (pilot-5 run e, fixed
+  in `165ab8539`).
+- An import error was banked as "compiled, failed at runtime", because two separate checks each
+  looked for the words "parse error" or "type error" and an import error says neither.
 
 **The habit:** before trusting a comparison, check the arms differ only in what you meant to change.
 
@@ -191,3 +197,152 @@ stop guard — which rightly killed Run b2 at iteration 980, after which **nothi
 half days** because the watcher process had been reaped under memory pressure. A guard that stops a
 run cleanly still needs an alert when no human is looking.
 
+## 18. Decode the unmasked token IDs: chat templates can silently strip your targets
+
+To fix note 16, Pilot-5 Run d generated 2,907 planning scratchpads (median 253 words) and added a
+mix-time gate requiring at least 50 words of `reasoning` on every single-turn sample. Every JSONL row
+had a rich thought — yet after 22 hours of GPU training, Run d still answered single-shot benchmarks
+in ~423 tokens with zero thinking ([pilot-5](./pilot-5.md)).
+
+Decoding the exact token IDs produced by `tokenizer.apply_chat_template(..., enable_thinking=True)`
+showed why. Gemma 4's stock HuggingFace Jinja template is written to prune thoughts from past turns
+at inference time, and guards the thought block with:
+
+```text
+if thinking_text and loop.index0 > ns_turn.last_user_idx and message.get('tool_calls')
+```
+
+Whenever an assistant turn has no `tool_calls` — every single-turn program, every single-turn
+repair, and every agent episode's final reply — Jinja silently threw `message['reasoning']` away
+(and `strip_thinking()` removed `<|channel>...<channel|>` from `content` too). Checking the input
+JSON proved only what we *sent* to the template, not what reached the loss function. (Google later
+patched `google/gemma-4-*-it` upstream to use `or`, while all five `mlx-community/gemma-4-*-it-4bit`
+repos still carried the launch-day `and` guard — reported upstream in
+[ml-explore/mlx-lm#2118](https://github.com/ml-explore/mlx-lm/issues/2118).) `train2.py` now
+patches that template guard in memory and decodes the unmasked target slice (`mask == 1`) of every
+training turn, raising an error if `<|channel>thought\n...\n<channel|>` is missing.
+
+## 19. Aim a small model at its real tier (Core vs Stretch), and watch thought style
+
+A headline pass rate across mixed tiers hides what a 12B model is actually good at. Even with the
+full 26k-token teaching prompt, untrained Gemma 4 12B passes **12 of 12 (`100%`) Core** benchmarks in
+agent mode, and **5 of 12 (`42%`) Stretch** competitive-programming puzzles ([pilot-1](./pilot-1.md)).
+Fine-tuning 12B is therefore not about turning it into a frontier puzzle solver on Stretch; it is
+about removing the 26k prompt tax (which collapses 4-stream batching from `2.77×` to `1.26×`) so
+parallel $0 local workers can handle routine `Core`-grade engineering — module edits, inline `tests`,
+compiler-guided refactors, and CLI/package maintenance — while escalating hard algorithmic design.
+
+Thought *shape* matters too. Teacher-distilled plans (`200–450` words) are clean and 6× shorter than
+the base model's rambling `3,000–6,000`-token scratchpads, which helps speed and routine tasks. If
+harder multi-branch tasks turn out to need trial-and-error self-correction inside `<|channel>thought`
+rather than a neat forward plan, the next lever is rejection-sampled self-thinking (STaR): sample the
+fine-tune several times on training tasks, keep only runs that pass `ailang run`, and train on the
+model's own winning `<|channel>thought` traces.
+
+## 20. Short dropped tool calls end agent loops silently (don't only look above 500 tokens)
+
+Our dropped-call detector (`tools/finetune/trace_dropped.py`, note 13) defaulted to `--min-tokens 500`
+because Pilot-3's failures were runaway `write` calls. On Pilot-5 Run d's early agent gate, that
+threshold reported only 1 dropped call in 111 turns (`0.9%`), yet all 4 completed benchmarks had
+exited early with broken code still on disk.
+
+Inspecting the raw SSE chunks showed `completion_tokens` of `52`, `114`, `154`, and `907` on the
+final turn of those 4 runs, with `content: ""`, `tool_calls: []`, and `finish_reason: "stop"`. Short
+malformed `bash`, `read`, and `edit` calls were being dropped by Ollama's tool parser just like long
+`write` calls — and a single empty `stop` turn makes `pi` treat the task as finished. Re-scoring at
+`--min-tokens 25` showed the real damage across runs:
+
+- **Untrained 12B (`A`):** `2/397` (`0.50%` per turn) → **2 of 24** runs ended on a drop.
+- **Pilot-4 (`A2cap`):** `6/546` (`1.10%` per turn) → **6 of 24 (`25%`)** runs ended on a drop.
+- **Pilot-5 Run d:** `4/114` (`3.51%` per turn, after training 83% of steps with `tools=None`) →
+  **4 of 4 (`100%`)** finished runs ended on a drop.
+
+Even a `3.5%` per-turn parser drop rate kills `1 - 0.965^25 ≈ 59%` of 25-turn episodes. Run e
+logs both `>=500` and `>=25` token drops, raises `--agent-cap` to 700, and renders 55% of compiler
+repairs as lean-`pi` `check → thought → write(fixed)` tool calls (`--agent-repair-frac 0.55`) so
+tool-call formatting stays sharp alongside single-turn language training.
+
+## 21. Read step-0 loss as a format check, and separate one-shot recall from agent proficiency
+
+Before the optimizer takes a single step, validation loss at step 0 tells you how hard your targets
+fight the base model's pretraining prior:
+
+- **Runs a & c (empty `<|channel>thought\n<channel|>` + cold code):** step-0 `val` started at **`1.87`**.
+- **Run d (83% of thoughts silently stripped by Jinja, note 18):** step-0 `val` started at **`1.408`**.
+- **Run e (`100%` `<|channel>thought` + `<|tool_call>` verified):** step-0 `val` started at **`1.013`**
+  and converged to **`0.368`** — ~22% below any earlier run (`0.466–0.47`).
+
+At inference time, Run e immediately resumed thinking on single-turn tasks at **~700–1,000 median
+tokens** (`900–904` on repository tasks), compared with `~400` tokens when thinking collapsed (Runs
+a–d) and `5,000–7,600` tokens of rambling on the untrained model — a **4–5× per-turn speedup** while
+preserving genuine step-by-step planning.
+
+When reading evaluation tables, separate **cold one-shot tests** from **compiler-in-the-loop agent
+work**:
+
+1. **Cold one-shot tests punish 1-line recall slips.** AILANG's compiler enforces explicit module
+   paths, Hindley–Milner types, exhaustive `match` arms, and effect rows (`! {IO}`). One misremembered
+   stdlib export (`IMP010`) fails a single-shot trial outright. Raising zero-prompt first-try
+   compilation from **0–4% (untrained)** to **~27–33% (Run e)** — and solving Stretch AST/evaluator
+   tasks with no prompt at all — means the model's first draft is already close.
+2. **A 12B agent does not need to memorize all ~500 stdlib signatures cold.** In agent mode,
+   `ailang check` names the exact line and module to import. What a small release fine-tune actually
+   needs is **a close first draft + concise `<|channel>thought` planning + reliable `<|tool_call>`
+   repair loops** so the compiler carries it across the finish line in 2–4 turns at ~3k context
+   (where 4-stream local batching scales ~2.7× instead of ~1.26×).
+
+## 22. Text-only `fuse` tools silently drop vision and audio towers from unified models
+
+Base `gemma4:12b-mxfp8` in Ollama is a `12.4B` unified multimodal checkpoint (`completion`, `vision`,
+`audio`, `tools`, `thinking`). After fusing our LoRA adapter with `python -m mlx_lm.fuse`, `ollama show`
+reported `11.9B` parameters with only `completion`, `tools`, and `thinking` — the `~0.5B`
+`vision_embedder.*` / `embed_vision.*` (and `audio`) tensors in `model-00002-of-00002.safetensors`
+had been silently omitted because `mlx_lm` instantiates only the `language_model.*` subtree.
+
+Nothing in LoRA training damaged multimodal perception: rank-32 adapters were attached only to
+`language_model.model.layers.*`, leaving the vision/audio encoders untouched and compatible. Splicing
+the dequantized multimodal tensors and processor config back into the fused directory before
+`ollama create` restores vision (for scanned PDFs/tables in `ailang-parse` / `eparse` and WASM/UI
+screenshot debugging) with zero retraining.
+
+**Checked 2026-11-28:** after the splice `ollama show` lists vision and audio again. Listed is not the
+same as working. On the first image (red left half, blue right half) the untrained model answered
+correctly and the fine-tune named the two sides the wrong way round. Until a wider image check passes,
+treat the fine-tune's vision as unverified.
+
+## 23. A weak model is the strictest test of your harness
+
+The eval harness had been run for months with strong models, and they hide its mistakes: given a
+command that cannot work, they notice and fix it. A small fine-tuned model does what the prompt
+says. In pilot-5 run e that exposed a wrong file path in the task prompt, an error category that
+mislabelled import errors, and an agent loop that treats an empty reply as "finished".
+
+Each of these also lowered the fine-tune's score, so the first agent results understated the model
+by an amount nobody can now measure.
+
+**The habit:** before the first scored run of a weaker model, read one full transcript from start to
+finish and try every command the prompt gives it.
+
+## 24. Read the run against its own plan
+
+Pilot-5's plan says to add agent episodes only after the language gate passes, and to build a
+training set of 10,000 to 13,000 examples including a standard-library reference. Five runs later
+the mix held 3,519 examples, a third of them agent episodes, and no reference entries. Each step
+away from the plan answered a real finding (the model had stopped thinking; tool calls were being
+dropped), and each was recorded. Nobody compared the sum of the steps with the plan.
+
+The cost showed in the transcripts: the model's most common failure was guessing a
+standard-library name, the thing the unbuilt part of the plan was for. The best single-shot score
+still belongs to run c, the last run that followed the plan.
+
+**The habit:** when a session changes hands, or a run is about to cost a day of GPU, re-read the
+plan's gates and list what the run does that the plan does not.
+
+## 25. Validation loss can improve while the model gets worse
+
+Run e reached the lowest validation loss of any run (0.368, from 0.47) and the lowest single-shot
+pass rate since run a (6% with the slim prompt, from 17%). The loss is measured on held-back
+examples of the same kind as the training data, including the templated reasoning. A model can get
+better at predicting that text without getting better at writing programs that run.
+
+**The habit:** report loss as a check that training was stable. Decide on the gate.
