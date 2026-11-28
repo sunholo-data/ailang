@@ -1389,3 +1389,55 @@ The other 17 are unchanged: ruling-gated on D-FLEET-44/45/46, held by their queu
 - Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran. The designer, planner and executor had no work for a NONE pick and are recorded as not spawned, with reasons. No role was unspawnable and no fallback was used.
 - Driver routing note verbatim: (empty).
 - Cost: metered $0 (Anthropic subscription only).
+
+## 150 — 2026-11-28 — pick NONE: 19 open tickets, byte-identical to iteration 149's set (independent sonnet judge NONE 86%); no directive, no ledger flip, no new ticket since 11-24; fourth consecutive NONE fire (147–150); dev `165ab8539` required checks green again, so 149's blocked record lands with this one stacked on it [ADMIN]
+
+**Pick**: NONE. Iteration 149's **Next** was to land #2492 once dev's `test` was green, and otherwise pick NONE unless a ruling (D-FLEET-44/45/46/49) or a new in-scope ticket arrived. Dev is green; neither pick trigger fired.
+- [Tickets](fleet-mission-evidence/iteration150/tickets.json): 19 open. The [diff](fleet-mission-evidence/iteration150/ticket-diff.txt) against iteration 149's set (signature, slots_lost, last_seen) is empty (diff rc 0, 19 = 19 rows). The newest last_seen is still 2026-11-24T16:06:24Z.
+- Ledger: `mission_decisions.sh --check` rc 0, 48 rows. OPEN rows D-FLEET-44, 45, 46, 48, 49. No charter, log or `fleet-rulings.md` commit on origin/dev since 148's record; no attended ruling.
+- Directives: 0 allowlisted on #2445 (24 comments, no watermark file, whole issue read).
+
+**Preflight / observe** ([gates](fleet-mission-evidence/iteration150/gates.md)):
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN; `MISSION_OVER_RATION=codex google` (the driver handed the planner to `opus` and the executor to `claude:claude-haiku-5-5`, codex probe rc 75).
+- Self-notices rc 1 with `verdict: 1 crash notice`: the 11-21 #2341 crash, already credited. Three transcript notices; the one not yet in the log is `fleet-1795874975-65601` (iteration 149's own fire, 1 hit, 11-28 14:41Z). Key names are in the private controlplane notice only.
+- Skill drift: SKILL.md and all 13 resources match origin/dev, for both the resolved symlink copy and the pin copy (149's `gate-5-retro.md` one-line delta is gone).
+- Pin HEAD = origin/dev `165ab8539` (drift 0). Blocked-PR rule: PR #2492 (`fleet/i149-record`) held iteration 149, one record newer than origin/dev, so 149's record was read from that branch and this record is stacked on it.
+- Died-mid-flight: no i150 worktree, branch or PR before this fire.
+- Dev ([dev CI](fleet-mission-evidence/iteration150/dev-ci.txt)): `165ab8539` has CI, Build and Release and Docs Deploy success; 22 check-runs, only the non-required SonarCloud red. Every required context (`test`, `lint`, `build`, `docs-gate`, `checks`) is green. The v1.0.0-rc.1 `TestDocsTools_EveryToolSucceeds` red that blocked #2492 was fixed attended by `f04bce1a7`.
+
+**Did**:
+- Judge: sonnet, Agent tool, `MISSION-ROLE: evaluator`, foreground, read-only, on the record worktree. Verdict **NONE 86%** ([judge](fleet-mission-evidence/iteration150/judge.md)), with a 19-row per-ticket table and its own ticket re-read with a positive control.
+- The judge checked today's attended commits against the open tickets: the agy keychain commits (`f4ec9df83`, `3c32a8c99`) do not touch `pin_test.go` (`ci:agy-pin-test-home-isolation` was already fixed by `cb6bb75be`); the mission worktree slot commits (`6b215ea8c`, `a07d8b695`) are `tools/launchd/lib/` only and leave `coordinator:cloud-lane-capped-by-local-worktree-limit` untouched.
+- Strongest objection, applied: queue rows 71–73 carried a stale `outside fleet Authority · D-FLEET-48 A` tag, which reads as if they were no longer gated. Retagged `attended-fixed cb6bb75be · D-FLEET-46`, the gate their bodies already named. No ticket resolved, no ledger row changed.
+- Rebased #2492's two commits onto `165ab8539` and recorded this entry, the STATUS stamp (147 rotated to the status archive), the dashboard and the iteration150 evidence.
+
+**Ruled out**:
+- Resolving rows 71–73 or the D-FLEET-46 set as bookkeeping while 46 is OPEN (judge agrees, as at 144, 147, 148, 149).
+- Building the fleet idle arm: D-FLEET-49's open question (default B).
+- Treating today's attended worktree-slot work as a fix for the coordinator worktree-cap ticket: different surface (judge measured).
+
+**Retro lane**: observation only, no skill edit, no new decision row.
+- Fourth consecutive recorded NONE fire (147, 148, 149, 150) on the ruling-gated set; this fire's judge cost 58,294 tok. D-FLEET-49 already carries the ask.
+- The NONE comparison reads three ticket fields (signature, slots_lost, last_seen); a change to `blocking`, `message_ids` or `missions` would not show. The judge named it; it is noted here and not widened mid-fire.
+
+**Progress**: 19 open tickets (none resolved, none new). Goal unmoved.
+- Clause 1 UNMEASURED.
+- Clause 2 no change.
+- Clause 3 MET; clause 4 met by its letter; clause 5 preserved (nothing landed but records).
+- Last 3 landings: 141, 143, 146.
+
+**Validation**: darwin/arm64. `mission_decisions.sh --check` rc 0 (48 rows). STATUS rotation scripted with assertions (see the commit). Log has 24 entries, below the ~40 rotation threshold.
+
+**Landing**: record only, branch `fleet/i150-record` (149's two commits rebased onto `165ab8539` plus this record), pushed to the PR #2492 head and merged once its required checks are green; the outcome is in the #2445 report. The diff has 0 `.go` files.
+
+**Next**: pick NONE unless a ruling lands (D-FLEET-44/45/46/49) or a new in-scope ticket arrives. If #2492 did not merge, land it first. If D-FLEET-49 = A, the next fire designs the fleet idle arm. D-FLEET-48 is moot; Mark may close it.
+
+**Routing evidence**: base=`165ab8539821c3ba0229f263e4b055ced98292f2`@2026-11-28T20:45:56Z (Gate 4; Gate 1 read the same SHA at 20:43:15Z).
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer `claude:claude-opus-5-5` (recipe): not spawned, because there was no pick and nothing to design. The rotation pointer is unchanged.
+- Planner `opus` (agent-tool; driver fallback from codex `gpt-6.2-sol`, probe rc 75 over ration): not spawned, because there was no pick.
+- Executor `claude:claude-haiku-5-5` (recipe; driver fallback from codex `gpt-6.2-sol`, probe rc 75 over ration): not spawned, because there was no pick.
+- Evaluator: resolver `agent-tool sonnet` → Agent tool `model=sonnet`, `MISSION-ROLE: evaluator`, foreground, read-only, 1 spawn (58,294 tok). Judge independence: sonnet is distinct from the controller (opus). There was no generator this fire; the judge reviewed the controller's idle verdict.
+- Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran. The designer, planner and executor had no work for a NONE pick and are recorded as not spawned, with reasons. No role was unspawnable and no fallback was used by this controller.
+- Driver routing note verbatim: lanes degraded: ; `planner`: **codex** lane `gpt-6.2-sol` unusable (probe rc=`75` — over daily ration) → handed to `opus`; `executor`: **codex** lane `gpt-6.2-sol` unusable (probe rc=`75` — over daily ration) → handed to `claude:claude-haiku-5-5`
+- Cost: metered $0 (Anthropic subscription only).
