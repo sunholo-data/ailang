@@ -1,0 +1,29 @@
+# Dev CI at Gate 1 — 842e7569c624da5617bb4481bf67c9f0923e8e02
+CI: completed/success @ 842e7569c624da5617bb4481bf67c9f0923e8e02
+Build and Release: completed/success @ 842e7569c624da5617bb4481bf67c9f0923e8e02
+Deploy Documentation to GitHub Pages: completed/success @ 842e7569c624da5617bb4481bf67c9f0923e8e02
+checks=22
+  deploy: success
+  docs-gate: success
+  Create Release Bundle: success
+  SonarCloud Code Analysis: failure
+  docs-build: success
+  docs-changes: success
+  build: success
+  float determinism (arm64): success
+  launchd drivers (bash 3.2): success
+  govulncheck (vuln gate): success
+  test-windows: success
+  ailang-core-dev (ailang-multivac-deploy): success
+  Build macos-latest: success
+  Build ubuntu-latest: success
+  Build windows-latest: success
+  lint: success
+  changes: success
+  test: success
+  docs: success
+  Build macos-latest: success
+  dependency-submission: success
+  checks: success
+required contexts (branch protection):
+test, lint, build, docs-gate, checks
