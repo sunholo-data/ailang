@@ -621,3 +621,19 @@ No VERIFIED, no ⚖ action, no comments/labels/closes on items, no approve/rejec
 **Decisions** — #2491 ready for Mark to approve. #2493 needs a re-verify on a current base. Eight orphan cards (135–619h old) have no PR in any state.
 
 **Next** — Re-verify #2493 against the current dev tip; keep the aged and orphan holds visible.
+
+## 65 — 2026-11-29 — idle-queue re-verify: no new heads; judge concurs 4/4, record #2495 landed [ADMIN]
+
+**Picked** — 5 open PRs, 83 open issues, 10 pending cards. Nothing changed since iteration 64 except new unrelated dev commits; no new PR head, card or issue push. Selected 4 items for a fresh read against the current dev: PR #2491, PR #2493, PR #2097, issue #2494. Held-verdict bucket empty (all ten old held rows are on terminal items).
+
+**Reality check** — origin/dev c0beb91e8cf8. Record PR #2495 was ready, CLEAN, all checks green, only design_docs/triage-mission*.md in the diff, `mission_decisions.sh --check` valid (84 rows).
+
+**Shipped** — Merged [record PR #2495](https://github.com/sunholo-data/ailang/pull/2495) as 9882de48ed50. Zero attestations (the #2491 attestation at head 08a339e13fdf from iteration 64 stands), closes, approvals, rejections or code dispatches.
+
+**Judge** — Verifier claude:claude-haiku-5-5 (Agent tool, MISSION-ROLE executor, read-only). Judge pi:ollama/minimax-m3:cloud via mission_pi_run.sh, rc0, 460s, a different vendor from the verifier. 4 concurrences, 0 dissents. Both default lanes (codex luna, sonnet) were not used: codex is over daily ration and sonnet shares the verifier's vendor.
+
+**Decisions** — #2491 still ready for Mark to approve. #2493 NEEDS-FIX: required `test` failed (TestDocsTools_EveryToolSucceeds, run 46154593464), unmeasured on dev. #2097 KEEP: approving starts sprint-executor. #2494 KEEP, no duplicate.
+
+**Ruled out** — A moved dev tip does not invalidate #2491's attestation: it is bound to the PR head, which did not move.
+
+**Next** — Re-run #2493 once its base is current. Keep orphan cards visible.
