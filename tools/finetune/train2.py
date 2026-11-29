@@ -142,8 +142,30 @@ if lora is not None and trainer is not None:
     lora.train = lambda *a, **k: _train(*a, loss=masked_loss, iterate_batches=masked_iterate_batches, **k)
     lora.evaluate = lambda *a, **k: _evaluate(*a, loss=masked_loss, iterate_batches=masked_iterate_batches, **k)
 
+def install_grad_clip(max_norm):
+    """Clip the global gradient norm before every optimizer update (opt-in, FT_GRAD_CLIP).
+
+    mlx-lm's trainer has no clipping. Round 6 run f1 trained normally to iteration 300 and then
+    jumped from a loss of 0.8 to 8.5 inside 20 iterations (2026-11-29). Adam rescales a steady
+    gradient, so the limit only bites on a spike.
+    """
+    import mlx.optimizers as optim
+    plain = optim.Optimizer.update
+
+    def clipped(self, model, gradients):
+        gradients, _ = optim.clip_grad_norm(gradients, max_norm)
+        return plain(self, model, gradients)
+
+    optim.Optimizer.update = clipped
+
+
 if __name__ == "__main__":
     if _IMPORT_ERROR is not None:
         raise _IMPORT_ERROR
+    import os
+    _clip = float(os.environ.get("FT_GRAD_CLIP") or 0)
+    if _clip > 0:
+        install_grad_clip(_clip)
+        print(f"gradient clipping: global norm <= {_clip}", flush=True)
     sys.argv[0] = "mlx_lm.lora"
     lora.main()

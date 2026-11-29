@@ -16,3 +16,9 @@ programs), `gate6.py` (the 8-of-72 gate with a paired table), and their tests.
 ordinary repository programs and reached pilot-5 mixes a, c, d and e. They are the reference solutions of a
 held-out task. No result gained from it: every fine-tune scored 0 of 3 on that task in every arm. The mix
 builder now drops any record whose path names a held-out task.
+
+### Added — opt-in gradient clipping in the fine-tune trainer
+
+- `tools/finetune/train2.py` limits the global gradient norm before each optimizer update when
+  `FT_GRAD_CLIP` is set (unset = unchanged). mlx-lm's trainer has no clipping; round 6 run f1
+  jumped from a loss of 0.8 to 8.5 within 20 iterations.
