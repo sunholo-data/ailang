@@ -1,0 +1,28 @@
+CI: completed success @ 88b2b22b7
+Build and Release: completed success @ 88b2b22b7
+Deploy Documentation to GitHub Pages: completed success @ 88b2b22b7
+checks=22
+  Create Release Bundle: success
+  SonarCloud Code Analysis: failure
+  deploy: success
+  docs-gate: success
+  govulncheck (vuln gate): success
+  float determinism (arm64): success
+  test-windows: success
+  launchd drivers (bash 3.2): success
+  build: success
+  docs-build: success
+  ailang-core-dev (ailang-multivac-deploy): success
+  changes: success
+  Build ubuntu-latest: success
+  lint: success
+  Build macos-latest: success
+  checks: success
+  Build macos-latest: success
+  test: success
+  dependency-submission: success
+  docs-changes: success
+  Build windows-latest: success
+  docs: success
+required contexts:
+test,lint,build,docs-gate,checks
