@@ -1598,3 +1598,63 @@ The other 17 are unchanged: ruling-gated on D-FLEET-44/45/46, held by their queu
 - Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran. The designer, planner and executor had no work for a NONE pick and are recorded as not spawned, with reasons. No role was unspawnable, and this controller used no fallback.
 - Driver routing note verbatim: lanes degraded: ; `planner`: **codex** lane `gpt-6.2-sol` unusable (probe rc=`75` — over daily ration) → handed to `opus`; `executor`: **codex** lane `gpt-6.2-sol` unusable (probe rc=`75` — over daily ration) → handed to `claude:claude-haiku-5-5`
 - Cost: metered $0 (Anthropic subscription only).
+
+## 154 — 2026-11-30 — bookkeeping: a second mission (stapledon 130) filed `skill:idle-record-barred-on-degraded-no-pick-fire` (14 → 15 slots); measured into D-FLEET-45 with an A-lite option, still OPEN (independent sonnet judge SUSTAIN 80%); other 18 tickets unchanged, no directive, no ledger flip; dev `9882de48e` required checks green [ADMIN]
+
+**Pick**: bookkeeping. Iteration 153's **Next** was to pick NONE unless a ruling (D-FLEET-44/45/46/49) or a new in-scope ticket arrived. Neither did, but the ticket set changed.
+- [Tickets](fleet-mission-evidence/iteration154/tickets.json): 19 open. The [diff](fleet-mission-evidence/iteration154/ticket-diff.txt) against iteration 153's set is non-empty (rc 1) on one ticket only. `skill:idle-record-barred-on-degraded-no-pick-fire` gained a stapledon occurrence (iteration 130, fire `stapledon-1795973158-15876`), and its slots went from 14 to 15. The newest last_seen is 2026-11-29T17:30:33Z.
+- Ledger: `mission_decisions.sh --check` rc 0, 48 rows. OPEN rows: D-FLEET-44, 45, 46, 48, 49. No attended ruling.
+- Directives: 0 allowlisted on #2445 (28 comments; no watermark file, so the whole issue was read).
+
+**Preflight / observe** ([gates](fleet-mission-evidence/iteration154/gates.md)):
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN; `MISSION_OVER_RATION=google`. The routing note is **empty**, so this fire is not degraded: codex is under its daily ration, and the planner and executor resolve to `codex:gpt-6.2-sol`.
+- Self-notices: rc 1, `verdict: 1 crash notice`. This is the 11-21 #2341 crash, already credited. The three transcript notices are the ones iterations 150–153 named.
+- Skill drift: SKILL.md and all 13 resources match origin/dev, file by file. The pin copy is byte-identical to the resolved copy.
+- Pin HEAD = origin/dev `9882de48e` after fetch (`AILANG_DRIVER_DRIFT=1` at pin time). No open fleet PR; 153's record merged as #2498 (`c0beb91e8`).
+- Harness surface since 153's base `88b2b22b7`: 0 of 15 files are on a harness path.
+- Died-mid-flight: no i154 worktree, branch or PR before this fire.
+- Dev ([dev CI](fleet-mission-evidence/iteration154/dev-ci.txt)): `9882de48e` passes CI and Build and Release. Of 18 check-runs, only the non-required SonarCloud is red. Required `test`, `lint`, `build` and `checks` are green. `docs-gate` has no run on this commit, because the Docs workflow is path-filtered; it was green on `88b2b22b7`.
+- Clock: the fire ran at 00:32 Monday local, **before** the 07:00 boundary. #2445 was created 11-23 10:49 local and has 28 comments, so this fire neither rotates it nor runs the weekly sweep. Iteration 153's Next was wrong by one fire on this point.
+
+**Did**:
+- Ghost discipline on the stapledon claim, first-party:
+  - The stapledon slot verdicts for 11-29 read 04:36Z 1758 s, 11:25Z 2970 s and 18:17Z 3121 s, all COMPLETED. Before them, the 11-28 16:06Z and 22:06Z fires were IDLE 0 s after a recorded fingerprint.
+  - The unpromoted `.pending` snapshot is `521892eb…` for fire 130, and the lane-degraded episode shows codex over ration for the planner and executor.
+  - Stapledon's own log on origin/main names `521892eb…` as both 129's start (line 1134) and 130's (line 1184). Iteration 129 was also woken by a new nightly.
+  - So the bar cost **at most one slot** on its own (130), conditional on 129 meeting Gate 5's other record conditions, which is unmeasured.
+- Measured into D-FLEET-45 and queue row 62. The filer's suggested scope ("a fallback for a role this fire did not spawn should not count") is already design A's clause (lines 57 and 112). The quorum's round-2 blocks were on the proof block's exit status and the ledger-flip test, not on that clause. So the row now names **A-lite** for Mark: drop only the unspawned-role fallback, keep the other bars, and add no ledger-flip test. Default stays B.
+- Judge: sonnet on the Agent tool, `MISSION-ROLE: evaluator`, foreground, read-only. Verdict **SUSTAIN 80%** ([judge](fleet-mission-evidence/iteration154/judge.md)). It re-derived the ticket diff (self-diff control rc 0), the ledger and the stapledon readings.
+- Strongest objection: D-FLEET-49's option A is buildable in scope, and the NONE streak costs more than D-FLEET-45's one slot. The judge did not sustain it: the row is an ask that defaults to B, and iteration 152's precedent holds.
+- The judge said the 129/130 shared snapshot had been taken from the ticket text. The controller then verified it in stapledon's log (above) and adopted the judge's "at most 1 slot" wording.
+- Recorded this entry, the STATUS stamp (151 rotated to the status archive), the dashboard, the index row and the iteration154 evidence. No ticket resolved, no ledger row's status changed, no code built.
+
+**Ruled out**:
+- Building A-lite or D-FLEET-49 as a draft this fire. Neither row's recommendation is code, and changing a recommendation in order to qualify a build is self-sourcing (judge agrees).
+- Resolving the D-FLEET-46 set as bookkeeping while 46 is OPEN (as at 144 and 147–153).
+- Calling the 11-29 stapledon fires three slots the bar cost: 128 differed by its nightly hash, and 129 was woken by a nightly too.
+
+**Retro lane**: observation only, no skill edit, no new decision row.
+- One friction: iteration 153's **Next** assumed the next fire would fall after Monday 07:00, but fires run every 6 h and this one landed at 00:32. It is a single instance, so there is no skill edit. The rotation rule itself (`date`, local) read correctly.
+
+**Progress**: 19 open tickets (none resolved, none new; one gained an occurrence). Goal unmoved.
+- Clause 1 UNMEASURED.
+- Clause 2 no change.
+- Clause 3 MET; clause 4 met by its letter; clause 5 preserved (nothing landed but records).
+- Harness share 10/20 (fleet work is harness by charter).
+- Last 3 landings: 141, 143, 146.
+
+**Validation**: darwin/arm64. `mission_decisions.sh --check` rc 0 (48 rows). STATUS rotation scripted with assertions: the charter's net line delta is 0 (+4 stamp, −4 moved), the archive grep for `ITERATION 151` returns 1 (control 150: 1), and the queue row 62 grep returns 1. The stamp regex passed. The log has 28 entries, below the ~40 rotation threshold.
+
+**Landing**: record only. Branch `fleet/i154-record` from `9882de48e`, PR to dev, merged once its required checks are green; the outcome is in the #2445 report. The diff has 0 `.go` files.
+
+**Next**: pick NONE unless a ruling lands (D-FLEET-44/45/46/49) or a new in-scope ticket or occurrence arrives. If this record's PR did not merge, land it first. The first fire after Monday 2026-11-30 07:00 local rotates #2445 and runs the weekly external-issue sweep. If D-FLEET-45 = A-lite, design the one-clause narrowing and quorum it.
+
+**Routing evidence**: base=`9882de48ed50c128b129e029c5d88e4ebdedbaf2`@2026-11-29T23:32:38Z (Gate 1).
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer `claude:claude-opus-5-5` (recipe): not spawned, because a bookkeeping pick has nothing to design. The rotation pointer is unchanged.
+- Planner `codex:gpt-6.2-sol` (configured, no fallback this fire): not spawned, because there was nothing to plan.
+- Executor `codex:gpt-6.2-sol` (configured, no fallback this fire): not spawned, because there was nothing to build.
+- Evaluator: resolver `agent-tool sonnet`, run as Agent tool `model=sonnet`, `MISSION-ROLE: evaluator`, foreground, read-only, 1 spawn (56,378 tok, 6 tool uses). Judge independence: sonnet is distinct from the controller (opus). There was no generator this fire; the judge reviewed the controller's verdict and its ledger measurement.
+- Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran. The designer, planner and executor had no work for a bookkeeping pick and are recorded as not spawned, with reasons. No role was unspawnable, and this controller used no fallback.
+- Driver routing note verbatim: (empty, as configured).
+- Cost: metered $0 (Anthropic subscription only).

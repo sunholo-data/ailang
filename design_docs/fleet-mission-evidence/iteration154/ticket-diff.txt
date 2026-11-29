@@ -1,0 +1,25 @@
+390c390
+<     "last_seen": "2026-11-29T17:30:33.448203Z",
+---
+>     "last_seen": "2026-11-23T15:18:25.537229Z",
+393,396c393,395
+<       "evidence": "stapledon iteration 130 (fire stapledon-1795973158-15876, 2026-11-29T17:26Z): a full controller fire with NO new input.\n- Driver snapshot 521892eb5edd... head=beb17c4 ledger=170 open=11 directives=0 inbox=0 red=0 -- the same fingerprint iteration 129's snapshot carried (and 1a977e7f/35ce1e14 before it differ only in the nightly-comment hash).\n- No new nightly since 2026-11-29T07:11:16Z (#392 n=44 unchanged), no allowlisted directive (#474 23 comments, all the loop's), no ledger change (170 rows, OPEN D-166, D-168..D-177), no unread mission inbox.\n- Why it ran: iterations 128 and 129 did not run idle-fingerprint.sh --record because gate-5-retro.md forbids recording on a fire that \"degraded (... a controller or role fallback ...)\". Each of these fires carried MISSION_ROUTING_NOTE: planner and executor codex gpt-6.2-sol over daily ration (probe rc 75) -> handed to other lanes. Under D-168 B a no-pick fire never spawns planner or executor, so the fallback cost nothing, yet it bars the record every fire while codex stays over ration.\n- Measured cost: slot verdicts 2026-11-29T04:36:08Z COMPLETED elapsed_s=1758 (iter 128) and 11:25:33Z COMPLETED elapsed_s=2970 (iter 129), plus this fire; control: 2026-11-28T16:06:39Z and 22:06:47Z read IDLE elapsed_s=0 after a recorded fingerprint.\n- Suggested scope: a fallback for a role this fire did not spawn should not count as degradation for the idle record.\n",
+<       "fire_started": "2026-11-29T17:26:00Z",
+<       "iteration": 130,
+<       "mission": "stapledon",
+---
+>       "evidence": "World iteration 426 (fire world-1795446993-95284, 2026-11-23 16:16 local): no-pick rule (d) block report, seventeenth in a row. Fire DEGRADED on codex only: driver log 16:16:03 \"Codex quota window: state=over used=39.0% allowed=39.6% start_margin=2.0pp\"; 16:16:33 \"LANE DEGRADED this fire: planner codex gpt-6.2-sol probe rc=75 -> opus; executor -> claude:claude-haiku-5-5\". Controller claude:claude-opus-5-5 probe ok. Neither degraded role is spawned in a no-pick fire, but Gate 5 IDLE RECORD bars idle-fingerprint.sh --record on any degraded fire. Idle snapshot 1ac80c011e23... (head=95a8775 ledger=107 open=2 directives=0 inbox=0 red=0) is byte-identical to the 04:16 (423), 08:16 (424) and 12:17 (425) fires' snapshots: the fourth full fire on unchanged inputs. 0 commits outside design_docs/ since 0854586d; ledger 107 rows, OPEN D-WORLD-119/120 unchanged. Evidence: design_docs/verification/world-iter426/gate1-2-readings.txt (branch mission/world-iter426-record).\n",
+>       "iteration": 426,
+>       "mission": "world",
+398c397
+<       "slot_verdict": "2026-11-29T11:25:33Z verdict=COMPLETED rc=0 attempt=1/3 elapsed_s=2970 stamps=9 controller=claude:claude-opus-5-5",
+---
+>       "slot_verdict": "2026-11-23T11:52:04Z verdict=COMPLETED rc=0 attempt=1/3 elapsed_s=2171 stamps=9 controller=claude:claude-opus-5-5",
+402d400
+<       "inbox_1795973433448_70efb77e",
+419d416
+<       "stapledon",
+423c420
+<     "slots_lost": 15
+---
+>     "slots_lost": 14
