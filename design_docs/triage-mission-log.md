@@ -607,3 +607,17 @@ No VERIFIED, no ⚖ action, no comments/labels/closes on items, no approve/rejec
 **Retro** — Corrected the incompatible issue-cache flags in scratch. The largest judge packet timed out with no report. Smaller independent packets recovered the action-bearing proposals under the approved provider routing. Harness share 1/20. The fleet scope-guard fix remains on dev and its receipt awaits publication of the triage record.
 
 **Next** — Publish the prior persistent-store ruling to the charter. Obtain the SonarCloud per-file coverage breakdown. Recheck #2491 after an acceptance evidence update. Refresh changed, held and stale groups on the next queue change.
+
+## 64 — 2026-11-29 — queue delta: chess PR attested, orphan cards held [ADMIN]
+
+**Picked** — 5 open PRs, 83 open issues, 10 pending cards. Selected 2 changed PRs (#2491, #2493), 2 aged PRs (#2097, #1726), 1 never-verified issue (#2445) and 8 orphan cards. The other 81 issues were verified within 7 days.
+
+**Reality check** — origin/dev d56869448c4b. 22 checks; only SonarCloud Code Analysis is failing (non-required, not new).
+
+**Shipped** — [Digest](https://github.com/sunholo-data/ailang/issues/2453#issuecomment-7252444626). One unsigned attestation on PR #2491 (head 08a339e13fdf). Zero closes, approvals, rejections or merges.
+
+**Judge** — Verifier claude:haiku-5-5; judge pi:ollama/minimax-m3:cloud (rc0; "model not found, custom id" warning). 12 concurrences, 1 dissent (#2493 downgraded to NEEDS-DECISION: base 58f045ba is older than dev, cause of the red untested).
+
+**Decisions** — #2491 ready for Mark to approve. #2493 needs a re-verify on a current base. Eight orphan cards (135–619h old) have no PR in any state.
+
+**Next** — Re-verify #2493 against the current dev tip; keep the aged and orphan holds visible.
