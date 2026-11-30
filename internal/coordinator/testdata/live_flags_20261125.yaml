@@ -1,0 +1,81 @@
+# Generated from ailang-multivac config/config.cloud.yaml: agent ids and the five
+# autonomy flags ONLY (this repo is public). Regenerate with the script named in
+# agent_registry_intents_test.go; do not hand-edit.
+source: ailang-multivac 83a882f
+agents:
+- id: design-doc-creator
+  auto_merge: true
+- id: design-doc-creator-daneel
+  auto_merge: true
+- id: design-doc-creator-sunholo-platform
+- id: ailang-core-triage
+- id: sprint-planner
+- id: sprint-executor
+  auto_approve_handoff_to:
+  - sprint-evaluator
+- id: sprint-planner-agy
+- id: sprint-executor-agy
+  auto_approve_handoff_to:
+  - sprint-evaluator
+- id: ailang-only-executor
+- id: daneel-executor
+  auto_merge: true
+- id: sprint-evaluator
+  skip_approval: true
+- id: coordinator
+- id: motoko
+- id: pkg-sunholo-auth
+  auto_approve_handoffs: true
+- id: pkg-sunholo-gcp-auth
+  auto_approve_handoffs: true
+- id: pkg-sunholo-http-helpers
+  auto_approve_handoffs: true
+- id: pkg-sunholo-logging
+  auto_approve_handoffs: true
+- id: pkg-sunholo-config
+  auto_approve_handoffs: true
+- id: pkg-sunholo-testing-utils
+  auto_approve_handoffs: true
+- id: pkg-sunholo-firestore
+  auto_approve_handoffs: true
+- id: pkg-sunholo-billing-entitlements
+  auto_approve_handoffs: true
+- id: pkg-sunholo-billing-proposals
+  auto_approve_handoffs: true
+- id: pkg-sunholo-billing-store
+  auto_approve_handoffs: true
+- id: pkg-sunholo-billing-stripe
+  auto_approve_handoffs: true
+- id: pkg-sunholo-billing-service-api
+  auto_approve_handoffs: true
+- id: pkg-sunholo-docparse
+- id: pkg-sunholo-duckdb
+- id: pkg-sunholo-a2ui
+- id: pkg-sunholo-ailang-parse
+- id: pkg-sunholo-firebase-auth
+- id: pkg-sunholo-email
+- id: pkg-sunholo-gcs-storage
+- id: pkg-sunholo-gemini-files
+- id: pkg-sunholo-gemini-live
+- id: pkg-sunholo-registry-validator
+- id: pkg-sunholo-test-pkg
+  auto_approve_handoff_to:
+  - pkg-sunholo-test-pkg-consumer
+- id: pkg-sunholo-test-pkg-consumer
+- id: pkg-motoko-ext-family
+- id: pkg-sunholo-deontic
+- id: pkg-sunholo-external-backend
+- id: pkg-sunholo-linkedin
+- id: pkg-sunholo-ollama-stream
+- id: daneel-writer
+  skip_approval: true
+- id: website-builder
+  skip_approval: true
+- id: site-rda
+- id: site-blog
+- id: site-presentations
+- id: site-sunholo
+- id: site-knowledgeready
+package_agent_template:
+  id: package_agent_template
+

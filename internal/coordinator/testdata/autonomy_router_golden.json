@@ -1,0 +1,266 @@
+{
+  "all": {
+    "A": {
+      "auto_approve_handoffs": true,
+      "auto_approve_handoff_to": [
+        "x"
+      ],
+      "auto_merge": true,
+      "auto_merge_code": true,
+      "skip_approval": true
+    },
+    "B": {
+      "auto_approve_handoffs": true,
+      "auto_approve_handoff_to": [
+        "x"
+      ],
+      "auto_merge": false,
+      "auto_merge_code": true,
+      "skip_approval": false
+    },
+    "C": {
+      "auto_approve_handoffs": false,
+      "auto_approve_handoff_to": [
+        "x"
+      ],
+      "auto_merge": false,
+      "auto_merge_code": true,
+      "skip_approval": false
+    },
+    "none": {
+      "auto_approve_handoffs": true,
+      "auto_approve_handoff_to": [
+        "x"
+      ],
+      "auto_merge": true,
+      "auto_merge_code": true,
+      "skip_approval": true
+    }
+  },
+  "auto_approve_handoffs": {
+    "A": {
+      "auto_approve_handoffs": true,
+      "auto_approve_handoff_to": [],
+      "auto_merge": true,
+      "auto_merge_code": false,
+      "skip_approval": true
+    },
+    "B": {
+      "auto_approve_handoffs": true,
+      "auto_approve_handoff_to": [],
+      "auto_merge": false,
+      "auto_merge_code": false,
+      "skip_approval": false
+    },
+    "C": {
+      "auto_approve_handoffs": false,
+      "auto_approve_handoff_to": [],
+      "auto_merge": false,
+      "auto_merge_code": false,
+      "skip_approval": false
+    },
+    "none": {
+      "auto_approve_handoffs": true,
+      "auto_approve_handoff_to": [],
+      "auto_merge": false,
+      "auto_merge_code": false,
+      "skip_approval": false
+    }
+  },
+  "auto_merge": {
+    "A": {
+      "auto_approve_handoffs": true,
+      "auto_approve_handoff_to": [],
+      "auto_merge": true,
+      "auto_merge_code": false,
+      "skip_approval": true
+    },
+    "B": {
+      "auto_approve_handoffs": true,
+      "auto_approve_handoff_to": [],
+      "auto_merge": false,
+      "auto_merge_code": false,
+      "skip_approval": false
+    },
+    "C": {
+      "auto_approve_handoffs": false,
+      "auto_approve_handoff_to": [],
+      "auto_merge": false,
+      "auto_merge_code": false,
+      "skip_approval": false
+    },
+    "none": {
+      "auto_approve_handoffs": false,
+      "auto_approve_handoff_to": [],
+      "auto_merge": true,
+      "auto_merge_code": false,
+      "skip_approval": false
+    }
+  },
+  "auto_merge_code": {
+    "A": {
+      "auto_approve_handoffs": true,
+      "auto_approve_handoff_to": [],
+      "auto_merge": true,
+      "auto_merge_code": true,
+      "skip_approval": true
+    },
+    "B": {
+      "auto_approve_handoffs": true,
+      "auto_approve_handoff_to": [],
+      "auto_merge": false,
+      "auto_merge_code": true,
+      "skip_approval": false
+    },
+    "C": {
+      "auto_approve_handoffs": false,
+      "auto_approve_handoff_to": [],
+      "auto_merge": false,
+      "auto_merge_code": true,
+      "skip_approval": false
+    },
+    "none": {
+      "auto_approve_handoffs": false,
+      "auto_approve_handoff_to": [],
+      "auto_merge": false,
+      "auto_merge_code": true,
+      "skip_approval": false
+    }
+  },
+  "handoff_to_evaluator": {
+    "A": {
+      "auto_approve_handoffs": true,
+      "auto_approve_handoff_to": [
+        "sprint-evaluator"
+      ],
+      "auto_merge": true,
+      "auto_merge_code": false,
+      "skip_approval": true
+    },
+    "B": {
+      "auto_approve_handoffs": true,
+      "auto_approve_handoff_to": [
+        "sprint-evaluator"
+      ],
+      "auto_merge": false,
+      "auto_merge_code": false,
+      "skip_approval": false
+    },
+    "C": {
+      "auto_approve_handoffs": false,
+      "auto_approve_handoff_to": [
+        "sprint-evaluator"
+      ],
+      "auto_merge": false,
+      "auto_merge_code": false,
+      "skip_approval": false
+    },
+    "none": {
+      "auto_approve_handoffs": false,
+      "auto_approve_handoff_to": [
+        "sprint-evaluator"
+      ],
+      "auto_merge": false,
+      "auto_merge_code": false,
+      "skip_approval": false
+    }
+  },
+  "handoff_to_pkg_consumer": {
+    "A": {
+      "auto_approve_handoffs": true,
+      "auto_approve_handoff_to": [
+        "pkg-sunholo-test-pkg-consumer"
+      ],
+      "auto_merge": true,
+      "auto_merge_code": false,
+      "skip_approval": true
+    },
+    "B": {
+      "auto_approve_handoffs": true,
+      "auto_approve_handoff_to": [
+        "pkg-sunholo-test-pkg-consumer"
+      ],
+      "auto_merge": false,
+      "auto_merge_code": false,
+      "skip_approval": false
+    },
+    "C": {
+      "auto_approve_handoffs": false,
+      "auto_approve_handoff_to": [
+        "pkg-sunholo-test-pkg-consumer"
+      ],
+      "auto_merge": false,
+      "auto_merge_code": false,
+      "skip_approval": false
+    },
+    "none": {
+      "auto_approve_handoffs": false,
+      "auto_approve_handoff_to": [
+        "pkg-sunholo-test-pkg-consumer"
+      ],
+      "auto_merge": false,
+      "auto_merge_code": false,
+      "skip_approval": false
+    }
+  },
+  "none": {
+    "A": {
+      "auto_approve_handoffs": true,
+      "auto_approve_handoff_to": [],
+      "auto_merge": true,
+      "auto_merge_code": false,
+      "skip_approval": true
+    },
+    "B": {
+      "auto_approve_handoffs": true,
+      "auto_approve_handoff_to": [],
+      "auto_merge": false,
+      "auto_merge_code": false,
+      "skip_approval": false
+    },
+    "C": {
+      "auto_approve_handoffs": false,
+      "auto_approve_handoff_to": [],
+      "auto_merge": false,
+      "auto_merge_code": false,
+      "skip_approval": false
+    },
+    "none": {
+      "auto_approve_handoffs": false,
+      "auto_approve_handoff_to": [],
+      "auto_merge": false,
+      "auto_merge_code": false,
+      "skip_approval": false
+    }
+  },
+  "skip_approval": {
+    "A": {
+      "auto_approve_handoffs": true,
+      "auto_approve_handoff_to": [],
+      "auto_merge": true,
+      "auto_merge_code": false,
+      "skip_approval": true
+    },
+    "B": {
+      "auto_approve_handoffs": true,
+      "auto_approve_handoff_to": [],
+      "auto_merge": false,
+      "auto_merge_code": false,
+      "skip_approval": false
+    },
+    "C": {
+      "auto_approve_handoffs": false,
+      "auto_approve_handoff_to": [],
+      "auto_merge": false,
+      "auto_merge_code": false,
+      "skip_approval": false
+    },
+    "none": {
+      "auto_approve_handoffs": false,
+      "auto_approve_handoff_to": [],
+      "auto_merge": false,
+      "auto_merge_code": false,
+      "skip_approval": true
+    }
+  }
+}
