@@ -290,9 +290,16 @@ func Run(ctx context.Context, opts Options) int {
 			}
 		}
 		if opts.Env.WriteEnvSnapshot == "" {
-			if preflightErr := CheckMissingEntryCaps(result.Interface, entry, caps); preflightErr != nil {
+			// A [bin] shim always passes --package-dir and a --policy worker's
+			// caps come from the policy file: neither grant was chosen here.
+			unchosenGrant := opts.PackageDir != "" || opts.Policy != nil
+			note, preflightErr := PreflightEntryCaps(result.Interface, entry, caps, usedAuto, unchosenGrant)
+			if preflightErr != nil {
 				fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), preflightErr)
 				return 1
+			}
+			if note != "" && !opts.ExplicitQuiet {
+				fmt.Fprintf(os.Stderr, "%s: %s\n", yellow("Note"), note)
 			}
 		}
 

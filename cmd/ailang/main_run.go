@@ -48,7 +48,7 @@ func runCommand() {
 	printFlag := fs.Bool("print", true, "Print return value (even for unit type)")
 	noPrintFlag := fs.Bool("no-print", false, "Suppress output (exit code only)")
 	batchFlag := fs.Bool("batch", false, "Batch mode: compile once, run entrypoint per input (remaining args are inputs)")
-	capsFlag := fs.String("caps", "", "Enable capabilities (comma-separated: "+runner.CapsList+"; or 'auto' to infer from the entrypoint)")
+	capsFlag := fs.String("caps", "", "Enable capabilities (comma-separated: "+runner.CapsList+"; or 'auto' to infer from the entrypoint). An explicit list may be narrower than the entry declares: a note names what is ungranted, and each ungranted effect fails at first use")
 	policyFlag := fs.String("policy", "", "Gate the run by an operator program policy (agent-policy.toml): caps, net allowlist, FS sandbox, entry and limits come from the file; every widening flag is refused by name; denial prints the decision JSON and exits 2 without running; the run is supervised (timeout_ms, output cap)")
 	policyWorkerFlag := fs.Int("policy-worker", 0, "internal: the control-pipe fd handed to the worker by a supervising `run --policy`; never pass by hand")
 	maxRecursionDepthFlag := fs.Int("max-recursion-depth", 10000, "Maximum recursion depth (default: 10000)")

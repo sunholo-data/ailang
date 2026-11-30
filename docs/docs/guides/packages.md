@@ -65,6 +65,8 @@ eparse   = "cli"
 docparse = { module = "docparse/main", entry = "main", caps = "IO,FS,Env,AI", run_flags = ["--max-recursion-depth", "50000"] }
 ```
 
+Shims stay strict: a shim's `caps` must cover everything its entry declares, or the shim refuses to start (`E_CAPS_MISSING`). To give a command a narrower grant, point that `[bin]` entry at a narrower entrypoint (one whose signature declares fewer effects); do not pin a narrow `caps` under a wide entry. A person running `ailang run --caps <list>` directly is not held to this: an explicit list is authoritative.
+
 ```bash
 ailang install sunholo/email            # library + `eparse` shim on PATH
 ailang install --path packages/email    # local dev shim

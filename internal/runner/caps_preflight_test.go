@@ -213,7 +213,9 @@ func TestCapsHygiene_RunPreflightAndAutoDisclosure(t *testing.T) {
 	root := repoRootForM4Test(t)
 	dir := t.TempDir()
 
-	// 1. Entry declares {IO, FS}, prints before FS; with --caps IO must fail pre-flight with ZERO stdout!
+	// 1. Entry declares {IO, FS}, prints before FS. A shim-shaped run (--package-dir,
+	// a grant nobody chose here) with --caps IO must fail pre-flight with ZERO stdout.
+	// An explicit human --caps IO is authoritative instead: caps_contract_test.go.
 	iofs := filepath.Join(dir, "iofs.ail")
 	if err := os.WriteFile(iofs, []byte(`module iofs
 import std/io (println)
@@ -233,6 +235,7 @@ export func main() -> () ! {IO, FS} {
 			Entry:         "main",
 			ArgsJSON:      "null",
 			Caps:          "IO",
+			PackageDir:    dir,
 			Quiet:         true,
 			ExplicitQuiet: true,
 			Print:         true,

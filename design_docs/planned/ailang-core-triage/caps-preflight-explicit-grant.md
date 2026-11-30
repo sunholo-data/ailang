@@ -3,6 +3,7 @@
 - **Date**: 2026-11-30
 - **Class**: bug
 - **Recommend**: design-doc
+- **Status (2026-11-30)**: ruled (a) and IMPLEMENTED — [m-v1-caps-explicit-grant-authoritative.md](../../implemented/v1_0_0/m-v1-caps-explicit-grant-authoritative.md).
 - **Searched**: `E_CAPS_MISSING`, `caps_preflight`, `CheckMissingEntryCaps`, `pre-flight`, `caps` across `design_docs/`; no existing doc rules on the explicit-grant case (the rc1 swarm doc pre-ruled `D1=a` but its risks table only anticipates Debug-ghost and pure-entrypoint false positives). Searched `design_docs/planned/` for prior coverage: none found.
 
 Mechanism confirmed: `CheckMissingEntryCaps` (`internal/runner/caps_preflight.go:66`) compares the entrypoint's declared effect row (via `ResolveAutoCaps`) against the granted caps with no distinction between an explicit `--caps` list and `--caps auto` — so a caller who deliberately grants a least-privilege subset is refused at startup instead of failing at first ungranted use, which the runtime already handles. The report is a well-argued bug with a repro (ailang-parse, `docparse/main` declaring `{AI, Clock, Env, FS, IO, Net, Process}`), a downstream casualty (sunholo/ailang_parse 0.61.0 pinned to v0.64.1, sunholo-data/ailang-parse#186), and a proposed fix that is reasonable — but re-opening it is a design decision, not a direct fix:

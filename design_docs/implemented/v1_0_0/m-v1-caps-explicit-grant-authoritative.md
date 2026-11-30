@@ -1,16 +1,17 @@
 # M-V1-CAPS-EXPLICIT-GRANT: explicit `--caps` is authoritative; `E_CAPS_MISSING` pre-flight stays for `--caps auto` and `[bin]` shims
 
-**Status**: Planned
+**Status**: Implemented (attended, 2026-11-30) — `PreflightEntryCaps` / `grantChosenExplicitly` in `internal/runner/caps_preflight.go`, routed from `run.go`; tests `internal/runner/caps_contract_test.go`.
+**Implementation note — one addition to the design:** a `--policy` worker's grant is also treated as unchosen (pre-flighted). `applyRunPolicy` passes the policy's `allowed_caps` to the runner as a plain explicit list, so without the `opts.Policy != nil` gate the explicit-bypass would have silently freed policy runs too. Strictness only widens; `--policy` behaviour is unchanged from rc.1.
 **Target**: v1.0.0 (post-rc.1, pre-final-tag — amends the shipped D1 contract before 1.0.0 final)
 **Priority**: P0 (blocks a pinned downstream release)
 **Estimated**: 1 day (implementation ~10–20 LOC + docs + tests)
-**Dependencies**: None (narrows the gate shipped as part of [m-v1-public-surface-hygiene.md](../m-v1-public-surface-hygiene.md) §5.3, pre-ruled `D1=a` in [m-v1-rc1-readiness-and-dx-swarm.md](../../implemented/v1_0_0/m-v1-rc1-readiness-and-dx-swarm.md))
+**Dependencies**: None (narrows the gate shipped as part of [m-v1-public-surface-hygiene.md](../../planned/v1_0_0/m-v1-public-surface-hygiene.md) §5.3, pre-ruled `D1=a` in [m-v1-rc1-readiness-and-dx-swarm.md](./m-v1-rc1-readiness-and-dx-swarm.md))
 **Ruling**: Mark, attended, 2026-11-30 — option (a). Recorded in [§ High-Impact Decisions](#high-impact-decisions).
 
 **Related Documents:**
-- [Triage row (source of this doc)](../ailang-core-triage/caps-preflight-explicit-grant.md) — mechanism, repro, downstream casualty
-- [m-v1-rc1-readiness-and-dx-swarm.md](../../implemented/v1_0_0/m-v1-rc1-readiness-and-dx-swarm.md) — `D1=a` decision table (line 138) and risks table (line 382): the shipped pre-flight contract this doc amends
-- [m-v1-public-surface-hygiene.md](../m-v1-public-surface-hygiene.md) — M4/M5 origin of the pre-flight (§5.3), `[bin]` pinning (§5.2), and the `D2` no-escape-hatch decision
+- [Triage row (source of this doc)](../../planned/ailang-core-triage/caps-preflight-explicit-grant.md) — mechanism, repro, downstream casualty
+- [m-v1-rc1-readiness-and-dx-swarm.md](./m-v1-rc1-readiness-and-dx-swarm.md) — `D1=a` decision table (line 138) and risks table (line 382): the shipped pre-flight contract this doc amends
+- [m-v1-public-surface-hygiene.md](../../planned/v1_0_0/m-v1-public-surface-hygiene.md) — M4/M5 origin of the pre-flight (§5.3), `[bin]` pinning (§5.2), and the `D2` no-escape-hatch decision
 
 ---
 
@@ -234,7 +235,7 @@ Every load-bearing claim above, checked against the code on 2026-11-30 (repo @ v
 | `--package-dir` flag help names shims as its passer | Read `cmd/ailang/main_run.go:91` | Confirmed — "What an installed `[bin]` shim passes." |
 | No `--caps-strict` flag exists anywhere (negative-existence) | `grep -rn "caps-strict\|CapsStrict" internal/ cmd/ docs/ design_docs/` | Empty — unallocated name, no consumer |
 | Auto-disclosure / `Process` refusal / `Secret`-in-auto are shipped `D1=a` behavior | Read `m-v1-rc1-readiness-and-dx-swarm.md` D1 row (line 138) + risks (line 382); `m-v1-public-surface-hygiene.md` §5.2 | Confirmed |
-| `ailang-parse` PR #187 grants `AI+Process`; `sunholo_parse` 0.61.0 pinned to v0.64.1; CI red on `main` | Cited from the triage row (downstream repo, not verifiable here) | Reported by [triage row](../ailang-core-triage/caps-preflight-explicit-grant.md); not re-verified in this repo |
+| `ailang-parse` PR #187 grants `AI+Process`; `sunholo_parse` 0.61.0 pinned to v0.64.1; CI red on `main` | Cited from the triage row (downstream repo, not verifiable here) | Reported by [triage row](../../planned/ailang-core-triage/caps-preflight-explicit-grant.md); not re-verified in this repo |
 
 ## Open Questions
 

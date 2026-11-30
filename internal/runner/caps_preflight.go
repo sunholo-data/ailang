@@ -55,51 +55,109 @@ func ExpandCapsFlag(moduleIface *iface.Iface, entry, rawCaps string) (resolved s
 	return strings.Join(out, ","), true, nil
 }
 
-// CheckMissingEntryCaps performs the static pre-flight capability check before
-// executing user code: declared - granted - {Debug}. If any required effect is
-// missing, it returns an E_CAPS_MISSING error naming the exact --caps list
-// needed so no partial side effects can run.
-//
-// Unknown capability names in caps are skipped here so GrantCapabilities can
-// surface its dedicated typo diagnostic (#1116). Open row variables only count
-// their concrete labels.
-func CheckMissingEntryCaps(moduleIface *iface.Iface, entry, caps string) error {
+// capsGap is declared − granted − {Debug} for one entrypoint: the shared
+// computation behind the E_CAPS_MISSING refusal and the explicit-grant note.
+type capsGap struct {
+	required []string // declared effects, minus the Debug ghost effect
+	missing  []string // required effects the grant does not cover
+	granted  []string // distinct granted names, sorted
+}
+
+// entryCapsGap returns the gap, or ok=false when there is nothing to judge:
+// the entry declares no effects, or caps names an unknown capability (left
+// for GrantCapabilities to report as a typo, #1116).
+func entryCapsGap(moduleIface *iface.Iface, entry, caps string) (capsGap, bool) {
 	declared := EntryDeclaredEffects(moduleIface, entry)
 	if len(declared) == 0 {
-		return nil
+		return capsGap{}, false
 	}
-
 	granted := map[string]bool{}
-	var grantedList []string
+	var gap capsGap
 	for _, tok := range strings.Split(caps, ",") {
 		name := strings.TrimSpace(tok)
 		if name == "" {
 			continue
 		}
 		if !types.IsKnownEffect(name) {
-			return nil // let GrantCapabilities report unknown capability typo
+			return capsGap{}, false
 		}
 		if !granted[name] {
 			granted[name] = true
-			grantedList = append(grantedList, name)
+			gap.granted = append(gap.granted, name)
 		}
 	}
-	sort.Strings(grantedList)
-
-	var required []string
-	var missing []string
+	sort.Strings(gap.granted)
 	for _, eff := range declared {
 		if eff == "Debug" {
 			continue // ghost effect: always granted in NewEffContext / erased in --release
 		}
-		required = append(required, eff)
+		gap.required = append(gap.required, eff)
 		if !granted[eff] {
-			missing = append(missing, eff)
+			gap.missing = append(gap.missing, eff)
 		}
 	}
-	if len(missing) == 0 {
+	return gap, true
+}
+
+// PreflightEntryCaps applies the v1.0 caps contract
+// (design_docs/implemented/v1_0_0/m-v1-caps-explicit-grant-authoritative.md):
+//
+//   - A grant nobody chose at the command line is pre-flighted: --caps auto
+//     (usedAuto), a [bin] shim (it always passes --package-dir), a --policy
+//     worker (caps come from the policy file), and an empty grant. A
+//     declared-but-ungranted effect refuses the run with E_CAPS_MISSING
+//     before any code runs.
+//   - An explicit non-empty --caps list typed by a person is authoritative:
+//     no refusal. note names the declared-but-ungranted effects (one line) so
+//     the narrow grant is visible; the runtime still refuses each ungranted
+//     effect at its first use. An effect row is an upper bound, not a promise.
+//
+// Refusing a deliberately narrow explicit grant only pushed callers to grant
+// the maximum: ailang-parse granted AI and Process for a DOCX parse to get
+// past it (sunholo-data/ailang-parse#187).
+func PreflightEntryCaps(moduleIface *iface.Iface, entry, caps string, usedAuto, unchosenGrant bool) (note string, err error) {
+	if !grantChosenExplicitly(caps, usedAuto, unchosenGrant) {
+		return "", CheckMissingEntryCaps(moduleIface, entry, caps)
+	}
+	gap, ok := entryCapsGap(moduleIface, entry, caps)
+	if !ok || len(gap.missing) == 0 {
+		return "", nil
+	}
+	return fmt.Sprintf("entrypoint %q declares effects --caps does not grant: %s (granted %s); the first use of one fails at runtime",
+		entryDisplayName(entry), strings.Join(gap.missing, ", "), strings.Join(gap.granted, ", ")), nil
+}
+
+// grantChosenExplicitly reports whether a person chose this grant at the
+// command line: a non-empty list with no auto token, from neither a shim nor a
+// policy. auto today always resolves to the full declared row (minus Process,
+// which it refuses), so its pre-flight cannot fire — routing it here anyway
+// keeps any future narrowing of auto behind the refusal.
+func grantChosenExplicitly(caps string, usedAuto, unchosenGrant bool) bool {
+	return !usedAuto && !unchosenGrant && strings.TrimSpace(caps) != ""
+}
+
+func entryDisplayName(entry string) string {
+	if entry == "" {
+		return "main"
+	}
+	return entry
+}
+
+// CheckMissingEntryCaps performs the static pre-flight capability check before
+// executing user code: declared - granted - {Debug}. If any required effect is
+// missing, it returns an E_CAPS_MISSING error naming the exact --caps list
+// needed so no partial side effects can run. PreflightEntryCaps decides when
+// it applies.
+//
+// Unknown capability names in caps are skipped here so GrantCapabilities can
+// surface its dedicated typo diagnostic (#1116). Open row variables only count
+// their concrete labels.
+func CheckMissingEntryCaps(moduleIface *iface.Iface, entry, caps string) error {
+	gap, ok := entryCapsGap(moduleIface, entry, caps)
+	if !ok || len(gap.missing) == 0 {
 		return nil
 	}
+	required, missing, grantedList := gap.required, gap.missing, gap.granted
 
 	neededSet := map[string]bool{}
 	for _, c := range grantedList {
@@ -118,10 +176,7 @@ func CheckMissingEntryCaps(moduleIface *iface.Iface, entry, caps string) error {
 	if len(grantedList) > 0 {
 		grantedDisplay = strings.Join(grantedList, ", ")
 	}
-	entryName := entry
-	if entryName == "" {
-		entryName = "main"
-	}
+	entryName := entryDisplayName(entry)
 	return fmt.Errorf(
 		"E_CAPS_MISSING: entrypoint %q declares {%s}; granted {%s}; missing %s (requires capability %s). Re-run with --caps %s",
 		entryName,

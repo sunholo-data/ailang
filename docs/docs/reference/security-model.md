@@ -41,8 +41,9 @@ Every value accepted by `ailang run --caps` corresponds to a runtime capability.
 
 ## Granting Authority (`--caps`, `--caps auto`, and `[bin]` Shims)
 
-- **Explicit grant (`--caps IO,FS`):** Only listed capabilities are granted; calling any ungranted effect fails at runtime.
+- **Explicit grant (`--caps IO,FS`):** Only listed capabilities are granted, and the list is authoritative: it may be narrower than the entrypoint's declared effects. `run` prints one `Note:` line on stderr naming the declared-but-ungranted effects (suppressed by an explicit `--quiet`), then runs; the first call to an ungranted effect fails at runtime. A multi-mode CLI can grant each mode only what it needs.
 - **`--caps auto` and `[bin]` shims:** Passing `--caps auto` grants **every capability declared in the entrypoint's signature**. Installed package `[bin]` shims (`ailang pkg install`) default to `caps = "auto"` when `[bin].caps` is omitted in `ailang.toml`.
+- **Pre-flight for grants nobody chose at the command line:** `--caps auto`, `[bin]` shims, `--policy` runs, and a run with no `--caps` refuse to start (`E_CAPS_MISSING`, before any user code runs) when the grant does not cover the entrypoint's declared effects.
 - **Rule for untrusted code:** Always inspect a module or package before running it with `--caps auto` or installing its `[bin]` shims — use `ailang inspect <file>`, `ailang iface <module>`, or `ailang pkg info <pkg>` to review declared effects and `[effects].max` ceilings.
 
 ---
