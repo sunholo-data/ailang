@@ -5,6 +5,7 @@
 - **Recommend**: design-doc
 - **Searched**: `GOOGLE_CLOUD_PROJECT` (code + design_docs), `Cloud Trace`, `cloudtrace`, `telemetry`, `trace-tier`, `M-PERF6B`, `AILANG_TRACE`; `ls design_docs/planned/` and the ailang-core-triage/ backlog. No existing design doc rules on the export-enablement switch; the closest hits are `m-v1-simplification-program.md` (cloud project *resolution* precedence, not trace export) and M-PERF6B/M-OBS-TRACE-TRIAGE (span *collection* cost/tier, comments in `internal/runner/run.go` — the M-PERF6B comment even says "don't auto-enable on GOOGLE_CLOUD_PROJECT alone", but only governs the run's span collector, not the SDK exporter registration).
 - **Estimate**: n/a (design-doc)
+- **Status (2026-11-30)**: scope item (a) DONE in faafc8c5b — only `OTLP_GOOGLE_CLOUD_PROJECT` enables Cloud Trace export; `OTEL_SDK_DISABLED=true` / `OTEL_TRACES_EXPORTER=none` win over it; permanent export failures (PermissionDenied/Unauthenticated/NotFound) log once and disable export (re-reported by eparse, task-a0930a88). Still open: (b) startup notice naming the destination, (c) effect-span attribute redaction, (d) cloudtrace→OTLP exporter migration.
 
 ## Why
 
