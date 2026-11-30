@@ -102,3 +102,14 @@ ensures { n < 0 || (1 << n) != 3 }
 export func shiftAfterPriorEnsures(n: int) -> int ! {}
 ensures { n >= 0, (1 << n) != 3 }
 = n
+
+func shiftHelper(n: int) -> int ! {} = 1 << n
+
+export func shiftInPredicateHelper(n: int) -> int ! {}
+requires { n == -1 }
+ensures { (n & 0) == 0 && result == shiftHelper(n) }
+= 0
+
+export func shiftHelperShortCircuit(n: int) -> int ! {}
+ensures { n < 0 || shiftHelper(n) == (1 << n) }
+= n

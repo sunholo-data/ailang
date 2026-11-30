@@ -55,9 +55,13 @@ type CallObligation struct {
 
 func reqOkSymbol(callee string) string { return reqOkPrefix + callee }
 
+func obligationEnabled(name string) bool {
+	return obligationsOn || (rootShiftObligationsOn && name == obligationShift)
+}
+
 // addObligation records that requires must hold at the call being encoded.
 func addObligation(callee, requires string) {
-	if !obligationsOn || requires == "" || requires == "true" {
+	if !obligationEnabled(callee) || requires == "" || requires == "true" {
 		return
 	}
 	addCallFact(fmt.Sprintf("(=> %s %s)", reqOkSymbol(callee), requires))

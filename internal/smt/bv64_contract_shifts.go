@@ -1,7 +1,6 @@
 package smt
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 
@@ -31,7 +30,7 @@ func (checks *contractShiftChecks) encode(pred core.CoreExpr) (string, error) {
 	}
 	addCallFact(ordinaryFacts)
 
-	// Reuse the path-scoped fact encoder with only direct shift obligations
+	// Reuse the path-scoped fact encoder with only shift obligations
 	// enabled. The ordinary facts above retain no obligation markers.
 	_, facts, err := captureCallFacts(func() (string, error) {
 		return withoutObligations(func() (string, error) {
@@ -78,13 +77,4 @@ func (checks *contractShiftChecks) build(preamble []string, result *EncodeResult
 		})
 	}
 	return obligations
-}
-
-func addBV64ShiftObligation(amount string) {
-	condition := fmt.Sprintf("(bvsge %s %s)", amount, bv64Literal(0))
-	if rootShiftObligationsOn {
-		addCallFact(fmt.Sprintf("(=> %s %s)", reqOkSymbol(obligationShift), condition))
-		return
-	}
-	addObligation(obligationShift, condition)
 }

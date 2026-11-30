@@ -154,12 +154,14 @@ func aliasDefinitionObligations(alias, target string, defParams []FunctionParam)
 // addDefinitionObligations adds, at a call to def, def's obligations on the
 // call's encoded arguments.
 func addDefinitionObligations(def string, encodedArgs []string) {
-	if !obligationsOn {
+	if !obligationsOn && !rootShiftObligationsOn {
 		return
 	}
 	if activeBounded != nil {
 		for _, n := range activeBoundedDefs[def] {
-			activeBounded[n] = true
+			if obligationEnabled(n) {
+				activeBounded[n] = true
+			}
 		}
 	}
 	for _, n := range activeDefObligations[def] {
