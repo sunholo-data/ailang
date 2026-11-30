@@ -10,7 +10,7 @@
 |---|---|
 | **Goal** | One intent table, one autonomy ladder and one write-intent path for the fleet (W1, W2, W4, W6, W7). W5 was split out by D8. |
 | **Duration** | 12 milestones, about 19 working days at design-doc estimates. Each milestone is sized for one executor run. |
-| **Total** | ~3,350 LOC: ~2,250 implementation + ~1,100 tests |
+| **Total** | ~4,000 LOC (sum of milestone estimates; ~2,700 implementation + ~1,300 tests and docs) |
 | **Risk** | Medium-high. The work touches the coordinator's live effect paths (approval, handoff, PR, merge). Every milestone moves an organ; none copies one (design doc Risks, seam bug class). |
 
 ## Rulings carried into the plan (no human-decision gates)
