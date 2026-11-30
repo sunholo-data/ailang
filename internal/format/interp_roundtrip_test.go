@@ -78,6 +78,9 @@ func TestInterpolationShapesRoundTrip_2144(t *testing.T) {
 		{"match in a lone hole", `println("${match o { Some(n) => show(n), None => "none" }}")`, `println("${match o {`},
 		{"interpolation inside a match arm inside a hole", `println("v: ${match o { Some(n) => "n=${show(n)}", None => "none" }}")`, `Some(n) => "n=${show(n)}"`},
 		{"match in a lambda in a hole", `println("v: ${(\n. match n { Some(k) => show(k), None => "-" })(o)}")`, `"v: ${(\n. match n {`},
+		// A block in a hole prints multi-line, which the old newline guard
+		// refused (reported by a sibling fix agent; same root cause).
+		{"block in a hole", `println(let r = 1 in "${show({ let r = 2; r })}${show(r)}")`, `"${show({`},
 		// Text the old guard refused: `--` is not a comment inside a string.
 		{"double dash in a nested string", `println("a${show("--")}")`, `"a${show("--")}"`},
 		// Escapes survive in both text and nested strings.
