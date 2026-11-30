@@ -9,7 +9,9 @@ import (
 //
 // The #1326 contract says an implicit callback's effects are the CALLER's to
 // pay: the callee body erases the implicit tail (site c, implicitRowsAbove) and
-// every call site charges it (site a, resolvedCallbackMask). #1718 was the two
+// every call site charges it (site a, resolvedCallbackMask). #2525: a concrete
+// contract's compatibility tail is erased too, and charged through
+// ApplicationEffects.ContractRows (contractTailsOf). #1718 was the two
 // disagreeing. For soundness, any tail a callee body can erase — through the
 // parameter binder itself or any binder destructured out of it (tuple, list,
 // Option/ADT payload, record field) — must belong to an arrow that the call
@@ -94,6 +96,11 @@ func assertEraseWithinCharge(t *testing.T, tc *CoreTypeChecker, name string, par
 				charged[fn.EffectRow.Tail.Name] = true
 			}
 		}
+	}
+	// #2525: a concrete contract's tail is charged at every application
+	// through ApplicationEffects.ContractRows, mask or not.
+	for _, tail := range tc.contractTailsOf([]Type{param}) {
+		charged[tail] = true
 	}
 	base := NewTypeEnv()
 	for _, binder := range dataSubterms(param, tc.effectAliasHead) {

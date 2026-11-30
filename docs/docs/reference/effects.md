@@ -235,7 +235,7 @@ pure func factorial(n: int) -> int { ... }
 |---|---|
 | `T -> U` | Implicit open callback effects, charged at hand-off |
 | `T -> U ! {}` | Closed pure callback; rejects effectful values even in effectful callers |
-| `T -> U ! {IO}` | Concrete `IO` contract; callee pays `IO` when invoking |
+| `T -> U ! {IO}` | Concrete `IO` contract; callee pays `IO` when invoking or handing it on. What an argument performs beyond `IO` (a function `! {IO, Env}`) is charged to the caller that passes it |
 | `T -> U ! {e}` | Effect polymorphism shared with the enclosing row |
 
 Effects from called helpers combine into the caller's row, while pure functions can be called in any effectful context:

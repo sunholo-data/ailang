@@ -297,6 +297,9 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 		typeChecker.SetParamTypeAnnotations(paramAnnots)
 	}
 	typeChecker.SetLiteralLambdas(elaborator.GetLiteralLambdas()) // #2238
+	// #2325: the declared-lambda rows ValidateEffects enforces come from the
+	// elaborator's effect annotations, as on the CLI (pipeline_module_compile.go).
+	typeChecker.SetEffectAnnotationsFull(elaborator.GetEffectAnnotationsFull())
 	// M-V1-RIGID-SIGNATURES (#2273): signature type variables are rigid.
 	typeChecker.SetRigidSignatures(elaborator.GetRigidSignatures())
 	if returnAnnots := elaborator.GetReturnTypeAnnotations(); len(returnAnnots) > 0 {

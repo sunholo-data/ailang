@@ -170,8 +170,8 @@ func validateEffects(surfaceAST *ast.File, coreProg *core.Program, coreTypeInfo 
 }
 
 // validateLambdaAnnotations recursively finds inline lambdas with an explicit
-// CLOSED effect annotation and rejects any whose body requires an effect the
-// annotation does not declare. M-EFFECT-ROW-SHOW-INTERP (#386).
+// effect annotation and rejects any whose body requires an effect the
+// annotation does not declare. M-EFFECT-ROW-SHOW-INTERP (#386); open rows #2325.
 func validateLambdaAnnotations(expr core.CoreExpr, declaredEffects map[string]*types.Row, typeInfo types.CoreTypeInfo, lookup declaredLambdaLookup, collector *effectCollector) error {
 	if expr == nil {
 		return nil
@@ -180,10 +180,20 @@ func validateLambdaAnnotations(expr core.CoreExpr, declaredEffects map[string]*t
 	case *core.Lambda:
 		// A lambda's declared effect row is the SOURCE-declared row captured by
 		// the type checker (inference overwrites the CoreTI row with resolved
-		// effects). Only enforce when the source annotation is a CLOSED row (no
-		// tail): open/row-polymorphic callbacks subsume extra effects legitimately.
-		if declared, ok := lookup(e.ID()); ok && declared != nil && declared.Tail == nil {
+		// effects). A CLOSED annotation bounds everything the body requires.
+		//
+		// #2325: an OPEN annotation (`! {e}`, `! {IO, e}`) still bounds the
+		// body's labels, as a top-level `! {e}` declaration's does — a literal
+		// declaring `! {e}` that prints is rejected for IO. Only the labels are
+		// compared here: the body's row variable is the literal's own (charged
+		// where it is called, lambdaOwnTailDropped) or a foreign one charged to
+		// the enclosing function by validateDecl.
+		if declared, ok := lookup(e.ID()); ok && declared != nil {
 			required := eraseGhostEffects(collector.shadow(e.Params...).collect(e.Body))
+			if declared.Tail != nil && required != nil {
+				required = cloneEffectRow(required)
+				required.Tail = declared.Tail
+			}
 			if !types.SubsumeEffectRows(required, declared) {
 				return formatLambdaEffectError(e.Span().String(), required, declared)
 			}
@@ -488,6 +498,11 @@ func (collector *effectCollector) collect(expr core.CoreExpr) *types.Row {
 			}
 			debugLog("      Arg[%d] effects: %s", i, formatRow(argEff))
 			argEffects = collector.union(argEffects, argEff)
+		}
+		// #2525: what the callee's concrete-contract tails bound to — the
+		// arguments' effects beyond `! {…}` — is the supplier's to pay, here.
+		for _, row := range publication.ContractRows {
+			argEffects = collector.union(argEffects, cloneEffectRow(row))
 		}
 		debugLog("      Combined arg effects: %s", formatRow(argEffects))
 
