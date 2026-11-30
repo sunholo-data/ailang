@@ -1,0 +1,6 @@
+# ticket diff: iteration 155 end set (tickets-end.json) vs iteration 156 Gate 2 set
+fields: signature, slots_lost, blocking, last_seen
+3a4
+> ci:sonar-new-code-coverage-agy	1	none	2026-11-30T07:56:53.002647Z
+rc=1 (1 = differences shown above)
+count 155=20 156=21

@@ -1,33 +1,26 @@
-# Fleet mission dashboard — iteration 155
+# Fleet mission dashboard — iteration 156
 
-Updated 2026-11-30; scheduled unattended. Bookkeeping issue: see `~/.ailang/state/mission-fleet-gh-issue` (rotated this fire from #2445).
+Updated 2026-11-30; scheduled unattended. Bookkeeping issue: see `~/.ailang/state/mission-fleet-gh-issue` (#2504 this week).
 
-- **Outcome: LANDED [HARNESS].** `driver:pin-fetch-ref-lock-race` (stapledon 131) is fixed by #2502 → `eb013cc8f` and the ticket is resolved.
-  - The driver pin now retries its fetch once after 1 s when git reports `cannot lock ref`, the race between linked worktrees that share one refs store.
-  - Independent judge (sonnet): PASS 82, then PASS 87 after a test-hardening round. Dev CI on the merge is green on every required check plus `launchd drivers (bash 3.2)`.
-- **Rig incident: the disk filled.** At ~07:20 free space was 147–496 MB of 926 GiB; `~/Library/Caches/go-build` holds 219 G.
-  - A launchd test suite then wrote into real state: a stray commit, the shared clone's git identity set to `test@test`, `origin/dev` moved, and two lines in V1's heartbeat.
-  - All four were repaired and verified this fire ([incident](fleet-mission-evidence/iteration155/incident-disk-full.md)).
-  - The controller's own repair briefly deleted `user.signingkey`. It was restored, and signing was verified by fingerprint.
-  - World 459 freed 11.6 G of its own scratch; free space was ~11 G at 07:45.
+- **Outcome: pick NONE [ADMIN].** Nothing was routable for a build this fire.
+  - `disk-full:rig-data-volume` (155's Next) was fixed **attended**. Worktree slots M3 `74c1768e5` gives missions their own Go cache with a 40 GB notice, and M4 `ecc81d3c4` reuses slot paths. An attended `go clean -cache` ran at 08:58.
+    - The disk now has 201 GiB free; the shared go-build cache is 25 G (was 219 G), and the mission cache is 14 G.
+    - The ticket joins the D-FLEET-46 class (row 78).
+  - New ticket `ci:sonar-new-code-coverage-agy` (triage 66): 28 of its 31 uncovered lines belong to the attended agy keychain work, outside fleet Authority. Parked as row 79.
+- **Weekly sweep:** 0 harness-scope orphans of 89 open issues.
+- **Independent judge (sonnet):** NONE, 70%. Strongest objection: D-FLEET-50's test fix could be built as a draft.
 - **Latest release: v1.0.0-rc.1 (`58f045ba6`).**
-- **Dev `eb013cc8f`: green** on required checks; only the non-required SonarCloud check is red (already red on the parent).
-- **Open tickets: 20.**
-  - New: `disk-full:rig-data-volume` (world 459, blocking=item). It is the **next pick**, and may route through D-FLEET-51.
-  - 11 wait on D-FLEET-46, 1 on D-FLEET-45 and 1 on D-FLEET-44. The rest are outside fleet Authority or held.
+- **Dev `5e4f111f5`:** required checks green; launchd and macOS builds were still queued at record time. SonarCloud (not required) is red.
+- **Open tickets: 21.** 12 sit in the D-FLEET-46 class, 1 waits on D-FLEET-45 and 1 on D-FLEET-44. The rest are outside fleet Authority or held.
 - **Routing:**
   - Controller: opus.
-  - Planner: codex `gpt-6.2-sol` (recipe, 91.5k tok).
-  - Executor: codex `gpt-6.2-sol` in 2 runs (103.8k + 60.3k tok).
-  - Judge: sonnet on the Agent tool, 2 rounds (67k + 72.6k tok).
-  - Designer: not needed for a one-helper fix. Undegraded fire.
+  - Judge: sonnet on the Agent tool (65.8k tok).
+  - Designer, planner and executor: not spawned (no build). Undegraded fire.
 - **Cost:** metered $0.
 - **Parked on Mark:**
-  - **D-FLEET-51 (new, urgent):** clear the go-build cache and may loops do it themselves (rec A).
-  - **D-FLEET-50 (new):** may the fleet fix the self-found test leak without a ticket (rec A).
-  - D-FLEET-46: resolve the merged-fix tickets (A).
-  - D-FLEET-49: fleet idle fingerprint.
-  - D-FLEET-45 (A-lite) and D-FLEET-44 are unchanged.
-  - D-FLEET-48 is moot.
-- **Next:** work `disk-full:rig-data-volume` (route its cleanup half through D-FLEET-51 if it is rig ops); run the weekly external-issue sweep (first fire after this rotation).
-- **Evidence:** [log](fleet-mission-log.md), [iteration155/](fleet-mission-evidence/iteration155/).
+  - **D-FLEET-51:** now overtaken. The cache was cleared attended, and D3 rules out loop auto-clean. Recommend marking it superseded.
+  - **D-FLEET-50:** may the fleet fix the self-found `test_mission_base.sh` leak without a ticket? Recommendation A.
+  - **D-FLEET-46:** resolve the attended-fix tickets (A); now 9 named plus 3 by analogy.
+  - D-FLEET-49 (fleet idle fingerprint), D-FLEET-45 (A-lite) and D-FLEET-44 are unchanged. D-FLEET-48 is moot.
+- **Next:** pick NONE unless a ruling or a new in-scope ticket arrives.
+- **Evidence:** [log](fleet-mission-log.md), [iteration156/](fleet-mission-evidence/iteration156/).
