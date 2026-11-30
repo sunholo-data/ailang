@@ -1,0 +1,35 @@
+MISSION-ROLE: executor
+
+You are the EXECUTOR for fleet mission iteration 155 (repo sunholo-data/ailang). This worktree is on branch `fleet/i155-pin-fetch-lock-retry` at origin/dev 40f2fc8c0. The ticket is `driver:pin-fetch-ref-lock-race`. The approved plan is `design_docs/fleet-mission-evidence/iteration155/plan.md` in this worktree. Read it in full first.
+
+## Hard rules
+
+- Do NOT run any git write operation (add, commit, stash, checkout, reset, rebase). The controller builds the commit from your uncommitted diff.
+- Edit exactly three files: `tools/launchd/lib/pin-root.sh`, `tools/launchd/test_pin_root.sh`, and the new `changelogs/unreleased/2026-11-30-pin-fetch-ref-lock-retry.md`. Do not touch the plan or any other evidence file.
+- Nothing you write or run may touch anything outside this worktree, except the test's own disposable `$T` lab under `TMPDIR`. Never touch `$HOME/.ailang/state`, `~/dev/sunholo-data/ailang` or any other clone.
+- Bash 3.2 and BSD tools only (macOS `/bin/bash` 3.2.57). No new environment variables.
+
+## What to build — the plan, with one scope cut
+
+1. **Helper** (`pin-root.sh`): implement the plan's "Helper edit" section as written. That is the retry loop replacing base lines ~187-192, the ticket comment, and the CONTRACT header rows.
+2. **Test** (`test_pin_root.sh`): add the plan's §17 block (shim, `run_fetch_arm`, `fetch_calls`, arms 17a/17b/17c) before the final totals, and keep §4 byte-identical.
+   **SCOPE CUT:** do NOT do the plan's first "Pin lab and mutations" paragraph (moving the fake-HOME setup, exporting TMPDIR, unsetting GIT_* overrides, GIT_ALLOW_PROTOCOL, GIT_TEMPLATE_DIR). That is harness hardening outside this ticket. Add it only if a §17 arm genuinely cannot pass without it, and if you do, say exactly why in your report.
+3. **Changelog**: the plan's fragment text, at the path above.
+
+## Gates (run all; report each command, its rc and the key output lines)
+
+1. `/bin/bash tools/launchd/test_pin_root.sh` → rc 0. The base is `117 passed, 0 failed`. The plan expects 128. Report the actual count, and explain any difference from 128.
+2. The four mutations in the plan's table. For each: build the mutant helper in a scratch copy under a temp dir, as the plan describes. Confirm exactly one line changed and that `bash -n` passes on it. Run the copied suite. Report rc and the FAIL line(s). Each must be KILLED by its named assertion. Then confirm the pristine suite still passes. Never mutate the real file in place.
+3. `shellcheck -S error tools/launchd/lib/pin-root.sh tools/launchd/test_pin_root.sh` → rc 0. Then `shellcheck -f gcc` on both. At base there are exactly 10 findings: helper SC2034 x2, SC1090 x1; test SC2034 x2, SC2164 x2, SC1090 x1, SC2016 x2. Report any finding beyond those 10 (compare by code and source text, not line number).
+4. `/bin/bash -n` on both shell files → rc 0.
+5. `make check-changelog` → rc 0.
+
+A gate already red at base, or one that fails on a permission or socket denial, is a finding to REPORT, labelled `UNINFORMATIVE UNDER SANDBOX` where that applies. Do not work around it. `make test-launchd-drivers` is the controller's job outside the sandbox. Do not run it.
+
+## Waiting
+
+If you background anything, poll its output file inside a bounded `date +%s` loop. A Monitor is an event stream, not a wait, and nothing will re-invoke you, so never end your turn announcing that you are waiting.
+
+## Report
+
+Write `design_docs/fleet-mission-evidence/iteration155/executor-report.md` (under 80 lines): the files changed, every gate with its rc, the four mutation results, and any deviation from the plan with its reason. Your final message is a 5-line summary.

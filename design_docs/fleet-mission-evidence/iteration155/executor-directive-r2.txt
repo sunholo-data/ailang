@@ -1,0 +1,34 @@
+MISSION-ROLE: executor
+
+You are the EXECUTOR, round 2, for fleet mission iteration 155 (repo sunholo-data/ailang). This worktree is on branch `fleet/i155-pin-fetch-lock-retry` at `77baf3230` (your round-1 work, committed by the controller). This round is TEST AND CHANGELOG ONLY. `tools/launchd/lib/pin-root.sh` must stay byte-identical.
+
+## Hard rules
+
+- No git write operations (add, commit, stash, checkout, reset).
+- Edit only `tools/launchd/test_pin_root.sh` and `changelogs/unreleased/2026-11-30-pin-fetch-ref-lock-retry.md`, and write your report to `design_docs/fleet-mission-evidence/iteration155/executor-report-r2.md` (under 50 lines).
+- Nothing may write outside this worktree, except the test's own `$T` lab. The rig disk is nearly full (about 150 MB free). Keep scratch copies tiny and delete them when done. A `No space left on device` error is an environment finding to REPORT, not a test failure to fix.
+- Bash 3.2 and BSD tools only.
+
+## The independent judge's findings to close (PASS 82, non-blocking)
+
+The judge ran its own single-line mutants of `pin-root.sh`. Two survived that are real gaps:
+- **m7**: change the success-trace condition `[ "$fetch_attempt" -gt 1 ]` (the one guarding the `printf 'driver pin fetch: ...' >&2` line) to `-gt 0`. Every clean first-try fetch would then print a retry trace. The suite stays 128/0 because no arm asserts that a clean fetch is silent.
+- **m5**: drop the `>&2` from that printf, so the trace goes to stdout. It survives because `run_fetch_arm` captures `2>&1`, so the stream is untested.
+
+## What to build
+
+1. In §17, add an arm `17d`: a clean first-try fetch (`run_fetch_arm` with a mode that never fails, e.g. `none 0`) → `STATUS=pinned`, exactly 1 fetch call, and NO `driver pin fetch:` line in the output. This kills m7.
+2. Make the 17a trace assertion stream-specific. Capture stderr separately from stdout for the 17a run, either with a second helper or with a stderr file under `$T`. Assert the trace line is in stderr and NOT in stdout. This kills m5. Keep the existing 17a assertions passing.
+3. In the changelog fragment, add one plain sentence saying that the first pin pass runs the shared source clone's copy of the helper, so the retry protects a fire's initial fetch only once that clone has this commit. Keep the final ticket sentence last.
+
+## Gates (report each command and rc)
+
+1. `/bin/bash tools/launchd/test_pin_root.sh` → rc 0. Report the new total (128 plus your new checks).
+2. Mutants m7 and m5 as described, each in a scratch copy (the same method as round 1). Each must now be KILLED. Report the FAIL lines. Re-run round 1's four plan mutants, which must still be KILLED.
+3. `shellcheck -S error` on the test → rc 0, plus no new finding versus base (base: SC2034 x2, SC2164 x2, SC1090 x1, SC2016 x2 in the test).
+4. `/bin/bash -n tools/launchd/test_pin_root.sh` → rc 0. `git diff --quiet HEAD -- tools/launchd/lib/pin-root.sh` → rc 0 (the helper is unchanged).
+5. `make check-changelog VERSION=77baf3230` → rc 0.
+
+## Waiting
+
+If you background anything, poll its output file inside a bounded `date +%s` loop. A Monitor is not a wait, and nothing will re-invoke you, so never end your turn announcing that you are waiting. Your final message is a 5-line summary.

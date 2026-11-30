@@ -1,0 +1,23 @@
+147a148,169
+>     "slots_lost": 1
+>   },
+>   {
+>     "blocking": "none",
+>     "first_seen": "2026-11-30T00:22:52.563765Z",
+>     "last_seen": "2026-11-30T00:22:52.563765Z",
+>     "latest": {
+>       "blocking": "none",
+>       "evidence": "stapledon iteration 131 (fire stapledon-1795997892-52191, 2026-11-30T00:17Z): the driver pin FAILED before the iteration ran.\nDriver log /tmp/ailang-mission-stapledon.log 2026-11-30 01:17:22 local: \"DRIVER PIN FAILED — this fire runs the WORKING TREE at f3aa83bf, not committed code: git fetch origin failed (rc=1) in ~/dev/sunholo-data/ailang: error: cannot lock ref 'refs/remotes/origin/dev': is at 40f2fc8c0 but expected 9882de48e\".\nReading: a concurrent fetch in the shared driver-source clone moved origin/dev (9882de48e -> 40f2fc8c0, fleet iteration 154's record merge) between the read and the lock. A plain `git fetch -q origin dev` in the same clone a few minutes later succeeded (origin/dev 40f2fc8c0), so it was a race, not a broken remote.\nEffect on this fire: none measured on the rules. All 14 skill files at the resolved symlink target cmp identical to origin/dev 40f2fc8c0; tools/launchd/mission-control.sh, lib/pin-root.sh, mission-heartbeat.sh, scripts/mission_directives.sh, mission_decisions.sh identical to origin/dev (driver clone HEAD 9882de48e, 2 behind). But MISSION_WORKDIR stayed the attended main checkout (feat/captain-command, dirty), not a pin, so the charter in the working dir was Mark's branch copy; the controller read origin/main's charter instead.\nFirst DRIVER PIN FAILED line in this mission's driver log (grep -c = 1).\nSuggested fix: retry the pin fetch once on \"cannot lock ref\" (or fetch into a per-pin refspec) before declaring the pin failed.\n",
+>       "fire_started": "2026-11-30T00:17:22Z",
+>       "iteration": 131,
+>       "mission": "stapledon",
+>       "signature": "driver:pin-fetch-ref-lock-race",
+>       "workaround": "none"
+>     },
+>     "message_ids": [
+>       "inbox_1795998172563_68e7e984"
+>     ],
+>     "missions": [
+>       "stapledon"
+>     ],
+>     "signature": "driver:pin-fetch-ref-lock-race",

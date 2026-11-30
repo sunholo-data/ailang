@@ -33,12 +33,14 @@
 #   in    $0                          the driver's path (implicit)
 #         AILANG_DRIVER_REF           ref to pin to           (default origin/dev)
 #         AILANG_DRIVER_PIN=0         opt out entirely        (default on)
-#         AILANG_DRIVER_FETCH_TIMEOUT bounded fetch, seconds  (default 120)
+#         AILANG_DRIVER_FETCH_TIMEOUT per-attempt fetch budget, seconds (default 120)
+#                                     one retry after 1s on a ref-lock failure
 #         AILANG_DRIVER_PIN_DIR       override worktree path
 #         AILANG_DRIVER_MISSION_IS_DE_FORKED  explicit 0/1 work-repo override
 #         MISSION_NAME                namespaces the worktree so missions never collide
 #   out   PIN_STATUS  pinned | disabled | STALE
 #         PIN_NOTE    one-line human summary, safe to log or post
+#         stderr      reports a successful fetch retry
 #         PIN_DRIFT   how many commits the source clone is behind the ref ("?" if unknown)
 #         PIN_AGE     commits on fetched origin/dev NOT reachable from the pinned target ("?" if unknown);
 #                     crosses the re-exec via AILANG_DRIVER_AGE
@@ -184,11 +186,29 @@ pin_root_to_committed_ref() {
     _pin_stale "source clone $src is not a git repository"; return 1
   fi
 
-  _pin_bounded "$fetch_s" git -C "$src" fetch --quiet origin; rc=$?
+  # driver:pin-fetch-ref-lock-race: concurrent fetches in linked worktrees moved
+  # the shared origin/dev ref between Git's initial read and its locked update.
+  local fetch_attempt=1 fetch_retry_note=""
+  while :; do
+    rc=0
+    _pin_bounded "$fetch_s" git -C "$src" fetch --quiet origin || rc=$?
+    [ "$rc" -ne 0 ] || break
+    [ "$rc" -ne 124 ] || break
+    [ "$fetch_attempt" -lt 2 ] || break
+    [[ "${PIN_BOUNDED_OUT:-}" == *"cannot lock ref"* ]] || break
+    sleep 1
+    fetch_attempt=$((fetch_attempt + 1))
+  done
+  if [ "$fetch_attempt" -gt 1 ]; then
+    fetch_retry_note=" after $fetch_attempt attempts (ref-lock race)"
+  fi
   if [ "$rc" -eq 124 ]; then
-    _pin_stale "git fetch origin exceeded ${fetch_s}s in $src"; return 1
+    _pin_stale "git fetch origin exceeded ${fetch_s}s${fetch_retry_note} in $src"; return 1
   elif [ "$rc" -ne 0 ]; then
-    _pin_stale "git fetch origin failed (rc=$rc) in $src: $(printf '%s' "${PIN_BOUNDED_OUT:-}" | tail -c 200 | tr '\n' ' ')"; return 1
+    _pin_stale "git fetch origin failed (rc=$rc)${fetch_retry_note} in $src: $(printf '%s' "${PIN_BOUNDED_OUT:-}" | tail -c 200 | tr '\n' ' ')"; return 1
+  fi
+  if [ "$fetch_attempt" -gt 1 ]; then
+    printf 'driver pin fetch: git fetch origin succeeded%s in %s\n' "$fetch_retry_note" "$src" >&2
   fi
 
   target=$(git -C "$src" rev-parse "$ref" 2>/dev/null)

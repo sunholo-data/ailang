@@ -1,0 +1,39 @@
+MISSION-ROLE: planner
+
+You are the PLANNER for fleet mission iteration 155 (repo sunholo-data/ailang; this worktree is a detached checkout of origin/dev 40f2fc8c0). Produce ONE file: `plan_iter155.md` at the worktree root. Do NOT edit any other file. Do NOT run any git write operation (add/commit/stash/checkout/reset). The controller owns all git operations.
+
+## The ticket (filed by the stapledon mission, iteration 131, 2026-11-30T00:22Z; signature `driver:pin-fetch-ref-lock-race`)
+
+`tools/launchd/lib/pin-root.sh` (`pin_root_to_committed_ref`, around line 187) runs ONE bounded `git -C "$src" fetch --quiet origin` in the shared driver-source clone and, on any non-zero rc, marks the pin STALE and returns 1. The driver (`tools/launchd/mission-control.sh` ~1247-1270) then logs `DRIVER PIN FAILED` and the fire runs the clone's mutable WORKING TREE instead of committed code (for stapledon that tree was Mark's attended dirty branch `feat/captain-command`).
+
+## Controller's first-party measurements (outside any sandbox, today)
+
+- Driver log `/tmp/ailang-mission-stapledon.log`, 2026-11-30 01:17:22 local, exactly one line: `DRIVER PIN FAILED — this fire runs the WORKING TREE at f3aa83bf, not committed code: git fetch origin failed (rc=1) in /Users/voightkampff/dev/sunholo-data/ailang: error: cannot lock ref 'refs/remotes/origin/dev': is at 40f2fc8c0... but expected 9882de48e...`. `grep -c 'DRIVER PIN FAILED'` over all `/tmp/ailang-mission-*.log` driver logs: stapledon 1, every other mission 0.
+- The clone `~/dev/sunholo-data/ailang` is the shared driver source for several missions, and every pin worktree under `~/.ailang-driver-pin/<mission>` is a linked worktree of it, so they share ONE `refs/remotes/` store. Any mission's Gate-1/3b `git fetch` from its pin worktree updates the same refs. A fetch that read origin/dev at X and then finds it at Y when it takes the lock fails with `cannot lock ref ... is at Y but expected X` (git 2.54.0 on the rig). The ref was moved by a concurrent fetch to the CORRECT new value; a plain re-fetch a few minutes later succeeded. This is a race, not a broken remote.
+- `git fetch` has no built-in retry for this.
+- Baseline at 40f2fc8c0: `/bin/bash tools/launchd/test_pin_root.sh` → rc 0, `117 passed, 0 failed`. Its §4 ("fetch failure is STALE + loud") points origin at a nonexistent path; §15 already shows the PATH-shim `git` pattern (a script in `$T/shimP` that intercepts certain argv and `exec "$REAL_GIT" "$@"` otherwise). Read the whole test before planning.
+- `shellcheck` on both files is rc 1 AT BASE with 10 pre-existing warning/info findings (`pin-root.sh` lines 169, 170, 227; test lines 6, 51, 104, 282, 310, 354, 446). `shellcheck -S error` on both is rc 0. So the shellcheck gate is "`-S error` rc 0 AND no NEW finding versus the base list", not plain rc 0.
+- `make check-changelog` rc 0 at base.
+
+## What the plan must decide and specify
+
+1. The design, in five sentences or fewer. Requirements:
+   - Retry the fetch ONLY when the failure output contains git's ref-lock message (`cannot lock ref`). Every other failure (unreachable remote, auth, the 124 timeout) must stay STALE on the first attempt with today's exact reason text, so §4's assertions keep passing unchanged.
+   - Bounded: say how many retries (one or two) and the pause between them (short, e.g. 1-3 s; `sleep` with an integer is fine on macOS). State the worst-case wall time in terms of `AILANG_DRIVER_FETCH_TIMEOUT`, and decide whether each retry gets the full budget or the remainder. Bash 3.2 + BSD tools only. No new environment variables unless you justify one; prefer none.
+   - No silent fallback (CLAUDE.md principle 2): a retry that succeeds must leave a visible trace. Decide where (stderr line, a suffix on `PIN_NOTE`, or both), keeping in mind `PIN_NOTE` on the success path is consumed by the driver; check `mission-control.sh` for how PIN_NOTE / PIN_STATUS=pinned are logged and do not break any existing parse. If every retry fails, the STALE reason must say it retried (e.g. `... failed (rc=1) after N attempts (ref-lock race): ...`).
+   - `_pin_bounded` sets `PIN_BOUNDED_OUT`; the match must read the output of the attempt it is judging, not a previous one.
+   - The re-exec / gate-refresh path calls `pin_root_to_committed_ref` recursively after sourcing the ref's copy of the helper. Say whether that second pass fetches again (read the code) and whether the retry applies there too.
+2. Exact helper edits in `tools/launchd/lib/pin-root.sh` (show the code). Add a short comment naming the ticket signature and the measured race. Update the CONTRACT header only if behaviour visible to the caller changes.
+3. Test changes in `tools/launchd/test_pin_root.sh`, following its style. Use a PATH-shim `git` that fails the `fetch` argv with the real message on stderr (`error: cannot lock ref 'refs/remotes/origin/dev': is at <a> but expected <b>`, rc 1) for the first K calls and then execs the real git. It must count its fetch calls in a file under `$T`. Arms, each with its own check line:
+   (a) a lock race on the first fetch, then success → STATUS=pinned, fetch called exactly 2 times, and the retry trace is visible;
+   (b) the race persists on every attempt → STATUS=STALE, the reason names the retry and the lock message, fetch called exactly (1 + retries) times, and the driver still ran (fail-open, as in §4);
+   (c) a NON-lock failure (e.g. `fatal: unable to access ...` rc 128) → STALE after exactly 1 fetch call, no retry trace;
+   (d) the existing §4 assertions are unchanged and still pass.
+   Then mutants: a `--mutations` mode, or (if the test has none) a short list of single-line `sed` mutations of the helper that the controller will run by hand, each with the arm that must kill it: retry removed (kills a), retry on every failure (kills c), unbounded or extra retries (kills b's exact count), success trace dropped (kills a's trace check). Every fixture lives under `$T`. Nothing may write outside `$T`, and nothing may touch `$HOME/.ailang/state` or the real clone; any "unchanged" assertion is an observation, never a seeded write.
+4. Other consumers: grep for the fetch-failure reason text (`git fetch origin failed`) and `DRIVER PIN FAILED` across `tools/launchd/**`, `.claude/skills/mission-*/**`, `.agents/skills/mission-*/**`, `docs/**`, and list each hit as keep or update. Plan no edits outside fleet Authority (`tools/launchd/**`, `.claude/skills/mission-*/**`, `.agents/skills/mission-*/**`, `changelogs/**`, `docs/**`, `design_docs/**`).
+5. A changelog fragment `changelogs/unreleased/2026-11-30-pin-fetch-ref-lock-retry.md` (see `changelogs/unreleased/README.md`; one `### Fixed — …` section; end it with a plain sentence naming the ticket signature).
+6. The exact gate list for the executor, with expected results: `/bin/bash tools/launchd/test_pin_root.sh` (rc 0, give the expected new PASS total), the mutation runs (each KILLED), `shellcheck -S error` on both files (rc 0) plus "no new finding versus base", `bash -n` on both, and `make check-changelog` (rc 0). `make test-launchd-drivers` is run by the controller outside the sandbox.
+
+## Sandbox notes
+
+You run in a write sandbox with no network. Any gate you run here that fails on a permission or socket denial is UNINFORMATIVE UNDER SANDBOX; label it that way. If you run a background command, poll its output file inside a bounded `date +%s` loop. A Monitor is not a wait and nothing will re-invoke you, so never end your turn announcing that you are waiting. Keep the plan concise (under about 150 lines). Your final message should be a 5-line summary of the plan.
