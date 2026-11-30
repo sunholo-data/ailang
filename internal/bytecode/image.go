@@ -281,12 +281,13 @@ func (img *BytecodeImage) validateInstruction(p *FuncPrototype, protoIdx, ip int
 			return fmt.Errorf("bytecode: %s: global index %d out of range [0,%d)", loc(), inst.Bx(), len(img.Globals))
 		}
 		return nil
-	case OpMove, OpNeg, OpNot, OpGetTag:
+	case OpMove, OpNeg, OpNot, OpBnot, OpGetTag:
 		if err := checkReg(inst.A(), "dest"); err != nil {
 			return err
 		}
 		return checkReg(inst.B(), "src")
-	case OpAdd, OpSub, OpMul, OpDiv, OpMod, OpEq, OpLt, OpLe, OpConcat, OpCons, OpGetIndex:
+	case OpAdd, OpSub, OpMul, OpDiv, OpMod, OpBand, OpBxor, OpBor, OpShl, OpShr, OpUshr,
+		OpEq, OpLt, OpLe, OpConcat, OpCons, OpGetIndex:
 		if err := checkReg(inst.A(), "dest"); err != nil {
 			return err
 		}

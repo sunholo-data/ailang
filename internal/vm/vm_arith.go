@@ -2,6 +2,7 @@ package vm
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/sunholo-data/ailang/internal/bytecode"
 	ailerrors "github.com/sunholo-data/ailang/internal/errors"
@@ -49,7 +50,9 @@ func arith(op bytecode.OpCode, lhs, rhs bytecode.Value) (bytecode.Value, error) 
 		case bytecode.OpDiv:
 			return bytecode.NewFloat(l / r), nil
 		case bytecode.OpMod:
-			return bytecode.Value{}, fmt.Errorf("MOD on Float not supported")
+			// A generic % body can lower through mod_Int and receive float
+			// operands at runtime. Match the evaluator, including NaN at zero.
+			return bytecode.NewFloat(math.Mod(l, r)), nil
 		}
 	}
 	return bytecode.Value{}, fmt.Errorf("arith %s on %s not supported", op, lhs.Tag)

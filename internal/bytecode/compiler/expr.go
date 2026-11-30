@@ -354,7 +354,7 @@ func isCmpOp(k stmt.BinOpKind) bool {
 }
 
 // simpleBinOpcode maps a Statement IR BinOpKind to a single-instruction
-// bytecode opcode (arithmetic + string concat). Comparisons, short-circuit
+// bytecode opcode (arithmetic, integer bitwise, and string concat). Comparisons, short-circuit
 // logic, and any kind requiring multi-instruction lowering are NOT handled
 // here — those have dedicated paths.
 func simpleBinOpcode(k stmt.BinOpKind) (bytecode.OpCode, bool) {
@@ -369,6 +369,18 @@ func simpleBinOpcode(k stmt.BinOpKind) (bytecode.OpCode, bool) {
 		return bytecode.OpDiv, true
 	case stmt.OpMod:
 		return bytecode.OpMod, true
+	case stmt.OpBitAnd:
+		return bytecode.OpBand, true
+	case stmt.OpBitXor:
+		return bytecode.OpBxor, true
+	case stmt.OpBitOr:
+		return bytecode.OpBor, true
+	case stmt.OpShl:
+		return bytecode.OpShl, true
+	case stmt.OpShr:
+		return bytecode.OpShr, true
+	case stmt.OpUshr:
+		return bytecode.OpUshr, true
 	case stmt.OpConcat:
 		return bytecode.OpConcat, true
 	}
@@ -382,6 +394,8 @@ func (fc *funcCompiler) compileUnOp(e stmt.UnOp) (uint8, error) {
 		op = bytecode.OpNeg
 	case stmt.OpNot:
 		op = bytecode.OpNot
+	case stmt.OpBitNot:
+		op = bytecode.OpBnot
 	default:
 		return 0, fmt.Errorf("compiler: unsupported UnOp %v", e.Op)
 	}

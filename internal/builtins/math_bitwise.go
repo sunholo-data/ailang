@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/sunholo-data/ailang/internal/effects"
+	ailerrors "github.com/sunholo-data/ailang/internal/errors"
 	"github.com/sunholo-data/ailang/internal/eval"
 )
 
@@ -38,12 +39,10 @@ func shiftLeftImpl(ctx *effects.EffContext, args []eval.Value) (eval.Value, erro
 	if !ok {
 		return nil, fmt.Errorf("shiftLeft_Int: expected IntValue for arg 1, got %T", args[1])
 	}
-	if b.Value < 0 {
-		return nil, eval.NewRuntimeError("RT_SHIFT", "negative shift amount", map[string]interface{}{
-			"amount": b.Value,
-		})
+	if err := ailerrors.CheckShiftAmount(int64(b.Value)); err != nil {
+		return nil, err
 	}
-	return &eval.IntValue{Value: a.Value << uint(b.Value)}, nil
+	return &eval.IntValue{Value: a.Value << uint64(b.Value)}, nil
 }
 
 func shiftRightImpl(ctx *effects.EffContext, args []eval.Value) (eval.Value, error) {
@@ -55,12 +54,10 @@ func shiftRightImpl(ctx *effects.EffContext, args []eval.Value) (eval.Value, err
 	if !ok {
 		return nil, fmt.Errorf("shiftRight_Int: expected IntValue for arg 1, got %T", args[1])
 	}
-	if b.Value < 0 {
-		return nil, eval.NewRuntimeError("RT_SHIFT", "negative shift amount", map[string]interface{}{
-			"amount": b.Value,
-		})
+	if err := ailerrors.CheckShiftAmount(int64(b.Value)); err != nil {
+		return nil, err
 	}
-	return &eval.IntValue{Value: a.Value >> uint(b.Value)}, nil
+	return &eval.IntValue{Value: a.Value >> uint64(b.Value)}, nil
 }
 
 // shiftRightLogicalImpl shifts the 64-bit two's-complement pattern right,
@@ -76,10 +73,8 @@ func shiftRightLogicalImpl(ctx *effects.EffContext, args []eval.Value) (eval.Val
 	if !ok {
 		return nil, fmt.Errorf("shiftRightLogical_Int: expected IntValue for arg 1, got %T", args[1])
 	}
-	if b.Value < 0 {
-		return nil, eval.NewRuntimeError("RT_SHIFT", "negative shift amount", map[string]interface{}{
-			"amount": b.Value,
-		})
+	if err := ailerrors.CheckShiftAmount(int64(b.Value)); err != nil {
+		return nil, err
 	}
-	return &eval.IntValue{Value: int(uint64(a.Value) >> uint(b.Value))}, nil
+	return &eval.IntValue{Value: int(uint64(a.Value) >> uint64(b.Value))}, nil
 }

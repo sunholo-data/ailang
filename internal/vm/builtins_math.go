@@ -5,7 +5,6 @@ import (
 	"math"
 
 	"github.com/sunholo-data/ailang/internal/bytecode"
-	ailerrors "github.com/sunholo-data/ailang/internal/errors"
 	"github.com/sunholo-data/ailang/internal/mathx"
 )
 
@@ -87,21 +86,11 @@ func builtinModInt(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 2 {
 		return bytecode.Value{}, fmt.Errorf("_mod_Int: expected 2 args, got %d", len(args))
 	}
-	// A generic body is compiled at its defaulted type, int; called with
-	// floats it is float modulo (as the evaluator's mod_Int, #2273 review).
-	if args[0].Tag == bytecode.TagFloat && args[1].Tag == bytecode.TagFloat {
-		if args[1].Flt == 0 {
-			return bytecode.NewFloat(math.NaN()), nil
-		}
-		return bytecode.NewFloat(math.Mod(args[0].Flt, args[1].Flt)), nil
-	}
-	if args[0].Tag != bytecode.TagInt || args[1].Tag != bytecode.TagInt {
+	lhs, rhs := args[0], args[1]
+	if lhs.Tag != rhs.Tag || (lhs.Tag != bytecode.TagInt && lhs.Tag != bytecode.TagFloat) {
 		return bytecode.Value{}, fmt.Errorf("_mod_Int: expected ints")
 	}
-	if err := ailerrors.CheckIntDivisor(ailerrors.OpModulo, args[1].Int); err != nil {
-		return bytecode.Value{}, err
-	}
-	return bytecode.NewInt(args[0].Int % args[1].Int), nil
+	return arith(bytecode.OpMod, lhs, rhs)
 }
 
 // --- Constants (take unit arg) -----------------------------------------------

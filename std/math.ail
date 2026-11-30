@@ -122,13 +122,14 @@ export pure func isNaN(x: float) -> bool = x != x
 -- failure in the `dense_operator_program` benchmark, for every model tested.
 -- This closes the gap between what the prompt promises and what std ships.
 --
--- Implemented via De Morgan (a | b == ~(~a & ~b)) rather than a new builtin:
--- the operators it needs already exist, so this needs no Go change and no
--- parser change. Verified against two's-complement semantics:
+-- Verified against two's-complement semantics:
 --   bitwiseOr(12, 10) == 14      bitwiseOr(0, 0) == 0
 --   bitwiseOr(255, 256) == 511   bitwiseOr(-1, 5) == -1
 --   bitwiseOr(7, 7) == 7
-export pure func bitwiseOr(a: int, b: int) -> int = ~(~a & ~b)
+export pure func bitwiseOr(a: int, b: int) -> int
+tests [((12, 10), 14), ((0, 0), 0), ((255, 256), 511), ((-1, 5), -1), ((7, 7), 7)] {
+  bitwiseOr_Int(a, b)
+}
 
 -- shiftRightLogical: logical (zero-filling) right shift — the `>>>` of
 -- reference hash/PRNG code (SplitMix64, xorshift, FNV, murmur3).
@@ -142,7 +143,10 @@ export pure func bitwiseOr(a: int, b: int) -> int = ~(~a & ~b)
 --   shiftRightLogical(16, 2)  == 4      -- same as >> for non-negative x
 --   shiftRightLogical(x, 64)  == 0      -- every bit shifted out
 -- A negative shift amount is a runtime error (RT_SHIFT), as for << and >>.
-export pure func shiftRightLogical(x: int, n: int) -> int = shiftRightLogical_Int(x, n)
+export pure func shiftRightLogical(x: int, n: int) -> int
+tests [((-1, 1), 9223372036854775807), ((-1, 63), 1), ((16, 2), 4), ((-1, 64), 0)] {
+  shiftRightLogical_Int(x, n)
+}
 
 -- ============================================================================
 -- Integer Comparison and Clamping

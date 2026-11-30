@@ -201,10 +201,11 @@ func formatInstruction(inst Instruction, ip int, p *FuncPrototype, img *Bytecode
 	case OpReturn, OpLoadNil:
 		return fmt.Sprintf("%-12s r%d", op, inst.A())
 
-	case OpMove, OpNeg, OpNot, OpGetTag:
+	case OpMove, OpNeg, OpNot, OpBnot, OpGetTag:
 		return fmt.Sprintf("%-12s r%d, r%d", op, inst.A(), inst.B())
 
-	case OpAdd, OpSub, OpMul, OpDiv, OpMod, OpEq, OpLt, OpLe, OpConcat, OpCons, OpGetIndex, OpGetField:
+	case OpAdd, OpSub, OpMul, OpDiv, OpMod, OpBand, OpBxor, OpBor, OpShl, OpShr, OpUshr,
+		OpEq, OpLt, OpLe, OpConcat, OpCons, OpGetIndex, OpGetField:
 		return fmt.Sprintf("%-12s r%d, r%d, r%d", op, inst.A(), inst.B(), inst.C())
 	}
 	return inst.String()

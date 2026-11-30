@@ -143,7 +143,10 @@ func TestOpCount_Stable(t *testing.T) {
 	// If you add a new opcode, update this number deliberately. This guards
 	// against accidental opcode space changes that would invalidate any
 	// serialized bytecode in the wild (none yet, but the discipline matters).
-	const expected = 36 // appended OpMatchFail (M-V1-MATCH-EXHAUSTIVENESS M0)
+	if OpMatchFail != 35 || OpBand != 36 {
+		t.Errorf("opcode IDs changed: MATCH_FAIL=%d BAND=%d, want 35 and 36", OpMatchFail, OpBand)
+	}
+	const expected = 43 // appended seven integer bitwise opcodes
 	if OpCount() != expected {
 		t.Errorf("OpCount() = %d, expected %d — if you added an opcode, update this test and bump bytecode format version", OpCount(), expected)
 	}
