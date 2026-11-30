@@ -155,6 +155,10 @@ type EncodeFunctionOpts struct {
 	// Used to inline or contract-verify calls to imported pure functions.
 	// Nil map means no cross-module function resolution (backwards-compatible default).
 	ImportedPrograms map[string]*core.Program
+	// Induction, when set, encodes the function's self-calls by its own
+	// contract (the induction hypothesis) instead of unrolling them
+	// (induction.go). Only recogniseInduction builds one.
+	Induction *InductionPlan
 }
 
 // EncodeFunction generates a complete SMT-LIB program for verifying a function's contracts.
@@ -493,7 +497,17 @@ func EncodeFunction(
 	if len(opts) > 0 {
 		recursiveDepth = opts[0].RecursiveDepth
 	}
-	if recursiveDepth > 0 && isRecursive(body, funcName) {
+	var induction *InductionPlan
+	if len(opts) > 0 {
+		induction = opts[0].Induction
+	}
+	if induction != nil {
+		restoreInduction, err := beginInductiveSelf(induction, funcName, meta, params, returnSort, result)
+		if err != nil {
+			return nil, err
+		}
+		defer restoreInduction()
+	} else if recursiveDepth > 0 && isRecursive(body, funcName) {
 		// Recursive calls must meet the function's own requires (induction).
 		selfReq, inductive := selfCallRequires(funcName, meta, params, recursiveDepth, result)
 		defer selfReq()
@@ -618,6 +632,9 @@ func EncodeFunction(
 			return nil, fmt.Errorf("cannot encode ensures clause: %w", err)
 		}
 		ensuresExprs = append(ensuresExprs, encoded)
+	}
+	if floor := countdownFloor(induction, params); floor != "" {
+		ensuresExprs = append(ensuresExprs, floor)
 	}
 	switch len(ensuresExprs) {
 	case 0:

@@ -35,7 +35,9 @@ func printVerifyHuman(report *smt.VerifyReport, filename string, verbose bool) {
 	for _, r := range results {
 		switch r.Status {
 		case "verified":
-			if r.BoundedDepth > 0 {
+			if r.Induction != "" {
+				fmt.Printf("  %s %s  %s\n", green(fmt.Sprintf("✓ VERIFIED (inductive: %s)", r.Induction)), bold(r.Function), dim(r.Duration.String()))
+			} else if r.BoundedDepth > 0 {
 				fmt.Printf("  %s %s  %s\n", green(fmt.Sprintf("✓ VERIFIED (bounded: depth %d)", r.BoundedDepth)), bold(r.Function), dim(r.Duration.String()))
 				hasBounded = true
 			} else {

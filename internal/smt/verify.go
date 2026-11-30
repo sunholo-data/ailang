@@ -47,6 +47,10 @@ type VerifyResult struct {
 	Caveats []Caveat `json:"caveats,omitempty"`
 	// UncheckedObligations: checked only to an unrolling depth; not a status.
 	UncheckedObligations []string `json:"unchecked_obligations,omitempty"`
+	// Induction names the well-founded induction that proved a recursive
+	// contract for every input ("structural on xs"); empty for every other
+	// result (induction.go, D-T1).
+	Induction string `json:"induction,omitempty"`
 }
 
 // VerifyModule is one imported module as the verifier needs it: its surface
@@ -81,6 +85,9 @@ type VerifyOptions struct {
 	// function's row (verify_caller_requires.go). The commands set it from
 	// --strict.
 	EnforceCallerRequires bool
+	// Induction: InductionOff, InductionModeStructural or
+	// InductionModeStructCountdown; empty means InductionMode.
+	Induction string
 }
 
 // VerifyReport is the outcome of Verify over one program.
@@ -423,6 +430,7 @@ func Verify(coreProg *core.Program, surfaceAST *ast.File, modules map[string]Ver
 		if vr.Status == "unknown" {
 			vr = unrolledUndecided(vr, encResult.UnrolledCallees, encResult.HOFBoundedDepth > 0)
 		}
+		vr = tryInductiveProof(vr, inductionMode(opts), funcName, params, innerBody, ef.returnSort, meta, ef.adts, ef.encOpts, solverCfg, opts)
 		if vr.Status == "inconclusive" && opts.Replay != nil {
 			vr = replayInconclusive(vr, funcName, params, runtimeWitnessModel(encResult.SMTLib, params, solveResult.Model, solverCfg), encResult.SMTLib, opts.Replay)
 		}

@@ -57,6 +57,10 @@ func encodeContractApplication(name string, args []core.CoreExpr) (string, error
 		expandingContractSpecs[name] = true
 		fact := instantiateContract(*spec, subs, value)
 		delete(expandingContractSpecs, name)
+		fact, err = guardInductiveFact(spec, subs, fact)
+		if err != nil {
+			return "", err
+		}
 		addCallFact(fact)
 	}
 	return value, nil

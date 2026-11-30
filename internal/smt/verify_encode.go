@@ -39,6 +39,12 @@ type encodedFunc struct {
 	params    []FunctionParam
 	innerBody core.CoreExpr
 	depth     int // effective recursive unrolling depth
+	// returnSort, adts and encOpts are EncodeFunction's inputs, kept so the
+	// structural-induction retry (induction_verify.go) re-encodes the same
+	// function with the induction hypothesis in place of the unrolling.
+	returnSort string
+	adts       map[string][]ADTVariant
+	encOpts    EncodeFunctionOpts
 }
 
 // encode encodes funcName. A non-nil result row means it was not encoded:
@@ -194,7 +200,8 @@ func (e *verifyEnv) encode(funcName string, meta *core.DeclMeta, admitUncontract
 	if err != nil {
 		return nil, encodeErrorResult(funcName, err)
 	}
-	return &encodedFunc{enc: encResult, params: params, innerBody: innerBody, depth: effectiveDepth}, nil
+	return &encodedFunc{enc: encResult, params: params, innerBody: innerBody, depth: effectiveDepth,
+		returnSort: returnSort, adts: funcADTTypes, encOpts: funcEncOpts}, nil
 }
 
 // encodeErrorResult is the row for an EncodeFunction error.
