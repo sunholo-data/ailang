@@ -1,6 +1,7 @@
 package repl
 
 import (
+	"os"
 	"strings"
 	"testing"
 
@@ -119,5 +120,128 @@ export pure func same(a: int, b: int) -> bool = circle(a) == circle(b)
 		if !ok || b.Value != tc.want {
 			t.Errorf("same(%d, %d) = %v, want %v", tc.a, tc.b, got, tc.want)
 		}
+	}
+}
+
+// #2297: the registry (WASM playground loadModule, REPL :import) effect-checks
+// contract clauses as the CLI does: a clause is a pure predicate
+// (TC_CONTRACT_002), the ghost effect Debug aside.
+func TestLoadModuleParityRejectsEffectfulContract(t *testing.T) {
+	cases := map[string]string{
+		"requires": `module parity_contract_fx
+func noisy(x: int) -> int ! {IO} {
+  println("CONTRACT SIDE EFFECT");
+  x
+}
+export pure func f(x: int) -> int
+requires { noisy(x) > 0 }
+{
+  x + 1
+}
+`,
+		"ensures": `module parity_contract_fx
+func noisy(x: int) -> int ! {IO} {
+  println("E");
+  x
+}
+export func f(x: int) -> int ! {IO}
+ensures { noisy(result) > 0 }
+{
+  x + 1
+}
+`,
+	}
+	for name, code := range cases {
+		t.Run(name, func(t *testing.T) {
+			reg := NewModuleRegistry()
+			_, err := reg.LoadModule("parity_contract_fx", code)
+			if err == nil {
+				t.Fatal("LoadModule accepted a contract clause that performs IO; the CLI rejects it with TC_CONTRACT_002")
+			}
+			if !strings.Contains(err.Error(), "TC_CONTRACT_002") || !strings.Contains(err.Error(), "IO") {
+				t.Errorf("expected TC_CONTRACT_002 naming IO, got: %v", err)
+			}
+			if _, getErr := reg.GetExport("parity_contract_fx", "f"); getErr == nil {
+				t.Error("a module that failed contract effect checking must not publish its exports")
+			}
+		})
+	}
+}
+
+func TestLoadModuleParityAcceptsPureAndGhostContracts(t *testing.T) {
+	reg := NewModuleRegistry()
+	debugSrc, err := os.ReadFile("../../std/debug.ail")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reg.LoadModule("std/debug", string(debugSrc)); err != nil {
+		t.Fatalf("loading std/debug: %v", err)
+	}
+	code := `module parity_contract_ok
+import std/debug (log)
+pure func pos(x: int) -> bool = x > 0
+func traced(x: int) -> bool {
+  log("checking");
+  x > 0
+}
+export pure func f(x: int) -> int
+requires { pos(x), traced(x) }
+ensures { pos(result) }
+{
+  x + 1
+}
+export func app(g: (int) -> int, x: int) -> int
+requires { g(x) > 0 }
+{
+  x
+}
+`
+	if _, err := reg.LoadModule("parity_contract_ok", code); err != nil {
+		t.Fatalf("pure contracts rejected: %v", err)
+	}
+}
+
+// #2297 review: the registry binds a clause's parameters as the CLI does
+// (types.InferClause), so a callback with a written `! {e}` row is rejected
+// there too, directly and through a let alias.
+func TestLoadModuleParityRejectsExplicitRowCallbackInContract(t *testing.T) {
+	cases := map[string]string{
+		"direct": `module parity_contract_rowvar
+export pure func f[e](g: (int) -> int ! {e}, x: int) -> int
+requires { g(x) > 0 }
+{
+  x
+}
+`,
+		"let_alias": `module parity_contract_rowvar
+export pure func f[e](g: (int) -> int ! {e}, x: int) -> int
+requires { let h = g in h(x) > 0 }
+{
+  x
+}
+`,
+		"annotated_let_alias": `module parity_contract_rowvar
+export pure func f[e](g: (int) -> int ! {e}, x: int) -> int
+requires { let h: (int) -> int = g in h(x) > 0 }
+{
+  x
+}
+`,
+		"letrec_alias": `module parity_contract_rowvar
+export pure func f[e](g: (int) -> int ! {e}, x: int) -> int
+requires { letrec h = g in h(x) > 0 }
+{
+  x
+}
+`,
+	}
+	for name, code := range cases {
+		t.Run(name, func(t *testing.T) {
+			reg := NewModuleRegistry()
+			_, err := reg.LoadModule("parity_contract_rowvar", code)
+			if err == nil || !strings.Contains(err.Error(), "TC_CONTRACT_002") || !strings.Contains(err.Error(), "! {e}") {
+				t.Fatalf("want TC_CONTRACT_002 naming ! {e}, got: %v", err)
+			}
+		})
 	}
 }

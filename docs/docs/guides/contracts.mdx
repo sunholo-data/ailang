@@ -61,6 +61,15 @@ ensures { result >= 0 }
 | `ensures { ... }` | Postcondition proved for all inputs satisfying `requires` | Return |
 | `result` | Binds the return value inside `ensures` | Postcondition only |
 
+A clause is a pure predicate, even on an effectful function. `ailang check` type-checks it like a body (`TC_CONTRACT_001`) and effect-checks it like a `pure func` body (`TC_CONTRACT_002`):
+
+- It may call pure helpers. It may not call an `! {IO}` (or other effectful) helper.
+- The ghost effect `Debug` is allowed, as everywhere.
+- It may call or hand on an unannotated callback parameter (`g: (int) -> int`). That callback's effects are charged to the caller at the hand-off, as in a body.
+- It may not call or hand on a callback whose type writes an effect row, `! {IO}` or `! {e}`, in any form: directly, through a `let` or `letrec`, a tuple, record or match, a lambda, or as a returned arrow (`g: (int) -> ((int) -> int ! {e})`, `g(x)(1)`). A binder that only reads `g` beside something else (`match (g, inc) { (_, k) => k(x) > 0 }`) is not `g`.
+
+Under `--verify-contracts`, an effectful caller's unannotated callback can still run its effects while the clause is evaluated, exactly as it can inside a pure body. Annotate the parameter `! {}` to require a pure one.
+
 ## Quick Start & CLI Flags
 
 Install Z3 (`brew install z3`, `apt install z3`, or set `AILANG_Z3_PATH`), then run:

@@ -10,12 +10,15 @@ import (
 	"github.com/sunholo-data/ailang/internal/pipeline"
 )
 
-// #2232 / #2248: an ill-typed test body or contract reaches `check --json`
-// under its own code, with a line, in file mode and in directory mode.
+// #2232 / #2248 / #2297: an ill-typed test body or contract, and an
+// effectful contract, each reach `check --json` under its own code, with a
+// line, in file mode and in directory mode.
 func TestCheckJSON_BodyCheckCodes(t *testing.T) {
 	cases := map[string]string{
 		elaborate.CodeTestBody: "module m\nexport pure func k(x: int) -> int = x\ntest \"t\" { assert k(\"x\") == 1 }\n",
 		pipeline.CodeContract:  "module m\nexport func total(n: int) -> int ! {}\nrequires { forall i: 0..2 => i + \"x\" }\n{ 1 }\n",
+		// #2297: a clause that performs IO.
+		pipeline.CodeContractEffect: "module m\nimport std/io (println)\nfunc noisy(x: int) -> int ! {IO} { println(\"x\"); x }\nexport pure func f(x: int) -> int\nrequires { noisy(x) > 0 }\n{ x }\n",
 	}
 	for want, src := range cases {
 		t.Run(want, func(t *testing.T) {

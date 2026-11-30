@@ -634,7 +634,8 @@ func (mr *ModuleRegistry) matchUniverse(name string, local map[string]*elaborate
 
 // verifyRegistryModule runs the CLI's post-inference checks on a module
 // loaded here: match exhaustiveness (TC_MATCH_002), contract clauses as bool
-// predicates (TC_CONTRACT_001) and declared effects (pure func ⇒ no IO).
+// predicates (TC_CONTRACT_001) and pure ones (TC_CONTRACT_002), and declared
+// effects (pure func ⇒ no IO).
 func verifyRegistryModule(name string, file *ast.File, prog *core.Program, tc *types.CoreTypeChecker, env *types.TypeEnv) error {
 	if _, err := tc.VerifyMatchExhaustiveness(prog.Decls...); err != nil {
 		return err
@@ -648,6 +649,11 @@ func verifyRegistryModule(name string, file *ast.File, prog *core.Program, tc *t
 	}
 	if _, err := tc.VerifyMatchExhaustiveness(contracts...); err != nil {
 		return err
+	}
+	// #2297: a contract clause is a pure predicate (TC_CONTRACT_002), with or
+	// without a module header.
+	if err := pipeline.CheckContractEffects(file, prog, tc); err != nil {
+		return fmt.Errorf("effect checking failed in %s: %w", name, err)
 	}
 	if file == nil || file.Module == nil {
 		return nil
@@ -710,7 +716,7 @@ func checkRegistryContracts(name string, prog *core.Program, tc *types.CoreTypeC
 					cenv = cenv.Extend("result", f.Return)
 				}
 			}
-			if _, err := tc.InferPredicateRigid(c.Expr, cenv, sig); err != nil {
+			if _, err := tc.InferClause(c.Expr, cenv, env, sig); err != nil {
 				return nil, fmt.Errorf("type error in %s: %s: %s clause of %s at %s does not type-check (a contract is a bool predicate over the parameters): %w",
 					name, pipeline.CodeContract, c.Kind, fn, c.Location, err)
 			}

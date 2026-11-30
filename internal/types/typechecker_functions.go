@@ -233,7 +233,7 @@ func (tc *CoreTypeChecker) inferLet(ctx *InferenceContext, let *core.Let) (*type
 		// path. A non-recursive binding usually resolves its own row, so this is
 		// normally a no-op; it is applied here too so the rule does not depend on
 		// which binding form a function happens to elaborate into.
-		defaultedType = tc.closeDeclaredEffectRowForBinding(let.Value.ID(), defaultedType)
+		defaultedType = tc.closeDeclaredEffectRowForBinding(let.Value.ID(), defaultedType, varsUnderSubstitution(sub, tc.writtenRowsAbove(ctx.env, ctx.baseEnv)))
 		defaultedType = ctx.closeOpenedTailsForGeneralization(sub, defaultedType, ctx.env, ctx.baseEnv) // #1958
 
 		scheme := tc.generalizeCarrying(ctx, defaultingSub, defaultedType, valueEffects, nonGroundConstraints, sub, ctx.env, ctx.baseEnvFreeVars, ctx.baseEnv, tc.literalWithhold(ctx, let, nonGroundConstraints, defaultedType, sub)) // #2239; rigidScheme: #2273
@@ -401,7 +401,7 @@ func (tc *CoreTypeChecker) inferLetRec(ctx *InferenceContext, letrec *core.LetRe
 		// path, and recursion is exactly what leaves the row open: the self-call
 		// shares the enclosing row variable without binding it, so a `pure` function
 		// has nothing to close against and would otherwise export `! {...ρN}`.
-		valueType = tc.closeDeclaredEffectRowForBinding(binding.Value.ID(), valueType)
+		valueType = tc.closeDeclaredEffectRowForBinding(binding.Value.ID(), valueType, varsUnderSubstitution(reSub, tc.writtenRowsAbove(oldEnv, ctx.baseEnv)))
 		valueType = ctx.closeOpenedTailsForGeneralization(reSub, valueType, oldEnv, ctx.baseEnv) // #1958
 
 		// Generalize for recursion with the *outer* env (oldEnv) as currentEnv:

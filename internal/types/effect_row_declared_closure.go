@@ -129,11 +129,48 @@ func closeDeclaredEffectRow(fnType Type, annots []ast.EffectAnnotation) Substitu
 // Elaboration stores an entry in effectAnnotsFull only when a function declares at
 // least one effect (see funcToLambda), so a missing entry is the `pure`/unannotated
 // case — which is what we want to close.
-func (tc *CoreTypeChecker) closeDeclaredEffectRowForBinding(nodeID uint64, typ Type) Type {
+//
+// owned is the written effect row variables free in the binding's
+// environment (writtenRowsAbove, under the current substitution). Such a
+// variable is not the binding's to default — the HM side condition
+// generalisation applies too (#2297): `let h = g` inside
+// `f[e](g: (int) -> int ! {e})` has g's row `e`, and closing it made h pure,
+// so a call of h required nothing.
+func (tc *CoreTypeChecker) closeDeclaredEffectRowForBinding(nodeID uint64, typ Type, owned map[string]bool) Type {
 	sub := closeDeclaredEffectRow(typ, tc.effectAnnotsFull[nodeID])
 	if len(sub) == 0 {
 		return typ
 	}
+	for name := range sub {
+		if owned[name] {
+			return typ
+		}
+	}
 	tc.registerApplicationClosure(nodeID, sub)
 	return ApplySubstitution(sub, typ)
+}
+
+// writtenRowsAbove is the effect row variables env's bindings above base own,
+// except the implicit rows of unannotated callbacks (`f: (A) -> B`): calls of
+// those are charged to the caller at the hand-off, so closing such a row on a
+// local alias (`let g: (A) -> B = f`) loses nothing, and keeping it would
+// surface as an unresolved tail of the enclosing function. What is left are
+// the rows an annotated binder writes (`! {e}`), which no binding may close.
+//
+// Clause inference only (#2297, InferClause): bodies keep the 1.0 behaviour
+// exactly, so outside a clause this is empty and the #1091 rule closes as
+// before. Extending it to bodies is #2521 (1.1): measured, it rejected valid
+// effect-polymorphic bodies with an annotated alias (`let h: (int) -> int = g`).
+func (tc *CoreTypeChecker) writtenRowsAbove(env, base *TypeEnv) map[string]bool {
+	if !tc.inClause() {
+		return nil
+	}
+	owned := env.effectRowsAbove(base)
+	if len(owned) == 0 {
+		return owned
+	}
+	for name := range env.implicitRowsAbove(base, tc.effectAliasHead, tc.declWork) {
+		delete(owned, name)
+	}
+	return owned
 }
