@@ -283,7 +283,7 @@
         "bitwise",
         "io"
       ],
-      "description": "Fixed-depth chess search, legal move generation, and perft from an interactive FEN position.",
+      "description": "Play chess against a fixed-depth AILANG engine, or explore positions with legal move generation, search and perft.",
       "modules": [
         "std/io",
         "std/list",

@@ -15,8 +15,30 @@ Michniewski's [Simplified Evaluation Function](https://www.chessprogramming.org/
 ailang run --caps IO --no-print examples/chess/cli.ail
 ```
 
+### Play a game
+
+You play White from the starting position. Type a move in coordinate
+notation and the engine replies with a depth-two search, which takes about a
+second:
+
+```text
+move e2e4
+engine plays b8c6
+8  r . b q k b n r
+...
+white to move
+```
+
+Type `moves` to list your legal moves. Promotions add the piece letter, as in
+`a7a8q`. Castling is the king's move, as in `e1g1`. To play Black, type
+`engine` first and the engine moves for White. The CLI prints `check` and the
+result of checkmate or stalemate. `new` resets the board.
+
 | Command | Result |
 | --- | --- |
+| `move <uci>` | Play a legal move, then the engine replies for the other side. An illegal move leaves the position unchanged. |
+| `engine` | The engine moves for the side to move. |
+| `new` | Reset to the starting position. |
 | `position <fen>` | Load a six-field FEN. An error preserves the current position. |
 | `show` | Print the board and side to move. |
 | `moves` | List legal moves using coordinate notation such as `e2e4` and `a7a8q`. |
@@ -25,8 +47,8 @@ ailang run --caps IO --no-print examples/chess/cli.ail
 | `quit` | Exit. End of input also exits. |
 
 The starting position is loaded on launch. `go` analyzes the current position
-independently each time. Load the next position with `position` to continue an
-analysis. Scores are in centipawns from the side-to-move perspective, with
+without changing it. `move` and `engine` change it, so a game continues from
+whatever position is loaded, including one set with `position`. Scores are in centipawns from the side-to-move perspective, with
 separate values for mate. A terminal position prints `bestmove -`.
 
 Use depth one or two for interactive exploration. Depth three can take longer
@@ -57,11 +79,13 @@ with 264 leaves. Use the pure `divide(position, depth)` entry point from
 
 Compare two evaluator runs and two strict VM runs for each fixture. The
 first fixture tests `quit` by supplying a command after it. The second
-fixture ends with a command whose final line has no newline.
+fixture ends with a command whose final line has no newline. The third plays
+moves against the engine and covers an illegal move, `new`, check, both
+checkmates and stalemate.
 
 ```bash
 outputs=$(mktemp -d)
-for fixture in replay replay-eof; do
+for fixture in replay replay-eof replay-play; do
   for trial in 1 2; do
     ailang run --caps IO --no-print examples/chess/cli.ail \
       < "examples/chess/$fixture.txt" > "$outputs/$fixture-eval$trial" || exit 1

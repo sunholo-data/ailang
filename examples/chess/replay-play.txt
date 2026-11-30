@@ -1,0 +1,15 @@
+move e2e5
+move e2e4
+move d2d4
+engine
+new
+position rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq g3 0 2
+move d8h4
+engine
+position 7k/5K2/8/8/8/8/8/6Q1 w - - 0 1
+move g1g6
+position k7/8/8/8/8/8/8/K6R w - - 0 1
+move h1h8
+position 7k/8/5KQ1/8/8/8/8/8 w - - 0 1
+engine
+quit

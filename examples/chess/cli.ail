@@ -1,14 +1,14 @@
 module examples/chess/cli
 import examples/chess/board (Position, display)
 import examples/chess/fen (parseFen, startFen)
-import examples/chess/movegen (legalMoves, moveName)
+import examples/chess/movegen (Child, legalChildren, legalMoves, moveName, applyMove, inCheckWith, attackTables)
 import examples/chess/perft (perft)
 import examples/chess/search (search)
 import std/io (readLineOpt, println)
 import std/option (Some, None)
 import std/result (Ok, Err)
 import std/string (words, join, stringToInt, intToStr)
-import std/list (map)
+import std/list (map, filter)
 
 func reportSearch(p: Position, depth: int) -> () ! {IO} = {
   let result = search(p, depth)
@@ -30,13 +30,81 @@ func runDepth(p: Position, command: string, text: string) -> () ! {IO} = {
   }
 }
 
+-- Depth the engine uses when it replies during play. Depth two answers in a
+-- few seconds; depth three can take much longer in busy positions.
+func playDepth() -> int ! {} = 2
+
+-- The legal child reached by a coordinate move such as e2e4 or a7a8q.
+-- Exactly one match means the move is legal in this position.
+func childNamed(p: Position, name: string) -> [Child] ! {} =
+  filter(\child. moveName(child.move) == name, legalChildren(p))
+
+-- Empty while the game continues; otherwise the result.
+func gameResult(p: Position) -> string ! {} = match legalMoves(p) {
+  [] => if inCheckWith(attackTables(), p, p.white) then if p.white then "checkmate: black wins" else "checkmate: white wins" else "stalemate: draw",
+  _ => ""
+}
+
+func showBoard(p: Position) -> () ! {IO} = {
+  println(display(p))
+  println(if p.white then "white to move" else "black to move")
+}
+
+-- Print the board, then the result, or "check" when the side to move is in check.
+func showAfterMove(p: Position) -> () ! {IO} = {
+  showBoard(p)
+  let result = gameResult(p)
+  if result != "" then println(result) else if inCheckWith(attackTables(), p, p.white) then println("check") else ()
+}
+
+-- The engine moves for the side to move and returns the new position.
+func engineReply(p: Position) -> Position ! {IO} = match (search(p, playDepth())).bestMove {
+  None => p,
+  Some(m) => {
+    println("engine plays ${moveName(m)}")
+    applyMove(p, m)
+  }
+}
+
 func dispatch(p: Position, tokens: [string]) -> () ! {IO} = match tokens {
   [] => loop(p),
   ["quit"] => (),
   ["show"] => {
-    println(display(p))
-    println(if p.white then "white to move" else "black to move")
+    showBoard(p)
     loop(p)
+  },
+  ["new"] => match parseFen(startFen()) {
+    Ok(start) => {
+      showBoard(start)
+      loop(start)
+    },
+    Err(msg) => {
+      println("error: invalid built-in start position: ${msg}")
+      loop(p)
+    }
+  },
+  ["move", name] => match childNamed(p, name) {
+    [child] => if gameResult(child.pos) != "" then {
+      showAfterMove(child.pos)
+      loop(child.pos)
+    } else {
+      if inCheckWith(attackTables(), child.pos, child.pos.white) then println("check") else ()
+      let next = engineReply(child.pos)
+      showAfterMove(next)
+      loop(next)
+    },
+    _ => {
+      println("error: ${name} is not a legal move here (type moves to list them)")
+      loop(p)
+    }
+  },
+  ["engine"] => if gameResult(p) != "" then {
+    println(gameResult(p))
+    loop(p)
+  } else {
+    let next = engineReply(p)
+    showAfterMove(next)
+    loop(next)
   },
   ["moves"] => {
     println(join(" ", map(moveName, legalMoves(p))))
@@ -61,7 +129,7 @@ func dispatch(p: Position, tokens: [string]) -> () ! {IO} = match tokens {
     loop(p)
   },
   _ => {
-    println("error: expected position <fen>, show, moves, go <depth>, perft <depth>, or quit")
+    println("error: expected move <uci>, engine, new, show, moves, position <fen>, go <depth>, perft <depth>, or quit")
     loop(p)
   }
 }
