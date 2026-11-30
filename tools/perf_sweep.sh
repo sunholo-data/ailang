@@ -74,7 +74,7 @@ peak_rss_mb() {
 LAT="$WORK/latency.json"
 # --no-write prints the JSON to stdout instead of writing --output; keep the
 # ledger file untouched and capture the document from stdout (it starts at "{").
-tools/bench_workloads.sh --runs "$RUNS" --no-write 2>/dev/null | awk 'f||/^\{/{f=1; print}' > "$LAT" || true
+AILANG_BIN="$BIN" tools/bench_workloads.sh --runs "$RUNS" --no-write | awk 'f||/^\{/{f=1; print}' > "$LAT"
 jq -e '.workloads' "$LAT" >/dev/null 2>&1 || { echo "perf_sweep: bench_workloads produced no JSON" >&2; exit 1; }
 lat_p95() { jq -r --arg w "$1" '.workloads[$w].p95_ms // empty' "$LAT"; }
 # target p95 from the ledger row "| `name` | baseline | target | ..."
@@ -129,6 +129,7 @@ LATHOW="tools/bench_workloads.sh --runs $RUNS (AILANG_NO_TRACE=1, first run disc
     metric "lat_${w}_p95_ms" "$(lat_p95 "$w")" ms le 0.15 "$LATHOW; ledger target $(lat_target "$w")ms"
   done
   metric rss_floor_mb "$floor_mb" MB le 0.10 "peak RSS of println hello, GOGC=100 AILANG_NO_TRACE=1"
+  metric vm_chess_perft_p95_ms "$(lat_p95 vm_chess_perft)" ms le 0.20 "strict VM depth-4 perft from the start position and Position 3, with exact count checks"
   metric rss_cons_6000_mb "$cons_mb" MB le 0.10 "benchmarks/memprobes/cons.ail depth 6000: n :: acc recursion, every frame holds a copy (LIVE data; M-LIST-CONS-QUADRATIC)"
   metric rss_cons_deep_trace_ratio "$cons_deep_ratio" x le 0.10 "cons.ail at AILANG_TRACE=deep --emit-trace jsonl / untraced; render must be bounded (M-V1-MEMORY-FOOTPRINT M1)"
   metric rss_effect_result_mb "$effect_mb" MB le 0.15 "benchmarks/memprobes/effect_result.ail: 20 x readFileResult of 20 MB via foldlE step (FS double copy + effect-trace render)"

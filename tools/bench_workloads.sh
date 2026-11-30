@@ -34,6 +34,7 @@ DEFAULT_WORKLOADS=(
     effect_roundtrip
     list_small
     list_large
+    vm_chess_perft
 )
 
 # Defaults
@@ -68,7 +69,12 @@ fi
 # Locate AILANG binary. Prefer the installed `ailang` in PATH (kept fresh by
 # `make quick-install`) over the in-tree `./bin/ailang`, which can lag a
 # release behind if the developer hasn't run `make build` recently.
-if command -v ailang >/dev/null 2>&1; then
+if [[ -n "${AILANG_BIN:-}" ]]; then
+    if ! AILANG=$(command -v "$AILANG_BIN"); then
+        echo "error: AILANG_BIN is not executable: $AILANG_BIN" >&2
+        exit 1
+    fi
+elif command -v ailang >/dev/null 2>&1; then
     AILANG="$(command -v ailang)"
 elif [[ -x "$PROJECT_ROOT/bin/ailang" ]]; then
     AILANG="$PROJECT_ROOT/bin/ailang"
@@ -77,6 +83,11 @@ else
     echo "       run 'make quick-install' first" >&2
     exit 1
 fi
+
+case "$AILANG" in
+    /*) ;;
+    *) AILANG="$PWD/$AILANG" ;;
+esac
 
 # All workload runs happen from the project root with relative paths so that
 # AILANG's canonical module ID matches the module declaration. Running with
@@ -97,7 +108,7 @@ fi
 
 # Verify all workload files exist before doing any work
 for w in "${WORKLOADS[@]}"; do
-    if [[ ! -f "$WORKLOADS_DIR/$w.ail" ]]; then
+    if [[ "$w" != vm_chess_perft && ! -f "$WORKLOADS_DIR/$w.ail" ]]; then
         echo "error: workload not found: $WORKLOADS_DIR/$w.ail" >&2
         exit 1
     fi
@@ -142,7 +153,11 @@ time_run() {
     local file="benchmarks/workloads/$name.ail"
     local start end
     start=$(python3 -c 'import time; print(int(time.time() * 1000))')
-    if ! AILANG_NO_TRACE=1 "$AILANG" run --caps IO --entry main "$file" >/dev/null 2>"$TMP_ERR"; then
+    local command=("$AILANG" run --caps IO --entry main "$file")
+    if [[ "$name" == vm_chess_perft ]]; then
+        command=(bench/vm_chess_perft/run.sh "$AILANG")
+    fi
+    if ! AILANG_NO_TRACE=1 "${command[@]}" >/dev/null 2>"$TMP_ERR"; then
         echo "  workload $name FAILED:" >&2
         cat "$TMP_ERR" >&2
         return 1
