@@ -41,8 +41,11 @@ stage_train(){
   local n iters upd rc
   n=$(wc -l < "$MIX/train.jsonl" | tr -d ' ')
   read -r iters upd < <(python3 -c "import math; iters=int(round($n * $EPOCHS)); print(iters, max(1, iters//4))")
-  sed -e "s/__ITERS__/$iters/" -e "s/__UPDATES__/$upd/" -e "s/__RANK__/$RANK/" -e "s/__SCALE__/$SCALE/" tools/finetune/pilot5.yaml > "$P5/resolved.yaml"
-  log "train: $n samples x $EPOCHS epochs = $iters iterations, rank $RANK, scale $SCALE, mix $MIX"
+  # LR / SAVE_EVERY: opt-in overrides of pilot5.yaml's 5.0e-5 and 500 (round 6: f1 diverged twice at 5.0e-5).
+  sed -e "s/__ITERS__/$iters/" -e "s/__UPDATES__/$upd/" -e "s/__RANK__/$RANK/" -e "s/__SCALE__/$SCALE/" \
+      -e "/^learning_rate:/s/5\.0e-5/${LR:-5.0e-5}/" -e "/^  arguments:/s/5\.0e-5/${LR:-5.0e-5}/" \
+      -e "s/^save_every: .*/save_every: ${SAVE_EVERY:-500}/" tools/finetune/pilot5.yaml > "$P5/resolved.yaml"
+  log "train: $n samples x $EPOCHS epochs = $iters iterations, rank $RANK, scale $SCALE, lr ${LR:-5.0e-5}, clip ${FT_GRAD_CLIP:-off}, mix $MIX"
   "$PY" -I tools/finetune/train2.py -c "$P5/resolved.yaml" --model "$BASE" --data "$MIX" --adapter-path "$P5/adapters" > "$P5/train.log" 2>&1 &
   local tp=$!
   # Divergence guard: run b sat at a loss of 7 for six hours before anyone looked (2026-11-18).
