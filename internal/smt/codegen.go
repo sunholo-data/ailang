@@ -76,7 +76,8 @@ const ParamRenamePrefix = "$p_"
 
 // EncodeResult holds the generated SMT-LIB program for a function.
 type EncodeResult struct {
-	intEncoding intEncodingMode
+	intEncoding              intEncodingMode
+	contractShiftObligations []CallObligation
 	// SMTLib is the complete SMT-LIB program text.
 	SMTLib string
 	// Declarations are the type/constant declarations.
@@ -544,6 +545,8 @@ func EncodeFunction(
 		activeParamRenames[p.Name] = renamed
 	}
 
+	var rootShifts contractShiftChecks
+
 	// Step 3: Assert preconditions
 	for _, contract := range meta.Contracts {
 		if contract.Kind != core.RequiresKind {
@@ -556,7 +559,7 @@ func EncodeFunction(
 		if err != nil {
 			return nil, contractClauseError{"requires", err}
 		}
-		encoded, err := withoutObligations(func() (string, error) { return EncodeExpr(pred) })
+		encoded, err := rootShifts.encode(pred)
 		if err != nil {
 			return nil, contractClauseError{"requires", err}
 		}
@@ -565,6 +568,7 @@ func EncodeFunction(
 	requiresAssertions := append([]string(nil), result.Assertions...)
 
 	// Step 4: Encode function body and bind to "result"
+	bodyFactStart := len(callFacts)
 	var bodyExpr string
 	if unrollTopName != "" {
 		// Bounded recursion: call the top-level unrolled function with the
@@ -595,6 +599,7 @@ func EncodeFunction(
 		}
 	}
 	result.BodyExpr = bodyExpr
+	rootShifts.afterBody(callFacts[bodyFactStart:])
 
 	// Determine result type
 	resultSort := resultSortFor(params, body, ctx, adtTypes, returnSort)
@@ -624,7 +629,7 @@ func EncodeFunction(
 		// is named result (the checker types it so): its $p_ rename made
 		// docparse's formatResult apply str.len to the parameter, a Z3 ERROR.
 		restore := withoutParameterRenames([]string{"result"})
-		encoded, err := withoutObligations(func() (string, error) { return EncodeExpr(pred) })
+		encoded, err := rootShifts.encode(pred)
 		restore()
 		if err != nil {
 			return nil, contractClauseError{"ensures", err}
@@ -676,6 +681,7 @@ func EncodeFunction(
 	lines = append(lines, result.Declarations...)
 	lines = append(lines, "")
 	preamble := len(lines) // header and declarations, shared by the obligation queries
+	result.contractShiftObligations = rootShifts.build(lines, result)
 	lines = append(lines, result.Assertions...)
 	lines = append(lines, "")
 	lines = append(lines, CheckSat())

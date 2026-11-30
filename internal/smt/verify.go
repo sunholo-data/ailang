@@ -529,6 +529,28 @@ func Verify(coreProg *core.Program, surfaceAST *ast.File, modules map[string]Ver
 			continue
 		}
 
+		// The obligation is bounded-unrolled when the function recurses and
+		// unrolling is on: its self-calls bottom out in an uninterpreted stub.
+		boundedDepth := 0
+		if effectiveDepth > 0 && IsRecursiveFunc(innerBody, funcName) {
+			boundedDepth = effectiveDepth
+		}
+		if encResult.HOFBoundedDepth > boundedDepth {
+			boundedDepth = encResult.HOFBoundedDepth // map/filter/foldl specialisations are bounded unrollings too
+		}
+		model := encResult.goalNumericModel(*report.NumericModel)
+		if len(encResult.contractShiftObligations) > 0 {
+			checks := *encResult
+			checks.Obligations = encResult.contractShiftObligations
+			initial := VerifyResult{Function: funcName, Status: "verified"}
+			vr := checkCallObligations(initial, funcName, &checks, solverCfg, boundedDepth, opts)
+			if vr.Status != "verified" {
+				vr.NumericModel = &model
+				report.tally(vr)
+				continue
+			}
+		}
+
 		// Solve with Z3
 		solveResult, err := Solve(encResult.SMTLib, solverCfg)
 		if err != nil {
@@ -542,15 +564,6 @@ func Verify(coreProg *core.Program, surfaceAST *ast.File, modules map[string]Ver
 			continue
 		}
 
-		// The obligation is bounded-unrolled when the function recurses and
-		// unrolling is on: its self-calls bottom out in an uninterpreted stub.
-		boundedDepth := 0
-		if effectiveDepth > 0 && IsRecursiveFunc(innerBody, funcName) {
-			boundedDepth = effectiveDepth
-		}
-		if encResult.HOFBoundedDepth > boundedDepth {
-			boundedDepth = encResult.HOFBoundedDepth // map/filter/foldl specialisations are bounded unrollings too
-		}
 		vr := solverVerifyResult(funcName, solveResult, boundedDepth, opts.Verbose)
 		if vr.ReasonCode == verification.BoundedInconclusive && !IsRecursiveFunc(innerBody, funcName) {
 			// The bound is in a recursive helper or a map/filter/foldl it calls,
@@ -575,10 +588,6 @@ func Verify(coreProg *core.Program, surfaceAST *ast.File, modules map[string]Ver
 		}
 		if vr.Status == "inconclusive" && opts.Replay != nil {
 			vr = replayInconclusive(vr, funcName, params, runtimeWitnessModel(encResult, params, solveResult.Model, solverCfg), encResult.SMTLib, opts.Replay)
-		}
-		model := *report.Evidence.NumericModel
-		if encResult.intEncoding == encodeBV64 {
-			model.IntSort = "BitVec64"
 		}
 		vr.NumericModel = &model
 		vr.Model = formatModelBindings(vr.Model, encResult.SMTLib)

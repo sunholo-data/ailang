@@ -21,7 +21,7 @@ func encodeBV64Shift(op string, args []core.CoreExpr) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	addObligation(obligationShift, fmt.Sprintf("(bvsge %s %s)", amount, bv64Literal(0)))
+	addBV64ShiftObligation(amount)
 	return applyBinaryOp(op, value, amount), nil
 }
 

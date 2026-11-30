@@ -99,3 +99,10 @@ func (mode intEncodingMode) scalarSort(sort string) (string, error) {
 func (enc *EncodeResult) isBV64Timeout(result VerifyResult) bool {
 	return enc.intEncoding == encodeBV64 && result.ReasonCode == verification.SolverTimeout
 }
+
+func (enc *EncodeResult) goalNumericModel(model verification.NumericModel) verification.NumericModel {
+	if enc.intEncoding == encodeBV64 {
+		model.IntSort = "BitVec64"
+	}
+	return model
+}

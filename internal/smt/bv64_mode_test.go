@@ -44,6 +44,12 @@ func TestBV64Verification(t *testing.T) {
 			assertBinding(t, sign.Model, "result", "-9223372036854775808")
 			assert("clearLowest", "verified", "", "BitVec64")
 			assert("shift", "counterexample", "shift_negative", "BitVec64")
+			for _, name := range []string{"shiftInFalseRequires", "shiftBeforeGuard", "shiftInEnsures"} {
+				assert(name, "counterexample", verification.ShiftNegative, "BitVec64")
+			}
+			assert("shiftAfterGuard", "verified", "", "BitVec64")
+			assert("shiftShortCircuit", "verified", "", "BitVec64")
+			assert("shiftAfterPriorEnsures", "counterexample", verification.Counterexample, "BitVec64")
 			box := assert("fromBox", "skipped", verification.UnsupportedEncoding, "")
 			if !strings.Contains(box.Reason, "BV64 mode is scalar-only") {
 				t.Errorf("scalar-only reason missing: %s", box.Reason)

@@ -71,3 +71,34 @@ ensures { result % 2 == 0 }
 export func unrelated(x: int) -> int ! {}
 ensures { show({ n: x }) == "expected" }
 = x
+
+-- Still a runtime trap even when the clause cannot evaluate to true in SMT.
+export func shiftInFalseRequires(n: int) -> int ! {}
+requires { (1 << n) == 3 }
+ensures { result == n }
+= n
+
+-- No later requires can hide a trap in the first predicate.
+export func shiftBeforeGuard(n: int) -> int ! {}
+requires { (1 << n) == 0, n >= 0 }
+ensures { result == n }
+= n
+
+export func shiftAfterGuard(n: int) -> int ! {}
+requires { n >= 0, (1 << n) == 0 }
+ensures { result == n }
+= n
+
+export func shiftInEnsures(n: int) -> int ! {}
+ensures { result == 1 << n }
+= 0
+
+export func shiftShortCircuit(n: int) -> int ! {}
+ensures { n < 0 || (1 << n) != 3 }
+= n
+
+-- The second ensures only runs if the first is true. This goal still has
+-- an ordinary postcondition counterexample at negative n.
+export func shiftAfterPriorEnsures(n: int) -> int ! {}
+ensures { n >= 0, (1 << n) != 3 }
+= n

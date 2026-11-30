@@ -78,6 +78,9 @@ func checkCallObligations(vr VerifyResult, funcName string, enc *EncodeResult, c
 			}
 			r.Reason = fmt.Sprintf("could not decide %s: %s", obligationLabel(ob.Callee), r.Reason)
 		}
+		if opts.Verbose {
+			r.SMTLib = ob.SMTLib
+		}
 		r.Duration += vr.Duration
 		r.RequiresChecked = vr.RequiresChecked
 		return r
