@@ -74,8 +74,8 @@ Estimated changed lines including tests **145**. Dependencies **P0_PERF, P0_VERI
 
 Use the typed builtin identity from the body pre-check (including lambda bodies) and from application errors wrapped by requires/ensures encoding. Retry the entire goal once with per-encode BV64 mode only when the existing blocker is one of the seven bitwise names. Put retry/mode helpers in `internal/smt/bv64_mode.go`; keep the edits to `encodable.go` and `codegen.go` small. Thread the mode through callee resolution and encodability, including opaque/contract-only declarations, inlines and unrolls.
 
-- TST-BITOP-13 keeps the control caller Int-encoded with the same verdict and reasons as Phase 0.
-- TST-BITOP-17 covers the typed contract-encoder trigger with an arithmetic body, plus requires/ensures and unrelated unsupported-application routing checks.
+- [x] TST-BITOP-13 keeps the control caller Int-encoded with the same verdict and reasons as Phase 0.
+- [x] TST-BITOP-17 covers the typed contract-encoder trigger with an arithmetic body, plus requires/ensures and unrelated unsupported-application routing checks.
 
 ### P2_TERMS · Phase 2 — Encode scalar BV64 terms and callees
 
@@ -83,9 +83,9 @@ Estimated changed lines including tests **195**. Dependencies **P2_TRIGGER**.
 
 Put sort/literal/operator dispatch in `internal/smt/bv64_terms.go`. Use one sort throughout the goal and its resolved callees. Encode signed comparisons, truncating signed division/remainder, wrapping arithmetic, all seven bitwise operations and large shifts. Match runtime MIN/-1 and MIN%-1, and keep division by zero under the existing partial-correctness rule for runtime traps. Remove or mode-gate ill-sorted pre-lowering operator entries. Fail with the scalar-only detail for int-carrying ADTs, records or lists. Check signed decoding of model values for replay.
 
-- TST-BITOP-05 finds sq = 63, with signed MIN result; TST-BITOP-06 proves the b > 0 variant in both models.
-- TST-BITOP-12 returns a scalar-only unsupported_encoding skip; TST-BITOP-14 proves the masked inc caller with a BV64-sorted helper.
-- TST-BITOP-15 checks positive-divisor proof and zero-divisor verdict parity, with MIN/-1, MIN%-1 and counts ≥ 64 covered as V19/V20 controls.
+- [x] TST-BITOP-05 finds sq = 63, with signed MIN result; TST-BITOP-06 proves the b > 0 variant in both models.
+- [x] TST-BITOP-12 returns a scalar-only unsupported_encoding skip; TST-BITOP-14 proves the masked inc caller with a BV64-sorted helper.
+- [x] TST-BITOP-15 checks positive-divisor proof and zero-divisor verdict parity, with MIN/-1, MIN%-1 and counts ≥ 64 covered as V19/V20 controls.
 
 ### P2_OBLIGATIONS · Phase 2 — Preserve D2 obligations and report evidence
 
@@ -93,9 +93,9 @@ Estimated changed lines including tests **140**. Dependencies **P2_TERMS**.
 
 Add BV signed overflow predicates for body add/sub/mul/neg and signed nonnegative shift obligations, reusing the numeric obligation channel in `codegen_numeric_obligations.go` (extract companion `bv64_obligations.go` if needed). Encode overflow portably, independent of the solver version: add/sub/neg by 65-bit sign extension (`(not (= (bvadd (sext1 a) (sext1 b)) (sext1 (bvadd a b))))`), and mul by 128-bit sign extension. The executor's Z3 may predate `bvsaddo`/`bvssubo`/`bvsmulo`/`bvnego` (the planning host has 4.8.12). On Z3 4.16.0 the 65-bit forms were proven equivalent to `bvsaddo`/`bvssubo`/`bvnego` (unsat in 0.01 s), and the 128-bit form equals `bvsmulo` for a constant multiplier (5 s). For variable × variable the general equivalence proof times out at 120 s, so a mul overflow obligation may hit the per-goal timeout. It must then be reported as `solver_timeout`, never as a pass. Add a unit test that runs both encodings where the solver has the built-ins and requires agreement. Emit `numeric_model.int_sort` per goal and add `shift_negative` to `internal/verification/evidence.go`. Run the same gap-map corpus and settings against the Phase 0 snapshot and record bitwise skip-to-decision and residual scalar-only counts in the Implementation Report. Complete the TST-BITOP-17 end-to-end check with the arithmetic-body control.
 
-- TST-BITOP-07 reports shift_negative as a violation under both integer models.
-- TST-BITOP-16 reports an int_overflow caveat by default and int64 violation at b = MIN; TST-BITOP-06 still verifies under b > 0.
-- TST-BITOP-17 verifies the contract-only bitwise goal as BitVec64; TST-BITOP-08 and TST-BITOP-13 preserve verdicts and Int sort for unaffected goals.
+- [x] TST-BITOP-07 reports shift_negative as a violation under both integer models.
+- [x] TST-BITOP-16 reports an int_overflow caveat by default and int64 violation at b = MIN; TST-BITOP-06 still verifies under b > 0.
+- [x] TST-BITOP-17 verifies the contract-only bitwise goal as BitVec64; TST-BITOP-08 and TST-BITOP-13 preserve verdicts and Int sort for unaffected goals.
 
 ### P3_CHESS · Phase 3 — Add the chess KPI and bitboard contracts
 

@@ -1,0 +1,26 @@
+{
+  "previously_decided": 145,
+  "bitwise_skip_to_decision": 0,
+  "scalar_only_skips": 0,
+  "old_collection_errors": [],
+  "new_collection_errors": [],
+  "decided_regressions": [],
+  "previous_bitwise_skips": [
+    {
+      "source": "examples/chess/board.ail",
+      "function": "popcount",
+      "before": {
+        "status": "skipped",
+        "reason": "Function \"popcount\" uses an unencodable builtin: bitwiseXor_Int",
+        "reason_code": "unsupported_encoding",
+        "int_sort": "Int"
+      },
+      "after": {
+        "status": "inconclusive",
+        "reason": "bounded unrolling exhausted at depth 3: the solver's candidate model may depend on the unrolling frontier (popcount_0), so it is neither a proof nor a confirmed violation; raising --verify-recursive-depth can decide this only if a requires clause bounds the recursion depth of the inputs \u2014 for unbounded inputs it cannot; witness replay: contracts hold at runtime for bits = 144115188344291328",
+        "reason_code": "bounded_unrolling_inconclusive",
+        "int_sort": "BitVec64"
+      }
+    }
+  ]
+}

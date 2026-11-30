@@ -1,0 +1,124 @@
+{
+  "evidence_schema": "ailang.verification-evidence/v1",
+  "numeric_model": {
+    "float_sort": "Real",
+    "int_sort": "BitVec64",
+    "runtime_equivalence": "not_established",
+    "int_overflow": "checked",
+    "float_nan": "operations_checked"
+  },
+  "runtime_contracts": "not_measured",
+  "file": "examples/chess/movegen.ail",
+  "outcome": "verified",
+  "obligations": 1,
+  "available": true,
+  "verified": 1,
+  "counterexample": 0,
+  "inconclusive": 0,
+  "skipped": 0,
+  "errors": 0,
+  "uncontracted": 14,
+  "total_exported": 15,
+  "results": [
+    {
+      "numeric_model": {
+        "float_sort": "Real",
+        "int_sort": "BitVec64",
+        "runtime_equivalence": "not_established",
+        "int_overflow": "checked",
+        "float_nan": "operations_checked"
+      },
+      "function": "knightMask",
+      "status": "verified",
+      "duration": 97488930,
+      "smtlib": "; Verification of knightMask\n(set-logic ALL)\n\n(define-fun shiftRightLogical (($a_x (_ BitVec 64)) ($a_n (_ BitVec 64))) (_ BitVec 64) (bvlshr $a_x $a_n))\n(define-fun $ob_%shift_nonnegative@shiftRightLogical (($a_x (_ BitVec 64)) ($a_n (_ BitVec 64))) Bool (=\u003e (=\u003e false (bvsge $a_n #x0000000000000000)) (=\u003e true (bvsge $a_n #x0000000000000000))))\n(define-fun $facts_shiftRightLogical (($a_x (_ BitVec 64)) ($a_n (_ BitVec 64))) Bool (=\u003e false (bvsge $a_n #x0000000000000000)))\n(define-fun step (($a_mask (_ BitVec 64)) ($a_direction (_ BitVec 64))) (_ BitVec 64) (ite (= $a_direction #x0000000000000000) (bvshl $a_mask #x0000000000000008) (ite (= $a_direction #x0000000000000001) (let (($l_$tmp9 (bvand $a_mask #x7f7f7f7f7f7f7f7f))) (bvshl $l_$tmp9 #x0000000000000009)) (ite (= $a_direction #x0000000000000002) (let (($l_$tmp10 (bvand $a_mask #x7f7f7f7f7f7f7f7f))) (bvshl $l_$tmp10 #x0000000000000001)) (ite (= $a_direction #x0000000000000003) (let (($l_$tmp11 (bvand $a_mask #x7f7f7f7f7f7f7f7f))) (shiftRightLogical $l_$tmp11 #x0000000000000007)) (ite (= $a_direction #x0000000000000004) (shiftRightLogical $a_mask #x0000000000000008) (ite (= $a_direction #x0000000000000005) (let (($l_$tmp12 (bvand $a_mask #xfefefefefefefefe))) (shiftRightLogical $l_$tmp12 #x0000000000000009)) (ite (= $a_direction #x0000000000000006) (let (($l_$tmp13 (bvand $a_mask #xfefefefefefefefe))) (shiftRightLogical $l_$tmp13 #x0000000000000001)) (let (($l_$tmp14 (bvand $a_mask #xfefefefefefefefe))) (bvshl $l_$tmp14 #x0000000000000007))))))))))\n(define-fun $ob_%shift_nonnegative@step (($a_mask (_ BitVec 64)) ($a_direction (_ BitVec 64))) Bool (=\u003e (ite (= $a_direction #x0000000000000000) (=\u003e false (bvsge #x0000000000000008 #x0000000000000000)) (ite (= $a_direction #x0000000000000001) (let (($l_$tmp9 (bvand $a_mask #x7f7f7f7f7f7f7f7f))) (=\u003e false (bvsge #x0000000000000009 #x0000000000000000))) (ite (= $a_direction #x0000000000000002) (let (($l_$tmp10 (bvand $a_mask #x7f7f7f7f7f7f7f7f))) (=\u003e false (bvsge #x0000000000000001 #x0000000000000000))) (ite (= $a_direction #x0000000000000003) (let (($l_$tmp11 (bvand $a_mask #x7f7f7f7f7f7f7f7f))) (and (=\u003e false ($ob_%shift_nonnegative@shiftRightLogical $l_$tmp11 #x0000000000000007)) ($facts_shiftRightLogical $l_$tmp11 #x0000000000000007))) (ite (= $a_direction #x0000000000000004) (and (=\u003e false ($ob_%shift_nonnegative@shiftRightLogical $a_mask #x0000000000000008)) ($facts_shiftRightLogical $a_mask #x0000000000000008)) (ite (= $a_direction #x0000000000000005) (let (($l_$tmp12 (bvand $a_mask #xfefefefefefefefe))) (and (=\u003e false ($ob_%shift_nonnegative@shiftRightLogical $l_$tmp12 #x0000000000000009)) ($facts_shiftRightLogical $l_$tmp12 #x0000000000000009))) (ite (= $a_direction #x0000000000000006) (let (($l_$tmp13 (bvand $a_mask #xfefefefefefefefe))) (and (=\u003e false ($ob_%shift_nonnegative@shiftRightLogical $l_$tmp13 #x0000000000000001)) ($facts_shiftRightLogical $l_$tmp13 #x0000000000000001))) (let (($l_$tmp14 (bvand $a_mask #xfefefefefefefefe))) (=\u003e false (bvsge #x0000000000000007 #x0000000000000000)))))))))) (ite (= $a_direction #x0000000000000000) (=\u003e true (bvsge #x0000000000000008 #x0000000000000000)) (ite (= $a_direction #x0000000000000001) (let (($l_$tmp9 (bvand $a_mask #x7f7f7f7f7f7f7f7f))) (=\u003e true (bvsge #x0000000000000009 #x0000000000000000))) (ite (= $a_direction #x0000000000000002) (let (($l_$tmp10 (bvand $a_mask #x7f7f7f7f7f7f7f7f))) (=\u003e true (bvsge #x0000000000000001 #x0000000000000000))) (ite (= $a_direction #x0000000000000003) (let (($l_$tmp11 (bvand $a_mask #x7f7f7f7f7f7f7f7f))) (and (=\u003e true ($ob_%shift_nonnegative@shiftRightLogical $l_$tmp11 #x0000000000000007)) ($facts_shiftRightLogical $l_$tmp11 #x0000000000000007))) (ite (= $a_direction #x0000000000000004) (and (=\u003e true ($ob_%shift_nonnegative@shiftRightLogical $a_mask #x0000000000000008)) ($facts_shiftRightLogical $a_mask #x0000000000000008)) (ite (= $a_direction #x0000000000000005) (let (($l_$tmp12 (bvand $a_mask #xfefefefefefefefe))) (and (=\u003e true ($ob_%shift_nonnegative@shiftRightLogical $l_$tmp12 #x0000000000000009)) ($facts_shiftRightLogical $l_$tmp12 #x0000000000000009))) (ite (= $a_direction #x0000000000000006) (let (($l_$tmp13 (bvand $a_mask #xfefefefefefefefe))) (and (=\u003e true ($ob_%shift_nonnegative@shiftRightLogical $l_$tmp13 #x0000000000000001)) ($facts_shiftRightLogical $l_$tmp13 #x0000000000000001))) (let (($l_$tmp14 (bvand $a_mask #xfefefefefefefefe))) (=\u003e true (bvsge #x0000000000000007 #x0000000000000000))))))))))))\n(define-fun $facts_step (($a_mask (_ BitVec 64)) ($a_direction (_ BitVec 64))) Bool (ite (= $a_direction #x0000000000000000) (=\u003e false (bvsge #x0000000000000008 #x0000000000000000)) (ite (= $a_direction #x0000000000000001) (let (($l_$tmp9 (bvand $a_mask #x7f7f7f7f7f7f7f7f))) (=\u003e false (bvsge #x0000000000000009 #x0000000000000000))) (ite (= $a_direction #x0000000000000002) (let (($l_$tmp10 (bvand $a_mask #x7f7f7f7f7f7f7f7f))) (=\u003e false (bvsge #x0000000000000001 #x0000000000000000))) (ite (= $a_direction #x0000000000000003) (let (($l_$tmp11 (bvand $a_mask #x7f7f7f7f7f7f7f7f))) (and (=\u003e false ($ob_%shift_nonnegative@shiftRightLogical $l_$tmp11 #x0000000000000007)) ($facts_shiftRightLogical $l_$tmp11 #x0000000000000007))) (ite (= $a_direction #x0000000000000004) (and (=\u003e false ($ob_%shift_nonnegative@shiftRightLogical $a_mask #x0000000000000008)) ($facts_shiftRightLogical $a_mask #x0000000000000008)) (ite (= $a_direction #x0000000000000005) (let (($l_$tmp12 (bvand $a_mask #xfefefefefefefefe))) (and (=\u003e false ($ob_%shift_nonnegative@shiftRightLogical $l_$tmp12 #x0000000000000009)) ($facts_shiftRightLogical $l_$tmp12 #x0000000000000009))) (ite (= $a_direction #x0000000000000006) (let (($l_$tmp13 (bvand $a_mask #xfefefefefefefefe))) (and (=\u003e false ($ob_%shift_nonnegative@shiftRightLogical $l_$tmp13 #x0000000000000001)) ($facts_shiftRightLogical $l_$tmp13 #x0000000000000001))) (let (($l_$tmp14 (bvand $a_mask #xfefefefefefefefe))) (=\u003e false (bvsge #x0000000000000007 #x0000000000000000)))))))))))\n(declare-const $p_mask (_ BitVec 64))\n(define-const result (_ BitVec 64) (let (($l_$tmp22 (step $p_mask #x0000000000000001))) (let (($l_$tmp23 (step $l_$tmp22 #x0000000000000000))) (let (($l_$tmp24 (step $p_mask #x0000000000000001))) (let (($l_$tmp25 (step $l_$tmp24 #x0000000000000002))) (let (($l_$tmp26 (bvxor $l_$tmp23 $l_$tmp25))) (let (($l_$tmp27 (step $p_mask #x0000000000000003))) (let (($l_$tmp28 (step $l_$tmp27 #x0000000000000002))) (let (($l_$tmp29 (bvxor $l_$tmp26 $l_$tmp28))) (let (($l_$tmp30 (step $p_mask #x0000000000000003))) (let (($l_$tmp31 (step $l_$tmp30 #x0000000000000004))) (let (($l_$tmp32 (bvxor $l_$tmp29 $l_$tmp31))) (let (($l_$tmp33 (step $p_mask #x0000000000000005))) (let (($l_$tmp34 (step $l_$tmp33 #x0000000000000004))) (let (($l_$tmp35 (bvxor $l_$tmp32 $l_$tmp34))) (let (($l_$tmp36 (step $p_mask #x0000000000000005))) (let (($l_$tmp37 (step $l_$tmp36 #x0000000000000006))) (let (($l_$tmp38 (bvxor $l_$tmp35 $l_$tmp37))) (let (($l_$tmp39 (step $p_mask #x0000000000000007))) (let (($l_$tmp40 (step $l_$tmp39 #x0000000000000006))) (let (($l_$tmp41 (bvxor $l_$tmp38 $l_$tmp40))) (let (($l_$tmp42 (step $p_mask #x0000000000000007))) (let (($l_$tmp43 (step $l_$tmp42 #x0000000000000000))) (bvxor $l_$tmp41 $l_$tmp43))))))))))))))))))))))))\n\n(assert (not (let (($l_$tmp19 (bvand $p_mask #xfefefefefefefefe))) (let (($l_$tmp20 (distinct $l_$tmp19 #x0000000000000000))) (ite $l_$tmp20 true (let (($l_$tmp21 (bvand result #x8080808080808080))) (= $l_$tmp21 #x0000000000000000)))))))\n(assert (let (($req_ok_%shift_nonnegative true)) (=\u003e $req_ok_%shift_nonnegative ($ob_%shift_nonnegative@step $p_mask #x0000000000000001))))\n(assert ($facts_step $p_mask #x0000000000000001))\n(assert (let (($req_ok_%shift_nonnegative true)) (let (($l_$tmp22 (step $p_mask #x0000000000000001))) (and (=\u003e $req_ok_%shift_nonnegative ($ob_%shift_nonnegative@step $l_$tmp22 #x0000000000000000)) ($facts_step $l_$tmp22 #x0000000000000000) (let (($l_$tmp23 (step $l_$tmp22 #x0000000000000000))) (and (=\u003e $req_ok_%shift_nonnegative ($ob_%shift_nonnegative@step $p_mask #x0000000000000001)) ($facts_step $p_mask #x0000000000000001) (let (($l_$tmp24 (step $p_mask #x0000000000000001))) (and (=\u003e $req_ok_%shift_nonnegative ($ob_%shift_nonnegative@step $l_$tmp24 #x0000000000000002)) ($facts_step $l_$tmp24 #x0000000000000002) (let (($l_$tmp25 (step $l_$tmp24 #x0000000000000002))) (let (($l_$tmp26 (bvxor $l_$tmp23 $l_$tmp25))) (and (=\u003e $req_ok_%shift_nonnegative ($ob_%shift_nonnegative@step $p_mask #x0000000000000003)) ($facts_step $p_mask #x0000000000000003) (let (($l_$tmp27 (step $p_mask #x0000000000000003))) (and (=\u003e $req_ok_%shift_nonnegative ($ob_%shift_nonnegative@step $l_$tmp27 #x0000000000000002)) ($facts_step $l_$tmp27 #x0000000000000002) (let (($l_$tmp28 (step $l_$tmp27 #x0000000000000002))) (let (($l_$tmp29 (bvxor $l_$tmp26 $l_$tmp28))) (and (=\u003e $req_ok_%shift_nonnegative ($ob_%shift_nonnegative@step $p_mask #x0000000000000003)) ($facts_step $p_mask #x0000000000000003) (let (($l_$tmp30 (step $p_mask #x0000000000000003))) (and (=\u003e $req_ok_%shift_nonnegative ($ob_%shift_nonnegative@step $l_$tmp30 #x0000000000000004)) ($facts_step $l_$tmp30 #x0000000000000004) (let (($l_$tmp31 (step $l_$tmp30 #x0000000000000004))) (let (($l_$tmp32 (bvxor $l_$tmp29 $l_$tmp31))) (and (=\u003e $req_ok_%shift_nonnegative ($ob_%shift_nonnegative@step $p_mask #x0000000000000005)) ($facts_step $p_mask #x0000000000000005) (let (($l_$tmp33 (step $p_mask #x0000000000000005))) (and (=\u003e $req_ok_%shift_nonnegative ($ob_%shift_nonnegative@step $l_$tmp33 #x0000000000000004)) ($facts_step $l_$tmp33 #x0000000000000004) (let (($l_$tmp34 (step $l_$tmp33 #x0000000000000004))) (let (($l_$tmp35 (bvxor $l_$tmp32 $l_$tmp34))) (and (=\u003e $req_ok_%shift_nonnegative ($ob_%shift_nonnegative@step $p_mask #x0000000000000005)) ($facts_step $p_mask #x0000000000000005) (let (($l_$tmp36 (step $p_mask #x0000000000000005))) (and (=\u003e $req_ok_%shift_nonnegative ($ob_%shift_nonnegative@step $l_$tmp36 #x0000000000000006)) ($facts_step $l_$tmp36 #x0000000000000006) (let (($l_$tmp37 (step $l_$tmp36 #x0000000000000006))) (let (($l_$tmp38 (bvxor $l_$tmp35 $l_$tmp37))) (and (=\u003e $req_ok_%shift_nonnegative ($ob_%shift_nonnegative@step $p_mask #x0000000000000007)) ($facts_step $p_mask #x0000000000000007) (let (($l_$tmp39 (step $p_mask #x0000000000000007))) (and (=\u003e $req_ok_%shift_nonnegative ($ob_%shift_nonnegative@step $l_$tmp39 #x0000000000000006)) ($facts_step $l_$tmp39 #x0000000000000006) (let (($l_$tmp40 (step $l_$tmp39 #x0000000000000006))) (let (($l_$tmp41 (bvxor $l_$tmp38 $l_$tmp40))) (and (=\u003e $req_ok_%shift_nonnegative ($ob_%shift_nonnegative@step $p_mask #x0000000000000007)) ($facts_step $p_mask #x0000000000000007) (let (($l_$tmp42 (step $p_mask #x0000000000000007))) (and (=\u003e $req_ok_%shift_nonnegative ($ob_%shift_nonnegative@step $l_$tmp42 #x0000000000000000)) ($facts_step $l_$tmp42 #x0000000000000000)))))))))))))))))))))))))))))))))))))))\n\n(check-sat)\n(get-model)\n(get-value (result))"
+    },
+    {
+      "reason_code": "uncontracted",
+      "function": "moveName",
+      "status": "uncontracted",
+      "reason": "no contract annotations (not a verification candidate)"
+    },
+    {
+      "reason_code": "uncontracted",
+      "function": "movingPiece",
+      "status": "uncontracted",
+      "reason": "no contract annotations (not a verification candidate)"
+    },
+    {
+      "reason_code": "uncontracted",
+      "function": "capturedPiece",
+      "status": "uncontracted",
+      "reason": "no contract annotations (not a verification candidate)"
+    },
+    {
+      "reason_code": "uncontracted",
+      "function": "promotionPiece",
+      "status": "uncontracted",
+      "reason": "no contract annotations (not a verification candidate)"
+    },
+    {
+      "reason_code": "uncontracted",
+      "function": "attackTables",
+      "status": "uncontracted",
+      "reason": "no contract annotations (not a verification candidate)"
+    },
+    {
+      "reason_code": "uncontracted",
+      "function": "attacked",
+      "status": "uncontracted",
+      "reason": "no contract annotations (not a verification candidate)"
+    },
+    {
+      "reason_code": "uncontracted",
+      "function": "inCheckWith",
+      "status": "uncontracted",
+      "reason": "no contract annotations (not a verification candidate)"
+    },
+    {
+      "reason_code": "uncontracted",
+      "function": "applyMove",
+      "status": "uncontracted",
+      "reason": "no contract annotations (not a verification candidate)"
+    },
+    {
+      "reason_code": "uncontracted",
+      "function": "pseudoMoves",
+      "status": "uncontracted",
+      "reason": "no contract annotations (not a verification candidate)"
+    },
+    {
+      "reason_code": "uncontracted",
+      "function": "legalChildrenWith",
+      "status": "uncontracted",
+      "reason": "no contract annotations (not a verification candidate)"
+    },
+    {
+      "reason_code": "uncontracted",
+      "function": "countLegalWith",
+      "status": "uncontracted",
+      "reason": "no contract annotations (not a verification candidate)"
+    },
+    {
+      "reason_code": "uncontracted",
+      "function": "legalChildren",
+      "status": "uncontracted",
+      "reason": "no contract annotations (not a verification candidate)"
+    },
+    {
+      "reason_code": "uncontracted",
+      "function": "legalMoves",
+      "status": "uncontracted",
+      "reason": "no contract annotations (not a verification candidate)"
+    },
+    {
+      "reason_code": "uncontracted",
+      "function": "childNamed",
+      "status": "uncontracted",
+      "reason": "no contract annotations (not a verification candidate)"
+    }
+  ],
+  "imported_contracts_unverified": [
+    "examples/chess/board"
+  ]
+}

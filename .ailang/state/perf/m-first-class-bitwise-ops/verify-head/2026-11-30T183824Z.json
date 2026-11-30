@@ -1,0 +1,2599 @@
+{
+ "taken": "2026-11-30T18:37:45Z",
+ "ailang": "AILANG d0443e6f-dirty",
+ "corpora": [
+  {
+   "name": "ailang-examples",
+   "root": "/workspace/task-c6648b9f",
+   "head": "d0443e6fb9ac",
+   "dirty": true,
+   "files": 53,
+   "rows": 252
+  },
+  {
+   "name": "stdlib",
+   "root": "std",
+   "head": "d0443e6fb9ac",
+   "dirty": true,
+   "files": 3,
+   "rows": 77
+  }
+ ],
+ "totals": {
+  "counterexample": 15,
+  "error": 1,
+  "inconclusive": 2,
+  "skip_mp": 2,
+  "skipped": 2,
+  "uncontracted": 172,
+  "unknown": 3,
+  "verified": 132
+ },
+ "d1": {
+  "results": 8,
+  "by_status": {
+   "inconclusive": 1,
+   "unknown": 1,
+   "verified": 6
+  },
+  "unchecked_by_status": {
+   "inconclusive": 1,
+   "unknown": 1
+  }
+ },
+ "rows": [
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/chess/board.ail",
+   "function": "bit",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/chess/board.ail",
+   "function": "bitScan",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/chess/board.ail",
+   "function": "colorOffset",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/chess/board.ail",
+   "function": "coordToSq",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/chess/board.ail",
+   "function": "display",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/chess/board.ail",
+   "function": "emptyPosition",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/chess/board.ail",
+   "function": "fileOf",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/chess/board.ail",
+   "function": "nameToSq",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/chess/board.ail",
+   "function": "occupancy",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/chess/board.ail",
+   "function": "pieceAt",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/chess/board.ail",
+   "function": "pieceName",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/chess/board.ail",
+   "function": "pieces",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/chess/board.ail",
+   "function": "popcount",
+   "status": "inconclusive",
+   "reason_code": "bounded_unrolling_inconclusive",
+   "reason": "bounded unrolling exhausted at depth 3: the solver's candidate model may depend on the unrolling frontier (popcount_0), so it is neither a proof nor a confirmed violation; raising --verify-recursive-depth can decide this only if a requires ",
+   "requires_callees": [
+    "bit"
+   ],
+   "unchecked_obligations": [
+    "%int64",
+    "%shift_nonnegative"
+   ]
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/chess/board.ail",
+   "function": "rankOf",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/chess/board.ail",
+   "function": "sqToName",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/chess/board.ail",
+   "function": "withPieces",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/chess/movegen.ail",
+   "function": "applyMove",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/chess/movegen.ail",
+   "function": "attackTables",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/chess/movegen.ail",
+   "function": "attacked",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/chess/movegen.ail",
+   "function": "capturedPiece",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/chess/movegen.ail",
+   "function": "childNamed",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/chess/movegen.ail",
+   "function": "countLegalWith",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/chess/movegen.ail",
+   "function": "inCheckWith",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/chess/movegen.ail",
+   "function": "knightMask",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/chess/movegen.ail",
+   "function": "legalChildren",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/chess/movegen.ail",
+   "function": "legalChildrenWith",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/chess/movegen.ail",
+   "function": "legalMoves",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/chess/movegen.ail",
+   "function": "moveName",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/chess/movegen.ail",
+   "function": "movingPiece",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/chess/movegen.ail",
+   "function": "promotionPiece",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/chess/movegen.ail",
+   "function": "pseudoMoves",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/ai_offline_cli.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/ai_offline_cli.ail",
+   "function": "mode",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/audio_checked.ail",
+   "function": "frameBytes",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/audio_checked.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/audio_checked.ail",
+   "function": "rejectsPartialFrame",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/audio_checked.ail",
+   "function": "roundTrip",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/access_control.ail",
+   "function": "accessLevel",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/access_control.ail",
+   "function": "canAccess",
+   "status": "skip_mp",
+   "reason_code": "missing_postcondition",
+   "reason": "no ensures clause (nothing to verify)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/access_control.ail",
+   "function": "effectiveLevel",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/access_control.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/basic.ail",
+   "function": "absolute",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/basic.ail",
+   "function": "clamp",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/basic.ail",
+   "function": "increment",
+   "status": "verified",
+   "caveats": [
+    "int_overflow"
+   ]
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/basic.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/basic.ail",
+   "function": "safeDivide",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/cross_function.ail",
+   "function": "baseCost",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/cross_function.ail",
+   "function": "discountedCost",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/cross_function.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/cross_function.ail",
+   "function": "priorityMultiplier",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/cross_function.ail",
+   "function": "shippingCost",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/cross_module_functions.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/cross_module_functions.ail",
+   "function": "mixed",
+   "status": "verified",
+   "requires_callees": [
+    "sumTo"
+   ],
+   "requires_checked": [
+    "sumTo"
+   ],
+   "caveats": [
+    "int_overflow"
+   ]
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/cross_module_functions.ail",
+   "function": "quadruple",
+   "status": "verified",
+   "caveats": [
+    "int_overflow"
+   ]
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/cross_module_functions.ail",
+   "function": "sumBound",
+   "status": "verified",
+   "requires_callees": [
+    "sumTo"
+   ],
+   "requires_checked": [
+    "sumTo"
+   ]
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/cross_module_functions_lib.ail",
+   "function": "double",
+   "status": "verified",
+   "caveats": [
+    "int_overflow"
+   ]
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/cross_module_functions_lib.ail",
+   "function": "sumTo",
+   "status": "inconclusive",
+   "reason_code": "bounded_unrolling_inconclusive",
+   "reason": "bounded unrolling exhausted at depth 2: the solver's candidate model may depend on the unrolling frontier (sumTo_0), so it is neither a proof nor a confirmed violation; raising --verify-recursive-depth can decide this only if a requires cla"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/cross_module_types.ail",
+   "function": "bumpCount",
+   "status": "verified",
+   "caveats": [
+    "int_overflow"
+   ]
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/cross_module_types.ail",
+   "function": "countNodes",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/cross_module_types.ail",
+   "function": "emptyCell",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/cross_module_types.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/cross_module_types.ail",
+   "function": "makeCell",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/cross_module_types.ail",
+   "function": "trimText",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/empty_list_sort_verify.ail",
+   "function": "clearLines",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/empty_list_sort_verify.ail",
+   "function": "emptyDoc",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/empty_list_sort_verify.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/empty_list_sort_verify.ail",
+   "function": "maybeLines",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/empty_list_sort_verify.ail",
+   "function": "noBlocks",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/empty_list_sort_verify.ail",
+   "function": "noLines",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/empty_list_sort_verify.ail",
+   "function": "oneEmptyRow",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/empty_list_sort_verify.ail",
+   "function": "single",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/ensures_violation_demo.ail",
+   "function": "clampBuggy",
+   "status": "counterexample",
+   "reason_code": "counterexample"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/ensures_violation_demo.ail",
+   "function": "clampOk",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/ensures_violation_demo.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/finance.ail",
+   "function": "brokenDiscount",
+   "status": "counterexample",
+   "reason_code": "counterexample"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/finance.ail",
+   "function": "calculateTax",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/finance.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/finance.ail",
+   "function": "netIncome",
+   "status": "verified",
+   "requires_callees": [
+    "calculateTax"
+   ],
+   "requires_checked": [
+    "calculateTax"
+   ]
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/hof_verify.ail",
+   "function": "incrementAll",
+   "status": "error",
+   "reason_code": "verifier_error",
+   "reason": "Z3 error (exit exit status 1): (error \"line 5 column 106: unknown constant seq.map ((Array Int Int) (Seq Int)) \")\n(error \"line 6 column 324: unknown constant _map_spec_incrementAll_0 ((Seq Int)) \")\n(error \"line 8 column 324: unknown constan",
+   "unchecked_obligations": [
+    "%int64"
+   ]
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/hof_verify.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/hof_verify.ail",
+   "function": "positives",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/inbox_injection.ail",
+   "function": "externalLeak",
+   "status": "counterexample",
+   "reason_code": "counterexample"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/inbox_injection.ail",
+   "function": "injectedForward",
+   "status": "counterexample",
+   "reason_code": "counterexample"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/inbox_injection.ail",
+   "function": "isInternal",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/inbox_injection.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/inbox_injection.ail",
+   "function": "safeForward",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/inbox_injection.ail",
+   "function": "summarize",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/inbox_injection_v2.ail",
+   "function": "attemptLaunder",
+   "status": "counterexample",
+   "reason_code": "counterexample"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/inbox_injection_v2.ail",
+   "function": "injectedForward",
+   "status": "counterexample",
+   "reason_code": "counterexample"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/inbox_injection_v2.ail",
+   "function": "isInternal",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/inbox_injection_v2.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/inbox_injection_v2.ail",
+   "function": "safeForward",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/inbox_injection_v2.ail",
+   "function": "sanitizeBody",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/inbox_v2_app.ail",
+   "function": "attemptLaunder",
+   "status": "counterexample",
+   "reason_code": "counterexample"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/inbox_v2_app.ail",
+   "function": "injectedForward",
+   "status": "counterexample",
+   "reason_code": "counterexample"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/inbox_v2_app.ail",
+   "function": "isInternal",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/inbox_v2_app.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/inbox_v2_app.ail",
+   "function": "safeForward",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/inbox_v2_app.ail",
+   "function": "sanitizeBody",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/insurance.ail",
+   "function": "applyDiscount",
+   "status": "counterexample",
+   "reason_code": "counterexample"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/insurance.ail",
+   "function": "basePremium",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/insurance.ail",
+   "function": "calculatePremium",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/insurance.ail",
+   "function": "coverageSurcharge",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/insurance.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/insurance.ail",
+   "function": "riskMultiplier",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/interpolation_verify.ail",
+   "function": "buildMessage",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/interpolation_verify.ail",
+   "function": "countLine",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/interpolation_verify.ail",
+   "function": "flagLine",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/interpolation_verify.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/invoice.ail",
+   "function": "addItem",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/invoice.ail",
+   "function": "applyTierDiscount",
+   "status": "verified",
+   "caveats": [
+    "int_overflow"
+   ]
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/invoice.ail",
+   "function": "brokenVolumePrice",
+   "status": "counterexample",
+   "reason_code": "counterexample"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/invoice.ail",
+   "function": "calculateTax",
+   "status": "verified",
+   "caveats": [
+    "int_overflow"
+   ]
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/invoice.ail",
+   "function": "invoiceTotal",
+   "status": "unknown",
+   "reason_code": "solver_timeout",
+   "reason": "solver timeout",
+   "requires_callees": [
+    "applyTierDiscount",
+    "calculateTax",
+    "promoRebate"
+   ]
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/invoice.ail",
+   "function": "isValidPromo",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/invoice.ail",
+   "function": "itemCount",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/invoice.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/invoice.ail",
+   "function": "netFromSummary",
+   "status": "verified",
+   "caveats": [
+    "int_overflow"
+   ]
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/invoice.ail",
+   "function": "promoRebate",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/invoice.ail",
+   "function": "taxRate",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/invoice.ail",
+   "function": "tierDiscountRate",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/list_recursive_verify.ail",
+   "function": "containsImpliesNonEmpty",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/list_recursive_verify.ail",
+   "function": "extractBounded",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/list_recursive_verify.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/list_verify.ail",
+   "function": "brokenAllPositive",
+   "status": "counterexample",
+   "reason_code": "counterexample"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/list_verify.ail",
+   "function": "headIsNth0",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/list_verify.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/list_verify.ail",
+   "function": "prependLength",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/list_verify.ail",
+   "function": "safeListLength",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/list_verify.ail",
+   "function": "singletonLength",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/nested_record_verify.ail",
+   "function": "getInnerX",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/nested_record_verify.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/nested_record_verify.ail",
+   "function": "nestedManhattan",
+   "status": "verified",
+   "caveats": [
+    "int_overflow"
+   ]
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/nullary_constant_verify.ail",
+   "function": "answerCap",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/nullary_constant_verify.ail",
+   "function": "bound",
+   "status": "verified",
+   "caveats": [
+    "int_overflow_undecided"
+   ]
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/nullary_constant_verify.ail",
+   "function": "cap",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/nullary_constant_verify.ail",
+   "function": "doubledCap",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/nullary_constant_verify.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/nullary_constant_verify.ail",
+   "function": "turnBound",
+   "status": "verified",
+   "caveats": [
+    "int_overflow"
+   ]
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/nullary_constant_verify.ail",
+   "function": "withChained",
+   "status": "verified",
+   "caveats": [
+    "int_overflow_undecided"
+   ]
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/park.ail",
+   "function": "admissionFee",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/park.ail",
+   "function": "canEnterPark",
+   "status": "verified",
+   "requires_callees": [
+    "admissionFee"
+   ],
+   "requires_checked": [
+    "admissionFee"
+   ]
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/park.ail",
+   "function": "classifyAge",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/park.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/park.ail",
+   "function": "seniorDiscount",
+   "status": "verified",
+   "requires_callees": [
+    "admissionFee"
+   ],
+   "requires_checked": [
+    "admissionFee"
+   ]
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/per_function_depth_verify.ail",
+   "function": "clamp",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/per_function_depth_verify.ail",
+   "function": "factorial",
+   "status": "verified",
+   "requires_checked": [
+    "factorial"
+   ]
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/per_function_depth_verify.ail",
+   "function": "fibonacci",
+   "status": "unknown",
+   "reason_code": "solver_timeout",
+   "reason": "solver timeout"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/per_function_depth_verify.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/quantifier_verify.ail",
+   "function": "clampedAdd",
+   "status": "verified",
+   "caveats": [
+    "int_overflow"
+   ]
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/quantifier_verify.ail",
+   "function": "doubleRange",
+   "status": "verified",
+   "caveats": [
+    "int_overflow"
+   ]
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/quantifier_verify.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/quantifier_verify.ail",
+   "function": "positiveRange",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/record_adt_cycle_verify.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/record_adt_cycle_verify.ail",
+   "function": "titleOf",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/record_adt_sort_verify.ail",
+   "function": "hasName",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/record_adt_sort_verify.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/record_discovery_verify.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/record_discovery_verify.ail",
+   "function": "makePoint",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/record_discovery_verify.ail",
+   "function": "swapXY",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/record_discovery_verify.ail",
+   "function": "transform",
+   "status": "verified",
+   "caveats": [
+    "int_overflow"
+   ]
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/record_pattern_verify.ail",
+   "function": "getXCoord",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/record_pattern_verify.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/record_pattern_verify.ail",
+   "function": "sumFields",
+   "status": "verified",
+   "caveats": [
+    "int_overflow"
+   ]
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/record_verify.ail",
+   "function": "brokenDistance",
+   "status": "counterexample",
+   "reason_code": "counterexample"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/record_verify.ail",
+   "function": "getX",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/record_verify.ail",
+   "function": "isNearOrigin",
+   "status": "verified",
+   "requires_callees": [
+    "manhattan"
+   ],
+   "requires_checked": [
+    "manhattan"
+   ],
+   "caveats": [
+    "int_overflow"
+   ]
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/record_verify.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/record_verify.ail",
+   "function": "manhattan",
+   "status": "verified",
+   "caveats": [
+    "int_overflow"
+   ]
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/record_verify.ail",
+   "function": "moveRight",
+   "status": "verified",
+   "caveats": [
+    "int_overflow"
+   ]
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/recursive_verify.ail",
+   "function": "factorial",
+   "status": "verified",
+   "requires_checked": [
+    "factorial"
+   ]
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/recursive_verify.ail",
+   "function": "fib",
+   "status": "unknown",
+   "reason_code": "solver_timeout",
+   "reason": "solver timeout"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/recursive_verify.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/recursive_verify.ail",
+   "function": "sumTo",
+   "status": "verified",
+   "requires_checked": [
+    "sumTo"
+   ]
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/result_error_guard.ail",
+   "function": "checkSize",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/result_error_guard.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/result_error_guard.ail",
+   "function": "sizeAccepted",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/scoring.ail",
+   "function": "compositeScore",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/scoring.ail",
+   "function": "deptWeight",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/scoring.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/scoring.ail",
+   "function": "normalizedScore",
+   "status": "counterexample",
+   "reason_code": "counterexample"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/scoring.ail",
+   "function": "perfModifier",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/scoring.ail",
+   "function": "rankDifference",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/scoring.ail",
+   "function": "skillScore",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/scoring.ail",
+   "function": "tenureBonus",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/shapes_verify.ail",
+   "function": "anchor",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/shapes_verify.ail",
+   "function": "fst2",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/shapes_verify.ail",
+   "function": "level",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/shapes_verify.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/shapes_verify.ail",
+   "function": "shiftX",
+   "status": "verified",
+   "caveats": [
+    "int_overflow"
+   ]
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/showcase.ail",
+   "function": "brokenPrefixCheck",
+   "status": "counterexample",
+   "reason_code": "counterexample"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/showcase.ail",
+   "function": "hasContent",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/showcase.ail",
+   "function": "itemCount",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/showcase.ail",
+   "function": "lineTotal",
+   "status": "verified",
+   "caveats": [
+    "int_overflow"
+   ]
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/showcase.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/showcase.ail",
+   "function": "orderValue",
+   "status": "verified",
+   "caveats": [
+    "int_overflow"
+   ]
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/showcase.ail",
+   "function": "prefixedLength",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/showcase.ail",
+   "function": "prependAndCheck",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/showcase.ail",
+   "function": "surcharge",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/showcase.ail",
+   "function": "validateOrderCode",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/string_verify.ail",
+   "function": "brokenPrefixCheck",
+   "status": "counterexample",
+   "reason_code": "counterexample"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/string_verify.ail",
+   "function": "isEqual",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/string_verify.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/string_verify.ail",
+   "function": "safeConcat",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/temperature.ail",
+   "function": "celsiusToFahrenheit",
+   "status": "verified",
+   "caveats": [
+    "int_overflow"
+   ]
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/temperature.ail",
+   "function": "clampTemp",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/temperature.ail",
+   "function": "isFreezing",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/temperature.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/unencodable_callee_skip.ail",
+   "function": "firstOr",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/unencodable_callee_skip.ail",
+   "function": "gradeNumeric",
+   "status": "skipped",
+   "reason_code": "unsupported_encoding",
+   "reason": "Function \"gradeNumeric\" calls \"firstOr\" whose signature uses an unencodable type \"a\"",
+   "blockers": [
+    "callee signature uses an unencodable type: type variable"
+   ]
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/contracts/unencodable_callee_skip.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/derive_json.ail",
+   "function": "decodeCommand",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/derive_json.ail",
+   "function": "decodeServerConfig",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/derive_json.ail",
+   "function": "encodeCommand",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/derive_json.ail",
+   "function": "encodeServerConfig",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/derive_json.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/derive_json.ail",
+   "function": "validPort",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/error_propagation.ail",
+   "function": "isPositiveBound",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/error_propagation.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/error_propagation.ail",
+   "function": "parseEndpointConfig",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/error_propagation.ail",
+   "function": "parseOptionalScore",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/error_propagation.ail",
+   "function": "parsePositive",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/process_policy_cancel.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/process_policy_cancel.ail",
+   "function": "stoppedCase",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/pure_means_empty_row.ail",
+   "function": "clampPct",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/pure_means_empty_row.ail",
+   "function": "double",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/pure_means_empty_row.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/pure_means_empty_row.ail",
+   "function": "redact",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/pure_means_empty_row.ail",
+   "function": "report",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/reexport_facade/shapes.ail",
+   "function": "area",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/reexport_facade/shapes.ail",
+   "function": "double",
+   "status": "verified",
+   "caveats": [
+    "int_overflow"
+   ]
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/reexport_facade/shapes.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/serve_api_typed_args.ail",
+   "function": "firstCount",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/serve_api_typed_args.ail",
+   "function": "half",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/serve_api_typed_args.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/serve_api_typed_args.ail",
+   "function": "optionalCount",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/serve_api_typed_args.ail",
+   "function": "twice",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/string_format_fixed.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/string_format_fixed.ail",
+   "function": "reportValue",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/string_format_fixed.ail",
+   "function": "validPrecision",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/string_fs_scripting.ail",
+   "function": "formatRow",
+   "status": "skipped",
+   "reason_code": "unsupported_encoding",
+   "reason": "Function \"formatRow\" uses an unencodable builtin: std/string.padLeft; Function \"formatRow\" calls std/string.length, but another loaded module (std/list) also defines \"length\" and the verifier resolves callees by bare name",
+   "blockers": [
+    "unencodable builtin: std/string.padLeft",
+    "Function \"_\" calls std/string.length, but another loaded module (std/list) also defines \"_\" and the verifier resolves callees by bare name"
+   ]
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/string_fs_scripting.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/terminal_info.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/terminal_info.ail",
+   "function": "validSize",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/terminal_keys.ail",
+   "function": "doneClass",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/terminal_keys.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/terminal_line_input.ail",
+   "function": "blank",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/terminal_line_input.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/v1_dx_showcase.ail",
+   "function": "addBounded",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/v1_dx_showcase.ail",
+   "function": "budgeted",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/v1_dx_showcase.ail",
+   "function": "clampNonNegative",
+   "status": "verified"
+  },
+  {
+   "corpus": "ailang-examples",
+   "file": "examples/runnable/v1_dx_showcase.ail",
+   "function": "main",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "audio.ail",
+   "function": "durationMs",
+   "status": "verified",
+   "caveats": [
+    "int_overflow"
+   ]
+  },
+  {
+   "corpus": "stdlib",
+   "file": "audio.ail",
+   "function": "encode",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "audio.ail",
+   "function": "floatsToPcm16",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "audio.ail",
+   "function": "pcm16ToFloats",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "audio.ail",
+   "function": "wavFromPcm",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "audio.ail",
+   "function": "wavFromPcmChecked",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "audio.ail",
+   "function": "wavHeader",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "audio.ail",
+   "function": "wavHeaderChecked",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "audio.ail",
+   "function": "wavInfo",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "math.ail",
+   "function": "E",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "math.ail",
+   "function": "PI",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "math.ail",
+   "function": "absFloat",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "math.ail",
+   "function": "absInt",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "math.ail",
+   "function": "acos",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "math.ail",
+   "function": "asin",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "math.ail",
+   "function": "atan",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "math.ail",
+   "function": "atan2",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "math.ail",
+   "function": "bitwiseOr",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "math.ail",
+   "function": "ceil",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "math.ail",
+   "function": "clampInt",
+   "status": "verified"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "math.ail",
+   "function": "cos",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "math.ail",
+   "function": "exp",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "math.ail",
+   "function": "floatToInt",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "math.ail",
+   "function": "floor",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "math.ail",
+   "function": "intToFloat",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "math.ail",
+   "function": "isNaN",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "math.ail",
+   "function": "log",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "math.ail",
+   "function": "log10",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "math.ail",
+   "function": "maxInt",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "math.ail",
+   "function": "minInt",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "math.ail",
+   "function": "pow",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "math.ail",
+   "function": "round",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "math.ail",
+   "function": "shiftRightLogical",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "math.ail",
+   "function": "sin",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "math.ail",
+   "function": "sqrt",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "math.ail",
+   "function": "tan",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "string.ail",
+   "function": "charAt",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "string.ail",
+   "function": "charAtOpt",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "string.ail",
+   "function": "charAtOr",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "string.ail",
+   "function": "charCode",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "string.ail",
+   "function": "chars",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "string.ail",
+   "function": "compare",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "string.ail",
+   "function": "concat",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "string.ail",
+   "function": "contains",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "string.ail",
+   "function": "decodeQuotedPrintable",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "string.ail",
+   "function": "endsWith",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "string.ail",
+   "function": "find",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "string.ail",
+   "function": "floatToStr",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "string.ail",
+   "function": "foldChars",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "string.ail",
+   "function": "foldSlices",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "string.ail",
+   "function": "formatFixed",
+   "status": "skip_mp",
+   "reason_code": "missing_postcondition",
+   "reason": "no ensures clause (nothing to verify)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "string.ail",
+   "function": "indexOf",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "string.ail",
+   "function": "intToStr",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "string.ail",
+   "function": "join",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "string.ail",
+   "function": "length",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "string.ail",
+   "function": "lines",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "string.ail",
+   "function": "mapSlicesJoin",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "string.ail",
+   "function": "padLeft",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "string.ail",
+   "function": "padRight",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "string.ail",
+   "function": "repeat",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "string.ail",
+   "function": "replace",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "string.ail",
+   "function": "replaceMany",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "string.ail",
+   "function": "showPreview",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "string.ail",
+   "function": "split",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "string.ail",
+   "function": "splitAny",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "string.ail",
+   "function": "startsWith",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "string.ail",
+   "function": "startsWithIgnoreCase",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "string.ail",
+   "function": "stringToFloat",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "string.ail",
+   "function": "stringToInt",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "string.ail",
+   "function": "stripPrefix",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "string.ail",
+   "function": "stripSuffix",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "string.ail",
+   "function": "substring",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "string.ail",
+   "function": "toLower",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "string.ail",
+   "function": "toUpper",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "string.ail",
+   "function": "trim",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "string.ail",
+   "function": "unlines",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  },
+  {
+   "corpus": "stdlib",
+   "file": "string.ail",
+   "function": "words",
+   "status": "uncontracted",
+   "reason_code": "uncontracted",
+   "reason": "no contract annotations (not a verification candidate)"
+  }
+ ],
+ "files": {
+  "ailang-examples|examples/ai_devtools_workflow/discount_calculator.ail": "8c9bd4a008d47879",
+  "ailang-examples|examples/chess/board.ail": "0669ddd301139443",
+  "ailang-examples|examples/chess/movegen.ail": "14037599f6c97bde",
+  "ailang-examples|examples/runnable/ai_offline_cli.ail": "e15614e4557962b2",
+  "ailang-examples|examples/runnable/audio_checked.ail": "fbd3e0d912f7ab1b",
+  "ailang-examples|examples/runnable/contracts/access_control.ail": "c9582fed132f1e64",
+  "ailang-examples|examples/runnable/contracts/basic.ail": "61fa3911d1f3c050",
+  "ailang-examples|examples/runnable/contracts/cross_function.ail": "2caf833246e0cc45",
+  "ailang-examples|examples/runnable/contracts/cross_module_functions.ail": "44164c329dcf55e8",
+  "ailang-examples|examples/runnable/contracts/cross_module_functions_lib.ail": "01cb45a3ba0e5aa2",
+  "ailang-examples|examples/runnable/contracts/cross_module_types.ail": "c07fb01276f32764",
+  "ailang-examples|examples/runnable/contracts/empty_list_sort_verify.ail": "ed455204c421045a",
+  "ailang-examples|examples/runnable/contracts/ensures_violation_demo.ail": "b683e839f229e4a5",
+  "ailang-examples|examples/runnable/contracts/finance.ail": "344fd9f18baaee98",
+  "ailang-examples|examples/runnable/contracts/hof_verify.ail": "37126809fa60f50b",
+  "ailang-examples|examples/runnable/contracts/inbox_injection.ail": "df9e523748bd9aa9",
+  "ailang-examples|examples/runnable/contracts/inbox_injection_v2.ail": "d7148313869445b0",
+  "ailang-examples|examples/runnable/contracts/inbox_v2_app.ail": "6abc3d9cf6b4f855",
+  "ailang-examples|examples/runnable/contracts/insurance.ail": "d12e467a51d84384",
+  "ailang-examples|examples/runnable/contracts/interpolation_verify.ail": "a7c2f5d93c9bbeb6",
+  "ailang-examples|examples/runnable/contracts/invoice.ail": "89355e8e1e5957b1",
+  "ailang-examples|examples/runnable/contracts/list_recursive_verify.ail": "8b222b18bb5a06bc",
+  "ailang-examples|examples/runnable/contracts/list_verify.ail": "095d7c3f84862025",
+  "ailang-examples|examples/runnable/contracts/nested_record_verify.ail": "94c69b009bb404f6",
+  "ailang-examples|examples/runnable/contracts/nullary_constant_verify.ail": "94a19c5993418753",
+  "ailang-examples|examples/runnable/contracts/park.ail": "0766ecf5612a995a",
+  "ailang-examples|examples/runnable/contracts/per_function_depth_verify.ail": "9111a2674f2a8972",
+  "ailang-examples|examples/runnable/contracts/quantifier_verify.ail": "de8bc6ff9ab7f133",
+  "ailang-examples|examples/runnable/contracts/record_adt_cycle_verify.ail": "a483c104b426fb5f",
+  "ailang-examples|examples/runnable/contracts/record_adt_sort_verify.ail": "b28b06644d2be42b",
+  "ailang-examples|examples/runnable/contracts/record_discovery_verify.ail": "6a99e8152109b349",
+  "ailang-examples|examples/runnable/contracts/record_pattern_verify.ail": "3890859fb770a8fb",
+  "ailang-examples|examples/runnable/contracts/record_verify.ail": "784eb7264e9007e8",
+  "ailang-examples|examples/runnable/contracts/recursive_verify.ail": "c5899e2abbad9503",
+  "ailang-examples|examples/runnable/contracts/result_error_guard.ail": "84981e950666a0e2",
+  "ailang-examples|examples/runnable/contracts/scoring.ail": "0973e663cae39fb9",
+  "ailang-examples|examples/runnable/contracts/shapes_verify.ail": "4ff0225d83e5dd67",
+  "ailang-examples|examples/runnable/contracts/showcase.ail": "ff1c7a3ffaa9697c",
+  "ailang-examples|examples/runnable/contracts/string_verify.ail": "668a0a0101d2e686",
+  "ailang-examples|examples/runnable/contracts/temperature.ail": "1892a54d1117c131",
+  "ailang-examples|examples/runnable/contracts/unencodable_callee_skip.ail": "041d2582d388548e",
+  "ailang-examples|examples/runnable/derive_json.ail": "64a62c64d059e086",
+  "ailang-examples|examples/runnable/error_propagation.ail": "eb6ed3f07e35145c",
+  "ailang-examples|examples/runnable/process_policy_cancel.ail": "7638a46d1d49e7ae",
+  "ailang-examples|examples/runnable/pure_means_empty_row.ail": "fc8c8da425442752",
+  "ailang-examples|examples/runnable/reexport_facade/shapes.ail": "7d9e662550ebd565",
+  "ailang-examples|examples/runnable/serve_api_typed_args.ail": "c3a369c552167026",
+  "ailang-examples|examples/runnable/string_format_fixed.ail": "9e8ca09c4a62e6db",
+  "ailang-examples|examples/runnable/string_fs_scripting.ail": "eddf850f6a943668",
+  "ailang-examples|examples/runnable/terminal_info.ail": "cfeadf78f0d7750c",
+  "ailang-examples|examples/runnable/terminal_keys.ail": "dcae278d5a1b5241",
+  "ailang-examples|examples/runnable/terminal_line_input.ail": "88aaf9baf9f95d4d",
+  "ailang-examples|examples/runnable/v1_dx_showcase.ail": "9bb4b3dc406d5541",
+  "stdlib|audio.ail": "6267640777b9b596",
+  "stdlib|math.ail": "e1e10875584ecf22",
+  "stdlib|string.ail": "3cd22ad288c66235"
+ }
+}

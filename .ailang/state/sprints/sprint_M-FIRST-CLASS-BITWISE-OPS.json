@@ -161,10 +161,10 @@
         "TST-BITOP-13 keeps the control caller Int-encoded with the same verdict and reasons as Phase 0.",
         "TST-BITOP-17 covers the typed contract-encoder trigger with an arithmetic body, plus requires/ensures and unrelated unsupported-application routing checks."
       ],
-      "passes": null,
+      "passes": true,
       "started": "2026-11-30T18:27:27Z",
-      "completed": null,
-      "notes": null
+      "completed": "2026-11-30T18:39:31Z",
+      "notes": "TST-BITOP-13/17 passed. The two typed retry gates isolate scalar bitwise modes and preserve the Int opaque control."
     },
     {
       "id": "P2_TERMS",
@@ -178,10 +178,10 @@
         "TST-BITOP-12 returns a scalar-only unsupported_encoding skip; TST-BITOP-14 proves the masked inc caller with a BV64-sorted helper.",
         "TST-BITOP-15 checks positive-divisor proof and zero-divisor verdict parity, with MIN/-1, MIN%-1 and counts \u2265 64 covered as V19/V20 controls."
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-11-30T18:39:31Z",
+      "completed": "2026-11-30T18:39:31Z",
+      "notes": "TST-BITOP-05/06/12/14/15 passed. Nonzero signed BV division and remainder preserve Go semantics. Zero uses an uninterpreted result and witness replay to retain the required unguarded verdict class."
     },
     {
       "id": "P2_OBLIGATIONS",
@@ -195,10 +195,10 @@
         "TST-BITOP-16 reports an int_overflow caveat by default and int64 violation at b = MIN; TST-BITOP-06 still verifies under b > 0.",
         "TST-BITOP-17 verifies the contract-only bitwise goal as BitVec64; TST-BITOP-08 and TST-BITOP-13 preserve verdicts and Int sort for unaffected goals."
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-11-30T18:39:31Z",
+      "completed": "2026-11-30T18:39:31Z",
+      "notes": "TST-BITOP-07/08/13/16/17 passed. All 145 previously decided corpus results preserve the verdict, reason, and Int sort. Popcount goes from skipped to BV64 bounded inconclusive. Z3 4.8.12 exercised portable overflow predicates and skipped the newer-operator equivalence test."
     },
     {
       "id": "P3_CHESS",

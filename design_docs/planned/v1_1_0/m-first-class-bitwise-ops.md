@@ -378,3 +378,9 @@ The source-built prompt is v0.16.21. The sprint updates that mutable prompt and 
 ### Pinned verifier baseline
 
 Z3 4.8.12 checked 55 files in the examples and stdlib corpora. The 155 contracted results included 130 verified goals, 15 counterexamples, one bounded inconclusive result, three unknowns, one solver error, three skips, and two missing-postcondition skips. Of 145 decided goals, zero resolved an opaque or contract-only helper whose named rejection was a bitwise builtin. The separately measured positive control produced `c → bit` with `shiftLeft_Int` as the opaque rejection and verified in Int. Baseline reports and the resolver diagnostic are banked under `.ailang/state/perf/m-first-class-bitwise-ops/verify-baseline/`.
+
+The integrated corpus comparison preserved all 145 previously decided verdicts, reasons, and Int sorts. The sole bitwise skip, chess `popcount`, reached BV64 and finished inconclusive at the recursion frontier. Witness replay held at runtime. The corpus had zero bitwise skip-to-decision transitions and zero residual scalar-only skips. The focused composite test confirms the residual scalar-only skip on an int-carrying datatype. The head corpus adds the new `knightMask` contract and its source file.
+
+With the int64 overflow policy, `bit` and the file-a `knightMask` contract verify in BV64. The three board arithmetic controls still verify in Int. The inline `popcount` checks pass for zero, the sign bit, and all bits set. The solver's bounded result covers the tested unrolling depth, with no general recursion proof.
+
+Z3 4.8.12 ran the portable bitvector predicates and skipped the standard-operator equivalence test because it lacks those operators. The full SMT suite also reproduced the pinned solver's three existing sequence and tuple errors. Two fake-solver process-reaping tests observed dead children left as zombies under PID 1.
