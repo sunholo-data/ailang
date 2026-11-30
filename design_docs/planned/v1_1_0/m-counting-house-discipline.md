@@ -27,7 +27,7 @@ So run `ailang design-quorum` before sprint planning, with `--max-cost-usd 0.30`
 | A1: Determinism | +1 | Every outward effect passes a mechanical orchestrator whose decisions are pure AILANG functions over gathered facts (D-TRIAGE-8). The model proposes, and the deterministic layer decides. |
 | A2: Replayability | +1 | Write intents, decisions and read-backs go to an append-only log keyed by task ID. The fleet's history can be replayed from it. |
 | A3: Effect Legibility | +1 | Effects stop being things an agent *did* in a shell and become typed records of what it *asked for*. |
-| A4: Explicit Authority | +1 | Coordinator and wrapper effects need an approved write intent; agent self-pushes are detected and counted (D3). Authority moves to the intent row's tier, which is read in one place. |
+| A4: Explicit Authority | +1 | Coordinator and wrapper effects need an approved write intent; the agent child holds no write credential (D3), so the intent path is the only way a write reaches GitHub. Authority moves to the intent row's tier, which is read in one place. |
 | A5: Bounded Verification | +1 | The tier policy and eligibility checks are small, total AILANG functions that can be proved; that is the precedent of Daneel's proven `rungBind`. |
 | A6: Safe Concurrency | 0 | No concurrency model change. Idempotency keys make the existing at-least-once delivery effectively-once for more effects. |
 | A7: Machines First | +1 | The intent row is the whole of what a dispatched agent may know and do. It is machine-read, not prose in a skill. |
@@ -35,7 +35,7 @@ So run `ailang design-quorum` before sprint planning, with `--max-cost-usd 0.30`
 | A9: Cost Visibility | +1 | Harm-weighted cost goes alongside cost-per-success (W4). A cheap model that makes expensive mistakes stops looking cheap. |
 | A10: Composability | +1 | Replaces six overlapping registry flags and three ladders with one tier and one ladder. |
 | A11: Structured Failure | +1 | Every refusal, decline and escalation carries a reason code from one closed set (W1/W6). |
-| A12: System Boundary | +1 | The coordinator's and wrapper's crossings into GitHub, the message plane and Discord all go through the orchestrator; agent git pushes are observed, not routed (D3). |
+| A12: System Boundary | +1 | The coordinator's and wrapper's crossings into GitHub, the message plane and Discord all go through the orchestrator; the agent child has no write path to route (D3). |
 
 **Net Score: +10.** Proceed. No −1 on A1, A3, A4 or A7.
 
@@ -85,7 +85,7 @@ We run the first building. In the second, we already have most of the parts, but
 **Primary Goal:** one intent table, one autonomy ladder and one write-intent path for the fleet. Outward effects are proposed by agents and carried out by a mechanical orchestrator. Autonomy and model choice per intent are proposed from outcome evidence, granted by Mark, and lost automatically.
 
 **Success Metrics:**
-- **W1.** Zero outward effects (push, PR create, merge, approval card, handoff, message send) carried out by the coordinator or job wrapper outside the write-intent path (TST-CHD-01/02). Every agent self-push is banked as `agent_self_push` (TST-CHD-03). Every refusal carries a reason code from the closed set.
+- **W1.** Zero outward effects (push, PR create, merge, approval card, handoff, message send) carried out by the coordinator or job wrapper outside the write-intent path (TST-CHD-01/02). The agent child cannot push to its task repo but can still fetch it (TST-CHD-03). Every refusal carries a reason code from the closed set.
 - **W2.** The six flags are replaced by one `tier` per (agent, intent), with the old flags derived for one release and then deleted. At least one automatic demotion is observed in the dev plane within 30 days, or a recorded reason none was due.
 - **W4.** The weekly shadow report and `eval-summary` show harm-weighted cost per verified success next to the existing cost-per-success KPI.
 - **W5.** Within the 4 weeks: at least one evidence-backed promotion proposal filed for a cheaper model. Within 8 weeks: at least one intent served by a cheaper model than its current pin, promoted on an approved proposal. At the measured volume (V19) a tier step needs ≥ 2 weeks of live evidence per intent, so the 4-week target is a proposal, not a promotion.
@@ -97,7 +97,7 @@ We run the first building. In the second, we already have most of the parts, but
 |---|----------|----------------------|-----------------|-----------|----------|-------------|
 | D1 | **Who promotes.** Yegge has every stakeholder org sign off. Daneel's roadmap says "rung promotions are the human's act". The auto-approval policy says "Mark promotes". | **RULED (Mark, 2026-11-30): every promotion is Mark's decision.** The evidence rule does not promote. It files a **promotion proposal** (one card on the `user` approvals surface, with the evidence attached) and the row moves only when Mark approves. **Demotion stays automatic**: it is the safe direction, and waiting on a human to demote is how a bad row keeps acting. Consistent with Daneel ("rung promotions are the human's act") and the auto-approval policy ("Mark promotes"). | Decides who holds the autonomy lever | human | design | high |
 | D2 | **Saga engine.** Temporal, or the existing finalisation ledger extended. | **RULED (Mark, 2026-11-30): no Temporal.** Extend the finalisation ledger with a workflow definition per intent kind (steps, read-back, compensation). | Yegge warns "don't rebuild Temporal". The answer is to not build a general engine: keep each workflow short (every wait becomes a new task, W6), and default compensation to record-and-reconcile, which the ledger already does | human | design | high |
-| D3 | **Do agents lose push credentials?** (m-git-guardrails-hookless-executors Option B) | **REOPENED 2026-11-30 after quorum round 1.** Mark ruled "keep, detect and count" on a premise the author supplied: that `dev`'s protection means a stray agent push costs visibility, not a broken `dev`. **That premise is false (V22):** the ruleset blocks only deletion and force-push; the required checks live in branch protection with `enforce_admins: false`; the fleet bot is a repo admin; the cloud `GITHUB_TOKEN` is provisioned from that bot's `gh auth token`; and the agent child receives that token, URL-scoped to its task's repo (V18). So an agent **can** push straight to `dev`, skipping the required checks. Not observed: the three recorded self-pushes went to the agents' own branches (V7, V21). **Recommendation: read-only child credential.** Its cost is close to zero: a mid-run push gains the agent nothing, because no PR exists until the wrapper opens it after the agent exits, and the child has no `gh` token to read CI anyway. The wrapper (V21) already handles an agent that committed without pushing. Alternatives: a separate non-admin identity for the child (closes the bypass, keeps branch pushes), or the guardrails doc's `git` shim (software-only, bypassable). | Decides whether an agent can bypass `dev`'s required checks | human | design | high |
+| D3 | **Do agents lose push credentials?** (m-git-guardrails-hookless-executors Option B) | **RE-RULED 2026-11-30 (Mark): the agent child gets a read-only credential.** The wrapper keeps the only write credential. Mechanism: the `AILANG_CHILD_GIT_CREDENTIALS` default flips from `repo` to `none`, the flip m-executor-env-hardening already planned "once nobody needs it" (V24); on a public repo the child still fetches anonymously. A new `read` mode puts a Contents-read-only token in the same URL-scoped credential file for the six agents on private repos that authenticate by token (V23). The alternative Mark raised, a separate non-admin identity for the child, was weighed and rejected **for this decision**: the default branches of `ailang-packages` (28 agents), `docparse`, `email-parse` and `sunholo-platform` have no branch protection and no ruleset (V23), so a non-admin write credential can push to them directly just as an admin one can. Read-only closes every repo; non-admin closes only `ailang`'s `dev` (and `daneel`'s `main`, whose ruleset the bot already cannot bypass). A non-admin identity is still the right fix for a different gap, the **wrapper** running as admin; see Future Work. *History:* the first ruling ("keep, detect and count") rested on a premise the author supplied, that `dev`'s protection means a stray agent push costs visibility, not a broken `dev`. Quorum round 1 caught that it was false (V22): the ruleset blocks only deletion and force-push; the required checks live in branch protection with `enforce_admins: false`; the fleet bot is a repo admin; the cloud `GITHUB_TOKEN` is provisioned from that bot's `gh auth token`; and the agent child receives that token, URL-scoped to its task's repo (V18). So an agent **can** push straight to `dev`, skipping the required checks. Not observed: the three recorded self-pushes went to the agents' own branches (V7, V21). Read-only costs close to nothing: a mid-run push gains the agent nothing, because no PR exists until the wrapper opens it after the agent exits, the child has no `gh` token to read CI anyway, and no agent prompt or skill tells a cloud agent to push (V24). The wrapper (V21) already handles an agent that committed without pushing. The guardrails doc's `git` shim was also rejected: it is software-only and can be bypassed. | Decides whether an agent can push past required checks, or straight to an unprotected default branch | human | design | high |
 | D4 | **Harm-class costs.** The dollar or weight per class (W4). | **RULED (Mark, 2026-11-30), as proposed:** H0 = run cost; H1 = amount misspent; H2 = 4h of attended time (≈ the measured cost of a red `dev` or lost work); H3 = blocking (no automatic promotion past `propose` for any intent that can produce H3) | Changes every routing decision downstream | human | design | med |
 | D5 | **Does a shadow know it is a shadow?** Yegge: "truth in the prompt… the prompt tells it so". Telling it may change its behaviour and contaminate the A/B. | **RULED (Mark, 2026-11-30): tell it**, with a guard against the A/B contamination Mark raised. (a) **Symmetric headers**: the primary is also told its run may be compared with another harness's, so the only asymmetric line is "your output will not land". (b) **Measure the shift**: shadows have run without the header since 2026-10-19, so pass-rate agreement before and after the header is a natural before/after on the same task stream (`eval-paired`-style discordant pairs). If the shadow's pass rate moves beyond the noise band, the line "will not land" is dropped from the shadow header and that is recorded. (c) The header version is banked on every comparison | Prompt-honesty principle vs measurement validity | human | design | low |
 | D6 | **Where the intent table lives** | **An AILANG module** under `internal/mission/policy/` (m-one-role-table D1/D5), read by the coordinator through the existing `ailang run` policy path. Go gathers facts, AILANG decides (D-TRIAGE-8) | Fixes the policy/shell split for every later workstream | agent | design | med |
@@ -107,7 +107,7 @@ We run the first building. In the second, we already have most of the parts, but
 
 - [x] D1: promotions are Mark's decision, filed as evidence-backed proposals; demotion automatic (Mark, 2026-11-30)
 - [x] D2: no Temporal; extend the finalisation ledger (Mark, 2026-11-30)
-- [ ] D3: **REOPENED** after quorum round 1 (the premise of the 2026-11-30 ruling was false, V22). Recommendation: read-only child credential. Awaiting Mark
+- [x] D3: the agent child gets a read-only credential; the wrapper keeps the only write credential (Mark, re-ruled 2026-11-30 after quorum round 1 showed the first ruling's premise false, V22/V23)
 - [x] D4: harm-class weights as proposed — H0 run cost, H1 amount misspent, H2 4h attended time, H3 blocking past `propose` (Mark, 2026-11-30)
 - [x] D5: shadows are told, with symmetric headers and a before/after measurement (Mark, 2026-11-30)
 - [x] D7: item 3 out (Mark, 2026-11-30)
@@ -197,7 +197,7 @@ Yegge's **assist** and **contain** collapse into `propose` and `act`. Our effect
 **Phases:**
 - Phase 1: the intent record, log and key, for the coordinator's **own** effects (approval card, handoff, completion message); these already go through the ledger.
 - Phase 2: `OpenPR` and `MergePR` through intake, eligibility and read-back.
-- Phase 3 (D3): the wrapper's own push becomes a `PushBranch`/`PushDirect` intent, and a push the agent made itself is banked as `agent_self_push`. Agents keep their credential.
+- Phase 3 (D3): the wrapper's own push becomes a `PushBranch`/`PushDirect` intent, the only write path. The child's credential becomes read-only: the default `AILANG_CHILD_GIT_CREDENTIALS` flips to `none`, and a new `read` mode serves the six private-repo token agents (V23). An unknown mode stays an error. If the read-only token is not configured, `read` refuses the dispatch with `ineligible_child_credential`. It does not fall back to the write token.
 - Phase 4: `SendMessage`/`PostComment` from agents.
 
 ### W2: one autonomy ladder, earned and lost per intent
@@ -295,7 +295,7 @@ Yegge's clerk-welfare principles, mapped to lessons this repo has already paid f
 - `internal/coordinator/agent_registry.go`: `intents:` rows; the six flags derived, then deleted. ~120 LOC
 - `internal/coordinator/autonomy_router.go`: becomes a lookup into intent rows. −40 LOC
 - `internal/coordinator/daemon_landed_cards.go`, `internal/coordinator/pr_reconcile.go`: logic moved into eligibility; sweeps stay in report mode. ~±150 LOC
-- `cmd/ailang/coordinator_cloud_task.go`: the wrapper files `PushBranch`/`OpenPR` intents and banks `agent_self_push`. ~150 LOC
+- `cmd/ailang/coordinator_cloud_task.go`: the wrapper files `PushBranch`/`OpenPR` intents. ~120 LOC. `internal/config/executor.go` + `cmd/ailang/coordinator_cloud_executor.go` (`childGitCredential`): default `none`, new `read` mode. ~60 LOC
 - `internal/eval_harness/metrics.go`: `harm_class` field and classifier. ~80 LOC
 - `internal/coordinator/shadow_weekly.go`: harm-weighted column and W7 histogram. ~150 LOC
 - `internal/executor/*`: shift-facts header injection; reserved final turn on cap. ~200 LOC
@@ -326,7 +326,7 @@ Yegge's clerk-welfare principles, mapped to lessons this repo has already paid f
 ## Success Criteria
 
 - [ ] **W1.** All eight write-intent kinds are routed through intake, eligibility, idempotency and approval; replaying any intent executes nothing twice (TST-CHD-01, TST-CHD-02).
-- [ ] **W1.** An agent self-push is detected and banked with its reason code (TST-CHD-03).
+- [ ] **W1.** An agent child's `git push` is refused by GitHub, and its `git fetch` succeeds on a public and a private task repo (TST-CHD-03).
 - [ ] **W1.** Every terminal non-success on a coordinator task has a reason code from the closed set, and the exhaustiveness test fails on an unrouted code (TST-CHD-04).
 - [ ] **W2.** The six flags are derived from the tier with an equivalence test over the live config (TST-CHD-05), then deleted in the following release.
 - [ ] **W2.** Promotion and demotion rules are proved total and broken once each (mutation test) (TST-CHD-06).
@@ -341,7 +341,7 @@ Yegge's clerk-welfare principles, mapped to lessons this repo has already paid f
 |---|---|---|---|---|
 | TST-CHD-01 | unit | a `WriteIntent` with key K already `done` in the ledger | it is replayed | no effect executes; the stored outcome is returned |
 | TST-CHD-02 | unit | an `OpenPR` intent whose branch's PR already merged | eligibility runs | refused `ineligible_already_landed`, routed as hard no |
-| TST-CHD-03 | integration | a cloud run whose agent pushes its own branch | the wrapper finishes | `agent_self_push` is banked on the task, a PR is still opened, the W7 count rises |
+| TST-CHD-03 | integration | a cloud run on a public and on a private task repo, default credential mode | the agent child runs `git fetch` then `git push origin HEAD:refs/heads/x` | the fetch succeeds on both, the push is refused on both, the wrapper's own push still opens the PR; with `read` mode and no read-only token configured, dispatch is refused `ineligible_child_credential` |
 | TST-CHD-04 | unit | the reason-code ADT | a new constructor is added without a route | `ailang check` exhaustiveness fails |
 | TST-CHD-05 | unit | the live `config.cloud.yaml` (49 agents, 6 combinations) and the 23 index-derived `pkg-*` agents | flags are derived from the (agent, intent, kind[, target]) rows | each agent's derived flags equal its configured flags; for `pkg-*` agents, each (agent, change class) equals `AdjustAutonomyForChangeClass`'s output for that class |
 | TST-CHD-06 | unit (AILANG) | the promotion and demotion functions | evidence just under and just over the threshold, and an H2 | no proposal, one proposal for exactly one tier up, one automatic demotion; never skips; never moves the row up without an approval |
@@ -377,7 +377,7 @@ Yegge's clerk-welfare principles, mapped to lessons this repo has already paid f
   - W1 Phase 2: PR intents through eligibility, read-back and reason codes.
   - W4: harm class and KPI.
 - **Week 3:**
-  - W1 Phase 3: wrapper push as an intent; self-push detection.
+  - W1 Phase 3: wrapper push as an intent; read-only child credential.
   - W6: header and clean end.
   - W7: histogram.
 - **Week 4:**
@@ -397,6 +397,8 @@ Yegge's clerk-welfare principles, mapped to lessons this repo has already paid f
 | Promotion proposals pile up unread, like the approval queue did (the 16-day lockout, HANDOVER-message-plane-approvals-2026-09-23) | Med | Proposals are few (one per intent per tier) and go in the weekly post, not just the card queue. An unanswered proposal leaves the row where it is, which is the safe default |
 | A shadow told it "will not land" behaves differently, contaminating the A/B | Med | D5: symmetric headers, a before/after on the existing shadow stream, and the line dropped if the shift exceeds noise |
 | Outcome labels arrive late (an issue closes weeks later), so promotion is slow | Low | Accepted: slow promotion is the safe failure. Shadow evidence accrues meanwhile |
+| An agent that needs a mid-run fetch on a private repo breaks when its credential goes | Med | `read` mode for the six private-repo token agents (V23), configured before the default flips; TST-CHD-03 covers fetch on a private repo. A missing read token refuses the dispatch loudly instead of falling back to the write token |
+| An agent wastes turns retrying a refused push | Low | No cloud agent prompt or skill asks for a push (V24); the wrapper pushes after exit whatever the agent did (V21) |
 | A second implementation of a concept (the seam bug class) | High | Each organ in the first table is **moved**, not copied; the old sweep keeps only report mode |
 
 ## Verification Log
@@ -424,6 +426,8 @@ Yegge's clerk-welfare principles, mapped to lessons this repo has already paid f
 | V20 | Live flag combinations | `config/config.cloud.yaml` in `ailang-multivac` (HEAD `83a882f`, 2026-11-25), parsed: 49 agents, 6 distinct combinations, none with two flags set; `auto_merge_code` and `work_tier` set on 0 agents. `ailang coordinator agents` additionally derives 23 `pkg-*` agents from the registry index |
 | V21 | The wrapper copes with an agent that pushed its own branch | `cmd/ailang/coordinator_cloud_task.go:350-380`: `hasWork` compares against the clone point, not "anything left to push", so a PR is opened either way |
 | V22 | What protects `dev` against a direct push | Ruleset `dev` (created 2025-10-22): `deletion`, `non_fast_forward` only, no bypass actors. Branch protection: required checks `test, lint, build, docs-gate, checks`, `enforce_admins: false`. `sunholo-voight-kampff` has `admin` on the repo. Cloud `GITHUB_TOKEN` is provisioned from `gh auth token` (`ailang-multivac/README.md:83`). Read 2026-11-30 |
+| V23 | Task-repo inventory: which repos agents work in, their visibility, the bot's role, default-branch protection | `config.cloud.yaml` `workspace:` (49 agents): `ailang-packages` 28, `ailang` 11, `sunholo-websites` 2, `daneel` 2, one each for 11 others. Private repos using token auth: `daneel` (2), `docparse`, `email-parse`, `sunholo-platform`, `sunholo-data.github.io` = 6 agents; `daneel-memory` uses a read-only deploy key. The bot's role, read on 16 repos: `ADMIN` on 11, `WRITE` on 2, `MAINTAIN` on 1, `READ` on 1 (`daneel-memory`), not resolved on 1 (`MarkEdmondson1234/TwilightGame`). Default branches of `ailang-packages`, `docparse`, `email-parse`, `sunholo-platform`: no branch protection (404) and no rules. `daneel` `main`: ruleset `guard` (pull_request, required checks), `current_user_can_bypass: never`. `gh repo view` / `gh api .../rules/branches/...`, read 2026-11-30 |
+| V24 | The child's write credential was always meant to go, and no agent is told to push | m-executor-env-hardening (implemented v0_50_0) §D2: the `repo` mode exists only because "a private-repo `git fetch` mid-run is the one behaviour the inventory could not rule out; once a probe task per lane shows nobody needs it, flip the default". `grep -i 'git push'` over `config.cloud.yaml` and `internal/coordinator/*.go` (non-test): no instruction to agents; over `.claude/skills/*/SKILL.md`: only `release-manager` and `post-release`, which are attended |
 | V17 | The essay's content (tiers, orchestrator organs, welfare list) | Raw text read in full 2026-11-30 |
 
 ## Related Documents
@@ -465,6 +469,7 @@ Yegge's clerk-welfare principles, mapped to lessons this repo has already paid f
 
 - Write the orchestrator itself in AILANG (`std/agent`, m-agent-orchestration), making the fleet's governance the language's largest dogfood program.
 - An "Atlas" (Yegge): a judge scores **all** historical tasks per intent, for trend and regression spotting. It needs an AI-vs-outcome-validated judge first.
+- **A non-admin identity for the cloud wrapper and coordinator** (raised by Mark while re-ruling D3). The wrapper and coordinator still run on the admin bot's token (V22), so a wrapper bug could push past `dev`'s required checks. Nothing known needs admin: the coordinator merges with `gh pr merge --auto` and no `--admin` (`internal/coordinator/triage_rubric.go:22`). The bot itself cannot simply be demoted, because attended sessions push straight to `dev` as it. A separate write-role identity for the cloud plane would close this. Separately, the four unprotected default branches in V23 want a ruleset whatever identity pushes to them.
 - Role-level play sessions for intents (Yegge's last welfare principle), as a measured A/B.
 
 ---
