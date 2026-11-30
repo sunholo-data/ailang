@@ -192,7 +192,7 @@ func Checkpoint(holder string) (bool, time.Duration) {
 	// signal that covers every way we can be holding — and, just as important,
 	// keeps a cloud-only or --no-rig-lock run from releasing a lock it never
 	// took. Cheap enough to sit in front of the stat.
-	if !HeldByAncestor() {
+	if !HeldByAncestor() || !leaseStillOurs() {
 		return false, 0
 	}
 	if config.RigYieldToOperator() && OperatorPresent() {
@@ -228,6 +228,21 @@ func Checkpoint(holder string) (bool, time.Duration) {
 // needs the GPU, then re-acquires it as the same hold. holder names this job in
 // the reclaim marker; who names the borrower in warnings. Callers hold
 // checkpointMu.
+// leaseStillOurs reports whether the lock directory still carries the lease this
+// process inherited. Lending removes the directory, so a holder whose lock was
+// lost (deleted, or taken by someone else) must not lend: it would delete a
+// lock that is not its own. Not lending is always safe; it only skips a yield.
+// A process with no lease token (an older holder) cannot tell, and keeps the
+// old behaviour.
+func leaseStillOurs() bool {
+	ours := config.RigLease()
+	if ours == "" || ours == config.RigLeaseNone {
+		return true
+	}
+	cur := CurrentLease()
+	return cur.Held && cur.Token == ours
+}
+
 func lend(holder, who string, waitWhile func() bool) time.Duration {
 	start := time.Now()
 	// The lease survives the yield. A yield LENDS the GPU; it does not end our

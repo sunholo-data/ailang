@@ -273,8 +273,11 @@ func acquireDir(mode Mode, admit func() bool) (bool, Release, error) {
 	_ = os.WriteFile(filepath.Join(dir, "holder"),
 		[]byte(fmt.Sprintf("%d %s", pid, time.Now().UTC().Format(time.RFC3339))), 0o644)
 	_ = os.Setenv(EnvHeld, "1")
-	if tok, err := mintLease(dir); err == nil {
+	tok, err := mintLease(dir)
+	if err == nil {
 		_ = os.Setenv(config.EnvRigLease, tok)
+	} else {
+		tok = ""
 	}
 
 	var released bool
@@ -283,9 +286,33 @@ func acquireDir(mode Mode, admit func() bool) (bool, Release, error) {
 			return
 		}
 		released = true
-		_ = os.RemoveAll(dir)
+		if ownsLock(dir, tok, pid) {
+			_ = os.RemoveAll(dir)
+		}
 		_ = os.Unsetenv(EnvHeld)
 		_ = os.Setenv(config.EnvRigLease, config.RigLeaseNone)
 	}
 	return true, release, nil
+}
+
+// ownsLock reports whether the lock at dir is still the hold this caller took:
+// the same lease token, or for a hold that has no token, the same holder pid.
+//
+// Release must check this. A holder that lends the GPU (yield.go) removes its
+// directory and the borrower creates a new one. If the lender dies while it
+// waits to take the lock back, an unconditional release deletes the BORROWER's
+// lock. Measured 2026-11-30: rig-watchdog killed a lending filler chunk after
+// 101 minutes without log output. The filler's EXIT trap then removed the lock
+// a fine-tune had borrowed, and the fine-tune trained for hours with no lock
+// while other jobs took the GPU beside it.
+func ownsLock(dir, token string, pid int) bool {
+	l := leaseAt(dir)
+	if !l.Held {
+		return false
+	}
+	if token != "" && l.Token != "" {
+		return l.Token == token
+	}
+	f := strings.Fields(l.Holder)
+	return len(f) > 0 && f[0] == strconv.Itoa(pid)
 }

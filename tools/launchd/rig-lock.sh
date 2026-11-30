@@ -116,6 +116,14 @@ rig_reclaim_pending() {
   return 0
 }
 
+# rig_reclaim_pid — print the pid of the live reclaim claim (nothing if none).
+# rig-watchdog uses it: a lender waiting to take its lock back writes nothing to
+# its log for as long as the borrower runs, which is not a wedge.
+rig_reclaim_pid() {
+  rig_reclaim_pending || return 1
+  head -1 "$RIG_RECLAIM_FILE" 2>/dev/null | tr ' ' '\n' | sed -n 's/^pid=//p' | head -1
+}
+
 # rig_lock_admitted [REQUESTER] — may REQUESTER take the lock right now? The
 # borrower a live handoff names may enter. With no handoff in force, the gap
 # belongs to the holder that is lending it, while its reclaim claim stands.
@@ -219,8 +227,35 @@ rig_lock_acquire() {
   AILANG_RIG_LEASE=$(od -An -N16 -tx1 /dev/urandom 2>/dev/null | tr -d ' \n')
   ( umask 027; printf '%s\n' "$AILANG_RIG_LEASE" > "$RIG_LOCK_DIR/token" ) 2>/dev/null || true
   export AILANG_RIG_LEASE
-  # shellcheck disable=SC2064
-  trap "rm -rf '$RIG_LOCK_DIR'; unset AILANG_RIG_LOCK_HELD; export AILANG_RIG_LEASE=none" EXIT
+  RIG_LOCK_MY_TOKEN="$AILANG_RIG_LEASE"
+  RIG_LOCK_MY_PID="$$"
+  trap 'rig_lock_release_owned' EXIT
+  return 0
+}
+
+# rig_lock_release_owned — release the lock only if it is still OURS: the token in
+# the directory is the one we minted (or, if no token was written, the holder pid
+# is ours). The EXIT trap of every holder calls this; a script that needs its own
+# EXIT trap must call it from there instead of removing the directory itself.
+#
+# Unconditional `rm -rf` was the bug (2026-11-30): a holder's eval-suite lent the
+# GPU to a fine-tune, rig-watchdog then killed the waiting holder, and this trap
+# deleted the lock the fine-tune now held. The fine-tune trained for hours with no
+# lock while other jobs took the GPU beside it. After a lend the holder takes its
+# lock back with the same token (riglock.restoreHold), so ownership survives it.
+rig_lock_release_owned() {
+  local cur="" hpid=""
+  if [ -d "$RIG_LOCK_DIR" ]; then
+    cur=$(head -1 "$RIG_LOCK_DIR/token" 2>/dev/null) || cur=""
+    hpid=$(head -1 "$RIG_LOCK_DIR/holder" 2>/dev/null | cut -d' ' -f1) || hpid=""
+    if [ -n "${RIG_LOCK_MY_TOKEN:-}" ] && [ -n "$cur" ]; then
+      [ "$cur" = "$RIG_LOCK_MY_TOKEN" ] && rm -rf "$RIG_LOCK_DIR"
+    elif [ -n "${RIG_LOCK_MY_PID:-}" ] && [ "$hpid" = "$RIG_LOCK_MY_PID" ]; then
+      rm -rf "$RIG_LOCK_DIR"
+    fi
+  fi
+  unset AILANG_RIG_LOCK_HELD
+  export AILANG_RIG_LEASE=none
   return 0
 }
 

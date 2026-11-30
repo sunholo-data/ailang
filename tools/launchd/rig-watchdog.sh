@@ -138,16 +138,38 @@ kill_tree() {
     echo "$groups"
 }
 
+# A chunk that has LENT the GPU (internal/riglock yield.go) waits silently for as long
+# as the borrower runs, which can be hours for a fine-tune. That is not a wedge. Killing
+# it on 2026-11-30 also let the filler's EXIT trap delete the lock the fine-tune had
+# borrowed (fixed in rig-lock.sh too). The lender is the pid in a live reclaim claim.
+# shellcheck source=tools/launchd/rig-lock.sh
+. "${RIG_LOCK_SH:-$(dirname "$0")/rig-lock.sh}"
+lender_pid=$(rig_reclaim_pid 2>/dev/null) || lender_pid=""
+
+# wedge_reason PID SECS — why rotation chunk PID (alive SECS) should be killed; empty
+# if it should not, "lending" if it is silent only because it lent the rig. Hard-max
+# still applies to a lender: the claim itself expires with the lock's stale window.
+wedge_reason() {
+    local pid="$1" secs="$2"
+    if [ "$secs" -gt "$HARD_SECS" ]; then echo "hard-max (${secs}s alive)"; return 0; fi
+    if [ "$secs" -gt "$SOFT_SECS" ] && [ "$stall_min" -gt "$STALL_MIN" ]; then
+        if [ -n "${lender_pid:-}" ] && [ "$lender_pid" = "$pid" ]; then echo "lending"; return 0; fi
+        echo "no-progress (${stall_min}m since the rotation log was written, ${secs}s alive)"
+    fi
+    return 0
+}
+
 for pid in $(pgrep -f "ailang eval-suite" 2>/dev/null); do
     ppid=$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ')
     pcmd=$(ps -o command= -p "$ppid" 2>/dev/null)
     case "$pcmd" in *os-rotation-filler*) ;; *) continue ;; esac   # ONLY rotation chunks
     secs=$(etime_secs "$pid")
     case "$secs" in ''|*[!0-9]*) secs=0;; esac   # never let a bad parse crash the compare
-    reason=""
-    if [ "$secs" -gt "$HARD_SECS" ]; then reason="hard-max (${secs}s alive)"
-    elif [ "$secs" -gt "$SOFT_SECS" ] && [ "$stall_min" -gt "$STALL_MIN" ]; then
-        reason="no-progress (${stall_min}m since the rotation log was written, ${secs}s alive)"; fi
+    reason=$(wedge_reason "$pid" "$secs")
+    if [ "$reason" = "lending" ]; then
+        echo "${TIMESTAMP} [WATCHDOG] rotation chunk pid $pid is lending the rig (reclaim claim in force) — silent for ${stall_min}m, not a wedge"
+        continue
+    fi
     if [ -n "$reason" ]; then
         groups=$(kill_tree "$pid")
         echo "${TIMESTAMP} [WATCHDOG] WEDGED rotation chunk pid $pid — $reason — killed tree (pgroups:${groups})"
