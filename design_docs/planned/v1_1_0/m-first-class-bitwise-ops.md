@@ -370,8 +370,8 @@ The source-built prompt is v0.16.21. The sprint updates that mutable prompt and 
 | TST-BITOP-03 | `go test ./internal/vm -run TestCompileExplicitBitwiseBuiltinOpcode -count=1` |
 | TST-BITOP-04 | `go test ./internal/vm -run TestCompileStdMathBitwiseOrOpcode -count=1`, `bin/ailang test --seed 0 std/math.ail`, and `make verify-stdlib` |
 | TST-BITOP-05, 06, 07, 12–17 | `go test ./internal/smt -run TestBV64 -count=1 -v` |
-| TST-BITOP-08 | `tools/verify-gap-map` corpus snapshots and the raw-report comparison in `.ailang/state/perf/m-first-class-bitwise-ops/`. The board controls are recorded separately under the int64 overflow policy. |
-| TST-BITOP-09, 11 | `.ailang/state/perf/m-first-class-bitwise-ops/parity.sh check bin/ailang .` |
+| TST-BITOP-08 | `tools/verify-gap-map` corpus snapshots and `tools/verify-gap-map/check_bitwise_diff.py`, using the two raw reports in `.ailang/state/perf/m-first-class-bitwise-ops/`. The board controls are recorded separately under the int64 overflow policy. |
+| TST-BITOP-09, 11 | `bench/vm_chess_perft/check_replays.sh check bin/ailang .` |
 | TST-BITOP-10 | `bench/vm_chess_perft/run.sh bin/ailang` |
 | W5 | `go test ./internal/vm -run TestModuloOpcode -count=1` |
 

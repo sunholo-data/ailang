@@ -5,7 +5,8 @@ set -euo pipefail
 mode="$1"
 binary=$(realpath "$2")
 source_root=$(realpath "$3")
-fixtures="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/expected"
+repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+fixtures="$repo/.ailang/state/perf/m-first-class-bitwise-ops/expected"
 case "$mode" in
     bank) mkdir -p "$fixtures" ;;
     check) test -d "$fixtures" ;;

@@ -12,8 +12,7 @@
 #   tools/bench_workloads.sh --output /tmp/baseline.json --no-write   # dry-run
 #
 # Always sets AILANG_NO_TRACE=1 — measurements with tracing on are meaningless
-# (M-PERF6B regression history). Always uses the project-local ./bin/ailang
-# if present so reinstalls don't drift the baseline.
+# (M-PERF6B regression history). Set AILANG_BIN to measure a specific build.
 #
 # Exit non-zero on missing prerequisites or workload runtime errors. Output
 # regressions are NOT computed here — that's the job of `bench-check` against
