@@ -144,7 +144,8 @@ func (t *TFunc2) MarshalJSON() ([]byte, error) {
 		Return                 json.RawMessage   `json:"return"`
 		ImplicitEffectContract bool              `json:"implicit_effect_contract,omitempty"`
 		ConcreteEffectContract bool              `json:"concrete_effect_contract,omitempty"`
-	}{params, effBytes, retBytes, t.ImplicitEffectContract, t.ConcreteEffectContract})
+		ContractLabels         []string          `json:"contract_labels,omitempty"`
+	}{params, effBytes, retBytes, t.ImplicitEffectContract, t.ConcreteEffectContract, t.ContractLabels})
 	return json.Marshal(typeJSON{Tag: "tfunc2", Data: raw})
 }
 
@@ -423,6 +424,7 @@ func UnmarshalType(data []byte) (Type, error) {
 			Return                 json.RawMessage   `json:"return"`
 			ImplicitEffectContract bool              `json:"implicit_effect_contract,omitempty"`
 			ConcreteEffectContract bool              `json:"concrete_effect_contract,omitempty"`
+			ContractLabels         []string          `json:"contract_labels,omitempty"`
 		}
 		if err := json.Unmarshal(envelope.Data, &d); err != nil {
 			return nil, err
@@ -449,7 +451,7 @@ func UnmarshalType(data []byte) (Type, error) {
 				effectRow = row
 			}
 		}
-		return &TFunc2{Params: params, EffectRow: effectRow, Return: ret, ImplicitEffectContract: d.ImplicitEffectContract, ConcreteEffectContract: d.ConcreteEffectContract}, nil
+		return &TFunc2{Params: params, EffectRow: effectRow, Return: ret, ImplicitEffectContract: d.ImplicitEffectContract, ConcreteEffectContract: d.ConcreteEffectContract, ContractLabels: d.ContractLabels}, nil
 
 	case "trecord":
 		var d struct {

@@ -708,7 +708,7 @@ func (tc *CoreTypeChecker) inferApp(ctx *InferenceContext, app *core.App) (*type
 
 	appEffectRow := ctx.unionEffectList(appEffects)
 
-	tc.publishApplicationWithContracts(app.ID(), latentMask, callRow, ctx, argNodes, getType(funcNode))
+	tc.publishApplicationWithCallee(app.ID(), latentMask, callRow, ctx, argNodes)
 	return &typedast.TypedApp{
 		TypedExpr: typedast.TypedExpr{
 			NodeID:    app.ID(),

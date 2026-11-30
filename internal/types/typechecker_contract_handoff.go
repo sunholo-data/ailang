@@ -1,10 +1,6 @@
 package types
 
-import (
-	"sort"
-
-	"github.com/sunholo-data/ailang/internal/typedast"
-)
+import "sort"
 
 // One rule for an explicit concrete callback contract (#2295, #2525):
 //
@@ -13,133 +9,98 @@ import (
 // The labels are the contract: whoever uses g inside the binder — a direct
 // call (applicationCallRow, #1826) or a hand-off to an effect-polymorphic
 // callee (implicitRowsAbove) — pays exactly {IO}. The open tail is
-// compatibility: it is what an argument performs BEYOND the contract, and the
-// supplier of that argument pays it, at the application that hands the value
-// over. A lambda argument was always charged its body where it is written; a
-// named function (`apply(leak, 1)` with `leak ! {IO, Env}`) or any other
-// function value was charged nothing, so the tail bound `{Env}` and no
-// function declared it (#2525).
+// compatibility: what an argument performs BEYOND the contract.
 //
-// contractTails records, at publication, the tail of every concrete-contract
-// arrow in a data position of the instantiated callee's parameters (the fresh
-// instance of ε_annot); ContractRows is what each resolved to once the
-// declaration's substitution is known.
+// That tail is bound wherever a function whose parameter carries the
+// contract is instantiated: applied (`apply(leak, 1)`), passed as a value at
+// a wider type (`callWith(apply, 1)` with `f: (int -> int ! {IO, Env}, int)
+// -> …`), stored (`{ run: apply }`), or bound by a pattern (`Some(ff) =>
+// ff(leak, 1)`). Every such use is a reference to the function, so the
+// effect validator charges, at every reference, the labels its parameters'
+// contracts were instantiated with beyond the contract (ContractExtras). A
+// lambda argument was always charged its body where it is written; a named
+// function or any other function value was charged nothing (#2525).
+//
+// Only labels are charged. A tail that is still a variable after the
+// declaration is solved is one a binder above owns — an implicit or contract
+// tail of the enclosing function's own parameter, or a written `! {e}` — and
+// the enclosing function's own caller is charged for it at ITS references.
 
-// publishApplicationWithContracts is publishApplicationWithCallee plus the
-// callee's concrete-contract tails (callee: its instantiated type).
-func (tc *CoreTypeChecker) publishApplicationWithContracts(id uint64, mask []bool, row *Row, ctx *InferenceContext, args []typedast.TypedNode, callee Type) {
-	tc.publishApplicationWithCallee(id, mask, row, ctx, args)
-	tc.publishContractTails(id, callee)
+// ContractLabelsOf is the sorted label set of a written concrete contract.
+func ContractLabelsOf(row *Row) []string {
+	if row == nil || len(row.Labels) == 0 {
+		return nil
+	}
+	labels := make([]string, 0, len(row.Labels))
+	for label := range row.Labels {
+		labels = append(labels, label)
+	}
+	sort.Strings(labels)
+	return labels
 }
 
-// publishContractTails records the callee's concrete-contract tails for the
-// application id. callee is the instantiated callee type before unification.
-func (tc *CoreTypeChecker) publishContractTails(id uint64, callee Type) {
-	fn, ok := tc.effectAliasHead(callee).(*TFunc2)
+// ContractExtras is what referencing the value typed at node id costs: for
+// each concrete-contract arrow in a data position of its parameters (#1718's
+// positions: the parameter itself, list, tuple, record, Option, alias), the
+// labels its row carries beyond the contract it was written with. nil when
+// there are none. It is fixed when the node's declaration is solved
+// (fixContractExtras), so the extras are concrete labels.
+func (tc *CoreTypeChecker) ContractExtras(id uint64) *Row {
+	if extras, done := tc.contractExtras[id]; done {
+		return cloneApplicationRow(extras)
+	}
+	typ, ok := tc.CoreTI.Get(id)
 	if !ok {
-		return
+		return nil
 	}
-	tails := tc.contractTailsOf(fn.Params)
-	if len(tails) == 0 {
-		return
-	}
-	record := tc.applicationEffects[id]
-	record.contractTails = tails
-	tc.applicationEffects[id] = record
+	return tc.contractExtrasOf(typ, nil)
 }
 
-// contractTailsOf is the tail of every concrete-contract arrow in a data
-// position of params — exactly the arrows implicitRowsAbove lets a callee
-// body erase, so erase ⊆ charge holds for them too.
-func (tc *CoreTypeChecker) contractTailsOf(params []Type) []string {
-	var tails []string
-	for _, param := range params {
+// fixContractExtras computes ContractExtras for every node typed since the
+// last declaration was solved. An alias body is expanded afresh from its
+// definition, so the tail of a contract inside one (`type Ports = { run:
+// (int -> int ! {IO}, int) -> … }`) is only resolved by the declaration's
+// own substitution, sub.
+func (tc *CoreTypeChecker) fixContractExtras(sub Substitution) {
+	if tc.contractExtras == nil {
+		tc.contractExtras = make(map[uint64]*Row)
+	}
+	for id, typ := range tc.CoreTI {
+		if _, done := tc.contractExtras[id]; !done {
+			tc.contractExtras[id] = tc.contractExtrasOf(typ, sub)
+		}
+	}
+}
+
+func (tc *CoreTypeChecker) contractExtrasOf(typ Type, sub Substitution) *Row {
+	fn, ok := tc.effectAliasHead(typ).(*TFunc2)
+	if !ok {
+		return nil
+	}
+	var extras *Row
+	for _, param := range fn.Params {
 		for _, arrow := range tc.dataArrows(param) {
-			if arrow.ConcreteEffectContract && arrow.EffectRow != nil && arrow.EffectRow.Tail != nil {
-				tails = append(tails, arrow.EffectRow.Tail.Name)
+			if !arrow.ConcreteEffectContract || arrow.EffectRow == nil {
+				continue
+			}
+			contract := make(map[string]bool, len(arrow.ContractLabels))
+			for _, label := range arrow.ContractLabels {
+				contract[label] = true
+			}
+			row := arrow.EffectRow
+			if sub != nil {
+				row = zonkApplicationRow(sub, row)
+			}
+			for label, value := range row.Labels {
+				if contract[label] {
+					continue
+				}
+				if extras == nil {
+					extras = EmptyEffectRow()
+				}
+				extras.Labels[label] = value
 			}
 		}
 	}
-	sort.Strings(tails)
-	return tails
-}
-
-// resolveContractRows resolves each recorded tail under the declaration's
-// substitution (sub, plus the rows #1091 closed). What it bound to is charged
-// at this application:
-//
-//   - labels and a closed binding are charged as they are;
-//   - a remaining tail that a caller-owned row resolves to — an implicit or
-//     concrete-contract tail of the enclosing binder's own parameter — is ITS
-//     caller's to pay (the same rule one level up), and is dropped;
-//   - a remaining tail a written row resolves to is charged as that row. A
-//     written row handed to a contract (`h: A -> B ! {e}` passed for
-//     `g: A -> B ! {IO}`) is split by the unifier into `{IO | ρu}` with the
-//     contract tail bound to ρu, "e beyond IO"; ρu is no binder's to declare,
-//     so the charge is e itself (e ⊇ ρu) — what calling h costs;
-//   - a tail nothing owns was bound to nothing beyond the contract.
-//
-// Rows are compared after resolution because the solve merges names: a
-// literal's `on_chunk: … ! {IO}` handed to a record field's `… ! {IO}`
-// parameter leaves both tails as one fresh variable.
-func (record *ApplicationEffects) resolveContractRows(sub Substitution) {
-	record.ContractRows = nil
-	if len(record.contractTails) == 0 {
-		return
-	}
-	full := make(Substitution, len(sub)+len(record.closingRows))
-	for name, value := range sub {
-		full[name] = value
-	}
-	for name, closed := range record.closingRows {
-		if resolved := zonkApplicationRow(sub, rowVarRow(name)); resolved != nil && resolved.Tail != nil {
-			full[resolved.Tail.Name] = closed
-		}
-		full[name] = closed
-	}
-	resolvedTail := func(name string) string {
-		if r := zonkApplicationRow(full, rowVarRow(name)); r != nil && r.Tail != nil {
-			return r.Tail.Name
-		}
-		return ""
-	}
-	callerOwned := map[string]bool{}
-	written := map[string]string{}
-	names := make([]string, 0, len(record.owned))
-	for name := range record.owned {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		tail := resolvedTail(name)
-		if tail == "" {
-			continue
-		}
-		if record.implicitOwned[name] {
-			callerOwned[tail] = true
-		} else if prev, seen := written[tail]; !seen || prev == tail && name != tail {
-			written[tail] = name // prefer the binder's own name over the unifier's
-		}
-	}
-	for _, name := range record.contractTails {
-		row := zonkApplicationRow(full, rowVarRow(name))
-		if row == nil {
-			continue
-		}
-		if row.Tail != nil {
-			if w, ok := written[row.Tail.Name]; ok && !callerOwned[row.Tail.Name] {
-				row.Tail = &RowVar{Name: w, Kind: EffectRow}
-			} else {
-				row.Tail = nil
-			}
-		}
-		if len(row.Labels) == 0 && row.Tail == nil {
-			continue
-		}
-		record.ContractRows = append(record.ContractRows, row)
-	}
-}
-
-func rowVarRow(name string) *Row {
-	return &Row{Kind: EffectRow, Labels: map[string]Type{}, Tail: &RowVar{Name: name, Kind: EffectRow}}
+	return extras
 }

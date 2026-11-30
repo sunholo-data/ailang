@@ -28,6 +28,7 @@ func invariantArrows() map[string]func(tail string) *TFunc2 {
 		"concrete": func(tail string) *TFunc2 {
 			fn := latentArrow(tail, "IO")
 			fn.ImplicitEffectContract, fn.ConcreteEffectContract = false, true
+			fn.ContractLabels = []string{"IO"}
 			return fn
 		},
 		"rowpoly": func(tail string) *TFunc2 {
@@ -97,10 +98,20 @@ func assertEraseWithinCharge(t *testing.T, tc *CoreTypeChecker, name string, par
 			}
 		}
 	}
-	// #2525: a concrete contract's tail is charged at every application
-	// through ApplicationEffects.ContractRows, mask or not.
-	for _, tail := range tc.contractTailsOf([]Type{param}) {
-		charged[tail] = true
+	// #2525: a concrete contract's tail is charged at every reference to the
+	// callee, mask or not: bind it to {Env} and ContractExtras must see Env.
+	for _, fn := range tc.dataArrows(param) {
+		if !fn.ConcreteEffectContract || fn.EffectRow == nil || fn.EffectRow.Tail == nil {
+			continue
+		}
+		tail := fn.EffectRow.Tail.Name
+		bound := map[string]Type{tail: &Row{Kind: EffectRow, Labels: map[string]Type{"Env": TUnit}}}
+		callee := &TFunc2{Params: []Type{param}, EffectRow: EmptyEffectRow(), Return: TInt}
+		// The declaration's substitution reaches an alias body only through
+		// fixContractExtras (contractExtrasOf with sub).
+		if extras := tc.contractExtrasOf(callee.Substitute(bound), Substitution(bound)); extras != nil && extras.Labels["Env"] != nil {
+			charged[tail] = true
+		}
 	}
 	base := NewTypeEnv()
 	for _, binder := range dataSubterms(param, tc.effectAliasHead) {

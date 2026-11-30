@@ -72,6 +72,7 @@ func astTypeToInternalType(scope *types.TypeScope, t ast.Type) types.Type {
 			Return:                 astTypeToInternalType(scope, typ.Return),
 			ImplicitEffectContract: typ.Effects == nil,
 			ConcreteEffectContract: typ.Effects != nil && !hasRowVarEffects(typ.Effects),
+			ContractLabels:         types.ContractLabelsOf(effectRow),
 		}
 
 	case *ast.ListType:

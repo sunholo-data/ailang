@@ -334,9 +334,14 @@ func (r *Row) Substitute(subs map[string]Type) Type {
 type TFunc2 struct {
 	ImplicitEffectContract bool // callback annotation omitted its effect row
 	ConcreteEffectContract bool // explicit concrete annotation; its fresh L1-open tail is compatibility, not effect polymorphism
-	Params                 []Type
-	EffectRow              *Row // Row of kind KRow(KEffect)
-	Return                 Type
+	// ContractLabels are the labels a ConcreteEffectContract was written with
+	// (sorted; empty for `! {}`). Substitution keeps them while the tail is
+	// solved away, so the labels it bound — an argument's effects beyond the
+	// contract — stay readable on a resolved type (ContractExtras, #2525).
+	ContractLabels []string
+	Params         []Type
+	EffectRow      *Row // Row of kind KRow(KEffect)
+	Return         Type
 }
 
 func (t *TFunc2) String() string {
@@ -401,6 +406,7 @@ func (t *TFunc2) Substitute(subs map[string]Type) Type {
 		Return:                 t.Return.Substitute(subs),
 		ConcreteEffectContract: t.ConcreteEffectContract,
 		ImplicitEffectContract: t.ImplicitEffectContract,
+		ContractLabels:         t.ContractLabels,
 	}
 }
 

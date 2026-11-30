@@ -33,7 +33,6 @@ type ApplicationEffects struct {
 	LatentParamMask   []bool
 	CallRow           *Row
 	CallTailOwned     bool
-	ContractRows      []*Row // what concrete-contract tails bound to: charged here (#2525)
 	owned             map[string]bool
 	implicitOwned     map[string]bool
 	inClause          bool // published inside InferClause (#2297): resolveOwnedTypes keeps written rows
@@ -41,7 +40,6 @@ type ApplicationEffects struct {
 	ownedTypes        []Type
 	closingRows       Substitution
 	callbackTypes     []Type
-	contractTails     []string // instantiated ε_annot tails of the callee's parameters
 }
 
 func (tc *CoreTypeChecker) publishApplication(id uint64, mask []bool, row *Row, owned map[string]bool) {
@@ -60,7 +58,6 @@ func (tc *CoreTypeChecker) ApplicationEffects(id uint64) (ApplicationEffects, bo
 		record.CallTailOwned = record.owned[record.CallRow.Tail.Name]
 	}
 	record.CallbackRows = cloneCallbackRows(record.CallbackRows)
-	record.ContractRows = cloneCallbackRows(record.ContractRows)
 	record.ImplicitCallbacks = append([]bool(nil), record.ImplicitCallbacks...)
 	return record, ok
 }
@@ -80,7 +77,6 @@ func (tc *CoreTypeChecker) substituteApplicationRows(sub Substitution) {
 			safe[name] = closed
 		}
 		record.CallRow = zonkApplicationRow(safe, record.CallRow)
-		record.resolveContractRows(sub)
 		for i, row := range record.CallbackRows {
 			if i < len(record.callbackTypes) {
 				argType := tc.effectAliasHead(ApplySubstitution(sub, record.callbackTypes[i]))
@@ -107,6 +103,7 @@ func (tc *CoreTypeChecker) substituteApplicationRows(sub Substitution) {
 func (tc *CoreTypeChecker) applyApplicationSubstitution(sub Substitution) {
 	tc.closeGeneric(sub) // #2378: the numeric-variant snapshot of the generic body too
 	tc.CoreTI.ApplySubstitution(sub)
+	tc.fixContractExtras(sub)
 	tc.substituteApplicationRows(sub)
 	tc.substituteCtorPatternTypes(sub)
 	for id, record := range tc.applicationEffects {
@@ -254,10 +251,10 @@ func (env *TypeEnv) implicitRowsAbove(base *TypeEnv, expand func(Type) Type, wor
 			// owns its tail too. Soundness: the mask charges the same data arrows
 			// at every call site (nestedLatentMask), so erase ⊆ charge.
 			// #2295: a concrete contract's compatibility tail (`g: A -> B ! {IO}`
-			// elaborates to `{IO | ε_annot}`) is the caller's too — the
-			// supplier of the argument pays what it binds to at the hand-off
-			// (ApplicationEffects.ContractRows), so handing g on to an
-			// effect-polymorphic callee costs this binder only the labels.
+			// elaborates to `{IO | ε_annot}`) is the caller's too: whatever it
+			// binds is charged at every reference to this function
+			// (ContractExtras), so handing g on to an effect-polymorphic
+			// callee costs this binder only the labels.
 			for _, fn := range dataArrowsWith(typ, expand, work) {
 				if (fn.ImplicitEffectContract || fn.ConcreteEffectContract) && fn.EffectRow != nil && fn.EffectRow.Tail != nil {
 					rows[fn.EffectRow.Tail.Name] = true

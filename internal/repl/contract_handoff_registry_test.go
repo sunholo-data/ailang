@@ -17,6 +17,11 @@ func TestRegistryContractHandOff(t *testing.T) {
 	for _, c := range []struct{ name, src, want string }{
 		{"named function charged to the caller (#2525)", leak + "export func main() -> int ! {IO} { apply(leak, 1) }\n", "Missing effects: Env"},
 		{"named function declared by the caller", leak + "export func main() -> int ! {IO, Env} { apply(leak, 1) }\n", ""},
+		// The #2542 review probes, which must agree with the CLI.
+		{"review v06: pattern-bound callee", leak + "func pick(o: Option[(int -> int ! {IO}, int) -> int ! {IO}]) -> int ! {IO} = match o { Some(ff) => ff(leak, 1), None => 0 }\nexport func main() -> int ! {IO} = pick(Some(apply))\n", "Missing effects: Env"},
+		{"review s01: value at a wider type", leak + "func callWith(f: (int -> int ! {IO, Env}, int) -> int ! {IO}, x: int) -> int ! {IO} = f(leak, x)\nexport func main() -> int ! {IO} = callWith(apply, 1)\n", "Missing effects: Env"},
+		{"review t04: stored in an annotated record", leak + "type Ports = { run: (int -> int ! {IO, Env}, int) -> int ! {IO} }\nexport func main() -> int ! {IO} { let p: Ports = { run: apply }; p.run(leak, 1) }\n", "Missing effects: Env"},
+		{"review t11: stored in a returned record", leak + "func mkPorts() -> { run: (int -> int ! {IO, Env}, int) -> int ! {IO} } = { run: apply }\nexport func main() -> int ! {IO} = mkPorts().run(leak, 1)\n", "Missing effects: Env"},
 		{"hand-off to an effect-polymorphic callee (#2295)", "import std/io (println)\n" +
 			"func poly(n: int, cb: int -> () ! {e}) -> int ! {e} { cb(n); n }\n" +
 			"func step(n: int, cb: int -> () ! {IO}) -> int ! {IO} { poly(n, cb) }\n" +
@@ -37,6 +42,38 @@ func TestRegistryContractHandOff(t *testing.T) {
 				loadStdModule(t, reg, m)
 			}
 			_, err := reg.LoadModule("m/main", "module m/main\n"+c.src)
+			if c.want == "" {
+				if err != nil {
+					t.Fatalf("must load: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("want an error containing %q, got %v", c.want, err)
+			}
+		})
+	}
+}
+
+// #2546 through the registry: an importer meets the same open contract as the
+// CLI (a declared extra is accepted, an undeclared one is charged).
+func TestRegistryImportedContractHandOff(t *testing.T) {
+	const lib = "module x/lib\nimport std/io (println)\nimport std/env (getEnvOr)\n" +
+		"export func leak(x: int) -> int ! {IO, Env} { println(getEnvOr(\"HOME\", \"unset\")); x }\n" +
+		"export func apply(g: int -> int ! {IO}, x: int) -> int ! {IO} { g(x) }\n"
+	for _, c := range []struct{ name, main, want string }{
+		{"declared", "export func main() -> int ! {IO, Env} = apply(leak, 1)\n", ""},
+		{"undeclared", "export func main() -> int ! {IO} = apply(leak, 1)\n", "Missing effects: Env"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			reg := NewModuleRegistry()
+			for _, m := range []string{"std/option", "std/result", "std/io", "std/env"} {
+				loadStdModule(t, reg, m)
+			}
+			if _, err := reg.LoadModule("x/lib", lib); err != nil {
+				t.Fatalf("lib: %v", err)
+			}
+			_, err := reg.LoadModule("x/main", "module x/main\nimport x/lib (leak, apply)\n"+c.main)
 			if c.want == "" {
 				if err != nil {
 					t.Fatalf("must load: %v", err)

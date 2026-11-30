@@ -653,7 +653,7 @@ func verifyRegistryModule(name string, file *ast.File, prog *core.Program, tc *t
 	if file == nil || file.Module == nil {
 		return nil
 	}
-	if err := pipeline.ValidateEffectsWithCalls(file, prog, tc.CoreTI, tc.ApplicationEffects, tc.DeclaredLambdaEffectRow, tc.EffectValueType); err != nil {
+	if err := pipeline.ValidateEffectsWithCalls(file, prog, tc.CoreTI, tc.ApplicationEffects, tc.DeclaredLambdaEffectRow, tc.EffectValueType, tc.ContractExtras); err != nil {
 		return fmt.Errorf("effect checking failed in %s: %w", name, err)
 	}
 	return nil

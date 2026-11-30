@@ -102,17 +102,20 @@ func EraseEffectFromRow(row *types.Row, effect string) *types.Row {
 type declaredLambdaLookup func(nodeID uint64) (*types.Row, bool)
 
 func ValidateEffects(surfaceAST *ast.File, coreProg *core.Program, coreTypeInfo types.CoreTypeInfo, lambdaLookup ...declaredLambdaLookup) error {
-	return validateEffects(surfaceAST, coreProg, coreTypeInfo, nil, nil, lambdaLookup...)
+	return validateEffects(surfaceAST, coreProg, coreTypeInfo, nil, nil, nil, lambdaLookup...)
 }
 
-func ValidateEffectsWithCalls(surfaceAST *ast.File, coreProg *core.Program, coreTypeInfo types.CoreTypeInfo, maskLookup latentMaskLookup, lambdaLookup declaredLambdaLookup, valueLookup ...effectValueLookup) error {
+// extrasLookup is the checker's ContractExtras (#2525): what referencing a
+// function value costs beyond its parameters' written contracts. nil only in
+// unit tests that build CoreTypeInfo by hand.
+func ValidateEffectsWithCalls(surfaceAST *ast.File, coreProg *core.Program, coreTypeInfo types.CoreTypeInfo, maskLookup latentMaskLookup, lambdaLookup declaredLambdaLookup, valueLookup effectValueLookup, extrasLookup contractExtrasLookup) error {
 	if maskLookup == nil {
 		return fmt.Errorf("internal invariant: missing LatentParamMask lookup")
 	}
-	return validateEffects(surfaceAST, coreProg, coreTypeInfo, maskLookup, valueLookup, lambdaLookup)
+	return validateEffects(surfaceAST, coreProg, coreTypeInfo, maskLookup, valueLookup, extrasLookup, lambdaLookup)
 }
 
-func validateEffects(surfaceAST *ast.File, coreProg *core.Program, coreTypeInfo types.CoreTypeInfo, maskLookup latentMaskLookup, valueLookup []effectValueLookup, lambdaLookup ...declaredLambdaLookup) error {
+func validateEffects(surfaceAST *ast.File, coreProg *core.Program, coreTypeInfo types.CoreTypeInfo, maskLookup latentMaskLookup, valueLookup effectValueLookup, extrasLookup contractExtrasLookup, lambdaLookup ...declaredLambdaLookup) error {
 	// Early return for empty programs
 	if len(coreProg.Decls) == 0 {
 		return nil
@@ -134,10 +137,8 @@ func validateEffects(surfaceAST *ast.File, coreProg *core.Program, coreTypeInfo 
 		}
 	}
 
-	collector := &effectCollector{typeInfo: coreTypeInfo, declared: declaredEffects, maskLookup: maskLookup, invariant: new(error)}
-	if len(valueLookup) > 0 {
-		collector.valueLookup = valueLookup[0]
-	}
+	collector := &effectCollector{typeInfo: coreTypeInfo, declared: declaredEffects, maskLookup: maskLookup,
+		valueLookup: valueLookup, contractExtras: extrasLookup, invariant: new(error)}
 	if len(lambdaLookup) > 0 {
 		collector.lambdaLookup = lambdaLookup[0]
 	}
@@ -184,16 +185,10 @@ func validateLambdaAnnotations(expr core.CoreExpr, declaredEffects map[string]*t
 		//
 		// #2325: an OPEN annotation (`! {e}`, `! {IO, e}`) still bounds the
 		// body's labels, as a top-level `! {e}` declaration's does — a literal
-		// declaring `! {e}` that prints is rejected for IO. Only the labels are
-		// compared here: the body's row variable is the literal's own (charged
-		// where it is called, lambdaOwnTailDropped) or a foreign one charged to
-		// the enclosing function by validateDecl.
+		// declaring `! {e}` that prints is rejected for IO, and a body row
+		// variable other than the declared one is unresolved, as at top level.
 		if declared, ok := lookup(e.ID()); ok && declared != nil {
 			required := eraseGhostEffects(collector.shadow(e.Params...).collect(e.Body))
-			if declared.Tail != nil && required != nil {
-				required = cloneEffectRow(required)
-				required.Tail = declared.Tail
-			}
 			if !types.SubsumeEffectRows(required, declared) {
 				return formatLambdaEffectError(e.Span().String(), required, declared)
 			}
@@ -418,13 +413,17 @@ func (collector *effectCollector) collect(expr core.CoreExpr) *types.Row {
 
 	switch e := expr.(type) {
 	case *core.Var:
-		// Variables don't introduce effects
-		debugLog("    Var(%s) -> []", e.Name)
-		return nil
+		// Referring to a value invokes nothing, but a function whose parameter
+		// contracts were instantiated wider is charged the difference (#2525).
+		// ANF names every non-atomic callee and argument (`mk()(…)`, `p.run`,
+		// a literal), so a reference is always a Var or VarGlobal here.
+		debugLog("    Var(%s)", e.Name)
+		return collector.extras(e)
 
 	case *core.VarGlobal:
-		// Referring to a function value does not invoke its latent effects.
-		return nil
+		// Referring to a function value does not invoke its latent effects
+		// (beyond its parameter contracts' extras, as for Var).
+		return collector.extras(e)
 
 	case *core.Lit:
 		// Literals are pure
@@ -498,11 +497,6 @@ func (collector *effectCollector) collect(expr core.CoreExpr) *types.Row {
 			}
 			debugLog("      Arg[%d] effects: %s", i, formatRow(argEff))
 			argEffects = collector.union(argEffects, argEff)
-		}
-		// #2525: what the callee's concrete-contract tails bound to — the
-		// arguments' effects beyond `! {…}` — is the supplier's to pay, here.
-		for _, row := range publication.ContractRows {
-			argEffects = collector.union(argEffects, cloneEffectRow(row))
 		}
 		debugLog("      Combined arg effects: %s", formatRow(argEffects))
 
