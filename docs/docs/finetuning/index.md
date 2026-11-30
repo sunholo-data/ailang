@@ -14,6 +14,23 @@ open-weight model, fine-tuned on AILANG, do useful agent work locally at $0, wit
 26k-token teaching prompt?** We record measurements, decisions and dead ends as they happen,
 including the ones that go against us.
 
+## The strategy, in one place
+
+Read this first when picking the work up. It has not changed since [D-FT-3](./decisions.md) and
+[D-FT-4](./decisions.md); rounds change the order of work, not the aim.
+
+- **Aim:** AILANG 12B does agent work with a **small prompt** (about 2,000 tokens, not 27,000).
+- **How it stays accurate:** it knows the core of the language from training, and it **looks up
+  exact library names and signatures at run time with `ailang docs`** instead of guessing them.
+- **How it works:** it writes through the tools, runs what it wrote, compares the printed output
+  with the expected output, and fixes what differs.
+- **The bar:** the untrained model with the full prompt, 18 of 24 runs on the 12 Core tasks
+  (measured 2026-11-29). A fine-tune that does not match it is not released.
+- **Round 6 order of work:** language first (sets f1 and f2, tested single-shot), then the set meant
+  to become the model (f3: f2 plus agent episodes that look names up and check their output).
+- **Single-shot tests are a check on language knowledge only.** They are not the goal and do not
+  decide a release.
+
 ## Why
 
 - **The rig is saturated.** A 27B model at a 131K context occupies ~49 GB, and Ollama serves one
