@@ -1,0 +1,292 @@
+{
+  "sprint_id": "M-PERSISTENT-SEMANTIC-STORE",
+  "design_doc": "design_docs/planned/v1_1_0/m-persistent-semantic-store.md",
+  "sprint_plan": "design_docs/planned/v1_1_0/sprint-plan-persistent-semantic-store.md",
+  "target_version": "v1.1.0",
+  "created": "2026-11-30",
+  "base_commit": "79621d093dea2231a15c45a3c949903d6ef28dfc",
+  "github_issues": [],
+  "risk_level": "medium",
+  "approval_decisions": [
+    {
+      "id": "D-TRIAGE-62",
+      "prior_ruling": "A",
+      "recommended": "A",
+      "options": {
+        "A": "Operator-only outside policy runs",
+        "B": "Dedicated operator-authored policy fields"
+      },
+      "selection": null
+    },
+    {
+      "id": "D-TRIAGE-63",
+      "prior_ruling": "A",
+      "recommended": "A",
+      "options": {
+        "A": "Defer OpenRouter",
+        "B": "Dedicated case for non-first-party embeddings"
+      },
+      "selection": null
+    }
+  ],
+  "velocity": {
+    "target_loc_per_day": 435,
+    "estimated_total_loc": 2610,
+    "estimated_days": 6
+  },
+  "features": [
+    {
+      "id": "M1",
+      "description": "SQLite index storage",
+      "estimated_loc": 290,
+      "dependencies": [],
+      "acceptance_criteria": [
+        "TST-PSS-01 — Reopen preserves both upsert forms, delete/count and namespace isolation. Missing registration and invalid DB raise startup errors. Existing brain frames survive a same-file open."
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M2",
+      "description": "SQLite similarity parity",
+      "estimated_loc": 290,
+      "dependencies": [
+        "M1"
+      ],
+      "acceptance_criteria": [
+        "TST-PSS-02 — Differential fixtures match both memory queries across ties, topK/maxScan limits, absent embeddings, precision, dimension mismatch and empty namespaces. Independent handles observe committed writes."
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M3",
+      "description": "Runner store ownership",
+      "estimated_loc": 220,
+      "dependencies": [
+        "M2"
+      ],
+      "acceptance_criteria": [
+        "TST-PSS-03 — Direct Run fixtures share frames and index entries in same-file and separate-file layouts. Invalid capabilities and paths fail. Batch preserves handles across inputs and default API contexts stay process-local."
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M4",
+      "description": "Typed AI embed operation",
+      "estimated_loc": 220,
+      "dependencies": [],
+      "acceptance_criteria": [
+        "TST-PSS-04 — Injected success returns the expected vector. Nil embedder returns non-retryable ProviderNotFound. Auth, rate limit and timeout classify correctly. Capability and budget denials make zero provider calls."
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M5",
+      "description": "Embedding cache and expiry",
+      "estimated_loc": 280,
+      "dependencies": [
+        "M3",
+        "M4"
+      ],
+      "acceptance_criteria": [
+        "TST-PSS-05 — A sequential repeat and a reopen use one provider call. Switching model or provider misses. Expiry works while a process remains open. Storage errors surface, failed provider calls are never cached, and unrelated frame keys survive collisions."
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M6",
+      "description": "Public typed export and stdlib freeze",
+      "estimated_loc": 210,
+      "dependencies": [
+        "M4"
+      ],
+      "acceptance_criteria": [
+        "TST-PSS-06 — Both engines agree on Ok and typed Err. Existing exports remain compatible. The refreshed freeze gate and its self-test pass with no unrelated golden drift."
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M7",
+      "description": "Provider-independent process fixtures",
+      "estimated_loc": 200,
+      "dependencies": [
+        "M3",
+        "M5",
+        "M6"
+      ],
+      "acceptance_criteria": [
+        "TST-PSS-07 — Independent processes observe SharedMem data and both index query types after restart. Committed state survives concurrent opens, and automated tests require no live service."
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M8",
+      "description": "CLI flags and policy authority",
+      "estimated_loc": 250,
+      "dependencies": [
+        "M7"
+      ],
+      "acceptance_criteria": [
+        "TST-PSS-08 — Test each refusal including explicit false or empty values. Policy remains unaffected by inherited embed env, YAML and path env. Test precedence, invalid paths, missing caps and missing TTL prerequisites."
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M9",
+      "description": "Embedding provider configuration",
+      "estimated_loc": 230,
+      "dependencies": [
+        "M8"
+      ],
+      "acceptance_criteria": [
+        "TST-PSS-09 — Test direct providers and Ollama through fixture config, with no network calls on absent config. Explicit unsupported provider, missing credentials and malformed requested config fail loudly. Under A, reject openrouter and document the key limitation."
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M10",
+      "description": "Public entry-point integration",
+      "estimated_loc": 180,
+      "dependencies": [
+        "M9"
+      ],
+      "acceptance_criteria": [
+        "TST-PSS-10 — Startup fails before user code for bad configuration. CLI writer and reader share state, and the HTTP fixture records one provider call for repeated text. Verify policy refuses the feature through the normal entry point."
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M11",
+      "description": "Showcase, CLI help and guide",
+      "estimated_loc": 155,
+      "dependencies": [
+        "M10"
+      ],
+      "acceptance_criteria": [
+        "TST-PSS-11 — Both examples pass a source-built ailang check and the documented two-run flow using test infrastructure. Help and guide cover all six flags and both path env vars."
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M12",
+      "description": "Release validation",
+      "estimated_loc": 85,
+      "dependencies": [
+        "M11"
+      ],
+      "acceptance_criteria": [
+        "TST-PSS-12 — Pass make test-changed, check-file-sizes, check-changelog, verify-stdlib, verify-stdlib-selftest, verify-examples and check-boundaries. Record any independently verified baseline failures separately."
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    }
+  ],
+  "registry_reuse": [
+    {
+      "milestone": "M1",
+      "action": "none",
+      "package": null,
+      "reason": "SQLite index storage needs repository host/runtime wiring or validation. Registry searches found only an email-specific DuckDB embedding consumer."
+    },
+    {
+      "milestone": "M2",
+      "action": "none",
+      "package": null,
+      "reason": "SQLite similarity parity needs repository host/runtime wiring or validation. Registry searches found only an email-specific DuckDB embedding consumer."
+    },
+    {
+      "milestone": "M3",
+      "action": "none",
+      "package": null,
+      "reason": "Runner store ownership needs repository host/runtime wiring or validation. Registry searches found only an email-specific DuckDB embedding consumer."
+    },
+    {
+      "milestone": "M4",
+      "action": "none",
+      "package": null,
+      "reason": "Typed AI embed operation needs repository host/runtime wiring or validation. Registry searches found only an email-specific DuckDB embedding consumer."
+    },
+    {
+      "milestone": "M5",
+      "action": "none",
+      "package": null,
+      "reason": "Embedding cache and expiry needs repository host/runtime wiring or validation. Registry searches found only an email-specific DuckDB embedding consumer."
+    },
+    {
+      "milestone": "M6",
+      "action": "none",
+      "package": null,
+      "reason": "Public typed export and stdlib freeze needs repository host/runtime wiring or validation. Registry searches found only an email-specific DuckDB embedding consumer."
+    },
+    {
+      "milestone": "M7",
+      "action": "none",
+      "package": null,
+      "reason": "Provider-independent process fixtures needs repository host/runtime wiring or validation. Registry searches found only an email-specific DuckDB embedding consumer."
+    },
+    {
+      "milestone": "M8",
+      "action": "none",
+      "package": null,
+      "reason": "CLI flags and policy authority needs repository host/runtime wiring or validation. Registry searches found only an email-specific DuckDB embedding consumer."
+    },
+    {
+      "milestone": "M9",
+      "action": "none",
+      "package": null,
+      "reason": "Embedding provider configuration needs repository host/runtime wiring or validation. Registry searches found only an email-specific DuckDB embedding consumer."
+    },
+    {
+      "milestone": "M10",
+      "action": "none",
+      "package": null,
+      "reason": "Public entry-point integration needs repository host/runtime wiring or validation. Registry searches found only an email-specific DuckDB embedding consumer."
+    },
+    {
+      "milestone": "M11",
+      "action": "none",
+      "package": null,
+      "reason": "Showcase, CLI help and guide needs repository host/runtime wiring or validation. Registry searches found only an email-specific DuckDB embedding consumer."
+    },
+    {
+      "milestone": "M12",
+      "action": "none",
+      "package": null,
+      "reason": "Release validation needs repository host/runtime wiring or validation. Registry searches found only an email-specific DuckDB embedding consumer."
+    }
+  ]
+}
