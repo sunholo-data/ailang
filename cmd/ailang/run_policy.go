@@ -48,6 +48,12 @@ type runPolicyWidening struct {
 // capabilities, environment, model choice, destinations, process access,
 // module resolution roots, the entrypoint, and the FS cap.
 var refusedWithPolicy = []struct{ name, why string }{
+	{"sharedmem-db", "persistent semantic stores and embeddings are operator-only outside policy runs"},
+	{"sharedindex-db", "persistent semantic stores and embeddings are operator-only outside policy runs"},
+	{"embed-provider", "persistent semantic stores and embeddings are operator-only outside policy runs"},
+	{"embed-model", "persistent semantic stores and embeddings are operator-only outside policy runs"},
+	{"embed-cache", "persistent semantic stores and embeddings are operator-only outside policy runs"},
+	{"embed-cache-ttl", "persistent semantic stores and embeddings are operator-only outside policy runs"},
 	{"caps", "capabilities come from the policy's allowed_caps"},
 	{"no-budgets", "budgets come from the policy"},
 	{"allow-env", "environment access is not a policy field"},

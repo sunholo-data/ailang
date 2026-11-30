@@ -15,6 +15,6 @@ import (
 // M-V1-SIMPLIFICATION-PROGRAM Phase 1.3: one place to look for what the
 // binary adds to the core.
 func registerPlatform() {
-	sharedmem.Register() // persistent SharedCache / BrainStore backend (SQLite)
+	sharedmem.Register() // persistent SharedCache and SharedIndex backends (SQLite)
 	streamws.Register()  // ws:// and wss:// transport for the Stream effect
 }

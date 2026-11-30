@@ -117,22 +117,16 @@ func encodeToolCalls(calls []ai.ToolCall) eval.Value {
 // surfaces a typed failure. AIError shape: {code, message, retryable},
 // matching std/ai/streaming.AIError byte-for-byte.
 func makeAIErrorResultRecord(e *ai.AIError) eval.Value {
+	return &eval.TaggedValue{CtorName: "Err", Fields: []eval.Value{makeAIErrorRecord(e)}}
+}
+
+func makeAIErrorRecord(e *ai.AIError) *eval.RecordValue {
 	if e == nil {
-		// Defensive: should never happen, but if it does emit an
-		// internal-coded record so downstream consumers see something
-		// meaningful instead of a nil-deref.
 		e = ai.NewAIError(ai.CodeInternal, "nil AIError surfaced from effect op", false)
 	}
-	return &eval.TaggedValue{
-		CtorName: "Err",
-		Fields: []eval.Value{
-			&eval.RecordValue{
-				Fields: map[string]eval.Value{
-					"code":      &eval.StringValue{Value: e.Code},
-					"message":   &eval.StringValue{Value: e.Message},
-					"retryable": &eval.BoolValue{Value: e.Retryable},
-				},
-			},
-		},
-	}
+	return &eval.RecordValue{Fields: map[string]eval.Value{
+		"code":      &eval.StringValue{Value: e.Code},
+		"message":   &eval.StringValue{Value: e.Message},
+		"retryable": &eval.BoolValue{Value: e.Retryable},
+	}}
 }

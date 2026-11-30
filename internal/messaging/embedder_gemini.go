@@ -144,7 +144,7 @@ func (e *GeminiEmbedder) embedSingle(text string) ([]float32, error) {
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("gemini embed failed (HTTP %d): %s", resp.StatusCode, string(respBody))
+		return nil, embedHTTPError{provider: "gemini", status: resp.StatusCode, body: string(respBody)}
 	}
 
 	var embedResp geminiEmbedResponse

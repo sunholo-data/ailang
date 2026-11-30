@@ -49,7 +49,7 @@ The seven-day velocity script saw only the checkout tip in the shallow dev histo
 
 Registry results for `semantic store`, `sharedmem`, `sharedindex` and `sqlite` were empty. `embedding` found `sunholo/email@0.13.0`. Package metadata and docs show an email-specific DuckDB query layer with Ollama. Each of M1–M12 records reuse action `none` for external packages. The implementation reuses the repository's Go contracts, SQLite opener and provider factory.
 
-AILANG prompt version loaded: v0.16.20. Full `ailang prompt` was loaded. The installed CLI warns of version drift. Reload the prompt from a source-built CLI before implementing AILANG files.
+AILANG prompt version loaded: v0.16.20. Full `ailang prompt` was loaded. The installed CLI warns of version drift. Execution loaded the source-built AILANG teaching prompt v0.16.21 before editing AILANG files.
 
 | Showcase | Contracts | Effects | Inline tests |
 |---|---|---|---|
@@ -68,7 +68,7 @@ Add the registered SharedIndex opener, schema, atomic mutation, count and namesp
 
 Files include `internal/effects/sharedindex_backend.go`, `internal/platform/sharedmem/sqlite_index.go`, `sqlite_index_test.go`, `cmd/ailang/platform_init.go`.
 
-- [ ] TST-PSS-01 — Reopen preserves both upsert forms, delete/count and namespace isolation. Missing registration and invalid DB raise startup errors. Existing brain frames survive a same-file open.
+- [x] TST-PSS-01 — Reopen preserves both upsert forms, delete/count and namespace isolation. Missing registration and invalid DB raise startup errors. Existing brain frames survive a same-file open.
 
 ### M2 · SQLite similarity parity
 
@@ -78,7 +78,7 @@ Apply ORDER BY key with binary collation before maxScan in Strict mode. Count ev
 
 Files include `internal/platform/sharedmem/sqlite_index_search.go`, `sqlite_index_search_test.go`.
 
-- [ ] TST-PSS-02 — Differential fixtures match both memory queries across ties, topK/maxScan limits, absent embeddings, precision, dimension mismatch and empty namespaces. Independent handles observe committed writes.
+- [x] TST-PSS-02 — Differential fixtures match both memory queries across ties, topK/maxScan limits, absent embeddings, precision, dimension mismatch and empty namespaces. Independent handles observe committed writes.
 
 ### M3 · Runner store ownership
 
@@ -88,7 +88,7 @@ Accept explicit DB options at the runner boundary, validate capabilities after p
 
 Files include `internal/runner/handlers_persistent.go`, `handlers_persistent_test.go`, `run.go`, `batch.go`.
 
-- [ ] TST-PSS-03 — Direct Run fixtures share frames and index entries in same-file and separate-file layouts. Invalid capabilities and paths fail. Batch preserves handles across inputs and default API contexts stay process-local.
+- [x] TST-PSS-03 — Direct Run fixtures share frames and index entries in same-file and separate-file layouts. Invalid capabilities and paths fail. Batch preserves handles across inputs and default API contexts stay process-local.
 
 ### M4 · Typed AI embed operation
 
@@ -98,7 +98,7 @@ Add an injected effects.Embedder and retain it through clone and budget-derived 
 
 Files include `internal/effects/context.go`, `ai_embed.go`, `ai_embed_test.go`.
 
-- [ ] TST-PSS-04 — Injected success returns the expected vector. Nil embedder returns non-retryable ProviderNotFound. Auth, rate limit and timeout classify correctly. Capability and budget denials make zero provider calls.
+- [x] TST-PSS-04 — Injected success returns the expected vector. Nil embedder returns non-retryable ProviderNotFound. Auth, rate limit and timeout classify correctly. Capability and budget denials make zero provider calls.
 
 ### M5 · Embedding cache and expiry
 
@@ -108,7 +108,7 @@ Use the existing frame schema and an error-aware, cache-specific access path. Ha
 
 Files include `internal/effects/ai_embed_cache.go`, `ai_embed_cache_test.go`, `internal/platform/sharedmem/sqlite_embed_cache.go`.
 
-- [ ] TST-PSS-05 — A sequential repeat and a reopen use one provider call. Switching model or provider misses. Expiry works while a process remains open. Storage errors surface, failed provider calls are never cached, and unrelated frame keys survive collisions.
+- [x] TST-PSS-05 — A sequential repeat and a reopen use one provider call. Switching model or provider misses. Expiry works while a process remains open. Storage errors surface, failed provider calls are never cached, and unrelated frame keys survive collisions.
 
 ### M6 · Public typed export and stdlib freeze
 
@@ -118,7 +118,7 @@ Register _ai_embed with the existing AIError type builder and export embed from 
 
 Files include `internal/builtins/ai_embed.go`, `ai_embed_test.go`, `std/ai.ail`, `.stdlib-golden/ai.json`, `.stdlib-golden/ai.sha256`.
 
-- [ ] TST-PSS-06 — Both engines agree on Ok and typed Err. Existing exports remain compatible. The refreshed freeze gate and its self-test pass with no unrelated golden drift.
+- [x] TST-PSS-06 — Both engines agree on Ok and typed Err. Existing exports remain compatible. The refreshed freeze gate and its self-test pass with no unrelated golden drift.
 
 ### M7 · Provider-independent process fixtures
 
@@ -128,7 +128,7 @@ Use subprocesses around injected runner configuration and a stub embedder. Cover
 
 Files include `internal/runner/persistent_store_integration_test.go`, `internal/platform/sharedmem/sqlite_index_concurrency_test.go`.
 
-- [ ] TST-PSS-07 — Independent processes observe SharedMem data and both index query types after restart. Committed state survives concurrent opens, and automated tests require no live service.
+- [x] TST-PSS-07 — Independent processes observe SharedMem data and both index query types after restart. Committed state survives concurrent opens, and automated tests require no live service.
 
 ### M8 · CLI flags and policy authority
 
@@ -138,7 +138,7 @@ Add --sharedmem-db, --sharedindex-db, --embed-provider, --embed-model, --embed-c
 
 Files include `cmd/ailang/main_run.go`, `main_run_semantic_store.go`, `run_policy.go`, `run_policy_hardening_test.go`, `internal/config/shared_store.go`.
 
-- [ ] TST-PSS-08 — Test each refusal including explicit false or empty values. Policy remains unaffected by inherited embed env, YAML and path env. Test precedence, invalid paths, missing caps and missing TTL prerequisites.
+- [x] TST-PSS-08 — Test each refusal including explicit false or empty values. Policy remains unaffected by inherited embed env, YAML and path env. Test precedence, invalid paths, missing caps and missing TTL prerequisites.
 
 ### M9 · Embedding provider configuration
 
@@ -148,7 +148,7 @@ Resolve explicit flag > env > YAML through existing embedding config and the mes
 
 Files include `internal/runner/handlers_embed.go`, `handlers_embed_test.go`, and a focused CLI/config companion. Reuse `internal/messaging/embedder.go`.
 
-- [ ] TST-PSS-09 — Test direct providers and Ollama through fixture config, with no network calls on absent config. Explicit unsupported provider, missing credentials and malformed requested config fail loudly. Under A, reject openrouter and document the key limitation.
+- [x] TST-PSS-09 — Test direct providers and Ollama through fixture config, with no network calls on absent config. Explicit unsupported provider, missing credentials and malformed requested config fail loudly. Under A, reject openrouter and document the key limitation.
 
 ### M10 · Public entry-point integration
 
@@ -158,7 +158,7 @@ Use the normal ailang run entry point with a fake Ollama HTTP service or approve
 
 Files include `cmd/ailang/run_semantic_store_integration_test.go` and focused fixture modules.
 
-- [ ] TST-PSS-10 — Startup fails before user code for bad configuration. CLI writer and reader share state, and the HTTP fixture records one provider call for repeated text. Verify policy refuses the feature through the normal entry point.
+- [x] TST-PSS-10 — Startup fails before user code for bad configuration. CLI writer and reader share state, and the HTTP fixture records one provider call for repeated text. Verify policy refuses the feature through the normal entry point.
 
 ### M11 · Showcase, CLI help and guide
 
@@ -168,7 +168,7 @@ Create two canonical-path examples and include them in the subprocess fixture. E
 
 Files include `examples/reference/persistent_semantic_store.ail`, `examples/reference/persistent_semantic_query.ail`, `docs/docs/guides/semantic-caching-how-to.mdx`, `cmd/ailang/help.go`, `cmd/ailang/doctor_memory.go`.
 
-- [ ] TST-PSS-11 — Both examples pass a source-built ailang check and the documented two-run flow using test infrastructure. Help and guide cover all six flags and both path env vars.
+- [x] TST-PSS-11 — Both examples pass a source-built ailang check and the documented two-run flow using test infrastructure. Help and guide cover all six flags and both path env vars.
 
 ### M12 · Release validation
 

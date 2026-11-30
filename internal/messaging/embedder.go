@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"sync"
 	"time"
@@ -70,11 +71,13 @@ func DefaultEmbedConfig() EmbedConfig {
 // LoadEmbedConfigFromEnv loads embedding config from config file and environment variables
 // Priority: env vars > config file > defaults
 func LoadEmbedConfigFromEnv() EmbedConfig {
-	cfg := DefaultEmbedConfig()
+	yamlCfg, _ := LoadEmbeddingsConfig()
+	return mergeEmbedConfig(yamlCfg)
+}
 
-	// Load from config file first
-	yamlCfg, err := LoadEmbeddingsConfig()
-	if err == nil && yamlCfg != nil {
+func mergeEmbedConfig(yamlCfg *EmbeddingsYAMLConfig) EmbedConfig {
+	cfg := DefaultEmbedConfig()
+	if yamlCfg != nil {
 		if yamlCfg.Provider != "" {
 			cfg.Provider = yamlCfg.Provider
 		}
@@ -213,8 +216,15 @@ var embedDimensionWarning sync.Once
 // NewEmbedderFromConfig creates the appropriate Embedder based on config.
 // Returns (nil, nil) if provider is "none" — callers should check for nil.
 func NewEmbedderFromConfig(cfg EmbedConfig) (Embedder, error) {
+	return newEmbedderFromConfig(cfg, false)
+}
+
+func newEmbedderFromConfig(cfg EmbedConfig, runtime bool) (Embedder, error) {
 	switch cfg.Provider {
 	case "ollama":
+		if runtime {
+			return newOllamaEmbedder(cfg.Ollama)
+		}
 		return NewOllamaEmbedder(cfg.Ollama)
 	case "openai":
 		if cfg.OpenAI.APIKey == "" {
@@ -253,12 +263,20 @@ type OllamaEmbedder struct {
 
 // NewOllamaEmbedder creates a new Ollama-based embedder
 func NewOllamaEmbedder(cfg OllamaConfig) (*OllamaEmbedder, error) {
-	// Set OLLAMA_HOST for the client
+	// Preserve the environment behavior of the messaging and brain constructor.
 	if cfg.Endpoint != "" {
 		os.Setenv(config.EnvOllamaHost, cfg.Endpoint)
+		cfg.Endpoint = ""
 	}
+	return newOllamaEmbedder(cfg)
+}
 
-	client, err := wire.ClientFromEnvironment()
+func newOllamaEmbedder(cfg OllamaConfig) (*OllamaEmbedder, error) {
+	host := wire.HostFromEnvironment()
+	if cfg.Endpoint != "" {
+		host = wire.ParseHost(cfg.Endpoint)
+	}
+	client, err := wire.NewClient(host, http.DefaultClient)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create Ollama client: %w", err)
 	}

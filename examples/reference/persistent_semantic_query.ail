@@ -1,0 +1,25 @@
+module examples/reference/persistent_semantic_query
+
+import std/ai (embed)
+import std/bytes (toString)
+import std/io (println)
+import std/list (length)
+import std/sharedindex (findByEmbedding, findSimhash)
+import std/sharedmem (get)
+import std/simhash (simhash)
+
+export func main() -> () ! {AI, IO, SharedMem, SharedIndex} =
+  match get("planet-3") {
+    None => println("Run the writer first"),
+    Some(frame) => {
+      let text = toString(frame);
+      match embed(text) {
+        Ok(vector) => {
+          let hashHits = findSimhash("universe", simhash(text), 5, 0, true);
+          let vectorHits = findByEmbedding("universe", vector, 5, 0, true);
+          println("${text}: ${show(length(hashHits))} SimHash hit, ${show(length(vectorHits))} embedding hit")
+        },
+        Err(error) => println("Embedding failed: ${error.code}: ${error.message}")
+      }
+    }
+  }

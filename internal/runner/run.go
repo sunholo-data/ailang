@@ -28,8 +28,13 @@ import (
 // Options is everything `ailang run` decides from its flags. The CLI fills it
 // and calls Run; an embedded caller builds one directly.
 type Options struct {
-	Filename    string
-	ProgramArgs []string
+	Embedder                   effects.Embedder
+	EmbedProvider              string
+	EmbedCacheTTL              time.Duration
+	SharedMemDB, SharedIndexDB string
+	stores                     persistentStores
+	Filename                   string
+	ProgramArgs                []string
 
 	// Status output
 	Trace         bool
@@ -117,7 +122,7 @@ type Options struct {
 // error. All status and error text goes to stdout/stderr exactly as the CLI
 // printed it; the caller owns telemetry init, the root span on ctx, and the
 // os.Exit.
-func Run(ctx context.Context, opts Options) int {
+func Run(ctx context.Context, opts Options) (status int) {
 	defer runlife.Complete(nil)
 
 	filename := opts.Filename
@@ -302,6 +307,21 @@ func Run(ctx context.Context, opts Options) int {
 				fmt.Fprintf(os.Stderr, "%s: %s\n", yellow("Note"), note)
 			}
 		}
+
+		stores, err := openPersistentStores(opts, caps)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
+			return 1
+		}
+		opts.stores = stores
+		defer func() {
+			if err := stores.close(); err != nil {
+				fmt.Fprintf(os.Stderr, "%s: close semantic stores: %v\n", red("Error"), err)
+				if status == 0 {
+					status = 1
+				}
+			}
+		}()
 
 		// M-PERF7: Batch mode -- compile once, execute entrypoint per input
 		// In batch mode, programArgs are treated as inputs (one execution per arg).
@@ -498,8 +518,7 @@ func runSingle(ctx context.Context, result pipeline.Result, opts Options, progra
 	}
 
 	// Set up effect handlers if requested
-	SetupSharedMemHandler(effCtx)   // SharedMem for semantic caching (M-DX15)
-	SetupSharedIndexHandler(effCtx) // SharedIndex for semantic retrieval (M-DX16)
+	opts.stores.attach(effCtx)
 	// Net HTTP request security settings
 	if err := SetupNetHandler(effCtx, opts.Net.AllowHTTP, opts.Net.AllowDomains, opts.Net.AllowLocalhost, opts.Net.AllowMetadata, opts.Net.Timeout); err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)

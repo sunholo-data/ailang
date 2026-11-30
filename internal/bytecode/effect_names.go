@@ -12,4 +12,5 @@ var EffectBuiltinNames = []string{
 	"__process_spawn_process", "__process_write_stdin", "__process_close_stdin",
 	"__process_cancel", "__stream_async_exec_process", "__stream_cancel_process_source",
 	"__process_spawn_result",
+	"__ai_embed",
 }

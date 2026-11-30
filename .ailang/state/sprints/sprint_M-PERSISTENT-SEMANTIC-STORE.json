@@ -45,10 +45,10 @@
       "acceptance_criteria": [
         "TST-PSS-01 — Reopen preserves both upsert forms, delete/count and namespace isolation. Missing registration and invalid DB raise startup errors. Existing brain frames survive a same-file open."
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-11-30T19:37:33+00:00",
+      "completed": "2026-11-30T19:37:33+00:00",
+      "notes": "SQLite reopen and registration tests passed, including same-file brain frame preservation."
     },
     {
       "id": "M2",
@@ -60,10 +60,10 @@
       "acceptance_criteria": [
         "TST-PSS-02 — Differential fixtures match both memory queries across ties, topK/maxScan limits, absent embeddings, precision, dimension mismatch and empty namespaces. Independent handles observe committed writes."
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-11-30T19:37:33+00:00",
+      "completed": "2026-11-30T19:37:33+00:00",
+      "notes": "SQLite and in-memory Strict search results agreed across both query types, binary key order, limits, and full vector precision."
     },
     {
       "id": "M3",
@@ -75,10 +75,10 @@
       "acceptance_criteria": [
         "TST-PSS-03 — Direct Run fixtures share frames and index entries in same-file and separate-file layouts. Invalid capabilities and paths fail. Batch preserves handles across inputs and default API contexts stay process-local."
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-11-30T19:49:48+00:00",
+      "completed": "2026-11-30T19:49:48+00:00",
+      "notes": "Direct Run passed with shared and separate database files. Batch continued through one owned handle, and partial startup closed the memory handle. Serve API store isolation passed."
     },
     {
       "id": "M4",
@@ -88,10 +88,10 @@
       "acceptance_criteria": [
         "TST-PSS-04 — Injected success returns the expected vector. Nil embedder returns non-retryable ProviderNotFound. Auth, rate limit and timeout classify correctly. Capability and budget denials make zero provider calls."
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-11-30T19:49:48+00:00",
+      "completed": "2026-11-30T19:49:48+00:00",
+      "notes": "Injected provider success, typed auth/rate-limit/timeout errors, and capability and budget denial tests passed."
     },
     {
       "id": "M5",
@@ -104,10 +104,10 @@
       "acceptance_criteria": [
         "TST-PSS-05 — A sequential repeat and a reopen use one provider call. Switching model or provider misses. Expiry works while a process remains open. Storage errors surface, failed provider calls are never cached, and unrelated frame keys survive collisions."
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-11-30T19:49:48+00:00",
+      "completed": "2026-11-30T19:49:48+00:00",
+      "notes": "SQLite cache tests passed for reuse, reopen, provider and model pins, expiry, provider failures, storage read failure, and collisions."
     },
     {
       "id": "M6",
@@ -119,10 +119,10 @@
       "acceptance_criteria": [
         "TST-PSS-06 — Both engines agree on Ok and typed Err. Existing exports remain compatible. The refreshed freeze gate and its self-test pass with no unrelated golden drift."
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-11-30T19:58:32+00:00",
+      "completed": "2026-11-30T19:58:32+00:00",
+      "notes": "The evaluator and strict VM agreed on Ok and Err. Verified the baseline and stale interface gates, froze the intentional v1.1.0 export, and passed verify-stdlib, verify-stdlib-selftest, and the builtin type snapshot."
     },
     {
       "id": "M7",
@@ -136,10 +136,10 @@
       "acceptance_criteria": [
         "TST-PSS-07 — Independent processes observe SharedMem data and both index query types after restart. Committed state survives concurrent opens, and automated tests require no live service."
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-11-30T19:58:32+00:00",
+      "completed": "2026-11-30T19:58:32+00:00",
+      "notes": "Independent runner processes preserved the frame and both query types. Concurrent SQLite handles preserved committed entries."
     },
     {
       "id": "M8",
@@ -151,10 +151,10 @@
       "acceptance_criteria": [
         "TST-PSS-08 — Test each refusal including explicit false or empty values. Policy remains unaffected by inherited embed env, YAML and path env. Test precedence, invalid paths, missing caps and missing TTL prerequisites."
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-11-30T19:59:19+00:00",
+      "completed": "2026-11-30T19:59:19+00:00",
+      "notes": "Real CLI policy refusals included every explicit false and empty form. A trusted_host policy ignored inherited paths and embedding settings. Startup validation and flag precedence passed."
     },
     {
       "id": "M9",
@@ -166,10 +166,10 @@
       "acceptance_criteria": [
         "TST-PSS-09 — Test direct providers and Ollama through fixture config, with no network calls on absent config. Explicit unsupported provider, missing credentials and malformed requested config fail loudly. Under A, reject openrouter and document the key limitation."
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-11-30T19:59:19+00:00",
+      "completed": "2026-11-30T19:59:19+00:00",
+      "notes": "Provider factory tests passed for Ollama, direct OpenAI, direct Gemini, precedence, missing credentials, malformed configuration, explicit none, and OpenRouter refusal. Legacy Ollama wire parity passed."
     },
     {
       "id": "M10",
@@ -181,10 +181,10 @@
       "acceptance_criteria": [
         "TST-PSS-10 — Startup fails before user code for bad configuration. CLI writer and reader share state, and the HTTP fixture records one provider call for repeated text. Verify policy refuses the feature through the normal entry point."
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-11-30T19:59:19+00:00",
+      "completed": "2026-11-30T19:59:19+00:00",
+      "notes": "Public CLI startup error tests passed. A fake Ollama HTTP service recorded one request across the writer and reader processes."
     },
     {
       "id": "M11",
@@ -196,10 +196,10 @@
       "acceptance_criteria": [
         "TST-PSS-11 — Both examples pass a source-built ailang check and the documented two-run flow using test infrastructure. Help and guide cover all six flags and both path env vars."
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-11-30T19:59:19+00:00",
+      "completed": "2026-11-30T19:59:19+00:00",
+      "notes": "Both source-built ailang check invocations and the documented writer and reader flow passed. Help and guide document the flags and database environment variables."
     },
     {
       "id": "M12",
@@ -290,5 +290,6 @@
       "package": null,
       "reason": "Release validation needs repository host/runtime wiring or validation. Registry searches found only an email-specific DuckDB embedding consumer."
     }
-  ]
+  ],
+  "status": "in_progress"
 }

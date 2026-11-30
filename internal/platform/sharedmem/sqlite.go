@@ -27,6 +27,7 @@ var _ effects.BrainCache = (*SQLiteSharedCache)(nil)
 // Register installs this package as the persistent SharedCache backend.
 func Register() {
 	effects.RegisterSharedCacheOpener(Open)
+	effects.RegisterSharedIndexOpener(OpenIndex)
 }
 
 // Open is the effects.SharedCacheOpener for SQLite. A nil *SQLiteSharedCache
@@ -129,24 +130,30 @@ func createBrainSchema(db *sql.DB) error {
 // migrateBrainV2 adds embedding columns to brain_frames if they don't exist.
 // Safe to run multiple times — uses ADD COLUMN which is a no-op if column exists.
 func migrateBrainV2(db *sql.DB) error {
-	// Check if columns already exist by querying table info
-	var count int
-	err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('brain_frames') WHERE name='embedding'`).Scan(&count)
-	if err != nil {
-		return err
+	columns := []struct{ name, definition string }{
+		{"embedding", "BLOB"},
+		{"embedding_dim", "INTEGER DEFAULT 0"},
+		{"embed_model", "TEXT"},
 	}
-	if count > 0 {
-		return nil // already migrated
+	hasColumn := func(name string) (bool, error) {
+		var count int
+		err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('brain_frames') WHERE name=?`, name).Scan(&count)
+		return count != 0, err
 	}
-
-	migrations := []string{
-		`ALTER TABLE brain_frames ADD COLUMN embedding BLOB`,
-		`ALTER TABLE brain_frames ADD COLUMN embedding_dim INTEGER DEFAULT 0`,
-		`ALTER TABLE brain_frames ADD COLUMN embed_model TEXT`,
-	}
-	for _, m := range migrations {
-		if _, err := db.Exec(m); err != nil {
-			return fmt.Errorf("migration %q: %w", m, err)
+	for _, column := range columns {
+		exists, err := hasColumn(column.name)
+		if err != nil {
+			return err
+		}
+		if exists {
+			continue
+		}
+		query := "ALTER TABLE brain_frames ADD COLUMN " + column.name + " " + column.definition
+		if _, err := db.Exec(query); err != nil {
+			// A second connection may have added this column after our check.
+			if exists, checkErr := hasColumn(column.name); !exists || checkErr != nil {
+				return fmt.Errorf("migration %q: %w", query, err)
+			}
 		}
 	}
 	return nil

@@ -32,29 +32,30 @@ type EffContext struct {
 	Clock          *ClockContext         // Clock effect state (monotonic time)
 	Net            *NetContext           // Net effect configuration (security settings)
 	Debug          *DebugContext         // Debug effect state (logs, assertions)
-	AI             *AIContext            // AI effect state (handler for AI.call)
-	DOM            *DOMContext           // DOM effect state (M-COG-RUNTIME, v0.21.x)
-	Msg            *MsgContext           // Msg effect state (M-COG-RUNTIME, v0.21.x)
-	Cog            *CogContext           // Subscribe/drain pending-callback queue (M-COG-RUNTIME-BROWSER M4)
-	SharedMem      *SharedMemContext     // SharedMem effect state (v0.5.11 M-DX15)
-	SharedIndex    *SharedIndexContext   // SharedIndex effect state (v0.5.11 M-DX16)
-	Contracts      *ContractContext      // Contract effect state (M-VERIFY)
-	Secret         *SecretContext        // Secret effect state (M-SECRET-EFFECT, v0.26.0)
-	Stream         *StreamContext        // Stream effect state (M-STREAM-BIDI)
-	Process        *ProcessContext       // Process effect state (M-PROCESS)
-	Budget         *BudgetContext        // Budget tracking for effect limits (v0.7.0 M-CAPABILITY-BUDGETS)
-	BudgetFrames   *BudgetFrameStack     // Per-execution stack of per-invocation budget frames (M-BUDGET-SCOPING-BUG)
-	BudgetReport   *BudgetReport         // Budget usage report (--budget-report flag, M-DX25)
-	DisableBudgets bool                  // Bypass budget enforcement (--no-budgets flag)
-	EnvSnapshot    map[string]string     // Env effect: immutable snapshot of environment variables
-	EnvAllowlist   []string              // Env effect: allowed variable names (nil = allow all)
-	Args           []string              // CLI arguments passed to the program (excluding program name)
-	PkgDirs        map[string]string     // package name -> dir from the program's ailang.lock (#1772); nil = no lock
-	Trace          *trace.Collector      // Semantic trace collector (--emit-trace flag, M-TRACE-EXPORT)
-	IOWriter       io.Writer             // Override for IO effect output (nil = os.Stdout)
-	IOReader       io.Reader             // Override for IO effect input (nil = os.Stdin)
-	stdinReader    *bufio.Reader         // Persistent buffered reader for readLine (lazily initialized)
-	providerLookup ProviderLookup        // immutable per-run named AI providers; nil uses eager registry
+	Embedder       Embedder
+	AI             *AIContext          // AI effect state (handler for AI.call)
+	DOM            *DOMContext         // DOM effect state (M-COG-RUNTIME, v0.21.x)
+	Msg            *MsgContext         // Msg effect state (M-COG-RUNTIME, v0.21.x)
+	Cog            *CogContext         // Subscribe/drain pending-callback queue (M-COG-RUNTIME-BROWSER M4)
+	SharedMem      *SharedMemContext   // SharedMem effect state (v0.5.11 M-DX15)
+	SharedIndex    *SharedIndexContext // SharedIndex effect state (v0.5.11 M-DX16)
+	Contracts      *ContractContext    // Contract effect state (M-VERIFY)
+	Secret         *SecretContext      // Secret effect state (M-SECRET-EFFECT, v0.26.0)
+	Stream         *StreamContext      // Stream effect state (M-STREAM-BIDI)
+	Process        *ProcessContext     // Process effect state (M-PROCESS)
+	Budget         *BudgetContext      // Budget tracking for effect limits (v0.7.0 M-CAPABILITY-BUDGETS)
+	BudgetFrames   *BudgetFrameStack   // Per-execution stack of per-invocation budget frames (M-BUDGET-SCOPING-BUG)
+	BudgetReport   *BudgetReport       // Budget usage report (--budget-report flag, M-DX25)
+	DisableBudgets bool                // Bypass budget enforcement (--no-budgets flag)
+	EnvSnapshot    map[string]string   // Env effect: immutable snapshot of environment variables
+	EnvAllowlist   []string            // Env effect: allowed variable names (nil = allow all)
+	Args           []string            // CLI arguments passed to the program (excluding program name)
+	PkgDirs        map[string]string   // package name -> dir from the program's ailang.lock (#1772); nil = no lock
+	Trace          *trace.Collector    // Semantic trace collector (--emit-trace flag, M-TRACE-EXPORT)
+	IOWriter       io.Writer           // Override for IO effect output (nil = os.Stdout)
+	IOReader       io.Reader           // Override for IO effect input (nil = os.Stdin)
+	stdinReader    *bufio.Reader       // Persistent buffered reader for readLine (lazily initialized)
+	providerLookup ProviderLookup      // immutable per-run named AI providers; nil uses eager registry
 
 	workerOwner           *WorkerOwner        // execution ownership; shared only by budget views
 	terminalInput         *terminalInputState // shared across same-execution budget scopes
@@ -487,6 +488,7 @@ func (ctx *EffContext) WithBudget(budget *BudgetContext) *EffContext {
 		Net:                   ctx.Net,
 		Debug:                 ctx.Debug,
 		AI:                    ctx.AI,
+		Embedder:              ctx.Embedder,
 		providerLookup:        ctx.providerLookup,
 		DOM:                   ctx.DOM, // M-COG-RUNTIME (v0.21.x): preserve DOM handler across budget scopes
 		Msg:                   ctx.Msg, // M-COG-RUNTIME (v0.21.x): preserve Msg handler across budget scopes

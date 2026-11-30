@@ -70,7 +70,7 @@ var Areas = []string{
 var Registry = concat(
 	cloudVars, storageVars, compilerVars, pathVars, traceVars, telemetryVars,
 	coordinatorVars, jobVars, serverVars, executorVars, providerVars, aiVars,
-	ollamaVars, embedVars, evalVars, missionVars, rigVars, pubsubVars, registryVars,
+	ollamaVars, embedVars, sharedStoreVars, evalVars, missionVars, rigVars, pubsubVars, registryVars,
 	modelVars, mcpVars, microragVars, apiserverVars, notifyVars,
 )
 

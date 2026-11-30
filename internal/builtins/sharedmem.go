@@ -155,6 +155,9 @@ func sharedMemPutImpl(ctx *effects.EffContext, args []eval.Value) (eval.Value, e
 		return nil, fmt.Errorf("_sharedmem_put: SharedMem effect not enabled (use --caps SharedMem)")
 	}
 
+	if err := ctx.CheckSharedMemMutation(keyVal.Value); err != nil {
+		return nil, err
+	}
 	ctx.SharedMem.Cache.Put(keyVal.Value, bytesVal.Value)
 	ctx.SharedMem.IncrPutCount()
 
@@ -244,6 +247,9 @@ func sharedMemCASImpl(ctx *effects.EffContext, args []eval.Value) (eval.Value, e
 		return nil, fmt.Errorf("_sharedmem_cas: SharedMem effect not enabled (use --caps SharedMem)")
 	}
 
+	if err := ctx.CheckSharedMemMutation(keyVal.Value); err != nil {
+		return nil, err
+	}
 	success := ctx.SharedMem.Cache.CAS(keyVal.Value, oldBytes, newBytesVal.Value)
 	ctx.SharedMem.IncrCASCount(success)
 
@@ -301,6 +307,9 @@ func sharedMemDeleteImpl(ctx *effects.EffContext, args []eval.Value) (eval.Value
 		return nil, fmt.Errorf("_sharedmem_delete: SharedMem effect not enabled (use --caps SharedMem)")
 	}
 
+	if err := ctx.CheckSharedMemMutation(keyVal.Value); err != nil {
+		return nil, err
+	}
 	ctx.SharedMem.Cache.Delete(keyVal.Value)
 
 	return &eval.UnitValue{}, nil

@@ -15,7 +15,7 @@ const (
 var embedVars = []Var{
 	{EnvEmbedProvider, "", AreaEmbed, "Embedding provider (ollama, openai, gemini, none) over the config file's embeddings.provider."},
 	{EnvEmbedOllamaModel, "", AreaEmbed, "Ollama embedding model over the config file's embeddings.ollama.model."},
-	{EnvEmbedOllamaURL, "", AreaEmbed, "Ollama endpoint the embedder uses over the config file's embeddings.ollama.endpoint; set, it is exported as OLLAMA_HOST for the ollama client library."},
+	{EnvEmbedOllamaURL, "", AreaEmbed, "Ollama endpoint the embedder uses over the config file's embeddings.ollama.endpoint; messaging and brain also export it as OLLAMA_HOST."},
 	{EnvEmbedOpenAIModel, "", AreaEmbed, "OpenAI embedding model over the config file; unset serves text-embedding-3-small as a deprecated default (1536 dimensions)."},
 	{EnvEmbedGeminiModel, "", AreaEmbed, "Gemini embedding model over the config file; unset serves text-embedding-004 as a deprecated default (768 dimensions)."},
 }
