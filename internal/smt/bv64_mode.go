@@ -46,10 +46,14 @@ func (e contractClauseError) Error() string {
 
 func (e contractClauseError) Unwrap() error { return e.err }
 
+func bitwiseApplicationFailure(err error) bool {
+	var app unsupportedBuiltinApplication
+	return errors.As(err, &app) && isBitwiseBuiltin(app.name)
+}
+
 func retryBV64Contract(err error) bool {
 	var clause contractClauseError
-	var app unsupportedBuiltinApplication
-	return errors.As(err, &clause) && errors.As(clause.err, &app) && isBitwiseBuiltin(app.name)
+	return errors.As(err, &clause) && bitwiseApplicationFailure(clause.err)
 }
 
 // Recheck the body only when the pre-check's bitwise rejection is what would

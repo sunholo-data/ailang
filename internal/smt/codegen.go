@@ -745,12 +745,18 @@ var contractHOFCounter int
 // its free frontier only weakens the assumption.
 func inlineContractHOFs(funcName, kind string, pred core.CoreExpr, depth int, result *EncodeResult) (core.CoreExpr, error) {
 	contractHOFCounter++
-	defer obligationsOff()() // a contract is not runtime code of the caller
+	defer obligationsOff()()
+	// In BV64, shifts inside these specialized predicate evaluators must
+	// use the same path checks as direct predicate expressions.
+	rootShiftObligationsOn = currentIntEncoding() == encodeBV64
 	r := InlineHOFCalls(fmt.Sprintf("%s_%s%d", funcName, kind, contractHOFCounter), pred, depth)
 	if r == nil {
 		return pred, nil
 	}
 	if r.Unsupported != "" {
+		if bitwiseApplicationFailure(r.encodingFailure) {
+			return nil, r.encodingFailure
+		}
 		return nil, fmt.Errorf("%w: %s", ErrUnsupportedConstruct, r.Unsupported)
 	}
 	for _, spec := range r.Specializations {

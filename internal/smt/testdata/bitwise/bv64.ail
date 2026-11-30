@@ -1,5 +1,6 @@
 module internal/smt/testdata/bitwise/bv64
 
+import std/list (any)
 import std/math (bitwiseOr, shiftRightLogical)
 export func signBit(sq: int) -> int ! {}
 requires { sq >= 0 && sq < 64 }
@@ -113,3 +114,13 @@ ensures { (n & 0) == 0 && result == shiftHelper(n) }
 export func shiftHelperShortCircuit(n: int) -> int ! {}
 ensures { n < 0 || shiftHelper(n) == (1 << n) }
 = n
+
+export func shiftInPredicateLambda(n: int) -> bool ! {}
+requires { n == -1 }
+ensures { any(\flag. flag && (1 << n) == 0, [true]) }
+= true
+
+export func shiftLambdaShortCircuit(n: int) -> bool ! {}
+requires { n == -1 }
+ensures { n < 0 || any(\flag. flag && (1 << n) == 0, [true]) }
+= true

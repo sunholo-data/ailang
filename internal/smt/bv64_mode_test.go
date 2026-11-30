@@ -50,6 +50,13 @@ func TestBV64Verification(t *testing.T) {
 			assert("shiftAfterGuard", "verified", "", "BitVec64")
 			assert("shiftShortCircuit", "verified", "", "BitVec64")
 			assert("shiftHelperShortCircuit", "verified", "", "BitVec64")
+			assert("shiftLambdaShortCircuit", "verified", "", "BitVec64")
+			lambda := results["shiftInPredicateLambda"]
+			if (lambda.Status != "counterexample" && lambda.Status != "inconclusive") ||
+				lambda.NumericModel == nil || lambda.NumericModel.IntSort != "BitVec64" ||
+				!strings.Contains(lambda.Reason, "a shift count may be negative") {
+				t.Errorf("shiftInPredicateLambda: expected BV64 shift obligation, got %s/%q (%s)", lambda.Status, lambda.ReasonCode, lambda.Reason)
+			}
 			assert("shiftAfterPriorEnsures", "counterexample", verification.Counterexample, "BitVec64")
 			box := assert("fromBox", "skipped", verification.UnsupportedEncoding, "")
 			if !strings.Contains(box.Reason, "BV64 mode is scalar-only") {
