@@ -402,3 +402,13 @@ Both pinned position counts, 197,281 and 43,238, matched on the integrated build
 The samples and profiles are banked alongside the runner. From the repository root, `python3 .ailang/state/perf/m-first-class-bitwise-ops/run.py --base-root <pinned-worktree> --head bin/ailang --native <native-variant> bin/ailang-base` reproduces the paired measurement. The native experiment source is `native-bitwise.go.txt` in that directory. Copy it to `internal/vm/zz_bitwise_experiment.go` in the detached pinned worktree before building that variant.
 
 The wide VM parity comparison preserved all 488 outcomes across the bytecode and strict-bytecode runs against the pinned source. Both sides used two example workers.
+
+### Predicate shift checks
+
+Independent review reproduced a false proof for a shift evaluated inside a root contract. The integrated fix reports `shift_negative` for direct shifts and shifts in resolved helpers called by a predicate. Each requires query uses only preceding requires. Ensures queries also use the successful body path and preceding ensures. The same shift checks apply to specialized contract lambdas within the existing unrolling bound. Other numeric obligations retain their body-only scope. The final CLI reproduced both original traps as BV64 violations, including a false requires clause that previously made the main proof vacuous.
+
+### Local gate results
+
+The focused BV64 tests, strict VM opcode and engine parity tests, 488-outcome parity diff, examples, stdlib interface verification and freeze, formatting, file-size checks, architecture boundaries, changelog, prompt freeze, and all 14 limitation probes passed. The pinned Z3 version skips only the portable-vs-native overflow equivalence case.
+
+The umbrella runs are red on this executor. `make test-changed` hit the CLI package's 10-minute limit and reported inherited cloud configuration, missing `ps`, link and test process kills, older-Z3 failures, and unreaped child processes. `make test-core` hit linker or process kills in the types and pipeline packages and the same PID 1 reaping behavior in the effects package. Whole-repo lint timed out on the first attempt and exceeded the memory limit on the retry. These runs are recorded separately from the focused feature checks.
