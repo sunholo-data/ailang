@@ -30,7 +30,7 @@
       },
       "function": "c",
       "status": "verified",
-      "duration": 87030663,
+      "duration": 30753212,
       "smtlib": "; Verification of c\n(set-logic ALL)\n\n(declare-fun $spec_bit (Int) Int)\n(declare-const $p_sq Int)\n(define-const result Int ($spec_bit $p_sq))\n\n(assert (\u003e= $p_sq 0))\n(assert (\u003c $p_sq 64))\n(assert (not (let (($l_$tmp1 ($spec_bit $p_sq))) (= result $l_$tmp1))))\n\n(check-sat)\n(get-model)\n(get-value (result))",
       "caveats": [
         {
