@@ -254,10 +254,22 @@ func TestNamedTest_AssertFixtures(t *testing.T) {
 		{fixture: "lets_only_legacy.ail", wantPassed: 1, wantFailed: 0},
 		{fixture: "legacy_nonbool_final.ail", wantPassed: 0, wantFailed: 1,
 			wantErr: "expected bool result, got *eval.IntValue"},
-		// KNOWN RESIDUAL, NOT FIXED (#614): a false check inside a nested block
-		// is still swallowed by ordinary Block semantics. This row pins today's
-		// vacuous pass; the #614 fix flips it to a failure.
-		{fixture: "nested_block_residual.ail", wantPassed: 1, wantFailed: 0},
+		// #614: a false check discarded inside a NESTED block fails the test at
+		// any depth — it used to be swallowed by ordinary Block semantics. Each
+		// failing row names the check's source and its original line.
+		{fixture: "nested_block_if_arm.ail", wantPassed: 0, wantFailed: 1,
+			wantErr: "test check failed: `(add_one(1) == 99)` (at "},
+		{fixture: "nested_block_bare.ail", wantPassed: 0, wantFailed: 1,
+			wantErr: "test check failed: `(add_one(1) == 99)` (at "},
+		{fixture: "nested_block_depth2_match.ail", wantPassed: 0, wantFailed: 1,
+			wantErr: "test check failed: `(add_one(n) == 99)` (at "},
+		{fixture: "nested_block_depth3_let.ail", wantPassed: 0, wantFailed: 1,
+			wantErr: "test check failed: `(add_one(n) == 99)` (at "},
+		{fixture: "nested_block_lambda.ail", wantPassed: 0, wantFailed: 1,
+			wantErr: "test check failed: `(add_one(n) == 99)` (at "},
+		{fixture: "nested_block_nonbool.ail", wantPassed: 0, wantFailed: 1,
+			wantErr: "cannot unify"},
+		{fixture: "nested_block_all_pass.ail", wantPassed: 1, wantFailed: 0},
 	}
 
 	for _, tt := range tests {

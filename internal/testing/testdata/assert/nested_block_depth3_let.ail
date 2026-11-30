@@ -1,0 +1,24 @@
+module nested_block_depth3_let
+
+-- #614, depth 3: a false check in a let-value block, inside a match-arm
+-- block, inside an if-arm block. The let's value is an int, so the block's
+-- value cannot carry a failure — the check has to stop the test.
+
+export pure func add_one(n: int) -> int {
+  n + 1
+}
+
+test "false check three blocks deep" {
+  if true then {
+    match Some(1) {
+      Some(n) => {
+        let k = {
+          add_one(n) == 99
+          n
+        }
+        k == 1
+      },
+      None => false
+    }
+  } else false
+}

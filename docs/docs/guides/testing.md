@@ -123,7 +123,7 @@ test "add_one" {
 }
 ```
 
-Bare checks and `assert` statements are numbered together (`check 1 failed` / `assertion 3 failed`). Non-final bare expressions must have type `bool` (bind setup values with `let`). Keep checks at the top level of the `test` block (`#614`).
+Bare checks and `assert` statements are numbered together (`check 1 failed` / `assertion 3 failed`). Non-final bare expressions must have type `bool` (bind setup values with `let`). The same holds inside a nested block at any depth (an `if` or `match` arm, a `let` value, a lambda body): every expression but the block's last is a check, and a false one stops the test with `test check failed: …` naming the check and its line.
 
 ### Inline Tests (`tests [...]`)
 

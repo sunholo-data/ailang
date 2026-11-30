@@ -1,0 +1,14 @@
+module nested_block_bare
+
+-- #614, depth 1: a block that is the whole body, its false check first.
+
+export pure func add_one(n: int) -> int {
+  n + 1
+}
+
+test "bare nested block fails on its false check" {
+  {
+    add_one(1) == 99
+    add_one(1) == 2
+  }
+}

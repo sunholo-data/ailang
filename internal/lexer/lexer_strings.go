@@ -159,6 +159,25 @@ func (l *Lexer) readInterpolationExpr() (src string, line, column int, ok bool) 
 	return "", line, column, false
 }
 
+// InterpolationHoleRoundTrips reports whether src, written between `${` and `}`
+// inside a string literal, is read back by readInterpolationExpr as exactly src.
+//
+// It exists for the formatter (internal/format/interp.go), which prints holes
+// in place and must not guess at this scanner's rules: the scanner copies a
+// nested string literal up to its first unescaped quote and counts every other
+// brace, so whether a rendered hole survives is a property of THIS function,
+// answered by running it.
+func InterpolationHoleRoundTrips(src string) bool {
+	in := src + "}"
+	l := New(in, "")
+	if l.input != in {
+		// Normalization would rewrite the text; it cannot be read back as written.
+		return false
+	}
+	got, _, _, ok := l.readInterpolationExpr()
+	return ok && got == src && l.ch == 0
+}
+
 // readCharLiteral reads a character literal. It returns the decoded literal and,
 // on a malformed escape, a non-empty error message (the caller emits ILLEGAL).
 func (l *Lexer) readCharLiteral() (string, string) {

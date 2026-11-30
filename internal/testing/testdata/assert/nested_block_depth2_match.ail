@@ -1,0 +1,21 @@
+module nested_block_depth2_match
+
+-- #614, depth 2: a false check in a match-arm block inside an if-arm block.
+-- The depth-1 check before it passes, so only the depth-2 one can fail it.
+
+export pure func add_one(n: int) -> int {
+  n + 1
+}
+
+test "false check two blocks deep" {
+  if true then {
+    add_one(1) == 2
+    match Some(1) {
+      Some(n) => {
+        add_one(n) == 99;
+        true
+      },
+      None => false
+    }
+  } else false
+}

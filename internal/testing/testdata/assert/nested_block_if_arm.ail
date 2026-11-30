@@ -1,0 +1,19 @@
+module nested_block_if_arm
+
+-- #614, depth 1: a false check discarded inside a block in an `if` arm.
+--
+-- #604 made every TOP-LEVEL bare expression of a named test body a check, but
+-- a nested block `{ a; b }` still evaluated `a` and threw it away, so this test
+-- PASSED VACUOUSLY. Every discarded expression in a nested block is now a
+-- check that stops the test when it is false.
+
+export pure func add_one(n: int) -> int {
+  n + 1
+}
+
+test "nested block in an if arm fails on its false check" {
+  if true then {
+    add_one(1) == 99
+    add_one(1) == 2
+  } else false
+}

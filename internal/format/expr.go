@@ -169,11 +169,10 @@ func (p *printer) funcCall(n *ast.FuncCall, parentPrec int) error {
 	// a left-associative concat_String chain with show()-wrapped holes
 	// (parser_literals.go:parseInterpolatedString), and NOTHING in the AST records
 	// that it was written as an interpolation. Re-sugar it for the same reason
-	// cons is re-sugared above — see interpolationString for why this is not
-	// cosmetic.
-	if s, ok := p.interpolationString(n); ok {
-		p.w.write(s)
-		return nil
+	// cons is re-sugared above. It is not cosmetic: the synthesized show() has
+	// no other source spelling (see interp.go, #2144).
+	if parts, ok := interpolationParts(n); ok {
+		return p.interpolation(parts)
 	}
 	return p.wrap(parentPrec, precCall, func() error {
 		// The callee binds at call precedence; a lower-precedence callee (e.g. a
