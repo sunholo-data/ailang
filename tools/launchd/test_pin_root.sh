@@ -578,27 +578,33 @@ run_fetch_arm() {
   : > "$T/fetch-count"
   PATH="$T/shimFetch:$PATH" PINLAB_FETCH_MODE="$1" PINLAB_FAIL_FIRST="$2" \
     AILANG_DRIVER_PIN_GATE_REFRESHED="$FETCH_TARGET" AILANG_DRIVER_FETCH_TIMEOUT=20 \
-    /bin/bash "$DRV" 2>&1
+    /bin/bash "$DRV"
 }
 fetch_calls() { wc -l < "$T/fetch-count" | tr -d '[:space:]'; }
 
-RETRY_A=$(run_fetch_arm lock 1)
+RETRY_A=$(run_fetch_arm lock 1 2> "$T/fetch-stderr")
 checkline "17a: recovered ref-lock race pins" "$RETRY_A" "STATUS=pinned"
 checkeq "17a: recovered race uses exactly two fetches" "$(fetch_calls)" "2"
-check "17a: successful retry is visible" "$RETRY_A" "driver pin fetch: git fetch origin succeeded after 2 attempts (ref-lock race)"
+check "17a: successful retry is visible on stderr" "$(cat "$T/fetch-stderr")" "driver pin fetch: git fetch origin succeeded after 2 attempts (ref-lock race)"
+checkno "17a: successful retry has no trace on stdout" "$RETRY_A" "driver pin fetch:"
 
 # Fail all allowed attempts and one extra so an excess-retry mutant terminates.
-RETRY_B=$(run_fetch_arm lock 3)
+RETRY_B=$(run_fetch_arm lock 3 2>&1)
 checkline "17b: persistent ref-lock race is STALE" "$RETRY_B" "STATUS=STALE"
 check "17b: reason names retry and lock error" "$RETRY_B" "NOTE=git fetch origin failed (rc=1) after 2 attempts (ref-lock race) in $T/clone: error: cannot lock ref"
 checkeq "17b: persistent race uses exactly two fetches" "$(fetch_calls)" "2"
 checkline "17b: driver still ran on the working tree" "$RETRY_B" "MARKER=STALE-CONTENT"
 
-RETRY_C=$(run_fetch_arm fatal 1)
+RETRY_C=$(run_fetch_arm fatal 1 2>&1)
 checkline "17c: non-lock failure is STALE" "$RETRY_C" "STATUS=STALE"
 checkeq "17c: original failure reason is retained" "$(printf '%s\n' "$RETRY_C" | sed -n '/^NOTE=/p')" "NOTE=git fetch origin failed (rc=128) in $T/clone: fatal: unable to access lab origin"
 checkeq "17c: non-lock failure uses exactly one fetch" "$(fetch_calls)" "1"
 checkno "17c: non-lock failure has no retry trace" "$RETRY_C" "driver pin fetch:"
+
+FIRST_FETCH=$(run_fetch_arm none 0 2>&1)
+checkline "17d: first-try fetch pins" "$FIRST_FETCH" "STATUS=pinned"
+checkeq "17d: first-try success uses exactly one fetch" "$(fetch_calls)" "1"
+checkno "17d: first-try success has no retry trace" "$FIRST_FETCH" "driver pin fetch:"
 
 echo ""
 echo "==== $PASS passed, $FAIL failed ===="
