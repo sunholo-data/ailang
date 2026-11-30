@@ -62,8 +62,9 @@ func TestRunProperty_SkipTaxonomyIsTotal(t *testing.T) {
 
 func TestRunContractProperties_SkipKinds(t *testing.T) {
 	src := `module skip_kinds
+import std/ai (AIError)
 
-export pure func unsupported(p: ImportedPoint) -> int
+export pure func unsupported(p: AIError) -> int
   requires { true }
   ensures { result > 0 }
 {

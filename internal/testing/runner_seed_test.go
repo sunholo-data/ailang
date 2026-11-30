@@ -213,8 +213,9 @@ func TestRunner_MasterSeedChangesEveryStream(t *testing.T) {
 // return: a no_generator property must still carry a non-zero Seed.
 func TestRunProperty_SeedSetEvenOnSkip(t *testing.T) {
 	src := `module skip_seed
+import std/ai (AIError)
 
-export pure func walk(t: ImportedTree) -> int
+export pure func walk(t: AIError) -> int
   ensures { result >= 0 }
 {
   0
