@@ -23,6 +23,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ENGINE = HERE.parent / "uci.sh"
+LOGO = HERE.parents[2] / "docs" / "static" / "img" / "ailang-logo.svg"
 MOVE = re.compile(r"^[a-h][1-8][a-h][1-8][qrbn]?$")
 TIMEOUT_S = 120
 
@@ -108,6 +109,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path in ("/", "/index.html"):
             self._reply(200, (HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
+        elif self.path == "/logo.svg":
+            self._reply(200, LOGO.read_bytes(), "image/svg+xml")
         else:
             self._reply(404, {"error": "not found"})
 
