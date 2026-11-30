@@ -64,4 +64,20 @@ bound.
 - Add the effects a function literal performs to its own annotation (`! {IO, e}`), or drop the
   annotation.
 
-**Measured blast radius:** DOWNSTREAM_PLACEHOLDER
+**Measured blast radius: zero programs.**
+
+- **In-repo:** `check` over every `.ail` file in `examples/`, `std/`, `benchmarks/` and `tests/` (769
+  files) gives the same outcome before and after.
+- **Downstream:** the gate (`make downstream-check TIER=release FETCH_DEPS=1`, baseline = origin/dev's
+  binary) is PASS with **0 newly failing** in every corpus:
+
+  | corpus | newly failing / files |
+  |---|---|
+  | ailang-examples | 0/589 |
+  | docparse | 0/47 |
+  | ailang-parse | 0/105 |
+  | email-parse | 0/62 |
+  | daneel | 0/95 |
+  | motoko-fork | 0/501 |
+  | ailang-packages | 0/624 |
+  | world (advisory) | 0/46 |
