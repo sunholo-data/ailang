@@ -2,8 +2,8 @@
   "sprint_id": "M-CHESS-ENGINE",
   "status": "completed",
   "created": "2026-11-27T08:31:25Z",
-  "design_doc": "design_docs/planned/v0_64_2/m-chess-engine.md",
-  "sprint_plan": "design_docs/planned/v0_64_2/sprint-plan-m-chess-engine.md",
+  "design_doc": "design_docs/implemented/v1_0_0/m-chess-engine.md",
+  "sprint_plan": "design_docs/implemented/v1_0_0/sprint-plan-m-chess-engine.md",
   "github_issues": [],
   "registry_reuse": [
     {

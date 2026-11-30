@@ -1,10 +1,10 @@
 # M-CHESS-ENGINE: a correct, deterministic chess engine in pure AILANG — perft-proven, replayable, honest about speed
 
-**Status**: Planned
-**Target**: v0.64.2
+**Status**: Implemented (2026-11-28, PR #2491; verified attended 2026-11-30)
+**Target**: v1.0.0 (planned as v0.64.2)
 **Priority**: P2 (showcase + VM forcing function; not roadmap-critical)
 **Estimated**: ~2 weeks of agent time (6 working days ×2 for honesty)
-**Dependencies**: None hard. **Coordination**: [m-persistent-collections](../v0_55_0/m-persistent-collections.md) (Phases 2–3 persistent Map/Array would make make/unmake cheaper — this engine is a motivating benchmark, not a blocker). See also the open-PR check in Verification Log V9.
+**Dependencies**: None hard. **Coordination**: [m-persistent-collections](../../planned/v0_55_0/m-persistent-collections.md) (Phases 2–3 persistent Map/Array would make make/unmake cheaper — this engine is a motivating benchmark, not a blocker). See also the open-PR check in Verification Log V9.
 
 **Origin**: Mark, 2026-11-27 — "Make a chess engine with AILANG?", citing
 [deedy/chess-chatarunga](https://github.com/deedy/chess-chatarunga) (zero-dependency Rust UCI engine, ~3,440
@@ -21,7 +21,7 @@ not tunable:
 - Chatarunga sustains ~1.17M nodes/sec (v0.61 search, depth-10 bench). A chess search node costs
   O(1,000) native ops even with magic bitboards.
 - The AILANG bytecode VM measures **~4× slower than CPython** on its own benchmark
-  ([M-VM-QUICK-WINS](../v0_55_0/m-vm-quick-wins.md): `foldl(+,0,map(*2,range(0,2M)))` → 0.18s VM vs
+  ([M-VM-QUICK-WINS](../../planned/v0_55_0/m-vm-quick-wins.md): `foldl(+,0,map(*2,range(0,2M)))` → 0.18s VM vs
   0.04s CPython), and this session's own chess-shaped probe measured **~0.3–0.5M primitive steps/sec
   on the VM** (~0.06–0.1M on the tree-walking evaluator) — V6 below.
 - So an AILANG search node costs O(10⁴) primitive steps → **~10² nodes/sec**, i.e. ~10⁴× fewer nodes/sec
@@ -40,7 +40,7 @@ What AILANG has that Chatarunga does not — and what makes this project worth d
    popcount bounds are Z3-provable (`ailang verify`) — "mathematically proven board logic" is a
    claim no Rust engine can make cheaply.
 4. **The engine is the VM's forcing function**: perft nps is the crispest end-to-end KPI for VM work
-   on real nested recursion (this echoes [m-game-engine-effects](../v1_1_0/m-game-engine-effects.md)'s
+   on real nested recursion (this echoes [m-game-engine-effects](../../planned/v1_1_0/m-game-engine-effects.md)'s
    "game as the VM's flagship consumer" posture, for a game that needs no host effects).
 
 So: **v1 targets a legal, perft-proven, material+PST, fixed-depth-2–3 engine with a human CLI.**
@@ -90,17 +90,17 @@ fixed depth from a CLI.
 | Fixed-depth deterministic search (no Clock, no time management in v1) | Preserves A1/A2 purity of the core; time management would make bestmove timing-dependent and unreplayable | agent | design | med |
 | Human CLI first (`readLineOpt` loop, algebraic-ish moves); UCI subset is a stretch phase | UCI's time controls are worthless at ~10² nps; a human can wait 30s at depth 3 | agent | design | med |
 | Ship as `examples/chess/` multi-module project, pure AILANG only (no Go, no host effects) | Precedent: multi-module examples exist; keeps A12 clean; the game-engine doc's host-effect lane is explicitly NOT needed here | agent | design | low |
-| Gate the project on `--strict-bytecode` (Makefile-style check in the example's README commands) | Silent evaluator fallback would 5× degrade nps invisibly ([M-VM-COVERAGE](../v0_55_0/m-vm-coverage-letrec-prelude-bridge.md) SILENT_FALLBACK) | agent | compile | med |
+| Gate the project on `--strict-bytecode` (Makefile-style check in the example's README commands) | Silent evaluator fallback would 5× degrade nps invisibly ([M-VM-COVERAGE](../../planned/v0_55_0/m-vm-coverage-letrec-prelude-bridge.md) SILENT_FALLBACK) | agent | compile | med |
 
 ### Design Freeze
 
 Before implementation begins, these must be resolved:
 
-- [ ] **Representation approved**: bitboards-in-record with classical ray attacks, hex constants written
+- [x] **Representation approved**: bitboards-in-record with classical ray attacks, hex constants written
   **without** `_` separators (V2), unsigned south-shifts via `shiftRightLogical` (V1). If the
   implementer finds a mailbox-primary design cheaper under measured timing, they must record the
   measurement in the implementation notes before switching — not silently.
-- [ ] **Scope confirmed as correctness-first** (no Elo chasing). This doc already fixes it; it is on
+- [x] **Scope confirmed as correctness-first** (no Elo chasing). This doc already fixes it; it is on
   the freeze list because it is the decision a downstream agent will most want to "improve" into a
   doomed one.
 
@@ -144,34 +144,34 @@ function of `(position, depth)`.
   loops (tail-recursive, verified pattern V4/V6 probe).
 - Ray attacks: precompute the 8 direction deltas and file-edge masks as top-level pure constants;
   shifts/`&` only. No magic multiplication (int `*` overflow traps pending
-  [m-int-overflow-trap-and-bigint](../v0_55_0/m-int-overflow-trap-and-bigint.md)).
+  [m-int-overflow-trap-and-bigint](../../planned/v0_55_0/m-int-overflow-trap-and-bigint.md)).
 - Non-tail recursion stays ≤ ~30 frames (search depth + quiescence ~10); the 10,000-frame default cap
   (docs/LIMITATIONS.md, V8) is nowhere near load-bearing.
 
 ### Implementation Plan
 
 **Phase 1: Board + FEN core** (~1 day)
-- [ ] `board.ail`: Position record, square math, popcount/bitScan, display (ASCII board).
-- [ ] `fen.ail`: parse/build round-trip; inline `tests` on startpos/Kiwipete.
-- [ ] Contracts on pure helpers; `ailang verify` green or explicitly inconclusive-and-noted.
-- [ ] `ailang check`, `ailang test`, `--strict-bytecode` all clean.
+- [x] `board.ail`: Position record, square math, popcount/bitScan, display (ASCII board).
+- [x] `fen.ail`: parse/build round-trip; inline `tests` on startpos/Kiwipete.
+- [x] Contracts on pure helpers; `ailang verify` green or explicitly inconclusive-and-noted.
+- [x] `ailang check`, `ailang test`, `--strict-bytecode` all clean.
 
 **Phase 2: Move generation, perft-proven** (~2 days)
-- [ ] Pseudo-legal generation per class + castling/EP; legality filter.
-- [ ] `perft.ail` + fixed battery: startpos 1–4, Kiwipete 1–2, Positions 3/4/5 depth 1–2.
-- [ ] Gate: every perft count exact. **If perft(4) disagrees, the phase is not done.**
+- [x] Pseudo-legal generation per class + castling/EP; legality filter.
+- [x] `perft.ail` + fixed battery: startpos 1–4, Kiwipete 1–2, Positions 3/4/5 depth 1–2.
+- [x] Gate: every perft count exact. **If perft(4) disagrees, the phase is not done.**
 
 **Phase 3: Search + eval + CLI** (~2 days)
-- [ ] `search.ail`: negamax αβ + quiescence + PST; deterministic ordering; PV extraction.
-- [ ] `cli.ail`: readLineOpt loop, commands above; `go <depth>` never returns a move outside its own
+- [x] `search.ail`: negamax αβ + quiescence + PST; deterministic ordering; PV extraction.
+- [x] `cli.ail`: readLineOpt loop, commands above; `go <depth>` never returns a move outside its own
   legal list.
-- [ ] Replay check: two runs of the same transcript produce byte-identical output (evaluator and VM).
+- [x] Replay check: two runs of the same transcript produce byte-identical output (evaluator and VM).
 
 **Phase 4: Package the showcase + record the numbers** (~1 day)
-- [ ] `examples/chess/README.md`: what it is, what it is *not* (Reality check above), how to run.
-- [ ] Timing table recorded: perft(3)/(4) nps on evaluator vs `--bytecode`, in the README and in this
+- [x] `examples/chess/README.md`: what it is, what it is *not* (Reality check above), how to run.
+- [x] Timing table recorded: perft(3)/(4) nps on evaluator vs `--bytecode`, in the README and in this
   doc's implementation record.
-- [ ] Optional stretch: UCI subset (`uci`/`isready`/`position fen`/`go depth N`/`quit`, fixed depth
+- [ ] Optional stretch (not done): UCI subset (`uci`/`isready`/`position fen`/`go depth N`/`quit`, fixed depth
   only — no `go movetime`; declare `Go` unsupported loudly).
 
 ### Files to Modify/Create
@@ -225,14 +225,14 @@ perft 3
 
 ## Success Criteria
 
-- [ ] perft(startpos,1..3) = 20 / 400 / 8,902 (CI gate); perft(startpos,4) = 197,281 (recorded run)
-- [ ] Kiwipete perft(1)=48, perft(2)=2,039; Position 3: 14/264; Position 4: 6; Position 5: 44
-- [ ] Engine move ⊆ engine's own legal-move list for every `go` (asserted in tests)
-- [ ] Determinism: identical transcript → byte-identical output, on evaluator AND VM
-- [ ] `ailang check` + `ailang test` green; `--strict-bytecode` run clean for all modules
-- [ ] `ailang verify` green on contract-bearing pure helpers (inconclusive contracts explicitly listed, not hidden)
-- [ ] README with reality-check framing + evaluator/VM timing table
-- [ ] No Go files, no compiler changes, no new effects (diff auditable)
+- [x] perft(startpos,1..3) = 20 / 400 / 8,902 (CI gate); perft(startpos,4) = 197,281 (recorded run)
+- [x] Kiwipete perft(1)=48, perft(2)=2,039; Position 3: 14/191; Position 4: 6/264; Position 5: 44/1,486
+- [x] Engine move ⊆ engine's own legal-move list for every `go` (asserted in tests)
+- [x] Determinism: identical transcript → byte-identical output, on evaluator AND VM
+- [x] `ailang check` + `ailang test` green; `--strict-bytecode` run clean for all modules
+- [x] `ailang verify` green on contract-bearing pure helpers (inconclusive contracts explicitly listed, not hidden)
+- [x] README with reality-check framing + evaluator/VM timing table
+- [x] No Go files, no compiler changes, no new effects (diff auditable)
 
 ## Testing Strategy
 
@@ -295,22 +295,22 @@ the *count* must still be exact.
 
 ## Related Documents
 
-- [m-game-engine-effects](../v1_1_0/m-game-engine-effects.md) — the OTHER game lane: host-effect
+- [m-game-engine-effects](../../planned/v1_1_0/m-game-engine-effects.md) — the OTHER game lane: host-effect
   substrate (Render/Input/Clock, Godot host, Stapledon's Voyage). **Distinct**: that doc outsources
   frame-critical substrate to the host and keeps AILANG as orchestration; this doc is pure logic with
   no host at all. A future chess GUI would ride its effects, not this engine's code.
-- [m-persistent-collections](../v0_55_0/m-persistent-collections.md) — Phases 2–3 (persistent
+- [m-persistent-collections](../../planned/v0_55_0/m-persistent-collections.md) — Phases 2–3 (persistent
   Map/Array) would change make/unmake economics; this engine is a motivating benchmark and first
   consumer for that work.
-- [m-vm-quick-wins](../v0_55_0/m-vm-quick-wins.md), [m-vm-coverage-letrec-prelude-bridge](../v0_55_0/m-vm-coverage-letrec-prelude-bridge.md) — the VM speed/coverage context this design depends on (V6, V8).
-- [m-int-overflow-trap-and-bigint](../v0_55_0/m-int-overflow-trap-and-bigint.md) — why magic bitboards are off the table.
+- [m-vm-quick-wins](../../planned/v0_55_0/m-vm-quick-wins.md), [m-vm-coverage-letrec-prelude-bridge](../../planned/v0_55_0/m-vm-coverage-letrec-prelude-bridge.md) — the VM speed/coverage context this design depends on (V6, V8).
+- [m-int-overflow-trap-and-bigint](../../planned/v0_55_0/m-int-overflow-trap-and-bigint.md) — why magic bitboards are off the table.
 - [deedy/chess-chatarunga](https://github.com/deedy/chess-chatarunga) — the inspiring artifact, and
   the measuring stick this doc explicitly declines to be graded by.
 
 ## References
 
 - [Design Axioms](/docs/references/axioms)
-- [docs/LIMITATIONS.md](../../docs/LIMITATIONS.md) — recursion-frame cap, VM posture (V8)
+- [docs/LIMITATIONS.md](../../../docs/LIMITATIONS.md) — recursion-frame cap, VM posture (V8)
 - `ailang prompt` (v0.16.20 teaching surface) — operators table, Cost Model, `readLineOpt` pattern
 
 ## Axiom Compliance
@@ -354,7 +354,7 @@ irrelevant for temp probes). Transcripts summarized per row.
 | V6 | Multi-arm `match` with multi-statement record-update bodies needs `{ }` braces | V5's first draft (unbraced arm body) → `PAR_UNEXPECTED_TOKEN`; braced version compiles | **Confirmed** |
 | V7 | UCI/CLI stdin loop primitive: `readLineOpt() -> Option[string]` match-loop compiles and returns `None` at EOF | `ailang run` on the tbl probe with `</dev/null` → prints `eof` | **Confirmed** |
 | V8 | Non-tail recursion default cap is 10,000 frames (~5 KB each); tail recursion is the escape | `docs/LIMITATIONS.md` line 17 (RT_REC_003) | **Confirmed** (citation) — search depth ≤ ~30 frames is nowhere near the cap |
-| V9 | No existing or queued doc covers a chess engine; the open-PR set (as of 2026-11-27) doesn't either | create-script neural+SimHash search ("chess engine": top hits 0.90–1.00 are irrelevant — obs toolcalls, trace bridge, IFC sprint plan); read of [m-game-engine-effects](../v1_1_0/m-game-engine-effects.md); scan of the 37 listed open PRs (#2478…#2115) | **Confirmed** — duplicate gate passes (< 0.45 on-topic). Distinction from m-game-engine-effects recorded in Related Documents |
+| V9 | No existing or queued doc covers a chess engine; the open-PR set (as of 2026-11-27) doesn't either | create-script neural+SimHash search ("chess engine": top hits 0.90–1.00 are irrelevant — obs toolcalls, trace bridge, IFC sprint plan); read of [m-game-engine-effects](../../planned/v1_1_0/m-game-engine-effects.md); scan of the 37 listed open PRs (#2478…#2115) | **Confirmed** — duplicate gate passes (< 0.45 on-topic). Distinction from m-game-engine-effects recorded in Related Documents |
 | V10 | `ailang verify` currently errors on foldl with anonymous-record accumulators (open PR #2468, Z3 !) | Open-PR list entry for coordinator/task-80434e07 ("v0.61.1 Z3 ! ERROR on foldl with anonymous record accumulator") | **Confirmed** (cited, not re-measured) — Risk row: use named types, keep anonymous records away from contract-bearing folds |
 | V11 | `--strict-bytecode` flag exists and the probes run under it; silent fallback is the failure mode it prevents | `ailang run --help` (flags) + M-VM-COVERAGE doc; probes ran under `--bytecode` | **Confirmed** — strict run is a phase gate |
 | V12 | `ailang prompt` operator/cost-model claims used in this doc (no `\|` operator; `>>` arithmetic; Cost Model table; `readLineOpt` semantics) are live in the installed binary | `ailang prompt` output, cross-checked against probe behavior | **Confirmed** — no divergence found between prompt claims and live checks |

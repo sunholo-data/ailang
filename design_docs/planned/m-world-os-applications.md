@@ -308,7 +308,7 @@ Auto-search on "world os applications" returned no doc above the noise threshold
 - [m-cog-runtime](../implemented/v0_21_0/m-cog-runtime.md) — DOM/Msg/Cog/Trace effects + event-log replay (archetype A3 substrate)
 - [m-a2ui-v1-platform-adoption](m-a2ui-v1-platform-adoption.md) — D2's dependency: A2UI v1.0 migration for the platform + `sunholo/a2ui`
 - [m-game-engine-effects](v1_1_0/m-game-engine-effects.md) — reality-checked architecture of stapledons-godot (archetype A4 seed)
-- [m-chess-engine](v0_64_2/m-chess-engine.md) — a pending AILANG-native application; candidate seed
+- [m-chess-engine](../implemented/v1_0_0/m-chess-engine.md) — an implemented AILANG-native application (examples/chess); candidate seed
 - [m-connector-channels-marketplaces](m-connector-channels-marketplaces.md) — AILANG Parse + executor as live MCP services; distribution reach
 - [m-mcp-exact-tool-surface-lane-b](../implemented/v1_0_0/m-mcp-exact-tool-surface-lane-b.md) — the caller-supplied-descriptor ask that D1 generalises
 - [m-task-status-truth](m-task-status-truth.md) — typed task status feeding the Phase 1 contract
