@@ -1,6 +1,7 @@
 package smt
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -160,7 +161,7 @@ func resolveCalleesFromRoots(funcName string, roots []core.CoreExpr, prog *core.
 		if mode == encodeBV64 {
 			for _, p := range params {
 				if carriesInt(p.Type, false) {
-					return nil, bv64ScalarOnly()
+					return nil, errBV64ScalarOnly
 				}
 			}
 		}
@@ -247,6 +248,9 @@ func resolveCalleesFromRoots(funcName string, roots []core.CoreExpr, prog *core.
 			if activeADTContext != nil {
 				activeADTContext.ti = previousTI
 			}
+			if errors.Is(uerr, errBV64ScalarOnly) {
+				return nil, uerr
+			}
 			if uerr != nil {
 				defs = appendSpecOrOpaque(defs, calleeName, meta, params, fallbackReturnSort, failureReason(uerr))
 				continue // as for any callee body we cannot encode
@@ -276,6 +280,9 @@ func resolveCalleesFromRoots(funcName string, roots []core.CoreExpr, prog *core.
 		})
 		if activeADTContext != nil {
 			activeADTContext.ti = previousTI
+		}
+		if errors.Is(err, errBV64ScalarOnly) {
+			return nil, err
 		}
 		if err != nil {
 			// A callee we cannot encode is called opaquely when its signature

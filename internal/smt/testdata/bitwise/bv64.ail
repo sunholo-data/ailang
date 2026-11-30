@@ -1,6 +1,6 @@
 module internal/smt/testdata/bitwise/bv64
 
-import std/math (shiftRightLogical)
+import std/math (bitwiseOr, shiftRightLogical)
 export func signBit(sq: int) -> int ! {}
 requires { sq >= 0 && sq < 64 }
 ensures { result > 0 }
@@ -50,7 +50,8 @@ export func machineEdge(a: int, d: int) -> bool ! {}
 requires { a == 0x8000000000000000 && d == -1 }
 ensures { result }
 = (a ^ 0) / d == a && (a % d) == 0 &&
-  a >> 64 == -1 && 1 << 65 == 0 && shiftRightLogical(a, 64) == 0
+  a >> 64 == -1 && 1 << 65 == 0 && shiftRightLogical(a, 64) == 0 &&
+  bitwiseOr(a, 1) == (a ^ 1) && (~a & a) == 0
 
 export func clearLowestWeak(b: int) -> int ! {}
 requires { b != 0 }

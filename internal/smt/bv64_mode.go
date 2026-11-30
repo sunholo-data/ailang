@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/sunholo-data/ailang/internal/core"
+	"github.com/sunholo-data/ailang/internal/verification"
 )
 
 type intEncodingMode uint8
@@ -80,9 +81,7 @@ func applicableRejections(rejections []SMTRejectionReason, recursiveDepth int, t
 	})
 }
 
-func bv64ScalarOnly() error {
-	return fmt.Errorf("%w: bitwise operator in a goal with int-carrying datatypes (BV64 mode is scalar-only)", ErrUnsupportedConstruct)
-}
+var errBV64ScalarOnly = fmt.Errorf("%w: bitwise operator in a goal with int-carrying datatypes (BV64 mode is scalar-only)", ErrUnsupportedConstruct)
 
 func (mode intEncodingMode) scalarSort(sort string) (string, error) {
 	if mode != encodeBV64 {
@@ -92,7 +91,11 @@ func (mode intEncodingMode) scalarSort(sort string) (string, error) {
 		return bv64Sort, nil
 	}
 	if slices.Contains(sortSymbols(sort), "Int") {
-		return "", bv64ScalarOnly()
+		return "", errBV64ScalarOnly
 	}
 	return sort, nil
+}
+
+func (enc *EncodeResult) isBV64Timeout(result VerifyResult) bool {
+	return enc.intEncoding == encodeBV64 && result.ReasonCode == verification.SolverTimeout
 }

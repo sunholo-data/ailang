@@ -561,7 +561,7 @@ func Verify(coreProg *core.Program, surfaceAST *ast.File, modules map[string]Ver
 			vr = uninterpretedInconclusive(vr, funcName, encResult.Uninterpreted, solveResult, opts.Verbose)
 		}
 		if vr.Status == "unknown" && len(encResult.Uninterpreted) > 0 &&
-			!(encResult.intEncoding == encodeBV64 && vr.ReasonCode == verification.SolverTimeout) {
+			!encResult.isBV64Timeout(vr) {
 			vr = uninterpretedUndecided(vr, encResult.Uninterpreted)
 		}
 		if vr.Status == "verified" && len(encResult.Obligations) > 0 {
@@ -570,7 +570,7 @@ func Verify(coreProg *core.Program, surfaceAST *ast.File, modules map[string]Ver
 		vr = boundedObligationsCaveat(vr, encResult.UncheckedObligations)
 		vr = opaqueHelpersCaveat(vr, encResult.OpaqueHelpers)
 		vr = floatCaveat(vr, encResult.SMTLib)
-		if vr.Status == "unknown" {
+		if vr.Status == "unknown" && !encResult.isBV64Timeout(vr) {
 			vr = unrolledUndecided(vr, encResult.UnrolledCallees, encResult.HOFBoundedDepth > 0)
 		}
 		if vr.Status == "inconclusive" && opts.Replay != nil {

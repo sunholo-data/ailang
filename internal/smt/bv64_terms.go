@@ -40,19 +40,19 @@ func checkBV64Datatypes(adts map[string][]ADTVariant, opts EncodeFunctionOpts) e
 		for _, v := range variants {
 			for _, f := range v.Fields {
 				if slices.Contains(sortSymbols(f.Sort), "Int") {
-					return bv64ScalarOnly()
+					return errBV64ScalarOnly
 				}
 			}
 		}
 	}
 	for _, record := range opts.RecordTypeAliases {
 		if carriesInt(record, false) {
-			return bv64ScalarOnly()
+			return errBV64ScalarOnly
 		}
 	}
 	for _, decl := range opts.ExtraDeclarations {
 		if datatypeSortReferences(datatypeBodyOfDecl(decl))["Int"] {
-			return bv64ScalarOnly()
+			return errBV64ScalarOnly
 		}
 	}
 	return nil
@@ -98,7 +98,7 @@ func carriesInt(t types.Type, nested bool) bool {
 
 func checkBV64Expression(expr core.CoreExpr) error {
 	if typ, ok := activeADTContext.ti.GetForExpr(expr); ok && carriesInt(typ, false) {
-		return bv64ScalarOnly()
+		return errBV64ScalarOnly
 	}
 	return nil
 }

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sunholo-data/ailang/internal/ast"
 	"github.com/sunholo-data/ailang/internal/core"
 )
 
@@ -77,5 +78,24 @@ func TestBV64OverflowPredicateEquivalence(t *testing.T) {
 				t.Fatalf("%s predicate disagrees or was undecided: %+v (%v)", tc.overflow, result, err)
 			}
 		})
+	}
+}
+
+func TestBV64SignedWitness(t *testing.T) {
+	for _, text := range []string{"#x8000000000000000", "#b1" + strings.Repeat("0", 63), "(_ bv9223372036854775808 64)"} {
+		term, err := ParseSExprs(text)
+		if err != nil || len(term) != 1 {
+			t.Fatalf("parse %q: %v", text, err)
+		}
+		model := []ModelBinding{{Name: ParamRenamePrefix + "x", Sort: bv64Sort, Value: text, Term: term[0]}}
+		args, err := witnessArgs([]FunctionParam{{Name: "x"}}, model, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		const minInt64 int64 = -1 << 63
+		literal, ok := args[0].Literal.(*ast.Literal)
+		if !ok || literal.Kind != ast.IntLit || literal.Value != minInt64 {
+			t.Errorf("witness %q did not decode as the minimum signed int: %+v", text, args[0])
+		}
 	}
 }

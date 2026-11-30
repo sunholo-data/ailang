@@ -96,7 +96,7 @@ func encodeStringExtra(name string, args []core.CoreExpr) (string, bool, error) 
 		return fmt.Sprintf("(str.at %s %s)", a[0], ailangIntToSMTInt(a[1])), true, nil
 	case strToInt:
 		if currentIntEncoding() == encodeBV64 {
-			return "", true, bv64ScalarOnly()
+			return "", true, errBV64ScalarOnly
 		}
 	case strRepeat:
 		a[1] = ailangIntToSMTInt(a[1])

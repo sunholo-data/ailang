@@ -35,7 +35,7 @@ func NewSMTContext() *SMTContext {
 func MapType(t types.Type) (string, error) {
 	mode := currentIntEncoding()
 	if mode == encodeBV64 && carriesInt(t, false) {
-		return "", bv64ScalarOnly()
+		return "", errBV64ScalarOnly
 	}
 	sort, err := mapType(t)
 	if err != nil {
