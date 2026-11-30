@@ -1,6 +1,6 @@
 {
   "sprint_id": "M-COUNTING-HOUSE-DISCIPLINE",
-  "status": "in_progress",
+  "status": "paused",
   "created": "2026-11-30T20:41:40Z",
   "design_doc": "design_docs/planned/v1_1_0/m-counting-house-discipline.md",
   "sprint_plan": "design_docs/planned/v1_1_0/sprint-plan-m-counting-house-discipline.md",
@@ -158,7 +158,7 @@
       "passes": null,
       "started": null,
       "completed": null,
-      "notes": null
+      "notes": "DISCOVERY at pause (not started): OpenPR and enable-auto-merge run in the CLOUD WRAPPER (cmd/ailang/coordinator_cloud_github.go: openCascadePullRequest:35, maybeEnableAutoMerge:117, branchIsAutoMergeable:147), a separate process with no task ledger; MergePR also runs in cmd/ailang/coordinator_prs.go:168,253 (gh.MergePR). DecidePR (internal/coordinator/pr_reconcile.go:69) and lookupSettledPRREST (daemon_landed_cards.go:176) are the eligibility facts to move. First task on resume: decide the wrapper->coordinator boundary \u2014 either the wrapper files intents and returns their records in the completion payload (coordinator merges them into the ledger at finalisation), or the wrapper only pushes and the coordinator files OpenPR itself. The second makes the coordinator the single orchestrator (design doc W1 intent) but moves PR creation out of the job; check the cloud completion path (task_finalize_cloud_strategy.go) before choosing."
     },
     {
       "id": "M5_CHILD_READONLY",
@@ -300,5 +300,10 @@
     }
   ],
   "human_decision_gates": [],
-  "rulings": "D1-D8 all ruled (see sprint plan). No open decisions."
+  "rulings": "D1-D8 all ruled (see sprint plan). No open decisions.",
+  "last_session": {
+    "at": "2026-11-30T21:18:27+00:00",
+    "resume_at": "M4_PR_INTENTS",
+    "note": "M1-M3 done on dev (9b7a1439f, 00ff8a1b5, 1f782babe, e6e4a5208). Resume with session_start.sh."
+  }
 }
