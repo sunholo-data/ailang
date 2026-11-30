@@ -46,8 +46,8 @@ Estimated changed lines including tests **145**. Dependencies **P0_PERF, P0_VERI
 
 Add the seven stmt kinds in `internal/gen/stmt/stmt.go`. Route saturated unary/binary applications at `internal/gen/lower/expr.go:255` by builtin identity before the generic fallback. Put the routing table in `internal/gen/lower/bitwise.go`. Append bytecode opcodes with stable existing IDs, wire compiler emission, names, disassembly operands and image validation. W5 is open on the source pin: include `mod_Int → stmt.OpMod → bytecode.OpMod` in this route, rechecking at execution head to avoid duplicating a landed W5. Preserve generic handling of other call shapes.
 
-- TST-BITOP-01 and TST-BITOP-03 inspect compiler output for opcode routing from syntax and explicit builtin references.
-- If W5 is open, disassembly shows MOD for integer % and evaluator/VM results and modulo-by-zero error metadata agree.
+- [x] TST-BITOP-01 and TST-BITOP-03 inspect compiler output for opcode routing from syntax and explicit builtin references.
+- [x] If W5 is open, disassembly shows MOD for integer % and evaluator/VM results and modulo-by-zero error metadata agree.
 
 ### P1_RUNTIME · Phase 1 — Implement VM execution and std/math OR
 
@@ -55,8 +55,8 @@ Estimated changed lines including tests **160**. Dependencies **P1_LOWER**.
 
 Implement inline integer execution, with supporting logic in `internal/vm/vm_bitwise.go` and compact dispatch in `vm.go`. Reuse the runtime shift error shape and preserve Go semantics for wide counts. Call the existing OR builtin from `std/math.ail` and freeze-check its interface. Add parity cases in `vm_bitwise_test.go` and use existing examples and stdlib doc-tests.
 
-- TST-BITOP-02 matches results or the RT_SHIFT message, reason and amount across evaluator and strict VM for all seven operators, MIN/MAX/-1 and counts 0/1/63/64/65/-1.
-- TST-BITOP-04 disassembles std/math.bitwiseOr to one BOR and passes its doc-tests; make freeze-stdlib reports no interface drift.
+- [x] TST-BITOP-02 matches results or the RT_SHIFT message, reason and amount across evaluator and strict VM for all seven operators, MIN/MAX/-1 and counts 0/1/63/64/65/-1.
+- [x] TST-BITOP-04 disassembles std/math.bitwiseOr to one BOR and passes its doc-tests; make freeze-stdlib reports no interface drift.
 
 ### P1_PARITY · Phase 1 — Measure opcode cost and bank parity results
 

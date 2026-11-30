@@ -352,3 +352,29 @@ This touches `internal/gen/lower`, `internal/bytecode`, `internal/vm` and `inter
 - **BV64 for `int` inside ADTs, records and lists.** This needs BV-sorted datatype declarations; size it from Phase 2's skip count.
 - **Differential search checks for the chess engine.** Fast search must equal plain minimax on a position corpus at depth ≤ 3, for every value-preserving change (move ordering, iterative deepening, a transposition table). Determinism makes this exact. It is the "verification" that prunes wrong search optimisations, and belongs in the chess search amendment.
 - **Bitwise opcodes in a future WASM VM build**, if the browser build ever links the VM.
+
+## Implementation Report
+
+The implementation branch uses the approved source pin, `17ff1d521`. The VM lowers saturated, resolved integer builtin calls to seven new opcodes with existing bytecode IDs preserved. W5 was open, so integer modulo now also lowers to `MOD`. Generic modulo retains float remainder semantics. The VM and evaluator share the typed `RT_SHIFT` error and its full-width amount.
+
+The verifier selects BV64 only when an existing body or contract encoding blocker identifies one of the seven operations. Arithmetic-only callers of a bitwise helper retain their Int encoding. Callees inside a BV64 goal use the same scalar integer sort as their caller. The verifier reports negative shift obligations and preserves the selected overflow policy. Division and remainder use signed BV operators for nonzero divisors. To preserve the unguarded verdict in TST-BITOP-15, a possible zero divisor uses an uninterpreted result and any model that depends on it is subject to witness replay. The published total `bvsdiv` zero value alone would prove the unguarded example, contrary to its specified verdict.
+
+The source-built prompt is v0.16.21. The sprint updates that mutable prompt and its embedded and website copies. The scalar-only limitation probe replaces the old blanket bitwise skip probe.
+
+### Acceptance checks
+
+| Test | Command or evidence |
+| --- | --- |
+| TST-BITOP-01 | `go test ./internal/vm -run TestCompileBitwiseOperatorOpcodes -count=1` |
+| TST-BITOP-02 | `go test ./internal/vm -run TestBitwiseStrictEngineParity -count=1` |
+| TST-BITOP-03 | `go test ./internal/vm -run TestCompileExplicitBitwiseBuiltinOpcode -count=1` |
+| TST-BITOP-04 | `go test ./internal/vm -run TestCompileStdMathBitwiseOrOpcode -count=1`, `bin/ailang test --seed 0 std/math.ail`, and `make verify-stdlib` |
+| TST-BITOP-05, 06, 07, 12–17 | `go test ./internal/smt -run TestBV64 -count=1 -v` |
+| TST-BITOP-08 | `tools/verify-gap-map` corpus snapshots and the raw-report comparison in `.ailang/state/perf/m-first-class-bitwise-ops/`. The board controls are recorded separately under the int64 overflow policy. |
+| TST-BITOP-09, 11 | `.ailang/state/perf/m-first-class-bitwise-ops/parity.sh check bin/ailang .` |
+| TST-BITOP-10 | `bench/vm_chess_perft/run.sh bin/ailang` |
+| W5 | `go test ./internal/vm -run TestModuloOpcode -count=1` |
+
+### Pinned verifier baseline
+
+Z3 4.8.12 checked 55 files in the examples and stdlib corpora. The 155 contracted results included 130 verified goals, 15 counterexamples, one bounded inconclusive result, three unknowns, one solver error, three skips, and two missing-postcondition skips. Of 145 decided goals, zero resolved an opaque or contract-only helper whose named rejection was a bitwise builtin. The separately measured positive control produced `c → bit` with `shiftLeft_Int` as the opaque rejection and verified in Int. Baseline reports and the resolver diagnostic are banked under `.ailang/state/perf/m-first-class-bitwise-ops/verify-baseline/`.

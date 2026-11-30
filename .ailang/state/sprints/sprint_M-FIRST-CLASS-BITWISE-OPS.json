@@ -111,10 +111,10 @@
         "TST-BITOP-01 and TST-BITOP-03 inspect compiler output for opcode routing from syntax and explicit builtin references.",
         "If W5 is open, disassembly shows MOD for integer % and evaluator/VM results and modulo-by-zero error metadata agree."
       ],
-      "passes": null,
+      "passes": true,
       "started": "2026-11-30T18:27:27Z",
-      "completed": null,
-      "notes": null
+      "completed": "2026-11-30T18:34:39Z",
+      "notes": "TST-BITOP-01/03 and W5 passed. Appended stable opcode IDs and preserved generic float modulo. Implemented in 9d5a2dc3."
     },
     {
       "id": "P1_RUNTIME",
@@ -127,10 +127,10 @@
         "TST-BITOP-02 matches results or the RT_SHIFT message, reason and amount across evaluator and strict VM for all seven operators, MIN/MAX/-1 and counts 0/1/63/64/65/-1.",
         "TST-BITOP-04 disassembles std/math.bitwiseOr to one BOR and passes its doc-tests; make freeze-stdlib reports no interface drift."
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-11-30T18:34:39Z",
+      "completed": "2026-11-30T18:34:39Z",
+      "notes": "TST-BITOP-02/04 passed, including a 20-run VM/builtin test repetition. BOR disassembly, all nine OR/shift cases, exact 49-interface freeze and zero golden diff verified. Broader focused package checks are tracked at integration."
     },
     {
       "id": "P1_PARITY",
