@@ -1,8 +1,8 @@
 # Triage mission dashboard — 2026-11-30
 
-- Level 1. Iteration 66. Queue-change cadence, checked every 12 hours. Release `v1.0.0-rc.1`.
-- 11 pending cards, 7 open PRs, 83 open issues. Thirteen groups selected, including eight cards without a matching open PR in this repository. One separate orphaned approval record.
-- [CI passed on eb013cc8f](https://github.com/sunholo-data/ailang/actions/runs/46372080027). [SonarCloud reported 26.2% new-code coverage against 80%](https://github.com/sunholo-data/ailang/runs/141697825250). The agy keychain code accounts for 24 of 31 uncovered lines. Fleet intake `inbox_1796025413002_38c698ed`.
-- Two OpenAI GPT-6 Luna verifiers and independent MiniMax judged 13 queue groups. Twelve concurrences and one dissent. 35/35 comparable 14-day shadow outcomes agreed. Metered spend $0.
-- [#2500 unsigned attestation](https://github.com/sunholo-data/ailang/pull/2500#issuecomment-7272370535). Chess PR #2491 held for a design-criteria correction. #2097 requires separate execution authorization. D-TRIAGE-82 and D-TRIAGE-84 remain open.
-- [#2493 head-check evidence](https://github.com/sunholo-data/ailang/pull/2493#issuecomment-7272307457). [Bookkeeping digest](https://github.com/sunholo-data/ailang/issues/2505#issuecomment-7272364389). [Record PR #2499](https://github.com/sunholo-data/ailang/pull/2499) awaits operator review.
+- Level 1. Iteration 67. Queue-change cadence, checked every 12 hours. Release v1.0.0-rc.1.
+- Initial snapshot: 9 PRs, 102 issues, one pending card and one separate orphan. Selected 25 changed groups and refreshed one previously red PR. Zero held-actionable or seven-day-stale selections and 70 other eligible groups skipped. The supplemental snapshot reviewed six newly arrived groups and refreshed #2536 after its head changed. The resulting design PR #2554 arrived after that snapshot.
+- macOS Build and Release failed at the nested cleanup assertion. Design-only recurrence intake inbox_1796070289162_70982679. [Run](https://github.com/sunholo-data/ailang/actions/runs/46496748241/job/142123582789)
+- 36 independent MiniMax case results from OpenAI GPT-6 Luna verification. 19/19 comparable 14-day shadow outcomes agreed.
+- D-TRIAGE-84 remains held for an operator ruling. D-TRIAGE-82 is moot in this record. No card ready.
+- Record PR #2499 awaits operator review. [Bookkeeping](https://github.com/sunholo-data/ailang/issues/2505)
