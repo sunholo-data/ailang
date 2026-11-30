@@ -19,7 +19,7 @@ mkdir -p scripts/hooks; printf '#!/bin/sh\nexit 0\n' > scripts/hooks/pre-push; c
 git add -A; git commit -qm init; git push -q origin dev
 ln -s "$T/main/scripts/hooks/pre-push" .git/hooks/pre-push
 mkdir -p scripts
-printf '#!/bin/sh\nprintf "%%s\\n" "${AILANG_SWEEP_PROTECT:-}" > "%s/protect"\necho ran >> "%s/swept"\n' "$T" "$T" > scripts/worktree_sweep.sh
+printf '#!/bin/sh\nprintf "%%s\\n" "${AILANG_SWEEP_PROTECT:-}" > "%s/protect"\nprintf "%%s\\n" "$*" > "%s/args"\necho ran >> "%s/swept"\n' "$T" "$T" "$T" > scripts/worktree_sweep.sh
 chmod +x scripts/worktree_sweep.sh
 git worktree add -q --detach "$T/wt" origin/dev 2>/dev/null
 run() { OUT=$(CLAUDE_PROJECT_DIR="$1" bash "$HOOK" 2>&1); RC=$?; sleep 1; }
@@ -30,7 +30,7 @@ run "$T/main"
 ck "healthy: silent, exit 0" "$RC:$OUT" "0:"
 ck "first session: sweep launched in background" "$(swept)" "1"
 ACCT=$(perl -e 'print((getpwuid($<))[7])')
-ACCOUNT_PROTECT="$ACCT/.ailang-driver-pin/:$ACCT/.ailang-ab/:$ACCT/.ailang-nightly/:$ACCT/.ailang/state/worktrees/"
+ACCOUNT_PROTECT="$ACCT/.ailang-driver-pin/:$ACCT/.ailang-slots/:$ACCT/.ailang/world-ws/:$ACCT/.ailang-ab/:$ACCT/.ailang-nightly/:$ACCT/.ailang/state/worktrees/"
 ck "A HOME_PREFIXES: fake HOME retains all account prefixes" "$(cat "$T/protect")" "$ACCOUNT_PROTECT"
 run "$T/main"
 ck "within 6h: sweep not relaunched" "$(swept)" "1"
@@ -83,5 +83,20 @@ BEFORE=$(swept)
 PATH="$T/bin:$PATH" run "$T/main"
 ck "C LOOKUP_FAIL_OPEN: failed lookup skips sweep, exit 0" "$RC:$(swept)" "0:$BEFORE"
 
+# M3 (m-mission-worktree-slots): one sweep over this clone plus every listed clone that exists,
+# each distinct clone once, absent ones never named.
+CL="$T/clones"; mkdir -p "$CL"
+git clone -q "$T/origin.git" "$CL/ailang-world" 2>/dev/null
+git clone -q "$T/origin.git" "$CL/ailang-docs" 2>/dev/null
+ln -s "$T/main" "$CL/ailang"                  # the session's own clone, by another path
+mkdir -p "$CL/ailang-motoko"                  # present but not a clone
+rm -f "$HOME/.ailang/state/worktree-sweep.stamp" "$T/args"
+AILANG_SWEEP_CLONES_DIR="$CL" run "$T/main"
+ck "clones: one sweep, exit 0" "$RC:$(swept)" "0:$((BEFORE+1))"
+ck "clones: this clone + each present clone once, absent never" "$(cat "$T/args" 2>/dev/null)" "--apply --quiet --repo $T/main --repo $CL/ailang-world --repo $CL/ailang-docs"
+rm -f "$HOME/.ailang/state/worktree-sweep.stamp"
+OUT=$(AILANG_MISSION_STAGE=x AILANG_SWEEP_CLONES_DIR="$CL" CLAUDE_PROJECT_DIR="$T/main" bash "$HOOK" 2>&1); sleep 1
+ck "clones: a mission stage still sweeps nothing" "$OUT:$(swept)" ":$((BEFORE+1))"
+
 echo "  ---- $pass passed, $fail failed"
-[ "$fail" -eq 0 ] && [ "$pass" -eq 16 ]
+[ "$fail" -eq 0 ] && [ "$pass" -eq 19 ]

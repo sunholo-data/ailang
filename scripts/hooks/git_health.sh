@@ -16,6 +16,10 @@
 #     (install_hooks.sh --check; git skips a dangling hook without a word — 2026-09-27..11-10)
 #   - at most every 6h, scripts/worktree_sweep.sh --apply runs detached in the background
 #     (it removes only landed, clean, idle worktrees; log: ~/.ailang/state/worktree-sweep.log)
+#     over this clone and each of ailang, ailang-world, ailang-docs, ailang-motoko present under
+#     ~/dev/sunholo-data (AILANG_SWEEP_CLONES_DIR overrides; same clone listed once). Mission
+#     loops make worktrees in all of them, and before 2026-11-30 only the clone a session
+#     started in was ever swept (m-mission-worktree-slots M3).
 #
 # Unattended runs (mission stages, coordinator tasks) get nothing: frozen input, no side jobs.
 # AILANG_WORKTREE_SWEEP=0 disables the background sweep. Always exits 0.
@@ -67,9 +71,18 @@ if [ "${AILANG_WORKTREE_SWEEP:-1}" != "0" ] && [ -x "$ROOT/scripts/worktree_swee
 	if [ ! -e "$STAMP" ] || perl -e 'exit((time - (stat shift)[9]) > 6*3600 ? 0 : 1)' "$STAMP" 2>/dev/null; then
 		if ACCT=$(perl -e 'print((getpwuid($<))[7])' 2>/dev/null) && [ -n "$ACCT" ] && [ -d "$ACCT" ]; then
 			touch "$STAMP"
+			# One --repo per distinct clone (keyed on the git common dir); absent ones are skipped.
+			set -- --repo "$ROOT"; SEEN="$COMMON"
+			for c in ailang ailang-world ailang-docs ailang-motoko; do
+				d="${AILANG_SWEEP_CLONES_DIR:-$ACCT/dev/sunholo-data}/$c"
+				cd_=$(git -C "$d" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || continue
+				printf '%s\n' "$SEEN" | grep -Fxq "$cd_" && continue
+				SEEN="$SEEN
+$cd_"; set -- "$@" --repo "$d"
+			done
 			( cd "$ROOT" && \
-				AILANG_SWEEP_PROTECT="$ACCT/.ailang-driver-pin/:$ACCT/.ailang-ab/:$ACCT/.ailang-nightly/:$ACCT/.ailang/state/worktrees/${AILANG_SWEEP_PROTECT:+:$AILANG_SWEEP_PROTECT}" \
-				nohup /bin/bash scripts/worktree_sweep.sh --apply --quiet \
+				AILANG_SWEEP_PROTECT="$ACCT/.ailang-driver-pin/:$ACCT/.ailang-slots/:$ACCT/.ailang/world-ws/:$ACCT/.ailang-ab/:$ACCT/.ailang-nightly/:$ACCT/.ailang/state/worktrees/${AILANG_SWEEP_PROTECT:+:$AILANG_SWEEP_PROTECT}" \
+				nohup /bin/bash scripts/worktree_sweep.sh --apply --quiet "$@" \
 				>> "$HOME/.ailang/state/worktree-sweep.log" 2>&1 & ) >/dev/null 2>&1
 		fi
 	fi

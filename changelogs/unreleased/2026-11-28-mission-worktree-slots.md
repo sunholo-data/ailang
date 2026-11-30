@@ -18,3 +18,16 @@
   `refs/salvage/slots/<slot>/<ts>` ref for a detached HEAD that no branch or remote contains.
   Restore: `git apply --index staged.patch && git apply unstaged.patch && tar -xf untracked.tar`
   in a tree at the INFO `head` (TST-SLOT-02, 03, 08).
+- Driver, sweep and SessionStart hook (M3). `mission-control.sh` now releases this fire's slots
+  from an `EXIT` trap. bash runs it on TERM, INT and HUP too, and a PID guard stops a subshell
+  from releasing a running fire's slots. The driver also exports a mission-only
+  `GOCACHE=~/.cache/ailang-mission-go`, logs its size on every fire and sends one notice a day
+  once it passes 40 GB (`MISSION_GOCACHE_NOTICE_GB`). The trigger was 2026-11-30: per-fire
+  worktree paths had grown the shared `~/Library/Caches/go-build` to 225 GB at about 65 GB a day,
+  leaving the disk 33 GB from full.
+  `scripts/worktree_sweep.sh` protects `~/.ailang-slots/` and the world daemon's workspaces under
+  `~/.ailang/world-ws/`, which were previously unprotected, and takes a repeatable
+  `--repo PATH`. `scripts/hooks/git_health.sh` now sweeps the session's own clone plus each of
+  ailang, ailang-world, ailang-docs and ailang-motoko that exists under `~/dev/sunholo-data`.
+  Tests: `tools/launchd/test_mission_fire_env.sh` (new), TST-SLOT-10 and `--repo` cases in
+  `scripts/test_worktree_sweep.sh`, and multi-clone cases in `scripts/hooks/test_git_health.sh`.

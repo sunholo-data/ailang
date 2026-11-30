@@ -2436,6 +2436,40 @@ export MISSION_ROUTING_NOTE
 # which can be far behind what actually runs.
 MISSION_DRIVER_ROOT="${MC_DRIVER_ROOT:-}"; export MISSION_DRIVER_ROOT
 
+# --- MISSION SLOT FIRE ENV START ---
+# M-MISSION-WORKTREE-SLOTS M3 (design_docs/planned/v0_64_2/m-mission-worktree-slots.md).
+# (1) Worktree slots belong to THIS fire: their locks name MISSION_FIRE_ID, i.e. this PID and
+# its start time. So the driver, which outlives the controller and every role (V11), releases
+# them when it exits, including on TERM/INT/HUP (bash runs EXIT then). A recipe cannot do it:
+# each Bash tool call is its own shell, so a recipe trap would release at once (V12). There is
+# no other trap in this script to chain with (V13). The PID guard stops a subshell that
+# inherits the trap from releasing a running fire's slots. SIGKILL skips the trap; the next
+# acquire then reclaims the slots because the owner PID is dead.
+MC_SLOT_OWNER_PID=$$
+_mc_release_slots() {
+  # shellcheck disable=SC2016  # $PPID is the child sh's, expanded there on purpose
+  [ "$(exec /bin/sh -c 'echo $PPID')" = "$MC_SLOT_OWNER_PID" ] || return 0
+  log "slots: $(/bin/bash "$MC_DRIVER_ROOT/tools/launchd/mission-worktree.sh" release-fire "$MISSION_FIRE_ID" 2>&1 | tail -1)"
+}
+trap _mc_release_slots EXIT
+# (2) Mission Go builds use their own cache (D3). Measured 2026-11-30: per-fire worktree paths
+# had grown the shared ~/Library/Caches/go-build to 225 GB at ~65 GB/day and left the disk 6 h
+# from full. Separating it keeps attended builds' cache warm, and the size line plus the notice
+# make mission growth visible instead of silent. Never cleaned here: Go's own 5-day trim applies,
+# and a wipe makes every following build cold.
+export GOCACHE="$HOME/.cache/ailang-mission-go"
+mkdir -p "$GOCACHE" 2>/dev/null || true
+_mc_bounded 120 du -sk "$GOCACHE"
+_mc_gocache_gb=$(printf '%s\n' "${MC_BOUNDED_OUT:-}" | awk 'NR==1 && $1 ~ /^[0-9]+$/ {printf "%d", $1/1048576; ok=1} END {if (!ok) print "?"}')
+log "mission GOCACHE: $GOCACHE = ${_mc_gocache_gb} GB"
+if [ "$_mc_gocache_gb" != "?" ] && [ "$_mc_gocache_gb" -ge "${MISSION_GOCACHE_NOTICE_GB:-40}" ]; then
+  # _mc_notify date-stamps the title, so this arrives once per mission per day, not per fire.
+  _mc_notify "Mission ${MISSION_NAME}: mission Go cache is ${_mc_gocache_gb} GB" \
+    "GOCACHE=$GOCACHE is ${_mc_gocache_gb} GB (notice at ${MISSION_GOCACHE_NOTICE_GB:-40} GB). It is never auto-cleaned. If the disk is short, run 'GOCACHE=$GOCACHE go clean -cache' when no mission is building; the next builds are cold. Steady growth means builds are not reusing slots (m-mission-worktree-slots)." \
+    "mission-gocache"
+fi
+# --- MISSION SLOT FIRE ENV END ---
+
 # --- MISSION IDLE SNAPSHOT START ---
 # driver:idle-fire-writes-full-block-report, evaluator finding (fleet iteration 91): the
 # controller's `--record` used to fingerprint the inputs at the END of a 1-2 h fire, so an

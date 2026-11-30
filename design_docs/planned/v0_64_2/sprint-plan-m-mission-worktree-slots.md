@@ -139,7 +139,7 @@ is the Go-cache and checkout win.
 **Risks:**
 - `git clean -ffdx` deletes ignored build outputs (e.g. `bin/ailang`). Intended: they rebuild from a warm cache. If a mission measures it as slow, add `-e` excludes per mission (Deferred Decision).
 
-### M3: Driver trap + mission GOCACHE + sweep coverage
+### M3: Driver trap + mission GOCACHE + sweep coverage ✅
 
 **Goal:** The driver releases its slots on exit and isolates the Go cache; the sweep protects
 slots and covers every listed clone.
@@ -159,12 +159,25 @@ slots and covers every listed clone.
 - `scripts/test_worktree_sweep.sh`, `scripts/hooks/test_git_health.sh`: new cases.
 
 **Acceptance criteria:**
-- [ ] TST-SLOT-10 passes (idle clean slot under the slot root is KEPT by `--apply`)
-- [ ] New sweep case: `--repo A --repo B` judges both clones and logs each with its own `[repo]` tag
-- [ ] `git_health.sh` test: the sweep is spawned once per present clone and never for an absent one; still exits 0 and still skips when `AILANG_MISSION_STAGE` / `AILANG_TASK_ID` are set
-- [ ] Driver: a test (or `tools/launchd/test_pin_root.sh`-style harness) shows the `EXIT` trap fires `release-fire` with the fire's id after the pin re-exec, and the exported `GOCACHE` reaches a child (`/bin/bash -c 'go env GOCACHE'` equals the mission path)
-- [ ] Existing `scripts/test_worktree_sweep.sh` case "protected mission pin → kept" (L66) passes unchanged
-- [ ] `make test-launchd-drivers` green; `/bin/bash -n tools/launchd/mission-control.sh`
+- [x] TST-SLOT-10 passes (idle clean slot under the slot root is KEPT by `--apply`)
+- [x] New sweep case: `--repo A --repo B` judges both clones and logs each with its own `[repo]` tag
+- [x] `git_health.sh` test: the sweep is spawned once per present clone and never for an absent one; still exits 0 and still skips when `AILANG_MISSION_STAGE` / `AILANG_TASK_ID` are set
+- [x] Driver: a test (or `tools/launchd/test_pin_root.sh`-style harness) shows the `EXIT` trap fires `release-fire` with the fire's id after the pin re-exec, and the exported `GOCACHE` reaches a child (`/bin/bash -c 'go env GOCACHE'` equals the mission path)
+- [x] Existing `scripts/test_worktree_sweep.sh` case "protected mission pin → kept" (L66) passes unchanged
+- [x] `make test-launchd-drivers` green; `/bin/bash -n tools/launchd/mission-control.sh`
+
+**Done 2026-11-30.** Notes:
+- `git_health.sh` spawns ONE sweep with a `--repo` per present clone, deduplicated on the git
+  common dir, rather than one sweep per clone; the test checks the exact argument list.
+- Found while wiring it: four ailang-world worktrees sit under `~/.ailang/world-ws/`, the
+  world daemon's live workspace root, which nothing protected. It is now protected by the sweep
+  and the hook, and refused as a slot root (TST-SLOT-09's seam check caught the missing third site).
+- Driver test is `tools/launchd/test_mission_fire_env.sh` (19 cases; it runs the real marked block
+  against the real `mission-worktree.sh`). Mutants caught: no PID guard, no trap, no export,
+  no notice; sweep without slot protection; hook without dedupe, presence check or slot protection.
+- Correction to M1's note: none of 11 subshell variants on bash 3.2.57 ran the parent's EXIT
+  trap when probed; the PID guard is defence in depth and is tested by calling the handler from
+  a subshell directly.
 
 **Risks:**
 - **Live on the next fire after this reaches origin/dev** (the pin re-execs committed code).

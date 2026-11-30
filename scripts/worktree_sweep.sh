@@ -7,8 +7,10 @@
 # evaluators of failed tasks). The pile hid the two commits that really were stranded.
 #
 # A worktree is REMOVED only when ALL hold — anything unknown means KEEP:
-#   1. not the main checkout, and not under a protected prefix (mission driver pins, the A/B
-#      and nightly checkouts, coordinator task worktrees — each has its own lifecycle);
+#   1. not the main checkout, and not under a protected prefix (mission driver pins, mission
+#      worktree slots, the world daemon's workspaces (~/.ailang/world-ws), the A/B and nightly
+#      checkouts, coordinator task worktrees — each has its own lifecycle; slots are reused at a
+#      fixed path, so removing one throws away its warm build cache — m-mission-worktree-slots);
 #   2. no live process has its cwd inside it (lsof; if lsof fails, nothing is removed);
 #   3. idle: its index and HEAD log are older than --min-age-hours (default 2), so a worktree
 #      created a minute ago at origin/dev is not mistaken for a finished one;
@@ -22,22 +24,38 @@
 # checked-out branch). Every removal is logged with its SHA to ~/.ailang/state/worktree-sweep.log:
 # recover with `git branch <name> <sha>`.
 #
-# Usage: scripts/worktree_sweep.sh [--apply] [--min-age-hours N] [--quiet]
-#   default is a dry run that prints the verdict for every worktree.
+# Usage: scripts/worktree_sweep.sh [--apply] [--min-age-hours N] [--quiet] [--repo PATH]...
+#   default is a dry run that prints the verdict for every worktree of the current clone.
+#   --repo (repeatable) judges each named clone instead, one after another; the log tags each
+#   line with its clone. A --repo that is not a git clone is reported and skipped (exit 2).
 #   AILANG_SWEEP_PROTECT=/a:/b adds protected prefixes.
 set -u
 
-APPLY=0; MIN_AGE_H=2; QUIET=0
+APPLY=0; MIN_AGE_H=2; QUIET=0; REPOS=(); PASS_ARGS=()
 while [ $# -gt 0 ]; do
 	case "$1" in
-		--apply) APPLY=1 ;;
-		--min-age-hours) shift; MIN_AGE_H="${1:-2}" ;;
-		--quiet) QUIET=1 ;;
-		-h|--help) sed -n '2,29p' "$0"; exit 0 ;;
+		--apply) APPLY=1; PASS_ARGS+=("$1") ;;
+		--min-age-hours) shift; MIN_AGE_H="${1:-2}"; PASS_ARGS+=(--min-age-hours "$MIN_AGE_H") ;;
+		--quiet) QUIET=1; PASS_ARGS+=("$1") ;;
+		--repo) shift; [ -n "${1:-}" ] || { echo "--repo needs a path" >&2; exit 2; }; REPOS+=("$1") ;;
+		-h|--help) sed -n '2,31p' "$0"; exit 0 ;;
 		*) echo "unknown argument: $1" >&2; exit 2 ;;
 	esac
 	shift
 done
+
+# --repo: judge each clone with the single-clone code below, in its own process.
+if [ ${#REPOS[@]} -gt 0 ]; then
+	RC=0
+	for r in "${REPOS[@]}"; do
+		if ! git -C "$r" rev-parse --git-common-dir >/dev/null 2>&1; then
+			echo "skip: $r is not a git clone" >&2; RC=2; continue
+		fi
+		[ "$QUIET" = 1 ] || echo "== $r"
+		(cd "$r" && "$BASH" "$0" ${PASS_ARGS[@]+"${PASS_ARGS[@]}"}) || RC=$?
+	done
+	exit "$RC"
+fi
 
 LOG="$HOME/.ailang/state/worktree-sweep.log"
 mkdir -p "$(dirname "$LOG")" 2>/dev/null
@@ -50,7 +68,7 @@ COMMON=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || {
 MAIN=$(dirname "$COMMON")
 cd "$MAIN" || exit 2
 
-PROTECT="$HOME/.ailang-driver-pin/:$HOME/.ailang-ab/:$HOME/.ailang-nightly/:$HOME/.ailang/state/worktrees/${AILANG_SWEEP_PROTECT:+:$AILANG_SWEEP_PROTECT}"
+PROTECT="$HOME/.ailang-driver-pin/:$HOME/.ailang-slots/:${MISSION_SLOT_ROOT:+$MISSION_SLOT_ROOT/:}$HOME/.ailang/world-ws/:$HOME/.ailang-ab/:$HOME/.ailang-nightly/:$HOME/.ailang/state/worktrees/${AILANG_SWEEP_PROTECT:+:$AILANG_SWEEP_PROTECT}"
 protected() {
 	local IFS=':' p
 	for p in $PROTECT; do

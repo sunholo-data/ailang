@@ -36,7 +36,7 @@ slot_phys() {
 slot_forbidden_prefixes() {
   local h; h=$(slot_phys "$HOME")
   printf '%s\n' /tmp /private/tmp "$h/.ailang-driver-pin" "$h/.ailang-ab" "$h/.ailang-nightly" \
-    "$h/.ailang/state/worktrees" "$h/dev/sunholo-data"
+    "$h/.ailang/state/worktrees" "$h/.ailang/world-ws" "$h/dev/sunholo-data"
 }
 
 slot_root_ok() {

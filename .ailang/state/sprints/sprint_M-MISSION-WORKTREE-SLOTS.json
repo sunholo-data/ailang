@@ -88,10 +88,10 @@
         "Existing `scripts/test_worktree_sweep.sh` case \"protected mission pin → kept\" (L66) passes unchanged",
         "`make test-launchd-drivers` green; `/bin/bash -n tools/launchd/mission-control.sh`"
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-11-30T08:33:06Z",
+      "completed": "2026-11-30T08:33:06Z",
+      "notes": "EXIT trap release-fire (PID-guarded) + mission GOCACHE with size log and 40 GB daily notice in mission-control.sh; sweep protects ~/.ailang-slots and ~/.ailang/world-ws, --repo repeatable; git_health sweeps the session clone plus ailang/ailang-world/ailang-docs/ailang-motoko when present. test_mission_fire_env.sh 19/19; sweep 20/20; git_health 19/19; make test-launchd-drivers 64/64. Trigger: 2026-11-30 Go cache 225 GB, disk 33 GB free."
     },
     {
       "id": "M4_GATE_WIRING_ROLLOUT",
@@ -114,5 +114,6 @@
       "completed": null,
       "notes": null
     }
-  ]
+  ],
+  "last_updated": "2026-11-30T08:33:06Z"
 }

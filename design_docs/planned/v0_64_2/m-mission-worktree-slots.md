@@ -100,6 +100,30 @@ for more than 1 day deleted. Free space went from 76 GB to 118 GB. 92 trees were
 uncommitted changes, unlanded work or a live process; they need a human or the salvage rule below.
 Without this design, the space comes back within days.
 
+### Recurrence after the clean-up (2026-11-30) — why M3 cannot wait
+
+The prediction above held within two days. The worktree clean-up on 2026-11-28 (353 → 89 trees,
+146 GB free) changed nothing about how the cache fills, because every mission fire still builds in
+a fresh path and the action ID includes that path (V1). On the morning of 2026-11-30:
+
+| Measurement | Value | Command |
+|---|---|---|
+| Disk free | **33 GB of 926 GB (97% full)**, down from 146 GB on 11-28 | `df -h /System/Volumes/Data` |
+| Go build cache | **225 GB**, almost all written in the 5-day trim window | `du -sh ~/Library/Caches/go-build` |
+| Cache written per day (by file mtime) | 11-26 19 GB · 11-27 40 GB · 11-28 64 GB · 11-29 69 GB · 11-30 48 GB by 09:00 | `find … -newermt D ! -newermt D+1` summed |
+| Time to full at that rate | about 6 h | 33 GB ÷ ~5 GB/h |
+| Missions that noticed and filed a disk alert | fleet (iteration 155, 07:27) and world (iteration 459, 07:35) | session transcripts |
+
+The cache settles at about five days of writes, because Go trims only entries unused for 5 days
+(V2). At ~65 GB a day that is more than 300 GB, which is more space than the disk has left after the
+ollama models (119 GB) and checkouts. An attended session ran `go clean -cache` at 08:58, which got
+free space back to 249 GB, but that only resets the clock: at the measured rate the disk is full
+again in about four days. A wiped cache also makes every build cold until it refills.
+
+Clearing the cache by hand every few days is not a fix. Fixing it needs M3 (a separate mission
+`GOCACHE` with a size notice, so mission builds can no longer exhaust the shared cache unseen)
+and M4 (fixed slot paths, so the action IDs repeat and entries are reused instead of re-written).
+
 ## Goals
 
 **Primary Goal:** Mission iterations reuse a small, fixed set of worktree slots. Checkouts become
@@ -304,6 +328,7 @@ interaction with slots.
 | Job | What it does | Interaction | Constraint it puts on this design |
 |---|---|---|---|
 | `scripts/worktree_sweep.sh` via `git_health.sh` (attended SessionStart, ≤6-hourly) | removes landed, clean, idle trees | Slots are added to `PROTECT` (D4), so it never removes a slot | none beyond D4 |
+| the same sweep, once D4 extends it to ailang-world (M3) | ailang-world has 4 worktrees under `~/.ailang/world-ws/`, the **world daemon's live workspace root** (`ailang-worldd --workspace-root`), which no prefix protected | they would have been removed once landed, clean and idle | `~/.ailang/world-ws/` added to the sweep's `PROTECT`, the hook's list and `slot_forbidden_prefixes` (V17) |
 | **`dev.sunholo.checkout-audit`** (launchd, Sundays 13:00: `checkout_audit.ail -- ~/dev/sunholo-data 7 --delete`) | deletes checkouts and worktrees **directly under `~/dev/sunholo-data`** or inside `*-worktrees` / `*-wt` / `*-worktree` folders there, when idle ≥ 7 days and provably safe (83 DELETE rows on 2026-11-22) | A slot idle ≥ 7 days (a paused mission) under that root **would be deleted** behind `acquire`'s back | **The slot root must never be under `~/dev/sunholo-data`** or in a folder ending `-worktrees` / `-wt` / `-worktree` anywhere it scans. `~/.ailang-slots` satisfies this. `acquire` should refuse a root inside the audit's scan set (same check as `failed:slot_root_protected`) |
 | `internal/coordinator/worktree.go` `CleanupOrphaned` | `git worktree prune` + forgets tracked task trees missing on disk | `prune` removes only registrations whose directory is gone; it never touches an existing slot. If a slot directory is deleted externally, its registration goes and `acquire` recreates it on the next fire | none |
 | `tools/launchd/nightly-eval.sh` L116 | `git worktree prune` | same as above | none |
@@ -459,6 +484,7 @@ No related doc scored ≥ 0.45; there is no duplicate.
 | V14 | `MISSION_FIRE_ID`, the GOCACHE export and the new trap are set in the pinned driver | `mission-control.sh` L1247–1248 source `pin-root.sh`, which `exec /bin/bash "$wt/tools/launchd/$script"` (pin-root L362, same PID); `MISSION_FIRE_ID` is assigned later at L2431 | confirmed: after re-exec |
 | V15 | No sourced lib sets a trap | `grep -l -E '\btrap ' tools/launchd/lib/*.sh` → `idle-fingerprint.sh`, `run-suites.sh`, `triage-fingerprint.sh`; mission-control.sh runs these via `/bin/bash …` (L1740, L1787, L2451), never `.`; the sourced set (L944–950, 1248, 2102, 2660–2664) has none | confirmed |
 | V16 | The driver has no per-iteration state file a recipe could write the slot path to | `grep -n -E "ITER_STATE|iter_state" tools/launchd/mission-control.sh` → none; the skill only uses fixed `~/.ailang/state/mission-*` files | confirmed: path lookup is `held FIRE_ID ROLE` from the lock records |
+| V17 | Extending the sweep to ailang-world reaches no unprotected live trees | `git -C ailang-world worktree list --porcelain` grouped by parent dir (2026-11-30): 70 under `~/dev/sunholo-data` (mission `.wt-world-*`), 6 in `ailang-world-wt/`, 1 main, **4 under `~/.ailang/world-ws/`**; `ps` shows `ailang-worldd serve --workspace-root ~/.ailang/world-ws`; world's pin is `~/.ailang-driver-pin/world` (already protected) | refuted for world-ws, now protected (M3); the rest are covered by the five rules |
 
 ---
 
