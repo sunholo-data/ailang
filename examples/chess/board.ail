@@ -70,7 +70,10 @@ ensures { result >= 0 && result < 8 } {
   sq / 8
 }
 
-export func sqToName(sq: int) -> string ! {} = "${charAt("abcdefgh", fileOf(sq))}${intToStr(rankOf(sq) + 1)}"
+-- Total: an off-board square (a Move field is any int) prints "-", FEN's "no
+-- square", so fileOf/rankOf are only reached inside their requires.
+export func sqToName(sq: int) -> string ! {} =
+  if sq < 0 || sq >= 64 then "-" else "${charAt("abcdefgh", fileOf(sq))}${intToStr(rankOf(sq) + 1)}"
 
 export func nameToSq(name: string) -> int ! {} = if length(name) != 2 then -1 else {
   let file = charCode(charAt(name, 0)) - 97
