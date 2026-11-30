@@ -293,6 +293,23 @@
       ]
     },
     {
+      "path": "chess/uci.ail",
+      "status": "working",
+      "tags": [
+        "chess",
+        "uci",
+        "io"
+      ],
+      "description": "The chess engine as a UCI engine for chess GUIs: uci, isready, position startpos|fen ... moves, go depth N, quit.",
+      "modules": [
+        "std/io",
+        "std/list",
+        "std/option",
+        "std/result",
+        "std/string"
+      ]
+    },
+    {
       "path": "tests/named_helper_purity.ail",
       "status": "working",
       "tags": [
@@ -4590,11 +4607,11 @@
     }
   ],
   "statistics": {
-    "total": 345,
-    "working": 337,
+    "total": 346,
+    "working": 338,
     "aspirational": 4,
     "broken": 4,
-    "coverage": 0.9768115942028985,
+    "coverage": 0.976878612716763,
     "experimental": 0
   },
   "milestones": {

@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AILANG chess</title>
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/chess.js"
+      integrity="sha384-A9KE46F70Ao1BUdhGSxgP0+9OhPjBrpf6gsBehqG12SbeKbFWnO7bwtNT68I4xKh" crossorigin="anonymous">
+<script type="importmap">
+{
+  "imports": { "chess.js": "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/chess.js" },
+  "integrity": {
+    "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/chess.js": "sha384-A9KE46F70Ao1BUdhGSxgP0+9OhPjBrpf6gsBehqG12SbeKbFWnO7bwtNT68I4xKh"
+  }
+}
+</script>
+<style>
+  :root {
+    --bg: #f6f5f1; --fg: #1d1d1b; --muted: #6b6a65; --panel: #ffffff; --line: #dddbd3;
+    --light: #eeeed2; --dark: #769656; --sel: #f6f669; --last: rgba(246, 246, 105, .55);
+    --dot: rgba(0, 0, 0, .22); --accent: #2f6f3e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161615; --fg: #ecebe6; --muted: #9b9a94; --panel: #1f1f1d; --line: #34332f; --accent: #8fc79c; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--fg); }
+  main { max-width: 980px; margin: 0 auto; padding: 20px 16px 40px; display: grid; gap: 20px;
+         grid-template-columns: minmax(0, 560px) minmax(0, 1fr); align-items: start; }
+  @media (max-width: 820px) { main { grid-template-columns: 1fr; } }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 14px; font-size: 13.5px; }
+  .board { width: min(100%, 560px); aspect-ratio: 1; display: grid; grid-template-columns: repeat(8, 1fr);
+           border-radius: 6px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,.25); user-select: none; touch-action: manipulation; }
+  .sq { position: relative; display: flex; align-items: center; justify-content: center; cursor: pointer;
+        font-size: min(8.6vw, 50px); line-height: 1; }
+  .sq.l { background: var(--light); } .sq.d { background: var(--dark); }
+  .sq.last::before { content: ""; position: absolute; inset: 0; background: var(--last); }
+  .sq.sel::before { content: ""; position: absolute; inset: 0; background: var(--sel); opacity: .8; }
+  .sq.check::before { content: ""; position: absolute; inset: 0; background: radial-gradient(circle, rgba(230,40,40,.85) 0, rgba(230,40,40,0) 70%); }
+  .sq.target::after { content: ""; position: absolute; width: 30%; height: 30%; border-radius: 50%; background: var(--dot); }
+  .sq.target.occ::after { width: 86%; height: 86%; background: none; border: 5px solid var(--dot); }
+  .pc { position: relative; z-index: 1; }
+  .pc.w { color: #fff; -webkit-text-stroke: 1.2px #222; text-shadow: 0 1px 1px rgba(0,0,0,.35); }
+  .pc.b { color: #151515; }
+  .coord { position: absolute; font-size: 10.5px; font-weight: 600; z-index: 1; opacity: .85; }
+  .coord.f { right: 3px; bottom: 1px; } .coord.r { left: 3px; top: 1px; }
+  .sq.l .coord { color: var(--dark); } .sq.d .coord { color: var(--light); }
+  .status { margin-top: 12px; font-weight: 600; min-height: 1.45em; }
+  .status.think { color: var(--muted); font-weight: 500; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; }
+  .panel + .panel { margin-top: 14px; }
+  .panel h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button, select { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line);
+                   background: var(--bg); color: var(--fg); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  @media (prefers-color-scheme: dark) { button.primary { color: #10240f; } }
+  button:disabled { opacity: .5; cursor: default; }
+  label { color: var(--muted); font-size: 13.5px; }
+  ol.moves { margin: 0; padding-left: 28px; columns: 2; font-variant-numeric: tabular-nums; max-height: 220px; overflow: auto; }
+  ol.moves li { break-inside: avoid; }
+  pre.log { margin: 0; max-height: 230px; overflow: auto; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; color: var(--muted); }
+  pre.log .out { color: var(--fg); }
+  .promo { display: none; gap: 6px; margin-top: 10px; }
+  .promo.on { display: flex; }
+  .promo button { font-size: 28px; padding: 2px 10px; line-height: 1.2; }
+</style>
+</head>
+<body>
+<main>
+  <section>
+    <h1>AILANG chess</h1>
+    <p class="sub">The engine is <code>examples/chess/uci.ail</code>, written in AILANG and driven over UCI.</p>
+    <div id="board" class="board" aria-label="Chess board"></div>
+    <div id="promo" class="promo" aria-label="Promote to"></div>
+    <div id="status" class="status"></div>
+  </section>
+  <aside>
+    <div class="panel">
+      <h2>Game</h2>
+      <div class="row">
+        <button class="primary" id="newWhite">New game as White</button>
+        <button id="newBlack">as Black</button>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button id="undo">Take back</button>
+        <label for="depth">Engine depth</label>
+        <select id="depth">
+          <option value="1">1 (instant)</option>
+          <option value="2" selected>2 (about a second)</option>
+          <option value="3">3 (slower)</option>
+        </select>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Moves</h2>
+      <ol id="moves" class="moves"></ol>
+    </div>
+    <div class="panel">
+      <h2>UCI log (&gt; to engine, &lt; from engine)</h2>
+      <pre id="log" class="log"></pre>
+    </div>
+  </aside>
+</main>
+<script type="module">
+import { Chess } from "chess.js";
+
+const GLYPH = { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
+const TEXT = "︎"; // text presentation: keeps iOS from drawing the pawn as an emoji
+const game = new Chess();
+let human = "w";
+let selected = null;
+let thinking = false;
+let pendingPromotion = null;
+let generation = 0;
+
+const $ = (id) => document.getElementById(id);
+const boardEl = $("board");
+
+function squareName(file, rank) { return "abcdefgh"[file] + (rank + 1); }
+
+function render() {
+  const flip = human === "b";
+  const last = game.history({ verbose: true }).at(-1);
+  const targets = selected ? game.moves({ square: selected, verbose: true }).map((m) => m.to) : [];
+  const grid = game.board(); // rank 8 first
+  let kingInCheck = null;
+  if (game.inCheck()) {
+    for (const row of grid) for (const p of row) if (p && p.type === "k" && p.color === game.turn()) kingInCheck = p.square;
+  }
+  boardEl.textContent = "";
+  for (let r = 0; r < 8; r++) {
+    for (let f = 0; f < 8; f++) {
+      const rank = flip ? r : 7 - r;
+      const file = flip ? 7 - f : f;
+      const sq = squareName(file, rank);
+      const piece = grid[7 - rank][file];
+      const el = document.createElement("div");
+      el.className = "sq " + ((file + rank) % 2 ? "l" : "d");
+      if (last && (last.from === sq || last.to === sq)) el.classList.add("last");
+      if (sq === selected) el.classList.add("sel");
+      if (sq === kingInCheck) el.classList.add("check");
+      if (targets.includes(sq)) { el.classList.add("target"); if (piece) el.classList.add("occ"); }
+      if (piece) {
+        const span = document.createElement("span");
+        span.className = "pc " + piece.color;
+        span.textContent = GLYPH[piece.type] + TEXT;
+        el.appendChild(span);
+      }
+      if (f === 0) { const c = document.createElement("span"); c.className = "coord r"; c.textContent = rank + 1; el.appendChild(c); }
+      if (r === 7) { const c = document.createElement("span"); c.className = "coord f"; c.textContent = "abcdefgh"[file]; el.appendChild(c); }
+      el.addEventListener("click", () => onSquare(sq));
+      boardEl.appendChild(el);
+    }
+  }
+  renderMoves();
+  renderStatus();
+  $("undo").disabled = thinking || game.history().length === 0;
+}
+
+function renderMoves() {
+  const ol = $("moves");
+  ol.textContent = "";
+  const sans = game.history();
+  for (let i = 0; i < sans.length; i += 2) {
+    const li = document.createElement("li");
+    li.textContent = sans[i] + (sans[i + 1] ? "  " + sans[i + 1] : "");
+    ol.appendChild(li);
+  }
+  ol.scrollTop = ol.scrollHeight;
+}
+
+function resultText() {
+  if (game.isCheckmate()) return "Checkmate. " + (game.turn() === "w" ? "Black" : "White") + " wins.";
+  if (game.isStalemate()) return "Stalemate. Draw.";
+  if (game.isThreefoldRepetition()) return "Draw by threefold repetition.";
+  if (game.isInsufficientMaterial()) return "Draw: insufficient material.";
+  if (game.isDrawByFiftyMoves()) return "Draw by the fifty-move rule.";
+  return "";
+}
+
+function renderStatus(error) {
+  const el = $("status");
+  el.className = "status";
+  if (error) { el.textContent = error; return; }
+  const result = resultText();
+  if (result) { el.textContent = result; return; }
+  if (thinking) { el.className = "status think"; el.textContent = "Engine is thinking…"; return; }
+  el.textContent = (game.turn() === human ? "Your move" : "Engine to move") + (game.inCheck() ? " (check)" : "");
+}
+
+function log(lines) {
+  const el = $("log");
+  for (const line of lines) {
+    const span = document.createElement("span");
+    if (line.startsWith("<")) span.className = "out";
+    span.textContent = line + "\n";
+    el.appendChild(span);
+  }
+  el.scrollTop = el.scrollHeight;
+}
+
+function onSquare(sq) {
+  if (thinking || game.isGameOver() || game.turn() !== human || pendingPromotion) return;
+  const piece = game.get(sq);
+  if (selected) {
+    const move = game.moves({ square: selected, verbose: true }).find((m) => m.to === sq);
+    if (move) {
+      if (move.promotion) { askPromotion(selected, sq); return; }
+      play({ from: selected, to: sq });
+      return;
+    }
+  }
+  selected = piece && piece.color === human ? sq : null;
+  render();
+}
+
+function askPromotion(from, to) {
+  pendingPromotion = { from, to };
+  const box = $("promo");
+  box.textContent = "";
+  for (const p of ["q", "r", "b", "n"]) {
+    const b = document.createElement("button");
+    b.textContent = GLYPH[p] + TEXT;
+    b.title = { q: "Queen", r: "Rook", b: "Bishop", n: "Knight" }[p];
+    b.addEventListener("click", () => { box.classList.remove("on"); pendingPromotion = null; play({ from, to, promotion: p }); });
+    box.appendChild(b);
+  }
+  box.classList.add("on");
+}
+
+function play(move) {
+  game.move(move);
+  selected = null;
+  render();
+  if (!game.isGameOver()) engineMove();
+}
+
+async function engineMove() {
+  const mine = ++generation;
+  thinking = true;
+  render();
+  const moves = game.history({ verbose: true }).map((m) => m.lan);
+  try {
+    const res = await fetch("api/bestmove", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ moves, depth: Number($("depth").value) }),
+    });
+    const body = await res.json();
+    if (mine !== generation) return; // a new game or take-back started meanwhile
+    if (body.transcript) log(body.transcript);
+    if (!res.ok) throw new Error(body.error || res.statusText);
+    const bm = body.bestmove;
+    const ok = bm && bm !== "0000" && game.move({ from: bm.slice(0, 2), to: bm.slice(2, 4), promotion: bm[4] });
+    thinking = false;
+    render();
+    if (!ok) renderStatus("The engine answered " + bm + ", which is not a legal move here.");
+  } catch (e) {
+    if (mine !== generation) return;
+    thinking = false;
+    render();
+    renderStatus("Engine error: " + e.message);
+  }
+}
+
+function newGame(side) {
+  generation++;
+  human = side;
+  game.reset();
+  selected = null;
+  pendingPromotion = null;
+  $("promo").classList.remove("on");
+  thinking = false;
+  log(["-- new game, you play " + (side === "w" ? "White" : "Black")]);
+  render();
+  if (human === "b") engineMove();
+}
+
+$("newWhite").addEventListener("click", () => newGame("w"));
+$("newBlack").addEventListener("click", () => newGame("b"));
+$("undo").addEventListener("click", () => {
+  if (thinking) return;
+  game.undo();
+  if (game.turn() !== human) game.undo();
+  selected = null;
+  render();
+  if (game.turn() !== human) engineMove(); // playing Black with nothing left to take back
+});
+
+newGame("w");
+</script>
+</body>
+</html>

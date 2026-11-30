@@ -1,0 +1,17 @@
+uci
+isready
+ucinewgame
+position startpos moves e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 e1g1
+go wtime 60000 btime 60000
+position startpos moves e2e4 e2e4
+go depth 1
+position fen 7k/8/5KQ1/8/8/8/8/8 w - - 0 1
+go depth 2
+position fen 7k/6Q1/5K2/8/8/8/8/8 b - - 0 1
+go depth 2
+position fen bad
+setoption name Hash value 16
+stop
+go depth 9
+quit
+go depth 1

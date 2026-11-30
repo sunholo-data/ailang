@@ -56,12 +56,44 @@ in positions with many legal moves and captures. The engine covers checkmate
 and stalemate. Draws that require game history or material adjudication,
 including repetition and the fifty-move rule, are outside this showcase.
 
+## Use it from a chess GUI (UCI)
+
+`examples/chess/uci.sh` starts the engine as a UCI engine. Add it as a new
+engine in Cute Chess, Arena, Banksia or any other UCI GUI by giving the full
+path to `uci.sh`. GUIs started from the Dock do not inherit your shell's
+`PATH`, so if the GUI reports that `ailang` is not found, set the engine's
+environment variable `AILANG_BIN` to the output of `command -v ailang`. The
+script runs the strict bytecode VM, which searches about eight times faster
+than the evaluator.
+
+It supports `uci`, `isready`, `ucinewgame`, `position startpos|fen <fen>
+[moves ...]`, `go` and `quit`. The search depth is fixed: `go depth N` searches
+N plies, clamped to one to three, and every other `go` form searches two
+plies. It ignores clock limits, `go movetime` and `go infinite`. The search
+finishes before `bestmove`, so `stop`, `setoption` and other unknown commands
+are ignored. An illegal move in a `position` move list is reported as an
+`info string` and the position stops before it. Scores are `cp` from the
+side to move, or `mate N` in moves.
+
+### Play in a browser
+
+`examples/chess/web/` is a small UCI GUI for the browser. chess.js checks your
+moves and detects the end of the game. A standard-library Python server passes
+each position to `uci.sh` and shows the UCI exchange beside the board.
+
+```bash
+uv run --no-project examples/chess/web/server.py --port 8981
+```
+
+Open `http://127.0.0.1:8981/`. The server binds to loopback only. The page loads
+chess.js 1.4.0 from jsDelivr, pinned with a subresource integrity hash.
+
 ## Verify
 
 Run the inline fixtures and board contracts on the checkout CLI.
 
 ```bash
-for module in board fen movegen perft search; do
+for module in board fen movegen perft search uci; do
   ailang test "examples/chess/$module.ail" || exit 1
 done
 ailang verify examples/chess/board.ail
@@ -81,7 +113,10 @@ Compare two evaluator runs and two strict VM runs for each fixture. The
 first fixture tests `quit` by supplying a command after it. The second
 fixture ends with a command whose final line has no newline. The third plays
 moves against the engine and covers an illegal move, `new`, check, both
-checkmates and stalemate.
+checkmates and stalemate. Run the UCI fixture the same way against `uci.ail`:
+`replay-uci.txt` covers the handshake, castling and illegal moves in a move
+list, clock-based and clamped `go`, mate scores, a bad FEN, ignored commands
+and `quit`.
 
 ```bash
 outputs=$(mktemp -d)

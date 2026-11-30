@@ -239,6 +239,11 @@ export func legalChildren(p: Position) -> [Child] ! {} = legalChildrenWith(attac
 
 export func legalMoves(p: Position) -> [Move] ! {} = map(\child. child.move, legalChildren(p))
 
+-- The legal child reached by a coordinate move such as e2e4 or a7a8q. One
+-- element when the move is legal here, empty otherwise.
+export func childNamed(p: Position, name: string) -> [Child] ! {} =
+  filter(\child. moveName(child.move) == name, legalChildren(p))
+
 func attackFixture(fen: string, sq: int, white: bool) -> bool ! {}
   tests [
     (("4k3/8/8/8/3P4/8/8/4K3 w - - 0 1", 36, true), true),

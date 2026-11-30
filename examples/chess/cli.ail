@@ -1,14 +1,14 @@
 module examples/chess/cli
 import examples/chess/board (Position, display)
 import examples/chess/fen (parseFen, startFen)
-import examples/chess/movegen (Child, legalChildren, legalMoves, moveName, applyMove, inCheckWith, attackTables)
+import examples/chess/movegen (childNamed, legalMoves, moveName, applyMove, inCheckWith, attackTables)
 import examples/chess/perft (perft)
 import examples/chess/search (search)
 import std/io (readLineOpt, println)
 import std/option (Some, None)
 import std/result (Ok, Err)
 import std/string (words, join, stringToInt, intToStr)
-import std/list (map, filter)
+import std/list (map)
 
 func reportSearch(p: Position, depth: int) -> () ! {IO} = {
   let result = search(p, depth)
@@ -33,11 +33,6 @@ func runDepth(p: Position, command: string, text: string) -> () ! {IO} = {
 -- Depth the engine uses when it replies during play. Depth two answers in a
 -- few seconds; depth three can take much longer in busy positions.
 func playDepth() -> int ! {} = 2
-
--- The legal child reached by a coordinate move such as e2e4 or a7a8q.
--- Exactly one match means the move is legal in this position.
-func childNamed(p: Position, name: string) -> [Child] ! {} =
-  filter(\child. moveName(child.move) == name, legalChildren(p))
 
 -- Empty while the game continues; otherwise the result.
 func gameResult(p: Position) -> string ! {} = match legalMoves(p) {
