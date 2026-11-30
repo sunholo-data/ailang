@@ -16,7 +16,8 @@
         "A": "Operator-only outside policy runs",
         "B": "Dedicated operator-authored policy fields"
       },
-      "selection": null
+      "selection": "A",
+      "selected_by": "Mark Edmondson, attended 2026-11-30 (plan approval; confirms the 2026-11-09 ledger ruling)"
     },
     {
       "id": "D-TRIAGE-63",
@@ -26,7 +27,8 @@
         "A": "Defer OpenRouter",
         "B": "Dedicated case for non-first-party embeddings"
       },
-      "selection": null
+      "selection": "A",
+      "selected_by": "Mark Edmondson, attended 2026-11-30 (plan approval; confirms the 2026-11-09 ledger ruling)"
     }
   ],
   "velocity": {
