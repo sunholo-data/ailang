@@ -1,0 +1,347 @@
+# Sprint Plan: M-COUNTING-HOUSE-DISCIPLINE
+
+**Design doc:** [m-counting-house-discipline.md](m-counting-house-discipline.md). Ratified for sprint by Mark on 2026-11-30, after quorum round 2.
+**Sprint JSON:** `.ailang/state/sprints/sprint_M-COUNTING-HOUSE-DISCIPLINE.json`
+**AILANG prompt version loaded:** v0.16.21 (`ailang prompt --version-active`)
+
+## Summary
+
+| | |
+|---|---|
+| **Goal** | One intent table, one autonomy ladder and one write-intent path for the fleet (W1, W2, W4, W6, W7). W5 was split out by D8. |
+| **Duration** | 12 milestones, about 19 working days at design-doc estimates. Each milestone is sized for one executor run. |
+| **Total** | ~3,350 LOC: ~2,250 implementation + ~1,100 tests |
+| **Risk** | Medium-high. The work touches the coordinator's live effect paths (approval, handoff, PR, merge). Every milestone moves an organ; none copies one (design doc Risks, seam bug class). |
+
+## Rulings carried into the plan (no human-decision gates)
+
+All decisions D1–D8 are **ruled**. None is open, so **this plan has no human-decision gates**.
+
+- **D1:** promotions are filed as proposals and Mark approves them. Demotion is automatic.
+- **D2:** no Temporal. The finalisation ledger is extended.
+- **D3:** the child credential becomes read-only. The default goes to `none`, and a new `read` mode covers private repos.
+- **D4:** H0 = run cost; H1 = amount misspent; H2 = 4h attended time; H3 = blocking past `propose`.
+- **D5:** shadows are told, with symmetric headers. The header version is banked.
+- **D6:** the policy lives in an AILANG module at `internal/mission/policy/intents.ail`, behind the `internal/embed` bridge.
+- **D7:** no human gold set.
+- **D8:** W5 is out of this sprint.
+
+Agent-resolvable items, from the doc's Deferred Decisions, are decided by the executor and recorded in the milestone notes:
+- the reason-code set beyond the seeds;
+- N and k, frozen before any evidence is read;
+- the intent split;
+- the header wording.
+
+## Current Status Analysis
+
+- **Nothing built yet.** The verification log confirms four absences:
+  - no write-intent type (V10);
+  - no `harm_class` field (V11);
+  - reason codes only on mission work items (V12);
+  - no `internal/mission/policy/` directory (V25).
+- **Reusable pieces that exist:**
+  - finalisation ledger: 13 effects, `internal/coordinator/finalization_ledger.go:63-75`;
+  - dedup: `task_dedup.go`;
+  - compare-and-set on task status: `task_status_cas.go`;
+  - landed-card sweep: `daemon_landed_cards.go`;
+  - PR verdicts: `pr_reconcile.go`;
+  - push read-back: `fff2b7cee`;
+  - weekly shadow post: `shadow_weekly.go`;
+  - mission work-item `reason_code`: `mission_work_item_finish.go`;
+  - the embed bridge: `internal/embed`, with `internal/riggate/policy.go` as the pattern.
+- **Velocity:** the last 14 days were dominated by release work (v1.0.0-rc.2) and agent sprints. Milestones are sized at ≤ ~400 LOC, one executor run each, matching the recent sprints in `.ailang/state/sprints/`.
+
+### Planning-time discovery (shapes M1)
+
+The coordinator images copy only `/usr/local/bin/ailang`, not the source tree (`internal/feedbackgate/shadow_program.go` header, citing `docker/Dockerfile.agent-base:68`). `embed.NewForModule` resolves a module from `AILANG_PROJECT_ROOT` or from the working directory upward (`internal/embed/root.go:82`). In the prod coordinator that finds nothing.
+
+So a repo-relative policy module would fail to load in exactly the place it matters. **M1 must carry `intents.ail` inside the binary with `//go:embed`**, write it to a directory at startup (`MaterializeShadowProgram` is the precedent), and load it with `embed.New(root)` + `Load`.
+
+There is no Go copy of the rule. If the module cannot load, the coordinator refuses to start the intent path; it does not fall back (CLAUDE.md principle 2; the riggate precedent).
+
+### File-size watch
+
+- `internal/coordinator/agent_registry.go` is **774 lines**. New registry code goes in a companion file, `agent_registry_intents.go`.
+- `internal/eval_harness/metrics.go` (583 lines) can take the W4 field. The classifier goes in `harm_class.go`.
+- `cmd/ailang/coordinator_cloud_task.go` (482) and `coordinator_cloud_executor.go` (455) are both fine.
+
+## Registry Reuse Audit
+
+| Milestone(s) | `ailang pkg search` terms | Inspected | Decision |
+|---|---|---|---|
+| M1, M7, M11 (policy ADTs, ladder, histogram) | `policy`, `reason code` | `sunholo/billing_entitlements@0.4.3` (pure billing plan / quota policy) | **none**: billing entitlements, not autonomy tiers or reason routing |
+| M3, M4, M10, M12 (write intents, ledger, awaits) | `idempotency`, `ledger` | `sunholo/relativity@0.14.0` (unrelated hit on "ledger") | **none**: no idempotency/ledger package exists; the coordinator ledger is internal Go |
+| M2, M5, M6, M8, M9 (registry rows, credentials, harm class, executors, header) | covered by the above | — | **none**: internal coordinator, executor and eval-harness plumbing with no package-shaped capability |
+
+## Proposed Milestones
+
+Validation for every milestone:
+- `make test-changed`;
+- `make lint`;
+- `make check-file-sizes`;
+- `make check-changelog` once a fragment exists;
+- `make verify-examples` where an example is added;
+- `ailang check` on any `.ail`.
+
+**Never `make test`**: CI runs it.
+
+Changelog:
+- one fragment, `changelogs/unreleased/2026-11-30-counting-house-discipline.md`;
+- each milestone appends its `### Added|Changed` lines.
+
+### M1_POLICY_MODULE: the policy module and its Go bridge (W2/W1 core)
+
+**Goal:** One AILANG module that holds the shared vocabulary, so every later milestone *calls* the policy instead of re-deciding it in Go.
+**Estimated:** 350 `.ail` + 150 Go + 150 tests = **650 LOC**. Duration: 1.5 days.
+
+**Tasks:**
+- `internal/mission/policy/intents.ail` defines:
+  - `Tier = Off | Shadow | Propose | Act`;
+  - `WriteKind` (the 8 kinds);
+  - `HarmClass = H0 | H1 | H2 | H3`;
+  - `ReasonCode`, seeded with `intent_malformed`, `ineligible_already_landed`, `ineligible_head_moved`, `ineligible_not_ahead`, `ineligible_artifact_patterns`, `ineligible_inbox_unknown`, `ineligible_child_credential`, `cap_exceeded`, `out_of_policy_plausible`, `effect_failed_after_retries`, `outcome_unknown`, `cap_reached`, `await_deadline_exceeded`, `declined_*`;
+  - `Queue = HardNo | Maybe | System`;
+  - `route : ReasonCode -> Queue`, an exhaustive match;
+  - `decide(row, kind, facts) -> Approve | Hold(reason) | RecordOnly`, where `act` within caps approves, `propose` holds for a card, and `shadow` records only;
+  - `promotionDue(evidence, row) -> Option[Tier]`: one step up, never skipping, never past `propose` when H3 is possible (D4);
+  - `demote(event, row) -> Tier`: one step down on H2/H3 or on k consecutive `outcome_unknown`; `Off` on PAUSE;
+  - N = 10 and k = 3 as named constants;
+  - contracts (`requires`/`ensures`) on `promotionDue`/`demote`, and inline tests.
+- `internal/mission/policy/policy.go`:
+  - `//go:embed intents.ail` (plus the manifest, if imports need one);
+  - `Materialize(dir)`;
+  - `Load() (*Policy, error)`;
+  - typed Go wrappers `Decide`, `Route`, `PromotionDue`, `Demote`, `ToGo`-decoded as in `riggate/policy.go`.
+- Showcase checklist for `intents.ail`:
+  - **contracts:** include, `ensures` "result is at most one tier from input" on both ladder functions;
+  - **effects:** include, pure `! {}` throughout;
+  - **inline tests:** include, `tests` on `route` and on each ladder function.
+
+**Acceptance Criteria:**
+- [ ] Adding a `ReasonCode` constructor without a `route` arm fails `ailang check` (exhaustiveness) — **TST-CHD-04**
+- [ ] Ladder functions: evidence just under and just over N gives no step / exactly one step up; an H2 gives exactly one step down; no path skips a tier; nothing ever moves up without an approval input — **TST-CHD-06**, run both as AILANG inline tests and through the Go bridge
+- [ ] Mutation-tested: break the threshold comparison and the no-skip guard, and watch the tests fail (memory: mutation-test via a scratchpad copy)
+- [ ] `Load()` works with cwd outside the repo (the embedded copy is materialised to a temp dir), and fails loudly, not with a fallback, when the materialised module is corrupt
+- [ ] `ailang check internal/mission/policy/intents.ail` is clean; `make test-changed` and `make lint` pass
+
+**Risks:** the embedded module imports stdlib that needs a manifest. Mitigation: copy the feedbackgate pattern, which embeds `ailang.toml` and the lockfile too.
+
+### M2_INTENT_ROWS: intent rows replace the six flags (W2 shim)
+
+**Goal:** The tier is set per (agent, intent, kind[, target]), and today's six flags are *derived* from rows for one release.
+**Estimated:** 220 + 130 tests = **350 LOC**. Duration: 1.5 days. **Depends:** M1.
+
+**Tasks:**
+- `internal/coordinator/agent_registry_intents.go`, the companion file (the registry is at 774 lines):
+  - `IntentRow{Intent, Kind, Target, Tier}`;
+  - `AgentConfig.Intents`;
+  - `RowsFromFlags(agent)`, the lossless mapping table in the design doc's W2 section;
+  - `FlagsFromRows(rows)`.
+- Loading rules:
+  - an agent with explicit `intents:` gets its flags derived from them;
+  - an agent without gets rows derived from its flags;
+  - an agent declaring both, inconsistently, is a load error.
+- `autonomy_router.go`: `AdjustAutonomyForChangeClass` becomes a lookup of the `pkg.bump.{A,B,C}` rows.
+- `internal/coordinator/testdata/live_flags.yaml`: **only** `id` plus the six flag fields for the 49 agents in `ailang-multivac/config/config.cloud.yaml`, extracted by a script. The ailang repo is public, so no other config content goes in.
+
+**Acceptance Criteria:**
+- [ ] For every one of the 49 agents, the derived flags equal the configured flags. For `pkg-*` agents, each (agent, change class) equals what `AdjustAutonomyForChangeClass` returned before the change, captured as golden values before editing — **TST-CHD-05**
+- [ ] An inconsistent `intents:` plus flags declaration is a load error that names the agent
+- [ ] `make test-changed`, `make lint` and `make check-file-sizes` pass
+
+**Risks:** the router's prior output is not captured before the edit. Mitigation: the first task is writing the golden test against the *unchanged* router.
+
+### M3_WRITE_INTENT_CORE: write-intent record, key and ledger claim (W1 Phase 1)
+
+**Goal:** The coordinator's own outward effects become `WriteIntent` records with an idempotency key, claimed in the finalisation ledger before they execute. The effects in scope are approval card, handoff and completion message.
+**Estimated:** 250 + 120 tests = **370 LOC**. Duration: 1.5 days. **Depends:** M1.
+
+**Tasks:**
+- `internal/coordinator/write_intent.go`:
+  - the `WriteIntent` struct (kind, task_id, intent, target, precondition, payload hash, key);
+  - `Key() = sha256(task_id‖kind‖target‖payload_hash)`;
+  - `Intake()` schema check, which returns `intent_malformed`;
+  - an append-only intent log next to the ledger.
+- `finalization_ledger.go`: claim the write-intent key alongside the effect. A replay finds `done` and returns the stored outcome.
+- Route `EffectApproval`, `EffectHandoff` and `EffectCompletionMsg` through `WriteIntent` + `policy.Decide`. Today's behaviour is unchanged, because the M2 rows reproduce today's flags.
+
+**Acceptance Criteria:**
+- [ ] Replaying an intent whose key is already `done` executes nothing and returns the stored outcome — **TST-CHD-01**
+- [ ] The existing handoff-identity and finalisation tests pass unchanged; any assertion that has to change is reported in the milestone notes, not silently edited
+- [ ] `make test-changed` and `make lint` pass
+
+**Risks:** a second idempotency mechanism beside `HandoffMessageID`. Mitigation: the key derivation *reuses* the HandoffMessageID scheme for `Handoff`, and the test asserts that the two are equal.
+
+### M4_PR_INTENTS: OpenPR and MergePR through eligibility and read-back (W1 Phase 2)
+
+**Goal:** PR creation and merge pass intake, a **live** eligibility check, approval, a read-back and record-and-reconcile compensation. The landed-card and PR-verdict logic moves into eligibility; the sweeps stay as report-mode safety nets.
+**Estimated:** 280 + 140 tests = **420 LOC**. Duration: 2 days. **Depends:** M3.
+
+**Tasks:**
+- `internal/coordinator/write_intent_workflows.go`: a catalog entry per kind (steps, read-back, compensation), filled for `OpenPR` and `MergePR`.
+- Eligibility facts, gathered in Go and decided in AILANG:
+  - PR still open, head SHA unchanged;
+  - branch ahead;
+  - changed files ⊆ declared `artifact_patterns` (moved from `pr_reconcile.go`);
+  - already landed (moved from `daemon_landed_cards.go`).
+- A failure on a *read* is `outcome_unknown` (retry), never `ineligible_*` (design doc Risks).
+- The read-back after the merge confirms the merged state. Compensation records `outcome_unknown` and never deletes a branch.
+
+**Acceptance Criteria:**
+- [ ] An `OpenPR` whose branch's PR already merged is refused `ineligible_already_landed` and routed HardNo — **TST-CHD-02**
+- [ ] A GitHub read error during eligibility yields `outcome_unknown`, not `ineligible_*`
+- [ ] `pr_reconcile.go` and `daemon_landed_cards.go` call the moved eligibility functions, so one implementation remains; the existing tests for both pass
+- [ ] `make test-changed` and `make lint` pass
+
+### M5_CHILD_READONLY: read-only child credential; wrapper push as an intent (W1 Phase 3, D3)
+
+**Goal:** The agent child cannot push; the wrapper's push is a `PushBranch` intent and the only write path.
+**Estimated:** 140 + 110 tests = **250 LOC**. Duration: 1 day. **Depends:** M3.
+
+**Tasks:**
+- `internal/config/executor.go`:
+  - default `AILANG_CHILD_GIT_CREDENTIALS` = `none`;
+  - a new `read` mode, whose read-only token comes from a **new** registry env var, `AILANG_CHILD_GIT_READ_TOKEN`, registered in the `internal/config` Registry (forbidigo forbids a raw `os.Getenv`);
+  - an unknown mode stays an error.
+- `cmd/ailang/coordinator_cloud_executor.go` `childGitCredential`:
+  - `read` writes the read token into the same URL-scoped credential file;
+  - `read` without a token refuses the dispatch with `ineligible_child_credential`;
+  - it **never** falls back to `GITHUB_TOKEN`.
+- `cmd/ailang/coordinator_cloud_task.go`: the wrapper's push is filed as `PushBranch` through M3/M4. The existing push-verify read-back becomes the intent's read-back.
+
+**Acceptance Criteria:**
+- [ ] The default mode writes no credential file and sets no child git credential config. `read` mode writes a file holding the read token and **not** `GITHUB_TOKEN`. `read` with no token refuses with `ineligible_child_credential`. The wrapper's own push still lands and opens the PR (extend the `coordinator_cloud_selfpush_test.go` harness, which uses a local bare remote) — **TST-CHD-03** (local half; GitHub refusing the push is the post-sprint dev-plane smoke)
+- [ ] No secret value appears in any test or log output
+- [ ] `make test-changed` and `make lint` pass; the new env var shows up in the config registry listing
+
+### M6_HARM_CLASS: harm class and harm-weighted cost (W4)
+
+**Goal:** Every new banked row carries `harm_class`, set mechanically from observable outcomes. The weekly report shows harm-weighted cost per verified success.
+**Estimated:** 200 + 120 tests = **320 LOC**. Duration: 1.5 days. **Depends:** M1 (the `HarmClass` ADT).
+
+**Tasks:**
+- `internal/eval_harness/harm_class.go`: `ClassifyHarm(row facts)`, implementing the doc's W4 table. Additive beside `error_category`; historical rows are never re-banked.
+- `harm_class` on the coordinator task's result and on eval rows.
+- `internal/coordinator/shadow_weekly.go`: the harm-weighted cost column, (run cost + Σ weight × count) / verified successes, with D4's weights.
+
+**Acceptance Criteria:**
+- [ ] Rows fixtured per class get the right class; an H3-capable intent cannot be promoted past `propose` — **TST-CHD-07**
+- [ ] The weekly post golden test includes the harm-weighted column beside cost per success
+- [ ] `make test-changed` and `make lint` pass
+
+### M7_LADDER_WIRING: promotion proposals and automatic demotion (W2, D1)
+
+**Goal:** The ladder actually moves. The policy files promotion proposals as cards on the `user` approvals surface; demotion happens automatically.
+**Estimated:** 200 + 110 tests = **310 LOC**. Duration: 1.5 days. **Depends:** M1, M2, M6.
+
+**Tasks:**
+- `internal/coordinator/intent_ladder.go`:
+  - gather evidence per row (shadow agreement, decided proposals, harm events);
+  - call `policy.PromotionDue`; when it is due, file **one** proposal card with the evidence attached;
+  - a rejected proposal is recorded with its reason, and is not re-proposed until new evidence arrives.
+- Demotion triggers: an H2/H3 attributed to the row, k consecutive `outcome_unknown`, the quota PAUSE.
+- The row change is persisted and written to the intent log ("who, under which rule").
+
+**Acceptance Criteria:**
+- [ ] Evidence at N files exactly one proposal, and the row does not move until it is approved. An H2 demotes one tier with no human. A rejected proposal is not re-filed on the same evidence — **TST-CHD-06** (Go/coordinator half)
+- [ ] `make test-changed` and `make lint` pass
+
+### M8_CLEAN_END: a capped run ends escalated, not failed (W6)
+
+**Goal:** `finish_reason=length`, `step_exhausted`, `cost_killed` and token cap all end a task `escalated` with reason `cap_reached`. A claude run gets a resumed final turn that writes handoff notes.
+**Estimated:** 170 + 100 tests = **270 LOC**. Duration: 1 day. **Depends:** M1.
+
+**Tasks:**
+- Map each harness's cap signal to `cap_reached`. Signals are parsed in `internal/executor/{claude,codex}` and motoko's parser (V26).
+- claude: on cap, run one `--resume <sessionId>` turn capped at 4k tokens, with a fixed "write handoff notes" prompt, and attach the notes to the task.
+- codex, pi, opencode, motoko: `escalated/cap_reached` with no notes. Record in the milestone notes which of them could resume; that is the V26 spike, done as reading only.
+
+**Acceptance Criteria:**
+- [ ] Simulated capped claude and pi runs both end `escalated/cap_reached`; the claude run carries notes from the resumed turn and the pi run carries none — **TST-CHD-09**
+- [ ] No capped run ends `failed`
+- [ ] `make test-changed` and `make lint` pass
+
+### M9_SHIFT_FACTS_HEADER: versioned shift-facts header (W6, D5)
+
+**Goal:** Every dispatched prompt starts with a header generated from the intent row. The header covers intent, tier, what is graded and by whom, shadow status and caps. Its version is banked on the run.
+**Estimated:** 150 + 90 tests = **240 LOC**. Duration: 1 day. **Depends:** M2.
+
+**Tasks:**
+- `internal/coordinator/shift_facts.go`: `HeaderFor(row, shadow bool) (text, version)`.
+- **Symmetric headers (D5):** a primary is told its run may be compared with another harness's; the only asymmetric line is the shadow's "your output will not land".
+- Inject into the system role, per memory: teaching goes in the system role.
+- Bank `header_version` on the task and on the `ShadowComparison`.
+
+**Acceptance Criteria:**
+- [ ] Golden headers for primary and shadow differ only in the "will not land" line
+- [ ] `header_version` is banked on each run and comparison
+- [ ] `make test-changed` and `make lint` pass
+
+**Not in this milestone:** TST-CHD-10, the `eval-paired` A/B. It spends money on real evals, so it runs attended after the sprint (see Post-sprint).
+
+### M10_BOUNDED_AWAITS: every wait has a deadline (W6)
+
+**Goal:** A write intent that waits (`await: ci_green`) carries `await_until`: default 2h for CI, at most 24h. The GitHub watcher resumes it when the condition holds; at the deadline the backstop sweep resolves it `await_deadline_exceeded`.
+**Estimated:** 150 + 90 tests = **240 LOC**. Duration: 1 day. **Depends:** M3, M4.
+
+**Acceptance Criteria:**
+- [ ] An intent with `await_until` in the past and the condition unmet resolves `await_deadline_exceeded`, routes to System and dispatches no follow-up. An intent with no `await_until` is refused at intake — **TST-CHD-12**
+- [ ] `make test-changed` and `make lint` pass
+
+### M11_HISTOGRAM: the weekly top 10 reason codes (W7)
+
+**Goal:** The weekly post lists the top 10 reason codes across the exception queue, declines and `error_category`. Each has its owner lane (PROGRAM.md §4) and harm-weighted cost. A code that stays in the top 10 for three weeks with no linked doc or issue is flagged.
+**Estimated:** 120 + 80 tests = **200 LOC**. Duration: 0.5 days. **Depends:** M1, M6.
+
+**Acceptance Criteria:**
+- [ ] A fixtured week builds the top 10 with owner lanes, and a code stuck for 3 weeks is flagged — **TST-CHD-11**
+- [ ] `make test-changed` and `make lint` pass
+
+### M12_MESSAGE_INTENTS_DOCS: message intents and documentation (W1 Phase 4)
+
+**Goal:** `SendMessage` and `PostComment` go through the write-intent path, so all eight kinds are routed. The coordinator guide documents intent rows, tiers and reason codes.
+**Estimated:** 150 + 80 tests + ~150 lines of docs = **380**. Duration: 1 day. **Depends:** M3.
+
+**Acceptance Criteria:**
+- [ ] All eight kinds pass intake, eligibility, idempotency and approval, and replaying any of them executes nothing twice — **TST-CHD-01** extended over all kinds
+- [ ] The `docs/docs/guides/coordinator.md` section on intent rows, tiers and reason codes exists, with its examples tagged or passing `make check-doc-samples`
+- [ ] The changelog fragment covers all milestones; `make check-changelog` passes
+
+## Success Metrics
+
+- TST-CHD-01 to TST-CHD-07, TST-CHD-09, TST-CHD-11 and TST-CHD-12 pass in `make test-changed` for their packages.
+- The TST-CHD-03 local half passes.
+- TST-CHD-10 and the GitHub half of TST-CHD-03 are post-sprint.
+- No organ is duplicated: each moved function has one definition, checked by grep in each milestone's notes.
+- `make simplicity-audit` shows no regression in the duplicate-symbol count.
+
+## Post-sprint (attended; not executor work)
+
+1. **Read-only token:**
+   - create a Contents-read-only token (fine-grained PAT or GitHub App) for the six private-repo token agents;
+   - store it in Secret Manager;
+   - map it to `AILANG_CHILD_GIT_READ_TOKEN`;
+   - set `AILANG_CHILD_GIT_CREDENTIALS=read` on those six agents in `ailang-multivac`;
+   - do all this **before** the release that ships M5's default flip (design doc Risks).
+2. **Dev-plane smoke for TST-CHD-03:** a dev task whose child tries `git push`, and GitHub refuses it.
+3. **TST-CHD-10:** an `eval-paired` A/B of the header on one intent, on a quoted budget.
+4. **Flag deletion:** the release after next deletes the six derived flags (design doc W2).
+
+## Dependencies
+
+```
+M1 ─┬─ M2 ─┬─ M7 ──┐
+    │      └─ M9   │
+    ├─ M3 ─┬─ M4 ─ M10
+    │      ├─ M5
+    │      └─ M12
+    ├─ M6 ─┬─ M7
+    │      └─ M11
+    └─ M8
+```
+
+Order of execution: M1, M2, M3, M4, M5, M6, M7, M8, M9, M10, M11, M12.
+
+## Open Questions
+
+None. All decisions are ruled, and the agent-resolvable items are listed under Rulings.
