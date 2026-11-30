@@ -36,7 +36,9 @@ package types
 // their `deriving (Eq)` instance is keyed by their defining module, while the
 // record path of Eq synthesis is keyed by bare name, so expanding them would
 // let one borrow a same-named type's `deriving (Eq)` from another module, or
-// give a record that never derived Eq an ==.
+// give a record that never derived Eq an ==. A plain alias OF a record alias
+// (`type Q = P`) is seen through to P's nominal type, never to the record
+// (#2318), so it gets exactly P's instance.
 
 // aliasExpandNodeBudget bounds the work of expanding one constraint type.
 // The written type is finite, but expansion can multiply it: a nest of
@@ -150,12 +152,35 @@ func (x *aliasExpander) expand(t Type) (Type, bool) {
 	if e == t {
 		return t, true
 	}
-	if _, isRecord := e.(*TRecord); isRecord {
+	if rec, isRecord := e.(*TRecord); isRecord {
+		// The chain ends at a record alias. Its identity is the declaration
+		// that wrote the record, which expandAlias stamps on it. When that is
+		// not this head (`type Q = P` with `type P = {x: int} deriving (Eq)`),
+		// the head is a plain alias of P: P's own nominal TCon is what a
+		// constraint on Q means, and P's instance (keyed by P's defining
+		// module, never by bare name) is the one that may answer it (#2318).
+		// The record itself is never exposed, so a record that never derived
+		// Eq still has no == and a same-named record of another module lends
+		// nothing.
+		if target, ok := nominalRecordCon(rec); ok && target.KeyOf() != key {
+			x.onPath[key] = true
+			defer delete(x.onPath, key)
+			return x.expand(target)
+		}
 		return t, true
 	}
 	x.onPath[key] = true
 	defer delete(x.onPath, key)
 	return x.expand(e)
+}
+
+// nominalRecordCon returns the nominal type a record stamped by expandAlias
+// belongs to, as the TCon its declaration introduced.
+func nominalRecordCon(rec *TRecord) (*TCon, bool) {
+	if rec.TypeName == "" || rec.TypeModule == "" {
+		return nil, false
+	}
+	return &TCon{Name: rec.TypeName, Module: rec.TypeModule}, true
 }
 
 func (x *aliasExpander) expandEach(ts []Type) ([]Type, bool, bool) {

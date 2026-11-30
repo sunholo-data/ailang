@@ -1,0 +1,10 @@
+module cmd/ailang/testdata/aliaseq/imported
+import cmd/ailang/testdata/aliaseq/base (P)
+
+-- #2318: a local alias of an imported record alias that derives Eq has the
+-- imported type's ==.
+type Q = P
+
+pure func eqQ(a: Q, b: Q) -> bool = a == b
+
+export func importedAlias() -> string = "${show(eqQ({ x: 1 }, { x: 1 }))},${show(eqQ({ x: 1 }, { x: 2 }))}"

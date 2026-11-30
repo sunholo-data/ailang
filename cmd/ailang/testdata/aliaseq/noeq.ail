@@ -1,0 +1,10 @@
+module cmd/ailang/testdata/aliaseq/noeq
+
+-- An alias of a record alias that never derived Eq has no ==.
+type P = { x: int }
+
+type Q = P
+
+pure func eqQ(a: Q, b: Q) -> bool = a == b
+
+export func noEq() -> bool = eqQ({ x: 1 }, { x: 1 })

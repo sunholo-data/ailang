@@ -169,16 +169,8 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 	// CRITICAL: Populate globalTypes with builtin type schemes
 	// Without this, VarGlobal references to builtins (e.g., $builtin._str_len)
 	// fail with "undefined global variable" during type checking.
-	// This mirrors the pattern in pipeline_module.go lines 202-214.
-	modLinker := link.NewModuleLinker(nil)
-	link.RegisterBuiltinModule(modLinker)
-	if builtinIface := modLinker.GetIface("$builtin"); builtinIface != nil {
-		for _, item := range builtinIface.Exports {
-			// Add with qualified key (for VarGlobal references like $builtin._str_len)
-			key := fmt.Sprintf("%s.%s", item.Ref.Module, item.Ref.Name)
-			typeChecker.SetGlobalType(key, item.Type)
-		}
-	}
+	// The same step as the CLI pipeline and the REPL prompt (#2409).
+	pipeline.RegisterBuiltinGlobalTypes(typeChecker)
 
 	// CRITICAL: Register global types for module alias exports
 	// Without this, VarGlobal references to aliased imports (e.g., cache.get -> std/sharedmem.get)

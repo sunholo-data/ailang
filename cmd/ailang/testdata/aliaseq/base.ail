@@ -1,0 +1,3 @@
+module cmd/ailang/testdata/aliaseq/base
+
+export type P = { x: int } deriving (Eq)

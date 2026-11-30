@@ -165,6 +165,16 @@ func (e *Elaborator) MergeGlobalEnv(env map[string]core.GlobalRef) {
 	}
 }
 
+// ShadowGlobal removes name from the global environment, so the name
+// elaborates as a plain Var and resolves through the enclosing runtime
+// environment. The REPL uses it for names a session has bound (a top-level
+// `let`, an imported export): those live in the session environment, outside
+// any scope the elaborator sees, and must still shadow a builtin of the same
+// name as a module's own binding does.
+func (e *Elaborator) ShadowGlobal(name string) {
+	delete(e.globalEnv, name)
+}
+
 // SetModuleLoader sets the module loader for import resolution
 func (e *Elaborator) SetModuleLoader(ml *loader.ModuleLoader) {
 	e.moduleLoader = ml
