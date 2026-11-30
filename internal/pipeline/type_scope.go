@@ -24,8 +24,18 @@ func buildTypeScope(file *ast.File, modID string, imports *moduleImports, modLin
 	direct := make(map[string]bool)
 	if file != nil {
 		for _, imp := range file.Imports {
-			direct[imp.Path] = true
-			forIfaceTypes(modLinker.GetIface(imp.Path), s.AddDirectAs)
+			// The module the author imported: for a name re-exported by a
+			// facade the loader rewrote the import to its origin
+			// (ImportDecl.ViaModule keeps the facade). The facade is the
+			// direct dependency, so the names it exports — `Hue` for
+			// `export import M (Color as Hue)` — are step 5, and the origin
+			// is reached through it (review of #2529).
+			path := imp.Path
+			if imp.ViaModule != "" && modLinker.GetIface(imp.ViaModule) != nil {
+				path = imp.ViaModule
+			}
+			direct[path] = true
+			forIfaceTypes(modLinker.GetIface(path), s.AddDirectAs)
 		}
 	}
 	for modPath, ifc := range modLinker.GetLoadedModules() {

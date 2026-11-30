@@ -117,10 +117,10 @@ const (
 	// re-exported names returns to a name already on it (M-PKG-PARALLEL-AGENTS C1).
 	MOD016 = "MOD016"
 
-	// MOD017 indicates a top-level `let … in …` (or `letrec … in …`,
-	// `let (a, b) = … in …`) expression in a module that has functions or
-	// imports. Such a module runs its functions, not top-level expressions: the
-	// checker and the runtime disagreed on what it meant (#2372).
+	// MOD017 indicates a top-level expression in a module (a file with any
+	// declaration): a module binds its `let x = …` / `letrec f = …` and runs
+	// its functions, it evaluates no top-level expression. The checker and the
+	// runtime disagreed on what one meant (#2372, #2548).
 	MOD017 = "MOD017"
 
 	// ============================================================================
@@ -338,7 +338,7 @@ var ErrorRegistry = map[string]ErrorInfo{
 	MOD007: {MOD007, "module", "namespace", "Duplicate module-scope binding (let/func same name)"},
 	MOD015: {MOD015, "module", "namespace", "Imported name collides with a module-level definition or another import"},
 	MOD016: {MOD016, "module", "namespace", "Re-export cycle (export import chain returns to itself)"},
-	MOD017: {MOD017, "module", "structure", "Top-level let…in expression in a module with functions or imports"},
+	MOD017: {MOD017, "module", "structure", "Top-level expression in a module (a file with declarations)"},
 
 	// Extern errors
 	EXT004: {EXT004, "elaborate", "removed", "extern func is not supported (the Go emitter that implemented it was removed)"},

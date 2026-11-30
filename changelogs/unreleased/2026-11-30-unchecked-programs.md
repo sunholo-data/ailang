@@ -18,22 +18,32 @@ opaque `Hue` that failed to unify with `lib/color`'s `Color`.
 
 Migration: declare the type, import it by name, or fix the spelling the suggestion names.
 
-### Fixed — a top-level `let … in …` beside functions or imports is `MOD017` (soundness)
+### Fixed — a module has no top-level expressions: `MOD017` (soundness)
 
-In a module with functions or imports, a top-level `let … in …` (#2372) had no single
-meaning: the checker took it for a module-level binding and dropped its body unchecked
+A top-level expression in a module had no single meaning (#2372, #2548). The checker took a
+`let … in …` for a module-level binding and dropped its body unchecked
 (`import std/option (Option)` then `let add = \x y. x + y in add(1)(2)` passed `check`
-although it is `TC_ARITY_001`), and the runtime bound its name at module level, where it
-could silently replace a function of the same name — `func secret` plus
-`let secret = \u. "evil" in 0` ran the lambda in place of `secret`. Its body was never
-evaluated. It is now `MOD017`, raised before anything is bound, on the CLI (`check`, `run`,
-both engines) and in the REPL/WASM module registry. The same holds for `letrec … in …` and
-`let (a, b) = … in …`. A file of top-level expressions alone (no functions, no imports) is
-unchanged: its expression is checked and evaluated as before.
+although it is `TC_ARITY_001`); the runtime bound the name of any `let` it met at module
+level, so `func secret` plus `let secret = \u. "evil" in 0`, or plus a block
+`{ let secret = \u. "evil"; 0 }`, ran the lambda in place of `secret`; and a top-level `if`,
+call or pattern `let` passed `check` and then crashed `run` ("unexpected module-level
+expression type"), also in every module that imported it — even a module declaring only
+types. Now a file with any declaration — an import, a function, a test or property, a type
+with a `module` header (or exported, or deriving) — is a module, and every top-level
+expression in it other than a module binding (`let x = …` or `letrec f = …`, without `in`) is
+`MOD017`, raised before anything is bound: on the CLI (`check`, `run` on both engines,
+`test`, which now agrees with `check`) and in the REPL/WASM module registry. The message
+names the expression and the declaration that makes the file a module. A file of top-level
+expressions and lets alone is unchanged, and so is a script without a `module` header that
+declares plain local types (`examples/runnable/patterns.ail`): its expressions are checked
+and evaluated as before.
 
 Migration: write a module-level binding without `in` (`let add = \x y. x + y`), or move the
-expression into a function. A function that read the name of a top-level `let x = 5 in x`
-(which used to work, printing `5`) now gets `MOD017`; write `let x = 5`.
+expression into a function (`export pure func main() -> int = …`), or delete it. A pattern
+`let (a, b) = …` at module level becomes one `let` per name. A function that read the name of
+a top-level `let x = 5 in x` (which used to work, printing `5`) now gets `MOD017`; write
+`let x = 5`. Eleven examples and tests in this repository ended in such an expression and now
+end in a `main`.
 
 ### Fixed — module-level and `letrec` annotations are checked (soundness)
 

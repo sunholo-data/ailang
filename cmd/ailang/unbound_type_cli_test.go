@@ -53,3 +53,26 @@ func TestCLI_TopLevelLetInBesideFuncIsMOD017(t *testing.T) {
 		}
 	}
 }
+
+// #2548: `check` and `test` decide a file's shape the same way. A module of
+// tests and a top-level let…in is MOD017 for both, and both name the test
+// that makes the file a module (`ailang test` compiles tests into functions,
+// which the message must not name).
+func TestCLI_CheckAndTestAgreeOnTopLevelExpr(t *testing.T) {
+	bin := buildAilang(t)
+	file := filepath.Join(t.TempDir(), "tests_only_letin.ail")
+	src := "module tests_only_letin\n\nlet secret = \\u. 1 in 0\n\ntest \"t\" { 1 == 1 }\n"
+	if err := os.WriteFile(file, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"check", file}, {"test", file}} {
+		stdout, stderr, exit := runAilangBin(t, bin, args...)
+		out := stdout + stderr
+		if exit == 0 || !strings.Contains(out, "MOD017") || !strings.Contains(out, "declares") {
+			t.Errorf("%s: want MOD017 and a non-zero exit, got exit %d:\n%s", args[0], exit, out)
+		}
+		if strings.Contains(out, "__namedtest") || strings.Contains(out, "functions or imports") {
+			t.Errorf("%s: the message must name the real trigger (the test):\n%s", args[0], out)
+		}
+	}
+}

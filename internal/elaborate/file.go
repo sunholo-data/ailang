@@ -133,7 +133,7 @@ func collectModuleLets(file *ast.File) []*ModuleLet {
 	for _, stmt := range file.Statements {
 		switch e := stmt.(type) {
 		case *ast.Let:
-			// A top-level let…in never gets here: checkNoTopLevelLetIn
+			// A top-level let…in never gets here in a module: checkTopLevelExprs
 			// rejects it (MOD017, #2372) before module bindings are collected.
 			lets = append(lets, &ModuleLet{
 				Name:  e.Name,
@@ -170,6 +170,12 @@ func (e *Elaborator) ElaborateFile(file *ast.File) (prog *core.Program, err erro
 	// EXT004 (#2390): no engine runs an extern function. Checked before the
 	// module-less branch below, which would otherwise drop file.Funcs silently.
 	if err := checkNoExternFuncs(file); err != nil {
+		return nil, err
+	}
+	// MOD017 (#2372, #2548): a file with any declaration is a module, and a
+	// module's top level only binds names. Checked before the module-less
+	// branch below and before anything is bound, on every path.
+	if err := checkTopLevelExprs(file); err != nil {
 		return nil, err
 	}
 	defer func() {
@@ -214,12 +220,6 @@ func (e *Elaborator) ElaborateFile(file *ast.File) (prog *core.Program, err erro
 			}
 		}
 		return &core.Program{Decls: coreDecls, Meta: make(map[string]*core.DeclMeta)}, nil
-	}
-
-	// MOD017 (#2372): a top-level `let … in …` is an expression, which a
-	// module with declarations or imports neither binds nor evaluates.
-	if err := checkNoTopLevelLetIn(file); err != nil {
-		return nil, err
 	}
 
 	// First, process type declarations to register constructors
@@ -441,8 +441,8 @@ func (e *Elaborator) ElaborateFile(file *ast.File) (prog *core.Program, err erro
 	for _, stmt := range file.Statements {
 		if expr, ok := stmt.(ast.Expr); ok {
 			// Skip module-let decls (let, and bodyless letrec) — handled above by
-			// the SCC emitter. A let/letrec WITH an `in` body was rejected
-			// (MOD017) before this point.
+			// the SCC emitter. Any other top-level expression of a module was
+			// rejected (MOD017) before this point.
 			if _, isLet := expr.(*ast.Let); isLet {
 				continue
 			}

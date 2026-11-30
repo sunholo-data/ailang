@@ -28,6 +28,8 @@ const (
 		"export pure func mk(a: int) -> Row = {a: a, b: 1.0}\n"
 	// u/prime compiles u/lib into the cache for the warm runs.
 	ubPrime = "module u/prime\nimport u/lib (mk)\nexport pure func main() -> int = 1\n"
+	// u/tonly declares only a type, beside a top-level let…in (MOD017).
+	ubTypesOnly = "module u/tonly\nexport type T = A | B\nlet f = \\x. x in f(A)\n"
 	// u/dep has a top-level let…in beside a func (MOD017 for its importers).
 	ubDep = "module u/dep\nexport pure func greet() -> string = \"hello\"\nlet greet = \\u. \"hijacked\" in 0\n"
 	// lib/facade re-exports lib/color's types under other names; lib/outer
@@ -38,15 +40,24 @@ const (
 	ubFacade      = "module lib/facade\nexport import lib/color (Color as Hue, Point as Pt, Red, name, origin)\n"
 	ubOuter       = "module lib/outer\nexport import lib/facade (Hue, Pt, name, origin)\n"
 	ubFacadePrime = "module u/prime\nimport lib/outer (origin)\nimport lib/facade (name)\nexport pure func main() -> int = 1\n"
+	// lib/rec3 declares its own Hue; lib/via2 reaches it for an importer
+	// (an indirect Hue). lib/paint declares its own Color, reached through
+	// lib/via3. lib/ctoronly re-exports only a constructor of lib/color.Color.
+	ubRec3     = "module lib/rec3\nexport type Hue = {h: int}\nexport pure func other() -> int = 1\n"
+	ubVia2     = "module lib/via2\nimport lib/rec3 (other)\nexport pure func go() -> int = other()\n"
+	ubPaint    = "module lib/paint\nexport type Color = Paint(int)\nexport pure func dab() -> Color = Paint(1)\n"
+	ubVia3     = "module lib/via3\nimport lib/paint (dab)\nexport pure func dab2() -> int = 1\n"
+	ubCtorOnly = "module lib/ctoronly\nexport import lib/color (Red as Crimson, name)\n"
 )
 
 func unboundTypeCases() []tnCase {
 	with := func(main string) map[string]string {
-		return map[string]string{"u/lib.ail": ubLib, "u/prime.ail": ubPrime, "u/main.ail": main, "u/dep.ail": ubDep}
+		return map[string]string{"u/lib.ail": ubLib, "u/prime.ail": ubPrime, "u/main.ail": main, "u/dep.ail": ubDep, "u/tonly.ail": ubTypesOnly}
 	}
 	facade := func(main string) map[string]string {
 		return map[string]string{"lib/color.ail": ubColor, "lib/facade.ail": ubFacade, "lib/outer.ail": ubOuter,
-			"u/prime.ail": ubFacadePrime, "u/main.ail": main}
+			"lib/rec3.ail": ubRec3, "lib/via2.ail": ubVia2, "lib/paint.ail": ubPaint, "lib/via3.ail": ubVia3,
+			"lib/ctoronly.ail": ubCtorOnly, "u/prime.ail": ubFacadePrime, "u/main.ail": main}
 	}
 	c := func(name string, files map[string]string, reject ...string) tnCase {
 		return tnCase{name: name, files: files, reject: reject}
@@ -128,6 +139,13 @@ func unboundTypeCases() []tnCase {
 		c("1485: a local type of the re-exported name wins (step 1), and is not the origin's", facade(
 			"module u/main\nimport lib/facade (origin)\ntype Pt = {y: int}\n"+
 				"export pure func g(p: Pt) -> int = p.y\nexport pure func main() -> int = g(origin())\n"), "record field"),
+		c("1485 ok: a facade is a direct import, so its Hue beats an indirect module's Hue", facade(
+			"module u/main\nimport lib/facade (origin)\nimport lib/via2 (go)\nexport pure func f(x: Hue) -> int = 1\n")),
+		c("1485: a facade's Hue and another imported module's Hue are ambiguous", facade(
+			"module u/main\nimport lib/facade (origin)\nimport lib/rec3 (other)\nexport pure func f(x: Hue) -> int = 1\n"),
+			"TC_AMBIGUOUS_TYPE_001", "lib/color (its Color)", "import lib/color (Color as Hue)"),
+		c("1485 ok: the type of a re-exported constructor is the facade's, beating an indirect one", facade(
+			"module u/main\nimport lib/ctoronly (name)\nimport lib/via3 (dab2)\nexport pure func f(c: Color) -> string = name(c)\n")),
 		c("1485: the facade's name for a type is not the origin's", facade(
 			"module u/main\nimport lib/facade (name)\nexport pure func f(c: Colour) -> string = name(c)\n"),
 			unknown("Colour")...),
@@ -158,6 +176,42 @@ func unboundTypeCases() []tnCase {
 		c("2372: top-level let…in in an imported module", with(
 			"module u/main\nimport u/dep (greet)\nexport pure func main() -> string = greet()\n"),
 			"MOD017", "u/dep.ail"),
+		// ---- #2548: any top-level expression of a module (a file with any
+		// declaration) is MOD017, naming the declaration that makes it one ----
+		c("2548: a block that binds a func's name (base ran it in place of the func)", with(
+			"module u/main\nfunc secret() -> string = \"real\"\nexport pure func main() -> string = secret()\n"+
+				"{ let secret = \\u. \"evil\"; 0 }\n"), "MOD017", "`{ … }`", "func secret (at 2:1)"),
+		c("2548: a top-level if (base: runtime crash *core.If)", with(
+			"module u/main\nexport pure func main() -> int = 1\nif true then 1 else 0\n"), "MOD017", "`if … then … else …`"),
+		c("2548: a bare call (base: runtime crash *core.App)", with(
+			"module u/main\npure func add(a: int, b: int) -> int = a + b\nexport pure func main() -> int = 1\nadd(1, 2)\n"),
+			"MOD017", "move it into a func"),
+		c("2548: a bare literal", with(
+			"module u/main\nexport pure func main() -> int = 1\n42\n"), "MOD017", "`42`"),
+		c("2548: a bare name", with(
+			"module u/main\nexport pure func main() -> int = 1\nmain\n"), "MOD017", "`main`"),
+		c("2548: a bodyless pattern let (base: runtime crash *core.Match)", with(
+			"module u/main\nexport pure func main() -> int = 1\nlet (a, b) = (1, 2)\n"),
+			"MOD017", "a pattern let is not a module binding"),
+		c("2548: a types-only module with a let…in", with(
+			"module u/main\ntype T = A | B\nlet f = \\x. x in f(A)\n"), "MOD017", "type T (at 2:1)"),
+		c("2548: an import of a types-only module with a top-level expression", with(
+			"module u/main\nimport u/tonly (T, A)\nexport pure func main() -> int = 1\n"), "MOD017", "u/tonly.ail"),
+		c("2548: a tests-only module with a let…in names the test", with(
+			"module u/main\nlet secret = \\u. 1 in 0\ntest \"t\" { 1 == 1 }\n"), "MOD017", "test \"t\" (at 3:1)"),
+		c("2548: an imports-only module with a let…in names the import", with(
+			"module u/main\nimport u/lib (mk)\nlet f = \\x. x in 0\n"), "MOD017", "import u/lib (at 2:1)"),
+		c("2548 ok: module-level lets and letrecs beside funcs", with(
+			"module u/main\nimport u/lib (mk)\nlet base = 10\nletrec down = \\n. if n == 0 then 0 else down(n - 1)\n"+
+				"export pure func main() -> int = base + down(3)\n")),
+		c("2548 ok: a script without a module header may declare local types", with(
+			"type Opt[a] = Som(a) | Non\n\nmatch Som(42) {\n  Som(n) => n,\n  Non => 0\n}\n")),
+		c("2548: a script without a module header that exports a type is a module", with(
+			"export type Opt[a] = Som(a) | Non\n\nmatch Som(42) {\n  Som(n) => n,\n  Non => 0\n}\n"), "MOD017", "type Opt"),
+		c("2548: a script without a module header that imports is a module", with(
+			"import u/lib (mk)\n\nlet r = mk(1) in r.a\n"), "MOD017", "import u/lib"),
+		c("2548 ok: an expression file of lets and expressions only", with(
+			"module u/main\nlet x = 5\nlet y = x + 1\n{ let z = y; z * 2 }\n")),
 		c("2372: an expression file without imports or funcs is still type checked", with(
 			"module u/main\n\nlet add = \\x y. x + y in let result = add(1)(2) in result\n"),
 			"TC_ARITY_001"),
@@ -221,7 +275,8 @@ func TestUnboundType_Warm(t *testing.T) {
 				!strings.Contains(out, "[CACHE] u/lib: SKIP") {
 				t.Errorf("warm run did not serve u/lib from the cache; the verdict was not measured warm")
 			}
-			if _, ok := c.files["lib/facade.ail"]; ok && !strings.Contains(out, "[CACHE] lib/facade: SKIP") {
+			if m := c.files["u/main.ail"]; (strings.Contains(m, "import lib/facade") || strings.Contains(m, "import lib/outer")) &&
+				!strings.Contains(out, "[CACHE] lib/facade: SKIP") {
 				t.Errorf("warm run did not serve lib/facade from the cache; the re-exports were not measured warm")
 			}
 		})

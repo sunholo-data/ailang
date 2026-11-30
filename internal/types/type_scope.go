@@ -130,6 +130,9 @@ func (e *AmbiguousTypeError) Error() string {
 	mods := make([]string, len(e.Candidates))
 	for i, c := range e.Candidates {
 		mods[i] = c.Module
+		if c.Name != e.Name { // re-exported by a facade under e.Name
+			mods[i] += " (its " + c.Name + ")"
+		}
 	}
 	how := "the modules this one imports export"
 	if e.Transitive {
@@ -140,14 +143,20 @@ func (e *AmbiguousTypeError) Error() string {
 			mods[i] += " (indirect)"
 		}
 	}
-	alias := e.Name
+	// The import that binds each candidate: its own name there, renamed when
+	// a facade re-exported it under e.Name (`import lib/color (Color as Hue)`).
+	first := e.Candidates[0].Name
+	if first != e.Name {
+		first += " as " + e.Name
+	}
+	second := e.Name
 	if len(e.Candidates) > 1 {
-		second := lastSeg(e.Candidates[1].Module)
-		alias = e.Name + " as " + strings.ToUpper(second[:1]) + second[1:] + e.Name
+		seg := lastSeg(e.Candidates[1].Module)
+		second = e.Candidates[1].Name + " as " + strings.ToUpper(seg[:1]) + seg[1:] + e.Name
 	}
 	return fmt.Sprintf("%s: type '%s' is ambiguous here: %s more than one type named %s (%s), and none is declared here or imported by name.\n"+
 		"  Suggestion: import the one you mean by name, e.g. import %s (%s), or import %s (%s).",
-		TC_AMBIGUOUS_TYPE_001, e.Name, how, e.Name, strings.Join(mods, ", "), e.Candidates[0].Module, e.Name, e.Candidates[1].Module, alias)
+		TC_AMBIGUOUS_TYPE_001, e.Name, how, e.Name, strings.Join(mods, ", "), e.Candidates[0].Module, first, e.Candidates[1].Module, second)
 }
 
 func lastSeg(p string) string {

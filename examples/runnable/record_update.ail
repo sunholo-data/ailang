@@ -64,5 +64,5 @@ let debugConfig = { config | debug: true, verbose: true }
 
 -- debugConfig = { debug: true, verbose: true, port: 8080 }
 
--- Final expression
-42
+-- Entry point (a module evaluates no top-level expression, MOD017)
+export pure func main() -> int = afterWin.score + debugConfig.port

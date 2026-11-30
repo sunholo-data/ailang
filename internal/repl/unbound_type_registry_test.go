@@ -32,6 +32,13 @@ func TestModuleRegistry_UnboundTypeAndTopLevelChecks(t *testing.T) {
 		{"2372 top-level let…in named like a func", "module u/main\nfunc secret() -> string = \"real\"\n" +
 			"export pure func main() -> string = secret()\nlet secret = \\u. \"evil\" in 0\n",
 			[]string{"MOD017", "`let secret = … in …`"}},
+		{"2548 a top-level block that binds a func's name", "module u/main\nfunc secret() -> string = \"real\"\n" +
+			"export pure func main() -> string = secret()\n{ let secret = \\u. \"evil\"; 0 }\n",
+			[]string{"MOD017", "`{ … }`", "func secret"}},
+		{"2548 a bare call beside funcs", "module u/main\npure func add(a: int, b: int) -> int = a + b\n" +
+			"export pure func main() -> int = 1\nadd(1, 2)\n", []string{"MOD017"}},
+		{"2548 a types-only module with a let…in", "module u/main\ntype T = A | B\nlet f = \\x. x in f(A)\n",
+			[]string{"MOD017", "type T"}},
 		{"2372 top-level letrec…in beside a func", "module u/main\nexport pure func main() -> int = 1\n" +
 			"letrec f = \\n. if n == 0 then 0 else f(n - 1) in f(3)\n", []string{"MOD017"}},
 		{"2372 module-level let annotation", "module u/main\nimport u/lib (mk)\nlet x: int = \"s\"\nexport pure func main() -> int = 1\n",
