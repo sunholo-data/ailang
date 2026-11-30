@@ -66,7 +66,7 @@ A clause is a pure predicate, even on an effectful function. `ailang check` type
 - It may call pure helpers. It may not call an `! {IO}` (or other effectful) helper.
 - The ghost effect `Debug` is allowed, as everywhere.
 - It may call or hand on an unannotated callback parameter (`g: (int) -> int`). That callback's effects are charged to the caller at the hand-off, as in a body.
-- It may not call or hand on a callback whose type writes an effect row, `! {IO}` or `! {e}`, in any form: directly, through a `let` or `letrec`, a match, a record field or a lambda.
+- It may not call or hand on a callback whose type writes an effect row, `! {IO}` or `! {e}`, in any form: directly, through a `let` or `letrec`, a tuple, record or match, a lambda, or as a returned arrow (`g: (int) -> ((int) -> int ! {e})`, `g(x)(1)`). A binder that only reads `g` beside something else (`match (g, inc) { (_, k) => k(x) > 0 }`) is not `g`.
 
 Under `--verify-contracts`, an effectful caller's unannotated callback can still run its effects while the clause is evaluated, exactly as it can inside a pure body. Annotate the parameter `! {}` to require a pure one.
 

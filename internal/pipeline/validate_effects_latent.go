@@ -17,10 +17,6 @@ type effectCollector struct {
 	valueLookup  effectValueLookup
 	lambdaLookup declaredLambdaLookup // source-declared lambda rows (#2238)
 	invariant    *error
-	// explicit: in a contract clause (#2297), the parameters whose declared
-	// type writes a callback effect row (`! {IO}`, `! {e}`), and the names
-	// bound to them inside the clause (clause_explicit_rows.go).
-	explicit map[string]*types.Row
 }
 
 // collectDeclared is collect for a top-level binding's value. For a `func`
@@ -105,7 +101,6 @@ func (c *effectCollector) shadow(names ...string) *effectCollector {
 	for _, name := range names {
 		delete(child.declared, name)
 	}
-	child.explicit = withoutNames(c.explicit, names)
 	return &child
 }
 

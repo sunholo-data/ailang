@@ -334,6 +334,24 @@ func applicationCallRow(callee Type, inferred *Row) *Row {
 }
 
 func (record *ApplicationEffects) resolveOwnedTypes(sub Substitution) {
+	// #2297: a row an annotated binder WRITES (`g: (int) -> int ! {e}`) stays
+	// explicit when an inferred binder resolves to it too — `letrec h = g`
+	// binds h at an inference variable that becomes g's type. Marking e
+	// implicit there dropped it from h's calls as if h were an unannotated
+	// callback parameter whose caller pays.
+	written := make(map[string]bool)
+	for _, typ := range record.ownedTypes {
+		if _, inferred := typ.(*TVar2); inferred {
+			continue
+		}
+		for _, fn := range dataArrowsWith(ApplySubstitution(sub, typ), nil, nil) {
+			if !fn.ImplicitEffectContract && !fn.ConcreteEffectContract && fn.EffectRow != nil && fn.EffectRow.Tail != nil {
+				if row := zonkApplicationRow(sub, &Row{Kind: EffectRow, Labels: map[string]Type{}, Tail: fn.EffectRow.Tail}); row != nil && row.Tail != nil {
+					written[row.Tail.Name] = true
+				}
+			}
+		}
+	}
 	for _, typ := range record.ownedTypes {
 		resolved := ApplySubstitution(sub, typ)
 		_, inferred := typ.(*TVar2)
@@ -345,7 +363,7 @@ func (record *ApplicationEffects) resolveOwnedTypes(sub Substitution) {
 			row := zonkApplicationRow(sub, &Row{Kind: EffectRow, Labels: map[string]Type{}, Tail: &RowVar{Name: name, Kind: EffectRow}})
 			if row != nil && row.Tail != nil {
 				record.owned[row.Tail.Name] = true
-				if inferred {
+				if inferred && !written[row.Tail.Name] {
 					record.implicitOwned[row.Tail.Name] = true
 				}
 			}

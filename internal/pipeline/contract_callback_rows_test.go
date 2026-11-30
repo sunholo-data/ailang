@@ -11,12 +11,24 @@ import (
 // #2297 review: a clause is checked exactly as a `pure func` body, so a
 // callback parameter whose type writes an effect row — `! {IO}` or an
 // effect variable `! {e}` — may not be called or handed on in it, in any
-// form. Before, a clause's parameters were bound in its base environment and
-// an `{e}` row was closed to empty as a "return-only" row, so `g(x)` required
-// nothing; a `let` alias still does (its instance's row is fresh), so the
-// written row is charged too. The message names the source variable `e`.
+// form. Inference carries the row (types.InferClause; the #1091 defaulting
+// and the letrec ownership rule no longer drop a row the environment owns),
+// so every alias, tuple, record and match shape is the same check. The
+// message names the source variable `e`.
 func TestExplicitRowCallbacksAreRejectedInClauses(t *testing.T) {
 	bad := map[string]string{
+		// An `! {e}` on a RETURNED arrow: the ANF temporary for g(x) is a
+		// let whose row the #1091 rule closed (round-3 review's known limit).
+		"returned_arrow_called": `module m
+export pure func f[e](g: (int) -> ((int) -> int ! {e}), x: int) -> int
+requires { g(x)(1) > 0 }
+{ x }
+`,
+		"returned_arrow_let": `module m
+export pure func f[e](g: (int) -> ((int) -> int ! {e}), x: int) -> int
+requires { let k = g(x) in k(1) > 0 }
+{ x }
+`,
 		"direct_call_pure_func": `module m
 export pure func f[e](g: (int) -> int ! {e}, x: int) -> int
 requires { g(x) > 0 }
@@ -114,6 +126,13 @@ export pure func f(g: (int) -> int, x: int) -> int
 requires { let h = g in h(x) > 0 }
 { x }
 `,
+		// An implicit row is not a written one: the #1091 rule may still close
+		// it on an annotated alias (the caller pays at the hand-off).
+		"implicit_annotated_let_alias": `module m
+export pure func f(g: (int) -> int, x: int) -> int
+requires { let h: (int) -> int = g in h(x) > 0 }
+{ x }
+`,
 		"closed_let_alias": `module m
 export pure func f(g: (int) -> int ! {}, x: int) -> int
 requires { let h = g in h(x) > 0 }
@@ -134,6 +153,46 @@ requires { letrec h = \y. if y > 0 then h(y - 1) else true in h(x) }
 		"explicit_not_called": `module m
 export pure func f[e](g: (int) -> int ! {e}, x: int) -> int
 requires { let h = g in x > 0 }
+{ x }
+`,
+		// Round-3 review (a)-(d): a binder whose value merely READS g is not g.
+		"a_tuple_sibling": `module m
+pure func inc(y: int) -> int = y + 1
+export pure func f[e](g: (int) -> int ! {e}, x: int) -> int
+requires { match (g, inc) { (_, k) => k(x) > 0 } }
+{ x }
+`,
+		"a_let_tuple_sibling": `module m
+pure func inc(y: int) -> int = y + 1
+export pure func f[e](g: (int) -> int ! {e}, x: int) -> int
+requires { let p = (g, inc) in match p { (_, k) => k(x) > 0 } }
+{ x }
+`,
+		"b_implicit_sibling": `module m
+export pure func f[e](g: (int) -> int ! {e}, h: (int) -> int, x: int) -> int
+requires { match (g, h) { (_, k) => k(x) > 0 } }
+{ x }
+`,
+		"b_implicit_sibling_io": `module m
+export func f(g: (int) -> int ! {IO}, h: (int) -> int, x: int) -> int ! {IO}
+requires { match (g, h) { (_, k) => k(x) > 0 } }
+{ x }
+`,
+		"c_record_sibling_handed_on": `module m
+import std/list (all)
+pure func pos(y: int) -> bool = y > 0
+export pure func f[e](g: (int) -> int ! {e}, xs: [int]) -> int
+requires { let r = {cb: g, p: pos} in all(r.p, xs) }
+{ 1 }
+`,
+		"d_lambda_reads_g": `module m
+export pure func f[e](g: (int) -> int ! {e}, x: int) -> int
+requires { let k = \y. { let unused = g; y + 1 } in k(x) > 0 }
+{ x }
+`,
+		"d_letrec_reads_g": `module m
+export pure func f[e](g: (int) -> int ! {e}, x: int) -> int
+requires { letrec go = \n. if n <= 0 then true else { let unused = g; go(n - 1) } in go(x) }
 { x }
 `,
 	}
@@ -203,5 +262,37 @@ requires { match o { Some(g) => g(x) > 0, None => true } }
 	wantReport(t, err, CodeContractEffect, "requires effects ! {IO} at")
 	if strings.Contains(err.Error(), "ε") || strings.Contains(err.Error(), "ρ") {
 		t.Fatalf("an internal row variable reached the message: %v", err)
+	}
+}
+
+// The same two inference rules hold in bodies (#2297 round 3, #2521): a row
+// free in the environment is not a binding's to default, and a written row
+// stays written when a letrec binder resolves to it. So a `pure` body that
+// calls an `! {e}` callback through a let, a letrec or a returned arrow is
+// rejected exactly as the direct call `g(x)` already was; declaring `! {e}`
+// accepts all of them.
+func TestExplicitRowCallbacksThroughBindersInBodies(t *testing.T) {
+	shapes := map[string]string{
+		"direct":         "g(x)",
+		"let_alias":      "let h = g in h(x)",
+		"letrec_alias":   "letrec h = g in h(x)",
+		"returned_arrow": "k(x)(1)",
+	}
+	for name, body := range shapes {
+		t.Run(name, func(t *testing.T) {
+			param := "g: (int) -> int ! {e}"
+			if name == "returned_arrow" {
+				param = "k: (int) -> ((int) -> int ! {e})"
+			}
+			pure := fmt.Sprintf("module m\nexport pure func f[e](%s, x: int) -> int { %s }\n", param, body)
+			err := checkBodySource(t, "m", pure)
+			if err == nil || !strings.Contains(err.Error(), "Unresolved effect tail: e") {
+				t.Fatalf("a pure body calling an ! {e} callback must be rejected, got %v", err)
+			}
+			declared := fmt.Sprintf("module m\nexport func f[e](%s, x: int) -> int ! {e} { %s }\n", param, body)
+			if err := checkBodySource(t, "m", declared); err != nil {
+				t.Fatalf("a body declaring ! {e} must check: %v", err)
+			}
+		})
 	}
 }

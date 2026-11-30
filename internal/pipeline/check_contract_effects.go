@@ -29,9 +29,12 @@ const CodeContractEffect = "TC_CONTRACT_002"
 // equivalent): the collector reads the call rows inference published for
 // them, and InferClause makes the parameters the clause's own binders, so an
 // unannotated callback parameter is charged to the caller at the hand-off
-// (as in a body) while one with an explicit row, `! {IO}` or `! {e}`, is
-// required by the clause and rejected. Both module pipelines call it, the
-// CLI's and the REPL/WASM registry's (#2410).
+// (as in a body) while one with a written row, `! {IO}` or `! {e}`, is
+// required by the clause and rejected — through any let, letrec, tuple,
+// record or match too, since inference carries the row there (the two
+// defaulting rules that dropped it: effect_row_declared_closure.go and
+// resolveOwnedTypes). Both module pipelines call it, the CLI's and the
+// REPL/WASM registry's (#2410).
 func CheckContractEffects(surface *ast.File, prog *core.Program, tc *types.CoreTypeChecker) error {
 	names := contractFuncNames(prog)
 	if len(names) == 0 {
@@ -49,11 +52,6 @@ func CheckContractEffects(surface *ast.File, prog *core.Program, tc *types.CoreT
 		// The clause sees the function's parameters (and `result`), which
 		// shadow a module function of the same name.
 		collector := base.shadow(append(append([]string{}, funcParams[funcName]...), "result")...)
-		explicit, err := explicitParamRows(surface, funcName)
-		if err != nil {
-			return err
-		}
-		collector.explicit = explicit
 		for _, contract := range prog.Meta[funcName].Contracts {
 			if contract.Expr == nil {
 				continue
@@ -119,9 +117,9 @@ func effectSiteChildren(c *effectCollector, site core.CoreExpr) []scopedExpr {
 	case *core.Lambda:
 		children = []scopedExpr{{c.shadow(e.Params...), e.Body}}
 	case *core.Let:
-		children = []scopedExpr{{c, e.Value}, {c.shadow(e.Name).aliasOf(c, e.Value, e.Name), e.Body}}
+		children = []scopedExpr{{c, e.Value}, {c.shadow(e.Name), e.Body}}
 	case *core.LetRec:
-		inner := c.shadow(recBindingNames(e.Bindings)...).aliasRec(c, e.Bindings)
+		inner := c.shadow(recBindingNames(e.Bindings)...)
 		for _, b := range e.Bindings {
 			children = append(children, scopedExpr{inner, b.Value})
 		}
@@ -137,7 +135,7 @@ func effectSiteChildren(c *effectCollector, site core.CoreExpr) []scopedExpr {
 		children = []scopedExpr{{c, e.Scrutinee}}
 		for _, arm := range e.Arms {
 			bound := patternBindingNames(arm.Pattern)
-			inner := c.shadow(bound...).aliasOf(c, e.Scrutinee, bound...)
+			inner := c.shadow(bound...)
 			children = append(children, scopedExpr{inner, arm.Guard}, scopedExpr{inner, arm.Body})
 		}
 	case *core.Forall:
