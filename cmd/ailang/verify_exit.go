@@ -119,6 +119,7 @@ func writeZ3NotFound(w io.Writer, what string) {
 // results may be nil (the solver did not run). It prints nothing for a clean
 // proof or a file with no obligations.
 func writeVerificationNotice(w io.Writer, t verification.Tally, p verification.ExitPolicy, results []smt.VerifyResult) {
+	writeCallerRequiresNotice(w, results)
 	switch verification.Classify(t) {
 	case verification.OutcomeUnavailable:
 		writeZ3NotFound(w, fmt.Sprintf("%d contract obligation(s) were not verified (verify.outcome: unavailable)", t.Obligations))
@@ -147,6 +148,27 @@ func writeVerificationNotice(w io.Writer, t verification.Tally, p verification.E
 		fmt.Fprintf(w, "%d contract(s) not verified (%s): %s\n",
 			t.Skipped, verdict, notProvedList(results, "skipped"))
 	}
+}
+
+// writeCallerRequiresNotice names the functions with no ensures whose call may
+// break a callee's requires. Advisory: the exit status is unchanged (under
+// --strict they are counterexamples instead, and carry no such caveat).
+func writeCallerRequiresNotice(w io.Writer, results []smt.VerifyResult) {
+	var names []string
+	for _, r := range results {
+		for _, c := range r.Caveats {
+			if c.Kind == smt.CaveatRequiresViolation {
+				names = append(names, r.Function)
+				break
+			}
+		}
+	}
+	if len(names) == 0 {
+		return
+	}
+	sort.Strings(names)
+	fmt.Fprintf(w, "Warning: %d function(s) with no ensures make a call that may break the callee's requires (advisory, exit status unchanged; --strict makes it a violation): %s\n",
+		len(names), strings.Join(names, ", "))
 }
 
 // notProvedList renders "f (reason), g (reason)" for the results with the

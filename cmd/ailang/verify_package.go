@@ -30,6 +30,7 @@ type verifyPackageOptions struct {
 	Verbose        bool
 	WallCap        time.Duration // whole-package cap; zero = unbounded
 	IntModel       string        // verification.IntModel*; "" = unbounded
+	Strict         bool          // --strict: a caller-requires finding is a violation
 }
 
 // verifyPackage compiles and verifies each exported module in sorted order.
@@ -109,12 +110,13 @@ func verifyOneModule(absDir string, manifest *pkg.PackageManifest, modulePath st
 		return mr
 	}
 	vr := smt.Verify(result.Artifacts.Core, result.Artifacts.AST, verifyModulesFromPipeline(result), smt.VerifyOptions{
-		CoreTI:         result.Artifacts.CoreTI,
-		Timeout:        opts.Timeout,
-		RecursiveDepth: opts.RecursiveDepth,
-		Verbose:        opts.Verbose,
-		Replay:         witnessReplayer(file, result.Artifacts.AST, opts.Timeout),
-		IntModel:       opts.IntModel,
+		CoreTI:                result.Artifacts.CoreTI,
+		Timeout:               opts.Timeout,
+		RecursiveDepth:        opts.RecursiveDepth,
+		Verbose:               opts.Verbose,
+		Replay:                witnessReplayer(file, result.Artifacts.AST, opts.Timeout),
+		IntModel:              opts.IntModel,
+		EnforceCallerRequires: opts.Strict,
 	})
 	mr.Verified, mr.Counterexample, mr.Inconclusive, mr.Skipped, mr.Errors, mr.Uncontracted =
 		vr.Verified, vr.Counterexample, vr.Inconclusive, vr.Skipped, vr.Errors, vr.Uncontracted

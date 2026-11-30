@@ -1,0 +1,61 @@
+module internal/smt/testdata/call_requires/noensures
+import std/io (println)
+
+-- Callers with no ensures: an uncontracted export, a requires-only function
+-- and a literal-`ensures { true }` function. Their calls are checked against
+-- the callee's requires (advisory caveat by default, a counterexample under
+-- --strict). TestCallerRequiresWithoutEnsures pins every row.
+
+export pure func pos(n: int) -> int
+requires { n > 0 }
+ensures { result > 0 } {
+  n
+}
+
+-- No contract, unguarded call: pos(0) breaks pos's requires.
+export pure func uncontracted(x: int) -> int {
+  pos(x)
+}
+
+-- No contract, the branch implies the requires: checked, no finding.
+export pure func uncontractedGuarded(x: int) -> int {
+  if x > 0 then pos(x) else 1
+}
+
+-- Requires-only, too weak: x = 0 passes it and breaks pos's.
+export pure func onlyRequires(x: int) -> int
+requires { x > -5 } {
+  pos(x)
+}
+
+-- Requires-only, strong enough: checked, no finding.
+export pure func onlyRequiresOk(x: int) -> int
+requires { x > 3 } {
+  pos(x)
+}
+
+-- ensures { true } proves nothing, so it is a no-ensures caller too.
+export pure func trivialEnsures(x: int) -> int
+ensures { true } {
+  pos(x - 1)
+}
+
+-- Through a private helper with no contract: the helper body is inlined.
+pure func helper(y: int) -> int {
+  pos(y)
+}
+
+export pure func viaHelper(x: int) -> int {
+  helper(x)
+}
+
+-- Calls nothing with a requires: not encoded, row unchanged.
+export pure func plain(x: int) -> int {
+  x + 1
+}
+
+-- Effects keep it outside the decidable fragment: row unchanged, unchecked.
+export func effectful(x: int) -> int ! {IO} {
+  println("x")
+  pos(x)
+}
