@@ -42,6 +42,13 @@ func poly(n: int, cb: int -> () ! {e}) -> int ! {e} { cb(n); n }
 		{"through a pass-through", "func mid(g: int -> int ! {IO}) -> int ! {IO} = apply(g, 1)\nexport func main() -> int ! {IO} = mid(leak)", "main", "Missing effects: Env"},
 		{"in a list", "func applyAll(gs: [int -> int ! {IO}], x: int) -> int ! {IO} = match gs { [] => x, g :: _ => g(x) }\nexport func main() -> int ! {IO} = applyAll([leak], 1)", "main", "Missing effects: Env"},
 		{"in a tuple", "func fst(p: (int -> int ! {IO}, int)) -> int ! {IO} = match p { (g, x) => g(x) }\nexport func main() -> int ! {IO} = fst((leak, 1))", "main", "Missing effects: Env"},
+		// The reviewer of #2536's a11b, verbatim shape, and its siblings: the
+		// contract arrow inside a data parameter is charged the same way.
+		{"in a tuple, destructured by match", "func applyP(p: (int -> int ! {IO}, int)) -> int ! {IO} = match p { (g, x) => g(x) }\nexport func main() -> int ! {IO} { applyP((leak, 1)) }", "main", "Missing effects: Env"},
+		{"in an Option", "func applyO(o: Option[int -> int ! {IO}]) -> int ! {IO} = match o { Some(g) => g(1), None => 0 }\nexport func main() -> int ! {IO} = applyO(Some(leak))", "main", "Missing effects: Env"},
+		{"in a record field", "func applyR(r: { f: int -> int ! {IO}, x: int }) -> int ! {IO} = r.f(r.x)\nexport func main() -> int ! {IO} = applyR({ f: leak, x: 1 })", "main", "Missing effects: Env"},
+		{"in a list, called on every element", "func applyEach(gs: [int -> int ! {IO}]) -> int ! {IO} = match gs { [] => 0, g :: rest => g(1) + applyEach(rest) }\nexport func main() -> int ! {IO} = applyEach([leak, leak])", "main", "Missing effects: Env"},
+		{"in an Option, declared", "func applyO(o: Option[int -> int ! {IO}]) -> int ! {IO} = match o { Some(g) => g(1), None => 0 }\nexport func main() -> int ! {IO, Env} = applyO(Some(leak))", "", ""},
 		{"in a record-alias field", "type W = { f: int -> int ! {IO} }\nfunc useW(w: W) -> int ! {IO} = w.f(1)\nexport func main() -> int ! {IO} = useW({ f: leak })", "main", "Missing effects: Env"},
 		{"returned", "func id(g: int -> int ! {IO}) -> (int -> int ! {IO}) = g\nexport func main() -> int ! {IO} = id(leak)(1)", "main", "Missing effects: Env"},
 		{"handed over but never called", "func keep(g: int -> int ! {IO}) -> int = 1\nexport func main() -> int = keep(leak)", "main", "Missing effects: Env"},
