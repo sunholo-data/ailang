@@ -52,6 +52,7 @@ get_next_version_folder() {
     local major=$(echo "$version" | cut -d. -f1)
     local minor=$(echo "$version" | cut -d. -f2)
     local patch=$(echo "$version" | cut -d. -f3)
+    patch="${patch%%[!0-9]*}"  # Drop a pre-release suffix: v1.0.0-rc.1 -> 0
     patch="${patch:-0}"  # Default to 0 if missing
     # Increment patch
     local next_patch=$((patch + 1))
