@@ -86,6 +86,9 @@ type Engine struct {
 	Searcher   Searcher
 	SessionDir string
 	Now        func() time.Time // injectable for tests
+	// ActiveVersion is the active teaching-prompt version; a hit tagged with
+	// any other `[version:...]` is never injected (version.go).
+	ActiveVersion string
 }
 
 // Request is the input to one engine call.
@@ -176,9 +179,9 @@ func (e *Engine) contextInner(req Request) (*ContextResult, error) {
 }
 
 func (e *Engine) maybeInject(req Request, route *Route, hits []SearchHit, queryHash string, fromCache bool) (*ContextResult, error) {
-	// Filter to relevance floor.
+	// Filter to the active prompt version, then the relevance floor.
 	filtered := make([]SearchHit, 0, len(hits))
-	for _, h := range hits {
+	for _, h := range e.currentHits(hits) {
 		if h.Score >= route.RelevanceFloor {
 			filtered = append(filtered, h)
 		}
