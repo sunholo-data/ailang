@@ -152,4 +152,12 @@ func TestHarnessPrintsInterpolationsHygienically(t *testing.T) {
 			})
 		}
 	}
+	// The joins are marked too (#2533): a local concat_String must not
+	// capture them once the harness re-parses the body.
+	join := "module m\n\ntest \"t\" {\n  let concat_String = func(a: string, b: string) -> string { \"X\" };\n  \"a${2}\" == \"a2\"\n}\n"
+	for _, bytecode := range []bool{false, true} {
+		if res := runEngine(t, writeEngineSource(t, "m.ail", join), bytecode, false, 0); res.PassedTests != 1 {
+			t.Fatalf("a local concat_String captured an interpolation join (bytecode=%v): %s", bytecode, firstFailureError(res))
+		}
+	}
 }

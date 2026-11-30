@@ -2,13 +2,14 @@ package ast
 
 // interpolation.go recognises what a "..." literal with `${...}` holes
 // desugars to (parser_literals.go:parseInterpolatedString): a left-associative
-// chain of concat_String calls whose holes are wrapped in a show() marked
-// ResolveAsBuiltin, or a bare marked show() when the string is one hole.
+// chain of concat_String joins whose holes are wrapped in show(), every one of
+// those identifiers marked ResolveAsBuiltin, or a bare marked show() when the
+// string is one hole.
 //
 // Every printer that turns an AST back into source needs this, because the
 // marker has no source spelling except the interpolation itself: a printer
-// that emits the call form `show(x)` re-parses to a show() a local binder can
-// capture. The formatter (internal/format/interp.go) and the test harness's
+// that emits the call form `show(x)` or `concat_String(a, b)` re-parses to a
+// call a local binder can capture. The formatter (internal/format/interp.go) and the test harness's
 // source printer (internal/testing, PrintAILANGSource) both print these nodes
 // as interpolations, from this one definition (#2144).
 
@@ -99,7 +100,11 @@ func flattenConcatChain(n *FuncCall) ([]Expr, bool) {
 	return append(parts, n.Args[1]), true
 }
 
+// isConcatString reports whether n is a join the interpolation desugar
+// synthesized. A hand-written concat_String call is not one: it resolves like
+// any name (a local binding can capture it), so reprinting it as "${...}"
+// text would change which function the program calls (#2533).
 func isConcatString(n *FuncCall) bool {
 	id, ok := n.Func.(*Identifier)
-	return ok && id.Name == "concat_String" && len(n.Args) == 2
+	return ok && id.Name == "concat_String" && id.ResolveAsBuiltin && len(n.Args) == 2
 }
