@@ -9,7 +9,8 @@ import (
 )
 
 // contractHandOffProbe is one program in testdata/contract_handoff: a module
-// that must be rejected with Want on Function. The REPL/WASM registry test
+// that must be rejected with Want on Function, or (`-- want: accept`, Want
+// empty) must check. The REPL/WASM registry test
 // (internal/repl) loads the same files, so the CLI and the registry are held
 // to one list.
 type contractHandOffProbe struct {
@@ -34,8 +35,11 @@ func contractHandOffProbes(t *testing.T, dir string) []contractHandOffProbe {
 		lines := strings.SplitN(string(src), "\n", 3)
 		want, ok := strings.CutPrefix(lines[1], "-- want: ")
 		fn, msg, split := strings.Cut(want, " | ")
+		if want == "accept" {
+			msg, split = "", true
+		}
 		if !ok || !split {
-			t.Fatalf("%s: second line must be `-- want: <function> | <message>`", p)
+			t.Fatalf("%s: second line must be `-- want: accept` or `-- want: <function> | <message>`", p)
 		}
 		out = append(out, contractHandOffProbe{
 			Name:     strings.TrimSuffix(filepath.Base(p), ".ail"),
@@ -55,12 +59,21 @@ func contractHandOffProbes(t *testing.T, dir string) []contractHandOffProbe {
 // function taking the callback is referenced. On origin/dev these were
 // accepted and performed Env at run time, or (x03) rejected with an
 // unresolved tail on the wrong function. c10: the same charge in a contract
-// clause is TC_CONTRACT_002.
+// clause is TC_CONTRACT_002. Round 3: dn01-dn07, a contract at a parameter
+// of a parameter (the caller's again, by polarity), are rejected; pp07, a
+// callee-supplied position, and the recursive or growing aliases rb02, rb05,
+// rb07, ra03 still check.
 func TestContractHandOffReviewProbes(t *testing.T) {
 	t.Setenv("AILANG_NO_CACHE", "1")
 	for _, p := range contractHandOffProbes(t, filepath.Join("testdata", "contract_handoff")) {
 		t.Run(p.Name, func(t *testing.T) {
 			err := checkSource(t, p.Module, p.Source)
+			if p.Want == "" {
+				if err != nil {
+					t.Fatalf("must check: %v", err)
+				}
+				return
+			}
 			if err == nil || !strings.Contains(err.Error(), p.Want) {
 				t.Fatalf("want %q, got %v", p.Want, err)
 			}

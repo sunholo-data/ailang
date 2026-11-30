@@ -1,0 +1,6 @@
+module review_p24_ra03
+-- want: accept
+-- #2542 review probe p24/ra03: Grow[(a, a)] referenced as a value (accepted on origin/dev)
+type Grow[a] = { next: () -> Grow[(a, a)], v: a }
+func depth(g: Grow[int], n: int) -> int = n
+export func main() -> int { let k = depth; 1 }

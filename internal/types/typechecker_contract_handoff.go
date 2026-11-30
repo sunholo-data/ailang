@@ -1,6 +1,7 @@
 package types
 
 import (
+	"fmt"
 	"sort"
 
 	"github.com/sunholo-data/ailang/internal/ast"
@@ -105,80 +106,173 @@ func (tc *CoreTypeChecker) fixContractExtras(sub Substitution) {
 }
 
 func (tc *CoreTypeChecker) contractExtrasOf(typ Type, sub Substitution, work *unifyWork) *Row {
-	fn, ok := tc.effectAliasHead(typ).(*TFunc2)
-	if !ok {
-		return nil
-	}
 	var extras *Row
-	for _, param := range fn.Params {
-		callerSuppliedArrows(param, tc.effectAliasHead, work, func(arrow *TFunc2, _ bool) {
-			if !arrow.ConcreteEffectContract || arrow.EffectRow == nil {
-				return
+	// The referenced value is the callee's to supply: its parameters (and
+	// every position polarity makes the referencing function's) are where a
+	// wider argument meets a contract.
+	callerSuppliedArrows(typ, false, tc.effectAliasHead, work, func(arrow *TFunc2, _ bool) {
+		if !arrow.ConcreteEffectContract || arrow.EffectRow == nil {
+			return
+		}
+		contract := make(map[string]bool, len(arrow.ContractLabels))
+		for _, label := range arrow.ContractLabels {
+			contract[label] = true
+		}
+		row := arrow.EffectRow
+		if sub != nil {
+			row = zonkApplicationRow(sub, row)
+		}
+		for label, value := range row.Labels {
+			if contract[label] {
+				continue
 			}
-			contract := make(map[string]bool, len(arrow.ContractLabels))
-			for _, label := range arrow.ContractLabels {
-				contract[label] = true
+			if extras == nil {
+				extras = EmptyEffectRow()
 			}
-			row := arrow.EffectRow
-			if sub != nil {
-				row = zonkApplicationRow(sub, row)
-			}
-			for label, value := range row.Labels {
-				if contract[label] {
-					continue
-				}
-				if extras == nil {
-					extras = EmptyEffectRow()
-				}
-				extras.Labels[label] = value
-			}
-		})
-	}
+			extras.Labels[label] = value
+		}
+	})
 	return extras
 }
 
-// callerSuppliedArrows visits every arrow in a caller-supplied (negative)
-// position of a parameter type t: its data positions (dataArrowsWith: the
-// parameter itself, list, tuple, record, Option, alias) and, recursively, the
-// result of every arrow found there and that result's data positions — a
-// callback's result is the caller's value too (`mk: int -> Option[int -> int
-// ! {IO}]`). An arrow's own parameters are supplied by the callee, so they are
-// not visited. returned reports an arrow reached through a result. The
-// effect-row erasure (implicitRowsAbove) and the charge (ContractExtras) both
-// use this walk, so what a callee body may erase is what its callers pay.
+// callerSuppliedArrows visits every arrow at a position whose value the
+// CALLER supplies, starting from a value of type t that the caller supplies
+// (a parameter; callerSupplies=false starts from a value the callee supplies,
+// such as a referenced function). Polarity: data positions (list, tuple,
+// record, Option, alias — dataArrowsWith) and an arrow's result keep it; an
+// arrow's parameters flip it. So for a parameter
+// `h: ((int -> int ! {IO}) -> int) -> int`, h is the caller's, h's parameter
+// is supplied by the callee that calls h, and THAT one's parameter — the
+// `int -> int ! {IO}` — is the caller's again (#2542 review, dn03).
+// nested reports an arrow reached through an arrow boundary (a result or a
+// parameter) rather than a data position of t itself. The effect-row erasure
+// (implicitRowsAbove) and the charge (ContractExtras) both use this walk, so
+// what a callee body may erase is exactly what its callers pay.
 //
-// Cycle-safety: a result already walked — the same node, or an equal alias
-// application (aliasApplicationKey, as dataArrowsWith keys them; never
-// String(), which is unbounded through a doubling alias) — is not walked
-// again, and the depth is bounded like dataArrowsWith's.
-func callerSuppliedArrows(t Type, expand func(Type) Type, work *unifyWork, visit func(fn *TFunc2, returned bool)) {
-	walkedNodes := make(map[Type]bool)
+// Cycle-safety, for a type reached across an arrow boundary, per polarity:
+//   - the same node is walked once (a shared subtree is otherwise walked once
+//     per path: 1.9s against 0.25s on a doubling chain);
+//   - an equal alias application is walked once (`type Stream[a] = { head: a,
+//     tail: () -> Stream[a] }` repeats Stream[a] forever);
+//   - an alias application that GROWS an earlier one on the same path (its
+//     arguments contain the earlier arguments: `type Grow[a] = { next: () ->
+//     Grow[[a]] }`) is not expanded again: only its arguments are walked.
+//     Its body's arrows, and their tails, were visited at the earlier
+//     application; what is new can only be in the arguments.
+//
+// The depth is bounded like dataArrowsWith's.
+func callerSuppliedArrows(t Type, callerSupplies bool, expand func(Type) Type, work *unifyWork, visit func(fn *TFunc2, nested bool)) {
+	type polarKey struct {
+		node     Type
+		supplies bool
+	}
+	type application struct {
+		head string
+		args []Type
+	}
+	walkedNodes := make(map[polarKey]bool)
 	walkedApps := make(map[string]bool)
 	canon := newTypeCanon()
-	var walk func(Type, bool, int)
-	walk = func(t Type, returned bool, depth int) {
+	var walk func(t Type, supplies, nested bool, path []application, depth int)
+	walk = func(t Type, supplies, nested bool, path []application, depth int) {
 		if t == nil {
 			return
 		}
 		if depth > maxDataArrowDepth {
 			panic(latentDataDepthExceeded{})
 		}
-		if returned {
-			if walkedNodes[t] {
+		if nested {
+			if walkedNodes[polarKey{t, supplies}] {
 				return
 			}
-			walkedNodes[t] = true
+			walkedNodes[polarKey{t, supplies}] = true
 			if key, ok := aliasApplicationKey(t, canon); ok {
+				key = fmt.Sprintf("%s|%t", key, supplies)
 				if walkedApps[key] {
 					return
 				}
 				walkedApps[key] = true
 			}
+			if app, ok := t.(*TApp); ok {
+				if con, ok := app.Constructor.(*TCon); ok {
+					_, args := decomposeApp(app)
+					for _, earlier := range path {
+						if earlier.head == con.KeyOf() && grows(args, earlier.args, canon) {
+							for _, arg := range args {
+								walk(arg, supplies, true, path, depth+1)
+							}
+							return
+						}
+					}
+					path = append(path[:len(path):len(path)], application{con.KeyOf(), args})
+				}
+			}
 		}
 		for _, fn := range dataArrowsWith(t, expand, work) {
-			visit(fn, returned)
-			walk(fn.Return, true, depth+1)
+			if supplies {
+				visit(fn, nested)
+			}
+			for _, param := range fn.Params {
+				walk(param, !supplies, true, path, depth+1)
+			}
+			walk(fn.Return, supplies, true, path, depth+1)
 		}
 	}
-	walk(t, false, 0)
+	walk(t, callerSupplies, false, nil, 0)
+}
+
+// grows reports whether the arguments of an alias application properly
+// contain an earlier application's arguments (`[[a]]` after `[a]`).
+func grows(args, earlier []Type, c *typeCanon) bool {
+	inside := make(map[int]bool)
+	var collect func(Type, int)
+	collect = func(t Type, depth int) {
+		if t == nil || depth > maxDataArrowDepth {
+			return
+		}
+		inside[c.id(t)] = true
+		switch x := t.(type) {
+		case *TList:
+			collect(x.Element, depth+1)
+		case *TArray:
+			collect(x.Element, depth+1)
+		case *TMap:
+			collect(x.Key, depth+1)
+			collect(x.Value, depth+1)
+		case *TTuple:
+			for _, e := range x.Elements {
+				collect(e, depth+1)
+			}
+		case *TApp:
+			collect(x.Constructor, depth+1)
+			for _, a := range x.Args {
+				collect(a, depth+1)
+			}
+		case *TFunc2:
+			for _, p := range x.Params {
+				collect(p, depth+1)
+			}
+			collect(x.Return, depth+1)
+		case *TRecord:
+			for _, name := range sortedTypeKeys(x.Fields) {
+				collect(x.Fields[name], depth+1)
+			}
+		}
+	}
+	same := len(args) == len(earlier)
+	for i, a := range args {
+		if same && c.id(a) != c.id(earlier[i]) {
+			same = false
+		}
+		collect(a, 0)
+	}
+	if same {
+		return false
+	}
+	for _, e := range earlier {
+		if !inside[c.id(e)] {
+			return false
+		}
+	}
+	return len(earlier) > 0
 }

@@ -36,9 +36,12 @@ bound.
   is the same. It can also be a value the caller's own callback RETURNS, which the callee then
   calls: `mk()(x)`, a record getter, or a list, tuple or `Option` result
   (`applyThunk(mk: () -> Option[int -> int ! {IO}], x)`). It can be built with a constructor, too
-  (`Box(leak)` for `type Box = Box(int -> int ! {IO})`). The checker erases exactly the
-  contract tails at these caller-supplied positions inside the callee, and charges the same set at
-  every reference. It is also the same when the callee never calls it
+  (`Box(leak)` for `type Box = Box(int -> int ! {IO})`). Or it can sit two parameters down: in
+  `runH(h: ((int -> int ! {IO}) -> int) -> int)`, `h`'s parameter is supplied by `runH`, and that
+  parameter's own parameter is the caller's again. The rule is polarity: data positions and
+  results keep it, parameters flip it. The checker erases exactly the contract tails at the
+  caller-supplied positions inside the callee, and charges the same set at every reference. A
+  position the callee supplies is never charged to the caller. It is also the same when the callee never calls it
   (`keep(g: int -> int ! {IO}) -> int`): referencing the function at that type is where the extra
   effects are charged. A contract clause that does this (`requires { keep(leak) > 0 }`) is
   `TC_CONTRACT_002` for the same reason.

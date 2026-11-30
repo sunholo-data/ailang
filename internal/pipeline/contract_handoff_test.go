@@ -77,6 +77,10 @@ func poly(n: int, cb: int -> () ! {e}) -> int ! {e} { cb(n); n }
 		{"constructor field through a record alias", "type W = { f: int -> int ! {IO} }\ntype Box = Box(W)\nfunc keepB(b: Box) -> int = 1\nexport func main() -> int ! {IO} = keepB(Box({ f: leak }))", "main", "Missing effects: Env"},
 		{"constructor field", "type Box = Box(int -> int ! {IO})\nfunc keepB(b: Box) -> int = 1\nexport func main() -> int ! {IO} = keepB(Box(leak))", "main", "Missing effects: Env"},
 		{"constructor field, exact", "type Box = Box(int -> int ! {IO})\nfunc keepB(b: Box) -> int = 1\nexport func main() -> int = keepB(Box(quiet))", "", ""},
+		// Polarity: k's parameter is supplied by useLeak itself (it passes
+		// leak), so its extras are useLeak's (declared), never charged to a
+		// function that merely references useLeak.
+		{"callee-supplied wider argument is not the referencer's", "func useLeak(k: (int -> int ! {IO}) -> int ! {IO}) -> int ! {IO, Env} = k(leak)\nexport func main() -> int ! {IO} { let f = useLeak; 1 }", "", ""},
 		{"review s01, declared", "func callWith(f: (int -> int ! {IO, Env}, int) -> int ! {IO}, x: int) -> int ! {IO} = f(leak, x)\nexport func main() -> int ! {IO, Env} = callWith(apply, 1)", "", ""},
 		{"value at its own contract", "func callWith(f: (int -> int ! {IO}, int) -> int ! {IO}, x: int) -> int ! {IO} = f(quiet, x)\nexport func main() -> int ! {IO} = callWith(apply, 1)", "", ""},
 		{"in a record-alias field", "type W = { f: int -> int ! {IO} }\nfunc useW(w: W) -> int ! {IO} = w.f(1)\nexport func main() -> int ! {IO} = useW({ f: leak })", "main", "Missing effects: Env"},

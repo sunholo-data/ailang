@@ -1,0 +1,7 @@
+module review_p25_rb07
+-- want: accept
+-- #2542 review probe p25/rb07: Grow[(a, a)] checked through a call (accepted on origin/dev); registry: skip, a parametric record alias is TC_ALIAS_ARITY_001 there on origin/dev too
+type Grow[a] = { next: () -> Grow[(a, a)], v: a }
+func depth(g: Grow[int]) -> int = g.v
+func again(g: Grow[int]) -> int = depth(g)
+export func main() -> int = 1

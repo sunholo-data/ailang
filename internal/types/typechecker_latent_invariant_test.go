@@ -135,28 +135,36 @@ func assertEraseWithinCharge(t *testing.T, tc *CoreTypeChecker, name string, par
 
 type bodyBinder struct {
 	typ    Type
-	result bool // reached through a callback's result
+	result bool // reached through an arrow (a result temporary or a lambda's parameter)
 }
 
-// bodyBinders lists the binder types a callee body can introduce from a
-// parameter: every data subterm (a pattern), and, for every arrow among
-// them, the data subterms of its result (an ANF temporary of the call, and
-// patterns over it), recursively.
+// bodyBinders lists the binder types a callee body can introduce holding a
+// value its CALLER supplied, by polarity, independently of
+// callerSuppliedArrows: a parameter's data subterms (patterns); the data
+// subterms of a caller-supplied callback's result (an ANF temporary of `mk()`
+// and patterns over it); and the parameters of a lambda the callee itself
+// writes and hands to a caller-supplied callback (`h(func(k) …)` gives k the
+// callee's polarity, and k's own parameters the caller's again).
 func bodyBinders(param Type, expand func(Type) Type) []bodyBinder {
 	var out []bodyBinder
-	var walk func(Type, bool, int)
-	walk = func(t Type, result bool, depth int) {
-		if depth > 4 {
+	var walk func(t Type, callerSupplies, nested bool, depth int)
+	walk = func(t Type, callerSupplies, nested bool, depth int) {
+		if depth > 5 {
 			return
 		}
 		for _, sub := range dataSubterms(t, expand) {
-			out = append(out, bodyBinder{sub, result})
+			if callerSupplies {
+				out = append(out, bodyBinder{sub, nested})
+			}
 			if fn, ok := expand(sub).(*TFunc2); ok {
-				walk(fn.Return, true, depth+1)
+				for _, p := range fn.Params {
+					walk(p, !callerSupplies, true, depth+1)
+				}
+				walk(fn.Return, callerSupplies, true, depth+1)
 			}
 		}
 	}
-	walk(param, false, 0)
+	walk(param, true, false, 0)
 	return out
 }
 
@@ -191,6 +199,13 @@ func concreteTail(t Type, tail string, expand func(Type) Type) bool {
 	return false
 }
 
+// taking is an unannotated callback `(t) -> int`.
+func taking(t Type) Type {
+	fn := latentArrow("ε_take")
+	fn.Params = []Type{t}
+	return fn
+}
+
 // returning is an unannotated callback `() -> t`.
 func returning(t Type) Type {
 	fn := latentArrow("ε_ret")
@@ -212,7 +227,12 @@ func TestLatentEraseWithinCharge(t *testing.T) {
 			assertEraseWithinCharge(t, tc, fmt.Sprintf("%s/returns/%s", an, wn), returning(wrap(mk(tail))))
 			assertEraseWithinCharge(t, tc, fmt.Sprintf("%s/%s/returns", an, wn), wrap(returning(mk(tail))))
 			assertEraseWithinCharge(t, tc, fmt.Sprintf("%s/returns/returns/%s", an, wn), returning(returning(wrap(mk(tail)))))
-			n += 4
+			// #2542 review, dn03: a parameter of a parameter of a parameter
+			// is the caller's again; one level down is the callee's.
+			assertEraseWithinCharge(t, tc, fmt.Sprintf("%s/takes/takes/%s", an, wn), taking(taking(wrap(mk(tail)))))
+			assertEraseWithinCharge(t, tc, fmt.Sprintf("%s/takes/%s", an, wn), taking(wrap(mk(tail))))
+			assertEraseWithinCharge(t, tc, fmt.Sprintf("%s/returns/takes/takes/%s", an, wn), returning(taking(taking(wrap(mk(tail))))))
+			n += 7
 			for wn2, wrap2 := range invariantWrappers() {
 				assertEraseWithinCharge(t, tc, fmt.Sprintf("%s/%s/%s", an, wn2, wn), wrap2(wrap(mk(tail))))
 				assertEraseWithinCharge(t, tc, fmt.Sprintf("%s/%s/alias", an, wn2), wrap2(&TCon{Name: "A_" + an}))
