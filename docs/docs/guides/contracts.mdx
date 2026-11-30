@@ -61,6 +61,8 @@ ensures { result >= 0 }
 | `ensures { ... }` | Postcondition proved for all inputs satisfying `requires` | Return |
 | `result` | Binds the return value inside `ensures` | Postcondition only |
 
+A clause is a pure predicate, even on an effectful function: `ailang check` type-checks it like a body (`TC_CONTRACT_001`) and effect-checks it like a `pure func` body (`TC_CONTRACT_002`), so it may call pure helpers but not an `! {IO}` (or other effectful) one. The ghost effect `Debug` is allowed, as everywhere.
+
 ## Quick Start & CLI Flags
 
 Install Z3 (`brew install z3`, `apt install z3`, or set `AILANG_Z3_PATH`), then run:

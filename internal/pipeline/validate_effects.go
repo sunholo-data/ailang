@@ -224,7 +224,11 @@ func validateLambdaAnnotations(expr core.CoreExpr, declaredEffects map[string]*t
 			return err
 		}
 		for _, arm := range e.Arms {
-			if err := validateLambdaAnnotations(arm.Body, declaredEffects, typeInfo, lookup, collector.shadow(patternBindingNames(arm.Pattern)...)); err != nil {
+			armCollector := collector.shadow(patternBindingNames(arm.Pattern)...)
+			if err := validateLambdaAnnotations(arm.Guard, declaredEffects, typeInfo, lookup, armCollector); err != nil {
+				return err
+			}
+			if err := validateLambdaAnnotations(arm.Body, declaredEffects, typeInfo, lookup, armCollector); err != nil {
 				return err
 			}
 		}
@@ -549,7 +553,11 @@ func (collector *effectCollector) collect(expr core.CoreExpr) *types.Row {
 		result := scrutEffects
 
 		for _, arm := range e.Arms {
-			armEffects := collector.shadow(patternBindingNames(arm.Pattern)...).collect(arm.Body)
+			armCollector := collector.shadow(patternBindingNames(arm.Pattern)...)
+			// A guard runs when its arm is tried: its effects are the
+			// match's, like the body's (#2297; it was never collected, so a
+			// pure function's `n if noisy(n) > 0 => …` passed).
+			armEffects := collector.union(armCollector.collect(arm.Guard), armCollector.collect(arm.Body))
 			result = collector.union(result, armEffects)
 		}
 		return result
@@ -604,6 +612,20 @@ func (collector *effectCollector) collect(expr core.CoreExpr) *types.Row {
 			effects = collector.union(effects, elemEffects)
 		}
 		return effects
+
+	case *core.Array:
+		// Arrays: union of all element effects, as for a list.
+		var effects *types.Row
+		for _, elem := range e.Elements {
+			effects = collector.union(effects, collector.collect(elem))
+		}
+		return effects
+
+	case *core.Forall:
+		// A bounded quantifier (contracts only, #2297): its bounds and its
+		// body, with the bound variable shadowing a module function.
+		effects := collector.union(collector.collect(e.Lo), collector.collect(e.Hi))
+		return collector.union(effects, collector.shadow(e.Var).collect(e.Body))
 
 	case *core.Intrinsic:
 		// Intrinsics might have effects (check their type)

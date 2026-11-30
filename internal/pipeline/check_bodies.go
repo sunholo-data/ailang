@@ -10,7 +10,6 @@ package pipeline
 import (
 	"fmt"
 	"path/filepath"
-	"sort"
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/ast"
@@ -30,17 +29,10 @@ const CodeContract = "TC_CONTRACT_001"
 // function-name order so the first error reported is deterministic. It
 // returns the checked clauses; any inference error is a TC_CONTRACT_001.
 func typeCheckContracts(prog *core.Program, tc *types.CoreTypeChecker, moduleTypeEnv *types.TypeEnv) ([]core.CoreExpr, error) {
-	if prog.Meta == nil {
+	names := contractFuncNames(prog)
+	if len(names) == 0 {
 		return nil, nil
 	}
-	names := make([]string, 0, len(prog.Meta))
-	for name, meta := range prog.Meta {
-		if meta != nil && len(meta.Contracts) > 0 {
-			names = append(names, name)
-		}
-	}
-	sort.Strings(names)
-
 	funcParams := extractFuncParams(prog)
 	var checked []core.CoreExpr
 	for _, funcName := range names {

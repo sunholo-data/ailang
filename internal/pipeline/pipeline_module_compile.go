@@ -281,6 +281,10 @@ func typeCheckAndLowerModule(
 	if err != nil {
 		return nil, fmt.Errorf("type error in %s: %w", loader.DeclaredModuleDisplay(modID, unit.Surface), err)
 	}
+	// #2297: and as a pure predicate (TC_CONTRACT_002; check_contract_effects.go).
+	if err := CheckContractEffects(unit.Surface, unit.Core, typeChecker); err != nil {
+		return nil, fmt.Errorf("effect checking failed in %s: %w", loader.DeclaredModuleDisplay(modID, unit.Surface), err)
+	}
 
 	// The contracts' matches (every clause is now inferred, so every one is
 	// checked; VerifyMatchExhaustiveness sorts its errors).
