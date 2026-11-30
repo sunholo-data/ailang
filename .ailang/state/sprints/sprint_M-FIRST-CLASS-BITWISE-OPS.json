@@ -144,10 +144,10 @@
         "TST-BITOP-11 preserves integer_literals and SplitMix64 seed 0/42 outputs on both engines.",
         "Strict-VM bitwise/arithmetic opcost ratio is \u2264 1.5\u00d7, with both H1 alternatives recorded and no new parity-diff failures."
       ],
-      "passes": null,
+      "passes": true,
       "started": "2026-11-30T18:43:58Z",
-      "completed": null,
-      "notes": "TST-BITOP-09/11 passed. H1 measured 1.277 s for opcodes versus 1.759 s for native BuiltinTable; opcode ratio 1.04\u00d7. Wide parity diff running against the pinned baseline."
+      "completed": "2026-11-30T18:49:12Z",
+      "notes": "TST-BITOP-09/11 passed in both engines. Opcode ratio 1.04\u00d7. H1 measured 1.277 s for opcodes versus 1.759 s for native BuiltinTable. The pinned-vs-head VM parity diff preserved all 488 outcomes with two workers."
     },
     {
       "id": "P2_TRIGGER",

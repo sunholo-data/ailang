@@ -66,7 +66,7 @@ Run `tools/vm_parity_diff.sh` and the chess replay checks. Compare opcode and te
 
 - [x] TST-BITOP-09 runs all four chess replays twice per engine with byte-identical committed outputs.
 - [x] TST-BITOP-11 preserves integer_literals and SplitMix64 seed 0/42 outputs on both engines.
-- Strict-VM bitwise/arithmetic opcost ratio is ≤ 1.5×, with both H1 alternatives recorded and no new parity-diff failures.
+- [x] Strict-VM bitwise/arithmetic opcost ratio is ≤ 1.5×, with both H1 alternatives recorded and no new parity-diff failures.
 
 ### P2_TRIGGER · Phase 2 — Route the two existing skip causes
 

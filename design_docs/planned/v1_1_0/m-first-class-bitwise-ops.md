@@ -400,3 +400,5 @@ The integrated opcodes won H1. Start perft improved 1.63× against the 1.4× gat
 Both pinned position counts, 197,281 and 43,238, matched on the integrated build. The four replay fixtures returned byte-identical output to the banked baseline twice per engine on both the VM-only and integrated builds. Integer literals and all SplitMix64 known answers matched on both engines. The benchmark harness emitted the `vm_chess_perft` workload row with the exact counts checked before it reported a duration.
 
 The samples and profiles are banked alongside the runner. From the repository root, `python3 .ailang/state/perf/m-first-class-bitwise-ops/run.py --base-root <pinned-worktree> --head bin/ailang --native <native-variant> bin/ailang-base` reproduces the paired measurement. The native experiment source is `native-bitwise.go.txt` in that directory. Copy it to `internal/vm/zz_bitwise_experiment.go` in the detached pinned worktree before building that variant.
+
+The wide VM parity comparison preserved all 488 outcomes across the bytecode and strict-bytecode runs against the pinned source. Both sides used two example workers.
