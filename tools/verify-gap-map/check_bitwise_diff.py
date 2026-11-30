@@ -37,14 +37,23 @@ def results(path):
 old, old_failures = results(Path(sys.argv[1]))
 new, new_failures = results(Path(sys.argv[2]))
 regressions = []
+unaffected_changes = []
 bitwise_changes = []
 for key, before in sorted(old.items()):
     after = new.get(key, {})
     change = {"source": key[0], "function": key[1], "before": before, "after": after}
-    if before["status"] in decided and before != after:
-        regressions.append(change)
+    if before["status"] in decided:
+        if before != after:
+            regressions.append(change)
+        continue
     if before["status"] == "skipped" and any(op in before["reason"] for op in bitwise_builtins):
         bitwise_changes.append(change)
+        continue
+    if key == ("examples/chess/board.ail", "bit") and before["status"] == "uncontracted":
+        if after.get("status") == "verified" and after.get("int_sort") == "BitVec64":
+            continue
+    if any(before[field] != after.get(field) for field in ("status", "reason", "reason_code")):
+        unaffected_changes.append(change)
 
 print(json.dumps({
     "previously_decided": sum(row["status"] in decided for row in old.values()),
@@ -57,6 +66,7 @@ print(json.dumps({
     "old_collection_errors": old_failures,
     "new_collection_errors": new_failures,
     "decided_regressions": regressions,
+    "other_unaffected_changes": unaffected_changes,
     "previous_bitwise_skips": bitwise_changes,
 }, indent=2))
-sys.exit(bool(regressions or old_failures or new_failures))
+sys.exit(bool(regressions or unaffected_changes or old_failures or new_failures))

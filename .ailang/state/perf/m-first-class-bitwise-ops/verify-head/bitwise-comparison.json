@@ -5,6 +5,7 @@
   "old_collection_errors": [],
   "new_collection_errors": [],
   "decided_regressions": [],
+  "other_unaffected_changes": [],
   "previous_bitwise_skips": [
     {
       "source": "examples/chess/board.ail",
