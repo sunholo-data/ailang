@@ -123,6 +123,12 @@ const (
 	// runtime disagreed on what one meant (#2372, #2548).
 	MOD017 = "MOD017"
 
+	// MOD018 indicates an import of a script: a file whose top level evaluates
+	// an expression (no declaration makes it a module). An importer would bind
+	// or evaluate that expression at module level, which the runtime and the
+	// REPL/WASM registry cannot do (#2548 review).
+	MOD018 = "MOD018"
+
 	// ============================================================================
 	// Extern Errors (EXT###)
 	// ============================================================================
@@ -339,6 +345,7 @@ var ErrorRegistry = map[string]ErrorInfo{
 	MOD015: {MOD015, "module", "namespace", "Imported name collides with a module-level definition or another import"},
 	MOD016: {MOD016, "module", "namespace", "Re-export cycle (export import chain returns to itself)"},
 	MOD017: {MOD017, "module", "structure", "Top-level expression in a module (a file with declarations)"},
+	MOD018: {MOD018, "module", "structure", "Import of a script (a file whose top level evaluates an expression)"},
 
 	// Extern errors
 	EXT004: {EXT004, "elaborate", "removed", "extern func is not supported (the Go emitter that implemented it was removed)"},

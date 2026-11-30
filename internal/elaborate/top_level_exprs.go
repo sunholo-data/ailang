@@ -30,21 +30,31 @@ func checkTopLevelExprs(file *ast.File) error {
 	if !ok {
 		return nil
 	}
+	if expr := firstTopLevelExpr(file); expr != nil {
+		return topLevelExprError(file, expr, decl, declPos)
+	}
+	return nil
+}
+
+// firstTopLevelExpr is the first top-level expression of a file that is not a
+// module binding, or nil.
+func firstTopLevelExpr(file *ast.File) ast.Expr {
+	if file == nil {
+		return nil
+	}
 	for _, list := range [][]ast.Node{file.Decls, file.Statements} {
 		for _, node := range list {
-			expr, isExpr := node.(ast.Expr)
-			if !isExpr || isModuleBinding(expr) {
-				continue
+			if expr, isExpr := node.(ast.Expr); isExpr && !IsModuleBinding(expr) {
+				return expr
 			}
-			return topLevelExprError(file, expr, decl, declPos)
 		}
 	}
 	return nil
 }
 
-// isModuleBinding reports whether a top-level expression is a binding the
+// IsModuleBinding reports whether a top-level expression is a binding the
 // module (and the runtime) binds by name: a let or letrec without `in`.
-func isModuleBinding(expr ast.Expr) bool {
+func IsModuleBinding(expr ast.Expr) bool {
 	switch e := expr.(type) {
 	case *ast.Let:
 		return e.Body == nil
@@ -109,14 +119,16 @@ func firstDeclaration(file *ast.File) (string, ast.Pos, bool) {
 }
 
 // scriptLocalType reports whether a type declaration leaves the file a
-// script: a file without a `module` header cannot be imported, so a plain
-// type it declares (not exported, nothing derived) only serves its own
-// top-level expressions, which `check` and `run` both evaluate
-// (examples/runnable/patterns.ail). With a header the file is a module that
-// other modules import, and a type makes it one (s7 of the #2548 review: an
-// importer of a types-only module crashed on its top-level expression).
+// script: a file without a `module` header whose types are local (not
+// exported) is a script of top-level expressions, which `check` and `run`
+// both evaluate (examples/runnable/patterns.ail); `deriving (Eq)` keeps it
+// one. `deriving (Json)` does not: it synthesizes encode/decode functions,
+// which put the file on the declaration path. With a header the file is a
+// module and a type makes it one (s7 of the #2548 review: an importer of a
+// types-only module crashed on its top-level expression). A script cannot
+// be imported (MOD018, ImportScriptError).
 func scriptLocalType(file *ast.File, d *ast.TypeDecl) bool {
-	return file.Module == nil && !d.Exported && len(d.Deriving) == 0
+	return file.Module == nil && !d.Exported && !hasDeriveKind(d, ast.DeriveJson)
 }
 
 func topLevelExprError(file *ast.File, expr ast.Expr, decl string, declPos ast.Pos) error {
@@ -134,10 +146,14 @@ func topLevelExprError(file *ast.File, expr ast.Expr, decl string, declPos ast.P
 	case *ast.LetPattern:
 		fix = "a pattern let is not a module binding: bind each name with its own `let x = …`, or " + fix
 	}
-	return fmt.Errorf("Error %s at %s:%d:%d: top-level expression `%s` in a module: this file declares %s (at %d:%d), "+
-		"so its top level binds names (`let x = …`, `letrec f = …`) and never evaluates an expression.\n"+
+	where := "in a file that declares"
+	if file.Module != nil {
+		where = "in module " + file.Module.Path + ", which declares"
+	}
+	return fmt.Errorf("Error %s at %s:%d:%d: top-level expression `%s` %s %s (at %d:%d): "+
+		"a file with declarations binds names at its top level (`let x = …`, `letrec f = …`) and never evaluates an expression there.\n"+
 		"  Fix: %s",
-		errors.MOD017, pos.File, pos.Line, pos.Column, shown, decl, declPos.Line, declPos.Column, fix)
+		errors.MOD017, pos.File, pos.Line, pos.Column, shown, where, decl, declPos.Line, declPos.Column, fix)
 }
 
 // topLevelExprText is a short rendering of a top-level expression for the

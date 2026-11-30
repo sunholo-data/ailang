@@ -1,6 +1,7 @@
 package repl
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -82,5 +83,43 @@ func TestModuleRegistry_UnboundTypeAndTopLevelChecks(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// MOD018 in the registry (#2548 review): a loaded script — a module whose top
+// level evaluates an expression — exports only its module bindings (never a
+// name a `let … in` or a block binds, whose Core value is the expression's
+// result), and no module may import it.
+func TestModuleRegistry_ScriptsAreNotImportable(t *testing.T) {
+	reg := NewModuleRegistry()
+	exps, err := reg.LoadModule("u/scr", "type T = A | B\nlet k = 5\nlet one = \\u. 42 in 0\n{ let k = 99; 0 }\n")
+	if err != nil {
+		t.Fatalf("a script must load: %v", err)
+	}
+	if len(exps) != 1 || exps[0] != "k" {
+		t.Fatalf("a script exports its module bindings only, want [k], got %v", exps)
+	}
+	exp, err := reg.GetExport("u/scr", "k")
+	if err != nil || fmt.Sprint(exp.Value) != "5" {
+		t.Fatalf("k must be the module binding's 5, not a block's result: %v %v", exp, err)
+	}
+	for _, src := range []string{
+		"module u/main\nimport u/scr (k)\nexport pure func f() -> int = k\n",
+		"module u/main\nimport u/scr as S\nexport pure func f() -> int = 1\n",
+	} {
+		_, err := reg.LoadModule("u/main", src)
+		if err == nil || !strings.Contains(err.Error(), "MOD018") || !strings.Contains(err.Error(), "is a script") {
+			t.Fatalf("importing a script must be MOD018, got %v\n%s", err, src)
+		}
+		if _, ok := reg.GetModule("u/main"); ok {
+			t.Fatal("a module importing a script was registered")
+		}
+	}
+	// A header-less file of lets only is not a script: it stays importable.
+	if _, err := reg.LoadModule("u/lets", "let k = 5\nlet f = \\x. x + k\n"); err != nil {
+		t.Fatalf("load u/lets: %v", err)
+	}
+	if _, err := reg.LoadModule("u/ok", "module u/ok\nimport u/lets (k)\nexport pure func f() -> int = k\n"); err != nil {
+		t.Fatalf("a file of lets only must stay importable: %v", err)
 	}
 }

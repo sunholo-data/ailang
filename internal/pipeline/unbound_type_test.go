@@ -28,6 +28,13 @@ const (
 		"export pure func mk(a: int) -> Row = {a: a, b: 1.0}\n"
 	// u/prime compiles u/lib into the cache for the warm runs.
 	ubPrime = "module u/prime\nimport u/lib (mk)\nexport pure func main() -> int = 1\n"
+	// Scripts (MOD018 for an importer): header-less with a local type and a
+	// let…in; a let then a block that rebinds it; a module-headed file of
+	// expressions only. u/letsonly has lets only, so it is not a script.
+	ubScript      = "type Shape = Circle(int) | Sq(int)\nlet area = \\s. match s { Circle(r) => r * r * 3, Sq(w) => w * w } in area(Circle(2))\n"
+	ubScriptBlock = "type T = A | B\nlet k = 5\n{ let k = 99; 0 }\n"
+	ubExprModule  = "module u/exprmod\nlet k = 5\nk + 1\n"
+	ubLetsOnly    = "let k = 5\nlet f = \\x. x + k\n"
 	// u/tonly declares only a type, beside a top-level let…in (MOD017).
 	ubTypesOnly = "module u/tonly\nexport type T = A | B\nlet f = \\x. x in f(A)\n"
 	// u/dep has a top-level let…in beside a func (MOD017 for its importers).
@@ -45,14 +52,15 @@ const (
 	// lib/via3. lib/ctoronly re-exports only a constructor of lib/color.Color.
 	ubRec3     = "module lib/rec3\nexport type Hue = {h: int}\nexport pure func other() -> int = 1\n"
 	ubVia2     = "module lib/via2\nimport lib/rec3 (other)\nexport pure func go() -> int = other()\n"
-	ubPaint    = "module lib/paint\nexport type Color = Paint(int)\nexport pure func dab() -> Color = Paint(1)\n"
+	ubPaint    = "module lib/paint\nexport type Color = Paint(int)\nexport type Point = {z: int}\nexport pure func dab() -> Color = Paint(1)\n"
 	ubVia3     = "module lib/via3\nimport lib/paint (dab)\nexport pure func dab2() -> int = 1\n"
 	ubCtorOnly = "module lib/ctoronly\nexport import lib/color (Red as Crimson, name)\n"
 )
 
 func unboundTypeCases() []tnCase {
 	with := func(main string) map[string]string {
-		return map[string]string{"u/lib.ail": ubLib, "u/prime.ail": ubPrime, "u/main.ail": main, "u/dep.ail": ubDep, "u/tonly.ail": ubTypesOnly}
+		return map[string]string{"u/lib.ail": ubLib, "u/prime.ail": ubPrime, "u/main.ail": main, "u/dep.ail": ubDep, "u/tonly.ail": ubTypesOnly,
+			"u/scr.ail": ubScript, "u/scrblock.ail": ubScriptBlock, "u/exprmod.ail": ubExprModule, "u/letsonly.ail": ubLetsOnly}
 	}
 	facade := func(main string) map[string]string {
 		return map[string]string{"lib/color.ail": ubColor, "lib/facade.ail": ubFacade, "lib/outer.ail": ubOuter,
@@ -143,7 +151,14 @@ func unboundTypeCases() []tnCase {
 			"module u/main\nimport lib/facade (origin)\nimport lib/via2 (go)\nexport pure func f(x: Hue) -> int = 1\n")),
 		c("1485: a facade's Hue and another imported module's Hue are ambiguous", facade(
 			"module u/main\nimport lib/facade (origin)\nimport lib/rec3 (other)\nexport pure func f(x: Hue) -> int = 1\n"),
-			"TC_AMBIGUOUS_TYPE_001", "lib/color (its Color)", "import lib/color (Color as Hue)"),
+			"TC_AMBIGUOUS_TYPE_001", "lib/facade (re-exporting lib/color.Color)", "import lib/facade (Hue)", "import lib/rec3 (Hue as Rec3Hue)"),
+		c("1485 ok: the ambiguity's fix, importing the facade's Hue by name", facade(
+			"module u/main\nimport lib/facade (Hue, origin)\nimport lib/rec3 (other)\nexport pure func f(x: Hue) -> int = 1\n")),
+		c("1485 ok: the ambiguity's other fix, renaming the other Hue", facade(
+			"module u/main\nimport lib/facade (origin)\nimport lib/rec3 (Hue as RecHue, other)\nexport pure func f(x: RecHue) -> int = x.h\n")),
+		c("1485: an origin type the facade does not re-export is indirect (step 6), like any other", facade(
+			"module u/main\nimport lib/facade (origin)\nimport lib/via3 (dab2)\nexport pure func f(p: Point) -> int = 1\n"),
+			"TC_AMBIGUOUS_TYPE_001", "lib/color (indirect)", "lib/paint (indirect)"),
 		c("1485 ok: the type of a re-exported constructor is the facade's, beating an indirect one", facade(
 			"module u/main\nimport lib/ctoronly (name)\nimport lib/via3 (dab2)\nexport pure func f(c: Color) -> string = name(c)\n")),
 		c("1485: the facade's name for a type is not the origin's", facade(
@@ -204,6 +219,26 @@ func unboundTypeCases() []tnCase {
 		c("2548 ok: module-level lets and letrecs beside funcs", with(
 			"module u/main\nimport u/lib (mk)\nlet base = 10\nletrec down = \\n. if n == 0 then 0 else down(n - 1)\n"+
 				"export pure func main() -> int = base + down(3)\n")),
+		c("2548 ok: a script without a module header may derive Eq for a local type", with(
+			"type C = R | G deriving (Eq)\nlet same = R == R in same\n")),
+		c("2548: deriving Json makes a header-less file a module", with(
+			"type C = { n: int } deriving (Json)\nlet x = 1 in x\n"), "MOD017", "in a file that declares type C"),
+		c("2548: a property-only module with a let…in names the property", with(
+			"module u/main\nproperty \"p\" {\n  forall(x: int) => x == x\n}\nlet y = 1 in y\n"), "MOD017", "property \"p\" (at 2:1)"),
+		c("2548: a header-less file says 'in a file', not 'in a module'", with(
+			"import u/lib (mk)\n42\n"), "MOD017", "in a file that declares import u/lib"),
+
+		// ---- MOD018: a script (a file whose top level evaluates an
+		// expression) cannot be imported, through any import form ----
+		c("2548 MOD018: a header-less script with a local type, imported through an alias", with(
+			"module u/main\nimport u/scr as S\nexport pure func main() -> int = 1\n"),
+			"MOD018", "import u/scr", "is a script", "`let area = … in …`"),
+		c("2548 MOD018: a script whose block rebinds a let, imported by name", with(
+			"module u/main\nimport u/scrblock (k)\nexport pure func main() -> int = k\n"), "MOD018", "`{ … }`"),
+		c("2548 MOD018: a module-headed file of expressions only, imported", with(
+			"module u/main\nimport u/exprmod (k)\nexport pure func main() -> int = k\n"), "MOD018", "u/exprmod"),
+		c("2548 ok: a header-less file of lets only is importable", with(
+			"module u/main\nimport u/letsonly as L\nexport pure func main() -> int = 1\n")),
 		c("2548 ok: a script without a module header may declare local types", with(
 			"type Opt[a] = Som(a) | Non\n\nmatch Som(42) {\n  Som(n) => n,\n  Non => 0\n}\n")),
 		c("2548: a script without a module header that exports a type is a module", with(

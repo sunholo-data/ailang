@@ -66,6 +66,10 @@ type TypeScope struct {
 	explicit map[string]TypeRef
 	direct   map[string][]TypeRef
 	closure  map[string][]TypeRef
+	// via: the facade a step 5/6 candidate was re-exported through, by bare
+	// name and candidate, so TC_AMBIGUOUS_TYPE_001 suggests importing it from
+	// the facade (`import lib/facade (Hue)`), not from its origin.
+	via map[string]map[TypeRef]string
 }
 
 // NewTypeScope returns an empty scope for module.
@@ -76,6 +80,7 @@ func NewTypeScope(module string) *TypeScope {
 		explicit: make(map[string]TypeRef),
 		direct:   make(map[string][]TypeRef),
 		closure:  make(map[string][]TypeRef),
+		via:      make(map[string]map[TypeRef]string),
 	}
 }
 
@@ -88,23 +93,38 @@ func (s *TypeScope) BindLocal(name string) {
 func (s *TypeScope) BindExplicit(name string, ref TypeRef) { s.explicit[name] = ref }
 
 // AddDirect records a type a module this module imports exports (step 5).
-func (s *TypeScope) AddDirect(ref TypeRef) { s.AddDirectAs(ref.Name, ref) }
+func (s *TypeScope) AddDirect(ref TypeRef) { s.AddDirectVia(ref.Name, ref, "") }
 
-// AddDirectAs is AddDirect for a type an imported module exports under
-// another name: a facade's `export import M (T as U)` exports U, which
+// AddDirectVia is AddDirect for a type an imported module exports under the
+// bare name name, re-exported through the facade via ("" when the module
+// declares it): a facade's `export import M (T as U)` exports U, which
 // denotes M's T.
-func (s *TypeScope) AddDirectAs(name string, ref TypeRef) {
+func (s *TypeScope) AddDirectVia(name string, ref TypeRef, via string) {
 	s.direct[name] = addCandidate(s.direct[name], ref)
+	s.noteVia(name, ref, via)
 }
 
 // AddClosure records a type a module this module reaches only indirectly
 // declares (step 6).
-func (s *TypeScope) AddClosure(ref TypeRef) { s.AddClosureAs(ref.Name, ref) }
+func (s *TypeScope) AddClosure(ref TypeRef) { s.AddClosureVia(ref.Name, ref, "") }
 
-// AddClosureAs is AddClosure for a type a module of the import closure
-// re-exports under another name.
-func (s *TypeScope) AddClosureAs(name string, ref TypeRef) {
+// AddClosureVia is AddClosure for a type a module of the import closure
+// exports under name, re-exported through via.
+func (s *TypeScope) AddClosureVia(name string, ref TypeRef, via string) {
 	s.closure[name] = addCandidate(s.closure[name], ref)
+	s.noteVia(name, ref, via)
+}
+
+func (s *TypeScope) noteVia(name string, ref TypeRef, via string) {
+	if via == "" {
+		return
+	}
+	if s.via[name] == nil {
+		s.via[name] = map[TypeRef]string{}
+	}
+	if prev, ok := s.via[name][ref]; !ok || via < prev {
+		s.via[name][ref] = via // the first facade in module order, for a stable message
+	}
 }
 
 func addCandidate(list []TypeRef, ref TypeRef) []TypeRef {
@@ -124,13 +144,35 @@ type AmbiguousTypeError struct {
 	Name       string
 	Candidates []TypeRef // sorted by module
 	Transitive bool      // true: reached only through the import closure
+	// Via[i], when set, is the facade Candidates[i] is re-exported through
+	// under Name: the module to import it from.
+	Via []string
+}
+
+// importOf is the import that binds candidate i under the bare name: from
+// the facade it is re-exported through, else from its defining module (by
+// its own name, renamed when that differs).
+func (e *AmbiguousTypeError) importOf(i int, as string) (string, string) {
+	c := e.Candidates[i]
+	if i < len(e.Via) && e.Via[i] != "" {
+		if as != e.Name {
+			return e.Via[i], e.Name + " as " + as
+		}
+		return e.Via[i], e.Name
+	}
+	if c.Name != as {
+		return c.Module, c.Name + " as " + as
+	}
+	return c.Module, c.Name
 }
 
 func (e *AmbiguousTypeError) Error() string {
 	mods := make([]string, len(e.Candidates))
 	for i, c := range e.Candidates {
 		mods[i] = c.Module
-		if c.Name != e.Name { // re-exported by a facade under e.Name
+		if i < len(e.Via) && e.Via[i] != "" {
+			mods[i] = e.Via[i] + " (re-exporting " + c.Module + "." + c.Name + ")"
+		} else if c.Name != e.Name {
 			mods[i] += " (its " + c.Name + ")"
 		}
 	}
@@ -143,20 +185,18 @@ func (e *AmbiguousTypeError) Error() string {
 			mods[i] += " (indirect)"
 		}
 	}
-	// The import that binds each candidate: its own name there, renamed when
-	// a facade re-exported it under e.Name (`import lib/color (Color as Hue)`).
-	first := e.Candidates[0].Name
-	if first != e.Name {
-		first += " as " + e.Name
-	}
-	second := e.Name
+	firstMod, first := e.importOf(0, e.Name)
+	secondMod, second := firstMod, e.Name
 	if len(e.Candidates) > 1 {
 		seg := lastSeg(e.Candidates[1].Module)
-		second = e.Candidates[1].Name + " as " + strings.ToUpper(seg[:1]) + seg[1:] + e.Name
+		if len(e.Via) > 1 && e.Via[1] != "" {
+			seg = lastSeg(e.Via[1])
+		}
+		secondMod, second = e.importOf(1, strings.ToUpper(seg[:1])+seg[1:]+e.Name)
 	}
 	return fmt.Sprintf("%s: type '%s' is ambiguous here: %s more than one type named %s (%s), and none is declared here or imported by name.\n"+
 		"  Suggestion: import the one you mean by name, e.g. import %s (%s), or import %s (%s).",
-		TC_AMBIGUOUS_TYPE_001, e.Name, how, e.Name, strings.Join(mods, ", "), e.Candidates[0].Module, first, e.Candidates[1].Module, second)
+		TC_AMBIGUOUS_TYPE_001, e.Name, how, e.Name, strings.Join(mods, ", "), firstMod, first, secondMod, second)
 }
 
 func lastSeg(p string) string {
@@ -208,7 +248,7 @@ func (s *TypeScope) Lookup(name string) (TypeRef, error) {
 				// No candidate is picked: the name denotes none of them.
 				ambiguous := TypeRef{Module: AmbiguousModule, Name: name}
 				if nominalAmbiguityIsError {
-					return ambiguous, &AmbiguousTypeError{Name: name, Candidates: cands, Transitive: indirect}
+					return ambiguous, &AmbiguousTypeError{Name: name, Candidates: cands, Transitive: indirect, Via: s.viaOf(name, cands)}
 				}
 				return ambiguous, nil
 			}
@@ -453,4 +493,14 @@ func observeAmbiguity(module, name string, c []TypeRef, transitive bool) {
 		kind = "type-closure"
 	}
 	ObserveAmbiguity(AmbiguityEvent{Kind: kind, Module: module, Name: name, Candidates: c})
+}
+
+// viaOf lists, parallel to cands, the facade each candidate of name was
+// re-exported through ("" for a declaring module).
+func (s *TypeScope) viaOf(name string, cands []TypeRef) []string {
+	out := make([]string, len(cands))
+	for i, c := range cands {
+		out[i] = s.via[name][c]
+	}
+	return out
 }
