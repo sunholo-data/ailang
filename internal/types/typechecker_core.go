@@ -74,11 +74,9 @@ type CoreTypeChecker struct {
 	effectAnnots        map[uint64][]string               // Effect annotations from elaboration (NodeID → effects)
 	effectAnnotsFull    map[uint64][]ast.EffectAnnotation // M-CAPABILITY-BUDGETS: Full effect annotations with budgets
 	contractRefs        contractRefState                  // ContractExtras of references, fixed when their declaration is solved (#2525)
-	// declaredLambdaEffects records the ORIGINAL source-declared effect row of
-	// each explicitly-annotated lambda (keyed by lambda NodeID), captured before
-	// inference overwrites the CoreTI effect row with resolved effects. Read by
-	// the effect validator to enforce closed inline-lambda annotations against
-	// their body effects. M-EFFECT-ROW-SHOW-INTERP (#386).
+	// declaredLambdaEffects: each annotated lambda's source-declared effect row (by
+	// NodeID), kept before inference overwrites the CoreTI row; the validator checks
+	// the lambda's body against it. M-EFFECT-ROW-SHOW-INTERP (#386), open rows #2325.
 	declaredLambdaEffects map[uint64]*Row
 	applicationEffects    map[uint64]ApplicationEffects
 	returnTypeAnnots      map[uint64]Type            // Return type annotations from elaboration (Lambda NodeID → return type)
