@@ -35,6 +35,7 @@ func TestNestedBlockChecks_FailOnTheVM(t *testing.T) {
 		"nested_block_depth3_let.ail",
 		"nested_block_lambda.ail",
 		"nested_block_letpattern.ail",
+		"nested_block_debug_lambda.ail",
 	}
 	for _, strict := range []bool{false, true} {
 		mode := "bytecode"
@@ -106,6 +107,7 @@ func TestNestedChecks_LocalBinderCannotCapture(t *testing.T) {
 		"let pattern":   "  let (unreachable, z) = (1, 2);\n",
 		"letrec":        "  let k = letrec unreachable = \\n. n in 1;\n",
 		"match pattern": "  let m = match Some(1) { Some(unreachable) => unreachable, None => 0 };\n",
+		"record pun":    "  let { unreachable } = { unreachable: \\s. () };\n",
 	}
 	for name, binder := range binders {
 		src := "module m\n\nexport pure func add_one(n: int) -> int { n + 1 }\n\n" +
@@ -116,7 +118,7 @@ func TestNestedChecks_LocalBinderCannotCapture(t *testing.T) {
 				if res.FailedTests != 1 {
 					t.Fatalf("a binder named unreachable let the false check pass (bytecode=%v)", bytecode)
 				}
-				if errText := firstFailureError(res); !strings.Contains(errText, "binds `unreachable`") {
+				if errText := firstFailureError(res); !strings.Contains(errText, "may not bind `unreachable`") {
 					t.Fatalf("want the reserved-binder refusal, got: %s", errText)
 				}
 			})
@@ -158,6 +160,50 @@ func TestHarnessPrintsInterpolationsHygienically(t *testing.T) {
 	for _, bytecode := range []bool{false, true} {
 		if res := runEngine(t, writeEngineSource(t, "m.ail", join), bytecode, false, 0); res.PassedTests != 1 {
 			t.Fatalf("a local concat_String captured an interpolation join (bytecode=%v): %s", bytecode, firstFailureError(res))
+		}
+	}
+}
+
+// TestNestedChecks_UnreadableHoleUnderLocalShow: a hole the lexer cannot read
+// back (a brace or quote spelled as an escape two holes deep) is printed in
+// call form. That runs correctly when nothing can capture the call, and is
+// refused with one clear error when the body binds `show` or `concat_String`.
+func TestNestedChecks_UnreadableHoleUnderLocalShow(t *testing.T) {
+	body := "  let r = \"abc\";\n  \"x${show(\"a${concat_String(r, \"\\x7d\")}b\")}y\" == \"xaabc}by\"\n"
+	plain := "module m\n\ntest \"t\" {\n" + body + "}\n"
+	bound := "module m\n\ntest \"t\" {\n  let show = \\x. \"1\";\n" + body + "}\n"
+	for _, bytecode := range []bool{false, true} {
+		if res := runEngine(t, writeEngineSource(t, "m.ail", plain), bytecode, false, 0); res.PassedTests != 1 {
+			t.Fatalf("bytecode=%v: an unreadable hole with no local show must run and pass: %s", bytecode, firstFailureError(res))
+		}
+		res := runEngine(t, writeEngineSource(t, "m.ail", bound), bytecode, false, 0)
+		errText := firstFailureError(res)
+		if res.FailedTests != 1 || !strings.HasPrefix(errText, "the test harness cannot run this body: the interpolation hole") ||
+			!strings.Contains(errText, "`show` (bound at") {
+			t.Fatalf("bytecode=%v: want one clear harness error, got: %s", bytecode, errText)
+		}
+	}
+}
+
+// TestNestedChecks_UserUnreachableIsNotACheck: a user's own unreachable whose
+// text merely looks like a lowered check's message is an ordinary runtime
+// error, on both engines, never reported as one of the body's checks.
+func TestNestedChecks_UserUnreachableIsNotACheck(t *testing.T) {
+	fake := "unreachable(\"test check failed: `fake` (at nowhere)\")"
+	srcs := map[string]string{
+		"no nested checks": "module m\n\ntest \"t\" {\n  if 1 == 1 then " + fake + " else true\n}\n",
+		// The body has real nested checks too, so a prefix match would
+		// claim the impersonation; only an exact match of one of the body's
+		// own messages may.
+		"beside real nested checks": "module m\n\ntest \"t\" {\n  if true then { 1 == 1; true } else false;\n  " +
+			fake + " == \"x\"\n}\n",
+	}
+	for name, src := range srcs {
+		for _, bytecode := range []bool{false, true} {
+			res := runEngine(t, writeEngineSource(t, "m.ail", src), bytecode, false, 0)
+			if errText := firstFailureError(res); !strings.HasPrefix(errText, "evaluation error: RT010") {
+				t.Fatalf("%s, bytecode=%v: an impersonated check was reported as a lowered one: %s", name, bytecode, errText)
+			}
 		}
 	}
 }

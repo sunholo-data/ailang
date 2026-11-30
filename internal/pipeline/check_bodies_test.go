@@ -143,7 +143,7 @@ test "t" { if true then { k(1); true } else false }
 		"nested_check_under_local_unreachable": {`module m
 export pure func k(x: int) -> int = x
 test "t" { let unreachable = \s. (); if true then { k(1) == 2; true } else false }
-`, "binds `unreachable`"},
+`, "may not bind `unreachable`"},
 		// An effectful function literal is not lowered: its discarded
 		// expressions are effects, and the purity error is the clear one.
 		"effectful_lambda_keeps_purity_error": {`module m

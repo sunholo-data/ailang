@@ -132,3 +132,28 @@ func TestNestedLoweringReachesEveryChild(t *testing.T) {
 		})
 	}
 }
+
+// TestEffectfulFunctionLiteralsAreLoweredUnlessCallerVisible: a function
+// literal a pure test body cannot call (`! {IO}`) is left alone; one it CAN
+// call — a ghost effect (`! {Debug}`) or an effect row variable — is lowered,
+// or a false check inside it would be hidden.
+func TestEffectfulFunctionLiteralsAreLoweredUnlessCallerVisible(t *testing.T) {
+	blk := func() Expr { return nestedBlock(foldIdent("c"), foldIdent("v")) }
+	cases := map[string]struct {
+		effs  []EffectAnnotation
+		lower bool
+	}{
+		"IO":       {[]EffectAnnotation{{Name: "IO"}}, false},
+		"Debug":    {[]EffectAnnotation{{Name: "Debug"}}, true},
+		"row var":  {[]EffectAnnotation{{Name: "e", IsRowVar: true}}, true},
+		"Debug+IO": {[]EffectAnnotation{{Name: "Debug"}, {Name: "IO"}}, false},
+	}
+	for name, tc := range cases {
+		for _, fn := range []Expr{&FuncLit{Effects: tc.effs, Body: blk()}, &Lambda{Effects: tc.effs, Body: blk()}} {
+			got := (&checkLowerer{}).expr(fn)
+			if lowered := got != fn; lowered != tc.lower {
+				t.Errorf("%s %T: lowered=%v, want %v", name, fn, lowered, tc.lower)
+			}
+		}
+	}
+}

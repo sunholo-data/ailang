@@ -273,6 +273,8 @@ func TestNamedTest_AssertFixtures(t *testing.T) {
 		{fixture: "nested_block_letpattern.ail", wantPassed: 0, wantFailed: 1,
 			wantErr: "test check failed: `(add_one(a) == 99)` (at "},
 		{fixture: "nested_block_letpattern_pass.ail", wantPassed: 1, wantFailed: 0},
+		{fixture: "nested_block_debug_lambda.ail", wantPassed: 0, wantFailed: 1,
+			wantErr: "test check failed: `(add_one(n) == 99)` (at "},
 	}
 
 	for _, tt := range tests {

@@ -12,9 +12,12 @@ its last is a check. A false one stops the test with
 its `==`. The check halts the test instead of returning a value, because a nested block's value flows
 into its parent at whatever type the parent needs. It fails the same way on the evaluator and on
 `--bytecode` (where it counts as a body that ran on the VM, not a fallback, and is not a
-`--strict-bytecode` failure), in batched and per-body runs. A check inside a lambda's body runs each
-time the lambda is called. A function literal that declares effects is not checked this way: its
-discarded expressions are effects, and the purity error is the one to report.
+`--strict-bytecode` failure), in batched and per-body runs. A user's own `unreachable("…")` is never
+mistaken for one: only the exact messages the test body's own checks produce are. A check inside a
+lambda's body runs each time the lambda is called. The one exception is a function literal that
+declares an effect a pure test body cannot perform (`! {IO}`): the test can never call it, so its
+checks could never run, and `ailang test` reports the body's purity error instead. A ghost effect
+(`! {Debug}`) does not exempt a function literal, because a pure body can call it.
 
 **Rejects previously accepted programs.**
 
@@ -22,10 +25,13 @@ discarded expressions are effects, and the purity error is the one to report.
   error: `TC_TEST_001` from `ailang check` (`if condition … cannot unify … () vs bool`), and the test
   fails under `ailang test`. Migration: bind a value you mean to keep with `let`, or delete it if it is
   dead code.
-- A test body that contains a nested check and binds the name `unreachable` (a `let`, a lambda
-  parameter, a pattern variable) is refused, by `ailang check` (`TC_TEST_001`) and by `ailang test`. The
-  failing check calls `unreachable`, and the test harness re-parses the body, where the local binding
-  would capture the call and let a false check pass. Migration: rename the binding.
+- A test body with nested checks may not bind the name `unreachable` anywhere (a `let`, a lambda
+  parameter, a pattern variable or record pun). `ailang check` (`TC_TEST_001`) and `ailang test` both
+  refuse it. The failing check calls `unreachable`, and the test harness re-parses the body, where a
+  binding of that name could capture the call and let a false check pass. Migration: rename the
+  binding.
+- A discarded Debug call in a nested block of a test (`log("probe")` followed by more code) is a
+  discarded non-bool value like any other. Migration: `let u = log("probe")`, as at the top level.
 
 Measured over this repo's 66 files with named tests (210 tests) and the 248 downstream files with
 named tests (3156 tests): no existing test changed verdict.
@@ -35,7 +41,10 @@ named tests (3156 tests): no existing test changed verdict.
 The test harness prints a named test body back to source and re-parses it. It printed an
 interpolation's hole as a plain `show(x)` call, so in `test "t" { let show = \x. "1"; "${2}" == "1" }`
 the local `show` replaced the builtin and the test passed. The harness now prints interpolations as
-interpolations, which re-parse to the builtin.
+interpolations, which re-parse to the builtin. The lexer cannot read back a brace or quote spelled
+as an escape inside a string two holes deep. Such a hole is printed in the call form instead, which
+is safe when the body binds neither `show` nor `concat_String`. When the body binds one of them,
+the test fails with one clear harness error that names the hole and the binding.
 
 ### Fixed — `ailang fmt` keeps every string interpolation, including nested ones (#2144, 2026-11-30)
 

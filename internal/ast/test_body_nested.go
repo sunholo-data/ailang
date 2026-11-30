@@ -51,10 +51,13 @@ import "fmt"
 // call: `filter(\x. { x > 2; x < 10 }, xs)` stops at the first element whose
 // `x > 2` is false.
 //
-// effectfulFunctionNote: a function literal that declares effects is not
-// lowered. Its discarded expressions are sequenced effects (`println(...)`),
-// not checks, and a pure test body cannot call it anyway — the effect checker
-// reports that, which is the clearer error.
+// effectfulFunctionNote: a function literal that declares a caller-visible
+// effect (`! {IO}`) is not lowered. A pure test body can never call it, so a
+// check in it could never run; its discarded expressions are sequenced effects
+// (`println(...)`); and the purity error the effect checker reports for it is
+// the useful one. A GHOST effect (`! {Debug}`, ast.IsGhostEffect) or an effect
+// row variable is different: a pure body CAN call that function, so its
+// checks are lowered like any other — skipping them would hide a false check.
 
 // NestedCheckFailurePrefix starts the RT010 message of a failing nested check,
 // so the harness can tell the check's halt from any other runtime error.
@@ -68,10 +71,16 @@ const reservedTestBinder = "unreachable"
 // the message quotes what the user wrote.
 type checkLowerer struct {
 	render func(Expr) string
-	// lowered records that at least one halting check was emitted.
-	lowered bool
-	// reserved is the first binder named reservedTestBinder, if any.
-	reserved *Pos
+	// messages are the failure messages of the halting checks emitted, in
+	// order; non-empty means at least one nested check was lowered.
+	messages []string
+	// watch names the binders to record in bound (first occurrence wins).
+	watch map[string]bool
+	bound map[string]Pos
+	// visit, when set, is called on every expression the lowerer reaches —
+	// including the bodies of effectful function literals, which it does not
+	// lower (see TestBodyInspect).
+	visit func(Expr)
 }
 
 // ReservedBinderInTestBody reports a binder named `unreachable` in a named
@@ -79,25 +88,62 @@ type checkLowerer struct {
 // once the harness re-parses the body (see # Hygiene). The caller turns it
 // into a test-body error.
 func ReservedBinderInTestBody(exprs []Expr) (Pos, bool) {
-	l := &checkLowerer{}
+	l := &checkLowerer{watch: map[string]bool{reservedTestBinder: true}}
 	l.exprs(exprs)
-	if l.lowered && l.reserved != nil {
-		return *l.reserved, true
+	pos, bound := l.bound[reservedTestBinder]
+	if len(l.messages) > 0 && bound {
+		return pos, true
 	}
 	return Pos{}, false
 }
 
 // ReservedBinderMessage is the error text for ReservedBinderInTestBody.
 func ReservedBinderMessage(pos Pos) string {
-	return fmt.Sprintf("this test body binds `%s` (at %s), the builtin a nested check calls when it fails; "+
-		"the binding would capture the check and let a false check pass. Rename the binding", reservedTestBinder, pos)
+	return fmt.Sprintf("a test body with nested checks may not bind `%s` (bound at %s): a failing nested check "+
+		"calls the builtin `%s`, and a binding of that name could capture the call and let a false check pass. "+
+		"Rename the binding", reservedTestBinder, pos, reservedTestBinder)
+}
+
+// NestedCheckMessages returns the exact failure messages of the nested checks
+// FoldTestBodyRendered(exprs, render) emits, so the harness recognises a
+// lowered check's halt by its whole message — a user's own
+// `unreachable("test check failed: ...")` is not one.
+func NestedCheckMessages(exprs []Expr, render func(Expr) string) []string {
+	l := &checkLowerer{render: render}
+	l.exprs(exprs)
+	return l.messages
+}
+
+// TestBodyBinders returns the position of the first binder of each of names
+// in a named test body: a let, a let rec, a lambda or function parameter, or
+// a pattern variable (record puns included).
+func TestBodyBinders(exprs []Expr, names ...string) map[string]Pos {
+	l := &checkLowerer{watch: map[string]bool{}}
+	for _, n := range names {
+		l.watch[n] = true
+	}
+	l.exprs(exprs)
+	return l.bound
+}
+
+// TestBodyInspect calls fn on every expression of a named test body, at
+// every depth.
+func TestBodyInspect(exprs []Expr, fn func(Expr)) {
+	l := &checkLowerer{visit: fn}
+	l.exprs(exprs)
 }
 
 func (l *checkLowerer) binds(name string, pos Pos) {
-	if name == reservedTestBinder && l.reserved == nil {
-		p := pos
-		l.reserved = &p
+	if !l.watch[name] {
+		return
 	}
+	if _, seen := l.bound[name]; seen {
+		return
+	}
+	if l.bound == nil {
+		l.bound = map[string]Pos{}
+	}
+	l.bound[name] = pos
 }
 
 func (l *checkLowerer) params(ps []*Param) {
@@ -130,10 +176,8 @@ func (l *checkLowerer) pattern(p Pattern) {
 		}
 	case *RecordPattern:
 		for _, f := range n.Fields {
-			if f.Pattern == nil {
-				l.binds(f.Name, f.Pos) // `{ name }` punning binds the field name
-				continue
-			}
+			// A pun `{ name }` parses to an Identifier pattern of that name
+			// (parser_pattern.go), so it is recorded by the Identifier case.
 			l.pattern(f.Pattern)
 		}
 	case *ConstructorPattern:
@@ -153,6 +197,9 @@ func (l *checkLowerer) pattern(p Pattern) {
 // halting checks. It never mutates its input: a node whose subtree changes is
 // copied, and an unchanged subtree is returned as is.
 func (l *checkLowerer) expr(e Expr) Expr {
+	if l.visit != nil && e != nil {
+		l.visit(e)
+	}
 	switch n := e.(type) {
 	case nil:
 		return nil
@@ -177,7 +224,7 @@ func (l *checkLowerer) expr(e Expr) Expr {
 		cp.Expr = x
 		return &cp
 	case *Lambda:
-		if len(n.Effects) > 0 {
+		if HasCallerVisibleEffect(n.Effects) && l.visit == nil {
 			return e // see effectfulFunctionNote
 		}
 		l.params(n.Params)
@@ -189,7 +236,7 @@ func (l *checkLowerer) expr(e Expr) Expr {
 		cp.Body = b
 		return &cp
 	case *FuncLit:
-		if len(n.Effects) > 0 {
+		if HasCallerVisibleEffect(n.Effects) && l.visit == nil {
 			return e // see effectfulFunctionNote
 		}
 		l.params(n.Params)
@@ -314,6 +361,7 @@ func (l *checkLowerer) expr(e Expr) Expr {
 		cp.Channel = ch
 		return &cp
 	case *ForallExpr:
+		l.binds(n.Var, n.Pos)
 		lo, hi, b := l.expr(n.Lo), l.expr(n.Hi), l.expr(n.Body)
 		if lo == n.Lo && hi == n.Hi && b == n.Body {
 			return e
@@ -382,7 +430,7 @@ func (l *checkLowerer) haltingCheck(e Expr) Expr {
 		text = l.render(cond)
 	}
 	msg := fmt.Sprintf("%s`%s` (at %s)", NestedCheckFailurePrefix, text, pos.String())
-	l.lowered = true
+	l.messages = append(l.messages, msg)
 	return &If{
 		Condition: cond,
 		Then:      &Literal{Kind: UnitLit, Value: nil, Pos: pos},

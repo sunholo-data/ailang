@@ -46,12 +46,38 @@ func TestPrintAILANGSource_InterpolationRoundTrips(t *testing.T) {
 	}
 }
 
-// TestPrintAILANGSource_UnreadableHoleIsLoud: a brace spelled as an escape in a
-// string two holes deep prints as a bare brace the hole scanner cannot read
-// back; the printer says so instead of falling back to the capturable call.
-func TestPrintAILANGSource_UnreadableHoleIsLoud(t *testing.T) {
-	printed := PrintAILANGSource(parseTestBodyExpr(t, `"${show("a${show("\x7d")}")}"`))
-	if !strings.Contains(printed, "<printer-error: interpolation hole") {
-		t.Fatalf("want a printer error, got %s", printed)
+// TestPrintAILANGSource_UnreadableHoleUsesCallForm: a brace or quote spelled
+// as an escape in a string two holes deep prints as a bare character the hole
+// scanner cannot read back. The printer falls back to the desugared call form
+// — which re-parses, so the test still runs — and bodyHygieneError refuses the
+// body only when a local binder could capture that call
+// (TestNestedChecks_UnreadableHoleUnderLocalShow).
+func TestPrintAILANGSource_UnreadableHoleUsesCallForm(t *testing.T) {
+	for _, src := range []string{
+		`"x${show("a${concat_String(r, "\x7d")}b")}y"`,
+		`"x${show("a${concat_String(r, "\x22")}b")}y"`,
+	} {
+		printed := PrintAILANGSource(parseTestBodyExpr(t, src))
+		if strings.Contains(printed, "<printer-error") || !strings.HasPrefix(printed, "concat_String(") {
+			t.Fatalf("want the call form, got %s", printed)
+		}
+		again := PrintAILANGSource(parseTestBodyExpr(t, printed))
+		if strings.Contains(again, "<printer-error") {
+			t.Fatalf("the call form does not re-print: %s", again)
+		}
+	}
+}
+
+// TestPrintAILANGSource_EscapesDollar: a literal `${` in a string must print
+// as `\${`, or the re-parse turns text into an interpolation hole.
+func TestPrintAILANGSource_EscapesDollar(t *testing.T) {
+	for src, want := range map[string]string{
+		`"lit \${r}"`:      `"lit \${r}"`,
+		`"a${x} \${r} b"`:  `"a${x} \${r} b"`,
+		`"${"\${inner}"}"`: `"${"\${inner}"}"`,
+	} {
+		if got := PrintAILANGSource(parseTestBodyExpr(t, src)); got != want {
+			t.Errorf("%s printed as %s, want %s", src, got, want)
+		}
 	}
 }
