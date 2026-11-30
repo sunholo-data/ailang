@@ -89,6 +89,10 @@ uv run --no-project examples/chess/web/server.py --port 8981
 Open `http://127.0.0.1:8981/`. The server binds to loopback only. The page loads
 chess.js 1.4.0 from jsDelivr, pinned with a subresource integrity hash.
 
+Each engine move is appended to `~/Library/Logs/ailang-chess-games.jsonl`
+(`--games-log` to change it): the moves so far, the depth, the engine's `info`
+line, its `bestmove` and the seconds it took.
+
 ## Verify
 
 Run the inline fixtures and board contracts on the checkout CLI.

@@ -9,6 +9,11 @@ Cute Chess or Arena.
 
     uv run --no-project examples/chess/web/server.py [--port 8981]
 
+Every engine move is appended as one JSON line to the games log (default
+~/Library/Logs/ailang-chess-games.jsonl): the moves so far, the depth, the
+engine's info line and bestmove, and the seconds it took. A game is the run of
+lines whose move lists extend each other.
+
 Binds 127.0.0.1 only. Standard library only.
 """
 
@@ -18,6 +23,8 @@ import queue
 import re
 import subprocess
 import threading
+import time
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -26,6 +33,7 @@ ENGINE = HERE.parent / "uci.sh"
 LOGO = HERE.parents[2] / "docs" / "static" / "img" / "ailang-logo.svg"
 MOVE = re.compile(r"^[a-h][1-8][a-h][1-8][qrbn]?$")
 TIMEOUT_S = 120
+GAMES_LOG = Path.home() / "Library" / "Logs" / "ailang-chess-games.jsonl"
 
 
 class EngineError(Exception):
@@ -89,8 +97,16 @@ class Engine:
                 self._start()
             self._send("position startpos" + (" moves " + " ".join(moves) if moves else ""))
             self._send(f"go depth {depth}")
+            started = time.monotonic()
             line = self._until("bestmove")
-            return {"bestmove": line.split()[1], "transcript": self.transcript}
+            seconds = round(time.monotonic() - started, 3)
+            info = [t[2:] for t in self.transcript if t.startswith("< info ")]
+            record = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                      "moves": moves, "depth": depth, "info": info[-1] if info else "",
+                      "bestmove": line.split()[1], "seconds": seconds}
+            with GAMES_LOG.open("a") as f:
+                f.write(json.dumps(record) + "\n")
+            return {"bestmove": record["bestmove"], "transcript": self.transcript}
 
 
 ENGINE_PROCESS = Engine()
@@ -140,11 +156,14 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
+    global GAMES_LOG
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--port", type=int, default=8981)
+    parser.add_argument("--games-log", type=Path, default=GAMES_LOG)
     args = parser.parse_args()
+    GAMES_LOG = args.games_log
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
-    print(f"AILANG chess on http://127.0.0.1:{args.port}/ (engine: {ENGINE})", flush=True)
+    print(f"AILANG chess on http://127.0.0.1:{args.port}/ (engine: {ENGINE}; games log: {GAMES_LOG})", flush=True)
     server.serve_forever()
 
 
