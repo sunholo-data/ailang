@@ -147,11 +147,14 @@ func (tc *CoreTypeChecker) contractExtrasOf(typ Type, sub Substitution, work *un
 // effect-row erasure (implicitRowsAbove) and the charge (ContractExtras) both
 // use this walk, so what a callee body may erase is what its callers pay.
 //
-// Cycle-safety: a result type already walked (by its rendering, which keeps
-// alias applications unexpanded) is not walked again, and the depth is
-// bounded like dataArrowsWith's.
+// Cycle-safety: a result already walked — the same node, or an equal alias
+// application (aliasApplicationKey, as dataArrowsWith keys them; never
+// String(), which is unbounded through a doubling alias) — is not walked
+// again, and the depth is bounded like dataArrowsWith's.
 func callerSuppliedArrows(t Type, expand func(Type) Type, work *unifyWork, visit func(fn *TFunc2, returned bool)) {
-	walked := make(map[string]bool)
+	walkedNodes := make(map[Type]bool)
+	walkedApps := make(map[string]bool)
+	canon := newTypeCanon()
 	var walk func(Type, bool, int)
 	walk = func(t Type, returned bool, depth int) {
 		if t == nil {
@@ -161,11 +164,16 @@ func callerSuppliedArrows(t Type, expand func(Type) Type, work *unifyWork, visit
 			panic(latentDataDepthExceeded{})
 		}
 		if returned {
-			key := t.String()
-			if walked[key] {
+			if walkedNodes[t] {
 				return
 			}
-			walked[key] = true
+			walkedNodes[t] = true
+			if key, ok := aliasApplicationKey(t, canon); ok {
+				if walkedApps[key] {
+					return
+				}
+				walkedApps[key] = true
+			}
 		}
 		for _, fn := range dataArrowsWith(t, expand, work) {
 			visit(fn, returned)
