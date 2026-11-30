@@ -3,6 +3,8 @@ package effects
 import (
 	"os"
 	"testing"
+
+	"github.com/sunholo-data/ailang/internal/eval"
 )
 
 func TestNewCapability(t *testing.T) {
@@ -134,6 +136,36 @@ func TestCapabilityError_Message(t *testing.T) {
 		if !contains(msg, substr) {
 			t.Errorf("expected error message to contain %q, got: %s", substr, msg)
 		}
+	}
+}
+
+// #2507: an explicit narrow grant now routinely reaches the runtime capability
+// error, so the hint must name the whole list to re-run with (granted plus the
+// missing effect, sorted, Debug omitted), not just the missing effect.
+func TestCapabilityError_HintKeepsGrantedCaps(t *testing.T) {
+	ctx := NewEffContext(nil)
+	ctx.Grant(NewCapability("IO"))
+	ctx.Grant(NewCapability("Env"))
+
+	err := ctx.RequireCap("FS")
+	if err == nil {
+		t.Fatal("expected a capability error for FS")
+	}
+	want := "effect 'FS' requires capability, but none provided\nHint: Run with --caps Env,FS,IO"
+	if err.Error() != want {
+		t.Fatalf("RequireCap hint:\n got %q\nwant %q", err.Error(), want)
+	}
+
+	// The Net operations check HasCap themselves and build their error
+	// through the same helper.
+	_, netErr := netHTTPGet(ctx, []eval.Value{&eval.StringValue{Value: "https://example.com"}})
+	if netErr == nil || !contains(netErr.Error(), "Hint: Run with --caps Env,IO,Net") {
+		t.Fatalf("httpGet without Net: hint must keep Env,IO, got %v", netErr)
+	}
+
+	// With nothing but the ghost Debug granted, the hint is just the effect.
+	if got := NewEffContext(nil).RequireCap("FS").Error(); !contains(got, "Hint: Run with --caps FS") || contains(got, "Debug") {
+		t.Fatalf("bare context hint: %q", got)
 	}
 }
 

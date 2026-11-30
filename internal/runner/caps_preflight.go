@@ -123,8 +123,14 @@ func PreflightEntryCaps(moduleIface *iface.Iface, entry, caps string, usedAuto, 
 	if !ok || len(gap.missing) == 0 {
 		return "", nil
 	}
+	granted := make([]string, 0, len(gap.granted))
+	for _, c := range gap.granted {
+		if c != "Debug" { // always granted; required omits it too
+			granted = append(granted, c)
+		}
+	}
 	return fmt.Sprintf("entrypoint %q declares effects --caps does not grant: %s (granted %s); the first use of one fails at runtime",
-		entryDisplayName(entry), strings.Join(gap.missing, ", "), strings.Join(gap.granted, ", ")), nil
+		entryDisplayName(entry), strings.Join(gap.missing, ", "), strings.Join(granted, ", ")), nil
 }
 
 // grantChosenExplicitly reports whether a person chose this grant at the
@@ -133,7 +139,21 @@ func PreflightEntryCaps(moduleIface *iface.Iface, entry, caps string, usedAuto, 
 // which it refuses), so its pre-flight cannot fire — routing it here anyway
 // keeps any future narrowing of auto behind the refusal.
 func grantChosenExplicitly(caps string, usedAuto, unchosenGrant bool) bool {
-	return !usedAuto && !unchosenGrant && strings.TrimSpace(caps) != ""
+	return !usedAuto && !unchosenGrant && grantsAnything(caps)
+}
+
+// grantsAnything reports whether a --caps value grants a real capability once
+// blank tokens and the always-granted ghost Debug are dropped. `--caps ,`,
+// `--caps " , "` and `--caps Debug` grant nothing, so they take the empty-grant
+// refusal like `--caps ""` instead of the authoritative path (#2507 review).
+// An unknown name counts as a grant: GrantCapabilities reports the typo.
+func grantsAnything(caps string) bool {
+	for _, tok := range strings.Split(caps, ",") {
+		if name := strings.TrimSpace(tok); name != "" && name != "Debug" {
+			return true
+		}
+	}
+	return false
 }
 
 func entryDisplayName(entry string) string {

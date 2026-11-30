@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -66,6 +67,16 @@ export func main(mode: string) -> () ! {IO, FS} {
 		if !strings.Contains(stdout, "IO_RAN") || strings.Contains(stdout, "FS_RAN") {
 			t.Fatalf("IO before the FS op runs, nothing after it: stdout=%q stderr=%q", stdout, stderr)
 		}
+		// Following the hint literally must keep IO (it used to say --caps FS).
+		if !strings.Contains(stderr, "effect 'FS' requires capability") || !strings.Contains(stderr, "Hint: Run with --caps FS,IO") {
+			t.Fatalf("runtime hint must name granted+missing caps, got %q", stderr)
+		}
+	})
+	t.Run("row1 note's granted list omits the Debug ghost effect", func(t *testing.T) {
+		rc, _, stderr := run("io", "Debug,IO", nil)
+		if rc != 0 || noteFor(stderr) != 1 || !strings.Contains(stderr, "(granted IO)") {
+			t.Fatalf("explicit Debug,IO: rc=%d, want one note with (granted IO), got %q", rc, stderr)
+		}
 	})
 	t.Run("row2 explicit --quiet suppresses the note", func(t *testing.T) {
 		rc, _, stderr := run("io", "IO", func(o *Options) { o.ExplicitQuiet = true })
@@ -97,6 +108,16 @@ export func main(mode: string) -> () ! {IO, FS} {
 			t.Fatalf("empty grant must keep the refusal: rc=%d stdout=%q stderr=%q", rc, stdout, stderr)
 		}
 	})
+	// A value that grants nothing once blanks and the always-granted Debug are
+	// dropped is the empty grant, not an authoritative explicit list.
+	for _, caps := range []string{",", " , ", "Debug", "Debug, ,"} {
+		t.Run("row7 effectively-empty grant "+strconv.Quote(caps)+" still refused", func(t *testing.T) {
+			rc, stdout, stderr := run("io", caps, nil)
+			if rc == 0 || stdout != "" || !strings.Contains(stderr, "E_CAPS_MISSING") || noteFor(stderr) != 0 {
+				t.Fatalf("--caps %q grants nothing and must keep the refusal: rc=%d stdout=%q stderr=%q", caps, rc, stdout, stderr)
+			}
+		})
+	}
 	t.Run("policy worker grant stays pre-flighted", func(t *testing.T) {
 		rc, stdout, stderr := run("io", "IO", func(o *Options) { o.Policy = &policy.Resolved{} })
 		if rc == 0 || stdout != "" || !strings.Contains(stderr, "E_CAPS_MISSING") {
@@ -117,10 +138,51 @@ func TestCapsContract_GrantChosenExplicitly(t *testing.T) {
 		{"shim or policy", "IO", false, true, false},
 		{"empty", "", false, false, false},
 		{"blank", "  ", false, false, false},
+		{"comma only", ",", false, false, false},
+		{"blank tokens", " , ", false, false, false},
+		{"ghost only (Debug is always granted)", "Debug", false, false, false},
+		{"ghost plus blanks", "Debug, ,", false, false, false},
+		{"ghost plus a real grant", "Debug,IO", false, false, true},
+		{"unknown name (GrantCapabilities reports the typo)", "Fs", false, false, true},
 	}
 	for _, tc := range cases {
 		if got := grantChosenExplicitly(tc.caps, tc.usedAuto, tc.unchose); got != tc.want {
 			t.Errorf("%s: grantChosenExplicitly(%q, auto=%v, unchosen=%v) = %v, want %v", tc.name, tc.caps, tc.usedAuto, tc.unchose, got, tc.want)
 		}
+	}
+}
+
+// The bytecode VM reaches effects through the same capability check, so its
+// EFFECT_CALL failure carries the same merged hint. (getArgs is VM-wired;
+// std/fs is not, so the multi-mode program would fall back to the evaluator.)
+func TestCapsContract_RuntimeHintKeepsGrantedCaps_Bytecode(t *testing.T) {
+	root := repoRootForM4Test(t)
+	file := filepath.Join(t.TempDir(), "vmenv.ail")
+	src := `module vmenv
+import std/io (println)
+import std/env (getArgs)
+import std/list (length)
+
+export func main() -> () ! {IO, Env} {
+  println("BEFORE_ENV")
+  let a = getArgs()
+  println("n=${show(length(a))}")
+}
+`
+	if err := os.WriteFile(file, []byte(src), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rc, stdout, stderr := captureRunStreams(t, func() int {
+		return Run(context.Background(), Options{
+			Filename: file, Entry: "main", ArgsJSON: "null", Caps: "IO",
+			Quiet: true, ExplicitQuiet: true, Print: true, RelaxModules: true,
+			BytecodeMode: true, StrictBytecode: true, StdlibPath: filepath.Join(root, "std"),
+		})
+	})
+	if rc == 0 || strings.TrimSpace(stdout) != "BEFORE_ENV" {
+		t.Fatalf("bytecode run under --caps IO must fail at getArgs: rc=%d stdout=%q stderr=%q", rc, stdout, stderr)
+	}
+	if !strings.Contains(stderr, "EFFECT_CALL") || !strings.Contains(stderr, "effect 'Env' requires capability") || !strings.Contains(stderr, "Hint: Run with --caps Env,IO") {
+		t.Fatalf("VM EFFECT_CALL error must carry the merged hint, got %q", stderr)
 	}
 }

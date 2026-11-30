@@ -121,7 +121,7 @@ var activeWebBackend webBackend = ollamaWebBackend{}
 // WebSearch implements std/web.webSearch(query, max).
 func WebSearch(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 	if !ctx.HasCap("Net") {
-		return nil, NewCapabilityError("Net")
+		return nil, ctx.MissingCap("Net")
 	}
 	if len(args) != 2 {
 		return nil, fmt.Errorf("E_WEB_TYPE_ERROR: webSearch: expected 2 arguments (query, max), got %d", len(args))
@@ -164,7 +164,7 @@ func WebSearch(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 // WebFetch implements std/web.webFetch(url).
 func WebFetch(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 	if !ctx.HasCap("Net") {
-		return nil, NewCapabilityError("Net")
+		return nil, ctx.MissingCap("Net")
 	}
 	if len(args) != 1 {
 		return nil, fmt.Errorf("E_WEB_TYPE_ERROR: webFetch: expected 1 argument (url), got %d", len(args))

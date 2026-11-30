@@ -51,7 +51,7 @@ func init() {
 func netHTTPGet(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 	// Step 0: Capability check
 	if !ctx.HasCap("Net") {
-		return nil, NewCapabilityError("Net")
+		return nil, ctx.MissingCap("Net")
 	}
 
 	if len(args) != 1 {
@@ -141,7 +141,7 @@ func netHTTPGet(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 func netHTTPPost(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 	// Step 0: Capability check
 	if !ctx.HasCap("Net") {
-		return nil, NewCapabilityError("Net")
+		return nil, ctx.MissingCap("Net")
 	}
 
 	if len(args) != 2 {
@@ -252,7 +252,7 @@ func netHTTPPost(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 func NetHTTPRequest(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 	// Step 0: Capability check
 	if !ctx.HasCap("Net") {
-		return nil, NewCapabilityError("Net")
+		return nil, ctx.MissingCap("Net")
 	}
 
 	// Step 1: Parse arguments
@@ -314,7 +314,7 @@ func NetHTTPRequest(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 func NetHTTPRequestBytes(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 	// Capability check
 	if !ctx.HasCap("Net") {
-		return nil, NewCapabilityError("Net")
+		return nil, ctx.MissingCap("Net")
 	}
 
 	if len(args) != 4 {
