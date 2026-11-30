@@ -28,6 +28,19 @@ AILANG is a Go module so the binary can be built with `go install`. Its importab
 
 The `ailang` binary also contains the Internal tier: the coordinator, mission loops, eval harness, dashboards and the fleet tooling we use to build AILANG. It ships in the same binary today for convenience. During 1.x we intend to move it behind a separate Go module or binary. That is not a breaking change. Internal surface carries no promise, and every Stable and Experimental command, stdlib module and package format stays in `ailang`. If you depend on an Internal command, expect it to move.
 
+### Soundness fixes
+
+**Soundness fixes are not breaking changes.** A Stable program is one the documented rules accept. If `ailang check` accepts a program those rules reject, that is a bug, whether it shows as a run-time type error, a name that resolves to the wrong declaration, or an effect the checker missed. Fixing it may make a previously accepted program fail to check, and the fix may ship in any 1.x release. Such a fix:
+
+- only rejects programs; it never changes what an accepted program computes;
+- is listed in the CHANGELOG under `Fixed — … (soundness)`, with its error code and the migration;
+- is run against the downstream compatibility gate (`make downstream-check`) first, and the number of affected programs is published;
+- ships as a warning for at least one minor before it becomes an error, where that is feasible — but immediately as an error when the hole lets a program reach behaviour its types forbid.
+
+Experimental items need no carve-out; they may change in a minor anyway. Internal items carry no promise.
+
+This follows the same carve-outs as Rust 1.0 ("we reserve the right to fix compiler bugs, patch safety holes, and change type inference in ways that may occasionally require new type annotations") and Go 1 (a program that depends on behaviour violating the specification may break when the bug is fixed).
+
 ## At a glance
 
 | Area | Stable | Experimental | Internal | Source of truth |
