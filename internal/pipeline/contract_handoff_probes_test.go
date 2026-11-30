@@ -32,7 +32,9 @@ func contractHandOffProbes(t *testing.T, dir string) []contractHandOffProbe {
 		if err != nil {
 			t.Fatal(err)
 		}
-		lines := strings.SplitN(string(src), "\n", 3)
+		// A Windows checkout (`* text=auto`) has CRLF: parse line-ending agnostic.
+		text := strings.ReplaceAll(string(src), "\r\n", "\n")
+		lines := strings.SplitN(text, "\n", 3)
 		want, ok := strings.CutPrefix(lines[1], "-- want: ")
 		fn, msg, split := strings.Cut(want, " | ")
 		if want == "accept" {
@@ -44,7 +46,7 @@ func contractHandOffProbes(t *testing.T, dir string) []contractHandOffProbe {
 		out = append(out, contractHandOffProbe{
 			Name:     strings.TrimSuffix(filepath.Base(p), ".ail"),
 			Module:   strings.TrimPrefix(lines[0], "module "),
-			Source:   string(src),
+			Source:   text,
 			Function: fn,
 			Want:     msg,
 		})

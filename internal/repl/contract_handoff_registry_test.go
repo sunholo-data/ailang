@@ -104,7 +104,9 @@ func TestRegistryContractHandOffReviewProbes(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			lines := strings.SplitN(string(src), "\n", 3)
+			// A Windows checkout (`* text=auto`) has CRLF: parse line-ending agnostic.
+			text := strings.ReplaceAll(string(src), "\r\n", "\n")
+			lines := strings.SplitN(text, "\n", 3)
 			want, _ := strings.CutPrefix(lines[1], "-- want: ")
 			_, msg, _ := strings.Cut(want, " | ")
 			if len(lines) > 2 && strings.Contains(lines[2], "registry: skip") {
@@ -114,7 +116,7 @@ func TestRegistryContractHandOffReviewProbes(t *testing.T) {
 			for _, m := range []string{"std/option", "std/result", "std/io", "std/env", "std/list"} {
 				loadStdModule(t, reg, m)
 			}
-			_, err = reg.LoadModule(strings.TrimPrefix(lines[0], "module "), string(src))
+			_, err = reg.LoadModule(strings.TrimPrefix(lines[0], "module "), text)
 			if want == "accept" {
 				if err != nil {
 					t.Fatalf("must load: %v", err)
