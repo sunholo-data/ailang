@@ -285,7 +285,7 @@ exists, `git checkout --quiet --detach --force <target>`; otherwise `worktree ad
       half-built-tree rules, now scoped to "first creation of a slot".
 - [ ] `mission-control.sh`: `release-fire` EXIT trap next to `MISSION_FIRE_ID` (L2431)
 - [ ] `mission-control.sh`: mission `GOCACHE` export and size alarm (if D3 = yes)
-- [ ] TST-SLOT-06 measured on the rig
+- [x] TST-SLOT-06 measured on the rig (V18)
 
 **Phase 3: sweep + migration** (~0.5 day)
 - [ ] `worktree_sweep.sh` / `git_health.sh`: add the slot root to `PROTECT` (pin prefix unchanged); `--repo` for the fixed clone list;
@@ -379,7 +379,7 @@ trap 'bash "$MC_DRIVER_ROOT/tools/launchd/mission-worktree.sh" release-fire "$MI
 - [ ] The driver's EXIT trap releases exactly its own fire's locks; acquire without a fire owner refuses (TST-SLOT-12, 13)
 - [ ] An existing branch name is refused, never force-moved (TST-SLOT-07)
 - [ ] A reset that does not prove clean deletes the slot and reports `failed:not_clean_after_reset` (TST-SLOT-08)
-- [ ] Second build on an unchanged SHA in the same slot writes ≈0 cache bytes (TST-SLOT-06, rig measurement)
+- [x] Second build on an unchanged SHA in the same slot writes ≈0 cache bytes (TST-SLOT-06, rig measurement: +0 KB, V18)
 - [ ] A slot root under a protected prefix is refused; slots under the slot root are kept by the sweep; the sweep covers every listed clone (TST-SLOT-09, 10)
 - [ ] Two acquirers racing to steal the same dead lock: exactly one wins, the other gets the next slot or `busy` (TST-SLOT-14)
 - [ ] Existing `add` / `wait` behaviour unchanged (TST-SLOT-11)
@@ -485,6 +485,7 @@ No related doc scored ≥ 0.45; there is no duplicate.
 | V15 | No sourced lib sets a trap | `grep -l -E '\btrap ' tools/launchd/lib/*.sh` → `idle-fingerprint.sh`, `run-suites.sh`, `triage-fingerprint.sh`; mission-control.sh runs these via `/bin/bash …` (L1740, L1787, L2451), never `.`; the sourced set (L944–950, 1248, 2102, 2660–2664) has none | confirmed |
 | V16 | The driver has no per-iteration state file a recipe could write the slot path to | `grep -n -E "ITER_STATE|iter_state" tools/launchd/mission-control.sh` → none; the skill only uses fixed `~/.ailang/state/mission-*` files | confirmed: path lookup is `held FIRE_ID ROLE` from the lock records |
 | V17 | Extending the sweep to ailang-world reaches no unprotected live trees | `git -C ailang-world worktree list --porcelain` grouped by parent dir (2026-11-30): 70 under `~/dev/sunholo-data` (mission `.wt-world-*`), 6 in `ailang-world-wt/`, 1 main, **4 under `~/.ailang/world-ws/`**; `ps` shows `ailang-worldd serve --workspace-root ~/.ailang/world-ws`; world's pin is `~/.ailang-driver-pin/world` (already protected) | refuted for world-ws, now protected (M3); the rest are covered by the five rules |
+| V18 | TST-SLOT-06: a slot rebuilt at the same SHA writes nothing to the cache; a fresh path re-writes | rig, 2026-11-30, `origin/dev` 74c1768e5, own `GOCACHE`, `du -sk` before/after; slot via `acquire` → build → `release-fire` → `acquire` (reset in place) → build; control: `add` at a new sibling path → build | `go build ./...`: cold slot +968 MB (29 s), **same slot +0 KB (7 s)**, fresh path +266 MB (12 s). `go test -run '^$' ./internal/...`: cold +1.5 GB (81 s), **same slot +0 KB (34 s)**, fresh path +770 MB (53 s). The design's "control ≥1 GB" guess was high for one build; a fire runs several such builds, which is consistent with the ~65 GB/day measured on 11-30 |
 
 ---
 

@@ -31,3 +31,12 @@
   ailang, ailang-world, ailang-docs and ailang-motoko that exists under `~/dev/sunholo-data`.
   Tests: `tools/launchd/test_mission_fire_env.sh` (new), TST-SLOT-10 and `--repo` cases in
   `scripts/test_worktree_sweep.sh`, and multi-clone cases in `scripts/hooks/test_git_health.sh`.
+
+### Changed — mission recipes use worktree slots (M-MISSION-WORKTREE-SLOTS M4)
+
+- The mission-control skill's executor, planner, judge and record recipes now take a reusable slot
+  (`mission-worktree.sh acquire` + `wait`) instead of creating a fresh worktree each iteration
+  (`gate-3-route.md`, `gate-4-record.md`, `ref-drift.md`). On `busy`, or with no driver fire
+  owner, they fall back to the old per-iteration `add` and print `SLOT FALLBACK`. Recipes add no
+  trap; the driver releases the slots. Runbook:
+  `docs/internal/runbooks/mission-worktree-slots.md` (where slots live, salvage restore, disk checks).

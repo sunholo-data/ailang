@@ -37,8 +37,8 @@ when `MISSION_REPO` is set.
    worktree/provenance no longer identifies the commit whose output was reviewed. Missing Gate-1
    evidence is also an integrity failure (`drift` exit 2), not benign drift.
 5. Carry the `<full-sha><TAB><iso>` pair as `base=$base` in worktree provenance and the iteration's
-   Routing-evidence row. The worktree must be created from that full SHA, never by re-reading
-   `origin/dev` in the `git worktree add` command.
+   Routing-evidence row. That full SHA is what `mission-worktree.sh acquire` (or its fallback `add`)
+   receives; never re-read `origin/dev` in that command.
 
 The base record must never be written to `mission-${MISSION_NAME}-heartbeat`. The launchd driver
 classifies a slot from the heartbeat's last label; a trailing `base-*` row would turn a normal

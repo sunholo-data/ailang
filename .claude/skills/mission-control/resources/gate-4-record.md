@@ -285,8 +285,9 @@ its item-level check already fetches immediately before deciding, and a separate
 not yet proved useful. The pick note may quote the mission base helper's `snap` result.
 
 If charter/log differ from `origin/dev`, do **not** edit them in the shared checkout: write the
-record in a worktree branched from `origin/dev` (`git worktree add -b … <path> origin/dev`) and land
-it by PR. **The cheap tell, and the one to actually use:** grep the file you are about to edit for
+record in the mission's `record` slot, on a new branch at the full SHA of your `record gate4` base
+(`bash "$MW" acquire "$MISSION_NAME" record "<sha>" <branch>`, then the `wait` loop and fallback of
+the executor recipe in gate-3-route.md; never re-read `origin/dev` for it) and land it by PR. **The cheap tell, and the one to actually use:** grep the file you are about to edit for
 the PREVIOUS iteration's stamp — if the last iteration's own record is missing, you are holding a
 stale copy, not a charter awaiting your entry. One command, and it is the difference between
 appending history and erasing it.

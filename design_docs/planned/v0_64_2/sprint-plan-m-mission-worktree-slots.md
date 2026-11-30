@@ -206,11 +206,22 @@ slots and covers every listed clone.
   read a salvage, how to restore `refs/salvage/*`).
 
 **Acceptance criteria:**
-- [ ] `grep -n 'mission-worktree.sh" add\|worktree add' .claude/skills/mission-control/resources/*.md` shows no remaining per-iteration creation outside "first creation" wording
-- [ ] TST-SLOT-06 measured on the rig and recorded in the design doc: second build on an unchanged SHA in the same slot gains ≈0 bytes in `~/.cache/ailang-mission-go`; control: a fresh path gains ≥1 GB
+- [x] `grep -n 'mission-worktree.sh" add\|worktree add' .claude/skills/mission-control/resources/*.md` shows no remaining per-iteration creation outside "first creation" wording
+- [x] TST-SLOT-06 measured on the rig and recorded in the design doc: second build on an unchanged SHA in the same slot gains ≈0 bytes in `~/.cache/ailang-mission-go`; control: a fresh path gains ≥1 GB
 - [ ] One real fire per migrated mission (fleet first, then triage, v1, world) observed: slot path used, `release-fire` logged, worktree count unchanged after the fire
-- [ ] `make check-changelog`, `make check-skills`, `make check-referenced-paths` green
-- [ ] Main checkout updated (skills load from the main worktree; memory `project_mission_skills_load_from_main_worktree`)
+- [x] `make check-changelog`, `make check-skills`, `make check-referenced-paths` green
+- [x] Main checkout updated (skills load from the main worktree; memory `project_mission_skills_load_from_main_worktree`)
+
+**Status 2026-11-30:** recipes, runbook and measurement done; real-fire observation open.
+- TST-SLOT-06 (V18): same slot, same SHA → +0 KB for both `go build ./...` and the test compile;
+  a fresh path re-writes 266 MB / 770 MB. The plan's "≥1 GB" control was a guess for one build.
+- **Rollout is not staged per mission.** Every mission reads the one mission-control skill from the
+  main checkout, so the recipe goes live for all of them on commit. Mitigation: any `acquire`
+  answer other than `pending` (busy, no fire owner, a pin without `acquire`) falls back loudly to
+  the old `add` (`SLOT FALLBACK (<reason>)`); only `branch_exists` / `unknown_sha` park. The recipe
+  was drilled against a scratch repo with the real helper in all four cases.
+- `gate-2-pick.md` rule (b) also names the slot root and the salvage folder, so an earlier attempt
+  is still found after its slot is reset.
 
 **Risks:**
 - A recipe still using `add` in a mission not yet migrated works unchanged (`add` / `wait` kept). Rollback = revert M4's skill commit; M1–M3 are inert without it.

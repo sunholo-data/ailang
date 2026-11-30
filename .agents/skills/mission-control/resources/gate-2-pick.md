@@ -414,7 +414,10 @@ authored by this loop — `gh pr list --repo "$MISSION_REPO" --state open --auth
 sunholo-voight-kampff --json number,title,headRefName,mergeable` — matched against the item
 you are about to pick; an open PR from your OWN account is either mid-flight work or
 abandoned work, and both change the pick. **(b)** stale sprint worktrees — `git worktree
-list` — whose branch names encode the item and the iteration (`.wt-iter148-ci-flake` on
+list`, which includes this mission's slots under `~/.ailang-slots/<repo>/<mission>/` — whose branch
+names encode the item and the iteration (a slot keeps the last fire's branch and uncommitted state
+until this fire's Gate 3 acquires it; after that reset the state is under
+`~/.ailang/state/slots/<slot>/salvage-*/` and the branch is still in `git branch`) (`.wt-iter148-ci-flake` on
 `sprint/m-ci-flake-m5` was the corroborating trace here, and it is what upgraded "an open PR
 exists" into "iteration 148 ran"). When you find one, the iteration's deliverable is to
 VERIFY AND LAND it, not to redo it — but verify it exactly as any other inherited claim

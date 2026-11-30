@@ -110,10 +110,10 @@
         "Main checkout updated (skills load from the main worktree; memory `project_mission_skills_load_from_main_worktree`)"
       ],
       "passes": null,
-      "started": null,
+      "started": "2026-11-30T09:10:48Z",
       "completed": null,
-      "notes": null
+      "notes": "Recipes (executor/planner/judge/record, ref-drift, gate-2 evidence) use acquire+wait with loud fallback to add; runbook docs/internal/runbooks/mission-worktree-slots.md; TST-SLOT-06 measured (V18: same slot +0 KB; fresh path +266 MB build / +770 MB test compile). OPEN: one real fire per mission observed. passes stays null until then."
     }
   ],
-  "last_updated": "2026-11-30T08:33:06Z"
+  "last_updated": "2026-11-30T09:10:48Z"
 }

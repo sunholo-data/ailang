@@ -230,14 +230,16 @@ value matches `^([a-z_]+):(.+)$`, DO NOT use the Agent tool. Split it (`PROVIDER
      Both planner probe and run use the same `scripts/mission_scoped_run.sh codex-role --`
      entry point shown above.
      - **Working directory:** first assert
-       `git status --porcelain -- <design-doc>` is empty. From local `HEAD`, create an ephemeral
-       detached worktree with `git worktree add --detach`, then pass its path with `-C`. The path
-       MUST be a SIBLING OF THIS MISSION'S REPO — DERIVE it, never hardcode it
-       (`"$(cd "$REPO/.." && pwd)/.planner-wt-iter<N>"`): this skill is shared by every mission on
-       the rig, so an absolute path baked in for one of them is wrong for the others. Worktrees
-       under `/tmp` are forbidden — CWD-relative path tests then fail for the LOCATION rather than
-       the code, and CI never reproduces that red.
-       Never use `-b` or base it on `origin/dev`: a committed-but-unpushed design doc must be
+       `git status --porcelain -- <design-doc>` is empty. Acquire the `plan` slot at local `HEAD`,
+       detached (no BRANCH): `bash "$MW" acquire "$MISSION_NAME" plan "$(git rev-parse HEAD)"`, then
+       the executor recipe's `wait` loop, and pass the slot path with `-C`. On any other answer than
+       `pending` (as in the executor recipe), fall back to an ephemeral detached worktree (`git worktree add --detach`,
+       run in the background per rules (a)–(d)) at a SIBLING OF THIS MISSION'S REPO — DERIVE it,
+       never hardcode it (`"$(cd "$REPO/.." && pwd)/.planner-wt-iter<N>"`): this skill is shared by
+       every mission on the rig, so an absolute path baked in for one of them is wrong for the
+       others. Worktrees under `/tmp` are forbidden — CWD-relative path tests then fail for the
+       LOCATION rather than the code, and CI never reproduces that red.
+       Never use a BRANCH or base it on `origin/dev`: a committed-but-unpushed design doc must be
        visible to the planner.
      - **Directive:** use the per-iteration file
        `/tmp/codex_planner_directive_iter<N>.txt`, carrying the executor recipe's identical
@@ -648,8 +650,8 @@ deliverable parses something, and every fixture in its test file was typed by wh
 - Design doc but no plan → **sprint-planner** as a `$MISSION_PLANNER_MODEL`-pinned Agent sub-agent
   → sprint JSON + handoff.
 - Plan exists → **sprint-executor** as a `$MISSION_EXECUTOR_MODEL`-pinned Agent sub-agent, in an
-  isolated worktree (coordinator-managed or `git worktree add` — NEVER the shared main tree;
-  concurrent agents stomp uncommitted work).
+  isolated worktree (a reusable mission **slot** from `mission-worktree.sh acquire`, below — NEVER
+  the shared main tree; concurrent agents stomp uncommitted work).
   Immediately before an `origin/dev`-based worktree is created, measure the shared ref again and
   use that full SHA as the worktree base. A sibling worktree's fetch can move this ref silently;
   [`resources/ref-drift.md`](ref-drift.md) records the two measured instances and the complete
@@ -674,16 +676,33 @@ deliverable parses something, and every fixture in its test file was typed by wh
     fi
   done
   echo "Worktree provenance: base=$base"
-  # NEVER a bare `git worktree add` (rules (a)-(d) below). The helper backgrounds the checkout,
-  # bounds it (900 s), refuses /tmp, and removes a partial or dirty tree instead of handing it back.
-  WT="$(cd .. && pwd)/.wt-${MISSION_NAME}-iter<N>-<item>"      # a sibling of the repo, never /tmp
+  # A reusable SLOT, never a fresh tree per iteration, and NEVER a bare `git worktree add`
+  # (rules (a)-(d) below). Same path every fire, so the Go build cache hits and a reset rewrites
+  # ~1% of files. The helper backgrounds the checkout, bounds it (900 s), salvages a dirty slot
+  # before resetting it, and proves it clean at the SHA; a partial tree is never handed back.
   MW="${MISSION_DRIVER_ROOT:-.}/tools/launchd/mission-worktree.sh"   # world/stapledon have no tools/
-  bash "$MW" add "$BRANCH" "$newsha" "$WT"
+  out=$(bash "$MW" acquire "$MISSION_NAME" exec "$newsha" "$BRANCH"); rc=$?
+  case "$out" in
+    "pending "*) WT=${out#pending } ;;
+    failed:branch_exists*|failed:unknown_sha*) echo "PARK worktree_incomplete: $out"; exit 1 ;;
+    *) # busy, no driver fire owner, a pin without `acquire`, …: the old path, loudly
+      echo "SLOT FALLBACK (${out:-rc=$rc, no output}): fresh per-iteration tree"
+      WT="$(cd .. && pwd)/.wt-${MISSION_NAME}-iter<N>-<item>"    # a sibling of the repo, never /tmp
+      bash "$MW" add "$BRANCH" "$newsha" "$WT" ;;
+  esac
   until out=$(bash "$MW" wait "$WT" 45); [ "$out" != pending ]; do :; done
   [ "$out" = ready ] || { echo "PARK worktree_incomplete: $out"; exit 1; }   # park, never repair
+  echo "Worktree: $WT"
   ```
   Each `wait` call returns within 45 s, so no shell tool kills it mid-checkout; loop it in
-  separate tool calls if your tool's limit is shorter. Measured need: docs iteration 17
+  separate tool calls if your tool's limit is shorter. Carry the printed `Worktree:` path into
+  later tool calls and the executor's directive; if it is lost,
+  `bash "$MW" held "$MISSION_FIRE_ID" exec` lists the slots this fire holds. Do NOT add a `trap`
+  or any clean-up: each tool call is its own shell, so a trap would release the slot at once.
+  The driver releases every slot of the fire when it exits. A slot is reused by the next fire, so
+  anything left uncommitted in it is **salvaged, then reset**: diffs, index and untracked files go
+  to `~/.ailang/state/slots/<slot>/salvage-<ts>/` (restore recipe in
+  `docs/internal/runbooks/mission-worktree-slots.md`). Commit and push what you want kept. Measured need: docs iteration 17
   (2026-10-01) ran the bare add in the foreground under `/tmp`, its tool returned after a timeout,
   and the controller read 25,786 staged deletions from a tree git was still checking out.
 
@@ -691,7 +710,7 @@ deliverable parses something, and every fixture in its test file was typed by wh
   operator error. Re-run the affected Gate-3 checks against `$newsha`; a benign advance does not
   abort, but park when the move invalidates reviewed worktree/provenance integrity. Carry
   `base=$base` into the iteration's provenance and later Routing-evidence row. Never substitute
-  `origin/dev` back into the `git worktree add` command after taking this reading.
+  `origin/dev` back into the `acquire` (or fallback `add`) command after taking this reading.
 
   **NEVER PLACE A WORKTREE UNDER `/tmp` — the suite goes red for the LOCATION, not the code**
   (added 2026-08-03 iteration 133, executing the remedy iteration 127 pre-committed to on a second
@@ -741,7 +760,10 @@ deliverable parses something, and every fixture in its test file was typed by wh
   again, rather than repairing the corpse. Mission-independent: the file count is per-repo, the
   trap is not. The tell: you are about to act on a `git status` from a worktree you created less
   than a couple of minutes ago, or you are about to delete a lock file you have not proven is
-  unowned.
+  unowned. **With slots, rules (a)–(d) govern the FIRST creation of a slot and every fallback
+  `add`.** A reused slot is reset in place inside the same bounded helper, and `wait` answers
+  `ready` only once it is at the SHA with an empty `git status`; a reset that cannot prove that
+  removes the slot and answers `failed:not_clean_after_reset`, so park as for any failure.
 - Execution complete → **sprint-evaluator** as a `$MISSION_EVALUATOR_MODEL`-pinned Agent sub-agent
   (distinct from the executor model → generator≠judge). Max 3 rounds; on round-3 fail →
   `needs-human-review`, park, message controlplane.
@@ -760,9 +782,12 @@ deliverable parses something, and every fixture in its test file was typed by wh
   restore step deletes the milestone; iteration 199's judge restored by `cp` and came to no harm,
   which is luck, not design. Note neither instance produced a wrong VERDICT, which is why this
   survived two iterations: the score was right both times and the tree was the casualty.
-  **Rule.** Create a second worktree for the evaluator — same convention as the sprint one (a sibling
-  of the repo, **never** `/tmp`) — from the sprint branch's commit, and name THAT path in its
-  directive. Where a shared tree is genuinely unavoidable, say so in the directive, forbid mutation
+  **Rule.** Give the evaluator its own slot — the executor recipe above with role `judge`, no
+  BRANCH, and the sprint branch's commit as the SHA
+  (`bash "$MW" acquire "$MISSION_NAME" judge "$(git -C "$WT" rev-parse HEAD)"`, same `wait` loop and
+  fallback; the fallback path is a sibling of the repo, **never** `/tmp`) — and name THAT path in
+  its directive. Two `judge` slots exist, so a round-2 judge gets a fresh one while round 1's
+  report is still being read. Where a shared tree is genuinely unavoidable, say so in the directive, forbid mutation
   outright, and treat the evaluation as narrowed accordingly (rule 3b(ii)) — a judge that could not
   run the mutations has not verified them. And while any judge is running, never `git add -A`: stage
   named files, because the tree is not yours alone. Mission-independent; under `ailang-code` the same
