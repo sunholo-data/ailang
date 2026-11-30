@@ -87,11 +87,30 @@ func traceStatusCommand() {
 	} else {
 		fmt.Println("Mode: Disabled (no telemetry environment variables set)")
 		fmt.Println()
+		if config.TraceExportDisabled() {
+			fmt.Println("Trace export switched off by OTEL_SDK_DISABLED=true or OTEL_TRACES_EXPORTER=none.")
+			fmt.Println()
+		}
 		fmt.Println("To enable telemetry:")
-		fmt.Println("  export GOOGLE_CLOUD_PROJECT=your-project-id")
+		fmt.Println("  export OTLP_GOOGLE_CLOUD_PROJECT=your-project-id   # Cloud Trace (GOOGLE_CLOUD_PROJECT alone does not enable export)")
 		fmt.Println("  # or")
 		fmt.Println("  export OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318")
 	}
+}
+
+// traceReadProject is the project `trace list` / `trace view` READ from. Reading
+// is not exporting, so unlike telemetry.GoogleCloudProject it falls back to the
+// general cloud identity: the trace export project first, then CloudProject
+// (AILANG_CLOUD_PROJECT, GOOGLE_CLOUD_PROJECT, config file, metadata).
+func traceReadProject() string {
+	if p := config.TraceProjectOverride(); p != "" {
+		return p
+	}
+	p, err := config.CloudProject(context.Background())
+	if err != nil {
+		return ""
+	}
+	return p
 }
 
 func traceListCommand() {
@@ -109,9 +128,9 @@ func traceListCommand() {
 		os.Exit(1)
 	}
 
-	projectID := telemetry.GoogleCloudProject()
+	projectID := traceReadProject()
 	if projectID == "" {
-		fmt.Fprintf(os.Stderr, "Error: GOOGLE_CLOUD_PROJECT or OTLP_GOOGLE_CLOUD_PROJECT not set\n")
+		fmt.Fprintf(os.Stderr, "Error: no project to read traces from: set OTLP_GOOGLE_CLOUD_PROJECT, AILANG_CLOUD_PROJECT or GOOGLE_CLOUD_PROJECT\n")
 		os.Exit(1)
 	}
 
@@ -248,9 +267,9 @@ func traceViewCommand() {
 		os.Exit(1)
 	}
 
-	projectID := telemetry.GoogleCloudProject()
+	projectID := traceReadProject()
 	if projectID == "" {
-		fmt.Fprintf(os.Stderr, "Error: GOOGLE_CLOUD_PROJECT or OTLP_GOOGLE_CLOUD_PROJECT not set\n")
+		fmt.Fprintf(os.Stderr, "Error: no project to read traces from: set OTLP_GOOGLE_CLOUD_PROJECT, AILANG_CLOUD_PROJECT or GOOGLE_CLOUD_PROJECT\n")
 		os.Exit(1)
 	}
 

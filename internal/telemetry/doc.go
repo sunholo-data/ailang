@@ -22,7 +22,9 @@
 //	OTEL_SERVICE_NAME=ailang-coordinator
 //	OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
 //	OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
-//	GOOGLE_CLOUD_PROJECT=my-project          # or OTLP_GOOGLE_CLOUD_PROJECT
+//	OTLP_GOOGLE_CLOUD_PROJECT=my-project     # Cloud Trace; GOOGLE_CLOUD_PROJECT alone does NOT enable it
+//	OTEL_SDK_DISABLED=true                   # off switch for all export (wins over the above)
+//	OTEL_TRACES_EXPORTER=none                # off switch for trace export; OTLP metrics continue
 //
 // # Usage
 //

@@ -337,8 +337,9 @@ func (s *Server) Start() error {
 		return err
 	}
 
-	// OpenTelemetry HTTP instrumentation (if enabled via OTEL_EXPORTER_OTLP_ENDPOINT)
-	if telemetry.IsEnabled() {
+	// OpenTelemetry HTTP instrumentation (OTEL_EXPORTER_OTLP_ENDPOINT set, and
+	// trace export not switched off by OTEL_TRACES_EXPORTER=none / OTEL_SDK_DISABLED)
+	if telemetry.OTLPTracesEnabled() {
 		log.Printf("OpenTelemetry instrumentation enabled")
 		handler = otelhttp.NewHandler(handler, "ailang-server",
 			otelhttp.WithFilter(func(r *http.Request) bool { return shouldTraceRequest(r.URL.Path) }),

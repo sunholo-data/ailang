@@ -574,7 +574,7 @@ func runSingle(ctx context.Context, result pipeline.Result, opts Options, progra
 		fmt.Fprintf(os.Stderr, "%s: %v (using standard)\n", red("Warning"), err)
 	}
 	noTrace := traceOpts.Tier == ailtrace.TierOff
-	if !noTrace && emitTrace == "" && telemetry.IsEnabled() {
+	if !noTrace && emitTrace == "" && telemetry.OTLPTracesEnabled() {
 		emitTrace = "auto"
 	}
 	if !noTrace && emitTrace != "" {

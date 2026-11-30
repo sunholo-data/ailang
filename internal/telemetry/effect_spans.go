@@ -28,7 +28,7 @@ import (
 // source the run path resolves before a --trace flag; a CLI --trace=deep
 // therefore does not reach this wrapper, and AILANG_TRACE=deep is the switch.
 func NewEffectSpanWrapper() effects.SpanWrapperFunc {
-	if !IsEnabled() && !IsGoogleCloudEnabled() {
+	if !OTLPTracesEnabled() && !IsGoogleCloudEnabled() {
 		return nil
 	}
 	tier, err := ailtrace.TierFromEnv()

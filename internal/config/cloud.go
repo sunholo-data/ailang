@@ -203,9 +203,8 @@ func resetMetadataForTest() {
 	metadata.project = ""
 }
 
-// EnvTraceProject is the telemetry-specific override for the Cloud Trace
-// export project. Setting it (or EnvGoogleCloudProject) is what ENABLES Cloud
-// Trace export, so this is a switch as much as a value.
+// EnvTraceProject is the ONE switch that enables Cloud Trace export, and the
+// project it targets.
 const EnvTraceProject = "OTLP_GOOGLE_CLOUD_PROJECT"
 
 // TraceProjectOverride returns OTLP_GOOGLE_CLOUD_PROJECT alone, "" when
@@ -214,26 +213,34 @@ const EnvTraceProject = "OTLP_GOOGLE_CLOUD_PROJECT"
 func TraceProjectOverride() string { return get(EnvTraceProject) }
 
 // TraceProjectFromEnv returns the project Cloud Trace export should target, or
-// "" when export is not enabled. It reads the environment ONLY — deliberately
-// not CloudProject's yaml/metadata fallbacks, because falling through would
-// switch trace export on for every process on a GCE box or every machine whose
-// ~/.ailang/config.yaml names a project. Enabling export is an explicit act.
+// "" when export is not enabled. Enabling export is an explicit act, so only
+// the telemetry-specific OTLP_GOOGLE_CLOUD_PROJECT counts:
+//
+//   - not GOOGLE_CLOUD_PROJECT: it is the general cloud identity (Gemini,
+//     Vertex, Pub/Sub, Firestore), and a process that set it for that work
+//     got trace export too, with no way to keep one without the other. A
+//     launchd eparse sync whose identity lacked cloudtrace.traces.patch logged
+//     ~37,000 PermissionDenied lines that way (ailang-core report, 2026-11-30);
+//   - not CloudProject's yaml/metadata fallbacks, which would switch export on
+//     for every process on a GCE box or every machine with a config file.
+//
+// OTEL_SDK_DISABLED=true or OTEL_TRACES_EXPORTER=none wins over the project.
 func TraceProjectFromEnv() string {
-	if p := os.Getenv(EnvTraceProject); p != "" {
-		return p
+	if TraceExportDisabled() {
+		return ""
 	}
-	return os.Getenv(EnvGoogleCloudProject)
+	return get(EnvTraceProject)
 }
 
 // cloudVars documents the cloud-identity variables. See the package comment
 // for CloudProject's precedence.
 var cloudVars = []Var{
 	{EnvCloudProject, "", AreaCloud, "GCP project this process acts on; first of AILANG_CLOUD_PROJECT, GOOGLE_CLOUD_PROJECT, pubsub.project_id in the config file, then the GCE metadata server. No default: unresolved is an error."},
-	{EnvGoogleCloudProject, "", AreaCloud, "Project set by Cloud Run, GKE and App Engine; second source for CloudProject and, with OTLP_GOOGLE_CLOUD_PROJECT, the switch that enables Cloud Trace export."},
+	{EnvGoogleCloudProject, "", AreaCloud, "Project set by Cloud Run, GKE and App Engine; second source for CloudProject. It does NOT enable Cloud Trace export (set OTLP_GOOGLE_CLOUD_PROJECT for that)."},
 	{EnvCloudRegion, "europe-west1", AreaCloud, "Cloud region; falls through GOOGLE_CLOUD_REGION to a deprecated default that warns once and is refused under AILANG_STRICT_CONFIG=1."},
 	{EnvGoogleCloudRegion, "", AreaCloud, "Region alias read after AILANG_CLOUD_REGION."},
 	{EnvNoMetadata, "", AreaCloud, "Set to anything to skip the GCE metadata server when resolving the project (a laptop pays the 500ms timeout once per process otherwise)."},
 	{EnvConfigFile, "~/.ailang/config.yaml", AreaCloud, "Path of the user config file that Load parses; every section reader goes through it."},
-	{EnvTraceProject, "", AreaCloud, "Project Cloud Trace export targets. Setting it (or GOOGLE_CLOUD_PROJECT) is what turns export on; the config file and metadata server are deliberately not consulted."},
+	{EnvTraceProject, "", AreaCloud, "Project Cloud Trace export targets, and the only variable that turns that export on (GOOGLE_CLOUD_PROJECT, the config file and the metadata server deliberately do not). OTEL_SDK_DISABLED=true or OTEL_TRACES_EXPORTER=none overrides it."},
 	{EnvStrict, "0", AreaCloud, "1 or true makes every deprecated production default a hard error instead of a one-time warning — the v1.0.0 behaviour, rehearsable today."},
 }

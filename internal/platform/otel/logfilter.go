@@ -10,7 +10,7 @@ import (
 // cloudTraceDeprecation is the line the Cloud Trace exporter library prints, through the
 // global log package, the first time its constructor runs (exporter/trace v1.37.0,
 // cloudtrace.go logDeprecated). It reached stderr on EVERY ailang command run with
-// GOOGLE_CLOUD_PROJECT set — and the eval harness sets it for agent children — so the
+// Cloud Trace export on — and the eval harness turned it on for agent children — so the
 // first line of every tool result in every agent eval was this notice (#2151). The
 // migration to OTLP is tracked separately; this only keeps the notice out of user output.
 var cloudTraceDeprecation = []byte("Google Cloud OpenTelemetry Trace exporter for Go is deprecated")

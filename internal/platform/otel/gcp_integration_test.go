@@ -19,7 +19,6 @@ import (
 // Run with either environment variable (matching Gemini CLI convention):
 //
 //	OTLP_GOOGLE_CLOUD_PROJECT=multivac-internal-dev go test -tags=integration -run TestGoogleCloudTrace ./internal/telemetry/...
-//	GOOGLE_CLOUD_PROJECT=multivac-internal-dev go test -tags=integration -run TestGoogleCloudTrace ./internal/telemetry/...
 //
 // Then view traces at:
 //
@@ -27,7 +26,7 @@ import (
 func TestGoogleCloudTrace_Integration(t *testing.T) {
 	projectID := telemetry.GoogleCloudProject()
 	if projectID == "" {
-		t.Skip("OTLP_GOOGLE_CLOUD_PROJECT or GOOGLE_CLOUD_PROJECT not set, skipping integration test")
+		t.Skip("OTLP_GOOGLE_CLOUD_PROJECT not set, skipping integration test")
 	}
 
 	ctx := context.Background()
@@ -82,7 +81,7 @@ func TestGoogleCloudTrace_Integration(t *testing.T) {
 func TestAIProviderTrace_Integration(t *testing.T) {
 	projectID := telemetry.GoogleCloudProject()
 	if projectID == "" {
-		t.Skip("OTLP_GOOGLE_CLOUD_PROJECT or GOOGLE_CLOUD_PROJECT not set, skipping integration test")
+		t.Skip("OTLP_GOOGLE_CLOUD_PROJECT not set, skipping integration test")
 	}
 
 	ctx := context.Background()

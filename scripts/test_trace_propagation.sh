@@ -8,7 +8,7 @@
 #   ./scripts/test_trace_propagation.sh [--verbose]
 #
 # Requirements:
-#   - GOOGLE_CLOUD_PROJECT or OTEL_EXPORTER_OTLP_ENDPOINT must be set
+#   - OTLP_GOOGLE_CLOUD_PROJECT or OTEL_EXPORTER_OTLP_ENDPOINT must be set
 #   - ailang must be built and in PATH
 
 set -e
@@ -47,8 +47,8 @@ check_prereqs() {
         fail "ailang not found in PATH. Run 'make install' first."
     fi
 
-    if [ -z "$GOOGLE_CLOUD_PROJECT" ] && [ -z "$OTEL_EXPORTER_OTLP_ENDPOINT" ]; then
-        warn "Neither GOOGLE_CLOUD_PROJECT nor OTEL_EXPORTER_OTLP_ENDPOINT set"
+    if [ -z "$OTLP_GOOGLE_CLOUD_PROJECT" ] && [ -z "$OTEL_EXPORTER_OTLP_ENDPOINT" ]; then
+        warn "Neither OTLP_GOOGLE_CLOUD_PROJECT nor OTEL_EXPORTER_OTLP_ENDPOINT set"
         warn "Traces will not be exported, but propagation logic will still run"
     fi
 
@@ -211,9 +211,9 @@ main() {
     echo "========================================"
     echo ""
 
-    if [ -n "$GOOGLE_CLOUD_PROJECT" ]; then
+    if [ -n "$OTLP_GOOGLE_CLOUD_PROJECT" ]; then
         log "View traces at:"
-        log "  https://console.cloud.google.com/traces/explorer?project=$GOOGLE_CLOUD_PROJECT"
+        log "  https://console.cloud.google.com/traces/explorer?project=$OTLP_GOOGLE_CLOUD_PROJECT"
     fi
 }
 

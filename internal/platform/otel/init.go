@@ -17,7 +17,7 @@ type ShutdownFunc func(context.Context) error
 // Configuration intent (which destinations are requested) is read through
 // internal/telemetry's enable flags so the core and the platform agree on it.
 func InitWithStatus(ctx context.Context, serviceName string) (ShutdownFunc, InitializationStatus, error) {
-	return initTelemetry(ctx, serviceName, initConfig{otlp: telemetry.IsEnabled(), cloudProject: telemetry.GoogleCloudProject()})
+	return initTelemetry(ctx, serviceName, initConfig{otlp: telemetry.IsEnabled(), noOTLPTraces: !telemetry.OTLPTracesEnabled(), cloudProject: telemetry.GoogleCloudProject()})
 }
 
 // Init preserves the original initialization API. Call InitWithStatus when showing
@@ -29,7 +29,7 @@ func Init(ctx context.Context, serviceName string) (ShutdownFunc, error) {
 // InitOTLP initializes configured OTLP HTTP trace and metric exporters. Transport
 // owns endpoint parsing and retries; collector outages do not disable registration.
 func InitOTLP(ctx context.Context, serviceName string) (ShutdownFunc, error) {
-	return legacyInitialization(initTelemetry(ctx, serviceName, initConfig{otlp: telemetry.IsEnabled()}))
+	return legacyInitialization(initTelemetry(ctx, serviceName, initConfig{otlp: telemetry.IsEnabled(), noOTLPTraces: !telemetry.OTLPTracesEnabled()}))
 }
 
 // InitGoogleCloudTrace initializes the configured Google Cloud Trace exporter.

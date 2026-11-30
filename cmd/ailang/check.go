@@ -31,7 +31,7 @@ var checkTracer = otel.Tracer("ailang.check")
 // errorToCheckJSONError functions) live in check_output.go.
 
 func checkFile(filename string, strictSyntax bool, relaxModules bool, timeout string, debugCompile bool, jsonFlag bool, quietFlag bool) {
-	// Initialize telemetry (traces exported if GOOGLE_CLOUD_PROJECT or OTEL_EXPORTER_OTLP_ENDPOINT set)
+	// Initialize telemetry (traces exported if OTLP_GOOGLE_CLOUD_PROJECT or OTEL_EXPORTER_OTLP_ENDPOINT set)
 	ctx := context.Background()
 	shutdownTelemetry, err := otelplatform.Init(ctx, "ailang-check")
 	if err != nil {

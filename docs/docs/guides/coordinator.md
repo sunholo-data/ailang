@@ -165,7 +165,7 @@ flowchart TB
 
 ![AILANG Cloud Trace](/img/ailand-cloud-trace.png)
 
-Export `GOOGLE_CLOUD_PROJECT=your-project-id` before starting to emit Cloud Trace spans (see [Telemetry Guide](./telemetry.md)).
+Export `OTLP_GOOGLE_CLOUD_PROJECT=your-project-id` before starting to emit Cloud Trace spans (`GOOGLE_CLOUD_PROJECT` alone does not enable export) (see [Telemetry Guide](./telemetry.md)).
 
 | Issue | Check / Fix |
 |---|---|

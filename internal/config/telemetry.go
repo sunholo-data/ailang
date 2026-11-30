@@ -24,6 +24,8 @@ const (
 	EnvSpanFilterDisable     = "AILANG_SPAN_FILTER_DISABLE"
 	EnvSpanFilterAllow       = "AILANG_SPAN_FILTER_ALLOW"
 	EnvSpanFilterDeny        = "AILANG_SPAN_FILTER_DENY"
+	EnvOTelSDKDisabled       = "OTEL_SDK_DISABLED"
+	EnvOTelTracesExporter    = "OTEL_TRACES_EXPORTER"
 )
 
 // DefaultWALCheckpointMB is the observatory WAL size that triggers a
@@ -48,6 +50,8 @@ var telemetryVars = []Var{
 	{EnvSpanFilterDisable, "false", AreaTelemetry, "true disables the observatory's span filter entirely."},
 	{EnvSpanFilterAllow, "", AreaTelemetry, "Comma-separated span-name patterns the observatory keeps."},
 	{EnvSpanFilterDeny, "", AreaTelemetry, "Comma-separated span-name patterns the observatory drops."},
+	{EnvOTelSDKDisabled, "false", AreaTelemetry, "OpenTelemetry standard: true turns off ALL export (Cloud Trace, OTLP traces and OTLP metrics), whatever project or endpoint is set."},
+	{EnvOTelTracesExporter, "", AreaTelemetry, "OpenTelemetry standard: none turns off trace export (Cloud Trace and OTLP traces) while OTLP metrics keep flowing; any other value leaves the destinations to the project/endpoint variables."},
 }
 
 // OTLPEndpoint returns OTEL_EXPORTER_OTLP_ENDPOINT, "" when unset.
@@ -97,6 +101,21 @@ func SpanFilterDisabled() bool { return getOr(EnvSpanFilterDisable) == "true" }
 
 // SpanFilterAllow returns AILANG_SPAN_FILTER_ALLOW verbatim.
 func SpanFilterAllow() string { return get(EnvSpanFilterAllow) }
+
+// OTelSDKDisabled reports OTEL_SDK_DISABLED=true (case-insensitive), the
+// OpenTelemetry-standard kill switch for every signal.
+func OTelSDKDisabled() bool { return strings.EqualFold(strings.TrimSpace(get(EnvOTelSDKDisabled)), "true") }
+
+// TraceExportDisabled reports whether the environment turns trace export off:
+// OTEL_SDK_DISABLED=true, or OTEL_TRACES_EXPORTER=none. It wins over every
+// variable that would otherwise enable a trace destination — an operator who
+// says "no traces" must not be overridden by a project id set for other work.
+func TraceExportDisabled() bool {
+	if OTelSDKDisabled() {
+		return true
+	}
+	return strings.EqualFold(strings.TrimSpace(get(EnvOTelTracesExporter)), "none")
+}
 
 // SpanFilterDeny returns AILANG_SPAN_FILTER_DENY verbatim.
 func SpanFilterDeny() string { return get(EnvSpanFilterDeny) }

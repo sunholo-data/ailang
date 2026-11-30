@@ -16,7 +16,7 @@ AILANG instruments compiler phases, eval suites, messaging, HTTP servers, coordi
 ```mermaid
 flowchart TB
     App["Instrumented AILANG Components\n(Server HTTP, Coordinator, Executors, Compiler, AI Providers)"] -->|"otel.Tracer(...)"| TP["Global TracerProvider"]
-    TP -->|"GOOGLE_CLOUD_PROJECT"| GCP["GCP Cloud Trace Exporter"]
+    TP -->|"OTLP_GOOGLE_CLOUD_PROJECT"| GCP["GCP Cloud Trace Exporter"]
     TP -->|"OTEL_EXPORTER_OTLP_ENDPOINT"| OTLP["OTLP Exporter\n(Observatory :1957 / Jaeger :4318)"]
     TP -->|"unset"| Noop["No-op (~2-5 ns/call)"]
 ```
@@ -24,8 +24,9 @@ flowchart TB
 ## Quick Start & CLI Trace Inspection
 
 ```bash
-# Google Cloud Trace (uses ADC; OTLP_GOOGLE_CLOUD_PROJECT overrides GOOGLE_CLOUD_PROJECT)
-export GOOGLE_CLOUD_PROJECT=your-project-id
+# Google Cloud Trace (uses ADC). OTLP_GOOGLE_CLOUD_PROJECT is the ONLY switch:
+# GOOGLE_CLOUD_PROJECT alone (set for Gemini, Vertex, Pub/Sub…) does not enable export.
+export OTLP_GOOGLE_CLOUD_PROJECT=your-project-id
 
 # Generic OTLP / Local Observatory (:1957) or Jaeger (:4318) — both export simultaneously when both vars are set
 export OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:1957
@@ -66,7 +67,8 @@ Precedence: `--trace-tier` flag > `AILANG_TRACE` env > `AILANG_NO_TRACE=1` > def
 | Variable | Purpose | Example / Default |
 |---|---|---|
 | `AILANG_TRACE` / `AILANG_TRACE_MAX_SPANS` | Tracing tier / per-trace span cap (emits `trace.truncated` rollup) | `deep` / `500` |
-| `GOOGLE_CLOUD_PROJECT` / `OTLP_GOOGLE_CLOUD_PROJECT` | GCP Cloud Trace project (`OTLP_*` wins) | `my-project-id` |
+| `OTLP_GOOGLE_CLOUD_PROJECT` | Enables Cloud Trace export, and names the project. `GOOGLE_CLOUD_PROJECT` does not enable export; `ailang trace list/view` still read from it | `my-project-id` |
+| `OTEL_SDK_DISABLED` / `OTEL_TRACES_EXPORTER` | Off switches that win over every project/endpoint: `OTEL_SDK_DISABLED=true` stops all export; `OTEL_TRACES_EXPORTER=none` stops trace export (Cloud Trace + OTLP traces) and keeps OTLP metrics | `true` / `none` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` / `OTEL_ENVIRONMENT` | OTLP collector URL / deployment tag | `http://localhost:1957` / `development` |
 
 ## Instrumented Components & Span Hierarchy

@@ -49,7 +49,11 @@ func (s InitializationStatus) String() string {
 }
 
 type initConfig struct {
-	otlp             bool
+	otlp bool
+	// noOTLPTraces keeps OTLP metrics but registers no OTLP trace exporter
+	// (OTEL_TRACES_EXPORTER=none). Negative so the zero value is today's
+	// behaviour for every caller that sets only otlp.
+	noOTLPTraces     bool
 	cloudProject     string
 	cloudTimeout     time.Duration
 	newCloudExporter func(string) (sdktrace.SpanExporter, error)
@@ -63,7 +67,10 @@ func initTelemetry(ctx context.Context, serviceName string, cfg initConfig) (shu
 		status.CloudTrace = ExporterDegraded
 	}
 	if cfg.otlp {
-		status.OTLPTraces, status.OTLPMetrics = ExporterDegraded, ExporterDegraded
+		status.OTLPMetrics = ExporterDegraded
+		if !cfg.noOTLPTraces {
+			status.OTLPTraces = ExporterDegraded
+		}
 		for _, key := range []string{config.EnvOTLPEndpoint, config.EnvOTLPTracesEndpoint, config.EnvOTLPMetricsEndpoint} {
 			if err := validateEndpoint(key); err != nil {
 				return nil, status, err
@@ -87,7 +94,7 @@ func initTelemetry(ctx context.Context, serviceName string, cfg initConfig) (shu
 		}
 	}()
 	var exporters []sdktrace.SpanExporter
-	cloudRegistered := false
+	cloudRegistered, otlpTracesBuilt := false, false
 	if cfg.cloudProject != "" {
 		exporter, cloudErr := cloudExporter(ctx, cfg)
 		if cloudErr != nil {
@@ -96,6 +103,7 @@ func initTelemetry(ctx context.Context, serviceName string, cfg initConfig) (shu
 			}
 			status.Warnings = append(status.Warnings, "Cloud Trace initialization timed out; exporter not registered")
 		} else {
+			exporter = newPermanentFailureGuard(exporter, cfg.cloudProject)
 			exporters = append(exporters, exporter)
 			owned = append(owned, exporter.Shutdown)
 			cloudRegistered = true
@@ -105,12 +113,15 @@ func initTelemetry(ctx context.Context, serviceName string, cfg initConfig) (shu
 	if cfg.otlp {
 		// No network preflight: SDK HTTP transport owns default ports, TLS and
 		// retries. Export failure is bounded and later batches can recover.
-		exporter, traceErr := otlptracehttp.New(ctx, otlptracehttp.WithTimeout(3*time.Second))
-		if traceErr != nil {
-			return nil, status, traceErr
+		if !cfg.noOTLPTraces {
+			exporter, traceErr := otlptracehttp.New(ctx, otlptracehttp.WithTimeout(3*time.Second))
+			if traceErr != nil {
+				return nil, status, traceErr
+			}
+			exporters = append(exporters, exporter)
+			owned = append(owned, exporter.Shutdown)
+			otlpTracesBuilt = true
 		}
-		exporters = append(exporters, exporter)
-		owned = append(owned, exporter.Shutdown)
 		metricExporter, err = otlpmetrichttp.New(ctx, otlpmetrichttp.WithTimeout(3*time.Second))
 		if err != nil {
 			return nil, status, err
@@ -121,30 +132,38 @@ func initTelemetry(ctx context.Context, serviceName string, cfg initConfig) (shu
 	if err := ctx.Err(); err != nil {
 		return nil, status, err
 	}
-	if len(exporters) == 0 {
+	if len(exporters) == 0 && metricExporter == nil {
 		return boundedShutdown(nil), status, nil
 	}
-	opts := []sdktrace.TracerProviderOption{sdktrace.WithResource(res)}
-	if cfg.cloudProject != "" {
-		opts = append(opts, sdktrace.WithSampler(dropExportSelfSpans(sdktrace.AlwaysSample())))
-	} else {
-		opts = append(opts, sdktrace.WithSampler(dropExportSelfSpans(sdktrace.ParentBased(sdktrace.AlwaysSample()))))
-	}
-	for _, exporter := range exporters {
-		opts = append(opts, sdktrace.WithBatcher(exporter, sdktrace.WithExportTimeout(3*time.Second)))
-	}
-	traces := sdktrace.NewTracerProvider(opts...)
 	// Providers now own exporters; do not also shut exporters down directly.
-	owned = []func(context.Context) error{traces.Shutdown}
+	// Reverse-order cleanup flushes traces (appended last) first within the
+	// shared deadline.
+	owned = nil
 	if metricExporter != nil {
 		meters := sdkmetric.NewMeterProvider(sdkmetric.WithResource(res), sdkmetric.WithReader(sdkmetric.NewPeriodicReader(metricExporter, sdkmetric.WithTimeout(3*time.Second))))
-		// Reverse-order cleanup flushes traces first within the shared deadline.
-		owned = append([]func(context.Context) error{meters.Shutdown}, owned...)
+		owned = append(owned, meters.Shutdown)
 		otel.SetMeterProvider(meters)
-		status.OTLPTraces, status.OTLPMetrics = ExporterRegistered, ExporterRegistered
+		status.OTLPMetrics = ExporterRegistered
+		// Report what was built, not what was asked for.
+		if otlpTracesBuilt {
+			status.OTLPTraces = ExporterRegistered
+		}
 	}
-	otel.SetTracerProvider(traces)
-	otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(propagation.TraceContext{}, propagation.Baggage{}))
+	if len(exporters) > 0 {
+		opts := []sdktrace.TracerProviderOption{sdktrace.WithResource(res)}
+		if cfg.cloudProject != "" {
+			opts = append(opts, sdktrace.WithSampler(dropExportSelfSpans(sdktrace.AlwaysSample())))
+		} else {
+			opts = append(opts, sdktrace.WithSampler(dropExportSelfSpans(sdktrace.ParentBased(sdktrace.AlwaysSample()))))
+		}
+		for _, exporter := range exporters {
+			opts = append(opts, sdktrace.WithBatcher(exporter, sdktrace.WithExportTimeout(3*time.Second)))
+		}
+		traces := sdktrace.NewTracerProvider(opts...)
+		owned = append(owned, traces.Shutdown)
+		otel.SetTracerProvider(traces)
+		otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(propagation.TraceContext{}, propagation.Baggage{}))
+	}
 	if cloudRegistered {
 		status.CloudTrace = ExporterRegistered
 	}
@@ -234,9 +253,14 @@ func cloudExporter(ctx context.Context, cfg initConfig) (sdktrace.SpanExporter, 
 			// instead of printing help — three cmd/ailang tests fail that way, and
 			// it would hit any command on a machine that cannot reach GCP.
 			silenceCloudTraceDeprecation() // #2151: the notice polluted every eval tool result
+			// Discard the exporter's own error reports: the same error is
+			// returned from ExportSpans, where permanentFailureGuard reports it
+			// once (permanent) or hands it to the batch processor (transient).
+			// Left at the default, every failed batch was logged twice.
 			exp, cerr := cloudtrace.New(
 				cloudtrace.WithProjectID(project),
 				cloudtrace.WithTraceClientOptions(cloudTraceClientOptions()),
+				cloudtrace.WithErrorHandler(otel.ErrorHandlerFunc(func(error) {})),
 			)
 			if cerr != nil {
 				return nil, cerr
