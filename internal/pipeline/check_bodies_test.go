@@ -138,6 +138,19 @@ test "t" { k(1); true }
 export pure func k(x: int) -> int = x
 test "t" { if true then { k(1); true } else false }
 `, "if condition"},
+		// #614 review: a local binder would capture the nested check once
+		// `ailang test` re-parses the body, so check refuses it too.
+		"nested_check_under_local_unreachable": {`module m
+export pure func k(x: int) -> int = x
+test "t" { let unreachable = \s. (); if true then { k(1) == 2; true } else false }
+`, "binds `unreachable`"},
+		// An effectful function literal is not lowered: its discarded
+		// expressions are effects, and the purity error is the clear one.
+		"effectful_lambda_keeps_purity_error": {`module m
+import std/io (println)
+export pure func k(x: int) -> int = x
+test "t" { let f = func(x: int) -> int ! {IO} { println("x"); x }; k(1) == 1 }
+`, "checked pure"},
 		"nested_nonbool_discarded_depth2": {`module m
 export pure func k(x: int) -> int = x
 test "t" { if true then { k(1) == 1; match Some(1) { Some(n) => { k(n); true }, None => false } } else false }

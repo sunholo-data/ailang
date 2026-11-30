@@ -270,6 +270,9 @@ func TestNamedTest_AssertFixtures(t *testing.T) {
 		{fixture: "nested_block_nonbool.ail", wantPassed: 0, wantFailed: 1,
 			wantErr: "cannot unify"},
 		{fixture: "nested_block_all_pass.ail", wantPassed: 1, wantFailed: 0},
+		{fixture: "nested_block_letpattern.ail", wantPassed: 0, wantFailed: 1,
+			wantErr: "test check failed: `(add_one(a) == 99)` (at "},
+		{fixture: "nested_block_letpattern_pass.ail", wantPassed: 1, wantFailed: 0},
 	}
 
 	for _, tt := range tests {
@@ -297,6 +300,11 @@ func TestNamedTest_AssertFixtures(t *testing.T) {
 			}
 			if tt.wantErr != "" && !strings.Contains(errText, tt.wantErr) {
 				t.Errorf("%s: expected failure text to contain %q, got: %s", tt.fixture, tt.wantErr, errText)
+			}
+			// A nested check's message is the whole report (#614), not an
+			// RT010 runtime error wrapped around it.
+			if strings.HasPrefix(tt.wantErr, "test check failed:") && !strings.HasPrefix(errText, tt.wantErr) {
+				t.Errorf("%s: expected the failure to START with %q, got: %s", tt.fixture, tt.wantErr, errText)
 			}
 		})
 	}

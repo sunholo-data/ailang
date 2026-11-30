@@ -126,7 +126,10 @@ func TestUnspellableHoleIsAnErrorNotARespelling(t *testing.T) {
 // back and reject what it does not.
 func TestInterpolationHoleRoundTripsMatchesTheScanner(t *testing.T) {
 	accept := []string{`x`, `show("a${r}")`, `f("a${"q"}")`, `match o {` + "\n  Some(n) => n,\n  None => 0\n}", `{ x: 1 }.x`, `f("}")`, `f("a\"b")`}
-	reject := []string{`f("a${g("}")}")`, `x }`, `{`, `"unterminated`}
+	reject := []string{`f("a${g("}")}")`, `f("a${g("{")}")`, `x }`, `{`, `"unterminated`,
+		// The lexer normalizes its input (NFC, BOM strip): such text is read
+		// back as something other than what was written.
+		"f(\"e" + string(rune(0x301)) + "\")", string(rune(0xFEFF)) + "x"}
 	for _, s := range accept {
 		if !lexer.InterpolationHoleRoundTrips(s) {
 			t.Errorf("rejected %q, which the hole scanner reads back", s)

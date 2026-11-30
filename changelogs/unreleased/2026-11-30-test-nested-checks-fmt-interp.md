@@ -8,16 +8,34 @@ or a lambda body inside the test.
 
 The rule now holds at every depth: in a named test body, every expression of a nested block except
 its last is a check. A false one stops the test with
-``RT010: unreachable code reached: test check failed: `(add_one(1) == 99)` (at file.ail:9:5)``. The
-check halts the test instead of returning a value, because a nested block's value flows into its
-parent at whatever type the parent needs. It fails the same way on the evaluator, on `--bytecode`, and
-in batched and per-body runs.
+``test check failed: `(add_one(1) == 99)` (at ctl.ail:9:16)``, naming the check and the position of
+its `==`. The check halts the test instead of returning a value, because a nested block's value flows
+into its parent at whatever type the parent needs. It fails the same way on the evaluator and on
+`--bytecode` (where it counts as a body that ran on the VM, not a fallback, and is not a
+`--strict-bytecode` failure), in batched and per-body runs. A check inside a lambda's body runs each
+time the lambda is called. A function literal that declares effects is not checked this way: its
+discarded expressions are effects, and the purity error is the one to report.
 
-**Rejects previously accepted programs.** As at the top level, a NON-bool value discarded inside a
-nested block of a test body is now a type error: `TC_TEST_001` from `ailang check` (`if condition …
-cannot unify … int vs bool`), and the test fails under `ailang test`. Migration: bind a value you mean
-to keep with `let`, or delete it if it is dead code. Measured over this repo's 66 files with named
-tests (210 tests): no existing test changed verdict.
+**Rejects previously accepted programs.**
+
+- As at the top level, a NON-bool value discarded inside a nested block of a test body is now a type
+  error: `TC_TEST_001` from `ailang check` (`if condition … cannot unify … () vs bool`), and the test
+  fails under `ailang test`. Migration: bind a value you mean to keep with `let`, or delete it if it is
+  dead code.
+- A test body that contains a nested check and binds the name `unreachable` (a `let`, a lambda
+  parameter, a pattern variable) is refused, by `ailang check` (`TC_TEST_001`) and by `ailang test`. The
+  failing check calls `unreachable`, and the test harness re-parses the body, where the local binding
+  would capture the call and let a false check pass. Migration: rename the binding.
+
+Measured over this repo's 66 files with named tests (210 tests) and the 248 downstream files with
+named tests (3156 tests): no existing test changed verdict.
+
+### Fixed — `ailang test`: a local `show` no longer captures string interpolation (2026-11-30) (soundness)
+
+The test harness prints a named test body back to source and re-parses it. It printed an
+interpolation's hole as a plain `show(x)` call, so in `test "t" { let show = \x. "1"; "${2}" == "1" }`
+the local `show` replaced the builtin and the test passed. The harness now prints interpolations as
+interpolations, which re-parse to the builtin.
 
 ### Fixed — `ailang fmt` keeps every string interpolation, including nested ones (#2144, 2026-11-30)
 
@@ -35,7 +53,7 @@ The `show` that wraps each hole is marked as the builtin, and `"${…}"` is its 
 hand-written `show(…)` parses without the mark. Whenever re-sugaring gave up, the formatter printed
 the call form, so the program changed. Every interpolation hole is now printed as an interpolation.
 Holes are printed in place, so a `match` keeps its usual multi-line layout inside `${…}`. Whether the
-lexer can read a hole back is decided by the lexer's own hole scanner. The only shape it cannot read
-is a `}` spelled as an escape inside a string two holes deep. That shape is a formatter error, never
-a silent respelling. Swept over the 728 `.ail` files in `examples/`, `std/` and `tests/`: all 684
-formattable files are idempotent and check exactly as before.
+lexer can read a hole back is decided by the lexer's own hole scanner. What it cannot read is a brace
+or quote spelled as an escape (`\x7d`, `\x7b`, `\x22`) inside a string two holes deep. Such a hole is
+a formatter error, never a silent respelling. Swept over the 728 `.ail` files in `examples/`, `std/`
+and `tests/`: all 684 formattable files are idempotent and check exactly as before.

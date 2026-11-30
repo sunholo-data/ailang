@@ -171,7 +171,7 @@ func (p *printer) funcCall(n *ast.FuncCall, parentPrec int) error {
 	// that it was written as an interpolation. Re-sugar it for the same reason
 	// cons is re-sugared above. It is not cosmetic: the synthesized show() has
 	// no other source spelling (see interp.go, #2144).
-	if parts, ok := interpolationParts(n); ok {
+	if parts, ok := ast.InterpolationParts(n); ok {
 		return p.interpolation(parts)
 	}
 	return p.wrap(parentPrec, precCall, func() error {

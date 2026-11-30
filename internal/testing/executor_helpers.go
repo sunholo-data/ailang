@@ -287,30 +287,7 @@ func PrintAILANGSource(expr ast.Expr) string {
 		// Re-escape control characters so the round-tripped source parses correctly.
 		if e.Kind == ast.StringLit {
 			if s, ok := e.Value.(string); ok {
-				var buf strings.Builder
-				buf.WriteByte('"')
-				for _, ch := range s {
-					switch ch {
-					case '\\':
-						buf.WriteString(`\\`)
-					case '"':
-						buf.WriteString(`\"`)
-					case '$':
-						// A literal "${" would re-lex as an interpolation; `\$` is
-						// the lexer's escape for a plain dollar sign.
-						buf.WriteString(`\$`)
-					case '\n':
-						buf.WriteString(`\n`)
-					case '\t':
-						buf.WriteString(`\t`)
-					case '\r':
-						buf.WriteString(`\r`)
-					default:
-						buf.WriteRune(ch)
-					}
-				}
-				buf.WriteByte('"')
-				return buf.String()
+				return `"` + escapeStringContent(s) + `"`
 			}
 		}
 		// A negative int literal only comes from a hex/binary/octal literal
@@ -336,6 +313,11 @@ func PrintAILANGSource(expr ast.Expr) string {
 		// Produce "f(arg1, arg2)" — the standard AILANG call syntax.
 		// Special case: f(()) — a call with a single unit literal — should print
 		// as f() because that is how zero-arg functions are called in AILANG source.
+		// An interpolation's synthesized show() has no other source spelling:
+		// printed as a call, a local `show` would capture it (#2144 review).
+		if parts, ok := ast.InterpolationParts(e); ok {
+			return printInterpolation(parts)
+		}
 		funcStr := printOperand(e.Func)
 		// The parser desugars `x :: xs` to FuncCall{::, [x, xs]}, and the prefix
 		// spelling `::(x, xs)` does not parse as an expression (only as a

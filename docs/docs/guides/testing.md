@@ -123,7 +123,7 @@ test "add_one" {
 }
 ```
 
-Bare checks and `assert` statements are numbered together (`check 1 failed` / `assertion 3 failed`). Non-final bare expressions must have type `bool` (bind setup values with `let`). The same holds inside a nested block at any depth (an `if` or `match` arm, a `let` value, a lambda body): every expression but the block's last is a check, and a false one stops the test with `test check failed: …` naming the check and its line.
+Bare checks and `assert` statements are numbered together (`check 1 failed` / `assertion 3 failed`). Non-final bare expressions must have type `bool` (bind setup values with `let`). The same holds inside a nested block at any depth (an `if` or `match` arm, a `let` value, a lambda body): every expression but the block's last is a check, and a false one stops the test with `test check failed: …` naming the check and its line. A check inside a lambda's body runs each time the lambda is called, so `filter(\x. { x > 2; x < 10 }, xs)` stops the test at the first element where `x > 2` is false. Two exceptions: a function literal that declares effects (`func(...) -> T ! {IO} { ... }`) is not checked this way, and a test that contains such nested checks may not bind the name `unreachable`, because that name is what a failing check calls.
 
 ### Inline Tests (`tests [...]`)
 

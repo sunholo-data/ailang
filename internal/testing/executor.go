@@ -186,6 +186,9 @@ func (e *Executor) EvaluateNamedTestBodyExprs(bodyExprs []ast.Expr) (eval.Value,
 	// `if` chain over an int sentinel. `checks` is empty for bodies with
 	// neither (one expression, or lets + a final expression), which keep the
 	// legacy bool path unchanged.
+	if err := reservedBinderError(bodyExprs); err != nil {
+		return nil, err
+	}
 	if ent, ok := e.batchedEntry(bodyExprs); ok {
 		if val, handled, err := e.evaluateBatched(ent); handled {
 			return val, err
@@ -211,6 +214,10 @@ func (e *Executor) EvaluateNamedTestBodyExprs(bodyExprs []ast.Expr) (eval.Value,
 				return decodeCheckSentinel(val, checks)
 			}
 			return val, nil
+		case nestedCheckFailure(vmErr) != nil:
+			// The body ran on the VM and a nested check failed (#614).
+			e.engine.VMBodies++
+			return nil, nestedCheckFailure(vmErr)
 		case e.strictBytecode:
 			e.engine.StrictFailures++
 			return nil, fmt.Errorf("--strict-bytecode: %w", vmErr)
@@ -247,6 +254,9 @@ func (e *Executor) EvaluateNamedTestBodyExprs(bodyExprs []ast.Expr) (eval.Value,
 	}
 	val, err := evaluator.CallValueN(fn, nil)
 	if err != nil {
+		if failed := nestedCheckFailure(err); failed != nil {
+			return nil, failed
+		}
 		return nil, fmt.Errorf("evaluation error: %w", err)
 	}
 

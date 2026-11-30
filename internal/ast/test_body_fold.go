@@ -83,7 +83,7 @@ type FoldedCheck struct {
 // or match arm, a let value, a lambda body — every expression but the last is
 // a check too. Those cannot use the int sentinel (a nested block's value flows
 // into its parent, at whatever type the parent needs), so they halt the test
-// through `unreachable` instead; see lowerNestedChecks (test_body_nested.go).
+// through `unreachable` instead; see checkLowerer (test_body_nested.go).
 //
 // # Why the lowering lives here and not in the printer
 //
@@ -142,7 +142,7 @@ func FoldTestBodyRendered(exprs []Expr, render func(Expr) string) (Expr, []Folde
 	// checks wherever they sit. This only rewrites children of the top-level
 	// items, so the top-level shape — and the choice of path below — is
 	// unchanged.
-	exprs, _ = checkLowerer{render: render}.exprs(exprs)
+	exprs, _ = (&checkLowerer{render: render}).exprs(exprs)
 	if !containsAssertStmt(exprs) && !hasBareNonFinal(exprs) {
 		return FoldBodyExprs(exprs), nil
 	}

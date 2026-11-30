@@ -115,6 +115,9 @@ func (e *Executor) prepareNamedTests(cases []TestCase, properties []PropertyCase
 		if tc.IsInline || len(tc.Body) == 0 {
 			continue
 		}
+		if reservedBinderError(tc.Body) != nil {
+			continue // the per-body path refuses it (body_hygiene.go)
+		}
 		folded, checks := FoldTestBody(tc.Body)
 		if folded == nil {
 			continue // the per-body path reports it
@@ -264,6 +267,10 @@ func (e *Executor) runBatchedEntry(ent namedEntry) (eval.Value, error) {
 		case vmErr == nil:
 			e.engine.VMBodies++
 			return decodeEntry(val, ent)
+		case nestedCheckFailure(vmErr) != nil:
+			// The body ran on the VM and a nested check failed (#614).
+			e.engine.VMBodies++
+			return nil, nestedCheckFailure(vmErr)
 		case e.strictBytecode:
 			e.engine.StrictFailures++
 			return nil, fmt.Errorf("--strict-bytecode: %w", vmErr)
@@ -279,6 +286,9 @@ func (e *Executor) runBatchedEntry(ent namedEntry) (eval.Value, error) {
 	}
 	val, err := ev.CallValueN(fn, nil)
 	if err != nil {
+		if failed := nestedCheckFailure(err); failed != nil {
+			return nil, failed
+		}
 		return nil, fmt.Errorf("evaluation error: %w", err)
 	}
 	return decodeEntry(val, ent)

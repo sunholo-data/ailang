@@ -122,11 +122,11 @@ func TestNestedLoweringReachesEveryChild(t *testing.T) {
 			// The lowerer copies a node only when a block beneath it was
 			// lowered, so a fresh node is the evidence. (String() is not: it
 			// does not render match guards or quasiquote holes.)
-			got := checkLowerer{}.expr(h)
+			got := (&checkLowerer{}).expr(h)
 			if got == h {
 				t.Fatalf("%s: the block beneath it was not lowered", name)
 			}
-			if again := (checkLowerer{}).expr(h); again == h {
+			if again := (&checkLowerer{}).expr(h); again == h {
 				t.Fatalf("%s: lowering mutated its input", name)
 			}
 		})

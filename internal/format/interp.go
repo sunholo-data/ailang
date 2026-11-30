@@ -51,125 +51,14 @@ import (
 // and a hole whose text the lexer would not read back is a formatter error —
 // never a silent respelling.
 //
-// The structural guards below still decide WHICH concat_String chains are
-// interpolations. A chain they reject is printed in call form, and any
-// synthesized show inside it is still printed as a (lone-hole) interpolation by
-// funcCall, so the marker survives either way.
+// The structural decision — WHICH concat_String chains are interpolations, and
+// which show() calls the desugar synthesized — is ast.InterpolationParts,
+// shared with the test harness's source printer, which needs the same
+// spelling for the same reason. A chain it rejects is printed in call form,
+// and any synthesized show inside it is still printed as a (lone-hole)
+// interpolation by funcCall, so the marker survives either way.
 
-// isSynthesizedShow reports whether e is a show() wrapper that
-// parseInterpolatedString synthesized for a hole — as opposed to a show() the
-// user wrote, which must stay a call (see TestHandWrittenShowIsNeverResugared).
-func isSynthesizedShow(e ast.Expr) (*ast.FuncCall, bool) {
-	call, isCall := e.(*ast.FuncCall)
-	if !isCall {
-		return nil, false
-	}
-	id, isID := call.Func.(*ast.Identifier)
-	if !isID || id.Name != "show" || len(call.Args) != 1 {
-		return nil, false
-	}
-	// ResolveAsBuiltin is set only by parseInterpolatedString (and by the JSON
-	// deriver, which never reaches the formatter), so it answers exactly the
-	// question "did this show come from a "${...}" literal?".
-	//
-	// Without this check, a hand-written `concat_String("a", show(n))` is
-	// reprinted as `"a${n}"` — which today means the same thing, but stops
-	// meaning the same thing the moment a module-local `show` can win over the
-	// builtin: the chain would call the user's function and the interpolation
-	// would not. A formatter must never be the thing that changes which function
-	// a program calls.
-	if !id.ResolveAsBuiltin {
-		return nil, false
-	}
-	return call, true
-}
-
-// interpolationParts returns the parts of n in source order — decoded text
-// literals and synthesized show() holes — when n is something a "..." literal
-// with at least one `${...}` desugars to, and ok=false otherwise.
-//
-// A lone synthesized show is the degenerate `"${x}"` case: the parser elides
-// empty text parts, so a string that is entirely one hole produces show(x) with
-// no concat_String around it.
-func interpolationParts(n *ast.FuncCall) ([]ast.Expr, bool) {
-	if _, ok := isSynthesizedShow(n); ok {
-		return []ast.Expr{n}, true
-	}
-	parts, ok := flattenConcatChain(n)
-	if !ok {
-		return nil, false
-	}
-
-	sawHole := false
-	prevWasText := false
-	for _, part := range parts {
-		if lit, isLit := part.(*ast.Literal); isLit && lit.Kind == ast.StringLit {
-			s, isStr := lit.Value.(string)
-			if !isStr {
-				return nil, false
-			}
-			// The parser ELIDES empty string parts, so an empty literal here was
-			// hand-written; re-emitting it as interpolation text would drop it.
-			if s == "" {
-				return nil, false
-			}
-			// Two adjacent literals came from a hand-written
-			// concat_String("a", "b"), not from an interpolation. As text they
-			// would fuse into a single "ab" part and re-parse to a different tree.
-			if prevWasText {
-				return nil, false
-			}
-			prevWasText = true
-			continue
-		}
-		// The only other shape an interpolation produces is a synthesized hole.
-		// A bare non-show operand means the chain was hand-written (concat_String
-		// takes strings directly, with no show wrapper) and must be left alone.
-		if _, isHole := isSynthesizedShow(part); !isHole {
-			return nil, false
-		}
-		sawHole = true
-		prevWasText = false
-	}
-
-	// A chain of pure literals is a hand-written concat_String, not an
-	// interpolation: `concat_String("a", "b")` must not become `"ab"`.
-	if !sawHole {
-		return nil, false
-	}
-	return parts, true
-}
-
-// flattenConcatChain returns the operands of a concat_String chain in source
-// order, reporting ok=false if n is not such a chain.
-//
-// It descends the LEFT spine only. The parser folds interpolation segments
-// left-associatively, so a right-nested `concat_String(a, concat_String(b, c))`
-// is necessarily hand-written; flattening it and re-emitting the flat form would
-// silently re-associate the tree and break round-trip.
-func flattenConcatChain(n *ast.FuncCall) ([]ast.Expr, bool) {
-	if !isConcatString(n) {
-		return nil, false
-	}
-	var parts []ast.Expr
-	if inner, ok := n.Args[0].(*ast.FuncCall); ok && isConcatString(inner) {
-		sub, subOK := flattenConcatChain(inner)
-		if !subOK {
-			return nil, false
-		}
-		parts = append(parts, sub...)
-	} else {
-		parts = append(parts, n.Args[0])
-	}
-	return append(parts, n.Args[1]), true
-}
-
-func isConcatString(n *ast.FuncCall) bool {
-	id, ok := n.Func.(*ast.Identifier)
-	return ok && id.Name == "concat_String" && len(n.Args) == 2
-}
-
-// interpolation prints parts (from interpolationParts) as one "..." literal.
+// interpolation prints parts (from ast.InterpolationParts) as one "..." literal.
 //
 // Holes are printed IN PLACE by the ordinary expression printer, so a hole may
 // span lines (a `match` always does) and may itself contain string literals and
@@ -177,17 +66,18 @@ func isConcatString(n *ast.FuncCall) bool {
 // and string-aware and has no restriction on newlines. What it cannot read back
 // is decided by the lexer itself — lexer.InterpolationHoleRoundTrips runs the
 // very scanner that will re-read the output — so the formatter never guesses at
-// the lexer's grammar. The one known unrepresentable shape is a `}` in a string
-// literal two holes deep (`"${f("a${g("}")}")}"`): the scanner copies the
-// nested string only up to the innermost literal's opening quote, so that `}`
-// closes the outer hole. The source can only reach it through an escape
-// (`\x7d`), which the printer canonicalizes to a bare `}`; it is refused here
+// the lexer's grammar. What it cannot read back is a brace or quote inside a
+// string literal two holes deep (`"${f("a${g("}")}")}"`): the scanner copies a
+// nested string only up to the innermost literal's opening quote, so that
+// character is read as code of the OUTER hole. The source can only spell it
+// as an escape (`\x7d`, `\x7b`, `\x22`), which the printer canonicalizes to the
+// bare character; such a hole is refused here
 // (TestUnspellableHoleIsAnErrorNotARespelling) rather than mis-printed.
 func (p *printer) interpolation(parts []ast.Expr) error {
 	p.w.write(`"`)
 	for _, part := range parts {
 		if lit, isLit := part.(*ast.Literal); isLit {
-			// interpolationParts admits only string literals with string values.
+			// ast.InterpolationParts admits only string literals with string values.
 			p.w.write(escapeInterpText(lit.Value.(string)))
 			continue
 		}

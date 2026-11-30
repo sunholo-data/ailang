@@ -28,27 +28,131 @@ import "fmt"
 // `unreachable` is the pure, any-typed builtin that halts with RT010 on every
 // engine (internal/builtins/unreachable.go), so the runner reports the test as
 // failed with the check's text and original position, whichever engine or
-// harness path (batched, per-body, bytecode, `ailang check`) ran it. The
-// identifier carries ResolveAsBuiltin so a module-level `unreachable` cannot
-// capture it where the AST is elaborated directly (`ailang check`).
+// harness path (batched, per-body, bytecode, `ailang check`) ran it.
+//
+// # Hygiene
+//
+// The identifier carries ResolveAsBuiltin, which `ailang check` honours: it
+// elaborates this AST directly. A module-level `unreachable` is refused
+// anyway (TC_BUILTIN_SHADOW_001). But the harness prints the folded body back
+// to source and re-parses it, and `unreachable` has no source spelling that
+// survives re-parse, so there a LOCAL binder of that name would capture the
+// check: a false check would call the user's function and pass. A test body
+// that binds `unreachable` and contains a nested check is therefore refused
+// (ReservedBinderInTestBody), on both paths, rather than run with the capture.
 //
 // The lowered `if` forces the condition to bool, so a non-bool expression
 // discarded inside a nested block of a test body is a type error — the same
 // rule #604 applies at the top level ("a value worth keeping must be bound with
 // let"). Bindings (`let`, `let rec`, pattern lets) are never checks, and a
 // block's FINAL expression is its value, not a check.
+//
+// A check inside a lambda's body fires when the lambda is CALLED, once per
+// call: `filter(\x. { x > 2; x < 10 }, xs)` stops at the first element whose
+// `x > 2` is false.
+//
+// effectfulFunctionNote: a function literal that declares effects is not
+// lowered. Its discarded expressions are sequenced effects (`println(...)`),
+// not checks, and a pure test body cannot call it anyway — the effect checker
+// reports that, which is the clearer error.
+
+// NestedCheckFailurePrefix starts the RT010 message of a failing nested check,
+// so the harness can tell the check's halt from any other runtime error.
+const NestedCheckFailurePrefix = "test check failed: "
+
+// reservedTestBinder is the name a nested check calls; see # Hygiene.
+const reservedTestBinder = "unreachable"
 
 // checkLowerer lowers nested-block checks. render spells a check's condition
 // for the failure message; the harness passes its AILANG source printer, so
 // the message quotes what the user wrote.
 type checkLowerer struct {
 	render func(Expr) string
+	// lowered records that at least one halting check was emitted.
+	lowered bool
+	// reserved is the first binder named reservedTestBinder, if any.
+	reserved *Pos
+}
+
+// ReservedBinderInTestBody reports a binder named `unreachable` in a named
+// test body that also contains a nested check, which the binder could capture
+// once the harness re-parses the body (see # Hygiene). The caller turns it
+// into a test-body error.
+func ReservedBinderInTestBody(exprs []Expr) (Pos, bool) {
+	l := &checkLowerer{}
+	l.exprs(exprs)
+	if l.lowered && l.reserved != nil {
+		return *l.reserved, true
+	}
+	return Pos{}, false
+}
+
+// ReservedBinderMessage is the error text for ReservedBinderInTestBody.
+func ReservedBinderMessage(pos Pos) string {
+	return fmt.Sprintf("this test body binds `%s` (at %s), the builtin a nested check calls when it fails; "+
+		"the binding would capture the check and let a false check pass. Rename the binding", reservedTestBinder, pos)
+}
+
+func (l *checkLowerer) binds(name string, pos Pos) {
+	if name == reservedTestBinder && l.reserved == nil {
+		p := pos
+		l.reserved = &p
+	}
+}
+
+func (l *checkLowerer) params(ps []*Param) {
+	for _, p := range ps {
+		if p == nil {
+			continue
+		}
+		l.binds(p.Name, p.Pos)
+		l.pattern(p.Pattern)
+	}
+}
+
+// pattern records every variable a pattern binds.
+func (l *checkLowerer) pattern(p Pattern) {
+	switch n := p.(type) {
+	case nil:
+	case *Identifier:
+		l.binds(n.Name, n.Pos)
+	case *ConsPattern:
+		l.pattern(n.Head)
+		l.pattern(n.Tail)
+	case *ListPattern:
+		for _, e := range n.Elements {
+			l.pattern(e)
+		}
+		l.pattern(n.Rest)
+	case *TuplePattern:
+		for _, e := range n.Elements {
+			l.pattern(e)
+		}
+	case *RecordPattern:
+		for _, f := range n.Fields {
+			if f.Pattern == nil {
+				l.binds(f.Name, f.Pos) // `{ name }` punning binds the field name
+				continue
+			}
+			l.pattern(f.Pattern)
+		}
+	case *ConstructorPattern:
+		for _, e := range n.Patterns {
+			l.pattern(e)
+		}
+	case *WildcardPattern, *Literal:
+		// binds nothing
+	default:
+		// A new binding pattern must be added above, or a capturing binder
+		// would go unseen (see # Hygiene).
+		panic(fmt.Sprintf("checkLowerer.pattern: unhandled pattern node %T", p))
+	}
 }
 
 // expr returns e with every nested block's discarded expressions lowered to
 // halting checks. It never mutates its input: a node whose subtree changes is
 // copied, and an unchanged subtree is returned as is.
-func (l checkLowerer) expr(e Expr) Expr {
+func (l *checkLowerer) expr(e Expr) Expr {
 	switch n := e.(type) {
 	case nil:
 		return nil
@@ -57,12 +161,12 @@ func (l checkLowerer) expr(e Expr) Expr {
 	case *Block:
 		return l.block(n)
 	case *BinaryOp:
-		l, r := l.expr(n.Left), l.expr(n.Right)
-		if l == n.Left && r == n.Right {
+		left, right := l.expr(n.Left), l.expr(n.Right)
+		if left == n.Left && right == n.Right {
 			return e
 		}
 		cp := *n
-		cp.Left, cp.Right = l, r
+		cp.Left, cp.Right = left, right
 		return &cp
 	case *UnaryOp:
 		x := l.expr(n.Expr)
@@ -73,6 +177,10 @@ func (l checkLowerer) expr(e Expr) Expr {
 		cp.Expr = x
 		return &cp
 	case *Lambda:
+		if len(n.Effects) > 0 {
+			return e // see effectfulFunctionNote
+		}
+		l.params(n.Params)
 		b := l.expr(n.Body)
 		if b == n.Body {
 			return e
@@ -81,6 +189,10 @@ func (l checkLowerer) expr(e Expr) Expr {
 		cp.Body = b
 		return &cp
 	case *FuncLit:
+		if len(n.Effects) > 0 {
+			return e // see effectfulFunctionNote
+		}
+		l.params(n.Params)
 		b := l.expr(n.Body)
 		if b == n.Body {
 			return e
@@ -98,6 +210,7 @@ func (l checkLowerer) expr(e Expr) Expr {
 		cp.Func, cp.Args = f, args
 		return &cp
 	case *Let:
+		l.binds(n.Name, n.Pos)
 		v, b := l.expr(n.Value), l.expr(n.Body)
 		if v == n.Value && b == n.Body {
 			return e
@@ -106,6 +219,7 @@ func (l checkLowerer) expr(e Expr) Expr {
 		cp.Value, cp.Body = v, b
 		return &cp
 	case *LetPattern:
+		l.pattern(n.Pattern)
 		v, b := l.expr(n.Value), l.expr(n.Body)
 		if v == n.Value && b == n.Body {
 			return e
@@ -114,6 +228,7 @@ func (l checkLowerer) expr(e Expr) Expr {
 		cp.Value, cp.Body = v, b
 		return &cp
 	case *LetRec:
+		l.binds(n.Name, n.Pos)
 		v, b := l.expr(n.Value), l.expr(n.Body)
 		if v == n.Value && b == n.Body {
 			return e
@@ -224,7 +339,7 @@ func (l checkLowerer) expr(e Expr) Expr {
 
 // block lowers one nested block: each non-final, non-binding expression
 // becomes a halting check, and every child is lowered recursively.
-func (l checkLowerer) block(b *Block) Expr {
+func (l *checkLowerer) block(b *Block) Expr {
 	out := make([]Expr, len(b.Exprs))
 	changed := false
 	last := len(b.Exprs) - 1
@@ -259,14 +374,15 @@ func isBinding(e Expr) bool {
 
 // haltingCheck lowers a discarded expression (or a nested `assert`) to
 // `if cond then () else unreachable("test check failed: ...")`.
-func (l checkLowerer) haltingCheck(e Expr) Expr {
+func (l *checkLowerer) haltingCheck(e Expr) Expr {
 	cond := checkCondition(e)
 	pos := e.Position()
 	text := cond.String()
 	if l.render != nil {
 		text = l.render(cond)
 	}
-	msg := fmt.Sprintf("test check failed: `%s` (at %s)", text, pos.String())
+	msg := fmt.Sprintf("%s`%s` (at %s)", NestedCheckFailurePrefix, text, pos.String())
+	l.lowered = true
 	return &If{
 		Condition: cond,
 		Then:      &Literal{Kind: UnitLit, Value: nil, Pos: pos},
@@ -279,11 +395,12 @@ func (l checkLowerer) haltingCheck(e Expr) Expr {
 	}
 }
 
-func (l checkLowerer) match(n *Match) Expr {
+func (l *checkLowerer) match(n *Match) Expr {
 	scrut := l.expr(n.Expr)
 	changed := scrut != n.Expr
 	cases := make([]*Case, len(n.Cases))
 	for i, c := range n.Cases {
+		l.pattern(c.Pattern)
 		g, b := l.expr(c.Guard), l.expr(c.Body)
 		if g == c.Guard && b == c.Body {
 			cases[i] = c
@@ -302,7 +419,7 @@ func (l checkLowerer) match(n *Match) Expr {
 	return &cp
 }
 
-func (l checkLowerer) quasiQuote(n *QuasiQuote) Expr {
+func (l *checkLowerer) quasiQuote(n *QuasiQuote) Expr {
 	interps := make([]*Interpolation, len(n.Interpolations))
 	changed := false
 	for i, in := range n.Interpolations {
@@ -324,7 +441,7 @@ func (l checkLowerer) quasiQuote(n *QuasiQuote) Expr {
 	return &cp
 }
 
-func (l checkLowerer) exprs(xs []Expr) ([]Expr, bool) {
+func (l *checkLowerer) exprs(xs []Expr) ([]Expr, bool) {
 	out := make([]Expr, len(xs))
 	changed := false
 	for i, x := range xs {
@@ -336,7 +453,7 @@ func (l checkLowerer) exprs(xs []Expr) ([]Expr, bool) {
 	return out, changed
 }
 
-func (l checkLowerer) fields(fs []*Field) ([]*Field, bool) {
+func (l *checkLowerer) fields(fs []*Field) ([]*Field, bool) {
 	out := make([]*Field, len(fs))
 	changed := false
 	for i, f := range fs {
