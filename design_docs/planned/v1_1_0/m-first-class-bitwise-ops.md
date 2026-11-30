@@ -69,7 +69,7 @@ So nothing in a bitboard engine, hash, PRNG or codec can be proved. The cost is 
 
 **Success Metrics:**
 - The opcost micro-benchmark bitwise loop is within 1.5× of the arithmetic loop (today 4.1×).
-- perft(4) on the strict VM drops from 1.41–1.53 s to ≤ 1.0 s, and `adaptBuiltin` is gone from the chess profile top 30.
+- perft(4) on the strict VM is ≥ 1.4× faster than the pre-change binary, measured as an interleaved base-vs-head A/B on one host (on the Studio: 1.41–1.53 s → ≤ 1.0 s), and `adaptBuiltin` is gone from the chess profile top 30.
 - The three probe contracts in V10 verify (two) or produce a counterexample (one). Today all three are SKIPPED.
 - The default-mode verify gap map shows **no verdict change** for any function without a bitwise operator.
 
@@ -79,7 +79,7 @@ So nothing in a bitboard engine, hash, PRNG or codec can be proved. The cost is 
 |---|----------|-----------------|-----------|----------|-------------|
 | H1 | VM route: lower the `$builtin` int-operator names to `stmt` operator kinds compiled to new opcodes (recommended), **or** add native `BuiltinTable` entries | Opcodes remove the call, the moves and the conversions; native entries keep the call overhead but touch less | agent (measure both on opcost, keep the faster) | design | med |
 | H2 | Verifier encoding: **per-goal 64-bit bit-vectors.** A goal that the existing check skips today because its own body uses a bitwise builtin is re-encoded whole, including contracts and callees, with every `int` as `(_ BitVec 64)`. Every other goal keeps `Int` exactly as today, even if it calls a bitwise helper | D2 rejected a global BitVec mode because it "changes the solver theory for everything". The trigger is the existing skip, so only goals with no verdict today change theory. Measured: the per-operation `int2bv`/`bv2int` alternative takes 2.5 s on a trivial query, pure BV64 takes < 10 ms for three (V10) | **human** (builds on D2) | design | high |
-| H3 | Overflow in a BV goal mirrors D2 (a′): `bvsaddo`/`bvssubo`/`bvsmulo`/`bvnego` feed the existing `%int64` obligation, a caveat by default and a violation under `--int-model=int64` | Same user-visible contract as `Int` goals; the reason code stays `int_overflow` | compiler | design | low |
+| H3 | Overflow in a BV goal mirrors D2 (a′): a sign-extension check (65-bit for add/sub/neg, 128-bit for mul; V25) feeds the existing `%int64` obligation, a caveat by default and a violation under `--int-model=int64` | Same user-visible contract as `Int` goals; the reason code stays `int_overflow` | compiler | design | low |
 | H4 | A shift whose amount may be negative is an obligation. New reason code `shift_negative` on the obligation channel, always a violation (the runtime traps `RT_SHIFT`) | Additive reason code in the evidence schema | agent | design | low |
 | H5 | `std/math.bitwiseOr` becomes `bitwiseOr_Int(a, b)` (the existing registry builtin), lowered to an opcode | Same signature, so `make freeze-stdlib` shows no interface change; the body gets 5× shorter | agent | compile | low |
 
@@ -242,7 +242,7 @@ This touches `internal/gen/lower`, `internal/bytecode`, `internal/vm` and `inter
 
 - [ ] Bitwise ops compile to opcodes on the strict VM — TST-BITOP-01, TST-BITOP-03
 - [ ] Evaluator and VM agree on every op, including negative and ≥ 64 shift counts — TST-BITOP-02
-- [ ] Opcost bitwise loop ≤ 1.5× the arithmetic loop; perft(4) ≤ 1.0 s on the Studio (recorded in the perf snapshot)
+- [ ] Opcost bitwise loop ≤ 1.5× the arithmetic loop; perft(4) ≥ 1.4× faster than the base binary in an interleaved A/B on the same host (any host; recorded in the perf snapshot)
 - [ ] Bitwise contracts verify or produce a counterexample in BV64 mode — TST-BITOP-05, TST-BITOP-06
 - [ ] Negative shift reported as `shift_negative` — TST-BITOP-07
 - [ ] No verdict change outside bitwise goals, including callers of bitwise helpers — TST-BITOP-08, TST-BITOP-13
@@ -321,7 +321,8 @@ This touches `internal/gen/lower`, `internal/bytecode`, `internal/vm` and `inter
 | V8 | Chess profile shares | `ailang run --strict-bytecode --cpuprofile` on the depth-4 start search (22.45 s) and perft(4) (1.53 s), `go tool pprof -top` | **Confirmed**: search `adaptBuiltin` 27.06% cum, `bytecodeToEval` 9.15%, `releaseFrame` 6.92%; perft `adaptBuiltin` 36.84% |
 | V9 | Bitwise vs arithmetic op cost | `opcost.ail`: tail loops of 5M iterations, three ops each, `--strict-bytecode` | **Confirmed**: arith 0.26 s, bitwise 1.06 s |
 | V10 | BV64 is fast and finds the `sq = 63` counterexample; mixed `int2bv`/`bv2int` is slow | Z3 4.16.0, hand-written SMT-LIB: mixed encoding 2.49 s for one query; BV64 three queries 0.00 s (sat `sq=#x3f`, unsat, unsat) | **Confirmed** |
-| V11 | Z3 4.16 supports `bvsaddo`, `bvssubo`, `bvsmulo`, `bvnego` | `z3 -in` with each asserted: `sat` | **Confirmed** |
+| V11 | Z3 4.16 supports `bvsaddo`, `bvssubo`, `bvsmulo`, `bvnego` | `z3 -in` with each asserted: `sat` | **Confirmed**, but the cloud executor's Z3 is 4.8.12, which may lack them; hence V25 |
+| V25 | Sign-extension overflow checks equal the built-ins | Z3 4.16.0: `bvsaddo`/`bvssubo`/`bvnego` vs the 65-bit form, equivalence `unsat` in 0.01 s; `MIN - 1` flagged. `bvsmulo` vs the 128-bit form: `unsat` in 5 s for a constant multiplier, but the general variable × variable proof timed out at 120 s | **Confirmed**. The portable form is used everywhere. A variable × variable mul obligation may time out, and is then reported as `solver_timeout`, never as a pass |
 | V12 | Runtime shift semantics: negative count → `RT_SHIFT`; ≥ 64 follows Go | Read `internal/builtins/math_bitwise.go:32-90` | **Confirmed** |
 | V13 | `shift_negative` reason code and the `TST-BITOP-` tag are unallocated | `grep -rn shift_negative internal/` empty; the reason list in `internal/verification/evidence.go:15-40` has no shift code; `grep -rn TST-BITOP- design_docs internal tests` empty | **Confirmed** |
 | V14 | D2 rejected a *global* BitVec mode | `m-verify-soundness-coverage-program.md:275, 299`: D2 (a′) ruled 2026-11-24 by Mark; (b) rejected as "changes the solver theory for everything" | **Confirmed** (citation) |
