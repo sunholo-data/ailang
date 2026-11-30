@@ -42,7 +42,7 @@ result of checkmate or stalemate. `new` resets the board.
 | `position <fen>` | Load a six-field FEN. An error preserves the current position. |
 | `show` | Print the board and side to move. |
 | `moves` | List legal moves using coordinate notation such as `e2e4` and `a7a8q`. |
-| `go <depth>` | Search one to three plies and report best move, score and principal variation. |
+| `go <depth>` | Search one to four plies and report best move, score and principal variation. |
 | `perft <depth>` | Count legal move paths at depth zero to four. |
 | `quit` | Exit. End of input also exits. |
 
@@ -51,8 +51,9 @@ without changing it. `move` and `engine` change it, so a game continues from
 whatever position is loaded, including one set with `position`. Scores are in centipawns from the side-to-move perspective, with
 separate values for mate. A terminal position prints `bestmove -`.
 
-Use depth one or two for interactive exploration. Depth three can take longer
-in positions with many legal moves and captures. The engine covers checkmate
+On the strict bytecode VM a move takes about 0.2–0.5 s at depth two, 2 s at
+depth three and 12–25 s at depth four. The evaluator is about eight times
+slower. Each extra ply costs six to twelve times more. The engine covers checkmate
 and stalemate. Draws that require game history or material adjudication,
 including repetition and the fifty-move rule, are outside this showcase.
 
@@ -68,7 +69,7 @@ than the evaluator.
 
 It supports `uci`, `isready`, `ucinewgame`, `position startpos|fen <fen>
 [moves ...]`, `go` and `quit`. The search depth is fixed: `go depth N` searches
-N plies, clamped to one to three, and every other `go` form searches two
+N plies, clamped to one to four, and every other `go` form searches two
 plies. It ignores clock limits, `go movetime` and `go infinite`. The search
 finishes before `bestmove`, so `stop`, `setoption` and other unknown commands
 are ignored. An illegal move in a `position` move list is reported as an

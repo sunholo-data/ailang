@@ -23,7 +23,7 @@ func reportSearch(p: Position, depth: int) -> () ! {IO} = {
 
 func runDepth(p: Position, command: string, text: string) -> () ! {IO} = {
   let minimum = if command == "perft" then 0 else 1
-  let maximum = if command == "perft" then 4 else 3
+  let maximum = 4
   match stringToInt(text) {
     Some(n) => if n < minimum || n > maximum then println("error: ${command} depth must be ${intToStr(minimum)}-${intToStr(maximum)}") else if command == "perft" then println(intToStr(perft(p, n))) else reportSearch(p, n),
     None => println("error: depth must be an integer")

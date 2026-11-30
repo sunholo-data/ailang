@@ -122,13 +122,13 @@ class Handler(BaseHTTPRequestHandler):
             req = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))))
             moves, depth = req["moves"], int(req["depth"])
         except (ValueError, KeyError, TypeError):
-            self._reply(400, {"error": "expected JSON {moves: [uci...], depth: 1-3}"})
+            self._reply(400, {"error": "expected JSON {moves: [uci...], depth: 1-4}"})
             return
         if not isinstance(moves, list) or len(moves) > 600 or not all(isinstance(m, str) and MOVE.match(m) for m in moves):
             self._reply(400, {"error": "moves must be coordinate moves such as e2e4 or a7a8q"})
             return
-        if not 1 <= depth <= 3:
-            self._reply(400, {"error": "depth must be 1-3"})
+        if not 1 <= depth <= 4:
+            self._reply(400, {"error": "depth must be 1-4"})
             return
         try:
             self._reply(200, ENGINE_PROCESS.bestmove(moves, depth))
