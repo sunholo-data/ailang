@@ -1,6 +1,6 @@
 {
   "sprint_id": "M-FIRST-CLASS-BITWISE-OPS",
-  "status": "in_progress",
+  "status": "completed",
   "created": "2026-11-30",
   "design_doc": "design_docs/planned/v1_1_0/m-first-class-bitwise-ops.md",
   "sprint_plan": "design_docs/planned/v1_1_0/sprint-plan-m-first-class-bitwise-ops.md",
@@ -70,7 +70,9 @@
   "velocity": {
     "target_loc_per_day": 217,
     "estimated_total_loc": 1085,
-    "estimated_days": 5
+    "estimated_days": 5,
+    "actual_total_loc": 2099,
+    "actual_days": 0.139
   },
   "features": [
     {
@@ -198,7 +200,7 @@
       "passes": true,
       "started": "2026-11-30T18:39:31Z",
       "completed": "2026-11-30T18:39:31Z",
-      "notes": "TST-BITOP-07/08/13/16/17 passed. All 145 previously decided corpus results preserve the verdict, reason, and Int sort. Popcount goes from skipped to BV64 bounded inconclusive. Z3 4.8.12 exercised portable overflow predicates and skipped the newer-operator equivalence test."
+      "notes": "TST-BITOP-07/08/13/16/17 passed. The paired final corpus preserved all 147 decided goals and all other unaffected results. Popcount is BV64 bounded inconclusive. Predicate shifts honor clause order and short-circuiting through inline helpers and specialized lambdas. The old Z3 version skips only the optional native-overflow comparison in the focused suite."
     },
     {
       "id": "P3_CHESS",
@@ -229,10 +231,12 @@
         "Both limitations pages and the probe agree with TST-BITOP-12, TST-BITOP-13 and TST-BITOP-17.",
         "Focused integration gates pass and the report links executable checks for all TST-BITOP-01 through TST-BITOP-17."
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-11-30T19:20:29Z",
+      "completed": "2026-11-30T19:20:29Z",
+      "notes": "Both limitations pages, scalar-only probe, v0.16.21 prompt/mirror and changelog verified. All 17 executable test IDs mapped. Focused lint and VM/supporting package tests passed. Broad executor resource, configuration and solver failures are recorded in the implementation report."
     }
-  ]
+  ],
+  "last_session": "2026-11-30T19:20:29Z",
+  "last_checkpoint": "P3_DOCS"
 }

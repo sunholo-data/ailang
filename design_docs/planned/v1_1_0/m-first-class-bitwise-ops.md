@@ -375,6 +375,8 @@ The source-built prompt is v0.16.21. The sprint updates that mutable prompt and 
 | TST-BITOP-10 | `bench/vm_chess_perft/run.sh bin/ailang` |
 | W5 | `go test ./internal/vm -run TestModuloOpcode -count=1` |
 
+[VM tests](../../../internal/vm/vm_bitwise_test.go) · [BV64 tests](../../../internal/smt/bv64_mode_test.go) · [Corpus checker](../../../tools/verify-gap-map/check_bitwise_diff.py) · [Perft check](../../../bench/vm_chess_perft/run.sh) · [Replay and known-answer checks](../../../bench/vm_chess_perft/check_replays.sh)
+
 ### Pinned verifier baseline
 
 Z3 4.8.12 checked 55 files in the examples and stdlib corpora. The 155 contracted results included 130 verified goals, 15 counterexamples, one bounded inconclusive result, three unknowns, one solver error, three skips, and two missing-postcondition skips. Of 145 decided goals, zero resolved an opaque or contract-only helper whose named rejection was a bitwise builtin. The separately measured positive control produced `c → bit` with `shiftLeft_Int` as the opaque rejection and verified in Int. Baseline reports and the resolver diagnostic are banked under `.ailang/state/perf/m-first-class-bitwise-ops/verify-baseline/`.
@@ -409,8 +411,12 @@ Independent review reproduced a false proof for a shift evaluated inside a root 
 
 ### Local gate results
 
-The focused BV64 tests, strict VM opcode and engine parity tests, 488-outcome parity diff, examples, stdlib interface verification and freeze, formatting, file-size checks, architecture boundaries, changelog, prompt freeze, and all 14 limitation probes passed. The pinned Z3 version skips only the portable-vs-native overflow equivalence case.
+The focused BV64 tests, strict VM opcode and engine parity tests, 488-outcome parity diff, examples, stdlib interface verification and freeze, formatting, file-size checks, architecture boundaries, changelog, prompt freeze, and all 14 limitation probes passed. In the focused BV64 suite, Z3 4.8.12 skips the optional comparison with newer native overflow predicates.
 
 The umbrella runs are red on this executor. `make test-changed` hit the CLI package's 10-minute limit and reported inherited cloud configuration, missing `ps`, link and test process kills, older-Z3 failures, and unreaped child processes. `make test-core` hit linker or process kills in the types and pipeline packages and the same PID 1 reaping behavior in the effects package. Whole-repo lint timed out on the first attempt and exceeded the memory limit on the retry. These runs are recorded separately from the focused feature checks.
 
 The final two-worker rerun finished two Int recursion proofs that timed out during the original shared-executor baseline. Both binaries emitted byte-identical SMT and verified `fibonacci` and `fib` when checked separately at a 20-second budget. The final paired corpus run used one worker per binary and the original per-goal solver budget. All 147 decided baseline results kept their verdicts, reasons, and Int sorts, and all other unaffected results matched. The paired raw evidence and exact timing controls are banked under `verify-baseline/recheck/` and `verify-head/` in the sprint artifact directory.
+
+All changed Go packages passed focused lint in three groups. The SMT rerun passed after removing a redundant mode initialization. The final strict build also repeated both perft counts and every replay through the committed check scripts.
+
+A memory-bounded retry passed all tests in the VM, bytecode, compiler, lowering, stmt, builtins, errors, and verification packages.

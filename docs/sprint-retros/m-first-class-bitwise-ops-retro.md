@@ -9,4 +9,4 @@ The VM and verifier tracks ran in separate worktrees against the approved source
 
 Concurrent CLI links exceeded the executor's memory limit. Serial builds and a stripped native-experiment binary recovered the necessary measurements. Whole-repo tests and lint also encountered host limits. The implementation report records the local outcomes and the narrower executable checks that passed.
 
-The planning estimate was five working days and about 1,085 changed lines. This run used parallel implementation tracks and separate timing and verification windows. Archived solver rows, profiles, and replay snapshots account for most of the patch by line count.
+The planning estimate was five working days and about 1,085 changed lines. This run used parallel implementation tracks and separate timing and verification windows. Implementation, fixtures, and user-facing docs changed 2,099 lines including additions and deletions. Solver rows, profiles, replay snapshots, and sprint paperwork are excluded from that count.
