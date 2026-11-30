@@ -26,6 +26,8 @@ ailang run --quiet --bytecode --package-dir sim --caps IO --entry main sim/ship.
 
 Pass `--strict-bytecode` in CI so any construct unsupported by the VM fails rather than falling back to the evaluator.
 
+Because this command passes `--package-dir`, `--caps` must cover the entry's whole declared effect row (`--caps IO` works for a `main` that declares only `! {IO}`). Otherwise the run is refused before it starts with `E_CAPS_MISSING`. Without `--package-dir`, an explicit `--caps` may be narrower than the row (see [Security Model](/docs/reference/security-model)).
+
 ## Runtime Embedding (`internal/embed`)
 
 ### Quick Start

@@ -379,7 +379,7 @@ func (ctx *EffContext) HasCap(name string) bool {
 func (ctx *EffContext) RequireCap(name string) error {
 	ctx.attempts.record()
 	if !ctx.HasCap(name) {
-		return NewCapabilityError(name)
+		return ctx.MissingCap(name)
 	}
 	return nil
 }

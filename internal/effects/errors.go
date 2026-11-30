@@ -1,6 +1,10 @@
 package effects
 
-import "fmt"
+import (
+	"fmt"
+	"sort"
+	"strings"
+)
 
 // CapabilityError represents a missing capability error
 //
@@ -8,20 +12,49 @@ import "fmt"
 // that has not been granted. The error message includes the effect name
 // and helpful hints for the user.
 //
-// Example error output:
+// Example error output (run under --caps IO, reaching an FS operation):
 //
-//	effect 'IO' requires capability, but none provided
-//	Hint: Run with --caps IO
+//	effect 'FS' requires capability, but none provided
+//	Hint: Run with --caps FS,IO
 type CapabilityError struct {
-	Effect string // The required effect name (e.g., "IO", "FS")
+	Effect  string   // The required effect name (e.g., "IO", "FS")
+	Granted []string // What the run was granted (Debug excluded), so the hint keeps it
 }
 
 // Error implements the error interface
 //
-// Returns a formatted error message with the missing capability name
+// The hint names the whole --caps list to re-run with: what was granted plus
+// the missing effect. Naming only the missing effect told a caller who passed
+// a deliberately narrow explicit list (#2507) to drop the effects it had.
 func (e *CapabilityError) Error() string {
 	return fmt.Sprintf("effect '%s' requires capability, but none provided\nHint: Run with --caps %s",
-		e.Effect, e.Effect)
+		e.Effect, e.hintCaps())
+}
+
+func (e *CapabilityError) hintCaps() string {
+	set := map[string]bool{e.Effect: true}
+	for _, c := range e.Granted {
+		if c != "" && c != "Debug" {
+			set[c] = true
+		}
+	}
+	caps := make([]string, 0, len(set))
+	for c := range set {
+		caps = append(caps, c)
+	}
+	sort.Strings(caps)
+	return strings.Join(caps, ",")
+}
+
+// MissingCap builds the CapabilityError for an ungranted effect, carrying the
+// context's current grants so the hint names the full --caps list. Every
+// runtime capability check that has a context goes through here.
+func (ctx *EffContext) MissingCap(name string) *CapabilityError {
+	granted := make([]string, 0, len(ctx.Caps))
+	for c := range ctx.Caps {
+		granted = append(granted, c)
+	}
+	return &CapabilityError{Effect: name, Granted: granted}
 }
 
 // NewCapabilityError creates a new capability error
