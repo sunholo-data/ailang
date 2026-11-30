@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/messaging"
+	"github.com/sunholo-data/ailang/internal/mission/policy"
 	"github.com/sunholo-data/ailang/internal/observatory"
 )
 
@@ -412,9 +413,29 @@ func (f *finalizer) autoHandoffTargets() []string {
 	}
 	var targets []string
 	for _, tgt := range agent.TriggerOnComplete {
-		if agent.AutoApproveHandoffs || agent.AutoApprovesHandoffTo(tgt) {
+		if agent.AutoApprovesHandoffTo(tgt) {
 			targets = append(targets, tgt)
 		}
 	}
 	return targets
+}
+
+// handoffApproved asks the policy whether the agent's row lets a handoff to
+// target go without a human (M-COUNTING-HOUSE-DISCIPLINE W1). If the policy
+// cannot answer, the edge is NOT auto-dispatched: it is embedded in the approval
+// card, the human-gated path, and the failure is logged. Failing towards the
+// human is the safe direction; failing towards dispatch would start the next
+// agent on a decision nobody made.
+func handoffApproved(agent *AgentConfig, target string) bool {
+	p, err := intentPolicy()
+	if err != nil {
+		log.Printf("handoff %s -> %s: intent policy unavailable, holding the edge for approval: %v", agent.ID, target, err)
+		return false
+	}
+	d, err := p.Decide(handoffTier(agent, target), true)
+	if err != nil {
+		log.Printf("handoff %s -> %s: intent policy failed, holding the edge for approval: %v", agent.ID, target, err)
+		return false
+	}
+	return d.Verdict == policy.VerdictApprove
 }

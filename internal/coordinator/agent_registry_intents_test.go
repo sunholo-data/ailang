@@ -190,7 +190,7 @@ func TestIntentWireNamesMatchPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{KindHandoff, KindMergePR} {
+	for _, k := range []string{KindApprovalCard, KindHandoff, KindMergePR} {
 		found := false
 		for _, pk := range kinds {
 			found = found || pk == k

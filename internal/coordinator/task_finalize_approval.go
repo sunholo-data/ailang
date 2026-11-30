@@ -47,7 +47,7 @@ func (f *finalizer) applyApproval(ctx context.Context) (FinalizationState, error
 	if f.deps.AgentRegistry != nil && f.in.Task.AgentID != "" {
 		if agent := f.deps.AgentRegistry.GetAgentByID(f.in.Task.AgentID); agent != nil {
 			for _, tgt := range agent.TriggerOnComplete {
-				if !agent.AutoApproveHandoffs && !agent.AutoApprovesHandoffTo(tgt) {
+				if !agent.AutoApprovesHandoffTo(tgt) {
 					embedded = append(embedded, tgt)
 				}
 			}
@@ -322,21 +322,37 @@ func (f *finalizer) applyHandoff(ctx context.Context) (FinalizationState, error)
 		artifacts := resolveHandoffArtifacts(ctx, f.deps.TaskStore, f.in.Task, source)
 		body := handoffContent(source, f.in.Task, f.in.Task.GithubIssue, artifacts)
 
-		created, err := f.deps.MsgStore.PutMessageIfAbsent(ctx, &messaging.InboxMessage{
-			ID:           HandoffMessageIDForWork(f.in.Task.ID, targetID, workID),
-			FromAgent:    "coordinator",
-			ToInbox:      target.Inbox,
-			MessageType:  messaging.InboxTypeHandoff,
-			Title:        handoffTitle(f.in.Task.Title),
-			Payload:      body,
-			ParentTaskID: f.in.Task.ID,
-			ChainID:      f.in.Task.ChainID,
-			Status:       messaging.InboxStatusUnread,
+		// The handoff is a write intent whose key is the message id
+		// (HandoffIntent), so the ledger and PutMessageIfAbsent share one
+		// identity; the policy decides on the row's tier, and a replay of a
+		// recorded key executes nothing (M-COUNTING-HOUSE-DISCIPLINE W1).
+		intent := HandoffIntent(f.in.Task.ID, targetID, workID)
+		var res IntentResult
+		var err error
+		f.ledger, res, err = GateIntent(f.ledger, intent, handoffTier(source, targetID), true, f.deps.Owner, func() (string, error) {
+			created, putErr := f.deps.MsgStore.PutMessageIfAbsent(ctx, &messaging.InboxMessage{
+				ID:           intent.Key,
+				FromAgent:    "coordinator",
+				ToInbox:      target.Inbox,
+				MessageType:  messaging.InboxTypeHandoff,
+				Title:        handoffTitle(f.in.Task.Title),
+				Payload:      body,
+				ParentTaskID: f.in.Task.ID,
+				ChainID:      f.in.Task.ChainID,
+				Status:       messaging.InboxStatusUnread,
+			})
+			if putErr != nil {
+				return "", putErr
+			}
+			if created {
+				return handoffOutcomeDispatched, nil
+			}
+			return handoffOutcomeAlreadyPresent, nil
 		})
 		if err != nil {
 			return FinalizationPending, fmt.Errorf("dispatching handoff to %s: %w", targetID, err)
 		}
-		if created {
+		if res.Executed && res.Outcome == handoffOutcomeDispatched {
 			dispatched++
 			f.deps.logf("finalize %s: handed off to %s (inbox=%s, chain=%s)", f.in.Task.ID, targetID, target.Inbox, f.in.Task.ChainID)
 		} else {

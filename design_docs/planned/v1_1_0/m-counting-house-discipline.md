@@ -212,7 +212,7 @@ Yegge's **assist** and **contain** collapse into `propose` and `act`. Our effect
 | none set | 28 | every kind `propose` |
 | `auto_approve_handoffs: true` | 12 (`pkg-*`) | `Handoff` → `act`, all targets |
 | `auto_merge: true` | 3 (design-doc-creator, -daneel, daneel-executor) | `MergePR` → `act` |
-| `skip_approval: true` | 3 (sprint-evaluator, daneel-writer, website-builder) | every kind → `act` |
+| `skip_approval: true` | 3 (sprint-evaluator, daneel-writer, website-builder) | `ApprovalCard` → `act` (no approval card for the agent's own work). *Corrected in sprint M3:* this row first read "every kind → `act`", but `skip_approval` never auto-approved a handoff or a merge (`autoHandoffTargets` reads only the two handoff flags; `auto_merge` is separate) |
 | `auto_approve_handoff_to: [sprint-evaluator]` | 2 (sprint-executor, -agy) | `Handoff` to `sprint-evaluator` → `act` |
 | `auto_approve_handoff_to: [pkg-sunholo-test-pkg-consumer]` | 1 | `Handoff` to that target → `act` |
 

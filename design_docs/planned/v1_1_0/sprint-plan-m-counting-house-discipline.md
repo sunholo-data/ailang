@@ -151,7 +151,7 @@ Changelog:
 
 **Risks:** the router's prior output is not captured before the edit. Mitigation: the first task is writing the golden test against the *unchanged* router.
 
-### M3_WRITE_INTENT_CORE: write-intent record, key and ledger claim (W1 Phase 1)
+### M3_WRITE_INTENT_CORE: write-intent record, key and ledger claim (W1 Phase 1) ✅
 
 **Goal:** The coordinator's own outward effects become `WriteIntent` records with an idempotency key, claimed in the finalisation ledger before they execute. The effects in scope are approval card, handoff and completion message.
 **Estimated:** 250 + 120 tests = **370 LOC**. Duration: 1.5 days. **Depends:** M1.
@@ -166,9 +166,9 @@ Changelog:
 - Route `EffectApproval`, `EffectHandoff` and `EffectCompletionMsg` through `WriteIntent` + `policy.Decide`. Today's behaviour is unchanged, because the M2 rows reproduce today's flags.
 
 **Acceptance Criteria:**
-- [ ] Replaying an intent whose key is already `done` executes nothing and returns the stored outcome — **TST-CHD-01**
-- [ ] The existing handoff-identity and finalisation tests pass unchanged; any assertion that has to change is reported in the milestone notes, not silently edited
-- [ ] `make test-changed` and `make lint` pass
+- [x] Replaying an intent whose key is already `done` executes nothing and returns the stored outcome — **TST-CHD-01**
+- [x] The existing handoff-identity and finalisation tests pass unchanged; any assertion that has to change is reported in the milestone notes, not silently edited
+- [x] `make test-changed` and `make lint` pass
 
 **Risks:** a second idempotency mechanism beside `HandoffMessageID`. Mitigation: the key derivation *reuses* the HandoffMessageID scheme for `Handoff`, and the test asserts that the two are equal.
 

@@ -90,7 +90,7 @@ func approvalHandoffTargets(agent *AgentConfig) []string {
 	}
 	var out []string
 	for _, target := range agent.TriggerOnComplete {
-		if agent.AutoApproveHandoffs || agent.AutoApprovesHandoffTo(target) {
+		if agent.AutoApprovesHandoffTo(target) {
 			continue // already dispatched at completion
 		}
 		out = append(out, target)

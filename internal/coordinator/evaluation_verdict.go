@@ -162,20 +162,16 @@ func ExtractEvaluationVerdict(output string) EvaluationVerdict {
 }
 
 // AutoApprovesHandoffTo reports whether a handoff from this agent to target
-// skips the approval gate: either the blanket bool, or a per-edge entry.
+// skips the approval gate. It is the ONE answer to that question: every caller
+// (finaliser, daemon completion, approval-time handoff, boot recovery) goes
+// through the intent policy on the agent's handoff rows
+// (handoffApproved, M-COUNTING-HOUSE-DISCIPLINE W1), so the policy cannot be
+// bypassed by a caller that reads the flags directly.
 func (a *AgentConfig) AutoApprovesHandoffTo(target string) bool {
 	if a == nil {
 		return false
 	}
-	if a.AutoApproveHandoffs {
-		return true
-	}
-	for _, t := range a.AutoApproveHandoffTo {
-		if t == target {
-			return true
-		}
-	}
-	return false
+	return handoffApproved(a, target)
 }
 
 // AllowsAutomation reports whether this approval may be progressed by

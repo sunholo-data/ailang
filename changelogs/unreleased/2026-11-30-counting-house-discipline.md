@@ -30,3 +30,11 @@
 - The flags are deleted the release after next.
 - `AdjustAutonomyForChangeClass` treats a package message's class as an intent (`pkg.bump.A/B/C`) and applies that intent's rows. An agent's own rows for the class replace the default table.
 - Its output equals the pre-change router's for every flag shape and class. The golden (`testdata/autonomy_router_golden.json`) was committed before the router changed.
+
+### Changed — M-COUNTING-HOUSE-DISCIPLINE M3: handoffs are write intents, decided by the policy
+
+- A handoff edge is now a `WriteIntent` whose idempotency key is its handoff message id. The handoff tier comes from the agent's handoff rows, and the policy module decides whether the edge auto-dispatches (`act`) or waits in the approval card (`propose`).
+- The decision, rule and outcome are recorded under `intent:<key>` in the task's finalisation ledger. A replayed key executes nothing and returns the stored outcome.
+- `AgentConfig.AutoApprovesHandoffTo` is now the single policy-backed answer for every caller: finaliser, daemon completion, approval-time handoff and boot recovery.
+- If the policy cannot answer, the edge is held for approval and the failure is logged. Holding sends the decision to a human, the safe direction; it never dispatches.
+- `skip_approval` maps to `(approval_card, act)`. The design doc's first mapping ("every kind act") over-stated it: the flag never auto-approved a handoff or a merge.

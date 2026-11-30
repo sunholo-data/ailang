@@ -86,6 +86,17 @@ type FinalizationEntry struct {
 	// Error is the last failure, kept when State is failed so the terminal state
 	// explains itself.
 	Error string `json:"error,omitempty"`
+
+	// Write-intent entries (keys prefixed "intent:", write_intent.go) also
+	// record what was asked, what the policy said, and what happened, so the
+	// entry is the intent's permanent record and a replay can return Outcome
+	// without executing anything.
+	Kind    string `json:"kind,omitempty"`
+	Target  string `json:"target,omitempty"`
+	Verdict string `json:"verdict,omitempty"`
+	Reason  string `json:"reason,omitempty"`
+	Rule    string `json:"rule,omitempty"`
+	Outcome string `json:"outcome,omitempty"`
 }
 
 // FinalizationLedger is the per-task effect map.
@@ -132,13 +143,9 @@ func (l FinalizationLedger) Resolve(effect string, state FinalizationState, now 
 		l = FinalizationLedger{}
 	}
 	prev := l[effect]
-	l[effect] = FinalizationEntry{
-		State:   state,
-		At:      now,
-		Attempt: prev.Attempt,
-		Owner:   prev.Owner,
-		Error:   errMsg,
-	}
+	next := prev
+	next.State, next.At, next.Error = state, now, errMsg
+	l[effect] = next
 	return l
 }
 

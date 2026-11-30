@@ -34,12 +34,17 @@ const (
 	TierAct     = "act"
 )
 
-// Write-intent kind wire names used by the flag mapping. KindAll is the
-// registry's "every kind" row (skip_approval); it is not a write-intent kind.
+// Write-intent kind wire names used by the flag mapping.
+//
+// skip_approval maps to (approval_card, act): "this agent's own work needs no
+// approval card". It does NOT auto-approve handoffs or merges: autoHandoffTargets
+// has only ever read the two handoff flags, and auto_merge is its own flag. The
+// design doc's first mapping table said "every kind act"; that was wrong, and a
+// row meaning "every kind" would have been a grant nobody holds today.
 const (
-	KindAll     = "*"
-	KindHandoff = "handoff"
-	KindMergePR = "merge_pr"
+	KindApprovalCard = "approval_card"
+	KindHandoff      = "handoff"
+	KindMergePR      = "merge_pr"
 )
 
 // TargetCodePaths scopes a merge_pr row to code PRs (auto_merge_code).
@@ -69,7 +74,7 @@ type IntentRow struct {
 func RowsFromFlags(a *AgentConfig) []IntentRow {
 	var rows []IntentRow
 	if a.SkipApproval {
-		rows = append(rows, IntentRow{Kind: KindAll, Tier: TierAct})
+		rows = append(rows, IntentRow{Kind: KindApprovalCard, Tier: TierAct})
 	}
 	if a.AutoMerge {
 		rows = append(rows, IntentRow{Kind: KindMergePR, Tier: TierAct})
@@ -105,7 +110,7 @@ func FlagsFromRows(rows []IntentRow) derivedFlags {
 			continue
 		}
 		switch {
-		case r.Kind == KindAll:
+		case r.Kind == KindApprovalCard:
 			f.SkipApproval = true
 		case r.Kind == KindMergePR && r.Target == "":
 			f.AutoMerge = true
@@ -205,14 +210,14 @@ func (a *AgentConfig) effectiveRows() []IntentRow {
 // changeClassRows is the default row set per package change class: the table
 // AdjustAutonomyForChangeClass used to hard-code as three flag writes.
 //
-//	A (patch): every kind act, merge act, handoff act — fully autonomous.
-//	B (minor): handoff act; merge and every-kind revoked.
+//	A (patch): no approval card, merge act, handoff act — fully autonomous.
+//	B (minor): handoff act; merge and the no-card grant revoked.
 //	C (breaking/unknown): all three revoked.
 //
 // Rows the class does not mention (auto_approve_handoff_to, auto_merge_code)
 // keep the agent's own setting, as the flag writes did.
 func changeClassRows(intent string) (grant []IntentRow, revoke []IntentRow) {
-	all := IntentRow{Kind: KindAll, Tier: TierAct}
+	all := IntentRow{Kind: KindApprovalCard, Tier: TierAct}
 	merge := IntentRow{Kind: KindMergePR, Tier: TierAct}
 	handoff := IntentRow{Kind: KindHandoff, Tier: TierAct}
 	switch intent {
@@ -254,7 +259,7 @@ func rowsForIntent(base []IntentRow, intent string) []IntentRow {
 // changeClassRevokeAll is every slot a change class decides, for an agent that
 // declares its own rows for the class intent.
 func changeClassRevokeAll() []IntentRow {
-	return []IntentRow{{Kind: KindAll}, {Kind: KindMergePR}, {Kind: KindHandoff}}
+	return []IntentRow{{Kind: KindApprovalCard}, {Kind: KindMergePR}, {Kind: KindHandoff}}
 }
 
 func sameSlot(r IntentRow) func(IntentRow) bool {

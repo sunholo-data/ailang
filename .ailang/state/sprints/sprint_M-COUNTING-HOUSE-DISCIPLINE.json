@@ -137,10 +137,10 @@
         "Existing handoff-identity/finalisation tests pass unchanged",
         "make test-changed + make lint pass"
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-11-30T21:17:41+00:00",
+      "completed": "2026-11-30T21:17:41+00:00",
+      "notes": "write_intent.go: WriteIntent, NewWriteIntent key=sha256(task|kind|target|payload_hash), HandoffIntent key == HandoffMessageIDForWork (asserted), Validate (intent_malformed vs policy kinds), GateIntent (replay -> stored outcome, no exec; approve -> claim+exec+record; hold/record_only/refuse -> recorded, not executed; exec error stays pending). Ledger entries gain Kind/Target/Verdict/Reason/Rule/Outcome; Resolve preserves them. Handoffs routed through GateIntent; AutoApprovesHandoffTo is the single policy-backed answer for all 4 callers (was a seam). DEVIATIONS: (1) the ledger entry IS the append-only intent record (no separate log table); (2) the approval card is not gated as an intent \u2014 its decision already comes from the (approval_card) row via derived SkipApproval; EffectCompletionMsg is defined but never run by the finaliser, so there was nothing to route. (3) skip_approval corrected to (approval_card, act); design doc row fixed. TST-CHD-01 + mutation (replay guard)."
     },
     {
       "id": "M4_PR_INTENTS",
