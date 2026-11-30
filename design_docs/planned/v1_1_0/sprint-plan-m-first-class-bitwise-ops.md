@@ -38,7 +38,7 @@ Estimated changed lines including tests **50**. Dependencies **none**.
 
 Run `go run ./tools/verify-gap-map --ailang ./bin/ailang --only ailang-examples,stdlib --add stdlib=std --state <sprint-state-dir>` from the repo root with the default integer model. Bank per-function verdicts and reasons from the gap map. Also retain raw verification evidence for sort checks, since the gap-map snapshot does not carry the numeric model. Capture a TST-BITOP-13 control and a pre-change int64 verdict record for chess board contracts. Use existing callee resolution data or a temporary diagnostic at `CalleeDef.Opaque`/`IsContract` to count unique decided goals with at least one opaque or contract-only helper rejected for a bitwise builtin; retain caller/helper pairs and separate subtotals. Record solver version, corpus denominator and collection errors.
 
-- TST-BITOP-08 and TST-BITOP-13 baseline inputs are recorded, with a reproducible unique-goal count for opaque or contract-only bitwise callees.
+- [x] TST-BITOP-08 and TST-BITOP-13 baseline inputs are recorded, with a reproducible unique-goal count for opaque or contract-only bitwise callees.
 
 ### P1_LOWER · Phase 1 — Lower builtin references and wire bytecode
 

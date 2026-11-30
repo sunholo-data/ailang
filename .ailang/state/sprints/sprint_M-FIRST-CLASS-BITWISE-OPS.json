@@ -1,6 +1,6 @@
 {
   "sprint_id": "M-FIRST-CLASS-BITWISE-OPS",
-  "status": "not_started",
+  "status": "in_progress",
   "created": "2026-11-30",
   "design_doc": "design_docs/planned/v1_1_0/m-first-class-bitwise-ops.md",
   "sprint_plan": "design_docs/planned/v1_1_0/sprint-plan-m-first-class-bitwise-ops.md",
@@ -82,7 +82,7 @@
         "Bank baseline timings, the opcost ratio and both top-30 profiles with source SHA, binary version, host and repeat settings."
       ],
       "passes": null,
-      "started": null,
+      "started": "2026-11-30T18:27:27Z",
       "completed": null,
       "notes": null
     },
@@ -94,10 +94,10 @@
       "acceptance_criteria": [
         "TST-BITOP-08 and TST-BITOP-13 baseline inputs are recorded, with a reproducible unique-goal count for opaque or contract-only bitwise callees."
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-11-30T18:27:27Z",
+      "completed": "2026-11-30T18:27:27Z",
+      "notes": "Pinned 17ff1d521, Z3 4.8.12. 55 files, 155 contracted results, 145 decided goals. No decided goals fell back on a bitwise helper; opaque and contract-only counts each zero. The diagnostic's separate positive control emitted c \u2192 bit (opaque, shiftLeft_Int). No collection failures. The Int64 chess and Int callee-control results are banked."
     },
     {
       "id": "P1_LOWER",
@@ -112,7 +112,7 @@
         "If W5 is open, disassembly shows MOD for integer % and evaluator/VM results and modulo-by-zero error metadata agree."
       ],
       "passes": null,
-      "started": null,
+      "started": "2026-11-30T18:27:27Z",
       "completed": null,
       "notes": null
     },
@@ -162,7 +162,7 @@
         "TST-BITOP-17 covers the typed contract-encoder trigger with an arithmetic body, plus requires/ensures and unrelated unsupported-application routing checks."
       ],
       "passes": null,
-      "started": null,
+      "started": "2026-11-30T18:27:27Z",
       "completed": null,
       "notes": null
     },

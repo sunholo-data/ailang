@@ -1,0 +1,128 @@
+{
+  "evidence_schema": "ailang.verification-evidence/v1",
+  "numeric_model": {
+    "float_sort": "Real",
+    "int_sort": "Int",
+    "runtime_equivalence": "not_established",
+    "int_overflow": "checked",
+    "float_nan": "operations_checked"
+  },
+  "runtime_contracts": "not_measured",
+  "file": "examples/chess/board.ail",
+  "outcome": "partial",
+  "obligations": 4,
+  "available": true,
+  "verified": 3,
+  "counterexample": 0,
+  "inconclusive": 0,
+  "skipped": 1,
+  "errors": 0,
+  "uncontracted": 12,
+  "total_exported": 16,
+  "results": [
+    {
+      "reason_code": "unsupported_encoding",
+      "function": "popcount",
+      "status": "skipped",
+      "reason": "Function \"popcount\" uses an unencodable builtin: bitwiseXor_Int",
+      "rejections": [
+        {
+          "Code": "UNENCODABLE_TYPE",
+          "Message": "Function \"popcount\" uses an unencodable builtin: bitwiseXor_Int",
+          "Location": "",
+          "Hint": "Z3 has no SMT-LIB encoding for bitwiseXor_Int. Either remove its use, refactor to use a supported builtin, or narrow the function's contracts."
+        }
+      ]
+    },
+    {
+      "function": "rankOf",
+      "status": "verified",
+      "duration": 72261763,
+      "smtlib": "; Verification of rankOf\n(set-logic ALL)\n\n(declare-const $p_sq Int)\n(define-const result Int (let (($ail_n $p_sq) ($ail_d 8)) (ite (= (\u003e= $ail_n 0) (\u003e= $ail_d 0)) (div (abs $ail_n) (abs $ail_d)) (- (div (abs $ail_n) (abs $ail_d))))))\n\n(assert (let (($l_$tmp29 (\u003e= $p_sq 0))) (ite $l_$tmp29 (\u003c $p_sq 64) false)))\n(assert (not (let (($l_$tmp30 (\u003e= result 0))) (ite $l_$tmp30 (\u003c result 8) false))))\n\n(check-sat)\n(get-model)\n(get-value (result))"
+    },
+    {
+      "function": "coordToSq",
+      "status": "verified",
+      "duration": 34839109,
+      "smtlib": "; Verification of coordToSq\n(set-logic ALL)\n\n(declare-const $p_file Int)\n(declare-const $p_rank Int)\n(define-const result Int (let (($l_$tmp26 (* $p_rank 8))) (+ $l_$tmp26 $p_file)))\n\n(assert (let (($l_$tmp22 (\u003e= $p_file 0))) (let (($l_$tmp23 (ite $l_$tmp22 (\u003c $p_file 8) false))) (let (($l_$tmp24 (ite $l_$tmp23 (\u003e= $p_rank 0) false))) (ite $l_$tmp24 (\u003c $p_rank 8) false)))))\n(assert (not (let (($l_$tmp25 (\u003e= result 0))) (ite $l_$tmp25 (\u003c result 64) false))))\n(assert (let (($req_ok_%int64 false)) (=\u003e $req_ok_%int64 (=\u003e (and (and (\u003c= (- 9223372036854775808) $p_rank) (\u003c= $p_rank 9223372036854775807)) (and (\u003c= (- 9223372036854775808) 8) (\u003c= 8 9223372036854775807))) (and (\u003c= (- 9223372036854775808) (* $p_rank 8)) (\u003c= (* $p_rank 8) 9223372036854775807))))))\n(assert (let (($req_ok_%int64 false)) (let (($l_$tmp26 (* $p_rank 8))) (=\u003e $req_ok_%int64 (=\u003e (and (and (\u003c= (- 9223372036854775808) $l_$tmp26) (\u003c= $l_$tmp26 9223372036854775807)) (and (\u003c= (- 9223372036854775808) $p_file) (\u003c= $p_file 9223372036854775807))) (and (\u003c= (- 9223372036854775808) (+ $l_$tmp26 $p_file)) (\u003c= (+ $l_$tmp26 $p_file) 9223372036854775807)))))))\n\n(check-sat)\n(get-model)\n(get-value (result))"
+    },
+    {
+      "function": "fileOf",
+      "status": "verified",
+      "duration": 28630549,
+      "smtlib": "; Verification of fileOf\n(set-logic ALL)\n\n(declare-const $p_sq Int)\n(define-const result Int (let (($ail_n $p_sq) ($ail_d 8)) (- $ail_n (* $ail_d (ite (= (\u003e= $ail_n 0) (\u003e= $ail_d 0)) (div (abs $ail_n) (abs $ail_d)) (- (div (abs $ail_n) (abs $ail_d))))))))\n\n(assert (let (($l_$tmp27 (\u003e= $p_sq 0))) (ite $l_$tmp27 (\u003c $p_sq 64) false)))\n(assert (not (let (($l_$tmp28 (\u003e= result 0))) (ite $l_$tmp28 (\u003c result 8) false))))\n\n(check-sat)\n(get-model)\n(get-value (result))"
+    },
+    {
+      "reason_code": "uncontracted",
+      "function": "emptyPosition",
+      "status": "uncontracted",
+      "reason": "no contract annotations (not a verification candidate)"
+    },
+    {
+      "reason_code": "uncontracted",
+      "function": "pieces",
+      "status": "uncontracted",
+      "reason": "no contract annotations (not a verification candidate)"
+    },
+    {
+      "reason_code": "uncontracted",
+      "function": "withPieces",
+      "status": "uncontracted",
+      "reason": "no contract annotations (not a verification candidate)"
+    },
+    {
+      "reason_code": "uncontracted",
+      "function": "colorOffset",
+      "status": "uncontracted",
+      "reason": "no contract annotations (not a verification candidate)"
+    },
+    {
+      "reason_code": "uncontracted",
+      "function": "occupancy",
+      "status": "uncontracted",
+      "reason": "no contract annotations (not a verification candidate)"
+    },
+    {
+      "reason_code": "uncontracted",
+      "function": "bit",
+      "status": "uncontracted",
+      "reason": "no contract annotations (not a verification candidate)"
+    },
+    {
+      "reason_code": "uncontracted",
+      "function": "sqToName",
+      "status": "uncontracted",
+      "reason": "no contract annotations (not a verification candidate)"
+    },
+    {
+      "reason_code": "uncontracted",
+      "function": "nameToSq",
+      "status": "uncontracted",
+      "reason": "no contract annotations (not a verification candidate)"
+    },
+    {
+      "reason_code": "uncontracted",
+      "function": "bitScan",
+      "status": "uncontracted",
+      "reason": "no contract annotations (not a verification candidate)"
+    },
+    {
+      "reason_code": "uncontracted",
+      "function": "pieceAt",
+      "status": "uncontracted",
+      "reason": "no contract annotations (not a verification candidate)"
+    },
+    {
+      "reason_code": "uncontracted",
+      "function": "pieceName",
+      "status": "uncontracted",
+      "reason": "no contract annotations (not a verification candidate)"
+    },
+    {
+      "reason_code": "uncontracted",
+      "function": "display",
+      "status": "uncontracted",
+      "reason": "no contract annotations (not a verification candidate)"
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "evidence_schema": "ailang.verification-evidence/v1",
+  "numeric_model": {
+    "float_sort": "Real",
+    "int_sort": "Int",
+    "runtime_equivalence": "not_established",
+    "int_overflow": "reported",
+    "float_nan": "operations_checked"
+  },
+  "runtime_contracts": "not_measured",
+  "file": ".ailang/state/perf/m-first-class-bitwise-ops/callee_control.ail",
+  "outcome": "verified",
+  "obligations": 1,
+  "available": true,
+  "verified": 1,
+  "counterexample": 0,
+  "inconclusive": 0,
+  "skipped": 0,
+  "errors": 0,
+  "uncontracted": 0,
+  "total_exported": 1,
+  "results": [
+    {
+      "function": "c",
+      "status": "verified",
+      "duration": 306192923,
+      "smtlib": "; Verification of c\n(set-logic ALL)\n\n(declare-fun $spec_bit (Int) Int)\n(declare-const $p_sq Int)\n(define-const result Int ($spec_bit $p_sq))\n\n(assert (\u003e= $p_sq 0))\n(assert (\u003c $p_sq 64))\n(assert (not (let (($l_$tmp1 ($spec_bit $p_sq))) (= result $l_$tmp1))))\n\n(check-sat)\n(get-model)\n(get-value (result))",
+      "caveats": [
+        {
+          "kind": "helpers_not_checked",
+          "detail": "proved for every value these helpers could return; their bodies were not encoded, so the checks inside them (callee requires, overflow, NaN) were not made: bit (Callee \"bit\" uses an unencodable builtin: shiftLeft_Int)"
+        }
+      ]
+    }
+  ]
+}
