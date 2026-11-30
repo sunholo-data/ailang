@@ -316,7 +316,8 @@ the prompt); how much of the Go emitter is promised at 1.0.
   fork, one invalid manifest in ailang-packages).
 - **`VERIFIED` means less than the teaching prompt says**, in two ways now: the solver models `int` as
   unbounded while the runtime wraps (§4), and `requires` is assumed, never checked at call sites, with
-  run-time contract checking off by default. Both must be stated in LIMITATIONS, the contracts guide
+  run-time contract checking off by default. *(Update 2026-11-30: call sites inside verified functions
+  are checked since `5a56d4c58` (`requires_violation`); only callers with no `ensures` remain unchecked.)* Both must be stated in LIMITATIONS, the contracts guide
   and the security-model page before 1.0.
 - **A breaking change must be swept with a compiler, not counted.** `JInt` was scoped at 4 downstream
   sites; a sweep of every corpus with a `dev` compiler found 17 (9 in ailang-packages plus 4 frozen
