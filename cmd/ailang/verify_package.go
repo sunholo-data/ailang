@@ -182,7 +182,7 @@ func moduleVerifyIssues(module string, code verification.ReasonCode, reason stri
 }
 
 func packageVerifyItem(r smt.VerifyResult) pkg.FunctionVerifyItem {
-	item := pkg.FunctionVerifyItem{Function: r.Function, Status: r.Status, Reason: r.Reason, ReasonCode: r.ReasonCode, BoundedDepth: r.BoundedDepth}
+	item := pkg.FunctionVerifyItem{NumericModel: r.NumericModel, Function: r.Function, Status: r.Status, Reason: r.Reason, ReasonCode: r.ReasonCode, BoundedDepth: r.BoundedDepth}
 	for _, rej := range r.Rejections {
 		item.Rejections = append(item.Rejections, verification.Rejection{Code: string(rej.Code), Message: rej.Message, Hint: rej.Hint, Location: rej.Location})
 	}

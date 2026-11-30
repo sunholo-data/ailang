@@ -15,15 +15,15 @@ func encodeIntrinsic(intr *core.Intrinsic) (string, error) {
 		core.OpEq: "=", core.OpNe: "distinct",
 		core.OpLt: "<", core.OpLe: "<=", core.OpGt: ">", core.OpGe: ">=",
 		core.OpAnd: "and", core.OpOr: "or", core.OpNot: "not",
-		core.OpNeg:        "-",
-		core.OpConcat:     "str.++",
-		core.OpBitwiseAnd: "bvand", core.OpBitwiseXor: "bvxor",
-		core.OpBitwiseNot: "bvnot",
-		core.OpShiftLeft:  "bvshl", core.OpShiftRight: "bvashr",
+		core.OpNeg:    "-",
+		core.OpConcat: "str.++",
 	}
 	op, ok := opMap[intr.Op]
 	if !ok {
-		return "", fmt.Errorf("unsupported intrinsic op: %v", intr.Op)
+		return "", fmt.Errorf("%w: unsupported intrinsic op: %v", ErrUnsupportedConstruct, intr.Op)
+	}
+	if currentIntEncoding() == encodeBV64 && (op == "+" || op == "-" || op == "*") && operandsSort(intr.Args...) == sortInt {
+		return encodeIntArith(op, intr.Args)
 	}
 	if len(intr.Args) == 2 {
 		smtOp, flip, err := resolvePreLoweredOp(op, intr.Args[0], intr.Args[1])
@@ -42,12 +42,13 @@ func encodeBinOp(bop *core.BinOp) (string, error) {
 		"==": "=", "!=": "distinct",
 		"<": "<", "<=": "<=", ">": ">", ">=": ">=",
 		"&&": "and", "||": "or",
-		"&": "bvand", "^": "bvxor",
-		"<<": "bvshl", ">>": "bvashr",
 	}
 	op, ok := opMap[bop.Op]
 	if !ok {
-		return "", fmt.Errorf("unsupported binary op: %s", bop.Op)
+		return "", fmt.Errorf("%w: unsupported binary op: %s", ErrUnsupportedConstruct, bop.Op)
+	}
+	if currentIntEncoding() == encodeBV64 && (op == "+" || op == "-" || op == "*") && operandsSort(bop.Left, bop.Right) == sortInt {
+		return encodeIntArith(op, []core.CoreExpr{bop.Left, bop.Right})
 	}
 	smtOp, flip, err := resolvePreLoweredOp(op, bop.Left, bop.Right)
 	if err != nil {
@@ -71,7 +72,7 @@ func resolvePreLoweredOp(op string, left, right core.CoreExpr) (string, bool, er
 		smtOp, err := divModOp(op == "%", sort)
 		return smtOp, false, err
 	case "<", "<=", ">", ">=":
-		if sort == sortString {
+		if sort == sortString || sort == sortInt {
 			return orderOp(op, sort)
 		}
 	}
@@ -91,6 +92,9 @@ func encodeBinaryArgs(smtOp string, flip bool, left, right core.CoreExpr) (strin
 	}
 	if flip {
 		l, r = r, l
+	}
+	if smtOp == "bvsdiv" || smtOp == "bvsrem" {
+		return encodeBV64Division(smtOp, l, r)
 	}
 	return applyBinaryOp(smtOp, l, r), nil
 }
@@ -148,6 +152,9 @@ func encodeUnOp(uop *core.UnOp) (string, error) {
 	smtOp, ok := opMap[uop.Op]
 	if !ok {
 		return "", fmt.Errorf("unsupported unary op: %s", uop.Op)
+	}
+	if smtOp == "-" && currentIntEncoding() == encodeBV64 && operandSort(uop.Operand) == sortInt {
+		return encodeIntArith(smtOp, []core.CoreExpr{uop.Operand})
 	}
 	operand, err := EncodeExpr(uop.Operand)
 	if err != nil {

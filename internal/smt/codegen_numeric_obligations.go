@@ -51,6 +51,9 @@ func encodeIntArith(smtOp string, args []core.CoreExpr) (string, error) {
 		}
 		operands[i] = e
 	}
+	if currentIntEncoding() == encodeBV64 && (len(operands) == 1 || len(operands) == 2) {
+		return bv64Arith(smtOp, operands), nil
+	}
 	var result string
 	switch len(operands) {
 	case 1:

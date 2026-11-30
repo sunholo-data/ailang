@@ -15,6 +15,11 @@ func EncodeExpr(expr core.CoreExpr) (string, error) {
 		return "", fmt.Errorf("nil expression")
 	}
 
+	if currentIntEncoding() == encodeBV64 {
+		if err := checkBV64Expression(expr); err != nil {
+			return "", err
+		}
+	}
 	switch e := expr.(type) {
 	case *core.Lit:
 		return encodeLit(e)
@@ -153,6 +158,9 @@ func encodeLit(lit *core.Lit) (string, error) {
 		v, ok := lit.Value.(int64)
 		if !ok {
 			return "", fmt.Errorf("IntLit with non-int64 value: %T", lit.Value)
+		}
+		if currentIntEncoding() == encodeBV64 {
+			return bv64Literal(v), nil
 		}
 		if v < 0 {
 			// Magnitude via uint64: -v wraps for math.MinInt64, which is a

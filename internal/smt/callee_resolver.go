@@ -129,6 +129,7 @@ func resolveCalleesFromRoots(funcName string, roots []core.CoreExpr, prog *core.
 	noteCalleeOrder(order)
 
 	// Encode each callee as a define-fun
+	mode := currentIntEncoding()
 	var defs []CalleeDef
 	for _, calleeName := range order {
 		// Look up body in current program first, then imported programs
@@ -156,12 +157,23 @@ func resolveCalleesFromRoots(funcName string, roots []core.CoreExpr, prog *core.
 
 		// Get params and return sort
 		params := surfaceParams[calleeName]
+		if mode == encodeBV64 {
+			for _, p := range params {
+				if carriesInt(p.Type, false) {
+					return nil, bv64ScalarOnly()
+				}
+			}
+		}
 
 		// Contract-as-spec reasoning must not bypass the declaration row gate.
 		if !smtAdmissible(meta, declarations[meta]) {
 			return nil, inadmissibleCalleeError{calleeName}
 		}
-		returnSort := surfaceReturnSorts[calleeName]
+		fallbackReturnSort, err := mode.scalarSort(surfaceReturnSorts[calleeName])
+		if err != nil {
+			return nil, err
+		}
+		returnSort := fallbackReturnSort
 		if returnSort == "" {
 			// No annotation: the checked type says what it returns. An
 			// invented Int made any other return a Z3 sort error.
@@ -170,7 +182,10 @@ func resolveCalleesFromRoots(funcName string, roots []core.CoreExpr, prog *core.
 				continue
 			}
 		}
-		encodable, rejections := IsSMTEncodableForCallee(calleeName, meta, calleeBody, declarations[meta])
+		if mode == encodeBV64 {
+			fallbackReturnSort = returnSort
+		}
+		encodable, rejections := smtEncodableForCallee(mode, calleeName, meta, calleeBody, declarations[meta])
 		if cycle := cyclic[calleeName]; cycle != "" {
 			// A define-fun cannot refer forward, so a cycle member is never
 			// defined: its contract stands in for it, else it is opaque.
@@ -214,7 +229,7 @@ func resolveCalleesFromRoots(funcName string, roots []core.CoreExpr, prog *core.
 					activeADTContext.ti = previousTI
 				}
 				// Like any body that does not encode: by contract, or opaque.
-				defs = appendSpecOrOpaque(defs, calleeName, meta, params, surfaceReturnSorts[calleeName], r.Unsupported)
+				defs = appendSpecOrOpaque(defs, calleeName, meta, params, fallbackReturnSort, r.Unsupported)
 				continue
 			}
 			innerBody = r.NewBody
@@ -233,7 +248,7 @@ func resolveCalleesFromRoots(funcName string, roots []core.CoreExpr, prog *core.
 				activeADTContext.ti = previousTI
 			}
 			if uerr != nil {
-				defs = appendSpecOrOpaque(defs, calleeName, meta, params, surfaceReturnSorts[calleeName], failureReason(uerr))
+				defs = appendSpecOrOpaque(defs, calleeName, meta, params, fallbackReturnSort, failureReason(uerr))
 				continue // as for any callee body we cannot encode
 			}
 			if len(hofDecls) > 0 {
@@ -265,7 +280,7 @@ func resolveCalleesFromRoots(funcName string, roots []core.CoreExpr, prog *core.
 		if err != nil {
 			// A callee we cannot encode is called opaquely when its signature
 			// allows; otherwise a caller that reaches it reports why.
-			defs = appendSpecOrOpaque(defs, calleeName, meta, params, surfaceReturnSorts[calleeName], failureReason(err))
+			defs = appendSpecOrOpaque(defs, calleeName, meta, params, fallbackReturnSort, failureReason(err))
 			continue
 		}
 
@@ -549,6 +564,10 @@ func unwrapLambda(body core.CoreExpr) ([]string, core.CoreExpr) {
 // in cross-function verification. Similar to IsSMTEncodable but doesn't
 // require contracts (callees don't need their own contracts to be inlined).
 func IsSMTEncodableForCallee(funcName string, meta *core.DeclMeta, body core.CoreExpr, decl ...*ast.FuncDecl) (bool, []SMTRejectionReason) {
+	return smtEncodableForCallee(encodeInt, funcName, meta, body, decl...)
+}
+
+func smtEncodableForCallee(mode intEncodingMode, funcName string, meta *core.DeclMeta, body core.CoreExpr, decl ...*ast.FuncDecl) (bool, []SMTRejectionReason) {
 	var reasons []SMTRejectionReason
 
 	// Must have an SMT-admissible declaration
@@ -581,12 +600,12 @@ func IsSMTEncodableForCallee(funcName string, meta *core.DeclMeta, body core.Cor
 	// Encodable builtins and shapes only. Name the builtin, as the
 	// function-level check does: "uses unencodable types" was the largest
 	// skip bucket in the gap map and said nothing about what to change.
-	if blocker := firstUnencodableBuiltin(body); blocker != "" {
+	if blocker := mode.firstUnencodableBuiltin(body); blocker != "" {
 		reasons = append(reasons, SMTRejectionReason{
 			Code:    RejectUnencodable,
 			Message: fmt.Sprintf("Callee %q uses an unencodable builtin: %s", funcName, blocker),
 		})
-	} else if hasUnencodableTypes(body) {
+	} else if mode.hasUnencodableTypes(body) {
 		reasons = append(reasons, SMTRejectionReason{
 			Code:    RejectUnencodable,
 			Message: fmt.Sprintf("Callee %q uses an array literal, which has no SMT sort", funcName),

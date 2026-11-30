@@ -91,8 +91,15 @@ func encodeStringExtra(name string, args []core.CoreExpr) (string, bool, error) 
 		}
 		a[i] = e
 	}
-	if name == strCharAt {
-		return fmt.Sprintf("(str.at %s %s)", a[0], a[1]), true, nil
+	switch name {
+	case strCharAt:
+		return fmt.Sprintf("(str.at %s %s)", a[0], ailangIntToSMTInt(a[1])), true, nil
+	case strToInt:
+		if currentIntEncoding() == encodeBV64 {
+			return "", true, bv64ScalarOnly()
+		}
+	case strRepeat:
+		a[1] = ailangIntToSMTInt(a[1])
 	}
 	if err := useUninterpreted(uf.symbol, fmt.Sprintf("(declare-fun %s (%s) %s)", uf.symbol, uf.params, uf.result)); err != nil {
 		return "", true, err
@@ -112,6 +119,9 @@ func encodeStringExtra(name string, args []core.CoreExpr) (string, bool, error) 
 	}
 	for _, fact := range stringFacts(name, call, a) {
 		addCallFact(fact)
+	}
+	if name == strCharCode {
+		call = smtIntToAILANGInt(call)
 	}
 	return call, true, nil
 }

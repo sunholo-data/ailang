@@ -9,11 +9,12 @@ import (
 )
 
 type parametricContext struct {
-	resultSort string
-	adts       map[string][]ADTVariant
-	params     map[string][]string
-	ti         types.CoreTypeInfo
-	programTI  map[*core.Program]types.CoreTypeInfo
+	intEncoding intEncodingMode
+	resultSort  string
+	adts        map[string][]ADTVariant
+	params      map[string][]string
+	ti          types.CoreTypeInfo
+	programTI   map[*core.Program]types.CoreTypeInfo
 }
 
 var activeADTContext *parametricContext
@@ -22,17 +23,17 @@ func activateADTContext(adts map[string][]ADTVariant, opts []EncodeFunctionOpts)
 	previous := activeADTContext
 	if len(opts) > 0 {
 		o := opts[0]
-		c := &parametricContext{adts: adts, params: o.ADTTypeParams, ti: o.CoreTI, programTI: make(map[*core.Program]types.CoreTypeInfo)}
+		c := &parametricContext{intEncoding: o.intEncoding, adts: adts, params: o.ADTTypeParams, ti: o.CoreTI, programTI: make(map[*core.Program]types.CoreTypeInfo)}
 		if o.Program != nil {
 			c.programTI[o.Program] = o.CoreTI
 		}
 		for path, p := range o.ImportedPrograms {
 			c.programTI[p] = o.ImportedCoreTI[path]
 		}
+		activeADTContext = c
 		if o.ReturnType != nil {
 			c.resultSort, _ = MapType(o.ReturnType)
 		}
-		activeADTContext = c
 	} else {
 		activeADTContext = nil
 	}

@@ -139,6 +139,12 @@ func recordConstructors(smtlib string) map[string][]recordField {
 // literal expression.
 func modelTermToLiteral(term, sort *SExpr, records map[string][]recordField) (ast.Expr, error) {
 	switch {
+	case bv64ModelSort(sort):
+		n, err := modelBV64(term)
+		if err != nil {
+			return nil, err
+		}
+		return &ast.Literal{Kind: ast.IntLit, Value: n}, nil
 	case !sort.IsList && sort.Atom == "Int":
 		n, err := modelInt(term)
 		if err != nil {
@@ -423,7 +429,11 @@ func uninterpretedUndecided(vr VerifyResult, symbols []string) VerifyResult {
 // operands, so the solver may meet them with an input no caller can pass
 // (n = 2^63). It re-solves with the parameters bounded and falls back to the
 // original model when that finds none.
-func runtimeWitnessModel(smtlib string, params []FunctionParam, model []ModelBinding, cfg SolverConfig) []ModelBinding {
+func runtimeWitnessModel(enc *EncodeResult, params []FunctionParam, model []ModelBinding, cfg SolverConfig) []ModelBinding {
+	if enc.intEncoding == encodeBV64 {
+		return model
+	}
+	smtlib := enc.SMTLib
 	var bounds []string
 	for _, p := range params {
 		if sort, err := MapType(p.Type); err == nil && sort == "Int" {

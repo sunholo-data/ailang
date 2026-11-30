@@ -21,15 +21,16 @@ import (
 
 // VerifyResult holds the result of verifying a single function.
 type VerifyResult struct {
-	ReasonCode   verification.ReasonCode `json:"reason_code,omitempty"`
-	Function     string                  `json:"function"`
-	Status       string                  `json:"status"` // verified, counterexample, inconclusive, skipped, error, unknown, uncontracted
-	Reason       string                  `json:"reason,omitempty"`
-	Model        []ModelBinding          `json:"model,omitempty"`
-	Rejections   []SMTRejectionReason    `json:"rejections,omitempty"`
-	Duration     time.Duration           `json:"duration,omitempty"`
-	SMTLib       string                  `json:"smtlib,omitempty"`
-	BoundedDepth int                     `json:"bounded_depth,omitempty"`
+	NumericModel *verification.NumericModel `json:"numeric_model,omitempty"`
+	ReasonCode   verification.ReasonCode    `json:"reason_code,omitempty"`
+	Function     string                     `json:"function"`
+	Status       string                     `json:"status"` // verified, counterexample, inconclusive, skipped, error, unknown, uncontracted
+	Reason       string                     `json:"reason,omitempty"`
+	Model        []ModelBinding             `json:"model,omitempty"`
+	Rejections   []SMTRejectionReason       `json:"rejections,omitempty"`
+	Duration     time.Duration              `json:"duration,omitempty"`
+	SMTLib       string                     `json:"smtlib,omitempty"`
+	BoundedDepth int                        `json:"bounded_depth,omitempty"`
 	// WitnessReplayed marks a counterexample confirmed by running the function
 	// on the solver's inputs (its bounded model alone was inconclusive).
 	WitnessReplayed bool `json:"witness_replayed,omitempty"`
@@ -376,49 +377,30 @@ func Verify(coreProg *core.Program, surfaceAST *ast.File, modules map[string]Ver
 			effectiveDepth = meta.VerifyDepth
 		}
 
-		// Check if function is in the decidable SMT fragment
-		encodable, rejections := IsSMTEncodable(funcName, meta, body, surfaceFuncs[funcName])
-		if opts.CoreTI != nil {
-			filtered := rejections[:0]
-			for _, r := range rejections {
-				if r.Code != RejectDeepPatterns {
-					filtered = append(filtered, r)
-				}
-			}
-			rejections = filtered
-			encodable = len(rejections) == 0
+		mode := encodeInt
+		// Apply the same gates in both modes, with a retry only when the
+		// current body pre-check would skip solely for a bitwise builtin.
+		_, rejections := IsSMTEncodable(funcName, meta, body, surfaceFuncs[funcName])
+		rejections = append(rejections, calleeGateRejections(funcName, owner, body, meta.Contracts, coreProg, importedPrograms, calleeASTFuncs, declarableADTs)...)
+		rejections = applicableRejections(rejections, effectiveDepth, opts.CoreTI != nil)
+		if mode = bodyBV64Mode(rejections); mode == encodeBV64 {
+			_, rejections = smtEncodable(mode, funcName, meta, body, surfaceFuncs[funcName])
+			rejections = applicableRejections(rejections, effectiveDepth, opts.CoreTI != nil)
 		}
-		if gates := calleeGateRejections(funcName, owner, body, meta.Contracts, coreProg, importedPrograms, calleeASTFuncs, declarableADTs); len(gates) > 0 {
-			rejections = append(rejections, gates...)
-			encodable = false
-		}
-		if !encodable {
-			// If bounded recursion is enabled, filter out RejectRecursive
-			if effectiveDepth > 0 {
-				var filtered []SMTRejectionReason
-				for _, r := range rejections {
-					if r.Code != RejectRecursive {
-						filtered = append(filtered, r)
-					}
-				}
-				rejections = filtered
-				encodable = len(rejections) == 0
+		if len(rejections) > 0 {
+			reasons := make([]string, len(rejections))
+			for i, r := range rejections {
+				reasons[i] = r.Message
 			}
-			if !encodable {
-				reasons := make([]string, len(rejections))
-				for i, r := range rejections {
-					reasons[i] = r.Message
-				}
-				report.Results = append(report.Results, VerifyResult{
-					Function:   funcName,
-					Status:     "skipped",
-					Reason:     strings.Join(reasons, "; "),
-					Rejections: rejections,
-					ReasonCode: verification.UnsupportedEncoding,
-				})
-				report.Skipped++
-				continue
-			}
+			report.Results = append(report.Results, VerifyResult{
+				Function:   funcName,
+				Status:     "skipped",
+				Reason:     strings.Join(reasons, "; "),
+				Rejections: rejections,
+				ReasonCode: verification.UnsupportedEncoding,
+			})
+			report.Skipped++
+			continue
 		}
 
 		// Unwrap Lambda nodes to separate params from body
@@ -456,6 +438,7 @@ func Verify(coreProg *core.Program, surfaceAST *ast.File, modules map[string]Ver
 		// Build per-function encode options (return type, body, contracts for record discovery)
 		funcEncOpts := encOpts
 		funcEncOpts.ReturnType = returnType
+		funcEncOpts.intEncoding = mode
 		funcEncOpts.Body = innerBody
 		funcEncOpts.Contracts = meta.Contracts
 		funcEncOpts.RecursiveDepth = effectiveDepth
@@ -506,7 +489,7 @@ func Verify(coreProg *core.Program, surfaceAST *ast.File, modules map[string]Ver
 		funcEncOpts.ExtraDeclarations = funcExtraDecls
 
 		// Encode function to SMT-LIB (with cross-function call support)
-		encResult, err := EncodeFunction(funcName, params, innerBody, returnSort, meta, funcADTTypes, funcEncOpts)
+		encResult, err := encodeGoal(funcName, params, innerBody, returnSort, meta, funcADTTypes, funcEncOpts)
 		if err != nil {
 			// If the error is due to unresolvable cross-module types,
 			// skip gracefully instead of reporting as error
@@ -577,7 +560,8 @@ func Verify(coreProg *core.Program, surfaceAST *ast.File, modules map[string]Ver
 		if vr.Status == "counterexample" && len(encResult.Uninterpreted) > 0 {
 			vr = uninterpretedInconclusive(vr, funcName, encResult.Uninterpreted, solveResult, opts.Verbose)
 		}
-		if vr.Status == "unknown" && len(encResult.Uninterpreted) > 0 {
+		if vr.Status == "unknown" && len(encResult.Uninterpreted) > 0 &&
+			!(encResult.intEncoding == encodeBV64 && vr.ReasonCode == verification.SolverTimeout) {
 			vr = uninterpretedUndecided(vr, encResult.Uninterpreted)
 		}
 		if vr.Status == "verified" && len(encResult.Obligations) > 0 {
@@ -590,8 +574,13 @@ func Verify(coreProg *core.Program, surfaceAST *ast.File, modules map[string]Ver
 			vr = unrolledUndecided(vr, encResult.UnrolledCallees, encResult.HOFBoundedDepth > 0)
 		}
 		if vr.Status == "inconclusive" && opts.Replay != nil {
-			vr = replayInconclusive(vr, funcName, params, runtimeWitnessModel(encResult.SMTLib, params, solveResult.Model, solverCfg), encResult.SMTLib, opts.Replay)
+			vr = replayInconclusive(vr, funcName, params, runtimeWitnessModel(encResult, params, solveResult.Model, solverCfg), encResult.SMTLib, opts.Replay)
 		}
+		model := *report.Evidence.NumericModel
+		if encResult.intEncoding == encodeBV64 {
+			model.IntSort = "BitVec64"
+		}
+		vr.NumericModel = &model
 		vr.Model = formatModelBindings(vr.Model, encResult.SMTLib)
 		if opts.Verbose {
 			vr.SMTLib = encResult.SMTLib
@@ -622,6 +611,16 @@ func Verify(coreProg *core.Program, surfaceAST *ast.File, modules map[string]Ver
 			ReasonCode: verification.Uncontracted,
 		})
 		report.Uncontracted++
+	}
+
+	var intSort string
+	for _, result := range report.Results {
+		if result.NumericModel != nil {
+			intSort = verification.MergeIntSort(intSort, result.NumericModel.IntSort)
+		}
+	}
+	if intSort != "" {
+		report.NumericModel.IntSort = intSort
 	}
 
 	annotateRequiresCallees(report, coreProg, importedPrograms)

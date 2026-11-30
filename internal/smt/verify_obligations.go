@@ -47,7 +47,8 @@ func checkCallObligations(vr VerifyResult, funcName string, enc *EncodeResult, c
 		if r.Status == "verified" {
 			continue
 		}
-		if ob.Callee == obligationInt64 && !intChecked {
+		if ob.Callee == obligationInt64 && !intChecked &&
+			!(enc.intEncoding == encodeBV64 && r.ReasonCode == verification.SolverTimeout) {
 			// D2 a′: reported on the verified result, never a verdict change.
 			c := Caveat{Kind: CaveatIntOverflow, Detail: intOverflowDetail}
 			if r.Status == "counterexample" || r.Status == "inconclusive" {
@@ -72,7 +73,7 @@ func checkCallObligations(vr VerifyResult, funcName string, enc *EncodeResult, c
 		case "inconclusive":
 			r.Reason = obligationReason(ob.Callee) + " only under bounded unrolling; " + r.Reason
 		case "unknown":
-			if ob.DependsOnUninterpreted {
+			if ob.DependsOnUninterpreted && !(enc.intEncoding == encodeBV64 && r.ReasonCode == verification.SolverTimeout) {
 				r = uninterpretedUndecided(r, enc.Uninterpreted)
 			}
 			r.Reason = fmt.Sprintf("could not decide %s: %s", obligationLabel(ob.Callee), r.Reason)
@@ -88,6 +89,8 @@ func obligationLabel(name string) string {
 	switch name {
 	case obligationInt64:
 		return "whether every int + - * stays in the int64 range"
+	case obligationShift:
+		return "whether every shift count is nonnegative"
 	case obligationNaN:
 		return "whether a float operation can produce NaN or ±Infinity"
 	}
@@ -98,6 +101,8 @@ func obligationReason(name string) string {
 	switch name {
 	case obligationInt64:
 		return "an int + - * may leave the int64 range (--int-model=int64)"
+	case obligationShift:
+		return "a shift count may be negative (runtime raises RT_SHIFT)"
 	case obligationNaN:
 		return "a float operation may produce NaN or ±Infinity (division or remainder by zero, sqrt of a negative, log of a non-positive)"
 	}
@@ -108,6 +113,8 @@ func obligationCode(name string) verification.ReasonCode {
 	switch name {
 	case obligationInt64:
 		return verification.IntOverflow
+	case obligationShift:
+		return verification.ShiftNegative
 	case obligationNaN:
 		return verification.FloatNaNOrInf
 	}

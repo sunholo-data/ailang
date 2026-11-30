@@ -65,7 +65,7 @@ func encodeOptionAccess(name string, app *core.App) (string, bool, error) {
 	case listHeadOpt:
 		return fmt.Sprintf("(ite (= (seq.len %[1]s) 0) %[2]s %[3]s)", xs, none, some("(seq.nth "+xs+" 0)")), true, nil
 	case listNthOpt:
-		i := enc[1]
+		i := ailangIntToSMTInt(enc[1])
 		return fmt.Sprintf("(ite (or (< %[2]s 0) (>= %[2]s (seq.len %[1]s))) %[3]s %[4]s)", xs, i, none, some(fmt.Sprintf("(seq.nth %s %s)", xs, i))), true, nil
 	default: // listLastOpt
 		return fmt.Sprintf("(ite (= (seq.len %[1]s) 0) %[2]s %[3]s)", xs, none, some(fmt.Sprintf("(seq.nth %[1]s (- (seq.len %[1]s) 1))", xs))), true, nil

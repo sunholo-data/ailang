@@ -76,6 +76,7 @@ const ParamRenamePrefix = "$p_"
 
 // EncodeResult holds the generated SMT-LIB program for a function.
 type EncodeResult struct {
+	intEncoding intEncodingMode
 	// SMTLib is the complete SMT-LIB program text.
 	SMTLib string
 	// Declarations are the type/constant declarations.
@@ -111,6 +112,7 @@ type EncodeResult struct {
 
 // EncodeFunctionOpts holds optional parameters for cross-function call resolution.
 type EncodeFunctionOpts struct {
+	intEncoding    intEncodingMode
 	CoreTI         types.CoreTypeInfo
 	ImportedCoreTI map[string]types.CoreTypeInfo
 	ADTTypeParams  map[string][]string
@@ -178,6 +180,16 @@ func EncodeFunction(
 	adtTypes map[string][]ADTVariant,
 	opts ...EncodeFunctionOpts,
 ) (*EncodeResult, error) {
+	if len(opts) > 0 && opts[0].intEncoding == encodeBV64 {
+		var err error
+		returnSort, err = opts[0].intEncoding.scalarSort(returnSort)
+		if err != nil {
+			return nil, err
+		}
+		if err := checkBV64Datatypes(adtTypes, opts[0]); err != nil {
+			return nil, err
+		}
+	}
 	restoreADT := activateADTContext(adtTypes, opts)
 	defer restoreADT()
 	ctx := NewSMTContext()
@@ -186,7 +198,7 @@ func EncodeFunction(
 			return nil, err
 		}
 	}
-	result := &EncodeResult{}
+	result := &EncodeResult{intEncoding: currentIntEncoding()}
 
 	// Record every user-defined function name visible to this encoding so encodeApp
 	// can tell a real ADT constructor from a call to a user function that wasn't
@@ -542,11 +554,11 @@ func EncodeFunction(
 		}
 		pred, err := inlineContractHOFs(funcName, "req", contract.Expr, hofDepth, result)
 		if err != nil {
-			return nil, fmt.Errorf("cannot encode requires clause: %w", err)
+			return nil, contractClauseError{"requires", err}
 		}
 		encoded, err := withoutObligations(func() (string, error) { return EncodeExpr(pred) })
 		if err != nil {
-			return nil, fmt.Errorf("cannot encode requires clause: %w", err)
+			return nil, contractClauseError{"requires", err}
 		}
 		result.Assertions = append(result.Assertions, Assert(encoded))
 	}
@@ -606,7 +618,7 @@ func EncodeFunction(
 		}
 		pred, err := inlineContractHOFs(funcName, "ens", contract.Expr, hofDepth, result)
 		if err != nil {
-			return nil, fmt.Errorf("cannot encode ensures clause: %w", err)
+			return nil, contractClauseError{"ensures", err}
 		}
 		// In an ensures, `result` is the return value even when a parameter
 		// is named result (the checker types it so): its $p_ rename made
@@ -615,7 +627,7 @@ func EncodeFunction(
 		encoded, err := withoutObligations(func() (string, error) { return EncodeExpr(pred) })
 		restore()
 		if err != nil {
-			return nil, fmt.Errorf("cannot encode ensures clause: %w", err)
+			return nil, contractClauseError{"ensures", err}
 		}
 		ensuresExprs = append(ensuresExprs, encoded)
 	}

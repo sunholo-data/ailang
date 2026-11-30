@@ -26,6 +26,8 @@ const (
 	RequiresViolation ReasonCode = "requires_violation"
 	// IntOverflow: an int + - * may leave the int64 range (--int-model=int64).
 	IntOverflow ReasonCode = "int_overflow"
+	// ShiftNegative identifies a possible negative runtime shift count.
+	ShiftNegative ReasonCode = "shift_negative"
 	// FloatNaNOrInf: a float operation may produce NaN or ±Infinity.
 	FloatNaNOrInf ReasonCode = "float_nan_or_inf"
 	// BoundedInconclusive marks a sat found under bounded recursion unrolling:
@@ -77,6 +79,18 @@ func EncodedEvidenceFor(intModel string) Evidence {
 		overflow = "checked"
 	}
 	return Evidence{EvidenceSchema: "ailang.verification-evidence/v1", NumericModel: &NumericModel{FloatSort: "Real", IntSort: "Int", RuntimeEquivalence: "not_established", IntOverflow: overflow, FloatNaN: "operations_checked"}, RuntimeContracts: "not_measured"}
+}
+
+// MergeIntSort aggregates the sorts of encoded goals. Unencoded goals supply
+// an empty sort and do not affect the encoding reported for a module or package.
+func MergeIntSort(current, next string) string {
+	if current == "" {
+		return next
+	}
+	if next != "" && current != next {
+		return "mixed (Int, BitVec64)"
+	}
+	return current
 }
 
 // Summary is shared by all human proof summaries; it never upgrades absent data.
