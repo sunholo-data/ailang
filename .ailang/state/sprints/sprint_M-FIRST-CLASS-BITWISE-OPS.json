@@ -211,7 +211,7 @@
       "acceptance_criteria": [
         "TST-BITOP-10 asserts strict-VM perft(4) counts 197,281 and 43,238 before timing.",
         "TST-BITOP-09 passes on the integrated build; TST-BITOP-08 retains Int verdicts for coordToSq, fileOf and rankOf.",
-        "On the Studio, start-position strict-VM perft(4) is \u2264 1.0 s and adaptBuiltin is absent from the chess profile top 30; bank results in the perf snapshot."
+        "Interleaved base-vs-head A/B on the same host (\u2265 5 repeats each): start-position strict-VM perft(4) median speedup \u2265 1.4\u00d7 over `bin/ailang-base` (the design's 1.41 s \u2192 1.0 s target, expressed host-independently), and `adaptBuiltin` is absent from the head's chess profile top 30. Bank both binaries' numbers in the perf snapshot."
       ],
       "passes": null,
       "started": null,

@@ -8,15 +8,15 @@ Ship seven strict-VM bitwise opcodes and per-goal BV64 verification, then use ch
 
 ## Schedule and estimate
 
-Plan for **5 working days**, about **1,085 changed lines** including tests, benchmark and docs, and medium-high risk concentrated in goal/callee sort consistency and solver evidence. Budget is about 217 LOC/day for sizing. Keep implementation slices within a roughly 60–90-minute executor run where practical, with additional time reserved for corpus runs, Studio access and integration. The estimate includes roughly 25% contingency over the frozen design's itemized 840-line estimate. The seven-day velocity script saw only the design approval in this shallow checkout. Recent changelog work on strict-VM traps and verifier coverage confirms the relevant surfaces. Archived VM Quick Wins and chess plans completed their recorded work (5/5 and 6/6), with planned rates of 270 and 193 LOC/day. The SMT preflight sprint recorded 1,628 changed lines against 1,540 estimated, without actual days. These support sizing comparisons. The checkout provides no measured recent LOC/day or completion-time average. The planning host has no `make` or Go on PATH, so coverage and source-pin execution baselines are Phase 0 work on an executor host.
+Plan for **5 working days**, about **1,085 changed lines** including tests, benchmark and docs, and medium-high risk concentrated in goal/callee sort consistency and solver evidence. Budget is about 217 LOC/day for sizing. Keep implementation slices within a roughly 60–90-minute executor run where practical, with additional time reserved for corpus runs, base-vs-head timing reruns and integration. The estimate includes roughly 25% contingency over the frozen design's itemized 840-line estimate. The seven-day velocity script saw only the design approval in this shallow checkout. Recent changelog work on strict-VM traps and verifier coverage confirms the relevant surfaces. Archived VM Quick Wins and chess plans completed their recorded work (5/5 and 6/6), with planned rates of 270 and 193 LOC/day. The SMT preflight sprint recorded 1,628 changed lines against 1,540 estimated, without actual days. These support sizing comparisons. The checkout provides no measured recent LOC/day or completion-time average. The planning host has no `make` or Go on PATH, so coverage and source-pin execution baselines are Phase 0 work on an executor host.
 
 | Day | Work and exit evidence |
 | --- | --- |
 | 1 | Bank both Phase 0 baselines. Start VM lowering and verifier trigger work once both are available. |
 | 2 | Complete VM dispatch/OR and parity, and encode scalar BV64 terms and callee sorts in parallel. |
 | 3 | Complete H1 measurements on the VM track and BV64 obligations/evidence on the verifier track. Start the same-settings gap-map comparison. |
-| 4 | Close gap-map and callee-boundary checks. Integrate chess KPI and contracts. Run correctness checks before Studio timings. |
-| 5 | Finish perf evidence, limitations/probe/prompt/changelog, and focused validation. Reserve time for solver or Studio reruns. |
+| 4 | Close gap-map and callee-boundary checks. Integrate chess KPI and contracts. Run correctness checks before base-vs-head timings. |
+| 5 | Finish perf evidence, limitations/probe/prompt/changelog, and focused validation. Reserve time for solver or timing reruns. |
 
 ## Registry reuse
 
@@ -28,7 +28,7 @@ Every milestone records a `none` dependency decision in sprint JSON. This sprint
 
 Estimated changed lines including tests **0**. Dependencies **none**.
 
-Build the pinned source with `make build`. On the Studio, reproduce V8/V9 with strict bytecode: paired 5M-iteration arithmetic/bitwise loops, start-position perft at depths 4 and 5, Position 3 at depth 4, and start-position search at depths 3 and 4. Save timings, CPU profile top 30 for perft(4) and depth-4 search, and host/build metadata under `.ailang/state/perf/`. Preserve the exact probe inputs and measurement method for follow-up runs.
+Build the pinned source with `make build` and keep that binary as the **base** (`bin/ailang-base`) for every later timing. No particular host is needed: every timing gate is an interleaved base-vs-head A/B on the executor's own host in one run (≥ 5 repeats each, medians), so absolute seconds are recorded, never gated. On that host, reproduce V8/V9 with strict bytecode: paired 5M-iteration arithmetic/bitwise loops, start-position perft at depths 4 and 5, Position 3 at depth 4, and start-position search at depths 3 and 4. Save timings, CPU profile top 30 for perft(4) and depth-4 search, and host/build metadata under `.ailang/state/perf/`. Preserve the exact probe inputs and measurement method for follow-up runs.
 
 - Bank baseline timings, the opcost ratio and both top-30 profiles with source SHA, binary version, host and repeat settings.
 
@@ -91,7 +91,7 @@ Put sort/literal/operator dispatch in `internal/smt/bv64_terms.go`. Use one sort
 
 Estimated changed lines including tests **140**. Dependencies **P2_TERMS**.
 
-Add BV signed overflow predicates for body add/sub/mul/neg and signed nonnegative shift obligations, reusing the numeric obligation channel in `codegen_numeric_obligations.go` (extract companion `bv64_obligations.go` if needed). Check the target solver supports the V11 predicates. Emit `numeric_model.int_sort` per goal and add `shift_negative` to `internal/verification/evidence.go`. Run the same gap-map corpus and settings against the Phase 0 snapshot and record bitwise skip-to-decision and residual scalar-only counts in the Implementation Report. Complete the TST-BITOP-17 end-to-end check with the arithmetic-body control.
+Add BV signed overflow predicates for body add/sub/mul/neg and signed nonnegative shift obligations, reusing the numeric obligation channel in `codegen_numeric_obligations.go` (extract companion `bv64_obligations.go` if needed). Encode overflow portably, independent of the solver version: add/sub/neg by 65-bit sign extension (`(not (= (bvadd (sext1 a) (sext1 b)) (sext1 (bvadd a b))))`), and mul by 128-bit sign extension. The executor's Z3 may predate `bvsaddo`/`bvssubo`/`bvsmulo`/`bvnego` (the planning host has 4.8.12). On Z3 4.16.0 the 65-bit forms were proven equivalent to `bvsaddo`/`bvssubo`/`bvnego` (unsat in 0.01 s), and the 128-bit form equals `bvsmulo` for a constant multiplier (5 s). For variable × variable the general equivalence proof times out at 120 s, so a mul overflow obligation may hit the per-goal timeout. It must then be reported as `solver_timeout`, never as a pass. Add a unit test that runs both encodings where the solver has the built-ins and requires agreement. Emit `numeric_model.int_sort` per goal and add `shift_negative` to `internal/verification/evidence.go`. Run the same gap-map corpus and settings against the Phase 0 snapshot and record bitwise skip-to-decision and residual scalar-only counts in the Implementation Report. Complete the TST-BITOP-17 end-to-end check with the arithmetic-body control.
 
 - TST-BITOP-07 reports shift_negative as a violation under both integer models.
 - TST-BITOP-16 reports an int_overflow caveat by default and int64 violation at b = MIN; TST-BITOP-06 still verifies under b > 0.
@@ -105,7 +105,7 @@ Add `bench/vm_chess_perft/` as a strict-VM workload in `tools/bench_workloads.sh
 
 - TST-BITOP-10 asserts strict-VM perft(4) counts 197,281 and 43,238 before timing.
 - TST-BITOP-09 passes on the integrated build; TST-BITOP-08 retains Int verdicts for coordToSq, fileOf and rankOf.
-- On the Studio, start-position strict-VM perft(4) is ≤ 1.0 s and adaptBuiltin is absent from the chess profile top 30; bank results in the perf snapshot.
+- Interleaved base-vs-head A/B on the same host (≥ 5 repeats each): start-position strict-VM perft(4) median speedup ≥ 1.4× over `bin/ailang-base` (the design's 1.41 s → 1.0 s target, expressed host-independently), and `adaptBuiltin` is absent from the head's chess profile top 30. Bank both binaries' numbers in the perf snapshot.
 
 ### P3_DOCS · Phase 3 — Update limitation coverage and release notes
 
@@ -131,4 +131,4 @@ AILANG prompt version loaded: v0.16.20. The executor loads the active prompt fro
 
 - Run `make test-changed` against the implementation base, plus targeted Go tests for lowering, bytecode, VM, SMT and evidence. Run `make check-file-sizes check-changelog verify-stdlib verify-examples check-limitation-probes freeze-stdlib`. Use `ailang check` and `ailang test` on touched AILANG modules and the appropriate prompt checks for the prompt revision.
 - Use the named tests as the coverage target for every changed opcode, both retry paths, both numeric models and scalar-only skips. Publish test-ID-to-command mappings and the before/after evidence in the design's Implementation Report. Distinguish tested recursive bounds and observed solver verdicts for popcount.
-- Keep timing separate from correctness runs. Record Z3 version (the design validated 4.16.0; the planning host has 4.8.12), profiler settings, hardware and repetitions. Compare on the same Studio host. If a benchmark or corpus run fails, retain its diagnostics and rerun after fixing the cause before claiming the gate.
+- Keep timing separate from correctness runs. Record Z3 version (the design validated 4.16.0; the planning host has 4.8.12), profiler settings, hardware and repetitions. Compare base and head binaries on the same host in one interleaved run. If a benchmark or corpus run fails, retain its diagnostics and rerun after fixing the cause before claiming the gate.
