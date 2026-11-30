@@ -190,7 +190,7 @@ gate MUST then define unregistered-tag policy explicitly (recommendation: unregi
 **Components:**
 1. **Capability probe** (`internal/ai/ollama/capabilities.go`, new): `supportsVision(ctx, tag)` —
    GET `/api/tags` (existing `wire.Client.List`), match `bareModel(tag)` against `ListModelResponse.Name`,
-   check `Capabilities` for `"vision"`. Cached per `Client` keyed by `name+digest`; absent
+   check `Capabilities` for `"completion"` AND `"vision"` (an embedding tag can advertise vision — M0). Cached per `Client` keyed by `name+digest`; absent
    capabilities field or unknown tag → `false` (which the caller turns into the loud error, never
    a silent drop).
 2. **Shared degrade helper** (`internal/ai/media.go`): `ExtractLegacyInputMedia(provider string,
@@ -211,6 +211,16 @@ gate MUST then define unregistered-tag policy explicitly (recommendation: unregi
 ### Implementation Plan
 
 **M0: live probe + freeze** (~0.5 day)
+
+> **M0 partial result (attended, 2026-11-30, rig ollama 0.40.17, `GET /api/tags`):** the
+> `capabilities` field is present on every tag. `gemma4:e4b` → `[completion, vision, audio, tools,
+> thinking]`; text-only `qwen3:8b` → `[completion, tools, thinking]`; the fine-tuned
+> `gemma4-12b-ailang-p5c` → `[completion, tools, thinking]` (derived model LOST vision — a real
+> fail-loud case). **Design correction:** `embeddinggemma-2` → `[embedding, vision, audio]`, so
+> "has `vision`" alone is wrong: the probe must require **`completion` AND `vision`**, and an
+> embedding-only tag with `vision` gets `ModelNoVision` (add a capabilities_test fixture for it).
+> Still open for M0: `/api/generate` with `images` on `gemma4:e4b` (not run attended — it loads a
+> model on a shared rig).
 - [ ] Against the reporter's Ollama server (or the rig's, `ollama 0.33.1` measured 2026-08-28):
       GET `/api/tags` with `gemma4:e4b` and a known text-only tag pulled; record the exact
       `capabilities` values (expected: vision tag carries `"vision"`; confirm the version floor
