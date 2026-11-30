@@ -26,7 +26,7 @@ tests (210 tests): no existing test changed verdict.
 
 - a string that is entirely one hole (`"${x}"`, `"${r == "x"}"`, `"${"x"}"`);
 - nested interpolation (`"c: ${show("a${r}")}"`);
-- a `match` inside a hole;
+- a `match` or a block inside a hole;
 - a `--` inside a nested string.
 
 Because `fmt --write` is atomic, one such file blocked a whole batch.
