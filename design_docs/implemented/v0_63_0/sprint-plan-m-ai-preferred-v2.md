@@ -2,8 +2,8 @@
 
 ## Placement and Human-Decision Rules
 
-Stored in `design_docs/planned/v0_63_0/sprint-plan-m-ai-preferred-v2.md`.
-All design decisions (**D1=b, D2=a, D3=a**) were ratified by Mark on 2026-11-26 in `design_docs/planned/v0_63_0/m-ai-preferred-v2.md`. **There are no remaining open human-decision gates** (except the final push/release approval owned by the Coordinator).
+Stored in `design_docs/implemented/v0_63_0/sprint-plan-m-ai-preferred-v2.md`.
+All design decisions (**D1=b, D2=a, D3=a**) were ratified by Mark on 2026-11-26 in `design_docs/implemented/v0_63_0/m-ai-preferred-v2.md`. **There are no remaining open human-decision gates** (except the final push/release approval owned by the Coordinator).
 
 ## Summary
 Execute the 4 independent slices of `M-AI-PREFERRED-V2` in parallel isolated `share` workspaces to eliminate the #1 remaining `stretch` parse failure cluster (`PAR_MATCH_ARM_BLOCK` / `PAR_IF_BRANCH_BLOCK`), unify CLI + LSP quick-fixes with `TC_MATCH_002` typed-hole stubs, and add missing $O(n)$ `std/map` + `std/list` combinators.

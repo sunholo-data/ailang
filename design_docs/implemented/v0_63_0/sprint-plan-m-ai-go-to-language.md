@@ -2,7 +2,7 @@
 
 ## Placement and Human-Decision Rules
 
-Stored in `design_docs/planned/v0_63_0/sprint-plan-m-ai-go-to-language.md` alongside [`design_docs/planned/v0_63_0/m-ai-go-to-language.md`](m-ai-go-to-language.md).
+Stored in `design_docs/implemented/v0_63_0/sprint-plan-m-ai-go-to-language.md` alongside [`design_docs/implemented/v0_63_0/m-ai-go-to-language.md`](m-ai-go-to-language.md).
 
 **Open Human-Decision Gate (D1–D4):**
 Decisions **D1** (`deriving (Json)` naming & `Option`/ADT wire semantics), **D2** (`let`-bound `?` scope vs full sub-expression `?`), **D3** (`check --fix` auto-stamping `! {Effects}` + `string ++`), and **D4** (`ailang inspect` output schema & CLI group placement) in [`m-ai-go-to-language.md` § High-Impact Decisions](m-ai-go-to-language.md#high-impact-decisions-ratify-before-swarm) are currently **OPEN** awaiting Mark's ratification before spawning author workers.

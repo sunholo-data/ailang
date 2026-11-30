@@ -1,0 +1,7 @@
+-- limitation: Pipe `_` placeholder (`rc.1`)
+-- site: Pipe `_` placeholder (`rc.1`)
+-- cmd: check
+-- expect: TC_PIPE_001
+module docs/limitation_probes/pipe_placeholder
+func add(a: int, b: int) -> int ! {} = a + b
+export func f(x: int) -> int ! {} = x |> add(_, _)

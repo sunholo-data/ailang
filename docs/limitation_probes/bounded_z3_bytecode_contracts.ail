@@ -1,0 +1,6 @@
+-- limitation: Bounded Z3 verification
+-- site: Bounded Z3 recursion & verification scope
+-- cmd: run --bytecode --verify-contracts --entry main
+-- expect: CTR004
+module docs/limitation_probes/bounded_z3_bytecode_contracts
+export func main() -> int ! {} = 1

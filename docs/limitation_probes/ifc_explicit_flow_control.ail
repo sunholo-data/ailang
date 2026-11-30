@@ -1,0 +1,9 @@
+-- limitation: Explicit-flow IFC
+-- site: Explicit-flow IFC (`T<label>`, `Declassify`)
+-- cmd: check
+-- expect: information-flow violation
+-- Control for ifc_implicit_flow.ail: the explicit flow IS rejected, so the
+-- implicit probe passing means "implicit flows are untracked", not "labels are off".
+module docs/limitation_probes/ifc_explicit_flow_control
+pure func publish(s: string{not secret}) -> string = s
+export pure func leak(s: string<secret>) -> string = publish(s)

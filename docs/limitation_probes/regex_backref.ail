@@ -1,0 +1,8 @@
+-- limitation: Syntax & WASM budgets
+-- site: Syntax & stdlib constraints
+-- cmd: run --entry main
+-- expect: rejected
+module docs/limitation_probes/regex_backref
+import std/regex (compile)
+export func main() -> string ! {} =
+  match compile("(a)\\1") { Ok(_) => "accepted", Err(_) => "rejected" }

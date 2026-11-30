@@ -4,7 +4,7 @@
 **Target**: v0.61.x – v0.62.x
 **Priority**: P1. M1–M2 are P1; M3 is P0 for soundness once D1 is ruled.
 **Estimated**: M0 0.5d · M1 1.5d · M2 3–4d · M3 3–4d · M4 2–3d · M5 2d · M6 2d
-**Dependencies**: none to start. M2 absorbs [verify-hof-inline-behind-callee-sort-gate](../ailang-core-triage/verify-hof-inline-behind-callee-sort-gate.md). M3 absorbs [verify-call-site-precondition-not-checked](../ailang-core-triage/verify-call-site-precondition-not-checked.md). M4 absorbs [verify-int-width-mismatch-z3-int-vs-int64](../ailang-core-triage/verify-int-width-mismatch-z3-int-vs-int64.md).
+**Dependencies**: none to start. M2 absorbs [verify-hof-inline-behind-callee-sort-gate](../../implemented/v0_61_0/verify-hof-inline-behind-callee-sort-gate.md). M3 absorbs [verify-call-site-precondition-not-checked](../../implemented/v0_61_0/verify-call-site-precondition-not-checked.md). M4 absorbs [verify-int-width-mismatch-z3-int-vs-int64](../../implemented/v0_61_0/verify-int-width-mismatch-z3-int-vs-int64.md).
 
 **Quorum trigger:** #1 fired (design-freeze items D1–D3). Run `ailang design-quorum` before M3/M4 are planned. M0–M2 have no freeze items and may proceed.
 

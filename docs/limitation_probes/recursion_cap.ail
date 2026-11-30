@@ -1,0 +1,7 @@
+-- limitation: Non-tail recursion
+-- site: Non-tail recursion (~5 KB/frame) & depth cap
+-- cmd: run --entry main
+-- expect: RT_REC_003
+module docs/limitation_probes/recursion_cap
+pure func depth(n: int) -> int = if n == 0 then 0 else 1 + depth(n - 1)
+export func main() -> int ! {} = depth(20000)

@@ -2,7 +2,7 @@
   "sprint_id": "M-RUN-POLICY-WORKER-CACHE",
   "evaluation_round": 1,
   "timestamp": "2026-10-09T10:37:29.668970+00:00",
-  "design_doc": "design_docs/planned/ailang-core-triage/run-policy-worker-cache-dir.md",
+  "design_doc": "design_docs/implemented/v0_53_1/run-policy-worker-cache-dir.md",
   "sprint_plan": "design_docs/planned/v0_52_6/run-policy-worker-cache-dir-sprint-plan.md",
   "review_base": "9394761b",
   "review_head": "3c6a2517",

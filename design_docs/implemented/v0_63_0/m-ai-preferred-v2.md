@@ -5,7 +5,7 @@
 **Priority**: P1 (High — directly targets the top remaining measured failure clusters from `v0.62.0` evals)
 **Estimated**: 4 independent slices (A–D), designed for parallel `/swarm` execution with isolated `workspace:"share"` worktrees
 **Dependencies**:
-- `design_docs/planned/v0_62_0/m-ai-preferred-language.md` (shipped in `v0.62.0`: M1, M2, M3, M4, M5a)
+- `design_docs/implemented/v0_62_0/m-ai-preferred-language.md` (shipped in `v0.62.0`: M1, M2, M3, M4, M5a)
 - `M-AGENT-DIAGNOSTICS-ERGONOMICS` (`cf3140a33`)
 - `M-AILANG-LSP-FOR-AI` (`design_docs/implemented/v0_20_0/m-ailang-lsp-for-ai.md`)
 **Author**: Antigravity (attended session with Mark)

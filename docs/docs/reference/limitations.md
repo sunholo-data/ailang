@@ -8,7 +8,7 @@ reviewBy: 2027-05-26
 
 # AILANG Known Limitations
 
-**Live-verified at AILANG `v0.64.1` (`2026-11-26`); rows tagged `rc.1` track the `v0.64.2 / v1.0.0-rc.1` changes (`2026-11-27`).** Every entry below reflects measured compiler, verifier, or runtime behavior rather than historical speculation. See [Design Documents](/docs/design-docs) for implemented features and [Stability Promise](/docs/reference/stability) for tier guarantees.
+**Every row is measured, not remembered:** each one is backed by a probe program in [`docs/limitation_probes/`](https://github.com/sunholo-data/ailang/tree/dev/docs/limitation_probes) that CI re-runs on every change, so a limitation that gets fixed cannot stay listed here. Last full re-measure: `v1.0.0-rc.1`, `2026-11-30`. Every entry below reflects measured compiler, verifier, or runtime behavior rather than historical speculation. See [Design Documents](/docs/design-docs) for implemented features and [Stability Promise](/docs/reference/stability) for tier guarantees.
 
 ## Capability & Cliff Matrix
 
@@ -24,7 +24,6 @@ reviewBy: 2027-05-26
 | **No ad-hoc user typeclasses** | Built-in classes (`Num`, `Eq`, `Ord`, `Show`, `Fractional`) and `deriving (Eq, Json)` work; user `class`/`instance` definitions, explicit constraints (`Num a => ...`), and higher-kinded type params (`m[int]`, `PAR_TYPE_PARAM_APPLIED`) are unsupported. | Pass explicit record-of-functions dictionaries or use ADTs. |
 | **Type size & WASM checker budgets** | `check` rejects types >`65,536` nodes / `1,000` depth (`TC_TYPE_SIZE_001`) or excessive alias expansion work (`TC_TYPE_WORK_001`). Browser WASM adds a `2 s` wall-clock type-check budget (`ailangSetTypeCheckBudget` adjusts; CLI unaffected). | Extract helper functions or nominal ADTs for huge record/match chains; flatten nested matches. |
 | **Syntax & stdlib constraints** | Multi-statement `if`/`else` branches require `{ ... }`; `let x = expr?` works on `let` bindings along a `Result`/`Option` return spine (`PAR_TRY_LET_ONLY` elsewhere); no Y-combinator/infinite types (`TC004`); no typed quasiquotes or CSP channels; `std/regex` uses RE2 (no backreferences/lookaround); `std/json` integers outside int64 decode as `JNumber(float)`; `std/terminal` native keys are macOS/Linux only. | Wrap multi-statement `else` in `{ ... }`; use `"${expr}"` interpolation; keep >53-bit JSON IDs as strings. |
-| **WASM / REPL pipeline parity (`#2410`, `rc.1`)** | `ModuleRegistry.LoadModule` (browser playground, REPL) used to skip effect validation, match exhaustiveness and contract type-checking, so a `pure func` calling `println` or a non-exhaustive `match` loaded there while `ailang check` rejected it. In `v1.0.0-rc.1` it runs the same checks (`TC_MATCH_002`, effect-row validation, contracts, derived `Eq`). | On `v0.64.1` or older playgrounds, re-check snippets with `ailang check` before trusting them. |
 | **Z3 `requires` at unverified callers** | `ailang verify` checks a callee's `requires` at every call made by a function it verifies (one with an `ensures`), including calls in its helpers, and reports a break as `requires_violation`. A caller with no `ensures` (uncontracted, or `requires`-only) is skipped, so its calls are an unchecked boundary. | Give callers an `ensures`, or run `ailang run --verify-contracts` (evaluator only) to check the boundary at runtime. |
 | **Nominal record `Eq` (`rc.1`)** | `==` on a record type needs that type's own `deriving (Eq)`; an imported type with the same bare name no longer lends its `Eq` (`SOUND-1`), so a record holding a function field is rejected at check time (`No instance for Eq`) instead of crashing at runtime. | Add `deriving (Eq)` when every field supports `Eq`; compare the relevant fields otherwise. |
 | **Pipe `_` placeholder (`rc.1`)** | `x \|> f` still feeds a unary `f` and `5 \|> makeAdder(1)` still calls the curried result; `xs \|> filter(p, _)` puts the left side at one explicit `_` argument. Two or more `_` in one stage fail with `TC_PIPE_001`; `_?` stays a typed hole. | Wrap extra uses in a lambda: `xs \|> (\ys. zipWith(f, ys, ys))`. |
@@ -111,7 +110,7 @@ export pure func checkRegex() -> bool =
 
 ### 5. Callback Effect Contracts & Type Bounds
 
-- **Function-field annotations:** Storing an `! {IO, Env}` callback in a record typed `{f: int -> int ! {IO}}` still type-checks (closed upper-bound enforcement remains tracked in `#573`/`#1326`), though invoking annotated fields and `mapE` does charge effects. Use closed pure `T -> U ! {}` for pure callbacks (`std/list.map`).
+- **Function-field annotations:** Storing an `! {IO, Env}` callback in a record typed `{f: int -> int ! {IO}}` still type-checks (re-measured 2026-11-30; `#573` and `#1326` are closed and no open issue tracks the closed upper bound), though invoking annotated fields and `mapE` does charge effects. Use closed pure `T -> U ! {}` for pure callbacks (`std/list.map`).
 - **Rigid signature variables & recursive groups:** Explicit `[a]` / implicit lowercase type variables are rigid (`TC_RIGID_001`). Calls inside a recursive group are monomorphic (no polymorphic recursion).
 - **Named tests:** `test "..." { ... }` and `property "..." { ... }` bodies are checked pure (`TC_TEST_001`) and do not enforce callee contracts at runtime; verify effectful paths via an exported `main` with `ailang run --caps ... --verify-contracts`.
 
@@ -120,6 +119,8 @@ export pure func checkRegex() -> bool =
 - **Error/option spine propagation (`let x = expr?`):** Unwraps `Ok`/`Some` along a return spine and early-returns `Err`/`None` (see [Option vs Result](/docs/reference/option-vs-result)).
 - **Two engines only (`Go` emitter removed):** `compile --emit-go` was removed after `v0.60.5`; AILANG runs exclusively on the reference evaluator and `--bytecode` VM.
 - **Exhaustive pattern checks & nominal identity:** `TC_MATCH_002` checks pattern exhaustiveness, `TC_NOMINAL_001` enforces nominal ADT identity across modules, and `TC_CONSTRAINT_001` propagates class constraints across module boundaries.
+- **WASM / REPL pipeline parity (`#2410`, `rc.1`):** `ModuleRegistry.LoadModule` (browser playground, REPL) now runs effect validation, match exhaustiveness and contract type-checking like `ailang check`. Re-check older playground snippets with `ailang check`.
+- **Call-site `requires` in verified functions:** since `v0.61.0`, a call inside a function `verify` checks (one with an `ensures`) that may break its callee's `requires` is a `requires_violation`. Callers with no `ensures` are still unchecked (see the matrix).
 - **Per-instance numeric compilation (`#2378`):** Generic numeric functions with integer literals (`func inc(x) = x + 1`) compile both `int` and `float` variants (up to 4 literal-carrying type vars; `TC_NUMVAR_001` otherwise).
 
 ## Reporting New Limitations

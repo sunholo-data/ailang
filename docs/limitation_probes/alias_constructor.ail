@@ -1,0 +1,7 @@
+-- limitation: Constructors through a module alias
+-- site: Constructors through a module alias
+-- cmd: check
+-- expect: IMP010
+module docs/limitation_probes/alias_constructor
+import std/json as J
+export func nul() -> J.Json = J.JNull

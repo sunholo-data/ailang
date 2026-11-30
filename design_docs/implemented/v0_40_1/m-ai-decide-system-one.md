@@ -395,7 +395,7 @@ Triggers that fired: **#1** (D5 is a freeze item for Mark) and **#4** (Key Facts
 
 **Planned (checked for overlap — none is the same topic; best neural score 0.36):**
 - [design_docs/planned/20260918_refused_python_refused.md](design_docs/planned/20260918_refused_python_refused.md) (0.36) — a failure-analysis doc; a possible future *consumer* (sub-classifying refusals), not overlap
-- [design_docs/planned/m-codex-billing-lane-resolution.md](design_docs/planned/m-codex-billing-lane-resolution.md) (0.35)
+- [design_docs/archive/2026-11/m-codex-billing-lane-resolution.md](design_docs/archive/2026-11/m-codex-billing-lane-resolution.md) (0.35)
 - [design_docs/planned/m-astra-vision.md](design_docs/planned/m-astra-vision.md) (0.34)
 
 **Packages:**

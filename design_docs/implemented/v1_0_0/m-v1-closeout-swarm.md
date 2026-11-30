@@ -5,11 +5,11 @@
 **Priority**: P0 (Final engineering close-out before the 7-day soak and `v1.0.0-rc.1`)
 **Estimated**: 1 swarm wave (~4–6 agent-hours wall time across 3 parallel slices + integrator + verifier)
 **Dependencies**:
-- [ROADMAP.md](ROADMAP.md) (Steps 15–16, Close-out)
-- [m-v1-release-gates.md](m-v1-release-gates.md) (§3 Release candidates)
-- [m-v1-docs-for-1-0.md](m-v1-docs-for-1-0.md) (§D New documents, §M2–M3)
-- [m-v1-stdlib-surface-polish.md](m-v1-stdlib-surface-polish.md) (16 `@deprecated` aliases, `importhint.StdlibRenames`)
-- [m-v1-simplification-program.md](../m-v1-simplification-program.md) (Phase 5 = Bar `G5`)
+- [ROADMAP.md](../../planned/v1_0_0/ROADMAP.md) (Steps 15–16, Close-out)
+- [m-v1-release-gates.md](../../planned/v1_0_0/m-v1-release-gates.md) (§3 Release candidates)
+- [m-v1-docs-for-1-0.md](../../planned/v1_0_0/m-v1-docs-for-1-0.md) (§D New documents, §M2–M3)
+- [m-v1-stdlib-surface-polish.md](../../planned/v1_0_0/m-v1-stdlib-surface-polish.md) (16 `@deprecated` aliases, `importhint.StdlibRenames`)
+- [m-v1-simplification-program.md](../../planned/m-v1-simplification-program.md) (Phase 5 = Bar `G5`)
 - [v1-mission-dashboard.md](../../v1-mission-dashboard.md) (Bar v3: `N = 1` open gate item = `G5`)
 **Baseline Commit**: `cc58e9a8a` (`v0.63.0`, branch `release-v063`)
 **Created**: 2026-11-26

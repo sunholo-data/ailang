@@ -7,7 +7,7 @@ reviewBy: 2027-05-26
 
 > **Canonical page:** [docs/docs/reference/limitations.md](docs/docs/reference/limitations.md) ([ailang.sunholo.com/docs/reference/limitations](https://ailang.sunholo.com/docs/reference/limitations)) carries full workaround snippets and diagnostic codes.
 
-**Live-verified at AILANG `v0.64.1` (`2026-11-26`); `rc.1` rows track `v0.64.2 / v1.0.0-rc.1` (`2026-11-27`).**
+**Every row is measured, not remembered:** each one is backed by a probe in [`docs/limitation_probes/`](limitation_probes/) that CI re-runs (`make check-limitation-probes`), or by a reasoned line in its `UNPROBED.txt`. A fix that lifts a limitation turns the gate red until this page and the site page say so. Last full re-measure: `v1.0.0-rc.1`, `2026-11-30`.
 
 ## Capability & Cliff Matrix
 
@@ -22,7 +22,6 @@ reviewBy: 2027-05-26
 | **Constructors through a module alias** | `import M as C` binds `C.f` and `C.T`, but `C.Red` is `IMP010` for every module. | Import constructors by name: `import M (Color, Red)`. |
 | **No ad-hoc user typeclasses** | Built-in `Num`/`Eq`/`Ord`/`Show`/`Fractional` + `deriving (Eq, Json)` only; no user `class`/`instance` or higher-kinded types. | Pass explicit record dictionaries or use ADTs. |
 | **Syntax & WASM budgets** | Multi-statement `else` requires `{ ... }`; `expr?` is `let`-spine only (`PAR_TRY_LET_ONLY`); RE2 regex has no backreferences; WASM has a `2 s` type-check wall-clock budget. | Wrap multi-statement branches in `{ ... }`; flatten nested matches; raise `ailangSetTypeCheckBudget` in WASM hosts. |
-| **WASM / REPL parity `#2410` (`rc.1`)** | `ModuleRegistry.LoadModule` used to skip effect, exhaustiveness (`TC_MATCH_002`) and contract checks; `v1.0.0-rc.1` matches the CLI. | Re-check older playground snippets with `ailang check`. |
 | **Z3 `requires` at unverified callers** | `verify` checks a callee's `requires` at every call made by a function it verifies (one with an `ensures`), helpers included (`requires_violation`). A caller with no `ensures` (uncontracted, or `requires`-only) is skipped, so its calls are unchecked. | Give callers an `ensures`, or run `--verify-contracts`. |
 | **Nominal record `Eq` (`rc.1`)** | `==` on a record needs its own `deriving (Eq)`; imported same-named types no longer lend one. | Add `deriving (Eq)` when all fields support it. |
 | **Pipe `_` placeholder (`rc.1`)** | `xs \|> filter(p, _)` takes one `_` per stage (`TC_PIPE_001` for more); `5 \|> makeAdder(1)` still works. | Use a lambda for multi-use. |

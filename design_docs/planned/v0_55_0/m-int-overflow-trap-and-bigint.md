@@ -74,7 +74,7 @@ ensures { result > x } {
 
 The evidence schema is honest about the gap (`not_established`), but `verified` is the word a model
 or a reviewer reads. The 2026-09-28 triage row
-[verify-int-width-mismatch-z3-int-vs-int64](../ailang-core-triage/verify-int-width-mismatch-z3-int-vs-int64.md)
+[verify-int-width-mismatch-z3-int-vs-int64](../../implemented/v0_61_0/verify-int-width-mismatch-z3-int-vs-int64.md)
 asked for a design doc to choose a verifier-side fix (docs note, BitVec-64 encoding, or overflow
 lint). None was written. **This doc answers that question from the runtime side instead.** If
 `+ - * neg abs` trap rather than wrap, every execution that returns a value returns the ℤ value. A
@@ -437,7 +437,7 @@ export pure func pow(b: BigInt, e: int) -> BigInt
 ## Related Documents
 
 - [m-int-div-zero-error](../../implemented/v0_52_0/m-int-div-zero-error.md) (v0.52.0): the precedent (shared helper, route table, RT001)
-- [verify-int-width-mismatch-z3-int-vs-int64](../ailang-core-triage/verify-int-width-mismatch-z3-int-vs-int64.md) (triage, 0.47): this doc answers it from the runtime side. **Distinct**: the triage weighed only verifier-side remedies
+- [verify-int-width-mismatch-z3-int-vs-int64](../../implemented/v0_61_0/verify-int-width-mismatch-z3-int-vs-int64.md) (triage, 0.47): this doc answers it from the runtime side. **Distinct**: the triage weighed only verifier-side remedies
 - [int-div-zero-go-panic](../ailang-core-triage/int-div-zero-go-panic.md) (triage, 0.42): the predecessor row of the precedent
 - [m-runtime-contract-parity](../m-runtime-contract-parity.md): its ledger lists "Z3 `Int` vs runtime `int64` overflow" as the one expected divergence; this doc removes it for `+ - * neg abs`
 - [m-smt-well-sorted-preflight](../m-smt-well-sorted-preflight.md): owns bit-op sorts and division semantics

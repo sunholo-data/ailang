@@ -79,7 +79,7 @@ Files modified:
 - `internal/config/paths.go` (environment documentation metadata)
 - `docs/docs/reference/env-vars.md`
 - `docs/docs/guides/agent-tool-policy.md`
-- `design_docs/planned/ailang-core-triage/run-policy-worker-cache-dir.md`
+- `design_docs/implemented/v0_53_1/run-policy-worker-cache-dir.md`
 - `design_docs/implemented/v0_54_6/run-policy-worker-cache-dir-sprint-plan.md`
 - `.ailang/state/sprints/sprint_M-RUN-POLICY-WORKER-CACHE.json`
 

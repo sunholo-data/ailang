@@ -1,6 +1,6 @@
 # Codex Provider/Billing Lane Resolution
 
-> **SUPERSEDED (2026-10-08)** by [m-codex-subscription-lane.md](v0_52_6/m-codex-subscription-lane.md).
+> **SUPERSEDED (2026-10-08)** by [m-codex-subscription-lane.md](../../planned/v0_52_6/m-codex-subscription-lane.md).
 > Maintainer ruling on issue #903 (option 3, both): `codex*` fails loud **now**
 > (pointing at `chatgpt/`, which gets an HTTP deadline per #1259), and a `codex:`
 > AI-effect provider driving `codex exec --json` **replaces** the `chatgpt/`
@@ -109,8 +109,8 @@ Search the repo, eval harness configs, and mission-control role env values for A
 
 ## Related Documents
 
-- [m-model-registry-single-source.md](../implemented/v0_35_0/m-model-registry-single-source.md) — models come from the registry, defaults removed; this ruling removes the last executor-vocabulary prefix from the guesser.
-- [m-exec-expand-codex-opencode.md](../implemented/v0_15_0/m-exec-expand-codex-opencode.md) — codex executor lane; `auth_bootstrap.go` / commit 7b444096 is the auth-materialization pattern.
+- [m-model-registry-single-source.md](../../implemented/v0_35_0/m-model-registry-single-source.md) — models come from the registry, defaults removed; this ruling removes the last executor-vocabulary prefix from the guesser.
+- [m-exec-expand-codex-opencode.md](../../implemented/v0_15_0/m-exec-expand-codex-opencode.md) — codex executor lane; `auth_bootstrap.go` / commit 7b444096 is the auth-materialization pattern.
 - CLAUDE.md §2 (no silent fallbacks) — the principle this ruling applies.
 - Issue #903 — source report.
 

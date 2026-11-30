@@ -6,7 +6,7 @@ Refs #903 (see also #1259)
 **Target**: v0.52.6 (Phase 1) · v0.53.0 (Phase 2)
 **Priority**: P1 (High) — silent billing exposure on a model-name prefix
 **Estimated**: Phase 1: 1 day · Phase 2: 4 days (2× the naive 2.5-day estimate, house convention)
-**Dependencies**: None blocking. Phase 1's client deadline is aligned with open #1259 (the umbrella for AI-effect HTTP deadlines); #1259's `ctx.AI.Timeout`/`--ai-timeout` will absorb the constant when it lands. Supersedes `design_docs/planned/m-codex-billing-lane-resolution.md` (planned v0.39.0, never implemented — see Verification Log V2).
+**Dependencies**: None blocking. Phase 1's client deadline is aligned with open #1259 (the umbrella for AI-effect HTTP deadlines); #1259's `ctx.AI.Timeout`/`--ai-timeout` will absorb the constant when it lands. Supersedes `design_docs/archive/2026-11/m-codex-billing-lane-resolution.md` (planned v0.39.0, never implemented — see Verification Log V2).
 **Issues**: [#903](https://github.com/sunholo-data/ailang/issues/903) (P1, area:ai). Ruling: maintainer comment 2026-10-08, **option 3, both** — (1) now: `codex*` stops silently resolving to the metered OpenAI lane, fails loudly pointing at `chatgpt/`, and the `chatgpt/` client gets an HTTP deadline (see #1259); (2) long term: a `codex:` AI-effect provider driving `codex exec --json`, replacing the direct-backend `chatgpt/` client (commit `07492bb2c`), which calls `chatgpt.com/backend-api/codex` with the codex login token — a route the issue's research marks **NOT SANCTIONED**. All premises below were verified by code reads at `c3bfb1c0` (shallow checkout; the `07492bb2c` citation is the ruling's, not re-derived here — see Verification Log).
 
 ## Axiom Compliance
@@ -43,7 +43,7 @@ Three coupled defects, one root cause: **the AI effect has no honest ChatGPT-sub
 2. **The interim subscription lane has no deadline.** `chatgpt.NewClient` uses a bare `&http.Client{}` (`internal/ai/chatgpt/client.go:52`, V4) — `Timeout 0`, the exact defect class of open #1259 (std/ai HTTP calls unbounded; V5). Every other oracle in the runtime is bounded.
 3. **The interim subscription lane is the unsanctioned route.** The `chatgpt/` provider (commit `07492bb2c`) reads `~/.codex/auth.json` and calls `https://chatgpt.com/backend-api/codex` directly (V6), mimicking the Codex CLI request shape. The issue's research (verified 2026-08-16 against OpenAI's docs) marks third-party direct-backend use **NOT SANCTIONED**: no third-party client-ID allocation exists for ChatGPT-plan access, and it breaks whenever the backend's auth check changes. The sanctioned route for ChatGPT-plan auth is **driving the Codex CLI** (`codex exec --json`), which the executor lane already does.
 
-Plus a bookkeeping defect: `design_docs/planned/m-codex-billing-lane-resolution.md` (planned v0.39.0) ruled "fail loud, forever — never build an AI-effect codex provider" (its Non-Goals explicitly reject the `codex exec` provider). The 2026-10-08 maintainer ruling supersedes it: fail loud **now**, and build the sanctioned provider **next**. That doc was never implemented (V2), so nothing on disk follows it.
+Plus a bookkeeping defect: `design_docs/archive/2026-11/m-codex-billing-lane-resolution.md` (planned v0.39.0) ruled "fail loud, forever — never build an AI-effect codex provider" (its Non-Goals explicitly reject the `codex exec` provider). The 2026-10-08 maintainer ruling supersedes it: fail loud **now**, and build the sanctioned provider **next**. That doc was never implemented (V2), so nothing on disk follows it.
 
 **Impact:** anyone writing `codex:gpt-6.1-sol` in a model field today (billing integrity); motoko agents and `.ail` programs that need the subscription lane (currently routed through the unsanctioned backend); the fleet's billing guard, which cannot audit the direct-backend route it never sanctioned.
 
@@ -219,7 +219,7 @@ Not a parser/typechecker change. The shared machinery touched is **`GuessProvide
 - `internal/modelreg/models.yml` — the motoko row migration, ~6 LOC
 - `cmd/ailang/ai_handlers.go`, `internal/eval_harness/ai_provider.go` — constructor wiring, ~10 LOC
 - `internal/executor/codex/README.md`, `docs/docs/guides/ai-routing.md`, `docs/docs/guides/mission-model-fleet.md`, `changelogs/` — docs, ~60 LOC
-- `design_docs/planned/m-codex-billing-lane-resolution.md` — supersession banner (Phase 1)
+- `design_docs/archive/2026-11/m-codex-billing-lane-resolution.md` — supersession banner (Phase 1)
 
 ## Examples
 
@@ -332,7 +332,7 @@ provider_executor lane for tool-using agents, or Generate for single-turn work.
 - M-MODEL-REGISTRY-SINGLE-SOURCE (implemented v0.35.0) — explicit `provider:` rows bypass guessing; carried forward here
 
 **Planned (check for overlap):**
-- `design_docs/planned/m-codex-billing-lane-resolution.md` — **superseded by this doc** (banner added in Phase 1); its fail-loud analysis (D1–D3, D5) is carried forward, its "never build the provider" ruling (D4) is reversed by the maintainer ruling of 2026-10-08
+- `design_docs/archive/2026-11/m-codex-billing-lane-resolution.md` — **superseded by this doc** (banner added in Phase 1); its fail-loud analysis (D1–D3, D5) is carried forward, its "never build the provider" ruling (D4) is reversed by the maintainer ruling of 2026-10-08
 - `design_docs/implemented/v0_35_2/m-codex-quota-observation.md` — the quota instrument this design feeds (a codex run refreshes the provider observation); no overlap, complementary
 - `design_docs/planned/ailang-core-triage/test-executor-module-env-miswiring.md` — cites #1259; the deadline mechanism this doc defers to
 
@@ -351,7 +351,7 @@ All rows verified by code reads / greps in this checkout (`c3bfb1c0`, shallow de
 | # | Claim | Evidence |
 |---|-------|----------|
 | V1 | `GuessProvider` maps the `codex` prefix to `ProviderOpenAI` | Read `internal/ai/config.go:86–93`: the `gpt`/`o1`/`o3`/`codex` case returns `ProviderOpenAI` |
-| V2 | The stale doc is planned, never implemented | `design_docs/planned/m-codex-billing-lane-resolution.md` status "Planned", target v0.39.0; `grep -rn "m-codex-billing-lane-resolution" changelogs/ design_docs/README.md` → no hits (nothing shipped or moved); its D1 (remove the arm) is not at HEAD (V1) |
+| V2 | The stale doc is planned, never implemented | `design_docs/archive/2026-11/m-codex-billing-lane-resolution.md` status "Planned", target v0.39.0; `grep -rn "m-codex-billing-lane-resolution" changelogs/ design_docs/README.md` → no hits (nothing shipped or moved); its D1 (remove the arm) is not at HEAD (V1) |
 | V3 | A test pins the defect | Read `internal/ai/provider_test.go:113–125`: `TestGuessProvider` row `{"codex-max", ProviderOpenAI}` |
 | V4 | The chatgpt client has no timeout | Read `internal/ai/chatgpt/client.go` `NewClient`: `httpClient: &http.Client{}` (no `Timeout`) |
 | V5 | #1259 is open and its proposal is unimplemented for std/ai | GitHub API: state `open`; body cites `internal/ai/httpjson.go:71` and `internal/ai/openrouter/client.go:124` falling back to `http.DefaultClient`; `grep -rn "ai-timeout\|AI.Timeout\|AITimeout" internal/ cmd/` → only the messaging embedder's OpenAI timeout, nothing in `internal/ai` |

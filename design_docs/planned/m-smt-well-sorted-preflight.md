@@ -724,7 +724,7 @@ Error: execution failed: contract violation: ensures failed … (result >= 0)
 
 The `Scope:` banner says "int=Int; runtime equivalence not_established (not an IEEE/machine-arithmetic proof)". That
 disclaims *width* (int64 wrap, which is
-`ailang-core-triage/verify-int-width-mismatch-z3-int-vs-int64.md`) and IEEE floats. It does not disclaim a different
+`implemented/v0_61_0/verify-int-width-mismatch-z3-int-vs-int64.md`) and IEEE floats. It does not disclaim a different
 division operator: AILANG's `/` truncates over unbounded integers too. This is a wrong operator, not a model limit.
 
 **S2: A contract-as-spec callee collapses every call site into one constant.**
@@ -763,10 +763,10 @@ The target encodings were checked directly in Z3:
 | Doc | Relationship |
 |-----|-------------|
 | `ailang-core-triage/smt-encode-dt-builtins.md` | **Not subsumed.** It adds *encodings* for `_dt_*` builtins. This doc guarantees that a builtin *without* an encoding becomes a named SKIP, including inside callee bodies (B1). Both are needed; they do not conflict |
-| `ailang-core-triage/verify-hof-inline-behind-callee-sort-gate.md` (#1375, #215) | **Partially subsumed.** Its "#215 masked" half has two mechanisms. The hard-coded `(Seq Int)`/`Int` element sort in `hof_inline.go:331-347` is RC1, and a wrong element sort is a sort error the M3 pre-flight catches (SKIP, never ERROR). Its accessor-shadowing `let` hygiene is **not** covered here. `let` names are still emitted under their source names (`codegen_control.go:21`); ef7bdc8e0's `codegen_scope.go` only stops a `$p_` rename from capturing a let. Shadowing produces well-sorted but wrongly-bound SMT, so it stays with that doc. The #1375 decision (exempt inlinable HOFs from the gate) stays with that doc, and M3 is the safety net that makes doing it safe |
+| `implemented/v0_61_0/verify-hof-inline-behind-callee-sort-gate.md` (#1375, #215) | **Partially subsumed.** Its "#215 masked" half has two mechanisms. The hard-coded `(Seq Int)`/`Int` element sort in `hof_inline.go:331-347` is RC1, and a wrong element sort is a sort error the M3 pre-flight catches (SKIP, never ERROR). Its accessor-shadowing `let` hygiene is **not** covered here. `let` names are still emitted under their source names (`codegen_control.go:21`); ef7bdc8e0's `codegen_scope.go` only stops a `$p_` rename from capturing a let. Shadowing produces well-sorted but wrongly-bound SMT, so it stays with that doc. The #1375 decision (exempt inlinable HOFs from the gate) stays with that doc, and M3 is the safety net that makes doing it safe |
 | `ailang-core-triage/verify-ensures-verified-without-encodable-refutation.md` | **Not subsumed; adjacent.** That is proof-vs-refutation asymmetry when `ensures` calls a user function. S2 here is a different false proof (call-site collapse). Both live in `callee_resolver.go`/`codegen_xmod_contract.go`, so the M0 S2 fix should be reviewed against that doc's option (a) "uninterpreted function + conjoined callee contract". M0 adopts that shape |
-| `ailang-core-triage/verify-call-site-precondition-not-checked.md` | **Not subsumed; shares S2's root.** Both stem from the missing call-site argument tracking ("deferred to M4", `callee_resolver.go:129`). The current M0 packet carries actual-call arguments and guards postcondition facts; discharging `requires` as an obligation remains that doc's decision |
-| `ailang-core-triage/verify-int-width-mismatch-z3-int-vs-int64.md` | **Not subsumed.** That doc is about width/overflow. S1 is the *division operator*, which is wrong even over unbounded ℤ. If that doc chooses BitVec 64, S1's `bvsdiv`/`bvsrem` are truncating by definition, so the two fixes agree |
+| `implemented/v0_61_0/verify-call-site-precondition-not-checked.md` | **Not subsumed; shares S2's root.** Both stem from the missing call-site argument tracking ("deferred to M4", `callee_resolver.go:129`). The current M0 packet carries actual-call arguments and guards postcondition facts; discharging `requires` as an obligation remains that doc's decision |
+| `implemented/v0_61_0/verify-int-width-mismatch-z3-int-vs-int64.md` | **Not subsumed.** That doc is about width/overflow. S1 is the *division operator*, which is wrong even over unbounded ℤ. If that doc chooses BitVec 64, S1's `bvsdiv`/`bvsrem` are truncating by definition, so the two fixes agree |
 | `v1_1_0/m-contract-verification-coverage.md` (skipped vs not_applicable) | **Not subsumed; must compose.** That doc splits the *skip counter* by cause and is parked under D-29/D-30. M3 adds a new skip cause, `encoder_gap`, so that it stays separable from `unsupported_encoding` in any future split, and it does **not** change `isVerifiedSuccess` (`internal/observatory/cost_per_verified_success.go`). See Design Freeze F2 |
 | `v0_38_0/m-smt-string-casefold-charfold.md` | **Not subsumed.** It adds `toUpper`/`toLower`/`foldChars` encodings. This doc makes the existing string-ordering encodings reachable (A1). No overlap in files beyond `types.go` tables |
 | `implemented/v0_54_18/m-smt-parametric-adt-declarations.md` | **#1959's primary symptom is done there.** This doc generalises its point fix (B4) into the M2 resolver and M3 pre-flight, and pins the #1959 package repro as a regression fixture |
@@ -1077,10 +1077,10 @@ M0 1d → M1 1d → M2 1.5d → M3 2d → M4 0.5d. That is about 6 days. M0 is i
 
 - `design_docs/implemented/v0_30_0/m-smt-callee-sort-gate.md`: the gate and the leak-site guard this doc generalises
 - `design_docs/implemented/v0_54_18/m-smt-parametric-adt-declarations.md`: #1959's point fix
-- `design_docs/planned/ailang-core-triage/verify-hof-inline-behind-callee-sort-gate.md`
+- `design_docs/implemented/v0_61_0/verify-hof-inline-behind-callee-sort-gate.md`
 - `design_docs/planned/ailang-core-triage/verify-ensures-verified-without-encodable-refutation.md`
-- `design_docs/planned/ailang-core-triage/verify-call-site-precondition-not-checked.md`
-- `design_docs/planned/ailang-core-triage/verify-int-width-mismatch-z3-int-vs-int64.md`
+- `design_docs/implemented/v0_61_0/verify-call-site-precondition-not-checked.md`
+- `design_docs/implemented/v0_61_0/verify-int-width-mismatch-z3-int-vs-int64.md`
 - `design_docs/planned/ailang-core-triage/smt-encode-dt-builtins.md`
 - `design_docs/planned/v1_1_0/m-contract-verification-coverage.md`
 - `design_docs/planned/v0_38_0/m-smt-string-casefold-charfold.md`

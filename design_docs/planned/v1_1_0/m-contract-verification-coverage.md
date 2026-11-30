@@ -1005,7 +1005,7 @@ wording, skew fixtures and unavailable state are release criteria.
 ### Related work
 
 - [Checked WAV writer and release handoff](../../implemented/v0_54_18/m-std-audio-wav-write-checked.md).
-- [Callee requires obligations](../ailang-core-triage/verify-call-site-precondition-not-checked.md)
+- [Callee requires obligations](../../implemented/v0_61_0/verify-call-site-precondition-not-checked.md)
   and [proof/refutation symmetry](../ailang-core-triage/verify-ensures-verified-without-encodable-refutation.md):
   separate semantic issues, not resolved by reporting.
 - [Bounded counterexample design](../implemented/v0_57_5/m-verify-bounded-unrolling-false-counterexample.md):

@@ -5,7 +5,7 @@
 .PHONY: docs docs-install docs-serve docs-build docs-preview docs-clean docs-restart
 .PHONY: sync-prompts sync-versions generate-llms-txt docs-env
 .PHONY: doctor doc
-.PHONY: check-doc-review test-check-doc-review docs-review-overdue check-doc-samples test-check-doc-samples
+.PHONY: check-doc-review test-check-doc-review docs-review-overdue check-doc-samples test-check-doc-samples check-limitation-probes test-check-limitation-probes check-planned-status test-check-planned-status
 
 # Documentation generation
 docs: sync-prompts sync-versions generate-llms-txt docs-env ## Generate all documentation
@@ -119,3 +119,34 @@ check-doc-samples: ## Every AILANG block in the docs passes `ailang check` or is
 
 test-check-doc-samples: ## Run the doc-sample gate's own control tests against this commit's binary
 	@DOCSAMPLES_AILANG="$(DOC_SAMPLES_BIN)" go test -count=1 ./tools/docsamples/
+
+# Limitation probes: every row in docs/LIMITATIONS.md and docs/docs/reference/limitations.md
+# is backed by a probe in docs/limitation_probes/ that must still REPRODUCE the limitation,
+# or by a reasoned line in docs/limitation_probes/UNPROBED.txt. When a fix lifts a
+# limitation, this goes red until both pages (and the probe) are updated. Verify probes
+# need z3. Like the doc-sample gate, it runs the binary built from this checkout.
+LIMITATION_PROBES_AILANG ?=
+LIMITATION_PROBES_ARGS ?=
+ifeq ($(strip $(LIMITATION_PROBES_AILANG)),)
+check-limitation-probes: build
+LIMITATION_PROBES_BIN = $(CURDIR)/$(BUILD_DIR)/$(BINARY)
+else
+LIMITATION_PROBES_BIN = $(abspath $(LIMITATION_PROBES_AILANG))
+endif
+
+check-limitation-probes: ## Every documented limitation still reproduces (probe) or is listed unprobed with a reason (CI gate)
+	@/bin/bash scripts/check_limitation_probes.sh --ailang "$(LIMITATION_PROBES_BIN)" $(LIMITATION_PROBES_ARGS)
+
+test-check-limitation-probes: ## Run the limitation-probe gate's own self-test (bash 3.2, fake ailang)
+	@/bin/bash scripts/test_check_limitation_probes.sh
+	@/bin/bash -n scripts/check_limitation_probes.sh
+
+# Planned-status: a design doc whose header says Implemented / RESOLVED / SUPERSEDED must
+# not sit in design_docs/planned/ (the public roadmap is generated from that directory).
+PLANNED_STATUS_ARGS ?=
+check-planned-status: ## No finished (Implemented/RESOLVED/SUPERSEDED) design doc left in design_docs/planned/ (CI gate)
+	@/bin/bash scripts/check_planned_status.sh $(PLANNED_STATUS_ARGS)
+
+test-check-planned-status: ## Run the planned-status gate's own self-test (bash 3.2)
+	@/bin/bash scripts/test_check_planned_status.sh
+	@/bin/bash -n scripts/check_planned_status.sh

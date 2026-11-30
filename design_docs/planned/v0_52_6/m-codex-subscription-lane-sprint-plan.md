@@ -56,7 +56,7 @@ Every milestone records action `none` for registry packages, with existing Go co
 
 **Dependencies:** M1
 **Duration:** 1 day(s).
-**Files to create/update:** `internal/ai/chatgpt/client.go`, `internal/ai/chatgpt/client_test.go`, `internal/executor/codex/README.md`, `design_docs/planned/m-codex-billing-lane-resolution.md`, a changelog fragment `changelogs/unreleased/YYYY-MM-DD-codex-fail-loud-and-chatgpt-timeout.md` (never `changelogs/v0.32-current.md`).
+**Files to create/update:** `internal/ai/chatgpt/client.go`, `internal/ai/chatgpt/client_test.go`, `internal/executor/codex/README.md`, `design_docs/archive/2026-11/m-codex-billing-lane-resolution.md`, a changelog fragment `changelogs/unreleased/YYYY-MM-DD-codex-fail-loud-and-chatgpt-timeout.md` (never `changelogs/v0.32-current.md`).
 
 **Acceptance criteria:**
 

@@ -3,8 +3,8 @@
   "created": "2026-11-26T19:30:00Z",
   "estimated_duration_days": 1,
   "correlation_id": "sprint_M-DOCS-VISUAL-NAVIGATION-OVERHAUL_20261126",
-  "design_doc": "design_docs/planned/v1_0_0/m-docs-visual-navigation-overhaul.md",
-  "markdown_plan": "design_docs/planned/v1_0_0/sprint-plan-m-docs-visual-navigation-overhaul.md",
+  "design_doc": "design_docs/implemented/v1_0_0/m-docs-visual-navigation-overhaul.md",
+  "markdown_plan": "design_docs/implemented/v1_0_0/sprint-plan-m-docs-visual-navigation-overhaul.md",
   "features": [
     {
       "id": "M1",

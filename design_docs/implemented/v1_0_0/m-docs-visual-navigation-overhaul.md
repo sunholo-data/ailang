@@ -6,9 +6,9 @@
 **Estimated**: 1 swarm wave (~5–7 agent-hours wall time across 5 parallel content/visual slices + 1 IA/`llms.txt` integrator + 1 independent verifier)
 **Planner-Lane**: `codex-ok` (scoped to `docs/`, `README.md`, `llms.txt`, `tools/generate-llms-txt.sh`, `scripts/check_llms_txt.sh`; zero `internal/` or `cmd/` code edits)
 **Dependencies**:
-- [m-v1-docs-for-1-0.md](m-v1-docs-for-1-0.md) (doc-sample gate, 1.0 promise pages, M4 fleet-runbook classification)
+- [m-v1-docs-for-1-0.md](../../planned/v1_0_0/m-v1-docs-for-1-0.md) (doc-sample gate, 1.0 promise pages, M4 fleet-runbook classification)
 - [m-v1-closeout-swarm.md](m-v1-closeout-swarm.md) (shipped `v0.64.0` close-out: 16 deprecated aliases removed, initial 1.0 sync)
-- [m-docs-mdx-autolink-fix.md](../v0_64_2/m-docs-mdx-autolink-fix.md) (MDX compilation hazard rules: no `<https://...>` autolinks or unescaped `{...}` in prose)
+- [m-docs-mdx-autolink-fix.md](../../planned/v0_64_2/m-docs-mdx-autolink-fix.md) (MDX compilation hazard rules: no `<https://...>` autolinks or unescaped `{...}` in prose)
 - [docs-mission.md](../../docs-mission.md) (Clauses 1–7, especially Clause 5 concision & nav-shrink invariants)
 **Baseline Commit**: `988772ad` (`origin/dev`, post-`v0.64.1` + `#2474` + `#2476`)
 **Created**: 2026-11-26
@@ -368,7 +368,7 @@ All **5 author slices** execute in **parallel** in isolated working copies (`wor
 
 ## Related Documents
 
-- [m-v1-docs-for-1-0.md](m-v1-docs-for-1-0.md) — 1.0 docs truthfulness baseline, `check-doc-samples` spec, and M4 Internal/Experimental classification
+- [m-v1-docs-for-1-0.md](../../planned/v1_0_0/m-v1-docs-for-1-0.md) — 1.0 docs truthfulness baseline, `check-doc-samples` spec, and M4 Internal/Experimental classification
 - [m-v1-closeout-swarm.md](m-v1-closeout-swarm.md) — `v0.64.0` pre-soak close-out (initial 1.0 pages + stdlib alias removal)
-- [m-docs-mdx-autolink-fix.md](../v0_64_2/m-docs-mdx-autolink-fix.md) — fast MDX compilation gate (`make check-mdx`) for site pages
+- [m-docs-mdx-autolink-fix.md](../../planned/v0_64_2/m-docs-mdx-autolink-fix.md) — fast MDX compilation gate (`make check-mdx`) for site pages
 - [docs-mission.md](../../docs-mission.md) — Clauses 1–7 (`docs-14` three-camps, `docs-15` historical prompts, `docs-16..18` verbose guides, `docs-22` navigation simplification — this swarm executes the backlog in one coordinated wave)

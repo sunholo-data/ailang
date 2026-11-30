@@ -2,6 +2,7 @@
 paths:
   - "docs/docs/**"
   - "docs/LIMITATIONS.md"
+  - "docs/limitation_probes/**"
   - "docs/TESTING.md"
   - "docs/VISION.md"
   - "README.md"
@@ -65,3 +66,12 @@ different code fails too. A new sketch/repl line passes only with `# reviewed: <
 The mis-fence detector is keyword hints plus a parse probe; it still misses AILANG in
 other languages' fences and keyword-less snippets (`1 + 2`). Reproduce one block:
 `make check-doc-samples DOC_SAMPLES_ARGS='-only <page>:<line> -keep /tmp/ds'`.
+
+## Limitations are measured: the probe gate
+
+Every row in `docs/LIMITATIONS.md` and `docs/docs/reference/limitations.md` is backed by a
+probe in `docs/limitation_probes/` (header: `-- limitation:`, `-- site:`, `-- cmd:`,
+`-- expect:`) or a reasoned line in its `UNPROBED.txt`. `make check-limitation-probes`
+fails when a probe stops reproducing — that means the limitation was LIFTED: update both
+pages and delete the probe, never edit the expect line to make it pass. Adding a row
+means adding a probe. Before writing any claim about what AILANG cannot do, run it.

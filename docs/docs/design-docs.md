@@ -18,9 +18,11 @@ This page is automatically generated from the [design_docs/implemented](https://
 
 - [Sprint Plan — M-CHECK-STRICT-FALLBACKS (Static "Ok contains default-valued literal" detection)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v1_0_0/m-check-strict-fallbacks-sprint-plan.md)
 - [M-CHECK-STRICT-FALLBACKS — Static detection of "Ok contains default-valued literal" anti-pattern](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v1_0_0/m-check-strict-fallbacks.md)
+- [M-CHESS-ENGINE: a correct, deterministic chess engine in pure AILANG — perft-proven, replayable, honest about speed](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v1_0_0/m-chess-engine.md)
 - [Sprint Plan: Cost-Per-Verified-Success KPI — M4a (Cohort Freeze Mechanism)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v1_0_0/m-cost-per-success-kpi-m4a-sprint-plan.md)
 - [Sprint Plan: Cost-Per-Verified-Success KPI (M1–M3)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v1_0_0/m-cost-per-success-kpi-sprint-plan.md)
 - [Cost-Per-Verified-Success KPI](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v1_0_0/m-cost-per-success-kpi.md)
+- [M-DOCS-VISUAL-NAVIGATION-OVERHAUL: Website Docs Visual & Navigation Overhaul Swarm](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v1_0_0/m-docs-visual-navigation-overhaul.md)
 - [Sprint Plan: M-EFFECT-ROW-VAR-UNIFICATION](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v1_0_0/m-effect-row-var-unification-sprint-plan.md)
 - [M-EFFECT-ROW-VAR-UNIFICATION validation](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v1_0_0/m-effect-row-var-unification-validation.md)
 - [M-EFFECT-ROW-VAR-UNIFICATION — Discharge effect-row variables in the effect-checking pass](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v1_0_0/m-effect-row-var-unification.md)
@@ -34,16 +36,40 @@ This page is automatically generated from the [design_docs/implemented](https://
 - [M3 validation: pure rows and SMT admission](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v1_0_0/m-pure-row-and-iface-purity-m3-validation.md)
 - [Sprint Plan: M-PURE-ROW-AND-IFACE-PURITY](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v1_0_0/m-pure-row-and-iface-purity-sprint-plan.md)
 - [M-PURE-ROW-AND-IFACE-PURITY — `pure` must mean `! {}`: reject the keyword beside a declared effect row, and derive iface purity from the checked row](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v1_0_0/m-pure-row-and-iface-purity.md)
+- [M-V1-CAPS-EXPLICIT-GRANT: explicit `--caps` is authoritative; `E_CAPS_MISSING` pre-flight stays for `--caps auto` and `[bin]` shims](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v1_0_0/m-v1-caps-explicit-grant-authoritative.md)
+- [M-V1-CLOSEOUT-SWARM: v1.0.0 Pre-Soak Close-Out Swarm](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v1_0_0/m-v1-closeout-swarm.md)
 - [Sprint Plan: M-V1-MEMORY-FOOTPRINT](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v1_0_0/m-v1-memory-footprint-sprint-plan.md)
 - [M-V1-MEMORY-FOOTPRINT: Memory efficiency audit and fixes for v1.0.0](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v1_0_0/m-v1-memory-footprint.md)
+- [M-V1-RC1-READINESS-AND-DX-SWARM: v1.0.0-rc.1 Compiler Soundness, Engine Parity, AI Ergonomics & Public Surface Hygiene](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v1_0_0/m-v1-rc1-readiness-and-dx-swarm.md)
 - [Sprint Plan: M-VM-STACK-LIMIT-PARITY](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v1_0_0/m-vm-stack-limit-parity-sprint-plan.md)
 - [M-VM-STACK-LIMIT-PARITY implementation verification](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v1_0_0/m-vm-stack-limit-parity-verification.md)
 - [M-VM-STACK-LIMIT-PARITY — the bytecode VM's 1000-frame cap diverges from the evaluator's 10,000 recursion limit: evaluator-legal deep recursion silently truncates service handlers under `--bytecode`](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v1_0_0/m-vm-stack-limit-parity.md)
+- [Sprint plan for M-CHESS-ENGINE](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v1_0_0/sprint-plan-m-chess-engine.md)
+- [Sprint Plan: M-DOCS-VISUAL-NAVIGATION-OVERHAUL (Website Docs Visual & Navigation Overhaul Swarm)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v1_0_0/sprint-plan-m-docs-visual-navigation-overhaul.md)
+- [Sprint Plan: M-V1-CLOSEOUT-SWARM (`v1.0.0` Pre-Soak Close-Out)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v1_0_0/sprint-plan-m-v1-closeout-swarm.md)
+- [Sprint Plan: M-V1-RC1-READINESS-AND-DX-SWARM](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v1_0_0/sprint-plan-m-v1-rc1-readiness-and-dx-swarm.md)
+
+## v0.63.0
+
+- [M-AI-GO-TO-LANGUAGE: Making AILANG the Default AI Go-To Language (v0.63.0)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_63_0/m-ai-go-to-language.md)
+- [M-AI-PREFERRED-V2: Closing Measured Stretch Gaps & Self-Healing Tooling (v0.63.0)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_63_0/m-ai-preferred-v2.md)
+- [Sprint Plan: M-AI-GO-TO-LANGUAGE (v0.63.0)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_63_0/sprint-plan-m-ai-go-to-language.md)
+- [Sprint Plan: M-AI-PREFERRED-V2 (v0.63.0)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_63_0/sprint-plan-m-ai-preferred-v2.md)
+
+## v0.62.0
+
+- [M-AI-PREFERRED-LANGUAGE: Closing the Remaining Gaps for AI-Native Programming](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_62_0/m-ai-preferred-language.md)
 
 ## v0.61.0
 
+- [M-AGENT-DIAGNOSTICS-ERGONOMICS: High-Signal Agent Diagnostics & Contextual Record Fields](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_61_0/m-agent-diagnostics-ergonomics.md)
+- [M-SYNTAX-ERGONOMICS-V1: Everyday Functional Syntax Ergonomics](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_61_0/m-syntax-ergonomics-v1.md)
+- [M-SYNTAX-ERGONOMICS-V2: Lambda Tuple Destructuring, Record `let` Destructuring, and Top-Level `let` Semicolons](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_61_0/m-syntax-ergonomics-v2.md)
 - [M-VERIFY-CALL-SITE-REQUIRES — check a callee's `requires` at each call (program M3)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_61_0/m-verify-call-site-requires.md)
 - [M-VERIFY-NUMERIC-MODEL — int64 overflow and float NaN/∞ (program M4)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_61_0/m-verify-numeric-model.md)
+- [verify: callee `requires` never discharged at call sites (inlined-body verification is unsound)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_61_0/verify-call-site-precondition-not-checked.md)
+- [Z3 HOF inlining is unreachable behind the callee-sort gate, and still hard-codes `(Seq Int)` underneath (#1375, #215)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_61_0/verify-hof-inline-behind-callee-sort-gate.md)
+- [verify: proofs reason over Z3 unbounded Int but the runtime int is wrapping int64 — VERIFIED then garbage at runtime](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_61_0/verify-int-width-mismatch-z3-int-vs-int64.md)
 
 ## v0.60.6
 
@@ -273,6 +299,7 @@ This page is automatically generated from the [design_docs/implemented](https://
 - [Named Test Effectful Helper Honesty (strip policy + truthful diagnostics)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_53_1/m-named-test-effectful-helper.md)
 - [Sprint Plan: M-SKILL-FEATURE-DISCOVERABILITY-GATE](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_53_1/m-skill-feature-discoverability-gate-sprint-plan.md)
 - [M-SKILL-FEATURE-DISCOVERABILITY-GATE: a mandatory prompt-load step before agents write .ail](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_53_1/m-skill-feature-discoverability-gate.md)
+- [`run --policy`: the restricted worker drops `AILANG_CACHE_DIR` — the compile cache lands inside `fs_sandbox`](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_53_1/run-policy-worker-cache-dir.md)
 - [Sprint Plan: codex controller role-env delivery](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_53_1/sprint-plan-codex-controller-role-env.md)
 - [Sprint plan — M-FLEET-GATE0-SELF-NOTICES: port World's Gate-0 self-notice read into the shared harness](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_53_1/sprint-plan-gate0-self-notices.md)
 - [Sprint plan: M-MAIN-CHECKOUT-FF-SYNC](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_53_1/sprint-plan-main-checkout-ff-sync.md)
@@ -2003,4 +2030,4 @@ This page is automatically generated from the [design_docs/implemented](https://
 
 ---
 
-*Generated at build time. 1444 design documents across 183 versions.*
+*Generated at build time. 1465 design documents across 185 versions.*

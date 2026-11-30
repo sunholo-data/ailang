@@ -1,0 +1,11 @@
+-- limitation: Bounded Z3 verification
+-- site: Bounded Z3 recursion & verification scope
+-- cmd: verify
+-- expect: INCONCLUSIVE (bounded: depth 2)
+module docs/limitation_probes/bounded_z3_recursion
+export func sumTo(n: int) -> int ! {}
+  requires { n >= 0 }
+  ensures { result >= 0 }
+{
+  if n == 0 then 0 else n + sumTo(n - 1)
+}

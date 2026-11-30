@@ -1,0 +1,16 @@
+# Limitation rows with no probe in docs/limitation_probes/, and why.
+# Format: page|<exact bold row title>|<reason, and how to re-measure by hand>
+# page = root (docs/LIMITATIONS.md) or site (docs/docs/reference/limitations.md).
+# scripts/check_limitation_probes.sh fails on any row that is neither probed nor
+# listed here, and on any line here whose row no longer exists. Prefer a probe.
+root|List prepend & strict `take`|complexity claim (O(n) per step), not a pass/fail behaviour; re-measure with a timed loop at two sizes
+site|List prepend (`::`, `++`) & strict `take`|same as the root row
+root|`--bytecode` VM coverage|count claim (186/205 runnable examples native); re-measure with tools/vm_parity_diff.sh
+site|`--bytecode` VM coverage & parity|same as the root row
+site|Type size & WASM checker budgets|needs a generated 65,536-node type and a WASM host; re-measure with the TC_TYPE_SIZE_001 tests in internal/types
+root|CPU & memory|policy-confinement boundary statement (what --policy does not mediate), not a compiler behaviour
+root|HTTP proxies & loopback|policy-confinement boundary; needs a proxy env and network; covered by E_NET_PROXY_REFUSED tests
+root|`std/ai` HTTP client|policy-confinement boundary; needs a live provider
+root|Hard links / `/proc` / artifacts|policy-confinement boundary; needs a pre-seeded task root
+root|Windows / WASM|platform boundary; needs a Windows or WASM host
+site|Policy confinement residuals (`--policy`)|summary of the five root policy rows above

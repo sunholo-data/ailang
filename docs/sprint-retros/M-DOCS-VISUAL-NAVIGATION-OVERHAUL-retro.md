@@ -2,8 +2,8 @@
 
 **Date**: 2026-11-26
 **Branch**: `docs/visual-navigation-overhaul`
-**Design Doc**: `design_docs/planned/v1_0_0/m-docs-visual-navigation-overhaul.md`
-**Sprint Plan**: `design_docs/planned/v1_0_0/sprint-plan-m-docs-visual-navigation-overhaul.md`
+**Design Doc**: `design_docs/implemented/v1_0_0/m-docs-visual-navigation-overhaul.md`
+**Sprint Plan**: `design_docs/implemented/v1_0_0/sprint-plan-m-docs-visual-navigation-overhaul.md`
 
 ## Summary
 

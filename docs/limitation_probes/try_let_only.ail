@@ -1,0 +1,6 @@
+-- limitation: Syntax & WASM budgets
+-- site: Syntax & stdlib constraints
+-- cmd: check
+-- expect: PAR_TRY_LET_ONLY
+module docs/limitation_probes/try_let_only
+export func f(r: Result[int, string]) -> Result[int, string] ! {} = Ok(r? + 1)

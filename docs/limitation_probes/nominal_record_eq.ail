@@ -1,0 +1,7 @@
+-- limitation: Nominal record `Eq` (`rc.1`)
+-- site: Nominal record `Eq` (`rc.1`)
+-- cmd: check
+-- expect: No instance for Eq
+module docs/limitation_probes/nominal_record_eq
+type P = { f: (int) -> int }
+export func same(a: P, b: P) -> bool ! {} = a == b

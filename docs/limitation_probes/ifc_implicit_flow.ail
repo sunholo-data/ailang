@@ -1,0 +1,12 @@
+-- limitation: Explicit-flow IFC
+-- site: Explicit-flow IFC (`T<label>`, `Declassify`)
+-- cmd: check
+-- expect: No errors found
+-- A secret reaches a {not secret} sink through a branch (implicit flow) and the
+-- module type-checks. The explicit flow of the same value is rejected: see
+-- ifc_explicit_flow_control.ail. If implicit flows become tracked, this probe
+-- fails and the row is out of date.
+module docs/limitation_probes/ifc_implicit_flow
+pure func publish(s: string{not secret}) -> string = s
+export pure func launder(s: string<secret>) -> string =
+  if s == "a" then publish("a") else publish("other")

@@ -1,0 +1,11 @@
+-- limitation: Bounded Z3 verification
+-- site: Bounded Z3 recursion & verification scope
+-- cmd: verify
+-- expect: unencodable builtin: bitwiseAnd_Int
+module docs/limitation_probes/bounded_z3_bitwise
+export func low3(x: int) -> int ! {}
+  requires { x >= 0 }
+  ensures { result >= 0 }
+{
+  x & 7
+}

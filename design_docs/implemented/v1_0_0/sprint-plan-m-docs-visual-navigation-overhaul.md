@@ -11,7 +11,7 @@
 
 ## Placement and Human-Decision Gates
 
-Stored in `design_docs/planned/v1_0_0/sprint-plan-m-docs-visual-navigation-overhaul.md` alongside [m-docs-visual-navigation-overhaul.md](m-docs-visual-navigation-overhaul.md).
+Stored in `design_docs/implemented/v1_0_0/sprint-plan-m-docs-visual-navigation-overhaul.md` alongside [m-docs-visual-navigation-overhaul.md](m-docs-visual-navigation-overhaul.md).
 
 **Open Human-Decision Gate (`D1..D5` in [m-docs-visual-navigation-overhaul.md §High-Impact Decisions](m-docs-visual-navigation-overhaul.md#high-impact-decisions-for-mark-to-ratify)):**
 - Decisions `D1` (5-section sidebar + 6-item navbar + client redirects), `D2` (disjoint `why-ailang`/`why-1-0`/`vision` + removing 23 git-tracked `docs/docs/prompts/v*.md` from site search), `D3` (relocating 10 fleet runbooks to `docs/internal/` + `<TierBanner />`), `D4` (`llms.txt` concise index + `llms-full.txt` full corpus & `check_llms_txt.sh` update), and `D5` (Mermaid + 8 clean brand-palette SVGs + audit-gated `reviewBy` refresh) are currently **OPEN** awaiting Mark's ratification.

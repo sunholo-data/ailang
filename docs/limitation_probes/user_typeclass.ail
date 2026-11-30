@@ -1,0 +1,10 @@
+-- limitation: No ad-hoc user typeclasses
+-- site: No ad-hoc user typeclasses
+-- cmd: check
+-- expect: undefined variable: Sized
+-- A user `class` declaration is not a declaration form: it parses as an expression
+-- that names an unknown variable. A proper "user typeclasses are unsupported"
+-- diagnostic would change the expect line; so would real support.
+module docs/limitation_probes/user_typeclass
+class Sized a {
+}

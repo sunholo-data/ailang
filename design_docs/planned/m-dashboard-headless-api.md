@@ -6,7 +6,7 @@
 **Estimated**: 3 PRs (UI removal, server surface reduction, stability contract)
 **Dependencies**: the dashboard API auth gate (#2197, `internal/server/read_auth.go`) — kept as is.
 **Planner-Lane**: opus-required
-**Supersedes**: [m-dashboard-minimal-surface.md](m-dashboard-minimal-surface.md) (two screens over a work-ledger API; D8–D10 were never ratified)
+**Supersedes**: [m-dashboard-minimal-surface.md](../archive/2026-11/m-dashboard-minimal-surface.md) (two screens over a work-ledger API; D8–D10 were never ratified)
 
 ## Decision
 

@@ -1,0 +1,11 @@
+-- limitation: Int64 wrap vs Z3
+-- site: `int` wrap vs `verify --int-model=int64`
+-- cmd: verify --json
+-- expect: int_overflow
+module docs/limitation_probes/int64_wrap
+export pure func inc(x: int) -> int
+  requires { x >= 0 }
+  ensures { result > x }
+{
+  x + 1
+}

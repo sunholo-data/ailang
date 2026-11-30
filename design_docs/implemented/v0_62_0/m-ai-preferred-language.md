@@ -84,8 +84,8 @@ After shipping `M-SYNTAX-ERGONOMICS-V1/V2` and `M-AGENT-DIAGNOSTICS-ERGONOMICS` 
 - Zero runtime semantics (compilation stops with `TC_HOLE` until filled).
 
 #### M5: Reopen `m-pipe-operator.md` (`|>`) & Evaluate `m-error-propagation.md` (`?`)
-- **M5a (`|>`):** Unpark [m-pipe-operator.md](../v1_1_0/m-pipe-operator.md) — its reopen condition (*"`|>` appearing in eval banks"*) is now empirically met (`cp_60149`), and its Rev-1 design is already technically complete (6–8h).
-- **M5b (`?`):** Keep [m-error-propagation.md](../v1_1_0/m-error-propagation.md) in v1.1.0 until its 2 quorum-flagged architecture questions (ANF-bind characterization tests + compiler↔stdlib `Result` constructor registry) are resolved.
+- **M5a (`|>`):** Unpark [m-pipe-operator.md](../../planned/v1_1_0/m-pipe-operator.md) — its reopen condition (*"`|>` appearing in eval banks"*) is now empirically met (`cp_60149`), and its Rev-1 design is already technically complete (6–8h).
+- **M5b (`?`):** Keep [m-error-propagation.md](../../planned/v1_1_0/m-error-propagation.md) in v1.1.0 until its 2 quorum-flagged architecture questions (ANF-bind characterization tests + compiler↔stdlib `Result` constructor registry) are resolved.
 
 ---
 

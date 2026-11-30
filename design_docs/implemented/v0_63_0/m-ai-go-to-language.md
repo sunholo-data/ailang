@@ -5,8 +5,8 @@
 **Priority**: P0 (High — closes the top structural boilerplate, error-handling, self-healing, context-orienting, and scripting gaps between AILANG and Python/TypeScript/Rust for AI agents)
 **Estimated**: 5 independent author slices + 1 read-only verifier slice, designed for parallel `/swarm` execution with isolated `workspace:"share"` worktrees (~1–2 days wall-clock)
 **Dependencies**:
-- `design_docs/planned/v0_62_0/m-ai-preferred-language.md` (shipped in `v0.62.0`: typed holes `_?`, `check --fix` Phase 1, `std/map` & `std/list` Phase 1)
-- `design_docs/planned/v0_63_0/m-ai-preferred-v2.md` (shipped on `origin/dev` `94026beac`: unbraced multi-statement `match`/`if` arms, shared `internal/quickfix/` + LSP `codeAction`, `TC_MATCH_002` stubs, deterministic `estimate_task_elo.sh`)
+- `design_docs/implemented/v0_62_0/m-ai-preferred-language.md` (shipped in `v0.62.0`: typed holes `_?`, `check --fix` Phase 1, `std/map` & `std/list` Phase 1)
+- `design_docs/implemented/v0_63_0/m-ai-preferred-v2.md` (shipped on `origin/dev` `94026beac`: unbraced multi-statement `match`/`if` arms, shared `internal/quickfix/` + LSP `codeAction`, `TC_MATCH_002` stubs, deterministic `estimate_task_elo.sh`)
 - `design_docs/planned/v1_1_0/m-error-propagation.md` (Quorum history informs Slice 2's `let`-bound `?` scope)
 **Author**: Antigravity (`@planner`, `/swarm` planning session for Mark)
 **Created**: 2026-11-26
@@ -467,10 +467,10 @@ The following implementation details are intentionally left open to each slice's
 ## Related Documents & References
 
 - [design_docs/PROGRAM.md](../../PROGRAM.md) — Program North Star & AILANG substrate routing rules
-- [design_docs/planned/v0_62_0/m-ai-preferred-language.md](../v0_62_0/m-ai-preferred-language.md) — Phase 1 (`_?` holes, `check --fix` Phase 1, stdlib Phase 1)
-- [design_docs/planned/v0_63_0/m-ai-preferred-v2.md](m-ai-preferred-v2.md) — Phase 2a (`94026beac`: unbraced match/if arms, `internal/quickfix/`, LSP `codeAction`, deterministic ELO routing)
-- [design_docs/planned/v1_1_0/m-error-propagation.md](../v1_1_0/m-error-propagation.md) — Full postfix `?` Quorum analysis whose two blockers Slice 2 avoids
-- [design_docs/implemented/v0_6_2/m-dx19-auto-derive-eq.md](../../implemented/v0_6_2/m-dx19-auto-derive-eq.md) & [m-eq-derive-containers.md](../../implemented/v0_42_0/m-eq-derive-containers.md) — `deriving (Eq)` precedent extended by Slice 1
+- [design_docs/implemented/v0_62_0/m-ai-preferred-language.md](../v0_62_0/m-ai-preferred-language.md) — Phase 1 (`_?` holes, `check --fix` Phase 1, stdlib Phase 1)
+- [design_docs/implemented/v0_63_0/m-ai-preferred-v2.md](m-ai-preferred-v2.md) — Phase 2a (`94026beac`: unbraced match/if arms, `internal/quickfix/`, LSP `codeAction`, deterministic ELO routing)
+- [design_docs/planned/v1_1_0/m-error-propagation.md](../../planned/v1_1_0/m-error-propagation.md) — Full postfix `?` Quorum analysis whose two blockers Slice 2 avoids
+- [design_docs/implemented/v0_6_2/m-dx19-auto-derive-eq.md](../v0_6_2/m-dx19-auto-derive-eq.md) & [m-eq-derive-containers.md](../v0_42_0/m-eq-derive-containers.md) — `deriving (Eq)` precedent extended by Slice 1
 - [Design Axioms](/docs/references/axioms)
 
 ---

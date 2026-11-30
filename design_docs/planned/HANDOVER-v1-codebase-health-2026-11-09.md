@@ -133,7 +133,7 @@ exec ingest routes, `/api/observatory/*` and `/api/chains` reads (authenticated)
 the service name stays. Cost is not the reason (≈$2/month Cloud Run): ≈10 Dependabot PRs a
 month, a per-PR CI gate, and attack surface are.
 
-**Conflicts with an existing plan:** [m-dashboard-minimal-surface.md](m-dashboard-minimal-surface.md)
+**Conflicts with an existing plan:** [m-dashboard-minimal-surface.md](../archive/2026-11/m-dashboard-minimal-surface.md)
 (target v0.53.0) plans *two screens over a work-ledger API*. The usage numbers above argue
 for zero screens; that doc's D8–D10 are unratified. Reconcile before either is executed.
 
