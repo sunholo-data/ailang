@@ -46,7 +46,7 @@ func typeCheckContracts(prog *core.Program, tc *types.CoreTypeChecker, moduleTyp
 			contractEnv := contractEnvFor(funcName, funcParams, moduleTypeEnv, contract.Kind == core.EnsuresKind, sig)
 			// Populates CoreTI for op-lowering (M-CONTRACT-OPLOWERING-FIX) and
 			// is the contract's type check: an error fails the module.
-			if _, err := tc.InferPredicateRigid(contract.Expr, contractEnv, sig); err != nil {
+			if _, err := tc.InferClause(contract.Expr, contractEnv, moduleTypeEnv, sig); err != nil {
 				return nil, contractError(funcName, contract, err)
 			}
 			tc.FillOperatorMethods(contract.Expr)

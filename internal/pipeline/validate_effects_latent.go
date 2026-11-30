@@ -17,38 +17,10 @@ type effectCollector struct {
 	valueLookup  effectValueLookup
 	lambdaLookup declaredLambdaLookup // source-declared lambda rows (#2238)
 	invariant    *error
-	// binderRows: the rows of a contract clause's parameters (#2297), which
-	// inference publishes no ownership for (types.BinderRowOwnership).
-	binderRows *binderRows
-}
-
-// binderRows is the effect row variables the enclosing function's parameters
-// own (owned) and, among them, the tails of their unannotated callbacks
-// (implicit), as a lambda body's applications record them.
-type binderRows struct {
-	owned, implicit map[string]bool
-}
-
-// adopt marks record's rows that belong to the parameters as a lambda body's
-// publication would: owned, and implicit (the hand-off charges the caller).
-func (b *binderRows) adopt(record types.ApplicationEffects) types.ApplicationEffects {
-	if b == nil {
-		return record
-	}
-	if row := record.CallRow; row != nil && row.Tail != nil {
-		if b.owned[row.Tail.Name] {
-			record.CallTailOwned = true
-		}
-		if b.implicit[row.Tail.Name] {
-			record.ImplicitOwnedTail = true
-		}
-	}
-	for i, row := range record.CallbackRows {
-		if row != nil && row.Tail != nil && b.implicit[row.Tail.Name] && i < len(record.ImplicitCallbacks) {
-			record.ImplicitCallbacks[i] = true
-		}
-	}
-	return record
+	// explicit: in a contract clause (#2297), the parameters whose declared
+	// type writes a callback effect row (`! {IO}`, `! {e}`), and the names
+	// bound to them inside the clause (clause_explicit_rows.go).
+	explicit map[string]*types.Row
 }
 
 // collectDeclared is collect for a top-level binding's value. For a `func`
@@ -133,6 +105,7 @@ func (c *effectCollector) shadow(names ...string) *effectCollector {
 	for _, name := range names {
 		delete(child.declared, name)
 	}
+	child.explicit = withoutNames(c.explicit, names)
 	return &child
 }
 
@@ -153,7 +126,6 @@ func (c *effectCollector) applicationEffects(app *core.App) types.ApplicationEff
 		return types.ApplicationEffects{}
 	}
 	record, ok := c.maskLookup(app.ID())
-	record = c.binderRows.adopt(record)
 	if c.typeInfo.Has(app.ID()) && (!ok || record.CallRow == nil || record.CallRow.Kind == nil || !record.CallRow.Kind.Equals(types.EffectRow) || (record.CallRow.Tail != nil && !record.CallTailOwned)) && *c.invariant == nil {
 		*c.invariant = fmt.Errorf("internal invariant: missing or malformed ApplicationEffects (LatentParamMask) for typed application %d at %s", app.ID(), app.Span())
 	}

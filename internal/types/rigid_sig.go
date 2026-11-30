@@ -127,6 +127,9 @@ type rigidState struct {
 	// extraRigid: the signature InferWithRigid checks the current expression
 	// against (rigid_sig_hook.go); nil otherwise.
 	extraRigid *RigidSig
+	// clauseBase: the base environment of a contract clause's inference,
+	// below its parameters (#2297, contract_clause_base.go).
+	clauseBase clauseBase
 	// defaulted: nodes whose type top-level defaulting pinned (markDefaulted);
 	// declNodes: the nodes the current declaration typed (setCoreTI).
 	defaulted map[uint64]bool

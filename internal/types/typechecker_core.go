@@ -462,9 +462,9 @@ func (tc *CoreTypeChecker) inferWithConstraints(expr core.CoreExpr, env *TypeEnv
 		debugSink:            tc.DebugSink, // M-DX11: Wire provenance tracking
 		// M-TYPE-LIST-SOUND round 3 + M-EQ-DERIVE-CONTAINERS: generalization
 		// withholds only vars bound inside this decl (see InferenceContext).
-		baseEnvFreeVars: env.ownedVars().types, // memoised, never modified
-		baseEnv:         env,
-		declRoot:        tc.declRootFor(expr), // nil for an InferBody body
+		baseEnvFreeVars: tc.baseFor(expr, env).ownedVars().types, // memoised, never modified
+		baseEnv:         tc.baseFor(expr, env),                   // #2297: a clause's base is below its parameters
+		declRoot:        tc.declRootFor(expr),                    // nil for an InferBody body
 	}
 	// M-DX11-PHASE2: Wire debugSink to Unifier for OnSubstitute events
 	unifier.SetDebugSink(tc.DebugSink)

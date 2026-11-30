@@ -716,7 +716,7 @@ func checkRegistryContracts(name string, prog *core.Program, tc *types.CoreTypeC
 					cenv = cenv.Extend("result", f.Return)
 				}
 			}
-			if _, err := tc.InferPredicateRigid(c.Expr, cenv, sig); err != nil {
+			if _, err := tc.InferClause(c.Expr, cenv, env, sig); err != nil {
 				return nil, fmt.Errorf("type error in %s: %s: %s clause of %s at %s does not type-check (a contract is a bool predicate over the parameters): %w",
 					name, pipeline.CodeContract, c.Kind, fn, c.Location, err)
 			}

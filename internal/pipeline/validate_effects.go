@@ -494,6 +494,7 @@ func (collector *effectCollector) collect(expr core.CoreExpr) *types.Row {
 		// Union all effects
 		result := collector.union(calleeEffects, funcEffects)
 		result = collector.union(result, argEffects)
+		result = collector.chargeExplicit(result, e, mask) // #2297: a clause's explicit-row callbacks
 		debugLog("      App total effects: %s", formatRow(result))
 		return result
 
@@ -516,7 +517,7 @@ func (collector *effectCollector) collect(expr core.CoreExpr) *types.Row {
 		// require their body to be walked here for soundness.
 		debugLog("    Let(%s) -> checking value and body", e.Name)
 		valueEffects := collector.collect(e.Value)
-		bodyEffects := collector.shadow(e.Name).collect(e.Body)
+		bodyEffects := collector.shadow(e.Name).aliasing(e.Value, e.Name).collect(e.Body)
 		effects := collector.union(valueEffects, bodyEffects)
 		debugLog("    Let(%s) effects (value ∪ body): %s", e.Name, formatRow(effects))
 		return effects

@@ -184,3 +184,20 @@ export func f(x: int) -> int ! {IO} = match x {
 		t.Fatalf("a guard's IO declared by its function must check: %v", err)
 	}
 }
+
+// An inline lambda's closed `! {}` annotation is checked in a match guard
+// too (validateLambdaAnnotations walks guards since #2297).
+func TestLambdaAnnotationInGuardIsChecked(t *testing.T) {
+	src := `module m
+import std/io (println)
+func apply(g: (int) -> bool, x: int) -> bool = g(x)
+export func f(x: int) -> int ! {IO} = match x {
+  n if apply(func(y: int) -> bool ! {} { println("x"); y > 0 }, n) => 1,
+  _ => 0
+}
+`
+	err := checkBodySource(t, "m", src)
+	if err == nil || !strings.Contains(err.Error(), "uses effects not declared in its ! {} annotation") {
+		t.Fatalf("want the guard's ! {} lambda rejected, got %v", err)
+	}
+}

@@ -200,3 +200,34 @@ requires { g(x) > 0 }
 		t.Fatalf("pure contracts rejected: %v", err)
 	}
 }
+
+// #2297 review: the registry binds a clause's parameters as the CLI does
+// (types.InferClause), so a callback with a written `! {e}` row is rejected
+// there too, directly and through a let alias.
+func TestLoadModuleParityRejectsExplicitRowCallbackInContract(t *testing.T) {
+	cases := map[string]string{
+		"direct": `module parity_contract_rowvar
+export pure func f[e](g: (int) -> int ! {e}, x: int) -> int
+requires { g(x) > 0 }
+{
+  x
+}
+`,
+		"let_alias": `module parity_contract_rowvar
+export pure func f[e](g: (int) -> int ! {e}, x: int) -> int
+requires { let h = g in h(x) > 0 }
+{
+  x
+}
+`,
+	}
+	for name, code := range cases {
+		t.Run(name, func(t *testing.T) {
+			reg := NewModuleRegistry()
+			_, err := reg.LoadModule("parity_contract_rowvar", code)
+			if err == nil || !strings.Contains(err.Error(), "TC_CONTRACT_002") || !strings.Contains(err.Error(), "! {e}") {
+				t.Fatalf("want TC_CONTRACT_002 naming ! {e}, got: %v", err)
+			}
+		})
+	}
+}

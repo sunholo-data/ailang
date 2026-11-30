@@ -21,12 +21,17 @@ import (
 // effect. Ghost effects (Debug) are erased first, as they are for a body.
 const CodeContractEffect = "TC_CONTRACT_002"
 
-// CheckContractEffects requires every contract clause of prog to be pure,
-// with the effect checker's own collector, in function-name order so the
-// first error reported is deterministic. Run it after the clauses have been
-// type-checked (typeCheckContracts, or the REPL registry's equivalent): the
-// collector reads the call rows that inference published for them. Both
-// module pipelines call it, the CLI's and the REPL/WASM registry's (#2410).
+// CheckContractEffects requires every contract clause of prog to be pure:
+// it is checked as the body of a `pure func` would be, with the effect
+// checker's own collector, in function-name order so the first error
+// reported is deterministic. Run it after the clauses have been type-checked
+// with types.InferClause (typeCheckContracts, or the REPL registry's
+// equivalent): the collector reads the call rows inference published for
+// them, and InferClause makes the parameters the clause's own binders, so an
+// unannotated callback parameter is charged to the caller at the hand-off
+// (as in a body) while one with an explicit row, `! {IO}` or `! {e}`, is
+// required by the clause and rejected. Both module pipelines call it, the
+// CLI's and the REPL/WASM registry's (#2410).
 func CheckContractEffects(surface *ast.File, prog *core.Program, tc *types.CoreTypeChecker) error {
 	names := contractFuncNames(prog)
 	if len(names) == 0 {
@@ -43,23 +48,22 @@ func CheckContractEffects(surface *ast.File, prog *core.Program, tc *types.CoreT
 	for _, funcName := range names {
 		// The clause sees the function's parameters (and `result`), which
 		// shadow a module function of the same name.
-		binders := append(append([]string{}, funcParams[funcName]...), "result")
+		collector := base.shadow(append(append([]string{}, funcParams[funcName]...), "result")...)
+		explicit, err := explicitParamRows(surface, funcName)
+		if err != nil {
+			return err
+		}
+		collector.explicit = explicit
 		for _, contract := range prog.Meta[funcName].Contracts {
 			if contract.Expr == nil {
 				continue
 			}
-			rows, err := contractBinderRows(contract.Expr, binders, tc)
-			if err != nil {
-				return fmt.Errorf("%s clause of %s at %s: %w", contract.Kind, funcName, contract.Location, err)
-			}
-			collector := base.shadow(binders...)
-			collector.binderRows = rows
 			required := eraseGhostEffects(collector.collect(contract.Expr))
 			if *collector.invariant != nil {
 				return fmt.Errorf("%s clause of %s at %s: %w", contract.Kind, funcName, contract.Location, *collector.invariant)
 			}
 			if !types.SubsumeEffectRows(required, nil) {
-				return contractEffectError(funcName, contract, required)
+				return contractEffectError(funcName, contract, required, effectfulSite(collector, contract.Expr))
 			}
 		}
 	}
@@ -82,108 +86,84 @@ func contractFuncNames(prog *core.Program) []string {
 	return names
 }
 
-func contractEffectError(funcName string, c *core.Contract, required *types.Row) error {
-	pos := c.Expr.Span()
+// scopedExpr is a sub-expression with the collector of its binders' scope.
+type scopedExpr struct {
+	c *effectCollector
+	e core.CoreExpr
+}
+
+// effectfulSite is the innermost sub-expression of expr that still requires
+// an effect — the call or hand-off to point at — found by descending into
+// the first effectful child, in evaluation order, with each binder's scope.
+func effectfulSite(c *effectCollector, expr core.CoreExpr) core.CoreExpr {
+	site := expr
+	for {
+		next := -1
+		children := effectSiteChildren(c, site)
+		for i, ch := range children {
+			if ch.e != nil && !types.SubsumeEffectRows(eraseGhostEffects(ch.c.collect(ch.e)), nil) {
+				next = i
+				break
+			}
+		}
+		if next < 0 {
+			return site
+		}
+		c, site = children[next].c, children[next].e
+	}
+}
+
+func effectSiteChildren(c *effectCollector, site core.CoreExpr) []scopedExpr {
+	var children []scopedExpr
+	switch e := site.(type) {
+	case *core.Lambda:
+		children = []scopedExpr{{c.shadow(e.Params...), e.Body}}
+	case *core.Let:
+		children = []scopedExpr{{c, e.Value}, {c.shadow(e.Name).aliasing(e.Value, e.Name), e.Body}}
+	case *core.LetRec:
+		inner := c.shadow(recBindingNames(e.Bindings)...)
+		for _, b := range e.Bindings {
+			children = append(children, scopedExpr{inner, b.Value})
+		}
+		children = append(children, scopedExpr{inner, e.Body})
+	case *core.App:
+		children = append(children, scopedExpr{c, e.Func})
+		for _, a := range e.Args {
+			children = append(children, scopedExpr{c, a})
+		}
+	case *core.If:
+		children = []scopedExpr{{c, e.Cond}, {c, e.Then}, {c, e.Else}}
+	case *core.Match:
+		children = []scopedExpr{{c, e.Scrutinee}}
+		for _, arm := range e.Arms {
+			inner := c.shadow(patternBindingNames(arm.Pattern)...)
+			children = append(children, scopedExpr{inner, arm.Guard}, scopedExpr{inner, arm.Body})
+		}
+	case *core.Forall:
+		children = []scopedExpr{{c, e.Lo}, {c, e.Hi}, {c.shadow(e.Var), e.Body}}
+	default:
+		for _, ch := range lambdaWalkChildren(site) {
+			children = append(children, scopedExpr{c, ch})
+		}
+	}
+	return children
+}
+
+func contractEffectError(funcName string, c *core.Contract, required *types.Row, site core.CoreExpr) error {
+	pos := site.Span()
+	if app, ok := site.(*core.App); ok && app.Func != nil && app.Func.Span().Line > 0 {
+		pos = app.Func.Span() // the callee's name, not the call's parenthesis
+	}
 	effects := types.FormatEffectRow(required)
 	return ailerrors.WrapReport(&ailerrors.Report{
 		Schema: "ailang.error/v1",
 		Code:   CodeContractEffect,
 		Phase:  "typecheck",
-		Message: fmt.Sprintf("%s clause of %s at %s requires effects %s, but a contract is a predicate and must be pure (only the ghost effect Debug is allowed)",
-			c.Kind, funcName, c.Location, effects),
+		Message: fmt.Sprintf("%s clause of %s requires effects %s at %s, but a contract is a predicate and must be pure (only the ghost effect Debug is allowed)",
+			c.Kind, funcName, effects, pos),
 		Span: &ast.Span{Start: pos, End: pos},
-		Data: map[string]any{"function": funcName, "kind": c.Kind.String(), "effects": effects},
-		Fix: &ailerrors.Fix{Suggestion: "call only pure functions in requires/ensures; " +
+		Data: map[string]any{"function": funcName, "kind": c.Kind.String(), "effects": effects, "clause": c.Location},
+		Fix: &ailerrors.Fix{Suggestion: "call only pure functions in requires/ensures, and no callback whose type declares effects (`! {IO}`, `! {e}`); " +
 			"move an effectful check into the function body or an exported entry run with `ailang run --caps ...`"},
 	})
-}
-
-// contractBinderRows is what the function's parameters (and `result`) own in
-// expr, read from the types of their uses: the rows a lambda body's
-// applications would record as owned, so a clause that calls an unannotated
-// callback parameter is charged as the body is — the hand-off charges the
-// caller — and not reported as an internal invariant. A row of an explicit
-// `! {e}` parameter stays in the clause's requirement and is rejected: a
-// pure body could not declare it either.
-func contractBinderRows(expr core.CoreExpr, binders []string, tc *types.CoreTypeChecker) (*binderRows, error) {
-	rows := &binderRows{owned: map[string]bool{}, implicit: map[string]bool{}}
-	scope := make(map[string]bool, len(binders))
-	for _, b := range binders {
-		scope[b] = true
-	}
-	var firstErr error
-	var walk func(e core.CoreExpr, scope map[string]bool)
-	unbind := func(scope map[string]bool, names ...string) map[string]bool {
-		inner := make(map[string]bool, len(scope))
-		for k, v := range scope {
-			inner[k] = v
-		}
-		for _, n := range names {
-			delete(inner, n)
-		}
-		return inner
-	}
-	walk = func(e core.CoreExpr, scope map[string]bool) {
-		if e == nil || firstErr != nil || len(scope) == 0 {
-			return
-		}
-		switch x := e.(type) {
-		case *core.Var:
-			if !scope[x.Name] {
-				return
-			}
-			t, ok := tc.CoreTI.Get(x.ID())
-			if !ok {
-				return
-			}
-			owned, implicit, err := tc.BinderRowOwnership(t)
-			if err != nil {
-				firstErr = err
-				return
-			}
-			for k := range owned {
-				rows.owned[k] = true
-			}
-			for k := range implicit {
-				rows.implicit[k] = true
-			}
-		case *core.Lambda:
-			walk(x.Body, unbind(scope, x.Params...))
-		case *core.Let:
-			walk(x.Value, scope)
-			walk(x.Body, unbind(scope, x.Name))
-		case *core.LetRec:
-			inner := unbind(scope, recBindingNames(x.Bindings)...)
-			for _, b := range x.Bindings {
-				walk(b.Value, inner)
-			}
-			walk(x.Body, inner)
-		case *core.App:
-			walk(x.Func, scope)
-			for _, a := range x.Args {
-				walk(a, scope)
-			}
-		case *core.If:
-			walk(x.Cond, scope)
-			walk(x.Then, scope)
-			walk(x.Else, scope)
-		case *core.Match:
-			walk(x.Scrutinee, scope)
-			for _, arm := range x.Arms {
-				inner := unbind(scope, patternBindingNames(arm.Pattern)...)
-				walk(arm.Guard, inner)
-				walk(arm.Body, inner)
-			}
-		case *core.Forall:
-			walk(x.Lo, scope)
-			walk(x.Hi, scope)
-			walk(x.Body, unbind(scope, x.Var))
-		default:
-			for _, child := range lambdaWalkChildren(e) {
-				walk(child, scope)
-			}
-		}
-	}
-	walk(expr, scope)
-	return rows, firstErr
 }
