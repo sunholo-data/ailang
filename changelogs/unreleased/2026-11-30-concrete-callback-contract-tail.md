@@ -44,4 +44,13 @@ Before, this rule held only when the argument was a lambda.
 - Add the effects a function literal performs to its own annotation (`! {IO, e}`), or drop the
   annotation.
 
-**Measured blast radius:** DOWNSTREAM_PLACEHOLDER
+**Measured blast radius: zero programs.**
+
+- **In-repo:** `check` over every `.ail` in `examples/`, `std/`, `benchmarks/` and `tests/` (769
+  files) gives the same outcome before and after.
+- **Downstream:** the gate (`make downstream-check TIER=release FETCH_DEPS=1`, baseline = origin/dev's
+  binary) is PASS with **0 newly failing** in every corpus: ailang-examples 0/589 files,
+  docparse 0/47, ailang-parse 0/105, email-parse 0/59, daneel 0/95, motoko-fork 0/501,
+  ailang-packages 0/624, world 0/46 (advisory). A first version broke 51 motoko-fork files
+  (a literal forwarding its own `! {IO}` callback to a record field's `! {IO}` parameter); that
+  was a bug in the fix, corrected before merge, and the shape is now a regression test.
