@@ -377,13 +377,13 @@ func Verify(coreProg *core.Program, surfaceAST *ast.File, modules map[string]Ver
 			effectiveDepth = meta.VerifyDepth
 		}
 
-		mode := encodeInt
 		// Apply the same gates in both modes, with a retry only when the
 		// current body pre-check would skip solely for a bitwise builtin.
 		_, rejections := IsSMTEncodable(funcName, meta, body, surfaceFuncs[funcName])
 		rejections = append(rejections, calleeGateRejections(funcName, owner, body, meta.Contracts, coreProg, importedPrograms, calleeASTFuncs, declarableADTs)...)
 		rejections = applicableRejections(rejections, effectiveDepth, opts.CoreTI != nil)
-		if mode = bodyBV64Mode(rejections); mode == encodeBV64 {
+		mode := bodyBV64Mode(rejections)
+		if mode == encodeBV64 {
 			_, rejections = smtEncodable(mode, funcName, meta, body, surfaceFuncs[funcName])
 			rejections = applicableRejections(rejections, effectiveDepth, opts.CoreTI != nil)
 		}
