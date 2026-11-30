@@ -1,0 +1,5 @@
+# PR CI, SHA-pinned on b333c2957f806cf0c260d68eb27e207685bffdc1
+ALL COMPLETE for b333c2957f806cf0c260d68eb27e207685bffdc1 total=24 bad=[] required: build=completed/success launchd drivers (bash 3.2)=completed/success docs-gate=completed/success lint=completed/success checks=completed/success test=completed/success
+
+# dev CI on merge eb013cc8fc062945e4e4cec34de4f3cafc78ffcc
+ALL COMPLETE for eb013cc8fc062945e4e4cec34de4f3cafc78ffcc total=18 bad=["SonarCloud Code Analysis:failure"] required: launchd drivers (bash 3.2)=completed/success build=completed/success lint=completed/success checks=completed/success test=completed/success

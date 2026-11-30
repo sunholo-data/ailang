@@ -1658,3 +1658,86 @@ The other 17 are unchanged: ruling-gated on D-FLEET-44/45/46, held by their queu
 - Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran. The designer, planner and executor had no work for a bookkeeping pick and are recorded as not spawned, with reasons. No role was unspawnable, and this controller used no fallback.
 - Driver routing note verbatim: (empty, as configured).
 - Cost: metered $0 (Anthropic subscription only).
+
+## 155 — 2026-11-30 — `driver:pin-fetch-ref-lock-race` LANDED + RESOLVED: #2502 → `eb013cc8f`, the driver pin retries its fetch once on a ref-lock race (independent sonnet judge PASS 82 → 87); the rig disk filled mid-iteration and a launchd suite wrote into the shared clone and V1's heartbeat, all repaired; D-FLEET-50/51 filed [HARNESS]
+
+**Pick**: `driver:pin-fetch-ref-lock-race` (stapledon iteration 131, 1 slot), the only new ticket since iteration 154's set, which is otherwise byte-identical ([tickets](fleet-mission-evidence/iteration155/tickets.json), [diff](fleet-mission-evidence/iteration155/ticket-diff.txt)).
+- Ghost check: the stapledon driver log has exactly one `DRIVER PIN FAILED … cannot lock ref 'refs/remotes/origin/dev': is at 40f2fc8c0 but expected 9882de48e` (01:17:22). Every other mission's log has 0.
+- `pin-root.sh:187` ran a single fetch with no retry, and it is the only pin fetch.
+- Mechanical, not policy class; in scope (`tools/launchd/**`). Index grep: no prior attempt.
+- Ledger rc 0, 48 rows at Gate 2; OPEN D-FLEET-44/45/46/48/49. 0 allowlisted directives on #2445 (29 comments, whole issue read).
+
+**Preflight / observe** ([gates](fleet-mission-evidence/iteration155/gates.md)):
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN; routing note empty (undegraded).
+- Skill: all 14 files match origin/dev in the resolved and pin copies.
+- Self-notices rc 0: the 11-21 crash (already credited) and the same three transcript notices as 150–154.
+- Dev `40f2fc8c0` green on required checks (SonarCloud red, not required). No open fleet PR, and no i155 traces before this fire.
+- Clause map: **1** UNMEASURED; **2** moves (filed 00:22Z, landed ~08:35 local); **3** MET; **4** met by its letter; **5** preserved.
+
+**Did**:
+- Planner: codex `gpt-6.2-sol` in a detached sibling worktree ([plan](fleet-mission-evidence/iteration155/plan.md)). One retry after 1 s, only on `cannot lock ref` and not on a timeout; a stderr trace on success and attempt counts in the STALE reason; 11 new checks and 4 named mutants.
+- The controller cut the plan's test-harness reshuffle (HOME/TMPDIR/GIT_* hardening) as out of ticket scope.
+- Executor round 1: codex `77baf3230`, 128/0, 4/4 plan mutants killed.
+  - Deviation: §17 needed an onboarding fixture in the test's fake HOME. It was adjudicated correct.
+- Controller gates outside the sandbox: 128/0, `shellcheck -S error` rc 0 (10 = 10 base findings, none new), `bash -n` ok, `check-changelog` rc 0.
+- Judge round 1 (sonnet): **PASS 82**, 0 blocking. Survivors: m5 (trace on stdout), m7 (trace on every clean fetch), m6 (no backoff) and m1 (timeout retried, near-equivalent).
+- Executor round 2: codex `97ebe9216`, test and changelog only. Arm 17d (a clean fetch is silent, 1 call) and stream-specific 17a checks, 132/0. The changelog now states the source-clone limit. The controller re-ran outside the sandbox (132/0) and reproduced kills of m5 and m7.
+- Judge round 2 (same agent, resumed): **PASS 87**, 0 blocking ([judge](fleet-mission-evidence/iteration155/judge.md)).
+- PR #2502, SHA-pinned PR CI on `b333c2957`: 24/24, bad=[] ([ci](fleet-mission-evidence/iteration155/ci.txt)).
+  - Squash-merged with `--match-head-commit` → `eb013cc8f`, whose tree is identical to the judged head.
+  - Dev CI on the merge: 18 checks; required plus `launchd drivers (bash 3.2)` green; only SonarCloud red, as on the parent.
+- Done-gate:
+  - The edited surface is the one that runs.
+  - Reach is pushed.
+  - Dry-runs under idle armed `triage` with `AILANG_DRIVER_PINNED`: healthy `lanes=ok`, degraded `lanes=DEGRADED(1)`.
+    - The pinned dry-run skips the fetch by design, so it proves the driver loads the new helper, not the retry. The retry itself is covered by §17 and by CI.
+    - The degraded arm's `$extra` did not word-split under zsh (model value `codex:bogus MISSION_PROBE_TIMEOUT=10`), but it is still a bogus lane.
+  - Local `make test-launchd-drivers` is UNMEASURED: 17/63 suites failed amid 63 ENOSPC lines, while `test_pin_root.sh` passed in that run. CI's `launchd drivers (bash 3.2)` job is the full-suite reading.
+- `ailang mission ticket resolve driver:pin-fetch-ref-lock-race --sha eb013cc8f…`: resolved, replied to stapledon.
+
+**Incident** ([incident](fleet-mission-evidence/iteration155/incident-disk-full.md)):
+- The rig disk filled to 147–496 MB free of 926 GiB; `~/Library/Caches/go-build` is 219 G.
+- `[urgent]` controlplane `inbox_1796020025974_a0c2aea9` was sent and its body verified. Nothing was deleted by the fleet.
+- Under ENOSPC, `test_mission_base.sh`'s `cd ""` fell through to the caller's checkout:
+  - It committed `85f617334` "A" (`test@test`) onto the build branch.
+  - It set the shared clone's local `user.email`/`user.name` to `test`, so every worktree, including Mark's checkout, would have committed as `test@test`.
+  - It moved `refs/remotes/origin/dev` to the stray commit.
+  - A suite also appended two lines to V1's real heartbeat.
+- All four were repaired and verified: `reset --keep`, unset the two keys, a fetch, and a truncate back to 9 lines.
+- **Controller error:** `--remove-section user` also deleted the clone's `user.signingkey`. It was recovered from `77baf3230`'s signature fingerprint (`SHA256:7Io3lw8f…` = `~/.ssh/id_ed25519_signing.pub`) and verified on the next signed commit. The original spelling is unknown.
+- `ailang mission ticket file` refuses the fleet mission, so the leak became D-FLEET-50 and the disk became D-FLEET-51.
+- World 459 freed 11.6 G of its own scratch and filed `disk-full:rig-data-volume` mid-fire.
+
+**Ruled out**:
+- Deleting the go-build cache unattended: shared, affects live sessions, outside Authority. Asked as D-FLEET-51.
+- Using the planner's test-harness hardening: out of scope; the judge noted it as non-blocking.
+- A third round for m1 and m6: low risk, recorded as residue.
+- Working `disk-full:rig-data-volume` this fire: one item per iteration, and it arrived mid-fire.
+- The weekly external-issue sweep: it belongs to the first iteration after this fire's rotation, i.e. 156.
+
+**Retro lane**: no skill edit (one instance each).
+- (a) A launchd suite under ENOSPC writes outside its lab: D-FLEET-50.
+- (b) The controller's `--remove-section` overreach during a repair. The lesson: unset exactly the keys a bug added; never remove a whole section you did not inspect.
+- (c) The ticket CLI cannot carry a fleet-found defect, so clause 3 ("one queue") has a hole for the fleet's own findings, which D-FLEET-50 asks about.
+- (d) zsh does not word-split an env-prefix variable in a dry-run one-liner. Known (memory), and harmless here.
+
+**Progress**: 20 open tickets (one resolved, one new). Clause 2 moved: ~8 h filed → resolved.
+- Clause 1 UNMEASURED; clause 3 MET; clause 4 met by its letter; clause 5 preserved (done-gate passed before resolve).
+- Harness share 10/20.
+- Last 3 landings: 143, 146, 155 (155 moved clause 2).
+
+**Validation**: darwin/arm64. `mission_decisions.sh --check` rc 0 (50 rows). The STATUS rotation was scripted with assertions. Index regenerated with `rotate-log --index-only`.
+
+**Landing**: #2502 → `eb013cc8f` (fix). This record goes on branch `fleet/i155-record` from `eb013cc8f`, PR to dev, merged once its required checks are green. The diff has 0 `.go` files.
+
+**Next**: work `disk-full:rig-data-volume` (world 459, blocking=item). Its cleanup half is rig ops and routes through D-FLEET-51; a scratch-budget or rotation half in `tools/launchd/**` may be buildable. Run the weekly external-issue sweep (first fire after this rotation). If D-FLEET-50 = A, fix `test_mission_base.sh`'s mktemp fall-through and audit the other suites.
+
+**Routing evidence**: base=`40f2fc8c02d9486b29e78fbc3b33383c725fb158`@2026-11-30T05:58:01Z (Gate 1); Gate 3b `eb013cc8f` (drift 1 = this iteration's own merge).
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer: resolver `recipe claude:claude-opus-5-5 declared:provider-pin`. **Not spawned**: no design doc warranted for a one-helper fix; the plan carries the design. Rotation pointer unchanged.
+- Planner: resolver `agent-tool opus fail-closed:no-doc`. The role is pinned `codex:gpt-6.2-sol`, so per role-spawn-routing §2(a) it ran on the pin under the codex recipe (probe rc 0), 1 run (91,513 tok). `import-github` skipped (ticket-queue mission).
+- Executor: resolver `recipe codex:gpt-6.2-sol declared:provider-pin`, 2 runs (103,752 + 60,291 tok).
+- Evaluator: resolver `agent-tool sonnet declared:alias-pin`, run as Agent tool `model=sonnet`, `MISSION-ROLE: evaluator`, foreground, read-only, 1 spawn plus 1 `SendMessage` resume (67,009 + 72,629 tok). Judge independence: sonnet is distinct from the generator (codex) and the controller (opus).
+- Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. Planner and executor ran on the codex recipe the table names, and the evaluator on the Agent tool. The designer was not needed. No role was unspawnable and no fallback was used.
+- Driver routing note verbatim: (empty).
+- Cost: metered $0 (codex and Anthropic subscriptions only).
