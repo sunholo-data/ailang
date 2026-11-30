@@ -1,0 +1,11 @@
+module cmd/ailang/testdata/aliaseq/fieldsneg
+
+-- An alias of a record with a function field gives a deriving declaration
+-- that reaches it no ==.
+type F = { f: int -> int }
+
+type G = F
+
+type H = H(G) | None2 deriving (Eq)
+
+export func h() -> int = 1

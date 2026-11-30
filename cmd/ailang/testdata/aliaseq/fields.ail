@@ -1,0 +1,33 @@
+module cmd/ailang/testdata/aliaseq/fields
+
+-- #2318: a `deriving (Eq)` type whose field has an alias type (`type Q = P`)
+-- takes the field's == from P.
+
+type P = { x: int, tags: [string] } deriving (Eq)
+
+type Q = P
+
+-- A record alias that does not derive Eq, reached through an alias: the
+-- deriving declaration checks its fields (R-D5), as for the record itself.
+type Plain = { n: int }
+
+type PlainAlias = Plain
+
+type W = W(P) | V(Q) | E deriving (Eq)
+
+type Holder = { w: W, q: Q, qs: [Q], pa: PlainAlias } deriving (Eq)
+
+pure func eqW(a: W, b: W) -> bool = a == b
+
+pure func eqH(a: Holder, b: Holder) -> bool = a == b
+
+export func ctorField() -> string {
+  let p = { x: 1, tags: ["a"] }
+  "${show(eqW(V(p), V(p)))},${show(eqW(V(p), V({ x: 1, tags: ["b"] })))},${show(eqW(W(p), V(p)))}"
+}
+
+export func recordField() -> string {
+  let p = { x: 1, tags: ["a"] }
+  let h = { w: V(p), q: p, qs: [p], pa: { n: 1 } }
+  "${show(eqH(h, h))},${show(eqH(h, { w: V(p), q: p, qs: [], pa: { n: 1 } }))},${show(eqH(h, { w: V(p), q: p, qs: [p], pa: { n: 2 } }))}"
+}

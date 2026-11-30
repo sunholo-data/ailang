@@ -74,6 +74,10 @@ type REPL struct {
 
 	// Module registry for WASM browser demos (v0.7.2+)
 	registry *ModuleRegistry
+
+	// sessionNames are the names the session bound at the top level (a
+	// `let`, an imported export); they shadow builtins (repl_builtins.go).
+	sessionNames map[string]bool
 }
 
 // New creates a new REPL instance

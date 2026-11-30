@@ -234,21 +234,21 @@ export func main() -> () ! {IO} = {
 // common (`type Node = {label: string, kids: [Node]}`); a record alias is
 // never expanded for a class constraint, so each must check as on dev, in
 // bounded time, and print the same on both engines (#2285 fourth review).
-// Direct `==` on such a record is left out of the run: with `deriving (Eq)`
-// it crashes the evaluator on dev too (#2318).
+// The last two lines compare the record directly, which crashed the
+// evaluator until #2318.
 func TestConstraintSelfReferentialRecords(t *testing.T) {
 	bin := buildAilang(t)
 	shapes := []struct{ name, decl, rec, v1, v2, want string }{
 		{"node", "type Node = {n: int, label: string, kids: [Node]} deriving (Eq)", "Node",
-			`{n: 1, label: "a", kids: []}`, `{n: 2, label: "b", kids: [{n: 3, label: "c", kids: []}]}`, "true\nfalse\ntrue\ntrue\ntrue\n2\n{kids: [], label: \"a\", n: 1}"},
+			`{n: 1, label: "a", kids: []}`, `{n: 2, label: "b", kids: [{n: 3, label: "c", kids: []}]}`, "true\nfalse\ntrue\ntrue\ntrue\n2\n{kids: [], label: \"a\", n: 1}\ntrue\nfalse"},
 		{"person", "type Person = {n: int, name: string, friends: [Person]} deriving (Eq)", "Person",
-			`{n: 1, name: "p", friends: []}`, `{n: 2, name: "q", friends: []}`, "true\nfalse\ntrue\ntrue\ntrue\n2\n{friends: [], n: 1, name: \"p\"}"},
+			`{n: 1, name: "p", friends: []}`, `{n: 2, name: "q", friends: []}`, "true\nfalse\ntrue\ntrue\ntrue\n2\n{friends: [], n: 1, name: \"p\"}\ntrue\nfalse"},
 		{"chain", "type N = {n: int, next: Option[N]} deriving (Eq)", "N",
-			`{n: 1, next: None}`, `{n: 2, next: Some({n: 3, next: None})}`, "true\nfalse\ntrue\ntrue\ntrue\n2\n{n: 1, next: None}"},
+			`{n: 1, next: None}`, `{n: 2, next: Some({n: 3, next: None})}`, "true\nfalse\ntrue\ntrue\ntrue\n2\n{n: 1, next: None}\ntrue\nfalse"},
 		{"account", "type AccountState = {n: int, owner: string, snapshots: [AccountState]} deriving (Eq)", "AccountState",
-			`{n: 1, owner: "x", snapshots: []}`, `{n: 1, owner: "x", snapshots: [{n: 0, owner: "x", snapshots: []}]}`, "true\nfalse\ntrue\ntrue\ntrue\n0\n{n: 1, owner: \"x\", snapshots: []}"},
+			`{n: 1, owner: "x", snapshots: []}`, `{n: 1, owner: "x", snapshots: [{n: 0, owner: "x", snapshots: []}]}`, "true\nfalse\ntrue\ntrue\ntrue\n0\n{n: 1, owner: \"x\", snapshots: []}\ntrue\nfalse"},
 		{"mutual", "type RA = {n: int, b: Option[RB]} deriving (Eq)\ntype RB = {m: int, ras: [RA]} deriving (Eq)", "RA",
-			`{n: 1, b: None}`, `{n: 2, b: Some({m: 1, ras: []})}`, "true\nfalse\ntrue\ntrue\ntrue\n2\n{b: None, n: 1}"},
+			`{n: 1, b: None}`, `{n: 2, b: Some({m: 1, ras: []})}`, "true\nfalse\ntrue\ntrue\ntrue\n2\n{b: None, n: 1}\ntrue\nfalse"},
 	}
 	for _, sh := range shapes {
 		t.Run(sh.name, func(t *testing.T) {
@@ -269,7 +269,9 @@ export func main() -> () ! {IO} = {
   println(show(eqT((%[3]s, 1), (%[3]s, 1))));
   println(show(eqB((%[3]s, %[4]s), (%[3]s, %[4]s))));
   println(show(field(%[3]s, %[4]s)));
-  println(show(%[3]s))
+  println(show(%[3]s));
+  println(show(sameD(%[3]s, %[3]s)));
+  println(show(sameD(%[3]s, %[4]s)))
 }
 `, sh.decl, r, a, b)
 			dir := t.TempDir()

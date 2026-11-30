@@ -1,0 +1,43 @@
+module cmd/ailang/testdata/aliaseq/recalias
+
+-- #2318: `deriving (Eq)` on a record alias, and aliases of it.
+
+type P = { x: int } deriving (Eq)
+
+type Q = P
+
+type R = Q
+
+-- #1954: derived record equality inside an ensures clause.
+export type Run = { size: int, end: int } deriving (Eq)
+
+type Span = Run
+
+pure func eqP(a: P, b: P) -> bool = a == b
+
+pure func neP(a: P, b: P) -> bool = a != b
+
+pure func eqQ(a: Q, b: Q) -> bool = a == b
+
+pure func eqR(a: R, b: R) -> bool = a == b && [a] == [b] && (a, 1) == (b, 1)
+
+export func recordAlias() -> string =
+  "${show(eqP({ x: 1 }, { x: 1 }))},${show(eqP({ x: 1 }, { x: 2 }))},${show(neP({ x: 1 }, { x: 2 }))}"
+
+export func aliasOfAlias() -> string = "${show(eqQ({ x: 1 }, { x: 1 }))},${show(eqQ({ x: 1 }, { x: 3 }))}"
+
+export func aliasChain() -> string = "${show(eqR({ x: 1 }, { x: 1 }))},${show(eqR({ x: 1 }, { x: 3 }))}"
+
+export pure func pick(best: Run, run: int) -> Run
+requires { run >= 0 && best.size >= 0 }
+ensures { result == best || result.size == run } {
+  if run > best.size then { size: run, end: 0 } else best
+}
+
+export pure func pickSpan(best: Span, run: int) -> Span
+requires { run >= 0 }
+ensures { result == best || result.size == run } {
+  if run > best.size then { size: run, end: 0 } else best
+}
+
+export func contract() -> int = (pick({ size: 1, end: 2 }, 0)).size * 10 + (pickSpan({ size: 1, end: 2 }, 5)).size
