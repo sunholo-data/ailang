@@ -1,24 +1,25 @@
 # Sprint Plan: M-TRIAGE29-NESTED-STOP-NIL-JOIN
 
-**Status:** Planned; execution not started or dispatched.
+**Status:** Approved plan, design intake only. Prior candidate closed unmerged.
 **Design:** [Diagnosis and fix design](m-triage29-nested-stop-nil-join.md)
 **Duration:** 0.5 engineering day (about 4 hours), plus passive macOS CI soak over subsequent days.
 **Scope:** Test fixture readiness only; no production, public API, ownership, process guarantees, deadline, workflow, or issue #2034 changes.
 
 ## Authorization and current status
 
-The current handoff explicitly requests sprint planning and states prior work is approved. This supersedes the design's historical prohibition on planning for this planning stage only. It does not authorize execution, executor dispatch, merge, deployment, or paid/provider calls. No implementation is performed by this plan. Execution requires the separate user instruction to execute sprint. There are no unresolved technical human-decision gates: select design variant A1, the smallest proposed change; retain the existing helper ordering.
+[PR #2135](https://github.com/sunholo-data/ailang/pull/2135) is the approved planner record. A1 remains the selected test-only remedy. This intake records evidence for attended review. The operator owns the decision to resume execution and the design-freeze ratifications in the design doc.
 
-## Recurrence intake (2026-11-30, design-only; no execution authorized or dispatched)
+## Recurrence intake (2026-11-30)
 
-The diagnosed fixture race recurred on `dev` **before the A1 fix landed**: Build and Release run [46496748241](https://github.com/sunholo-data/ailang/actions/runs/46496748241) (push, head `8d706b1b67bb…`), job [142123582789](https://github.com/sunholo-data/ailang/actions/runs/46496748241/job/142123582789) `Build macos-latest`, failed step "Run tests" at the same assertion (`process_runtime_lifetime_test.go:288`, "stalled nested cleanup reported success"); eight downstream steps were skipped and the Create Release Bundle job did not run. The sibling macOS leg (142123583224) and the ubuntu/windows legs passed. The four fixture/runtime files the design cites are byte-identical (content blob SHA) across the 2026-11-05 red (`ea1486ca`), the PR #2135 base (`e999d154`), and this red — the A1 gate has not shipped, so this is the diagnosed pre-Bind window occurring naturally: **confirmation of the diagnosis, not a regression, and no change to this plan's scope, milestones, or A1 selection**. A same-day macOS Build red at `e9cd71bdac` (run 46484076967, job 142078819926) is a **distinct riglock assertion**; it is fenced out of this record and of the design doc's recurrence list, and must be reconciled separately. Triage independently judged this plan covers the observed symptom; concurred — the line-288 receipt is exactly the window the both-markers gate closes (nil Join at 288 ⇒ clean receipt ⇒ pre-Bind stop, per the design's Verification Log #6/#7 chain). Full receipts are banked in the design doc's "Recurrence intake 2026-11-30" section and its Verification Log rows 13–16.
+The Build and Release macOS “Run tests” step on `dev` at `8d706b1b67bb5eb26affb3b085ec00570e4cf1a6` failed in `TestRuntimeNestedStopUsesRemainingDeadline` at `internal/effects/process_runtime_lifetime_test.go:288` with “stalled nested cleanup reported success.” Eight downstream steps were skipped. The head identifies the run. The earlier red at `e9cd71bdac` was a separate riglock assertion. [macOS job 142123582789](https://github.com/sunholo-data/ailang/actions/runs/46496748241/job/142123582789)
 
-**Evidence still required before attended execution review:**
+The failing revision still waits for the nested marker alone. Triage independently judged A1 covers the reported symptom. The outer marker is written after the outer helper binds its cleanup, so requiring both existing markers before requesting stop closes the pre-Bind window established by the earlier synthetic investigation. This receipt is consistent with that mechanism. The full job log and per-test duration are still pending.
 
-- [ ] Design Freeze ratifications (human, from the design doc): approve the test-only fix route, ratify that `Session.stop`'s unbound clean-completion semantics are intentionally preserved, and confirm scope separation from M-PROCESS-EXEC-PARENT-LIFETIME / #2034.
-- [ ] Log-level receipt for run 46496748241: test duration and full test output from an admin-authed log fetch (anonymous download is 403-gated), to confirm the 0.03–0.04 s fingerprint that the coordinator receipt asserts. The API metadata (job/step conclusions, sibling legs) is already banked; only the log text is pending.
-- [ ] The `e9cd71bdac` riglock red's own log if it recurs — distinct cause; never fold it into this plan's or this design's evidence.
-- [ ] (Not a review blocker; starts only after execution) the M2 macOS soak: ≥10 consecutive Build macos-latest legs containing the fix with no line-288 recurrence, with run/job IDs, commit, and duration recorded in the validation report.
+**Attended review evidence**
+
+- Obtain the authenticated “Run tests” excerpt for this job if available. Use it to verify the reported assertion and capture the duration. If unavailable, record the gap at review. The historical 0.03–0.04 s timing is supplemental to the marker-ordering analysis.
+- Bring forward the prior A1 candidate at `02436fed6cfa1a302def78dbc9727875b836434b` and its validation record. Review recorded two green normal macOS Build legs for that head and pending independent reaping-host confirmation. The candidate was closed unmerged. [PR #2430](https://github.com/sunholo-data/ailang/pull/2430)
+- Record the operator’s design-freeze ratifications and decision on any further execution. If execution resumes, M2 still requires focused reaping-host validation and ten consecutive qualifying macOS Build legs containing the reviewed fix. Those results are acceptance evidence for the candidate, after authorization.
 
 The design records synthetic mechanism reproduction (12/12 immediate-stop nil Joins), a strengthened-gate positive control (5/5 expected non-nil Joins), and no natural reproduction in original-gate Linux repetitions. Those are inherited evidence, not newly run results. The current source still polls only the nested marker. The source file is 360 lines; no companion split is required near the 800-line gate. Legitimate clean early shutdown remains a supported runtime behavior.
 
