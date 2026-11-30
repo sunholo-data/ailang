@@ -19,3 +19,14 @@
 - `Engine.Load` discarded the pipeline's compile error and elaborated the module anyway through `LoadAndEvaluate`, which skips the pipeline's checks (match exhaustiveness, IFC, typed holes). So an embedded AILANG policy with a non-exhaustive match loaded and ran.
 - A compile error is now returned whenever the module's source is under the engine's root. The fall-through is kept only for preloaded package modules with no local file.
 - Regression test: `internal/embed/load_checks_test.go`.
+
+### Changed — M-COUNTING-HOUSE-DISCIPLINE M2: agent autonomy is intent rows; the five flags are derived
+
+- `AgentConfig.Intents` holds rows of (intent, write-intent kind, optional target, tier).
+- **Behaviour today is unchanged.** An agent that declares only the old flags (today's config) gets its rows derived from them at registration. An agent that declares `intents:` gets the five flags (`auto_approve_handoffs`, `auto_approve_handoff_to`, `auto_merge`, `auto_merge_code`, `skip_approval`) derived from the rows.
+- Declaring both, inconsistently, is a load error that names the agent, and so is an unknown tier.
+- The mapping is lossless over all 49 live agents (`testdata/live_flags_20261125.yaml`).
+- `work_tier` is a different axis and is unchanged.
+- The flags are deleted the release after next.
+- `AdjustAutonomyForChangeClass` treats a package message's class as an intent (`pkg.bump.A/B/C`) and applies that intent's rows. An agent's own rows for the class replace the default table.
+- Its output equals the pre-change router's for every flag shape and class. The golden (`testdata/autonomy_router_golden.json`) was committed before the router changed.

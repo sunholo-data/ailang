@@ -30,21 +30,25 @@ func AdjustAutonomyForChangeClass(agent *AgentConfig, msg *messaging.InboxMessag
 	}
 
 	effective := *agent // Copy
-	switch ClassifyChange(env) {
-	case ChangeClassA:
-		effective.SkipApproval = true
-		effective.AutoMerge = true
-		effective.AutoApproveHandoffs = true
-	case ChangeClassB:
-		effective.SkipApproval = false
-		effective.AutoMerge = false
-		effective.AutoApproveHandoffs = true
-	case ChangeClassC:
-		effective.SkipApproval = false
-		effective.AutoMerge = false
-		effective.AutoApproveHandoffs = false
-	}
+	// The class is the message's intent; its rows decide the flags
+	// (M-COUNTING-HOUSE-DISCIPLINE W2). The default table reproduces the three
+	// flag writes this switch used to make (testdata/autonomy_router_golden.json).
+	rows := rowsForIntent(agent.effectiveRows(), ChangeClassIntent(ClassifyChange(env)))
+	effective.Intents = rows
+	effective.setFlags(FlagsFromRows(rows))
 	return &effective
+}
+
+// ChangeClassIntent names a change class as an intent (pkg.bump.A/B/C).
+func ChangeClassIntent(c ChangeClass) string {
+	switch c {
+	case ChangeClassA:
+		return IntentPkgBumpA
+	case ChangeClassB:
+		return IntentPkgBumpB
+	default:
+		return IntentPkgBumpC
+	}
 }
 
 // ClassifyChange determines the change class from a package message envelope.

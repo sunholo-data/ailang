@@ -126,7 +126,7 @@ Changelog:
 
 **Risks:** the embedded module imports stdlib that needs a manifest. Mitigation: copy the feedbackgate pattern, which embeds `ailang.toml` and the lockfile too.
 
-### M2_INTENT_ROWS: intent rows replace the six flags (W2 shim)
+### M2_INTENT_ROWS: intent rows replace the six flags (W2 shim) ✅
 
 **Goal:** The tier is set per (agent, intent, kind[, target]), and today's six flags are *derived* from rows for one release.
 **Estimated:** 220 + 130 tests = **350 LOC**. Duration: 1.5 days. **Depends:** M1.
@@ -145,9 +145,9 @@ Changelog:
 - `internal/coordinator/testdata/live_flags.yaml`: **only** `id` plus the six flag fields for the 49 agents in `ailang-multivac/config/config.cloud.yaml`, extracted by a script. The ailang repo is public, so no other config content goes in.
 
 **Acceptance Criteria:**
-- [ ] For every one of the 49 agents, the derived flags equal the configured flags. For `pkg-*` agents, each (agent, change class) equals what `AdjustAutonomyForChangeClass` returned before the change, captured as golden values before editing — **TST-CHD-05**
-- [ ] An inconsistent `intents:` plus flags declaration is a load error that names the agent
-- [ ] `make test-changed`, `make lint` and `make check-file-sizes` pass
+- [x] For every one of the 49 agents, the derived flags equal the configured flags. For `pkg-*` agents, each (agent, change class) equals what `AdjustAutonomyForChangeClass` returned before the change, captured as golden values before editing — **TST-CHD-05**
+- [x] An inconsistent `intents:` plus flags declaration is a load error that names the agent
+- [x] `make test-changed`, `make lint` and `make check-file-sizes` pass
 
 **Risks:** the router's prior output is not captured before the edit. Mitigation: the first task is writing the golden test against the *unchanged* router.
 

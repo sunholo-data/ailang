@@ -119,10 +119,10 @@
         "Inconsistent intents+flags declaration is a load error naming the agent",
         "make test-changed + make lint pass + make check-file-sizes"
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-11-30T21:04:34+00:00",
+      "completed": "2026-11-30T21:04:34+00:00",
+      "notes": "agent_registry_intents.go: IntentRow, RowsFromFlags/FlagsFromRows (5 autonomy flags; work_tier untouched \u2014 the doc's 'six flags' counted work_tier), ResolveIntentRows in Register (flags-only -> rows; intents-only -> flags; both must agree else load error naming agent; unknown tier = load error). Router: class -> intent pkg.bump.A/B/C, rowsForIntent with default table; agent's own class rows replace the table. Golden of pre-change router committed first (00ff8a1b5). TST-CHD-05 over testdata/live_flags_20261125.yaml (49 agents, 6 combos). Wire names checked against policy module. Mutation-tested (class-B table, handoff derivation). Whole coordinator package green."
     },
     {
       "id": "M3_WRITE_INTENT_CORE",

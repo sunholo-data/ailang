@@ -160,6 +160,10 @@ type AgentConfig struct {
 	AutoMergeApproverIdentity string   `yaml:"auto_merge_approver_identity" json:"auto_merge_approver_identity"` // Expected login.
 	AutoMerge                 bool     `yaml:"auto_merge" json:"auto_merge"`                                     // Automatically merge approved work
 	SkipApproval              bool     `yaml:"skip_approval" json:"skip_approval"`                               // Skip approval workflow entirely (for script agents)
+	// Intents is the agent's autonomy as intent rows (M-COUNTING-HOUSE-DISCIPLINE
+	// W2); the five flags above are derived from it for one release. See
+	// agent_registry_intents.go.
+	Intents []IntentRow `yaml:"intents,omitempty" json:"intents,omitempty"`
 	Provider                  string   `yaml:"provider" json:"provider"`                                         // "claude" or "gemini"
 	// ToolPolicy: what this agent may DO — "full" (the CLI's defaults; the
 	// coordinator's default, D6), "ailang_only" (read/edit/write + the
@@ -354,6 +358,9 @@ func (r *AgentRegistry) Register(agent *AgentConfig) error {
 	}
 	if agent.Inbox == "" {
 		return fmt.Errorf("agent inbox is required")
+	}
+	if err := ResolveIntentRows(agent); err != nil {
+		return err
 	}
 
 	r.mu.Lock()
