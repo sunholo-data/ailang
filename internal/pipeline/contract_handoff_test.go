@@ -56,6 +56,13 @@ func poly(n: int, cb: int -> () ! {e}) -> int ! {e} { cb(n); n }
 		{"hand-off to poly", "func step(n: int, cb: int -> () ! {IO}) -> int ! {IO} = poly(n, cb)\nexport func main() -> int ! {IO} = step(1, \\x. println(show(x)))", "", ""},
 		{"hand-off to poly, named superset", "func step(n: int, cb: int -> () ! {IO}) -> int ! {IO} = poly(n, cb)\nexport func main() -> int ! {IO} = step(1, leakU)", "main", "Missing effects: Env"},
 		{"hand-off to poly, declared", "func step(n: int, cb: int -> () ! {IO}) -> int ! {IO} = poly(n, cb)\nexport func main() -> int ! {IO, Env} = step(1, leakU)", "", ""},
+		// motoko-fork's stub_step shapes (downstream gate): a literal forwards
+		// its own `! {IO}` callback to a record field's, or to a returned
+		// arrow's, `! {IO}` parameter. The solve merges both tails into one
+		// fresh variable; it is still the literal's caller's to pay.
+		{"literal forwards its contract callback to a record field", "type Ports = { step: (int, (int) -> () ! {IO}) -> int ! {IO} }\nfunc base() -> Ports ! {IO} = { step: \\n cb. { cb(n); n } }\nfunc wrap() -> Ports ! {IO} {\n  let b = base();\n  let step: (int, (int) -> () ! {IO}) -> int ! {IO} = func(n: int, on_chunk: (int) -> () ! {IO}) -> int ! {IO} { b.step(n, on_chunk) };\n  { b | step: step }\n}\nexport func main() -> int ! {IO} = wrap().step(1, \\x. println(show(x)))", "", ""},
+		{"literal forwards its contract callback to a returned arrow", "func emit(n: int, cb: (int) -> () ! {IO}) -> int ! {IO} { cb(n); n }\nfunc rec(k: int) -> ((int, (int) -> () ! {IO}) -> int ! {IO}) ! {IO} {\n  func(n: int, cb: (int) -> () ! {IO}) -> int ! {IO} { emit(n, cb) + k }\n}\nfunc gen(k: int) -> ((int, (int) -> () ! {IO}) -> int ! {IO}) ! {IO} {\n  func(n: int, on_chunk: (int) -> () ! {IO}) -> int ! {IO} { rec(k)(n, on_chunk) }\n}\nexport func main() -> int ! {IO} = gen(1)(2, \\x. println(show(x)))", "", ""},
+		{"wider contract parameter into a record field's contract", "type Ports = { step: (int, (int) -> () ! {IO}) -> int ! {IO} }\nfunc dispatch(p: Ports, on_chunk: (int) -> () ! {IO, Trace}) -> int ! {IO, Trace} = p.step(1, on_chunk)\nfunc stepImpl(n: int, cb: (int) -> () ! {IO}) -> int ! {IO} { cb(n); n }\nexport func main() -> int ! {IO, Trace} = dispatch({ step: stepImpl }, \\x. println(show(x)))", "", ""},
 		// A written row handed to a contract is charged as itself, as a
 		// direct call `h(x)` is (not as the unifier's "e beyond IO" name).
 		{"written row into a contract", "func f(h: int -> int ! {e}, x: int) -> int ! {IO, e} = apply(h, x)\nexport func main() -> int ! {IO, Env} = f(leak, 1)", "", ""},

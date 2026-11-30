@@ -80,7 +80,7 @@ func (tc *CoreTypeChecker) substituteApplicationRows(sub Substitution) {
 			safe[name] = closed
 		}
 		record.CallRow = zonkApplicationRow(safe, record.CallRow)
-		record.resolveContractRows(sub, safe)
+		record.resolveContractRows(sub)
 		for i, row := range record.CallbackRows {
 			if i < len(record.callbackTypes) {
 				argType := tc.effectAliasHead(ApplySubstitution(sub, record.callbackTypes[i]))

@@ -64,68 +64,80 @@ func (tc *CoreTypeChecker) contractTailsOf(params []Type) []string {
 	return tails
 }
 
-// resolveContractRows resolves each recorded tail under the publication
-// substitution. What it bound to is charged at this application, except a
-// tail the enclosing binder does not own as a written row: an implicit or
-// concrete-contract tail of the binder's own parameter is ITS caller's to pay
-// (the same rule one level up), and a tail nothing owns was bound to nothing
-// beyond the contract.
+// resolveContractRows resolves each recorded tail under the declaration's
+// substitution (sub, plus the rows #1091 closed). What it bound to is charged
+// at this application:
 //
-// A written row handed to a contract (`h: A -> B ! {e}` passed for
-// `g: A -> B ! {IO}`) makes the row unifier split e into `{IO | ρu}` and bind
-// the contract tail to ρu: "e beyond IO". That fresh name is no binder's to
-// declare, so the charge is e itself (e ⊇ ρu) — what calling h costs.
-func (record *ApplicationEffects) resolveContractRows(sub, safe Substitution) {
+//   - labels and a closed binding are charged as they are;
+//   - a remaining tail that a caller-owned row resolves to — an implicit or
+//     concrete-contract tail of the enclosing binder's own parameter — is ITS
+//     caller's to pay (the same rule one level up), and is dropped;
+//   - a remaining tail a written row resolves to is charged as that row. A
+//     written row handed to a contract (`h: A -> B ! {e}` passed for
+//     `g: A -> B ! {IO}`) is split by the unifier into `{IO | ρu}` with the
+//     contract tail bound to ρu, "e beyond IO"; ρu is no binder's to declare,
+//     so the charge is e itself (e ⊇ ρu) — what calling h costs;
+//   - a tail nothing owns was bound to nothing beyond the contract.
+//
+// Rows are compared after resolution because the solve merges names: a
+// literal's `on_chunk: … ! {IO}` handed to a record field's `… ! {IO}`
+// parameter leaves both tails as one fresh variable.
+func (record *ApplicationEffects) resolveContractRows(sub Substitution) {
 	record.ContractRows = nil
+	if len(record.contractTails) == 0 {
+		return
+	}
+	full := make(Substitution, len(sub)+len(record.closingRows))
+	for name, value := range sub {
+		full[name] = value
+	}
+	for name, closed := range record.closingRows {
+		if resolved := zonkApplicationRow(sub, rowVarRow(name)); resolved != nil && resolved.Tail != nil {
+			full[resolved.Tail.Name] = closed
+		}
+		full[name] = closed
+	}
+	resolvedTail := func(name string) string {
+		if r := zonkApplicationRow(full, rowVarRow(name)); r != nil && r.Tail != nil {
+			return r.Tail.Name
+		}
+		return ""
+	}
+	callerOwned := map[string]bool{}
+	written := map[string]string{}
+	names := make([]string, 0, len(record.owned))
+	for name := range record.owned {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		tail := resolvedTail(name)
+		if tail == "" {
+			continue
+		}
+		if record.implicitOwned[name] {
+			callerOwned[tail] = true
+		} else if prev, seen := written[tail]; !seen || prev == tail && name != tail {
+			written[tail] = name // prefer the binder's own name over the unifier's
+		}
+	}
 	for _, name := range record.contractTails {
-		row := zonkApplicationRow(safe, rowVarRow(name))
+		row := zonkApplicationRow(full, rowVarRow(name))
 		if row == nil {
 			continue
 		}
-		if row.Tail != nil && (!record.owned[row.Tail.Name] || record.implicitOwned[row.Tail.Name]) {
-			row.Tail = nil
-		}
 		if row.Tail != nil {
-			// publicationSubstitution keeps an owned variable's binding out of
-			// safe (its identity is the binder's); a binding to a CLOSED row is
-			// a fact, not an identity — `let h = {mk: box}` owns box's
-			// instantiated tail, which the solve closes.
-			if closed := zonkApplicationRow(sub, rowVarRow(row.Tail.Name)); closed != nil && closed.Tail == nil {
-				labels := cloneApplicationRow(row)
-				labels.Tail = nil
-				if union, err := CheckedUnionEffectRows(labels, closed); err == nil {
-					row = union // nil: pure
-				}
+			if w, ok := written[row.Tail.Name]; ok && !callerOwned[row.Tail.Name] {
+				row.Tail = &RowVar{Name: w, Kind: EffectRow}
+			} else {
+				row.Tail = nil
 			}
 		}
-		if row != nil && row.Tail != nil {
-			if written := record.writtenRowSplitTo(sub, row.Tail.Name); written != "" {
-				row.Tail = &RowVar{Name: written, Kind: EffectRow}
-			}
-		}
-		if row == nil || len(row.Labels) == 0 && row.Tail == nil {
+		if len(row.Labels) == 0 && row.Tail == nil {
 			continue
 		}
 		record.ContractRows = append(record.ContractRows, row)
 	}
-}
-
-// writtenRowSplitTo names the owned written row whose resolution ends in the
-// tail rest (and is not rest itself), or "" when there is none.
-func (record *ApplicationEffects) writtenRowSplitTo(sub Substitution, rest string) string {
-	names := make([]string, 0, len(record.owned))
-	for name := range record.owned {
-		if name != rest && !record.implicitOwned[name] {
-			names = append(names, name)
-		}
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		if resolved := zonkApplicationRow(sub, rowVarRow(name)); resolved != nil && resolved.Tail != nil && resolved.Tail.Name == rest {
-			return name
-		}
-	}
-	return ""
 }
 
 func rowVarRow(name string) *Row {
