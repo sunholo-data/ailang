@@ -2,6 +2,7 @@
 -- site: Z3 `requires` at unverified callers
 -- cmd: verify
 -- expect: NO CONTRACTS
+-- absent: may break its requires
 module docs/limitation_probes/requires_unverified_caller
 export func pos(n: int) -> int ! {}
   requires { n > 0 }

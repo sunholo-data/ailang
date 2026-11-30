@@ -14,6 +14,7 @@
 #   -- site: <bold row title in docs/docs/reference/limitations.md>   (optional)
 #   -- cmd: <ailang arguments; the probe path is appended>
 #   -- expect: <fixed substring of stdout+stderr>                     (1 or more)
+#   -- absent: <fixed substring that must NOT appear>                  (optional, 0 or more)
 #
 # The gate FAILS when
 #   1. a probe no longer reproduces: the limitation was lifted (update both pages and
@@ -90,6 +91,14 @@ for f in "$PROBES"/*.ail; do
 		printf '%s' "$out" | grep -qF -- "$exp" || missing="$missing [$exp]"
 	done <<EOF
 $(sed -n 's/^-- expect: //p' "$f")
+EOF
+	# `-- absent:` lines must NOT appear: a limitation is often "X is not reported", and
+	# a fix may keep printing the old line while adding the new behaviour beside it.
+	while IFS= read -r ab; do
+		[ -n "$ab" ] || continue
+		printf '%s' "$out" | grep -qF -- "$ab" && missing="$missing [now prints: $ab]"
+	done <<EOF
+$(sed -n 's/^-- absent: //p' "$f")
 EOF
 	if [ -n "$missing" ]; then
 		fail "$f" "limitation '$lim' NO LONGER REPRODUCES (missing:$missing). Lifted? Update $ROOT_PAGE and $SITE_PAGE, then delete this probe. Otherwise fix the probe."
