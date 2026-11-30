@@ -54,8 +54,13 @@ for f in examples/*.ail; do
   fi
   checked=$((checked + 1))
 
-  # 2. Run (unless explicitly skipped).
+  # 2. Run (unless explicitly skipped). A library example (no `export func main`)
+  # is type-checked only: since 5886a9e4b `run` exits 1 on a module with no
+  # entrypoint, so running it measures nothing but that refusal.
   reason="$(run_skip_reason "$base")"
+  if [ -z "$reason" ] && ! grep -qE '^export( pure)? func main[ (]' "$f"; then
+    reason="library example: no 'export func main' (type-checked only)"
+  fi
   if [ -n "$reason" ]; then
     echo "⊘ run-skip  $base — $reason"
     skipped=$((skipped + 1))
