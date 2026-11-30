@@ -211,10 +211,10 @@
       "acceptance_criteria": [
         "TST-PSS-12 — Pass make test-changed, check-file-sizes, check-changelog, verify-stdlib, verify-stdlib-selftest, verify-examples and check-boundaries. Record any independently verified baseline failures separately."
       ],
-      "passes": null,
-      "started": null,
+      "passes": false,
+      "started": "2026-11-30T20:03:13+00:00",
       "completed": null,
-      "notes": null
+      "notes": "Passed check-file-sizes, check-changelog, check-boundaries, verify-stdlib, verify-stdlib-selftest, verify-examples, and targeted semantic-store tests. The default test-changed run hit the CLI package's 10-minute deadline and a runner linker kill. The memory-limited retry passed builtins, bytecode, config, effects, messaging, and SQLite with the known baseline cases excluded, but the CLI test build was killed and both runner worker lifecycle suites require the unavailable ps utility. On untouched origin/dev, TestRuntimeNestedStopUsesRemainingDeadline and TestProcessExec_TimeoutKillsGrandchildren failed, and the environment killed TestCoreTIDAG_SharedSubtreesCollapse. Simplicity audit found the same core closure, documentation coverage, and instruction size drift in origin/dev, with zero core platform leaks. make lint requires golangci-lint, which is unavailable here."
     }
   ],
   "registry_reuse": [

@@ -1,7 +1,7 @@
 # Sprint plan for M-PERSISTENT-SEMANTIC-STORE
 
 **Target** v1.1.0  
-**Status** Proposed for attended approval, 2026-11-30  
+**Status** Approved in the attended session on 2026-11-30
 **Duration** Six working days at four focused hours per day, with six hours of contingency  
 **Risk** Medium, concentrated in SQLite parity, handle ownership, cache integrity and policy authority  
 **Design** [Persistent Semantic Store](m-persistent-semantic-store.md)
