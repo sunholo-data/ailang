@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -283,7 +284,7 @@ func TestUnboundType_Cold(t *testing.T) {
 			t.Chdir(root)
 			writeNominalFiles(t, root, c.files)
 			res, err := Run(Config{Mode: ModeCheck, NoCache: true}, Source{Filename: "u/main.ail"})
-			assertTypeNameVerdict(t, c, res, err)
+			assertTypeNameVerdict(t, c, res, slashErr(err))
 		})
 	}
 }
@@ -305,7 +306,7 @@ func TestUnboundType_Warm(t *testing.T) {
 			out := capturePipelineStderr(func() {
 				res, err = Run(Config{Mode: ModeCheck, DebugCompile: true}, Source{Filename: "u/main.ail"})
 			})
-			assertTypeNameVerdict(t, c, res, err)
+			assertTypeNameVerdict(t, c, res, slashErr(err))
 			if _, ok := c.files["u/lib.ail"]; ok && strings.Contains(c.files["u/main.ail"], "import u/lib") &&
 				!strings.Contains(out, "[CACHE] u/lib: SKIP") {
 				t.Errorf("warm run did not serve u/lib from the cache; the verdict was not measured warm")
@@ -316,4 +317,14 @@ func TestUnboundType_Warm(t *testing.T) {
 			}
 		})
 	}
+}
+
+// slashErr writes the file paths in a diagnostic with forward slashes, so a
+// row naming a file ("u/dep.ail") matches on Windows too, where the
+// diagnostic carries the OS path (u\dep.ail).
+func slashErr(err error) error {
+	if err == nil {
+		return nil
+	}
+	return errors.New(filepath.ToSlash(err.Error()))
 }
