@@ -1,6 +1,6 @@
 # M-FIRST-CLASS-BITWISE-OPS: bitwise operators as VM opcodes and as 64-bit bit-vectors in the verifier
 
-**Status**: Planned
+**Status**: Planned. Design freeze complete (F1 approved 2026-11-30); ready for sprint planning.
 **Target**: v1.1.0
 **Priority**: P2. Language-wide performance and verification gain, motivated by the chess engine; nothing is broken without it.
 **Estimated**: 4–5 days (VM ~1.5 days, verifier ~2.5 days, KPI/docs ~1 day). Doubled from the first guess.
@@ -85,7 +85,7 @@ So nothing in a bitboard engine, hash, PRNG or codec can be proved. The cost is 
 
 ### Design Freeze
 
-- [ ] **F1 (H2):** a human confirms that per-goal BV64 for goals containing bitwise operators is consistent with D2 (a′). Goals without bitwise ops stay `Int`, and nothing that verifies today changes theory. If not confirmed, the verifier half is dropped and only Phases 1 and 3 ship.
+- [x] **F1 (H2):** ruled **approved** by Mark, 2026-11-30 (attended session). Per-goal BV64, triggered only by today's bitwise skip at either site (body pre-check or contract encoder), is consistent with D2 (a′). Goals that are not skipped today stay `Int`, and nothing that verifies today changes theory.
 
 ## Solution Design
 
