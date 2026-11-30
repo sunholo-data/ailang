@@ -204,6 +204,9 @@ func (env *InstanceEnv) checkDerivedEqField(t Type, aliases map[string]Type, exp
 		}
 		return nil
 	case *TCon:
+		// An alias naming a record, or a plain alias of another named type
+		// (`type Q = P`, #2318): check what it names, so Q has P's instance,
+		// or P's fields when P is a record alias that did not derive Eq.
 		// Keyed apart from the record's TypeName: the alias target usually
 		// carries the same name, and sharing the key would skip its fields.
 		key := "alias:" + tt.KeyOf()
@@ -232,9 +235,14 @@ func isRecordReach(t Type, aliases map[string]Type) bool {
 	case *TRecord:
 		return true
 	case *TCon:
-		// aliases is keyed by NominalKey (M-V1-NOMINAL-TYPE-IDENTITY).
-		_, isRec := aliases[tt.KeyOf()].(*TRecord)
-		return isRec
+		// aliases is keyed by NominalKey (M-V1-NOMINAL-TYPE-IDENTITY). A
+		// plain alias of another named type (`type Q = P`) is checked as that
+		// type (checkDerivedEqField), so a container of Q is looked into too.
+		switch aliases[tt.KeyOf()].(type) {
+		case *TRecord, *TCon:
+			return true
+		}
+		return false
 	}
 	parts, ok := eqParts(t)
 	if !ok {

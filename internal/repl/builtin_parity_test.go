@@ -1,6 +1,7 @@
 package repl
 
 import (
+	"fmt"
 	"io"
 	"sort"
 	"strings"
@@ -8,6 +9,8 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/builtins"
 	"github.com/sunholo-data/ailang/internal/core"
+	"github.com/sunholo-data/ailang/internal/lexer"
+	"github.com/sunholo-data/ailang/internal/parser"
 	"github.com/sunholo-data/ailang/internal/runtime"
 )
 
@@ -35,9 +38,46 @@ func replNewSetups() map[string]func() *REPL {
 	}
 }
 
-// Every builtin of the CLI's registry reaches the prompt: naming it alone
-// elaborates it to $builtin, types it and resolves it to a function value,
-// with no hand-kept second list in between.
+// resolveAtPrompt checks that name, typed at the prompt, IS the registry
+// builtin: the prompt's elaborator turns it into $builtin.<name>, the prompt's
+// checker types that, and the prompt's evaluator resolves it to the very
+// value runtime.BuiltinRegistry holds. Resolving to some value is not enough:
+// eval.registerBuiltins keeps hand-written fallbacks for show, println,
+// toText and unreachable, which answer a plain Var of those names.
+func resolveAtPrompt(r *REPL, name string) error {
+	p := parser.New(lexer.New(name, "<parity>"))
+	prog := p.Parse()
+	if len(p.Errors()) > 0 {
+		return fmt.Errorf("parse: %v", p.Errors()[0])
+	}
+	coreProg, err := r.newElaborator().Elaborate(prog)
+	if err != nil {
+		return fmt.Errorf("elaborate: %w", err)
+	}
+	if len(coreProg.Decls) != 1 {
+		return fmt.Errorf("elaborated to %d declarations", len(coreProg.Decls))
+	}
+	vg, ok := coreProg.Decls[0].(*core.VarGlobal)
+	if !ok || vg.Ref != (core.GlobalRef{Module: "$builtin", Name: name}) {
+		return fmt.Errorf("elaborated to %T, not $builtin.%s", coreProg.Decls[0], name)
+	}
+	if _, _, _, _, err := r.newTypeChecker().InferWithConstraints(vg, r.typeEnv); err != nil {
+		return fmt.Errorf("type: %w", err)
+	}
+	got, err := r.evaluator.Eval(vg)
+	if err != nil {
+		return fmt.Errorf("eval: %w", err)
+	}
+	want, ok := r.builtinRegistry.Get(name)
+	if !ok || got != want {
+		return fmt.Errorf("resolved to %T %p, not the registry's %p", got, got, want)
+	}
+	return nil
+}
+
+// Every builtin of the CLI's registry reaches the prompt as that registry
+// entry, with no hand-kept second list in between, and printing it at the
+// prompt gives a function value end to end.
 func TestREPLBuiltinRegistryParity(t *testing.T) {
 	names := make([]string, 0, len(builtins.AllSpecs()))
 	for name := range builtins.AllSpecs() {
@@ -53,23 +93,36 @@ func TestREPLBuiltinRegistryParity(t *testing.T) {
 		r := mk()
 		var failed []string
 		for _, name := range names {
-			if got := replValue(r, name); got != "<function>" {
-				failed = append(failed, name+": "+got)
+			if err := resolveAtPrompt(r, name); err != nil {
+				failed = append(failed, name+": "+err.Error())
+			} else if got := replValue(r, name); got != "<function>" {
+				failed = append(failed, name+": prints "+got)
 			}
 		}
 		if len(failed) > 0 {
-			t.Errorf("%s prompt: %d of %d registry builtins do not resolve:\n  %s",
+			t.Errorf("%s prompt: %d of %d registry builtins do not resolve to the registry entry:\n  %s",
 				setup, len(failed), len(names), strings.Join(failed, "\n  "))
 		}
 	}
 }
 
-// Every exclusion names a builtin that still exists: a stale entry would
-// silently hide a builtin added later under the same name.
+// Every exclusion names a registered builtin that really does not resolve at
+// the prompt: a stale entry would silently hide a builtin added later under
+// that name, and an entry that does resolve hides a working builtin from the
+// parity check.
 func TestREPLBuiltinExclusionsAreRegistered(t *testing.T) {
 	for name := range replBuiltinExclusions {
 		if _, ok := builtins.GetSpec(name); !ok {
 			t.Errorf("exclusion %q is not a registered builtin; delete it", name)
+		}
+		for setup, mk := range replNewSetups() {
+			r := mk()
+			if err := resolveAtPrompt(r, name); err == nil {
+				t.Errorf("%s prompt: exclusion %q resolves to the registry builtin; delete the exclusion", setup, name)
+			}
+			if got := replValue(r, name); got == "<function>" {
+				t.Errorf("%s prompt: exclusion %q prints a function value; delete the exclusion", setup, name)
+			}
 		}
 	}
 }
@@ -118,9 +171,9 @@ func TestREPLBuiltinDesugars(t *testing.T) {
 	}
 }
 
-// A name the session binds shadows a builtin of the same name, as a module's
-// own binding does; a desugar's builtin reference is hygienic and still
-// reaches the builtin.
+// A name the session binds shadows a builtin of the same name, as a local
+// `let` does; a desugar's builtin reference is hygienic and still reaches the
+// builtin.
 func TestREPLSessionBindingShadowsBuiltin(t *testing.T) {
 	r := newPreludeREPL()
 	replValue(r, `let show = \x. "mine"`)
@@ -143,6 +196,42 @@ func TestREPLTypeCommandSeesBuiltins(t *testing.T) {
 		newPreludeREPL().HandleCommand(":type "+in, &out)
 		if s := stripANSI(out.String()); strings.Contains(s, "error") || strings.Contains(s, "undefined") {
 			t.Errorf(":type %s: %s", in, s)
+		}
+	}
+}
+
+// An export imported from the registry (the playground's ailangLoadModule,
+// then `:import`) shadows a builtin of the same name, as a session `let` does.
+func TestREPLRegistryImportShadowsBuiltin(t *testing.T) {
+	r := replNewSetups()["wasm"]()
+	code := "module shadow/mod\nexport pure func show(x: int) -> string = \"mine\"\n"
+	if _, err := r.GetRegistry().LoadModule("shadow/mod", code); err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	r.HandleCommand(":import shadow/mod", io.Discard)
+	if got := replValue(r, `show(5)`); got != "mine" {
+		t.Errorf("show(5) after importing a module's show: %s, want mine", got)
+	}
+	if got := replValue(r, `"${5}"`); got != "5" {
+		t.Errorf(`"${5}" after importing a module's show: %s, want 5`, got)
+	}
+}
+
+// The interpolation desugar's join is hygienic at the prompt: a session
+// binding named concat_String does not capture "${...}" (#2533 review), and
+// a call the user writes still reaches that binding.
+func TestREPLInterpolationJoinIsHygienic(t *testing.T) {
+	for setup, mk := range replNewSetups() {
+		r := mk()
+		replValue(r, `let concat_String = \a. \b. "HIJACK"`)
+		if got := replValue(r, `"a${5}b"`); got != "a5b" {
+			t.Errorf(`%s: "a${5}b" with a session concat_String: %s, want a5b`, setup, got)
+		}
+		if got := replValue(r, `let r = 1 in "x${r}y"`); got != "x1y" {
+			t.Errorf(`%s: let-in interpolation with a session concat_String: %s, want x1y`, setup, got)
+		}
+		if got := replValue(r, `concat_String("p")("q")`); got != "HIJACK" {
+			t.Errorf("%s: a written concat_String call: %s, want the session binding's HIJACK", setup, got)
 		}
 	}
 }

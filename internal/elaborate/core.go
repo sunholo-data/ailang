@@ -169,8 +169,11 @@ func (e *Elaborator) MergeGlobalEnv(env map[string]core.GlobalRef) {
 // elaborates as a plain Var and resolves through the enclosing runtime
 // environment. The REPL uses it for names a session has bound (a top-level
 // `let`, an imported export): those live in the session environment, outside
-// any scope the elaborator sees, and must still shadow a builtin of the same
-// name as a module's own binding does.
+// any scope the elaborator sees. Each top-level input is the body of the
+// session's earlier lets, so a session binding shadows a builtin of the same
+// name as a local `let` does inside one expression (and as the prompt did
+// before it bound builtins). This is NOT what a file's top-level declaration
+// does: there, a top-level `func show` currently loses to the builtin.
 func (e *Elaborator) ShadowGlobal(name string) {
 	delete(e.globalEnv, name)
 }

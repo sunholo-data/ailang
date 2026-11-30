@@ -20,6 +20,12 @@ func TestRecordAliasDerivedEqParity2318(t *testing.T) {
 		{"recalias.ail", "aliasChain", "true,false"},
 		{"recalias.ail", "contract", "15"},
 		{"imported.ail", "importedAlias", "true,false"},
+		// A field of alias type in a `deriving (Eq)` declaration (review of
+		// #2533): constructor fields, record fields, lists of the alias, an
+		// alias of a record that did not derive Eq, and an imported target.
+		{"fields.ail", "ctorField", "true,false,false"},
+		{"fields.ail", "recordField", "true,false,false"},
+		{"imported.ail", "importedField", "true,false"},
 	}
 	for _, c := range cases {
 		src := filepath.Join(dir, c.file)
@@ -48,18 +54,42 @@ func TestRecordAliasDerivedEqInContract1954(t *testing.T) {
 	}
 }
 
-// An alias resolves its target's instance and nothing else: a record that
-// never derived Eq still has no ==, and a local P cannot borrow an imported P's
-// `deriving (Eq)` through an alias (the bare-name collision that got the first
-// fix in #2285 reverted).
+// Behaviour guards, not a test of the mechanism: an alias gets its target's
+// == and nothing more. A record that never derived Eq still has none, a local
+// P gets none from an imported P of the same name, and a deriving declaration
+// cannot reach a function field through an alias. (Since SOUND-1 the record
+// path of Eq synthesis is module-keyed too, so these hold whether the alias
+// step resolves to P's TCon or exposes the stamped record.)
 func TestRecordAliasWithoutEqRejected2318(t *testing.T) {
 	bin := buildAilang(t)
 	dir := filepath.Join("cmd", "ailang", "testdata", "aliaseq")
-	for _, file := range []string{"noeq.ail", "borrow.ail"} {
-		out, stderr, code := runWithStdin(t, bin, "", "check", filepath.Join(dir, file))
+	for _, c := range []struct{ file, want string }{
+		{"noeq.ail", "No instance for Eq[Q]"},
+		{"borrow.ail", "No instance for Eq[Q]"},
+		{"fieldsneg.ail", "cannot derive Eq for H"},
+	} {
+		out, stderr, code := runWithStdin(t, bin, "", "check", filepath.Join(dir, c.file))
 		all := out + stderr
-		if code == 0 || !strings.Contains(all, "No instance for Eq[Q]") {
-			t.Errorf("%s: exit=%d, want non-zero with \"No instance for Eq[Q]\"\noutput: %s", file, code, all)
+		if code == 0 || !strings.Contains(all, c.want) {
+			t.Errorf("%s: exit=%d, want non-zero with %q\noutput: %s", c.file, code, c.want, all)
+		}
+	}
+}
+
+// The interpolation desugar's concat_String join is hygienic, like its show
+// wrapper: neither a top-level func nor a local let named concat_String
+// captures "${...}" (#2533 review). Before, the local let printed "LOCAL" for
+// the second string.
+func TestInterpolationJoinIsHygienic(t *testing.T) {
+	bin := buildAilang(t)
+	src := filepath.Join("cmd", "ailang", "testdata", "interphygiene", "hijack.ail")
+	for _, mode := range [][]string{
+		{"run", "--quiet", "--entry", "interp", src},
+		{"run", "--quiet", "--bytecode", "--strict-bytecode", "--entry", "interp", src},
+	} {
+		out, stderr, code := runWithStdin(t, bin, "", mode...)
+		if code != 0 || strings.TrimSpace(out) != "a5b|c5d|LOCAL" {
+			t.Errorf("%v: exit=%d out=%q want a5b|c5d|LOCAL\nstderr: %s", mode[:len(mode)-1], code, strings.TrimSpace(out), stderr)
 		}
 	}
 }

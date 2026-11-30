@@ -47,6 +47,9 @@ func TestInterpolationRoundTripsAsWritten(t *testing.T) {
 		{"hole only, with prefix", `println("Err: ${e}")`, `"Err: ${e}"`},
 		{"quoted text around hole", `println("Parse '42': ${v}")`, `"Parse '42': ${v}"`},
 		{"adjacent holes", `println("${a}${b}")`, `"${a}${b}"`},
+		// A hole alone desugars to a bare show(x) with no join; printed as
+		// show(x) it lost the desugar's marker and fmt refused the file.
+		{"hole alone", `println("${a}")`, `"${a}"`},
 		{"escaped newlines between holes", `println("${a}\n${b}\n${c}")`, `"${a}\n${b}\n${c}"`},
 		{"nested show", `println("x=${show(a)}, y=${show(b)}")`, `"x=${show(a)}, y=${show(b)}"`},
 		{"arithmetic in hole", `println("next: ${a + 1}")`, `"next: ${a + 1}"`},
@@ -87,6 +90,9 @@ func TestHandWrittenConcatIsLeftAlone(t *testing.T) {
 			"`\"ab${n}\"` re-parses with ONE text part, not two"},
 		{"right-nested chain", `concat_String(show(n), concat_String("a", show(n)))`,
 			"flattening would re-associate the tree"},
+		{"hand-written join around an interpolation", `concat_String("${n}", "a")`,
+			"the written concat_String resolves like any name (a local binding may capture it); " +
+				"the interpolation's join is hygienic, so `\"${n}a\"` could call a different function"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

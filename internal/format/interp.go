@@ -44,6 +44,18 @@ import (
 // source, reporting ok=false for any chain whose interpolated spelling would not
 // re-parse to the identical AST.
 func (p *printer) interpolationString(n *ast.FuncCall) (string, bool) {
+	// `"${x}"` alone desugars to a bare show(x) carrying the desugar's
+	// ResolveAsBuiltin marker, with no join. Printed as `show(x)` it re-parsed
+	// without the marker, so fmt refused the file as a formatter defect; and
+	// once the join is hygienic too, a hand-written concat_String around such
+	// a hole is left in call form and reaches this case.
+	if id, isID := n.Func.(*ast.Identifier); isID && id.Name == "show" && id.ResolveAsBuiltin && len(n.Args) == 1 {
+		hole, holeOK := p.holeText(n.Args[0])
+		if !holeOK {
+			return "", false
+		}
+		return `"${` + hole + `}"`, true
+	}
 	parts, ok := flattenConcatChain(n)
 	if !ok {
 		return "", false
@@ -147,9 +159,13 @@ func flattenConcatChain(n *ast.FuncCall) ([]ast.Expr, bool) {
 	return append(parts, n.Args[1]), true
 }
 
+// isConcatString reports whether n is a join the interpolation desugar
+// synthesized. A hand-written concat_String call is not one: it resolves like
+// any name (a local binding can capture it), so reprinting it as "${...}"
+// text would change which function the program calls.
 func isConcatString(n *ast.FuncCall) bool {
 	id, ok := n.Func.(*ast.Identifier)
-	return ok && id.Name == "concat_String" && len(n.Args) == 2
+	return ok && id.Name == "concat_String" && id.ResolveAsBuiltin && len(n.Args) == 2
 }
 
 // holeText renders an interpolation hole's expression to a single line of source,

@@ -8,3 +8,10 @@ type Q = P
 pure func eqQ(a: Q, b: Q) -> bool = a == b
 
 export func importedAlias() -> string = "${show(eqQ({ x: 1 }, { x: 1 }))},${show(eqQ({ x: 1 }, { x: 2 }))}"
+
+-- ...and as the field of a local `deriving (Eq)` type.
+type Wrap = Wrap(Q) | Wraps([Q]) deriving (Eq)
+
+pure func eqWrap(a: Wrap, b: Wrap) -> bool = a == b
+
+export func importedField() -> string = "${show(eqWrap(Wrap({ x: 1 }), Wrap({ x: 1 })))},${show(eqWrap(Wraps([{ x: 1 }]), Wraps([{ x: 2 }])))}"
