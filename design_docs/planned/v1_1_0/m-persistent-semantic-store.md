@@ -1,9 +1,9 @@
 # Persistent Semantic Store: SharedMem/SharedIndex SQLite Backends + std/ai.embed
 
 **Status**: Planned
-**Target**: v0.57.1
+**Target**: v1.1.0
 **Priority**: P1 (Medium) — unblocks a shipped consumer's headline use case (Stapledon's Voyage cross-run content library); no language-correctness bug
-**Estimated**: 5–6 days (~10h flags+wiring, ~8h SQLite SharedIndex, ~8h std/ai.embed, ~6h cache, ~6h docs/tests/examples + buffer)
+**Estimated**: Five focused days for the recommended scope. See the [sprint schedule](sprint-plan-persistent-semantic-store.md#schedule-and-verification).
 **Dependencies**: None — reuses three shipped seams: the `effects.OpenSharedCache` registry (M-BRAIN / M-V1-SIMPLIFY-S3), the `messaging` embedder factory, and `ai.ClassifyError` typed errors
 
 **Reported by**: `stapledons_godot` via ailang messages. Use case (design repo `vision/premise-and-loop.md` §6): a **cross-run content library** — content generated in one playthrough (a "universe") is found by semantic near-match in later ones; also crew memories and the Archive's decaying retrieval index.
@@ -43,6 +43,8 @@
 ---
 
 ## Problem Statement
+
+The baseline observations below are from v0.57. The [current seam audit](sprint-plan-persistent-semantic-store.md#current-dev-seam-audit) records the v1.0.0-rc.1 verification.
 
 The reporter's game wants memories that outlive a process. Four verified gaps block it:
 
@@ -90,7 +92,7 @@ All high-change-cost rows are resolved before coding:
 - [x] D2 — new `sharedindex_entries` table + `SQLiteSharedIndex` + `SharedIndexOpener` registry seam in `internal/effects`
 - [x] D3 — `EffContext.Embedder` wired from `messaging.LoadEmbedConfigFromEnv()` + `NewEmbedderFromConfig`
 - [x] D4 — `Result[[float], AIError]`, `ai.ClassifyError`, effect `! {AI}`
-- [x] D5 — cache namespace `"embed-cache"` inside the `--sharedmem-db` file, keyed `sha256(model ∥ text)`
+- [x] D5 — cache namespace `"embed-cache"` inside the `--sharedmem-db` file, with reserved keys derived from `sha256(provider-qualified model ∥ NUL ∥ text)`
 - [x] D6 — loud failures on every misconfiguration
 - [x] D7 — ANN + read-only brain effect deferred with named seams
 
@@ -104,9 +106,9 @@ Three workstreams on top of shipped seams, plus a docs correction:
 
 1. **Persistence flags.** `--sharedmem-db <path>` and `--sharedindex-db <path>` (env fallbacks `AILANG_SHAREDMEM_DB` / `AILANG_SHAREDINDEX_DB`, flag wins — the `--fs-max-bytes` / `AILANG_FS_MAX_BYTES` pattern). Empty → today's in-memory default, byte-identical. Set → the runner opens the persistent backend and installs it as the effect context's store. Each flag requires its capability grant. Both may point at the **same file** (separate tables; SharedMem uses `brain_frames`, SharedIndex uses `sharedindex_entries`) or different files.
 
-2. **`std/ai.embed`.** New `_ai_embed` builtin (module `std/ai`), type `(text: string) -> Result[[float], AIError] ! {AI}`, exported as `std/ai.embed(text)`. The runner builds an `effects.Embedder` from the same embedding config surface the CLI brain uses (`embeddings.provider` in `~/.ailang/config.yaml` + `AILANG_EMBED_*` env vars; providers `ollama | openai | gemini | none`), stores it on `EffContext`, and the builtin classifies failures through `ai.ClassifyError` into the `AIError` record — the same shape `callResult` already returns.
+2. **`std/ai.embed`.** New `_ai_embed` builtin (module `std/ai`), type `(text: string) -> Result[[float], AIError] ! {AI}`, exported as `std/ai.embed(text)`. The CLI injects a configured `effects.Embedder` into the runner from the same embedding config surface the CLI brain uses (`embeddings.provider` in `~/.ailang/config.yaml` + `AILANG_EMBED_*` env vars; providers `ollama | openai | gemini | none`), stores it on `EffContext`, and the builtin classifies failures through `ai.ClassifyError` into the `AIError` record — the same shape `callResult` already returns.
 
-3. **Content-hash cache (opt-in).** `--embed-cache` enables it (requires a persistent SharedMem store; hard error otherwise). Key: `sha256(model ∥ "\x00" ∥ text)` in namespace `"embed-cache"`. Hit → return the stored vector (zero provider calls); miss → call the embedder, then `PutVector`. `--embed-cache-ttl <duration>` stamps `expires_at` so the Archive's *decaying* retrieval index falls out of the existing GC path (`GarbageCollect`).
+3. **Content-hash cache (opt-in).** `--embed-cache` enables it (requires a persistent SharedMem store; hard error otherwise). Key: `sha256(provider-qualified model ∥ "\x00" ∥ text)` in namespace `"embed-cache"`. Hit → return the stored vector (zero provider calls); miss → call the embedder, then store a `BrainFrame` via `PutFrame`. `--embed-cache-ttl <duration>` stamps `expires_at` so the Archive's *decaying* retrieval index falls out of the existing GC path (`GarbageCollect`).
 
 ### Architecture
 
@@ -128,7 +130,7 @@ Three workstreams on top of shipped seams, plus a docs correction:
    ```
    `FindSimilarSimHash`/`FindSimilarByEmbedding` load the namespace's rows (`ORDER BY key` + `LIMIT maxScan` when `maxScan > 0`, preserving the lexicographic-prefix contract from M-SHAREDINDEX-MAXSCAN) and score in Go with the same deterministic sort as the in-memory backend: score DESC, key ASC. Cosine scoring reuses `simhash.Cosine`. Registered via a new `SharedIndexOpener` seam mirroring `sharedmem_backend.go` (`RegisterSharedIndexOpener` / `OpenSharedIndex` / `ErrBackendNotRegistered`).
 
-3. **Embed wiring.** `EffContext` gains `Embedder effects.Embedder` (nil = unconfigured). Runner `SetupEmbedder`: `messaging.LoadEmbedConfigFromEnv()` → `NewEmbedderFromConfig`; `provider == "none"`/empty → nil embedder (no warning spam for runs that never call `embed`); explicit `--embed-provider` with an unknown value or missing key → startup error. A new `RegisterOp("AI", "embed", …)` op (in the `internal/effects` AI op registry, next to `callResult`) performs the call so the existing cap + budget + trace machinery applies unchanged.
+3. **Embed wiring.** `EffContext` gains `Embedder effects.Embedder` (nil = unconfigured). Use the messaging factory at the CLI boundary, with explicit flag/env/YAML selection; the existing loader defaults to Ollama and discards some configuration errors. `provider == "none"`/empty → nil embedder (no warning spam for runs that never call `embed`); explicit `--embed-provider` with an unknown value or missing key → startup error. A new `RegisterOp("AI", "embed", …)` op (in the `internal/effects` AI op registry, next to `callResult`) performs the call so the existing cap + budget + trace machinery applies unchanged.
 
 4. **`_ai_embed` builtin + `std/ai.ail` export.** Registration follows `_ai_call_result` (`internal/builtins/ai_step.go:104-142`) with `aiErrorRecordType(T)`; stdlib wrapper `export func embed(text: string) -> Result[[float], AIError] ! {AI} = _ai_embed(text)` with the standard `@requires` doc comment.
 
@@ -136,63 +138,11 @@ Three workstreams on top of shipped seams, plus a docs correction:
 
 ### Implementation Plan
 
-**Phase 1: SharedIndex persistence seam** (~8 hours)
-- [ ] `internal/effects/sharedindex_backend.go`: `SharedIndexOpener`, `RegisterSharedIndexOpener`, `OpenSharedIndex`, reuse `ErrBackendNotRegistered`
-- [ ] `internal/platform/sharedmem/sqlite_index.go`: schema + all 8 `SharedIndex` methods (Upsert, Delete, FindSimilarSimHash, EntryCount, Namespaces, UpsertWithEmbedding, FindSimilarByEmbedding)
-- [ ] Unit tests: round-trip, Strict ordering vs in-memory on same state, namespace isolation, `maxScan` lexicographic-prefix semantics, two openers on one file
-
-**Phase 2: Runner flags + wiring** (~10 hours)
-- [ ] `cmd/ailang/main_run.go`: `--sharedmem-db`, `--sharedindex-db`, `--embed-cache`, `--embed-cache-ttl`, `--embed-provider`/`--embed-model` flags
-- [ ] `internal/config`: `AILANG_SHAREDMEM_DB` / `AILANG_SHAREDINDEX_DB` accessors (flag-over-env precedence, `FSMaxBytes` pattern)
-- [ ] `internal/runner/handlers.go`: `SetupSharedMemHandler(effCtx, dbPath)` / `SetupSharedIndexHandler(effCtx, dbPath)` — cap check, open, loud failure; delete the stale `Future: could add flags` comments
-- [ ] `internal/runner/run.go` (`Options` fields) + `cmd/ailang/serve_api.go` + `internal/runner/batch.go` callsites
-- [ ] `cmd/ailang/help.go` + `cmd/ailang/doctor_memory.go` flag docs; decide `cmd/ailang/run_policy.go` surface (see Deferred Decisions)
-- [ ] Integration test: two sequential `Run` calls against one temp db file share frames; flag-without-cap errors
-
-**Phase 3: `std/ai.embed`** (~8 hours)
-- [ ] `internal/effects/context.go`: `Embedder` field + setter
-- [ ] Runner `SetupEmbedder` from messaging config; explicit-flag validation
-- [ ] `internal/effects` AI op `embed`; `internal/builtins/ai_embed.go`: `_ai_embed` builtin, `ClassifyError` → `AIError` mapping, `Result` construction
-- [ ] `std/ai.ail`: export `embed` (doc comment: provider config, cache behavior, error codes)
-- [ ] Tests: nil embedder → `Err(AIError{ProviderNotFound, retryable=false})`; stub embedder → `Ok` vector; `ailang check` on a program importing `std/ai (embed)`
-
-**Phase 4: Content-hash cache** (~6 hours)
-- [ ] Cache lookup/store under namespace `"embed-cache"` when `--embed-cache` + `--sharedmem-db`; hard error when `--embed-cache` set without a persistent store
-- [ ] TTL via `expires_at` + GC-on-open (`GarbageCollect`) — the Archive decay knob
-- [ ] Tests: hit/miss/expiry; one provider call for repeated text (stub call counter); cross-run reuse
-
-**Phase 5: Docs + examples** (~6 hours)
-- [ ] Fix `docs/docs/guides/semantic-caching-how-to.mdx:17-18` + add a Persistence section (flags, env vars, same-file/different-file, cache)
-- [ ] New example `examples/reference/persistent_semantic_store.ail` (cross-run library: embed → upsertWithEmbedding in run A; findByEmbedding in run B)
-- [ ] `ailang run --help` shows the new flags; stale comments removed
+Follow the [v1.1.0 sprint plan](sprint-plan-persistent-semantic-store.md) for milestone order, current entry points, and approval-time decisions. The new `std/ai.embed` export is a post-1.0 stdlib addition. Build the source CLI, run `make freeze-stdlib`, review and commit the intentional `.stdlib-golden/ai.json` and `.stdlib-golden/ai.sha256` changes, then run `make verify-stdlib` (also exposed as `make test-stdlib-freeze`).
 
 ### Pipeline Pass Coverage
 
 Not a compiler pipeline pass change — no `prog.Decls` / contract-expression lowering involved. (Checked: this design touches runtime wiring and builtins only.)
-
-### Files to Modify/Create
-
-**New files:**
-- `internal/platform/sharedmem/sqlite_index.go` (~260 LOC) — `SQLiteSharedIndex` + `sharedindex_entries` schema
-- `internal/platform/sharedmem/sqlite_index_test.go` (~200 LOC)
-- `internal/effects/sharedindex_backend.go` (~70 LOC) — opener seam (mirror of `sharedmem_backend.go`)
-- `internal/builtins/ai_embed.go` (~140 LOC) — `_ai_embed` + cache logic
-- `examples/reference/persistent_semantic_store.ail` (~70 LOC)
-
-**Modified files:**
-- `internal/runner/handlers.go` (+45/−8) — persistent setup + signature change
-- `internal/runner/run.go` (+12) — `Options` fields, pass-through
-- `cmd/ailang/main_run.go` (+18) — flag definitions
-- `cmd/ailang/ai_handlers.go` or a sibling (+25) — `SetupEmbedder` wiring (messaging config → `EffContext.Embedder`)
-- `internal/effects/context.go` (+5) — `Embedder` field
-- `internal/effects/` AI op registration (+20, in the `RegisterOp("AI", …)` file) — `embed` op
-- `internal/config/` (+15) — env accessors
-- `cmd/ailang/serve_api.go`, `internal/runner/batch.go` (+4 each) — callsite updates
-- `cmd/ailang/help.go` (+10), `cmd/ailang/doctor_memory.go` (+2), `cmd/ailang/run_policy.go` (+TBD) — docs/policy
-- `std/ai.ail` (+12) — `embed` export
-- `docs/docs/guides/semantic-caching-how-to.mdx (−2/+25)` — truth + persistence section
-
----
 
 ## Examples
 
@@ -272,8 +222,8 @@ Error: --embed-cache needs --sharedmem-db (the cache is a namespace in that stor
 - [ ] No embedder configured → `Err(AIError{code:"ProviderNotFound", retryable:false})`, not a crash; provider errors classify via `ai.ClassifyError`
 - [ ] Cache enabled: repeated text = 1 provider call (stub-counter test); TTL rows expire via GC
 - [ ] Default (no flags) behavior byte-identical to today (regression: full existing SharedMem/SharedIndex suites pass unchanged)
-- [ ] `make simplicity-audit` shows no command/env-route regression (4 new flags + 2 env vars documented in help)
-- [ ] All tests passing (`make test`); documentation updated (guide line 17-18 + persistence section); example added and `ailang check`-clean
+- [ ] `make simplicity-audit` shows no command/env-route regression (6 new flags + 2 env vars documented in help)
+- [ ] Focused tests and CI gates from the sprint plan pass; documentation updated (guide line 17-18 + persistence section); example added and `ailang check`-clean
 - [ ] Engine parity: evaluator and strict VM agree (the strict VM resolves the same builtin specs — verified pattern, no VM-side index code exists)
 
 ---
@@ -314,7 +264,7 @@ This design touches **runtime wiring, one builtin, and flags** — no parser, le
 
 **Integration tests:**
 - Two `Run` invocations over one temp `.db` file (SharedMem get across runs; SharedIndex find across runs)
-- Flag misuse matrix (D6): each new flag without its prerequisite → the exact error text
+- Flag misuse matrix (D6): each new flag without its prerequisite → the named error describing the missing prerequisite
 - `ailang check` + `ailang run` (AI stub or stub embedder) on the new example
 
 **Regression-surface tests** (per Conflict Surface list): the four existing example programs above remain check-clean; full existing SharedMem/SharedIndex test suites pass unchanged.
@@ -327,15 +277,13 @@ This design touches **runtime wiring, one builtin, and flags** — no parser, le
 
 ## Deferred Decisions
 
-The following are intentionally left open for the implementer:
+The [approval decisions](sprint-plan-persistent-semantic-store.md#approval-decisions) cover policy authority and OpenRouter scope. The following implementation details are delegated:
 
 - Exact flag-parse location and `Options` field grouping in `cmd/ailang/main_run.go` — agent may choose
 - `sharedindex_entries` index set (beyond the PK) — agent may choose; measure before adding
 - Whether the `embed` AI op lives in `internal/effects/ai_step.go`-style registration or a new file — agent may choose
 - Cache-namespace name (`"embed-cache"` is suggested, not mandated) — agent may choose
 - Whether `--embed-cache-ttl` accepts Go durations only or also `Nd` forms — agent may choose (precedent: `--net-timeout` Go durations)
-- `run_policy.go` surface: whether the new flags are policy-overridable or operator-only — **human at review** (check the hardening test's flag enumeration)
-- OpenRouter embeddings path: the openai embedder has no base-URL override today; if players must use an OpenRouter key, either add `openai.base_url` to the embeddings config or an `openrouter` provider case — **human at review** (depends on whether OpenRouter exposes an OpenAI-compatible embeddings endpoint at review time; do not assert)
 - Batch-embed API (`embedBatch`) — agent may choose to expose later via the same op (out of scope here)
 
 ## Non-Goals
@@ -347,32 +295,18 @@ The following are intentionally left open for the implementer:
 - **`_ollama_embed` deprecation** — untouched, back-compat
 - **SharedMem/SharedIndex wire shapes** — `std/sharedmem.ail` and `std/sharedindex.ail` gain nothing; persistence is invisible to the language
 
-## Timeline
-
-**Week 1** (20 hours):
-- Phase 1: SharedIndex persistence seam (8h)
-- Phase 2: Runner flags + wiring (10h)
-- Buffer (2h)
-
-**Week 2** (20 hours):
-- Phase 3: `std/ai.embed` (8h)
-- Phase 4: content-hash cache (6h)
-- Phase 5: docs + examples (6h)
-
-**Total: ~40 hours across 2 weeks** (initial estimates ×2 per house rules)
-
 ## Risks & Mitigations
 
 | Risk | Impact | Mitigation |
 |------|--------|-----------|
 | SQLite SharedIndex ordering diverges from in-memory backend | High (silent wrong results) | Differential test: same fixture through both backends, assert identical Strict output |
 | Two processes contend on one db file | Medium | WAL + 5s busy timeout already in `sqliteopen.Open`; document one-writer pattern; test two openers |
-| Embed cache returns vectors from a *different model* after operator changes `--embed-model` | High (silently wrong neighbors) | Cache key includes the model name (`sha256(model ∥ text)`); dimension mismatch also scored 0 by `Cosine` |
-| New flags silently ignored under policy runs | Medium | Explicit decision in `run_policy.go` surface (Deferred, human at review); hardening test enumerates flags |
+| Embed cache returns vectors from a *different model* after operator changes `--embed-model` | High (silently wrong neighbors) | Cache key includes the model name (`sha256(provider-qualified model ∥ NUL ∥ text)`); dimension mismatch also scored 0 by `Cosine` |
+| New flags silently ignored under policy runs | Medium | Record the policy choice at sprint approval and cover the flags in the hardening test |
 | Scope creep into ANN/brain effect | Medium | D7 freeze; Future Work section names the seams |
 | `ClassifyError` misclassifies embedder transport errors | Low | Reuse the same classifier the AI effect already exercises; unit-test the three common codes |
 
-## Verification Log
+## Historical Verification Log
 
 *(Every load-bearing claim, checked against code or a live run at dev `b23cadc` / `ailang` v0.57.0 / std v0.57.0 — matching the reporter's dev-329f4dd baseline.)*
 
@@ -405,10 +339,10 @@ The following are intentionally left open for the implementer:
 ## Related Documents
 
 **Historical (this topic's lineage — read, and deliberately superseded):**
-- [Semantic Caching: Future Work](../implemented/v0_5_11/semantic-caching-future.md) — DX-18 proposed Redis/Firestore backends as *new* code; this design instead **wires the shipped SQLite backend** (`internal/platform/sharedmem`, M-BRAIN) into the runner. Distinct topic: no planned or implemented doc proposes flags/runner wiring or `std/ai.embed` (duplicate gate: searches on "persistent semantic store" and "sharedmem sharedindex semantic caching" returned no ≥0.65 neural match).
-- [DX-15: Semantic Caching MVP](../implemented/v0_6_0/DX-15-semantic-caching-MVP.md) — shipped the in-memory SharedMem/SharedIndex effects this design persists
-- [M-BRAIN / brain context](../implemented/v0_10_0/m-brain-context.md) — the CLI brain's two-tier persistent store this design opens to AILANG runs
-- [m-sharedindex-maxscan-determinism](../implemented/v0_54_13/m-sharedindex-maxscan-determinism.md) — the Strict/maxScan ordering contract the SQLite backend MUST reproduce (differential test)
+- [Semantic Caching: Future Work](../../implemented/v0_5_11/semantic-caching-future.md) — DX-18 proposed Redis/Firestore backends as *new* code; this design instead **wires the shipped SQLite backend** (`internal/platform/sharedmem`, M-BRAIN) into the runner. Distinct topic: no planned or implemented doc proposes flags/runner wiring or `std/ai.embed` (duplicate gate: searches on "persistent semantic store" and "sharedmem sharedindex semantic caching" returned no ≥0.65 neural match).
+- [DX-15: Semantic Caching MVP](../../implemented/v0_6_0/DX-15-semantic-caching-MVP.md) — shipped the in-memory SharedMem/SharedIndex effects this design persists
+- [M-BRAIN / brain context](../../implemented/v0_10_0/m-brain-context.md) — the CLI brain's two-tier persistent store this design opens to AILANG runs
+- [m-sharedindex-maxscan-determinism](../../implemented/v0_54_13/m-sharedindex-maxscan-determinism.md) — the Strict/maxScan ordering contract the SQLite backend MUST reproduce (differential test)
 
 **Planned (checked for overlap):**
 - `design_docs/planned/m-ai-call-context.md` — read; different topic (cancellable, deadline-carrying AI provider calls) but directly relevant: the new `embed` AI op should inherit the same bounded-call context once M-AI-CALL-CONTEXT lands
@@ -426,10 +360,10 @@ The following are intentionally left open for the implementer:
 - **Read-only brain effect** — `! {Brain}` capability exposing `Get`/`ListRecent`/`SearchByText` over the CLI brain's two-tier store (read-only first; write via SharedMem store flags)
 - **Batch embed** (`embedBatch`) through the same AI op — `Embedder.EmbedBatch` already exists
 - **`std/sem` frame TTLs surfaced in AILANG** — the decaying-Archive knob as a stdlib function instead of a flag
-- **OpenRouter embeddings provider case** (see Deferred Decisions) pending an OpenAI-compatible embeddings endpoint
+- **OpenRouter embeddings provider case** for eligible non-first-party models if deferred at sprint approval
 
 ---
 
 **Document created**: 2026-11-03
-**Last updated**: 2026-11-03
+**Last updated**: 2026-11-30
 **Author**: design-doc-creator (coordinator task `task-d812326a`)
