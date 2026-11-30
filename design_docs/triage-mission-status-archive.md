@@ -61,3 +61,5 @@
 ## STATUS 2026-11-25 — ITERATION 57: cross-vendor queue review and two reproducible dev CI failures [ADMIN]
 
 ## STATUS 2026-11-26 — ITERATION 58: green dev and queue verdicts parked on the evaluator lane [ADMIN]
+
+## STATUS 2026-11-27 — ITERATION 60: cross-vendor queue review and red dev documentation links [ADMIN]

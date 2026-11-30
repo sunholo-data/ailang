@@ -12,9 +12,10 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
-| 63 | 2026-11-28 | cross-vendor queue review, Sprint 4 planning closure and closure-effects hold [ADMIN] |
-| 64 | 2026-11-29 | queue delta: chess PR attested, orphan cards held [ADMIN] |
+| 66 | 2026-11-30 | package-floor note attested, chess criteria held, fleet coverage ticket filed [ADMIN] |
 | 65 | 2026-11-29 | idle-queue re-verify: no new heads; judge concurs 4/4, record #2495 landed [ADMIN] |
+| 64 | 2026-11-29 | queue delta: chess PR attested, orphan cards held [ADMIN] |
+| 63 | 2026-11-28 | cross-vendor queue review, Sprint 4 planning closure and closure-effects hold [ADMIN] |
 | 61 | 2026-11-27 | cross-vendor queue review and Sprint 4 execution hold [ADMIN] |
 | 60 | 2026-11-27 | cross-vendor queue review and red dev documentation links [ADMIN] |
 | 58 | 2026-11-26 | green dev and queue verdicts parked on the evaluator lane [ADMIN] |

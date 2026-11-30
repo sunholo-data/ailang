@@ -1,11 +1,8 @@
-# Triage mission dashboard — 2026-11-28
+# Triage mission dashboard — 2026-11-30
 
-- Level 1. Iteration 63. Queue-change cadence. Release `v1.0.0-rc.1`.
-- 10 pending cards, 5 open PRs, 84 open issues. Selected 84 of 92 eligible groups.
-- [CI passed on a07d8b695](https://github.com/sunholo-data/ailang/actions/runs/46165831380). [SonarCloud failed](https://github.com/sunholo-data/ailang/runs/141047790554) at 11.8% new-code coverage against 80%. First observed red was 79.5% on `2e583399d`, after a green `66c9a86aa`. SonarCloud is outside the five required checks. CI and coverage owners need the pinned analysis’s coverage inputs and per-file breakdown before attributing the drop.
-- 9 of 84 queue reports independently adjudicated (3 dissents). 35/35 comparable, independently concurred historical predictions agreed over 14 days. No disagreements. Nineteen terminal outcomes were newly observed. Active cards without a matching terminal event were outside this score.
-- D-TRIAGE-82 remains open for publication of the previously reported attended option A. PR #2429 closed unmerged. #1862 is closed and #2097 remains on hold for separate execution authorization. #2491 remains held for conflicting acceptance evidence (Position 3 perft depth 2, 191 vs 264, and unchecked design criteria).
-- D-TRIAGE-83 is moot after Mark merged #2485. The plan card is no longer pending.
-- Closed [the Sprint 4 planning issue](https://github.com/sunholo-data/ailang/issues/2484#issuecomment-7244275012) after independent concurrence and a fresh T2 check. Added needs-decision to #2322 after independent concurrence. Zero approvals, rejections, merges, implementation dispatches or attestations. The landed-card dry run returned zero candidates.
-- Eight pending cards lack an open PR in this repository. One orphaned approval record.
-- [Bookkeeping issue](https://github.com/sunholo-data/ailang/issues/2453). $0.03590994 metered across the independent lanes.
+- Level 1. Iteration 66. Queue-change cadence, checked every 12 hours. Release `v1.0.0-rc.1`.
+- 11 pending cards, 7 open PRs, 83 open issues. Thirteen groups selected, including eight cards without a matching open PR in this repository. One separate orphaned approval record.
+- [CI passed on eb013cc8f](https://github.com/sunholo-data/ailang/actions/runs/46372080027). [SonarCloud reported 26.2% new-code coverage against 80%](https://github.com/sunholo-data/ailang/runs/141697825250). The agy keychain code accounts for 24 of 31 uncovered lines. Fleet intake `inbox_1796025413002_38c698ed`.
+- Two OpenAI GPT-6 Luna verifiers and independent MiniMax judged 13 queue groups. Twelve concurrences and one dissent. 35/35 comparable 14-day shadow outcomes agreed. Metered spend $0.
+- [#2500 unsigned attestation](https://github.com/sunholo-data/ailang/pull/2500#issuecomment-7272370535). Chess PR #2491 held for a design-criteria correction. #2097 requires separate execution authorization. D-TRIAGE-82 and D-TRIAGE-84 remain open.
+- [#2493 head-check evidence](https://github.com/sunholo-data/ailang/pull/2493#issuecomment-7272307457). [Bookkeeping digest](https://github.com/sunholo-data/ailang/issues/2505#issuecomment-7272364389). [Record PR #2499](https://github.com/sunholo-data/ailang/pull/2499) awaits operator review.
