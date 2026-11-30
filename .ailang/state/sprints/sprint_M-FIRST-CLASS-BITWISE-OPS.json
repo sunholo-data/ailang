@@ -1,0 +1,238 @@
+{
+  "sprint_id": "M-FIRST-CLASS-BITWISE-OPS",
+  "status": "not_started",
+  "created": "2026-11-30",
+  "design_doc": "design_docs/planned/v1_1_0/m-first-class-bitwise-ops.md",
+  "sprint_plan": "design_docs/planned/v1_1_0/sprint-plan-m-first-class-bitwise-ops.md",
+  "github_issues": [],
+  "registry_reuse": [
+    {
+      "milestone": "P0_PERF",
+      "package": null,
+      "action": "none",
+      "reason": "Reuse repository perf and verify-gap-map tools and chess fixtures; this is measurement of the checked-out compiler."
+    },
+    {
+      "milestone": "P0_VERIFY",
+      "package": null,
+      "action": "none",
+      "reason": "Reuse repository perf and verify-gap-map tools and chess fixtures; this is measurement of the checked-out compiler."
+    },
+    {
+      "milestone": "P1_LOWER",
+      "package": null,
+      "action": "none",
+      "reason": "Reuse in-tree compiler, VM and registered std/math builtins; opcode routing is internal to the compiler and VM."
+    },
+    {
+      "milestone": "P1_RUNTIME",
+      "package": null,
+      "action": "none",
+      "reason": "Reuse in-tree compiler, VM and registered std/math builtins; opcode routing is internal to the compiler and VM."
+    },
+    {
+      "milestone": "P1_PARITY",
+      "package": null,
+      "action": "none",
+      "reason": "Reuse in-tree compiler, VM and registered std/math builtins; opcode routing is internal to the compiler and VM."
+    },
+    {
+      "milestone": "P2_TRIGGER",
+      "package": null,
+      "action": "none",
+      "reason": "Reuse the in-tree SMT encoder, Z3 integration and numeric obligations; an AILANG package cannot alter verifier sort selection."
+    },
+    {
+      "milestone": "P2_TERMS",
+      "package": null,
+      "action": "none",
+      "reason": "Reuse the in-tree SMT encoder, Z3 integration and numeric obligations; an AILANG package cannot alter verifier sort selection."
+    },
+    {
+      "milestone": "P2_OBLIGATIONS",
+      "package": null,
+      "action": "none",
+      "reason": "Reuse the in-tree SMT encoder, Z3 integration and numeric obligations; an AILANG package cannot alter verifier sort selection."
+    },
+    {
+      "milestone": "P3_CHESS",
+      "package": null,
+      "action": "none",
+      "reason": "Reuse the in-tree chess example and perf-sweep harness so the KPI measures the shipped workload."
+    },
+    {
+      "milestone": "P3_DOCS",
+      "package": null,
+      "action": "none",
+      "reason": "Update the repository's own limitations, probes, prompt and changelog."
+    }
+  ],
+  "velocity": {
+    "target_loc_per_day": 217,
+    "estimated_total_loc": 1085,
+    "estimated_days": 5
+  },
+  "features": [
+    {
+      "id": "P0_PERF",
+      "description": "Phase 0 \u2014 Capture VM performance baselines",
+      "estimated_loc": 0,
+      "dependencies": [],
+      "acceptance_criteria": [
+        "Bank baseline timings, the opcost ratio and both top-30 profiles with source SHA, binary version, host and repeat settings."
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "P0_VERIFY",
+      "description": "Phase 0 \u2014 Capture the default verification map and callee count",
+      "estimated_loc": 50,
+      "dependencies": [],
+      "acceptance_criteria": [
+        "TST-BITOP-08 and TST-BITOP-13 baseline inputs are recorded, with a reproducible unique-goal count for opaque or contract-only bitwise callees."
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "P1_LOWER",
+      "description": "Phase 1 \u2014 Lower builtin references and wire bytecode",
+      "estimated_loc": 145,
+      "dependencies": [
+        "P0_PERF",
+        "P0_VERIFY"
+      ],
+      "acceptance_criteria": [
+        "TST-BITOP-01 and TST-BITOP-03 inspect compiler output for opcode routing from syntax and explicit builtin references.",
+        "If W5 is open, disassembly shows MOD for integer % and evaluator/VM results and modulo-by-zero error metadata agree."
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "P1_RUNTIME",
+      "description": "Phase 1 \u2014 Implement VM execution and std/math OR",
+      "estimated_loc": 160,
+      "dependencies": [
+        "P1_LOWER"
+      ],
+      "acceptance_criteria": [
+        "TST-BITOP-02 matches results or the RT_SHIFT message, reason and amount across evaluator and strict VM for all seven operators, MIN/MAX/-1 and counts 0/1/63/64/65/-1.",
+        "TST-BITOP-04 disassembles std/math.bitwiseOr to one BOR and passes its doc-tests; make freeze-stdlib reports no interface drift."
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "P1_PARITY",
+      "description": "Phase 1 \u2014 Measure opcode cost and bank parity results",
+      "estimated_loc": 70,
+      "dependencies": [
+        "P1_RUNTIME"
+      ],
+      "acceptance_criteria": [
+        "TST-BITOP-09 runs all four chess replays twice per engine with byte-identical committed outputs.",
+        "TST-BITOP-11 preserves integer_literals and SplitMix64 seed 0/42 outputs on both engines.",
+        "Strict-VM bitwise/arithmetic opcost ratio is \u2264 1.5\u00d7, with both H1 alternatives recorded and no new parity-diff failures."
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "P2_TRIGGER",
+      "description": "Phase 2 \u2014 Route the two existing skip causes",
+      "estimated_loc": 145,
+      "dependencies": [
+        "P0_PERF",
+        "P0_VERIFY"
+      ],
+      "acceptance_criteria": [
+        "TST-BITOP-13 keeps the control caller Int-encoded with the same verdict and reasons as Phase 0.",
+        "TST-BITOP-17 covers the typed contract-encoder trigger with an arithmetic body, plus requires/ensures and unrelated unsupported-application routing checks."
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "P2_TERMS",
+      "description": "Phase 2 \u2014 Encode scalar BV64 terms and callees",
+      "estimated_loc": 195,
+      "dependencies": [
+        "P2_TRIGGER"
+      ],
+      "acceptance_criteria": [
+        "TST-BITOP-05 finds sq = 63, with signed MIN result; TST-BITOP-06 proves the b > 0 variant in both models.",
+        "TST-BITOP-12 returns a scalar-only unsupported_encoding skip; TST-BITOP-14 proves the masked inc caller with a BV64-sorted helper.",
+        "TST-BITOP-15 checks positive-divisor proof and zero-divisor verdict parity, with MIN/-1, MIN%-1 and counts \u2265 64 covered as V19/V20 controls."
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "P2_OBLIGATIONS",
+      "description": "Phase 2 \u2014 Preserve D2 obligations and report evidence",
+      "estimated_loc": 140,
+      "dependencies": [
+        "P2_TERMS"
+      ],
+      "acceptance_criteria": [
+        "TST-BITOP-07 reports shift_negative as a violation under both integer models.",
+        "TST-BITOP-16 reports an int_overflow caveat by default and int64 violation at b = MIN; TST-BITOP-06 still verifies under b > 0.",
+        "TST-BITOP-17 verifies the contract-only bitwise goal as BitVec64; TST-BITOP-08 and TST-BITOP-13 preserve verdicts and Int sort for unaffected goals."
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "P3_CHESS",
+      "description": "Phase 3 \u2014 Add the chess KPI and bitboard contracts",
+      "estimated_loc": 115,
+      "dependencies": [
+        "P1_PARITY",
+        "P2_OBLIGATIONS"
+      ],
+      "acceptance_criteria": [
+        "TST-BITOP-10 asserts strict-VM perft(4) counts 197,281 and 43,238 before timing.",
+        "TST-BITOP-09 passes on the integrated build; TST-BITOP-08 retains Int verdicts for coordToSq, fileOf and rankOf.",
+        "Interleaved base-vs-head A/B on the same host (\u2265 5 repeats each): start-position strict-VM perft(4) median speedup \u2265 1.4\u00d7 over `bin/ailang-base` (the design's 1.41 s \u2192 1.0 s target, expressed host-independently), and `adaptBuiltin` is absent from the head's chess profile top 30. Bank both binaries' numbers in the perf snapshot."
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "P3_DOCS",
+      "description": "Phase 3 \u2014 Update limitation coverage and release notes",
+      "estimated_loc": 65,
+      "dependencies": [
+        "P3_CHESS"
+      ],
+      "acceptance_criteria": [
+        "Both limitations pages and the probe agree with TST-BITOP-12, TST-BITOP-13 and TST-BITOP-17.",
+        "Focused integration gates pass and the report links executable checks for all TST-BITOP-01 through TST-BITOP-17."
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    }
+  ]
+}
