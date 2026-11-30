@@ -551,6 +551,55 @@ check "feature-ref pin reports pinned"         "$Q16" "STATUS=pinned"
 checkline "feature-ref pin has exact line AGE=26" "$Q16" "AGE=26"
 checkline "driver sees exported AILANG_DRIVER_REF=origin/feature" "$Q16" "ENV_REF=origin/feature"
 
+echo "== 17. fetch retries only a ref-lock race =="
+FETCH_TARGET=$(git -C "$T/seed" rev-parse --verify dev) || exit 1
+# The refresh marker leaves the source clone's legacy-only onboarding check active.
+printf '{"projects":{"%s":{"hasCompletedProjectOnboarding":true}}}' "$T/clone" > "$HOME/.claude.json"
+mkdir -p "$T/shimFetch"
+cat > "$T/shimFetch/git" <<EOF
+#!/bin/bash
+REAL_GIT="$REAL_GIT"
+if [ "\$#" -eq 5 ] && [ "\$1" = -C ] && [ "\$2" = "$T/clone" ] &&
+   [ "\$3" = fetch ] && [ "\$4" = --quiet ] && [ "\$5" = origin ]; then
+  printf 'x\n' >> "$T/fetch-count"
+  calls=\$(wc -l < "$T/fetch-count")
+  if [ "\$calls" -le "\$PINLAB_FAIL_FIRST" ]; then
+    case "\$PINLAB_FETCH_MODE" in
+      lock) printf '%s\n' "error: cannot lock ref 'refs/remotes/origin/dev': is at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa but expected bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" >&2; exit 1 ;;
+      fatal) printf '%s\n' 'fatal: unable to access lab origin' >&2; exit 128 ;;
+    esac
+  fi
+fi
+exec "\$REAL_GIT" "\$@"
+EOF
+chmod +x "$T/shimFetch/git"
+
+run_fetch_arm() {
+  : > "$T/fetch-count"
+  PATH="$T/shimFetch:$PATH" PINLAB_FETCH_MODE="$1" PINLAB_FAIL_FIRST="$2" \
+    AILANG_DRIVER_PIN_GATE_REFRESHED="$FETCH_TARGET" AILANG_DRIVER_FETCH_TIMEOUT=20 \
+    /bin/bash "$DRV" 2>&1
+}
+fetch_calls() { wc -l < "$T/fetch-count" | tr -d '[:space:]'; }
+
+RETRY_A=$(run_fetch_arm lock 1)
+checkline "17a: recovered ref-lock race pins" "$RETRY_A" "STATUS=pinned"
+checkeq "17a: recovered race uses exactly two fetches" "$(fetch_calls)" "2"
+check "17a: successful retry is visible" "$RETRY_A" "driver pin fetch: git fetch origin succeeded after 2 attempts (ref-lock race)"
+
+# Fail all allowed attempts and one extra so an excess-retry mutant terminates.
+RETRY_B=$(run_fetch_arm lock 3)
+checkline "17b: persistent ref-lock race is STALE" "$RETRY_B" "STATUS=STALE"
+check "17b: reason names retry and lock error" "$RETRY_B" "NOTE=git fetch origin failed (rc=1) after 2 attempts (ref-lock race) in $T/clone: error: cannot lock ref"
+checkeq "17b: persistent race uses exactly two fetches" "$(fetch_calls)" "2"
+checkline "17b: driver still ran on the working tree" "$RETRY_B" "MARKER=STALE-CONTENT"
+
+RETRY_C=$(run_fetch_arm fatal 1)
+checkline "17c: non-lock failure is STALE" "$RETRY_C" "STATUS=STALE"
+checkeq "17c: original failure reason is retained" "$(printf '%s\n' "$RETRY_C" | sed -n '/^NOTE=/p')" "NOTE=git fetch origin failed (rc=128) in $T/clone: fatal: unable to access lab origin"
+checkeq "17c: non-lock failure uses exactly one fetch" "$(fetch_calls)" "1"
+checkno "17c: non-lock failure has no retry trace" "$RETRY_C" "driver pin fetch:"
+
 echo ""
 echo "==== $PASS passed, $FAIL failed ===="
 [ "$FAIL" -eq 0 ]
