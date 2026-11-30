@@ -1,0 +1,131 @@
+{
+  "sprint_id": "M-OLLAMA-CALLMEDIARESULT-IMAGE-GATE",
+  "status": "not_started",
+  "created": "2026-11-30T00:00:00Z",
+  "design_doc": "design_docs/planned/v1_1_0/ollama-callmediaresult-image-gate.md",
+  "sprint_plan": "design_docs/planned/v1_1_0/sprint-plan-ollama-callmediaresult-image-gate.md",
+  "github_issues": [],
+  "registry_reuse": [
+    {
+      "milestone": "M0_LIVE_PROBE",
+      "package": null,
+      "action": "none",
+      "reason": "Searches: ollama, vision. Inspected: sunholo/ollama_stream and sunholo/email. The probe measures the native Ollama endpoints directly."
+    },
+    {
+      "milestone": "M1_MEDIA_GATE",
+      "package": null,
+      "action": "none",
+      "reason": "Searches: ollama, vision. Inspected: sunholo/ollama_stream and sunholo/email. This is a Go runtime helper for the built-in AI effect."
+    },
+    {
+      "milestone": "M2_CAPABILITY_PROBE",
+      "package": null,
+      "action": "none",
+      "reason": "Searches: ollama, vision. Inspected: sunholo/ollama_stream and sunholo/email. The Go provider already exposes the native List method."
+    },
+    {
+      "milestone": "M3_GENERATE_WIRE",
+      "package": null,
+      "action": "none",
+      "reason": "Searches: ollama, vision. Inspected: sunholo/ollama_stream and sunholo/email. The native Generate adapter and wire fixture harness live in the core repository."
+    },
+    {
+      "milestone": "M4_EXAMPLE_DOCS",
+      "package": null,
+      "action": "none",
+      "reason": "Searches: ollama, vision. Inspected: sunholo/ollama_stream and sunholo/email. The example exercises the built-in std/ai API and deterministic repository fixtures."
+    }
+  ],
+  "velocity": {
+    "target_loc_per_day": 81,
+    "estimated_total_loc": 645,
+    "estimated_days": 8.0
+  },
+  "features": [
+    {
+      "id": "M0_LIVE_PROBE",
+      "description": "Verify the live Ollama transport",
+      "estimated_loc": 35,
+      "estimated_days": 0.5,
+      "dependencies": [],
+      "acceptance_criteria": [
+        "TST-OLLAMA-MEDIA-01 (manual): record server version and capabilities, image-dependent /api/generate output from gemma4:e4b, and the text-only control outcome before freezing the wire contract."
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M1_MEDIA_GATE",
+      "description": "Validate and convert typed image parts",
+      "estimated_loc": 145,
+      "estimated_days": 1.5,
+      "dependencies": [
+        "M0_LIVE_PROBE"
+      ],
+      "acceptance_criteria": [
+        "TST-OLLAMA-MEDIA-02 (helper tests): empty media bypasses the probe, while allowed default-resolution images retain order, bytes or source, and MIME metadata.",
+        "TST-OLLAMA-MEDIA-03 (helper tests): File with or without slicing, explicit Image resolution, and mixed Image+File keep byte-identical CapabilityNotSupported and bypass probing. Existing non-user-role media refusal stays covered.",
+        "TST-OLLAMA-MEDIA-04 (helper tests): a negative vision verdict returns non-retryable ModelNoVision, and a failed capability lookup propagates its error."
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M2_CAPABILITY_PROBE",
+      "description": "Read the model's advertised generation and vision capabilities",
+      "estimated_loc": 185,
+      "estimated_days": 1.5,
+      "dependencies": [
+        "M1_MEDIA_GATE"
+      ],
+      "acceptance_criteria": [
+        "TST-OLLAMA-MEDIA-05 (capabilities tests): require completion and vision on the selected tag. Cover text-only, embedding+vision without completion, missing capabilities, unknown model, prefixed model selection and changed tag capabilities.",
+        "TST-OLLAMA-MEDIA-06 (capabilities tests): List failures surface as a typed AIError such as CodeInternal and never yield a positive vision verdict."
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M3_GENERATE_WIRE",
+      "description": "Connect the capability gate to single-shot generation",
+      "estimated_loc": 175,
+      "estimated_days": 2.5,
+      "dependencies": [
+        "M2_CAPABILITY_PROBE"
+      ],
+      "acceptance_criteria": [
+        "TST-OLLAMA-MEDIA-07 (Generate call and wire parity): a vision tag receives ordered base64 images exactly once encoded, including a data URI, and returns text and both token counts. A malformed image aborts the whole batch before generation.",
+        "TST-OLLAMA-MEDIA-08 (Generate call): text-only, missing capabilities, and unknown tags never issue /api/generate for an image request. Unsupported File, slicing, and resolution requests preserve their exact error text and make no HTTP request.",
+        "TST-OLLAMA-MEDIA-09 (wire and provider regressions): plain-text Ollama Generate makes no tags request and omits images; existing step/chat and unadopted provider refusals retain their fixture behavior. Gemini media and Ollama image-output behavior pass their existing checks."
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M4_EXAMPLE_DOCS",
+      "description": "Document and demonstrate local vision",
+      "estimated_loc": 105,
+      "estimated_days": 2,
+      "dependencies": [
+        "M3_GENERATE_WIRE"
+      ],
+      "acceptance_criteria": [
+        "TST-OLLAMA-MEDIA-10 (example and stdlib): a repo-built CLI checks the stdlib and new example, stub execution returns deterministic text and usage, and the example manifest and targeted make gates pass.",
+        "TST-OLLAMA-MEDIA-11 (manual end to end): a repo-built CLI runs the local example or equivalent callMediaResult OCR against ollama/gemma4:e4b and records matched image text plus input and output token counts."
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    }
+  ]
+}
