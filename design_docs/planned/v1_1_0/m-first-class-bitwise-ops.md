@@ -6,7 +6,16 @@
 **Estimated**: 4–5 days (VM ~1.5 days, verifier ~2.5 days, KPI/docs ~1 day). Doubled from the first guess.
 **Dependencies**: None hard. **Coordinates with** [M-VM-QUICK-WINS](../v0_55_0/m-vm-quick-wins.md) W5 (integer `%` as an opcode), which has the same fix site; whichever lands first does the routing (see Phase 1). Respects the D2 (a′) ruling of [M-VERIFY-SOUNDNESS-COVERAGE](../v0_61_0/m-verify-soundness-coverage-program.md) (see H2).
 **Motivating workload**: [M-CHESS-ENGINE](../../implemented/v1_0_0/m-chess-engine.md) (`examples/chess/`, bitboards).
-**Quorum**: trigger 1 fires (design-freeze item F1 needs a human ruling, because it builds on Mark's D2 ruling). Run `ailang design-quorum` before planning.
+**Quorum**: trigger 1 fires (design-freeze item F1 needs a human ruling, because it builds on Mark's D2 ruling).
+- Round 1 (2026-11-30) was BLOCKED: kimi-k3 and glm-5-3 rejected, astra was absent (quota), and the controller passed. All objections were accepted:
+  - **The callee-closure premise was unverified.** Answered by V21/V22. The trigger is now the existing skip, so there is no separate selection pass. TST-BITOP-13/14 test the callee boundary.
+  - **BV division by zero and `MIN / -1`.** Answered by V19 and TST-BITOP-15.
+  - **Shift semantics at counts ≥ 64.** Answered by V20.
+  - **Other `stmt` consumers.** Answered by V18.
+- Round 2 (same day) was BLOCKED: kimi-k3 and gemini-4-carbon rejected, astra was absent (quota), glm-5-3 returned invalid output (salvaged as a reject), and the controller passed. Both objections were accepted and answered in the doc:
+  - **The trigger did not cover bitwise ops in contracts**, which skip by a second path. Answered by V23, the two-site trigger and TST-BITOP-17.
+  - **`b - 1` at `b = MIN` overflows**, so `clearLowest` with `requires { b != 0 }` is a violation under `--int-model=int64`. Answered by V24; TST-BITOP-06 now uses `b > 0`, and TST-BITOP-16 pins the overflow behaviour.
+- The re-quorum-once guardrail is spent. The revised doc goes to the human together with F1, and has not been reviewed a third time.
 
 ## Axiom Compliance
 
@@ -69,7 +78,7 @@ So nothing in a bitboard engine, hash, PRNG or codec can be proved. The cost is 
 | # | Decision | Why High Impact | Chosen By | Deadline | Change Cost |
 |---|----------|-----------------|-----------|----------|-------------|
 | H1 | VM route: lower the `$builtin` int-operator names to `stmt` operator kinds compiled to new opcodes (recommended), **or** add native `BuiltinTable` entries | Opcodes remove the call, the moves and the conversions; native entries keep the call overhead but touch less | agent (measure both on opcost, keep the faster) | design | med |
-| H2 | Verifier encoding: **per-goal 64-bit bit-vectors.** A verification goal whose encoded closure (body, inlined callees, contracts) contains a bitwise op encodes all its `int` terms as `(_ BitVec 64)`; every other goal keeps `Int` exactly as today | D2 rejected a global BitVec mode because it "changes the solver theory for everything". Scoping to goals that are SKIPPED today changes no existing verdict. Measured: the per-operation `int2bv`/`bv2int` alternative takes 2.5 s on a trivial query, pure BV64 takes < 10 ms for three (V10) | **human** (builds on D2) | design | high |
+| H2 | Verifier encoding: **per-goal 64-bit bit-vectors.** A goal that the existing check skips today because its own body uses a bitwise builtin is re-encoded whole, including contracts and callees, with every `int` as `(_ BitVec 64)`. Every other goal keeps `Int` exactly as today, even if it calls a bitwise helper | D2 rejected a global BitVec mode because it "changes the solver theory for everything". The trigger is the existing skip, so only goals with no verdict today change theory. Measured: the per-operation `int2bv`/`bv2int` alternative takes 2.5 s on a trivial query, pure BV64 takes < 10 ms for three (V10) | **human** (builds on D2) | design | high |
 | H3 | Overflow in a BV goal mirrors D2 (a′): `bvsaddo`/`bvssubo`/`bvsmulo`/`bvnego` feed the existing `%int64` obligation, a caveat by default and a violation under `--int-model=int64` | Same user-visible contract as `Int` goals; the reason code stays `int_overflow` | compiler | design | low |
 | H4 | A shift whose amount may be negative is an obligation. New reason code `shift_negative` on the obligation channel, always a violation (the runtime traps `RT_SHIFT`) | Additive reason code in the evidence schema | agent | design | low |
 | H5 | `std/math.bitwiseOr` becomes `bitwiseOr_Int(a, b)` (the existing registry builtin), lowered to an opcode | Same signature, so `make freeze-stdlib` shows no interface change; the body gets 5× shorter | agent | compile | low |
@@ -97,11 +106,22 @@ There are two independent halves with one root cause, plus a standing measuremen
 - The evaluator is untouched; it keeps calling the registry Impls. Parity is the gate.
 
 **Verifier (Phase 2).**
-- A sort-selection pass runs per goal, before encoding. It walks the goal's core expressions (body, `requires`/`ensures`, and the inlined/specialised callees already gathered by the callee resolver) for a `$builtin` bitwise name or a bitwise `Intrinsic`.
-- If one is found, the goal is encoded in **BV64 mode**:
+- **BV64 mode is triggered by the existing skip, not by a new pass.**
+  - Today a goal is skipped for a bitwise builtin at **two** sites:
+    1. The body pre-check. A function whose own body (lambda bodies included) contains a bitwise builtin is rejected at `show_rejection.go:47`; the detector is `firstUnencodableBuiltin` (`internal/smt/encodable.go:602`).
+    2. The contract encoder. A bitwise builtin in `requires`/`ensures` is not pre-checked. Encoding the clause fails in `codegen_apps.go:174` (`unsupported application: $builtin.bitwiseAnd_Int`), which `codegen.go:545-618` wraps as "cannot encode requires/ensures clause" (V23).
+  - Phase 2 makes the second site return a typed error that names the builtin, so neither trigger parses message strings.
+  - It then changes one thing at both sites: when the skip's blocker is one of the seven bitwise names, the goal is re-encoded from the start with the encoder in BV64 mode. The goal means the body, `requires`/`ensures`, and every callee `resolveCalleesFromRoots` (`callee_resolver.go:88`) inlines, unrolls or declares for it.
+  - The mode is one value per encode call, not per expression, so a BV term can never meet an `Int` term inside a goal.
+  - In BV64 mode, `firstUnencodableBuiltin` and `IsSMTEncodableForCallee` treat the bitwise names as encodable.
+- **Consequence: the set of goals that change theory is exactly the set skipped today for a bitwise builtin, by construction.**
+  - A function whose own body has no bitwise op never enters BV64 mode.
+  - That holds even when it calls a bitwise helper. Today such a helper fails `IsSMTEncodableForCallee` (`callee_resolver.go:583-588`) and becomes an opaque or contract-only function for the caller (`CalleeDef.Opaque`/`IsContract`). That stays as it is (TST-BITOP-13).
+  - Letting such callers use BV64 too would change decided verdicts. It is Future Work, sized by the Phase 0 count of callers with an opaque bitwise callee.
+- In BV64 mode the goal is encoded as follows:
   - int literals become `#x…`;
   - `+ - *` become `bvadd`/`bvsub`/`bvmul`;
-  - `/` and `%` become `bvsdiv`/`bvsrem`, which truncate as Go does, so they match the #1960 truncation fix by construction;
+  - `/` and `%` become `bvsdiv`/`bvsrem`, which truncate as Go does. `MIN / -1 = MIN` and `MIN % -1 = 0` match both engines (V19). A zero divisor gets `bvsdiv`'s total value (−1, and `x` for `bvsrem`). That is sound for partial correctness for the reason the `Int` encoder already documents (`codegen_operators.go:129-131`): the runtime raises RT001 there and returns nothing, so any value is sound;
   - comparisons become `bvslt`/`bvsle`/`bvsgt`/`bvsge`;
   - the bitwise ops become `bvand`/`bvxor`/`bvor`/`bvnot`/`bvshl`/`bvashr`/`bvlshr`.
 - Overflow obligations use the BV overflow predicates (H3), and shift obligations assert `(bvsge amount #x0…0)` (H4).
@@ -128,7 +148,8 @@ There are two independent halves with one root cause, plus a standing measuremen
 - [ ] Parity: `tools/vm_parity_diff.sh` unchanged, plus the chess replay fixtures byte-identical.
 
 **Phase 2: BV64 verifier mode** (~2.5 days, after F1)
-- [ ] Sort selection per goal, BV64 encoder for scalar `int`, and the BV overflow and shift obligations.
+- [ ] Phase 0 addition: count the goals that are decided today with an opaque or contract-only bitwise callee. They must stay unchanged; the number sizes the Future Work item.
+- [ ] Thread an encode mode through the goal encoder and `resolveCalleesFromRoots`; re-encode on a bitwise skip; make `firstUnencodableBuiltin`/`IsSMTEncodableForCallee` mode-aware. Add the BV64 encoder for scalar `int` and the BV overflow and shift obligations.
 - [ ] Remove or route the ill-sorted pre-lowered `bv*` entries.
 - [ ] Evidence `int_sort` per goal.
 - [ ] Re-run the gap map: functions without bitwise ops show zero verdict changes. Bitwise functions move from SKIPPED to decided, and the doc's Implementation Report records the count.
@@ -170,7 +191,7 @@ ensures { result > 0 } {
 
 **Before (v1.0.0-rc.1):** `SKIPPED bit — uses an unencodable builtin: shiftLeft_Int [unsupported_encoding]`, with or without `--int-model=int64`.
 
-**After:** `COUNTEREXAMPLE bit — sq = 63, result = -9223372036854775808`. Fixing the contract to `result != 0 && (result & (result - 1)) == 0` verifies.
+**After:** `COUNTEREXAMPLE bit — sq = 63, result = -9223372036854775808`. Fixing the contract to `result != 0 && (result & (result - 1)) == 0` verifies. At `sq = 63`, `result - 1` in the contract wraps to `MAX` exactly as at runtime (BV arithmetic), and `MIN & MAX = 0`. The `%int64` overflow obligations cover the function body only (`codegen_numeric_obligations.go:14`), so contract arithmetic adds no caveat. Body arithmetic that can wrap, such as `b - 1` at `b = MIN`, does add one; see TST-BITOP-16.
 
 ### Example 2: the VM instruction stream
 
@@ -203,6 +224,7 @@ This touches `internal/gen/lower`, `internal/bytecode`, `internal/vm` and `inter
 | `_bitwise*` called by name from stdlib (`_bitwiseXor_Int` form, #1450) | The same names reached as functions, not operators | Lowering keys on the `$builtin` reference, not on how it was spelled, so both forms get opcodes. Test TST-BITOP-03 |
 | Adapted-builtin table | `AdaptedBuiltinNames` is derived (`builtin_adapt.go:170`), and `validateBuiltinTables` panics on index drift | The names stay registered; they just stop being reached from lowered code. The coverage test that puts every pure builtin in one bucket must be updated, not bypassed |
 | SMT `Int` goals | Every currently decided verdict | Sort selection only fires on a bitwise op, and such goals are SKIPPED today, so the decided set cannot change. TST-BITOP-08 pins the gap map |
+| `stmt.BinOpKind`/`UnOpKind` consumers | Only `internal/gen/lower/expr.go` (producer) and `internal/bytecode/compiler/expr.go` (consumer). The Go emitter that also read `stmt` was removed in #2389 (V18) | Both are updated in Phase 1. An unknown kind in `simpleBinOpcode` already falls through to a loud compiler error, not a silent default |
 | Bytecode images on disk | Cached or serialized images, if any are persisted | New opcodes are appended at the end; an old image never contains them |
 
 ### Programs that MUST still work
@@ -223,7 +245,9 @@ This touches `internal/gen/lower`, `internal/bytecode`, `internal/vm` and `inter
 - [ ] Opcost bitwise loop ≤ 1.5× the arithmetic loop; perft(4) ≤ 1.0 s on the Studio (recorded in the perf snapshot)
 - [ ] Bitwise contracts verify or produce a counterexample in BV64 mode — TST-BITOP-05, TST-BITOP-06
 - [ ] Negative shift reported as `shift_negative` — TST-BITOP-07
-- [ ] No verdict change outside bitwise goals — TST-BITOP-08
+- [ ] No verdict change outside bitwise goals, including callers of bitwise helpers — TST-BITOP-08, TST-BITOP-13
+- [ ] Callees inside a BV goal are encoded in BV64; a zero divisor introduces no new behaviour — TST-BITOP-14, TST-BITOP-15
+- [ ] Bitwise contracts on arithmetic bodies verify; body wrap keeps D2 (a′) behaviour — TST-BITOP-16, TST-BITOP-17
 - [ ] Chess regression surface green — TST-BITOP-09, TST-BITOP-10
 - [ ] All tests passing; `make verify-examples`, `make check-limitation-probes`, `make freeze-stdlib` clean
 - [ ] Documentation updated (LIMITATIONS rows and probes, changelog fragment)
@@ -237,13 +261,18 @@ This touches `internal/gen/lower`, `internal/bytecode`, `internal/vm` and `inter
 | TST-BITOP-03 | unit | Given stdlib code calling `_bitwiseXor_Int` by name, when lowered, then it becomes the opcode, not an adapted call |
 | TST-BITOP-04 | unit | Given `std/math.bitwiseOr`, when disassembled, then its body is one `BOR` and its doc-tests pass |
 | TST-BITOP-05 | unit | Given `bit(sq)` with `ensures { result > 0 }`, when verified, then the result is a counterexample with `sq = 63` |
-| TST-BITOP-06 | unit | Given `clearLowest(b) = b & (b - 1)` with `requires { b != 0 } ensures { (result & b) == result && result != b }`, when verified, then it is VERIFIED with `int_sort = BitVec64` |
+| TST-BITOP-06 | unit | Given `clearLowest(b) = b & (b - 1)` with `requires { b > 0 } ensures { (result & b) == result && result != b }`, when verified in either int model, then it is VERIFIED with `int_sort = BitVec64` |
 | TST-BITOP-07 | unit | Given `g(x, n) = x << n` with no `requires` on `n`, when verified, then the outcome carries reason `shift_negative` |
 | TST-BITOP-08 | integration | Given the Phase 0 gap map, when Phase 2 lands, then every function without a bitwise op has an identical verdict and `int_sort = Int` |
 | TST-BITOP-09 | e2e | *(regression surface)* Given the four chess replay fixtures, when run twice on the evaluator and twice under `--strict-bytecode`, then all outputs are byte-identical to the committed expectations |
 | TST-BITOP-10 | e2e | *(regression surface)* Given `bench/vm_chess_perft`, when run, then counts are exactly 197,281 (start, d4) and 43,238 (Position 3, d4) |
 | TST-BITOP-11 | e2e | *(regression surface)* Given the SplitMix64 runnable and `examples/integer_literals.ail`, when run on both engines, then the known-answer outputs are unchanged |
 | TST-BITOP-12 | unit | Given a goal using `&` on a record's `int` field, when verified, then it is SKIPPED with the scalar-only detail, not mis-encoded |
+| TST-BITOP-13 | unit | Given `c(sq)` with an `ensures` whose body calls the bitwise helper `bit(sq)` but has no bitwise op itself, when verified after Phase 2, then `c`'s verdict, reasons and `int_sort = Int` equal the Phase 0 record (`bit` stays opaque/contract-only for `c`) |
+| TST-BITOP-14 | unit | Given `m(x) = inc(x) & 255` with arithmetic helper `inc(x) = x + 1` and `ensures { result >= 0 && result <= 255 }`, when verified, then it is VERIFIED with `int_sort = BitVec64` and `inc` is encoded in BV64 inside that goal |
+| TST-BITOP-16 | unit | Given the same `clearLowest` with the weaker `requires { b != 0 }`, when verified, then the default model reports VERIFIED with an `int_overflow` caveat and `--int-model=int64` reports a violation at `b = MIN`. `b - 1` wraps there, and D2 (a′) treats a body wrap as overflow; this is the `Int` goals' behaviour (V24) |
+| TST-BITOP-17 | unit | Given `twice(x) = x * 2` with `requires { x >= 0 && x < 1000 } ensures { (result & 1) == 0 }` (arithmetic body, bitwise contract), when verified, then it is VERIFIED with `int_sort = BitVec64`. Today it is SKIPPED via the contract-encoder path (V23) |
+| TST-BITOP-15 | unit | Given `d(a, b) = (a & 255) / b` with `requires { b > 0 } ensures { result <= 255 }`, when verified, then VERIFIED; given the same function without the `requires`, then the verdict class (counterexample/unproved) equals what the `Int` encoder gives for `a / b` with the same contracts, so no new zero-divisor behaviour is introduced |
 
 ## Deferred Decisions
 
@@ -275,7 +304,7 @@ This touches `internal/gen/lower`, `internal/bytecode`, `internal/vm` and `inter
 | An opcode diverges from the Impl on an edge (shift ≥ 64, negative count, `MIN`) | High | TST-BITOP-02 table over every edge on both engines; the parity diff tool |
 | The pure-builtin bucket test or `validateBuiltinTables` is bypassed rather than updated | Med | The names stay registered and adapted; only lowering changes. The test stays as is |
 | BV64 makes some bitwise goals time out | Med | Today they are SKIPPED, so a timeout is no regression. Measured BV64 queries return in < 10 ms (V10); the module budget still applies |
-| Sort selection misses a bitwise op hidden in an inlined callee, leaving an ill-sorted mix | High | Selection walks the same callee closure the encoder uses (single source), and TST-BITOP-12 covers the refusal path. A sort mismatch fails loudly in Z3 (`sort mismatch`), never silently |
+| A BV term meets an `Int` term inside one goal | High | There is no separate selection pass: the mode is one value for the whole encode call, and callees are encoded inside that call. A bitwise op that lives only in a callee leaves the caller in `Int` mode with the callee opaque, exactly as today (TST-BITOP-13). TST-BITOP-14 covers an arithmetic callee inside a BV goal. A mismatch would still fail loudly in Z3 (`sort mismatch`), never silently |
 | W5 lands concurrently with a second routing table | Low | One table at `lower/expr.go:255`; whichever lands second adds rows, not a mechanism |
 
 ## Verification Log
@@ -298,6 +327,13 @@ This touches `internal/gen/lower`, `internal/bytecode`, `internal/vm` and `inter
 | V14 | D2 rejected a *global* BitVec mode | `m-verify-soundness-coverage-program.md:275, 299`: D2 (a′) ruled 2026-11-24 by Mark; (b) rejected as "changes the solver theory for everything" | **Confirmed** (citation) |
 | V15 | Bitwise verification is already listed as Future Work | `m-verify-soundness-coverage-program.md:539`, `m-verify-coverage-tail.md:367` | **Confirmed** |
 | V17 | Position 3 perft(4) = 43,238 on the strict VM | `countFen("8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1", 4)` under `--strict-bytecode` | **Confirmed**: 43238 in 0.61 s |
+| V18 | `stmt` operator kinds have exactly two consumers; no Go emitter | `grep -rln -E "stmt\.(BinOpKind\|UnOpKind\|OpAdd\|OpNeg)" --include='*.go' internal cmd` (non-test) → `internal/gen/lower/expr.go`, `internal/bytecode/compiler/expr.go`; `ls internal/gen/` → `lower stmt` only | **Confirmed** |
+| V19 | Runtime `MIN / -1`, `MIN % -1`, `x / 0`, and the Z3 BV equivalents | `divmin.ail` on evaluator and `--strict-bytecode`: `MIN`, `0`, RT001 on both; `z3 (simplify …)`: `bvsdiv MIN -1 = #x8000…`, `bvsrem MIN -1 = 0`, `bvsdiv 5 0 = #xfff…f`, `bvsrem 5 0 = 5` | **Confirmed**: quotient and remainder match; zero divisor is total in BV, runtime traps, so partial correctness holds (as for `Int`, `codegen_operators.go:129-131`) |
+| V20 | SMT-LIB shifts match Go for counts ≥ 64 | `z3 (simplify …)`: `bvashr MIN 64 = #xfff…f` (sign fill, as Go `>>`), `bvshl 1 65 = 0` (as Go `<<`), `bvlshr MIN 64 = 0` (as `shiftRightLogical`) | **Confirmed**. A negative count is a huge unsigned count in BV (`bvashr MIN #xfff…f = #xfff…f`), while the runtime traps RT_SHIFT, which is why H4's obligation exists |
+| V21 | Today's skip is decided on the function's own body; a bitwise *callee* makes the callee opaque/contract-only, not the caller skipped | `show_rejection.go:45-49` (function-level "uses an unencodable builtin"); `encodable.go:602-630` (`firstUnencodableBuiltin` walks the body and HOF lambda bodies); `callee_resolver.go:583-588` (callee-level rejection) and `CalleeInfo`/`CalleeDef.Opaque`/`IsContract` (`:20-50`) | **Confirmed** (read) |
+| V22 | Callees are resolved and encoded inside one call from the goal's roots | `resolveCalleesFromRoots(funcName, roots, prog, …)` (`callee_resolver.go:88`) returns ready SMT-LIB `CalleeDef`s, so a mode set for the encode call covers every callee it emits | **Confirmed** (read); the mode must be threaded into that call, which is Phase 2's main code change |
+| V23 | A bitwise builtin in a contract skips by a different path from the body pre-check | `ctrprobe.ail` `twice` (arithmetic body, `ensures { (result & 1) == 0 }`): SKIPPED, "cannot encode ensures clause: … unsupported application: $builtin.bitwiseAnd_Int" in both int models; sources `codegen.go:545-618`, `codegen_apps.go:174` | **Confirmed** |
+| V24 | Body `b - 1` under `requires { b != 0 }`: default VERIFIED, `--int-model=int64` VIOLATION | `ctrprobe.ail` `dec`: `✓ VERIFIED` (default), `✗ VIOLATION` (int64); `%int64` obligations are "emitted for the verified body only" (`codegen_numeric_obligations.go:14`) | **Confirmed** |
 | V16 | `IntValue` is Go `int` (64-bit on every supported target, including GOARCH=wasm) | `internal/eval/value.go:16-18` | **Confirmed** (read) |
 
 ## Related Documents
@@ -312,6 +348,7 @@ This touches `internal/gen/lower`, `internal/bytecode`, `internal/vm` and `inter
 
 ## Future Work
 
+- **BV64 for callers of bitwise helpers.** Today such callers see the helper as opaque or contract-only. Encoding them in BV64 would let `ensures` reason through the helper's body, but it changes decided verdicts, so it needs its own measured gap-map diff and a D2 check.
 - **BV64 for `int` inside ADTs, records and lists.** This needs BV-sorted datatype declarations; size it from Phase 2's skip count.
 - **Differential search checks for the chess engine.** Fast search must equal plain minimax on a position corpus at depth ≤ 3, for every value-preserving change (move ordering, iterative deepening, a transposition table). Determinism makes this exact. It is the "verification" that prunes wrong search optimisations, and belongs in the chess search amendment.
 - **Bitwise opcodes in a future WASM VM build**, if the browser build ever links the VM.
