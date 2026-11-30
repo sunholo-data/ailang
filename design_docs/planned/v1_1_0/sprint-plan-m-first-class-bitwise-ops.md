@@ -30,7 +30,7 @@ Estimated changed lines including tests **0**. Dependencies **none**.
 
 Build the pinned source with `make build` and keep that binary as the **base** (`bin/ailang-base`) for every later timing. No particular host is needed: every timing gate is an interleaved base-vs-head A/B on the executor's own host in one run (≥ 5 repeats each, medians), so absolute seconds are recorded, never gated. On that host, reproduce V8/V9 with strict bytecode: paired 5M-iteration arithmetic/bitwise loops, start-position perft at depths 4 and 5, Position 3 at depth 4, and start-position search at depths 3 and 4. Save timings, CPU profile top 30 for perft(4) and depth-4 search, and host/build metadata under `.ailang/state/perf/`. Preserve the exact probe inputs and measurement method for follow-up runs.
 
-- Bank baseline timings, the opcost ratio and both top-30 profiles with source SHA, binary version, host and repeat settings.
+- [x] Bank baseline timings, the opcost ratio and both top-30 profiles with source SHA, binary version, host and repeat settings.
 
 ### P0_VERIFY · Phase 0 — Capture the default verification map and callee count
 

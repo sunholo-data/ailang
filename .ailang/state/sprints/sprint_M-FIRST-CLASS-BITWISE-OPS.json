@@ -81,10 +81,10 @@
       "acceptance_criteria": [
         "Bank baseline timings, the opcost ratio and both top-30 profiles with source SHA, binary version, host and repeat settings."
       ],
-      "passes": null,
+      "passes": true,
       "started": "2026-11-30T18:27:27Z",
-      "completed": null,
-      "notes": null
+      "completed": "2026-11-30T18:38:13Z",
+      "notes": "Pinned binary and paired 5M-loop, chess perft and search wall timings banked with host/build metadata. Top-30 CPU profiles captured for perft(4) and search(4); adaptBuiltin cumulative share was 32.84% and 28.60%."
     },
     {
       "id": "P0_VERIFY",
