@@ -234,7 +234,6 @@ func substituteType(typ types.Type, subst map[string]types.Type) types.Type {
 			EffectRow:              t.EffectRow, // Keep effects as-is for now
 			ImplicitEffectContract: t.ImplicitEffectContract,
 			ConcreteEffectContract: t.ConcreteEffectContract,
-			ContractLabels:         t.ContractLabels,
 		}
 	case *types.TApp:
 		// Substitute in constructor and args

@@ -100,7 +100,10 @@ func assertEraseWithinCharge(t *testing.T, tc *CoreTypeChecker, name string, par
 	}
 	// #2525: a concrete contract's tail is charged at every reference to the
 	// callee, mask or not: bind it to {Env} and ContractExtras must see Env.
-	for _, fn := range tc.dataArrows(param) {
+	// Every concrete arrow anywhere in the parameter is tried (allArrows does
+	// not share callerSuppliedArrows' walk), so a position the charge side
+	// misses shows up below as an erased, uncharged tail.
+	for _, fn := range allArrows(param, tc.effectAliasHead) {
 		if !fn.ConcreteEffectContract || fn.EffectRow == nil || fn.EffectRow.Tail == nil {
 			continue
 		}
@@ -114,13 +117,85 @@ func assertEraseWithinCharge(t *testing.T, tc *CoreTypeChecker, name string, par
 		}
 	}
 	base := NewTypeEnv()
-	for _, binder := range dataSubterms(param, tc.effectAliasHead) {
-		for tail := range base.Extend("b", binder).implicitRowsAbove(base, tc.effectAliasHead, nil) {
+	for _, b := range bodyBinders(param, tc.effectAliasHead) {
+		for tail := range base.Extend("b", b.typ).implicitRowsAbove(base, tc.effectAliasHead, nil) {
+			// An implicit row reached through a callback's RESULT (an ANF
+			// temporary of `mk()`) is erased but not charged: the pre-existing
+			// unannotated-callback gap tracked separately (review of #2542,
+			// i03). Concrete contracts are held to erase within charge everywhere.
+			if b.result && !concreteTail(b.typ, tail, tc.effectAliasHead) {
+				continue
+			}
 			if !charged[tail] {
-				t.Errorf("%s: callee body erases tail %s (binder %s) that no call site charges (mask=%v)", name, tail, binder, mask)
+				t.Errorf("%s: callee body erases tail %s (binder %s) that no call site charges (mask=%v)", name, tail, b.typ, mask)
 			}
 		}
 	}
+}
+
+type bodyBinder struct {
+	typ    Type
+	result bool // reached through a callback's result
+}
+
+// bodyBinders lists the binder types a callee body can introduce from a
+// parameter: every data subterm (a pattern), and, for every arrow among
+// them, the data subterms of its result (an ANF temporary of the call, and
+// patterns over it), recursively.
+func bodyBinders(param Type, expand func(Type) Type) []bodyBinder {
+	var out []bodyBinder
+	var walk func(Type, bool, int)
+	walk = func(t Type, result bool, depth int) {
+		if depth > 4 {
+			return
+		}
+		for _, sub := range dataSubterms(t, expand) {
+			out = append(out, bodyBinder{sub, result})
+			if fn, ok := expand(sub).(*TFunc2); ok {
+				walk(fn.Return, true, depth+1)
+			}
+		}
+	}
+	walk(param, false, 0)
+	return out
+}
+
+// allArrows is every arrow in t: data positions, parameters and results.
+func allArrows(t Type, expand func(Type) Type) []*TFunc2 {
+	var out []*TFunc2
+	var walk func(Type, int)
+	walk = func(t Type, depth int) {
+		if t == nil || depth > 8 {
+			return
+		}
+		for _, sub := range dataSubterms(t, expand) {
+			if fn, ok := expand(sub).(*TFunc2); ok {
+				out = append(out, fn)
+				for _, p := range fn.Params {
+					walk(p, depth+1)
+				}
+				walk(fn.Return, depth+1)
+			}
+		}
+	}
+	walk(t, 0)
+	return out
+}
+
+func concreteTail(t Type, tail string, expand func(Type) Type) bool {
+	for _, fn := range allArrows(t, expand) {
+		if fn.ConcreteEffectContract && fn.EffectRow != nil && fn.EffectRow.Tail != nil && fn.EffectRow.Tail.Name == tail {
+			return true
+		}
+	}
+	return false
+}
+
+// returning is an unannotated callback `() -> t`.
+func returning(t Type) Type {
+	fn := latentArrow("ε_ret")
+	fn.Params, fn.Return = nil, t
+	return fn
 }
 
 func TestLatentEraseWithinCharge(t *testing.T) {
@@ -132,7 +207,12 @@ func TestLatentEraseWithinCharge(t *testing.T) {
 		assertEraseWithinCharge(t, tc, an+"/alias_record", &TCon{Name: "A_" + an})
 		for wn, wrap := range invariantWrappers() {
 			assertEraseWithinCharge(t, tc, fmt.Sprintf("%s/%s", an, wn), wrap(mk(tail)))
-			n++
+			// #2542 review: the contract in a callback's RESULT (`mk: () ->
+			// Option[int -> int ! {IO}]`), the result inside data, and twice.
+			assertEraseWithinCharge(t, tc, fmt.Sprintf("%s/returns/%s", an, wn), returning(wrap(mk(tail))))
+			assertEraseWithinCharge(t, tc, fmt.Sprintf("%s/%s/returns", an, wn), wrap(returning(mk(tail))))
+			assertEraseWithinCharge(t, tc, fmt.Sprintf("%s/returns/returns/%s", an, wn), returning(returning(wrap(mk(tail)))))
+			n += 4
 			for wn2, wrap2 := range invariantWrappers() {
 				assertEraseWithinCharge(t, tc, fmt.Sprintf("%s/%s/%s", an, wn2, wn), wrap2(wrap(mk(tail))))
 				assertEraseWithinCharge(t, tc, fmt.Sprintf("%s/%s/alias", an, wn2), wrap2(&TCon{Name: "A_" + an}))

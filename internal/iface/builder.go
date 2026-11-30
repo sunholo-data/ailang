@@ -100,7 +100,6 @@ func applyLabelsFromAST(t types.Type, fd *ast.FuncDecl) types.Type {
 		EffectRow:              outerEffectRow,
 		ImplicitEffectContract: fn.ImplicitEffectContract,
 		ConcreteEffectContract: fn.ConcreteEffectContract,
-		ContractLabels:         fn.ContractLabels,
 		Return:                 newRet,
 	}
 }

@@ -1,6 +1,8 @@
 package repl
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -82,6 +84,36 @@ func TestRegistryImportedContractHandOff(t *testing.T) {
 			}
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Fatalf("want an error containing %q, got %v", c.want, err)
+			}
+		})
+	}
+}
+
+// The #2542 round-2 review probes (internal/pipeline/testdata/contract_handoff,
+// a contract in a callback's RESULT and siblings) through the registry: each
+// is rejected with the same message as on the CLI
+// (TestContractHandOffReviewProbes).
+func TestRegistryContractHandOffReviewProbes(t *testing.T) {
+	paths, err := filepath.Glob(filepath.Join("..", "pipeline", "testdata", "contract_handoff", "*.ail"))
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("no probes: %v", err)
+	}
+	for _, p := range paths {
+		t.Run(filepath.Base(p), func(t *testing.T) {
+			src, err := os.ReadFile(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			lines := strings.SplitN(string(src), "\n", 3)
+			want, _ := strings.CutPrefix(lines[1], "-- want: ")
+			_, msg, _ := strings.Cut(want, " | ")
+			reg := NewModuleRegistry()
+			for _, m := range []string{"std/option", "std/result", "std/io", "std/env", "std/list"} {
+				loadStdModule(t, reg, m)
+			}
+			_, err = reg.LoadModule(strings.TrimPrefix(lines[0], "module "), string(src))
+			if err == nil || !strings.Contains(err.Error(), msg) {
+				t.Fatalf("want an error containing %q, got %v", msg, err)
 			}
 		})
 	}

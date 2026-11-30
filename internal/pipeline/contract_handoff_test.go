@@ -67,6 +67,16 @@ func poly(n: int, cb: int -> () ! {e}) -> int ! {e} { cb(n); n }
 		{"record field passed as a value at a wider type", "type Ports = { run: (int -> int ! {IO}, int) -> int ! {IO} }\nfunc callWith(f: (int -> int ! {IO, Env}, int) -> int ! {IO}, x: int) -> int ! {IO} = f(leak, x)\nexport func main() -> int ! {IO} { let p: Ports = { run: apply }; callWith(p.run, 1) }", "main", "Missing effects: Env"},
 		{"literal applied on the spot", "export func main() -> int ! {IO} = (func(h: int -> int ! {IO}) -> int ! {IO} { h(1) })(leak)", "main", "Missing effects: Env"},
 		{"record field called", "type Ports = { run: (int -> int ! {IO}, int) -> int ! {IO} }\nexport func main() -> int ! {IO} { let p: Ports = { run: apply }; p.run(leak, 1) }", "main", "Missing effects: Env"},
+		// #2295 for a contract in a callback's RESULT: handing the callback on
+		// to an effect-polymorphic callee costs the labels; the caller pays
+		// the rest at its reference.
+		{"result contract handed to poly", "func poly2(mk: () -> (int -> int ! {e})) -> int ! {e} = mk()(1)\nfunc viaPoly(mk: () -> (int -> int ! {IO}), x: int) -> int ! {IO} = poly2(mk)\nexport func main() -> int ! {IO} = viaPoly(\\u. quiet, 1)", "", ""},
+		{"result contract handed to poly, wider", "func poly2(mk: () -> (int -> int ! {e})) -> int ! {e} = mk()(1)\nfunc viaPoly(mk: () -> (int -> int ! {IO}), x: int) -> int ! {IO} = poly2(mk)\nexport func main() -> int ! {IO} = viaPoly(\\u. leak, 1)", "main", "Missing effects: Env"},
+		// A constructor is a reference too (an $adt factory VarGlobal): its
+		// field's contract is charged where the value is built.
+		{"constructor field through a record alias", "type W = { f: int -> int ! {IO} }\ntype Box = Box(W)\nfunc keepB(b: Box) -> int = 1\nexport func main() -> int ! {IO} = keepB(Box({ f: leak }))", "main", "Missing effects: Env"},
+		{"constructor field", "type Box = Box(int -> int ! {IO})\nfunc keepB(b: Box) -> int = 1\nexport func main() -> int ! {IO} = keepB(Box(leak))", "main", "Missing effects: Env"},
+		{"constructor field, exact", "type Box = Box(int -> int ! {IO})\nfunc keepB(b: Box) -> int = 1\nexport func main() -> int = keepB(Box(quiet))", "", ""},
 		{"review s01, declared", "func callWith(f: (int -> int ! {IO, Env}, int) -> int ! {IO}, x: int) -> int ! {IO} = f(leak, x)\nexport func main() -> int ! {IO, Env} = callWith(apply, 1)", "", ""},
 		{"value at its own contract", "func callWith(f: (int -> int ! {IO}, int) -> int ! {IO}, x: int) -> int ! {IO} = f(quiet, x)\nexport func main() -> int ! {IO} = callWith(apply, 1)", "", ""},
 		{"in a record-alias field", "type W = { f: int -> int ! {IO} }\nfunc useW(w: W) -> int ! {IO} = w.f(1)\nexport func main() -> int ! {IO} = useW({ f: leak })", "main", "Missing effects: Env"},

@@ -251,15 +251,20 @@ func (env *TypeEnv) implicitRowsAbove(base *TypeEnv, expand func(Type) Type, wor
 			// owns its tail too. Soundness: the mask charges the same data arrows
 			// at every call site (nestedLatentMask), so erase ⊆ charge.
 			// #2295: a concrete contract's compatibility tail (`g: A -> B ! {IO}`
-			// elaborates to `{IO | ε_annot}`) is the caller's too: whatever it
-			// binds is charged at every reference to this function
-			// (ContractExtras), so handing g on to an effect-polymorphic
-			// callee costs this binder only the labels.
-			for _, fn := range dataArrowsWith(typ, expand, work) {
-				if (fn.ImplicitEffectContract || fn.ConcreteEffectContract) && fn.EffectRow != nil && fn.EffectRow.Tail != nil {
+			// elaborates to `{IO | ε_annot}`) is the caller's too, at every
+			// caller-supplied position (callerSuppliedArrows: the data
+			// positions and, through them, the results of arrows the caller
+			// supplies). ContractExtras charges exactly that set at every
+			// reference to this function, so handing g on to an
+			// effect-polymorphic callee costs this binder only the labels.
+			callerSuppliedArrows(typ, expand, work, func(fn *TFunc2, returned bool) {
+				if fn.EffectRow == nil || fn.EffectRow.Tail == nil {
+					return
+				}
+				if fn.ConcreteEffectContract || fn.ImplicitEffectContract && !returned {
 					rows[fn.EffectRow.Tail.Name] = true
 				}
-			}
+			})
 		}
 	}
 	return rows

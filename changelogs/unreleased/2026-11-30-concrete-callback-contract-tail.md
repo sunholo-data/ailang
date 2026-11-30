@@ -33,7 +33,12 @@ bound.
   ```
 
   The callback can sit in a list, tuple, record, `Option` or record-alias parameter, and the result
-  is the same. It is also the same when the callee never calls it
+  is the same. It can also be a value the caller's own callback RETURNS, which the callee then
+  calls: `mk()(x)`, a record getter, or a list, tuple or `Option` result
+  (`applyThunk(mk: () -> Option[int -> int ! {IO}], x)`). It can be built with a constructor, too
+  (`Box(leak)` for `type Box = Box(int -> int ! {IO})`). The checker erases exactly the
+  contract tails at these caller-supplied positions inside the callee, and charges the same set at
+  every reference. It is also the same when the callee never calls it
   (`keep(g: int -> int ! {IO}) -> int`): referencing the function at that type is where the extra
   effects are charged. A contract clause that does this (`requires { keep(leak) > 0 }`) is
   `TC_CONTRACT_002` for the same reason.
@@ -44,7 +49,8 @@ bound.
   function got a unification error (`incompatible closed rows`), even when it declared the extra
   effect. The interface now keeps the contract's compatibility tail, so an importer is treated as
   the declaring module is: a declared extra effect is accepted, and an undeclared one is
-  `Missing effects`.
+  `Missing effects`. An imported constructor's field contract is still a closed row, so a
+  wider argument there is a type error, as before.
 - **#2325.** A function literal's own open annotation (`func(g: int -> () ! {e}) -> () ! {e} { … }`)
   did not bound the labels its body performs. A literal declaring `! {e}` that prints is now
   rejected, as the same top-level `func` is, and the error names the literal:

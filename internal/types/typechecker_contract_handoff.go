@@ -111,9 +111,9 @@ func (tc *CoreTypeChecker) contractExtrasOf(typ Type, sub Substitution, work *un
 	}
 	var extras *Row
 	for _, param := range fn.Params {
-		for _, arrow := range dataArrowsWith(param, tc.effectAliasHead, work) {
+		callerSuppliedArrows(param, tc.effectAliasHead, work, func(arrow *TFunc2, _ bool) {
 			if !arrow.ConcreteEffectContract || arrow.EffectRow == nil {
-				continue
+				return
 			}
 			contract := make(map[string]bool, len(arrow.ContractLabels))
 			for _, label := range arrow.ContractLabels {
@@ -132,7 +132,45 @@ func (tc *CoreTypeChecker) contractExtrasOf(typ Type, sub Substitution, work *un
 				}
 				extras.Labels[label] = value
 			}
-		}
+		})
 	}
 	return extras
+}
+
+// callerSuppliedArrows visits every arrow in a caller-supplied (negative)
+// position of a parameter type t: its data positions (dataArrowsWith: the
+// parameter itself, list, tuple, record, Option, alias) and, recursively, the
+// result of every arrow found there and that result's data positions — a
+// callback's result is the caller's value too (`mk: int -> Option[int -> int
+// ! {IO}]`). An arrow's own parameters are supplied by the callee, so they are
+// not visited. returned reports an arrow reached through a result. The
+// effect-row erasure (implicitRowsAbove) and the charge (ContractExtras) both
+// use this walk, so what a callee body may erase is what its callers pay.
+//
+// Cycle-safety: a result type already walked (by its rendering, which keeps
+// alias applications unexpanded) is not walked again, and the depth is
+// bounded like dataArrowsWith's.
+func callerSuppliedArrows(t Type, expand func(Type) Type, work *unifyWork, visit func(fn *TFunc2, returned bool)) {
+	walked := make(map[string]bool)
+	var walk func(Type, bool, int)
+	walk = func(t Type, returned bool, depth int) {
+		if t == nil {
+			return
+		}
+		if depth > maxDataArrowDepth {
+			panic(latentDataDepthExceeded{})
+		}
+		if returned {
+			key := t.String()
+			if walked[key] {
+				return
+			}
+			walked[key] = true
+		}
+		for _, fn := range dataArrowsWith(t, expand, work) {
+			visit(fn, returned)
+			walk(fn.Return, true, depth+1)
+		}
+	}
+	walk(t, false, 0)
 }
