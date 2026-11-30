@@ -1,13 +1,12 @@
 # M-COUNTING-HOUSE-DISCIPLINE: one ledger of intents, tiers, write intents and harm costs for the fleet
 
-**Status**: Planned. Drafted attended 2026-11-30, at Mark's request: "lets do everything and put it in a design doc aside 3".
-**Target**: v1.1.0. Six workstreams, each shippable alone; see Implementation Plan.
+**Status**: Planned; ratified for sprint by Mark 2026-11-30 after quorum round 2. Drafted attended 2026-11-30, at Mark's request: "lets do everything and put it in a design doc aside 3".
+**Target**: v1.1.0. Five workstreams (W1, W2, W4, W6, W7), each shippable alone; W5 moved to its own doc (D8).
 **Priority**: P1
-**Estimated**: about 4 weeks in total, as W1 ≈ 8d, W2 ≈ 4d, W4 ≈ 3d, W5 ≈ 3d, W6 ≈ 3d, W7 ≈ 1d. Doubled from the first guess, because each one unifies machinery that already exists.
+**Estimated**: about 19 days, as W1 ≈ 8d, W2 ≈ 4d, W4 ≈ 3d, W6 ≈ 3d, W7 ≈ 1d. Doubled from the first guess, because each one unifies machinery that already exists.
 **Dependencies**:
-- M-AILANG-LANE-EXECUTOR-SHADOW M7: its weekly report is W2/W5's first evidence feed.
+- M-AILANG-LANE-EXECUTOR-SHADOW M7: its weekly report is W2's first evidence feed and the post W4/W7 extend.
 - [m-coordinator-auto-approval-policy](../m-coordinator-auto-approval-policy.md) (**planned, not built**): its `decide` function is W1's approval organ. Until it lands, W1 Phase 1 calls the one approval-authority `decide` that exists today (`internal/dashboard_transforms/approval_authority.ail:114`, V25).
-- **Shadow v2** (model-override shadow on any agent): **no owning doc yet**; W5's live-evidence path depends on it. See W5 and the open item in Design Freeze.
 - [m-mission-runtime-contract](../m-mission-runtime-contract.md): D1 sets "binary owns transitions … models own reasoning".
 
 **Source**: Steve Yegge, *The Counting House* (yegge.ai, 2026-10-27). Read in full on 2026-11-30.
@@ -18,6 +17,8 @@
 - Trigger 3: it adds banked schema (the intent row, the harm class, the write-intent log).
 
 So run `ailang design-quorum` before sprint planning, with `--max-cost-usd 0.30` because the doc is long.
+
+**Quorum outcome.** Round 1 (2026-11-30T19:24Z) BLOCKED on four objections, all accepted and answered (V19–V24; D3 re-ruled). Round 2 (2026-11-30T20:28Z, artifact `.ailang/state/mission-quorum/m-counting-house-discipline-2026-11-30T20-28-55Z.json`) BLOCKED on three, all accepted: D6/W6 premises (answered by V25/V26) and the unowned shadow v2 under W5 (answered by D8, split). The re-quorum-once limit was then spent, so **Mark ratified the doc for sprint planning on 2026-11-30** ("Yep A - proceed to sprint plan and execution") in place of a third round.
 
 ## Axiom Compliance
 
@@ -89,7 +90,6 @@ We run the first building. In the second, we already have most of the parts, but
 - **W1.** Zero outward effects (push, PR create, merge, approval card, handoff, message send) carried out by the coordinator or job wrapper outside the write-intent path (TST-CHD-01/02). The agent child cannot push to its task repo but can still fetch it (TST-CHD-03). Every refusal carries a reason code from the closed set.
 - **W2.** The six flags are replaced by one `tier` per (agent, intent), with the old flags derived for one release and then deleted. At least one automatic demotion is observed in the dev plane within 30 days, or a recorded reason none was due.
 - **W4.** The weekly shadow report and `eval-summary` show harm-weighted cost per verified success next to the existing cost-per-success KPI.
-- **W5.** Within the 4 weeks: at least one evidence-backed promotion proposal filed for a cheaper model. Within 8 weeks: at least one intent served by a cheaper model than its current pin, promoted on an approved proposal. At the measured volume (V19) a tier step needs ≥ 2 weeks of live evidence per intent, so the 4-week target is a proposal, not a promotion.
 - **W6.** Every dispatched prompt carries the versioned shift-facts header. Hitting a cap ends a run as `escalated` with notes, never as a silent truncation.
 
 ## High-Impact Decisions
@@ -102,7 +102,8 @@ We run the first building. In the second, we already have most of the parts, but
 | D4 | **Harm-class costs.** The dollar or weight per class (W4). | **RULED (Mark, 2026-11-30), as proposed:** H0 = run cost; H1 = amount misspent; H2 = 4h of attended time (≈ the measured cost of a red `dev` or lost work); H3 = blocking (no automatic promotion past `propose` for any intent that can produce H3) | Changes every routing decision downstream | human | design | med |
 | D5 | **Does a shadow know it is a shadow?** Yegge: "truth in the prompt… the prompt tells it so". Telling it may change its behaviour and contaminate the A/B. | **RULED (Mark, 2026-11-30): tell it**, with a guard against the A/B contamination Mark raised. (a) **Symmetric headers**: the primary is also told its run may be compared with another harness's, so the only asymmetric line is "your output will not land". (b) **Measure the shift**: shadows have run without the header since 2026-10-19, so pass-rate agreement before and after the header is a natural before/after on the same task stream (`eval-paired`-style discordant pairs). If the shadow's pass rate moves beyond the noise band, the line "will not land" is dropped from the shadow header and that is recorded. (c) The header version is banked on every comparison | Prompt-honesty principle vs measurement validity | human | design | low |
 | D6 | **Where the intent table lives** | **A new AILANG module** at `internal/mission/policy/intents.ail` (the directory does not exist yet; m-one-role-table D1/D5, itself planned, names it), called from Go through the embed bridge that already exists: `internal/embed` `NewForModule` + `Call(module, "decide", facts)`, as `internal/riggate/policy.go:60-71` does today (V25). Go gathers facts, AILANG decides (D-TRIAGE-8) | Fixes the policy/shell split for every later workstream | agent | design | med |
-| D7 | **Item 3 (human-adjudicated gold set and judge-vs-human agreement) is out.** | **Out, by Mark's ruling 2026-11-30.** See Non-Goals | Removes Yegge's main validation mechanism. W2/W5 must validate on outcomes instead | human | design | high |
+| D7 | **Item 3 (human-adjudicated gold set and judge-vs-human agreement) is out.** | **Out, by Mark's ruling 2026-11-30.** See Non-Goals | Removes Yegge's main validation mechanism. W2 (and the split-out model promotion) must validate on outcomes instead | human | design | high |
+| D8 | **Where W5 lives.** Its live evidence needs shadow v2 (model-override shadow on any agent), which no doc owned; quorum round 2 blocked on it (2 of 3 reviewers) | **RULED (Mark, 2026-11-30): option A, split.** W5 and shadow v2 move to [m-counting-house-model-promotion](m-counting-house-model-promotion.md), gated on the executor-shadow sprint finishing M7 | Removes an unowned dependency from this doc's critical path | human | design | med |
 
 ### Design Freeze
 
@@ -112,7 +113,7 @@ We run the first building. In the second, we already have most of the parts, but
 - [x] D4: harm-class weights as proposed — H0 run cost, H1 amount misspent, H2 4h attended time, H3 blocking past `propose` (Mark, 2026-11-30)
 - [x] D5: shadows are told, with symmetric headers and a before/after measurement (Mark, 2026-11-30)
 - [x] D7: item 3 out (Mark, 2026-11-30)
-- [ ] D8 (**open, raised by quorum round 2**): W5's live evidence needs shadow v2, which no doc owns (two of three reviewers blocked on this). Options: **(A, recommended)** split W5 into its own doc that also owns shadow v2, gated on the executor-shadow sprint finishing M7; this doc keeps W1, W2, W4, W6 and W7, and its 4-week target loses the W5 metric. (B) Bring shadow v2 into this doc, which grows it by an unestimated amount. (C) Keep W5 on backtest evidence only, for classification intents. Awaiting Mark
+- [x] D8: W5 and shadow v2 split into [m-counting-house-model-promotion](m-counting-house-model-promotion.md), gated on the executor-shadow sprint's M7; this doc keeps W1, W2, W4, W6, W7 (Mark, 2026-11-30, option A)
 
 ## Solution Design
 
@@ -121,7 +122,7 @@ We run the first building. In the second, we already have most of the parts, but
 Map Yegge's Counting House onto the fleet **without** turning the fleet into one. Software work is high-variety; he says so himself, and that is Wheelhouse territory. The discipline applies at three places:
 
 1. **at every outward effect**: W1, the write-intent path;
-2. **on every (agent, intent) pair**: W2 tiers and W5 model promotion;
+2. **on every (agent, intent) pair**: W2 tiers (model promotion builds on them in a separate doc, D8);
 3. **in every report and prompt**: W4 harm costs, W6 shift facts, W7 the friction histogram.
 
 The fleet's **high-volume, low-variety** work is the natural first ground, and much of it already exists as a counting house in all but name:
@@ -245,28 +246,9 @@ Yegge's **assist** and **contain** collapse into `propose` and `act`. Our effect
 - **Report.** Harm-weighted cost per verified success = (run cost + Σ class weight × count) / verified successes. It extends m-cost-per-success-kpi (D-26/D-44) and does not replace it.
 - **The literal confusion matrix**, for the intents that are classifications: feedback triage, issue triage, `ClassifyFailure`, Daneel's label set. Truth comes from the eventual outcome, e.g. the issue later closed as X. Each intent states whether it is **precision-first** (anything that merges or sends) or **recall-first** (security, abuse, escalation), and the promotion rule reads the matching metric.
 
-### W5: per-intent model promotion as the cost lever
+### W5: moved to its own doc (D8)
 
-- The intent row's model chain is ordered **cheapest first**: deterministic → local → flat-rate subscription → metered frontier, matching m-pkg-cascade-deterministic-first.
-- **ELO for routing, not Yegge's human-baseline evals** (Mark, 2026-11-30). Yegge scores models against a human gold set. We have no human labels (D7) and nowhere near his volume per intent: he assumes 200–1000 graded cases per intent. Measured 2026-11-30 (V19): in the last 7 days, `dev` took 318 commits and 53 merged PRs, but the prod coordinator dispatched only 40 tasks (172 over 28 days, about 43 a week, across about 8 intents), and only about 10 a week are shadow-eligible (`ailang_only` agents). Most commits come from attended sessions and the local mission loops, which the coordinator never sees. A pairwise rating fit (`eval-elo`) uses sparse, unbalanced data better: not every model runs every task, difficulty is fitted separately from model strength, and an anchored scale survives baseline shifts that move raw pass rates. **The incumbent model is the anchor, and it plays the role of Yegge's human baseline:** a candidate is placed alone against it (anchored placement, never re-rating the comparators).
-- **Two questions, two instruments:**
-  - *Which model next?* **ELO**, per (intent, model): it orders the chain and picks the next candidate to shadow. This is [m-mission-elo-routing](../m-mission-elo-routing.md) D6, the per-stratum down-tier probe, with **stratum = intent**.
-  - *Good enough to move up a tier?* **Absolute bar plus harm gate** (W2's rule and W4's classes), because ELO answers neither. It is relative (the best of three weak models is still weak), and it counts wins, not what the losses cost (a model that wins 9 of 10 and turns `dev` red on the tenth rates well). The promotion proposal Mark approves carries all three: the ELO placement, the outcome pass rate, and the harm record.
-- **Backtesting on banked history.** Live volume per intent is low (28 days, V19: design-doc-creator ≈ 10/week, sprint-planner ≈ 8, ailang-core-triage ≈ 6, pkg-sunholo-ailang-parse ≈ 5). For **classification intents** (triage, `ClassifyFailure`, Daneel's labels), whose inputs are banked and whose eventual outcomes are observable later, a candidate is first run **offline on the banked history**. These runs count as shadow evidence and are marked `backtest` on the record, so a proposal shows how much of its evidence is live. For **artifact intents** (design, plan, execute) there is no backtest: the inputs are repo states that cannot be replayed cheaply, so they wait on live shadows.
-- **Shadow eligibility must widen.** Executor shadow v1 is `ailang_only` agents only (`shadow_config.go:73`), about 10 tasks a week. W5 depends on a shadow v2 that admits a **model-override** shadow on any agent (same harness, other model), which measures the model and not the harness. This is a dependency, not part of this doc.
-- **Mission-loop stages are intents too.** The local mission loops (design → plan → execute → evaluate) produce most of the fleet's commits and never pass through the coordinator. Their work items already carry `reason_code` (m-mission-runtime-contract), so each stage becomes an intent row (`mission.<name>.<stage>`) and banks into the same evidence. Without this, per-intent ELO runs on about 43 tasks a week spread over about 8 intents.
-- Evidence sources: executor shadow (M-AILANG-LANE-EXECUTOR-SHADOW: `ShadowOf` with a `model:` override, which D3 of that doc already allows); `eval-elo` per (intent, model); W4's harm-weighted cost.
-
-  A candidate model enters an intent at `shadow` and climbs the W2 ladder under its own row. **It never inherits the incumbent's tier.**
-- **First intents**, chosen for high volume, low variety and an H0/H1-only harm profile:
-  1. `pkg.bump.A`
-  2. `feedback.triage`
-  3. `issue.triage`
-  4. the `ai-decide` system-one sites
-  5. `daneel.classify`, through Daneel's own adoption
-
-  `sprint.exec` and `design.doc` stay hand-pinned until W4 data exists. They are Wheelhouse work.
-- The hand pin stays, as an explicit `pin:` with a required `reason:`. A pin with no reason is a lint failure.
+Per-intent model promotion, and the shadow v2 it depends on, are [m-counting-house-model-promotion](m-counting-house-model-promotion.md). This doc supplies what that one reads: the intent row (W2), the ladder and its promotion proposal (W2, D1), and the harm record (W4).
 
 ### W6: shift facts and a clean end to every run ("clerk welfare")
 
@@ -305,7 +287,7 @@ Yegge's clerk-welfare principles, mapped to lessons this repo has already paid f
 
 ## Examples
 
-### Example 1: a pkg patch bump (W1 + W2 + W5)
+### Example 1: a pkg patch bump (W1 + W2)
 
 **Before.** `AdjustAutonomyForChangeClass` sets `SkipApproval`, `AutoMerge` and `AutoApproveHandoffs` to true. The agent clones with a push token, pushes, and the wrapper opens a PR that auto-merges. A stale run and a fresh run for the same bump can both push.
 
@@ -317,14 +299,6 @@ Yegge's clerk-welfare principles, mapped to lessons this repo has already paid f
 - The exception queue routes the refusal back as **hard no**.
 - The W7 histogram counts it.
 
-### Example 2: a cheaper model earns `feedback.triage` (W5 + W2 + W4)
-
-- `feedback.triage` runs on the incumbent pin at `act`. A local model is added to the row at `shadow`.
-- It is backtested on the last 60 banked triages whose issues have since closed, then shadows live triages (≈ 6 a week, V19) for two weeks: about 12 live. Its classifications are scored against the **eventual outcome**: the issue was later closed as a duplicate, fixed, or won't-fix. No human scores them (D7). The proposal shows 60 backtest + 12 live.
-- Its recall on `security` is 1.0 and its precision on `bug` is within 2 points of the incumbent, and it causes no H2/H3. So the policy files a promotion proposal with that evidence. Mark approves it, and the row moves to `propose`: its triage writes become approval cards.
-- Ten cards later the rule files a second proposal, for `act`. Mark approves it, and the incumbent drops to second in the chain.
-- If a later week records one H2, for example a triage that auto-closed a real bug that was then reopened, the row demotes it to `propose`.
-
 ## Success Criteria
 
 - [ ] **W1.** All eight write-intent kinds are routed through intake, eligibility, idempotency and approval; replaying any intent executes nothing twice (TST-CHD-01, TST-CHD-02).
@@ -333,7 +307,6 @@ Yegge's clerk-welfare principles, mapped to lessons this repo has already paid f
 - [ ] **W2.** The six flags are derived from the tier with an equivalence test over the live config (TST-CHD-05), then deleted in the following release.
 - [ ] **W2.** Promotion and demotion rules are proved total and broken once each (mutation test) (TST-CHD-06).
 - [ ] **W4.** `harm_class` is banked on new rows. Classification has golden tests per class (TST-CHD-07). The weekly report shows the harm-weighted KPI.
-- [ ] **W5.** One intent's cheaper model is proposed by the rule and approved by Mark on the dev plane, with the evidence attached (TST-CHD-08 is the dev-plane smoke).
 - [ ] **W6.** The header version is banked on every run. A capped run ends `escalated` with notes (TST-CHD-09). An `eval-paired` A/B of the header is reported (TST-CHD-10).
 - [ ] **W7.** The histogram appears in the weekly post (TST-CHD-11).
 
@@ -348,7 +321,6 @@ Yegge's clerk-welfare principles, mapped to lessons this repo has already paid f
 | TST-CHD-05 | unit | the live `config.cloud.yaml` (49 agents, 6 combinations) and the 23 index-derived `pkg-*` agents | flags are derived from the (agent, intent, kind[, target]) rows | each agent's derived flags equal its configured flags; for `pkg-*` agents, each (agent, change class) equals `AdjustAutonomyForChangeClass`'s output for that class |
 | TST-CHD-06 | unit (AILANG) | the promotion and demotion functions | evidence just under and just over the threshold, and an H2 | no proposal, one proposal for exactly one tier up, one automatic demotion; never skips; never moves the row up without an approval |
 | TST-CHD-07 | unit | banked rows fixtured per harm class | the classifier runs | each gets its class; H3 blocks promotion past `propose` |
-| TST-CHD-08 | dev-plane smoke | a candidate model at `shadow` on one intent with N passing shadows | the policy runs | one promotion proposal is filed with the evidence; the row moves to `propose` only after approval |
 | TST-CHD-09 | integration | a claude run and a pi run that hit their cap | the cap is reached | both end `escalated/cap_reached`; the claude run carries notes from a resumed turn; the pi run carries none until the V26 spike lands |
 | TST-CHD-10 | eval | header on vs off, same intent and model | `ailang eval-paired` | tokens per success and discordant pairs reported, with a headroom warning honoured |
 | TST-CHD-12 | unit | an intent with `await: ci_green` and `await_until` in the past, condition unmet | the sweep runs | resolved `await_deadline_exceeded`, routed to the system queue, no follow-up dispatched; an intent with no `await_until` is refused at intake |
@@ -383,12 +355,11 @@ Yegge's clerk-welfare principles, mapped to lessons this repo has already paid f
   - W6: header and clean end.
   - W7: histogram.
 - **Week 4:**
-  - W5: first cheaper-model promotion on the dev plane.
   - W1 Phase 4: messages.
   - W6 A/B.
   - Docs.
 
-**Total: about 3.5 weeks.** W2, W4, W6 and W7 do not depend on W1 and can run first.
+**Total: about 19 working days.** W2, W4, W6 and W7 do not depend on W1 and can run first.
 
 ## Risks & Mitigations
 
@@ -442,7 +413,7 @@ Yegge's clerk-welfare principles, mapped to lessons this repo has already paid f
 - [m-mission-runtime-contract](../m-mission-runtime-contract.md): D1, `ambiguous-external-effect`, stable idempotency keys. **W1 extends it to coordinator tasks.**
 - [m-task-status-truth](../m-task-status-truth.md): D3 handoff identity, the idempotency-key precedent.
 - [m-git-guardrails-hookless-executors](../m-git-guardrails-hookless-executors.md): Option B "agent commits, wrapper pushes" = D3.
-- [m-mission-elo-routing](../m-mission-elo-routing.md): D5/D6 down-tier probes and auto-suspend. **W5 is D6 with stratum = intent.**
+- [m-mission-elo-routing](../m-mission-elo-routing.md): D5/D6 down-tier probes and auto-suspend. Model promotion (split out, D8) is D6 with stratum = intent.
 - [v0_55_0/m-ailang-lane-executor-shadow](../v0_55_0/m-ailang-lane-executor-shadow.md): D4 is the implemented `shadow` tier.
 - [m-eval-failure-attribution](../m-eval-failure-attribution.md): the additive-field pattern W4 follows.
 - [m-quota-rationing-routing](../m-quota-rationing-routing.md): D-4 PAUSE = tier `off`.
@@ -455,7 +426,7 @@ Yegge's clerk-welfare principles, mapped to lessons this repo has already paid f
 - [m-mission-iteration-reliability](../m-mission-iteration-reliability.md) (W6 truncation)
 - [m-fleet-secrets-scope-per-lane](../m-fleet-secrets-scope-per-lane.md)
 - [m-provider-failover](../m-provider-failover.md) (the H0 class)
-- [m-ai-decide-system-one-audit](../m-ai-decide-system-one-audit.md) (W5 candidate sites)
+- [m-ai-decide-system-one-audit](../m-ai-decide-system-one-audit.md) (model-promotion candidate sites, D8)
 - [implemented/v1_0_0/m-cost-per-success-kpi](../../implemented/v1_0_0/m-cost-per-success-kpi.md) (W4 denominator)
 - [m-fleet-role-artifact-contract](../m-fleet-role-artifact-contract.md) (W6 prompt honesty)
 - [HANDOVER-message-plane-approvals-2026-09-23](../HANDOVER-message-plane-approvals-2026-09-23.md) (the 16-day lockout)
