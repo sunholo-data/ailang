@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 157 | 2026-11-30 | pick NONE: 21 tickets identical to 156's set (independent sonnet judge NONE 88%); dev HEAD `f3a55e2ff`, an attended push, fails the required `lint`... |
 | 156 | 2026-11-30 | pick NONE: `disk-full:rig-data-volume` was fixed attended (worktree slots M3 `74c1768e5`, M4 `ecc81d3c4`, `go clean -cache` at 08:58), so it joins ... |
 | 155 | 2026-11-30 | `driver:pin-fetch-ref-lock-race` LANDED + RESOLVED: #2502 → `eb013cc8f`, the driver pin retries its fetch once on a ref-lock race (independent sonn... |
 | 154 | 2026-11-30 | bookkeeping: a second mission (stapledon 130) filed `skill:idle-record-barred-on-degraded-no-pick-fire` (14 → 15 slots); measured into D-FLEET-45 w... |
