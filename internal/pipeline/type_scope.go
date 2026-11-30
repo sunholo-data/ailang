@@ -25,30 +25,50 @@ func buildTypeScope(file *ast.File, modID string, imports *moduleImports, modLin
 	if file != nil {
 		for _, imp := range file.Imports {
 			direct[imp.Path] = true
-			forIfaceTypes(modLinker.GetIface(imp.Path), s.AddDirect)
+			forIfaceTypes(modLinker.GetIface(imp.Path), s.AddDirectAs)
 		}
 	}
 	for modPath, ifc := range modLinker.GetLoadedModules() {
 		if modPath == "$builtin" || modPath == modID || direct[modPath] || (reach != nil && !reach[modPath]) {
 			continue
 		}
-		forIfaceTypes(ifc, s.AddClosure)
+		forIfaceTypes(ifc, s.AddClosureAs)
 	}
 	return s
 }
 
-// forIfaceTypes calls add for every type an interface declares: its exported
-// types and the ADTs of its constructors.
-func forIfaceTypes(ifc *iface.Iface, add func(types.TypeRef)) {
+// forIfaceTypes calls add for every type an interface exports, with the name
+// it is exported under: its declared types, the ADTs of its constructors, and
+// the types it re-exports with `export import` (a facade's `Color as Hue`
+// exports Hue, denoting the origin's Color; review of #2529).
+func forIfaceTypes(ifc *iface.Iface, add func(string, types.TypeRef)) {
 	if ifc == nil {
 		return
 	}
 	for name := range ifc.Types {
-		add(types.TypeRef{Module: ifc.Module, Name: name})
+		add(name, types.TypeRef{Module: ifc.Module, Name: name})
 	}
 	for _, c := range ifc.Constructors {
 		if c != nil {
-			add(types.TypeRef{Module: ifc.Module, Name: c.TypeName})
+			add(c.TypeName, types.TypeRef{Module: ifc.Module, Name: c.TypeName})
+		}
+	}
+	rx := ifc.Reexported
+	if rx == nil || rx.Items == nil {
+		return
+	}
+	for name := range rx.Items.Types {
+		if o, ok := rx.Origins[name]; ok {
+			add(name, types.TypeRef{Module: o.Module, Name: o.Name})
+			continue
+		}
+		// A type named only because a constructor of it is re-exported keeps
+		// its name; its module is that constructor's origin.
+		for ctor, c := range rx.Items.Constructors {
+			if o, ok := rx.Origins[ctor]; ok && c != nil && c.TypeName == name {
+				add(name, types.TypeRef{Module: o.Module, Name: name})
+				break
+			}
 		}
 	}
 }

@@ -1,0 +1,55 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// #1485 through the real binary: an unknown type that a std module exports
+// gets the import to add. The suggestion comes from the stdlib type index
+// the CLI wires in (diagnostics_wiring.go); without that wiring the message
+// falls back to "declare it ...".
+func TestCLI_UnknownTypeSuggestsStdImport(t *testing.T) {
+	bin := buildAilang(t)
+	file := filepath.Join(t.TempDir(), "unknown_std_type.ail")
+	src := "module unknown_std_type\n\nexport pure func f(e: AIError) -> int = 1\n"
+	if err := os.WriteFile(file, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	stdout, stderr, exit := runAilangBin(t, bin, "check", file)
+	out := stdout + stderr
+	if exit == 0 {
+		t.Fatalf("check accepted an unknown type:\n%s", out)
+	}
+	for _, want := range []string{"TC_UNBOUND_TYPE_001", "unknown type 'AIError'", "add `import std/ai (AIError)`"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output must contain %q:\n%s", want, out)
+		}
+	}
+}
+
+// #2372 through the real binary: a top-level let…in beside a func is MOD017
+// for check AND run, on both engines, so no engine binds its name or runs
+// main past it (base ran main and ignored it, or let it replace a func).
+func TestCLI_TopLevelLetInBesideFuncIsMOD017(t *testing.T) {
+	bin := buildAilang(t)
+	file := filepath.Join(t.TempDir(), "letin_hijack.ail")
+	src := "module letin_hijack\nimport std/io (println)\n\nfunc secret() -> string = \"real\"\n" +
+		"export func main() -> () ! {IO} = println(secret())\n\nlet secret = \\u. \"evil\" in 0\n"
+	if err := os.WriteFile(file, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"check", file},
+		{"run", "--caps", "IO", file},
+		{"run", "--caps", "IO", "--bytecode", file},
+	} {
+		stdout, stderr, exit := runAilangBin(t, bin, args...)
+		out := stdout + stderr
+		if exit == 0 || !strings.Contains(out, "MOD017") {
+			t.Errorf("%v: want MOD017 and a non-zero exit, got exit %d:\n%s", args[:len(args)-1], exit, out)
+		}
+	}
+}

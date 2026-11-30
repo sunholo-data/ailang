@@ -22,7 +22,7 @@ func TestUnboundTypeError(t *testing.T) {
 	cases := []struct{ name, suggest, want string }{
 		{"Strng", "String", "did you mean the type `String`?"},
 		{"AIError", "", "add `import std/ai (AIError)`"},
-		{"Twice", "", "std/a, std/b exports a type 'Twice'"},
+		{"Twice", "", "std/a, std/b export a type 'Twice'"},
 		{"Nope", "", "declare it (type Nope = ...)"},
 	}
 	for _, c := range cases {

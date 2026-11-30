@@ -11,23 +11,38 @@ and suggests a close match in scope (`Rows` → `Row`, `Optoin` → `Option`), e
 a std module that exports it (`AIError` → `import std/ai (AIError)`), else to declare or
 import it. Type variables, built-ins, types declared later in the file, types imported by
 name or renamed (`import M (Row as R)` then `R`), types exported by an imported module and
-qualified `Alias.T` names resolve as before.
+qualified `Alias.T` names resolve as before. A type a facade re-exports under another name
+(`export import lib/color (Color as Hue)`) now resolves as `Hue` in a module that imports
+other names from the facade, like any type an imported module exports; it used to be an
+opaque `Hue` that failed to unify with `lib/color`'s `Color`.
 
 Migration: declare the type, import it by name, or fix the spelling the suggestion names.
 
-### Fixed — a top-level expression and module-level/letrec annotations are type-checked (soundness)
+### Fixed — a top-level `let … in …` beside functions or imports is `MOD017` (soundness)
 
-A file whose top level is a `let … in …` expression was type-checked only while it had no
-imports and no functions (#2372): with either, the declaration path took the `let` for a
-module-level binding, bound its name and dropped its body, so
-`import std/option (Option)` followed by `let add = \x y. x + y in add(1)(2)` passed `check`
-although it is `TC_ARITY_001`. A `let … in …` (and `letrec … in …`) at the top level is now an
-expression on every path and is checked like any other. In the same family, two annotations
-were dropped unchecked: a module-level `let x: int = "s"` (both with and without imports) and
-every `letrec f: T = …` annotation (in a body, a block and at module level). Both now
-constrain their binding (`let annotation x …`). The REPL/WASM module registry now also passes
-`let` annotations to its type checker, as the CLI does, so `let xs: [string] = [42]` inside a
-function is rejected there too.
+In a module with functions or imports, a top-level `let … in …` (#2372) had no single
+meaning: the checker took it for a module-level binding and dropped its body unchecked
+(`import std/option (Option)` then `let add = \x y. x + y in add(1)(2)` passed `check`
+although it is `TC_ARITY_001`), and the runtime bound its name at module level, where it
+could silently replace a function of the same name — `func secret` plus
+`let secret = \u. "evil" in 0` ran the lambda in place of `secret`. Its body was never
+evaluated. It is now `MOD017`, raised before anything is bound, on the CLI (`check`, `run`,
+both engines) and in the REPL/WASM module registry. The same holds for `letrec … in …` and
+`let (a, b) = … in …`. A file of top-level expressions alone (no functions, no imports) is
+unchanged: its expression is checked and evaluated as before.
 
-Migration: a program these now reject was wrong already — fix the expression or the
-annotation the error names.
+Migration: write a module-level binding without `in` (`let add = \x y. x + y`), or move the
+expression into a function. A function that read the name of a top-level `let x = 5 in x`
+(which used to work, printing `5`) now gets `MOD017`; write `let x = 5`.
+
+### Fixed — module-level and `letrec` annotations are checked (soundness)
+
+Two annotations were dropped unchecked: a module-level `let x: int = "s"` (with and without
+imports) and every `letrec f: T = …` annotation (in a body, a block and at module level).
+Both now constrain their binding (`let annotation x …`), and the REPL/WASM module registry
+now passes `let` annotations to its type checker as the CLI does, so `let xs: [string] = [42]`
+inside a function is rejected there too.
+
+Migration: a program these now reject was wrong already — fix the annotation or the value.
+One accepted program changes output: a numeric literal under a float annotation is a float,
+so `let rate: float = 3` at module level now prints `3.0`, not `3`.

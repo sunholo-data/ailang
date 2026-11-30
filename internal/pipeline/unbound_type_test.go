@@ -12,10 +12,11 @@ import (
 // failure surfaced far away. Every place a type is written is covered, and
 // every way a name legitimately resolves still checks.
 //
-// #2372: a program whose top level is an expression (`let … in …`) is type
-// checked whatever else the file holds; an import used to route it through
-// the declaration path, which bound the let's name and dropped its body
-// unchecked. Module-level and letrec annotations constrain their bindings.
+// #2372: a top-level `let … in …` in a module with functions or imports is
+// MOD017. It used to bind its name at module level and drop its body
+// unchecked (the runtime also bound the name, replacing a func of the same
+// name); a file of top-level expressions alone is still checked and kept.
+// Module-level and letrec annotations constrain their bindings.
 //
 // Each row runs cold and warm (dependencies served from the compile cache).
 
@@ -27,11 +28,25 @@ const (
 		"export pure func mk(a: int) -> Row = {a: a, b: 1.0}\n"
 	// u/prime compiles u/lib into the cache for the warm runs.
 	ubPrime = "module u/prime\nimport u/lib (mk)\nexport pure func main() -> int = 1\n"
+	// u/dep has a top-level let…in beside a func (MOD017 for its importers).
+	ubDep = "module u/dep\nexport pure func greet() -> string = \"hello\"\nlet greet = \\u. \"hijacked\" in 0\n"
+	// lib/facade re-exports lib/color's types under other names; lib/outer
+	// re-exports the facade's.
+	ubColor = "module lib/color\nexport type Color = Red | Green | Blue\nexport type Point = {x: int, y: int}\n" +
+		"export pure func name(c: Color) -> string = match c { Red => \"r\", Green => \"g\", Blue => \"b\" }\n" +
+		"export pure func origin() -> Point = {x: 0, y: 0}\n"
+	ubFacade      = "module lib/facade\nexport import lib/color (Color as Hue, Point as Pt, Red, name, origin)\n"
+	ubOuter       = "module lib/outer\nexport import lib/facade (Hue, Pt, name, origin)\n"
+	ubFacadePrime = "module u/prime\nimport lib/outer (origin)\nimport lib/facade (name)\nexport pure func main() -> int = 1\n"
 )
 
 func unboundTypeCases() []tnCase {
 	with := func(main string) map[string]string {
-		return map[string]string{"u/lib.ail": ubLib, "u/prime.ail": ubPrime, "u/main.ail": main}
+		return map[string]string{"u/lib.ail": ubLib, "u/prime.ail": ubPrime, "u/main.ail": main, "u/dep.ail": ubDep}
+	}
+	facade := func(main string) map[string]string {
+		return map[string]string{"lib/color.ail": ubColor, "lib/facade.ail": ubFacade, "lib/outer.ail": ubOuter,
+			"u/prime.ail": ubFacadePrime, "u/main.ail": main}
 	}
 	c := func(name string, files map[string]string, reject ...string) tnCase {
 		return tnCase{name: name, files: files, reject: reject}
@@ -101,16 +116,55 @@ func unboundTypeCases() []tnCase {
 		c("1485 ok: qualified through a module alias", with(
 			"module u/main\nimport u/lib as L\nexport pure func f(r: L.Row) -> float = r.b\n")),
 
-		// ---- #2372: a top-level expression is checked, with or without imports ----
+		// ---- #1485: a type a facade re-exports resolves like any exported type ----
+		c("1485 ok: renamed re-export, other names imported from the facade", facade(
+			"module u/main\nimport lib/facade (name, origin)\nexport pure func f(c: Hue) -> string = name(c)\n"+
+				"export pure func g(p: Pt) -> int = p.x\nexport pure func main() -> int = g(origin())\n")),
+		c("1485 ok: renamed re-export through a facade of a facade", facade(
+			"module u/main\nimport lib/outer (origin)\nexport pure func g(p: Pt) -> int = p.x\n"+
+				"export pure func main() -> int = g(origin())\n")),
+		c("1485 ok: renamed re-export imported by name", facade(
+			"module u/main\nimport lib/facade (Hue, name)\nexport pure func f(c: Hue) -> string = name(c)\n")),
+		c("1485: a local type of the re-exported name wins (step 1), and is not the origin's", facade(
+			"module u/main\nimport lib/facade (origin)\ntype Pt = {y: int}\n"+
+				"export pure func g(p: Pt) -> int = p.y\nexport pure func main() -> int = g(origin())\n"), "record field"),
+		c("1485: the facade's name for a type is not the origin's", facade(
+			"module u/main\nimport lib/facade (name)\nexport pure func f(c: Colour) -> string = name(c)\n"),
+			unknown("Colour")...),
+
+		// ---- #2372: a top-level let…in is an expression; in a module with
+		// functions or imports it is MOD017, before anything is bound ----
 		c("2372 repro: top-level let…in with an import", with(
 			"module u/main\nimport u/lib (mk)\n\nlet add = \\x y. x + y in let result = add(1)(2) in result\n"),
-			"TC_ARITY_001"),
-		c("2372: top-level let…in beside a func", with(
-			"module u/main\nimport u/lib (mk)\nexport pure func one() -> int = 1\n\nlet add = \\x y. x + y in add(1)(2)\n"),
-			"TC_ARITY_001"),
-		c("2372: top-level let…in without imports", with(
+			"MOD017", "`let add = … in …`", "without `in`"),
+		c("2372: a correct top-level let…in with an import is MOD017 too", with(
+			"module u/main\nimport u/lib (mk)\n\nlet add = \\x y. x + y in let result = add(1, 2) in result\n"),
+			"MOD017"),
+		c("2372: top-level let…in beside main (base ran main, ignoring it)", with(
+			"module u/main\nexport pure func main() -> int = 1\n\nlet add = \\x y. x + y in add(1, 2)\n"),
+			"MOD017"),
+		c("2372: top-level let…in named like a func (base: MOD007; must not replace the func)", with(
+			"module u/main\nfunc secret() -> string = \"real\"\nexport pure func main() -> string = secret()\n"+
+				"let secret = \\u. \"evil\" in 0\n"), "MOD017", "`let secret = … in …`"),
+		c("2372: top-level let…in named like main", with(
+			"module u/main\nexport pure func main() -> int = 1\nlet main = \\u. 42 in 0\n"), "MOD017"),
+		c("2372: a func reading a top-level let…in's name (base printed 5)", with(
+			"module u/main\nlet x = 5 in x\nexport pure func main() -> int = x\n"), "MOD017", "`let x = … in …`"),
+		c("2372: top-level letrec…in beside a func", with(
+			"module u/main\nexport pure func main() -> int = 1\nletrec f = \\n. if n == 0 then 0 else f(n - 1) in f(3)\n"),
+			"MOD017", "`letrec f = … in …`"),
+		c("2372: top-level pattern let…in beside a func", with(
+			"module u/main\nexport pure func main() -> int = 1\nlet (a, b) = (1, 2) in a + b\n"), "MOD017"),
+		c("2372: top-level let…in in an imported module", with(
+			"module u/main\nimport u/dep (greet)\nexport pure func main() -> string = greet()\n"),
+			"MOD017", "u/dep.ail"),
+		c("2372: an expression file without imports or funcs is still type checked", with(
 			"module u/main\n\nlet add = \\x y. x + y in let result = add(1)(2) in result\n"),
 			"TC_ARITY_001"),
+		c("2372 ok: an expression file without imports or funcs", with(
+			"module u/main\n\nlet add = \\x y. x + y in let result = add(1, 2) in result\n")),
+		c("2372 ok: a module-level let (no in) beside a func", with(
+			"module u/main\nimport u/lib (mk)\nlet add = \\x y. x + y\nexport pure func main() -> int = add(1, 2)\n")),
 		c("2372: module-level let annotation, with an import", with(
 			"module u/main\nimport u/lib (mk)\nlet x: int = \"s\"\n"), "let annotation x"),
 		c("2372: module-level let annotation, without imports", with(
@@ -126,8 +180,6 @@ func unboundTypeCases() []tnCase {
 		c("2372: module-level letrec annotation", with(
 			"module u/main\nletrec f: (int) -> string = \\n. if n == 0 then 0 else f(n - 1)\nexport pure func main() -> int = 1\n"),
 			"Num[string]"),
-		c("2372 ok: top-level let…in with an import", with(
-			"module u/main\nimport u/lib (mk)\n\nlet add = \\x y. x + y in let result = add(1, 2) in result\n")),
 		c("2372 ok: correct module-level and letrec annotations", with(
 			"module u/main\nimport u/lib (mk)\nlet x: int = 3\nlet xs: [string] = [\"a\"]\n"+
 				"letrec g: (int) -> int = \\n. if n == 0 then 0 else g(n - 1)\n"+
@@ -168,6 +220,9 @@ func TestUnboundType_Warm(t *testing.T) {
 			if _, ok := c.files["u/lib.ail"]; ok && strings.Contains(c.files["u/main.ail"], "import u/lib") &&
 				!strings.Contains(out, "[CACHE] u/lib: SKIP") {
 				t.Errorf("warm run did not serve u/lib from the cache; the verdict was not measured warm")
+			}
+			if _, ok := c.files["lib/facade.ail"]; ok && !strings.Contains(out, "[CACHE] lib/facade: SKIP") {
+				t.Errorf("warm run did not serve lib/facade from the cache; the re-exports were not measured warm")
 			}
 		})
 	}

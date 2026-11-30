@@ -88,14 +88,23 @@ func (s *TypeScope) BindLocal(name string) {
 func (s *TypeScope) BindExplicit(name string, ref TypeRef) { s.explicit[name] = ref }
 
 // AddDirect records a type a module this module imports exports (step 5).
-func (s *TypeScope) AddDirect(ref TypeRef) {
-	s.direct[ref.Name] = addCandidate(s.direct[ref.Name], ref)
+func (s *TypeScope) AddDirect(ref TypeRef) { s.AddDirectAs(ref.Name, ref) }
+
+// AddDirectAs is AddDirect for a type an imported module exports under
+// another name: a facade's `export import M (T as U)` exports U, which
+// denotes M's T.
+func (s *TypeScope) AddDirectAs(name string, ref TypeRef) {
+	s.direct[name] = addCandidate(s.direct[name], ref)
 }
 
 // AddClosure records a type a module this module reaches only indirectly
 // declares (step 6).
-func (s *TypeScope) AddClosure(ref TypeRef) {
-	s.closure[ref.Name] = addCandidate(s.closure[ref.Name], ref)
+func (s *TypeScope) AddClosure(ref TypeRef) { s.AddClosureAs(ref.Name, ref) }
+
+// AddClosureAs is AddClosure for a type a module of the import closure
+// re-exports under another name.
+func (s *TypeScope) AddClosureAs(name string, ref TypeRef) {
+	s.closure[name] = addCandidate(s.closure[name], ref)
 }
 
 func addCandidate(list []TypeRef, ref TypeRef) []TypeRef {
@@ -318,7 +327,7 @@ func UnboundTypeError(name, suggest string) error {
 		case 1:
 			return fmt.Errorf("%s\n  Suggestion: add `import %s (%s)`.", head, mods[0], name)
 		default:
-			return fmt.Errorf("%s\n  Suggestion: %s exports a type '%s'; import it by name, e.g. `import %s (%s)`.",
+			return fmt.Errorf("%s\n  Suggestion: %s export a type '%s'; import it by name, e.g. `import %s (%s)`.",
 				head, strings.Join(mods, ", "), name, mods[0], name)
 		}
 	}

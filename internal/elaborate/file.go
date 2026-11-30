@@ -133,17 +133,14 @@ func collectModuleLets(file *ast.File) []*ModuleLet {
 	for _, stmt := range file.Statements {
 		switch e := stmt.(type) {
 		case *ast.Let:
-			// Only a module-level let (no `in` body) is a declaration. A
-			// let…in at the top of a module is an expression: collecting it
-			// here bound its name and dropped its body unchecked (#2372).
-			if e.Body == nil {
-				lets = append(lets, &ModuleLet{
-					Name:  e.Name,
-					Type:  e.Type,
-					Value: e.Value,
-					Pos:   e.Position(),
-				})
-			}
+			// A top-level let…in never gets here: checkNoTopLevelLetIn
+			// rejects it (MOD017, #2372) before module bindings are collected.
+			lets = append(lets, &ModuleLet{
+				Name:  e.Name,
+				Type:  e.Type,
+				Value: e.Value,
+				Pos:   e.Position(),
+			})
 		case *ast.LetRec:
 			// Only a module-level letrec (no `in` body) is a declaration; a
 			// let…in / letrec…in expression is a value and stays an expression.
@@ -217,6 +214,12 @@ func (e *Elaborator) ElaborateFile(file *ast.File) (prog *core.Program, err erro
 			}
 		}
 		return &core.Program{Decls: coreDecls, Meta: make(map[string]*core.DeclMeta)}, nil
+	}
+
+	// MOD017 (#2372): a top-level `let … in …` is an expression, which a
+	// module with declarations or imports neither binds nor evaluates.
+	if err := checkNoTopLevelLetIn(file); err != nil {
+		return nil, err
 	}
 
 	// First, process type declarations to register constructors
@@ -437,10 +440,10 @@ func (e *Elaborator) ElaborateFile(file *ast.File) (prog *core.Program, err erro
 	// forward-threaded env — no wrapping needed.
 	for _, stmt := range file.Statements {
 		if expr, ok := stmt.(ast.Expr); ok {
-			// Skip module-let decls (bodyless let and letrec) — handled above by
-			// the SCC emitter. A let/letrec WITH an `in` body is a real
-			// expression, type-checked like any other (#2372).
-			if l, isLet := expr.(*ast.Let); isLet && l.Body == nil {
+			// Skip module-let decls (let, and bodyless letrec) — handled above by
+			// the SCC emitter. A let/letrec WITH an `in` body was rejected
+			// (MOD017) before this point.
+			if _, isLet := expr.(*ast.Let); isLet {
 				continue
 			}
 			if lr, isLetRec := expr.(*ast.LetRec); isLetRec && lr.Body == nil {
