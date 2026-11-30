@@ -517,7 +517,7 @@ func (collector *effectCollector) collect(expr core.CoreExpr) *types.Row {
 		// require their body to be walked here for soundness.
 		debugLog("    Let(%s) -> checking value and body", e.Name)
 		valueEffects := collector.collect(e.Value)
-		bodyEffects := collector.shadow(e.Name).aliasing(e.Value, e.Name).collect(e.Body)
+		bodyEffects := collector.shadow(e.Name).aliasOf(collector, e.Value, e.Name).collect(e.Body)
 		effects := collector.union(valueEffects, bodyEffects)
 		debugLog("    Let(%s) effects (value ∪ body): %s", e.Name, formatRow(effects))
 		return effects
@@ -527,7 +527,7 @@ func (collector *effectCollector) collect(expr core.CoreExpr) *types.Row {
 		// the #386 rationale on why the body must be traversed).
 		debugLog("    LetRec with %d bindings", len(e.Bindings))
 		var effects *types.Row
-		collector = collector.shadow(recBindingNames(e.Bindings)...)
+		collector = collector.shadow(recBindingNames(e.Bindings)...).aliasRec(collector, e.Bindings)
 		for _, binding := range e.Bindings {
 			debugLog("      LetRec binding: %s", binding.Name)
 			bindingEffects := collector.collect(binding.Value)
@@ -554,7 +554,8 @@ func (collector *effectCollector) collect(expr core.CoreExpr) *types.Row {
 		result := scrutEffects
 
 		for _, arm := range e.Arms {
-			armCollector := collector.shadow(patternBindingNames(arm.Pattern)...)
+			bound := patternBindingNames(arm.Pattern)
+			armCollector := collector.shadow(bound...).aliasOf(collector, e.Scrutinee, bound...)
 			// A guard runs when its arm is tried: its effects are the
 			// match's, like the body's (#2297; it was never collected, so a
 			// pure function's `n if noisy(n) > 0 => …` passed).

@@ -38,6 +38,33 @@ export pure func f[e](p: (int) -> bool ! {e}, xs: [int]) -> int
 requires { let h = p in all(h, xs) }
 { 1 }
 `,
+		// Round-2 review: a letrec generalises like a let.
+		"letrec_alias": `module m
+import std/io (println)
+func noisy(x: int) -> int ! {IO} { println("LETREC ALIAS: CONTRACT DID IO"); x }
+export func f[e](g: (int) -> int ! {e}, x: int) -> int ! {e}
+requires { letrec h = g in h(x) > 0 }
+{ x }
+export func main() -> () ! {IO} = println(show(f(noisy, 3)))
+`,
+		"letrec_handoff": `module m
+import std/list (all)
+export pure func f[e](p: (int) -> bool ! {e}, xs: [int]) -> int
+requires { letrec q = p in all(q, xs) }
+{ 1 }
+`,
+		// A match on a let alias inherits the alias's fresh row.
+		"match_on_let_alias": `module m
+export pure func f[e](g: (int) -> int ! {e}, x: int) -> int
+requires { let t = g in match t { h => h(x) > 0 } }
+{ x }
+`,
+		// A value built from an alias carries its fresh row on.
+		"alias_inside_tuple": `module m
+export pure func f[e](g: (int) -> int ! {e}, x: int) -> int
+requires { let h = g in let t = (h, 1) in match t { (k, _) => k(x) > 0 } }
+{ x }
+`,
 		"inside_lambda": `module m
 import std/list (all)
 export pure func f[e](g: (int) -> int ! {e}, xs: [int]) -> int
@@ -98,6 +125,11 @@ export pure func f[e](g: (int) -> int ! {e}, x: int) -> int
 requires { let g = \y. y + 1 in g(x) > 0 }
 { x }
 `,
+		"letrec_unrelated": `module m
+export pure func f[e](g: (int) -> int ! {e}, x: int) -> int
+requires { letrec h = \y. if y > 0 then h(y - 1) else true in h(x) }
+{ x }
+`,
 		// Bound, not called or handed on.
 		"explicit_not_called": `module m
 export pure func f[e](g: (int) -> int ! {e}, x: int) -> int
@@ -134,5 +166,42 @@ requires { pos(x), x > 1 && noisy(x) }
 	}
 	if want := fmt.Sprintf("m.ail:6:%d", col); !strings.Contains(rep.Message, want) {
 		t.Fatalf("message lacks %s: %s", want, rep.Message)
+	}
+}
+
+// Through an alias, too, the report points at the alias's call, not at the
+// binder: the location walk aliases as the check does.
+func TestContractEffectErrorPointsAtTheAliasCall(t *testing.T) {
+	clauses := map[string]string{
+		"let":    "requires { let h = g in h(x) > 0 }",
+		"letrec": "requires { letrec h = g in h(x) > 0 }",
+		"match":  "requires { let t = g in match t { h => h(x) > 0 } }",
+	}
+	for name, clause := range clauses {
+		t.Run(name, func(t *testing.T) {
+			src := "module m\nexport pure func f[e](g: (int) -> int ! {e}, x: int) -> int\n" + clause + "\n{ x }\n"
+			err := checkBodySource(t, "m", src)
+			wantReport(t, err, CodeContractEffect, "! {e}")
+			rep, _ := ailerrors.AsReport(err)
+			col := strings.Index(clause, "h(x)") + 1
+			if rep.Span.Start.Line != 3 || rep.Span.Start.Column != col {
+				t.Fatalf("span = %d:%d, want 3:%d (the call h(x)): %s", rep.Span.Start.Line, rep.Span.Start.Column, col, rep.Message)
+			}
+		})
+	}
+}
+
+// The message names effects the author can act on: an inference-made tail
+// (`ε_annot2`) is dropped next to a named effect (round-2 review).
+func TestContractEffectMessageOmitsInternalTails(t *testing.T) {
+	src := `module m
+export pure func f(o: Option[(int) -> int ! {IO}], x: int) -> int
+requires { match o { Some(g) => g(x) > 0, None => true } }
+{ x }
+`
+	err := checkBodySource(t, "m", src)
+	wantReport(t, err, CodeContractEffect, "requires effects ! {IO} at")
+	if strings.Contains(err.Error(), "ε") || strings.Contains(err.Error(), "ρ") {
+		t.Fatalf("an internal row variable reached the message: %v", err)
 	}
 }

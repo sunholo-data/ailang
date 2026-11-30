@@ -119,9 +119,9 @@ func effectSiteChildren(c *effectCollector, site core.CoreExpr) []scopedExpr {
 	case *core.Lambda:
 		children = []scopedExpr{{c.shadow(e.Params...), e.Body}}
 	case *core.Let:
-		children = []scopedExpr{{c, e.Value}, {c.shadow(e.Name).aliasing(e.Value, e.Name), e.Body}}
+		children = []scopedExpr{{c, e.Value}, {c.shadow(e.Name).aliasOf(c, e.Value, e.Name), e.Body}}
 	case *core.LetRec:
-		inner := c.shadow(recBindingNames(e.Bindings)...)
+		inner := c.shadow(recBindingNames(e.Bindings)...).aliasRec(c, e.Bindings)
 		for _, b := range e.Bindings {
 			children = append(children, scopedExpr{inner, b.Value})
 		}
@@ -136,7 +136,8 @@ func effectSiteChildren(c *effectCollector, site core.CoreExpr) []scopedExpr {
 	case *core.Match:
 		children = []scopedExpr{{c, e.Scrutinee}}
 		for _, arm := range e.Arms {
-			inner := c.shadow(patternBindingNames(arm.Pattern)...)
+			bound := patternBindingNames(arm.Pattern)
+			inner := c.shadow(bound...).aliasOf(c, e.Scrutinee, bound...)
 			children = append(children, scopedExpr{inner, arm.Guard}, scopedExpr{inner, arm.Body})
 		}
 	case *core.Forall:
@@ -154,7 +155,7 @@ func contractEffectError(funcName string, c *core.Contract, required *types.Row,
 	if app, ok := site.(*core.App); ok && app.Func != nil && app.Func.Span().Line > 0 {
 		pos = app.Func.Span() // the callee's name, not the call's parenthesis
 	}
-	effects := types.FormatEffectRow(required)
+	effects := types.FormatEffectRow(writtenRow(required))
 	return ailerrors.WrapReport(&ailerrors.Report{
 		Schema: "ailang.error/v1",
 		Code:   CodeContractEffect,
@@ -166,4 +167,31 @@ func contractEffectError(funcName string, c *core.Contract, required *types.Row,
 		Fix: &ailerrors.Fix{Suggestion: "call only pure functions in requires/ensures, and no callback whose type declares effects (`! {IO}`, `! {e}`); " +
 			"move an effectful check into the function body or an exported entry run with `ailang run --caps ...`"},
 	})
+}
+
+// writtenRow is required for the message: an inference-made tail (`ε_annot2`,
+// `ρu2`: not an identifier a program can write) is dropped when the row also
+// names effects, which are what the author can act on. A row whose only
+// requirement is such a tail keeps it: something must be named.
+func writtenRow(required *types.Row) *types.Row {
+	if required == nil || required.Tail == nil || len(required.Labels) == 0 || writtenRowVar(required.Tail.Name) {
+		return required
+	}
+	out := cloneEffectRow(required)
+	out.Tail = nil
+	return out
+}
+
+// writtenRowVar reports a row variable name a program can write: an ASCII
+// lowercase identifier.
+func writtenRowVar(name string) bool {
+	if name == "" || name[0] < 'a' || name[0] > 'z' {
+		return false
+	}
+	for _, r := range name {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_') {
+			return false
+		}
+	}
+	return true
 }

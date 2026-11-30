@@ -23,7 +23,7 @@ The rule, precisely:
   are charged to the caller at the hand-off, as in a body. A `! {}` callback is pure.
 - **A callback parameter whose type writes an effect row is rejected.** This covers a concrete row
   (`g: (int) -> int ! {IO}`) and an effect variable (`g: (int) -> int ! {e}`). The clause may not
-  call it or hand it on, in any form: directly, through a `let` alias, a match binding, a record
+  call it or hand it on, in any form: directly, through a `let` or `letrec` alias (or a value built from one), a match binding, a record
   field, or a lambda that calls it. The message names the variable as written (`! {e}`).
 - Both module pipelines check clauses:
   - the CLI's (`check`, `run`, `test`, `verify`);

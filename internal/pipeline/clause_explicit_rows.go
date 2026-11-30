@@ -15,6 +15,7 @@ package pipeline
 
 import (
 	"fmt"
+	"sort"
 
 	"github.com/sunholo-data/ailang/internal/ast"
 	"github.com/sunholo-data/ailang/internal/core"
@@ -159,13 +160,44 @@ func (c *effectCollector) explicitRowOf(expr core.CoreExpr) *types.Row {
 	return nil
 }
 
-// aliasing is c with names bound to the parameter value is, if it is one:
-// `let h = g`. Only a let needs this: it generalises h, so the row of h's
-// instance is a fresh one inference closes. A match binding, a field read
-// (`let h = r.g`) and a lambda's capture keep g's row in the inferred types,
-// and the call rows already require it.
-func (c *effectCollector) aliasing(value core.CoreExpr, names ...string) *effectCollector {
-	row := c.explicitRowOf(value)
+// rowsReadBy is the union of the written rows of the parameters and aliases
+// expr reads, in a deterministic order; nil when it reads none.
+func (c *effectCollector) rowsReadBy(expr core.CoreExpr) *types.Row {
+	if len(c.explicit) == 0 || expr == nil {
+		return nil
+	}
+	if v, ok := expr.(*core.Var); ok {
+		return c.explicit[v.Name]
+	}
+	var names []string
+	for n := range core.FreeVars(expr) {
+		if c.explicit[n] != nil {
+			names = append(names, n)
+		}
+	}
+	sort.Strings(names)
+	var row *types.Row
+	for _, n := range names {
+		row = unionWritten(row, c.explicit[n])
+	}
+	return row
+}
+
+// aliasOf is c with names bound to the written rows value reads in outer, the
+// scope value is evaluated in. Binders that can carry a parameter away from
+// its row: a let (and a letrec) generalises a bare variable — `let h = g` —
+// so each instance's row is fresh and inference closes it; anything built
+// from such an alias (`let t = (h, 1)`) and a match on it inherit the fresh
+// row. So a let, a letrec binding and a match's pattern variables are aliased
+// to every parameter or alias their value reads. Over-approximating marks
+// only names that are then charged when CALLED or handed to a callback
+// position, which a non-function never is (`let n = g(x)` is charged at the
+// call). Lambda parameters, `forall`'s int variable and dictionary
+// parameters are the other binders: a lambda applied to g (`(\h. h(x))(g)`)
+// keeps g's row through unification, and `forall` binds an int (tested in
+// clause_explicit_rows_test.go).
+func (c *effectCollector) aliasOf(outer *effectCollector, value core.CoreExpr, names ...string) *effectCollector {
+	row := outer.rowsReadBy(value)
 	if row == nil || len(names) == 0 {
 		return c
 	}
@@ -175,9 +207,20 @@ func (c *effectCollector) aliasing(value core.CoreExpr, names ...string) *effect
 		child.explicit[k] = v
 	}
 	for _, n := range names {
-		child.explicit[n] = row
+		child.explicit[n] = unionWritten(child.explicit[n], row)
 	}
 	return &child
+}
+
+// aliasRec is the scope of a letrec's bindings (c, already shadowing their
+// names) with each binding aliased to what its value reads in outer. A
+// surface `letrec` binds one name (elaborate builds one RecBinding), so no
+// binding of the group can alias another.
+func (c *effectCollector) aliasRec(outer *effectCollector, bindings []core.RecBinding) *effectCollector {
+	for _, b := range bindings {
+		c = c.aliasOf(outer, b.Value, b.Name)
+	}
+	return c
 }
 
 // chargeExplicit adds to result the written row of a parameter app calls, or
