@@ -1,0 +1,428 @@
+-- Intent policy: the one vocabulary for the fleet's autonomy (M-COUNTING-HOUSE-DISCIPLINE).
+--
+-- Every outward effect the coordinator or the job wrapper carries out is a WRITE
+-- INTENT of one of eight kinds, filed under an intent row whose TIER says what
+-- may happen without a human. Every refusal, decline and terminal non-success
+-- carries a REASON CODE from one closed set, and the code alone chooses the
+-- queue it goes to. Rows climb the ladder one tier at a time, only on an
+-- approved proposal (D1: Mark promotes), and drop one tier automatically on harm
+-- (demotion needs no human: waiting on one is how a bad row keeps acting).
+--
+-- This module is the DECISION. Go gathers the facts and acts on the answer
+-- (internal/mission/policy/policy.go embeds this file in the binary, because the
+-- coordinator images carry no source tree). There is no Go copy of any rule
+-- here: if the module cannot load, the caller fails loudly.
+--
+-- The Go boundary is strings and records, never ADTs: Go names a tier, a kind or
+-- a reason code by its wire name, and this module parses it into the ADT before
+-- deciding. So every exhaustive `match` below is where the compiler checks that
+-- a new constructor was routed (TST-CHD-04).
+
+module internal/mission/policy/intents
+import std/option (Option, Some, None)
+import std/list (map)
+import std/string (startsWith, stripPrefix, length as strLength)
+
+-- ============================================================================
+-- Types
+-- ============================================================================
+
+export type Tier = Off | Shadow | Propose | Act deriving (Eq)
+
+export type WriteKind = PushBranch | PushDirect | OpenPR | MergePR | ApprovalCard | Handoff | SendMessage | PostComment deriving (Eq)
+
+-- D4 weights: H0 run cost, H1 amount misspent, H2 4h attended time, H3 blocking.
+export type HarmClass = H0 | H1 | H2 | H3 deriving (Eq)
+
+-- Where a non-success goes: back to the requester, to the user's approvals
+-- surface, or to ops and the weekly histogram.
+export type Queue = HardNo | Maybe | System deriving (Eq)
+
+-- The closed set. Declined carries the agent's own sub-reason (declined_<why>).
+export type ReasonCode =
+    IntentMalformed
+  | TierOff
+  | IneligibleAlreadyLanded
+  | IneligibleHeadMoved
+  | IneligibleNotAhead
+  | IneligibleArtifactPatterns
+  | IneligibleInboxUnknown
+  | IneligibleChildCredential
+  | CapExceeded
+  | AwaitMissingDeadline
+  | OutOfPolicyPlausible
+  | EffectFailedAfterRetries
+  | OutcomeUnknown
+  | CapReached
+  | AwaitDeadlineExceeded
+  | Declined(string)
+
+-- ============================================================================
+-- Constants (frozen before any evidence is read; design doc Deferred Decisions)
+-- ============================================================================
+
+-- N: shadow runs (shadow -> propose) or decided proposals (propose -> act).
+export pure func promotionMinEvidence() -> int { 10 }
+
+-- k: consecutive outcome_unknown results that demote a row one tier.
+export pure func demotionUnknownStreak() -> int { 3 }
+
+-- propose -> act needs at least this share (per mille) approved unchanged.
+export pure func approvedUnchangedPerMille() -> int { 900 }
+
+-- ============================================================================
+-- The ladder, as ranks (the verified core)
+-- ============================================================================
+
+export pure func tierRank(t: Tier) -> int
+  tests [(Off, 0), (Shadow, 1), (Propose, 2), (Act, 3)] {
+  match t {
+    Off => 0,
+    Shadow => 1,
+    Propose => 2,
+    Act => 3
+  }
+}
+
+export pure func tierOfRank(r: int) -> Tier
+  tests [(0, Off), (1, Shadow), (2, Propose), (3, Act), (9, Act), (-1, Off)] {
+  if r <= 0 then Off
+  else if r == 1 then Shadow
+  else if r == 2 then Propose
+  else Act
+}
+
+-- One step down, never below Off.
+export pure func stepDown(r: int) -> int ! {}
+requires { r >= 0, r <= 3 }
+ensures { result >= 0, result <= r, result >= r - 1 }
+  tests [(0, 0), (1, 0), (2, 1), (3, 2)]
+{
+  if r == 0 then 0 else r - 1
+}
+
+-- The tier an approval may move a row to. Exactly one step up from where the
+-- row stands, and only with an approval: anything else leaves the row put. This
+-- is the no-skip guard (Daneel D1, "earned, not claimed").
+export pure func approvedRank(current: int, proposed: int, approved: bool) -> int ! {}
+requires { current >= 0, current <= 3, proposed >= 0, proposed <= 3 }
+ensures { result >= current, result <= current + 1, result <= 3 }
+  tests [
+    ((1, 2, true), 2),
+    ((1, 2, false), 1),
+    ((1, 3, true), 1),
+    ((2, 2, true), 2),
+    ((3, 3, true), 3),
+    ((0, 1, true), 1)
+  ]
+{
+  if approved && proposed == current + 1 then proposed else current
+}
+
+-- ============================================================================
+-- Wire names
+-- ============================================================================
+
+export pure func tierName(t: Tier) -> string {
+  match t {
+    Off => "off",
+    Shadow => "shadow",
+    Propose => "propose",
+    Act => "act"
+  }
+}
+
+export pure func parseTier(s: string) -> Option[Tier]
+  tests [("off", Some(Off)), ("act", Some(Act)), ("assist", None)] {
+  match s {
+    "off" => Some(Off),
+    "shadow" => Some(Shadow),
+    "propose" => Some(Propose),
+    "act" => Some(Act),
+    _ => None
+  }
+}
+
+export pure func kindName(k: WriteKind) -> string {
+  match k {
+    PushBranch => "push_branch",
+    PushDirect => "push_direct",
+    OpenPR => "open_pr",
+    MergePR => "merge_pr",
+    ApprovalCard => "approval_card",
+    Handoff => "handoff",
+    SendMessage => "send_message",
+    PostComment => "post_comment"
+  }
+}
+
+export pure func allKinds() -> [WriteKind] {
+  [PushBranch, PushDirect, OpenPR, MergePR, ApprovalCard, Handoff, SendMessage, PostComment]
+}
+
+export pure func allKindNames() -> [string] { map(kindName, allKinds()) }
+
+export pure func harmName(h: HarmClass) -> string {
+  match h {
+    H0 => "H0",
+    H1 => "H1",
+    H2 => "H2",
+    H3 => "H3"
+  }
+}
+
+export pure func queueName(q: Queue) -> string {
+  match q {
+    HardNo => "hard_no",
+    Maybe => "maybe",
+    System => "system"
+  }
+}
+
+export pure func reasonName(r: ReasonCode) -> string {
+  match r {
+    IntentMalformed => "intent_malformed",
+    TierOff => "tier_off",
+    IneligibleAlreadyLanded => "ineligible_already_landed",
+    IneligibleHeadMoved => "ineligible_head_moved",
+    IneligibleNotAhead => "ineligible_not_ahead",
+    IneligibleArtifactPatterns => "ineligible_artifact_patterns",
+    IneligibleInboxUnknown => "ineligible_inbox_unknown",
+    IneligibleChildCredential => "ineligible_child_credential",
+    CapExceeded => "cap_exceeded",
+    AwaitMissingDeadline => "await_missing_deadline",
+    OutOfPolicyPlausible => "out_of_policy_plausible",
+    EffectFailedAfterRetries => "effect_failed_after_retries",
+    OutcomeUnknown => "outcome_unknown",
+    CapReached => "cap_reached",
+    AwaitDeadlineExceeded => "await_deadline_exceeded",
+    Declined(why) => "declined_${why}"
+  }
+}
+
+-- Every fixed code, for the Go side's round-trip test. Declined is a family and
+-- is represented by one sample.
+export pure func allReasons() -> [ReasonCode] {
+  [IntentMalformed, TierOff, IneligibleAlreadyLanded, IneligibleHeadMoved,
+   IneligibleNotAhead, IneligibleArtifactPatterns, IneligibleInboxUnknown,
+   IneligibleChildCredential, CapExceeded, AwaitMissingDeadline,
+   OutOfPolicyPlausible, EffectFailedAfterRetries, OutcomeUnknown, CapReached,
+   AwaitDeadlineExceeded, Declined("sample")]
+}
+
+export pure func allReasonNames() -> [string] { map(reasonName, allReasons()) }
+
+-- ============================================================================
+-- Routing: the code alone chooses the queue
+-- ============================================================================
+
+-- Exhaustive on purpose. A new ReasonCode with no arm here fails `ailang check`
+-- (TC_MATCH_002), so no code can exist that nobody routes (TST-CHD-04).
+export pure func route(r: ReasonCode) -> Queue {
+  match r {
+    IntentMalformed => HardNo,
+    TierOff => HardNo,
+    IneligibleAlreadyLanded => HardNo,
+    IneligibleHeadMoved => HardNo,
+    IneligibleNotAhead => HardNo,
+    IneligibleArtifactPatterns => HardNo,
+    IneligibleInboxUnknown => HardNo,
+    IneligibleChildCredential => HardNo,
+    CapExceeded => HardNo,
+    AwaitMissingDeadline => HardNo,
+    OutOfPolicyPlausible => Maybe,
+    EffectFailedAfterRetries => System,
+    OutcomeUnknown => System,
+    CapReached => System,
+    AwaitDeadlineExceeded => System,
+    Declined(_) => Maybe
+  }
+}
+
+-- Go-facing: a wire name to its queue. known=false for a name outside the set,
+-- which the caller must treat as a bug, never as a default queue.
+export pure func routeName(code: string) -> {known: bool, queue: string}
+  tests [
+    ("ineligible_already_landed", {known: true, queue: "hard_no"}),
+    ("outcome_unknown", {known: true, queue: "system"}),
+    ("declined_out_of_scope", {known: true, queue: "maybe"}),
+    ("no_such_code", {known: false, queue: ""})
+  ] {
+  match parseReason(code) {
+    Some(r) => {known: true, queue: queueName(route(r))},
+    None => {known: false, queue: ""}
+  }
+}
+
+export pure func parseReason(s: string) -> Option[ReasonCode] {
+  match s {
+    "intent_malformed" => Some(IntentMalformed),
+    "tier_off" => Some(TierOff),
+    "ineligible_already_landed" => Some(IneligibleAlreadyLanded),
+    "ineligible_head_moved" => Some(IneligibleHeadMoved),
+    "ineligible_not_ahead" => Some(IneligibleNotAhead),
+    "ineligible_artifact_patterns" => Some(IneligibleArtifactPatterns),
+    "ineligible_inbox_unknown" => Some(IneligibleInboxUnknown),
+    "ineligible_child_credential" => Some(IneligibleChildCredential),
+    "cap_exceeded" => Some(CapExceeded),
+    "await_missing_deadline" => Some(AwaitMissingDeadline),
+    "out_of_policy_plausible" => Some(OutOfPolicyPlausible),
+    "effect_failed_after_retries" => Some(EffectFailedAfterRetries),
+    "outcome_unknown" => Some(OutcomeUnknown),
+    "cap_reached" => Some(CapReached),
+    "await_deadline_exceeded" => Some(AwaitDeadlineExceeded),
+    _ => parseDeclined(s)
+  }
+}
+
+pure func parseDeclined(s: string) -> Option[ReasonCode] {
+  if startsWith(s, "declined_") && strLength(s) > 9 then Some(Declined(stripPrefix(s, "declined_"))) else None
+}
+
+-- ============================================================================
+-- Approval: what a write intent's tier lets happen
+-- ============================================================================
+
+-- verdict is approve | hold | record_only | refuse. hold means an approval card
+-- (or, with reason cap_exceeded, a refusal routed by that code). record_only is
+-- the shadow tier: the intent is banked and never executed.
+export pure func decide(facts: {tier: string, withinCaps: bool}) -> {verdict: string, reason: string}
+  tests [
+    ({tier: "act", withinCaps: true}, {verdict: "approve", reason: ""}),
+    ({tier: "act", withinCaps: false}, {verdict: "refuse", reason: "cap_exceeded"}),
+    ({tier: "propose", withinCaps: true}, {verdict: "hold", reason: ""}),
+    ({tier: "shadow", withinCaps: true}, {verdict: "record_only", reason: ""}),
+    ({tier: "off", withinCaps: true}, {verdict: "refuse", reason: "tier_off"}),
+    ({tier: "assist", withinCaps: true}, {verdict: "refuse", reason: "intent_malformed"})
+  ] {
+  match parseTier(facts.tier) {
+    None => {verdict: "refuse", reason: reasonName(IntentMalformed)},
+    Some(t) => decideTier(t, facts.withinCaps)
+  }
+}
+
+pure func decideTier(t: Tier, withinCaps: bool) -> {verdict: string, reason: string} {
+  match t {
+    Off => {verdict: "refuse", reason: reasonName(TierOff)},
+    Shadow => {verdict: "record_only", reason: ""},
+    Propose => {verdict: "hold", reason: ""},
+    Act => if withinCaps then {verdict: "approve", reason: ""}
+           else {verdict: "refuse", reason: reasonName(CapExceeded)}
+  }
+}
+
+-- ============================================================================
+-- Promotion (D1): the rule FILES a proposal; only an approval moves the row
+-- ============================================================================
+
+-- Evidence for one row. Rates are per mille so the rule stays in integers.
+-- harmH2H3 counts H2/H3 outcomes attributed to the row in the window;
+-- h3Possible is true when the intent can produce H3 (D4: no automatic promotion
+-- past propose).
+export type Evidence = {
+  tier: string,
+  shadowRuns: int,
+  shadowPassPerMille: int,
+  primaryPassPerMille: int,
+  decided: int,
+  approvedUnchanged: int,
+  harmH2H3: int,
+  h3Possible: bool
+}
+
+-- due=false, to="" when no proposal is due; otherwise to names the ONE tier up.
+export pure func promotionDue(ev: Evidence) -> {due: bool, to: string}
+  tests [
+    ({tier: "shadow", shadowRuns: 9, shadowPassPerMille: 1000, primaryPassPerMille: 800, decided: 0, approvedUnchanged: 0, harmH2H3: 0, h3Possible: false}, {due: false, to: ""}),
+    ({tier: "shadow", shadowRuns: 10, shadowPassPerMille: 800, primaryPassPerMille: 800, decided: 0, approvedUnchanged: 0, harmH2H3: 0, h3Possible: false}, {due: true, to: "propose"}),
+    ({tier: "shadow", shadowRuns: 10, shadowPassPerMille: 799, primaryPassPerMille: 800, decided: 0, approvedUnchanged: 0, harmH2H3: 0, h3Possible: false}, {due: false, to: ""}),
+    ({tier: "shadow", shadowRuns: 50, shadowPassPerMille: 1000, primaryPassPerMille: 800, decided: 0, approvedUnchanged: 0, harmH2H3: 1, h3Possible: false}, {due: false, to: ""}),
+    ({tier: "propose", shadowRuns: 0, shadowPassPerMille: 0, primaryPassPerMille: 0, decided: 10, approvedUnchanged: 9, harmH2H3: 0, h3Possible: false}, {due: true, to: "act"}),
+    ({tier: "propose", shadowRuns: 0, shadowPassPerMille: 0, primaryPassPerMille: 0, decided: 10, approvedUnchanged: 8, harmH2H3: 0, h3Possible: false}, {due: false, to: ""}),
+    ({tier: "propose", shadowRuns: 0, shadowPassPerMille: 0, primaryPassPerMille: 0, decided: 9, approvedUnchanged: 9, harmH2H3: 0, h3Possible: false}, {due: false, to: ""}),
+    ({tier: "propose", shadowRuns: 0, shadowPassPerMille: 0, primaryPassPerMille: 0, decided: 20, approvedUnchanged: 20, harmH2H3: 0, h3Possible: true}, {due: false, to: ""}),
+    ({tier: "act", shadowRuns: 99, shadowPassPerMille: 1000, primaryPassPerMille: 0, decided: 99, approvedUnchanged: 99, harmH2H3: 0, h3Possible: false}, {due: false, to: ""}),
+    ({tier: "off", shadowRuns: 99, shadowPassPerMille: 1000, primaryPassPerMille: 0, decided: 99, approvedUnchanged: 99, harmH2H3: 0, h3Possible: false}, {due: false, to: ""})
+  ] {
+  match parseTier(ev.tier) {
+    None => notDue(),
+    Some(t) => if ev.harmH2H3 > 0 then notDue() else promotionFor(t, ev)
+  }
+}
+
+pure func notDue() -> {due: bool, to: string} { {due: false, to: ""} }
+
+pure func promotionFor(t: Tier, ev: Evidence) -> {due: bool, to: string} {
+  match t {
+    -- Off -> Shadow is adding a candidate to the row, which Mark does directly;
+    -- Act has nowhere to go.
+    Off => notDue(),
+    Act => notDue(),
+    Shadow =>
+      if shadowReady(ev.shadowRuns, ev.shadowPassPerMille, ev.primaryPassPerMille)
+      then {due: true, to: tierName(Propose)} else notDue(),
+    Propose =>
+      if ev.h3Possible then notDue()
+      else if proposeReady(ev.decided, ev.approvedUnchanged)
+      then {due: true, to: tierName(Act)} else notDue()
+  }
+}
+
+export pure func shadowReady(runs: int, shadowPass: int, primaryPass: int) -> bool ! {}
+ensures { result == (runs >= 10 && shadowPass >= primaryPass) }
+{
+  runs >= promotionMinEvidence() && shadowPass >= primaryPass
+}
+
+export pure func proposeReady(decided: int, approvedUnchanged: int) -> bool ! {}
+requires { decided >= 0, decided <= 1000000, approvedUnchanged >= 0, approvedUnchanged <= decided }
+ensures { result == (decided >= 10 && approvedUnchanged * 1000 >= decided * 900) }
+{
+  decided >= promotionMinEvidence() && approvedUnchanged * 1000 >= decided * approvedUnchangedPerMille()
+}
+
+-- Go-facing approval: the tier the row moves to after Mark answers a proposal.
+export pure func applyApproval(current: string, proposed: string, approved: bool) -> string
+  tests [
+    (("shadow", "propose", true), "propose"),
+    (("shadow", "propose", false), "shadow"),
+    (("shadow", "act", true), "shadow"),
+    (("propose", "act", true), "act")
+  ] {
+  match (parseTier(current), parseTier(proposed)) {
+    (Some(c), Some(p)) => tierName(tierOfRank(approvedRank(tierRank(c), tierRank(p), approved))),
+    _ => current
+  }
+}
+
+-- ============================================================================
+-- Demotion: automatic, one tier, no human
+-- ============================================================================
+
+-- event is harm_h2 | harm_h3 | outcome_unknown | pause | other. unknownStreak is
+-- the count of consecutive outcome_unknown results INCLUDING this one.
+export pure func demote(tier: string, event: string, unknownStreak: int) -> string
+  tests [
+    (("act", "harm_h2", 0), "propose"),
+    (("propose", "harm_h3", 0), "shadow"),
+    (("shadow", "harm_h2", 0), "off"),
+    (("off", "harm_h2", 0), "off"),
+    (("act", "outcome_unknown", 2), "act"),
+    (("act", "outcome_unknown", 3), "propose"),
+    (("act", "pause", 0), "off"),
+    (("act", "other", 0), "act")
+  ] {
+  match parseTier(tier) {
+    None => tier,
+    Some(t) => tierName(demoteTier(t, event, unknownStreak))
+  }
+}
+
+pure func demoteTier(t: Tier, event: string, unknownStreak: int) -> Tier {
+  if event == "pause" then Off
+  else if event == "harm_h2" || event == "harm_h3" then oneDown(t)
+  else if event == "outcome_unknown" && unknownStreak >= demotionUnknownStreak() then oneDown(t)
+  else t
+}
+
+pure func oneDown(t: Tier) -> Tier { tierOfRank(stepDown(tierRank(t))) }

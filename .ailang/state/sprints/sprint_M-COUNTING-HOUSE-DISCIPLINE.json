@@ -1,6 +1,6 @@
 {
   "sprint_id": "M-COUNTING-HOUSE-DISCIPLINE",
-  "status": "not_started",
+  "status": "in_progress",
   "created": "2026-11-30T20:41:40Z",
   "design_doc": "design_docs/planned/v1_1_0/m-counting-house-discipline.md",
   "sprint_plan": "design_docs/planned/v1_1_0/sprint-plan-m-counting-house-discipline.md",
@@ -102,10 +102,10 @@
         "Load() works with cwd outside the repo and fails loudly on a corrupt module",
         "make test-changed + make lint pass"
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-11-30T20:56:05+00:00",
+      "completed": "2026-11-30T20:56:05+00:00",
+      "notes": "intents.ail (types, wire names, exhaustive route, decide, promotionDue/applyApproval/demote; N=10,k=3, approved-unchanged 900\u2030; reason set seeded + tier_off + await_missing_deadline) \u2014 73 inline tests, 4 functions Z3-VERIFIED. policy.go go:embed + Load/LoadFrom (no Go fallback). TST-CHD-04/06 in policy_test.go; mutation-tested (no-skip guard, threshold) via test + verify. FOUND+FIXED a shared-bridge bug: internal/embed Engine.Load swallowed pipeline compile errors and elaborated via LoadAndEvaluate, skipping exhaustiveness \u2014 now returns the error when the module source is local (load_checks_test.go, mutation-tested). All embed importers' tests pass."
     },
     {
       "id": "M2_INTENT_ROWS",

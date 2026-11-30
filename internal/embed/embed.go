@@ -127,9 +127,17 @@ func (e *Engine) Load(modulePath string) error {
 	// preloads them via PreloadModule so LoadAndEvaluate finds them in cache.
 	if !e.compiled[modulePath] {
 		if err := e.compileModule(modulePath); err != nil {
-			// If the module was preloaded by serve-api (or similar),
-			// LoadAndEvaluate will find it in the loader cache.
-			// If not, LoadAndEvaluate will fail with a clear error.
+			// A module whose source is HERE failed the type checker: that is
+			// the answer. Falling through to LoadAndEvaluate used to elaborate
+			// it anyway, without the checks the pipeline runs (exhaustiveness,
+			// IFC, typed holes), so a policy with a non-exhaustive match loaded
+			// and ran (M-COUNTING-HOUSE-DISCIPLINE M1, TST-CHD-04).
+			if e.localSourceExists(modulePath) {
+				return err
+			}
+			// No local file: a package module preloaded by serve-api (or
+			// similar). LoadAndEvaluate finds it in the loader cache, or fails
+			// with a clear error.
 		}
 	}
 
@@ -508,4 +516,12 @@ func (e *Engine) HasExport(modulePath, name string) bool {
 	}
 
 	return inst.HasExport(name)
+}
+
+// localSourceExists reports whether modulePath has a source file under the
+// engine's base path, i.e. whether a compile failure is about a module this
+// engine was asked to compile rather than one preloaded from elsewhere.
+func (e *Engine) localSourceExists(modulePath string) bool {
+	_, err := os.Stat(filepath.Join(e.basePath, filepath.FromSlash(modulePath)+".ail"))
+	return err == nil
 }

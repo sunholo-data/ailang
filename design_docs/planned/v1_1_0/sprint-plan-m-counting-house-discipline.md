@@ -89,7 +89,7 @@ Changelog:
 - one fragment, `changelogs/unreleased/2026-11-30-counting-house-discipline.md`;
 - each milestone appends its `### Added|Changed` lines.
 
-### M1_POLICY_MODULE: the policy module and its Go bridge (W2/W1 core)
+### M1_POLICY_MODULE: the policy module and its Go bridge (W2/W1 core) ✅
 
 **Goal:** One AILANG module that holds the shared vocabulary, so every later milestone *calls* the policy instead of re-deciding it in Go.
 **Estimated:** 350 `.ail` + 150 Go + 150 tests = **650 LOC**. Duration: 1.5 days.
@@ -118,11 +118,11 @@ Changelog:
   - **inline tests:** include, `tests` on `route` and on each ladder function.
 
 **Acceptance Criteria:**
-- [ ] Adding a `ReasonCode` constructor without a `route` arm fails `ailang check` (exhaustiveness) — **TST-CHD-04**
-- [ ] Ladder functions: evidence just under and just over N gives no step / exactly one step up; an H2 gives exactly one step down; no path skips a tier; nothing ever moves up without an approval input — **TST-CHD-06**, run both as AILANG inline tests and through the Go bridge
-- [ ] Mutation-tested: break the threshold comparison and the no-skip guard, and watch the tests fail (memory: mutation-test via a scratchpad copy)
-- [ ] `Load()` works with cwd outside the repo (the embedded copy is materialised to a temp dir), and fails loudly, not with a fallback, when the materialised module is corrupt
-- [ ] `ailang check internal/mission/policy/intents.ail` is clean; `make test-changed` and `make lint` pass
+- [x] Adding a `ReasonCode` constructor without a `route` arm fails `ailang check` (exhaustiveness) — **TST-CHD-04**
+- [x] Ladder functions: evidence just under and just over N gives no step / exactly one step up; an H2 gives exactly one step down; no path skips a tier; nothing ever moves up without an approval input — **TST-CHD-06**, run both as AILANG inline tests and through the Go bridge
+- [x] Mutation-tested: break the threshold comparison and the no-skip guard, and watch the tests fail (memory: mutation-test via a scratchpad copy)
+- [x] `Load()` works with cwd outside the repo (the embedded copy is materialised to a temp dir), and fails loudly, not with a fallback, when the materialised module is corrupt
+- [x] `ailang check internal/mission/policy/intents.ail` is clean; `make test-changed` and `make lint` pass
 
 **Risks:** the embedded module imports stdlib that needs a manifest. Mitigation: copy the feedbackgate pattern, which embeds `ailang.toml` and the lockfile too.
 
