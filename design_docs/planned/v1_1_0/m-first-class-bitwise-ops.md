@@ -384,3 +384,19 @@ The integrated corpus comparison preserved all 145 previously decided verdicts, 
 With the int64 overflow policy, `bit` and the file-a `knightMask` contract verify in BV64. The three board arithmetic controls still verify in Int. The inline `popcount` checks pass for zero, the sign bit, and all bits set. The solver's bounded result covers the tested unrolling depth, with no general recursion proof.
 
 Z3 4.8.12 ran the portable bitvector predicates and skipped the standard-operator equivalence test because it lacks those operators. The full SMT suite also reproduced the pinned solver's three existing sequence and tuple errors. Two fake-solver process-reaping tests observed dead children left as zombies under PID 1.
+
+### Performance and regression evidence
+
+The standalone pinned run and its search and perft CPU profiles are in `.ailang/state/perf/m-first-class-bitwise-ops/baseline.json` and the accompanying top-30 files. Perft(5), Position 3, and chess search are single-run diagnostics on the shared executor. The arithmetic, bitwise, and start-position perft(4) comparison ran five samples per variant, interleaved on the same Intel Xeon host with `GOMAXPROCS=2`, tracing disabled, and separate compile caches. The first Position 3 CLI invocation failed because `ailang run` accepts at most one entrypoint argument. The zero-argument fixture now checks that position through the same counting function.
+
+| Variant | 5M arithmetic median | 5M bitwise median | Bitwise/arithmetic | Start perft(4) median |
+| --- | ---: | ---: | ---: | ---: |
+| Pinned, adapted builtins | 1.202 s | 4.268 s | 3.55× | 5.303 s |
+| Native `BuiltinTable` experiment | 1.230 s | 1.759 s | 1.43× | — |
+| Integrated opcodes | 1.226 s | 1.277 s | 1.04× | 3.257 s |
+
+The integrated opcodes won H1. Start perft improved 1.63× against the 1.4× gate. `adaptBuiltin` accounted for 30.24% cumulative CPU in the paired base profile and was absent from the head top 30. The native experiment replaced only the three dispatch entries exercised by the opcost driver, leaving `BUILTIN_CALL` in the pinned compiler. It was built in an isolated worktree with debug symbols stripped after the host killed concurrent CLI links.
+
+Both pinned position counts, 197,281 and 43,238, matched on the integrated build. The four replay fixtures returned byte-identical output to the banked baseline twice per engine on both the VM-only and integrated builds. Integer literals and all SplitMix64 known answers matched on both engines. The benchmark harness emitted the `vm_chess_perft` workload row with the exact counts checked before it reported a duration.
+
+The samples and profiles are banked alongside the runner. From the repository root, `python3 .ailang/state/perf/m-first-class-bitwise-ops/run.py --base-root <pinned-worktree> --head bin/ailang --native <native-variant> bin/ailang-base` reproduces the paired measurement. The native experiment source is `native-bitwise.go.txt` in that directory. Copy it to `internal/vm/zz_bitwise_experiment.go` in the detached pinned worktree before building that variant.

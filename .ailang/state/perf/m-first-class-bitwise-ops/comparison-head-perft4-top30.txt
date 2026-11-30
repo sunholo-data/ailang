@@ -1,0 +1,39 @@
+File: ailang
+Build ID: d7ba2e90ce5ea1eb0995c72c449cab6af11f39b0
+Type: cpu
+Time: 2026-11-30 18:43:10 UTC
+Duration: 3.10s, Total samples = 2.91s (93.73%)
+Showing nodes accounting for 2.70s, 92.78% of 2.91s total
+Dropped 107 nodes (cum <= 0.01s)
+Showing top 30 nodes out of 121
+      flat  flat%   sum%        cum   cum%
+     1.76s 60.48% 60.48%      2.66s 91.41%  github.com/sunholo-data/ailang/internal/vm.(*VM).run
+     0.26s  8.93% 69.42%      0.26s  8.93%  runtime.memclrNoHeapPointers
+     0.04s  1.37% 70.79%      0.04s  1.37%  github.com/sunholo-data/ailang/internal/bytecode.Instruction.A (inline)
+     0.04s  1.37% 72.16%      0.04s  1.37%  internal/runtime/syscall/linux.Syscall6
+     0.04s  1.37% 73.54%      0.13s  4.47%  runtime.makeslice
+     0.04s  1.37% 74.91%      0.11s  3.78%  runtime.mallocgcSmallScanNoHeader
+     0.03s  1.03% 75.95%      0.03s  1.03%  github.com/sunholo-data/ailang/internal/bytecode.(*FuncPrototype).LookupConstant (inline)
+     0.03s  1.03% 76.98%      0.03s  1.03%  github.com/sunholo-data/ailang/internal/bytecode.Instruction.Bx (inline)
+     0.03s  1.03% 78.01%      0.03s  1.03%  github.com/sunholo-data/ailang/internal/vm.(*VM).acquireFrame
+     0.03s  1.03% 79.04%      0.03s  1.03%  github.com/sunholo-data/ailang/internal/vm.arith
+     0.03s  1.03% 80.07%      0.03s  1.03%  reflect.Value.SetInt
+     0.03s  1.03% 81.10%      0.03s  1.03%  runtime.(*mspan).init
+     0.03s  1.03% 82.13%      0.03s  1.03%  runtime.heapSetTypeSmallHeader (inline)
+     0.03s  1.03% 83.16%      0.23s  7.90%  runtime.mallocgc
+     0.03s  1.03% 84.19%      0.03s  1.03%  runtime.memmove
+     0.03s  1.03% 85.22%      0.05s  1.72%  runtime.tryDeferToSpanScan
+     0.02s  0.69% 85.91%      0.10s  3.44%  github.com/sunholo-data/ailang/internal/vm.(*Frame).resetForTailCall
+     0.02s  0.69% 86.60%      0.25s  8.59%  github.com/sunholo-data/ailang/internal/vm.(*VM).releaseFrame (inline)
+     0.02s  0.69% 87.29%      0.02s  0.69%  github.com/sunholo-data/ailang/internal/vm.builtinListReverse
+     0.02s  0.69% 87.97%      0.02s  0.69%  internal/runtime/atomic.(*Uint32).CompareAndSwap (inline)
+     0.02s  0.69% 88.66%      0.03s  1.03%  runtime.(*mspan).writeHeapBitsSmall
+     0.02s  0.69% 89.35%      0.02s  0.69%  runtime.arenaIndex (inline)
+     0.02s  0.69% 90.03%      0.04s  1.37%  runtime.bulkBarrierPreWrite
+     0.02s  0.69% 90.72%      0.27s  9.28%  runtime.memclrHasPointers
+     0.01s  0.34% 91.07%      0.02s  0.69%  github.com/sunholo-data/ailang/internal/bytecode.NewADT (inline)
+     0.01s  0.34% 91.41%      0.02s  0.69%  github.com/sunholo-data/ailang/internal/vm.builtinListTail
+     0.01s  0.34% 91.75%      0.04s  1.37%  runtime.heapSetTypeNoHeader (inline)
+     0.01s  0.34% 92.10%      0.08s  2.75%  runtime.mallocgcSmallScanHeader
+     0.01s  0.34% 92.44%      0.02s  0.69%  runtime.scanObject
+     0.01s  0.34% 92.78%      0.03s  1.03%  runtime.sweepone

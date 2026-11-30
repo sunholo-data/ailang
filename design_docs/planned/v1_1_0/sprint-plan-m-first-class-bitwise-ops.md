@@ -64,8 +64,8 @@ Estimated changed lines including tests **70**. Dependencies **P1_RUNTIME**.
 
 Run `tools/vm_parity_diff.sh` and the chess replay checks. Compare opcode and temporary native BuiltinTable routes against the same Phase 0 opcost driver with matching host, repeats and inputs. Record both numbers and the H1 measurement in the implementation report. Deliver the requested opcode route; flag any measurement that contradicts H1's faster-route premise. Keep the native experiment isolated from the deliverable.
 
-- TST-BITOP-09 runs all four chess replays twice per engine with byte-identical committed outputs.
-- TST-BITOP-11 preserves integer_literals and SplitMix64 seed 0/42 outputs on both engines.
+- [x] TST-BITOP-09 runs all four chess replays twice per engine with byte-identical committed outputs.
+- [x] TST-BITOP-11 preserves integer_literals and SplitMix64 seed 0/42 outputs on both engines.
 - Strict-VM bitwise/arithmetic opcost ratio is ≤ 1.5×, with both H1 alternatives recorded and no new parity-diff failures.
 
 ### P2_TRIGGER · Phase 2 — Route the two existing skip causes
@@ -103,9 +103,9 @@ Estimated changed lines including tests **115**. Dependencies **P1_PARITY, P2_OB
 
 Add `bench/vm_chess_perft/` as a strict-VM workload in `tools/bench_workloads.sh` and `tools/perf_sweep.sh`, reusing `examples/chess/perft.ail` and the Position 3 fixture. Add the single-bit contract to `examples/chess/board.ail`; retain the existing popcount bound and edge cases, recording the bounded verifier outcome for recursive popcount. Add the file-a knight mask contract if its goal encodes as scalar. Compare `ailang verify --int-model=int64 examples/chess/board.ail` against existing verdicts and record expected changes from added contracts and resolved bitwise skips. Check exact perft counts, then byte-identical replays, then board verdicts before timing.
 
-- TST-BITOP-10 asserts strict-VM perft(4) counts 197,281 and 43,238 before timing.
-- TST-BITOP-09 passes on the integrated build; TST-BITOP-08 retains Int verdicts for coordToSq, fileOf and rankOf.
-- Interleaved base-vs-head A/B on the same host (≥ 5 repeats each): start-position strict-VM perft(4) median speedup ≥ 1.4× over `bin/ailang-base` (the design's 1.41 s → 1.0 s target, expressed host-independently), and `adaptBuiltin` is absent from the head's chess profile top 30. Bank both binaries' numbers in the perf snapshot.
+- [x] TST-BITOP-10 asserts strict-VM perft(4) counts 197,281 and 43,238 before timing.
+- [x] TST-BITOP-09 passes on the integrated build; TST-BITOP-08 retains Int verdicts for coordToSq, fileOf and rankOf.
+- [x] Interleaved base-vs-head A/B on the same host (≥ 5 repeats each): start-position strict-VM perft(4) median speedup ≥ 1.4× over `bin/ailang-base` (the design's 1.41 s → 1.0 s target, expressed host-independently), and `adaptBuiltin` is absent from the head's chess profile top 30. Bank both binaries' numbers in the perf snapshot.
 
 ### P3_DOCS · Phase 3 — Update limitation coverage and release notes
 

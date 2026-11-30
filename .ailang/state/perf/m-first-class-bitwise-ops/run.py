@@ -6,6 +6,7 @@ import os
 import platform
 import statistics
 import subprocess
+import tempfile
 from pathlib import Path
 from time import perf_counter
 
@@ -35,19 +36,27 @@ if args.head:
     binaries["head"] = args.head.resolve()
 if args.native:
     binaries["native"] = args.native.resolve()
+cache_root = tempfile.TemporaryDirectory(prefix="ailang-bitops-timing-")
 
 
-def run(binary, name, profile=None):
+def run(key, name, profile=None):
+    binary = binaries[key]
     options, expected = workloads[name]
     cwd = args.base_root if binary in (binaries.get("base"), binaries.get("native")) else Path.cwd()
-    cmd = [binary, "run", "--strict-bytecode"]
+    cmd = [binary, "run", "--quiet", "--strict-bytecode"]
     if profile:
         cmd += ["--cpuprofile", profile]
     stdin = f"position startpos\ngo depth {name[-1]}\nquit\n" if name.startswith("search") else ""
+    run_env = dict(env, AILANG_CACHE_DIR=str(Path(cache_root.name) / key))
     start = perf_counter()
-    result = subprocess.run(cmd + options, input=stdin, capture_output=True, text=True, env=env, cwd=cwd)
+    result = subprocess.run(cmd + options, input=stdin, capture_output=True, text=True, env=run_env, cwd=cwd)
     elapsed = perf_counter() - start
-    if result.returncode or expected not in result.stdout:
+    output = result.stdout.strip()
+    if name.startswith("perft") or name == "position3":
+        output_ok = output == f"Ok({expected})"
+    else:
+        output_ok = bool(output) and expected in output
+    if result.returncode or not output_ok:
         raise RuntimeError(f"{name}: {result.stdout}\n{result.stderr}")
     return elapsed
 
@@ -64,6 +73,7 @@ report = {
     "go": subprocess.check_output(["go", "version"], text=True).strip(),
     "gomaxprocs": env["GOMAXPROCS"],
     "repeats": args.repeats,
+    "cache": "separate for each binary",
     "binaries": {key: subprocess.check_output([path, "version"], text=True).strip()
                  for key, path in binaries.items()},
     "workloads": {},
@@ -89,7 +99,7 @@ for name in workloads:
         offset = repeat % len(order)
         order = order[offset:] + order[:offset]
         for key in order:
-            runs[key].append(run(binaries[key], name))
+            runs[key].append(run(key, name))
     report["workloads"][name] = {
         key: {"samples": samples, "median": statistics.median(samples)}
         for key, samples in runs.items()
@@ -103,7 +113,7 @@ for key, binary in binaries.items():
             continue
         tag = f"comparison-{key}" if args.head else key
         profile = state / f"{tag}-{name}.pprof"
-        run(binary, name, profile)
+        run(key, name, profile)
         with (state / f"{tag}-{name}-top30.txt").open("w") as output:
             subprocess.run(["go", "tool", "pprof", "-top", "-nodecount=30", binary, profile],
                            stdout=output, check=True)

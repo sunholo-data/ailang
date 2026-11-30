@@ -1,0 +1,52 @@
+package vm
+
+import (
+	"fmt"
+
+	"github.com/sunholo-data/ailang/internal/bytecode"
+)
+
+var bitwiseExperimentOperands = fmt.Errorf("bitwise operator expects two ints")
+
+func bitwiseExperimentInts(args []bytecode.Value) bool {
+	return len(args) == 2 && args[0].Tag == bytecode.TagInt && args[1].Tag == bytecode.TagInt
+}
+
+func bitwiseExperimentAnd(args []bytecode.Value) (bytecode.Value, error) {
+	if !bitwiseExperimentInts(args) {
+		return bytecode.Value{}, bitwiseExperimentOperands
+	}
+	return bytecode.NewInt(args[0].Int & args[1].Int), nil
+}
+
+func bitwiseExperimentXor(args []bytecode.Value) (bytecode.Value, error) {
+	if !bitwiseExperimentInts(args) {
+		return bytecode.Value{}, bitwiseExperimentOperands
+	}
+	return bytecode.NewInt(args[0].Int ^ args[1].Int), nil
+}
+
+func bitwiseExperimentShl(args []bytecode.Value) (bytecode.Value, error) {
+	if !bitwiseExperimentInts(args) {
+		return bytecode.Value{}, bitwiseExperimentOperands
+	}
+	if args[1].Int < 0 {
+		return bytecode.Value{}, fmt.Errorf("[RT_SHIFT] negative shift amount")
+	}
+	return bytecode.NewInt(args[0].Int << uint64(args[1].Int)), nil
+}
+
+// Keep the pinned compiler's BUILTIN_CALL instruction and replace just the
+// adapted entries used by the opcost workload with native VM implementations.
+func init() {
+	for i, ir := range bytecode.AdaptedBuiltinNames {
+		switch bytecode.AdaptedRegistryName(ir) {
+		case "bitwiseAnd_Int":
+			BuiltinTable[nativeBuiltinCount+i] = bitwiseExperimentAnd
+		case "bitwiseXor_Int":
+			BuiltinTable[nativeBuiltinCount+i] = bitwiseExperimentXor
+		case "shiftLeft_Int":
+			BuiltinTable[nativeBuiltinCount+i] = bitwiseExperimentShl
+		}
+	}
+}

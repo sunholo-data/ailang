@@ -1,0 +1,22 @@
+8  r n b q k b n r
+7  p p p p p p p p
+6  . . . . . . . .
+5  . . . . . . . .
+4  . . . . . . . .
+3  . . . . . . . .
+2  P P P P P P P P
+1  R N B Q K B N R
+   a b c d e f g h
+white to move
+20
+error: FEN requires six fields
+400
+error: depth must be an integer
+error: perft depth must be 0-4
+error: expected move <uci>, engine, new, show, moves, position <fen>, go <depth>, perft <depth>, or quit
+ok
+a7a8q a7a8r a7a8b a7a8n a7b8q a7b8r a7b8b a7b8n e1d1 e1f1 e1d2 e1e2 e1f2
+bestmove a7b8q score 899 pv a7b8q e8f7
+ok
+g5f6 g5g6 e1d1 e1f1 e1d2 e1e2 e1f2
+bestmove g5f6 score 129 pv g5f6 e8f8
