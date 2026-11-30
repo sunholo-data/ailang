@@ -82,34 +82,34 @@ We run the first building. In the second, we already have most of the parts, but
 
 ## Goals
 
-**Primary Goal:** one intent table, one autonomy ladder and one write-intent path for the fleet. Outward effects are proposed by agents and carried out by a mechanical orchestrator. Autonomy and model choice per intent are earned from outcome evidence and lost automatically.
+**Primary Goal:** one intent table, one autonomy ladder and one write-intent path for the fleet. Outward effects are proposed by agents and carried out by a mechanical orchestrator. Autonomy and model choice per intent are proposed from outcome evidence, granted by Mark, and lost automatically.
 
 **Success Metrics:**
 - **W1.** Zero outward effects (push, PR create, merge, approval card, handoff, message send) by any cloud agent outside the write-intent path, enforced by credential removal and tested (TST-CHD-03). Every refusal carries a reason code from the closed set.
 - **W2.** The six flags are replaced by one `tier` per (agent, intent), with the old flags derived for one release and then deleted. At least one automatic demotion is observed in the dev plane within 30 days, or a recorded reason none was due.
 - **W4.** The weekly shadow report and `eval-summary` show harm-weighted cost per verified success next to the existing cost-per-success KPI.
-- **W5.** At least two intents served by a cheaper model than their current pin, each promoted by the evidence rule and not by hand.
+- **W5.** At least two intents served by a cheaper model than their current pin, each promoted on an evidence-backed proposal rather than a bare hand pin.
 - **W6.** Every dispatched prompt carries the versioned shift-facts header. Hitting a cap ends a run as `escalated` with notes, never as a silent truncation.
 
 ## High-Impact Decisions
 
 | # | Decision | Default (recommended) | Why High Impact | Chosen By | Deadline | Change Cost |
 |---|----------|----------------------|-----------------|-----------|----------|-------------|
-| D1 | **Who promotes.** Yegge has every stakeholder org sign off. Daneel's roadmap says "rung promotions are the human's act". The auto-approval policy says "Mark promotes". | **Mechanical promotion below a per-intent ceiling that Mark sets once; demotion always automatic; raising a ceiling is Mark's act.** This keeps the experiment (AI earns its own autonomy) and keeps humans as the backstop for which intents may *ever* reach `act`. | Decides whether this is an experiment in AI self-governance or a human approval queue with extra steps | human | design | high |
-| D2 | **Saga engine.** Temporal, or the existing finalisation ledger extended. | **Extend the ledger** with a workflow definition per intent kind (steps, read-back, compensation). Revisit Temporal when either trigger is met: a saga that waits more than 24h, or more than 20 workflow definitions. | Yegge: "don't rebuild Temporal". At our volume (~10s of tasks a day) a new stateful service on Cloud Run is the bigger risk. If wrong, we rebuild it | human | design | high |
-| D3 | **Agents lose push credentials.** This is m-git-guardrails-hookless-executors Option B, fleet-wide. | **Yes, phased:** shadow-style push-disable on every cloud run, so the wrapper is the only pusher. Agents with legitimate direct push (`AILANG_PUSH_BRANCH`, e.g. website-builder) become intent kind `PushDirect` at tier `act`. | Makes the intent path the *only* path. Without it W1 is advisory | human | design | high |
+| D1 | **Who promotes.** Yegge has every stakeholder org sign off. Daneel's roadmap says "rung promotions are the human's act". The auto-approval policy says "Mark promotes". | **RULED (Mark, 2026-11-30): every promotion is Mark's decision.** The evidence rule does not promote. It files a **promotion proposal** (one card on the `user` approvals surface, with the evidence attached) and the row moves only when Mark approves. **Demotion stays automatic**: it is the safe direction, and waiting on a human to demote is how a bad row keeps acting. Consistent with Daneel ("rung promotions are the human's act") and the auto-approval policy ("Mark promotes"). | Decides who holds the autonomy lever | human | design | high |
+| D2 | **Saga engine.** Temporal, or the existing finalisation ledger extended. | **RULED (Mark, 2026-11-30): no Temporal.** Extend the finalisation ledger with a workflow definition per intent kind (steps, read-back, compensation). | Yegge warns "don't rebuild Temporal". The answer is to not build a general engine: keep each workflow short (every wait becomes a new task, W6), and default compensation to record-and-reconcile, which the ledger already does | human | design | high |
+| D3 | **Agents lose push credentials.** This is m-git-guardrails-hookless-executors Option B, fleet-wide. | **Yes, phased.** The **job wrapper** (`ailang execute-job`, the parent process in the same Cloud Run job) already holds the fleet token and already does the push and PR (`coordinator_cloud_task.go` Step 5b). Only the agent *child* loses write: (1) `AILANG_CHILD_GIT_CREDENTIALS` gains a read-only mode, so the child can still fetch private repos; today `repo` (the default) grants read **and** write, and `none` grants neither (`internal/config/executor.go:41`); (2) origin's push URL is disabled during the agent run, gate 3 of the shadow design (`coordinator_cloud_shadow.go:34`); (3) after the agent exits, the wrapper files `PushBranch`/`OpenPR` intents and executes them. An agent that needs to iterate on CI ends its run; the orchestrator awaits CI and dispatches a follow-up task (W6 "no drudgery"). Agents with legitimate direct push (`AILANG_PUSH_BRANCH`, e.g. website-builder) become intent kind `PushDirect`, still pushed by the wrapper. **Attended sessions and the rig are out of scope**; they keep the Stop-hook push. | Makes the intent path the *only* path. Without it W1 is advisory | human | design | high |
 | D4 | **Harm-class costs.** The dollar or weight per class (W4). | H0 = run cost; H1 = amount misspent; H2 = 4h of attended time (≈ the measured cost of a red `dev` or lost work); H3 = blocking (no automatic promotion past `propose` for any intent that can produce H3) | Changes every routing decision downstream | human | design | med |
-| D5 | **Does a shadow know it is a shadow?** Yegge: "truth in the prompt… the prompt tells it so". Telling it may change its behaviour and contaminate the A/B. | **Tell it.** Truth in the prompt outranks A/B purity. Shadow agreement is measured on the artifact, which the header does not change. Record the header version on each comparison so any shift is visible | Prompt-honesty principle vs measurement validity | human | design | low |
+| D5 | **Does a shadow know it is a shadow?** Yegge: "truth in the prompt… the prompt tells it so". Telling it may change its behaviour and contaminate the A/B. | **RULED (Mark, 2026-11-30): tell it**, with a guard against the A/B contamination Mark raised. (a) **Symmetric headers**: the primary is also told its run may be compared with another harness's, so the only asymmetric line is "your output will not land". (b) **Measure the shift**: shadows have run without the header since 2026-10-19, so pass-rate agreement before and after the header is a natural before/after on the same task stream (`eval-paired`-style discordant pairs). If the shadow's pass rate moves beyond the noise band, the line "will not land" is dropped from the shadow header and that is recorded. (c) The header version is banked on every comparison | Prompt-honesty principle vs measurement validity | human | design | low |
 | D6 | **Where the intent table lives** | **An AILANG module** under `internal/mission/policy/` (m-one-role-table D1/D5), read by the coordinator through the existing `ailang run` policy path. Go gathers facts, AILANG decides (D-TRIAGE-8) | Fixes the policy/shell split for every later workstream | agent | design | med |
 | D7 | **Item 3 (human-adjudicated gold set and judge-vs-human agreement) is out.** | **Out, by Mark's ruling 2026-11-30.** See Non-Goals | Removes Yegge's main validation mechanism. W2/W5 must validate on outcomes instead | human | design | high |
 
 ### Design Freeze
 
-- [ ] D1: who promotes (mechanical below a Mark-set ceiling)
-- [ ] D2: extend the finalisation ledger; Temporal triggers recorded
-- [ ] D3: agents lose push credentials, phased
+- [x] D1: promotions are Mark's decision, filed as evidence-backed proposals; demotion automatic (Mark, 2026-11-30)
+- [x] D2: no Temporal; extend the finalisation ledger (Mark, 2026-11-30)
+- [ ] D3: agents lose push credentials, phased (mechanism explained to Mark 2026-11-30; awaiting ruling)
 - [ ] D4: harm-class weights
-- [ ] D5: shadows are told they are shadows
+- [x] D5: shadows are told, with symmetric headers and a before/after measurement (Mark, 2026-11-30)
 - [x] D7: item 3 out (Mark, 2026-11-30)
 
 ## Solution Design
@@ -129,14 +129,14 @@ The fleet's **high-volume, low-variety** work is the natural first ground, and m
 - `ai-decide` system-one decision sites;
 - Daneel's mail classifier.
 
-**Why this fits the experiment.** AILANG is an experiment in an AI designing the language it would like to build itself. This doc keeps that framing. The policy that governs the builders is itself an AILANG program (D6). Evidence comes from outcomes and AI-vs-AI agreement, not from human scoring (D7). A human sets ceilings and stays the backstop.
+**Why this fits the experiment.** AILANG is an experiment in an AI designing the language it would like to build itself. This doc keeps that framing. The policy that governs the builders is itself an AILANG program (D6). Evidence comes from outcomes and AI-vs-AI agreement, not from human scoring (D7). Mark decides promotions on that evidence (D1) and stays the backstop.
 
 ### Vocabulary (the one thing every workstream shares)
 
 | Term | Meaning here | Yegge's term |
 |---|---|---|
 | **Intent** | A kind of fleet work with its own SOP and harm profile, for example `pkg.bump.patch`, `feedback.triage`, `issue.triage`, `design.doc`, `sprint.exec`, `sprint.eval`, `docs.page`, `daneel.reply`. Finer than an inbox: two intents can share one. | intent |
-| **Intent row** | One row per (intent, agent): model chain, tier, ceiling, tool policy, caps, harm weights, evidence counters, owner lane. **All the agent may know.** | policy row |
+| **Intent row** | One row per (intent, agent): model chain, tier, tool policy, caps, harm weights, evidence counters, owner lane. **All the agent may know.** | policy row |
 | **Tier** | `off` · `shadow` · `propose` · `act` | off · shadow · assist · contain/transact |
 | **Write intent** | A typed request for an outward effect, filed by an agent and carried out by the orchestrator | write intent |
 | **Reason code** | A member of one closed set, carried by every refusal, decline, escalation and terminal non-success | reason code |
@@ -202,13 +202,13 @@ Yegge's **assist** and **contain** collapse into `propose` and `act`. Our effect
 
 ### W2: one autonomy ladder, earned and lost per intent
 
-- `tier` and `ceiling` per intent row. The six flags become **derived** from the tier for one release, through a compatibility shim with a test asserting the derivation, and are then deleted. `work_tier` (tool permission) is a different axis and stays.
+- `tier` per intent row. The six flags become **derived** from the tier for one release, through a compatibility shim with a test asserting the derivation, and are then deleted. `work_tier` (tool permission) is a different axis and stays.
 - `AdjustAutonomyForChangeClass` (`autonomy_router.go:22`) becomes the first intent split: `pkg.bump.{A,B,C}` are three intents with their own rows. The function becomes a lookup.
-- **Promotion (D1).** Mechanical, one tier at a time and never skipped (Daneel D1), up to the ceiling, when the evidence rule is met:
+- **Promotion (D1, Mark decides).** One tier at a time, never skipped (Daneel D1). When the evidence rule is met, the policy files a **promotion proposal** with the evidence attached; the row moves only on Mark's approval. A rejected proposal is recorded with its reason, and the rule does not re-propose until new evidence arrives. The rule:
   - **shadow → propose:** ≥ N shadow runs (default 10) in which the shadow's artifact passes the same mechanical acceptance as the primary (build, test, `ailang check`, CI on the branch) in ≥ the primary's pass rate, and no H2/H3 outcome.
   - **propose → act:** ≥ N decided proposals (default 10) with ≥ 90% approved unchanged, and no H2/H3 outcome in the window.
 
-  The criteria are written **before** the evidence exists (Daneel E2), as AILANG constants in the policy module.
+  The criteria are written **before** the evidence exists (Daneel E2), as AILANG constants in the policy module. They decide when a proposal is *filed*, not whether it is granted.
 - **Demotion.** Automatic, one tier, on:
   - any H2/H3 outcome attributed to the intent, e.g. a revert of its merge, red `dev` bisected to its commit, or a message recalled;
   - k consecutive `outcome_unknown` results (default 3);
@@ -293,7 +293,7 @@ Yegge's clerk-welfare principles, mapped to lessons this repo has already paid f
 **Before.** `AdjustAutonomyForChangeClass` sets `SkipApproval`, `AutoMerge` and `AutoApproveHandoffs` to true. The agent clones with a push token, pushes, and the wrapper opens a PR that auto-merges. A stale run and a fresh run for the same bump can both push.
 
 **After.**
-- The row `pkg.bump.A × pkg:sunholo/x` has tier `act`, ceiling `act`, chain `[deterministic, local:qwen…, flat-rate:…]`.
+- The row `pkg.bump.A × pkg:sunholo/x` has tier `act`, chain `[deterministic, local:qwen…, flat-rate:…]`.
 - The deterministic bump runs first. It needs no model, so there is no AI escalation.
 - The wrapper files `PushBranch` then `OpenPR` then `MergePR`.
 - Eligibility sees the bump already landed on `main`, so `MergePR` is refused with `ineligible_already_landed`. The second run's push is a no-op under its idempotency key.
@@ -304,8 +304,8 @@ Yegge's clerk-welfare principles, mapped to lessons this repo has already paid f
 
 - `feedback.triage` runs on the incumbent pin at `act`. A local model is added to the row at `shadow`.
 - Over two weeks it shadows 14 triages. Its classifications are scored against the **eventual outcome**: the issue was later closed as a duplicate, fixed, or won't-fix. No human scores them (D7).
-- Its recall on `security` is 1.0 and its precision on `bug` is within 2 points of the incumbent, and it causes no H2/H3. So it is promoted mechanically to `propose`: its triage writes become approval cards.
-- Ten cards later it is at `act`, because its ceiling allows it. The incumbent drops to second in the chain.
+- Its recall on `security` is 1.0 and its precision on `bug` is within 2 points of the incumbent, and it causes no H2/H3. So the policy files a promotion proposal with that evidence. Mark approves it, and the row moves to `propose`: its triage writes become approval cards.
+- Ten cards later the rule files a second proposal, for `act`. Mark approves it, and the incumbent drops to second in the chain.
 - If a later week records one H2, for example a triage that auto-closed a real bug that was then reopened, the row demotes it to `propose`.
 
 ## Success Criteria
@@ -316,7 +316,7 @@ Yegge's clerk-welfare principles, mapped to lessons this repo has already paid f
 - [ ] **W2.** The six flags are derived from the tier with an equivalence test over the live config (TST-CHD-05), then deleted in the following release.
 - [ ] **W2.** Promotion and demotion rules are proved total and broken once each (mutation test) (TST-CHD-06).
 - [ ] **W4.** `harm_class` is banked on new rows. Classification has golden tests per class (TST-CHD-07). The weekly report shows the harm-weighted KPI.
-- [ ] **W5.** One intent is promoted to a cheaper model by the rule on the dev plane, with the evidence attached (TST-CHD-08 is the dev-plane smoke).
+- [ ] **W5.** One intent's cheaper model is proposed by the rule and approved by Mark on the dev plane, with the evidence attached (TST-CHD-08 is the dev-plane smoke).
 - [ ] **W6.** The header version is banked on every run. A capped run ends `escalated` with notes (TST-CHD-09). An `eval-paired` A/B of the header is reported (TST-CHD-10).
 - [ ] **W7.** The histogram appears in the weekly post (TST-CHD-11).
 
@@ -329,9 +329,9 @@ Yegge's clerk-welfare principles, mapped to lessons this repo has already paid f
 | TST-CHD-03 | integration | a cloud run with push-disable | the agent runs `git push` | the push fails; the wrapper's `PushBranch` intent succeeds |
 | TST-CHD-04 | unit | the reason-code ADT | a new constructor is added without a route | `ailang check` exhaustiveness fails |
 | TST-CHD-05 | unit | the live `config.cloud.yaml` agents | flags are derived from tiers | they equal today's flags for all 34 agents |
-| TST-CHD-06 | unit (AILANG) | the promotion and demotion functions | evidence just under and just over the threshold, and an H2 | stays, promotes one tier, demotes one tier; never skips |
+| TST-CHD-06 | unit (AILANG) | the promotion and demotion functions | evidence just under and just over the threshold, and an H2 | no proposal, one proposal for exactly one tier up, one automatic demotion; never skips; never moves the row up without an approval |
 | TST-CHD-07 | unit | banked rows fixtured per harm class | the classifier runs | each gets its class; H3 blocks promotion past `propose` |
-| TST-CHD-08 | dev-plane smoke | a candidate model at `shadow` on one intent with N passing shadows | the policy runs | the row moves to `propose`, with an evidence record |
+| TST-CHD-08 | dev-plane smoke | a candidate model at `shadow` on one intent with N passing shadows | the policy runs | one promotion proposal is filed with the evidence; the row moves to `propose` only after approval |
 | TST-CHD-09 | integration | a run that hits `finish_reason=length` | the cap is reached | the reserved turn writes notes; status `escalated/cap_reached` |
 | TST-CHD-10 | eval | header on vs off, same intent and model | `ailang eval-paired` | tokens per success and discordant pairs reported, with a headroom warning honoured |
 | TST-CHD-11 | unit | a week of fixtured reason codes | the weekly post builds | the top 10 with owner lanes; codes stuck for 3 weeks are flagged |
@@ -345,9 +345,9 @@ Yegge's clerk-welfare principles, mapped to lessons this repo has already paid f
 
 ## Non-Goals
 
-- **Human-adjudicated gold sets and judge-vs-human agreement (Yegge's "Evals: Scoring Humans", item 3 of the 2026-11-30 discussion).** Out by Mark's ruling (D7). The experiment is that an AI designs a language it would like to build itself, so this design validates promotion on mechanically observable **outcomes** instead: CI, revert, merge, reopen, eventual classification, and on **AI-vs-AI agreement** (executor shadow, design-quorum). It does not score agents against human scorers. Humans set ceilings and stay the backstop; they do not label.
+- **Human-adjudicated gold sets and judge-vs-human agreement (Yegge's "Evals: Scoring Humans", item 3 of the 2026-11-30 discussion).** Out by Mark's ruling (D7). The experiment is that an AI designs a language it would like to build itself, so this design validates promotion on mechanically observable **outcomes** instead: CI, revert, merge, reopen, eventual classification, and on **AI-vs-AI agreement** (executor shadow, design-quorum). It does not score agents against human scorers. Mark decides promotions on the outcome evidence (D1); no human labels cases.
 - **Turning the fleet into a Counting House.** Design, sprint execution and evaluation stay Wheelhouse work, at `propose` with hand pins until W4 data says otherwise.
-- **Adopting Temporal now** (D2).
+- **Adopting Temporal**, or any general saga engine (D2, Mark 2026-11-30).
 - **PII gateway.** We have no customer PII in the fleet. Secrets scoping is [m-fleet-secrets-scope-per-lane](../m-fleet-secrets-scope-per-lane.md).
 - **Modifying Daneel.** Daneel adopts the row shape in its own repo.
 - **Play time** (Yegge's last welfare principle). Interesting, and measurable later; not needed for the rules above.
@@ -356,7 +356,7 @@ Yegge's clerk-welfare principles, mapped to lessons this repo has already paid f
 
 - **Week 1:**
   - W1 Phase 1: intent record, key and log for coordinator-owned effects.
-  - W2 shim: tier and ceiling, flags derived.
+  - W2 shim: tier per row, flags derived.
 - **Week 2:**
   - W1 Phase 2: PR intents through eligibility, read-back and reason codes.
   - W4: harm class and KPI.
@@ -376,10 +376,12 @@ Yegge's clerk-welfare principles, mapped to lessons this repo has already paid f
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| We rebuild Temporal badly (Yegge's explicit warning) | High | D2 sets revisit triggers. Compensation defaults to record-and-reconcile, the one thing the ledger already does well |
+| We rebuild Temporal badly (Yegge's explicit warning) | High | We don't build a general engine (D2): workflows stay short because every wait becomes a new task, and compensation defaults to record-and-reconcile, which the ledger already does |
 | An eligibility gate at intake turns a transient GitHub error into a refusal | Med | Eligibility failures on a *read* are `outcome_unknown` (retry), never `ineligible_*` (hard no) |
 | Push removal breaks agents that push by design (`AILANG_PUSH_BRANCH`) | Med | `PushDirect` intent kind at `act`; the TST-CHD-05 equivalence test covers every agent before the flip |
-| Mechanical promotion promotes on gameable evidence | High | H3 blocks; ceilings are Mark's; criteria are frozen before evidence; demotion is automatic and immediate |
+| Promotion proposals pile up unread, like the approval queue did (the 16-day lockout, HANDOVER-message-plane-approvals-2026-09-23) | Med | Proposals are few (one per intent per tier) and go in the weekly post, not just the card queue. An unanswered proposal leaves the row where it is, which is the safe default |
+| A shadow told it "will not land" behaves differently, contaminating the A/B | Med | D5: symmetric headers, a before/after on the existing shadow stream, and the line dropped if the shift exceeds noise |
+| Read-only child credential breaks an agent that fetches with write scope | Low | TST-CHD-03 extended: a private-dependency fetch succeeds and a push fails, in the same run |
 | Outcome labels arrive late (an issue closes weeks later), so promotion is slow | Low | Accepted: slow promotion is the safe failure. Shadow evidence accrues meanwhile |
 | A second implementation of a concept (the seam bug class) | High | Each organ in the first table is **moved**, not copied; the old sweep keeps only report mode |
 
@@ -403,6 +405,7 @@ Yegge's clerk-welfare principles, mapped to lessons this repo has already paid f
 | V14 | Backstop sweep defaults to report mode pending measurement | `internal/coordinator/backstop_sweep.go:37` |
 | V15 | Daneel: "earned, not claimed … down is a normal move"; capabilities held at rung 3 without the record | `~/dev/daneel/axioms.md:30`; `~/dev/daneel/roadmap.md:34-35` |
 | V16 | Shadow D3 allows a `model:` override, and the weekly report is posted once per ISO week | `design_docs/planned/v0_55_0/m-ailang-lane-executor-shadow.md` D3; `internal/coordinator/shadow_weekly.go` header |
+| V18 | The child's git credential is `repo` (read **and** write, URL-scoped) by default or `none`; there is no read-only mode; the parent wrapper keeps `GITHUB_TOKEN` and does the push | `internal/config/executor.go:21-41,102-109`; `cmd/ailang/coordinator_cloud_executor.go:418-448` (`childGitCredential`, `envTokenCredentialHelper`) |
 | V17 | The essay's content (tiers, orchestrator organs, welfare list) | Raw text read in full 2026-11-30 |
 
 ## Related Documents
@@ -442,7 +445,6 @@ Yegge's clerk-welfare principles, mapped to lessons this repo has already paid f
 
 ## Future Work
 
-- Temporal or an equivalent engine, when the D2 triggers are met.
 - Write the orchestrator itself in AILANG (`std/agent`, m-agent-orchestration), making the fleet's governance the language's largest dogfood program.
 - An "Atlas" (Yegge): a judge scores **all** historical tasks per intent, for trend and regression spotting. It needs an AI-vs-outcome-validated judge first.
 - Role-level play sessions for intents (Yegge's last welfare principle), as a measured A/B.
