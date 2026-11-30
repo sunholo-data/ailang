@@ -325,6 +325,15 @@ func (tc *CoreTypeChecker) inferLetRec(ctx *InferenceContext, letrec *core.LetRe
 			Right: getType(valueNode),
 			Path:  []string{binding.Name},
 		})
+		// `letrec f: T = v` (and an annotated module-level let in a recursive
+		// group): the annotation constrains the binding, as for a let (#2372).
+		if annot, ok := tc.letTypeAnnots[RecBindingAnnotKey(binding.Value.ID())]; ok && annot != nil {
+			ctx.addConstraint(TypeEq{
+				Left:  getType(valueNode),
+				Right: annot,
+				Path:  []string{fmt.Sprintf("letrec annotation %s at %v", binding.Name, letrec.Span())},
+			})
+		}
 	}
 
 	// CRITICAL: Apply defaulting ONCE for the entire SCC after solving mutual block

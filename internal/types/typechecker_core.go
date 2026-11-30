@@ -430,6 +430,13 @@ func (tc *CoreTypeChecker) SetReturnTypeAnnotations(annots map[uint64]Type) {
 	tc.returnTypeAnnots = annots
 }
 
+// RecBindingAnnotKey is the let-annotation key of a letrec binding whose
+// bound value has node ID valueID (`letrec f: T = v`, #2372). A letrec may
+// bind several names, so its annotations are keyed by value, in a key space
+// (top bit set) disjoint from the core.Let node IDs a let annotation uses: a
+// value that is itself an annotated let keeps its own annotation.
+func RecBindingAnnotKey(valueID uint64) uint64 { return valueID | 1<<63 }
+
 // SetLetTypeAnnotations sets let-binding type annotations from elaboration
 // M-TYPE-LIST-ELEMENT-SOUNDNESS: ensures `let xs: [string] = [42]` is type-checked
 // instead of having its annotation silently dropped during elaboration.

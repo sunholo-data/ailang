@@ -43,8 +43,10 @@ const TC_AMBIGUOUS_TYPE_001 = "TC_AMBIGUOUS_TYPE_001"
 //     declared by a module this module reaches only indirectly, through its
 //     imports (AddClosure); two or more are TC_AMBIGUOUS_TYPE_001;
 //  7. the builtin home table (Json -> std/json, ... DOMEvent -> $builtin);
-//  8. otherwise this module: an undeclared uppercase name stays an opaque type
-//     of the module that writes it (TC_UNBOUND_TYPE_001 for it is #1485).
+//  8. otherwise this module: the opaque type of the module that writes it.
+//     With an installed scope the elaborator reports the name as
+//     TC_UNBOUND_TYPE_001 (#1485), so only a file-derived scope (REPL input)
+//     still uses this step.
 //
 // No step depends on import order, file order or module path: steps 1–2 hold
 // one binding per name, and steps 5–6 each have exactly one candidate or fail
@@ -287,10 +289,42 @@ const TC_UNBOUND_TYPE_003 = "TC_UNBOUND_TYPE_003"
 const TC_TYPE_ALIAS_CYCLE_001 = "TC_TYPE_ALIAS_CYCLE_001"
 
 // TC_UNBOUND_TYPE_001 codes a name in type position that is neither a type
-// variable nor a type in scope. Today it is reported only for a lowercase name
-// applied to type arguments (#2211), which has no type-variable reading; an
-// uppercase undeclared name is still step 8's opaque type (#1485).
+// variable nor a type in scope: an uppercase name no step 1–7 resolves
+// (#1485), or a lowercase name applied to type arguments (#2211), which has
+// no type-variable reading. The elaborator reports it whenever the pipeline
+// installed the module's scope (the CLI and the REPL/WASM registry), so
+// step 8's opaque type is reached only by a scope built without the imports.
 const TC_UNBOUND_TYPE_001 = "TC_UNBOUND_TYPE_001"
+
+// TypeImportSuggester, if set, maps a type name to the std modules that
+// export a type of that name (the CLI wires it to internal/stdlibindex, as
+// ImportSuggester for values). Nil in library use: no import is suggested.
+var TypeImportSuggester func(name string) []string
+
+// UnboundTypeError is TC_UNBOUND_TYPE_001 for an uppercase name that no type
+// declared here, imported, built in or reached through the imports denotes
+// (#1485). suggest, when not empty, is the type the name most likely meant
+// (`Strng` → `String`); otherwise a std module exporting the name gives the
+// import to add, and with neither the fix is to declare or import it.
+func UnboundTypeError(name, suggest string) error {
+	head := fmt.Sprintf("%s: unknown type '%s': no type '%s' is declared in this module, imported, or built in.",
+		TC_UNBOUND_TYPE_001, name, name)
+	if suggest != "" {
+		return fmt.Errorf("%s\n  Suggestion: did you mean the type `%s`?", head, suggest)
+	}
+	if TypeImportSuggester != nil {
+		switch mods := TypeImportSuggester(name); len(mods) {
+		case 0:
+		case 1:
+			return fmt.Errorf("%s\n  Suggestion: add `import %s (%s)`.", head, mods[0], name)
+		default:
+			return fmt.Errorf("%s\n  Suggestion: %s exports a type '%s'; import it by name, e.g. `import %s (%s)`.",
+				head, strings.Join(mods, ", "), name, mods[0], name)
+		}
+	}
+	return fmt.Errorf("%s\n  Suggestion: declare it (type %s = ...), or import it by name from the module that exports it (import <module> (%s)).",
+		head, name, name)
+}
 
 // UnboundLowerTypeError is TC_UNBOUND_TYPE_001 for a lowercase name applied
 // to type arguments (`m[int]`) that names no type constructor in scope.

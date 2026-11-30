@@ -21,11 +21,26 @@ func outsideRepo(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", filepath.Join(dir, "xdg"))
 	t.Setenv("APPDATA", filepath.Join(dir, "appdata"))
 	stdlibroot.Configure(stdlibroot.Options{})
-	once, idx = sync.Once{}, nil
+	once, idx, typeIdx = sync.Once{}, nil, nil
 	t.Cleanup(func() {
 		stdlibroot.Configure(stdlibroot.Options{})
-		once, idx = sync.Once{}, nil
+		once, idx, typeIdx = sync.Once{}, nil, nil
 	})
+}
+
+// TestTypeModules (#1485): exported TYPES are indexed apart from functions,
+// so TC_UNBOUND_TYPE_001 can suggest the import of a std type.
+func TestTypeModules(t *testing.T) {
+	outsideRepo(t)
+	if got := TypeModules("AIError"); !contains(got, "std/ai") {
+		t.Errorf("TypeModules(\"AIError\") = %v, expected to include std/ai", got)
+	}
+	if got := TypeModules("nth"); len(got) != 0 {
+		t.Errorf("a function is not a type: TypeModules(\"nth\") = %v", got)
+	}
+	if got := Modules("AIError"); len(got) != 0 {
+		t.Errorf("a type is not a function: Modules(\"AIError\") = %v", got)
+	}
 }
 
 // TestModules (M-AGENT-ERGONOMICS) — the index resolves a stdlib symbol back to its exporting

@@ -302,6 +302,12 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 	if returnAnnots := elaborator.GetReturnTypeAnnotations(); len(returnAnnots) > 0 {
 		typeChecker.SetReturnTypeAnnotations(returnAnnots)
 	}
+	// M-TYPE-LIST-ELEMENT-SOUNDNESS: let annotations constrain inference here
+	// as on the CLI path (pipeline_module_compile.go); without them a module
+	// the CLI rejects for `let xs: [string] = [42]` loaded in the registry.
+	if letAnnots := elaborator.GetLetTypeAnnotations(); len(letAnnots) > 0 {
+		typeChecker.SetLetTypeAnnotations(letAnnots)
+	}
 
 	// CRITICAL: Add exported function types from previously loaded modules
 	// Without this, function imports like "import std/list (map)" fail because
