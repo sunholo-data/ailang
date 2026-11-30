@@ -220,6 +220,20 @@ requires { let h = g in h(x) > 0 }
   x
 }
 `,
+		"annotated_let_alias": `module parity_contract_rowvar
+export pure func f[e](g: (int) -> int ! {e}, x: int) -> int
+requires { let h: (int) -> int = g in h(x) > 0 }
+{
+  x
+}
+`,
+		"letrec_alias": `module parity_contract_rowvar
+export pure func f[e](g: (int) -> int ! {e}, x: int) -> int
+requires { letrec h = g in h(x) > 0 }
+{
+  x
+}
+`,
 	}
 	for name, code := range cases {
 		t.Run(name, func(t *testing.T) {

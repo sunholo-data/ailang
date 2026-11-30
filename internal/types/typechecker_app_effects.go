@@ -35,6 +35,7 @@ type ApplicationEffects struct {
 	CallTailOwned     bool
 	owned             map[string]bool
 	implicitOwned     map[string]bool
+	inClause          bool // published inside InferClause (#2297): resolveOwnedTypes keeps written rows
 	finalized         bool
 	ownedTypes        []Type
 	closingRows       Substitution
@@ -206,6 +207,7 @@ func (tc *CoreTypeChecker) publishApplicationWithCallee(id uint64, mask []bool, 
 	tc.publishApplication(id, mask, row, owned)
 	record := tc.applicationEffects[id]
 	record.implicitOwned = implicitOwned
+	record.inClause = tc.inClause()
 	for e := ctx.env; e != nil && e != ctx.baseEnv; e = e.parent {
 		for _, binding := range e.bindings {
 			if typ, ok := binding.(Type); ok {
@@ -338,10 +340,11 @@ func (record *ApplicationEffects) resolveOwnedTypes(sub Substitution) {
 	// explicit when an inferred binder resolves to it too — `letrec h = g`
 	// binds h at an inference variable that becomes g's type. Marking e
 	// implicit there dropped it from h's calls as if h were an unannotated
-	// callback parameter whose caller pays.
+	// callback parameter whose caller pays. Clause applications only: bodies
+	// keep the 1.0 rule exactly (#2521 is the body change, for 1.1).
 	written := make(map[string]bool)
 	for _, typ := range record.ownedTypes {
-		if _, inferred := typ.(*TVar2); inferred {
+		if _, inferred := typ.(*TVar2); inferred || !record.inClause {
 			continue
 		}
 		for _, fn := range dataArrowsWith(ApplySubstitution(sub, typ), nil, nil) {

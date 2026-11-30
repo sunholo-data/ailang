@@ -156,7 +156,15 @@ func (tc *CoreTypeChecker) closeDeclaredEffectRowForBinding(nodeID uint64, typ T
 // local alias (`let g: (A) -> B = f`) loses nothing, and keeping it would
 // surface as an unresolved tail of the enclosing function. What is left are
 // the rows an annotated binder writes (`! {e}`), which no binding may close.
+//
+// Clause inference only (#2297, InferClause): bodies keep the 1.0 behaviour
+// exactly, so outside a clause this is empty and the #1091 rule closes as
+// before. Extending it to bodies is #2521 (1.1): measured, it rejected valid
+// effect-polymorphic bodies with an annotated alias (`let h: (int) -> int = g`).
 func (tc *CoreTypeChecker) writtenRowsAbove(env, base *TypeEnv) map[string]bool {
+	if !tc.inClause() {
+		return nil
+	}
 	owned := env.effectRowsAbove(base)
 	if len(owned) == 0 {
 		return owned

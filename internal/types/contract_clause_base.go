@@ -27,6 +27,10 @@ func (tc *CoreTypeChecker) baseFor(expr core.CoreExpr, env *TypeEnv) *TypeEnv {
 	return env
 }
 
+// inClause reports an inference inside InferClause: the clause-only effect
+// row rules (writtenRowsAbove, ApplicationEffects.inClause) apply.
+func (tc *CoreTypeChecker) inClause() bool { return tc.clauseBase.root != nil }
+
 // InferClause is InferPredicateRigid for a contract clause whose env binds
 // the function's parameters (and `result`) above base, the module
 // environment: the parameters' type and effect row variables belong to the

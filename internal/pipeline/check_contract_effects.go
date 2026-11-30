@@ -61,7 +61,8 @@ func CheckContractEffects(surface *ast.File, prog *core.Program, tc *types.CoreT
 				return fmt.Errorf("%s clause of %s at %s: %w", contract.Kind, funcName, contract.Location, *collector.invariant)
 			}
 			if !types.SubsumeEffectRows(required, nil) {
-				return contractEffectError(funcName, contract, required, effectfulSite(collector, contract.Expr))
+				shown := writtenRow(renameInternalTail(required, writtenRowVarsRead(surface, funcName, contract.Expr)))
+				return contractEffectError(funcName, contract, shown, effectfulSite(collector, contract.Expr))
 			}
 		}
 	}
@@ -153,7 +154,7 @@ func contractEffectError(funcName string, c *core.Contract, required *types.Row,
 	if app, ok := site.(*core.App); ok && app.Func != nil && app.Func.Span().Line > 0 {
 		pos = app.Func.Span() // the callee's name, not the call's parenthesis
 	}
-	effects := types.FormatEffectRow(writtenRow(required))
+	effects := types.FormatEffectRow(required)
 	return ailerrors.WrapReport(&ailerrors.Report{
 		Schema: "ailang.error/v1",
 		Code:   CodeContractEffect,

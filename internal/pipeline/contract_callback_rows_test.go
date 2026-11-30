@@ -24,6 +24,13 @@ export pure func f[e](g: (int) -> ((int) -> int ! {e}), x: int) -> int
 requires { g(x)(1) > 0 }
 { x }
 `,
+		// The annotation's row meets g's `e` and both become a fresh ρu: the
+		// message still names e (contract_row_names.go).
+		"annotated_let_alias": `module m
+export pure func f[e](g: (int) -> int ! {e}, x: int) -> int
+requires { let h: (int) -> int = g in h(x) > 0 }
+{ x }
+`,
 		"returned_arrow_let": `module m
 export pure func f[e](g: (int) -> ((int) -> int ! {e}), x: int) -> int
 requires { let k = g(x) in k(1) > 0 }
@@ -265,33 +272,40 @@ requires { match o { Some(g) => g(x) > 0, None => true } }
 	}
 }
 
-// The same two inference rules hold in bodies (#2297 round 3, #2521): a row
-// free in the environment is not a binding's to default, and a written row
-// stays written when a letrec binder resolves to it. So a `pure` body that
-// calls an `! {e}` callback through a let, a letrec or a returned arrow is
-// rejected exactly as the direct call `g(x)` already was; declaring `! {e}`
-// accepts all of them.
-func TestExplicitRowCallbacksThroughBindersInBodies(t *testing.T) {
-	shapes := map[string]string{
-		"direct":         "g(x)",
-		"let_alias":      "let h = g in h(x)",
-		"letrec_alias":   "letrec h = g in h(x)",
-		"returned_arrow": "k(x)(1)",
+// The clause-only inference rules (#2297 round 4) leave bodies as they were:
+// these effect-polymorphic bodies declare `! {e}` and are valid, and the
+// rules applied to bodies rejected them ("Unresolved effect tail: ρu1",
+// "distinct unresolved effect tails"). Extending the rules to bodies is
+// #2521, for 1.1.
+func TestEffectPolymorphicBodiesAreUnchanged(t *testing.T) {
+	valid := map[string]string{
+		"annotated_alias":             "export func f[e](g: (int) -> int ! {e}, x: int) -> int ! {e} { let h: (int) -> int = g; h(x) }",
+		"annotated_lambda_alias":      "export func f[e](g: (int) -> int ! {e}, x: int) -> int ! {e} { let h: (int) -> int = \\y. g(y); h(x) }",
+		"returned_closure_over_alias": "export func mk[e](g: (int) -> int ! {e}) -> (int) -> int ! {e} { let h = g; \\x. h(x) + 1 }",
+		"let_alias":                   "export func f[e](g: (int) -> int ! {e}, x: int) -> int ! {e} { let h = g; h(x) }",
+		"letrec_alias":                "export func f[e](g: (int) -> int ! {e}, x: int) -> int ! {e} { letrec h = g in h(x) }",
 	}
-	for name, body := range shapes {
+	for name, decl := range valid {
 		t.Run(name, func(t *testing.T) {
-			param := "g: (int) -> int ! {e}"
-			if name == "returned_arrow" {
-				param = "k: (int) -> ((int) -> int ! {e})"
+			if err := checkBodySource(t, "m", "module m\n"+decl+"\n"); err != nil {
+				t.Fatalf("a valid effect-polymorphic body must check: %v", err)
 			}
-			pure := fmt.Sprintf("module m\nexport pure func f[e](%s, x: int) -> int { %s }\n", param, body)
-			err := checkBodySource(t, "m", pure)
-			if err == nil || !strings.Contains(err.Error(), "Unresolved effect tail: e") {
-				t.Fatalf("a pure body calling an ! {e} callback must be rejected, got %v", err)
-			}
-			declared := fmt.Sprintf("module m\nexport func f[e](%s, x: int) -> int ! {e} { %s }\n", param, body)
-			if err := checkBodySource(t, "m", declared); err != nil {
-				t.Fatalf("a body declaring ! {e} must check: %v", err)
+		})
+	}
+	// PINNED 1.0 behaviour, not a desired one (#2521, open for 1.1): a pure
+	// body may still call an `! {e}` callback through a let or letrec alias.
+	// The 1.1 fix flips these to rejections — update this test with it.
+	pinned := map[string]string{
+		"pure_let_alias":    "export pure func f[e](g: (int) -> int ! {e}, x: int) -> int { let h = g; h(x) }",
+		"pure_letrec_alias": "export pure func f[e](g: (int) -> int ! {e}, x: int) -> int { letrec h = g in h(x) }",
+		// h's row also occurs in its parameter, so #1091 leaves it open and
+		// only the letrec ownership rule decides (the clause-only rule).
+		"pure_letrec_alias_shared_row": "export pure func f[e](g: ((int) -> int ! {e}) -> int ! {e}, k: (int) -> int ! {e}) -> int { letrec h = g in h(k) }",
+	}
+	for name, decl := range pinned {
+		t.Run(name, func(t *testing.T) {
+			if err := checkBodySource(t, "m", "module m\n"+decl+"\n"); err != nil {
+				t.Fatalf("bodies keep their 1.0 behaviour until #2521: %v", err)
 			}
 		})
 	}
