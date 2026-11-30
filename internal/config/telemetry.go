@@ -104,7 +104,9 @@ func SpanFilterAllow() string { return get(EnvSpanFilterAllow) }
 
 // OTelSDKDisabled reports OTEL_SDK_DISABLED=true (case-insensitive), the
 // OpenTelemetry-standard kill switch for every signal.
-func OTelSDKDisabled() bool { return strings.EqualFold(strings.TrimSpace(get(EnvOTelSDKDisabled)), "true") }
+func OTelSDKDisabled() bool {
+	return strings.EqualFold(strings.TrimSpace(get(EnvOTelSDKDisabled)), "true")
+}
 
 // TraceExportDisabled reports whether the environment turns trace export off:
 // OTEL_SDK_DISABLED=true, or OTEL_TRACES_EXPORTER=none. It wins over every

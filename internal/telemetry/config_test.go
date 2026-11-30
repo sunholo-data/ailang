@@ -45,7 +45,7 @@ func TestGoogleCloudProject_OnlyTelemetryVarEnablesExport(t *testing.T) {
 
 func TestTraceOffSwitchesWin(t *testing.T) {
 	cases := []struct {
-		name, sdkDisabled, tracesExporter string
+		name, sdkDisabled, tracesExporter   string
 		wantCloud, wantOTLP, wantOTLPTraces bool
 	}{
 		{"nothing set", "", "", true, true, true},
