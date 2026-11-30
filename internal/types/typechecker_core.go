@@ -73,7 +73,7 @@ type CoreTypeChecker struct {
 	inferFreshCounter   int                               // M-TVAR-COLLISION-FIX: Persistent counter for InferenceContext freshCounter (prevents TVar name collisions across InferWithConstraints calls)
 	effectAnnots        map[uint64][]string               // Effect annotations from elaboration (NodeID → effects)
 	effectAnnotsFull    map[uint64][]ast.EffectAnnotation // M-CAPABILITY-BUDGETS: Full effect annotations with budgets
-	contractExtras      map[uint64]*Row                   // ContractExtras, fixed when the node's declaration is solved (#2525)
+	contractRefs        contractRefState                  // ContractExtras of references, fixed when their declaration is solved (#2525)
 	// declaredLambdaEffects records the ORIGINAL source-declared effect row of
 	// each explicitly-annotated lambda (keyed by lambda NodeID), captured before
 	// inference overwrites the CoreTI effect row with resolved effects. Read by

@@ -1,6 +1,10 @@
 package types
 
-import "sort"
+import (
+	"sort"
+
+	"github.com/sunholo-data/ailang/internal/ast"
+)
 
 // One rule for an explicit concrete callback contract (#2295, #2525):
 //
@@ -39,47 +43,75 @@ func ContractLabelsOf(row *Row) []string {
 	return labels
 }
 
-// ContractExtras is what referencing the value typed at node id costs: for
-// each concrete-contract arrow in a data position of its parameters (#1718's
+// contractRefState tracks the references (Var, VarGlobal) inferred since the
+// last declaration was solved, and the extras fixed for each.
+type contractRefState struct {
+	pending []uint64
+	extras  map[uint64]*Row
+	errs    map[uint64]error // a scan that ran out of work: reported by the validator
+}
+
+// ContractExtras is what the reference at node id costs: for each
+// concrete-contract arrow in a data position of its type's parameters (#1718's
 // positions: the parameter itself, list, tuple, record, Option, alias), the
 // labels its row carries beyond the contract it was written with. nil when
-// there are none. It is fixed when the node's declaration is solved
-// (fixContractExtras), so the extras are concrete labels.
-func (tc *CoreTypeChecker) ContractExtras(id uint64) *Row {
-	if extras, done := tc.contractExtras[id]; done {
-		return cloneApplicationRow(extras)
+// there are none. It is fixed when the reference's declaration is solved
+// (fixContractExtras), so the extras are concrete labels; a reference inferred
+// on a path that never solves a declaration is computed here, on its type.
+func (tc *CoreTypeChecker) ContractExtras(id uint64) (extras *Row, err error) {
+	if err := tc.contractRefs.errs[id]; err != nil {
+		return nil, err
+	}
+	if fixed, done := tc.contractRefs.extras[id]; done {
+		return cloneApplicationRow(fixed), nil
 	}
 	typ, ok := tc.CoreTI.Get(id)
 	if !ok {
-		return nil
+		return nil, nil
 	}
-	return tc.contractExtrasOf(typ, nil)
+	return tc.scanContractExtras(typ, nil, newUnifyWork(ast.Pos{}, nil))
 }
 
-// fixContractExtras computes ContractExtras for every node typed since the
-// last declaration was solved. An alias body is expanded afresh from its
-// definition, so the tail of a contract inside one (`type Ports = { run:
-// (int -> int ! {IO}, int) -> … }`) is only resolved by the declaration's
-// own substitution, sub.
+// scanContractExtras runs contractExtrasOf on its own work budget: a
+// reference to a function whose parameter is an exponentially expanding alias
+// is a failure of THIS scan, reported where the reference is validated, and
+// never pre-empts the diagnostic the declaration itself would get.
+func (tc *CoreTypeChecker) scanContractExtras(typ Type, sub Substitution, work *unifyWork) (extras *Row, err error) {
+	defer recoverLatentDataDepth(&err)
+	return tc.contractExtrasOf(typ, sub, work), nil
+}
+
+// fixContractExtras computes ContractExtras for the references of the
+// declaration just solved, under its substitution and its work budget. An
+// alias body is expanded afresh from its definition, so the tail of a
+// contract inside one (`type Ports = { run: (int -> int ! {IO}, int) -> … }`)
+// is only resolved by the declaration's own substitution, sub.
 func (tc *CoreTypeChecker) fixContractExtras(sub Substitution) {
-	if tc.contractExtras == nil {
-		tc.contractExtras = make(map[uint64]*Row)
+	if tc.contractRefs.extras == nil {
+		tc.contractRefs.extras = make(map[uint64]*Row)
+		tc.contractRefs.errs = make(map[uint64]error)
 	}
-	for id, typ := range tc.CoreTI {
-		if _, done := tc.contractExtras[id]; !done {
-			tc.contractExtras[id] = tc.contractExtrasOf(typ, sub)
+	work := newUnifyWork(ast.Pos{}, func() int { return len(tc.declNodes) })
+	for _, id := range tc.contractRefs.pending {
+		if typ, ok := tc.CoreTI.Get(id); ok {
+			extras, err := tc.scanContractExtras(typ, sub, work)
+			tc.contractRefs.extras[id] = extras
+			if err != nil {
+				tc.contractRefs.errs[id] = err
+			}
 		}
 	}
+	tc.contractRefs.pending = tc.contractRefs.pending[:0]
 }
 
-func (tc *CoreTypeChecker) contractExtrasOf(typ Type, sub Substitution) *Row {
+func (tc *CoreTypeChecker) contractExtrasOf(typ Type, sub Substitution, work *unifyWork) *Row {
 	fn, ok := tc.effectAliasHead(typ).(*TFunc2)
 	if !ok {
 		return nil
 	}
 	var extras *Row
 	for _, param := range fn.Params {
-		for _, arrow := range tc.dataArrows(param) {
+		for _, arrow := range dataArrowsWith(param, tc.effectAliasHead, work) {
 			if !arrow.ConcreteEffectContract || arrow.EffectRow == nil {
 				continue
 			}

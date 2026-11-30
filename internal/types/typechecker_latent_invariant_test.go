@@ -109,7 +109,7 @@ func assertEraseWithinCharge(t *testing.T, tc *CoreTypeChecker, name string, par
 		callee := &TFunc2{Params: []Type{param}, EffectRow: EmptyEffectRow(), Return: TInt}
 		// The declaration's substitution reaches an alias body only through
 		// fixContractExtras (contractExtrasOf with sub).
-		if extras := tc.contractExtrasOf(callee.Substitute(bound), Substitution(bound)); extras != nil && extras.Labels["Env"] != nil {
+		if extras := tc.contractExtrasOf(callee.Substitute(bound), Substitution(bound), nil); extras != nil && extras.Labels["Env"] != nil {
 			charged[tail] = true
 		}
 	}

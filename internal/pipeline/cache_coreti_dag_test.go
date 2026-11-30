@@ -87,7 +87,7 @@ func coreTIVariantSamples() map[string]types.Type {
 		"TRecordOpen": &types.TRecordOpen{Fields: map[string]types.Type{"x": types.TInt}, Row: &types.TVar{Name: "r"}},
 		"TRecord2":    &types.TRecord2{Row: recRow},
 		"TApp":        &types.TApp{Constructor: &types.TCon{Name: "Option", Module: "std/option"}, Args: []types.Type{types.TInt}},
-		"TFunc2":      &types.TFunc2{ImplicitEffectContract: true, ConcreteEffectContract: true, Params: []types.Type{types.TInt, types.TString}, Return: types.TBool, EffectRow: effRow},
+		"TFunc2":      &types.TFunc2{ImplicitEffectContract: true, ConcreteEffectContract: true, ContractLabels: []string{"FS", "IO"}, Params: []types.Type{types.TInt, types.TString}, Return: types.TBool, EffectRow: effRow},
 		"TLabelled":   &types.TLabelled{Inner: types.TInt, L: types.LabelBottom()},
 		"Row":         effRow,
 	}
@@ -147,7 +147,7 @@ func TestCoreTIDAG_FieldCountsPinned(t *testing.T) {
 		"TCon": 2, "TVar": 1, "TVar2": 2, "RowVar": 2, "TList": 1, "TArray": 1, "TMap": 2, "TTuple": 1,
 		// TRecord's 5th field is groundMemo, a per-node cache (#1787) that is
 		// deliberately not encoded: a decoded record recomputes it on demand.
-		"TRecord": 5, "TRecordOpen": 2, "TRecord2": 1, "TApp": 2, "TFunc2": 5, "TLabelled": 2, "Row": 7,
+		"TRecord": 5, "TRecordOpen": 2, "TRecord2": 1, "TApp": 2, "TFunc2": 6, "TLabelled": 2, "Row": 7,
 	}
 	for name, ty := range coreTIVariantSamples() {
 		if got := reflect.TypeOf(ty).Elem().NumField(); got != want[name] {
