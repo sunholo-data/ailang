@@ -82,7 +82,7 @@ i=0; while ! grep -q 'building' "$W/killed.log" 2>/dev/null && [ $i -lt 100 ]; d
 ck "killed-gate arm reached the build" "$(grep -c 'building' "$W/killed.log")" 1
 kill -TERM -- "-$kpid" 2>/dev/null; wait "$kpid" 2>/dev/null
 ck "killed gate leaves no worktree" "$(git worktree list | wc -l | tr -d ' ')" 1
-ck "killed gate leaves no temp dir" "$(ls "$W/tmp" | grep -c ailang-prepush)" 0
+ck "killed gate leaves no temp dir" "$(find "$W/tmp" -maxdepth 1 -name 'ailang-prepush*' | wc -l | tr -d ' ')" 0
 
 echo "pre-push: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
