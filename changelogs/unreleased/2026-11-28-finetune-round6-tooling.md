@@ -22,3 +22,19 @@ builder now drops any record whose path names a held-out task.
 - `tools/finetune/train2.py` limits the global gradient norm before each optimizer update when
   `FT_GRAD_CLIP` is set (unset = unchanged). mlx-lm's trainer has no clipping; round 6 run f1
   jumped from a loss of 0.8 to 8.5 within 20 iterations.
+
+### Added — agent episodes that end on a real output comparison (f3 training set)
+
+`tools/finetune/synth_compare.py` builds lean-pi agent episodes for the round 6 f3 set (f2 unchanged plus
+the episodes). Run e closed every finished agent run with one of two fixed sentences from `thoughts.py`
+and in 6 of 9 the output did not match; run c, trained without tool calls, never called a tool. The new
+episodes use the eval's exact request shape (pi's lean developer text and four tools, the compact prompt
+plus the agent-mode delivery block, the harness's default task template). Every tool result comes from
+running the step with the pinned toolchain and every episode is replayed from an empty workspace before
+it is kept. Many episodes first print the wrong output from a program that compiles (a verified mutant of
+a passing program, written without loss), then name the differing line, fix it with `edit` and re-run.
+Following D-FT-4 (small prompt, exact names looked up at run time), every episode whose program imports a
+standard-library module (beyond the std/io print functions) runs `ailang docs std/<module>` before the
+first write and picks its functions from that output, and about a fifth repair a compile error from an
+invented library name or swapped arguments by running `ailang docs` again rather than guessing. Closing
+thoughts are generated from the compared lines; neither fixed sentence appears. Tests in `test_round6.py`.

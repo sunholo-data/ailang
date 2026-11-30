@@ -491,5 +491,274 @@ class WrittenReference(unittest.TestCase):
         self.assertEqual(rep["no_entry"], ["std/string.trimEnd"])
 
 
+FAKE_AILANG = r"""#!/bin/bash
+# A stand-in toolchain for synth_compare tests: `run` prints every println("...") literal of the
+# solution; `check`/`run` fail on a dropped import, an invented name or swapped arguments; `docs`
+# prints three signatures.
+f=benchmark/solution.ail
+case "$1" in
+  docs) printf '# std/list\n\n## Exports\n\n  foldl[a, b]((b, a) -> b, b, list[a]) -> b\n\n  map[a, b]((a) -> b, list[a]) -> list[b]\n\n  take[a](list[a], int) -> list[a]\n' ;;
+  check|run)
+    echo "Warning: stdlib version mismatch: expected dev, found v0 at /std" >&2
+    if grep -q '^import std/list (map, take)$' "$f"; then
+      echo "Error: undefined variable: foldl at $f:7:11 — add \`import std/list (foldl)\`"; exit 1
+    fi
+    if grep -qE '\b(fold|reduce|getFoldl|foldlOf)\b' "$f"; then
+      echo "Error: IMP010: std/list does not export $(grep -oE '\b(fold|reduce|getFoldl|foldlOf)\b' "$f" | head -1)"; exit 1
+    fi
+    if grep -q 'take(2, xs)' "$f"; then
+      echo "Error: type error: type unification failed in function application of take at $f:8:12"; exit 1
+    fi
+    if [ "$1" = check ]; then echo "No errors found!"; exit 0; fi
+    sed -n 's/^ *println("\(.*\)")$/\1/p' "$f" ;;
+esac
+"""
+FAKE_PROGRAM = """module benchmark/solution
+
+import std/list (foldl, map, take)
+
+export func main() -> () ! {IO} {
+  let xs = map(\\x. x * 2, [1, 2, 3])
+  let s = foldl(\\a x. a + x, 0, xs)
+  let ys = take(xs, 2)
+  println("total: 12")
+  println("count = 3")
+  println("Done")
+}
+"""
+FAKE_TASK = {"id": "fake_task", "caps": ["IO"], "expected": "total: 12\ncount = 3\nDone\n",
+             "task_prompt": "You are solving an AILANG benchmark.\n\n**IMPORTANT: Write your complete solution to: "
+                            "/W/fake_ws/benchmark/solution.ail**\n\nExpected output:\ntotal: 12\ncount = 3\nDone\n"}
+
+
+class SynthCompare(unittest.TestCase):
+    """synth_compare.py: f3's agent episodes end on a real comparison (pilot-5 log, 2026-11-29)."""
+
+    @classmethod
+    def setUpClass(cls):
+        import synth_compare
+        cls.sc = synth_compare
+
+    def test_agent_prefix_is_prompt_delivery_blank_line(self):
+        p = self.sc.agent_prefix("CARD\n")
+        self.assertTrue(p.startswith("CARD\n\n\n---\n\n## Output delivery (AGENT MODE)\n"))
+        self.assertTrue(p.endswith("runs correctly.\n\n"))
+        with self.assertRaises(ValueError):
+            self.sc.agent_prefix("{{VERSION}}")
+
+    def test_pi_bash_result(self):
+        self.assertEqual(self.sc.pi_bash_result("out\n", 0), "out\n")
+        self.assertEqual(self.sc.pi_bash_result("err\n", 1), "err\n\n\nCommand exited with code 1")
+
+    def test_compare(self):
+        c = self.sc.compare("a\nb\n", "a\nb")
+        self.assertTrue(c["match"])
+        c = self.sc.compare("a\nX\nc\n", "a\nb\nc\n")
+        self.assertEqual((c["match"], c["first"], c["ndiff"]), (False, 1, 1))
+        c = self.sc.compare("a\n", "a\nb\nc\n")
+        self.assertEqual((c["first"], c["n_got"], c["n_exp"], c["ndiff"]), (1, 1, 3, 2))
+
+    def test_char_classes(self):
+        cls = self.sc.char_classes('  println("n=${show(x + 1)}") -- 2')
+        self.assertEqual(cls[-1], "x")
+        self.assertIn("i", cls)
+        self.assertIsNone(self.sc.char_classes('  println("open'))
+        self.assertIsNone(self.sc.char_classes('  f("${g("x")}")'))
+
+    def test_mutants_touch_one_code_line_only(self):
+        code = ('module benchmark/solution\nimport std/list (map)\n-- 5 comment\n'
+                'func f(x: int) -> bool = x <= 10 && true\n'
+                'export func main() -> () ! {IO} { println("Total: ${show(f(3))}") }\n')
+        ms = self.sc.mutants(code)
+        kinds = {m[0] for m in ms}
+        self.assertTrue({"int", "cmp", "bool", "logic", "str"} <= kinds)
+        for kind, ln, old, new, a, b in ms:
+            self.assertNotIn(ln, (1, 2, 3))  # module, import and comment lines are never touched
+            self.assertNotEqual(old, new)
+            self.assertEqual(code.split("\n")[ln - 1], old)
+        # the only number on line 5 is the code inside the interpolation, f(3)
+        self.assertEqual({(m[4], m[5]) for m in ms if m[0] == "int" and m[1] == 5}, {("3", "4"), ("3", "2")})
+        self.assertEqual({(m[4], m[5]) for m in ms if m[0] == "int" and m[1] == 4}, {("10", "11"), ("10", "9")})
+        self.assertIn(("str", 5, "Total: ", "total: "), {(m[0], m[1], m[4], m[5]) for m in ms})
+
+    def test_import_drops(self):
+        d = self.sc.import_drops(FAKE_PROGRAM)
+        self.assertEqual({x[4] for x in d}, {"foldl", "map", "take"})
+        self.assertIn((3, "import std/list (foldl, map, take)", "import std/list (map, take)", "std/list", "foldl"), d)
+
+    def test_unique_edit_widens_until_unique(self):
+        cur = "a\n  }\nb\n  }\n"
+        old, new = self.sc.unique_edit(cur, 2, "  )")
+        self.assertEqual(cur.count(old), 1)
+        self.assertEqual(cur.replace(old, new), "a\n  )\nb\n  }\n")
+
+    def test_fmt_only_uses_templates_with_given_fields(self):
+        rnd = random.Random(1)
+        for _ in range(50):
+            t = self.sc.fmt(rnd, self.sc.FIXED_END, at="line 2", e="`x`", g="`y`", n=2, nl="2 lines", first="`a`", last="`x`")
+            self.assertNotIn("{", t)
+            self.assertFalse(t.startswith("line"))
+
+    def test_closing_thoughts_vary_and_never_use_the_done_lines(self):
+        rnd = random.Random(3)
+        ends = collections.Counter()
+        for i in range(400):
+            n = 1 + i % 9
+            exp = "\n".join(f"row {i}-{k}" for k in range(n)) + "\n"
+            t = self.sc.end_text(rnd, self.sc.compare(exp, exp), True)
+            for bad in self.sc.BANNED:
+                self.assertNotIn(bad, t)
+            self.assertFalse(self.sc.closing_sentence(t).startswith(("The `Warning", "(The stdlib", "Ignoring the", "The warning")))
+            ends[self.sc.closing_sentence(t)] += 1
+        self.assertLessEqual(ends.most_common(1)[0][1] / 400, 0.05)
+        pools = [self.sc.CLEAN_END, self.sc.FIXED_END, self.sc.REPLY, self.sc.REPLY_FIX, self.sc.OBS_SAME, self.sc.CAUSE]
+        for pool in pools:
+            self.assertGreaterEqual(len(pool), 4)
+            for t in pool:
+                for bad in self.sc.BANNED:
+                    self.assertNotIn(bad, t)
+
+    def test_mismatch_text_names_the_line(self):
+        rnd = random.Random(0)
+        t = self.sc.mismatch_text(rnd, self.sc.compare("a\nB\nc\n", "a\nb\nc\n"))
+        self.assertIn("line 2", t.lower())
+        self.assertIn("`b`", t)
+        self.assertIn("`B`", t)
+        t = self.sc.mismatch_text(rnd, self.sc.compare("a\n", "a\nb\n"))
+        self.assertIn("`b`", t)
+
+    def _toolchain(self, td):
+        exe = os.path.join(td, "fake-ailang")
+        with open(exe, "w") as f:
+            f.write(FAKE_AILANG)
+        os.chmod(exe, 0o755)
+        return self.sc.Toolchain(exe, td)
+
+    def test_wrong_output_episode_is_real_and_replays(self):
+        td = tempfile.TemporaryDirectory()
+        tc = self._toolchain(td.name)
+        try:
+            rnd = random.Random(5)
+            ms = self.sc.find_wrong(tc, FAKE_PROGRAM, "IO", FAKE_TASK["expected"], rnd, 40)
+            self.assertTrue(ms)
+            self.assertTrue(all(m[0] == "str" for m in ms))  # only the printed strings change the output
+            ep = self.sc.build_episode(tc, rnd, FAKE_TASK, FAKE_PROGRAM, ("wrong", ms[:1]), "/W/fake_ws", False, True)
+            names = [s["call"]["name"] for s in ep["steps"]]
+            self.assertEqual(names, ["read", "bash", "write", "bash", "edit", "bash"])
+            self.assertTrue(ep["steps"][2].get("no_loss"))  # the wrong program is context, never a target
+            first_run, last_run = ep["steps"][3]["result"], ep["steps"][5]["result"]
+            self.assertTrue(first_run.startswith("Warning: stdlib version mismatch"))
+            self.assertNotEqual(first_run.split("\n", 1)[1], FAKE_TASK["expected"])
+            self.assertEqual(last_run.split("\n", 1)[1], FAKE_TASK["expected"])
+            self.assertEqual(ep["meta"]["wrong_runs"], 1)
+            self.assertTrue(ep["meta"]["docs"])
+            self.assertIn("foldl[a, b]", ep["steps"][2]["thought"])  # the docs signature, quoted
+            for bad in self.sc.BANNED:
+                self.assertNotIn(bad, json.dumps(ep))
+            self.assertTrue(self.sc.replay(ep, tc))
+            ep["steps"][3]["result"] = ep["steps"][5]["result"]  # a claimed output that never ran
+            self.assertFalse(self.sc.replay(ep, tc))
+        finally:
+            tc.close()
+            td.cleanup()
+
+    def test_import_episode_follows_the_real_error(self):
+        td = tempfile.TemporaryDirectory()
+        tc = self._toolchain(td.name)
+        try:
+            rnd = random.Random(2)
+            d = [x for x in self.sc.import_drops(FAKE_PROGRAM) if x[4] == "foldl"][0]
+            ep = self.sc.build_episode(tc, rnd, FAKE_TASK, FAKE_PROGRAM, ("import", d), "/W/fake_ws", False, False)
+            self.assertEqual(ep["kind"], "import")
+            err_step = next(s for s in ep["steps"] if "Command exited with code 1" in s["result"])
+            self.assertIn("undefined variable: foldl", err_step["result"])
+            edit = next(s for s in ep["steps"] if s["call"]["name"] == "edit")
+            self.assertEqual(edit["call"]["args"]["edits"][0]["newText"], "import std/list (foldl, map, take)")
+            self.assertTrue(self.sc.replay(ep, tc))
+        finally:
+            tc.close()
+            td.cleanup()
+
+    def test_docs_modules_and_signatures(self):
+        code = ("module m\nimport std/io (println)\nimport std/io (readLine, println)\nimport std/string (split, length as slen)\n"
+                "import std/map as M\nfunc f() = M.insert(M.empty(), 1, 2)\n")
+        self.assertEqual(self.sc.docs_modules(code),
+                         [("std/io", ["readLine", "println"]), ("std/string", ["split", "length"]), ("std/map", ["insert", "empty"])])
+        self.assertEqual(self.sc.docs_modules("module m\nimport std/io (println, print)\n"), [])  # print only: no lookup
+        self.assertEqual(self.sc.sig_params("nth[a](list[a], int) -> Option[a]"), ["list[a]", "int"])
+        self.assertEqual(self.sc.sig_params("foldl[a, b]((b, a) -> b, b, list[a]) -> b"), ["(b, a) -> b", "b", "list[a]"])
+
+    def test_multi_edit(self):
+        cur = "import x (fold)\na\n  fold(1)\nb\n  }\n  }\n"
+        tgt = "import x (foldl)\na\n  foldl(1)\nb\n  }\n  }\n"
+        eds = self.sc.multi_edit(cur, tgt)
+        self.assertEqual(len(eds), 2)
+        new = cur
+        for e in eds:
+            self.assertEqual(cur.count(e["oldText"]), 1)
+            new = new.replace(e["oldText"], e["newText"])
+        self.assertEqual(new, tgt)
+
+    def test_library_repair_episodes_look_up_docs_then_edit(self):
+        td = tempfile.TemporaryDirectory()
+        tc = self._toolchain(td.name)
+        try:
+            faults = self.sc.lib_faults(FAKE_PROGRAM, lambda m: self.sc.docs_text(tc, m)[0])
+            kinds = {(f[0], f[2]) for f in faults}
+            self.assertIn(("name", "foldl"), kinds)
+            self.assertIn(("order", "take"), kinds)
+            for f in faults:
+                if (f[0], f[2]) not in (("name", "foldl"), ("order", "take")):
+                    continue
+                ep = self.sc.build_episode(tc, random.Random(4), FAKE_TASK, FAKE_PROGRAM, ("lib", f), "/W/fake_ws", False, True)
+                self.assertEqual(ep["kind"], "lib-" + f[0])
+                names = [s["call"]["name"] for s in ep["steps"]]
+                cmds = [s["call"]["args"].get("command", "") for s in ep["steps"]]
+                w = names.index("write")
+                self.assertIn("ailang docs std/list", cmds[:w])  # looked up before the first write
+                err = next(i for i, s in enumerate(ep["steps"]) if "Command exited with code 1" in s["result"])
+                self.assertEqual(cmds[err + 1], "ailang docs std/list")  # after the error: docs, not a guess
+                self.assertEqual(names[err + 2], "edit")
+                if f[0] == "name":
+                    self.assertEqual(len(ep["steps"][err + 2]["call"]["args"]["edits"]), 2)  # import + call
+                self.assertIn("take[a](list[a], int)" if f[0] == "order" else "foldl[a, b]", ep["steps"][err + 2]["thought"])
+                self.assertTrue(self.sc.replay(ep, tc))
+                ep["meta"]["modules"] = ["std/list"]
+                need, seen, extra = self.sc.docs_before_write(ep)
+                self.assertTrue(need <= seen and not extra)
+        finally:
+            tc.close()
+            td.cleanup()
+
+    def test_no_lookup_without_a_library_module(self):
+        td = tempfile.TemporaryDirectory()
+        tc = self._toolchain(td.name)
+        try:
+            prog = 'module benchmark/solution\n\nexport func main() -> () ! {IO} {\n  println("total: 12")\n  println("count = 3")\n  println("Done")\n}\n'
+            ep = self.sc.build_episode(tc, random.Random(1), FAKE_TASK, prog, None, "/W/fake_ws", False, False)
+            self.assertFalse(any("ailang docs" in s["call"]["args"].get("command", "") for s in ep["steps"]))
+        finally:
+            tc.close()
+            td.cleanup()
+
+    def test_clean_episode_renders_in_lean_shape(self):
+        import build_mix2
+        td = tempfile.TemporaryDirectory()
+        tc = self._toolchain(td.name)
+        try:
+            rnd = random.Random(9)
+            ep = self.sc.build_episode(tc, rnd, FAKE_TASK, FAKE_PROGRAM, None, "/W/fake_ws", True, True)
+            self.assertEqual(ep["kind"], "clean")
+            r = build_mix2.render(ep, "HEAD", "\nTAIL", [{"type": "function"}], self.sc.agent_prefix("CARD\n"))
+            self.assertEqual(r["messages"][0]["content"], "HEAD\nCurrent working directory: /private/W/fake_ws\nTAIL")
+            self.assertTrue(r["messages"][1]["content"].startswith("CARD\n"))
+            self.assertTrue(r["messages"][1]["content"].endswith(FAKE_TASK["task_prompt"]))
+            self.assertEqual(r["messages"][-1]["content"], ep["final"])
+            self.assertEqual(sum(1 for m in r["messages"] if m["role"] == "tool"), len(ep["steps"]))
+        finally:
+            tc.close()
+            td.cleanup()
+
+
 if __name__ == "__main__":
     unittest.main()
