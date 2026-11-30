@@ -702,7 +702,16 @@ deliverable parses something, and every fixture in its test file was typed by wh
   The driver releases every slot of the fire when it exits. A slot is reused by the next fire, so
   anything left uncommitted in it is **salvaged, then reset**: diffs, index and untracked files go
   to `~/.ailang/state/slots/<slot>/salvage-<ts>/` (restore recipe in
-  `docs/internal/runbooks/mission-worktree-slots.md`). Commit and push what you want kept. Measured need: docs iteration 17
+  `docs/internal/runbooks/mission-worktree-slots.md`). Commit and push what you want kept.
+
+  **Every other tree the controller needs is a slot too**, named for its purpose: the pristine
+  baseline tree of rule 3e (role `base`, detached, at the base SHA — `bash "$MW" acquire
+  "$MISSION_NAME" base "$newsha"`), a scratch merge to build and test before landing (role `check`,
+  with a `check/<mission>-iter<N>-merge` BRANCH that is never pushed), a probe tree (role `probe`).
+  Same `wait` loop and fallback as above. Each such role has one slot, which is reset on the next
+  acquire, so a fire that needs two at once takes the second through the fallback. Measured
+  2026-11-30: World made five fresh trees per iteration (sprint, base, judge, merge-check, record),
+  each a cold Go build. Measured need: docs iteration 17
   (2026-10-01) ran the bare add in the foreground under `/tmp`, its tool returned after a timeout,
   and the controller read 25,786 staged deletions from a tree git was still checking out.
 

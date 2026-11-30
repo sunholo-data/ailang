@@ -40,3 +40,6 @@
   owner, they fall back to the old per-iteration `add` and print `SLOT FALLBACK`. Recipes add no
   trap; the driver releases the slots. Runbook:
   `docs/internal/runbooks/mission-worktree-slots.md` (where slots live, salvage restore, disk checks).
+- The controller's other trees are slots too: the pristine baseline tree of rule 3e (role `base`),
+  a scratch merge-check (role `check`) and probe trees (role `probe`). The World mission made five
+  fresh trees per iteration; two of them (base and merge-check) had no recipe before.

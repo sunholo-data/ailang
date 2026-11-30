@@ -222,6 +222,10 @@ slots and covers every listed clone.
   was drilled against a scratch repo with the real helper in all four cases.
 - `gate-2-pick.md` rule (b) also names the slot root and the salvage folder, so an earlier attempt
   is still found after its slot is reset.
+- World uses the same driver (its pin) and the same skill (`~/.claude/skills/mission-control` is a
+  symlink to this checkout), so M3/M4 apply to it. Its per-iteration `-base` (rule 3e, World
+  charter iter-295) and `-mergecheck` trees had no recipe; gate-3 now routes them through `base`
+  and `check` slots and rule 3e points there. No World-repo change needed.
 
 **Risks:**
 - A recipe still using `add` in a mission not yet migrated works unchanged (`add` / `wait` kept). Rollback = revert M4's skill commit; M1–M3 are inert without it.

@@ -697,7 +697,8 @@ the Repo Profile above):
    Iteration 147's plan gate `actionlint <files>` → rc=0 is **rc=1 at base**, on 5 pre-existing
    shellcheck findings. Such a gate can only be waved through or blamed on the sprint, and both
    happen. So: before routing, run each acceptance command on the base and record the result *as
-   part of the criterion*. If it is already red, the AC is broken — fix the AC and say so, rather
+   part of the criterion*. Take that baseline in the mission's `base` slot, not a fresh tree
+   (gate-3-route.md, "Every other tree the controller needs is a slot too"). If it is already red, the AC is broken — fix the AC and say so, rather
    than "fixing" the code or quietly dropping the gate.
    **(b) Your control was contaminated by a step of your own change.** This is the dangerous face,
    because it produces a confident, symmetric, entirely false all-clear. Iteration 147 saw three
