@@ -107,7 +107,7 @@ func languageCommands() []Command {
 			Name:     "inspect",
 			Group:    groupDev,
 			Language: true,
-			Summary:  "Semantic module X-ray (types, signatures, effects, contracts, calls)",
+			Summary:  "Semantic module X-ray (types, signatures, effects, contracts, calls; --state: implicit state machines)",
 			Run:      runInspectCommand,
 		},
 		{
