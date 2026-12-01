@@ -43,11 +43,11 @@ the `user` inbox, and **Daneel** via `daneel-reports`. See "Communication".
 
 Newest **3** STATUS stamps live here; older ones move to `triage-mission-status-archive.md`.
 
+## STATUS 2026-12-01 — ITERATION 69: cross-vendor review parks seven approval cards [ADMIN]
+
 ## STATUS 2026-12-01 — ITERATION 68: cross-vendor queue review and macOS planner-card hold [ADMIN]
 
 ## STATUS 2026-11-30 — ITERATION 67: cross-vendor queue review and macOS cleanup recurrence [ADMIN]
-
-## STATUS 2026-11-30 — ITERATION 66: package-floor note attested, chess criteria held, fleet coverage ticket filed [ADMIN]
 
 ## CURRENT LEVEL: **1 — Tidy, with attestations** (Mark, attended 2026-10-15; D-TRIAGE-7)
 
