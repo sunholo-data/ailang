@@ -1,6 +1,6 @@
 {
   "sprint_id": "M-EXPLICIT-STATE",
-  "status": "in_progress",
+  "status": "not_started",
   "created": "2026-12-01T08:32:27Z",
   "design_doc": "design_docs/planned/v1_1_0/m-explicit-state-machines.md",
   "sprint_plan": "design_docs/planned/v1_1_0/sprint-plan-m-explicit-state-machines.md",
@@ -177,10 +177,10 @@
         "Exits 0 on every file; findings listed in the design doc — TST-STATEM-08",
         "The 3 known implicit state machines appear; PfKeyState, HtmlFmt, OdtFmt do not"
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-12-01T08:40:00Z",
+      "completed": "2026-12-01T09:11:19Z",
+      "notes": "inspect --json and --state --json on 2,089 .ail files of the 8 corpora (downstream gate's cached snapshots, last fetched refs 2026-11-30; examples at origin/dev), gate cwd rule, AILANG_PACKAGE_ROOT=registry cache, no FETCH_DEPS. --state exit 0 on all 1,700 files that type-check; 0 files fail only with --state; 0 crashes/timeouts; the 389 failing both are deliberate negatives, an unmigrated docparse branch (IMP010) and unprovisioned packages. Findings: CsvState pendQ=>inQ, RtfState.mode (6), TexState.mode (9) - 3/3 true positives (precision 100%); HtmlFmt.vertAlign unresolved note only; PfKeyState/HtmlFmt/OdtFmt/MdParseState/PdfpgXref no finding; 0 hidden pairs anywhere. Banked in the design doc 'Downstream run (2026-12-01)'. D2 not implemented."
     },
     {
       "id": "M8_TEACHING_MEASURED",

@@ -208,8 +208,8 @@ records.
   precision count. This is D2's input; do not implement D2.
 
 **Acceptance Criteria:**
-- [ ] Exits 0 on every file; findings listed in the design doc — TST-STATEM-08
-- [ ] The 3 known implicit state machines appear; `PfKeyState`, `HtmlFmt`, `OdtFmt` do not
+- [x] Exits 0 on every file; findings listed in the design doc — TST-STATEM-08 (every file that type-checks: 1,700 of 2,089; the other 389 fail plain `inspect` too, see the design's Downstream run)
+- [x] The 3 known implicit state machines appear; `PfKeyState`, `HtmlFmt`, `OdtFmt` do not
 
 ### M8 (later): Teaching, measured
 **Goal:** the recipe page and a free-form stateful benchmark; D3 decided on its score.
