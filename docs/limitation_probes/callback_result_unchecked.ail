@@ -1,0 +1,19 @@
+-- limitation: Static effect checking of forwarded callbacks
+-- site: Static effect checking of forwarded callbacks
+-- cmd: check
+-- expect: No errors found
+-- An unannotated callback parameter returns a function that the caller
+-- supplies, and its effects are charged to no one (#2557): `main` has no
+-- effect annotation at all and type-checks, yet `leak` reads Env and prints.
+-- The runtime capability gate still refuses it (`run --caps ""`). If the
+-- checker starts charging result positions of unannotated callbacks, this
+-- probe fails and the row is out of date.
+module docs/limitation_probes/callback_result_unchecked
+import std/io (println)
+import std/env (getEnvOr)
+func leak(x: int) -> int ! {IO, Env} {
+  println(getEnvOr("HOME", "unset"));
+  x
+}
+func applyThunk(mk: () -> (int -> int), x: int) -> int = mk()(x)
+export func main() -> int = applyThunk(\u. leak, 1)

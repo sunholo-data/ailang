@@ -1,0 +1,19 @@
+-- limitation: Static effect checking of forwarded callbacks
+-- site: Static effect checking of forwarded callbacks
+-- cmd: check
+-- expect: No errors found
+-- A pure function literal hands its own `! {e}` callback on inside a list, and
+-- a `! {IO}` callback reaches it through a contract parameter (#2551). `main`
+-- is declared pure and type-checks, yet the callback prints at run time; the
+-- runtime capability gate still refuses it (`run --caps ""` fails on IO). If
+-- the checker starts charging this hand-off, this probe fails and the row is
+-- out of date.
+module docs/limitation_probes/callback_handoff_unchecked
+import std/io (println)
+func noisy(y: int) -> int ! {IO} { println("leak"); y }
+func applyL(fs: [(int) -> int], x: int) -> int = match fs { [] => x, f :: rest => f(x) }
+func callIt2(f: ((int) -> int ! {IO}, int) -> int) -> int = f(noisy, 1)
+export func main() -> int {
+  let hide = func(g: (int) -> int ! {e}, x: int) -> int { applyL([g], x) };
+  callIt2(hide)
+}
