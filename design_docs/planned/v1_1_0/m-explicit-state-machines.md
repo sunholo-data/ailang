@@ -1,6 +1,6 @@
 # M-EXPLICIT-STATE: Make implicit state machines visible
 
-**Status**: Planned — revision 3. Design-quorum blocked rounds 1 and 2; revision 3 answers every round-2 objection, and with the re-quorum limit reached it awaits human ratification (see Quorum)
+**Status**: Planned — revision 3, **ratified by Mark 2026-12-01** after design-quorum rounds 1 and 2 (see Quorum)
 **Target**: v1.1.0 (nothing lands before `1.0.0`; the `1.0.0-rc.3` soak runs to about 2026-12-08)
 **Priority**: P2
 **Estimated**: 6 days
@@ -68,8 +68,8 @@ type) is easy to take.
 
 ### Design Freeze
 
-- [ ] D1: typed analysis in `internal/stateaudit`, opt-in `inspect --state`, for v1.1
-- [ ] D2 and D3 are decided on the measurements this doc produces, not before
+- [x] D1: typed analysis in `internal/stateaudit`, opt-in `inspect --state`, for v1.1 (ratified 2026-12-01)
+- [x] D2 and D3 are decided on the measurements this doc produces, not before (ratified 2026-12-01)
 
 ## Solution Design
 
@@ -391,7 +391,7 @@ revision answers each:
   reuse/extend/override decision, including the universe (V15) and the cache.
 
 Round 2 (2026-12-01) was blocked by three reviewers; revision 3 answers each. The skill's
-re-quorum-once limit is reached, so this goes to a human for ratification rather than a third round:
+re-quorum-once limit is reached, so this went to a human for ratification rather than a third round. **Ratified by Mark, 2026-12-01.**
 
 - **codex:gpt-6.2-astra** and **gemini-4-carbon** (the implied-flag rule ignores non-literal writes, and
   `{a: true, b: true}` wrongly fails it): Component 3 is now an inductive-invariant check over every
