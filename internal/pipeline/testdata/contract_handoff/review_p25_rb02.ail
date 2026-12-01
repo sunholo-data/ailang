@@ -1,0 +1,7 @@
+module review_p25_rb02
+-- want: accept
+-- #2542 review probe p25/rb02: a recursive alias through a result (Stream) (accepted on origin/dev); registry: skip, a parametric record alias is TC_ALIAS_ARITY_001 there on origin/dev too
+type Stream[a] = { head: a, tail: () -> Stream[a] }
+func hd(s: Stream[int]) -> int = s.head
+func from(n: int) -> Stream[int] = { head: n, tail: \u. from(n + 1) }
+export func main() -> int = hd(from(1))

@@ -1,0 +1,15 @@
+module review_p19_x12
+-- want: useMk | Missing effects: Env
+-- #2542 review probe p19/x12 (rejected on origin/dev for another reason)
+import std/io (println)
+import std/env (getEnvOr)
+
+func leak(x: int) -> int ! {IO, Env} {
+  println(getEnvOr("HOME", "unset"));
+  x
+}
+
+func apply(g: int -> int ! {IO}, x: int) -> int ! {IO} { g(x) }
+
+func useMk(mk: () -> ((int -> int ! {IO}) -> int ! {IO})) -> int ! {IO} = mk()(leak)
+export func main() -> int ! {IO} = useMk(\u. \g. g(1))

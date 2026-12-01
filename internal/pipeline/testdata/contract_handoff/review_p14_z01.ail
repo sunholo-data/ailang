@@ -1,0 +1,9 @@
+module review_p14_z01
+-- want: main | Missing effects: Env
+-- #2542 review probe p14/z01 (accepted on origin/dev)
+import std/io (println)
+import std/env (getEnvOr)
+import std/list (mapE)
+func leak(x: int) -> int ! {IO, Env} { println(getEnvOr("HOME", "unset")); x }
+func applyOne(g: int -> int ! {IO}) -> int ! {IO} = g(1)
+export func main() -> [int] ! {IO} = mapE(applyOne, [leak])

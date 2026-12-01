@@ -110,7 +110,6 @@ export pure func checkRegex() -> bool =
 
 ### 5. Callback Effect Contracts & Type Bounds
 
-- **Named functions as `! {IO}` callbacks (`#2525`):** A callback parameter annotated `g: T -> U ! {IO}` charges the caller for any extra effects a lambda or a record-field callback performs. A named top-level function with a wider closed row (`! {IO, Env}`) passed as that argument is not charged: `check` accepts a `main ! {IO}` that reads `Env`, and only the runtime capability gate (`--caps`) stops it. Use closed pure `T -> U ! {}` for pure callbacks (`std/list.map`), which rejects any effect, or wrap the function in a lambda.
 - **Rigid signature variables & recursive groups:** Explicit `[a]` / implicit lowercase type variables are rigid (`TC_RIGID_001`). Calls inside a recursive group are monomorphic (no polymorphic recursion).
 - **Named tests:** `test "..." { ... }` and `property "..." { ... }` bodies are checked pure (`TC_TEST_001`) and do not enforce callee contracts at runtime; verify effectful paths via an exported `main` with `ailang run --caps ... --verify-contracts`.
 

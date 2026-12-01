@@ -301,6 +301,9 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 		typeChecker.SetParamTypeAnnotations(paramAnnots)
 	}
 	typeChecker.SetLiteralLambdas(elaborator.GetLiteralLambdas()) // #2238
+	// #2325: the declared-lambda rows ValidateEffects enforces come from the
+	// elaborator's effect annotations, as on the CLI (pipeline_module_compile.go).
+	typeChecker.SetEffectAnnotationsFull(elaborator.GetEffectAnnotationsFull())
 	// M-V1-RIGID-SIGNATURES (#2273): signature type variables are rigid.
 	typeChecker.SetRigidSignatures(elaborator.GetRigidSignatures())
 	if returnAnnots := elaborator.GetReturnTypeAnnotations(); len(returnAnnots) > 0 {
@@ -674,7 +677,7 @@ func verifyRegistryModule(name string, file *ast.File, prog *core.Program, tc *t
 	if file == nil || file.Module == nil {
 		return nil
 	}
-	if err := pipeline.ValidateEffectsWithCalls(file, prog, tc.CoreTI, tc.ApplicationEffects, tc.DeclaredLambdaEffectRow, tc.EffectValueType); err != nil {
+	if err := pipeline.ValidateEffectsWithCalls(file, prog, tc.CoreTI, tc.ApplicationEffects, tc.DeclaredLambdaEffectRow, tc.EffectValueType, tc.ContractExtras); err != nil {
 		return fmt.Errorf("effect checking failed in %s: %w", name, err)
 	}
 	return nil

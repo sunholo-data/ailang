@@ -135,7 +135,7 @@ func (r *REPL) ProcessExpression(input string, out io.Writer) {
 	// the prompt as in a file, and the application records give that pass each
 	// call's settled row (without them it read raw callee types and reported a
 	// valid row-polymorphic call as an unresolved tail).
-	if err := pipeline.ValidateEffectsWithCalls(nil, elaboratedProg, typeChecker.CoreTI, typeChecker.ApplicationEffects, typeChecker.DeclaredLambdaEffectRow, typeChecker.EffectValueType); err != nil {
+	if err := pipeline.ValidateEffectsWithCalls(nil, elaboratedProg, typeChecker.CoreTI, typeChecker.ApplicationEffects, typeChecker.DeclaredLambdaEffectRow, typeChecker.EffectValueType, typeChecker.ContractExtras); err != nil {
 		fmt.Fprintf(out, "%s: %v\n", red("Effect checking error"), err)
 		return
 	}

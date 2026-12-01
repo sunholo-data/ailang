@@ -184,6 +184,12 @@ func restoreNestedEffectRow(typed types.Type, astT ast.Type) types.Type {
 				labels[e.Name] = types.TUnit
 			}
 		}
+		// #2546: a concrete contract (`! {IO}`, no row variable) keeps the
+		// checker's compatibility tail, as in its own module; rebuilding it
+		// closed made an importer's wider argument a unification error.
+		if tail == nil && concrete && len(labels) > 0 && typedFunc.EffectRow != nil {
+			tail = typedFunc.EffectRow.Tail
+		}
 		effectRow = &types.Row{
 			Kind:   types.EffectRow,
 			Labels: labels,
@@ -193,11 +199,16 @@ func restoreNestedEffectRow(typed types.Type, astT ast.Type) types.Type {
 			implicit, concrete = false, true
 		}
 	}
+	var contract []string
+	if concrete {
+		contract = types.ContractLabelsOf(effectRow)
+	}
 	return &types.TFunc2{
 		Params:                 newParams,
 		EffectRow:              effectRow,
 		ImplicitEffectContract: implicit,
 		ConcreteEffectContract: concrete,
+		ContractLabels:         contract,
 		Return:                 newRet,
 	}
 }

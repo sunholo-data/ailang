@@ -10,13 +10,30 @@ type effectValueLookup func(uint64) (types.Type, bool)
 
 type latentMaskLookup func(uint64) (types.ApplicationEffects, bool)
 
+type contractExtrasLookup func(uint64) (*types.Row, error)
+
 type effectCollector struct {
 	typeInfo     types.CoreTypeInfo
 	declared     map[string]*types.Row
 	maskLookup   latentMaskLookup
 	valueLookup  effectValueLookup
 	lambdaLookup declaredLambdaLookup // source-declared lambda rows (#2238)
-	invariant    *error
+	// contractExtras charges a reference to a function value with what its
+	// parameters' concrete contracts were instantiated with beyond the written
+	// labels (types.ContractExtras, #2525). nil: none.
+	contractExtras contractExtrasLookup
+	invariant      *error
+}
+
+func (c *effectCollector) extras(expr core.CoreExpr) *types.Row {
+	if c.contractExtras == nil || expr == nil {
+		return nil
+	}
+	extras, err := c.contractExtras(expr.ID())
+	if err != nil && *c.invariant == nil {
+		*c.invariant = err
+	}
+	return extras
 }
 
 // collectDeclared is collect for a top-level binding's value. For a `func`

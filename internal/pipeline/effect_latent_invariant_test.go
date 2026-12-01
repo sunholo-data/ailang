@@ -21,7 +21,7 @@ func TestLatentMaskPublicationInvariant(t *testing.T) {
 	for _, present := range []bool{false, true} {
 		err := ValidateEffectsWithCalls(&ast.File{}, prog, ti, func(uint64) (types.ApplicationEffects, bool) {
 			return types.ApplicationEffects{CallRow: types.EmptyEffectRow()}, present
-		}, nil)
+		}, nil, nil, nil)
 		if present {
 			if err != nil {
 				t.Fatal(err)
@@ -74,7 +74,7 @@ func TestApplicationPublicationMalformedRows(t *testing.T) {
 	prog := &core.Program{Decls: []core.CoreExpr{&core.Let{Name: "use", Value: &core.Lambda{Body: app}}}}
 	ti := types.CoreTypeInfo{1: &types.TFunc2{Return: types.TInt}, 2: types.TInt}
 	for _, row := range []*types.Row{nil, {}, {Kind: types.RecordRow}, {Kind: types.EffectRow, Tail: &types.RowVar{Name: "unowned", Kind: types.EffectRow}}} {
-		err := ValidateEffectsWithCalls(&ast.File{}, prog, ti, func(uint64) (types.ApplicationEffects, bool) { return types.ApplicationEffects{CallRow: row}, true }, nil)
+		err := ValidateEffectsWithCalls(&ast.File{}, prog, ti, func(uint64) (types.ApplicationEffects, bool) { return types.ApplicationEffects{CallRow: row}, true }, nil, nil, nil)
 		if err == nil || !strings.Contains(err.Error(), "typed application 2") {
 			t.Fatalf("malformed publication accepted: %v", err)
 		}
