@@ -1,0 +1,18 @@
+-- limitation: Undeterminable callback effects (`TC_CALLBACK_ROW_001`)
+-- site: Undeterminable callback effects (`TC_CALLBACK_ROW_001`)
+-- cmd: check
+-- expect: TC_CALLBACK_ROW_001
+-- expect: cannot determine the effects of the call
+-- absent: internal invariant
+-- #2324: an `! {e}` literal handed to a let-bound applier is effect-correct
+-- (it prints 42) but rejected, because the checker cannot tell that the
+-- literal's row is unconstrained.
+module docs/limitation_probes/callback_row_undetermined
+import std/io (println)
+
+export func main() -> () ! {IO} {
+  let ap = \g. g(41)
+  println(show(ap(func(x: int) -> int ! {e} {
+    x + 1
+  })))
+}

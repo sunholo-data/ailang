@@ -221,10 +221,11 @@ func errorEntryFor(message string, cause error) checkJSONError {
 // TC_CONSTRAINT_001). An extern declaration (#2390, EXT004) is coded too: in
 // package and directory checks it reaches here as flattened text. So is a
 // use of another module's binding at numeric types its variants do not cover
-// (#2378, TC_NUMVAR_001).
+// (#2378, TC_NUMVAR_001), and a callback hand-off whose effects the checker
+// cannot determine (#2324, #2314, TC_CALLBACK_ROW_001).
 func jsonErrorCode(msg string) string {
 	best, at := "ERROR", -1
-	codes := append(append(append(types.NominalIdentityCodes(), types.RecordRowCodes()...), types.TypeSizeCodes()...), elaborate.CodeTestBody, pipeline.CodeContract, pipeline.CodeContractEffect, types.TC_FORALL_001, types.TC_RIGID_001, types.TC_CONSTRAINT_001, ailerrors.EXT004, types.NumVariantLimitCode)
+	codes := append(append(append(types.NominalIdentityCodes(), types.RecordRowCodes()...), types.TypeSizeCodes()...), elaborate.CodeTestBody, pipeline.CodeContract, pipeline.CodeContractEffect, pipeline.CodeCallbackRow, types.TC_FORALL_001, types.TC_RIGID_001, types.TC_CONSTRAINT_001, ailerrors.EXT004, types.NumVariantLimitCode)
 	for _, code := range codes {
 		if i := strings.Index(msg, code); i >= 0 && (at < 0 || i < at) {
 			best, at = code, i

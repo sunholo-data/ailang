@@ -19,6 +19,8 @@ func TestCheckJSON_BodyCheckCodes(t *testing.T) {
 		pipeline.CodeContract:  "module m\nexport func total(n: int) -> int ! {}\nrequires { forall i: 0..2 => i + \"x\" }\n{ 1 }\n",
 		// #2297: a clause that performs IO.
 		pipeline.CodeContractEffect: "module m\nimport std/io (println)\nfunc noisy(x: int) -> int ! {IO} { println(\"x\"); x }\nexport pure func f(x: int) -> int\nrequires { noisy(x) > 0 }\n{ x }\n",
+		// #2324: an `! {e}` literal handed to an applier.
+		pipeline.CodeCallbackRow: "module m\nexport func main() -> () ! {IO} {\n  let ap = \\g. g(41);\n  println(show(ap(func(x: int) -> int ! {e} { x + 1 })))\n}\n",
 	}
 	for want, src := range cases {
 		t.Run(want, func(t *testing.T) {

@@ -303,7 +303,7 @@ func validateDecl(decl core.CoreExpr, declaredEffects map[string]*types.Row, typ
 			_, isFunc := declaredEffects[binding.Name]
 			required := collector.collectDeclared(binding.Value, isFunc)
 			if *collector.invariant != nil {
-				return fmt.Errorf("function %s: %w", binding.Name, *collector.invariant)
+				return functionError(binding.Name, *collector.invariant)
 			}
 			debugLog("  Required effects: %s", formatRow(required))
 
@@ -330,7 +330,7 @@ func validateDecl(decl core.CoreExpr, declaredEffects map[string]*types.Row, typ
 		_, isFunc := declaredEffects[let.Name]
 		required := collector.collectDeclared(let.Value, isFunc)
 		if *collector.invariant != nil {
-			return fmt.Errorf("function %s: %w", let.Name, *collector.invariant)
+			return functionError(let.Name, *collector.invariant)
 		}
 		debugLog("  Required effects: %s", formatRow(required))
 
@@ -477,9 +477,13 @@ func (collector *effectCollector) collect(expr core.CoreExpr) *types.Row {
 				var latent *types.Row
 				if collector.maskLookup == nil {
 					latent = collector.latentEffects(arg)
-				} else if i >= len(publication.CallbackRows) || publication.CallbackRows[i] == nil {
-					if *collector.invariant == nil {
+				} else if i >= len(publication.CallbackRows) {
+					if *collector.invariant == nil { // one row per argument is published: a compiler bug
 						*collector.invariant = fmt.Errorf("internal invariant: missing callback row for typed application %d at %s (argument %d)", e.ID(), e.Span(), i)
+					}
+				} else if publication.CallbackRows[i] == nil {
+					if *collector.invariant == nil { // #2314: an irreducible nested row; fail closed
+						*collector.invariant = undeterminedCallbackRow(e, i)
 					}
 				} else {
 					latent = cloneEffectRow(publication.CallbackRows[i])
