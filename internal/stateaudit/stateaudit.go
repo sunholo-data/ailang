@@ -125,10 +125,14 @@ func Audit(in Input) Report {
 	var out []Finding
 	for _, s := range recs {
 		out = append(out, w.modeFindings(s)...)
+		out = append(out, w.flagFindings(s)...)
 	}
 	for i := range out {
 		if out[i].Kind == KindMode || out[i].Kind == KindUnresolved {
 			out[i].UnattributedAccesses = w.unattributed[out[i].Field]
+		}
+		if out[i].Kind == KindImpliedFlag {
+			out[i].UnattributedAccesses = w.unattributed[out[i].Field] + w.unattributed[out[i].Implies]
 		}
 	}
 	return Report{Findings: out, Unattributed: w.unattributed}
