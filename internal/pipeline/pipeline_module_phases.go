@@ -517,6 +517,7 @@ func (st *modulePipelineState) evaluateAndAssemble() error {
 	st.result.Artifacts.AST = rootUnit.Surface
 	st.result.Artifacts.Core = rootUnit.Core
 	st.result.Artifacts.CoreTI = rootUnit.CoreTI
+	st.result.Artifacts.MatchUniverse = rootUnit.MatchUniverse
 	st.result.Interface = rootUnit.Iface
 
 	st.result.TypeChecker = st.rootTypeChecker

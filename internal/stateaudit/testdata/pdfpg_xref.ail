@@ -1,0 +1,17 @@
+-- pdfpg_xref.ail: the PdfpgXref shape (ailang-parse pdf_pages.ail).
+-- ok + note is a hand-rolled Result, not a mode: one note is built by
+-- interpolation, so note is data; encrypted is computed. No finding.
+module internal/stateaudit/testdata/pdfpg_xref
+
+type PdfpgXref = { sections: [int], root: int, encrypted: bool, ok: bool, note: string }
+
+pure func pdfpgBad(acc: PdfpgXref, note: string) -> PdfpgXref =
+  { sections: acc.sections, root: acc.root, encrypted: acc.encrypted, ok: false, note: note }
+
+pure func pdfpgRead(acc: PdfpgXref, off: int, enc: bool) -> PdfpgXref =
+  if off <= 0 || not acc.ok then acc else if off > 100 then pdfpgBad(acc, "no cross-reference data at offset ${show(off)}") else if off > 50 then pdfpgBad(acc, "cross-reference stream has no data") else { sections: off :: acc.sections, root: off, encrypted: acc.encrypted || enc, ok: true, note: acc.note }
+
+export pure func pdfpgOpen(off: int) -> Result[int, string] {
+  let x = pdfpgRead({ sections: [], root: -1, encrypted: false, ok: true, note: "" }, off, false)
+  if not x.ok then Err(x.note) else Ok(x.root)
+}

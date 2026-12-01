@@ -1,0 +1,33 @@
+-- step_catchall.ail: transition functions (State, Event) -> State whose
+-- matches end in a catch-all arm, which hides (state, event) pairs
+-- (TST-STATEM-05, TST-STATEM-12). Both shapes: a tuple match, and the
+-- nested match models write.
+module internal/stateaudit/testdata/step_catchall
+
+type State = Idle | Running | Done
+
+type Event = Start | Stop | Reset
+
+pure func step(s: State, e: Event) -> State = match (s, e) {
+  (Idle, Start) => Running,
+  (Running, Stop) => Done,
+  (st, _) => st
+}
+
+pure func stepNested(s: State, e: Event) -> State = match e {
+  Reset => Idle,
+  Start => match s {
+    Idle => Running,
+    _ => s
+  },
+  Stop => match s {
+    Running => Done,
+    Idle => Idle,
+    Done => Done
+  }
+}
+
+export pure func run(es: [Event]) -> State = match es {
+  [] => Idle,
+  e :: rest => stepNested(step(run(rest), e), e)
+}

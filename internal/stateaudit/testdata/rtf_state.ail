@@ -1,0 +1,24 @@
+-- rtf_state.ail: the RtfState shape (ailang-parse rtf_parser.ail).
+-- mode is a lexer state compared with and assigned only string literals;
+-- sawStar and paraEmpty are independent flags (TST-STATEM-01).
+module internal/stateaudit/testdata/rtf_state
+
+type RtfState = { depth: int, mode: string, ctrlBuf: string, hexBuf: string, sawStar: bool, paraEmpty: bool }
+
+pure func rtfEmpty() -> RtfState = { depth: 0, mode: "text", ctrlBuf: "", hexBuf: "", sawStar: false, paraEmpty: true }
+
+pure func rtfStep(state: RtfState, c: string) -> RtfState =
+  if state.mode == "text" then rtfText(state, c) else if state.mode == "afterBackslash" then rtfAfter(state, c) else if state.mode == "ctrl" then { state | mode: "ctrlParam", ctrlBuf: c } else if state.mode == "ctrlParam" then { state | mode: "text" } else if state.mode == "hex1" then { state | hexBuf: c, mode: "hex2" } else if state.mode == "hex2" then { state | mode: "text", hexBuf: "" } else state
+
+pure func rtfText(state: RtfState, c: string) -> RtfState =
+  if c == "\\" then { state | mode: "afterBackslash" } else if c == "{" then { state | depth: state.depth + 1 } else { state | paraEmpty: false }
+
+pure func rtfAfter(state: RtfState, c: string) -> RtfState =
+  if c == "*" then { state | sawStar: true, mode: "text" } else if c == "'" then { state | mode: "hex1", hexBuf: "" } else { state | mode: "ctrl", ctrlBuf: c }
+
+export pure func rtfRun(cs: [string]) -> RtfState = rtfFold(rtfEmpty(), cs)
+
+pure func rtfFold(st: RtfState, cs: [string]) -> RtfState = match cs {
+  [] => st,
+  c :: rest => rtfFold(rtfStep(st, c), rest)
+}

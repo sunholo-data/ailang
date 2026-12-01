@@ -1,0 +1,23 @@
+-- html_fmt.ail: the HtmlFmt shape (ailang-parse html_parser.ail).
+-- Independent formatting flags, each set without regard to the others:
+-- every combination is legal, so nothing is reported (TST-STATEM-03).
+module internal/stateaudit/testdata/html_fmt
+
+type HtmlFmt = { bold: bool, italic: bool, code: bool, href: string, vertAlign: string }
+
+type Run = { text: string, bold: bool, italic: bool, code: bool, vertAlign: string }
+
+pure func htmlNoFmt() -> HtmlFmt = { bold: false, italic: false, code: false, href: "", vertAlign: "" }
+
+pure func htmlApplyTag(f: HtmlFmt, tag: string, link: string) -> HtmlFmt =
+  if tag == "a" then { bold: f.bold, italic: f.italic, code: f.code, href: link, vertAlign: f.vertAlign } else if tag == "strong" then { bold: true, italic: f.italic, code: f.code, href: f.href, vertAlign: f.vertAlign } else if tag == "em" then { bold: f.bold, italic: true, code: f.code, href: f.href, vertAlign: f.vertAlign } else if tag == "code" then { bold: f.bold, italic: f.italic, code: true, href: f.href, vertAlign: f.vertAlign } else if tag == "sup" then { bold: f.bold, italic: f.italic, code: f.code, href: f.href, vertAlign: "superscript" } else if tag == "sub" then { bold: f.bold, italic: f.italic, code: f.code, href: f.href, vertAlign: "subscript" } else f
+
+export pure func htmlLeafRun(text: string, f: HtmlFmt) -> Run =
+  { text: text, bold: f.bold, italic: f.italic, code: f.code, vertAlign: f.vertAlign }
+
+export pure func htmlRun(tags: [string], text: string) -> Run = htmlLeafRun(text, htmlFold(htmlNoFmt(), tags))
+
+pure func htmlFold(f: HtmlFmt, tags: [string]) -> HtmlFmt = match tags {
+  [] => f,
+  t :: rest => htmlFold(htmlApplyTag(f, t, ""), rest)
+}

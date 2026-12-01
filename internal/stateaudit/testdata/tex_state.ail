@@ -1,0 +1,28 @@
+-- tex_state.ail: the TexState shape (ailang-parse tex_parser.ail).
+-- mode takes 9 literals; most reach it through texEnterEnvMode's `mode`
+-- parameter, and every call of texEnterEnvMode passes a literal
+-- (TST-STATEM-10). States are built whole, copying mode with `mode: state.mode`.
+module internal/stateaudit/testdata/tex_state
+
+type TexState = { lines: [string], mode: string, envName: string, figPath: string }
+
+pure func texEmpty() -> TexState = { lines: [], mode: "none", envName: "", figPath: "" }
+
+pure func texLine(state: TexState, t: string) -> TexState =
+  if state.mode == "equation" then texEnd(state, t) else if state.mode == "verbatim" then texEnd(state, t) else if state.mode == "itemize" || state.mode == "enumerate" then texEnd(state, t) else if state.mode == "tabular" then texEnd(state, t) else if state.mode == "figure" then { lines: state.lines, mode: state.mode, envName: state.envName, figPath: t } else if state.mode == "abstract" then texEnd(state, t) else if state.mode == "biblio" then texEnd(state, t) else texTop(state, t)
+
+pure func texTop(state: TexState, t: string) -> TexState =
+  if t == "\\begin{itemize}" then texEnterEnvMode(state, "itemize", "itemize") else if t == "\\begin{enumerate}" then texEnterEnvMode(state, "enumerate", "enumerate") else if t == "\\begin{tabular}" then texEnterEnvMode(state, "tabular", "tabular") else if t == "\\begin{figure}" then texEnterEnvMode(state, "figure", "figure") else if t == "\\begin{abstract}" then texEnterEnvMode(state, "abstract", "abstract") else if t == "\\begin{thebibliography}" then texEnterEnvMode(state, "biblio", "thebibliography") else if t == "\\begin{verbatim}" then texEnterEnvMode(state, "verbatim", "verbatim") else if t == "\\[" then { lines: state.lines, mode: "equation", envName: "", figPath: "" } else { lines: t :: state.lines, mode: state.mode, envName: state.envName, figPath: state.figPath }
+
+pure func texEnterEnvMode(state: TexState, mode: string, envName: string) -> TexState =
+  { lines: state.lines, mode: mode, envName: envName, figPath: "" }
+
+pure func texEnd(state: TexState, t: string) -> TexState =
+  if t == "\\end{${state.envName}}" then { lines: state.lines, mode: "none", envName: "", figPath: "" } else { lines: t :: state.lines, mode: state.mode, envName: state.envName, figPath: state.figPath }
+
+export pure func texRun(ls: [string]) -> TexState = texFold(texEmpty(), ls)
+
+pure func texFold(st: TexState, ls: [string]) -> TexState = match ls {
+  [] => st,
+  l :: rest => texFold(texLine(st, l), rest)
+}

@@ -30,6 +30,10 @@ type CompileUnit struct {
 	// MatchWarnings: TC_MATCH_003 (unreachable match arms), kept with the unit
 	// so a compile-cache hit reports them too.
 	MatchWarnings []*types.MatchWarning
+	// MatchUniverse is the constructor universe the unit was checked against
+	// (M-EXPLICIT-STATE). Not cached: a unit served from the compile cache
+	// leaves it nil, and a reader that needs it reruns with NoCache.
+	MatchUniverse types.MatchUniverse
 	// importedHas answers, while this unit compiles, whether an imported
 	// module defines a binding (a numeric variant, #2378).
 	importedHas importedBinding
