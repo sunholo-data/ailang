@@ -84,5 +84,16 @@ kill -TERM -- "-$kpid" 2>/dev/null; wait "$kpid" 2>/dev/null
 ck "killed gate leaves no worktree" "$(git worktree list | wc -l | tr -d ' ')" 1
 ck "killed gate leaves no temp dir" "$(find "$W/tmp" -maxdepth 1 -name 'ailang-prepush*' | wc -l | tr -d ' ')" 0
 
+# A gate left by a SIGKILLed push (no trap runs) is swept by the next push once it is
+# older than 30 min; a fresh one may be a live gate and is kept.
+mkdir -p "$W/tmp/ailang-prepush.stale" "$W/tmp/ailang-prepush.fresh"
+git worktree add -q --detach "$W/tmp/ailang-prepush.stale/wt" "$H" && touch -t 202601010000 "$W/tmp/ailang-prepush.stale"
+git worktree add -q --detach "$W/tmp/ailang-prepush.fresh/wt" "$H"
+echo "refs/heads/x $H refs/heads/feature $BASE" | TMPDIR="$W/tmp" bash "$HOOK" origin url >/dev/null 2>&1
+ck "stale gate swept" "$([ -e "$W/tmp/ailang-prepush.stale" ] && echo present || echo gone)" gone
+ck "stale gate unregistered" "$(git worktree list | grep -c 'ailang-prepush.stale')" 0
+ck "fresh gate kept" "$(git worktree list | grep -c 'ailang-prepush.fresh')" 1
+git worktree remove --force "$W/tmp/ailang-prepush.fresh/wt"; rm -rf "$W/tmp/ailang-prepush.fresh"
+
 echo "pre-push: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

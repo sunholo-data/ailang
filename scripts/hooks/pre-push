@@ -138,6 +138,22 @@ run_gate() {
     return $rc
 }
 
+# Sweep gates a previous push left behind. The trap above cannot run on SIGKILL, and Claude
+# Code kills the Stop hook (push_dev_on_stop.sh) at its 70 s timeout while ci-quick needs a
+# minute or two: on 2026-11-30 a gate killed at 22:02 survived the trap. Anything older than
+# 30 min is not a live gate (the Stop hook bounds a push at 300 s), so remove it here.
+sweep_stale_gates() {
+    local d
+    for d in "${TMPDIR:-/tmp}"/ailang-prepush.*; do
+        [ -d "$d" ] && [ "$d" != "$GATE_TMP" ] || continue
+        perl -e 'exit((-M $ARGV[0]) * 1440 > 30 ? 0 : 1)' "$d" || continue
+        git worktree remove --force "$d/wt" >/dev/null 2>&1
+        rm -rf "$d"
+    done
+    git worktree prune >/dev/null 2>&1
+}
+sweep_stale_gates
+
 status=0
 while read -r _local_ref local_sha remote_ref remote_sha; do
     [ "$remote_ref" = "refs/heads/dev" ] || continue
