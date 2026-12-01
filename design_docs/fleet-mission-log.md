@@ -1860,3 +1860,50 @@ The other 17 are unchanged: ruling-gated on D-FLEET-44/45/46, held by their queu
 - Executor: resolver `recipe codex:gpt-6.2-sol`. **Not spawned**: no build.
 - Evaluator: `sonnet` via the Agent tool (path `agent-tool`), `MISSION-ROLE: evaluator`, foreground (53,676 tok). It judged the idle verdict and the red disposition; generator ≠ judge holds trivially, since no generator ran.
 - Metered $0.
+
+## 158 — 2026-12-01 — pick NONE: 21 tickets identical to 157's set (independent sonnet judge NONE 88%, round 1 asked for the written step screen of all seven OPEN rows); 157's dev `lint` red was fixed attended in 62 min (`19a976ae4`), so D-FLEET-50's A-red trigger did not fire; 157's blocked record PR #2556 rebased with this record stacked on it [ADMIN]
+
+**Pick**: NONE. 21 open tickets ([tickets](fleet-mission-evidence/iteration158/tickets.json), [diff](fleet-mission-evidence/iteration158/ticket-diff.txt)), identical to iteration 157's set on signature, `slots_lost`, `last_seen` and `blocking`. Every ticket is ruling-gated (D-FLEET-44/45/46), held, or out of Authority.
+
+**Preflight / observe** ([gates](fleet-mission-evidence/iteration158/gates.md)):
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN; routing note empty (undegraded); `MISSION_OVER_RATION=google` (no role used it).
+- Skill: `SKILL.md` and all 13 resources match origin/dev, file by file, for both the resolved symlink copy and the CWD copy. Pin = origin/dev = `b00299bb6`.
+- Directives: 0 allowlisted on #2504 (6 comments) and `-prev` #2445 (30). No watermark file for either, so both were read whole.
+- Self-notices rc 0: 0 crash notices (control 852 fired). Two transcript-scan notices on #2445 (fires `fleet-1795741616-87106`, `fleet-1795874975-65601`), the same two iterations 156 and 157 reported.
+- Open fleet PR #2556 (`fleet/i157-record`) carried iteration 157's record, one iteration ahead of origin/dev, blocked only by the `lint` red it inherited from `f3a55e2ff`. Its record was this iteration's Gate-1 input.
+- Dev `b00299bb6`: `lint`, `test`, `build`, `docs-gate`, `checks` success (22 check runs). The only non-green check is SonarCloud (not required; ticket `ci:sonar-new-code-coverage-agy`, row 79).
+
+**Did**:
+- Re-measured 157's red first, as its **Next** asked. `lint` failed on `f3a55e2ff` (20:50Z) and passed on attended `19a976ae4` (21:52Z), which replaced `ls | grep` with `find`. Red for 62 min, so disposition B held and the A-red trigger (about 2 h with no attended push) did not fire. `shellcheck scripts/hooks/test_pre_push.sh` rc 0 at HEAD.
+- Wrote the step screen for all seven OPEN rows into the evidence, row by row: 44 asks for design evidence; 45 recommends no change; 46's act is the ruling itself; 48 is moot (default executed at iteration 141, #2463 `MERGED` 11-25); 49 and 50 each ask whether the fleet may build (default B); 51 contradicts the ratified M-MISSION-WORKTREE-SLOTS D3.
+- Rebased 157's record onto `b00299bb6` (clean cherry-pick, identical patch-id `b92540a52…`) in the fleet `record-1` slot, stacked this record on it, and force-pushed `fleet/i157-record` so #2556 carries both.
+- STATUS rotation (155 to the archive).
+- Judge (sonnet, Agent tool, `MISSION-ROLE: evaluator`, foreground, read-only), two rounds on one transcript ([judge](fleet-mission-evidence/iteration158/judge.md)):
+  - Round 1, 45,186 tok: SUSTAIN 85%. Strongest objection: the evidence screened only 44/45/46, not 48–51, so NONE was not yet earned in writing.
+  - Round 2, 53,075 tok, after the screen was written: NONE 88%. It checked 48 (`gh pr view 2463` → MERGED) and 50 first-hand.
+  - Residual: D-FLEET-50's `mktemp` fix passes the screen literally and has gone unbuilt for four iterations (155–158). Not sustained: the row asks exactly whether the fleet may build it, and building it would pre-empt the ruling.
+
+**Ruled out**:
+- Building D-FLEET-50's `test_mission_base.sh` fix or a draft PR, for the same reason as in iterations 152, 154, 156 and 157.
+- Landing anything under D-FLEET-48's default: it already ran at iteration 141.
+- Re-running the weekly sweep: iteration 156 ran it after Monday's rotation.
+
+**Retro lane**: no skill edit. The round-1 objection was a gap in this record's evidence, not in the rule: the charter's step-screen rule already says "put every idle verdict before the independent judge", and the evidence handed to the judge listed only the three ticket-gating rows. Fixed in-iteration by writing the full screen.
+
+**Progress**: goal unmoved. 21 open tickets (0 new, 0 resolved).
+- Clause 1 UNMEASURED; clause 2 no change; clause 3 MET; clause 4 met by its letter; clause 5 preserved.
+- Last 3 landings: 143, 146, 155.
+
+**Validation**: darwin/arm64. `mission_decisions.sh --check` rc 0 (50 rows). Canonical heading test and stamp grep before commit. Index regenerated with `rotate-log --index-only`.
+
+**Landing**: records 157 and 158 on `fleet/i157-record`, rebased onto `b00299bb6`, PR #2556 to dev. The diff has 0 `.go` files.
+
+**Next**: pick NONE unless a ruling (D-FLEET-44/45/46/49/50/51) or a new in-scope ticket arrives.
+
+**Routing evidence**: base=`b00299bb686d4a72350e807320afb4ca89f7a894`@2026-12-01T03:20:29Z (Gate 4; Gate 1 read the same SHA at 03:17:17Z).
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer: resolver `recipe claude:claude-opus-5-5`. **Not spawned**: no build. Rotation pointer unchanged.
+- Planner: resolver `recipe codex:gpt-6.2-sol`. **Not spawned**: no build.
+- Executor: resolver `recipe codex:gpt-6.2-sol`. **Not spawned**: no build.
+- Evaluator: `sonnet` via the Agent tool (path `agent-tool`), `MISSION-ROLE: evaluator`, foreground (45,186 + 53,075 tok). It judged the idle verdict, the closed red, the step screen and the landing plan; generator ≠ judge holds trivially, since no generator ran.
+- Metered $0.
