@@ -268,6 +268,7 @@ func printHelp() {
 	fmt.Println("  --ai-stub-fixtures <file> With --ai-stub: replay JSON fixtures keyed by sha256 of the request; a miss is an error")
 	fmt.Println("  --ai-no-adc          Google: never fall back to ADC; a missing GOOGLE_API_KEY is AuthFailed (or AILANG_AI_NO_ADC=1)")
 	fmt.Println("  --ai-key-file <path> Read the --ai provider's API key on the first AI effect, never echoed (or AILANG_AI_KEY_FILE)")
+	fmt.Println("  --ai-host <socket>   Forward all AI effect ops over a Unix domain socket to an external host handler (or AILANG_AI_HOST)")
 	fmt.Println("  --sharedmem-db <path>   Persist SharedMem in SQLite (or AILANG_SHAREDMEM_DB)")
 	fmt.Println("  --sharedindex-db <path> Persist SharedIndex in SQLite (or AILANG_SHAREDINDEX_DB)")
 	fmt.Println("  --embed-provider <provider>   Use ollama, openai, gemini, or none for std/ai.embed")

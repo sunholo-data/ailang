@@ -21,7 +21,7 @@ import (
 // defers credential file reads, client creation and readiness until an AI effect.
 // Explicit setupAIHandler callers (including serve-api) retain eager setup.
 func prepareRunAIHandler(effCtx *effects.EffContext, cfg aiSetup, routing *ai.AIRoutingPolicy, attr *ai.Attribution) error {
-	if cfg.Stub || cfg.Model == "" || cfg.StubFixtures != "" {
+	if cfg.resolvedHost() != "" || cfg.Stub || cfg.Model == "" || cfg.StubFixtures != "" {
 		if err := setupAIHandler(effCtx, cfg, routing, attr); err != nil {
 			return err
 		}

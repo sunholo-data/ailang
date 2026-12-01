@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/sunholo-data/ailang/internal/ai/factory"
 	"github.com/sunholo-data/ailang/internal/config"
@@ -23,6 +24,45 @@ type aiSetup struct {
 	NoADC bool
 	// KeyFile is the --ai-key-file path; "" falls back to AILANG_AI_KEY_FILE.
 	KeyFile string
+	// Host is the --ai-host Unix domain socket address; "" falls back to
+	// AILANG_AI_HOST. When non-empty, all AI ops forward to the external host
+	// over NDJSON and no in-process provider, API key, or ADC is used.
+	Host string
+}
+
+// resolvedHost returns the trimmed --ai-host flag, falling back to
+// AILANG_AI_HOST when unset.
+func (s aiSetup) resolvedHost() string {
+	if h := strings.TrimSpace(s.Host); h != "" {
+		return h
+	}
+	return config.AIHost()
+}
+
+// hostHandler validates mutually exclusive flags and builds the external
+// --ai-host handler. Returns (nil, nil) when no AI host is configured.
+func (s aiSetup) hostHandler() (effects.AIHandler, error) {
+	host := s.resolvedHost()
+	if host == "" {
+		return nil, nil
+	}
+	if s.Stub {
+		return nil, fmt.Errorf("--ai-host cannot be combined with --ai-stub")
+	}
+	if s.StubFixtures != "" {
+		return nil, fmt.Errorf("--ai-host cannot be combined with --ai-stub-fixtures")
+	}
+	if s.KeyFile != "" {
+		return nil, fmt.Errorf("--ai-host cannot be combined with --ai-key-file (the host owns provider credentials)")
+	}
+	if s.NoADC {
+		return nil, fmt.Errorf("--ai-host cannot be combined with --ai-no-adc (the host owns provider credentials)")
+	}
+	var opts []effects.HostAIOption
+	if m := strings.TrimSpace(s.Model); m != "" {
+		opts = append(opts, effects.WithHostAIDefaultModel(m))
+	}
+	return effects.NewHostAIHandler(host, opts...)
 }
 
 // stubHandler builds the --ai-stub handler: the default deterministic stub,
