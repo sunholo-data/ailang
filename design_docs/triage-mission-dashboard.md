@@ -1,8 +1,8 @@
 # Triage mission dashboard — 2026-12-01
 
-- Level 1, iteration 68. Queue-change cadence, checked every 12 hours. Latest prerelease v1.0.0-rc.3.
-- Reviewed 16 queue groups. MiniMax decided 17 cases including supplemental Windows CI, with 15 concurrences and 2 dissents. 14-day shadow agreement 28/28.
-- Windows release build failed the riglock queued-waiter test on `c59709b26`; ownership held. [Failing job](https://github.com/sunholo-data/ailang/actions/runs/46607959015/job/142505468569)
-- Planner PR #2555 failed lint. Coordinator PR #2564 has no approval card. D-TRIAGE-84 awaits operator ruling. No card ready.
-- Routing used `codex:gpt-6-luna` and the OpenRouter MiniMax M3 fallback at $0.05474070 metered.
-- Record PR #2499 awaits operator review. [Bookkeeping](https://github.com/sunholo-data/ailang/issues/2505)
+- Level 1, iteration 69. Queue-change cadence, checked every 12 hours. Latest prerelease v1.0.0-rc.3.
+- Reviewed 10 of 109 joined groups from 7 pending cards, 11 PRs and 105 issues. 6 CONCUR and 4 DISSENT. Fourteen-day shadow agreement 40/40.
+- [CI](https://github.com/sunholo-data/ailang/actions/runs/46668213917) and [Build and Release](https://github.com/sunholo-data/ailang/actions/runs/46668214077) were pending on the pinned dev head at report preparation.
+- D-TRIAGE-84 awaits an operator ruling. PR #2555 has failing lint. PR #2564 and two pending cards lack a match. PR #2566 remains held until v1.0.0.
+- OpenAI Luna verified. Independent MiniMax M3 judged. Metered role cost $0 on provider receipts.
+- [Record PR #2499](https://github.com/sunholo-data/ailang/pull/2499) awaits operator review. [Bookkeeping](https://github.com/sunholo-data/ailang/issues/2505)
