@@ -111,6 +111,12 @@ func (e *Elaborator) addTestBody(d *ast.TestDecl) error {
 		return nil // an empty body has nothing to type
 	}
 	b := CheckBody{Kind: "test", Name: d.Name, Pos: d.Pos, Pure: true}
+	// The AST below is hygienic, but `ailang test` re-parses the body, where a
+	// local `unreachable` would capture a nested check (#614 review): refuse
+	// it here too, so check and test agree.
+	if pos, bad := ast.ReservedBinderInTestBody(d.Body); bad {
+		return TestBodyError(b, fmt.Errorf("%s", ast.ReservedBinderMessage(pos)))
+	}
 	body, err := e.elaborateExpr(folded)
 	if err != nil {
 		return TestBodyError(b, err)

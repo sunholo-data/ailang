@@ -31,7 +31,7 @@ type CheckInfo struct {
 // there) with each check's condition printed for the failure message. Checks
 // are nil exactly when the body took the legacy path.
 func FoldTestBody(exprs []ast.Expr) (ast.Expr, []CheckInfo) {
-	folded, folds := ast.FoldTestBody(exprs)
+	folded, folds := ast.FoldTestBodyRendered(exprs, PrintAILANGSource)
 	if folds == nil {
 		return folded, nil
 	}

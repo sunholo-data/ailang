@@ -1,0 +1,16 @@
+module nested_block_nonbool
+
+-- #614: a non-bool value discarded inside a nested block is the same error as
+-- a non-bool non-final expression at the top level (#604,
+-- bare_nonbool_nonfinal.ail): a value worth keeping must be bound with let.
+
+export pure func add_one(n: int) -> int {
+  n + 1
+}
+
+test "non-bool value discarded in a nested block" {
+  if true then {
+    add_one(1);
+    true
+  } else false
+}

@@ -108,8 +108,10 @@ func TestHandWrittenConcatIsLeftAlone(t *testing.T) {
 
 // TestBareShowIsNotAnInterpolation guards the degenerate desugaring: `"${x}"`
 // with no surrounding text produces a BARE show(x) and no concat at all
-// (parser_literals.go elides empty parts). Re-sugaring that would rewrite every
-// hand-written show() call in the language into a string.
+// (parser_literals.go elides empty parts). That synthesized show IS re-sugared
+// (#2144, TestInterpolationShapesRoundTrip_2144), so the decision must rest on
+// ResolveAsBuiltin alone: keying it on shape would rewrite every hand-written
+// show() call in the language into a string.
 func TestBareShowIsNotAnInterpolation(t *testing.T) {
 	out := fmtExpr(t, "module m\nexport func main() -> () ! {IO} {\n  let n = 1\n  println(show(n))\n}\n")
 	if strings.Contains(out, `"${`) {

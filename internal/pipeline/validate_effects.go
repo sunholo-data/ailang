@@ -19,22 +19,16 @@ func debugLog(format string, args ...interface{}) {
 	}
 }
 
-// ghostEffects lists effects that are transparent to callers.
-// Ghost effects don't propagate through function calls — callers never need
-// to declare them. The effect is still enforced at runtime (capability check)
-// and can be erased entirely in release mode (--release).
-var ghostEffects = map[string]bool{
-	"Debug": true,
-}
-
 // eraseGhostEffects removes ghost effects (e.g., Debug) from a required effect row.
 // Ghost effects don't propagate to callers — they're transparent at the type level.
+// The canonical list is ast.GhostEffectNames (internal/ast/effects_ghost.go),
+// shared with the named-test lowering.
 func eraseGhostEffects(row *types.Row) *types.Row {
 	if row == nil {
 		return nil
 	}
 	result := row
-	for effect := range ghostEffects {
+	for _, effect := range ast.GhostEffectNames() {
 		result = EraseEffectFromRow(result, effect)
 	}
 	return result
