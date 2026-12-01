@@ -28,7 +28,8 @@ compare() {
         for engine in evaluator strict; do
             local flags=()
             if [[ "$engine" == strict ]]; then flags=(--strict-bytecode); fi
-            "$binary" run --quiet "${flags[@]}" --caps IO --no-print "$source" \
+            # ${flags[@]+...}: bash 3.2 (macOS) treats an empty array as unbound under set -u.
+            "$binary" run --quiet ${flags[@]+"${flags[@]}"} --caps IO --no-print "$source" \
                 < "$input" > "$work/$name.txt"
             diff -u "$fixtures/$name.txt" "$work/$name.txt"
         done
