@@ -366,14 +366,29 @@ Gaps:
 
 **Not in this milestone:** TST-CHD-10, the `eval-paired` A/B. It spends money on real evals, so it runs attended after the sprint (see Post-sprint).
 
-### M10_BOUNDED_AWAITS: every wait has a deadline (W6)
+### M10_BOUNDED_AWAITS: every wait has a deadline (W6) ✅
 
 **Goal:** A write intent that waits (`await: ci_green`) carries `await_until`: default 2h for CI, at most 24h. The GitHub watcher resumes it when the condition holds; at the deadline the backstop sweep resolves it `await_deadline_exceeded`.
 **Estimated:** 150 + 90 tests = **240 LOC**. Duration: 1 day. **Depends:** M3, M4.
 
 **Acceptance Criteria:**
-- [ ] An intent with `await_until` in the past and the condition unmet resolves `await_deadline_exceeded`, routes to System and dispatches no follow-up. An intent with no `await_until` is refused at intake — **TST-CHD-12**
-- [ ] `make test-changed` and `make lint` pass
+- [x] An intent with `await_until` in the past and the condition unmet resolves `await_deadline_exceeded`, routes to System and dispatches no follow-up. An intent with no `await_until` is refused at intake — **TST-CHD-12**: `TestAwaitPastDeadlineResolvesExceededWithNoFollowUp`, `TestWaitWithoutDeadlineIsRefusedAtIntake`
+- [x] `make test-changed` and `make lint` pass
+
+**Done (2026-12-01).**
+
+The rules are in the policy module: `awaitDefaultMinutes` (ci_green 120), `awaitMaxMinutes` (1440), `awaitIntake`, `awaitSettle`.
+
+Deviations:
+
+- **The landed-card sweep settles the waits, not the GitHub watcher.** The watcher polls issue labels; the sweep already reads each pending card's PR state. No new store: the wait lives on the intent's ledger record, as the design says.
+- **Resuming does not dispatch a new follow-up task.** For today's only wait (an armed auto-merge), the follow-up is the existing merged-PR → card → handoff flow, which runs unchanged once the wait is met.
+- **There is no exception-queue store yet.** An exceeded wait is recorded on the ledger with its reason code and logged as `EXCEPTION queue=system`; M11's histogram reads the codes.
+
+Gaps:
+
+- The sweep covers tasks in `pending_approval`.
+- The job's auto-merge call site is untested (it needs a GitHub call). The shared `WithCIAwait` and the `prs` path are tested.
 
 ### M11_HISTOGRAM: the weekly top 10 reason codes (W7)
 

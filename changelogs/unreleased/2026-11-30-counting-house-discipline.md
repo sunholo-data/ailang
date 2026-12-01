@@ -153,3 +153,15 @@
   - On the task's finalisation ledger (`shift_facts` entry).
   - On both sides of every shadow comparison.
   - Absent means the run had no header: every run before this, an older job, and a deterministic path that called no model.
+
+### Added — M-COUNTING-HOUSE-DISCIPLINE M10: every wait has a deadline (W6)
+
+- **A write intent whose effect completes later carries `await` and `await_until`.**
+  - Today that means an auto-merge armed by the job, or a `coordinator prs` merge left `merge_pending` by `--auto`: GitHub merges once CI is green.
+  - The rules live in the policy module: `ci_green` defaults to a 2h deadline, and no wait may exceed 24h.
+- **Intake refuses a waiting intent without a valid deadline** (`await_missing_deadline`), in both gates, through one shared intake.
+- **The wait is recorded only when the effect actually ran and is waiting.** A hold, a refusal, a failure or an immediate merge records none.
+- **The coordinator's landed-card sweep settles the waits on each pending card**, since it already reads the PR there:
+  - merged meets the wait;
+  - closed ends it;
+  - open past the deadline resolves `await_deadline_exceeded` on the intent's ledger record, logs it as a system-queue exception, and dispatches nothing.

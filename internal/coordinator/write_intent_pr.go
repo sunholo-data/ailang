@@ -101,10 +101,11 @@ func GateJobIntent(w WriteIntent, tier string, facts func() policy.PRFacts, exec
 	if err != nil {
 		return rec, err
 	}
-	if err := w.Validate(kinds); err != nil {
-		rec.Verdict, rec.Reason = policy.VerdictRefuse, "intent_malformed"
+	if code, err := intakeIntent(p, w, kinds, time.Now()); err != nil {
+		rec.Verdict, rec.Reason = policy.VerdictRefuse, code
 		return rec, err
 	}
+
 	d, err := p.Decide(tier, true)
 	if err != nil {
 		return rec, err
@@ -137,7 +138,37 @@ func GateJobIntent(w WriteIntent, tier string, facts func() policy.PRFacts, exec
 		return rec, &IntentRefusal{Code: PROutcomeUnknown, Detail: execErr.Error()}
 	}
 	rec.Outcome = out
+	if waitsAfter(w, out) {
+		rec.Await, rec.AwaitUntil = w.Await, w.AwaitUntil.UTC().Format(time.RFC3339)
+	}
 	return rec, nil
+}
+
+// waitingOutcomes are the effect outcomes that leave a condition to wait on:
+// an auto-merge armed (GitHub merges when CI is green).
+var waitingOutcomes = map[string]bool{PROutcomeAutoMergeEnabled: true, PROutcomeMergePending: true}
+
+// waitsAfter reports whether the intent's record must carry its wait: only an
+// effect that ran and is now waiting. A hold, a refusal, a failure or an
+// immediate merge has nothing to wait for, and recording one would later read
+// as a missed deadline.
+func waitsAfter(w WriteIntent, outcome string) bool {
+	return w.Await != "" && waitingOutcomes[outcome]
+}
+
+// WithCIAwait marks a merge intent as waiting for CI, with the policy's
+// default deadline from now.
+func WithCIAwait(w WriteIntent, now time.Time) (WriteIntent, error) {
+	p, err := intentPolicy()
+	if err != nil {
+		return w, err
+	}
+	until, err := p.AwaitDeadline(policy.AwaitCIGreen, now)
+	if err != nil {
+		return w, err
+	}
+	w.Await, w.AwaitUntil = policy.AwaitCIGreen, until
+	return w, nil
 }
 
 // MergeIntentRecords adds the job's decided intents to the ledger under
@@ -163,6 +194,10 @@ func (l FinalizationLedger) MergeIntentRecords(recs []pubsub.WriteIntentRecord) 
 		e := FinalizationEntry{
 			State: FinalizationDone, At: at, Attempt: 1, Owner: "job",
 			Kind: r.Kind, Target: r.Target, Verdict: r.Verdict, Reason: r.Reason, Rule: r.Rule, Outcome: r.Outcome,
+			Await: r.Await,
+		}
+		if u, err := time.Parse(time.RFC3339, r.AwaitUntil); err == nil {
+			e.AwaitUntil = u
 		}
 		if r.Reason == PROutcomeUnknown {
 			e.State, e.Error = FinalizationPending, PROutcomeUnknown

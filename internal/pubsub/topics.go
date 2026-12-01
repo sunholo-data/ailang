@@ -168,6 +168,10 @@ type WriteIntentRecord struct {
 	Rule    string `json:"rule,omitempty"`
 	Outcome string `json:"outcome,omitempty"`
 	At      string `json:"at"` // RFC3339
+	// Await and AwaitUntil (RFC3339): what the effect waits on after it ran,
+	// and the deadline (M-COUNTING-HOUSE-DISCIPLINE M10).
+	Await      string `json:"await,omitempty"`
+	AwaitUntil string `json:"await_until,omitempty"`
 }
 
 // MessageAttributes carries routing metadata as Pub/Sub message attributes.

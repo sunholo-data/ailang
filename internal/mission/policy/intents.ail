@@ -564,3 +564,56 @@ export pure func h3Possible(kinds: [string]) -> bool
   ] {
   any(kindReachesOutside, kinds)
 }
+
+-- ============================================================================
+-- Bounded waits (W6, M10): no wait has no deadline
+-- ============================================================================
+
+-- What a write intent may wait for, and for how long, in minutes. Only
+-- ci_green exists today: an auto-merge armed on a PR waits for its checks,
+-- and GitHub merges it when they pass. Every wait is at most 24h.
+export pure func awaitMaxMinutes() -> int { 1440 }
+
+export pure func awaitDefaultMinutes(cond: string) -> {known: bool, minutes: int}
+  tests [
+    ("ci_green", {known: true, minutes: 120}),
+    ("deploy", {known: false, minutes: 0})
+  ] {
+  if cond == "ci_green" then {known: true, minutes: 120}
+  else {known: false, minutes: 0}
+}
+
+-- Intake for a waiting intent. reason is "" when it may be filed. A wait on an
+-- unknown condition is malformed; a wait with no deadline, or one past the
+-- 24h ceiling, is await_missing_deadline (hard_no): nothing waits forever.
+export pure func awaitIntake(facts: {await: string, hasUntil: bool, minutesAhead: int}) -> string
+  tests [
+    ({await: "", hasUntil: false, minutesAhead: 0}, ""),
+    ({await: "ci_green", hasUntil: true, minutesAhead: 120}, ""),
+    ({await: "ci_green", hasUntil: false, minutesAhead: 0}, "await_missing_deadline"),
+    ({await: "ci_green", hasUntil: true, minutesAhead: 1441}, "await_missing_deadline"),
+    ({await: "ci_green", hasUntil: true, minutesAhead: 1440}, ""),
+    ({await: "deploy", hasUntil: true, minutesAhead: 10}, "intent_malformed")
+  ] {
+  if facts.await == "" then ""
+  else if not awaitDefaultMinutes(facts.await).known then reasonName(IntentMalformed)
+  else if not facts.hasUntil then reasonName(AwaitMissingDeadline)
+  else if facts.minutesAhead > awaitMaxMinutes() then reasonName(AwaitMissingDeadline)
+  else ""
+}
+
+-- Settling a wait. prState is what the condition's source shows now:
+-- "merged", "closed" or "" (still open, or unread). An open wait past its
+-- deadline is await_deadline_exceeded (system queue); before it, it waits on.
+export pure func awaitSettle(facts: {prState: string, pastDeadline: bool}) -> {settled: bool, outcome: string, reason: string}
+  tests [
+    ({prState: "merged", pastDeadline: true}, {settled: true, outcome: "merged", reason: ""}),
+    ({prState: "closed", pastDeadline: false}, {settled: true, outcome: "closed", reason: ""}),
+    ({prState: "", pastDeadline: false}, {settled: false, outcome: "", reason: ""}),
+    ({prState: "", pastDeadline: true}, {settled: true, outcome: "await_deadline_exceeded", reason: "await_deadline_exceeded"})
+  ] {
+  if facts.prState == "merged" then {settled: true, outcome: "merged", reason: ""}
+  else if facts.prState == "closed" then {settled: true, outcome: "closed", reason: ""}
+  else if facts.pastDeadline then {settled: true, outcome: reasonName(AwaitDeadlineExceeded), reason: reasonName(AwaitDeadlineExceeded)}
+  else {settled: false, outcome: "", reason: ""}
+}

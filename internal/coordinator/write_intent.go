@@ -31,6 +31,11 @@ type WriteIntent struct {
 	Target      string // repo/branch, PR, inbox, target agent
 	PayloadHash string // hex sha256 of the payload, or "" when there is none
 	Key         string
+	// Await names what the effect waits on after it runs (policy.AwaitCIGreen),
+	// and AwaitUntil its deadline. Every wait has one: intake refuses a waiting
+	// intent without it (M10, TST-CHD-12). Not part of the key.
+	Await      string
+	AwaitUntil time.Time
 }
 
 // intentLedgerPrefix namespaces write-intent keys in the finalisation ledger,
@@ -116,8 +121,8 @@ func GateIntent(ledger FinalizationLedger, w WriteIntent, tier string, withinCap
 	if err != nil {
 		return ledger, IntentResult{}, err
 	}
-	if err := w.Validate(kinds); err != nil {
-		return ledger, IntentResult{Verdict: policy.VerdictRefuse, Reason: "intent_malformed"}, err
+	if code, err := intakeIntent(p, w, kinds, time.Now()); err != nil {
+		return ledger, IntentResult{Verdict: policy.VerdictRefuse, Reason: code}, err
 	}
 	d, err := p.Decide(tier, withinCaps)
 	if err != nil {
@@ -147,6 +152,9 @@ func (l FinalizationLedger) recordIntent(slot string, w WriteIntent, d policy.De
 	e := l[slot]
 	e.Kind, e.Target, e.Verdict, e.Reason, e.Outcome = w.Kind, w.Target, d.Verdict, d.Reason, outcome
 	e.Rule = "tier " + tier
+	if waitsAfter(w, outcome) {
+		e.Await, e.AwaitUntil = w.Await, w.AwaitUntil
+	}
 	l[slot] = e
 	return l
 }
@@ -164,3 +172,20 @@ const (
 	handoffOutcomeDispatched     = "dispatched"
 	handoffOutcomeAlreadyPresent = "already_present"
 )
+
+// intakeIntent is intake for every gate: the schema (Validate), then the wait
+// (policy awaitIntake). It returns the reason code with the error, so the
+// caller records why.
+func intakeIntent(p *policy.Policy, w WriteIntent, kinds []string, now time.Time) (string, error) {
+	if err := w.Validate(kinds); err != nil {
+		return "intent_malformed", err
+	}
+	code, err := p.AwaitIntake(w.Await, w.AwaitUntil, now)
+	if err != nil {
+		return "", err
+	}
+	if code != "" {
+		return code, &IntentRefusal{Code: code, Detail: fmt.Sprintf("%s %s waits on %q with deadline %v", w.Kind, w.Target, w.Await, w.AwaitUntil)}
+	}
+	return "", nil
+}

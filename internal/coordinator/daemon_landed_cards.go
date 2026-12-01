@@ -109,6 +109,12 @@ func (d *Daemon) runLandedCardSweep(ctx context.Context, token string) {
 			d.logger.Printf("Warning: landed-card sweep cannot read PRs for %s in %s: %v", task.ID, repo, err)
 			continue
 		}
+		// Bounded waits (M10): settled here, where the PR is already read,
+		// and BEFORE the "nothing settled" skip, because an open PR past its
+		// deadline is exactly the wait that must not be left open.
+		if d.settleTaskAwaits(ctx, task, pr, time.Now()) {
+			continue
+		}
 		if pr == nil {
 			continue
 		}

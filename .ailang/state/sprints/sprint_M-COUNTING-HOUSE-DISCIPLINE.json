@@ -258,10 +258,10 @@
         "TST-CHD-12: past deadline + unmet -> await_deadline_exceeded, System queue, no follow-up; no await_until refused at intake",
         "make test-changed + make lint pass"
       ],
-      "passes": null,
+      "passes": true,
       "started": null,
-      "completed": null,
-      "notes": null
+      "completed": "2026-12-01T21:11:07Z",
+      "notes": "Policy: awaitDefaultMinutes (ci_green 120), awaitMaxMinutes 1440, awaitIntake (missing/over-max -> await_missing_deadline, unknown cond -> intent_malformed), awaitSettle (merged/closed/exceeded). Go bridge policy/await.go. WriteIntent.Await/AwaitUntil; shared intakeIntent in GateIntent and GateJobIntent; WriteIntentRecord + FinalizationEntry await fields (AwaitOutcome); recorded only when exec succeeded with a waiting outcome (auto_merge_enabled, merge_pending). WithCIAwait used by the job's auto-merge and prs mergeUnderIntent. Settlement in the landed-card sweep (before the open-PR skip): SettleAwaits on the task ledger; exceeded -> Reason await_deadline_exceeded + EXCEPTION queue=system log, no follow-up. Tests: TST-CHD-12 sweep + intake, before-deadline stays open, merge meets wait, record-only-when-waiting, prs ledger wait. Mutation: 11 caught; 'follow-up after exceeded' equivalent; job auto-merge call site untested (GitHub). Gaps: only pending_approval tasks swept; no exception-queue store (M11 reads codes)."
     },
     {
       "id": "M11_HISTOGRAM",
@@ -303,7 +303,7 @@
   "rulings": "D1-D8 all ruled (see sprint plan). No open decisions.",
   "last_session": {
     "at": "2026-11-30T21:18:27+00:00",
-    "resume_at": "M10_BOUNDED_AWAITS",
+    "resume_at": "M11_HISTOGRAM",
     "note": "M1-M3 done on dev (9b7a1439f, 00ff8a1b5, 1f782babe, e6e4a5208). Resume with session_start.sh."
   }
 }

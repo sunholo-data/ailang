@@ -100,6 +100,13 @@ type FinalizationEntry struct {
 
 	// MisspentUSD is the harm entry's H1 amount (task_finalize_harm.go).
 	MisspentUSD float64 `json:"misspent_usd,omitempty"`
+
+	// Await, AwaitUntil and AwaitOutcome: an intent whose effect waits on a
+	// condition (await.go, M10). AwaitOutcome is "" while the wait is open,
+	// then merged | closed | await_deadline_exceeded.
+	Await        string    `json:"await,omitempty"`
+	AwaitUntil   time.Time `json:"await_until,omitempty"`
+	AwaitOutcome string    `json:"await_outcome,omitempty"`
 }
 
 // FinalizationLedger is the per-task effect map.
