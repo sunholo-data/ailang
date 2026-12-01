@@ -93,10 +93,10 @@
         "Non-literal helper argument suppresses the finding — TST-STATEM-13",
         "Unrecognised comparison shape makes the field unresolved — TST-STATEM-16"
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-12-01T08:40:00Z",
+      "completed": "2026-12-01T09:00:14Z",
+      "notes": "modes.go: DictApp(dict_Eq_String.eq|neq) with a literal (either side) and literal match patterns are comparisons; writes classified literal / same-field copy / top-level parameter followed one level (every in-module call passes a literal; escaped or uncalled helper = open) / other = data. Unrecognised use of the access temp = unresolved. Mode needs >=1 literal write and >=2 values. Suggested type from the field name. TST-STATEM-01, 04, 10, 13, 16 pass; mutation-tested."
     },
     {
       "id": "M3_IMPLIED_FLAGS",
