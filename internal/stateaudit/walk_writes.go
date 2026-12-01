@@ -18,7 +18,7 @@ func (w *walker) match(x *core.Match, c ctx) {
 		for _, name := range patternVars(arm.Pattern, nil) {
 			ac = ac.bind(name, nil)
 		}
-		ac.arms = append(append([]string(nil), c.arms...), arm.Pattern.String())
+		ac.arms = append(append([]string(nil), c.arms...), renderArm(arm.Pattern))
 		w.walk(arm.Guard, ac)
 		w.walk(arm.Body, ac)
 	}

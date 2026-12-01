@@ -129,10 +129,10 @@
         "Hidden pairs equal exhaust.Check Missing without the catch-all — TST-STATEM-05",
         "Missing universe reports unknown — TST-STATEM-12"
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-12-01T08:40:00Z",
+      "completed": "2026-12-01T09:00:49Z",
+      "notes": "coverage.go: transition = top-level (..S..E..) -> S | Result[S,_] | Option[S] with >=2 sum-type params incl. S; each match over S, E or a tuple of them ending in an unguarded catch-all (_, var, all-wild tuple) is re-checked without it by exhaust.Check (patterns converted with the checker-stamped NominalKey). DEVIATION (spec-preserving): Missing is a witness sample (Maranget), not an enumeration ((Done, _) only for a 3x3 step), so HiddenPatterns repeats exhaust.Check adding each round's witnesses as arms until exhaustive; the union is exactly the hidden set. No universe or engine error = coverage unknown. TST-STATEM-05 (incl. TC_MATCH_002 agreement) and TST-STATEM-12 pass; mutation-tested."
     },
     {
       "id": "M5_INSPECT_CLI",
