@@ -322,7 +322,7 @@ where the files are.
 in order: the f1 single-shot test; f3 training for the remaining 1,937 iterations; f3 serve, Core agent
 run and single-shot test; f2 training; f2 serve and test. It stops at the first stage that does not
 write its marker in `~/models/finetune/pilot5/<run>/state/`. Starting it again skips finished stages.
-The queue scripts live outside the repository; everything they call is in `tools/finetune/`.
+A copy of each queue script is in `tools/finetune/round6/`.
 
 **Settings in force.** Learning rate 2e-5 (1.5e-5 for the f3 continuation), gradient clipping at norm
 1.0, rank 32, scale 10, one pass, checkpoint every 100 iterations. At 5e-5 set f1 diverged twice.
