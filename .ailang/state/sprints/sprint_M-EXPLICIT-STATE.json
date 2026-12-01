@@ -147,10 +147,10 @@
         "inspect --json without --state byte-identical on examples/ — TST-STATEM-06",
         "make check-changelog, make check-cli-docs, make check-boundaries pass"
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-12-01T08:40:00Z",
+      "completed": "2026-12-01T09:01:15Z",
+      "notes": "--state flag; inspectFileReport.State *[]Finding omitempty (absent without --state, [] for a clean file under --state); agent state: block only when the file has findings; new code in cmd/ailang/inspect_state.go (inspect.go 771->784). inspect already type-checks (pipeline.Run ModeCheck), so --state reuses that result and reruns with NoCache only when the universe is missing. cli.md is generated from the dispatch table: --state documented via the inspect Summary (make docs-cli) + a row in guides/debugging.md. TST-STATEM-06: Go test over examples/*.ail (strip state key == default bytes) + one-off base(origin/dev) vs branch binary over examples/*.ail and examples/*/*.ail: 402 identical (JSON and agent), 0 differ, 45 error in both. ARCHITECTURE.md closure regenerated (151->152). check-changelog, check-cli-docs, check-boundaries pass."
     },
     {
       "id": "M6_MATCH_SUGGESTION",
