@@ -140,7 +140,7 @@ builds. When `S` is exported, other modules can build it too; the report says "w
 l.103; construction `false, false`, l.90). `PfKeyState` does not (`pendingSpace: true` is set with
 `inDigits: s.inDigits` and no `inDigits` guard, l.105), and neither do independent formatting flags.
 
-**Component 4: transition coverage** (`internal/stateaudit/coverage.go`). For a function
+**Component 4: transition coverage** (`internal/stateaudit/catchall.go`). For a function
 `(S, E) -> S` (or `-> Result[S, _]` / `Option[S]`) over sum types, each `match` on the state, the
 event, or the pair that ends in an unguarded catch-all arm is re-checked with that arm removed, by
 calling `exhaust.Check(arms, universe, opts)` (V14). Its `Missing` patterns are exactly the
@@ -187,7 +187,7 @@ in the Stability Promise (V11).
 - `internal/stateaudit/records.go` - state-record detection over typed Core, ~120 LOC
 - `internal/stateaudit/modes.go` - string modes, ~120 LOC
 - `internal/stateaudit/flags.go` - implied flags, ~180 LOC
-- `internal/stateaudit/coverage.go` - catch-all coverage via `exhaust.Check`, ~120 LOC
+- `internal/stateaudit/catchall.go` - catch-all coverage via `exhaust.Check`, ~120 LOC
 - `internal/stateaudit/stateaudit_test.go` - TST-STATEM-01..05, 09..12, ~300 LOC
 - `internal/stateaudit/testdata/` - fixtures for the 8 measured shapes, ~200 LOC of `.ail`
 - `docs/docs/recipes/state-machines.md` - the recipe, ~120 lines
@@ -445,6 +445,7 @@ place where the code had to be more precise than the prose. None changes a rulin
 | N7 | `match st.mode { "a" => …, _ => … }` (literal patterns, wildcard) | Read as comparisons with each literal; a variable pattern is not recognised | Same meaning as `==` chains |
 | N8 | Output (Deferred Decisions) | The agent block suggests a type name from the field (`type Mode = …`); unattributed accesses are shown as a count beside a finding. Unresolved candidates appear in `--json` (`kind: "unresolved"`) and inside a `state:` block, but never open one | Precision: unresolved is not a finding |
 | N9 | `docs/docs/reference/cli.md` is generated from the dispatch table and documents no flags | `--state` is named in the `inspect` summary (regenerated with `make docs-cli`); `guides/debugging.md` gets a row | The page cannot be hand-edited |
+| N10 | Component 4 lives in `coverage.go` | Renamed to `catchall.go` | `.gitignore` has `coverage.*`; the first push left the file out and CI failed to compile |
 
 ## Quorum
 
