@@ -312,3 +312,38 @@ Three signals together decide whether a 12B candidate is ready for routine local
 | 2026-12-01 | f1 single-shot test void | The test that followed f1 training produced no result: the rig gateway refused all 50 requests (`423 Locked`, lease token not the live lease) and the run ended in one second, banked as 50 `api_error`. No model output was scored. The void files are kept with the suffix `void-lease-20261201`. Cause of the stale lease after a 16-hour hold is not established; each evaluation now runs in its own launcher call, which takes a fresh lease. The test was re-run from 14:06 UTC. |
 | 2026-12-01 | Rig restarted during f3 training | f3 started training at 01:41 UTC and stopped after iteration 1,000 (last checkpoint 10:20 UTC) when the machine restarted at about 10:31 UTC. It then sat at the login screen until a manual reset at 13:44 UTC. No panic report and no out-of-memory kill record was found for the first restart, so the cause is not established. f3 validation loss before the stop: 1.195 at the start, 0.490 (300), 0.490 (600), 0.482 (900). |
 | 2026-12-01 | f3 continued from its checkpoint | Training continues from the iteration-1,000 checkpoint for the remaining 1,937 iterations, with the learning-rate schedule restarted at 1.5e-5 and a new shuffle seed (`RESUME_FROM` in `pilot5_run.sh`). This is a continuation, not an exact resume: about a third of the remaining draws repeat examples already seen. A once-a-minute log of system memory, swap and the training process size now runs beside the queue (`pilot6/memlog.txt`). |
+
+## Round 6: where things are and how to continue
+
+Written 2026-12-01 for whoever picks this up. The dated rows above are the record; this section says
+where the files are.
+
+**Running queue.** `~/models/finetune/pilot6/phase4_chain.sh` (log: `phase4_chain.log` beside it) runs,
+in order: the f1 single-shot test; f3 training for the remaining 1,937 iterations; f3 serve, Core agent
+run and single-shot test; f2 training; f2 serve and test. It stops at the first stage that does not
+write its marker in `~/models/finetune/pilot5/<run>/state/`. Starting it again skips finished stages.
+The queue scripts live outside the repository; everything they call is in `tools/finetune/`.
+
+**Settings in force.** Learning rate 2e-5 (1.5e-5 for the f3 continuation), gradient clipping at norm
+1.0, rank 32, scale 10, one pass, checkpoint every 100 iterations. At 5e-5 set f1 diverged twice.
+
+**Reading results.** Single-shot: 72 samples under the compact prompt; 18 or more passes meets the
+gate, 15 to 17 earns one re-run, fewer fails. Agent mode (f3 only): Core tasks, two runs each, against
+18 of 24.
+
+**Known defects, not fixed.**
+
+- A generation cut off at the output limit is banked as compiled with a logic error. Exclude those
+  samples from any pass-given-compile figure.
+- The agent harness treats an empty model reply as a finished run.
+- A rig lease can go stale during a long hold, and the gateway then refuses every request in one
+  second (50 `api_error`). Run each evaluation in its own `pilot5_run.sh` call.
+- Other sessions on the machine fill the Go build cache (about 80 GB in five hours on 2026-11-30).
+  There is no scheduled trim; `go clean -cache` clears it.
+- The cause of the rig restart at about 10:31 UTC on 2026-12-01 is not known.
+  `~/models/finetune/pilot6/memlog.txt` records memory once a minute while the queue runs.
+
+**Kept on disk.** f1 adapter and served model `gemma4-12b-ailang-p5f1`; f3 checkpoint
+`pilot5/f3/ckpt1000.keep.safetensors`; the two diverged f1 logs; training sets
+`mix-pilot6-f1-compact`, `-f2-compact`, `-f3-compact`.
+
