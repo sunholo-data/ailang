@@ -40,15 +40,31 @@ func deliverPrompt(task *executor.Task) (*promptDelivery, error) {
 		stdin:   strings.NewReader(task.Directive),
 		cleanup: func() {},
 	}
-	if task.SystemPrompt == "" {
-		return d, nil
+	var cleanups []func()
+	d.cleanup = func() {
+		for _, c := range cleanups {
+			c()
+		}
 	}
-	// Shared with the quorum's claude seat (internal/mission/quorum).
-	path, cleanup, err := executor.WritePromptFile("ailang-claude-system-*.md", task.SystemPrompt)
-	if err != nil {
-		return nil, fmt.Errorf("claude: system prompt file: %w", err)
+	if task.SystemPrompt != "" {
+		// Shared with the quorum's claude seat (internal/mission/quorum).
+		path, cleanup, err := executor.WritePromptFile("ailang-claude-system-*.md", task.SystemPrompt)
+		if err != nil {
+			return nil, fmt.Errorf("claude: system prompt file: %w", err)
+		}
+		d.args = append(d.args, "--system-prompt-file", path)
+		cleanups = append(cleanups, cleanup)
 	}
-	d.args = append(d.args, "--system-prompt-file", path)
-	d.cleanup = cleanup
+	if task.AppendSystemPrompt != "" {
+		// Added to Claude Code's own system prompt, not in place of it: a
+		// header must not strip the harness's tool instructions.
+		path, cleanup, err := executor.WritePromptFile("ailang-claude-append-*.md", task.AppendSystemPrompt)
+		if err != nil {
+			d.cleanup()
+			return nil, fmt.Errorf("claude: appended system prompt file: %w", err)
+		}
+		d.args = append(d.args, "--append-system-prompt-file", path)
+		cleanups = append(cleanups, cleanup)
+	}
 	return d, nil
 }

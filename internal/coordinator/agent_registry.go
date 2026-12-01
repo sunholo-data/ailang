@@ -163,11 +163,11 @@ type AgentConfig struct {
 	// Intents is the agent's autonomy as intent rows (M-COUNTING-HOUSE-DISCIPLINE
 	// W2); the five flags above are derived from it for one release. See
 	// agent_registry_intents.go.
-	Intents  []IntentRow `yaml:"intents,omitempty" json:"intents,omitempty"`
+	Intents []IntentRow `yaml:"intents,omitempty" json:"intents,omitempty"`
 	// configIntents is Intents as the config declared them, before the ladder
 	// moved any row (intent_ladder_apply.go). Set by ResolveIntentRows.
 	configIntents []IntentRow
-	Provider string      `yaml:"provider" json:"provider"` // "claude" or "gemini"
+	Provider      string `yaml:"provider" json:"provider"` // "claude" or "gemini"
 	// ToolPolicy: what this agent may DO — "full" (the CLI's defaults; the
 	// coordinator's default, D6), "ailang_only" (read/edit/write + the
 	// AILANG gate, no shell), or an explicit canonical list. Resolved into

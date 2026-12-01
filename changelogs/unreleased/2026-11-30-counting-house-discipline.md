@@ -134,3 +134,22 @@
   - the observatory maps it to its not-success bucket;
   - an evaluator that hits a cap gives an UNAVAILABLE verdict.
 - **The local daemon path** escalates capped runs too and keeps the worktree. It has no notes turn.
+
+### Added — M-COUNTING-HOUSE-DISCIPLINE M9: a versioned shift-facts header on every dispatched run (W6, D5)
+
+- **Every cloud dispatch now carries a short header of the run's facts**, generated from the agent's intent rows (`coordinator.HeaderFor`):
+  - what happens to its work (proposer, or no approval card / auto-merge);
+  - what checks it (CI, the evaluator, a person);
+  - whether it may be compared with another harness's run;
+  - its limits, including that reaching one ends the run escalated, not failed.
+- **D5:** a shadow's header differs from the primary's by one line only, "Your output will not land". A golden test enforces this.
+- **The wording is versioned (`sf-1`).** A test pins the rendered text's hash to the version, so a wording change fails until the version is bumped.
+- **Delivered in the system role.**
+  - Claude Code gets it with `--append-system-prompt-file`, added to its own system prompt, never replacing it. This uses the new `Task.AppendSystemPrompt` and capability `CapAppendSystemPrompt`.
+  - Other harnesses get it ahead of the directive, which is where they put system text anyway.
+  - New job env vars: `AILANG_SHIFT_FACTS`, `AILANG_SHIFT_FACTS_VERSION`.
+- **`header_version` is banked as the job reports it.**
+  - On the completion.
+  - On the task's finalisation ledger (`shift_facts` entry).
+  - On both sides of every shadow comparison.
+  - Absent means the run had no header: every run before this, an older job, and a deterministic path that called no model.

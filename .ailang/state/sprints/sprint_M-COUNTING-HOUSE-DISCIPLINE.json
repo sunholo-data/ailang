@@ -241,10 +241,10 @@
         "header_version banked on each run and comparison",
         "make test-changed + make lint pass"
       ],
-      "passes": null,
+      "passes": true,
       "started": null,
-      "completed": null,
-      "notes": null
+      "completed": "2026-12-01T20:54:38Z",
+      "notes": "shift_facts.go HeaderFor(agent, shadow, caps) -> (text, 'sf-1'): role, landing (proposer / no card / auto-merge from rows), checks (CI, sprint-evaluator, person), comparison line only for shadowed agents, will-not-land only for the shadow (D5), limits incl. escalated-not-failed. Goldens + hash-pinned version test. Dispatch: DispatchParams.ShiftFacts/Version set in dispatchTasksCloud and recomputed in shadowDispatchParams; cloudrun shiftFactsEnv -> AILANG_SHIFT_FACTS(_VERSION) (config Registry, docs regenerated). Delivery: new executor.Task.AppendSystemPrompt + CapAppendSystemPrompt; claude uses --append-system-prompt-file (its SystemPrompt path REPLACES the default prompt, which cloud tasks never set); others get the header ahead of the directive (deliverShiftFacts). Banking: job evidence.HeaderVersion only when an agent ran under a header -> TaskCompletion.HeaderVersion -> ledger 'shift_facts' + ShadowRunResult.HeaderVersion. Mutation-tested: 9 caught; 'version without header' equivalent; primary dispatch call site untested (needs Pub/Sub harness). Local daemon path has no header. TST-CHD-10 A/B post-sprint."
     },
     {
       "id": "M10_BOUNDED_AWAITS",
@@ -303,7 +303,7 @@
   "rulings": "D1-D8 all ruled (see sprint plan). No open decisions.",
   "last_session": {
     "at": "2026-11-30T21:18:27+00:00",
-    "resume_at": "M9_SHIFT_FACTS_HEADER",
+    "resume_at": "M10_BOUNDED_AWAITS",
     "note": "M1-M3 done on dev (9b7a1439f, 00ff8a1b5, 1f782babe, e6e4a5208). Resume with session_start.sh."
   }
 }

@@ -87,6 +87,13 @@ type DispatchParams struct {
 	// gives the agent no git credential. Set only by dispatchShadow.
 	Shadow bool
 
+	// ShiftFacts is the run's shift-facts header and ShiftFactsVersion its
+	// wording version (shift_facts.go, M-COUNTING-HOUSE-DISCIPLINE M9).
+	// Generated from the trusted agent registry at dispatch; recomputed for a
+	// shadow, whose header differs only in its "will not land" line.
+	ShiftFacts        string
+	ShiftFactsVersion string
+
 	// JobMode selects what the job does; "" runs the agent. "shadow_grade"
 	// grades the shadow comparison of ShadowParent (dispatchShadowGrades).
 	JobMode      string

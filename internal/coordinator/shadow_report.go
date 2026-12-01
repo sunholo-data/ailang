@@ -81,22 +81,22 @@ type ShadowDisagreement struct {
 
 // ShadowReport is the whole report.
 type ShadowReport struct {
-	Since         time.Time                      `json:"since"`
-	Until         time.Time                      `json:"until"`
-	Comparisons   int                            `json:"comparisons"`
-	Done          int                            `json:"done"`
-	InProgress    int                            `json:"in_progress"`
-	BaseDrift     int                            `json:"base_drift"`
-	Verdicts      map[ShadowVerdict]int          `json:"verdicts"`
-	Ungraded      map[string]int                 `json:"ungraded_reasons,omitempty"`
-	Harnesses     []ShadowHarnessStats           `json:"harnesses"`
-	Disagreements []ShadowDisagreement           `json:"disagreements"`
-	Wins          map[string]int                 `json:"wins"` // harness -> verdicts naming it the winner
+	Since         time.Time             `json:"since"`
+	Until         time.Time             `json:"until"`
+	Comparisons   int                   `json:"comparisons"`
+	Done          int                   `json:"done"`
+	InProgress    int                   `json:"in_progress"`
+	BaseDrift     int                   `json:"base_drift"`
+	Verdicts      map[ShadowVerdict]int `json:"verdicts"`
+	Ungraded      map[string]int        `json:"ungraded_reasons,omitempty"`
+	Harnesses     []ShadowHarnessStats  `json:"harnesses"`
+	Disagreements []ShadowDisagreement  `json:"disagreements"`
+	Wins          map[string]int        `json:"wins"` // harness -> verdicts naming it the winner
 	// H2AttendedHours is D4's H2 weight, from the policy module; HarmWeightsErr
 	// says why the harm-weighted column is missing when the module failed.
-	H2AttendedHours int    `json:"h2_attended_hours,omitempty"`
-	HarmWeightsErr  string `json:"harm_weights_error,omitempty"`
-	harnessIdx    map[string]*ShadowHarnessStats // build-time only
+	H2AttendedHours int                            `json:"h2_attended_hours,omitempty"`
+	HarmWeightsErr  string                         `json:"harm_weights_error,omitempty"`
+	harnessIdx      map[string]*ShadowHarnessStats // build-time only
 }
 
 // BuildShadowReport summarises comparisons for the window [since, until].

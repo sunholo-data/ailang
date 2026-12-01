@@ -42,10 +42,15 @@ func executeCloudTask(ctx context.Context, taskID, agentID, repoURL, baseBranch,
 	// A run that stopped on a cap (M8): its signal and handoff notes ride every
 	// return's evidence, so the completion reports them whatever happens after.
 	var capSignal, handoffNotes string
+	// The shift-facts header version the agent actually ran under (M9): set
+	// only once the executor ran with a header, so a deterministic path that
+	// called no model banks none.
+	var headerVersion string
 	defer func() {
 		if capSignal != "" {
 			outEvidence.CapSignal, outEvidence.HandoffNotes = capSignal, handoffNotes
 		}
+		outEvidence.HeaderVersion = headerVersion
 	}()
 	inputs, err := messaging.DecodeTaskInputs([]byte(config.TaskInputs()))
 	if err != nil {
@@ -301,6 +306,9 @@ func executeCloudTask(ctx context.Context, taskID, agentID, repoURL, baseBranch,
 
 		fmt.Printf("execute-job: running %s executor (unified path)\n", provider)
 		execResult, execErr = runExecutorFn(ctx, execWorkDir, provider, directive, taskID, pluginDir, model, timeoutStr, repoURL)
+		if config.ShiftFacts() != "" {
+			headerVersion = config.ShiftFactsVersion()
+		}
 		// A cap is not a failure (M8): keep the work, push it, open no PR, and
 		// let the coordinator escalate. Checked whether or not the executor
 		// returned an error, because a capped run with no error string would

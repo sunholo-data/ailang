@@ -43,6 +43,7 @@ func (e *ClaudeExecutor) Capabilities() []executor.Capability {
 		executor.CapToolControl,
 		executor.CapSessionResume,
 		executor.CapLocalWorkspace,
+		executor.CapAppendSystemPrompt,
 	}
 }
 

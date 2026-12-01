@@ -150,6 +150,10 @@ type TaskCompletion struct {
 	// a newer one ends the task escalated/cap_reached instead.
 	CapSignal    string `json:"cap_signal,omitempty"`
 	HandoffNotes string `json:"handoff_notes,omitempty"`
+	// HeaderVersion is the shift-facts header version the agent ran under
+	// (M-COUNTING-HOUSE-DISCIPLINE M9). Absent = no header (a job that
+	// predates it, or a run with no agent).
+	HeaderVersion string `json:"header_version,omitempty"`
 }
 
 // WriteIntentRecord is one decided write intent: what was asked, what the

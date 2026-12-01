@@ -7,6 +7,7 @@ import (
 	"log"
 	"math"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -104,6 +105,7 @@ func runExecutorWith(ctx context.Context, workDir, provider, directive, taskID, 
 		return nil, fmt.Errorf("execute-job: %w", cerr)
 	}
 	defer credCleanup()
+	deliverShiftFacts(exec, task, config.ShiftFacts())
 	if adjust != nil {
 		adjust(task)
 	}
@@ -481,4 +483,20 @@ const envTokenCredentialHelper = `!f() { test -n "$GITHUB_TOKEN" || exit 0; echo
 // noChildCredential is childGitCredential's cleanup when no file was written.
 func noChildCredential() {
 	// No credential file was created for the child, so nothing to remove.
+}
+
+// deliverShiftFacts puts the dispatcher's shift-facts header (M9) in the
+// agent's system role: appended to the harness's own system prompt where the
+// executor can (CapAppendSystemPrompt: claude), never replacing it, and ahead
+// of the directive otherwise, which is where those harnesses put system text
+// anyway. An empty header changes nothing.
+func deliverShiftFacts(exec executor.Executor, task *executor.Task, header string) {
+	if header == "" {
+		return
+	}
+	if slices.Contains(exec.Capabilities(), executor.CapAppendSystemPrompt) {
+		task.AppendSystemPrompt = header
+		return
+	}
+	task.Directive = header + "\n" + task.Directive
 }

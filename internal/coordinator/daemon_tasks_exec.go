@@ -414,6 +414,8 @@ func (d *Daemon) dispatchTasksCloud() error {
 				}
 			}
 			applyCloudCreditAgentConfig(&params, agentCfg)
+			// Last, so the header states the caps this dispatch actually carries.
+			params.ShiftFacts, params.ShiftFactsVersion = HeaderFor(agentCfg, false, shiftCapsOf(params))
 			if err := d.cloudDispatcher.Dispatch(d.ctx, params); err != nil {
 				d.handleDispatchError(task, err)
 				continue

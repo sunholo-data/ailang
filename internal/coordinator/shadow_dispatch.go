@@ -75,6 +75,8 @@ func shadowDispatchParams(primary DispatchParams, childID string, agent *AgentCo
 	p.AutoMergeApproverSecret, p.AutoMergeApproverIdentity = "", ""
 	p.PRLabels, p.MergeStarts = nil, nil
 	p.AuthMode = agent.AuthMode
+	// D5: the shadow is told it is one; every other line matches the primary's.
+	p.ShiftFacts, p.ShiftFactsVersion = HeaderFor(agent, true, shiftCapsOf(p))
 	return p
 }
 

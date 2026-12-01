@@ -42,6 +42,8 @@ type gitEvidence struct {
 	// CapSignal and HandoffNotes: the run stopped on a cap (M8).
 	CapSignal    string
 	HandoffNotes string
+	// HeaderVersion is the shift-facts header version the agent ran under (M9).
+	HeaderVersion string
 }
 
 // maxCloudDiffBytes caps the patch carried on the completion payload. A Pub/Sub

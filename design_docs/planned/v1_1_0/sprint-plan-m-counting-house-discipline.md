@@ -329,7 +329,7 @@ V26 spike (read only):
 
 Only claude is enabled (`handoffNotesHarnesses`).
 
-### M9_SHIFT_FACTS_HEADER: versioned shift-facts header (W6, D5)
+### M9_SHIFT_FACTS_HEADER: versioned shift-facts header (W6, D5) ✅
 
 **Goal:** Every dispatched prompt starts with a header generated from the intent row. The header covers intent, tier, what is graded and by whom, shadow status and caps. Its version is banked on the run.
 **Estimated:** 150 + 90 tests = **240 LOC**. Duration: 1 day. **Depends:** M2.
@@ -341,9 +341,28 @@ Only claude is enabled (`handoffNotesHarnesses`).
 - Bank `header_version` on the task and on the `ShadowComparison`.
 
 **Acceptance Criteria:**
-- [ ] Golden headers for primary and shadow differ only in the "will not land" line
-- [ ] `header_version` is banked on each run and comparison
-- [ ] `make test-changed` and `make lint` pass
+- [x] Golden headers for primary and shadow differ only in the "will not land" line (`TestShiftFactsGoldenPrimaryAndShadowDifferOnlyInWillNotLand`, `testdata/shift_facts_{primary,shadow}.golden.txt`)
+- [x] `header_version` is banked on each run and comparison: completion (`TestHeaderVersionIsBankedOnTheRun`), task ledger and both comparison sides (`TestFinalizeShadowComparisonBothSides`)
+- [x] `make test-changed` and `make lint` pass
+
+**Done (2026-12-01).**
+
+The header is built at dispatch from the trusted registry (`HeaderFor(agent, shadow, caps)`). It is recomputed for the shadow in `shadowDispatchParams`, sent as `AILANG_SHIFT_FACTS{,_VERSION}`, and delivered by the job.
+
+The system-role decision:
+
+- The claude executor delivered `SystemPrompt` as `--system-prompt-file`, which REPLACES Claude Code's default system prompt.
+- Cloud claude tasks had no `SystemPrompt`, so using it would have stripped the harness's tool instructions.
+- A new `Task.AppendSystemPrompt` and `CapAppendSystemPrompt` deliver it as `--append-system-prompt-file` instead.
+- Executors without the capability get the header ahead of the directive, as they already do with system text.
+
+The version is banked from what the job reports, not from what was dispatched, so an older job that ignored the header banks none.
+
+Gaps:
+
+- The local daemon path builds its own system prompt and gets no header.
+- The primary-dispatch call site in `dispatchTasksCloud` has no test, because reaching `Dispatch` needs the Pub/Sub harness. The shadow and env seams are tested.
+- TST-CHD-10, the before/after on the shadow stream, stays post-sprint and attended.
 
 **Not in this milestone:** TST-CHD-10, the `eval-paired` A/B. It spends money on real evals, so it runs attended after the sprint (see Post-sprint).
 
