@@ -11,7 +11,7 @@ reviewBy: 2027-05-26
 
 ## Capability & Cliff Matrix
 
-| Area | Constraint / Cliff (`v0.64.1`) | Workaround |
+| Area | Constraint / Cliff (`v1.0`) | Workaround |
 |---|---|---|
 | **Int64 wrap vs Z3** | Runtime `int` wraps at 64 bits; `verify` defaults to unbounded `Int` (with `int_overflow` caveat note). | Run `ailang verify --int-model=int64` or bound inputs in `requires`. |
 | **Non-tail recursion** | Default `10,000` level/frame cap (`RT_REC_003` / `stack overflow`); non-tail frames use ~5 KB. | Use tail recursion, `map`/`foldl`, or `--max-recursion-depth N`. |
