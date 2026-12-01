@@ -127,6 +127,7 @@ func Audit(in Input) Report {
 		out = append(out, w.modeFindings(s)...)
 		out = append(out, w.flagFindings(s)...)
 	}
+	out = append(out, w.coverageFindings()...)
 	for i := range out {
 		if out[i].Kind == KindMode || out[i].Kind == KindUnresolved {
 			out[i].UnattributedAccesses = w.unattributed[out[i].Field]
