@@ -97,19 +97,21 @@ func (d *Daemon) syncRepoIssues(repo RepoSyncConfig) {
 	d.logger.Printf("Syncing GitHub issues from %s...", SanitizeLog(repo.Repo))
 
 	// Build the command: ailang messages import-github --repo <repo> [--inbox target] [--labels label1,label2]
-	args := []string{"messages", "import-github", "--repo", repo.Repo}
+	if strings.HasPrefix(repo.Repo, "-") {
+		d.logger.Printf("GitHub sync skipped: invalid repo name %q", SanitizeLog(repo.Repo))
+		return
+	}
+	args := []string{"messages", "import-github", "--repo=" + repo.Repo}
 	if repo.TargetInbox != "" {
-		args = append(args, "--inbox", repo.TargetInbox)
+		if strings.HasPrefix(repo.TargetInbox, "-") {
+			d.logger.Printf("GitHub sync skipped: invalid target inbox %q", SanitizeLog(repo.TargetInbox))
+			return
+		}
+		args = append(args, "--inbox="+repo.TargetInbox)
 	}
 	if len(repo.WatchLabels) > 0 {
-		labels := ""
-		for i, label := range repo.WatchLabels {
-			if i > 0 {
-				labels += ","
-			}
-			labels += label
-		}
-		args = append(args, "--labels", labels)
+		labels := strings.Join(repo.WatchLabels, ",")
+		args = append(args, "--labels="+labels)
 	}
 
 	// Use os.Args[0] to find the current binary — "ailang" may not be in PATH

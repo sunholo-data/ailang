@@ -130,10 +130,10 @@ func createBrainSchema(db *sql.DB) error {
 // migrateBrainV2 adds embedding columns to brain_frames if they don't exist.
 // Safe to run multiple times — uses ADD COLUMN which is a no-op if column exists.
 func migrateBrainV2(db *sql.DB) error {
-	columns := []struct{ name, definition string }{
-		{"embedding", "BLOB"},
-		{"embedding_dim", "INTEGER DEFAULT 0"},
-		{"embed_model", "TEXT"},
+	columns := []struct{ name, ddl string }{
+		{"embedding", `ALTER TABLE brain_frames ADD COLUMN embedding BLOB`},
+		{"embedding_dim", `ALTER TABLE brain_frames ADD COLUMN embedding_dim INTEGER DEFAULT 0`},
+		{"embed_model", `ALTER TABLE brain_frames ADD COLUMN embed_model TEXT`},
 	}
 	hasColumn := func(name string) (bool, error) {
 		var count int
@@ -148,11 +148,10 @@ func migrateBrainV2(db *sql.DB) error {
 		if exists {
 			continue
 		}
-		query := "ALTER TABLE brain_frames ADD COLUMN " + column.name + " " + column.definition
-		if _, err := db.Exec(query); err != nil {
+		if _, err := db.Exec(column.ddl); err != nil {
 			// A second connection may have added this column after our check.
 			if exists, checkErr := hasColumn(column.name); !exists || checkErr != nil {
-				return fmt.Errorf("migration %q: %w", query, err)
+				return fmt.Errorf("migration %q: %w", column.ddl, err)
 			}
 		}
 	}

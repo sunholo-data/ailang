@@ -5,6 +5,7 @@ import (
 	"math/big"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/sunholo-data/ailang/internal/ast"
 	"github.com/sunholo-data/ailang/internal/verification"
@@ -225,7 +226,7 @@ func modelInt(term *SExpr) (int, error) {
 	if term.IsList || term.Str != nil {
 		return 0, fmt.Errorf("unsupported Int value %s", term)
 	}
-	n, err := strconv.ParseInt(term.Atom, 10, 64) // outside int64: not a runtime value
+	n, err := strconv.ParseInt(term.Atom, 10, 0) // outside int: not a runtime value
 	if err != nil {
 		return 0, fmt.Errorf("Int value %s: %w", term.Atom, err)
 	}
@@ -312,7 +313,7 @@ func unescapeZ3String(s string) (string, error) {
 			return "", fmt.Errorf("bad escape in %q", s)
 		}
 		r, err := strconv.ParseUint(hex, 16, 32)
-		if err != nil {
+		if err != nil || r > unicode.MaxRune {
 			return "", fmt.Errorf("bad escape in %q", s)
 		}
 		b.WriteRune(rune(r))

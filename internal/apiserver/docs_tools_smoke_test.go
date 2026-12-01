@@ -77,7 +77,7 @@ func fakeRepo(t *testing.T, root string) (*httptest.Server, func() []string) {
 			http.NotFound(w, r)
 			return
 		}
-		http.ServeFile(w, r, filepath.Join(root, filepath.FromSlash(rel)))
+		http.ServeFileFS(w, r, os.DirFS(root), rel)
 	}))
 	t.Cleanup(srv.Close)
 	return srv, func() []string { mu.Lock(); defer mu.Unlock(); return append([]string(nil), seen...) }
