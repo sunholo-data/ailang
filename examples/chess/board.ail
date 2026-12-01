@@ -48,7 +48,7 @@ export func occupancy(p: Position, white: bool) -> int ! {} =
 
 export func bit(sq: int) -> int ! {}
 requires { sq >= 0 && sq < 64 }
-ensures { result != 0 && (result & (result - 1)) == 0 }
+ensures { result != 0 && (result & result - 1) == 0 }
   tests [
     (0, 1),
     (63, 0x8000000000000000)
@@ -102,14 +102,25 @@ export func bitScan(bits: int) -> int ! {}
   if bits == 0 then -1 else scan(bits, 0, 32)
 }
 
+-- Counts the set bits among the low n, one position per step, stopping early
+-- once no bits are left. Counting down n (not clearing the lowest bit) is what
+-- makes the 0..n bound provable for every input: `verify` proves it by
+-- induction on n.
+func popcountWithin(bits: int, n: int) -> int ! {}
+requires { n >= 0 && n <= 64 }
+ensures { result >= 0 && result <= n } {
+  if n == 0 || bits == 0 then 0 else (bits & 1) + popcountWithin(shiftRightLogical(bits, 1), n - 1)
+}
+
 export func popcount(bits: int) -> int ! {}
 ensures { result >= 0 && result <= 64 }
   tests [
     (0, 0),
     (0x8000000000000000, 1),
+    (0x8000000000000080, 2),
     (-1, 64)
   ] {
-  if bits == 0 then 0 else 1 + popcount(bits ^ bit(bitScan(bits)))
+  popcountWithin(bits, 64)
 }
 
 func findPiece(p: Position, mask: int, piece: int, last: int) -> int ! {} =

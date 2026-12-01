@@ -20,11 +20,20 @@ package smt
 //
 // Only a definite violation is reported: a model that may rest on an
 // uninterpreted value, or one found under bounded unrolling, is not one. A
-// function that calls nothing with a requires is not encoded at all, and one
-// outside the decidable fragment keeps its row unchanged; requires_callees
-// without requires_checked shows such a call was not checked.
+// function that calls nothing with a requires is not encoded at all.
+//
+// A call that could NOT be checked is said so, never dropped: a function
+// outside the decidable fragment, or a call the solver left undecided, gets a
+// requires_unchecked caveat naming the callees and the reason (advisory, the
+// exit status unchanged). Until 2026-12-01 such a function kept its row
+// unchanged, so the only trace was requires_callees without requires_checked
+// in --json: in examples/chess every move-generation function mixes a record
+// with bitwise operators (outside the 64-bit mode, which is scalar-only), and
+// `pieceAt` passing an unconstrained square to `bit` (requires 0..63) printed
+// nothing at all.
 
 import (
+	"sort"
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/core"
@@ -34,6 +43,10 @@ import (
 // CaveatRequiresViolation marks, on a function with no ensures, a call that
 // may break its callee's requires (advisory unless EnforceCallerRequires).
 const CaveatRequiresViolation = "requires_violation"
+
+// CaveatRequiresUnchecked marks, on a function with no ensures, calls to
+// callees with a requires that the verifier could not check (advisory).
+const CaveatRequiresUnchecked = "requires_unchecked"
 
 const callerRequiresAdvice = "the function has no ensures, so this is advisory and does not change the exit status " +
 	"(--strict makes it a violation); add a requires that implies the callee's, or guard the call"
@@ -47,12 +60,16 @@ func (e *verifyEnv) callerRequires(funcName string, meta *core.DeclMeta, row Ver
 		return row
 	}
 	_, body := unwrapLambda(findFuncBody(e.prog, funcName))
-	if body == nil || len(requiresCallees([]core.CoreExpr{body}, funcName, e.prog, e.imported)) == 0 {
+	if body == nil {
+		return row
+	}
+	callees := requiresCallees([]core.CoreExpr{body}, funcName, e.prog, e.imported)
+	if len(callees) == 0 {
 		return row // nothing to check: no new solver work and no new output
 	}
 	ef, skip := e.encode(funcName, meta, true)
 	if skip != nil {
-		return row // its calls stay unchecked, as before
+		return withUnchecked(row, callees, skip.Reason)
 	}
 	boundedDepth := 0
 	if ef.depth > 0 && IsRecursiveFunc(ef.innerBody, funcName) {
@@ -63,12 +80,14 @@ func (e *verifyEnv) callerRequires(funcName string, meta *core.DeclMeta, row Ver
 	}
 	cfg := SolverConfig{Timeout: e.opts.Timeout}
 	var violations []VerifyResult
+	var undecided []string
 	for _, ob := range ef.enc.Obligations {
 		if isNumericObligation(ob.Callee) {
 			continue // int64 / NaN obligations are not this check's (no ensures, no proof to qualify)
 		}
 		sr, err := Solve(ob.SMTLib, cfg)
 		if err != nil {
+			undecided = append(undecided, ob.Callee)
 			continue
 		}
 		r := solverVerifyResult(funcName, sr, boundedDepth, false)
@@ -81,9 +100,14 @@ func (e *verifyEnv) callerRequires(funcName string, meta *core.DeclMeta, row Ver
 			r.Reason = requiresReason(ob.Callee)
 			r.Model = formatModelBindings(r.Model, ob.SMTLib)
 			violations = append(violations, r)
+		default:
+			// inconclusive, unknown, or a model over an uninterpreted value:
+			// undecided, so neither checked nor a finding — but said so.
+			undecided = append(undecided, ob.Callee)
 		}
-		// inconclusive, unknown, or a model over an uninterpreted value:
-		// undecided, so neither checked nor a finding.
+	}
+	if len(undecided) > 0 {
+		row = withUnchecked(row, undecided, "the solver could not decide the call (inconclusive, or the model rests on an uninterpreted value)")
 	}
 	if len(violations) == 0 {
 		return row
@@ -107,5 +131,24 @@ func (e *verifyEnv) callerRequires(funcName string, meta *core.DeclMeta, row Ver
 	for _, v := range violations {
 		row.Caveats = append(row.Caveats, Caveat{Kind: CaveatRequiresViolation, Detail: v.Reason + "; " + callerRequiresAdvice, Model: v.Model})
 	}
+	return row
+}
+
+// withUnchecked adds the requires_unchecked caveat: the callees reached (deduplicated,
+// sorted) whose requires were not checked in row's function, and why.
+func withUnchecked(row VerifyResult, callees []string, reason string) VerifyResult {
+	seen := map[string]bool{}
+	var names []string
+	for _, c := range callees {
+		if !seen[c] {
+			seen[c] = true
+			names = append(names, c)
+		}
+	}
+	sort.Strings(names)
+	row.Caveats = append(row.Caveats, Caveat{
+		Kind:   CaveatRequiresUnchecked,
+		Detail: "calls reaching " + strings.Join(names, ", ") + " (directly or through a helper) were not checked against their requires: " + reason + "; advisory, the exit status is unchanged",
+	})
 	return row
 }

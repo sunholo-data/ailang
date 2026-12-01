@@ -2,9 +2,12 @@
 -- site: Z3 `requires` at callers with no `ensures`
 -- cmd: verify
 -- expect: NO CONTRACTS caller
+-- expect: CALLS NOT CHECKED caller
 -- absent: CALL MAY BREAK REQUIRES
 -- An effectful caller with no ensures is not encodable, so its call to pos(x)
--- (x may be 0) is still unchecked. A pure caller gets an advisory note.
+-- (x may be 0) is still unchecked, and verify names it as such (a
+-- requires_unchecked note) instead of saying nothing. A pure caller gets an
+-- advisory note.
 module docs/limitation_probes/requires_effectful_caller
 import std/io (println)
 export func pos(n: int) -> int ! {}

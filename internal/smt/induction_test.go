@@ -28,6 +28,7 @@ func TestInductionVerdicts(t *testing.T) {
 		smt.InductionModeStructCountdown: {
 			"okLen": "structural on xs", "okSumPos": "structural on xs", "okTake": "structural on hs",
 			"okReq": "structural on xs", "okPairs": "structural on xs", "cdSumTo": "countdown on n",
+			"cdBits": "countdown on n",
 		},
 	}
 	for mode, want := range proved {

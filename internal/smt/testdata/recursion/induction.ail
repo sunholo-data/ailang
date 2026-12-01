@@ -171,3 +171,25 @@ requires { n >= 0 }
 ensures { result == 7 } {
   if n > 100 then 7 else cdUp(n + 1)
 }
+
+-- Countdown in the 64-bit mode (a bitwise operator in the body): the guard and
+-- floor must be bit-vector comparisons, or the proof silently backs out
+-- (2026-12-01). cdBitsBad is false at the base case; cdBitsNoFloor never
+-- bounds n below, so the countdown is not well-founded.
+export func cdBits(bits: int, n: int) -> int ! {}
+requires { n >= 0 && n <= 64 }
+ensures { result >= 0 && result <= n } {
+  if n == 0 then 0 else (bits & 1) + cdBits(bits, n - 1)
+}
+
+export func cdBitsBad(bits: int, n: int) -> int ! {}
+requires { n >= 0 && n <= 64 }
+ensures { result >= 0 && result < n } {
+  if n == 0 then 0 else (bits & 1) + cdBitsBad(bits, n - 1)
+}
+
+export func cdBitsNoFloor(bits: int, n: int) -> int ! {}
+requires { n <= 64 }
+ensures { result >= 0 } {
+  if n == 0 then 0 else (bits & 1) + cdBitsNoFloor(bits, n - 1)
+}

@@ -53,6 +53,10 @@ type aiVerifySection struct {
 	// callee's requires. Additive; absent when there are none. Under --strict
 	// each is a counterexample in Results instead.
 	UncontractedRequires []smt.VerifyResult `json:"uncontracted_requires_violations,omitempty"`
+	// UncontractedUnchecked are the uncontracted exports whose calls to a
+	// callee with a requires could not be checked (requires_unchecked caveat,
+	// naming the callees and why). Not a finding; additive.
+	UncontractedUnchecked []smt.VerifyResult `json:"uncontracted_requires_unchecked,omitempty"`
 }
 
 // The verification defaults of the unified check+verify report. They are named
@@ -220,7 +224,7 @@ func runAICheckReport(filename string, timeout time.Duration, recursiveDepth int
 	// convergence signal, so a consumer must be able to read the full report even
 	// on the failing exit path.
 	outputAICheck(aiCheckOutput{File: filename, Check: checkSection, Verify: verifySection})
-	writeVerificationNotice(os.Stderr, tally, policy, append(append([]smt.VerifyResult(nil), verifySection.Results...), verifySection.UncontractedRequires...))
+	writeVerificationNotice(os.Stderr, tally, policy, append(append(append([]smt.VerifyResult(nil), verifySection.Results...), verifySection.UncontractedRequires...), verifySection.UncontractedUnchecked...))
 	writeImportedNote(os.Stderr, verifySection.ImportedUnverified)
 
 	if code := verification.ExitCode(tally, policy); code != 0 {
@@ -311,8 +315,11 @@ func aiVerifySectionFromReport(report *smt.VerifyReport) aiVerifySection {
 	}
 	for _, r := range report.Results {
 		if r.Status == "uncontracted" {
-			if len(r.Caveats) > 0 {
+			switch {
+			case hasCaveat(r, smt.CaveatRequiresViolation):
 				section.UncontractedRequires = append(section.UncontractedRequires, r)
+			case hasCaveat(r, smt.CaveatRequiresUnchecked):
+				section.UncontractedUnchecked = append(section.UncontractedUnchecked, r)
 			}
 			continue
 		}

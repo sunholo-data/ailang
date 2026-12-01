@@ -433,6 +433,14 @@ var (
 // argument arg is strictly below parameter symbol param in the plan's measure.
 func inductionGuard(plan *InductionPlan, arg, param string) string {
 	if plan.Kind == InductionCountdown {
+		// In the 64-bit mode the parameter is a bit-vector: Int comparisons
+		// are ill-sorted, the solver errors, and the proof silently backed out
+		// (2026-12-01: every bitwise countdown stayed bounded-inconclusive).
+		// Signed comparisons suffice: arg >= 0 and arg < param are exactly the
+		// natural-number decrease, with no wrap-around inside that range.
+		if currentIntEncoding() == encodeBV64 {
+			return fmt.Sprintf("(and (bvsle %s %s) (bvslt %s %s))", bv64Literal(0), arg, arg, param)
+		}
 		return fmt.Sprintf("(and (<= 0 %s) (< %s %s))", arg, arg, param)
 	}
 	return fmt.Sprintf("(< (seq.len %s) (seq.len %s))", arg, param)
@@ -481,6 +489,9 @@ func countdownFloor(plan *InductionPlan, params []FunctionParam) string {
 		return ""
 	}
 	if s := activeParamRenames[params[plan.Param].Name]; s != "" {
+		if currentIntEncoding() == encodeBV64 {
+			return fmt.Sprintf("(bvsge %s %s)", s, bv64Literal(0))
+		}
 		return fmt.Sprintf("(>= %s 0)", s)
 	}
 	return "false" // never proved: no symbol to state it over

@@ -126,13 +126,21 @@ func printVerifyHuman(report *smt.VerifyReport, filename string, verbose bool) {
 		}
 		sort.Strings(names)
 		fmt.Printf("  %s %s\n", yellow("○ NO CONTRACTS"), dim(strings.Join(names, ", ")))
-		// An uncontracted export whose call may break a callee's requires
-		// (advisory: smt verify_caller_requires.go) is named on its own line.
+		// An uncontracted export whose call may break a callee's requires, or
+		// whose calls could not be checked at all (advisory: smt
+		// verify_caller_requires.go), is named on its own line.
 		for _, r := range results {
-			if r.Status == "uncontracted" && len(r.Caveats) > 0 {
-				fmt.Printf("  %s %s\n", yellow("⚠ CALL MAY BREAK REQUIRES"), bold(r.Function))
-				printCaveats(r.Caveats)
+			if r.Status != "uncontracted" {
+				continue
 			}
+			if hasCaveat(r, smt.CaveatRequiresViolation) {
+				fmt.Printf("  %s %s\n", yellow("⚠ CALL MAY BREAK REQUIRES"), bold(r.Function))
+			} else if hasCaveat(r, smt.CaveatRequiresUnchecked) {
+				fmt.Printf("  %s %s\n", yellow("◌ CALLS NOT CHECKED"), bold(r.Function))
+			} else {
+				continue
+			}
+			printCaveats(r.Caveats)
 		}
 	}
 

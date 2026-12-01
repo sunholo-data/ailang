@@ -151,8 +151,10 @@ func writeVerificationNotice(w io.Writer, t verification.Tally, p verification.E
 }
 
 // writeCallerRequiresNotice names the functions with no ensures whose call may
-// break a callee's requires. Advisory: the exit status is unchanged (under
-// --strict they are counterexamples instead, and carry no such caveat).
+// break a callee's requires, and those whose calls could not be checked.
+// Advisory: the exit status is unchanged (under --strict a violation is a
+// counterexample instead, and carries no such caveat; an unchecked call stays
+// a note, since nothing was found).
 func writeCallerRequiresNotice(w io.Writer, results []smt.VerifyResult) {
 	var names []string
 	for _, r := range results {
@@ -163,12 +165,32 @@ func writeCallerRequiresNotice(w io.Writer, results []smt.VerifyResult) {
 			}
 		}
 	}
-	if len(names) == 0 {
-		return
+	if len(names) > 0 {
+		sort.Strings(names)
+		fmt.Fprintf(w, "Warning: %d function(s) with no ensures make a call that may break the callee's requires (advisory, exit status unchanged; --strict makes it a violation): %s\n",
+			len(names), strings.Join(names, ", "))
 	}
-	sort.Strings(names)
-	fmt.Fprintf(w, "Warning: %d function(s) with no ensures make a call that may break the callee's requires (advisory, exit status unchanged; --strict makes it a violation): %s\n",
-		len(names), strings.Join(names, ", "))
+	var unchecked []string
+	for _, r := range results {
+		if hasCaveat(r, smt.CaveatRequiresUnchecked) {
+			unchecked = append(unchecked, r.Function)
+		}
+	}
+	if len(unchecked) > 0 {
+		sort.Strings(unchecked)
+		fmt.Fprintf(w, "Note: %d function(s) with no ensures make calls whose requires could not be checked (not a finding; the reason is on each function's requires_unchecked note): %s\n",
+			len(unchecked), strings.Join(unchecked, ", "))
+	}
+}
+
+// hasCaveat reports whether r carries a caveat of the given kind.
+func hasCaveat(r smt.VerifyResult, kind string) bool {
+	for _, c := range r.Caveats {
+		if c.Kind == kind {
+			return true
+		}
+	}
+	return false
 }
 
 // notProvedList renders "f (reason), g (reason)" for the results with the

@@ -1,0 +1,17 @@
+module internal/smt/testdata/call_requires/unchecked
+
+-- A call the verifier cannot check is named, never dropped
+-- (verify_caller_requires.go). recordAndBits mixes a record with a bitwise
+-- operator, which the 64-bit mode does not encode, so its call to bit is
+-- reported as unchecked. guarded is checkable and safe: no caveat.
+export type Box = { mask: int }
+
+export func bit(sq: int) -> int ! {}
+requires { sq >= 0 && sq < 64 }
+ensures { result != 0 } {
+  1 << sq
+}
+
+export func recordAndBits(b: Box, sq: int) -> int ! {} = b.mask & bit(sq)
+
+export func guarded(sq: int) -> int ! {} = if sq >= 0 && sq < 64 then bit(sq) else 0
