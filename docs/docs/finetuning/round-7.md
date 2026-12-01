@@ -66,7 +66,7 @@ Instead of training Gemma 4 to imitate another model's English scratchpads, we u
 |---|---|---|---|
 | Engineering (`M1–M4`) | ✅ done | `62/62` unit tests + `2,049` long-module slices | Mode-consistent `train2.py`, `split_long_modules.py`, `distill_gemma4.py`, `build_mix7.py`, `round7_run.sh` |
 | Step-0 loss preflight (`M5a`) | ✅ **PASS** | **`0.9101`** (vs `1.1740` in `f1`, **`-0.2639`**) | 22.5% drop on the identical 80 validation batches before step 1 (`≤0.92` target met) |
-| Context distillation (`57` train benchmarks) | 🔄 running | Verified passing native `<\|channel>thought` count | Untrained `gemma4:12b-mxfp8` + full prompt (`v0.16.12`), 3 trials/task |
+| Context distillation (`57` train benchmarks) | 🔄 running (`99/171`, `58%`) | **`61/99` (`61.6%`) verified passes**, `22/33` benchmarks (`1,118` med thought words) | Untrained `gemma4:12b-mxfp8` + full prompt (`v0.16.12`), 3 trials/task |
 | Phase 1 `g1` train + `gate6.py` | ⏳ queued | Gate: `≥18/72` pass (`ft-compact-v1`), `≥1,200` med tok | Hard blocker before `g2` |
 | Phase 2 `g2` full corpus train | ⏳ gated on `g1` | Validation loss & token mix | Full `~9k` verified AILANG + agent episodes |
 | Phase 3 Core agent bar (`2 × 12`) | ⏳ gated on `g2` | Bar: `≥18/24` (`≥16/24` floor), `≤0.5×` time | Paired via `ailang eval-paired` vs `arm 0d` |
