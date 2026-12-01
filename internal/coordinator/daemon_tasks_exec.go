@@ -35,6 +35,7 @@ var coordinatorTracer = telemetry.Tracer("coordinator")
 // M-CLOUD-E2E: In cloud mode, dispatches tasks via Pub/Sub to Cloud Run Jobs
 // instead of executing locally.
 func (d *Daemon) executeTaskQueue() error {
+	d.ladderTick(time.Now().UTC())
 	// Cloud mode: dispatch via Pub/Sub (Eventarc triggers Cloud Run Job)
 	if d.pubsubPublisher != nil && d.cloudInboxAdapter != nil {
 		err := d.dispatchTasksCloud()

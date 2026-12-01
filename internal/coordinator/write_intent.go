@@ -151,15 +151,12 @@ func (l FinalizationLedger) recordIntent(slot string, w WriteIntent, d policy.De
 	return l
 }
 
-// handoffTier is the row tier for a handoff from agent to target: act when a
-// handoff row grants it (for this target or every target), else propose.
+// handoffTier is the row tier for a handoff from agent to target: the row for
+// that target when there is one, else the agent's every-target handoff row,
+// else propose. The ladder can put a row at shadow or off (a demotion, the
+// quota PAUSE), and that tier is what the policy then decides on.
 func handoffTier(agent *AgentConfig, target string) string {
-	for _, r := range agent.effectiveRows() {
-		if r.Intent == IntentAny && r.Kind == KindHandoff && r.Tier == TierAct && (r.Target == "" || r.Target == target) {
-			return TierAct
-		}
-	}
-	return TierPropose
+	return agent.slotTier(agent.effectiveRows(), agent.decidingKey(KindHandoff, target))
 }
 
 // Handoff intent outcomes.

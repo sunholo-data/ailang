@@ -87,3 +87,27 @@
   - H3 has no weight and is flagged as blocking.
 - `policy.H3Possible(kinds)` is true when an intent includes `send_message` or `post_comment`; such an intent is never proposed past `propose`.
 - `policy.Shared()` is the process's one loaded policy. The coordinator and the eval harness share it.
+
+### Added — M-COUNTING-HOUSE-DISCIPLINE M7: the autonomy ladder moves (W2, D1)
+
+- **Each agent-wide intent row now has live state**: its tier, the evidence gathered since it last moved, any promotion proposal, and a log of every change saying who made it and under which rule.
+  - Stored as one JSON document per row, in SQLite (`intent_ladder` table) and in Firestore (`intent_ladder` collection).
+  - The rules are the policy module's: `promotionDue`, `applyApproval`, `demote`.
+- **Promotion (D1).**
+  - When the rule is met, the coordinator files **one** proposal card on the `user` inbox. It shows the evidence and the two commands that answer it.
+  - The row moves only when the operator approves: `ailang coordinator ladder approve <row> <proposal>`.
+  - A rejection (`ladder reject … --reason`) is recorded with its reason and spends the evidence. The rule files again only after a fresh window reaches the threshold.
+  - Unattended sessions (mission controller, coordinator task) are told a promotion is not theirs to answer.
+- **Demotion: automatic, one tier, no human.**
+  - An H2/H3 attributed to the row. `ladder harm <task> H2|H3 --kind …` records one after the fact, such as a revert, and raises the task's harm class too.
+  - Three consecutive `outcome_unknown` results on the job's intents.
+  - A pause event, which drops the row to `off` and restores it on resume. Nothing in the coordinator raises it yet: the quota PAUSE lives in the rig's mission loop.
+- **Evidence sources:**
+  - an answered approval card counts as a decided proposal for the agent's `approval_card` row while that row is at `propose` (it counts as "unchanged" only for a first-iteration approval);
+  - graded shadow comparisons count for rows at `shadow`;
+  - the job's intent results feed the `outcome_unknown` streak.
+  - Every event is counted once (keyed), and only inside the row's current window.
+- **A moved row reaches the decisions.** The registry swaps in the agent with the row's tier and re-derives the five autonomy flags, so every flag reader sees the ladder's tier. It does this at start-up and every five minutes, picking up decisions made from another machine.
+  - `handoffTier` now returns the deciding row's own tier: the target's row, else the every-target row. So a demoted or paused grant is decided at `propose` or `off`.
+  - A config edit wins over the ladder's record.
+- `ailang coordinator ladder list [--json]` shows every row.

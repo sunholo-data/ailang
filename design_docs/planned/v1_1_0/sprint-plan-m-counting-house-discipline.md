@@ -248,7 +248,7 @@ Observable today:
 - Tasks: outcome, and credit-cap overrun (`H1`).
 - H2 and H3 happen after the run. M7 records them with `RecordHarm`, which only ever raises the class.
 
-### M7_LADDER_WIRING: promotion proposals and automatic demotion (W2, D1)
+### M7_LADDER_WIRING: promotion proposals and automatic demotion (W2, D1) ✅
 
 **Goal:** The ladder actually moves. The policy files promotion proposals as cards on the `user` approvals surface; demotion happens automatically.
 **Estimated:** 200 + 110 tests = **310 LOC**. Duration: 1.5 days. **Depends:** M1, M2, M6.
@@ -262,8 +262,37 @@ Observable today:
 - The row change is persisted and written to the intent log ("who, under which rule").
 
 **Acceptance Criteria:**
-- [ ] Evidence at N files exactly one proposal, and the row does not move until it is approved. An H2 demotes one tier with no human. A rejected proposal is not re-filed on the same evidence — **TST-CHD-06** (Go/coordinator half)
-- [ ] `make test-changed` and `make lint` pass
+- [x] Evidence at N files exactly one proposal, and the row does not move until it is approved. An H2 demotes one tier with no human. A rejected proposal is not re-filed on the same evidence — **TST-CHD-06** (Go/coordinator half): `TestLadderProposesOnceMovesOnlyOnApprovalAndDemotesOnH2`, end to end on the store and registry in `TestLadderProposalCardApprovalAndHarmThroughTheRegistry`
+- [x] `make test-changed` and `make lint` pass
+
+**Done (2026-12-01).**
+
+Files:
+
+- `intent_ladder.go`: the row record.
+- `intent_ladder_store.go` and `storage/firestore/coordinator_ladder.go`: the store, one JSON document per row in both backends.
+- `intent_ladder_apply.go`: the registry swap, `RecordLadderEvent`, the proposal card.
+- `intent_ladder_daemon.go`: the evidence sources and the tick.
+- `cmd/ailang/coordinator_ladder.go`: `coordinator ladder list|approve|reject|harm`.
+
+Deviations and decisions:
+
+- **The proposal card is a `user` inbox request, not an approval-request record.** The approval path requires a task in `pending_approval` and merges worktrees, so a promotion there would have needed a branch through the merge path.
+- **A rejection spends its evidence.** "Not re-proposed until new evidence arrives" means a fresh window of N. Every tier change also starts a fresh window.
+- **The row's log is the intent log for row changes.** Each entry records who, under which rule.
+- **v1 ladders the agent-wide rows only.** `pkg.bump.*` rows are chosen per message and are not laddered yet.
+
+Evidence wired today:
+
+- an answered approval card counts for the `approval_card` row at `propose`;
+- graded shadow comparisons count for rows at `shadow` (no config row is at `shadow` today);
+- the job's intent results feed the `outcome_unknown` streak;
+- `ladder harm` records an H2/H3 by hand.
+
+Not wired:
+
+- **The quota PAUSE.** It lives in the rig's mission loop, not the coordinator. The pause and resume events exist and are tested.
+- **Detecting reverts or a red `dev` automatically.** Reported by hand for now.
 
 ### M8_CLEAN_END: a capped run ends escalated, not failed (W6)
 

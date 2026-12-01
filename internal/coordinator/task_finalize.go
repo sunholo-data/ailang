@@ -9,6 +9,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/messaging"
 	"github.com/sunholo-data/ailang/internal/mission/policy"
 	"github.com/sunholo-data/ailang/internal/observatory"
+	"github.com/sunholo-data/ailang/internal/pubsub"
 )
 
 // One finalisation path for both executors (M-COMPLETION-PATH-PARITY M1).
@@ -157,8 +158,10 @@ func FinalizeTaskCompletion(ctx context.Context, deps *FinalizeDeps, in Finalize
 
 	// Intents the job decided itself (open_pr, auto-merge) join the ledger
 	// first, so the task's one record holds every outward effect (M4).
+	var jobIntents []pubsub.WriteIntentRecord
 	if src, ok := strategy.(intentRecordSource); ok {
-		ledger = ledger.MergeIntentRecords(src.IntentRecords())
+		jobIntents = src.IntentRecords()
+		ledger = ledger.MergeIntentRecords(jobIntents)
 	}
 
 	f := &finalizer{deps: deps, in: in, strategy: strategy, ledger: ledger, report: &FinalizeReport{}}
@@ -178,6 +181,9 @@ func FinalizeTaskCompletion(ctx context.Context, deps *FinalizeDeps, in Finalize
 	f.run(EffectHandoff, f.wantsHandoff(), f.applyHandoff)
 	f.run(EffectShadowRecord, f.wantsShadowRecord(ctx), f.applyShadowRecord)
 	f.run(EffectEvaluation, f.wantsEvaluation(), f.applyEvaluation)
+
+	// The rows that decided the job's intents learn how they ended (M7).
+	recordIntentOutcomesOnLadder(ctx, deps, in.Task, jobIntents)
 
 	f.report.Ledger = f.ledger
 	if err := deps.TaskStore.SetTaskFinalization(ctx, in.Task.ID, f.ledger); err != nil {

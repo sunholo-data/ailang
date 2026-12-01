@@ -113,6 +113,7 @@ flowchart LR
 | `ailang coordinator approve <task-id>` | Merge worktree to target branch, trigger downstream handoff, clean worktree (`--remote gcp` for cloud) |
 | `ailang coordinator reject <task-id> -f "..."` | Preserve worktree, record `human_feedback`, re-queue with `--resume` |
 | `ailang coordinator cancel <task-id> [--remote gcp]` | Cancel queued `pending` task |
+| `ailang coordinator ladder list\|approve\|reject\|harm [--remote gcp]` | Autonomy ladder: each intent row's tier and evidence; answer a promotion proposal (one tier up, operator only); report an after-the-fact H2/H3, which demotes the row one tier |
 | GitHub labels | `design-approved`, `sprint-approved`, `merge-approved`, `needs-revision`, `ailang:approved`, `ailang:needs-revision` |
 
 <details>

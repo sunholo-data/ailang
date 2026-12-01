@@ -207,10 +207,10 @@
         "TST-CHD-06 (coordinator half): N evidence files exactly one proposal, row moves only on approval; H2 demotes with no human; rejected not re-filed",
         "make test-changed + make lint pass"
       ],
-      "passes": null,
+      "passes": true,
       "started": null,
-      "completed": null,
-      "notes": null
+      "completed": "2026-12-01T20:04:58Z",
+      "notes": "LadderRow (tier, config_tier, evidence window, unknown streak, paused_from, proposal, log, seen keys) in intent_ladder.go; policy decides (PromotionDue, ApplyApproval, Demote, H3Possible). Store: IntentLadderStore, SQLite intent_ladder table + Firestore intent_ladder collection, one JSON doc per row (live test passed on ailang-multivac-dev). RecordLadderEvent seeds from config, config edit wins (SyncConfigTier), applies, posts ONE proposal card to user inbox (PutMessageIfAbsent, id = proposal id), applies row to registry (agent swapped under lock in agents/byInbox/wildcards, flags re-derived from rows). SyncLadder at daemon start + every 5 min in executeTaskQueue tick. handoffTier now returns the deciding row's tier (exact target, else wildcard). Evidence: approval decisions via ProcessApprovalRequest (approval_card row at propose; unchanged = iteration 1); job intent records via finalize (outcome_unknown streak, k=3); graded shadow comparisons for shadow-tier rows (tick sweep, windowed by UpdatedAt); ReportTaskHarm (H2/H3: task harm rises + one-tier demotion). Rejection spends evidence (fresh window of N). CLI coordinator ladder list|approve|reject|harm (--remote gcp); approve/reject refused for unattended sessions (D1); registered in flag guard. Tests: TST-CHD-06 Go half + store/registry end-to-end, unknown streak through finalize, pause->off read by handoffTier, approval path, window, dedupe, config-wins, CLI decider. Mutation-tested: 16 mutants caught; ApplyApproval bypass is equivalent today (proposals are always one step). Not wired: quota PAUSE (lives in the rig mission loop), automatic revert/red-dev detection (ladder harm by hand), pkg.bump.* rows."
     },
     {
       "id": "M8_CLEAN_END",
@@ -303,7 +303,7 @@
   "rulings": "D1-D8 all ruled (see sprint plan). No open decisions.",
   "last_session": {
     "at": "2026-11-30T21:18:27+00:00",
-    "resume_at": "M7_LADDER_WIRING",
+    "resume_at": "M8_CLEAN_END",
     "note": "M1-M3 done on dev (9b7a1439f, 00ff8a1b5, 1f782babe, e6e4a5208). Resume with session_start.sh."
   }
 }
