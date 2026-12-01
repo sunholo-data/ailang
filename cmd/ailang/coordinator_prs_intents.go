@@ -47,7 +47,7 @@ func mergeUnderIntent(ctx context.Context, gh prMerger, store ledgerStore, repo 
 		cur, err := gh.FindPRForBranch(repo, pr.HeadRefName)
 		return policy.PRFacts{ReadOK: err == nil, Landed: err == nil && cur == nil, Ahead: len(pr.Files) > 0}
 	}
-	rec, err := coordinator.GatePRIntent(w, coordinator.TierAct, facts, func() (string, error) {
+	rec, err := coordinator.GateJobIntent(w, coordinator.TierAct, facts, func() (string, error) {
 		if err := gh.MergePR(repo, pr.Number, subject, body); err != nil {
 			return "", err
 		}

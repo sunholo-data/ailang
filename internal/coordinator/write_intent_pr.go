@@ -12,7 +12,7 @@ import (
 //
 // Opening a PR and merging one run in two processes with no task ledger: the
 // cloud job wrapper (open, enable auto-merge) and the `coordinator prs` command
-// (merge on approval). Both go through GatePRIntent, which applies the same
+// (merge on approval). Both go through GateJobIntent, which applies the same
 // policy module and the same live eligibility check, and returns the decision
 // as a record. The job sends its records home in the completion
 // (pubsub.TaskCompletion.Intents) and the finaliser adds them to the task's
@@ -25,6 +25,16 @@ import (
 
 // KindOpenPR is the write-intent kind for opening a PR.
 const KindOpenPR = "open_pr"
+
+// KindPushBranch is the write-intent kind for the job pushing the task branch:
+// with the child holding no push credential (D3), the only write path.
+const KindPushBranch = "push_branch"
+
+// PushBranchIntent is the intent to push head to branch in repo. The head is
+// the payload: pushing another commit is another intent.
+func PushBranchIntent(taskID, repo, branch, head string) WriteIntent {
+	return NewWriteIntent(KindPushBranch, taskID, "", repo+":"+branch, []byte(head))
+}
 
 // OpenPRTier is the tier of every open_pr intent. Opening a PR is how work
 // reaches a reviewer: it is itself a proposal, and no agent has ever needed a
@@ -39,6 +49,7 @@ const (
 	PROutcomeMerged           = "merged"
 	PROutcomeMergePending     = "merge_pending" // --auto armed; GitHub merges on green
 	PROutcomeUnknown          = "outcome_unknown"
+	PushOutcomePushed         = "pushed"
 )
 
 // FilesOutsidePatterns returns the files no declared artifact pattern covers.
@@ -67,8 +78,10 @@ func MergePRIntent(taskID, repo string, number int, headSHA string) WriteIntent 
 	return NewWriteIntent(KindMergePR, taskID, "", fmt.Sprintf("%s#%d", repo, number), []byte(headSHA))
 }
 
-// GatePRIntent runs one PR intent for a caller with no task ledger: intake,
-// approval by tier, the live eligibility check, execute, record.
+// GateJobIntent runs one write intent for a caller with no task ledger (the
+// job wrapper, the `prs` command): intake, approval by tier, the live
+// eligibility check, execute, record. facts is nil for a kind with no live
+// eligibility rule (push_branch: the push's own read-back is its check).
 //
 // Eligibility is read AFTER approval and immediately before exec, so the facts
 // are as fresh as they can be when the effect runs, and a held intent costs no
@@ -78,7 +91,7 @@ func MergePRIntent(taskID, repo string, number int, headSHA string) WriteIntent 
 // (ineligible_*, or outcome_unknown when a read or the effect itself failed);
 // the record says the same thing. A hold or shadow returns no error: the record
 // is the answer, and acting on it is the caller's business.
-func GatePRIntent(w WriteIntent, tier string, facts func() policy.PRFacts, exec func() (string, error)) (pubsub.WriteIntentRecord, error) {
+func GateJobIntent(w WriteIntent, tier string, facts func() policy.PRFacts, exec func() (string, error)) (pubsub.WriteIntentRecord, error) {
 	rec := pubsub.WriteIntentRecord{Key: w.Key, Kind: w.Kind, Target: w.Target, Rule: "tier " + tier, At: time.Now().UTC().Format(time.RFC3339)}
 	p, err := intentPolicy()
 	if err != nil {
@@ -102,15 +115,17 @@ func GatePRIntent(w WriteIntent, tier string, facts func() policy.PRFacts, exec 
 		return rec, nil
 	}
 
-	f := facts()
-	f.Kind = w.Kind
-	ok, reason, err := p.EligiblePR(f)
-	if err != nil {
-		return rec, err
-	}
-	if !ok {
-		rec.Verdict, rec.Reason = policy.VerdictRefuse, reason
-		return rec, &IntentRefusal{Code: reason, Detail: fmt.Sprintf("%s %s is not eligible", w.Kind, w.Target)}
+	if facts != nil {
+		f := facts()
+		f.Kind = w.Kind
+		ok, reason, err := p.EligiblePR(f)
+		if err != nil {
+			return rec, err
+		}
+		if !ok {
+			rec.Verdict, rec.Reason = policy.VerdictRefuse, reason
+			return rec, &IntentRefusal{Code: reason, Detail: fmt.Sprintf("%s %s is not eligible", w.Kind, w.Target)}
+		}
 	}
 
 	out, execErr := exec()

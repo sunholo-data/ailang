@@ -195,7 +195,7 @@ Changelog:
 
 **Done (2026-12-01).** Deviation: the job keeps opening PRs and reports its decisions in the completion (`TaskCompletion.Intents`), which the finaliser adds to the ledger. Moving PR creation into the coordinator would change both sides of the job/coordinator contract at once, so a new job deployed before a new coordinator would push work nobody opens a PR for. There is no separate `write_intent_workflows.go` catalog: the steps live in `GatePRIntent` (approval, then live eligibility, then exec), and the read-back lives in each exec. The docs-only floor and the code-mode gates stay in `maybeEnableAutoMerge`, as the effect's own preconditions, behind the policy's scope check.
 
-### M5_CHILD_READONLY: read-only child credential; wrapper push as an intent (W1 Phase 3, D3)
+### M5_CHILD_READONLY: read-only child credential; wrapper push as an intent (W1 Phase 3, D3) ✅
 
 **Goal:** The agent child cannot push; the wrapper's push is a `PushBranch` intent and the only write path.
 **Estimated:** 140 + 110 tests = **250 LOC**. Duration: 1 day. **Depends:** M3.
@@ -212,9 +212,11 @@ Changelog:
 - `cmd/ailang/coordinator_cloud_task.go`: the wrapper's push is filed as `PushBranch` through M3/M4. The existing push-verify read-back becomes the intent's read-back.
 
 **Acceptance Criteria:**
-- [ ] The default mode writes no credential file and sets no child git credential config. `read` mode writes a file holding the read token and **not** `GITHUB_TOKEN`. `read` with no token refuses with `ineligible_child_credential`. The wrapper's own push still lands and opens the PR (extend the `coordinator_cloud_selfpush_test.go` harness, which uses a local bare remote) — **TST-CHD-03** (local half; GitHub refusing the push is the post-sprint dev-plane smoke)
-- [ ] No secret value appears in any test or log output
-- [ ] `make test-changed` and `make lint` pass; the new env var shows up in the config registry listing
+- [x] The default mode writes no credential file and sets no child git credential config. `read` mode writes a file holding the read token and **not** `GITHUB_TOKEN`. `read` with no token refuses with `ineligible_child_credential`. The wrapper's own push still lands and opens the PR (extend the `coordinator_cloud_selfpush_test.go` harness, which uses a local bare remote) — **TST-CHD-03** (local half; GitHub refusing the push is the post-sprint dev-plane smoke)
+- [x] No secret value appears in any test or log output
+- [x] `make test-changed` and `make lint` pass; the new env var shows up in the config registry listing
+
+**Done (2026-12-01).** `repo` mode is kept as an explicit rollback lever, and is deleted once `read` is rolled out. The env-var reference is regenerated (`make docs-env`).
 
 ### M6_HARM_CLASS: harm class and harm-weighted cost (W4)
 

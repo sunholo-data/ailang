@@ -21,7 +21,7 @@ func noExec(t *testing.T) func() (string, error) {
 // TST-CHD-02
 func TestOpenPRForAlreadyLandedBranchIsRefusedHardNo(t *testing.T) {
 	w := OpenPRIntent("task-1", "sunholo-data/ailang", "coordinator/task-1", "dev")
-	rec, err := GatePRIntent(w, OpenPRTier, func() policy.PRFacts {
+	rec, err := GateJobIntent(w, OpenPRTier, func() policy.PRFacts {
 		return policy.PRFacts{ReadOK: true, Landed: true, Ahead: true}
 	}, noExec(t))
 	var refusal *IntentRefusal
@@ -45,7 +45,7 @@ func TestOpenPRForAlreadyLandedBranchIsRefusedHardNo(t *testing.T) {
 func TestEligibilityReadErrorIsOutcomeUnknown(t *testing.T) {
 	for _, kind := range []string{KindOpenPR, KindMergePR} {
 		w := NewWriteIntent(kind, "task-2", "", "r#1", nil)
-		rec, err := GatePRIntent(w, TierAct, func() policy.PRFacts {
+		rec, err := GateJobIntent(w, TierAct, func() policy.PRFacts {
 			return policy.PRFacts{ReadOK: false, Landed: true, Ahead: true}
 		}, noExec(t))
 		var refusal *IntentRefusal
@@ -57,7 +57,7 @@ func TestEligibilityReadErrorIsOutcomeUnknown(t *testing.T) {
 
 func TestFailedEffectIsOutcomeUnknown(t *testing.T) {
 	w := OpenPRIntent("task-3", "o/r", "b", "main")
-	rec, err := GatePRIntent(w, OpenPRTier, func() policy.PRFacts {
+	rec, err := GateJobIntent(w, OpenPRTier, func() policy.PRFacts {
 		return policy.PRFacts{ReadOK: true, Ahead: true}
 	}, func() (string, error) { return "", errors.New("502") })
 	var refusal *IntentRefusal
@@ -68,7 +68,7 @@ func TestFailedEffectIsOutcomeUnknown(t *testing.T) {
 
 func TestHeldMergeReadsNothingAndRunsNothing(t *testing.T) {
 	w := MergePRIntent("task-4", "o/r", 7, "sha")
-	rec, err := GatePRIntent(w, TierPropose, func() policy.PRFacts {
+	rec, err := GateJobIntent(w, TierPropose, func() policy.PRFacts {
 		t.Fatal("a held intent read GitHub")
 		return policy.PRFacts{}
 	}, noExec(t))
@@ -79,7 +79,7 @@ func TestHeldMergeReadsNothingAndRunsNothing(t *testing.T) {
 
 func TestEligibleOpenRuns(t *testing.T) {
 	w := OpenPRIntent("task-5", "o/r", "b", "main")
-	rec, err := GatePRIntent(w, OpenPRTier, func() policy.PRFacts {
+	rec, err := GateJobIntent(w, OpenPRTier, func() policy.PRFacts {
 		return policy.PRFacts{ReadOK: true, Ahead: true}
 	}, func() (string, error) { return PROutcomeOpened, nil })
 	if err != nil || rec.Verdict != policy.VerdictApprove || rec.Outcome != PROutcomeOpened {

@@ -76,7 +76,7 @@ func openPRUnderIntent(ctx context.Context, token, owner, repo, branch, base, ta
 	full := owner + "/" + repo
 	w := coordinator.OpenPRIntent(taskID, full, branch, base)
 	facts := func() policy.PRFacts { return livePRFacts(ctx, token, full, branch, workDir, base, nil) }
-	rec, err = coordinator.GatePRIntent(w, coordinator.OpenPRTier, facts, open)
+	rec, err = coordinator.GateJobIntent(w, coordinator.OpenPRTier, facts, open)
 	if err != nil {
 		var refusal *coordinator.IntentRefusal
 		if errors.As(err, &refusal) && refusal.Code != coordinator.PROutcomeUnknown && refusal.Code != "intent_malformed" {
@@ -107,11 +107,39 @@ func autoMergeUnderIntent(ctx context.Context, token, owner, repo string, prNum 
 	full := owner + "/" + repo
 	w := coordinator.MergePRIntent(taskID, full, prNum, strings.TrimSpace(string(head)))
 	facts := func() policy.PRFacts { return livePRFacts(ctx, token, full, branch, workDir, base, patterns) }
-	rec, err := coordinator.GatePRIntent(w, tier, facts, func() (string, error) {
+	rec, err := coordinator.GateJobIntent(w, tier, facts, func() (string, error) {
 		return maybeEnableAutoMerge(ctx, token, owner, repo, prNum, workDir, base), nil
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "execute-job: auto-merge NOT enabled on #%d: %v\n", prNum, err)
 	}
 	return rec
+}
+
+// pushTaskBranch pushes HEAD to branch as a push_branch write intent. The
+// push's read-back is assertRemoteMatchesHead: "git push exited 0" and "the
+// work is published" were the same claim until 2026-09-13, and they came apart
+// (the push sent an unmoved ref, exited 0, and the completion listed a document
+// that was on no published branch). A push or read-back that fails is
+// outcome_unknown, and the task fails as it always did.
+func pushTaskBranch(ctx context.Context, workDir, repoURL, branch, taskID string) (pubsub.WriteIntentRecord, error) {
+	head, _ := gitexec.CommandContext(ctx, "-C", workDir, "rev-parse", "HEAD").Output()
+	repo := gitHubOwnerRepoFromURL(repoURL)
+	if repo == "" {
+		repo = repoURL
+	}
+	w := coordinator.PushBranchIntent(taskID, repo, branch, strings.TrimSpace(string(head)))
+	return coordinator.GateJobIntent(w, coordinator.TierAct, nil, func() (string, error) {
+		pushCmd := gitexec.CommandContext(ctx, "-C", workDir, "push", "origin", pushRefspec(branch))
+		pushCmd.Stdout = os.Stdout
+		pushCmd.Stderr = os.Stderr
+		if err := pushCmd.Run(); err != nil {
+			return "", fmt.Errorf("git push failed: %w", err)
+		}
+		fmt.Printf("execute-job: pushed branch %s\n", branch)
+		if err := assertRemoteMatchesHead(ctx, workDir, branch); err != nil {
+			return "", err
+		}
+		return coordinator.PushOutcomePushed, nil
+	})
 }

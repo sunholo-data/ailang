@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/sunholo-data/ailang/internal/config"
+	"github.com/sunholo-data/ailang/internal/coordinator"
 	"github.com/sunholo-data/ailang/internal/executor"
 )
 
@@ -54,5 +55,46 @@ func TestAgentSelfPushThenCommitIsStillPublished(t *testing.T) {
 	}
 	if remote != head {
 		t.Fatalf("origin/%s = %s, want HEAD %s", branch, remote, head)
+	}
+}
+
+// TST-CHD-03 (local half): under the default credential mode the child holds
+// nothing it could push with, and the wrapper's own push still lands, is
+// recorded as a push_branch intent with its read-back outcome, and goes on to
+// open the PR.
+func TestWrapperPushIsTheWritePathUnderDefaultCredentials(t *testing.T) {
+	f := newShadowJobFixture(t)
+	t.Setenv(config.EnvTaskShadow, "false")
+	t.Setenv(config.EnvChildGitCredentials, "")
+	const branch = "coordinator/task-wp"
+
+	var workDir string
+	runExecutorFn = func(ctx context.Context, wd, _, _, _, _, _, _, _ string) (*executor.Result, error) {
+		workDir = wd
+		if err := os.WriteFile(filepath.Join(wd, "work.txt"), []byte("w\n"), 0o644); err != nil {
+			return nil, err
+		}
+		runGit(t, wd, "add", "work.txt")
+		runGit(t, wd, "commit", "-m", "work")
+		return &executor.Result{NumTurns: 1}, nil
+	}
+
+	_, _, ev, err := executeCloudTask(context.Background(), "task-wp", "pkg-x", f.repoURL, "dev", "do it", "pi", "", "m", "1m")
+	if err != nil {
+		t.Fatalf("run failed: %v", err)
+	}
+	head := strings.TrimSpace(runGit(t, workDir, "rev-parse", "HEAD"))
+	if remote := strings.TrimSpace(runGit(t, f.remote, "rev-parse", "refs/heads/"+branch)); remote != head {
+		t.Fatalf("origin/%s = %s, want HEAD %s", branch, remote, head)
+	}
+	if f.prCalls != 1 {
+		t.Fatalf("PR opened %d times, want 1", f.prCalls)
+	}
+	var pushed bool
+	for _, r := range ev.Intents {
+		pushed = pushed || (r.Kind == coordinator.KindPushBranch && r.Outcome == coordinator.PushOutcomePushed)
+	}
+	if !pushed {
+		t.Fatalf("no push_branch intent with outcome pushed in the completion: %+v", ev.Intents)
 	}
 }

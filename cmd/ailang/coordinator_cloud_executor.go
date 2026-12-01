@@ -409,11 +409,18 @@ func resolveIdleTimeout(raw string) time.Duration {
 }
 
 // childGitCredential gives the agent child a git credential for the task's
-// own repository only (AILANG_CHILD_GIT_CREDENTIALS=repo, the default): a
-// 0600 credential-store file outside the workspace, wired in by
-// BuildEnvironment through command-scope git config. With =none, with no
-// GITHUB_TOKEN, or for a non-https clone (an SSH deploy key), the child gets
-// nothing — this process still clones, pushes and opens the PR. An unknown
+// own repository, by AILANG_CHILD_GIT_CREDENTIALS (M-COUNTING-HOUSE-DISCIPLINE
+// D3):
+//
+//   - none (the default): nothing. This process clones, pushes and opens the
+//     PR; its push is the only write path.
+//   - read: a 0600 credential-store file outside the workspace, scoped by URL
+//     to the repository, holding the READ-ONLY AILANG_CHILD_GIT_READ_TOKEN.
+//     Without that token the dispatch is refused (ineligible_child_credential);
+//     it never falls back to GITHUB_TOKEN, which can push.
+//   - repo: the same file holding GITHUB_TOKEN. The rollback lever only.
+//
+// A non-https clone (an SSH deploy key) gets nothing in any mode. An unknown
 // mode is an error, not a guess.
 func childGitCredential(task *executor.Task, repoURL string) (func(), error) {
 	// A shadow run's agent gets nothing it could push with.
@@ -424,9 +431,21 @@ func childGitCredential(task *executor.Task, repoURL string) (func(), error) {
 	if err != nil {
 		return noChildCredential, err
 	}
-	token := config.GitHubToken()
 	scopes := executor.GitCredentialScopes(repoURL)
-	if mode == config.ChildGitCredentialsNone || token == "" || len(scopes) == 0 {
+	if mode == config.ChildGitCredentialsNone || len(scopes) == 0 {
+		return noChildCredential, nil
+	}
+	token := config.GitHubToken()
+	if mode == config.ChildGitCredentialsRead {
+		token = config.ChildGitReadToken()
+		if token == "" {
+			return noChildCredential, &coordinator.IntentRefusal{
+				Code:   "ineligible_child_credential",
+				Detail: fmt.Sprintf("%s=read but %s is not set; the child is never given GITHUB_TOKEN instead", config.EnvChildGitCredentials, config.EnvChildGitReadToken),
+			}
+		}
+	}
+	if token == "" {
 		return noChildCredential, nil
 	}
 	path, cleanup, err := executor.WriteGitCredentialFile(scopes, token)

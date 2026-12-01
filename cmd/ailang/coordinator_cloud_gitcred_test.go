@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -8,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sunholo-data/ailang/internal/coordinator"
 	"github.com/sunholo-data/ailang/internal/executor"
 )
 
@@ -43,18 +45,46 @@ func TestEnvTokenCredentialHelper_ReadsTheCallersEnv(t *testing.T) {
 	}
 }
 
+// TST-CHD-03 (local half; M-COUNTING-HOUSE-DISCIPLINE D3): the default gives
+// the child nothing; read gives it the read-only token and never GITHUB_TOKEN;
+// read without that token refuses the dispatch.
 func TestChildGitCredential_Modes(t *testing.T) {
 	const repo = "https://github.com/owner/repo.git"
-	t.Setenv("GITHUB_TOKEN", "tok")
+	const fleet, readOnly = "fleet-push-token", "read-only-token"
+	t.Setenv("GITHUB_TOKEN", fleet)
+	t.Setenv("AILANG_CHILD_GIT_READ_TOKEN", "")
 
 	t.Setenv("AILANG_CHILD_GIT_CREDENTIALS", "")
 	task := &executor.Task{}
+	if _, err := childGitCredential(task, repo); err != nil || task.GitCredentialFile != "" || len(task.GitCredentialScopes) != 0 {
+		t.Fatalf("default mode must give the child nothing: file=%q scopes=%v err=%v", task.GitCredentialFile, task.GitCredentialScopes, err)
+	}
+
+	t.Setenv("AILANG_CHILD_GIT_CREDENTIALS", "read")
+	_, err := childGitCredential(&executor.Task{}, repo)
+	var refusal *coordinator.IntentRefusal
+	if !errors.As(err, &refusal) || refusal.Code != "ineligible_child_credential" {
+		t.Fatalf("read with no read token: err = %v, want ineligible_child_credential", err)
+	}
+	if strings.Contains(err.Error(), fleet) {
+		t.Fatal("the refusal names a secret value")
+	}
+
+	t.Setenv("AILANG_CHILD_GIT_READ_TOKEN", readOnly+"\n")
+	task = &executor.Task{}
 	cleanup, err := childGitCredential(task, repo)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if task.GitCredentialFile == "" || len(task.GitCredentialScopes) != 2 {
-		t.Fatalf("default mode must hand the child a repo-scoped file: %+v", task)
+		t.Fatalf("read mode must hand the child a repo-scoped file: %+v", task)
+	}
+	body, err := os.ReadFile(task.GitCredentialFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(body), readOnly) || strings.Contains(string(body), fleet) {
+		t.Fatal("read mode's file must hold the read-only token and never GITHUB_TOKEN")
 	}
 	file := task.GitCredentialFile
 	cleanup()
@@ -62,13 +92,7 @@ func TestChildGitCredential_Modes(t *testing.T) {
 		t.Error("cleanup must remove the file")
 	}
 
-	t.Setenv("AILANG_CHILD_GIT_CREDENTIALS", "none")
-	task = &executor.Task{}
-	if _, err := childGitCredential(task, repo); err != nil || task.GitCredentialFile != "" {
-		t.Errorf("none: file=%q err=%v, want no file", task.GitCredentialFile, err)
-	}
-
-	t.Setenv("AILANG_CHILD_GIT_CREDENTIALS", "")
+	t.Setenv("AILANG_CHILD_GIT_CREDENTIALS", "read")
 	task = &executor.Task{}
 	if _, err := childGitCredential(task, "git@gh-deploy-key:owner/repo.git"); err != nil || task.GitCredentialFile != "" {
 		t.Errorf("SSH deploy-key clone: file=%q err=%v, want no file", task.GitCredentialFile, err)

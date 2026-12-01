@@ -172,10 +172,10 @@
         "No secret value in test or log output",
         "make test-changed + make lint pass"
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-12-01T15:35:19Z",
+      "completed": "2026-12-01T15:35:19Z",
+      "notes": "AILANG_CHILD_GIT_CREDENTIALS default none (was repo); read mode = URL-scoped 0600 file holding AILANG_CHILD_GIT_READ_TOKEN (new Registry var, docs regenerated); read w/o token -> IntentRefusal ineligible_child_credential, never GITHUB_TOKEN; repo kept as the rollback lever. The wrapper push is a push_branch intent through GateJobIntent (renamed from GatePRIntent; facts nil = no live eligibility), with assertRemoteMatchesHead as its read-back; the record rides gitEvidence.Intents on success and failure. TST-CHD-03 local half: TestChildGitCredential_Modes + TestWrapperPushIsTheWritePathUnderDefaultCredentials (local bare remote). Mutation-tested: read->GITHUB_TOKEN fallback, default repo, push record dropped. ROLLOUT: the release carrying this flips the child to no credential; private-repo agents need read mode + token first (post-sprint attended step)."
     },
     {
       "id": "M6_HARM_CLASS",
@@ -303,7 +303,7 @@
   "rulings": "D1-D8 all ruled (see sprint plan). No open decisions.",
   "last_session": {
     "at": "2026-11-30T21:18:27+00:00",
-    "resume_at": "M5_CHILD_READONLY",
+    "resume_at": "M6_HARM_CLASS",
     "note": "M1-M3 done on dev (9b7a1439f, 00ff8a1b5, 1f782babe, e6e4a5208). Resume with session_start.sh."
   }
 }

@@ -58,3 +58,13 @@
   - `coordinator.FilesOutsidePatterns` serves both `DecidePR` and the job's auto-merge check;
   - `coordinator.LookupSettledPR` (was `lookupSettledPRREST`) serves both the landed-card sweep and the job.
 - The job keeps opening PRs, rather than the coordinator. Moving it would change both sides of the job/coordinator contract together, and a new job deployed before a new coordinator would push work that nobody opens a PR for.
+
+### Changed — M-COUNTING-HOUSE-DISCIPLINE M5: the agent child holds no push credential; the job's push is the only write path (D3)
+
+- **`AILANG_CHILD_GIT_CREDENTIALS` now defaults to `none`** (was `repo`). A cloud job's agent child gets no git credential at all; the job clones, pushes and opens the PR.
+- New `read` mode: the child gets a 0600, URL-scoped credential file holding the new **read-only** `AILANG_CHILD_GIT_READ_TOKEN`.
+  - `read` without that token refuses the dispatch (`ineligible_child_credential`).
+  - It never falls back to `GITHUB_TOKEN`.
+- `repo` (the child gets `GITHUB_TOKEN`, URL-scoped) stays selectable as the rollback lever, and is deleted once `read` is rolled out.
+- **Before the release that carries this:** agents whose child must fetch a private repository need `read` mode and the read token (post-sprint step in the sprint plan).
+- The job's push is a `push_branch` write intent. The existing check that the remote ref equals HEAD is its read-back, and the record goes home in the completion's `intents`.

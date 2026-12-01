@@ -437,21 +437,14 @@ func executeCloudTask(ctx context.Context, taskID, agentID, repoURL, baseBranch,
 			// have to be talking about the same commits, and HEAD is the one
 			// thing that means "what the agent actually produced" whichever
 			// branch it decided to stand on.
-			pushCmd := gitexec.CommandContext(ctx, "-C", workDir, "push", "origin", pushRefspec(branchName))
-			pushCmd.Stdout = os.Stdout
-			pushCmd.Stderr = os.Stderr
-			if err := pushCmd.Run(); err != nil {
-				return branchName, execResult, gitEvidence{}, fmt.Errorf("git push failed: %w", err)
-			}
-			fmt.Printf("execute-job: pushed branch %s\n", branchName)
-
-			// Assert the remote ref IS what we just built. "git push exited 0"
-			// and "the work is published" were the same claim until 2026-09-13,
-			// and they came apart: the push sent an unmoved ref, exited 0, and
-			// the completion went out as completed with changed_files listing a
-			// document that was on no published branch.
-			if err := assertRemoteMatchesHead(ctx, workDir, branchName); err != nil {
-				return branchName, execResult, gitEvidence{}, err
+			//
+			// The push is a push_branch write intent (M-COUNTING-HOUSE-DISCIPLINE
+			// M5): with the child holding no push credential (D3) it is the only
+			// write path, and assertRemoteMatchesHead is its read-back.
+			rec, err := pushTaskBranch(ctx, workDir, repoURL, branchName, taskID)
+			intents = append(intents, rec)
+			if err != nil {
+				return branchName, execResult, gitEvidence{Intents: intents}, err
 			}
 		} else {
 			fmt.Printf("execute-job: branch %s is already on the remote (the agent pushed it) — still opening the PR\n", branchName)
@@ -474,9 +467,9 @@ func executeCloudTask(ctx context.Context, taskID, agentID, repoURL, baseBranch,
 		} else {
 			recs, prErr := openPullRequestFn(ctx, workDir, branchName, taskID, agentID, baseBranch, directive)
 			if prErr != nil {
-				return branchName, execResult, gitEvidence{Intents: recs}, prErr
+				return branchName, execResult, gitEvidence{Intents: append(intents, recs...)}, prErr
 			}
-			intents = recs
+			intents = append(intents, recs...)
 		}
 	}
 

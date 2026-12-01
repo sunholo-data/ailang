@@ -19,14 +19,25 @@ const (
 	// children, and how a cloud job hands the child git credentials.
 	EnvExecutorEnvInherit  = "AILANG_EXECUTOR_ENV_INHERIT"
 	EnvChildGitCredentials = "AILANG_CHILD_GIT_CREDENTIALS"
+	// M-COUNTING-HOUSE-DISCIPLINE M5 (D3): the read-only token a child gets in
+	// `read` mode. A separate secret, never GITHUB_TOKEN.
+	EnvChildGitReadToken = "AILANG_CHILD_GIT_READ_TOKEN"
 	// M-AGY-EXECUTOR: where the agy executor keeps one HOME per auth route.
 	EnvAgyHomeRoot = "AILANG_AGY_HOME_ROOT"
 )
 
 // Child git credential modes (AILANG_CHILD_GIT_CREDENTIALS).
+//
+// none (the default) gives the child nothing: the wrapper clones, pushes and
+// opens the PR, and its push is the only write path (D3). read gives the child
+// a read-only token for the task's repository, for agents whose work needs to
+// fetch it. repo, the old default, hands the child the fleet's push-capable
+// token scoped by URL; it stays selectable as the rollback lever until read is
+// rolled out, and is deleted after.
 const (
-	ChildGitCredentialsRepo = "repo"
 	ChildGitCredentialsNone = "none"
+	ChildGitCredentialsRead = "read"
+	ChildGitCredentialsRepo = "repo"
 )
 
 var executorVars = []Var{
@@ -38,7 +49,8 @@ var executorVars = []Var{
 	{EnvMotokoAgentSystemFile, "", AreaExecutor, "File whose content becomes motoko's system-role prompt for an A/B, keeping the teaching in the user message."},
 	{EnvExecutorEnvInherit, "", AreaExecutor, "Comma-separated variable names an agent child may inherit beyond its default-deny profile (M-EXECUTOR-ENV-HARDENING), credentials included; an operator grant, never read from a task. The rollback lever when a lane needs a variable the profile drops."},
 	{EnvAgyHomeRoot, "", AreaExecutor, "Directory holding the agy executor's isolated HOMEs, one per auth route (subscription/, apikey/); empty means ~/.ailang/state/agy. The subscription HOME is where `make agy-signin` signs the dedicated Google account in."},
-	{EnvChildGitCredentials, ChildGitCredentialsRepo, AreaExecutor, "How a cloud job gives the agent child git credentials: repo = a per-task 0600 credential file outside the workspace, scoped by URL to the task's repository (the parent still pushes); none = nothing (the child cannot authenticate git at all). The fleet token never enters the child's environment either way."},
+	{EnvChildGitCredentials, ChildGitCredentialsNone, AreaExecutor, "How a cloud job gives the agent child git credentials: none = nothing (the child cannot authenticate git; the wrapper's push is the only write path, M-COUNTING-HOUSE-DISCIPLINE D3); read = a per-task 0600 credential file, scoped by URL to the task's repository, holding AILANG_CHILD_GIT_READ_TOKEN (a read without that token refuses the dispatch, ineligible_child_credential); repo = the same file holding GITHUB_TOKEN, the rollback lever, deleted once read is rolled out. GITHUB_TOKEN never enters the child's environment in any mode."},
+	{EnvChildGitReadToken, "", AreaExecutor, "Read-only GitHub token (contents:read) a cloud job's agent child gets when AILANG_CHILD_GIT_CREDENTIALS=read; a separate secret from GITHUB_TOKEN, which is never used in its place."},
 }
 
 // Executor returns AILANG_EXECUTOR, "" when unset.
@@ -101,9 +113,13 @@ func AgyBinFor(home string) string { return filepath.Join(AgyHomeRootFor(home), 
 // fallback to either).
 func ChildGitCredentials() (string, error) {
 	switch v := strings.TrimSpace(getOr(EnvChildGitCredentials)); v {
-	case ChildGitCredentialsRepo, ChildGitCredentialsNone:
+	case ChildGitCredentialsNone, ChildGitCredentialsRead, ChildGitCredentialsRepo:
 		return v, nil
 	default:
-		return "", fmt.Errorf("%s=%q: want %q or %q", EnvChildGitCredentials, v, ChildGitCredentialsRepo, ChildGitCredentialsNone)
+		return "", fmt.Errorf("%s=%q: want %q, %q or %q", EnvChildGitCredentials, v, ChildGitCredentialsNone, ChildGitCredentialsRead, ChildGitCredentialsRepo)
 	}
 }
+
+// ChildGitReadToken returns AILANG_CHILD_GIT_READ_TOKEN, trimmed (Secret
+// Manager values can carry a trailing newline); "" when unset.
+func ChildGitReadToken() string { return strings.TrimSpace(get(EnvChildGitReadToken)) }
