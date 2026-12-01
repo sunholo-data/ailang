@@ -2,8 +2,8 @@
   "sprint_id": "M-FIRST-CLASS-BITWISE-OPS",
   "status": "completed",
   "created": "2026-11-30",
-  "design_doc": "design_docs/planned/v1_1_0/m-first-class-bitwise-ops.md",
-  "sprint_plan": "design_docs/planned/v1_1_0/sprint-plan-m-first-class-bitwise-ops.md",
+  "design_doc": "design_docs/implemented/v1_1_0/m-first-class-bitwise-ops.md",
+  "sprint_plan": "design_docs/implemented/v1_1_0/sprint-plan-m-first-class-bitwise-ops.md",
   "github_issues": [],
   "registry_reuse": [
     {

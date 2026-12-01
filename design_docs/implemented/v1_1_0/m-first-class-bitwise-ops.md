@@ -1,10 +1,10 @@
 # M-FIRST-CLASS-BITWISE-OPS: bitwise operators as VM opcodes and as 64-bit bit-vectors in the verifier
 
-**Status**: Planned. Design freeze complete (F1 approved 2026-11-30); ready for sprint planning.
+**Status**: Implemented 2026-12-01 (PR #2537). All ten sprint milestones are complete; see the [sprint plan](sprint-plan-m-first-class-bitwise-ops.md) and the [Implementation Report](#implementation-report). Strict-VM perft(4) measured 5.30 s → 3.26 s (1.63×).
 **Target**: v1.1.0
 **Priority**: P2. Language-wide performance and verification gain, motivated by the chess engine; nothing is broken without it.
 **Estimated**: 4–5 days (VM ~1.5 days, verifier ~2.5 days, KPI/docs ~1 day). Doubled from the first guess.
-**Dependencies**: None hard. **Coordinates with** [M-VM-QUICK-WINS](../v0_55_0/m-vm-quick-wins.md) W5 (integer `%` as an opcode), which has the same fix site; whichever lands first does the routing (see Phase 1). Respects the D2 (a′) ruling of [M-VERIFY-SOUNDNESS-COVERAGE](../v0_61_0/m-verify-soundness-coverage-program.md) (see H2).
+**Dependencies**: None hard. **Coordinates with** [M-VM-QUICK-WINS](../../planned/v0_55_0/m-vm-quick-wins.md) W5 (integer `%` as an opcode), which has the same fix site; whichever lands first does the routing (see Phase 1). Respects the D2 (a′) ruling of [M-VERIFY-SOUNDNESS-COVERAGE](../../planned/v0_61_0/m-verify-soundness-coverage-program.md) (see H2).
 **Motivating workload**: [M-CHESS-ENGINE](../../implemented/v1_0_0/m-chess-engine.md) (`examples/chess/`, bitboards).
 **Quorum**: trigger 1 fires (design-freeze item F1 needs a human ruling, because it builds on Mark's D2 ruling).
 - Round 1 (2026-11-30) was BLOCKED: kimi-k3 and glm-5-3 rejected, astra was absent (quota), and the controller passed. All objections were accepted:
@@ -61,7 +61,7 @@ So nothing in a bitboard engine, hash, PRNG or codec can be proved. The cost is 
 
 **Impact:**
 - Any integer-heavy AILANG program on the VM: chess, SplitMix64/FNV/murmur ports (stapledons-godot `sim/rng.ail`) and the hash benchmarks.
-- Every contract on such code is silently unverifiable. "Bit-vector encoding for bitwise operators (currently skipped)" is already listed as Future Work in the verify program and in [M-VERIFY-COVERAGE-TAIL](../v0_64_0/m-verify-coverage-tail.md). This doc is that item.
+- Every contract on such code is silently unverifiable. "Bit-vector encoding for bitwise operators (currently skipped)" is already listed as Future Work in the verify program and in [M-VERIFY-COVERAGE-TAIL](../../planned/v0_64_0/m-verify-coverage-tail.md). This doc is that item.
 
 ## Goals
 
@@ -137,28 +137,28 @@ There are two independent halves with one root cause, plus a standing measuremen
 ### Implementation Plan
 
 **Phase 0: Baseline** (~2 h)
-- [ ] Record the opcost loops, perft(4)/perft(5) and the depth-3/4 search times, plus the pprof top-30, into the perf snapshot. Commands are in V8/V9.
-- [ ] Record the default-mode verify gap map (verdict per function across `examples/` and `std/`) as the no-change reference for Phase 2.
+- [x] Record the opcost loops, perft(4)/perft(5) and the depth-3/4 search times, plus the pprof top-30, into the perf snapshot. Commands are in V8/V9.
+- [x] Record the default-mode verify gap map (verdict per function across `examples/` and `std/`) as the no-change reference for Phase 2.
 
 **Phase 1: VM opcodes** (~1.5 days)
-- [ ] `stmt` kinds plus a lowering table at `lower/expr.go:255`, with `mod_Int` included if W5 is still open.
-- [ ] Opcodes, compiler emission, inline VM execution, and `RT_SHIFT` parity.
-- [ ] `std/math.bitwiseOr` → `bitwiseOr_Int` (H5). Run `make freeze-stdlib`, which should report no interface change.
-- [ ] Measure H1's alternative (native `BuiltinTable` entries) on opcost; keep the faster one and record both numbers.
-- [ ] Parity: `tools/vm_parity_diff.sh` unchanged, plus the chess replay fixtures byte-identical.
+- [x] `stmt` kinds plus a lowering table at `lower/expr.go:255`, with `mod_Int` included if W5 is still open.
+- [x] Opcodes, compiler emission, inline VM execution, and `RT_SHIFT` parity.
+- [x] `std/math.bitwiseOr` → `bitwiseOr_Int` (H5). Run `make freeze-stdlib`, which should report no interface change.
+- [x] Measure H1's alternative (native `BuiltinTable` entries) on opcost; keep the faster one and record both numbers.
+- [x] Parity: `tools/vm_parity_diff.sh` unchanged, plus the chess replay fixtures byte-identical.
 
 **Phase 2: BV64 verifier mode** (~2.5 days, after F1)
-- [ ] Phase 0 addition: count the goals that are decided today with an opaque or contract-only bitwise callee. They must stay unchanged; the number sizes the Future Work item.
-- [ ] Thread an encode mode through the goal encoder and `resolveCalleesFromRoots`; re-encode on a bitwise skip; make `firstUnencodableBuiltin`/`IsSMTEncodableForCallee` mode-aware. Add the BV64 encoder for scalar `int` and the BV overflow and shift obligations.
-- [ ] Remove or route the ill-sorted pre-lowered `bv*` entries.
-- [ ] Evidence `int_sort` per goal.
-- [ ] Re-run the gap map: functions without bitwise ops show zero verdict changes. Bitwise functions move from SKIPPED to decided, and the doc's Implementation Report records the count.
+- [x] Phase 0 addition: count the goals that are decided today with an opaque or contract-only bitwise callee. They must stay unchanged; the number sizes the Future Work item.
+- [x] Thread an encode mode through the goal encoder and `resolveCalleesFromRoots`; re-encode on a bitwise skip; make `firstUnencodableBuiltin`/`IsSMTEncodableForCallee` mode-aware. Add the BV64 encoder for scalar `int` and the BV overflow and shift obligations.
+- [x] Remove or route the ill-sorted pre-lowered `bv*` entries.
+- [x] Evidence `int_sort` per goal.
+- [x] Re-run the gap map: functions without bitwise ops show zero verdict changes. Bitwise functions move from SKIPPED to decided, and the doc's Implementation Report records the count.
 
 **Phase 3: KPI, contracts, docs** (~1 day)
-- [ ] `bench/vm_chess_perft/` and the perf-sweep workload.
-- [ ] Add bitboard contracts to `examples/chess/board.ail`: `bit` is a single bit for `sq` in 0..63; `popcount` is in 0..64; and an attack-mask contract that a knight on file a never attacks file h, if it encodes as scalar.
-- [ ] Update `docs/LIMITATIONS.md`: change the "Bitwise ops & fn args skipped" row and its limitation probe, per the probe-gate rules. A lifted limitation means updating both pages and deleting the probe.
-- [ ] Add a changelog fragment and a prompt note if the prompt mentions bitwise verification.
+- [x] `bench/vm_chess_perft/` and the perf-sweep workload.
+- [x] Add bitboard contracts to `examples/chess/board.ail`: `bit` is a single bit for `sq` in 0..63; `popcount` is in 0..64; and an attack-mask contract that a knight on file a never attacks file h, if it encodes as scalar.
+- [x] Update `docs/LIMITATIONS.md`: change the "Bitwise ops & fn args skipped" row and its limitation probe, per the probe-gate rules. A lifted limitation means updating both pages and deleting the probe.
+- [x] Add a changelog fragment and a prompt note if the prompt mentions bitwise verification.
 
 ### Files to Modify/Create
 
@@ -240,17 +240,17 @@ This touches `internal/gen/lower`, `internal/bytecode`, `internal/vm` and `inter
 
 ## Success Criteria
 
-- [ ] Bitwise ops compile to opcodes on the strict VM — TST-BITOP-01, TST-BITOP-03
-- [ ] Evaluator and VM agree on every op, including negative and ≥ 64 shift counts — TST-BITOP-02
-- [ ] Opcost bitwise loop ≤ 1.5× the arithmetic loop; perft(4) ≥ 1.4× faster than the base binary in an interleaved A/B on the same host (any host; recorded in the perf snapshot)
-- [ ] Bitwise contracts verify or produce a counterexample in BV64 mode — TST-BITOP-05, TST-BITOP-06
-- [ ] Negative shift reported as `shift_negative` — TST-BITOP-07
-- [ ] No verdict change outside bitwise goals, including callers of bitwise helpers — TST-BITOP-08, TST-BITOP-13
-- [ ] Callees inside a BV goal are encoded in BV64; a zero divisor introduces no new behaviour — TST-BITOP-14, TST-BITOP-15
-- [ ] Bitwise contracts on arithmetic bodies verify; body wrap keeps D2 (a′) behaviour — TST-BITOP-16, TST-BITOP-17
-- [ ] Chess regression surface green — TST-BITOP-09, TST-BITOP-10
-- [ ] All tests passing; `make verify-examples`, `make check-limitation-probes`, `make freeze-stdlib` clean
-- [ ] Documentation updated (LIMITATIONS rows and probes, changelog fragment)
+- [x] Bitwise ops compile to opcodes on the strict VM — TST-BITOP-01, TST-BITOP-03
+- [x] Evaluator and VM agree on every op, including negative and ≥ 64 shift counts — TST-BITOP-02
+- [x] Opcost bitwise loop ≤ 1.5× the arithmetic loop; perft(4) ≥ 1.4× faster than the base binary in an interleaved A/B on the same host (any host; recorded in the perf snapshot)
+- [x] Bitwise contracts verify or produce a counterexample in BV64 mode — TST-BITOP-05, TST-BITOP-06
+- [x] Negative shift reported as `shift_negative` — TST-BITOP-07
+- [x] No verdict change outside bitwise goals, including callers of bitwise helpers — TST-BITOP-08, TST-BITOP-13
+- [x] Callees inside a BV goal are encoded in BV64; a zero divisor introduces no new behaviour — TST-BITOP-14, TST-BITOP-15
+- [x] Bitwise contracts on arithmetic bodies verify; body wrap keeps D2 (a′) behaviour — TST-BITOP-16, TST-BITOP-17
+- [x] Chess regression surface green — TST-BITOP-09, TST-BITOP-10
+- [x] All tests passing; `make verify-examples`, `make check-limitation-probes`, `make freeze-stdlib` clean
+- [x] Documentation updated (LIMITATIONS rows and probes, changelog fragment)
 
 ## Testing Strategy
 
@@ -340,11 +340,11 @@ This touches `internal/gen/lower`, `internal/bytecode`, `internal/vm` and `inter
 ## Related Documents
 
 - [M-CHESS-ENGINE](../../implemented/v1_0_0/m-chess-engine.md): the motivating workload. Its Future Work "VM perft KPI in the rotation" is Phase 3 here.
-- [M-VM-QUICK-WINS](../v0_55_0/m-vm-quick-wins.md): W5 shares the lowering fix site; `releaseFrame` clearing stays there.
+- [M-VM-QUICK-WINS](../../planned/v0_55_0/m-vm-quick-wins.md): W5 shares the lowering fix site; `releaseFrame` clearing stays there.
 - [M-VM-PURE-BUILTIN-COVERAGE](../../implemented/v0_51_0/m-vm-pure-builtin-coverage.md): introduced the adapter (D1 two-tier). This doc moves the hottest adapted builtins to opcodes.
-- [M-VERIFY-SOUNDNESS-COVERAGE](../v0_61_0/m-verify-soundness-coverage-program.md) / [M-VERIFY-NUMERIC-MODEL](../../implemented/v0_61_0/m-verify-numeric-model.md): D2 (a′) and the `%int64` obligation channel that BV goals reuse.
-- [M-VERIFY-COVERAGE-TAIL](../v0_64_0/m-verify-coverage-tail.md): lists the bit-vector model as Future Work.
-- [M-INT-OVERFLOW-TRAP-AND-BIGINT](../v0_55_0/m-int-overflow-trap-and-bigint.md): D6 keeps bit ops' wrapping semantics. BV64 encodes exactly that.
+- [M-VERIFY-SOUNDNESS-COVERAGE](../../planned/v0_61_0/m-verify-soundness-coverage-program.md) / [M-VERIFY-NUMERIC-MODEL](../../implemented/v0_61_0/m-verify-numeric-model.md): D2 (a′) and the `%int64` obligation channel that BV goals reuse.
+- [M-VERIFY-COVERAGE-TAIL](../../planned/v0_64_0/m-verify-coverage-tail.md): lists the bit-vector model as Future Work.
+- [M-INT-OVERFLOW-TRAP-AND-BIGINT](../../planned/v0_55_0/m-int-overflow-trap-and-bigint.md): D6 keeps bit ops' wrapping semantics. BV64 encodes exactly that.
 - [M-BITWISE-OPS](../../implemented/v0_10_1/m-bitwise-operators.md), [M-FULLWIDTH-INT-LITERALS-AND-LOGICAL-SHIFT](../../implemented/v0_52_0/m-fullwidth-int-literals-and-logical-shift.md): where the operators and `shiftRightLogical` came from.
 
 ## Future Work
