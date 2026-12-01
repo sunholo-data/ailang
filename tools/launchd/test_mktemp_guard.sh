@@ -185,6 +185,7 @@ lint_file() {
       assignment = "^[[:blank:]]*" name "="
       status = "([1-9][0-9]?|1[0-9][0-9]|2[0-4][0-9]|25[0-5])"
       guard = "[[:blank:]]*\\|\\|[[:blank:]]*(exit|return)[[:blank:]]+" status "[[:blank:]]*$"
+      block_guard = "[[:blank:]]*\\|\\|[[:blank:]]*[{][^{}]*;[[:blank:]]*(exit|return)[[:blank:]]+" status "[[:blank:]]*;[[:blank:]]*[}][[:blank:]]*$"
       allowed = assignment "(" direct "|\"" direct "\")" guard
       helper = "[$]\\(mc_test_mktemp_"
       local_helper = "^[[:blank:]]*local[[:blank:]]+" name "=\"?" helper
@@ -200,7 +201,7 @@ lint_file() {
         ch = substr(line, i, 1)
         if (ch == "(") depth++
         if (ch == ")") depth--
-        if (depth == 0) return index(substr(line, i + 1), "||") > 0
+        if (depth == 0) return substr(line, i + 1) ~ ("^\"?(" guard "|" block_guard ")")
       }
       return 0
     }
@@ -212,7 +213,7 @@ lint_file() {
       if ($0 ~ local_helper)
         violation("declare the allocator result separately from its assignment")
       else if ($0 ~ helper && !has_helper_guard($0))
-        violation("guarded allocator assignment is missing ||")
+        violation("guarded allocator assignment needs a same-line || exit N or || return N (N 1-255)")
     }
     END { exit bad + 0 }
   ' "$1"
@@ -290,7 +291,11 @@ lint_bad() {
     "T=\$($allocator x)" \
     "T=\$($word -d) # || exit 1" \
     "local d=\$($allocator x) || return 1" \
-    "T=\$($allocator \"\$(echo label) || true\")")
+    "T=\$($allocator \"\$(echo label) || true\")" \
+    "T=\$($allocator x) || true" \
+    "T=\$($allocator x) || exit 0" \
+    "T=\$($allocator x) || echo hi" \
+    "T=\$($allocator x) || { echo hi; true; }")
   [ -z "$failure" ]
 }
 
@@ -303,6 +308,7 @@ lint_good() {
     "T=\"\$($word -d \"\$P/x.XXXXXX\")\" || return 2" \
     "T=\$($allocator x) || exit 1" \
     "T=\$($allocator \"\$(echo label)\") || exit 1" \
+    "T=\$($allocator x) || { echo \"no dir\" >&2; return 1; }" \
     "# comment mentions $word" \
     "for b in git $word date; do :; done # mktemp-guard: not-an-allocation" \
     > "$file" || return 1
