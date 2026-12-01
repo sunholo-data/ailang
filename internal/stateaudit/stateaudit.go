@@ -123,6 +123,13 @@ func Audit(in Input) Report {
 	w.run()
 	recs := w.stateRecords()
 	var out []Finding
-	_ = recs
+	for _, s := range recs {
+		out = append(out, w.modeFindings(s)...)
+	}
+	for i := range out {
+		if out[i].Kind == KindMode || out[i].Kind == KindUnresolved {
+			out[i].UnattributedAccesses = w.unattributed[out[i].Field]
+		}
+	}
 	return Report{Findings: out, Unattributed: w.unattributed}
 }

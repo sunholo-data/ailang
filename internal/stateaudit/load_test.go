@@ -144,6 +144,16 @@ func TestUntypedHelperUnattributed(t *testing.T) {
 			t.Errorf("the helper's access was attributed to %s", a.rec)
 		}
 	}
+	r := Audit(in)
+	for _, rec := range []string{"Lexer", "Parser"} {
+		fs := pick(r, KindMode, rec, "mode")
+		if len(fs) != 1 {
+			t.Fatalf("%s.mode: %d mode findings, want 1 (report %+v)", rec, len(fs), r.Findings)
+		}
+		if fs[0].UnattributedAccesses != 1 {
+			t.Errorf("%s.mode: unattributed shown beside = %d, want 1", rec, fs[0].UnattributedAccesses)
+		}
+	}
 }
 
 // Complete reloads with NoCache only when the universe is missing.
