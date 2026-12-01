@@ -73,10 +73,17 @@ func TestApplicationPublicationMalformedRows(t *testing.T) {
 	app := &core.App{CoreNode: core.CoreNode{NodeID: 2}, Func: fn}
 	prog := &core.Program{Decls: []core.CoreExpr{&core.Let{Name: "use", Value: &core.Lambda{Body: app}}}}
 	ti := types.CoreTypeInfo{1: &types.TFunc2{Return: types.TInt}, 2: types.TInt}
-	for _, row := range []*types.Row{nil, {}, {Kind: types.RecordRow}, {Kind: types.EffectRow, Tail: &types.RowVar{Name: "unowned", Kind: types.EffectRow}}} {
+	for _, row := range []*types.Row{nil, {}, {Kind: types.RecordRow}} {
 		err := ValidateEffectsWithCalls(&ast.File{}, prog, ti, func(uint64) (types.ApplicationEffects, bool) { return types.ApplicationEffects{CallRow: row}, true }, nil, nil, nil)
-		if err == nil || !strings.Contains(err.Error(), "typed application 2") {
+		if err == nil || !strings.Contains(err.Error(), "internal invariant") || !strings.Contains(err.Error(), "typed application 2") {
 			t.Fatalf("malformed publication accepted: %v", err)
 		}
+	}
+	// An unowned tail is reachable from source (#2324): the user-facing
+	// TC_CALLBACK_ROW_001, never an acceptance.
+	unowned := &types.Row{Kind: types.EffectRow, Tail: &types.RowVar{Name: "unowned", Kind: types.EffectRow}}
+	err := ValidateEffectsWithCalls(&ast.File{}, prog, ti, func(uint64) (types.ApplicationEffects, bool) { return types.ApplicationEffects{CallRow: unowned}, true }, nil, nil, nil)
+	if err == nil || !strings.Contains(err.Error(), CodeCallbackRow) || strings.Contains(err.Error(), "internal invariant") {
+		t.Fatalf("an unowned call tail must be %s: %v", CodeCallbackRow, err)
 	}
 }

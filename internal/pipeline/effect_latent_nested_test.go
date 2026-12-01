@@ -187,12 +187,13 @@ func TestLatentNested_IntendedFlips(t *testing.T) {
 
 // Two distinct declared tails nested in one argument cannot be one callback
 // row: the conflict is explicit (#616), never a silent first-wins acceptance.
-// (On base this program checked clean while g's effects ran unpaid.)
+// (On base this program checked clean while g's effects ran unpaid.) Since
+// #2314 the conflict is the user-facing TC_CALLBACK_ROW_001, not an invariant.
 func TestLatentNested_DistinctDeclaredTailsFailLoud(t *testing.T) {
 	t.Setenv("AILANG_NO_CACHE", "1")
 	err := checkModules(t, map[string]string{"main.ail": nestedSource("main", nestedApplyBoth+
 		"func fwdE[e1, e2](f: (int) -> int ! {e1}, g: (int) -> int ! {e2}, x: int) -> int ! {e1} = applyBoth((f, g), x)\n")})
-	if err == nil || !strings.Contains(err.Error(), "missing callback row") {
+	if err == nil || !strings.Contains(err.Error(), CodeCallbackRow) || strings.Contains(err.Error(), "internal invariant") {
 		t.Fatalf("want explicit callback-row conflict: %v", err)
 	}
 }
