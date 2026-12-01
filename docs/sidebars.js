@@ -247,6 +247,7 @@ const sidebars = {
             'finetuning/pilot-3',
             'finetuning/pilot-4',
             'finetuning/pilot-5',
+            'finetuning/round-7',
             'finetuning/costs',
           ],
         },

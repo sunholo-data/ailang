@@ -1,0 +1,83 @@
+---
+sidebar_position: 11
+title: Round 7 (mode-consistent SFT + context distillation)
+description: The seventh AILANG 12B fine-tuning round — fixing Gemma 4's <|think|> / <channel|> mode boundary, distilling same-family Gemma 4 reasoning, and scaling to the full verified AILANG codebase.
+reviewed: 2026-12-01
+reviewBy: 2027-03-01
+tier: internal
+---
+
+# Round 7: mode-consistent SFT and same-family context distillation
+
+**Status: active ([D-FT-25](./decisions.md), approved 2026-12-01).** Supersedes Round 6 after `f1` was halted at 44 of 72 single-shot samples and a token-level audit uncovered a control-token mismatch in how unreasoned code examples were rendered.
+
+---
+
+## Why Round 6 stopped
+
+Round 6 (`f1`) trained 2,001 code-only examples under `ft-compact-v1` (2,082 tokens) for 1 epoch at `lr=2e-5` (`adam`), and was stopped 44 samples into its 72-sample single-shot evaluation. Pairing the **exact 44 completed `(benchmark, trial)` samples** across earlier arms showed zero gain over the untrained model:
+
+| Arm | Pass (`n=44` paired) | Real Compile (`<12k` tok) | Hit 12k Limit | Median Output Tokens |
+|---|---|---|---|---|
+| **Untrained 12B + Full prompt** *(the bar)* | **18/44 (40.9%)** | **20/35 (57.1%)** | 9 | 5,181 |
+| **Pilot-5 Run c + Slim** *(code-only, 2 ep @ 5e-5)* | **8/44 (18.2%)** | **18/42 (42.9%)** | 2 | 466 |
+| **Untrained 12B + Compact** *(`ft-compact-v1` control)* | **3/44 (6.8%)** | **6/30 (20.0%)** | 14 | 8,781 |
+| **Round 6 `f1` + Compact** *(stopped at 44/72)* | **3/44 (6.8%)** | **5/37 (13.5%)** | 7 | **509** |
+| **Pilot-5 Run e + Slim** *(off-policy prose + templates)* | **2/44 (4.5%)** | **7/41 (17.1%)** | 3 | 1,029 |
+
+Before spending another ~33 GPU-hours on the queued `f3` and `f2` stages, we audited the rendered token IDs and found four coupled causes:
+
+1. **Control-token corruption (`<|think|>` with no `<|channel>thought`):** Under `enable_thinking=True`, Gemma 4 emits `<|turn>system\n<|think|>\n<turn|>` and expects every model reply to open with `<|channel>thought\n...\n<channel|>`. When fed code-only examples with no `reasoning` field (`100%` of `f1`, `100%` of `f2`, and `85%` of `f3`), `train2.py` rendered `<|turn>system\n<|think|> ... <|turn>model\nmodule ...` with **no `<|channel>thought` block at all** — directly training the adapter to ignore `<|think|>` ([Field note 27](./field-notes.md#27-never-train-raw-output-under-an-active-thinking-control-token)).
+2. **Off-policy prose dilution in Run e:** Run e kept `<|channel>thought` intact, but >70% of its `4.42M` unmasked target tokens were synthetic English prose from another model family (`gemini-4-neon` essays + `thoughts.py` templates). On a rank-32 LoRA adapter (`131.1M` params), memorizing foreign prose drove validation loss down (`0.368`) while halving AILANG compilation (`42.9% → 17.1%`).
+3. **5× smaller optimization budget in `f1`:** Dropping from `2 epochs @ 5e-5` (Run c) to `1 epoch @ 2e-5` under plain `adam` reduced total parameter updates by 80%, leaving syntax under-fit (`13.5%` compile).
+4. **80% of our verified AILANG codebase was still untouched:** None of Pilots 1–6 used the `938` long production `.ail` modules (`497,646` lines / `39,496` functions) in `repo.split.jsonl`, and Round 6 omitted `examples/` and the `~1,500` verified compiler error→fix pairs.
+
+---
+
+## The Round 7 design
+
+Round 7 keeps the frozen Round 6 evaluation bar (`arm 0d`: **18 of 24** on the `2 × 12` Core held-out agent suite; `arm 0e`: **10 of 72** single-shot under `ft-compact-v1`; serving prompt = `ft-compact-v1`) and fixes all four root causes:
+
+### 1. Mode-consistent dual rendering (`train2.py`)
+
+Gemma 4's non-thinking generation prompt (`enable_thinking=False, add_generation_prompt=True`) omits `<|think|>` and **pre-fills `<|turn>model\n<|channel>thought\n<channel|>`**, placing token 0 of the code in the **exact post-`<channel|>` position** used after thinking finishes:
+
+- **Pure-AILANG corpus items (no reasoning):** Splice the `enable_thinking=False` prefill (`mask = 0` through `<channel|>`, no `<|think|>`) with the verified AILANG code (`mask = 1`). Every trained token is pure AILANG code, and zero gradient ever touches `<|think|>` or `<|channel>thought`.
+- **Reasoned & agent tool items:** Render under `enable_thinking=True` (`<|think|>` present; `mask = 1` covers `<|channel>thought\n...\n<channel|>` + code/tool call), guarded by a hard assertion that raises `ValueError` if any `<|think|>` turn lacks `<|channel>thought\n`.
+
+### 2. Same-family Context Distillation (`distill_gemma4.py`)
+
+Instead of training Gemma 4 to imitate another model's English scratchpads, we use **Untrained Gemma 4 12B + Full 27k Teaching Prompt** as its own teacher on the **75 training-split benchmarks** (strictly excluding all held-out, retired, and `_vN` tasks). Passing runs (`ailang check` + exact `ailang run` stdout match) give **100% on-policy Gemma 4 `<|channel>thought` traces** that the student learns to produce under the 2k `ft-compact-v1` prompt.
+
+### 3. Gated two-step scale-up (`g1` → `gate6.py` → `g2`)
+
+| Stage | Mix & Settings | Purpose & Gate |
+|---|---|---|
+| **Preflight** | `mix-pilot6-f1-compact/valid.jsonl` at step 0 | Verify mode-consistent rendering drops step-0 validation loss by `≥0.25` vs `f1`'s `1.174` (`≤0.92`) before step 1 |
+| **Phase 1 (`g1`)** | `2,489` pure-code items (`1,510` short repo + `491` bench + `502` stdlib ref) + Context-Distilled Gemma 4 reasoned solutions (`1.5` ep, `AdamW`, `lr=3e-5`, clip `1.0`) | Fast test (~10 GPU-h train + test). **Hard `gate6.py` gate:** must reach **`≥18/72`** single-shot passes under `ft-compact-v1` (`+8` over `10/72` untrained) with `median_output_tokens ≥ 1,200` before `g2` can start |
+| **Phase 2 (`g2`)** | `g1` + `~2,500–3,500` declaration completions from the `938` long `.ail` modules + verified `examples/` (`×2`) + `~1,500` compiler error→fix pairs + `448` replayed `synth_compare.py` agent episodes (`ailang docs` lookup + stdout diff + `edit`) | Full language + agent model (~20–24 GPU-h) |
+| **Phase 3 (Bar)** | `g2` served in Ollama (`mxfp8`, `ft-compact-v1`) | `2 × 12 = 24` Core held-out agent runs via `ailang-ft4` vs `arm 0d` (`18/24` accuracy, `≤0.5×` median wall-clock per task); 12 Stretch tasks reported alongside |
+
+---
+
+## Live scoreboard
+
+| Stage | Status | Key Metric | Notes |
+|---|---|---|---|
+| Engineering (`M1–M4`) | ✅ done | `62/62` unit tests + `2,049` long-module slices | Mode-consistent `train2.py`, `split_long_modules.py`, `distill_gemma4.py`, `build_mix7.py`, `round7_run.sh` |
+| Step-0 loss preflight (`M5a`) | ✅ **PASS** | **`0.9101`** (vs `1.1740` in `f1`, **`-0.2639`**) | 22.5% drop on the identical 80 validation batches before step 1 (`≤0.92` target met) |
+| Context distillation (`57` train benchmarks) | 🔄 running | Verified passing native `<\|channel>thought` count | Untrained `gemma4:12b-mxfp8` + full prompt (`v0.16.12`), 3 trials/task |
+| Phase 1 `g1` train + `gate6.py` | ⏳ queued | Gate: `≥18/72` pass (`ft-compact-v1`), `≥1,200` med tok | Hard blocker before `g2` |
+| Phase 2 `g2` full corpus train | ⏳ gated on `g1` | Validation loss & token mix | Full `~9k` verified AILANG + agent episodes |
+| Phase 3 Core agent bar (`2 × 12`) | ⏳ gated on `g2` | Bar: `≥18/24` (`≥16/24` floor), `≤0.5×` time | Paired via `ailang eval-paired` vs `arm 0d` |
+
+---
+
+## Log
+
+| Date | Step | Result |
+|---|---|---|
+| 2026-12-01 | Round 6 halted; 44-sample paired check & token audit | `f1` paired `3/44` pass (`6.8%`), `5/37` non-limit compile (`13.5%`), median `509` tokens vs `3/44` untrained + compact and `8/44` Run c + slim. Traced to `<\|think\|>` rendered without `<\|channel>thought\n<channel\|>` on unreasoned turns + 5× smaller update budget ([D-FT-25](./decisions.md)) |
+| 2026-12-01 | BPE round-trip of `enable_thinking=False` prefill verified | Confirmed on `gemma-4-12B-it-4bit` tokenizer: splicing `apply_chat_template(..., add_generation_prompt=True, enable_thinking=False)` (`mask=0`, ends at `<channel\|>`) with `apply_chat_template(..., add_generation_prompt=False, enable_thinking=False)[lcp:]` (`mask=1`) is bit-for-bit token-exact and omits `<\|think\|>` cleanly |
+| 2026-12-01 | Round 7 plan ratified (`D-FT-25`) & tooling built | `train2.py` mode-consistent renderer, `split_long_modules.py` (`2,049` slices across `534` groups from `937` long modules, `0` held-out leaks), `distill_gemma4.py`, `build_mix7.py`, and `round7_run.sh` implemented (`62/62` unit tests passing) |
+| 2026-12-01 | **Step-0 validation loss preflight: `1.1740 → 0.9101` (`-0.2639`)** | Evaluated `gemma-4-12B-it-4bit` at step 0 on the exact 80 validation batches of `mix-pilot6-f1-compact/valid.jsonl` (`691.9 s`). Mode-consistent `<\|channel>thought\n<channel\|>` prefill cut step-0 cross-entropy by **22.5%** before a single weight update (clearing the `≤0.92` gate and beating Run e's `1.013` starting loss) |

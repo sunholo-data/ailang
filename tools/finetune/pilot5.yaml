@@ -11,12 +11,16 @@ num_layers: -1
 batch_size: 1
 grad_accumulation_steps: 4
 iters: __ITERS__
-learning_rate: 5.0e-5
+optimizer: adamw
+optimizer_config:
+  adamw:
+    weight_decay: 0.01
+learning_rate: 3.0e-5
 lr_schedule:
   name: cosine_decay
   warmup: 100
   warmup_init: 1.0e-6
-  arguments: [5.0e-5, __UPDATES__, 1.0e-6]
+  arguments: [3.0e-5, __UPDATES__, 1.0e-6]
 lora_parameters:
   rank: __RANK__
   scale: __SCALE__

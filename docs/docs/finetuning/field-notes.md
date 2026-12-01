@@ -368,3 +368,24 @@ reader arriving that evening would have seen a better story than the numbers sup
 **The habit:** write the log row when the number lands, publish it the same day, and write the
 status line for a reader who has no other source. Assume the session will end without warning.
 
+## 27. Never train raw output under an active thinking control token
+
+When Round 6 `f1` stopped thinking (`509` median output tokens, `3 of 44` single-shot passes), we
+decoded both `enable_thinking=True` and `enable_thinking=False` on Gemma 4's tokenizer
+([Round 7](./round-7.md)). Under `enable_thinking=True`, the template injects `<|think|>` into the
+system header, telling the model its reply must open with `<|channel>thought\n...\n<channel|>`. When
+given a code-only example with no `reasoning` field, `apply_chat_template(..., enable_thinking=True)`
+kept `<|think|>` in the prompt and placed raw `module ...` immediately after `<|turn>model\n` with
+no `<|channel>thought` block at all — directly training the adapter to disobey `<|think|>`.
+
+Meanwhile, `apply_chat_template(..., add_generation_prompt=True, enable_thinking=False)` omits
+`<|think|>` and pre-fills `<|turn>model\n<|channel>thought\n<channel|>`, placing token 0 of a
+code-only target in the exact post-`<channel|>` slot used after thinking completes, with zero
+gradient touching `<|think|>` or `<|channel>thought`.
+
+**The habit:** when mixing reasoned and unreasoned examples on a hybrid thinking model, match each
+example's control header to its target (`enable_thinking=False` prefill for code-only items,
+`enable_thinking=True` only when `<|channel>thought` is present), and assert that invariant in the
+dataset loader.
+
+

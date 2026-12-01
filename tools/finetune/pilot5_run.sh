@@ -40,17 +40,17 @@ stage_train(){
   need_disk train 10
   local n iters upd rc
   n=$(wc -l < "$MIX/train.jsonl" | tr -d ' ')
-  read -r iters upd < <(python3 -c "import math; iters=int(round($n * $EPOCHS)); print(iters, max(1, iters//4))")
-  # LR / SAVE_EVERY: opt-in overrides of pilot5.yaml's 5.0e-5 and 500 (round 6: f1 diverged twice at 5.0e-5).
+  read -r iters upd < <(python3 -c "iters=int(round($n * $EPOCHS)); upd=max(1, iters//4); print(iters, max(1, upd - 100))")
+  # LR / SAVE_EVERY: opt-in overrides of pilot5.yaml's 3.0e-5 and 500 (round 6: f1 diverged twice at 5.0e-5).
   sed -e "s/__ITERS__/$iters/" -e "s/__UPDATES__/$upd/" -e "s/__RANK__/$RANK/" -e "s/__SCALE__/$SCALE/" \
-      -e "/^learning_rate:/s/5\.0e-5/${LR:-5.0e-5}/" -e "/^  arguments:/s/5\.0e-5/${LR:-5.0e-5}/" \
+      -e "/^learning_rate:/s/3\.0e-5/${LR:-3.0e-5}/" -e "/^  arguments:/s/3\.0e-5/${LR:-3.0e-5}/" \
       -e "s/^save_every: .*/save_every: ${SAVE_EVERY:-500}/" tools/finetune/pilot5.yaml > "$P5/resolved.yaml"
   # RESUME_FROM=<step checkpoint> RESUME_ITERS=<remaining> [RESUME_SEED=n]: continue an interrupted run
   # (the rig rebooted mid-f3, 2026-12-01). The schedule restarts (warmup, then cosine over the remaining
   # updates) and a new seed draws a fresh order, so this is a continuation, not a bit-exact resume.
   if [ -n "${RESUME_FROM:-}" ]; then
     [ -f "$RESUME_FROM" ] || die "RESUME_FROM not found: $RESUME_FROM"
-    iters=${RESUME_ITERS:?RESUME_ITERS required with RESUME_FROM}; upd=$((iters/4))
+    iters=${RESUME_ITERS:?RESUME_ITERS required with RESUME_FROM}; upd=$((iters/4 - 100)); [ "$upd" -ge 1 ] || upd=1
     cp "$RESUME_FROM" "$P5/resume_from.safetensors"
     sed -i "" -e "s/^iters: .*/iters: $iters/" -e "s/^seed: .*/seed: ${RESUME_SEED:-18}/" \
         -e "/^  arguments:/s/, [0-9]*, /, $upd, /" "$P5/resolved.yaml"
@@ -58,7 +58,7 @@ stage_train(){
     [ -f "$P5/train.log" ] && mv "$P5/train.log" "$P5/train.before-resume.log"
     log "resume: from $RESUME_FROM, $iters iterations remaining, seed ${RESUME_SEED:-18}"
   fi
-  log "train: $n samples x $EPOCHS epochs = $iters iterations, rank $RANK, scale $SCALE, lr ${LR:-5.0e-5}, clip ${FT_GRAD_CLIP:-off}, mix $MIX"
+  log "train: $n samples x $EPOCHS epochs = $iters iterations, rank $RANK, scale $SCALE, lr ${LR:-3.0e-5}, clip ${FT_GRAD_CLIP:-off}, mix $MIX"
   "$PY" -I tools/finetune/train2.py -c "$P5/resolved.yaml" --model "$BASE" --data "$MIX" --adapter-path "$P5/adapters" > "$P5/train.log" 2>&1 &
   local tp=$!
   # Divergence guard: run b sat at a loss of 7 for six hours before anyone looked (2026-11-18).

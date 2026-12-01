@@ -24,6 +24,7 @@ except ModuleNotFoundError:
 
 GEMMA4_CHAT_TEMPLATE = (
     "{{- bos_token -}}"
+    "{%- if enable_thinking -%}{{- '<|turn>system\\n<|think|>\\n<turn|>\\n' -}}{%- endif -%}"
     "{%- set ns_turn = namespace(last_user_idx=-1) -%}"
     "{%- for message in messages -%}"
     "{%- if message['role'] == 'user' -%}{%- set ns_turn.last_user_idx = loop.index0 -%}{%- endif -%}"
@@ -57,7 +58,7 @@ GEMMA4_CHAT_TEMPLATE = (
 )
 
 _TOKEN_RE = re.compile(
-    r"<bos>|<\|turn>|<turn\|>|<\|channel>thought\n|<channel\|>|<\|call:[^<]+<call\|>|\s+|[^\s<]+|<"
+    r"<bos>|<\|think\|>|<\|turn>|<turn\|>|<\|channel>thought\n|<channel\|>|<\|call:[^<]+<call\|>|\s+|[^\s<]+|<"
 )
 
 
@@ -116,6 +117,8 @@ class FakeGemma4Tokenizer(_SimpleVocabTokenizer):
                 last_user_idx = idx
 
         out = ["<bos>"]
+        if enable_thinking:
+            out.append("<|turn>system\n<|think|>\n<turn|>\n")
         if tools:
             # Deterministic tool schema prefix so `tools` is exercised identically across partial/full renders.
             out.append(f"<|tools>{json.dumps(tools, sort_keys=True)}<tools|>")
@@ -431,6 +434,78 @@ class TestTrain2Render(unittest.TestCase):
                     _run_with_tok(BrokenDropThoughtTokenizer(), "out_bad")
             finally:
                 extract_lang.HERE = orig_here
+
+    # TST-FT7-01
+    def test_single_turn_unreasoned_uses_nothink_prefill(self):
+        tok = FakeGemma4Tokenizer()
+        for reasoning_val in (None, "", "   \n\t "):
+            assistant = {"role": "assistant", "content": "module a/b\nexport func main() -> int = 42"}
+            if reasoning_val is not None:
+                assistant["reasoning"] = reasoning_val
+            msgs = [{"role": "user", "content": "Write main"}, assistant]
+
+            full, mask = train2._episode_process_tokens(tok, msgs)
+            self.assertEqual(len(full), len(mask))
+
+            decoded_full = tok.decode(full)
+            self.assertNotIn("<|think|>", decoded_full)
+
+            masked_prefix = tok.decode([tid for tid, m in zip(full, mask) if m == 0])
+            unmasked_target = tok.decode([tid for tid, m in zip(full, mask) if m == 1])
+
+            self.assertTrue(
+                masked_prefix.endswith("<|turn>model\n<|channel>thought\n<channel|>"),
+                f"unexpected masked prefix: {masked_prefix!r}",
+            )
+            self.assertEqual(unmasked_target, "module a/b\nexport func main() -> int = 42<turn|>\n")
+            self.assertNotIn("<|channel>thought", unmasked_target)
+            self.assertNotIn("<channel|>", unmasked_target)
+
+    # TST-FT7-01
+    def test_thinking_mode_without_thought_raises(self):
+        tok = FakeGemma4Tokenizer()
+        tools = [{"type": "function", "function": {"name": "write", "parameters": {}}}]
+
+        # Active assistant turn with empty reasoning when tools are present -> raises ValueError
+        msgs_with_tools = [
+            {"role": "user", "content": "Write main"},
+            {"role": "assistant", "content": "module a/b\nexport func main() -> int = 42"},
+        ]
+        with self.assertRaises(ValueError):
+            train2._episode_process_tokens(tok, msgs_with_tools, tools=tools)
+
+        # Multi-turn conversation where an active assistant turn has empty reasoning -> raises ValueError
+        msgs_multiturn_bad = [
+            {"role": "developer", "content": "System instructions."},
+            {"role": "user", "content": "Step 1"},
+            {"role": "assistant", "reasoning": "Thinking 1.", "content": "Draft 1"},
+            {"role": "user", "content": "Step 2"},
+            {"role": "assistant", "reasoning": "   ", "content": "Final"},
+        ]
+        with self.assertRaises(ValueError):
+            train2._episode_process_tokens(tok, msgs_multiturn_bad)
+
+        # Turn with weight == 0 and empty reasoning MUST NOT raise
+        msgs_weight_zero = [
+            {"role": "developer", "content": "System instructions."},
+            {"role": "user", "content": "Solve task X."},
+            {
+                "role": "assistant",
+                "weight": 0,
+                "content": "",
+                "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "write", "arguments": {"bad": 1}}}],
+            },
+            {"role": "tool", "tool_call_id": "c1", "name": "write", "content": "ERR"},
+            {
+                "role": "assistant",
+                "reasoning": "Recovered from error.",
+                "content": "Done.",
+            },
+        ]
+        full, mask = train2._episode_process_tokens(tok, msgs_weight_zero, tools=tools)
+        self.assertEqual(len(full), len(mask))
+        unmasked_text = tok.decode([tid for tid, m in zip(full, mask) if m == 1])
+        self.assertIn("<|channel>thought\nRecovered from error.\n<channel|>Done.<turn|>\n", unmasked_text)
 
 
 if __name__ == "__main__":

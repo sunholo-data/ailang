@@ -1,0 +1,102 @@
+{
+  "sprint_id": "M-FINETUNE-ROUND7",
+  "status": "in_progress",
+  "created": "2026-12-01T16:31:00+01:00",
+  "updated": "2026-12-01T16:56:30+01:00",
+  "plan_path": "design_docs/planned/v1_1_0/sprint-plan-finetune-round7-ailang-12b.md",
+  "design_doc_path": "design_docs/planned/v1_1_0/m-finetune-round7-ailang-12b.md",
+  "github_issues": [],
+  "registry_reuse": [
+    {"milestone": "M1_RENDER_AND_SCHEDULE", "package": "none", "action": "none", "reason": "Offline Python MLX trainer wrapper in tools/finetune/"},
+    {"milestone": "M2_LONG_MODULE_SPLITTER", "package": "none", "action": "none", "reason": "Offline Python corpus splitter in tools/finetune/"},
+    {"milestone": "M3_DISTILL_AND_MIX7", "package": "none", "action": "none", "reason": "Offline Python distillation and mix builder in tools/finetune/"},
+    {"milestone": "M4_DOCS_HANDOFF_RECORD", "package": "none", "action": "none", "reason": "Docusaurus research log and changelog fragment"},
+    {"milestone": "M5_STEP0_AND_PHASE1_LAUNCH", "package": "none", "action": "none", "reason": "Local rig step-0 verification and pipeline launch"}
+  ],
+  "velocity": {
+    "target_loc_per_day": 360,
+    "estimated_total_loc": 1440,
+    "estimated_days": 4
+  },
+  "features": [
+    {
+      "id": "M1_RENDER_AND_SCHEDULE",
+      "description": "Implement mode-consistent dual rendering in train2.py and AdamW/cosine-decay fixes in pilot5.yaml and pilot5_run.sh",
+      "estimated_loc": 210,
+      "dependencies": [],
+      "acceptance_criteria": [
+        "TST-FT7-01: test_train2_render.py verifies enable_thinking=False prefill for unreasoned single-turn items, enable_thinking=True for reasoned/tool items, and ValueError on missing <|channel>thought under <|think|>",
+        "Verified against real ~/models/gemma-4-12B-it-4bit tokenizer",
+        "pilot5.yaml configured with adamw (weight_decay 0.01, default lr 3.0e-5) and pilot5_run.sh passes max(1, upd - warmup) to cosine_decay"
+      ],
+      "passes": true,
+      "started": "2026-12-01T16:31:00+01:00",
+      "completed": "2026-12-01T16:36:25+01:00",
+      "notes": "8/8 test_train2_render.py tests + 43/43 test_round6.py tests + real Gemma 4 tokenizer verified."
+    },
+    {
+      "id": "M2_LONG_MODULE_SPLITTER",
+      "description": "Build split_long_modules.py to extract prefix-to-declaration completions from the 938 long train-split AILANG modules",
+      "estimated_loc": 330,
+      "dependencies": [],
+      "acceptance_criteria": [
+        "TST-FT7-03: test_split_long_modules.py verifies top-level declaration splitting, group/split inheritance, per-group cap, and heldout path rejection",
+        "Generates ~/models/finetune/data-p7/long_splits.jsonl and long_splits_report.json from data-p5/repo.split.jsonl with zero held-out leaks"
+      ],
+      "passes": true,
+      "started": "2026-12-01T16:31:00+01:00",
+      "completed": "2026-12-01T16:41:51+01:00",
+      "notes": "4/4 tests passed; emitted 2,049 slices across 534 groups from 916/937 long modules (0 held-out leaks)."
+    },
+    {
+      "id": "M3_DISTILL_AND_MIX7",
+      "description": "Build distill_gemma4.py, build_mix7.py, and gate6.py-enforced round7_run.sh with unit tests",
+      "estimated_loc": 710,
+      "dependencies": [],
+      "acceptance_criteria": [
+        "TST-FT7-03: test_round7.py verifies zero held-out or train/valid group leakage across distill_gemma4.py and build_mix7.py (g1 and g2 modes)",
+        "TST-FT7-04: test_round7.py verifies compiler/stdout validation of distilled traces and round7_run.sh hard-stopping on gate6.py failure",
+        "All new Python files remain well under the 800-line codebase limit"
+      ],
+      "passes": true,
+      "started": "2026-12-01T16:31:00+01:00",
+      "completed": "2026-12-01T16:40:57+01:00",
+      "notes": "7/7 tests passed; 1-benchmark live smoke test passed (adt_option, 1048 thought words); dry-run g1 mix verified (0 group overlap)."
+    },
+    {
+      "id": "M4_DOCS_HANDOFF_RECORD",
+      "description": "Record stopped Round 6 f1 44-sample paired reading, D-FT-25 decision, Round 6 supersession, and changelog fragment",
+      "estimated_loc": 150,
+      "dependencies": [],
+      "acceptance_criteria": [
+        "pilot-5.md logs final paired 44-sample f1 reading (3/44 pass, 5/37 non-limit compile, 509 median tokens)",
+        "decisions.md adds D-FT-25 ratifying Round 7; index.md and m-finetune-round6-useful-12b.md updated",
+        "changelogs/unreleased/2026-12-01-finetune-round7-plan.md created with valid ### heading"
+      ],
+      "passes": true,
+      "started": "2026-12-01T16:31:00+01:00",
+      "completed": "2026-12-01T16:37:12+01:00",
+      "notes": "Updated pilot-5.md, decisions.md, index.md, field-notes.md (#27), sidebars.js, and added dedicated docs/docs/finetuning/round-7.md live page."
+    },
+    {
+      "id": "M5_STEP0_AND_PHASE1_LAUNCH",
+      "description": "Run step-0 validation loss preflight on Gemma 4 12B and launch Phase 1 distillation + g1 gated training queue",
+      "estimated_loc": 40,
+      "dependencies": [
+        "M1_RENDER_AND_SCHEDULE",
+        "M2_LONG_MODULE_SPLITTER",
+        "M3_DISTILL_AND_MIX7",
+        "M4_DOCS_HANDOFF_RECORD"
+      ],
+      "acceptance_criteria": [
+        "TST-FT7-02: Step-0 validation loss on mix-pilot6-f1-compact/valid.jsonl drops to <=0.92 (vs 1.174 in f1)",
+        "All finetune unit test suites and make check-file-sizes pass",
+        "Phase 1 (distill_gemma4.py -> build g1 -> train g1 -> serve -> 72-sample gate6.py) launched cleanly under rig-lock"
+      ],
+      "passes": null,
+      "started": "2026-12-01T16:38:08+01:00",
+      "completed": null,
+      "notes": "TST-FT7-02 PASSED: step-0 val loss = 0.9101 vs 1.1740 (-0.2639 nats / -22.5%). Launching Phase 1 queue."
+    }
+  ]
+}

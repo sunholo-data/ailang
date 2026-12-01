@@ -65,13 +65,52 @@ def ensure_thinking_chat_template(tok):
     return tok
 
 
-def _render(tok, msgs, tools=None, gen=False):
+def _render(tok, msgs, tools=None, gen=False, enable_thinking=True):
     ensure_thinking_chat_template(tok)
-    return list(tok.apply_chat_template(msgs, tools=tools, add_generation_prompt=gen, return_dict=False, **KW))
+    return list(
+        tok.apply_chat_template(
+            msgs,
+            tools=tools,
+            add_generation_prompt=gen,
+            return_dict=False,
+            enable_thinking=enable_thinking,
+        )
+    )
+
+
+def _lcp_len(a, b):
+    n = 0
+    for x, y in zip(a, b):
+        if x != y:
+            break
+        n += 1
+    return n
+
+
+def _is_single_turn_unreasoned(msgs, tools):
+    """Return True iff msgs is a single user+assistant turn without tools, tool_calls, or reasoning."""
+    return (
+        not tools
+        and len(msgs) == 2
+        and msgs[0].get("role") == "user"
+        and msgs[1].get("role") == "assistant"
+        and not (msgs[1].get("reasoning") or msgs[1].get("reasoning_content") or "").strip()
+        and not msgs[1].get("tool_calls")
+    )
 
 
 def _episode_process_tokens(tok, msgs, tools=None):
     ensure_thinking_chat_template(tok)
+    if _is_single_turn_unreasoned(msgs, tools):
+        p = _render(tok, msgs[:1], tools=None, gen=True, enable_thinking=False)
+        u = _render(tok, msgs[:2], tools=None, gen=False, enable_thinking=False)
+        lcp = _lcp_len(p, u)
+        full = p + u[lcp:]
+        if msgs[1].get("weight") == 0:
+            return (full, [0] * len(full))
+        mask = [0] * len(p) + [1] * (len(u) - lcp)
+        return (full, mask)
+
     full = _render(tok, msgs, tools)
     mask = [0] * len(full)
     for k, m in enumerate(msgs):
@@ -79,18 +118,18 @@ def _episode_process_tokens(tok, msgs, tools=None):
             continue  # weight 0: the model's own mistake kept as context (pilot-3), no loss
         prompt = _render(tok, msgs[:k], tools, gen=True)
         upto = _render(tok, msgs[: k + 1], tools)
-        lcp = 0
-        for a, b in zip(upto, prompt):
-            if a != b:
-                break
-            lcp += 1
+        lcp = _lcp_len(upto, prompt)
         if full[: len(upto)] != upto:
             raise ValueError("partial render is not a prefix of the full render; mask would be misaligned")
         reasoning = (m.get("reasoning") or m.get("reasoning_content") or "").strip()
-        if reasoning:
-            target_text = tok.decode(full[lcp: len(upto)])
-            if "<|channel>thought\n" not in target_text or "<channel|>" not in target_text:
-                raise ValueError("reasoning field was dropped from rendered target span; check chat_template")
+        if not reasoning:
+            raise ValueError(
+                f"assistant turn {k} has empty reasoning while enable_thinking=True; "
+                "refusing to train thinking-mode turn without <|channel>thought"
+            )
+        target_text = tok.decode(full[lcp: len(upto)])
+        if "<|channel>thought\n" not in target_text or "<channel|>" not in target_text:
+            raise ValueError("reasoning field was dropped from rendered target span; check chat_template")
         for i in range(lcp, len(upto)):
             mask[i] = 1
     return (full, mask)
