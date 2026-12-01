@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 68 | 2026-12-01 | cross-vendor queue review and macOS planner-card hold [ADMIN] |
 | 67 | 2026-11-30 | cross-vendor queue review and macOS cleanup recurrence [ADMIN] |
 | 66 | 2026-11-30 | package-floor note attested, chess criteria held, fleet coverage ticket filed [ADMIN] |
 | 65 | 2026-11-29 | idle-queue re-verify: no new heads; judge concurs 4/4, record #2495 landed [ADMIN] |
