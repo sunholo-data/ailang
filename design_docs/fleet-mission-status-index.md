@@ -12,6 +12,30 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 154 | 2026-11-30 | bookkeeping — a second mission (stapledon 130) filed `skill:idle-record-barred-on-degraded-no-pick-fire` (14 → 15 slots), measured into D-FLEET-45 ... |
+| 153 | 2026-11-29 | pick NONE — 19 open tickets, identical to iteration 152's set on all 8 ticket fields (independent judge sonnet NONE 72%); no directive on #2445, no... |
+| 152 | 2026-11-29 | pick NONE — 19 open tickets, identical to iteration 151's set on all 8 ticket fields (independent judge sonnet NONE 85%); no directive on #2445, no... |
+| 151 | 2026-11-29 | pick NONE — 19 open tickets, identical to iteration 150's set on all 8 ticket fields (independent judge sonnet NONE 85%); no directive on #2445, no... |
+| 150 | 2026-11-28 | pick NONE — 19 open tickets, byte-identical to iteration 149's set (independent judge sonnet NONE 86%); no directive on #2445, no ledger flip, no n... |
+| 149 | 2026-11-28 | pick NONE — 19 open tickets, byte-identical to iteration 148's set (independent judge sonnet NONE 90%); no directive on #2445, no ledger flip, no n... |
+| 148 | 2026-11-28 | pick NONE — 19 open tickets, byte-identical to iteration 147's set (independent judge sonnet NONE 88%); no directive on #2445, no ledger flip, no n... |
+| 147 | 2026-11-28 | pick NONE — 19 open tickets, the same set iteration 146 left minus the one it resolved (independent judge sonnet NONE 90%); no directive on #2445, ... |
+| 146 | 2026-11-27 | `idle-fingerprint:blind-to-nightly-rig-red` LANDED + RESOLVED — #2481 → `7b67c35b4`; this fire first killed the i145 judge's two surviving mutants ... |
+| 145 | 2026-11-27 | `idle-fingerprint:blind-to-nightly-rig-red` BUILT + JUDGED — #2481 (independent judge sonnet PASS 82 → 88 after a test-only hardening round, 0 bloc... |
+| 144 | 2026-11-27 | pick NONE — 19 open tickets, none routable (independent judge sonnet NONE 88%); no directive on #2445 and no ticket filed or re-seen since iteratio... |
+| 143 | 2026-11-26 | `idle-fingerprint:record-eval-json-moves-head` LANDED + RESOLVED — #2473 → `216d6562b`; this fire first hardened its test against the i142 judge's ... |
+| 142 | 2026-11-26 | `idle-fingerprint:record-eval-json-moves-head` BUILT + JUDGED — #2473 (independent judge sonnet PASS 88, 0 blocking, 17/17 mutations killed) exclud... |
+| 141 | 2026-11-26 | #2463, #2466 and #2471 LANDED + RESOLVED — dev went fully green at `63b605cbc` (Release v0.62.1), so the D-FLEET-48 default ran: the stack was reba... |
+| 140 | 2026-11-25 | `skill:rotate-log-index-only-targets-registry-workdir` BUILT + JUDGED — stacked on #2466 as #2471 (independent judge sonnet PASS 92, 0 blocking, 11... |
+| 139 | 2026-11-25 | #2463 and the i138 branch REBASED + RE-JUDGED (independent judge sonnet PASS 90, all patches identical), NOT merged — dev went fully green at `7a61... |
+| 138 | 2026-11-25 | `skill:mission-base-relative-path-records-driver-repo` BUILT + JUDGED — stacked on #2463 (independent judge sonnet PASS 90, 0 blocking); `mission-b... |
+| 137 | 2026-11-24 | pick NONE — 20 open tickets, none routable (independent judge sonnet NONE 90%); triage 55 filed three of dev's required reds (`verify-gap-map` wiri... |
+| 136 | 2026-11-24 | `publish:evidence-pack:no-secret-value-guard` BUILT + JUDGED — #2463 (independent judge sonnet PASS 84 → PASS 90 after two fix rounds, 0 blocking) ... |
+| 135 | 2026-11-24 | `push:scope-guard:rebased-record-inherited-sibling-paths` LANDED + RESOLVED — #2456 → `18acb95b7` (independent judge sonnet PASS 92, 0 blocking); t... |
+| 134 | 2026-11-23 | pick NONE — all 16 tickets ruling-gated, byte-identical to iteration 133 (independent judge sonnet NONE 90%); World 427 (20:16) ran undegraded (cod... |
+| 133 | 2026-11-23 | pick NONE — all 16 tickets ruling-gated, unchanged from 132 except two more World occurrences on D-FLEET-45's ticket (12 → 14 slots; independent ju... |
+| 132 | 2026-11-23 | pick NONE — all 16 tickets ruling-gated, unchanged from 131 except two more World occurrences on D-FLEET-45's ticket (10 → 12 slots; independent ju... |
+| 131 | 2026-11-21 | pick NONE — all 16 tickets ruling-gated, byte-identical to iteration 130 (independent judge sonnet NONE 85%); World 422 recorded its idle fingerpri... |
 | 130 | 2026-11-21 | pick NONE — all 16 tickets ruling-gated (independent judge sonnet NONE 82%); World 421 is a 10th slot of `skill:idle-record-barred-on-degraded-no-p... |
 | 129 | 2026-11-20 | pick NONE — all 16 tickets ruling-gated (independent judge sonnet NONE 78%); World 420's idle snapshot is byte-identical to 419's (`dae8092b…`), a ... |
 | 128 | 2026-11-20 | pick NONE — all 16 tickets ruling-gated (independent judge sonnet NONE 75%); World 418's idle snapshot is byte-identical to 417's (`0355e1e2…`), th... |
