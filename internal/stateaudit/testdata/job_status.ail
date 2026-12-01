@@ -1,0 +1,17 @@
+-- job_status.ail: a status string compared once with a parameter, so its
+-- value set is open: not a mode, not reported (TST-STATEM-04).
+module internal/stateaudit/testdata/job_status
+
+type Job = { status: string, n: int }
+
+pure func jobNew() -> Job = { status: "new", n: 0 }
+
+pure func jobStep(j: Job, target: string) -> Job =
+  if j.status == target then j else if j.status == "new" then { j | status: "running" } else { j | status: "done", n: j.n + 1 }
+
+export pure func jobRun(ts: [string]) -> Job = jobFold(jobNew(), ts)
+
+pure func jobFold(j: Job, ts: [string]) -> Job = match ts {
+  [] => j,
+  t :: rest => jobFold(jobStep(j, t), rest)
+}

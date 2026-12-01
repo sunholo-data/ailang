@@ -1,0 +1,18 @@
+-- untyped_helper.ail: an unannotated helper reads `mode` from two different
+-- records. Its access is an open row in CoreTI, so it is counted as
+-- unattributed and attributed to neither record (TST-STATEM-11).
+module internal/stateaudit/testdata/untyped_helper
+
+type Lexer = { mode: string, n: int }
+
+type Parser = { mode: string, k: int }
+
+func helper(x) = x.mode
+
+pure func lexStep(s: Lexer) -> Lexer = if s.mode == "a" then { s | mode: "b" } else { s | mode: "a" }
+
+pure func parseStep(p: Parser) -> Parser = if p.mode == "x" then { p | mode: "y" } else { p | mode: "x" }
+
+export func sameMode(s: Lexer, p: Parser) -> bool = helper(s) == helper(p)
+
+export pure func start() -> (Lexer, Parser) = (lexStep({ mode: "a", n: 0 }), parseStep({ mode: "x", k: 0 }))

@@ -1,6 +1,6 @@
 {
   "sprint_id": "M-EXPLICIT-STATE",
-  "status": "not_started",
+  "status": "in_progress",
   "created": "2026-12-01T08:32:27Z",
   "design_doc": "design_docs/planned/v1_1_0/m-explicit-state-machines.md",
   "sprint_plan": "design_docs/planned/v1_1_0/sprint-plan-m-explicit-state-machines.md",
@@ -74,10 +74,10 @@
         "All 8 fixtures pass ailang check",
         "make check-boundaries passes"
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-12-01T08:40:00Z",
+      "completed": "2026-12-01T08:59:51Z",
+      "notes": "pipeline.Artifacts.MatchUniverse set at both SetMatchUniverse sites (module path via CompileUnit, single path) + TestArtifactsMatchUniverse; internal/stateaudit load/walk/records (scoped let-temp env, CoreTI nominal attribution incl. let-bound structural record literals attributed by their uses); 8 measured-shape fixtures + job_status/untyped_helper/step_catchall, all type-check (TestFixturesTypeCheck). TST-STATEM-11 passes. check-boundaries OK."
     },
     {
       "id": "M2_STRING_MODES",
