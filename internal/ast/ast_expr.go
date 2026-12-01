@@ -39,8 +39,9 @@ type Identifier struct {
 	// resolves it straight to $builtin.<Name>, bypassing normal name
 	// resolution, so no binding a user can introduce is able to capture it.
 	//
-	// It exists because the interpolation desugar inserts a `show` call the
-	// source does not contain (parser_literals.go). Ordinary resolution
+	// It exists because the interpolation desugar inserts calls the source
+	// does not contain (parser_literals.go): a `show` around each hole and the
+	// `concat_String` joins between parts. Ordinary resolution
 	// consults globalEnv and then local bindings, so the moment a module's own
 	// top-level definitions are allowed to win over builtins — the natural fix
 	// for the `export func show` shadowing bug — a user's `show` would take

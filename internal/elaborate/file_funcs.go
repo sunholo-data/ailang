@@ -393,6 +393,7 @@ func (e *Elaborator) astTypeToInternalType(t ast.Type) types.Type {
 			Params:                 params,
 			EffectRow:              openEffectRow,
 			ConcreteEffectContract: concreteContract,
+			ContractLabels:         concreteContractLabels(concreteContract, openEffectRow),
 			ImplicitEffectContract: typ.Effects == nil,
 			Return:                 e.astTypeToInternalType(typ.Return),
 		}
@@ -417,4 +418,13 @@ func (e *Elaborator) astTypeToInternalType(t ast.Type) types.Type {
 		// Unknown type - return nil (will be handled gracefully)
 		return nil
 	}
+}
+
+// concreteContractLabels is the contract a concrete callback annotation wrote
+// (nil for any other annotation), kept on the type through substitution (#2525).
+func concreteContractLabels(concrete bool, row *types.Row) []string {
+	if !concrete {
+		return nil
+	}
+	return types.ContractLabelsOf(row)
 }

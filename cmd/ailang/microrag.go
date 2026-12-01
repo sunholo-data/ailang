@@ -81,6 +81,8 @@ func runMicroragContext(args []string) {
 		Cfg:        cfg,
 		Searcher:   &microrag.CLISearcher{Binary: *binary},
 		SessionDir: microrag.DefaultSessionDir(),
+		// Best effort: unresolved means no version filter, not no injection.
+		ActiveVersion: activePromptVersion(),
 	}
 	res, err := eng.Context(microrag.Request{ToolName: *tool, FilePath: *file, Content: contentText})
 	if err != nil {
@@ -156,6 +158,8 @@ func runMicroragUserPrompt(args []string) {
 		Cfg:        cfg,
 		Searcher:   &microrag.CLISearcher{Binary: *binary},
 		SessionDir: microrag.DefaultSessionDir(),
+		// Best effort: unresolved means no version filter, not no injection.
+		ActiveVersion: activePromptVersion(),
 	}
 	res, err := eng.UserPrompt(microrag.UserPromptRequest{Prompt: promptText, Namespaces: namespaces})
 	if err != nil {
@@ -621,4 +625,14 @@ Output: JSON {injection: {...} | null, microrag_state: "...", reason: "..."}.
 See design_docs/implemented/v0_15_0/m-brain-microrag.md and
 design_docs/planned/v0_15_0/m-brain-bootstrap.md for details.
 `)
+}
+
+// activePromptVersion is the active teaching-prompt version, or "" if the
+// registry cannot be read.
+func activePromptVersion() string {
+	v, err := prompt.GetActiveVersion()
+	if err != nil {
+		return ""
+	}
+	return v
 }

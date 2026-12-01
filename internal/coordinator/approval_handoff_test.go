@@ -367,3 +367,40 @@ func TestWorkBranchOf(t *testing.T) {
 		t.Errorf("a task with no id has no branch, got %q", got)
 	}
 }
+
+// Measured 2026-11-30 (task-6d614744): an imperative re-plan request reached
+// sprint-executor as the only instruction in its handoff, and the executor
+// re-planned instead of implementing. The request must be framed as background
+// BEFORE it appears, and must be the last thing in the envelope.
+func TestHandoffContent_FramesTheRequestAsBackgroundAndEndsWithIt(t *testing.T) {
+	root := "Re-plan X for v1.1.0. What to do: 1. Move the design doc. 2. Re-verify every seam."
+	got := handoffContent(&AgentConfig{ID: "sprint-planner", Label: "Sprint Planner"},
+		&TaskRecord{ID: "task-p", Content: root}, 0, []string{"design_docs/planned/x-plan.md"})
+
+	marker := strings.LastIndex(got, "Original Request:")
+	framing := strings.Index(got, "It is background, not your instructions")
+	if framing < 0 || marker < 0 || framing > marker {
+		t.Fatalf("the background framing must precede the request:\n%s", got)
+	}
+	if !strings.HasSuffix(got, root) {
+		t.Errorf("the request must be the last thing in the envelope:\n%s", got)
+	}
+}
+
+// Each stage re-wrapped the previous envelope, and the old trailer after the
+// request was re-quoted into the next stage's root every time.
+func TestRootRequestOf_DoesNotAccumulateAcrossStages(t *testing.T) {
+	root := "Write a design doc for Y."
+	src := &AgentConfig{ID: "a", Label: "A"}
+	stage1 := handoffContent(src, &TaskRecord{ID: "task-1", Content: root}, 0, nil)
+	stage2 := handoffContent(src, &TaskRecord{ID: "task-2", Content: stage1}, 0, nil)
+	if got := rootRequestOf(stage2); got != root {
+		t.Errorf("two stages deep the root must be exactly the request, got %q", got)
+	}
+	// An envelope written before the fix (trailer after the request, twice).
+	legacy := "**Handoff from B**\n\nTask: task-3\n\nOriginal Request: " + root +
+		"\n\nPrevious work has been approved. Please continue.\n\nPrevious work has been approved. Please continue."
+	if got := rootRequestOf(legacy); got != root {
+		t.Errorf("a legacy envelope's trailer must be stripped, got %q", got)
+	}
+}

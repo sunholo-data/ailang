@@ -234,8 +234,8 @@ func (r *Runner) runTest(testCase TestCase) TestResult {
 // The body runs as an entry of the file's one batched compile
 // (named_batch.go), or alone when the batch is unavailable. The body is a
 // sequence of `let` bindings, `assert`s and bare expressions, and every
-// top-level assert and bare expression is a check (#604; nested blocks are
-// not covered, #614). A body with an assert or a bare non-final expression is
+// top-level assert and bare expression is a check (#604; a nested block's
+// discarded expressions are checks too and halt the test, #614). A body with an assert or a bare non-final expression is
 // lowered by FoldTestBody to an int sentinel, which the executor decodes into
 // bool true or a "check k failed" / "assertion k failed" error. Any other body
 // (one expression, or lets + a final expression) returns its final value, and

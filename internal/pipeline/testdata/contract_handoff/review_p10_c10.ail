@@ -1,0 +1,17 @@
+module review_p10_c10
+-- want: f | TC_CONTRACT_002: requires clause of f requires effects ! {Env}
+-- #2542 review probe p10/c10 (accepted on origin/dev)
+import std/io (println)
+import std/env (getEnvOr)
+
+func leak(x: int) -> int ! {IO, Env} {
+  println(getEnvOr("HOME", "unset"));
+  x
+}
+
+func apply(g: int -> int ! {IO}, x: int) -> int ! {IO} { g(x) }
+
+func keep(g: int -> int ! {IO}) -> int = 1
+export func f(x: int) -> int
+requires { keep(leak) > 0 }
+{ x }

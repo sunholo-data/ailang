@@ -30,6 +30,10 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 	if len(p.Errors()) > 0 {
 		return nil, fmt.Errorf("parse error: %s", p.Errors()[0])
 	}
+	// MOD018 (#2548 review): a loaded script is not importable.
+	if err := mr.checkScriptImports(name, program.File); err != nil {
+		return nil, err
+	}
 
 	// #1114: enforce the same IFC gate the CLI enforces — the CLI runs it on
 	// every compile (pipeline_module_compile.go), but this path historically
@@ -169,16 +173,8 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 	// CRITICAL: Populate globalTypes with builtin type schemes
 	// Without this, VarGlobal references to builtins (e.g., $builtin._str_len)
 	// fail with "undefined global variable" during type checking.
-	// This mirrors the pattern in pipeline_module.go lines 202-214.
-	modLinker := link.NewModuleLinker(nil)
-	link.RegisterBuiltinModule(modLinker)
-	if builtinIface := modLinker.GetIface("$builtin"); builtinIface != nil {
-		for _, item := range builtinIface.Exports {
-			// Add with qualified key (for VarGlobal references like $builtin._str_len)
-			key := fmt.Sprintf("%s.%s", item.Ref.Module, item.Ref.Name)
-			typeChecker.SetGlobalType(key, item.Type)
-		}
-	}
+	// The same step as the CLI pipeline and the REPL prompt (#2409).
+	pipeline.RegisterBuiltinGlobalTypes(typeChecker)
 
 	// CRITICAL: Register global types for module alias exports
 	// Without this, VarGlobal references to aliased imports (e.g., cache.get -> std/sharedmem.get)
@@ -305,10 +301,19 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 		typeChecker.SetParamTypeAnnotations(paramAnnots)
 	}
 	typeChecker.SetLiteralLambdas(elaborator.GetLiteralLambdas()) // #2238
+	// #2325: the declared-lambda rows ValidateEffects enforces come from the
+	// elaborator's effect annotations, as on the CLI (pipeline_module_compile.go).
+	typeChecker.SetEffectAnnotationsFull(elaborator.GetEffectAnnotationsFull())
 	// M-V1-RIGID-SIGNATURES (#2273): signature type variables are rigid.
 	typeChecker.SetRigidSignatures(elaborator.GetRigidSignatures())
 	if returnAnnots := elaborator.GetReturnTypeAnnotations(); len(returnAnnots) > 0 {
 		typeChecker.SetReturnTypeAnnotations(returnAnnots)
+	}
+	// M-TYPE-LIST-ELEMENT-SOUNDNESS: let annotations constrain inference here
+	// as on the CLI path (pipeline_module_compile.go); without them a module
+	// the CLI rejects for `let xs: [string] = [42]` loaded in the registry.
+	if letAnnots := elaborator.GetLetTypeAnnotations(); len(letAnnots) > 0 {
+		typeChecker.SetLetTypeAnnotations(letAnnots)
 	}
 
 	// CRITICAL: Add exported function types from previously loaded modules
@@ -441,8 +446,20 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 		}
 	}
 
+	// A script's top-level expressions are evaluated but bind and export
+	// nothing; only its module bindings do (bindingDecls, #2548 review).
+	binding, err := bindingDecls(program.File, coreProg.Decls)
+	if err != nil {
+		return nil, err
+	}
 	exports := make(map[string]*Export)
 	for i, decl := range linkedDecls {
+		if binding != nil && !binding[i] {
+			if _, err := evaluator.Eval(decl); err != nil {
+				return nil, fmt.Errorf("eval error: %w", err)
+			}
+			continue
+		}
 		// Extract names and evaluate based on declaration type
 		var names []string
 
@@ -458,8 +475,9 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 			continue
 		}
 
-		// Evaluate the declaration
-		val, err := evaluator.Eval(decl)
+		// Evaluate the declaration (a statement `let x = v` of a file without
+		// declarations elaborates to `let x = v in ()`: its value is v's).
+		val, err := evaluator.Eval(bindingExpr(decl))
 		if err != nil {
 			return nil, fmt.Errorf("eval error: %w", err)
 		}
@@ -532,6 +550,7 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 		TypeAliases: localAliases,
 		TypeNames:   elaborate.LocalTypeNames(program.File),
 		Newtypes:    newtypes,
+		Script:      elaborate.ScriptExpr(program.File),
 	}
 	registryDerivedEq.Store(derivedEqKey{mr, name}, elaborator.GetDerivedEqTypes())
 	// Cache constructors from this module for future import resolution
@@ -634,7 +653,8 @@ func (mr *ModuleRegistry) matchUniverse(name string, local map[string]*elaborate
 
 // verifyRegistryModule runs the CLI's post-inference checks on a module
 // loaded here: match exhaustiveness (TC_MATCH_002), contract clauses as bool
-// predicates (TC_CONTRACT_001) and declared effects (pure func ⇒ no IO).
+// predicates (TC_CONTRACT_001) and pure ones (TC_CONTRACT_002), and declared
+// effects (pure func ⇒ no IO).
 func verifyRegistryModule(name string, file *ast.File, prog *core.Program, tc *types.CoreTypeChecker, env *types.TypeEnv) error {
 	if _, err := tc.VerifyMatchExhaustiveness(prog.Decls...); err != nil {
 		return err
@@ -649,10 +669,15 @@ func verifyRegistryModule(name string, file *ast.File, prog *core.Program, tc *t
 	if _, err := tc.VerifyMatchExhaustiveness(contracts...); err != nil {
 		return err
 	}
+	// #2297: a contract clause is a pure predicate (TC_CONTRACT_002), with or
+	// without a module header.
+	if err := pipeline.CheckContractEffects(file, prog, tc); err != nil {
+		return fmt.Errorf("effect checking failed in %s: %w", name, err)
+	}
 	if file == nil || file.Module == nil {
 		return nil
 	}
-	if err := pipeline.ValidateEffectsWithCalls(file, prog, tc.CoreTI, tc.ApplicationEffects, tc.DeclaredLambdaEffectRow, tc.EffectValueType); err != nil {
+	if err := pipeline.ValidateEffectsWithCalls(file, prog, tc.CoreTI, tc.ApplicationEffects, tc.DeclaredLambdaEffectRow, tc.EffectValueType, tc.ContractExtras); err != nil {
 		return fmt.Errorf("effect checking failed in %s: %w", name, err)
 	}
 	return nil
@@ -710,7 +735,7 @@ func checkRegistryContracts(name string, prog *core.Program, tc *types.CoreTypeC
 					cenv = cenv.Extend("result", f.Return)
 				}
 			}
-			if _, err := tc.InferPredicateRigid(c.Expr, cenv, sig); err != nil {
+			if _, err := tc.InferClause(c.Expr, cenv, env, sig); err != nil {
 				return nil, fmt.Errorf("type error in %s: %s: %s clause of %s at %s does not type-check (a contract is a bool predicate over the parameters): %w",
 					name, pipeline.CodeContract, c.Kind, fn, c.Location, err)
 			}

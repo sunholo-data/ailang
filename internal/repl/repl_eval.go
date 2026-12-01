@@ -33,7 +33,7 @@ func (r *REPL) ProcessExpression(input string, out io.Writer) {
 	sugarUsed := p.SugarUsed()
 
 	// Step 2: Elaborate to Core (with dictionary-passing)
-	elaborator := elaborate.NewElaborator()
+	elaborator := r.newElaborator()
 	coreProg, err := elaborator.Elaborate(program)
 	if err != nil {
 		fmt.Fprintf(out, "%s: %v\n", red("Elaboration error"), err)
@@ -53,8 +53,7 @@ func (r *REPL) ProcessExpression(input string, out io.Writer) {
 	}
 
 	// Step 3: Type check with constraints
-	typeChecker := types.NewCoreTypeCheckerWithInstances(r.instEnv)
-	typeChecker.EnableTraceDefaulting(r.config.TraceDefaulting)
+	typeChecker := r.newTypeChecker()
 	// The annotations the elaborator recorded, as the pipelines pass them
 	// (#2238 review): without them the prompt checked `let f: int -> int = \x. 0
 	// in f("s")` and every annotated function literal as if unannotated.
@@ -136,7 +135,7 @@ func (r *REPL) ProcessExpression(input string, out io.Writer) {
 	// the prompt as in a file, and the application records give that pass each
 	// call's settled row (without them it read raw callee types and reported a
 	// valid row-polymorphic call as an unresolved tail).
-	if err := pipeline.ValidateEffectsWithCalls(nil, elaboratedProg, typeChecker.CoreTI, typeChecker.ApplicationEffects, typeChecker.DeclaredLambdaEffectRow, typeChecker.EffectValueType); err != nil {
+	if err := pipeline.ValidateEffectsWithCalls(nil, elaboratedProg, typeChecker.CoreTI, typeChecker.ApplicationEffects, typeChecker.DeclaredLambdaEffectRow, typeChecker.EffectValueType, typeChecker.ContractExtras); err != nil {
 		fmt.Fprintf(out, "%s: %v\n", red("Effect checking error"), err)
 		return
 	}
@@ -201,6 +200,7 @@ func (r *REPL) ProcessExpression(input string, out io.Writer) {
 			// shadows k for later inputs only.
 			child := r.env.NewChildEnvironment()
 			child.Set(letExpr.Name, val)
+			r.bindSessionName(letExpr.Name)
 			r.env = child
 			r.evaluator.SetEnv(child)
 

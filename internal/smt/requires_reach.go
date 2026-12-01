@@ -20,7 +20,7 @@ func annotateRequiresCallees(report *VerifyReport, prog *core.Program, imported 
 	for i := range report.Results {
 		r := &report.Results[i]
 		meta := prog.Meta[r.Function]
-		if meta == nil || len(meta.Contracts) == 0 {
+		if meta == nil { // an uncontracted export is annotated too: its calls are checked (verify_caller_requires.go)
 			continue
 		}
 		_, body := unwrapLambda(findFuncBody(prog, r.Function))

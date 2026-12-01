@@ -88,7 +88,7 @@ func runCommand() {
 
 	// Module relaxation flag
 	relaxModulesFlag := fs.Bool("relax-modules", false, "Relax MOD010 validation (allow module path mismatches with warning)")
-	packageDirFlag := fs.String("package-dir", "", "Package root whose ailang.toml/ailang.lock govern this run (default: found upward from the file); also lets MOD010 accept the package's canonical module paths. What an installed [bin] shim passes.")
+	packageDirFlag := fs.String("package-dir", "", "Package root whose ailang.toml/ailang.lock govern this run (default: found upward from the file); also lets MOD010 accept the package's canonical module paths. What an installed [bin] shim passes, so with it --caps must cover the entry's whole declared effect row (E_CAPS_MISSING otherwise), as for a shim.")
 
 	// Type debugging flags (M-DX11)
 	debugTypesFlag := fs.Bool("debug-types", false, "Show type inference debug output (substitutions, constraints, CoreTI)")

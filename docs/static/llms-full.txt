@@ -4,7 +4,7 @@
 
 - Concise routing index: https://ailang.sunholo.com/llms.txt
 - Active prompt: v0.16.21
-- Last updated: 2026-11-27T16:18:26Z
+- Last updated: 2026-12-01T01:44:14Z
 
 ---
 
@@ -1219,10 +1219,10 @@ See [Effects](/docs/reference/effects) for how the capability system works, [Mod
 
 | Module | Purpose | Capability |
 |---|---|---|
-| `std/list` | Functional list operations: `map`, `filter`, `foldl`, `take`, `drop`, `find`, `span`, `chunk`, `groupBy`, `partition`, `filterMap`, `enumerate`, `all`, plus effectful `*E` combinators | — |
+| `std/list` | Functional list operations: `map`, `filter`, `filterMap`, `partition`, `foldl`, `find`, `findIndex`, `any`, `all`, `enumerate`, `take`, `drop`, `takeWhile`, `dropWhile`, `span`, `chunk`, `groupBy`, `sortBy`, `flatMap`, `zipWith`, plus effectful `*E` combinators ([list_combinators.ail](https://github.com/sunholo-data/ailang/blob/dev/examples/runnable/list_combinators.ail)) | — |
 | `std/array` | O(1) indexed arrays; `set`/`append` copy the array (O(n)), so build with `fromList`/`updateMany` ([bulk_build_cost_model.ail](https://github.com/sunholo-data/ailang/blob/dev/examples/runnable/bulk_build_cost_model.ail)). `Array[float]` is stored unboxed (8 B/element) with native kernels `dot`, `axpy`, `scale`, `add`, `sub`, `mul`, `sum`, `argmax` (equal lengths required); `updateMany`/`scatterAdd`/`accumulate(arr, writes, combine)` batch many writes into one copy ([difference_array_accumulate.ail](https://github.com/sunholo-data/ailang/blob/dev/examples/runnable/difference_array_accumulate.ail)); `encodeF64LE`/`decodeF64LE` (exact) and `encodeF32LE`/`decodeF32LE` (lossy) binary codecs. `get`/`set` out of bounds are errors | — |
-| `std/map` | O(1) key-value lookup backed by Go hashmaps: `empty`, `insert`, `lookup`, `getOrElse`, `member`, `remove`, `update`, `mapValues`, `filter`, `keys`, `values`, `fromList`, `toList`. Keys: int, string, bool, float, unit, and tuples/records/ADT constructors of those; `insert`/`remove`/`update` copy (O(n)). Example: [map_tuple_record_keys.ail](https://github.com/sunholo-data/ailang/blob/dev/examples/runnable/map_tuple_record_keys.ail) | — |
-| `std/set` | Immutable sets (`Set[a]`): `member` O(1), `insert`/`remove` O(n) copy today, `union`/`intersect`/`difference` in one bulk build. Elements take every Map key kind, e.g. a visited `Set[(int, int, Dir)]`. Name the type with `import std/set (Set)` (`S.Set[...]` does not parse). Examples: [visited_set_bfs.ail](https://github.com/sunholo-data/ailang/blob/dev/examples/runnable/visited_set_bfs.ail), [cycle_detection_visited_set.ail](https://github.com/sunholo-data/ailang/blob/dev/examples/runnable/cycle_detection_visited_set.ail) | — |
+| `std/map` | O(1) key-value lookup backed by Go hashmaps (`M.Map[k, v]`): `empty`, `insert`, `lookup`, `getOrElse`, `member`, `remove`, `update`, `mapValues`, `filter`, `keys`, `values`, `fromList`, `toList`. Keys: int, string, bool, float, unit, and tuples/records/ADT constructors of those; `insert`/`remove`/`update` copy (O(n)). Example: [map_tuple_record_keys.ail](https://github.com/sunholo-data/ailang/blob/dev/examples/runnable/map_tuple_record_keys.ail) | — |
+| `std/set` | Immutable sets (`Set[a]` or qualified `S.Set[a]`): `member` O(1), `insert`/`remove` O(n) copy today, `union`/`intersect`/`difference` in one bulk build. Elements take every Map key kind, e.g. a visited `S.Set[(int, int, Dir)]`. Examples: [visited_set_bfs.ail](https://github.com/sunholo-data/ailang/blob/dev/examples/runnable/visited_set_bfs.ail), [cycle_detection_visited_set.ail](https://github.com/sunholo-data/ailang/blob/dev/examples/runnable/cycle_detection_visited_set.ail) | — |
 | `std/string` | Length, substring, trim, split, replace, case; `indexOf`, `stripPrefix`, `stripSuffix`, `padLeft`, `padRight`, `lines`, `unlines`; `formatFixed(x, decimals)` for bounded fixed-decimal reports | — |
 | `std/regex` | Linear-time (RE2) regex: match, find, replace, split ([example](https://github.com/sunholo-data/ailang/blob/dev/examples/runnable/regex_basics.ail)) | — |
 | `std/bytes` | UTF-8 encoding, base64, byte-level operations | — |
@@ -1246,8 +1246,8 @@ See [Option vs Result](./option-vs-result) for choosing between `Option` and `Re
 
 | Module | Purpose | Capability |
 |---|---|---|
-| `std/option` | `Some(x)` / `None` for values that may not exist | — |
-| `std/result` | `Ok(x)` / `Err(e)` for operations that can fail; `getOrElse`, `toOption`, `fromOption`, `map`, `mapErr`, `flatMap` | — |
+| `std/option` | `Some(x)` / `None` for values that may not exist (`map`, `flatMap`, `getOrElse`, `isSome`, `isNone`) | — |
+| `std/result` | `Ok(x)` / `Err(e)` for operations that can fail: `map`, `mapErr`, `flatMap`, `getOrElse`, `toOption`, `fromOption`, `isOk`, `isErr` | — |
 
 ## Numerics & Randomness
 
@@ -1631,7 +1631,7 @@ pure func factorial(n: int) -> int { ... }
 |---|---|
 | `T -> U` | Implicit open callback effects, charged at hand-off |
 | `T -> U ! {}` | Closed pure callback; rejects effectful values even in effectful callers |
-| `T -> U ! {IO}` | Concrete `IO` contract; callee pays `IO` when invoking |
+| `T -> U ! {IO}` | Concrete `IO` contract; callee pays `IO` when invoking or handing it on. What an argument performs beyond `IO` (a function `! {IO, Env}`) is charged wherever the callee is referenced at that type: the caller that passes it, or the function that stores, forwards or pattern-binds the callee |
 | `T -> U ! {e}` | Effect polymorphism shared with the enclosing row |
 
 Effects from called helpers combine into the caller's row, while pure functions can be called in any effectful context:
@@ -2374,8 +2374,11 @@ Every value accepted by `ailang run --caps` corresponds to a runtime capability.
 
 ## Granting Authority (`--caps`, `--caps auto`, and `[bin]` Shims)
 
-- **Explicit grant (`--caps IO,FS`):** Only listed capabilities are granted; calling any ungranted effect fails at runtime.
+- **Explicit grant (`--caps IO,FS`):** Only listed capabilities are granted, and the list is authoritative: it may be narrower than the entrypoint's declared effects. `run` prints one `Note:` line on stderr naming the declared-but-ungranted effects (suppressed by an explicit `--quiet`), then runs; the first call to an ungranted effect fails at runtime. A multi-mode CLI can grant each mode only what it needs.
 - **`--caps auto` and `[bin]` shims:** Passing `--caps auto` grants **every capability declared in the entrypoint's signature**. Installed package `[bin]` shims (`ailang pkg install`) default to `caps = "auto"` when `[bin].caps` is omitted in `ailang.toml`.
+- **Pre-flight for grants nobody chose at the command line:** `--caps auto`, `[bin]` shims, `--policy` runs, and a run with no `--caps` refuse to start (`E_CAPS_MISSING`, before any user code runs) when the grant does not cover the entrypoint's declared effects. A `--caps` value that grants nothing once blank entries and the always-granted `Debug` are dropped (`--caps ,`, `--caps Debug`) counts as no `--caps`.
+- **`--package-dir` runs are always pre-flighted:** the runner recognises a shim by the `--package-dir` it passes, so **any** `ailang run --package-dir ...`, including one a person types, keeps the refusal: there, an explicit `--caps` must still cover the entry's whole declared row.
+- **Runtime hint:** an ungranted effect fails at its first use with `effect 'FS' requires capability, but none provided` and `Hint: Run with --caps FS,IO`. The hint lists what the run was granted plus the missing effect, so following it does not drop an effect you already had.
 - **Rule for untrusted code:** Always inspect a module or package before running it with `--caps auto` or installing its `[bin]` shims — use `ailang inspect <file>`, `ailang iface <module>`, or `ailang pkg info <pkg>` to review declared effects and `[effects].max` ceilings.
 
 ---
@@ -2478,6 +2481,19 @@ AILANG is a Go module so the binary can be built with `go install`. Its importab
 ### What ships in the binary
 
 The `ailang` binary also contains the Internal tier: the coordinator, mission loops, eval harness, dashboards and the fleet tooling we use to build AILANG. It ships in the same binary today for convenience. During 1.x we intend to move it behind a separate Go module or binary. That is not a breaking change. Internal surface carries no promise, and every Stable and Experimental command, stdlib module and package format stays in `ailang`. If you depend on an Internal command, expect it to move.
+
+### Soundness fixes
+
+**Soundness fixes are not breaking changes.** A Stable program is one the documented rules accept. If `ailang check` accepts a program those rules reject, that is a bug, whether it shows as a run-time type error, a name that resolves to the wrong declaration, or an effect the checker missed. Fixing it may make a previously accepted program fail to check, and the fix may ship in any 1.x release. Such a fix:
+
+- only rejects programs; it never changes what an accepted program computes;
+- is listed in the CHANGELOG under `Fixed — … (soundness)`, with its error code and the migration;
+- is run against the downstream compatibility gate (`make downstream-check`) first, and the number of affected programs is published;
+- ships as a warning for at least one minor before it becomes an error, where that is feasible — but immediately as an error when the hole lets a program reach behaviour its types forbid.
+
+Experimental items need no carve-out; they may change in a minor anyway. Internal items carry no promise.
+
+This follows the same carve-outs as Rust 1.0 ("we reserve the right to fix compiler bugs, patch safety holes, and change type inference in ways that may occasionally require new type annotations") and Go 1 (a program that depends on behaviour violating the specification may break when the bug is fixed).
 
 ## At a glance
 
@@ -2643,7 +2659,7 @@ Command tiers match `cmd/ailang/commands.go` and [CLI Reference](/docs/reference
 | `examples` | top | — | tooling convenience |
 | `fmt` | top | — | ⚠ close call — the flags (`--write`, `--check`) are settled, but the canonical layout can still change, which changes what `--check` reports |
 | `lsp` | top | — | the editor and agent protocol surface is still changing |
-| `verify` | top | — | ⚠ close call — the verdict and exit contract are settled (a bounded-unrolling model is `inconclusive`, not a violation, since v0.57.5), but coverage is still growing: call-site `requires`, int64 overflow, HOF callers and induction are open |
+| `verify` | top | — | ⚠ close call — the verdict and exit contract are settled (a bounded-unrolling model is `inconclusive`, not a violation, since v0.57.5), but coverage is still growing: call-site `requires` from effectful callers (pure callers with no `ensures` are advisory unless `--strict`), int64 overflow, HOF callers and induction beyond direct list-tail and countdown recursion are open |
 | `pkg quality` | pkg | — | the quality ladder is still growing gates |
 | `pkg unpublish` | pkg | `unpublish` | the policy on immutable versions is still settling |
 | `pkg history` | pkg | — | the provenance timeline is new |
@@ -2719,7 +2735,7 @@ The 1.x promise covers manifest and lockfile **format and resolution semantics**
 | Flat resolution | One version per package name; conflicts fail `ailang lock` explicitly |
 | **Authority: effect ceiling** `[effects].max` | Compilation fails if package code declares or references an effect outside `max` (`max = []` = pure) |
 | **Authority: ghost effects** | `Debug` is exempt from `[effects].max` and erased by `--release` |
-| **Authority: run-time grant** | Capabilities come only from `run --caps` or `[bin].caps`. `--caps auto` grants the entry's declared effects (never `Process`) and discloses them to `stderr` unless `--quiet` is explicit; `[bin].caps` defaults to `auto`, resolved once at install, printed, and pinned in the shim (widening requires `--grant-new-caps`). `run` refuses missing capabilities pre-flight (`E_CAPS_MISSING`) before executing user code. |
+| **Authority: run-time grant** | Capabilities come only from `run --caps` or `[bin].caps`. `--caps auto` grants the entry's declared effects (never `Process`) and discloses them to `stderr` unless `--quiet` is explicit; `[bin].caps` defaults to `auto`, resolved once at install, printed, and pinned in the shim (widening requires `--grant-new-caps`). `run` refuses missing capabilities pre-flight (`E_CAPS_MISSING`) before executing user code for `--caps auto`, `[bin]` shims, `--policy` runs and an empty grant; an explicit `--caps` list is authoritative (one stderr note names declared-but-ungranted effects; each fails at first use). |
 | Manifest `[stability].level` | `experimental` / `stable` / `frozen` package-declared maturity |
 | Lockfile `ailang.lock` | `schema: "ailang.lock/v1"` JSON recording hashes, effects, exports, and portable relative locators; `ailang lock --check` verifies drift |
 | Dual hash model | `content_hash` tracks source bytes; `interface_hash` tracks exports/effects to prevent internal-refactor cascades |
@@ -2885,7 +2901,7 @@ follow-up, not a documentation problem.
 
 | Flag | On | Effect | Tier |
 |---|---|---|---|
-| `--strict` | all three (`check` only with `--verify`) | a skipped or inconclusive obligation fails | as the command (Stable on `check --verify`) |
+| `--strict` | all three (`check` only with `--verify`) | a skipped or inconclusive obligation fails; so does a call in a function with no `ensures` that may break its callee's `requires` (otherwise an advisory note) | as the command (Stable on `check --verify`) |
 | `--allow-inconclusive` | all three | an inconclusive result exits 0, even when it is the only obligation (nothing proved); `outcome` stays `inconclusive` | as the command (Stable on `check --verify`) |
 | `--no-verify` | `ai-check` | type check only: the verifier does not run, `outcome` is `not_requested` (or `no_obligations`) | Experimental |
 
@@ -3173,7 +3189,7 @@ reviewBy: 2027-05-26
 
 # AILANG Known Limitations
 
-**Live-verified at AILANG `v0.64.1` (`2026-11-26`); rows tagged `rc.1` track the `v0.64.2 / v1.0.0-rc.1` changes (`2026-11-27`).** Every entry below reflects measured compiler, verifier, or runtime behavior rather than historical speculation. See [Design Documents](/docs/design-docs) for implemented features and [Stability Promise](/docs/reference/stability) for tier guarantees.
+**Every row is measured, not remembered:** each one is backed by a probe program in [`docs/limitation_probes/`](https://github.com/sunholo-data/ailang/tree/dev/docs/limitation_probes) that CI re-runs on every change, so a limitation that gets fixed cannot stay listed here. Last full re-measure: `v1.0.0-rc.1`, `2026-11-30`. Every entry below reflects measured compiler, verifier, or runtime behavior rather than historical speculation. See [Design Documents](/docs/design-docs) for implemented features and [Stability Promise](/docs/reference/stability) for tier guarantees.
 
 ## Capability & Cliff Matrix
 
@@ -3182,15 +3198,16 @@ reviewBy: 2027-05-26
 | **`int` wrap vs `verify --int-model=int64`** | Runtime `int` wraps at signed 64-bit (`9223372036854775807 + 1 == -9223372036854775808`). `ailang verify` defaults to unbounded Z3 `Int` (emitting an `int_overflow` caveat note); `--int-model=int64` promotes overflow to `VIOLATION`. | Pass `ailang verify --int-model=int64` or bound inputs in `requires`. |
 | **Non-tail recursion (~5 KB/frame) & depth cap** | `ailang run` caps recursion at `10,000` levels/frames by default (`RT_REC_003` on evaluator, `stack overflow` on VM). Non-tail recursion allocates ~5 KB/frame (evaluator hops goroutines every `131,072` levels). | Use tail recursion (constant depth) or `std/list` (`map`, `foldl`, `takeMap`), or pass `--max-recursion-depth N`. |
 | **List prepend (`::`, `++`) & strict `take`** | `ListValue` is a flat Go slice, so `x :: xs` and `xs ++ [x]` copy `O(n)` per step (`O(n²)` in loops). Arguments are strict: `take(n, flatMap(f, xs))` materialises the whole `flatMap` first. | Use `map`, `takeMap`, `takeFlatMap`, or `foldl` with a scalar/record accumulator. |
-| **Bounded Z3 recursion & verification scope** | `ailang verify` unrolls named recursion (`--verify-recursive-depth N`, default `2`) and literal-lambda HOFs (`map`/`filter`/`foldl`/`any`/`flatMap`, depth `3`). Unbounded recursion is `inconclusive` (no induction). Bitwise ops (`&`, `^`, `~`, `<<`, `>>`) and function parameters are `skipped`; floats model as SMT `Real` (non-NaN input assumed; `/0`, `sqrt(<0)`, `log(<=0)` are violations); opaque helpers note `helpers_not_checked`. | Bound depth/lengths in `requires`, guard floats with `std/math.isNaN`, and run runtime contract checks via `ailang run --verify-contracts` (evaluator only; `--bytecode --verify-contracts` errors `CTR004`). |
+| **Bounded Z3 recursion & verification scope** | `ailang verify` unrolls named recursion (`--verify-recursive-depth N`, default `2`) and literal-lambda HOFs (`map`/`filter`/`foldl`/`any`/`flatMap`, depth `3`). Induction proves a contract for every input in two shapes: direct self-recursion on a list tail (`x :: rest`, `[x, ...rest]`; `VERIFIED (inductive: structural on xs)`), and on `n - k` (`k >= 1`) when `requires` implies `n >= 0` (`countdown on n`). Other unbounded recursion (mutual, through a helper, inside `map`/`foldl`, or a countdown with no such `requires`) is `inconclusive`. A bitwise encoding blocker in a body or contract selects 64-bit bitvectors for that goal; bitwise goals with integer fields or elements in records, ADTs, or lists are `skipped`, as are function-typed parameters. Floats model as SMT `Real` (non-NaN input assumed; `/0`, `sqrt(<0)`, `log(<=0)` are violations); opaque helpers note `helpers_not_checked`. | Bound depth/lengths in `requires`, guard floats with `std/math.isNaN`, and run runtime contract checks via `ailang run --verify-contracts` (evaluator only; `--bytecode --verify-contracts` errors `CTR004`). |
 | **Explicit-flow IFC (`T<label>`, `Declassify`)** | Information-flow labels track **explicit data flow** only, not implicit control-flow channels (branching on a tainted boolean to return untainted literals). Parameters allow one `not` refinement (`string{not a, not b}` does not parse). | Use explicit `Declassify` at boundary functions; group forbidden labels under a shared parent label (`string{not sensitive}`). |
 | **`--bytecode` VM coverage & parity** | `186 / 205` runnable examples run natively on the VM (`~40×` faster than the evaluator on call-heavy code). Remaining gaps (unwired effect builtins, contract-module ADTs, user ADTs/closures passed to evaluator-only helpers, newtype `w.x` access) warn on stderr (`BC001` under `--strict-bytecode`). `Map.insert`/`Set.insert`/`Array.set` copy `O(n)` per update; module-level `let` initializers recompute per read on VM. | Run `ailang check --strict-bytecode` in CI to catch fallbacks; build collections via `fromList`/`updateMany`/`accumulate`; cache expensive module `let` values in locals. |
 | **Constructors through a module alias** | `import M as C` binds functions and types (`C.f`, `C.T`), including names a facade re-exports with `export import`, but a qualified constructor (`C.Red`) fails with `IMP010` for every module. | Import constructors by name: `import M (Color, Red)`. |
 | **No ad-hoc user typeclasses** | Built-in classes (`Num`, `Eq`, `Ord`, `Show`, `Fractional`) and `deriving (Eq, Json)` work; user `class`/`instance` definitions, explicit constraints (`Num a => ...`), and higher-kinded type params (`m[int]`, `PAR_TYPE_PARAM_APPLIED`) are unsupported. | Pass explicit record-of-functions dictionaries or use ADTs. |
 | **Type size & WASM checker budgets** | `check` rejects types >`65,536` nodes / `1,000` depth (`TC_TYPE_SIZE_001`) or excessive alias expansion work (`TC_TYPE_WORK_001`). Browser WASM adds a `2 s` wall-clock type-check budget (`ailangSetTypeCheckBudget` adjusts; CLI unaffected). | Extract helper functions or nominal ADTs for huge record/match chains; flatten nested matches. |
 | **Syntax & stdlib constraints** | Multi-statement `if`/`else` branches require `{ ... }`; `let x = expr?` works on `let` bindings along a `Result`/`Option` return spine (`PAR_TRY_LET_ONLY` elsewhere); no Y-combinator/infinite types (`TC004`); no typed quasiquotes or CSP channels; `std/regex` uses RE2 (no backreferences/lookaround); `std/json` integers outside int64 decode as `JNumber(float)`; `std/terminal` native keys are macOS/Linux only. | Wrap multi-statement `else` in `{ ... }`; use `"${expr}"` interpolation; keep >53-bit JSON IDs as strings. |
-| **WASM / REPL pipeline parity (`#2410`, `rc.1`)** | `ModuleRegistry.LoadModule` (browser playground, REPL) used to skip effect validation, match exhaustiveness and contract type-checking, so a `pure func` calling `println` or a non-exhaustive `match` loaded there while `ailang check` rejected it. In `v1.0.0-rc.1` it runs the same checks (`TC_MATCH_002`, effect-row validation, contracts, derived `Eq`). | On `v0.64.1` or older playgrounds, re-check snippets with `ailang check` before trusting them. |
-| **Z3 `requires` and uncontracted callers (`#2404`)** | `ailang verify` proves each `ensures` assuming that function's own `requires`; it does not prove that a caller *without* contracts satisfies a callee's `requires` (the call is an unchecked boundary, reported as `helpers_not_checked` for opaque helpers). | Put `requires`/`ensures` on callers too, or run `ailang run --verify-contracts` (evaluator only) to check the boundary at runtime. |
+| **Z3 `requires` at callers with no `ensures`** | `ailang verify` checks a callee's `requires` at every call, including calls in helpers, and reports a break as `requires_violation`. In a caller with no `ensures` (an uncontracted export, or a `requires`-only function) the break is an advisory `requires_violation` note on that function's row: the exit status is unchanged unless you pass `--strict`, which makes it a violation. Effectful or otherwise unencodable callers are still an unchecked boundary (`requires_callees` without `requires_checked` in `--json`). | Add a `requires` that implies the callee's, run with `--strict`, or run `ailang run --verify-contracts` (evaluator only) to check the boundary at runtime. |
+| **Undeterminable callback effects (`TC_CALLBACK_ROW_001`)** | Two effect-correct shapes are rejected with `TC_CALLBACK_ROW_001` ("cannot determine the effects of the call"): a function literal written with an effect variable (`func(x: int) -> int ! {e} { x + 1 }`) handed to a function that calls it (#2324), and a record, list or tuple of closures whose arrow types carry no written effect row (`{lower: [float -> float]}`) handed to a function (#2314). The checker cannot yet tell that such a row is unconstrained, and guessing `{}` was measured to hide effects, so it rejects instead. #2542 carried contract tails in an arrow's latent row; carrying parameter tails there too would lift this (#2324, #2314). | Give the literal a closed row (`! {}`, or the effects it performs such as `! {IO}`) or leave its effects unannotated; write the row on the stored arrow types (`[float -> float ! {}]`), declaring any effects on the functions that call them. |
+| **Static effect checking of forwarded callbacks** | `ailang check` can accept a function whose callback performs effects the function does not declare, when the callback is forwarded instead of called. Two shapes are known: a function literal that passes its own `! {e}` callback parameter on inside a list or record (#2551), and an unannotated callback parameter that returns a function the caller supplies (`mk: () -> (int -> int)`, #2557). Concrete contracts (`! {IO}`) are charged at every caller-supplied position since #2542; these two shapes use an effect variable or no row at all. The runtime capability gate still refuses the undeclared effect, so the program fails under `--caps` rather than performing it. | Write a concrete effect row on the callback type (`g: int -> int ! {IO}`, `mk: () -> (int -> int ! {IO})`) so the checker charges it, and run with the narrowest `--caps` the program needs. |
 | **Nominal record `Eq` (`rc.1`)** | `==` on a record type needs that type's own `deriving (Eq)`; an imported type with the same bare name no longer lends its `Eq` (`SOUND-1`), so a record holding a function field is rejected at check time (`No instance for Eq`) instead of crashing at runtime. | Add `deriving (Eq)` when every field supports `Eq`; compare the relevant fields otherwise. |
 | **Pipe `_` placeholder (`rc.1`)** | `x \|> f` still feeds a unary `f` and `5 \|> makeAdder(1)` still calls the curried result; `xs \|> filter(p, _)` puts the left side at one explicit `_` argument. Two or more `_` in one stage fail with `TC_PIPE_001`; `_?` stays a typed hole. | Wrap extra uses in a lambda: `xs \|> (\ys. zipWith(f, ys, ys))`. |
 | **Policy confinement residuals (`--policy`)** | Confined execution covers mediated effects (`IO`, `FS`, `Net`, `Clock`, `Rand`, `Stream`). CPU/RAM limits require containers/cgroups; HTTP proxies (`E_NET_PROXY_REFUSED`) and loopback/metadata are refused in restricted mode; `std/ai` HTTP bypasses `Net` pinning (spend capped by `[budgets] AI`); Windows/WASM lack restricted process teardown. | Run untrusted workers in a container/cgroup (`AILANG_EVAL_MAX_RSS`), use `trusted_host` for local Ollama, and set `fs_deny_write` on supply-chain files. |
@@ -3276,7 +3293,6 @@ export pure func checkRegex() -> bool =
 
 ### 5. Callback Effect Contracts & Type Bounds
 
-- **Function-field annotations:** Storing an `! {IO, Env}` callback in a record typed `{f: int -> int ! {IO}}` still type-checks (closed upper-bound enforcement remains tracked in `#573`/`#1326`), though invoking annotated fields and `mapE` does charge effects. Use closed pure `T -> U ! {}` for pure callbacks (`std/list.map`).
 - **Rigid signature variables & recursive groups:** Explicit `[a]` / implicit lowercase type variables are rigid (`TC_RIGID_001`). Calls inside a recursive group are monomorphic (no polymorphic recursion).
 - **Named tests:** `test "..." { ... }` and `property "..." { ... }` bodies are checked pure (`TC_TEST_001`) and do not enforce callee contracts at runtime; verify effectful paths via an exported `main` with `ailang run --caps ... --verify-contracts`.
 
@@ -3285,6 +3301,9 @@ export pure func checkRegex() -> bool =
 - **Error/option spine propagation (`let x = expr?`):** Unwraps `Ok`/`Some` along a return spine and early-returns `Err`/`None` (see [Option vs Result](/docs/reference/option-vs-result)).
 - **Two engines only (`Go` emitter removed):** `compile --emit-go` was removed after `v0.60.5`; AILANG runs exclusively on the reference evaluator and `--bytecode` VM.
 - **Exhaustive pattern checks & nominal identity:** `TC_MATCH_002` checks pattern exhaustiveness, `TC_NOMINAL_001` enforces nominal ADT identity across modules, and `TC_CONSTRAINT_001` propagates class constraints across module boundaries.
+- **WASM / REPL pipeline parity (`#2410`, `rc.1`):** `ModuleRegistry.LoadModule` (browser playground, REPL) now runs effect validation, match exhaustiveness and contract type-checking like `ailang check`. Re-check older playground snippets with `ailang check`.
+- **Call-site `requires` in verified functions:** since `v0.61.0`, a call inside a function `verify` checks (one with an `ensures`) that may break its callee's `requires` is a `requires_violation`. Since `v1.0.0`, a pure caller with no `ensures` is checked too: an advisory note by default, a violation under `--strict`. Effectful callers are still unchecked (see the matrix).
+- **Induction for recursive contracts (`v1.0.0`, D-T1):** `verify` proves a self-recursive contract for every input when each self-call passes a list tail (`structural on xs`) or `n - k` with `requires` implying `n >= 0` (`countdown on n`), instead of stopping at `inconclusive (bounded: depth 2)`. A false contract is still refuted; other recursion is still bounded.
 - **Per-instance numeric compilation (`#2378`):** Generic numeric functions with integer literals (`func inc(x) = x + 1`) compile both `int` and `float` variants (up to 4 literal-carrying type vars; `TC_NUMVAR_001` otherwise).
 
 ## Reporting New Limitations
@@ -5881,12 +5900,16 @@ ailang run --verify-contracts --caps IO --entry main file.ail
 - `map`/`filter`/`foldl`/`any`/`flatMap` with a lambda or a named top-level function: unrolled to depth 3. `length(result) == length(xs)` after `map` and `length(result) <= length(xs)` after `filter` are proved for any list; other properties VERIFY when `requires` bounds the list length (`requires { length(xs) <= 3 }`); otherwise `verify` runs the function on the solver's inputs and reports a VIOLATION if the contract fails there, else INCONCLUSIVE
 - `std/list` `nthOr`/`headOr`/`lastOr`, `head`/`nth`/`last` (Option), `take`/`drop` and `std/option` `getOrElse`/`isSome`/`isNone` are encoded directly — full proofs
 - `std/math`: `floor`/`ceil`/`round`/`absInt`/`absFloat`/`PI()` exact; `sqrt`/`exp`/`pow`/`log`/`sin`/`cos` known only by sign and range facts (`sqrt` of a non-negative is non-negative), never by value
-- Recursion: unrolled to depth 2 — VERIFIED only when `requires` bounds the depth (`@verify(depth: N)` raises it); otherwise INCONCLUSIVE, which fails the run
+- Recursion: proved for EVERY input by induction when each self-call passes a list tail (`_ :: rest` → `count(rest)`) or `n - 1` with `requires { n >= 0 }` (`VERIFIED (inductive: ...)`); other recursion is unrolled to depth 2 — VERIFIED only when `requires` bounds the depth (`@verify(depth: N)` raises it), otherwise INCONCLUSIVE, which fails the run
 - Must be pure (`pure func`, `! {}`, or no `!` and no function-typed parameter) or declare only `! {Declassify}`
 
-A self-recursive helper you call is unrolled (depth 3): a contract that needs only its first steps verifies, deeper ones are inconclusive. **What gets skipped:** effectful functions, mutually recursive helpers, HOFs given a function-typed parameter (`map(f, xs)` where `f` is an argument), bitwise operators, `words`/`foldChars`/`replaceMany`. `trim`/`toLower`/`split`/`join`/`replace`/`repeat`/`chars` verify by facts only (trim never lengthens, case keeps length, split has ≥ 1 part), never exact values. Annotate every parameter type (`x: int`) — an unannotated generic parameter is a solver error.
+A self-recursive helper you call is unrolled (depth 3): a contract that needs only its first steps verifies, deeper ones are inconclusive.
 
-**What VERIFIED does not cover:** a callee's `requires` is checked at every call the verified function reaches, in its body, helpers, lambdas and recursion (a possible break is a VIOLATION); lambdas and recursive helpers are checked only to the unrolling depth, and the result says so in a note. An int `+ - *` that can wrap at 64 bits gets an overflow note (bound inputs in `requires`). Float `/` by a possible zero, `sqrt` of a possible negative and `log` of a possible non-positive are VIOLATIONS; float inputs are assumed non-NaN.
+A scalar bitwise operation in a function body or contract can select the 64-bit bitvector model for that verification goal. Keep integers in scalar parameters, results, and locals. Goals that need integer fields or elements in records, ADTs, or lists are skipped in this mode. Bound shift counts to be nonnegative in `requires`. Inspect `numeric_model.int_sort` in `ailang verify --json`.
+
+**What gets skipped:** effectful functions, mutually recursive helpers, HOFs given a function-typed parameter (`map(f, xs)` where `f` is an argument), `words`/`foldChars`/`replaceMany`. `trim`/`toLower`/`split`/`join`/`replace`/`repeat`/`chars` verify by facts only (trim never lengthens, case keeps length, split has ≥ 1 part), never exact values. Annotate every parameter type (`x: int`) — an unannotated generic parameter is a solver error.
+
+**What VERIFIED does not cover:** a callee's `requires` is checked at every call the verified function reaches, in its body, helpers, lambdas and recursion (a possible break is a VIOLATION). A pure function with NO `ensures` is checked too, but a break there is an advisory `CALL MAY BREAK REQUIRES` note (`--strict` makes it a VIOLATION); effectful callers are not checked. Lambdas and recursive helpers are checked only to the unrolling depth, and the result says so in a note. An int `+ - *` that can wrap at 64 bits gets an overflow note (bound inputs in `requires`). Float `/` by a possible zero, `sqrt` of a possible negative and `log` of a possible non-positive are VIOLATIONS; float inputs are assumed non-NaN.
 
 **Rules:**
 - `requires { expr }` — precondition; `ensures { expr }` — postcondition

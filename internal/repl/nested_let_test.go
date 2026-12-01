@@ -77,6 +77,10 @@ var nestedLetMatrix = []struct{ in, want string }{
 	{`let y = match 1 { 1 => 2, _ => 3 } in y`, "2"},
 	{`let t = (1, 2) in t`, "(1, 2)"},
 	{`(1, 2)`, "(1, 2)"},
+	// Interpolation and cons emit builtin references the prompt could not
+	// resolve before #2409.
+	{`let r = 1 in "${show({ let r = 2; r })}${show(r)}"`, "21"},
+	{`let r = 1 in { let r = 2; r } :: [r]`, "[2, 1]"},
 }
 
 func TestREPLNestedLetPositions(t *testing.T) {

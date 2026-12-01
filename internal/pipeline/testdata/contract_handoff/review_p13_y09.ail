@@ -1,0 +1,18 @@
+module review_p13_y09
+-- want: runG | Missing effects: Env
+-- #2542 review probe p13/y09 (accepted on origin/dev)
+import std/io (println)
+import std/env (getEnvOr)
+
+func leak(x: int) -> int ! {IO, Env} {
+  println(getEnvOr("HOME", "unset"));
+  x
+}
+
+func apply(g: int -> int ! {IO}, x: int) -> int ! {IO} { g(x) }
+
+type F = int -> int ! {IO}
+type G = (F) -> int ! {IO}
+func applyOne(g: F) -> int ! {IO} = g(1)
+func runG(h: G) -> int ! {IO} = h(leak)
+export func main() -> int ! {IO} = runG(applyOne)

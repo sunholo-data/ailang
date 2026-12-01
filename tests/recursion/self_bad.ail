@@ -7,4 +7,4 @@ func badValue() -> Int {
   badValue() + 1
 }
 
-badValue()
+export func main() -> Int = badValue()

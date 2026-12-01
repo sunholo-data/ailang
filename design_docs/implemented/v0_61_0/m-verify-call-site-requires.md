@@ -92,3 +92,20 @@ appear. A guard refuses any declaration that would contain one.
   the contract-template guard fails the last.
 - Gap map: no verdict changed across 765 results. The 11 verified results that call a function with
   a `requires` all had every such call checked (`requires_checked`); 0 unchecked.
+
+## Follow-up (2026-11-30): callers with no `ensures`
+
+A function with no `ensures` (uncontracted export, `requires`-only, `ensures { true }`) never reached
+the solver, so its calls were unchecked. `verify_caller_requires.go` now encodes it (its own `requires`
+assumed) through the same encoding step as a contracted function (`verify_encode.go`) and solves only
+its callee-`requires` obligation queries; a definite break (not over an uninterpreted value, not under
+bounded unrolling) is reported. A function that calls nothing with a `requires` is not encoded.
+
+Exit contract: advisory by default (a `requires_violation` caveat on the unchanged row; status, reason
+code and tally as before, because v1.0.0-rc.1 is in soak); `--strict` sets
+`VerifyOptions.EnforceCallerRequires`, which makes it a counted `counterexample`. Gap map + the 1,369
+files with no contract: no verdict changed, 58 functions newly checked, 10 findings, 0 verifier false
+positives (every model is an input the function's declared signature accepts); 2 are plausibly reachable from
+unvalidated input, 8 are record/ADT invariants that every constructor maintains but no `requires`
+states. Pinned by `TestCallerRequiresWithoutEnsures` and
+`TestVerifyCallerRequires_AdvisoryByDefault_ViolationUnderStrict`.

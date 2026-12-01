@@ -67,7 +67,7 @@ Three things block the generic, higher-order and bare-name rows. They are one pr
 
 ### Design Freeze
 
-- [ ] D-T1 ruled by Mark (blocks T6 only)
+- [x] D-T1 ruled by Mark 2026-11-30: (a) plus the int countdown shape (`n - k`, `requires` implies `n >= 0`), both on by default; (b) `decreases` deferred. T6 landed (`internal/smt/induction.go`).
 - [x] D-T2 and D-T3 are agent-resolvable within the constraints in §Solution Design
 
 ## Deferred Decisions
@@ -192,6 +192,8 @@ Then route each row to exactly one of:
 The table goes into this doc. No fact is added without a row that needs it and a fixture where it decides a contract.
 
 ### T6: induction (after D-T1; 2–4d)
+
+> **Done 2026-11-30.** Ruled (a) + countdown. Gap map: 8 rows inconclusive/undecided → verified, 0 other verdict changes. 16 of the 17 rows still undecided recurse through an uncontracted helper or inside `map`/`foldl`, which a `decreases` clause on the caller would not reach either.
 
 The work depends on the ruling.
 - **Under D-T1 (a):** for a self-recursive verified function whose recursive calls all pass the tail of a list parameter matched by `_ :: rest`, prove the base arm, then the step arm assuming the `ensures` at each self-call. Sound only for that syntactic shape, because the list strictly shrinks: the recursion terminates and the hypothesis is well-founded. Any other shape stays bounded.

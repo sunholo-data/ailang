@@ -51,7 +51,7 @@ follow-up, not a documentation problem.
 
 | Flag | On | Effect | Tier |
 |---|---|---|---|
-| `--strict` | all three (`check` only with `--verify`) | a skipped or inconclusive obligation fails | as the command (Stable on `check --verify`) |
+| `--strict` | all three (`check` only with `--verify`) | a skipped or inconclusive obligation fails; so does a call in a function with no `ensures` that may break its callee's `requires` (otherwise an advisory note) | as the command (Stable on `check --verify`) |
 | `--allow-inconclusive` | all three | an inconclusive result exits 0, even when it is the only obligation (nothing proved); `outcome` stays `inconclusive` | as the command (Stable on `check --verify`) |
 | `--no-verify` | `ai-check` | type check only: the verifier does not run, `outcome` is `not_requested` (or `no_obligations`) | Experimental |
 

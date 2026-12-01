@@ -173,20 +173,8 @@ func (tc *CoreTypeChecker) inferLet(ctx *InferenceContext, let *core.Let) (*type
 	valueType := getType(valueNode)
 	valueEffects := getEffectRow(valueNode)
 
-	// M-TYPE-LIST-ELEMENT-SOUNDNESS: if this let carries a type annotation
-	// (`let xs: [string] = ...`), unify the inferred value type with the
-	// annotation BEFORE solving/defaulting/generalization. Previously the
-	// annotation was dropped during elaboration, so `let xs: [string] = [42]`
-	// type-checked: the int element's `Num` constraint never met `string`.
-	// Emitting `valueType ~ annot` makes the element-level unification happen
-	// and the resulting ground `Num[string]` is rejected by constraint solving.
-	if annot, ok := tc.letTypeAnnots[let.ID()]; ok && annot != nil {
-		ctx.addConstraint(TypeEq{
-			Left:  valueType,
-			Right: annot,
-			Path:  []string{fmt.Sprintf("let annotation %s at %v", let.Name, let.Span())},
-		})
-	}
+	// `let xs: [string] = ...` constrains the value (let_annotations.go).
+	tc.constrainLetAnnotation(ctx, let.ID(), valueType, letAnnotationWhat("let", let.Name, let.Span()))
 
 	// M-SCHEME-IMPORT-PRESERVE-ADT-HEAD (v0.22.0): solve constraints AND
 	// apply the returned substitution to valueType before defaulting +
@@ -233,7 +221,7 @@ func (tc *CoreTypeChecker) inferLet(ctx *InferenceContext, let *core.Let) (*type
 		// path. A non-recursive binding usually resolves its own row, so this is
 		// normally a no-op; it is applied here too so the rule does not depend on
 		// which binding form a function happens to elaborate into.
-		defaultedType = tc.closeDeclaredEffectRowForBinding(let.Value.ID(), defaultedType)
+		defaultedType = tc.closeDeclaredEffectRowForBinding(let.Value.ID(), defaultedType, varsUnderSubstitution(sub, tc.writtenRowsAbove(ctx.env, ctx.baseEnv)))
 		defaultedType = ctx.closeOpenedTailsForGeneralization(sub, defaultedType, ctx.env, ctx.baseEnv) // #1958
 
 		scheme := tc.generalizeCarrying(ctx, defaultingSub, defaultedType, valueEffects, nonGroundConstraints, sub, ctx.env, ctx.baseEnvFreeVars, ctx.baseEnv, tc.literalWithhold(ctx, let, nonGroundConstraints, defaultedType, sub)) // #2239; rigidScheme: #2273
@@ -325,6 +313,10 @@ func (tc *CoreTypeChecker) inferLetRec(ctx *InferenceContext, letrec *core.LetRe
 			Right: getType(valueNode),
 			Path:  []string{binding.Name},
 		})
+		// `letrec f: T = v` (and an annotated module-level let in a recursive
+		// group) constrains the binding, as for a let (#2372).
+		tc.constrainLetAnnotation(ctx, RecBindingAnnotKey(binding.Value.ID()), getType(valueNode),
+			letAnnotationWhat("letrec", binding.Name, letrec.Span()))
 	}
 
 	// CRITICAL: Apply defaulting ONCE for the entire SCC after solving mutual block
@@ -401,7 +393,7 @@ func (tc *CoreTypeChecker) inferLetRec(ctx *InferenceContext, letrec *core.LetRe
 		// path, and recursion is exactly what leaves the row open: the self-call
 		// shares the enclosing row variable without binding it, so a `pure` function
 		// has nothing to close against and would otherwise export `! {...ρN}`.
-		valueType = tc.closeDeclaredEffectRowForBinding(binding.Value.ID(), valueType)
+		valueType = tc.closeDeclaredEffectRowForBinding(binding.Value.ID(), valueType, varsUnderSubstitution(reSub, tc.writtenRowsAbove(oldEnv, ctx.baseEnv)))
 		valueType = ctx.closeOpenedTailsForGeneralization(reSub, valueType, oldEnv, ctx.baseEnv) // #1958
 
 		// Generalize for recursion with the *outer* env (oldEnv) as currentEnv:

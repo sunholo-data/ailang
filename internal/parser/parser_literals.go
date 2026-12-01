@@ -244,7 +244,10 @@ func (p *Parser) parseInterpolatedString() ast.Expr {
 	result := parts[0]
 	for i := 1; i < len(parts); i++ {
 		result = &ast.FuncCall{
-			Func: &ast.Identifier{Name: "concat_String", Pos: result.Position()},
+			// HYGIENE, as for the `show` wrapper above: a binding the user
+			// makes (`let concat_String = ...`, a top-level func, a REPL
+			// `let`) must not capture the interpolation's join (#2409 review).
+			Func: &ast.Identifier{Name: "concat_String", Pos: result.Position(), ResolveAsBuiltin: true},
 			Args: []ast.Expr{result, parts[i]},
 			Pos:  result.Position(),
 		}

@@ -153,6 +153,7 @@ func (tc *CoreTypeChecker) inferLit(ctx *InferenceContext, lit *core.Lit) (*type
 
 // inferVar infers type of variable
 func (tc *CoreTypeChecker) inferVar(ctx *InferenceContext, v *core.Var) (*typedast.TypedVar, *TypeEnv, error) {
+	tc.contractRefs.pending = append(tc.contractRefs.pending, v.ID()) // #2525
 	if holeName, isHole := parseHoleVarName(v.Name); isHole {
 		return tc.inferHole(ctx, v, holeName)
 	}
@@ -232,6 +233,7 @@ func (tc *CoreTypeChecker) inferVar(ctx *InferenceContext, v *core.Var) (*typeda
 
 // inferVarGlobal infers type of global variable reference
 func (tc *CoreTypeChecker) inferVarGlobal(ctx *InferenceContext, v *core.VarGlobal) (*typedast.TypedVar, *TypeEnv, error) {
+	tc.contractRefs.pending = append(tc.contractRefs.pending, v.ID()) // #2525
 	// Look up the type in the global types
 	key := fmt.Sprintf("%s.%s", v.Ref.Module, v.Ref.Name)
 

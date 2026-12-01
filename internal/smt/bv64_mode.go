@@ -78,10 +78,11 @@ func (mode intEncodingMode) unencodableBuiltin(name string) bool {
 	return isUnencodableBuiltin(name) && !(mode == encodeBV64 && isBitwiseBuiltin(name))
 }
 
-func applicableRejections(rejections []SMTRejectionReason, recursiveDepth int, typed bool) []SMTRejectionReason {
+func applicableRejections(rejections []SMTRejectionReason, recursiveDepth int, typed, admitUncontracted bool) []SMTRejectionReason {
 	return slices.DeleteFunc(rejections, func(r SMTRejectionReason) bool {
 		return (r.Code == RejectRecursive && recursiveDepth > 0) ||
-			(r.Code == RejectDeepPatterns && typed)
+			(r.Code == RejectDeepPatterns && typed) ||
+			(r.Code == RejectNoContracts && admitUncontracted)
 	})
 }
 

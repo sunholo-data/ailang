@@ -19,22 +19,16 @@ func debugLog(format string, args ...interface{}) {
 	}
 }
 
-// ghostEffects lists effects that are transparent to callers.
-// Ghost effects don't propagate through function calls — callers never need
-// to declare them. The effect is still enforced at runtime (capability check)
-// and can be erased entirely in release mode (--release).
-var ghostEffects = map[string]bool{
-	"Debug": true,
-}
-
 // eraseGhostEffects removes ghost effects (e.g., Debug) from a required effect row.
 // Ghost effects don't propagate to callers — they're transparent at the type level.
+// The canonical list is ast.GhostEffectNames (internal/ast/effects_ghost.go),
+// shared with the named-test lowering.
 func eraseGhostEffects(row *types.Row) *types.Row {
 	if row == nil {
 		return nil
 	}
 	result := row
-	for effect := range ghostEffects {
+	for _, effect := range ast.GhostEffectNames() {
 		result = EraseEffectFromRow(result, effect)
 	}
 	return result
@@ -102,17 +96,20 @@ func EraseEffectFromRow(row *types.Row, effect string) *types.Row {
 type declaredLambdaLookup func(nodeID uint64) (*types.Row, bool)
 
 func ValidateEffects(surfaceAST *ast.File, coreProg *core.Program, coreTypeInfo types.CoreTypeInfo, lambdaLookup ...declaredLambdaLookup) error {
-	return validateEffects(surfaceAST, coreProg, coreTypeInfo, nil, nil, lambdaLookup...)
+	return validateEffects(surfaceAST, coreProg, coreTypeInfo, nil, nil, nil, lambdaLookup...)
 }
 
-func ValidateEffectsWithCalls(surfaceAST *ast.File, coreProg *core.Program, coreTypeInfo types.CoreTypeInfo, maskLookup latentMaskLookup, lambdaLookup declaredLambdaLookup, valueLookup ...effectValueLookup) error {
+// extrasLookup is the checker's ContractExtras (#2525): what referencing a
+// function value costs beyond its parameters' written contracts. nil only in
+// unit tests that build CoreTypeInfo by hand.
+func ValidateEffectsWithCalls(surfaceAST *ast.File, coreProg *core.Program, coreTypeInfo types.CoreTypeInfo, maskLookup latentMaskLookup, lambdaLookup declaredLambdaLookup, valueLookup effectValueLookup, extrasLookup contractExtrasLookup) error {
 	if maskLookup == nil {
 		return fmt.Errorf("internal invariant: missing LatentParamMask lookup")
 	}
-	return validateEffects(surfaceAST, coreProg, coreTypeInfo, maskLookup, valueLookup, lambdaLookup)
+	return validateEffects(surfaceAST, coreProg, coreTypeInfo, maskLookup, valueLookup, extrasLookup, lambdaLookup)
 }
 
-func validateEffects(surfaceAST *ast.File, coreProg *core.Program, coreTypeInfo types.CoreTypeInfo, maskLookup latentMaskLookup, valueLookup []effectValueLookup, lambdaLookup ...declaredLambdaLookup) error {
+func validateEffects(surfaceAST *ast.File, coreProg *core.Program, coreTypeInfo types.CoreTypeInfo, maskLookup latentMaskLookup, valueLookup effectValueLookup, extrasLookup contractExtrasLookup, lambdaLookup ...declaredLambdaLookup) error {
 	// Early return for empty programs
 	if len(coreProg.Decls) == 0 {
 		return nil
@@ -134,10 +131,8 @@ func validateEffects(surfaceAST *ast.File, coreProg *core.Program, coreTypeInfo 
 		}
 	}
 
-	collector := &effectCollector{typeInfo: coreTypeInfo, declared: declaredEffects, maskLookup: maskLookup, invariant: new(error)}
-	if len(valueLookup) > 0 {
-		collector.valueLookup = valueLookup[0]
-	}
+	collector := &effectCollector{typeInfo: coreTypeInfo, declared: declaredEffects, maskLookup: maskLookup,
+		valueLookup: valueLookup, contractExtras: extrasLookup, invariant: new(error)}
 	if len(lambdaLookup) > 0 {
 		collector.lambdaLookup = lambdaLookup[0]
 	}
@@ -170,8 +165,8 @@ func validateEffects(surfaceAST *ast.File, coreProg *core.Program, coreTypeInfo 
 }
 
 // validateLambdaAnnotations recursively finds inline lambdas with an explicit
-// CLOSED effect annotation and rejects any whose body requires an effect the
-// annotation does not declare. M-EFFECT-ROW-SHOW-INTERP (#386).
+// effect annotation and rejects any whose body requires an effect the
+// annotation does not declare. M-EFFECT-ROW-SHOW-INTERP (#386); open rows #2325.
 func validateLambdaAnnotations(expr core.CoreExpr, declaredEffects map[string]*types.Row, typeInfo types.CoreTypeInfo, lookup declaredLambdaLookup, collector *effectCollector) error {
 	if expr == nil {
 		return nil
@@ -180,9 +175,13 @@ func validateLambdaAnnotations(expr core.CoreExpr, declaredEffects map[string]*t
 	case *core.Lambda:
 		// A lambda's declared effect row is the SOURCE-declared row captured by
 		// the type checker (inference overwrites the CoreTI row with resolved
-		// effects). Only enforce when the source annotation is a CLOSED row (no
-		// tail): open/row-polymorphic callbacks subsume extra effects legitimately.
-		if declared, ok := lookup(e.ID()); ok && declared != nil && declared.Tail == nil {
+		// effects). A CLOSED annotation bounds everything the body requires.
+		//
+		// #2325: an OPEN annotation (`! {e}`, `! {IO, e}`) still bounds the
+		// body's labels, as a top-level `! {e}` declaration's does — a literal
+		// declaring `! {e}` that prints is rejected for IO, and a body row
+		// variable other than the declared one is unresolved, as at top level.
+		if declared, ok := lookup(e.ID()); ok && declared != nil {
 			required := eraseGhostEffects(collector.shadow(e.Params...).collect(e.Body))
 			if !types.SubsumeEffectRows(required, declared) {
 				return formatLambdaEffectError(e.Span().String(), required, declared)
@@ -224,7 +223,11 @@ func validateLambdaAnnotations(expr core.CoreExpr, declaredEffects map[string]*t
 			return err
 		}
 		for _, arm := range e.Arms {
-			if err := validateLambdaAnnotations(arm.Body, declaredEffects, typeInfo, lookup, collector.shadow(patternBindingNames(arm.Pattern)...)); err != nil {
+			armCollector := collector.shadow(patternBindingNames(arm.Pattern)...)
+			if err := validateLambdaAnnotations(arm.Guard, declaredEffects, typeInfo, lookup, armCollector); err != nil {
+				return err
+			}
+			if err := validateLambdaAnnotations(arm.Body, declaredEffects, typeInfo, lookup, armCollector); err != nil {
 				return err
 			}
 		}
@@ -300,7 +303,7 @@ func validateDecl(decl core.CoreExpr, declaredEffects map[string]*types.Row, typ
 			_, isFunc := declaredEffects[binding.Name]
 			required := collector.collectDeclared(binding.Value, isFunc)
 			if *collector.invariant != nil {
-				return fmt.Errorf("function %s: %w", binding.Name, *collector.invariant)
+				return functionError(binding.Name, *collector.invariant)
 			}
 			debugLog("  Required effects: %s", formatRow(required))
 
@@ -327,7 +330,7 @@ func validateDecl(decl core.CoreExpr, declaredEffects map[string]*types.Row, typ
 		_, isFunc := declaredEffects[let.Name]
 		required := collector.collectDeclared(let.Value, isFunc)
 		if *collector.invariant != nil {
-			return fmt.Errorf("function %s: %w", let.Name, *collector.invariant)
+			return functionError(let.Name, *collector.invariant)
 		}
 		debugLog("  Required effects: %s", formatRow(required))
 
@@ -404,13 +407,17 @@ func (collector *effectCollector) collect(expr core.CoreExpr) *types.Row {
 
 	switch e := expr.(type) {
 	case *core.Var:
-		// Variables don't introduce effects
-		debugLog("    Var(%s) -> []", e.Name)
-		return nil
+		// Referring to a value invokes nothing, but a function whose parameter
+		// contracts were instantiated wider is charged the difference (#2525).
+		// ANF names every non-atomic callee and argument (`mk()(…)`, `p.run`,
+		// a literal), so a reference is always a Var or VarGlobal here.
+		debugLog("    Var(%s)", e.Name)
+		return collector.extras(e)
 
 	case *core.VarGlobal:
-		// Referring to a function value does not invoke its latent effects.
-		return nil
+		// Referring to a function value does not invoke its latent effects
+		// (beyond its parameter contracts' extras, as for Var).
+		return collector.extras(e)
 
 	case *core.Lit:
 		// Literals are pure
@@ -470,9 +477,13 @@ func (collector *effectCollector) collect(expr core.CoreExpr) *types.Row {
 				var latent *types.Row
 				if collector.maskLookup == nil {
 					latent = collector.latentEffects(arg)
-				} else if i >= len(publication.CallbackRows) || publication.CallbackRows[i] == nil {
-					if *collector.invariant == nil {
+				} else if i >= len(publication.CallbackRows) {
+					if *collector.invariant == nil { // one row per argument is published: a compiler bug
 						*collector.invariant = fmt.Errorf("internal invariant: missing callback row for typed application %d at %s (argument %d)", e.ID(), e.Span(), i)
+					}
+				} else if publication.CallbackRows[i] == nil {
+					if *collector.invariant == nil { // #2314: an irreducible nested row; fail closed
+						*collector.invariant = undeterminedCallbackRow(e, i)
 					}
 				} else {
 					latent = cloneEffectRow(publication.CallbackRows[i])
@@ -549,7 +560,12 @@ func (collector *effectCollector) collect(expr core.CoreExpr) *types.Row {
 		result := scrutEffects
 
 		for _, arm := range e.Arms {
-			armEffects := collector.shadow(patternBindingNames(arm.Pattern)...).collect(arm.Body)
+			bound := patternBindingNames(arm.Pattern)
+			armCollector := collector.shadow(bound...)
+			// A guard runs when its arm is tried: its effects are the
+			// match's, like the body's (#2297; it was never collected, so a
+			// pure function's `n if noisy(n) > 0 => …` passed).
+			armEffects := collector.union(armCollector.collect(arm.Guard), armCollector.collect(arm.Body))
 			result = collector.union(result, armEffects)
 		}
 		return result
@@ -604,6 +620,20 @@ func (collector *effectCollector) collect(expr core.CoreExpr) *types.Row {
 			effects = collector.union(effects, elemEffects)
 		}
 		return effects
+
+	case *core.Array:
+		// Arrays: union of all element effects, as for a list.
+		var effects *types.Row
+		for _, elem := range e.Elements {
+			effects = collector.union(effects, collector.collect(elem))
+		}
+		return effects
+
+	case *core.Forall:
+		// A bounded quantifier (contracts only, #2297): its bounds and its
+		// body, with the bound variable shadowing a module function.
+		effects := collector.union(collector.collect(e.Lo), collector.collect(e.Hi))
+		return collector.union(effects, collector.shadow(e.Var).collect(e.Body))
 
 	case *core.Intrinsic:
 		// Intrinsics might have effects (check their type)

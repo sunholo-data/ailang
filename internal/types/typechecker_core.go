@@ -73,11 +73,10 @@ type CoreTypeChecker struct {
 	inferFreshCounter   int                               // M-TVAR-COLLISION-FIX: Persistent counter for InferenceContext freshCounter (prevents TVar name collisions across InferWithConstraints calls)
 	effectAnnots        map[uint64][]string               // Effect annotations from elaboration (NodeID → effects)
 	effectAnnotsFull    map[uint64][]ast.EffectAnnotation // M-CAPABILITY-BUDGETS: Full effect annotations with budgets
-	// declaredLambdaEffects records the ORIGINAL source-declared effect row of
-	// each explicitly-annotated lambda (keyed by lambda NodeID), captured before
-	// inference overwrites the CoreTI effect row with resolved effects. Read by
-	// the effect validator to enforce closed inline-lambda annotations against
-	// their body effects. M-EFFECT-ROW-SHOW-INTERP (#386).
+	contractRefs        contractRefState                  // ContractExtras of references, fixed when their declaration is solved (#2525)
+	// declaredLambdaEffects: each annotated lambda's source-declared effect row (by
+	// NodeID), kept before inference overwrites the CoreTI row; the validator checks
+	// the lambda's body against it. M-EFFECT-ROW-SHOW-INTERP (#386), open rows #2325.
 	declaredLambdaEffects map[uint64]*Row
 	applicationEffects    map[uint64]ApplicationEffects
 	returnTypeAnnots      map[uint64]Type            // Return type annotations from elaboration (Lambda NodeID → return type)
@@ -462,9 +461,9 @@ func (tc *CoreTypeChecker) inferWithConstraints(expr core.CoreExpr, env *TypeEnv
 		debugSink:            tc.DebugSink, // M-DX11: Wire provenance tracking
 		// M-TYPE-LIST-SOUND round 3 + M-EQ-DERIVE-CONTAINERS: generalization
 		// withholds only vars bound inside this decl (see InferenceContext).
-		baseEnvFreeVars: env.ownedVars().types, // memoised, never modified
-		baseEnv:         env,
-		declRoot:        tc.declRootFor(expr), // nil for an InferBody body
+		baseEnvFreeVars: tc.baseFor(expr, env).ownedVars().types, // memoised, never modified
+		baseEnv:         tc.baseFor(expr, env),                   // #2297: a clause's base is below its parameters
+		declRoot:        tc.declRootFor(expr),                    // nil for an InferBody body
 	}
 	// M-DX11-PHASE2: Wire debugSink to Unifier for OnSubstitute events
 	unifier.SetDebugSink(tc.DebugSink)

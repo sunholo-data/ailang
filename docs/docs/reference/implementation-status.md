@@ -52,7 +52,7 @@ All implemented features are documented in [Design Documents](/docs/design-docs)
 | **Contracts** | Complete | `requires`/`ensures` clauses and bounded `forall i: lo..hi => p` |
 | **Policy Mode** | Complete | Redundant verification & `--strict` / `--allow-inconclusive` |
 | **SMT Backend** | Complete | Z3 `4.16.0` integration, cross-function inlining, `Tuple0` (`()`) & `Tuple2..Tuple8` sorts, `--int-model=int64` overflow mode, NaN/Inf float checks, AILANG-syntax counterexample rendering (`(0, 1)`, `{ a: 1 }`, `Some(42)`) |
-| **Bounded Recursion** | Complete | `--verify-recursive-depth N` (default `2`) + HOF lambda unrolling (depth `3`); unbounded recursion is `inconclusive` (no induction yet) |
+| **Bounded Recursion** | Complete | `--verify-recursive-depth N` (default `2`) + HOF lambda unrolling (depth `3`); induction proves direct self-recursion on a list tail or on `n - k` with `requires` implying `n >= 0` (`v1.0.0`); other unbounded recursion is `inconclusive` |
 
 ---
 

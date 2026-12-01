@@ -48,6 +48,10 @@ type VerifyResult struct {
 	Caveats []Caveat `json:"caveats,omitempty"`
 	// UncheckedObligations: checked only to an unrolling depth; not a status.
 	UncheckedObligations []string `json:"unchecked_obligations,omitempty"`
+	// Induction names the well-founded induction that proved a recursive
+	// contract for every input ("structural on xs"); empty for every other
+	// result (induction.go, D-T1).
+	Induction string `json:"induction,omitempty"`
 }
 
 // VerifyModule is one imported module as the verifier needs it: its surface
@@ -76,6 +80,15 @@ type VerifyOptions struct {
 	// IntModel is verification.IntModelUnbounded (default: int64 overflow is
 	// a caveat) or verification.IntModelInt64 (overflow is a violation).
 	IntModel string
+	// EnforceCallerRequires makes a call that may break its callee's requires,
+	// inside a function with no ensures, a counterexample (requires_violation)
+	// counted in the exit tally. Off, it is an advisory caveat on the
+	// function's row (verify_caller_requires.go). The commands set it from
+	// --strict.
+	EnforceCallerRequires bool
+	// Induction: InductionOff, InductionModeStructural or
+	// InductionModeStructCountdown; empty means InductionMode.
+	Induction string
 }
 
 // VerifyReport is the outcome of Verify over one program.
@@ -98,7 +111,10 @@ type VerifyReport struct {
 // Obligations is the number of proof obligations the run examined: every
 // result that is neither "uncontracted" nor a requires-only function. It
 // equals CountObligations of the same program (INV: the verify loop reports
-// every obligation CountObligations counts exactly once).
+// every obligation CountObligations counts exactly once) — except under
+// EnforceCallerRequires, where a no-ensures function whose call may break a
+// callee's requires is one more (a counterexample CountObligations cannot see
+// without a solver).
 func (r *VerifyReport) Obligations() int {
 	return TallyResults(r.Results).Obligations
 }
@@ -112,9 +128,11 @@ func (r *VerifyReport) Tally() verification.Tally {
 // of row are not: an exported function with no contract ("uncontracted"), and
 // a requires-only function (skipped, reason_code missing_postcondition). The
 // verifier assumes a precondition while proving the function's own ensures and
-// does not check it at call sites, so a precondition alone gives it nothing to
-// prove. Such a row stays in the report as evidence and still counts in the
-// legacy `skipped` counter, but never in the exit tally.
+// a precondition alone gives it nothing to prove. Such a row stays in the
+// report as evidence and still counts in the legacy `skipped` counter, but
+// never in the exit tally. Its calls are checked against their callees'
+// requires (verify_caller_requires.go): a break is a caveat on the row, or,
+// under EnforceCallerRequires, a counterexample row, which IS an obligation.
 func IsObligation(r VerifyResult) bool {
 	if r.Status == "uncontracted" {
 		return false
@@ -210,8 +228,8 @@ func Verify(coreProg *core.Program, surfaceAST *ast.File, modules map[string]Ver
 	if surfaceAST.Module != nil {
 		owner = surfaceAST.Module.Path
 	}
-	adtTypes, adtParams, ambiguous := vt.adts, vt.params, vt.ambiguous
-	adtRecordDecls, recordAliases, conflictingRecords := vt.recordDecls, vt.aliases, vt.conflicts
+	adtTypes, adtParams := vt.adts, vt.params // addTupleDatatypes extends vt.adts in place
+	adtRecordDecls, recordAliases := vt.recordDecls, vt.aliases
 	tupleShadowed := addTupleDatatypes(adtTypes, adtParams)
 
 	// Build Surface AST function lookup for param extraction
@@ -329,6 +347,12 @@ func Verify(coreProg *core.Program, surfaceAST *ast.File, modules map[string]Ver
 	encOpts.UnencodableSignatures = UnencodableSignatures(calleeASTFuncs, declarableADTs)
 	encOpts.SurfaceReturnTypes = SurfaceReturnTypes(calleeASTFuncs)
 
+	env := &verifyEnv{
+		prog: coreProg, imported: importedPrograms, surfaceFuncs: surfaceFuncs,
+		calleeASTFuncs: calleeASTFuncs, declarable: declarableADTs, owner: owner,
+		opts: opts, encOpts: encOpts, vt: vt, tupleShadowed: tupleShadowed,
+	}
+
 	// Process each function with contracts
 	for funcName, meta := range coreProg.Meta {
 		if meta == nil || len(meta.Contracts) == 0 || meta.VariantOf != "" { // a numeric variant's are its binding's (#2378)
@@ -338,8 +362,9 @@ func Verify(coreProg *core.Program, surfaceAST *ast.File, modules map[string]Ver
 		// A requires-only function, or one whose only ensures is the literal
 		// `true`, carries no proof obligation (hasObligation): it is reported
 		// as evidence, with the reason code IsObligation keys on, and never
-		// reaches the body or solver steps. Checked before the body lookup so a
-		// missing body cannot turn it into an obligation skip.
+		// reaches the postcondition solver step. Its calls to callees with a
+		// requires are still checked (env.callerRequires). Checked before the
+		// body lookup so a missing body cannot turn it into an obligation skip.
 		if !hasObligation(meta) {
 			reason := "no ensures clause (nothing to verify)"
 			for _, c := range meta.Contracts {
@@ -347,187 +372,21 @@ func Verify(coreProg *core.Program, surfaceAST *ast.File, modules map[string]Ver
 					reason = "ensures is the literal true (nothing to verify)"
 				}
 			}
-			report.Results = append(report.Results, VerifyResult{
+			report.tally(env.callerRequires(funcName, meta, VerifyResult{
 				Function:   funcName,
 				Status:     "skipped",
 				Reason:     reason,
 				ReasonCode: verification.MissingPostcondition,
-			})
-			report.Skipped++
+			}))
 			continue
 		}
 
-		// Find the function body in Core decls
-		body := FindFunctionBody(coreProg, funcName)
-		if body == nil {
-			report.Results = append(report.Results, VerifyResult{
-				Function:   funcName,
-				Status:     "skipped",
-				Reason:     "function body not found in Core AST",
-				ReasonCode: verification.MissingBody,
-			})
-			report.Skipped++
+		ef, skip := env.encode(funcName, meta, false)
+		if skip != nil {
+			report.tally(*skip)
 			continue
 		}
-
-		// M4: Determine effective recursive depth for this function
-		// Per-function @verify(depth: N) overrides global --verify-recursive-depth
-		effectiveDepth := opts.RecursiveDepth
-		if meta.VerifyDepth > 0 {
-			effectiveDepth = meta.VerifyDepth
-		}
-
-		// Apply the same gates in both modes, with a retry only when the
-		// current body pre-check would skip solely for a bitwise builtin.
-		_, rejections := IsSMTEncodable(funcName, meta, body, surfaceFuncs[funcName])
-		rejections = append(rejections, calleeGateRejections(funcName, owner, body, meta.Contracts, coreProg, importedPrograms, calleeASTFuncs, declarableADTs)...)
-		rejections = applicableRejections(rejections, effectiveDepth, opts.CoreTI != nil)
-		mode := bodyBV64Mode(rejections)
-		if mode == encodeBV64 {
-			_, rejections = smtEncodable(mode, funcName, meta, body, surfaceFuncs[funcName])
-			rejections = applicableRejections(rejections, effectiveDepth, opts.CoreTI != nil)
-		}
-		if len(rejections) > 0 {
-			reasons := make([]string, len(rejections))
-			for i, r := range rejections {
-				reasons[i] = r.Message
-			}
-			report.Results = append(report.Results, VerifyResult{
-				Function:   funcName,
-				Status:     "skipped",
-				Reason:     strings.Join(reasons, "; "),
-				Rejections: rejections,
-				ReasonCode: verification.UnsupportedEncoding,
-			})
-			report.Skipped++
-			continue
-		}
-
-		// Unwrap Lambda nodes to separate params from body
-		params, innerBody := UnwrapLambdaParams(funcName, surfaceFuncs, body)
-
-		// Determine return sort from Surface AST
-		returnSort := ""
-		var returnType types.Type
-		if fd, ok := surfaceFuncs[funcName]; ok && fd.ReturnType != nil {
-			returnSort = ASTTypeToSMTSort(fd.ReturnType)
-			returnType = ConvertASTTypeToType(fd.ReturnType)
-		}
-
-		// Refuse unsupported/open signature sorts before body encoding or Z3.
-		var signatureErr error
-		for _, p := range params {
-			if _, err := MapType(p.Type); err != nil {
-				signatureErr = err
-				break
-			}
-		}
-		if returnType != nil {
-			if sort, err := MapType(returnType); err != nil {
-				signatureErr = err
-			} else {
-				returnSort = sort
-			}
-		}
-		if signatureErr != nil {
-			report.Results = append(report.Results, UnresolvedTypeVerifyResult(funcName, signatureErr))
-			report.Skipped++
-			continue
-		}
-
-		// Build per-function encode options (return type, body, contracts for record discovery)
-		funcEncOpts := encOpts
-		funcEncOpts.ReturnType = returnType
-		funcEncOpts.intEncoding = mode
-		funcEncOpts.Body = innerBody
-		funcEncOpts.Contracts = meta.Contracts
-		funcEncOpts.RecursiveDepth = effectiveDepth
-
-		// Demand-driven ADT filtering: only pass ADT types that this function actually
-		// references via its params, return type, or body. This prevents cascade failures
-		// where unrelated cross-module types (e.g., Json) poison functions that only use
-		// primitive types (e.g., int → int).
-		extraRoots := make([]core.CoreExpr, 0, len(meta.Contracts))
-		for _, c := range meta.Contracts {
-			if c != nil {
-				extraRoots = append(extraRoots, c.Expr)
-			}
-		}
-		allRoots := append([]core.CoreExpr{innerBody}, extraRoots...)
-		for _, root := range allRoots {
-			for _, callee := range CollectCalleeNames(root, funcName, coreProg, importedPrograms) {
-				calleeBody, _ := findFuncBodyInAnyProg(callee, coreProg, importedPrograms)
-				extraRoots = append(extraRoots, calleeBody)
-			}
-		}
-		seeds := buildNeededSortSet(params, returnSort, innerBody, adtTypes, recordAliases, adtRecordDecls, extraRoots...)
-		var ambiguousName string
-		ambiguousKeys := make([]string, 0, len(ambiguous))
-		for name := range ambiguous {
-			ambiguousKeys = append(ambiguousKeys, name)
-		}
-		sort.Strings(ambiguousKeys)
-		for _, name := range ambiguousKeys {
-			if seeds[name] {
-				ambiguousName = name
-				break
-			}
-		}
-		if ambiguousName != "" {
-			report.Results = append(report.Results, UnresolvedTypeVerifyResult(funcName, fmt.Errorf("ambiguous imported ADT identity %s", ambiguousName)))
-			report.Skipped++
-			continue
-		}
-		if err := neededSortConflict(seeds, conflictingRecords, tupleShadowed); err != nil {
-			report.Results = append(report.Results, UnresolvedTypeVerifyResult(funcName, err))
-			report.Skipped++
-			continue
-		}
-		funcADTTypes, funcAliases, funcExtraDecls :=
-			FilterSMTInputsForFunction(params, returnSort, innerBody, adtTypes, recordAliases, adtRecordDecls, extraRoots...)
-		funcEncOpts.RecordTypeAliases = funcAliases
-		funcEncOpts.ExtraDeclarations = funcExtraDecls
-
-		// Encode function to SMT-LIB (with cross-function call support)
-		encResult, err := encodeGoal(funcName, params, innerBody, returnSort, meta, funcADTTypes, funcEncOpts)
-		if err != nil {
-			// If the error is due to unresolvable cross-module types,
-			// skip gracefully instead of reporting as error
-			if errors.Is(err, ErrUnresolvableTypes) {
-				report.Results = append(report.Results, UnresolvedTypeVerifyResult(funcName, err))
-				report.Skipped++
-				continue
-			}
-			// #757: an unsupported Core construct (e.g. a tuple expression)
-			// is an honest capability boundary of the decidable fragment — skip
-			// with the reason, never a hard ERROR leaking Go type names. Every
-			// command reports it this way: ai-check's former error lane was
-			// retired with the shared exit contract (M-V1-VERIFICATION-HONESTY
-			// M1), under which a skip passes loudly and --strict fails it.
-			if errors.Is(err, ErrUnsupportedConstruct) {
-				report.Results = append(report.Results, VerifyResult{
-					Function:   funcName,
-					Status:     "skipped",
-					Reason:     unsupportedConstructReason(err),
-					ReasonCode: verification.UnsupportedEncoding,
-					Rejections: []SMTRejectionReason{{
-						Code:    RejectUnencodable,
-						Message: fmt.Sprintf("Function %q uses a construct the SMT encoder cannot represent", funcName),
-						Hint:    unsupportedConstructHint(err),
-					}},
-				})
-				report.Skipped++
-				continue
-			}
-			report.Results = append(report.Results, VerifyResult{
-				Function:   funcName,
-				Status:     "error",
-				Reason:     fmt.Sprintf("encoding error: %v", err),
-				ReasonCode: encodingErrorReason(err),
-			})
-			report.Errors++
-			continue
-		}
+		params, innerBody, encResult, effectiveDepth := ef.params, ef.innerBody, ef.enc, ef.depth
 
 		// The obligation is bounded-unrolled when the function recurses and
 		// unrolling is on: its self-calls bottom out in an uninterpreted stub.
@@ -586,6 +445,7 @@ func Verify(coreProg *core.Program, surfaceAST *ast.File, modules map[string]Ver
 		if vr.Status == "unknown" && !encResult.isBV64Timeout(vr) {
 			vr = unrolledUndecided(vr, encResult.UnrolledCallees, encResult.HOFBoundedDepth > 0)
 		}
+		vr = tryInductiveProof(vr, inductionMode(opts), funcName, params, innerBody, ef.returnSort, meta, ef.adts, ef.encOpts, solverCfg, opts)
 		if vr.Status == "inconclusive" && opts.Replay != nil {
 			vr = replayInconclusive(vr, funcName, params, runtimeWitnessModel(encResult, params, solveResult.Model, solverCfg), encResult.SMTLib, opts.Replay)
 		}
@@ -613,13 +473,14 @@ func Verify(coreProg *core.Program, surfaceAST *ast.File, modules map[string]Ver
 		if ok && len(meta.Contracts) > 0 {
 			continue
 		}
-		report.Results = append(report.Results, VerifyResult{
+		// Its calls to callees with a requires are still checked: the export
+		// is a public entry point with no precondition of its own.
+		report.tally(env.callerRequires(fd.Name, meta, VerifyResult{
 			Function:   fd.Name,
 			Status:     "uncontracted",
 			Reason:     "no contract annotations (not a verification candidate)",
 			ReasonCode: verification.Uncontracted,
-		})
-		report.Uncontracted++
+		}))
 	}
 
 	var intSort string

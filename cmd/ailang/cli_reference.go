@@ -359,7 +359,7 @@ const cliVerificationFlagsSection = "## Contract verification flags\n\n" +
 	"([contracts guide](/docs/guides/contracts#exit-codes)) and the flags that move it:\n\n" +
 	"| Flag | On | Effect | Tier |\n" +
 	"|---|---|---|---|\n" +
-	"| `--strict` | all three (`check` only with `--verify`) | a skipped or inconclusive obligation fails | as the command (Stable on `check --verify`) |\n" +
+	"| `--strict` | all three (`check` only with `--verify`) | a skipped or inconclusive obligation fails; so does a call in a function with no `ensures` that may break its callee's `requires` (otherwise an advisory note) | as the command (Stable on `check --verify`) |\n" +
 	"| `--allow-inconclusive` | all three | an inconclusive result exits 0, even when it is the only obligation (nothing proved); `outcome` stays `inconclusive` | as the command (Stable on `check --verify`) |\n" +
 	"| `--no-verify` | `ai-check` | type check only: the verifier does not run, `outcome` is `not_requested` (or `no_obligations`) | Experimental |\n\n" +
 	"`--strict` with `--allow-inconclusive`, `--no-verify` with either, and `check --strict` without\n" +

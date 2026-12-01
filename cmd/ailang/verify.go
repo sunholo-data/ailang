@@ -41,6 +41,7 @@ func verifyCommand() {
 			Verbose:        *verboseFlag,
 			WallCap:        *wallCapFlag,
 			IntModel:       intModel,
+			Strict:         policy.Strict,
 		}, *jsonFlag, policy)
 		return
 	}
@@ -152,6 +153,9 @@ func verifyCommand() {
 		Verbose:        *verboseFlag,
 		Replay:         witnessReplayer(filename, surfaceAST, *timeoutFlag),
 		IntModel:       intModel,
+		// --strict: a call that may break its callee's requires in a function
+		// with no ensures is a violation, not an advisory caveat.
+		EnforceCallerRequires: policy.Strict,
 	})
 	t := report.Tally()
 

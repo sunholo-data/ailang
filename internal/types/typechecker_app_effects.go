@@ -35,6 +35,7 @@ type ApplicationEffects struct {
 	CallTailOwned     bool
 	owned             map[string]bool
 	implicitOwned     map[string]bool
+	inClause          bool // published inside InferClause (#2297): resolveOwnedTypes keeps written rows
 	finalized         bool
 	ownedTypes        []Type
 	closingRows       Substitution
@@ -102,6 +103,7 @@ func (tc *CoreTypeChecker) substituteApplicationRows(sub Substitution) {
 func (tc *CoreTypeChecker) applyApplicationSubstitution(sub Substitution) {
 	tc.closeGeneric(sub) // #2378: the numeric-variant snapshot of the generic body too
 	tc.CoreTI.ApplySubstitution(sub)
+	tc.fixContractExtras(sub)
 	tc.substituteApplicationRows(sub)
 	tc.substituteCtorPatternTypes(sub)
 	for id, record := range tc.applicationEffects {
@@ -206,6 +208,7 @@ func (tc *CoreTypeChecker) publishApplicationWithCallee(id uint64, mask []bool, 
 	tc.publishApplication(id, mask, row, owned)
 	record := tc.applicationEffects[id]
 	record.implicitOwned = implicitOwned
+	record.inClause = tc.inClause()
 	for e := ctx.env; e != nil && e != ctx.baseEnv; e = e.parent {
 		for _, binding := range e.bindings {
 			if typ, ok := binding.(Type); ok {
@@ -247,11 +250,21 @@ func (env *TypeEnv) implicitRowsAbove(base *TypeEnv, expand func(Type) Type, wor
 			// #1718: a binder that only CONTAINS the callback (Option, tuple, record)
 			// owns its tail too. Soundness: the mask charges the same data arrows
 			// at every call site (nestedLatentMask), so erase ⊆ charge.
-			for _, fn := range dataArrowsWith(typ, expand, work) {
-				if fn.ImplicitEffectContract && fn.EffectRow != nil && fn.EffectRow.Tail != nil {
+			// #2295: a concrete contract's compatibility tail (`g: A -> B ! {IO}`
+			// elaborates to `{IO | ε_annot}`) is the caller's too, at every
+			// caller-supplied position (callerSuppliedArrows, by polarity: data
+			// positions and results keep it, parameters flip it).
+			// ContractExtras charges exactly that set at every
+			// reference to this function, so handing g on to an
+			// effect-polymorphic callee costs this binder only the labels.
+			callerSuppliedArrows(typ, true, expand, work, func(fn *TFunc2, nested bool) {
+				if fn.EffectRow == nil || fn.EffectRow.Tail == nil {
+					return
+				}
+				if fn.ConcreteEffectContract || fn.ImplicitEffectContract && !nested {
 					rows[fn.EffectRow.Tail.Name] = true
 				}
-			}
+			})
 		}
 	}
 	return rows
@@ -334,6 +347,25 @@ func applicationCallRow(callee Type, inferred *Row) *Row {
 }
 
 func (record *ApplicationEffects) resolveOwnedTypes(sub Substitution) {
+	// #2297: a row an annotated binder WRITES (`g: (int) -> int ! {e}`) stays
+	// explicit when an inferred binder resolves to it too — `letrec h = g`
+	// binds h at an inference variable that becomes g's type. Marking e
+	// implicit there dropped it from h's calls as if h were an unannotated
+	// callback parameter whose caller pays. Clause applications only: bodies
+	// keep the 1.0 rule exactly (#2521 is the body change, for 1.1).
+	written := make(map[string]bool)
+	for _, typ := range record.ownedTypes {
+		if _, inferred := typ.(*TVar2); inferred || !record.inClause {
+			continue
+		}
+		for _, fn := range dataArrowsWith(ApplySubstitution(sub, typ), nil, nil) {
+			if !fn.ImplicitEffectContract && !fn.ConcreteEffectContract && fn.EffectRow != nil && fn.EffectRow.Tail != nil {
+				if row := zonkApplicationRow(sub, &Row{Kind: EffectRow, Labels: map[string]Type{}, Tail: fn.EffectRow.Tail}); row != nil && row.Tail != nil {
+					written[row.Tail.Name] = true
+				}
+			}
+		}
+	}
 	for _, typ := range record.ownedTypes {
 		resolved := ApplySubstitution(sub, typ)
 		_, inferred := typ.(*TVar2)
@@ -345,7 +377,7 @@ func (record *ApplicationEffects) resolveOwnedTypes(sub Substitution) {
 			row := zonkApplicationRow(sub, &Row{Kind: EffectRow, Labels: map[string]Type{}, Tail: &RowVar{Name: name, Kind: EffectRow}})
 			if row != nil && row.Tail != nil {
 				record.owned[row.Tail.Name] = true
-				if inferred {
+				if inferred && !written[row.Tail.Name] {
 					record.implicitOwned[row.Tail.Name] = true
 				}
 			}

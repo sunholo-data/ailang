@@ -35,7 +35,9 @@ func printVerifyHuman(report *smt.VerifyReport, filename string, verbose bool) {
 	for _, r := range results {
 		switch r.Status {
 		case "verified":
-			if r.BoundedDepth > 0 {
+			if r.Induction != "" {
+				fmt.Printf("  %s %s  %s\n", green(fmt.Sprintf("✓ VERIFIED (inductive: %s)", r.Induction)), bold(r.Function), dim(r.Duration.String()))
+			} else if r.BoundedDepth > 0 {
 				fmt.Printf("  %s %s  %s\n", green(fmt.Sprintf("✓ VERIFIED (bounded: depth %d)", r.BoundedDepth)), bold(r.Function), dim(r.Duration.String()))
 				hasBounded = true
 			} else {
@@ -90,6 +92,7 @@ func printVerifyHuman(report *smt.VerifyReport, filename string, verbose bool) {
 					}
 				}
 			}
+			printCaveats(r.Caveats) // a requires-only function's call-site requires findings
 		case "uncontracted":
 			// Rendered as one grouped line after the loop — a module with 14 of
 			// these would otherwise bury the results that carry information.
@@ -123,6 +126,14 @@ func printVerifyHuman(report *smt.VerifyReport, filename string, verbose bool) {
 		}
 		sort.Strings(names)
 		fmt.Printf("  %s %s\n", yellow("○ NO CONTRACTS"), dim(strings.Join(names, ", ")))
+		// An uncontracted export whose call may break a callee's requires
+		// (advisory: smt verify_caller_requires.go) is named on its own line.
+		for _, r := range results {
+			if r.Status == "uncontracted" && len(r.Caveats) > 0 {
+				fmt.Printf("  %s %s\n", yellow("⚠ CALL MAY BREAK REQUIRES"), bold(r.Function))
+				printCaveats(r.Caveats)
+			}
+		}
 	}
 
 	// Summary line
@@ -232,8 +243,9 @@ func reportEvidence(report *smt.VerifyReport) verification.Evidence {
 	return verification.EncodedEvidence()
 }
 
-// printCaveats prints a verified result's int64-overflow notes. The float
-// inputs note is on the Scope line; it is in --json per result.
+// printCaveats prints a result's notes: a verified result's int64-overflow
+// notes, and the advisory requires_violation notes of a function with no
+// ensures. The float inputs note is on the Scope line; it is in --json per result.
 func printCaveats(cs []smt.Caveat) {
 	for _, c := range cs {
 		if c.Kind == smt.CaveatFloatInputs {

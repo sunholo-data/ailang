@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/core"
-	"github.com/sunholo-data/ailang/internal/elaborate"
 	"github.com/sunholo-data/ailang/internal/eval"
 	"github.com/sunholo-data/ailang/internal/lexer"
 	"github.com/sunholo-data/ailang/internal/parser"
@@ -115,6 +114,7 @@ func (r *REPL) HandleCommand(cmd string, out io.Writer) {
 		// kept the old bindings and every `let` after the reset was lost.
 		r.env = r.baseEnv.NewChildEnvironment()
 		r.evaluator.SetEnv(r.env)
+		r.sessionNames = nil
 		// Builtins and the prelude, as a new REPL starts with them (println
 		// was undefined after a reset).
 		r.typeEnv = pipeline.InjectPrelude(types.NewTypeEnvWithBuiltins())
@@ -218,7 +218,7 @@ func (r *REPL) showType(input string, out io.Writer) {
 	sugarUsed := p.SugarUsed()
 
 	// Elaborate
-	elaborator := elaborate.NewElaborator()
+	elaborator := r.newElaborator()
 	coreProg, err := elaborator.Elaborate(program)
 	if err != nil {
 		fmt.Fprintf(out, "%s: %v\n", red("Elaboration error"), err)
@@ -232,8 +232,7 @@ func (r *REPL) showType(input string, out io.Writer) {
 	coreExpr := coreProg.Decls[0]
 
 	// Type check with instance environment for defaulting
-	typeChecker := types.NewCoreTypeCheckerWithInstances(r.instEnv)
-	typeChecker.EnableTraceDefaulting(r.config.TraceDefaulting)
+	typeChecker := r.newTypeChecker()
 
 	typedNode, _, qualType, constraints, err := typeChecker.InferWithConstraints(coreExpr, r.typeEnv)
 	if err != nil {
@@ -273,56 +272,11 @@ func (r *REPL) importModule(module string, out io.Writer) {
 		// Add standard prelude instances
 		fmt.Fprintf(out, "Importing %s...\n", module)
 
-		// Set type-level defaults for numeric literals
-		r.instEnv.SetDefault("Num", &types.TCon{Name: "int"})
-		r.instEnv.SetDefault("Fractional", &types.TCon{Name: "float"})
-
-		// Add type-level instances
-		// Num instances
-		_ = r.instEnv.Add(&types.ClassInstance{
-			ClassName: "Num",
-			TypeHead:  &types.TCon{Name: "int"},
-			Dict:      types.Dict{"add": "", "sub": "", "mul": "", "div": ""},
-		})
-		_ = r.instEnv.Add(&types.ClassInstance{
-			ClassName: "Num",
-			TypeHead:  &types.TCon{Name: "float"},
-			Dict:      types.Dict{"add": "", "sub": "", "mul": "", "div": ""},
-		})
-
-		// Fractional instances (extends Num)
-		_ = r.instEnv.Add(&types.ClassInstance{
-			ClassName: "Fractional",
-			TypeHead:  &types.TCon{Name: "float"},
-			Dict:      types.Dict{"add": "", "sub": "", "mul": "", "div": ""},
-			Super:     []string{"Num"},
-		})
-
-		// Eq instances
-		_ = r.instEnv.Add(&types.ClassInstance{
-			ClassName: "Eq",
-			TypeHead:  &types.TCon{Name: "int"},
-			Dict:      types.Dict{"eq": "", "neq": ""},
-		})
-		_ = r.instEnv.Add(&types.ClassInstance{
-			ClassName: "Eq",
-			TypeHead:  &types.TCon{Name: "float"},
-			Dict:      types.Dict{"eq": "", "neq": ""},
-		})
-
-		// Ord instances (with superclass Eq)
-		_ = r.instEnv.Add(&types.ClassInstance{
-			ClassName: "Ord",
-			TypeHead:  &types.TCon{Name: "int"},
-			Dict:      types.Dict{"lt": "", "lte": "", "gt": "", "gte": ""},
-			Super:     []string{"Eq"},
-		})
-		_ = r.instEnv.Add(&types.ClassInstance{
-			ClassName: "Ord",
-			TypeHead:  &types.TCon{Name: "float"},
-			Dict:      types.Dict{"lt": "", "lte": "", "gt": "", "gte": ""},
-			Super:     []string{"Eq"},
-		})
+		// The type-level instances (Eq/Ord/Num/Show... on every builtin type)
+		// and the numeric defaults: the set every file is checked with
+		// (types.NewCoreTypeChecker), not a second hand-kept list (#2409:
+		// the prompt had Eq/Ord on int and float only, so `"a" < "b"` failed).
+		r.instEnv = types.LoadBuiltinInstances()
 
 		// Re-initialize runtime dictionaries to ensure they're loaded
 		r.initBuiltins()
@@ -388,6 +342,7 @@ func (r *REPL) importFromRegistry(regModule *RegisteredModule, out io.Writer) {
 		if r.env != nil && export.Value != nil {
 			r.env.Set(name, export.Value.(eval.Value))
 		}
+		r.bindSessionName(name)
 
 		// Add type to type environment
 		if r.typeEnv != nil && export.Scheme != nil {

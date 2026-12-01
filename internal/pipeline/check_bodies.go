@@ -10,7 +10,6 @@ package pipeline
 import (
 	"fmt"
 	"path/filepath"
-	"sort"
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/ast"
@@ -30,17 +29,10 @@ const CodeContract = "TC_CONTRACT_001"
 // function-name order so the first error reported is deterministic. It
 // returns the checked clauses; any inference error is a TC_CONTRACT_001.
 func typeCheckContracts(prog *core.Program, tc *types.CoreTypeChecker, moduleTypeEnv *types.TypeEnv) ([]core.CoreExpr, error) {
-	if prog.Meta == nil {
+	names := contractFuncNames(prog)
+	if len(names) == 0 {
 		return nil, nil
 	}
-	names := make([]string, 0, len(prog.Meta))
-	for name, meta := range prog.Meta {
-		if meta != nil && len(meta.Contracts) > 0 {
-			names = append(names, name)
-		}
-	}
-	sort.Strings(names)
-
 	funcParams := extractFuncParams(prog)
 	var checked []core.CoreExpr
 	for _, funcName := range names {
@@ -54,7 +46,7 @@ func typeCheckContracts(prog *core.Program, tc *types.CoreTypeChecker, moduleTyp
 			contractEnv := contractEnvFor(funcName, funcParams, moduleTypeEnv, contract.Kind == core.EnsuresKind, sig)
 			// Populates CoreTI for op-lowering (M-CONTRACT-OPLOWERING-FIX) and
 			// is the contract's type check: an error fails the module.
-			if _, err := tc.InferPredicateRigid(contract.Expr, contractEnv, sig); err != nil {
+			if _, err := tc.InferClause(contract.Expr, contractEnv, moduleTypeEnv, sig); err != nil {
 				return nil, contractError(funcName, contract, err)
 			}
 			tc.FillOperatorMethods(contract.Expr)
@@ -147,7 +139,7 @@ func checkTestBodyEffects(surface *ast.File, bodies []elaborate.CheckBody, tc *t
 				return err
 			}
 			collector = &effectCollector{typeInfo: tc.CoreTI, declared: declared,
-				maskLookup: tc.ApplicationEffects, valueLookup: tc.EffectValueType, invariant: new(error)}
+				maskLookup: tc.ApplicationEffects, valueLookup: tc.EffectValueType, contractExtras: tc.ContractExtras, invariant: new(error)}
 		}
 		required := eraseGhostEffects(collector.collect(b.Expr))
 		if *collector.invariant != nil {

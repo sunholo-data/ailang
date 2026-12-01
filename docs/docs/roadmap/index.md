@@ -134,7 +134,7 @@ v1.0.0 is gated on a promise, not on the features below: the [Stability Promise]
 - [M-DX-EFFECTFUL-CALLBACK-DIAGNOSTIC: effectful lambda passed to `std/list` `map` — diagnostic blames the import, not the effect](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v0_57_1/m-dx-effectful-callback-diagnostic.md)
 - [Deterministic Interface Digests for Exported Type Schemes (#2076)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v0_57_1/m-iface-digest-alpha-normalization.md)
 - [M-IFC-RECURSIVE-LAMBDA-FOLD: finite summaries for lambdas that reach themselves through recursion](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v0_57_1/m-ifc-recursive-lambda-fold.md)
-- [Persistent Semantic Store: SharedMem/SharedIndex SQLite Backends + std/ai.embed](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v0_57_1/m-persistent-semantic-store.md)
+- [Persistent Semantic Store: SharedMem/SharedIndex SQLite Backends + std/ai.embed](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-persistent-semantic-store.md)
 - [M-PROPERTY-OUT-OF-CONTRACT-VACUITY: honest discard counters and a non-green rule for properties that never ran an in-contract case](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v0_57_1/m-property-out-of-contract-vacuity.md)
 - [Sprint Plan: M-STD-JSONSCHEMA](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v0_57_1/m-std-jsonschema-sprint-plan.md)
 - [M-STD-JSONSCHEMA: validate a Json against a JSON Schema (Draft 2020-12) in the stdlib](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v0_57_1/m-std-jsonschema.md)

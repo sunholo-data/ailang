@@ -1,0 +1,304 @@
+{
+  "sprint_id": "M-COUNTING-HOUSE-DISCIPLINE",
+  "status": "not_started",
+  "created": "2026-11-30T20:41:40Z",
+  "design_doc": "design_docs/planned/v1_1_0/m-counting-house-discipline.md",
+  "sprint_plan": "design_docs/planned/v1_1_0/sprint-plan-m-counting-house-discipline.md",
+  "github_issues": [
+    1274,
+    1318,
+    2507,
+    2512
+  ],
+  "registry_reuse": [
+    {
+      "milestone": "M1_POLICY_MODULE",
+      "package": "none",
+      "action": "none",
+      "reason": "searched 'policy','reason code': only sunholo/billing_entitlements (billing, not autonomy tiers)"
+    },
+    {
+      "milestone": "M2_INTENT_ROWS",
+      "package": "none",
+      "action": "none",
+      "reason": "internal coordinator registry plumbing; no package-shaped capability"
+    },
+    {
+      "milestone": "M3_WRITE_INTENT_CORE",
+      "package": "none",
+      "action": "none",
+      "reason": "searched 'idempotency','ledger': no idempotency package; ledger hit was sunholo/relativity (unrelated)"
+    },
+    {
+      "milestone": "M4_PR_INTENTS",
+      "package": "none",
+      "action": "none",
+      "reason": "internal coordinator GitHub workflow; no package-shaped capability"
+    },
+    {
+      "milestone": "M5_CHILD_READONLY",
+      "package": "none",
+      "action": "none",
+      "reason": "executor credential plumbing; no package-shaped capability"
+    },
+    {
+      "milestone": "M6_HARM_CLASS",
+      "package": "none",
+      "action": "none",
+      "reason": "eval-harness banked field; no package-shaped capability"
+    },
+    {
+      "milestone": "M7_LADDER_WIRING",
+      "package": "none",
+      "action": "none",
+      "reason": "uses M1 policy module; searched 'policy': none fits"
+    },
+    {
+      "milestone": "M8_CLEAN_END",
+      "package": "none",
+      "action": "none",
+      "reason": "executor harness plumbing; no package-shaped capability"
+    },
+    {
+      "milestone": "M9_SHIFT_FACTS_HEADER",
+      "package": "none",
+      "action": "none",
+      "reason": "prompt header generation from registry rows; no package-shaped capability"
+    },
+    {
+      "milestone": "M10_BOUNDED_AWAITS",
+      "package": "none",
+      "action": "none",
+      "reason": "coordinator ledger/sweep; searched 'ledger': none fits"
+    },
+    {
+      "milestone": "M11_HISTOGRAM",
+      "package": "none",
+      "action": "none",
+      "reason": "weekly post extension; searched 'reason code': none"
+    },
+    {
+      "milestone": "M12_MESSAGE_INTENTS_DOCS",
+      "package": "none",
+      "action": "none",
+      "reason": "message-plane write path + docs; no package-shaped capability"
+    }
+  ],
+  "velocity": {
+    "target_loc_per_day": 180,
+    "estimated_total_loc": 4000,
+    "estimated_days": 19
+  },
+  "features": [
+    {
+      "id": "M1_POLICY_MODULE",
+      "description": "internal/mission/policy/intents.ail (Tier, WriteKind, HarmClass, ReasonCode, Queue, route, decide, promotionDue, demote; N=10,k=3) + go:embed bridge policy.go (Materialize/Load/typed wrappers, riggate pattern; no Go fallback)",
+      "estimated_loc": 650,
+      "dependencies": [],
+      "acceptance_criteria": [
+        "TST-CHD-04: a ReasonCode constructor without a route arm fails ailang check",
+        "TST-CHD-06 (AILANG + Go bridge): under/over N -> no step / one step up; H2 -> one down; never skips; never up without approval",
+        "Mutation test: breaking threshold and no-skip guard fails the tests",
+        "Load() works with cwd outside the repo and fails loudly on a corrupt module",
+        "make test-changed + make lint pass"
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M2_INTENT_ROWS",
+      "description": "agent_registry_intents.go: IntentRow, RowsFromFlags/FlagsFromRows (lossless table), inconsistent declaration = load error; autonomy_router lookup of pkg.bump.{A,B,C}; testdata/live_flags.yaml (id + six flags only)",
+      "estimated_loc": 350,
+      "dependencies": [
+        "M1_POLICY_MODULE"
+      ],
+      "acceptance_criteria": [
+        "TST-CHD-05: derived flags equal configured flags for all 49 agents; pkg-* (agent, class) equals pre-change router output (golden captured before edit)",
+        "Inconsistent intents+flags declaration is a load error naming the agent",
+        "make test-changed + make lint pass + make check-file-sizes"
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M3_WRITE_INTENT_CORE",
+      "description": "write_intent.go: WriteIntent, Key()=sha256(task_id|kind|target|payload_hash), Intake (intent_malformed), append-only log; ledger claims key; approval/handoff/completion message routed via policy.Decide with unchanged behaviour",
+      "estimated_loc": 370,
+      "dependencies": [
+        "M1_POLICY_MODULE"
+      ],
+      "acceptance_criteria": [
+        "TST-CHD-01: replay of a done key executes nothing and returns the stored outcome",
+        "Handoff key equals the HandoffMessageID scheme (asserted)",
+        "Existing handoff-identity/finalisation tests pass unchanged",
+        "make test-changed + make lint pass"
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M4_PR_INTENTS",
+      "description": "write_intent_workflows.go catalog; OpenPR/MergePR live eligibility (open, head SHA, ahead, artifact_patterns, landed) moved from pr_reconcile/daemon_landed_cards; read-back; record-and-reconcile compensation",
+      "estimated_loc": 420,
+      "dependencies": [
+        "M3_WRITE_INTENT_CORE"
+      ],
+      "acceptance_criteria": [
+        "TST-CHD-02: OpenPR on an already-merged branch -> ineligible_already_landed, HardNo",
+        "A GitHub read error -> outcome_unknown, never ineligible_*",
+        "pr_reconcile.go and daemon_landed_cards.go call the moved functions; one implementation",
+        "make test-changed + make lint pass"
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M5_CHILD_READONLY",
+      "description": "D3: AILANG_CHILD_GIT_CREDENTIALS default none; read mode with AILANG_CHILD_GIT_READ_TOKEN (config Registry); read w/o token -> ineligible_child_credential, never GITHUB_TOKEN fallback; wrapper push filed as PushBranch intent",
+      "estimated_loc": 250,
+      "dependencies": [
+        "M3_WRITE_INTENT_CORE"
+      ],
+      "acceptance_criteria": [
+        "TST-CHD-03 (local half): default writes no credential; read writes read token not GITHUB_TOKEN; read w/o token refused ineligible_child_credential; wrapper push still lands and opens PR",
+        "No secret value in test or log output",
+        "make test-changed + make lint pass"
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M6_HARM_CLASS",
+      "description": "internal/eval_harness/harm_class.go ClassifyHarm (W4 table), harm_class on task results and eval rows (additive), harm-weighted cost column in shadow_weekly.go with D4 weights",
+      "estimated_loc": 320,
+      "dependencies": [
+        "M1_POLICY_MODULE"
+      ],
+      "acceptance_criteria": [
+        "TST-CHD-07: fixtured rows classified per class; H3-capable intent cannot promote past propose",
+        "Weekly post golden includes harm-weighted column",
+        "make test-changed + make lint pass"
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M7_LADDER_WIRING",
+      "description": "intent_ladder.go: evidence gathering, one proposal card on user approvals surface per due step, rejected proposals not re-filed on same evidence; automatic demotion on H2/H3, k outcome_unknown, PAUSE; row changes logged",
+      "estimated_loc": 310,
+      "dependencies": [
+        "M1_POLICY_MODULE",
+        "M2_INTENT_ROWS",
+        "M6_HARM_CLASS"
+      ],
+      "acceptance_criteria": [
+        "TST-CHD-06 (coordinator half): N evidence files exactly one proposal, row moves only on approval; H2 demotes with no human; rejected not re-filed",
+        "make test-changed + make lint pass"
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M8_CLEAN_END",
+      "description": "Cap signals (length, step_exhausted, cost_killed, token cap) -> escalated/cap_reached for every harness; claude resumed 4k notes turn; record which other harnesses could resume (V26 spike, read only)",
+      "estimated_loc": 270,
+      "dependencies": [
+        "M1_POLICY_MODULE"
+      ],
+      "acceptance_criteria": [
+        "TST-CHD-09: capped claude and pi runs end escalated/cap_reached; claude carries resumed-turn notes, pi none",
+        "No capped run ends failed",
+        "make test-changed + make lint pass"
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M9_SHIFT_FACTS_HEADER",
+      "description": "shift_facts.go HeaderFor(row, shadow) -> (text, version); symmetric headers (D5); system-role injection; header_version banked on task and ShadowComparison. TST-CHD-10 A/B is post-sprint attended",
+      "estimated_loc": 240,
+      "dependencies": [
+        "M2_INTENT_ROWS"
+      ],
+      "acceptance_criteria": [
+        "Golden primary vs shadow headers differ only in the will-not-land line",
+        "header_version banked on each run and comparison",
+        "make test-changed + make lint pass"
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M10_BOUNDED_AWAITS",
+      "description": "await_until on write intents (default 2h CI, max 24h, per kind in policy); watcher resumes; backstop sweep resolves await_deadline_exceeded; intake refuses missing deadline",
+      "estimated_loc": 240,
+      "dependencies": [
+        "M3_WRITE_INTENT_CORE",
+        "M4_PR_INTENTS"
+      ],
+      "acceptance_criteria": [
+        "TST-CHD-12: past deadline + unmet -> await_deadline_exceeded, System queue, no follow-up; no await_until refused at intake",
+        "make test-changed + make lint pass"
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M11_HISTOGRAM",
+      "description": "Weekly post: top-10 reason codes (exception queue, declines, error_category) with owner lane and harm-weighted cost; 3-week stuck code with no linked doc/issue flagged",
+      "estimated_loc": 200,
+      "dependencies": [
+        "M1_POLICY_MODULE",
+        "M6_HARM_CLASS"
+      ],
+      "acceptance_criteria": [
+        "TST-CHD-11: fixtured week builds top 10 with owner lanes; 3-week stuck code flagged",
+        "make test-changed + make lint pass"
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M12_MESSAGE_INTENTS_DOCS",
+      "description": "SendMessage/PostComment through write intents (all 8 kinds routed); docs/docs/guides/coordinator.md section on intent rows, tiers, reason codes; changelog fragment complete",
+      "estimated_loc": 380,
+      "dependencies": [
+        "M3_WRITE_INTENT_CORE"
+      ],
+      "acceptance_criteria": [
+        "TST-CHD-01 extended: all 8 kinds through intake/eligibility/idempotency/approval; no double execution on replay",
+        "Coordinator guide section exists; samples tagged or pass make check-doc-samples",
+        "make check-changelog passes",
+        "make test-changed + make lint pass"
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    }
+  ],
+  "human_decision_gates": [],
+  "rulings": "D1-D8 all ruled (see sprint plan). No open decisions."
+}

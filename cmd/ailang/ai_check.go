@@ -48,6 +48,11 @@ type aiVerifySection struct {
 	Skipped      int                `json:"skipped"`
 	Errors       int                `json:"errors"`
 	Results      []smt.VerifyResult `json:"results"`
+	// UncontractedRequires are the uncontracted exports (left out of Results)
+	// with an advisory requires_violation caveat: a call that may break its
+	// callee's requires. Additive; absent when there are none. Under --strict
+	// each is a counterexample in Results instead.
+	UncontractedRequires []smt.VerifyResult `json:"uncontracted_requires_violations,omitempty"`
 }
 
 // The verification defaults of the unified check+verify report. They are named
@@ -115,7 +120,7 @@ const noVerifyFlagHelp = "Type-check only: do not run the verifier (verify.outco
 // The two flags that move a lane of the shared exit contract
 // (verification.ExitCode). Every verification command offers both.
 const (
-	strictFlagHelp            = "Exit 1 when any contract is skipped or inconclusive (only a full proof passes)"
+	strictFlagHelp            = "Exit 1 when any contract is skipped or inconclusive (only a full proof passes), or when a call in a function with no ensures may break its callee's requires (otherwise an advisory note)"
 	allowInconclusiveFlagHelp = "Exit 0 on inconclusive obligations (bounded-unrolling sat), even when they are the only ones and nothing was proved; outcome stays \"inconclusive\" and they are listed on stderr"
 )
 
@@ -203,7 +208,7 @@ func runAICheckReport(filename string, timeout time.Duration, recursiveDepth int
 		tally = verification.Tally{CheckPassed: checkSection.Passed, SolverAvailable: verifySection.Available,
 			NotRequested: true, Obligations: verifySection.Obligations}
 	} else {
-		verifySection = buildAIVerifySection(checkSection.Passed, result, filename, timeout, recursiveDepth, smt.Z3Available())
+		verifySection = buildAIVerifySection(checkSection.Passed, result, filename, timeout, recursiveDepth, smt.Z3Available(), policy.Strict)
 		tally = verifySection.tally(checkSection.Passed)
 	}
 	verifySection.Outcome = verification.Classify(tally)
@@ -215,7 +220,7 @@ func runAICheckReport(filename string, timeout time.Duration, recursiveDepth int
 	// convergence signal, so a consumer must be able to read the full report even
 	// on the failing exit path.
 	outputAICheck(aiCheckOutput{File: filename, Check: checkSection, Verify: verifySection})
-	writeVerificationNotice(os.Stderr, tally, policy, verifySection.Results)
+	writeVerificationNotice(os.Stderr, tally, policy, append(append([]smt.VerifyResult(nil), verifySection.Results...), verifySection.UncontractedRequires...))
 	writeImportedNote(os.Stderr, verifySection.ImportedUnverified)
 
 	if code := verification.ExitCode(tally, policy); code != 0 {
@@ -228,7 +233,7 @@ func runAICheckReport(filename string, timeout time.Duration, recursiveDepth int
 // have proved, from the compiled Core: that count is what turns "Z3 missing"
 // from a silent pass into the `unavailable` lane. Available always means
 // "solver found", on every lane.
-func buildAIVerifySection(checkPassed bool, result pipeline.Result, filename string, timeout time.Duration, recursiveDepth int, solverAvailable bool) aiVerifySection {
+func buildAIVerifySection(checkPassed bool, result pipeline.Result, filename string, timeout time.Duration, recursiveDepth int, solverAvailable, strict bool) aiVerifySection {
 	section := aiVerifySection{Available: solverAvailable, Results: []smt.VerifyResult{}}
 	if !checkPassed {
 		return section
@@ -243,6 +248,7 @@ func buildAIVerifySection(checkPassed bool, result pipeline.Result, filename str
 		return section
 	}
 	opts := aiCheckVerifyOptions(timeout, recursiveDepth)
+	opts.EnforceCallerRequires = strict // --strict: a caller-requires finding is a violation
 	opts.CoreTI = result.Artifacts.CoreTI
 	opts.Replay = witnessReplayer(filename, surfaceAST, timeout)
 	return aiVerifySectionFromReport(smt.Verify(coreProg, surfaceAST, verifyModulesFromPipeline(result), opts))
@@ -305,6 +311,9 @@ func aiVerifySectionFromReport(report *smt.VerifyReport) aiVerifySection {
 	}
 	for _, r := range report.Results {
 		if r.Status == "uncontracted" {
+			if len(r.Caveats) > 0 {
+				section.UncontractedRequires = append(section.UncontractedRequires, r)
+			}
 			continue
 		}
 		section.Results = append(section.Results, r)

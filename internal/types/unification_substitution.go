@@ -156,7 +156,7 @@ func safeSubstitute(t Type, sub Substitution, visited map[Type]Type) Type {
 		if !changed {
 			return t
 		}
-		result := &TFunc2{Params: params, Return: ret, EffectRow: effectRow, ImplicitEffectContract: typ.ImplicitEffectContract, ConcreteEffectContract: typ.ConcreteEffectContract}
+		result := &TFunc2{Params: params, Return: ret, EffectRow: effectRow, ImplicitEffectContract: typ.ImplicitEffectContract, ConcreteEffectContract: typ.ConcreteEffectContract, ContractLabels: typ.ContractLabels}
 		visited[t] = result
 		return result
 

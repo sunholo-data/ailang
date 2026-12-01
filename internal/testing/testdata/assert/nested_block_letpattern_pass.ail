@@ -1,0 +1,12 @@
+module nested_block_letpattern_pass
+
+-- #614 control: a pattern `let` inside a nested block binds, so a block of
+-- only bindings and a final check passes. (Lowering the binding as a check
+-- would make it a type error.)
+
+test "pattern let in a nested block is a binding" {
+  if true then {
+    let (a, b) = (1, 2)
+    a + b == 3
+  } else false
+}

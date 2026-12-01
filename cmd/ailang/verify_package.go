@@ -30,6 +30,7 @@ type verifyPackageOptions struct {
 	Verbose        bool
 	WallCap        time.Duration // whole-package cap; zero = unbounded
 	IntModel       string        // verification.IntModel*; "" = unbounded
+	Strict         bool          // --strict: a caller-requires finding is a violation
 }
 
 // verifyPackage compiles and verifies each exported module in sorted order.
@@ -109,12 +110,13 @@ func verifyOneModule(absDir string, manifest *pkg.PackageManifest, modulePath st
 		return mr
 	}
 	vr := smt.Verify(result.Artifacts.Core, result.Artifacts.AST, verifyModulesFromPipeline(result), smt.VerifyOptions{
-		CoreTI:         result.Artifacts.CoreTI,
-		Timeout:        opts.Timeout,
-		RecursiveDepth: opts.RecursiveDepth,
-		Verbose:        opts.Verbose,
-		Replay:         witnessReplayer(file, result.Artifacts.AST, opts.Timeout),
-		IntModel:       opts.IntModel,
+		CoreTI:                result.Artifacts.CoreTI,
+		Timeout:               opts.Timeout,
+		RecursiveDepth:        opts.RecursiveDepth,
+		Verbose:               opts.Verbose,
+		Replay:                witnessReplayer(file, result.Artifacts.AST, opts.Timeout),
+		IntModel:              opts.IntModel,
+		EnforceCallerRequires: opts.Strict,
 	})
 	mr.Verified, mr.Counterexample, mr.Inconclusive, mr.Skipped, mr.Errors, mr.Uncontracted =
 		vr.Verified, vr.Counterexample, vr.Inconclusive, vr.Skipped, vr.Errors, vr.Uncontracted
@@ -152,13 +154,16 @@ func printPackageVerifyHuman(report *pkg.PackageVerifyReport) {
 			fmt.Printf("  %s %s — %d/%d verified\n", green("✓"), m.Module, m.Verified, m.Verified+m.Counterexample+m.Inconclusive+m.Skipped+m.Errors)
 		}
 		for _, r := range m.Results {
-			if r.ReasonCode != "" || r.BoundedDepth > 0 {
+			if r.ReasonCode != "" || r.BoundedDepth > 0 || r.Induction != "" {
 				fmt.Printf("    %s: %s", r.Function, r.Status)
 				if r.ReasonCode != "" {
 					fmt.Printf(" [%s]", r.ReasonCode)
 				}
 				if r.BoundedDepth > 0 {
 					fmt.Printf(" (bounded: depth %d)", r.BoundedDepth)
+				}
+				if r.Induction != "" {
+					fmt.Printf(" (inductive: %s)", r.Induction)
 				}
 				if r.Reason != "" {
 					fmt.Printf(" — %s", r.Reason)
@@ -182,7 +187,7 @@ func moduleVerifyIssues(module string, code verification.ReasonCode, reason stri
 }
 
 func packageVerifyItem(r smt.VerifyResult) pkg.FunctionVerifyItem {
-	item := pkg.FunctionVerifyItem{NumericModel: r.NumericModel, Function: r.Function, Status: r.Status, Reason: r.Reason, ReasonCode: r.ReasonCode, BoundedDepth: r.BoundedDepth}
+	item := pkg.FunctionVerifyItem{NumericModel: r.NumericModel, Function: r.Function, Status: r.Status, Reason: r.Reason, ReasonCode: r.ReasonCode, BoundedDepth: r.BoundedDepth, Induction: r.Induction}
 	for _, rej := range r.Rejections {
 		item.Rejections = append(item.Rejections, verification.Rejection{Code: string(rej.Code), Message: rej.Message, Hint: rej.Hint, Location: rej.Location})
 	}

@@ -1,0 +1,173 @@
+module induction
+
+-- Fixtures for the D-T1 induction prototype (induction.go). Names say what
+-- the test expects: ok* proved by structural induction, bad* false contracts
+-- that must never verify, near* shapes the recogniser must refuse, cd* the
+-- separate int-countdown experiment.
+-- ── structural (option a): proved for every input ──
+
+export func okLen(xs: [int]) -> int ! {}
+ensures { result >= 0 } {
+  match xs {
+    [] => 0,
+    _ :: rest => 1 + okLen(rest)
+  }
+}
+
+export func okSumPos(xs: [int]) -> int ! {}
+ensures { result >= 0 } {
+  match xs {
+    [] => 0,
+    x :: rest => if x > 0 then x + okSumPos(rest) else okSumPos(rest)
+  }
+}
+
+-- a second, varying parameter; the decrease is on the list
+export func okTake(hs: [int], budget: int, used: int) -> int ! {}
+ensures { result >= 0 } {
+  match hs {
+    [] => 0,
+    h :: rest => if used + h > budget then 0 else 1 + okTake(rest, budget, used + h)
+  }
+}
+
+-- the hypothesis carries the requires: every call's requires is checked
+export func okReq(xs: [int], k: int) -> int ! {}
+requires { k >= 1 }
+ensures { result >= k } {
+  match xs {
+    [] => k,
+    _ :: rest => okReq(rest, k + 1)
+  }
+}
+
+-- the tail of a tail is still smaller
+export func okPairs(xs: [int]) -> int ! {}
+ensures { result >= 0 } {
+  match xs {
+    [] => 0,
+    [_] => 1,
+    _ :: rest => match rest {
+      [] => 1,
+      _ :: rest2 => 2 + okPairs(rest2)
+    }
+  }
+}
+
+-- ── soundness controls: false contracts ──
+
+-- false at the base case
+export func badLen(xs: [int]) -> int ! {}
+ensures { result > 0 } {
+  match xs {
+    [] => 0,
+    _ :: rest => 1 + badLen(rest)
+  }
+}
+
+-- false only beyond the unrolling depth
+export func badLenLt3(xs: [int]) -> int ! {}
+ensures { result < 3 } {
+  match xs {
+    [] => 0,
+    _ :: rest => 1 + badLenLt3(rest)
+  }
+}
+
+-- the self-call's requires fails at xs = [_] (k reaches 0)
+export func badReq(xs: [int], k: int) -> int ! {}
+requires { k >= 1 }
+ensures { result >= 1 } {
+  match xs {
+    [] => k,
+    _ :: rest => badReq(rest, k - 1)
+  }
+}
+
+-- ── near misses: the recogniser must refuse (bounded unrolling stands) ──
+
+-- does not terminate on a non-empty list; the hypothesis would prove it
+export func nearSame(xs: [int]) -> int ! {}
+ensures { result == 7 } {
+  match xs {
+    [] => 7,
+    _ :: rest => nearSame(xs)
+  }
+}
+
+-- the tail of a different list
+export func nearOther(xs: [int], ys: [int]) -> int ! {}
+ensures { result == 7 } {
+  match ys {
+    [] => 7,
+    _ :: rest => nearOther(rest, ys)
+  }
+}
+
+-- a rebuilt list, as long as the input
+export func nearRebuilt(xs: [int]) -> int ! {}
+ensures { result == 7 } {
+  match xs {
+    [] => 7,
+    x :: rest => nearRebuilt(rest ++ [x])
+  }
+}
+
+-- one call decreases, the other does not
+export func nearMixed(xs: [int]) -> int ! {}
+ensures { result == 7 } {
+  match xs {
+    [] => 7,
+    x :: rest => if x > 0 then nearMixed(rest) else nearMixed(xs)
+  }
+}
+
+-- `[...rest]` names no element: rest is the whole list
+export func nearWhole(xs: [int]) -> int ! {}
+ensures { result == 7 } {
+  match xs {
+    [] => 7,
+    [...rest] => nearWhole(rest)
+  }
+}
+
+-- mutual recursion: the helper calls back with the same list
+export func nearMutual(xs: [int]) -> int ! {}
+ensures { result == 7 } {
+  match xs {
+    [] => 7,
+    _ :: rest => nearMutualHelper(xs) + 0 * nearMutual(rest)
+  }
+}
+
+func nearMutualHelper(xs: [int]) -> int ! {} {
+  nearMutual(xs)
+}
+
+-- ── int countdown (separate experiment) ──
+
+export func cdSumTo(n: int) -> int ! {}
+requires { n >= 0 }
+ensures { result >= 0 } {
+  if n == 0 then 0 else n + cdSumTo(n - 1)
+}
+
+-- false at the base case
+export func cdBad(n: int) -> int ! {}
+requires { n >= 0 }
+ensures { result > 0 } {
+  if n == 0 then 0 else n + cdBad(n - 1)
+}
+
+-- no requires gives n >= 0: diverges for n < 0, where the ensures is vacuous
+export func cdNoFloor(n: int) -> int ! {}
+ensures { n < 0 || result >= 0 } {
+  if n == 0 then 0 else cdNoFloor(n - 1)
+}
+
+-- counting UP is not a countdown
+export func cdUp(n: int) -> int ! {}
+requires { n >= 0 }
+ensures { result == 7 } {
+  if n > 100 then 7 else cdUp(n + 1)
+}

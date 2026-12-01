@@ -75,7 +75,11 @@ import (
 // (SOUND-1): types.TRecord gained TypeModule (carried by the CoreTI DAG codec,
 // gob, and iface JSON) and InstanceEnv.eqRecordNames is keyed by NominalKey.
 // v14 entries decoded TRecord with empty TypeModule and must miss.
-const cacheKeyVersion = "v15"
+//
+// v15 -> v16 (#2525): types.TFunc2 gained ContractLabels (carried by the CoreTI
+// DAG codec, format 2, and the iface JSON). v15 entries decoded a concrete
+// contract without its labels and must miss.
+const cacheKeyVersion = "v16"
 
 // ModuleCacheKey computes a deterministic cache key for a module.
 // The key incorporates:

@@ -25,7 +25,7 @@
     },
     "v0.8.1": {
       "file": "prompts/devtools/v0.8.1.md",
-      "hash": "3a612ee7519063a79f6ca80b15aed1bbf3ba48b747130ecda917bf1737d72211",
+      "hash": "97d72884b01bfc11b38a88af772f2149014da9c36450bff3e135d422b0c7226b",
       "description": "Comprehensive dev tools reference covering 18 sections: run/test (all flags), debug, static contract verification (ailang verify with Z3), replay, training export, AI self-improvement with traces, chains, coordinator (15 subcommands), messaging (full), eval (6 commands), stdlib, telemetry/observatory (11 subcommands), dashboard/server, web/API, exec, advanced (debug ast, axioms, examples), AI provider config, WebAssembly",
       "created": "2026-11-17",
       "tags": [
@@ -36,7 +36,7 @@
     },
     "v0.8.1-compact": {
       "file": "prompts/devtools/v0.8.1-compact.md",
-      "hash": "e13ff5ed9ef80f9dcb04637b0a3bff0a116b45234c0264259828335789e6ff46",
+      "hash": "6d120d1f254f569094797a2ff48bfd29c0e41f9ea72f5d9669971d822a726351",
       "description": "Token-efficient compact dev tools reference (~8KB vs ~27KB full prompt)",
       "created": "2026-11-17",
       "tags": [

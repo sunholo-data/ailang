@@ -16,5 +16,5 @@ func internal(x: int) -> int {
   _helper(x) + 1
 }
 
--- Use the functions to test they work
-add(1, 2)
+-- Use the functions to test they work (not exported, so the export set is unchanged)
+func useThem() -> int = add(1, 2) + internal(3)

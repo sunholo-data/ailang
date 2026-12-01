@@ -321,10 +321,31 @@ func handoffContent(sourceAgent *AgentConfig, task *TaskRecord, issueNumber int,
 	if task.BaseBranch != "" {
 		fmt.Fprintf(&b, "Base branch: %s\n", task.BaseBranch)
 	}
-	fmt.Fprintf(&b, "\nOriginal Request: %s\n\n", rootRequestOf(task.Content))
-	b.WriteString("Previous work has been approved. Please continue.")
+	// The framing comes BEFORE the request, and the request is the last thing in
+	// the envelope.
+	//
+	// It used to end "Original Request: <root>\n\nPrevious work has been approved.
+	// Please continue." with nothing saying what the request is FOR. Measured
+	// 2026-11-30: an attended re-plan request ("Re-plan X … What to do: 1. Move
+	// the design doc … 2. Re-verify every seam …") reached sprint-executor as its
+	// only imperative text. The executor re-planned in 4 minutes, wrote no code,
+	// and handed a non-sprint to the evaluator (task-6d614744). The request is
+	// background: the stages before this one already did what it asked of them.
+	//
+	// Request-last also stops the trailer accumulating: rootRequestOf takes
+	// everything after the LAST marker, so a trailer after the request was
+	// re-quoted into the next stage's "root" (callMediaResult's executor
+	// handoff carried "Please continue." twice).
+	b.WriteString("\nPrevious work has been approved. Please continue: do your own stage's job on the artifacts above.\n")
+	b.WriteString("The request below started this chain. It is background, not your instructions: the earlier stages already did what it asked of them. If it asks for a design doc or a sprint plan, that work is done and approved, so do not redo it.\n")
+	fmt.Fprintf(&b, "\nOriginal Request: %s", rootRequestOf(task.Content))
 	return b.String()
 }
+
+// legacyHandoffTrailer is what envelopes written before 2026-11-30 appended
+// after the request. rootRequestOf strips it so in-flight envelopes stop
+// re-quoting it into every later stage.
+const legacyHandoffTrailer = "Previous work has been approved. Please continue."
 
 // resolveHandoffArtifacts names what the previous stage actually produced.
 //
@@ -412,7 +433,11 @@ func rootRequestOf(content string) string {
 		return content // not an envelope: this IS the request
 	}
 	if i := strings.LastIndex(content, marker); i >= 0 {
-		if inner := strings.TrimSpace(content[i+len(marker):]); inner != "" {
+		inner := strings.TrimSpace(content[i+len(marker):])
+		for strings.HasSuffix(inner, legacyHandoffTrailer) {
+			inner = strings.TrimSpace(strings.TrimSuffix(inner, legacyHandoffTrailer))
+		}
+		if inner != "" {
 			return inner
 		}
 	}

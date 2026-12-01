@@ -31,12 +31,18 @@ package types
 //     `type T2[a] = (T2[a], T2[a])`) never reaches a finite ground type: the
 //     expansion stops where the alias recurs, and the diagnostic names L[int].
 //
-// Two kinds of type are never expanded: a newtype ADT (`type W =
-// W({x: int})`) and a record alias (`type P = {x: int}`). Both are nominal:
-// their `deriving (Eq)` instance is keyed by their defining module, while the
-// record path of Eq synthesis is keyed by bare name, so expanding them would
-// let one borrow a same-named type's `deriving (Eq)` from another module, or
-// give a record that never derived Eq an ==.
+// Two kinds of type are never expanded to their structure: a newtype ADT
+// (`type W = W({x: int})`) and a record alias (`type P = {x: int}`). Both are
+// nominal, and their `deriving (Eq)` instance is keyed by their defining
+// module. (When this rule was written the record path of Eq synthesis was
+// keyed by bare name, so exposing the record let one module borrow another's
+// instance; since SOUND-1 HasDerivedEqRecord is module-keyed too, so that
+// borrow is no longer reachable either way.) A plain alias OF a record alias
+// (`type Q = P`) is seen through to P's nominal TCon (#2318): Q's constraint
+// is then P's, with P's instance and dictionary, exactly as if P were
+// written. Exposing the stamped record instead would give the same answers
+// today (the record path consults the same module-keyed set); the TCon keeps
+// one resolution path for P whether it is written or reached by an alias.
 
 // aliasExpandNodeBudget bounds the work of expanding one constraint type.
 // The written type is finite, but expansion can multiply it: a nest of
@@ -150,12 +156,32 @@ func (x *aliasExpander) expand(t Type) (Type, bool) {
 	if e == t {
 		return t, true
 	}
-	if _, isRecord := e.(*TRecord); isRecord {
+	if rec, isRecord := e.(*TRecord); isRecord {
+		// The chain ends at a record alias. Its identity is the declaration
+		// that wrote the record, which expandAlias stamps on it. When that is
+		// not this head (`type Q = P` with `type P = {x: int} deriving (Eq)`),
+		// the head is a plain alias of P: P's own nominal TCon is what a
+		// constraint on Q means, resolved as if P were written (#2318; see the
+		// file comment).
+		if target, ok := nominalRecordCon(rec); ok && target.KeyOf() != key {
+			x.onPath[key] = true
+			defer delete(x.onPath, key)
+			return x.expand(target)
+		}
 		return t, true
 	}
 	x.onPath[key] = true
 	defer delete(x.onPath, key)
 	return x.expand(e)
+}
+
+// nominalRecordCon returns the nominal type a record stamped by expandAlias
+// belongs to, as the TCon its declaration introduced.
+func nominalRecordCon(rec *TRecord) (*TCon, bool) {
+	if rec.TypeName == "" || rec.TypeModule == "" {
+		return nil, false
+	}
+	return &TCon{Name: rec.TypeName, Module: rec.TypeModule}, true
 }
 
 func (x *aliasExpander) expandEach(ts []Type) ([]Type, bool, bool) {

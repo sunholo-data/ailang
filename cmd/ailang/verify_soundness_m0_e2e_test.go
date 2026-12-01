@@ -67,7 +67,9 @@ func m0Verify(t *testing.T, name string, wants map[string]string) map[string]m0R
 
 // The recursive functions in these suites (total, lowBound, partial) are
 // bounded-unrolled, so a sat on them is "inconclusive", never "counterexample"
-// (M-VERIFY-BOUNDED-UNROLLING-FALSE-COUNTEREXAMPLE). Three of the four are TRUE
+// (M-VERIFY-BOUNDED-UNROLLING-FALSE-COUNTEREXAMPLE). lowBound's requires
+// implies n >= 0, so countdown induction (D-T1) proves its TRUE contract;
+// total has no requires and stays inconclusive. Three of the four are TRUE
 // contracts that this suite used to pin as false counterexamples. The
 // soundness property these tests guard, that they are never VERIFIED, still holds.
 func TestVerifyM0_ArithmeticAndIdentity(t *testing.T) {
@@ -89,7 +91,7 @@ func TestVerifyM0_ArithmeticAndIdentity(t *testing.T) {
 			t.Fatalf("%s: expected negative witness: %+v", name, rows[name])
 		}
 	}
-	rows = m0Verify(t, "m0_callee_identity", map[string]string{"gap": "counterexample", "selfGap": "verified", "sumBoth": "verified", "atLeast": "verified", "atLeastUnguarded": "counterexample", "total": "inconclusive", "lowBound": "inconclusive"})
+	rows = m0Verify(t, "m0_callee_identity", map[string]string{"gap": "counterexample", "selfGap": "verified", "sumBoth": "verified", "atLeast": "verified", "atLeastUnguarded": "counterexample", "total": "inconclusive", "lowBound": "verified"})
 	for _, row := range rows {
 		for _, b := range row.Model {
 			if strings.HasPrefix(b.Name, "$spec_") {

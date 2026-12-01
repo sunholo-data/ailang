@@ -29,4 +29,4 @@ pure func init_npcs() -> [NPC] {
 }
 
 -- If this runs without error, the regression is not present
-init_npcs()
+export pure func main() -> [NPC] = init_npcs()

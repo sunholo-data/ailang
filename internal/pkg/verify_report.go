@@ -53,6 +53,7 @@ type FunctionVerifyItem struct {
 	NumericModel *verification.NumericModel `json:"numeric_model,omitempty"`
 	ReasonCode   verification.ReasonCode    `json:"reason_code,omitempty"`
 	BoundedDepth int                        `json:"bounded_depth,omitempty"`
+	Induction    string                     `json:"induction,omitempty"` // "structural on xs": proved for every input
 	Rejections   []verification.Rejection   `json:"rejections,omitempty"`
 	Function     string                     `json:"function"`
 	Status       string                     `json:"status"`

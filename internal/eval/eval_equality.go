@@ -19,18 +19,28 @@ func makeADTEqualityFn(typeName string, isEq bool) func([]Value) (Value, error) 
 			return nil, fmt.Errorf("derived Eq for %s expects 2 arguments, got %d", typeName, len(args))
 		}
 
-		// Both values must be TaggedValue of the same ADT type
-		a, okA := args[0].(*TaggedValue)
-		b, okB := args[1].(*TaggedValue)
-
-		if !okA || !okB {
-			return nil, fmt.Errorf("derived Eq for %s: expected TaggedValue, got %T and %T", typeName, args[0], args[1])
+		// A `deriving (Eq)` type is an ADT (TaggedValue) or a record alias
+		// (`type P = {x: int} deriving (Eq)`, RecordValue): both compare
+		// structurally, as the VM does (#2318, #1954). Anything else means
+		// the dictionary reached values of another type, a compiler bug.
+		var equal bool
+		switch a := args[0].(type) {
+		case *TaggedValue:
+			b, ok := args[1].(*TaggedValue)
+			if !ok {
+				return nil, derivedEqKindError(typeName, args)
+			}
+			equal = taggedValuesEqual(a, b)
+		case *RecordValue:
+			if _, ok := args[1].(*RecordValue); !ok {
+				return nil, derivedEqKindError(typeName, args)
+			}
+			equal = valuesStructurallyEqual(args[0], args[1])
+		default:
+			return nil, derivedEqKindError(typeName, args)
 		}
-
-		// Compare structurally
-		equal := taggedValuesEqual(a, b)
 		if !equal {
-			if err := rejectFunctionEquality(a, b); err != nil {
+			if err := rejectFunctionEquality(args[0], args[1]); err != nil {
 				return nil, err
 			}
 		}
@@ -40,6 +50,11 @@ func makeADTEqualityFn(typeName string, isEq bool) func([]Value) (Value, error) 
 		}
 		return &BoolValue{Value: !equal}, nil
 	}
+}
+
+func derivedEqKindError(typeName string, args []Value) error {
+	return fmt.Errorf("derived Eq for %s: expected two values of the type (constructors or records), got %T and %T",
+		typeName, args[0], args[1])
 }
 
 // makeStructuralEqualityFn backs every synthesized Eq instance (lists, Option,

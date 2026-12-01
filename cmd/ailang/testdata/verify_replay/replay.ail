@@ -8,11 +8,12 @@ ensures { result == n * (n + 1) / 2 } {
   if n == 0 then 0 else n - 1 + sumBad(n - 1)
 }
 
--- correct for every n, but not provable by unrolling: replay must NOT promote it
+-- correct for every n, but not provable by unrolling: replay must NOT promote it.
+-- No `requires { n >= 0 }` on purpose: with one, countdown induction proves it
+-- (D-T1), and this fixture would no longer reach replay.
 export func sumOk(n: int) -> int ! {}
-requires { n >= 0 }
 ensures { result >= 0 } {
-  if n == 0 then 0 else n + sumOk(n - 1)
+  if n <= 0 then 0 else n + sumOk(n - 1)
 }
 
 type Item = { name: string, qty: int }

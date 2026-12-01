@@ -16,4 +16,4 @@ let evens = filter(\x. x % 2 == 0, numbers)
 let sumOfSquaredEvens = foldl(\acc x. acc + x, 0, map(\x. x * x, filter(\x. x % 2 == 0, numbers)))
 
 -- Results: doubled=[2,4,6...], evens=[2,4,6,8,10], sumOfSquaredEvens=220
-(doubled, evens, sumOfSquaredEvens)
+export pure func main() -> ([int], [int], int) = (doubled, evens, sumOfSquaredEvens)
