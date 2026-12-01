@@ -94,8 +94,6 @@ Rust 1.0 and Go 1 made the same reservation. The rule is in the
 - **Signed, provenance-backed releases and no default phone-home:** Release binaries carry keyless
   Sigstore cosign signatures and SLSA Build Level 3 provenance (the installer verifies the signature
   when `cosign` is present), and the CLI sends no telemetry by default.
-- **Measured core-tier AI synthesis:** On our core-tier benchmarks, frontier models wrote passing
-  AILANG for **368 of 373 tasks (98.7%)** on runs made between `v0.34` and `v0.52`.
 
 ---
 
@@ -144,8 +142,6 @@ We document what AILANG does **not** guarantee as clearly as what it does:
   unless `--int-model=int64`) and assumes float inputs are non-NaN. A call that may break a callee's
   `requires` from a function with no `ensures` is an advisory note unless `--strict`. Runtime
   `--verify-contracts` runs on the evaluator only (`CTR004` on `--bytecode`).
-- **Benchmark parity with Python:** on the same models and tasks, AILANG still trails Python
-  (**85.5% vs 91.8% over 363 cells**) and costs more tokens per run.
 
 See [Known Limitations](/docs/reference/limitations) for the full, probe-checked list.
 
@@ -162,6 +158,8 @@ See [Known Limitations](/docs/reference/limitations) for the full, probe-checked
 - **Internal tooling moves out:** during `1.x` the Internal commands are intended to move behind a
   separate module or binary. That is not a breaking change: every Stable and Experimental command
   stays in `ailang`.
+- **Benchmarks:** the 1.0 benchmark baseline has not been run yet. Results will be on the
+  [benchmarks page](/docs/benchmarks/overview) once it has.
 - **Support window:** the latest `1.x` minor receives bug and security fixes. The final `0.x` line
   (`v0.64.x`) receives critical and high security fixes for 90 days after `1.0.0`.
 
