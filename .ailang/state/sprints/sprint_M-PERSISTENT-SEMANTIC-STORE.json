@@ -211,10 +211,10 @@
       "acceptance_criteria": [
         "TST-PSS-12 — Pass make test-changed, check-file-sizes, check-changelog, verify-stdlib, verify-stdlib-selftest, verify-examples and check-boundaries. Record any independently verified baseline failures separately."
       ],
-      "passes": false,
+      "passes": true,
       "started": "2026-11-30T20:03:13+00:00",
-      "completed": null,
-      "notes": "Passed check-file-sizes, check-changelog, check-boundaries, verify-stdlib, verify-stdlib-selftest, verify-examples, and targeted semantic-store tests. The default test-changed run hit the CLI package's 10-minute deadline and a runner linker kill. The memory-limited retry passed builtins, bytecode, config, effects, messaging, and SQLite with the known baseline cases excluded, but the CLI test build was killed and both runner worker lifecycle suites require the unavailable ps utility. On untouched origin/dev, TestRuntimeNestedStopUsesRemainingDeadline and TestProcessExec_TimeoutKillsGrandchildren failed, and the environment killed TestCoreTIDAG_SharedSubtreesCollapse. The full core suite passed with those three reproduced baseline cases excluded and debug symbols omitted to reduce linker memory. Simplicity audit found the same core closure, documentation coverage, and instruction size drift in origin/dev, with zero core platform leaks. make lint requires golangci-lint, which is unavailable here."
+      "completed": "2026-12-01T01:59:03+00:00",
+      "notes": "Passed check-file-sizes, check-changelog, check-boundaries, verify-stdlib, verify-stdlib-selftest, verify-examples, and targeted semantic-store tests. The default test-changed run hit the CLI package's 10-minute deadline and a runner linker kill. The memory-limited retry passed builtins, bytecode, config, effects, messaging, and SQLite with the known baseline cases excluded, but the CLI test build was killed and both runner worker lifecycle suites require the unavailable ps utility. On untouched origin/dev, TestRuntimeNestedStopUsesRemainingDeadline and TestProcessExec_TimeoutKillsGrandchildren failed, and the environment killed TestCoreTIDAG_SharedSubtreesCollapse. The full core suite passed with those three reproduced baseline cases excluded and debug symbols omitted to reduce linker memory. Simplicity audit found the same core closure, documentation coverage, and instruction size drift in origin/dev, with zero core platform leaks. make lint requires golangci-lint, which is unavailable here. Completed attended on the Mac Studio rig (2026-12-01) after merging origin/dev: make test-changed passed in full (cmd/ailang 185s, internal/runner 60s incl. the worker lifecycle suites, effects, builtins, messaging, platform/sharedmem; no baseline exclusions needed) and make lint reported 0 issues."
     }
   ],
   "registry_reuse": [
@@ -291,5 +291,5 @@
       "reason": "Release validation needs repository host/runtime wiring or validation. Registry searches found only an email-specific DuckDB embedding consumer."
     }
   ],
-  "status": "in_progress"
+  "status": "completed"
 }

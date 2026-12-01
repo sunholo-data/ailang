@@ -178,7 +178,7 @@ Add a dated changelog fragment opening with ### and verify the approved scope an
 
 Files include `changelogs/unreleased/<execution-date>-persistent-semantic-store.md`.
 
-- [ ] TST-PSS-12 — Pass make test-changed, check-file-sizes, check-changelog, verify-stdlib, verify-stdlib-selftest, verify-examples and check-boundaries. Record any independently verified baseline failures separately.
+- [x] TST-PSS-12 — Pass make test-changed, check-file-sizes, check-changelog, verify-stdlib, verify-stdlib-selftest, verify-examples and check-boundaries. Record any independently verified baseline failures separately.
 
 ## Schedule
 
