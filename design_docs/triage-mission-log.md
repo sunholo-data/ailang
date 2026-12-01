@@ -703,3 +703,36 @@ No VERIFIED, no ⚖ action, no comments/labels/closes on items, no approve/rejec
 **Retro** — Canonical scoped Pi probe recovered the wrapper's unsupported-lane refusal. Both Ollama judge runs reached their time bounds without a report; the in-budget, explicit-path fallback completed. Constrained GitHub reads were recovered with public exact-head receipts. Harness share 1/20. The fleet scope-guard receipt stays unread pending the triage record on dev. No new directives or crash notices. Historical transcript notices reported 2 hits in triage-1795757180-44351 and 1 in triage-1795802728-24317. Morning packet outside its UTC start window.
 
 **Next** — Recheck #2555 once lint passes and track #2564's missing card. Keep D-TRIAGE-84 held. Revisit Windows routing when its source or owner is established. [Bookkeeping](https://github.com/sunholo-data/ailang/issues/2505)
+
+## 69 — 2026-12-01 — cross-vendor review parks seven approval cards [ADMIN]
+
+**Picked** — From 11 open PRs, 105 open issues and 7 pending cards, selected 10 of 109 joined queue groups. Seven changed, three refreshed for an active planner card, coordinator orphan or open decision, and zero were seven-day stale. Ninety-nine eligible groups were fresh and skipped. Excluded four bookkeeping or sibling PRs and two active bookkeeping issues. No stalled eligible card over 48 hours.
+
+**Reality check** — Both skill copies matched reviewed dev `9f49bbf738c8516e54198fbad82f3ce1930d6584` across the skill and all 13 resource files. [CI](https://github.com/sunholo-data/ailang/actions/runs/46668213917) and [Build and Release](https://github.com/sunholo-data/ailang/actions/runs/46668214077) were pending on the pinned dev head at report preparation. The prior Windows build failure was followed by successful Build and Release on `f2173a3ae`. There were no new allowlisted directives or driver crash notices. The prior thread repeated two historical transcript notices with 2 and 1 hits. The landed-card dry run found zero eligible candidates in its own snapshot. No final v1.0.0 tag existed at review.
+
+**Shipped** — This report and evidence-only record. Zero approvals, rejections, merges, closes, attestations, source changes or implementation dispatches. The existing [record PR #2499](https://github.com/sunholo-data/ailang/pull/2499) stays open for operator review.
+
+**Judge** — 6 CONCUR and 4 DISSENT on the ten exact cases. Every case is report-only. No item mutation was based on a verifier's verdict or controller judgment alone.
+
+- [#2573](https://github.com/sunholo-data/ailang/pull/2573) NEEDS-DECISION (DISSENT). Authentication hardening already exists at [082da1b9f](https://github.com/sunholo-data/ailang/commit/082da1b9fc472c892411ab8979a96d020756095c). The judge declined the proposed issue close because the open item is a PR with a pending card. Operator decides how to retire the superseded card.
+- [#2572](https://github.com/sunholo-data/ailang/pull/2572) NEEDS-DECISION (DISSENT). The docs-only HMAC proposal is green on the reviewed head. The judge found no evidence for a design hold based solely on approval authority. Fresh readiness review required before any attestation.
+- [#2571](https://github.com/sunholo-data/ailang/pull/2571) NEEDS-DECISION (DISSENT). The docs-only cloud identity proposal is green on the reviewed head. The judge found no evidence for a design hold based solely on approval authority. Fresh readiness review required before any attestation.
+- [#2570](https://github.com/sunholo-data/ailang/pull/2570) NEEDS-DECISION (DISSENT). The docs-only network scope proposal is green on the reviewed head. The judge found no evidence for a design hold based solely on approval authority. Fresh readiness review required before any attestation.
+- [#2566](https://github.com/sunholo-data/ailang/pull/2566) NEEDS-DECISION (CONCUR). The explicit v1.0.0 release hold remains active.
+- [#2564](https://github.com/sunholo-data/ailang/pull/2564) NEEDS-DECISION (CONCUR). Open coordinator PR has no matching pending approval card.
+- [#2555](https://github.com/sunholo-data/ailang/pull/2555) NEEDS-FIX (CONCUR). Required lint failed on the exact head. Existing evidence comment still applies. Any approval would dispatch sprint-executor.
+- `apr-c848a8c4` NEEDS-DECISION (CONCUR). No matching open PR in this repository. Held for operator reconciliation.
+- `apr-08579b94` NEEDS-DECISION (CONCUR). No matching open PR in this repository. Held for operator reconciliation.
+- [#2322](https://github.com/sunholo-data/ailang/issues/2322) NEEDS-DECISION (CONCUR). D-TRIAGE-84 remains the open operator decision.
+
+**Routing evidence** — Gate 1 base=9f49bbf738c8516e54198fbad82f3ce1930d6584@2026-12-01T14:30:50Z. Gate 4 base=9f49bbf738c8516e54198fbad82f3ce1930d6584@2026-12-01T14:40:16Z. Controller ran in Codex (session tokens not reported). The native Agent surface has no model or vendor pin. Two executor-role Agent transports therefore used the declared scoped read-only recipe, `codex:gpt-6-luna` (resolver `recipe codex:gpt-6-luna declared:provider-pin`). A probe/main rc0, 14,228 / 91,607 tokens. B probe/main rc0, 13,417 / 66,705 tokens. The evaluator-role Agent transport used `pi:ollama/minimax-m3:cloud` (resolver `reroute pi:ollama/minimax-m3:cloud anthropic-unavailable`). Scoped no-tools probe/main rc0, 2,012 / 18,628 tokens, $0 metered on receipt. Both vendors were validated from actual model receipts. No provider rung failed and no further fallback was used.
+
+**Decisions** — D-TRIAGE-84 remains OPEN. A (recommended) charges latent effects when a closure is invoked. B retains conservative construction-time rejection and changes teaching guidance. No answer keeps it held. D-TRIAGE-82 is already marked moot in the open record series, and both named PRs are closed unmerged. No successor implementation authorization follows from that. PR #2555 remains blocked on lint and the planner handoff stays parked. The two unmatched cards and the separate orphaned approval record need operator reconciliation. PR #2564's missing card remains visible.
+
+**Progress** — Coverage advanced on 10 groups. Shadow agreement 40/40 among comparable independently concurred terminal outcomes over 14 days. 1 newly observed terminal outcomes. No disagreements in the scored sample. Product-delivery goal unmoved.
+
+**Ruled out** — The auth design PR is not an issue-close target. Mergeability alone does not lift a release hold or create a missing card. No unattended reply conferred approval authority.
+
+**Retro** — The judge separated lack of approval authority from technical readiness for three docs-only cards. The verifier gave the superseded documentation PR an issue-only close verdict, which the judge declined. Preserved all four previous record commits across the rebase. No routing-policy change. The fleet scope-guard receipt stays unread until its triage record is published on dev. Morning packet not due outside its UTC start window. Harness share 1/20.
+
+**Next** — Keep D-TRIAGE-84 held. Recheck #2555 after lint and reserve any executor handoff for a separate operator approval. Reconcile the orphan cards and #2564 before treating them as ready. [Bookkeeping](https://github.com/sunholo-data/ailang/issues/2505)
