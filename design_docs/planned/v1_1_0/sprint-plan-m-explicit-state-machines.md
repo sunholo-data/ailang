@@ -94,10 +94,10 @@ records.
 - Fixtures for the 8 measured shapes (one `.ail` each), each loaded by a Go test that asserts it checks.
 
 **Acceptance Criteria:**
-- [ ] Untyped helper accesses are counted as unresolved, never attributed — TST-STATEM-11
-- [ ] `Artifacts.MatchUniverse` is non-empty for a module declaring a sum type (new unit test in `internal/pipeline`)
-- [ ] All 8 fixtures pass `ailang check`
-- [ ] `make check-boundaries` passes (`internal/stateaudit` imports only `core`, `types`, `types/exhaust`, `pipeline`)
+- [x] Untyped helper accesses are counted as unresolved, never attributed — TST-STATEM-11
+- [x] `Artifacts.MatchUniverse` is non-empty for a module declaring a sum type (new unit test in `internal/pipeline`)
+- [x] All 8 fixtures pass `ailang check`
+- [x] `make check-boundaries` passes (`internal/stateaudit` imports only `core`, `types`, `types/exhaust`, `pipeline`)
 
 **Risks:**
 - `pipeline` importing back into `stateaudit` would create a cycle — Mitigation: `stateaudit` imports
@@ -116,11 +116,11 @@ records.
 - Report the literal set and a suggested sum-type name.
 
 **Acceptance Criteria:**
-- [ ] `RtfState` shape reports exactly its literal set — TST-STATEM-01
-- [ ] An open field (compared with a parameter) is not reported — TST-STATEM-04
-- [ ] `TexState` shape reports all 9 literals via one level of parameter following — TST-STATEM-10
-- [ ] A helper parameter fed one non-literal suppresses the finding — TST-STATEM-13
-- [ ] An unrecognised comparison shape makes the field unresolved — TST-STATEM-16
+- [x] `RtfState` shape reports exactly its literal set — TST-STATEM-01
+- [x] An open field (compared with a parameter) is not reported — TST-STATEM-04
+- [x] `TexState` shape reports all 9 literals via one level of parameter following — TST-STATEM-10
+- [x] A helper parameter fed one non-literal suppresses the finding — TST-STATEM-13
+- [x] An unrecognised comparison shape makes the field unresolved — TST-STATEM-16
 
 **Risks:**
 - Lowering of `!=` or `||` chains may differ from V18 — Mitigation: dump Core for each before matching;
@@ -137,12 +137,12 @@ records.
 - Report `b ⇒ a` with its evidence lines, and "within this module" when `S` is exported.
 
 **Acceptance Criteria:**
-- [ ] `CsvState` shape reports `pendQ ⇒ inQ` — TST-STATEM-02
-- [ ] `HtmlFmt` shape reports nothing — TST-STATEM-03
-- [ ] `PfKeyState` shape reports nothing — TST-STATEM-09
-- [ ] A parameter write suppresses the finding — TST-STATEM-14
-- [ ] `{inQ: true, pendQ: true}` preserves it — TST-STATEM-15
-- [ ] `{ st | inQ: false }` without clearing `pendQ` suppresses it — TST-STATEM-17
+- [x] `CsvState` shape reports `pendQ ⇒ inQ` — TST-STATEM-02
+- [x] `HtmlFmt` shape reports nothing — TST-STATEM-03
+- [x] `PfKeyState` shape reports nothing — TST-STATEM-09
+- [x] A parameter write suppresses the finding — TST-STATEM-14
+- [x] `{inQ: true, pendQ: true}` preserves it — TST-STATEM-15
+- [x] `{ st | inQ: false }` without clearing `pendQ` suppresses it — TST-STATEM-17
 
 **Risks:**
 - Guards reached through `match` on a bool rather than `if` — Mitigation: treat as unclassified in v1.1;
@@ -160,8 +160,8 @@ records.
 - Report `Missing` as the hidden pairs; report `unknown` when the universe is absent.
 
 **Acceptance Criteria:**
-- [ ] Hidden pairs equal `exhaust.Check`'s `Missing` without the catch-all — TST-STATEM-05
-- [ ] Missing universe reports `unknown` — TST-STATEM-12
+- [x] Hidden pairs equal `exhaust.Check`'s `Missing` without the catch-all — TST-STATEM-05 (Missing is a witness sample, so the audit repeats `exhaust.Check` with each round's witnesses as arms until exhaustive; the union is the full hidden set — see the design's Downstream run notes)
+- [x] Missing universe reports `unknown` — TST-STATEM-12
 
 **Risks:**
 - `MaxWitnesses` caps the list — Mitigation: pass the product of constructor counts; if that exceeds a
@@ -181,8 +181,8 @@ records.
 - Regenerate the closure count: `scripts/gen_architecture_closure.sh`.
 
 **Acceptance Criteria:**
-- [ ] `inspect --json` without `--state` is byte-identical on `examples/` — TST-STATEM-06
-- [ ] `make check-changelog`, `make check-cli-docs`, `make check-boundaries` pass
+- [x] `inspect --json` without `--state` is byte-identical on `examples/` — TST-STATEM-06
+- [x] `make check-changelog`, `make check-cli-docs`, `make check-boundaries` pass
 
 ### M6: `TC_MATCH_002` suggestion wording
 **Goal:** list the explicit arms, then `unreachable("…")`, then `_` last; message unchanged.
@@ -194,8 +194,8 @@ records.
 - Changelog fragment `### Changed — …`.
 
 **Acceptance Criteria:**
-- [ ] `check --fix` still inserts the missing arms — TST-STATEM-07
-- [ ] `make check-doc-samples` unchanged (no `error=` block depends on the suggestion)
+- [x] `check --fix` still inserts the missing arms — TST-STATEM-07
+- [x] `make check-doc-samples` unchanged (no `error=` block depends on the suggestion)
 
 ### M7: Downstream run
 **Goal:** run `inspect --state` over the 8 downstream corpora and bank the findings in the design doc.
