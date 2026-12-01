@@ -2007,3 +2007,78 @@ The other 17 are unchanged: ruling-gated on D-FLEET-44/45/46, held by their queu
 - Executor: resolver `recipe codex:gpt-6.2-sol`. **Not spawned**: no build.
 - Evaluator: `sonnet` via the Agent tool (path `agent-tool`), `MISSION-ROLE: evaluator`, foreground (62,992 tok). It judged the idle verdict, the step screen and the sixth-hold disposition. Generator ≠ judge holds trivially, since no generator ran.
 - Metered $0.
+
+## 161 — 2026-12-01 — D-FLEET-50 = A built: every launchd suite takes temp paths through one guard (`tools/launchd/lib/test-tmp.sh`) and a lint enforces it; three suites could have `rm -rf`'d the caller's directory, not just the one iteration 155 hit (independent sonnet judge PASS 88 → 92); PR #2578 is blocked on an inherited required red, `checks` / `check-planned-status`, from attended finetune work [HARNESS]
+
+**Pick**: D-FLEET-50 = A, Mark's attended ruling of 2026-12-01 (`9f49bbf73`): "fix tools/launchd/test_mission_base.sh next fire … fail loudly on a mktemp failure, assert the directory exists before cd, and audit the other launchd suites". The 21 open tickets are identical to iteration 160's set ([diff](fleet-mission-evidence/iteration161/ticket-diff.txt) empty).
+
+**Preflight / observe** ([gates](fleet-mission-evidence/iteration161/gates.md)):
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN; routing note empty; `MISSION_OVER_RATION=google`.
+- `SKILL.md` and all 13 resources at the resolved symlink target match origin/dev file by file.
+- Pin = origin/dev = `433529cd1`. No open fleet PR. Iteration 160's record had merged.
+- Directives: 0 allowlisted on #2504 (13 comments, read whole).
+- Self-notices rc 0: 0 crash notices. The same two transcript-scan notices on #2445 (fires `fleet-1795741616-87106`, `fleet-1795874975-65601`) as 156–160.
+- Ledger rc 0, 50 rows.
+- Dev HEAD `433529cd1`: required `checks` red and SonarCloud red (not required). See Did.
+
+**Reality check (first-party, rig `/bin/bash` 3.2.57)**:
+- `cd /tmp; x=$(cd "" && pwd -P)` prints `rc=0 x=[/private/tmp]`, so `T=$(cd "$(mktemp -d)" && pwd -P)` yields the caller's directory when `mktemp` fails.
+- `test_mission_worktree.sh:12`, `test_mission_slots.sh:12` and `test_mission_fire_env.sh:15` pair that with an EXIT `rm -rf "$T"`; `${T:?}` does not help. On a full disk they would have deleted the caller's checkout.
+- `test_mission_base.sh:16` is iteration 155's incident.
+- Inventory: 49 of 63 LAUNCHD_SUITES files call `mktemp`, 99 lines, 75 without `||` ([inventory](fleet-mission-evidence/iteration161/mktemp-inventory.txt)).
+
+**Did**:
+- Planner: codex `gpt-6.2-sol` in the `plan` slot ([plan](fleet-mission-evidence/iteration161/plan.md)). The design is one shared allocator and about 50 site rows, plus a lint, isolated failure-injection arms and 5 drills.
+- The controller replaced the plan's quote-tracking lint parser with a line-based rule and an explicit `# mktemp-guard: not-an-allocation` annotation, and split execution into two runs to fit the 30-min cap.
+- Executor run A (`3730b16c3`):
+  - Added the guard `mc_test_mktemp_d`/`_f`. It refuses a failed, empty, missing or caller-directory result with a single `FATAL:` line and empty stdout.
+  - Migrated the four priority suites and checked `install_coordinator.sh:228`.
+  - Added the suite `test_mktemp_guard.sh`. It runs the guard and two real suites under a failing `mktemp` shim inside a sentinel directory, and compares the real checkout's HEAD, local email and `origin/dev` before and after.
+- Executor run B (`57d8ebc2f`):
+  - Migrated the remaining in-scope suites, plus the four `.agents` mirrors, copied byte-identical by the controller because the sandbox could not write them.
+  - Added lint arms LINT-BAD, GOOD, LIST and LIVE over 69 files.
+  - Added the changelog fragment.
+- Drills (a)–(f) each red their named arm.
+- Controller gates outside the sandbox:
+  - `make test-launchd-drivers`: base 64 PASS / 0 FAIL; candidate 65 / 0.
+  - All 36 suites that print a count print the same count as base.
+  - Observations of the slot and the shared clone are unchanged.
+  - `bash -n` (61 files) and `shellcheck -S error` clean; `check-changelog` rc 0.
+- Judge round 1 (sonnet): **PASS 88**. Strongest objection: the lint accepted any `||` after the helper, so `|| true` survived. The controller fixed it (`2c6f6f871`) and mutation-checked the fix: reverting the rule reds LINT-BAD, and planting `|| true` reds LINT-LIVE ([drill](fleet-mission-evidence/iteration161/controller-lint-drill.txt)).
+- Judge round 2: **PASS 92**. The survivor dies and 10 further evasions are caught ([judge](fleet-mission-evidence/iteration161/judge.md)).
+- PR #2578, round 1 CI: `lint` red, ours. `make shellcheck-autopush` lints `scripts/hooks/test_pre_push.sh` alone at every severity, and the new `source` line raised SC1091 (info). Fixed with `# shellcheck source=/dev/null` (`f1cab6cc6`). Locally: `shellcheck-autopush` rc 0, its mutation controls rc 0, `test_pre_push` 37/0 as at base. No judge on this comment-only hunk.
+- Dev red, not ours: required `checks` fails `make check-planned-status` on `design_docs/planned/v1_1_0/m-finetune-round6-useful-12b.md` ("Superseded 2026-12-01", attended `a177cb6fd`). CI on dev was also red at `ffd1fb033`; its cause there was not read.
+  - Finetune docs are outside harness scope, and D-FLEET-50 = A covers first-hand harness defects, not the narrower A-red option, so the fleet did not push the fix.
+  - Measured on a scratch slot: `git mv … design_docs/archive/2026-12/` makes `check-planned-status` rc 2 → 0. Five files link to the old path.
+  - Sent to Mark (`user` inbox, `inbox_1796164843665_507dbaa8`, [text](fleet-mission-evidence/iteration161/dev-red-handoff.txt)). It blocks #2578, because `checks` is required.
+
+**Ruled out**:
+- The plan's quote- and escape-tracking lint parser. Too much code for the defect; the line rule plus the annotation passed the judge's 10 evasions.
+- Fixing the dev `checks` red from the fleet. Out of scope; see Did.
+- Out-of-scope suites with raw or under-validated `mktemp`, reported only: `tools/attended/test_codex_oauth_profiles.sh:5`, `tools/ci/test_require_checks.sh:9`, `scripts/test_worktree_sweep.sh:6`, `tools/eval/test_motoko_connection_probe.sh:6`.
+
+**Retro lane**: no skill edit (one friction). The friction: the gate list the controller wrote (`shellcheck -S error` plus a "no new finding" multiset diff) was not the required CI job's own command. The executor's batch diff passed the helper as an input, which hid SC1091 from a per-file run, so `lint` went red on the PR. This is false-green (4) of `codex-lane-false-greens.md`: a gate list nobody baselines. Its rule (a), run the list on base, was followed. What it does not say is to include the required CI jobs' own make targets for the files touched. A second instance would justify a skill edit.
+
+**Progress**: goal unmoved (no ticket resolved; D-FLEET-50 had none).
+- Clause 1 UNMEASURED; clause 2 no change; clause 3 MET (21 open); clause 4 met by its letter; clause 5 preserved (nothing landed).
+- Last 3 landings: 143, 146, 155.
+- Harness share: 6/20 over the last 20 log headlines (all 20 tagged).
+
+**Validation**: darwin/arm64, bash 3.2.57, ShellCheck 0.11.0. `mission_decisions.sh --check` rc 0 (50 rows). Closing-keyword scan of the commit messages and the PR body: 0 hits (control fired). PR body secret scan clean.
+
+**Landing**: NOT landed. PR #2578 (`fleet/i161-mktemp-guard`; code head `f1cab6cc6`, with this record stacked on it). The diff has 0 `.go` files.
+- PR CI at `f1cab6cc6`: `lint`, `launchd drivers (bash 3.2)`, `docs-gate`, `govulncheck` and `float determinism` success.
+- Required `checks` FAILURE, with the same single error as dev (`check-planned-status`, the finetune doc). The job stops there, so its later gates are unmeasured for this PR.
+- `test` and the `Build` legs were still running when this record was written.
+
+**Next**: re-measure dev's `checks`. If green, merge #2578 once its required checks are green, then re-run `make test-launchd-drivers` on the merged `origin/dev`. Then design D-FLEET-49's fleet idle-fingerprint arm.
+
+**Routing evidence**: base=`433529cd1d3a6d3176410d87a0228899d4530967`@2026-12-01T21:29:56Z (Gate 1). Gate 3 re-read: no drift.
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer: resolver `recipe claude:claude-opus-5-5 declared:provider-pin`. **Not spawned**: the ruling names the fix, so no design doc was warranted; the plan carries the design. Rotation pointer unchanged (`claude:claude-opus-5-5`).
+- Planner: resolver `agent-tool opus fail-closed:no-doc`. The role is pinned `codex:gpt-6.2-sol`, so per role-spawn-routing §2(a) it ran on the pin under the codex recipe (probe rc 0): 1 run, 133,841 tok. `import-github` skipped (ticket-queue mission).
+- Executor: resolver `recipe codex:gpt-6.2-sol declared:provider-pin`, 2 runs (119,608 + 275,381 tok).
+- Evaluator: resolver `agent-tool sonnet declared:alias-pin`, run as Agent tool `model=sonnet` with `MISSION-ROLE: evaluator`, foreground, in its own `judge` slot. 1 spawn plus 1 `SendMessage` resume (80,209 + 85,619 tok). Judge independence: cross-vendor (sonnet ≠ codex generator ≠ opus controller).
+- The controller authored two hunks itself: the lint tightening (judged in round 2) and the SC1091 directive (comment-only, not judged).
+- Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The planner and executor ran on the codex recipe the table names, and the evaluator ran on the Agent tool. The designer was not needed. No role was unspawnable and no fallback was used.
+- Driver routing note verbatim: (empty). Cost: metered $0 (codex and Anthropic subscriptions only).
