@@ -44,6 +44,7 @@ func showAwareRejection(funcName, blocker string, meta *core.DeclMeta) SMTReject
 	}
 	return SMTRejectionReason{
 		Code:    RejectUnencodable,
+		builtin: blocker,
 		Message: fmt.Sprintf("Function %q uses an unencodable builtin: %s", funcName, blocker),
 		Hint:    fmt.Sprintf("Z3 has no SMT-LIB encoding for %s. Either remove its use, refactor to use a supported builtin, or narrow the function's contracts.", blocker),
 	}

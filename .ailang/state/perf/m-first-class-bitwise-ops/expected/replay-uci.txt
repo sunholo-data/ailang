@@ -1,0 +1,16 @@
+id name AILANG chess
+id author AILANG examples
+uciok
+readyok
+info depth 2 score cp 123 pv f6e4 b1c3
+bestmove f6e4
+info string illegal move e2e4; position stops before it
+info depth 1 score cp 10 pv b8c6
+bestmove b8c6
+info depth 2 score mate 1 pv g6g7
+bestmove g6g7
+info depth 2 score mate 0
+bestmove 0000
+info string invalid position: FEN requires six fields
+info depth 4 score mate 0
+bestmove 0000

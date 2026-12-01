@@ -1,0 +1,10 @@
+module benchmark/solution
+
+func arithLoop(n: int, acc: int) -> int ! {} =
+  if n == 0 then acc else arithLoop(n - 1, (acc + n) * 3 - n)
+
+func bitLoop(n: int, acc: int) -> int ! {} =
+  if n == 0 then acc else bitLoop(n - 1, ((acc ^ n) << 1) & 2147483647)
+
+export func arithmetic(n: int) -> int ! {} = arithLoop(n, 0)
+export func bitwise(n: int) -> int ! {} = bitLoop(n, 0)

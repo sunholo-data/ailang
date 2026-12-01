@@ -69,47 +69,28 @@ func (e *verifyEnv) encode(funcName string, meta *core.DeclMeta, admitUncontract
 		effectiveDepth = meta.VerifyDepth
 	}
 
-	// Check if function is in the decidable SMT fragment
-	encodable, rejections := IsSMTEncodable(funcName, meta, body, e.surfaceFuncs[funcName])
-	if e.opts.CoreTI != nil || admitUncontracted {
-		filtered := rejections[:0]
-		for _, r := range rejections {
-			if (e.opts.CoreTI != nil && r.Code == RejectDeepPatterns) || (admitUncontracted && r.Code == RejectNoContracts) {
-				continue
-			}
-			filtered = append(filtered, r)
-		}
-		rejections = filtered
-		encodable = len(rejections) == 0
+	// Apply the same gates in both modes, with a retry in the 64-bit
+	// bitvector model only when the body pre-check would skip solely for a
+	// bitwise builtin.
+	_, rejections := IsSMTEncodable(funcName, meta, body, e.surfaceFuncs[funcName])
+	gates := calleeGateRejections(funcName, e.owner, body, meta.Contracts, e.prog, e.imported, e.calleeASTFuncs, e.declarable)
+	rejections = applicableRejections(append(rejections, gates...), effectiveDepth, e.opts.CoreTI != nil, admitUncontracted)
+	mode := bodyBV64Mode(rejections)
+	if mode == encodeBV64 {
+		_, rejections = smtEncodable(mode, funcName, meta, body, e.surfaceFuncs[funcName])
+		rejections = applicableRejections(append(rejections, gates...), effectiveDepth, e.opts.CoreTI != nil, admitUncontracted)
 	}
-	if gates := calleeGateRejections(funcName, e.owner, body, meta.Contracts, e.prog, e.imported, e.calleeASTFuncs, e.declarable); len(gates) > 0 {
-		rejections = append(rejections, gates...)
-		encodable = false
-	}
-	if !encodable {
-		// If bounded recursion is enabled, filter out RejectRecursive
-		if effectiveDepth > 0 {
-			var filtered []SMTRejectionReason
-			for _, r := range rejections {
-				if r.Code != RejectRecursive {
-					filtered = append(filtered, r)
-				}
-			}
-			rejections = filtered
-			encodable = len(rejections) == 0
+	if len(rejections) > 0 {
+		reasons := make([]string, len(rejections))
+		for i, r := range rejections {
+			reasons[i] = r.Message
 		}
-		if !encodable {
-			reasons := make([]string, len(rejections))
-			for i, r := range rejections {
-				reasons[i] = r.Message
-			}
-			return nil, &VerifyResult{
-				Function:   funcName,
-				Status:     "skipped",
-				Reason:     strings.Join(reasons, "; "),
-				Rejections: rejections,
-				ReasonCode: verification.UnsupportedEncoding,
-			}
+		return nil, &VerifyResult{
+			Function:   funcName,
+			Status:     "skipped",
+			Reason:     strings.Join(reasons, "; "),
+			Rejections: rejections,
+			ReasonCode: verification.UnsupportedEncoding,
 		}
 	}
 
@@ -147,6 +128,7 @@ func (e *verifyEnv) encode(funcName string, meta *core.DeclMeta, admitUncontract
 	// Build per-function encode options (return type, body, contracts for record discovery)
 	funcEncOpts := e.encOpts
 	funcEncOpts.ReturnType = returnType
+	funcEncOpts.intEncoding = mode
 	funcEncOpts.Body = innerBody
 	funcEncOpts.Contracts = meta.Contracts
 	funcEncOpts.RecursiveDepth = effectiveDepth
@@ -196,7 +178,7 @@ func (e *verifyEnv) encode(funcName string, meta *core.DeclMeta, admitUncontract
 	funcEncOpts.ExtraDeclarations = funcExtraDecls
 
 	// Encode function to SMT-LIB (with cross-function call support)
-	encResult, err := EncodeFunction(funcName, params, innerBody, returnSort, meta, funcADTTypes, funcEncOpts)
+	encResult, err := encodeGoal(funcName, params, innerBody, returnSort, meta, funcADTTypes, funcEncOpts)
 	if err != nil {
 		return nil, encodeErrorResult(funcName, err)
 	}

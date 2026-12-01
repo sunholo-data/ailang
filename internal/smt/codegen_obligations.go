@@ -55,9 +55,13 @@ type CallObligation struct {
 
 func reqOkSymbol(callee string) string { return reqOkPrefix + callee }
 
+func obligationEnabled(name string) bool {
+	return obligationsOn || (rootShiftObligationsOn && name == obligationShift)
+}
+
 // addObligation records that requires must hold at the call being encoded.
 func addObligation(callee, requires string) {
-	if !obligationsOn || requires == "" || requires == "true" {
+	if !obligationEnabled(callee) || requires == "" || requires == "true" {
 		return
 	}
 	addCallFact(fmt.Sprintf("(=> %s %s)", reqOkSymbol(callee), requires))
@@ -70,17 +74,15 @@ func uncheckableCall(callee, why string) error {
 
 // obligationsOff turns obligations off and returns the func restoring them.
 func obligationsOff() func() {
-	previous := obligationsOn
-	obligationsOn = false
-	return func() { obligationsOn = previous }
+	previous, previousRoot := obligationsOn, rootShiftObligationsOn
+	obligationsOn, rootShiftObligationsOn = false, false
+	return func() { obligationsOn, rootShiftObligationsOn = previous, previousRoot }
 }
 
 // withoutObligations encodes with obligations off: a callee's own contract is
 // not the caller's body.
 func withoutObligations(encode func() (string, error)) (string, error) {
-	previous := obligationsOn
-	obligationsOn = false
-	defer func() { obligationsOn = previous }()
+	defer obligationsOff()()
 	return encode()
 }
 

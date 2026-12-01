@@ -1,0 +1,10 @@
+-- limitation: Bounded Z3 verification
+-- site: Bounded Z3 recursion & verification scope
+-- cmd: verify
+-- expect: scalar-only
+module docs/limitation_probes/bounded_z3_bitwise_composite
+
+export func low3(x: {value: int}) -> int ! {}
+ensures { result >= 0 } {
+  x.value & 7
+}

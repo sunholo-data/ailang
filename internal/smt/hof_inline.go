@@ -42,7 +42,8 @@ type InlineResult struct {
 	// could not be specialised (its list or result type is unknown, or the
 	// specialised chain does not encode). The call is then left in NewBody, so
 	// the encoder must refuse the function rather than encode it partially.
-	Unsupported string
+	Unsupported     string
+	encodingFailure error
 }
 
 // SpecializationResult holds the unrolled declarations for one specialization.
@@ -427,6 +428,7 @@ func InlineHOFCalls(funcName string, body core.CoreExpr, depth int) *InlineResul
 		activeCallFacts = savedFacts
 		if err != nil {
 			result.Unsupported = fmt.Sprintf("the specialised %s chain does not encode: %v", call.Kind, err)
+			result.encodingFailure = err
 			return result
 		}
 

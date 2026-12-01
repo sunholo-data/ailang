@@ -1,0 +1,1 @@
+BITOPS_CALLEE	c	bit	opaque	shiftLeft_Int

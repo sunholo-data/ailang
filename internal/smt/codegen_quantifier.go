@@ -58,11 +58,15 @@ func encodeForall(f *core.Forall) (string, error) {
 		return "", fmt.Errorf("forall body: %w", err)
 	}
 
+	sort, ge, lt := "Int", ">=", "<"
+	if currentIntEncoding() == encodeBV64 {
+		sort, ge, lt = bv64Sort, "bvsge", "bvslt"
+	}
+	guard := fmt.Sprintf("(and (%s %s %s) (%s %s %s))", ge, binder, lo, lt, binder, hi)
 	if facts != "true" {
-		addCallFact(fmt.Sprintf("(forall ((%s Int)) (=> (and (>= %s %s) (< %s %s)) %s))", binder, binder, lo, binder, hi, facts))
+		addCallFact(fmt.Sprintf("(forall ((%s %s)) (=> %s %s))", binder, sort, guard, facts))
 	}
 
 	// (forall ((i Int)) (=> (and (>= i lo) (< i hi)) body))
-	return fmt.Sprintf("(forall ((%s Int)) (=> (and (>= %s %s) (< %s %s)) %s))",
-		binder, binder, lo, binder, hi, body), nil
+	return fmt.Sprintf("(forall ((%s %s)) (=> %s %s))", binder, sort, guard, body), nil
 }

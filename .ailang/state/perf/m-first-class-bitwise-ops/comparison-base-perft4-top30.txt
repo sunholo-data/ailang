@@ -1,0 +1,39 @@
+File: ailang-base
+Build ID: 9830fd26942b74e8bde577353cf6dec9ef35561c
+Type: cpu
+Time: 2026-11-30 18:43:04 UTC
+Duration: 5.44s, Total samples = 5.49s (100.89%)
+Showing nodes accounting for 4.81s, 87.61% of 5.49s total
+Dropped 149 nodes (cum <= 0.03s)
+Showing top 30 nodes out of 122
+      flat  flat%   sum%        cum   cum%
+     2.46s 44.81% 44.81%      5.10s 92.90%  github.com/sunholo-data/ailang/internal/vm.(*VM).run
+     0.36s  6.56% 51.37%      1.66s 30.24%  github.com/sunholo-data/ailang/internal/vm.adaptBuiltin.func1
+     0.33s  6.01% 57.38%      0.33s  6.01%  runtime.memclrNoHeapPointers
+     0.16s  2.91% 60.29%      0.36s  6.56%  runtime.mallocgcTiny
+     0.15s  2.73% 63.02%      1.03s 18.76%  runtime.mallocgc
+     0.15s  2.73% 65.76%      0.15s  2.73%  runtime.nextFreeFast (inline)
+     0.10s  1.82% 67.58%      0.10s  1.82%  runtime.(*mspan).writeHeapBitsSmall
+     0.10s  1.82% 69.40%      0.49s  8.93%  runtime.mallocgcSmallScanNoHeader
+     0.08s  1.46% 70.86%      0.46s  8.38%  github.com/sunholo-data/ailang/internal/vm.bytecodeToEval
+     0.07s  1.28% 72.13%      0.61s 11.11%  runtime.newobject
+     0.06s  1.09% 73.22%      0.06s  1.09%  runtime.asyncPreempt
+     0.06s  1.09% 74.32%      0.12s  2.19%  runtime.scanObjectsSmall
+     0.06s  1.09% 75.41%      0.11s  2.00%  runtime.tryDeferToSpanScan
+     0.05s  0.91% 76.32%      0.11s  2.00%  github.com/sunholo-data/ailang/internal/builtins.shiftLeftImpl
+     0.05s  0.91% 77.23%      0.05s  0.91%  github.com/sunholo-data/ailang/internal/bytecode.Instruction.B (inline)
+     0.05s  0.91% 78.14%      0.17s  3.10%  github.com/sunholo-data/ailang/internal/vm.(*Frame).resetForTailCall
+     0.05s  0.91% 79.05%      0.05s  0.91%  github.com/sunholo-data/ailang/internal/vm.(*VM).acquireFrame
+     0.05s  0.91% 79.96%      0.05s  0.91%  runtime.memmove
+     0.05s  0.91% 80.87%      0.05s  0.91%  runtime.spanClass.sizeclass (inline)
+     0.04s  0.73% 81.60%      0.11s  2.00%  github.com/sunholo-data/ailang/internal/builtins.shiftRightLogicalImpl
+     0.04s  0.73% 82.33%      0.04s  0.73%  github.com/sunholo-data/ailang/internal/bytecode.Instruction.Bx (inline)
+     0.04s  0.73% 83.06%      0.05s  0.91%  github.com/sunholo-data/ailang/internal/vm.adaptBuiltin.func1.1
+     0.04s  0.73% 83.79%      0.04s  0.73%  runtime.(*mspan).refillAllocCache
+     0.04s  0.73% 84.52%      0.52s  9.47%  runtime.makeslice
+     0.03s  0.55% 85.06%      0.03s  0.55%  github.com/sunholo-data/ailang/internal/bytecode.(*FuncPrototype).LookupConstant (inline)
+     0.03s  0.55% 85.61%      0.03s  0.55%  github.com/sunholo-data/ailang/internal/vm.EvalToBytecode
+     0.03s  0.55% 86.16%      0.03s  0.55%  runtime.(*fixalloc).alloc
+     0.03s  0.55% 86.70%      0.03s  0.55%  runtime.acquirem (inline)
+     0.03s  0.55% 87.25%      0.05s  0.91%  runtime.wbBufFlush1
+     0.02s  0.36% 87.61%      0.08s  1.46%  github.com/sunholo-data/ailang/internal/builtins.registerBitwise.intIntToInt.func5

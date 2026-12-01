@@ -8,7 +8,10 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/builtins"
 	"github.com/sunholo-data/ailang/internal/bytecode"
+	"github.com/sunholo-data/ailang/internal/core"
 	"github.com/sunholo-data/ailang/internal/eval"
+	"github.com/sunholo-data/ailang/internal/gen/lower"
+	"github.com/sunholo-data/ailang/internal/gen/stmt"
 	"github.com/sunholo-data/ailang/internal/types"
 )
 
@@ -56,6 +59,11 @@ func TestPureBuiltinCoverage(t *testing.T) {
 		seen[ir] = true
 		reason, listed := unportedPure[ir]
 		switch {
+		case lowersToOperator(name, spec.NumArgs):
+			if listed {
+				t.Errorf("%s now lowers to an opcode: delete it from unportedPure", ir)
+			}
+			counts["opcode"]++
 		case native[ir] || adapted[ir]:
 			if listed {
 				t.Errorf("%s is now covered (native=%v adapted=%v): delete it from unportedPure", ir, native[ir], adapted[ir])
@@ -80,8 +88,25 @@ func TestPureBuiltinCoverage(t *testing.T) {
 			t.Errorf("unportedPure lists %s, which is not a pure registry builtin", ir)
 		}
 	}
-	t.Logf("pure builtins on the VM: native=%d adapted=%d unported=%d",
-		counts["native"], counts["adapted"], counts["unported"])
+	t.Logf("pure builtins on the VM: opcode=%d native=%d adapted=%d unported=%d",
+		counts["opcode"], counts["native"], counts["adapted"], counts["unported"])
+}
+
+func lowersToOperator(name string, arity int) bool {
+	args := make([]core.CoreExpr, arity)
+	for i := range args {
+		args[i] = &core.Var{Name: "operand"}
+	}
+	call := &core.App{
+		Func: &core.VarGlobal{Ref: core.GlobalRef{Module: "$builtin", Name: name}},
+		Args: args,
+	}
+	switch lower.LowerExpr(call, nil).(type) {
+	case stmt.BinOp, stmt.UnOp:
+		return true
+	default:
+		return false
+	}
 }
 
 // TestAdaptedBuiltinsNeverPanic calls every adapted builtin once with
@@ -199,15 +224,14 @@ func TestAdaptedBuiltinMatchesImpl(t *testing.T) {
 	}
 }
 
-// TestOperatorBuiltinsAreAdapted is #1450: operator builtins are registered
-// without the "_" prefix (bitwiseXor_Int) but called as _bitwiseXor_Int. They
-// were excluded from the adapter, so `n ^ 3` failed --strict-bytecode.
-func TestOperatorBuiltinsAreAdapted(t *testing.T) {
+// Older bytecode and calls that bypass direct saturated lowering still use
+// the builtin table. Keep the adapter entries and their indices available.
+func TestOperatorBuiltinAdaptersRemainAvailable(t *testing.T) {
 	adapted := map[string]bool{}
 	for _, n := range bytecode.AdaptedBuiltinNames {
 		adapted[n] = true
 	}
-	for _, ir := range []string{"_bitwiseXor_Int", "_bitwiseAnd_Int", "_shiftLeft_Int", "_shiftRight_Int", "_shiftRightLogical_Int"} {
+	for _, ir := range []string{"_bitwiseXor_Int", "_bitwiseAnd_Int", "_bitwiseOr_Int", "_bitwiseNot_Int", "_shiftLeft_Int", "_shiftRight_Int", "_shiftRightLogical_Int"} {
 		if !adapted[ir] {
 			t.Errorf("%s is not adapted", ir)
 		}

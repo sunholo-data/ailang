@@ -101,7 +101,7 @@ func placeUninterpretedDeclarations(declared map[string]bool) (front, afterTypes
 		decl := activeUninterpreted[s]
 		var missing []string
 		needsType := false
-		for _, ref := range sortRefPattern.FindAllString(strings.TrimPrefix(decl, "(declare-fun "+s), -1) {
+		for _, ref := range sortRefPattern.FindAllString(strings.ReplaceAll(strings.TrimPrefix(decl, "(declare-fun "+s), bv64Sort, ""), -1) {
 			if primitiveSorts[ref] {
 				continue
 			}

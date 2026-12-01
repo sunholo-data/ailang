@@ -33,6 +33,18 @@ func NewSMTContext() *SMTContext {
 // MapType maps an AILANG type to its SMT-LIB sort name.
 // Returns the SMT-LIB sort string and an error if the type is not encodable.
 func MapType(t types.Type) (string, error) {
+	mode := currentIntEncoding()
+	if mode == encodeBV64 && carriesInt(t, false) {
+		return "", errBV64ScalarOnly
+	}
+	sort, err := mapType(t)
+	if err != nil {
+		return "", err
+	}
+	return mode.scalarSort(sort)
+}
+
+func mapType(t types.Type) (string, error) {
 	if t == nil {
 		return "", fmt.Errorf("nil type")
 	}
@@ -46,7 +58,7 @@ func MapType(t types.Type) (string, error) {
 	case *types.TFunc2:
 		return "", fmt.Errorf("function types cannot be encoded in SMT-LIB")
 	case *types.TList:
-		elemSort, err := MapType(ty.Element)
+		elemSort, err := mapType(ty.Element)
 		if err != nil {
 			return "", fmt.Errorf("list element type: %w", err)
 		}
@@ -56,7 +68,7 @@ func MapType(t types.Type) (string, error) {
 	case *types.TTuple:
 		elems := make([]string, len(ty.Elements))
 		for i, el := range ty.Elements {
-			sort, err := MapType(el)
+			sort, err := mapType(el)
 			if err != nil {
 				return "", fmt.Errorf("tuple component %d: %w", i, err)
 			}
@@ -67,7 +79,7 @@ func MapType(t types.Type) (string, error) {
 		// TApp with a TCon constructor may be a parameterized ADT or list
 		if con, ok := ty.Constructor.(*types.TCon); ok {
 			if con.Name == "list" && len(ty.Args) == 1 {
-				elemSort, err := MapType(ty.Args[0])
+				elemSort, err := mapType(ty.Args[0])
 				if err != nil {
 					return "", fmt.Errorf("list element type: %w", err)
 				}
@@ -75,7 +87,7 @@ func MapType(t types.Type) (string, error) {
 			}
 			args := make([]string, len(ty.Args))
 			for i, arg := range ty.Args {
-				sort, err := MapType(arg)
+				sort, err := mapType(arg)
 				if err != nil {
 					return "", err
 				}

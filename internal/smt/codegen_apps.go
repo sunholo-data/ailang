@@ -12,12 +12,18 @@ import (
 func encodeApp(app *core.App) (string, error) {
 	// Check for builtin operator pattern: App(VarGlobal($builtin.XXX), args)
 	if vg, ok := app.Func.(*core.VarGlobal); ok && vg.Ref.Module == "$builtin" {
+		if isBitwiseBuiltin(vg.Ref.Name) {
+			return encodeBitwise(app, vg.Ref.Name, app.Args)
+		}
 		// Standard builtins (direct op mapping)
 		smtOp, isBuiltin := BuiltinToSMTOp[vg.Ref.Name]
 		if isBuiltin && intArithBuiltins[vg.Ref.Name] {
 			return encodeIntArith(smtOp, app.Args)
 		}
 		if isBuiltin {
+			if currentIntEncoding() == encodeBV64 && strings.HasSuffix(vg.Ref.Name, "_Int") {
+				smtOp = bv64IntBuiltinOp(smtOp)
+			}
 			return encodeBuiltinOp(smtOp, app.Args)
 		}
 		// String builtins with special encoding
@@ -78,11 +84,17 @@ func encodeApp(app *core.App) (string, error) {
 			allArgs = append(allArgs, innerApp.Args...)
 			allArgs = append(allArgs, app.Args...)
 
+			if isBitwiseBuiltin(vg.Ref.Name) {
+				return encodeBitwise(app, vg.Ref.Name, allArgs)
+			}
 			smtOp, isBuiltin := BuiltinToSMTOp[vg.Ref.Name]
 			if isBuiltin && intArithBuiltins[vg.Ref.Name] {
 				return encodeIntArith(smtOp, allArgs)
 			}
 			if isBuiltin {
+				if currentIntEncoding() == encodeBV64 && strings.HasSuffix(vg.Ref.Name, "_Int") {
+					smtOp = bv64IntBuiltinOp(smtOp)
+				}
 				return encodeBuiltinOp(smtOp, allArgs)
 			}
 			// String builtins with special encoding (curried)
@@ -171,6 +183,9 @@ func encodeApp(app *core.App) (string, error) {
 
 	// A call the encoder has no SMT form for is a capability boundary of the
 	// fragment (#757): reported as a skip, never as a verifier error.
+	if builtin, ok := app.Func.(*core.VarGlobal); ok && builtin.Ref.Module == "$builtin" {
+		return "", unsupportedBuiltinApplication{builtin.Ref.Name, app}
+	}
 	return "", fmt.Errorf("%w: unsupported application: %s", ErrUnsupportedConstruct, app.String())
 }
 
@@ -194,6 +209,9 @@ func encodeBuiltinOp(smtOp string, args []core.CoreExpr) (string, error) {
 		if err != nil {
 			return "", err
 		}
+		if smtOp == "bvsdiv" || smtOp == "bvsrem" {
+			return encodeBV64Division(smtOp, left, right)
+		}
 		return applyBinaryOp(smtOp, left, right), nil
 	}
 	return "", fmt.Errorf("builtin %q with unexpected arity %d", smtOp, len(args))
@@ -209,7 +227,11 @@ func encodeStringBuiltin(spec StringBuiltinSpec, args []core.CoreExpr) (string, 
 		if err != nil {
 			return "", err
 		}
-		return fmt.Sprintf("(%s %s)", spec.Op, arg), nil
+		result := fmt.Sprintf("(%s %s)", spec.Op, arg)
+		if spec.Op == "str.len" {
+			result = smtIntToAILANGInt(result)
+		}
+		return result, nil
 	}
 
 	// IntToStrMode: intToStr(n) → (ite (>= n 0) (str.from_int n) (str.++ "-" (str.from_int (- n))))
@@ -225,6 +247,7 @@ func encodeStringBuiltin(spec StringBuiltinSpec, args []core.CoreExpr) (string, 
 		if err != nil {
 			return "", err
 		}
+		n = ailangIntToSMTInt(n)
 		return fmt.Sprintf("(ite (>= %s 0) (%s %s) (str.++ \"-\" (%s (- %s))))",
 			n, spec.Op, n, spec.Op, n), nil
 	}
@@ -246,7 +269,7 @@ func encodeStringBuiltin(spec StringBuiltinSpec, args []core.CoreExpr) (string, 
 		if err != nil {
 			return "", err
 		}
-		return fmt.Sprintf("(%s %s %s (- %s %s))", spec.Op, s, start, end, start), nil
+		return fmt.Sprintf("(%s %s %s (- %s %s))", spec.Op, s, ailangIntToSMTInt(start), ailangIntToSMTInt(end), ailangIntToSMTInt(start)), nil
 	}
 
 	if len(args) < 2 {
@@ -267,7 +290,7 @@ func encodeStringBuiltin(spec StringBuiltinSpec, args []core.CoreExpr) (string, 
 	}
 
 	if spec.AppendZero {
-		return fmt.Sprintf("(%s %s %s 0)", spec.Op, left, right), nil
+		return smtIntToAILANGInt(fmt.Sprintf("(%s %s %s 0)", spec.Op, left, right)), nil
 	}
 
 	return fmt.Sprintf("(%s %s %s)", spec.Op, left, right), nil
@@ -386,7 +409,7 @@ func encodeListBuiltin(spec ListBuiltinSpec, args []core.CoreExpr) (string, erro
 		if err != nil {
 			return "", err
 		}
-		return fmt.Sprintf("(%s %s %s %s)", spec.Op, a, b, c), nil
+		return fmt.Sprintf("(%s %s %s %s)", spec.Op, a, ailangIntToSMTInt(b), ailangIntToSMTInt(c)), nil
 	}
 
 	if spec.TailMode {
@@ -413,7 +436,11 @@ func encodeListBuiltin(spec ListBuiltinSpec, args []core.CoreExpr) (string, erro
 			// _list_head: (seq.nth xs 0)
 			return fmt.Sprintf("(%s %s 0)", spec.Op, arg), nil
 		}
-		return fmt.Sprintf("(%s %s)", spec.Op, arg), nil
+		result := fmt.Sprintf("(%s %s)", spec.Op, arg)
+		if spec.Op == "seq.len" {
+			result = smtIntToAILANGInt(result)
+		}
+		return result, nil
 	}
 
 	// Binary: concat_List(xs, ys) → (seq.++ xs ys), _list_nth(xs, i) → (seq.nth xs i)
@@ -438,6 +465,9 @@ func encodeListBuiltin(spec ListBuiltinSpec, args []core.CoreExpr) (string, erro
 		return "", err
 	}
 
+	if spec.Op == "seq.nth" {
+		right = ailangIntToSMTInt(right)
+	}
 	return fmt.Sprintf("(%s %s %s)", spec.Op, left, right), nil
 }
 
@@ -452,9 +482,12 @@ func encodeNumericBuiltin(spec NumericBuiltinSpec, args []core.CoreExpr) (string
 		return "", err
 	}
 	if spec.Op == smtTruncToInt {
+		if currentIntEncoding() == encodeBV64 {
+			return "", bv64ModeUnsupported("floatToInt")
+		}
 		return fmt.Sprintf("(ite (>= %[1]s 0.0) (to_int %[1]s) (- (to_int (- %[1]s))))", arg), nil
 	}
-	return fmt.Sprintf("(%s %s)", spec.Op, arg), nil
+	return fmt.Sprintf("(%s %s)", spec.Op, ailangIntToSMTInt(arg)), nil
 }
 
 // encodeListDefaultedAccess encodes std/list's defaulted element accessors with
@@ -489,14 +522,14 @@ func encodeListDefaultedAccess(name string, args []core.CoreExpr) (string, bool,
 	}
 	switch name {
 	case "_list_take":
-		return fmt.Sprintf("(seq.extract %[2]s 0 %[1]s)", enc[0], enc[1]), true, nil
+		return fmt.Sprintf("(seq.extract %[2]s 0 %[1]s)", ailangIntToSMTInt(enc[0]), enc[1]), true, nil
 	case "_list_drop":
-		return fmt.Sprintf("(ite (<= %[1]s 0) %[2]s (seq.extract %[2]s %[1]s (- (seq.len %[2]s) %[1]s)))", enc[0], enc[1]), true, nil
+		return fmt.Sprintf("(ite (<= %[1]s 0) %[2]s (seq.extract %[2]s %[1]s (- (seq.len %[2]s) %[1]s)))", ailangIntToSMTInt(enc[0]), enc[1]), true, nil
 	}
 	xs := enc[0]
 	switch name {
 	case listNthOr:
-		i, d := enc[1], enc[2]
+		i, d := ailangIntToSMTInt(enc[1]), enc[2]
 		return fmt.Sprintf("(ite (and (>= %[2]s 0) (< %[2]s (seq.len %[1]s))) (seq.nth %[1]s %[2]s) %[3]s)", xs, i, d), true, nil
 	case listHeadOr:
 		return fmt.Sprintf("(ite (= (seq.len %[1]s) 0) %[2]s (seq.nth %[1]s 0))", xs, enc[1]), true, nil

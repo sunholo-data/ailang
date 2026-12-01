@@ -105,7 +105,7 @@ func datatypeUndeclaredSort(body string, own map[string]bool, declared map[strin
 }
 
 func validateSortApplication(s string, declared map[string]bool) string {
-	for _, symbol := range sortSymbols(s) {
+	for _, symbol := range sortSymbols(strings.ReplaceAll(s, bv64Sort, "")) {
 		if !primitiveSorts[symbol] && !declared[symbol] {
 			return symbol
 		}

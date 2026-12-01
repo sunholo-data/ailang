@@ -78,6 +78,12 @@ func dictSort(da *core.DictApp) string {
 func divModOp(isMod bool, sort string) (string, error) {
 	switch sort {
 	case sortInt:
+		if currentIntEncoding() == encodeBV64 {
+			if isMod {
+				return "bvsrem", nil
+			}
+			return "bvsdiv", nil
+		}
 		if isMod {
 			return smtIntModTrunc, nil
 		}
@@ -102,7 +108,12 @@ func divModOp(isMod bool, sort string) (string, error) {
 // is lexicographic str.< / str.<=; `>`/`>=` flip their operands.
 func orderOp(op, sort string) (smtOp string, flip bool, err error) {
 	switch sort {
-	case sortInt, sortFloat:
+	case sortInt:
+		if currentIntEncoding() == encodeBV64 {
+			return bv64Ordering[op], false, nil
+		}
+		return op, false, nil
+	case sortFloat:
 		return op, false, nil
 	case sortString:
 		switch op {

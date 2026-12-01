@@ -7,6 +7,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/bytecode"
 	"github.com/sunholo-data/ailang/internal/core"
 	"github.com/sunholo-data/ailang/internal/effects"
+	ailerrors "github.com/sunholo-data/ailang/internal/errors"
 )
 
 // DefaultMaxStack is the default live-frame limit, matching the evaluator's
@@ -188,6 +189,41 @@ func (vm *VM) run(frame *Frame) (bytecode.Value, error) {
 			default:
 				return bytecode.Value{}, vm.errAt(frame, fmt.Sprintf("NEG on %s", v.Tag), inst)
 			}
+			frame.IP++
+
+		// --- Bitwise -----------------------------------------------------
+
+		case bytecode.OpBand, bytecode.OpBxor, bytecode.OpBor:
+			lhs, rhs := &frame.Regs[inst.B()], &frame.Regs[inst.C()]
+			if lhs.Tag != bytecode.TagInt || rhs.Tag != bytecode.TagInt {
+				return bytecode.Value{}, vm.bitwiseOperandError(frame, inst, lhs.Tag, rhs.Tag)
+			}
+			n := lhs.Int & rhs.Int
+			if op == bytecode.OpBxor {
+				n = lhs.Int ^ rhs.Int
+			} else if op == bytecode.OpBor {
+				n = lhs.Int | rhs.Int
+			}
+			frame.Regs[inst.A()] = bytecode.NewInt(n)
+			frame.IP++
+
+		case bytecode.OpBnot:
+			src := &frame.Regs[inst.B()]
+			if src.Tag != bytecode.TagInt {
+				return bytecode.Value{}, vm.errAt(frame, fmt.Sprintf("BNOT on %s", src.Tag), inst)
+			}
+			frame.Regs[inst.A()] = bytecode.NewInt(^src.Int)
+			frame.IP++
+
+		case bytecode.OpShl, bytecode.OpShr, bytecode.OpUshr:
+			value, count := &frame.Regs[inst.B()], &frame.Regs[inst.C()]
+			if value.Tag != bytecode.TagInt || count.Tag != bytecode.TagInt {
+				return bytecode.Value{}, vm.bitwiseOperandError(frame, inst, value.Tag, count.Tag)
+			}
+			if err := ailerrors.CheckShiftAmount(count.Int); err != nil {
+				return bytecode.Value{}, vm.errWrap(frame, "", err, inst)
+			}
+			frame.Regs[inst.A()] = bytecode.NewInt(shiftBits(op, value.Int, uint64(count.Int)))
 			frame.IP++
 
 		// --- Comparison --------------------------------------------------

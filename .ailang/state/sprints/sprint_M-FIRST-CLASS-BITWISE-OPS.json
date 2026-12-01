@@ -1,6 +1,6 @@
 {
   "sprint_id": "M-FIRST-CLASS-BITWISE-OPS",
-  "status": "not_started",
+  "status": "completed",
   "created": "2026-11-30",
   "design_doc": "design_docs/planned/v1_1_0/m-first-class-bitwise-ops.md",
   "sprint_plan": "design_docs/planned/v1_1_0/sprint-plan-m-first-class-bitwise-ops.md",
@@ -70,7 +70,9 @@
   "velocity": {
     "target_loc_per_day": 217,
     "estimated_total_loc": 1085,
-    "estimated_days": 5
+    "estimated_days": 5,
+    "actual_total_loc": 2099,
+    "actual_days": 0.139
   },
   "features": [
     {
@@ -81,10 +83,10 @@
       "acceptance_criteria": [
         "Bank baseline timings, the opcost ratio and both top-30 profiles with source SHA, binary version, host and repeat settings."
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-11-30T18:27:27Z",
+      "completed": "2026-11-30T18:38:13Z",
+      "notes": "Pinned binary and paired 5M-loop, chess perft and search wall timings banked with host/build metadata. Top-30 CPU profiles captured for perft(4) and search(4); adaptBuiltin cumulative share was 32.84% and 28.60%."
     },
     {
       "id": "P0_VERIFY",
@@ -94,10 +96,10 @@
       "acceptance_criteria": [
         "TST-BITOP-08 and TST-BITOP-13 baseline inputs are recorded, with a reproducible unique-goal count for opaque or contract-only bitwise callees."
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-11-30T18:27:27Z",
+      "completed": "2026-11-30T18:27:27Z",
+      "notes": "Pinned 17ff1d521, Z3 4.8.12. 55 files, 155 contracted results, 145 decided goals. No decided goals fell back on a bitwise helper; opaque and contract-only counts each zero. The diagnostic's separate positive control emitted c \u2192 bit (opaque, shiftLeft_Int). No collection failures. The Int64 chess and Int callee-control results are banked."
     },
     {
       "id": "P1_LOWER",
@@ -111,10 +113,10 @@
         "TST-BITOP-01 and TST-BITOP-03 inspect compiler output for opcode routing from syntax and explicit builtin references.",
         "If W5 is open, disassembly shows MOD for integer % and evaluator/VM results and modulo-by-zero error metadata agree."
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-11-30T18:27:27Z",
+      "completed": "2026-11-30T18:34:39Z",
+      "notes": "TST-BITOP-01/03 and W5 passed. Appended stable opcode IDs and preserved generic float modulo. Implemented in 9d5a2dc3."
     },
     {
       "id": "P1_RUNTIME",
@@ -127,10 +129,10 @@
         "TST-BITOP-02 matches results or the RT_SHIFT message, reason and amount across evaluator and strict VM for all seven operators, MIN/MAX/-1 and counts 0/1/63/64/65/-1.",
         "TST-BITOP-04 disassembles std/math.bitwiseOr to one BOR and passes its doc-tests; make freeze-stdlib reports no interface drift."
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-11-30T18:34:39Z",
+      "completed": "2026-11-30T18:34:39Z",
+      "notes": "TST-BITOP-02/04 passed, including a 20-run VM/builtin test repetition. BOR disassembly, all nine OR/shift cases, exact 49-interface freeze and zero golden diff verified. Broader focused package checks are tracked at integration."
     },
     {
       "id": "P1_PARITY",
@@ -144,10 +146,10 @@
         "TST-BITOP-11 preserves integer_literals and SplitMix64 seed 0/42 outputs on both engines.",
         "Strict-VM bitwise/arithmetic opcost ratio is \u2264 1.5\u00d7, with both H1 alternatives recorded and no new parity-diff failures."
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-11-30T18:43:58Z",
+      "completed": "2026-11-30T18:49:12Z",
+      "notes": "TST-BITOP-09/11 passed in both engines. Opcode ratio 1.04\u00d7. H1 measured 1.277 s for opcodes versus 1.759 s for native BuiltinTable. The pinned-vs-head VM parity diff preserved all 488 outcomes with two workers."
     },
     {
       "id": "P2_TRIGGER",
@@ -161,10 +163,10 @@
         "TST-BITOP-13 keeps the control caller Int-encoded with the same verdict and reasons as Phase 0.",
         "TST-BITOP-17 covers the typed contract-encoder trigger with an arithmetic body, plus requires/ensures and unrelated unsupported-application routing checks."
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-11-30T18:27:27Z",
+      "completed": "2026-11-30T18:39:31Z",
+      "notes": "TST-BITOP-13/17 passed. The two typed retry gates isolate scalar bitwise modes and preserve the Int opaque control."
     },
     {
       "id": "P2_TERMS",
@@ -178,10 +180,10 @@
         "TST-BITOP-12 returns a scalar-only unsupported_encoding skip; TST-BITOP-14 proves the masked inc caller with a BV64-sorted helper.",
         "TST-BITOP-15 checks positive-divisor proof and zero-divisor verdict parity, with MIN/-1, MIN%-1 and counts \u2265 64 covered as V19/V20 controls."
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-11-30T18:39:31Z",
+      "completed": "2026-11-30T18:39:31Z",
+      "notes": "TST-BITOP-05/06/12/14/15 passed. Nonzero signed BV division and remainder preserve Go semantics. Zero uses an uninterpreted result and witness replay to retain the required unguarded verdict class."
     },
     {
       "id": "P2_OBLIGATIONS",
@@ -195,10 +197,10 @@
         "TST-BITOP-16 reports an int_overflow caveat by default and int64 violation at b = MIN; TST-BITOP-06 still verifies under b > 0.",
         "TST-BITOP-17 verifies the contract-only bitwise goal as BitVec64; TST-BITOP-08 and TST-BITOP-13 preserve verdicts and Int sort for unaffected goals."
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-11-30T18:39:31Z",
+      "completed": "2026-11-30T18:39:31Z",
+      "notes": "TST-BITOP-07/08/13/16/17 passed. The paired final corpus preserved all 147 decided goals and all other unaffected results. Popcount is BV64 bounded inconclusive. Predicate shifts honor clause order and short-circuiting through inline helpers and specialized lambdas. The old Z3 version skips only the optional native-overflow comparison in the focused suite."
     },
     {
       "id": "P3_CHESS",
@@ -213,10 +215,10 @@
         "TST-BITOP-09 passes on the integrated build; TST-BITOP-08 retains Int verdicts for coordToSq, fileOf and rankOf.",
         "Interleaved base-vs-head A/B on the same host (\u2265 5 repeats each): start-position strict-VM perft(4) median speedup \u2265 1.4\u00d7 over `bin/ailang-base` (the design's 1.41 s \u2192 1.0 s target, expressed host-independently), and `adaptBuiltin` is absent from the head's chess profile top 30. Bank both binaries' numbers in the perf snapshot."
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-11-30T18:43:58Z",
+      "completed": "2026-11-30T18:43:58Z",
+      "notes": "TST-BITOP-08/09/10 passed. Verified bit and knightMask in BV64; popcount bounded result banked. Counts 197281 and 43238. Start perft(4) 5.303\u21923.257s, 1.63\u00d7, no adaptBuiltin in head top 30."
     },
     {
       "id": "P3_DOCS",
@@ -229,10 +231,12 @@
         "Both limitations pages and the probe agree with TST-BITOP-12, TST-BITOP-13 and TST-BITOP-17.",
         "Focused integration gates pass and the report links executable checks for all TST-BITOP-01 through TST-BITOP-17."
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-11-30T19:20:29Z",
+      "completed": "2026-11-30T19:20:29Z",
+      "notes": "Both limitations pages, scalar-only probe, v0.16.21 prompt/mirror and changelog verified. All 17 executable test IDs mapped. Focused lint and VM/supporting package tests passed. Broad executor resource, configuration and solver failures are recorded in the implementation report."
     }
-  ]
+  ],
+  "last_session": "2026-11-30T19:20:29Z",
+  "last_checkpoint": "P3_DOCS"
 }

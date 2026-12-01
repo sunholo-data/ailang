@@ -21,15 +21,16 @@ import (
 
 // VerifyResult holds the result of verifying a single function.
 type VerifyResult struct {
-	ReasonCode   verification.ReasonCode `json:"reason_code,omitempty"`
-	Function     string                  `json:"function"`
-	Status       string                  `json:"status"` // verified, counterexample, inconclusive, skipped, error, unknown, uncontracted
-	Reason       string                  `json:"reason,omitempty"`
-	Model        []ModelBinding          `json:"model,omitempty"`
-	Rejections   []SMTRejectionReason    `json:"rejections,omitempty"`
-	Duration     time.Duration           `json:"duration,omitempty"`
-	SMTLib       string                  `json:"smtlib,omitempty"`
-	BoundedDepth int                     `json:"bounded_depth,omitempty"`
+	NumericModel *verification.NumericModel `json:"numeric_model,omitempty"`
+	ReasonCode   verification.ReasonCode    `json:"reason_code,omitempty"`
+	Function     string                     `json:"function"`
+	Status       string                     `json:"status"` // verified, counterexample, inconclusive, skipped, error, unknown, uncontracted
+	Reason       string                     `json:"reason,omitempty"`
+	Model        []ModelBinding             `json:"model,omitempty"`
+	Rejections   []SMTRejectionReason       `json:"rejections,omitempty"`
+	Duration     time.Duration              `json:"duration,omitempty"`
+	SMTLib       string                     `json:"smtlib,omitempty"`
+	BoundedDepth int                        `json:"bounded_depth,omitempty"`
 	// WitnessReplayed marks a counterexample confirmed by running the function
 	// on the solver's inputs (its bounded model alone was inconclusive).
 	WitnessReplayed bool `json:"witness_replayed,omitempty"`
@@ -387,6 +388,28 @@ func Verify(coreProg *core.Program, surfaceAST *ast.File, modules map[string]Ver
 		}
 		params, innerBody, encResult, effectiveDepth := ef.params, ef.innerBody, ef.enc, ef.depth
 
+		// The obligation is bounded-unrolled when the function recurses and
+		// unrolling is on: its self-calls bottom out in an uninterpreted stub.
+		boundedDepth := 0
+		if effectiveDepth > 0 && IsRecursiveFunc(innerBody, funcName) {
+			boundedDepth = effectiveDepth
+		}
+		if encResult.HOFBoundedDepth > boundedDepth {
+			boundedDepth = encResult.HOFBoundedDepth // map/filter/foldl specialisations are bounded unrollings too
+		}
+		model := encResult.goalNumericModel(*report.NumericModel)
+		if len(encResult.contractShiftObligations) > 0 {
+			checks := *encResult
+			checks.Obligations = encResult.contractShiftObligations
+			initial := VerifyResult{Function: funcName, Status: "verified"}
+			vr := checkCallObligations(initial, funcName, &checks, solverCfg, boundedDepth, opts)
+			if vr.Status != "verified" {
+				vr.NumericModel = &model
+				report.tally(vr)
+				continue
+			}
+		}
+
 		// Solve with Z3
 		solveResult, err := Solve(encResult.SMTLib, solverCfg)
 		if err != nil {
@@ -400,15 +423,6 @@ func Verify(coreProg *core.Program, surfaceAST *ast.File, modules map[string]Ver
 			continue
 		}
 
-		// The obligation is bounded-unrolled when the function recurses and
-		// unrolling is on: its self-calls bottom out in an uninterpreted stub.
-		boundedDepth := 0
-		if effectiveDepth > 0 && IsRecursiveFunc(innerBody, funcName) {
-			boundedDepth = effectiveDepth
-		}
-		if encResult.HOFBoundedDepth > boundedDepth {
-			boundedDepth = encResult.HOFBoundedDepth // map/filter/foldl specialisations are bounded unrollings too
-		}
 		vr := solverVerifyResult(funcName, solveResult, boundedDepth, opts.Verbose)
 		if vr.ReasonCode == verification.BoundedInconclusive && !IsRecursiveFunc(innerBody, funcName) {
 			// The bound is in a recursive helper or a map/filter/foldl it calls,
@@ -418,7 +432,8 @@ func Verify(coreProg *core.Program, surfaceAST *ast.File, modules map[string]Ver
 		if vr.Status == "counterexample" && len(encResult.Uninterpreted) > 0 {
 			vr = uninterpretedInconclusive(vr, funcName, encResult.Uninterpreted, solveResult, opts.Verbose)
 		}
-		if vr.Status == "unknown" && len(encResult.Uninterpreted) > 0 {
+		if vr.Status == "unknown" && len(encResult.Uninterpreted) > 0 &&
+			!encResult.isBV64Timeout(vr) {
 			vr = uninterpretedUndecided(vr, encResult.Uninterpreted)
 		}
 		if vr.Status == "verified" && len(encResult.Obligations) > 0 {
@@ -427,13 +442,14 @@ func Verify(coreProg *core.Program, surfaceAST *ast.File, modules map[string]Ver
 		vr = boundedObligationsCaveat(vr, encResult.UncheckedObligations)
 		vr = opaqueHelpersCaveat(vr, encResult.OpaqueHelpers)
 		vr = floatCaveat(vr, encResult.SMTLib)
-		if vr.Status == "unknown" {
+		if vr.Status == "unknown" && !encResult.isBV64Timeout(vr) {
 			vr = unrolledUndecided(vr, encResult.UnrolledCallees, encResult.HOFBoundedDepth > 0)
 		}
 		vr = tryInductiveProof(vr, inductionMode(opts), funcName, params, innerBody, ef.returnSort, meta, ef.adts, ef.encOpts, solverCfg, opts)
 		if vr.Status == "inconclusive" && opts.Replay != nil {
-			vr = replayInconclusive(vr, funcName, params, runtimeWitnessModel(encResult.SMTLib, params, solveResult.Model, solverCfg), encResult.SMTLib, opts.Replay)
+			vr = replayInconclusive(vr, funcName, params, runtimeWitnessModel(encResult, params, solveResult.Model, solverCfg), encResult.SMTLib, opts.Replay)
 		}
+		vr.NumericModel = &model
 		vr.Model = formatModelBindings(vr.Model, encResult.SMTLib)
 		if opts.Verbose {
 			vr.SMTLib = encResult.SMTLib
@@ -465,6 +481,16 @@ func Verify(coreProg *core.Program, surfaceAST *ast.File, modules map[string]Ver
 			Reason:     "no contract annotations (not a verification candidate)",
 			ReasonCode: verification.Uncontracted,
 		}))
+	}
+
+	var intSort string
+	for _, result := range report.Results {
+		if result.NumericModel != nil {
+			intSort = verification.MergeIntSort(intSort, result.NumericModel.IntSort)
+		}
+	}
+	if intSort != "" {
+		report.NumericModel.IntSort = intSort
 	}
 
 	annotateRequiresCallees(report, coreProg, importedPrograms)

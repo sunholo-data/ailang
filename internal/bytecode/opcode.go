@@ -96,8 +96,6 @@ const (
 	OpBuiltinTrap // R[A] = evaluator.CallBuiltin(Bx, R[A+1..A+C])          (Phase 2C/2E)
 	OpEffectTrap  // yield to evaluator for effect Bx, arg in R[A]          (Phase 2E)
 
-	// Sentinel — keep last. Used by tests and disassemblers to bound the
-	// opcode space. Not a real instruction.
 	OpEffectCall // R[A] = host effect builtin B(R[A+1..A+C]) (ABC)
 
 	// OpMatchFail raises RT002: no arm of a match matched R[A] (the
@@ -105,6 +103,16 @@ const (
 	// match's "file:line:col" ("" = unknown). Never falls through.
 	OpMatchFail // RT002 no-match trap on R[A], position constant Bx      (ABx)
 
+	// Integer bitwise operations. Append new opcodes to keep existing IDs.
+	OpBand // R[A] = R[B] & R[C] (ABC)
+	OpBxor // R[A] = R[B] ^ R[C] (ABC)
+	OpBor  // R[A] = R[B] | R[C] (ABC)
+	OpBnot // R[A] = complement of R[B] (AB)
+	OpShl  // R[A] = R[B] << R[C] (ABC)
+	OpShr  // R[A] = R[B] >> R[C], sign-filling (ABC)
+	OpUshr // R[A] = R[B] >> R[C], zero-filling (ABC)
+
+	// Sentinel — bound the opcode space for tests and disassemblers.
 	opCount
 )
 
@@ -132,6 +140,20 @@ func (op OpCode) String() string {
 		return "MOD"
 	case OpNeg:
 		return "NEG"
+	case OpBand:
+		return "BAND"
+	case OpBxor:
+		return "BXOR"
+	case OpBor:
+		return "BOR"
+	case OpBnot:
+		return "BNOT"
+	case OpShl:
+		return "SHL"
+	case OpShr:
+		return "SHR"
+	case OpUshr:
+		return "USHR"
 	case OpEq:
 		return "EQ"
 	case OpLt:
@@ -255,7 +277,7 @@ func (i Instruction) String() string {
 		return fmt.Sprintf("%s r%d, %+d", op, i.A(), i.SBx())
 	case OpLoadNil, OpReturn:
 		return fmt.Sprintf("%s r%d", op, i.A())
-	case OpMove, OpNeg, OpNot, OpGetTag, OpTailCall:
+	case OpMove, OpNeg, OpNot, OpBnot, OpGetTag, OpTailCall:
 		return fmt.Sprintf("%s r%d, r%d", op, i.A(), i.B())
 	default:
 		return fmt.Sprintf("%s r%d, r%d, r%d", op, i.A(), i.B(), i.C())

@@ -1,0 +1,126 @@
+module internal/smt/testdata/bitwise/bv64
+
+import std/list (any)
+import std/math (bitwiseOr, shiftRightLogical)
+export func signBit(sq: int) -> int ! {}
+requires { sq >= 0 && sq < 64 }
+ensures { result > 0 }
+= 1 << sq
+
+export func clearLowest(b: int) -> int ! {}
+requires { b > 0 }
+ensures { (result & b) == result && result != b }
+= b & (b - 1)
+
+export func shift(x: int, n: int) -> int ! {}
+ensures { result == x << n }
+= x << n
+
+type Box = { n: int }
+export func fromBox(b: Box) -> int ! {}
+ensures { result >= 0 }
+= b.n & 255
+
+func bit(sq: int) -> int ! {} = 1 << sq
+
+export func caller(sq: int) -> int ! {}
+requires { sq >= 0 && sq < 64 }
+ensures { result == bit(sq) }
+= bit(sq)
+
+func inc(x: int) -> int ! {} = x + 1
+
+export func maskedInc(x: int) -> int ! {}
+ensures { result >= 0 && result <= 255 }
+= inc(x) & 255
+
+export func divide(a: int, b: int) -> int ! {}
+requires { b > 0 }
+ensures { result <= 255 }
+= (a & 255) / b
+
+export func divideUnguarded(a: int, b: int) -> int ! {}
+ensures { result <= 255 }
+= (a & 255) / b
+
+export func divideInt(a: int, b: int) -> int ! {}
+ensures { result <= 255 }
+= a / b
+
+export func machineEdge(a: int, d: int) -> bool ! {}
+requires { a == 0x8000000000000000 && d == -1 }
+ensures { result }
+= (a ^ 0) / d == a && (a % d) == 0 &&
+  a >> 64 == -1 && 1 << 65 == 0 && shiftRightLogical(a, 64) == 0 &&
+  bitwiseOr(a, 1) == (a ^ 1) && (~a & a) == 0
+
+export func clearLowestWeak(b: int) -> int ! {}
+requires { b != 0 }
+ensures { (result & b) == result && result != b }
+= b & (b - 1)
+
+export func twice(x: int) -> int ! {}
+requires { x >= 0 && x < 1000 }
+ensures { (result & 1) == 0 }
+= x * 2
+
+export func requiresBitwise(x: int) -> int ! {}
+requires { (x & 1) == 0 }
+ensures { result % 2 == 0 }
+= x
+
+export func unrelated(x: int) -> int ! {}
+ensures { show({ n: x }) == "expected" }
+= x
+
+-- Still a runtime trap even when the clause cannot evaluate to true in SMT.
+export func shiftInFalseRequires(n: int) -> int ! {}
+requires { (1 << n) == 3 }
+ensures { result == n }
+= n
+
+-- No later requires can hide a trap in the first predicate.
+export func shiftBeforeGuard(n: int) -> int ! {}
+requires { (1 << n) == 0, n >= 0 }
+ensures { result == n }
+= n
+
+export func shiftAfterGuard(n: int) -> int ! {}
+requires { n >= 0, (1 << n) == 0 }
+ensures { result == n }
+= n
+
+export func shiftInEnsures(n: int) -> int ! {}
+ensures { result == 1 << n }
+= 0
+
+export func shiftShortCircuit(n: int) -> int ! {}
+ensures { n < 0 || (1 << n) != 3 }
+= n
+
+-- The second ensures only runs if the first is true. This goal still has
+-- an ordinary postcondition counterexample at negative n.
+export func shiftAfterPriorEnsures(n: int) -> int ! {}
+ensures { n >= 0, (1 << n) != 3 }
+= n
+
+func shiftHelper(n: int) -> int ! {} = 1 << n
+
+export func shiftInPredicateHelper(n: int) -> int ! {}
+requires { n == -1 }
+ensures { (n & 0) == 0 && result == shiftHelper(n) }
+= 0
+
+export func shiftHelperShortCircuit(n: int) -> int ! {}
+ensures { n < 0 || shiftHelper(n) == (1 << n) }
+= n
+
+export func shiftInPredicateLambda(n: int) -> bool ! {}
+requires { n == -1 }
+ensures { any(\flag. flag && (1 << n) == 0, [true]) }
+= true
+
+export func shiftLambdaShortCircuit(n: int) -> bool ! {}
+requires { n == -1 }
+ensures { n < 0 || any(\flag. flag && (1 << n) == 0, [true]) }
+= true

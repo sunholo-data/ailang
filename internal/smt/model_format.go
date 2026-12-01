@@ -121,6 +121,9 @@ func formatModelTerm(term, sort *SExpr, dtors map[string]ctorInfo) (string, bool
 		return "", false
 	}
 	switch {
+	case bv64ModelSort(sort):
+		value, err := modelBV64(term)
+		return strconv.FormatInt(value, 10), err == nil
 	case !sort.IsList && sort.Atom == "Int":
 		return formatModelInt(term)
 	case !sort.IsList && sort.Atom == "Real":

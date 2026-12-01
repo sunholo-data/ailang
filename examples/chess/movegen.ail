@@ -43,8 +43,13 @@ func step(mask: int, direction: int) -> int ! {} = match direction {
 func kingMask(mask: int, direction: int) -> int ! {} =
   if direction == 8 then 0 else step(mask, direction) ^ kingMask(mask, direction + 1)
 
-func knightMask(mask: int) -> int ! {} =
+func knightMask(mask: int) -> int ! {}
+ensures { (mask & 0xfefefefefefefefe) != 0 || (result & 0x8080808080808080) == 0 }
+  tests [
+    (1, 132096)
+  ] {
   step(step(mask, 1), 0) ^ step(step(mask, 1), 2) ^ step(step(mask, 3), 2) ^ step(step(mask, 3), 4) ^ step(step(mask, 5), 4) ^ step(step(mask, 5), 6) ^ step(step(mask, 7), 6) ^ step(step(mask, 7), 0)
+}
 
 func kingMasks(sq: int) -> [int] ! {} = if sq == 64 then [] else kingMask(bit(sq), 0) :: kingMasks(sq + 1)
 

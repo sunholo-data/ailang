@@ -1,0 +1,8 @@
+module benchmark/solution
+
+func bit(sq: int) -> int ! {} = 1 << sq
+
+export func c(sq: int) -> int ! {}
+  requires { sq >= 0, sq < 64 }
+  ensures { result == bit(sq) }
+= bit(sq)

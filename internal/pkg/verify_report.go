@@ -14,13 +14,14 @@ import (
 // no contract was ever counted (0/373 published versions, measured 2026-09-17).
 type PackageVerifyReport struct {
 	verification.Evidence
-	ReasonCounts   map[verification.ReasonCode]int `json:"reason_counts"`
-	Schema         string                          `json:"schema"`
-	Package        string                          `json:"package"`
-	Version        string                          `json:"version"`
-	Verified       int                             `json:"verified"`
-	Total          int                             `json:"total"`
-	Counterexample int                             `json:"counterexample"`
+	observedIntSort string
+	ReasonCounts    map[verification.ReasonCode]int `json:"reason_counts"`
+	Schema          string                          `json:"schema"`
+	Package         string                          `json:"package"`
+	Version         string                          `json:"version"`
+	Verified        int                             `json:"verified"`
+	Total           int                             `json:"total"`
+	Counterexample  int                             `json:"counterexample"`
 	// Inconclusive: bounded-unrolling sats — attempted, undecided; not refuted.
 	Inconclusive int                  `json:"inconclusive"`
 	Skipped      int                  `json:"skipped"`
@@ -49,13 +50,14 @@ type ModuleVerifyReport struct {
 
 // FunctionVerifyItem is the per-function status the verifier reports.
 type FunctionVerifyItem struct {
-	ReasonCode   verification.ReasonCode  `json:"reason_code,omitempty"`
-	BoundedDepth int                      `json:"bounded_depth,omitempty"`
-	Induction    string                   `json:"induction,omitempty"` // "structural on xs": proved for every input
-	Rejections   []verification.Rejection `json:"rejections,omitempty"`
-	Function     string                   `json:"function"`
-	Status       string                   `json:"status"`
-	Reason       string                   `json:"reason,omitempty"`
+	NumericModel *verification.NumericModel `json:"numeric_model,omitempty"`
+	ReasonCode   verification.ReasonCode    `json:"reason_code,omitempty"`
+	BoundedDepth int                        `json:"bounded_depth,omitempty"`
+	Induction    string                     `json:"induction,omitempty"` // "structural on xs": proved for every input
+	Rejections   []verification.Rejection   `json:"rejections,omitempty"`
+	Function     string                     `json:"function"`
+	Status       string                     `json:"status"`
+	Reason       string                     `json:"reason,omitempty"`
 }
 
 // PackageVerifySchema is the schema tag on PackageVerifyReport.
@@ -78,6 +80,16 @@ func DecodePackageVerifyReport(data []byte) (*PackageVerifyReport, error) {
 // Add folds one module's counts into the package totals.
 func (r *PackageVerifyReport) Add(m ModuleVerifyReport) {
 	r.Modules = append(r.Modules, m)
+	if r.NumericModel != nil {
+		for _, result := range m.Results {
+			if result.NumericModel != nil {
+				r.observedIntSort = verification.MergeIntSort(r.observedIntSort, result.NumericModel.IntSort)
+			}
+		}
+		if r.observedIntSort != "" {
+			r.NumericModel.IntSort = r.observedIntSort
+		}
+	}
 	if m.ReasonCounts != nil {
 		if r.ReasonCounts == nil {
 			r.ReasonCounts = make(map[verification.ReasonCode]int)

@@ -91,5 +91,6 @@ func resultSortFor(params []FunctionParam, body core.CoreExpr, ctx *SMTContext, 
 	if returnSort != "" {
 		return returnSort
 	}
-	return inferResultSort(params, body, ctx, adtTypes)
+	sort, _ := currentIntEncoding().scalarSort(inferResultSort(params, body, ctx, adtTypes))
+	return sort
 }

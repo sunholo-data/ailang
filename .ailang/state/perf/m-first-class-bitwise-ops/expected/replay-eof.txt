@@ -1,0 +1,3 @@
+ok
+bestmove - score 0 pv
+0

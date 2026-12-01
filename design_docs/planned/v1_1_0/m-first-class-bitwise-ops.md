@@ -353,3 +353,71 @@ This touches `internal/gen/lower`, `internal/bytecode`, `internal/vm` and `inter
 - **BV64 for `int` inside ADTs, records and lists.** This needs BV-sorted datatype declarations; size it from Phase 2's skip count.
 - **Differential search checks for the chess engine.** Fast search must equal plain minimax on a position corpus at depth ≤ 3, for every value-preserving change (move ordering, iterative deepening, a transposition table). Determinism makes this exact. It is the "verification" that prunes wrong search optimisations, and belongs in the chess search amendment.
 - **Bitwise opcodes in a future WASM VM build**, if the browser build ever links the VM.
+
+## Implementation Report
+
+The implementation branch uses the approved source pin, `17ff1d521`. The VM lowers saturated, resolved integer builtin calls to seven new opcodes with existing bytecode IDs preserved. W5 was open, so integer modulo now also lowers to `MOD`. Generic modulo retains float remainder semantics. The VM and evaluator share the typed `RT_SHIFT` error and its full-width amount.
+
+The verifier selects BV64 only when an existing body or contract encoding blocker identifies one of the seven operations. Arithmetic-only callers of a bitwise helper retain their Int encoding. Callees inside a BV64 goal use the same scalar integer sort as their caller. The verifier reports negative shift obligations and preserves the selected overflow policy. Division and remainder use signed BV operators for nonzero divisors. To preserve the unguarded verdict in TST-BITOP-15, a possible zero divisor uses an uninterpreted result and any model that depends on it is subject to witness replay. The published total `bvsdiv` zero value alone would prove the unguarded example, contrary to its specified verdict.
+
+The source-built prompt is v0.16.21. The sprint updates that mutable prompt and its embedded and website copies. The scalar-only limitation probe replaces the old blanket bitwise skip probe.
+
+### Acceptance checks
+
+| Test | Command or evidence |
+| --- | --- |
+| TST-BITOP-01 | `go test ./internal/vm -run TestCompileBitwiseOperatorOpcodes -count=1` |
+| TST-BITOP-02 | `go test ./internal/vm -run TestBitwiseStrictEngineParity -count=1` |
+| TST-BITOP-03 | `go test ./internal/vm -run TestCompileExplicitBitwiseBuiltinOpcode -count=1` |
+| TST-BITOP-04 | `go test ./internal/vm -run TestCompileStdMathBitwiseOrOpcode -count=1`, `bin/ailang test --seed 0 std/math.ail`, and `make verify-stdlib` |
+| TST-BITOP-05, 06, 07, 12–17 | `go test ./internal/smt -run TestBV64 -count=1 -v` |
+| TST-BITOP-08 | `tools/verify-gap-map` corpus snapshots and `tools/verify-gap-map/check_bitwise_diff.py`, using the two raw reports in `.ailang/state/perf/m-first-class-bitwise-ops/`. The board controls are recorded separately under the int64 overflow policy. |
+| TST-BITOP-09, 11 | `bench/vm_chess_perft/check_replays.sh check bin/ailang .` |
+| TST-BITOP-10 | `bench/vm_chess_perft/run.sh bin/ailang` |
+| W5 | `go test ./internal/vm -run TestModuloOpcode -count=1` |
+
+[VM tests](../../../internal/vm/vm_bitwise_test.go) · [BV64 tests](../../../internal/smt/bv64_mode_test.go) · [Corpus checker](../../../tools/verify-gap-map/check_bitwise_diff.py) · [Perft check](../../../bench/vm_chess_perft/run.sh) · [Replay and known-answer checks](../../../bench/vm_chess_perft/check_replays.sh)
+
+### Pinned verifier baseline
+
+Z3 4.8.12 checked 55 files in the examples and stdlib corpora. The 155 contracted results included 130 verified goals, 15 counterexamples, one bounded inconclusive result, three unknowns, one solver error, three skips, and two missing-postcondition skips. Of 145 decided goals, zero resolved an opaque or contract-only helper whose named rejection was a bitwise builtin. The separately measured positive control produced `c → bit` with `shiftLeft_Int` as the opaque rejection and verified in Int. Baseline reports and the resolver diagnostic are banked under `.ailang/state/perf/m-first-class-bitwise-ops/verify-baseline/`.
+
+The integrated corpus comparison preserved all 145 previously decided verdicts, reasons, and Int sorts. The sole bitwise skip, chess `popcount`, reached BV64 and finished inconclusive at the recursion frontier. Witness replay held at runtime. The corpus had zero bitwise skip-to-decision transitions and zero residual scalar-only skips. The focused composite test confirms the residual scalar-only skip on an int-carrying datatype. The head corpus adds the new `knightMask` contract and its source file.
+
+With the int64 overflow policy, `bit` and the file-a `knightMask` contract verify in BV64. The three board arithmetic controls still verify in Int. The inline `popcount` checks pass for zero, the sign bit, and all bits set. The solver's bounded result covers the tested unrolling depth, with no general recursion proof.
+
+Z3 4.8.12 ran the portable bitvector predicates and skipped the standard-operator equivalence test because it lacks those operators. The full SMT suite also reproduced the pinned solver's three existing sequence and tuple errors. Two fake-solver process-reaping tests observed dead children left as zombies under PID 1.
+
+### Performance and regression evidence
+
+The standalone pinned run and its search and perft CPU profiles are in `.ailang/state/perf/m-first-class-bitwise-ops/baseline.json` and the accompanying top-30 files. Perft(5), Position 3, and chess search are single-run diagnostics on the shared executor. The arithmetic, bitwise, and start-position perft(4) comparison ran five samples per variant, interleaved on the same Intel Xeon host with `GOMAXPROCS=2`, tracing disabled, and separate compile caches. The first Position 3 CLI invocation failed because `ailang run` accepts at most one entrypoint argument. The zero-argument fixture now checks that position through the same counting function.
+
+| Variant | 5M arithmetic median | 5M bitwise median | Bitwise/arithmetic | Start perft(4) median |
+| --- | ---: | ---: | ---: | ---: |
+| Pinned, adapted builtins | 1.202 s | 4.268 s | 3.55× | 5.303 s |
+| Native `BuiltinTable` experiment | 1.230 s | 1.759 s | 1.43× | — |
+| Integrated opcodes | 1.226 s | 1.277 s | 1.04× | 3.257 s |
+
+The integrated opcodes won H1. Start perft improved 1.63× against the 1.4× gate. `adaptBuiltin` accounted for 30.24% cumulative CPU in the paired base profile and was absent from the head top 30. The native experiment replaced only the three dispatch entries exercised by the opcost driver, leaving `BUILTIN_CALL` in the pinned compiler. It was built in an isolated worktree with debug symbols stripped after the host killed concurrent CLI links.
+
+Both pinned position counts, 197,281 and 43,238, matched on the integrated build. The four replay fixtures returned byte-identical output to the banked baseline twice per engine on both the VM-only and integrated builds. Integer literals and all SplitMix64 known answers matched on both engines. The benchmark harness emitted the `vm_chess_perft` workload row with the exact counts checked before it reported a duration.
+
+The samples and profiles are banked alongside the runner. From the repository root, `python3 .ailang/state/perf/m-first-class-bitwise-ops/run.py --base-root <pinned-worktree> --head bin/ailang --native <native-variant> bin/ailang-base` reproduces the paired measurement. The native experiment source is `native-bitwise.go.txt` in that directory. Copy it to `internal/vm/zz_bitwise_experiment.go` in the detached pinned worktree before building that variant.
+
+The wide VM parity comparison preserved all 488 outcomes across the bytecode and strict-bytecode runs against the pinned source. Both sides used two example workers.
+
+### Predicate shift checks
+
+Independent review reproduced a false proof for a shift evaluated inside a root contract. The integrated fix reports `shift_negative` for direct shifts and shifts in resolved helpers called by a predicate. Each requires query uses only preceding requires. Ensures queries also use the successful body path and preceding ensures. The same shift checks apply to specialized contract lambdas within the existing unrolling bound. Other numeric obligations retain their body-only scope. The final CLI reproduced both original traps as BV64 violations, including a false requires clause that previously made the main proof vacuous.
+
+### Local gate results
+
+The focused BV64 tests, strict VM opcode and engine parity tests, 488-outcome parity diff, examples, stdlib interface verification and freeze, formatting, file-size checks, architecture boundaries, changelog, prompt freeze, and all 14 limitation probes passed. In the focused BV64 suite, Z3 4.8.12 skips the optional comparison with newer native overflow predicates.
+
+The umbrella runs are red on this executor. `make test-changed` hit the CLI package's 10-minute limit and reported inherited cloud configuration, missing `ps`, link and test process kills, older-Z3 failures, and unreaped child processes. `make test-core` hit linker or process kills in the types and pipeline packages and the same PID 1 reaping behavior in the effects package. Whole-repo lint timed out on the first attempt and exceeded the memory limit on the retry. These runs are recorded separately from the focused feature checks.
+
+The final two-worker rerun finished two Int recursion proofs that timed out during the original shared-executor baseline. Both binaries emitted byte-identical SMT and verified `fibonacci` and `fib` when checked separately at a 20-second budget. The final paired corpus run used one worker per binary and the original per-goal solver budget. All 147 decided baseline results kept their verdicts, reasons, and Int sorts, and all other unaffected results matched. The paired raw evidence and exact timing controls are banked under `verify-baseline/recheck/` and `verify-head/` in the sprint artifact directory.
+
+All changed Go packages passed focused lint in three groups. The SMT rerun passed after removing a redundant mode initialization. The final strict build also repeated both perft counts and every replay through the committed check scripts.
+
+A memory-bounded retry passed all tests in the VM, bytecode, compiler, lowering, stmt, builtins, errors, and verification packages.

@@ -1,0 +1,39 @@
+File: ailang-base
+Build ID: 9830fd26942b74e8bde577353cf6dec9ef35561c
+Type: cpu
+Time: 2026-11-30 18:29:50 UTC
+Duration: 21.81s, Total samples = 5.36s (24.58%)
+Showing nodes accounting for 4.67s, 87.13% of 5.36s total
+Dropped 160 nodes (cum <= 0.03s)
+Showing top 30 nodes out of 98
+      flat  flat%   sum%        cum   cum%
+     1.94s 36.19% 36.19%      5.05s 94.22%  github.com/sunholo-data/ailang/internal/vm.(*VM).run
+     0.40s  7.46% 43.66%      0.40s  7.46%  runtime.asyncPreempt
+     0.31s  5.78% 49.44%      0.31s  5.78%  runtime.memclrNoHeapPointers
+     0.30s  5.60% 55.04%      1.76s 32.84%  github.com/sunholo-data/ailang/internal/vm.adaptBuiltin.func1
+     0.29s  5.41% 60.45%      1.25s 23.32%  runtime.mallocgc
+     0.16s  2.99% 63.43%      0.40s  7.46%  runtime.mallocgcTiny
+     0.10s  1.87% 65.30%      0.10s  1.87%  runtime.nextFreeFast (inline)
+     0.09s  1.68% 66.98%      0.11s  2.05%  runtime.(*mspan).writeHeapBitsSmall
+     0.09s  1.68% 68.66%      0.50s  9.33%  runtime.mallocgcSmallScanNoHeader
+     0.08s  1.49% 70.15%      0.08s  1.49%  runtime.typePointers.next
+     0.07s  1.31% 71.46%      0.07s  1.31%  github.com/sunholo-data/ailang/internal/bytecode.Instruction.A (inline)
+     0.06s  1.12% 72.57%      0.20s  3.73%  github.com/sunholo-data/ailang/internal/builtins.registerBitwise.intIntToInt.func5
+     0.06s  1.12% 73.69%      0.06s  1.12%  github.com/sunholo-data/ailang/internal/vm.arith
+     0.06s  1.12% 74.81%      0.45s  8.40%  github.com/sunholo-data/ailang/internal/vm.bytecodeToEval
+     0.06s  1.12% 75.93%      0.06s  1.12%  runtime.(*spanSet).push
+     0.06s  1.12% 77.05%      0.69s 12.87%  runtime.newobject
+     0.05s  0.93% 77.99%      0.15s  2.80%  github.com/sunholo-data/ailang/internal/vm.(*Frame).resetForTailCall
+     0.05s  0.93% 78.92%      0.05s  0.93%  runtime.(*fixalloc).alloc
+     0.05s  0.93% 79.85%      0.05s  0.93%  runtime.acquirem (inline)
+     0.05s  0.93% 80.78%      0.66s 12.31%  runtime.makeslice
+     0.05s  0.93% 81.72%      0.05s  0.93%  runtime.releasem (inline)
+     0.04s  0.75% 82.46%      0.05s  0.93%  github.com/sunholo-data/ailang/internal/bytecode.Instruction.Bx (inline)
+     0.04s  0.75% 83.21%      0.04s  0.75%  runtime.memmove
+     0.03s  0.56% 83.77%      0.04s  0.75%  github.com/sunholo-data/ailang/internal/bytecode.Instruction.B (inline)
+     0.03s  0.56% 84.33%      0.35s  6.53%  github.com/sunholo-data/ailang/internal/vm.(*VM).releaseFrame (inline)
+     0.03s  0.56% 84.89%      0.04s  0.75%  github.com/sunholo-data/ailang/internal/vm.EvalToBytecode
+     0.03s  0.56% 85.45%      0.03s  0.56%  runtime.(*mspan).base (inline)
+     0.03s  0.56% 86.01%      0.13s  2.43%  runtime.bulkBarrierPreWrite
+     0.03s  0.56% 86.57%      0.03s  0.56%  runtime.getMCache (inline)
+     0.03s  0.56% 87.13%      0.35s  6.53%  runtime.memclrHasPointers

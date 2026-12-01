@@ -29,6 +29,7 @@ type SMTRejectionReason struct {
 	Message  string
 	Location string // Source location if available
 	Hint     string // Suggestion to make it encodable
+	builtin  string // identity of the builtin which blocked encoding
 }
 
 func (r SMTRejectionReason) String() string {
@@ -43,6 +44,10 @@ func (r SMTRejectionReason) String() string {
 // Returns true with empty reasons if the function is in the decidable fragment.
 // Returns false with rejection reasons otherwise.
 func IsSMTEncodable(funcName string, meta *core.DeclMeta, body core.CoreExpr, decl ...*ast.FuncDecl) (bool, []SMTRejectionReason) {
+	return smtEncodable(encodeInt, funcName, meta, body, decl...)
+}
+
+func smtEncodable(mode intEncodingMode, funcName string, meta *core.DeclMeta, body core.CoreExpr, decl ...*ast.FuncDecl) (bool, []SMTRejectionReason) {
 	var reasons []SMTRejectionReason
 
 	// Check 1: Must have contracts
@@ -91,13 +96,13 @@ func IsSMTEncodable(funcName string, meta *core.DeclMeta, body core.CoreExpr, de
 	}
 
 	// Check 6: Encodable types only (no list or unsupported string builtins)
-	if blocker := firstUnencodableBuiltin(body); blocker != "" {
+	if blocker := mode.firstUnencodableBuiltin(body); blocker != "" {
 		// M4: name the specific builtin that blocks encoding so users can
 		// narrow contracts or refactor rather than guessing which call is
 		// the offender. We keep the leading underscore (e.g., `_str_trim`)
 		// so the message matches what users see in source / error logs.
 		reasons = append(reasons, showAwareRejection(funcName, blocker, meta))
-	} else if hasUnencodableTypes(body) {
+	} else if mode.hasUnencodableTypes(body) {
 		// Fallback: the body has an unencodable shape (e.g., core.Array)
 		// that isn't a named builtin. Keep the generic message.
 		reasons = append(reasons, SMTRejectionReason{
@@ -463,13 +468,17 @@ func patternDepth(pat core.CorePattern) int {
 // Records are supported (M-SMT-RECORDS). Strings are supported (M-SMT-STRINGS).
 // Note: we check structural usage, not type annotations.
 func hasUnencodableTypes(body core.CoreExpr) bool {
+	return encodeInt.hasUnencodableTypes(body)
+}
+
+func (mode intEncodingMode) hasUnencodableTypes(body core.CoreExpr) bool {
 	if body == nil {
 		return false
 	}
-	return walkForUnencodableTypes(body)
+	return mode.walkForUnencodableTypes(body)
 }
 
-func walkForUnencodableTypes(expr core.CoreExpr) bool {
+func (mode intEncodingMode) walkForUnencodableTypes(expr core.CoreExpr) bool {
 	if expr == nil {
 		return false
 	}
@@ -480,19 +489,19 @@ func walkForUnencodableTypes(expr core.CoreExpr) bool {
 	case *core.Record:
 		// Records with encodable field values are allowed
 		for _, v := range e.Fields {
-			if walkForUnencodableTypes(v) {
+			if mode.walkForUnencodableTypes(v) {
 				return true
 			}
 		}
 		return false
 	case *core.RecordAccess:
-		return walkForUnencodableTypes(e.Record)
+		return mode.walkForUnencodableTypes(e.Record)
 	case *core.RecordUpdate:
-		if walkForUnencodableTypes(e.Base) {
+		if mode.walkForUnencodableTypes(e.Base) {
 			return true
 		}
 		for _, v := range e.Updates {
-			if walkForUnencodableTypes(v) {
+			if mode.walkForUnencodableTypes(v) {
 				return true
 			}
 		}
@@ -500,7 +509,7 @@ func walkForUnencodableTypes(expr core.CoreExpr) bool {
 	case *core.List:
 		// List literals are now encodable (M-SMT-LISTS)
 		for _, elem := range e.Elements {
-			if walkForUnencodableTypes(elem) {
+			if mode.walkForUnencodableTypes(elem) {
 				return true
 			}
 		}
@@ -510,7 +519,7 @@ func walkForUnencodableTypes(expr core.CoreExpr) bool {
 	case *core.VarGlobal:
 		// Check for string/list builtins
 		if e.Ref.Module == "$builtin" {
-			return isUnencodableBuiltin(e.Ref.Name)
+			return mode.unencodableBuiltin(e.Ref.Name)
 		}
 		// Stdlib functions with SMT mappings are encodable
 		if _, ok := ResolveStdlibToBuiltin(e.Ref.Module, e.Ref.Name); ok {
@@ -530,63 +539,63 @@ func walkForUnencodableTypes(expr core.CoreExpr) bool {
 			for _, arg := range e.Args {
 				if lam, isLam := arg.(*core.Lambda); isLam {
 					// Walk the lambda body, not the lambda itself
-					if walkForUnencodableTypes(lam.Body) {
+					if mode.walkForUnencodableTypes(lam.Body) {
 						return true
 					}
 				} else {
-					if walkForUnencodableTypes(arg) {
+					if mode.walkForUnencodableTypes(arg) {
 						return true
 					}
 				}
 			}
 			return false
 		}
-		if walkForUnencodableTypes(e.Func) {
+		if mode.walkForUnencodableTypes(e.Func) {
 			return true
 		}
 		for _, arg := range e.Args {
-			if walkForUnencodableTypes(arg) {
+			if mode.walkForUnencodableTypes(arg) {
 				return true
 			}
 		}
 		return false
 	case *core.If:
-		return walkForUnencodableTypes(e.Cond) || walkForUnencodableTypes(e.Then) || walkForUnencodableTypes(e.Else)
+		return mode.walkForUnencodableTypes(e.Cond) || mode.walkForUnencodableTypes(e.Then) || mode.walkForUnencodableTypes(e.Else)
 	case *core.Let:
-		return walkForUnencodableTypes(e.Value) || walkForUnencodableTypes(e.Body)
+		return mode.walkForUnencodableTypes(e.Value) || mode.walkForUnencodableTypes(e.Body)
 	case *core.LetRec:
 		for _, b := range e.Bindings {
-			if walkForUnencodableTypes(b.Value) {
+			if mode.walkForUnencodableTypes(b.Value) {
 				return true
 			}
 		}
-		return walkForUnencodableTypes(e.Body)
+		return mode.walkForUnencodableTypes(e.Body)
 	case *core.Match:
-		if walkForUnencodableTypes(e.Scrutinee) {
+		if mode.walkForUnencodableTypes(e.Scrutinee) {
 			return true
 		}
 		for _, arm := range e.Arms {
-			if walkForUnencodableTypes(arm.Body) {
+			if mode.walkForUnencodableTypes(arm.Body) {
 				return true
 			}
 		}
 		return false
 	case *core.BinOp:
-		return walkForUnencodableTypes(e.Left) || walkForUnencodableTypes(e.Right)
+		return mode.walkForUnencodableTypes(e.Left) || mode.walkForUnencodableTypes(e.Right)
 	case *core.UnOp:
-		return walkForUnencodableTypes(e.Operand)
+		return mode.walkForUnencodableTypes(e.Operand)
 	case *core.Intrinsic:
 		// OpConcat is now encodable as str.++ (M-SMT-STRINGS)
 		for _, arg := range e.Args {
-			if walkForUnencodableTypes(arg) {
+			if mode.walkForUnencodableTypes(arg) {
 				return true
 			}
 		}
 		return false
 	case *core.Lambda:
-		return walkForUnencodableTypes(e.Body)
+		return mode.walkForUnencodableTypes(e.Body)
 	case *core.Forall:
-		return walkForUnencodableTypes(e.Lo) || walkForUnencodableTypes(e.Hi) || walkForUnencodableTypes(e.Body)
+		return mode.walkForUnencodableTypes(e.Lo) || mode.walkForUnencodableTypes(e.Hi) || mode.walkForUnencodableTypes(e.Body)
 	default:
 		return false
 	}
@@ -599,13 +608,13 @@ func walkForUnencodableTypes(expr core.CoreExpr) bool {
 //
 // This powers M4's named skip messages: instead of "list, unsupported string
 // operations" we surface "_str_trim" so users know what to fix.
-func firstUnencodableBuiltin(expr core.CoreExpr) string {
+func (mode intEncodingMode) firstUnencodableBuiltin(expr core.CoreExpr) string {
 	if expr == nil {
 		return ""
 	}
 	switch e := expr.(type) {
 	case *core.VarGlobal:
-		if e.Ref.Module == "$builtin" && isUnencodableBuiltin(e.Ref.Name) {
+		if e.Ref.Module == "$builtin" && mode.unencodableBuiltin(e.Ref.Name) {
 			return e.Ref.Name
 		}
 		// Stdlib functions in std/string or std/list without an SMT mapping
@@ -624,104 +633,104 @@ func firstUnencodableBuiltin(expr core.CoreExpr) string {
 		if _, ok := matchHOFCall(e); ok {
 			for _, arg := range e.Args {
 				if lam, isLam := arg.(*core.Lambda); isLam {
-					if name := firstUnencodableBuiltin(lam.Body); name != "" {
+					if name := mode.firstUnencodableBuiltin(lam.Body); name != "" {
 						return name
 					}
-				} else if name := firstUnencodableBuiltin(arg); name != "" {
+				} else if name := mode.firstUnencodableBuiltin(arg); name != "" {
 					return name
 				}
 			}
 			return ""
 		}
-		if name := firstUnencodableBuiltin(e.Func); name != "" {
+		if name := mode.firstUnencodableBuiltin(e.Func); name != "" {
 			return name
 		}
 		for _, arg := range e.Args {
-			if name := firstUnencodableBuiltin(arg); name != "" {
+			if name := mode.firstUnencodableBuiltin(arg); name != "" {
 				return name
 			}
 		}
 		return ""
 	case *core.If:
-		if name := firstUnencodableBuiltin(e.Cond); name != "" {
+		if name := mode.firstUnencodableBuiltin(e.Cond); name != "" {
 			return name
 		}
-		if name := firstUnencodableBuiltin(e.Then); name != "" {
+		if name := mode.firstUnencodableBuiltin(e.Then); name != "" {
 			return name
 		}
-		return firstUnencodableBuiltin(e.Else)
+		return mode.firstUnencodableBuiltin(e.Else)
 	case *core.Let:
-		if name := firstUnencodableBuiltin(e.Value); name != "" {
+		if name := mode.firstUnencodableBuiltin(e.Value); name != "" {
 			return name
 		}
-		return firstUnencodableBuiltin(e.Body)
+		return mode.firstUnencodableBuiltin(e.Body)
 	case *core.LetRec:
 		for _, b := range e.Bindings {
-			if name := firstUnencodableBuiltin(b.Value); name != "" {
+			if name := mode.firstUnencodableBuiltin(b.Value); name != "" {
 				return name
 			}
 		}
-		return firstUnencodableBuiltin(e.Body)
+		return mode.firstUnencodableBuiltin(e.Body)
 	case *core.Match:
-		if name := firstUnencodableBuiltin(e.Scrutinee); name != "" {
+		if name := mode.firstUnencodableBuiltin(e.Scrutinee); name != "" {
 			return name
 		}
 		for _, arm := range e.Arms {
-			if name := firstUnencodableBuiltin(arm.Body); name != "" {
+			if name := mode.firstUnencodableBuiltin(arm.Body); name != "" {
 				return name
 			}
 		}
 		return ""
 	case *core.BinOp:
-		if name := firstUnencodableBuiltin(e.Left); name != "" {
+		if name := mode.firstUnencodableBuiltin(e.Left); name != "" {
 			return name
 		}
-		return firstUnencodableBuiltin(e.Right)
+		return mode.firstUnencodableBuiltin(e.Right)
 	case *core.UnOp:
-		return firstUnencodableBuiltin(e.Operand)
+		return mode.firstUnencodableBuiltin(e.Operand)
 	case *core.Lambda:
-		return firstUnencodableBuiltin(e.Body)
+		return mode.firstUnencodableBuiltin(e.Body)
 	case *core.Record:
 		for _, v := range e.Fields {
-			if name := firstUnencodableBuiltin(v); name != "" {
+			if name := mode.firstUnencodableBuiltin(v); name != "" {
 				return name
 			}
 		}
 		return ""
 	case *core.RecordAccess:
-		return firstUnencodableBuiltin(e.Record)
+		return mode.firstUnencodableBuiltin(e.Record)
 	case *core.RecordUpdate:
-		if name := firstUnencodableBuiltin(e.Base); name != "" {
+		if name := mode.firstUnencodableBuiltin(e.Base); name != "" {
 			return name
 		}
 		for _, v := range e.Updates {
-			if name := firstUnencodableBuiltin(v); name != "" {
+			if name := mode.firstUnencodableBuiltin(v); name != "" {
 				return name
 			}
 		}
 		return ""
 	case *core.List:
 		for _, elem := range e.Elements {
-			if name := firstUnencodableBuiltin(elem); name != "" {
+			if name := mode.firstUnencodableBuiltin(elem); name != "" {
 				return name
 			}
 		}
 		return ""
 	case *core.Intrinsic:
 		for _, arg := range e.Args {
-			if name := firstUnencodableBuiltin(arg); name != "" {
+			if name := mode.firstUnencodableBuiltin(arg); name != "" {
 				return name
 			}
 		}
 		return ""
 	case *core.Forall:
-		if name := firstUnencodableBuiltin(e.Lo); name != "" {
+		if name := mode.firstUnencodableBuiltin(e.Lo); name != "" {
 			return name
 		}
-		if name := firstUnencodableBuiltin(e.Hi); name != "" {
+		if name := mode.firstUnencodableBuiltin(e.Hi); name != "" {
 			return name
 		}
-		return firstUnencodableBuiltin(e.Body)
+		return mode.firstUnencodableBuiltin(e.Body)
 	}
 	return ""
 }

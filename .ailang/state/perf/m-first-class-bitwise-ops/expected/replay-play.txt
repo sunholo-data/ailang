@@ -1,0 +1,95 @@
+error: e2e5 is not a legal move here (type moves to list them)
+engine plays b8c6
+8  r . b q k b n r
+7  p p p p p p p p
+6  . . n . . . . .
+5  . . . . . . . .
+4  . . . . P . . .
+3  . . . . . . . .
+2  P P P P . P P P
+1  R N B Q K B N R
+   a b c d e f g h
+white to move
+engine plays g8f6
+8  r . b q k b . r
+7  p p p p p p p p
+6  . . n . . n . .
+5  . . . . . . . .
+4  . . . P P . . .
+3  . . . . . . . .
+2  P P P . . P P P
+1  R N B Q K B N R
+   a b c d e f g h
+white to move
+engine plays b1c3
+8  r . b q k b . r
+7  p p p p p p p p
+6  . . n . . n . .
+5  . . . . . . . .
+4  . . . P P . . .
+3  . . N . . . . .
+2  P P P . . P P P
+1  R . B Q K B N R
+   a b c d e f g h
+black to move
+8  r n b q k b n r
+7  p p p p p p p p
+6  . . . . . . . .
+5  . . . . . . . .
+4  . . . . . . . .
+3  . . . . . . . .
+2  P P P P P P P P
+1  R N B Q K B N R
+   a b c d e f g h
+white to move
+ok
+8  r n b . k b n r
+7  p p p p . p p p
+6  . . . . . . . .
+5  . . . . p . . .
+4  . . . . . . P q
+3  . . . . . P . .
+2  P P P P P . . P
+1  R N B Q K B N R
+   a b c d e f g h
+white to move
+checkmate: black wins
+checkmate: black wins
+ok
+8  . . . . . . . k
+7  . . . . . K . .
+6  . . . . . . Q .
+5  . . . . . . . .
+4  . . . . . . . .
+3  . . . . . . . .
+2  . . . . . . . .
+1  . . . . . . . .
+   a b c d e f g h
+black to move
+stalemate: draw
+ok
+check
+engine plays a8a7
+8  . . . . . . . R
+7  k . . . . . . .
+6  . . . . . . . .
+5  . . . . . . . .
+4  . . . . . . . .
+3  . . . . . . . .
+2  . . . . . . . .
+1  K . . . . . . .
+   a b c d e f g h
+white to move
+ok
+engine plays g6g7
+8  . . . . . . . k
+7  . . . . . . Q .
+6  . . . . . K . .
+5  . . . . . . . .
+4  . . . . . . . .
+3  . . . . . . . .
+2  . . . . . . . .
+1  . . . . . . . .
+   a b c d e f g h
+black to move
+checkmate: white wins

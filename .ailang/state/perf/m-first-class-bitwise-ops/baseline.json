@@ -1,0 +1,84 @@
+{
+  "host": "Linux-6.18.60-x86_64-with-glibc2.36",
+  "cpu": "model name\t: Intel(R) Xeon(R) CPU @ 2.00GHz",
+  "gomaxprocs": "2",
+  "repeats": 5,
+  "binaries": {
+    "base": "AILANG 17ff1d52\nCommit: 17ff1d5\nFull:   17ff1d521f56ad51123cb9ad50b738fa0cdf13fb\nBuilt:  2026-11-30_18:15:18\n\nThe AI-First Programming Language\nCopyright (c) 2025-2026"
+  },
+  "workloads": {
+    "arithmetic": {
+      "base": {
+        "samples": [
+          1.61458933199998,
+          1.582567584000003,
+          2.1247136470000214,
+          2.179490783999995,
+          2.089949531000002
+        ],
+        "median": 2.089949531000002
+      }
+    },
+    "bitwise": {
+      "base": {
+        "samples": [
+          5.073396130999981,
+          4.573099839999998,
+          4.409160526999983,
+          4.571218180000017,
+          4.581125267000004
+        ],
+        "median": 4.573099839999998
+      }
+    },
+    "perft4": {
+      "base": {
+        "samples": [
+          5.409181964000027,
+          5.396824372000026,
+          5.938301652999996,
+          6.501349392000009,
+          5.395422087999975
+        ],
+        "median": 5.409181964000027
+      }
+    },
+    "perft5": {
+      "base": {
+        "samples": [
+          145.18841381000004
+        ],
+        "median": 145.18841381000004
+      }
+    },
+    "position3": {
+      "base": {
+        "samples": [
+          4.299289700000031
+        ],
+        "median": 4.299289700000031
+      }
+    },
+    "search3": {
+      "base": {
+        "samples": [
+          10.182554527999969
+        ],
+        "median": 10.182554527999969
+      }
+    },
+    "search4": {
+      "base": {
+        "samples": [
+          256.956670003
+        ],
+        "median": 256.956670003
+      }
+    }
+  },
+  "opcost_ratio": {
+    "base": 2.1881388866896962
+  },
+  "go": "go version go1.26.11 linux/amd64",
+  "measurement_notes": "Five samples each for arithmetic, bitwise, and start-position perft(4). Perft(5), Position 3, and search are single-run diagnostics. The initial Position 3 CLI probe failed because run accepts at most one entrypoint argument; the corrected zero-argument fixture produced Ok(43238). The standalone baseline ran on a shared executor; use the interleaved comparison for performance gates."
+}

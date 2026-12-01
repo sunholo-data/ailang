@@ -38,7 +38,7 @@ func validateDeclarations(decls []string, ctx *SMTContext) error {
 		// return ErrUnresolvableTypes (→ graceful skip) instead of crashing Z3.
 		if strings.HasPrefix(decl, "(define-fun ") {
 			for _, sortStr := range extractDefineFunSigSorts(decl) {
-				for _, ref := range sortRefPattern.FindAllString(sortStr, -1) {
+				for _, ref := range sortRefPattern.FindAllString(strings.ReplaceAll(sortStr, bv64Sort, ""), -1) {
 					if primitiveSorts[ref] || declared[ref] || strings.HasPrefix(ref, "mk_") {
 						continue
 					}
@@ -53,7 +53,7 @@ func validateDeclarations(decls []string, ctx *SMTContext) error {
 			es, err := ParseSExprs(decl)
 			if err == nil && len(es) == 1 && len(es[0].List) == 4 {
 				sig := es[0].List[2].String() + " " + es[0].List[3].String()
-				for _, ref := range sortRefPattern.FindAllString(sig, -1) {
+				for _, ref := range sortRefPattern.FindAllString(strings.ReplaceAll(sig, bv64Sort, ""), -1) {
 					if primitiveSorts[ref] || declared[ref] || strings.HasPrefix(ref, "mk_") {
 						continue
 					}

@@ -283,6 +283,12 @@ const (
 	OpAnd
 	OpOr
 	OpConcat // string concatenation
+	OpBitAnd
+	OpBitXor
+	OpBitOr
+	OpShl
+	OpShr
+	OpUshr
 )
 
 // UnOp is a unary operation.
@@ -299,6 +305,7 @@ type UnOpKind int
 const (
 	OpNeg UnOpKind = iota
 	OpNot
+	OpBitNot
 )
 
 // Call invokes a function.
