@@ -294,7 +294,7 @@ Not wired:
 - **The quota PAUSE.** It lives in the rig's mission loop, not the coordinator. The pause and resume events exist and are tested.
 - **Detecting reverts or a red `dev` automatically.** Reported by hand for now.
 
-### M8_CLEAN_END: a capped run ends escalated, not failed (W6)
+### M8_CLEAN_END: a capped run ends escalated, not failed (W6) ✅
 
 **Goal:** `finish_reason=length`, `step_exhausted`, `cost_killed` and token cap all end a task `escalated` with reason `cap_reached`. A claude run gets a resumed final turn that writes handoff notes.
 **Estimated:** 170 + 100 tests = **270 LOC**. Duration: 1 day. **Depends:** M1.
@@ -305,9 +305,29 @@ Not wired:
 - codex, pi, opencode, motoko: `escalated/cap_reached` with no notes. Record in the milestone notes which of them could resume; that is the V26 spike, done as reading only.
 
 **Acceptance Criteria:**
-- [ ] Simulated capped claude and pi runs both end `escalated/cap_reached`; the claude run carries notes from the resumed turn and the pi run carries none — **TST-CHD-09**
-- [ ] No capped run ends `failed`
-- [ ] `make test-changed` and `make lint` pass
+- [x] Simulated capped claude and pi runs both end `escalated/cap_reached`; the claude run carries notes from the resumed turn and the pi run carries none — **TST-CHD-09**. Job half: `TestCappedRunsEscalateAndOnlyClaudeWritesNotes`. Coordinator half: `TestCappedCompletionEndsEscalatedNotFailed`.
+- [x] No capped run ends `failed`: covered on the cloud path, the local daemon path (`TestLocalExecuteTaskEscalatesACappedRun`) and the published status (`TestJobCompletionStatus`).
+- [x] `make test-changed` and `make lint` pass
+
+**Done (2026-12-01).**
+
+Decisions:
+
+- **`escalated` is a real task status, not `blocked`.** The PR reconcile closes a blocked task's PR ("never started"), and a capped run's branch holds real work.
+- **The status tables say how every consumer treats it:** PR leave, dedup suppress, completion arrival allowed, observatory not-success.
+- **On the wire, the job sends Status `failed` plus `cap_signal`/`handoff_notes`.** An older coordinator therefore records what it always did, instead of dropping an unknown status. That is the M-TASK-STATUS-TRUTH S2 hazard.
+- **A capped run's work is now committed and pushed, with no PR.** Before this, it was lost when the executor returned an error. With no error string, it was published `completed` and opened as a PR.
+- **No notes turn after a cost cap on the credit lane:** that lane's cost cap is a hard money ceiling.
+
+V26 spike (read only):
+
+- **claude:** resumes (`--resume`) and advertises `CapSessionResume`.
+- **opencode:** already passes `--session <id>` on a resumed task, but does not advertise the capability, and its session store is not kept past the job.
+- **pi:** writes sessions under a per-task `--session-dir` with an id, so a resume is plausible. Nothing resumes today.
+- **codex, motoko:** no resume path.
+- **managed_agents:** advertises resume, but is not a lane harness.
+
+Only claude is enabled (`handoffNotesHarnesses`).
 
 ### M9_SHIFT_FACTS_HEADER: versioned shift-facts header (W6, D5)
 

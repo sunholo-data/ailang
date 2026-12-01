@@ -141,6 +141,15 @@ type TaskCompletion struct {
 	// record. Optional in both directions: an older coordinator ignores the
 	// field, and an older job sends none.
 	Intents []WriteIntentRecord `json:"intents,omitempty"`
+
+	// CapSignal is set when the run stopped on a cap (length, step_exhausted,
+	// cost_killed, token_cap: executor.CapSignal), and HandoffNotes carries the
+	// notes a resumed final turn wrote, on harnesses that can resume
+	// (M-COUNTING-HOUSE-DISCIPLINE M8). The job still sends Status "failed" for
+	// such a run, so an older coordinator records exactly what it did before;
+	// a newer one ends the task escalated/cap_reached instead.
+	CapSignal    string `json:"cap_signal,omitempty"`
+	HandoffNotes string `json:"handoff_notes,omitempty"`
 }
 
 // WriteIntentRecord is one decided write intent: what was asked, what the

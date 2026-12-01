@@ -111,3 +111,26 @@
   - `handoffTier` now returns the deciding row's own tier: the target's row, else the every-target row. So a demoted or paused grant is decided at `propose` or `off`.
   - A config edit wins over the ladder's record.
 - `ailang coordinator ladder list [--json]` shows every row.
+
+### Changed — M-COUNTING-HOUSE-DISCIPLINE M8: a capped run ends escalated, not failed (W6)
+
+- **New terminal task status `escalated`, reason `cap_reached`.** A run that stopped on a cap ends here, for every harness:
+  - output truncated at the token cap (`length`);
+  - out of turns or steps (`step_exhausted`, including claude's `max_turns`);
+  - a cost budget (`cost_killed`);
+  - the cumulative-token ceiling (`token_cap`).
+  - `executor.CapSignal` is the one place that says which finish reasons are caps. Timeouts, idle kills and crashes stay failures.
+- **The cloud job keeps a capped run's work.** It commits and pushes the task branch but opens no PR for unfinished work.
+  - Before this, a capped run that returned an error lost its work with the container.
+  - A capped run with no error string was published `completed` and opened as a PR.
+- **Handoff notes.** On claude, one resumed turn (`--resume <session>`, output capped at 4096 tokens, 10-minute limit) writes notes for whoever picks the work up.
+  - No notes turn after a cost cap on the guarded API-credit lane, where it would spend past a hard budget.
+  - codex, pi, opencode and motoko escalate without notes.
+- **Deploy order is safe.** The job reports the cap as facts beside its status (`cap_signal` and `handoff_notes` on the completion, status still `failed`). A coordinator that predates the fields records the run as it always did; this one ends it `escalated`.
+- **The escalation is recorded:** in the task's finalisation ledger (`escalation` entry), and in the stage error, which names the cap and carries the notes.
+- **How other code treats `escalated`:**
+  - the PR reconcile leaves its branch;
+  - dedup suppresses an identical request;
+  - the observatory maps it to its not-success bucket;
+  - an evaluator that hits a cap gives an UNAVAILABLE verdict.
+- **The local daemon path** escalates capped runs too and keeps the worktree. It has no notes turn.

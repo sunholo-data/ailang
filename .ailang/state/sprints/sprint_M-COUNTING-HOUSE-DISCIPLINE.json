@@ -224,10 +224,10 @@
         "No capped run ends failed",
         "make test-changed + make lint pass"
       ],
-      "passes": null,
+      "passes": true,
       "started": null,
-      "completed": null,
-      "notes": null
+      "completed": "2026-12-01T20:24:45Z",
+      "notes": "executor.CapSignal (cap_signal.go): length, step_exhausted (+claude max_turns, max_steps), cost_killed (CostKilledAt or cost_exhausted), token_cap (ThrashKilledAt or thrash_aborted); timeout/idle/crash stay failures. New TaskStatusEscalated 'escalated' (terminal; PR leave; dedup suppress; completion arrival ok; observatory failed) + OutcomeEscalated; FinalizeInput.Escalation; ledger 'escalation' entry (Reason cap_reached, Rule signal, Outcome notes); stage error = StageMessage with notes; evaluator capped -> UNAVAILABLE. Wire: TaskCompletion.CapSignal/HandoffNotes with Status still 'failed' (old coordinator unchanged; CompletionOutcomeOf maps failed+cap -> escalated). Job: cap checked whether or not execErr; capped run keeps going through commit/push, opens no PR; claude-only notes turn via runExecutorWith adjust hook (Iteration 2, ResumeSessionID, CLAUDE_CODE_MAX_OUTPUT_TOKENS=4096, 10m); no notes turn after cost cap on the credit lane; jobCompletionStatus extracted. Local daemon: ExecuteResult.CapSignal -> escalateCappedTask (worktree kept, no notes). V26 spike: claude resumes; opencode passes --session but no cap advertised and session store not kept; pi plausible via session-dir, not wired; codex/motoko none; managed_agents advertises but not a lane harness. Tests: TST-CHD-09 job + coordinator halves, local path, provider mapping, publish status, credit-lane no-notes, timeout still fails. 18 mutants caught."
     },
     {
       "id": "M9_SHIFT_FACTS_HEADER",
@@ -303,7 +303,7 @@
   "rulings": "D1-D8 all ruled (see sprint plan). No open decisions.",
   "last_session": {
     "at": "2026-11-30T21:18:27+00:00",
-    "resume_at": "M8_CLEAN_END",
+    "resume_at": "M9_SHIFT_FACTS_HEADER",
     "note": "M1-M3 done on dev (9b7a1439f, 00ff8a1b5, 1f782babe, e6e4a5208). Resume with session_start.sh."
   }
 }

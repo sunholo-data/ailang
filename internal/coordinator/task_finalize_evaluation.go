@@ -43,7 +43,7 @@ func (f *finalizer) evaluationVerdict() EvaluationVerdict {
 		output, errMsg = f.in.Result.Output, f.in.Result.Error
 	}
 	switch f.in.Outcome {
-	case OutcomeFailed, OutcomeBlocked:
+	case OutcomeFailed, OutcomeBlocked, OutcomeEscalated:
 		if errMsg == "" {
 			errMsg = string(f.in.Outcome)
 		}

@@ -27,6 +27,13 @@ import (
 // the registered executor and calls ExecuteStreaming() — giving us stream-JSON parsing,
 // token extraction, OTEL spans, session tracking, and a full executor.Result.
 func runExecutor(ctx context.Context, workDir, provider, directive, taskID, pluginDir, model, timeoutStr, repoURL string) (*executor.Result, error) {
+	return runExecutorWith(ctx, workDir, provider, directive, taskID, pluginDir, model, timeoutStr, repoURL, nil)
+}
+
+// runExecutorWith is runExecutor with a hook that adjusts the task after it is
+// built: the resumed handoff-notes turn (coordinator_cloud_handoff.go) runs
+// with the same credentials, policy and cost guard as the run it follows.
+func runExecutorWith(ctx context.Context, workDir, provider, directive, taskID, pluginDir, model, timeoutStr, repoURL string, adjust func(*executor.Task)) (*executor.Result, error) {
 	// M-CLOUD-PROGRESS-TRACKING M4: Extract trace context from env (injected by dispatcher).
 	// This links Cloud Run Job spans to the coordinator's dispatch span in Cloud Trace.
 	ctx = telemetry.ExtractTraceContext(ctx)
@@ -97,6 +104,9 @@ func runExecutor(ctx context.Context, workDir, provider, directive, taskID, plug
 		return nil, fmt.Errorf("execute-job: %w", cerr)
 	}
 	defer credCleanup()
+	if adjust != nil {
+		adjust(task)
+	}
 
 	if policyPath, perr := executor.MaterializeAgentPolicy(config.AgentPolicyTOML(), workDir); perr != nil {
 		return nil, fmt.Errorf("execute-job: %w", perr)

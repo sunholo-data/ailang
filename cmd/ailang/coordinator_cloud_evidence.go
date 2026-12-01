@@ -39,6 +39,9 @@ type gitEvidence struct {
 	// Intents are the write intents the wrapper decided (open_pr, auto-merge),
 	// carried on success AND failure so the coordinator's ledger sees both.
 	Intents []pubsub.WriteIntentRecord
+	// CapSignal and HandoffNotes: the run stopped on a cap (M8).
+	CapSignal    string
+	HandoffNotes string
 }
 
 // maxCloudDiffBytes caps the patch carried on the completion payload. A Pub/Sub
