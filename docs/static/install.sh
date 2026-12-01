@@ -1,7 +1,7 @@
 #!/bin/sh
 # AILANG installer — https://ailang.sunholo.com
 # Usage: curl -fsSL https://ailang.sunholo.com/install.sh | bash
-#   or:  VERSION=v0.9.0 curl -fsSL https://ailang.sunholo.com/install.sh | bash
+#   or:  curl -fsSL https://ailang.sunholo.com/install.sh | VERSION=v0.9.0 bash
 set -eu
 
 REPO="sunholo-data/ailang"

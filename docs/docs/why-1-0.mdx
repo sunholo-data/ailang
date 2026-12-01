@@ -1,42 +1,124 @@
 ---
 sidebar_position: 2
-title: Why 1.0
-description: What the AILANG 1.0 stability promise guarantees, what changed since 0.57, honest limits, and what comes in 1.x.
+title: What 1.0 Means
+description: What the AILANG 1.0 stability promise guarantees and what it does not, how it was checked, where the release stands, the honest limits, and what comes in 1.0.x and 1.x.
 reviewed: 2026-11-26
 reviewBy: 2027-02-26
 ---
 
-# Why AILANG 1.0
+# What AILANG 1.0 Means
 
-## What 1.0 Means
+:::info Release status
+**`v1.0.0-rc.3` is out (2026-12-01).** The final `1.0.0` is planned for about **2026-12-08**, after
+a 7-day soak in which no breaking change may land. Try the release candidate:
+
+```bash
+curl -fsSL https://ailang.sunholo.com/install.sh | VERSION=v1.0.0-rc.3 bash
+```
+
+Report anything that breaks on [GitHub](https://github.com/sunholo-data/ailang/issues) or through the
+`submit_feedback` MCP tool.
+:::
+
+## The Short Version
 
 AILANG `1.0` is a **promise about what will not break**, not a claim about adoption.
 
-From `1.0.0`, a program written against the **Stable** surface — the documented language syntax, the 17 Stable standard-library modules, the 19 Stable CLI commands, the package manifest/lockfile/registry format, and the 24 Stable hosted MCP tools — keeps checking and keeps behaving the same across every `1.x` minor and patch release (`1.0 → 1.1 → …`). Breaking any Stable contract requires `2.0`.
+From `1.0.0`, a program written against the **Stable** surface keeps checking and keeps computing the
+same result across every `1.x` minor and patch release (`1.0 → 1.1 → …`). Breaking a Stable contract
+requires `2.0`. The full contract, item by item, is the [Stability Promise](/docs/reference/stability).
 
-Experimental and Internal surfaces are explicitly separated in the [Stability Promise](/docs/reference/stability), along with the support window (`1.x` latest minor receives bug and security fixes; the final `0.x` release receives 90 days of security fixes after `1.0.0`).
+## What Is Promised
+
+| Surface | Stable in 1.x | What the promise covers |
+|---|---:|---|
+| Language syntax | all documented syntax | modules, `func`/`pure func`, effects, ADTs, records, `match`, contracts, interpolation, `?` propagation |
+| Standard library | 17 modules | export names, types, typeclass constraints and effect rows, frozen in `.stdlib-golden/` |
+| CLI | 19 commands | `check`, `run`, `test`, `repl`, `prompt`, `docs`, `init`, `pkg …` and their flags |
+| Packages | 12 surfaces | `ailang.toml`, `ailang.lock`, registry resolution, the effect ceiling and run-time grants |
+| Hosted MCP tools | 24 tools | tool names, input schemas and response envelopes |
+
+Additive changes (new modules, functions, optional flags, manifest keys or MCP tools) can land in any
+minor release.
+
+## What Is Not Promised
+
+- **Experimental** surfaces are shipped and usable but may change in a `1.x` minor, with a migration
+  note in the changelog. Examples: `std/ai`, `std/net`, `std/process`, `ailang fmt`, `ailang verify`,
+  `ailang lsp`, `serve-api`.
+- **Internal** surfaces carry no promise: the eval harness, coordinator, mission loops and dashboards
+  that ship in the same binary, and every importable Go package.
+
+## Soundness Fixes Are Not Breaking Changes
+
+A Stable program is one the documented rules accept. If `ailang check` accepts a program those rules
+reject, that is a bug, and fixing it may make the program fail to check in any `1.x` release. A
+soundness fix:
+
+- only rejects programs; it never changes what an accepted program computes;
+- is listed in the changelog as `Fixed — … (soundness)`, with its error code and the migration;
+- is run against the downstream compatibility gate first, and the number of affected programs is
+  published.
+
+Rust 1.0 and Go 1 made the same reservation. The rule is in the
+[Stability Promise](/docs/reference/stability#soundness-fixes).
+
+## How It Was Checked
+
+- **Downstream compatibility gate.** Every soundness fix in `rc.2` and `rc.3` was run against eight
+  real codebases before it merged: about 2,050 AILANG files across the examples, the package
+  registry, our document parsers (docparse, ailang-parse, email-parse), the Daneel agent, a fork of
+  the motoko agent, and the World app. Each merged with zero newly failing files.
+- **Frozen interfaces.** The Stable stdlib interface is frozen in `.stdlib-golden/`; CI fails a
+  change to it that was not re-frozen deliberately.
+- **Docs that cannot drift.** Every `ailang` code block in these docs is type-checked in CI, the CLI
+  reference is checked against the command table, and every entry in [Known Limitations](/docs/reference/limitations)
+  is backed by a probe that fails the build once the limitation is lifted.
+- **Triage.** Every open issue was sorted into `1.0.0`, `1.0.x` or post-1.0 before the final release
+  candidate. The `1.0.0` milestone is empty.
 
 ---
 
 ## What You Can Rely On
 
-- **Explicit, statically checked effects:** Every side effect (`! {IO, FS, ...}`) is part of a function's type and is checked before execution. A capability not granted via `--caps` cannot be invoked at runtime — note that `--caps auto` and installed `[bin]` shims (whose `caps` defaults to `"auto"`) grant whatever effects the entrypoint declares, so always inspect untrusted code with `ailang inspect` or `ailang check` first.
-- **Conservative network defaults:** `std/net` enforces HTTPS-only and blocks localhost, private IP ranges, and cloud-metadata endpoints (`169.254.169.254`) unless you explicitly widen them.
-- **Deterministic execution across two aligned engines:** Given the same program and inputs (with seeded `Rand` / virtual `Clock`), the reference evaluator and the bytecode VM (`--bytecode`) produce byte-identical output.
-- **Signed, provenance-backed releases and no default phone-home:** Official release binaries carry keyless Sigstore cosign signatures and SLSA Build Level 3 provenance, and the CLI sends no telemetry by default.
-- **Measured core-tier AI synthesis:** On our core-tier benchmarks, frontier models wrote passing AILANG for **368 of 373 tasks (98.7%)** on runs made between `v0.34` and `v0.52`.
+- **Explicit, statically checked effects:** Every side effect (`! {IO, FS, ...}`) is part of a
+  function's type and is checked before execution. A capability not granted via `--caps` cannot be
+  invoked at runtime. `--caps auto` and installed `[bin]` shims (whose `caps` defaults to `"auto"`)
+  grant whatever effects the entrypoint declares, so inspect untrusted code with `ailang inspect` or
+  `ailang check` first.
+- **Conservative network defaults:** `std/net` enforces HTTPS-only and blocks localhost, private IP
+  ranges and cloud-metadata endpoints (`169.254.169.254`) unless you explicitly widen them.
+- **Deterministic execution across two aligned engines:** Given the same program and inputs (with
+  seeded `Rand` / virtual `Clock`), the reference evaluator and the bytecode VM (`--bytecode`) produce
+  byte-identical output.
+- **Signed, provenance-backed releases and no default phone-home:** Release binaries carry keyless
+  Sigstore cosign signatures and SLSA Build Level 3 provenance (the installer verifies the signature
+  when `cosign` is present), and the CLI sends no telemetry by default.
+- **Measured core-tier AI synthesis:** On our core-tier benchmarks, frontier models wrote passing
+  AILANG for **368 of 373 tasks (98.7%)** on runs made between `v0.34` and `v0.52`.
 
 ---
 
-## What Changed Since `v0.57`
+## What Changed on the Way to 1.0
 
-Between `v0.57` and `1.0.0`, AILANG closed its pre-1.0 breaking window across type soundness, stdlib consistency, verification honesty, and AI ergonomics:
+- **Since `v0.57` (the breaking window):** `pure func` requires `! {}`; cross-module nominal type
+  identity (`#2228`); exhaustive `match` (`TC_MATCH_002`); cross-module IFC sink checking (`#1134`);
+  cross-module typeclass constraints (`#2290`); total, lossless `show`; exact `JInt(int)` in
+  `std/json`; the Go emitter and `extern func` removed, so only the aligned evaluator and bytecode VM
+  remain; 16 legacy stdlib aliases removed in `v0.64.0`.
+- **Ergonomics:** pipe operator (`|>`) with an `_` argument placeholder, typed holes (`_?` / `?name`),
+  `deriving (Json)`, `let x = expr?` propagation, destructuring in `let` and lambdas, re-exports
+  (`export import`), `ailang inspect`, and `ailang check --fix` with LSP code actions.
+- **In the release candidates (`rc.1`–`rc.3`):** soundness fixes only, each with an error code and a
+  migration: a module may not contain top-level expressions (`MOD017`) or import a script
+  (`MOD018`); unknown type names are errors (`TC_UNBOUND_TYPE_001`); module-level and `letrec`
+  annotations are checked; contracts must be pure (`TC_CONTRACT_002`); a callback's declared effect
+  contract is charged where it is used; and `ailang test` fails on a false check at any depth. The
+  REPL and the browser playground now apply the same checks as the CLI. `ailang verify` gained
+  induction for list and countdown recursion.
 
-- **Soundness & semantics:** `pure func` requires `! {}`; cross-module nominal type identity (`#2228`); exhaustive `match` enforcement (`TC_MATCH_002`); cross-module IFC sink checking (`#1134`); cross-module typeclass constraints (`#2290`); total, lossless `show` + `std/string.showPreview`; `std/json` `JInt(int)` exact integers; removal of the Go emitter (`#2389`) and `extern func` (`EXT004`) so only the aligned evaluator and bytecode VM remain.
-- **Stdlib close-out:** 16 legacy `@deprecated` aliases were removed before the `1.0.0` soak (with `IMP010` compiler hints naming replacements), and `std/list`, `std/map`, `std/result`, `std/string`, and `std/fs` gained new pure combinators and scripting helpers.
-- **AI & developer ergonomics:** Pipe operator (`|>`), typed holes (`_?` / `?name`), `deriving (Json)`, `let x = expr?` error/option propagation, destructuring in `let` and lambdas, unbraced multi-statement `match` arms and `if`/`else` branches, `ailang inspect`, and `ailang check --fix` + LSP `codeAction`.
-
-See [Upgrading from 0.x to 1.0](/docs/guides/upgrading-to-1-0) for every breaking change, diagnostic code, and mechanical fix.
+[Upgrading from 0.x to 1.0](/docs/guides/upgrading-to-1-0) lists every breaking change with its
+diagnostic and mechanical fix.
 
 ---
 
@@ -44,21 +126,47 @@ See [Upgrading from 0.x to 1.0](/docs/guides/upgrading-to-1-0) for every breakin
 
 We document what AILANG does **not** guarantee as clearly as what it does:
 
-- **Capabilities are coarse:** `FS` covers every file your OS user can reach (unless narrowed by `AILANG_FS_SANDBOX`), `Process` grants host command execution, and `Env` exposes every environment variable. For untrusted code, run under `--policy` (Experimental) or an OS-level sandbox — see the [Security Model](/docs/reference/security-model).
-- **IFC is Experimental and explicit-flow only:** Information-flow labels (`T<label>`, `T{not LABEL}`) track explicit data flow across modules at zero runtime cost, but do **not** track implicit control-flow channels (branches) or survive `FS`/`Net`/`IO` round-trips.
-- **Contract verification is bounded:** `ailang verify` uses Z3 with bounded unrolling for recursion/HOFs, models `int` as unbounded SMT `Int` (reporting `int_overflow` caveats unless `--int-model=int64`), assumes float inputs are non-NaN, and does not check `requires` at unverified callers. Runtime `--verify-contracts` runs on the evaluator only (`CTR004` on `--bytecode`).
-- **Benchmark parity with Python:** On the same models and benchmark tasks, AILANG still trails Python (**85.5% vs 91.8% over 363 cells**) and costs more tokens/dollars per run.
+- **Capabilities are coarse:** `FS` covers every file your OS user can reach (unless narrowed by
+  `AILANG_FS_SANDBOX`), `Process` grants host command execution, and `Env` exposes every environment
+  variable. For untrusted code, run under `--policy` (Experimental) or an OS-level sandbox. See the
+  [Security Model](/docs/reference/security-model).
+- **Two static effect gaps ship in 1.0.0:** a callback forwarded through a list, or returned from
+  another callback, can carry effects the checker does not see. The runtime capability gate still
+  stops an ungranted effect, and writing a concrete effect row on the callback type closes the gap
+  today. Both are scheduled for `1.0.x`; see
+  [Known Limitations](/docs/reference/limitations).
+- **IFC is Experimental and explicit-flow only:** information-flow labels (`T<label>`,
+  `T{not LABEL}`) track explicit data flow across modules at zero runtime cost, but do **not** track
+  implicit control-flow channels (branches) or survive `FS`/`Net`/`IO` round-trips.
+- **Contract verification is bounded:** `ailang verify` uses Z3. It proves direct list-tail and
+  countdown recursion by induction; other recursion and higher-order calls use bounded unrolling and
+  can end `inconclusive`. It models `int` as unbounded SMT `Int` (reporting `int_overflow` caveats
+  unless `--int-model=int64`) and assumes float inputs are non-NaN. A call that may break a callee's
+  `requires` from a function with no `ensures` is an advisory note unless `--strict`. Runtime
+  `--verify-contracts` runs on the evaluator only (`CTR004` on `--bytecode`).
+- **Benchmark parity with Python:** on the same models and tasks, AILANG still trails Python
+  (**85.5% vs 91.8% over 363 cells**) and costs more tokens per run.
 
-See [Known Limitations](/docs/reference/limitations) for the live-verified list of open design constraints.
+See [Known Limitations](/docs/reference/limitations) for the full, probe-checked list.
 
 ---
 
-## What Comes in `1.x`
+## What Comes Next
 
-- **Additive standard library and tooling improvements:** New stdlib modules/functions, opt-in flags, and `ailang inspect` / `check --fix` / LSP capabilities can ship in any `1.x` minor without breaking existing code.
-- **Platform binary split (`ailang` + `ailang-ops`):** Deferred from `1.0.0` to `v1.1+` so `1.0.0` ships a single unified binary; when split, `ailang <ops-command>` continues delegating transparently to `ailang-ops`.
-- **Experimental promotions:** Experimental surfaces (`std/net`, `std/ai`, `std/process`, `--policy`, `ailang fmt`, `ailang verify`, `ailang lsp`) will graduate to Stable only once their contracts settle, announced in the changelog.
+- **`1.0.x`:** bug and soundness fixes. Scheduled: the two static effect gaps above, two false
+  rejections that now report `TC_CALLBACK_ROW_001`, and two `ailang verify` encoding errors that fail
+  loudly rather than verify wrongly.
+- **`1.x` minors:** additive stdlib and tooling improvements; Experimental surfaces (`std/net`,
+  `std/ai`, `std/process`, `--policy`, `ailang fmt`, `ailang verify`, `ailang lsp`) graduate to Stable
+  once their contracts settle, announced in the changelog.
+- **Internal tooling moves out:** during `1.x` the Internal commands are intended to move behind a
+  separate module or binary. That is not a breaking change: every Stable and Experimental command
+  stays in `ailang`.
+- **Support window:** the latest `1.x` minor receives bug and security fixes. The final `0.x` line
+  (`v0.64.x`) receives critical and high security fixes for 90 days after `1.0.0`.
 
 ---
 
-**Related:** [Why AILANG](/docs/why-ailang) (2-minute pitch & language comparison) · [Vision](/docs/vision) (symbolic kernel & trace architecture) · [Stability Promise](/docs/reference/stability).
+**Related:** [Stability Promise](/docs/reference/stability) (the full contract) ·
+[Upgrading from 0.x to 1.0](/docs/guides/upgrading-to-1-0) · [Why AILANG](/docs/why-ailang) ·
+[Vision](/docs/vision).

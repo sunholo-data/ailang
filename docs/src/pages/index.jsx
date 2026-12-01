@@ -24,6 +24,11 @@ import {
   Download
 } from 'lucide-react';
 import { STABLE_RELEASE, ACTIVE_PROMPT } from '../constants/version';
+
+// The 1.0 release candidate in soak. Once STABLE_RELEASE is a 1.x version the
+// hero badge announces it instead, so this constant can be deleted then.
+const V1_CANDIDATE = 'v1.0.0-rc.3';
+const IS_V1 = STABLE_RELEASE.startsWith('v1.');
 import BenchmarkMini from '../components/BenchmarkMini';
 import AddToAgent from '../components/AddToAgent';
 
@@ -42,10 +47,14 @@ function HeroSection() {
           <img src="/img/ailang-logo.svg" alt="AILANG" width="120" height="120" />
         </div>
 
-        <div className="hero-badge">
+        <Link to="/docs/why-1-0" className="hero-badge">
           <Sparkles size={14} />
-          <span>Version {STABLE_RELEASE} Released</span>
-        </div>
+          <span>
+            {IS_V1 ? `AILANG ${STABLE_RELEASE} is out` : `AILANG 1.0 release candidate ${V1_CANDIDATE} is out`}
+            {' · What 1.0 means'}
+          </span>
+          <ArrowRight size={14} />
+        </Link>
 
         <h1 className="hero-title">
           The <span className="hero-title-gradient">AI-First</span>
@@ -193,6 +202,14 @@ export func main() -> () ! {IO} =
           color: #ff5a3c;
           margin-bottom: 2rem;
           animation: fadeInUp 0.6s ease-out forwards;
+          text-decoration: none;
+          transition: background 0.15s ease, border-color 0.15s ease;
+        }
+        .hero-badge:hover {
+          color: #ff5a3c;
+          text-decoration: none;
+          background: rgba(231, 60, 23, 0.18);
+          border-color: rgba(231, 60, 23, 0.55);
         }
 
         .hero-title {
@@ -1378,6 +1395,137 @@ function WorkflowSection() {
   );
 }
 
+// What 1.0 means
+function V1Section() {
+  const points = [
+    {
+      icon: Lock,
+      title: 'A stability promise',
+      desc: 'Programs written against the Stable surface keep checking and computing the same result across every 1.x release: the language syntax, 17 stdlib modules, 19 CLI commands, the package format and 24 hosted MCP tools.',
+    },
+    {
+      icon: Shield,
+      title: 'Soundness first',
+      desc: 'If the checker accepts a program the rules forbid, that is a bug we fix in any 1.x release. A soundness fix only rejects programs, never changes what an accepted one computes, and ships with its error code and migration.',
+    },
+    {
+      icon: GitBranch,
+      title: 'Checked against real code',
+      desc: 'Every soundness fix in the last two release candidates ran against eight downstream codebases, about 2,050 AILANG files, and merged with zero newly failing.',
+    },
+  ];
+
+  return (
+    <section className="v1-section">
+      <div className="v1-container">
+        <div className="v1-header">
+          <h2 className="v1-title">What 1.0 means</h2>
+          <p className="v1-subtitle">
+            {IS_V1
+              ? '1.0 is a promise about what will not break.'
+              : `1.0 is a promise about what will not break. ${V1_CANDIDATE} is in its final soak; 1.0.0 follows when no breaking change lands.`}
+          </p>
+        </div>
+        <div className="v1-grid">
+          {points.map((pt) => (
+            <div key={pt.title} className="v1-card">
+              <pt.icon size={22} className="v1-card-icon" />
+              <h3 className="v1-card-title">{pt.title}</h3>
+              <p className="v1-card-desc">{pt.desc}</p>
+            </div>
+          ))}
+        </div>
+        <div className="v1-actions">
+          <Link to="/docs/why-1-0" className="v1-link">
+            What 1.0 means <ArrowRight size={16} />
+          </Link>
+          <Link to="/docs/reference/stability" className="v1-link">
+            The full stability promise <ArrowRight size={16} />
+          </Link>
+          <Link to="/docs/guides/upgrading-to-1-0" className="v1-link">
+            Upgrading from 0.x <ArrowRight size={16} />
+          </Link>
+        </div>
+      </div>
+      <style>{`
+        .v1-section {
+          padding: 4rem 2rem;
+          background: var(--ifm-background-surface-color);
+          border-bottom: 1px solid var(--ifm-color-emphasis-200);
+        }
+        .v1-container {
+          max-width: 1200px;
+          margin: 0 auto;
+        }
+        .v1-header {
+          text-align: center;
+          margin-bottom: 2.5rem;
+        }
+        .v1-title {
+          font-size: 2rem;
+          font-weight: 700;
+          margin: 0 0 0.5rem 0;
+          color: var(--ifm-color-content);
+        }
+        .v1-subtitle {
+          font-size: 1.05rem;
+          color: var(--ifm-color-content-secondary);
+          margin: 0 auto;
+          max-width: 720px;
+        }
+        .v1-grid {
+          display: grid;
+          grid-template-columns: repeat(3, 1fr);
+          gap: 1.25rem;
+        }
+        @media (max-width: 900px) {
+          .v1-grid { grid-template-columns: 1fr; }
+        }
+        .v1-card {
+          padding: 1.5rem;
+          border: 1px solid var(--ifm-color-emphasis-200);
+          border-radius: 12px;
+          background: var(--ifm-background-color);
+        }
+        .v1-card-icon {
+          color: var(--ifm-color-primary);
+          margin-bottom: 0.75rem;
+        }
+        .v1-card-title {
+          font-size: 1.1rem;
+          font-weight: 600;
+          margin: 0 0 0.4rem 0;
+          color: var(--ifm-color-content);
+        }
+        .v1-card-desc {
+          font-size: 0.92rem;
+          line-height: 1.55;
+          color: var(--ifm-color-content-secondary);
+          margin: 0;
+        }
+        .v1-actions {
+          display: flex;
+          flex-wrap: wrap;
+          justify-content: center;
+          gap: 1.5rem;
+          margin-top: 2rem;
+        }
+        .v1-link {
+          display: inline-flex;
+          align-items: center;
+          gap: 0.35rem;
+          font-weight: 600;
+          color: var(--ifm-color-primary);
+        }
+        .v1-link:hover {
+          text-decoration: none;
+          gap: 0.55rem;
+        }
+      `}</style>
+    </section>
+  );
+}
+
 // Main Page Component
 export default function Home() {
   const {siteConfig} = useDocusaurusContext();
@@ -1388,6 +1536,7 @@ export default function Home() {
       description="AILANG is a deterministic, effect-typed programming language designed as a safe target for AI-generated programs.">
       <main>
         <HeroSection />
+        <V1Section />
         <WorkflowSection />
         <QuickStartSection />
         <FeaturesSection />

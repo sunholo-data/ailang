@@ -8,7 +8,7 @@ reviewBy: 2027-02-26
 
 # Upgrading from 0.x to 1.0
 
-`1.0.0` is the final `0.x` pre-soak release (`v0.64.0`) plus documentation updates — there are no new language breaks between `v0.64.0` and `1.0.0`. Anyone upgrading from `v0.57.x` or earlier (or from `v0.58.0`–`v0.63.0`) should run the check-and-fix loop below before publishing or pinning `1.0.0`.
+`1.0.0` is `v0.64.x` plus the soundness fixes made in the release candidates (`v1.0.0-rc.1` to `rc.3`, [section 13](#13-soundness-fixes-in-the-release-candidates)). Those fixes only reject programs the documented rules already forbade; none changes what an accepted program computes. Anyone upgrading from any `0.x` release should run the check-and-fix loop below before publishing or pinning `1.0.0`.
 
 ## Quick Migration Workflow
 
@@ -149,7 +149,25 @@ export pure func nextLight(l: Light) -> Light =
 - **Mechanical fix:** Use effect-polymorphic helpers (`mapE`, `filterE`, `foldlE`, `flatMapE`, `forEachE` from `std/list`) for effectful callbacks, or annotate `! {Effects}` on the caller.
 - **Since:** `v0.55.0` (`#1718`, `#1826`) and `v0.61.0`.
 
-### 13. What is NOT covered by the 1.x Stability Promise
+### 13. Soundness fixes in the release candidates
+
+Each of these rejects a program that `0.x` accepted but the documented rules forbid. Each was run against the downstream compatibility gate before it merged. Full notes: the `v1.0.0-rc.1`–`rc.3` sections of the changelog.
+
+| Diagnostic | What is now rejected | Fix |
+|---|---|---|
+| `MOD017` | A top-level expression in a module (any file with an import, function, test or exported type), such as `let x = 5 in x` or a bare call | Write a module binding without `in` (`let x = 5`), or move the expression into a function such as `main` |
+| `MOD018` | Importing a script, a file whose top level evaluates an expression | Move the script's expression into a function so its top level only declares |
+| `TC_UNBOUND_TYPE_001` | A type name declared nowhere (`f(r: Nope)`), which used to become an opaque type | Declare it, import it by name, or fix the spelling the message suggests |
+| `TC_AMBIGUOUS_TYPE_001` | A bare type name that two imported modules both supply | Import the one you mean by name (`import lib/rec (Hue as RecHue)`) |
+| type error | A module-level `let x: int = "s"` or a `letrec f: T = …` whose annotation was ignored | Fix the annotation or the value. `let rate: float = 3` now prints `3.0` |
+| `TC_CONTRACT_002` | An effectful call inside `requires`/`ensures`; an effectful `match` guard in a pure function | Call only pure helpers in contracts (`Debug` is allowed); declare a guard's effects on its function |
+| missing effects | A function passed where a callback's concrete row (`g: int -> int ! {IO}`) is narrower than the function's own effects, without the caller paying for the difference | Declare the extra effects on the caller |
+| `TC_CALLBACK_ROW_001` | A callback hand-off whose effect row the checker cannot determine: an `! {e}` function literal passed to a `let`-bound applier (`let ap = \g. g(41)`), or a record or list of closures handed on. This used to crash the checker with an internal invariant; it is a known false rejection when the program is effect-correct | Give the literal a closed row (`! {}` or `! {IO}`) or leave it unannotated, or write the row on the stored arrow type (`[float -> float ! {}]`) |
+| `TC_TEST_001` / failed test | In a named `test`, a false check inside a nested block now fails the test, and a discarded non-`bool` value in one is a type error | Bind values you keep with `let`; delete dead expressions |
+
+One relaxation: an explicit `ailang run --caps <list>` narrower than the entrypoint's declared effects now prints a note and runs, failing only at the first ungranted call. `--caps auto`, `[bin]` shims, `--policy` runs and runs with no `--caps` still refuse up front (`E_CAPS_MISSING`).
+
+### 14. What is NOT covered by the 1.x Stability Promise
 
 The 1.x promise covers the Stable language syntax, the 17 Stable stdlib modules, the 19 Stable CLI commands, the package format (`ailang.toml`, `ailang.lock`, registry resolution), and the 24 Stable hosted MCP tools. It does **not** cover:
 
