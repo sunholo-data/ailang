@@ -113,10 +113,10 @@
         "{inQ: true, pendQ: true} preserves — TST-STATEM-15",
         "inQ:false without clearing pendQ suppresses — TST-STATEM-17"
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-12-01T08:40:00Z",
+      "completed": "2026-12-01T09:00:31Z",
+      "notes": "flags.go: each write abstracted per flag (true/false/same/unknown); guard facts from enclosing if on base.f / not base.f (same base variable, dropped on shadowing) resolve 'same'. Preserves iff b'=false or a'=true or both unchanged; any unknown write or unattributed write of a/b suppresses. Non-vacuity: some write sets b true and some sets a false. Constructions with b=false or a=true preserve (sound extension of the table's update rows). TST-STATEM-02, 03, 09, 14, 15, 17 pass; mutation-tested."
     },
     {
       "id": "M4_COVERAGE",
