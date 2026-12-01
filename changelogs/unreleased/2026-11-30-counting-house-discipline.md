@@ -165,3 +165,14 @@
   - merged meets the wait;
   - closed ends it;
   - open past the deadline resolves `await_deadline_exceeded` on the intent's ledger record, logs it as a system-queue exception, and dispatches nothing.
+
+### Added — M-COUNTING-HOUSE-DISCIPLINE M11: the weekly top 10 reason codes (W7)
+
+- **The Monday post to the `user` inbox now lists the week's top 10 reason codes.** Each row shows count, tasks, queue, owner lane, harm-weighted cost, and the doc or issue tracking it.
+- **Where the codes come from, for the tasks of the last 7 days:**
+  - the reason codes on their write-intent records (the exception queue as the ledger holds it);
+  - escalations (`cap_reached`);
+  - failures (`error:transport` / `error:model`, via `ClassifyFailure`).
+- **Owner lanes** (`ownerLane`, policy module) use PROGRAM.md §4's terms where one fits. Fleet machinery says `fleet`. An untriaged model failure says `unrouted`. The match over reason codes is exhaustive, so a new code cannot exist without an owner.
+- **A code in the top 10 three weeks running with nothing tracking it is flagged ⚑.** The `trackedBy` table lives in the policy module. The three weeks are recomputed from the tasks, so the flag keeps no state of its own.
+- **The post goes out when either part has something to say.** Previously it went out only when some agent was shadowed.

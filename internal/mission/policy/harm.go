@@ -107,3 +107,10 @@ func Shared() (*Policy, error) {
 	})
 	return sharedPolicy, sharedPolicyErr
 }
+
+// OwnerLane is a histogram code's owner (W7): ailang_fix, motoko_extension,
+// core_fix, fleet, or "" when nobody owns it yet.
+func (p *Policy) OwnerLane(code string) (string, error) { return p.callString("ownerLane", code) }
+
+// TrackedBy is the design doc or issue working a code down, or "".
+func (p *Policy) TrackedBy(code string) (string, error) { return p.callString("trackedBy", code) }

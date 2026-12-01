@@ -275,10 +275,10 @@
         "TST-CHD-11: fixtured week builds top 10 with owner lanes; 3-week stuck code flagged",
         "make test-changed + make lint pass"
       ],
-      "passes": null,
+      "passes": true,
       "started": null,
-      "completed": null,
-      "notes": null
+      "completed": "2026-12-01T21:20:22Z",
+      "notes": "reason_histogram.go: codes per task (intent-record reasons, escalation cap_reached, failed -> error:<ClassifyFailure>), 7-day window by CreatedAt, top 10 by count then code; per code count, tasks, queue (policy Route; none for error:*), lane (policy ownerLane: exhaustive laneOf over ReasonCode; fleet for machinery, cap_reached motoko_extension, error:model unrouted), harm-weighted cost ($cost+misspent, 4h per H2, H3 blocking), trackedBy (policy table). Stuck = top 10 in each of 3 recomputed weeks and untracked. Weekly post: WeeklyReportMessage = shadow report (if shadowed) + histogram; posted when either has content (was: shadowed only). BuildReasonHistogram reads ledgers per task (SQLite ListTasks omits them). Tests: TST-CHD-11 + golden, store-backed unshadowed post. 9 mutants caught. Declines not yet emitted by any agent; eval error_category out of the coordinator's reach."
     },
     {
       "id": "M12_MESSAGE_INTENTS_DOCS",
@@ -303,7 +303,7 @@
   "rulings": "D1-D8 all ruled (see sprint plan). No open decisions.",
   "last_session": {
     "at": "2026-11-30T21:18:27+00:00",
-    "resume_at": "M11_HISTOGRAM",
+    "resume_at": "M12_MESSAGE_INTENTS_DOCS",
     "note": "M1-M3 done on dev (9b7a1439f, 00ff8a1b5, 1f782babe, e6e4a5208). Resume with session_start.sh."
   }
 }

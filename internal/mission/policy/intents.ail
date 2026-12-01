@@ -617,3 +617,67 @@ export pure func awaitSettle(facts: {prState: string, pastDeadline: bool}) -> {s
   else if facts.pastDeadline then {settled: true, outcome: reasonName(AwaitDeadlineExceeded), reason: reasonName(AwaitDeadlineExceeded)}
   else {settled: false, outcome: "", reason: ""}
 }
+
+-- ============================================================================
+-- The weekly histogram (W7, M11): who owns each code, and who is on it
+-- ============================================================================
+
+-- The owner lane of a reason code, in PROGRAM.md section 4's terms where one
+-- fits: ailang_fix, motoko_extension, core_fix. Most of the closed set is
+-- about the fleet's own machinery (eligibility, tiers, waits), which section 4
+-- does not cover; those say "fleet" rather than being forced into a lane.
+-- Exhaustive over ReasonCode, so a new code cannot exist without an owner.
+export pure func laneOf(r: ReasonCode) -> string {
+  match r {
+    IntentMalformed => "fleet",
+    TierOff => "fleet",
+    IneligibleAlreadyLanded => "fleet",
+    IneligibleHeadMoved => "fleet",
+    IneligibleNotAhead => "fleet",
+    IneligibleArtifactPatterns => "fleet",
+    IneligibleInboxUnknown => "fleet",
+    IneligibleChildCredential => "fleet",
+    CapExceeded => "fleet",
+    AwaitMissingDeadline => "fleet",
+    OutOfPolicyPlausible => "fleet",
+    EffectFailedAfterRetries => "fleet",
+    OutcomeUnknown => "fleet",
+    CapReached => "motoko_extension",
+    AwaitDeadlineExceeded => "fleet",
+    Declined(_) => "fleet"
+  }
+}
+
+-- Go-facing: a histogram key to its lane. Task failures are keyed
+-- error:<class> (transport | model); a transport failure is the fleet's, and a
+-- model failure has no owner until someone triages it, which the histogram
+-- shows as unrouted ("").
+export pure func ownerLane(code: string) -> string
+  tests [
+    ("cap_reached", "motoko_extension"),
+    ("outcome_unknown", "fleet"),
+    ("declined_out_of_scope", "fleet"),
+    ("error:transport", "fleet"),
+    ("error:model", ""),
+    ("no_such_code", "")
+  ] {
+  match parseReason(code) {
+    Some(r) => laneOf(r),
+    None => if code == "error:transport" then "fleet" else ""
+  }
+}
+
+-- The design doc or issue that is working a code down. A code in the weekly
+-- top 10 for three weeks with nothing here is flagged. Add a row when a doc or
+-- issue takes a code on.
+export pure func trackedBy(code: string) -> string
+  tests [
+    ("cap_reached", "design_docs/planned/v1_1_0/m-counting-house-discipline.md (W6)"),
+    ("outcome_unknown", "")
+  ] {
+  match code {
+    "cap_reached" => "design_docs/planned/v1_1_0/m-counting-house-discipline.md (W6)",
+    "await_deadline_exceeded" => "design_docs/planned/v1_1_0/m-counting-house-discipline.md (W6)",
+    _ => ""
+  }
+}

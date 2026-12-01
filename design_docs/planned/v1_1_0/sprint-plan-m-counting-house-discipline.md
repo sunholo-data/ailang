@@ -390,14 +390,25 @@ Gaps:
 - The sweep covers tasks in `pending_approval`.
 - The job's auto-merge call site is untested (it needs a GitHub call). The shared `WithCIAwait` and the `prs` path are tested.
 
-### M11_HISTOGRAM: the weekly top 10 reason codes (W7)
+### M11_HISTOGRAM: the weekly top 10 reason codes (W7) ✅
 
 **Goal:** The weekly post lists the top 10 reason codes across the exception queue, declines and `error_category`. Each has its owner lane (PROGRAM.md §4) and harm-weighted cost. A code that stays in the top 10 for three weeks with no linked doc or issue is flagged.
 **Estimated:** 120 + 80 tests = **200 LOC**. Duration: 0.5 days. **Depends:** M1, M6.
 
 **Acceptance Criteria:**
-- [ ] A fixtured week builds the top 10 with owner lanes, and a code stuck for 3 weeks is flagged — **TST-CHD-11**
-- [ ] `make test-changed` and `make lint` pass
+- [x] A fixtured week builds the top 10 with owner lanes, and a code stuck for 3 weeks is flagged — **TST-CHD-11**: `TestReasonHistogramTopTenLanesAndStuck`, golden `testdata/weekly_histogram.golden.md`
+- [x] `make test-changed` and `make lint` pass
+
+**Done (2026-12-01).**
+
+`reason_histogram.go` builds the histogram from tasks and their ledgers. `ownerLane` and `trackedBy` live in the policy module.
+
+Deviations:
+
+- **Most coordinator codes are fleet machinery, which §4 does not cover.** They say `fleet` instead of being forced into a lane. Only `cap_reached` maps to a §4 lane (motoko extension).
+- **"error_category" here is the coordinator's failure class** (`error:transport|model`). Eval rows' `error_category` lives with the eval results, out of the coordinator's reach.
+- **There are no declines yet.** No agent emits `DECLINED:`, and nothing would count one.
+- **The Monday post now also goes out when nothing is shadowed but the week had codes.**
 
 ### M12_MESSAGE_INTENTS_DOCS: message intents and documentation (W1 Phase 4)
 

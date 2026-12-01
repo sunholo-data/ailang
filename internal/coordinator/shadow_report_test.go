@@ -160,7 +160,28 @@ func TestWeeklyShadowReport(t *testing.T) {
 		d, s, msgs := setup(t, false)
 		d.postWeeklyShadowReport(s, monday)
 		if n := posts(t, msgs); n != 0 {
-			t.Fatalf("posted %d with no agent shadowed", n)
+			t.Fatalf("posted %d with no agent shadowed and no reason codes", n)
+		}
+	})
+	// W7: the histogram goes out even when nothing is shadowed, built from the
+	// tasks and ledgers in the store.
+	t.Run("nothing shadowed but the week had reason codes", func(t *testing.T) {
+		d, s, msgs := setup(t, false)
+		task := &TaskRecord{ID: "task-h", Title: "x", Content: "x", CreatedAt: monday.Add(-24 * time.Hour)}
+		if err := s.CreateTask(context.Background(), task); err != nil {
+			t.Fatal(err)
+		}
+		l := FinalizationLedger{intentLedgerPrefix + "wi:h": {State: FinalizationDone, Kind: KindMergePR, Reason: "outcome_unknown"}}
+		if err := s.SetTaskFinalization(context.Background(), task.ID, l); err != nil {
+			t.Fatal(err)
+		}
+		d.postWeeklyShadowReport(s, monday)
+		list, err := msgs.ListInboxMessages(messaging.InboxListOptions{Inbox: "user"})
+		if err != nil || len(list) != 1 {
+			t.Fatalf("posts %d (%v), want the histogram", len(list), err)
+		}
+		if p := list[0].Payload; !strings.Contains(p, "Top reason codes") || !strings.Contains(p, "outcome_unknown") || strings.Contains(p, "# Shadow report") {
+			t.Fatalf("payload:\n%s", p)
 		}
 	})
 }
