@@ -619,9 +619,10 @@ func (tc *CoreTypeChecker) inferApp(ctx *InferenceContext, app *core.App) (*type
 	}
 
 	ctx.addConstraint(TypeEq{
-		Left:  getType(funcNode),
-		Right: expectedFuncType,
-		Path:  applicationDiagnosticPath(app),
+		Left:   getType(funcNode),
+		Right:  expectedFuncType,
+		Path:   applicationDiagnosticPath(app),
+		callee: applicationCallee(app),
 	})
 
 	// M-EFFECT-ROW-SHOW-INTERP (#386) Section A: solve the equality constraints

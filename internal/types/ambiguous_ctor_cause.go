@@ -73,7 +73,7 @@ func binderName(b core.CoreExpr) string {
 // unification failure itself, or TC_AMBIGUOUS_CTOR_001 when an ambiguous
 // constructor is behind it.
 func (ctx *InferenceContext) unifyFailure(eq TypeEq, sub Substitution, err error) error {
-	failure := fmt.Errorf("type unification failed at %v: %w", eq.Path, err)
+	failure := fmt.Errorf("type unification failed at %v: %w", effectArgumentPath(eq, err), err)
 	if cause := ctx.explainCtorFailure(eq, sub, failure); cause != nil {
 		return cause
 	}

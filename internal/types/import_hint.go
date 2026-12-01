@@ -105,6 +105,14 @@ func collisionHint(name, from string) string {
 	if len(others) == 0 {
 		return ""
 	}
-	return fmt.Sprintf("note: `%s` is also exported by %s — if you meant one of those, import it with an alias, e.g. `import %s (%s as %sAlt)`",
+	return fmt.Sprintf("note: `%s`"+collisionNoteMarker+"%s — if you meant one of those, import it with an alias, e.g. `import %s (%s as %sAlt)`",
 		name, strings.Join(others, ", "), others[0], name, name)
+}
+
+// collisionNoteMarker identifies a collisionHint note in a constraint path.
+const collisionNoteMarker = " is also exported by "
+
+// isCollisionNote reports whether a path entry is a collisionHint note.
+func isCollisionNote(p string) bool {
+	return strings.HasPrefix(p, "note: `") && strings.Contains(p, collisionNoteMarker)
 }

@@ -1,6 +1,6 @@
 # M-DX-EFFECTFUL-CALLBACK-DIAGNOSTIC: effectful lambda passed to `std/list` `map` — diagnostic blames the import, not the effect
 
-**Status**: Planned
+**Status**: Core fix implemented 2026-12-01 in a narrower form (`internal/types/effect_argument_hint.go`, changelog `2026-12-01-effect-argument-hint.md`). On an effect-row failure of a function argument, the collision note is dropped and replaced, in the same path position, by `note: argument N of `f` performs {IO}, but `f` takes a pure function there — use `fE` from M`. Both row-failure shapes (lambda and named function, V7/V8) are covered, and only the argument's side of the row counts. Not done from this design: the leading plain-language sentence and `(solver: …)` tail (D1/D6), `ArgSpans`/lambda wording (D3), and the separate `EffectVariants` suggester (D5; the existing `ImportSuggester` looks up `<name>E`). Re-open only if agents still miss the fix with the note in the path.
 **Target**: v0.57.1
 **Priority**: P2 (Medium — message-only DX; every agent that passes an effectful callback to a pure combinator hits it, and the current leading note sends it to a fix that cannot work)
 **Estimated**: 2 days

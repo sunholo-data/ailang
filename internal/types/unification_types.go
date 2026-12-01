@@ -50,7 +50,7 @@ func (u *Unifier) unifyFunctions(t1 *TFunc2, t2 Type, sub Substitution) (Substit
 			var err error
 			sub, err = u.Unify(p1[i], p2[i], sub)
 			if err != nil {
-				return nil, fmt.Errorf("failed to unify parameter %d: %w", i, err)
+				return nil, &paramUnifyError{index: i, err: err}
 			}
 		}
 

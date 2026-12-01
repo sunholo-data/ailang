@@ -94,6 +94,9 @@ type TypeEq struct {
 	Left  Type
 	Right Type
 	Path  []string // Source location path
+	// callee names the applied function of an application constraint, so a
+	// failure can be explained in terms of it (effect_argument_hint.go).
+	callee *appCallee
 }
 
 func (c TypeEq) constraint()    {}
