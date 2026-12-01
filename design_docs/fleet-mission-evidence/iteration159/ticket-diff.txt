@@ -1,0 +1,2 @@
+# iteration 159 vs iteration 158 ticket set (signature, slots_lost, last_seen, blocking)
+EMPTY DIFF: 21 = 21, identical

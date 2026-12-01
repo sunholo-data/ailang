@@ -1907,3 +1907,50 @@ The other 17 are unchanged: ruling-gated on D-FLEET-44/45/46, held by their queu
 - Executor: resolver `recipe codex:gpt-6.2-sol`. **Not spawned**: no build.
 - Evaluator: `sonnet` via the Agent tool (path `agent-tool`), `MISSION-ROLE: evaluator`, foreground (45,186 + 53,075 tok). It judged the idle verdict, the closed red, the step screen and the landing plan; generator ≠ judge holds trivially, since no generator ran.
 - Metered $0.
+
+## 159 — 2026-12-01 — pick NONE: 21 tickets identical to 158's set (independent sonnet judge NONE 72%); the judge's objection is that D-FLEET-50's `mktemp` fix has been held five fires (155–159) against the charter's screen-by-step rule, so it is raised to the top of DECISIONS; 158's evidence named that file's path wrongly, corrected here [ADMIN]
+
+**Pick**: NONE. 21 open tickets ([tickets](fleet-mission-evidence/iteration159/tickets.json), [diff](fleet-mission-evidence/iteration159/ticket-diff.txt)), identical to iteration 158's set on signature, `slots_lost`, `last_seen` and `blocking`. Every ticket is ruling-gated (D-FLEET-44/45/46), held, or out of Authority.
+
+**Preflight / observe** ([gates](fleet-mission-evidence/iteration159/gates.md)):
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN; routing note empty (undegraded); `MISSION_OVER_RATION` empty.
+- Skill: `SKILL.md` and all 13 resources match origin/dev, file by file, for both the resolved symlink copy and the CWD copy. Pin = origin/dev = `f2173a3ae` (drift 0).
+- Directives: 0 allowlisted on #2504 (8 comments). No watermark file, so it was read whole.
+- Self-notices rc 0: 0 crash notices on #2504 or `-prev` #2445 (control 852 fired). The same two transcript-scan notices on #2445 (fires `fleet-1795741616-87106`, `fleet-1795874975-65601`) as 156–158.
+- No open `fleet/*` PR. Iteration 158's record landed on dev with 157's (`e05978918`, #2556).
+- Dev `f2173a3ae` (attended): required `test`, `lint`, `build`, `checks` success; `Build macos-latest` in progress at read time; SonarCloud red (not required; row 79). The parent's `Build windows-latest` failure (not required) did not recur at HEAD. V1 owns repo reds, and nothing here is harness scope.
+
+**Did**:
+- Diffed the ticket set against 158's: empty.
+- Checked the ledger: rc 0, 50 rows, the same seven OPEN rows. The only charter commit since 158's base is the 157 + 158 record.
+- Checked the died-mid-flight traces: there is no `fleet/i158*` or later worktree. The leftover fleet worktrees (iterations 157 and earlier) hold only evidence scratch.
+- Re-ran the step screen for all seven OPEN rows ([gates](fleet-mission-evidence/iteration159/gates.md)). It is unchanged from 158, except for a path correction: D-FLEET-50's file is `tools/launchd/test_mission_base.sh` (line 16 `tmpdir()`, unguarded `mktemp -d`), not `scripts/test_mission_base.sh` as iteration 158's evidence wrote.
+- Judge: sonnet on the Agent tool, `MISSION-ROLE: evaluator`, foreground, read-only, one round, 56,442 tok ([judge](fleet-mission-evidence/iteration159/judge.md)). Verdict SUSTAIN NONE, 72%. It re-measured the ticket set, the ledger and the dev checks itself, and found the path error.
+  - Strongest objection: holding D-FLEET-50 conflicts with the charter's screen-by-step guardrail, which exists to produce an unmerged draft diff while a ruling is pending. Five fires of holding turn the pending ruling into a reason never to produce that evidence.
+  - Why it sustains anyway: the fleet is ticket-driven only, the row has no ticket, and its default is B.
+  - Its recommendation is to escalate on a sixth hold.
+
+**Ruled out**:
+- Building D-FLEET-50's fix or a draft PR this fire. The row's default is B and there is no ticket; the judge sustains the hold, but it is now the top DECISIONS ask.
+- Re-running the weekly sweep: iteration 156 ran it after Monday's rotation.
+- Treating the parent's `Build windows-latest` red as a pick. It is not required, it did not recur at HEAD, and it is not harness scope.
+
+**Retro lane**: no skill edit. The path error was in a record (158's evidence), not in a rule. The judge caught it by reading the file, which is the independent-judge design working as intended.
+
+**Progress**: goal unmoved. 21 open tickets (0 new, 0 resolved).
+- Clause 1 UNMEASURED; clause 2 no change; clause 3 MET; clause 4 met by its letter; clause 5 preserved.
+- Last 3 landings: 143, 146, 155.
+
+**Validation**: darwin/arm64. `mission_decisions.sh --check` rc 0 (50 rows). Canonical heading test and stamp grep before commit.
+
+**Landing**: record on `fleet/i159-record`, PR to dev. The diff has 0 `.go` files.
+
+**Next**: pick NONE unless a ruling (D-FLEET-44/45/46/49/50/51) or a new in-scope ticket arrives. If D-FLEET-50 is still unanswered, iteration 160 is the sixth hold, and the judge asks that it be escalated again.
+
+**Routing evidence**: base=`f2173a3ae2225443b456c15eeed73659db9052ec`@2026-12-01T10:14:40Z (Gate 4; Gate 1 read the same SHA at 10:11:53Z).
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer: resolver `recipe claude:claude-opus-5-5`. **Not spawned**: no build (pick NONE). Rotation pointer unchanged.
+- Planner: resolver `recipe codex:gpt-6.2-sol`. **Not spawned**: no build.
+- Executor: resolver `recipe codex:gpt-6.2-sol`. **Not spawned**: no build.
+- Evaluator: `sonnet` via the Agent tool (path `agent-tool`), `MISSION-ROLE: evaluator`, foreground (56,442 tok). It judged the idle verdict and the step screen. Generator ≠ judge holds trivially, since no generator ran.
+- Metered $0.
