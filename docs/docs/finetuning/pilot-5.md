@@ -312,13 +312,14 @@ Three signals together decide whether a 12B candidate is ready for routine local
 | 2026-12-01 | f1 single-shot test void | The test that followed f1 training produced no result: the rig gateway refused all 50 requests (`423 Locked`, lease token not the live lease) and the run ended in one second, banked as 50 `api_error`. No model output was scored. The void files are kept with the suffix `void-lease-20261201`. Cause of the stale lease after a 16-hour hold is not established; each evaluation now runs in its own launcher call, which takes a fresh lease. The test was re-run from 14:06 UTC. |
 | 2026-12-01 | Rig restarted during f3 training | f3 started training at 01:41 UTC and stopped after iteration 1,000 (last checkpoint 10:20 UTC) when the machine restarted at about 10:31 UTC. It then sat at the login screen until a manual reset at 13:44 UTC. No panic report and no out-of-memory kill record was found for the first restart, so the cause is not established. f3 validation loss before the stop: 1.195 at the start, 0.490 (300), 0.490 (600), 0.482 (900). |
 | 2026-12-01 | f3 continued from its checkpoint | Training continues from the iteration-1,000 checkpoint for the remaining 1,937 iterations, with the learning-rate schedule restarted at 1.5e-5 and a new shuffle seed (`RESUME_FROM` in `pilot5_run.sh`). This is a continuation, not an exact resume: about a third of the remaining draws repeat examples already seen. A once-a-minute log of system memory, swap and the training process size now runs beside the queue (`pilot6/memlog.txt`). |
+| 2026-12-01 | **Round 6 queue stopped for handover** | Stopped by request at 15:13 UTC; the work passes to another owner. Nothing is running and the rig lock is released. The f1 single-shot re-run was 44 samples in when stopped: the run log marks 3 completed and 41 failed (37 compile errors, 2 constraint violations, 1 logic error, 1 runtime error). This is a partial reading from the log, not scored with `gate6.py`, and not a gate result; the untrained model under the same prompt passes 10 of 72. Files kept with the suffix `partial-stopped-20261201`. The f3 continuation never started: f3 stands at its iteration-1,000 checkpoint. f2 is untrained. |
 
 ## Round 6: where things are and how to continue
 
 Written 2026-12-01 for whoever picks this up. The dated rows above are the record; this section says
 where the files are.
 
-**Running queue.** `~/models/finetune/pilot6/phase4_chain.sh` (log: `phase4_chain.log` beside it) runs,
+**Queue (stopped 2026-12-01 15:13 UTC, nothing running).** `~/models/finetune/pilot6/phase4_chain.sh` (log: `phase4_chain.log` beside it) runs,
 in order: the f1 single-shot test; f3 training for the remaining 1,937 iterations; f3 serve, Core agent
 run and single-shot test; f2 training; f2 serve and test. It stops at the first stage that does not
 write its marker in `~/models/finetune/pilot5/<run>/state/`. Starting it again skips finished stages.
