@@ -46,5 +46,7 @@ func runDoctorMemory() {
 	fmt.Println("Other caps: --fs-max-bytes / AILANG_FS_MAX_BYTES (FS reads), --net-max-bytes /")
 	fmt.Println("  AILANG_NET_MAX_BYTES (each Net response body, default 5 MB, buffered whole),")
 	fmt.Println("  trace values 1 KB each / 32 MB retained, AILANG_EVAL_MAX_RSS (eval harness only).")
+	fmt.Println("Semantic stores are process-local by default. To persist them outside --policy,")
+	fmt.Println("  use --sharedmem-db / AILANG_SHAREDMEM_DB and --sharedindex-db / AILANG_SHAREDINDEX_DB.")
 	fmt.Println("Probe: /usr/bin/time -l ailang run ... (macOS) or -v (Linux) — see docs/docs/guides/debugging.md#memory")
 }

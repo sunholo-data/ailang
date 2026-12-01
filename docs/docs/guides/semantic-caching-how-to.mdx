@@ -15,14 +15,59 @@ This guide explains the mental model, patterns, and best practices for using AIL
 **SharedMem + SharedIndex is the cognitive working memory for AI agents.**
 
 Think of it as:
-- **SharedMem**: A persistent key-value store where agents park their thoughts
-- **SharedIndex**: A semantic search layer that finds related thoughts by meaning
+- **SharedMem**: A key-value store for frames and arbitrary bytes
+- **SharedIndex**: A semantic search layer with SimHash and embedding queries
 - **sem_frame**: The standard "thought" format - ID, version, timestamp, content, SimHash, and opaque payload
 
 Unlike traditional caches (which store strings/bytes by exact keys), semantic caching lets agents:
 - Find related content by **meaning**, not just exact matches
 - Update state **atomically** with CAS (compare-and-swap)
 - Share **working memory** across multiple agents without message passing
+
+## Persist frames and embeddings across runs
+
+SharedMem and SharedIndex use in-memory stores by default. To persist them, pass
+`--sharedmem-db` and `--sharedindex-db`, or set `AILANG_SHAREDMEM_DB` and
+`AILANG_SHAREDINDEX_DB`. An explicit path flag overrides its environment
+variable. An explicit empty path selects the in-memory store. Each SQLite
+store requires its corresponding capability. You can point both at the same
+SQLite file or give each its own file.
+
+`std/ai.embed(text)` requires the `AI` capability and returns
+`Result[[float], AIError]`. Select a provider with `--embed-provider` and pin
+the model with `--embed-model`. Flags take precedence over embedding environment
+variables and the `embeddings` section in `~/.ailang/config.yaml`. Supported
+providers are Ollama, direct OpenAI, and direct Gemini. OpenAI requires
+`OPENAI_API_KEY` and Gemini requires `GOOGLE_API_KEY`, or the selected
+provider's `api_key` in YAML. An OpenRouter-only key cannot configure embeddings.
+With no provider configured, or with `--embed-provider none`, the result is
+`Err` with code `ProviderNotFound`.
+
+`--embed-cache` stores successful vectors in the persistent SharedMem database
+with the selected provider and model as part of the key. It requires a configured
+provider, the `AI` and `SharedMem` capabilities, and a positive
+`--embed-cache-ttl` in Go duration syntax, such as `1h` or `720h`. Expired
+vectors miss immediately and are collected when the cache is opened.
+
+The six flags are operator options outside `--policy`. Policy runs refuse any
+explicit use of them and keep the in-memory stores and unconfigured embedder,
+regardless of inherited embedding or database configuration.
+
+Run the writer and reader from the repository root with Ollama serving
+`nomic-embed-text`. The two commands share one file. The reader prints the
+stored text and one hit from each index query, and it reuses the cached vector.
+
+```bash
+ailang run --caps AI,IO,SharedMem,SharedIndex \
+  --sharedmem-db archive.db --sharedindex-db archive.db \
+  --embed-provider ollama --embed-model nomic-embed-text \
+  --embed-cache --embed-cache-ttl 720h examples/reference/persistent_semantic_store.ail
+
+ailang run --caps AI,IO,SharedMem,SharedIndex \
+  --sharedmem-db archive.db --sharedindex-db archive.db \
+  --embed-provider ollama --embed-model nomic-embed-text \
+  --embed-cache --embed-cache-ttl 720h examples/reference/persistent_semantic_query.ail
+```
 
 ## Namespace Conventions
 

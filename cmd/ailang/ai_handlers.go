@@ -63,7 +63,7 @@ func setupAIHandler(effCtx *effects.EffContext, cfg aiSetup, routingPolicy *ai.A
 
 	if aiModel == "" {
 		// No AI handler configured - warn early if AI capability was granted
-		if effCtx.HasCap("AI") {
+		if effCtx.HasCap("AI") && effCtx.Embedder == nil {
 			fmt.Fprintf(os.Stderr, "Warning: --caps AI requires --ai <model> flag.\n"+
 				"  No AI model configured. Programs using AI.call will fail.\n"+
 				"  Fix: ailang run --caps AI --ai gemini-2-5-flash ...\n"+

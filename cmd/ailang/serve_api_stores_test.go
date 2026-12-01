@@ -22,6 +22,17 @@ func TestInitServeAPIStores(t *testing.T) {
 		t.Error("SharedIndex granted but its context was not initialised")
 	}
 
+	granted.SharedMem.Cache.Put("test-frame", []byte("value"))
+	granted.SharedIndex.Index.Upsert("test", "entry", 1, 1, 1)
+	other := effects.NewEffContext(nil)
+	if err := runner.GrantCapabilities(other, "SharedMem,SharedIndex"); err != nil {
+		t.Fatal(err)
+	}
+	initServeAPIStores(other)
+	if _, ok := other.SharedMem.Cache.Get("test-frame"); ok || other.SharedIndex.Index.EntryCount("test") != 0 {
+		t.Fatal("a fresh serve API store inherited data from another context")
+	}
+
 	notGranted := effects.NewEffContext(nil)
 	if err := runner.GrantCapabilities(notGranted, "IO"); err != nil {
 		t.Fatal(err)

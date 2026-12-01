@@ -127,6 +127,8 @@ func TestRunPolicy_RefusesEveryWideningFlag(t *testing.T) {
 		{"--net-allow-localhost"}, {"--net-allow-metadata"}, {"--stream-allow-http"},
 		{"--stream-allow-domains", "x"}, {"--stream-allow-localhost"}, {"--stream-max-message", "8MB"},
 		{"--process-allowlist", "git"},
+		{"--sharedmem-db="}, {"--sharedindex-db="}, {"--embed-provider="}, {"--embed-model="},
+		{"--embed-cache=false"}, {"--embed-cache-ttl="},
 		{"--stdlib-path", dir}, {"--package-dir", dir}, {"--fs-max-bytes", "1GB"}, {"--net-max-bytes", "1GB"},
 	}
 	for _, extra := range cases {
@@ -137,7 +139,7 @@ func TestRunPolicy_RefusesEveryWideningFlag(t *testing.T) {
 			t.Errorf("%v: exit %d, want 1\n%s%s", extra, code, stdout, stderr)
 			continue
 		}
-		name := strings.TrimPrefix(extra[0], "--")
+		name, _, _ := strings.Cut(strings.TrimPrefix(extra[0], "--"), "=")
 		if !strings.Contains(stderr, name) {
 			t.Errorf("%v: refusal must name the flag: %s", extra, stderr)
 		}

@@ -671,6 +671,41 @@
       "ifc": {
         "params": [
           {
+            "name": "text",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          }
+        ],
+        "return": {
+          "constants": [],
+          "variables": []
+        },
+        "has_return_label": false,
+        "intrinsic": {
+          "constants": [],
+          "variables": []
+        },
+        "declassify": []
+      },
+      "name": "embed",
+      "type": "(string)-\u003eResult[list[float],{code: string, message: string, retryable: bool}]!{AI}",
+      "effects": [
+        "AI"
+      ],
+      "pure": false,
+      "tier": "experimental"
+    },
+    {
+      "ifc": {
+        "params": [
+          {
             "name": "model",
             "label": {
               "constants": [],
