@@ -2,6 +2,7 @@ package smt
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -120,7 +121,16 @@ func modelBV64(term *SExpr) (int64, error) {
 		return 0, fmt.Errorf("unsupported 64-bit bitvector model value %s", term)
 	}
 	value, err := strconv.ParseUint(atom, base, 64)
-	return int64(value), err
+	if err != nil {
+		return 0, err
+	}
+	// Two's complement: the top bit carries the sign, the low 63 bits the
+	// offset from zero (or from MinInt64 when the sign bit is set).
+	low := int64(value & math.MaxInt64)
+	if value>>63 == 1 {
+		return math.MinInt64 + low, nil
+	}
+	return low, nil
 }
 
 func bv64ModeUnsupported(op string) error {

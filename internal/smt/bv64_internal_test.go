@@ -99,3 +99,25 @@ func TestBV64SignedWitness(t *testing.T) {
 		}
 	}
 }
+
+func TestModelBV64_TwosComplementEdges(t *testing.T) {
+	cases := map[string]int64{
+		"#x0000000000000000": 0,
+		"#x7fffffffffffffff": 9223372036854775807,
+		"#x8000000000000000": -9223372036854775808,
+		"#xffffffffffffffff": -1,
+		"#b1111111111111111111111111111111111111111111111111111111111111110": -2,
+		"(_ bv5 64)":                    5,
+		"(_ bv18446744073709551615 64)": -1,
+	}
+	for src, want := range cases {
+		terms, err := ParseSExprs(src)
+		if err != nil || len(terms) != 1 {
+			t.Fatalf("parse %s: %v", src, err)
+		}
+		got, err := modelBV64(terms[0])
+		if err != nil || got != want {
+			t.Errorf("modelBV64(%s) = %d, %v; want %d", src, got, err, want)
+		}
+	}
+}
