@@ -51,8 +51,9 @@ unattended loops, coordinator tasks, and long/risky changes — they delay integ
 is what conflicts. The `Stop` hook (`push_dev_on_stop.sh`) pushes, and when `dev` is ahead *and*
 behind it rebases first — only if no uncommitted edit touches a rebased file, **aborting on any
 conflict** so the checkout is never left mid-rebase. A conflict it reports is yours to resolve
-(charter: verify with `scripts/mission_decisions.sh --check`). Opt-outs: `AILANG_AUTOREBASE=0`,
-`AILANG_AUTOPUSH=0`.
+(charter: verify with `scripts/mission_decisions.sh --check`). A push whose pre-push gate outlasts
+the hook's ~50 s carries on detached (`⏳ pushing … in the background`); the next turn end reports
+it. Opt-outs: `AILANG_AUTOREBASE=0`, `AILANG_AUTOPUSH=0`.
 
 **Changelog = fragments** in `changelogs/unreleased/`; `make check-changelog` refuses entries
 under `## [Unreleased]`. **Worktrees self-clean:** SessionStart (`git_health.sh`) flags a stuck

@@ -258,6 +258,52 @@ mkhook 'cat >/dev/null' 'exit 0'
 before=$(ORIGIN_SHA); out=$(AILANG_AUTOPUSH_TIMEOUT=soon bash "$HOOK" 2>&1); after=$(ORIGIN_SHA)
 ck "V junk bound: default used, pushed" "$([ "$before" != "$after" ] && echo yes || echo no)" "yes"
 
+# W/X/Y. The push runs DETACHED: Claude Code kills a Stop hook at 70 s, shorter than the
+# ci-quick gate, so every code push used to die mid-gate with no outcome (2026-12-01). A push
+# still running at AILANG_AUTOPUSH_WAIT carries on in its own session; the next Stop reports it.
+PSTATE="$W/slowhook/.git/ailang-autopush"
+wait_rc() { i=0; while [ ! -f "$PSTATE/rc" ] && [ $i -lt 60 ]; do sleep 0.25; i=$((i+1)); done; }
+
+# W. Slow gate, short wait: the hook returns before the push ends, and the push still lands.
+pushed_before=$(grep -c "\[slowhook\] pushed 1 commit" "$SLOW_LOG")
+mkhook 'cat >/dev/null' 'sleep 3' 'exit 0'
+echo w > w.txt; git add w.txt; git commit -qm 'detached push'
+before=$(ORIGIN_SHA); out=$(AILANG_AUTOPUSH_WAIT=0 bash "$HOOK" 2>&1); mid=$(ORIGIN_SHA)
+ck "W detach: hook returns before the push, says background" \
+   "$([ "$before" = "$mid" ] && echo stayed):$(echo "$out" | grep -c 'in the background')" "stayed:1"
+# X. A Stop during the running push does nothing (no fetch, no rebase under it).
+echo x > x.txt; git add x.txt; git commit -qm 'during push'
+out=$(bash "$HOOK" 2>&1)
+ck "X push running: next Stop waits it out" "$(echo "$out" | grep -c 'still running')" "1"
+wait_rc
+ck "W detach: worker pushed and logged" \
+   "$([ "$(ORIGIN_SHA)" != "$before" ] && echo moved):$(grep -c '\[slowhook\] push of 1 commit(s) DETACHED' "$SLOW_LOG"):$(($(grep -c "\[slowhook\] pushed 1 commit" "$SLOW_LOG") - pushed_before))" "moved:1:1"
+mkhook 'cat >/dev/null' 'exit 0'
+out=$(bash "$HOOK" 2>&1)
+ck "W next Stop reports the detached result, then pushes the rest" \
+   "$(echo "$out" | grep -c 'pushed 1 unpushed'):$([ "$(ORIGIN_SHA)" = "$(git rev-parse dev)" ] && echo synced):$([ -e "$PSTATE" ] && echo left || echo clean)" "2:synced:clean"
+
+# X2. The Stop hook's own process group is SIGKILLed mid-gate (what the 70 s timeout does):
+# the worker is in another session and still pushes.
+mkhook 'cat >/dev/null' 'sleep 2' 'exit 0'
+echo k > k.txt; git add k.txt; git commit -qm 'hook killed'
+before=$(ORIGIN_SHA)
+set -m; bash "$HOOK" >/dev/null 2>&1 & hpid=$!; set +m
+i=0; while [ ! -f "$PSTATE/pid" ] && [ $i -lt 40 ]; do sleep 0.25; i=$((i+1)); done
+kill -KILL -- "-$hpid" 2>/dev/null; wait "$hpid" 2>/dev/null
+wait_rc
+ck "X2 hook group SIGKILLed: push still lands" "$([ "$(ORIGIN_SHA)" != "$before" ] && echo moved)" "moved"
+mkhook 'cat >/dev/null' 'exit 0'
+bash "$HOOK" >/dev/null 2>&1
+
+# Y. A worker that died with no result (a reboot) is reported once and the push retried.
+echo y > y.txt; git add y.txt; git commit -qm 'after dead worker'
+mkdir "$PSTATE"; printf '1 %s\n' "$(date +%s)" > "$PSTATE/info"
+sh -c 'exit 0' & dead=$!; wait "$dead"; echo "$dead" > "$PSTATE/pid"
+before=$(ORIGIN_SHA); out=$(bash "$HOOK" 2>&1)
+ck "Y dead worker: reported, retried, pushed" \
+   "$(echo "$out" | grep -c 'died without a result'):$([ "$(ORIGIN_SHA)" != "$before" ] && echo moved):$([ -e "$PSTATE" ] && echo left || echo clean)" "1:moved:clean"
+
 ck "N harness HOME: private log populated" "$([ -s "$PRIVATE_LOG" ] && grep -c '\[fmtlocal\]' "$PRIVATE_LOG" || echo 0)" "4"
 if [ -f "$CALLER_LOG" ]; then
     CALLER_LOG_SHA_AFTER=$(shasum "$CALLER_LOG" | awk '{print $1}')

@@ -53,6 +53,66 @@ cleanup() { [ -n "$FMT_TMP" ] && rm -rf "$FMT_TMP"; [ -n "$LOCK" ] && rmdir "$LO
 # perl alarm — the portable bound this repo already uses (macOS ships no timeout/gtimeout).
 bounded() { local s="$1"; shift; perl -e 'alarm(shift @ARGV); exec @ARGV' "$s" "$@"; }
 
+# THE PUSH RUNS DETACHED (2026-12-01). It runs the pre-push hook, whose ci-quick gate takes a
+# minute or two, but Claude Code kills a Stop hook after its settings.json timeout (70 s) — so
+# every auto-push that touched code was SIGKILLed mid-gate, never logged an outcome, never
+# pushed, and left its gate worktree in $TMPDIR. The push now runs in its own session
+# (setsid), out of reach of that kill. The hook waits for it up to AILANG_AUTOPUSH_WAIT seconds
+# of its own run (default 50, under the 70 s kill), so a quick push still reports inline; a
+# slower one is reported by the next Stop. While one runs, later Stops do nothing (no fetch,
+# no rebase under it). State: $GITDIR/ailang-autopush/{info,pid,out,rc}.
+push_outcome() { # rc outfile -> ok | timeout | refused | failed
+    case "$1" in
+        0) echo ok ;;
+        142) echo timeout ;; # 128 + SIGALRM: our own bound fired, the gates were still running
+        *) if grep -q 'pre-push: refusing' "$2" 2>/dev/null; then echo refused; else echo failed; fi ;;
+    esac
+}
+# Runs detached, so it logs its own outcome: the log stays true even if no Stop follows.
+# Invoked only through `bash -c` after export -f (SC2329 on 0.11+, SC2317 on older CI).
+# shellcheck disable=SC2317,SC2329
+push_worker() {
+    local state="$1" bound="$2" ahead="$3" rc
+    bounded "$bound" git push origin dev >"$state/out" 2>&1
+    rc=$?
+    case "$(push_outcome "$rc" "$state/out")" in
+        ok) log "pushed $ahead commit(s) to origin/dev" ;;
+        timeout) log "push TIMED OUT after ${bound}s for $ahead commit(s) (pre-push gates still running)" ;;
+        refused) log "push REFUSED by the pre-push gate for $ahead commit(s)" ;;
+        *) log "push FAILED for $ahead commit(s) (auth, network, or a race)" ;;
+    esac
+    printf '%s %s %s\n' "$rc" "$bound" "$ahead" > "$state/rc.tmp" && mv "$state/rc.tmp" "$state/rc"
+}
+report_push() { # state dir holding a finished worker's rc and out
+    local rc bound ahead out="$1/out"
+    read -r rc bound ahead < "$1/rc"
+    case "$(push_outcome "$rc" "$out")" in
+        ok) echo "✅ pushed $ahead unpushed commit(s) from local dev to origin/dev." ;;
+        timeout)
+            echo "⚠️  local dev has $ahead unpushed commit(s); the auto-push timed out after ${bound}s."
+            echo "   The pre-push gates had not finished. Push manually so the work does not strand:"
+            echo "   git push origin dev        # or raise AILANG_AUTOPUSH_TIMEOUT" ;;
+        refused)
+            echo "⚠️  local dev has $ahead unpushed commit(s); the pre-push gate REFUSED the push:"
+            grep -v '^remote:' "$out" | tail -12 | sed 's/^/   /' ;;
+        *)
+            echo "⚠️  local dev has $ahead unpushed commit(s); the auto-push failed."
+            grep -v '^remote:' "$out" | tail -4 | sed 's/^/   /'
+            echo "   Push manually so the work does not strand: git push origin dev" ;;
+    esac
+}
+# Claim a finished worker's state (mv is atomic, so two Stops never both report it) and report.
+claim_and_report() { local c="$1.done.$$"; mv "$1" "$c" 2>/dev/null || return 0; report_push "$c"; rm -rf "$c"; }
+# A worker is alive while its pid answers and it is younger than its own bound plus slack (a
+# reused pid cannot hold the state forever). Before the pid is written, a fresh dir counts.
+worker_alive() {
+    local pid; pid=$(cat "$1/pid" 2>/dev/null)
+    perl -e 'exit((time - (stat shift)[9]) > shift ? 0 : 1)' "$1" "$2" 2>/dev/null && return 1
+    if [ -z "$pid" ]; then perl -e 'exit((time - (stat shift)[9]) < 60 ? 0 : 1)' "$1" 2>/dev/null; return; fi
+    kill -0 "$pid" 2>/dev/null
+}
+hhmm() { perl -e '@t = localtime shift; printf "%02d:%02d", $t[2], $t[1]' "$1"; }
+
 if ! cd "$ROOT" 2>/dev/null; then
     log "SKIP_ROOT: could not cd to resolved root: $ROOT"
     exit 0
@@ -88,6 +148,25 @@ done
 # here by construction — they land their work through PRs, which already works.
 BRANCH=$(git branch --show-current 2>/dev/null)
 [ "$BRANCH" = "dev" ] || exit 0
+
+PUSH_TIMEOUT="${AILANG_AUTOPUSH_TIMEOUT:-300}"
+case "$PUSH_TIMEOUT" in ''|*[!0-9]*) PUSH_TIMEOUT=300 ;; esac
+PUSH_STATE="$(cd "$GITDIR" && pwd)/ailang-autopush"
+if [ -d "$PUSH_STATE" ]; then
+    if [ -f "$PUSH_STATE/rc" ]; then
+        claim_and_report "$PUSH_STATE"
+    elif worker_alive "$PUSH_STATE" $((PUSH_TIMEOUT + 120)); then
+        read -r W_AHEAD W_START < "$PUSH_STATE/info" 2>/dev/null
+        echo "⏳ a background auto-push of ${W_AHEAD:-?} commit(s) is still running (started $(hhmm "${W_START:-0}"); pre-push gate)."
+        echo "   Nothing else done this turn; the next turn end reports its result."
+        exit 0
+    else
+        read -r W_AHEAD W_START < "$PUSH_STATE/info" 2>/dev/null
+        log "push worker DIED without a result (started $(hhmm "${W_START:-0}"), ${W_AHEAD:-?} commit(s))"
+        echo "⚠️  the background auto-push started at $(hhmm "${W_START:-0}") died without a result (killed, or a reboot). Retrying."
+        rm -rf "$PUSH_STATE"
+    fi
+fi
 
 # Fetch is bounded, retried once, and its failure is LOUD. A silent skip here would
 # re-open the exact hole this hook closes (Principle 2: no silent fallback on anything
@@ -231,29 +310,35 @@ fi
 # auto-push that day was then killed mid-gate (12 in a row) and logged as "auth, network, or a
 # race". A gate that is slower than the thing calling it is indistinguishable from an outage, so:
 # the bound covers the gates, and a timeout, a refusal and a real failure are reported apart.
-PUSH_TIMEOUT="${AILANG_AUTOPUSH_TIMEOUT:-300}"
-case "$PUSH_TIMEOUT" in ''|*[!0-9]*) PUSH_TIMEOUT=300 ;; esac
-PUSH_OUT=$(mktemp "${TMPDIR:-/tmp}/ailang-autopush.XXXXXX" 2>/dev/null) || PUSH_OUT=/dev/null
-bounded "$PUSH_TIMEOUT" git push origin dev >"$PUSH_OUT" 2>&1
-PUSH_RC=$?
-if [ "$PUSH_RC" -eq 0 ]; then
-    log "pushed $AHEAD commit(s) to origin/dev"
-    echo "✅ pushed $AHEAD unpushed commit(s) from local dev to origin/dev."
-elif [ "$PUSH_RC" -eq 142 ]; then
-    # 128 + SIGALRM: our own bound fired. Nothing was refused; the gates were still running.
-    log "push TIMED OUT after ${PUSH_TIMEOUT}s for $AHEAD commit(s) (pre-push gates still running)"
-    echo "⚠️  local dev has $AHEAD unpushed commit(s); the auto-push timed out after ${PUSH_TIMEOUT}s."
-    echo "   The pre-push gates had not finished. Push manually so the work does not strand:"
-    echo "   git push origin dev        # or raise AILANG_AUTOPUSH_TIMEOUT"
-elif [ "$PUSH_OUT" != /dev/null ] && grep -q '^.*pre-push: refusing' "$PUSH_OUT" 2>/dev/null; then
-    log "push REFUSED by the pre-push gate for $AHEAD commit(s)"
-    echo "⚠️  local dev has $AHEAD unpushed commit(s); the pre-push gate REFUSED the push:"
-    grep -v '^remote:' "$PUSH_OUT" | tail -12 | sed 's/^/   /'
-else
-    log "push FAILED for $AHEAD commit(s) (auth, network, or a race)"
-    echo "⚠️  local dev has $AHEAD unpushed commit(s); the auto-push failed."
-    [ "$PUSH_OUT" = /dev/null ] || grep -v '^remote:' "$PUSH_OUT" | tail -4 | sed 's/^/   /'
-    echo "   Push manually so the work does not strand: git push origin dev"
+# The 300 s bound then met Claude Code's own 70 s Stop-hook kill, hence the detached worker
+# (see push_worker above).
+PUSH_WAIT="${AILANG_AUTOPUSH_WAIT:-50}"
+case "$PUSH_WAIT" in ''|*[!0-9]*) PUSH_WAIT=50 ;; esac
+if ! mkdir "$PUSH_STATE" 2>/dev/null; then
+    echo "⏳ another session's auto-push started a moment ago; commits it does not carry go at the next turn end."
+    exit 0
 fi
-[ "$PUSH_OUT" = /dev/null ] || rm -f "$PUSH_OUT"
+printf '%s %s\n' "$AHEAD" "$(date +%s)" > "$PUSH_STATE/info"
+export LOG REPO_NAME
+export -f bounded log push_outcome push_worker
+# setsid: the worker leads its own session, so a kill aimed at the hook's process group (the
+# Stop-hook timeout, a ^C) does not reach it. All fds redirected: Claude Code must not wait on it.
+perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' bash -c 'push_worker "$@"' push-worker \
+    "$PUSH_STATE" "$PUSH_TIMEOUT" "$AHEAD" </dev/null >/dev/null 2>&1 &
+echo "$!" > "$PUSH_STATE/pid"
+while [ ! -f "$PUSH_STATE/rc" ] && [ "$SECONDS" -lt "$PUSH_WAIT" ] && worker_alive "$PUSH_STATE" $((PUSH_TIMEOUT + 120)); do
+    sleep 0.5
+done
+if [ -f "$PUSH_STATE/rc" ]; then
+    claim_and_report "$PUSH_STATE"
+elif worker_alive "$PUSH_STATE" $((PUSH_TIMEOUT + 120)); then
+    log "push of $AHEAD commit(s) DETACHED after ${SECONDS}s (pre-push gate still running)"
+    echo "⏳ pushing $AHEAD commit(s) in the background: the pre-push gate is still running after ${SECONDS}s."
+    echo "   The result goes to ~/.ailang/state/autopush.log and is reported at the next turn end."
+else
+    log "push worker DIED at launch for $AHEAD commit(s)"
+    echo "⚠️  local dev has $AHEAD unpushed commit(s); the auto-push could not start."
+    echo "   Push manually so the work does not strand: git push origin dev"
+    rm -rf "$PUSH_STATE"
+fi
 exit 0
