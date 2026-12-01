@@ -1,0 +1,3 @@
+### Fixed — `serve-api --api-key-env` now gates `/mcp/` and `/a2a/` endpoints (2026-12-01)
+
+When `ailang serve-api` was started with `--api-key-env` alongside `--mcp-http` or `--a2a`, `/mcp/` (and `/mcp`) and `/a2a/` bypassed `authMiddleware`, allowing unauthenticated callers to invoke the same exported AILANG functions that `/api/` protected. Both endpoints now require the configured API key (via `--api-key-header` or `Authorization: Bearer`), while `/api/_*` health/meta and `/.well-known/*` discovery endpoints remain open and `--mcp-connect-only` keeps its OAuth Bearer gate on `/mcp/connect/` and `/a2a/`.

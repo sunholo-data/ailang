@@ -361,8 +361,9 @@ func (s *Server) mountMCP(mux *http.ServeMux) {
 	if !s.mcpConnectOnly {
 		mcpSrv := NewMCPServer(s)
 		agent := withoutIdentityHeader(http.StripPrefix("/mcp", mcpSrv.HTTPHandler()))
-		mux.Handle("/mcp/", agent)
-		mux.Handle("/mcp", bareListed(agent, "/mcp/"))
+		agentHandler := s.authMiddleware(agent.ServeHTTP)
+		mux.Handle("/mcp/", agentHandler)
+		mux.Handle("/mcp", bareListed(agentHandler, "/mcp/"))
 	}
 	// The directory projection (M-SERVEAPI-DIRECTORY-READY D3). ServeMux
 	// picks the longer pattern, so /mcp/connect/ never reaches /mcp/.

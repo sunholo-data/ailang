@@ -555,7 +555,7 @@ func (s *Server) buildRoutes() http.Handler {
 		mux.HandleFunc("/.well-known/agent-card.json", s.corsWrap(s.handleA2AAgentCard))
 		// Under --mcp-connect-only, mountMCP mounts /a2a/ behind the Bearer gate.
 		if !s.mcpConnectOnly {
-			mux.HandleFunc("/a2a/", s.corsWrap(s.handleA2ATask))
+			mux.HandleFunc("/a2a/", s.corsWrap(s.authMiddleware(s.handleA2ATask)))
 		}
 	}
 
