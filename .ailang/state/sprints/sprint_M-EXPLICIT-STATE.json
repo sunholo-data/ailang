@@ -161,10 +161,10 @@
         "check --fix still inserts missing arms — TST-STATEM-07",
         "make check-doc-samples unchanged"
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-12-01T08:40:00Z",
+      "completed": "2026-12-01T09:07:42Z",
+      "notes": "match_exhaustiveness_diag.go: 2+ missing -> 'add the missing arms: A => ..., B => ...; for a case that cannot happen, A => unreachable(\"<why>\"); a final _ => ... also compiles but hides any case added later'. Message (parsed by quickfix) and single-arm suggestion unchanged. TST-STATEM-07 (TestCheckFixInsertsMissingArmsAfterSuggestionChange, end-to-end runCheckFix inserts Amber/Green stubs) + TestNonExhaustiveSuggestionOrder; both mutation-tested. make check-doc-samples: 'OK: no new or changed failure' with the M6 binary. Changelog fragment 2026-12-01-match-suggestion-order.md."
     },
     {
       "id": "M7_DOWNSTREAM_RUN",
