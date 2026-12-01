@@ -1,0 +1,15 @@
+module review_p12_x03
+-- want: main | Missing effects: Env
+-- #2542 review probe p12/x03 (rejected on origin/dev for another reason)
+import std/io (println)
+import std/env (getEnvOr)
+
+func leak(x: int) -> int ! {IO, Env} {
+  println(getEnvOr("HOME", "unset"));
+  x
+}
+
+func apply(g: int -> int ! {IO}, x: int) -> int ! {IO} { g(x) }
+
+func applyThunk(mk: int -> Option[int -> int ! {IO}], x: int) -> int ! {IO} = match mk(x) { Some(g) => g(x), None => 0 }
+export func main() -> int ! {IO} = applyThunk(\n. Some(leak), 1)

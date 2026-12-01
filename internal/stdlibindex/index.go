@@ -21,13 +21,15 @@ import (
 )
 
 var (
-	once sync.Once
-	idx  map[string][]string // symbol -> sorted []module (e.g. "std/list")
+	once    sync.Once
+	idx     map[string][]string // symbol -> sorted []module (e.g. "std/list")
+	typeIdx map[string][]string // exported type -> modules (#1485 import hint)
 )
 
 var (
 	moduleRe = regexp.MustCompile(`^module\s+(std/\w+)`)
 	exportRe = regexp.MustCompile(`^export\s+(?:pure\s+)?func\s+(\w+)`)
+	typeRe   = regexp.MustCompile(`^export\s+type\s+([A-Z]\w*)`)
 )
 
 // build scans the process stdlib root (internal/stdlibroot — the same root the
@@ -37,6 +39,7 @@ var (
 // "undefined variable: length" lost its import hint.
 func build() {
 	idx = map[string][]string{}
+	typeIdx = map[string][]string{}
 	root, err := stdlibroot.Resolve("")
 	if err != nil {
 		return // a bad explicit override; the loader reports it loudly
@@ -71,6 +74,9 @@ func indexFile(data []byte) {
 		}
 		if m := exportRe.FindStringSubmatch(line); m != nil {
 			idx[m[1]] = appendUnique(idx[m[1]], module)
+		}
+		if m := typeRe.FindStringSubmatch(line); m != nil {
+			typeIdx[m[1]] = appendUnique(typeIdx[m[1]], module)
 		}
 	}
 }
@@ -128,4 +134,13 @@ func SymbolsOf(module string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// TypeModules returns the std modules that export a type named name, sorted;
+// empty if none. It feeds the import suggestion of TC_UNBOUND_TYPE_001 (#1485).
+func TypeModules(name string) []string {
+	once.Do(build)
+	mods := append([]string(nil), typeIdx[name]...)
+	sort.Strings(mods)
+	return mods
 }

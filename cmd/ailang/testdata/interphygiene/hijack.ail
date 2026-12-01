@@ -1,0 +1,13 @@
+module cmd/ailang/testdata/interphygiene/hijack
+
+-- The interpolation desugar's join reaches $builtin.concat_String whatever
+-- the program binds under that name (#2409 review): neither a top-level func
+-- nor a local let captures "${...}".
+pure func concat_String(a: string, b: string) -> string = "TOPLEVEL"
+
+export func interp() -> string {
+  let r = 5
+  let before = "a${r}b"
+  let concat_String = \a. \b. "LOCAL"
+  "${before}|c${r}d|${concat_String("x")("y")}"
+}

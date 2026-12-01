@@ -33,6 +33,20 @@ set -u
 
 ZERO=0000000000000000000000000000000000000000
 
+# The gate worktree in flight, removed on ANY exit. Without the trap a push killed mid-gate
+# (the Stop hook's push timing out, a ^C) skipped the cleanup at the end of run_gate: 53
+# half-checked-out copies of the repo piled up in $TMPDIR in one day (2026-11-30).
+GATE_TMP=""
+cleanup_gate() {
+    [ -n "$GATE_TMP" ] || return 0
+    git worktree remove --force "$GATE_TMP/wt" >/dev/null 2>&1
+    rm -rf "$GATE_TMP"
+    git worktree prune >/dev/null 2>&1
+    GATE_TMP=""
+}
+trap cleanup_gate EXIT
+trap 'cleanup_gate; exit 130' INT TERM HUP
+
 # Paths whose change can move a frozen interface. std/ is the obvious one; the others
 # change how an interface is computed or printed (#1318 moved list functions onto
 # builtins and the printed spelling changed without any std/ signature changing).
@@ -95,9 +109,10 @@ run_gate() {
     local head="$1" want_stdlib="$2" want_quick="$3" tmp rc setup_rc=2
     [ "$want_stdlib" = "yes" ] && setup_rc=1
     tmp=$(mktemp -d "${TMPDIR:-/tmp}/ailang-prepush.XXXXXX") || return $setup_rc
+    GATE_TMP="$tmp"
     if ! git worktree add -q --detach "$tmp/wt" "$head" 2>/dev/null; then
         echo "pre-push: could not check out $head for the push gates" >&2
-        rm -rf "$tmp"; return $setup_rc
+        cleanup_gate; return $setup_rc
     fi
     (
         cd "$tmp/wt" || exit $setup_rc
@@ -119,8 +134,7 @@ run_gate() {
     if [ $rc -eq 2 ] && [ -f "$tmp/quick.log" ]; then
         grep -E '✗|Error|error:|FAIL|stale|STALE|differ|not formatted|\*\*\*' "$tmp/quick.log" | head -40 >&2
     fi
-    git worktree remove --force "$tmp/wt" >/dev/null 2>&1
-    rm -rf "$tmp"
+    cleanup_gate
     return $rc
 }
 

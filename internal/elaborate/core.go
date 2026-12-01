@@ -165,6 +165,19 @@ func (e *Elaborator) MergeGlobalEnv(env map[string]core.GlobalRef) {
 	}
 }
 
+// ShadowGlobal removes name from the global environment, so the name
+// elaborates as a plain Var and resolves through the enclosing runtime
+// environment. The REPL uses it for names a session has bound (a top-level
+// `let`, an imported export): those live in the session environment, outside
+// any scope the elaborator sees. Each top-level input is the body of the
+// session's earlier lets, so a session binding shadows a builtin of the same
+// name as a local `let` does inside one expression (and as the prompt did
+// before it bound builtins). This is NOT what a file's top-level declaration
+// does: there, a top-level `func show` currently loses to the builtin.
+func (e *Elaborator) ShadowGlobal(name string) {
+	delete(e.globalEnv, name)
+}
+
 // SetModuleLoader sets the module loader for import resolution
 func (e *Elaborator) SetModuleLoader(ml *loader.ModuleLoader) {
 	e.moduleLoader = ml
@@ -322,6 +335,26 @@ func (e *Elaborator) GetLiteralLambdas() map[uint64]bool {
 // checked instead of having its annotation silently dropped during elaboration.
 func (e *Elaborator) GetLetTypeAnnotations() map[uint64]types.Type {
 	return e.letTypeAnnots
+}
+
+// annotateLet records the annotation of the core.Let node letID for the type
+// checker. A nil annotation records nothing; an annotation that cannot be
+// converted latched its error in astTypeToInternalType (#2372).
+func (e *Elaborator) annotateLet(letID uint64, t ast.Type) {
+	if t == nil {
+		return
+	}
+	if annot := e.astTypeToInternalType(t); annot != nil {
+		e.letTypeAnnots[letID] = annot
+	}
+}
+
+// annotateRecBinding records the annotation of a letrec binding, keyed by its
+// bound value (types.RecBindingAnnotKey): one letrec may bind several names.
+func (e *Elaborator) annotateRecBinding(value core.CoreExpr, t ast.Type) {
+	if value != nil {
+		e.annotateLet(types.RecBindingAnnotKey(value.ID()), t)
+	}
 }
 
 // GetDerivedEqTypes returns all types that have `deriving (Eq)` clause

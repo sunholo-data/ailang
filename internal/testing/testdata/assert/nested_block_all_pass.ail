@@ -1,0 +1,25 @@
+module nested_block_all_pass
+
+-- #614 control: the same nesting as the depth-2 and depth-3 fixtures with
+-- every check true. Lowering nested checks must not fail a passing test.
+
+export pure func add_one(n: int) -> int {
+  n + 1
+}
+
+test "every nested check passes" {
+  if true then {
+    add_one(1) == 2
+    match Some(1) {
+      Some(n) => {
+        add_one(n) == 2
+        let k = {
+          add_one(n) == 2
+          n
+        }
+        k == 1
+      },
+      None => false
+    }
+  } else false
+}

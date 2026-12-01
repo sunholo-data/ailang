@@ -6,6 +6,7 @@
 **Estimated**: ~0.5 day (≈10 LOC in one test file + CI soak)
 **Dependencies**: None
 **Author**: design-doc-creator (coordinator task-f8320de1, triage29), 2026-11-05
+**Recurrence intake**: design-doc-creator (coordinator, run 46496748241), 2026-11-30 — pre-fix recurrence reconciled here, see "Recurrence intake 2026-11-30" below
 
 ---
 
@@ -35,11 +36,26 @@ The failed run's **required** checks (`test`, ubuntu-latest per `.github/workflo
 **Historical recurrence — same assertion, same fast-fail signature, always macOS Build legs, always green on re-run:**
 
 - 2026-11-05: job 127178632414 (`ea1486ca`, release PR #2130) — 0.04 s, line 288 (this investigation).
+- 2026-11-30: job [142123582789](https://github.com/sunholo-data/ailang/actions/runs/46496748241/job/142123582789) (run [46496748241](https://github.com/sunholo-data/ailang/actions/runs/46496748241), push to `dev`, head `8d706b1b`) — line 288, **post-diagnosis, pre-fix** (see "Recurrence intake 2026-11-30" below).
 - Fleet iteration 84: Build and Release run 41827278668, job 126565127880 (PR #2116, head `96e1691`, markdown-only diff) — `--- FAIL: TestRuntimeNestedStopUsesRemainingDeadline (0.04s)`; failed in none of the other 24 Build-and-Release runs; **re-run completed SUCCESS**, recorded as timing flake (`design_docs/fleet-mission-evidence/iteration84/gates.md:52`).
 - PR #2010: macOS Build job 123447755475 — fails at `process_runtime_lifetime_test.go:288`; no causality assigned to its documentation diff (`design_docs/triage-mission-log.md:444`, and issue #2069 comment 6599231990).
 - `design_docs/fleet-mission-log.md:1069`: same test, `Build macos-latest`, 0.04 s, diff was markdown, job re-run green, "recorded as a timing flake, not filed".
 - `design_docs/fleet-mission-log-archive.md:1562`: same test, 0.03 s, on a PR that touched no Go.
 - **Distinct and not this failure**: Linux/container failures of the same test at line **323** ("nested fixture survived bounded stop") are a container artifact — the fixture becomes a **zombie adopted by PID 1** in containers whose init does not reap (already documented in `design_docs/planned/v0_54_7/spawn-process-result-sprint-plan.md` and `v0_56_0/m-pkg-asset-lock-resolution-sprint-plan.md`; reproduced on this investigation's container: `ps -o pid,ppid,stat -p <pid>` → `PPID 1, STAT Z`). macOS CI line-288 nil-Join (0.03–0.04 s) and container line-323 zombie survival are **different assertion sites with different causes**.
+- **Also distinct (2026-11-30)**: the same-day macOS Build red at `e9cd71bdac` (run 46484076967, job 142078819926, failed "Run tests") is a **riglock assertion** (`internal/riglock`) — a different test and a different cause, reported by the coordinator as distinct. It is **not** counted in this doc's recurrence list and must be reconciled separately; see the intake section below.
+
+### Recurrence intake 2026-11-30 (run 46496748241, head `8d706b1b`) — post-diagnosis, pre-fix
+
+The diagnosed race recurred on `dev` **before the A1 fix landed**, on fixture bytes the
+diagnosis was proven against — upgrading this doc from "mechanism proven + historical
+fingerprint match" to "predicted and observed":
+
+- **Run/job (API-verified this session)**: Build and Release run [46496748241](https://github.com/sunholo-data/ailang/actions/runs/46496748241) (event `push`, branch `dev`, head `8d706b1b67bb…`, started 2026-11-30T19:34:43Z, run conclusion `failure`), job [142123582789](https://github.com/sunholo-data/ailang/actions/runs/46496748241/job/142123582789) `Build macos-latest` (attempt 1, 19:40:02Z → 19:58:38Z, conclusion `failure`), failed step **"Run tests"** (step 8), **8 downstream steps skipped** (Build binary through Upload artifact ×2 plus post-uv/post-Go), and the `Create Release Bundle` job skipped — the run-level failure shape the coordinator receipt describes.
+- **Assertion site (coordinator receipt)**: `internal/effects/process_runtime_lifetime_test.go:288` — `stalled nested cleanup reported success` in `TestRuntimeNestedStopUsesRemainingDeadline`, the identical line/message of the 2026-11-05 evidence row. Per the receipt, the observed head identifies the run and provides no causal attribution; the causal attribution is supplied below.
+- **Sibling legs green**: the other `Build macos-latest` leg (job 142123583224) passed "Run tests"; ubuntu (142123583133) and windows (142123583140) legs passed — the failure stays macOS-Build-leg-only, consistent with the oversubscribed 4-vCPU whole-suite window (`.github/workflows/build.yml:83`).
+- **Fix not landed (byte-identity, API-verified)**: the four files this diagnosis cites — `internal/effects/process_runtime_lifetime_test.go`, `internal/runlife/session.go`, `internal/runlife/child.go`, `internal/effects/process_managed.go` — carry **identical content blob SHAs** at `218b94b1` (the diagnosis-era head whose code the Verification Log quotes), `ea1486ca` (the 2026-11-05 red), `e999d154` (base of the merged planner record PR #2135) and `8d706b1b` (this red), and the readiness gate at HEAD still polls only `marker+".nested"` (read at 8d706b1b). So this red is the **diagnosed H1 pre-Bind window occurring naturally** — confirmation, not regression, and **not** a counter-observation to variant A1: A1 simply has not shipped. Design freeze items remain open (no human approval recorded), so no execution has occurred.
+- **Fingerprint duration — honest limitation**: anonymous job-log download is refused (`403 Must have admin rights to Repository`), so the 0.03–0.04 s duration fingerprint is cited from the coordinator receipt, **not re-read from the log**. The mechanism deduction survives without it: a line-288 failure means `Join` returned nil, which requires the `<-mp.done` branch with `ctx.Err() == nil` (the `<-ctx.Done` branch returns non-nil `DeadlineExceeded`; a stop-request error would fatal at line 285, not 288) ⇒ `waitLoop` completed ⇒ clean receipt ⇒ — since a bound cleanup cannot return nil in this fixture (Verification Log #6) — **pre-Bind stop**. Duration confirmation from an admin-authed log fetch remains a pending receipt for the operator session.
+- **Recurrence tally**: 6 known macOS reds of this signature across hundreds of Build legs (the 5 historical entries above + this one; the `e9cd71bdac` riglock red is not counted). The plan's soak bar (≥10 consecutive green macOS Build legs post-fix) is unchanged.
 
 **Prior state of knowledge**: cross-vendor MiniMax review reached an independent CONCUR on a process-lifecycle hypothesis class, but root cause was unproven and no synthetic reproduction existed (task brief; triage-mission-log iteration 25). This document supplies the first deterministic synthetic reproduction and a complete causal proof. No standalone investigation doc existed (duplicate gate verified — see Verification Log), so recurrence tracking should reconcile here rather than spawn new docs.
 
@@ -195,7 +211,7 @@ is why A2 must retain the gate too.)
 **Phase 2: Verification** (~2 hours + CI soak)
 - [ ] Focused: `go test ./internal/effects -run 'TestRuntimeNestedStopUsesRemainingDeadline' -count=50` (Linux; note the container line-323 zombie artifact may require asserting only up to line 288 semantics locally, or running on a reaping host).
 - [ ] Package: `go test ./internal/effects -count=1`.
-- [ ] macOS validation rides the normal Build and Release lane; historical recurrence rate (≈5 known reds across hundreds of runs) means ≥10 consecutive green macOS Build legs is the practical soak bar.
+- [ ] macOS validation rides the normal Build and Release lane; historical recurrence rate (≈6 known reds across hundreds of runs, incl. the 2026-11-30 pre-fix red) means ≥10 consecutive green macOS Build legs is the practical soak bar.
 
 **Phase 3: Bookkeeping** (~0.5 hour)
 - [ ] Move this doc to implemented/ once the fix lands; reconcile future recurrences here first.
@@ -295,7 +311,7 @@ shared by four tests, so the surface is enumerated:
 
 - [ ] Variant A1 (or A2) gate implemented; `go test ./internal/effects -count=1` green on Linux.
 - [ ] Focused `-count=50` run has zero nil-Join occurrences.
-- [ ] ≥10 consecutive `Build macos-latest` runs green with no recurrence at line 288 (existing recurrence record: ~5 reds across hundreds of runs).
+- [ ] ≥10 consecutive `Build macos-latest` runs green with no recurrence at line 288 (existing recurrence record: 6 known reds across hundreds of runs, including the 2026-11-30 pre-fix recurrence).
 - [ ] Green runs retain ≥0.14 s duration shape (stall still exercised).
 - [ ] Diff confined to `internal/effects/process_runtime_lifetime_test.go`; `internal/runlife` untouched (verify: `git diff --stat` + `make check-boundaries`).
 - [ ] This doc moved to implemented/ with an implementation report reconciling the historical recurrence list above.
@@ -372,6 +388,10 @@ validate only up to line-288 semantics (container zombie artifact at line 323).
 | 10 | No standalone investigation doc exists for this failure (duplicate gate) | `ailang docs search "nested stop nil join"`, `"runtime lifetime worker cancellation receipt"`, `"process parent lifetime SIGTERM exec"` → no planned/implemented doc about this test's nil-Join failure; repo grep for `TestRuntimeNestedStopUsesRemainingDeadline` in `**/*.md` finds only baseline/AC references (v0_56_2, v0_54_7, v0_54_12, v0_56_0, v0_57_3, fleet/mission/tri logs, retros) — bookkeeping, not diagnosis. |
 | 11 | Container line-323 failures are zombies adopted by PID 1 (separate cause) | Baseline focused run on this container failed at line 323; `ps -o pid,ppid,stat -p 3967` → `3967 1 Z`; matches prior documented container artifact. |
 | 12 | Historical recurrences list | `design_docs/fleet-mission-evidence/iteration84/gates.md:52`, `design_docs/fleet-mission-log.md:1069`, `design_docs/fleet-mission-log-archive.md:1562`, `design_docs/triage-mission-log.md:444` (job 123447755475), issue #2069 comment 6599231990. |
+| 13 | New red run 46496748241 / job 142123582789 failed at "Run tests", macOS leg only; 8 downstream steps skipped; Create Release Bundle job skipped; sibling macOS leg 142123583224 and ubuntu/windows legs (142123583133 / 142123583140) green | GitHub Actions runs+jobs API (anonymous), fetched 2026-11-30: run `push`/`dev`/head `8d706b1b`, conclusion `failure`; per-step conclusions as recorded in the intake section. |
+| 14 | Fix not landed at the new red: the four cited fixture/runtime files are byte-identical across `218b94b1`, `ea1486ca`, `e999d154` (PR #2135 base) and `8d706b1b`; gate at HEAD still polls `marker+".nested"` only | Contents API per ref per file, 2026-11-30: identical blob SHAs (`77c76b52…` test, `faa63958…` session, `3499f760…` child, `8289a0c7…` managed); test readiness block read locally at 8d706b1b (poll at lines 271–281, assertion at 288, both quoted in this doc). |
+| 15 | New red assertion is line-288 nil-Join (same message); log-level duration fingerprint not re-verified | Coordinator task receipt (site + message quoted in intake); job-log download refused anonymously (`403 Must have admin rights to Repository`) — duration receipt pending an admin-authed fetch; mechanism deduction independent of duration (intake section). |
+| 16 | Same-day red `e9cd71bdac` (run 46484076967, job 142078819926 `Build macos-latest`, failed "Run tests", 8 downstream steps skipped; sibling macOS leg 142078819648 green) is a distinct **riglock** assertion, not this failure | Commit API (2026-11-30T18:25:07Z, docs/sprint-JSON only — no Go source in that commit) + runs/jobs API 2026-11-30; riglock attribution per coordinator receipt — its log text is likewise admin-gated and deliberately **not** folded into this doc's recurrence list. |
 
 Negative-existence claims: **no** production-code alternative exists that both
 preserves unbound-stop clean semantics and makes this fixture assertion
@@ -402,6 +422,7 @@ that hypothesis to a mechanism-proven diagnosis.
 
 - [Design Axioms](/docs/references/axioms)
 - CI evidence: run [42007729357](https://github.com/sunholo-data/ailang/actions/runs/42007729357) / job 127178632414 (red, `ea1486ca`); parent run 42002424439 jobs 127160679878/127160680003 (green, `f6a95d75`); current run 42008879770 (green, `218b94b1`)
+- Recurrence CI evidence (2026-11-30): run [46496748241](https://github.com/sunholo-data/ailang/actions/runs/46496748241) / job [142123582789](https://github.com/sunholo-data/ailang/actions/runs/46496748241/job/142123582789) (red, `8d706b1b`, pre-fix); distinct riglock red run 46484076967 / job 142078819926 (`e9cd71bdac`) — fenced out of scope
 - Issue #2069 comment 6599231990 (historical recurrence bookkeeping)
 - Code: `internal/effects/process_runtime_lifetime_test.go`, `internal/effects/process_managed.go`, `internal/runlife/session.go`, `internal/runlife/child.go`, `internal/proctree/procgroup_unix.go`
 
@@ -438,4 +459,4 @@ Hard violation check: no −1 on A1/A3/A4/A7 (all production semantics preserved
 ---
 
 **Document created**: 2026-11-05
-**Last updated**: 2026-11-05
+**Last updated**: 2026-11-30 (recurrence intake, run 46496748241 — pre-fix confirmation; design and scope unchanged)

@@ -83,7 +83,7 @@ export pure func f(n: int) -> int
 requires { forall i: 0..n => sq(i) >= 0 }
 { n }
 `,
-		// Debug is a ghost effect (validate_effects.go: ghostEffects): erased
+		// Debug is a ghost effect (ast.GhostEffectNames, internal/ast/effects_ghost.go): erased
 		// from a contract as from a body.
 		"debug_is_ghost": `module m
 import std/debug (log)

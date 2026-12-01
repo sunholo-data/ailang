@@ -186,16 +186,21 @@ func (e *Executor) EvaluateNamedTestBodyExprs(bodyExprs []ast.Expr) (eval.Value,
 	// `if` chain over an int sentinel. `checks` is empty for bodies with
 	// neither (one expression, or lets + a final expression), which keep the
 	// legacy bool path unchanged.
+	folded, checks := FoldTestBody(bodyExprs)
+	if folded == nil {
+		return nil, fmt.Errorf("named test block: FoldTestBody returned nil")
+	}
+	// Refused before either path runs it, batched or per-body: the printed
+	// body would let a local binder capture a builtin (body_hygiene.go).
+	if err := bodyHygieneError(bodyExprs, folded); err != nil {
+		return nil, err
+	}
 	if ent, ok := e.batchedEntry(bodyExprs); ok {
 		if val, handled, err := e.evaluateBatched(ent); handled {
 			return val, err
 		}
 	}
-
-	folded, checks := FoldTestBody(bodyExprs)
-	if folded == nil {
-		return nil, fmt.Errorf("named test block: FoldTestBody returned nil")
-	}
+	nested := ast.NestedCheckMessages(bodyExprs, PrintAILANGSource)
 
 	// --bytecode (#1487): run the body on the VM when it compiles; otherwise
 	// fall back to the evaluator below, unless --strict-bytecode.
@@ -211,6 +216,10 @@ func (e *Executor) EvaluateNamedTestBodyExprs(bodyExprs []ast.Expr) (eval.Value,
 				return decodeCheckSentinel(val, checks)
 			}
 			return val, nil
+		case nestedCheckFailure(vmErr, nested) != nil:
+			// The body ran on the VM and a nested check failed (#614).
+			e.engine.VMBodies++
+			return nil, nestedCheckFailure(vmErr, nested)
 		case e.strictBytecode:
 			e.engine.StrictFailures++
 			return nil, fmt.Errorf("--strict-bytecode: %w", vmErr)
@@ -247,6 +256,9 @@ func (e *Executor) EvaluateNamedTestBodyExprs(bodyExprs []ast.Expr) (eval.Value,
 	}
 	val, err := evaluator.CallValueN(fn, nil)
 	if err != nil {
+		if failed := nestedCheckFailure(err, nested); failed != nil {
+			return nil, failed
+		}
 		return nil, fmt.Errorf("evaluation error: %w", err)
 	}
 

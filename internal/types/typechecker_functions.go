@@ -173,20 +173,8 @@ func (tc *CoreTypeChecker) inferLet(ctx *InferenceContext, let *core.Let) (*type
 	valueType := getType(valueNode)
 	valueEffects := getEffectRow(valueNode)
 
-	// M-TYPE-LIST-ELEMENT-SOUNDNESS: if this let carries a type annotation
-	// (`let xs: [string] = ...`), unify the inferred value type with the
-	// annotation BEFORE solving/defaulting/generalization. Previously the
-	// annotation was dropped during elaboration, so `let xs: [string] = [42]`
-	// type-checked: the int element's `Num` constraint never met `string`.
-	// Emitting `valueType ~ annot` makes the element-level unification happen
-	// and the resulting ground `Num[string]` is rejected by constraint solving.
-	if annot, ok := tc.letTypeAnnots[let.ID()]; ok && annot != nil {
-		ctx.addConstraint(TypeEq{
-			Left:  valueType,
-			Right: annot,
-			Path:  []string{fmt.Sprintf("let annotation %s at %v", let.Name, let.Span())},
-		})
-	}
+	// `let xs: [string] = ...` constrains the value (let_annotations.go).
+	tc.constrainLetAnnotation(ctx, let.ID(), valueType, letAnnotationWhat("let", let.Name, let.Span()))
 
 	// M-SCHEME-IMPORT-PRESERVE-ADT-HEAD (v0.22.0): solve constraints AND
 	// apply the returned substitution to valueType before defaulting +
@@ -325,6 +313,10 @@ func (tc *CoreTypeChecker) inferLetRec(ctx *InferenceContext, letrec *core.LetRe
 			Right: getType(valueNode),
 			Path:  []string{binding.Name},
 		})
+		// `letrec f: T = v` (and an annotated module-level let in a recursive
+		// group) constrains the binding, as for a let (#2372).
+		tc.constrainLetAnnotation(ctx, RecBindingAnnotKey(binding.Value.ID()), getType(valueNode),
+			letAnnotationWhat("letrec", binding.Name, letrec.Span()))
 	}
 
 	// CRITICAL: Apply defaulting ONCE for the entire SCC after solving mutual block

@@ -46,7 +46,7 @@ func CheckContractEffects(surface *ast.File, prog *core.Program, tc *types.CoreT
 	}
 	base := &effectCollector{typeInfo: tc.CoreTI, declared: declared,
 		maskLookup: tc.ApplicationEffects, valueLookup: tc.EffectValueType,
-		lambdaLookup: tc.DeclaredLambdaEffectRow, invariant: new(error)}
+		lambdaLookup: tc.DeclaredLambdaEffectRow, contractExtras: tc.ContractExtras, invariant: new(error)}
 	funcParams := extractFuncParams(prog)
 	for _, funcName := range names {
 		// The clause sees the function's parameters (and `result`), which

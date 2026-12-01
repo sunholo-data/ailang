@@ -10,13 +10,30 @@ type effectValueLookup func(uint64) (types.Type, bool)
 
 type latentMaskLookup func(uint64) (types.ApplicationEffects, bool)
 
+type contractExtrasLookup func(uint64) (*types.Row, error)
+
 type effectCollector struct {
 	typeInfo     types.CoreTypeInfo
 	declared     map[string]*types.Row
 	maskLookup   latentMaskLookup
 	valueLookup  effectValueLookup
 	lambdaLookup declaredLambdaLookup // source-declared lambda rows (#2238)
-	invariant    *error
+	// contractExtras charges a reference to a function value with what its
+	// parameters' concrete contracts were instantiated with beyond the written
+	// labels (types.ContractExtras, #2525). nil: none.
+	contractExtras contractExtrasLookup
+	invariant      *error
+}
+
+func (c *effectCollector) extras(expr core.CoreExpr) *types.Row {
+	if c.contractExtras == nil || expr == nil {
+		return nil
+	}
+	extras, err := c.contractExtras(expr.ID())
+	if err != nil && *c.invariant == nil {
+		*c.invariant = err
+	}
+	return extras
 }
 
 // collectDeclared is collect for a top-level binding's value. For a `func`
@@ -121,8 +138,15 @@ func (c *effectCollector) applicationEffects(app *core.App) types.ApplicationEff
 		return types.ApplicationEffects{}
 	}
 	record, ok := c.maskLookup(app.ID())
-	if c.typeInfo.Has(app.ID()) && (!ok || record.CallRow == nil || record.CallRow.Kind == nil || !record.CallRow.Kind.Equals(types.EffectRow) || (record.CallRow.Tail != nil && !record.CallTailOwned)) && *c.invariant == nil {
+	if !c.typeInfo.Has(app.ID()) || *c.invariant != nil {
+		return record
+	}
+	// Every typed App publishes a record with an effect-row call row
+	// (publishApplicationWithCallee): its absence is a compiler bug.
+	if !ok || record.CallRow == nil || record.CallRow.Kind == nil || !record.CallRow.Kind.Equals(types.EffectRow) {
 		*c.invariant = fmt.Errorf("internal invariant: missing or malformed ApplicationEffects (LatentParamMask) for typed application %d at %s", app.ID(), app.Span())
+	} else if record.CallRow.Tail != nil && !record.CallTailOwned {
+		*c.invariant = undeterminedCallRow(app) // #2324: reachable from source; fail closed
 	}
 	return record
 }

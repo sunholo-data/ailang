@@ -1,0 +1,14 @@
+module cmd/ailang/testdata/aliaseq/borrow
+import cmd/ailang/testdata/aliaseq/base (P as BaseP)
+
+-- A local P that never derived Eq must not borrow the imported P's
+-- `deriving (Eq)` through an alias, though both are named P.
+type P = { x: int -> int }
+
+type Q = P
+
+pure func eqBase(a: BaseP, b: BaseP) -> bool = a == b
+
+pure func eqQ(a: Q, b: Q) -> bool = a == b
+
+export func borrow() -> bool = eqQ({ x: \n. n }, { x: \n. n })

@@ -71,12 +71,13 @@ func LocalTypeNames(file *ast.File) []string {
 // ambiguous name (TC_AMBIGUOUS_TYPE_001) is latched as the elaboration error,
 // located at the annotation that wrote it.
 //
-// A lowercase name that denotes no type is TC_UNBOUND_TYPE_001 (#2211). Only
-// an applied name (`m[int]`, no such type declared, imported or exported by
-// an import) reaches here undeclared: a bare one is a type variable
-// (simpleType), and an applied one has no type-variable reading, since type
-// variables cannot be applied. An undeclared uppercase name is still an
-// opaque type of this module (#1485).
+// A name that denotes no type is TC_UNBOUND_TYPE_001: an uppercase one
+// (`f(r: Nope)`, #1485), or a lowercase one applied to arguments (`m[int]`,
+// #2211) — a bare lowercase one is a type variable (simpleType), and an
+// applied one has no type-variable reading, since type variables cannot be
+// applied. Only an installed scope reports it: a file-derived one (REPL
+// input) does not know the imports, so there an undeclared name is still an
+// opaque type of this module.
 func (e *Elaborator) typeCon(name string, pos ast.Pos) *types.TCon {
 	if e.typeScope == nil {
 		e.ensureTypeScope(nil)
@@ -89,8 +90,13 @@ func (e *Elaborator) typeCon(name string, pos ast.Pos) *types.TCon {
 	}
 	// Only an installed scope knows the imports; a file-derived one cannot
 	// tell an imported type from a value, so it reports nothing.
-	if err == nil && e.typeScopeImports && isLowerName(name) && !e.typeScope.Declares(name) {
-		err = types.UnboundLowerTypeError(name, closestTypeName(name, "", append(ast.BuiltinTypeNames(), e.typeScope.Names()...)))
+	if err == nil && e.typeScopeImports && !e.typeScope.Declares(name) {
+		suggest := closestTypeName(name, "", append(ast.BuiltinTypeNames(), e.typeScope.Names()...))
+		if isLowerName(name) {
+			err = types.UnboundLowerTypeError(name, suggest)
+		} else {
+			err = types.UnboundTypeError(name, suggest) // #1485
+		}
 	}
 	e.latchTypeErr(pos, err)
 	return &types.TCon{Name: r.Name, Module: r.Module}

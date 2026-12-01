@@ -221,6 +221,11 @@ func (st *modulePipelineState) validateAndSort() error {
 		return err
 	}
 
+	if err := detectScriptImports(st.modules); err != nil {
+		st.pipelineSpan.RecordError(err)
+		return err
+	}
+
 	start := time.Now()
 	_, topoSpan := telemetry.StartSpan(st.ctx, compilerTracer, "compile.topo_sort")
 

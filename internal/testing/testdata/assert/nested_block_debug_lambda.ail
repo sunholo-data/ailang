@@ -1,0 +1,18 @@
+module nested_block_debug_lambda
+
+-- #614: Debug is a ghost effect, so a pure test body CAN call a function
+-- literal declared `! {Debug}`. Its nested checks are lowered like any other;
+-- skipping them (as for `! {IO}`, which a pure body can never call) would hide
+-- this false check.
+
+export pure func add_one(n: int) -> int {
+  n + 1
+}
+
+test "false check in a Debug function literal" {
+  let f = func(n: int) -> bool ! {Debug} {
+    add_one(n) == 99;
+    true
+  }
+  f(1)
+}

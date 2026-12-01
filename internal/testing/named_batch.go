@@ -59,6 +59,9 @@ type namedEntry struct {
 	title  string
 	name   string
 	checks []CheckInfo
+	// nested are the body's nested-check failure messages (#614), so a halt
+	// is recognised as this body's own check (body_hygiene.go).
+	nested []string
 	// Lines [first, last] of this entry in the batched source, and the test's
 	// own line in the user's file, for mapping runtime-error positions (D5).
 	first, last, testLine int
@@ -115,6 +118,8 @@ func (e *Executor) prepareNamedTests(cases []TestCase, properties []PropertyCase
 		if tc.IsInline || len(tc.Body) == 0 {
 			continue
 		}
+		// A body bodyHygieneError refuses still compiles here harmlessly: the
+		// executor refuses it before looking up its batched entry.
 		folded, checks := FoldTestBody(tc.Body)
 		if folded == nil {
 			continue // the per-body path reports it
@@ -122,6 +127,7 @@ func (e *Executor) prepareNamedTests(cases []TestCase, properties []PropertyCase
 		name := fmt.Sprintf("%s%d", namedBatchPrefix, len(entries))
 		ent := es.add(name, "", PrintAILANGSource(folded), tc.Location.Line)
 		ent.checks = checks
+		ent.nested = ast.NestedCheckMessages(tc.Body, PrintAILANGSource)
 		ent.title = tc.Name
 		entries[tc.Body[0]] = ent
 	}
@@ -264,6 +270,10 @@ func (e *Executor) runBatchedEntry(ent namedEntry) (eval.Value, error) {
 		case vmErr == nil:
 			e.engine.VMBodies++
 			return decodeEntry(val, ent)
+		case nestedCheckFailure(vmErr, ent.nested) != nil:
+			// The body ran on the VM and a nested check failed (#614).
+			e.engine.VMBodies++
+			return nil, nestedCheckFailure(vmErr, ent.nested)
 		case e.strictBytecode:
 			e.engine.StrictFailures++
 			return nil, fmt.Errorf("--strict-bytecode: %w", vmErr)
@@ -279,6 +289,9 @@ func (e *Executor) runBatchedEntry(ent namedEntry) (eval.Value, error) {
 	}
 	val, err := ev.CallValueN(fn, nil)
 	if err != nil {
+		if failed := nestedCheckFailure(err, ent.nested); failed != nil {
+			return nil, failed
+		}
 		return nil, fmt.Errorf("evaluation error: %w", err)
 	}
 	return decodeEntry(val, ent)

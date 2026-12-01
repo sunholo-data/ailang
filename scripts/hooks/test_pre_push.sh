@@ -69,5 +69,20 @@ ck "ci-quick gate worktree cleaned up" "$(git worktree list | wc -l | tr -d ' ')
 echo "refs/heads/dev $Q1 refs/heads/dev $H6" | bash "$HOOK" origin url >/dev/null 2>&1
 ck "design-doc push to dev passes" "$?" 0
 
+# A push killed mid-gate (the Stop hook's push timing out, a ^C — both signal the whole
+# process group) must still remove its worktree. Without the trap, 53 half-checked-out
+# copies piled up in $TMPDIR in one day (2026-11-30). A fake `go` holds the gate open.
+mkdir -p "$W/bin" "$W/tmp"
+printf '#!/bin/sh\nsleep 30\n' > "$W/bin/go"; chmod +x "$W/bin/go"
+set -m
+echo "refs/heads/dev $H4 refs/heads/dev $H3" | PATH="$W/bin:$PATH" TMPDIR="$W/tmp" bash "$HOOK" origin url > "$W/killed.log" 2>&1 &
+kpid=$!
+set +m
+i=0; while ! grep -q 'building' "$W/killed.log" 2>/dev/null && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done
+ck "killed-gate arm reached the build" "$(grep -c 'building' "$W/killed.log")" 1
+kill -TERM -- "-$kpid" 2>/dev/null; wait "$kpid" 2>/dev/null
+ck "killed gate leaves no worktree" "$(git worktree list | wc -l | tr -d ' ')" 1
+ck "killed gate leaves no temp dir" "$(find "$W/tmp" -maxdepth 1 -name 'ailang-prepush*' | wc -l | tr -d ' ')" 0
+
 echo "pre-push: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

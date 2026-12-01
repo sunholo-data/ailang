@@ -1,0 +1,16 @@
+module nested_block_lambda
+
+-- #614: a false check in the block body of a lambda defined in the test body.
+-- It is discarded when the lambda is applied, so it must stop the test then.
+
+export pure func add_one(n: int) -> int {
+  n + 1
+}
+
+test "false check in a lambda body block" {
+  let f = \n. {
+    add_one(n) == 99
+    n == 1
+  }
+  f(1)
+}

@@ -103,6 +103,7 @@ func (tc *CoreTypeChecker) substituteApplicationRows(sub Substitution) {
 func (tc *CoreTypeChecker) applyApplicationSubstitution(sub Substitution) {
 	tc.closeGeneric(sub) // #2378: the numeric-variant snapshot of the generic body too
 	tc.CoreTI.ApplySubstitution(sub)
+	tc.fixContractExtras(sub)
 	tc.substituteApplicationRows(sub)
 	tc.substituteCtorPatternTypes(sub)
 	for id, record := range tc.applicationEffects {
@@ -249,11 +250,21 @@ func (env *TypeEnv) implicitRowsAbove(base *TypeEnv, expand func(Type) Type, wor
 			// #1718: a binder that only CONTAINS the callback (Option, tuple, record)
 			// owns its tail too. Soundness: the mask charges the same data arrows
 			// at every call site (nestedLatentMask), so erase ⊆ charge.
-			for _, fn := range dataArrowsWith(typ, expand, work) {
-				if fn.ImplicitEffectContract && fn.EffectRow != nil && fn.EffectRow.Tail != nil {
+			// #2295: a concrete contract's compatibility tail (`g: A -> B ! {IO}`
+			// elaborates to `{IO | ε_annot}`) is the caller's too, at every
+			// caller-supplied position (callerSuppliedArrows, by polarity: data
+			// positions and results keep it, parameters flip it).
+			// ContractExtras charges exactly that set at every
+			// reference to this function, so handing g on to an
+			// effect-polymorphic callee costs this binder only the labels.
+			callerSuppliedArrows(typ, true, expand, work, func(fn *TFunc2, nested bool) {
+				if fn.EffectRow == nil || fn.EffectRow.Tail == nil {
+					return
+				}
+				if fn.ConcreteEffectContract || fn.ImplicitEffectContract && !nested {
 					rows[fn.EffectRow.Tail.Name] = true
 				}
-			}
+			})
 		}
 	}
 	return rows

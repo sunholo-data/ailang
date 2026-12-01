@@ -151,6 +151,7 @@ func (e *Engine) userPromptInner(req UserPromptRequest) (*UserPromptResult, erro
 		if err != nil {
 			continue
 		}
+		hits = e.currentHits(hits)
 		if len(hits) > 0 {
 			allHits = append(allHits, hits[0])
 		}
@@ -221,7 +222,9 @@ func (e *Engine) searchUserPromptNamespace(query, ns string) ([]SearchHit, error
 	if hits, ok := e.readSearchCache(queryHash); ok {
 		return hits, nil
 	}
-	hits, err := e.Searcher.Search(query, ns, 1)
+	// 3, not 1: a stale top hit is dropped by currentHits, and the next
+	// current one should still be able to win.
+	hits, err := e.Searcher.Search(query, ns, 3)
 	if err != nil {
 		return nil, err
 	}

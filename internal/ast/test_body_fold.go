@@ -79,13 +79,11 @@ type FoldedCheck struct {
 // non-bool bare expression is a type error (the lowered `if` imposes bool), and
 // a value worth keeping must be bound with `let`.
 //
-// Only the top level is covered. Inside a check, ordinary expression semantics
-// apply, and a nested block `{ a; b }` still evaluates `a` and discards it —
-// the known residual vector, #614, pinned by
-// internal/testing/testdata/assert/nested_block_residual.ail. This fold never
-// descends into an expression's children; closing #614 needs a different
-// failure channel (the sentinel is an int VALUE and only fits at the top of
-// the body).
+// The same rule holds at every depth (#614): inside a nested block — an `if`
+// or match arm, a let value, a lambda body — every expression but the last is
+// a check too. Those cannot use the int sentinel (a nested block's value flows
+// into its parent, at whatever type the parent needs), so they halt the test
+// through `unreachable` instead; see checkLowerer (test_body_nested.go).
 //
 // # Why the lowering lives here and not in the printer
 //
@@ -128,9 +126,23 @@ type FoldedCheck struct {
 // false` / `expected bool result, got %T`) rather than by a lowered `if`, and
 // it has no ordinal. Two enforcement paths, both loud.
 func FoldTestBody(exprs []Expr) (Expr, []FoldedCheck) {
+	return FoldTestBodyRendered(exprs, nil)
+}
+
+// FoldTestBodyRendered is FoldTestBody with render spelling each NESTED
+// check's condition into its failure message (nil uses Expr.String). Nested
+// checks halt rather than return a sentinel, so their message is fixed at fold
+// time — the harness passes its AILANG source printer so the message quotes
+// what the user wrote. The fold is otherwise identical.
+func FoldTestBodyRendered(exprs []Expr, render func(Expr) string) (Expr, []FoldedCheck) {
 	if len(exprs) == 0 {
 		return nil, nil
 	}
+	// Nested blocks first (#614): their discarded expressions become halting
+	// checks wherever they sit. This only rewrites children of the top-level
+	// items, so the top-level shape — and the choice of path below — is
+	// unchanged.
+	exprs, _ = (&checkLowerer{render: render}).exprs(exprs)
 	if !containsAssertStmt(exprs) && !hasBareNonFinal(exprs) {
 		return FoldBodyExprs(exprs), nil
 	}

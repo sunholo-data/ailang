@@ -133,6 +133,28 @@ test "t" { assert length([1]) == 1 }
 export pure func k(x: int) -> int = x
 test "t" { k(1); true }
 `, "if condition"},
+		// #614: the same rule inside a nested block, at any depth.
+		"nested_nonbool_discarded": {`module m
+export pure func k(x: int) -> int = x
+test "t" { if true then { k(1); true } else false }
+`, "if condition"},
+		// #614 review: a local binder would capture the nested check once
+		// `ailang test` re-parses the body, so check refuses it too.
+		"nested_check_under_local_unreachable": {`module m
+export pure func k(x: int) -> int = x
+test "t" { let unreachable = \s. (); if true then { k(1) == 2; true } else false }
+`, "may not bind `unreachable`"},
+		// An effectful function literal is not lowered: its discarded
+		// expressions are effects, and the purity error is the clear one.
+		"effectful_lambda_keeps_purity_error": {`module m
+import std/io (println)
+export pure func k(x: int) -> int = x
+test "t" { let f = func(x: int) -> int ! {IO} { println("x"); x }; k(1) == 1 }
+`, "checked pure"},
+		"nested_nonbool_discarded_depth2": {`module m
+export pure func k(x: int) -> int = x
+test "t" { if true then { k(1) == 1; match Some(1) { Some(n) => { k(n); true }, None => false } } else false }
+`, "if condition"},
 		"effectful_test": {`module m
 import std/io (println)
 export func say() -> () ! {IO} = println("hi")
@@ -185,6 +207,11 @@ test "t" {
 		"single_bool_final": `module m
 export pure func k(x: int) -> int = x
 test "t" { k(1) == 1 }
+`,
+		// #614: bool checks discarded in nested blocks type-check.
+		"nested_bool_checks": `module m
+export pure func k(x: int) -> int = x
+test "t" { if true then { k(1) == 1; match Some(1) { Some(n) => { let j = { k(n) == 1; n }; j == 1 }, None => false } } else false }
 `,
 		"property_with_binders": `module m
 export pure func f(x: int, y: int) -> int = x + y

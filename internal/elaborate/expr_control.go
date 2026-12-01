@@ -98,7 +98,7 @@ func (e *Elaborator) normalizeLet(let *ast.Let) (core.CoreExpr, error) {
 		// Return a Let that binds the value but returns Unit
 		// This allows the value to be computed (for side effects) and the binding to be visible
 		// in subsequent expressions in the block
-		return &core.Let{
+		node := &core.Let{
 			CoreNode: e.makeNode(let.Position()),
 			Name:     let.Name,
 			Value:    value,
@@ -107,7 +107,11 @@ func (e *Elaborator) normalizeLet(let *ast.Let) (core.CoreExpr, error) {
 				Kind:     core.UnitLit,
 				Value:    "()",
 			},
-		}, nil
+		}
+		// A top-level `let x: T = v` of a file without imports or funcs comes
+		// here: its annotation is checked like any other let's (#2372).
+		e.annotateLet(node.ID(), let.Type)
+		return node, nil
 	}
 
 	// Check if it's recursive (let rec)
@@ -266,6 +270,9 @@ func (e *Elaborator) normalizeLetRec(letrec *ast.LetRec) (core.CoreExpr, error) 
 		return nil, err
 	}
 
+	// `letrec f: T = v` checks v against T like a let annotation (#2372).
+	e.annotateRecBinding(value, letrec.Type)
+
 	// Handle missing body (REPL case)
 	if letrec.Body == nil {
 		// Return a LetRec that binds the value but returns Unit
@@ -413,6 +420,7 @@ func (e *Elaborator) normalizeBlock(block *ast.Block) (core.CoreExpr, error) {
 			if err != nil {
 				return nil, err
 			}
+			e.annotateRecBinding(value, letrecExpr.Type) // #2372
 			result = &core.LetRec{
 				CoreNode: e.makeNode(letrecExpr.Position()),
 				Bindings: []core.RecBinding{{Name: letrecExpr.Name, Value: value}},

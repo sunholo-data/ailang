@@ -123,7 +123,7 @@ test "add_one" {
 }
 ```
 
-Bare checks and `assert` statements are numbered together (`check 1 failed` / `assertion 3 failed`). Non-final bare expressions must have type `bool` (bind setup values with `let`). Keep checks at the top level of the `test` block (`#614`).
+Bare checks and `assert` statements are numbered together (`check 1 failed` / `assertion 3 failed`). Non-final bare expressions must have type `bool` (bind setup values with `let`). The same holds inside a nested block at any depth (an `if` or `match` arm, a `let` value, a lambda body): every expression but the block's last is a check, and a false one stops the test with `test check failed: …` naming the check and its line. A check inside a lambda's body runs each time the lambda is called, so `filter(\x. { x > 2; x < 10 }, xs)` stops the test at the first element where `x > 2` is false. A function literal that declares an effect a test cannot perform (`func(...) -> T ! {IO} { ... }`) is not checked this way: the test can never call it, so `ailang test` reports the purity error instead. A ghost effect such as `! {Debug}` gets no such exemption, because a test can call it. A test with nested checks may not bind the name `unreachable`, because a failing check calls that builtin.
 
 ### Inline Tests (`tests [...]`)
 

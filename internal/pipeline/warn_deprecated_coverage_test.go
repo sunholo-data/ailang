@@ -50,7 +50,6 @@ var deprecatedCoverageCases = []struct {
 	{"function properties [forall]", "export pure func k(x: int) -> int\n  properties [forall(y: int) => f(y) > y]\n{ x }\n", 1},
 	{"property block", "export pure func k() -> int = 1\n\nproperty \"p\" {\n  forall(x: int) => f(x) == x + 1\n}\n", 1},
 	{"module-level let", "let c = f(1)\nexport pure func k() -> int = c\n", 1},
-	{"top-level expression", "export pure func k() -> int = 1\nf(1)\n", 1},
 	// Shadowing: a local binder named f is not the import.
 	{"test block: let shadows the import", "export pure func k() -> int = 1\n\ntest \"t\" {\n  let f = 5;\n  assert f == 5\n}\n", 0},
 	{"test block: lambda parameter shadows", "export pure func k() -> int = 1\n\ntest \"t\" {\n  assert (\\f. f + 1)(1) == 2\n}\n", 0},

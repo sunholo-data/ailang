@@ -25,7 +25,7 @@ import (
 // Decoded types share pointers between entries; nothing in the pipeline mutates
 // a CoreTypeInfo type in place.
 
-const coreTIDAGFormat = 1
+const coreTIDAGFormat = 2 // 2: TFunc2.ContractLabels in Keys (#2525)
 
 // Node tags. Zero is never a valid tag, so a zero node fails decode.
 const (
@@ -244,6 +244,7 @@ func (e *coreTIEncoder) node(t types.Type) (coreTINode, error) {
 		if t.ConcreteEffectContract {
 			n.Flags |= ctiFlagConcreteEffect
 		}
+		n.Keys = t.ContractLabels
 		if n.Kids, err = e.refs(t.Params); err != nil {
 			return n, err
 		}
@@ -475,6 +476,7 @@ func (d *coreTIDecoder) build(n *coreTINode, self int32) (types.Type, error) {
 		t := &types.TFunc2{
 			ImplicitEffectContract: n.Flags&ctiFlagImplicitEffect != 0,
 			ConcreteEffectContract: n.Flags&ctiFlagConcreteEffect != 0,
+			ContractLabels:         n.Keys,
 		}
 		if t.Params, err = d.list(n.Kids, self); err != nil {
 			return nil, err

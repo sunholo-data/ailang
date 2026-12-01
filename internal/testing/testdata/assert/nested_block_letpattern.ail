@@ -1,0 +1,16 @@
+module nested_block_letpattern
+
+-- #614: a pattern `let` inside a nested block is a binding, not a check; the
+-- false check after it still fails the test.
+
+export pure func add_one(n: int) -> int {
+  n + 1
+}
+
+test "false check after a pattern let in a nested block" {
+  if true then {
+    let (a, b) = (1, 2)
+    add_one(a) == 99
+    b == 2
+  } else false
+}

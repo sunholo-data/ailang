@@ -18,8 +18,8 @@ import (
 // The rule now: every TOP-LEVEL bare expression of a named test body is a
 // check, numbered together with asserts and lowered through #590's sentinel
 // path. Design: design_docs/planned/v0_33_1/m-named-test-body-check-semantics.md
-// (or its implemented/ successor). Nested blocks inside a check are NOT covered
-// — that residual is #614, pinned by testdata/assert/nested_block_residual.ail.
+// (or its implemented/ successor). Nested blocks follow the same rule (#614,
+// testdata/assert/nested_block_*.ail): their discarded expressions halt the test.
 
 // TestNamedTest_BareNonFinal_FalseFails is the #604 regression in its filed
 // shape: the false check is first, the true check is final.
