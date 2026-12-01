@@ -1,4 +1,6 @@
 -- Test std/list functions
+module tests/stdlib/list
+
 import std/list (map, filter, foldl, length, head, reverse)
 
 let nums = [1, 2, 3, 4, 5]
@@ -21,5 +23,5 @@ let first = head(nums)
 -- Test reverse
 let rev = reverse(nums)
 
--- Simple expression for now (will add proper test framework later)
-sum
+-- Simple entry point for now (will add proper test framework later)
+export func main() -> int = sum

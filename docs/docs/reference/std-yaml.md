@@ -55,18 +55,20 @@ Encodes the shared `Json` ADT into one deterministic block YAML document
 `Err(message)` for non-finite numbers, including nested NaN or infinities.
 
 ```ailang
+module examples/yaml_encode
 import std/yaml (encode)
 import std/json (JObject, JString, JInt)
 import std/result (Ok, Err)
 import std/io (println)
 
-match encode(JObject([
-  {key: "title", value: JString("Fysik A")},
-  {key: "year", value: JInt(2027)}
-])) {
-  Ok(s) => println(s),
-  Err(e) => println("encode failed: ${e}")
-}
+export func main() -> () ! {IO} =
+  match encode(JObject([
+    {key: "title", value: JString("Fysik A")},
+    {key: "year", value: JInt(2027)}
+  ])) {
+    Ok(s) => println(s),
+    Err(e) => println("encode failed: ${e}")
+  }
 ```
 
 The YAML bytes are:

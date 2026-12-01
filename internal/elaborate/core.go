@@ -337,6 +337,26 @@ func (e *Elaborator) GetLetTypeAnnotations() map[uint64]types.Type {
 	return e.letTypeAnnots
 }
 
+// annotateLet records the annotation of the core.Let node letID for the type
+// checker. A nil annotation records nothing; an annotation that cannot be
+// converted latched its error in astTypeToInternalType (#2372).
+func (e *Elaborator) annotateLet(letID uint64, t ast.Type) {
+	if t == nil {
+		return
+	}
+	if annot := e.astTypeToInternalType(t); annot != nil {
+		e.letTypeAnnots[letID] = annot
+	}
+}
+
+// annotateRecBinding records the annotation of a letrec binding, keyed by its
+// bound value (types.RecBindingAnnotKey): one letrec may bind several names.
+func (e *Elaborator) annotateRecBinding(value core.CoreExpr, t ast.Type) {
+	if value != nil {
+		e.annotateLet(types.RecBindingAnnotKey(value.ID()), t)
+	}
+}
+
 // GetDerivedEqTypes returns all types that have `deriving (Eq)` clause
 // M-DX19: Used to register Eq instances for derived types in the type checker
 func (e *Elaborator) GetDerivedEqTypes() []string {

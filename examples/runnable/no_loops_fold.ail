@@ -15,4 +15,4 @@ let product = foldl(\acc x. acc * x, 1, numbers)
 let countEvens = foldl(\acc x. if x % 2 == 0 then acc + 1 else acc, 0, numbers)
 
 -- Results: sum=55, product=3628800, countEvens=5
-(sum, product, countEvens)
+export pure func main() -> (int, int, int) = (sum, product, countEvens)

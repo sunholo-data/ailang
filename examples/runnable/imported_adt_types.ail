@@ -32,5 +32,5 @@ pure func testMultiplePatterns() -> (MovementPattern, MovementPattern, MovementP
   (p1, p2, p3)
 }
 
--- Run tests
-testMixedTypes()
+-- Run tests (a module evaluates no top-level expression, MOD017: main does)
+export pure func main() -> [NPC] = testMixedTypes()

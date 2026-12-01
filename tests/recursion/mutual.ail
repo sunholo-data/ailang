@@ -17,4 +17,4 @@ func countUp(n: Int) -> Int {
 }
 
 -- Test it
-countDown(3)
+export func main() -> Int = countDown(3)

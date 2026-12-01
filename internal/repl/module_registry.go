@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sync"
 
+	"github.com/sunholo-data/ailang/internal/ast"
 	"github.com/sunholo-data/ailang/internal/core"
 	"github.com/sunholo-data/ailang/internal/effects"
 	"github.com/sunholo-data/ailang/internal/eval"
@@ -169,6 +170,10 @@ type RegisteredModule struct {
 	// Newtypes: aliases in TypeAliases that are single-constructor ADTs
 	// wrapping a record (field access only; they stay nominal).
 	Newtypes map[string]bool
+	// Script: the first top-level expression when the module is a script
+	// (elaborate.ScriptExpr), which no module may import (MOD018); nil for
+	// a module.
+	Script ast.Expr
 }
 
 // Export represents a single exported function or value from a module.

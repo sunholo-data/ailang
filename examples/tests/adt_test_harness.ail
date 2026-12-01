@@ -53,5 +53,5 @@ pure func isNorthOrSouth(d: Direction) -> bool
   }
 }
 
--- Final expression
-directionToDegrees(North) + directionToDegrees(East)
+-- Entry point (a module evaluates no top-level expression, MOD017)
+export pure func main() -> int = directionToDegrees(North) + directionToDegrees(East)

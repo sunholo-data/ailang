@@ -113,6 +113,7 @@ func (e *Elaborator) ElaborateExpr(expr ast.Expr) (core.CoreExpr, error) {
 // ModuleLet represents a module-level let binding
 type ModuleLet struct {
 	Name  string
+	Type  ast.Type // the annotation of `let x: T = ...`, or nil
 	Value ast.Expr
 	Pos   ast.Pos
 }
@@ -132,8 +133,11 @@ func collectModuleLets(file *ast.File) []*ModuleLet {
 	for _, stmt := range file.Statements {
 		switch e := stmt.(type) {
 		case *ast.Let:
+			// A top-level let…in never gets here in a module: checkTopLevelExprs
+			// rejects it (MOD017, #2372) before module bindings are collected.
 			lets = append(lets, &ModuleLet{
 				Name:  e.Name,
+				Type:  e.Type,
 				Value: e.Value,
 				Pos:   e.Position(),
 			})
@@ -143,6 +147,7 @@ func collectModuleLets(file *ast.File) []*ModuleLet {
 			if e.Body == nil {
 				lets = append(lets, &ModuleLet{
 					Name:  e.Name,
+					Type:  e.Type,
 					Value: e.Value,
 					Pos:   e.Position(),
 				})
@@ -165,6 +170,12 @@ func (e *Elaborator) ElaborateFile(file *ast.File) (prog *core.Program, err erro
 	// EXT004 (#2390): no engine runs an extern function. Checked before the
 	// module-less branch below, which would otherwise drop file.Funcs silently.
 	if err := checkNoExternFuncs(file); err != nil {
+		return nil, err
+	}
+	// MOD017 (#2372, #2548): a file with any declaration is a module, and a
+	// module's top level only binds names. Checked before the module-less
+	// branch below and before anything is bound, on every path.
+	if err := checkTopLevelExprs(file); err != nil {
 		return nil, err
 	}
 	defer func() {
@@ -374,7 +385,7 @@ func (e *Elaborator) ElaborateFile(file *ast.File) (prog *core.Program, err erro
 			if err != nil {
 				return nil, err
 			}
-			coreDecls = append(coreDecls, &core.Let{
+			letNode := &core.Let{
 				CoreNode: e.makeNode(pos),
 				Name:     nodeName,
 				Value:    value,
@@ -382,7 +393,13 @@ func (e *Elaborator) ElaborateFile(file *ast.File) (prog *core.Program, err erro
 					CoreNode: e.makeNode(pos),
 					Name:     nodeName,
 				},
-			})
+			}
+			// `let x: T = v` at module level: the annotation constrains the
+			// binding as it does inside a function (#2372; it was dropped).
+			if ml, isLet := letByName[nodeName]; isLet {
+				e.annotateLet(letNode.ID(), ml.Type)
+			}
+			coreDecls = append(coreDecls, letNode)
 		} else {
 			// Mutual or self-recursive group -> LetRec.
 			//
@@ -397,6 +414,9 @@ func (e *Elaborator) ElaborateFile(file *ast.File) (prog *core.Program, err erro
 				value, _, err := bindingValue(nodeName)
 				if err != nil {
 					return nil, err
+				}
+				if ml, isLet := letByName[nodeName]; isLet {
+					e.annotateRecBinding(value, ml.Type) // #2372
 				}
 				bindings = append(bindings, core.RecBinding{
 					Name:  nodeName,
@@ -421,7 +441,8 @@ func (e *Elaborator) ElaborateFile(file *ast.File) (prog *core.Program, err erro
 	for _, stmt := range file.Statements {
 		if expr, ok := stmt.(ast.Expr); ok {
 			// Skip module-let decls (let, and bodyless letrec) — handled above by
-			// the SCC emitter. A letrec WITH an `in` body is a real expression.
+			// the SCC emitter. Any other top-level expression of a module was
+			// rejected (MOD017) before this point.
 			if _, isLet := expr.(*ast.Let); isLet {
 				continue
 			}

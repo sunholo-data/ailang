@@ -30,6 +30,10 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 	if len(p.Errors()) > 0 {
 		return nil, fmt.Errorf("parse error: %s", p.Errors()[0])
 	}
+	// MOD018 (#2548 review): a loaded script is not importable.
+	if err := mr.checkScriptImports(name, program.File); err != nil {
+		return nil, err
+	}
 
 	// #1114: enforce the same IFC gate the CLI enforces — the CLI runs it on
 	// every compile (pipeline_module_compile.go), but this path historically
@@ -302,6 +306,12 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 	if returnAnnots := elaborator.GetReturnTypeAnnotations(); len(returnAnnots) > 0 {
 		typeChecker.SetReturnTypeAnnotations(returnAnnots)
 	}
+	// M-TYPE-LIST-ELEMENT-SOUNDNESS: let annotations constrain inference here
+	// as on the CLI path (pipeline_module_compile.go); without them a module
+	// the CLI rejects for `let xs: [string] = [42]` loaded in the registry.
+	if letAnnots := elaborator.GetLetTypeAnnotations(); len(letAnnots) > 0 {
+		typeChecker.SetLetTypeAnnotations(letAnnots)
+	}
 
 	// CRITICAL: Add exported function types from previously loaded modules
 	// Without this, function imports like "import std/list (map)" fail because
@@ -433,8 +443,20 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 		}
 	}
 
+	// A script's top-level expressions are evaluated but bind and export
+	// nothing; only its module bindings do (bindingDecls, #2548 review).
+	binding, err := bindingDecls(program.File, coreProg.Decls)
+	if err != nil {
+		return nil, err
+	}
 	exports := make(map[string]*Export)
 	for i, decl := range linkedDecls {
+		if binding != nil && !binding[i] {
+			if _, err := evaluator.Eval(decl); err != nil {
+				return nil, fmt.Errorf("eval error: %w", err)
+			}
+			continue
+		}
 		// Extract names and evaluate based on declaration type
 		var names []string
 
@@ -450,8 +472,9 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 			continue
 		}
 
-		// Evaluate the declaration
-		val, err := evaluator.Eval(decl)
+		// Evaluate the declaration (a statement `let x = v` of a file without
+		// declarations elaborates to `let x = v in ()`: its value is v's).
+		val, err := evaluator.Eval(bindingExpr(decl))
 		if err != nil {
 			return nil, fmt.Errorf("eval error: %w", err)
 		}
@@ -524,6 +547,7 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 		TypeAliases: localAliases,
 		TypeNames:   elaborate.LocalTypeNames(program.File),
 		Newtypes:    newtypes,
+		Script:      elaborate.ScriptExpr(program.File),
 	}
 	registryDerivedEq.Store(derivedEqKey{mr, name}, elaborator.GetDerivedEqTypes())
 	// Cache constructors from this module for future import resolution

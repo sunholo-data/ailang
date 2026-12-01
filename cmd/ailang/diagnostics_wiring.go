@@ -11,6 +11,8 @@ import (
 func init() {
 	// "undefined variable" type errors -> suggest the missing import.
 	types.ImportSuggester = stdlibindex.Modules
+	// TC_UNBOUND_TYPE_001 (unknown type name, #1485) -> suggest the import.
+	types.TypeImportSuggester = stdlibindex.TypeModules
 	// IMP010 "not exported by" link/loader errors -> auto-import / wrong-module hint
 	// (M-AGENT-STUCK-FIXES M2). importhint is shared by both IMP010 producers.
 	importhint.Locator = stdlibindex.Modules
