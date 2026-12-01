@@ -149,7 +149,7 @@ records.
   note it in the report's evidence.
 
 ### M4: Transition coverage
-**Goal:** `coverage.go` per the design's Component 4.
+**Goal:** `catchall.go` per the design's Component 4.
 **Estimated:** 140 + 100 = 240 LOC
 **Duration:** 0.5 day
 
