@@ -4,7 +4,9 @@
 # throwaway repo whose pushes never reach the gate (or reach it and must refuse).
 set -u
 suite_dir=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
-# shellcheck source=tools/launchd/lib/test-tmp.sh
+# make shellcheck-autopush lints this file alone at every severity, so it cannot follow the helper
+# (SC1091); /dev/null tells it not to try. The helper is linted by the launchd suites.
+# shellcheck source=/dev/null
 . "$suite_dir/../../tools/launchd/lib/test-tmp.sh" || exit 1
 HOOK="$suite_dir/pre-push"
 W=$(mc_test_mktemp_d pre-push) || exit 1
