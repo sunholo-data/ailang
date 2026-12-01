@@ -1,7 +1,10 @@
 #!/bin/bash
 set -euo pipefail
-HERE=$(cd "$(dirname "$0")" && pwd)
-T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+HERE=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$HERE/lib/test-tmp.sh" || exit 1
+T=$(mc_test_mktemp_d codex-auth-profiles) || exit 1
+trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/home/.codex" "$T/bin"
 cat > "$T/bin/ailang" <<'EOF'
 #!/bin/bash

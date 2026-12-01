@@ -2,7 +2,10 @@
 # Hermetic bash 3.2 arms. Default mode needs no Go; --writer takes a real Go
 # test-executable wrapper supplied by TestQuorumArtifactShellSuite.
 set -eu
-ROOT=$(cd "$(dirname "$0")/../.." && pwd -P)
+suite_dir=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$suite_dir/lib/test-tmp.sh" || exit 1
+ROOT=$(cd "$suite_dir/../.." && pwd -P)
 WRITER=""; ARM=""
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -11,8 +14,7 @@ while [ "$#" -gt 0 ]; do
     *) echo "bad argument: $1" >&2; exit 2 ;;
   esac
 done
-fixture=$(mktemp -d)
-fixture=$(cd "$fixture" && pwd -P)
+fixture=$(mc_test_mktemp_d quorum-artifacts) || exit 1
 export HOME="$fixture/home"
 mkdir -p "$HOME"
 unset MISSION_QUORUM_ARTIFACT_DIR AILANG_AGENT_POLICY MISSION_DRIVER_ROOT MISSION_REPO MISSION_CONTROL_ACTIVE

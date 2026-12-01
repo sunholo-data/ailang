@@ -1,7 +1,9 @@
 #!/bin/bash
 # Execute real Pi quota admission with offline fixtures, including local-model control.
 set -u
-HERE="$(cd "$(dirname "$0")" && pwd)"
+HERE=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$HERE/lib/test-tmp.sh" || exit 1
 DRIVER="$HERE/mission-control.sh"
 log(){ :; }
 PROBE_TIMEOUT=1
@@ -53,7 +55,7 @@ _mc_probe(){ return 0; }
 for fn in _mc_set_controller select_model; do
  eval "$(awk -v f="$fn" '$0 == f "() {" {on=1} on {print} on && /^}$/ {exit}' "$DRIVER" "$HERE/lib/lane-probe.sh")"
 done
-TEMP=$(mktemp -d)
+TEMP=$(mc_test_mktemp_d ollama-quota-admission) || exit 1
 trap 'rm -rf "$TEMP"' EXIT
 OVERRIDE_FILE="$TEMP/controller"
 PREFS=claude:healthy

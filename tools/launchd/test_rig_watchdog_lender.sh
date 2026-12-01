@@ -7,8 +7,11 @@
 # the pid in a live reclaim claim (rig.reclaim); wedge_reason must spare it from the
 # no-progress rule and still apply hard-max to it.
 set -u
-here=$(cd "$(dirname "$0")" && pwd)
-tmp=$(mktemp -d); trap 'kill "$lender" 2>/dev/null; rm -rf "$tmp"' EXIT
+here=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$here/lib/test-tmp.sh" || exit 1
+tmp=$(mc_test_mktemp_d rig-watchdog-lender) || exit 1
+trap 'kill "$lender" 2>/dev/null; rm -rf "$tmp"' EXIT
 export RIG_LOCK_DIR="$tmp/rig.lock.d" RIG_HANDOFF_FILE="$tmp/rig.handoff"
 # shellcheck source=tools/launchd/rig-lock.sh
 . "$here/rig-lock.sh"

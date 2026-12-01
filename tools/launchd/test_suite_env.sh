@@ -2,9 +2,12 @@
 # Regression checks for the environment boundary around launchd driver suites.
 set -u
 
-ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+suite_dir=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$suite_dir/lib/test-tmp.sh" || exit 1
+ROOT=$(cd "$suite_dir/../.." && pwd)
 LAUNCHER="$ROOT/tools/launchd/lib/suite-env.sh"
-T=$(mktemp -d) || exit 1
+T=$(mc_test_mktemp_d suite-env) || exit 1
 trap 'rm -rf "$T"' EXIT
 PASS=0
 FAIL=0
