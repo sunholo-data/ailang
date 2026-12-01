@@ -4,7 +4,9 @@
 # guard through `-c shell_environment_policy.set.*` (lib/codex-env-args.sh), and no secrets.
 # Ticket agent-tool:mission-role-pins-unavailable. bash 3.2; sourced helper, never `. <(…)`.
 set -u
-HERE=$(cd "$(dirname "$0")" && pwd)
+HERE=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$HERE/lib/test-tmp.sh" || exit 1
 DRIVER="$HERE/mission-control.sh"
 HELPER="$HERE/lib/codex-env-args.sh"
 RESOLVER="$HERE/resolve-role-spawn.sh"
@@ -12,7 +14,8 @@ PASS=0; FAIL=0; SKIP=0
 ok(){ PASS=$((PASS+1)); echo "  PASS: $1"; }
 bad(){ FAIL=$((FAIL+1)); echo "  FAIL: $1"; }
 skip(){ SKIP=$((SKIP+1)); echo "  SKIP $1"; echo "SKIP $1" >&2; }
-T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+T=$(mc_test_mktemp_d codex-controller-env) || exit 1
+trap 'rm -rf "$T"' EXIT
 
 # The real call-site block, closed with `fi` (the markers sit inside the if/elif chain).
 awk '/# --- CODEX CONTROLLER EXEC START ---/,/# --- CODEX CONTROLLER EXEC END ---/' "$DRIVER" > "$T/block.sh"

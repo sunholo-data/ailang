@@ -3,8 +3,11 @@
 # the selection logic runs via --needs-gate, and the ref filter via stdin against a
 # throwaway repo whose pushes never reach the gate (or reach it and must refuse).
 set -u
-HOOK="$(cd "$(dirname "$0")" && pwd)/pre-push"
-W=$(mktemp -d "${TMPDIR:-/tmp}/ailang-prepush-test.XXXXXX") || exit 1
+suite_dir=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$suite_dir/../../tools/launchd/lib/test-tmp.sh" || exit 1
+HOOK="$suite_dir/pre-push"
+W=$(mc_test_mktemp_d pre-push) || exit 1
 trap 'rm -rf "$W"' EXIT
 cd "$W" || exit 1
 pass=0; fail=0

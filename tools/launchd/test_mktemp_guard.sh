@@ -28,7 +28,7 @@ clean_env() {
 }
 
 write_shim() {
-  cat > "$case_dir/bin/mktemp" <<'SH' || return 1
+  cat > "$case_dir/bin/mktemp" <<'SH' || return 1 # mktemp-guard: not-an-allocation
 #!/bin/bash
 case "$GUARD_MODE" in
   status) printf 'invoked\n' >> "$GUARD_COUNTER" || exit 2; exit 1 ;;
@@ -39,7 +39,7 @@ case "$GUARD_MODE" in
   *) exit 2 ;;
 esac
 SH
-  chmod +x "$case_dir/bin/mktemp"
+  chmod +x "$case_dir/bin/mktemp" # mktemp-guard: not-an-allocation
 }
 
 record_git() {
@@ -159,19 +159,178 @@ real_allocation() (
 )
 
 guard_ok() {
-  real_allocation || { note "real mktemp did not return the expected physical directory and regular file"; return 1; }
-  reject f status guard-file 'mktemp failed (rc=1)' &&
+  real_allocation || { note "real mktemp did not return the expected physical directory and regular file"; return 1; } # mktemp-guard: not-an-allocation
+  reject f status guard-file 'mktemp failed (rc=1)' && # mktemp-guard: not-an-allocation
     reject f directory guard-file 'not an existing regular file'
 }
 
 e2e() {
   local suite="$1" label="$2" expected
   inject status /bin/bash "$target/$suite" || return 1
-  expected="FATAL: mc_test_mktemp_d $label: mktemp failed (rc=1)"
-  if [ ! -s "$case_dir/invocations" ]; then note "mktemp shim was never invoked"; fi
+  expected="FATAL: mc_test_mktemp_d $label: mktemp failed (rc=1)" # mktemp-guard: not-an-allocation
+  if [ ! -s "$case_dir/invocations" ]; then note "mktemp shim was never invoked"; fi # mktemp-guard: not-an-allocation
   if [ "$injected_rc" -eq 0 ]; then note "suite exited 0"; fi
   if ! grep -Fxq "$expected" "$case_dir/stderr"; then note "missing helper diagnostic '$expected'"; fi
   [ -z "$failure" ]
+}
+
+lint_file() {
+  local word=mk
+  word="${word}temp"
+  LC_ALL=C awk -v word="$word" '
+    BEGIN {
+      raw = "(^|[^A-Za-z0-9_-])" word "($|[^A-Za-z0-9_-])"
+      direct = "[$]\\(" word "([[:blank:]][^()]*)?\\)"
+      name = "[A-Za-z_][A-Za-z0-9_]*"
+      assignment = "^[[:blank:]]*" name "="
+      status = "([1-9][0-9]?|1[0-9][0-9]|2[0-4][0-9]|25[0-5])"
+      guard = "[[:blank:]]*\\|\\|[[:blank:]]*(exit|return)[[:blank:]]+" status "[[:blank:]]*$"
+      allowed = assignment "(" direct "|\"" direct "\")" guard
+      helper = "[$]\\(mc_test_mktemp_"
+      local_helper = "^[[:blank:]]*local[[:blank:]]+" name "=\"?" helper
+    }
+    function violation(reason) {
+      printf "%s:%d: %s\n", FILENAME, FNR, reason
+      bad = 1
+    }
+    function has_helper_guard(line,    i, depth, ch) {
+      match(line, helper)
+      depth = 1
+      for (i = RSTART + RLENGTH; i <= length(line); i++) {
+        ch = substr(line, i, 1)
+        if (ch == "(") depth++
+        if (ch == ")") depth--
+        if (depth == 0) return index(substr(line, i + 1), "||") > 0
+      }
+      return 0
+    }
+    index($0, "# mktemp-guard: not-an-allocation") || /^[[:blank:]]*#/ { next }
+    {
+      sub(/ #.*/, "")
+      if ($0 ~ raw && $0 !~ allowed)
+        violation("raw " word " requires a direct assignment with an explicit nonzero exit or return")
+      if ($0 ~ local_helper)
+        violation("declare the allocator result separately from its assignment")
+      else if ($0 ~ helper && !has_helper_guard($0))
+        violation("guarded allocator assignment is missing ||")
+    }
+    END { exit bad + 0 }
+  ' "$1"
+}
+
+lint_in_scope() {
+  local file
+  while IFS= read -r file; do
+    case "$file" in
+      ''|tools/ci/*|tools/eval/*|tools/attended/*|scripts/test_worktree_sweep.sh|scripts/check_*) ;;
+      *) printf '%s\n' "$file" ;;
+    esac
+  done
+}
+
+lint_files() (
+  CDPATH="" cd -- "$target/../.." || exit 1
+  local listed in_scope file
+  listed=$(awk '
+    /^LAUNCHD_(SERIAL_)?SUITES[[:blank:]]*:=[[:blank:]]*/ {
+      active = 1
+      sub(/^[^=]*=[[:blank:]]*/, "")
+    }
+    active {
+      sub(/#.*/, "")
+      active = sub(/\\[[:blank:]]*$/, "")
+      for (i = 1; i <= NF; i++) if ($i ~ /[.]sh$/) print $i
+    }
+  ' make/test.mk) || exit 1
+  [ -n "$listed" ] || { echo "make/test.mk: empty launchd suite declarations" >&2; exit 1; }
+  in_scope=$(lint_in_scope <<< "$listed") || exit 1
+  [ -n "$in_scope" ] || { echo "make/test.mk: empty in-scope launchd suite list" >&2; exit 1; }
+  {
+    printf '%s\n' "$in_scope"
+    printf '%s\n' tools/launchd/test_*.sh
+  } | LC_ALL=C sort -u | while IFS= read -r file; do
+    if [ -f "$file" ] && [ -r "$file" ]; then printf '%s\n' "$file"; fi
+  done
+)
+
+lint_require_files() {
+  if [ -z "$1" ]; then echo "empty in-scope suite file list" >&2; return 1; fi
+}
+
+lint_scan() (
+  lint_require_files "$1" || exit 1
+  CDPATH="" cd -- "$target/../.." || exit 1
+  local file count=0 rc=0
+  while IFS= read -r file; do
+    lint_file "$file" || rc=1
+    count=$((count + 1))
+  done <<< "$1"
+  printf 'Lint scanned %s suite files\n' "$count"
+  exit "$rc"
+)
+
+lint_bad() {
+  local word=mk allocator file line out n=0
+  word="${word}temp"
+  allocator="mc_test_${word}_d"
+  while IFS= read -r line; do
+    n=$((n + 1))
+    file="$lab/bad-$n.sh"
+    printf '# fixture\n%s\n' "$line" > "$file" || return 1
+    if out=$(lint_file "$file"); then
+      note "bad fixture $n passed"
+    elif [[ "$out" != "$file:2: "* || "$out" = *$'\n'* ]]; then
+      note "bad fixture $n reported the wrong location: $out"
+    fi
+  done < <(printf '%s\n' \
+    "T=\$($word -d)" \
+    "T=\$(cd \"\$($word -d)\" && pwd -P)" \
+    "local d=\$($word -d) || return 1" \
+    "T=\$(cd \"\$($word -d)\" && pwd -P) || exit 1" \
+    "T=\$($allocator x)" \
+    "T=\$($word -d) # || exit 1" \
+    "local d=\$($allocator x) || return 1" \
+    "T=\$($allocator \"\$(echo label) || true\")")
+  [ -z "$failure" ]
+}
+
+lint_good() {
+  local word=mk allocator file="$lab/good.sh" out
+  word="${word}temp"
+  allocator="mc_test_${word}_d"
+  printf '%s\n' \
+    "T=\$($word -d) || exit 1" \
+    "T=\"\$($word -d \"\$P/x.XXXXXX\")\" || return 2" \
+    "T=\$($allocator x) || exit 1" \
+    "T=\$($allocator \"\$(echo label)\") || exit 1" \
+    "# comment mentions $word" \
+    "for b in git $word date; do :; done # mktemp-guard: not-an-allocation" \
+    > "$file" || return 1
+  if ! out=$(lint_file "$file") || [ -n "$out" ]; then
+    note "valid fixture produced a violation: $out"
+    return 1
+  fi
+}
+
+lint_list() {
+  local files out
+  files=$(lint_files) || { note "could not enumerate suite files"; return 1; }
+  if ! out=$(lint_require_files "$files" 2>&1); then note "$out"; return 1; fi
+  if ! grep -Fxq 'tools/launchd/test_mission_base.sh' <<< "$files" ||
+     ! grep -Fxq 'scripts/hooks/test_pre_push.sh' <<< "$files" ||
+     grep -Fxq 'tools/ci/test_require_checks.sh' <<< "$files"; then
+    note "suite list is missing an in-scope control or includes an excluded control"
+  fi
+  if out=$(lint_scan '' 2>&1) || [ "$out" != 'empty in-scope suite file list' ]; then
+    note "empty scan did not fail with the expected diagnostic: $out"
+  fi
+  [ -z "$failure" ]
+}
+
+lint_live() {
+  local files
+  files=$(lint_files) || { note "could not enumerate suite files"; return 1; }
+  lint_scan "$files" || { note "suite lint failed"; return 1; }
 }
 
 passed=0
@@ -190,13 +349,17 @@ run_arm() {
   fi
 }
 
-run_arm GUARD-STATUS reject d status guard-dir 'mktemp failed (rc=1)'
-run_arm GUARD-EMPTY reject d empty guard-dir 'empty mktemp output'
+run_arm GUARD-STATUS reject d status guard-dir 'mktemp failed (rc=1)' # mktemp-guard: not-an-allocation
+run_arm GUARD-EMPTY reject d empty guard-dir 'empty mktemp output' # mktemp-guard: not-an-allocation
 run_arm GUARD-MISSING reject d missing guard-dir 'not an existing directory'
 run_arm GUARD-CWD reject d cwd guard-dir 'resolves to the caller directory'
 run_arm GUARD-OK guard_ok
 run_arm BASE-E2E e2e test_mission_base.sh mission-base
 run_arm FIRE-E2E e2e test_mission_fire_env.sh mission-fire-env
+run_arm LINT-BAD lint_bad
+run_arm LINT-GOOD lint_good
+run_arm LINT-LIST lint_list
+run_arm LINT-LIVE lint_live
 
 if [ "$((passed + failed))" -eq 0 ]; then
   printf 'Unknown guard arm: %s\n' "$selected" >&2

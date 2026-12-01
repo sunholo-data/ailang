@@ -2,7 +2,10 @@
 # Offline regression checks for Anthropic→Codex mission routing and decision state.
 set -uo pipefail
 
-ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+suite_dir=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$suite_dir/lib/test-tmp.sh" || exit 1
+ROOT="$(cd "$suite_dir/../.." && pwd)"
 DERIVE="$ROOT/tools/launchd/derive-planner-lane.sh"
 FIXTURE="$ROOT/tools/launchd/testdata/planner-lane/n-no-backtick-bullet.md"
 PASS=0; FAIL=0
@@ -93,7 +96,7 @@ want "w: unterminated fence hides all bullets" "$out" "opus fail-closed:unparsab
 # x and y are stored LF (`* text=auto` in .gitattributes normalises CRLF on commit),
 # so a committed CRLF fixture would test nothing on a fresh checkout. Build the CRLF
 # copies at run time and prove the CR bytes exist before trusting either verdict.
-crlf_lab=$(mktemp -d "${TMPDIR:-/tmp}/mission-crlf.XXXXXX") || exit 1
+crlf_lab=$(mc_test_mktemp_d mission-routing-crlf) || exit 1
 for f in x-crlf-fence-then-core.md y-crlf-fenced-example.md; do
   awk '{ sub(/\r$/, ""); printf "%s\r\n", $0 }' "$ROOT/tools/launchd/testdata/planner-lane/$f" > "$crlf_lab/$f"
 done
@@ -369,7 +372,7 @@ case "$open" in *$'D-ROUTE-1\t'*) bad "resolved routing decision is not re-asked
 
 # Exercise the real controller selector with probes stubbed: all Anthropic
 # candidates fail, then the configured Codex subscription fallback succeeds.
-lab=$(mktemp -d "${TMPDIR:-/tmp}/mission-routing.XXXXXX") || exit 1
+lab=$(mc_test_mktemp_d mission-routing) || exit 1
 awk '/^_mc_probe_codex\(\) \{/,/^\}/' "$driver" "$ROOT/tools/launchd/lib/lane-probe.sh" > "$lab/select.sh"
 awk '/^_mc_set_controller\(\) \{/,/^\}/' "$driver" >> "$lab/select.sh"
 awk '/^select_model\(\) \{/,/^\}/' "$driver" >> "$lab/select.sh"
@@ -648,7 +651,7 @@ fi
 # D2: exercise the real Layer-3 block across a child-process boundary. As in
 # the #696 arm, unset ambient values and carry a known-positive export control
 # through the SAME /usr/bin/env call so a broken instrument cannot look green.
-lab=$(mktemp -d "${TMPDIR:-/tmp}/mission-layer3.XXXXXX") || exit 1
+lab=$(mc_test_mktemp_d mission-routing) || exit 1
 awk '/^# Layer 3 \(M-SPAWN-PIN-ENFORCEMENT\):/,/^unset _role _mv _rv$/' "$driver" > "$lab/layer3.sh"
 out=$(/bin/bash -c '
   set -uo pipefail
@@ -667,7 +670,7 @@ rm -rf "$lab"
 
 # Arm 12: the versioned docs allowlist admits top-level scripts/* while the
 # exact pre-widening list remains the fail-closed control.
-lab=$(mktemp -d "${TMPDIR:-/tmp}/mission-arm12.XXXXXX") || exit 1
+lab=$(mc_test_mktemp_d mission-routing) || exit 1
 cat > "$lab/scripts-doc.md" <<'EOF'
 **Planner-Lane**: codex-ok
 
@@ -691,7 +694,7 @@ rm -rf "$lab"
 # moved one file over would be a test passing for the wrong reason, which is the failure
 # class this suite exists to catch.
 skill="$ROOT/.claude/skills/mission-control/SKILL.md"
-skill_all=$(mktemp -t skill_all) || exit 1
+skill_all=$(mc_test_mktemp_f mission-routing-skill) || exit 1
 cat "$ROOT/.claude/skills/mission-control/SKILL.md" \
     "$ROOT"/.claude/skills/mission-control/resources/*.md > "$skill_all" 2>/dev/null
 trap 'rm -f "$skill_all"' EXIT

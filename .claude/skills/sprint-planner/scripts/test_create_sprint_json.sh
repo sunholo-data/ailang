@@ -1,10 +1,12 @@
 #!/bin/bash
 # Isolated placement regression; optional source path supports mutation drills.
 set -eu
-SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
+SCRIPT_DIR=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$SCRIPT_DIR/../../../../tools/launchd/lib/test-tmp.sh" || exit 1
 SOURCE=${1:-$SCRIPT_DIR/create_sprint_json.sh}
 SOURCE=$(cd "$(dirname "$SOURCE")" && pwd)/$(basename "$SOURCE")
-TEST_ROOT=$(mktemp -d)
+TEST_ROOT=$(mc_test_mktemp_d create-sprint-json) || exit 1
 trap 'rm -rf "$TEST_ROOT"' EXIT
 passed=0
 failed=0
@@ -22,7 +24,7 @@ check() {
 }
 
 fixture() {
-    CASE=$(mktemp -d "$TEST_ROOT/case.XXXXXX")
+    CASE=$(mc_test_mktemp_d create-sprint-json-case "$TEST_ROOT") || return 1
     REPO=$CASE/repo
     CALLER=$REPO
     TRIAGE=design_docs/planned/ailang-core-triage
@@ -86,48 +88,48 @@ with open(sys.argv[1]) as source:
 PY
 }
 
-fixture
+fixture || exit 1
 invoke "$TRIAGE/x.md" # Nonexistent leaf must be refused before checking existence.
 refused raw-refusal
-fixture
+fixture || exit 1
 cp "$CASE/plan.md" "$REPO/$TRIAGE/x.md"
 invoke "$TRIAGE/x.md"
 refused raw-refusal
-fixture
+fixture || exit 1
 invoke "./$TRIAGE/x.md"
 refused dotted-refusal
-fixture
+fixture || exit 1
 CALLER=$CASE/elsewhere
 mkdir -p "$CALLER"
 invoke "$REPO/$TRIAGE/x.md"
 refused foreign-cwd-refusal
-fixture
+fixture || exit 1
 ln -s "$REPO/$TRIAGE" "$REPO/alias"
 cp "$CASE/plan.md" "$REPO/$TRIAGE/x.md"
 invoke alias/x.md
 refused canonical-refusal
-fixture
+fixture || exit 1
 cp "$CASE/plan.md" "$REPO/$TRIAGE/x.md"
 ln -s "$REPO/$TRIAGE/x.md" "$REPO/alias.md"
 invoke alias.md
 refused canonical-refusal
-fixture
+fixture || exit 1
 invoke design_docs/planned/v0_55_0/../ailang-core-triage/x.md
 refused canonical-refusal
 
 for plan in design_docs/planned/v0_55_0/ok.md design_docs/planned/sprint-plan-ok.md; do
-    fixture
+    fixture || exit 1
     cp "$CASE/plan.md" "$REPO/$plan"
     invoke "$plan"
     accepted valid-control
 done
-fixture
+fixture || exit 1
 plan=design_docs/planned/ailang-core-triage-extra/ok.md
 mkdir -p "$(dirname "$REPO/$plan")"
 cp "$CASE/plan.md" "$REPO/$plan"
 invoke "$plan"
 accepted boundary-control
-fixture
+fixture || exit 1
 plan=design_docs/planned/v0_55_0/ok.md
 cp "$CASE/plan.md" "$REPO/$plan"
 printf '# Triage design row\nBug Report: msg_20261029_000000_abcd\n' > "$REPO/$TRIAGE/design.md"

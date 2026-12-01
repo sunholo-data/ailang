@@ -5,8 +5,11 @@
 # Builds: parent (this test's child group) → worker that calls setpgrp → sleeper.
 # Killing only the parent's pgroup leaves worker+sleeper alive; kill_tree must not.
 set -u
-here=$(cd "$(dirname "$0")" && pwd)
-fns=$(mktemp); trap 'rm -f "$fns"' EXIT
+here=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$here/lib/test-tmp.sh" || exit 1
+fns=$(mc_test_mktemp_f rig-watchdog-kill-tree) || exit 1
+trap 'rm -f "$fns"' EXIT
 # Pull just the helper functions out of the watchdog (it acts on source otherwise).
 sed -n '/^descendants() {/,/^}/p; /^kill_tree() {/,/^}/p' "$here/rig-watchdog.sh" > "$fns"
 # shellcheck disable=SC1090

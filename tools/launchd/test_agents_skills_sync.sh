@@ -6,7 +6,10 @@
 # and skip the skill (180dd4ce9 fixed four such skills in .agents only; the .claude
 # mission-control source kept the bug until 2026-09-29).
 set -u
-ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+suite_dir=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$suite_dir/lib/test-tmp.sh" || exit 1
+ROOT="$(cd "$suite_dir/../.." && pwd)"
 PASS=0; FAIL=0
 ok() { PASS=$((PASS+1)); echo "  PASS: $1"; }
 bad() { FAIL=$((FAIL+1)); echo "  FAIL: $1 ($2)"; }
@@ -23,7 +26,8 @@ if [ $? -eq 0 ]; then ok "synced .agents copies equal .claude"; else bad "synced
 
 # The list the script ITERATES (read from its own missing-source errors in an empty tree, so
 # however SKILLS is assembled), compared with EXPECTED as sorted sets.
-tmp=$(mktemp -d); mkdir -p "$tmp/tools/launchd"
+tmp=$(mc_test_mktemp_d agents-skills-sync) || exit 1
+mkdir -p "$tmp/tools/launchd"
 cp "$ROOT/tools/launchd/sync-agents-skills.sh" "$tmp/tools/launchd/"
 got=$(/bin/bash "$tmp/tools/launchd/sync-agents-skills.sh" --check 2>&1 | sed -n 's|^sync-agents-skills: missing source .*/\.claude/skills/||p' | sort)
 want=$(for s in $EXPECTED; do echo "$s"; done | sort)
@@ -95,7 +99,8 @@ else
 fi
 
 # Negative control: the check must SEE a drifted copy.
-tmp=$(mktemp -d); mkdir -p "$tmp/tools/launchd" "$tmp/.claude/skills" "$tmp/.agents/skills"
+tmp=$(mc_test_mktemp_d agents-skills-sync) || exit 1
+mkdir -p "$tmp/tools/launchd" "$tmp/.claude/skills" "$tmp/.agents/skills"
 cp "$ROOT/tools/launchd/sync-agents-skills.sh" "$tmp/tools/launchd/"
 for s in $EXPECTED; do
   mkdir -p "$tmp/.claude/skills/$s" "$tmp/.agents/skills/$s"; echo x > "$tmp/.claude/skills/$s/SKILL.md"; echo x > "$tmp/.agents/skills/$s/SKILL.md"

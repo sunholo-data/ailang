@@ -12,13 +12,16 @@
 # `gh` is a stub on PATH that serves "$MD_FIXDIR/<issue>.json"; nothing touches the network or
 # ~/.ailang. MD_SCRIPT_UT points the suite at a mutated copy for mutation testing.
 set -uo pipefail
-cd "$(dirname "$0")/.." || exit 1
+suite_dir=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$suite_dir/../tools/launchd/lib/test-tmp.sh" || exit 1
+cd "$suite_dir/.." || exit 1
 SCRIPT_UT="${MD_SCRIPT_UT:-scripts/mission_directives.sh}"
 pass=0; fail=0
 ok()   { echo "ok $*";      pass=$((pass+1)); }
 notok(){ echo "not ok $*";  fail=$((fail+1)); }
 
-SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/md_scratch.XXXXXX")"
+SCRATCH=$(mc_test_mktemp_d mission-directives) || exit 1
 trap 'rm -rf "$SCRATCH"' EXIT
 
 # Stub gh: `api user` answers the fleet login; `issue view N ...` serves the fixture.

@@ -1,9 +1,12 @@
 #!/bin/bash
 # Generated logs only; --only selects a named arm for mutation verification.
 set -u
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+suite_dir=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$suite_dir/../tools/launchd/lib/test-tmp.sh" || exit 1
+ROOT="$(cd "$suite_dir/.." && pwd)"
 CHECK="$ROOT/scripts/mission_routing_models_check.sh"
-SCRATCH="$(mktemp -d "$ROOT/.routing-models-test.XXXXXX")" || exit 2
+SCRATCH=$(mc_test_mktemp_d .mission-routing-models-check "$ROOT") || exit 2
 trap 'rm -rf "$SCRATCH"' EXIT
 pass=0
 fail=0

@@ -4,11 +4,13 @@
 # with a stub `ailang` on PATH, so a probe verdict is the executor's JSON and nothing
 # here spends a token. bash 3.2.
 set -u
-HERE="$(cd "$(dirname "$0")" && pwd)"
+HERE=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$HERE/lib/test-tmp.sh" || exit 1
 ROOT="$(cd "$HERE/../.." && pwd)"
 DRIVER="$HERE/mission-control.sh"
 LIB="$HERE/lib/lane-probe.sh"
-T=$(mktemp -d)
+T=$(mc_test_mktemp_d agy-lane) || exit 1
 trap 'rm -rf "$T"' EXIT
 fail() { echo "FAIL $*"; exit 1; }
 log() { printf '%s\n' "$*" >> "$T/log"; }

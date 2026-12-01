@@ -5,12 +5,14 @@
 # isolation and literal mutation strings are intentional.
 # shellcheck disable=SC2030,SC2031,SC2034,SC2329,SC2016
 set -uo pipefail
-HERE=$(cd "$(dirname "$0")" && pwd)
+HERE=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$HERE/lib/test-tmp.sh" || exit 1
 ROOT=$(cd "$HERE/../.." && pwd)
 DRIVER=${IDLE_TEST_DRIVER:-$HERE/mission-control.sh}
 HELPER=${IDLE_TEST_HELPER:-$HERE/lib/idle-fingerprint.sh}
 fail() { echo "FAIL $*" >&2; exit 1; }
-TMP=$(mktemp -d "$ROOT/.mission-idle-test.XXXXXX") || exit 1
+TMP=$(mc_test_mktemp_d .mission-idle-fingerprint "$ROOT") || exit 1
 trap 'rm -rf "$TMP"' EXIT
 export HOME="$TMP/home" TMPDIR="$TMP/tmp" IDLE_STATE_DIR="$TMP/state"
 export AILANG_STATE_DIR="$TMP/slots" STATE_DIR="$IDLE_STATE_DIR"
