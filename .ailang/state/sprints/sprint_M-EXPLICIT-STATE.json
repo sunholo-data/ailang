@@ -1,0 +1,206 @@
+{
+  "sprint_id": "M-EXPLICIT-STATE",
+  "status": "not_started",
+  "created": "2026-12-01T08:32:27Z",
+  "design_doc": "design_docs/planned/v1_1_0/m-explicit-state-machines.md",
+  "sprint_plan": "design_docs/planned/v1_1_0/sprint-plan-m-explicit-state-machines.md",
+  "github_issues": [
+    2512
+  ],
+  "registry_reuse": [
+    {
+      "milestone": "M1_UNIVERSE_AND_WALKER",
+      "package": "none",
+      "action": "none",
+      "reason": "Go toolchain code over typed Core; pkg search 'state machine'/'lint'/'static analysis'/'inspect' found only sunholo/billing_proposals (an app lifecycle, not analysis)"
+    },
+    {
+      "milestone": "M2_STRING_MODES",
+      "package": "none",
+      "action": "none",
+      "reason": "Go toolchain code over typed Core; pkg search 'state machine'/'lint'/'static analysis'/'inspect' found only sunholo/billing_proposals (an app lifecycle, not analysis)"
+    },
+    {
+      "milestone": "M3_IMPLIED_FLAGS",
+      "package": "none",
+      "action": "none",
+      "reason": "Go toolchain code over typed Core; pkg search 'state machine'/'lint'/'static analysis'/'inspect' found only sunholo/billing_proposals (an app lifecycle, not analysis)"
+    },
+    {
+      "milestone": "M4_COVERAGE",
+      "package": "none",
+      "action": "none",
+      "reason": "Go toolchain code over typed Core; pkg search 'state machine'/'lint'/'static analysis'/'inspect' found only sunholo/billing_proposals (an app lifecycle, not analysis)"
+    },
+    {
+      "milestone": "M5_INSPECT_CLI",
+      "package": "none",
+      "action": "none",
+      "reason": "Go toolchain code over typed Core; pkg search 'state machine'/'lint'/'static analysis'/'inspect' found only sunholo/billing_proposals (an app lifecycle, not analysis)"
+    },
+    {
+      "milestone": "M6_MATCH_SUGGESTION",
+      "package": "none",
+      "action": "none",
+      "reason": "Go toolchain code over typed Core; pkg search 'state machine'/'lint'/'static analysis'/'inspect' found only sunholo/billing_proposals (an app lifecycle, not analysis)"
+    },
+    {
+      "milestone": "M7_DOWNSTREAM_RUN",
+      "package": "none",
+      "action": "none",
+      "reason": "Go toolchain code over typed Core; pkg search 'state machine'/'lint'/'static analysis'/'inspect' found only sunholo/billing_proposals (an app lifecycle, not analysis)"
+    },
+    {
+      "milestone": "M8_TEACHING_MEASURED",
+      "package": "none",
+      "action": "none",
+      "reason": "Go toolchain code over typed Core; pkg search 'state machine'/'lint'/'static analysis'/'inspect' found only sunholo/billing_proposals (an app lifecycle, not analysis)"
+    }
+  ],
+  "velocity": {
+    "target_loc_per_day": 250,
+    "estimated_total_loc": 1750,
+    "estimated_days": 7.5
+  },
+  "features": [
+    {
+      "id": "M1_UNIVERSE_AND_WALKER",
+      "description": "Artifacts.MatchUniverse at both SetMatchUniverse sites; internal/stateaudit load/walk (ANF temp env, CoreTI record identity)/records; fixtures for the 8 measured shapes",
+      "estimated_loc": 280,
+      "dependencies": [],
+      "acceptance_criteria": [
+        "Untyped helper accesses counted as unresolved, never attributed — TST-STATEM-11",
+        "Artifacts.MatchUniverse non-empty for a module declaring a sum type (new internal/pipeline unit test)",
+        "All 8 fixtures pass ailang check",
+        "make check-boundaries passes"
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M2_STRING_MODES",
+      "description": "modes.go: literal comparisons via DictApp(dict_Eq_String.eq), literal/copy/one-level-parameter writes, literal set + suggested sum type",
+      "estimated_loc": 300,
+      "dependencies": [
+        "M1_UNIVERSE_AND_WALKER"
+      ],
+      "acceptance_criteria": [
+        "RtfState shape reports exactly its literal set — TST-STATEM-01",
+        "Open field not reported — TST-STATEM-04",
+        "TexState shape reports all 9 literals via parameter following — TST-STATEM-10",
+        "Non-literal helper argument suppresses the finding — TST-STATEM-13",
+        "Unrecognised comparison shape makes the field unresolved — TST-STATEM-16"
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M3_IMPLIED_FLAGS",
+      "description": "flags.go: b ⇒ a as an inductive invariant over every write (classification table in design Component 3)",
+      "estimated_loc": 370,
+      "dependencies": [
+        "M1_UNIVERSE_AND_WALKER"
+      ],
+      "acceptance_criteria": [
+        "CsvState shape reports pendQ ⇒ inQ — TST-STATEM-02",
+        "HtmlFmt shape reports nothing — TST-STATEM-03",
+        "PfKeyState shape reports nothing — TST-STATEM-09",
+        "Parameter write suppresses — TST-STATEM-14",
+        "{inQ: true, pendQ: true} preserves — TST-STATEM-15",
+        "inQ:false without clearing pendQ suppresses — TST-STATEM-17"
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M4_COVERAGE",
+      "description": "coverage.go: hidden (state, event) pairs via exhaust.Check without the catch-all arm; unknown when no universe",
+      "estimated_loc": 240,
+      "dependencies": [
+        "M1_UNIVERSE_AND_WALKER"
+      ],
+      "acceptance_criteria": [
+        "Hidden pairs equal exhaust.Check Missing without the catch-all — TST-STATEM-05",
+        "Missing universe reports unknown — TST-STATEM-12"
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M5_INSPECT_CLI",
+      "description": "ailang inspect --state in companion cmd/ailang/inspect_state.go; omitempty state key; agent block; cli.md; changelog fragment; closure regen",
+      "estimated_loc": 200,
+      "dependencies": [
+        "M2_STRING_MODES",
+        "M3_IMPLIED_FLAGS",
+        "M4_COVERAGE"
+      ],
+      "acceptance_criteria": [
+        "inspect --json without --state byte-identical on examples/ — TST-STATEM-06",
+        "make check-changelog, make check-cli-docs, make check-boundaries pass"
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M6_MATCH_SUGGESTION",
+      "description": "TC_MATCH_002 suggestion: explicit arms, then unreachable, then _ last; message unchanged",
+      "estimated_loc": 60,
+      "dependencies": [],
+      "acceptance_criteria": [
+        "check --fix still inserts missing arms — TST-STATEM-07",
+        "make check-doc-samples unchanged"
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M7_DOWNSTREAM_RUN",
+      "description": "Run inspect --state over the 8 downstream corpora; bank findings + hand-checked precision in the design doc (D2 input; D2 not implemented)",
+      "estimated_loc": 50,
+      "dependencies": [
+        "M5_INSPECT_CLI"
+      ],
+      "acceptance_criteria": [
+        "Exits 0 on every file; findings listed in the design doc — TST-STATEM-08",
+        "The 3 known implicit state machines appear; PfKeyState, HtmlFmt, OdtFmt do not"
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M8_TEACHING_MEASURED",
+      "description": "After v1.0.0: recipe page + free-form stateful benchmark scored with inspect --state; D3 prompt step is a STOP gate",
+      "estimated_loc": 250,
+      "dependencies": [
+        "M7_DOWNSTREAM_RUN"
+      ],
+      "acceptance_criteria": [
+        "Recipe passes make check-doc-samples",
+        "Benchmark added; first scored run banked with date and binary version",
+        "D3 prompt step: STOP, commit, report BLOCKED: D3 teaching-prompt rule"
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    }
+  ],
+  "constraints": [
+    "Worktree branch feat/m-explicit-state; PR labelled 'hold: after v1.0.0'; executor never merges; merge only after v1.0.0 is tagged (~2026-12-08)"
+  ]
+}
