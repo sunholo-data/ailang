@@ -1954,3 +1954,56 @@ The other 17 are unchanged: ruling-gated on D-FLEET-44/45/46, held by their queu
 - Executor: resolver `recipe codex:gpt-6.2-sol`. **Not spawned**: no build.
 - Evaluator: `sonnet` via the Agent tool (path `agent-tool`), `MISSION-ROLE: evaluator`, foreground (56,442 tok). It judged the idle verdict and the step screen. Generator ≠ judge holds trivially, since no generator ran.
 - Metered $0.
+
+## 160 — 2026-12-01 — pick NONE: 21 tickets identical to 159's set (independent sonnet judge NONE 80%); the sixth D-FLEET-50 hold was escalated to Mark directly, and Mark resolved D-FLEET-50 = A and D-FLEET-49 = A attended mid-flight (`9f49bbf73`); iteration 159's green record PR #2574 merged this fire [ADMIN]
+
+**Pick**: NONE. 21 open tickets ([tickets](fleet-mission-evidence/iteration160/tickets.json), [diff](fleet-mission-evidence/iteration160/ticket-diff.txt)), identical to iteration 159's set on signature, `slots_lost`, `last_seen` and `blocking`. Every ticket is ruling-gated (D-FLEET-44/45/46), held, or out of Authority.
+
+**Preflight / observe** ([gates](fleet-mission-evidence/iteration160/gates.md)):
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN; routing note empty (undegraded); `MISSION_OVER_RATION` empty.
+- Skill: `SKILL.md` and all 13 resources at the resolved symlink target match origin/dev file by file. Pin `f2173a3ae` (drift 0 at pin time); origin/dev had moved to `f45ac8d50` (attended, not harness scope).
+- Directives: 0 allowlisted on #2504 (9 comments). No watermark file, so it was read whole.
+- Self-notices rc 0: 0 crash notices on #2504 or `-prev` #2445 (control 852 fired). The same two transcript-scan notices on #2445 (fires `fleet-1795741616-87106`, `fleet-1795874975-65601`) as 156–159.
+- Open fleet PR: #2574 (`fleet/i159-record`), CLEAN, all required checks green. Merged this fire (`55ed656ff`); this record branches from it.
+- Dev parent `f2173a3ae`: only SonarCloud red (not required; row 79). HEAD `f45ac8d50` still running at read time. V1 owns repo reds; nothing here is harness scope.
+
+**Did**:
+- Diffed the ticket set against 159's: empty.
+- Checked the ledger: rc 0, 50 rows, the same seven OPEN rows. No ledger or harness-path commit since 159's base other than 159's record.
+- Re-ran the step screen for all seven OPEN rows: unchanged. `tools/launchd/test_mission_base.sh:16` is still the unguarded `mktemp -d` (last commit `fcc3d3481`).
+- Judge: sonnet on the Agent tool, `MISSION-ROLE: evaluator`, foreground, read-only, one round, 62,992 tok ([judge](fleet-mission-evidence/iteration160/judge.md)). It re-measured the tickets, the ledger, the file and the dev checks itself.
+  - A, pick NONE: SUSTAIN 80%.
+  - B, sixth D-FLEET-50 hold: HOLD + ESCALATE 60%, against building option A as an unmerged draft.
+  - Strongest objection: the screen-by-step guardrail fits option A literally, and the fleet built drafts before rulings at iterations 82–90 (#2141, #2143, #2150). Why it sustains anyway: those drafts began from tickets, and D-FLEET-50 asks whether the fleet may act without one; building the draft answers the question by acting.
+- Escalated as 159's judge asked: one direct message to Mark (`user` inbox, `inbox_1796134790688_00f7ba67`) naming D-FLEET-50 (six holds) and D-FLEET-49 (each NONE fire costs an opus controller and a sonnet judge).
+- Amended D-FLEET-50's ledger row with the sixth hold.
+
+**Attended rulings, mid-flight** (acknowledged here; Mark must see the channel worked):
+- `9f49bbf73` (14:27Z, attended identity, ATTENDED LEDGER EDITS contract) resolved **D-FLEET-50 = A**: "the fleet may fix a harness defect it found first-hand with no product-mission ticket; fix tools/launchd/test_mission_base.sh next fire …".
+- The same commit resolved **D-FLEET-49 = A**: "extend the idle fingerprint to the fleet mission — design and build a fleet arm …".
+- Found at Gate 3b: the record PR went DIRTY with every check green. The record was rebased onto `9f49bbf73` and took both ledger rows verbatim; `mission_decisions.sh --check` rc 0, OPEN now D-FLEET-44/45/46/48/51.
+- Not built this fire. The D-FLEET-50 ruling says "next fire", and D-FLEET-49 needs a design; both get a fresh fire's full gates.
+
+**Ruled out**:
+- Building D-FLEET-50 option A as a draft PR before the ruling. The judge preferred the hold (60%); the ruling then arrived.
+- Re-running the weekly sweep: iteration 156 ran it after Monday's rotation.
+
+**Retro lane**: no skill edit. One observation, not a rule: a green record PR can sit unmerged until the next fire (159's #2574 waited about 4 h), because the record lands at the end of the iteration while CI is still running. The next fire merged it at Gate 1 at no cost, so this is noted rather than fixed.
+
+**Progress**: goal unmoved. 21 open tickets (0 new, 0 resolved).
+- Clause 1 UNMEASURED; clause 2 no change; clause 3 MET; clause 4 met by its letter; clause 5 preserved.
+- Last 3 landings: 143, 146, 155.
+
+**Validation**: darwin/arm64. `mission_decisions.sh --check` rc 0 (50 rows) after the D-FLEET-50 amendment.
+
+**Landing**: record on `fleet/i160-record`, PR to dev. The diff has 0 `.go` files.
+
+**Next**: merge this record's PR first if it is still open and green. Then build D-FLEET-50's fix (`tools/launchd/test_mission_base.sh` `mktemp` guard plus the audit of other launchd suites; in scope, mechanical, done-gate = the mission-loop-change pre-flight). Then D-FLEET-49's fleet idle-fingerprint arm, which needs a design.
+
+**Routing evidence**: base=`f45ac8d5063b68f401bb1ea3c9f85de8c1e79fea`@2026-12-01T14:16:35Z (Gate 1).
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer: resolver `recipe claude:claude-opus-5-5`. **Not spawned**: no build (pick NONE). Rotation pointer unchanged.
+- Planner: resolver `recipe codex:gpt-6.2-sol`. **Not spawned**: no build.
+- Executor: resolver `recipe codex:gpt-6.2-sol`. **Not spawned**: no build.
+- Evaluator: `sonnet` via the Agent tool (path `agent-tool`), `MISSION-ROLE: evaluator`, foreground (62,992 tok). It judged the idle verdict, the step screen and the sixth-hold disposition. Generator ≠ judge holds trivially, since no generator ran.
+- Metered $0.
