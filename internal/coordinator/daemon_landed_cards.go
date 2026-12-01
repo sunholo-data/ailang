@@ -47,7 +47,7 @@ var landedCardSweepSince = time.Date(2026, 9, 23, 15, 0, 0, 0, time.UTC)
 // settledPRLookup finds how a branch's PR ended: State "MERGED", or "CLOSED"
 // when it was closed unmerged and nothing from the branch is still open; nil,
 // nil while one is open or none exists. A variable so tests do not reach GitHub.
-var settledPRLookup = lookupSettledPRREST
+var settledPRLookup = LookupSettledPR
 
 // githubAPIBase is GitHub's REST root; a variable so a test can serve it.
 var githubAPIBase = "https://api.github.com"
@@ -172,8 +172,11 @@ func (d *Daemon) rejectClosedCard(ctx context.Context, task *TaskRecord, approva
 	d.logger.Printf("Closed card rejected: %s — %s", task.ID, reason)
 }
 
-// lookupSettledPRREST asks GitHub's REST API how branch's PR ended.
-func lookupSettledPRREST(ctx context.Context, token, repo, branch string) (*LandedPR, error) {
+// LookupSettledPR asks GitHub's REST API how branch's PR ended. The one
+// implementation of "has this branch already landed", used by the landed-card
+// sweep and by the job's open_pr eligibility check (write_intent_pr.go). repo
+// is "owner/name". nil with no error means no PR has settled (none, or one open).
+func LookupSettledPR(ctx context.Context, token, repo, branch string) (*LandedPR, error) {
 	owner := repo[:strings.IndexByte(repo, '/')]
 	// state=all: a closed PR only settles the card when nothing from the same
 	// branch is still open, and that needs the open ones in the same listing.

@@ -190,3 +190,38 @@ func TestLadderThroughBridge(t *testing.T) {
 		}
 	}
 }
+
+// TST-CHD-02 (policy half): a PR whose branch already landed is refused
+// ineligible_already_landed, and that code routes to HardNo. A failed read is
+// outcome_unknown (System, retried), never an ineligible_* refusal.
+func TestEligiblePRThroughBridge(t *testing.T) {
+	p := loaded(t)
+	for _, c := range []struct {
+		name   string
+		facts  PRFacts
+		ok     bool
+		reason string
+		queue  string
+	}{
+		{"open, landed", PRFacts{Kind: "open_pr", ReadOK: true, Landed: true, Ahead: true}, false, "ineligible_already_landed", QueueHardNo},
+		{"open, read failed", PRFacts{Kind: "open_pr", ReadOK: false, Landed: true, Ahead: true}, false, "outcome_unknown", QueueSystem},
+		{"open, fresh", PRFacts{Kind: "open_pr", ReadOK: true, Ahead: true}, true, "", ""},
+		{"merge, outside", PRFacts{Kind: "merge_pr", ReadOK: true, Ahead: true, OutsidePatterns: 1}, false, "ineligible_artifact_patterns", QueueHardNo},
+	} {
+		ok, reason, err := p.EligiblePR(c.facts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ok != c.ok || reason != c.reason {
+			t.Errorf("%s: got (%v, %q), want (%v, %q)", c.name, ok, reason, c.ok, c.reason)
+			continue
+		}
+		if reason == "" {
+			continue
+		}
+		q, err := p.Route(reason)
+		if err != nil || q != c.queue {
+			t.Errorf("%s: %s routes to %q (%v), want %q", c.name, reason, q, err, c.queue)
+		}
+	}
+}

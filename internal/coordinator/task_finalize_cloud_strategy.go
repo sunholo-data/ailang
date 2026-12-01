@@ -22,6 +22,15 @@ type CloudStrategy struct {
 
 func (s *CloudStrategy) Kind() StrategyKind { return StrategyKindCloud }
 
+// intentRecordSource is a strategy whose executor decided write intents of its
+// own and reports them for the ledger.
+type intentRecordSource interface {
+	IntentRecords() []pubsub.WriteIntentRecord
+}
+
+// IntentRecords are the job's decided intents (opening the PR, auto-merge).
+func (s *CloudStrategy) IntentRecords() []pubsub.WriteIntentRecord { return s.Completion.Intents }
+
 func (s *CloudStrategy) DiffSource(ctx context.Context, task *TaskRecord) (DiffResult, error) {
 	// Both SHAs, or nothing. A diff bounded by a branch name is not replay-stable
 	// — the branch can move or be deleted between delivery attempts — so a

@@ -165,7 +165,7 @@ func coordinatorPRs(args []string) error {
 				"Closing: coordinator task `%s` is **%s**, so this branch will never merge.\n\n%s",
 				r.task.ID, r.task.Status, r.dec.Reason))
 		case coordinator.PRMerge:
-			actErr = gh.MergePR(target, r.pr.Number,
+			_, actErr = mergeUnderIntent(ctx, gh, bundle.Store, target, r.pr, r.task.ID,
 				strings.TrimPrefix(r.pr.Title, "[agent] "),
 				fmt.Sprintf("Approved coordinator task `%s`.\n\n%s", r.task.ID, r.dec.Reason))
 		default:
@@ -250,12 +250,13 @@ func reconcileTaskPR(taskID string, store coordinator.Store, reg *coordinator.Ag
 		}
 		fmt.Printf("  closed PR #%d (%s)\n", pr.Number, task.Status)
 	case coordinator.PRMerge:
-		if err := gh.MergePR(repo, pr.Number, strings.TrimPrefix(pr.Title, "[agent] "),
-			fmt.Sprintf("Approved coordinator task `%s`.\n\n%s", taskID, dec.Reason)); err != nil {
-			fmt.Fprintf(os.Stderr, "  %s PR #%d left OPEN: %v\n", yellow("!"), pr.Number, err)
+		outcome, err := mergeUnderIntent(ctx, gh, store, repo, pr, taskID, strings.TrimPrefix(pr.Title, "[agent] "),
+			fmt.Sprintf("Approved coordinator task `%s`.\n\n%s", taskID, dec.Reason))
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "  %s PR #%d not merged (%s): %v\n", yellow("!"), pr.Number, outcome, err)
 			return
 		}
-		fmt.Printf("  merged PR #%d\n", pr.Number)
+		fmt.Printf("  PR #%d: %s\n", pr.Number, outcome)
 	case coordinator.PRRefuse:
 		// Loud: the operator approved, and something mechanical disagreed.
 		fmt.Printf("  %s PR #%d NOT merged: %s\n", yellow("!"), pr.Number, dec.Reason)

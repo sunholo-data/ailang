@@ -172,7 +172,7 @@ Changelog:
 
 **Risks:** a second idempotency mechanism beside `HandoffMessageID`. Mitigation: the key derivation *reuses* the HandoffMessageID scheme for `Handoff`, and the test asserts that the two are equal.
 
-### M4_PR_INTENTS: OpenPR and MergePR through eligibility and read-back (W1 Phase 2)
+### M4_PR_INTENTS: OpenPR and MergePR through eligibility and read-back (W1 Phase 2) ✅
 
 **Goal:** PR creation and merge pass intake, a **live** eligibility check, approval, a read-back and record-and-reconcile compensation. The landed-card and PR-verdict logic moves into eligibility; the sweeps stay as report-mode safety nets.
 **Estimated:** 280 + 140 tests = **420 LOC**. Duration: 2 days. **Depends:** M3.
@@ -188,10 +188,12 @@ Changelog:
 - The read-back after the merge confirms the merged state. Compensation records `outcome_unknown` and never deletes a branch.
 
 **Acceptance Criteria:**
-- [ ] An `OpenPR` whose branch's PR already merged is refused `ineligible_already_landed` and routed HardNo — **TST-CHD-02**
-- [ ] A GitHub read error during eligibility yields `outcome_unknown`, not `ineligible_*`
-- [ ] `pr_reconcile.go` and `daemon_landed_cards.go` call the moved eligibility functions, so one implementation remains; the existing tests for both pass
-- [ ] `make test-changed` and `make lint` pass
+- [x] An `OpenPR` whose branch's PR already merged is refused `ineligible_already_landed` and routed HardNo — **TST-CHD-02**
+- [x] A GitHub read error during eligibility yields `outcome_unknown`, not `ineligible_*`
+- [x] `pr_reconcile.go` and `daemon_landed_cards.go` call the moved eligibility functions, so one implementation remains; the existing tests for both pass
+- [x] `make test-changed` and `make lint` pass
+
+**Done (2026-12-01).** Deviation: the job keeps opening PRs and reports its decisions in the completion (`TaskCompletion.Intents`), which the finaliser adds to the ledger. Moving PR creation into the coordinator would change both sides of the job/coordinator contract at once, so a new job deployed before a new coordinator would push work nobody opens a PR for. There is no separate `write_intent_workflows.go` catalog: the steps live in `GatePRIntent` (approval, then live eligibility, then exec), and the read-back lives in each exec. The docs-only floor and the code-mode gates stay in `maybeEnableAutoMerge`, as the effect's own preconditions, behind the policy's scope check.
 
 ### M5_CHILD_READONLY: read-only child credential; wrapper push as an intent (W1 Phase 3, D3)
 

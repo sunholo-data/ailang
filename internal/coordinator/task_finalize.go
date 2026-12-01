@@ -155,6 +155,12 @@ func FinalizeTaskCompletion(ctx context.Context, deps *FinalizeDeps, in Finalize
 		return nil, fmt.Errorf("cannot finalize %s without its ledger: %w", in.Task.ID, err)
 	}
 
+	// Intents the job decided itself (open_pr, auto-merge) join the ledger
+	// first, so the task's one record holds every outward effect (M4).
+	if src, ok := strategy.(intentRecordSource); ok {
+		ledger = ledger.MergeIntentRecords(src.IntentRecords())
+	}
+
 	f := &finalizer{deps: deps, in: in, strategy: strategy, ledger: ledger, report: &FinalizeReport{}}
 
 	// Order matters only for legibility; each effect stands alone.

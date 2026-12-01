@@ -22,6 +22,7 @@ func buildCloudCompletion(taskID, agentID, status, errMsg, branchName string, ex
 		DiffStat:        ev.DiffStat,
 		Diff:            ev.Diff,
 		ArtifactGCSPath: artifactPath,
+		Intents:         ev.Intents,
 	}
 	// Populate executor metrics when available (same data as local coordinator)
 	if execResult != nil {

@@ -18,6 +18,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/executor"
 	"github.com/sunholo-data/ailang/internal/gitexec"
 	"github.com/sunholo-data/ailang/internal/gitutil"
+	"github.com/sunholo-data/ailang/internal/pubsub"
 )
 
 // openCascadePullRequest opens a PR via the GitHub REST API after the wrapper
@@ -32,7 +33,10 @@ import (
 //
 // Cascade context (root_package, root_version) is surfaced via env vars set
 // by the dispatcher; if absent, we open a generic agent-task PR instead.
-func openCascadePullRequest(ctx context.Context, workDir, branchName, taskID, agentID, baseBranch, directive string) error {
+//
+// Opening the PR and enabling auto-merge are write intents (M4): the returned
+// records are their decisions, for the completion.
+func openCascadePullRequest(ctx context.Context, workDir, branchName, taskID, agentID, baseBranch, directive string) ([]pubsub.WriteIntentRecord, error) {
 	if baseBranch == "" {
 		baseBranch = "main"
 	}
@@ -42,14 +46,14 @@ func openCascadePullRequest(ctx context.Context, workDir, branchName, taskID, ag
 	token := config.GitHubToken()
 	if token == "" {
 		fmt.Fprintln(os.Stderr, "execute-job: pr create skipped: GITHUB_TOKEN not set")
-		return nil
+		return nil, nil
 	}
 
 	// Get the GitHub owner/repo by parsing the remote URL inside workDir.
 	repoOwner, repoName, err := gitutil.GitHubOwnerRepo(ctx, workDir)
 	if err != nil || repoOwner == "" || repoName == "" {
 		fmt.Fprintf(os.Stderr, "execute-job: pr create skipped: cannot parse GitHub repo: %v\n", err)
-		return nil
+		return nil, nil
 	}
 
 	// Detect cascade vs generic agent task from env (set by dispatcher when
@@ -77,13 +81,26 @@ func openCascadePullRequest(ctx context.Context, workDir, branchName, taskID, ag
 		body += "\n" + codeMergeSettingsFromEnv().audit("configured/requested; enable and approval pending")
 	}
 
-	prNum, prURL, err := createGitHubPR(ctx, token, repoOwner, repoName, title, body, branchName, baseBranch)
+	var prNum int
+	var prURL string
+	rec, opened, err := openPRUnderIntent(ctx, token, repoOwner, repoName, branchName, baseBranch, taskID, workDir, func() (string, error) {
+		n, u, cerr := createGitHubPR(ctx, token, repoOwner, repoName, title, body, branchName, baseBranch)
+		if cerr != nil {
+			return "", cerr
+		}
+		prNum, prURL = n, u
+		return coordinator.PROutcomeOpened, nil
+	})
+	recs := []pubsub.WriteIntentRecord{rec}
 	if err != nil {
 		// NOT best-effort. This branch carries work — the caller only reaches
 		// here when hasWork held — so a PR that does not exist means the work
 		// reached no reviewer. Swallowing it to stderr is how a 422 and a 500
 		// both became "completed" on 2026-09-13.
-		return fmt.Errorf("the work is pushed to %s but no PR could be opened for it: %w", branchName, err)
+		return recs, fmt.Errorf("the work is pushed to %s but no PR could be opened for it: %w", branchName, err)
+	}
+	if !opened {
+		return recs, nil // refused as already landed / not ahead; the record says which
 	}
 	fmt.Printf("execute-job: opened PR #%d: %s\n", prNum, prURL)
 
@@ -93,9 +110,14 @@ func openCascadePullRequest(ctx context.Context, workDir, branchName, taskID, ag
 		fmt.Fprintf(os.Stderr, "execute-job: pr labels skipped: %v\n", err)
 	}
 
-	maybeEnableAutoMerge(ctx, token, repoOwner, repoName, prNum, workDir, baseBranch)
-	return nil
+	recs = append(recs, autoMergeUnderIntent(ctx, token, repoOwner, repoName, prNum, branchName, taskID, workDir, baseBranch))
+	return recs, nil
 }
+
+// autoMergeNotEnabled is the merge_pr outcome when the effect's own
+// preconditions (docs-only floor, code-mode gates) declined to enable it; the
+// log line above each return says which.
+const autoMergeNotEnabled = "auto_merge_not_enabled"
 
 // maybeEnableAutoMerge turns on GitHub's native auto-merge, under TWO
 // independent conditions that must both hold.
@@ -114,13 +136,12 @@ func openCascadePullRequest(ctx context.Context, workDir, branchName, taskID, ag
 // checks, honours branch protection, and if the checks never go green it simply
 // never merges. There is no polling loop of ours to get wrong, and no path where
 // we merge something protection would have refused.
-func maybeEnableAutoMerge(ctx context.Context, token, owner, repo string, prNum int, workDir, baseBranch string) {
+func maybeEnableAutoMerge(ctx context.Context, token, owner, repo string, prNum int, workDir, baseBranch string) string {
 	if config.AutoMergeCode() {
-		maybeEnableCodeAutoMerge(ctx, token, owner, repo, prNum, workDir, baseBranch)
-		return
+		return maybeEnableCodeAutoMerge(ctx, token, owner, repo, prNum, workDir, baseBranch)
 	}
 	if !config.AutoMerge() {
-		return
+		return autoMergeNotEnabled
 	}
 
 	docsOnly, reason, err := branchIsAutoMergeable(ctx, workDir, baseBranch, artifactPatternsFromEnv(), MergeModeDocs)
@@ -128,20 +149,21 @@ func maybeEnableAutoMerge(ctx context.Context, token, owner, repo string, prNum 
 		// Could not tell -> do not enable. A PR left for a human is a delay; an
 		// auto-merged one we could not classify is a change nobody reviewed.
 		fmt.Fprintf(os.Stderr, "execute-job: auto-merge NOT enabled: cannot classify the diff: %v\n", err)
-		return
+		return autoMergeNotEnabled
 	}
 	if !docsOnly {
 		fmt.Fprintf(os.Stderr, "execute-job: auto-merge NOT enabled: %s\n", reason)
-		return
+		return autoMergeNotEnabled
 	}
 
 	if err := enableGitHubAutoMerge(ctx, token, owner, repo, prNum); err != nil {
 		// Not fatal: the PR exists and a human can merge it. Saying so is the
 		// point — silence here would look identical to "it will merge itself".
 		fmt.Fprintf(os.Stderr, "execute-job: auto-merge could not be enabled on #%d: %v\n", prNum, err)
-		return
+		return autoMergeNotEnabled
 	}
 	fmt.Printf("execute-job: auto-merge enabled on #%d (docs-only; GitHub will merge when required checks pass)\n", prNum)
+	return coordinator.PROutcomeAutoMergeEnabled
 }
 
 // branchIsAutoMergeable reports whether a branch may be merged without a human.
@@ -183,9 +205,9 @@ func branchIsAutoMergeable(ctx context.Context, workDir, baseBranch string, patt
 		if mode == MergeModeDocs && !strings.HasSuffix(f, ".md") {
 			return false, fmt.Sprintf("%s is not a document; auto-merge only ever lands markdown", f), nil
 		}
-		if !coordinator.MatchesArtifactPattern(patterns, f) {
-			return false, fmt.Sprintf("%s is outside the agent's declared artifacts (%s)", f, strings.Join(patterns, ", ")), nil
-		}
+	}
+	if outside := coordinator.FilesOutsidePatterns(patterns, files); len(outside) > 0 {
+		return false, fmt.Sprintf("%s is outside the agent's declared artifacts (%s)", outside[0], strings.Join(patterns, ", ")), nil
 	}
 	return true, "", nil
 }

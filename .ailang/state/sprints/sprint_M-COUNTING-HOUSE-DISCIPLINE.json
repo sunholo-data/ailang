@@ -1,6 +1,6 @@
 {
   "sprint_id": "M-COUNTING-HOUSE-DISCIPLINE",
-  "status": "paused",
+  "status": "in_progress",
   "created": "2026-11-30T20:41:40Z",
   "design_doc": "design_docs/planned/v1_1_0/m-counting-house-discipline.md",
   "sprint_plan": "design_docs/planned/v1_1_0/sprint-plan-m-counting-house-discipline.md",
@@ -155,10 +155,10 @@
         "pr_reconcile.go and daemon_landed_cards.go call the moved functions; one implementation",
         "make test-changed + make lint pass"
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": "DISCOVERY at pause (not started): OpenPR and enable-auto-merge run in the CLOUD WRAPPER (cmd/ailang/coordinator_cloud_github.go: openCascadePullRequest:35, maybeEnableAutoMerge:117, branchIsAutoMergeable:147), a separate process with no task ledger; MergePR also runs in cmd/ailang/coordinator_prs.go:168,253 (gh.MergePR). DecidePR (internal/coordinator/pr_reconcile.go:69) and lookupSettledPRREST (daemon_landed_cards.go:176) are the eligibility facts to move. First task on resume: decide the wrapper->coordinator boundary \u2014 either the wrapper files intents and returns their records in the completion payload (coordinator merges them into the ledger at finalisation), or the wrapper only pushes and the coordinator files OpenPR itself. The second makes the coordinator the single orchestrator (design doc W1 intent) but moves PR creation out of the job; check the cloud completion path (task_finalize_cloud_strategy.go) before choosing."
+      "passes": true,
+      "started": "2026-12-01T15:23:27Z",
+      "completed": "2026-12-01T15:23:27Z",
+      "notes": "Boundary decided: the job keeps opening the PR and enabling auto-merge, under coordinator.GatePRIntent (approval by tier, then live eligibility from the AILANG eligiblePR, then exec). It returns its records in pubsub.TaskCompletion.Intents (optional both ways), and the finaliser merges them into the ledger (intentRecordSource / MergeIntentRecords). Rejected: the coordinator opening PRs, because both sides of the contract would change at once and a new job before a new coordinator = pushed work with no PR. prs --apply and reconcileTaskPR merge via mergeUnderIntent: re-read just before merging, read back after (merged / merge_pending / outcome_unknown), result recorded in the task ledger. One implementation each: FilesOutsidePatterns (DecidePR plus the job's auto-merge check) and LookupSettledPR (landed sweep plus the job). DecidePR's scope refusal now comes from the policy; if the policy is unavailable the PR is left (PRLeave). Tests: TST-CHD-02 (coordinator + job halves, + policy bridge), read error -> outcome_unknown, failed effect -> outcome_unknown, held merge reads nothing, MergeIntentRecords replay-safe, finaliser records the job's intents, prs read-back table. Mutation-tested: landed check, ReadOK, replay guard. Not done: head_moved has no approved head SHA to compare yet (the merge intent keys on \"\" in the prs path), and 'no longer open' before a prs merge is reported as already_landed even when the PR was closed rather than merged (documented in mergeUnderIntent)."
     },
     {
       "id": "M5_CHILD_READONLY",
@@ -303,7 +303,7 @@
   "rulings": "D1-D8 all ruled (see sprint plan). No open decisions.",
   "last_session": {
     "at": "2026-11-30T21:18:27+00:00",
-    "resume_at": "M4_PR_INTENTS",
+    "resume_at": "M5_CHILD_READONLY",
     "note": "M1-M3 done on dev (9b7a1439f, 00ff8a1b5, 1f782babe, e6e4a5208). Resume with session_start.sh."
   }
 }

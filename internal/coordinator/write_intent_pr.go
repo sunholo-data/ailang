@@ -1,0 +1,158 @@
+package coordinator
+
+import (
+	"fmt"
+	"time"
+
+	"github.com/sunholo-data/ailang/internal/mission/policy"
+	"github.com/sunholo-data/ailang/internal/pubsub"
+)
+
+// PR write intents (M-COUNTING-HOUSE-DISCIPLINE W1 Phase 2, M4).
+//
+// Opening a PR and merging one run in two processes with no task ledger: the
+// cloud job wrapper (open, enable auto-merge) and the `coordinator prs` command
+// (merge on approval). Both go through GatePRIntent, which applies the same
+// policy module and the same live eligibility check, and returns the decision
+// as a record. The job sends its records home in the completion
+// (pubsub.TaskCompletion.Intents) and the finaliser adds them to the task's
+// ledger (MergeIntentRecords), so the ledger stays the one record.
+//
+// The job keeps opening the PR rather than the coordinator: moving it would
+// change both sides of the job/coordinator contract at once, and a new job
+// deployed before a new coordinator would push work that nobody opened a PR
+// for. Recorded in the sprint notes.
+
+// KindOpenPR is the write-intent kind for opening a PR.
+const KindOpenPR = "open_pr"
+
+// OpenPRTier is the tier of every open_pr intent. Opening a PR is how work
+// reaches a reviewer: it is itself a proposal, and no agent has ever needed a
+// grant for it. A row cannot lower it today; that is a decision for when one
+// is wanted, not a default to invent now.
+const OpenPRTier = TierAct
+
+// PR intent outcomes.
+const (
+	PROutcomeOpened           = "opened"
+	PROutcomeAutoMergeEnabled = "auto_merge_enabled"
+	PROutcomeMerged           = "merged"
+	PROutcomeMergePending     = "merge_pending" // --auto armed; GitHub merges on green
+	PROutcomeUnknown          = "outcome_unknown"
+)
+
+// FilesOutsidePatterns returns the files no declared artifact pattern covers.
+// The one implementation of "does this change stay inside the agent's scope",
+// shared by the merge verdict (DecidePR) and the job's auto-merge check.
+func FilesOutsidePatterns(patterns, files []string) []string {
+	var outside []string
+	for _, f := range files {
+		if !MatchesArtifactPattern(patterns, f) {
+			outside = append(outside, f)
+		}
+	}
+	return outside
+}
+
+// OpenPRIntent is the intent to open a PR from branch into base in repo
+// ("owner/name"). The base is the payload, so the same branch opened against a
+// different base is a different intent.
+func OpenPRIntent(taskID, repo, branch, base string) WriteIntent {
+	return NewWriteIntent(KindOpenPR, taskID, "", repo+":"+branch, []byte(base))
+}
+
+// MergePRIntent is the intent to merge PR number in repo at headSHA. The head
+// is the payload: a merge decided on one head is not a merge of another.
+func MergePRIntent(taskID, repo string, number int, headSHA string) WriteIntent {
+	return NewWriteIntent(KindMergePR, taskID, "", fmt.Sprintf("%s#%d", repo, number), []byte(headSHA))
+}
+
+// GatePRIntent runs one PR intent for a caller with no task ledger: intake,
+// approval by tier, the live eligibility check, execute, record.
+//
+// Eligibility is read AFTER approval and immediately before exec, so the facts
+// are as fresh as they can be when the effect runs, and a held intent costs no
+// GitHub read. facts must set ReadOK=false when any read failed.
+//
+// The returned error is an *IntentRefusal when the intent was refused
+// (ineligible_*, or outcome_unknown when a read or the effect itself failed);
+// the record says the same thing. A hold or shadow returns no error: the record
+// is the answer, and acting on it is the caller's business.
+func GatePRIntent(w WriteIntent, tier string, facts func() policy.PRFacts, exec func() (string, error)) (pubsub.WriteIntentRecord, error) {
+	rec := pubsub.WriteIntentRecord{Key: w.Key, Kind: w.Kind, Target: w.Target, Rule: "tier " + tier, At: time.Now().UTC().Format(time.RFC3339)}
+	p, err := intentPolicy()
+	if err != nil {
+		return rec, fmt.Errorf("write intent %s: no policy: %w", w.Key, err)
+	}
+	kinds, err := p.Kinds()
+	if err != nil {
+		return rec, err
+	}
+	if err := w.Validate(kinds); err != nil {
+		rec.Verdict, rec.Reason = policy.VerdictRefuse, "intent_malformed"
+		return rec, err
+	}
+	d, err := p.Decide(tier, true)
+	if err != nil {
+		return rec, err
+	}
+	rec.Verdict, rec.Reason = d.Verdict, d.Reason
+	if d.Verdict != policy.VerdictApprove {
+		rec.Outcome = d.Verdict
+		return rec, nil
+	}
+
+	f := facts()
+	f.Kind = w.Kind
+	ok, reason, err := p.EligiblePR(f)
+	if err != nil {
+		return rec, err
+	}
+	if !ok {
+		rec.Verdict, rec.Reason = policy.VerdictRefuse, reason
+		return rec, &IntentRefusal{Code: reason, Detail: fmt.Sprintf("%s %s is not eligible", w.Kind, w.Target)}
+	}
+
+	out, execErr := exec()
+	if execErr != nil {
+		// The effect may or may not have happened (a 500 can follow a create).
+		// Compensation is to say so and let a retry's eligibility read find out;
+		// nothing is deleted.
+		rec.Reason, rec.Outcome = PROutcomeUnknown, PROutcomeUnknown
+		return rec, &IntentRefusal{Code: PROutcomeUnknown, Detail: execErr.Error()}
+	}
+	rec.Outcome = out
+	return rec, nil
+}
+
+// MergeIntentRecords adds the job's decided intents to the ledger under
+// "intent:<key>". An entry already done is kept: the ledger's record wins over
+// a replayed completion. outcome_unknown stays pending, with the reason as its
+// error, so it reads as unresolved rather than as done.
+func (l FinalizationLedger) MergeIntentRecords(recs []pubsub.WriteIntentRecord) FinalizationLedger {
+	if len(recs) == 0 {
+		return l
+	}
+	if l == nil {
+		l = FinalizationLedger{}
+	}
+	for _, r := range recs {
+		slot := intentLedgerPrefix + r.Key
+		if r.Key == "" || l.IsDone(slot) {
+			continue
+		}
+		at, err := time.Parse(time.RFC3339, r.At)
+		if err != nil {
+			at = time.Now()
+		}
+		e := FinalizationEntry{
+			State: FinalizationDone, At: at, Attempt: 1, Owner: "job",
+			Kind: r.Kind, Target: r.Target, Verdict: r.Verdict, Reason: r.Reason, Rule: r.Rule, Outcome: r.Outcome,
+		}
+		if r.Reason == PROutcomeUnknown {
+			e.State, e.Error = FinalizationPending, PROutcomeUnknown
+		}
+		l[slot] = e
+	}
+	return l
+}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/executor"
+	"github.com/sunholo-data/ailang/internal/pubsub"
 )
 
 // shadowJobFixture is a bare "remote" with one commit on dev, and the job's
@@ -64,9 +65,9 @@ func newShadowJobFixture(t *testing.T) *shadowJobFixture {
 		f.agentPush = push.Run()
 		return &executor.Result{NumTurns: 1}, nil
 	}
-	openPullRequestFn = func(context.Context, string, string, string, string, string, string) error {
+	openPullRequestFn = func(context.Context, string, string, string, string, string, string) ([]pubsub.WriteIntentRecord, error) {
 		f.prCalls++
-		return nil
+		return nil, nil
 	}
 	return f
 }

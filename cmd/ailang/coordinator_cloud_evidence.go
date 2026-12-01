@@ -8,6 +8,7 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/coordinator"
 	"github.com/sunholo-data/ailang/internal/gitexec"
+	"github.com/sunholo-data/ailang/internal/pubsub"
 )
 
 // Approval evidence produced by the executor (M-COMPLETION-PATH-PARITY M3).
@@ -35,6 +36,9 @@ type gitEvidence struct {
 	HeadCommit   string // captured after a successful push — immutable
 	DiffStat     string
 	Diff         string // capped; see maxCloudDiffBytes
+	// Intents are the write intents the wrapper decided (open_pr, auto-merge),
+	// carried on success AND failure so the coordinator's ledger sees both.
+	Intents []pubsub.WriteIntentRecord
 }
 
 // maxCloudDiffBytes caps the patch carried on the completion payload. A Pub/Sub

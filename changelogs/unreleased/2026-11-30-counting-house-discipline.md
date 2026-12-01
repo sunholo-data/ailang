@@ -38,3 +38,23 @@
 - `AgentConfig.AutoApprovesHandoffTo` is now the single policy-backed answer for every caller: finaliser, daemon completion, approval-time handoff and boot recovery.
 - If the policy cannot answer, the edge is held for approval and the failure is logged. Holding sends the decision to a human, the safe direction; it never dispatches.
 - `skip_approval` maps to `(approval_card, act)`. The design doc's first mapping ("every kind act") over-stated it: the flag never auto-approved a handoff or a merge.
+
+### Changed — M-COUNTING-HOUSE-DISCIPLINE M4: opening and merging PRs are write intents, with live eligibility
+
+- The policy module decides PR eligibility (`eligiblePR`) from facts Go reads immediately before the effect:
+  - open_pr: already landed → not ahead;
+  - merge_pr: already landed → head moved → not ahead → files outside the declared `artifact_patterns`.
+  - A read that failed is `outcome_unknown` (retried), never an `ineligible_*` refusal.
+- The cloud job opens the PR and enables auto-merge under `GatePRIntent`.
+  - It no longer opens a PR for a branch whose PR already merged (`ineligible_already_landed`, routed to `hard_no`), and that is not a task failure.
+  - Auto-merge is recorded as held when the agent has no auto-merge grant.
+  - The job sends its decisions home in a new optional completion field, `intents`. The finaliser adds them to the task's ledger under `intent:<key>`. Either side can deploy first: an older coordinator ignores the field, and an older job sends none.
+- `ailang coordinator prs --apply` and the approval-time PR reconcile merge under the same gate:
+  - they re-read the PR just before merging;
+  - they read it back afterwards (`merged`, or `merge_pending` while `--auto` waits on checks; a failed read-back is `outcome_unknown`);
+  - they record the result in the task's ledger.
+  - Compensation never deletes a branch.
+- One implementation remains of each check:
+  - `coordinator.FilesOutsidePatterns` serves both `DecidePR` and the job's auto-merge check;
+  - `coordinator.LookupSettledPR` (was `lookupSettledPRREST`) serves both the landed-card sweep and the job.
+- The job keeps opening PRs, rather than the coordinator. Moving it would change both sides of the job/coordinator contract together, and a new job deployed before a new coordinator would push work that nobody opens a PR for.

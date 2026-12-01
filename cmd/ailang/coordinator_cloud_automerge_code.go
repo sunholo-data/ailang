@@ -312,28 +312,30 @@ func executeCodeAutoMerge(ctx context.Context, token, owner, repo string, pr int
 	fmt.Printf("execute-job: auto-merge enabled and approved on #%d (code; approver=%s; required checks=%s; scope=%s) — GitHub will merge when required checks pass\n", pr, s.identity, strings.Join(s.checks, ", "), strings.Join(s.patterns, ", "))
 	return nil
 }
-func maybeEnableCodeAutoMerge(ctx context.Context, token, owner, repo string, pr int, workDir, base string) {
+func maybeEnableCodeAutoMerge(ctx context.Context, token, owner, repo string, pr int, workDir, base string) string {
 	s := codeMergeSettingsFromEnv()
 	if err := s.validate(); err != nil {
 		fmt.Fprintf(os.Stderr, "execute-job: auto-merge NOT enabled: %v\n", err)
-		return
+		return autoMergeNotEnabled
 	}
 	ok, reason, err := branchIsAutoMergeable(ctx, workDir, base, s.patterns, MergeModeCode)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "execute-job: auto-merge NOT enabled: cannot classify the diff: %v\n", err)
-		return
+		return autoMergeNotEnabled
 	}
 	if !ok {
 		fmt.Fprintf(os.Stderr, "execute-job: auto-merge NOT enabled: %s\n", reason)
-		return
+		return autoMergeNotEnabled
 	}
 	localHead, err := gitexec.CommandContext(ctx, "-C", workDir, "rev-parse", "HEAD").Output()
 	if err != nil || strings.TrimSpace(string(localHead)) == "" {
 		fmt.Fprintf(os.Stderr, "execute-job: auto-merge NOT enabled: cannot resolve local HEAD\n")
-		return
+		return autoMergeNotEnabled
 	}
 	s.localHead = strings.TrimSpace(string(localHead))
 	if err := executeCodeAutoMerge(ctx, token, owner, repo, pr, base, s, fetchCodeApproverSecret); err != nil {
 		fmt.Fprintf(os.Stderr, "execute-job: code auto-merge incomplete on #%d: %v\n", pr, err)
+		return autoMergeNotEnabled
 	}
+	return coordinator.PROutcomeAutoMergeEnabled
 }

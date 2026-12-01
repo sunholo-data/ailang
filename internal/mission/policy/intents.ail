@@ -312,6 +312,59 @@ pure func decideTier(t: Tier, withinCaps: bool) -> {verdict: string, reason: str
 }
 
 -- ============================================================================
+-- Eligibility: is a PR write intent still worth executing? (W1 Phase 2)
+-- ============================================================================
+
+-- Go reads the live facts (GitHub, git) and this decides. A read that failed is
+-- readOk=false and yields outcome_unknown, which is retried: a failed read is
+-- not evidence, so it must never become an ineligible_* refusal (design doc
+-- Risks). Checks run in order, and the first that fails names the reason:
+--
+--   open_pr:  landed -> not ahead
+--   merge_pr: landed -> head moved -> not ahead -> files outside the patterns
+--
+-- Only merge_pr checks artifact patterns: opening a PR is how work reaches a
+-- reviewer, so it is never refused for its contents.
+export pure func eligiblePR(facts: {kind: string, readOk: bool, landed: bool, headMoved: bool, ahead: bool, outsidePatterns: int}) -> {eligible: bool, reason: string}
+  tests [
+    ({kind: "open_pr", readOk: true, landed: false, headMoved: false, ahead: true, outsidePatterns: 0}, {eligible: true, reason: ""}),
+    ({kind: "open_pr", readOk: true, landed: true, headMoved: false, ahead: true, outsidePatterns: 0}, {eligible: false, reason: "ineligible_already_landed"}),
+    ({kind: "open_pr", readOk: false, landed: true, headMoved: false, ahead: true, outsidePatterns: 0}, {eligible: false, reason: "outcome_unknown"}),
+    ({kind: "open_pr", readOk: true, landed: false, headMoved: false, ahead: false, outsidePatterns: 0}, {eligible: false, reason: "ineligible_not_ahead"}),
+    ({kind: "open_pr", readOk: true, landed: false, headMoved: true, ahead: true, outsidePatterns: 3}, {eligible: true, reason: ""}),
+    ({kind: "merge_pr", readOk: true, landed: false, headMoved: false, ahead: true, outsidePatterns: 0}, {eligible: true, reason: ""}),
+    ({kind: "merge_pr", readOk: true, landed: true, headMoved: true, ahead: true, outsidePatterns: 0}, {eligible: false, reason: "ineligible_already_landed"}),
+    ({kind: "merge_pr", readOk: true, landed: false, headMoved: true, ahead: true, outsidePatterns: 0}, {eligible: false, reason: "ineligible_head_moved"}),
+    ({kind: "merge_pr", readOk: true, landed: false, headMoved: false, ahead: false, outsidePatterns: 0}, {eligible: false, reason: "ineligible_not_ahead"}),
+    ({kind: "merge_pr", readOk: true, landed: false, headMoved: false, ahead: true, outsidePatterns: 2}, {eligible: false, reason: "ineligible_artifact_patterns"}),
+    ({kind: "merge_pr", readOk: false, landed: false, headMoved: false, ahead: true, outsidePatterns: 0}, {eligible: false, reason: "outcome_unknown"}),
+    ({kind: "handoff", readOk: true, landed: false, headMoved: false, ahead: true, outsidePatterns: 0}, {eligible: false, reason: "intent_malformed"})
+  ] {
+  if not facts.readOk then ineligible(OutcomeUnknown)
+  else if facts.kind == kindName(OpenPR) then eligibleOpen(facts.landed, facts.ahead)
+  else if facts.kind == kindName(MergePR) then eligibleMerge(facts.landed, facts.headMoved, facts.ahead, facts.outsidePatterns)
+  else ineligible(IntentMalformed)
+}
+
+pure func ineligible(r: ReasonCode) -> {eligible: bool, reason: string} {
+  {eligible: false, reason: reasonName(r)}
+}
+
+pure func eligibleOpen(landed: bool, ahead: bool) -> {eligible: bool, reason: string} {
+  if landed then ineligible(IneligibleAlreadyLanded)
+  else if not ahead then ineligible(IneligibleNotAhead)
+  else {eligible: true, reason: ""}
+}
+
+pure func eligibleMerge(landed: bool, headMoved: bool, ahead: bool, outside: int) -> {eligible: bool, reason: string} {
+  if landed then ineligible(IneligibleAlreadyLanded)
+  else if headMoved then ineligible(IneligibleHeadMoved)
+  else if not ahead then ineligible(IneligibleNotAhead)
+  else if outside > 0 then ineligible(IneligibleArtifactPatterns)
+  else {eligible: true, reason: ""}
+}
+
+-- ============================================================================
 -- Promotion (D1): the rule FILES a proposal; only an approval moves the row
 -- ============================================================================
 

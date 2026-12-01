@@ -133,6 +133,28 @@ type TaskCompletion struct {
 	// message limit would fail the whole completion, losing the run's status in
 	// order to make its approval card prettier.
 	Diff string `json:"diff,omitempty"`
+
+	// Intents are the write intents the job filed and decided itself (opening
+	// the PR, enabling auto-merge), for the coordinator to add to the task's
+	// finalisation ledger (M-COUNTING-HOUSE-DISCIPLINE M4). The job has no
+	// ledger of its own, so this is how its outward effects reach the one
+	// record. Optional in both directions: an older coordinator ignores the
+	// field, and an older job sends none.
+	Intents []WriteIntentRecord `json:"intents,omitempty"`
+}
+
+// WriteIntentRecord is one decided write intent: what was asked, what the
+// policy said, and what happened. Reason is a code from the policy module's
+// closed set, or "" on success.
+type WriteIntentRecord struct {
+	Key     string `json:"key"`
+	Kind    string `json:"kind"`
+	Target  string `json:"target,omitempty"`
+	Verdict string `json:"verdict"`
+	Reason  string `json:"reason,omitempty"`
+	Rule    string `json:"rule,omitempty"`
+	Outcome string `json:"outcome,omitempty"`
+	At      string `json:"at"` // RFC3339
 }
 
 // MessageAttributes carries routing metadata as Pub/Sub message attributes.

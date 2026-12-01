@@ -214,7 +214,7 @@ func TestLookupSettledPRREST_AsksForEveryState(t *testing.T) {
 	githubAPIBase = srv.URL
 	t.Cleanup(func() { githubAPIBase = prev })
 
-	pr, err := lookupSettledPRREST(context.Background(), "tok", "sunholo-data/ailang", "coordinator/task-x")
+	pr, err := LookupSettledPR(context.Background(), "tok", "sunholo-data/ailang", "coordinator/task-x")
 	if err != nil {
 		t.Fatal(err)
 	}

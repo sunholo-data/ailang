@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	"github.com/sunholo-data/ailang/internal/mission/policy"
 )
 
 // PRVerdict is what a task's status says should happen to its PR.
@@ -88,19 +90,13 @@ func DecidePR(task *TaskRecord, agent *AgentConfig, changedFiles, cardFiles []st
 		return PRDecision{PRRefuse, fmt.Sprintf(
 			"agent %q declares no artifact_patterns, so nothing bounds what this merge would land", agent.ID)}
 	}
-	if len(changedFiles) == 0 {
-		return PRDecision{PRRefuse, "the PR reports no changed files: nothing to check, so nothing to trust"}
-	}
-	var outside []string
-	for _, f := range changedFiles {
-		if !MatchesArtifactPattern(agent.ArtifactPatterns, f) {
-			outside = append(outside, f)
-		}
-	}
-	if len(outside) > 0 {
-		return PRDecision{PRRefuse, fmt.Sprintf(
-			"%d file(s) outside %q's declared artifact_patterns: %s",
-			len(outside), agent.ID, strings.Join(outside, ", "))}
+	// Eligibility is the policy module's (M-COUNTING-HOUSE-DISCIPLINE M4), the
+	// same rule the job applies before enabling auto-merge. The PR here is an
+	// open one (FindPRForBranch), so it has not landed; no approved head SHA is
+	// recorded yet, so the head-moved check has nothing to compare.
+	outside := FilesOutsidePatterns(agent.ArtifactPatterns, changedFiles)
+	if dec, refused := mergeEligibility(len(changedFiles) > 0, outside, agent.ID); refused {
+		return dec
 	}
 	// The card and the branch must be describing the same change. Refusing here
 	// is the only place that can catch an approval made on superseded evidence,
@@ -124,6 +120,33 @@ func DecidePR(task *TaskRecord, agent *AgentConfig, changedFiles, cardFiles []st
 		reason += " (the approval recorded no file list, so the card could not be checked against the branch)"
 	}
 	return PRDecision{PRMerge, reason}
+}
+
+// mergeEligibility asks the policy module whether a merge may proceed, and
+// turns a refusal into a PRDecision with a reason a reader can act on. A policy
+// that cannot answer leaves the PR alone: a stale open PR is visible and cheap,
+// a wrong merge is neither.
+func mergeEligibility(ahead bool, outside []string, agentID string) (PRDecision, bool) {
+	p, err := intentPolicy()
+	if err != nil {
+		return PRDecision{PRLeave, "the intent policy is unavailable, so the merge cannot be checked: " + err.Error()}, true
+	}
+	ok, code, err := p.EligiblePR(policy.PRFacts{Kind: KindMergePR, ReadOK: true, Ahead: ahead, OutsidePatterns: len(outside)})
+	if err != nil {
+		return PRDecision{PRLeave, "the intent policy could not decide the merge: " + err.Error()}, true
+	}
+	if ok {
+		return PRDecision{}, false
+	}
+	switch code {
+	case "ineligible_not_ahead":
+		return PRDecision{PRRefuse, code + ": the PR reports no changed files: nothing to check, so nothing to trust"}, true
+	case "ineligible_artifact_patterns":
+		return PRDecision{PRRefuse, fmt.Sprintf("%s: %d file(s) outside %q's declared artifact_patterns: %s",
+			code, len(outside), agentID, strings.Join(outside, ", "))}, true
+	default:
+		return PRDecision{PRRefuse, code}, true
+	}
 }
 
 // CardBranchDisagreement compares two file lists as SETS, ignoring order.

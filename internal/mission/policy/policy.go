@@ -143,6 +143,35 @@ func (p *Policy) Decide(tier string, withinCaps bool) (Decision, error) {
 	return Decision{Verdict: verdict, Reason: reason}, nil
 }
 
+// PRFacts are the live facts about a PR write intent, gathered by the caller.
+// ReadOK=false means a read failed: the module answers outcome_unknown.
+type PRFacts struct {
+	Kind            string
+	ReadOK          bool
+	Landed          bool
+	HeadMoved       bool
+	Ahead           bool
+	OutsidePatterns int
+}
+
+// EligiblePR decides whether a PR intent may still execute. reason is "" when
+// it may, else a reason code from the closed set.
+func (p *Policy) EligiblePR(f PRFacts) (eligible bool, reason string, err error) {
+	m, err := p.callRecord("eligiblePR", map[string]interface{}{
+		"kind": f.Kind, "readOk": f.ReadOK, "landed": f.Landed,
+		"headMoved": f.HeadMoved, "ahead": f.Ahead, "outsidePatterns": f.OutsidePatterns,
+	})
+	if err != nil {
+		return false, "", err
+	}
+	ok, ok1 := m["eligible"].(bool)
+	reason, ok2 := m["reason"].(string)
+	if !ok1 || !ok2 {
+		return false, "", fmt.Errorf("policy: malformed eligibility %v", m)
+	}
+	return ok, reason, nil
+}
+
 // Route returns the queue a reason code goes to. An unknown code is an error,
 // never a default queue: a code outside the closed set is a bug in the caller.
 func (p *Policy) Route(code string) (string, error) {

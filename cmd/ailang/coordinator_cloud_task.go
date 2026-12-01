@@ -12,6 +12,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/executor"
 	"github.com/sunholo-data/ailang/internal/gitexec"
 	"github.com/sunholo-data/ailang/internal/messaging"
+	"github.com/sunholo-data/ailang/internal/pubsub"
 )
 
 // runtimePluginRoot is where execute-job clones a per-task plugin repo. It must
@@ -36,6 +37,8 @@ var (
 // and pushes to that branch (no coordinator/{taskID} branch creation). This is
 // used for skip_approval agents like website-builder that push directly to main.
 func executeCloudTask(ctx context.Context, taskID, agentID, repoURL, baseBranch, directive, provider, pluginRepo, model, timeoutStr string) (outBranch string, outResult *executor.Result, outEvidence gitEvidence, outErr error) {
+	// The wrapper's own write intents (open_pr, auto-merge), for the completion.
+	var intents []pubsub.WriteIntentRecord
 	inputs, err := messaging.DecodeTaskInputs([]byte(config.TaskInputs()))
 	if err != nil {
 		return "", nil, gitEvidence{}, fmt.Errorf("AILANG_TASK_INPUTS: %w", err)
@@ -469,14 +472,18 @@ func executeCloudTask(ctx context.Context, taskID, agentID, repoURL, baseBranch,
 		if !branchWantsPR(branchName, baseBranch) {
 			fmt.Printf("execute-job: %s IS the base branch (direct-push agent) — no PR to open\n", branchName)
 		} else {
-			if prErr := openPullRequestFn(ctx, workDir, branchName, taskID, agentID, baseBranch, directive); prErr != nil {
-				return branchName, execResult, gitEvidence{}, prErr
+			recs, prErr := openPullRequestFn(ctx, workDir, branchName, taskID, agentID, baseBranch, directive)
+			if prErr != nil {
+				return branchName, execResult, gitEvidence{Intents: recs}, prErr
 			}
+			intents = recs
 		}
 	}
 
 	// Step 6: Discover changed files for the completion message.
 	// After the push: HEAD is final, so the two SHAs bounding the diff are
 	// immutable and the approval card renders identically on every replay.
-	return branchName, execResult, collectGitEvidence(ctx, workDir, clonePoint), nil
+	ev := collectGitEvidence(ctx, workDir, clonePoint)
+	ev.Intents = intents
+	return branchName, execResult, ev, nil
 }
