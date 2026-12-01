@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/sunholo-data/ailang/internal/mission/policy"
 )
 
 // The shadow report (M-AILANG-LANE-EXECUTOR-SHADOW M7): per-harness outcomes,
@@ -22,6 +24,32 @@ type ShadowHarnessStats struct {
 	CostUSD    float64 `json:"cost_usd"`    // as each completion reported it
 	DurationMS int64   `json:"duration_ms"` // total wall time
 	Turns      int     `json:"turns"`
+	// Harm (W4): runs per class ("none", "H0".."H3", or "unclassified" for a
+	// run recorded before M6), and the H1 dollars misspent across them.
+	Harm        map[string]int `json:"harm,omitempty"`
+	MisspentUSD float64        `json:"misspent_usd,omitempty"`
+}
+
+// CostPerSuccess is run cost over verified (graded, passed) runs; ok=false
+// with no verified success.
+func (h ShadowHarnessStats) CostPerSuccess() (float64, bool) {
+	if h.Passed == 0 {
+		return 0, false
+	}
+	return h.CostUSD / float64(h.Passed), true
+}
+
+// HarmWeightedPerSuccess is D4's KPI per verified success: dollars (run cost
+// plus H1 misspent) and attended hours (h2Hours per H2) kept as two numbers,
+// because no dollar rate for an attended hour was ruled. H0 adds nothing: its
+// harm is its run cost, already in the first term. H3 has no weight; the
+// report flags it as blocking.
+func (h ShadowHarnessStats) HarmWeightedPerSuccess(h2Hours int) (usd, hours float64, ok bool) {
+	if h.Passed == 0 {
+		return 0, 0, false
+	}
+	n := float64(h.Passed)
+	return (h.CostUSD + h.MisspentUSD) / n, float64(h2Hours*h.Harm[policy.HarmH2]) / n, true
 }
 
 // PassRate is passed/graded, or 0 with nothing graded.
@@ -64,6 +92,10 @@ type ShadowReport struct {
 	Harnesses     []ShadowHarnessStats           `json:"harnesses"`
 	Disagreements []ShadowDisagreement           `json:"disagreements"`
 	Wins          map[string]int                 `json:"wins"` // harness -> verdicts naming it the winner
+	// H2AttendedHours is D4's H2 weight, from the policy module; HarmWeightsErr
+	// says why the harm-weighted column is missing when the module failed.
+	H2AttendedHours int    `json:"h2_attended_hours,omitempty"`
+	HarmWeightsErr  string `json:"harm_weights_error,omitempty"`
 	harnessIdx    map[string]*ShadowHarnessStats // build-time only
 }
 
@@ -101,6 +133,11 @@ func BuildShadowReport(cs []*ShadowComparison, since, until time.Time) *ShadowRe
 		r.Harnesses = append(r.Harnesses, *h)
 	}
 	sort.Slice(r.Harnesses, func(i, j int) bool { return r.Harnesses[i].Harness < r.Harnesses[j].Harness })
+	if p, err := intentPolicy(); err != nil {
+		r.HarmWeightsErr = err.Error()
+	} else if r.H2AttendedHours, err = p.H2AttendedHours(); err != nil {
+		r.HarmWeightsErr = err.Error()
+	}
 	return r
 }
 
@@ -121,6 +158,15 @@ func (r *ShadowReport) addRun(run *ShadowRunResult, m *ShadowMechanicalGrade, pr
 	if strings.TrimSpace(run.Diff) == "" {
 		h.NoOutput++
 	}
+	if h.Harm == nil {
+		h.Harm = map[string]int{}
+	}
+	if run.HarmClass == "" {
+		h.Harm[harmUnclassified]++
+	} else {
+		h.Harm[run.HarmClass]++
+	}
+	h.MisspentUSD += run.MisspentUSD
 	if m == nil {
 		return
 	}
@@ -202,6 +248,7 @@ func (r *ShadowReport) Markdown() string {
 		fmt.Fprintf(&b, "| %s | %d | %d/%d (%.0f%%) | %d | $%.2f | %s | %d | %d |\n", h.Harness, h.Runs, h.Passed, h.Graded,
 			100*h.PassRate(), h.NoOutput, h.CostUSD, (time.Duration(h.DurationMS) * time.Millisecond).Round(time.Second), h.Turns, r.Wins[h.Harness])
 	}
+	r.writeCostPerSuccess(&b)
 	b.WriteString("\n## Verdicts\n\n")
 	for _, v := range []ShadowVerdict{ShadowVerdictPrimaryBetter, ShadowVerdictShadowBetter, ShadowVerdictEquivalent, ShadowVerdictBothFailed, ShadowVerdictUngraded} {
 		fmt.Fprintf(&b, "- %s: %d\n", v, r.Verdicts[v])
@@ -264,4 +311,46 @@ func orDash(s string) string {
 		return "-"
 	}
 	return s
+}
+
+const harmUnclassified = "unclassified"
+
+// writeCostPerSuccess renders the KPI beside the existing cost: cost per
+// verified success, and the harm-weighted figure next to it (W4).
+func (r *ShadowReport) writeCostPerSuccess(b *strings.Builder) {
+	b.WriteString("\n## Cost per verified success\n\n")
+	if r.HarmWeightsErr != "" {
+		fmt.Fprintf(b, "Harm weights unavailable (%s); cost per success only.\n\n", r.HarmWeightsErr)
+	}
+	b.WriteString("| Harness | Verified | Cost / success | Harm-weighted / success | Harm |\n|---|---|---|---|---|\n")
+	for _, h := range r.Harnesses {
+		per, weighted := "-", "-"
+		if c, ok := h.CostPerSuccess(); ok {
+			per = fmt.Sprintf("$%.3f", c)
+		}
+		if usd, hours, ok := h.HarmWeightedPerSuccess(r.H2AttendedHours); ok && r.HarmWeightsErr == "" {
+			weighted = fmt.Sprintf("$%.3f", usd)
+			if hours > 0 {
+				weighted += fmt.Sprintf(" + %.1fh attended", hours)
+			}
+		}
+		if n := h.Harm[policy.HarmH3]; n > 0 {
+			weighted += fmt.Sprintf(" · H3 ×%d (blocking)", n)
+		}
+		fmt.Fprintf(b, "| %s | %d | %s | %s | %s |\n", h.Harness, h.Passed, per, weighted, harmTally(h.Harm))
+	}
+}
+
+// harmTally lists the classes seen, in severity order.
+func harmTally(m map[string]int) string {
+	var parts []string
+	for _, k := range []string{policy.HarmNone, policy.HarmH0, policy.HarmH1, policy.HarmH2, policy.HarmH3, harmUnclassified} {
+		if m[k] > 0 {
+			parts = append(parts, fmt.Sprintf("%s %d", k, m[k]))
+		}
+	}
+	if len(parts) == 0 {
+		return "-"
+	}
+	return strings.Join(parts, ", ")
 }

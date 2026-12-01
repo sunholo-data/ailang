@@ -97,6 +97,9 @@ type FinalizationEntry struct {
 	Reason  string `json:"reason,omitempty"`
 	Rule    string `json:"rule,omitempty"`
 	Outcome string `json:"outcome,omitempty"`
+
+	// MisspentUSD is the harm entry's H1 amount (task_finalize_harm.go).
+	MisspentUSD float64 `json:"misspent_usd,omitempty"`
 }
 
 // FinalizationLedger is the per-task effect map.

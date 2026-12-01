@@ -45,7 +45,7 @@
   - open_pr: already landed → not ahead;
   - merge_pr: already landed → head moved → not ahead → files outside the declared `artifact_patterns`.
   - A read that failed is `outcome_unknown` (retried), never an `ineligible_*` refusal.
-- The cloud job opens the PR and enables auto-merge under `GatePRIntent`.
+- The cloud job opens the PR and enables auto-merge under `GateJobIntent`.
   - It no longer opens a PR for a branch whose PR already merged (`ineligible_already_landed`, routed to `hard_no`), and that is not a task failure.
   - Auto-merge is recorded as held when the agent has no auto-merge grant.
   - The job sends its decisions home in a new optional completion field, `intents`. The finaliser adds them to the task's ledger under `intent:<key>`. Either side can deploy first: an older coordinator ignores the field, and an older job sends none.
@@ -68,3 +68,22 @@
 - `repo` (the child gets `GITHUB_TOKEN`, URL-scoped) stays selectable as the rollback lever, and is deleted once `read` is rolled out.
 - **Before the release that carries this:** agents whose child must fetch a private repository need `read` mode and the read token (post-sprint step in the sprint plan).
 - The job's push is a `push_branch` write intent. The existing check that the remote ref equals HEAD is its read-back, and the record goes home in the completion's `intents`.
+
+### Added — M-COUNTING-HOUSE-DISCIPLINE M6: harm class on every new result, and harm-weighted cost per verified success (W4, D4)
+
+- **`harm_class`** (`none`, `H0`–`H3`) records what a run cost beyond its own spend. It sits beside `error_category`, which records why a run failed.
+  - The rule is `classifyHarm` in the policy module (`internal/mission/policy/intents.ail`): the worst observed class wins.
+  - An absent value means unclassified: rows banked before this change are never re-banked, and readers must not count them as `none`.
+- **Eval rows** get the class at `MetricsLogger.Log`. A row that did not pass (`Passed()`) is `H0`.
+  - H1–H3 need facts a row does not carry when it is banked, so eval rows bank `none` or `H0` today.
+- **Coordinator tasks** record the class in the task's finalisation ledger (`harm_class` entry), which both stores already persist as JSON.
+  - Only a completed run is clean. `failed`, `no_changes` and `blocked` are `H0`.
+  - A guarded credit-lane agent that spends past `credit_max_cost_usd` is `H1`, with the overrun recorded as the amount misspent.
+  - A later event can raise the class and never lowers it (`RecordHarm`). The ladder (M7) uses this to record reverts and other after-the-fact harm.
+- **Shadow comparisons** carry each side's class.
+- **The weekly shadow report** has a new "Cost per verified success" section, showing cost per success and the harm-weighted figure beside it:
+  - the harm-weighted figure is (run cost + H1 misspent) per success, plus D4's 4 attended hours per H2;
+  - dollars and hours are reported side by side, because no dollar rate for an attended hour was ruled;
+  - H3 has no weight and is flagged as blocking.
+- `policy.H3Possible(kinds)` is true when an intent includes `send_message` or `post_comment`; such an intent is never proposed past `propose`.
+- `policy.Shared()` is the process's one loaded policy. The coordinator and the eval harness share it.

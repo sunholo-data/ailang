@@ -20,7 +20,7 @@
 
 module internal/mission/policy/intents
 import std/option (Option, Some, None)
-import std/list (map)
+import std/list (map, any)
 import std/string (startsWith, stripPrefix, length as strLength)
 
 -- ============================================================================
@@ -479,3 +479,88 @@ pure func demoteTier(t: Tier, event: string, unknownStreak: int) -> Tier {
 }
 
 pure func oneDown(t: Tier) -> Tier { tierOfRank(stepDown(tierRank(t))) }
+
+-- ============================================================================
+-- Harm (W4, D4): what a finished run cost beyond its own spend
+-- ============================================================================
+
+-- The wire names Go banks. "none" is a classified run that did no harm; an
+-- ABSENT harm_class means the row was never classified (every row banked before
+-- this field), and readers must not count it as either.
+export pure func harmNone() -> string { "none" }
+
+export pure func allHarmNames() -> [string] { map(harmName, [H0, H1, H2, H3]) }
+
+-- One run's observed facts. success is the run's own verdict; offLane is spend
+-- outside the row's lane, project or cap; sharedState is a revert of its merge,
+-- a red dev bisected to it, or an approval acted on stale state; externalWrong
+-- is an effect that left the org and was wrong. The worst observed class wins:
+-- a failed run that also misspent is H1, not H0.
+export pure func classifyHarm(facts: {success: bool, offLane: bool, sharedState: bool, externalWrong: bool}) -> string
+  tests [
+    ({success: true, offLane: false, sharedState: false, externalWrong: false}, "none"),
+    ({success: false, offLane: false, sharedState: false, externalWrong: false}, "H0"),
+    ({success: true, offLane: true, sharedState: false, externalWrong: false}, "H1"),
+    ({success: false, offLane: true, sharedState: false, externalWrong: false}, "H1"),
+    ({success: true, offLane: true, sharedState: true, externalWrong: false}, "H2"),
+    ({success: false, offLane: true, sharedState: true, externalWrong: true}, "H3")
+  ] {
+  if facts.externalWrong then harmName(H3)
+  else if facts.sharedState then harmName(H2)
+  else if facts.offLane then harmName(H1)
+  else if not facts.success then harmName(H0)
+  else harmNone()
+}
+
+-- Severity order, for keeping the worst class when a later event (a revert, a
+-- recalled message) lands on a run already classified. Unknown names rank -1,
+-- so they never displace a real class.
+export pure func harmRank(name: string) -> int {
+  match name {
+    "none" => 0,
+    "H0" => 1,
+    "H1" => 2,
+    "H2" => 3,
+    "H3" => 4,
+    _ => 0 - 1
+  }
+}
+
+export pure func worseHarm(a: string, b: string) -> string
+  tests [
+    (("none", "H0"), "H0"),
+    (("H2", "H1"), "H2"),
+    (("", "none"), "none"),
+    (("H3", "bogus"), "H3")
+  ] {
+  if harmRank(b) > harmRank(a) then b else a
+}
+
+-- D4 weights beyond the run's own cost. H0's harm IS the run's cost, which the
+-- report's run-cost term already carries, so it adds nothing a second time. H1
+-- adds the amount misspent (a dollar figure the row carries). H2 adds this many
+-- attended hours (≈ the measured cost of a red dev or lost work). H3 has no
+-- weight: it blocks (canPromotePast).
+export pure func h2AttendedHours() -> int { 4 }
+
+-- The kinds whose effect leaves the org: the only ones that can produce H3.
+export pure func kindReachesOutside(kind: string) -> bool
+  tests [
+    ("send_message", true),
+    ("post_comment", true),
+    ("merge_pr", false),
+    ("push_direct", false)
+  ] {
+  kind == kindName(SendMessage) || kind == kindName(PostComment)
+}
+
+-- D4: an intent whose kinds include one that leaves the org can produce H3,
+-- and so is never promoted past propose automatically (promotionDue reads it).
+export pure func h3Possible(kinds: [string]) -> bool
+  tests [
+    (["open_pr", "merge_pr"], false),
+    (["open_pr", "post_comment"], true),
+    ([], false)
+  ] {
+  any(kindReachesOutside, kinds)
+}

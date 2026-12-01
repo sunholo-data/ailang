@@ -9,6 +9,13 @@
 | motoko | 5 | 4/4 (100%) | 0 | $0.75 | 7m30s | 60 | 2 |
 | pi | 5 | 2/3 (67%) | 1 | $0.75 | 7m30s | 60 | 0 |
 
+## Cost per verified success
+
+| Harness | Verified | Cost / success | Harm-weighted / success | Harm |
+|---|---|---|---|---|
+| motoko | 4 | $0.188 | $0.188 + 1.0h attended | none 3, H2 1, unclassified 1 |
+| pi | 2 | $0.375 | $0.425 | none 2, H0 1, H1 1, unclassified 1 |
+
 ## Verdicts
 
 - primary_better: 1

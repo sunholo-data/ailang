@@ -189,10 +189,10 @@
         "Weekly post golden includes harm-weighted column",
         "make test-changed + make lint pass"
       ],
-      "passes": null,
+      "passes": true,
       "started": null,
-      "completed": null,
-      "notes": null
+      "completed": "2026-12-01T19:31:14Z",
+      "notes": "Rule in intents.ail: classifyHarm(success, offLane, sharedState, externalWrong) worst-wins -> none|H0..H3; worseHarm/harmRank; h2AttendedHours=4; kindReachesOutside/h3Possible (send_message, post_comment). Go bridge policy/harm.go (HarmFacts, ClassifyHarm, WorseHarm, H3Possible, H2AttendedHours, HarmNames) + policy.Shared() once-loader now used by coordinator intentPolicy. Eval: RunMetrics.HarmClass (omitempty; absent = unclassified) set in MetricsLogger.Log from Passed(); policy failure leaves it absent with one warning. Coordinator: harm_class entry in the finalisation ledger (no schema change; FinalizationEntry.MisspentUSD), classified before effects; success = OutcomeCompleted only; H1 = credit-lane cost over credit_max_cost_usd (misspent = overrun); RecordHarm keeps the worst. ShadowRunResult carries HarmClass/MisspentUSD. Report: 'Cost per verified success' section in shadow_report.go (weekly post renders it): cost/success and (cost + H1 misspent)/success + 4h per H2 per success; two units because no $/attended-hour was ruled; H3 flagged blocking; unclassified counted. Tests: TST-CHD-07 TestHarmClassPerFixtureAndH3BlocksPromotion; TestLogBanksHarmClass; TestFinalizeRecordsHarmClassPerOutcome; TestFinalizeRecordsCreditOverrunAsH1; TestRecordHarmKeepsTheWorst; shadow both-sides harm; golden + TestShadowReportHarmWeighted. Mutation-tested (11 mutants caught; RecordHarm's guard and its worst-store are mutually redundant, the double mutant is caught). Observable today: eval none/H0, task none/H0/H1; H2/H3 arrive via M7 events."
     },
     {
       "id": "M7_LADDER_WIRING",
@@ -303,7 +303,7 @@
   "rulings": "D1-D8 all ruled (see sprint plan). No open decisions.",
   "last_session": {
     "at": "2026-11-30T21:18:27+00:00",
-    "resume_at": "M6_HARM_CLASS",
+    "resume_at": "M7_LADDER_WIRING",
     "note": "M1-M3 done on dev (9b7a1439f, 00ff8a1b5, 1f782babe, e6e4a5208). Resume with session_start.sh."
   }
 }

@@ -162,6 +162,8 @@ func FinalizeTaskCompletion(ctx context.Context, deps *FinalizeDeps, in Finalize
 	}
 
 	f := &finalizer{deps: deps, in: in, strategy: strategy, ledger: ledger, report: &FinalizeReport{}}
+	// The harm class first, so the shadow record below carries it (W4).
+	f.classifyHarm()
 
 	// Order matters only for legibility; each effect stands alone.
 	f.run(EffectTaskStatus, true, f.applyTaskStatus)

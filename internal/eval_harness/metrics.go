@@ -71,6 +71,12 @@ type RunMetrics struct {
 	LLMWallMs     int64  `json:"llm_wall_ms,omitempty"`
 	TTFTMs        int64  `json:"ttft_ms,omitempty"`
 	ErrorCategory string `json:"error_category"` // compile_error | runtime_error | logic_error | none
+	// HarmClass is what the run cost beyond its own spend (M-COUNTING-HOUSE-
+	// DISCIPLINE W4): none | H0 | H1 | H2 | H3, set in Log (harm_class.go).
+	// Additive beside ErrorCategory, which says WHY a run failed. ABSENT MEANS
+	// UNCLASSIFIED: every row banked before 2026-12-01 lacks it and is never
+	// re-banked, so a reader must not count absent as "none".
+	HarmClass string `json:"harm_class,omitempty"`
 
 	// M-EVAL-HIDDEN-TESTS: held-out test outcome, banked only for benchmarks that
 	// declare hidden_tests_dir (absent = the benchmark has none). hidden_passed is
@@ -405,6 +411,9 @@ func (l *MetricsLogger) Log(m *RunMetrics) error {
 	if m.AilangVersion == "" {
 		m.AilangVersion = ReleaseTag(version.Version)
 	}
+
+	// What the run cost beyond its spend, at the same single point.
+	m.applyHarmClass()
 
 	// Determine subdirectory based on eval mode
 	var targetDir string

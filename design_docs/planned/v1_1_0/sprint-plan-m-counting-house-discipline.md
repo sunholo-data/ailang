@@ -193,7 +193,7 @@ Changelog:
 - [x] `pr_reconcile.go` and `daemon_landed_cards.go` call the moved eligibility functions, so one implementation remains; the existing tests for both pass
 - [x] `make test-changed` and `make lint` pass
 
-**Done (2026-12-01).** Deviation: the job keeps opening PRs and reports its decisions in the completion (`TaskCompletion.Intents`), which the finaliser adds to the ledger. Moving PR creation into the coordinator would change both sides of the job/coordinator contract at once, so a new job deployed before a new coordinator would push work nobody opens a PR for. There is no separate `write_intent_workflows.go` catalog: the steps live in `GatePRIntent` (approval, then live eligibility, then exec), and the read-back lives in each exec. The docs-only floor and the code-mode gates stay in `maybeEnableAutoMerge`, as the effect's own preconditions, behind the policy's scope check.
+**Done (2026-12-01).** Deviation: the job keeps opening PRs and reports its decisions in the completion (`TaskCompletion.Intents`), which the finaliser adds to the ledger. Moving PR creation into the coordinator would change both sides of the job/coordinator contract at once, so a new job deployed before a new coordinator would push work nobody opens a PR for. There is no separate `write_intent_workflows.go` catalog: the steps live in `GateJobIntent` (approval, then live eligibility, then exec), and the read-back lives in each exec. The docs-only floor and the code-mode gates stay in `maybeEnableAutoMerge`, as the effect's own preconditions, behind the policy's scope check.
 
 ### M5_CHILD_READONLY: read-only child credential; wrapper push as an intent (W1 Phase 3, D3) ✅
 
@@ -218,7 +218,7 @@ Changelog:
 
 **Done (2026-12-01).** `repo` mode is kept as an explicit rollback lever, and is deleted once `read` is rolled out. The env-var reference is regenerated (`make docs-env`).
 
-### M6_HARM_CLASS: harm class and harm-weighted cost (W4)
+### M6_HARM_CLASS: harm class and harm-weighted cost (W4) ✅
 
 **Goal:** Every new banked row carries `harm_class`, set mechanically from observable outcomes. The weekly report shows harm-weighted cost per verified success.
 **Estimated:** 200 + 120 tests = **320 LOC**. Duration: 1.5 days. **Depends:** M1 (the `HarmClass` ADT).
@@ -229,9 +229,24 @@ Changelog:
 - `internal/coordinator/shadow_weekly.go`: the harm-weighted cost column, (run cost + Σ weight × count) / verified successes, with D4's weights.
 
 **Acceptance Criteria:**
-- [ ] Rows fixtured per class get the right class; an H3-capable intent cannot be promoted past `propose` — **TST-CHD-07**
-- [ ] The weekly post golden test includes the harm-weighted column beside cost per success
-- [ ] `make test-changed` and `make lint` pass
+- [x] Rows fixtured per class get the right class; an H3-capable intent cannot be promoted past `propose` — **TST-CHD-07** (`TestHarmClassPerFixtureAndH3BlocksPromotion`, plus `TestLogBanksHarmClass` and `TestFinalizeRecordsHarmClassPerOutcome` for the two observers)
+- [x] The weekly post golden test includes the harm-weighted column beside cost per success (`testdata/shadow_report.golden.md`, `TestShadowReportHarmWeighted`)
+- [x] `make test-changed` and `make lint` pass
+
+**Done (2026-12-01).**
+
+The rule lives in the policy module (`classifyHarm`, `worseHarm`, `h3Possible`, `h2AttendedHours`). `eval_harness/harm_class.go` only reads facts. Deviations:
+
+- **No schema change.** The coordinator records the class in the task's finalisation ledger (`harm_class` entry), not a new task column. The ledger is already the task's one record, and both stores carry it as JSON.
+- **The column is in `shadow_report.go`, not `shadow_weekly.go`.** The weekly post renders the report's Markdown.
+- **Two units, not one.** The KPI is reported as dollars plus attended hours: D4 prices H2 in hours, and no dollar rate for an hour was ruled.
+- **H0 adds no extra weight.** Its harm is its run cost, which the run-cost term already counts.
+
+Observable today:
+
+- Eval rows: pass or not (`none`/`H0`).
+- Tasks: outcome, and credit-cap overrun (`H1`).
+- H2 and H3 happen after the run. M7 records them with `RecordHarm`, which only ever raises the class.
 
 ### M7_LADDER_WIRING: promotion proposals and automatic demotion (W2, D1)
 

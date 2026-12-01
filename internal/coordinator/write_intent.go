@@ -4,8 +4,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"log"
-	"sync"
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/mission/policy"
@@ -93,23 +91,10 @@ type IntentResult struct {
 	Replayed bool   // true when the key was already done
 }
 
-// intentPolicy is the process's loaded policy module. Loaded once, on first
-// use; a load failure is returned to every caller, never replaced by a Go rule.
-var (
-	intentPolicyOnce sync.Once
-	intentPolicyVal  *policy.Policy
-	intentPolicyErr  error
-)
-
-func intentPolicy() (*policy.Policy, error) {
-	intentPolicyOnce.Do(func() {
-		intentPolicyVal, intentPolicyErr = policy.Load()
-		if intentPolicyErr != nil {
-			log.Printf("coordinator: the intent policy module failed to load; every write intent will be refused until this is fixed: %v", intentPolicyErr)
-		}
-	})
-	return intentPolicyVal, intentPolicyErr
-}
+// intentPolicy is the process's loaded policy module (policy.Shared): loaded
+// once, on first use; a load failure is returned to every caller, never
+// replaced by a Go rule.
+func intentPolicy() (*policy.Policy, error) { return policy.Shared() }
 
 // GateIntent runs one write intent under the ledger: replay check, intake,
 // policy decision, claim, execute (only on approve), record.

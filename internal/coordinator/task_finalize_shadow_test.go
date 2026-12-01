@@ -155,6 +155,11 @@ func TestFinalizeShadowComparisonBothSides(t *testing.T) {
 				s.NumTurns != 7 || s.SessionID != "sess-"+child.ID || s.Diff == "" || s.BaseCommit != tc.sBase {
 				t.Errorf("shadow side incomplete: %+v", s)
 			}
+			// Each side carries its task's harm class (W4): the primary completed,
+			// the shadow failed.
+			if c.Primary.HarmClass != "none" || s.HarmClass != "H0" {
+				t.Errorf("harm classes primary=%q shadow=%q, want none/H0", c.Primary.HarmClass, s.HarmClass)
+			}
 		})
 	}
 }
