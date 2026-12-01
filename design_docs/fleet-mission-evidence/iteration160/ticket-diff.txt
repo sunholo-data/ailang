@@ -1,0 +1,3 @@
+# diff of iteration 159 tickets.json vs iteration 160 ticket open --json on signature, slots_lost, last_seen, blocking
+# 159: 21 tickets; 160: 21 tickets
+# diff rc=0 (0 = identical)
