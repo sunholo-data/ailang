@@ -148,7 +148,12 @@ func TestParseGitHubAppKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	pkcs8 := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})
-	for name, text := range map[string]string{"pkcs1": string(pkcs1) + "\n", "pkcs8": string(pkcs8)} {
+	// 1Password's single-line field stores the key with its line breaks as spaces.
+	flattened := strings.Join(strings.Fields(string(pkcs1)), " ")
+	if strings.Contains(flattened, "\n") || !strings.HasPrefix(flattened, "-----BEGIN RSA PRIVATE KEY----- ") {
+		t.Fatal("the flattened fixture still has line breaks")
+	}
+	for name, text := range map[string]string{"pkcs1": string(pkcs1) + "\n", "pkcs8": string(pkcs8), "single-line": flattened} {
 		got, err := ParseGitHubAppKey(text)
 		if err != nil || !got.Equal(k) {
 			t.Errorf("%s: err=%v", name, err)

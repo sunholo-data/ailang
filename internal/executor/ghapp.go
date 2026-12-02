@@ -55,6 +55,9 @@ type GitHubAppMinter struct {
 func ParseGitHubAppKey(pemText string) (*rsa.PrivateKey, error) {
 	block, _ := pem.Decode([]byte(strings.TrimSpace(pemText)))
 	if block == nil {
+		block = decodeFlattenedPEM(pemText)
+	}
+	if block == nil {
 		return nil, errors.New("github app key: no PEM block")
 	}
 	if k, err := x509.ParsePKCS1PrivateKey(block.Bytes); err == nil {
@@ -69,6 +72,30 @@ func ParseGitHubAppKey(pemText string) (*rsa.PrivateKey, error) {
 		return nil, fmt.Errorf("github app key: PKCS#8 key is %T, want RSA", parsed)
 	}
 	return k, nil
+}
+
+// decodeFlattenedPEM reads a PEM block whose line breaks were replaced by
+// spaces, the form a key takes when pasted into a single-line password field
+// (1Password stores the fleet's app key so). nil when the text is not one.
+func decodeFlattenedPEM(text string) *pem.Block {
+	text = strings.TrimSpace(text)
+	if !strings.HasPrefix(text, "-----BEGIN ") {
+		return nil
+	}
+	rest := strings.TrimPrefix(text, "-----BEGIN ")
+	typ, rest, ok := strings.Cut(rest, "-----")
+	if !ok {
+		return nil
+	}
+	body, tail, ok := strings.Cut(rest, "-----END "+typ+"-----")
+	if !ok || strings.TrimSpace(tail) != "" {
+		return nil
+	}
+	der, err := base64.StdEncoding.DecodeString(strings.Join(strings.Fields(body), ""))
+	if err != nil {
+		return nil
+	}
+	return &pem.Block{Type: typ, Bytes: der}
 }
 
 // GitHubRepoCoordinates returns the host, owner and name of an https
