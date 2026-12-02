@@ -18,6 +18,11 @@ func (p *Parser) parseIdentifier() ast.Expr {
 		p.nextToken() // consume '?'
 		return &ast.Hole{Pos: pos}
 	}
+	// PAR022: `for x in xs {` / `while cond {` — AILANG has no loops, and the
+	// words are ordinary identifiers, so only never-valid shapes match.
+	if p.curStartsForeignLoop() {
+		return p.foreignLoopError(p.curToken.Literal, pos, p.curToken)
+	}
 	return &ast.Identifier{
 		Name: p.curToken.Literal,
 		Pos:  pos,

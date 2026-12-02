@@ -482,8 +482,10 @@ func (p *Parser) peekStartsBlockStatement() bool {
 	}
 }
 
-// missingBlockSemicolonError builds the PAR020 actionable error for a missing
-// ';' between block statements (the mirror of PAR017's "extra ';' in =-body").
+// missingBlockSemicolonError builds the PAR020 actionable error for two block
+// statements on one line with no separator (the mirror of PAR017's "extra ';'
+// in =-body"). The hint leads with newline separation, the canonical form
+// `ailang fmt` writes; `;` is the one-line alternative.
 // Used by both the block-expression parser and the function-declaration
 // block-body parser. Points at the offending (peek) token.
 func (p *Parser) missingBlockSemicolonError() *ParserError {
@@ -491,11 +493,13 @@ func (p *Parser) missingBlockSemicolonError() *ParserError {
 		"PAR020",
 		ast.Pos{Line: p.peekToken.Line, Column: p.peekToken.Column, File: p.peekToken.File},
 		p.peekToken,
-		fmt.Sprintf("missing ';' between block statements (found `%s` where `;` or `}` was expected)", p.peekToken.Literal),
+		fmt.Sprintf("missing separator between block statements (found `%s` where a newline, `;` or `}` was expected)", p.peekToken.Literal),
 		[]string{
-			"Statements inside a `{ }` block are separated by `;`:",
-			"    { let x = e1; let y = e2; result }",
-			"Add a `;` after the previous statement, before this one.",
+			"Put each statement inside a `{ }` block on its own line (the canonical form `ailang fmt` writes):",
+			"    let x = e1",
+			"    let y = e2",
+			"    result",
+			"Or keep them on one line separated by `;`:  { let x = e1; let y = e2; result }",
 			"The block's LAST expression is the return value — no `;` after it.",
 		},
 		"https://ailang.sunholo.com/docs/reference/language-syntax",

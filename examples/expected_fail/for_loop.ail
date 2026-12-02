@@ -1,0 +1,25 @@
+-- examples/expected_fail/for_loop.ail
+--
+-- PAR022 — AILANG has no loops. `for` and `while` are ordinary identifiers
+-- (a variable, field or function may be named `for`), so before PAR022 this
+-- file reported PAR020 "missing ';' between block statements" on `x`, then
+-- PAR_NO_PREFIX_PARSE on `in` and on the closing brace — three errors, none
+-- saying the construct does not exist.
+--
+-- Expected error (exactly one):
+--   PAR022 at ...:22:3: AILANG has no loops (found `for` starting one):
+--   iterate with recursion or a std/list function such as map, foldl or forEachE
+--   See: https://ailang.sunholo.com/docs/reference/no-loops
+--
+-- Repair: `import std/list (forEachE)` and `forEachE(\x. println(show(x)), xs)`.
+-- More replacements: examples/runnable/no_loops_{recursion,fold,filter_map}.ail.
+-- Pinned by TestExpectedFail_ForLoop (internal/pipeline).
+
+module examples/expected_fail/for_loop
+
+export func main() -> () ! {IO} {
+  let xs = [1, 2, 3]
+  for x in xs {
+    println(show(x))
+  }
+}
