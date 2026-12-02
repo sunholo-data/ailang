@@ -1,0 +1,21 @@
+module root_test
+
+-- The same value-let chain in the module under test itself.
+import std/list (map, foldl, any)
+import std/array (make, get, updateMany)
+
+let base = updateMany(make(2, 0), [(0, 5), (1, 7)])
+
+let table = map(\i. get(base, i), [0, 1])
+
+let alias = table
+
+let total = foldl(\acc x. acc + x, 0, alias)
+
+test "root value let chain" {
+  any(\x. not (x == 5), table)
+}
+
+test "root value let built from a chain" {
+  total == 12
+}

@@ -1,0 +1,6 @@
+module broken_test
+import broken (useBad)
+
+test "uses the broken binding" {
+  useBad() == 11
+}
