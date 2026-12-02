@@ -446,11 +446,14 @@ Deviations:
 1. **Read-only credential (GitHub App route, decided 2026-12-02):**
    - Mark chose the org's existing read-only GitHub App (App ID 5553522), not a fine-grained PAT. The read/write platform app (5678273) is never used here, because the job holds the key.
    - Code landed: `read` mode mints a per-task token from that app (`AILANG_CHILD_GIT_APP_ID` plus `AILANG_CHILD_GIT_APP_KEY`). Each token covers one repository, is contents:read only, and expires within 1h. A failed mint refuses the dispatch `ineligible_child_credential`.
-   - Remaining attended steps:
-     - generate a private key for app 5553522 dedicated to the fleet (an app may hold several keys, so revoking ours leaves other users of the app untouched);
-     - store the key in Secret Manager (prod and dev);
-     - confirm the app is installed on the five token-agent repos;
-     - add `AILANG_CHILD_GIT_APP_ID`, the key secret, and `AILANG_CHILD_GIT_CREDENTIALS=read` to the job variants in `ailang-multivac` terraform.
+   - Done 2026-12-02:
+     - The existing 1Password key (`GITHUB_APP_PRIVATE_KEY`, stored on one line; the parser accepts that) is in `ailang-child-git-app-key` (prod) and `ailang-dev-child-git-app-key` (dev).
+     - The app is installed on all repos.
+     - Live check against GitHub: a token minted for `daneel` reads it; the same token gets "Repository not found" on `sunholo-platform`; ref creation returns 403; `git push` is refused. This is the credential-level GitHub half of TST-CHD-03.
+     - Multivac `terraform/child_git.tf` (multivac commit 22971ef) mounts the app key and ID on all 12 executor jobs. Dev is set to `read`; prod is pinned to `repo`.
+   - Remaining:
+     - Watch the first dev dispatch in `read` mode (the job log prints `child read token minted by app 5553522 for <repo>`).
+     - After the release carrying M5 and the minter is promoted to prod, change prod's `child_git_credentials` to `"read"`. Do not do this earlier: v0.64.1 accepts only `repo` or `none`, so `read` there fails every dispatch.
    - The mode is job-wide, not per agent: `read` on a job covers every agent it runs. That is harmless for public repos, since the app reads them too, or the app can be installed on all repos.
    - Do all of this **before** the release that ships M5's default flip (design doc Risks).
    - Known limit: tokens expire after 1h. A child that fetches more than an hour into a 2h run gets a 401.
