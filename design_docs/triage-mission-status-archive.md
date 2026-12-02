@@ -69,3 +69,5 @@
 ## STATUS 2026-11-28 — ITERATION 63: cross-vendor queue review, Sprint 4 planning closure and closure-effects hold [ADMIN]
 
 ## STATUS 2026-11-30 — ITERATION 66: package-floor note attested, chess criteria held, fleet coverage ticket filed [ADMIN]
+
+## STATUS 2026-11-30 — ITERATION 67: cross-vendor queue review and macOS cleanup recurrence [ADMIN]
