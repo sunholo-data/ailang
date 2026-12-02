@@ -218,13 +218,16 @@ func (p destinationPolicy) authorizeScheme(scheme string) error {
 }
 
 // validateIP is the one IP rule set: loopback needs allowLocalhost; private,
-// unique-local, link-local (except the metadata server with allowMetadata),
-// unspecified and multicast are refused when blockPrivate.
+// unique-local, shared address space (100.64/10), link-local (except the
+// metadata server with allowMetadata), 0.0.0.0/8, unspecified and multicast
+// are refused when blockPrivate. An IPv4 address wrapped in NAT64 or
+// IPv4-compatible IPv6 is judged as that IPv4 address (net_ipclass.go).
 func (p destinationPolicy) validateIP(ip net.IP) error {
 	code := "IP_BLOCKED"
 	if p.kind == "STREAM" {
 		code = "DISALLOWED_HOST"
 	}
+	ip = EffectiveIP(ip)
 	if ip.IsLoopback() {
 		if !p.allowLocalhost {
 			return p.errf(code, "localhost IP blocked: %s (%s)", ip, p.overrideHint("use --net-allow-localhost to enable"))
@@ -236,6 +239,12 @@ func (p destinationPolicy) validateIP(ip net.IP) error {
 	}
 	if ip.IsPrivate() {
 		return p.errf(code, "private IP blocked: %s (no override available)", ip)
+	}
+	if IsSharedAddressSpace(ip) {
+		return p.errf(code, "shared-address-space IP blocked (100.64.0.0/10, CGNAT/Tailscale): %s (no override available)", ip)
+	}
+	if IsThisNetwork(ip) {
+		return p.errf(code, "this-network IP blocked (0.0.0.0/8): %s", ip)
 	}
 	if ip.IsLinkLocalUnicast() {
 		if p.allowMetadata && ip.Equal(net.IPv4(169, 254, 169, 254)) {

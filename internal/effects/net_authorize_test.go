@@ -112,7 +112,9 @@ func denied(result eval.Value, err error) bool {
 
 func TestDestinationPolicy_ResolvedPrivateIP_NoDial(t *testing.T) {
 	for _, ep := range netEntrypoints {
-		for _, ip := range []string{"10.0.0.1", "192.168.1.1", "172.16.0.1", "169.254.169.254", "127.0.0.1", "::1", "fd00::1", "fe80::1", "0.0.0.0", "::ffff:10.0.0.1"} {
+		for _, ip := range []string{"10.0.0.1", "192.168.1.1", "172.16.0.1", "169.254.169.254", "127.0.0.1", "::1", "fd00::1", "fe80::1", "0.0.0.0", "::ffff:10.0.0.1",
+			// shared address space (CGNAT/Tailscale), IPv6-wrapped IPv4, 0.0.0.0/8
+			"100.64.0.1", "100.100.100.100", "100.127.255.254", "::ffff:100.64.0.1", "64:ff9b::a00:1", "64:ff9b::6440:1", "64:ff9b::7f00:1", "64:ff9b:1::a9fe:a9fe", "::a00:1", "::6440:1", "0.1.2.3"} {
 			t.Run(ep.name+"/"+ip, func(t *testing.T) {
 				var dials atomic.Int32
 				ctx := hookCtx(t, ep.stream, func(string) ([]net.IP, error) { return []net.IP{net.ParseIP(ip)}, nil }, "", &dials)
@@ -134,7 +136,7 @@ func TestDestinationPolicy_ResolvedPrivateIP_NoDial(t *testing.T) {
 
 func TestDestinationPolicy_LiteralForms_NoDial(t *testing.T) {
 	for _, ep := range netEntrypoints {
-		for _, host := range []string{"10.0.0.1", "[::ffff:10.0.0.1]", "[fd00::1]", "169.254.169.254", "[fe80::1%25eth0]", "0.0.0.0", "[::]", "224.0.0.1"} {
+		for _, host := range []string{"10.0.0.1", "[::ffff:10.0.0.1]", "[fd00::1]", "169.254.169.254", "[fe80::1%25eth0]", "0.0.0.0", "[::]", "224.0.0.1", "100.64.0.1", "[::ffff:100.64.0.1]", "[64:ff9b::a00:1]", "[::a00:1]"} {
 			t.Run(ep.name+"/"+host, func(t *testing.T) {
 				var dials atomic.Int32
 				ctx := hookCtx(t, ep.stream, func(string) ([]net.IP, error) { t.Fatal("a literal must not be resolved"); return nil, nil }, "", &dials)
