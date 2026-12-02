@@ -32,10 +32,17 @@ func checkNetAllowEntry(entry, mode string) error {
 		return nil
 	}
 	if ip := net.ParseIP(host); ip != nil {
+		ip = effects.EffectiveIP(ip)
 		var kind string
 		switch {
+		case ip.IsLoopback():
+			kind = "a loopback (IPv6-wrapped)"
 		case ip.IsPrivate():
 			kind = "a private"
+		case effects.IsSharedAddressSpace(ip):
+			kind = "a shared-address-space (100.64.0.0/10)"
+		case effects.IsThisNetwork(ip) && !ip.IsUnspecified():
+			kind = "a this-network (0.0.0.0/8)"
 		case ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast():
 			kind = "a link-local"
 		case ip.IsUnspecified():
