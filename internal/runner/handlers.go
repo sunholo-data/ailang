@@ -215,6 +215,19 @@ func SetupSharedMemHandler(effCtx *effects.EffContext) {
 	}
 }
 
+// SetupNet is the ONE place the `--net-*` options reach the Net effect, for
+// every command that grants Net from the CLI (run, run --batch, serve-api):
+// destination rules, allowlist and timeout (SetupNetHandler), then the body
+// cap (SetupNetLimit). serve-api used to set the Net fields by hand and so
+// had no allowlist or timeout at all — a Net-granted route could reach any
+// public host (Daneel, 2026-10-26).
+func SetupNet(effCtx *effects.EffContext, opts NetOptions) error {
+	if err := SetupNetHandler(effCtx, opts.AllowHTTP, opts.AllowDomains, opts.AllowLocalhost, opts.AllowMetadata, opts.Timeout); err != nil {
+		return err
+	}
+	return SetupNetLimit(effCtx, opts.MaxBytes)
+}
+
 // SetupNetHandler configures Net effect security settings if the capability is granted.
 func SetupNetHandler(effCtx *effects.EffContext, allowHTTP bool, allowDomains string, allowLocalhost bool, allowMetadata bool, timeout string) error {
 	if effCtx.HasCap("Net") {
