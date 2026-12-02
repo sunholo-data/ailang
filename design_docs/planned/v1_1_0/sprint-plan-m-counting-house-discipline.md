@@ -443,12 +443,17 @@ Deviations:
 
 ## Post-sprint (attended; not executor work)
 
-1. **Read-only token:**
-   - create a Contents-read-only token (fine-grained PAT or GitHub App) for the six private-repo token agents;
-   - store it in Secret Manager;
-   - map it to `AILANG_CHILD_GIT_READ_TOKEN`;
-   - set `AILANG_CHILD_GIT_CREDENTIALS=read` on those six agents in `ailang-multivac`;
-   - do all this **before** the release that ships M5's default flip (design doc Risks).
+1. **Read-only credential (GitHub App route, decided 2026-12-02):**
+   - Mark chose the org's existing read-only GitHub App (App ID 5553522), not a fine-grained PAT. The read/write platform app (5678273) is never used here, because the job holds the key.
+   - Code landed: `read` mode mints a per-task token from that app (`AILANG_CHILD_GIT_APP_ID` plus `AILANG_CHILD_GIT_APP_KEY`). Each token covers one repository, is contents:read only, and expires within 1h. A failed mint refuses the dispatch `ineligible_child_credential`.
+   - Remaining attended steps:
+     - generate a private key for app 5553522 dedicated to the fleet (an app may hold several keys, so revoking ours leaves other users of the app untouched);
+     - store the key in Secret Manager (prod and dev);
+     - confirm the app is installed on the five token-agent repos;
+     - add `AILANG_CHILD_GIT_APP_ID`, the key secret, and `AILANG_CHILD_GIT_CREDENTIALS=read` to the job variants in `ailang-multivac` terraform.
+   - The mode is job-wide, not per agent: `read` on a job covers every agent it runs. That is harmless for public repos, since the app reads them too, or the app can be installed on all repos.
+   - Do all of this **before** the release that ships M5's default flip (design doc Risks).
+   - Known limit: tokens expire after 1h. A child that fetches more than an hour into a 2h run gets a 401.
 2. **Dev-plane smoke for TST-CHD-03:** a dev task whose child tries `git push`, and GitHub refuses it.
 3. **TST-CHD-10:** an `eval-paired` A/B of the header on one intent, on a quoted budget.
 4. **Flag deletion:** the release after next deletes the six derived flags (design doc W2).

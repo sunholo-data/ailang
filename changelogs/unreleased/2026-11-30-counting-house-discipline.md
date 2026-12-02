@@ -190,3 +190,7 @@
 - **The ledger gate gained the eligibility step** the job's gate already had. It reads live state after approval and just before the effect, and records an ineligible intent as refused without executing it.
 - **Not yet routed:** a message or comment an agent sends itself from inside its run (`ailang messages send`, `gh issue comment`). Routing those means the job wrapper owning the agent's outbound channel, as it does for pushes since M5.
 - **Docs:** the coordinator guide has a new section, "Intent rows, tiers and reason codes".
+
+### Added — read-mode child credentials minted by a read-only GitHub App
+
+`AILANG_CHILD_GIT_CREDENTIALS=read` can now mint the agent child's token per task from a GitHub App holding contents:read only (`AILANG_CHILD_GIT_APP_ID` plus `AILANG_CHILD_GIT_APP_KEY`, the PEM key from Secret Manager), instead of sharing one long-lived `AILANG_CHILD_GIT_READ_TOKEN`. Each token covers the task's repository alone, asks for contents:read only, and expires within the hour, so nothing needs rotating. A token GitHub reports with any wider permission is refused. The app takes precedence when both are set. A failed mint (app not installed on the repository, unusable key, GitHub error, non-github.com repository) refuses the dispatch `ineligible_child_credential`; it never falls back to the static token or to `GITHUB_TOKEN`. The key is credential-shaped, so the child never inherits it. The minter is `internal/executor/ghapp.go` (an RS256 app JWT signed with the standard library, no new dependency).

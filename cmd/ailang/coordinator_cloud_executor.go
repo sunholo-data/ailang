@@ -427,9 +427,10 @@ func resolveIdleTimeout(raw string) time.Duration {
 //   - none (the default): nothing. This process clones, pushes and opens the
 //     PR; its push is the only write path.
 //   - read: a 0600 credential-store file outside the workspace, scoped by URL
-//     to the repository, holding the READ-ONLY AILANG_CHILD_GIT_READ_TOKEN.
-//     Without that token the dispatch is refused (ineligible_child_credential);
-//     it never falls back to GITHUB_TOKEN, which can push.
+//     to the repository, holding a READ-ONLY token (childReadToken: minted per
+//     task by the read-only GitHub App, else AILANG_CHILD_GIT_READ_TOKEN).
+//     Without one the dispatch is refused (ineligible_child_credential); it
+//     never falls back to GITHUB_TOKEN, which can push.
 //   - repo: the same file holding GITHUB_TOKEN. The rollback lever only.
 //
 // A non-https clone (an SSH deploy key) gets nothing in any mode. An unknown
@@ -449,12 +450,8 @@ func childGitCredential(task *executor.Task, repoURL string) (func(), error) {
 	}
 	token := config.GitHubToken()
 	if mode == config.ChildGitCredentialsRead {
-		token = config.ChildGitReadToken()
-		if token == "" {
-			return noChildCredential, &coordinator.IntentRefusal{
-				Code:   "ineligible_child_credential",
-				Detail: fmt.Sprintf("%s=read but %s is not set; the child is never given GITHUB_TOKEN instead", config.EnvChildGitCredentials, config.EnvChildGitReadToken),
-			}
+		if token, err = childReadToken(repoURL); err != nil {
+			return noChildCredential, err
 		}
 	}
 	if token == "" {
