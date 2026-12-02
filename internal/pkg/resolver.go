@@ -277,19 +277,14 @@ func ResolveDependenciesFrom(manifest *PackageManifest, rootDir string, prev *Lo
 						if config.PackageRoot() != "" {
 							return fmt.Errorf("registry package %s@%s is not provisioned in AILANG_PACKAGE_ROOT at %s; ask the operator to provision it", depName, dep.Version, cachePath)
 						}
-						// Not cached — download from registry
+						// Not cached — download from registry. No lock entry yet,
+						// so there is no content_hash to verify against.
 						tarballData, err := client.FetchPackage(depName, dep.Version)
 						if err != nil {
 							return fmt.Errorf("failed to download %s@%s from registry: %w", depName, dep.Version, err)
 						}
-						if _, err := EnsureRegistryCacheDir(); err != nil {
-							return err
-						}
-						if err := os.MkdirAll(cachePath, 0755); err != nil {
-							return fmt.Errorf("failed to create cache dir: %w", err)
-						}
-						if err := ExtractTarball(tarballData, cachePath); err != nil {
-							return fmt.Errorf("failed to extract %s@%s: %w", depName, dep.Version, err)
+						if err := placeRegistryPackage(tarballData, cachePath, ""); err != nil {
+							return fmt.Errorf("failed to cache %s@%s: %w", depName, dep.Version, err)
 						}
 					}
 
