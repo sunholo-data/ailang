@@ -1,6 +1,6 @@
 # Fine-Tune Round 7: Mode-Consistent Language SFT & Same-Family Context Distillation for AILANG 12B
 
-**Status**: Approved by Mark 2026-12-01 (D-FT-25; supersedes [m-finetune-round6-useful-12b.md](./m-finetune-round6-useful-12b.md) after `f1` negative reading and handover at commit `2a1062615`)
+**Status**: Approved by Mark 2026-12-01 (D-FT-25; supersedes [m-finetune-round6-useful-12b.md](../../archive/2026-12/m-finetune-round6-useful-12b.md) after `f1` negative reading and handover at commit `2a1062615`)
 **Target**: v1.1.0
 **Priority**: P1 (High — active local-model programme)
 **Estimated**: 5–7 days elapsed (~45–60 GPU-hours on the M4 Max rig, gated at ~13 GPU-hours in Phase 1; $0 metered spend)
@@ -13,7 +13,7 @@
 ## Related Documents
 
 - [m-eval-finetuning-data-pipeline.md](./m-eval-finetuning-data-pipeline.md) — Umbrella capture-to-QLoRA architecture, hardware benchmarks, and Pilots 1–5 history.
-- [m-finetune-round6-useful-12b.md](./m-finetune-round6-useful-12b.md) — Round 6 plan (halted 2026-12-01 at 44/72 samples of `f1`; Phase 0 baselines and `stdlib_reference.py` / `synth_compare.py` carry forward into this doc).
+- [m-finetune-round6-useful-12b.md](../../archive/2026-12/m-finetune-round6-useful-12b.md) — Round 6 plan (halted 2026-12-01 at 44/72 samples of `f1`; Phase 0 baselines and `stdlib_reference.py` / `synth_compare.py` carry forward into this doc).
 - `docs/docs/finetuning/field-notes.md` — Operational lessons 1–26.
 
 ---

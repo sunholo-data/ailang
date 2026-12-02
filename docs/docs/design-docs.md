@@ -11,8 +11,10 @@ This page is automatically generated from the [design_docs/implemented](https://
 ## v1.1.0
 
 - [M-DX-PACKAGE-DOGFOODING: DX Issues Found Building AILANG Packages in AILANG](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v1_1_0/m-dx-package-dogfooding.md)
+- [M-FIRST-CLASS-BITWISE-OPS: bitwise operators as VM opcodes and as 64-bit bit-vectors in the verifier](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v1_1_0/m-first-class-bitwise-ops.md)
 - [Sprint Plan — M-TAKE-FLATMAP-PEAK-MEMORY](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v1_1_0/m-take-flatmap-peak-memory-sprint-plan.md)
 - [M-TAKE-FLATMAP-PEAK-MEMORY: `take(n, flatMap(f, xs))` Cannot Bound Peak Memory — Expose the Fused Primitive That Already Exists, Fix Its Latent Type Bug, and Teach the Trap](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v1_1_0/m-take-flatmap-peak-memory.md)
+- [Sprint plan for M-FIRST-CLASS-BITWISE-OPS](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v1_1_0/sprint-plan-m-first-class-bitwise-ops.md)
 
 ## v1.0.0
 
@@ -2030,4 +2032,4 @@ This page is automatically generated from the [design_docs/implemented](https://
 
 ---
 
-*Generated at build time. 1465 design documents across 185 versions.*
+*Generated at build time. 1467 design documents across 185 versions.*
