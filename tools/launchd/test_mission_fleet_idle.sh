@@ -1,7 +1,7 @@
 #!/bin/bash
 # Fleet idle pre-check (M-HARNESS-MISSION-LOOP M4): zero open tickets exits before any probe;
 # open tickets proceed; an unreadable count yields loudly; other missions never run it.
-# The helper arms exercise the full fleet fingerprint independently of the driver.
+# Exercise the fleet fingerprint and its integration with the shared driver blocks.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DRIVER="$HERE/mission-control.sh"
@@ -20,6 +20,8 @@ count_precheck() {
   # shellcheck disable=SC2034,SC2329
   run() {  # MISSION_NAME stub_rc stub_out → prints "EXIT <rc> CALLS <n> | log…" or "FELLTHROUGH …"
     ( MISSION_NAME="$1"; STUB_RC="$2"; STUB_OUT="$3"; CALLS=0; LOGS=""
+      export STATE_DIR="$T/state" AILANG_STATE_DIR="$T/slots" IDLE_STATE_DIR="$T/state"
+      AILANG_MISSION_WORK_ITEM=""
       log() { LOGS="$LOGS|$*"; }
       _mc_bounded() { CALLS=$((CALLS+1)); MC_BOUNDED_OUT="$STUB_OUT"; return "$STUB_RC"; }
       exit() { echo "EXIT ${1:-0} CALLS $CALLS $LOGS"; builtin exit 0; }
@@ -409,10 +411,183 @@ run_helper_arm() {
   arms=$((arms + 1))
 }
 
+extract_driver_block() {
+  awk -v marker="$1" '
+    $0 == "# --- " marker " START ---" { inside=1 }
+    inside { print }
+    $0 == "# --- " marker " END ---" { exit }
+  ' "$DRIVER"
+}
+
+assert_driver_order() {
+  local pattern line previous=0
+  for pattern in "$@"; do
+    line=$(grep -nE "$pattern" "$DRIVER" | cut -d: -f1)
+    [[ "$line" =~ ^[0-9]+$ ]] || fail "Fleet driver — missing or repeated placement marker: $pattern"
+    [ "$line" -gt "$previous" ] || fail "Fleet driver — out-of-order marker at line $line: $pattern"
+    previous=$line
+  done
+}
+
+run_driver_precheck() (
+  local age="$1" record
+  export STATE_DIR="$T/driver-state" AILANG_STATE_DIR="$T/driver-slots" IDLE_STATE_DIR="$T/driver-slots"
+  export MISSION_NAME="${TEST_MISSION:-fleet}" MISSION_DRY_RUN="${TEST_DRY_RUN:-0}"
+  export AILANG_MISSION_WORK_ITEM="${TEST_WORK_ITEM:-}"
+  # Used by the extracted driver blocks.
+  # shellcheck disable=SC2034
+  local MC_DRIVER_ROOT="$HERE/../.." TRANSIENT_RETRIES=3 MISSION_ATTEMPT=2
+  record="$STATE_DIR/mission-$MISSION_NAME-idle-fingerprint"
+  mkdir -p "$STATE_DIR" "$AILANG_STATE_DIR" || fail 'Fleet driver — pre-check directories'
+  rm -f "$STATE_DIR/"* "$AILANG_STATE_DIR/"* || fail 'Fleet driver — pre-check cleanup'
+  : >"$calls" || fail 'Fleet driver — pre-check trace'
+  printf '%s at=%s\n' "$hash" "$((now-age))" >"$record" || fail 'Fleet driver — seed record'
+
+  # Invoked by the extracted blocks.
+  # shellcheck disable=SC2329
+  date() {
+    if [ "$*" = '+%s' ]; then printf '%s\n' "$now"; else command date "$@"; fi
+  }
+  # shellcheck disable=SC2329
+  log() { printf '%s\n' "$*"; }
+  # shellcheck disable=SC2329,SC2034
+  _mc_bounded() {
+    case "$#:$*" in
+      '6:60 ailang mission ticket open --count')
+        echo count >>"$calls"
+        MC_BOUNDED_OUT="${TEST_COUNT:-2}"
+        return 0 ;;
+      "3:180 /bin/bash $MC_DRIVER_ROOT/tools/launchd/lib/idle-fingerprint.sh")
+        [ "$IDLE_STATE_DIR" = "$STATE_DIR" ] || fail 'Fleet driver — pre-check state seam'
+        [ -z "$(cat)" ] || fail 'Fleet driver — pre-check stdin was not EOF'
+        echo fingerprint >>"$calls"
+        MC_BOUNDED_OUT="${TEST_OUTPUT-$hash}"
+        return "${TEST_RC:-0}" ;;
+      *) fail "Fleet driver — unexpected pre-check argv: $*" ;;
+    esac
+  }
+  eval "$count_block"
+  eval "$shared_block"
+  echo FELLTHROUGH
+) <<< 'unexpected driver input'
+
+assert_precheck() {
+  local label="$1" age="$2" flow="$3" expected_calls="$4" kept="$5" message="$6"
+  local out trace record slot flow_seen=exit kept_seen=no
+  out=$(run_driver_precheck "$age") || fail "Fleet driver — $label exited nonzero: $out"
+  trace=$(paste -sd , "$calls")
+  record="$T/driver-state/mission-${TEST_MISSION:-fleet}-idle-fingerprint"
+  slot="$T/driver-slots/mission-fleet-slot-verdicts.log"
+  [[ "$out" != *FELLTHROUGH ]] || flow_seen=fallthrough
+  [ ! -f "$record" ] || kept_seen=yes
+  if [ "$flow_seen/$trace/$kept_seen" != "$flow/$expected_calls/$kept" ] || [[ "$out" != *"$message"* ]]; then
+    fail "Fleet driver — $label: expected $flow/$expected_calls/record=$kept and '$message', got $flow_seen/$trace/record=$kept_seen: $out"
+  fi
+  if [ "$kept" = yes ]; then
+    cmp -s "$record" <(printf '%s at=%s\n' "$hash" "$((now-age))") || fail "Fleet driver — $label changed the record"
+  fi
+  [ ! -e "$T/driver-state/mission-fleet-slot-verdicts.log" ] || fail "Fleet driver — $label wrote to the fallback slot directory"
+  if [ "$label" = 'match / IDLE row' ]; then
+    [ -f "$slot" ] && [ "$(wc -l <"$slot")" -eq 1 ] \
+      && grep -Eq '^[0-9TZ:-]+ verdict=IDLE rc=0 attempt=2/3 elapsed_s=0 stamps=0 controller=none$' "$slot" \
+      || fail "Fleet driver — $label did not append exactly one IDLE row to the selected slot log"
+  else
+    [ ! -e "$slot" ] || fail "Fleet driver — $label wrote a slot verdict"
+  fi
+}
+
+driver_precheck() {
+  local count_block shared_block hash changed now=1800000000 calls="$T/driver-calls"
+  assert_driver_order '^if \[ -f "\$KILL_SWITCH" \]; then$' \
+    '^# --- FLEET IDLE PRE-CHECK START ---$' '^# --- FLEET IDLE PRE-CHECK END ---$' \
+    '^# --- TRIAGE IDLE PRE-CHECK START ---$' '^# --- TRIAGE IDLE PRE-CHECK END ---$' \
+    '^# --- MISSION IDLE PRE-CHECK START ---$' '^# --- MISSION IDLE PRE-CHECK END ---$' \
+    '^_mc_drain_notices$' '^_an_probed='
+  count_block=$(extract_driver_block 'FLEET IDLE PRE-CHECK')
+  shared_block=$(extract_driver_block 'MISSION IDLE PRE-CHECK')
+  hash=$(printf '%064d' 1)
+  changed=$(printf '%064d' 2)
+
+  assert_precheck 'match / IDLE row' 1 exit count,fingerprint yes 'nothing changed since the last no-pick fire'
+  TEST_OUTPUT="$changed" assert_precheck change 1 fallthrough count,fingerprint no 'inputs changed'
+  TEST_RC=1 TEST_OUTPUT='simulated read failure' \
+    assert_precheck 'failed read' 1 fallthrough count,fingerprint no 'rc=1: simulated read failure'
+  TEST_OUTPUT='not a fingerprint' \
+    assert_precheck 'unreadable fingerprint' 1 fallthrough count,fingerprint no 'cannot read idle fingerprint'
+  assert_precheck expiry 86401 fallthrough count no 'idle record expired'
+  TEST_COUNT=0 assert_precheck 'zero precedes expiry' 86401 exit count yes 'no open tickets'
+  TEST_MISSION=triage assert_precheck 'triage exclusion' 1 fallthrough '' yes ''
+  TEST_WORK_ITEM=item-1 assert_precheck 'work-item exclusion' 1 fallthrough '' yes ''
+  TEST_DRY_RUN=1 assert_precheck 'dry-run exclusion' 1 fallthrough count yes ''
+  echo 'PASS Fleet driver — match / change / expiry / failure'
+  echo 'PASS Fleet driver — zero precedence / exclusions'
+}
+
+run_driver_snapshot() (
+  export STATE_DIR="$STATE" AILANG_STATE_DIR="$T/snapshot-slots" IDLE_STATE_DIR="$T/snapshot-slots"
+  export MISSION_NAME="$1" AILANG_MISSION_WORK_ITEM="${2:-}" MISSION_FIRE_ID=fire-driver
+  # Used by the extracted driver block.
+  # shellcheck disable=SC2034
+  local MC_DRIVER_ROOT="$HERE/../.."
+  local pending="$STATE_DIR/mission-$MISSION_NAME-idle-fingerprint.pending"
+  echo stale >"$pending" || fail 'Fleet driver — seed stale pending'
+  # shellcheck disable=SC2329
+  log() { printf '%s\n' "$*"; }
+  # shellcheck disable=SC2329,SC2034
+  _mc_bounded() {
+    [ "$#" -eq 4 ] && [ "$1" = 180 ] && [ "$2" = /bin/bash ] \
+      && [ "$3" = "$MC_DRIVER_ROOT/tools/launchd/lib/idle-fingerprint.sh" ] && [ "$4" = --snapshot ] \
+      || fail "Fleet driver — unexpected snapshot argv: $*"
+    [ "$IDLE_STATE_DIR" = "$STATE_DIR" ] || fail 'Fleet driver — snapshot state seam'
+    [ "$MISSION_FIRE_ID" = fire-driver ] || fail 'Fleet driver — snapshot fire ID seam'
+    [ -z "$(cat)" ] || fail 'Fleet driver — snapshot stdin was not EOF'
+    [ ! -e "$pending" ] || fail 'Fleet driver — stale pending survived until snapshot'
+    MC_BOUNDED_OUT=$(TEST_FIRE="$MISSION_FIRE_ID" fp "$4" 2>&1)
+  }
+  eval "$snapshot_block"
+) <<< 'unexpected driver input'
+
+driver_snapshot() {
+  local snapshot_block out good before stamp after
+  assert_driver_order '^if \[ -f "\$PIDFILE" \]; then$' 'previous iteration still running .*; exit 0$' \
+    'log "DRY RUN ok:.*; exit 0$' '^MISSION_FIRE_ID=' \
+    '^# --- MISSION IDLE SNAPSHOT START ---$' '^# --- MISSION IDLE SNAPSHOT END ---$' \
+    '^  if \[ "\$CONTROLLER_PROVIDER" = "codex" \]; then$' '^  CONTROLLER_PID=\$!$'
+  snapshot_block=$(extract_driver_block 'MISSION IDLE SNAPSHOT')
+  reset_fixtures
+  good=$(read_good) || exit 1
+  before=$(date +%s)
+  out=$(run_driver_snapshot fleet) || fail "Fleet driver — snapshot positive exited nonzero: $out"
+  after=$(date +%s)
+  [[ "$out" == "fleet: idle snapshot taken for fire-driver ($good)" ]] && [ -f "$PENDING" ] \
+    || fail "Fleet driver — snapshot positive: expected a new pending file for fire-driver, got '${out:-no snapshot log}' (pending: $(cat "$PENDING" 2>/dev/null))"
+  stamp=$(sed -n 's/.* at=\([0-9][0-9]*\)$/\1/p' "$PENDING")
+  [[ "$stamp" =~ ^[0-9]{1,10}$ ]] && [ "$stamp" -ge "$before" ] && [ "$stamp" -le "$after" ] \
+    && cmp -s "$PENDING" <(printf '%s fire=fire-driver at=%s\n' "$good" "$stamp") \
+    || fail 'Fleet driver — snapshot positive payload did not match the fire, inputs and timestamp'
+
+  out=$(READS_DISABLED=1 run_driver_snapshot fleet) || fail "Fleet driver — snapshot failure exited nonzero: $out"
+  [[ "$out" == *'no idle snapshot this fire'*'cannot be recorded' ]] && [ ! -e "$PENDING" ] \
+    || fail "Fleet driver — snapshot failure kept a pending file or lost its diagnostic: $out"
+  out=$(run_driver_snapshot triage) || fail "Fleet driver — triage snapshot exclusion exited nonzero: $out"
+  [ -z "$out" ] && cmp -s "$STATE/mission-triage-idle-fingerprint.pending" <(printf 'stale\n') \
+    || fail "Fleet driver — snapshot ran for triage: $out"
+  out=$(run_driver_snapshot fleet item-1) || fail "Fleet driver — work-item snapshot exclusion exited nonzero: $out"
+  [ -z "$out" ] && cmp -s "$PENDING" <(printf 'stale\n') || fail "Fleet driver — snapshot ran for a work item: $out"
+  echo 'PASS Fleet driver — snapshot'
+}
+
 case "$#:${1:-}" in
   0:) selected=; count_precheck ;;
   2:--helper) selected="$2"; [ -n "$selected" ] || fail 'empty helper arm' ;;
-  *) fail 'usage: test_mission_fleet_idle.sh [--helper arm]' ;;
+  2:--driver)
+    case "$2" in
+      precheck) driver_precheck ;;
+      snapshot) write_base; driver_snapshot ;;
+      *) fail "unknown driver arm: $2" ;;
+    esac
+    exit 0 ;;
+  *) fail 'usage: test_mission_fleet_idle.sh [--helper arm | --driver precheck|snapshot]' ;;
 esac
 write_base
 arms=0
@@ -424,3 +599,7 @@ run_helper_arm busy_tip 'busy tip and non-required red'
 run_helper_arm read_refusals 'read refusals / empty ticket array'
 run_helper_arm snapshot_promotion 'snapshot promotion'
 [ "$arms" -gt 0 ] || fail "unknown helper arm: $selected"
+if [ -z "$selected" ]; then
+  driver_precheck
+  driver_snapshot
+fi

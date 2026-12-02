@@ -193,7 +193,7 @@ for kind in error timeout empty garbage hash-error; do
   case "$out" in 'FELLTHROUGH CALLS=1 kept=no rows=0 '*cannot\ read*proceeding*) ;; *) fail "failed read $kind: $out";; esac
   case "$out" in *"rc=$rc"*"$val"*) ;; *) fail "lost failure diagnostic: $out";; esac
 done
-for m in fleet triage world; do
+for m in triage world; do
   wi=''; [ "$m" != world ] || wi=item-1
   out=$(run "$m" 0 "$H1" "$H1 at=$NOW" "$wi")
   case "$out" in 'FELLTHROUGH CALLS=0 kept=yes rows=0 '*) ;; *) fail "excluded $m/$wi: $out";; esac
@@ -237,10 +237,8 @@ out=$(snap world 1 yes)
 case "$out" in 'CALLS=1 pending=no '*'cannot be recorded'*) ;; *) fail "failed snapshot kept a pending: $out";; esac
 out=$(snap world 0 no)
 case "$out" in 'CALLS=1 pending=no '*'cannot be recorded'*) ;; *) fail "rc0 without a file: $out";; esac
-for m in fleet triage; do
-  out=$(snap "$m" 0 yes)
-  case "$out" in 'CALLS=0 pending=yes '*) ;; *) fail "snapshot ran for $m: $out";; esac
-done
+out=$(snap triage 0 yes)
+case "$out" in 'CALLS=0 pending=yes '*) ;; *) fail "snapshot ran for triage: $out";; esac
 out=$(snap world 0 yes item-1)
 case "$out" in 'CALLS=0 pending=yes '*) ;; *) fail "snapshot ran for a work item: $out";; esac
 ln_snap=$(grep -n 'MISSION IDLE SNAPSHOT START' "$DRIVER" | cut -d: -f1)
