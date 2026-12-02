@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
@@ -201,7 +202,8 @@ class TestBuildMix7(unittest.TestCase):
                     "--distill-repeat", "2", "--none-frac", "0.15", "--max-tokens", "10"]
             if mode == "g2":
                 argv += ["--long-splits", fx["long_splits"], "--examples-dir", fx["examples_dir"], "--examples-repeat", "2",
-                         "--repairs", fx["repairs"], "--episodes", fx["episodes"], "--format", fx["fmt"]]
+                         "--repairs", fx["repairs"], "--episodes", fx["episodes"], "--format", fx["fmt"],
+                         "--verify-episodes", "", "--verify-single", ""]
             proc = lambda it: ([1] * (12 if "tools" in it else 3), [0, 1, 1])  # drops overlong episodes at max_tokens=10 when >10
             with contextlib.redirect_stdout(io.StringIO()):
                 build_mix7.main(argv, check_fn=lambda _c: (True, ""),
@@ -224,6 +226,90 @@ class TestBuildMix7(unittest.TestCase):
                 self.assertEqual(rep["kinds"]["example"], 2)
                 self.assertIn("repair", rep["kinds"])
                 self.assertIn("episode", rep["kinds"])
+                self.assertNotIn("verify-single", rep["kinds"])
+                self.assertNotIn("verify-episode", rep["kinds"])
+
+    def _write_verify_fixtures(self, base_dir):
+        vs_p = os.path.join(base_dir, "verify_single.jsonl")
+        _write_jsonl(vs_p, [
+            {"id": "vs1", "group": "verify:good_1", "split": "train", "kind": "verify_single",
+             "task": "Verify single ok1", "code": "module v/ok1\nexport func f() -> int = 1\n"},
+            {"id": "vs2", "group": "verify:good_2", "split": "train", "kind": "verify_single",
+             "task": "Verify single ok2", "code": "module v/ok2\nexport func f() -> int = 2\n"},
+            {"id": "vs_bad", "group": "verify:bad_code", "split": "train", "kind": "verify_single",
+             "task": "Verify bad", "code": "BAD_CODE"},
+            {"id": "vs_test", "group": "verify:non_train", "split": "test", "kind": "verify_single",
+             "task": "NON_TRAIN_VS", "code": "module v/nt\n"},
+            {"id": "vs_h1", "benchmark": f"{self.held_core}_v2", "group": "verify:ok", "split": "train",
+             "kind": "verify_single", "task": "held1", "code": "module v/h1\n"},
+            {"id": "vs_h2", "group": f"verify:{self.held_core}_v2", "split": "train",
+             "kind": "verify_single", "task": "held2", "code": "module v/h2\n"},
+            {"id": "vs_h3", "group": f"bench:{self.held_ret}", "split": "train",
+             "kind": "verify_single", "task": "held3", "code": "module v/h3\n"},
+            {"id": "vs_h4", "group": "verify:okp", "path": f"/x/{self.held_core}/sol.ail", "split": "train",
+             "kind": "verify_single", "task": "held4", "code": "module v/h4\n"},
+        ])
+        ve_p = os.path.join(base_dir, "verify_episodes.jsonl")
+        ep_base = {"kind": "clean", "steps": [{"call": {"name": "read", "args": {"path": "/tmp/ws1/benchmark/solution.ail"}},
+                                               "result": "t", "thought": "Check z3."}],
+                   "final": "Done.", "final_thought": "Verified."}
+        _write_jsonl(ve_p, [
+            dict(ep_base, benchmark="z3_prop_1", group="verify:custom_ep",
+                 task_prompt="Write your complete solution to: /tmp/ws1/benchmark/solution.ail\nVE_OK_1\n"),
+            dict(ep_base, benchmark="z3_prop_2",
+                 task_prompt="Write your complete solution to: /tmp/ws1/benchmark/solution.ail\nVE_OK_2\n"),
+            dict(ep_base, benchmark="z3_nt", split="test",
+                 task_prompt="Write your complete solution to: /tmp/ws1/benchmark/solution.ail\nNON_TRAIN_VE\n"),
+            dict(ep_base, benchmark=f"{self.held_core}_v2",
+                 task_prompt="Write your complete solution to: /tmp/ws1/benchmark/solution.ail\nVE_H1\n"),
+            dict(ep_base, benchmark="z3_h2", group=f"verify:{self.held_core}",
+                 task_prompt="Write your complete solution to: /tmp/ws1/benchmark/solution.ail\nVE_H2\n"),
+            dict(ep_base, benchmark="z3_h3", group=f"bench:{self.held_ret}_v2",
+                 task_prompt="Write your complete solution to: /tmp/ws1/benchmark/solution.ail\nVE_H3\n"),
+            dict(ep_base, benchmark="z3_h4", path=f"/ws/{self.held_core}/solution.ail",
+                 task_prompt="Write your complete solution to: /tmp/ws1/benchmark/solution.ail\nVE_H4\n"),
+        ])
+        return vs_p, ve_p
+
+    def test_verify_slice_in_g2_and_excluded_in_g1(self):
+        fx = self._fixtures()
+        fake_ft = os.path.join(self.d, "fake_ft")
+        vs_p, ve_p = self._write_verify_fixtures(os.path.join(fake_ft, "data-p7"))
+        with mock.patch.object(build_mix7, "FT", fake_ft):
+            for mode, src in (("g1", "default"), ("g2", "empty"), ("g2", "explicit"), ("g2", "default")):
+                out = os.path.join(self.d, f"out_{mode}_{src}")
+                argv = ["--mode", mode, "--prompts", self.prompts, "--out", out, "--desc", fx["desc"],
+                        "--eval", fx["eval"], "--reference", fx["reference"], "--distilled", fx["distilled"],
+                        "--format", fx["fmt"], "--max-tokens", "100"]
+                if src == "explicit":
+                    argv += ["--verify-episodes", ve_p, "--verify-single", vs_p]
+                elif src == "empty":
+                    argv += ["--verify-episodes", "", "--verify-single", ""]
+                with contextlib.redirect_stdout(io.StringIO()):
+                    build_mix7.main(argv, check_fn=lambda c: ("BAD_CODE" not in c, ""),
+                                    token_proc=lambda _it: ([1, 2, 3], [0, 1, 1]))
+                rep = _read_json(os.path.join(out, "mix_report.json"))
+                self.assertEqual(rep["group_overlap"], 0)
+                combined = _read_text(os.path.join(out, "train.jsonl")) + _read_text(os.path.join(out, "valid.jsonl"))
+                for forbidden in (self.held_core, self.held_ret, "BAD_CODE", "NON_TRAIN_VS", "NON_TRAIN_VE"):
+                    self.assertNotIn(forbidden, combined)
+                if mode == "g1" or src == "empty":
+                    self.assertNotIn("verify-single", rep["kinds"])
+                    self.assertNotIn("verify-episode", rep["kinds"])
+                else:
+                    self.assertEqual(rep["kinds"].get("verify-single"), 2)
+                    self.assertEqual(rep["kinds"].get("verify-episode"), 2)
+                    rows = [json.loads(l) for l in combined.splitlines() if l.strip()]
+                    vs_rows = [r for r in rows if "Verify single ok" in r["messages"][0]["content"]]
+                    self.assertEqual(len(vs_rows), 2)
+                    for r in vs_rows:
+                        self.assertTrue(r["messages"][0]["content"].startswith("## Compact"))
+                        self.assertNotIn("reasoning", r["messages"][-1])
+                    ve_rows = [r for r in rows if "tools" in r and any("VE_OK_" in (m.get("content") or "") for m in r["messages"])]
+                    self.assertEqual(len(ve_rows), 2)
+                    self.assertEqual(rep["samples"].get("verify_single_fails_check"), 1)
+                    self.assertEqual(rep["samples"].get("verify_single_heldout_excluded"), 4)
+                    self.assertEqual(rep["samples"].get("verify_episodes_heldout_excluded"), 4)
 
 
 class TestRound7Runner(unittest.TestCase):

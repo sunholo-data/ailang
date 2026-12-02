@@ -2,8 +2,8 @@
 sidebar_position: 1
 title: Fine-tuning AILANG models
 description: Research log for training small, local AILANG-expert models — what we measured, what we decided, and what we publish.
-reviewed: 2026-11-28
-reviewBy: 2027-02-28
+reviewed: 2026-12-02
+reviewBy: 2027-03-02
 tier: internal
 ---
 
@@ -22,8 +22,9 @@ Read this first when picking the work up. It has not changed since [D-FT-3](./de
 - **Aim:** AILANG 12B does agent work with a **small prompt** (about 2,000 tokens, not 27,000).
 - **How it stays accurate:** it knows the core of the language from training, and it **looks up
   exact library names and signatures at run time with `ailang docs`** instead of guessing them.
-- **How it works:** it writes through the tools, runs what it wrote, compares the printed output
-  with the expected output, and fixes what differs.
+- **How it works:** it writes through the tools, checks contracts with Z3 (`ailang ai-check`) and
+  helper tables with `ailang test`, runs what it wrote, compares the printed output with the
+  expected output, and fixes what differs.
 - **The bar:** the untrained model with the full prompt, 18 of 24 runs on the 12 Core tasks
   (measured 2026-11-29). A fine-tune that does not match it is not released.
 - **Round 6 order of work:** language first (sets f1 and f2, tested single-shot), then the set meant
@@ -127,7 +128,7 @@ rediscover it.
 | On-policy repair line | **stopped 2026-11-16** ([D-FT-18](./decisions.md)): three rounds of training added nothing measurable over the slim prompt alone. Fixed `max_tokens` enforcement on local rig models |
 | [Pilot-5](./pilot-5.md) (teach the language first) | **Run e scored: gates not met** (single-shot pass 10% / 6% / 3% against a 39% gate; agent run stopped at 0 of 4 after two eval-harness defects were found and fixed, 2026-11-28; see the page for the final reading) ([D-FT-19](./decisions.md)). Single-shot baseline: untrained 12B passes 0% (no prompt), 3% (slim) and **39%** (full prompt, 44% compile). Run c (no thinking) matched **44% slim compile** (`17%` pass). Run d uncovered Gemma 4's Jinja non-tool thought stripping ([Field note 18](./field-notes.md#18-decode-the-unmasked-token-ids-chat-templates-can-silently-strip-your-targets)) and short `<\|tool_call>` drops below 500 tokens ([Field note 20](./field-notes.md#20-short-dropped-tool-calls-end-agent-loops-silently-dont-only-look-above-500-tokens)). **Run e** (`3,519` train, `100%` `<\|channel>thought` + `<\|tool_call>` verified) dropped validation loss to **`0.368`**, restored concise **`~700–1,000`-token thinking** ([Field note 21](./field-notes.md#21-read-step-0-loss-as-a-format-check-and-separate-one-shot-recall-from-agent-proficiency)), and is now scoring held-out single-shot and agent gates |
 | Round 6 (small prompt, lookup at run time; log rows in [Pilot-5](./pilot-5.md)) | **stopped 2026-12-01 ([D-FT-25](./decisions.md)).** Bar set: untrained model with the full prompt passes 18 of 24 Core tasks in agent mode. Prompt chosen: compact (`ft-compact-v1`). `f1` stopped at 44 of 72 samples with a paired reading of `3/44` (`6.8%` pass, `5/37 = 13.5%` non-limit compile, `509` median tokens — tied with untrained + `ft-compact-v1` at `3/44`, behind `run c + slim` at `8/44` and `untrained + full` at `18/44`). Root-cause audit before continuing `f3` or `f2` found `train2.py` rendered unreasoned turns under `enable_thinking=True` (`<\|think\|>` present with `<\|channel>thought` omitted across 100% of `f1`/`f2` and 85% of `f3`), teaching the adapter to skip thinking when `<\|think\|>` is active. Superseded by Round 7 |
-| [Round 7](./round-7.md) (mode-consistent dual rendering + Gemma 4 Context Distillation) | **active, 2026-12-02** ([D-FT-25](./decisions.md)). Step-0 preflight passed (`0.9101` vs `1.1740`, `-22.5%`). Context distillation complete: **`105/171` (`61.4%`) verified passes** across `40/57` training benchmarks. **`g1` training live** (`2,543` train / `142` valid, `AdamW` `3e-5`): step-0 validation loss opened at a project-low **`0.774`** and has fallen to **`0.484`** at iteration `900` (`1,140 / 3,814` completed), gated by `gate6.py` before full `g2` (`~9k` items) |
+| [Round 7](./round-7.md) (mode-consistent dual rendering + Gemma 4 Context Distillation + Z3 self-verification) | **active, 2026-12-02** ([D-FT-25](./decisions.md), [D-FT-26](./decisions.md)). Step-0 preflight passed (`0.9101` vs `1.1740`, `-22.5%`). Context distillation complete: **`105/171` (`61.4%`) verified passes** across `40/57` training benchmarks. **`g1` training live** (`2,543` train / `142` valid, `AdamW` `3e-5`): step-0 validation loss opened at a project-low **`0.774`** and has fallen to **`0.484`** (`~1,200 / 3,814` iters), gated by `gate6.py` before full `g2` (`~9k` items + Z3 `ailang ai-check` & `ailang test` episodes, `grad_checkpoint: false`) |
 | Published fine-tunes | per release, from an artifact bucket linked here ([D-FT-2](./decisions.md)) |
 
 ## Failed paths, and when to walk them again
@@ -179,6 +180,7 @@ still be compared with a new one.
 - [Pilot-3](./pilot-3.md): training on the model's own mistakes, and the habit of looking things up.
 - [Pilot-4](./pilot-4.md): a second round, short writes, and breaking loops.
 - [Pilot-5](./pilot-5.md): teach the language first, from our own verified code.
+- [Round 7](./round-7.md): mode-consistent `<|think|>` / `<channel|>` rendering, same-family Gemma 4 context distillation, and Z3 + `ailang test` self-verification.
 - [Serving costs](./costs.md): rig against Cloud Run, Vertex and per-token hosts.
 
 The working design doc, with the full detail, is

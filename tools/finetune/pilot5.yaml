@@ -26,7 +26,9 @@ lora_parameters:
   scale: __SCALE__
   dropout: 0.05
 max_seq_length: 12288
-grad_checkpoint: true
+# M4 Max has 107.5 GiB Metal working set while 12B QLoRA w/ grad_checkpoint=true uses only 18.8 GB;
+# disabling checkpointing uses ~38-45 GB and saves ~30% forward-recompute time for g2 (g1 already resolved pilot5/g1/resolved.yaml).
+grad_checkpoint: false
 steps_per_report: 20
 steps_per_eval: 300
 val_batches: 80

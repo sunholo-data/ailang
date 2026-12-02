@@ -388,4 +388,58 @@ example's control header to its target (`enable_thinking=False` prefill for code
 `enable_thinking=True` only when `<|channel>thought` is present), and assert that invariant in the
 dataset loader.
 
+## 28. Offload boundary logic from 12B weights to the language's own verifiers (`Z3` + inline tests)
+
+When we audited the `Arm 0d` Core agent baseline (`18 of 24` passes on untrained Gemma 4 12B + full
+prompt), **4 of the 6 failures** (`api_call_json`, `merge_sort`, `pipeline` ×2) were not syntax or
+type errors — they were **`logic_error`s** on programs that compiled and ran cleanly, missing an
+off-by-one boundary or a helper edge case. Across every earlier fine-tuning dataset (`Pilots 1–6`),
+**0%** of agent episodes ever called `ailang ai-check` (Z3 SMT verification) or `ailang test`
+(inline unit and property tables).
+
+Testing `Z3 4.16.0` + `ailang ai-check` on `clampPos(x)` (`requires { x >= -100 } ensures { result > 0 }`
+with buggy body `if x < 0 then 1 else x`) showed the leverage immediately:
+
+- `ailang check`: **passed** (valid Hindley–Milner types and pure effect row).
+- `ailang test` random property check (`forall(x: int) => x >= -100 ==> clampPos(x) > 0`): **passed
+  100 random cases** (`x = 0` was never randomly sampled).
+- `ailang ai-check`: **failed in `42 ms`** with the exact symbolic counterexample `"$p_x": "0"`, and
+  verified the `if x <= 0 then 1 else x` edit in **`4.7 ms`**.
+
+A 12B model should not spend 8,000 thinking tokens trying to mentally simulate every integer boundary
+in Python or TypeScript style when the target language has a built-in theorem prover and inline
+per-function test tables (`tests [((a, b), expected)]`). Training the habit *write `requires`/`ensures`
+and helper `tests [...]` → run `ailang ai-check` & `ailang test` → patch the witness Z3 hands back*
+lets a small local model punch above its parameter class ([D-FT-26](./decisions.md), [Round 7](./round-7.md)).
+
+**The habit:** audit where your baseline fails *after* compilation succeeds, and train the model to
+call deterministic verifiers (`ai-check`, `test`, `iface`) rather than relying on token-level mental
+execution alone.
+
+## 29. `99%` GPU utilization can still waste `30%` of your step time when unified memory sits idle
+
+During `train_g1`, live Metal (`IOAccelerator`) telemetry on the 128 GiB Apple M4 Max reported:
+
+- **GPU Core Utilization:** `99%` (`Renderer 99%`).
+- **Allocated Metal memory:** **`18.8 GB`** (`15.6 GB` actively wired) out of a **`107.5 GiB`
+  (`115.4 GB`)** `max_recommended_working_set_size` — **84% of GPU-addressable unified memory was
+  sitting completely idle**.
+
+Why was a saturated GPU only using `18.8 GB`? Because `pilot5.yaml` kept `grad_checkpoint: true`
+from generic laptop defaults, discarding forward activations across all 48 layers and **recomputing a
+second forward pass inside every backward step** (~25–30% wall-clock overhead) to save ~22 GB of
+memory on a machine with ~90 GiB free. Switching `grad_checkpoint: false` for `g2` (`~38–45 GB` at
+`max_seq_length: 8192`) eliminates that recomputation for free ([Baseline](./baseline.md#training-capacity--gpu-efficiency-mac-studio-m4-max-128-gib)).
+
+At the same time, profiling `mx.device_info()` answered what this single 128 GiB box can actually
+train: **4-bit QLoRA** scales cleanly through `27B–31B` (`~26–42 GB`) and `70B–72B` (`~65 GB`) up to
+a hard memory ceiling of **`~110B–123B` dense** (`~95–106 GiB`, compute-bound rather than RAM-bound);
+**unquantized BF16 LoRA** fits **`12B` comfortably at `~40 GB`** (ceiling `~32B–40B`); and **full
+BF16 fine-tuning** reaches `~5B` with `AdamW` or `~9B–12B` with `Adafactor`/`Lion` + checkpointing.
+
+**The habit:** always read GPU utilization alongside `Alloc system memory` and
+`max_recommended_working_set_size`; never pay activation-recomputation FLOPs to save memory you are
+not using.
+
+
 

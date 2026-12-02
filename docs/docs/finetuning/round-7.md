@@ -55,8 +55,32 @@ Instead of training Gemma 4 to imitate another model's English scratchpads, we u
 |---|---|---|
 | **Preflight** | `mix-pilot6-f1-compact/valid.jsonl` at step 0 | Verify mode-consistent rendering drops step-0 validation loss by `≥0.25` vs `f1`'s `1.174` (`≤0.92`) before step 1 |
 | **Phase 1 (`g1`)** | `2,489` pure-code items (`1,510` short repo + `491` bench + `502` stdlib ref) + Context-Distilled Gemma 4 reasoned solutions (`1.5` ep, `AdamW`, `lr=3e-5`, clip `1.0`) | Fast test (~10 GPU-h train + test). **Hard `gate6.py` gate:** must reach **`≥18/72`** single-shot passes under `ft-compact-v1` (`+8` over `10/72` untrained) with `median_output_tokens ≥ 1,200` before `g2` can start |
-| **Phase 2 (`g2`)** | `g1` + `~2,500–3,500` declaration completions from the `938` long `.ail` modules + verified `examples/` (`×2`) + `~1,500` compiler error→fix pairs + `448` replayed `synth_compare.py` agent episodes (`ailang docs` lookup + stdout diff + `edit`) | Full language + agent model (~20–24 GPU-h) |
+| **Phase 2 (`g2`)** | `g1` + `~2,500–3,500` declaration completions from the `938` long `.ail` modules + verified `examples/` (`×2`) + `~1,500` compiler error→fix pairs + `448` replayed `synth_compare.py` agent episodes (`ailang docs` lookup + stdout diff + `edit`) + `synth_verify.py` self-verification slices (`ailang ai-check` Z3 counterexample→edit, `ailang test` inline helper isolation, verified contracts) | Full language + self-verifying agent model (`grad_checkpoint: false`, `~38–45 GB` of `115.4 GB` Metal working set, ~25–30% faster step time) |
 | **Phase 3 (Bar)** | `g2` served in Ollama (`mxfp8`, `ft-compact-v1`) | `2 × 12 = 24` Core held-out agent runs via `ailang-ft4` vs `arm 0d` (`18/24` accuracy, `≤0.5×` median wall-clock per task); 12 Stretch tasks reported alongside |
+
+### 4. Teaching AILANG 12B to use Z3 and inline tests (`g2` upgrade)
+
+Auditing the `Arm 0d` baseline (`18/24` Core agent passes) showed that **4 of the 6 failed runs (`api_call_json`, `merge_sort`, `pipeline` ×2) were `logic_error`s**: the 12B model wrote valid AILANG that compiled and ran, yet missed a boundary or helper edge case. Across all prior training data, **0%** of episodes ever invoked `ailang ai-check` (Z3 SMT contract verification) or `ailang test` (inline unit + property tests).
+
+On the rig (`Z3 4.16.0` + pinned `ailang`), a 10-line `clampPos` check illustrates why symbolic verification catches bugs that random testing misses:
+
+```ailang
+module benchmark/clamp_pos
+export pure func clampPos(x: int) -> int
+  requires { x >= -100 }
+  ensures  { result > 0 }
+{
+  if x < 0 then 1 else x
+}
+```
+
+With `if x < 0 then 1 else x`, the function **passed type-checking and passed 100 random property test cases** (`x = 0` was never randomly sampled). Yet `ailang ai-check` found the exact counterexample (`$p_x = 0`) symbolically in **42 ms**, and verified the `if x <= 0 then 1 else x` fix in **4.7 ms**.
+
+To put AILANG's verification loop into the model's weights for `g2`, `tools/finetune/synth_verify.py` generates three slices replayed end-to-end against real `Z3 4.16.0` + pinned `ailang`:
+
+1. **Z3 counterexample → `edit` episodes:** `ailang ai-check` catches a boundary bug that compiles cleanly, emits the concrete witness (`$p_...`), and the model edits the condition until `outcome == "verified"`.
+2. **Inline `tests [(in, out)]` + `ailang test` helper isolation:** Multi-function programs attach inline test tables (`((a, b), expected)`) to pure helpers so `ailang test` isolates logic bugs per helper before `main()` runs.
+3. **Single-turn verified contracts & inline tests:** Anchors `requires`, `ensures`, and tuple test syntax directly in the language weights.
 
 ---
 
@@ -68,7 +92,7 @@ Instead of training Gemma 4 to imitate another model's English scratchpads, we u
 | Step-0 loss preflight (`M5a`) | ✅ **PASS** | **`0.9101`** (vs `1.1740` in `f1`, **`-0.2639`**) | 22.5% drop on the identical 80 validation batches before step 1 (`≤0.92` target met) |
 | Context distillation (`57` train benchmarks) | ✅ **DONE** | **`105/171` (`61.4%`) verified passes**, `40/57` (`70%`) benchmarks covered | Untrained `gemma4:12b-mxfp8` + full prompt (`v0.16.12`); `0` held-out leaks |
 | Phase 1 `g1` train + `gate6.py` | 🔄 training (`1,140 / 3,814` iters) | **`val 0.774 → 0.484`** (iter 900; `train 0.430` at iter 1,140) | `2,543` train / `142` valid (`8.14M` tok, `0` group overlap); `AdamW` `3e-5`, clip `1.0` |
-| Phase 2 `g2` full corpus train | ⏳ gated on `g1` | Validation loss & token mix | Full `~9k` verified AILANG + agent episodes |
+| Phase 2 `g2` full corpus train | ⏳ gated on `g1` | Validation loss & token mix | Full `~9k` verified AILANG + Z3/`ailang test` episodes (`synth_verify.py`); `grad_checkpoint: false` (`~38–45 GB`) |
 | Phase 3 Core agent bar (`2 × 12`) | ⏳ gated on `g2` | Bar: `≥18/24` (`≥16/24` floor), `≤0.5×` time | Paired via `ailang eval-paired` vs `arm 0d` |
 
 ---
@@ -84,3 +108,4 @@ Instead of training Gemma 4 to imitate another model's English scratchpads, we u
 | 2026-12-01 | **Context distillation finished: `105/171` (`61.4%`) verified passes across `40/57` benchmarks** | `distill_gemma4.py` harvested `105` compiler- and stdout-verified native Gemma 4 `<\|channel>thought` + AILANG solutions (`41` compile/runtime, `16` runaway thought `>3,500` words, `9` stdout mismatch rejected; `0` held-out benchmarks touched) |
 | 2026-12-01 | **Mix `g1` built & `train_g1` started (`step-0 val = 0.774`)** | `mix-pilot7-g1`: `2,543` train / `142` valid (`8.14M` train tokens, `2.30M` unmasked target tokens, `1,576` train groups / `83` valid groups, `0` group overlap). Step-0 validation loss opened at **`0.774`** — the lowest starting validation loss of any run in the project (`1.87` Run c, `1.174` `f1`, `1.013` Run e) |
 | 2026-12-02 | **`train_g1` stable past iteration `1,140 / 3,814`: `val 0.774 → 0.484`** | Smooth convergence under `AdamW` (`lr=3e-5`, weight decay `0.01`, grad clip `1.0`), cleanly passing the `iter 220–320` window where `f1` diverged twice. Validation loss: `0.774` (step 0) → `0.696` (300) → `0.484` (900); training loss `0.430` at iteration `1,140` (`40–53` tok/s) |
+| 2026-12-02 | **`g2` upgrade: Z3 `ai-check` + `ailang test` (`synth_verify.py`) & `grad_checkpoint: false`** | `Arm 0d` audit (`18/24`) found `4/6` failures (`api_call_json`, `merge_sort`, `pipeline` ×2) were `logic_error`s with `0%` prior training episodes using `ailang ai-check` or `ailang test`. Rig test on `clampPos` (`Z3 4.16.0`): `if x < 0 then 1 else x` passed `ailang check` + 100 random property tests, while `ailang ai-check` found `$p_x = 0` in `42 ms` and verified `x <= 0` in `4.7 ms`. Added 3 replayed `synth_verify.py` slices to `g2`. Also measured `train_g1` GPU telemetry at `99%` utilization using only `18.8 GB` of the M4 Max's `115.4 GB` (`107.5 GiB`) Metal working set (`grad_checkpoint: true`), so `g2` sets `grad_checkpoint: false` (`~38–45 GB`) to eliminate forward-pass recomputation (~25–30% faster step time) |

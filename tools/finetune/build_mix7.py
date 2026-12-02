@@ -121,6 +121,46 @@ def _msg_item(user: str, code: str, reasoning: str = "") -> dict:
     return {"messages": [{"role": "user", "content": user}, asst]}
 
 
+def _strip_group_prefix(grp: str) -> str:
+    for pfx in ("bench:", "verify:"):
+        if grp.startswith(pfx):
+            return grp[len(pfx):]
+    return grp
+
+
+def _is_verify_heldout(rec: dict, grp: str, held: set[str]) -> bool:
+    bid = (rec.get("benchmark") or "").strip()
+    return (distill_gemma4.is_heldout_id(bid, held)
+            or distill_gemma4.is_heldout_id(_strip_group_prefix(grp), held)
+            or is_heldout_path(rec.get("path", ""), held))
+
+
+def _collect_episode_source(path, kind, rep_pfx, a, held, compact_p, rep, check_split=False, verify_group=False):
+    out = []
+    head, tail, tools = build_mix2.lean_format(a.format)
+    prefix = synth_compare.agent_prefix(compact_p)
+    for ep in _read_jsonl(path):
+        if check_split and ep.get("split") and ep.get("split") != "train":
+            rep[f"{rep_pfx}_non_train"] += 1
+            continue
+        bid = (ep.get("benchmark") or "").strip()
+        if verify_group:
+            grp = str(ep.get("group") or (f"verify:{bid}" if bid else f"verify:{_sha16(ep.get('task_prompt', ''))}"))
+            is_held = _is_verify_heldout(ep, grp, held)
+        else:
+            grp = f"bench:{bid}" if bid else f"ep:{_sha16(ep.get('task_prompt', ''))}"
+            is_held = distill_gemma4.is_heldout_id(bid, held) or is_heldout_path(ep.get("path", ""), held)
+        if is_held:
+            rep[f"{rep_pfx}_heldout_excluded"] += 1
+            continue
+        rendered = build_mix2.render(ep, head, tail, tools, prefix)
+        if rendered is None:
+            rep[f"{rep_pfx}_no_workspace"] += 1
+            continue
+        out.append({"group": grp, "kind": kind, "item": rendered})
+    return out
+
+
 def collect_g1(a, held, compact_p, none_p, check_fn, rep):
     items, group_of_hash, rnd = [], {}, random.Random(a.seed)
     for r in _read_jsonl(a.desc):
@@ -261,19 +301,30 @@ def collect_g2(a, held, compact_p, none_p, check_fn, group_of_hash, rep):
             items.append({"group": grp, "kind": "repair", "item": _msg_item(user, fixed, reason)})
 
     if a.episodes:
-        head, tail, tools = build_mix2.lean_format(a.format)
-        prefix = synth_compare.agent_prefix(compact_p)
-        for ep in _read_jsonl(a.episodes):
-            bid = (ep.get("benchmark") or "").strip()
-            if distill_gemma4.is_heldout_id(bid, held) or is_heldout_path(ep.get("path", ""), held):
-                rep["episodes_heldout_excluded"] += 1
+        items += _collect_episode_source(a.episodes, "episode", "episodes", a, held, compact_p, rep)
+
+    if a.verify_single and os.path.exists(os.path.expanduser(a.verify_single)):
+        for r in _read_jsonl(a.verify_single):
+            if r.get("split") != "train":
+                rep["verify_single_non_train"] += 1
                 continue
-            rendered = build_mix2.render(ep, head, tail, tools, prefix)
-            if rendered is None:
-                rep["episodes_no_workspace"] += 1
+            if not (r.get("task") and r.get("code")):
                 continue
-            grp = f"bench:{bid}" if bid else f"ep:{_sha16(ep.get('task_prompt', ''))}"
-            items.append({"group": grp, "kind": "episode", "item": rendered})
+            bid = (r.get("benchmark") or "").strip()
+            grp = str(r.get("group") or (f"verify:{bid}" if bid else f"verify:{r.get('id') or _sha16(r['code'])}"))
+            if _is_verify_heldout(r, grp, held):
+                rep["verify_single_heldout_excluded"] += 1
+                continue
+            if not check_fn(r["code"])[0]:
+                rep["verify_single_fails_check"] += 1
+                continue
+            items.append({"group": grp, "kind": "verify-single",
+                          "item": _msg_item(f"{compact_p}\n\n## Task\n\n{r['task']}", r["code"])})
+
+    if a.verify_episodes and os.path.exists(os.path.expanduser(a.verify_episodes)):
+        items += _collect_episode_source(
+            a.verify_episodes, "verify-episode", "verify_episodes", a, held, compact_p, rep,
+            check_split=True, verify_group=True)
     return items
 
 
@@ -290,6 +341,8 @@ def main(argv=None, check_fn=None, token_proc=None):
     ap.add_argument("--examples-dir", default="")
     ap.add_argument("--repairs", default="")
     ap.add_argument("--episodes", default="")
+    ap.add_argument("--verify-episodes", default=os.path.join(FT, "data-p7", "verify_episodes.jsonl"))
+    ap.add_argument("--verify-single", default=os.path.join(FT, "data-p7", "verify_single.jsonl"))
     ap.add_argument("--format", default=os.path.join(FT, "traces", "pi_format_lean.json"))
     ap.add_argument("--eval-cap", type=int, default=6)
     ap.add_argument("--none-frac", type=float, default=0.15)
