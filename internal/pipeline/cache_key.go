@@ -86,6 +86,11 @@ import (
 // fresh compile refuses; v16 entries must miss.
 const cacheKeyVersion = "v17"
 
+// CacheFormatVersion is cacheKeyVersion, for code outside the package that
+// writes or reads a compile-cache manifest (tests seeding one), so a bump
+// cannot leave a stale copy behind.
+func CacheFormatVersion() string { return cacheKeyVersion }
+
 // ModuleCacheKey computes a deterministic cache key for a module.
 // The key incorporates:
 //   - Cache format version (cacheKeyVersion, bumped on format changes)

@@ -553,7 +553,7 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 		TypeNames:   elaborate.LocalTypeNames(program.File),
 		Newtypes:    newtypes,
 		Script:      elaborate.ScriptExpr(program.File),
-		IFCTypes:    iface.OwnIFCTypes(scope, program.File),
+		IFCTypes:    iface.PublishedIFCTypes(scope, program.File, ifcImports.Types),
 	}
 	registryDerivedEq.Store(derivedEqKey{mr, name}, elaborator.GetDerivedEqTypes())
 	// Cache constructors from this module for future import resolution

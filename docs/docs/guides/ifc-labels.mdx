@@ -115,7 +115,7 @@ export pure func leak(x: string) -> string {
 - **Explicit-flow only (no implicit-flow tracking):** `CheckModuleIFC` tracks **explicit dataflow** through bindings, record fields, constructors, and calls. Implicit control-flow channels (branching on a secret `if secretBool then "a" else "b"`) are **not** tracked.
 - **One label per value / one `not` per parameter:** Multi-label syntax like `string{not a, not b}` does not parse; give untrusted sources a shared label (`<untrusted>`).
 - **Inferred sinks stay intra-module:** An importer sees only what an export declares (`x: string{not ℓ}`); annotate exported library sinks explicitly.
-- **Refinements inside imported type definitions:** A `{not ℓ}` written on a field of an imported type does not bind a parameter the importer declares with that type (the `iface` carries labels on types, not refinements). An imported *function's* parameters keep their refinements (`design_docs/planned/m-ifc-cross-module-labels.md`).
+- **Refinements inside imported type definitions:** A `{not ℓ}` written inside an imported type (on a field, or on a function type's parameter such as `type Logger = (string{not pii}) -> unit ! {IO}`) does not bind a value the importer declares with that type (the `iface` carries labels on types, not refinements). Labels (`<ℓ>`) in the same positions are enforced. An imported *function's* parameters keep their refinements (`design_docs/planned/m-ifc-cross-module-labels.md`).
 - **Sink refinements are parameter-only:** Return types cannot carry `{not LABEL}`.
 - **No runtime IFC:** All labels erase at compile time (`ailang verify` additionally checks pure contracts across imported pure functions).
 

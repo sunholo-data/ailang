@@ -27,7 +27,7 @@ func (mr *ModuleRegistry) ifcImports(name string, file *ast.File, scope *types.T
 	out.Types = types.NewIFCTypeEnv(scope)
 	for _, modName := range sortedModuleNames(mr.modules) {
 		if modName != name {
-			iface.AddIFCTypes(out.Types, &iface.Iface{Module: modName, IFCTypes: mr.modules[modName].IFCTypes}, false)
+			iface.AddIFCTypes(out.Types, mr.ifcTypeView(modName), false)
 		}
 	}
 	if chosen, _, err := mr.constructorsInScope(name, file); err == nil {
@@ -73,6 +73,37 @@ func ifcExportSummaries(file *ast.File, imports types.IFCImports) (map[string]*t
 		return nil, fmt.Errorf("IFC export analysis: %w", err)
 	}
 	return summaries, nil
+}
+
+// ifcTypeView is what a registered module offers importers' IFC pass, in the
+// shape the CLI reads it from an interface: the labelled declarations it
+// published (iface.PublishedIFCTypes, the same decision as the CLI), then its
+// label-free alias bodies and constructors for the types those do not cover.
+// iface.AddIFCTypes reads both, so the CLI and the REPL build one environment
+// by one rule. The caller holds mr.mu.
+func (mr *ModuleRegistry) ifcTypeView(modName string) *iface.Iface {
+	mod := mr.modules[modName]
+	view := &iface.Iface{
+		Module:       modName,
+		IFCTypes:     mod.IFCTypes,
+		TypeAliases:  mod.TypeAliases,
+		Constructors: map[string]*iface.ConstructorScheme{},
+	}
+	for _, c := range mr.constructors {
+		if c == nil || c.Module != modName {
+			continue
+		}
+		var result types.Type = &types.TCon{Name: c.TypeName, Module: c.Module}
+		if len(c.TypeParamNames) > 0 {
+			args := make([]types.Type, len(c.TypeParamNames))
+			for i, p := range c.TypeParamNames {
+				args[i] = &types.TVar2{Name: p, Kind: types.Star}
+			}
+			result = &types.TApp{Constructor: result, Args: args}
+		}
+		view.Constructors[c.CtorName] = &iface.ConstructorScheme{TypeName: c.TypeName, CtorName: c.CtorName, FieldTypes: c.FieldTypes, ResultType: result, Arity: c.Arity}
+	}
+	return view
 }
 
 // sortedModuleNames lists registered modules in name order (deterministic).

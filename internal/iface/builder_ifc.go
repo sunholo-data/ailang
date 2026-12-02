@@ -29,10 +29,22 @@ type IFCTypeCtor struct {
 	Fields []types.Type
 }
 
-// OwnIFCTypes reads every type file declares (exported or not: an exported
-// type may name a private one) as IFCTypeDecls, with scope — the module's
+// PublishedIFCTypes is THE decision of what a module publishes for its
+// importers' IFC pass, used by the interface builder (CLI) and the REPL/WASM
+// loader alike so the two cannot drift: nil unless one of the module's types
+// carries a label anywhere (types.IFCTypesCarryLabels, imported ones read
+// through imported); otherwise every type the module declares (exported or
+// not: an exported type may name a private one), with scope — the module's
 // type resolver — naming what each refers to.
-func OwnIFCTypes(scope *types.TypeScope, file *ast.File) map[string]*IFCTypeDecl {
+func PublishedIFCTypes(scope *types.TypeScope, file *ast.File, imported *types.IFCTypeEnv) map[string]*IFCTypeDecl {
+	if !types.IFCTypesCarryLabels(file, imported) {
+		return nil
+	}
+	return ownIFCTypes(scope, file)
+}
+
+// ownIFCTypes reads every type file declares as IFCTypeDecls.
+func ownIFCTypes(scope *types.TypeScope, file *ast.File) map[string]*IFCTypeDecl {
 	out := map[string]*IFCTypeDecl{}
 	if file == nil {
 		return out
@@ -73,13 +85,10 @@ func OwnIFCTypes(scope *types.TypeScope, file *ast.File) map[string]*IFCTypeDecl
 	return out
 }
 
-// addIFCTypes publishes the module's labelled type declarations when any of
-// its types carries a label (directly or through a type it names); a module
-// whose types carry none publishes nothing and its interface is unchanged.
+// addIFCTypes publishes the module's labelled type declarations
+// (PublishedIFCTypes).
 func (b *Builder) addIFCTypes(ifc *Iface, file *ast.File) {
-	if types.IFCTypesCarryLabels(file, b.imports.Types) {
-		ifc.IFCTypes = OwnIFCTypes(b.scope, file)
-	}
+	ifc.IFCTypes = PublishedIFCTypes(b.scope, file, b.imports.Types)
 }
 
 // AddIFCTypes records the type declarations ifc carries in env, keyed by

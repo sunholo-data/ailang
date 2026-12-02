@@ -22,6 +22,12 @@ export type Nest = {p: Priv}
 export func mkDoc() -> Doc = {body: "x", title: "t"}
 `
 
+// hlib's ONLY label is on a function type's parameter: a demand on the
+// argument, not a label any value carries. It must still be published.
+const ifcTHLib = `module hlib
+export type Handler = (string<sqlsafe>) -> string
+`
+
 // mid writes no label itself; its types carry Doc's through the name.
 const ifcTMid = `module mid
 import lib (Doc)
@@ -73,6 +79,27 @@ export func main() -> unit ! {IO} = use({p: {s: "x"}})`, "labelled <pii>"},
 ` + ifcTSink + `func use(s: Secret) -> unit ! {IO} = piisink(s)
 export func main() -> unit ! {IO} = use("x")`, "labelled <pii>"},
 
+	{"imported function type with a labelled parameter only", `import hlib (Handler)
+export func run(h: Handler, x: string<arg>) -> string = h(x)`, "declared string<sqlsafe>, which does not cover it"},
+	{"same-module function type with a labelled parameter (control)", `type Handler = (string<sqlsafe>) -> string
+export func run(h: Handler, x: string<arg>) -> string = h(x)`, "declared string<sqlsafe>, which does not cover it"},
+
+	// Newly rejected, as the same programs with the type declared locally
+	// already are: a generic record is not field-precise (recordTypeOf does
+	// not instantiate), and match destructuring is conservative.
+	{"unlabelled field of an imported GENERIC record (not field-precise)", `import lib (Box)
+` + ifcTSink + `func use(b: Box[string]) -> unit ! {IO} = piisink(b.v)
+export func main() -> unit ! {IO} = use({v: "x", tag: "t"})`, "labelled <pii>"},
+	{"same-module generic record (control)", ifcTSink + `type Box[a] = {v: a, tag: string<pii>}
+func use(b: Box[string]) -> unit ! {IO} = piisink(b.v)
+export func main() -> unit ! {IO} = use({v: "x", tag: "t"})`, "labelled <pii>"},
+	{"unlabelled constructor arm of an imported ADT with a labelled one", `import lib (Wrap, W, Plain)
+` + ifcTSink + `func use(w: Wrap) -> unit ! {IO} = match w { W(s) => println(s), Plain(s) => piisink(s) }
+export func main() -> unit ! {IO} = use(Plain("t"))`, "labelled <pii>"},
+	{"same-module ADT unlabelled arm (control)", ifcTSink + `type Wrap = W(string<pii>) | Plain(string)
+func use(w: Wrap) -> unit ! {IO} = match w { W(s) => println(s), Plain(s) => piisink(s) }
+export func main() -> unit ! {IO} = use(Plain("t"))`, "labelled <pii>"},
+
 	{"unlabelled field of an imported record stays clean", `import lib (Doc)
 ` + ifcTSink + `func use(d: Doc) -> unit ! {IO} = piisink(d.title)
 export func main() -> unit ! {IO} = use({body: "x", title: "t"})`, ""},
@@ -90,7 +117,7 @@ func ifcTFixture(t *testing.T, app string) {
 	t.Chdir(t.TempDir())
 	t.Setenv("AILANG_NO_CACHE", "1")
 	t.Setenv("AILANG_STDLIB_PATH", "")
-	for name, src := range map[string]string{"lib.ail": ifcTLib, "mid.ail": ifcTMid, "facade.ail": ifcTFacade, "app.ail": "module app\n" + app + "\n"} {
+	for name, src := range map[string]string{"lib.ail": ifcTLib, "mid.ail": ifcTMid, "facade.ail": ifcTFacade, "hlib.ail": ifcTHLib, "app.ail": "module app\n" + app + "\n"} {
 		if err := os.WriteFile(name, []byte(src), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -137,5 +164,37 @@ func TestIFCImportedTypeLabelsWarmDependency(t *testing.T) {
 	_, err := runModuleWithCacheDependencies(t.Context(), cfg, src, productionCacheDependencies())
 	if err == nil || !strings.Contains(err.Error(), "labelled <pii>") {
 		t.Fatalf("warm lib/mid, edited caller: leak accepted or wrong error: %v", err)
+	}
+}
+
+// Adding a label to a field of a dependency's type re-checks an UNCHANGED,
+// cache-warm importer. The label is in neither the interface digest nor the
+// (label-free) alias bodies, so only the IFCTypes part of the dependency key
+// (cacheDepDigest) invalidates the importer's entry; without it the importer
+// was served its stale "no errors".
+func TestIFCImportedTypeLabelAddedToWarmDependency(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("AILANG_STDLIB_PATH", "")
+	t.Setenv("AILANG_NO_CACHE", "")
+	t.Setenv("AILANG_CACHE_DIR", t.TempDir())
+	write := func(name, src string) {
+		t.Helper()
+		if err := os.WriteFile(name, []byte(src), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("lib.ail", "module lib\nexport type Doc = {body: string, title: string}\n")
+	write("app.ail", "module app\nimport lib (Doc)\n"+ifcTSink+"func use(d: Doc) -> unit ! {IO} = piisink(d.body)\nexport func main() -> unit ! {IO} = use({body: \"x\", title: \"t\"})\n")
+	cfg := Config{Mode: ModeCheck}
+	src := Source{Filename: "app.ail"}
+	for _, run := range []string{"cold", "warm"} {
+		if _, err := runModuleWithCacheDependencies(t.Context(), cfg, src, productionCacheDependencies()); err != nil {
+			t.Fatalf("%s, unlabelled dependency: %v", run, err)
+		}
+	}
+	write("lib.ail", "module lib\nexport type Doc = {body: string<pii>, title: string}\n")
+	_, err := runModuleWithCacheDependencies(t.Context(), cfg, src, productionCacheDependencies())
+	if err == nil || !strings.Contains(err.Error(), "labelled <pii>") {
+		t.Fatalf("label added to a warm dependency; unchanged importer accepted or wrong error: %v", err)
 	}
 }

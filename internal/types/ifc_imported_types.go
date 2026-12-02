@@ -279,17 +279,83 @@ func (e *IFCTypeEnv) astRecord(fields map[string]Type) *ast.RecordType {
 }
 
 // IFCTypesCarryLabels reports whether any type file declares carries an IFC
-// label — written in it, or in a type it names (imported ones read through
-// imported). Such a module publishes its labelled declarations in its
-// interface for importers' IFC pass; one whose types carry none publishes
-// nothing, so its interface is unchanged.
+// label ANYWHERE — a field, an alias body, a constructor field, and a
+// function type's parameters as well as its return (a parameter label is a
+// demand on the argument, ifc_param_bound.go) — written in it or in a type it
+// names (imported ones read through imported). Such a module publishes its
+// labelled declarations for importers' IFC pass; one whose types carry none
+// publishes nothing, so its interface is unchanged. (deepLabel is the wrong
+// question here: it is the label a VALUE of the type carries, which excludes
+// function parameters.)
 func IFCTypesCarryLabels(file *ast.File, imported *IFCTypeEnv) bool {
 	if file == nil {
 		return false
 	}
 	ts := newIFCTypes(file, imported)
-	for name := range ts.decls {
-		if !LabelEqual(ts.deepDecl(name), LabelBottom()) {
+	stack := make([]*ast.TypeDecl, 0, len(ts.decls))
+	for _, td := range ts.decls {
+		stack = append(stack, td)
+	}
+	seen := map[*ast.TypeDecl]bool{}
+	for len(stack) > 0 {
+		td := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if seen[td] {
+			continue
+		}
+		seen[td] = true
+		for _, body := range declBodyTypes(td) {
+			if writesLabel(body, func(name string) {
+				if d, ok := ts.decl(name); ok {
+					stack = append(stack, d)
+				}
+			}) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// writesLabel reports whether a <label> is written anywhere in t, reporting
+// every type name t refers to through onName.
+func writesLabel(t ast.Type, onName func(string)) bool {
+	switch tt := t.(type) {
+	case nil:
+		return false
+	case *ast.LabelledType:
+		return tt.Label != nil || writesLabel(tt.Base, onName)
+	case *ast.SimpleType:
+		onName(tt.Name)
+		return false
+	case *ast.TypeVar:
+		return false
+	case *ast.ListType:
+		return writesLabel(tt.Element, onName)
+	case *ast.ArrayType:
+		return writesLabel(tt.Element, onName)
+	case *ast.TupleType:
+		return anyWritesLabel(tt.Elements, onName)
+	case *ast.RecordType:
+		for _, f := range tt.Fields {
+			if f != nil && writesLabel(f.Type, onName) {
+				return true
+			}
+		}
+		return false
+	case *ast.TypeApp:
+		onName(tt.Constructor)
+		return anyWritesLabel(tt.Args, onName)
+	case *ast.FuncType:
+		return anyWritesLabel(tt.Params, onName) || writesLabel(tt.Return, onName)
+	default:
+		panic(fmt.Sprintf("ifc writesLabel: unhandled ast.Type %T", t))
+	}
+}
+
+func anyWritesLabel(ts []ast.Type, onName func(string)) bool {
+	for _, t := range ts {
+		if writesLabel(t, onName) {
 			return true
 		}
 	}

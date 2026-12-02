@@ -17,6 +17,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/sunholo-data/ailang/internal/pipeline"
 )
 
 func TestServeAPI_MCPToolSurface(t *testing.T) {
@@ -76,9 +78,10 @@ func TestCompileCacheClear_Artifacts(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(modulesRoot, "orphan", "nested", ".artifacts-dead.tmp"), []byte("partial"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		// The version must equal internal/pipeline cacheKeyVersion: an older manifest is
-		// discarded as stale and the clear reports 0 entries.
-		manifest := `{"version":"v16","entries":{"seed":{"cache_key":"key","iface_digest":"digest","compile_time_ms":1,"timestamp":"2026-01-01T00:00:00Z"}}}`
+		// The version must equal the cache format version (read from the pipeline,
+		// so a bump cannot strand it): an older manifest is discarded as stale and
+		// the clear reports 0 entries.
+		manifest := `{"version":"` + pipeline.CacheFormatVersion() + `","entries":{"seed":{"cache_key":"key","iface_digest":"digest","compile_time_ms":1,"timestamp":"2026-01-01T00:00:00Z"}}}`
 		if err := os.WriteFile(filepath.Join(compileRoot, "manifest.json"), []byte(manifest), 0o644); err != nil {
 			t.Fatal(err)
 		}
