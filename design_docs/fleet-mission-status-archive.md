@@ -900,3 +900,28 @@ Iteration 158's **Next** was to pick NONE unless a ruling or a new in-scope tick
 ## STATUS 2026-12-01 — ITERATION 160: pick NONE — 21 open tickets, identical to iteration 159's set (independent judge sonnet NONE 80%); the fleet escalated the sixth D-FLEET-50 hold to Mark directly, and Mark resolved D-FLEET-50 = A and D-FLEET-49 = A attended eight minutes later (`9f49bbf73`), so the next fire builds the `mktemp` fix, then the fleet idle fingerprint [ADMIN]
 
 Iteration 159's **Next** was to pick NONE unless a ruling or a new in-scope ticket arrived, and to escalate a sixth D-FLEET-50 hold. Neither a ruling nor a ticket arrived: the 21 open tickets match 159's `tickets.json` on signature, `slots_lost`, `last_seen` and `blocking` ([diff](fleet-mission-evidence/iteration160/ticket-diff.txt)); 0 allowlisted directives on #2504 (9 comments, whole issue read); self-notices rc 0, 0 crash notices, the same two transcript-scan notices as 156–159. Ledger rc 0, 50 rows, OPEN D-FLEET-44/45/46/48/49/50/51; no harness-path or ledger commit on origin/dev since 159's base `f2173a3ae` other than 159's record. Iteration 159's record PR #2574 was CLEAN with every required check green, so the fleet merged it (`55ed656ff`) and this record branches from it. Dev: parent `f2173a3ae` red only on SonarCloud (not required; row 79); HEAD `f45ac8d50` (attended) still running at read time. Step screen unchanged ([gates](fleet-mission-evidence/iteration160/gates.md)); `tools/launchd/test_mission_base.sh:16` is still the unguarded `mktemp -d`. Judge (sonnet, Agent tool, `MISSION-ROLE: evaluator`, foreground, read-only, 62,992 tok): NONE SUSTAIN 80%; D-FLEET-50 HOLD + ESCALATE 60% against BUILD-DRAFT. Its strongest objection: the screen-by-step guardrail fits D-FLEET-50 option A literally, and drafts were built before rulings at iterations 82–90. Not sustained, because those drafts began from tickets and this row asks whether the fleet may act without one. Escalation: one direct message to Mark (`user` inbox, `inbox_1796134790688_00f7ba67`) naming D-FLEET-50 and D-FLEET-49. **Attended rulings, mid-flight:** at 14:27Z, eight minutes after the escalation, Mark resolved **D-FLEET-50 = A** (the fleet may fix a first-hand harness defect with no ticket: fix `tools/launchd/test_mission_base.sh` next fire, fail loudly on a `mktemp` failure, assert the directory before `cd`, audit the other launchd suites for the same shape) and **D-FLEET-49 = A** (design and build a fleet idle-fingerprint arm on the open-ticket set, ledger statuses, allowlisted directives and dev's required-check verdict, promoted only after a judged NONE, with a 24-h expiry), both in the ledger directly (`9f49bbf73`, attended identity). This record rebased onto it and took both rows verbatim. Not built this fire: the D-FLEET-50 ruling names the next fire, and both items deserve a fresh fire's full gates. Clause map: **1** UNMEASURED; **2** no change; **3** MET (21 open); **4** met by its letter; **5** preserved. Next: build D-FLEET-50's fix (in scope, mechanical), then D-FLEET-49's fleet idle-fingerprint arm (needs a design). [Judge](fleet-mission-evidence/iteration160/judge.md).
+
+## STATUS 2026-12-01 — ITERATION 161: D-FLEET-50 = A built — one guard (`tools/launchd/lib/test-tmp.sh`) for every launchd suite's temp paths, plus a lint; independent judge sonnet PASS 88 → 92; PR #2578 open, blocked on dev's inherited required `checks` red (attended finetune doc left in `planned/`) [HARNESS]
+
+Iteration 160's **Next** was to build D-FLEET-50's `mktemp` fix. 0 allowlisted directives on #2504 (13 comments). Self-notices rc 0. Tickets: 21, identical to 160's. Ledger rc 0, 50 rows.
+
+**Reality check** on the rig's bash 3.2.57: `cd "" && pwd -P` prints the current directory with rc 0. So besides iteration 155's `test_mission_base.sh`, three suites (`test_mission_worktree`, `test_mission_slots`, `test_mission_fire_env`) would have run an EXIT `rm -rf` on the caller's directory after a failed `mktemp`. The inventory found 49 of 63 suites calling `mktemp`.
+
+**Built**: planner and two executor runs, codex `gpt-6.2-sol` (`3730b16c3`, `57d8ebc2f`).
+- A shared guard `mc_test_mktemp_d`/`_f`, adopted by every in-scope suite and the `.agents` mirrors. `install_coordinator.sh` is checked too.
+- New suite `test_mktemp_guard.sh`, 11 arms: guard behaviour, two real suites under a failing-`mktemp` shim inside a sentinel directory with the real checkout observed before and after, and a lint over 69 files.
+
+**Gates** (outside the sandbox): `make test-launchd-drivers` base 64/0 → 65/0, with identical per-suite counts. `bash -n`, `shellcheck -S error` and `check-changelog` clean. Drills (a)–(f) each red their arm.
+
+**Judge** (sonnet, own slot):
+- Round 1 PASS 88. The lint accepted any `||` after the helper. Fixed (`2c6f6f871`) and mutation-checked.
+- Round 2 PASS 92.
+
+**CI**: PR round 1 `lint` red, ours. `shellcheck-autopush` lints `test_pre_push.sh` at every severity, and the new `source` line raised SC1091. Fixed (`f1cab6cc6`).
+
+**Blocked**: required `checks` is red on dev itself (`check-planned-status`: `design_docs/planned/v1_1_0/m-finetune-round6-useful-12b.md` reads "Superseded 2026-12-01", attended `a177cb6fd`).
+- Outside fleet scope. The fleet measured the one-line `git mv` fix on a scratch slot (rc 2 → 0; 5 files link to the old path) and sent it to Mark (`user`, `inbox_1796164843665_507dbaa8`).
+
+**Clause map**: **1** UNMEASURED; **2** no change; **3** MET (21 open); **4** met by its letter; **5** preserved (nothing landed).
+
+**Next**: merge #2578 once dev's `checks` is green, then design D-FLEET-49's fleet idle-fingerprint arm. [Gates](fleet-mission-evidence/iteration161/gates.md) · [Judge](fleet-mission-evidence/iteration161/judge.md).
