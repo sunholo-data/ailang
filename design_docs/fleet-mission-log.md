@@ -2167,3 +2167,69 @@ The other 17 are unchanged: ruling-gated on D-FLEET-44/45/46, held by their queu
 - Controller-authored hunks: the stub argc fix, the `.agents` mirror, the green-older-tip case and the Gate 5 PR rule. All were judged in round 2.
 - Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The planner and executor ran on the codex recipe the table names, and the evaluator ran on the Agent tool. The designer was not needed. No role was unspawnable and no fallback was used. Executor B's cap is a timeout, not a lane failure.
 - Driver routing note verbatim: (empty). Cost: metered $0 (codex and Anthropic subscriptions). Quorum probe: 1 codex seat, ABSENT (quota), $0.
+
+## 163 — 2026-12-02 — D-FLEET-46 = A bookkeeping: `quorum:gpt6-1-sol-openai-api-credits-exhausted` resolved; with codex headroom at 4.9pp, live 1-seat quorums seated both OpenAI seats at $0 (independent sonnet judge RESOLVE 88%); #2580/#2578 stay blocked on dev's inherited `checks` red, and D-FLEET-52 is unanswered (default B) [ADMIN]
+
+**Pick**: iteration 162's **Next** item 2, D-FLEET-46 = A bookkeeping (one ticket per fire). Item 1, the D-FLEET-52 `git mv`, has no ruling, so its default B holds.
+
+**Preflight / observe** ([gates](fleet-mission-evidence/iteration163/gates.md)):
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN; routing note empty; `MISSION_OVER_RATION=google`.
+- Running skill (`SKILL.md` + 13 resources) matches origin/dev at the resolved symlink target. Pin = origin/dev = `6a8e067ce`, drift 0.
+- Open fleet PR #2580 (stacked on #2578) carries iteration 162's record, so it was this fire's Gate-1 input, and this record stacks on it.
+- 0 allowlisted directives on #2504 (17 comments, whole issue read).
+- Self-notices rc 0: 0 crash notices; the same two transcript-scan notices on #2445 as 156–162.
+- Ledger: rc 0 with 50 rows on origin/dev. Provenance `attended` for D-FLEET-46/48/49/50/51. D-FLEET-52 is OPEN on the PR branch only.
+- Dev HEAD `6a8e067ce`: required `checks` is still red on the same `check-planned-status` finetune doc. The 3 dev CI runs since 162 were all attended finetune pushes, and all are red. SonarCloud is also red (not required).
+- Tickets: 20 open. The diff against 162's snapshot is only 162's own resolution.
+- No died-mid-flight trace.
+
+**Reality check**:
+- Codex window: `used 2.0% / allowed 6.9%`, so headroom is 4.9pp, at or above the 2pp start margin that parked the ticket at 162.
+- `41c628b94` (#2347) is an ancestor of origin/dev and of the installed binary `a177cb6fd`.
+- `go test ./internal/mission/quorum/ ./cmd/ailang/ -run Codex`: 34 PASS.
+- The ticket's own repro (stapledon i44, world): the OpenAI quorum seat was ABSENT (unreachable) because it billed the out-of-credit API org.
+
+**Did**:
+- Live 1-seat quorum on `design_docs/fleet-rulings.md` with `--reviewers codex:gpt-6.2-sol`: the seat was present, cost $0, 282k tok in, and returned a real verdict ([artifact](fleet-mission-evidence/iteration163/quorum-1seat-sol.json)). The run's rc 3 is the doc being blocked. That verdict is about the doc, not the seat.
+- Judge (sonnet, Agent tool, foreground, read-only): **RESOLVE 88%**, **SUSTAIN 80%** for holding the PRs and for taking one ticket only. Its strongest objection: the default pool's OpenAI seat is `codex:gpt-6.2-astra`, which the probe did not exercise.
+- Closed that objection with a second 1-seat probe on `codex:gpt-6.2-astra`: present, $0 ([artifact](fleet-mission-evidence/iteration163/quorum-1seat-astra.json)).
+- `ailang mission ticket resolve quorum:gpt6-1-sol-openai-api-credits-exhausted` rc 0: 3 occurrences, replied to stapledon and world. Open tickets: 20 → 19.
+  - The [resolution](fleet-mission-evidence/iteration163/resolution.txt) names both seats and states the quota caveat: below the 2pp margin the seat is ABSENT (quota) by design.
+- **Slip, corrected:** `--sha` was given a hand-typed `41c628b94c1d`, which is not a commit (the true SHA is `41c628b948fa…`). The CLI stores `--sha` unvalidated and ships it in the reply payload. Corrections naming the full SHA went to `mission-world` (`inbox_1796219015533_98d1af87`) and `mission-stapledon` (`inbox_1796219021871_18067601`, `--force` because no agent serves that inbox).
+- Queue rows 21 and 50 are tagged RESOLVED (50 was resolved at 162 but never tagged). STATUS 160 rotated to the archive.
+
+**Ruled out**:
+- Doing the D-FLEET-52 `git mv` without a ruling: the default is B, and D-FLEET-50 = A covers first-hand *harness* defects, not a finetune doc's status.
+- A second D-FLEET-46 ticket this fire: the ruling says one per fire.
+- Chasing the quorum reviewer's objection to `fleet-rulings.md` (World and Stapledon charters do not link the ledger): it was a probe by-product, not a ticket, and the guardrails forbid self-sourcing. It is noted here only.
+
+**Retro lane**:
+- Friction 1 is a first-hand harness defect. `ailang mission ticket resolve --sha` accepts any string, while the charter guardrail says `--sha <commit on origin/dev>`, and nothing enforces it. D-FLEET-50 = A admits fixing it with no ticket. The fix is small: `cmd/ailang/mission_ticket.go` resolves `--sha` via `git rev-parse --verify <sha>^{commit}`, asserts ancestry of origin/dev, and stores the full SHA. Not built this fire (one item per iteration).
+- Friction 2: the D-FLEET-52 row exists only on a blocked PR branch, so the attended ledger channel (`mission_answer.sh` on dev) cannot answer it. Only the bookkeeping issue can. This is the first instance, and a consequence of records stacking behind a red.
+
+**Progress**:
+- Clause 1 UNMEASURED.
+- Clause 2: one ticket closed. It was filed 10-01, so it is not a turnaround win.
+- Clause 3 MET (19 open).
+- Clause 4 met by its letter.
+- Clause 5 preserved (nothing landed on dev).
+
+**Validation**: darwin/arm64. `mission_decisions.sh --check` rc 0 (51 rows on the branch). STATUS arithmetic asserted (491 → 491: +4 new, −4 moved), with archive `ITERATION 160` = 1 and control `159` = 1.
+
+**Landing**: NOT landed. The record commits to `fleet/i162-fleet-idle-fp` (PR #2580), stacked on 162's record. No code changed.
+
+**Next**:
+1. Under D-FLEET-52 = A, do the `git mv` first. Otherwise re-measure dev's `checks`, and when it is green, merge #2580 (carrying #2578) and run `make test-launchd-drivers` on the merged origin/dev.
+2. D-FLEET-46 = A: the next ticket in the class is the `509146d24` trio (`executor:codex-credential-collision-drops-automatic-planner-handoffs`, `executor:codex-credential-lease-collision-fails-concurrent-dispatch`, `coordinator:job-retry-success-dropped-after-failed-completion`). Re-check each ticket's own repro at HEAD.
+3. When a fire has room, use D-FLEET-50 = A for the `ticket resolve --sha` validation (Friction 1).
+
+**Routing evidence**: base=`6a8e067ce4d35e134b489951c50035d295e257ed`@2026-12-02T13:44:02Z (Gate 4); Gate 1 base the same SHA @13:38:25Z.
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer: not spawned. Bookkeeping, no doc.
+- Planner: not spawned. Bookkeeping, no code.
+- Executor: not spawned. Bookkeeping, no code.
+- Evaluator: resolver `agent-tool sonnet declared:alias-pin`. Run as Agent tool `model=sonnet` with `MISSION-ROLE: evaluator`, foreground, read-only: 1 spawn, 54,542 tok.
+- Judge independence: sonnet ≠ opus controller. No generator ran.
+- Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran. No role was unspawnable and no fallback was used. The other three roles had no work: nothing to design, plan or build.
+- Quorum probes: 2 × 1 codex seat (`gpt-6.2-sol`, `gpt-6.2-astra`), $0, about 282k tok in each.
+- Cost: metered $0.

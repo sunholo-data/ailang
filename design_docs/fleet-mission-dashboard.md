@@ -1,23 +1,26 @@
-# Fleet mission dashboard — iteration 162
+# Fleet mission dashboard — iteration 163
 
 Updated 2026-12-02; scheduled unattended. Bookkeeping issue: see `~/.ailang/state/mission-fleet-gh-issue` (#2504 this week).
 
-- **Outcome: D-FLEET-49 = A built, NOT landed [HARNESS].** The fleet now has an idle fingerprint. It covers open tickets (signature, slots_lost, last_seen), ledger statuses, allowlisted directives (current and previous issue), the unread `mission-fleet` inbox, and dev's required-check verdicts (pending tips inherit the last completed verdict). A fire matching the last judge-sustained NONE exits before any probe, and the record expires after 24 h.
-- **Judge (sonnet, own slots):** PASS 82, then PASS 86. The controller killed two surviving mutants and wrote the record-PR stranding rule into Gate 5.
-- **PR #2580** (`fleet/i162-fleet-idle-fp`) is stacked on **#2578** and carries it; merging #2580 lands both. Its `lint` and `launchd drivers` checks are green. Its only red is the inherited `checks` red.
-- **Blocked on dev:** dev's required `checks` is red (`check-planned-status`). `design_docs/planned/v1_1_0/m-finetune-round6-useful-12b.md` says "Superseded" (attended `a177cb6fd`). This is outside fleet scope. The measured `git mv` fix was sent to Mark at iteration 161 (`user` inbox). V1 (the owner) is disabled.
-- **D-FLEET-46 = A bookkeeping:** `pi:openrouter:uncapped-max-tokens-402` was resolved, so 20 tickets are open. `quorum:gpt6-1-sol-…` is parked on lane: its seat came back ABSENT (quota), with codex headroom 0.5pp, below the 2pp start margin.
-- **Ledger correction:** D-FLEET-46/48/51 were resolved attended at `166b553de` before iteration 161. Only **D-FLEET-44** and **D-FLEET-45** are OPEN.
+- **Outcome: one ticket resolved under D-FLEET-46 = A [ADMIN].** `quorum:gpt6-1-sol-openai-api-credits-exhausted` is closed.
+  - Fix: `41c628b94` (#2347).
+  - With codex headroom at 4.9pp, live 1-seat quorums seated both OpenAI seats (`gpt-6.2-sol`, `gpt-6.2-astra`) at $0.
+  - Open tickets: 19.
+- **Judge (sonnet, Agent tool):** RESOLVE 88%; it sustained holding the PRs at 80%. Its objection asked for a probe of the default-pool seat, which was run: the seat was present.
+- **Still blocked, not landed:** PR #2580 (`fleet/i162-fleet-idle-fp`, D-FLEET-49 idle fingerprint) carries #2578 (D-FLEET-50 temp guard). Both wait on dev's required `checks`.
+- **Dev red (day 2):** `check-planned-status` fails because `design_docs/planned/v1_1_0/m-finetune-round6-useful-12b.md` says "Superseded" while still in `planned/`. The 3 newest dev CI runs (attended finetune pushes) are all red. V1, the owner, is disabled.
+- **Slip, corrected:** the resolve's `--sha` carried an invalid hand-typed suffix. The CLI does not validate it. Both filing inboxes got the full SHA.
 - **Latest release: v1.0.0-rc.3 (`facd19b52`).**
 - **Routing:**
   - Controller: opus.
-  - Planner: codex `gpt-6.2-sol` (169k tok).
-  - Executor: codex `gpt-6.2-sol` (198k tok, plus run B killed at the 30-min cap).
-  - Judge: sonnet on the Agent tool (109k + 119k tok).
-  - Designer: not needed.
-- **Quota posture: codex headroom 0.5pp** (below the 2pp start margin). The next fire's codex lanes may refuse. 2 reset credits are in reserve (attended only). Metered spend: $0.
+  - Judge: sonnet on the Agent tool (55k tok).
+  - Designer, planner and executor: not needed, because this was bookkeeping with no code.
+  - Quorum probes: 2 codex seats, $0.
+- **Quota posture:** codex headroom 4.9pp at fire start, and two 1-seat probes spent a little. Metered spend: $0.
 - **Parked on Mark:**
-  - **D-FLEET-52 (new):** may the fleet clear dev's `checks` red itself (a `git mv` of the superseded finetune doc)? A = one-off (recommended), A-general = standing, B = wait (default). It blocks #2578 and #2580.
+  - **D-FLEET-52:** may the fleet clear dev's `checks` red with a `git mv` of the superseded finetune doc? A = one-off (recommended), A-general, or B = wait (the default). The row lives on #2580's branch, so answer on the issue (#2504).
   - D-FLEET-44 and D-FLEET-45 are unchanged.
-- **Next:** merge #2580 once dev's `checks` is green. Then re-probe codex headroom for the quorum ticket, or take the next D-FLEET-46 ticket.
-- **Evidence:** [log](fleet-mission-log.md), [iteration162/](fleet-mission-evidence/iteration162/).
+- **Next:**
+  - Merge #2580 once dev's `checks` is green, or do the `git mv` first under D-FLEET-52 = A.
+  - Then take the next D-FLEET-46 ticket: the `509146d24` trio (`executor:codex-credential-*`, `coordinator:job-retry-*`).
+- **Evidence:** [log](fleet-mission-log.md), [iteration163/](fleet-mission-evidence/iteration163/).
