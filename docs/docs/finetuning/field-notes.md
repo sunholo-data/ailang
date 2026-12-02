@@ -2,8 +2,8 @@
 sidebar_position: 2
 title: Field notes (what fine-tuning is like day to day)
 description: Lessons from running AILANG fine-tunes, each drawn from something that actually happened - where the time goes, why the score lies, and the habits that kept the work honest.
-reviewed: 2026-11-28
-reviewBy: 2027-02-28
+reviewed: 2026-12-02
+reviewBy: 2027-03-02
 tier: internal
 ---
 
@@ -416,20 +416,29 @@ lets a small local model punch above its parameter class ([D-FT-26](./decisions.
 call deterministic verifiers (`ai-check`, `test`, `iface`) rather than relying on token-level mental
 execution alone.
 
-## 29. `99%` GPU utilization can still waste `30%` of your step time when unified memory sits idle
+## 29. Idle Metal memory during checkpointed QLoRA does not mean you can turn off `grad_checkpoint` at 12k context
 
 During `train_g1`, live Metal (`IOAccelerator`) telemetry on the 128 GiB Apple M4 Max reported:
 
 - **GPU Core Utilization:** `99%` (`Renderer 99%`).
 - **Allocated Metal memory:** **`18.8 GB`** (`15.6 GB` actively wired) out of a **`107.5 GiB`
-  (`115.4 GB`)** `max_recommended_working_set_size` — **84% of GPU-addressable unified memory was
-  sitting completely idle**.
+  (`115.4 GB`)** `max_recommended_working_set_size` — making **84% of GPU-addressable unified memory**
+  look idle.
 
-Why was a saturated GPU only using `18.8 GB`? Because `pilot5.yaml` kept `grad_checkpoint: true`
-from generic laptop defaults, discarding forward activations across all 48 layers and **recomputing a
-second forward pass inside every backward step** (~25–30% wall-clock overhead) to save ~22 GB of
-memory on a machine with ~90 GiB free. Switching `grad_checkpoint: false` for `g2` (`~38–45 GB` at
-`max_seq_length: 8192`) eliminates that recomputation for free ([Baseline](./baseline.md#training-capacity--gpu-efficiency-mac-studio-m4-max-128-gib)).
+On paper, turning off `grad_checkpoint: false` in `pilot5.yaml` looked like a free ~25–30% step-time
+win by skipping forward activation recomputation across 48 layers. When we tested `grad_checkpoint:
+false` on the post-outage `ckpt2000` resume of `train_g1`, **forward-only validation ran at
+`~7.4 GB` RSS (`val = 0.434`), but the very first backward pass (`0 / 1,814`) crashed with
+`RuntimeError: [METAL] Command buffer execution failed: Insufficient Memory
+(00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)`**. Gemma 4 12B's `262,144`-token vocabulary
+plus `48` transformer layers storing full uncheckpointed attention and SwiGLU intermediates across up
+to `12,288` tokens (`max_seq_length: 12288`; `g2` reaches `p95 = 6,062`, `max = 12,271`) exceeds
+Metal's `107.5 GiB` (`115.4 GB`) working set and `80.6 GiB` buffer ceiling. Restoring
+`grad_checkpoint: true` keeps peak Metal allocation at **`~18.8 GB` with `0` OOM across 12k-token
+sequences** — and catching this on `train_g1` saved `g2` from an unattended overnight crash
+([Baseline](./baseline.md#training-capacity--gpu-efficiency-mac-studio-m4-max-128-gib),
+[D-FT-26](./decisions.md); `grad_checkpoint: false` remains viable only for shorter `<=4k` context
+windows).
 
 At the same time, profiling `mx.device_info()` answered what this single 128 GiB box can actually
 train: **4-bit QLoRA** scales cleanly through `27B–31B` (`~26–42 GB`) and `70B–72B` (`~65 GB`) up to
@@ -437,9 +446,9 @@ a hard memory ceiling of **`~110B–123B` dense** (`~95–106 GiB`, compute-boun
 **unquantized BF16 LoRA** fits **`12B` comfortably at `~40 GB`** (ceiling `~32B–40B`); and **full
 BF16 fine-tuning** reaches `~5B` with `AdamW` or `~9B–12B` with `Adafactor`/`Lion` + checkpointing.
 
-**The habit:** always read GPU utilization alongside `Alloc system memory` and
-`max_recommended_working_set_size`; never pay activation-recomputation FLOPs to save memory you are
-not using.
+**The habit:** never extrapolate uncheckpointed training memory from forward-only validation RSS or
+checkpointed steady-state Metal allocation; always measure **backward-pass** peak memory at your real
+`max_seq_length` before disabling activation checkpointing.
 
 
 

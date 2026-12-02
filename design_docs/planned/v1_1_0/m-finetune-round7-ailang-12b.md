@@ -76,7 +76,7 @@ Four concrete defects explain every number in the table above:
 | **D4: Keep Round 6's frozen bar (`arm 0d`: 18/24 Core, `arm 0e`: 10/72 compact, `ft-compact-v1`)** — all Round 7 evals use `ailang-ft4` and `ft-compact-v1` unchanged | Preserves strict apples-to-apples comparability with Round 6 Phase 0 baselines (`D-FT-24`) | human | design | high |
 | **D5: Hard programmatic gate (`gate6.py` exit 0) in queue runner** — no Phase 2 full-corpus training starts unless Phase 1 (`g1`) clears `gate6.py` (or triggers its single `5..7` re-run rule) | Prevents unattended GPU burn on failed recipes (fixes Field Note 24 & Round 6 `phase4_chain.sh`) | agent | design | low |
 | **D6: `AdamW` (`weight_decay=0.01`, `lr=3e-5`, grad clip `1.0`) + corrected cosine decay horizon (`upd - warmup`)** | Stabilizes 48-layer rank-32 LoRA updates without cutting effective learning budget by 5× | agent | design | low |
-| **D7: Add AILANG self-verification (`synth_verify.py`: Z3 `ailang ai-check` + `ailang test` inline tests) and set `grad_checkpoint: false` in `g2`** | `Arm 0d` audit showed `4/6` failures (`api_call_json`, `merge_sort`, `pipeline` ×2) were `logic_error`s and `0%` of training episodes used `ai-check`/`test`; `train_g1` uses only `18.8 GB` of the M4 Max's `115.4 GB` Metal working set, so disabling gradient checkpointing (`~38–45 GB`) cuts ~25–30% step time | human | Phase 2 | low |
+| **D7: Add AILANG self-verification (`synth_verify.py`: Z3 `ailang ai-check` + `ailang test` inline tests) and retain `grad_checkpoint: true` at `max_seq_length: 12288`** *(amended 2026-12-02)* | `Arm 0d` audit showed `4/6` failures (`api_call_json`, `merge_sort`, `pipeline` ×2) were `logic_error`s and `0%` of training episodes used `ai-check`/`test`; `synth_verify.py` stays active (`509` verified items). Testing `grad_checkpoint: false` during `train_g1`'s `ckpt2000` resume hit `RuntimeError: [METAL] Command buffer execution failed: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)` on the first `12,288`-token backward pass (48 layers + `262,144` vocab exceeded `107.5 GiB` Metal working set), so `pilot5.yaml` restored `grad_checkpoint: true` (`~18.8 GB` peak, `0` OOM; `grad_checkpoint: false` is viable only for `<=4k` context) | human | Phase 2 | low |
 
 ### Design Freeze
 
@@ -86,7 +86,7 @@ Before implementation and GPU runs begin, these must be approved by Mark:
 - [x] **D2:** Same-family Context Distillation (`Gemma 4 12B + Full Prompt` → `ft-compact-v1` student on the 75 training benchmarks) instead of off-policy teacher essays — *Approved by Mark, 2026-12-01*
 - [x] **D3:** Full AILANG corpus expansion (`938` long modules split into prefix→declaration completions + `examples/` + `502` stdlib refs + `~1,500` compiler repairs) — *Approved by Mark, 2026-12-01*
 - [x] **D4:** Retain frozen Round 6 baselines (`arm 0d` = 18/24 Core agent; `arm 0e` = 10/72 compact single-shot; serving prompt = `ft-compact-v1`) — *Approved by Mark, 2026-12-01*
-- [x] **D7:** Add Z3 `ailang ai-check` counterexample-repair + `ailang test` inline-test episodes via `synth_verify.py` into `g2`, and set `grad_checkpoint: false` for `g2` — *Approved by Mark, 2026-12-02*
+- [x] **D7:** Add Z3 `ailang ai-check` counterexample-repair + `ailang test` inline-test episodes via `synth_verify.py` into `g2`, and keep `grad_checkpoint: true` for `max_seq_length: 12288` after `grad_checkpoint: false` hit `[METAL] Insufficient Memory` on the first 12k backward pass — *Approved & amended by Mark, 2026-12-02*
 
 ## Deferred Decisions
 
@@ -127,7 +127,7 @@ flowchart LR
   S1 --> T["train2.py Mode-Consistent Renderer\n(AdamW lr=3e-5, clip=1.0, rank 32)"]
   S2 --> T
   T --> G1["Phase 1: g1 (~2.7k mix, ~8h GPU)\nHard Gate: gate6.py >= 18/72"]
-  G1 -->|PASS| G2["Phase 2: g2 Full Mix (~9k+ items, grad_checkpoint: false)"]
+  G1 -->|PASS| G2["Phase 2: g2 Full Mix (~9k+ items, grad_checkpoint: true)"]
   G2 --> E["Phase 3: Core Agent Eval (2x12 tasks vs 18/24 bar)"]
 ```
 
@@ -148,7 +148,7 @@ flowchart LR
 
 4. **Unified Round 7 Mix Builder & Enforced Queue (`tools/finetune/build_mix7.py`, `tools/finetune/round7_run.sh`):**
    - **Mix `g1` (Phase 1 Fast Gate, ~2,750 train items, ~8 GPU-h):** `f2`'s 2,489 single-turn items (`1,510` short repo + `491` bench + `488` stdlib ref) rendered mode-consistently (`enable_thinking=False` prefill) **+** the `~250–350` Context-Distilled `Gemma 4 12B` reasoned benchmark solutions (`enable_thinking=True`). Tests D1 + D2 + D6 directly against `f1`/`f2` with minimal variables changed!
-   - **Mix `g2` (Phase 2 Full Corpus + Agent, ~8,500–10,000+ train items, `grad_checkpoint: false`):** `g1` **+** `~3,000` long-module declaration completions **+** verified `examples/` (`×2`) **+** `~1,500` verified compiler error→fix pairs **+** `448` `synth_compare.py` agent episodes (with initial write thoughts upgraded from Context-Distilled Gemma 4 thoughts where benchmark IDs match) **+** three `synth_verify.py` self-verification slices (replayed end-to-end against `Z3 4.16.0` + pinned `ailang`). Trained with `grad_checkpoint: false` (`~38–45 GB` of the M4 Max's `115.4 GB` Metal working set, vs `18.8 GB` under `grad_checkpoint: true`) for ~25–30% faster step time (D7).
+   - **Mix `g2` (Phase 2 Full Corpus + Agent, `8,047` items, `grad_checkpoint: true`):** `g1` **+** `~3,000` long-module declaration completions (`2,022` built) **+** verified `examples/` (`×2`) **+** `~1,500` verified compiler error→fix pairs **+** `470` `synth_compare.py` agent episodes (with initial write thoughts upgraded from Context-Distilled Gemma 4 thoughts where benchmark IDs match) **+** three `synth_verify.py` self-verification slices (`509` items replayed end-to-end against `Z3 4.16.0` + pinned `ailang`). Trained with `grad_checkpoint: true` (`~18.8 GB` peak Metal allocation at `max_seq_length: 12288`) after `grad_checkpoint: false` hit `[METAL] Insufficient Memory` on the first 12k backward pass (`D7` amended 2026-12-02).
    - **Hard Gate Enforcement:** `round7_run.sh` invokes `gate6.py` after `g1` single-shot testing and aborts with a clear report if `rc != 0` (handling `rc == 2` single re-run automatically).
 
 5. **Self-Verification Episode Generator (`tools/finetune/synth_verify.py`, D7):**
@@ -162,7 +162,7 @@ No compiler, parser, typechecker, stdlib, or Go eval-harness code is modified. A
 | Artifact | Status Today | Round 7 Action |
 |---|---|---|
 | `tools/finetune/train2.py` | Patches Jinja `tool_calls` guard; forces `enable_thinking=True` on all items; opt-in grad clip | **Extend (~45 LOC):** mode-consistent dual rendering (`enable_thinking=False` prefill when `reasoning` is empty on single-turn; invariant assertion that `<\|think\|>` implies `<\|channel>thought\n`); `step0_check` flag |
-| `tools/finetune/pilot5.yaml` & `pilot5_run.sh` | Plain `adam`, `cosine_decay` passes `upd` instead of `upd - warmup`; `grad_checkpoint: true` | **Edit (~20 LOC):** `optimizer: adamw` (`weight_decay: 0.01`), fix `upd_decay = max(1, upd - warmup)`, set `grad_checkpoint: false` for `g2` (D7) |
+| `tools/finetune/pilot5.yaml` & `pilot5_run.sh` | Plain `adam`, `cosine_decay` passes `upd` instead of `upd - warmup`; `grad_checkpoint: true` | **Edit (~20 LOC):** `optimizer: adamw` (`weight_decay: 0.01`), fix `upd_decay = max(1, upd - warmup)`, keep `grad_checkpoint: true` at `max_seq_length: 12288` (`D7` amended after testing `false` hit `[METAL] Insufficient Memory` on 12k backward pass) |
 | `tools/finetune/stdlib_reference.py` & `data-p6/reference.jsonl` | 502/502 verified stdlib entries | **Reuse unchanged** |
 | `tools/finetune/synth_compare.py` & `mix-pilot6-f3-compact/episodes.jsonl` | 448 train / 22 valid replayed lean-pi episodes (`ailang docs` + stdout diff + `edit`) | **Reuse** (`episodes.jsonl` validated; optionally swap initial write template thought for distilled native Gemma 4 thought on matching train benchmarks) |
 | `tools/finetune/synth_verify.py` | Added in Round 7 Phase 2 (D7) | **Create:** generates and replays Z3 `ailang ai-check` counterexample→edit, `ailang test` inline helper-isolation, and single-turn contract/test items against `Z3 4.16.0` + pinned `ailang` |
@@ -185,11 +185,11 @@ No compiler, parser, typechecker, stdlib, or Go eval-harness code is modified. A
 - [ ] Train `g1`, fuse + `preserve_multimodal.py` + `ollama create -q mxfp8`, and run the 72-sample single-shot gate (`ft-compact-v1`, `12,000` token cap) scored by `gate6.py` against `arm 0e` (`10/72`).
 - [ ] **Hard Gate Check:** Require `gate6.py` PASS (`≥18/72`, or single re-run if `15..17/72`), `median_output_tokens ≥ 1,200`, and real compile rate `≥40%`. Stop and diagnose if missed.
 
-**Phase 2: Full Verified AILANG Corpus + Self-Verification Mix `g2` (~2 hours CPU + ~15–18 GPU-h train with `grad_checkpoint: false`)**
+**Phase 2: Full Verified AILANG Corpus + Self-Verification Mix `g2` (~2 hours CPU + ~22 GPU-h train with `grad_checkpoint: true`)**
 - [ ] Build `split_long_modules.py` over the `938` long train modules in `data-p5/repo.split.jsonl`, extract verified `examples/` (`×2`), and re-verify the `~1,500` compiler error→fix pairs (`stale_pairs_opus.jsonl` + `onpolicy*`) against `~/models/finetune/bin/pinned/ailang`.
 - [ ] Build and replay `synth_verify.py` against `Z3 4.16.0` + pinned `ailang` to produce the three self-verification slices: Z3 `ailang ai-check` counterexample (`$p_...`) → `edit` episodes, inline `tests [(in, out)]` + `ailang test` helper-isolation episodes, and single-turn verified `requires`/`ensures` & tuple test items.
 - [ ] Combine into `g2` (`~8,500–10,000+` train items: pure-code language + repairs + stdlib refs + Context-Distilled Gemma 4 thoughts + `448` `synth_compare.py` agent episodes + `synth_verify.py` self-verification slices), asserting zero held-out or train/valid group overlap.
-- [ ] Train `g2` (`1.5` epochs, `lr=3e-5`, `adamw`, `FT_GRAD_CLIP=1.0`, `grad_checkpoint: false` at `~38–45 GB` Metal working set, `SAVE_EVERY=250`), serve in Ollama.
+- [ ] Train `g2` (`1.5` epochs, `lr=3e-5`, `adamw`, `FT_GRAD_CLIP=1.0`, `grad_checkpoint: true` at `~18.8 GB` Metal working set for `max_seq_length: 12288`, `SAVE_EVERY=250`), serve in Ollama.
 
 **Phase 3: Held-Out Evaluation Against the Frozen Bar (~1.5 GPU-h single-shot + ~3 GPU-h Core agent)**
 - [ ] Run 72-sample single-shot test under `ft-compact-v1` (`gate6.py` + `ailang eval-paired`).
@@ -261,7 +261,7 @@ Every technical, tokenizer, file-existence, and negative-existence premise in th
 | V9 | `tools/finetune/round6/phase4_chain.sh` checks only `[ -f "$FT/pilot5/$1/state/$2.done" ]` and never invokes `gate6.py` | Read `tools/finetune/round6/phase4_chain.sh` (`f4c3dcab2`) | Confirmed |
 | V10 | Negative-existence checks: no existing script performs Gemma 4 context distillation (`distill_gemma4.py`), long-module declaration splitting (`split_long_modules.py`), or mode-consistent `enable_thinking=False` prefill in `tools/finetune/` | Listed all files in `tools/finetune/` and read `train2.py`, `build_mix5.py`, `build_mix5d.py`, `reason5.py` | Confirmed absent |
 | V11 | `DoRALinear` (`fine_tune_type: dora`) exists in `mlx_lm 0.32.2` and implements `.fuse(dequantize=True)` on `QuantizedLinear` | `inspect.getsource(mlx_lm.tuner.dora.DoRALinear.fuse)` in `~/models/finetune/.venv` | Confirmed available as Phase 4 contingency |
-| V12 | Live `Z3 4.16.0` `ailang ai-check` (`42 ms` counterexample `$p_x = 0` on `if x < 0 then 1 else x` under `requires { x >= -100 } ensures { result > 0 }` despite passing type-check + 100 random property tests; `4.7 ms` proof on `x <= 0`) + `Arm 0d` `4/6` `logic_error`s (`api_call_json`, `merge_sort`, `pipeline` ×2) & `0%` prior `ai-check`/`test` usage + `IOAccelerator` `train_g1` telemetry (`99%` GPU utilization, `18.8 GB` of `115.4 GB` / `107.5 GiB` Metal working set under `grad_checkpoint: true`) | Ran pinned `ailang ai-check` with `Z3 4.16.0` on `clampPos`, audited `Arm 0d` failures + prior episodes, and inspected `IOAccelerator` GPU stats during `train_g1` (2026-12-02) | Confirmed (`42 ms` witness / `4.7 ms` proof; `18.8 GB / 115.4 GB` justifies `grad_checkpoint: false` at `~38–45 GB` for `g2`) |
+| V12 | Live `Z3 4.16.0` `ailang ai-check` (`42 ms` counterexample `$p_x = 0` on `if x < 0 then 1 else x` under `requires { x >= -100 } ensures { result > 0 }` despite passing type-check + 100 random property tests; `4.7 ms` proof on `x <= 0`) + `Arm 0d` `4/6` `logic_error`s (`api_call_json`, `merge_sort`, `pipeline` ×2) & `0%` prior `ai-check`/`test` usage + `train_g1` `grad_checkpoint: true` vs `false` check (`18.8 GB` steady-state vs `[METAL] Insufficient Memory` on 12k backward pass) | Ran pinned `ailang ai-check` with `Z3 4.16.0` on `clampPos`, audited `Arm 0d` failures + prior episodes, inspected `IOAccelerator` during `train_g1`, and tested `grad_checkpoint: false` on the `ckpt2000` resume (`train_g1` at `max_seq_length: 12288`) (2026-12-02) | Confirmed (`42 ms` witness / `4.7 ms` proof; `grad_checkpoint: false` passed forward-only val at `~7.4 GB` RSS / `val = 0.434` then threw `RuntimeError: [METAL] Command buffer execution failed: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)` on the `0 / 1,814` backward pass across `48` layers + `262,144` vocab; restored `grad_checkpoint: true` at `~18.8 GB` peak with `0` OOM at `12k` context; `false` viable only for `<=4k` context) |
 
 ---
 
