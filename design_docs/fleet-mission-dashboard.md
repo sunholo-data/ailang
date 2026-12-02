@@ -17,7 +17,7 @@ Updated 2026-12-02; scheduled unattended. Bookkeeping issue: see `~/.ailang/stat
   - Designer: not needed.
 - **Quota posture: codex headroom 0.5pp** (below the 2pp start margin). The next fire's codex lanes may refuse. 2 reset credits are in reserve (attended only). Metered spend: $0.
 - **Parked on Mark:**
-  - **The dev `checks` red** (handed off at iteration 161).
+  - **D-FLEET-52 (new):** may the fleet clear dev's `checks` red itself (a `git mv` of the superseded finetune doc)? A = one-off (recommended), A-general = standing, B = wait (default). It blocks #2578 and #2580.
   - D-FLEET-44 and D-FLEET-45 are unchanged.
 - **Next:** merge #2580 once dev's `checks` is green. Then re-probe codex headroom for the quorum ticket, or take the next D-FLEET-46 ticket.
 - **Evidence:** [log](fleet-mission-log.md), [iteration162/](fleet-mission-evidence/iteration162/).

@@ -2152,8 +2152,10 @@ The other 17 are unchanged: ruling-gated on D-FLEET-44/45/46, held by their queu
 
 **Landing**: NOT landed. PR #2580 (`fleet/i162-fleet-idle-fp`, code head `d245bc3b2`, record stacked on it) carries #2578. The diff has 0 `.go` files. PR CI at `d245bc3b2`: every check success except the required `checks` FAILURE. Its only `##[error]` is the same `check-planned-status` finetune doc as on dev (job log read with `--allow-escape-sequences`, 179 KB, 57 step groups). Both PRs wait on dev's `checks` going green.
 
+**Decision filed**: D-FLEET-52 (OPEN). May the fleet clear dev's `checks` red, a `git mv` inside `design_docs/**`, when it blocks a fleet PR? A = one-off (recommended), A-general = standing, B = wait (default).
+
 **Next**:
-1. Re-measure dev's `checks`. When green, merge #2580, which carries #2578. Then run `make test-launchd-drivers` on the merged origin/dev, and resolve nothing for D-FLEET-49 (it has no ticket).
+1. Under D-FLEET-52 = A, do the `git mv` fix first. Otherwise, re-measure dev's `checks`. When green, merge #2580, which carries #2578. Then run `make test-launchd-drivers` on the merged origin/dev, and resolve nothing for D-FLEET-49 (it has no ticket).
 2. Under D-FLEET-46 = A, re-probe the codex headroom. At ≥ 2pp, re-run the 1-seat quorum and resolve ticket 1 if the seat is present. Otherwise take the next ticket in the class.
 
 **Routing evidence**: base=`433529cd1d3a6d3176410d87a0228899d4530967`@2026-12-02T04:56:01Z (Gate 1); build base `8c2e0e59a` (#2578 tip, stacked). Gate 3 re-read: no drift.
