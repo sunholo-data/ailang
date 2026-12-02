@@ -176,3 +176,17 @@
 - **Owner lanes** (`ownerLane`, policy module) use PROGRAM.md §4's terms where one fits. Fleet machinery says `fleet`. An untriaged model failure says `unrouted`. The match over reason codes is exhaustive, so a new code cannot exist without an owner.
 - **A code in the top 10 three weeks running with nothing tracking it is flagged ⚑.** The `trackedBy` table lives in the policy module. The three weeks are recomputed from the tasks, so the flag keeps no state of its own.
 - **The post goes out when either part has something to say.** Previously it went out only when some agent was shadowed.
+
+### Changed — M-COUNTING-HOUSE-DISCIPLINE M12: the coordinator's notices and issue comments are write intents; all eight kinds are routed
+
+- **The "approval needed" notice is a `send_message` intent**, keyed by its message id, so the ledger and `PutMessageIfAbsent` share one identity.
+  - Its eligibility is a live read: an agent serves the inbox, it is declared human-triage, or it is the `approvals` inbox. Otherwise it is recorded `ineligible_inbox_unknown` on the ledger, where the weekly histogram sees it.
+- **Every comment the staged GitHub pipeline posts on an issue is a `post_comment` intent** on the task's ledger.
+  - A re-run stage hook no longer posts the same comment twice.
+  - A comment that names no issue is refused `intent_malformed`.
+  - A failed post stays pending and is posted by the next run.
+- **The rule is the policy module's new `eligibleMessage`.** A failed read is `outcome_unknown`, as for a PR.
+- **Both run at tier `act` (`NoticeTier`).** A notice to a person is itself the proposal, as opening a PR is.
+- **The ledger gate gained the eligibility step** the job's gate already had. It reads live state after approval and just before the effect, and records an ineligible intent as refused without executing it.
+- **Not yet routed:** a message or comment an agent sends itself from inside its run (`ailang messages send`, `gh issue comment`). Routing those means the job wrapper owning the agent's outbound channel, as it does for pushes since M5.
+- **Docs:** the coordinator guide has a new section, "Intent rows, tiers and reason codes".

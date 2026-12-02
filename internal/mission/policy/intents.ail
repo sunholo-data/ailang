@@ -364,6 +364,30 @@ pure func eligibleMerge(landed: bool, headMoved: bool, ahead: bool, outside: int
   else {eligible: true, reason: ""}
 }
 
+-- Eligibility for the two kinds that speak (W1 Phase 4): is there someone to
+-- hear it? A message needs an inbox that is served or declared (the registry
+-- answers, as `ailang messages inboxes` does); a comment needs a repo and an
+-- issue. A failed read is outcome_unknown, as for a PR.
+--
+--   send_message: unknown inbox -> ineligible_inbox_unknown
+--   post_comment: no thread     -> intent_malformed (nothing names where it goes)
+export pure func eligibleMessage(facts: {kind: string, readOk: bool, targetKnown: bool}) -> {eligible: bool, reason: string}
+  tests [
+    ({kind: "send_message", readOk: true, targetKnown: true}, {eligible: true, reason: ""}),
+    ({kind: "send_message", readOk: true, targetKnown: false}, {eligible: false, reason: "ineligible_inbox_unknown"}),
+    ({kind: "send_message", readOk: false, targetKnown: true}, {eligible: false, reason: "outcome_unknown"}),
+    ({kind: "post_comment", readOk: true, targetKnown: true}, {eligible: true, reason: ""}),
+    ({kind: "post_comment", readOk: true, targetKnown: false}, {eligible: false, reason: "intent_malformed"}),
+    ({kind: "open_pr", readOk: true, targetKnown: true}, {eligible: false, reason: "intent_malformed"})
+  ] {
+  if not facts.readOk then ineligible(OutcomeUnknown)
+  else if facts.kind == kindName(SendMessage) then
+    (if facts.targetKnown then {eligible: true, reason: ""} else ineligible(IneligibleInboxUnknown))
+  else if facts.kind == kindName(PostComment) then
+    (if facts.targetKnown then {eligible: true, reason: ""} else ineligible(IntentMalformed))
+  else ineligible(IntentMalformed)
+}
+
 -- ============================================================================
 -- Promotion (D1): the rule FILES a proposal; only an approval moves the row
 -- ============================================================================

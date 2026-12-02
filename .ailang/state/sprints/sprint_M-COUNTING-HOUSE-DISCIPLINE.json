@@ -1,6 +1,6 @@
 {
   "sprint_id": "M-COUNTING-HOUSE-DISCIPLINE",
-  "status": "in_progress",
+  "status": "completed",
   "created": "2026-11-30T20:41:40Z",
   "design_doc": "design_docs/planned/v1_1_0/m-counting-house-discipline.md",
   "sprint_plan": "design_docs/planned/v1_1_0/sprint-plan-m-counting-house-discipline.md",
@@ -105,7 +105,7 @@
       "passes": true,
       "started": "2026-11-30T20:56:05+00:00",
       "completed": "2026-11-30T20:56:05+00:00",
-      "notes": "intents.ail (types, wire names, exhaustive route, decide, promotionDue/applyApproval/demote; N=10,k=3, approved-unchanged 900\u2030; reason set seeded + tier_off + await_missing_deadline) \u2014 73 inline tests, 4 functions Z3-VERIFIED. policy.go go:embed + Load/LoadFrom (no Go fallback). TST-CHD-04/06 in policy_test.go; mutation-tested (no-skip guard, threshold) via test + verify. FOUND+FIXED a shared-bridge bug: internal/embed Engine.Load swallowed pipeline compile errors and elaborated via LoadAndEvaluate, skipping exhaustiveness \u2014 now returns the error when the module source is local (load_checks_test.go, mutation-tested). All embed importers' tests pass."
+      "notes": "intents.ail (types, wire names, exhaustive route, decide, promotionDue/applyApproval/demote; N=10,k=3, approved-unchanged 900‰; reason set seeded + tier_off + await_missing_deadline) — 73 inline tests, 4 functions Z3-VERIFIED. policy.go go:embed + Load/LoadFrom (no Go fallback). TST-CHD-04/06 in policy_test.go; mutation-tested (no-skip guard, threshold) via test + verify. FOUND+FIXED a shared-bridge bug: internal/embed Engine.Load swallowed pipeline compile errors and elaborated via LoadAndEvaluate, skipping exhaustiveness — now returns the error when the module source is local (load_checks_test.go, mutation-tested). All embed importers' tests pass."
     },
     {
       "id": "M2_INTENT_ROWS",
@@ -122,7 +122,7 @@
       "passes": true,
       "started": "2026-11-30T21:04:34+00:00",
       "completed": "2026-11-30T21:04:34+00:00",
-      "notes": "agent_registry_intents.go: IntentRow, RowsFromFlags/FlagsFromRows (5 autonomy flags; work_tier untouched \u2014 the doc's 'six flags' counted work_tier), ResolveIntentRows in Register (flags-only -> rows; intents-only -> flags; both must agree else load error naming agent; unknown tier = load error). Router: class -> intent pkg.bump.A/B/C, rowsForIntent with default table; agent's own class rows replace the table. Golden of pre-change router committed first (00ff8a1b5). TST-CHD-05 over testdata/live_flags_20261125.yaml (49 agents, 6 combos). Wire names checked against policy module. Mutation-tested (class-B table, handoff derivation). Whole coordinator package green."
+      "notes": "agent_registry_intents.go: IntentRow, RowsFromFlags/FlagsFromRows (5 autonomy flags; work_tier untouched — the doc's 'six flags' counted work_tier), ResolveIntentRows in Register (flags-only -> rows; intents-only -> flags; both must agree else load error naming agent; unknown tier = load error). Router: class -> intent pkg.bump.A/B/C, rowsForIntent with default table; agent's own class rows replace the table. Golden of pre-change router committed first (00ff8a1b5). TST-CHD-05 over testdata/live_flags_20261125.yaml (49 agents, 6 combos). Wire names checked against policy module. Mutation-tested (class-B table, handoff derivation). Whole coordinator package green."
     },
     {
       "id": "M3_WRITE_INTENT_CORE",
@@ -140,7 +140,7 @@
       "passes": true,
       "started": "2026-11-30T21:17:41+00:00",
       "completed": "2026-11-30T21:17:41+00:00",
-      "notes": "write_intent.go: WriteIntent, NewWriteIntent key=sha256(task|kind|target|payload_hash), HandoffIntent key == HandoffMessageIDForWork (asserted), Validate (intent_malformed vs policy kinds), GateIntent (replay -> stored outcome, no exec; approve -> claim+exec+record; hold/record_only/refuse -> recorded, not executed; exec error stays pending). Ledger entries gain Kind/Target/Verdict/Reason/Rule/Outcome; Resolve preserves them. Handoffs routed through GateIntent; AutoApprovesHandoffTo is the single policy-backed answer for all 4 callers (was a seam). DEVIATIONS: (1) the ledger entry IS the append-only intent record (no separate log table); (2) the approval card is not gated as an intent \u2014 its decision already comes from the (approval_card) row via derived SkipApproval; EffectCompletionMsg is defined but never run by the finaliser, so there was nothing to route. (3) skip_approval corrected to (approval_card, act); design doc row fixed. TST-CHD-01 + mutation (replay guard)."
+      "notes": "write_intent.go: WriteIntent, NewWriteIntent key=sha256(task|kind|target|payload_hash), HandoffIntent key == HandoffMessageIDForWork (asserted), Validate (intent_malformed vs policy kinds), GateIntent (replay -> stored outcome, no exec; approve -> claim+exec+record; hold/record_only/refuse -> recorded, not executed; exec error stays pending). Ledger entries gain Kind/Target/Verdict/Reason/Rule/Outcome; Resolve preserves them. Handoffs routed through GateIntent; AutoApprovesHandoffTo is the single policy-backed answer for all 4 callers (was a seam). DEVIATIONS: (1) the ledger entry IS the append-only intent record (no separate log table); (2) the approval card is not gated as an intent — its decision already comes from the (approval_card) row via derived SkipApproval; EffectCompletionMsg is defined but never run by the finaliser, so there was nothing to route. (3) skip_approval corrected to (approval_card, act); design doc row fixed. TST-CHD-01 + mutation (replay guard)."
     },
     {
       "id": "M4_PR_INTENTS",
@@ -293,17 +293,17 @@
         "make check-changelog passes",
         "make test-changed + make lint pass"
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-12-02T07:08:17Z",
+      "completed": "2026-12-02T07:08:17Z",
+      "notes": "send_message (approval notice, keyed by message id) and post_comment (every TaskChain issue comment) go through the ledger gate, now with an eligibility step (policy eligibleMessage). NoticeTier=act. TST-CHD-01 extended over all 8 kinds. Coordinator guide section added. 14/14 mutants caught. Gap: agent in-run sends not routed."
     }
   ],
   "human_decision_gates": [],
   "rulings": "D1-D8 all ruled (see sprint plan). No open decisions.",
   "last_session": {
-    "at": "2026-11-30T21:18:27+00:00",
-    "resume_at": "M12_MESSAGE_INTENTS_DOCS",
-    "note": "M1-M3 done on dev (9b7a1439f, 00ff8a1b5, 1f782babe, e6e4a5208). Resume with session_start.sh."
+    "at": "2026-12-02T07:08:17Z",
+    "resume_at": null,
+    "note": "All 12 milestones done on dev. Post-sprint attended steps remain (see sprint plan): read token + read mode before the M5 release, TST-CHD-03 dev smoke, TST-CHD-10 eval-paired A/B, flag deletion."
   }
 }

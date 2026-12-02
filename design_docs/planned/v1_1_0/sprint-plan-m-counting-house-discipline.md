@@ -410,15 +410,28 @@ Deviations:
 - **There are no declines yet.** No agent emits `DECLINED:`, and nothing would count one.
 - **The Monday post now also goes out when nothing is shadowed but the week had codes.**
 
-### M12_MESSAGE_INTENTS_DOCS: message intents and documentation (W1 Phase 4)
+### M12_MESSAGE_INTENTS_DOCS: message intents and documentation (W1 Phase 4) ✅
 
 **Goal:** `SendMessage` and `PostComment` go through the write-intent path, so all eight kinds are routed. The coordinator guide documents intent rows, tiers and reason codes.
 **Estimated:** 150 + 80 tests + ~150 lines of docs = **380**. Duration: 1 day. **Depends:** M3.
 
 **Acceptance Criteria:**
-- [ ] All eight kinds pass intake, eligibility, idempotency and approval, and replaying any of them executes nothing twice — **TST-CHD-01** extended over all kinds
-- [ ] The `docs/docs/guides/coordinator.md` section on intent rows, tiers and reason codes exists, with its examples tagged or passing `make check-doc-samples`
-- [ ] The changelog fragment covers all milestones; `make check-changelog` passes
+- [x] All eight kinds pass intake, eligibility, idempotency and approval, and replaying any of them executes nothing twice — **TST-CHD-01** extended over all kinds: `TestEveryKindPassesTheGateOnceAndReplaysWithoutExecuting`
+- [x] The `docs/docs/guides/coordinator.md` section on intent rows, tiers and reason codes exists, with its examples tagged or passing `make check-doc-samples` (YAML only; the gate passes)
+- [x] The changelog fragment covers all milestones; `make check-changelog` passes
+
+**Done (2026-12-02).**
+
+- **`send_message`:** the coordinator's "approval needed" notice is a `send_message` intent, keyed by its message id.
+- **`post_comment`:** every TaskChain issue comment is a `post_comment` intent on the task's ledger (`TaskChain.postComment`).
+- **Eligibility** is the policy module's new `eligibleMessage`. The ledger gate gained the eligibility step `GateJobIntent` already had, read after approval and just before the effect.
+- **Tests:** 14 of 14 mutants caught.
+
+Deviations:
+
+- **Both kinds run at a fixed `NoticeTier = act`, not the agent's row.** A notice to a person is itself the proposal (as `OpenPRTier`). With no row declared, an agent's row would be `propose`, which would hold every notice and comment for approval.
+- **An agent's own in-run sends are not routed** (`ailang messages send`, `gh issue comment` from inside the job). The job has no hook between the agent's tool call and the effect. Routing them means the wrapper owning the outbound channel, as D3 did for pushes. This is the one remaining gap in "all eight kinds routed": every kind goes through the gate, but not every sender does yet.
+- **`ApprovalNoticeInbox` never returns an empty inbox.** Its fallback is `approvals`, so the old `inbox == ""` early return was dead code. The eligibility read (`InboxKnown`) is the check that keeps holding if that resolver changes.
 
 ## Success Metrics
 

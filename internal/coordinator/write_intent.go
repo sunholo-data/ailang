@@ -109,6 +109,18 @@ func intentPolicy() (*policy.Policy, error) { return policy.Shared() }
 // the caller's business (an approval card), and the record says why nothing
 // ran.
 func GateIntent(ledger FinalizationLedger, w WriteIntent, tier string, withinCaps bool, owner string, exec func() (string, error)) (FinalizationLedger, IntentResult, error) {
+	return gateIntent(ledger, w, tier, withinCaps, owner, nil, exec)
+}
+
+// eligibilityCheck reads live state for an approved intent and returns the
+// policy's answer: eligible, or the reason code it is not.
+type eligibilityCheck func(p *policy.Policy) (eligible bool, reason string, err error)
+
+// gateIntent is GateIntent with an optional live eligibility check, read after
+// approval and immediately before exec (as GateJobIntent does), so a held
+// intent costs no read. An ineligible intent is recorded done with its reason
+// and never executed: replaying it returns the refusal.
+func gateIntent(ledger FinalizationLedger, w WriteIntent, tier string, withinCaps bool, owner string, eligible eligibilityCheck, exec func() (string, error)) (FinalizationLedger, IntentResult, error) {
 	slot := intentLedgerPrefix + w.Key
 	if prev, ok := ledger[slot]; ok && ledger.IsDone(slot) {
 		return ledger, IntentResult{Verdict: prev.Verdict, Reason: prev.Reason, Outcome: prev.Outcome, Replayed: true}, nil
@@ -131,6 +143,16 @@ func GateIntent(ledger FinalizationLedger, w WriteIntent, tier string, withinCap
 
 	ledger = ledger.Claim(slot, owner, time.Now())
 	res := IntentResult{Verdict: d.Verdict, Reason: d.Reason}
+	if d.Verdict == policy.VerdictApprove && eligible != nil {
+		ok, reason, err := eligible(p)
+		if err != nil {
+			return ledger.Resolve(slot, FinalizationPending, time.Now(), err.Error()), res, err
+		}
+		if !ok {
+			d = policy.Decision{Verdict: policy.VerdictRefuse, Reason: reason}
+			res = IntentResult{Verdict: d.Verdict, Reason: reason}
+		}
+	}
 	if d.Verdict == policy.VerdictApprove {
 		out, execErr := exec()
 		if execErr != nil {

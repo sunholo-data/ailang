@@ -1,6 +1,6 @@
 # M-COUNTING-HOUSE-DISCIPLINE: one ledger of intents, tiers, write intents and harm costs for the fleet
 
-**Status**: Planned; ratified for sprint by Mark 2026-11-30 after quorum round 2. Drafted attended 2026-11-30, at Mark's request: "lets do everything and put it in a design doc aside 3".
+**Status**: Built on dev (sprint M-COUNTING-HOUSE-DISCIPLINE, M1–M12, 2026-11-30 → 2026-12-02); post-sprint attended steps pending (sprint plan). Ratified for sprint by Mark 2026-11-30 after quorum round 2. Drafted attended 2026-11-30, at Mark's request: "lets do everything and put it in a design doc aside 3".
 **Target**: v1.1.0. Five workstreams (W1, W2, W4, W6, W7), each shippable alone; W5 moved to its own doc (D8).
 **Priority**: P1
 **Estimated**: about 19 days, as W1 ≈ 8d, W2 ≈ 4d, W4 ≈ 3d, W6 ≈ 3d, W7 ≈ 1d. Doubled from the first guess, because each one unifies machinery that already exists.

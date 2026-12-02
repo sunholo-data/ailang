@@ -130,6 +130,39 @@ flowchart LR
 
 </details>
 
+## Intent Rows, Tiers and Reason Codes
+
+Every outward effect is a **write intent** of one of eight kinds: `push_branch`, `push_direct`, `open_pr`, `merge_pr`, `approval_card`, `handoff`, `send_message`, `post_comment`. An agent's autonomy is a set of **intent rows**, one per (intent, kind, optional target), each with a **tier**. A kind with no row is `propose`. The rules live in the AILANG policy module `internal/mission/policy/intents.ail`; Go gathers facts and calls it, with no Go fallback.
+
+```yaml
+- id: pkg-example
+  intents:
+    - {kind: handoff, tier: act}                                  # every handoff edge
+    - {kind: merge_pr, target: code_paths, tier: propose}         # code PRs wait for a person
+    - {intent: pkg.bump.A, kind: merge_pr, tier: act}             # only this change class
+```
+
+| Tier | What a write intent does |
+|---|---|
+| `off` | Refused (`tier_off`); a person or the next lane handles it |
+| `shadow` | Recorded, never executed (shadow runs are graded, not landed) |
+| `propose` | Held: an approval card waits for a person |
+| `act` | Executes, within the row's caps (`cap_exceeded` otherwise) |
+
+The five autonomy flags (`skip_approval`, `auto_merge`, `auto_merge_code`, `auto_approve_handoffs`, `auto_approve_handoff_to`) are **derived** from rows, or rows from flags; the mapping is lossless. `ailang coordinator agents <id>` shows both. Tiers move on the **autonomy ladder** (`ailang coordinator ladder list`): the policy proposes one tier up from shadow and outcome evidence, only an operator approves it, and a demotion is automatic (an H2/H3 harm, an `outcome_unknown` streak).
+
+**The gate.** Each intent runs: intake (schema; a wait must carry a deadline) → eligibility (live state, read just before the effect: PR still open and head unchanged, branch ahead, files inside `artifact_patterns`, inbox served or declared, comment names an issue) → idempotency (the key `sha256(task ‖ kind ‖ target ‖ payload)` is claimed in the task's finalisation ledger; a replay returns the stored outcome and executes nothing) → the tier's decision → a record on the ledger under `intent:<key>` saying who decided, under which rule, and what happened. The job's own effects (push, open PR, enable auto-merge) are decided in the job and sent home in the completion's `intents`. The coordinator's approval notices and its GitHub issue comments are `send_message` / `post_comment` intents at tier `act`: a notice to a person is itself the proposal. A message or comment an agent sends itself from inside its run is not yet routed.
+
+Every non-success ends in one **reason code** from a closed set; the code picks the queue:
+
+| Queue | Codes | Goes to |
+|---|---|---|
+| `hard_no` | `intent_malformed`, `tier_off`, `ineligible_already_landed`, `ineligible_head_moved`, `ineligible_not_ahead`, `ineligible_artifact_patterns`, `ineligible_inbox_unknown`, `ineligible_child_credential`, `cap_exceeded`, `await_missing_deadline` | Back to the requester with the reason |
+| `maybe` | `out_of_policy_plausible`, `declined_<why>` | The `user` approvals surface |
+| `system` | `effect_failed_after_retries`, `outcome_unknown`, `cap_reached`, `await_deadline_exceeded` | Ops, and the weekly histogram |
+
+A run that stops on a cap ends **escalated** with `cap_reached`, not failed. A wait (an armed auto-merge waiting on CI) carries a deadline (`ci_green` → 2h, at most 24h), and a wait past it resolves `await_deadline_exceeded`. Each run is also classed for harm: H0 wasted, H1 spend outside its lane or cap, H2 shared-state harm, H3 a wrong effect outside the org (blocking). The Monday post to `user` lists the week's top 10 codes with queue, owner lane, harm-weighted cost and the doc tracking each; a code in the top 10 three weeks running with nothing tracking it is flagged ⚑.
+
 ## Cloud Mode (Cloud Run + Pub/Sub + Firestore)
 
 Enable cloud mode with `COORDINATOR_MODE=cloud` and `AILANG_STORAGE=gcp` (`AILANG_CLOUD_PROJECT`, `AILANG_CLOUD_REGION`, `AILANG_TOPIC_PREFIX`, `AILANG_WORKSPACE`, `GITHUB_WEBHOOK_SECRET`).
