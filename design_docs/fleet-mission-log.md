@@ -2231,5 +2231,5 @@ The other 17 are unchanged: ruling-gated on D-FLEET-44/45/46, held by their queu
 - Evaluator: resolver `agent-tool sonnet declared:alias-pin`. Run as Agent tool `model=sonnet` with `MISSION-ROLE: evaluator`, foreground, read-only: 1 spawn, 54,542 tok.
 - Judge independence: sonnet ≠ opus controller. No generator ran.
 - Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran. No role was unspawnable and no fallback was used. The other three roles had no work: nothing to design, plan or build.
-- Quorum probes: 2 × 1 codex seat (`gpt-6.2-sol`, `gpt-6.2-astra`), $0, about 282k tok in each.
+- Quorum probes: 2 × 1 codex seat, $0: `gpt-6.2-sol` 282,132 in + 1,720 out; `gpt-6.2-astra` 20,713 in + 324 out. The iteration chain `6c339144` over-posted astra as 283,000 quota tokens (controller estimate; the true total is 21,037).
 - Cost: metered $0.
