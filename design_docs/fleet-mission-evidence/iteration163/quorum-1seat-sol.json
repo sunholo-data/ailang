@@ -1,0 +1,24 @@
+{
+  "doc": "design_docs/fleet-rulings.md",
+  "iso_ts": "2026-12-02T13:39:53Z",
+  "synthesis": {
+    "verdict": "blocked",
+    "blocking_objections": [
+      "codex:gpt-6.2-sol: The claim “Each charter links here” is false in the registered checkouts. Five charters link to the ledger. The World and Stapledon charters contain no reference to it."
+    ],
+    "absent_reviewers": [],
+    "total_cost_usd": 0,
+    "total_tokens_in": 282132,
+    "total_tokens_out": 1720
+  },
+  "reviewers": [
+    {
+      "model": "codex:gpt-6.2-sol",
+      "present": true,
+      "cost_usd": 0,
+      "tokens_in": 282132,
+      "tokens_out": 1720,
+      "verdict": "reject"
+    }
+  ]
+}

@@ -1,12 +1,15 @@
 #!/bin/bash
 # Hermetic Bash 3.2/file:// regression suite. --mutations changes disposable copies only.
 set -u
-TEST_FILE="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
+suite_dir=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$suite_dir/../../../../tools/launchd/lib/test-tmp.sh" || exit 1
+TEST_FILE="$suite_dir/$(basename "$0")"
 if [ "${1:-}" != --isolated ]; then
     helper=${CLOUD_BRANCH_SYNC_HELPER:-$(dirname "$TEST_FILE")/cloud_branch_sync.sh}
     helper="$(cd "$(dirname "$helper")" && pwd)/$(basename "$helper")"
     real_git=$(command -v git) || exit 1
-    root=$(mktemp -d "${TMPDIR:-/tmp}/cloud-branch-sync.XXXXXX") || exit 1
+    root=$(mc_test_mktemp_d cloud-branch-sync) || exit 1
     trap 'rm -rf "$root"' EXIT
     mkdir -p "$root/home" "$root/tmp"
     # No inherited Git config, repository redirection, credentials, identities, hooks,

@@ -1757,16 +1757,17 @@ fi
 
 # --- MISSION IDLE PRE-CHECK START ---
 # driver:idle-fire-writes-full-block-report: World 341-358 spent 4031-7234s each
-# re-deriving the same no-pick verdict. A controller records its inputs ONLY after
-# a completed human-gated no-pick fire, with no clock/lane parks. Equal inputs exit
-# below the kill switch, before notices/probes/controller/records. Expire after 24h
-# so inputs outside this fingerprint still get a daily full fire.
-# Unlike triage, a product mission fails OPEN: the record is only an optimisation.
+# re-deriving the same no-pick verdict. Product missions record completed human-gated
+# no-picks. Fleet records a no-pick sustained by the independent judge as NONE when
+# the fire owed no fleet PR landing. Both follow Gate 5's no-park and completion rules.
+# Equal inputs exit before notices and probes, after the fleet ticket count. Records
+# expire after 24h so inputs outside the fingerprint still get a daily full fire.
+# Product and fleet fingerprint reads fail OPEN: the record is an optimisation.
 # Changed/failed reads consume it so "the previous fire was a no-pick" stays true.
 # The record is the snapshot taken at the START of that fire (MISSION IDLE SNAPSHOT,
 # below), so anything that changed while it ran differs here and wakes this fire.
 # A dry run neither consumes nor honours a record: it must stay a pure wiring check.
-if [ -n "${MISSION_NAME:-}" ] && [ "$MISSION_NAME" != fleet ] && [ "$MISSION_NAME" != triage ] \
+if [ -n "${MISSION_NAME:-}" ] && [ "$MISSION_NAME" != triage ] \
    && [ -z "${AILANG_MISSION_WORK_ITEM:-}" ] && [ "${MISSION_DRY_RUN:-0}" != 1 ]; then
   _mi_file="$STATE_DIR/mission-${MISSION_NAME}-idle-fingerprint"
   if [ -f "$_mi_file" ]; then
@@ -2477,9 +2478,11 @@ fi
 # on — was baked into the record, and the next fires matched it and skipped for up to 24 h.
 # Snapshot the inputs HERE instead: after the overlap guard and the dry-run exit (a yielding
 # fire must not overwrite a running fire's snapshot; a dry run writes no state), after
-# MISSION_FIRE_ID exists, before the controller starts. `--record` only promotes the snapshot
+# MISSION_FIRE_ID exists, before the controller starts. This covers product and fleet fires.
+# `--record` only promotes the snapshot after Gate 5 eligibility is met, including fleet's
+# independent NONE verdict. It promotes only the snapshot
 # whose fire= matches this fire. A failed snapshot leaves none, so the fire cannot record.
-if [ -n "${MISSION_NAME:-}" ] && [ "$MISSION_NAME" != fleet ] && [ "$MISSION_NAME" != triage ] \
+if [ -n "${MISSION_NAME:-}" ] && [ "$MISSION_NAME" != triage ] \
    && [ -z "${AILANG_MISSION_WORK_ITEM:-}" ]; then
   rm -f "$STATE_DIR/mission-${MISSION_NAME}-idle-fingerprint.pending"
   IDLE_STATE_DIR="$STATE_DIR" _mc_bounded 180 /bin/bash "$MC_DRIVER_ROOT/tools/launchd/lib/idle-fingerprint.sh" --snapshot < /dev/null; _mi_rc=$?

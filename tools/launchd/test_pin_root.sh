@@ -271,7 +271,7 @@ check "missing file names it unreadable"  "$MF" "cannot read a .projects object"
 
 echo "== 9. undeterminable (no jq) fails SAFE, not open =="
 mkdir -p "$T/nojq"
-for b in git mktemp date basename dirname cat rm sleep kill grep tr tail printf mkdir; do
+for b in git mktemp date basename dirname cat rm sleep kill grep tr tail printf mkdir; do # mktemp-guard: not-an-allocation
   p=$(command -v $b 2>/dev/null); [ -n "$p" ] && ln -sf "$p" "$T/nojq/$b"
 done
 NJ=$(PATH="$T/nojq" /bin/bash "$DRV" 2>&1)

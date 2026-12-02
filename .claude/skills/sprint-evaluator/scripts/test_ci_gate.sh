@@ -2,9 +2,11 @@
 # Self-test for ci_gate.sh against a fake gh. bash 3.2-safe.
 # Run: /bin/bash .claude/skills/sprint-evaluator/scripts/test_ci_gate.sh
 set -u
-HERE=$(cd "$(dirname "$0")" && pwd)
+HERE=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$HERE/../../../../tools/launchd/lib/test-tmp.sh" || exit 1
 GATE="$HERE/ci_gate.sh"
-TMP=$(mktemp -d "${TMPDIR:-/tmp}/ci-gate-test.XXXXXX")
+TMP=$(mc_test_mktemp_d ci-gate) || exit 1
 trap 'rm -rf "$TMP"' EXIT
 
 # The fake answers `pr list` with $FAKE_PR_LINE ("<number> <age-seconds>", or

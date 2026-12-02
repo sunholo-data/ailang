@@ -1,0 +1,7 @@
+drill e: mutated line 1770 -> if [ -n "${MISSION_NAME:-}" ] && [ "$MISSION_NAME" != fleet ] && [ "$MISSION_NAME" != triage ] \
+drill e: suite rc=1; first FAIL: FAIL Fleet driver — match / IDLE row: expected exit/count,fingerprint/record=yes and 'nothing changed since the last no-pick fire', got fallthrough/count/record=yes: fleet: 2 open ticket signature(s) — proceeding
+drill e: restore cmp rc=0
+drill f: mutated line 2485 -> if [ -n "${MISSION_NAME:-}" ] && [ "$MISSION_NAME" != fleet ] && [ "$MISSION_NAME" != triage ] \
+drill f: suite rc=1; first FAIL: FAIL Fleet driver — snapshot positive: expected a new pending file for fire-driver, got 'no snapshot log' (pending: stale)
+drill f: restore cmp rc=0
+post-drill suite rc=0 PASS=12

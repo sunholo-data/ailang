@@ -1,7 +1,9 @@
 #!/bin/bash
 # test_mission_worktree.sh — mission-worktree.sh never hands back a half-built or dirty worktree.
 set -u
-HERE=$(cd "$(dirname "$0")" && pwd)
+HERE=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$HERE/lib/test-tmp.sh" || exit 1
 MW="${MISSION_WORKTREE_UNDER_TEST:-$HERE/mission-worktree.sh}"
 PASS=0; FAIL=0; UNINFORMATIVE=0
 PS=$(command -v ps)
@@ -9,7 +11,8 @@ RUNNER_PGID=$("$PS" -p $$ -o pgid= 2>/dev/null | tr -d ' ')
 ok(){ PASS=$((PASS+1)); echo "  PASS: $1"; }
 bad(){ FAIL=$((FAIL+1)); echo "  FAIL: $1 — got: $2"; }
 
-T=$(cd "$(mktemp -d)" && pwd -P); trap 'rm -rf "$T"' EXIT
+T=$(mc_test_mktemp_d mission-worktree) || exit 1
+trap 'rm -rf "$T"' EXIT
 case "$T" in /tmp/*|/private/tmp/*) echo "SKIP: TMPDIR is under /tmp; this suite needs a non-/tmp scratch dir"; exit 0 ;; esac
 R="$T/repo"; mkdir -p "$R" "$T/home"; export HOME="$T/home" MISSION_WORKTREE_STATE="$T/state"
 git -C "$R" init -q && echo a > "$R/a" && git -C "$R" add a && git -C "$R" -c user.name=t -c user.email=t@t commit -qm i

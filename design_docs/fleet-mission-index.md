@@ -12,7 +12,10 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
-| 160 | 2026-12-01 | pick NONE: 21 tickets identical to 159's set (independent sonnet judge NONE 80%); the sixth D-FLEET-50 hold was escalated to Mark ... |
+| 163 | 2026-12-02 | D-FLEET-46 = A bookkeeping: `quorum:gpt6-1-sol-openai-api-credits-exhausted` resolved; with codex headroom at 4.9pp, live 1-seat quorums ... |
+| 162 | 2026-12-02 | D-FLEET-49 = A built: the fleet gets an idle fingerprint (tickets, ledger statuses, directives, inbox, dev's required-check verdicts), so a fire ma... |
+| 161 | 2026-12-01 | D-FLEET-50 = A built: every launchd suite takes temp paths through one guard (`tools/launchd/lib/test-tmp.sh`) and a lint enforces it; three suites... |
+| 160 | 2026-12-01 | pick NONE: 21 tickets identical to 159's set (independent sonnet judge NONE 80%); the sixth D-FLEET-50 hold was escalated to Mark directly, and Mar... |
 | 159 | 2026-12-01 | pick NONE: 21 tickets identical to 158's set (independent sonnet judge NONE 72%); the judge's objection is that D-FLEET-50's `mktemp` fix has been ... |
 | 158 | 2026-12-01 | pick NONE: 21 tickets identical to 157's set (independent sonnet judge NONE 88%, round 1 asked for the written step screen of all seven OPEN rows);... |
 | 157 | 2026-11-30 | pick NONE: 21 tickets identical to 156's set (independent sonnet judge NONE 88%); dev HEAD `f3a55e2ff`, an attended push, fails the required `lint`... |

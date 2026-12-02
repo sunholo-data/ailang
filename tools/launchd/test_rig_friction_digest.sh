@@ -3,9 +3,13 @@
 # Run: bash tools/launchd/test_rig_friction_digest.sh   (DIGEST=path overrides the script under test)
 # Uses real rotation benchmark ids (the digest filters to core/stretch/frontier tiers).
 set -uo pipefail
-REPO="$(cd "$(dirname "$0")/../.." && pwd)"
+suite_dir=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$suite_dir/lib/test-tmp.sh" || exit 1
+REPO="$(cd "$suite_dir/../.." && pwd)"
 DIGEST="${DIGEST:-$REPO/tools/rig-friction-digest.sh}"
-T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+T=$(mc_test_mktemp_d rig-friction-digest) || exit 1
+trap 'rm -rf "$T"' EXIT
 fail=0
 O=opencode-qwen3-8-27b; P=pi-qwen3-8-27b; K=motoko-local-qwen3-8-27b-microrag
 row() { # row VERSION BENCH MODEL OK CATEGORY [STDERR]

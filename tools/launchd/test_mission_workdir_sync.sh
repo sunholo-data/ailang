@@ -3,10 +3,13 @@
 # Why: 2026-10-15 the triage controller read a 14-commit-stale charter from its clone and
 # enforced a rule the attended session had already amended (lib/skill-sync.sh).
 set -u
-HERE=$(cd "$(dirname "$0")" && pwd)
+HERE=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$HERE/lib/test-tmp.sh" || exit 1
 . "$HERE/lib/pin-root.sh"
 . "$HERE/lib/skill-sync.sh"
-T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+T=$(mc_test_mktemp_d mission-workdir-sync) || exit 1
+trap 'rm -rf "$T"' EXIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 g() { git -c core.autocrlf=false -c init.defaultBranch=dev "$@" >/dev/null 2>&1; }
 fail() { echo "FAIL $1"; exit 1; }

@@ -1,0 +1,24 @@
+{
+  "doc": "design_docs/fleet-rulings.md",
+  "iso_ts": "2026-12-02T13:42:34Z",
+  "synthesis": {
+    "verdict": "blocked",
+    "blocking_objections": [
+      "codex:gpt-6.2-astra: The claim that a detector hit produces a nonblocking `note` has no implementation evidence. Neither cited ledger script verifies how `ailang mission doctor` classifies a hit or sets its exit status."
+    ],
+    "absent_reviewers": [],
+    "total_cost_usd": 0,
+    "total_tokens_in": 20713,
+    "total_tokens_out": 324
+  },
+  "reviewers": [
+    {
+      "model": "codex:gpt-6.2-astra",
+      "present": true,
+      "cost_usd": 0,
+      "tokens_in": 20713,
+      "tokens_out": 324,
+      "verdict": "reject"
+    }
+  ]
+}

@@ -2,9 +2,11 @@
 # Self-test for git_health.sh (bash 3.2): throwaway repo + bare origin, fake HOME, and a stub
 # worktree_sweep.sh that records runs and received protection. Never touches a real repo.
 set -u
-HOOK="$(cd "$(dirname "$0")" && pwd)/git_health.sh"
-T=$(mktemp -d "${TMPDIR:-/tmp}/git-health-test.XXXXXX") || exit 1
-T=$(cd "$T" && pwd -P) || exit 1
+suite_dir=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$suite_dir/../../tools/launchd/lib/test-tmp.sh" || exit 1
+HOOK="$suite_dir/git_health.sh"
+T=$(mc_test_mktemp_d git-health) || exit 1
 trap 'rm -rf "$T"' EXIT
 export HOME="$T/home"; mkdir -p "$HOME"
 unset AILANG_MISSION_STAGE AILANG_TASK_ID AILANG_WORKTREE_SWEEP AILANG_SWEEP_PROTECT

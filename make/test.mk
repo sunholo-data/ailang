@@ -119,6 +119,7 @@ LAUNCHD_SUITES := \
 	tools/launchd/test_mission_registry_env.sh \
 	tools/launchd/test_cron_kicker.sh \
 	tools/launchd/test_mission_base.sh \
+	tools/launchd/test_mktemp_guard.sh \
 	tools/launchd/test_codex_quota_admission.sh \
 	tools/launchd/test_mission_scope_guard.sh \
 	tools/launchd/test_codex_controller_env.sh \

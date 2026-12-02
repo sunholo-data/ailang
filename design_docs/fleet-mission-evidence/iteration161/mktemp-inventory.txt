@@ -1,0 +1,99 @@
+tools/launchd/test_transcript_secret_scan.sh:11:LAB=$(mktemp -d /tmp/transcript-scan-suite.XXXXXX) || exit 2
+tools/launchd/test_transcript_secret_scan.sh:601:  t=$(mktemp -d "$LAB/arm.XXXXXX") || exit 2
+scripts/test_mission_evidence_secret_scan.sh:17:suite=$(mktemp -d "${TMPDIR:-/tmp}/evidence-scan-test.XXXXXX") || exit 2
+scripts/test_mission_evidence_secret_scan.sh:53:  fixture=$(mktemp -d "$suite/case.XXXXXX") || exit 2
+tools/launchd/test_driver_notify.sh:118:  local state_dir; state_dir=$(mktemp -d)
+tools/launchd/test_driver_notify.sh:119:  local mc_trace; mc_trace=$(mktemp)
+tools/launchd/test_driver_notify.sh:120:  local attempt_file; attempt_file=$(mktemp)
+tools/launchd/test_driver_notify.sh:164:  local mc_trace; mc_trace=$(mktemp)
+tools/launchd/test_driver_notify.sh:165:  local attempt_file; attempt_file=$(mktemp)
+tools/launchd/test_driver_notify.sh:215:# run_age: modeled on run_drift with the same discipline — per-arm mktemp -d state,
+tools/launchd/test_driver_notify.sh:226:  local mc_trace; mc_trace=$(mktemp)
+tools/launchd/test_driver_notify.sh:259:# run_both: AC-L (age-independent) — ONE shared mktemp -d STATE_DIR across four sequential
+tools/launchd/test_driver_notify.sh:264:  local state_dir; state_dir=$(mktemp -d)
+tools/launchd/test_driver_notify.sh:265:  local out; out=$(mktemp)
+tools/launchd/test_driver_notify.sh:270:    local t; t=$(mktemp)
+tools/launchd/test_driver_notify.sh:364:  local mc_trace; mc_trace=$(mktemp)
+tools/launchd/test_driver_notify.sh:365:  local attempt_file; attempt_file=$(mktemp)
+tools/launchd/test_driver_notify.sh:418:_rc_trace=$(mktemp)
+tools/launchd/test_driver_notify.sh:482:_drj_trace=$(mktemp)
+tools/launchd/test_driver_notify.sh:505:_apv=$(mktemp -d); _apm=$(mktemp -d)
+tools/launchd/test_driver_notify.sh:585:_agj_trace=$(mktemp)
+tools/launchd/test_driver_notify.sh:666:_ss_trace=$(mktemp); _ss_outf=$(mktemp); _ss_beg=$(date +%s)
+tools/launchd/test_driver_notify.sh:688:_ms_spool=$(mktemp -d); _ms_att=$(mktemp); _ms_tr=$(mktemp); _ms_outf=$(mktemp)
+tools/launchd/test_driver_notify.sh:724:_dn_spool=$(mktemp -d)
+tools/launchd/test_driver_notify.sh:726:_dn_tr=$(mktemp); _dn_outf=$(mktemp)
+tools/launchd/test_driver_notify.sh:755:_dl_spool=$(mktemp -d)
+tools/launchd/test_driver_notify.sh:757:_dl_tr=$(mktemp); _dl_att=$(mktemp); _dl_outf=$(mktemp); _dl_beg=$(date +%s)
+tools/launchd/test_driver_notify.sh:801:_dup_spool=$(mktemp -d); _dup_tr=$(mktemp); _dup_outf=$(mktemp)
+tools/launchd/test_driver_notify.sh:842:_rf_spool=$(mktemp -d); _rf_tr=$(mktemp); _rf_outf=$(mktemp)
+tools/launchd/test_driver_notify.sh:879:_gh_tr=$(mktemp); _gh_outf=$(mktemp); _gh_sp=$(mktemp -d); _gh_beg=$(date +%s)
+tools/launchd/test_driver_notify.sh:1056:  tr=$(mktemp); outf=$(mktemp); att=$(mktemp); beg=$(date +%s)
+tools/launchd/test_driver_notify.sh:1084:  local name="$1" sd; sd=$(mktemp -d)
+tools/launchd/test_driver_notify.sh:1105:_sd=$(mktemp -d); run_exit refusal_notice "$_sd" 1 0
+tools/launchd/test_driver_notify.sh:1112:_sd=$(mktemp -d); printf 1 > "$_sd/mission-v1-rcfail.episode"
+tools/launchd/test_driver_notify.sh:1120:_sd=$(mktemp -d)
+tools/launchd/test_driver_notify.sh:1132:  local sd; sd=$(mktemp -d)
+tools/launchd/test_driver_notify.sh:1144:_sd=$(mktemp -d)
+tools/launchd/test_driver_notify.sh:1153:_sd=$(mktemp -d)
+tools/launchd/test_driver_notify.sh:1163:_sd=$(mktemp -d)
+tools/launchd/test_mission_workdir_sync.sh:9:T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+scripts/test_mission_pi_run.sh:12:TMP=$(mktemp -d)
+tools/launchd/test_mission_pi_run_orphan_reap.sh:16:TMP=$(mktemp -d)
+tools/launchd/test_pin_root.sh:274:for b in git mktemp date basename dirname cat rm sleep kill grep tr tail printf mkdir; do
+tools/launchd/test_mission_worktree.sh:12:T=$(cd "$(mktemp -d)" && pwd -P); trap 'rm -rf "$T"' EXIT
+tools/launchd/test_mission_slots.sh:12:T=$(cd "$(mktemp -d)" && pwd -P)
+tools/launchd/test_mission_fire_env.sh:15:T=$(cd "$(mktemp -d)" && pwd -P)
+tools/launchd/test_skill_sync.sh:47:LAB=$(mktemp -d "${TMPDIR:-/tmp}/skill-sync-test.XXXXXX")
+.claude/skills/sprint-executor/scripts/test_cloud_branch_sync.sh:9:    root=$(mktemp -d "${TMPDIR:-/tmp}/cloud-branch-sync.XXXXXX") || exit 1
+.claude/skills/sprint-planner/scripts/test_create_sprint_json.sh:7:TEST_ROOT=$(mktemp -d)
+.claude/skills/sprint-planner/scripts/test_create_sprint_json.sh:25:    CASE=$(mktemp -d "$TEST_ROOT/case.XXXXXX")
+tools/launchd/test_quorum_artifacts.sh:14:fixture=$(mktemp -d)
+tools/launchd/test_codex_auth_profiles.sh:4:T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+tools/attended/test_codex_oauth_profiles.sh:5:TEST_ROOT=$(mktemp -d)
+tools/launchd/test_suite_env.sh:7:T=$(mktemp -d) || exit 1
+tools/launchd/test_mission_pi_run_commits.sh:6:TMP=$(mktemp -d)
+tools/launchd/test_mission_pi_run_sandbox.sh:6:TMP=$(mktemp -d)
+tools/launchd/test_mission_pi_run_provider_quota.sh:23:TMP=$(mktemp -d)
+tools/launchd/test_mission_pi_run_tool_stall.sh:13:TMP=$(mktemp -d)
+scripts/test_mission_gate0_self_notices.sh:25:SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/g0_scratch.XXXXXX")"
+scripts/test_mission_directives.sh:21:SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/md_scratch.XXXXXX")"
+scripts/test_mission_routing_models_check.sh:6:SCRATCH="$(mktemp -d "$ROOT/.routing-models-test.XXXXXX")" || exit 2
+scripts/test_mission_ledger_provenance.sh:6:SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/ledger_provenance.XXXXXX")" || exit 1
+tools/launchd/test_pi_ext_args.sh:9:T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+tools/launchd/test_agy_lane.sh:11:T=$(mktemp -d)
+.claude/skills/sprint-evaluator/scripts/test_ci_gate.sh:7:TMP=$(mktemp -d "${TMPDIR:-/tmp}/ci-gate-test.XXXXXX")
+.claude/skills/sprint-evaluator/scripts/test_check_acceptance_criteria.sh:9:TMP=$(mktemp -d "${TMPDIR:-/tmp}/acc-crit-test.XXXXXX")
+tools/launchd/test_mission_lane_check.sh:15:T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+tools/launchd/test_mission_routing.sh:96:crlf_lab=$(mktemp -d "${TMPDIR:-/tmp}/mission-crlf.XXXXXX") || exit 1
+tools/launchd/test_mission_routing.sh:372:lab=$(mktemp -d "${TMPDIR:-/tmp}/mission-routing.XXXXXX") || exit 1
+tools/launchd/test_mission_routing.sh:651:lab=$(mktemp -d "${TMPDIR:-/tmp}/mission-layer3.XXXXXX") || exit 1
+tools/launchd/test_mission_routing.sh:670:lab=$(mktemp -d "${TMPDIR:-/tmp}/mission-arm12.XXXXXX") || exit 1
+tools/launchd/test_mission_routing.sh:694:skill_all=$(mktemp -t skill_all) || exit 1
+tools/launchd/test_spawn_pin_hook.sh:21:  tmp=$(mktemp -d)
+tools/launchd/test_spawn_pin_hook.sh:181:tmp=$(mktemp -d)
+tools/launchd/test_spawn_pin_hook.sh:196:tmp=$(mktemp -d)
+tools/launchd/test_spawn_pin_hook.sh:236:FB_STATE=$(mktemp -d)
+tools/launchd/test_agents_skills_sync.sh:26:tmp=$(mktemp -d); mkdir -p "$tmp/tools/launchd"
+tools/launchd/test_agents_skills_sync.sh:98:tmp=$(mktemp -d); mkdir -p "$tmp/tools/launchd" "$tmp/.claude/skills" "$tmp/.agents/skills"
+tools/launchd/test_hook_stdout.sh:56:STUB_DIR=$(mktemp -d -t hookstdout) || { fail "mktemp -d failed"; exit 1; }
+tools/launchd/test_mission_heartbeat.sh:13:tmpdir() { mktemp -d "${TMPDIR:-/tmp}/mission-heartbeat.XXXXXX"; }
+tools/launchd/test_mission_heartbeat.sh:205:skill=$(mktemp -t skill_all_hb) || exit 1
+tools/launchd/test_mission_kill_tree.sh:7:TMP="$(mktemp -d)" || exit 1
+tools/launchd/test_mission_iteration.sh:5:TMP=$(mktemp -d)
+tools/launchd/test_mission_base.sh:16:tmpdir() { mktemp -d "${TMPDIR:-/tmp}/mission-base.XXXXXX"; }
+tools/launchd/test_mission_scope_guard.sh:102:T=$(mktemp -d "${TMPDIR:-/tmp}/scope-guard.XXXXXX"); trap 'rm -rf "$T"' EXIT
+tools/launchd/test_mission_scope_guard.sh:144:  T=$(mktemp -d /tmp/scope-guard-record.XXXXXX) || fail "($arm) mktemp"
+tools/launchd/test_codex_controller_env.sh:15:T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+tools/launchd/test_mission_triage_idle.sh:16:TMP=$(mktemp -d -t mc-triage-idle); trap 'rm -rf "$TMP"' EXIT
+tools/launchd/test_mission_idle_fingerprint.sh:3:# All state (including HOME and Git config) is private to this worktree-local mktemp.
+tools/launchd/test_mission_idle_fingerprint.sh:13:TMP=$(mktemp -d "$ROOT/.mission-idle-test.XXXXXX") || exit 1
+tools/launchd/test_ollama_quota_admission.sh:56:TEMP=$(mktemp -d)
+scripts/hooks/test_pre_push.sh:7:W=$(mktemp -d "${TMPDIR:-/tmp}/ailang-prepush-test.XXXXXX") || exit 1
+scripts/hooks/test_git_health.sh:6:T=$(mktemp -d "${TMPDIR:-/tmp}/git-health-test.XXXXXX") || exit 1
+scripts/hooks/test_install_hooks.sh:12:T=$(mktemp -d "${TMPDIR:-/tmp}/install-hooks-test.XXXXXX") || exit 1
+tools/ci/test_require_checks.sh:9:T=$(mktemp -d "${TMPDIR:-/tmp}/require-checks-test.XXXXXX") || exit 1
+scripts/test_worktree_sweep.sh:6:T=$(mktemp -d "${TMPDIR:-/tmp}/wt-sweep-test.XXXXXX") || exit 1
+tools/launchd/test_secrets_scope.sh:7:T=$(mktemp -d)
+tools/launchd/test_secrets_scope.sh:214:  home=$(mktemp -d "$T/home.XXXXXX")
+tools/launchd/test_secrets_scope.sh:295:    scratch=$(mktemp -d "$T/mutant.XXXXXX")

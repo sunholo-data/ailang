@@ -1,0 +1,37 @@
+MISSION-ROLE: executor
+
+You are the EXECUTOR for fleet mission iteration 162, run A (milestone M1 only). Repo sunholo-data/ailang. Your working directory is the worktree you were started in (branch `fleet/i162-fleet-idle-fp` at `8c2e0e59a`, stacked on PR #2578). The approved plan is `design_docs/fleet-mission-evidence/iteration162/plan.md` in this worktree — read it IN FULL first. It is the spec; this directive narrows it where stated.
+
+## Hard rules
+
+1. NO git write operations at all (no add, commit, stash, checkout, reset, restore). The controller builds the commit from your snapshot.
+2. When M1 is complete, copy every file you created or modified (full final content, repo-relative paths preserved) into `.snap/M1/` in this worktree. No mutants in `.snap/`.
+3. Edit ONLY these files in run A: `tools/launchd/lib/idle-fingerprint.sh`, `tools/launchd/test_mission_fleet_idle.sh`, `tools/launchd/test_mission_idle_fingerprint.sh`. The driver (`mission-control.sh`), the skill resources and the changelog are M2 (run B) — do NOT touch them now. Fleet stays excluded from the driver's shared blocks after M1.
+4. SAFETY (non-negotiable): every test fixture, shim, state directory and pending/record file lives under a temp root allocated through the #2578 guard (`source` `tools/launchd/lib/test-tmp.sh` with the existing `# shellcheck source=` annotation; `T=$(mc_test_mktemp_d fleet-idle) || exit 1`). Every helper invocation in a test sets `IDLE_STATE_DIR` under `$T`. Never read or write `$HOME/.ailang/state`, never call the real `gh`, `ailang` or a networked `git` — strict PATH shims only (unknown argv → nonzero). The new `test_mktemp_guard.sh` lint must stay green: no raw `mktemp` in suites.
+5. Gate verdicts from inside your sandbox are not final evidence. If a gate fails for a sandbox reason (socket bind, network, writes outside the worktree denied), label it `UNINFORMATIVE UNDER SANDBOX` and move on; never work around it by weakening a test. A gate that you find red on the UNTOUCHED base is a finding to REPORT, not an obstacle.
+6. Do not wait on anything in the background. If you start a command, read its result before you finish. Finish with a report, not a stated intention.
+
+## Narrowings of the plan (controller decisions)
+
+- **Required-check lookup, simplified:** select check-runs by EXACT `.name` == required context, from any app. Drop the `app_id` binding logic entirely (no `.checks[].app_id` handling). Keep: classic protection `.contexts` (non-empty, unique, non-blank strings, else fail), first-parent lookback of at most 8 tips from the fetched `origin/dev` SHA, `check-runs?filter=latest&per_page=100` paginated, per-context the first tip where matching runs exist and ALL are completed → green if every conclusion is success/neutral/skipped, red otherwise; unresolved after 8 tips → fail (rc≠0, empty stdout). Hash only the per-context `required [context,green|red]` vector (no SHAs, ids, times).
+- **Ticket rows:** `ticket ["<signature>",<slots_lost>,"<last_seen>"]` (compact JSON via jq). Validate: one JSON array (`null` is a failed read; `[]` is valid, `tickets=0`), objects with unique non-empty string `signature`, integer `slots_lost` ≥ 1, non-empty string `last_seen`. Read STDOUT only; the CLI prints Observatory warnings on stderr.
+- **Directives:** current issue plus the numeric `-prev` issue when `$state_dir/mission-fleet-gh-issue-prev` exists and differs; same allowlist logic as the product arm.
+- **Inbox:** reuse the product arm's gcp-pinned unread read of `mission-fleet` (the fleet's inbox has 62 unread vs 57 ticket message ids).
+- **No head and no nightly-rig rows in the fleet hash.** The product arm's hash rows, summary line and behaviour must be byte-for-byte unchanged (its existing tests are the regression net; do not weaken any of them — only remove `fleet` from the stale "helper refuses fleet" assertion).
+- **Summary line for fleet:** `<sha256> tickets=N ledger=N open=N directives=N inbox=N required=N red=N` (red = required contexts currently red). `--snapshot`/`--record` behaviour shared, `at=` stays last.
+
+## M1 acceptance
+
+All "Fleet helper —" arms in the plan's test table, in `test_mission_fleet_idle.sh` (keep its existing count-pre-check arms passing), plus the product-suite edit. Then run the four M1 mutation drills from the plan (drop ticket rows from the hash; drop slots_lost from the row; treat a pending required context as green; let an empty `contexts: []` succeed): for each, apply, run the arm, record the failing case and rc, restore, re-run green. Do mutations on the real file and restore by re-copying from `.snap/M1/` (take the snapshot BEFORE the drills, re-verify with `cmp` after).
+
+## Gates (run each and report its rc)
+
+- `/bin/bash -n` and `shellcheck -S error` on EACH changed shell file, separately.
+- `shellcheck` at default severity on each changed file — report any finding (the required `lint` job runs default severity on some suites; iteration 161 went red on an SC1091 info).
+- `/bin/bash tools/launchd/test_mission_fleet_idle.sh`, `/bin/bash tools/launchd/test_mission_idle_fingerprint.sh`, `/bin/bash tools/launchd/test_mission_triage_idle.sh`, `/bin/bash tools/launchd/test_mktemp_guard.sh`.
+- `make test-launchd-drivers` (controller baseline on this base: rc 0, "all 65 suites passed").
+- `make check-file-sizes`.
+
+## Report (your final message)
+
+Files changed with line counts; each gate's command and rc (and `PASS`/`ok` counts); each mutation drill: mutation, failing arm and message, rc, restore verified; anything in the plan you could not do or chose differently, and why; any finding red at base.

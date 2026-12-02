@@ -3,8 +3,11 @@
 # Actual production spawn blocks, synthetic HOME, fake providers, no inference.
 # Invoked by test_secrets_scope.sh in both normal and --mutations modes.
 set -eu
-ROOT=$(cd "$(dirname "$0")/../.." && pwd -P)
-SCOPE_TMP=$(mktemp -d "${TMPDIR:-/tmp}/scope-spawn.XXXXXX")
+suite_dir=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$suite_dir/lib/test-tmp.sh" || exit 1
+ROOT=$(cd "$suite_dir/../.." && pwd -P)
+SCOPE_TMP=$(mc_test_mktemp_d secrets-scope-spawn) || exit 1
 trap 'rm -rf "$SCOPE_TMP"' EXIT
 export TMPDIR="$SCOPE_TMP"
 python3 - "$ROOT" "${1-}" "${2-}" <<'PY'

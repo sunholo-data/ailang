@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # Bash 3.2/BSD fixtures; LEDGER_SCRIPT_UT is a test-only disposable mutation seam.
 set -uo pipefail
-cd "$(dirname "$0")/.." || exit 1
+suite_dir=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$suite_dir/../tools/launchd/lib/test-tmp.sh" || exit 1
+cd "$suite_dir/.." || exit 1
 SCRIPT_UT="${LEDGER_SCRIPT_UT:-$PWD/scripts/mission_ledger_provenance.sh}"
-SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/ledger_provenance.XXXXXX")" || exit 1
+SCRATCH=$(mc_test_mktemp_d mission-ledger-provenance) || exit 1
 trap 'rm -rf "$SCRATCH"' EXIT
 # Isolate even when called directly, without the launchd suite environment wrapper.
 for git_var in $(env | sed -n 's/^\(GIT_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$git_var"; done

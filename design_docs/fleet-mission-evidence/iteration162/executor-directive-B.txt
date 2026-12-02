@@ -1,0 +1,32 @@
+MISSION-ROLE: executor
+
+You are the EXECUTOR for fleet mission iteration 162, run B (milestone M2 only). Repo sunholo-data/ailang. Your working directory is the worktree you were started in (branch `fleet/i162-fleet-idle-fp`; the controller has COMMITTED milestone M1 on it — read `git log -2 --stat` and `git show HEAD` to see M1). The approved plan is `design_docs/fleet-mission-evidence/iteration162/plan.md` — read its "Driver and skill edits", the "Fleet driver —" and "Product and triage — regression" test rows, the M2 mutation rows and the M2 milestone. It is the spec; this directive narrows it where stated.
+
+## Hard rules
+
+1. NO git write operations at all (no add, commit, stash, checkout, reset, restore). The controller builds the commit from your snapshot.
+2. When M2 is complete, copy every file you created or modified in run B (full final content, repo-relative paths preserved) into `.snap/M2/`. No mutants in `.snap/`. Leave `.snap/M1/` alone.
+3. Edit ONLY: `tools/launchd/mission-control.sh` (the two condition lines named in the plan plus the comments of those two blocks — nothing else in the driver), `tools/launchd/test_mission_fleet_idle.sh`, `tools/launchd/test_mission_idle_fingerprint.sh` (only the stale fleet-exclusion assertions in the driver loops), `.claude/skills/mission-control/resources/gate-5-retro.md`, `.agents/skills/mission-control/resources/gate-5-retro.md` (must stay byte-identical to the `.claude` copy), and the new `changelogs/unreleased/2026-12-02-fleet-idle-fingerprint.md` (`### Added — fleet idle fingerprint skips unchanged judged-NONE fires`, 2-5 plain sentences: what changed, the inputs, the 24 h expiry, that the controller promotes only after the independent judge sustains NONE). Do not touch `lib/idle-fingerprint.sh` unless a driver test proves an M1 defect — if so, fix it minimally and SAY SO in the report.
+4. SAFETY (non-negotiable): every fixture, shim, state dir, slot-verdict log and pending/record file in tests lives under a temp root allocated through `tools/launchd/lib/test-tmp.sh` (`T=$(mc_test_mktemp_d …) || exit 1`). Set `STATE_DIR`, `AILANG_STATE_DIR` and `IDLE_STATE_DIR` under `$T` in every extracted-block run. Never read or write `$HOME/.ailang/state`; never call real `gh`, `ailang`, or networked `git` — stub `_mc_bounded`/`log`/`exit` as the existing block-extraction tests do, or use strict PATH shims. No raw `mktemp` in suites.
+5. Gate verdicts from inside your sandbox are not final evidence: label sandbox-caused failures `UNINFORMATIVE UNDER SANDBOX`; never weaken a test to get green. A gate already red on the untouched base is a finding to REPORT.
+6. Do not wait on anything in the background; read every command's result before you finish. Finish with a report, not a stated intention.
+
+## Skill text (narrowing)
+
+Replace the gate-5-retro.md section heading `### IDLE RECORD — a no-pick fire records its inputs so the next identical fire costs nothing (product missions only)` and its first paragraph (up to, not including, "After every report has been sent and before `stamp complete`, run:") with the plan's markdown block, verbatim. Keep the command block and the "It PROMOTES the snapshot …" and "rc≠0 …" sentences. Replace the "The next fire exits before any probe while {…} stays unchanged; a record older than 24 h forces a full fire." sentence with two sentences naming BOTH input sets: product {head outside record paths, ledger statuses, allowlisted directives, unread mission inbox, red checks on the branch tip, open nightly-rig issues and their failure reports}; fleet {open-ticket set (signature, slots_lost, last_seen), ledger statuses, allowlisted directives on the current and previous bookkeeping issue, unread `mission-fleet` inbox, dev's required-check verdicts}; then "A record older than 24 h forces a full fire." Keep the remaining sentences ("A charter edit that flips no ledger row …" and the ticket reference). Run `make check-context-docs` after.
+
+## M2 acceptance
+
+All "Fleet driver —" arms and the product/triage regression row from the plan's table, implemented in `test_mission_fleet_idle.sh` (keep every existing and M1 arm passing). Then the two M2 drills: (e) put `&& [ "$MISSION_NAME" != fleet ]` back in the MISSION IDLE PRE-CHECK condition → the fleet driver match/IDLE arm must red; (f) put it back in the MISSION IDLE SNAPSHOT condition → the fleet snapshot positive arm must red. For each: apply, run, record failing case + rc, restore by re-copying from `.snap/M2/` (snapshot BEFORE the drills), `cmp` to verify, re-run green.
+
+## Gates (run each; report command and rc)
+
+- `/bin/bash -n` and `shellcheck -S error` on EACH changed shell file separately; `shellcheck` default severity on each changed shell file (report every finding).
+- `/bin/bash tools/launchd/test_mission_fleet_idle.sh`, `test_mission_idle_fingerprint.sh`, `test_mission_triage_idle.sh`, `test_mktemp_guard.sh`.
+- `make test-launchd-drivers` (base: rc 0, all 65 suites passed).
+- `cmp .claude/skills/mission-control/resources/gate-5-retro.md .agents/skills/mission-control/resources/gate-5-retro.md` rc 0.
+- `make check-context-docs`, `make check-skills`, `make check-changelog`, `make check-file-sizes`.
+
+## Report (your final message)
+
+Files changed with line counts; each gate's command and rc; each drill (mutation, failing arm + message, rc, restore verified); any plan item you did differently and why; anything red at base.
