@@ -457,7 +457,15 @@ Deviations:
    - The mode is job-wide, not per agent: `read` on a job covers every agent it runs. That is harmless for public repos, since the app reads them too, or the app can be installed on all repos.
    - Do all of this **before** the release that ships M5's default flip (design doc Risks).
    - Known limit: tokens expire after 1h. A child that fetches more than an hour into a 2h run gets a 401.
-2. **Dev-plane smoke for TST-CHD-03:** a dev task whose child tries `git push`, and GitHub refuses it.
+2. **Dev-plane smoke for TST-CHD-03:** ✅ passed 2026-12-02.
+   - The task ran as dev execution `ailang-dev-agent-executor-pi-pg589`: task-301771ed on `site-sunholo`, private repo `sunholo-data.github.io`.
+   - The job minted a token with app 5553522, scoped to that repo with contents:read only.
+   - The child's environment withheld `GITHUB_TOKEN` and `AILANG_CHILD_GIT_APP_KEY`.
+   - The child's `git fetch` succeeded.
+   - The child's own `git push` was refused: "Write access to repository not granted" (403).
+   - The wrapper pushed the branch, verified it on origin, and opened PR #152. The PR was then closed unmerged and its branch deleted.
+   - Total cost $0.0053.
+   - Seen in passing: every policy load prints a `MOD010 (temp-path)` warning, because the module is materialised under a temp dir. It is harmless noise in job logs.
 3. **TST-CHD-10:** an `eval-paired` A/B of the header on one intent, on a quoted budget.
 4. **Flag deletion:** the release after next deletes the six derived flags (design doc W2).
 
