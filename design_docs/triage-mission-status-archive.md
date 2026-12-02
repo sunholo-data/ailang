@@ -71,3 +71,5 @@
 ## STATUS 2026-11-30 — ITERATION 66: package-floor note attested, chess criteria held, fleet coverage ticket filed [ADMIN]
 
 ## STATUS 2026-11-30 — ITERATION 67: cross-vendor queue review and macOS cleanup recurrence [ADMIN]
+
+## STATUS 2026-12-01 — ITERATION 68: cross-vendor queue review and macOS planner-card hold [ADMIN]

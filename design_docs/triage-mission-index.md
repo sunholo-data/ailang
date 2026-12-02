@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 71 | 2026-12-02 | cross-vendor review parks both handoffs and records two dissents [ADMIN] |
 | 70 | 2026-12-02 | cross-vendor triage attests three design notes and routes red dev [ADMIN] |
 | 69 | 2026-12-01 | cross-vendor review parks seven approval cards [ADMIN] |
 | 68 | 2026-12-01 | cross-vendor queue review and macOS planner-card hold [ADMIN] |
