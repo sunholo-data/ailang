@@ -14,8 +14,11 @@ For product missions, record only a NONE pick because all candidates need a huma
 For fleet, record only a NONE pick sustained by the independent judge with verdict NONE.
 Record only when no item was picked, built or landed, no item is parked on a lane or clock,
 and the fire completed without a failed probe, controller or role fallback, or gate you
-could not run. For fleet, any open fleet PR awaiting CI that this fire was supposed to
-land also bars recording.
+could not run. For fleet, merging an earlier fire's record PR is bookkeeping, not a landing.
+But record only if this fire leaves no fleet PR open that a later fire must merge: merge this
+fire's own record PR first (Gate 3b's bounded poll), or do not record. A matching next fire exits
+before it could merge one. The exception is a PR blocked only on a required red on dev, because
+dev turning green changes the fleet fingerprint.
 After every report has been sent and before `stamp complete`, run:
 
 ```bash

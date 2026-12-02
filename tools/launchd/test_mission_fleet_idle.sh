@@ -301,6 +301,18 @@ JSON
 JSON
   now=$(read_good) || exit 1
   case "$now" in *' required=2 red=2') ;; *) fail "Fleet helper — verdicts were not resolved per context: $now" ;; esac
+  # Judge round 1 (iteration 162): with a GREEN older verdict, a pending run read as
+  # resolved would turn "checks" red, so the standing-red fixture above cannot see it.
+  sed 's/"failure"/"success"/' "$BASE/checks.$TIP" >"$FIX/checks.$TIP" || fail 'green tip fixture'
+  printf '%s\n' "$TIP" >"$FIX/history"
+  good=$(read_good) || exit 1
+  case "$good" in *' required=2 red=0') ;; *) fail "Fleet helper — expected an all-green tip: $good" ;; esac
+  printf '%s\n' "$NEWEST" "$NEXT" "$TIP" >"$FIX/history"
+  cat >"$FIX/checks.$NEXT" <<'JSON'
+{"total_count":2,"check_runs":[{"id":11,"name":"checks","status":"in_progress","conclusion":null},{"id":12,"name":"checks","status":"completed","conclusion":"success"}]}
+JSON
+  cp "$FIX/checks.$NEXT" "$FIX/checks.$NEWEST" || fail 'green busy tip fixture'
+  assert_unchanged 'busy tip over a green older tip'
 }
 
 read_refusals() {
