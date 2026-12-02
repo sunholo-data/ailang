@@ -385,8 +385,8 @@ func (p *Parser) parseFunctionBody() ast.Expr {
 }
 
 // parseBlockStatement parses a single statement inside a `{ ... }` block,
-// intercepting JS/Python `const x = ...` (PAR014) and bare `x = ...` (PAR015)
-// so block diagnostics suggest `;` / newline bindings instead of `let ... in`.
+// intercepting JS/Python `const x = ...` (PAR014), bare `x = ...` (PAR015)
+// and statement-only loop shapes (PAR022) so block diagnostics carry the fix.
 func (p *Parser) parseBlockStatement() ast.Expr {
 	pos := p.curPos()
 	if p.curTokenIs(lexer.IDENT) && p.curToken.Literal == "const" && p.peekTokenIs(lexer.IDENT) {
@@ -408,7 +408,17 @@ func (p *Parser) parseBlockStatement() ast.Expr {
 		_ = p.parseExpression(LOWEST)
 		return &ast.Error{Pos: pos}
 	}
-	return p.parseExpression(LOWEST)
+	// PAR022 (parser_no_loops.go): `loop {` / `do {`, and the C-style
+	// `while (cond) {` whose header parses as a call before the `{`.
+	if p.blockStatementLoopPrefix() {
+		return p.foreignLoopError(p.curToken.Literal, pos, p.curToken)
+	}
+	startTok := p.curToken
+	expr := p.parseExpression(LOWEST)
+	if word, wordPos, ok := p.isLoopCallStatement(expr); ok {
+		return p.foreignLoopError(word, wordPos, startTok)
+	}
+	return expr
 }
 
 // peekStartsNewlineBlockStatement reports whether the peek token begins a new block
