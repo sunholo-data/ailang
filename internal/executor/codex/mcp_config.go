@@ -21,14 +21,22 @@ const promptFromStdin = "-"
 // caller supplies. The prompt never goes on argv — see the claude executor's
 // prompt_delivery.go for the measured cost (a sibling agent's `pkill -f "ailang run"`
 // SIGTERMed every eval agent whose argv carried the teaching prompt).
+//
+// The sandbox flags come from resolveCodexPermissions, the decision the daemon
+// path shares: a nil tool policy keeps the bypass flag, a read-only one gets
+// --sandbox read-only, and anything Codex cannot express is refused here.
 func buildCodexArgs(task *executor.Task, model string) ([]string, error) {
-	args := []string{
-		"exec",
-		"--json",
-		"--skip-git-repo-check",
-		"--dangerously-bypass-approvals-and-sandbox",
-		"--model", model,
+	var allowed []string
+	if task != nil {
+		allowed = task.AllowedTools
 	}
+	perms, err := resolveCodexPermissions(allowed)
+	if err != nil {
+		return nil, err
+	}
+	args := []string{"exec", "--json", "--skip-git-repo-check"}
+	args = append(args, perms.execArgs()...)
+	args = append(args, "--model", model)
 	if task != nil {
 		for _, server := range task.MCPServers {
 			if !mcpNamePattern.MatchString(server.Name) {

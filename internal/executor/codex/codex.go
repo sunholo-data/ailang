@@ -115,8 +115,19 @@ func (e *CodexExecutor) ExecuteStreaming(ctx context.Context, task *executor.Tas
 	//   exec                          non-interactive subcommand
 	//   --json                        NDJSON output on stdout
 	//   --skip-git-repo-check         allow non-git workspaces
-	//   --dangerously-bypass-approvals-and-sandbox  permission bypass
 	//   --model <name>                model selection
+	// and the sandbox from the task's tool policy (permissions.go): the bypass
+	// flag for nil, --sandbox read-only for a read-only allowlist, refused
+	// otherwise. The daemon path below takes the same decision.
+	perms, err := resolveCodexPermissions(task.AllowedTools)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if out != nil {
+			out.ToolPolicy = perms.toolPolicy()
+		}
+	}()
 	args, err := buildCodexArgs(task, e.getModel(task))
 	if err != nil {
 		return nil, err
