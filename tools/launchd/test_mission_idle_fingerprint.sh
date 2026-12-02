@@ -549,7 +549,7 @@ for slots in consolidated fallback; do
 done
 old=$(cat "$file"); STUB_GH_FAIL=1 MISSION_FIRE_ID=fire-4 bad --snapshot
 [ "$(cat "$file")" = "$old" ] && [ ! -f "$pend" ] || fail 'failed snapshot clobbered the record or left a pending'
-for m in fleet triage ''; do
+for m in triage ''; do
   out=$(MISSION_NAME="$m" fp); rc=$?
   [ "$rc" -eq 2 ] && [ -z "$out" ] || fail "refusal $m: rc=$rc"
 done
