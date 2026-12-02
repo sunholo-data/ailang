@@ -22,7 +22,7 @@ pure func p(x: (Pass[Every[string]], Pass[Every[string]])) -> int { 0 }
 	if errs := p.Errors(); len(errs) > 0 {
 		t.Fatalf("parse: %v", errs)
 	}
-	ts := newIFCTypes(file)
+	ts := newIFCTypes(file, nil)
 	var param ast.Type
 	for _, d := range file.Decls {
 		if fn, ok := d.(*ast.FuncDecl); ok {

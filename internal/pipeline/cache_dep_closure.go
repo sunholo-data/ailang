@@ -44,9 +44,14 @@ func (st *modulePipelineState) depClosure(modID string) map[string]bool {
 
 // cacheDepDigest is the per-dependency key component: the iface digest (exports,
 // constructors and per-export IFC summaries) plus a digest of its alias bodies and params, which the iface
-// digest does not cover.
+// digest does not cover, and of its labelled type declarations (iface.IFCTypes:
+// a label changed on a library type re-checks its importers' information flow).
 func cacheDepDigest(ifc *iface.Iface) string {
-	return ifc.Digest + "+" + aliasDigest(ifc)
+	d := ifc.Digest + "+" + aliasDigest(ifc)
+	if l := iface.IFCTypesDigest(ifc); l != "" {
+		d += "+ifc:" + l
+	}
+	return d
 }
 
 // aliasDigest hashes an interface's type aliases (name, body, params) in sorted

@@ -27,6 +27,10 @@ import (
 type IFCImports struct {
 	Sigs  map[string]*ImportedIFCSig // local name -> exporting module's summary
 	Names map[string]string          // local name -> canonical "module.symbol", for diagnostics
+	// Types are the imported type declarations, so a label on a field of an
+	// imported record, alias or ADT is a source label exactly as a local
+	// one is (ifc_imported_types.go). nil: no imported types in scope.
+	Types *IFCTypeEnv
 }
 
 // Add records one resolved imported binding.
@@ -89,7 +93,7 @@ func CheckModuleIFCWithImports(file *ast.File, imports IFCImports) []*TypeCheckE
 		return []*TypeCheckError{err}
 	}
 	return guardIFCAnalysis(func() []*TypeCheckError {
-		c := newIFCChecker(file)
+		c := newIFCCheckerWithTypes(file, imports.Types)
 		c.useImports(imports)
 		return c.run(file)
 	})

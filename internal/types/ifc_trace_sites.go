@@ -44,7 +44,7 @@ func CheckModuleIFCWithImportsAndTraceSites(file *ast.File, imports IFCImports) 
 	}
 	sites := map[ast.Pos]map[string]bool{}
 	errs := guardIFCAnalysis(func() []*TypeCheckError {
-		c := newIFCChecker(file)
+		c := newIFCCheckerWithTypes(file, imports.Types)
 		c.useImports(imports)
 		c.traceSites = sites
 		return c.run(file)
