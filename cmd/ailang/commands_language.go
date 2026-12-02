@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/config"
+	"github.com/sunholo-data/ailang/internal/display"
 	"github.com/sunholo-data/ailang/internal/pipeline"
 	ailangTesting "github.com/sunholo-data/ailang/internal/testing"
 	"github.com/sunholo-data/ailang/internal/verification"
@@ -330,11 +331,18 @@ func runTestCommand(args []string) error {
 
 	format := resolveTestFormat(*jsonFlag, *formatFlag)
 	if *packageFlag {
-		runPackageTests(paths[0], format, !*noColorFlag, *allowSkipsFlag, cfg)
+		runPackageTests(paths[0], format, testColor(*noColorFlag), *allowSkipsFlag, cfg)
 	} else {
-		runTestsV2(paths, format, !*noColorFlag, *allowSkipsFlag, cfg)
+		runTestsV2(paths, format, testColor(*noColorFlag), *allowSkipsFlag, cfg)
 	}
 	return nil
+}
+
+// testColor is whether `ailang test`'s reporter (which writes to stdout) may
+// colour: --no-color forces it off, and so does the shared TTY + NO_COLOR
+// decision — a piped `ailang test` used to carry raw escapes.
+func testColor(noColorFlag bool) bool {
+	return !noColorFlag && display.ColorEnabledFor(os.Stdout)
 }
 
 // resolveTestFormat collapses `ailang test`'s two output-format spellings onto
