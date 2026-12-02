@@ -14,7 +14,7 @@ import (
 type Builder struct {
 	module  string
 	typeEnv *types.TypeEnv
-	imports map[string]*types.ImportedIFCSig
+	imports types.IFCImports
 	scope   *types.TypeScope // M-V1-NOMINAL-TYPE-IDENTITY: the module's type-name resolver
 }
 
@@ -271,7 +271,7 @@ func (b *Builder) Build(prog *core.Program, constructors map[string]*Constructor
 	funcDecls := map[string]*ast.FuncDecl{}
 	summaries := map[string]*types.ImportedIFCSig{}
 	if file, ok := astFile.(*ast.File); ok {
-		summaries, err = types.AnalyzeModuleIFC(file, b.imports)
+		summaries, err = types.AnalyzeModuleIFCWithImports(file, b.imports)
 		if err != nil {
 			return nil, fmt.Errorf("IFC export analysis: %w", err)
 		}
@@ -408,6 +408,8 @@ func (b *Builder) Build(prog *core.Program, constructors map[string]*Constructor
 	if astFile != nil {
 		// DEBUG: fmt.Printf("DEBUG: astFile type: %T\n", astFile)
 		if file, ok := astFile.(*ast.File); ok {
+			// Labelled type declarations for importers' IFC pass (builder_ifc.go).
+			b.addIFCTypes(iface, file)
 			// DEBUG: fmt.Printf("DEBUG: Extracting types from AST, found %d Decls and %d Statements\n", len(file.Decls), len(file.Statements))
 			// Check both Decls and Statements for type declarations
 			allDecls := append(file.Decls, file.Statements...)

@@ -27,7 +27,7 @@ func (w *ifcBoundWalk) step() {
 // boundWork is the size and the work budget of one paramBound walk over t.
 func (ts *ifcTypes) boundWork(t ast.Type) (size int, limit int64) {
 	if ts.written == 0 {
-		ts.written = 1
+		ts.written = 1 + ts.imported.writtenSize()
 		for _, td := range ts.decls {
 			for _, body := range declBodyTypes(td) {
 				ts.written += astTypeSize(body)

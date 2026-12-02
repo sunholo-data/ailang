@@ -8,6 +8,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/core"
 	"github.com/sunholo-data/ailang/internal/effects"
 	"github.com/sunholo-data/ailang/internal/eval"
+	"github.com/sunholo-data/ailang/internal/iface"
 	"github.com/sunholo-data/ailang/internal/runtime"
 	"github.com/sunholo-data/ailang/internal/types"
 )
@@ -174,6 +175,10 @@ type RegisteredModule struct {
 	// (elaborate.ScriptExpr), which no module may import (MOD018); nil for
 	// a module.
 	Script ast.Expr
+	// IFCTypes: the module's type declarations with their IFC labels, which
+	// importers' IFC pass reads (TypeAliases and the constructor cache are
+	// label-free: they feed type checking).
+	IFCTypes map[string]*iface.IFCTypeDecl
 }
 
 // Export represents a single exported function or value from a module.

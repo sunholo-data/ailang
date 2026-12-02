@@ -44,7 +44,7 @@ pure func p9(x: X2[Y2[[string]]]<s>) -> int { 0 }
 	if errs := p.Errors(); len(errs) > 0 {
 		t.Fatalf("parse: %v", errs)
 	}
-	ts := newIFCTypes(file)
+	ts := newIFCTypes(file, nil)
 	checked := 0
 	for _, d := range file.Decls {
 		fn, ok := d.(*ast.FuncDecl)

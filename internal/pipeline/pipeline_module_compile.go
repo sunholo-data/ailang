@@ -579,7 +579,7 @@ func buildAndRegisterInterface(
 	// imported secret producer exports that taint (transitive libraries, #1134).
 	// The type scope qualifies every type name the interface re-reads from the
 	// AST (constructor fields, alias bodies) exactly as the elaborator did.
-	unitIface, err := iface.NewBuilder(modID, moduleTypeEnv).WithIFCImports(ifcImports.Sigs).WithTypeScope(scope).Build(unit.Core, ifaceCtors, unit.Surface)
+	unitIface, err := iface.NewBuilder(modID, moduleTypeEnv).WithIFCImports(ifcImports).WithTypeScope(scope).Build(unit.Core, ifaceCtors, unit.Surface)
 	if err != nil {
 		return fmt.Errorf("interface build error in %s: %w", modID, err)
 	}
