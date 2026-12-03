@@ -121,10 +121,16 @@ func ProcessApprovalRequest(ctx context.Context, params *ApprovalParams) (*Appro
 	)
 	defer span.End()
 
+	var res *ApprovalResult
 	if params.Action == "approve" {
-		return processApproval(ctx, span, params, task, taskID, mergeBranch)
+		res, err = processApproval(ctx, span, params, task, taskID, mergeBranch)
+	} else {
+		res, err = processRejection(ctx, span, params, task, taskID)
 	}
-	return processRejection(ctx, span, params, task, taskID)
+	if err == nil && res != nil && res.Success {
+		recordApprovalOnLadder(ctx, params, task, params.Action == "approve")
+	}
+	return res, err
 }
 
 // processApproval handles the approval action.

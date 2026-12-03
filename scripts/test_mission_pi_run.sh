@@ -7,9 +7,11 @@
 # previous `stopReason` assertion fell into (it passed on 0 of 4 real failures).
 
 set -u
-HERE=$(cd "$(dirname "$0")" && pwd)
+HERE=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$HERE/../tools/launchd/lib/test-tmp.sh" || exit 1
 SUT="$HERE/mission_pi_run.sh"
-TMP=$(mktemp -d)
+TMP=$(mc_test_mktemp_d mission-pi-run) || exit 1
 trap 'rm -rf "$TMP"' EXIT
 # Role scope must only inspect a fresh synthetic HOME, including startup controls.
 export HOME="$TMP/home" ZDOTDIR="$TMP/home/zdot" CODEX_HOME="$TMP/home/.codex"

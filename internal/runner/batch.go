@@ -53,10 +53,7 @@ func ExecuteBatchItem(ctx context.Context, result pipeline.Result, input string,
 
 	// Set up effect handlers
 	opts.stores.attach(effCtx)
-	if err := SetupNetHandler(effCtx, opts.Net.AllowHTTP, opts.Net.AllowDomains, opts.Net.AllowLocalhost, opts.Net.AllowMetadata, opts.Net.Timeout); err != nil {
-		return err
-	}
-	if err := SetupNetLimit(effCtx, opts.Net.MaxBytes); err != nil {
+	if err := SetupNet(effCtx, opts.Net); err != nil {
 		return err
 	}
 	if err := SetupStreamHandler(effCtx, opts.Stream); err != nil {

@@ -34,7 +34,7 @@ export func broken() -> int = undefinedThing
 export func useHelper() -> int = helper(41)
 ```
 
-```ailang error=PAR_UNEXPECTED_TOKEN
+```ailang error=PAR022
 -- marker: error-fails-correctly
 export func noLoops() -> int { loop { 1 } }
 ```

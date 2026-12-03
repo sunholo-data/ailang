@@ -59,6 +59,11 @@ const (
 	// PAR015 indicates bare assignment without 'let' keyword (Python pattern)
 	PAR015 = "PAR015"
 
+	// PAR022 indicates a for/while/loop/do loop: AILANG has no loops — iterate
+	// with recursion or a std/list function (map, foldl, forEachE). The words are
+	// not keywords; only never-valid shapes (`for x in`, `while cond {`) match.
+	PAR022 = "PAR022"
+
 	// PAR999 indicates internal parser error/panic
 	PAR999 = "PAR999"
 
@@ -329,6 +334,7 @@ var ErrorRegistry = map[string]ErrorInfo{
 	PAR013: {PAR013, "parser", "syntax", "Unexpected token before tests/properties"},
 	PAR014: {PAR014, "parser", "compat", "JS/TS 'const' keyword — use 'let' instead"},
 	PAR015: {PAR015, "parser", "compat", "Python bare assignment — use 'let x = ...' instead"},
+	PAR022: {PAR022, "parser", "compat", "for/while loop — AILANG has no loops; use recursion or std/list map/foldl/forEachE"},
 	PAR999: {PAR999, "parser", "internal", "Internal parser error (please file a bug)"},
 
 	// Module errors

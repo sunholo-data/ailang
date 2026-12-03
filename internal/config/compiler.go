@@ -33,6 +33,8 @@ const (
 	EnvGOGC              = "GOGC"
 	EnvMemLimit          = "AILANG_MEMLIMIT"
 	EnvGOMEMLIMIT        = "GOMEMLIMIT"
+	EnvNoColor           = "NO_COLOR"
+	EnvTerm              = "TERM"
 )
 
 var compilerVars = []Var{
@@ -59,6 +61,8 @@ var compilerVars = []Var{
 	{EnvQuietWarnings, "", AreaCompiler, "Set by the CLI in JSON and quiet modes to suppress the stdlib version warning."},
 	{EnvGOGC, "", AreaCompiler, "Go's GC percent; when unset the run and exec commands raise it to 500 for a faster compile."},
 	{EnvGOMEMLIMIT, "", AreaCompiler, "Go's own soft memory limit, applied by the Go runtime itself; ailang only reports it (doctor memory). Prefer AILANG_MEMLIMIT, which also understands cgroup."},
+	{EnvNoColor, "", AreaCompiler, "Any non-empty value disables ANSI colour in CLI output (https://no-color.org). Colour is also off whenever stdout is not a terminal."},
+	{EnvTerm, "", AreaCompiler, "The terminal type as the shell set it; dumb disables ANSI colour in CLI output."},
 	{EnvMemLimit, "", AreaCompiler, "Go soft memory limit for run and serve-api: a size (256MB, 1GB) or the literal cgroup (the container's cgroup limit x 0.9); unset applies none, --max-memory overrides it, and a malformed value is an error. Best-effort GC tuning, not a hard bound."},
 }
 
@@ -160,6 +164,13 @@ func HubURL() string { return get(EnvHubURL) }
 
 // DumpSMT reports whether AILANG_DUMP_SMT is set.
 func DumpSMT() bool { return get(EnvDumpSMT) != "" }
+
+// NoColor reports whether NO_COLOR is set to a non-empty value
+// (https://no-color.org: any non-empty value disables colour).
+func NoColor() bool { return get(EnvNoColor) != "" }
+
+// Term returns $TERM verbatim, "" when unset.
+func Term() string { return get(EnvTerm) }
 
 // StdlibVersionWarningsSuppressed reports whether either
 // AILANG_NO_VERSION_WARNINGS or AILANG_QUIET_WARNINGS is set.

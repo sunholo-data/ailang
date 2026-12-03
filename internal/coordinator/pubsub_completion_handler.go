@@ -153,7 +153,7 @@ func (h *CompletionHandler) handleCompletion(ctx context.Context, completion pub
 	// depend on it, and all chain and stage progression. The configured pipeline
 	// design-doc-creator -> sprint-planner -> ... has therefore never advanced
 	// past its first stage.
-	outcome, ok := completionOutcome(completion.Status)
+	outcome, escalation, ok := CompletionOutcomeOf(completion)
 	if !ok {
 		h.logger.Printf("CompletionHandler: unknown completion status %q for task %s", completion.Status, completion.TaskID)
 		return nil
@@ -180,6 +180,7 @@ func (h *CompletionHandler) handleCompletion(ctx context.Context, completion pub
 		Outcome:      outcome,
 		BranchName:   completion.BranchName,
 		SkipApproval: skipApproval,
+		Escalation:   escalation,
 	}, &CloudStrategy{Completion: completion})
 	if err != nil {
 		return fmt.Errorf("finalize task %s: %w", completion.TaskID, err)

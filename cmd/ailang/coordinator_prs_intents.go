@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"time"
 
 	"github.com/sunholo-data/ailang/internal/coordinator"
 	"github.com/sunholo-data/ailang/internal/messaging"
@@ -43,6 +44,11 @@ type ledgerStore interface {
 // whether it happened. Compensation is that record, never a branch deletion.
 func mergeUnderIntent(ctx context.Context, gh prMerger, store ledgerStore, repo string, pr *messaging.PullRequest, taskID, subject, body string) (string, error) {
 	w := coordinator.MergePRIntent(taskID, repo, pr.Number, "")
+	// `--auto` may leave the merge waiting on checks (M10): bounded like any wait.
+	w, err := coordinator.WithCIAwait(w, time.Now())
+	if err != nil {
+		return "", err
+	}
 	facts := func() policy.PRFacts {
 		cur, err := gh.FindPRForBranch(repo, pr.HeadRefName)
 		return policy.PRFacts{ReadOK: err == nil, Landed: err == nil && cur == nil, Ahead: len(pr.Files) > 0}

@@ -31,7 +31,7 @@ func shadowCompletion(taskID, base string) *CloudStrategy {
 		TaskID: taskID, AgentID: "design-doc-creator", Status: "completed", ModelUsed: "glm",
 		BaseCommit: base, HeadCommit: "head-" + taskID, ChangedFiles: []string{"fix.ail"},
 		Diff: "diff --git a/fix.ail", CostUSD: 0.31, InputTokens: 900, OutputTokens: 80, NumTurns: 7,
-		SessionID: "sess-" + taskID,
+		SessionID: "sess-" + taskID, HeaderVersion: ShiftFactsVersion,
 	}}
 }
 
@@ -154,6 +154,20 @@ func TestFinalizeShadowComparisonBothSides(t *testing.T) {
 			if s.TaskID != child.ID || s.Provider != "motoko" || s.CostUSD != 0.31 || s.InputTokens != 900 ||
 				s.NumTurns != 7 || s.SessionID != "sess-"+child.ID || s.Diff == "" || s.BaseCommit != tc.sBase {
 				t.Errorf("shadow side incomplete: %+v", s)
+			}
+			// Each side carries its task's harm class (W4): the primary completed,
+			// the shadow failed.
+			if c.Primary.HarmClass != "none" || s.HarmClass != "H0" {
+				t.Errorf("harm classes primary=%q shadow=%q, want none/H0", c.Primary.HarmClass, s.HarmClass)
+			}
+			// D5(c): the header version is banked on both sides of every comparison.
+			if c.Primary.HeaderVersion != ShiftFactsVersion || s.HeaderVersion != ShiftFactsVersion {
+				t.Errorf("header versions primary=%q shadow=%q", c.Primary.HeaderVersion, s.HeaderVersion)
+			}
+			for _, id := range []string{h.task.ID, child.ID} {
+				if l, _ := h.store.GetTaskFinalization(context.Background(), id); l.HeaderVersion() != ShiftFactsVersion {
+					t.Errorf("task %s banked header version %q", id, l.HeaderVersion())
+				}
 			}
 		})
 	}

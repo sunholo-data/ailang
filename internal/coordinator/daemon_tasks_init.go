@@ -128,6 +128,13 @@ func (d *Daemon) initTaskProcessing() error {
 	// deliberately served by no agent, so an unrouted inbox is distinguishable
 	// from a forgotten one.
 	d.agentRegistry.SetTriageOnlyInboxes(coordConfig.TriageOnlyInboxes)
+	// The ladder's moved rows (M-COUNTING-HOUSE-DISCIPLINE M7) before any task
+	// is decided on the config's tiers.
+	if ld, ok := d.ladderDeps(); ok {
+		if err := SyncLadder(d.ctx, ld); err != nil {
+			d.logger.Printf("ladder: start-up sync: %v (the config's tiers apply until the next tick)", err)
+		}
+	}
 
 	d.logger.Printf("Agent registry initialized with %d agent(s): %v",
 		d.agentRegistry.Count(), d.agentRegistry.ListInboxes())

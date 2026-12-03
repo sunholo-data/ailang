@@ -46,6 +46,7 @@ var prStatusVerdict = map[TaskStatus]PRVerdict{
 	TaskStatusDuplicate:       PRClose,
 	TaskStatusNoChanges:       PRClose, // produced nothing; any branch is empty
 	TaskStatusBlocked:         PRClose, // never started; the branch is the clone and nothing else
+	TaskStatusEscalated:       PRLeave, // capped mid-work: the branch is unfinished work a human picks up
 	TaskStatusPendingApproval: PRLeave, // the decision has not been made yet
 	TaskStatusPending:         PRLeave,
 	TaskStatusQueued:          PRLeave,

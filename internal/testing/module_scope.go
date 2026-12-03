@@ -27,6 +27,7 @@ package testing
 //     in the root module's scope and reference its functions by bare name.
 
 import (
+	"fmt"
 	"slices"
 	"sort"
 	"strings"
@@ -61,8 +62,9 @@ func (e *Executor) cacheModules(res *pipeline.Result) {
 
 // newHarnessEvaluator builds the evaluator every harness path uses: module
 // bindings injected with module scoping, a CombinedResolver over them, and the
-// source file's ADT constructors.
-func (e *Executor) newHarnessEvaluator() *eval.CoreEvaluator {
+// source file's ADT constructors. A top-level value binding that fails to
+// evaluate is an error, as it is for `ailang run`.
+func (e *Executor) newHarnessEvaluator() (*eval.CoreEvaluator, error) {
 	evaluator := e.newEvaluator()
 	builtins := runtime.NewBuiltinRegistry(evaluator)
 	env := evaluator.Env()
@@ -74,15 +76,10 @@ func (e *Executor) newHarnessEvaluator() *eval.CoreEvaluator {
 		ModuleBindings: own,
 	})
 	e.injectADTConstructors(evaluator)
-	// Evaluate top-level value `let` bindings (e.g. `let MOD = 1000000007`) now
-	// that resolvers and constructors are installed, binding them into each
-	// module's closed-over scope so functions and tests see them.
-	for _, vl := range valueLets {
-		if val, err := evaluator.Eval(vl.value); err == nil && val != nil {
-			vl.scope.bind(env, vl.name, val)
-		}
+	if err := e.evaluateValueLets(evaluator, valueLets); err != nil {
+		return nil, err
 	}
-	return evaluator
+	return evaluator, nil
 }
 
 // moduleValueLet is a non-lambda, non-reexport top-level `let` binding deferred
@@ -91,6 +88,64 @@ type moduleValueLet struct {
 	scope *moduleScope
 	name  string
 	value core.CoreExpr
+}
+
+// evaluateValueLets evaluates top-level value bindings (`let MOD = 1000000007`,
+// `let table = map(\i. get(base, i), ...)`) as `ailang run` does
+// (runtime.extractBindings): in declaration order, INSIDE the module's own
+// scope so a binding sees the module's earlier ones by bare name, every
+// imported module before its importers, and the first error stops the build.
+//
+// They used to be evaluated in the shared environment, where only the module
+// under test's bare names exist, and an error was dropped: in an imported
+// module `let table = base` left `table` unbound, and the test failed later
+// with "undefined variable: table" while `ailang run` worked.
+func (e *Executor) evaluateValueLets(ev *eval.CoreEvaluator, lets []moduleValueLet) error {
+	if len(lets) == 0 {
+		return nil
+	}
+	byModule := make(map[string][]moduleValueLet)
+	for _, vl := range lets {
+		byModule[vl.scope.path] = append(byModule[vl.scope.path], vl)
+	}
+	shared := ev.Env()
+	defer ev.SetEnv(shared)
+	done := make(map[string]bool, len(e.modules))
+	var visit func(path string) error
+	visit = func(path string) error {
+		if done[path] {
+			return nil
+		}
+		done[path] = true
+		if mod := e.modules[path]; mod != nil {
+			for _, imp := range mod.Imports {
+				if err := visit(imp); err != nil {
+					return err
+				}
+			}
+		}
+		for _, vl := range byModule[path] {
+			ev.SetEnv(vl.scope.env)
+			val, err := ev.Eval(vl.value)
+			ev.SetEnv(shared)
+			if err != nil {
+				return fmt.Errorf("failed to evaluate let %s in module %s: %w", vl.name, path, err)
+			}
+			vl.scope.bind(shared, vl.name, val)
+		}
+		return nil
+	}
+	paths := make([]string, 0, len(byModule))
+	for path := range byModule {
+		paths = append(paths, path)
+	}
+	sort.Strings(paths)
+	for _, path := range paths {
+		if err := visit(path); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // moduleScope is one module's environment during injection.

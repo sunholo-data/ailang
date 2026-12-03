@@ -42,8 +42,12 @@ task_prompt: |
   Example: "aaabbc" -> "3a2b1c". Always include the count, even for runs of 1.
   Decoding reverses the process. Must handle multi-digit counts.
 
-  Implement functions matching the contract signatures above. Proof functions
-  must always return true.
+  Implement these functions:
+    encode(s: string) -> string
+    decode(s: string) -> string
+    roundtrip(s: string) -> bool         proof: decode(encode(s)) == s
+    singleCharEncode(c: string) -> bool  proof: for a one-character c, encode(c) == "1" followed by c
+  The two proof functions return a boolean that must be true.
 
   Print (one per line):
     encode("aaabbc")

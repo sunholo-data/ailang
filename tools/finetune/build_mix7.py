@@ -39,6 +39,77 @@ except ModuleNotFoundError as _exc:
 FT = os.path.expanduser("~/models/finetune")
 REF_TASK = "Show the signature of `{name}` from `{module}` and one short use."
 MOD_RE = re.compile(r"^\s*module\s+([\w/.\-]+)", re.M)
+IMPORT_RE = re.compile(r"^\s*import\s+([^\n]+)", re.M)
+TYPE_RE = re.compile(r"^\s*(?:export\s+)?type\s+([A-Za-z_]\w*)", re.M)
+FUNC_RE = re.compile(
+    r"^\s*(?:export\s+)?(?:pure\s+)?func\s+([A-Za-z_]\w*\s*(?:\[[^\]]+\])?\s*\([^)\n]*\)(?:\s*->\s*[^={\n]+)?)",
+    re.M,
+)
+_CTRL_TOKENS = ("<|channel>", "<channel|>", "<|turn>", "<turn|>", "<|think|>", "<bos>")
+
+
+def _clean_plan_text(s: str, max_chars: int = 380) -> str:
+    for tok in _CTRL_TOKENS:
+        s = s.replace(tok, "")
+    s = re.sub(r"[ \t]+", " ", s).strip()
+    if len(s) > max_chars:
+        s = s[:max_chars].rsplit(" ", 1)[0].rstrip(",;:") + "."
+    return s
+
+
+def synthesize_code_plan(code: str) -> str:
+    """Build a concise, 100% source-accurate structural plan (~25-65 tokens) for unreasoned code rows.
+
+    Field Note 30: under enable_thinking=True, every weight=1 turn must open <|channel>thought,
+    emit non-empty planning text, and close <channel|> in mask=1 so the adapter neither collapses
+    thought to 0 tokens (f1) nor writes raw code inside <|channel>thought without <channel|> (g1),
+    while keeping ~90% of unmasked tokens on verified AILANG code (avoiding Run e's prose dilution).
+    """
+    m_mod = MOD_RE.search(code)
+    imports = [m.group(1).strip() for m in IMPORT_RE.finditer(code)][:4]
+    types = [m.group(1).strip() for m in TYPE_RE.finditer(code)][:4]
+    funcs = []
+    for m in FUNC_RE.finditer(code):
+        sig = re.sub(r"\s+", " ", m.group(1)).strip()
+        for cut in (" requires ", " ensures ", " tests "):
+            idx = sig.find(cut)
+            if idx != -1:
+                sig = sig[:idx].strip()
+        funcs.append(sig)
+        if len(funcs) >= 5:
+            break
+
+    parts = [f"Plan module `{m_mod.group(1)}`." if m_mod else "Plan AILANG declarations for this slice."]
+    if imports:
+        parts.append("Imports: " + ", ".join(f"`{imp}`" for imp in imports) + ".")
+    if types:
+        parts.append("Types: " + ", ".join(f"`{t}`" for t in types) + ".")
+    if funcs:
+        parts.append("Functions: " + ", ".join(f"`{fn}`" for fn in funcs) + ".")
+    has_contracts = bool(re.search(r"\b(?:requires|ensures)\s*\{", code))
+    has_tests = bool(re.search(r"\btests\s*\[", code))
+    if has_contracts and has_tests:
+        parts.append("Verify `requires`/`ensures` contracts and inline `tests` tables.")
+    elif has_contracts:
+        parts.append("Include `requires`/`ensures` contracts.")
+    elif has_tests:
+        parts.append("Include inline `tests` cases.")
+    if len(parts) == 1:
+        parts.append("Write clean, type-safe AILANG definitions that pass `ailang check`.")
+    return _clean_plan_text("\n".join(parts))
+
+
+def synthesize_ref_plan(module: str, name: str, signature: str) -> str:
+    return _clean_plan_text(
+        f"Import `{name}` (`{signature}`) from `{module}` and write a minimal runnable example demonstrating its exact type and effect signature."
+    )
+
+
+def synthesize_repair_plan(error: str, fixed: str) -> str:
+    err_lines = [ln.strip() for ln in (error or "").splitlines() if ln.strip()]
+    diag = err_lines[0][:160] if err_lines else "compiler check failure"
+    base_plan = synthesize_code_plan(fixed)
+    return _clean_plan_text(f"Diagnose compiler error: {diag}\n{base_plan}", max_chars=420)
 
 
 def _sha16(s: str) -> str:
@@ -121,6 +192,46 @@ def _msg_item(user: str, code: str, reasoning: str = "") -> dict:
     return {"messages": [{"role": "user", "content": user}, asst]}
 
 
+def _strip_group_prefix(grp: str) -> str:
+    for pfx in ("bench:", "verify:"):
+        if grp.startswith(pfx):
+            return grp[len(pfx):]
+    return grp
+
+
+def _is_verify_heldout(rec: dict, grp: str, held: set[str]) -> bool:
+    bid = (rec.get("benchmark") or "").strip()
+    return (distill_gemma4.is_heldout_id(bid, held)
+            or distill_gemma4.is_heldout_id(_strip_group_prefix(grp), held)
+            or is_heldout_path(rec.get("path", ""), held))
+
+
+def _collect_episode_source(path, kind, rep_pfx, a, held, compact_p, rep, check_split=False, verify_group=False):
+    out = []
+    head, tail, tools = build_mix2.lean_format(a.format)
+    prefix = synth_compare.agent_prefix(compact_p)
+    for ep in _read_jsonl(path):
+        if check_split and ep.get("split") and ep.get("split") != "train":
+            rep[f"{rep_pfx}_non_train"] += 1
+            continue
+        bid = (ep.get("benchmark") or "").strip()
+        if verify_group:
+            grp = str(ep.get("group") or (f"verify:{bid}" if bid else f"verify:{_sha16(ep.get('task_prompt', ''))}"))
+            is_held = _is_verify_heldout(ep, grp, held)
+        else:
+            grp = f"bench:{bid}" if bid else f"ep:{_sha16(ep.get('task_prompt', ''))}"
+            is_held = distill_gemma4.is_heldout_id(bid, held) or is_heldout_path(ep.get("path", ""), held)
+        if is_held:
+            rep[f"{rep_pfx}_heldout_excluded"] += 1
+            continue
+        rendered = build_mix2.render(ep, head, tail, tools, prefix)
+        if rendered is None:
+            rep[f"{rep_pfx}_no_workspace"] += 1
+            continue
+        out.append({"group": grp, "kind": kind, "item": rendered})
+    return out
+
+
 def collect_g1(a, held, compact_p, none_p, check_fn, rep):
     items, group_of_hash, rnd = [], {}, random.Random(a.seed)
     for r in _read_jsonl(a.desc):
@@ -133,8 +244,9 @@ def collect_g1(a, held, compact_p, none_p, check_fn, rep):
         grp, h = str(r["group"]), r.get("hash") or _sha16(r["code"])
         group_of_hash[h] = grp
         pname, ptxt = choose_prompt(h, a.none_frac, compact_p, none_p)
+        plan = (r.get("reasoning") or "").strip() or synthesize_code_plan(r["code"])
         items.append({"group": grp, "kind": f"desc-{pname}",
-                      "item": _msg_item(f"{ptxt}\n\n## Task\n\n{r['task']}", r["code"])})
+                      "item": _msg_item(f"{ptxt}\n\n## Task\n\n{r['task']}", r["code"], plan)})
 
     if a.eval:
         per = collections.defaultdict(list)
@@ -161,8 +273,9 @@ def collect_g1(a, held, compact_p, none_p, check_fn, rep):
                     models.add(d.get("model"))
                     kept += 1
                     pname, ptxt = choose_prompt(f"{bid}:{h}", a.none_frac, compact_p, none_p)
+                    plan = (d.get("reasoning") or "").strip() or synthesize_code_plan(d["code"])
                     items.append({"group": f"bench:{bid}", "kind": f"eval-{pname}",
-                                  "item": _msg_item(f"{ptxt}\n\n## Task\n\n{d['task']}", d["code"])})
+                                  "item": _msg_item(f"{ptxt}\n\n## Task\n\n{d['task']}", d["code"], plan)})
 
     if a.reference:
         seen_ref = set()
@@ -178,8 +291,9 @@ def collect_g1(a, held, compact_p, none_p, check_fn, rep):
             grp = group_of_hash.get(e.get("source_hash", "")) or f"ref:{e['module']}.{e['name']}"
             target = e.get("target") or f"-- {e['module']}: {e['signature']}\n{e['program'].strip()}\n"
             task = REF_TASK.format(name=e["name"], module=e["module"])
+            plan = synthesize_ref_plan(e["module"], e["name"], e["signature"])
             items.append({"group": grp, "kind": "ref-ft-compact-v1",
-                          "item": _msg_item(f"{compact_p}\n\n## Task\n\n{task}", target)})
+                          "item": _msg_item(f"{compact_p}\n\n## Task\n\n{task}", target, plan)})
 
     if a.distilled and os.path.exists(os.path.expanduser(a.distilled)):
         for r in _read_jsonl(a.distilled):
@@ -215,7 +329,8 @@ def collect_g2(a, held, compact_p, none_p, check_fn, group_of_hash, rep):
                 continue
             user = task if task.startswith(none_p) else f"{none_p}\n\n## Task\n\n{task}"
             grp = str(r.get("group") if r.get("group") is not None else f"long:{r.get('path', _sha16(code))}")
-            items.append({"group": grp, "kind": "long-ft-none", "item": _msg_item(user, code)})
+            plan = (r.get("reasoning") or "").strip() or synthesize_code_plan(code)
+            items.append({"group": grp, "kind": "long-ft-none", "item": _msg_item(user, code, plan)})
 
     if a.examples_dir:
         ex_root = os.path.expanduser(a.examples_dir)
@@ -234,7 +349,7 @@ def collect_g2(a, held, compact_p, none_p, check_fn, group_of_hash, rep):
                     rep["examples_fails_check"] += 1
                     continue
                 grp = group_of_hash.get(_sha16(code)) or f"ex:{rel_p}"
-                item = _msg_item(f"{compact_p}\n\n## Task\n\n{extract_example_task(rel_p, code)}", code)
+                item = _msg_item(f"{compact_p}\n\n## Task\n\n{extract_example_task(rel_p, code)}", code, synthesize_code_plan(code))
                 for _ in range(a.examples_repeat):
                     items.append({"group": grp, "kind": "example", "item": item})
 
@@ -257,23 +372,35 @@ def collect_g2(a, held, compact_p, none_p, check_fn, group_of_hash, rep):
             grp = f"bench:{bid}" if bid else f"repair:{_sha16(broken)}"
             user = (f"{compact_p}\n\n## Task\n\nFix this AILANG program so it compiles and passes checks.\n\n"
                     f"### Error\n```\n{error}\n```\n\n### Code\n```ailang\n{broken}\n```")
-            reason = (r.get("reasoning") or "").strip() if a.repair_reasoning else ""
+            reason = ((r.get("reasoning") or "").strip() if a.repair_reasoning else "") or synthesize_repair_plan(error, fixed)
             items.append({"group": grp, "kind": "repair", "item": _msg_item(user, fixed, reason)})
 
     if a.episodes:
-        head, tail, tools = build_mix2.lean_format(a.format)
-        prefix = synth_compare.agent_prefix(compact_p)
-        for ep in _read_jsonl(a.episodes):
-            bid = (ep.get("benchmark") or "").strip()
-            if distill_gemma4.is_heldout_id(bid, held) or is_heldout_path(ep.get("path", ""), held):
-                rep["episodes_heldout_excluded"] += 1
+        items += _collect_episode_source(a.episodes, "episode", "episodes", a, held, compact_p, rep)
+
+    if a.verify_single and os.path.exists(os.path.expanduser(a.verify_single)):
+        for r in _read_jsonl(a.verify_single):
+            if r.get("split") != "train":
+                rep["verify_single_non_train"] += 1
                 continue
-            rendered = build_mix2.render(ep, head, tail, tools, prefix)
-            if rendered is None:
-                rep["episodes_no_workspace"] += 1
+            if not (r.get("task") and r.get("code")):
                 continue
-            grp = f"bench:{bid}" if bid else f"ep:{_sha16(ep.get('task_prompt', ''))}"
-            items.append({"group": grp, "kind": "episode", "item": rendered})
+            bid = (r.get("benchmark") or "").strip()
+            grp = str(r.get("group") or (f"verify:{bid}" if bid else f"verify:{r.get('id') or _sha16(r['code'])}"))
+            if _is_verify_heldout(r, grp, held):
+                rep["verify_single_heldout_excluded"] += 1
+                continue
+            if not check_fn(r["code"])[0]:
+                rep["verify_single_fails_check"] += 1
+                continue
+            plan = (r.get("reasoning") or "").strip() or synthesize_code_plan(r["code"])
+            items.append({"group": grp, "kind": "verify-single",
+                          "item": _msg_item(f"{compact_p}\n\n## Task\n\n{r['task']}", r["code"], plan)})
+
+    if a.verify_episodes and os.path.exists(os.path.expanduser(a.verify_episodes)):
+        items += _collect_episode_source(
+            a.verify_episodes, "verify-episode", "verify_episodes", a, held, compact_p, rep,
+            check_split=True, verify_group=True)
     return items
 
 
@@ -290,10 +417,12 @@ def main(argv=None, check_fn=None, token_proc=None):
     ap.add_argument("--examples-dir", default="")
     ap.add_argument("--repairs", default="")
     ap.add_argument("--episodes", default="")
+    ap.add_argument("--verify-episodes", default=os.path.join(FT, "data-p7", "verify_episodes.jsonl"))
+    ap.add_argument("--verify-single", default=os.path.join(FT, "data-p7", "verify_single.jsonl"))
     ap.add_argument("--format", default=os.path.join(FT, "traces", "pi_format_lean.json"))
     ap.add_argument("--eval-cap", type=int, default=6)
     ap.add_argument("--none-frac", type=float, default=0.15)
-    ap.add_argument("--distill-repeat", type=int, default=2)
+    ap.add_argument("--distill-repeat", type=int, default=3)
     ap.add_argument("--examples-repeat", type=int, default=2)
     ap.add_argument("--repair-reasoning", action="store_true")
     ap.add_argument("--tokenizer", default="")

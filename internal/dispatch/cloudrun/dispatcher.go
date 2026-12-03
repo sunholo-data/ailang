@@ -299,6 +299,7 @@ func (d *Dispatcher) Dispatch(ctx context.Context, params coordinator.DispatchPa
 		// Always sent, so a shadow's flag is never left to an image default.
 		{Name: config.EnvTaskShadow, Values: &runpb.EnvVar_Value{Value: strconv.FormatBool(params.Shadow)}},
 	}
+	envOverrides = append(envOverrides, shiftFactsEnv(params)...)
 	if params.JobMode != "" {
 		envOverrides = append(envOverrides,
 			&runpb.EnvVar{Name: config.EnvJobMode, Values: &runpb.EnvVar_Value{Value: params.JobMode}},
@@ -608,4 +609,17 @@ func prMetaEnv(params coordinator.DispatchParams) []*runpb.EnvVar {
 		})
 	}
 	return env
+}
+
+// shiftFactsEnv hands the job the shift-facts header and its version
+// (M-COUNTING-HOUSE-DISCIPLINE M9) under the names the job reads. None when
+// the dispatch has no header.
+func shiftFactsEnv(params coordinator.DispatchParams) []*runpb.EnvVar {
+	if params.ShiftFacts == "" {
+		return nil
+	}
+	return []*runpb.EnvVar{
+		{Name: config.EnvShiftFacts, Values: &runpb.EnvVar_Value{Value: params.ShiftFacts}},
+		{Name: config.EnvShiftFactsVersion, Values: &runpb.EnvVar_Value{Value: params.ShiftFactsVersion}},
+	}
 }

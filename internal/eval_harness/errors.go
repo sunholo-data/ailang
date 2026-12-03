@@ -3,6 +3,7 @@ package eval_harness
 import (
 	"fmt"
 	"regexp"
+	"strings"
 )
 
 // ErrCode represents a categorized error type from AILANG execution
@@ -45,7 +46,42 @@ const (
 
 	// Source-constraint violations (constrained-construction benchmarks)
 	CONSTRAINT_VIOLATION ErrCode = "CONSTRAINT_VIOLATION" // Generated source violates source_constraints
+
+	// TOOLCHAIN_ERROR: the compiler or runtime rejected the program with a message
+	// no rule above recognises. The repair turn shows that message verbatim.
+	TOOLCHAIN_ERROR ErrCode = "TOOLCHAIN_ERROR"
 )
+
+// toolchainErrorStderrCap bounds the error text quoted into a repair prompt; a
+// long traceback keeps its head (first error) and tail (Python's final line).
+const toolchainErrorStderrCap = 4000
+
+// ToolchainErrorHint is the repair fallback for a failed attempt whose error
+// matched no rule (M-V1-BENCHMARK-BASELINE V17–V19). It fires only when the
+// toolchain itself reported a failure — compile or runtime — with a non-empty
+// message, in EITHER language. A program that ran cleanly but printed the
+// wrong output gets no repair: the only signal there would be the expected
+// output, which would leak the answer.
+//
+// Before this, repair ran only on the ~11 regex rules in Rules, so a fix-it
+// diagnostic such as "undefined variable: length … add the matching import"
+// never reached the model: all 16 AILANG compile errors in the v1.0.0-rc.4
+// anchor runs went unrepaired.
+func ToolchainErrorHint(compileOk, runtimeOk bool, stderr string) (ErrCode, *RepairHint, string) {
+	msg := strings.TrimSpace(stderr)
+	if (compileOk && runtimeOk) || msg == "" {
+		return "", nil, ""
+	}
+	if len(msg) > toolchainErrorStderrCap {
+		half := toolchainErrorStderrCap / 2
+		msg = msg[:half] + "\n…[truncated]…\n" + msg[len(msg)-half:]
+	}
+	return TOOLCHAIN_ERROR, &RepairHint{
+		Title: "The compiler or runtime rejected the program",
+		Why:   "The error message above comes from the toolchain; it names the problem and often the fix.",
+		How:   "Read the error message above and apply the fix it describes, changing only what it points at.",
+	}, msg
+}
 
 // RepairHint provides actionable guidance for fixing an error
 type RepairHint struct {

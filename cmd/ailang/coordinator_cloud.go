@@ -286,55 +286,74 @@ func coordinatorExecuteJob(args []string) (returnErr error) {
 	artifactPath := writeTaskArtifacts(taskID, provider, execResult)
 
 	// Publish completion with executor metrics (success or failure)
-	if execErr != nil {
-		publishCompletion("failed", execErr.Error(), branchName, execResult, evidence, artifactPath)
+	status, msg := jobCompletionStatus(taskID, execErr, evidence, execResult)
+	publishCompletion(status, msg, branchName, execResult, evidence, artifactPath)
+	switch {
+	case execErr != nil:
 		fmt.Printf("execute-job: task %s failed: %v\n", taskID, execErr)
-	} else {
-		// M-COORDINATOR-EXECUTION-TRUST M2: "the executor exited 0" is not
-		// "work landed". A run that was expected to produce a diff and produced
-		// none reports no_changes — a terminal status that an old consumer reads
-		// as not-success, which is the safe direction.
-		//
-		// expectChanges is trusted dispatch metadata (AILANG_EXPECT_CHANGES,
-		// from the agent registry), NOT the content-derived task type: that
-		// classifier is a substring match over sender-controlled message text
-		// (design doc V18), and M2's first draft inherited exactly the hole M1a
-		// was rewritten to remove.
-		//
-		// A pushed branch implies commits, and commits imply discovered files,
-		// so changedFiles is the load-bearing signal here; branchPushed is
-		// passed for callers that can distinguish the two.
-		// Only an explicit "true" declares acknowledge-only. Unset, empty or
-		// malformed all mean "changes were expected", so a misconfigured or
-		// older dispatcher fails LOUD rather than silently lenient.
-		expectChanges := !config.AcknowledgeOnly()
-		status := coordinator.ClassifyCompletionStatus(evidence.ChangedFiles, false, expectChanges)
-
-		// The agent's own word on the outcome, which it has never had.
-		//
-		// A BLOCKED: marker means it did not attempt the work — a precondition
-		// was unmet — and that is a different fact from `no_changes`, which also
-		// means "I did the work and nothing needed changing". One of those needs
-		// a human and the other needs nobody, and they were indistinguishable.
-		//
-		// Only honoured when the run produced NOTHING. An agent that declared a
-		// blocker and then changed files worked around it, and the files are the
-		// stronger evidence — trusting the marker over them would discard real
-		// work on the strength of a sentence.
-		blockedMsg := ""
-		if len(evidence.ChangedFiles) == 0 && execResult != nil {
-			if report, ok := coordinator.ParseBlockedMarker(execResult.Transcript); ok {
-				status = coordinator.TaskStatusBlocked
-				blockedMsg = report.Reason
-				if report.On != "" {
-					blockedMsg += " (blocked on: " + report.On + ")"
-				}
-				fmt.Printf("execute-job: task %s BLOCKED: %s\n", taskID, blockedMsg)
-			}
-		}
-		publishCompletion(string(status), blockedMsg, branchName, execResult, evidence, artifactPath)
+	case evidence.CapSignal != "":
+		fmt.Printf("execute-job: task %s escalated: cap_reached (%s), handoff notes %d bytes\n", taskID, evidence.CapSignal, len(evidence.HandoffNotes))
+	default:
 		fmt.Printf("execute-job: task %s %s (branch=%s, files=%d)\n", taskID, status, branchName, len(evidence.ChangedFiles))
 	}
 
 	return execErr
+}
+
+// jobCompletionStatus is the status and message the job publishes.
+//
+// A capped run (M8) is published "failed" with the cap as its message and the
+// cap fields on the completion, so a coordinator that predates cap_signal
+// records exactly what it always did; one that knows the field ends the task
+// escalated/cap_reached. The work is on the branch either way.
+func jobCompletionStatus(taskID string, execErr error, evidence gitEvidence, execResult *executor.Result) (string, string) {
+	if execErr != nil {
+		return "failed", execErr.Error()
+	}
+	if evidence.CapSignal != "" {
+		return "failed", coordinator.ReasonCapReached + ": " + evidence.CapSignal
+	}
+	// M-COORDINATOR-EXECUTION-TRUST M2: "the executor exited 0" is not
+	// "work landed". A run that was expected to produce a diff and produced
+	// none reports no_changes — a terminal status that an old consumer reads
+	// as not-success, which is the safe direction.
+	//
+	// expectChanges is trusted dispatch metadata (AILANG_EXPECT_CHANGES,
+	// from the agent registry), NOT the content-derived task type: that
+	// classifier is a substring match over sender-controlled message text
+	// (design doc V18), and M2's first draft inherited exactly the hole M1a
+	// was rewritten to remove.
+	//
+	// A pushed branch implies commits, and commits imply discovered files,
+	// so changedFiles is the load-bearing signal here; branchPushed is
+	// passed for callers that can distinguish the two.
+	// Only an explicit "true" declares acknowledge-only. Unset, empty or
+	// malformed all mean "changes were expected", so a misconfigured or
+	// older dispatcher fails LOUD rather than silently lenient.
+	expectChanges := !config.AcknowledgeOnly()
+	status := coordinator.ClassifyCompletionStatus(evidence.ChangedFiles, false, expectChanges)
+
+	// The agent's own word on the outcome, which it has never had.
+	//
+	// A BLOCKED: marker means it did not attempt the work — a precondition
+	// was unmet — and that is a different fact from `no_changes`, which also
+	// means "I did the work and nothing needed changing". One of those needs
+	// a human and the other needs nobody, and they were indistinguishable.
+	//
+	// Only honoured when the run produced NOTHING. An agent that declared a
+	// blocker and then changed files worked around it, and the files are the
+	// stronger evidence — trusting the marker over them would discard real
+	// work on the strength of a sentence.
+	blockedMsg := ""
+	if len(evidence.ChangedFiles) == 0 && execResult != nil {
+		if report, ok := coordinator.ParseBlockedMarker(execResult.Transcript); ok {
+			status = coordinator.TaskStatusBlocked
+			blockedMsg = report.Reason
+			if report.On != "" {
+				blockedMsg += " (blocked on: " + report.On + ")"
+			}
+			fmt.Printf("execute-job: task %s BLOCKED: %s\n", taskID, blockedMsg)
+		}
+	}
+	return string(status), blockedMsg
 }

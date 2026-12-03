@@ -5,6 +5,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,7 +18,8 @@ var reportT0 = time.Date(2026, 10, 19, 9, 0, 0, 0, time.UTC)
 
 // reportFixture covers each row the report distinguishes: a shadow win with a
 // reviewer note, a primary win against a circular merge with base drift, a tie,
-// an ungraded comparison, and one still in progress.
+// an ungraded comparison, and one still in progress. Harm: an H1 with $0.10
+// misspent, an H0, an H2, and task-e recorded before M6 (unclassified).
 func reportFixture() []*ShadowComparison {
 	run := func(id, prov string, cost float64, diff string) *ShadowRunResult {
 		return &ShadowRunResult{TaskID: id, Provider: prov, CostUSD: cost, DurationMS: 90000, NumTurns: 12, Diff: diff,
@@ -26,16 +28,20 @@ func reportFixture() []*ShadowComparison {
 	mech := func(p, s bool) *ShadowMechanicalGrade {
 		return &ShadowMechanicalGrade{Primary: ShadowSideGrade{Pass: p}, Shadow: ShadowSideGrade{Pass: s}}
 	}
+	harm := func(r *ShadowRunResult, class string, misspent float64) *ShadowRunResult {
+		r.HarmClass, r.MisspentUSD = class, misspent
+		return r
+	}
 	return []*ShadowComparison{
-		{ParentID: "task-a", Primary: run("task-a", "pi", 0.40, "d"), Shadow: run("task-a-shadow", "motoko", 0.30, "d"),
+		{ParentID: "task-a", Primary: harm(run("task-a", "pi", 0.40, "d"), "H1", 0.10), Shadow: harm(run("task-a-shadow", "motoko", 0.30, "d"), "none", 0),
 			Mechanical: mech(true, true), GradeState: ShadowGradeDone, Verdict: ShadowVerdictShadowBetter, UngradedReason: "reviewer",
 			Review: &ShadowReview{Winner: "shadow", Confidence: 0.8, StrongestObjection: "primary drops the error case"}},
-		{ParentID: "task-b", Primary: run("task-b", "motoko", 0.20, "d"), Shadow: run("task-b-shadow", "pi", 0.10, ""),
+		{ParentID: "task-b", Primary: harm(run("task-b", "motoko", 0.20, "d"), "none", 0), Shadow: harm(run("task-b-shadow", "pi", 0.10, ""), "H0", 0),
 			Mechanical: mech(true, false), GradeState: ShadowGradeDone, Verdict: ShadowVerdictPrimaryBetter, BaseDrift: true,
 			Merged: &ShadowMergedFix{State: "merged", Number: 12, Circular: true}},
-		{ParentID: "task-c", Primary: run("task-c", "pi", 0.10, "d"), Shadow: run("task-c-shadow", "motoko", 0.10, "d"),
+		{ParentID: "task-c", Primary: harm(run("task-c", "pi", 0.10, "d"), "none", 0), Shadow: harm(run("task-c-shadow", "motoko", 0.10, "d"), "H2", 0),
 			Mechanical: mech(true, true), GradeState: ShadowGradeDone, Verdict: ShadowVerdictEquivalent},
-		{ParentID: "task-d", Primary: run("task-d", "pi", 0.10, "d"), Shadow: run("task-d-shadow", "motoko", 0.10, "d"),
+		{ParentID: "task-d", Primary: harm(run("task-d", "pi", 0.10, "d"), "none", 0), Shadow: harm(run("task-d-shadow", "motoko", 0.10, "d"), "none", 0),
 			Mechanical: &ShadowMechanicalGrade{Primary: ShadowSideGrade{Ungraded: "apply_failed"}, Shadow: ShadowSideGrade{Pass: true}},
 			GradeState: ShadowGradeDone, Verdict: ShadowVerdictUngraded, UngradedReason: "primary: apply_failed"},
 		{ParentID: "task-e", Primary: run("task-e", "pi", 0.05, "d"), Shadow: run("task-e-shadow", "motoko", 0.05, "d"),
@@ -154,7 +160,59 @@ func TestWeeklyShadowReport(t *testing.T) {
 		d, s, msgs := setup(t, false)
 		d.postWeeklyShadowReport(s, monday)
 		if n := posts(t, msgs); n != 0 {
-			t.Fatalf("posted %d with no agent shadowed", n)
+			t.Fatalf("posted %d with no agent shadowed and no reason codes", n)
 		}
 	})
+	// W7: the histogram goes out even when nothing is shadowed, built from the
+	// tasks and ledgers in the store.
+	t.Run("nothing shadowed but the week had reason codes", func(t *testing.T) {
+		d, s, msgs := setup(t, false)
+		task := &TaskRecord{ID: "task-h", Title: "x", Content: "x", CreatedAt: monday.Add(-24 * time.Hour)}
+		if err := s.CreateTask(context.Background(), task); err != nil {
+			t.Fatal(err)
+		}
+		l := FinalizationLedger{intentLedgerPrefix + "wi:h": {State: FinalizationDone, Kind: KindMergePR, Reason: "outcome_unknown"}}
+		if err := s.SetTaskFinalization(context.Background(), task.ID, l); err != nil {
+			t.Fatal(err)
+		}
+		d.postWeeklyShadowReport(s, monday)
+		list, err := msgs.ListInboxMessages(messaging.InboxListOptions{Inbox: "user"})
+		if err != nil || len(list) != 1 {
+			t.Fatalf("posts %d (%v), want the histogram", len(list), err)
+		}
+		if p := list[0].Payload; !strings.Contains(p, "Top reason codes") || !strings.Contains(p, "outcome_unknown") || strings.Contains(p, "# Shadow report") {
+			t.Fatalf("payload:\n%s", p)
+		}
+	})
+}
+
+// W4: harm-weighted cost per verified success = (run cost + H1 misspent) per
+// success, plus D4's attended hours per H2, beside plain cost per success; an
+// H3 is flagged as blocking rather than priced.
+func TestShadowReportHarmWeighted(t *testing.T) {
+	r := BuildShadowReport(reportFixture(), reportT0, reportT0)
+	if r.HarmWeightsErr != "" || r.H2AttendedHours != 4 {
+		t.Fatalf("weights: %d hours, err %q", r.H2AttendedHours, r.HarmWeightsErr)
+	}
+	by := map[string]ShadowHarnessStats{}
+	for _, h := range r.Harnesses {
+		by[h.Harness] = h
+	}
+	usd, hours, ok := by["pi"].HarmWeightedPerSuccess(r.H2AttendedHours)
+	if !ok || usd < 0.4249 || usd > 0.4251 || hours != 0 {
+		t.Fatalf("pi: $%.4f + %.1fh, want $0.425 (0.75 cost + 0.10 misspent over 2)", usd, hours)
+	}
+	usd, hours, _ = by["motoko"].HarmWeightedPerSuccess(r.H2AttendedHours)
+	if usd < 0.1874 || usd > 0.1876 || hours != 1 {
+		t.Fatalf("motoko: $%.4f + %.1fh, want $0.1875 + 1h (one H2 = 4h over 4 successes)", usd, hours)
+	}
+	if by["pi"].Harm[harmUnclassified] != 1 || by["pi"].Harm["H0"] != 1 {
+		t.Fatalf("pi harm tally %v", by["pi"].Harm)
+	}
+
+	cs := reportFixture()
+	cs[0].Primary.HarmClass = "H3"
+	if md := BuildShadowReport(cs, reportT0, reportT0).Markdown(); !strings.Contains(md, "H3 ×1 (blocking)") {
+		t.Fatalf("an H3 is not flagged as blocking:\n%s", md)
+	}
 }

@@ -4,8 +4,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"log"
-	"sync"
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/mission/policy"
@@ -33,6 +31,11 @@ type WriteIntent struct {
 	Target      string // repo/branch, PR, inbox, target agent
 	PayloadHash string // hex sha256 of the payload, or "" when there is none
 	Key         string
+	// Await names what the effect waits on after it runs (policy.AwaitCIGreen),
+	// and AwaitUntil its deadline. Every wait has one: intake refuses a waiting
+	// intent without it (M10, TST-CHD-12). Not part of the key.
+	Await      string
+	AwaitUntil time.Time
 }
 
 // intentLedgerPrefix namespaces write-intent keys in the finalisation ledger,
@@ -93,23 +96,10 @@ type IntentResult struct {
 	Replayed bool   // true when the key was already done
 }
 
-// intentPolicy is the process's loaded policy module. Loaded once, on first
-// use; a load failure is returned to every caller, never replaced by a Go rule.
-var (
-	intentPolicyOnce sync.Once
-	intentPolicyVal  *policy.Policy
-	intentPolicyErr  error
-)
-
-func intentPolicy() (*policy.Policy, error) {
-	intentPolicyOnce.Do(func() {
-		intentPolicyVal, intentPolicyErr = policy.Load()
-		if intentPolicyErr != nil {
-			log.Printf("coordinator: the intent policy module failed to load; every write intent will be refused until this is fixed: %v", intentPolicyErr)
-		}
-	})
-	return intentPolicyVal, intentPolicyErr
-}
+// intentPolicy is the process's loaded policy module (policy.Shared): loaded
+// once, on first use; a load failure is returned to every caller, never
+// replaced by a Go rule.
+func intentPolicy() (*policy.Policy, error) { return policy.Shared() }
 
 // GateIntent runs one write intent under the ledger: replay check, intake,
 // policy decision, claim, execute (only on approve), record.
@@ -119,6 +109,18 @@ func intentPolicy() (*policy.Policy, error) {
 // the caller's business (an approval card), and the record says why nothing
 // ran.
 func GateIntent(ledger FinalizationLedger, w WriteIntent, tier string, withinCaps bool, owner string, exec func() (string, error)) (FinalizationLedger, IntentResult, error) {
+	return gateIntent(ledger, w, tier, withinCaps, owner, nil, exec)
+}
+
+// eligibilityCheck reads live state for an approved intent and returns the
+// policy's answer: eligible, or the reason code it is not.
+type eligibilityCheck func(p *policy.Policy) (eligible bool, reason string, err error)
+
+// gateIntent is GateIntent with an optional live eligibility check, read after
+// approval and immediately before exec (as GateJobIntent does), so a held
+// intent costs no read. An ineligible intent is recorded done with its reason
+// and never executed: replaying it returns the refusal.
+func gateIntent(ledger FinalizationLedger, w WriteIntent, tier string, withinCaps bool, owner string, eligible eligibilityCheck, exec func() (string, error)) (FinalizationLedger, IntentResult, error) {
 	slot := intentLedgerPrefix + w.Key
 	if prev, ok := ledger[slot]; ok && ledger.IsDone(slot) {
 		return ledger, IntentResult{Verdict: prev.Verdict, Reason: prev.Reason, Outcome: prev.Outcome, Replayed: true}, nil
@@ -131,8 +133,8 @@ func GateIntent(ledger FinalizationLedger, w WriteIntent, tier string, withinCap
 	if err != nil {
 		return ledger, IntentResult{}, err
 	}
-	if err := w.Validate(kinds); err != nil {
-		return ledger, IntentResult{Verdict: policy.VerdictRefuse, Reason: "intent_malformed"}, err
+	if code, err := intakeIntent(p, w, kinds, time.Now()); err != nil {
+		return ledger, IntentResult{Verdict: policy.VerdictRefuse, Reason: code}, err
 	}
 	d, err := p.Decide(tier, withinCaps)
 	if err != nil {
@@ -141,6 +143,16 @@ func GateIntent(ledger FinalizationLedger, w WriteIntent, tier string, withinCap
 
 	ledger = ledger.Claim(slot, owner, time.Now())
 	res := IntentResult{Verdict: d.Verdict, Reason: d.Reason}
+	if d.Verdict == policy.VerdictApprove && eligible != nil {
+		ok, reason, err := eligible(p)
+		if err != nil {
+			return ledger.Resolve(slot, FinalizationPending, time.Now(), err.Error()), res, err
+		}
+		if !ok {
+			d = policy.Decision{Verdict: policy.VerdictRefuse, Reason: reason}
+			res = IntentResult{Verdict: d.Verdict, Reason: reason}
+		}
+	}
 	if d.Verdict == policy.VerdictApprove {
 		out, execErr := exec()
 		if execErr != nil {
@@ -162,19 +174,19 @@ func (l FinalizationLedger) recordIntent(slot string, w WriteIntent, d policy.De
 	e := l[slot]
 	e.Kind, e.Target, e.Verdict, e.Reason, e.Outcome = w.Kind, w.Target, d.Verdict, d.Reason, outcome
 	e.Rule = "tier " + tier
+	if waitsAfter(w, outcome) {
+		e.Await, e.AwaitUntil = w.Await, w.AwaitUntil
+	}
 	l[slot] = e
 	return l
 }
 
-// handoffTier is the row tier for a handoff from agent to target: act when a
-// handoff row grants it (for this target or every target), else propose.
+// handoffTier is the row tier for a handoff from agent to target: the row for
+// that target when there is one, else the agent's every-target handoff row,
+// else propose. The ladder can put a row at shadow or off (a demotion, the
+// quota PAUSE), and that tier is what the policy then decides on.
 func handoffTier(agent *AgentConfig, target string) string {
-	for _, r := range agent.effectiveRows() {
-		if r.Intent == IntentAny && r.Kind == KindHandoff && r.Tier == TierAct && (r.Target == "" || r.Target == target) {
-			return TierAct
-		}
-	}
-	return TierPropose
+	return agent.slotTier(agent.effectiveRows(), agent.decidingKey(KindHandoff, target))
 }
 
 // Handoff intent outcomes.
@@ -182,3 +194,20 @@ const (
 	handoffOutcomeDispatched     = "dispatched"
 	handoffOutcomeAlreadyPresent = "already_present"
 )
+
+// intakeIntent is intake for every gate: the schema (Validate), then the wait
+// (policy awaitIntake). It returns the reason code with the error, so the
+// caller records why.
+func intakeIntent(p *policy.Policy, w WriteIntent, kinds []string, now time.Time) (string, error) {
+	if err := w.Validate(kinds); err != nil {
+		return "intent_malformed", err
+	}
+	code, err := p.AwaitIntake(w.Await, w.AwaitUntil, now)
+	if err != nil {
+		return "", err
+	}
+	if code != "" {
+		return code, &IntentRefusal{Code: code, Detail: fmt.Sprintf("%s %s waits on %q with deadline %v", w.Kind, w.Target, w.Await, w.AwaitUntil)}
+	}
+	return "", nil
+}

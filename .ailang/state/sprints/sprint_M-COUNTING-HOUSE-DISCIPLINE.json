@@ -1,6 +1,6 @@
 {
   "sprint_id": "M-COUNTING-HOUSE-DISCIPLINE",
-  "status": "in_progress",
+  "status": "completed",
   "created": "2026-11-30T20:41:40Z",
   "design_doc": "design_docs/planned/v1_1_0/m-counting-house-discipline.md",
   "sprint_plan": "design_docs/planned/v1_1_0/sprint-plan-m-counting-house-discipline.md",
@@ -105,7 +105,7 @@
       "passes": true,
       "started": "2026-11-30T20:56:05+00:00",
       "completed": "2026-11-30T20:56:05+00:00",
-      "notes": "intents.ail (types, wire names, exhaustive route, decide, promotionDue/applyApproval/demote; N=10,k=3, approved-unchanged 900\u2030; reason set seeded + tier_off + await_missing_deadline) \u2014 73 inline tests, 4 functions Z3-VERIFIED. policy.go go:embed + Load/LoadFrom (no Go fallback). TST-CHD-04/06 in policy_test.go; mutation-tested (no-skip guard, threshold) via test + verify. FOUND+FIXED a shared-bridge bug: internal/embed Engine.Load swallowed pipeline compile errors and elaborated via LoadAndEvaluate, skipping exhaustiveness \u2014 now returns the error when the module source is local (load_checks_test.go, mutation-tested). All embed importers' tests pass."
+      "notes": "intents.ail (types, wire names, exhaustive route, decide, promotionDue/applyApproval/demote; N=10,k=3, approved-unchanged 900‰; reason set seeded + tier_off + await_missing_deadline) — 73 inline tests, 4 functions Z3-VERIFIED. policy.go go:embed + Load/LoadFrom (no Go fallback). TST-CHD-04/06 in policy_test.go; mutation-tested (no-skip guard, threshold) via test + verify. FOUND+FIXED a shared-bridge bug: internal/embed Engine.Load swallowed pipeline compile errors and elaborated via LoadAndEvaluate, skipping exhaustiveness — now returns the error when the module source is local (load_checks_test.go, mutation-tested). All embed importers' tests pass."
     },
     {
       "id": "M2_INTENT_ROWS",
@@ -122,7 +122,7 @@
       "passes": true,
       "started": "2026-11-30T21:04:34+00:00",
       "completed": "2026-11-30T21:04:34+00:00",
-      "notes": "agent_registry_intents.go: IntentRow, RowsFromFlags/FlagsFromRows (5 autonomy flags; work_tier untouched \u2014 the doc's 'six flags' counted work_tier), ResolveIntentRows in Register (flags-only -> rows; intents-only -> flags; both must agree else load error naming agent; unknown tier = load error). Router: class -> intent pkg.bump.A/B/C, rowsForIntent with default table; agent's own class rows replace the table. Golden of pre-change router committed first (00ff8a1b5). TST-CHD-05 over testdata/live_flags_20261125.yaml (49 agents, 6 combos). Wire names checked against policy module. Mutation-tested (class-B table, handoff derivation). Whole coordinator package green."
+      "notes": "agent_registry_intents.go: IntentRow, RowsFromFlags/FlagsFromRows (5 autonomy flags; work_tier untouched — the doc's 'six flags' counted work_tier), ResolveIntentRows in Register (flags-only -> rows; intents-only -> flags; both must agree else load error naming agent; unknown tier = load error). Router: class -> intent pkg.bump.A/B/C, rowsForIntent with default table; agent's own class rows replace the table. Golden of pre-change router committed first (00ff8a1b5). TST-CHD-05 over testdata/live_flags_20261125.yaml (49 agents, 6 combos). Wire names checked against policy module. Mutation-tested (class-B table, handoff derivation). Whole coordinator package green."
     },
     {
       "id": "M3_WRITE_INTENT_CORE",
@@ -140,7 +140,7 @@
       "passes": true,
       "started": "2026-11-30T21:17:41+00:00",
       "completed": "2026-11-30T21:17:41+00:00",
-      "notes": "write_intent.go: WriteIntent, NewWriteIntent key=sha256(task|kind|target|payload_hash), HandoffIntent key == HandoffMessageIDForWork (asserted), Validate (intent_malformed vs policy kinds), GateIntent (replay -> stored outcome, no exec; approve -> claim+exec+record; hold/record_only/refuse -> recorded, not executed; exec error stays pending). Ledger entries gain Kind/Target/Verdict/Reason/Rule/Outcome; Resolve preserves them. Handoffs routed through GateIntent; AutoApprovesHandoffTo is the single policy-backed answer for all 4 callers (was a seam). DEVIATIONS: (1) the ledger entry IS the append-only intent record (no separate log table); (2) the approval card is not gated as an intent \u2014 its decision already comes from the (approval_card) row via derived SkipApproval; EffectCompletionMsg is defined but never run by the finaliser, so there was nothing to route. (3) skip_approval corrected to (approval_card, act); design doc row fixed. TST-CHD-01 + mutation (replay guard)."
+      "notes": "write_intent.go: WriteIntent, NewWriteIntent key=sha256(task|kind|target|payload_hash), HandoffIntent key == HandoffMessageIDForWork (asserted), Validate (intent_malformed vs policy kinds), GateIntent (replay -> stored outcome, no exec; approve -> claim+exec+record; hold/record_only/refuse -> recorded, not executed; exec error stays pending). Ledger entries gain Kind/Target/Verdict/Reason/Rule/Outcome; Resolve preserves them. Handoffs routed through GateIntent; AutoApprovesHandoffTo is the single policy-backed answer for all 4 callers (was a seam). DEVIATIONS: (1) the ledger entry IS the append-only intent record (no separate log table); (2) the approval card is not gated as an intent — its decision already comes from the (approval_card) row via derived SkipApproval; EffectCompletionMsg is defined but never run by the finaliser, so there was nothing to route. (3) skip_approval corrected to (approval_card, act); design doc row fixed. TST-CHD-01 + mutation (replay guard)."
     },
     {
       "id": "M4_PR_INTENTS",
@@ -189,10 +189,10 @@
         "Weekly post golden includes harm-weighted column",
         "make test-changed + make lint pass"
       ],
-      "passes": null,
+      "passes": true,
       "started": null,
-      "completed": null,
-      "notes": null
+      "completed": "2026-12-01T19:31:14Z",
+      "notes": "Rule in intents.ail: classifyHarm(success, offLane, sharedState, externalWrong) worst-wins -> none|H0..H3; worseHarm/harmRank; h2AttendedHours=4; kindReachesOutside/h3Possible (send_message, post_comment). Go bridge policy/harm.go (HarmFacts, ClassifyHarm, WorseHarm, H3Possible, H2AttendedHours, HarmNames) + policy.Shared() once-loader now used by coordinator intentPolicy. Eval: RunMetrics.HarmClass (omitempty; absent = unclassified) set in MetricsLogger.Log from Passed(); policy failure leaves it absent with one warning. Coordinator: harm_class entry in the finalisation ledger (no schema change; FinalizationEntry.MisspentUSD), classified before effects; success = OutcomeCompleted only; H1 = credit-lane cost over credit_max_cost_usd (misspent = overrun); RecordHarm keeps the worst. ShadowRunResult carries HarmClass/MisspentUSD. Report: 'Cost per verified success' section in shadow_report.go (weekly post renders it): cost/success and (cost + H1 misspent)/success + 4h per H2 per success; two units because no $/attended-hour was ruled; H3 flagged blocking; unclassified counted. Tests: TST-CHD-07 TestHarmClassPerFixtureAndH3BlocksPromotion; TestLogBanksHarmClass; TestFinalizeRecordsHarmClassPerOutcome; TestFinalizeRecordsCreditOverrunAsH1; TestRecordHarmKeepsTheWorst; shadow both-sides harm; golden + TestShadowReportHarmWeighted. Mutation-tested (11 mutants caught; RecordHarm's guard and its worst-store are mutually redundant, the double mutant is caught). Observable today: eval none/H0, task none/H0/H1; H2/H3 arrive via M7 events."
     },
     {
       "id": "M7_LADDER_WIRING",
@@ -207,10 +207,10 @@
         "TST-CHD-06 (coordinator half): N evidence files exactly one proposal, row moves only on approval; H2 demotes with no human; rejected not re-filed",
         "make test-changed + make lint pass"
       ],
-      "passes": null,
+      "passes": true,
       "started": null,
-      "completed": null,
-      "notes": null
+      "completed": "2026-12-01T20:04:58Z",
+      "notes": "LadderRow (tier, config_tier, evidence window, unknown streak, paused_from, proposal, log, seen keys) in intent_ladder.go; policy decides (PromotionDue, ApplyApproval, Demote, H3Possible). Store: IntentLadderStore, SQLite intent_ladder table + Firestore intent_ladder collection, one JSON doc per row (live test passed on ailang-multivac-dev). RecordLadderEvent seeds from config, config edit wins (SyncConfigTier), applies, posts ONE proposal card to user inbox (PutMessageIfAbsent, id = proposal id), applies row to registry (agent swapped under lock in agents/byInbox/wildcards, flags re-derived from rows). SyncLadder at daemon start + every 5 min in executeTaskQueue tick. handoffTier now returns the deciding row's tier (exact target, else wildcard). Evidence: approval decisions via ProcessApprovalRequest (approval_card row at propose; unchanged = iteration 1); job intent records via finalize (outcome_unknown streak, k=3); graded shadow comparisons for shadow-tier rows (tick sweep, windowed by UpdatedAt); ReportTaskHarm (H2/H3: task harm rises + one-tier demotion). Rejection spends evidence (fresh window of N). CLI coordinator ladder list|approve|reject|harm (--remote gcp); approve/reject refused for unattended sessions (D1); registered in flag guard. Tests: TST-CHD-06 Go half + store/registry end-to-end, unknown streak through finalize, pause->off read by handoffTier, approval path, window, dedupe, config-wins, CLI decider. Mutation-tested: 16 mutants caught; ApplyApproval bypass is equivalent today (proposals are always one step). Not wired: quota PAUSE (lives in the rig mission loop), automatic revert/red-dev detection (ladder harm by hand), pkg.bump.* rows."
     },
     {
       "id": "M8_CLEAN_END",
@@ -224,10 +224,10 @@
         "No capped run ends failed",
         "make test-changed + make lint pass"
       ],
-      "passes": null,
+      "passes": true,
       "started": null,
-      "completed": null,
-      "notes": null
+      "completed": "2026-12-01T20:24:45Z",
+      "notes": "executor.CapSignal (cap_signal.go): length, step_exhausted (+claude max_turns, max_steps), cost_killed (CostKilledAt or cost_exhausted), token_cap (ThrashKilledAt or thrash_aborted); timeout/idle/crash stay failures. New TaskStatusEscalated 'escalated' (terminal; PR leave; dedup suppress; completion arrival ok; observatory failed) + OutcomeEscalated; FinalizeInput.Escalation; ledger 'escalation' entry (Reason cap_reached, Rule signal, Outcome notes); stage error = StageMessage with notes; evaluator capped -> UNAVAILABLE. Wire: TaskCompletion.CapSignal/HandoffNotes with Status still 'failed' (old coordinator unchanged; CompletionOutcomeOf maps failed+cap -> escalated). Job: cap checked whether or not execErr; capped run keeps going through commit/push, opens no PR; claude-only notes turn via runExecutorWith adjust hook (Iteration 2, ResumeSessionID, CLAUDE_CODE_MAX_OUTPUT_TOKENS=4096, 10m); no notes turn after cost cap on the credit lane; jobCompletionStatus extracted. Local daemon: ExecuteResult.CapSignal -> escalateCappedTask (worktree kept, no notes). V26 spike: claude resumes; opencode passes --session but no cap advertised and session store not kept; pi plausible via session-dir, not wired; codex/motoko none; managed_agents advertises but not a lane harness. Tests: TST-CHD-09 job + coordinator halves, local path, provider mapping, publish status, credit-lane no-notes, timeout still fails. 18 mutants caught."
     },
     {
       "id": "M9_SHIFT_FACTS_HEADER",
@@ -241,10 +241,10 @@
         "header_version banked on each run and comparison",
         "make test-changed + make lint pass"
       ],
-      "passes": null,
+      "passes": true,
       "started": null,
-      "completed": null,
-      "notes": null
+      "completed": "2026-12-01T20:54:38Z",
+      "notes": "shift_facts.go HeaderFor(agent, shadow, caps) -> (text, 'sf-1'): role, landing (proposer / no card / auto-merge from rows), checks (CI, sprint-evaluator, person), comparison line only for shadowed agents, will-not-land only for the shadow (D5), limits incl. escalated-not-failed. Goldens + hash-pinned version test. Dispatch: DispatchParams.ShiftFacts/Version set in dispatchTasksCloud and recomputed in shadowDispatchParams; cloudrun shiftFactsEnv -> AILANG_SHIFT_FACTS(_VERSION) (config Registry, docs regenerated). Delivery: new executor.Task.AppendSystemPrompt + CapAppendSystemPrompt; claude uses --append-system-prompt-file (its SystemPrompt path REPLACES the default prompt, which cloud tasks never set); others get the header ahead of the directive (deliverShiftFacts). Banking: job evidence.HeaderVersion only when an agent ran under a header -> TaskCompletion.HeaderVersion -> ledger 'shift_facts' + ShadowRunResult.HeaderVersion. Mutation-tested: 9 caught; 'version without header' equivalent; primary dispatch call site untested (needs Pub/Sub harness). Local daemon path has no header. TST-CHD-10 A/B post-sprint."
     },
     {
       "id": "M10_BOUNDED_AWAITS",
@@ -258,10 +258,10 @@
         "TST-CHD-12: past deadline + unmet -> await_deadline_exceeded, System queue, no follow-up; no await_until refused at intake",
         "make test-changed + make lint pass"
       ],
-      "passes": null,
+      "passes": true,
       "started": null,
-      "completed": null,
-      "notes": null
+      "completed": "2026-12-01T21:11:07Z",
+      "notes": "Policy: awaitDefaultMinutes (ci_green 120), awaitMaxMinutes 1440, awaitIntake (missing/over-max -> await_missing_deadline, unknown cond -> intent_malformed), awaitSettle (merged/closed/exceeded). Go bridge policy/await.go. WriteIntent.Await/AwaitUntil; shared intakeIntent in GateIntent and GateJobIntent; WriteIntentRecord + FinalizationEntry await fields (AwaitOutcome); recorded only when exec succeeded with a waiting outcome (auto_merge_enabled, merge_pending). WithCIAwait used by the job's auto-merge and prs mergeUnderIntent. Settlement in the landed-card sweep (before the open-PR skip): SettleAwaits on the task ledger; exceeded -> Reason await_deadline_exceeded + EXCEPTION queue=system log, no follow-up. Tests: TST-CHD-12 sweep + intake, before-deadline stays open, merge meets wait, record-only-when-waiting, prs ledger wait. Mutation: 11 caught; 'follow-up after exceeded' equivalent; job auto-merge call site untested (GitHub). Gaps: only pending_approval tasks swept; no exception-queue store (M11 reads codes)."
     },
     {
       "id": "M11_HISTOGRAM",
@@ -275,10 +275,10 @@
         "TST-CHD-11: fixtured week builds top 10 with owner lanes; 3-week stuck code flagged",
         "make test-changed + make lint pass"
       ],
-      "passes": null,
+      "passes": true,
       "started": null,
-      "completed": null,
-      "notes": null
+      "completed": "2026-12-01T21:20:22Z",
+      "notes": "reason_histogram.go: codes per task (intent-record reasons, escalation cap_reached, failed -> error:<ClassifyFailure>), 7-day window by CreatedAt, top 10 by count then code; per code count, tasks, queue (policy Route; none for error:*), lane (policy ownerLane: exhaustive laneOf over ReasonCode; fleet for machinery, cap_reached motoko_extension, error:model unrouted), harm-weighted cost ($cost+misspent, 4h per H2, H3 blocking), trackedBy (policy table). Stuck = top 10 in each of 3 recomputed weeks and untracked. Weekly post: WeeklyReportMessage = shadow report (if shadowed) + histogram; posted when either has content (was: shadowed only). BuildReasonHistogram reads ledgers per task (SQLite ListTasks omits them). Tests: TST-CHD-11 + golden, store-backed unshadowed post. 9 mutants caught. Declines not yet emitted by any agent; eval error_category out of the coordinator's reach."
     },
     {
       "id": "M12_MESSAGE_INTENTS_DOCS",
@@ -293,17 +293,17 @@
         "make check-changelog passes",
         "make test-changed + make lint pass"
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-12-02T07:08:17Z",
+      "completed": "2026-12-02T07:08:17Z",
+      "notes": "send_message (approval notice, keyed by message id) and post_comment (every TaskChain issue comment) go through the ledger gate, now with an eligibility step (policy eligibleMessage). NoticeTier=act. TST-CHD-01 extended over all 8 kinds. Coordinator guide section added. 14/14 mutants caught. Gap: agent in-run sends not routed."
     }
   ],
   "human_decision_gates": [],
   "rulings": "D1-D8 all ruled (see sprint plan). No open decisions.",
   "last_session": {
-    "at": "2026-11-30T21:18:27+00:00",
-    "resume_at": "M6_HARM_CLASS",
-    "note": "M1-M3 done on dev (9b7a1439f, 00ff8a1b5, 1f782babe, e6e4a5208). Resume with session_start.sh."
+    "at": "2026-12-02T07:08:17Z",
+    "resume_at": null,
+    "note": "All 12 milestones done on dev. Post-sprint attended steps remain (see sprint plan): read token + read mode before the M5 release, TST-CHD-03 dev smoke, TST-CHD-10 eval-paired A/B, flag deletion."
   }
 }

@@ -181,6 +181,7 @@ func (c *Client) Generate(ctx context.Context, req *ai.Request) (*ai.Response, e
 		Model:   bareModel(req.Model),
 		Prompt:  req.FullUserPrompt(),
 		System:  req.SystemPrompt,
+		Think:   resolveOllamaThink(req),
 		Options: options,
 	}
 
@@ -197,6 +198,7 @@ func (c *Client) Generate(ctx context.Context, req *ai.Request) (*ai.Response, e
 	// M-LYCEUM-PROVIDER M3: this transport STREAMS, so both wall time and TTFT
 	// are observable client-side: TTFT = call start → first stream callback.
 	var tally tokenTally
+	var thinkingChunks int
 	start := time.Now()
 	var ttft time.Duration
 	firstChunk := true
@@ -204,6 +206,9 @@ func (c *Client) Generate(ctx context.Context, req *ai.Request) (*ai.Response, e
 		if firstChunk {
 			ttft = time.Since(start)
 			firstChunk = false
+		}
+		if resp.Thinking != "" {
+			thinkingChunks++
 		}
 		response.WriteString(resp.Response)
 		tally.observe(resp.Metrics)
@@ -242,7 +247,44 @@ func (c *Client) Generate(ctx context.Context, req *ai.Request) (*ai.Response, e
 		TTFTMS: ttft.Milliseconds(),
 	}
 	tally.apply(out)
+	if thinkingChunks > 0 {
+		if response.Len() == 0 && out.OutputTokens > 0 {
+			out.ReasonTokens = out.OutputTokens
+		} else {
+			out.ReasonTokens = thinkingChunks
+			if out.OutputTokens > 0 && out.ReasonTokens > out.OutputTokens {
+				out.ReasonTokens = out.OutputTokens
+			}
+		}
+	}
 	return out, nil
+}
+
+// resolveOllamaThink returns the explicit top-level "think" toggle for Ollama
+// requests when disabled via ReasoningEffort ("off"/"none") or Options["think"].
+// Returns nil when unset so default wire payloads remain byte-identical.
+func resolveOllamaThink(req *ai.Request) *bool {
+	if req == nil {
+		return nil
+	}
+	if req.Options != nil {
+		if b, ok := req.Options["think"].(bool); ok {
+			return &b
+		}
+		if s, ok := req.Options["reasoning_effort"].(string); ok {
+			switch strings.ToLower(strings.TrimSpace(s)) {
+			case ai.ReasoningEffortOff, "none":
+				f := false
+				return &f
+			}
+		}
+	}
+	switch strings.ToLower(strings.TrimSpace(req.ReasoningEffort)) {
+	case ai.ReasoningEffortOff, "none":
+		f := false
+		return &f
+	}
+	return nil
 }
 
 // Name implements ai.Provider.

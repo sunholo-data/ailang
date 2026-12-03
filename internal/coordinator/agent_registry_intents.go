@@ -181,6 +181,7 @@ func validateRow(r IntentRow) error {
 //     error naming the agent, because which one wins would otherwise be a guess.
 func ResolveIntentRows(a *AgentConfig) error {
 	declared := flagsOfAgent(a)
+	defer func() { a.configIntents = slices.Clone(a.Intents) }()
 	if len(a.Intents) == 0 {
 		a.Intents = RowsFromFlags(a)
 		return nil

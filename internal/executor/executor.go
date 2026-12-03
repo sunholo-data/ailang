@@ -54,6 +54,13 @@ type Task struct {
 	// coordinator leaves it false so opencode keeps auto-loading the repo's CLAUDE.md.
 	PersistentSystemPrompt bool
 
+	// AppendSystemPrompt is system-role text added AFTER the harness's own
+	// default system prompt, never replacing it (M-COUNTING-HOUSE-DISCIPLINE
+	// M9: the shift-facts header). Honoured only by executors advertising
+	// CapAppendSystemPrompt; a caller with text for another executor folds it
+	// into the directive itself, so nothing is dropped silently.
+	AppendSystemPrompt string
+
 	Workspace    string        // Working directory (local path)
 	Timeout      time.Duration // Hard ceiling execution timeout
 	IdleTimeout  time.Duration // Kill if no events for this long after first event (0 = use default 3m)
@@ -454,6 +461,10 @@ const (
 	// configuration. Executors without it must fail loudly rather than ignore
 	// a requested browser/tool surface.
 	CapMCP Capability = "mcp"
+
+	// CapAppendSystemPrompt means the executor honors Task.AppendSystemPrompt:
+	// text added to the end of the harness's default system prompt.
+	CapAppendSystemPrompt Capability = "append_system_prompt"
 
 	// CapRemoteSandbox means the executor runs the agent in an isolated
 	// environment that does NOT share the caller's filesystem (e.g.

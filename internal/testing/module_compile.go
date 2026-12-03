@@ -54,9 +54,8 @@ var anySourcePos = regexp.MustCompile(`\.ail:\d+`)
 func (e *Executor) inlineModuleConfig() pipeline.Config {
 	return pipeline.Config{
 		SkipTestRowValidation: true,
-		Mode:                  pipeline.ModeEval,
+		Mode:                  pipeline.ModeCheck,
 		RelaxModules:          true,
-		GlobalResolver:        e.globalResolver,
 	}
 }
 

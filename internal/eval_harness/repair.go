@@ -102,8 +102,14 @@ func (r *RepairRunner) Run(ctx context.Context, prompt string) (*RunMetrics, err
 		repairStderr = firstResult.RunResult.Stderr
 	}
 
+	// No rule matched: if the toolchain still reported an error, repair from its
+	// own message (TOOLCHAIN_ERROR). A clean run with wrong output stays unrepaired.
+	if hint == nil && firstResult.RunResult != nil {
+		errCode, hint, repairStderr = ToolchainErrorHint(firstResult.CompileOk, firstResult.RuntimeOk, firstResult.RunResult.Stderr)
+	}
+
 	if hint == nil {
-		// Unknown error, can't repair
+		// No error message to repair from
 		return metrics, nil
 	}
 

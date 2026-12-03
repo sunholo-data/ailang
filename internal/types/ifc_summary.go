@@ -143,6 +143,15 @@ func validateIFCNames(names []string) error {
 // resolved by the caller; lexical/local declarations take precedence. This API
 // does not enable imported call-edge checks (the pipeline wiring is separate).
 func AnalyzeModuleIFC(file *ast.File, imports map[string]*ImportedIFCSig) (out map[string]*ImportedIFCSig, err error) {
+	return AnalyzeModuleIFCWithImports(file, IFCImports{Sigs: imports})
+}
+
+// AnalyzeModuleIFCWithImports is AnalyzeModuleIFC with the module's imported
+// type declarations in scope too (IFCImports.Types), so an export's summary
+// carries the labels an imported parameter or return type declares. The
+// pipeline and REPL call this form, with the same IFCImports the gate reads.
+func AnalyzeModuleIFCWithImports(file *ast.File, all IFCImports) (out map[string]*ImportedIFCSig, err error) {
+	imports := all.Sigs
 	defer func() {
 		if p := recover(); p != nil {
 			if limit, ok := p.(ifcAnalysisLimit); ok {
@@ -166,7 +175,7 @@ func AnalyzeModuleIFC(file *ast.File, imports map[string]*ImportedIFCSig) (out m
 			return nil, fmt.Errorf("import %s: %w", name, err)
 		}
 	}
-	c := newIFCChecker(file)
+	c := newIFCCheckerWithTypes(file, all.Types)
 	c.imports = imports
 	c.exportSummaries = true
 	c.convergeExportIntrinsics(file)

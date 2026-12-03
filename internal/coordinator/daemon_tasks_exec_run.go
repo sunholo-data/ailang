@@ -643,6 +643,11 @@ func (d *Daemon) executeTask(task *TaskRecord) error {
 		if err := d.handleAgentHandoffs(task, result); err != nil {
 			d.logger.Printf("Warning: Failed to process agent handoffs: %v", err)
 		}
+	} else if result.CapSignal != "" {
+		// M8: capped mid-work. Not a failure, and the worktree IS the work, so
+		// it is kept for the human the task escalates to. The local path has no
+		// resumed notes turn (that runs in the cloud job).
+		d.escalateCappedTask(taskCtx, task, result)
 	} else {
 		// Failed tasks: cleanup worktree (no useful work to preserve)
 		if worktree != nil && d.worktreeMgr != nil {

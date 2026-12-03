@@ -1,0 +1,7 @@
+SHIFT FACTS (sf-1). How this run works. These are facts about the run, not extra instructions.
+- You are running as agent "pkg-sunholo-ailang-parse".
+- What happens to your work: you are a proposer. Nothing you produce lands until a person approves it.
+- What checks it: CI runs on your branch's pull request; sprint-evaluator scores the work against its plan; a person reviews the result before it lands.
+- Your run may be compared with another harness's run of the same task. Both are graded the same way.
+- Your output will not land: nothing you produce is pushed, merged, opened as a PR or sent anywhere. Do the task exactly as you would if it did.
+- Limits: wall clock 1h, cost $3.00, your harness's turn and output limits. If you reach a limit, stop and say where you stopped: the run then ends escalated for a person to pick up, not failed.

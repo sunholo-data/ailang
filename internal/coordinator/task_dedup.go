@@ -52,6 +52,7 @@ var dedupSuppressesByStatus = map[TaskStatus]bool{
 	TaskStatusCancelled:       false, //
 	TaskStatusDuplicate:       false, // suppressing against a suppression record chains forever
 	TaskStatusBlocked:         false, // the whole point is to re-run it once the blocker is cleared
+	TaskStatusEscalated:       true,  // a human decides what follows; the same request would hit the same cap
 }
 
 // DedupSuppresses reports whether an existing task in this status should

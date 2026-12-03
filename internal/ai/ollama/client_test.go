@@ -194,3 +194,42 @@ func TestClient_Generate_WireShape(t *testing.T) {
 		t.Errorf("token tally = (%d, %d), want (33, 6)", resp.InputTokens, resp.OutputTokens)
 	}
 }
+
+// TestClient_Generate_ThinkingOnlyPopulatesReasonTokens verifies that when a
+// hybrid thinking model (e.g. Gemma 4) emits all tokens inside resp.Thinking
+// without closing <channel|> into resp.Response, ReasonTokens is populated so
+// downstream eval_harness.IsReasoningStall classifies the empty reply accurately
+// instead of passing 0-byte code to `ailang run` (Round 7 Field Notes 30-31).
+func TestClient_Generate_ThinkingOnlyPopulatesReasonTokens(t *testing.T) {
+	var body string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		body = string(b)
+		w.Header().Set("Content-Type", "application/x-ndjson")
+		_, _ = w.Write([]byte(`{"model":"gemma4-12b","created_at":"2026-12-03T04:00:00Z","response":"","thinking":"module benchmark/solution","done":false}` + "\n"))
+		_, _ = w.Write([]byte(`{"model":"gemma4-12b","created_at":"2026-12-03T04:00:01Z","response":"","thinking":"\nexport func main() -> int = 1","done":true,"done_reason":"stop","prompt_eval_count":120,"eval_count":144}` + "\n"))
+	}))
+	defer srv.Close()
+	t.Setenv("OLLAMA_HOST", srv.URL)
+	c, err := NewClient(WithEndpoint(srv.URL))
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+	resp, err := c.Generate(context.Background(), &ai.Request{
+		Model:      "gemma4-12b",
+		UserPrompt: "solve task",
+		Options:    map[string]any{"reasoning_effort": "off"},
+	})
+	if err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	if !strings.Contains(body, `"think":false`) {
+		t.Errorf("expected think:false on wire when reasoning_effort=off; body=%s", body)
+	}
+	if resp.Text != "" {
+		t.Errorf("Text = %q, want empty", resp.Text)
+	}
+	if resp.OutputTokens != 144 || resp.ReasonTokens != 144 {
+		t.Errorf("OutputTokens=%d ReasonTokens=%d, want (144, 144)", resp.OutputTokens, resp.ReasonTokens)
+	}
+}

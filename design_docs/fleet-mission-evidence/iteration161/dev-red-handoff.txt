@@ -1,0 +1,8 @@
+Dev's required `checks` job is red on 433529cd1 (and ffd1fb033 onward): `make check-planned-status` refuses design_docs/planned/v1_1_0/m-finetune-round6-useful-12b.md, whose Status reads "Superseded 2026-12-01" (attended finetune commit a177cb6fd).
+
+Fix, measured by the fleet on a scratch slot at 433529cd1 (check-planned-status rc 2 -> rc 0):
+  git mv design_docs/planned/v1_1_0/m-finetune-round6-useful-12b.md design_docs/archive/2026-12/
+Five files link to the old path and should be updated in the same commit: design_docs/planned/v1_1_0/m-finetune-round7-ailang-12b.md, design_docs/planned/v1_1_0/sprint-plan-finetune-round7-ailang-12b.md, docs/docs/roadmap/index.md, docs/docs/finetuning/pilot-5.md, docs/docs/finetuning/decisions.md.
+
+This is outside fleet scope (finetune docs, attended work; D-FLEET-50 = A covers harness defects only), so the fleet has not pushed it. It blocks fleet PR #2578 (judged PASS 92), which needs `checks` green to merge; the fleet merges it on its next fire once dev is green.
+— mission-fleet iteration 161

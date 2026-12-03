@@ -61,7 +61,7 @@ func TestExtractClassifiesTheInfoString(t *testing.T) {
 	if len(bs) != len(want) {
 		t.Fatalf("extracted %d marked blocks, want %d (TypeScript, bash and output blocks must be ignored)", len(bs), len(want))
 	}
-	if bs["error-fails-correctly"].WantCode != "PAR_UNEXPECTED_TOKEN" || bs["file-lib"].File != "fixture/lib.ail" {
+	if bs["error-fails-correctly"].WantCode != "PAR022" || bs["file-lib"].File != "fixture/lib.ail" {
 		t.Errorf("error=/file= values not parsed: %+v %+v", bs["error-fails-correctly"], bs["file-lib"])
 	}
 	if bs["stray-fence"].Defect != "DOC_FENCE_PAIRING" || bs["unterminated"].Defect != "DOC_UNTERMINATED" {

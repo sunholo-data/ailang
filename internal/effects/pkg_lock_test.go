@@ -46,7 +46,7 @@ func TestPkgAssetPath_LockedTargets(t *testing.T) {
 		t.Fatal(err)
 	}
 	tag, msg := assetResult(t, ctx, "test/pkg", "data")
-	if tag != "Err" || !strings.Contains(msg, "test/pkg@0.3.0") || !strings.Contains(msg, "ailang install") {
+	if tag != "Err" || !strings.Contains(msg, "test/pkg@0.3.0") || !strings.Contains(msg, "fetch the locked version") || strings.Contains(msg, "ailang install") {
 		t.Fatalf("%s %s", tag, msg)
 	}
 	// A present unresolved target must also block fallback.

@@ -4,7 +4,9 @@
 # Runs the real "MISSION SLOT FIRE ENV" block from mission-control.sh inside a stand-in driver,
 # against the real mission-worktree.sh and a scratch repo. bash 3.2.
 set -u
-HERE=$(cd "$(dirname "$0")" && pwd)
+HERE=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$HERE/lib/test-tmp.sh" || exit 1
 ROOTDIR=$(cd "$HERE/../.." && pwd)
 DRV="${MISSION_CONTROL_UNDER_TEST:-$HERE/mission-control.sh}"
 MW="$ROOTDIR/tools/launchd/mission-worktree.sh"
@@ -12,7 +14,7 @@ PASS=0; FAIL=0
 ok(){ PASS=$((PASS+1)); echo "  PASS: $1"; }
 bad(){ FAIL=$((FAIL+1)); echo "  FAIL: $1 — got: $2"; }
 
-T=$(cd "$(mktemp -d)" && pwd -P)
+T=$(mc_test_mktemp_d mission-fire-env) || exit 1
 trap 'chmod -R u+w "${T:?}" 2>/dev/null; rm -rf "${T:?}"' EXIT
 case "$T" in /tmp/*|/private/tmp/*) echo "SKIP: TMPDIR is under /tmp; slot roots there are refused"; exit 0 ;; esac
 R="$T/repo"; mkdir -p "$R" "$T/home"

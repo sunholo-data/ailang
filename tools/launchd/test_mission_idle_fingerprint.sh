@@ -5,12 +5,14 @@
 # isolation and literal mutation strings are intentional.
 # shellcheck disable=SC2030,SC2031,SC2034,SC2329,SC2016
 set -uo pipefail
-HERE=$(cd "$(dirname "$0")" && pwd)
+HERE=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$HERE/lib/test-tmp.sh" || exit 1
 ROOT=$(cd "$HERE/../.." && pwd)
 DRIVER=${IDLE_TEST_DRIVER:-$HERE/mission-control.sh}
 HELPER=${IDLE_TEST_HELPER:-$HERE/lib/idle-fingerprint.sh}
 fail() { echo "FAIL $*" >&2; exit 1; }
-TMP=$(mktemp -d "$ROOT/.mission-idle-test.XXXXXX") || exit 1
+TMP=$(mc_test_mktemp_d .mission-idle-fingerprint "$ROOT") || exit 1
 trap 'rm -rf "$TMP"' EXIT
 export HOME="$TMP/home" TMPDIR="$TMP/tmp" IDLE_STATE_DIR="$TMP/state"
 export AILANG_STATE_DIR="$TMP/slots" STATE_DIR="$IDLE_STATE_DIR"
@@ -191,7 +193,7 @@ for kind in error timeout empty garbage hash-error; do
   case "$out" in 'FELLTHROUGH CALLS=1 kept=no rows=0 '*cannot\ read*proceeding*) ;; *) fail "failed read $kind: $out";; esac
   case "$out" in *"rc=$rc"*"$val"*) ;; *) fail "lost failure diagnostic: $out";; esac
 done
-for m in fleet triage world; do
+for m in triage world; do
   wi=''; [ "$m" != world ] || wi=item-1
   out=$(run "$m" 0 "$H1" "$H1 at=$NOW" "$wi")
   case "$out" in 'FELLTHROUGH CALLS=0 kept=yes rows=0 '*) ;; *) fail "excluded $m/$wi: $out";; esac
@@ -235,10 +237,8 @@ out=$(snap world 1 yes)
 case "$out" in 'CALLS=1 pending=no '*'cannot be recorded'*) ;; *) fail "failed snapshot kept a pending: $out";; esac
 out=$(snap world 0 no)
 case "$out" in 'CALLS=1 pending=no '*'cannot be recorded'*) ;; *) fail "rc0 without a file: $out";; esac
-for m in fleet triage; do
-  out=$(snap "$m" 0 yes)
-  case "$out" in 'CALLS=0 pending=yes '*) ;; *) fail "snapshot ran for $m: $out";; esac
-done
+out=$(snap triage 0 yes)
+case "$out" in 'CALLS=0 pending=yes '*) ;; *) fail "snapshot ran for triage: $out";; esac
 out=$(snap world 0 yes item-1)
 case "$out" in 'CALLS=0 pending=yes '*) ;; *) fail "snapshot ran for a work item: $out";; esac
 ln_snap=$(grep -n 'MISSION IDLE SNAPSHOT START' "$DRIVER" | cut -d: -f1)
@@ -547,7 +547,7 @@ for slots in consolidated fallback; do
 done
 old=$(cat "$file"); STUB_GH_FAIL=1 MISSION_FIRE_ID=fire-4 bad --snapshot
 [ "$(cat "$file")" = "$old" ] && [ ! -f "$pend" ] || fail 'failed snapshot clobbered the record or left a pending'
-for m in fleet triage ''; do
+for m in triage ''; do
   out=$(MISSION_NAME="$m" fp); rc=$?
   [ "$rc" -eq 2 ] && [ -z "$out" ] || fail "refusal $m: rc=$rc"
 done

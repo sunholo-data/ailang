@@ -106,7 +106,7 @@ func resolvePkgAssetBase(ctx *EffContext, pkgName string, parts []string) (strin
 		}
 		info, err := os.Stat(target.Dir)
 		if target.Dir == "" || err != nil || !info.IsDir() {
-			return "", "", fsMakeErr(fmt.Sprintf("package not installed: %s (locked by ailang.lock); run 'ailang install %s'", installName, installName)), nil
+			return "", "", fsMakeErr(fmt.Sprintf("package not installed: %s (locked by ailang.lock); run 'ailang check' on the package to fetch the locked version", installName)), nil
 		}
 		return target.Dir, label, nil, nil
 	}
@@ -146,7 +146,8 @@ func listInstalledVersions(pkgDir string) ([]string, error) {
 	}
 	out := make([]string, 0, len(entries))
 	for _, e := range entries {
-		if e.IsDir() {
+		// Dot-dirs are in-flight registry fetches, never an installed version.
+		if e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
 			out = append(out, e.Name())
 		}
 	}

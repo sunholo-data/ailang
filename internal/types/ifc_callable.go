@@ -280,7 +280,7 @@ func (ts *ifcTypes) callableType(t ast.Type, name string, depth int) *ifcCallabl
 }
 
 // funcTypeOf resolves t to a function type through label wrappers and
-// non-generic module-local aliases, or returns nil.
+// non-generic declared aliases (local or imported), or returns nil.
 func (ts *ifcTypes) funcTypeOf(t ast.Type) *ast.FuncType {
 	seen := map[ast.Type]bool{}
 	for t != nil && !seen[t] {
@@ -291,7 +291,7 @@ func (ts *ifcTypes) funcTypeOf(t ast.Type) *ast.FuncType {
 		case *ast.LabelledType:
 			t = tt.Base
 		case *ast.SimpleType:
-			td, ok := ts.decls[tt.Name]
+			td, ok := ts.decl(tt.Name)
 			if !ok || len(td.TypeParams) > 0 {
 				return nil
 			}

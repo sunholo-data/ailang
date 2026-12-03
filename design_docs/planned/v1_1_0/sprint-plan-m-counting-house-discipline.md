@@ -193,7 +193,7 @@ Changelog:
 - [x] `pr_reconcile.go` and `daemon_landed_cards.go` call the moved eligibility functions, so one implementation remains; the existing tests for both pass
 - [x] `make test-changed` and `make lint` pass
 
-**Done (2026-12-01).** Deviation: the job keeps opening PRs and reports its decisions in the completion (`TaskCompletion.Intents`), which the finaliser adds to the ledger. Moving PR creation into the coordinator would change both sides of the job/coordinator contract at once, so a new job deployed before a new coordinator would push work nobody opens a PR for. There is no separate `write_intent_workflows.go` catalog: the steps live in `GatePRIntent` (approval, then live eligibility, then exec), and the read-back lives in each exec. The docs-only floor and the code-mode gates stay in `maybeEnableAutoMerge`, as the effect's own preconditions, behind the policy's scope check.
+**Done (2026-12-01).** Deviation: the job keeps opening PRs and reports its decisions in the completion (`TaskCompletion.Intents`), which the finaliser adds to the ledger. Moving PR creation into the coordinator would change both sides of the job/coordinator contract at once, so a new job deployed before a new coordinator would push work nobody opens a PR for. There is no separate `write_intent_workflows.go` catalog: the steps live in `GateJobIntent` (approval, then live eligibility, then exec), and the read-back lives in each exec. The docs-only floor and the code-mode gates stay in `maybeEnableAutoMerge`, as the effect's own preconditions, behind the policy's scope check.
 
 ### M5_CHILD_READONLY: read-only child credential; wrapper push as an intent (W1 Phase 3, D3) ✅
 
@@ -218,7 +218,7 @@ Changelog:
 
 **Done (2026-12-01).** `repo` mode is kept as an explicit rollback lever, and is deleted once `read` is rolled out. The env-var reference is regenerated (`make docs-env`).
 
-### M6_HARM_CLASS: harm class and harm-weighted cost (W4)
+### M6_HARM_CLASS: harm class and harm-weighted cost (W4) ✅
 
 **Goal:** Every new banked row carries `harm_class`, set mechanically from observable outcomes. The weekly report shows harm-weighted cost per verified success.
 **Estimated:** 200 + 120 tests = **320 LOC**. Duration: 1.5 days. **Depends:** M1 (the `HarmClass` ADT).
@@ -229,11 +229,26 @@ Changelog:
 - `internal/coordinator/shadow_weekly.go`: the harm-weighted cost column, (run cost + Σ weight × count) / verified successes, with D4's weights.
 
 **Acceptance Criteria:**
-- [ ] Rows fixtured per class get the right class; an H3-capable intent cannot be promoted past `propose` — **TST-CHD-07**
-- [ ] The weekly post golden test includes the harm-weighted column beside cost per success
-- [ ] `make test-changed` and `make lint` pass
+- [x] Rows fixtured per class get the right class; an H3-capable intent cannot be promoted past `propose` — **TST-CHD-07** (`TestHarmClassPerFixtureAndH3BlocksPromotion`, plus `TestLogBanksHarmClass` and `TestFinalizeRecordsHarmClassPerOutcome` for the two observers)
+- [x] The weekly post golden test includes the harm-weighted column beside cost per success (`testdata/shadow_report.golden.md`, `TestShadowReportHarmWeighted`)
+- [x] `make test-changed` and `make lint` pass
 
-### M7_LADDER_WIRING: promotion proposals and automatic demotion (W2, D1)
+**Done (2026-12-01).**
+
+The rule lives in the policy module (`classifyHarm`, `worseHarm`, `h3Possible`, `h2AttendedHours`). `eval_harness/harm_class.go` only reads facts. Deviations:
+
+- **No schema change.** The coordinator records the class in the task's finalisation ledger (`harm_class` entry), not a new task column. The ledger is already the task's one record, and both stores carry it as JSON.
+- **The column is in `shadow_report.go`, not `shadow_weekly.go`.** The weekly post renders the report's Markdown.
+- **Two units, not one.** The KPI is reported as dollars plus attended hours: D4 prices H2 in hours, and no dollar rate for an hour was ruled.
+- **H0 adds no extra weight.** Its harm is its run cost, which the run-cost term already counts.
+
+Observable today:
+
+- Eval rows: pass or not (`none`/`H0`).
+- Tasks: outcome, and credit-cap overrun (`H1`).
+- H2 and H3 happen after the run. M7 records them with `RecordHarm`, which only ever raises the class.
+
+### M7_LADDER_WIRING: promotion proposals and automatic demotion (W2, D1) ✅
 
 **Goal:** The ladder actually moves. The policy files promotion proposals as cards on the `user` approvals surface; demotion happens automatically.
 **Estimated:** 200 + 110 tests = **310 LOC**. Duration: 1.5 days. **Depends:** M1, M2, M6.
@@ -247,10 +262,39 @@ Changelog:
 - The row change is persisted and written to the intent log ("who, under which rule").
 
 **Acceptance Criteria:**
-- [ ] Evidence at N files exactly one proposal, and the row does not move until it is approved. An H2 demotes one tier with no human. A rejected proposal is not re-filed on the same evidence — **TST-CHD-06** (Go/coordinator half)
-- [ ] `make test-changed` and `make lint` pass
+- [x] Evidence at N files exactly one proposal, and the row does not move until it is approved. An H2 demotes one tier with no human. A rejected proposal is not re-filed on the same evidence — **TST-CHD-06** (Go/coordinator half): `TestLadderProposesOnceMovesOnlyOnApprovalAndDemotesOnH2`, end to end on the store and registry in `TestLadderProposalCardApprovalAndHarmThroughTheRegistry`
+- [x] `make test-changed` and `make lint` pass
 
-### M8_CLEAN_END: a capped run ends escalated, not failed (W6)
+**Done (2026-12-01).**
+
+Files:
+
+- `intent_ladder.go`: the row record.
+- `intent_ladder_store.go` and `storage/firestore/coordinator_ladder.go`: the store, one JSON document per row in both backends.
+- `intent_ladder_apply.go`: the registry swap, `RecordLadderEvent`, the proposal card.
+- `intent_ladder_daemon.go`: the evidence sources and the tick.
+- `cmd/ailang/coordinator_ladder.go`: `coordinator ladder list|approve|reject|harm`.
+
+Deviations and decisions:
+
+- **The proposal card is a `user` inbox request, not an approval-request record.** The approval path requires a task in `pending_approval` and merges worktrees, so a promotion there would have needed a branch through the merge path.
+- **A rejection spends its evidence.** "Not re-proposed until new evidence arrives" means a fresh window of N. Every tier change also starts a fresh window.
+- **The row's log is the intent log for row changes.** Each entry records who, under which rule.
+- **v1 ladders the agent-wide rows only.** `pkg.bump.*` rows are chosen per message and are not laddered yet.
+
+Evidence wired today:
+
+- an answered approval card counts for the `approval_card` row at `propose`;
+- graded shadow comparisons count for rows at `shadow` (no config row is at `shadow` today);
+- the job's intent results feed the `outcome_unknown` streak;
+- `ladder harm` records an H2/H3 by hand.
+
+Not wired:
+
+- **The quota PAUSE.** It lives in the rig's mission loop, not the coordinator. The pause and resume events exist and are tested.
+- **Detecting reverts or a red `dev` automatically.** Reported by hand for now.
+
+### M8_CLEAN_END: a capped run ends escalated, not failed (W6) ✅
 
 **Goal:** `finish_reason=length`, `step_exhausted`, `cost_killed` and token cap all end a task `escalated` with reason `cap_reached`. A claude run gets a resumed final turn that writes handoff notes.
 **Estimated:** 170 + 100 tests = **270 LOC**. Duration: 1 day. **Depends:** M1.
@@ -261,11 +305,31 @@ Changelog:
 - codex, pi, opencode, motoko: `escalated/cap_reached` with no notes. Record in the milestone notes which of them could resume; that is the V26 spike, done as reading only.
 
 **Acceptance Criteria:**
-- [ ] Simulated capped claude and pi runs both end `escalated/cap_reached`; the claude run carries notes from the resumed turn and the pi run carries none — **TST-CHD-09**
-- [ ] No capped run ends `failed`
-- [ ] `make test-changed` and `make lint` pass
+- [x] Simulated capped claude and pi runs both end `escalated/cap_reached`; the claude run carries notes from the resumed turn and the pi run carries none — **TST-CHD-09**. Job half: `TestCappedRunsEscalateAndOnlyClaudeWritesNotes`. Coordinator half: `TestCappedCompletionEndsEscalatedNotFailed`.
+- [x] No capped run ends `failed`: covered on the cloud path, the local daemon path (`TestLocalExecuteTaskEscalatesACappedRun`) and the published status (`TestJobCompletionStatus`).
+- [x] `make test-changed` and `make lint` pass
 
-### M9_SHIFT_FACTS_HEADER: versioned shift-facts header (W6, D5)
+**Done (2026-12-01).**
+
+Decisions:
+
+- **`escalated` is a real task status, not `blocked`.** The PR reconcile closes a blocked task's PR ("never started"), and a capped run's branch holds real work.
+- **The status tables say how every consumer treats it:** PR leave, dedup suppress, completion arrival allowed, observatory not-success.
+- **On the wire, the job sends Status `failed` plus `cap_signal`/`handoff_notes`.** An older coordinator therefore records what it always did, instead of dropping an unknown status. That is the M-TASK-STATUS-TRUTH S2 hazard.
+- **A capped run's work is now committed and pushed, with no PR.** Before this, it was lost when the executor returned an error. With no error string, it was published `completed` and opened as a PR.
+- **No notes turn after a cost cap on the credit lane:** that lane's cost cap is a hard money ceiling.
+
+V26 spike (read only):
+
+- **claude:** resumes (`--resume`) and advertises `CapSessionResume`.
+- **opencode:** already passes `--session <id>` on a resumed task, but does not advertise the capability, and its session store is not kept past the job.
+- **pi:** writes sessions under a per-task `--session-dir` with an id, so a resume is plausible. Nothing resumes today.
+- **codex, motoko:** no resume path.
+- **managed_agents:** advertises resume, but is not a lane harness.
+
+Only claude is enabled (`handoffNotesHarnesses`).
+
+### M9_SHIFT_FACTS_HEADER: versioned shift-facts header (W6, D5) ✅
 
 **Goal:** Every dispatched prompt starts with a header generated from the intent row. The header covers intent, tier, what is graded and by whom, shadow status and caps. Its version is banked on the run.
 **Estimated:** 150 + 90 tests = **240 LOC**. Duration: 1 day. **Depends:** M2.
@@ -277,39 +341,97 @@ Changelog:
 - Bank `header_version` on the task and on the `ShadowComparison`.
 
 **Acceptance Criteria:**
-- [ ] Golden headers for primary and shadow differ only in the "will not land" line
-- [ ] `header_version` is banked on each run and comparison
-- [ ] `make test-changed` and `make lint` pass
+- [x] Golden headers for primary and shadow differ only in the "will not land" line (`TestShiftFactsGoldenPrimaryAndShadowDifferOnlyInWillNotLand`, `testdata/shift_facts_{primary,shadow}.golden.txt`)
+- [x] `header_version` is banked on each run and comparison: completion (`TestHeaderVersionIsBankedOnTheRun`), task ledger and both comparison sides (`TestFinalizeShadowComparisonBothSides`)
+- [x] `make test-changed` and `make lint` pass
+
+**Done (2026-12-01).**
+
+The header is built at dispatch from the trusted registry (`HeaderFor(agent, shadow, caps)`). It is recomputed for the shadow in `shadowDispatchParams`, sent as `AILANG_SHIFT_FACTS{,_VERSION}`, and delivered by the job.
+
+The system-role decision:
+
+- The claude executor delivered `SystemPrompt` as `--system-prompt-file`, which REPLACES Claude Code's default system prompt.
+- Cloud claude tasks had no `SystemPrompt`, so using it would have stripped the harness's tool instructions.
+- A new `Task.AppendSystemPrompt` and `CapAppendSystemPrompt` deliver it as `--append-system-prompt-file` instead.
+- Executors without the capability get the header ahead of the directive, as they already do with system text.
+
+The version is banked from what the job reports, not from what was dispatched, so an older job that ignored the header banks none.
+
+Gaps:
+
+- The local daemon path builds its own system prompt and gets no header.
+- The primary-dispatch call site in `dispatchTasksCloud` has no test, because reaching `Dispatch` needs the Pub/Sub harness. The shadow and env seams are tested.
+- TST-CHD-10, the before/after on the shadow stream, stays post-sprint and attended.
 
 **Not in this milestone:** TST-CHD-10, the `eval-paired` A/B. It spends money on real evals, so it runs attended after the sprint (see Post-sprint).
 
-### M10_BOUNDED_AWAITS: every wait has a deadline (W6)
+### M10_BOUNDED_AWAITS: every wait has a deadline (W6) ✅
 
 **Goal:** A write intent that waits (`await: ci_green`) carries `await_until`: default 2h for CI, at most 24h. The GitHub watcher resumes it when the condition holds; at the deadline the backstop sweep resolves it `await_deadline_exceeded`.
 **Estimated:** 150 + 90 tests = **240 LOC**. Duration: 1 day. **Depends:** M3, M4.
 
 **Acceptance Criteria:**
-- [ ] An intent with `await_until` in the past and the condition unmet resolves `await_deadline_exceeded`, routes to System and dispatches no follow-up. An intent with no `await_until` is refused at intake — **TST-CHD-12**
-- [ ] `make test-changed` and `make lint` pass
+- [x] An intent with `await_until` in the past and the condition unmet resolves `await_deadline_exceeded`, routes to System and dispatches no follow-up. An intent with no `await_until` is refused at intake — **TST-CHD-12**: `TestAwaitPastDeadlineResolvesExceededWithNoFollowUp`, `TestWaitWithoutDeadlineIsRefusedAtIntake`
+- [x] `make test-changed` and `make lint` pass
 
-### M11_HISTOGRAM: the weekly top 10 reason codes (W7)
+**Done (2026-12-01).**
+
+The rules are in the policy module: `awaitDefaultMinutes` (ci_green 120), `awaitMaxMinutes` (1440), `awaitIntake`, `awaitSettle`.
+
+Deviations:
+
+- **The landed-card sweep settles the waits, not the GitHub watcher.** The watcher polls issue labels; the sweep already reads each pending card's PR state. No new store: the wait lives on the intent's ledger record, as the design says.
+- **Resuming does not dispatch a new follow-up task.** For today's only wait (an armed auto-merge), the follow-up is the existing merged-PR → card → handoff flow, which runs unchanged once the wait is met.
+- **There is no exception-queue store yet.** An exceeded wait is recorded on the ledger with its reason code and logged as `EXCEPTION queue=system`; M11's histogram reads the codes.
+
+Gaps:
+
+- The sweep covers tasks in `pending_approval`.
+- The job's auto-merge call site is untested (it needs a GitHub call). The shared `WithCIAwait` and the `prs` path are tested.
+
+### M11_HISTOGRAM: the weekly top 10 reason codes (W7) ✅
 
 **Goal:** The weekly post lists the top 10 reason codes across the exception queue, declines and `error_category`. Each has its owner lane (PROGRAM.md §4) and harm-weighted cost. A code that stays in the top 10 for three weeks with no linked doc or issue is flagged.
 **Estimated:** 120 + 80 tests = **200 LOC**. Duration: 0.5 days. **Depends:** M1, M6.
 
 **Acceptance Criteria:**
-- [ ] A fixtured week builds the top 10 with owner lanes, and a code stuck for 3 weeks is flagged — **TST-CHD-11**
-- [ ] `make test-changed` and `make lint` pass
+- [x] A fixtured week builds the top 10 with owner lanes, and a code stuck for 3 weeks is flagged — **TST-CHD-11**: `TestReasonHistogramTopTenLanesAndStuck`, golden `testdata/weekly_histogram.golden.md`
+- [x] `make test-changed` and `make lint` pass
 
-### M12_MESSAGE_INTENTS_DOCS: message intents and documentation (W1 Phase 4)
+**Done (2026-12-01).**
+
+`reason_histogram.go` builds the histogram from tasks and their ledgers. `ownerLane` and `trackedBy` live in the policy module.
+
+Deviations:
+
+- **Most coordinator codes are fleet machinery, which §4 does not cover.** They say `fleet` instead of being forced into a lane. Only `cap_reached` maps to a §4 lane (motoko extension).
+- **"error_category" here is the coordinator's failure class** (`error:transport|model`). Eval rows' `error_category` lives with the eval results, out of the coordinator's reach.
+- **There are no declines yet.** No agent emits `DECLINED:`, and nothing would count one.
+- **The Monday post now also goes out when nothing is shadowed but the week had codes.**
+
+### M12_MESSAGE_INTENTS_DOCS: message intents and documentation (W1 Phase 4) ✅
 
 **Goal:** `SendMessage` and `PostComment` go through the write-intent path, so all eight kinds are routed. The coordinator guide documents intent rows, tiers and reason codes.
 **Estimated:** 150 + 80 tests + ~150 lines of docs = **380**. Duration: 1 day. **Depends:** M3.
 
 **Acceptance Criteria:**
-- [ ] All eight kinds pass intake, eligibility, idempotency and approval, and replaying any of them executes nothing twice — **TST-CHD-01** extended over all kinds
-- [ ] The `docs/docs/guides/coordinator.md` section on intent rows, tiers and reason codes exists, with its examples tagged or passing `make check-doc-samples`
-- [ ] The changelog fragment covers all milestones; `make check-changelog` passes
+- [x] All eight kinds pass intake, eligibility, idempotency and approval, and replaying any of them executes nothing twice — **TST-CHD-01** extended over all kinds: `TestEveryKindPassesTheGateOnceAndReplaysWithoutExecuting`
+- [x] The `docs/docs/guides/coordinator.md` section on intent rows, tiers and reason codes exists, with its examples tagged or passing `make check-doc-samples` (YAML only; the gate passes)
+- [x] The changelog fragment covers all milestones; `make check-changelog` passes
+
+**Done (2026-12-02).**
+
+- **`send_message`:** the coordinator's "approval needed" notice is a `send_message` intent, keyed by its message id.
+- **`post_comment`:** every TaskChain issue comment is a `post_comment` intent on the task's ledger (`TaskChain.postComment`).
+- **Eligibility** is the policy module's new `eligibleMessage`. The ledger gate gained the eligibility step `GateJobIntent` already had, read after approval and just before the effect.
+- **Tests:** 14 of 14 mutants caught.
+
+Deviations:
+
+- **Both kinds run at a fixed `NoticeTier = act`, not the agent's row.** A notice to a person is itself the proposal (as `OpenPRTier`). With no row declared, an agent's row would be `propose`, which would hold every notice and comment for approval.
+- **An agent's own in-run sends are not routed** (`ailang messages send`, `gh issue comment` from inside the job). The job has no hook between the agent's tool call and the effect. Routing them means the wrapper owning the outbound channel, as D3 did for pushes. This is the one remaining gap in "all eight kinds routed": every kind goes through the gate, but not every sender does yet.
+- **`ApprovalNoticeInbox` never returns an empty inbox.** Its fallback is `approvals`, so the old `inbox == ""` early return was dead code. The eligibility read (`InboxKnown`) is the check that keeps holding if that resolver changes.
 
 ## Success Metrics
 
@@ -321,13 +443,29 @@ Changelog:
 
 ## Post-sprint (attended; not executor work)
 
-1. **Read-only token:**
-   - create a Contents-read-only token (fine-grained PAT or GitHub App) for the six private-repo token agents;
-   - store it in Secret Manager;
-   - map it to `AILANG_CHILD_GIT_READ_TOKEN`;
-   - set `AILANG_CHILD_GIT_CREDENTIALS=read` on those six agents in `ailang-multivac`;
-   - do all this **before** the release that ships M5's default flip (design doc Risks).
-2. **Dev-plane smoke for TST-CHD-03:** a dev task whose child tries `git push`, and GitHub refuses it.
+1. **Read-only credential (GitHub App route, decided 2026-12-02):**
+   - Mark chose the org's existing read-only GitHub App (App ID 5553522), not a fine-grained PAT. The read/write platform app (5678273) is never used here, because the job holds the key.
+   - Code landed: `read` mode mints a per-task token from that app (`AILANG_CHILD_GIT_APP_ID` plus `AILANG_CHILD_GIT_APP_KEY`). Each token covers one repository, is contents:read only, and expires within 1h. A failed mint refuses the dispatch `ineligible_child_credential`.
+   - Done 2026-12-02:
+     - The existing 1Password key (`GITHUB_APP_PRIVATE_KEY`, stored on one line; the parser accepts that) is in `ailang-child-git-app-key` (prod) and `ailang-dev-child-git-app-key` (dev).
+     - The app is installed on all repos.
+     - Live check against GitHub: a token minted for `daneel` reads it; the same token gets "Repository not found" on `sunholo-platform`; ref creation returns 403; `git push` is refused. This is the credential-level GitHub half of TST-CHD-03.
+     - Multivac `terraform/child_git.tf` (multivac commit 22971ef) mounts the app key and ID on all 12 executor jobs. Dev is set to `read`; prod is pinned to `repo`.
+   - Remaining:
+     - Watch the first dev dispatch in `read` mode (the job log prints `child read token minted by app 5553522 for <repo>`).
+     - After the release carrying M5 and the minter is promoted to prod, change prod's `child_git_credentials` to `"read"`. Do not do this earlier: v0.64.1 accepts only `repo` or `none`, so `read` there fails every dispatch.
+   - The mode is job-wide, not per agent: `read` on a job covers every agent it runs. That is harmless for public repos, since the app reads them too, or the app can be installed on all repos.
+   - Do all of this **before** the release that ships M5's default flip (design doc Risks).
+   - Known limit: tokens expire after 1h. A child that fetches more than an hour into a 2h run gets a 401.
+2. **Dev-plane smoke for TST-CHD-03:** ✅ passed 2026-12-02.
+   - The task ran as dev execution `ailang-dev-agent-executor-pi-pg589`: task-301771ed on `site-sunholo`, private repo `sunholo-data.github.io`.
+   - The job minted a token with app 5553522, scoped to that repo with contents:read only.
+   - The child's environment withheld `GITHUB_TOKEN` and `AILANG_CHILD_GIT_APP_KEY`.
+   - The child's `git fetch` succeeded.
+   - The child's own `git push` was refused: "Write access to repository not granted" (403).
+   - The wrapper pushed the branch, verified it on origin, and opened PR #152. The PR was then closed unmerged and its branch deleted.
+   - Total cost $0.0053.
+   - Seen in passing: every policy load prints a `MOD010 (temp-path)` warning, because the module is materialised under a temp dir. It is harmless noise in job logs.
 3. **TST-CHD-10:** an `eval-paired` A/B of the header on one intent, on a quoted budget.
 4. **Flag deletion:** the release after next deletes the six derived flags (design doc W2).
 

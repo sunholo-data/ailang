@@ -8,6 +8,7 @@ import (
 	"log"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -93,6 +94,10 @@ func TestDispatchShadowEligible(t *testing.T) {
 	}
 	if got.AuthMode != "" {
 		t.Errorf("shadow kept the primary's auth mode %q, want the shadow agent's own", got.AuthMode)
+	}
+	// D5: the shadow carries its own header, the one that says it will not land.
+	if got.ShiftFactsVersion != ShiftFactsVersion || !strings.Contains(got.ShiftFacts, "will not land") {
+		t.Errorf("shadow header %q (%s)", got.ShiftFacts, got.ShiftFactsVersion)
 	}
 	if got.Directive != pp.Directive || got.ToolPolicy != pp.ToolPolicy || got.PolicyTOML != pp.PolicyTOML {
 		t.Errorf("shadow must run the same directive under the same policy: %+v", got)

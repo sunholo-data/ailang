@@ -98,16 +98,17 @@ func runCommand() {
 	debugTypesNodeFlag := fs.Uint64("node", 0, "Filter --debug-types output to specific node ID")
 
 	// Net capability flags
+	// The destination flags (allowlists, timeout, body cap) are shared with
+	// serve-api through registerNetDestFlags so the two cannot drift.
+	netDest := registerNetDestFlags(fs)
+	netAllowDomainsFlag, netTimeoutFlag, netMaxBytesFlag := netDest.netAllowDomains, netDest.netTimeout, netDest.netMaxBytes
+	streamAllowDomainsFlag := netDest.streamAllowDomains
 	netAllowHTTPFlag := fs.Bool("net-allow-http", false, "Allow http:// URLs for Net effect (default: https only)")
-	netAllowDomainsFlag := fs.String("net-allow-domains", "", "Domain allowlist for Net requests (comma-separated)")
 	netAllowLocalhostFlag := fs.Bool("net-allow-localhost", false, "Allow localhost Net requests")
 	netAllowMetadataFlag := fs.Bool("net-allow-metadata", false, "Allow cloud metadata server (169.254.169.254) for GCP/AWS/Azure")
-	netTimeoutFlag := fs.String("net-timeout", "", "Per-request timeout for Net effect HTTP calls (e.g. 300s, 5m; default 30s)")
-	netMaxBytesFlag := fs.String("net-max-bytes", "", "Cap on each Net HTTP response body (e.g. 50MB); unset = AILANG_NET_MAX_BYTES, else 5MB. Buffered in memory; over the cap is BodyTooLarge. Needs --caps Net")
 
 	// Stream capability flags (M-STREAM-BIDI)
 	streamAllowHTTPFlag := fs.Bool("stream-allow-http", false, "Allow insecure ws:// connections (default: wss:// only)")
-	streamAllowDomainsFlag := fs.String("stream-allow-domains", "", "Domain allowlist for Stream connections (comma-separated)")
 	streamAllowLocalhostFlag := fs.Bool("stream-allow-localhost", false, "Allow localhost WebSocket connections")
 	streamMaxMessageFlag := fs.String("stream-max-message", "", "Cap on one Stream (WebSocket) message, both directions (e.g. 256KB, 4MB; default 1MB)")
 

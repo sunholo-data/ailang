@@ -50,7 +50,7 @@ func serveAPICommand(args []string) error {
 	logLevelFlag := fs.String("log-level", "", "Minimum log level for Debug output (debug, info, warn, error, none)")
 	processTimeoutFlag := fs.String("process-timeout", "", "Process exec timeout (e.g. 90s); default 30s. Needs --caps Process")
 	processAllowlistFlag := fs.String("process-allowlist", "", "Commands Process may exec (comma-separated, cmd or cmd:sub); default any on PATH. Needs --caps Process")
-	netMaxBytesFlag := fs.String("net-max-bytes", "", "Cap on each Net HTTP response body (e.g. 50MB); unset = AILANG_NET_MAX_BYTES, else 5MB. Buffered in memory. Needs --caps Net")
+	netDest := registerNetDestFlags(fs) // --net-allow-domains, --net-timeout, --net-max-bytes, --stream-allow-domains: shared with run
 	ws := registerServeAPIWSFlags(fs)
 
 	if err := fs.Parse(args); err != nil {
@@ -148,20 +148,10 @@ func serveAPICommand(args []string) error {
 
 		initServeAPIStores(effCtx)
 
-		// Initialize Stream context if Stream capability is granted
-		if effCtx.HasCap("Stream") {
-			effCtx.Stream = effects.NewStreamContext()
-			effCtx.Stream.AllowHTTP = true      // serve-api typically proxies to known APIs
-			effCtx.Stream.AllowLocalhost = true // local development
-			log.Println("Stream capability enabled (SSE/WebSocket client)")
-		}
+	}
 
-		// Allow http:// for Net effect (serve-api needs metadata server, internal APIs)
-		if effCtx.HasCap("Net") {
-			effCtx.Net.AllowHTTP = true
-			effCtx.Net.AllowLocalhost = true
-			effCtx.Net.AllowMetadata = true // Cloud Run needs GCP metadata server (169.254.169.254)
-		}
+	if err := setupServeAPINetStream(effCtx, netDest); err != nil {
+		return err
 	}
 
 	// --process-* mirror `ailang run`: without them serve-api's Process cap
@@ -170,13 +160,6 @@ func serveAPICommand(args []string) error {
 		return fmt.Errorf("--process-timeout and --process-allowlist need --caps Process")
 	}
 	if err := runner.SetupProcessHandler(effCtx, *processTimeoutFlag, *processAllowlistFlag, 0); err != nil {
-		return err
-	}
-
-	// --net-max-bytes / AILANG_NET_MAX_BYTES: the Net body cap was a fixed
-	// 5 MB, so a service fetching user files by signed URL could not serve
-	// one larger than that whatever its upload limit (docparse, 2026-11).
-	if err := runner.SetupNetLimit(effCtx, *netMaxBytesFlag); err != nil {
 		return err
 	}
 
@@ -307,6 +290,11 @@ func printServeAPIHelp() {
 	fmt.Println("                       Default: name ailang-api, version = this binary")
 	fmt.Println("  --net-max-bytes N    Cap on each Net response body, e.g. 50MB (default 5MB, or AILANG_NET_MAX_BYTES;")
 	fmt.Println("                       needs --caps Net). Bodies are buffered whole: budget >= 2x N per in-flight fetch")
+	fmt.Println("  --net-allow-domains L  Hosts Net may reach: host or host:PORT, *.example.com, comma-separated")
+	fmt.Println("                       (default: any public host). It also governs localhost and the metadata")
+	fmt.Println("                       server: list them (e.g. metadata.google.internal) to keep reaching them")
+	fmt.Println("  --net-timeout D      Per-request Net timeout, e.g. 300s or 5m (default 30s)")
+	fmt.Println("  --stream-allow-domains L  Hosts Stream may connect to, same syntax (default: any public host)")
 	printServeAPIWSHelp()
 	fmt.Println("  --help               Show this help message")
 	fmt.Println()
@@ -373,6 +361,29 @@ func printServeAPIHelp() {
 	fmt.Println("  GET  /.well-known/agent.json      A2A Agent Card (with --a2a)")
 	fmt.Println("  POST /a2a/                        A2A JSON-RPC task endpoint (with --a2a)")
 	fmt.Println("  POST /mcp/                        MCP streamable HTTP (with --mcp-http)")
+}
+
+// setupServeAPINetStream configures Net and Stream through the SAME setup as
+// `ailang run` (runner.SetupNet / runner.SetupStreamHandler). serve-api
+// differs only in its defaults: http://, loopback and (Net) the metadata
+// server are on, for internal APIs, local development and Cloud Run's
+// metadata server (169.254.169.254). --net-allow-domains /
+// --stream-allow-domains narrow every destination, those included.
+func setupServeAPINetStream(effCtx *effects.EffContext, netDest *netDestFlags) error {
+	if err := runner.SetupNet(effCtx, netDest.netOptions(true, true, true)); err != nil {
+		return err
+	}
+	if err := runner.SetupStreamHandler(effCtx, runner.StreamOptions{
+		AllowHTTP:      true,
+		AllowLocalhost: true,
+		AllowDomains:   *netDest.streamAllowDomains,
+	}); err != nil {
+		return err
+	}
+	if effCtx.Stream != nil {
+		log.Println("Stream capability enabled (SSE/WebSocket client)")
+	}
+	return nil
 }
 
 // initServeAPIStores initialises the SharedMem and SharedIndex effect contexts

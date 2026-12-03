@@ -9,8 +9,10 @@ P7=${P7:-$FT/pilot7}
 PY=${PY:-$FT/.venv/bin/python}
 BASE=${BASE:-$HOME/models/gemma-4-12B-it-4bit}
 EVALROOT=${EVALROOT:-$FT/evalroot}
-BIN=${BIN:-$HOME/models/finetune/bin/ailang-ft4}
+BIN=${BIN:-$HOME/models/finetune/bin/ailang-ft5}
 
+G1_RUN=${G1_RUN:-g1}
+G2_RUN=${G2_RUN:-g2}
 LR=${LR:-3.0e-5}
 FT_GRAD_CLIP=${FT_GRAD_CLIP:-1.0}
 SAVE_EVERY=${SAVE_EVERY:-200}
@@ -20,9 +22,9 @@ RANK=${RANK:-32}
 TEST_ARMS=${TEST_ARMS:-ft-compact-v1}
 TEST_MAX_OUTPUT_TOKENS=${TEST_MAX_OUTPUT_TOKENS:-12000}
 
-MIX_G1=${MIX_G1:-$FT/mix-pilot7-g1}
-MIX_G2=${MIX_G2:-$FT/mix-pilot7-g2}
-G1_SS_DIR=${G1_SS_DIR:-$REPO/eval_results/finetune-pilot5/singleshot/ollama-gemma4-12b-p5g1/ft-compact-v1-max12000}
+MIX_G1=${MIX_G1:-$FT/mix-pilot7-$G1_RUN}
+MIX_G2=${MIX_G2:-$FT/mix-pilot7-$G2_RUN}
+G1_SS_DIR=${G1_SS_DIR:-$REPO/eval_results/finetune-pilot5/singleshot/ollama-gemma4-12b-p5$G1_RUN/ft-compact-v1-max12000}
 BASE_SS_DIR=${BASE_SS_DIR:-$REPO/eval_results/finetune-pilot5/singleshot/ollama-gemma4-12b/ft-compact-v1-max12000}
 GATE6_CMD=${GATE6_CMD:-"python3 -I tools/finetune/gate6.py"}
 DRY_RUN=${DRY_RUN:-0}
@@ -73,9 +75,9 @@ stage_mix_g1(){
     --prompts "$EVALROOT/prompts" --out "$MIX_G1" --tokenizer "$BASE" >> "$LOG" 2>&1 || die "mix_g1 failed"
 }
 
-stage_train_g1(){ run_p5 g1 "$MIX_G1" "$EPOCHS_G1" train || die "train_g1 failed"; }
-stage_serve_g1(){ run_p5 g1 "$MIX_G1" "$EPOCHS_G1" serve || die "serve_g1 failed"; }
-stage_test_g1(){ run_p5 g1 "$MIX_G1" "$EPOCHS_G1" test || die "test_g1 failed"; }
+stage_train_g1(){ run_p5 "$G1_RUN" "$MIX_G1" "$EPOCHS_G1" train || die "train_g1 failed"; }
+stage_serve_g1(){ run_p5 "$G1_RUN" "$MIX_G1" "$EPOCHS_G1" serve || die "serve_g1 failed"; }
+stage_test_g1(){ run_p5 "$G1_RUN" "$MIX_G1" "$EPOCHS_G1" test || die "test_g1 failed"; }
 
 stage_gate_g1(){
   local rc=0
@@ -87,7 +89,7 @@ stage_gate_g1(){
   elif [ "$rc" -eq 2 ] && [ ! -f "$P7/state/gate_g1_rerun.done" ]; then
     log "gate6 RERUN band (+5..+7); running single documented re-run"
     date -u +%FT%TZ > "$P7/state/gate_g1_rerun.done"
-    rm -f "$FT/pilot5/g1/state/test.done"
+    rm -f "$FT/pilot5/$G1_RUN/state/test.done"
     [ "$DRY_RUN" != "1" ] && rm -rf "$G1_SS_DIR"
     stage_test_g1
     rc=0
@@ -111,12 +113,12 @@ stage_mix_g2(){
     --episodes "$FT/mix-pilot6-f3-compact/episodes.jsonl" >> "$LOG" 2>&1 || die "mix_g2 failed"
 }
 
-stage_train_g2(){ run_p5 g2 "$MIX_G2" "$EPOCHS_G2" train || die "train_g2 failed"; }
-stage_serve_g2(){ run_p5 g2 "$MIX_G2" "$EPOCHS_G2" serve || die "serve_g2 failed"; }
-stage_test_g2(){ run_p5 g2 "$MIX_G2" "$EPOCHS_G2" test || die "test_g2 failed"; }
+stage_train_g2(){ run_p5 "$G2_RUN" "$MIX_G2" "$EPOCHS_G2" train || die "train_g2 failed"; }
+stage_serve_g2(){ run_p5 "$G2_RUN" "$MIX_G2" "$EPOCHS_G2" serve || die "serve_g2 failed"; }
+stage_test_g2(){ run_p5 "$G2_RUN" "$MIX_G2" "$EPOCHS_G2" test || die "test_g2 failed"; }
 stage_agent_g2(){
-  run_p5 g2 "$MIX_G2" "$EPOCHS_G2" agent \
-    HELD_SET=core AGENT_PV=ft-compact-v1 AGENT_TRIALS=2 AGENT_TAG=ft4-compact || die "agent_g2 failed"
+  run_p5 "$G2_RUN" "$MIX_G2" "$EPOCHS_G2" agent \
+    HELD_SET=core AGENT_PV=ft-compact-v1 AGENT_TRIALS=2 AGENT_TAG=ft5-compact || die "agent_g2 failed"
 }
 
 ALL_STAGES=(distill mix_g1 train_g1 serve_g1 test_g1 gate_g1 mix_g2 train_g2 serve_g2 test_g2 agent_g2)

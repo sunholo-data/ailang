@@ -172,6 +172,31 @@ func (p *Policy) EligiblePR(f PRFacts) (eligible bool, reason string, err error)
 	return ok, reason, nil
 }
 
+// MessageFacts are the live facts about a send_message or post_comment intent.
+// TargetKnown: the inbox is served or declared (send_message), or the repo and
+// issue are named (post_comment). ReadOK=false means the check itself failed.
+type MessageFacts struct {
+	Kind        string
+	ReadOK      bool
+	TargetKnown bool
+}
+
+// EligibleMessage decides whether a message or comment intent may execute.
+func (p *Policy) EligibleMessage(f MessageFacts) (eligible bool, reason string, err error) {
+	m, err := p.callRecord("eligibleMessage", map[string]interface{}{
+		"kind": f.Kind, "readOk": f.ReadOK, "targetKnown": f.TargetKnown,
+	})
+	if err != nil {
+		return false, "", err
+	}
+	ok, ok1 := m["eligible"].(bool)
+	reason, ok2 := m["reason"].(string)
+	if !ok1 || !ok2 {
+		return false, "", fmt.Errorf("policy: malformed eligibility %v", m)
+	}
+	return ok, reason, nil
+}
+
 // Route returns the queue a reason code goes to. An unknown code is an error,
 // never a default queue: a code outside the closed set is a bug in the caller.
 func (p *Policy) Route(code string) (string, error) {

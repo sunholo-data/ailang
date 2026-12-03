@@ -2,8 +2,12 @@
 # test_eval_park_set.sh — fixture test for tools/eval-park-set.sh (rotation parking).
 # Run: bash tools/launchd/test_eval_park_set.sh
 set -uo pipefail
-REPO="$(cd "$(dirname "$0")/../.." && pwd)"
-T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+suite_dir=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$suite_dir/lib/test-tmp.sh" || exit 1
+REPO="$(cd "$suite_dir/../.." && pwd)"
+T=$(mc_test_mktemp_d eval-park-set) || exit 1
+trap 'rm -rf "$T"' EXIT
 fail=0
 row() { # row VERSION BENCH MODEL OK CATEGORY [VALID]
   mkdir -p "$T/roll/$1/agent"

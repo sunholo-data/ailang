@@ -64,6 +64,13 @@ func tryLoadPackageResolver(dir string) (loader.PackageResolver, error) {
 		return nil, fmt.Errorf("cannot load package lock file %s: %w", filepath.Join(manifestDir, pkg.LockFileName), err)
 	}
 
+	// A locked registry version this machine has never fetched (fresh
+	// machine, CI, a sandbox) is fetched exactly as locked and verified
+	// against its content_hash; anything else fails here, named.
+	if err := lf.FetchMissingRegistryPackages(); err != nil {
+		return nil, err
+	}
+
 	// Validate content hashes — detect stale lock files
 	if err := lf.ValidateContentHashesFrom(manifestDir); err != nil {
 		var registryErr *pkg.RegistryContentError

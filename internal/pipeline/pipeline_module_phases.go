@@ -405,6 +405,9 @@ func (st *modulePipelineState) compileFreshModule(mod *loader.LoadedModule, modI
 	// by defining module, so a local `Row` and an imported `Row` never share an
 	// entry and an imported alias body can no longer be captured.
 	scope := buildTypeScope(mod.File, modID, imports, st.modLinker, reach)
+	// The IFC gate and the export summaries read imported types' declared
+	// labels through the same scope.
+	imports.IFC.Types = ifcImportedTypes(scope, st.modLinker, reach, modID, imports)
 
 	elaborator := elaborate.NewElaboratorWithPath(modID)
 	elaborator.SetTypeScope(scope)

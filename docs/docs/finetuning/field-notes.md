@@ -2,8 +2,8 @@
 sidebar_position: 2
 title: Field notes (what fine-tuning is like day to day)
 description: Lessons from running AILANG fine-tunes, each drawn from something that actually happened - where the time goes, why the score lies, and the habits that kept the work honest.
-reviewed: 2026-11-28
-reviewBy: 2027-02-28
+reviewed: 2026-12-02
+reviewBy: 2027-03-02
 tier: internal
 ---
 
@@ -387,5 +387,134 @@ gradient touching `<|think|>` or `<|channel>thought`.
 example's control header to its target (`enable_thinking=False` prefill for code-only items,
 `enable_thinking=True` only when `<|channel>thought` is present), and assert that invariant in the
 dataset loader.
+
+## 28. Offload boundary logic from 12B weights to the language's own verifiers (`Z3` + inline tests)
+
+When we audited the `Arm 0d` Core agent baseline (`18 of 24` passes on untrained Gemma 4 12B + full
+prompt), **4 of the 6 failures** (`api_call_json`, `merge_sort`, `pipeline` ×2) were not syntax or
+type errors — they were **`logic_error`s** on programs that compiled and ran cleanly, missing an
+off-by-one boundary or a helper edge case. Across every earlier fine-tuning dataset (`Pilots 1–6`),
+**0%** of agent episodes ever called `ailang ai-check` (Z3 SMT verification) or `ailang test`
+(inline unit and property tables).
+
+Testing `Z3 4.16.0` + `ailang ai-check` on `clampPos(x)` (`requires { x >= -100 } ensures { result > 0 }`
+with buggy body `if x < 0 then 1 else x`) showed the leverage immediately:
+
+- `ailang check`: **passed** (valid Hindley–Milner types and pure effect row).
+- `ailang test` random property check (`forall(x: int) => x >= -100 ==> clampPos(x) > 0`): **passed
+  100 random cases** (`x = 0` was never randomly sampled).
+- `ailang ai-check`: **failed in `42 ms`** with the exact symbolic counterexample `"$p_x": "0"`, and
+  verified the `if x <= 0 then 1 else x` edit in **`4.7 ms`**.
+
+A 12B model should not spend 8,000 thinking tokens trying to mentally simulate every integer boundary
+in Python or TypeScript style when the target language has a built-in theorem prover and inline
+per-function test tables (`tests [((a, b), expected)]`). Training the habit *write `requires`/`ensures`
+and helper `tests [...]` → run `ailang ai-check` & `ailang test` → patch the witness Z3 hands back*
+lets a small local model punch above its parameter class ([D-FT-26](./decisions.md), [Round 7](./round-7.md)).
+
+**The habit:** audit where your baseline fails *after* compilation succeeds, and train the model to
+call deterministic verifiers (`ai-check`, `test`, `iface`) rather than relying on token-level mental
+execution alone.
+
+## 29. Idle Metal memory during checkpointed QLoRA does not mean you can turn off `grad_checkpoint` at 12k context
+
+During `train_g1`, live Metal (`IOAccelerator`) telemetry on the 128 GiB Apple M4 Max reported:
+
+- **GPU Core Utilization:** `99%` (`Renderer 99%`).
+- **Allocated Metal memory:** **`18.8 GB`** (`15.6 GB` actively wired) out of a **`107.5 GiB`
+  (`115.4 GB`)** `max_recommended_working_set_size` — making **84% of GPU-addressable unified memory**
+  look idle.
+
+On paper, turning off `grad_checkpoint: false` in `pilot5.yaml` looked like a free ~25–30% step-time
+win by skipping forward activation recomputation across 48 layers. When we tested `grad_checkpoint:
+false` on the post-outage `ckpt2000` resume of `train_g1`, **forward-only validation ran at
+`~7.4 GB` RSS (`val = 0.434`), but the very first backward pass (`0 / 1,814`) crashed with
+`RuntimeError: [METAL] Command buffer execution failed: Insufficient Memory
+(00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)`**. Gemma 4 12B's `262,144`-token vocabulary
+plus `48` transformer layers storing full uncheckpointed attention and SwiGLU intermediates across up
+to `12,288` tokens (`max_seq_length: 12288`; `g2` reaches `p95 = 6,062`, `max = 12,271`) exceeds
+Metal's `107.5 GiB` (`115.4 GB`) working set and `80.6 GiB` buffer ceiling. Restoring
+`grad_checkpoint: true` keeps peak Metal allocation at **`~18.8 GB` with `0` OOM across 12k-token
+sequences** — and catching this on `train_g1` saved `g2` from an unattended overnight crash
+([Baseline](./baseline.md#training-capacity--gpu-efficiency-mac-studio-m4-max-128-gib),
+[D-FT-26](./decisions.md); `grad_checkpoint: false` remains viable only for shorter `<=4k` context
+windows).
+
+At the same time, profiling `mx.device_info()` answered what this single 128 GiB box can actually
+train: **4-bit QLoRA** scales cleanly through `27B–31B` (`~26–42 GB`) and `70B–72B` (`~65 GB`) up to
+a hard memory ceiling of **`~110B–123B` dense** (`~95–106 GiB`, compute-bound rather than RAM-bound);
+**unquantized BF16 LoRA** fits **`12B` comfortably at `~40 GB`** (ceiling `~32B–40B`); and **full
+BF16 fine-tuning** reaches `~5B` with `AdamW` or `~9B–12B` with `Adafactor`/`Lion` + checkpointing.
+
+**The habit:** never extrapolate uncheckpointed training memory from forward-only validation RSS or
+checkpointed steady-state Metal allocation; always measure **backward-pass** peak memory at your real
+`max_seq_length` before disabling activation checkpointing.
+
+## 30. Prefilling `<|channel>thought\n<channel|>` with `mask = 0` on 92% of rows creates a Thought-Channel Code Trap under `think = True`
+
+[Field note 27](#27-never-train-raw-output-under-an-active-thinking-control-token) showed why training
+unreasoned code under `enable_thinking=True` (`f1`) collapsed test-time thinking: putting empty
+`<|channel>thought\n<channel|>` (or raw `module ...` immediately after `<|turn>model\n`) in `mask = 1`
+under `<|think|>` taught the adapter `P(<channel|> | <|turn>model\n) ≈ 1.0`.
+
+Round 7 `g1` (`3,814` steps, best `val = 0.367` at step 2,900) tested the dual hypothesis: render the
+`92.4%` (`2,351 / 2,543`) unreasoned code-only rows with `enable_thinking=False` (`<|channel>thought\n<channel|>`
+pre-filled in `mask = 0`, `module ...<turn|>` in `mask = 1`, no `<|think|>`), and render only the `7.6%`
+(`192 / 2,543`) distilled reasoned rows with `enable_thinking=True`.
+
+When `g1` (`gemma4-12b-ailang-p5g1`) was served in Ollama for `test_g1`, `ailang-ft4` hit the 50-failure
+circuit breaker at **`0/50` passes**, even though `g1` generated concise **`544`-token median replies**
+(`109–2,263` tokens, only `2/50` hitting `12,000`). Inspecting the raw wire payload revealed why:
+
+- **`47 / 50` (`94.0%`)** of runs returned **`0` bytes in `resp.Response`** (`code_hash = e3b0c442`),
+  matching the **`92.4%`** share of `enable_thinking=False` training rows almost to the decimal (`3 / 50 = 6.0%`
+  populated `resp.Response`, matching the **`7.6%`** `enable_thinking=True` share).
+- On both `/api/generate` (default `think = True`) and `/api/chat` with tools (`think = True`), Ollama's
+  `RENDERER gemma4` prompts the model at `<|turn>model\n<|channel>thought\n`. Because `92.4%` of `g1`'s
+  rank-32 LoRA updates trained `module benchmark/solution ... <turn|>` at the start of the assistant
+  completion **with `<channel|>` never appearing in `mask = 1`**, the adapter wrote complete, concise
+  AILANG programs **directly inside `<|channel>thought\n`** and terminated at `<turn|>` without ever
+  emitting `<channel|>`:
+  `thinking = "<|channel>thought\nmodule benchmark/solution\n\nimport std/io ...\n  loop()"`,
+  `response = ""`, `tool_calls = None`.
+- Passing `"think": false` on the exact same `gemma4-12b-ailang-p5g1` checkpoint (pre-filling
+  `<|channel>thought\n<channel|>`, matching `g1`'s `92.4%` training boundary) across all **72 held-out
+  samples** (`ailang-ft5`) immediately scored **`15 / 72` passes (`+5` over `Arm 0e = 10/72`, `gate6.py`
+  RERUN band, `only_A = 9` vs `only_B = 4`)** and **`19 / 72` (`26.4%`) real non-empty compiles** (vs
+  `13 / 72` (`18.1%`) on `Arm 0e`, **`78.9%` pass-given-compile**) at **`314` median output tokens**
+  (`28×` fewer than `Arm 0e`'s `8,781`, with only `1 / 72` hitting `12,000` vs `22 / 72`).
+
+Together, `f1` and `g1` close the 2×2 table on mixing unreasoned rows into a hybrid `<|channel>thought`
+model:
+
+- Unreasoned rows with `enable_thinking=True` (`mask = 1` on empty `<|channel>thought\n<channel|>`):
+  **Empty-Thought Collapse** (`resp.Response` populated, agent thinking suppressed).
+- Dominant (`92%`) unreasoned rows with `enable_thinking=False` (`mask = 0` on `<|channel>thought\n<channel|>`,
+  no `<channel|>` in `mask = 1`), served under `think = True`: **Thought-Channel Code Trap** (code written
+  inside `thinking`, `resp.Response` empty).
+
+**The habit:** on a model served with `think = True` (required for agent tool loops), a rank-32 LoRA
+adapter does not compartmentalize `92%` unreasoned updates behind a single `mask = 0` `<channel|>` token.
+Either serve single-shot non-thinking tasks explicitly with `think = false` *and* keep `enable_thinking=True`
+trajectories dominant in the joint mix, or populate concise on-policy `<|channel>thought\n...\n<channel|>`
+plans on **100% of `weight = 1` turns** so `<channel|>` is trained on every batch.
+
+## 31. Empty `0`-byte `.ail` files exit `0` under `ailang run --relax-modules`, inflating `compile_ok` (`e3b0c442`)
+
+While investigating `test_g1`, `44` of the `50` failed runs initially displayed `compile_ok: true,
+runtime_ok: true, error_category: "logic_error"` in `observatory.db` despite having `code_hash:
+"e3b0c442"` (the SHA-256 of `""`). Running `ailang run --entry main --quiet --relax-modules
+benchmark/solution.ail` on a `0`-byte file exits `0` with empty `stdout`, and `internal/ai/ollama/client.go`
+neither reads `resp.Thinking` nor populates `ReasonTokens` on `/api/generate`, so `IsReasoningStall`
+never triggers when `resp.Response == ""`.
+
+Re-auditing the Round 6 / Round 7 single-shot control (`Arm 0e`, untrained 12B + `ft-compact-v1`) for
+`code == ""` showed that **`18` of its `31` reported `compile_ok` runs were `0`-byte `12,000`-token
+thought stalls**: its true non-empty compile count is **`13 / 72` (`18.1%`)**, while its pass count
+(**`10 / 72`**) is unaffected because `expected_stdout` is never empty.
+
+**The habit:** always filter `len(code.strip()) > 0` (`code_hash != "e3b0c442"`) when computing
+compile rates, and reject empty extracted code before invoking the language runner.
+
 
 

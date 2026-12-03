@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/sunholo-data/ailang/internal/display"
 	"github.com/sunholo-data/ailang/internal/eval_analysis"
 	"github.com/sunholo-data/ailang/internal/eval_harness"
 )
@@ -94,7 +95,7 @@ func runEvalCompare() {
 	}
 
 	// Format and print
-	output := eval_analysis.FormatComparison(report, true)
+	output := eval_analysis.FormatComparison(report, display.ColorEnabledFor(os.Stdout))
 	fmt.Print(output)
 
 	// Exit with error code if there are regressions

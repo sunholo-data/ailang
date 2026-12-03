@@ -196,6 +196,9 @@ type ifaceFullJSON struct {
 	// Reexports: a facade's `export import` table (M-PKG-PARALLEL-AGENTS C1);
 	// Items is the nested interface of re-exported entries.
 	Reexports *reexportsJSON `json:"reexports,omitempty"`
+	// IFCTypes: the module's labelled type declarations for importers' IFC
+	// pass (iface.IFCTypes; cache key v17). Absent for unlabelled modules.
+	IFCTypes json.RawMessage `json:"ifc_types,omitempty"`
 }
 
 type reexportsJSON struct {
@@ -302,6 +305,12 @@ func marshalIfaceFull(ifc *iface.Iface) ([]byte, error) {
 		}
 	}
 
+	ifcTypes, err := iface.MarshalIFCTypes(ifc.IFCTypes)
+	if err != nil {
+		return nil, err
+	}
+	result.IFCTypes = ifcTypes
+
 	if rx := ifc.Reexported; rx != nil {
 		items, err := marshalIfaceFull(rx.Items)
 		if err != nil {
@@ -394,6 +403,12 @@ func unmarshalIfaceFull(data []byte) (*iface.Iface, error) {
 	for name, params := range d.AliasParams {
 		ifc.AliasParams[name] = params
 	}
+
+	ifcTypes, err := iface.UnmarshalIFCTypes(d.IFCTypes)
+	if err != nil {
+		return nil, err
+	}
+	ifc.IFCTypes = ifcTypes
 
 	if d.Reexports != nil {
 		items, err := unmarshalIfaceFull(d.Reexports.Items)

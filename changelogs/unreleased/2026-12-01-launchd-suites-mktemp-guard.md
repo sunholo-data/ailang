@@ -1,0 +1,3 @@
+### Fixed — launchd suites fail safely when temporary path creation fails
+
+A failed `mktemp` could let `test_mission_base.sh` commit into the caller's checkout. In three other suites, the same failure could cause an exit trap to recursively delete the caller's directory. The launchd suites now use a shared allocator that validates temporary directories and files before the suites use or clean them up. A suite lint checks temporary-path assignments for explicit failure handling. This change follows [ruling D-FLEET-50](https://github.com/sunholo-data/ailang/blob/9f49bbf738c8516e54198fbad82f3ce1930d6584/design_docs/fleet-mission.md#L204).

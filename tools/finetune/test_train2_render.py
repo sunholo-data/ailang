@@ -345,16 +345,15 @@ class TestTrain2Render(unittest.TestCase):
         ):
             train2._episode_process(ds, sample)
 
-        # Empty/whitespace reasoning should not raise
+        # Empty/whitespace reasoning MUST raise by default (Field Note 30: unified thinking mode)
         empty_r = {
             "messages": [
                 {"role": "user", "content": "Write foo."},
                 {"role": "assistant", "reasoning": "   ", "content": "module foo"},
             ]
         }
-        full, mask = train2._episode_process(ds, empty_r)
-        self.assertTrue(any(mask))
-        self.assertEqual(len(full), len(mask))
+        with self.assertRaisesRegex(ValueError, "empty reasoning"):
+            train2._episode_process(ds, empty_r)
 
     def test_build_mix5d_integration_patches_and_verifies_single_turn_thought(self):
         with tempfile.TemporaryDirectory() as td:
@@ -435,8 +434,8 @@ class TestTrain2Render(unittest.TestCase):
             finally:
                 extract_lang.HERE = orig_here
 
-    # TST-FT7-01
-    def test_single_turn_unreasoned_uses_nothink_prefill(self):
+    # TST-FT7-01 (updated Round 7.1, Field Note 30)
+    def test_single_turn_unreasoned_raises_by_default_and_nothink_is_explicit_opt_in(self):
         tok = FakeGemma4Tokenizer()
         for reasoning_val in (None, "", "   \n\t "):
             assistant = {"role": "assistant", "content": "module a/b\nexport func main() -> int = 42"}
@@ -444,7 +443,20 @@ class TestTrain2Render(unittest.TestCase):
                 assistant["reasoning"] = reasoning_val
             msgs = [{"role": "user", "content": "Write main"}, assistant]
 
-            full, mask = train2._episode_process_tokens(tok, msgs)
+            # Default: refuses unreasoned weight=1 turns so <channel|> is always trained in mask=1
+            with self.assertRaisesRegex(ValueError, "empty reasoning"):
+                train2._episode_process_tokens(tok, msgs)
+
+            # Explicit FT_ALLOW_NOTHINK_UNREASONED=1 opt-in preserves the think=False prefill
+            old_env = os.environ.get("FT_ALLOW_NOTHINK_UNREASONED")
+            os.environ["FT_ALLOW_NOTHINK_UNREASONED"] = "1"
+            try:
+                full, mask = train2._episode_process_tokens(tok, msgs)
+            finally:
+                if old_env is None:
+                    os.environ.pop("FT_ALLOW_NOTHINK_UNREASONED", None)
+                else:
+                    os.environ["FT_ALLOW_NOTHINK_UNREASONED"] = old_env
             self.assertEqual(len(full), len(mask))
 
             decoded_full = tok.decode(full)

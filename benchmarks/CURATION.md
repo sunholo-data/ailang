@@ -174,15 +174,41 @@ using the primitives in `internal/eval_analysis/`:
 - **Refusal detector** (`DetectRefusal`): flags runs where a model refused the
   task rather than attempting code. Surfaced in the failure taxonomy.
 
-Rotation cadence: review before each minor release (every ~2 weeks). The
-`eval-analyzer` skill's `benchmark_health.sh` script produces the rotation
-candidate list.
+Rotation cadence: per-release baselines stopped once release pace outran their
+cost. The **rolling bank** (`eval_results/rotation/`) now feeds a curation
+review at each minor release, and **anchors** (§5a) are run occasionally —
+v1.0.0 is the first. The `eval-analyzer` skill's `benchmark_health.sh` script
+produces the rotation candidate list. (Ruled 2026-12-03,
+`design_docs/planned/v1_0_0/m-v1-benchmark-baseline-curation.md`.)
 
 ---
 
 ## 5. Promotion and demotion criteria
 
-Tier membership is not fixed. Apply these rules at release review:
+Tier membership is not fixed. Apply these rules at the curation review.
+
+**Evidence window (D2, 2026-12-03).** Wherever a rule below says "N consecutive
+baselines" or "N baselines", read it as: **the condition holds over ≥ 3 runs from
+≥ 2 models of the band being judged, all on or after the latest comparability
+boundary (§5b).** The deciding cells of a move also need a 3-trial confirmation
+before the YAML changes, because a single run is too noisy to act on (the v1.0.0
+pilot saw 18 of 120 paired cells flip between AILANG and Python on one trial).
+
+**Judged per model band (D1, 2026-12-03).** Pass rates are computed separately for
+each band, never pooled across all models:
+
+| Band | Models | Role |
+|---|---|---|
+| weak | `or-glm-5-3-flash`, `or-deepseek-v4-1-flash`, `claude-haiku-5-5`, `gpt6-luna` | Primary signal: AILANG vs Python, learnability |
+| mid | `gemini-3-8-flash`, `claude-sonnet-5-5`, `or-glm-5-3` | Confirms weak-band findings |
+| flagship | `claude-opus-5-5`, `gpt6-sol`, `gemini-4-argon`, `claude-fable-5-1` | The "frontier models" named by the frontier rules below |
+
+A benchmark is **saturated for a band**, not globally. Promotion to `smoke` and the
+4-dimension demotion rule require the condition **in the weak band** (the band with
+the most signal): `core` saturated by flagships but at 84% for GLM Flash is not
+saturated. The `frontier` rules are the exception — they are about defeating the
+flagships, so they are judged on the flagship band alone. Refresh this roster when the registry changes; it is policy, not
+code, so update it here first.
 
 ### Promotion (move **up** the tier ladder)
 
@@ -203,7 +229,7 @@ that are genuinely discriminating.
 |----------------------|-----------------------------------------------------------------------------|
 | `smoke` → `core`     | Any regression to < 90% AILANG pass. Investigate before demoting.           |
 | `core` → `stretch`   | < 30% AILANG pass for **two baselines** *and* the benchmark is accurate. If it's just a prompt / stdlib gap, fix the language instead. |
-| `frontier` → `stretch` | **Every** frontier model passes it in standard mode (it no longer defeats the frontier). This is the counterpart of the frontier's defining property — a frontier benchmark that nothing fails is a `stretch` benchmark. |
+| `frontier` → `stretch` | **Every** flagship-band model (roster above) passes it in standard mode (it no longer defeats the frontier). This is the counterpart of the frontier's defining property — a frontier benchmark that nothing fails is a `stretch` benchmark. |
 | `core` → retired     | Known-broken in AILANG for reasons unlikely to change (e.g. requires an unimplemented language feature). Move YAML to `benchmarks/retired/` with a note. |
 
 #### Saturation demotion (the 4-dimension rule)
@@ -239,6 +265,38 @@ Every demotion decision is recorded per-benchmark in a dated audit report
 the four pass-rate cells and a one-line rationale. This reconciles the earlier
 design-doc phrasing ("≥95% on all four dimensions") with this document — **this
 section is the source of truth.**
+
+### 5a. Anchors
+
+An **anchor** is a pinned, fully measured baseline taken occasionally, in place of
+per-release baselines (v1.0.0 is the first). It contains:
+
+- the **weak and mid bands**, standard mode, AILANG **and** Python, over every tier
+  except `smoke` and `long-frontier`, on one binary run first on `PATH` with its own
+  stdlib; agent-mode rows run on the subscription lanes;
+- a separate **flagship frontier panel** (`<anchor>-frontier/`), reported on its own
+  and never an `eval-report` input for the headline.
+
+**Nothing in an anchor is carried forward** from earlier runs: every cell is
+measured on the anchor binary, or it is absent and the README says so. Before each
+batch, load `~/.config/ailang/secrets.env` and run a one-benchmark probe per
+provider: without `ANTHROPIC_API_KEY`, standard mode silently fell back to the
+Claude Code OAuth token and banked 121 `api_error` rows (2026-12-03).
+
+### 5b. Comparability boundaries
+
+A **boundary** is a release after which earlier results are not comparable cell for
+cell, because the language itself got stricter or looser. Evidence windows (§5) never
+reach back across the latest boundary.
+
+| Boundary | What moved | Effect |
+|---|---|---|
+| v1.0.0-rc.3 | `MOD017` (top-level expressions in a module with imports) and `TC_UNBOUND_TYPE_001` became errors | Code earlier binaries accepted now fails to compile |
+
+Local-model rows have their own harness boundaries (ollama flags, 2026-07-21..08-03
+and 08-13); those apply to the `os-rolling` bank only. To record a new boundary, add
+a row here and an `events.yml` entry (§8) in the same commit as the release that
+causes it.
 
 ### Retirement (remove from suite entirely)
 
