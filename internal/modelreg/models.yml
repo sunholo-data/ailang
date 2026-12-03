@@ -636,6 +636,14 @@ models:
     pricing:
       input_per_1k: 0.0001    # $0.10 per 1M = $0.0001 per 1K
       output_per_1k: 0.0005   # $0.50 per 1M = $0.0005 per 1K
+    budgets:
+      # WORK GATE (2026-07-31 convention): shared 3.0M blended-token ceiling. $0.36 =
+      # 3.0M x 1.2 x the $0.10/M input rate, so the TOKEN gate binds first. Missing until
+      # 2026-12-03: with no block the default formula ($0.022 at Luna's rates) cost-killed
+      # every codex agent run at $0.02-0.05 (the GPT-6 rows' 2026-09-30 lesson, again).
+      max_tokens_per_bench: 3000000
+      max_cost_usd: 0.36
+      hard_timeout_secs: 600
     notes: |
       GPT-6 Luna — small/fast tier of the GPT-6 generation. Knowledge cutoff 2026-05-18.
       $0.10/$0.50 per 1M: the CHEAPEST OpenAI row in this file — half of the
