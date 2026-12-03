@@ -519,17 +519,33 @@ func (p *Parser) parseEquationBody() ast.Expr {
 	exprs := []ast.Expr{first}
 	startPos := first.Position()
 
-	// Continue while we see `;` and the next statement is not a declaration boundary.
-	for p.peekTokenIs(lexer.SEMICOLON) {
-		p.nextToken() // move to SEMICOLON
+	// Continue while we see `;` (R1) — or a newline after a dangling let
+	// (M-LET-CHAIN-EQUATION-BODY) — and the next statement is not a declaration.
+	for {
+		if p.peekTokenIs(lexer.SEMICOLON) {
+			p.nextToken() // move to SEMICOLON
 
-		// Trailing `;` before a real declaration boundary (or EOF): stop, leaving the
-		// boundary token in peek so the top-level loop picks up the next declaration.
-		if p.peekIsDeclBoundary() {
+			// Trailing `;` before a real declaration boundary (or EOF): stop, leaving the
+			// boundary token in peek so the top-level loop picks up the next declaration.
+			if p.peekIsDeclBoundary() {
+				break
+			}
+		} else if isDanglingLet(exprs[len(exprs)-1]) && p.peekToken.Line > p.curToken.Line && !p.peekIsTopLevelDeclStart() {
+			// `= let x = … ⏎ let y = … ⏎ e`: a `let` with no `in` cannot end an `=`
+			// body (it has no value), so a newline after it separates statements,
+			// exactly as `;` does here (R1) and as a newline does in `{ }` (R2).
+			if !p.peekStartsNewlineBlockStatement() {
+				p.nextToken()
+				p.report("PAR_LET_NEEDS_IN",
+					"this line follows a `let` with no `in` in an `=` function body, but cannot continue it",
+					"drop the `=` and wrap the body in `{ … }` (one `let` per line), or end each `let` with `in`")
+				return nil
+			}
+		} else {
 			break
 		}
 
-		p.nextToken() // move past SEMICOLON to next statement
+		p.nextToken() // move to the first token of the next statement
 
 		next := p.parseExpression(LOWEST)
 		if next == nil {
@@ -541,6 +557,41 @@ func (p *Parser) parseEquationBody() ast.Expr {
 	return &ast.Block{
 		Exprs: exprs,
 		Pos:   startPos,
+	}
+}
+
+// isDanglingLet reports whether a statement is a `let` / `letrec` / pattern `let`
+// with no `in` body (M-LET-CHAIN-EQUATION-BODY). Only the statement itself is
+// inspected, not its Body: in `let x = … in let y = …` the `in`-scoped x is not
+// visible to a following statement in any body form, so that shape is left alone.
+func isDanglingLet(e ast.Expr) bool {
+	switch l := e.(type) {
+	case *ast.Let:
+		return l.Body == nil
+	case *ast.LetRec:
+		return l.Body == nil
+	case *ast.LetPattern:
+		return l.Body == nil
+	default:
+		return false
+	}
+}
+
+// peekIsTopLevelDeclStart is peekIsDeclBoundary widened to every token the
+// top-level loop dispatches as a declaration (parseTopLevelDecl): also `module`,
+// `class`, `instance`, `test`, `property`, and `test`/`property` lexed as IDENT
+// before a string name. A dangling-let continuation never swallows one of these.
+func (p *Parser) peekIsTopLevelDeclStart() bool {
+	if p.peekIsDeclBoundary() {
+		return true
+	}
+	switch p.peekToken.Type {
+	case lexer.MODULE, lexer.CLASS, lexer.INSTANCE, lexer.TEST, lexer.PROPERTY:
+		return true
+	case lexer.IDENT:
+		return (p.peekToken.Literal == "test" || p.peekToken.Literal == "property") && p.peek2TokenIs(lexer.STRING)
+	default:
+		return false
 	}
 }
 

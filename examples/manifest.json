@@ -5,6 +5,13 @@
   "generator": "auto-metadata-v0.6.2",
   "examples": [
     {
+      "path": "let_chain_equation_body.ail",
+      "status": "working",
+      "tags": ["let", "syntax"],
+      "description": "An = function body written as a chain of lets, one per line, ending in an expression (M-LET-CHAIN-EQUATION-BODY)",
+      "expected": {"stdout": "6\nsmall:6\nbig:16\n", "exit_code": 0}
+    },
+    {
       "path": "runnable/serve_api_a2a_message.ail",
       "status": "working",
       "tags": ["serve-api", "a2a", "gemini-enterprise"],
