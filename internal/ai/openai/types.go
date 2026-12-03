@@ -68,8 +68,13 @@ type ChatUsage struct {
 	// knob to set — the only thing we control is whether we RECORD it. Without
 	// this the Generate path banked 0 for every OpenAI run and we could not tell
 	// a working cache from a broken one (M-ANTHROPIC-CACHE-HIT-RATE follow-up).
+	//
+	// CacheWriteTokens is the part of the prompt WRITTEN to the cache this call
+	// (included in PromptTokens). Live-probed 2026-12-03 on gpt-6-luna: a cold
+	// call reported cached_tokens=0, cache_write_tokens=35965 of 35968.
 	PromptTokensDetails struct {
-		CachedTokens int `json:"cached_tokens"`
+		CachedTokens     int `json:"cached_tokens"`
+		CacheWriteTokens int `json:"cache_write_tokens"`
 	} `json:"prompt_tokens_details,omitempty"`
 }
 

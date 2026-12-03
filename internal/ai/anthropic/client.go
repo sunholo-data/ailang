@@ -377,11 +377,21 @@ func (c *Client) Generate(ctx context.Context, req *ai.Request) (*ai.Response, e
 		attribute.String("ai.finish_reason", result.StopReason),
 	)
 
+	// Anthropic's usage.input_tokens counts only the UNCACHED part of the prompt;
+	// cache reads and writes are reported beside it. Every other provider's
+	// Generate returns a cache-INCLUSIVE prompt count, and the eval harness prices
+	// on that contract (RunMetrics.FreshTokens). Passing the bare field through
+	// dropped the cached teaching prompt (~36K tokens) from every standard-mode
+	// Claude row: Opus 5.5 recorded input_tokens=212 and no cache tokens on a
+	// 36K-token prompt, and its cost omitted the cache write (2026-12-03).
+	inputTotal := result.Usage.InputTokens + result.Usage.CacheReadInputTokens + result.Usage.CacheCreationInputTokens
 	return &ai.Response{
-		Text:         text,
-		InputTokens:  result.Usage.InputTokens,
-		OutputTokens: result.Usage.answerTokens(),
-		TotalTokens:  result.Usage.InputTokens + result.Usage.OutputTokens,
+		Text:                     text,
+		InputTokens:              inputTotal,
+		CacheReadInputTokens:     result.Usage.CacheReadInputTokens,
+		CacheCreationInputTokens: result.Usage.CacheCreationInputTokens,
+		OutputTokens:             result.Usage.answerTokens(),
+		TotalTokens:              inputTotal + result.Usage.OutputTokens,
 		// FinishReason makes truncation visible on the standard-eval path
 		// (M-EVAL-TOKEN-HEADROOM). Without it a run cut off at max_tokens banks
 		// indistinguishably from a genuine capability failure — the confound that
