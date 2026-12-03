@@ -41,13 +41,16 @@ test('production React view renders Argon, provisional Astra and overall plots',
   assert.match(html, /Gemini 4 Argon/);
   assert.match(html, /49 \/ 49 runs/);
   assert.match(html, /0\/2 Core tasks/);
-  assert.match(html, /Undefeated on measured tasks/);
+  assert.match(html, /Measured on v0.saved — compare these/);
+  assert.match(html, /Passed everything/, 'an unbeaten model reads as unrated, not as top of a ranking');
+  assert.match(html, /Fewer than 20 runs on v0.saved — too few to rank/);
+  assert.match(html, /Too few runs to rate/, 'a rating from a 2-run sample is not shown as comparable');
   assert.match(html, /Static fallback copy/);
   assert.match(html, /Model ELO over releases/);
   assert.match(html, /AILANG and Python pass rates/);
   assert.match(html, /Version not retained|v0.saved/);
   assert(!html.includes('stale (fallback'), 'static fallback is not automatically stale');
-  assert(html.indexOf('Gemini 4 Argon') < html.indexOf('Rated models'));
+  assert(html.indexOf('Gemini 4 Argon') < html.indexOf('too few to rank'), 'the 49-run model sits above the small samples');
 });
 
 test('React scoped cells never borrow all-task cost or fabricate missing Python', () => {

@@ -82,3 +82,5 @@
 .recPick small, .recMeta { color: var(--ifm-color-emphasis-700); font-size: .7rem; }
 .recRole { font-size: .7rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--ifm-color-primary-dark); }
 .recSame { font-size: .75rem; color: var(--ifm-color-emphasis-700); margin: 0; }
+.historicalRow td { opacity: .6; }
+.historical { color: var(--ifm-color-emphasis-600); }

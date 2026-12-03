@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { benchmarkFetchWithSource } from '../../lib/benchmarkFetch';
-import { evidenceRows, scopeStats, sortRows } from '../../lib/benchmarkEvidence.mjs';
+import { evidenceRows, scopeStats, sortRows, currentVersion } from '../../lib/benchmarkEvidence.mjs';
 import ComparisonTable from './ComparisonTable';
 import OverallTrends from './OverallTrends';
 import EvidenceDetail from './EvidenceDetail';
@@ -27,14 +27,15 @@ export default function BenchmarkPerformance() {
 
 export function PerformanceView({ latest, rows, source }) {
   const [mode, setMode] = useState('standard'), [lang, setLang] = useState('ailang');
-  const [scope, setScope] = useState('all'), [search, setSearch] = useState(''), [sort, setSort] = useState('elo');
+  const [scope, setScope] = useState('all'), [search, setSearch] = useState(''), [sort, setSort] = useState('rate');
   const [showPython, setShowPython] = useState(true), [selected, setSelected] = useState(null);
   const modeRows = useMemo(() => rows.filter(r => r.mode === mode), [rows, mode]);
   const scopes = Array.from(new Set(modeRows.flatMap(r => Object.keys(r.scopes))));
+  const current = useMemo(() => currentVersion(modeRows, lang), [modeRows, lang]);
   const visible = useMemo(() => sortRows(modeRows.filter(r =>
     (scopeStats(r, scope, lang) || (lang === 'ailang' && showPython && scopeStats(r, scope, 'python'))) &&
-    `${r.model} ${r.harness}`.toLowerCase().includes(search.toLowerCase())), { scope, lang, sort }),
-  [modeRows, scope, lang, showPython, search, sort]);
+    `${r.model} ${r.harness}`.toLowerCase().includes(search.toLowerCase())), { scope, lang, sort, current }),
+  [modeRows, scope, lang, showPython, search, sort, current]);
   const selectedRow = modeRows.find(r => r.id === selected);
   const hasLegacy = modeRows.some(r => r.legacy);
   function download() {
@@ -63,9 +64,9 @@ export function PerformanceView({ latest, rows, source }) {
       {hasLegacy && <p className={styles.notice}>Legacy snapshot: scoped cost, timing or provenance may not have been retained. Missing values are shown explicitly.</p>}
       <div className={styles.tableTools}><div><h2>Compare models</h2><span>{visible.length} {mode === 'agent' ? 'model + harness configurations' : 'models'}</span></div>
         <div className={styles.controls}><label>Find a model<input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Model or harness…" /></label>
-          <label>Order by<select value={sort} onChange={e => setSort(e.target.value)}><option value="elo">ELO, undefeated first</option><option value="rate">Pass rate</option><option value="cost">Cost per solved task</option><option value="name">Model name</option></select></label></div></div>
-      <p className={styles.note}>Different model/task samples are descriptive results, not a matched-task language delta. Undefeated groups are not a fitted joint rank.</p>
-      {visible.length ? <ComparisonTable rows={visible} scope={scope} lang={lang} sort={sort} showPython={showPython} onSelect={setSelected} selected={selected} />
+          <label>Order by<select value={sort} onChange={e => setSort(e.target.value)}><option value="rate">Pass rate</option><option value="cost">Cost per solved task</option><option value="elo">ELO</option><option value="name">Model name</option></select></label></div></div>
+      <p className={styles.note}>Compare models within a group. Only models with at least 20 runs on {current || 'the current release'} are ranked together; models with fewer runs, or measured only on older releases, are listed apart, and their numbers are not comparable with the first group.</p>
+      {visible.length ? <ComparisonTable rows={visible} scope={scope} lang={lang} sort={sort} current={current} showPython={showPython} onSelect={setSelected} selected={selected} />
         : <p role="status" className={styles.notice}>No saved measurements match this mode, language, task group and search. Choose another scope or clear the search.</p>}
       {selectedRow && <EvidenceDetail row={selectedRow} scope={scope} lang={lang} onClose={() => setSelected(null)} />}
       <p className={styles.note}>— means not measured or not retained. Measured zero is shown as zero. Select a model for its recorded evidence.</p>
