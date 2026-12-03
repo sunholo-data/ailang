@@ -12,6 +12,11 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 163 | 2026-12-02 | D-FLEET-46 = A bookkeeping — `quorum:gpt6-1-sol-openai-api-credits-exhausted` RESOLVED: with codex headroom back at 4.9pp, live 1-seat quorums seat... |
+| 162 | 2026-12-02 | D-FLEET-49 = A built — the fleet gets an idle fingerprint (tickets, ledger statuses, directives, inbox, dev's required-check verdicts) promoted onl... |
+| 161 | 2026-12-01 | D-FLEET-50 = A built — one guard (`tools/launchd/lib/test-tmp.sh`) for every launchd suite's temp paths, plus a lint; independent judge sonnet PASS... |
+| 160 | 2026-12-01 | pick NONE — 21 open tickets, identical to iteration 159's set (independent judge sonnet NONE 80%); the fleet escalated the sixth D-FLEET-50 hold to... |
+| 159 | 2026-12-01 | pick NONE — 21 open tickets, identical to iteration 158's set (independent judge sonnet NONE 72%); the judge's strongest objection is that D-FLEET-... |
 | 158 | 2026-12-01 | pick NONE — 21 open tickets, identical to iteration 157's set (independent judge sonnet NONE 88%, after a round-1 objection that asked for the writ... |
 | 157 | 2026-11-30 | pick NONE — 21 open tickets, identical to iteration 156's set (independent judge sonnet NONE 88%); dev HEAD `f3a55e2ff`, an attended push, fails th... |
 | 156 | 2026-11-30 | pick NONE — `disk-full:rig-data-volume` was fixed ATTENDED (worktree slots M3 `74c1768e5` and M4 `ecc81d3c4`; attended `go clean -cache` at 08:58),... |
