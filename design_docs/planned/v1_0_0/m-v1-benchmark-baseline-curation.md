@@ -161,7 +161,10 @@ The roster is part of D5. Anthropic, OpenAI and Google models use their direct l
 
 ### Proposed tier moves
 
-Applied in Phase 0 if D5 is approved. Each move cites its evidence row.
+**Candidates, not moves (quorum round 3).** The evidence below is pre-rc.3 rolling data, which §5b
+declares non-comparable. It selects candidates only. A move is applied in Phase 2b, once in-window
+(rc.3+) runs from the pilot, the anchor and the frontier panel meet the D2 rule, with 3-trial
+confirmations for the cells that decide it. Each candidate cites the pre-boundary row that nominated it.
 
 | Benchmark | Move | Evidence |
 |---|---|---|
@@ -177,7 +180,7 @@ Not moved: the stretch benchmarks whose standard and agent results disagree (for
 `contract_matrix_determinant`, 33% standard against 100% agent) stay in stretch, as §5 requires, until the anchor
 gives them enough runs. `docx_reimplement` and `markdown_reimplement` stay frontier (0% standard).
 
-After the moves, frontier holds 3 benchmarks. Phase 4 and the advantage program's held-out AetherCode
+If the frontier candidates are confirmed, frontier holds 3 benchmarks. Phase 4 and the advantage program's held-out AetherCode
 problems are where new frontier candidates come from.
 
 Every move updates `TestAllBenchmarksHaveTierAndTags` and `TestFilterBenchmarksByTier` (V10) with a dated
@@ -193,11 +196,11 @@ confirmations only for cells that would trigger a tier move (V7 shows one run is
 | core + stretch + frontier + new stretch | standard | weak (4 models) | AILANG, Python | ~480, less the 58 already run on rc.4 | ~$2 |
 | same | standard | mid (3 models) | AILANG, Python | ~360, all measured | ~$5 |
 | stretch + frontier | agent, subscription lanes | weak/mid: Haiku 5.5 (claude CLI), GLM Flash (pi), Sonnet 5.5 | AILANG, Python | ~200 | quota + under $1 metered |
-| frontier (3 after moves) — the **frontier panel** | standard | flagship (4) | AILANG, Python | 24 | ~$3 |
+| the **frontier panel**: the 5 current frontier benchmarks + `mlfq_scheduler_hidden` (candidate) | standard | flagship (4) | AILANG, Python | 48 | ~$6 |
 | every other tier, flagship band | — | — | — | 0: not part of the anchor | $0 |
 | smoke, long-frontier | — | — | — | 0 | $0 |
 
-**Total: about $10–12 metered** (the old full-baseline recipe cost $98–135). The stage-1 run on rc.4
+**Total: about $13–15 metered** (the old full-baseline recipe cost $98–135). The stage-1 run on rc.4
 ($0.23, V6) is reused as the GLM Flash rows if D7 accepts rc.4.
 
 **Reporting.** The v1.0.0 `latest.json` entry is built from `eval_results/baselines/v1.0.0/` (weak +
@@ -270,7 +273,6 @@ reproduces the existing v0.32.0 history entry byte-for-byte apart from the absen
 
 **Phase 0: re-curate (no spend, ~half a day)**
 - [ ] Update CURATION.md §4, §5, §5a and §5b as above
-- [ ] Apply the D5 moves; re-centre both tier tests with a dated note; add the `events.yml` entry
 - [ ] Refresh the model roster in `.claude/skills/post-release/SKILL.md` to the band table
 
 **Phase 1: tooling (~1.5 days)**
@@ -282,10 +284,14 @@ reproduces the existing v0.32.0 history entry byte-for-byte apart from the absen
 **Phase 2: weak/mid anchor rows (~$6 + quota)**
 - [ ] Pilot: GLM 5.3 Flash + Claude Haiku 5.5, row 1's benchmark set, standard mode, AILANG + Python; review coverage, cost per run and `error_category` before continuing
 - [ ] Rows 1–3 of the run plan on the D7 binary, scratch binary first on PATH with its own stdlib
-- [ ] 3-trial confirmations for cells that would trigger a move; then apply the pending candidate moves
 - [ ] Error-category triage before any conclusion (`error_category` first; `api_error` means cause unknown)
 
-**Phase 3: frontier panel (~$3, final tag)**
+**Phase 2b: apply confirmed tier moves (no spend beyond confirmations)**
+- [ ] For each D5 candidate, check the in-window evidence against D2 (≥ 3 runs over ≥ 2 models of the band, rc.3+); run 3-trial confirmations for the deciding cells
+- [ ] Apply only confirmed moves; re-centre both tier tests with a dated note; add the `events.yml` `taxonomy` entry
+- [ ] Unconfirmed candidates stay where they are and are listed in the anchor README
+
+**Phase 3: frontier panel (~$6, final tag)**
 - [ ] Row 4 of the run plan into `eval_results/baselines/v1.0.0-frontier/`; `eval-elo` + README table; then `eval-report` the weak/mid anchor with `rerun: true`
 - [ ] If any frontier-panel benchmark is now passed by every flagship, it is a §5 demotion candidate for the next curation review
 
@@ -387,8 +393,8 @@ No flagship pays to re-pass `cli_args`, and no flagship number is mixed into the
 ## Quorum
 
 Triggers #1, #3 and #4 fire, so an off-Anthropic quorum (`ailang design-quorum`, about $0.30 with
-`--max-cost-usd 0.30`) runs before Phase 1. Phase 0 is docs and YAML only and can start once the human
-approves D1, D2 and D5.
+`--max-cost-usd 0.30`) runs before Phase 1. Phase 0 is CURATION.md text only (no tier moves) and can start once the human
+approves D1 and D2.
 
 **Round 1 (2026-12-03, BLOCKED, $0.18):** gemini-4-carbon, oc-glm-5-3 and oc-kimi-k3 all rejected D3.
 (a) Inherited rows written into the result store would be ingested as real trials by `eval-elo`,
@@ -418,6 +424,14 @@ editing: they need a human ruling on what the v1.0.0 anchor reports for flagship
 
 **Human ruling (Mark, 2026-12-03): option A**, with a two-model pilot before the full weak and mid
 bands. The skip rule is dropped; the doc above is revised accordingly. Round 3 reviews the revised doc.
+
+**Round 3 (2026-12-03, BLOCKED, $0.05; oc-glm-5-3 and oc-kimi-k3 unreachable, codex:gpt-6.2-astra seated
+from reserve):** the D3 objections are gone. gemini-4-carbon and gpt-6.2-astra both rejected Phase 0's
+tier moves: they rested on pre-rc.3 data, against the doc's own D2 window and §5b boundary. Accepted.
+Fix: the moves became candidates, applied in a new Phase 2b only on in-window evidence with 3-trial
+confirmations; the frontier panel keeps all 5 current frontier benchmarks plus the `mlfq_scheduler_hidden`
+candidate, so the frontier moves are decided on rc.3+ flagship runs. Not re-quorumed a fourth time; the
+fix narrows scope and adds no new premise.
 
 ## Related Documents
 
