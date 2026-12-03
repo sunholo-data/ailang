@@ -46,16 +46,28 @@ func ReapWorkspace(dir string) ([]int, error) {
 	}
 	protected := protectedPids()
 	ownGroup, _ := syscall.Getpgid(os.Getpid())
-	var found []int
+	stragglers := map[int]bool{}
 	for pid, cwd := range cwds {
-		if protected[pid] {
-			continue
-		}
 		c := cwd
 		if resolved, err := filepath.EvalSymlinks(cwd); err == nil {
 			c = resolved
 		}
-		if c != root && !strings.HasPrefix(c, root+string(filepath.Separator)) {
+		if c == root || strings.HasPrefix(c, root+string(filepath.Separator)) {
+			stragglers[pid] = true
+		}
+	}
+	// A straggler that cd'd out of the workspace still names it in its argv (measured
+	// 2026-12-03: claude-haiku-5-5 ran `cd /tmp && python3 <workspace>/solution.py`, the
+	// hung loop survived the run and its cwd reap, and spun for 10+ minutes). Both spellings:
+	// the agent may have typed /var/... while the kernel resolves /private/var/....
+	for pid, argv := range processArgvs() {
+		if argvNamesDir(argv, root) || argvNamesDir(argv, dir) {
+			stragglers[pid] = true
+		}
+	}
+	var found []int
+	for pid := range stragglers {
+		if protected[pid] {
 			continue
 		}
 		found = append(found, pid)
@@ -186,4 +198,49 @@ func lsofCwds() (map[int]string, error) {
 		}
 	}
 	return cwds, nil
+}
+
+// argvNamesDir reports whether a command line names dir or a path under it, as a whole
+// path: .../run_1 must not match .../run_12.
+func argvNamesDir(argv, dir string) bool {
+	if dir == "" {
+		return false
+	}
+	for i := 0; ; {
+		j := strings.Index(argv[i:], dir)
+		if j < 0 {
+			return false
+		}
+		end := i + j + len(dir)
+		if end == len(argv) || argv[end] == filepath.Separator || argv[end] == ' ' || argv[end] == '\'' || argv[end] == '"' {
+			return true
+		}
+		i = i + j + 1
+	}
+}
+
+// processArgvs maps pid -> full command line for every process this user can see. An
+// error yields an empty map: the cwd scan still runs, so a missing ps degrades the reap
+// rather than skipping it.
+func processArgvs() map[int]string {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, psPath(), "-axww", "-o", "pid=,command=").Output()
+	argvs := map[int]string{}
+	if err != nil {
+		return argvs
+	}
+	sc := bufio.NewScanner(bytes.NewReader(out))
+	sc.Buffer(make([]byte, 64*1024), 1024*1024)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		sp := strings.IndexByte(line, ' ')
+		if sp < 0 {
+			continue
+		}
+		if pid, err := strconv.Atoi(line[:sp]); err == nil {
+			argvs[pid] = strings.TrimSpace(line[sp+1:])
+		}
+	}
+	return argvs
 }
