@@ -194,13 +194,14 @@ confirmations only for cells that would trigger a tier move (V7 shows one run is
 | Rows | Mode | Bands | Langs | Runs (approx.) | Cost |
 |---|---|---|---|---|---|
 | core + stretch + frontier + new stretch | standard | weak (4 models) | AILANG, Python | ~480, less the 58 already run on rc.4 | ~$2 |
-| same | standard | mid (3 models) | AILANG, Python | ~360, all measured | ~$5 |
+| same | standard | mid (3 models) | AILANG, Python | ~370, all measured | ~$9–11 (GLM 5.3 ~$5, Sonnet 5.5 ~$3.5, Gemini 3.8 Flash ~$2.5; scaled from V16's measured $/run) |
 | stretch + frontier | agent, subscription lanes | weak/mid: Haiku 5.5 (claude CLI), GLM Flash (pi), Sonnet 5.5 | AILANG, Python | ~200 | quota + under $1 metered |
-| the **frontier panel**: the 5 current frontier benchmarks + `mlfq_scheduler_hidden` (candidate) | standard | flagship (4) | AILANG, Python | 48 | ~$6 |
+| the **frontier panel**: `contract_rle_roundtrip`, `contract_sorted_merge`, `ssa_constant_fold` + `mlfq_scheduler_hidden` (candidate) | standard | flagship (4) | AILANG, Python | 32 | ~$4 |
+| frontier panel: `docx_reimplement`, `markdown_reimplement` (need an agent workspace; standard mode skips them, V16) | agent, subscription lanes | flagship (claude CLI, codex) | AILANG | 8 | quota |
 | every other tier, flagship band | — | — | — | 0: not part of the anchor | $0 |
 | smoke, long-frontier | — | — | — | 0 | $0 |
 
-**Total: about $13–15 metered** (the old full-baseline recipe cost $98–135). The stage-1 run on rc.4
+**Total: about $15–18 metered** (the old full-baseline recipe cost $98–135). The stage-1 run on rc.4
 ($0.23, V6) is reused as the GLM Flash rows if D7 accepts rc.4.
 
 **Reporting.** The v1.0.0 `latest.json` entry is built from `eval_results/baselines/v1.0.0/` (weak +
@@ -368,6 +369,7 @@ No flagship pays to re-pass `cli_args`, and no flagship number is mixed into the
 | rc.3 strictness makes pre-boundary data look like a regression | Med | §5b boundary; the window starts at rc.3 |
 | Third-party licence misread | Med | Phase 4's first task verifies each licence from the source repo; NC data stays out of training |
 | Agent rows game the language via a generator script | Low | Transcript check on agent rows |
+| A provider silently runs on the wrong credential and banks every row as `api_error` | Med | Load `~/.config/ailang/secrets.env` for every row, and run a 1-benchmark probe per provider before each row (V16: 121 wasted Haiku rows) |
 | Spend overshoot | Low | Hard `--budget-usd` per row; quote runs × ~25k input tokens before each row |
 
 ## Verification Log
@@ -388,6 +390,7 @@ No flagship pays to re-pass `cli_args`, and no flagship number is mixed into the
 | V12 | No release baseline since v0.32.0 | `ls eval_results/baselines/` | Confirmed |
 | V14 | (Historical; no longer load-bearing after the D3 ruling.) Weak-band passes predicted flagship passes in standard mode | Rolling bank, standard mode: cells where ≥ 2 weak-band models ran and all passed, then every flagship run on the same cell | **0 of 106** flagship runs failed across 43 cells. Weak → mid: 6 of 156 failed, all `gemini-3-8-flash` `runtime_error` on smoke benchmarks at v0.34.0, and the two inspected were harness noise (an execution timeout; observatory log lines in stderr). The mid band therefore stays fully measured |
 | V15 | Consumers of result rows and history entries | `grep 'json:"history'` → `internal/eval_analysis/types.go:317`; `cost_usd` readers in `internal/eval_analysis/export*.go`, `sweet_spot*.go`; dashboard readers under `docs/src/components/BenchmarkPerformance/` and `BenchmarkDashboard/` | Confirmed; listed in the Conflict Surface |
+| V16 | Two-model pilot on rc.4 (2026-12-03): GLM 5.3 Flash + Claude Haiku 5.5, 64 benchmarks (core, stretch, frontier, 5 vision candidates), standard, AILANG + Python | `eval_results/v1_0_0_rc4_pilot/` (GLM) and `..._pilot_haiku/` (Haiku), all rows `v1.0.0-rc.4`; $0.69 | GLM Flash: core AILANG 21/25 vs Python 21/24, stretch 22/28 vs 19/28, frontier 1/3 vs 0/3. Haiku 5.5: core 25/25 vs 22/24, stretch 26/28 vs 23/28, frontier 1/3 vs 1/3. Core sits at 84% for GLM Flash, inside the 70–95% band, so it is **not** saturated for the weak band (supports D1). `docx_reimplement` and `markdown_reimplement` are skipped in standard mode (agent workspace required). `contract_leap_year` has no Python. $/run: GLM AILANG $0.0078 vs Python $0.0012 (no prompt caching on that route); Haiku $0.0014 vs $0.0007 (cached). The first Haiku attempt failed 121/121 as `api_error` 429: `ANTHROPIC_API_KEY` was unset, and the credential resolver fell back to the Claude Code OAuth token, which the direct API refuses. Re-run with `~/.config/ailang/secrets.env` loaded |
 | V13 | Third-party sizes, licences and published scores | Web survey 2026-12-03 (MultiPL-E github.com/nuprl/MultiPL-E; PyLang github.com/amazon-science/pylang, arXiv 2605.15607; EsoLang-Bench github.com/Lossfunk/EsolangBench, arXiv 2603.09678; McEval/Gleam-MoonBit arXiv 2606.16827; LiveCodeBench HF livecodebench/code_generation_lite) | **PENDING**: each is re-verified from its source repo in Phase 4 before adoption |
 
 ## Quorum
