@@ -1,6 +1,6 @@
 # Fine-Tune Round 7: Mode-Consistent Language SFT & Same-Family Context Distillation for AILANG 12B
 
-**Status**: Approved by Mark 2026-12-01 (D-FT-25; supersedes [m-finetune-round6-useful-12b.md](../../archive/2026-12/m-finetune-round6-useful-12b.md) after `f1` negative reading and handover at commit `2a1062615`)
+**Status**: Phase 1 (`g1`) completed & halted cleanly at `gate6.py` on 2026-12-03 (`val 0.774 → 0.367` best @ step 2,900; `0/50` under `think=True` due to Thought-Channel Code Trap — `47/50` wrote code inside `resp.Thinking` without `<channel|>`, while `think=False` recovered `resp.Response` on `10/10` probes with `3/10` passes; see `docs/docs/finetuning/round-7.md` & Field Notes 30–31). Awaiting Mark's approval on Round 7.1 (`g1b`) unified-thought recipe. (Originally approved 2026-12-01, D-FT-25; supersedes [m-finetune-round6-useful-12b.md](../../archive/2026-12/m-finetune-round6-useful-12b.md))
 **Target**: v1.1.0
 **Priority**: P1 (High — active local-model programme)
 **Estimated**: 5–7 days elapsed (~45–60 GPU-hours on the M4 Max rig, gated at ~13 GPU-hours in Phase 1; $0 metered spend)
