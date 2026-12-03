@@ -5366,6 +5366,31 @@ models:
         (InferenceNet) | 0731 0/3 — NOT capability: twice pi replied "What would you like me
         to work on?" (task lost), once signal: killed. ONE benchmark; not yet a lane verdict.
 
+  pi-cloud-glm-5-3-flash:
+    api_name: "glm-5.3-flash:cloud"                    # same Ollama Cloud tag as oc-glm-5-3-flash
+    provider: "ollama"
+    default_thinking: "always_on"  # same weights as or-glm-5-3-flash: reasoning cannot be disabled
+    description: "GLM-5.3-Flash via pi on Ollama Cloud (flat rate) — the weak-band open-weight agent-mode route. REGISTERED ONLY: agent smoke PENDING."
+    env_var: ""                                        # device key via `ollama signin`
+    agent_cli: "pi"
+    agent_model_name: "ollama/glm-5.3-flash:cloud"
+    model_family: "glm-5"
+    max_output_tokens: 65536  # must equal oc-glm-5-3-flash (TestModels_SameAPINameSameWireBudget)
+    pricing:
+      # PROVISIONAL, imputed from oc-glm-5-3-flash (OpenRouter-twin rate). Flat-rate route:
+      # banks list-price-equivalent, never spend.
+      input_per_1k: 0.000075
+      output_per_1k: 0.00025
+    budgets:
+      max_cost_usd: 1.00
+      hard_timeout_secs: 3600
+    notes: |
+      Added 2026-12-03 (Mark, attended) for v1.0.0 agent mode: weak-band GLM 5.3 Flash on the
+      same harness (pi) and route (Ollama Cloud, flat rate) as pi-cloud-deepseek-v4-1-flash, so
+      the two open-weight weak seats are comparable. The only existing pi row,
+      pi-or-glm-5-3-flash, bills OpenRouter. Agent smoke (23) must pass before any verdict.
+      In no suite.
+
   pi-cloud-deepseek-v4-flash:
     api_name: "deepseek-v4-flash:0731-cloud"           # tagged model -> `-cloud` on the TAG
     provider: "ollama"                                 # local daemon proxies to ollama.com (M-OLLAMA-CLOUD-PROVIDER)
