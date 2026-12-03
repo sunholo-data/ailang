@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 167 | 2026-12-03 | D-FLEET-46 = A: RESOLVED `quorum:claude-p-ration-usage-429` (`0222baeb9`): after the fix, 12 of 12 `@claude-p` quorum seats ran, 6 of them stapledo... |
 | 166 | 2026-12-03 | D-FLEET-46 = A: RESOLVED the `ad2148b23` pair (`executor:3h-timeout-from-queue-and-unsliced-sprints`, `executor:timeout-loses-work-and-may-never-st... |
 | 165 | 2026-12-03 | D-FLEET-46 = A re-check: none of the `509146d24` trio is resolvable, because the 11-16 codex-lane fix is inert in prod: the cloud completion path n... |
 | 164 | 2026-12-02 | LANDED #2580 (carrying #2578): D-FLEET-50's temp-path guard and D-FLEET-49's fleet idle fingerprint are on dev as `6b460bdfd`, after dev's `checks`... |

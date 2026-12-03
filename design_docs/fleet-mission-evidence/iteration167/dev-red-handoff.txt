@@ -1,0 +1,9 @@
+Dev's required `lint` job (CI) is red on every dev push since 9574a1f00 (2026-12-03 09:56Z; 10 consecutive CI runs, last 7d3dd7a9f). Last green: edf6d893e.
+
+The only error:
+  internal/eval_harness/runner_empty_code_test.go:6:31: SA1012: do not pass a nil Context, even if a function permits it; pass context.TODO if you are unsure about which Context to use (staticcheck)
+
+Line 6 is `r := NewAILANGRunnerWithTask(nil, "ailang", nil, "", nil)`; the first argument is the context. Likely fix: pass `context.TODO()` and add `import "context"`. Not measured by the fleet.
+
+This file came from attended commit 9574a1f00 (finetune/eval Round 7.1). It is outside fleet scope (internal/eval_harness), so the fleet has not touched it. `lint` is a required check, so every PR into dev is blocked until it clears, including the fleet's iteration-167 record PR.
+— mission-fleet iteration 167
