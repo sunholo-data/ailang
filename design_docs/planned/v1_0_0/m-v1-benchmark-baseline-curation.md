@@ -1,6 +1,6 @@
 # M-V1-BENCHMARK-BASELINE: Re-curate the Suite and Bank a v1.0.0 Anchor Without Paying for Known Results
 
-**Status**: Planned; quorum BLOCKED after 2 rounds on D3, awaiting a human ruling (see [Quorum](#quorum)). Requested by Mark on 2026-12-03, after the v1.0.0-rc.4 release. Nothing has been
+**Status**: Planned. D3 ruled by Mark on 2026-12-03 (option A: flagships in a separate frontier panel, no skip rule) after quorum rounds 1–2 blocked the skip rule. Requested by Mark on 2026-12-03, after the v1.0.0-rc.4 release. Nothing has been
 spent under this doc beyond the $0.27 rehearsal in the Verification Log.
 **Target**: v1.0.0. Phases 0–2 before the final tag; Phase 3 on the final tag; Phase 4 runs into v1.1.0.
 **Priority**: P1
@@ -45,7 +45,7 @@ This is an evaluation and curation change. It touches no language semantics.
 | A6: Safe Concurrency | 0 | No change |
 | A7: Machines First | +1 | It measures whether models write the language well, and weak models are where the signal is |
 | A8: Minimal Syntax | 0 | No change |
-| A9: Cost Visibility | +1 | Skipped cells exist only in the manifest, never as result rows, so no statistic can count an unpaid-for cell as measured (see [Conflict Surface](#conflict-surface)) |
+| A9: Cost Visibility | +1 | Every number in the anchor comes from a run on the pinned binary; nothing is carried forward or assumed, and spend is reported per band |
 | A10: Composability | 0 | No change |
 | A11: Structured Failure | 0 | No change |
 | A12: System Boundary | 0 | No change |
@@ -92,13 +92,13 @@ followed the old post-release recipe would spend most of its budget re-confirmin
 ## Goals
 
 **Primary goal:** bank a v1.0.0 anchor that measures AILANG against Python where the signal is (weak and
-mid models, non-saturated benchmarks) and skips, in a manifest and with evidence, the flagship cells that are already known.
+mid models, non-saturated benchmarks), with flagships measured only where they still fail (a separate frontier panel).
 
 **Success metrics:**
 - The tiers match their CURATION.md definitions again: core lands in the 70–95% band for the weak band of models.
 - The anchor costs under $16 metered, plus subscription quota for agent mode.
-- Every result row in the anchor was measured on the pinned binary; every flagship cell not run is listed
-  in the manifest with its evidence, and no statistic counts it.
+- Every result row in the anchor was measured on the pinned binary, and the per-model table contains
+  only fully measured bands (weak and mid); flagship numbers appear only in the frontier panel.
 - At least one third-party benchmark is piloted, so a published per-language baseline sits beside ours.
 
 ## High-Impact Decisions
@@ -107,7 +107,7 @@ mid models, non-saturated benchmarks) and skips, in a manifest and with evidence
 |----------|-----------------|-----------|----------|-------------|
 | D1: Judge saturation **per model band** (weak / mid / flagship), not across all models | A benchmark every flagship passes can still separate weak models. This is what stops us paying flagships for known passes without throwing away weak-model signal | human | design | med |
 | D2: Replace "N consecutive baselines" in CURATION.md §5 with a **rolling-window evidence rule**: ≥ k runs over ≥ m models of the band, on versions at or after the last comparability boundary (rc.3, V9) | Without it the promotion and demotion rules can never fire again | human | design | med |
-| D3: **Skipping known cells (narrowed after quorum round 1).** In **standard mode only**, a **flagship** is not run on a (benchmark, language) cell that ≥ 2 weak-band models ran and all passed in the window. The skip is recorded **only in the anchor manifest**, never as a result row, so no existing consumer sees it. The mid band and agent mode are always measured. Each anchor re-runs a random 10% sample of skipped cells on flagships, so the premise stays measured (V14) | Decides which flagship cells the v1.0.0 anchor measures | human | design | med |
+| D3: **Flagships go in a separate frontier panel** (ruled: option A, Mark 2026-12-03). The anchor's per-model table and its `latest.json` entry cover the weak and mid bands, fully measured. Flagships run the frontier tier only, in their own directory and report, never merged into per-model aggregates. No skip rule and no monotonicity premise (quorum rounds 1–2) | Decides what v1.0.0 reports for flagships | human | design | med |
 | D4: Anchor scope: AILANG + Python, standard mode for all bands, **agent mode on subscription lanes for the weak/mid band only**. Other languages wait for budget | Fixes what the v1.0.0 number means | human | design | med |
 | D5: Approve the tier moves listed in [Proposed tier moves](#proposed-tier-moves), including the **flagship roster** they rely on | Moves the headline number. It needs `events.yml` entries and re-centred tier tests | human | design | med |
 | D6: Third-party pilot order: PyLang + EsoLang-Bench drop-ins first, then the MultiPL-E translator | Licences and engineering cost differ. PyLang is CC-BY-NC | human | Phase 4 | low |
@@ -117,7 +117,7 @@ mid models, non-saturated benchmarks) and skips, in a manifest and with evidence
 
 - [ ] D1: per-band saturation
 - [ ] D2: rolling-window rule (values of k and m; proposed k = 3 runs, m = 2 models per band)
-- [ ] D3: skipping known flagship cells (standard mode, manifest-only, 10% re-run sample)
+- [x] D3: flagships in a separate frontier panel (option A, ruled 2026-12-03)
 - [ ] D5: tier moves and flagship roster
 
 ## Solution Design
@@ -128,8 +128,8 @@ Four moves, in order of cost:
 
 1. **Re-curate (free).** Apply the existing rules to the data we have, judged per band, and update the
    rules so they can fire under rolling (Phase 0).
-2. **Record skips in a manifest, not in the results (cheap engineering).** A manifest that lists
-   measured and skipped cells, and a selector that respects tier and band (Phase 1).
+2. **Pin the anchor (cheap engineering).** A manifest that records what was run on which binary,
+   and a selector that respects tier and band (Phase 1).
 3. **Run only the cells that are unknown (about $10).** The weak and mid bands on everything that is not
    smoke; flagships on the frontier tier only (Phases 2–3).
 4. **Add signal from outside (Phase 4).** Third-party benchmarks that already measure "a language
@@ -141,7 +141,7 @@ Four moves, in order of cost:
 |---|---|---|
 | weak | `or-glm-5-3-flash`, `or-deepseek-v4-1-flash`, `claude-haiku-5-5`, `gpt6-luna` | **Primary signal.** AILANG vs Python gap, learnability |
 | mid | `gemini-3-8-flash`, `claude-sonnet-5-5`, `or-glm-5-3` | Confirms weak-band findings; the decision rule's second arm |
-| flagship | `claude-opus-5-5`, `gpt6-sol`, `gemini-4-argon`, `claude-fable-5-1` | Frontier tier only; regression guard elsewhere |
+| flagship | `claude-opus-5-5`, `gpt6-sol`, `gemini-4-argon`, `claude-fable-5-1` | Frontier panel only, reported separately; the rolling bank stays their regression guard elsewhere |
 
 The roster is part of D5. Anthropic, OpenAI and Google models use their direct lanes, never OpenRouter
 (`.claude/rules/eval.md`). Gemini 3.8 Flash doubles in price on 2027-01-01, so its rows should run in December.
@@ -153,9 +153,9 @@ The roster is part of D5. Anthropic, OpenAI and Google models use their direct l
 2. **§5 evidence.** Every "N consecutive baselines" becomes the D2 rolling-window rule, evaluated **per band**.
    The 4-dimension demotion rule stays. A dimension with no data still blocks demotion.
 3. **§5 frontier.** "Every frontier model passes" names the flagship roster above, so the rule can be checked mechanically.
-4. **New §5a, skipped cells (D3).** Defines when a flagship standard-mode cell may be skipped, that the
-   skip lives only in the anchor manifest with its evidence runs, the 10% re-run sample, and that a
-   skipped cell is never evidence for a promotion or demotion.
+4. **New §5a, anchors.** An anchor is a pinned, fully measured run of the weak and mid bands over every
+   non-smoke, non-long-frontier tier, plus a separate flagship frontier panel. Nothing in an anchor is
+   carried forward from earlier runs.
 5. **New §5b, comparability boundaries.** Records rc.3 (MOD017, TC_UNBOUND_TYPE_001) as a boundary and
    says how to record the next one, alongside the existing local-model boundaries.
 
@@ -193,17 +193,22 @@ confirmations only for cells that would trigger a tier move (V7 shows one run is
 | core + stretch + frontier + new stretch | standard | weak (4 models) | AILANG, Python | ~480, less the 58 already run on rc.4 | ~$2 |
 | same | standard | mid (3 models) | AILANG, Python | ~360, all measured | ~$5 |
 | stretch + frontier | agent, subscription lanes | weak/mid: Haiku 5.5 (claude CLI), GLM Flash (pi), Sonnet 5.5 | AILANG, Python | ~200 | quota + under $1 metered |
-| frontier (3 after moves) + cells some weak model failed | standard | flagship (4) | AILANG, Python | ~24 + the failed cells | ~$3–6 |
-| 10% sample of skipped flagship cells | standard | flagship (4) | AILANG, Python | ~30 | ~$2 |
-| remaining flagship cells | — | — | — | 0: skipped, listed in the manifest | $0 |
+| frontier (3 after moves) — the **frontier panel** | standard | flagship (4) | AILANG, Python | 24 | ~$3 |
+| every other tier, flagship band | — | — | — | 0: not part of the anchor | $0 |
 | smoke, long-frontier | — | — | — | 0 | $0 |
 
-**Total: about $13–16 metered** (the old full-baseline recipe cost $98–135). The stage-1 run on rc.4
+**Total: about $10–12 metered** (the old full-baseline recipe cost $98–135). The stage-1 run on rc.4
 ($0.23, V6) is reused as the GLM Flash rows if D7 accepts rc.4.
 
-**Reporting.** Flagship statistics in the anchor are computed over measured cells only and say so
-("flagship: frontier tier + N sampled cells"). The manifest's skipped list is linked from the report,
-never merged into it.
+**Reporting.** The v1.0.0 `latest.json` entry is built from `eval_results/baselines/v1.0.0/` (weak +
+mid only). The frontier panel lives in the sibling directory `eval_results/baselines/v1.0.0-frontier/`
+and is reported with `eval-elo` and a markdown table in the anchor README. It is never passed to
+`eval-report`, so no per-model aggregate mixes a flagship's hardest-cells-only rate with the fully
+measured bands (quorum round 2, objection a).
+
+**Pilot first (Mark, 2026-12-03).** Phase 2 starts with two weak-band models, GLM 5.3 Flash and Claude
+Haiku 5.5, over the whole run set. It checks Python coverage per benchmark, cost per run, and harness
+errors before the remaining weak and mid models run.
 
 **Agent-mode guard.** A published study found frontier agents writing a *Python generator* that emits the
 target language (survey item [36]). For agent rows, the anchor records whether the final artifact was
@@ -232,11 +237,11 @@ The three `programbench_probe_*` experimental benchmarks are trivial CLIs and ge
 ### Architecture
 
 **Components:**
-1. **Manifest** `eval_results/baselines/v1.0.0/manifest.json`: binary commit, prompt hash, stdlib source,
-   band roster, per-tier benchmark list, modes, trials, the comparability boundary, and a `skipped` list
-   (`{model, benchmark, lang, reason, evidence: [result files]}`). It sits beside the result directories,
-   not inside them, so tools that glob result rows never read it.
-2. **No change to the result-row schema.** Result directories contain only rows `eval-suite` measured.
+1. **Manifest** `eval_results/baselines/v1.0.0.manifest.json`, a sibling file outside every result
+   directory, so no result walker can ingest it: binary commit, prompt hash, stdlib source, band roster,
+   per-tier benchmark list, modes, trials and the comparability boundary.
+2. **No change to the result-row schema.** Result directories contain only rows `eval-suite` measured;
+   the frontier panel is a separate directory.
 3. **History flag** in `latest.json` `history[]`: an additive, `omitempty` `rerun` boolean on
    `HistoryEntry`. False for the v0.54.x relabels, true for anchors, so the dashboard can stop presenting
    relabels as reruns.
@@ -251,7 +256,7 @@ Every consumer of banked results, and what this design does to it:
 |---|---|---|
 | `ailang eval-elo` (rating fit, `--persist` to the observatory DB) | result rows in a directory | None: no synthetic rows exist |
 | `--benchmarks-by-confidence` | observatory ratings DB | Gains `--tier`/`--band`; fit inputs unchanged |
-| `ailang eval-report` → `latest.json` (pass rates, `cost_usd`, tiers, `benchmarkEvidence`) | result rows | None for aggregates. `HistoryEntry` gains an additive `rerun` field |
+| `ailang eval-report` → `latest.json` (pass rates, `cost_usd`, tiers, `benchmarkEvidence`) | result rows | None for aggregates: the anchor's input directory holds only fully measured weak and mid bands, and the frontier panel is never passed to it. `HistoryEntry` gains an additive `rerun` field |
 | Cost-per-success KPI ([M-COST-PER-SUCCESS-KPI](../../implemented/v1_0_0/m-cost-per-success-kpi.md)) | its frozen cohort `eval_results/baseline_v1_0/` | None: a separate directory, not touched |
 | Headline KPI ([M-EVAL-AILANG-ADVANTAGE](../v0_55_0/m-eval-ailang-advantage-program.md)) | its own cohorts and `eval-paired` | None |
 | Dashboard (`docs/src/components/BenchmarkPerformance/{OverallTrends,HistoryAccess}.jsx`, `BenchmarkDashboard/*`) | `latest.json` | Unknown JSON fields are ignored by these readers; showing the `rerun` label is optional follow-up |
@@ -269,19 +274,20 @@ reproduces the existing v0.32.0 history entry byte-for-byte apart from the absen
 - [ ] Refresh the model roster in `.claude/skills/post-release/SKILL.md` to the band table
 
 **Phase 1: tooling (~1.5 days)**
-- [ ] Manifest writer: computes the skipped list from the window (≥ 2 weak-band models ran, all passed), draws the 10% re-run sample with a recorded seed, and writes `manifest.json` beside the result dirs (`tools/` script; the CLI budget favours a script)
+- [ ] Manifest writer: records binary, prompt hash, roster, per-tier lists and boundary into the sibling `v1.0.0.manifest.json` (`tools/` script; the CLI budget favours a script)
 - [ ] `rerun` flag (additive, `omitempty`) in `eval-report` history entries
 - [ ] Selector: `--tier` filter + `--band` median
-- [ ] Unit tests: TST-V1B-01 (the skip rule never skips a mid-band or agent-mode cell, and never a cell with < 2 weak-band runs), TST-V1B-02 (selector honours the `--tier` filter, so smoke is excluded), TST-V1B-03 (history `rerun` round-trips and is absent when unset), TST-V1B-04 (a directory holding a manifest gives identical `eval-elo` and `eval-report` output to the same directory without it)
+- [ ] Unit tests: TST-V1B-01 (the anchor's `eval-report` input contains no flagship rows), TST-V1B-02 (selector honours the `--tier` filter, so smoke is excluded), TST-V1B-03 (history `rerun` round-trips and is absent when unset), TST-V1B-04 (`eval-elo` and `eval-report` output for `v1.0.0/` is identical with and without the sibling manifest present)
 
 **Phase 2: weak/mid anchor rows (~$6 + quota)**
+- [ ] Pilot: GLM 5.3 Flash + Claude Haiku 5.5, row 1's benchmark set, standard mode, AILANG + Python; review coverage, cost per run and `error_category` before continuing
 - [ ] Rows 1–3 of the run plan on the D7 binary, scratch binary first on PATH with its own stdlib
 - [ ] 3-trial confirmations for cells that would trigger a move; then apply the pending candidate moves
 - [ ] Error-category triage before any conclusion (`error_category` first; `api_error` means cause unknown)
 
-**Phase 3: flagship frontier rows (~$3, final tag)**
-- [ ] Rows 4–5 of the run plan (frontier, weak-failed cells, 10% skipped sample); `eval-report` the anchor with `rerun: true`
-- [ ] Record the sample's outcome as a new V14 row: any flagship failure on a sampled skipped cell suspends the skip rule for that benchmark at the next anchor
+**Phase 3: frontier panel (~$3, final tag)**
+- [ ] Row 4 of the run plan into `eval_results/baselines/v1.0.0-frontier/`; `eval-elo` + README table; then `eval-report` the weak/mid anchor with `rerun: true`
+- [ ] If any frontier-panel benchmark is now passed by every flagship, it is a §5 demotion candidate for the next curation review
 
 **Phase 4: third-party pilot (into v1.1.0)**
 - [ ] Verify licences and sizes for PyLang and EsoLang-Bench from their repos (V13 pending rows)
@@ -291,8 +297,8 @@ reproduces the existing v0.32.0 history entry byte-for-byte apart from the absen
 ### Files to Modify/Create
 
 **New files:**
-- `eval_results/baselines/v1.0.0/manifest.json`, the anchor manifest
-- `tools/eval-anchor-manifest.sh` (or Python under `tools/`), writes the manifest and skipped list (~150 LOC)
+- `eval_results/baselines/v1.0.0.manifest.json`, the anchor manifest (sibling of the result dirs)
+- `tools/eval-anchor-manifest.sh` (or Python under `tools/`), writes the manifest (~100 LOC)
 
 **Modified files:**
 - `benchmarks/CURATION.md`, policy changes
@@ -313,16 +319,16 @@ model, including smoke ones; a flagship then pays to re-pass `cli_args`.
 ailang eval-suite --benchmarks-by-confidence auto --tier core,stretch,frontier --band weak \
   --models or-glm-5-3-flash,or-deepseek-v4-1-flash,claude-haiku-5-5,gpt6-luna \
   --langs ailang,python --budget-usd 3 --output eval_results/baselines/v1.0.0/weak
-tools/eval-anchor-manifest.sh --window rc.3.. --skip-flagship-if weak eval_results/baselines/v1.0.0
+ailang eval-suite --tier frontier --models claude-opus-5-5,gpt6-sol,gemini-4-argon,claude-fable-5-1 \
+  --langs ailang,python --budget-usd 4 --output eval_results/baselines/v1.0.0-frontier
 ```
-The flagship's `cli_args` cell appears in `manifest.json` under `skipped`, with the weak-band runs as
-evidence, and nowhere in the result rows. It costs nothing and no statistic counts it.
+No flagship pays to re-pass `cli_args`, and no flagship number is mixed into the per-model table.
 
 ## Success Criteria
 
 - [ ] Every D5 move is applied with its evidence row, the two tier tests pass, and `events.yml` has the entry
 - [ ] TST-V1B-01 to TST-V1B-04 pass
-- [ ] The anchor manifest exists; every result row in `eval_results/baselines/v1.0.0/` was measured on the manifest binary, and every flagship cell not run is in the manifest's `skipped` list with evidence
+- [ ] The anchor manifest exists; every result row in `eval_results/baselines/v1.0.0/` and `v1.0.0-frontier/` was measured on the manifest binary, and `v1.0.0/` holds no flagship rows
 - [ ] Metered spend for Phases 2–3 is under $16 (from the banked `cost_usd`, plus the OpenRouter key counter)
 - [ ] `latest.json` carries the anchor with `rerun: true`, and the v0.54.x entries carry `rerun: false`
 - [ ] Core lands in 70–95% AILANG for the weak band after the moves; if not, the doc records why
@@ -331,7 +337,7 @@ evidence, and nowhere in the result rows. It costs nothing and no statistic coun
 
 **Unit tests:** TST-V1B-01..03 above; tier-count tests re-centred.
 **Integration:** a dry-run of each anchor row shows the planned run count and no smoke benchmarks.
-**Manual:** spot-check 5 skipped cells against their evidence runs; spot-check agent transcripts for generator-written AILANG.
+**Manual:** check the v1.0.0 `latest.json` entry lists no flagship model; spot-check agent transcripts for generator-written AILANG.
 
 ## Deferred Decisions
 
@@ -350,8 +356,8 @@ evidence, and nowhere in the result rows. It costs nothing and no statistic coun
 
 | Risk | Impact | Mitigation |
 |------|--------|-----------|
-| A skipped flagship cell would have failed | Med | Measured, not assumed: 0 of 106 flagship runs failed on 43 weak-all-pass cells (V14). Each anchor re-runs a 10% sample; one failure suspends the skip for that benchmark. Agent mode is never skipped, because strong models fail there on budget caps, which is orthogonal to difficulty (advantage program Phase 0) |
-| A skipped cell leaks into a statistic | High if it happened | Skips are never result rows (Conflict Surface); TST-V1B-04 proves the manifest changes no consumer's output |
+| Flagship numbers are missing from the headline table | Low | Intended (option A): strong models give little signal (advantage program Phase 0). The frontier panel and the rolling bank still report them, labelled as such |
+| Frontier-panel rows leak into an aggregate | Med | Separate directory, never an `eval-report` input; TST-V1B-01 |
 | Single-run noise drives a tier move | Med | Moves require the D2 window *and* a 3-trial confirmation (V7, V8) |
 | rc.3 strictness makes pre-boundary data look like a regression | Med | §5b boundary; the window starts at rc.3 |
 | Third-party licence misread | Med | Phase 4's first task verifies each licence from the source repo; NC data stays out of training |
@@ -374,7 +380,7 @@ evidence, and nowhere in the result rows. It costs nothing and no statistic coun
 | V10 | The two tier-pinning tests exist | `spec_test.go:335`, `eval_suite_flags_test.go:52` | Confirmed |
 | V11 | Registered harness languages: ailang, python, go, javascript, moonbit, aver | `ls internal/eval_harness/langreg/` | Confirmed |
 | V12 | No release baseline since v0.32.0 | `ls eval_results/baselines/` | Confirmed |
-| V14 | Weak-band passes predict flagship passes in standard mode (D3's premise) | Rolling bank, standard mode: cells where ≥ 2 weak-band models ran and all passed, then every flagship run on the same cell | **0 of 106** flagship runs failed across 43 cells. Weak → mid: 6 of 156 failed, all `gemini-3-8-flash` `runtime_error` on smoke benchmarks at v0.34.0, and the two inspected were harness noise (an execution timeout; observatory log lines in stderr). The mid band therefore stays fully measured |
+| V14 | (Historical; no longer load-bearing after the D3 ruling.) Weak-band passes predicted flagship passes in standard mode | Rolling bank, standard mode: cells where ≥ 2 weak-band models ran and all passed, then every flagship run on the same cell | **0 of 106** flagship runs failed across 43 cells. Weak → mid: 6 of 156 failed, all `gemini-3-8-flash` `runtime_error` on smoke benchmarks at v0.34.0, and the two inspected were harness noise (an execution timeout; observatory log lines in stderr). The mid band therefore stays fully measured |
 | V15 | Consumers of result rows and history entries | `grep 'json:"history'` → `internal/eval_analysis/types.go:317`; `cost_usd` readers in `internal/eval_analysis/export*.go`, `sweet_spot*.go`; dashboard readers under `docs/src/components/BenchmarkPerformance/` and `BenchmarkDashboard/` | Confirmed; listed in the Conflict Surface |
 | V13 | Third-party sizes, licences and published scores | Web survey 2026-12-03 (MultiPL-E github.com/nuprl/MultiPL-E; PyLang github.com/amazon-science/pylang, arXiv 2605.15607; EsoLang-Bench github.com/Lossfunk/EsolangBench, arXiv 2603.09678; McEval/Gleam-MoonBit arXiv 2606.16827; LiveCodeBench HF livecodebench/code_generation_lite) | **PENDING**: each is re-verified from its source repo in Phase 4 before adoption |
 
@@ -409,6 +415,9 @@ editing: they need a human ruling on what the v1.0.0 anchor reports for flagship
 - **B. Flagships fully measured** on core + stretch + frontier, standard mode. No skip rule. About $55–65.
 - **C. Keep D3 for later anchors only**: bank the rc.3+ rolling evidence first, re-measure V14 in-window,
   sample per benchmark rather than per cell, and teach the exporters a per-band denominator.
+
+**Human ruling (Mark, 2026-12-03): option A**, with a two-model pilot before the full weak and mid
+bands. The skip rule is dropped; the doc above is revised accordingly. Round 3 reviews the revised doc.
 
 ## Related Documents
 
