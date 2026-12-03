@@ -32504,7 +32504,7 @@
     ]
   },
   "version": "v1.0.0",
-  "timestamp": "2026-12-03T19:45:08+01:00",
+  "timestamp": "2026-12-03T20:00:49+01:00",
   "totalRuns": 1916,
   "aggregates": {
     "agentBenchmarks": [
@@ -83125,7 +83125,7 @@
   "history": [
     {
       "version": "v1.0.0",
-      "timestamp": "2026-12-03T19:45:03+01:00",
+      "timestamp": "2026-12-03T20:00:42+01:00",
       "successRate": 0.8799582463465553,
       "totalRuns": 1916,
       "successCount": 1686,
@@ -122714,6 +122714,483 @@
     "slow_threshold_ms": 60000,
     "total_runs": 5952
   },
+  "recommendations": {
+    "rules": "Current release only; runs that failed for harness reasons are not measurements and are not counted; strongest = highest pass rate; best value = cheapest per solved task within 5 points of the strongest; local models are on their own leaderboard.",
+    "useCases": [
+      {
+        "id": "agent-ailang",
+        "title": "Coding agent writing AILANG",
+        "realWork": "An agent with a shell that writes, runs and fixes AILANG until it works: CLI tools, parsers, data pipelines, feature work.",
+        "mode": "agent",
+        "lang": "ailang",
+        "tiers": null,
+        "minRuns": 20,
+        "version": "v1.0.0-rc.4",
+        "strongest": {
+          "model": "agy-gemini-4-hydrogen",
+          "harness": "agy",
+          "runs": 59,
+          "passes": 59,
+          "passRate": 1,
+          "costPerSuccessUsd": 0.22407848771186445,
+          "costBasis": "list-price-equivalent",
+          "medianMsToPass": 38417,
+          "medianTurns": 8
+        },
+        "value": {
+          "model": "claude-haiku-5-5",
+          "harness": "claude",
+          "runs": 62,
+          "passes": 61,
+          "passRate": 0.9838709677419355,
+          "costPerSuccessUsd": 0.01337277188524591,
+          "costBasis": "list-price-equivalent",
+          "medianMsToPass": 14464,
+          "medianTurns": 4
+        },
+        "fastest": {
+          "model": "claude-haiku-5-5",
+          "harness": "claude",
+          "runs": 62,
+          "passes": 61,
+          "passRate": 0.9838709677419355,
+          "costPerSuccessUsd": 0.01337277188524591,
+          "costBasis": "list-price-equivalent",
+          "medianMsToPass": 14464,
+          "medianTurns": 4
+        },
+        "compared": [
+          {
+            "model": "agy-gemini-4-hydrogen",
+            "harness": "agy",
+            "runs": 59,
+            "passes": 59,
+            "passRate": 1,
+            "costPerSuccessUsd": 0.22407848771186445,
+            "costBasis": "list-price-equivalent",
+            "medianMsToPass": 38417,
+            "medianTurns": 8
+          },
+          {
+            "model": "claude-haiku-5-5",
+            "harness": "claude",
+            "runs": 62,
+            "passes": 61,
+            "passRate": 0.9838709677419355,
+            "costPerSuccessUsd": 0.01337277188524591,
+            "costBasis": "list-price-equivalent",
+            "medianMsToPass": 14464,
+            "medianTurns": 4
+          },
+          {
+            "model": "gpt6-luna",
+            "harness": "codex",
+            "runs": 62,
+            "passes": 60,
+            "passRate": 0.967741935483871,
+            "costPerSuccessUsd": 0.03396338666666667,
+            "costBasis": "list-price-equivalent",
+            "medianMsToPass": 26170,
+            "medianTurns": 5
+          }
+        ],
+        "excluded": [
+          {
+            "model": "opencode-qwen3-8-27b",
+            "harness": "opencode",
+            "reason": "local model: see the local-model leaderboard"
+          },
+          {
+            "model": "pi-qwen3-8-27b",
+            "harness": "pi",
+            "reason": "local model: see the local-model leaderboard"
+          }
+        ]
+      },
+      {
+        "id": "agent-ailang-hard",
+        "title": "Hard AILANG work, with an agent",
+        "realWork": "Library-grade components and long exact specifications: interpreters, resolvers, multi-file parser rewrites, spec conformance.",
+        "mode": "agent",
+        "lang": "ailang",
+        "tiers": [
+          "stretch",
+          "frontier",
+          "long-frontier"
+        ],
+        "minRuns": 10,
+        "version": "v1.0.0-rc.4",
+        "strongest": {
+          "model": "agy-gemini-4-hydrogen",
+          "harness": "agy",
+          "runs": 34,
+          "passes": 34,
+          "passRate": 1,
+          "costPerSuccessUsd": 0.2426202727941177,
+          "costBasis": "list-price-equivalent",
+          "medianMsToPass": 40446,
+          "medianTurns": 8
+        },
+        "value": {
+          "model": "claude-haiku-5-5",
+          "harness": "claude",
+          "runs": 37,
+          "passes": 36,
+          "passRate": 0.972972972972973,
+          "costPerSuccessUsd": 0.01762956013888889,
+          "costBasis": "list-price-equivalent",
+          "medianMsToPass": 20120,
+          "medianTurns": 4
+        },
+        "fastest": {
+          "model": "claude-haiku-5-5",
+          "harness": "claude",
+          "runs": 37,
+          "passes": 36,
+          "passRate": 0.972972972972973,
+          "costPerSuccessUsd": 0.01762956013888889,
+          "costBasis": "list-price-equivalent",
+          "medianMsToPass": 20120,
+          "medianTurns": 4
+        },
+        "compared": [
+          {
+            "model": "agy-gemini-4-hydrogen",
+            "harness": "agy",
+            "runs": 34,
+            "passes": 34,
+            "passRate": 1,
+            "costPerSuccessUsd": 0.2426202727941177,
+            "costBasis": "list-price-equivalent",
+            "medianMsToPass": 40446,
+            "medianTurns": 8
+          },
+          {
+            "model": "claude-haiku-5-5",
+            "harness": "claude",
+            "runs": 37,
+            "passes": 36,
+            "passRate": 0.972972972972973,
+            "costPerSuccessUsd": 0.01762956013888889,
+            "costBasis": "list-price-equivalent",
+            "medianMsToPass": 20120,
+            "medianTurns": 4
+          },
+          {
+            "model": "gpt6-luna",
+            "harness": "codex",
+            "runs": 37,
+            "passes": 35,
+            "passRate": 0.9459459459459459,
+            "costPerSuccessUsd": 0.03812988285714286,
+            "costBasis": "list-price-equivalent",
+            "medianMsToPass": 32724,
+            "medianTurns": 5
+          }
+        ],
+        "excluded": [
+          {
+            "model": "pi-qwen3-8-27b",
+            "harness": "pi",
+            "reason": "local model: see the local-model leaderboard"
+          }
+        ]
+      },
+      {
+        "id": "single-ailang",
+        "title": "AILANG in one call (no tools)",
+        "realWork": "Generating a function or small program in a single reply: chat answers, code completion, codegen inside an application.",
+        "mode": "standard",
+        "lang": "ailang",
+        "tiers": null,
+        "minRuns": 20,
+        "version": "v1.0.0-rc.4",
+        "strongest": {
+          "model": "gemini-4-hydrogen",
+          "harness": "direct_api",
+          "runs": 61,
+          "passes": 61,
+          "passRate": 1,
+          "costPerSuccessUsd": 0.09614818032786884,
+          "costBasis": "metered"
+        },
+        "value": {
+          "model": "claude-sonnet-5-5",
+          "harness": "direct_api",
+          "runs": 61,
+          "passes": 58,
+          "passRate": 0.9508196721311475,
+          "costPerSuccessUsd": 0.011860275862068965,
+          "costBasis": "metered"
+        },
+        "compared": [
+          {
+            "model": "gemini-4-hydrogen",
+            "harness": "direct_api",
+            "runs": 61,
+            "passes": 61,
+            "passRate": 1,
+            "costPerSuccessUsd": 0.09614818032786884,
+            "costBasis": "metered"
+          },
+          {
+            "model": "gpt6-1-terra",
+            "harness": "direct_api",
+            "runs": 61,
+            "passes": 59,
+            "passRate": 0.9672131147540983,
+            "costPerSuccessUsd": 0.0415436779661017,
+            "costBasis": "metered"
+          },
+          {
+            "model": "claude-sonnet-5-5",
+            "harness": "direct_api",
+            "runs": 61,
+            "passes": 58,
+            "passRate": 0.9508196721311475,
+            "costPerSuccessUsd": 0.011860275862068965,
+            "costBasis": "metered"
+          },
+          {
+            "model": "gemini-3-8-flash",
+            "harness": "direct_api",
+            "runs": 61,
+            "passes": 58,
+            "passRate": 0.9508196721311475,
+            "costPerSuccessUsd": 0.0556052974137931,
+            "costBasis": "metered"
+          },
+          {
+            "model": "claude-haiku-5-5",
+            "harness": "direct_api",
+            "runs": 61,
+            "passes": 56,
+            "passRate": 0.9180327868852459,
+            "costPerSuccessUsd": 0.0015830839285714288,
+            "costBasis": "metered"
+          },
+          {
+            "model": "gpt6-luna",
+            "harness": "direct_api",
+            "runs": 61,
+            "passes": 56,
+            "passRate": 0.9180327868852459,
+            "costPerSuccessUsd": 0.005032791071428571,
+            "costBasis": "metered"
+          },
+          {
+            "model": "or-deepseek-v4-1-flash",
+            "harness": "direct_api",
+            "runs": 61,
+            "passes": 53,
+            "passRate": 0.8688524590163934,
+            "costPerSuccessUsd": 0.0018259553962264145,
+            "costBasis": "metered"
+          },
+          {
+            "model": "or-glm-5-3-flash",
+            "harness": "direct_api",
+            "runs": 61,
+            "passes": 48,
+            "passRate": 0.7868852459016393,
+            "costPerSuccessUsd": 0.010285538541666665,
+            "costBasis": "metered"
+          },
+          {
+            "model": "gemini-3-5-flash-lite",
+            "harness": "direct_api",
+            "runs": 61,
+            "passes": 36,
+            "passRate": 0.5901639344262295,
+            "costPerSuccessUsd": 0.028895611111111115,
+            "costBasis": "metered"
+          }
+        ],
+        "excluded": [
+          {
+            "model": "claude-opus-5-5",
+            "harness": "direct_api",
+            "reason": "too few runs on this release"
+          },
+          {
+            "model": "gemini-4-neon",
+            "harness": "direct_api",
+            "reason": "too few runs on this release"
+          },
+          {
+            "model": "gpt6-2-sol",
+            "harness": "direct_api",
+            "reason": "too few runs on this release"
+          },
+          {
+            "model": "oc-glm-5-4",
+            "harness": "direct_api",
+            "reason": "too few runs on this release"
+          }
+        ]
+      },
+      {
+        "id": "single-python",
+        "title": "Python in one call (reference)",
+        "realWork": "The same tasks in Python, for comparison with AILANG.",
+        "mode": "standard",
+        "lang": "python",
+        "tiers": null,
+        "minRuns": 20,
+        "version": "v1.0.0-rc.4",
+        "strongest": {
+          "model": "gpt6-luna",
+          "harness": "direct_api",
+          "runs": 60,
+          "passes": 58,
+          "passRate": 0.9666666666666667,
+          "costPerSuccessUsd": 0.000501053448275862,
+          "costBasis": "metered"
+        },
+        "value": {
+          "model": "gpt6-luna",
+          "harness": "direct_api",
+          "runs": 60,
+          "passes": 58,
+          "passRate": 0.9666666666666667,
+          "costPerSuccessUsd": 0.000501053448275862,
+          "costBasis": "metered"
+        },
+        "compared": [
+          {
+            "model": "gpt6-luna",
+            "harness": "direct_api",
+            "runs": 60,
+            "passes": 58,
+            "passRate": 0.9666666666666667,
+            "costPerSuccessUsd": 0.000501053448275862,
+            "costBasis": "metered"
+          },
+          {
+            "model": "gpt6-1-terra",
+            "harness": "direct_api",
+            "runs": 60,
+            "passes": 56,
+            "passRate": 0.9333333333333333,
+            "costPerSuccessUsd": 0.0035201071428571447,
+            "costBasis": "metered"
+          },
+          {
+            "model": "gemini-3-8-flash",
+            "harness": "direct_api",
+            "runs": 60,
+            "passes": 56,
+            "passRate": 0.9333333333333333,
+            "costPerSuccessUsd": 0.013387084821428571,
+            "costBasis": "metered"
+          },
+          {
+            "model": "gemini-4-hydrogen",
+            "harness": "direct_api",
+            "runs": 60,
+            "passes": 56,
+            "passRate": 0.9333333333333333,
+            "costPerSuccessUsd": 0.02065566964285714,
+            "costBasis": "metered"
+          },
+          {
+            "model": "claude-sonnet-5-5",
+            "harness": "direct_api",
+            "runs": 60,
+            "passes": 55,
+            "passRate": 0.9166666666666666,
+            "costPerSuccessUsd": 0.008621127272727269,
+            "costBasis": "metered"
+          },
+          {
+            "model": "or-deepseek-v4-1-flash",
+            "harness": "direct_api",
+            "runs": 60,
+            "passes": 54,
+            "passRate": 0.9,
+            "costPerSuccessUsd": 0.00022119648888888893,
+            "costBasis": "metered"
+          },
+          {
+            "model": "claude-haiku-5-5",
+            "harness": "direct_api",
+            "runs": 60,
+            "passes": 51,
+            "passRate": 0.85,
+            "costPerSuccessUsd": 0.0008207470588235293,
+            "costBasis": "metered"
+          },
+          {
+            "model": "or-glm-5-3-flash",
+            "harness": "direct_api",
+            "runs": 60,
+            "passes": 43,
+            "passRate": 0.7166666666666667,
+            "costPerSuccessUsd": 0.0016386430232558145,
+            "costBasis": "metered"
+          },
+          {
+            "model": "gemini-3-5-flash-lite",
+            "harness": "direct_api",
+            "runs": 60,
+            "passes": 41,
+            "passRate": 0.6833333333333333,
+            "costPerSuccessUsd": 0.006241626829268292,
+            "costBasis": "metered"
+          }
+        ],
+        "excluded": [
+          {
+            "model": "claude-opus-5-5",
+            "harness": "direct_api",
+            "reason": "too few runs on this release"
+          },
+          {
+            "model": "gemini-4-neon",
+            "harness": "direct_api",
+            "reason": "too few runs on this release"
+          },
+          {
+            "model": "gpt6-2-sol",
+            "harness": "direct_api",
+            "reason": "too few runs on this release"
+          },
+          {
+            "model": "oc-glm-5-4",
+            "harness": "direct_api",
+            "reason": "too few runs on this release"
+          }
+        ]
+      }
+    ],
+    "tiers": [
+      {
+        "tier": "smoke",
+        "realWork": "The floor: can the model write AILANG at all.",
+        "examples": "records, ADTs, folds, JSON in and out, FizzBuzz"
+      },
+      {
+        "tier": "core",
+        "realWork": "Everyday programs: scripts and service glue.",
+        "examples": "read a file or stdin, parse CSV/JSON/config, call an HTTP API, state machines, Result error handling, effects in signatures"
+      },
+      {
+        "tier": "stretch",
+        "realWork": "Substantial single modules with traps: library-grade components.",
+        "examples": "a bytecode VM, a precedence parser, a backtracking dependency resolver, an LFU cache, type unification, contest problems"
+      },
+      {
+        "tier": "frontier",
+        "realWork": "Multi-pass or multi-file work in an existing codebase.",
+        "examples": "an SSA constant-folding optimiser, reimplementing the markdown and DOCX parsers across several files"
+      },
+      {
+        "tier": "long-frontier",
+        "realWork": "Long exact specifications where one slip fails the task.",
+        "examples": "CommonMark emphasis rules, a legal-obligation reasoner, a ten-part exact-output gauntlet, a quine"
+      }
+    ]
+  },
   "ratings": {
     "agent": {
       "benchmarks": [
@@ -125112,14 +125589,14 @@
             {
               "band": "Easy",
               "elo": 1415.6,
-              "id": "run_length_encode_v2",
+              "id": "intent_annotated_solver",
               "passRate": 100,
               "saturated": false
             },
             {
               "band": "Easy",
               "elo": 1415.6,
-              "id": "intent_annotated_solver",
+              "id": "run_length_encode_v2",
               "passRate": 100,
               "saturated": false
             },
@@ -126267,14 +126744,14 @@
         {
           "band": "Trivial",
           "elo": 1097.8,
-          "id": "records_book",
+          "id": "numeric_modulo",
           "passRate": 100,
           "saturated": true
         },
         {
           "band": "Trivial",
           "elo": 1097.8,
-          "id": "numeric_modulo",
+          "id": "records_book",
           "passRate": 100,
           "saturated": true
         },
@@ -127661,15 +128138,15 @@
             {
               "band": "Easy",
               "elo": 1448.7,
-              "id": "bytecode_vm_trace",
-              "passRate": 100,
+              "id": "polymorphic_ord_defaulting",
+              "passRate": 88.9,
               "saturated": false
             },
             {
               "band": "Easy",
               "elo": 1448.7,
-              "id": "polymorphic_ord_defaulting",
-              "passRate": 88.9,
+              "id": "bytecode_vm_trace",
+              "passRate": 100,
               "saturated": false
             },
             {

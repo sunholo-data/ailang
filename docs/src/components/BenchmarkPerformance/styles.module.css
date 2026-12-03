@@ -74,3 +74,11 @@
 .taskLinks { columns: 2; font-size: .8rem; margin-top: 16px; }
 @media(max-width:760px) { .trendGrid { grid-template-columns: 1fr; } .trendControls { flex-wrap: wrap; } .trendControls select, .inspector input, .modelChoices label { min-height: 44px; } .taskLinks { columns: 1; } }
 @media(max-width:600px) { .mode { width: 100%; } .controls label { flex: 1; min-width: 120px; } .controls select, .controls input:not([type=checkbox]) { width: 100%; min-height: 44px; } .tableTools > .controls { width: 100%; } .detail { padding: 16px; } .detailGrid { grid-template-columns: repeat(2,minmax(0,1fr)); } .mode button, .close, .download { min-height: 44px; } }
+.recGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.recCard { border: 1px solid var(--ifm-color-emphasis-300); border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.recCard h3 { font-size: 1rem; margin: 0; }
+.recWork { font-size: .8rem; color: var(--ifm-color-emphasis-700); margin: 0; }
+.recPick { display: flex; flex-direction: column; gap: 2px; font-size: .8rem; border-top: 1px solid var(--ifm-color-emphasis-200); padding-top: 8px; }
+.recPick small, .recMeta { color: var(--ifm-color-emphasis-700); font-size: .7rem; }
+.recRole { font-size: .7rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--ifm-color-primary-dark); }
+.recSame { font-size: .75rem; color: var(--ifm-color-emphasis-700); margin: 0; }

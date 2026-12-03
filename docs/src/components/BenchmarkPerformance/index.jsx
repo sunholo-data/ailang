@@ -5,6 +5,7 @@ import ComparisonTable from './ComparisonTable';
 import OverallTrends from './OverallTrends';
 import EvidenceDetail from './EvidenceDetail';
 import HistoryAccess from './HistoryAccess';
+import Recommendations from './Recommendations';
 import styles from './styles.module.css';
 
 export default function BenchmarkPerformance() {
@@ -45,7 +46,8 @@ export function PerformanceView({ latest, rows, source }) {
     <div className={styles.provenance}><strong>Latest available evidence</strong><span>Published {latest.timestamp?.slice(0, 10) || 'date unavailable'}</span>
       <span>Snapshot {latest.version || 'version unavailable'}</span>{source === 'fallback' && <span className={styles.badge}>Static fallback copy</span>}</div>
     <p className={styles.intro}>Compare model capability, success rates and cost using saved results. Each measurement keeps its original AILANG version.</p>
-    <nav className={styles.nav} aria-label="Benchmark views"><a href="#overall-trends">Overall trends</a><a href="#compare-models">Model comparison</a>
+    <Recommendations latest={latest} />
+    <nav className={styles.nav} aria-label="Benchmark views"><a href="#which-model">Which model to use</a><a href="#overall-trends">Overall trends</a><a href="#compare-models">Model comparison</a>
       <a href="#saved-history">Saved history</a><a href="/docs/benchmarks/gallery">Tasks</a><a href="/docs/benchmarks/elo">ELO & difficulty</a><a href="/docs/benchmarks/value">Value & economics</a></nav>
     <OverallTrends latest={latest} />
     <section id="compare-models" className={styles.section}>

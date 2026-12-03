@@ -65,3 +65,25 @@ test('React scoped cells never borrow all-task cost or fabricate missing Python'
   const tokens = renderToStaticMarkup(React.createElement(Detail, { row: rows[0], scope: 'all', lang: 'ailang', onClose() {} }));
   assert.match(tokens, /Output tokens<strong>Not retained/);
 });
+
+test('Which-model section renders the published picks, and is absent without them', () => {
+  const pick = (model, harness, passes, runs, cost, ms) => ({ model, harness, passes, runs, passRate: passes / runs,
+    costPerSuccessUsd: cost, costBasis: 'list-price-equivalent', medianMsToPass: ms, medianTurns: 4 });
+  const strong = pick('agy-gemini-4-hydrogen', 'agy', 59, 59, 0.224, 38000), cheap = pick('claude-haiku-5-5', 'claude', 61, 62, 0.013, 14000);
+  const latest = fixture();
+  latest.recommendations = { rules: 'Current release only.', tiers: [{ tier: 'core', realWork: 'Everyday programs', examples: 'parse CSV' }],
+    useCases: [{ id: 'agent-ailang', title: 'Coding agent writing AILANG', realWork: 'An agent with a shell.', mode: 'agent', lang: 'ailang',
+      version: 'v1.0.0-rc.4', strongest: strong, value: cheap, fastest: cheap, compared: [strong, cheap],
+      excluded: [{ model: 'pi-qwen3-8-27b', harness: 'pi', reason: 'local model' }] }] };
+  const html = renderToStaticMarkup(React.createElement(PerformanceView, { latest, rows: evidenceRows(latest), source: 'fallback' }));
+  assert.match(html, /Which model to use/);
+  assert.match(html, /agy-gemini-4-hydrogen via agy/);
+  assert.match(html, /claude-haiku-5-5 via Claude Code/);
+  assert.match(html, /61\/62 passed \(98%\) · \$0.013 per solved task · 14 s median · 4 turns/);
+  assert.match(html, /Fastest: claude-haiku-5-5/, 'the fastest pick that is also the value pick is not repeated as a card');
+  assert.match(html, /What the task tiers mean in real AILANG work/);
+  assert.match(html, /pi-qwen3-8-27b \(local model\)/);
+  assert(html.indexOf('Which model to use') < html.indexOf('Model ELO over releases'), 'the advice sits above the trends');
+  const bare = renderToStaticMarkup(React.createElement(PerformanceView, { latest: fixture(), rows: evidenceRows(fixture()), source: 'fallback' }));
+  assert(!bare.includes('Which model to use</h2>'), 'no section when the snapshot has no recommendations');
+});
