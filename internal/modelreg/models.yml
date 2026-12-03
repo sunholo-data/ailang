@@ -3379,6 +3379,32 @@ models:
       Best measured open-weight AILANG writer on the v0.32.0 board (or-kimi-k3:
       84% AILANG, standard ELO 2115). Also a designer-rotation entry; the quorum
       benches it on its own designer turn.
+  oc-kimi-k3-1-pro:
+    api_name: "kimi-k3.1-pro:cloud"                    # Ollama Cloud route; listed in ollama.com /api/tags 2026-12-03
+    provider: "ollama"
+    default_thinking: "unknown"  # NOT probed — see or-kimi-k3-1-pro
+    description: "Kimi K3.1 Pro via Ollama Cloud (standard mode) — flat-rate route; the CURATION.md mid-band open-weight seat. REGISTERED ONLY: access, thinking, smoke and placement PENDING."
+    env_var: ""                                        # device key via `ollama signin`; OLLAMA_API_KEY is only for /api/usage
+    model_family: "kimi"
+    max_output_tokens: 65536  # same headroom as or-kimi-k3-1-pro
+    pricing:
+      # PROVISIONAL, oc-* convention: imputed from the OpenRouter twin's first-party rate
+      # ($2/$10). Real marginal cost is the flat-rate subscription quota.
+      input_per_1k: 0.002
+      output_per_1k: 0.010
+    budgets:
+      max_cost_usd: 0.60
+      hard_timeout_secs: 600
+    notes: |
+      Added 2026-12-03 at Mark's request (attended): the open-weight seat of the CURATION.md
+      mid band, replacing GLM 5.3. Rationale: in the v0.32.0 baseline Kimi K3 was the only
+      open-weight model at mid-band level (AILANG 84% / Python 91%, vs Sonnet 5 84/87 and
+      GPT-5.6 Terra 81/94); K3.1 Pro (2026-10-23) is its post-trained successor. REGISTERED
+      ONLY: no inference call made. Before any gate verdict (model-manager §2a): probe default
+      thinking, confirm finish=stop at 65536, smoke (--tier smoke), then place ALONE on the
+      anchored hard set; or-kimi-k3 / oc-kimi-k3 are the lineage comparators.
+      Route: the band seat is THIS row (no metered spend); keep the series on one route —
+      ollama tokenization can differ from OpenRouter (V20), so compare pass rates, not tokens.
 
   oc-glm-5-3-flash:
     api_name: "glm-5.3-flash:cloud"                   # Ollama Cloud route (M-OLLAMA-CLOUD-PROVIDER); proxy strips :cloud (V21)
@@ -5913,6 +5939,30 @@ models:
   # These models run locally via Ollama - no API keys or costs.
   # Requires: ollama serve running locally
   # Install: https://ollama.ai/download
+  or-kimi-k3-1-pro:
+    api_name: "moonshotai/kimi-k3.1-pro"
+    provider: "openrouter"
+    default_thinking: "unknown"  # NOT probed; K3 reasons by default (or-kimi-k3), expect the same
+    description: "Kimi K3.1 Pro via OpenRouter (standard mode) — Moonshot's open-weight flagship, post-trained successor to Kimi K3 (2026-10-23), 1M ctx, multimodal. REGISTERED ONLY: access, thinking, smoke and placement PENDING."
+    env_var: "OPENROUTER_API_KEY"
+    model_family: "kimi"
+    max_output_tokens: 65536  # thinking headroom, as or-kimi-k3. Declared ceilings 2026-12-03 (/endpoints,
+                              # 34 upstreams): 943718 on all but Amazon Bedrock (128000) and River (1048575).
+    pricing:
+      input_per_1k: 0.002     # $2.00 per 1M — Moonshot AI first-party endpoint (2026-12-03). OpenRouter's
+      output_per_1k: 0.010    # $10.00 per 1M  headline is the cheapest host ($0.25/$8.80, fp4); hosts span
+                              # $0.24–4.60 in / $6.70–23 out and fp4..bf16 — compare BILLED per host.
+    budgets:
+      max_cost_usd: 0.60
+      hard_timeout_secs: 600
+    notes: |
+      Added 2026-12-03 at Mark's request (attended): the open-weight seat of the CURATION.md
+      mid band, replacing GLM 5.3. Rationale: in the v0.32.0 baseline Kimi K3 was the only
+      open-weight model at mid-band level (AILANG 84% / Python 91%, vs Sonnet 5 84/87 and
+      GPT-5.6 Terra 81/94); K3.1 Pro (2026-10-23) is its post-trained successor. REGISTERED
+      ONLY: no inference call made. Before any gate verdict (model-manager §2a): probe default
+      thinking, confirm finish=stop at 65536, smoke (--tier smoke), then place ALONE on the
+      anchored hard set; or-kimi-k3 / oc-kimi-k3 are the lineage comparators.
 
   ollama-codellama:
     api_name: "codellama:7b"
