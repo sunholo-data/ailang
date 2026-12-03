@@ -90,7 +90,7 @@ Standard-eval budget cap: $150 (see `ailang eval-suite --dry-run` for a real per
 
 **What it does:**
 - **Step 1**: Standard eval (0-shot + self-repair)
-  - Uses `extended_suite` (--full, **18 models** — roster as of 2026-07-27; `models.yml` is the source of truth, this list is a convenience copy):
+  - **From v1.0.0, anchors replace per-release baselines and use the weak/mid/flagship band roster in `benchmarks/CURATION.md` §5 + §5a.** Legacy: `extended_suite` (--full, **18 models** — roster as of 2026-07-27, stale; `models.yml` is the source of truth, this list is a convenience copy):
     - OpenAI: **gpt5-6-sol** (flagship), gpt5-6-terra, gpt5-6-luna, gpt5-4-mini
     - Anthropic: **claude-opus-5** (flagship — replaced claude-opus-4-8 2026-07-27), claude-fable-5, claude-sonnet-5, claude-sonnet-4-6 (longitudinal anchor)
     - Google: **gemini-3-1-pro** (flagship), gemini-3-6-flash, gemini-3-flash, gemini-3-5-flash-lite (low-cost floor anchor)

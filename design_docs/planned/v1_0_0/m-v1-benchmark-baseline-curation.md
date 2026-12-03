@@ -1,6 +1,6 @@
 # M-V1-BENCHMARK-BASELINE: Re-curate the Suite and Bank a v1.0.0 Anchor Without Paying for Known Results
 
-**Status**: Planned. D3 ruled by Mark on 2026-12-03 (option A: flagships in a separate frontier panel, no skip rule) after quorum rounds 1–2 blocked the skip rule. Requested by Mark on 2026-12-03, after the v1.0.0-rc.4 release. Nothing has been
+**Status**: In progress. D1, D2 and D3 ruled by Mark on 2026-12-03; Phase 0 done; Phase 2 pilot done, rows 1–2 running. D3 ruled (option A: flagships in a separate frontier panel, no skip rule) after quorum rounds 1–2 blocked the skip rule. Requested by Mark on 2026-12-03, after the v1.0.0-rc.4 release. Nothing has been
 spent under this doc beyond the $0.27 rehearsal in the Verification Log.
 **Target**: v1.0.0. Phases 0–2 before the final tag; Phase 3 on the final tag; Phase 4 runs into v1.1.0.
 **Priority**: P1
@@ -115,8 +115,8 @@ mid models, non-saturated benchmarks), with flagships measured only where they s
 
 ### Design Freeze
 
-- [ ] D1: per-band saturation
-- [ ] D2: rolling-window rule (values of k and m; proposed k = 3 runs, m = 2 models per band)
+- [x] D1: per-band saturation (ruled 2026-12-03, CURATION.md §5)
+- [x] D2: rolling-window rule, k = 3 runs, m = 2 models per band (ruled 2026-12-03, CURATION.md §5)
 - [x] D3: flagships in a separate frontier panel (option A, ruled 2026-12-03)
 - [ ] D5: tier moves and flagship roster
 
@@ -273,8 +273,8 @@ reproduces the existing v0.32.0 history entry byte-for-byte apart from the absen
 ### Implementation Plan
 
 **Phase 0: re-curate (no spend, ~half a day)**
-- [ ] Update CURATION.md §4, §5, §5a and §5b as above
-- [ ] Refresh the model roster in `.claude/skills/post-release/SKILL.md` to the band table
+- [x] Update CURATION.md §4, §5, §5a and §5b as above (2026-12-03)
+- [x] Refresh the model roster in `.claude/skills/post-release/SKILL.md` to the band table (pointer to CURATION.md §5; the skill file is at its line cap)
 
 **Phase 1: tooling (~1.5 days)**
 - [ ] Manifest writer: records binary, prompt hash, roster, per-tier lists and boundary into the sibling `v1.0.0.manifest.json` (`tools/` script; the CLI budget favours a script)
@@ -391,6 +391,7 @@ No flagship pays to re-pass `cli_args`, and no flagship number is mixed into the
 | V14 | (Historical; no longer load-bearing after the D3 ruling.) Weak-band passes predicted flagship passes in standard mode | Rolling bank, standard mode: cells where ≥ 2 weak-band models ran and all passed, then every flagship run on the same cell | **0 of 106** flagship runs failed across 43 cells. Weak → mid: 6 of 156 failed, all `gemini-3-8-flash` `runtime_error` on smoke benchmarks at v0.34.0, and the two inspected were harness noise (an execution timeout; observatory log lines in stderr). The mid band therefore stays fully measured |
 | V15 | Consumers of result rows and history entries | `grep 'json:"history'` → `internal/eval_analysis/types.go:317`; `cost_usd` readers in `internal/eval_analysis/export*.go`, `sweet_spot*.go`; dashboard readers under `docs/src/components/BenchmarkPerformance/` and `BenchmarkDashboard/` | Confirmed; listed in the Conflict Surface |
 | V16 | Two-model pilot on rc.4 (2026-12-03): GLM 5.3 Flash + Claude Haiku 5.5, 64 benchmarks (core, stretch, frontier, 5 vision candidates), standard, AILANG + Python | `eval_results/v1_0_0_rc4_pilot/` (GLM) and `..._pilot_haiku/` (Haiku), all rows `v1.0.0-rc.4`; $0.69 | GLM Flash: core AILANG 21/25 vs Python 21/24, stretch 22/28 vs 19/28, frontier 1/3 vs 0/3. Haiku 5.5: core 25/25 vs 22/24, stretch 26/28 vs 23/28, frontier 1/3 vs 1/3. Core sits at 84% for GLM Flash, inside the 70–95% band, so it is **not** saturated for the weak band (supports D1). `docx_reimplement` and `markdown_reimplement` are skipped in standard mode (agent workspace required). `contract_leap_year` has no Python. $/run: GLM AILANG $0.0078 vs Python $0.0012 (no prompt caching on that route); Haiku $0.0014 vs $0.0007 (cached). The first Haiku attempt failed 121/121 as `api_error` 429: `ANTHROPIC_API_KEY` was unset, and the credential resolver fell back to the Claude Code OAuth token, which the direct API refuses. Re-run with `~/.config/ailang/secrets.env` loaded |
+| V17 | Paired AILANG-vs-Python reading of the pilot (2026-12-03): for each (model, benchmark) with both languages, which language passed | `eval_results/v1_0_0_rc4_pilot{,_haiku}/`; scratch `discord.py` | GLM Flash: both pass 36, AILANG-only 11, Python-only 7, both fail 6. Haiku 5.5: 50 / 5 / 1 / 4. One trial each, so the per-cell split is not significant (sign test p ≈ 0.5 and 0.2). Of the 8 Python-only cells, **2 are AILANG-specific** (GLM: `effect_composition` omitted `import std/string (stringToFloat)`; `sensor_batch_triage` used `++` on strings), 5 are task-following (extra debug lines, a dropped second call, decorated output, printing input unparsed, a missed simplification) and 1 algorithmic (`cp_60149`). Both AILANG compile errors carry an exact fix in the diagnostic, but **self-repair never ran**: `RepairRunner.Run` repairs only when stderr matches one of `Rules` in `internal/eval_harness/errors.go` (~11 regexes); neither message matches, so `repair_used=false`. Logic errors never get a repair turn in either language. Tracked as a harness-asymmetry finding, not changed mid-anchor |
 | V13 | Third-party sizes, licences and published scores | Web survey 2026-12-03 (MultiPL-E github.com/nuprl/MultiPL-E; PyLang github.com/amazon-science/pylang, arXiv 2605.15607; EsoLang-Bench github.com/Lossfunk/EsolangBench, arXiv 2603.09678; McEval/Gleam-MoonBit arXiv 2606.16827; LiveCodeBench HF livecodebench/code_generation_lite) | **PENDING**: each is re-verified from its source repo in Phase 4 before adoption |
 
 ## Quorum
