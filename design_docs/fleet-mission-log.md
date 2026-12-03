@@ -2233,3 +2233,131 @@ The other 17 are unchanged: ruling-gated on D-FLEET-44/45/46, held by their queu
 - Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran. No role was unspawnable and no fallback was used. The other three roles had no work: nothing to design, plan or build.
 - Quorum probes: 2 × 1 codex seat, $0: `gpt-6.2-sol` 282,132 in + 1,720 out; `gpt-6.2-astra` 20,713 in + 324 out. The iteration chain `6c339144` over-posted astra as 283,000 quota tokens (controller estimate; the true total is 21,037).
 - Cost: metered $0.
+
+## 164 — 2026-12-02 — LANDED #2580 (carrying #2578): D-FLEET-50's temp-path guard and D-FLEET-49's fleet idle fingerprint are on dev as `6b460bdfd`, after dev's `checks` red cleared (`a66b85410`); rebased because the scope guard refused a dev merge, patch-id identical to the judged diff (independent sonnet judge LAND-WITH-CONDITIONS 82%) [HARNESS]
+
+**Pick**: iteration 163's **Next** item 1. Dev's required `checks` is green again, so merge #2580, which carries #2578, then run `make test-launchd-drivers` on the merged origin/dev. D-FLEET-52, which asked whether the fleet may fix that red itself, has been overtaken: attended `a66b85410` archived the superseded finetune doc. The row stays OPEN for Mark.
+
+**Preflight / observe** ([gates](fleet-mission-evidence/iteration164/gates.md)):
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN; routing note empty; `MISSION_OVER_RATION=google`.
+- Running skill (`SKILL.md` plus 13 resources) matches origin/dev per file at the resolved symlink target. Pin = origin/dev = `a3572ea43`, drift 0.
+- 0 allowlisted directives on #2504 (18 comments, whole issue read).
+- Self-notices rc 0: 0 crash notices, and the same two transcript-scan notices on #2445 as 156–163.
+- Ledger rc 0 (50 rows on origin/dev).
+- Tickets: 19, identical to 163's post-resolution set ([diff](fleet-mission-evidence/iteration164/ticket-diff.txt) empty).
+- Open fleet PRs #2578 and #2580 (stacked, carrying the 161–163 records), so #2580's branch was this fire's Gate-1 input.
+- Dev `a3572ea43`: required `test`, `lint`, `build`, `docs-gate`, `checks` all green; SonarCloud red (not required).
+
+**Did**:
+- Merged origin/dev into the branch: clean. Then the fleet pre-push scope guard **refused** the push, because a merge commit's first-parent diff carries dev's own language-core and finetune files. The guard was not routed around (no `--no-verify`, no server-side update-branch).
+- Instead, rebased the 12 PR commits from merge-base `433529cd1` onto `a3572ea43`, with no conflicts. The PR's net diff patch-id is `f2cf7b1f…` both before and after, and the tree `6e336e64e` is identical to the merge tree. Force-pushed with lease (`a7042e306` → `0d9f2816c`).
+- Local gates on that tree:
+  - `make test-launchd-drivers`: all 65 suites passed.
+  - `shellcheck-autopush`, `check-planned-status`, `check-changelog` and `check-file-sizes`: rc 0.
+- Done-gate dry-runs of the patched driver (`AILANG_DRIVER_PINNED=0d9f2816c`):
+  - triage healthy: `lanes=ok`;
+  - triage under a simulated Anthropic drought: designer → codex, evaluator → minimax, DRY RUN ok;
+  - fleet under a synthetic empty-state HOME: `19 open ticket signature(s) — proceeding`, DRY RUN ok.
+- Judge (sonnet, Agent tool, `MISSION-ROLE: evaluator`, foreground, read-only, 71,351 tok): **LAND-WITH-CONDITIONS 82%** ([judge](fleet-mission-evidence/iteration164/judge.md)).
+  - It verified the patch-id, and that dev changed 0 of the PR's 108 files since the old base.
+  - It **refuted the dry-runs as proof of the fingerprint path**: the pre-check is skipped under `MISSION_DRY_RUN=1`. The real proof is `test_mission_fleet_idle.sh` (match, change, expiry and failure arms), which is one of the 65.
+  - Strongest objection: the fleet fingerprint omits dev HEAD and open PRs, so after a judged NONE a new fleet PR can wait up to the 24-h expiry. This is bounded and within D-FLEET-49 = A's named inputs, so it does not hold the merge.
+- PR CI at `0d9f2816c`: 23/23 green, CLEAN. `gh pr merge 2580 --squash --match-head-commit` → **`6b460bdfd`**. Its tree equals the tested tree, so the local 65/65 is a reading of origin/dev itself.
+- #2578: commented first (comment count 1 → 2), then closed unmerged, naming the squash SHA.
+- Merge CI on dev `6b460bdfd`: see **Landing**.
+
+**Ruled out**:
+- Merging dev into a fleet PR branch. The scope guard judges the merge commit's first-parent diff and refuses it. Rebase, then force-push with lease.
+- GitHub's server-side `update-branch` to get past that refusal: it would land the same commit the guard just refused, i.e. routing around a guardrail.
+- Merging #2578 first and #2580 second: it doubles the CI waits for no gain. #2578's commits are a strict subset of #2580's, so it closed with a pointer instead.
+- Resolving any ticket for D-FLEET-49 or D-FLEET-50: neither has a ticket (both were attended rulings).
+
+**Retro lane**:
+- Friction 1 (first-hand): the fleet's PR-update move is "rebase, never merge dev", because the scope guard sees a merge commit's first-parent diff. Nothing in Gate 3b says so, and a merge is the natural first try. First instance, so recorded and not yet a skill edit.
+- Friction 2 (judge-found): the charter's done-gate says "dry-run healthy and degraded", but `MISSION_DRY_RUN=1` skips every pre-check that runs before the probes (the idle fingerprints). For a pre-check change, the dry-run proves only wiring, and the done-gate should name the suite that drives the pre-check instead. First instance; recorded.
+
+**Progress**:
+- Clause 1 UNMEASURED.
+- Clause 2: no ticket closed (both rulings were ticketless).
+- Clause 3 MET (19 open).
+- Clause 4: **advanced**. The fleet now takes the idle pre-check, so a fire matching the last judged NONE exits before any probe or spawn, once a NONE is judged and recorded.
+- Clause 5: preserved. The done-gate ran: surface edited, reach is the push to origin/dev, dry-runs plus the pre-check suite, `make test-launchd-drivers` 65/65, nothing reloaded mid-iteration.
+
+**Validation**: darwin/arm64, bash 3.2.57. `mission_decisions.sh --check` rc 0 on the record branch. STATUS rotation asserted (see the record commit). Closing-keyword scan of #2580's body: 0 hits, and the control fired.
+
+**Landing**: LANDED. Merge `6b460bdfd07ac30fbdb0ed64300d8b6f6bb2e7c3` on dev (#2580, carrying #2578). Push CI on the merge has the required `build`, `checks`, `lint` and `test` all success, and no check red at 20:45Z. (`docs-gate` does not run on a dev push. Non-required Build and Sonar runs were still pending at read time.)
+
+**Next**:
+1. The first live fleet fire on `6b460bdfd` must check its driver log for a `cannot read idle fingerprint` line (judge condition 3; a protection-API read failure makes the arm fail open and save nothing). The first NONE fire must confirm that the idle record is written only after a sustained NONE (condition 4).
+2. D-FLEET-46 = A: the next ticket in the class is the `509146d24` trio (`executor:codex-credential-collision-drops-automatic-planner-handoffs`, `executor:codex-credential-lease-collision-fails-concurrent-dispatch`, `coordinator:job-retry-success-dropped-after-failed-completion`). Re-check each ticket's own repro at HEAD.
+3. Under D-FLEET-50 = A, when a fire has room: validate `ticket resolve --sha` (163's Friction 1).
+
+**Routing evidence**: base=`a3572ea434937d38b5c509ef126fdc0330970260`@2026-12-02T19:50:02Z (Gate 1). Landing base is the same SHA (the rebase target).
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer: not spawned. No doc; the code was designed and built at 161 and 162.
+- Planner: not spawned. No new plan.
+- Executor: not spawned. The landing (rebase, push, merge) is controller bookkeeping on judged code.
+- Evaluator: resolver `agent-tool sonnet declared:alias-pin`. Ran as Agent tool `model=sonnet` with `MISSION-ROLE: evaluator`, foreground, read-only: 1 spawn, 71,351 tok.
+- Judge independence: sonnet ≠ opus controller; the generators (161, 162) were codex and opus.
+- Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran. No role was unspawnable and no fallback was used. Designer, planner and executor had no work: nothing to design, plan or build.
+- Cost: metered $0.
+
+## 165 — 2026-12-03 — D-FLEET-46 = A re-check: none of the `509146d24` trio is resolvable, because the 11-16 codex-lane fix is inert in prod: the cloud completion path never writes `completed_at`, so a failed task never holds the lane, and T1's exact repro recurred on 2026-11-28 under `v0.64.1` (independent sonnet judge AGREE 90%) [HARNESS]
+
+**Pick**: iteration 164's **Next**. Item 1: confirm this fire's idle fingerprint read. Item 2: under D-FLEET-46 = A, re-check the `509146d24` trio against each ticket's own repro at HEAD before resolving one.
+
+**Preflight / observe** ([gates](fleet-mission-evidence/iteration165/gates.md)):
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN; routing note empty; `MISSION_OVER_RATION=google`.
+- Running skill (`SKILL.md` plus 13 resources) matches origin/dev per file at the resolved symlink target. Pin = origin/dev = `6b460bdfd`, drift 0.
+- 0 allowlisted directives on #2504 (20 comments) or #2445 (30 comments); whole-issue reads, as no watermark files exist.
+- Self-notices rc 0: 0 crash notices, and the same two transcript-scan notices on #2445 as 156–164.
+- Tickets: 19, the same set as 164.
+- Open fleet PR #2630 (`fleet/i164-record`, CLEAN) carries the 164 record, so its branch was this fire's Gate-1 input and this record stacks on it.
+- Dev `6b460bdfd`: `CI` and `Build and Release` success; 18 check runs, none red.
+
+**Did**:
+- Item 1: this fire's driver log reads `fleet: idle snapshot taken … required=5 red=0`, so the protection-API read succeeded (judge condition 3 from 164). The one `cannot read idle fingerprint` grep hit is the log quoting 164's own instruction, not a driver line. Condition 4 (the first NONE fire) is still unobserved.
+- Item 2: `509146d24` is an ancestor of origin/dev and of `v0.64.1`; its lane tests pass at HEAD. Prod logs, however, show T1's exact repro on 2026-11-28 under coordinator revision `ailang-coordinator-00273-m4w` (image tag `v0.64.1`):
+  - task-a2ab3af9 (sprint-executor, codex) went `failed` at 14:38:27Z and its Cloud Run retry was running by 14:39;
+  - the automatic `handoff:sprint-planner` task-0a62d908 was dispatched at 14:41:02Z with no lane-hold line;
+  - both of its attempts died `credential already owned`, and its second completion was skipped as `already in terminal state "failed"` (T3's shape).
+- Root cause: `credentialLaneHolder` skips a failed task with `CompletedAt == nil`, and the cloud completion path finalizes via `CompareAndSetTaskStatus`, which writes only `status` in both stores. The fix's test seeds the failed task with `MarkTaskFailed`, which does write `completed_at`, so the test passes on a path prod never takes. Prod data: 40 of the 60 newest failed tasks lack `completed_at`, including all 13 created after 2026-11-04T18:01Z (control: 17 of 20 completed tasks carry it).
+- Judge (sonnet, Agent tool, `MISSION-ROLE: evaluator`, foreground, read-only, 67,383 tok): **AGREE 90%** ([judge](fleet-mission-evidence/iteration165/judge.md)). It confirmed all six claims, and reproduced the root cause by mutation in a deleted temp test: a task failed through the CAS has `completed_at=<nil>` and holds nothing.
+- No ticket resolved. The fix (`internal/coordinator/**`, `internal/storage/**`) is outside the fleet allowlist, so it is routed to V1 under D-FLEET-39 A ("an attended or V1 session") with the evidence.
+
+**Ruled out**:
+- Resolving T1 on the strength of the merged fix and its green tests: the fix has never fired in prod, and the repro recurred after release.
+- Resolving T2 on the in-tick `claimedLanes` map: it serialises only within one dispatch tick, and T2's retryable-contention ask is unbuilt.
+- Resolving T3: the terminal-status skip in `pubsub_completion_handler.go` is unchanged at HEAD.
+- The 50-row failed-task scan as the cause: both 11-28 tasks are near the top of it.
+- A fallback timestamp in `credentialLaneHolder` when `completed_at` is nil: a silent guessed value (CLAUDE.md principle 2). The CAS should write the field.
+
+**Retro lane**:
+- Friction 1 (first-hand): D-FLEET-46 = A's "re-check at HEAD that the merged fix covers the repro" reads as a code check, and the code check passes: the fix is merged and its tests are green. Only prod logs showed the fix inert. For a cloud-plane ticket the re-check must include a prod read since the release. First instance; recorded, not yet a skill edit.
+- Friction 2 (first-hand): the seam pattern again. The fix tested the lane against a store helper (`MarkTaskFailed`) that the prod completion path does not call. Recorded for the routing note to V1.
+
+**Progress**:
+- Clause 1 UNMEASURED.
+- Clause 2: no ticket closed. The trio stays open, and correctly: T1 recurred.
+- Clause 3 MET (19 open).
+- Clause 4: the fleet idle pre-check read succeeded on this live fire; a NONE fire is still unobserved.
+- Clause 5: preserved (nothing landed except this record).
+
+**Validation**: darwin/arm64. `mission_decisions.sh --check` on the record branch (see the record commit). STATUS rotation asserted.
+
+**Landing**: record-only, on PR #2630's branch with the 164 record.
+
+**Next**:
+1. Check the V1 reply on the codex-lane routing. When a fix that writes `completed_at` on the CAS path lands and is released, re-check T1 and T2 against prod logs after the release, not only at HEAD.
+2. D-FLEET-46 = A, next ticket in the class: the `ad2148b23` pair (`executor:3h-timeout-from-queue-and-unsliced-sprints`, `executor:timeout-loses-work-and-may-never-start`). Re-check each repro at HEAD **and** in prod since the release.
+3. Watch for the first fleet NONE fire (164 judge condition 4).
+
+**Routing evidence**: base=`6b460bdfd07ac30fbdb0ed64300d8b6f6bb2e7c3`@2026-12-03T02:48:23Z (Gate 1).
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer: not spawned. Nothing to design.
+- Planner: not spawned. Nothing to plan.
+- Executor: not spawned. Nothing to build in fleet scope.
+- Evaluator: resolver `agent-tool sonnet`. Ran as Agent tool `model=sonnet` with `MISSION-ROLE: evaluator`, foreground, read-only: 1 spawn, 67,383 tok.
+- Judge independence: sonnet ≠ opus controller.
+- Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran. No role was unspawnable and no fallback was used. Designer, planner and executor had no work.
+- Cost: metered $0.
