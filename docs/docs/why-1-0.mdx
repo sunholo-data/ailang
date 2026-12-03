@@ -9,11 +9,11 @@ reviewBy: 2027-02-26
 # What AILANG 1.0 Means
 
 :::info Release status
-**`v1.0.0-rc.3` is out (2026-12-01).** The final `1.0.0` is planned for about **2026-12-08**, after
+**`v1.0.0-rc.4` is out (2026-12-02).** The final `1.0.0` is planned for about **2026-12-08**, after
 a 7-day soak in which no breaking change may land. Try the release candidate:
 
 ```bash
-curl -fsSL https://ailang.sunholo.com/install.sh | VERSION=v1.0.0-rc.3 bash
+curl -fsSL https://ailang.sunholo.com/install.sh | VERSION=v1.0.0-rc.4 bash
 ```
 
 Report anything that breaks on [GitHub](https://github.com/sunholo-data/ailang/issues) or through the
@@ -114,6 +114,9 @@ Rust 1.0 and Go 1 made the same reservation. The rule is in the
   contract is charged where it is used; and `ailang test` fails on a false check at any depth. The
   REPL and the browser playground now apply the same checks as the CLI. `ailang verify` gained
   induction for list and countdown recursion.
+- **In `rc.4`:** one more soundness fix. An information-flow label on a field of an *imported*
+  type is now enforced, as it already was for a type declared in the same module, so a labelled
+  field reaching a sink that forbids the label is refused (`information-flow violation`).
 
 [Upgrading from 0.x to 1.0](/docs/guides/upgrading-to-1-0) lists every breaking change with its
 diagnostic and mechanical fix.
