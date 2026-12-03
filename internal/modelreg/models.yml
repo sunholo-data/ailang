@@ -3335,6 +3335,30 @@ models:
       "update to latest glm". Successor to oc-glm-5-2 in the same seat and for the
       same reason — a quorum verdict is short, so output headroom does not bind.
       Not in any designer rotation.
+  oc-glm-5-4:
+    api_name: "glm-5.4:cloud"                          # Ollama Cloud route (M-OLLAMA-CLOUD-PROVIDER); listed in ollama.com /api/tags 2026-12-03
+    provider: "ollama"
+    default_thinking: "unknown"  # NOT probed — registered without an inference call (Mark, 2026-12-03)
+    description: "GLM-5.4 via Ollama Cloud (standard mode) — flat-rate route for the or-glm-5-4 weights. REGISTERED ONLY: access, thinking, smoke and placement PENDING."
+    env_var: ""                                        # device key via `ollama signin`; OLLAMA_API_KEY is only for /api/usage
+    model_family: "glm-5"
+    max_output_tokens: 65536  # provisional, same headroom as or-glm-5-4 / oc-glm-5-3 pending the thinking probe
+    pricing:
+      # PROVISIONAL, oc-glm-5-3 convention: imputed from the OpenRouter twin or-glm-5-4
+      # (z-ai/glm-5.4, $1.40/$4.40 list, 2026-12-03). Real marginal cost is the flat-rate
+      # subscription quota; this price feeds caps and the imputed-cost ledger only.
+      input_per_1k: 0.0014
+      output_per_1k: 0.0044
+    budgets:
+      max_cost_usd: 0.60
+      hard_timeout_secs: 600
+    notes: |
+      Added 2026-12-03 at Mark's request alongside or-glm-5-4: the no-metered-spend route
+      for measuring GLM 5.4 (and, via oc-glm-5-3, the mid-band GLM 5.3 dropped from the
+      v1.0.0 anchor for OpenRouter budget). Keep each model on ONE route within a series:
+      ollama tokenization can differ from OpenRouter (V20), so compare pass rates, not
+      token counts, across routes. Quota denominator is unpublished; check /api/usage
+      before a long run. Not in any suite or band.
 
   oc-kimi-k3:
     api_name: "kimi-k3:cloud"                          # Ollama Cloud route (M-OLLAMA-CLOUD-PROVIDER)
