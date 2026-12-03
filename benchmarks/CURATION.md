@@ -200,8 +200,8 @@ each band, never pooled across all models:
 | Band | Models | Role |
 |---|---|---|
 | weak | `or-glm-5-3-flash`, `or-deepseek-v4-1-flash`, `claude-haiku-5-5`, `gpt6-luna`, `gemini-3-5-flash-lite` | Primary signal: AILANG vs Python, learnability |
-| mid | `gemini-4-hydrogen`, `claude-sonnet-5-5`, `gpt6-1-terra`, `oc-kimi-k3-1-pro` | Confirms weak-band findings |
-| flagship | `claude-opus-5-5`, `gpt6-2-sol`, `gemini-4-neon`, `oc-glm-5-4` | The "frontier models" named by the frontier rules below |
+| mid | `gemini-4-hydrogen`, `claude-sonnet-5-5`, `gpt6-1-terra`, `oc-glm-5-4` | Confirms weak-band findings |
+| flagship | `claude-opus-5-5`, `gpt6-2-sol`, `gemini-4-neon`, `oc-kimi-k3-1-pro` | The "frontier models" named by the frontier rules below |
 | premium | `claude-fable-5-2`, `gpt6-2-astra`, `gemini-4-carbon` | Most capable, most expensive; run only when a frontier verdict needs them (Mark, 2026-12-03). Not required for the flagship-band frontier rules |
 
 A benchmark is **saturated for a band**, not globally. Promotion to `smoke` and the

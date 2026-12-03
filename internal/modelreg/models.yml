@@ -3339,7 +3339,7 @@ models:
     api_name: "glm-5.4:cloud"                          # Ollama Cloud route (M-OLLAMA-CLOUD-PROVIDER); listed in ollama.com /api/tags 2026-12-03
     provider: "ollama"
     default_thinking: "unknown"  # NOT probed — registered without an inference call (Mark, 2026-12-03)
-    description: "GLM-5.4 via Ollama Cloud (standard mode) — flat-rate route for the or-glm-5-4 weights. REGISTERED ONLY: access, thinking, smoke and placement PENDING."
+    description: "GLM-5.4 via Ollama Cloud (standard mode) — flat-rate route for the or-glm-5-4 weights; the CURATION.md MID-band open-weight seat (2026-12-03). Smoke 23/23; frontier tier 1/3 AILANG, 1/3 Python; full v1.0.0 set PENDING."
     env_var: ""                                        # device key via `ollama signin`; OLLAMA_API_KEY is only for /api/usage
     model_family: "glm-5"
     max_output_tokens: 65536  # provisional, same headroom as or-glm-5-4 / oc-glm-5-3 pending the thinking probe
@@ -3358,7 +3358,10 @@ models:
       v1.0.0 anchor for OpenRouter budget). Keep each model on ONE route within a series:
       ollama tokenization can differ from OpenRouter (V20), so compare pass rates, not
       token counts, across routes. Quota denominator is unpublished; check /api/usage
-      before a long run. Not in any suite or band.
+      before a long run. Mid-band open-weight seat in CURATION.md since 2026-12-03 (Mark),
+      after Kimi K3.1 Pro moved to flagship. Measured 2026-12-03 on the rc.4 binary: smoke
+      23/23, frontier tier 1/3 AILANG and 1/3 Python (both contract_* benchmarks wrong in both
+      languages). The full v1.0.0 set is still to run (Ollama quota).
 
   oc-kimi-k3:
     api_name: "kimi-k3:cloud"                          # Ollama Cloud route (M-OLLAMA-CLOUD-PROVIDER)
@@ -3383,7 +3386,7 @@ models:
     api_name: "kimi-k3.1-pro:cloud"                    # Ollama Cloud route; listed in ollama.com /api/tags 2026-12-03
     provider: "ollama"
     default_thinking: "unknown"  # NOT probed — see or-kimi-k3-1-pro
-    description: "Kimi K3.1 Pro via Ollama Cloud (standard mode) — flat-rate route; the CURATION.md mid-band open-weight seat. REGISTERED ONLY: access, thinking, smoke and placement PENDING."
+    description: "Kimi K3.1 Pro via Ollama Cloud (standard mode) — flat-rate route; the CURATION.md FLAGSHIP-band open-weight seat (moved from mid 2026-12-03). Smoke 23/23; v1.0.0 set 56/57 AILANG, 52/53 Python."
     env_var: ""                                        # device key via `ollama signin`; OLLAMA_API_KEY is only for /api/usage
     model_family: "kimi"
     max_output_tokens: 65536  # same headroom as or-kimi-k3-1-pro
@@ -3396,13 +3399,14 @@ models:
       max_cost_usd: 0.60
       hard_timeout_secs: 600
     notes: |
-      Added 2026-12-03 at Mark's request (attended): the open-weight seat of the CURATION.md
-      mid band, replacing GLM 5.3. Rationale: in the v0.32.0 baseline Kimi K3 was the only
-      open-weight model at mid-band level (AILANG 84% / Python 91%, vs Sonnet 5 84/87 and
-      GPT-5.6 Terra 81/94); K3.1 Pro (2026-10-23) is its post-trained successor. REGISTERED
-      ONLY: no inference call made. Before any gate verdict (model-manager §2a): probe default
-      thinking, confirm finish=stop at 65536, smoke (--tier smoke), then place ALONE on the
-      anchored hard set; or-kimi-k3 / oc-kimi-k3 are the lineage comparators.
+      Added 2026-12-03 at Mark's request (attended) as the open-weight mid seat, replacing
+      GLM 5.3; moved to the FLAGSHIP band the same day (Mark), with GLM 5.4 taking mid.
+      Measured 2026-12-03 via oc-kimi-k3-1-pro on the rc.4 binary: smoke 23/23; v1.0.0 set
+      (63 benchmarks) AILANG 56/57, Python 52/53 over calls that ran — 11 calls hit the Ollama
+      Cloud session limit (429) or the 300 s timeout and are pending a rerun; frontier tier 2/3
+      AILANG, level with Opus 5.5 / GPT-6.2 Sol / Gemini 4 Neon. The Ollama route records no
+      finish_reason or reasoning tokens, so truncation is not observable there. Anchored ELO
+      placement still pending; or-kimi-k3 / oc-kimi-k3 are the lineage comparators.
       Route: the band seat is THIS row (no metered spend); keep the series on one route —
       ollama tokenization can differ from OpenRouter (V20), so compare pass rates, not tokens.
 
@@ -5943,7 +5947,7 @@ models:
     api_name: "moonshotai/kimi-k3.1-pro"
     provider: "openrouter"
     default_thinking: "unknown"  # NOT probed; K3 reasons by default (or-kimi-k3), expect the same
-    description: "Kimi K3.1 Pro via OpenRouter (standard mode) — Moonshot's open-weight flagship, post-trained successor to Kimi K3 (2026-10-23), 1M ctx, multimodal. REGISTERED ONLY: access, thinking, smoke and placement PENDING."
+    description: "Kimi K3.1 Pro via OpenRouter (standard mode) — Moonshot's open-weight flagship, post-trained successor to Kimi K3 (2026-10-23), 1M ctx, multimodal. NOT RUN on this route; the band seat is oc-kimi-k3-1-pro."
     env_var: "OPENROUTER_API_KEY"
     model_family: "kimi"
     max_output_tokens: 65536  # thinking headroom, as or-kimi-k3. Declared ceilings 2026-12-03 (/endpoints,
@@ -5956,13 +5960,14 @@ models:
       max_cost_usd: 0.60
       hard_timeout_secs: 600
     notes: |
-      Added 2026-12-03 at Mark's request (attended): the open-weight seat of the CURATION.md
-      mid band, replacing GLM 5.3. Rationale: in the v0.32.0 baseline Kimi K3 was the only
-      open-weight model at mid-band level (AILANG 84% / Python 91%, vs Sonnet 5 84/87 and
-      GPT-5.6 Terra 81/94); K3.1 Pro (2026-10-23) is its post-trained successor. REGISTERED
-      ONLY: no inference call made. Before any gate verdict (model-manager §2a): probe default
-      thinking, confirm finish=stop at 65536, smoke (--tier smoke), then place ALONE on the
-      anchored hard set; or-kimi-k3 / oc-kimi-k3 are the lineage comparators.
+      Added 2026-12-03 at Mark's request (attended) as the open-weight mid seat, replacing
+      GLM 5.3; moved to the FLAGSHIP band the same day (Mark), with GLM 5.4 taking mid.
+      Measured 2026-12-03 via oc-kimi-k3-1-pro on the rc.4 binary: smoke 23/23; v1.0.0 set
+      (63 benchmarks) AILANG 56/57, Python 52/53 over calls that ran — 11 calls hit the Ollama
+      Cloud session limit (429) or the 300 s timeout and are pending a rerun; frontier tier 2/3
+      AILANG, level with Opus 5.5 / GPT-6.2 Sol / Gemini 4 Neon. The Ollama route records no
+      finish_reason or reasoning tokens, so truncation is not observable there. Anchored ELO
+      placement still pending; or-kimi-k3 / oc-kimi-k3 are the lineage comparators.
 
   ollama-codellama:
     api_name: "codellama:7b"

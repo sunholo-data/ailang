@@ -15,3 +15,9 @@ metered OpenRouter spend. Pricing is imputed from the OpenRouter twin for caps a
 Moonshot's open-weight successor to Kimi K3 (2026-10-23) is registered on both routes, not yet run. It takes the
 open-weight seat of the mid band in `benchmarks/CURATION.md` (replacing GLM 5.3); GLM 5.4 (`oc-glm-5-4`) joins the
 flagship band. Both band seats use the Ollama Cloud flat-rate route.
+
+### Changed — Open-weight band seats: Kimi K3.1 Pro flagship, GLM 5.4 mid
+
+Measured on the rc.4 binary, Kimi K3.1 Pro (`oc-kimi-k3-1-pro`) scored 56/57 AILANG and 52/53 Python on the
+v1.0.0 set and 2/3 AILANG on the frontier tier, level with the closed flagships, so it moves to the flagship band.
+GLM 5.4 (`oc-glm-5-4`, frontier tier 1/3) takes the mid seat; its full-set run is pending Ollama Cloud quota.
