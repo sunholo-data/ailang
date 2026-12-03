@@ -39,8 +39,13 @@ task_prompt: |
   Implement bidirectional Roman numeral conversion (1-3999) with subtractive
   notation (IV, IX, XL, XC, CD, CM).
 
-  Implement functions matching the contract signatures above. toRoman must produce
-  canonical form. Proof functions must always return true.
+  Implement these functions:
+    toRoman(n: int) -> string             canonical form (never "IIII", always "IV")
+    fromRoman(s: string) -> int
+    roundtrip(n: int) -> bool             proof: fromRoman(toRoman(n)) == n
+    distinctEncoding(a: int, b: int) -> bool
+                                          proof: for a != b, toRoman(a) != toRoman(b)
+  The two proof functions return a boolean that must be true.
 
   Print (one per line):
     toRoman(1994)

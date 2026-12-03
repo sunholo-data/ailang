@@ -23,7 +23,9 @@ z3_hints: |
   isLeapYear(y) else 28; 30 for Apr/Jun/Sep/Nov; 31 otherwise.
 
 task_prompt: |
-  Implement the Gregorian leap-year rule and days-in-month, matching the contract signatures above.
+  Implement the Gregorian leap-year rule and days-in-month:
+    isLeapYear(y: int) -> bool
+    daysInMonth(m: int, y: int) -> int      m is 1..12
   A year is a leap year if divisible by 4, EXCEPT century years (divisible by 100) which are leap
   only if ALSO divisible by 400.
 

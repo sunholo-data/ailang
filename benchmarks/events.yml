@@ -108,3 +108,28 @@
   label: "long-frontier tier: 4 long-running benchmarks leave stretch/frontier"
   kind: taxonomy
   affects_tiers: [stretch, frontier]
+
+# Task prompts made self-contained (2026-12-03, M-V1-BENCHMARK-BASELINE V19).
+# All six contract_* benchmarks said "matching the contract signatures above",
+# but contract_spec reaches the prompt only in agent mode (agent_prompt.go,
+# FormatContractSpec), so standard-mode models never saw which functions return
+# a proof bool and printed the int instead. Each task_prompt now lists its
+# functions and return types. typed_refusal said "print exactly these 4 lines,
+# formatted as shown" while showing `chain(...) -> Some(6)` but expected
+# `Some(6)`; it now shows the exact output. Rows before this event are not
+# comparable for these 7 benchmarks, in both languages.
+- version: v1.0.0
+  label: "task prompts: 6 contract_* + typed_refusal made self-contained"
+  kind: prompt
+
+# Self-repair on any toolchain error (2026-12-03, M-V1-BENCHMARK-BASELINE V17–V19).
+# Standard-mode repair used to fire only when stderr matched one of ~11 regex
+# rules, so a fix-it diagnostic ("undefined variable: length … add the matching
+# import") never reached the model: all 16 AILANG compile errors in the rc.4
+# anchor runs went unrepaired. Now any compile or runtime failure with an error
+# message gets one repair turn quoting it (err_code TOOLCHAIN_ERROR), in both
+# languages. Clean runs with wrong output are still not repaired. Pass rates
+# from here on include these repairs; earlier rows are not comparable.
+- version: v1.0.0
+  label: "self-repair on any compiler/runtime error (both languages)"
+  kind: prompt
