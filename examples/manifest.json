@@ -9,7 +9,8 @@
       "status": "working",
       "tags": ["let", "syntax"],
       "description": "An = function body written as a chain of lets, one per line, ending in an expression (M-LET-CHAIN-EQUATION-BODY)",
-      "expected": {"stdout": "6\nsmall:6\nbig:16\n", "exit_code": 0}
+      "expected": {"stdout": "6\nsmall:6\nbig:16\n", "exit_code": 0},
+      "modules": ["std/io"]
     },
     {
       "path": "runnable/serve_api_a2a_message.ail",
@@ -4614,11 +4615,11 @@
     }
   ],
   "statistics": {
-    "total": 346,
-    "working": 338,
+    "total": 347,
+    "working": 339,
     "aspirational": 4,
     "broken": 4,
-    "coverage": 0.976878612716763,
+    "coverage": 0.9769452449567724,
     "experimental": 0
   },
   "milestones": {
