@@ -6394,6 +6394,37 @@ models:
       opt-in longitudinal row and 5.2 retires fully as 5.1 did. If it loses:
       stays opt-in flagship, nothing displaced either way — flash's suite slot
       is not part of this decision at all.
+  or-glm-5-4:
+    api_name: "z-ai/glm-5.4"
+    provider: "openrouter"
+    default_thinking: "unknown"  # NOT probed — registered without any inference call (Mark, 2026-12-03)
+    description: "GLM-5.4 via OpenRouter (standard mode) — z.ai flagship released 2026-12-02, 1M ctx, natively multimodal (text+image+video in), Loop Transformer architecture. REGISTERED ONLY: access, thinking, smoke and placement all PENDING."
+    env_var: "OPENROUTER_API_KEY"
+    max_output_tokens: 65536  # provisional, matches or-glm-5-3 pending the §2a thinking probe.
+                              # Declared ceilings 2026-12-03 (/endpoints, 7 upstreams):
+                              # Z.AI first-party 131072, PrimeIntellect 131072, BaseTen 262144,
+                              # Inferact/Modal/Friendli/Crusoe 943718. 65536 sits within every ceiling.
+    model_family: "glm-5"
+    pricing:
+      input_per_1k: 0.0014    # $1.40 per 1M (OpenRouter /models list price, 2026-12-03)
+      output_per_1k: 0.0044   # $4.40 per 1M (same); Inferact vLLM host lists $0.70/$2.20 —
+                              # sort=throughput routing decides which host bills, so compare BILLED
+    budgets:
+      max_cost_usd: 0.60      # or-glm-5-3 precedent: worst case at 65536 out = $0.29/run
+      hard_timeout_secs: 600
+    notes: |
+      Added 2026-12-03, one day after release, at Mark's request: register the row,
+      do NOT run it yet (cost). Opt-in, in NO suite and NOT in the CURATION.md bands
+      (or-glm-5-3 holds the open-weight mid seat and was itself dropped from the v1.0.0
+      anchor for budget).
+      Same list price as or-glm-5-3 ($1.40/$4.40). New vs 5.3: native vision
+      (input modalities text, image, video), "Loop Transformer" architecture,
+      supported_parameters include reasoning + reasoning_effort + include_reasoning.
+      BEFORE ANY GATE VERDICT (model-manager §2a): probe default thinking (5.3 is
+      always_on — explicit disable 400s), confirm finish=stop at 65536, then smoke
+      (--tier smoke) and, if clean, place ALONE on the anchored hard set. Lineage
+      comparator is or-glm-5-3 (banked v0.52.5), never a re-run panel.
+
 
   or-glm-5-3-flash:
     api_name: "z-ai/glm-5.3-flash"
