@@ -1,29 +1,28 @@
-# Fleet mission dashboard — iteration 167
+# Fleet mission dashboard — iteration 168
 
 Updated 2026-12-03; scheduled unattended. Bookkeeping issue: see `~/.ailang/state/mission-fleet-gh-issue` (#2504 this week).
 
-- **Outcome: RESOLVED 1 ticket [ADMIN].** Under D-FLEET-46 = A, `quorum:claude-p-ration-usage-429` is closed, citing `0222baeb9` (#2344).
-  - After the fix, 12 of 12 `@claude-p` quorum seats ran with verdicts. 6 were stapledon's, the repo that filed the ticket.
-  - Before the fix, 11 of 11 were refused with the ration error.
-  - The Anthropic usage reading is still `unknown` (HTTP 429), so the fixed path is what ran.
-  - Residuals: the unit test covers the helper, not the call site, and `design-review --reviewer …@claude-p` is not addressed.
-- **Open tickets: 16** (from 17).
-- **Dev is RED:** the required `lint` job fails on SA1012 (a nil Context) in `internal/eval_harness/runner_empty_code_test.go`.
-  - It has failed on 10 dev runs since attended `9574a1f00`.
-  - It is outside fleet scope, so it was sent to Mark. It blocks every PR into dev, including this record.
-- **Codex-lane fix (165) has no taker:** V1 is disabled. Under D-FLEET-39 A this needs an attended session.
-- **Idle fingerprint:** a NONE fire is still unobserved.
-- **Judge (sonnet, Agent tool):** RESOLVE 86%.
-- **Latest release: v1.0.0-rc.4.** Dev `7d3dd7a9f`: CI red (`lint`); Build and Release green.
-- **Routing:** controller opus. Judge sonnet on the Agent tool (51k tok). Designer, planner and executor were not needed (bookkeeping).
-- **Quota posture:** metered spend $0.
+- **Outcome: RESOLVED 1 ticket [ADMIN].** Under D-FLEET-46 = A, `ci:verify-gap-map-workflow-wiring` is closed, citing `cb6bb75be`.
+  - The attended fix is the ticket's own option 2: a one-target documented exemption. The guard is unchanged for every other target.
+  - The test passes at HEAD. A `go test -overlay` mutant without the exemption reproduces the ticket's exact failure.
+  - 0 recurrences in dev CI from 11-25 to 12-03. All 37 failed `test` jobs from 11-25 to 11-30 were read; one run's job list returned 502.
+- **Open tickets: 15** (from 16).
+- **Dev is RED on two required jobs, both attended, both handed to Mark:**
+  - `lint`: SA1012 in `internal/eval_harness/runner_empty_code_test.go` (`9574a1f00`, 12 runs).
+  - **New:** `checks`: `check-planned-status` on `design_docs/planned/v1_0_0/m-let-chain-equation-body.md` (`21c8d5d83`). D-FLEET-52 is still OPEN (default B), so the fleet held.
+  - Together they block #2632, which carries the 167 and 168 records.
+- **Judge (sonnet, Agent tool):** RESOLVE 90%.
+- **Latest release: v1.0.0-rc.4.** Dev `86379b35f` (one data-only commit after `57b5ad65c`): CI red (`lint`, `checks`); Build and Release green.
+- **Routing:** controller opus. The codex planner and executor are over the daily ration and were handed to opus and haiku; neither was needed. Judge sonnet (54k tok).
+- **Quota posture:** metered spend $0. `MISSION_OVER_RATION=codex openrouter google`.
 - **Parked on Mark:**
-  - The dev `lint` fix (attended).
-  - **D-FLEET-52:** overtaken by `a66b85410`. Recommend marking it superseded.
+  - The dev `lint` and `checks` fixes (attended).
+  - D-FLEET-52: the original case was overtaken, and a new instance is live. A or A-general would let the fleet do this `git mv`.
   - D-FLEET-44 and D-FLEET-45 are unchanged.
 - **Next:**
-  - Merge the i167 record once `lint` is green.
+  - Merge #2632 once dev is green.
+  - D-FLEET-46 rows 72 and 73 (same fix), one per fire.
+  - Row 78 once M-MISSION-WORKTREE-SLOTS closes.
   - The codex-lane `completed_at` fix, attended.
-  - D-FLEET-46 row 78 (`disk-full:rig-data-volume`) once its sprint closes.
   - The first NONE fire.
-- **Evidence:** [log](fleet-mission-log.md), [iteration167/](fleet-mission-evidence/iteration167/).
+- **Evidence:** [log](fleet-mission-log.md), [iteration168/](fleet-mission-evidence/iteration168/).
