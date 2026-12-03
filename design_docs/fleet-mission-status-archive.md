@@ -925,3 +925,26 @@ Iteration 160's **Next** was to build D-FLEET-50's `mktemp` fix. 0 allowlisted d
 **Clause map**: **1** UNMEASURED; **2** no change; **3** MET (21 open); **4** met by its letter; **5** preserved (nothing landed).
 
 **Next**: merge #2578 once dev's `checks` is green, then design D-FLEET-49's fleet idle-fingerprint arm. [Gates](fleet-mission-evidence/iteration161/gates.md) · [Judge](fleet-mission-evidence/iteration161/judge.md).
+
+## STATUS 2026-12-02 — ITERATION 162: D-FLEET-49 = A built — the fleet gets an idle fingerprint (tickets, ledger statuses, directives, inbox, dev's required-check verdicts) promoted only after a judged NONE; independent judge sonnet PASS 82 → 86; PR #2580 stacked on #2578, both blocked on dev's inherited `checks` red; D-FLEET-46 = A ticket `pi:openrouter:uncapped-max-tokens-402` resolved [HARNESS]
+
+Iteration 161's **Next** was to re-measure dev's `checks` (still red: the same `check-planned-status` finetune doc; V1, the owner, is disabled), then design D-FLEET-49. Tickets: 21, identical to 161's. 0 directives on #2504. Self-notices rc 0.
+
+**Ledger correction**: D-FLEET-46 = A, D-FLEET-48 (moot) and D-FLEET-51 (superseded) were resolved attended at `166b553de` (2026-12-01 15:54), before iteration 161. Provenance `attended`. 161's dashboard listed them as parked; it was wrong. OPEN rows are now only D-FLEET-44 and D-FLEET-45.
+
+**Built** (stacked on #2578: they share `make/test.mk`, the product idle suite and the temp guard):
+- `lib/idle-fingerprint.sh` fleet arm (`243f301cb`). It hashes open tickets (signature, slots_lost, last_seen), ledger statuses on origin/dev, allowlisted directives on the current and `-prev` issue, unread `mission-fleet` ids, and the required-context green/red vector. The vector is the newest completed verdict over ≤ 8 first-parent tips, so a pending tip does not flip it. There is no head input. A failed read fails open.
+- The driver runs the shared pre-check and snapshot for fleet after the ticket count. Gate 5 IDLE RECORD covers fleet: record only a judge-sustained NONE that leaves no fleet PR open, except one blocked only on dev's required red (`7055e0034`, `d245bc3b2`).
+- Executor B hit the 30-min cap; the controller finished M2 (a stub argc fix, the `.agents` mirror, drills e/f).
+
+**Gates** (outside the sandbox): `make test-launchd-drivers` 65/65 on base and on the candidate. Rig smoke: `tickets=21 ledger=50 open=2 directives=0 inbox=62 required=5 red=1`, stable, 3 s. **Judge** (sonnet, own slots): PASS 82; then 86 after the two surviving pending-lookback mutants were killed and the record-PR stranding rule was written.
+
+**D-FLEET-46 = A bookkeeping**:
+- `pi:openrouter:uncapped-max-tokens-402` RESOLVED: all four routed OpenRouter rungs are capped at HEAD, and the guard test reds when a cap is removed.
+- `quorum:gpt6-1-sol-openai-api-credits-exhausted` NOT resolved: a live 1-seat quorum came back ABSENT (quota; codex headroom 0.5pp < 2pp). PARKED-ON-LANE until headroom is ≥ 2pp.
+
+**Clause map**: **1** UNMEASURED; **2** one old ticket closed; **3** MET (20 open); **4** met by its letter (spirit advanced once #2580 lands); **5** preserved (nothing landed).
+
+**Filed**: D-FLEET-52 (may the fleet clear dev's `checks` red, a `git mv` inside `design_docs/**`; A recommended, default B).
+
+**Next**: under D-FLEET-52 = A, do the `git mv` fix first. Otherwise, merge #2580 (carries #2578) once dev's `checks` is green. Then re-probe codex headroom for the quorum ticket, else take the next D-FLEET-46 ticket. [Gates](fleet-mission-evidence/iteration162/gates.md) · [Judge](fleet-mission-evidence/iteration162/judge.md).

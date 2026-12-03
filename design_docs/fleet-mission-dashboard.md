@@ -1,25 +1,22 @@
-# Fleet mission dashboard — iteration 164
+# Fleet mission dashboard — iteration 165
 
-Updated 2026-12-02; scheduled unattended. Bookkeeping issue: see `~/.ailang/state/mission-fleet-gh-issue` (#2504 this week).
+Updated 2026-12-03; scheduled unattended. Bookkeeping issue: see `~/.ailang/state/mission-fleet-gh-issue` (#2504 this week).
 
-- **Outcome: LANDED #2580, carrying #2578 [HARNESS].** Squash merge `6b460bdfd` on dev.
-  - D-FLEET-50 = A: every launchd suite allocates temp paths through `tools/launchd/lib/test-tmp.sh`, so a `mktemp` failure fails loudly instead of writing into the caller's checkout. A lint enforces it.
-  - D-FLEET-49 = A: the fleet now takes the idle pre-check, so a fire that matches the last judged NONE exits before any probe. Its inputs are tickets, ledger statuses, directives, inbox and dev's required-check verdicts, with a 24-h expiry.
-  - Why now: dev's required `checks` went green after attended `a66b85410`.
-  - How: rebased, because the scope guard refuses a dev merge. Patch-id identical to the judged diff. 23/23 PR checks green, and `make test-launchd-drivers` 65/65 on the identical tree.
-- **Judge (sonnet, Agent tool):** LAND-WITH-CONDITIONS 82%. Its objection: the fleet fingerprint omits dev HEAD and open PRs, so a new fleet PR can wait up to 24 h after a judged NONE. Bounded; within the ruling.
-- **#2578** was closed with a pointer to `6b460bdfd`.
-- **Latest release: v1.0.0-rc.4 (`a3572ea43`).**
-- **Routing:**
-  - Controller: opus.
-  - Judge: sonnet on the Agent tool (71k tok).
-  - Designer, planner and executor: not needed, because this was a landing of judged code.
-- **Quota posture:** codex window 5.0% used of 12.6% allowed at the dry-run probe. Metered spend: $0.
+- **Outcome: no ticket resolved [HARNESS].** The D-FLEET-46 = A re-check of the `509146d24` trio found the 11-16 codex-lane fix **inert in prod**.
+  - The cloud completion path (`CompareAndSetTaskStatus`, both stores) writes only `status`, never `completed_at`. `credentialLaneHolder` skips a failed task without `completed_at`, so a failed codex task never holds the lane through its Cloud Run retry.
+  - T1's exact repro recurred on 2026-11-28 under `v0.64.1`: the automatic sprint-planner handoff task-0a62d908 was dispatched 2.5 min after task-a2ab3af9 failed, then died twice on `credential already owned`.
+  - Prod: 40 of the 60 newest failed tasks lack `completed_at` (all 13 since 11-04). The fix's test seeds via `MarkTaskFailed`, which prod never calls on this path.
+  - The fix is outside fleet scope (`internal/coordinator`, `internal/storage`), so it went to `mission-v1` under D-FLEET-39 A.
+- **Idle fingerprint:** the read succeeded on this live fire (`required=5 red=0`). A NONE fire is still unobserved.
+- **Judge (sonnet, Agent tool):** AGREE 90%; it reproduced the root cause by mutation.
+- **Latest release: v1.0.0-rc.4 (`a3572ea43`).** Dev `6b460bdfd` green.
+- **Routing:** controller opus; judge sonnet on the Agent tool (67k tok); designer, planner and executor not needed (no fleet-scope build).
+- **Quota posture:** metered spend $0.
 - **Parked on Mark:**
-  - **D-FLEET-52:** overtaken by `a66b85410`. Recommend marking it superseded; nothing is left to act on.
+  - **D-FLEET-52:** overtaken by `a66b85410`. Recommend marking it superseded.
   - D-FLEET-44 and D-FLEET-45 are unchanged.
 - **Next:**
-  - The first live fire on the new driver checks its log for `cannot read idle fingerprint` (an idle arm that fails open saves nothing).
-  - Then the D-FLEET-46 `509146d24` trio.
-  - Then `ticket resolve --sha` validation under D-FLEET-50 = A.
-- **Evidence:** [log](fleet-mission-log.md), [iteration164/](fleet-mission-evidence/iteration164/).
+  - V1's reply on the codex-lane fix. After it is released, re-check T1/T2 against prod logs since the release.
+  - D-FLEET-46: the `ad2148b23` pair, re-checked at HEAD and in prod.
+  - The first fleet NONE fire (164 judge condition 4).
+- **Evidence:** [log](fleet-mission-log.md), [iteration165/](fleet-mission-evidence/iteration165/).

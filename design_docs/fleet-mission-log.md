@@ -2301,3 +2301,63 @@ The other 17 are unchanged: ruling-gated on D-FLEET-44/45/46, held by their queu
 - Judge independence: sonnet ≠ opus controller; the generators (161, 162) were codex and opus.
 - Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran. No role was unspawnable and no fallback was used. Designer, planner and executor had no work: nothing to design, plan or build.
 - Cost: metered $0.
+
+## 165 — 2026-12-03 — D-FLEET-46 = A re-check: none of the `509146d24` trio is resolvable, because the 11-16 codex-lane fix is inert in prod: the cloud completion path never writes `completed_at`, so a failed task never holds the lane, and T1's exact repro recurred on 2026-11-28 under `v0.64.1` (independent sonnet judge AGREE 90%) [HARNESS]
+
+**Pick**: iteration 164's **Next**. Item 1: confirm this fire's idle fingerprint read. Item 2: under D-FLEET-46 = A, re-check the `509146d24` trio against each ticket's own repro at HEAD before resolving one.
+
+**Preflight / observe** ([gates](fleet-mission-evidence/iteration165/gates.md)):
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN; routing note empty; `MISSION_OVER_RATION=google`.
+- Running skill (`SKILL.md` plus 13 resources) matches origin/dev per file at the resolved symlink target. Pin = origin/dev = `6b460bdfd`, drift 0.
+- 0 allowlisted directives on #2504 (20 comments) or #2445 (30 comments); whole-issue reads, as no watermark files exist.
+- Self-notices rc 0: 0 crash notices, and the same two transcript-scan notices on #2445 as 156–164.
+- Tickets: 19, the same set as 164.
+- Open fleet PR #2630 (`fleet/i164-record`, CLEAN) carries the 164 record, so its branch was this fire's Gate-1 input and this record stacks on it.
+- Dev `6b460bdfd`: `CI` and `Build and Release` success; 18 check runs, none red.
+
+**Did**:
+- Item 1: this fire's driver log reads `fleet: idle snapshot taken … required=5 red=0`, so the protection-API read succeeded (judge condition 3 from 164). The one `cannot read idle fingerprint` grep hit is the log quoting 164's own instruction, not a driver line. Condition 4 (the first NONE fire) is still unobserved.
+- Item 2: `509146d24` is an ancestor of origin/dev and of `v0.64.1`; its lane tests pass at HEAD. Prod logs, however, show T1's exact repro on 2026-11-28 under coordinator revision `ailang-coordinator-00273-m4w` (image tag `v0.64.1`):
+  - task-a2ab3af9 (sprint-executor, codex) went `failed` at 14:38:27Z and its Cloud Run retry was running by 14:39;
+  - the automatic `handoff:sprint-planner` task-0a62d908 was dispatched at 14:41:02Z with no lane-hold line;
+  - both of its attempts died `credential already owned`, and its second completion was skipped as `already in terminal state "failed"` (T3's shape).
+- Root cause: `credentialLaneHolder` skips a failed task with `CompletedAt == nil`, and the cloud completion path finalizes via `CompareAndSetTaskStatus`, which writes only `status` in both stores. The fix's test seeds the failed task with `MarkTaskFailed`, which does write `completed_at`, so the test passes on a path prod never takes. Prod data: 40 of the 60 newest failed tasks lack `completed_at`, including all 13 created after 2026-11-04T18:01Z (control: 17 of 20 completed tasks carry it).
+- Judge (sonnet, Agent tool, `MISSION-ROLE: evaluator`, foreground, read-only, 67,383 tok): **AGREE 90%** ([judge](fleet-mission-evidence/iteration165/judge.md)). It confirmed all six claims, and reproduced the root cause by mutation in a deleted temp test: a task failed through the CAS has `completed_at=<nil>` and holds nothing.
+- No ticket resolved. The fix (`internal/coordinator/**`, `internal/storage/**`) is outside the fleet allowlist, so it is routed to V1 under D-FLEET-39 A ("an attended or V1 session") with the evidence.
+
+**Ruled out**:
+- Resolving T1 on the strength of the merged fix and its green tests: the fix has never fired in prod, and the repro recurred after release.
+- Resolving T2 on the in-tick `claimedLanes` map: it serialises only within one dispatch tick, and T2's retryable-contention ask is unbuilt.
+- Resolving T3: the terminal-status skip in `pubsub_completion_handler.go` is unchanged at HEAD.
+- The 50-row failed-task scan as the cause: both 11-28 tasks are near the top of it.
+- A fallback timestamp in `credentialLaneHolder` when `completed_at` is nil: a silent guessed value (CLAUDE.md principle 2). The CAS should write the field.
+
+**Retro lane**:
+- Friction 1 (first-hand): D-FLEET-46 = A's "re-check at HEAD that the merged fix covers the repro" reads as a code check, and the code check passes: the fix is merged and its tests are green. Only prod logs showed the fix inert. For a cloud-plane ticket the re-check must include a prod read since the release. First instance; recorded, not yet a skill edit.
+- Friction 2 (first-hand): the seam pattern again. The fix tested the lane against a store helper (`MarkTaskFailed`) that the prod completion path does not call. Recorded for the routing note to V1.
+
+**Progress**:
+- Clause 1 UNMEASURED.
+- Clause 2: no ticket closed. The trio stays open, and correctly: T1 recurred.
+- Clause 3 MET (19 open).
+- Clause 4: the fleet idle pre-check read succeeded on this live fire; a NONE fire is still unobserved.
+- Clause 5: preserved (nothing landed except this record).
+
+**Validation**: darwin/arm64. `mission_decisions.sh --check` on the record branch (see the record commit). STATUS rotation asserted.
+
+**Landing**: record-only, on PR #2630's branch with the 164 record.
+
+**Next**:
+1. Check the V1 reply on the codex-lane routing. When a fix that writes `completed_at` on the CAS path lands and is released, re-check T1 and T2 against prod logs after the release, not only at HEAD.
+2. D-FLEET-46 = A, next ticket in the class: the `ad2148b23` pair (`executor:3h-timeout-from-queue-and-unsliced-sprints`, `executor:timeout-loses-work-and-may-never-start`). Re-check each repro at HEAD **and** in prod since the release.
+3. Watch for the first fleet NONE fire (164 judge condition 4).
+
+**Routing evidence**: base=`6b460bdfd07ac30fbdb0ed64300d8b6f6bb2e7c3`@2026-12-03T02:48:23Z (Gate 1).
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer: not spawned. Nothing to design.
+- Planner: not spawned. Nothing to plan.
+- Executor: not spawned. Nothing to build in fleet scope.
+- Evaluator: resolver `agent-tool sonnet`. Ran as Agent tool `model=sonnet` with `MISSION-ROLE: evaluator`, foreground, read-only: 1 spawn, 67,383 tok.
+- Judge independence: sonnet ≠ opus controller.
+- Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran. No role was unspawnable and no fallback was used. Designer, planner and executor had no work.
+- Cost: metered $0.
