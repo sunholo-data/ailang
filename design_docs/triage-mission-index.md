@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 73 | 2026-12-03 | Staticcheck regression routed and independent queue review [ADMIN] |
 | 72 | 2026-12-03 | dev CI green, two superseded cards held, IFC egress scope parked [ADMIN] |
 | 71 | 2026-12-02 | cross-vendor review parks both handoffs and records two dissents [ADMIN] |
 | 70 | 2026-12-02 | cross-vendor triage attests three design notes and routes red dev [ADMIN] |
