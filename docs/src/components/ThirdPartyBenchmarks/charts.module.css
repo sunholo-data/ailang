@@ -1,0 +1,39 @@
+/* Categorical slots 1 and 2 of the dataviz reference palette, validated light and dark (2026-12-03). */
+.viz {
+  --series-ours: #257de0; --series-theirs: #f47230;
+  --surface-1: var(--ifm-background-color); --ink-1: var(--ifm-font-color-base); --ink-2: var(--ifm-color-emphasis-700);
+  --rule: var(--ifm-color-emphasis-300);
+  margin: 24px 0; padding: 16px 18px; border: 1px solid var(--rule); border-radius: 10px; background: var(--surface-1);
+}
+:global([data-theme='dark']) .viz { --series-ours: #338ced; --series-theirs: #e76624; }
+.title { font-weight: 600; font-size: .95rem; margin-bottom: 8px; color: var(--ink-1); }
+.legend { display: flex; gap: 18px; font-size: .8rem; color: var(--ink-2); margin-bottom: 6px; flex-wrap: wrap; }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.swOurs { background: var(--series-ours); }
+.swTheirs { background: var(--series-theirs); }
+.svg { width: 100%; height: auto; overflow: visible; font-family: var(--ifm-font-family-base); }
+.grid { stroke: var(--rule); stroke-width: 1; }
+.baseline { stroke: var(--ink-2); stroke-width: 1.5; }
+.tick { fill: var(--ink-2); font-size: 11px; }
+.groupLabel { fill: var(--ink-1); font-size: 12.5px; font-weight: 600; }
+.label { fill: var(--ink-1); font-size: 12px; }
+.value { fill: var(--ink-1); font-size: 12px; font-variant-numeric: tabular-nums; font-weight: 600; }
+.barOurs { fill: var(--series-ours); }
+.barTheirs { fill: var(--series-theirs); }
+.hit { fill: transparent; }
+.mark:hover .hit { fill: var(--ifm-color-emphasis-100); }
+.note { font-size: .78rem; color: var(--ink-2); margin: 6px 0 0; }
+.box { fill: var(--ifm-color-emphasis-100); stroke: var(--rule); }
+.boxStrong { fill: var(--ifm-color-emphasis-100); stroke: var(--series-ours); stroke-width: 1.5; }
+.boxTitle { fill: var(--ink-1); font-size: 13.5px; font-weight: 600; }
+.boxSub { fill: var(--ink-2); font-size: 11.5px; }
+.arrow { stroke: var(--ink-2); stroke-width: 1.5; fill: none; }
+.findings { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin: 20px 0 8px; }
+.tile { border: 1px solid var(--ifm-color-emphasis-300); border-radius: 10px; padding: 14px 16px; font-size: .85rem; color: var(--ifm-color-emphasis-800); }
+.big { font-size: 1.9rem; font-weight: 700; line-height: 1.1; margin-bottom: 6px; color: var(--ifm-font-color-base); font-variant-numeric: tabular-nums; }
+.probe { margin: 32px 0; scroll-margin-top: 90px; }
+.tableWrap { overflow-x: auto; }
+.table { width: 100%; border-collapse: collapse; font-size: .85rem; display: table; }
+.table th, .table td { border: none; border-bottom: 1px solid var(--ifm-color-emphasis-300); padding: 10px 12px; text-align: left; vertical-align: top; }
+.table th { background: var(--ifm-background-surface-color); font-size: .75rem; }
+.table tr:nth-child(2n) { background: transparent; }

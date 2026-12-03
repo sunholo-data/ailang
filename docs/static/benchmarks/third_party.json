@@ -1,0 +1,748 @@
+{
+ "generated": "2026-12-03",
+ "ailangVersions": [
+  "v1.0.0-rc.4"
+ ],
+ "mode": "standard (one model call, then one repair turn on a failure)",
+ "ailangPromptBytes": 123359,
+ "sources": [
+  {
+   "id": "esolang",
+   "name": "EsoLang-Bench",
+   "problems": 80,
+   "paper": "https://arxiv.org/abs/2603.09678",
+   "repo": "https://github.com/Lossfunk/EsolangBench",
+   "commit": "f09f50d0ad5fbb10aa54a770017ed78885eb8970",
+   "licence": "MIT",
+   "authors": "Aman Sharma and Paras Chopra (Lossfunk)",
+   "title": "EsoLang-Bench: Evaluating Genuine Reasoning in Large Language Models via Esoteric Programming Languages",
+   "arxiv": "2603.09678",
+   "published_on": "2026-03-10",
+   "documentation": {
+    "bytes": [
+     2933,
+     4548
+    ],
+    "what": "a written guide per language: overview, instruction set, execution model, worked examples, pitfalls"
+   },
+   "what": "80 algorithmic problems in four difficulty tiers, each judged on 6 stdin/stdout tests that are withheld from the prompt.",
+   "published": "The same models that solve 99-100% of these problems in Python solve at most 6.2% in any of five esoteric languages on the first try, and at most 11.2% with interpreter feedback.",
+   "publishedTable": {
+    "caption": "Paper Tables 1, 2 and 6. New language = the best of five esoteric languages for that model.",
+    "newLanguage": "Best esoteric language",
+    "rows": [
+     {
+      "model": "GPT-5.4 xhigh",
+      "python": 100.0,
+      "firstTry": 2.5,
+      "withFeedback": 11.2
+     },
+     {
+      "model": "Gemini 3.1 Pro",
+      "python": 100.0,
+      "firstTry": 5.0,
+      "withFeedback": 7.5
+     },
+     {
+      "model": "Kimi K2.5",
+      "python": 98.8,
+      "firstTry": 2.5,
+      "withFeedback": 2.5
+     },
+     {
+      "model": "Qwen3-235B",
+      "python": 98.8,
+      "firstTry": 2.5,
+      "withFeedback": 2.5
+     }
+    ]
+   }
+  },
+  {
+   "id": "pylang",
+   "name": "PyLang (Codeforces subset)",
+   "problems": 251,
+   "paper": "https://arxiv.org/abs/2605.15607",
+   "repo": "https://github.com/amazon-science/pylang",
+   "commit": "84d9bad207705f55f1474d78841e4e840a57f76d",
+   "authors": "Vinayshekhar Bannihatti Kumar, Disha Makhija, Manoj Ghuhan Arivazhagan and Rashmi Gangadharaiah (Amazon)",
+   "title": "Syntax Without Semantics: Teaching Large Language Models to Code in an Unseen Language",
+   "arxiv": "2605.15607",
+   "published_on": "2026-05-15",
+   "documentation": {
+    "bytes": [
+     21241,
+     21241
+    ],
+    "what": "the interpreter's Python source as the specification, plus code snippets for common patterns"
+   },
+   "licence": "Benchmark CC BY-NC 4.0; problems from Codeforces via open-r1/codeforces, CC BY 4.0. Evaluation only, never training data.",
+   "what": "251 Codeforces problems read from standard input, 468 tests in all. PyLang is a language no model has seen, with its specification in the prompt.",
+   "published": "On these 251 problems, frontier models trail Python by 33-45 points in PyLang on the first try. They choose the same algorithm as in Python about 80% of the time but fail to implement it in the new language.",
+   "publishedTable": {
+    "caption": "Paper Table 2, Codeforces columns (problem pass rate, first try, PyLang specification snippets in the prompt). Both Claude models were retired by Anthropic on or before 2026-11-30, so they cannot be re-run.",
+    "newLanguage": "PyLang",
+    "rows": [
+     {
+      "model": "Claude Sonnet 4",
+      "python": 86.5,
+      "firstTry": 41.8,
+      "note": "retired"
+     },
+     {
+      "model": "Claude Sonnet 4.5",
+      "python": 88.8,
+      "firstTry": 55.4,
+      "note": "retired 2026-11-30"
+     },
+     {
+      "model": "GPT-5.4",
+      "python": 45.5,
+      "firstTry": 43.4,
+      "note": "Python score unusually low in the paper"
+     }
+    ]
+   }
+  }
+ ],
+ "results": [
+  {
+   "source": "esolang",
+   "model": "claude-haiku-5-5",
+   "lang": "ailang",
+   "runs": 80,
+   "passes": 80,
+   "firstTry": 80,
+   "costUsd": 0.0887,
+   "byTier": {
+    "hard": {
+     "runs": 20,
+     "passes": 20,
+     "firstTry": 20
+    },
+    "medium": {
+     "runs": 20,
+     "passes": 20,
+     "firstTry": 20
+    },
+    "extra_hard": {
+     "runs": 20,
+     "passes": 20,
+     "firstTry": 20
+    },
+    "easy": {
+     "runs": 20,
+     "passes": 20,
+     "firstTry": 20
+    }
+   },
+   "trials": 1,
+   "name": "Claude Haiku 5.5",
+   "family": "Anthropic",
+   "paperModel": null,
+   "note": null,
+   "harnessErrors": 0
+  },
+  {
+   "source": "esolang",
+   "model": "claude-haiku-5-5",
+   "lang": "python",
+   "runs": 80,
+   "passes": 80,
+   "firstTry": 80,
+   "costUsd": 0.0085,
+   "byTier": {
+    "medium": {
+     "runs": 20,
+     "passes": 20,
+     "firstTry": 20
+    },
+    "easy": {
+     "runs": 20,
+     "passes": 20,
+     "firstTry": 20
+    },
+    "extra_hard": {
+     "runs": 20,
+     "passes": 20,
+     "firstTry": 20
+    },
+    "hard": {
+     "runs": 20,
+     "passes": 20,
+     "firstTry": 20
+    }
+   },
+   "trials": 1,
+   "name": "Claude Haiku 5.5",
+   "family": "Anthropic",
+   "paperModel": null,
+   "note": null,
+   "harnessErrors": 0
+  },
+  {
+   "source": "esolang",
+   "model": "gemini-3-1-pro",
+   "lang": "ailang",
+   "runs": 80,
+   "passes": 78,
+   "firstTry": 76,
+   "costUsd": 10.3284,
+   "byTier": {
+    "hard": {
+     "runs": 20,
+     "passes": 19,
+     "firstTry": 19
+    },
+    "medium": {
+     "runs": 20,
+     "passes": 20,
+     "firstTry": 20
+    },
+    "extra_hard": {
+     "runs": 20,
+     "passes": 19,
+     "firstTry": 17
+    },
+    "easy": {
+     "runs": 20,
+     "passes": 20,
+     "firstTry": 20
+    }
+   },
+   "trials": 1,
+   "name": "Gemini 3.1 Pro",
+   "family": "Google",
+   "paperModel": "Gemini 3.1 Pro",
+   "note": null,
+   "harnessErrors": 0
+  },
+  {
+   "source": "esolang",
+   "model": "gemini-3-1-pro",
+   "lang": "python",
+   "runs": 80,
+   "passes": 78,
+   "firstTry": 78,
+   "costUsd": 1.3701,
+   "byTier": {
+    "extra_hard": {
+     "runs": 20,
+     "passes": 19,
+     "firstTry": 19
+    },
+    "easy": {
+     "runs": 20,
+     "passes": 19,
+     "firstTry": 19
+    },
+    "hard": {
+     "runs": 20,
+     "passes": 20,
+     "firstTry": 20
+    },
+    "medium": {
+     "runs": 20,
+     "passes": 20,
+     "firstTry": 20
+    }
+   },
+   "trials": 1,
+   "name": "Gemini 3.1 Pro",
+   "family": "Google",
+   "paperModel": "Gemini 3.1 Pro",
+   "note": null,
+   "harnessErrors": 0
+  },
+  {
+   "source": "esolang",
+   "model": "gemini-3-5-flash-lite",
+   "lang": "ailang",
+   "runs": 80,
+   "passes": 68,
+   "firstTry": 56,
+   "costUsd": 1.1366,
+   "byTier": {
+    "medium": {
+     "runs": 20,
+     "passes": 20,
+     "firstTry": 14
+    },
+    "easy": {
+     "runs": 20,
+     "passes": 20,
+     "firstTry": 19
+    },
+    "hard": {
+     "runs": 20,
+     "passes": 16,
+     "firstTry": 14
+    },
+    "extra_hard": {
+     "runs": 20,
+     "passes": 12,
+     "firstTry": 9
+    }
+   },
+   "trials": 1,
+   "name": "Gemini 3.5 Flash-Lite",
+   "family": "Google",
+   "paperModel": null,
+   "note": null,
+   "harnessErrors": 0
+  },
+  {
+   "source": "esolang",
+   "model": "gemini-3-5-flash-lite",
+   "lang": "python",
+   "runs": 80,
+   "passes": 80,
+   "firstTry": 80,
+   "costUsd": 0.0405,
+   "byTier": {
+    "extra_hard": {
+     "runs": 20,
+     "passes": 20,
+     "firstTry": 20
+    },
+    "hard": {
+     "runs": 20,
+     "passes": 20,
+     "firstTry": 20
+    },
+    "medium": {
+     "runs": 20,
+     "passes": 20,
+     "firstTry": 20
+    },
+    "easy": {
+     "runs": 20,
+     "passes": 20,
+     "firstTry": 20
+    }
+   },
+   "trials": 1,
+   "name": "Gemini 3.5 Flash-Lite",
+   "family": "Google",
+   "paperModel": null,
+   "note": null,
+   "harnessErrors": 0
+  },
+  {
+   "source": "esolang",
+   "model": "gpt5-4",
+   "lang": "ailang",
+   "runs": 80,
+   "passes": 77,
+   "firstTry": 76,
+   "costUsd": 8.6778,
+   "byTier": {
+    "medium": {
+     "runs": 20,
+     "passes": 20,
+     "firstTry": 20
+    },
+    "extra_hard": {
+     "runs": 20,
+     "passes": 18,
+     "firstTry": 18
+    },
+    "easy": {
+     "runs": 20,
+     "passes": 20,
+     "firstTry": 20
+    },
+    "hard": {
+     "runs": 20,
+     "passes": 19,
+     "firstTry": 18
+    }
+   },
+   "trials": 1,
+   "name": "GPT-5.4",
+   "family": "OpenAI",
+   "paperModel": "GPT-5.4 xhigh",
+   "note": null,
+   "harnessErrors": 0
+  },
+  {
+   "source": "esolang",
+   "model": "gpt5-4",
+   "lang": "python",
+   "runs": 80,
+   "passes": 79,
+   "firstTry": 79,
+   "costUsd": 0.3063,
+   "byTier": {
+    "hard": {
+     "runs": 20,
+     "passes": 20,
+     "firstTry": 20
+    },
+    "medium": {
+     "runs": 20,
+     "passes": 20,
+     "firstTry": 20
+    },
+    "easy": {
+     "runs": 20,
+     "passes": 20,
+     "firstTry": 20
+    },
+    "extra_hard": {
+     "runs": 20,
+     "passes": 19,
+     "firstTry": 19
+    }
+   },
+   "trials": 1,
+   "name": "GPT-5.4",
+   "family": "OpenAI",
+   "paperModel": "GPT-5.4 xhigh",
+   "note": null,
+   "harnessErrors": 0
+  },
+  {
+   "source": "esolang",
+   "model": "gpt6-luna",
+   "lang": "ailang",
+   "runs": 80,
+   "passes": 76,
+   "firstTry": 75,
+   "costUsd": 0.324,
+   "byTier": {
+    "medium": {
+     "runs": 20,
+     "passes": 19,
+     "firstTry": 19
+    },
+    "hard": {
+     "runs": 20,
+     "passes": 19,
+     "firstTry": 19
+    },
+    "easy": {
+     "runs": 20,
+     "passes": 20,
+     "firstTry": 20
+    },
+    "extra_hard": {
+     "runs": 20,
+     "passes": 18,
+     "firstTry": 17
+    }
+   },
+   "trials": 1,
+   "name": "GPT-6 Luna",
+   "family": "OpenAI",
+   "paperModel": null,
+   "note": null,
+   "harnessErrors": 0
+  },
+  {
+   "source": "esolang",
+   "model": "gpt6-luna",
+   "lang": "python",
+   "runs": 80,
+   "passes": 79,
+   "firstTry": 78,
+   "costUsd": 0.0117,
+   "byTier": {
+    "extra_hard": {
+     "runs": 20,
+     "passes": 19,
+     "firstTry": 18
+    },
+    "easy": {
+     "runs": 20,
+     "passes": 20,
+     "firstTry": 20
+    },
+    "medium": {
+     "runs": 20,
+     "passes": 20,
+     "firstTry": 20
+    },
+    "hard": {
+     "runs": 20,
+     "passes": 20,
+     "firstTry": 20
+    }
+   },
+   "trials": 1,
+   "name": "GPT-6 Luna",
+   "family": "OpenAI",
+   "paperModel": null,
+   "note": null,
+   "harnessErrors": 0
+  },
+  {
+   "source": "esolang",
+   "model": "or-deepseek-v4-1-flash",
+   "lang": "ailang",
+   "runs": 240,
+   "passes": 231,
+   "firstTry": 225,
+   "costUsd": 0.0359,
+   "byTier": {
+    "hard": {
+     "runs": 60,
+     "passes": 59,
+     "firstTry": 57
+    },
+    "extra_hard": {
+     "runs": 60,
+     "passes": 53,
+     "firstTry": 53
+    },
+    "medium": {
+     "runs": 60,
+     "passes": 60,
+     "firstTry": 59
+    },
+    "easy": {
+     "runs": 60,
+     "passes": 59,
+     "firstTry": 56
+    }
+   },
+   "trials": 3,
+   "name": "DeepSeek v4.1 Flash",
+   "family": "Open weights",
+   "paperModel": null,
+   "note": null,
+   "harnessErrors": 0
+  },
+  {
+   "source": "esolang",
+   "model": "or-deepseek-v4-1-flash",
+   "lang": "python",
+   "runs": 240,
+   "passes": 239,
+   "firstTry": 239,
+   "costUsd": 0.0071,
+   "byTier": {
+    "extra_hard": {
+     "runs": 60,
+     "passes": 59,
+     "firstTry": 59
+    },
+    "hard": {
+     "runs": 60,
+     "passes": 60,
+     "firstTry": 60
+    },
+    "easy": {
+     "runs": 60,
+     "passes": 60,
+     "firstTry": 60
+    },
+    "medium": {
+     "runs": 60,
+     "passes": 60,
+     "firstTry": 60
+    }
+   },
+   "trials": 3,
+   "name": "DeepSeek v4.1 Flash",
+   "family": "Open weights",
+   "paperModel": null,
+   "note": null,
+   "harnessErrors": 0
+  },
+  {
+   "source": "pylang",
+   "model": "claude-haiku-5-5",
+   "lang": "ailang",
+   "runs": 251,
+   "passes": 241,
+   "firstTry": 236,
+   "costUsd": 0.8526,
+   "byTier": {},
+   "trials": 1,
+   "name": "Claude Haiku 5.5",
+   "family": "Anthropic",
+   "paperModel": null,
+   "note": null,
+   "harnessErrors": 0
+  },
+  {
+   "source": "pylang",
+   "model": "claude-haiku-5-5",
+   "lang": "python",
+   "runs": 251,
+   "passes": 232,
+   "firstTry": 148,
+   "costUsd": 0.3145,
+   "byTier": {},
+   "trials": 1,
+   "name": "Claude Haiku 5.5",
+   "family": "Anthropic",
+   "paperModel": null,
+   "note": "First try understates Python: on these long problem statements Haiku often wrote a line of reasoning before the program, unfenced, despite \"output only the code\" (95 of 251 first attempts were repaired; 2 of 60 on our own suite, 0 of 80 on EsoLang-Bench). Reproduced 2026-12-03 with repair off: 4 of 6 re-runs failed the same way. Left out of the headline gap.",
+   "harnessErrors": 0
+  },
+  {
+   "source": "pylang",
+   "model": "gemini-3-5-flash-lite",
+   "lang": "ailang",
+   "runs": 251,
+   "passes": 92,
+   "firstTry": 66,
+   "costUsd": 3.8078,
+   "byTier": {},
+   "trials": 1,
+   "name": "Gemini 3.5 Flash-Lite",
+   "family": "Google",
+   "paperModel": null,
+   "note": null,
+   "harnessErrors": 0
+  },
+  {
+   "source": "pylang",
+   "model": "gemini-3-5-flash-lite",
+   "lang": "python",
+   "runs": 251,
+   "passes": 176,
+   "firstTry": 172,
+   "costUsd": 0.8267,
+   "byTier": {},
+   "trials": 1,
+   "name": "Gemini 3.5 Flash-Lite",
+   "family": "Google",
+   "paperModel": null,
+   "note": null,
+   "harnessErrors": 0
+  },
+  {
+   "source": "pylang",
+   "model": "gpt6-luna",
+   "lang": "ailang",
+   "runs": 251,
+   "passes": 219,
+   "firstTry": 191,
+   "costUsd": 1.4545,
+   "byTier": {},
+   "trials": 1,
+   "name": "GPT-6 Luna",
+   "family": "OpenAI",
+   "paperModel": null,
+   "note": null,
+   "harnessErrors": 0
+  },
+  {
+   "source": "pylang",
+   "model": "gpt6-luna",
+   "lang": "python",
+   "runs": 251,
+   "passes": 232,
+   "firstTry": 226,
+   "costUsd": 0.2674,
+   "byTier": {},
+   "trials": 1,
+   "name": "GPT-6 Luna",
+   "family": "OpenAI",
+   "paperModel": null,
+   "note": null,
+   "harnessErrors": 0
+  },
+  {
+   "source": "pylang",
+   "model": "or-deepseek-v4-1-flash",
+   "lang": "ailang",
+   "runs": 753,
+   "passes": 663,
+   "firstTry": 609,
+   "costUsd": 0.8069,
+   "byTier": {},
+   "trials": 3,
+   "name": "DeepSeek v4.1 Flash",
+   "family": "Open weights",
+   "paperModel": null,
+   "note": null,
+   "harnessErrors": 0
+  },
+  {
+   "source": "pylang",
+   "model": "or-deepseek-v4-1-flash",
+   "lang": "python",
+   "runs": 753,
+   "passes": 718,
+   "firstTry": 716,
+   "costUsd": 0.3805,
+   "byTier": {},
+   "trials": 3,
+   "name": "DeepSeek v4.1 Flash",
+   "family": "Open weights",
+   "paperModel": null,
+   "note": null,
+   "harnessErrors": 0
+  }
+ ],
+ "trainingProbe": {
+  "date": "2026-12-03",
+  "method": "No AILANG teaching prompt. Each model got 12 EsoLang-Bench problems (3 per tier) naming only \"AILANG (Sunholo's programming language for AI code synthesis; source files end in .ail)\", and was asked whether it knows the language. Code was taken from the first fenced block (more lenient than the main runs), type-checked and run against every test.",
+  "models": [
+   {
+    "model": "claude-haiku-5-5",
+    "problems": 12,
+    "compiled": 3,
+    "solved": 2,
+    "withPrompt": 12,
+    "answer": "I don't know AILANG well enough to write a reliable program in it.",
+    "knowProgramCompiles": false,
+    "name": "Claude Haiku 5.5"
+   },
+   {
+    "model": "or-deepseek-v4-1-flash",
+    "problems": 12,
+    "compiled": 1,
+    "solved": 0,
+    "withPrompt": 12,
+    "answer": "I don\u2019t know AILANG (Sunholo\u2019s `.ail` language) well enough to describe it accurately or write a correct program in it.",
+    "knowProgramCompiles": false,
+    "name": "DeepSeek v4.1 Flash"
+   },
+   {
+    "model": "gpt5-4",
+    "problems": 12,
+    "compiled": 0,
+    "solved": 0,
+    "withPrompt": 12,
+    "answer": "I don\u2019t know AILANG well enough to reliably describe its syntax or write correct code in it.",
+    "knowProgramCompiles": false,
+    "name": "GPT-5.4"
+   },
+   {
+    "model": "gpt6-luna",
+    "problems": 12,
+    "compiled": 0,
+    "solved": 0,
+    "withPrompt": 12,
+    "answer": "I don\u2019t know AILANG well enough to write a valid program in it.",
+    "knowProgramCompiles": false,
+    "name": "GPT-6 Luna"
+   },
+   {
+    "model": "gemini-3-1-pro",
+    "problems": 12,
+    "compiled": 0,
+    "solved": 0,
+    "withPrompt": 12,
+    "answer": "I do not know the programming language AILANG by Sunholo.",
+    "knowProgramCompiles": false,
+    "name": "Gemini 3.1 Pro"
+   },
+   {
+    "model": "gemini-3-5-flash-lite",
+    "problems": 12,
+    "compiled": 0,
+    "solved": 0,
+    "withPrompt": 6,
+    "answer": "I do not know the AILANG programming language, as it is a specialized or emerging language created by Sunholo for AI code synthesis (with `.ail` source files) and lacks widely available public documentation or standard language specifications in my training data.",
+    "knowProgramCompiles": false,
+    "name": "Gemini 3.5 Flash-Lite"
+   }
+  ]
+ }
+}
