@@ -118,6 +118,9 @@
 # formatted as shown" while showing `chain(...) -> Some(6)` but expected
 # `Some(6)`; it now shows the exact output. Rows before this event are not
 # comparable for these 7 benchmarks, in both languages.
+# Same day: contract_leap_year gained Python (it was AILANG-only only because it
+# was built for the Z3 check, which stays AILANG-only); core's Python
+# denominator grows by one benchmark from here.
 - version: v1.0.0
   label: "task prompts: 6 contract_* + typed_refusal made self-contained"
   kind: prompt
