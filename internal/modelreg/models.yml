@@ -2543,6 +2543,32 @@ models:
       first pass's 6 failures were all harness and are fixed). ROLE: head of the stapledon
       mission's executor FALLBACK (Mark, D6, 2026-11-23); rationed by bucket google. In no suite.
 
+  agy-gemini-4-hydrogen:
+    api_name: "gemini-4-hydrogen"
+    provider: "google"
+    default_thinking: "on"
+    description: "Gemini 4 Hydrogen via agy on the Google AI subscription (flat rate) — local workspace edits. The mid-band Gemini's agent-mode route. REGISTERED ONLY: agent smoke PENDING."
+    env_var: ""  # subscription OAuth cached by agy under its isolated HOME (make agy-signin)
+    agent_cli: "agy"
+    agent_model_name: "gemini-4-hydrogen-high"   # same effort tier as agy-gemini-4-neon
+    max_output_tokens: 65536
+    model_family: "gemini-4"
+    pricing:
+      # gemini-4-hydrogen list rates, IMPUTED on this route (list-price-equivalent).
+      input_per_1k: 0.0015
+      output_per_1k: 0.0075
+      cache_read_per_1k: 0.000075
+    budgets:
+      max_cost_usd: 4.00
+      hard_timeout_secs: 1800
+    notes: |
+      Added 2026-12-03 (Mark, attended): the Gemini CLI is retired and agy is the Gemini
+      agent lane. `agy models` on the subscription (rig, 2026-12-03) lists Hydrogen at
+      low/medium/high/xhigh, Neon, Carbon, the Orchestrators and Claude Opus/Sonnet 5.5,
+      but NO Flash or Flash-Lite model, so the weak-band Gemini (gemini-3-5-flash-lite) has
+      no subscription agent route. Same sign-in, sandbox and quota bucket as
+      agy-gemini-4-neon. Agent smoke (23) must pass before any verdict. In no suite.
+
   agy-gemini-4-carbon:
     api_name: "gemini-4-carbon"
     provider: "google"
