@@ -200,7 +200,7 @@ each band, never pooled across all models:
 | Band | Models | Role |
 |---|---|---|
 | weak | `or-glm-5-3-flash`, `or-deepseek-v4-1-flash`, `claude-haiku-5-5`, `gpt6-luna` | Primary signal: AILANG vs Python, learnability |
-| mid | `gemini-3-8-flash`, `claude-sonnet-5-5`, `gpt6-2-sol`, `or-glm-5-3` | Confirms weak-band findings |
+| mid | `gemini-4-hydrogen`, `claude-sonnet-5-5`, `gpt6-2-sol`, `or-glm-5-3` | Confirms weak-band findings |
 | flagship | `claude-opus-5-5`, `gemini-4-neon` | The "frontier models" named by the frontier rules below. No OpenAI model at this price ($3–4 in / $15–20 out); its nearest are `gpt6-2-sol` (mid) and `gpt6-2-astra` (premium) |
 | premium | `claude-fable-5-2`, `gpt6-2-astra`, `gemini-4-carbon` | Most capable, most expensive; run only when a frontier verdict needs them (Mark, 2026-12-03). Not required for the flagship-band frontier rules |
 
