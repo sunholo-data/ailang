@@ -254,3 +254,29 @@ func TestOrderedMapEdges(t *testing.T) {
 		t.Error("a numeric type must fail")
 	}
 }
+
+func TestGenerateAndChatThinkField(t *testing.T) {
+	// Default nil omits "think" for byte-exact parity with SDK goldens.
+	bDefault, err := json.Marshal(GenerateRequest{Model: "m", Prompt: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(bDefault), `"think"`) {
+		t.Fatalf("nil Think leaked onto wire: %s", bDefault)
+	}
+	f := false
+	bOff, err := json.Marshal(GenerateRequest{Model: "m", Prompt: "p", Think: &f})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(bOff), `"think":false`) {
+		t.Fatalf("Think=false missing from GenerateRequest wire JSON: %s", bOff)
+	}
+	bChatOff, err := json.Marshal(ChatRequest{Model: "m", Think: &f})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(bChatOff), `"think":false`) {
+		t.Fatalf("Think=false missing from ChatRequest wire JSON: %s", bChatOff)
+	}
+}

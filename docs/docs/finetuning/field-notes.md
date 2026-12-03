@@ -478,9 +478,11 @@ circuit breaker at **`0/50` passes**, even though `g1` generated concise **`544`
   `thinking = "<|channel>thought\nmodule benchmark/solution\n\nimport std/io ...\n  loop()"`,
   `response = ""`, `tool_calls = None`.
 - Passing `"think": false` on the exact same `gemma4-12b-ailang-p5g1` checkpoint (pre-filling
-  `<|channel>thought\n<channel|>`, matching `g1`'s `92.4%` training boundary) immediately restored
-  non-empty `resp.Response` on **`10 / 10` held-out probes** (`141–505` tokens, `4 / 10` compiling,
-  **`3 / 10` passing** — `~22/72` pace, above `gate6.py`'s `18/72` bar).
+  `<|channel>thought\n<channel|>`, matching `g1`'s `92.4%` training boundary) across all **72 held-out
+  samples** (`ailang-ft5`) immediately scored **`15 / 72` passes (`+5` over `Arm 0e = 10/72`, `gate6.py`
+  RERUN band, `only_A = 9` vs `only_B = 4`)** and **`19 / 72` (`26.4%`) real non-empty compiles** (vs
+  `13 / 72` (`18.1%`) on `Arm 0e`, **`78.9%` pass-given-compile**) at **`314` median output tokens**
+  (`28×` fewer than `Arm 0e`'s `8,781`, with only `1 / 72` hitting `12,000` vs `22 / 72`).
 
 Together, `f1` and `g1` close the 2×2 table on mixing unreasoned rows into a hybrid `<|channel>thought`
 model:

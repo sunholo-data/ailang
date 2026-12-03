@@ -234,6 +234,21 @@ func (r *AILANGRunner) Run(code string, timeout time.Duration) (*RunResult, erro
 	codeHash := sha256.Sum256([]byte(code))
 	codeHashStr := hex.EncodeToString(codeHash[:])
 
+	// Reject empty/whitespace-only code before spawning `ailang run`:
+	// `ailang run --entry main --quiet --relax-modules` on an empty 0-byte .ail
+	// file exits 0 with empty stdout, which previously misclassified 0-byte
+	// thought-trapped replies as CompileOk=true, RuntimeOk=true ("logic_error",
+	// Field Note 31).
+	if strings.TrimSpace(code) == "" {
+		return &RunResult{
+			Stderr:    "Compile error: generated code is empty (0 bytes)",
+			ExitCode:  1,
+			CompileOk: false,
+			RuntimeOk: false,
+			CodeHash:  codeHashStr,
+		}, nil
+	}
+
 	// Get current working directory (repo root for stdlib access)
 	cwd, err := os.Getwd()
 	if err != nil {

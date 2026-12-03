@@ -34,6 +34,7 @@ type GenerateRequest struct {
 	Suffix   string          `json:"suffix"`
 	System   string          `json:"system"`
 	Template string          `json:"template"`
+	Think    *bool           `json:"think,omitempty"`
 	Format   json.RawMessage `json:"format,omitempty"`
 	Options  map[string]any  `json:"options"`
 }
@@ -54,6 +55,7 @@ type GenerateResponse struct {
 type ChatRequest struct {
 	Model    string          `json:"model"`
 	Messages []Message       `json:"messages"`
+	Think    *bool           `json:"think,omitempty"`
 	Format   json.RawMessage `json:"format,omitempty"`
 	Tools    Tools           `json:"tools,omitempty"`
 	Options  map[string]any  `json:"options"`

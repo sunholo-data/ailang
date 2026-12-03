@@ -304,7 +304,10 @@ class TestBuildMix7(unittest.TestCase):
                     self.assertEqual(len(vs_rows), 2)
                     for r in vs_rows:
                         self.assertTrue(r["messages"][0]["content"].startswith("## Compact"))
-                        self.assertNotIn("reasoning", r["messages"][-1])
+                        # Field Note 30: every single-turn item now carries a concise structural plan
+                        # so train2.py renders 100% of items under enable_thinking=True with <channel|> in mask=1
+                        self.assertTrue((r["messages"][-1].get("reasoning") or "").strip())
+                        self.assertIn("v/ok", r["messages"][-1]["reasoning"])
                     ve_rows = [r for r in rows if "tools" in r and any("VE_OK_" in (m.get("content") or "") for m in r["messages"])]
                     self.assertEqual(len(ve_rows), 2)
                     self.assertEqual(rep["samples"].get("verify_single_fails_check"), 1)
