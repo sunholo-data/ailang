@@ -2469,6 +2469,54 @@ if [ "$_mc_gocache_gb" != "?" ] && [ "$_mc_gocache_gb" -ge "${MISSION_GOCACHE_NO
     "GOCACHE=$GOCACHE is ${_mc_gocache_gb} GB (notice at ${MISSION_GOCACHE_NOTICE_GB:-40} GB). It is never auto-cleaned. If the disk is short, run 'GOCACHE=$GOCACHE go clean -cache' when no mission is building; the next builds are cold. Steady growth means builds are not reusing slots (m-mission-worktree-slots)." \
     "mission-gocache"
 fi
+# (3) Prune finished per-iteration state scratch dirs ($STATE_DIR/${MISSION_NAME}-iter*).
+# Measured 2026-12-04: 74 unpruned world-iterN dirs (private go-cache + plan-scratch copies)
+# grew ~/.ailang/state to 337 GB (97% disk full). Runs here — after the mission overlap lock
+# and before the controller starts — so no active fire of this mission can be touched, and only
+# matches this mission's own "${MISSION_NAME}-iter*" directories. Keeps the newest
+# MISSION_ITER_STATE_KEEP (default 2) dirs plus anything modified within the last
+# MISSION_ITER_STATE_MIN_AGE_H hours (default 24); chmod u+w handles read-only go-mod trees.
+_mc_prune_iter_state() {
+  local st="${STATE_DIR:-$HOME/.ailang/state}" name="${MISSION_NAME:-}"
+  local keep="${MISSION_ITER_STATE_KEEP:-2}" min_age_h="${MISSION_ITER_STATE_MIN_AGE_H:-24}"
+  [ -n "$name" ] && [ -d "$st" ] || return 0
+  case "$keep" in ''|*[!0-9]*) keep=2 ;; esac
+  case "$min_age_h" in ''|*[!0-9]*) min_age_h=24 ;; esac
+  local now cutoff
+  now=$(date +%s)
+  cutoff=$(( now - min_age_h * 3600 ))
+  local -a pairs=()
+  local d mtime
+  for d in "$st/${name}-iter"*; do
+    [ -d "$d" ] && [ ! -L "$d" ] || continue
+    mtime=$(stat -f '%m' "$d" 2>/dev/null || stat -c '%Y' "$d" 2>/dev/null || echo "$now")
+    case "$mtime" in ''|*[!0-9]*) mtime="$now" ;; esac
+    pairs+=( "$(printf '%012d %s' "$mtime" "$d")" )
+  done
+  [ "${#pairs[@]}" -gt "$keep" ] || return 0
+  local sorted line idx=0 pruned=0 kept=0
+  sorted=$(printf '%s\n' "${pairs[@]}" | sort -r)
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    mtime=${line%% *}; mtime=$((10#$mtime))
+    d=${line#* }
+    idx=$((idx + 1))
+    if [ "$idx" -le "$keep" ] || [ "$mtime" -gt "$cutoff" ]; then
+      kept=$((kept + 1))
+      continue
+    fi
+    chmod -R u+w "$d" 2>/dev/null || true
+    if rm -rf "$d" 2>/dev/null; then
+      pruned=$((pruned + 1))
+    fi
+  done <<EOF_PRUNE
+$sorted
+EOF_PRUNE
+  if [ "$pruned" -gt 0 ]; then
+    log "iter-state: pruned $pruned ${name}-iter* dirs (kept $kept)"
+  fi
+}
+_mc_prune_iter_state
 # --- MISSION SLOT FIRE ENV END ---
 
 # --- MISSION IDLE SNAPSHOT START ---

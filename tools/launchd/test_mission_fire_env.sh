@@ -94,6 +94,22 @@ grep -q "= ? GB$" "$O/log" && ok "logged '?'" || bad "du-fail log" "$(cat "$O/lo
 [ ! -s "$O/notices" ] && ok "no notice on an unknown size" || bad "notice on unknown" "$(cat "$O/notices")"
 [ ! -s "$O/stderr" ] && ok "no stderr" || bad "stderr" "$(cat "$O/stderr")"
 
+echo "== iter-state prune: keeps newest 2 + recent, removes old (including read-only go-mod) and ignores other missions/files"
+ST="$T/iter-state"; mkdir -p "$ST"
+mkdir -p "$ST/m-iter100/go-mod/pkg" "$ST/m-iter101" "$ST/m-iter102" "$ST/m-iter103" "$ST/other-iter1"
+echo x > "$ST/m-iter100/go-mod/pkg/f"; chmod 0555 "$ST/m-iter100/go-mod/pkg" "$ST/m-iter100/go-mod"
+echo log > "$ST/m-iter100.log"
+# Age m-iter100, m-iter101, other-iter1 past 24 h; keep m-iter102/103 fresh (and newest 2).
+touch -t 202601010000 "$ST/m-iter100" "$ST/other-iter1"
+touch -t 202601020000 "$ST/m-iter101"
+run prune ':' STATE_DIR="$ST" MISSION_ITER_STATE_KEEP=2 MISSION_ITER_STATE_MIN_AGE_H=24
+[ ! -e "$ST/m-iter100" ] && ok "pruned old read-only m-iter100" || bad "m-iter100 remained" ""
+[ ! -e "$ST/m-iter101" ] && ok "pruned old m-iter101" || bad "m-iter101 remained" ""
+[ -d "$ST/m-iter102" ] && [ -d "$ST/m-iter103" ] && ok "kept newest 2 (m-iter102, m-iter103)" || bad "newest 2 missing" ""
+[ -d "$ST/other-iter1" ] && ok "untouched other mission dir (other-iter1)" || bad "other-iter1 touched" ""
+[ -f "$ST/m-iter100.log" ] && ok "untouched regular file (m-iter100.log)" || bad "m-iter100.log touched" ""
+grep -q '^iter-state: pruned 2 m-iter\* dirs (kept 2)$' "$O/log" && ok "logged prune count" || bad "prune log" "$(cat "$O/log")"
+
 echo "== seam: placement in the real driver"
 lineof() { grep -n -E "$1" "$DRV" | head -1 | cut -d: -f1; }
 p_pin=$(lineof 'lib/pin-root.sh" \]; then'); p_fire=$(lineof '^MISSION_FIRE_ID='); p_blk=$(lineof '^# --- MISSION SLOT FIRE ENV START'); p_ctl=$(lineof 'CONTROLLER_PID=\$!')
