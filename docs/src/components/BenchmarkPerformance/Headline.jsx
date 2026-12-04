@@ -56,7 +56,7 @@ export function HeadlineTiles({ latest, mode }) {
   const times = s && v && Number.isFinite(s.costPerSuccessUsd) && Number.isFinite(v.costPerSuccessUsd) && v.costPerSuccessUsd > 0
     ? Math.round(s.costPerSuccessUsd / v.costPerSuccessUsd) : null;
   return <div className={styles.tiles}>
-    {s && <Tile role="Strongest" big={rate(s)} name={pickName(s)}>
+    {s && <Tile role="Strongest, fully measured" big={rate(s)} name={pickName(s)}>
       {s.passes} of {s.runs} runs passed · {usd(s.costPerSuccessUsd)} per solved task</Tile>}
     {v && !same(v, s) && <Tile role="Best value" big={usd(v.costPerSuccessUsd)} name={pickName(v)}>
       per solved task · {rate(v)} passed{times > 1 && <> · <strong>{times}× cheaper</strong> than the strongest</>}</Tile>}

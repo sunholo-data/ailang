@@ -118,3 +118,13 @@
 .footer { margin: 24px 0; font-size: .8rem; color: var(--ifm-color-emphasis-700); scroll-margin-top: 90px; }
 .footer summary { cursor: pointer; }
 .linkButton { background: none; border: 0; padding: 0; color: var(--ifm-link-color); text-decoration: underline; font-size: inherit; }
+
+/* Frontier panel: pass / fail marks carry a glyph and a word, never colour alone. */
+.markCell { white-space: nowrap; }
+.markCell > span { display: block; }
+.cellPass, .cellFail, .cellNone { font-weight: 700; font-variant-numeric: tabular-nums; }
+.cellFail { color: var(--ifm-color-emphasis-600); }
+.cellNone { color: var(--ifm-color-emphasis-500); font-weight: 400; }
+.cellSmall { font-size: .7rem; font-weight: 500; color: var(--ifm-color-emphasis-700); }
+.cellSmall::before { content: 'Py '; font-weight: 400; }
+.assumed { display: inline-block; padding: 2px 6px; border: 1px dashed var(--ifm-color-emphasis-500); border-radius: 4px; font-size: .72rem; color: var(--ifm-color-emphasis-700); }

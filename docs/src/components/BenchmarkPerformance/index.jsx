@@ -5,8 +5,9 @@ import ComparisonTable from './ComparisonTable';
 import OverallTrends from './OverallTrends';
 import EvidenceDetail from './EvidenceDetail';
 import CostChart from './CostChart';
-import { HeadlineTiles, JobsTable, useCasesFor } from './Headline';
+import { HeadlineTiles, JobsTable, pickName, useCasesFor } from './Headline';
 import { HowToRead, SavedSnapshots } from './Footer';
+import FrontierPanel, { frontierOnlyKeys, panelFor, rowKey } from './FrontierPanel';
 import styles from './styles.module.css';
 
 export default function BenchmarkPerformance() {
@@ -30,7 +31,9 @@ export function PerformanceView({ latest, rows, source }) {
   const [mode, setMode] = useState('standard'), [lang, setLang] = useState('ailang');
   const [scope, setScope] = useState('all'), [search, setSearch] = useState(''), [sort, setSort] = useState('rate');
   const [selected, setSelected] = useState(null);
-  const modeRows = useMemo(() => rows.filter(r => r.mode === mode), [rows, mode]);
+  // Flagships measured only on the frontier tasks are shown in the frontier panel, never ranked (D3).
+  const flagships = useMemo(() => frontierOnlyKeys(latest, mode), [latest, mode]);
+  const modeRows = useMemo(() => rows.filter(r => r.mode === mode && !flagships.has(rowKey(r.model, r.harness))), [rows, mode, flagships]);
   const scopes = Array.from(new Set(modeRows.flatMap(r => Object.keys(r.scopes))));
   const current = useMemo(() => currentVersion(modeRows, lang), [modeRows, lang]);
   const visible = useMemo(() => sortRows(modeRows.filter(r =>
@@ -53,6 +56,7 @@ export function PerformanceView({ latest, rows, source }) {
     </div>
     <section id="which-model" className={styles.section}>
       <HeadlineTiles latest={latest} mode={mode} />
+      {flagships.size > 0 && <p className={styles.note}>Fully measured models only. Not ranked: {(panelFor(latest, mode)?.models || []).filter(m => m.frontierOnly).map(pickName).join(', ')}, which ran the frontier tasks only; see <a href="#frontier-tasks">frontier tasks</a>.</p>}
       <CostChart useCase={primary} />
       {latest.recommendations?.useCases?.length > 0 && <><h2 className={styles.h2}>Which model to use</h2>
         <JobsTable latest={latest} /></>}
@@ -70,6 +74,7 @@ export function PerformanceView({ latest, rows, source }) {
         : <p role="status" className={styles.notice}>No saved measurements match this mode, language, task group and search. Choose another scope or clear the search.</p>}
       {selectedRow && <EvidenceDetail row={selectedRow} scope={scope} lang={lang} current={current} onClose={() => setSelected(null)} />}
     </section>
+    <FrontierPanel panel={panelFor(latest, mode)} />
     <OverallTrends latest={latest} />
     <HowToRead latest={latest} />
     <SavedSnapshots latest={latest} onDownload={download} />

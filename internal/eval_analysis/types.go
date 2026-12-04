@@ -325,6 +325,9 @@ type DashboardJSON struct {
 	SweetSpotGlobal map[string]interface{} `json:"sweet_spot_global,omitempty"`
 	// Recommendations is the "which model to use" block, recomputed each publish.
 	Recommendations *Recommendations `json:"recommendations,omitempty"`
+	// FrontierPanels: every model task by task on the hardest tiers, per mode,
+	// with flagships (frontier tasks only) marked. Recomputed each publish.
+	FrontierPanels []FrontierPanel `json:"frontierPanels,omitempty"`
 	// M-EVAL-DASHBOARD-REDESIGN: per-mode ELO ratings (model capability + benchmark
 	// difficulty bands + saturation), derived from this run's results. Keyed by mode
 	// ("standard"|"agent"). Powers the ELO leaderboard + difficulty-banded explorer.

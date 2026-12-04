@@ -1,0 +1,5 @@
+### Added — Frontier panel: flagships shown task by task, never ranked on three tasks
+
+- `eval-report` writes `frontierPanels` to latest.json: for each mode's current release, every model's AILANG and Python result on each frontier task (agent mode adds long-frontier), plus its measured results on every other tier. Models whose current-release runs are all frontier tasks are marked `frontierOnly` (`internal/eval_analysis/frontier_panel.go`).
+- This is the separate frontier panel ruled for flagships on 2026-12-03 (curation doc D3). The 2026-12-03 publish had merged the flagship rows into the per-model rows, so Gemini 4 Neon, Claude Opus 5.5, GPT-6.2 Sol and GLM 5.4 showed as 3-run models at 33–67%.
+- The "Which model to use" picks leave frontier-only models out with the reason "frontier tasks only: see the frontier panel". The leaderboard page keeps them out of the table, labels the headline "Strongest, fully measured", names who is not ranked, and shows the panel with "Not run · assumed to pass" for their lower tiers. That is stated as an assumption, not counted.

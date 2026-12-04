@@ -11,7 +11,7 @@ export function HowToRead({ latest }) {
     <h2>How to read these numbers</h2>
     <ul>
       <li><strong>Direct model or coding agent.</strong> Direct model: one API call, plus one repair turn when the program fails. Coding agent: the model inside a named harness (Claude Code, Codex, agy) working over many turns. The two are never ranked together.</li>
-      <li><strong>Who is compared.</strong> Only models with at least {MIN_CURRENT_RUNS} runs on the current release are ranked together. Models with fewer runs, or measured only on older releases, are listed apart. Runs that failed for harness reasons are not measurements and are not counted.</li>
+      <li><strong>Who is compared.</strong> Only models with at least {MIN_CURRENT_RUNS} runs on the current release are ranked together. Models with fewer runs, or measured only on older releases, are listed apart. Runs that failed for harness reasons are not measurements and are not counted. Flagships run only the frontier tasks, so they are not ranked; they appear in the frontier panel.</li>
       <li><strong>Headline and chart against table.</strong> The top of the page uses only current-release runs. The table pools every saved run for a model, which can span releases; such rows say so. That is why a model's rate can differ slightly between the two.</li>
       {rec?.rules && <li><strong>Picks.</strong> {rec.rules}</li>}
       <li><strong>Cost per solved task</strong> includes the cost of failed attempts. API prices, list-price equivalents for subscription runs and free local runs are kept apart; a model whose runs mix them shows —.</li>

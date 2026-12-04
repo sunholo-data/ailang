@@ -157,3 +157,33 @@ test('the ELO page renders the rating history moved from the leaderboard', () =>
   assert.match(html, /Model ELO over releases/);
   assert.match(html, /Fixed-panel language-direction evidence/);
 });
+
+test('a frontier-only flagship leaves the ranked table and appears in the frontier panel', () => {
+  const latest = fixture();
+  latest.benchmarkEvidence.rows.push({ id: 'neon', model: 'gemini-4-neon', mode: 'standard', harness: 'direct_api', scopes: { all: { ailang: s(3,2,[]) } } });
+  latest.frontierPanels = [{ mode: 'standard', version: 'v0.saved', tiers: ['frontier'], benchmarks: ['f_merge', 'f_ssa'], models: [
+    { model: 'gemini-4-neon', harness: 'direct_api', frontierOnly: true, lower: { runs: 0, passes: 0 },
+      cells: { f_merge: { ailang: { runs: 1, passes: 0 }, python: { runs: 1, passes: 0 } }, f_ssa: { ailang: { runs: 1, passes: 1 } } } },
+    { model: 'gemini-4-argon', harness: 'direct_api', frontierOnly: false, lower: { runs: 47, passes: 47 },
+      cells: { f_merge: { ailang: { runs: 1, passes: 1 } }, f_ssa: { ailang: { runs: 1, passes: 1 } } } },
+  ] }];
+  const html = render(latest);
+  const table = html.slice(html.indexOf('id="compare-models"'), html.indexOf('id="frontier-tasks"'));
+  assert(!table.includes('Gemini 4 neon'), 'the flagship is not in the ranked table');
+  assert.match(table, /Gemini 4 Argon/, 'a fully measured model stays in the table');
+  const panel = html.slice(html.indexOf('id="frontier-tasks"'));
+  assert.match(panel, /Gemini 4 neon.*Flagship · frontier tasks only/s);
+  assert.match(panel, /Not run · assumed to pass/);
+  assert.match(panel, /47\/47.*measured/s, 'a fully measured model shows its measured lower tiers');
+  assert.match(panel, /✗<span class="style_srOnly"> failed/);
+  assert.match(panel, /one task is 50 points/);
+  assert.match(panel, /1\/2.*Python 0\/1/s, 'frontier totals count only tasks that ran');
+  assert.match(html, /Not ranked: Gemini 4 neon, which ran the frontier tasks only/);
+  assert(!html.includes('Not ranked: Gemini 4 Argon'));
+});
+
+test('no frontier panel and no "not ranked" note when the snapshot has none', () => {
+  const html = render(fixture());
+  assert(!html.includes('id="frontier-tasks"'));
+  assert(!html.includes('Not ranked:'));
+});

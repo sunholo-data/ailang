@@ -32504,7 +32504,7 @@
     ]
   },
   "version": "v1.0.0",
-  "timestamp": "2026-12-03T21:02:27+01:00",
+  "timestamp": "2026-12-04T08:47:39+01:00",
   "totalRuns": 1916,
   "aggregates": {
     "agentBenchmarks": [
@@ -83125,7 +83125,7 @@
   "history": [
     {
       "version": "v1.0.0",
-      "timestamp": "2026-12-03T21:02:22+01:00",
+      "timestamp": "2026-12-04T08:47:34+01:00",
       "successRate": 0.8799582463465553,
       "totalRuns": 1916,
       "successCount": 1686,
@@ -131460,22 +131460,22 @@
           {
             "model": "claude-opus-5-5",
             "harness": "direct_api",
-            "reason": "too few runs on this release"
+            "reason": "frontier tasks only: see the frontier panel"
           },
           {
             "model": "gemini-4-neon",
             "harness": "direct_api",
-            "reason": "too few runs on this release"
+            "reason": "frontier tasks only: see the frontier panel"
           },
           {
             "model": "gpt6-2-sol",
             "harness": "direct_api",
-            "reason": "too few runs on this release"
+            "reason": "frontier tasks only: see the frontier panel"
           },
           {
             "model": "oc-glm-5-4",
             "harness": "direct_api",
-            "reason": "too few runs on this release"
+            "reason": "frontier tasks only: see the frontier panel"
           }
         ]
       },
@@ -131593,22 +131593,22 @@
           {
             "model": "claude-opus-5-5",
             "harness": "direct_api",
-            "reason": "too few runs on this release"
+            "reason": "frontier tasks only: see the frontier panel"
           },
           {
             "model": "gemini-4-neon",
             "harness": "direct_api",
-            "reason": "too few runs on this release"
+            "reason": "frontier tasks only: see the frontier panel"
           },
           {
             "model": "gpt6-2-sol",
             "harness": "direct_api",
-            "reason": "too few runs on this release"
+            "reason": "frontier tasks only: see the frontier panel"
           },
           {
             "model": "oc-glm-5-4",
             "harness": "direct_api",
-            "reason": "too few runs on this release"
+            "reason": "frontier tasks only: see the frontier panel"
           }
         ]
       }
@@ -131641,6 +131641,845 @@
       }
     ]
   },
+  "frontierPanels": [
+    {
+      "mode": "standard",
+      "version": "v1.0.0-rc.4",
+      "tiers": [
+        "frontier"
+      ],
+      "benchmarks": [
+        "contract_rle_roundtrip",
+        "contract_sorted_merge",
+        "ssa_constant_fold"
+      ],
+      "models": [
+        {
+          "model": "gemini-4-hydrogen",
+          "harness": "direct_api",
+          "frontierOnly": false,
+          "cells": {
+            "contract_rle_roundtrip": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              },
+              "python": {
+                "runs": 1,
+                "passes": 1
+              }
+            },
+            "contract_sorted_merge": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              },
+              "python": {
+                "runs": 1,
+                "passes": 0
+              }
+            },
+            "ssa_constant_fold": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              },
+              "python": {
+                "runs": 1,
+                "passes": 1
+              }
+            }
+          },
+          "lower": {
+            "runs": 58,
+            "passes": 58
+          }
+        },
+        {
+          "model": "gpt6-luna",
+          "harness": "direct_api",
+          "frontierOnly": false,
+          "cells": {
+            "contract_rle_roundtrip": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              },
+              "python": {
+                "runs": 1,
+                "passes": 1
+              }
+            },
+            "contract_sorted_merge": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              },
+              "python": {
+                "runs": 1,
+                "passes": 1
+              }
+            },
+            "ssa_constant_fold": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              },
+              "python": {
+                "runs": 1,
+                "passes": 1
+              }
+            }
+          },
+          "lower": {
+            "runs": 58,
+            "passes": 53
+          }
+        },
+        {
+          "model": "claude-opus-5-5",
+          "harness": "direct_api",
+          "frontierOnly": true,
+          "cells": {
+            "contract_rle_roundtrip": {
+              "ailang": {
+                "runs": 1,
+                "passes": 0
+              },
+              "python": {
+                "runs": 1,
+                "passes": 1
+              }
+            },
+            "contract_sorted_merge": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              },
+              "python": {
+                "runs": 1,
+                "passes": 1
+              }
+            },
+            "ssa_constant_fold": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              },
+              "python": {
+                "runs": 1,
+                "passes": 1
+              }
+            }
+          },
+          "lower": {
+            "runs": 0,
+            "passes": 0
+          }
+        },
+        {
+          "model": "claude-sonnet-5-5",
+          "harness": "direct_api",
+          "frontierOnly": false,
+          "cells": {
+            "contract_rle_roundtrip": {
+              "ailang": {
+                "runs": 1,
+                "passes": 0
+              },
+              "python": {
+                "runs": 1,
+                "passes": 1
+              }
+            },
+            "contract_sorted_merge": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              },
+              "python": {
+                "runs": 1,
+                "passes": 1
+              }
+            },
+            "ssa_constant_fold": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              },
+              "python": {
+                "runs": 1,
+                "passes": 1
+              }
+            }
+          },
+          "lower": {
+            "runs": 58,
+            "passes": 56
+          }
+        },
+        {
+          "model": "gemini-3-8-flash",
+          "harness": "direct_api",
+          "frontierOnly": false,
+          "cells": {
+            "contract_rle_roundtrip": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              },
+              "python": {
+                "runs": 1,
+                "passes": 1
+              }
+            },
+            "contract_sorted_merge": {
+              "ailang": {
+                "runs": 1,
+                "passes": 0
+              },
+              "python": {
+                "runs": 1,
+                "passes": 0
+              }
+            },
+            "ssa_constant_fold": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              },
+              "python": {
+                "runs": 1,
+                "passes": 1
+              }
+            }
+          },
+          "lower": {
+            "runs": 58,
+            "passes": 56
+          }
+        },
+        {
+          "model": "gemini-4-neon",
+          "harness": "direct_api",
+          "frontierOnly": true,
+          "cells": {
+            "contract_rle_roundtrip": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              },
+              "python": {
+                "runs": 1,
+                "passes": 1
+              }
+            },
+            "contract_sorted_merge": {
+              "ailang": {
+                "runs": 1,
+                "passes": 0
+              },
+              "python": {
+                "runs": 1,
+                "passes": 0
+              }
+            },
+            "ssa_constant_fold": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              },
+              "python": {
+                "runs": 1,
+                "passes": 1
+              }
+            }
+          },
+          "lower": {
+            "runs": 0,
+            "passes": 0
+          }
+        },
+        {
+          "model": "gpt6-1-terra",
+          "harness": "direct_api",
+          "frontierOnly": false,
+          "cells": {
+            "contract_rle_roundtrip": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              },
+              "python": {
+                "runs": 1,
+                "passes": 1
+              }
+            },
+            "contract_sorted_merge": {
+              "ailang": {
+                "runs": 1,
+                "passes": 0
+              },
+              "python": {
+                "runs": 1,
+                "passes": 0
+              }
+            },
+            "ssa_constant_fold": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              },
+              "python": {
+                "runs": 1,
+                "passes": 1
+              }
+            }
+          },
+          "lower": {
+            "runs": 58,
+            "passes": 57
+          }
+        },
+        {
+          "model": "gpt6-2-sol",
+          "harness": "direct_api",
+          "frontierOnly": true,
+          "cells": {
+            "contract_rle_roundtrip": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              },
+              "python": {
+                "runs": 1,
+                "passes": 1
+              }
+            },
+            "contract_sorted_merge": {
+              "ailang": {
+                "runs": 1,
+                "passes": 0
+              },
+              "python": {
+                "runs": 1,
+                "passes": 1
+              }
+            },
+            "ssa_constant_fold": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              },
+              "python": {
+                "runs": 1,
+                "passes": 1
+              }
+            }
+          },
+          "lower": {
+            "runs": 0,
+            "passes": 0
+          }
+        },
+        {
+          "model": "claude-haiku-5-5",
+          "harness": "direct_api",
+          "frontierOnly": false,
+          "cells": {
+            "contract_rle_roundtrip": {
+              "ailang": {
+                "runs": 1,
+                "passes": 0
+              },
+              "python": {
+                "runs": 1,
+                "passes": 0
+              }
+            },
+            "contract_sorted_merge": {
+              "ailang": {
+                "runs": 1,
+                "passes": 0
+              },
+              "python": {
+                "runs": 1,
+                "passes": 0
+              }
+            },
+            "ssa_constant_fold": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              },
+              "python": {
+                "runs": 1,
+                "passes": 1
+              }
+            }
+          },
+          "lower": {
+            "runs": 58,
+            "passes": 55
+          }
+        },
+        {
+          "model": "oc-glm-5-4",
+          "harness": "direct_api",
+          "frontierOnly": true,
+          "cells": {
+            "contract_rle_roundtrip": {
+              "ailang": {
+                "runs": 1,
+                "passes": 0
+              },
+              "python": {
+                "runs": 1,
+                "passes": 0
+              }
+            },
+            "contract_sorted_merge": {
+              "ailang": {
+                "runs": 1,
+                "passes": 0
+              },
+              "python": {
+                "runs": 1,
+                "passes": 0
+              }
+            },
+            "ssa_constant_fold": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              },
+              "python": {
+                "runs": 1,
+                "passes": 1
+              }
+            }
+          },
+          "lower": {
+            "runs": 0,
+            "passes": 0
+          }
+        },
+        {
+          "model": "or-deepseek-v4-1-flash",
+          "harness": "direct_api",
+          "frontierOnly": false,
+          "cells": {
+            "contract_rle_roundtrip": {
+              "ailang": {
+                "runs": 1,
+                "passes": 0
+              },
+              "python": {
+                "runs": 1,
+                "passes": 0
+              }
+            },
+            "contract_sorted_merge": {
+              "ailang": {
+                "runs": 1,
+                "passes": 0
+              },
+              "python": {
+                "runs": 1,
+                "passes": 0
+              }
+            },
+            "ssa_constant_fold": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              },
+              "python": {
+                "runs": 1,
+                "passes": 0
+              }
+            }
+          },
+          "lower": {
+            "runs": 58,
+            "passes": 52
+          }
+        },
+        {
+          "model": "or-glm-5-3-flash",
+          "harness": "direct_api",
+          "frontierOnly": false,
+          "cells": {
+            "contract_rle_roundtrip": {
+              "ailang": {
+                "runs": 1,
+                "passes": 0
+              },
+              "python": {
+                "runs": 1,
+                "passes": 0
+              }
+            },
+            "contract_sorted_merge": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              },
+              "python": {
+                "runs": 1,
+                "passes": 0
+              }
+            },
+            "ssa_constant_fold": {
+              "ailang": {
+                "runs": 1,
+                "passes": 0
+              },
+              "python": {
+                "runs": 1,
+                "passes": 0
+              }
+            }
+          },
+          "lower": {
+            "runs": 58,
+            "passes": 47
+          }
+        },
+        {
+          "model": "gemini-3-5-flash-lite",
+          "harness": "direct_api",
+          "frontierOnly": false,
+          "cells": {
+            "contract_rle_roundtrip": {
+              "ailang": {
+                "runs": 1,
+                "passes": 0
+              },
+              "python": {
+                "runs": 1,
+                "passes": 0
+              }
+            },
+            "contract_sorted_merge": {
+              "ailang": {
+                "runs": 1,
+                "passes": 0
+              },
+              "python": {
+                "runs": 1,
+                "passes": 1
+              }
+            },
+            "ssa_constant_fold": {
+              "ailang": {
+                "runs": 1,
+                "passes": 0
+              },
+              "python": {
+                "runs": 1,
+                "passes": 0
+              }
+            }
+          },
+          "lower": {
+            "runs": 58,
+            "passes": 36
+          }
+        }
+      ]
+    },
+    {
+      "mode": "agent",
+      "version": "v1.0.0-rc.4",
+      "tiers": [
+        "frontier",
+        "long-frontier"
+      ],
+      "benchmarks": [
+        "commonmark_emphasis",
+        "contract_rle_roundtrip",
+        "contract_sorted_merge",
+        "docx_reimplement",
+        "gauntlet_10",
+        "legal_obligation_engine",
+        "markdown_reimplement",
+        "quine",
+        "ssa_constant_fold"
+      ],
+      "models": [
+        {
+          "model": "agy-gemini-4-hydrogen",
+          "harness": "agy",
+          "frontierOnly": false,
+          "cells": {
+            "commonmark_emphasis": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              },
+              "python": {
+                "runs": 1,
+                "passes": 1
+              }
+            },
+            "contract_rle_roundtrip": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              },
+              "python": {
+                "runs": 1,
+                "passes": 1
+              }
+            },
+            "contract_sorted_merge": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              },
+              "python": {
+                "runs": 1,
+                "passes": 1
+              }
+            },
+            "docx_reimplement": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              }
+            },
+            "legal_obligation_engine": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              },
+              "python": {
+                "runs": 1,
+                "passes": 1
+              }
+            },
+            "markdown_reimplement": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              }
+            },
+            "quine": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              },
+              "python": {
+                "runs": 1,
+                "passes": 0
+              }
+            },
+            "ssa_constant_fold": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              },
+              "python": {
+                "runs": 1,
+                "passes": 1
+              }
+            }
+          },
+          "lower": {
+            "runs": 51,
+            "passes": 51
+          }
+        },
+        {
+          "model": "claude-haiku-5-5",
+          "harness": "claude",
+          "frontierOnly": false,
+          "cells": {
+            "commonmark_emphasis": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              },
+              "python": {
+                "runs": 1,
+                "passes": 1
+              }
+            },
+            "contract_rle_roundtrip": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              },
+              "python": {
+                "runs": 1,
+                "passes": 1
+              }
+            },
+            "contract_sorted_merge": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              },
+              "python": {
+                "runs": 1,
+                "passes": 1
+              }
+            },
+            "docx_reimplement": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              }
+            },
+            "gauntlet_10": {
+              "ailang": {
+                "runs": 1,
+                "passes": 0
+              },
+              "python": {
+                "runs": 1,
+                "passes": 1
+              }
+            },
+            "legal_obligation_engine": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              },
+              "python": {
+                "runs": 1,
+                "passes": 1
+              }
+            },
+            "markdown_reimplement": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              }
+            },
+            "quine": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              },
+              "python": {
+                "runs": 1,
+                "passes": 0
+              }
+            },
+            "ssa_constant_fold": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              },
+              "python": {
+                "runs": 1,
+                "passes": 1
+              }
+            }
+          },
+          "lower": {
+            "runs": 53,
+            "passes": 53
+          }
+        },
+        {
+          "model": "gpt6-luna",
+          "harness": "codex",
+          "frontierOnly": false,
+          "cells": {
+            "commonmark_emphasis": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              },
+              "python": {
+                "runs": 1,
+                "passes": 1
+              }
+            },
+            "contract_rle_roundtrip": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              },
+              "python": {
+                "runs": 1,
+                "passes": 1
+              }
+            },
+            "contract_sorted_merge": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              },
+              "python": {
+                "runs": 1,
+                "passes": 1
+              }
+            },
+            "docx_reimplement": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              }
+            },
+            "gauntlet_10": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              },
+              "python": {
+                "runs": 1,
+                "passes": 1
+              }
+            },
+            "legal_obligation_engine": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              },
+              "python": {
+                "runs": 1,
+                "passes": 1
+              }
+            },
+            "markdown_reimplement": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              }
+            },
+            "quine": {
+              "ailang": {
+                "runs": 1,
+                "passes": 0
+              },
+              "python": {
+                "runs": 1,
+                "passes": 0
+              }
+            },
+            "ssa_constant_fold": {
+              "ailang": {
+                "runs": 1,
+                "passes": 1
+              },
+              "python": {
+                "runs": 1,
+                "passes": 1
+              }
+            }
+          },
+          "lower": {
+            "runs": 53,
+            "passes": 52
+          }
+        }
+      ]
+    }
+  ],
   "ratings": {
     "agent": {
       "benchmarks": [
@@ -134039,14 +134878,14 @@
             {
               "band": "Easy",
               "elo": 1415.6,
-              "id": "intent_annotated_solver",
+              "id": "run_length_encode_v2",
               "passRate": 100,
               "saturated": false
             },
             {
               "band": "Easy",
               "elo": 1415.6,
-              "id": "run_length_encode_v2",
+              "id": "intent_annotated_solver",
               "passRate": 100,
               "saturated": false
             },
@@ -135717,15 +136556,15 @@
             {
               "band": "Easy",
               "elo": 1448.7,
-              "id": "polymorphic_ord_defaulting",
-              "passRate": 90,
+              "id": "bytecode_vm_trace",
+              "passRate": 91.7,
               "saturated": false
             },
             {
               "band": "Easy",
               "elo": 1448.7,
-              "id": "bytecode_vm_trace",
-              "passRate": 91.7,
+              "id": "polymorphic_ord_defaulting",
+              "passRate": 90,
               "saturated": false
             },
             {

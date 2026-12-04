@@ -17,7 +17,8 @@ import (
 //   - A model needs MinRuns runs in the use case to be compared. Fewer is listed
 //     as excluded with the reason.
 //   - Local models (cost basis free-local) are not compared here; they have
-//     their own leaderboard.
+//     their own leaderboard. Nor are models measured only on the frontier
+//     tasks (flagships, curation doc D3): they are in the frontier panel.
 //   - Strongest = highest pass rate. Best value = lowest cost per solved task
 //     among models within ValueBandPP of the strongest. Fastest (agent use
 //     cases) = lowest median time to a pass within the same band.
@@ -119,6 +120,7 @@ type recAcc struct {
 // benchmark id to its tier.
 func buildRecommendations(results []*BenchmarkResult, tiers map[string]string) *Recommendations {
 	current := currentVersionByMode(results)
+	frontierOnly := frontierOnlyKeys(buildFrontierPanels(results, tiers))
 	out := &Recommendations{
 		Rules: "Current release only; runs that failed for harness reasons are not measurements and are not counted; strongest = highest pass rate; best value = cheapest per solved task within 5 points of the strongest; local models are on their own leaderboard.",
 		Tiers: tierRealWork,
@@ -169,6 +171,9 @@ func buildRecommendations(results []*BenchmarkResult, tiers map[string]string) *
 			switch {
 			case a.bases["free-local"]:
 				uc.Excluded = append(uc.Excluded, RecommendationSkip{a.model, a.harness, "local model: see the local-model leaderboard"})
+			case frontierOnly[uc.Mode][key]:
+				// D3: flagships run only the frontier tasks; a pass rate over them is not comparable.
+				uc.Excluded = append(uc.Excluded, RecommendationSkip{a.model, a.harness, "frontier tasks only: see the frontier panel"})
 			case a.runs < uc.MinRuns:
 				uc.Excluded = append(uc.Excluded, RecommendationSkip{a.model, a.harness, "too few runs on this release"})
 			default:
