@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 75 | 2026-12-04 | Cross-vendor review refreshes operator holds and confirms inherited CI failures [ADMIN] |
 | 74 | 2026-12-04 | Cross-vendor review, let-chain CI routing and diagnostics issue closure [ADMIN] |
 | 73 | 2026-12-03 | Staticcheck regression routed and independent queue review [ADMIN] |
 | 72 | 2026-12-03 | dev CI green, two superseded cards held, IFC egress scope parked [ADMIN] |
