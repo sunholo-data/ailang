@@ -1,22 +1,33 @@
 import React from 'react';
-import { scopeStats, costMetric, timingMetric, isProvisional, modelName, dollars, milliseconds, costLabels, timingLabels } from '../../lib/benchmarkEvidence.mjs';
+import { scopeStats, costMetric, timingMetric, isProvisional, undefeated, standing, modelName, dollars, milliseconds, costLabels, timingLabels } from '../../lib/benchmarkEvidence.mjs';
 import styles from './styles.module.css';
 
 const count = (n, runs) => n == null ? 'Not retained' : `${n} of ${runs}`;
+// ELO moved here from the table. Only a model measured enough on the current
+// release gets a comparable number; anything else says why it has none.
+function eloText(row, lang, current) {
+  const elo = row.ratings[lang], st = standing(row, lang, current), all = scopeStats(row, 'all', lang);
+  if (st === 'thin') return ['—', 'Too few runs on the current release to rate'];
+  if (st === 'historical') return [elo != null ? String(Math.round(elo)) : '—', `${all?.latestVersion || 'Older release'}; not comparable`];
+  if (elo != null) return [String(Math.round(elo)), `${lang} · all tasks · see the ELO page`];
+  return undefeated(row, lang) ? ['Passed everything', 'Not rated: no failures to rate from'] : ['—', 'Not retained'];
+}
 const tokens = (total, samples, runs) => !samples ? 'Not retained' : samples < runs ? `${total} (${samples}/${runs} runs retained)` : total;
 
-export default function EvidenceDetail({ row, scope, lang, onClose }) {
+export default function EvidenceDetail({ row, scope, lang, current, onClose }) {
   const s = scopeStats(row, scope, lang), all = scopeStats(row, 'all', lang);
-  const cost = costMetric(s), timing = timingMetric(s);
+  const cost = costMetric(s), timing = timingMetric(s), [elo, eloNote] = eloText(row, lang, current);
   return <section className={styles.detail} aria-label={`Evidence for ${modelName(row.model)}`}>
     <div className={styles.detailHead}><div><h3>{modelName(row.model)}</h3><p className={styles.note}>{row.mode === 'agent' ? row.harness : 'Direct API'} · {scope} · {lang}</p><code>{row.model}</code></div>
       <button type="button" className={styles.close} onClick={onClose}>Close evidence</button></div>
     {!s ? <p>No measurements retained for this model in the selected task group and language.</p> : <>
       <div className={styles.detailGrid}>
+        <p>ELO<strong>{elo}</strong><span>{eloNote}</span></p>
         <p>Final passes<strong>{count(s.passes, s.runs)}</strong></p>
         <p>First-attempt passes<strong>{s.firstAttemptUnknown > 0 ? 'Incomplete record' : count(s.firstAttemptPasses, s.runs)}</strong></p>
         <p>Cost per solved task<strong>{dollars(cost.value)}</strong><span>{costLabels[cost.kind]}</span></p>
         <p>Median timing<strong>{milliseconds(timing.value)}</strong><span>{timingLabels[timing.kind]}</span></p>
+        <p>Measured on<strong>{s.latestVersion || 'Not retained'}</strong><span>{Object.keys(s.versions || {}).length > 1 ? `Runs from ${Object.keys(s.versions).length} releases` : s.lastRun?.slice(0, 10)}</span></p>
         <p>Repairs used<strong>{s.repairs ?? 'Not retained'}</strong></p>
         <p>Output tokens<strong>{tokens(s.outputTokens, s.outputTokenSamples, s.runs)}</strong></p>
         <p>Total recorded tokens<strong>{tokens(s.totalTokens, s.totalTokenSamples, s.runs)}</strong></p>
