@@ -110,7 +110,7 @@ stage_mix_g2(){
     --prompts "$EVALROOT/prompts" --out "$MIX_G2" --tokenizer "$BASE" \
     --long-splits "$FT/data-p7/long_splits.jsonl" --examples-dir "$REPO/examples" \
     --repairs "$FT/stale/stale_pairs_opus.jsonl,$FT/onpolicy/onpolicy_pairs_v2.jsonl,$FT/onpolicy-r2/onpolicy_pairs.jsonl" \
-    --episodes "$FT/mix-pilot6-f3-compact/episodes.jsonl" >> "$LOG" 2>&1 || die "mix_g2 failed"
+    --episodes "$FT/mix-pilot6-f3-compact/episodes.jsonl" --episodes-repeat "${EPISODES_REPEAT:-2}" >> "$LOG" 2>&1 || die "mix_g2 failed"
 }
 
 stage_train_g2(){ run_p5 "$G2_RUN" "$MIX_G2" "$EPOCHS_G2" train || die "train_g2 failed"; }
