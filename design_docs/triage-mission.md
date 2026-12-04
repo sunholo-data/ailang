@@ -43,11 +43,11 @@ the `user` inbox, and **Daneel** via `daneel-reports`. See "Communication".
 
 Newest **3** STATUS stamps live here; older ones move to `triage-mission-status-archive.md`.
 
+## STATUS 2026-12-04 — ITERATION 75: Cross-vendor review refreshes operator holds and confirms inherited CI failures [ADMIN]
+
 ## STATUS 2026-12-04 — ITERATION 74: Cross-vendor review, let-chain CI routing and diagnostics issue closure [ADMIN]
 
 ## STATUS 2026-12-03 — ITERATION 73: Staticcheck regression routed and independent queue review [ADMIN]
-
-## STATUS 2026-12-03 — ITERATION 72: dev CI green, two superseded cards held, IFC egress scope parked [ADMIN]
 
 ## CURRENT LEVEL: **1 — Tidy, with attestations** (Mark, attended 2026-10-15; D-TRIAGE-7)
 
@@ -260,11 +260,11 @@ From `~/.config/ailang/mission-triage.env` (versioned copy in `tools/launchd/mis
 
 16. [HARNESS] [FIX PRESENT; RECEIPT HELD] ticket:push:scope-guard:rebased-record-inherited-sibling-paths — Fleet #2456 at 18acb95b76f7a9823f484b434ee7bbe80fb6b39b is on reviewed dev. The current launchd job passed the scope guard suite. Independent judgment requires this triage record on dev before acknowledging inbox_1795502066464_287e18d1.
 
-17. [HARNESS] [NONBLOCKING] ticket:ci:verify-gap-map-workflow-wiring — The verify target is absent from CI wiring. Fleet intake to establish the intended owner and use. Filed as inbox_1795536383328_18e495d5 in iteration 55.
+17. [HARNESS] [FIX PRESENT; RECEIPT HELD] ticket:ci:verify-gap-map-workflow-wiring — Fleet fix cb6bb75be is on reviewed dev. The focused wiring test passes and documents why this audit target is exempt from mandatory CI wiring. MiniMax concurred. Receipt inbox_1796328173087_f8b7e4c0 awaits this record on dev.
 
-18. [HARNESS] [NONBLOCKING] ticket:ci:agy-pin-test-home-isolation — The agy pin fixture is flagged by the HOME isolation guard. The same source line fails on the parent. Filed as inbox_1795536384085_b8bbb402 in iteration 55.
+18. [HARNESS] [FIX PRESENT; RECEIPT HELD] ticket:ci:agy-pin-test-home-isolation — Fleet fix cb6bb75be is on reviewed dev. The pin fixture uses the test home helper and both focused checks passed. MiniMax concurred. Receipt inbox_1796350730026_501d38b3 awaits this record on dev.
 
-19. [HARNESS] [NONBLOCKING] ticket:ci:modelreg-qwen-slug-pricing-mismatch — Two entries configure differing rates for one slug. Fleet intake to reconcile their recorded values. Filed as inbox_1795536384793_800fec2c in iteration 55.
+19. [HARNESS] [FIX PRESENT; RECEIPT HELD] ticket:ci:modelreg-qwen-slug-pricing-mismatch — Fleet fix cb6bb75be is on reviewed dev. Both configured entries agree and the slug-consistency test passed. MiniMax concurred. Receipt inbox_1796373411401_58d5859e awaits this record on dev.
 
 ---
 **Document created**: 2026-10-15. Iteration 0 ratifies it with Mark before the loop is armed.

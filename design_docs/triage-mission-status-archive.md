@@ -79,3 +79,5 @@
 ## STATUS 2026-12-02 — ITERATION 70: cross-vendor triage attests three design notes and routes red dev [ADMIN]
 
 ## STATUS 2026-12-02 — ITERATION 71: cross-vendor review parks both handoffs and records two dissents [ADMIN]
+
+## STATUS 2026-12-03 — ITERATION 72: dev CI green, two superseded cards held, IFC egress scope parked [ADMIN]

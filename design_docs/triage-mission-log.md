@@ -846,3 +846,25 @@ No VERIFIED, no ⚖ action, no comments/labels/closes on items, no approve/rejec
 **Retro** — The cloud probe process completed with provider 429 and zero content. The OpenRouter fallback kept judgment vendor-distinct. One supplemental packet acknowledged the session too early. A sequential retry recovered all seven judgments. A verifier follow-up separated the two planned-status failures and confirmed that the authentication note was superseded. Harness share 1/20.
 
 **Next** — Watch both dev failures on the exact head, retain the four operator holds, and recheck the record PR as CI changes.
+
+## 75 — 2026-12-04 — Cross-vendor review refreshes operator holds and confirms inherited CI failures [ADMIN]
+
+**Picked** — Pinned snapshot of 12 approval cards, 17 open PRs, 139 open issues and 151 eligible joined groups. Selected 33 groups. This includes changed heads or cards, three held actionable verdicts, aged card/PR pairs, five unmatched groups and 20 oldest issues with stale or previously unjudged evidence. Bookkeeping threads, Dependabot and sibling mission PRs were excluded. Supplemental review covered the Staticcheck intake, current dev CI and four fleet receipts.
+
+**Reality check** — Both skill copies and their resources matched [origin/dev `64e5e4ee89c28517f70c27f0e80e5978611eb4ee`](https://github.com/sunholo-data/ailang/commit/64e5e4ee89c28517f70c27f0e80e5978611eb4ee). [Dev CI](https://github.com/sunholo-data/ailang/actions/runs/47304982400) had 26 checks. The let-chain planned-doc placement check and Staticcheck SA1012 repeat on the parent and are already routed via PRs #2634 and #2633. The first failing runs remain 47176220991 at 045351600 for planned status and 47080991988 at 9574a1f008 for lint. There are 20 skipped steps after the checks failure and one after lint. Gate 0 saw no operator directive and no crash notice. Two historical transcript notices reported 2 and 1 hits for fires triage-1795757180-44351 and triage-1795802728-24317. All four open decision subjects remain open.
+
+**Shipped** — Published [the pinned verdict ledger](https://github.com/sunholo-data/ailang/issues/2505#issuecomment-7414763914). Existing exact-head unsigned attestations on #2570–#2572 were independently reconfirmed. The landed-card dry run reported zero candidates and separately skipped task-d86f403b as already approved. Updated the existing [record PR #2499](https://github.com/sunholo-data/ailang/pull/2499) for attended disposition.
+
+**Judge** — Queue 33 concurs, 0 dissents, 0 unjudged. Supplemental 6 concurs, 0 dissents, 0 unjudged. Dissent details — None. Unjudged — none.
+
+**Routing evidence** — Gate 1 base=64e5e4ee89c28517f70c27f0e80e5978611eb4ee@2026-12-04T14:31:51Z. Gate 4 base=64e5e4ee89c28517f70c27f0e80e5978611eb4ee@2026-12-04T14:43:29Z. Controller Codex (tokens unreported). Both native Agent verifier transports used scoped OpenAI `codex:gpt-6-luna` in read-only mode because the native Agent schema exposes no vendor/model pin. A used 173,184 reported tokens across probe and two runs. B used 201,578 reported tokens across probe and two runs. Both verifier roles completed successfully. The native evaluator Agent resolved from Sonnet to `pi:ollama/minimax-m3:cloud` because Anthropic was unavailable to this controller. The scoped cloud probe had process rc0 with provider HTTP 429 on all attempts, zero output and zero tokens. The declared independent `pi:openrouter/minimax/minimax-m3` fallback ran. Evaluator reported 256,078 tokens including probe, metered USD 0.05648748 against USD 1. The actual verifier and judge vendors were separate.
+
+**Decisions** — D-TRIAGE-84, D-TRIAGE-85, D-TRIAGE-86 and D-TRIAGE-87 remain open. The superseded #2573 and #2579 cards stay with the operator. PR #2555 remains checks-gated before any execution ruling. Four cards lacked an open PR join and PR #2564 lacked a pending card. The #2564 task-ID mismatch is held pending identity reconciliation. The contract-class and set/map key-class choices in #2337 and #2376 stay in design follow-up while their alternatives lack an approved design or caller evidence. Four fleet fixes were confirmed on the reviewed dev and receipts remain unread pending document landing.
+
+**Progress** — 33 queue groups reviewed. Fourteen-day shadow agreement 18/18, with 0 disagreements and one new terminal outcome (#1885 remains closed). Product goal unmoved.
+
+**Ruled out** — The two observed dev failures predate the current head. Green PR checks did not restore the superseded authentication card. A diff flag alone did not establish a GitHub join.
+
+**Retro** — The cloud probe process exit masked the provider quota response. Typed provider evidence selected the declared OpenRouter fallback. Harness share 1/20. The triage loop made no skill or routing-policy edit.
+
+**Next** — Await operator rulings, use the existing CI handoffs, and acknowledge independently validated fleet receipts when the record reaches dev.
