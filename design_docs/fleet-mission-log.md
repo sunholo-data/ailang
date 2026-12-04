@@ -1315,3 +1315,69 @@ Append-only, one entry per iteration, newest at the bottom. Charter: [fleet-miss
 - Judge independence: sonnet ≠ opus controller. The brief gave the question, the ticket's evidence and the required CI date range, not the controller's method or results.
 - Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran. No role was unspawnable and no fallback was used. Designer, planner and executor had no work, because a D-FLEET-46 resolution is bookkeeping.
 - Cost: metered $0.
+
+## 171 — 2026-12-04 — D-FLEET-18 = A: RESOLVED `eval:motoko-connection-probe-orphaned` (kept, the fleet owns it; `b1942b7f9`): the ruling folded this ticket in and both its steps are on dev (guard arm `97e792147`, flake fix `b1942b7f9`); the self-test passes at HEAD, 61 arms. The controller's draft was NONE; the independent sonnet judge found the row (PICK 60%). The reply's `sha` was hand-expanded wrong and has been corrected to motoko [ADMIN]
+
+**Pick**: queue row 58. Iteration 170's **Next**: item 1 (merge #2632) is blocked, because dev is still red on the same two required jobs. Item 2 (row 78) was re-measured and is not resolvable: the sprint JSON on origin/dev is `in_progress`, last updated 11-30. Item 3 (a NONE fire) is not applicable, because a pick was made. The controller's own Gate-2 screen came out NONE. The independent judge, briefed with the open question and not with that draft, answered PICK row 58 at 60%: D-FLEET-18 = A (attended 11-16) folded this ticket in, and the ruling has been executed. Iteration 153 had ruled this resolution out for two reasons, an unbuilt guard arm and an OPEN D-FLEET-46. Both are gone: the arm landed at 116, and 46 was resolved 12-01.
+
+**Preflight / observe** ([gates](fleet-mission-evidence/iteration171/gates.md)):
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN. Routing as configured; `MISSION_OVER_RATION=google`.
+- Skill files match origin/dev per file. The pin is origin/dev `64e5e4ee8` (drift 0).
+- 0 allowlisted directives on #2504 (26 comments). Self-notices: 0 crash notices, plus the same two transcript-scan notices on #2445 as 156–170.
+- Open fleet PR #2632 carries 167–170, and this record stacks on it.
+- Dev `64e5e4ee8`: the same two required reds as at 170.
+  - `lint`: SA1012, attended `9574a1f00`.
+  - `checks`: planned-status on the rc.5 doc.
+- No harness path has changed since 170's base. Tickets: 13 at the start, none with a `last_seen` after 11-30.
+
+**Did**:
+- Re-checked the judge's finding first-party before acting on it:
+  - D-FLEET-18's row text names this ticket and says "Under A the fleet could own the pair". The ruled answer is A.
+  - `97e792147` and `b1942b7f9` are both ancestors of origin/dev. The allowlist arm is at `tools/launchd/githooks/pre-push:34`, and the test wiring at `make/test.mk:141,158-159`.
+  - `/bin/bash tools/eval/test_motoko_connection_probe.sh` at `64e5e4ee8`: rc 0, `PASS: 61 probe self-test arms ran`. Every "fail" match is an arm name.
+  - Dev run 47304982400: `launchd drivers (bash 3.2)` success.
+- Resolved the ticket ([resolution](fleet-mission-evidence/iteration171/resolution.txt)): kept, with the fleet as owner, and the reply went to motoko. Open tickets 13 → 12. Queue row 58 retagged. Residuals stated in the resolution:
+  - The unmerged `sprint/motoko-iter39-armcount-r3` (`f6750002d`) is still on origin.
+  - The probe has no consumer outside its own suite.
+  - Retiring it later needs a new ruling, and `scripts/test_check_referenced_paths.sh:45-46` also names both files.
+- **Controller error, corrected:** the `--sha` value was hand-expanded from the short SHA, not taken from `git rev-parse`. The reply `inbox_1796395836123_e8431cc8` carries a SHA that does not exist. `ticket resolve` cannot be re-run on a closed ticket. So a correction went to `mission-motoko` (`inbox_1796395865307_20919c93`, category `harness-resolved-correction`) giving `b1942b7f9b8fbd53c41d1c712b27397b90626d3a`, verified with `git cat-file -e`. Its body was confirmed with `read --peek` and the message was left unread. Motoko is disabled, so nothing has acted on the wrong value yet.
+
+**Ruled out**:
+- Pick NONE: the controller's draft, overturned by the judge's finding and confirmed first-party.
+- Resolving `messaging:pubsub-notify-wrong-project` or `reporting:daneel-reports-not-declared-triage`: config rollouts with no commit, which D-FLEET-46 excludes by name.
+- Row 78: its sprint is still `in_progress`.
+- Clearing either dev red: `lint` is outside fleet scope, and `checks` falls under D-FLEET-52, which is OPEN with default B. Even A-general would leave #2632 blocked on `lint`.
+- Merging the motoko armcount branch: out of this ticket's ask, and not the fleet's work.
+
+**Retro lane**:
+- Friction 1: the controller hand-typed a full SHA, which is the memory rule "never hand-expand SHAs". `git rev-parse` returns any 40-hex string unchanged, so only `git cat-file -e` would have caught it. The CLI `ticket resolve --sha` does not validate either. This is a candidate harness defect, but the fleet does not self-source work, so it is recorded here only. One instance, so no skill edit.
+- Friction 2: the controller's NONE screen reused 153's ruled-out reasoning for row 58 without re-measuring that reasoning's premises. Generator ≠ judge caught it. This is the Gate-2 "a blocked thing is exactly the thing nobody re-measures" rule. Already covered; no edit.
+- No skill edit this fire.
+
+**Progress**:
+- Clause 1 UNMEASURED.
+- Clause 2: one ticket closed. It was filed 10-01, 64 days ago, so it is not a turnaround win.
+- Clause 3 MET (12 open).
+- Clause 4: a NONE fire is still unobserved.
+- Clause 5 preserved (no code landed).
+- Goal unmoved.
+
+**Validation**: darwin/arm64. Before the record commit: `mission_decisions.sh --check`, `go test ./internal/mission/ -run Canonical`, the STATUS rotation assertions, the secret scan and the routing-models check.
+
+**Landing**: record-only, stacked on 170's head on `fleet/i167-record` (#2632). That PR stays blocked until dev's `lint` and `checks` reds clear.
+
+**Next**:
+1. Merge #2632 (167–171) once dev's `lint` and `checks` are green.
+2. Row 78 once M-MISSION-WORKTREE-SLOTS closes.
+3. The codex-lane `completed_at` fix (165), attended.
+4. The first NONE fire. Before calling the next one, re-screen every RESOLVED ruling whose class ticket is still open, not only D-FLEET-46's.
+
+**Routing evidence**: base=`64e5e4ee89c28517f70c27f0e80e5978611eb4ee`@2026-12-04T14:51:23Z (Gate 4; the Gate 1 base was the same SHA @14:43:02Z).
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer: not spawned (resolver `recipe claude:claude-opus-5-5 declared:provider-pin`). Nothing to design.
+- Planner: not spawned (resolver `agent-tool opus fail-closed:no-doc`; pin `codex:gpt-6.2-sol`). Nothing to plan.
+- Executor: not spawned (resolver `recipe codex:gpt-6.2-sol declared:provider-pin`). Nothing to build.
+- Evaluator: resolver `agent-tool sonnet declared:alias-pin`. Run as Agent tool `model=sonnet` with `MISSION-ROLE: evaluator`, foreground, read-only: 1 spawn, 99,569 tok.
+- Judge independence: sonnet ≠ opus controller. The brief carried the question and the inputs, not the controller's NONE draft, and the judge disagreed with that draft.
+- Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran. No role was unspawnable and no fallback was used. Designer, planner and executor had no work, because a ticket resolution under a ruling is bookkeeping.
+- Cost: metered $0.
