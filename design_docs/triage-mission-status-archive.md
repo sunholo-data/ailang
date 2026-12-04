@@ -77,3 +77,5 @@
 ## STATUS 2026-12-01 — ITERATION 69: cross-vendor review parks seven approval cards [ADMIN]
 
 ## STATUS 2026-12-02 — ITERATION 70: cross-vendor triage attests three design notes and routes red dev [ADMIN]
+
+## STATUS 2026-12-02 — ITERATION 71: cross-vendor review parks both handoffs and records two dissents [ADMIN]
