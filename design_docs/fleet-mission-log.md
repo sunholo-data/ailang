@@ -1244,3 +1244,74 @@ Append-only, one entry per iteration, newest at the bottom. Charter: [fleet-miss
 - Judge independence: sonnet ≠ opus controller. The brief gave the question and the ticket's evidence, not the controller's method or results.
 - Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran. No role was unspawnable and no fallback was used. Designer, planner and executor had no work, because a D-FLEET-46 resolution is bookkeeping.
 - Cost: metered $0.
+
+## 170 — 2026-12-04 — D-FLEET-46 = A: RESOLVED `ci:modelreg-qwen-slug-pricing-mismatch` (`cb6bb75be`): the attended fix gives `or-qwen3-8-27b` the `pi-or-qwen3-8-27b` rate; the test passes at HEAD, a scratch-copy mutant reproduces the ticket's exact failure, and 0 recurrences in every failed dev `test` log 11-25..12-04; dev's `lint` and `checks` reds unchanged and still with Mark (independent sonnet judge RESOLVE 90%) [ADMIN]
+
+**Pick**: queue row 73, as iteration 169's **Next** item 2 named. It was parked at iteration 137 on the D-FLEET-46 question, with attended fix `cb6bb75be`, and D-FLEET-46 = A (12-01) resolves this class one per fire. The rest of 169's **Next**: item 1 (merge #2632) is blocked because dev is still red. Item 3 (row 78) was not re-measured, since this fire's one resolution went to row 73. Item 4 (NONE fire) does not apply, because a pick was made.
+
+**Preflight / observe** ([gates](fleet-mission-evidence/iteration170/gates.md)):
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN.
+- Routing as configured: no routing note this fire. `MISSION_OVER_RATION=google`.
+- The running skill (`SKILL.md` plus 13 resources) matches origin/dev per file, at both the resolved symlink target and the pin's CWD copy. The pin is origin/dev `b9f303103` (drift 0).
+- 0 allowlisted directives on #2504 (25 comments). Self-notices: 0 crash notices, and the same two transcript-scan notices on #2445 as 156–169.
+- Open fleet PR #2632 (`fleet/i167-record`, head `787bec2a3`) carries iterations 167–169, so it was this iteration's Gate-1 input. This record stacks on it.
+- Dev `b9f303103`: `Build and Release` and Docs deploy success. `CI` is red on the same two required jobs as at 169, both attended and both already with Mark:
+  - `lint`: SA1012 at `internal/eval_harness/runner_empty_code_test.go:6:31` (`9574a1f00`).
+  - `checks`: `make check-planned-status` on the rc.5 doc still in `planned/` (`21c8d5d83`). D-FLEET-52 is still OPEN with default B, so the fleet held.
+  - `SonarCloud Code Analysis` cancelled (not required).
+- Tickets: 14 at the start.
+
+**Did**:
+- At HEAD:
+  - `cb6bb75be` is an ancestor of origin/dev. In `internal/modelreg/models.yml` it changes `or-qwen3-8-27b` from `0.000425`/`0.00255` to `0.000035`/`0.0015` per 1K, the `pi-or-qwen3-8-27b` rate.
+  - `TestModels_PricingIsSlugConsistent` passes.
+  - Scratch-copy mutant: the test reads `../modelreg/models.yml` relative to its working directory, so one `go test -c` binary was run from an unmutated copy and from a copy with the two old rate lines restored. The tree was untouched. The control passes. The mutant fails rc=1 with `"openrouter|qwen/qwen3.8-27b" has 2 different recorded prices` (`or-qwen3-8-27b` vs `pi-or-qwen3-8-27b`), the ticket's exact failure.
+- Dev CI, 2026-11-25T07:16Z..2026-12-04T08:25Z:
+  - 226 `CI` runs, 82 failed. In those 82 runs the `test` job failed 37 times; all 37 logs were read (ANSI-stripped, 100–362 KB each).
+  - 0 hits for `TestModels_PricingIsSlugConsistent` or `qwen3.8-27b`.
+  - Positive controls: the `ok … internal/eval_harness` package line is in all 37, and the filed pre-fix job 138560725486 gives 4 hits for the same pattern.
+- Judge (sonnet, Agent tool, `MISSION-ROLE: evaluator`, foreground, read-only, 54,340 tok): **RESOLVE 90%** ([judge](fleet-mission-evidence/iteration170/judge.md)).
+  - By its own routes it reproduced the failure on an archive of the filed commit `c6b634d55`, built its own mutant, and read all 124 failed-job logs in the same window: 0 hits, positive control 2 hits in the filed log.
+  - It printed its window (earliest 07:16:00Z 11-25, latest 08:25:06Z 12-04, 226 runs, not truncated), as iteration 169's friction 1 asked.
+  - Its strongest objection: the ticket says the correct vendor rate needs owner evidence, and the fix's chosen rate (OpenRouter `/api/v1/models`, 2026-11-24) is unverified. The ticket's repro is the internal-consistency test, which holds whichever rate is right, so this is a residual, not a blocker.
+  - Its claim that dev had moved was re-checked before use: dev `b63f78721` differs from the Gate-1 base only in docs and `tools/thirdparty-bench/`, and the qwen rows and the test are unchanged.
+- Resolved with `--sha cb6bb75be34953151b29c1cac9d2caa0f63318f7`. The reply went to triage, and the residuals (vendor rate not owner-verified; `make verify-model-pricing` is the networked check and not a CI gate; the commit's other changes out of scope) are in the resolution text. Open tickets 14 → 13. Queue row 73 tagged.
+
+**Ruled out**:
+- Resolving row 78 in the same fire: D-FLEET-46 A says one per fire.
+- Reading the first package-line count (0 of 37) as "the test never ran": the pattern assumed spaces where the log has a tab. The corrected pattern reads 37 of 37.
+- Clearing the `checks` red under D-FLEET-52: that row is still OPEN, and its default is B.
+- Verifying the vendor rate against OpenRouter: the ticket's repro is internal consistency, and the rate is the owner's call.
+
+**Retro lane**:
+- Friction 1: the controller's own positive-control pattern was wrong first time (`ok +github…` against a tab-separated line) and read 0 of 37. The control caught it, which is what it is for. Already covered by verification rule 3a; no edit.
+- Iteration 169's friction 1 (judge CI window set by `--limit`, not by date): the remedy, stating the date range and requiring the judge to print its earliest `createdAt`, was applied in this brief, and the judge's window was complete (226 runs, the same count the controller got). This is a process-fix candidate that worked once in use. It is still recorded and not yet a skill edit.
+- Friction 2: the planner resolver again answered `agent-tool opus fail-closed:no-doc` against a `codex:gpt-6.2-sol` pin (`role-spawn-routing.md` §2). No spawn was needed. Already covered; no edit.
+- No skill edit this fire.
+
+**Progress**:
+- Clause 1 UNMEASURED.
+- Clause 2: one ticket closed. It was filed 11-24, 10 days ago, so it is not a turnaround win.
+- Clause 3 MET (13 open).
+- Clause 4: a NONE fire is still unobserved.
+- Clause 5: preserved (no code landed).
+- Goal unmoved.
+
+**Validation**: darwin/arm64. Before the record commit: `mission_decisions.sh --check`, `go test ./internal/mission/ -run Canonical`, and the STATUS rotation assertions.
+
+**Landing**: record-only. It is stacked on iteration 169's head on `fleet/i167-record` (#2632), which dev's required `lint` and `checks` reds block until attended fixes land.
+
+**Next**:
+1. Merge #2632 (the 167–170 records) once dev's `lint` and `checks` are green.
+2. Row 78 once M-MISSION-WORKTREE-SLOTS closes. The codex-lane fix (165) is still attended-only.
+3. Watch for the first fleet NONE fire. With rows 72 and 73 resolved, D-FLEET-46's resolvable rows are exhausted until row 78's sprint closes.
+
+**Routing evidence**: base=`b63f7872120f786d5451f38f54f8c5e036af4dbe`@2026-12-04T08:37:11Z (Gate 4). The Gate 1 base was `b9f30310363054e31b42ab1730b7f401e5c89ab2`@2026-12-04T08:24:10Z; dev moved by one docs-only commit.
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer: not spawned (resolver `recipe claude:claude-opus-5-5 declared:provider-pin`). Nothing to design.
+- Planner: not spawned (resolver `agent-tool opus fail-closed:no-doc`; pin `codex:gpt-6.2-sol`). Nothing to plan.
+- Executor: not spawned (resolver `recipe codex:gpt-6.2-sol declared:provider-pin`). Nothing to build.
+- Evaluator: resolver `agent-tool sonnet declared:alias-pin`. It ran as Agent tool `model=sonnet` with `MISSION-ROLE: evaluator`, foreground, read-only: 1 spawn, 54,340 tok.
+- Judge independence: sonnet ≠ opus controller. The brief gave the question, the ticket's evidence and the required CI date range, not the controller's method or results.
+- Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran. No role was unspawnable and no fallback was used. Designer, planner and executor had no work, because a D-FLEET-46 resolution is bookkeeping.
+- Cost: metered $0.
