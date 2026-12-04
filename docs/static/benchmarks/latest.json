@@ -32504,7 +32504,7 @@
     ]
   },
   "version": "v1.0.0",
-  "timestamp": "2026-12-04T08:47:39+01:00",
+  "timestamp": "2026-12-04T09:20:09+01:00",
   "totalRuns": 1916,
   "aggregates": {
     "agentBenchmarks": [
@@ -39139,7 +39139,8 @@
         "median_tokens_per_sec": 0,
         "p90_cost_per_success": 0.36293000000000003,
         "speed_efficiency_score": 0.9234938425782674,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_token_score": 0.8404980674081484
       },
       "languages": {
         "ailang": {
@@ -39737,7 +39738,12 @@
         "median_tokens_per_sec": 204.20592368566062,
         "p90_cost_per_success": 0.0156422,
         "speed_efficiency_score": 0.8354561016963036,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_speed_score": 0.9744668950318062,
+        "rel_turn_score": 0.9553656655844148,
+        "rel_token_score": 0.835557824645979,
+        "pairwise_speed_win_rate": 0.9610516066212269,
+        "pairwise_turn_win_rate": 0.807205452775073
       },
       "efficiencyStandard": {
         "median_time_to_first_attempt_ms": 0,
@@ -39746,7 +39752,8 @@
         "median_tokens_per_sec": 0,
         "p90_cost_per_success": 0.0020732,
         "speed_efficiency_score": 0.9112255640902661,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_token_score": 0.7508796905551409
       },
       "languages": {
         "ailang": {
@@ -40183,7 +40190,8 @@
         "median_tokens_per_sec": 0,
         "p90_cost_per_success": 0.13981200000000002,
         "speed_efficiency_score": 0.9616551027116789,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_token_score": 0.8273881570852194
       },
       "languages": {
         "ailang": {
@@ -40667,7 +40675,12 @@
         "median_tokens_per_sec": 95.16026898154703,
         "p90_cost_per_success": 0.1616688,
         "speed_efficiency_score": 0.843691996175263,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_speed_score": 0.9416203016837145,
+        "rel_turn_score": 0.9615683229813664,
+        "rel_token_score": 0.8888373740584548,
+        "pairwise_speed_win_rate": 0.9275510204081633,
+        "pairwise_turn_win_rate": 0.8826530612244898
       },
       "efficiencyStandard": {
         "median_time_to_first_attempt_ms": 0,
@@ -40676,7 +40689,8 @@
         "median_tokens_per_sec": 0,
         "p90_cost_per_success": 0.019374000000000002,
         "speed_efficiency_score": 0.939498933901919,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_token_score": 0.8153168396865675
       },
       "languages": {
         "ailang": {
@@ -41036,7 +41050,8 @@
         "median_tokens_per_sec": 0,
         "p90_cost_per_success": 0.15404,
         "speed_efficiency_score": 0.9606578585015019,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_token_score": 0.7286910296512686
       },
       "languages": {
         "ailang": {
@@ -41485,7 +41500,8 @@
         "median_tokens_per_sec": 0,
         "p90_cost_per_success": 0.013506599999999997,
         "speed_efficiency_score": 0.6360350182708631,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_token_score": 0.5782668692074785
       },
       "languages": {
         "ailang": {
@@ -41784,7 +41800,8 @@
         "median_tokens_per_sec": 0,
         "p90_cost_per_success": 0.0463155,
         "speed_efficiency_score": 0.8864368240630662,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_token_score": 0.8905659445698338
       },
       "languages": {
         "ailang": {
@@ -42462,7 +42479,8 @@
         "median_tokens_per_sec": 0,
         "p90_cost_per_success": 0.05948925,
         "speed_efficiency_score": 0.9348294066170342,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_token_score": 0.8263555786984346
       },
       "languages": {
         "ailang": {
@@ -42846,7 +42864,8 @@
         "median_tokens_per_sec": 0,
         "p90_cost_per_success": 0.069128,
         "speed_efficiency_score": 0.9992838465766201,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_token_score": 0.9310360405242089
       },
       "languages": {
         "ailang": {
@@ -43296,7 +43315,8 @@
         "median_tokens_per_sec": 0,
         "p90_cost_per_success": 0.1107315,
         "speed_efficiency_score": 0.9664267211757036,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_token_score": 0.7608716012198811
       },
       "languages": {
         "ailang": {
@@ -43403,7 +43423,8 @@
         "median_tokens_per_sec": 0,
         "p90_cost_per_success": 0.342426,
         "speed_efficiency_score": 0.6661115736885929,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_token_score": 0.5159340485139982
       },
       "languages": {
         "ailang": {
@@ -43553,7 +43574,8 @@
         "median_tokens_per_sec": 0,
         "p90_cost_per_success": 0.339815,
         "speed_efficiency_score": 0.6983820815111657,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_token_score": 0.6507199483382615
       },
       "languages": {
         "ailang": {
@@ -43691,7 +43713,8 @@
         "median_tokens_per_sec": 0,
         "p90_cost_per_success": 0.109832,
         "speed_efficiency_score": 0.665923052591273,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_token_score": 0.6572299527407431
       },
       "languages": {
         "ailang": {
@@ -44141,7 +44164,10 @@
         "median_tokens_per_sec": 0,
         "p90_cost_per_success": 0.041001,
         "speed_efficiency_score": 0.9499382540134892,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_speed_score": 0.8148672890262515,
+        "rel_token_score": 0.8980525766911955,
+        "pairwise_speed_win_rate": 0.10526315789473684
       },
       "languages": {
         "ailang": {
@@ -44248,7 +44274,10 @@
         "median_tokens_per_sec": 0,
         "p90_cost_per_success": 0.09385600000000001,
         "speed_efficiency_score": 0.8329030001166065,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_speed_score": 0.7970917944887924,
+        "rel_token_score": 0.7148392825065235,
+        "pairwise_speed_win_rate": 0.75
       },
       "languages": {
         "ailang": {
@@ -44448,7 +44477,12 @@
         "median_tokens_per_sec": 0,
         "p90_cost_per_success": 3.90178,
         "speed_efficiency_score": 0.5783978379887711,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_speed_score": 0.7748809165658744,
+        "rel_turn_score": 0.8501984126984127,
+        "rel_token_score": 0.931780164343036,
+        "pairwise_speed_win_rate": 0.747072599531616,
+        "pairwise_turn_win_rate": 0.5608899297423887
       },
       "efficiencyStandard": {
         "median_time_to_first_attempt_ms": 0,
@@ -44457,7 +44491,8 @@
         "median_tokens_per_sec": 0,
         "p90_cost_per_success": 0.46077,
         "speed_efficiency_score": 0.9994919249381564,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_token_score": 0.9635998837975648
       },
       "languages": {
         "ailang": {
@@ -45068,7 +45103,12 @@
         "median_tokens_per_sec": 39.881209480285634,
         "p90_cost_per_success": 0.036378299999999995,
         "speed_efficiency_score": 0.6985011871313784,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_speed_score": 0.8362873134040326,
+        "rel_turn_score": 0.9266349206349198,
+        "rel_token_score": 0.9585336424021834,
+        "pairwise_speed_win_rate": 0.8111002921129503,
+        "pairwise_turn_win_rate": 0.7181110029211295
       },
       "efficiencyStandard": {
         "median_time_to_first_attempt_ms": 0,
@@ -45077,7 +45117,10 @@
         "median_tokens_per_sec": 0,
         "p90_cost_per_success": 0.0046205000000000005,
         "speed_efficiency_score": 0.8929999742745041,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_speed_score": 0.90298501904562,
+        "rel_token_score": 0.7961313749940881,
+        "pairwise_speed_win_rate": 0.9172932330827067
       },
       "languages": {
         "ailang": {
@@ -45519,7 +45562,12 @@
         "median_tokens_per_sec": 44.7132340484009,
         "p90_cost_per_success": 1.0849039999999999,
         "speed_efficiency_score": 0.32993675230292907,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_speed_score": 0.6896857845572446,
+        "rel_turn_score": 0.8095032467532467,
+        "rel_token_score": 0.7900139482739946,
+        "pairwise_speed_win_rate": 0.4764705882352941,
+        "pairwise_turn_win_rate": 0.43529411764705883
       },
       "efficiencyStandard": {
         "median_time_to_first_attempt_ms": 0,
@@ -45528,7 +45576,8 @@
         "median_tokens_per_sec": 0,
         "p90_cost_per_success": 0.080876,
         "speed_efficiency_score": 0.9586244758584702,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_token_score": 0.9291256004300492
       },
       "languages": {
         "ailang": {
@@ -45747,7 +45796,10 @@
         "median_tokens_per_sec": 0,
         "p90_cost_per_success": 0.1963746,
         "speed_efficiency_score": 0.33303360309055186,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_speed_score": 0.25315433357892575,
+        "rel_token_score": 0.252729993913628,
+        "pairwise_speed_win_rate": 0.08333333333333333
       },
       "languages": {
         "ailang": {
@@ -46364,7 +46416,8 @@
         "median_tokens_per_sec": 0,
         "p90_cost_per_success": 0.0109125,
         "speed_efficiency_score": 0.9047127909469108,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_token_score": 0.8021727493599207
       },
       "languages": {
         "ailang": {
@@ -46736,7 +46789,8 @@
         "median_tokens_per_sec": 0,
         "p90_cost_per_success": 0.009556425,
         "speed_efficiency_score": 0.4463547166763436,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_token_score": 0.38993728412852885
       },
       "languages": {
         "ailang": {
@@ -47006,7 +47060,8 @@
         "median_tokens_per_sec": 0,
         "p90_cost_per_success": 0.06782558000000001,
         "speed_efficiency_score": 0.7733879359538116,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_token_score": 0.7781639674247534
       },
       "languages": {
         "ailang": {
@@ -47384,7 +47439,8 @@
         "median_tokens_per_sec": 0,
         "p90_cost_per_success": 0.1234442,
         "speed_efficiency_score": 0.9581616343927021,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_token_score": 0.8328986296861975
       },
       "languages": {
         "ailang": {
@@ -48003,7 +48059,8 @@
         "median_tokens_per_sec": 0,
         "p90_cost_per_success": 0.0076916,
         "speed_efficiency_score": 0.7846307211715948,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_token_score": 0.7079547183784379
       },
       "languages": {
         "ailang": {
@@ -48417,7 +48474,8 @@
         "median_tokens_per_sec": 0,
         "p90_cost_per_success": 0.055508741,
         "speed_efficiency_score": 0.8878308904111488,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_token_score": 0.8918780283890645
       },
       "languages": {
         "ailang": {
@@ -48509,7 +48567,12 @@
         "median_tokens_per_sec": 0,
         "p90_cost_per_success": 0.269140875,
         "speed_efficiency_score": 0.6331051218754886,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_speed_score": 0.8123864440705546,
+        "rel_turn_score": 0.8521422260897514,
+        "rel_token_score": 0.7935338042818519,
+        "pairwise_speed_win_rate": 0.6890798786653185,
+        "pairwise_turn_win_rate": 0.33114256825075833
       },
       "languages": {
         "ailang": {
@@ -48679,7 +48742,12 @@
         "median_tokens_per_sec": 0,
         "p90_cost_per_success": 0.1526058,
         "speed_efficiency_score": 0.31329220502886207,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_speed_score": 0.7272500130924924,
+        "rel_turn_score": 0.7617647058823529,
+        "rel_token_score": 0.9373195380173244,
+        "pairwise_speed_win_rate": 0.36666666666666664,
+        "pairwise_turn_win_rate": 0.06666666666666667
       },
       "languages": {
         "ailang": {
@@ -48803,7 +48871,12 @@
         "median_tokens_per_sec": 0,
         "p90_cost_per_success": 0.72483,
         "speed_efficiency_score": 0.5566880893645204,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_speed_score": 0.7648906921197726,
+        "rel_turn_score": 0.8658235581622679,
+        "rel_token_score": 0.9432232185416336,
+        "pairwise_speed_win_rate": 0.6993166287015945,
+        "pairwise_turn_win_rate": 0.6002277904328018
       },
       "languages": {
         "ailang": {
@@ -48926,7 +48999,12 @@
         "median_tokens_per_sec": 0,
         "p90_cost_per_success": 0.1635,
         "speed_efficiency_score": 0.09316742056075572,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_speed_score": 0.5005699732140612,
+        "rel_turn_score": 0.5364900154336377,
+        "rel_token_score": 0.5274301364144662,
+        "pairwise_speed_win_rate": 0.41578947368421054,
+        "pairwise_turn_win_rate": 0.256140350877193
       },
       "languages": {
         "ailang": {
@@ -49050,7 +49128,12 @@
         "median_tokens_per_sec": 0,
         "p90_cost_per_success": 0,
         "speed_efficiency_score": 0.6013702197849898,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_speed_score": 0.7953567132136968,
+        "rel_turn_score": 0.8745673179624827,
+        "rel_token_score": 0.802986217813849,
+        "pairwise_speed_win_rate": 0.6106141920095408,
+        "pairwise_turn_win_rate": 0.4618366129994037
       },
       "languages": {
         "ailang": {
@@ -49314,7 +49397,12 @@
         "median_tokens_per_sec": 0,
         "p90_cost_per_success": 0,
         "speed_efficiency_score": 0.4185627948833024,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_speed_score": 0.739798691494513,
+        "rel_turn_score": 0.9047654854781383,
+        "rel_token_score": 0.8599344973305052,
+        "pairwise_speed_win_rate": 0.3281637717121588,
+        "pairwise_turn_win_rate": 0.5704094292803971
       },
       "languages": {
         "ailang": {
@@ -49578,7 +49666,12 @@
         "median_tokens_per_sec": 0,
         "p90_cost_per_success": 0,
         "speed_efficiency_score": 0.1248493271368229,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_speed_score": 0.6308147333479902,
+        "rel_turn_score": 0.7710429641802771,
+        "rel_token_score": 0.7086789279415351,
+        "pairwise_speed_win_rate": 0.3026315789473684,
+        "pairwise_turn_win_rate": 0.5657894736842105
       },
       "languages": {
         "ailang": {
@@ -49708,7 +49801,12 @@
         "median_tokens_per_sec": 0,
         "p90_cost_per_success": 0.09277,
         "speed_efficiency_score": 0.2359856401381737,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_speed_score": 0.5842651559571095,
+        "rel_turn_score": 0.666677598099586,
+        "rel_token_score": 0.6140551275342145,
+        "pairwise_speed_win_rate": 0.664756446991404,
+        "pairwise_turn_win_rate": 0.6332378223495702
       },
       "languages": {
         "ailang": {
@@ -49832,7 +49930,12 @@
         "median_tokens_per_sec": 0,
         "p90_cost_per_success": 0.01538,
         "speed_efficiency_score": 0.6264421219682812,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_speed_score": 0.7702520225454258,
+        "rel_turn_score": 0.9229813664596275,
+        "rel_token_score": 0.8489484798348244,
+        "pairwise_speed_win_rate": 0.7623456790123457,
+        "pairwise_turn_win_rate": 0.5864197530864198
       },
       "languages": {
         "ailang": {
@@ -49956,7 +50059,12 @@
         "median_tokens_per_sec": 0,
         "p90_cost_per_success": 0.013536910000000001,
         "speed_efficiency_score": 0.3768020969855832,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_speed_score": 0.6776536673471015,
+        "rel_turn_score": 0.8314,
+        "rel_token_score": 0.8987507502612729,
+        "pairwise_speed_win_rate": 0.4567901234567901,
+        "pairwise_turn_win_rate": 0.46296296296296297
       },
       "languages": {
         "ailang": {
@@ -50080,7 +50188,12 @@
         "median_tokens_per_sec": 62.66720780448209,
         "p90_cost_per_success": 0,
         "speed_efficiency_score": 0.38374992439444694,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_speed_score": 0.65654938397881,
+        "rel_turn_score": 0.7851544140229634,
+        "rel_token_score": 0.7923396798744831,
+        "pairwise_speed_win_rate": 0.3052866716306776,
+        "pairwise_turn_win_rate": 0.43819806403574085
       },
       "languages": {
         "ailang": {
@@ -50342,7 +50455,12 @@
         "median_tokens_per_sec": 62.53809521743357,
         "p90_cost_per_success": 0,
         "speed_efficiency_score": 0.20397814220674323,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_speed_score": 0.3272683804979685,
+        "rel_turn_score": 0.38980884428310053,
+        "rel_token_score": 0.3658400189241087,
+        "pairwise_speed_win_rate": 0.21996567505720824,
+        "pairwise_turn_win_rate": 0.24685354691075514
       },
       "languages": {
         "ailang": {
@@ -50609,7 +50727,12 @@
         "median_tokens_per_sec": 22.10982485713553,
         "p90_cost_per_success": 0,
         "speed_efficiency_score": 0.15341416732329932,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_speed_score": 0.6865076551166293,
+        "rel_turn_score": 0.8751273537387589,
+        "rel_token_score": 0.8321369300261341,
+        "pairwise_speed_win_rate": 0.15095936794582393,
+        "pairwise_turn_win_rate": 0.6450338600451467
       },
       "languages": {
         "ailang": {
@@ -50874,7 +50997,12 @@
         "median_tokens_per_sec": 0,
         "p90_cost_per_success": 0.17891723999999998,
         "speed_efficiency_score": 0.1749967297486128,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_speed_score": 0.5645503121333546,
+        "rel_turn_score": 0.6059663576330243,
+        "rel_token_score": 0.6711097175035339,
+        "pairwise_speed_win_rate": 0.5807017543859649,
+        "pairwise_turn_win_rate": 0.41228070175438597
       },
       "languages": {
         "ailang": {
@@ -50998,7 +51126,12 @@
         "median_tokens_per_sec": 1286.2823775250254,
         "p90_cost_per_success": 0,
         "speed_efficiency_score": 0.6293108172102215,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_speed_score": 0.784775252508272,
+        "rel_turn_score": 0.8278285348443282,
+        "rel_token_score": 0.782188805700601,
+        "pairwise_speed_win_rate": 0.6630677587490692,
+        "pairwise_turn_win_rate": 0.37230081906180196
       },
       "languages": {
         "ailang": {
@@ -51260,7 +51393,12 @@
         "median_tokens_per_sec": 1674.5920771844744,
         "p90_cost_per_success": 0,
         "speed_efficiency_score": 0.5818934772035409,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_speed_score": 0.7372568794377499,
+        "rel_turn_score": 0.7737332474425561,
+        "rel_token_score": 0.7338951060522207,
+        "pairwise_speed_win_rate": 0.6398741418764302,
+        "pairwise_turn_win_rate": 0.4010297482837529
       },
       "languages": {
         "ailang": {
@@ -51527,7 +51665,12 @@
         "median_tokens_per_sec": 105.48573442944236,
         "p90_cost_per_success": 0,
         "speed_efficiency_score": 0.2549341133941527,
-        "cost_killed_count": 0
+        "cost_killed_count": 0,
+        "rel_speed_score": 0.7152451270209145,
+        "rel_turn_score": 0.8592968336948057,
+        "rel_token_score": 0.824252780654652,
+        "pairwise_speed_win_rate": 0.3183098591549296,
+        "pairwise_turn_win_rate": 0.47746478873239434
       },
       "languages": {
         "ailang": {
@@ -83125,7 +83268,7 @@
   "history": [
     {
       "version": "v1.0.0",
-      "timestamp": "2026-12-04T08:47:34+01:00",
+      "timestamp": "2026-12-04T09:20:05+01:00",
       "successRate": 0.8799582463465553,
       "totalRuns": 1916,
       "successCount": 1686,
@@ -134843,14 +134986,14 @@
             {
               "band": "Easy",
               "elo": 1416.7,
-              "id": "ssa_constant_fold",
+              "id": "lfu_cache_trace",
               "passRate": 100,
               "saturated": false
             },
             {
               "band": "Easy",
               "elo": 1416.7,
-              "id": "lfu_cache_trace",
+              "id": "ssa_constant_fold",
               "passRate": 100,
               "saturated": false
             },
@@ -134878,14 +135021,14 @@
             {
               "band": "Easy",
               "elo": 1415.6,
-              "id": "run_length_encode_v2",
+              "id": "intent_annotated_solver",
               "passRate": 100,
               "saturated": false
             },
             {
               "band": "Easy",
               "elo": 1415.6,
-              "id": "intent_annotated_solver",
+              "id": "run_length_encode_v2",
               "passRate": 100,
               "saturated": false
             },
@@ -136556,15 +136699,15 @@
             {
               "band": "Easy",
               "elo": 1448.7,
-              "id": "bytecode_vm_trace",
-              "passRate": 91.7,
+              "id": "polymorphic_ord_defaulting",
+              "passRate": 90,
               "saturated": false
             },
             {
               "band": "Easy",
               "elo": 1448.7,
-              "id": "polymorphic_ord_defaulting",
-              "passRate": 90,
+              "id": "bytecode_vm_trace",
+              "passRate": 91.7,
               "saturated": false
             },
             {
@@ -137427,15 +137570,15 @@
             {
               "band": "Easy",
               "elo": 1448.7,
-              "id": "polymorphic_ord_defaulting",
-              "passRate": 88.9,
+              "id": "bytecode_vm_trace",
+              "passRate": 100,
               "saturated": false
             },
             {
               "band": "Easy",
               "elo": 1448.7,
-              "id": "bytecode_vm_trace",
-              "passRate": 100,
+              "id": "polymorphic_ord_defaulting",
+              "passRate": 88.9,
               "saturated": false
             },
             {

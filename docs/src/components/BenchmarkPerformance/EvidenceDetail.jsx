@@ -1,5 +1,5 @@
 import React from 'react';
-import { scopeStats, costMetric, timingMetric, isProvisional, undefeated, standing, modelName, dollars, milliseconds, costLabels, timingLabels } from '../../lib/benchmarkEvidence.mjs';
+import { scopeStats, costMetric, timingMetric, isProvisional, undefeated, standing, modelName, percent, dollars, milliseconds, costLabels, timingLabels } from '../../lib/benchmarkEvidence.mjs';
 import styles from './styles.module.css';
 
 const count = (n, runs) => n == null ? 'Not retained' : `${n} of ${runs}`;
@@ -17,6 +17,7 @@ const tokens = (total, samples, runs) => !samples ? 'Not retained' : samples < r
 export default function EvidenceDetail({ row, scope, lang, current, onClose }) {
   const s = scopeStats(row, scope, lang), all = scopeStats(row, 'all', lang);
   const cost = costMetric(s), timing = timingMetric(s), [elo, eloNote] = eloText(row, lang, current);
+  const eff = row.efficiency;
   return <section className={styles.detail} aria-label={`Evidence for ${modelName(row.model)}`}>
     <div className={styles.detailHead}><div><h3>{modelName(row.model)}</h3><p className={styles.note}>{row.mode === 'agent' ? row.harness : 'Direct API'} · {scope} · {lang}</p><code>{row.model}</code></div>
       <button type="button" className={styles.close} onClick={onClose}>Close evidence</button></div>
@@ -27,6 +28,9 @@ export default function EvidenceDetail({ row, scope, lang, current, onClose }) {
         <p>First-attempt passes<strong>{s.firstAttemptUnknown > 0 ? 'Incomplete record' : count(s.firstAttemptPasses, s.runs)}</strong></p>
         <p>Cost per solved task<strong>{dollars(cost.value)}</strong><span>{costLabels[cost.kind]}</span></p>
         <p>Median timing<strong>{milliseconds(timing.value)}</strong><span>{timingLabels[timing.kind]}</span></p>
+        {eff?.rel_speed_score > 0 && <p>Speed score<strong>{percent(eff.rel_speed_score)}</strong><span>{eff.pairwise_speed_win_rate > 0 ? `Pairwise speed wins: ${percent(eff.pairwise_speed_win_rate)}` : 'Cohort-relative [70–100% on pass]'}</span></p>}
+        {eff?.rel_turn_score > 0 && <p>Turn efficiency<strong>{percent(eff.rel_turn_score)}</strong><span>{eff.pairwise_turn_win_rate > 0 ? `Pairwise turn wins: ${percent(eff.pairwise_turn_win_rate)}` : 'Cohort-relative turns [70–100% on pass]'}</span></p>}
+        {eff?.rel_token_score > 0 && row.mode !== 'agent' && <p>Token efficiency<strong>{percent(eff.rel_token_score)}</strong><span>Cohort-relative output+reasoning tokens</span></p>}
         <p>Measured on<strong>{s.latestVersion || 'Not retained'}</strong><span>{Object.keys(s.versions || {}).length > 1 ? `Runs from ${Object.keys(s.versions).length} releases` : s.lastRun?.slice(0, 10)}</span></p>
         <p>Repairs used<strong>{s.repairs ?? 'Not retained'}</strong></p>
         <p>Output tokens<strong>{tokens(s.outputTokens, s.outputTokenSamples, s.runs)}</strong></p>

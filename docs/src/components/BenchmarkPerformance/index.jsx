@@ -67,7 +67,7 @@ export function PerformanceView({ latest, rows, source }) {
           <label>Language<select value={lang} onChange={e => setLang(e.target.value)}><option value="ailang">AILANG</option><option value="python">Python</option></select></label>
           <label>Tasks<select value={scope} onChange={e => setScope(e.target.value)}>{['all', 'smoke', 'core', 'stretch', 'frontier', 'long-frontier', 'vision', 'experimental', 'unclassified'].filter(s => scopes.includes(s)).map(s => <option key={s} value={s}>{s === 'all' ? 'All measured tasks' : s}</option>)}</select></label>
           <label>Find a model<input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Model or harness…" /></label>
-          <label>Order by<select value={sort} onChange={e => setSort(e.target.value)}><option value="rate">Pass rate</option><option value="cost">Cost per solved task</option><option value="name">Model name</option></select></label>
+          <label>Order by<select value={sort} onChange={e => setSort(e.target.value)}><option value="rate">Pass rate</option><option value="efficiency">Efficiency score</option><option value="cost">Cost per solved task</option><option value="name">Model name</option></select></label>
         </div></div>
       {modeRows.some(r => r.legacy) && <p className={styles.notice}>Legacy snapshot: scoped cost, timing or provenance may not have been retained. Missing values are shown explicitly.</p>}
       {visible.length ? <ComparisonTable rows={visible} scope={scope} lang={lang} current={current} onSelect={setSelected} selected={selected} />

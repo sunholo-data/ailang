@@ -22,13 +22,17 @@ export function evidenceRows(latest) {
     const ratings = {};
     // Existing ELO fits are model+mode+language, not harness-specific. Refuse
     // to attach a pooled fit to multiple distinct harness rows of the same ID.
+    let efficiency = null;
     if (counts.get(`${r.mode}/${r.model}`) === 1) {
       for (const [lang, block] of Object.entries(latest.ratings?.[r.mode]?.byLang || {})) {
         const rating = block.models?.find(m => m.id === r.model);
         if (rating && finite(rating.elo)) ratings[lang] = rating.elo;
       }
+      efficiency = r.mode === 'agent'
+        ? (latest.models?.[r.model]?.efficiencyAgent || latest.agentModels?.[r.model]?.efficiencyAgent || null)
+        : (latest.models?.[r.model]?.efficiencyStandard || null);
     }
-    return { ...r, ratings, requiredCoreIds: required };
+    return { ...r, ratings, efficiency, requiredCoreIds: required };
   });
 }
 
@@ -103,7 +107,11 @@ export function sortRows(rows, { sort = 'rate', lang = 'ailang', scope = 'all', 
     }
     if (sort !== 'name') {
       const value = r => sort === 'cost' ? costMetric(scopeStats(r, scope, lang)).value
-        : sort === 'rate' ? scopeStats(r, scope, lang)?.rate : r.ratings[lang];
+        : sort === 'rate' ? scopeStats(r, scope, lang)?.rate
+        : sort === 'efficiency' ? (r.mode === 'agent'
+          ? (r.efficiency?.rel_turn_score || r.efficiency?.rel_speed_score || null)
+          : (r.efficiency?.rel_token_score || r.efficiency?.rel_speed_score || null))
+        : r.ratings[lang];
       const av = value(a), bv = value(b);
       if (av == null && bv != null) return 1;
       if (bv == null && av != null) return -1;

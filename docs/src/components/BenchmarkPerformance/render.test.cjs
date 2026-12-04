@@ -187,3 +187,17 @@ test('no frontier panel and no "not ranked" note when the snapshot has none', ()
   assert(!html.includes('id="frontier-tasks"'));
   assert(!html.includes('Not ranked:'));
 });
+
+test('the detail drawer shows cohort efficiency scores when present on the snapshot', () => {
+  const latest = fixture();
+  latest.models = { 'gemini-4-argon': { efficiencyStandard: { rel_token_score: 0.931 } } };
+  latest.benchmarkEvidence.rows.push({ id: 'haiku-agt', model: 'claude-haiku-5-5', mode: 'agent', harness: 'claude', scopes: { all: { ailang: s(62, 61, ['c1', 'c2']) } } });
+  latest.agentModels = { 'claude-haiku-5-5': { efficiencyAgent: { rel_speed_score: 0.974, rel_turn_score: 0.955, pairwise_speed_win_rate: 0.961, pairwise_turn_win_rate: 0.807 } } };
+  const rows = evidenceRows(latest);
+  const stdHtml = renderToStaticMarkup(React.createElement(Detail, { row: rows.find(r => r.id === 'argon'), scope: 'all', lang: 'ailang', current: 'v0.saved', onClose() {} }));
+  assert.match(stdHtml, /Token efficiency<strong>93\.1%/);
+  assert(!stdHtml.includes('Speed score'), 'unmeasured standard speed is omitted');
+  const agtHtml = renderToStaticMarkup(React.createElement(Detail, { row: rows.find(r => r.id === 'haiku-agt'), scope: 'all', lang: 'ailang', current: 'v0.saved', onClose() {} }));
+  assert.match(agtHtml, /Speed score<strong>97\.4%<\/strong><span>Pairwise speed wins: 96\.1%/);
+  assert.match(agtHtml, /Turn efficiency<strong>95\.5%<\/strong><span>Pairwise turn wins: 80\.7%/);
+});
