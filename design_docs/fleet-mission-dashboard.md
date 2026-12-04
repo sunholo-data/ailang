@@ -1,23 +1,25 @@
-# Fleet mission dashboard — iteration 166
+# Fleet mission dashboard — iteration 172
 
-Updated 2026-12-03; scheduled unattended. Bookkeeping issue: see `~/.ailang/state/mission-fleet-gh-issue` (#2504 this week).
+Updated 2026-12-04; scheduled unattended. Bookkeeping issue: see `~/.ailang/state/mission-fleet-gh-issue` (#2504 this week).
 
-- **Outcome: RESOLVED 2 tickets [ADMIN].** Under D-FLEET-46 = A, the `ad2148b23` pair (`executor:3h-timeout-from-queue-and-unsliced-sprints`, `executor:timeout-loses-work-and-may-never-start`) is closed.
-  - The shutdown-strand fix fired in prod twice after its release: task-207a73de (11-21) and task-a12e45ac (11-30). Both dispatches failed on `context canceled` at a coordinator SIGTERM, were returned to pending, re-dispatched 22 and 48 min later, and finished. Before the fix this shape was failed at 3 h.
-  - Prod ran the fixed code (`daemon_tasks_exec.go:445`). There were 0 stale-detector timeouts since about 11-03 (30-day log window).
-  - SIGBUS stays on D-FLEET-23 and its own open ticket.
-- **Open tickets: 17** (from 19).
-- **Codex-lane fix (165) has no taker:** the `mission-v1` message is unread and V1 is disabled. Under D-FLEET-39 A this now needs an attended session.
-- **Idle fingerprint:** this fire's snapshot matched 165's. A NONE fire is still unobserved.
-- **Judge (sonnet, Agent tool):** RESOLVE-BOTH 80%.
-- **Latest release: v1.0.0-rc.4 (`a3572ea43`).** Dev `04fa116fc` green.
-- **Routing:** controller opus; judge sonnet on the Agent tool (54k tok); designer, planner and executor not needed (bookkeeping).
-- **Quota posture:** metered spend $0.
-- **Parked on Mark:**
-  - **D-FLEET-52:** overtaken by `a66b85410`. Recommend marking it superseded.
-  - D-FLEET-44 and D-FLEET-45 are unchanged.
+- **Outcome: bookkeeping [ADMIN].** No ticket closed. Two pieces of work:
+  - Rebased #2632 onto a green dev; it now carries the 167–172 records and merges at Gate 3b.
+  - Re-screened all 12 open tickets against their rulings.
+- **New decision for Mark: D-FLEET-53.** Three tickets have their fix live but no origin/dev commit to cite, and the Guardrail's `--sha` rule bars resolving them:
+  - `reporting:daneel-reports-not-declared-triage`: `daneel-reports` is TRIAGE in the prod registry.
+  - `messaging:pubsub-notify-wrong-project`: the rig ADC quota project is `ailang-multivac` (since 10-16).
+  - `ci:sonar-new-code-coverage-agy`: SonarCloud passes, new coverage 90.94%.
+  - A (recommended): resolve each, one per fire, citing the record commit. A-narrow: the first two only. B (default): leave open.
+- **Judge:** independent sonnet, PICK (d) 60%, not shown the controller's draft; same action as the draft.
+- **Record correction:** row 27 now cites `4b1ff6ce7` (#2346, D-FLEET-23 part 3, 11-16).
+- **Open tickets: 12.**
+- **Dev is GREEN** at `f8537f354` (22 check-runs). Latest release v1.0.0-rc.4.
+- **Routing:** as configured. Controller opus; designer, planner and executor had no work; judge sonnet (121k tok).
+- **Quota posture:** metered spend $0. `MISSION_OVER_RATION=google`.
+- **Parked on Mark:** D-FLEET-44, D-FLEET-45, D-FLEET-52 (moot while dev is green), D-FLEET-53 (new).
 - **Next:**
-  - An attended session for the codex-lane `completed_at` fix; then re-check T1/T2 in prod after its release.
-  - D-FLEET-46 row 68: `quorum:claude-p-ration-usage-429` (`0222baeb9`).
-  - The first fleet NONE fire (164 judge condition 4).
-- **Evidence:** [log](fleet-mission-log.md), [iteration166/](fleet-mission-evidence/iteration166/).
+  - D-FLEET-53 once answered.
+  - Row 78 once M-MISSION-WORKTREE-SLOTS closes.
+  - The codex-lane `completed_at` fix, attended.
+  - Otherwise the first NONE fire.
+- **Evidence:** [log](fleet-mission-log.md), [iteration172/](fleet-mission-evidence/iteration172/).

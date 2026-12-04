@@ -12,6 +12,12 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 169 | 2026-12-04 | D-FLEET-46 = A — RESOLVED `ci:agy-pin-test-home-isolation` (`cb6bb75be`): the attended fix swaps the hand-rolled HOME for `testutil.SetHomeDir`; th... |
+| 168 | 2026-12-03 | D-FLEET-46 = A — RESOLVED `ci:verify-gap-map-workflow-wiring` (`cb6bb75be`): the attended fix is the ticket's own option 2, a one-target documented... |
+| 167 | 2026-12-03 | D-FLEET-46 = A — RESOLVED `quorum:claude-p-ration-usage-429` (`0222baeb9`): after the fix 12 of 12 `@claude-p` quorum seats ran (6 stapledon) with ... |
+| 166 | 2026-12-03 | D-FLEET-46 = A — RESOLVED the `ad2148b23` pair (`executor:3h-timeout-from-queue-and-unsliced-sprints`, `executor:timeout-loses-work-and-may-never-s... |
+| 165 | 2026-12-03 | D-FLEET-46 = A re-check — none of the `509146d24` trio is resolvable: the 11-16 codex-lane fix is inert in prod (the cloud completion path never wr... |
+| 164 | 2026-12-02 | LANDED #2580 (carrying #2578) as `6b460bdfd` — D-FLEET-50's temp-path guard and D-FLEET-49's fleet idle fingerprint are on dev after dev's `checks`... |
 | 163 | 2026-12-02 | D-FLEET-46 = A bookkeeping — `quorum:gpt6-1-sol-openai-api-credits-exhausted` RESOLVED: with codex headroom back at 4.9pp, live 1-seat quorums seat... |
 | 162 | 2026-12-02 | D-FLEET-49 = A built — the fleet gets an idle fingerprint (tickets, ledger statuses, directives, inbox, dev's required-check verdicts) promoted onl... |
 | 161 | 2026-12-01 | D-FLEET-50 = A built — one guard (`tools/launchd/lib/test-tmp.sh`) for every launchd suite's temp paths, plus a lint; independent judge sonnet PASS... |
