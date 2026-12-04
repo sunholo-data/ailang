@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 169 | 2026-12-04 | D-FLEET-46 = A: RESOLVED `ci:agy-pin-test-home-isolation` (`cb6bb75be`): the attended fix swaps the hand-rolled HOME for `testutil.SetHomeDir`; the... |
 | 168 | 2026-12-03 | D-FLEET-46 = A: RESOLVED `ci:verify-gap-map-workflow-wiring` (`cb6bb75be`): the attended fix is the ticket's own option 2, a one-target documented ... |
 | 167 | 2026-12-03 | D-FLEET-46 = A: RESOLVED `quorum:claude-p-ration-usage-429` (`0222baeb9`): after the fix, 12 of 12 `@claude-p` quorum seats ran, 6 of them stapledo... |
 | 166 | 2026-12-03 | D-FLEET-46 = A: RESOLVED the `ad2148b23` pair (`executor:3h-timeout-from-queue-and-unsliced-sprints`, `executor:timeout-loses-work-and-may-never-st... |
