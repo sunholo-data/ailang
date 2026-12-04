@@ -21,8 +21,9 @@ to a baseline we did not choose.
   6.2% in any esoteric language on the first try.
 - **[PyLang](https://arxiv.org/abs/2605.15607)** (Bannihatti Kumar, Makhija, Arivazhagan and
   Gangadharaiah, 2026) invents a small language that appears in no training data and gives models its
-  interpreter as the specification. Frontier models trail Python by 33–45 points on its Codeforces
-  problems.
+  interpreter as the specification. On its Codeforces problems, Claude Sonnet 4 and 4.5 trail Python
+  by 45 and 33 points. GPT-5.4 trails by only 2, but its Python score in the paper is unusually low
+  (45.5%).
 
 ## What we found
 
@@ -34,11 +35,13 @@ to a baseline we did not choose.
   do not know it. Without its teaching prompt, five of the six solved none of 12 problems; Claude Haiku
   5.5 solved 2 and writes recognisable AILANG, a trace of the public repository. With the prompt, the
   same models solved all 12 (Gemini 3.5 Flash-Lite: 6). The teaching prompt does nearly all the work.
-- **On harder problems the gap is real but smaller than the published one.** On PyLang's 251 Codeforces
-  problems, AILANG trails Python by 14 points on the first try for GPT-6 Luna and DeepSeek v4.1 Flash,
-  against 33–45 points for PyLang in the paper. A repair turn closes most of it (5–7 points left).
-- **Weak models stay weak.** Gemini 3.5 Flash-Lite trails Python by 42 points on PyLang, as far as the
-  paper's PyLang results, and often writes Python when asked for AILANG.
+- **On harder problems the gap is real, and smaller than the paper's Claude results.** On PyLang's 251
+  Codeforces problems, AILANG trails Python by 14 points on the first try for GPT-6 Luna and DeepSeek
+  v4.1 Flash. In the paper, PyLang trails by 45 and 33 points for Claude Sonnet 4 and 4.5, and by 2 for
+  GPT-5.4, whose Python score there is unusually low. These are different models, so it is not a
+  like-for-like comparison. A repair turn closes most of AILANG's gap (5–7 points left).
+- **Weak models stay weak.** Gemini 3.5 Flash-Lite trails Python by 42 points on PyLang, about as far as
+  the paper's Claude Sonnets do in PyLang, and often writes Python when asked for AILANG.
 
 ## How we ran them
 

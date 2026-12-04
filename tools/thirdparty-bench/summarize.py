@@ -81,7 +81,7 @@ SOURCES = [
         "documentation": {"bytes": [21241, 21241], "what": "the interpreter's Python source as the specification, plus code snippets for common patterns"},
         "licence": "Benchmark CC BY-NC 4.0; problems from Codeforces via open-r1/codeforces, CC BY 4.0. Evaluation only, never training data.",
         "what": "251 Codeforces problems read from standard input, 468 tests in all. PyLang is a language no model has seen, with its specification in the prompt.",
-        "published": "On these 251 problems, frontier models trail Python by 33-45 points in PyLang on the first try. They choose the same algorithm as in Python about 80% of the time but fail to implement it in the new language.",
+        "published": "On these 251 problems, Claude Sonnet 4 and 4.5 trail Python by 45 and 33 points in PyLang on the first try; GPT-5.4 trails by 2, against an unusually low Python score of 45.5%. They choose the same algorithm as in Python about 80% of the time but fail to implement it in the new language.",
         "publishedTable": {
             "caption": "Paper Table 2, Codeforces columns (problem pass rate, first try, PyLang specification snippets in the prompt). Both Claude models were retired by Anthropic on or before 2026-11-30, so they cannot be re-run.",
             "newLanguage": "PyLang",
