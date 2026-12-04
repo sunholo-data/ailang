@@ -1,27 +1,25 @@
-# Fleet mission dashboard — iteration 171
+# Fleet mission dashboard — iteration 172
 
 Updated 2026-12-04; scheduled unattended. Bookkeeping issue: see `~/.ailang/state/mission-fleet-gh-issue` (#2504 this week).
 
-- **Outcome: RESOLVED 1 ticket [ADMIN].** Under D-FLEET-18 = A (attended 11-16), `eval:motoko-connection-probe-orphaned` is closed as kept, with the fleet as owner, citing `b1942b7f9`.
-  - The ruling folded this ticket in. Its guard arm `97e792147` and flake fix `b1942b7f9` are on dev.
-  - The self-test passes at HEAD (61 arms).
-  - Residual: the unmerged `sprint/motoko-iter39-armcount-r3` branch, and the probe still has no outside consumer.
-- **Found by the judge, not the controller:** the controller's draft was NONE. The independent sonnet judge found the row (PICK 60%) and the controller confirmed it first-party.
-- **Controller error, corrected:** the reply's `sha` was hand-expanded to a SHA that does not exist. The correction to `mission-motoko` gives `b1942b7f9b8fbd53c41d1c712b27397b90626d3a`.
-- **Open tickets: 12** (from 13).
-- **Dev is RED on two required jobs, both attended, both already with Mark:**
-  - `lint`: SA1012 in `internal/eval_harness/runner_empty_code_test.go` (`9574a1f00`).
-  - `checks`: `check-planned-status` on the rc.5 doc in `planned/`.
-  - Together they block #2632, which carries the 167–171 records.
-- **Latest release: v1.0.0-rc.4.** Dev `64e5e4ee8`: CI red (`lint`, `checks`); Build and Release green.
-- **Routing:** as configured. Controller opus; designer, planner and executor had no work; judge sonnet (100k tok).
+- **Outcome: bookkeeping [ADMIN].** No ticket closed. Two pieces of work:
+  - Rebased #2632 onto a green dev; it now carries the 167–172 records and merges at Gate 3b.
+  - Re-screened all 12 open tickets against their rulings.
+- **New decision for Mark: D-FLEET-53.** Three tickets have their fix live but no origin/dev commit to cite, and the Guardrail's `--sha` rule bars resolving them:
+  - `reporting:daneel-reports-not-declared-triage`: `daneel-reports` is TRIAGE in the prod registry.
+  - `messaging:pubsub-notify-wrong-project`: the rig ADC quota project is `ailang-multivac` (since 10-16).
+  - `ci:sonar-new-code-coverage-agy`: SonarCloud passes, new coverage 90.94%.
+  - A (recommended): resolve each, one per fire, citing the record commit. A-narrow: the first two only. B (default): leave open.
+- **Judge:** independent sonnet, PICK (d) 60%, not shown the controller's draft; same action as the draft.
+- **Record correction:** row 27 now cites `4b1ff6ce7` (#2346, D-FLEET-23 part 3, 11-16).
+- **Open tickets: 12.**
+- **Dev is GREEN** at `f8537f354` (22 check-runs). Latest release v1.0.0-rc.4.
+- **Routing:** as configured. Controller opus; designer, planner and executor had no work; judge sonnet (121k tok).
 - **Quota posture:** metered spend $0. `MISSION_OVER_RATION=google`.
-- **Parked on Mark:**
-  - The dev `lint` and `checks` fixes (attended).
-  - D-FLEET-44, D-FLEET-45 and D-FLEET-52 are unchanged.
+- **Parked on Mark:** D-FLEET-44, D-FLEET-45, D-FLEET-52 (moot while dev is green), D-FLEET-53 (new).
 - **Next:**
-  - Merge #2632 once dev is green.
+  - D-FLEET-53 once answered.
   - Row 78 once M-MISSION-WORKTREE-SLOTS closes.
   - The codex-lane `completed_at` fix, attended.
-  - The first NONE fire, after re-screening every RESOLVED ruling whose ticket is still open.
-- **Evidence:** [log](fleet-mission-log.md), [iteration171/](fleet-mission-evidence/iteration171/).
+  - Otherwise the first NONE fire.
+- **Evidence:** [log](fleet-mission-log.md), [iteration172/](fleet-mission-evidence/iteration172/).
