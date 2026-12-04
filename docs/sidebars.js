@@ -200,6 +200,7 @@ const sidebars = {
             'guides/debugging',
             'guides/traces',
             'guides/telemetry',
+            'guides/bytecode-vm',
             'guides/go-interop',
             'guides/wasm-integration',
             'guides/wasm-ai-step-byo-key',
