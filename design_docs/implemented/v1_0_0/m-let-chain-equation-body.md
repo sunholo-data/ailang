@@ -5,7 +5,7 @@
 **Priority**: P1
 **Estimated**: 1 day, plus a `make downstream-check` run
 **Dependencies**: none. Completes [M-SYNTAX-AI-FORGIVING](../../implemented/v0_30_0/m-syntax-ai-forgiving.md) R1/R2 for the one form they left out.
-**Created**: 2026-12-03, from the v1.0.0 benchmark anchor ([m-v1-benchmark-baseline-curation.md](m-v1-benchmark-baseline-curation.md) V18, V19)
+**Created**: 2026-12-03, from the v1.0.0 benchmark anchor ([m-v1-benchmark-baseline-curation.md](../../planned/v1_0_0/m-v1-benchmark-baseline-curation.md) V18, V19)
 **Routing lane**: AILANG fix (parser)
 
 ## Problem Statement
@@ -266,5 +266,5 @@ to the human; every round-2 objection was then answered by a measurement, **not 
 ## Related Documents
 
 - [M-SYNTAX-AI-FORGIVING](../../implemented/v0_30_0/m-syntax-ai-forgiving.md) — R1 (`;` in `=` bodies) and R2 (newline in blocks); this doc closes the combination they left
-- [M-PARSER-BLOCK-LET-SEPARATOR](../v0_30_0/m-parser-block-let-separator.md) — parked, different trap (separator after a block-RHS `let` inside `{ }`)
-- [M-V1-BENCHMARK-BASELINE](m-v1-benchmark-baseline-curation.md) — the evidence (V18, V19)
+- [M-PARSER-BLOCK-LET-SEPARATOR](../../planned/v0_30_0/m-parser-block-let-separator.md) — parked, different trap (separator after a block-RHS `let` inside `{ }`)
+- [M-V1-BENCHMARK-BASELINE](../../planned/v1_0_0/m-v1-benchmark-baseline-curation.md) — the evidence (V18, V19)

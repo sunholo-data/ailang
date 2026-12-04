@@ -15,5 +15,5 @@ meant. Before, the lines after the first `let` were read as module-level code an
 baseline (rc.4). A dangling `let` followed by a line that cannot continue the body now reports
 `PAR_LET_NEEDS_IN`, naming the fix. One intentional change: a module-level `let` placed directly after
 a function whose `=` body ends in a bare `let` now joins that function's body, as it would with `;`.
-Design: `design_docs/planned/v1_0_0/m-let-chain-equation-body.md` (option A). Example:
+Design: `design_docs/implemented/v1_0_0/m-let-chain-equation-body.md` (option A). Example:
 `examples/let_chain_equation_body.ail`.
