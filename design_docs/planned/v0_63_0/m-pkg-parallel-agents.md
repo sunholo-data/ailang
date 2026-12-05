@@ -623,6 +623,7 @@ Neural search on "pkg parallel agents": all scores are below 0.5. No duplicate e
 - **Install only what a dependent reaches.** If an install fetched only the modules a dependent reaches (and their dependencies), "split a package to shed dependencies" would mostly disappear. This is the other answer to the specstore request.
 - **Per-module effect ceilings** in `[exports]`, so a single package can advertise an FS-only surface.
 - **Coordinator integration:** schedule Class-A/B work on different leased packages into one shared checkout instead of N worktrees, once Phase 3 and the Phase 0 spike have landed.
+- **Measure the payoff first:** [m-pkg-swarm-escalation-experiment.md](m-pkg-swarm-escalation-experiment.md) tests whether cheap package agents with an escalation gate and a frontier lead beat one frontier agent. Coordinator integration waits on its result.
 
 ---
 
