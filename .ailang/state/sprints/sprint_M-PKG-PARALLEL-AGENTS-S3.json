@@ -1,0 +1,185 @@
+{
+  "sprint_id": "M-PKG-PARALLEL-AGENTS-S3",
+  "status": "not_started",
+  "created": "2026-12-05T13:31:47Z",
+  "design_doc": "design_docs/planned/v0_63_0/m-pkg-parallel-agents.md",
+  "sprint_plan": "design_docs/planned/v0_63_0/sprint-plan-m-pkg-parallel-agents-s3.md",
+  "github_issues": [],
+  "registry_reuse": [
+    {
+      "milestone": "M1_RESOLVE_AND_LOCK_V2",
+      "package": "none",
+      "action": "none",
+      "reason": "Registry searches for checkpoint, lease, snapshot and git commit found no reusable package. The milestone extends Go package, CLI and loader internals."
+    },
+    {
+      "milestone": "M2_CHECKPOINT_STORE",
+      "package": "none",
+      "action": "none",
+      "reason": "Registry searches for checkpoint, lease, snapshot and git commit found no reusable package. The milestone extends Go package, CLI and loader internals."
+    },
+    {
+      "milestone": "M3_PKG_CHECKPOINT",
+      "package": "none",
+      "action": "none",
+      "reason": "Registry searches for checkpoint, lease, snapshot and git commit found no reusable package. The milestone extends Go package, CLI and loader internals."
+    },
+    {
+      "milestone": "M4_CHECKPOINT_RESOLUTION",
+      "package": "none",
+      "action": "none",
+      "reason": "Registry searches for checkpoint, lease, snapshot and git commit found no reusable package. The milestone extends Go package, CLI and loader internals."
+    },
+    {
+      "milestone": "M5_PUBLISH_CHECKPOINT_DEPS",
+      "package": "none",
+      "action": "none",
+      "reason": "Registry searches for checkpoint, lease, snapshot and git commit found no reusable package. The milestone extends Go package, CLI and loader internals."
+    },
+    {
+      "milestone": "M6_LEASES_AND_COMMIT",
+      "package": "none",
+      "action": "none",
+      "reason": "Registry searches for checkpoint, lease, snapshot and git commit found no reusable package. The milestone extends Go package, CLI and loader internals."
+    },
+    {
+      "milestone": "M7_ONE_CHECKOUT_ACCEPTANCE",
+      "package": "none",
+      "action": "none",
+      "reason": "Registry searches for checkpoint, lease, snapshot and git commit found no reusable package. The milestone extends Go package, CLI and loader internals."
+    }
+  ],
+  "velocity": {
+    "target_loc_per_day": 375,
+    "estimated_total_loc": 1670,
+    "estimated_days": 4
+  },
+  "features": [
+    {
+      "id": "M1_RESOLVE_AND_LOCK_V2",
+      "description": "Declare checkpoint resolution (resolve key, [workspace-resolution]) and record it in an ailang.lock/v2 entry (CheckpointDigest, CheckpointDir)",
+      "estimated_loc": 200,
+      "dependencies": [],
+      "acceptance_criteria": [
+        "resolve accepts live|checkpoint on path deps only; unknown value and registry-dep use refused with targeted errors",
+        "[workspace-resolution] default plus per-dependency override resolved correctly",
+        "lock written as v2 exactly when a checkpoint entry exists, v1 otherwise; this binary reads both; existing lock tests unchanged"
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M2_CHECKPOINT_STORE",
+      "description": "Content-addressed checkpoint store: checkout ID, digest over files+canonical manifest+pinned closure, atomic rename publish, O_EXCL HEAD lock with seq/prev_digest, read-side verification MOD017/MOD018",
+      "estimated_loc": 310,
+      "dependencies": [],
+      "acceptance_criteria": [
+        "TST-PKGPAR-25: two concurrent publishers both land, prev_digest chain totally ordered, no duplicate seq",
+        "TST-PKGPAR-18: HEAD selection ignores mtimes and CHECKPOINT.json times",
+        "identical inputs publish nothing and do not move HEAD; altered stored file -> MOD018; missing dir -> MOD017 naming ailang pkg checkpoint",
+        "AILANG_CHECKPOINT_ROOT registered in internal/config"
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M3_PKG_CHECKPOINT",
+      "description": "ailang pkg checkpoint [--dry-run] (snapshot -> pin closure -> validate snapshot -> measure -> publish) and ailang pkg checkpoints <pkg>; MOD019 for live path deps",
+      "estimated_loc": 300,
+      "dependencies": [
+        "M1_RESOLVE_AND_LOCK_V2",
+        "M2_CHECKPOINT_STORE"
+      ],
+      "acceptance_criteria": [
+        "TST-PKGPAR-17: live edit after snapshot does not affect the published bytes; red before snapshot publishes nothing",
+        "TST-PKGPAR-08 (second half): red code publishes nothing",
+        "TST-PKGPAR-20: snapshot validates with deps resolved only through pinned digests",
+        "TST-PKGPAR-21: manifest-only change -> new digest; --dry-run reports deps changed, class U",
+        "TST-PKGPAR-22 (second half): live path dependency -> MOD019 naming it"
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M4_CHECKPOINT_RESOLUTION",
+      "description": "Dependents lock to and load from the checkpoint (never live), with verification; lock --refresh-checkpoints [--dry-run] with class + signature diff",
+      "estimated_loc": 280,
+      "dependencies": [
+        "M1_RESOLVE_AND_LOCK_V2",
+        "M2_CHECKPOINT_STORE",
+        "M3_PKG_CHECKPOINT"
+      ],
+      "acceptance_criteria": [
+        "TST-PKGPAR-07: checkpoint-resolved dependent stays green on check and run while dependency live source has a type error",
+        "TST-PKGPAR-08 (first half): no checkpoint -> MOD017",
+        "TST-PKGPAR-22: app -> core -> base stays green when base goes red live",
+        "TST-PKGPAR-15: dependent check loop during 200 checkpoints -> 0 failures, no partial reads",
+        "refresh --dry-run reports B for an added function and writes nothing"
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M5_PUBLISH_CHECKPOINT_DEPS",
+      "description": "Publish pins the lowest registry version whose content hash equals the locked checkpoint; PUB026 when none; RewritePathDeps accepts the resolve spelling (V34)",
+      "estimated_loc": 170,
+      "dependencies": [
+        "M4_CHECKPOINT_RESOLUTION"
+      ],
+      "acceptance_criteria": [
+        "TST-PKGPAR-24 (a)-(d): exact match pinned; checkpoint ahead -> PUB026, nothing published; two matches -> lowest; newer different-content version not chosen",
+        "plain path-dependency publishing unchanged; lookup failure distinguished from no match"
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M6_LEASES_AND_COMMIT",
+      "description": "pkg claim/release/claims over the D6 file store (O_EXCL, TTL, takeover reported); nearest-ailang.toml ownership; pkg commit with nested-root excludes and index.lock retry; PreToolUse hook template",
+      "estimated_loc": 260,
+      "dependencies": [
+        "M2_CHECKPOINT_STORE"
+      ],
+      "acceptance_criteria": [
+        "TST-PKGPAR-13: refuses under another agent's lease; commits only <pkgdir>, other staged paths stay staged; nested child edits excluded from a root commit (V36)",
+        "concurrent claims leave exactly one winner; TTL expiry takeover printed; non-holder release refused"
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M7_ONE_CHECKOUT_ACCEPTANCE",
+      "description": "tools/pkgpar_shared_checkout.sh: three leased agents in one checkout with checkpoint resolution, agent A red throughout; guide docs/docs/guides/parallel-agents-one-checkout.md; changelog; design doc ticked",
+      "estimated_loc": 150,
+      "dependencies": [
+        "M1_RESOLVE_AND_LOCK_V2",
+        "M2_CHECKPOINT_STORE",
+        "M3_PKG_CHECKPOINT",
+        "M4_CHECKPOINT_RESOLUTION",
+        "M5_PUBLISH_CHECKPOINT_DEPS",
+        "M6_LEASES_AND_COMMIT"
+      ],
+      "acceptance_criteria": [
+        "shared-checkout run: 0 hard failures for agents B and C, and they see A's work only after A checkpoints; numbers recorded in the design doc Verification Log",
+        "guide passes make check-doc-samples and doc-review frontmatter rules",
+        "design doc Phase 3 boxes and Success Criteria for TST-PKGPAR-07, -08, -15 and the guide ticked with evidence"
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    }
+  ]
+}

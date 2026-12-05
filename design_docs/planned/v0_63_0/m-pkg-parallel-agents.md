@@ -303,7 +303,7 @@ The content hash is kept as a recorded field, because it is what the lock's drif
 - [x] C1: facade effect ceiling covers re-exported functions (TST-PKGPAR-16).
 - [x] Engine parity: evaluator and strict VM.
 
-**Phase 3: Checkpoints and leases** (~3–4 days; unblocked 2026-12-05, Phase 0 closed)
+**Phase 3: Checkpoints and leases** (~3–4 days; unblocked 2026-12-05, Phase 0 closed; [Sprint 3 plan](sprint-plan-m-pkg-parallel-agents-s3.md), D6 resolved there: a file lease store beside the checkpoint store)
 - [ ] C2: `pkg checkpoint` (snapshot → validate snapshot → measure → rename → HEAD), `resolve = "checkpoint"` with read-side hash verification, MOD017/MOD018, `lock --refresh-checkpoints [--dry-run]`, `pkg checkpoints`.
 - [ ] Phase 0 harness, extended with a checkpoint loop: dependents `check` in a loop while the dependency checkpoints 200 times (TST-PKGPAR-15).
 - [ ] C3: claim/release/claims; nearest-`ailang.toml` ownership; hook template; `pkg commit` with nested-root excludes (if D4 is accepted).
