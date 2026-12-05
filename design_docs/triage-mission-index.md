@@ -12,6 +12,20 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 77 | 2026-12-05 | Independent review attests four triage notes and routes red dev fixtures [ADMIN] |
+| 76 | 2026-12-05 | Cross-vendor review parks Tessera scope and confirms macOS recurrence [ADMIN] |
+| 75 | 2026-12-04 | Cross-vendor review refreshes operator holds and confirms inherited CI failures [ADMIN] |
+| 74 | 2026-12-04 | Cross-vendor review, let-chain CI routing and diagnostics issue closure [ADMIN] |
+| 73 | 2026-12-03 | Staticcheck regression routed and independent queue review [ADMIN] |
+| 72 | 2026-12-03 | dev CI green, two superseded cards held, IFC egress scope parked [ADMIN] |
+| 71 | 2026-12-02 | cross-vendor review parks both handoffs and records two dissents [ADMIN] |
+| 70 | 2026-12-02 | cross-vendor triage attests three design notes and routes red dev [ADMIN] |
+| 69 | 2026-12-01 | cross-vendor review parks seven approval cards [ADMIN] |
+| 68 | 2026-12-01 | cross-vendor queue review and macOS planner-card hold [ADMIN] |
+| 67 | 2026-11-30 | cross-vendor queue review and macOS cleanup recurrence [ADMIN] |
+| 66 | 2026-11-30 | package-floor note attested, chess criteria held, fleet coverage ticket filed [ADMIN] |
+| 65 | 2026-11-29 | idle-queue re-verify: no new heads; judge concurs 4/4, record #2495 landed [ADMIN] |
+| 64 | 2026-11-29 | queue delta: chess PR attested, orphan cards held [ADMIN] |
 | 63 | 2026-11-28 | cross-vendor queue review, Sprint 4 planning closure and closure-effects hold [ADMIN] |
 | 61 | 2026-11-27 | cross-vendor queue review and Sprint 4 execution hold [ADMIN] |
 | 60 | 2026-11-27 | cross-vendor queue review and red dev documentation links [ADMIN] |

@@ -61,3 +61,27 @@
 ## STATUS 2026-11-25 — ITERATION 57: cross-vendor queue review and two reproducible dev CI failures [ADMIN]
 
 ## STATUS 2026-11-26 — ITERATION 58: green dev and queue verdicts parked on the evaluator lane [ADMIN]
+
+## STATUS 2026-11-27 — ITERATION 60: cross-vendor queue review and red dev documentation links [ADMIN]
+
+## STATUS 2026-11-27 — ITERATION 61: cross-vendor queue review and Sprint 4 execution hold [ADMIN]
+
+## STATUS 2026-11-28 — ITERATION 63: cross-vendor queue review, Sprint 4 planning closure and closure-effects hold [ADMIN]
+
+## STATUS 2026-11-30 — ITERATION 66: package-floor note attested, chess criteria held, fleet coverage ticket filed [ADMIN]
+
+## STATUS 2026-11-30 — ITERATION 67: cross-vendor queue review and macOS cleanup recurrence [ADMIN]
+
+## STATUS 2026-12-01 — ITERATION 68: cross-vendor queue review and macOS planner-card hold [ADMIN]
+
+## STATUS 2026-12-01 — ITERATION 69: cross-vendor review parks seven approval cards [ADMIN]
+
+## STATUS 2026-12-02 — ITERATION 70: cross-vendor triage attests three design notes and routes red dev [ADMIN]
+
+## STATUS 2026-12-02 — ITERATION 71: cross-vendor review parks both handoffs and records two dissents [ADMIN]
+
+## STATUS 2026-12-03 — ITERATION 72: dev CI green, two superseded cards held, IFC egress scope parked [ADMIN]
+
+## STATUS 2026-12-03 — ITERATION 73: Staticcheck regression routed and independent queue review [ADMIN]
+
+## STATUS 2026-12-04 — ITERATION 74: Cross-vendor review, let-chain CI routing and diagnostics issue closure [ADMIN]
