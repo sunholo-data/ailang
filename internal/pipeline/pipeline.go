@@ -131,6 +131,12 @@ type Artifacts struct {
 	CoreTI types.CoreTypeInfo // M-DX23: Type info for Core expressions (for typed codegen)
 	Typed  interface{}        // TODO: Add typed AST when available
 	Linked interface{}        // TODO: Add linked program when available
+	// MatchUniverse is the root module's constructor universe: every visible
+	// ADT's complete constructor list, keyed by types.NominalKey (the one the
+	// match-exhaustiveness check used). nil when the root module was served
+	// from the compile cache, which does not store it; rerun with NoCache to
+	// get it (M-EXPLICIT-STATE, read by internal/stateaudit).
+	MatchUniverse types.MatchUniverse
 }
 
 // Result contains pipeline output

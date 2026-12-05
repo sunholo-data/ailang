@@ -1,0 +1,26 @@
+-- csv_state.ail: the CsvState shape (ailang-parse csv_parser.ail).
+-- pendQ is set true only under an inQ guard and cleared together with inQ,
+-- so pendQ => inQ holds over every write (M-EXPLICIT-STATE, TST-STATEM-02).
+module internal/stateaudit/testdata/csv_state
+
+type CsvState = { cells: [string], buf: [string], inQ: bool, wasQ: bool, pendQ: bool }
+
+pure func csvEmpty() -> CsvState = { cells: [], buf: [], inQ: false, wasQ: false, pendQ: false }
+
+pure func csvStep(st: CsvState, c: string) -> CsvState =
+  if st.pendQ then if c == "\"" then { st | buf: "\"" :: st.buf, pendQ: false } else csvPlain({ st | inQ: false, pendQ: false }, c) else if st.inQ then if c == "\"" then { st | pendQ: true } else { st | buf: c :: st.buf } else csvPlain(st, c)
+
+pure func csvPlain(st: CsvState, c: string) -> CsvState =
+  if c == "\"" then { st | inQ: true, wasQ: true } else if c == "," then csvFlush(st) else { st | buf: c :: st.buf }
+
+pure func csvFlush(st: CsvState) -> CsvState {
+  let value = if st.wasQ then "q" else "u";
+  { st | cells: value :: st.cells, buf: [], wasQ: false }
+}
+
+export pure func csvRun(cs: [string]) -> CsvState = csvFold(csvEmpty(), cs)
+
+pure func csvFold(st: CsvState, cs: [string]) -> CsvState = match cs {
+  [] => st,
+  c :: rest => csvFold(csvStep(st, c), rest)
+}

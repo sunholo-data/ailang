@@ -24,6 +24,7 @@ flowchart LR
 | Command | Purpose | When to use |
 |---|---|---|
 | `ailang inspect --format=agent <path>` | Emit compact semantic X-ray (types, exports, `! {Effects}`, `requires`/`ensures`, callees) | Orient in `<100 ms` without reading full files |
+| `ailang inspect --state <path>` | Report implicit state machines from the type-checked module: string fields used as modes, bool flags with an implication (`b ⇒ a` over every write), and the (state, event) pairs a catch-all arm hides | Find state that should be a sum type before it hides a bug |
 | `ailang check --format=agent <file>` | Compact one-line diagnostics (`--json` includes machine `TextEdit`s) | Fast AI/CI error triage |
 | `ailang check --fix <file>` | Apply deterministic edits in place (up to 4 passes): `! {Effects}` stamping, `++` → `"${...}"`, `TC_MATCH_002` `_?` stubs, `PAR017`/`PAR018`/`IMP010` | Auto-repair mechanical compiler errors |
 | `ailang run --emit-trace jsonl --caps IO <file>` | Stream JSONL execution events (`stdout` = trace, `stderr` = program output) | Inspect runtime calls, effects, and [Execution Traces](./traces.md) |

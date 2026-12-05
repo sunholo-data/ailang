@@ -74,10 +74,10 @@
         "All 8 fixtures pass ailang check",
         "make check-boundaries passes"
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-12-01T08:40:00Z",
+      "completed": "2026-12-01T08:59:51Z",
+      "notes": "pipeline.Artifacts.MatchUniverse set at both SetMatchUniverse sites (module path via CompileUnit, single path) + TestArtifactsMatchUniverse; internal/stateaudit load/walk/records (scoped let-temp env, CoreTI nominal attribution incl. let-bound structural record literals attributed by their uses); 8 measured-shape fixtures + job_status/untyped_helper/step_catchall, all type-check (TestFixturesTypeCheck). TST-STATEM-11 passes. check-boundaries OK."
     },
     {
       "id": "M2_STRING_MODES",
@@ -93,10 +93,10 @@
         "Non-literal helper argument suppresses the finding — TST-STATEM-13",
         "Unrecognised comparison shape makes the field unresolved — TST-STATEM-16"
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-12-01T08:40:00Z",
+      "completed": "2026-12-01T09:00:14Z",
+      "notes": "modes.go: DictApp(dict_Eq_String.eq|neq) with a literal (either side) and literal match patterns are comparisons; writes classified literal / same-field copy / top-level parameter followed one level (every in-module call passes a literal; escaped or uncalled helper = open) / other = data. Unrecognised use of the access temp = unresolved. Mode needs >=1 literal write and >=2 values. Suggested type from the field name. TST-STATEM-01, 04, 10, 13, 16 pass; mutation-tested."
     },
     {
       "id": "M3_IMPLIED_FLAGS",
@@ -113,14 +113,14 @@
         "{inQ: true, pendQ: true} preserves — TST-STATEM-15",
         "inQ:false without clearing pendQ suppresses — TST-STATEM-17"
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-12-01T08:40:00Z",
+      "completed": "2026-12-01T09:00:31Z",
+      "notes": "flags.go: each write abstracted per flag (true/false/same/unknown); guard facts from enclosing if on base.f / not base.f (same base variable, dropped on shadowing) resolve 'same'. Preserves iff b'=false or a'=true or both unchanged; any unknown write or unattributed write of a/b suppresses. Non-vacuity: some write sets b true and some sets a false. Constructions with b=false or a=true preserve (sound extension of the table's update rows). TST-STATEM-02, 03, 09, 14, 15, 17 pass; mutation-tested."
     },
     {
       "id": "M4_COVERAGE",
-      "description": "coverage.go: hidden (state, event) pairs via exhaust.Check without the catch-all arm; unknown when no universe",
+      "description": "catchall.go: hidden (state, event) pairs via exhaust.Check without the catch-all arm; unknown when no universe",
       "estimated_loc": 240,
       "dependencies": [
         "M1_UNIVERSE_AND_WALKER"
@@ -129,10 +129,10 @@
         "Hidden pairs equal exhaust.Check Missing without the catch-all — TST-STATEM-05",
         "Missing universe reports unknown — TST-STATEM-12"
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-12-01T08:40:00Z",
+      "completed": "2026-12-01T09:00:49Z",
+      "notes": "catchall.go: transition = top-level (..S..E..) -> S | Result[S,_] | Option[S] with >=2 sum-type params incl. S; each match over S, E or a tuple of them ending in an unguarded catch-all (_, var, all-wild tuple) is re-checked without it by exhaust.Check (patterns converted with the checker-stamped NominalKey). DEVIATION (spec-preserving): Missing is a witness sample (Maranget), not an enumeration ((Done, _) only for a 3x3 step), so HiddenPatterns repeats exhaust.Check adding each round's witnesses as arms until exhaustive; the union is exactly the hidden set. No universe or engine error = coverage unknown. TST-STATEM-05 (incl. TC_MATCH_002 agreement) and TST-STATEM-12 pass; mutation-tested."
     },
     {
       "id": "M5_INSPECT_CLI",
@@ -147,10 +147,10 @@
         "inspect --json without --state byte-identical on examples/ — TST-STATEM-06",
         "make check-changelog, make check-cli-docs, make check-boundaries pass"
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-12-01T08:40:00Z",
+      "completed": "2026-12-01T09:01:15Z",
+      "notes": "--state flag; inspectFileReport.State *[]Finding omitempty (absent without --state, [] for a clean file under --state); agent state: block only when the file has findings; new code in cmd/ailang/inspect_state.go (inspect.go 771->784). inspect already type-checks (pipeline.Run ModeCheck), so --state reuses that result and reruns with NoCache only when the universe is missing. cli.md is generated from the dispatch table: --state documented via the inspect Summary (make docs-cli) + a row in guides/debugging.md. TST-STATEM-06: Go test over examples/*.ail (strip state key == default bytes) + one-off base(origin/dev) vs branch binary over examples/*.ail and examples/*/*.ail: 402 identical (JSON and agent), 0 differ, 45 error in both. ARCHITECTURE.md closure regenerated (151->152). check-changelog, check-cli-docs, check-boundaries pass."
     },
     {
       "id": "M6_MATCH_SUGGESTION",
@@ -161,10 +161,10 @@
         "check --fix still inserts missing arms — TST-STATEM-07",
         "make check-doc-samples unchanged"
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-12-01T08:40:00Z",
+      "completed": "2026-12-01T09:07:42Z",
+      "notes": "match_exhaustiveness_diag.go: 2+ missing -> 'add the missing arms: A => ..., B => ...; for a case that cannot happen, A => unreachable(\"<why>\"); a final _ => ... also compiles but hides any case added later'. Message (parsed by quickfix) and single-arm suggestion unchanged. TST-STATEM-07 (TestCheckFixInsertsMissingArmsAfterSuggestionChange, end-to-end runCheckFix inserts Amber/Green stubs) + TestNonExhaustiveSuggestionOrder; both mutation-tested. make check-doc-samples: 'OK: no new or changed failure' with the M6 binary. Changelog fragment 2026-12-01-match-suggestion-order.md."
     },
     {
       "id": "M7_DOWNSTREAM_RUN",
@@ -177,10 +177,10 @@
         "Exits 0 on every file; findings listed in the design doc — TST-STATEM-08",
         "The 3 known implicit state machines appear; PfKeyState, HtmlFmt, OdtFmt do not"
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-12-01T08:40:00Z",
+      "completed": "2026-12-01T09:11:19Z",
+      "notes": "inspect --json and --state --json on 2,089 .ail files of the 8 corpora (downstream gate's cached snapshots, last fetched refs 2026-11-30; examples at origin/dev), gate cwd rule, AILANG_PACKAGE_ROOT=registry cache, no FETCH_DEPS. --state exit 0 on all 1,700 files that type-check; 0 files fail only with --state; 0 crashes/timeouts; the 389 failing both are deliberate negatives, an unmigrated docparse branch (IMP010) and unprovisioned packages. Findings: CsvState pendQ=>inQ, RtfState.mode (6), TexState.mode (9) - 3/3 true positives (precision 100%); HtmlFmt.vertAlign unresolved note only; PfKeyState/HtmlFmt/OdtFmt/MdParseState/PdfpgXref no finding; 0 hidden pairs anywhere. Banked in the design doc 'Downstream run (2026-12-01)'. D2 not implemented."
     },
     {
       "id": "M8_TEACHING_MEASURED",

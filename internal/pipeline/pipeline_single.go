@@ -272,7 +272,8 @@ func runSingleWithContext(ctx context.Context, cfg Config, src Source) (Result, 
 	// Only the file's own ADTs: this path loads no interfaces, and the
 	// elaborator's imported entries are the constructors in scope, not whole
 	// types. A match on any other ADT needs a catch-all arm here.
-	typeChecker.SetMatchUniverse(elaboratorMatchUniverse(elabCtors))
+	result.Artifacts.MatchUniverse = elaboratorMatchUniverse(elabCtors)
+	typeChecker.SetMatchUniverse(result.Artifacts.MatchUniverse)
 
 	// M-BUGFIX: Pass type aliases to type checker for expansion during unification
 	// This enables `type Coord = {x: int, y: int}` to work with ADT variants

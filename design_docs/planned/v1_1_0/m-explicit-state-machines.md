@@ -140,7 +140,7 @@ builds. When `S` is exported, other modules can build it too; the report says "w
 l.103; construction `false, false`, l.90). `PfKeyState` does not (`pendingSpace: true` is set with
 `inDigits: s.inDigits` and no `inDigits` guard, l.105), and neither do independent formatting flags.
 
-**Component 4: transition coverage** (`internal/stateaudit/coverage.go`). For a function
+**Component 4: transition coverage** (`internal/stateaudit/catchall.go`). For a function
 `(S, E) -> S` (or `-> Result[S, _]` / `Option[S]`) over sum types, each `match` on the state, the
 event, or the pair that ends in an unguarded catch-all arm is re-checked with that arm removed, by
 calling `exhaust.Check(arms, universe, opts)` (V14). Its `Missing` patterns are exactly the
@@ -164,14 +164,14 @@ in the Stability Promise (V11).
 ### Implementation Plan
 
 **Phase 1: `inspect --state`** (~4 days)
-- [ ] `pipeline.Artifacts.MatchUniverse` set at both call sites
-- [ ] `internal/stateaudit`: records, modes, implied flags, coverage (typed Core walk)
-- [ ] `inspect --state` flag, JSON key, agent block; regression test on default `inspect` output
-- [ ] Fixtures for all 8 measured shapes (TST-STATEM-01..05, 09..12)
-- [ ] Run over the 8 downstream corpora; bank findings and precision here (D2 input)
+- [x] `pipeline.Artifacts.MatchUniverse` set at both call sites
+- [x] `internal/stateaudit`: records, modes, implied flags, coverage (typed Core walk)
+- [x] `inspect --state` flag, JSON key, agent block; regression test on default `inspect` output
+- [x] Fixtures for all 8 measured shapes (TST-STATEM-01..05, 09..12)
+- [x] Run over the 8 downstream corpora; bank findings and precision here (D2 input)
 
 **Phase 2: diagnostics hygiene** (~0.5 day)
-- [ ] `match_exhaustiveness_diag.go`: keep the `no arm matches:` message unchanged (the quickfix
+- [x] `match_exhaustiveness_diag.go`: keep the `no arm matches:` message unchanged (the quickfix
       parses it, V10); for 2+ missing patterns, list the arms, then `unreachable("…")`, then `_` last
 
 **Phase 3: teaching, measured** (~1.5 days)
@@ -187,7 +187,7 @@ in the Stability Promise (V11).
 - `internal/stateaudit/records.go` - state-record detection over typed Core, ~120 LOC
 - `internal/stateaudit/modes.go` - string modes, ~120 LOC
 - `internal/stateaudit/flags.go` - implied flags, ~180 LOC
-- `internal/stateaudit/coverage.go` - catch-all coverage via `exhaust.Check`, ~120 LOC
+- `internal/stateaudit/catchall.go` - catch-all coverage via `exhaust.Check`, ~120 LOC
 - `internal/stateaudit/stateaudit_test.go` - TST-STATEM-01..05, 09..12, ~300 LOC
 - `internal/stateaudit/testdata/` - fixtures for the 8 measured shapes, ~200 LOC of `.ail`
 - `docs/docs/recipes/state-machines.md` - the recipe, ~120 lines
@@ -247,16 +247,16 @@ pure func onOther(st: CsvState, c: string) -> CsvState =
 
 ## Success Criteria
 
-- [ ] The 3 implicit state machines flagged; the 3 non-machines not — TST-STATEM-01, TST-STATEM-02, TST-STATEM-03, TST-STATEM-09, TST-STATEM-10, TST-STATEM-13
-- [ ] Open-ended string fields not reported — TST-STATEM-04
-- [ ] Coverage names exactly the pairs a catch-all hides, via `exhaust.Check` — TST-STATEM-05
-- [ ] Default `inspect` output unchanged; `--state` adds only the `state` key — TST-STATEM-06
-- [ ] `check --fix` still inserts missing arms after the suggestion change — TST-STATEM-07
-- [ ] Untyped helper accesses are counted, never attributed — TST-STATEM-11
-- [ ] Implied flags reported only as a proved inductive invariant; any unclassified write suppresses it — TST-STATEM-14, TST-STATEM-15, TST-STATEM-17
-- [ ] Unrecognized Core shapes make a field unresolved, never closed — TST-STATEM-16
-- [ ] A missing universe reports coverage `unknown` — TST-STATEM-12
-- [ ] Downstream run banked here with precision, before D2 — TST-STATEM-08
+- [x] The 3 implicit state machines flagged; the 3 non-machines not — TST-STATEM-01, TST-STATEM-02, TST-STATEM-03, TST-STATEM-09, TST-STATEM-10, TST-STATEM-13
+- [x] Open-ended string fields not reported — TST-STATEM-04
+- [x] Coverage names exactly the pairs a catch-all hides, via `exhaust.Check` — TST-STATEM-05
+- [x] Default `inspect` output unchanged; `--state` adds only the `state` key — TST-STATEM-06
+- [x] `check --fix` still inserts missing arms after the suggestion change — TST-STATEM-07
+- [x] Untyped helper accesses are counted, never attributed — TST-STATEM-11
+- [x] Implied flags reported only as a proved inductive invariant; any unclassified write suppresses it — TST-STATEM-14, TST-STATEM-15, TST-STATEM-17
+- [x] Unrecognized Core shapes make a field unresolved, never closed — TST-STATEM-16
+- [x] A missing universe reports coverage `unknown` — TST-STATEM-12
+- [x] Downstream run banked here with precision, before D2 — TST-STATEM-08
 - [ ] Stateful benchmark added and scored before D3
 - [ ] All tests passing; `make check-boundaries`; recipe passes `make check-doc-samples`; CLI docs updated
 
@@ -374,6 +374,79 @@ JSON key.
 | V18 | How typed Core represents field comparisons, guards and updates after ANF lowering | Throwaway test printing `Artifacts.Core.Decls` for the `RtfState` and `CsvState` shapes (deleted after) | Confirmed: `let $tmp1 = st.mode in let $tmp2 = DictApp(dict_Eq_String.eq, [$tmp1, text]) in if $tmp2 then {st \| mode: ctrl} else …`; `let $tmp3 = st.inQ in if $tmp3 then … {st \| pendQ: true} …` |
 | V19 | `unreachable("…")` (suggested by Phase 2 and the recipe) type-checks in a match arm and does not run when the arm is not taken | `ailang check` and `ailang run --caps IO` on a 3-constructor match with `Done => unreachable("…")` | Confirmed: `No errors found`; prints `idle`. The current `TC_MATCH_002` note already suggests it (`match_exhaustiveness_diag.go:120`) |
 
+## Downstream run (2026-12-01) — the D2 input
+
+**What ran.** `ailang inspect --json` and `ailang inspect --state --json`, one file at a time, on
+every `.ail` file of the 8 corpora in `tools/downstream/corpora.yaml`, with a binary built from
+`feat/m-explicit-state` at M6. The non-self corpora are the downstream gate's own cached
+checkouts (its snapshot cache, `$HOME/.ailang/state/downstream/snapshots`, the last ref
+`make downstream-check` fetched for each, 2026-11-30): docparse `f740ff3`, ailang-parse `f9cb107`,
+email-parse `e4d49bc`, daneel `7d9c173`, motoko-fork `abe9c11` (`sunholo/main-dst-20261027`),
+ailang-packages `92d620f`, world `bfe698d`; ailang-examples is `examples/**` at `origin/dev`
+`c59709b`. Each file was checked from the working directory the gate uses (module-suffix root,
+else nearest `ailang.toml`, else the file's directory) with `AILANG_PACKAGE_ROOT` set to the
+registry cache. Dependencies were not provisioned (`FETCH_DEPS` not run) and packages were
+checked file by file, not in package mode, so a file that needs an unprovisioned dependency fails
+**both** commands. Dot-directories were skipped.
+
+| Corpus | .ail files | `inspect` exit 0 | `inspect --state` exit 0 | fails only with `--state` | modes | implied flags | hidden pairs | unresolved |
+|---|---|---|---|---|---|---|---|---|
+| ailang-examples | 591 | 515 | 515 | 0 | 0 | 0 | 0 | 0 |
+| ailang-packages | 624 | 581 | 581 | 0 | 0 | 0 | 0 | 0 |
+| ailang-parse | 105 | 105 | 105 | 0 | 2 | 1 | 0 | 1 |
+| daneel | 95 | 45 | 45 | 0 | 0 | 0 | 0 | 0 |
+| docparse | 47 | 25 | 25 | 0 | 0 | 0 | 0 | 0 |
+| email-parse | 80 | 22 | 22 | 0 | 0 | 0 | 0 | 0 |
+| motoko-fork | 501 | 368 | 368 | 0 | 0 | 0 | 0 | 0 |
+| world | 46 | 39 | 39 | 0 | 0 | 0 | 0 | 0 |
+| **total** | **2,089** | **1,700** | **1,700** | **0** | **2** | **1** | **0** | **1** |
+
+**TST-STATEM-08.** `--state` exits 0 on every one of the 1,700 files that type-check; it never
+fails where plain `inspect` succeeds, never succeeds where it fails, and no run crashed or timed
+out (every exit code was 0 or 1). The 389 files that fail both are not `--state` failures. By
+error: deliberate negative fixtures (motoko-fork `scripts/dst/fixtures/adr001_boundary/*`,
+`examples/archive/broken`, `examples/eq_containers_negative`, `examples/runnable/secrets/*leak*`),
+code the downstream default branch has not migrated (docparse `IMP010` on `std/fs`), and imports
+of unprovisioned packages (daneel `pkg/sunholo/daneel_ext_abi/*`, ailang-packages examples). So
+"exits 0 on every file" holds for every file that type-checks, not for all 2,089.
+
+**Findings, each read by hand against the source:**
+
+| Corpus | File | Kind | Finding | Verdict |
+|---|---|---|---|---|
+| ailang-parse | `docparse/services/csv_parser.ail` | implied flag | `CsvState`: `pendQ ⇒ inQ` (writes l.89, 102, 103, 105, 114) | **True positive**: the V16 reading. `pendQ: true` only under `st.inQ` (l.105), cleared with `inQ` (l.103) |
+| ailang-parse | `docparse/services/rtf_parser.ail` | string mode | `RtfState.mode` ∈ {afterBackslash, ctrl, ctrlParam, hex1, hex2, text} | **True positive**: the lexer state of l.242–247, exactly the 6 literals V16 traced |
+| ailang-parse | `docparse/services/tex_parser.ail` | string mode | `TexState.mode` ∈ {abstract, biblio, enumerate, equation, figure, itemize, none, tabular, verbatim} | **True positive**: all 9, most through `texEnterEnvMode`'s parameter (l.280–287, 536) |
+| ailang-parse | `docparse/services/html_parser.ail` | *unresolved* (not a finding) | `HtmlFmt.vertAlign` ∈ {"", subscript, superscript}, copied into `InlineRun` (l.524), a use the matcher does not follow | Not counted. The set is closed, but it is a formatting attribute, not a state |
+
+**Precision: 3 of 3 findings are true positives (100%).** Recall against the hand-read V16 set:
+all 3 implicit state machines appear; `PfKeyState`, `HtmlFmt` and `OdtFmt` produce no finding
+(`HtmlFmt` appears only as the unresolved note above); the borderline `MdParseState` and
+`PdfpgXref` produce nothing. No transition function anywhere has a catch-all over its state or
+event (0 hidden-pairs entries), which matches V7. Nothing outside ailang-parse is reported.
+
+**For D2 (not decided here).** The sample is small: 3 findings in 1,700 checked files, all in one
+repository, so 100% precision bounds little. The run shows the rules do not fire on the other
+seven corpora, and that the one near-miss is surfaced as unresolved rather than as a finding.
+
+## Implementation notes (Phase 1–2, 2026-12-01)
+
+Choices made while building M1–M6, each either a Deferred Decision the doc left to the agent or a
+place where the code had to be more precise than the prose. None changes a ruling.
+
+| # | Point | What the code does | Why |
+|---|---|---|---|
+| N1 | `exhaust.Check`'s `Missing` is a witness **sample**, not an enumeration (Maranget §3.1). For arms `(Idle, Start)`, `(Running, Stop)` over a 3×3 space it returns only `(Done, _)`: `Done` is a missing head, so the other columns are never explored | `HiddenPatterns` calls `exhaust.Check` again with each round's witnesses added as arms until the match is exhaustive. Every witness matches only uncovered values, so the union is exactly what the catch-all hides: `(Done, _)`, `(Idle, Reset)`, `(Idle, Stop)`, `(Running, Reset)`, `(Running, Start)`. Still the one engine (D4); TST-STATEM-05 asserts equality with the engine and agreement with `TC_MATCH_002` | Component 4 promises "exactly the (state, event) pairs the catch-all covers"; one call does not deliver that |
+| N2 | `ailang inspect` already type-checks every file (`pipeline.Run`, `ModeCheck`); the doc's "default inspect stays AST-only" was not the starting point | `--state` reuses that result; it reruns with `NoCache` only when the root module came from the compile cache (no universe). Default output is unchanged (TST-STATEM-06: 402 example files byte-identical, origin/dev binary vs this branch, JSON and agent) | No second type-check |
+| N3 | A record literal passed inline as an argument (`g({mode: "q", …}, n)`) is a structural `TRecord` with no `TypeName` in CoreTI; only the variable that holds it carries the nominal type | A let-bound literal is attributed by the nominal type CoreTI gives its uses, when they all agree; otherwise it stays unattributed (counted, and it suppresses implied flags on the fields it sets) | Typed attribution (V13) without guessing |
+| N4 | A mode needs at least one literal **write** and at least two values; an implied flag needs some write setting `b` true and some setting `a` false | Lower bounds only (no upper bound, as the doc requires) | One value is a constant; a flag never set true makes `b ⇒ a` vacuous |
+| N5 | Flag writes are abstracted per flag (true / false / unchanged / unknown); a construction with `b: false` or `a: true` preserves whatever the other field is | The table's update rows applied to constructions; still sound (cannot create `a=false, b=true`) | The construction row named only literal–literal pairs |
+| N6 | Reads of a bool flag never suppress a pair: the invariant depends only on writes. Reads of a string mode do: a non-literal `==`/`!=` makes it data (TST-STATEM-04), any other use unresolved (TST-STATEM-16) | As specified for modes; for flags, "unrecognised use" means an unclassified write | Soundness argument of Component 3 |
+| N7 | `match st.mode { "a" => …, _ => … }` (literal patterns, wildcard) | Read as comparisons with each literal; a variable pattern is not recognised | Same meaning as `==` chains |
+| N8 | Output (Deferred Decisions) | The agent block suggests a type name from the field (`type Mode = …`); unattributed accesses are shown as a count beside a finding. Unresolved candidates appear in `--json` (`kind: "unresolved"`) and inside a `state:` block, but never open one | Precision: unresolved is not a finding |
+| N9 | `docs/docs/reference/cli.md` is generated from the dispatch table and documents no flags | `--state` is named in the `inspect` summary (regenerated with `make docs-cli`); `guides/debugging.md` gets a row | The page cannot be hand-edited |
+| N10 | Component 4 lives in `coverage.go` | Renamed to `catchall.go` | `.gitignore` has `coverage.*`; the first push left the file out and CI failed to compile |
+
 ## Quorum
 
 Trigger 1 fires (design-freeze items D1–D3). Round 1 (2026-12-01) was blocked by three reviewers; this
@@ -418,4 +491,4 @@ unrelated (`m-pipeline-standalone-expr`, `m-mission-runtime-contract`).
 ---
 
 **Document created**: 2026-12-01
-**Last updated**: 2026-12-01 (revision 2)
+**Last updated**: 2026-12-01 (revision 3; Phase 1–2 implemented on `feat/m-explicit-state`, downstream run banked)
