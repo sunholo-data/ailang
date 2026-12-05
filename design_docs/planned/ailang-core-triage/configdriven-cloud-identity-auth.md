@@ -1,0 +1,15 @@
+# Config-driven providers lack cloud-identity auth (AWS SigV4 for Bedrock; short-lived token source for Azure MI / GCP WI)
+
+- **Date**: 2026-12-01
+- **Class**: feature
+- **Recommend**: design-doc
+- **Searched**: `sigv4|sig v4|bedrock` and `managed identity|workload identity|token source|IMDS` across `design_docs/`; `configdriven` across `design_docs/planned/ailang-core-triage/`; no doc designs this mechanism — the only prior ruling is the scope carve-out in `m-ai-provider-config.md` (see below).
+
+**Why.** The report is accurate about the mechanism: `internal/ai/configdriven/auth.go` (`applyNamedAuth`) implements only the four static v1 shapes (`bearer`, `x-api-key`, `query-param`, `none`) plus the `auth_headers` escape hatch with `${ENV}` interpolation, and the `auth.type` enum is validated in `internal/pkg/ai_provider.go` (provider validation, the "unknown auth.type" error). Both must change to admit new shapes, so this is a public config-surface change (row 4) spanning multiple files with tests and docs (row 5). It is not `duplicate-of`: `design_docs/implemented/v0_15_0/m-ai-provider-config.md` explicitly ruled custom auth **out of scope** of the config-driven milestone ("Custom auth flows (AWS SigV4 / Azure AD / OAuth) — stay Go-side, can ship as built-in providers"; Non-Goals: "a future milestone may add a plugin point if demand emerges"; Open Question: "Auth-shape catalog scope") — this report is that anticipated demand arriving, and no doc yet designs the deferred thing. Multiple defensible designs exist (row 3), so it goes to `design-doc-creator`:
+
+1. **Extension shape**: new named `auth.type` values (e.g. `sigv4-aws`, `token-source`) vs a Go-side auth plugin point — the v0.15 doc left this exact fork open as a human design decision.
+2. **Where SigV4 signs**: Go-side (consistent with the v0.15 ruling and the report's own "fine if done in Go"; avoids the AILANG binary-HMAC dependency) vs an AILANG HMAC builtin (would also require the binary-HMAC capability the report notes is missing).
+3. **Token-source surface**: `endpoint` vs `command` sources, cache-until-expiry semantics (whose clock, refresh-on-401?), and which ambient identity endpoints are in scope (ECS container-credentials, EC2/EKS IMDS, Azure `IDENTITY_ENDPOINT`/IMDS, GCP metadata) — a breadth decision someone could disagree with.
+4. **Interactions**: how new shapes compose with `auth_headers` override order, and with trace redaction (`safeEndpointForTrace`/`stripQueryAuth` currently only redact query-param secrets) so signed headers/tokens never leak into observatory spans.
+
+Adjacent, not covering: `design_docs/planned/m-cloud-claude-gateway-federation.md` does an Anthropic-specific WIF token exchange inside the gateway (different boundary — the gateway holds identity, jobs never call the provider directly); a generic token-source could later serve it, but that doc neither designs nor claims this mechanism. The triage row `ailang-run-claude-oauth-credential-ignored.md` touches a different refresh flow (Claude OAuth keychain credential). Both are worth citing in the design doc so the token-source contract is defined once, not three times.
