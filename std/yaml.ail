@@ -32,3 +32,15 @@ export func decode(s: string) -> Result[Json, string] {
 export func encode(j: Json) -> Result[string, string] {
   _yaml_encode(j)
 }
+
+-- Encode Json like encode, but write keys and strings plain (unquoted) wherever
+-- decode reads the plain text back as the same string; quote only where it would not
+-- (true, null, 42, 1e3, ~, "a: b", "#x", surrounding spaces, empty, multi-line, …).
+-- Layout, key order and numbers are encode's; encode's own bytes are unchanged.
+-- For hand-edited files: a one-field change stays a one-line diff.
+export func encodePlain(j: Json) -> Result[string, string] {
+  match encode(j) {
+    Ok(y) => _yaml_plain_restyle(y),
+    Err(e) => Err(e)
+  }
+}

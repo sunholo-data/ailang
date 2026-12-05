@@ -99,6 +99,67 @@ Integer payloads from the WASM bridge emit without conversion to float; decoding
 still uses the shared Json number representation and its precision limits.
 Arbitrary AILANG records and other ADTs are not accepted as input.
 
+### `encodePlain(j: Json) -> Result[string, string]`
+
+The same document as `encode` — layout, indentation, key order, duplicate keys,
+numbers and `Err` cases are identical — but keys and strings are written
+**plain** (unquoted) wherever that reads back as the same string, and
+double-quoted exactly as `encode` would everywhere else (v1.0.0+). Use it for
+files people edit by hand: decoding such a file, changing one field and writing
+it with `encodePlain` produces a one-line diff instead of re-quoting every line.
+`encode`'s always-quoted bytes are unchanged.
+
+```ailang
+module examples/yaml_encode_plain
+import std/yaml (encodePlain)
+import std/json (JObject, JString, JInt)
+import std/result (Ok, Err)
+import std/io (print)
+
+export func main() -> () ! {IO} =
+  match encodePlain(JObject([
+    {key: "title", value: JString("Fysik A")},
+    {key: "since", value: JString("2026-12-03")},
+    {key: "flag", value: JString("true")},
+    {key: "year", value: JInt(2027)}
+  ])) {
+    Ok(s) => print(s),
+    Err(e) => print("encode failed: ${e}")
+  }
+```
+
+The YAML bytes are:
+
+```yaml
+title: Fysik A
+since: 2026-12-03
+flag: "true"
+year: 2027
+```
+
+**Quoting rule.** A key or string is written plain exactly when it is a
+non-empty single line with no control, tab, line-separator, BOM or other
+character `encode` would escape, **and** `decode` reads the plain text back as
+the same string in every position the layout can put it (whole document,
+mapping key, mapping value, sequence item, nested). The rule depends only on
+the text, never on where it appears or on the rest of the document. So these
+stay quoted: anything YAML resolves to another type (`true`, `True`, `null`,
+`~`, `42`, `1.0`, `1e3`, `.inf`, `0x1F`, `012`, `1_000`), text starting with an
+indicator (`- a`, `? a`, `#x`, `&a`, `*a`, `!a`, `|`, `>`, `'a'`, `"a"`, `%`,
+`@`, `` ` ``, `[`, `{`), text containing `: ` or ` #`, `<<`, `---`, `...`,
+leading or trailing spaces, the empty string, and multi-line text. Dates are
+written plain, because `decode` reads a date as the text written (see below).
+
+**Interoperability.** The rule is `std/yaml`'s own YAML 1.2 reading. Words
+that only YAML 1.1 treats as booleans (`yes`, `no`, `on`, `off`) and dates
+are written plain; a YAML 1.1 or timestamp-aware reader (PyYAML, for example)
+may read them as a boolean or a date. Use `encode` when the file is read by
+such tools.
+
+**Round trip.** For every `Json` value `j` that `encode` accepts, matching
+`Ok(s)` from `encodePlain(j)` and calling `decode(s)` gives the same value as
+decoding `encode(j)`.
+
 ## Semantics and limits
 
 - **Key order.** Mapping keys are emitted in document order, including nested mappings and mappings in sequences. `decode` preserves that order in `std/json.keys`. Merge keys (`<<`) insert inherited keys at the merge position in source order; explicit keys override inherited keys regardless of position, and earlier sources in a merge sequence win conflicts. Nothing is sorted.

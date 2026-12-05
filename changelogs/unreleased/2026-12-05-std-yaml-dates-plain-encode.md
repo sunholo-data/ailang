@@ -12,3 +12,14 @@ not a timestamp still returns `Err`. Documented under "Semantics and limits" in 
 
 yaml.v3's errors already start with `yaml: `, and the bridge prefixed them again. The prefix now
 appears once (`yaml: line 1: did not find expected ',' or ']'`).
+
+### Added — `std/yaml.encodePlain`: diff-friendly YAML for hand-edited files (2026-12-05)
+
+`encode` double-quotes every key and string (frozen dialect D6), so decoding a hand-written file,
+changing one field and encoding it again re-quoted every line (sunholo/filecrm). `encodePlain(j)`
+writes the same document — layout, key order, numbers and errors are `encode`'s — with keys and
+strings unquoted exactly where `decode` reads the plain text back as the same string in every block
+position, and quoted as `encode` would everywhere else (`true`, `42`, `null`, `a: b`, `#x`, empty,
+multi-line, …). `encode`'s bytes are unchanged. Design:
+`design_docs/implemented/v1_0_0/m-std-yaml-plain-encode.md`; example
+`examples/runnable/stdlib/yaml_plain_encode.ail`.
