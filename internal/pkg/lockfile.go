@@ -18,6 +18,12 @@ const LockFileName = "ailang.lock"
 // LockFileSchema is the schema identifier for lock files.
 const LockFileSchema = "ailang.lock/v1"
 
+// LockFileSchemaV2 marks a lock with at least one checkpoint-resolved entry
+// (M-PKG-PARALLEL-AGENTS C2). A binary that reads only v1 refuses it, so no
+// binary can silently build a checkpointed dependency from live source (V35).
+// A lock with no checkpoint entry is still written as v1.
+const LockFileSchemaV2 = "ailang.lock/v2"
+
 // LockFile represents the resolved dependency graph.
 type LockFile struct {
 	Schema        string          `json:"schema"`
@@ -43,6 +49,26 @@ type LockedPackage struct {
 	GitSubdir     string   `json:"git_subdir,omitempty"`
 	Effects       []string `json:"effects"`
 	Exports       []string `json:"exports"`
+	// CheckpointDigest and CheckpointDir are set together, on a path dependency
+	// that resolves to a checkpoint: the digest of the snapshot it builds from
+	// and the store directory holding it (M-PKG-PARALLEL-AGENTS C2).
+	CheckpointDigest string `json:"checkpoint_digest,omitempty"`
+	CheckpointDir    string `json:"checkpoint_dir,omitempty"`
+}
+
+// IsCheckpoint reports whether the entry resolves to a checkpoint.
+func (p *LockedPackage) IsCheckpoint() bool {
+	return p.CheckpointDigest != "" || p.CheckpointDir != ""
+}
+
+// schemaForPackages is v2 exactly when some entry is checkpoint-resolved.
+func schemaForPackages(pkgs []LockedPackage) string {
+	for i := range pkgs {
+		if pkgs[i].IsCheckpoint() {
+			return LockFileSchemaV2
+		}
+	}
+	return LockFileSchema
 }
 
 // NewLockFile creates a lock file from resolved packages.
@@ -61,7 +87,7 @@ func NewLockFile(packages []LockedPackage, generator string) *LockFile {
 	}
 
 	return &LockFile{
-		Schema:      LockFileSchema,
+		Schema:      schemaForPackages(sorted),
 		Version:     "1.0.0",
 		GeneratedAt: time.Now().UTC(),
 		Generator:   generator,
@@ -72,6 +98,8 @@ func NewLockFile(packages []LockedPackage, generator string) *LockFile {
 // Save writes the lock file as deterministic JSON.
 func (lf *LockFile) Save(dir string) error {
 	path := filepath.Join(dir, LockFileName)
+	// The schema is a function of the entries, never of how the struct was built.
+	lf.Schema = schemaForPackages(lf.Packages)
 
 	data, err := schema.MarshalDeterministic(lf)
 	if err != nil {
@@ -115,8 +143,12 @@ func LoadLockFileFromPath(path string) (*LockFile, error) {
 
 // Validate checks the lock file for consistency.
 func (lf *LockFile) Validate() error {
-	if !schema.Accepts(lf.Schema, LockFileSchema) {
-		return fmt.Errorf("unsupported lock file schema: %s (expected %s)", lf.Schema, LockFileSchema)
+	isV2 := lf.Schema == LockFileSchemaV2
+	if !isV2 && !schema.Accepts(lf.Schema, LockFileSchema) {
+		return fmt.Errorf("unsupported lock file schema: %s (expected %s or %s)", lf.Schema, LockFileSchema, LockFileSchemaV2)
+	}
+	if err := validateCheckpointEntries(lf.Packages, isV2); err != nil {
+		return err
 	}
 
 	// Check for duplicate package names
@@ -189,6 +221,25 @@ func (lf *LockFile) ValidateAgainstManifest(m *PackageManifest) error {
 	for name := range m.Dependencies {
 		if _, found := lf.FindPackage(name); !found {
 			return fmt.Errorf("dependency %q in manifest but not in lock file; run 'ailang lock' to update", name)
+		}
+	}
+	return nil
+}
+
+func validateCheckpointEntries(pkgs []LockedPackage, isV2 bool) error {
+	for _, p := range pkgs {
+		if !p.IsCheckpoint() {
+			continue
+		}
+		switch {
+		case !isV2:
+			return fmt.Errorf("package %s is checkpoint-resolved, which requires schema %s", p.Name, LockFileSchemaV2)
+		case p.Source != "path":
+			return fmt.Errorf("package %s: checkpoint resolution applies to only a path dependency (source %q)", p.Name, p.Source)
+		case p.CheckpointDigest == "":
+			return fmt.Errorf("package %s has checkpoint_dir but no checkpoint_digest", p.Name)
+		case p.CheckpointDir == "":
+			return fmt.Errorf("package %s has checkpoint_digest but no checkpoint_dir", p.Name)
 		}
 	}
 	return nil

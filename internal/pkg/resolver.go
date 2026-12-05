@@ -54,6 +54,10 @@ type ResolvedPackage struct {
 	GitSubdir     string // path within repo (git deps only)
 	Effects       []string
 	Exports       []string
+	// Checkpoint resolution (M-PKG-PARALLEL-AGENTS C2); mirrors LockedPackage,
+	// which is converted from this struct field for field.
+	CheckpointDigest string
+	CheckpointDir    string
 }
 
 // ResolveDependencies resolves all dependencies from a manifest.
