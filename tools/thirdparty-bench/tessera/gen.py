@@ -95,6 +95,7 @@ def generate(tessera_repo: Path, out_dir: Path) -> Path:
     c_files["TASK_AILANG_CONTRACTS.md"] = (HERE / "TASK_AILANG_CONTRACTS.md").read_text(encoding="utf-8")
     c_spec = dict(spec)
     c_spec["id"] = "tessera_contracts"
+    c_spec["timeout"] = 1500
     c_spec["description"] = "Tessera AILANG+Z3 contracts arm: deterministic 2PC protocol with requires/ensures verified via ailang check --verify, graded by blind 8-tape hidden gate."
     c_spec["languages"] = ["ailang"]
     c_spec["tags"] = ["contracts", "state_machine", "adt_pattern_match"]
