@@ -108,6 +108,7 @@ def grade(tessera_repo: Path, workspace: Path, lang: str = "ailang", json_out: P
         print(f"  [{mark}] {tr.id}: steps={tr.steps} status={tr.status} replay={rep_ok}{extra}")
 
     total = len(report.tapes)
+    first_fail = next((t["id"] for t in tapes_out if not t["passed"]), "")
     summary = {
         "benchmark": "tessera",
         "arm": lang,
@@ -119,6 +120,7 @@ def grade(tessera_repo: Path, workspace: Path, lang: str = "ailang", json_out: P
         "tapes": tapes_out,
     }
     print(f"\nTessera ({lang}) blind gate: {passed}/{total} ({elapsed:.2f}s) sha256={sub_sha[:12]}")
+    print(f"GRADE_HIDDEN: passed={passed} total={total} first_fail={first_fail}")
     if json_out:
         json_out.parent.mkdir(parents=True, exist_ok=True)
         json_out.write_text(json.dumps(summary, indent=2) + "\n")

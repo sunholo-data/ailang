@@ -59,7 +59,7 @@ type BenchmarkSpec struct {
 	// single solution.ail — so such benchmarks are excluded from standard-mode
 	// scheduling and, if forced through anyway, short-circuited at dispatch.
 	// See RequiresAgentWorkspace below.
-	GradeEntrypoint string   `yaml:"grade_entrypoint,omitempty"`
+	GradeEntrypoint string `yaml:"grade_entrypoint,omitempty"`
 	// GradeCmd runs an external grader command (agent mode only) against the preserved
 	// workspace after re-seeding every input_file except solution_files. Supports
 	// ${WORKSPACE} and ${LANG} expansion in arguments. Exit code 0 = pass (plus

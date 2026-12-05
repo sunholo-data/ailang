@@ -62,7 +62,7 @@ def generate(tessera_repo: Path, out_dir: Path) -> Path:
         "expected_gain": "high",
         "tier": "experimental",
         "tags": ["state_machine", "adt_pattern_match", "error_handling"],
-        "timeout": 900,
+        "timeout": 1200,
         "exec_timeout": 60,
         "solution_files": ["tessera/protocol.ail", "impl.py"],
         "grade_cmd": [
@@ -89,6 +89,28 @@ def generate(tessera_repo: Path, out_dir: Path) -> Path:
     out_file = out_dir / "tessera.yml"
     out_file.write_text(json.dumps(spec, indent=2) + "\n", encoding="utf-8")
     print(f"Generated {out_file} ({len(input_files)} mounted files)")
+
+    # Also generate tessera_contracts.yml: the AILANG + Z3 contracts arm variant.
+    c_files = dict(input_files)
+    c_files["TASK_AILANG_CONTRACTS.md"] = (HERE / "TASK_AILANG_CONTRACTS.md").read_text(encoding="utf-8")
+    c_spec = dict(spec)
+    c_spec["id"] = "tessera_contracts"
+    c_spec["description"] = "Tessera AILANG+Z3 contracts arm: deterministic 2PC protocol with requires/ensures verified via ailang check --verify, graded by blind 8-tape hidden gate."
+    c_spec["languages"] = ["ailang"]
+    c_spec["tags"] = ["contracts", "state_machine", "adt_pattern_match"]
+    c_spec["solution_files"] = ["tessera/protocol.ail"]
+    c_spec["task_prompt"] = (
+        "Read TASK.md, TASK_AILANG.md, and TASK_AILANG_CONTRACTS.md in the workspace. "
+        "Implement the complete Tessera 2PC protocol purely in tessera/protocol.ail ONLY "
+        "(do NOT edit impl.py, harness/, tessera/types.ail, or tessera/bridge.ail). "
+        "Encode key protocol invariants with `requires`/`ensures` and verify them with `ailang check --verify tessera/protocol.ail`. "
+        "Check types with `ailang check tessera/bridge.ail` and test with `uv run --no-project --with pytest python -m pytest -q tests/public`. "
+        "The public suite is only a lower bound — keep auditing against P1-P8 until total correctness holds."
+    )
+    c_spec["input_files"] = c_files
+    c_out = out_dir / "tessera_contracts.yml"
+    c_out.write_text(json.dumps(c_spec, indent=2) + "\n", encoding="utf-8")
+    print(f"Generated {c_out} ({len(c_files)} mounted files)")
     return out_file
 
 

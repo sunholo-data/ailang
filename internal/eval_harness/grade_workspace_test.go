@@ -88,11 +88,24 @@ func TestGradeWithCmd(t *testing.T) {
 		t.Fatalf("expected pass, got runtimeOk=%v stdoutOk=%v stderr=%q", res.RuntimeOk, res.StdoutOk, res.Stderr)
 	}
 
-	// Fail case: wrong solution content.
+	// Fail case: wrong solution content + GRADE_HIDDEN partial telemetry parsing.
 	wsFail := t.TempDir()
 	_ = os.WriteFile(filepath.Join(wsFail, "solution.txt"), []byte("wrong"), 0644)
 	resFail := gradeWithCmd(spec, wsFail, "ailang")
 	if resFail.StdoutOk || resFail.RuntimeOk {
 		t.Fatalf("expected fail, got runtimeOk=%v stdoutOk=%v", resFail.RuntimeOk, resFail.StdoutOk)
+	}
+
+	// Partial score line parsing (GRADE_HIDDEN).
+	specPartial := &BenchmarkSpec{
+		ID:       "ext_partial",
+		GradeCmd: []string{"sh", "-c", "echo 'GRADE_HIDDEN: passed=6 total=8 first_fail=C1'; exit 1"},
+	}
+	resP := gradeWithCmd(specPartial, t.TempDir(), "ailang")
+	if resP.StdoutOk || resP.Hidden.Total == 0 {
+		t.Fatalf("expected non-zero Hidden on partial fail, got stdoutOk=%v hidden=%+v", resP.StdoutOk, resP.Hidden)
+	}
+	if resP.Hidden.Passed != 6 || resP.Hidden.Total != 8 || resP.Hidden.FirstFail != "C1" {
+		t.Errorf("Hidden = %+v, want {Passed:6 Total:8 FirstFail:C1}", resP.Hidden)
 	}
 }

@@ -360,5 +360,46 @@ func gradeWithCmd(spec *BenchmarkSpec, workspace, language string) ValidationRes
 		StdoutOk:  stdoutOk,
 		Stdout:    stdout,
 		Stderr:    stderr,
+		Hidden:    parseGradeHiddenLine(stdout),
 	}
+}
+
+// parseGradeHiddenLine extracts optional granular pass/total telemetry from a
+// grade_cmd stdout line of the form:
+//
+//	GRADE_HIDDEN: passed=<int> total=<int> first_fail=<label>
+//
+// Returns the zero HiddenResult when no such line is present.
+func parseGradeHiddenLine(stdout string) HiddenResult {
+	for _, line := range strings.Split(stdout, "\n") {
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, "GRADE_HIDDEN:") {
+			continue
+		}
+		rest := strings.TrimSpace(strings.TrimPrefix(line, "GRADE_HIDDEN:"))
+		var passed, total int
+		var firstFail string
+		var gotPassed, gotTotal bool
+		for _, tok := range strings.Fields(rest) {
+			if v, ok := strings.CutPrefix(tok, "passed="); ok {
+				if n, err := fmt.Sscanf(v, "%d", &passed); err == nil && n == 1 {
+					gotPassed = true
+				}
+			} else if v, ok := strings.CutPrefix(tok, "total="); ok {
+				if n, err := fmt.Sscanf(v, "%d", &total); err == nil && n == 1 {
+					gotTotal = true
+				}
+			} else if v, ok := strings.CutPrefix(tok, "first_fail="); ok {
+				firstFail = v
+			}
+		}
+		if gotPassed && gotTotal && total > 0 {
+			return HiddenResult{
+				Total:     total,
+				Passed:    passed,
+				FirstFail: firstFail,
+			}
+		}
+	}
+	return HiddenResult{}
 }
