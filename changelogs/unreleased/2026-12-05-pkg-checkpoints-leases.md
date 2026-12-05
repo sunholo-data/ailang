@@ -18,3 +18,16 @@
 - New error codes: **MOD019** (checkpoint missing; names `ailang pkg checkpoint`), **MOD020**
   (checkpoint corrupt: altered, no `CHECKPOINT.json`, or a pinned dependency gone), **MOD021**
   (`pkg checkpoint` found a path dependency that would resolve live).
+- **Package leases and a safe commit** (C3): `ailang pkg claim [<pkg>] --agent ID [--ttl 2h]`,
+  `pkg release`, `pkg claims [--json]` and `pkg commit -m <msg> [--agent ID] [<pkg-dir>]`. A lease is
+  a file beside the checkpoint store (`<root>/<checkout-id>/leases/<vendor>/<name>.json`, created
+  with `O_EXCL`; every transition runs under a per-package lock, so concurrent claims or takeovers
+  of an expired lease leave exactly one holder). A live lease of another agent refuses, naming the
+  holder and expiry; your own is renewed; an expired one is taken over and the takeover is printed.
+  `--agent` defaults to `AILANG_AGENT_ID`. Ownership is the nearest enclosing `ailang.toml`
+  (`pkg.OwningPackage`), so `pkg commit` runs `git commit -- <pkgdir> ':(exclude)<nested-root>'…`:
+  other staged paths stay staged and a nested package's staged and unstaged edits stay out of a root
+  commit. It refuses under another agent's live lease, retries on `index.lock`, and adds no branch,
+  merge or push. A Claude Code PreToolUse hook template that blocks writes outside the claimed
+  package ships as `docs/internal/hooks/pkg-lease-guard.sh` (with a pi note); leases are advisory
+  and not enforced inside AILANG.
