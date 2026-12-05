@@ -1,6 +1,6 @@
 {
   "sprint_id": "M-PKG-PARALLEL-AGENTS-S3",
-  "status": "in_progress",
+  "status": "completed",
   "created": "2026-12-05T13:31:47Z",
   "design_doc": "design_docs/planned/v0_63_0/m-pkg-parallel-agents.md",
   "sprint_plan": "design_docs/planned/v0_63_0/sprint-plan-m-pkg-parallel-agents-s3.md",
@@ -176,10 +176,10 @@
         "guide passes make check-doc-samples and doc-review frontmatter rules",
         "design doc Phase 3 boxes and Success Criteria for TST-PKGPAR-07, -08, -15 and the guide ticked with evidence"
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-12-05T14:24:37Z",
+      "completed": "2026-12-05T14:24:37Z",
+      "notes": "tools/pkgpar_shared_checkout.sh (bash 3.2): 3 leased agents in one git checkout, A red throughout except one half-time checkpoint. 180 s run PASS (V38): B 4179 / C 6108 commands, 0 hard failures; 723 red checkpoints refused, 0 published; C saw A's change only after A checkpointed; 1394 core checkpoints (TST-15 bar was 200); concurrent pkg commit kept each commit to its package. Guide docs/docs/guides/parallel-agents-one-checkout.md (sidebar, doc gates pass)."
     }
   ]
 }

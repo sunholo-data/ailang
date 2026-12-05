@@ -42,6 +42,10 @@
   sibling's live directory, so an agent mid-edit there cannot break it. Plain `ailang lock` keeps
   the locked checkpoint; **`ailang lock --refresh-checkpoints [--dry-run]`** moves to HEAD, the dry
   run printing each dependency's class and signature diff without writing.
+- New guide: [Parallel agents in one checkout](/docs/guides/parallel-agents-one-checkout) — claim,
+  checkpoint, `resolve = "checkpoint"`, refresh, `pkg docs` for a neighbour's interface, `pkg commit`,
+  and when a worktree is still the right tool. `tools/pkgpar_shared_checkout.sh` is the acceptance
+  run: three agents in one git checkout, one of them red throughout.
 
 ### Fixed — `ailang check --package` on a package inside a hidden directory checked nothing
 

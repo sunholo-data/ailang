@@ -305,7 +305,7 @@ The content hash is kept as a recorded field, because it is what the lock's drif
 
 **Phase 3: Checkpoints and leases** (~3–4 days; unblocked 2026-12-05, Phase 0 closed; [Sprint 3 plan](sprint-plan-m-pkg-parallel-agents-s3.md), D6 resolved there: a file lease store beside the checkpoint store)
 - [x] C2 (Sprint 3 M2–M4, 2026-12-05): `pkg checkpoint` (snapshot → validate snapshot → measure → rename → HEAD), `resolve = "checkpoint"` with read-side hash verification, MOD019/MOD020, `lock --refresh-checkpoints [--dry-run]`, `pkg checkpoints`.
-- [ ] Phase 0 harness, extended with a checkpoint loop: dependents `check` in a loop while the dependency checkpoints 200 times (TST-PKGPAR-15).
+- [x] (Sprint 3 M7, V38: 1,394 core checkpoints in 180 s) Phase 0 harness, extended with a checkpoint loop: dependents `check` in a loop while the dependency checkpoints 200 times (TST-PKGPAR-15).
 - [x] C3 (Sprint 3 M6, 7861ce786): claim/release/claims; nearest-`ailang.toml` ownership; hook template; `pkg commit` with nested-root excludes (if D4 is accepted).
 - [x] C2 (Sprint 3 M1/M2/M5): HEAD lock (TST-PKGPAR-25); publish rule for checkpoint deps (PUB026, TST-PKGPAR-24); lock schema v2 for checkpoint entries (V35: older binaries refuse it).
 
@@ -414,12 +414,12 @@ ailang lock --refresh-checkpoints && ailang check docparse/
 - [ ] PUB025 fires on `kind = "fix"` plus a measured C, and does not fire on `feature` plus a measured B (TST-PKGPAR-04).
 - [ ] A nested `ailang.toml` is absent from the outer tarball and the outer compile (TST-PKGPAR-05).
 - [ ] Re-exported constructors match and construct identically to the originals, on both engines (TST-PKGPAR-06, -09).
-- [ ] A dependent with checkpoint resolution stays green while its dependency's live source does not type-check (TST-PKGPAR-07, -08).
-- [ ] Checkpoints are atomic, verified on read, validated on the bytes they publish, and ordered by HEAD (TST-PKGPAR-15, -17, -18). They are keyed by their full inputs and pin their closure (TST-PKGPAR-20, -21, -22). A facade's ceiling covers what it re-exports (TST-PKGPAR-16).
+- [x] (V38; `TestPkgCheckpointDependentGreenWhileLiveRed`, `TestPkgCheckpointMissingAndRed`) A dependent with checkpoint resolution stays green while its dependency's live source does not type-check (TST-PKGPAR-07, -08).
+- [x] (Sprint 3: `checkpoint_store_test.go`, `pkg_checkpoint_test.go`, V38; TST-16 in Sprint 2) Checkpoints are atomic, verified on read, validated on the bytes they publish, and ordered by HEAD (TST-PKGPAR-15, -17, -18). They are keyed by their full inputs and pin their closure (TST-PKGPAR-20, -21, -22). A facade's ceiling covers what it re-exports (TST-PKGPAR-16).
 - [ ] `pkg move` produces a facade with which dependents compile unchanged and warn (TST-PKGPAR-10, -11, -12).
 - [x] Concurrent lock reads never see a truncated file (TST-PKGPAR-14). The 10-minute run in sibling packages records 0 hard failures, and V12 is closed (2026-12-05: 106,710 commands, 0 failures, after the vanished-entry walk fix).
 - [ ] Inside a package, `ailang pkg docs <vendor/name>/<module>` prints the locked version's exports with types, effects and contracts, resolved by the compiler's own resolver; outside one it names the registry-cache version it read (TST-PKGPAR-29, -30, -31).
-- [ ] `docs/docs/guides/parallel-agents-one-checkout.md` exists, and its examples run under the doc-example guard.
+- [x] (Sprint 3 M7; passes `make check-doc-samples` and `make check-doc-review`) `docs/docs/guides/parallel-agents-one-checkout.md` exists, and its examples run under the doc-example guard.
 
 ## Testing Strategy
 
@@ -502,6 +502,7 @@ All runs on `ailang v0.61.1` (dev, 2026-11-25), using scratch packages in the se
 | V36 | A pathspec exclude keeps a nested package out of a root commit | Scratch repo: root edit, staged `packages/child/c.ail`, unstaged `packages/child/d.ail`; `git commit -- . ':(exclude)packages/child'` | Commit contained only `root.ail`; afterwards `M  packages/child/c.ail` (still staged) and ` M packages/child/d.ail` (still unstaged). **Confirmed** |
 | V37 | PUB026 and PUB027 are unallocated | `grep -rln '"PUB026"\|PUB026:'` (and the same for PUB027) over `internal` and `cmd` | None found. **Confirmed** |
 | V17 | No shared atomic-write helper is reachable from `internal/pkg` | `grep -rn '^func [A-Za-z]*[Aa]tomic[A-Za-z]*(' internal cmd` | Only package-private copies: `eval_analysis/dashboard_io.go:154`, `mission/render.go:307`, `mission/activation/files.go:189`, `cmd/ailang/fmt.go:261`. **Confirmed.** Consolidating them is out of scope |
+| V38 | Three agents share one git checkout with leases and checkpoint resolution; one stays red throughout | `tools/pkgpar_shared_checkout.sh 180` on dev at 1655581dd (2026-12-05, macOS rig) | **PASS.** 11,011 commands. A: 723 red checkpoints refused, 0 published; its one green checkpoint at half-time published. B: 4,179 commands (lock --refresh-checkpoints, check, pkg checkpoint), 0 hard failures, 1,394 checkpoints of core. C: 6,108 commands (refresh, check, run), 0 hard failures; printed the old 20 992 times and the new 45 1,044 times, never before A checkpointed it. Concurrent B and C `pkg commit`: each commit held only its own package. |
 
 ## Deferred Decisions
 

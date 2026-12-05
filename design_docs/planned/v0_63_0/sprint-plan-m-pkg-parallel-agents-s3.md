@@ -84,7 +84,7 @@
 - Ship the PreToolUse hook template as `docs/internal/hooks/pkg-lease-guard.sh`, plus a pi equivalent note. It refuses a write outside the claimed package's owned files. It is documented, not enforced inside AILANG.
 - **Acceptance:** TST-PKGPAR-13 in full: refusal under another agent's lease; with no lease, only `<pkgdir>` is committed and other staged paths stay staged; a root package with a nested child leaves the child's staged and unstaged edits out of the root commit (V36). Concurrent claims on one package leave exactly one winner. TTL expiry and takeover are covered.
 
-## M7_ONE_CHECKOUT_ACCEPTANCE — Three agents, one checkout, and the guide
+## M7_ONE_CHECKOUT_ACCEPTANCE — Three agents, one checkout, and the guide ✅
 
 **Dependencies:** M1–M6. **Estimate:** 90 guide/changelog + 60 test/script lines.
 
