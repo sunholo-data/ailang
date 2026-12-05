@@ -177,7 +177,7 @@ func TestYAMLToJSON_MergesAndAliases(t *testing.T) {
 // Compare scalar bytes with the shipped generic decoder, without involving order.
 func TestYAMLToJSON_ScalarCompatibility(t *testing.T) {
 	for _, input := range []string{
-		"\n", "{}", "[]", "!!str 1", "!!int '5'", "2026-10-07",
+		"\n", "{}", "[]", "!!str 1", "!!int '5'",
 		"9007199254740993", "0x1F", "0o17", "1:30", "|\n  line1\n  line2\n",
 		"'<>&\"'", "{'<>&\"': '<>&'}", "!custom text",
 	} {
@@ -208,7 +208,7 @@ func TestYAMLToJSON_ValidationCompatibility(t *testing.T) {
 			require.Contains(t, expectYAMLErr(t, callYAMLToJSON(t, input)), "yaml:")
 		})
 	}
-	require.Equal(t, "yaml: yaml: map merge requires map or sequence of maps as the value", expectYAMLErr(t, callYAMLToJSON(t, "<<: 1")))
+	require.Equal(t, "yaml: map merge requires map or sequence of maps as the value", expectYAMLErr(t, callYAMLToJSON(t, "<<: 1")))
 }
 
 func TestYAMLNodeMechanics(t *testing.T) {

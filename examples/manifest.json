@@ -4119,7 +4119,7 @@
       "tags": ["yaml", "json", "conversion", "anchors", "error-handling"],
       "description": "Convert YAML text to JSON text with yamlToJson, including merge keys and a malformed-input error, and compare with yaml decode",
       "modules": ["std/json", "std/list", "std/string", "std/yaml"],
-      "expected": {"stdout": "json: {\"name\":\"demo\",\"version\":2,\"enabled\":\"yes\",\"owner\":{\"team\":\"infra\"},\"ports\":[80,443]}\njson: {\"base\":{\"retries\":3,\"timeout\":30},\"prod\":{\"retries\":3,\"timeout\":60}}\nerror: yaml: yaml: line 1: did not find expected ',' or ']'\nkeys: region, zones\nsame value: true\nregion: Some(\"eu-west\")\n", "exit_code": 0}
+      "expected": {"stdout": "json: {\"name\":\"demo\",\"version\":2,\"enabled\":\"yes\",\"owner\":{\"team\":\"infra\"},\"ports\":[80,443]}\njson: {\"base\":{\"retries\":3,\"timeout\":30},\"prod\":{\"retries\":3,\"timeout\":60}}\nerror: yaml: line 1: did not find expected ',' or ']'\nkeys: region, zones\nsame value: true\nregion: Some(\"eu-west\")\n", "exit_code": 0}
     },
     {
       "path": "runnable/stdlib/yaml_encode_update.ail",

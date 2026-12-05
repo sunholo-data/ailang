@@ -11,6 +11,8 @@ import std/json (Json, decode as jsonDecode)
 -- explicit keys override merged keys, and earlier merge sources win conflicts.
 -- Reads only the first document of a multi-document stream. Any YAML that cannot be
 -- represented as JSON (non-string map keys, NaN/Inf floats) returns Err — no coercion.
+-- A date or timestamp (unquoted 2026-12-03, or !!timestamp) decodes as the string
+-- exactly as written, never reformatted.
 export func yamlToJson(s: string) -> Result[string, string] {
   _yaml_to_json(s)
 }
