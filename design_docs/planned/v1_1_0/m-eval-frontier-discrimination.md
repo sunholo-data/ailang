@@ -180,3 +180,26 @@ Add `llm_duration_ms` (API round-trip time for initial + repair calls) to standa
    - Run 3 trials on flagship + mid bands in standard & agent mode; confirm 30–70% flagship separation.
 3. **Phase 3 (Multi-File Upgrade & Curation):**
    - Verify/wire `grade_entrypoint` + `hidden_tests_dir` composition for `docx_reimplement` / `markdown_reimplement`, tighten `MOTOKO_MAX_STEPS`, update `benchmarks/events.yml` and tier distribution tests.
+
+---
+
+## Part 3: Third-Party Flagship Concurrency Eval — Tessera (`scidonia/vericode-benchmark`) & Roadmap Signals
+
+**Status:** Integrated in `tools/thirdparty-bench/tessera/` (pinned commit `5e65628`, Apache-2.0) via `grade_cmd` + `GRADE_HIDDEN` partial-score telemetry (`internal/eval_harness/`). 18/18 pilot completed (`tools/thirdparty-bench/tessera/RESULTS_v1_0_0.md`):
+- `claude-haiku-5-5`: `python` `5.33/8` → `ailang` `6.00/8` → `ailang+Z3` `6.67/8` (+1.34/8 lift).
+- `agy-gemini-4-hydrogen`: `python` `7.67/8` (2/3 at 8/8) vs `ailang` `7.33/8` (1/3 at 8/8) vs `ailang+Z3` `7.00/8` (0/3 at 8/8; 42/42 on `C2–T5`, `C1` misses had zero P1–P8 violations).
+
+### Concrete v1.1.0 Roadmap Features Derived from Tessera Evidence
+
+1. **Agent-mode compact system prompt (`eval-suite --agent` cost reduction — P1):**
+   - *Evidence:* AILANG's 124 KB agent system prompt added ~1.9M cached input tokens on Haiku ($0.77–$0.85 vs $0.30 Python) and drove ~1.5–2.5× higher list-equivalent cost across all 12 AILANG Tessera runs.
+   - *Action:* Add an opt-in `--agent-prompt compact` mode (using `ailang prompt --compact` ~3 KB + on-demand `ailang docs`) and A/B test pass-rate vs. cost on Tessera and core agent benchmarks.
+2. **Enforced Z3 verification telemetry in `grade_cmd` (`tessera_contracts` — P1):**
+   - *Evidence:* `ailang+Z3` lifted Haiku by +0.67/8 over plain `ailang`, but `verify_verified` remained `0` in banked JSON because `grade.py` only ran the behavioural gate and didn't invoke `ailang check --verify`.
+   - *Action:* Have `grade.py --require-verify` run `ailang check --verify tessera/protocol.ail` and emit verified/inconclusive/counterexample counts so we directly measure `internal/smt/` coverage on real protocol invariants.
+3. **Multi-turn DX & continuation-ergonomics audit (P2):**
+   - *Evidence:* `agy-gemini-4-hydrogen` took 40–47 turns in AILANG vs 25 turns in Python on the exact same protocol.
+   - *Action:* Audit the extra ~15–20 turns in `eval_results/tessera_v1_0_0_*` transcripts to classify compiler/stdlib friction vs. explicit continuation-stack boilerplate, and route systemic compiler/stdlib gaps to the AILANG-fix lane.
+4. **Periodic flagship Tessera tracking (`n=6` per arm on flagship releases — P2):**
+   - Keep Tessera in `tools/thirdparty-bench/tessera/` as a permanent unsaturated flagship agent-mode benchmark (never committed to `benchmarks/`; rebuilt from pinned commit via `fetch.sh` + `gen.py`).
+

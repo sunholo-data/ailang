@@ -73,6 +73,7 @@ We tested three arms across two models (`claude-haiku-5-5` via Claude Code, `agy
    - `python` **5.33/8** → `ailang` **6.00/8** (+0.67/8, faster median duration 572s vs 609s) → `ailang+Z3` **6.67/8** (+1.34/8, eliminating `C3`, `T3`, `T4`, and `T5` completely).
 3. **Remarkable failure-mode split on `agy-gemini-4-hydrogen`:**
    - Across all 6 AILANG runs (`ailang` + `ailang+Z3`), Hydrogen passed **`C2, C3, T1, T2, T3, T4, T5` 42/42 times (100%)** — including `T1` (slot starvation) 6/6 times — and failed **only `C1`** (5/6 runs).
+   - **Important `C1` diagnostic:** Re-running the failing Hydrogen AILANG submission on `C1` shows **`violations: ()` (zero P1–P8 property violations)** — `C1` failed only its `trigger` check (`partial apply then recovery`) because Hydrogen implemented an eager `pump()` that applied `c1` *ahead* of the tape's intended crash (as noted in Tessera's own `reference/impl.py` comment on `pump`).
    - Python (`7.67/8`, 2/3 at 8/8) edged AILANG (`7.33/8`, 1/3 at 8/8) by 1 tape across 24 tapes (23/24 vs 22/24), within small-sample noise at `n=3`.
 4. **Cost asymmetry:** AILANG runs used ~1.5–2.5× the list-equivalent cost of Python primarily because AILANG's agent harness currently injects the full 124 KB teaching prompt into the system prompt vs. 2 KB for Python.
 5. **Sample size:** This is a 3-trial pilot (`n=3` per cell). Extending to `n=6` per arm (matching Scidonia's 6-run design) is recommended before drawing statistical conclusions.

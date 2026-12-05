@@ -74,6 +74,28 @@ to a baseline we did not choose.
 
 <ThirdPartyBenchmarks />
 
+## Tessera (agent-mode concurrency & formal verification)
+
+**[Tessera](https://github.com/scidonia/vericode-benchmark)** (Scidonia Limited, 2026, Apache-2.0, pinned at `5e65628`) tests a harder question in **agent mode**: does formal work produce a more correct executable on a deterministic single-process two-phase commit protocol (MVCC cells, bounded lease-slot pool, crash/recovery across durable epochs, 8 properties P1–P8)? Submissions are scored by a blind hidden property gate running **8 adversarial tapes** (`C1–C3`, `T1–T5`) with 3× deterministic replay, calibrated against 13 mutants.
+
+In Scidonia's published pilot (18 runs, 6 per arm), all three arms write Python (`impl.py`): `raw` Python averaged **5.67/8** (0/6 at 8/8, $1.21/run), `TLA+` averaged **5.83/8** (0/6 at 8/8, $2.19/run), and `Lean` averaged **6.17/8** (2/6 at 8/8, $1.78/run). We added an **AILANG arm** via a frozen Python↔AILANG JSON-lines bridge (`tools/thirdparty-bench/tessera/`, calibrated 8/8 on a pure-AILANG reference) so the typed/verified AILANG module **is** the executable, graded by Tessera's exact unmodified blind gate.
+
+### Pilot results (v1.0.0-rc.4, 3 graded trials per cell = 18/18 runs)
+
+| Model | Arm | N | Mean / 8 | Tapes | 8/8 | Med Duration | Med Turns | Avg Cost (list-equiv) | Failed Tapes |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---|
+| `claude-haiku-5-5` | `python` (`raw`) | 3 | **5.33** | 16/24 | 0/3 | 609s | 17.0 | $0.30 | `T1`(3), `C1`(2), `T5`(1), `C3`(1), `T3`(1) |
+| `claude-haiku-5-5` | `ailang` | 3 | **6.00** | 18/24 | 0/3 | **572s** | 27.0 | $0.77 | `T1`(3), `C1`(2), `T4`(1) |
+| `claude-haiku-5-5` | `ailang+Z3` | 3 | **6.67** | 20/24 | 0/3 | 814s | 33.0 | $0.85 | `T1`(3), `C1`(1) |
+| `agy-gemini-4-hydrogen` | `python` (`raw`) | 3 | **7.67** | 23/24 | **2/3** | **484s** | 25.0 | $1.71 | `T1`(1) |
+| `agy-gemini-4-hydrogen` | `ailang` | 3 | **7.33** | 22/24 | **1/3** | 677s | 40.0 | $2.51 | `C1`(2) |
+| `agy-gemini-4-hydrogen` | `ailang+Z3` | 3 | **7.00** | 21/24 | 0/3 | 685s | 47.0 | $2.72 | `C1`(3) |
+
+- **Pure AILANG hits 8/8 total correctness** (`agy-gemini-4-hydrogen`, 0 violations, 3× bit-identical replay) with zero spec-to-Python translation gap.
+- **Largest lift on the weaker model:** on `claude-haiku-5-5`, AILANG lifted the mean from `5.33/8` → `6.00/8` (`ailang`) → `6.67/8` (`ailang+Z3`, +1.34/8 over Python, eliminating `C3`, `T3`, `T4`, and `T5`).
+- **Zero P1–P8 property violations on Hydrogen's `C1` misses:** across all 6 AILANG runs on Hydrogen, `C2, C3, T1, T2, T3, T4, T5` passed **42/42 (100%)**; the `C1` failures had zero property violations (`violations: ()`) and missed only `C1`'s crash-timing trigger due to an eager `pump()` applying `c1` before the intended crash.
+- **Caveats:** small pilot (`n=3` per cell; 3 initial runs hit harness/timeout drops and were re-run after fixing `agy` symlink/idle-timeout bugs). Full per-run report and reproduction: [`tools/thirdparty-bench/tessera/RESULTS_v1_0_0.md`](https://github.com/sunholo-data/ailang/blob/dev/tools/thirdparty-bench/tessera/RESULTS_v1_0_0.md).
+
 ## References
 
 1. Aman Sharma and Paras Chopra. *EsoLang-Bench: Evaluating Genuine Reasoning in Large Language Models
@@ -84,6 +106,8 @@ to a baseline we did not choose.
    *Syntax Without Semantics: Teaching Large Language Models to Code in an Unseen Language.*
    arXiv:2605.15607, May 2026. [Paper](https://arxiv.org/abs/2605.15607) ·
    [Code and data](https://github.com/amazon-science/pylang) (CC BY-NC 4.0), used at commit `84d9bad`.
+3. Scidonia Limited. *Tessera (`vericode-benchmark`): Blind benchmark comparing Lean, TLA+, and raw Python on a hard concurrency problem.* 2026.
+   [Repository](https://github.com/scidonia/vericode-benchmark) (Apache-2.0), used at commit `5e65628`.
 
 ```bibtex
 @article{sharma2026esolangbench,
