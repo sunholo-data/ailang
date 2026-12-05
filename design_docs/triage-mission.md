@@ -43,11 +43,11 @@ the `user` inbox, and **Daneel** via `daneel-reports`. See "Communication".
 
 Newest **3** STATUS stamps live here; older ones move to `triage-mission-status-archive.md`.
 
+## STATUS 2026-12-05 — ITERATION 77: Independent review attests four triage notes and routes red dev fixtures [ADMIN]
+
 ## STATUS 2026-12-05 — ITERATION 76: Cross-vendor review parks Tessera scope and confirms macOS recurrence [ADMIN]
 
 ## STATUS 2026-12-04 — ITERATION 75: Cross-vendor review refreshes operator holds and confirms inherited CI failures [ADMIN]
-
-## STATUS 2026-12-04 — ITERATION 74: Cross-vendor review, let-chain CI routing and diagnostics issue closure [ADMIN]
 
 ## CURRENT LEVEL: **1 — Tidy, with attestations** (Mark, attended 2026-10-15; D-TRIAGE-7)
 
@@ -237,7 +237,7 @@ From `~/.config/ailang/mission-triage.env` (versioned copy in `tools/launchd/mis
 2. Sprint A, the coordinator auto-approval policy: its own design doc via design-doc-creator, scored
    against ≥2 weeks of this loop's shadow ledger before it auto-approves anything.
 3. [RECORDED iterations 1–3] Level 1 queue verification; iteration 3 records independent review and the prior record gap. Clauses 1–3.
-4. [NEXT] Refresh changed, held and stale groups. Await D-TRIAGE-84 through D-TRIAGE-88 and track the macOS recurrence on #2555. PR #2499 carries the later triage records and fleet receipt disposition for operator review.
+4. [NEXT] Follow the fleet-owned Windows fixture ticket, refresh changed, held and stale groups, and retain D-TRIAGE-84 through D-TRIAGE-88 for operator rulings. PR #2499 carries the later triage records and fleet receipts for operator review.
 5. [RECORDED iteration 6] 10 independently judged items, 7 orphan PRs, one current-dev/cross-vendor unsigned attestation; #1878/#1879 P1 and #1880 P2 process-result defects remain open. Iteration 5 has digest/ledger evidence but no committed log; iteration 6 credits that recording gap.
 
 6. [HARNESS] [NONBLOCKING] ticket:reporting:daneel-reports-not-declared-triage — recurrence filed to fleet in iteration 6 (inbox_1792270873468_18cd5712). Existing controlplane fallback delivered both reports; iteration8 recurrence inbox_1792446067114_a8de6085; iteration10 recurrence inbox_1792533879605_18a7bcf5. Iteration11 recurrence inbox_1792578499678_b8495de1; direct send refused rc1, existing controlplane consumer retained. Iteration12 recurrence inbox_1792622923766_6056562b: direct send rc1; existing normal+one urgent controlplane consumer delivered. Iteration13 recurrence inbox_1792666977791_d8a8d14b: direct send rc1; existing controlplane normal/one urgent fallback delivered. No triage harness repair. Iteration16 recurrence inbox_1793178174531_2005f28f: direct send rc1; normal/one urgent controlplane pointers and user message peek-verified. Iteration26 recurrence inbox_1793741284696_503247dd: direct send refused rc1; existing normal/one new-decision urgent controlplane fallback and user summary exact-peek verified.
@@ -266,6 +266,8 @@ From `~/.config/ailang/mission-triage.env` (versioned copy in `tools/launchd/mis
 18. [HARNESS] [FIX PRESENT; RECEIPT HELD] ticket:ci:agy-pin-test-home-isolation — Fleet fix cb6bb75be is on reviewed dev. The pin fixture uses the test home helper and both focused checks passed. MiniMax concurred. Receipt inbox_1796350730026_501d38b3 awaits this record on dev.
 
 19. [HARNESS] [FIX PRESENT; RECEIPT HELD] ticket:ci:modelreg-qwen-slug-pricing-mismatch — Fleet fix cb6bb75be is on reviewed dev. Both configured entries agree and the slug-consistency test passed. MiniMax concurred. Receipt inbox_1796373411401_58d5859e awaits this record on dev.
+
+20. [HARNESS] [NONBLOCKING] ticket:ci:pkg-docs-home-and-pkg-walk-windows-fixtures — Fleet intake inbox_1796483289662_187c47a5 covers the checks and Windows test failures reproduced across consecutive dev CI runs.
 
 ---
 **Document created**: 2026-10-15. Iteration 0 ratifies it with Mark before the loop is armed.

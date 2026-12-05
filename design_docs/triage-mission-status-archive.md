@@ -83,3 +83,5 @@
 ## STATUS 2026-12-03 — ITERATION 72: dev CI green, two superseded cards held, IFC egress scope parked [ADMIN]
 
 ## STATUS 2026-12-03 — ITERATION 73: Staticcheck regression routed and independent queue review [ADMIN]
+
+## STATUS 2026-12-04 — ITERATION 74: Cross-vendor review, let-chain CI routing and diagnostics issue closure [ADMIN]

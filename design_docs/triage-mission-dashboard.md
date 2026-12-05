@@ -1,9 +1,9 @@
 # Triage mission dashboard — 2026-12-05
 
-- Level 1, iteration 76. Cadence 12 hours when the queue fingerprint changes. Latest prerelease v1.0.0-rc.4.
-- 14 queue groups reviewed, 13 concurrences, 1 dissent and zero unjudged. Fourteen-day shadow agreement 18/18.
-- [Named CI](https://github.com/sunholo-data/ailang/actions/runs/47429395173) passed. [MacOS Build and Release](https://github.com/sunholo-data/ailang/actions/runs/47429395304/job/145378373375) repeated the nested cleanup assertion already tracked by PR #2555.
-- D-TRIAGE-84 through D-TRIAGE-88 are OPEN. The green Tessera planning card remains held behind explicit scope authorization.
-- Five cards matched open sibling-repo PRs. PR #2564 remains an uncarded coordinator PR. Fleet receipts stay unread pending the record on dev.
-- GPT-6 Luna verified. Independent MiniMax M3 judged via OpenRouter. Metered USD 0.02313072 of USD 1.
-- [Bookkeeping thread](https://github.com/sunholo-data/ailang/issues/2505) · [Record PR #2499](https://github.com/sunholo-data/ailang/pull/2499)
+- Level 1, iteration 77. Six queue groups reviewed and four unsigned attestations posted.
+- Five queue concurrences and one dissent. Fourteen-day shadow agreement 21/21 comparable terminal outcomes.
+- Dev CI failed the package-docs home-directory guard and the Windows package tests. Fleet intake `inbox_1796483289662_187c47a5` carries the evidence.
+- D-TRIAGE-84 through D-TRIAGE-88 stay open. The record and four Fleet receipts await operator publication.
+- Six unmatched cards belong to sibling repositories. PR #2564 remains uncarded in the main repository.
+- GPT-6 Luna verified. Independent MiniMax M3 judged via OpenRouter. Metered USD 0.02281404 of USD 1.
+- [Evidence](https://github.com/sunholo-data/ailang/issues/2505#issuecomment-7440156545) · [Record PR #2499](https://github.com/sunholo-data/ailang/pull/2499)
