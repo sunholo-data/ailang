@@ -183,3 +183,18 @@ func TestYAMLEncodePlainNumbersMatchEncode(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, want, encodePlainForTest(t, v))
 }
+
+// TST-YAMLKEY-07: scalar-looking keys stay quoted in both encoders (a file
+// AILANG writes means the same to readers that see `1:` as an int key), and
+// now that decode reads such keys as text, both forms round-trip.
+func TestYAMLEncodeScalarLookingKeysStayQuoted(t *testing.T) {
+	obj := makeJObject([]eval.Value{makeKV("1", makeJString("a")), makeKV("true", makeJString("b")), makeKV("~", makeJString("c"))})
+	canonical, err := EncodeYAML(obj)
+	require.NoError(t, err)
+	require.Equal(t, "\"1\": \"a\"\n\"true\": \"b\"\n\"~\": \"c\"\n", canonical)
+	plain := encodePlainForTest(t, obj)
+	require.Equal(t, "\"1\": a\n\"true\": b\n\"~\": c\n", plain)
+	for _, src := range []string{canonical, plain, "1: a\ntrue: b\n~: c\n"} {
+		require.Equal(t, `{"1":"a","true":"b","~":"c"}`, expectYAMLOk(t, callYAMLToJSON(t, src)))
+	}
+}

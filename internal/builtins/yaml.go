@@ -37,8 +37,10 @@ func registerYAMLToJSON() {
 Mapping keys retain document order. Merges insert inherited keys at the merge position;
 explicit keys override merged keys, and earlier merge sources win conflicts.
 The output is intended to be handed to std/json.decode to obtain the Json ADT.
-Only the first document of a multi-document stream is read. Any YAML that cannot be
-represented as JSON (non-string map keys, NaN/Inf floats) returns Err — no silent coercion.
+Only the first document of a multi-document stream is read. A scalar mapping key
+decodes as the string it was written with, whatever its YAML type: 1: gives "1",
+0x1F: gives "0x1F", True: gives "True", ~: gives "~". Two keys with the same text,
+or a sequence or mapping used as a key, return Err. NaN/Inf float values return Err.
 A timestamp (unquoted 2026-12-03, or an explicit !!timestamp) decodes as the string
 exactly as written; it is never reformatted.
 Returns Result[string, string] - Ok(jsonString) on success, Err(message) on failure.`,
@@ -49,7 +51,7 @@ Returns Result[string, string] - Ok(jsonString) on success, Err(message) on fail
 			Examples: []Example{
 				{Code: `_yaml_to_json("a: 1\nb: [x, y]\n")`, Description: `Returns Ok("{\"a\":1,\"b\":[\"x\",\"y\"]}")`},
 				{Code: `_yaml_to_json("")`, Description: `Returns Ok("null")`},
-				{Code: `_yaml_to_json("1: a\n")`, Description: "Returns Err(...) — non-string map key cannot be JSON"},
+				{Code: `_yaml_to_json("1: a\n")`, Description: `Returns Ok("{\"1\":\"a\"}") — a scalar key is its source text`},
 			},
 			SeeAlso:   []string{"std/yaml.decode", "std/json.decode"},
 			Since:     "v0.30.0",
@@ -101,6 +103,10 @@ func yamlToJSONText(src string) (string, error) {
 	if err := keepTimestampText(&node); err != nil {
 		return "", yamlError(err)
 	}
+	// A scalar mapping key decodes as the text it was written with (see scalarKeysAsText).
+	if err := scalarKeysAsText(&node); err != nil {
+		return "", yamlError(err)
+	}
 	// Keep yaml.v3's validation, including duplicate keys, cyclic aliases and its
 	// excessive-alias expansion guard. This value is never used for emission.
 	var validated interface{}
@@ -146,6 +152,54 @@ func keepTimestampText(n *yaml.Node) error {
 		}
 	}
 	return nil
+}
+
+// scalarKeysAsText makes every scalar mapping key a !!str with its source
+// text, so `1:`, `0x1F:`, `True:` and `~:` decode as "1", "0x1F", "True" and
+// "~" (m-std-yaml-scalar-keys). The source text agrees with yaml.v3's own key
+// identity: its duplicate check compares key text, so `1:` beside `"1":`
+// stays an error and `1:` beside `01:` stays two keys. A sequence or mapping
+// key is an error. Merge keys (`<<`) are left alone.
+//
+// Unlike keepTimestampText this never mutates a key node: it replaces the
+// slot with a copy. An anchored key can be aliased as a value (`&k 1: a` then
+// `b: *k`), and that value must stay the number 1.
+func scalarKeysAsText(n *yaml.Node) error {
+	if n.Kind == yaml.MappingNode {
+		for i := 0; i < len(n.Content); i += 2 {
+			key, err := scalarKeyAsText(n.Content[i])
+			if err != nil {
+				return err
+			}
+			n.Content[i] = key
+		}
+	}
+	// Alias nodes carry no Content: their targets are visited where defined.
+	for _, child := range n.Content {
+		if err := scalarKeysAsText(child); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func scalarKeyAsText(k *yaml.Node) (*yaml.Node, error) {
+	target := k
+	for target.Kind == yaml.AliasNode && target.Alias != nil {
+		target = target.Alias
+	}
+	switch target.Kind {
+	case yaml.ScalarNode:
+		if k.Kind == yaml.ScalarNode && (k.Tag == "!!merge" || k.ShortTag() == "!!str") {
+			return k, nil
+		}
+		return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: target.Value, Line: k.Line, Column: k.Column}, nil
+	case yaml.SequenceNode:
+		return nil, fmt.Errorf("line %d: a mapping key must be a scalar, not a sequence", k.Line)
+	case yaml.MappingNode:
+		return nil, fmt.Errorf("line %d: a mapping key must be a scalar, not a mapping", k.Line)
+	}
+	return k, nil
 }
 
 // orderedYAMLJSON uses maps only for membership; output follows Node.Content.

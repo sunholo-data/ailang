@@ -1,6 +1,6 @@
 # std/yaml: scalar mapping keys decode as the text they were written with
 
-**Status**: Planned
+**Status**: Implemented (2026-12-05)
 **Target**: v1.0.0
 **Priority**: P2
 **Estimated**: half a day (≈40 implementation + ≈120 test/doc lines)
@@ -128,7 +128,7 @@ is two keys merging into one, and that stays an error (TST-YAMLKEY-03).
 
 ### Design Freeze
 
-- [ ] **D1, Mark:** overturn the scalar-key half of m-std-yaml's "no silent coercion" row (NaN/±Inf values stay `Err`).
+- [x] **D1, Mark:** (ratified 2026-12-05 by Mark asking for this doc to be implemented) overturn the scalar-key half of m-std-yaml's "no silent coercion" row (NaN/±Inf values stay `Err`).
 - [x] D2 source text, D3 encodePlain unchanged, D4 null keys as text (agent-resolved above; reopen if D1's ratification says otherwise).
 
 ## Solution Design
@@ -199,13 +199,13 @@ match decode(text) {
 
 ## Success Criteria
 
-- [ ] Scalar keys of every resolved type decode as their source text, order kept (TST-YAMLKEY-01, -02).
-- [ ] Every key collision is an `Err`, and the merge rules are unchanged (TST-YAMLKEY-03).
-- [ ] Aliased and anchored keys follow the rule without changing aliased values (TST-YAMLKEY-04).
-- [ ] Collection keys fail with a readable message, no Go type names (TST-YAMLKEY-05).
-- [ ] Value semantics unchanged (TST-YAMLKEY-06); `encode`/`encodePlain` bytes unchanged (TST-YAMLKEY-07).
-- [ ] The `.ail` bridge test passes on both engines (TST-YAMLKEY-08); deterministic over 20 runs (TST-YAMLKEY-09).
-- [ ] Reference page, std/yaml comment, builtin LongDesc and the superseded row all say the same thing.
+- [x] Scalar keys of every resolved type decode as their source text, order kept (TST-YAMLKEY-01, -02).
+- [x] Every key collision is an `Err`, and the merge rules are unchanged (TST-YAMLKEY-03).
+- [x] Aliased and anchored keys follow the rule without changing aliased values (TST-YAMLKEY-04).
+- [x] Collection keys fail with a readable message, no Go type names (TST-YAMLKEY-05).
+- [x] Value semantics unchanged (TST-YAMLKEY-06); `encode`/`encodePlain` bytes unchanged (TST-YAMLKEY-07).
+- [x] The `.ail` bridge test passes on both engines (TST-YAMLKEY-08); deterministic over 20 runs (TST-YAMLKEY-09).
+- [x] Reference page, std/yaml comment, builtin LongDesc and the superseded row all say the same thing.
 
 ## Testing Strategy
 
@@ -250,7 +250,7 @@ Half a day: tests (2 h), pass and messages (1 h), docs, changelog and the supers
 - [m-std-yaml.md](../../implemented/v0_30_0/m-std-yaml.md): the row this overturns (scalar keys only).
 - [m-std-yaml-mapping-key-order.md](../../implemented/v0_53_0/m-std-yaml-mapping-key-order.md) (neural 0.47): the Node walker this relies on. Distinct: key order, not key type.
 - [m-std-yaml-plain-encode.md](../../implemented/v1_0_0/m-std-yaml-plain-encode.md): `encodePlain`'s quoting rule (D3).
-- [yaml-roundtrip-date-loss-and-plain-scalars.md](../ailang-core-triage/yaml-roundtrip-date-loss-and-plain-scalars.md) (neural 0.44): the timestamp rule's triage. Distinct: values, not keys.
+- [yaml-roundtrip-date-loss-and-plain-scalars.md](../../planned/ailang-core-triage/yaml-roundtrip-date-loss-and-plain-scalars.md) (neural 0.44): the timestamp rule's triage. Distinct: values, not keys.
 - Triage PR #2641: recommends `duplicate-of` m-std-yaml until a doc like this one exists.
 
 ## Quorum
@@ -272,3 +272,22 @@ All on 2026-12-05 against dev at 1655581dd.
 | V5 | `encodePlain`'s quoting rule checks value positions, so numeric-looking strings stay quoted without code changes | Read `yamlPlainSafe` and `plainYAMLContexts` (`internal/builtins/yaml_plain.go`): the contexts include `k: %s` and `- %s` | Confirmed |
 | V6 | Everything that pins the current Err | `grep -rn -i "non-string"` over examples, tests, docs, limitation probes, internal and std; read each hit | `internal/builtins/yaml_test.go:115`, `tests/yaml_bridge_test.ail:55`, `yaml.go` LongDesc and example, `std/yaml.ail:13`, `docs/docs/reference/std-yaml.md:168`, m-std-yaml rows. Not in LIMITATIONS or the active prompt (v0.16.21) |
 | V7 | A date key is already a string key | `keepTimestampText` retags keys too; `docs/docs/reference/std-yaml.md:170` says so | Confirmed (31f13bb7a) |
+
+## Implementation Report (2026-12-05)
+
+- `internal/builtins/yaml.go`: `scalarKeysAsText` / `scalarKeyAsText` run right after
+  `keepTimestampText`. They replace each non-`!!str` scalar key slot (and each alias key) with a fresh
+  `!!str` node holding the source text, so yaml.v3's duplicate check, alias guard and the ordered
+  walker see string keys. LongDesc and the `_yaml_to_json("1: a\n")` example now describe the rule.
+  `scalarKeysAsText` stays separate from `keepTimestampText` (deferred decision): one mutates, one copies.
+- Tests: `yaml_keys_test.go` (TST-YAMLKEY-01…06, 09), `TestYAMLEncodeScalarLookingKeysStayQuoted`
+  in `yaml_plain_test.go` (TST-YAMLKEY-07), bridge Test 6 flipped (TST-YAMLKEY-08, evaluator and
+  `--strict-bytecode`). YAML tests pass at `-count=20`.
+- **Mutation check:** making `scalarKeyAsText` retag the node in place instead of copying fails
+  TST-YAMLKEY-04 (`b: *k` became `"1"`), so that test pins the copy rule.
+- **Two more tests pinned the old contract** than V6 listed: `TestYAMLToJSON_ValidationCompatibility`
+  (`true: x`, `~: x`, `{1: x}` via merge) and `TestYAMLToJSON_ErrorPrefixOnce` (`1: a`). V6's grep
+  looked for "non-string" and these fixtures do not say it. The scalar-key inputs were removed (TST-02
+  and TST-03 cover them), and the prefix test uses a sequence key instead.
+- Wording chosen for the collection-key error: `yaml: line N: a mapping key must be a scalar, not a
+  sequence|mapping` (the line of the key, or of the alias used as one).

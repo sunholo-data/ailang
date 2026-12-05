@@ -9,8 +9,9 @@ import std/json (Json, decode as jsonDecode)
 -- Convert a YAML string to an equivalent JSON string (Go-backed).
 -- Mapping keys retain document order. Merges insert keys at the merge position;
 -- explicit keys override merged keys, and earlier merge sources win conflicts.
--- Reads only the first document of a multi-document stream. Any YAML that cannot be
--- represented as JSON (non-string map keys, NaN/Inf floats) returns Err — no coercion.
+-- Reads only the first document of a multi-document stream. A scalar mapping key decodes
+-- as the text it was written with (1: gives "1", True: gives "True"); duplicate key text,
+-- a sequence or mapping as a key, and NaN/Inf floats return Err.
 -- A date or timestamp (unquoted 2026-12-03, or !!timestamp) decodes as the string
 -- exactly as written, never reformatted.
 export func yamlToJson(s: string) -> Result[string, string] {

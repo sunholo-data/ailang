@@ -58,7 +58,7 @@ func TestYAMLTimestampDecodeEncodeRoundTrip(t *testing.T) {
 
 // yaml.v3 errors already start with "yaml: "; the prefix appears once (#2146).
 func TestYAMLToJSON_ErrorPrefixOnce(t *testing.T) {
-	for _, input := range []string{"ports: [80, 443\n", "a: 1\na: 2\n", "<<: 1\n", "x: .nan\n", "1: a\n", "a: !!int nope\n", "\tx: 1\n"} {
+	for _, input := range []string{"ports: [80, 443\n", "a: 1\na: 2\n", "<<: 1\n", "x: .nan\n", "? [a, b]\n: c\n", "a: !!int nope\n", "\tx: 1\n"} {
 		t.Run(input, func(t *testing.T) {
 			msg := expectYAMLErr(t, callYAMLToJSON(t, input))
 			require.True(t, strings.HasPrefix(msg, "yaml: "), msg)
