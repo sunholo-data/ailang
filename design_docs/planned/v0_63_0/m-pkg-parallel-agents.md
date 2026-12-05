@@ -410,15 +410,15 @@ ailang lock --refresh-checkpoints && ailang check docparse/
 
 ## Success Criteria
 
-- [ ] An added function is classed B and dispatched deterministically; a removed one is classed C and the removed signature appears in `affected_exports` (TST-PKGPAR-01, -02, -03).
-- [ ] PUB025 fires on `kind = "fix"` plus a measured C, and does not fire on `feature` plus a measured B (TST-PKGPAR-04).
-- [ ] A nested `ailang.toml` is absent from the outer tarball and the outer compile (TST-PKGPAR-05).
-- [ ] Re-exported constructors match and construct identically to the originals, on both engines (TST-PKGPAR-06, -09).
+- [x] (Sprint 1: `pkg_events_affected_test.go`, `pkg_publish_classify_test.go`) An added function is classed B and dispatched deterministically; a removed one is classed C and the removed signature appears in `affected_exports` (TST-PKGPAR-01, -02, -03).
+- [x] (Sprint 1: `quality_release_kind_test.go`) PUB025 fires on `kind = "fix"` plus a measured C, and does not fire on `feature` plus a measured B (TST-PKGPAR-04).
+- [x] (Sprint 1: `internal/pkg/nested_test.go`) A nested `ailang.toml` is absent from the outer tarball and the outer compile (TST-PKGPAR-05).
+- [x] (Sprint 2: `internal/runner/reexport_engines_test.go`) Re-exported constructors match and construct identically to the originals, on both engines (TST-PKGPAR-06, -09).
 - [x] (V38; `TestPkgCheckpointDependentGreenWhileLiveRed`, `TestPkgCheckpointMissingAndRed`) A dependent with checkpoint resolution stays green while its dependency's live source does not type-check (TST-PKGPAR-07, -08).
 - [x] (Sprint 3: `checkpoint_store_test.go`, `pkg_checkpoint_test.go`, V38; TST-16 in Sprint 2) Checkpoints are atomic, verified on read, validated on the bytes they publish, and ordered by HEAD (TST-PKGPAR-15, -17, -18). They are keyed by their full inputs and pin their closure (TST-PKGPAR-20, -21, -22). A facade's ceiling covers what it re-exports (TST-PKGPAR-16).
 - [ ] `pkg move` produces a facade with which dependents compile unchanged and warn (TST-PKGPAR-10, -11, -12).
 - [x] Concurrent lock reads never see a truncated file (TST-PKGPAR-14). The 10-minute run in sibling packages records 0 hard failures, and V12 is closed (2026-12-05: 106,710 commands, 0 failures, after the vanished-entry walk fix).
-- [ ] Inside a package, `ailang pkg docs <vendor/name>/<module>` prints the locked version's exports with types, effects and contracts, resolved by the compiler's own resolver; outside one it names the registry-cache version it read (TST-PKGPAR-29, -30, -31).
+- [x] (C7: `cmd/ailang/pkg_docs_module_test.go`) Inside a package, `ailang pkg docs <vendor/name>/<module>` prints the locked version's exports with types, effects and contracts, resolved by the compiler's own resolver; outside one it names the registry-cache version it read (TST-PKGPAR-29, -30, -31).
 - [x] (Sprint 3 M7; passes `make check-doc-samples` and `make check-doc-review`) `docs/docs/guides/parallel-agents-one-checkout.md` exists, and its examples run under the doc-example guard.
 
 ## Testing Strategy

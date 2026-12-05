@@ -107,13 +107,71 @@ pinned to the **registry version with the checkpoint's bytes**: the lowest versi
 hash equals the checkpoint in your lock. If none matches, publish refuses with `PUB026`: publish
 the dependency first.
 
-## When a worktree is still the right tool
+## Should you split the work across package agents?
 
-- **One change spans several packages' files at once.** Leases are per package; a cross-package
-  refactor is one agent's job, done in its own worktree.
-- **Long-lived history.** A branch you will keep for days, review as a unit, or abandon belongs in
-  a worktree, not in a shared checkout.
-- **Anything outside packages.** Checkpoints and leases cover package directories only.
+**Not by default.** What has been measured is that the mechanism is safe: agents in one checkout do
+not break each other's builds (0 hard failures in 10,287 commands while a neighbour stayed red; see
+below). What has **not** been measured is the payoff: nobody has yet shown that N package agents
+finish a real task faster, cheaper or better than one agent. Treat the rules below as the current
+best judgement, not as results.
+
+### Split the work when all four hold
+
+1. **The task cuts along package lines.** You can write each agent's brief naming one package
+   directory, and its change stays inside it.
+2. **The interfaces between those packages are settled, or change only by adding things.** Each
+   agent uses its neighbours through their checkpoints and `ailang pkg docs`, not their source. An
+   added function shows up as class B in `lock --refresh-checkpoints --dry-run`; a removed or changed
+   one shows up as C and needs a decision.
+3. **Each package's share is substantial.** Think tens of minutes of work, not a one-line edit. Below
+   that, claiming, checkpointing and refreshing cost more than they save.
+4. **The packages can progress at the same time.** A dependent can work against its dependency's last
+   checkpoint while the dependency moves on. If every agent is waiting on one package, you have one
+   agent's worth of work.
+
+### Keep it to one agent (or a worktree) when
+
+- **The change cuts across packages**: renaming an API five packages use, a refactor that touches the
+  same files in several places. Leases are per package; this is one agent's job.
+- **The interface is still being designed.** Two agents negotiating an API through checkpoints is
+  slower than one agent writing both sides, then splitting.
+- **The important files are outside every package**: generated goldens, root docs, CI config, a
+  shared changelog. Leases and checkpoints do not cover them, so give them one owner.
+- **The project is small**: two or three small packages fit in one agent's context.
+- **You want history you can review or abandon as a unit.** That is a branch, in a worktree.
+
+### Shape of a swarm that works
+
+- **One lead.** It splits the task by package, owns every file outside a package, decides on any
+  class-C interface change, and at the end refreshes every lock and runs the whole build and tests.
+- **One agent per package.** Each one runs: `pkg claim` → edit → `check` / `test` → `pkg checkpoint`
+  → `pkg commit`. It reads neighbours with `pkg docs <vendor/name> --signatures`, not their source.
+- **Checkpoint when green and worth sharing**, not on every edit. **Refresh at the start of a unit of
+  work** (`lock --refresh-checkpoints --dry-run`, then take it), not continuously: nothing moves under
+  an agent until it asks.
+
+The case for AI agents in particular is **context**. A package agent carries its own package plus its
+neighbours' interfaces, not the whole codebase. That is also the claim most worth measuring.
+
+### What this sprint helps with
+
+| Situation | Without it | With it |
+|-----------|------------|---------|
+| Several agents in one repo, each on its own package | A worktree per agent and a merge at the end | One checkout; each agent commits only its package |
+| One agent spends an hour mid-refactor with a red package | Every dependent's `check` goes red too, and other agents start "fixing" it | Dependents build from the last green checkpoint |
+| A dependency changes often | Dependents get every change the moment it is saved | Dependents choose when to take changes, and see the class and signature diff first |
+| Publishing a package whose dependencies were built locally | The published version could name a dependency version with different bytes | Pinned to the registry version with the exact bytes tested, or `PUB026` |
+| Single-agent work | — | Little; a checkpoint is a verified save point, nothing more |
+
+### Not built yet: plan around these
+
+- **Nothing launches or assigns package agents.** You (or a lead agent) start them and hand each one
+  its package. The coordinator still gives every task its own worktree.
+- **Leases are advisory.** Without the PreToolUse hook an agent can still write outside its package.
+- **Checkpoints send no notifications.** Agents poll with `lock --refresh-checkpoints --dry-run`.
+- **Moving code between packages is manual.** A re-export keeps the old import path working, but
+  nothing writes the facade and the migration for you yet; `pkg move` is next on the roadmap.
+- **The concurrency runs above were on macOS only.** Windows has the unit tests, not a load run.
 
 ## What this was measured on
 

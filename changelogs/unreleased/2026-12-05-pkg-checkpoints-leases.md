@@ -60,3 +60,7 @@
   **lowest registry version with the locked checkpoint's content hash**; none is **PUB026**
   ("publish <dep> first") and nothing is published. A registry lookup failure is reported as such.
   Plain path dependencies are pinned to their local manifest version, as before.
+- The guide now says when splitting work across package agents is worth it, and when it is not:
+  what is measured (agents do not break each other), what is not (that a swarm finishes sooner), the
+  four conditions for splitting, the shape of a lead-plus-package-agents swarm, and what is not built
+  yet (no orchestrator, advisory leases, no checkpoint notifications, manual moves).
