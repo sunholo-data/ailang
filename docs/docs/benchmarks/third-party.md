@@ -8,6 +8,7 @@ hide_table_of_contents: false
 ---
 
 import ThirdPartyBenchmarks from '@site/src/components/ThirdPartyBenchmarks';
+import TesseraCharts from '@site/src/components/ThirdPartyBenchmarks/TesseraCharts';
 
 # AILANG on third-party benchmarks
 
@@ -81,6 +82,8 @@ to a baseline we did not choose.
 In Scidonia's published pilot (18 runs, 6 per arm), all three arms write Python (`impl.py`): `raw` Python averaged **5.67/8** (0/6 at 8/8, $1.21/run), `TLA+` averaged **5.83/8** (0/6 at 8/8, $2.19/run), and `Lean` averaged **6.17/8** (2/6 at 8/8, $1.78/run). We added an **AILANG arm** via a frozen Python↔AILANG JSON-lines bridge (`tools/thirdparty-bench/tessera/`, calibrated 8/8 on a pure-AILANG reference) so the typed/verified AILANG module **is** the executable, graded by Tessera's exact unmodified blind gate.
 
 ### Pilot results (v1.0.0-rc.4, 3 graded trials per cell = 18/18 runs)
+
+<TesseraCharts />
 
 | Model | Arm | N | Mean / 8 | Tapes | 8/8 | Med Duration | Med Turns | Avg Cost (list-equiv) | Failed Tapes |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---|

@@ -21,6 +21,8 @@ require.extensions['.jsx'] = (module, filename) => {
 require.extensions['.css'] = module => { module.exports = { __esModule: true,
   default: new Proxy({}, { get: (_, name) => `style_${String(name)}` }) }; };
 const { ThirdPartyView, modelRows } = require('./index.jsx');
+const TesseraCharts = require('./TesseraCharts.jsx').default;
+const { TESSERA_PILOT } = require('./TesseraCharts.jsx');
 
 const cell = (source, model, lang, runs, passes, firstTry, extra = {}) => ({ source, model, name: model.toUpperCase(),
   family: 'Fam', lang, runs, passes, firstTry, trials: 3, costUsd: 0, byTier: {}, harnessErrors: 0, ...extra });
@@ -72,4 +74,22 @@ test('a noted cell is shown with its note and left out of the headline range, wh
   assert.match(html, /\* Prose before code\./);
   assert.doesNotMatch(html, /AILANG -25 points/, 'the noted model is not in the range');
   assert.doesNotMatch(html, /Gap to Python on the first try: <strong>PyLang/, 'no clean model left: no headline');
+});
+
+test('TesseraCharts renders headline tiles, mean bar chart, and exact 18/18 tape pass matrix', () => {
+  const html = renderToStaticMarkup(React.createElement(TesseraCharts));
+  assert.match(html, /8\/8/);
+  assert.match(html, /\+1\.34 \/ 8/);
+  assert.match(html, /0 \/ 48/);
+  assert.match(html, /Scidonia raw 5\.67/);
+  assert.match(html, /Lean 6\.17/);
+  assert.match(html, /1\/3\*/);
+  assert.match(html, /0\/3\*/);
+  // Sanity-check every arm's per-tape sum matches its reported mean (within rounding).
+  for (const m of TESSERA_PILOT.models) {
+    for (const arm of m.arms) {
+      const total = Object.values(arm.tapes).reduce((a, b) => a + b, 0);
+      assert.equal(Number((total / 3).toFixed(2)), arm.mean, `${m.id} ${arm.id} tape sum`);
+    }
+  }
 });
