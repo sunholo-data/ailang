@@ -101,10 +101,10 @@
         "TST-PKGPAR-21: manifest-only change -> new digest; --dry-run reports deps changed, class U",
         "TST-PKGPAR-22 (second half): live path dependency -> MOD021 naming it"
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-12-05T14:15:42Z",
+      "completed": "2026-12-05T14:15:42Z",
+      "notes": "pkg_checkpoint.go, commands_pkg_checkpoint.go, internal/pkg/checkpoint_pin.go. Snapshot -> pin -> validate snapshot in-process (check.CheckPackageFiles; package tests via a child when *_test.ail exist) -> measure (InterfaceHashV2) -> publish. Deviation: path deps pin to the checkpoint the package's OWN LOCK names (what its agent tested against), not to the dep's HEAD at snapshot time; `lock --refresh-checkpoints` is the explicit advance. Found+fixed a pre-existing bug: check.DiscoverPackageSources skipped a hidden ROOT dir, so check --package on a package under ~/.ailang/... or the .tmp-* staging dir checked nothing and passed; plus a no-sources guard. Tests TST-17/08/20/21/22 in cmd/ailang/pkg_checkpoint_test.go; real-binary smoke: app check+run green (prints 20) with base and core red live; dry-run class B via the real iface subprocess."
     },
     {
       "id": "M4_CHECKPOINT_RESOLUTION",
@@ -122,10 +122,10 @@
         "TST-PKGPAR-15: dependent check loop during 200 checkpoints -> 0 failures, no partial reads",
         "refresh --dry-run reports B for an added function and writes nothing"
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-12-05T14:15:42Z",
+      "completed": "2026-12-05T14:15:42Z",
+      "notes": "Loader serves checkpoint entries from CheckpointDir after VerifyCheckpoint (cached per loader); ValidateContentHashesFrom verifies the checkpoint instead of live. Resolver (resolver_checkpoint.go): keeps the locked checkpoint, HEAD on first lock or --refresh-checkpoints; transitive entries from the checkpoint's own lock cross-checked against CHECKPOINT.json (MOD020 on disagreement); flat conflicts are explicit errors, incl. one dep both checkpointed and live. lock --refresh-checkpoints [--dry-run] (pkg_checkpoint_refresh.go). Mutations caught: loader live fallback, lock always-HEAD, dropped transitive closure. TST-15 in-process (40 publishes vs lock+check loop); the 200x multi-process run is M7."
     },
     {
       "id": "M5_PUBLISH_CHECKPOINT_DEPS",
@@ -154,10 +154,10 @@
         "TST-PKGPAR-13: refuses under another agent's lease; commits only <pkgdir>, other staged paths stay staged; nested child edits excluded from a root commit (V36)",
         "concurrent claims leave exactly one winner; TTL expiry takeover printed; non-holder release refused"
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-12-05T14:15:42Z",
+      "completed": "2026-12-05T14:15:42Z",
+      "notes": "Subagent, 7861ce786. lease.go/ownership.go/pkg_lease.go + hook template. Takeover race solved with a per-package O_EXCL lock file (not the tombstone rename, which has an ABA hole). Pathspecs :(top,literal) + :(top,exclude,literal) per nested root. TST-13 (a)(b)(c) against a real git repo; mutations caught (concurrency probabilistic 2/3). Lead follow-up: authority boundary test now scans every commands_pkg*.go verb table (the split had hidden them)."
     },
     {
       "id": "M7_ONE_CHECKOUT_ACCEPTANCE",

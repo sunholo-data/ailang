@@ -31,3 +31,20 @@
   merge or push. A Claude Code PreToolUse hook template that blocks writes outside the claimed
   package ships as `docs/internal/hooks/pkg-lease-guard.sh` (with a pi note); leases are advisory
   and not enforced inside AILANG.
+- **`ailang pkg checkpoint [dir] [--dry-run] [--agent ID]`** snapshots the package, pins its whole
+  dependency closure (every path dependency must itself resolve to a checkpoint: **MOD021**
+  otherwise), type-checks and tests **the snapshot** — never the live tree — and publishes it. Red
+  code publishes nothing; an edit made while it runs cannot reach the published bytes. `--dry-run`
+  prints the change class and signature diff against HEAD (`deps changed` when only the closure
+  moved, classed at least U). `ailang pkg checkpoints [dir|vendor/name] [--json]` lists the history.
+- A dependent with `resolve = "checkpoint"` locks to one verified checkpoint and builds from it:
+  its transitive entries come from the checkpoint's own pinned lock, and nothing is read from the
+  sibling's live directory, so an agent mid-edit there cannot break it. Plain `ailang lock` keeps
+  the locked checkpoint; **`ailang lock --refresh-checkpoints [--dry-run]`** moves to HEAD, the dry
+  run printing each dependency's class and signature diff without writing.
+
+### Fixed — `ailang check --package` on a package inside a hidden directory checked nothing
+
+- Source discovery skipped any directory whose name starts with `.`, **including the package root
+  it was asked to check**, so a package under `~/.ailang/cache/…` (or any `.dir/`) reported
+  success with zero files checked. Hidden directories are now skipped only below the root.

@@ -197,6 +197,18 @@ func (lf *LockFile) ValidateContentHashesFrom(rootDir string) error {
 		return err
 	}
 	for _, p := range lf.Packages {
+		if p.IsCheckpoint() {
+			// Live drift is expected here: the dependency builds from its
+			// checkpoint, which must verify and carry the locked content hash.
+			meta, err := VerifyCheckpoint(p.CheckpointDir, p.CheckpointDigest)
+			if err != nil {
+				return fmt.Errorf("dependency %s: %w", p.Name, err)
+			}
+			if meta.ContentHash != p.ContentHash {
+				return contentHashDrift(p.Name, p.ContentHash, meta.ContentHash)
+			}
+			continue
+		}
 		if p.Source != "path" || p.Path == "" {
 			continue
 		}

@@ -30,7 +30,7 @@
 | 3 | M5, M6 | Publishing pins the matching registry version or refuses with PUB026. Leases and `pkg commit` work. |
 | 4 | M7 | Three agents in one checkout, no worktrees, stay green. Guide written, gates green. |
 
-## M1_RESOLVE_AND_LOCK_V2 — Declare checkpoint resolution and record it
+## M1_RESOLVE_AND_LOCK_V2 — Declare checkpoint resolution and record it ✅
 
 **Dependencies:** none. **Estimate:** 110 implementation + 90 test lines.
 
@@ -38,7 +38,7 @@
 - Extend `LockedPackage` with `CheckpointDigest` and `CheckpointDir`, the absolute store path. Write `schema: ailang.lock/v2` exactly when some entry carries a checkpoint digest, otherwise v1. This binary reads both. Older binaries already refuse v2 (V35) without overwriting it. Bump nothing else in the schema.
 - **Acceptance:** Unit tests cover a valid `resolve`, an unknown value refused, `resolve` on a registry dependency refused, workspace default plus a per-dependency override, a v1/v2 round trip, and v1 still written when no checkpoint is present. Existing lock tests pass unchanged.
 
-## M2_CHECKPOINT_STORE — Content-addressed store with an ordered HEAD
+## M2_CHECKPOINT_STORE — Content-addressed store with an ordered HEAD ✅
 
 **Dependencies:** none (parallel with M1). **Estimate:** 170 implementation + 140 test lines.
 
@@ -48,7 +48,7 @@
 - **Read:** recompute the stored directory's digest before use. A mismatch, a missing `CHECKPOINT.json` or a missing pinned dependency is **MOD020**. A missing directory is **MOD019**, naming `ailang pkg checkpoint`. Register both codes through the existing error-code workflow.
 - **Acceptance:** TST-PKGPAR-25: two concurrent publishers with different content both land, the `prev_digest` chain holds both in one total order, and no `seq` repeats. TST-PKGPAR-18: HEAD selection ignores mtimes and `CHECKPOINT.json` times. Identical inputs publish nothing and leave HEAD unmoved. A file altered after publish gives MOD020.
 
-## M3_PKG_CHECKPOINT — Snapshot, validate the snapshot, measure, publish
+## M3_PKG_CHECKPOINT — Snapshot, validate the snapshot, measure, publish ✅
 
 **Dependencies:** M1, M2. **Estimate:** 180 implementation + 120 test lines.
 
@@ -57,7 +57,7 @@
 - `--dry-run` runs steps 1–4 and prints the class and signature diff against HEAD (the C4 classifier). It never publishes and never moves HEAD.
 - **Acceptance:** TST-PKGPAR-17: a type error written to the live tree after the snapshot (test hook between steps 1 and 2) still publishes a checkpoint whose bytes equal the snapshot; written before the snapshot, nothing is published. TST-PKGPAR-08 (second half): red code publishes nothing. TST-PKGPAR-20: the snapshot validates with `core` resolved only through its digest, never `../core`. TST-PKGPAR-21: a manifest-only change publishes a new digest, and `--dry-run` reports `deps changed`, classed U. TST-PKGPAR-22 (second half): a live path dependency gives MOD021.
 
-## M4_CHECKPOINT_RESOLUTION — Dependents build against the checkpoint
+## M4_CHECKPOINT_RESOLUTION — Dependents build against the checkpoint ✅
 
 **Dependencies:** M1–M3. **Estimate:** 150 implementation + 130 test lines.
 
@@ -74,7 +74,7 @@
 - If no registry version matches, refuse with **PUB026** ("checkpointed dependency <pkg> has no registry version with content sha256:…; publish <pkg> first"). Nothing is published, and there is no fallback to latest or to the local manifest version. Distinguish "no match" from a registry lookup failure. Put the code in `internal/pkg/publish_rewrite_checkpoint.go`.
 - **Acceptance:** TST-PKGPAR-24 (a)–(d), on a scratch registry fixture: exact match pinned; checkpoint ahead of the registry gives PUB026 with nothing published; two matching versions pin the lowest; a newer registry version with different content is not chosen. Plain path-dependency publishing is unchanged.
 
-## M6_LEASES_AND_COMMIT — Declared ownership and a safe commit
+## M6_LEASES_AND_COMMIT — Declared ownership and a safe commit ✅
 
 **Dependencies:** M2 (checkout ID). **Estimate:** 150 implementation + 110 test lines.
 

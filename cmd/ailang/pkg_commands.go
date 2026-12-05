@@ -461,6 +461,8 @@ func pkgLockCommand(args []string) error {
 	flagSet := flag.NewFlagSet("lock", flag.ExitOnError)
 	helpFlag := flagSet.Bool("help", false, "Show help")
 	checkFlag := flagSet.Bool("check", false, "Verify ailang.lock is current without writing it (exit 1 on drift)")
+	refreshFlag := flagSet.Bool("refresh-checkpoints", false, "Advance every resolve = \"checkpoint\" dependency to its HEAD")
+	dryRunFlag := flagSet.Bool("dry-run", false, "With --refresh-checkpoints: report each dependency's change class and signature diff; write nothing")
 
 	if err := flagSet.Parse(args); err != nil {
 		return err
@@ -476,7 +478,12 @@ func pkgLockCommand(args []string) error {
 		fmt.Println("so the lock is valid in every checkout of the repo.")
 		fmt.Println()
 		fmt.Println("  --check  verify the committed lock is current; write nothing")
+		fmt.Println("  --refresh-checkpoints [--dry-run]  advance checkpoint dependencies to HEAD")
+		fmt.Println("           (plain `ailang lock` keeps the checkpoint the lock already names)")
 		return nil
+	}
+	if *dryRunFlag && !*refreshFlag {
+		return fmt.Errorf("--dry-run applies to --refresh-checkpoints")
 	}
 
 	cwd, err := os.Getwd()
@@ -514,9 +521,12 @@ func pkgLockCommand(args []string) error {
 		return nil
 	}
 
-	resolved, err := pkg.ResolveDependenciesFrom(manifest, cwd, prevLF)
+	resolved, err := pkg.ResolveDependenciesOpts(manifest, cwd, prevLF, *refreshFlag)
 	if err != nil {
 		return fmt.Errorf("dependency resolution failed: %w", err)
+	}
+	if *dryRunFlag {
+		return reportCheckpointRefresh(os.Stdout, prevLF, resolved)
 	}
 
 	lf := pkg.NewLockFile(pkg.LockedFromResolved(resolved), fmt.Sprintf("ailang lock %s", Version))
@@ -539,6 +549,9 @@ func pkgLockCommand(args []string) error {
 		source := r.Source
 		if r.Path != "" {
 			source = "path: " + r.Path
+		}
+		if r.CheckpointDigest != "" {
+			source += ", checkpoint " + shortDigest(r.CheckpointDigest)
 		}
 		fmt.Printf("  %s %s@%s (%s)\n", cyan("→"), r.Name, r.Version, source)
 	}

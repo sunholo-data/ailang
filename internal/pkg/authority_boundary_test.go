@@ -67,32 +67,30 @@ func authoritySurfaceFiles(t *testing.T) []string {
 
 	cmdDir := filepath.Join("..", "..", "cmd", "ailang")
 	fset := token.NewFileSet()
-	table, err := parser.ParseFile(fset, filepath.Join(cmdDir, "commands_pkg.go"), nil, 0)
+	// The verb table is pkgSubcommands() in commands_pkg.go plus the
+	// pkg*Subcommands() it appends from commands_pkg_*.go (Sprint 3 split the
+	// checkpoint and lease verbs out); every one of them is scanned.
+	tables, err := filepath.Glob(filepath.Join(cmdDir, "commands_pkg*.go"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	wanted := map[string]bool{"openPkgMsgStore": true, "newCascadePublisher": true}
 	runs := 0
-	ast.Inspect(table, func(n ast.Node) bool {
-		fd, ok := n.(*ast.FuncDecl)
-		if !ok || fd.Name.Name != "pkgSubcommands" {
-			return true
+	for _, tf := range tables {
+		if strings.HasSuffix(tf, "_test.go") {
+			continue
 		}
-		ast.Inspect(fd, func(n ast.Node) bool {
-			if kv, ok := n.(*ast.KeyValueExpr); ok {
-				if k, ok := kv.Key.(*ast.Ident); ok && k.Name == "Run" {
-					if v, ok := kv.Value.(*ast.Ident); ok {
-						wanted[v.Name] = true
-						runs++
-					}
-				}
-			}
-			return true
-		})
-		return false
-	})
+		table, err := parser.ParseFile(fset, tf, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		inspectVerbTable(table, wanted, &runs)
+	}
 	if runs < 15 {
 		t.Fatalf("found only %d Run entries in pkgSubcommands() — parser drift", runs)
+	}
+	if !wanted["pkgCheckpointCommand"] || !wanted["pkgClaimCommand"] {
+		t.Fatal("the split-out checkpoint and lease verb tables were not scanned")
 	}
 
 	cmdFiles, err := filepath.Glob(filepath.Join(cmdDir, "*.go"))
@@ -238,4 +236,27 @@ func openPkgMsgStore() { messaging.OpenStore("") }
 	if len(got) != 7 {
 		t.Fatalf("detector found %d violations, want 7:\n%s", len(got), strings.Join(got, "\n"))
 	}
+}
+
+// inspectVerbTable records the Run function of every Command literal inside a
+// pkg*Subcommands() function of file.
+func inspectVerbTable(file *ast.File, wanted map[string]bool, runs *int) {
+	ast.Inspect(file, func(n ast.Node) bool {
+		fd, ok := n.(*ast.FuncDecl)
+		if !ok || !strings.HasPrefix(fd.Name.Name, "pkg") || !strings.HasSuffix(fd.Name.Name, "Subcommands") {
+			return true
+		}
+		ast.Inspect(fd, func(n ast.Node) bool {
+			if kv, ok := n.(*ast.KeyValueExpr); ok {
+				if k, ok := kv.Key.(*ast.Ident); ok && k.Name == "Run" {
+					if v, ok := kv.Value.(*ast.Ident); ok {
+						wanted[v.Name] = true
+						*runs++
+					}
+				}
+			}
+			return true
+		})
+		return false
+	})
 }
