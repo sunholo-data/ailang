@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 77 | 2026-12-05 | Independent review attests four triage notes and routes red dev fixtures [ADMIN] |
 | 76 | 2026-12-05 | Cross-vendor review parks Tessera scope and confirms macOS recurrence [ADMIN] |
 | 75 | 2026-12-04 | Cross-vendor review refreshes operator holds and confirms inherited CI failures [ADMIN] |
 | 74 | 2026-12-04 | Cross-vendor review, let-chain CI routing and diagnostics issue closure [ADMIN] |
