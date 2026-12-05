@@ -1,6 +1,6 @@
 {
   "sprint_id": "M-PKG-PARALLEL-AGENTS-S3",
-  "status": "not_started",
+  "status": "in_progress",
   "created": "2026-12-05T13:31:47Z",
   "design_doc": "design_docs/planned/v0_63_0/m-pkg-parallel-agents.md",
   "sprint_plan": "design_docs/planned/v0_63_0/sprint-plan-m-pkg-parallel-agents-s3.md",
@@ -65,30 +65,30 @@
         "[workspace-resolution] default plus per-dependency override resolved correctly",
         "lock written as v2 exactly when a checkpoint entry exists, v1 otherwise; this binary reads both; existing lock tests unchanged"
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-12-05T13:51:06Z",
+      "completed": "2026-12-05T13:51:06Z",
+      "notes": "5f54d24b9. Dependency.Resolve + [workspace-resolution].default (manifest_resolve.go); registry/git/unknown refused. LockedPackage.CheckpointDigest/Dir; v2 exactly when present (Save derives the schema from entries); v2 validation. ResolvedPackage mirrors the fields (struct conversion). Mutations: schema choice and path-only rule both caught. M4 populates lock entries."
     },
     {
       "id": "M2_CHECKPOINT_STORE",
-      "description": "Content-addressed checkpoint store: checkout ID, digest over files+canonical manifest+pinned closure, atomic rename publish, O_EXCL HEAD lock with seq/prev_digest, read-side verification MOD017/MOD018",
+      "description": "Content-addressed checkpoint store: checkout ID, digest over files+canonical manifest+pinned closure, atomic rename publish, O_EXCL HEAD lock with seq/prev_digest, read-side verification MOD019/MOD020",
       "estimated_loc": 310,
       "dependencies": [],
       "acceptance_criteria": [
         "TST-PKGPAR-25: two concurrent publishers both land, prev_digest chain totally ordered, no duplicate seq",
         "TST-PKGPAR-18: HEAD selection ignores mtimes and CHECKPOINT.json times",
-        "identical inputs publish nothing and do not move HEAD; altered stored file -> MOD018; missing dir -> MOD017 naming ailang pkg checkpoint",
+        "identical inputs publish nothing and do not move HEAD; altered stored file -> MOD020; missing dir -> MOD019 naming ailang pkg checkpoint",
         "AILANG_CHECKPOINT_ROOT registered in internal/config"
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-12-05T13:51:06Z",
+      "completed": "2026-12-05T13:51:06Z",
+      "notes": "Store + HEAD (checkpoint_store.go, checkpoint_head.go). Codes renumbered MOD019/020/021 (MOD017/018 taken by #2548). Deviations: (1) digest hashes ailang.toml bytes as staged, not a canonical form (stricter; identical inputs still give identical digests); (2) content already stored but not at HEAD (a revert) RE-PROMOTES that checkpoint, else reverting live source could never move HEAD back; (3) history = HEAD.log, JSON lines appended under the lock. git via gitCommand (authority boundary); store writes under ~/.ailang require AuthHomeWrite. TST-25 fails 3/3 with the lock removed; -race x3 clean."
     },
     {
       "id": "M3_PKG_CHECKPOINT",
-      "description": "ailang pkg checkpoint [--dry-run] (snapshot -> pin closure -> validate snapshot -> measure -> publish) and ailang pkg checkpoints <pkg>; MOD019 for live path deps",
+      "description": "ailang pkg checkpoint [--dry-run] (snapshot -> pin closure -> validate snapshot -> measure -> publish) and ailang pkg checkpoints <pkg>; MOD021 for live path deps",
       "estimated_loc": 300,
       "dependencies": [
         "M1_RESOLVE_AND_LOCK_V2",
@@ -99,7 +99,7 @@
         "TST-PKGPAR-08 (second half): red code publishes nothing",
         "TST-PKGPAR-20: snapshot validates with deps resolved only through pinned digests",
         "TST-PKGPAR-21: manifest-only change -> new digest; --dry-run reports deps changed, class U",
-        "TST-PKGPAR-22 (second half): live path dependency -> MOD019 naming it"
+        "TST-PKGPAR-22 (second half): live path dependency -> MOD021 naming it"
       ],
       "passes": null,
       "started": null,
@@ -117,7 +117,7 @@
       ],
       "acceptance_criteria": [
         "TST-PKGPAR-07: checkpoint-resolved dependent stays green on check and run while dependency live source has a type error",
-        "TST-PKGPAR-08 (first half): no checkpoint -> MOD017",
+        "TST-PKGPAR-08 (first half): no checkpoint -> MOD019",
         "TST-PKGPAR-22: app -> core -> base stays green when base goes red live",
         "TST-PKGPAR-15: dependent check loop during 200 checkpoints -> 0 failures, no partial reads",
         "refresh --dry-run reports B for an added function and writes nothing"
