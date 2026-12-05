@@ -93,7 +93,7 @@ In Scidonia's published pilot (18 runs, 6 per arm), all three arms write Python 
 
 - **Pure AILANG hits 8/8 total correctness** (`agy-gemini-4-hydrogen`, 0 violations, 3× bit-identical replay) with zero spec-to-Python translation gap.
 - **Largest lift on the weaker model:** on `claude-haiku-5-5`, AILANG lifted the mean from `5.33/8` → `6.00/8` (`ailang`) → `6.67/8` (`ailang+Z3`, +1.34/8 over Python, eliminating `C3`, `T3`, `T4`, and `T5`).
-- **Zero P1–P8 property violations on Hydrogen's `C1` misses:** across all 6 AILANG runs on Hydrogen, `C2, C3, T1, T2, T3, T4, T5` passed **42/42 (100%)**; the `C1` failures had zero property violations (`violations: ()`) and missed only `C1`'s crash-timing trigger due to an eager `pump()` applying `c1` before the intended crash.
+- **Zero P1–P8 property violations on Hydrogen across all 6 AILANG runs (48/48 tape executions):** `C2, C3, T1, T2, T3, T4, T5` passed **42/42 (100%)**, and all 5 `C1` misses returned `violations: ()` — they missed only `C1`'s crash-timing trigger (`partial apply then recovery`) because Hydrogen implemented an eager `pump()` that applied `c1` ahead of the tape's intended crash (the same `pump()` trap noted in Tessera's own `reference/impl.py`). In `ailang+Z3`, Hydrogen also authored 11–12 `ensures` and 1–2 `requires` contracts per run.
 - **Caveats:** small pilot (`n=3` per cell; 3 initial runs hit harness/timeout drops and were re-run after fixing `agy` symlink/idle-timeout bugs). Full per-run report and reproduction: [`tools/thirdparty-bench/tessera/RESULTS_v1_0_0.md`](https://github.com/sunholo-data/ailang/blob/dev/tools/thirdparty-bench/tessera/RESULTS_v1_0_0.md).
 
 ## References
