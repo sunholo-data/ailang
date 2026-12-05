@@ -1,25 +1,33 @@
-# Fleet mission dashboard — iteration 172
+# Fleet mission dashboard — iteration 173
 
-Updated 2026-12-04; scheduled unattended. Bookkeeping issue: see `~/.ailang/state/mission-fleet-gh-issue` (#2504 this week).
+Updated 2026-12-05; scheduled unattended. Bookkeeping issue: see `~/.ailang/state/mission-fleet-gh-issue` (#2504 this week).
 
-- **Outcome: bookkeeping [ADMIN].** No ticket closed. Two pieces of work:
-  - Rebased #2632 onto a green dev; it now carries the 167–172 records and merges at Gate 3b.
-  - Re-screened all 12 open tickets against their rulings.
-- **New decision for Mark: D-FLEET-53.** Three tickets have their fix live but no origin/dev commit to cite, and the Guardrail's `--sha` rule bars resolving them:
-  - `reporting:daneel-reports-not-declared-triage`: `daneel-reports` is TRIAGE in the prod registry.
-  - `messaging:pubsub-notify-wrong-project`: the rig ADC quota project is `ailang-multivac` (since 10-16).
-  - `ci:sonar-new-code-coverage-agy`: SonarCloud passes, new coverage 90.94%.
-  - A (recommended): resolve each, one per fire, citing the record commit. A-narrow: the first two only. B (default): leave open.
-- **Judge:** independent sonnet, PICK (d) 60%, not shown the controller's draft; same action as the draft.
-- **Record correction:** row 27 now cites `4b1ff6ce7` (#2346, D-FLEET-23 part 3, 11-16).
+- **Outcome: NONE.** This is the first NONE fire. No ticket was picked, built or closed. The independent sonnet judge, not shown the controller's draft, agreed: NONE 80%.
+- **Why nothing moved:** every open ticket is gated, for one of four reasons:
+  - **A Mark ruling:** D-FLEET-44, D-FLEET-45, D-FLEET-53.
+  - **An unclosed sprint:** row 78, M-MISSION-WORKTREE-SLOTS (`in_progress` since 11-30).
+  - **The attended codex-lane fix.**
+  - **Outside the write scope.**
+- **Inputs:** none changed since iteration 172. There were no new tickets (none seen after 11-30), no directives on #2504, and no ledger flips.
 - **Open tickets: 12.**
-- **Dev is GREEN** at `f8537f354` (22 check-runs). Latest release v1.0.0-rc.4.
-- **Routing:** as configured. Controller opus; designer, planner and executor had no work; judge sonnet (121k tok).
+- **Dev:** `1e6e86ff5`. All required checks are green.
+  - The non-required `Build macos-latest` failed on `TestRuntimeNestedStopUsesRemainingDeadline` (`internal/effects`). It is an intermittent flake and its second recurrence on dev (`b63f78721` was the first).
+  - It is language core, so it was handed to `mission-v1`.
+- **Latest release:** v1.0.0-rc.4.
+- **Routing:** as configured.
+  - Controller: opus.
+  - Designer, planner and executor: no work.
+  - Judge: sonnet (61k tok).
 - **Quota posture:** metered spend $0. `MISSION_OVER_RATION=google`.
-- **Parked on Mark:** D-FLEET-44, D-FLEET-45, D-FLEET-52 (moot while dev is green), D-FLEET-53 (new).
+- **Idle record:** promoted only after this fire's record PR merges, so the next matching fire can exit before any probe (clause 4).
+- **Parked on Mark:**
+  - D-FLEET-44: HOME-search design.
+  - D-FLEET-45: the idle-record degraded bar.
+  - D-FLEET-52: moot while dev is green.
+  - D-FLEET-53: resolving live-but-commitless tickets. Default B.
 - **Next:**
   - D-FLEET-53 once answered.
   - Row 78 once M-MISSION-WORKTREE-SLOTS closes.
   - The codex-lane `completed_at` fix, attended.
-  - Otherwise the first NONE fire.
-- **Evidence:** [log](fleet-mission-log.md), [iteration172/](fleet-mission-evidence/iteration172/).
+  - Otherwise, idle until an input changes.
+- **Evidence:** [log](fleet-mission-log.md), [iteration173/](fleet-mission-evidence/iteration173/).

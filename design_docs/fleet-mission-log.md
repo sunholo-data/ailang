@@ -1443,3 +1443,77 @@ Append-only, one entry per iteration, newest at the bottom. Charter: [fleet-miss
 - Judge independence: sonnet ≠ opus controller. The brief carried the question and the inputs, not the controller's draft.
 - Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran. No role was unspawnable and no fallback was used. Designer, planner and executor had no work, because a rebase and a decision row are bookkeeping.
 - Cost: metered $0.
+
+## 173 — 2026-12-05 — First NONE fire: no input changed since 172, and every open ticket is gated on a ruling, an unclosed sprint, attended work or scope (independent sonnet judge NONE 80%); the non-required macOS flake in `internal/effects` was handed to V1 [ADMIN]
+
+**Pick**: NONE. Iteration 172's **Next** was re-measured item by item:
+1. D-FLEET-53 is unanswered.
+2. Row 78's sprint is still `in_progress`.
+3. The codex-lane fix has no taker.
+4. "Otherwise the first NONE fire" is this fire.
+
+**Preflight / observe** ([gates](fleet-mission-evidence/iteration173/gates.md)):
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN. Routing as configured; `MISSION_ROUTING_NOTE` empty; `MISSION_OVER_RATION=google`.
+- Skill files match origin/dev per file, at both the resolved symlink target and the pin's CWD copy. The pin is origin/dev `1e6e86ff5` (drift 0).
+- 0 allowlisted directives on #2504 (28 comments, all the loop's). Self-notices: 0 crash notices, plus the same two transcript-scan notices on #2445 as 156–172.
+- No open `fleet/` PR. #2632 merged as `1e6e86ff5`, carrying 167–172.
+- Dev `1e6e86ff5`: `CI` success, and the required contexts (`test`, `lint`, `build`, `docs-gate`, `checks`) are green.
+  - One non-required red: `Build and Release` / `Build macos-latest`. The failing test is `TestRuntimeNestedStopUsesRemainingDeadline` (`internal/effects/process_runtime_lifetime_test.go:288`). It is in a 5.6 MB log with 26,161 `--- PASS:` lines as the control.
+  - The same test failed on dev `b63f78721` and was green on the runs between. The sibling macOS leg on `1e6e86ff5` passed. #2632 is docs-only, and the test file has been unchanged since 10-11.
+- Tickets: 12. None has a `last_seen` after 11-30 ([tickets](fleet-mission-evidence/iteration173/tickets.json)).
+- Ledger: no commit after 172's record. OPEN rows: D-FLEET-44, 45, 52, 53.
+
+**Did**:
+- Screened for a pick. The controller came out NONE:
+  - D-FLEET-53 is unanswered (default B).
+  - D-FLEET-44 and D-FLEET-45 are design-gated: their A options are design revisions, not in-scope code steps that lack a diff.
+  - D-FLEET-52 is overtaken.
+  - Row 78's sprint is unclosed.
+  - The codex trio waits on the attended `completed_at` fix.
+  - The other tickets are unchanged from 172's per-ticket screen.
+- Ran the independent judge without the controller's draft. It answered NONE 80% ([judge](fleet-mission-evidence/iteration173/judge.md)). Its strongest objection was that a bookkeeping pick (refreshing an OPEN row) is defensible. It rejected that itself, because the refresh would be a re-ask of an OPEN row.
+- Handed the macOS flake to `mission-v1` (`inbox_1796443319899_905bbd75`). Gate 1's scope rule makes V1 the owner of a language-core red, and fleet's write scope excludes `internal/effects`.
+- Promoted the idle fingerprint at Gate 5, after this record's PR merged (see Landing).
+
+**Ruled out**:
+- Attributing the macOS red to #2632: it is docs-only, the sibling macOS leg passed, and the same test failed at `b63f78721`.
+- A bookkeeping pick (refreshing measurements on D-FLEET-44, 45 or 53): it re-asks OPEN rows, which is self-sourcing. Both controller and judge reached this.
+- Re-screening every ticket from scratch: nothing changed since 172's full first-party screen. The changed inputs (directives, ticket dates, ledger, sprint JSON, dev checks) were each measured twice, once by the controller and once by the judge.
+- Writing to the `mission-fleet` inbox, or reading it: unread = open.
+
+**Retro lane**:
+- Friction 1: the judge returned after 4 tool calls and carried most per-ticket predicates from 172 as "unverified". It said so itself. For a no-change fire, that depth is proportionate: the controller measured the same changed inputs separately. One instance, and the brief already asks for verification, so no skill edit.
+- Friction 2: the Gate-1 scope rule tells a non-owning mission to hand a red to its owner. Iteration 172 noted this same flake on #2504 but did not hand it off. One instance, corrected this fire, so no skill edit.
+- No skill edit this fire.
+
+**Progress**:
+- Clause 1 UNMEASURED.
+- Clause 2: no ticket closed.
+- Clause 3 MET (12 open).
+- Clause 4: first NONE fire. The idle record makes the next matching fire exit before any probe.
+- Clause 5 preserved (no code landed).
+- Goal unmoved.
+
+**Validation**: darwin/arm64. Before the record commit, ran:
+- `mission_decisions.sh --check`.
+- `go test ./internal/mission/ -run Canonical`.
+- The STATUS rotation assertions: charter 451 → 451 = +4 −4. 170 is present in the archive, the 169 control is present, the queue section is byte-identical, and there are 3 stamps.
+- The secret scan and the routing-models check.
+
+**Landing**: record-only PR `fleet/i173-record`, merged at Gate 3b once its checks pass. The idle fingerprint is promoted only after that merge, so no fleet PR is left open.
+
+**Next**:
+1. D-FLEET-53 once answered: under A or A-narrow, resolve one of its tickets per fire.
+2. Row 78 once M-MISSION-WORKTREE-SLOTS closes.
+3. The codex-lane `completed_at` fix (165), attended.
+4. Otherwise idle: the next fire exits before any probe until a ticket, directive, ledger row or required check changes.
+
+**Routing evidence**: base=`1e6e86ff5949c332d371b51e2ff0bd64cb7c0dd6`@2026-12-05T04:01:06Z (Gate 4; the Gate 1 base was `1e6e86ff5949c332d371b51e2ff0bd64cb7c0dd6`@2026-12-05T03:57:58Z).
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer: not spawned (`recipe claude:claude-opus-5-5`). Nothing to design.
+- Planner: not spawned (`recipe codex:gpt-6.2-sol`). Nothing to plan.
+- Executor: not spawned (`recipe codex:gpt-6.2-sol`). Nothing to build.
+- Evaluator: `agent-tool sonnet`. Run as Agent tool `model=sonnet` with `MISSION-ROLE: evaluator`, foreground, read-only: 1 spawn, 61,221 tok, 4 tool calls.
+- Judge independence: sonnet ≠ opus controller. The brief carried the question and the inputs, not the controller's draft.
+- Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran. No role was unspawnable and no fallback was used. Designer, planner and executor had no work, because this was a NONE fire.
+- Cost: metered $0.
