@@ -81,3 +81,5 @@
 ## STATUS 2026-12-02 — ITERATION 71: cross-vendor review parks both handoffs and records two dissents [ADMIN]
 
 ## STATUS 2026-12-03 — ITERATION 72: dev CI green, two superseded cards held, IFC egress scope parked [ADMIN]
+
+## STATUS 2026-12-03 — ITERATION 73: Staticcheck regression routed and independent queue review [ADMIN]

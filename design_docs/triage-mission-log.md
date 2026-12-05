@@ -868,3 +868,25 @@ No VERIFIED, no ⚖ action, no comments/labels/closes on items, no approve/rejec
 **Retro** — The cloud probe process exit masked the provider quota response. Typed provider evidence selected the declared OpenRouter fallback. Harness share 1/20. The triage loop made no skill or routing-policy edit.
 
 **Next** — Await operator rulings, use the existing CI handoffs, and acknowledge independently validated fleet receipts when the record reaches dev.
+
+## 76 — 2026-12-05 — Cross-vendor review parks Tessera scope and confirms macOS recurrence [ADMIN]
+
+**Picked** — 14 of 147 eligible joined groups from 14 approval cards, 17 open PRs and 139 open issues. Selection flags overlap: 3 changed, 3 held actionable, 6 aged and 6 unmatched on the repository snapshot. There were zero stale selected issues. All 137 non-bookkeeping open issues had a verdict within seven days.
+
+**Reality check** — Reviewed [origin/dev 1e6e86ff5949c332d371b51e2ff0bd64cb7c0dd6](https://github.com/sunholo-data/ailang/commit/1e6e86ff5949c332d371b51e2ff0bd64cb7c0dd6). [CI](https://github.com/sunholo-data/ailang/actions/runs/47429395173) passed. [Build and Release](https://github.com/sunholo-data/ailang/actions/runs/47429395304/job/145378373375) failed Run tests on macOS at TestRuntimeNestedStopUsesRemainingDeadline, process_runtime_lifetime_test.go:288. Its preceding run 47414404441 passed. Release failure 47297350682 and the earlier #2555 receipt match the assertion. Both skill copies matched all origin/dev resources. Gate 0 found zero new operator directives, zero crashes and two historical transcript notices (2 and 1 hits on triage-1795757180-44351 and triage-1795802728-24317).
+
+**Shipped** — Posted [recurrence evidence on #2555](https://github.com/sunholo-data/ailang/pull/2555#issuecomment-7430643601) and [scope hold and needs-decision label on #2637](https://github.com/sunholo-data/ailang/pull/2637#issuecomment-7430652145). Existing same-head unsigned attestations for #2570–#2572 remain current. Landed-card dry run found zero candidates and skipped already-approved task-d86f403b. Card approvals, rejections, merges, and handoff dispatches totaled zero. The [bookkeeping thread](https://github.com/sunholo-data/ailang/issues/2505) and the existing [record PR #2499](https://github.com/sunholo-data/ailang/pull/2499) carry this iteration.
+
+**Judge** — 13 queue concurrences and one dissent. On #2577, the verifier associated failing lint with a NEEDS-FIX disposition. The judge observed that the cited SA1012 path is outside the PR diff. Report-only NEEDS-DECISION replaces the proposed verdict. Six supplemental concurrences cover the macOS recurrence, all four fleet receipts and the Tessera option.
+
+**Routing evidence** — Gate 1 base=1e6e86ff5949c332d371b51e2ff0bd64cb7c0dd6@2026-12-05T02:47:45Z. Gate 4 base=1e6e86ff5949c332d371b51e2ff0bd64cb7c0dd6@2026-12-05T02:55:25Z. Controller Codex (tokens unreported). Native Agent executor transports A and B have no vendor/model pin. The declared scoped read-only codex:gpt-6-luna lane completed A with 84,722 tokens and B with 72,901 tokens, including probes. B recovered from missing gtimeout (rc127) using a bounded Python timer. Native Agent evaluator transport has the same pinning limit. Sonnet resolved to the declared Ollama MiniMax M3 lane with anthropic-unavailable. The scoped cloud probe had process rc0 with provider HTTP 429 and zero content. The declared OpenRouter MiniMax M3 fallback delivered all judgments, including a corrected CI packet. Evaluator 33,213 tokens and USD 0.02313072 of USD 1. The actual verifier and judge vendors were independent.
+
+**Decisions** — D-TRIAGE-88 opens the half-day Tessera methodology-note authorization. D-TRIAGE-84 through D-TRIAGE-87 remain OPEN. #2555 is lint-gated. #2564 is the uncarded coordinator PR with unresolved task identity. The five cards unmatched in the main repository have exact open PRs in sibling repositories.
+
+**Progress** — Goal unmoved by product work. Fourteen-day shadow agreement 18/18 comparable independently judged terminal outcomes, zero disagreements and zero new comparable terminal outcomes.
+
+**Ruled out** — The five sibling-repo matches refute a missing PR in the fleet for those cards. The macOS failure provides another occurrence of the existing assertion and does not establish a causal change at this head. The Tessera assessment and green planning checks do not fulfill the separate approval gate.
+
+**Retro** — Use direct job logs for failure markers. An abbreviated workflow log omitted the first-party test assertion. The evaluator repeated its CI judgment after correcting the historical run identifier. Harness share 1/20. Four fleet fixes are present on dev. Their receipts remain unread pending the triage record on dev.
+
+**Next** — Await the five operator rulings, recheck lint on the macOS card, track the uncarded task association and acknowledge the fleet receipts after record publication to dev.
