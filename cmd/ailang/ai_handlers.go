@@ -47,6 +47,15 @@ func setupAIHandler(effCtx *effects.EffContext, cfg aiSetup, routingPolicy *ai.A
 		}
 	}
 
+	if cfg.resolvedHost() != "" {
+		h, err := cfg.hostHandler()
+		if err != nil {
+			return err
+		}
+		effCtx.AI = effects.NewAIContext(h)
+		return nil
+	}
+
 	if cfg.StubFixtures != "" && !aiStub {
 		return fmt.Errorf("--ai-stub-fixtures requires --ai-stub")
 	}

@@ -1,7 +1,10 @@
 package main
 
 import (
+	"bufio"
+	"encoding/json"
 	"errors"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -126,5 +129,95 @@ func TestSetupAIHandler_StubFixtures(t *testing.T) {
 	}
 	if err := setupAIHandler(effects.NewEffContext(nil), aiSetup{Stub: true, StubFixtures: bad}, nil, nil); err == nil {
 		t.Fatal("an invalid fixture file must fail setup")
+	}
+}
+
+func TestSetupAIHandler_AIHost(t *testing.T) {
+	// Clear every provider key & ADC env so we prove --ai-host requires zero
+	// credentials or ADC inside the interpreter.
+	for _, v := range []string{
+		"GOOGLE_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY",
+		"OPENROUTER_API_KEY", "AILANG_AI_KEY_FILE", "AILANG_AI_NO_ADC", "AILANG_AI_HOST",
+	} {
+		t.Setenv(v, "")
+	}
+
+	dir, err := os.MkdirTemp("", "ailang-cmd-aihost-*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	sock := filepath.Join(dir, "host.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatalf("listen unix: %v", err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func(c net.Conn) {
+				defer c.Close()
+				line, err := bufio.NewReader(c).ReadBytes('\n')
+				if err != nil {
+					return
+				}
+				var req effects.HostAIRequest
+				if err := json.Unmarshal(line, &req); err != nil {
+					return
+				}
+				resp, _ := json.Marshal(effects.HostAIResponse{
+					OK:     true,
+					Output: "host:" + req.Model + ":" + req.Prompt,
+				})
+				_, _ = c.Write(append(resp, '\n'))
+			}(conn)
+		}
+	}()
+
+	// 1. Flag --ai-host + optional --ai model hint works with zero API keys.
+	effCtx := effects.NewEffContext(nil)
+	if err := prepareRunAIHandler(effCtx, aiSetup{Host: "unix://" + sock, Model: "gemini-2-5-flash"}, nil, nil); err != nil {
+		t.Fatalf("prepareRunAIHandler(--ai-host): %v", err)
+	}
+	got, err := effCtx.AI.Call("hello")
+	if err != nil || got != "host:gemini-2-5-flash:hello" {
+		t.Fatalf("Call via --ai-host = %q, err=%v", got, err)
+	}
+
+	// 2. AILANG_AI_HOST env var fallback works when --ai-host flag is omitted.
+	t.Setenv("AILANG_AI_HOST", sock)
+	envCtx := effects.NewEffContext(nil)
+	if err := prepareRunAIHandler(envCtx, aiSetup{}, nil, nil); err != nil {
+		t.Fatalf("prepareRunAIHandler(AILANG_AI_HOST): %v", err)
+	}
+	got, err = envCtx.AI.Call("via-env")
+	if err != nil || got != "host::via-env" {
+		t.Fatalf("Call via AILANG_AI_HOST = %q, err=%v", got, err)
+	}
+	t.Setenv("AILANG_AI_HOST", "")
+
+	// 3. Conflicting flags must fail closed.
+	conflicts := []struct {
+		name string
+		cfg  aiSetup
+		want string
+	}{
+		{name: "stub", cfg: aiSetup{Host: sock, Stub: true}, want: "--ai-stub"},
+		{name: "stub-fixtures", cfg: aiSetup{Host: sock, StubFixtures: "fx.json"}, want: "--ai-stub-fixtures"},
+		{name: "key-file", cfg: aiSetup{Host: sock, KeyFile: "k.txt"}, want: "--ai-key-file"},
+		{name: "no-adc", cfg: aiSetup{Host: sock, NoADC: true}, want: "--ai-no-adc"},
+		{name: "bad-scheme", cfg: aiSetup{Host: "http://127.0.0.1:9999"}, want: "unsupported scheme"},
+	}
+	for _, tc := range conflicts {
+		t.Run(tc.name, func(t *testing.T) {
+			err := prepareRunAIHandler(effects.NewEffContext(nil), tc.cfg, nil, nil)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("conflict %s: want error containing %q, got %v", tc.name, tc.want, err)
+			}
+		})
 	}
 }
