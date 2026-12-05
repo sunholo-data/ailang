@@ -505,7 +505,7 @@ func checkDirectoryWithContext(ctx context.Context, dir string, strictSyntax boo
 	var files, debris []string
 
 	// Walk directory to find all .ail files
-	walkErr := filepath.Walk(dir, func(path string, info os.FileInfo, err error) error {
+	walkErr := filepath.Walk(dir, pkg.SkipVanished(dir, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
 		}
@@ -518,7 +518,7 @@ func checkDirectoryWithContext(ctx context.Context, dir string, strictSyntax boo
 			files = append(files, path)
 		}
 		return nil
-	})
+	}))
 	warnNamedTestDebris(debris)
 
 	if walkErr != nil {
