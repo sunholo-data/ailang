@@ -138,10 +138,10 @@
         "TST-PKGPAR-24 (a)-(d): exact match pinned; checkpoint ahead -> PUB026, nothing published; two matches -> lowest; newer different-content version not chosen",
         "plain path-dependency publishing unchanged; lookup failure distinguished from no match"
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-12-05T14:19:00Z",
+      "completed": "2026-12-05T14:19:00Z",
+      "notes": "publish_rewrite_checkpoint.go: PinCheckpointDependencyVersion (lowest semver match on registry metadata content_hash; PUB026 typed error; lookup failure distinct), RewritePathDeps accepts resolve on either side of path and pins checkpoint deps from the source lock's content hash. TST-PKGPAR-24 (a)-(d) on a fake registry; mutations caught: highest-match, swallowed lookup failure, local-version fallback."
     },
     {
       "id": "M6_LEASES_AND_COMMIT",

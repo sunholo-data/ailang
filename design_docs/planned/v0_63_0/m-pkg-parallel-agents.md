@@ -307,7 +307,7 @@ The content hash is kept as a recorded field, because it is what the lock's drif
 - [x] C2 (Sprint 3 M2–M4, 2026-12-05): `pkg checkpoint` (snapshot → validate snapshot → measure → rename → HEAD), `resolve = "checkpoint"` with read-side hash verification, MOD019/MOD020, `lock --refresh-checkpoints [--dry-run]`, `pkg checkpoints`.
 - [ ] Phase 0 harness, extended with a checkpoint loop: dependents `check` in a loop while the dependency checkpoints 200 times (TST-PKGPAR-15).
 - [x] C3 (Sprint 3 M6, 7861ce786): claim/release/claims; nearest-`ailang.toml` ownership; hook template; `pkg commit` with nested-root excludes (if D4 is accepted).
-- [ ] C2: HEAD lock (TST-PKGPAR-25); publish rule for checkpoint deps (PUB026, TST-PKGPAR-24); lock schema v2 for checkpoint entries (V35: older binaries refuse it).
+- [x] C2 (Sprint 3 M1/M2/M5): HEAD lock (TST-PKGPAR-25); publish rule for checkpoint deps (PUB026, TST-PKGPAR-24); lock schema v2 for checkpoint entries (V35: older binaries refuse it).
 
 **C7: Interface reading** (done 2026-12-05; independent of every other phase)
 - [x] `ailang pkg docs <vendor/name>/<module>`, `--signatures`, and `ailang docs pkg/…`, resolved through the caller's lock with the compiler's resolver and read from the caller's own build of the module (`pipeline.BuildImportedInterfacesJSON`, a probe package outside the checkout); registry cache by semver outside a package; package-authoring guide line (TST-PKGPAR-29, -30, -31).

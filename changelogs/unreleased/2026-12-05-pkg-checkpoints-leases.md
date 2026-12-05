@@ -48,3 +48,11 @@
 - Source discovery skipped any directory whose name starts with `.`, **including the package root
   it was asked to check**, so a package under `~/.ailang/cache/…` (or any `.dir/`) reported
   success with zero files checked. Hidden directories are now skipped only below the root.
+
+### Changed — publishing a package with checkpointed dependencies
+
+- `ailang publish` now accepts the `resolve` key on path dependencies (it failed with
+  "unsupported manifest spelling" before). A `resolve = "checkpoint"` dependency is pinned to the
+  **lowest registry version with the locked checkpoint's content hash**; none is **PUB026**
+  ("publish <dep> first") and nothing is published. A registry lookup failure is reported as such.
+  Plain path dependencies are pinned to their local manifest version, as before.

@@ -66,7 +66,7 @@
 - `ailang lock --refresh-checkpoints` advances each checkpoint-resolved dependency to its HEAD. `--dry-run` prints, per dependency, the class and signature diff from the locked digest to HEAD, without writing. Checkpoints send no messages (V22).
 - **Acceptance:** TST-PKGPAR-07: `app` with `resolve = "checkpoint"` stays green on `check` and `run` after `core`'s live source gains a type error. TST-PKGPAR-08 (first half): no checkpoint gives MOD019 naming `ailang pkg checkpoint`. TST-PKGPAR-22: `app` → `core` → `base` stays green when `base` goes red live. TST-PKGPAR-15: a dependent runs `check` in a loop while the dependency checkpoints 200× with alternating valid edits, giving 0 failures and no partial reads. A refresh dry run reports B for an added function.
 
-## M5_PUBLISH_CHECKPOINT_DEPS — Pin the registry version that matches
+## M5_PUBLISH_CHECKPOINT_DEPS — Pin the registry version that matches ✅
 
 **Dependencies:** M4. **Estimate:** 90 implementation + 80 test lines.
 
