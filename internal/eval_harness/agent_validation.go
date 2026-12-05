@@ -90,6 +90,9 @@ func validateOnce(result *executor.Result, spec *BenchmarkSpec, workspace, langu
 	// against the agent's PRESERVED workspace (with the modules it implemented), instead of
 	// re-stubbing a fresh workspace and running solution.ail in isolation — which discards the
 	// agent's implementation and only passes if it ignored the task and inlined everything.
+	if len(spec.GradeCmd) > 0 {
+		return gradeWithCmd(spec, workspace, language)
+	}
 	if language == "ailang" && spec.GradeEntrypoint != "" {
 		return gradeInWorkspace(spec, workspace)
 	}
@@ -300,6 +303,57 @@ func gradeInWorkspace(spec *BenchmarkSpec, workspace string) ValidationResult {
 		!strings.Contains(combined, "entrypoint 'main' not found")
 	// Multi-file workspace grading: no single submitted source (quine N/A here).
 	stdoutOk := runtimeOk && GradeStdout(spec, stdout, "")
+	return ValidationResult{
+		CompileOk: compileOk,
+		RuntimeOk: runtimeOk,
+		StdoutOk:  stdoutOk,
+		Stdout:    stdout,
+		Stderr:    stderr,
+	}
+}
+
+// gradeWithCmd grades an agent-mode workspace using an external grader command
+// (spec.GradeCmd) after re-seeding every input_file except spec.SolutionFiles.
+// Supports ${WORKSPACE} and ${LANG} placeholders in command arguments.
+func gradeWithCmd(spec *BenchmarkSpec, workspace, language string) ValidationResult {
+	keep := make(map[string]bool, len(spec.SolutionFiles))
+	for _, f := range spec.SolutionFiles {
+		keep[f] = true
+	}
+	for name, content := range spec.InputFiles {
+		if keep[name] {
+			continue
+		}
+		fpath := filepath.Join(workspace, name)
+		if err := os.MkdirAll(filepath.Dir(fpath), 0755); err != nil {
+			return ValidationResult{Stderr: fmt.Sprintf("[harness_setup] grade_cmd: mkdir %s: %v", name, err)}
+		}
+		if err := os.WriteFile(fpath, []byte(content), 0644); err != nil {
+			return ValidationResult{Stderr: fmt.Sprintf("[harness_setup] grade_cmd: seed %s: %v", name, err)}
+		}
+	}
+
+	expanded := make([]string, len(spec.GradeCmd))
+	for i, arg := range spec.GradeCmd {
+		arg = strings.ReplaceAll(arg, "${WORKSPACE}", workspace)
+		arg = strings.ReplaceAll(arg, "${LANG}", language)
+		expanded[i] = arg
+	}
+	cmd := exec.Command(expanded[0], expanded[1:]...)
+	cmd.Dir = workspace
+	if ailangBin, err := resolveAILANGBin(); err == nil {
+		cmd.Env = append(os.Environ(), "AILANG_BIN="+ailangBin)
+	}
+	res := runGuarded(cmd, spec.ExecTimeoutOr(60*time.Second), "grade_cmd timed out")
+	stdout, stderr := res.Stdout, res.Stderr
+
+	runtimeOk := res.ExitCode == 0
+	combined := stdout + "\n" + stderr
+	compileOk := !IsCompileFailure(combined)
+	stdoutOk := runtimeOk
+	if spec.ExpectedOut != "" {
+		stdoutOk = runtimeOk && GradeStdout(spec, stdout, "")
+	}
 	return ValidationResult{
 		CompileOk: compileOk,
 		RuntimeOk: runtimeOk,

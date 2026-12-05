@@ -60,7 +60,12 @@ type BenchmarkSpec struct {
 	// scheduling and, if forced through anyway, short-circuited at dispatch.
 	// See RequiresAgentWorkspace below.
 	GradeEntrypoint string   `yaml:"grade_entrypoint,omitempty"`
-	SolutionFiles   []string `yaml:"solution_files,omitempty"`
+	// GradeCmd runs an external grader command (agent mode only) against the preserved
+	// workspace after re-seeding every input_file except solution_files. Supports
+	// ${WORKSPACE} and ${LANG} expansion in arguments. Exit code 0 = pass (plus
+	// expected_stdout check when set). Enables third-party blind gates (e.g. Tessera).
+	GradeCmd      []string `yaml:"grade_cmd,omitempty"`
+	SolutionFiles []string `yaml:"solution_files,omitempty"`
 
 	// M-EVAL-NETWORK-MOCK-FIXTURE: when true, the harness runs the solution with
 	// --net-allow-http and --net-allow-localhost so generated code can reach the
@@ -114,7 +119,7 @@ type BenchmarkSpec struct {
 // standard mode — see the GradeEntrypoint doc comment above.
 // (M-EVAL-STANDARD-MODE-INPUT-FILES-GAP.)
 func (s *BenchmarkSpec) RequiresAgentWorkspace() bool {
-	return s.GradeEntrypoint != ""
+	return s.GradeEntrypoint != "" || len(s.GradeCmd) > 0
 }
 
 // ValidTiers lists the allowed values for BenchmarkSpec.Tier.

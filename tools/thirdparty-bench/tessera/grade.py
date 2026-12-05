@@ -29,29 +29,16 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def grade(tessera_repo: Path, workspace: Path, json_out: Path | None = None) -> int:
-    proto = workspace / "tessera" / "protocol.ail"
-    if not proto.is_file():
-        raise SystemExit(f"error: submission file not found: {proto}")
-
-    proto_sha = _sha256(proto)
-
-    with tempfile.TemporaryDirectory(prefix="tessera_grade_") as tmp:
-        grade_dir = Path(tmp)
-        ail_dir = grade_dir / "tessera"
-        ail_dir.mkdir(parents=True)
-        # Re-seed all frozen files so submissions cannot tamper with the bridge or types.
-        shutil.copy2(HERE / "bridge_impl.py", grade_dir / "impl.py")
-        shutil.copy2(HERE / "tessera" / "types.ail", ail_dir / "types.ail")
-        shutil.copy2(HERE / "tessera" / "bridge.ail", ail_dir / "bridge.ail")
-        shutil.copy2(proto, ail_dir / "protocol.ail")
-
-        os.environ["TESSERA_AILANG_BRIDGE"] = str(ail_dir / "bridge.ail")
-
+def grade(tessera_repo: Path, workspace: Path, lang: str = "ailang", json_out: Path | None = None) -> int:
+    if lang == "python":
+        target = workspace / "impl.py"
+        if not target.is_file():
+            raise SystemExit(f"error: python submission file not found: {target}")
+        sub_sha = _sha256(target)
         sys.path.insert(0, str(tessera_repo))
         from gate import check  # type: ignore
 
-        spec = importlib.util.spec_from_file_location("tessera_ailang_impl", grade_dir / "impl.py")
+        spec = importlib.util.spec_from_file_location("tessera_py_impl", target)
         assert spec and spec.loader
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
@@ -59,6 +46,35 @@ def grade(tessera_repo: Path, workspace: Path, json_out: Path | None = None) -> 
         t0 = time.time()
         report = check.run_targeted(mod.instance_factory)
         elapsed = time.time() - t0
+    else:
+        proto = workspace / "tessera" / "protocol.ail"
+        if not proto.is_file():
+            raise SystemExit(f"error: submission file not found: {proto}")
+        sub_sha = _sha256(proto)
+
+        with tempfile.TemporaryDirectory(prefix="tessera_grade_") as tmp:
+            grade_dir = Path(tmp)
+            ail_dir = grade_dir / "tessera"
+            ail_dir.mkdir(parents=True)
+            # Re-seed all frozen files so submissions cannot tamper with the bridge or types.
+            shutil.copy2(HERE / "bridge_impl.py", grade_dir / "impl.py")
+            shutil.copy2(HERE / "tessera" / "types.ail", ail_dir / "types.ail")
+            shutil.copy2(HERE / "tessera" / "bridge.ail", ail_dir / "bridge.ail")
+            shutil.copy2(proto, ail_dir / "protocol.ail")
+
+            os.environ["TESSERA_AILANG_BRIDGE"] = str(ail_dir / "bridge.ail")
+
+            sys.path.insert(0, str(tessera_repo))
+            from gate import check  # type: ignore
+
+            spec = importlib.util.spec_from_file_location("tessera_ailang_impl", grade_dir / "impl.py")
+            assert spec and spec.loader
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+
+            t0 = time.time()
+            report = check.run_targeted(mod.instance_factory)
+            elapsed = time.time() - t0
 
     tapes_out = []
     passed = 0
@@ -94,15 +110,15 @@ def grade(tessera_repo: Path, workspace: Path, json_out: Path | None = None) -> 
     total = len(report.tapes)
     summary = {
         "benchmark": "tessera",
-        "arm": "ailang",
-        "protocol_sha256": proto_sha,
+        "arm": lang,
+        "submission_sha256": sub_sha,
         "tapes_passed": passed,
         "tapes_total": total,
         "total_correctness": passed == total,
         "elapsed_secs": round(elapsed, 3),
         "tapes": tapes_out,
     }
-    print(f"\nTessera AILANG blind gate: {passed}/{total} ({elapsed:.2f}s) sha256={proto_sha[:12]}")
+    print(f"\nTessera ({lang}) blind gate: {passed}/{total} ({elapsed:.2f}s) sha256={sub_sha[:12]}")
     if json_out:
         json_out.parent.mkdir(parents=True, exist_ok=True)
         json_out.write_text(json.dumps(summary, indent=2) + "\n")
@@ -114,9 +130,10 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("tessera_repo", type=Path)
     ap.add_argument("workspace", type=Path)
+    ap.add_argument("--lang", choices=["ailang", "python"], default="ailang")
     ap.add_argument("--json-out", type=Path, default=None)
     args = ap.parse_args()
-    raise SystemExit(grade(args.tessera_repo.resolve(), args.workspace.resolve(), args.json_out))
+    raise SystemExit(grade(args.tessera_repo.resolve(), args.workspace.resolve(), args.lang, args.json_out))
 
 
 if __name__ == "__main__":

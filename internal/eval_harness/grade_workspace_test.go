@@ -60,3 +60,39 @@ func TestGradeInWorkspace(t *testing.T) {
 		})
 	}
 }
+
+func TestGradeWithCmd(t *testing.T) {
+	spec := &BenchmarkSpec{
+		ID:            "ext_gate",
+		SolutionFiles: []string{"solution.txt"},
+		InputFiles: map[string]string{
+			"frozen.txt":   "canonical",
+			"solution.txt": "stub",
+		},
+		GradeCmd: []string{
+			"sh", "-c",
+			`test "$(cat "$1/frozen.txt")" = "canonical" && test "$(cat "$1/solution.txt")" = "ok:$2"`,
+			"_", "${WORKSPACE}", "${LANG}",
+		},
+	}
+	if !spec.RequiresAgentWorkspace() {
+		t.Fatal("GradeCmd set: RequiresAgentWorkspace() = false, want true")
+	}
+
+	// Pass case: agent tampered with frozen.txt, but gradeWithCmd re-seeds it.
+	wsPass := t.TempDir()
+	_ = os.WriteFile(filepath.Join(wsPass, "frozen.txt"), []byte("tampered"), 0644)
+	_ = os.WriteFile(filepath.Join(wsPass, "solution.txt"), []byte("ok:ailang"), 0644)
+	res := gradeWithCmd(spec, wsPass, "ailang")
+	if !res.StdoutOk || !res.RuntimeOk {
+		t.Fatalf("expected pass, got runtimeOk=%v stdoutOk=%v stderr=%q", res.RuntimeOk, res.StdoutOk, res.Stderr)
+	}
+
+	// Fail case: wrong solution content.
+	wsFail := t.TempDir()
+	_ = os.WriteFile(filepath.Join(wsFail, "solution.txt"), []byte("wrong"), 0644)
+	resFail := gradeWithCmd(spec, wsFail, "ailang")
+	if resFail.StdoutOk || resFail.RuntimeOk {
+		t.Fatalf("expected fail, got runtimeOk=%v stdoutOk=%v", resFail.RuntimeOk, resFail.StdoutOk)
+	}
+}

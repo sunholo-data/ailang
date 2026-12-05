@@ -19,7 +19,7 @@ property gate (`C1–C3`, `T1–T5`, 3× deterministic replay, calibrated agains
 - **Same blind gate:** `gate.check.run_targeted` grades AILANG untouched (~2.5s
   for all 8 hidden tapes × 4 runs including 3× deterministic replay).
 
-## Quickstart (AILANG evaluation)
+## Quickstart (standard `ailang eval-suite --agent` flow)
 
 ```bash
 T=tools/thirdparty-bench/tessera
@@ -28,15 +28,23 @@ W=$(mktemp -d)
 # 1. Fetch Tessera at the pinned upstream commit (never committed here)
 bash $T/fetch.sh $W/repo
 
-# 2. Calibrate the bridge with the AILANG reference (expects 8/8 PASS)
+# 2. Generate tessera.yml (mounts public bundle + frozen bridge, grades via blind gate)
+python3 $T/gen.py $W/repo $W/bench
+
+# 3. Run through ailang eval-suite --agent (AILANG and/or raw Python)
+ailang eval-suite --agent --benchmark-dir $W/bench --benchmarks tessera \
+  --langs ailang,python --models claude-haiku-5-5 --trials 1 --output $W/results
+```
+
+## Standalone calibration / manual grading
+
+```bash
+# Calibrate the bridge with the AILANG reference (expects 8/8 PASS)
 python3 $T/stage.py $W/repo $W/ref_ws --ref
 python3 $T/grade.py $W/repo $W/ref_ws --json-out $W/ref_report.json
 
-# 3. Stage a blind workspace for an agent run (stub only — no gate/reference/mutants)
+# Stage a blind workspace for manual / external agent runs
 python3 $T/stage.py $W/repo $W/arm_ws
-# ... run your coding agent in $W/arm_ws (reading TASK.md + TASK_AILANG.md) ...
-
-# 4. Freeze & grade the agent's tessera/protocol.ail against the hidden gate
 python3 $T/grade.py $W/repo $W/arm_ws --json-out $W/arm_report.json
 ```
 

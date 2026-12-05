@@ -214,6 +214,7 @@ class AilangInstance:
     def __init__(self, runtime: Any) -> None:
         self.runtime = runtime
         self._next_conv = 0
+        self._closed = False
         bridge_path = Path(_bridge_entry()).resolve()
         cwd = str(bridge_path.parent.parent)
         rel_bridge = str(bridge_path.relative_to(cwd))
@@ -229,7 +230,38 @@ class AilangInstance:
         _LIVE_PROCS.append(self._proc)
         init_resp = self._rpc({"op": "init", "epoch": runtime.epoch()})
         if init_resp.get("kind") != "ok":
+            self.close()
             raise RuntimeError(f"AILANG init failed: {init_resp}")
+
+    def close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        proc = getattr(self, "_proc", None)
+        if proc is None:
+            return
+        try:
+            if proc.stdin and not proc.stdin.closed:
+                proc.stdin.close()
+        except OSError:
+            pass
+        if proc.poll() is None:
+            try:
+                proc.terminate()
+                proc.wait(timeout=1.0)
+            except Exception:
+                try:
+                    proc.kill()
+                    proc.wait(timeout=1.0)
+                except Exception:
+                    pass
+        try:
+            _LIVE_PROCS.remove(proc)
+        except ValueError:
+            pass
+
+    def __del__(self) -> None:
+        self.close()
 
     def _rpc(self, msg: dict[str, Any]) -> dict[str, Any]:
         assert self._proc.stdin is not None and self._proc.stdout is not None
