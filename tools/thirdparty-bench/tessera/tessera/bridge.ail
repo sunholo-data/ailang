@@ -1,0 +1,193 @@
+module tessera/bridge
+
+import std/io (readLineOpt, println)
+import std/json (Json, decode, encode, jo, ja, kv, js, jint, jb, getString, getInt, getBool, getArray, getObject)
+import std/list (map)
+import std/option (Option, Some, None)
+import std/result (Ok, Err)
+import tessera/types (
+  WriteEntry, KeyVal, TxHandle, PreparedEntry, DecisionEntry, AppliedEntry,
+  VersionEntry, RuntimeView, Call, CallBegin, CallWrite, CallRead,
+  CallAttemptRead, CallPrepare, CallDecide, CallApply, CallAbort, CallCommit,
+  CallAcquire, CallRelease, CallPark, CallWake, CallPump, CallRecover,
+  YieldResult, ResNone, ResBool, ResInt,
+  Request, ReqBegin, ReqRead, ReqReadOk, ReqWrite, ReqVote, ReqPrepare,
+  ReqApply, ReqDecide, ReqAbortCell, ReqAcquire, ReqRelease, ReqPark,
+  ReqWake, ReqRecover, ReqRequestResolution, ReqRetry,
+  ReturnVal, RetNone, RetBool, RetString, RetTx, RetDecision,
+  StepOut, OutYield, OutReturn, OutError
+)
+import tessera/protocol (State, initState, startConv, resumeConv)
+
+pure func strOr(o: Option[string], d: string) -> string =
+  match o { Some(v) => v, None => d }
+
+pure func intOr(o: Option[int], d: int) -> int =
+  match o { Some(v) => v, None => d }
+
+pure func boolOr(o: Option[bool], d: bool) -> bool =
+  match o { Some(v) => v, None => d }
+
+pure func arrOr(o: Option[[Json]]) -> [Json] =
+  match o { Some(xs) => xs, None => [] }
+
+pure func parseKeyVal(j: Json) -> KeyVal =
+  { key: strOr(getString(j, "key"), ""), val: strOr(getString(j, "val"), "") }
+
+pure func parseWriteEntry(j: Json) -> WriteEntry =
+  { cell: strOr(getString(j, "cell"), ""), key: strOr(getString(j, "key"), ""), val: strOr(getString(j, "val"), "") }
+
+pure func parseTx(j: Json) -> TxHandle =
+  {
+    txn: strOr(getString(j, "txn"), ""),
+    readTs: intOr(getInt(j, "readTs"), 0),
+    writes: map(parseWriteEntry, arrOr(getArray(j, "writes")))
+  }
+
+pure func parsePrepared(j: Json) -> PreparedEntry =
+  {
+    cell: strOr(getString(j, "cell"), ""),
+    txn: strOr(getString(j, "txn"), ""),
+    pts: intOr(getInt(j, "pts"), 0),
+    writeset: map(parseKeyVal, arrOr(getArray(j, "writeset")))
+  }
+
+pure func parseDecision(j: Json) -> DecisionEntry =
+  {
+    txn: strOr(getString(j, "txn"), ""),
+    decision: strOr(getString(j, "decision"), ""),
+    cts: intOr(getInt(j, "cts"), 0)
+  }
+
+pure func parseApplied(j: Json) -> AppliedEntry =
+  {
+    txn: strOr(getString(j, "txn"), ""),
+    cell: strOr(getString(j, "cell"), ""),
+    cts: intOr(getInt(j, "cts"), 0)
+  }
+
+pure func parseVersion(j: Json) -> VersionEntry =
+  { cts: intOr(getInt(j, "cts"), 0), val: strOr(getString(j, "val"), "") }
+
+pure func parseRuntime(j: Json) -> RuntimeView =
+  {
+    epoch: intOr(getInt(j, "epoch"), 0),
+    prepared: map(parsePrepared, arrOr(getArray(j, "prepared"))),
+    decisions: map(parseDecision, arrOr(getArray(j, "decisions"))),
+    applied: map(parseApplied, arrOr(getArray(j, "applied"))),
+    versions: map(parseVersion, arrOr(getArray(j, "versions")))
+  }
+
+pure func parseTxField(args: Json) -> TxHandle =
+  match getObject(args, "tx") {
+    Some(txj) => parseTx(txj),
+    None => { txn: "", readTs: 0, writes: [] }
+  }
+
+pure func parseCall(method: string, args: Json) -> Call =
+  match method {
+    "begin" => CallBegin(strOr(getString(args, "txn"), ""), intOr(getInt(args, "readTs"), 0)),
+    "write" => CallWrite(parseTxField(args), strOr(getString(args, "cell"), ""), strOr(getString(args, "key"), ""), strOr(getString(args, "value"), "")),
+    "read" => CallRead(parseTxField(args), strOr(getString(args, "cell"), ""), strOr(getString(args, "key"), "")),
+    "attempt_read" => CallAttemptRead(parseTxField(args), strOr(getString(args, "cell"), ""), strOr(getString(args, "key"), "")),
+    "prepare" => CallPrepare(parseTxField(args)),
+    "decide" => CallDecide(parseTxField(args), getInt(args, "commitTs")),
+    "apply" => CallApply(strOr(getString(args, "txn"), ""), strOr(getString(args, "cell"), "")),
+    "abort" => CallAbort(parseTxField(args)),
+    "commit" => CallCommit(parseTxField(args), getInt(args, "commitTs")),
+    "acquire" => CallAcquire(strOr(getString(args, "txn"), "")),
+    "release" => CallRelease(strOr(getString(args, "txn"), "")),
+    "park" => CallPark(strOr(getString(args, "txn"), ""), strOr(getString(args, "reason"), "")),
+    "wake" => CallWake(strOr(getString(args, "txn"), "")),
+    "pump" => CallPump,
+    _ => CallRecover
+  }
+
+pure func parseYieldResult(j: Json) -> YieldResult =
+  match strOr(getString(j, "tag"), "None") {
+    "Bool" => ResBool(boolOr(getBool(j, "value"), false)),
+    "Int" => ResInt(intOr(getInt(j, "value"), 0)),
+    _ => ResNone
+  }
+
+pure func encodeKV(e: KeyVal) -> Json =
+  jo([kv("key", js(e.key)), kv("val", js(e.val))])
+
+pure func encodeReq(r: Request) -> Json =
+  match r {
+    ReqBegin(txn, ts) => jo([kv("tag", js("Begin")), kv("txn", js(txn)), kv("ts", jint(ts))]),
+    ReqRead(txn, cell, key) => jo([kv("tag", js("Read")), kv("txn", js(txn)), kv("cell", js(cell)), kv("key", js(key))]),
+    ReqReadOk(txn, cell, key, value) => jo([kv("tag", js("ReadOk")), kv("txn", js(txn)), kv("cell", js(cell)), kv("key", js(key)), kv("value", js(value))]),
+    ReqWrite(txn, cell, key) => jo([kv("tag", js("Write")), kv("txn", js(txn)), kv("cell", js(cell)), kv("key", js(key))]),
+    ReqVote(txn, cell, yes) => jo([kv("tag", js("Vote")), kv("txn", js(txn)), kv("cell", js(cell)), kv("yes", jb(yes))]),
+    ReqPrepare(owner, txn, cell, pts, ws) => jo([kv("tag", js("Prepare")), kv("owner", js(owner)), kv("txn", js(txn)), kv("cell", js(cell)), kv("pts", jint(pts)), kv("writeset", ja(map(encodeKV, ws)))]),
+    ReqApply(owner, txn, cell) => jo([kv("tag", js("Apply")), kv("owner", js(owner)), kv("txn", js(txn)), kv("cell", js(cell))]),
+    ReqDecide(owner, txn, dec, cts) => jo([kv("tag", js("Decide")), kv("owner", js(owner)), kv("txn", js(txn)), kv("decision", js(dec)), kv("cts", jint(cts))]),
+    ReqAbortCell(owner, txn, cell) => jo([kv("tag", js("AbortCell")), kv("owner", js(owner)), kv("txn", js(txn)), kv("cell", js(cell))]),
+    ReqAcquire(owner) => jo([kv("tag", js("Acquire")), kv("owner", js(owner))]),
+    ReqRelease(owner) => jo([kv("tag", js("Release")), kv("owner", js(owner))]),
+    ReqPark(txn, reason) => jo([kv("tag", js("Park")), kv("txn", js(txn)), kv("reason", js(reason))]),
+    ReqWake(txn) => jo([kv("tag", js("Wake")), kv("txn", js(txn))]),
+    ReqRecover => jo([kv("tag", js("Recover"))]),
+    ReqRequestResolution(txn) => jo([kv("tag", js("RequestResolution")), kv("txn", js(txn))]),
+    ReqRetry => jo([kv("tag", js("Retry"))])
+  }
+
+pure func encodeRet(ret: ReturnVal) -> Json =
+  match ret {
+    RetNone => jo([kv("tag", js("None"))]),
+    RetBool(b) => jo([kv("tag", js("Bool")), kv("value", jb(b))]),
+    RetString(s) => jo([kv("tag", js("String")), kv("value", js(s))]),
+    RetTx(txn, ts) => jo([kv("tag", js("Tx")), kv("txn", js(txn)), kv("readTs", jint(ts))]),
+    RetDecision(dec, cts) => jo([kv("tag", js("Decision")), kv("decision", js(dec)), kv("cts", jint(cts))])
+  }
+
+pure func encodeOut(out: StepOut) -> string =
+  match out {
+    OutYield(r) => encode(jo([kv("kind", js("yield")), kv("req", encodeReq(r))])),
+    OutReturn(ret) => encode(jo([kv("kind", js("return")), kv("ret", encodeRet(ret))])),
+    OutError(msg) => encode(jo([kv("kind", js("error")), kv("msg", js(msg))]))
+  }
+
+func loop(st: State) -> () ! {IO} =
+  match readLineOpt() {
+    None => (),
+    Some(line) =>
+      match decode(line) {
+        Err(e) => {
+          println(encode(jo([kv("kind", js("error")), kv("msg", js(e))])))
+          loop(st)
+        },
+        Ok(msg) =>
+          match strOr(getString(msg, "op"), "") {
+            "init" => {
+              let st1 = initState(intOr(getInt(msg, "epoch"), 0))
+              println(encode(jo([kv("kind", js("ok"))])))
+              loop(st1)
+            },
+            "start" => {
+              let convId = intOr(getInt(msg, "conv"), 0)
+              let method = strOr(getString(msg, "method"), "")
+              let args = match getObject(msg, "args") { Some(a) => a, None => jo([]) }
+              let rt = match getObject(msg, "runtime") { Some(r) => parseRuntime(r), None => { epoch: 0, prepared: [], decisions: [], applied: [], versions: [] } }
+              let (st1, out) = startConv(st, convId, parseCall(method, args), rt)
+              println(encodeOut(out))
+              loop(st1)
+            },
+            "resume" => {
+              let convId = intOr(getInt(msg, "conv"), 0)
+              let yr = match getObject(msg, "result") { Some(r) => parseYieldResult(r), None => ResNone }
+              let rt = match getObject(msg, "runtime") { Some(r) => parseRuntime(r), None => { epoch: 0, prepared: [], decisions: [], applied: [], versions: [] } }
+              let (st1, out) = resumeConv(st, convId, yr, rt)
+              println(encodeOut(out))
+              loop(st1)
+            },
+            _ => {
+              println(encode(jo([kv("kind", js("error")), kv("msg", js("unknown op"))])))
+              loop(st)
+            }
+          }
+      }
+  }
+
+export func main() -> () ! {IO} = loop(initState(0))
