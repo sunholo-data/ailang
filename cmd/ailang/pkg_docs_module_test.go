@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/sunholo-data/ailang/internal/pkg"
+	"github.com/sunholo-data/ailang/internal/testutil"
 )
 
 // M-PKG-PARALLEL-AGENTS C7: `ailang pkg docs <vendor/name>/<module>`.
@@ -86,7 +87,7 @@ func docsOutput(t *testing.T, cwd, arg string, signatures bool) (string, error) 
 // release with a different signature.
 func TestPkgDocsModuleFromLock(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testutil.SetHomeDir(t, home)
 	writeFiles(t, filepath.Join(home, ".ailang", "cache", "registry", "c7", "dep", "0.2.0"), map[string]string{
 		"ailang.toml": manifestTOML("c7/dep", "0.2.0", "c7/dep/shapes", nil, ""),
 		"shapes.ail":  shapesV2,
@@ -158,7 +159,7 @@ func TestPkgDocsModuleFromLock(t *testing.T) {
 // dependency's directory it cannot resolve its import, and built as the caller's
 // module it trips the caller's ceiling).
 func TestPkgDocsModuleTransitiveFromLock(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testutil.SetHomeDir(t, t.TempDir())
 	ws := t.TempDir()
 	writeFiles(t, filepath.Join(ws, "base"), map[string]string{
 		"ailang.toml": manifestTOML("c7/base", "0.1.0", "c7/base/util", nil, ""),
@@ -192,7 +193,7 @@ func TestPkgDocsModuleTransitiveFromLock(t *testing.T) {
 // exports.
 func TestPkgDocsModuleFromCache(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testutil.SetHomeDir(t, home)
 	for v, sig := range map[string]string{"0.9.0": "(x: int) -> int = x", "0.10.0": "(x: int, y: int) -> int = x + y"} {
 		writeFiles(t, filepath.Join(home, ".ailang", "cache", "registry", "c7", "lib", v), map[string]string{
 			"ailang.toml": manifestTOML("c7/lib", v, "c7/lib/calc", nil, ""),

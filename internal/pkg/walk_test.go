@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -44,7 +45,16 @@ func TestContentHashToleratesConcurrentAtomicWrites(t *testing.T) {
 		if err := os.WriteFile(tmp, []byte(fmt.Sprintf("module spike/core/lib\nexport pure func value() -> int = %d\n", i)), 0o644); err != nil {
 			return err
 		}
-		return os.Rename(tmp, lib)
+		// Windows refuses a rename over a file another handle has open
+		// (the hasher reading lib.ail): an editor retries, and so does this
+		// writer. The hasher, not the writer, is under test.
+		for attempt := 0; ; attempt++ {
+			err := os.Rename(tmp, lib)
+			if err == nil || runtime.GOOS != "windows" || attempt >= 1000 {
+				return err
+			}
+			time.Sleep(time.Millisecond)
+		}
 	}
 	if err := write(0); err != nil {
 		t.Fatal(err)
