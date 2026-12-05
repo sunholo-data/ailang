@@ -43,11 +43,11 @@ the `user` inbox, and **Daneel** via `daneel-reports`. See "Communication".
 
 Newest **3** STATUS stamps live here; older ones move to `triage-mission-status-archive.md`.
 
+## STATUS 2026-12-05 — ITERATION 76: Cross-vendor review parks Tessera scope and confirms macOS recurrence [ADMIN]
+
 ## STATUS 2026-12-04 — ITERATION 75: Cross-vendor review refreshes operator holds and confirms inherited CI failures [ADMIN]
 
 ## STATUS 2026-12-04 — ITERATION 74: Cross-vendor review, let-chain CI routing and diagnostics issue closure [ADMIN]
-
-## STATUS 2026-12-03 — ITERATION 73: Staticcheck regression routed and independent queue review [ADMIN]
 
 ## CURRENT LEVEL: **1 — Tidy, with attestations** (Mark, attended 2026-10-15; D-TRIAGE-7)
 
@@ -227,6 +227,7 @@ From `~/.config/ailang/mission-triage.env` (versioned copy in `tools/launchd/mis
 | D-TRIAGE-85 | OPEN | Superseded authentication triage card task-e0b09516 / PR #2573. A (recommended): retire the card through the attended coordinator and end the stale chain (final). B: retain the design note as reference and leave the card pending (reversible). No answer = HOLD. | MiniMax concurred that the fix in 082da1b9f landed on pinned dev. https://github.com/sunholo-data/ailang/pull/2573#issuecomment-7365660162 |
 | D-TRIAGE-86 | OPEN | Superseded Round 6 plan task-6021d3b2 / PR #2579. A (recommended): retire the stale card without dispatching sprint-planner (final). B: keep it held and commission a separate implemented-status record if needed (reversible). No answer = HOLD. | MiniMax found the archive move at a66b85410 on pinned dev while the proposal was still blocked. https://github.com/sunholo-data/ailang/issues/2505#issuecomment-7365652917 |
 | D-TRIAGE-87 | OPEN | IFC egress policy in issue #2591. A (recommended): limit the first opt-in design to sinks already covered by the existing IFC label scope (reversible). B: design a per-sink opt-in across all output sinks, with a larger validation surface (reversible). No answer = HOLD. | MiniMax concurred that this is a sink-policy extension and advised needs-decision. https://github.com/sunholo-data/ailang/issues/2505#issuecomment-7365652917 |
+| D-TRIAGE-88 | OPEN | Tessera methodology note, PR #2637 / task-2ecdef4f. A (recommended): authorize the half-day Markdown edit to the existing frontier design that specifies calibrating with 2–3 mutants and holding out adversarial cases. Mark can then approve the card attended to start sprint-executor. B: defer the note and keep the current frontier design (reversible). Authorization of the note is reversible. Dispatch is final. No answer = HOLD. | The assessment on dev at 714e70ac2 leaves this freeze open. Plan at 0b7307b12679da07ad85ab1ce93eb5eccc96b79a, Execution gate. OpenAI GPT-6 Luna and independent MiniMax M3 concurred. https://github.com/sunholo-data/ailang/pull/2637#issuecomment-7430652145 |
 <!-- decision-ledger:end -->
 
 ## Queue
@@ -236,7 +237,7 @@ From `~/.config/ailang/mission-triage.env` (versioned copy in `tools/launchd/mis
 2. Sprint A, the coordinator auto-approval policy: its own design doc via design-doc-creator, scored
    against ≥2 weeks of this loop's shadow ledger before it auto-approves anything.
 3. [RECORDED iterations 1–3] Level 1 queue verification; iteration 3 records independent review and the prior record gap. Clauses 1–3.
-4. [NEXT] Refresh changed, held and stale groups. Track PR #2555 for lint and operator execution authorization. Keep D-TRIAGE-84 through D-TRIAGE-87, the unmatched cards and the fleet receipt visible. The Round 6 archival is on dev and its stale planner card remains held.
+4. [NEXT] Refresh changed, held and stale groups. Await D-TRIAGE-84 through D-TRIAGE-88 and track the macOS recurrence on #2555. PR #2499 carries the later triage records and fleet receipt disposition for operator review.
 5. [RECORDED iteration 6] 10 independently judged items, 7 orphan PRs, one current-dev/cross-vendor unsigned attestation; #1878/#1879 P1 and #1880 P2 process-result defects remain open. Iteration 5 has digest/ledger evidence but no committed log; iteration 6 credits that recording gap.
 
 6. [HARNESS] [NONBLOCKING] ticket:reporting:daneel-reports-not-declared-triage — recurrence filed to fleet in iteration 6 (inbox_1792270873468_18cd5712). Existing controlplane fallback delivered both reports; iteration8 recurrence inbox_1792446067114_a8de6085; iteration10 recurrence inbox_1792533879605_18a7bcf5. Iteration11 recurrence inbox_1792578499678_b8495de1; direct send refused rc1, existing controlplane consumer retained. Iteration12 recurrence inbox_1792622923766_6056562b: direct send rc1; existing normal+one urgent controlplane consumer delivered. Iteration13 recurrence inbox_1792666977791_d8a8d14b: direct send rc1; existing controlplane normal/one urgent fallback delivered. No triage harness repair. Iteration16 recurrence inbox_1793178174531_2005f28f: direct send rc1; normal/one urgent controlplane pointers and user message peek-verified. Iteration26 recurrence inbox_1793741284696_503247dd: direct send refused rc1; existing normal/one new-decision urgent controlplane fallback and user summary exact-peek verified.
