@@ -163,3 +163,40 @@ func TestCheckpointDigestIgnoresBuildCache(t *testing.T) {
 		t.Fatalf("revert: digest %s (want %s), head advanced %v, created %v", reverted.Digest, first.Digest, reverted.Publish.HeadAdvanced, reverted.Publish.Created)
 	}
 }
+
+// A package with no dependencies is the bottom of every refresh cascade. Its
+// dry run must still be a dry run: report nothing to refresh, in JSON when
+// asked, and write no lock. It used to print the plain "No dependencies"
+// text and generate ailang.lock. Found by the swarm harness's cascade
+// (2026-12-06).
+//
+// Red mutation (measured): drop the dry-run branch in pkgLockCommand's
+// no-dependencies path; the output is not JSON and the lock is written.
+func TestRefreshDryRunWithoutDependencies(t *testing.T) {
+	ws := checkpointWorkspace(t)
+	base := filepath.Join(ws, "base")
+	_ = os.Remove(filepath.Join(base, pkg.LockFileName))
+	t.Chdir(base)
+
+	var cmdErr error
+	out := captureStdout(t, func() { cmdErr = pkgLockCommand([]string{"--refresh-checkpoints", "--dry-run", "--json"}) })
+	if cmdErr != nil {
+		t.Fatal(cmdErr)
+	}
+	var rep refreshReport
+	if err := json.Unmarshal([]byte(out), &rep); err != nil {
+		t.Fatalf("not JSON: %v\n%s", err, out)
+	}
+	if rep.Dependencies == nil || len(rep.Dependencies) != 0 || rep.Written {
+		t.Fatalf("want an empty, unwritten report; got %+v", rep)
+	}
+	if _, err := os.Stat(filepath.Join(base, pkg.LockFileName)); !os.IsNotExist(err) {
+		t.Fatalf("the dry run wrote %s (stat err %v)", pkg.LockFileName, err)
+	}
+	if err := pkgLockCommand([]string{"--refresh-checkpoints", "--dry-run"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(base, pkg.LockFileName)); !os.IsNotExist(err) {
+		t.Fatal("the text dry run wrote the lock")
+	}
+}

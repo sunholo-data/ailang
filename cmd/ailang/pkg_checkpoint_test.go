@@ -315,7 +315,7 @@ func TestLockRefreshCheckpoints(t *testing.T) {
 		t.Fatal(err)
 	}
 	var buf bytes.Buffer
-	if err := reportCheckpointRefresh(&buf, prev, resolved, false); err != nil {
+	if err := reportCheckpointRefresh(&buf, prev, resolved, nil, false); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(buf.String(), "class B") || !strings.Contains(buf.String(), "+ export pure func octo") {

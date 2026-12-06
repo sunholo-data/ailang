@@ -515,6 +515,9 @@ func pkgLockCommand(args []string) error {
 	}
 
 	if len(manifest.Dependencies) == 0 {
+		if *dryRunFlag { // nothing to refresh; a dry run still writes nothing
+			return reportCheckpointRefresh(os.Stdout, prevLF, nil, nil, *jsonFlag)
+		}
 		fmt.Printf("%s No dependencies to resolve\n", yellow("⚠"))
 		// Still create an empty lock file for consistency
 		lf := pkg.NewLockFile(nil, fmt.Sprintf("ailang lock %s", Version))
