@@ -305,6 +305,40 @@ on each hypothesis against D1, including "inconclusive" when discordant pairs ar
 | TST-SWARMX-05 | integration | The agent workspace | any arm | The hidden oracle and expected outputs are unreadable from it |
 | TST-SWARMX-06 | qualify | Each multi-package task | `qualify.sh` | Reference passes every stage; every semantic mutant fails |
 
+## Roadmap: run swarms under AILANG World (decided 2026-12-06)
+
+Mark's ruling: **test the swarm as designed today, outside World; the long-term home is AILANG
+World.** If the pilot shows swarms pay, productising them means moving them under World, not
+growing this harness.
+
+World already gives more than this harness's sandbox:
+- agents with no native tools, acting only through World's tools;
+- a provenance log of every act, with refusals;
+- budgets per grant;
+- `workspace-exec` under Anthropic's `sandbox-runtime`, on macOS and Linux;
+- a reviewed-PR finish.
+
+Measured against `ailang-world` at `12d7f68e`, four gaps keep the swarm out of it today:
+
+| # | Gap | Where measured | What closes it | Whose decision |
+|---|-----|----------------|----------------|----------------|
+| W1 | Every episode's mint and finish needs a human `y` (terminal, or a confirmation on World's surface). A swarm mints a session per package agent and again per escalation | `docs/USE_WORLD_ON_YOUR_REPO.md` "What only you can do"; `docs/presets.md` | **Delegated minting:** a lead session mints narrower child sessions within its own grants, so the human approves once per task | World decision ledger (it weakens "only a human mints"); Mark |
+| W2 | Grants are scoped to an episode's worktree (`world/<ep>`); no package-path scope inside one shared worktree | `docs/presets.md` grant syntax; every grant in the docs is `scope: worktree` | A `package:<dir>` scope, or adopt arm E (one worktree per package) | World |
+| W3 | `ailang-cli` allows no `lock` / `pkg claim` / `pkg checkpoint` / `pkg release`; the tool pin is v0.64.1, which predates checkpoints | `packages/se-tools/se_tools/cli.ail:108` `cliOpAllowed`; `pins/` | An AILANG release with checkpoints, a World pin bump, and the verbs added to `cliOpAllowed` | AILANG release (Mark) + World |
+| W4 | Launchers exist for Claude Code, Codex and pi; none for agy | `docs/QUICKSTART.md` "Run your agents through World" | An agy launcher, or drop agy's tier in World | World |
+
+**What maps cleanly:**
+- each tier becomes a grant set;
+- a class-C approval becomes `Human.Approve`, or a lead approval once W1 exists;
+- the escalation rules become World policy.
+
+**Measurement caveat:** working only through World's tools changes agent behaviour. A World arm is
+compared only against arms that also run in World, never against this pilot's results.
+
+**Bridging step:** this harness's per-agent profile moves from hand-written `sandbox-exec` to
+`sandbox-runtime`, the component World uses, once the pilot has run. The confinement probe is then
+re-run.
+
 ## Threats to validity
 
 - **Small N.** 6 tasks × 3 reps gives 18 pairs per comparison. A verdict needs discordant pairs, and
