@@ -77,9 +77,25 @@ its steps on engineering and the harness makes bookkeeping errors impossible or 
 | D-ADV-5 Context policy | (a) head+tail window (today); (b) head + harness-built state digest + tail | (b) | agent | low |
 
 ### Design Freeze
-- [ ] D-ADV-1 (Mark)
-- [ ] D-ADV-2 (Mark)
-- [ ] D-ADV-3 (Mark)
+- [x] D-ADV-1 (a): driver pre-converts with docparse — Mark, 2026-12-06 ("the choices look good")
+- [x] D-ADV-2 (b): the harness owns `submission.zip` — Mark, 2026-12-06
+- [x] D-ADV-3 (b): self-check written in a separate context — Mark, 2026-12-06
+
+## Direction (Mark, 2026-12-06)
+
+> "if we have any advantage I guess it will be in formal verification, having swarms of ailang packages
+> being coordinated with lots of cheap agents vs one expensive one, and having much more ease and
+> preciseness of communication as we do it through world. a key thing for us is to have a really nice
+> tight and quick verification loop for our output. yes bookkeeping … especially with accurate doc parsing."
+
+Four pillars, which the mechanisms below serve:
+1. **Formal verification** (M3, M7): contracts proved by Z3, and Z3 used as a solver by refutation.
+2. **Package swarms of cheap agents** (M8): the design split into AILANG packages whose contracts are
+   the interfaces; cheap agents own packages, a frontier lead plans and escalates.
+3. **Precise communication through World**: agents exchange typed artefacts (packages, contracts,
+   ledger rows, check reports) through World's recorded tools, not prose.
+4. **A tight, fast verification loop** (M9): every edit gets a machine verdict in seconds.
+Bookkeeping (M1, M2, M5, M6) and accurate document parsing (M1) are the floor under all four.
 
 ## Solution Design
 
@@ -163,6 +179,31 @@ without a check), failing self-check families, best promoted estimate, budgets l
 lives in files the harness can read, not in a summary a model wrote.
 *Track B:* yes. *Test:* a 300-step stub run keeps the digest under its size bound and the facts exact.
 
+**M7. Z3 as a solver, by refutation.** `ailang verify` proves an `ensures` for all inputs or returns a
+counterexample. Claim "no schedule exists" as the contract and the counterexample *is* a schedule
+(V4). Feasibility of a programme, a makespan (binary search on the deadline), or a sizing choice
+(cells, cycles of concentration) becomes a verify call; an infeasible bound comes back VERIFIED, which is
+a proof that it cannot be met — the kind of statement a method note can cite. Limits to measure: models
+that need per-day resource sums over lists, and nonlinear terms (Z3 may answer inconclusive).
+
+**M8. The design as a package swarm.** Each task's design splits into AILANG packages with contracts on
+every export: `ledger` and `site` (shared facts, shared resources), one package per independent unit
+(heat-rejection: one per plant; frame-extension: zone-lift groups, with the shared crane, yard and date
+in `site`), `emit_*` and `selfcheck`. Cheap agents own one package each; a frontier lead writes the
+decomposition and the contracts and handles escalations. This reuses the pkgpar swarm harness
+(`tools/pkgpar_swarm/`, m-pkg-swarm-escalation-experiment: checkpoints, escalation ladder, refresh
+cascade) and its roadmap to run under World. Evidence so far: on chess (7 packages) the swarm matched
+solo Opus on 123/123 hidden cases at 0.75× the cost and 2.3× the time, and its one escalation was two
+harness bugs; that experiment asked next for a task with ≥ 4 independent packages per layer, which PLE
+provides. PLE is the swarm's first long-horizon test, not a settled win.
+
+**M9. The verification loop as a budgeted product.** One iteration = edit a package → `ailang check`
+(compile cache) → `ailang verify --json` on the changed package → emit → self-check → estimate. Target:
+under 10 s for a one-package change, measured per iteration and logged, so a slow loop is a visible
+regression. Verdicts are structured (verify's evidence JSON, check's error list, the self-check's
+per-family report), so a cheap agent gets the exact failing obligation and counterexample, not a log
+to read.
+
 **Track A only: World.** Long commands through `workspace-exec-start`/`collect` (up to 30 min on a
 snapshot, one per episode; V3) for life-cycle simulations over 8,760 hours; per-call provenance to
 classify every loss; the sandbox that lets cheap models run unattended. These make Track A the better lab;
@@ -193,6 +234,8 @@ contract and settle V8–V10.
 | R2 | M5 + M4 | TST-PLEADV-06..08, 12 | same task, same model, same budget |
 | R3 | M3 check linkage + AILANG-arm verify gate | TST-PLEADV-09..10 | both arms on that task |
 | R4 | M6 | TST-PLEADV-11 | a full-length run |
+| R5 | M7 + M9 loop timing | refutation finds a feasible programme for a fixture; loop latency logged | one task, AILANG arm |
+| R6 | M8 swarm | pkgpar harness drives one PLE task's packages | swarm vs solo, same task and budget |
 
 ### Files to Modify/Create (ple-harness)
 - `ple_harness/ledger.ail` — Requirement/DocStatus types, citation gates, register emission (~250 LOC)
@@ -223,7 +266,7 @@ No language, parser or type-checker change. The surface is the harness's own cod
 | V1 | `ailang verify` proves float contracts and refutes false ones | scratch `claims/claim.ail`: `postLoad` (psf·grid², bounded) VERIFIED; `bad` (x² ≤ 50 on [0,10]) VIOLATION, counterexample x=8.0. Floats are modelled as Reals (`float_sort: Real`, `runtime_equivalence: not_established`), so proofs ignore rounding; the briefs' tolerances (≥ 0.02 h, 2 %) dwarf it | Confirmed, with caveat |
 | V2 | docparse converts the corpus offline with tables | heat-rejection: 36 files in 283 s, rc 0; DC-02's status table comes out as Markdown rows (Adopted / SUPERSEDED / CANCELLED). CSVs balloon (2 MB → 8 MB) so stay raw | Confirmed |
 | V3 | World long exec: up to 30 min, snapshot, one per episode | ailang-world `docs/QUICKSTART.md` §"Long workspace commands" (`--exec-long-max-ms 1800000`, "An episode can run one long command at a time") | Confirmed (docs; not yet run by us) |
-| V4 | AILANG stdlib exposes no constraint solver to programs | `grep -nwiE 'z3\|smt\|solver' std/*.ail` → only two comments in `std/list.ail` about SMT encoding of contracts | Confirmed → filed as a gap candidate (Future Work) |
+| V4 | Programs cannot call a solver directly, but `verify` solves by refutation | `grep -nwiE 'z3\|smt\|solver' std/*.ail` → only two comments in `std/list.ail`, so no library API. Scratch `claims/solve.ail`: "no 3-activity schedule with a crane clash rule by day 13" → VIOLATION with counterexample a=0, b=4, c=7 (a valid schedule); "by day 11" → VERIFIED in 33 ms (proof of infeasibility) | Confirmed; a first-class API remains a gap candidate (Future Work) |
 | V5 | The hard gate is 60 % per zone-lift | frame-extension `instruction.md`, "What is scored" | Confirmed |
 | V6 | One superseded/cancelled citation fails the register family | heat-rejection `instruction.md`, deliverable 3 | Confirmed |
 | V7 | `ailang verify --json` returns structured per-function evidence | `evidence_schema: ailang.verification-evidence/v1`, `verified`/`counterexample` counts, per-result counterexamples | Confirmed |
@@ -311,9 +354,9 @@ Real runs are N = 1 per rung per task: directional only. They are reported as su
 - ailang-world `design_docs/planned/w-external-harness-long-horizon.md` — World as substrate (D-WORLD-144)
 
 ## Future Work
-- **AILANG gap candidate:** a solver API for programs (V4). Z3 sits behind `ailang verify` only; scheduling
-  with crane-hour and gang limits, and cell-count/COC selection, are constraint problems the harness could
-  hand to it. File to the ailang-core inbox after R3 shows whether search is the bottleneck.
+- **AILANG gap candidate:** a first-class solve/optimise API (V4). Refutation works (M7) but returns one
+  witness, has no objective, and needs one process call per query. File to the ailang-core inbox with
+  M7's measured limits once R3 has used it on a real task.
 - **World apps with checks** as the per-task packaging (manifest with grants, exec profile and checks).
 
 ---
