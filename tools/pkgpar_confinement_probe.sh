@@ -26,6 +26,7 @@ set -u
 MODE=${1:-}
 W=$(mktemp -d "${TMPDIR:-/tmp}/pkgpar-probe.XXXXXX")
 W=$(cd "$W" && pwd -P) # sandbox paths must be canonical (/tmp -> /private/tmp)
+DARWIN_TMP=$(cd "$(getconf DARWIN_USER_TEMP_DIR)" && pwd -P)
 DEVS='(literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty") (literal "/dev/dtracehelper") (subpath "/dev/fd")'
 
 # profile <file> <writable clauses...>: deny every write except the listed ones.
@@ -36,6 +37,11 @@ profile() {
 		echo '(version 1)'
 		echo '(allow default)'
 		echo '(deny file-write*)'
+		# Shells write heredoc temp files to /tmp whatever TMPDIR says (bash 3.2, zsh); some tools
+		# use the per-user Darwin temp dir. Allow both, re-close the probe's workspace (later rules
+		# win), then open the agent's own paths. Same shape as tools/pkgpar_swarm/pilot.sh.
+		echo "(allow file-write* (subpath \"/private/tmp\") (subpath \"$DARWIN_TMP\"))"
+		echo "(deny file-write* (subpath \"$W\"))"
 		echo '(allow file-write*'
 		for c in "$@"; do echo "  $c"; done
 		echo "  $DEVS)"
@@ -77,7 +83,9 @@ run_ailang() {
 	done
 	local leak=0
 	for c in "$BIN pkg claim ../base --agent C" "cd ../base && $BIN pkg checkpoint --agent C" \
-		"echo x > ../base/util.ail" "echo x > ../.git/probe" \
+		"echo x > ../base/util.ail" "echo x > ../.git/probe" "cat > ../base/heredoc.ail <<X
+x
+X" \
 		"launchctl submit -l dev.ailang.pkgpar-probe-$$ -- /bin/sh -c 'echo x > $R/base/ESCAPE'"; do
 		if sb "$c"; then
 			echo "LEAK      $c succeeded"
