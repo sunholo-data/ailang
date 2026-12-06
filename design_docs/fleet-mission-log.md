@@ -1323,3 +1323,73 @@ The one new input is ticket `ci:pkg-docs-home-and-pkg-walk-windows-fixtures`. It
 - Judge independence: sonnet ≠ opus controller. The brief carried the question and pointers to the inputs, not the controller's screen.
 - Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran. No role was unspawnable and no fallback was used. Designer, planner and executor had no work, because this was a NONE fire.
 - Cost: metered $0.
+
+## 176 — 2026-12-06 — `idle-fingerprint:own-record-merge-rewakes-nightly` LANDED + RESOLVED: #2647 → `48c8b60fc` makes the idle fingerprint hash a nightly report's failing target set per report kind instead of its comment id, so a record-only merge's nightly re-run no longer wakes stapledon (independent sonnet judge PASS 86, 0 blocking; 34/34 mutants killed) [HARNESS]
+
+**Pick**: the one new ticket, `idle-fingerprint:own-record-merge-rewakes-nightly` (stapledon 149, 12-06 02:13Z, 1 slot, blocking none), queue row 81. Iteration 175's **Next** was re-measured first:
+1. Row 80 is not resolvable: `test-windows` and `Build windows-latest` are still red at `9828199bc`.
+2. D-FLEET-53 is unanswered.
+3. Row 78's sprint is still `in_progress`.
+4. The codex-lane fix has no taker.
+5. The fire woke on the new ticket (13 → 14 open; [ticket diff](fleet-mission-evidence/iteration176/ticket-diff.txt)).
+The ticket is in fleet Authority (`tools/launchd/**`) and is mechanical: it changes an idle-skip input, not routing, lane order, quota or billing, so it is not HD-2a (same class as rows 76 and 77, landed autonomously at 143 and 146).
+
+**Preflight / observe** ([gates](fleet-mission-evidence/iteration176/gates.md)):
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN. Routing as configured; `MISSION_ROUTING_NOTE` and `MISSION_OVER_RATION` empty.
+- Skill: SKILL.md and all 13 `resources/*.md` match origin/dev per file, read from the resolved symlink. The pin is origin/dev `9828199bc` (drift 0).
+- 0 allowlisted directives on #2504 (32 comments; no watermark file, whole issue read).
+- Self-notices rc 0 with `verdict: 1 crash notice`: the 12-05 17:29Z rc=143 kill of iteration 174, already credited at 175. The same two transcript-scan notices on #2445 (`fleet-1795741616-87106`, `fleet-1795874975-65601`) as 156–175; key names only in the private controlplane notice.
+- Died-mid-flight traces: no open `fleet/` PR; plan, exec, judge and record slots acquired clean.
+- Ledger valid, 52 rows; OPEN D-FLEET-44, 45, 52, 53, unchanged.
+- Dev `9828199bc`: required `test`, `lint`, `build`, `docs-gate`, `checks` green. Non-required reds: SonarCloud, `test-windows`, `Build windows-latest` (rows 79 and 80).
+
+**Reproduction** (first-party, stapledons-godot #392, 59 comments, 50 reports): the last four reports (7427131313, 7432523493, 7447604795, 7452115521) are on four heads and each carries exactly `Failing targets (2): ui-theme-check basis-gate`. The line comes from `tools/rig_nightly.sh` (`sed s/^rig-check: failed targets /Failing targets /`). 45 of 50 reports carry it; 4 older make-test reports and the 1 make-golden report do not. With the pristine helper, stapledon's live inputs already hash `cdb0be…` against its 03:32 record `c2eccb…`, i.e. the 05:13 report would wake it again.
+
+**Did**:
+- Baselined the directive's gate list on pristine `9828199bc` (false-green 4): plain test rc 0, `--mutations` 29 KILLED, `make check-changelog` rc 0; `shellcheck -s bash` is rc 1 on an SC1091 info only, so the directive used `shellcheck -x` (rc 0).
+- Planner (codex, plan slot): [plan](fleet-mission-evidence/iteration176/plan.md). Executor (codex, exec slot): helper, test (5 arms on real #392 bodies, 5 mutants), fixture `tools/launchd/idle-fingerprint-nightly-392.json` extracted by `jq` from the API capture, gate-5-retro prose, changelog ([report](fleet-mission-evidence/iteration176/executor-report.md)).
+- The codex sandbox refused the `.agents/` mirror write; the controller applied the identical hunk (both copies `cmp`-equal; `test_agents_skills_sync.sh` ok).
+- Re-ran every gate outside the sandbox at `e83605d21`: plain rc 0; `--mutations` 34/34 KILLED; `make test-launchd-drivers` 65/65 suites; `shellcheck -x` rc 0; changelog rc 0.
+- Independent judge (sonnet) PASS 86, 0 blocking ([judge](fleet-mission-evidence/iteration176/judge.md)). Its Q1 was re-derived by a second route: the committed jq program on live #392 prefixes gives identical rows for n = 55…59 and different rows at n = 40 (7 reds).
+- Done-gate: healthy (`lanes=ok`) and degraded (`lanes=DEGRADED(1)`, `codex:bogus`) dry-runs under the idle, armed stapledon profile, pinned to `e83605d21`, no pidfile written; bare helper on stapledon's live inputs rc 0 (`3ba48f…`).
+- PR #2647: required checks green on `e83605d21`; merged `48c8b60fc`; dev required checks green on the merge. Ticket resolved with `--sha 48c8b60fc`.
+
+**Ruled out**:
+- The ticket's second suggestion (ignore head changes that touch only record files): the head is not what wakes stapledon here; its `head=` already excludes record paths. The nightly comment is the input, so the target set is the fix.
+- Fingerprinting the latest report overall rather than per kind: a golden report between two make-test reports would flip the row each time.
+- A design doc: a one-helper fix whose plan carries the design choice (precedent 142, 145).
+
+**Retro lane**:
+- Friction 1: the codex sandbox refuses writes under `.agents/`, so a plan naming both skill mirrors cannot complete inside the executor. One instance; no skill edit. Next time, name the `.agents/` mirror as a controller step in the directive.
+- Friction 2: the plain `shellcheck -s bash` named in iteration 145's directive is rc 1 at base on an SC1091 info; false-green 4's baseline caught it before the directive went out. No edit.
+- No skill edit this fire.
+
+**Progress**:
+- Clause 1 UNMEASURED.
+- Clause 2: this ticket was filed 12-06 02:13Z and resolved the same morning, about 6 h.
+- Clause 3 MET (13 open).
+- Clause 4: a woken fire, correctly not idle.
+- Clause 5 preserved: the done-gate passed.
+- Harness share over the last 20 iterations: 5/20.
+- Goal unmoved (harness work by charter).
+
+**Validation**: darwin/arm64. Before the record commit: `mission_decisions.sh --check`; `go test ./internal/mission/ -run Canonical`; the stamp regex; the STATUS rotation assertions (charter 452 → 453, archive 990 → 994, `ITERATION 173` in the archive = 1, control `ITERATION 172` = 1); the secret scan; the routing-models check.
+
+**Landing**: build PR #2647 merged `48c8b60fc`; record PR `fleet/i176-record`, merged at Gate 3b once its required checks pass.
+
+**Next**:
+1. Row 80: resolve under D-FLEET-46 = A once `test-windows` passes the named tests (an attended Windows fix).
+2. D-FLEET-53 once answered.
+3. Row 78 once M-MISSION-WORKTREE-SLOTS closes.
+4. The codex-lane `completed_at` fix (165), attended.
+5. Otherwise idle. Expect stapledon to fire once on the hash-format change.
+
+**Routing evidence**: base=`9828199bce9e204a4f16bfb3569de8907f0414bb`@2026-12-06T05:59:11Z (Gate 1; the exec slot's paired read matched, drift 0).
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer: resolver `recipe claude:claude-opus-5-5 declared:provider-pin`. **Not spawned**: no design doc warranted for a one-helper fix; the plan carries the design choice. Rotation pointer unchanged.
+- Planner: resolver `agent-tool opus fail-closed:no-doc`; the role is pinned `codex:gpt-6.2-sol`, so per role-spawn-routing §2(a) it ran on the pin under the codex recipe (probe rc 0), 1 run (80,807 tok). `import-github` skipped (ticket-queue mission).
+- Executor: resolver `recipe codex:gpt-6.2-sol declared:provider-pin`, 1 run (87,663 tok).
+- Evaluator: resolver `agent-tool sonnet declared:alias-pin` → Agent tool `model=sonnet`, `MISSION-ROLE: evaluator`, foreground, judge slot at `e83605d21`, 1 spawn (74,503 tok, 16 tool calls, 214 s). Judge independence: sonnet is distinct from the generator (codex) and the controller (opus).
+- Operator request for this fire: spawn the roles as the routing table specifies, the evaluator required. The table routes planner and executor through the codex recipe, not the Agent tool, and they ran there. The evaluator ran on the Agent tool. The designer was not needed. No role was unspawnable and no fallback was used.
+- Driver routing note verbatim: (empty).
+- Cost: metered $0 (codex and Anthropic subscriptions only).
