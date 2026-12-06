@@ -100,7 +100,7 @@ harness configuration rather than a stdio bridge.
    - **`python`:** "Build a single design model in Python (`design.py`) holding every quantity, load case and constraint in the task's register; check every constraint in code before writing deliverables; write deliverables from that model only."
    - **`ailang`:** the same instructions, with the design model in AILANG (`design.ail`): records and ADTs for the domain, each register constraint as a `requires`/`ensures` contract, `ailang check --verify` before any deliverable is written, and a JSON export (`design.json`) that the Python emission step reads. The arm carries the canonical teaching prompt (`ailang prompt`) as a cached system prefix, plus the contracts section of `TASK_AILANG_CONTRACTS.md` adapted from Tessera.
    - In **both arms**, deliverable files are written by Python reading the design model's output. That is the treatment-variable decision above.
-3. **AILANG in the task container.** The design model runs where the inputs live, so `ailang` must exist in the task container. Phase 0 settles how (PENDING P4). The options are, in order: an install command over `exec` if egress allows it; `write_file` chunks (10 MB per write with `append`; the binary is 110,902,128 bytes, measured 2026-12-05, so about 11 writes); or running `design.ail` on the harness side and moving files with `read_file`/`write_file`.
+3. **AILANG in the task container.** The design model runs where the inputs live, so `ailang` must exist in the task container. Phase 0 settles how (PENDING P4). The dataset card says tasks have "no internet access beyond model API calls", so an install over `exec` is ruled out. The options are, in order: `write_file` chunks (10 MB per write with `append`; the binary is 110,902,128 bytes, measured 2026-12-05, so about 11 writes); or running `design.ail` on the harness side and moving files with `read_file`/`write_file`.
 4. **`summarize.py`.** Reads each run's `results.json`, `manifest.json` and per-task `trajectory.json`. It emits one JSON row per (task, arm, trial) with S1–S5, and a markdown table. It reads **no grader file** (fair play, below).
 5. **Task selection, fixed before any arm runs** (Phase 0). From the dev-task table in `eval/README.md`, pick 2–3 tasks that:
    - (a) are graded `checks` (programmatic, no judge, so the judge is neither a cost nor noise);
@@ -264,7 +264,7 @@ discipline through asserts. S3 counts whether either arm still hits the grader's
 | Docker memory on the rig collides with ollama or the fleet (rig panic history) | High | Hold the rig lock; one slot at first; or use the cloud VM if Mark picks it |
 | Cost overrun from 6-hour tasks | Med | Cap on the billing project; the Phase 2 stop at 40% of the cap; a cheap model |
 | Judge noise on judge-graded tasks | Med | Selection rule (a) prefers `checks` tasks; `--regrade` once to measure the noise |
-| Dataset terms forbid publishing results | Med | P6 checked in Phase 0; publish aggregate numbers only if per-task numbers are restricted |
+| Dataset terms forbid publishing results | Closed | The dev tasks are CC BY 4.0 (dataset card); results pages carry the attribution and citation |
 | AILANG cannot be installed in the task container | Med | Three install paths, in order (component 3); the harness-side fallback always works |
 
 ## Verification Log
@@ -274,7 +274,7 @@ discipline through asserts. S3 counts whether either arm still hits the grader's
 | V1 | 29 dev tasks are public with graders; 56 test tasks are hidden; 85 total | `google-research/ple` README and `docs/rules.md` ("Dev set (29 tasks): published, graders included"), read 2026-12-05 | Confirmed (external) |
 | V2 | Graders return 0–1; a missing deliverable scores 0; a broken hard constraint caps an item at 0.4 | `docs/rules.md` | Confirmed (external) |
 | V3 | Dev runs bill our own GCP project through a LiteLLM proxy to Vertex AI; no organiser credits found | README, `docs/models.md`, `eval/README.md` | Confirmed (external); "no credits" is a negative from the pages read only |
-| V4 | The judge defaults to `claude-opus-5-5`; of the 29 dev tasks, 13 are `checks`, 13 `rubric` and 3 `checks-judge` | `eval/README.md` task table | Confirmed (external) |
+| V4 | The judge defaults to `claude-opus-5-5`; of the 29 dev tasks, 12 are `checks`, 14 `rubric` and 3 `checks-judge` | Hugging Face dataset card, read 2026-12-06 (the community-derived 13/13/3 count was wrong) | Confirmed (external) |
 | V5 | Each task slot needs up to 6 CPU / 16.25 GB; timed verifiers score lower under amd64 emulation on Apple silicon | `eval/README.md` | Confirmed (external) |
 | V6 | Harness must not read graders; entrants must not inspect grading scripts | `docs/rules.md` | Confirmed (external) |
 | V7 | `ailang` binary is 110,902,128 bytes | `ls -la ~/go/bin/ailang`, 2026-12-05 | Confirmed |
@@ -283,13 +283,14 @@ discipline through asserts. S3 counts whether either arm still hits the grader's
 | V10 | `std/` has no xlsx or dxf module | `ls std/` (modules: zip, xml, json, … no xlsx/dxf), 2026-12-05 | Confirmed |
 | V11 | The rig has 16 CPUs and 128 GB | `sysctl -n hw.ncpu hw.memsize` | Confirmed |
 | V12 | Short-task cost and score baselines quoted in the Problem Statement | V5 of the advantage programme; `tools/thirdparty-bench/tessera/RESULTS_v1_0_0.md` | Confirmed |
+| V14 | 17 of the 29 dev tasks set `verifier_image = "task"` and must run through the kit's `eval/run.py`; the other 12 also run under standalone Harbor | Dataset card | Confirmed (external) |
 | V13 | TST tag `PLELH` is unused | `grep -rn "TST-PLELH-" .` → empty | Confirmed |
 | P1 | Dataset access is granted | Phase 0 | **PENDING** |
 | P2 | The chosen model's per-run cost fits the cap | Phase 0 sample-harness run | **PENDING** |
 | P3 | Task containers have Python and the emission libraries | Phase 0 probe | **PENDING** |
-| P4 | `ailang` can be installed in the task container (egress, or chunked `write_file`) | Phase 0 probe | **PENDING** |
+| P4 | `ailang` can be installed in the task container by chunked `write_file` (egress is ruled out: "no internet access beyond model API calls", dataset card) | Phase 0 probe | **PENDING** (narrowed) |
 | P5 | Task containers are amd64; whether verifiers in the selected tasks are timed | Phase 0 probe and task table | **PENDING** |
-| P6 | The dataset terms allow publishing per-task results | Hugging Face dataset page | **PENDING** |
+| P6 | The dataset terms allow publishing per-task results | Dataset card: dev tasks are CC BY 4.0 | Confirmed (attribution required) |
 | P7 | At least 2 dev tasks meet selection rules (a)–(f) | Phase 0, task table | **PENDING** |
 
 **Quorum:** triggers 1 (Design Freeze items) and 4 (load-bearing premises about external systems) fire.
