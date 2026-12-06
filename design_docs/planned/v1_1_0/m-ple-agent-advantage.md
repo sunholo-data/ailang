@@ -406,6 +406,24 @@ and `output/submission.zip` is unchanged.
 - [ ] Not built yet: `Merge` is decided but has no mechanic (no per-package contract-revision count is kept); a failed package is not redone one tier higher (pkgpar's redo); CheckSpec has no automatic mechanic (it is recorded as not acted on and the spec counts as unknown, so an escalation after it carries cause `unknown`); the lead stops a worker past its deadline only between event rounds (up to 60 s late; workers also stop at their own deadline)
 - [ ] R1–R6 real runs graded and banked; each rung's result recorded honestly, including no gain
 
+## Before the first real run (2026-12-06)
+
+Every rung through R6b passes against the stub model on the local backend; none has met a real
+model. The local backend runs model-written scripts unsandboxed, so the driver allows it only for
+the stub, and real runs go through World. What stands between here and the first graded run, by owner:
+
+| # | Step | Owner | Status |
+|---|---|---|---|
+| 1 | PLE exec profile (`py` command over the task's uv venv), `ailang-worldd` restart, smoke episode minted (ple-harness README "World setup", steps 1–3) | Mark (TTY-fenced) | open; also unblocks World row 290 M0 |
+| 2 | M0: time warmed task steps against the 9 s exec and 8 s `ailang-run` caps; M1: long-session preset | World loop (row 290) | waiting on 1 |
+| 3 | Approve the M1 preset's standing allowance | Mark | waiting on 2 |
+| 4 | `driver/run.py --backend world`: mint from the allowance, read the session token, `outcome record` | ailang side (this doc) | not written |
+| 5 | World backend: run `ailang verify --json` harness-side (D-ADV-4) instead of calling a World `ailang-verify` tool, which does not exist (ailang-world has no such MCP tool; the name is only a CI job) | ailang side | not written; until then the AILANG arm's verify gate and the Z3 tools fail on World |
+| 6 | Ollama Cloud weekly limit has room | Mark / fleet | exhausted 2026-12-06 |
+
+Workers (R6b) stay local-only, so a first real run splits on paper only (the decision is recorded,
+`acted: false`). R7 needs the decision report from real runs.
+
 ## Testing Strategy
 
 | ID | Level | Given | When | Then |
