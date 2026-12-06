@@ -1,0 +1,6 @@
+lan: board movegen
+epd: board fen movegen
+material: board
+attacks: board movegen
+pins: board movegen
+divide: board movegen perft

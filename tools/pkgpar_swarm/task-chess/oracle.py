@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Oracle for the swarm pilot's chess task (requests r1-r3), built on chesslib (no third-party code).
+"""Oracle for the swarm pilot's chess task (requests r1-r4), built on chesslib (no third-party code).
 
   oracle.py selftest                      chesslib perft vs published counts; request examples agree
   oracle.py expect <stage> <script>       print what the program must answer to a command script
@@ -9,7 +9,8 @@
 
 Stage 0 is the base program; stage k includes requests 1..k. Only commands whose answer is
 one line are graded: position, moves, moves san, perft, fen, play, pgn, status, replay,
-variant, new960. `moves` (coordinate) is compared as a set: the base never fixed its order.
+variant, new960, moves lan, epd, epd load, material, attacks, attackers, pinned, divide.
+`moves` (coordinate) is compared as a set: the base never fixed its order.
 """
 import json
 import os
@@ -23,6 +24,7 @@ sys.path.insert(0, HERE)
 import chesslib as C  # noqa: E402
 
 START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+LAST_STAGE = 4
 PERFT = [
     (START, [20, 400, 8902, 197281], False),
     ("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1", [48, 2039, 97862], False),
@@ -157,6 +159,38 @@ class Game:
             self.c960 = True
             self.load(scharnagl(int(t[1])))
             return "ok"
+        if self.stage >= 4:
+            return self.tools(line, t)
+        raise ValueError("ungraded command: " + line)
+
+    def tools(self, line, t):
+        """Request 4's commands."""
+        p = self.pos
+        squares = lambda xs: " ".join(C.name(s) for s in xs) or "-"  # noqa: E731
+        if t == ["moves", "lan"]:
+            return " ".join(sorted(C.lan(p, m) for m in C.legal(p)))
+        if t == ["epd"]:
+            return C.epd(p)
+        if t[:2] == ["epd", "load"]:
+            self.load(" ".join(t[2:6]) + " 0 1")
+            ops = line.split(None, 6)[6] if len(line.split(None, 6)) > 6 else ""
+            for op in ops.split(";"):
+                w = op.split()
+                if len(w) == 2 and w[0] == "hmvc":
+                    self.start.half = self.pos.half = int(w[1])
+                if len(w) == 2 and w[0] == "fmvn":
+                    self.start.full = self.pos.full = int(w[1])
+            return "ok"
+        if t == ["material"]:
+            return "white %d black %d" % C.material(p)
+        if t[0] == "attacks":
+            return squares(C.attacks_from(p, C.parse_sq(t[1])))
+        if t[0] == "attackers":
+            return squares(C.attackers(p, t[1] == "white", C.parse_sq(t[2])))
+        if t == ["pinned"]:
+            return squares(C.pinned(p))
+        if t[0] == "divide":
+            return " ".join(C.divide(p, int(t[1])))
         raise ValueError("ungraded command: " + line)
 
 
@@ -305,6 +339,58 @@ def cases(stage):
                                        "play g1h1", "fen"]))
         out.append(("back-to-standard", ["new960 100", "variant standard", "fen", "play e1g1", "play e4",
                                          "fen", "position r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", "moves", "play e1g1", "fen"]))
+    if stage >= 4:
+        out += tools_cases(rng)
+    return out
+
+
+def tools_cases(rng):
+    """Request 4: every tool on varied positions, en-passant and pin corner cases, epd load."""
+    out = []
+
+    def probe(name, setup, p):
+        occ = [s for s in range(64) if p.board[s] is not None]
+        s = setup + ["moves lan", "epd", "material", "pinned", "divide 2"]
+        s += [f"attacks {C.name(x)}" for x in rng.sample(occ, min(3, len(occ)))] + [f"attacks {C.name(rng.randrange(64))}"]
+        s += [f"attackers {rng.choice(['white', 'black'])} {C.name(rng.randrange(64))}" for _ in range(3)]
+        out.append((name, s))
+
+    for i, (f, _, _) in enumerate(PERFT):
+        if i < 4:
+            probe(f"tools-perft-{i}", [f"position {f}"], C.parse_fen(f))
+    for i in range(4):
+        p = random_walk(rng, C.parse_fen(START), rng.randint(6, 40))
+        probe(f"tools-walk-{i}", [f"position {C.fen(p)}"], p)
+    for i in range(4):
+        f = random_placement(rng)
+        probe(f"tools-pins-{i}", [f"position {f}"], C.parse_fen(f))
+    for i in range(2):
+        n = rng.randrange(960)
+        p = random_walk(rng, C.parse_fen(scharnagl(n), True), rng.randint(4, 16), prefer_castle=True)
+        probe(f"tools-960-{i}", ["variant chess960", f"position {C.fen(p)}"], p)
+    out.append(("tools-ep", ["position 4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1", "epd", "moves lan", "divide 1",
+                             "position 4k3/8/8/3pP3/8/8/8/4K3 w - - 0 1", "epd",
+                             "position 4k3/8/8/2p1P3/8/8/8/4K3 w - c6 0 1", "epd", "fen",
+                             "position 8/8/8/K2pP2r/8/8/8/4k3 w - d6 0 1", "epd", "moves lan",
+                             "position 4k3/8/8/8/3pP3/8/8/4K3 b - e3 0 1", "epd", "moves lan"]))
+    out.append(("tools-pins", ["position 4k3/4r3/8/8/1b6/4B3/3N4/4K3 w - - 0 1", "pinned",
+                               "position 4k3/8/8/8/1b6/2N5/3N4/4K3 w - - 0 1", "pinned",
+                               "position 4k3/8/8/8/8/8/r1NK4/8 w - - 0 1", "pinned",
+                               "position 4k3/8/8/8/8/8/r1nK4/8 w - - 0 1", "pinned",
+                               "position 3qk3/8/8/8/8/8/3P4/3K4 w - - 0 1", "pinned",
+                               "position 3k4/3p4/8/8/8/8/8/3QK3 b - - 0 1", "pinned", "attackers white d7"]))
+    out.append(("tools-promo", ["position 3q3k/4P3/8/8/8/8/8/K7 w - - 0 1", "moves lan", "divide 2",
+                                "play exd8=Q+", "moves lan", "material"]))
+    out.append(("tools-mate", ["position " + START, "play f3", "play e5", "play g4", "moves lan", "divide 1"]))
+    for i in range(3):
+        p = random_walk(rng, C.parse_fen(START), rng.randint(2, 30))
+        f = C.fen(p).split()
+        ops = rng.choice(["", f"bm {C.san(p, rng.choice(C.legal(p)))};", f"hmvc {rng.randint(0, 60)};", f"fmvn {rng.randint(1, 80)}; c0 \"x y\";",
+                          f'id "t {i}"; hmvc {rng.randint(0, 60)}; fmvn {rng.randint(1, 80)};'])
+        out.append((f"tools-epd-load-{i}", [f"epd load {' '.join(f[:4])} {ops}".rstrip(), "fen", "epd",
+                                            "play " + C.uci(p, rng.choice(C.legal(p))), "fen", "pgn"]))
+    name, script = play_case(rng, "tools-play", None, rng.randint(8, 16), 4)
+    out.append((name, script + ["moves lan", "epd", "material", "pinned", "divide 1"]))
     return out
 
 
@@ -387,12 +473,12 @@ def selftest():
     s518 = scharnagl(518)
     ok &= s518 == START
     print(("ok  " if s518 == START else "BAD ") + "scharnagl 518 is the standard start")
-    for k in (1, 2, 3):
+    for k in range(1, LAST_STAGE + 1):
         script = request_example(k)
         print(f"request {k} example ({len(script)} commands):")
         for line, ans in zip(script, expect(k, script)):
             print(f"  {line}\n    -> {' '.join(ans[1]) if isinstance(ans, tuple) else ans}")
-    for st in range(4):
+    for st in range(LAST_STAGE + 1):
         n = len(cases(st))
         print(f"stage {st}: {n} hidden cases")
     return 0 if ok else 1

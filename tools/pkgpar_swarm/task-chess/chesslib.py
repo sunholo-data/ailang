@@ -316,3 +316,93 @@ def insufficient(p):
         colours = {((i % 8) + (i // 8)) % 2 for i, _ in rest}
         return len(colours) == 1
     return False
+
+
+# ---------------------------------------------------------------- request 4: tools
+
+VALUE = {"P": 1, "N": 3, "B": 3, "R": 5, "Q": 9, "K": 0}
+
+
+def attacks_from(p, s):
+    """Squares the piece on s attacks (pawns: the two forward diagonals), sliders up to and
+    including the first occupied square. Sorted, empty if s is empty."""
+    x = p.board[s]
+    if x is None:
+        return []
+    f0, r0, k, out = s % 8, s // 8, x.upper(), []
+    if k == "P":
+        d = 1 if white(x) else -1
+        for df in (-1, 1):
+            f, r = f0 + df, r0 + d
+            if 0 <= f < 8 and 0 <= r < 8:
+                out.append(sq(f, r))
+        return sorted(out)
+    dirs = {"N": KNIGHT, "K": KING, "R": ROOK_DIRS, "B": BISHOP_DIRS, "Q": ROOK_DIRS + BISHOP_DIRS}[k]
+    for df, dr in dirs:
+        f, r = f0 + df, r0 + dr
+        while 0 <= f < 8 and 0 <= r < 8:
+            out.append(sq(f, r))
+            if p.board[sq(f, r)] is not None or k in "NK":
+                break
+            f, r = f + df, r + dr
+    return sorted(out)
+
+
+def attackers(p, by_white, s):
+    return [a for a in range(64) if p.board[a] is not None and white(p.board[a]) == by_white
+            and s in attacks_from(p, a)]
+
+
+def pinned(p):
+    """Squares of the side to move's pieces that stand alone between their king and an enemy
+    slider moving along that line."""
+    w = p.turn
+    k = p.king(w)
+    out = []
+    for df, dr in ROOK_DIRS + BISHOP_DIRS:
+        f, r, between = k % 8 + df, k // 8 + dr, []
+        while 0 <= f < 8 and 0 <= r < 8:
+            x = p.board[sq(f, r)]
+            if x is not None:
+                if white(x) == w:
+                    if between:
+                        break
+                    between.append(sq(f, r))
+                else:
+                    sliders = "RQ" if (df == 0 or dr == 0) else "BQ"
+                    if between and x.upper() in sliders:
+                        out += between
+                    break
+            f, r = f + df, r + dr
+    return sorted(out)
+
+
+def lan(p, m):
+    s, t, pr, rook = m
+    if rook is not None:
+        out = "O-O" if t % 8 == 6 else "O-O-O"
+    else:
+        x = p.board[s].upper()
+        capture = p.board[t] is not None or (x == "P" and t == p.ep)
+        out = ("" if x == "P" else x) + name(s) + ("x" if capture else "-") + name(t) + ("=" + pr if pr else "")
+    q = make(p, m)
+    if in_check(q):
+        out += "#" if not legal(q) else "+"
+    return out
+
+
+def epd(p):
+    """FEN's first four fields; the en-passant square only if an en-passant capture is legal."""
+    f = fen(p).split()
+    f[3] = name(p.ep) if ep_matters(p) else "-"
+    return " ".join(f[:4])
+
+
+def material(p):
+    w = sum(VALUE[x.upper()] for x in p.board if x and white(x))
+    b = sum(VALUE[x.upper()] for x in p.board if x and not white(x))
+    return w, b
+
+
+def divide(p, d):
+    return sorted(f"{uci(p, m)}:{perft(make(p, m), d - 1)}" for m in legal(p))

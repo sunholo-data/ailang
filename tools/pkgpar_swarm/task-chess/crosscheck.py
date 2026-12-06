@@ -128,13 +128,53 @@ class PcGame:
             self.board = chess.Board.from_chess960_pos(int(t[1]))
             self.start = self.board.copy(stack=False)
             return "ok"
+        if self.stage >= 4:
+            return self.tools(line, t)
+        raise ValueError(line)
+
+    def tools(self, line, t):
+        """Request 4, from python-chess only."""
+        b = self.board
+        sqs = lambda ss: " ".join(chess.square_name(x) for x in sorted(ss)) or "-"  # noqa: E731
+        if t == ["moves", "lan"]:
+            return " ".join(sorted(b.lan(m) for m in b.legal_moves))
+        if t == ["epd"]:
+            return b.epd(shredder=self.c960, en_passant="legal")
+        if t[:2] == ["epd", "load"]:
+            nb = chess.Board(None, chess960=self.c960)
+            nb.set_epd(line.split(None, 2)[2])
+            self.board, self.start = nb, nb.copy(stack=False)
+            return "ok"
+        if t == ["material"]:
+            v = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9, chess.KING: 0}
+            w = sum(v[p.piece_type] for p in b.piece_map().values() if p.color)
+            k = sum(v[p.piece_type] for p in b.piece_map().values() if not p.color)
+            return f"white {w} black {k}"
+        if t[0] == "attacks":
+            s = chess.parse_square(t[1])
+            return sqs(b.attacks(s)) if b.piece_at(s) else "-"
+        if t[0] == "attackers":
+            return sqs(b.attackers(t[1] == "white", chess.parse_square(t[2])))
+        if t == ["pinned"]:
+            return sqs([s for s, p in b.piece_map().items()
+                        if p.color == b.turn and p.piece_type != chess.KING and b.is_pinned(b.turn, s)])
+        if t[0] == "divide":
+            n, out = int(t[1]), []
+            for m in list(b.legal_moves):
+                b.push(m)
+                b.pop()
+                u = b.uci(m, chess960=self.c960)
+                b.push(m)
+                out.append(f"{u}:{self.perft(n - 1)}")
+                b.pop()
+            return " ".join(sorted(out))
         raise ValueError(line)
 
 
 def main():
     bad = total = 0
     scripts = []
-    for st in range(4):
+    for st in range(oracle.LAST_STAGE + 1):
         scripts += [(st, name, s) for name, s in oracle.cases(st)]
         for k in range(1, st + 1):
             scripts.append((st, f"request-{k}-example", oracle.request_example(k)))
