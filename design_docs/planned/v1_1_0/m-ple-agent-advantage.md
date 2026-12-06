@@ -95,6 +95,8 @@ Four pillars, which the mechanisms below serve:
 3. **Precise communication through World**: agents exchange typed artefacts (packages, contracts,
    ledger rows, check reports) through World's recorded tools, not prose.
 4. **A tight, fast verification loop** (M9): every edit gets a machine verdict in seconds.
+5. **Semantic memory for recall, never for authority** (M11): AILANG's embeddings and shared index find
+   requirements; the typed ledger decides what counts.
 Bookkeeping (M1, M2, M5, M6) and accurate document parsing (M1) are the floor under all four.
 
 ## Solution Design
@@ -246,6 +248,31 @@ changed. From these records:
 The report is the instrument for the question "when should the harness swarm?". It is built from the
 first real run, solo or not, because every decision, StaySolo included, is recorded.
 
+**M11. Semantic recall, typed authority (Mark, 2026-12-06: use AILANG's semantic memory).** AILANG
+already ships it: `std/ai.embed` (the operator-configured embedder), `std/sharedindex`
+(`upsertWithEmbedding`/`findByEmbedding`, plus SimHash search), `std/simhash`, `std/sem` frames, and
+`std/sharedmem`. Messages use them (`search --neural`, `dedupe`, `triage`). Measured on heat-rejection
+(V15), the uses split cleanly:
+- **Finding requirements: yes, hybrid.** `search_corpus` ranks passages by neural plus keyword (reciprocal
+  rank fusion). For paraphrased requirement questions it put the answer within the first dozen passages
+  for 8/10 questions, against 6/10 for keyword alone (a grep-like baseline). Its worst first hit was rank
+  79, against 609 for keyword alone. Neural alone found 5/10. This serves register recall, which is scored and gates hard families. The
+  driver embeds the corpus once per task (315 s on this laptop for 3,592 passages) and stores it in the
+  shared index.
+- **Never as authority.** Retrieval proposes; the ledger gate (M2) still checks the exact clause text in
+  the cited document. Semantic memory buys recall; the typed ledger keeps precision.
+- **SimHash: not for search** (1/10), **yes for near-duplicates**, where it is free and deterministic:
+  the same requirement filed twice from two documents, the same failure text recurring (an input to M8's
+  stuckness signal), duplicate reports from swarm workers.
+- **Lessons across runs: measure before trusting.** Failure lessons and M10 decision records as `sem`
+  frames, retrieved at stage start, are plausible. But fuzzy retrieval also surfaces off-topic items: the
+  prompt-matched brain entries injected into the session that wrote this doc were mostly unrelated to it.
+  So lessons are injected only above a score threshold, logged as decisions (M10), and disabled for the
+  same task id in any measured run, so a task never learns its own answers.
+*Track B:* `search_corpus` needs an embedder the kit allows (V8-class premise); keyword search and the
+SimHash uses work anywhere. *Test:* the retrieval benchmark (`ple-harness/bench/retrieval/`) re-run on
+every change to chunking or fusion; a ledger row found only by retrieval must still pass the clause gate.
+
 **M9. The verification loop as a budgeted product.** One iteration = edit a package → `ailang check`
 (compile cache) → `ailang verify --json` on the changed package → emit → self-check → estimate. Target:
 under 10 s for a one-package change, measured per iteration and logged, so a slow loop is a visible
@@ -285,6 +312,7 @@ contract and settle V8–V10.
 | R4 | M6 | TST-PLEADV-11 | a full-length run |
 | R5 | M7 + M9 loop timing | refutation finds a feasible programme for a fixture; loop latency logged | one task, AILANG arm |
 | R6 | M8 policy + M10 records | fixture signals → expected decisions (split, retry, spec check, escalate, merge); records written and linked to outcomes | one task with the policy free to decide; the per-rule report produced |
+| R1b | M11 `search_corpus` (hybrid) + SimHash dedup of ledger rows | retrieval benchmark ≥ V15's hybrid on heat-rejection; extend labels to the other two tasks | same as R1 |
 | R7 | thresholds from R6's report | the config diff cites the report | same task, revised policy vs R6 |
 
 ### Files to Modify/Create (ple-harness)
@@ -326,6 +354,8 @@ No language, parser or type-checker change. The surface is the harness's own cod
 | V11 | `pdftotext` is available in the task containers | all three fetched `environment/Dockerfile`s install `poppler-utils` | Confirmed |
 | V12 | Existing harness behaviour this design changes | ple-harness `415eec2`: `window(head, tail)` at `tools.ail:88` drops the middle of the history; `canLeave(Package) = f.zipped` at `policy.ail:54`; `mustPackageNow` at `policy.ail:67` jumps to Package when no zip exists near the deadline, and the note at `loop.ail:53` tells the model to write `output/submission.zip`; `safeRelPath` at `tools.ail:31` is the only write guard | Confirmed (read) |
 | V14 | AILANG can run worker processes in parallel and merge their output | `std/stream.ail`: subprocess sources delivering stdout as events, and `selectEvents` ("deterministic multi-source event loop… highest-priority sources first, same-priority round-robin"); `std/ai.ail:228` `step(model, …)` takes the model per call | Confirmed (read; not yet run by us) |
+| V15 | Semantic retrieval value on a PLE corpus | heat-rejection, 29 converted documents (CSVs excluded), 3,592 passages of ~900 characters, 10 paraphrased requirement questions labelled by answer wording in the governing documents; first-hit ranks — neural (`embeddinggemma`) [2,61,77,1,2,33,1,25,87,1], BM25 [3,31,83,1,1,609,3,33,6,70], AILANG `std/simhash` [664,124,23,11,54,23,23,3,181,140], hybrid RRF [1,36,56,1,1,79,4,11,12,6]. N=10, one task, author's labels: directional | Measured |
+| V16 | AILANG programs can embed and search vectors | `std/ai.ail:467` `embed(text) -> Result[[float], AIError] ! {AI}`; `std/sharedindex` `upsertWithEmbedding`, `findByEmbedding` | Confirmed (read); persistence across worker processes not yet tested |
 | V13 | The harness already holds `Process` | `main.ail:90` `! {IO, FS, Env, AI, Net, Process, Clock}`; the Local backend already runs `ailang check` through `std/process` (`backend.ail:70`) | Confirmed |
 
 ## Examples
