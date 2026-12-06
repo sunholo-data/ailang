@@ -350,6 +350,23 @@ escalate() {
 		echo "{\"stage\":$k,\"round\":$rd,\"package\":\"$p\",\"tier\":$i,\"result\":$(printf '%s' "$res" | python3 -c 'import json,sys;print(json.dumps(sys.stdin.read()))')}" >>"$OUT/escalations.jsonl"
 		if [ "$res" = ok ]; then echo "$i" >"$OUT/stage$k/tier-$p.txt"; return 0; fi
 		case $res in harness_error*) echo FAIL >"$OUT/stage$k/tier-$p.txt"; return 1 ;; esac
+		# parallel mode: the lead wrote the interface. Models of every tier have rejected the same
+		# lead-written signature (runs 3 and 5), so the refusal goes back to the lead, who may
+		# change the interface or insist; the package then restarts at the cheapest tier.
+		case $res in "unapproved breaking change"*)
+			if [ "$MODE" = parallel ]; then
+				{
+					printf 'Package %s: its agent (tier %s) changed the interface you wrote, and the change was refused: %s\n' "$p" "$i" "$res"
+					python3 -c 'import json,sys
+d=[e for e in json.load(open(sys.argv[1]))["dependencies"] if e["name"]==sys.argv[2]]
+for e in d: print("Your signatures it removed or changed:", "; ".join(e.get("removed") or []) or "none"); print("What it wrote instead:", "; ".join(e.get("added") or []) or "none")' "$OUT/stage$k/$RUN-s$k-r$rd-$p-t$i.class.json" "$NS/$p" 2>/dev/null
+					printf 'What the agent said at the end:\n%s\n\n' "$(tail -c 1500 "$OUT/agents/$RUN-s$k-r$rd-$p-t$i.txt" 2>/dev/null)"
+				} >"$OUT/stage$k/dispute-$p.txt"
+				echo DISPUTE >"$OUT/stage$k/tier-$p.txt"
+				return 1
+			fi
+			;;
+		esac
 		printf '%s\n' "$res" | head -c 3000 >"$OUT/stage$k/note-$p.txt"
 		i=$((i + 1))
 	done
@@ -362,7 +379,7 @@ lead() {
 	local k=$1 rd=$2 extra=$3 p names layers
 	local pf=$OUT/stage$k/lead-r$rd.prompt tag="s$k-lead-r$rd"
 	names=$(pkgs | sed 's/ *$//; s/ /, /g')
-	if [ "$ARM" = M ] || { [ "$ARM" = F ] && [ "$rd" = 1 ]; }; then
+	if [ "$ARM" = M ] || [ "$ARM" = F ]; then
 		lead_write "$k" "$rd" "$names" "$extra"
 		return
 	fi
@@ -510,7 +527,7 @@ arm_d_stage() {
 				start=0
 				if [ -f "$OUT/stage$k/tier-$p.txt" ]; then # redo: one tier above the last success
 					start=$(cat "$OUT/stage$k/tier-$p.txt")
-					[ "$start" = FAIL ] && start=99 || start=$((start + 1))
+					case $start in FAIL) start=99 ;; DISPUTE) start=0 ;; *) start=$((start + 1)) ;; esac
 				fi
 				escalate "$k" "$rd" "$p" "$start" &
 			done
@@ -523,10 +540,15 @@ arm_d_stage() {
 		for p in $(pkgs); do
 			[ "$(cat "$OUT/stage$k/tier-$p.txt" 2>/dev/null)" = FAIL ] && { ok=false; log "stage $k: $p failed at the top of the ladder"; }
 		done
-		if visible "$k" "$OUT/stage$k/visible-r$rd.txt"; then vis=true; break; fi
-		extra=$(printf '\nThis is integration round %s. The briefs so far ran, but the result is wrong.\n%s\nThe program'"'"'s answers to the request'"'"'s example:\n%s\nPackages that changed in earlier rounds, and the ladder tier that succeeded (0 is the cheapest, FAIL means every tier failed): %s\nGive new briefs only for the packages that must redo work. A package you name is redone one tier higher.\n' \
+		disputes=$(cat "$OUT/stage$k"/dispute-*.txt 2>/dev/null)
+		rm -f "$OUT/stage$k"/dispute-*.txt
+		[ -n "$disputes" ] && { ok=false; log "stage $k round $rd: interface disputed by $(printf '%s\n' "$disputes" | grep -o '^Package [a-z0-9_]*' | cut -d' ' -f2 | tr '\n' ' ')"; }
+		if [ -z "$disputes" ] && visible "$k" "$OUT/stage$k/visible-r$rd.txt"; then vis=true; break; fi
+		[ -n "$disputes" ] && visible "$k" "$OUT/stage$k/visible-r$rd.txt"
+		extra=$(printf '\nThis is integration round %s. The briefs so far ran, but the result is wrong.\n%s\nThe program'"'"'s answers to the request'"'"'s example:\n%s\nPackages that changed in earlier rounds, and the ladder tier that succeeded (0 is the cheapest, FAIL means every tier failed): %s\n%s\nGive new briefs only for the packages that must redo work. A package you name is redone one tier higher, except a disputed one, which restarts at tier 0.\n' \
 			"$((rd + 1))" "$(cat "$OUT/stage$k/cascade.txt" 2>/dev/null)" "$(head -c 3000 "$OUT/stage$k/visible-r$rd.txt")" \
-			"$(for p in $(pkgs); do [ -f "$OUT/stage$k/tier-$p.txt" ] && printf '%s=%s ' "$p" "$(cat "$OUT/stage$k/tier-$p.txt")"; done)")
+			"$(for p in $(pkgs); do [ -f "$OUT/stage$k/tier-$p.txt" ] && printf '%s=%s ' "$p" "$(cat "$OUT/stage$k/tier-$p.txt")"; done)" \
+			"$([ -n "$disputes" ] && printf '\nPackage agents disputed the interface you wrote (DISPUTE above). If an agent is right, change the interface yourself, run stubsync, and brief the package again. If it is not, brief it again and say why the interface stands.\n%s\n' "$disputes")")
 	done
 	tiers=$(for p in $(pkgs); do [ -f "$OUT/stage$k/tier-$p.txt" ] && printf '"%s":"%s",' "$p" "$(cat "$OUT/stage$k/tier-$p.txt")"; done | sed 's/,$//')
 	stage_record "$k" "$t0" "$rd" "$vis" ",\"tiers\":{$tiers}"
