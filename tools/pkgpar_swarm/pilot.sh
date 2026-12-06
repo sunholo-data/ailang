@@ -7,6 +7,8 @@
 #   tools/pkgpar_swarm/pilot.sh F <run-id> [stages=1,2,3]   as D, interfaces first: the lead writes
 #                                                          the signatures and contracts with todo
 #                                                          bodies; every package agent then runs at once
+#   tools/pkgpar_swarm/pilot.sh M <run-id> [stages=1,2,3]   the lead chooses, every round: solo (it does
+#                                                          the work), parallel (as F) or layered (as D)
 # Task: PILOT_TASK (default inventory) selects task-<name>/: base/ (one package per directory),
 # requests/r<k>.md (cumulative), optional requests/r<k>.new (new packages: "name: dep dep"),
 # oracle.py (grade|visible <stage> <program-dir>) and task.sh (NS, APP, hints).
@@ -24,8 +26,8 @@
 # T0/T2 (Ollama Cloud) are out of quota, so the ladder is haiku -> luna -> opus.
 # bash 3.2 compatible.
 set -u
-ARM=${1:?arm A, D or F}
-case $ARM in A | D | F) ;; *) echo "arm must be A, D or F" >&2; exit 2 ;; esac
+ARM=${1:?arm A, D, F or M}
+case $ARM in A | D | F | M) ;; *) echo "arm must be A, D, F or M" >&2; exit 2 ;; esac
 RUN=${2:?run id}
 STAGES=${3:-1,2,3}
 HERE=$(cd "$(dirname "$0")" && pwd -P)
@@ -189,7 +191,7 @@ AILANG_NOTE="This is an AILANG project. AILANG is a programming language you pro
 LAYOUT="" # set per stage: packages can appear
 set_layout() {
 	LAYOUT="$($LIB layout "$R" "$APP") $RUN_HINT"
-	[ "$ARM" = F ] && write_stubsync
+	case $ARM in F | M) write_stubsync ;; esac
 	return 0
 }
 
@@ -288,7 +290,7 @@ attempt() {
 	{
 		echo "You are one of several agents working in parallel on an AILANG monorepo at $R, each owning one package. $LAYOUT"
 		echo "You own the package in $R/$p and may edit files only there; the other packages are read-only to you (you can read them). Do only your package's part, as your brief says."
-		[ "$ARM" = F ] && echo "The lead has already written this change's interface: every new or changed exported type, signature and contract, with the body \`unreachable(\"todo: ...\")\` wherever code is still missing. Replace every todo body in your package with working code. You may add private helpers and new exports, but do not change or remove an exported signature or contract that exists now: that is a breaking change and is refused. The other packages' agents are filling in their own todo bodies at the same time as you, so a call into a dependency may still stop at a todo: write your code against its signature and contract, and do not wait for it."
+		[ "$MODE" = parallel ] && echo "The lead has already written this change's interface: every new or changed exported type, signature and contract, with the body \`unreachable(\"todo: ...\")\` wherever code is still missing. Replace every todo body in your package with working code. You may add private helpers and new exports, but do not change or remove an exported signature or contract that exists now: that is a breaking change and is refused. The other packages' agents are filling in their own todo bodies at the same time as you, so a call into a dependency may still stop at a todo: write your code against its signature and contract, and do not wait for it."
 		echo "$AILANG_NOTE"
 		echo "Your dependencies resolve from checkpoints, and \`ailang lock --refresh-checkpoints\` has already picked up their latest ones. When your package is done, \`ailang check --package .\` must pass; then run \`ailang pkg checkpoint --agent $id\` in $R/$p. Your work counts only if that command succeeds."
 		printf '\nYour brief:\n%s\n' "$brief"
@@ -304,7 +306,7 @@ attempt() {
 		rollback "$p" "$before" >/dev/null
 		return
 	fi
-	if [ "$ARM" = F ] && [ -n "$(todos "$R/$p")" ]; then
+	if [ "$MODE" != layered ] && [ -n "$(todos "$R/$p")" ]; then
 		echo "left todo bodies (model ${lane#*:}): $(grep -rn 'unreachable("todo' "$R/$p" --include='*.ail' | head -5 | tr '\n' ' ')"
 		revert "$p" "$before" >/dev/null
 		return
@@ -350,8 +352,8 @@ lead() {
 	local k=$1 rd=$2 extra=$3 p names layers
 	local pf=$OUT/stage$k/lead-r$rd.prompt tag="s$k-lead-r$rd"
 	names=$(pkgs | sed 's/ *$//; s/ /, /g')
-	if [ "$ARM" = F ] && [ "$rd" = 1 ]; then
-		lead_interface "$k" "$names"
+	if [ "$ARM" = M ] || { [ "$ARM" = F ] && [ "$rd" = 1 ]; }; then
+		lead_write "$k" "$rd" "$names" "$extra"
 		return
 	fi
 	layers=$($LIB waves "$R" "$APP" | sed 's/ / and /g' | tr '\n' ';' | sed 's/;$//; s/;/; then /g')
@@ -385,38 +387,62 @@ take_briefs() {
 	done
 }
 
-# lead_interface <k> <names>: arm F, round 1. The lead writes the interface (types, signatures,
-# contracts, todo bodies) into the packages and checkpoints it with stubsync. The harness re-runs
-# stubsync and gives the lead one more call if it fails. Returns 1 if there is no usable interface.
-lead_interface() {
-	local k=$1 names=$2 res
-	local pf=$OUT/stage$k/lead-r1.prompt tag="s$k-lead-r1"
+# lead_write <k> <round> <names> <extra>: a lead that may edit the packages. Arm F, round 1: it
+# writes the interface (types, signatures, contracts, todo bodies). Arm M, every round: it first
+# chooses a mode: solo (it does the work itself), parallel (the interface, then every briefed
+# package at once) or layered (briefs only, packages in dependency layers). Its edits are
+# checkpointed with stubsync; the harness re-runs stubsync and gives the lead one more call if it
+# fails. Sets $OUT/stage<k>/mode-r<round>.txt. Returns 1 if there is nothing usable.
+lead_write() {
+	local k=$1 rd=$2 names=$3 extra=$4 res mode
+	local pf=$OUT/stage$k/lead-r$rd.prompt tag="s$k-lead-r$rd"
 	{
 		echo "You are the lead of a team of package agents changing an AILANG monorepo at $R. $LAYOUT"
 		echo "$AILANG_NOTE"
-		echo "You design the change and write its interface; package agents write the code, all at the same time. Edit the packages to add or change every exported type, function signature and contract (requires/ensures) the request needs, and give every function body you add or change the body \`unreachable(\"todo: <what it must do>\")\` (\`unreachable: string -> a\` type-checks anywhere). Do not write function bodies yourself: the package agents do. Type definitions and constants are interface: write them in full."
-		echo "Dependents build against their dependencies' checkpoints, not their files. Run \`stubsync\` (on your PATH) after editing: it checkpoints every package, dependencies first, and stops at the first one that does not compile. You are done when stubsync succeeds."
-		echo "Then reply with only a JSON object: {\"briefs\": {\"<package>\": \"<brief>\", ...}}, one brief for each package with todo bodies to fill in. Each package agent sees only its brief, the request and the code: say what its bodies must do beyond what the signatures and contracts already say. A package agent may not change an exported signature or contract you wrote. Package names are $names."
+		if [ "$ARM" = M ]; then
+			echo "You decide how this round's work is done, and you may edit any package. Choose one mode:"
+			echo "- solo: you make the whole change yourself, and brief no one."
+			echo "- parallel: you write the change's interface (below), then every package you brief fills in its own todo bodies, all at the same time."
+			echo "- layered: you edit nothing and only brief; package agents run in dependency layers ($($LIB waves "$R" "$APP" | sed 's/ / and /g' | tr '\n' ';' | sed 's/;$//; s/;/; then /g')), each building against the checkpoints of the layers before."
+			echo "Package agents run a cheaper, slower model than you, about a twentieth of your price per token; your own work is the most expensive part of the team's cost, and agents that run at the same time save wall-clock time. Choose the mode that gets this request right at the lowest cost and time."
+		else
+			echo "You design the change and write its interface; package agents write the code, all at the same time."
+		fi
+		echo "Writing an interface: add or change every exported type, function signature and contract (requires/ensures) the change needs, and give every NEW function the body \`unreachable(\"todo: <what it must do>\")\` (\`unreachable: string -> a\` type-checks anywhere). Type definitions and constants are interface: write them in full. Never replace a working body with a todo: where an existing function must change, keep its body and either put a todo only in the new branch (for example \`if <new case> then unreachable(\"todo: ...\") else <the existing code>\`) or leave the body as it is and say in that package's brief what must change. Do not write the new bodies yourself: the package agents do."
+		echo "Dependents build against their dependencies' checkpoints, not their files. If you edit anything, run \`stubsync\` (on your PATH) afterwards: it checkpoints every package, dependencies first, and stops at the first one that does not compile. Your edits count only once stubsync succeeds."
+		printf '%s\n' "$extra"
+		if [ "$ARM" = M ]; then
+			echo "Then reply with only a JSON object: {\"mode\": \"solo\" | \"parallel\" | \"layered\", \"briefs\": {\"<package>\": \"<brief>\", ...}, \"approve_breaking\": [\"<package>\", ...]}. Brief only packages that must change (none in solo mode). Each package agent sees only its brief, the request and the code. In layered mode a brief must state the exact exported names, types and signatures the package must provide and may use; a change that removes or changes an exported signature is refused unless you approve it for that package. In parallel mode a package agent may not change an exported signature or contract you wrote. Package names are $names."
+		else
+			echo "Then reply with only a JSON object: {\"briefs\": {\"<package>\": \"<brief>\", ...}}, one brief for each package with todo bodies to fill in or bodies to change. Each package agent sees only its brief, the request and the code: say what its bodies must do beyond what the signatures and contracts already say. A package agent may not change an exported signature or contract you wrote. Package names are $names."
+		fi
 		printf '\nThe request:\n%s\n' "$(cat "$TASK/requests/r$k.md")"
 	} >"$pf"
-	log "stage $k round 1: lead $LEAD (interface)"
-	run_agent "$tag" "$LEAD" "$R" "$pf" ",\"stage\":$k,\"role\":\"lead\",\"round\":1" "$R" "$W/store" >/dev/null
-	$LIB leadjson "$OUT/agents/$tag.txt" "$OUT/stage$k/lead-r1.json" 2>/dev/null
-	if ! res=$("$W/bin/stubsync" 2>&1) || [ ! -f "$OUT/stage$k/lead-r1.json" ]; then
-		log "stage $k: the lead's interface does not compile or its reply has no JSON; one more lead call"
+	log "stage $k round $rd: lead $LEAD (writes)"
+	run_agent "$tag" "$LEAD" "$R" "$pf" ",\"stage\":$k,\"role\":\"lead\",\"round\":$rd" "$R" "$W/store" >/dev/null
+	$LIB leadjson "$OUT/agents/$tag.txt" "$OUT/stage$k/lead-r$rd.json" 2>/dev/null
+	if ! res=$("$W/bin/stubsync" 2>&1) || [ ! -f "$OUT/stage$k/lead-r$rd.json" ]; then
+		log "stage $k: the lead's edits do not compile or its reply has no JSON; one more lead call"
 		{
-			printf 'Your interface is not finished. stubsync says:\n%s\n\n' "$res"
-			echo "Fix it, run stubsync until it succeeds, and reply with only the JSON object of briefs."
+			printf 'Your round is not finished. stubsync says:\n%s\n\n' "$res"
+			echo "Fix it, run stubsync until it succeeds, and reply with only the JSON object."
 			echo
 			cat "$pf"
 		} >"$pf.fix"
-		run_agent "$tag-fix" "$LEAD" "$R" "$pf.fix" ",\"stage\":$k,\"role\":\"lead\",\"round\":1" "$R" "$W/store" >/dev/null
-		$LIB leadjson "$OUT/agents/$tag-fix.txt" "$OUT/stage$k/lead-r1.json" 2>/dev/null
-		res=$("$W/bin/stubsync" 2>&1) || { log "stage $k: the interface still does not compile: $(printf '%s' "$res" | head -3 | tr '\n' ' ')"; return 1; }
-		[ -f "$OUT/stage$k/lead-r1.json" ] || { log "lead reply has no JSON object"; return 1; }
+		run_agent "$tag-fix" "$LEAD" "$R" "$pf.fix" ",\"stage\":$k,\"role\":\"lead\",\"round\":$rd" "$R" "$W/store" >/dev/null
+		$LIB leadjson "$OUT/agents/$tag-fix.txt" "$OUT/stage$k/lead-r$rd.json" 2>/dev/null
+		res=$("$W/bin/stubsync" 2>&1) || { log "stage $k: the lead's edits still do not compile: $(printf '%s' "$res" | head -3 | tr '\n' ' ')"; return 1; }
+		[ -f "$OUT/stage$k/lead-r$rd.json" ] || { log "lead reply has no JSON object"; return 1; }
 	fi
-	log "stage $k: interface checkpointed; todo bodies in: $(todos | sed "s#^$R/##; s#/.*##" | sort -u | tr '\n' ' ')"
-	take_briefs "$k" 1
+	mode=parallel
+	[ "$ARM" = M ] && mode=$($LIB get "$OUT/stage$k/lead-r$rd.json" "d.get('mode', '')")
+	case $mode in solo | parallel | layered) ;; *)
+		log "stage $k round $rd: lead chose no valid mode ($mode); running it as layered"
+		mode=layered ;;
+	esac
+	echo "$mode" >"$OUT/stage$k/mode-r$rd.txt"
+	log "stage $k round $rd: mode $mode; todo bodies in: $(todos | sed "s#^$R/##; s#/.*##" | sort -u | tr '\n' ' ')"
+	take_briefs "$k" "$rd"
 }
 
 # cascade <k> <pkg...>: bring each package (dependencies first) onto its dependencies' latest
@@ -453,10 +479,13 @@ arm_d_stage() {
 	for rd in $(seq 1 "$ROUNDS"); do
 		[ $(($(now) - t0)) -ge "$STAGE_SECS" ] && break
 		lead "$k" "$rd" "$extra" || break
+		MODE=layered
+		[ "$ARM" = F ] && MODE=parallel
+		[ -f "$OUT/stage$k/mode-r$rd.txt" ] && MODE=$(cat "$OUT/stage$k/mode-r$rd.txt")
 		ok=true done_pkgs=""
 		rm -f "$OUT/stage$k/cascade.txt"
 		waves=$($LIB waves "$R" "$APP")
-		[ "$ARM" = F ] && waves=$(pkgs) # the interface is checkpointed: every package agent at once
+		[ "$MODE" = layered ] || waves=$(pkgs) # an interface is checkpointed: every package agent at once
 		for w in $(seq 1 "$(printf '%s\n' "$waves" | wc -l | tr -d ' ')"); do
 			wave=$(printf '%s\n' "$waves" | sed -n "${w}p")
 			# every package below this layer must sit on its dependencies' latest checkpoints first
