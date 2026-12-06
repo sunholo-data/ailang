@@ -1,0 +1,18 @@
+module inv/parse/csv
+
+import std/string (split, trim, lines, stringToInt)
+import std/list (filterMap)
+import pkg/inv/model/item (Item, mkItem)
+
+-- "sku,qty,priceCents" -> an Item; anything else is skipped.
+export pure func parseLine(line: string) -> Option[Item] =
+  match split(trim(line), ",") {
+    [sku, q, p] =>
+      match (stringToInt(trim(q)), stringToInt(trim(p))) {
+        (Some(qq), Some(pp)) => Some(mkItem(trim(sku), qq, pp)),
+        _ => None
+      },
+    _ => None
+  }
+
+export pure func parseAll(text: string) -> [Item] = filterMap(parseLine, lines(text))

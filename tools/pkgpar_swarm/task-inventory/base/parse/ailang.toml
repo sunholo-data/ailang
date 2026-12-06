@@ -1,0 +1,10 @@
+[package]
+name = "inv/parse"
+version = "0.1.0"
+edition = "1"
+[exports]
+modules = ["inv/parse/csv"]
+[dependencies]
+"inv/model" = { path = "../model", resolve = "checkpoint" }
+[effects]
+max = []

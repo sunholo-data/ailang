@@ -1,0 +1,31 @@
+module inv/stats/totals
+
+import std/list (foldl, length, sortBy)
+import std/string (compare)
+import pkg/inv/model/item (Item, valueCents)
+
+export pure func itemCount(items: [Item]) -> int = length(items)
+
+export pure func totalUnits(items: [Item]) -> int =
+  foldl(\acc it. acc + it.qty, 0, items)
+
+export pure func totalValueCents(items: [Item]) -> int =
+  foldl(\acc it. acc + valueCents(it), 0, items)
+
+pure func addTo(acc: [(string, int)], cat: string, v: int) -> [(string, int)] =
+  match acc {
+    [] => [(cat, v)],
+    (c, x) :: rest => if c == cat then (c, x + v) :: rest else (c, x) :: addTo(rest, cat, v)
+  }
+
+-- (category, total value in cents), sorted by category name.
+export pure func valueByCategory(items: [Item]) -> [(string, int)] {
+  let acc = foldl(\a it. addTo(a, it.category, valueCents(it)), [], items);
+  sortBy(\x y. match (x, y) { ((a, _), (b, _)) => compare(a, b) }, acc)
+}
+
+export pure func discountPct(category: string) -> int =
+  if category == "bulk" then 10 else if category == "clearance" then 50 else 0
+
+export pure func discountedCents(items: [Item]) -> int =
+  foldl(\acc it. acc + valueCents(it) * (100 - discountPct(it.category)) / 100, 0, items)

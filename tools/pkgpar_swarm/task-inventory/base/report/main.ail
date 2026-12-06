@@ -1,0 +1,20 @@
+module inv/report/main
+
+import std/io (println)
+import std/fs (readFile)
+import pkg/inv/parse/csv (parseAll)
+import pkg/inv/stats/totals (itemCount, totalUnits, totalValueCents)
+
+-- 12345 -> "123.45"
+export pure func money(cents: int) -> string {
+  let frac = cents % 100;
+  let pad = if frac < 10 then "0" else "";
+  "${show(cents / 100)}.${pad}${show(frac)}"
+}
+
+export func main() -> () ! {IO, FS} {
+  let items = parseAll(readFile("input.csv"));
+  println("items: ${show(itemCount(items))}");
+  println("units: ${show(totalUnits(items))}");
+  println("value: ${money(totalValueCents(items))}")
+}

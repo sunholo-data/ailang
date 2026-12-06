@@ -1,0 +1,12 @@
+module inv/stats/totals
+
+import std/list (foldl, length)
+import pkg/inv/model/item (Item, valueCents)
+
+export pure func itemCount(items: [Item]) -> int = length(items)
+
+export pure func totalUnits(items: [Item]) -> int =
+  foldl(\acc it. acc + it.qty, 0, items)
+
+export pure func totalValueCents(items: [Item]) -> int =
+  foldl(\acc it. acc + valueCents(it), 0, items)

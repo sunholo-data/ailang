@@ -1,0 +1,12 @@
+[package]
+name = "inv/report"
+version = "0.1.0"
+edition = "1"
+[exports]
+modules = ["inv/report/main"]
+[dependencies]
+"inv/parse" = { path = "../parse", resolve = "checkpoint" }
+"inv/stats" = { path = "../stats", resolve = "checkpoint" }
+"inv/model" = { path = "../model", resolve = "checkpoint" }
+[effects]
+max = ["IO", "FS"]
