@@ -1,29 +1,31 @@
-# M-EVAL-LONG-HORIZON-PLE: A Long-Horizon AILANG-vs-Python Pilot on 3 Engineering Tasks from Physical-Engineering's Last Exam
+# M-EVAL-LONG-HORIZON-PLE: Our Own AILANG Harness, on AILANG World, Measured on 3 Long-Horizon Engineering Tasks from Physical-Engineering's Last Exam
 
 **Status**: Planned. Track A (internal) is designed here; Track B (competition compliance) runs only if Track A is promising.
 **Target**: v1_1_0
 **Priority**: P1
-**Estimated**: Track A about 4 working days, plus up to about 5 days of wall-clock runs (each run can take 6 hours)
-**Dependencies**: access to the gated dataset `google/physical-engineerings-last-exam` (granted 2026-12-06); the Design Freeze items
+**Estimated**: Track A about 8 working days (harness, MCP client package, pilot), plus up to about 5 days of wall-clock runs; the World-side work is costed in its own doc
+**Dependencies**: dataset access (granted 2026-12-06); the World doc [`w-external-harness-long-horizon`](../../../../ailang-world/design_docs/planned/w-external-harness-long-horizon.md) (in the `ailang-world` repo); the Design Freeze items
 
 ## Problem Statement
 
-Every AILANG-vs-Python number we hold comes from **short tasks**. They run for minutes, need one program,
+Two things are missing, and PLE lets us build and measure both at once.
+
+**1. We have no harness of our own written in AILANG for long, multi-deliverable work.** motoko is experimental
+and its core is frozen by design. Our other lanes (Claude Code, codex, pi, opencode) are other people's loops.
+The question behind the self-specializing-harness program, whether AILANG is a good language to build agent
+harnesses in, has not been tested on a task that takes hours.
+
+**2. Every AILANG-vs-Python number we hold comes from short tasks.** They run for minutes, need one program,
 and cost a few cents to a few dollars. In that regime AILANG costs more:
 
 - Median agent cost: $0.42 for AILANG against $0.14 for Python (V5, Haiku 4.5, CP pack).
 - Tessera pilot, 2026-12-05: Haiku 5.5 costs $0.77 against $0.30; gemini-4-hydrogen $2.51 against $1.71 (`tools/thirdparty-bench/tessera/RESULTS_v1_0_0.md`).
 
 There is one encouraging signal: on Tessera, Haiku 5.5 scores 6.00/8 in AILANG and 6.67/8 with Z3, against
-5.33/8 in Python.
-
-The claim we actually want to test is different. **AILANG pays off over longer projects, through more
-reliable code**, because the teaching prompt is a fixed cost per task while the gain from types, effects
-and contracts grows with project size. Short benchmarks cannot test that: on them the fixed overhead
-dominates. Our maintenance-eval programme ([taskpack](../m-maintenance-eval-taskpack.md)) measures
-change-reliability (H2 of the [advantage programme](../v0_55_0/m-eval-ailang-advantage-program.md)), but
-on code-maintenance tasks we write ourselves. We have **no externally authored, independently graded,
-multi-hour task** on which to compare the two languages.
+5.33/8 in Python. The claim we want to test is that **AILANG pays off over longer projects, through more
+reliable code**: the teaching prompt is a fixed cost per task, while the gain from types, effects and
+contracts grows with project size. We have no externally authored, independently graded, multi-hour task to
+test it on.
 
 **Physical-Engineering's Last Exam (PLE)** supplies one. It is an 85-task benchmark from Google Cloud AI
 Research with Mercor, covering structural, civil, electrical and mechanical engineering. Its 29 dev tasks
@@ -33,39 +35,44 @@ are public under CC BY 4.0, **with their graders**. Each task:
 - asks for several linked deliverables in exact formats, from given templates (for example `seismic-diaphragm-shear`: a machine-readable `design_record.json`, a DXF with 7 named layers, an xlsx with 6 named sheets, a constraint register and a design-basis narrative);
 - is re-analysed by the project's own protocol and scored 0–1. A package that is never written scores 0, a broken hard requirement caps an item at 0.4, and a constraint register that finds under 60% of the governing requirements loses that credit entirely.
 
-The published baseline, Claude Opus 5.5 in Claude Code, scores 50.6% at $17.18 per task. These are the
-long, failure-sensitive projects where the claim either shows up or does not.
+The published baseline, Claude Opus 5.5 in Claude Code, scores 50.6% at $17.18 per task.
 
-**Impact:** a measured answer, from a task set we did not write, to whether AILANG's advantage appears at
-long horizons. It is evidence for or against the programme's central thesis, and a third-party results page
-in the pattern of Tessera.
+**Impact:**
+- A harness of our own, written in AILANG, with swappable model and tool backends. It is reusable beyond PLE, and it is the core of a competition entry if Track B happens.
+- A native AILANG MCP client package. No AILANG program can call an MCP server over HTTP today (V20).
+- The first long-horizon eval for AILANG World, with World as the tool and trace layer under an external harness.
+- A measured answer, on tasks we did not write, to whether AILANG's advantage appears at long horizons.
 
 ## Two tracks
 
 | | Track A: internal (this doc) | Track B: competition compliance (only if A is promising) |
 |---|---|---|
-| Runner | `ailang eval-suite --agent` on the Studio rig | Google's kit: `eval/run.py`, Harbor, Docker |
-| Models | subscription or flat-rate lanes only (Claude Code OAuth, codex OAuth, Ollama Cloud) | one of the 11 `google-cloud/<id>` models through Google's Vertex proxy |
+| Harness | **ours, in AILANG** | the same harness |
+| Model backend | Ollama Cloud (flat rate) and the rig's local models, through `std/ai`'s Ollama lane | Google's `google-cloud/<id>` models through the Vertex proxy |
+| Tool backend | AILANG World, through its MCP endpoint (`/mcp/`) | PLE's `taskbridge` (`exec`/`read_file`/`write_file`) over the kit's Relay |
 | Grading | PLE's own graders, run by `grade.py` | PLE's own graders, run by the kit |
-| Spend | no API keys, no Vertex billing | Vertex billing to our GCP project |
-| Docker | none | required |
+| Spend | no API keys, no Vertex billing, no Docker | Vertex billing; Docker and Harbor |
 
-**Mark, 2026-12-06:** no Docker and no API tokens. Start with our own runner and checks; move to
-competition compliance only if the internal results look promising. Track B is a separate decision, and
-nothing in Track A depends on it.
+**Mark, 2026-12-06:**
+- no Docker and no API tokens;
+- start with our own runner and checks, and move to competition compliance only if the internal results look promising;
+- build our own harness rather than measure someone else's; motoko is too experimental for this;
+- World is the substrate;
+- the native MCP client package and the harness in its own repo, as recommended.
 
 ## Goals
 
-**Primary goal:** Run the 3 selected PLE dev tasks through our own eval runner under two arms that differ
-only in the language the agent writes its design model in (AILANG with contracts, against Python). Grade them
-with PLE's graders and report score, run-to-run variance, failure modes and cost.
+**Primary goal:** Build a small, generic AILANG harness for long engineering tasks. Run it on the 3 selected
+PLE dev tasks through AILANG World, with two arms that differ only in the language the agent writes its design
+model in (AILANG with contracts, against Python). Grade the runs with PLE's graders.
 
 **Success metrics** (all descriptive; see "What this pilot can and cannot claim"):
 - S1: mean reward per arm per task, 0–1, from the PLE graders run unmodified.
 - S2: spread of reward across trials per arm per task. This is the reliability claim.
 - S3: hard-requirement caps hit, and deliverables missing or rejected for format, per arm. Where a grader does not report these separately, S3 is the share of runs scoring 0.
-- S4: tokens, turns, wall time and quota used per task (cost at list price where the lane reports one; on subscription lanes `cost > 0` is a list-price figure, not money spent).
-- S5: arm compliance. The share of each AILANG-arm run's calculations that actually ran in AILANG, read from the transcript (`ailang chains chat`), because an arm that quietly falls back to Python measures nothing.
+- S4: tokens, model calls, tool calls and wall time per task.
+- S5: arm compliance. The share of each AILANG-arm run's calculations that actually ran in AILANG, read from World's provenance (which tool ran what), because an arm that quietly falls back to Python measures nothing.
+- S6: harness health. Runs that ended because of a harness fault (crash, lost World session, budget exhausted) rather than the model's work, per run. Target 0 by Phase 3.
 
 ### What this pilot can and cannot claim
 
@@ -75,148 +82,184 @@ pass/fail, and it withholds the p-value below 10 discordant pairs. So this pilot
 significance**. It reports per-task distributions, and it decides whether to widen (more tasks, Track B) or
 stop. A difference large enough to see in 9 pairs is large. A null result here means "not large", not "none".
 
+A score from our harness on an Ollama Cloud model is **not comparable** with the paper's Claude Opus 5.5
+baseline: model and harness both differ. The comparison that holds is between the two arms inside our harness.
+
 ## High-Impact Decisions
 
 | Decision | Why High Impact | Chosen By | Deadline | Change Cost |
 |----------|-----------------|-----------|----------|-------------|
-| Which subscription or flat-rate lanes run the arms | Six-hour runs use real quota: 3 tasks × 2 arms × 3 trials = 18 runs per lane. Learnability and score both depend on the model | human | design | low |
-| Where graders run: a local venv on the rig, or a Cloud Build job | PLE graders expect Harbor's container layout (`/tests`, `/logs/verifier`, the artifact path in `task.toml`). A container reproduces it exactly; a venv needs path mapping that may not match what the grader expects | human (recommended: Cloud Build) | design | med |
-| The treatment variable: only the **design-model language** differs. Deliverable emission (xlsx/dxf/pdf) is Python in both arms | Isolates the language claim. Emitting in AILANG would measure library coverage (no xlsx/dxf in `std/`), not reliability | human (confirmed 2026-12-06 with the selection) | design | high |
-| Keep PLE's fair-play rule in Track A: no person or agent reads grader files | Track A is not an entry, but reading graders would taint a later Track B entry and let prompts be tuned to the grader | human (recommended: keep) | design | high |
-| Add an `input_dir` field to the benchmark spec | The task workspaces hold 24–26 binary files each (pdf, xlsx, dxf, png); `input_files` writes text only | agent | design | low |
+| The harness is our own AILANG program, not motoko or an agent CLI | Decides what the pilot measures and what we keep afterwards | human (decided 2026-12-06) | design | high |
+| Models come from Ollama Cloud (flat rate) and the rig's local models | Claude and codex subscriptions work only inside their own CLIs (memory: Anthropic OAuth is Claude-Code-only, enforced), so a harness of our own cannot use them without API keys | human (decided 2026-12-06, with "no API tokens") | design | low |
+| World is the tool and trace layer | Gives call-level provenance, `why`, confinement without Docker, budgets and outcome records; costs the World-side work in its own doc | human (decided 2026-12-06) | design | high |
+| A native AILANG MCP client package (`sunholo/mcp_client`) | The harness reaches World through it; it is reusable by any AILANG agent and unblocks motoko's `mcp-http` stub | human (decided 2026-12-06) | design | med |
+| The harness lives in its own new public repo | A Track B entry must be a public repo; keeps harness code out of the language repo | human (decided 2026-12-06) | design | low |
+| Which Ollama Cloud model(s) run the arms | Learnability and score depend on it | agent, from the Phase 2 smoke run, within the weekly limit | design | low |
+| The treatment variable: only the **design-model language** differs; deliverable emission (xlsx/dxf/pdf) is Python in both arms | Isolates the language claim | human (confirmed 2026-12-06) | design | high |
+| Keep PLE's fair-play rule in Track A: no person or agent reads grader files | Keeps a later Track B entry clean and stops prompts being tuned to the grader | human (recommended: keep) | design | high |
+| Where graders run: a local venv on the rig, or a Cloud Build job | PLE graders expect Harbor's container layout; a container reproduces it exactly | human (recommended: Cloud Build) | design | med |
 
 ### Design Freeze
 
 Before Phase 1 begins:
 
-- [ ] Mark picks the lanes (suggested: one Claude Code OAuth lane and one Ollama Cloud flat-rate lane through motoko, so the pilot also compares a frontier model with our own harness)
-- [ ] Mark picks where graders run (suggested: Cloud Build in `europe-west3`, no local Docker)
-- [ ] Mark confirms the fair-play rule holds in Track A
+- [x] Our own AILANG harness, own repo; Ollama Cloud models; World underneath; native MCP client package (2026-12-06)
 - [x] Treatment variable: design-model language only (2026-12-06)
 - [x] Tasks: `seismic-diaphragm-shear`, `heat-rejection-life-cycle-cost`, `frame-extension-method` (`tools/thirdparty-bench/ple/SELECTION.md`, 2026-12-06)
+- [ ] Mark confirms the fair-play rule holds in Track A
+- [ ] Mark picks where graders run (suggested: Cloud Build in `europe-west3`, no local Docker)
+- [ ] Mark names the harness repo (suggested: `sunholo-data/ple-harness`, Apache-2.0)
+- [ ] The World-side doc's decisions (its own Design Freeze)
 
 ## Solution Design
 
 ### Overview
 
-Follow the Tessera third-party pattern (`tools/thirdparty-bench/tessera/`): fetch the external benchmark at a
-pinned commit, commit nothing of its content, generate a benchmark spec for `ailang eval-suite --agent
---benchmark-dir`, and grade with the benchmark's **unmodified** graders through `grade_cmd`. The agent
-runs as an ordinary eval-suite agent run, so every existing instrument applies: banked rows,
-`error_category`, `ailang chains chat`, `eval-elo`, `eval-paired`, and the rig's quota accounting.
+```
+ driver (run.sh / run.py)                          ┌── PLE grader (grade.py → Cloud Build or venv)
+   │ prep worktree + venv, mint World episode      │
+   ▼                                               │
+ ple-harness (AILANG) ── std/ai (Ollama lane) ──▶ model
+   │  stages · policies · contracts                │
+   └── sunholo/mcp_client ──HTTP /mcp/ + Bearer──▶ ailang-worldd ── srt sandbox ──▶ worktree (task files, venv)
+                                                        │
+                                                        └── transition log · provenance · outcome record
+```
 
-### One generic harness; specialization happens at run time
-
-Each lane's harness (Claude Code, motoko and so on) is **the same program for every task**, and the arm
-prompt is the same for every task. Any task-specific branch would turn the result into a measurement of our
-tailoring, not of the language.
-
-The tailoring therefore happens **inside the run**, and it is the treatment. In both arms the agent first
-builds a task-specific design model from the brief: the domain types, the quantities, and the constraint
-register as checks. It then writes deliverables from that model. In the AILANG arm, that task-specific
-artifact is typed, effect-checked and contract-verified (`ailang check --verify`) before anything ships. In
-the Python arm it is checked by asserts. The pilot measures which kind of self-built specialization holds up
-better over a multi-hour task.
-
-A stronger form, where the harness writes and loads its own task-specific **extensions** (checkers, unit
-handling, deliverable validators) partway through a run, is Future Work.
+The harness is a **generic** AILANG program: the same code and prompts for every task. The only per-task input
+is the task's own brief. Tailoring happens inside the run: the agent builds a task-specific design model from
+the brief (domain types, quantities, the constraint register as checks) and writes every deliverable from it.
+In the AILANG arm that model is typed, effect-checked and contract-verified (`ailang check --verify`) before
+anything ships. In the Python arm it is checked by asserts. The pilot measures which kind of self-built
+specialization holds up better over a multi-hour task.
 
 ### Architecture
 
 **Components:**
-1. **`fetch.sh`.** Downloads the 3 selected tasks at dataset commit `9ca4de83` into a scratch directory with the `huggingface_hub` Python API (`snapshot_download`, `allow_patterns` per task, `ignore_patterns=["*/tests/*", "*/solution/*"]`). That copy is what the agent side sees. Grader folders are fetched separately, only by `grade.py`, into a directory no agent workspace or prompt references.
-2. **`gen.py`.** Writes one benchmark spec per task:
-   - `input_dir`: the task's `environment/filesystem/<world>/` tree (new spec field, component 6).
-   - `task_prompt`: the task's `instruction.md` with `/filesystem/<world>/` rewritten to the workspace root (3–5 references per task; V16), followed by the arm addendum.
-   - `timeout: 21600` (the task's agent limit), `exec_timeout` set to the grader's `timeout_sec` (4,800 s for seismic).
-   - `agent_env`: `PATH` with a pinned task venv first, so `python3` has the task's packages in both arms.
-   - `grade_cmd`: `python3 grade.py <task> ${WORKSPACE} --lang ${LANG}`.
-   - `languages: [ailang, python]`.
-3. **The task venv.** Built once per task with `uv` from the task's own `requirements.txt` (or, for `frame-extension-method`, the `pip install` line in its Dockerfile), on Python 3.12, so the agent sees what the task image would give it. `ailang` is already on the rig's PATH.
-4. **Arm addenda** (`ARM_PYTHON.md`, `ARM_AILANG.md`):
-   - **`python`:** "Build a single design model in Python (`design.py`) holding every quantity, load case and constraint in the register; check every constraint in code before writing deliverables; write deliverables from that model only."
-   - **`ailang`:** the same, with the design model in AILANG (`design.ail`): records and ADTs for the domain, each register constraint as a `requires`/`ensures` contract, `ailang check --verify` before any deliverable is written, and a JSON export (`design.json`) that the Python emission step reads. Contract guidance adapted from Tessera's `TASK_AILANG_CONTRACTS.md`.
-   - In both arms, deliverable files are written by Python reading the design model's output.
-5. **`grade.py`.** Collects `output/submission.zip` from the workspace and runs the task's PLE grader, then prints `GRADE_REWARD: <float>` and writes a JSONL row (task, lang, workspace, reward, grader exit code, duration) to a results file outside the repo. It exits 0 when a reward was produced, whatever its value, so the banked pass bit means "graded" and the reward lives in the JSONL. Two backends, chosen in the Design Freeze:
-   - **Cloud Build (recommended):** submit the submission and the grader folder to a build that uses the grader's own `tests/Dockerfile` and runs `test.sh` in Harbor's layout. It reproduces the verifier container exactly, uses our GCP infrastructure, needs no local Docker, and calls no model (all three tasks are `checks`-graded, network off).
-   - **Local venv:** install the grader's `requirements.txt` and run `test.sh` with Harbor's paths mapped to temporary directories. Cheaper, but it relies on Harbor's documented contract matching what the grader expects. Validated against the Cloud Build backend on one run before being trusted.
-6. **`input_dir` in the benchmark spec** (`internal/eval_harness/spec.go`, `agent_validation.go`): a directory, relative to the spec file or absolute, copied into the workspace before the agent starts and re-seeded before grading like `input_files`, except for `solution_files`. Binary-safe. About 60 lines plus tests.
-7. **`summarize.py`.** Joins the banked rows with the grader JSONL and writes S1–S5 per (lane, task, arm, trial), plus a markdown table. It reads no grader file.
+
+1. **`sunholo/mcp_client` (new AILANG package, in `ailang-packages`).** An MCP Streamable-HTTP client built on `std/net` (`httpRequest` for JSON-RPC POSTs) and `std/stream` (`ssePost`, for servers that reply as an SSE stream). Scope:
+   - `initialize` and `notifications/initialized`;
+   - `tools/list`, `tools/call`;
+   - echo `Mcp-Session-Id` when issued; send `MCP-Protocol-Version` after initialize; send arbitrary headers (World needs `Authorization: Bearer <session token>`);
+   - typed results: `Result[ToolResult, McpError]`, with `isError` results kept distinct from transport errors.
+
+   Pure JSON-RPC encode/decode functions carry contracts and inline tests; the effectful client is a thin `! {Net}` shell. No stdio transport in v1 (motoko's Node bridge covers stdio).
+2. **The harness (new AILANG program, own repo).**
+   - **Loop:** `std/ai.step` with tool schemas, over the Ollama lane; prompt caching where the lane supports it; a step budget and a wall-clock budget, both explicit.
+   - **Tool backend interface:** a record of functions (`exec`, `readFile`, `writeFile`, `listDir`), one implementation over World's MCP tools (`workspace-exec`, `workspace-list`, `ailang-read`, `ailang-write`, …), a second for PLE's `taskbridge` in Track B. The loop never names a backend.
+   - **Stages:** read the brief and templates → write a deliverables manifest and a constraint list → build the design model (arm language) → verify (AILANG arm: `ailang check --verify`; Python arm: run the asserts) → emit deliverables with Python → check the manifest (every file present, named sheets and layers present) → write `output/submission.zip` early and improve it in place, as the briefs instruct.
+   - **Policies in AILANG** (memory: policy decisions belong in AILANG): when to move stage, when to re-verify, when to stop. Pure functions with contracts.
+   - **Trace:** `std/trace` spans per stage. These sit beside World's call-level record, so a loss can be read at both levels.
+3. **The driver** (`run.py` in the harness repo, modelled on World's `scripts/trial/trial.py`):
+   - prepares a git worktree per run from the agent-side task copy, with `/filesystem/<world>/` paths rewritten to the worktree root (3–5 references per task, V16), and builds the task venv from the task's own `requirements.txt` with `uv` (warmed outside the sandbox);
+   - mints a World episode with a 6-hour lifetime and large budgets through a standing allowance, so no prompt is needed;
+   - starts the harness with the session token in its environment, never on argv or in logs;
+   - after the run, calls `grade.py`, records the reward with `ailang-worldd outcome record`, and captures `episode report --json` and `provenance --episode`.
+4. **Arm addenda** (`ARM_PYTHON.md`, `ARM_AILANG.md`), unchanged in intent:
+   - **`python`:** one design model in `design.py` holding every quantity, load case and constraint in the register, checked in code before any deliverable is written; deliverables written from that model only.
+   - **`ailang`:** the same, in `design.ail`: records and ADTs for the domain, each register constraint as a `requires`/`ensures` contract, `ailang check --verify` before any deliverable is written, and a JSON export (`design.json`) that the Python emission step reads. Contract guidance adapted from Tessera's `TASK_AILANG_CONTRACTS.md`.
+5. **`fetch.sh`** (in `ailang/tools/thirdparty-bench/ple/`): downloads the 3 tasks at dataset commit `9ca4de83` with `snapshot_download`, `ignore_patterns=["*/tests/*", "*/solution/*"]`. Grader folders are fetched separately, only by `grade.py`, into a directory no worktree or prompt references.
+6. **`grade.py`** (same directory): collects `output/submission.zip`, runs the task's PLE grader, prints `GRADE_REWARD: <float>` and appends a JSONL row (task, arm, run, reward, grader exit code, duration). Two backends, chosen in the Design Freeze:
+   - **Cloud Build (recommended):** builds the grader's own `tests/Dockerfile` and runs `test.sh` in Harbor's layout. It reproduces the verifier container exactly, needs no local Docker, and calls no model (all three tasks are `checks`-graded with network off).
+   - **Local venv:** installs the grader's `requirements.txt` and runs `test.sh` with Harbor's paths mapped to temporary directories. Validated against Cloud Build on one submission before being trusted.
+7. **`summarize.py`** (same directory): joins the grader JSONL with World's episode reports and the harness traces, and writes S1–S6 per (model, task, arm, run). Reads no grader file.
+
+### What World must provide
+
+Covered in the World doc. In short, the World-side gaps, each checked against World's source on 2026-12-06:
+- Ordinary commands are capped at 9 s (`ExecMaxTimeoutMS = 9000`, `host/broker/exec_profile.go:33`). Cold imports of scipy or ifcopenshell and writing xlsx/dxf may not fit.
+- The long lane (up to 30 min) runs on a snapshot whose writes are discarded (D-145-4), so a long run cannot produce deliverables.
+- Session lifetime, launch deadline and per-grant budgets default to 3,600 s, 3,600 s and 50 calls. They are raisable (`--ttl`, `--budget`; app manifests allow lifetimes to 604,800 s and deadlines to 86,400 s; standing allowances cap at 12 h), but no run has used 6 hours.
+- Switching the long lane on live is an attended step (republish transitions, restart worldd, grant `Workspace.ExecLong`).
+
+**Not a gap:** an external harness attaches with a minted session token as `Authorization: Bearer` on `http://<addr>/mcp/` (`cmd/ailang-worldd/episode.go:587-591`), the same way World's own Claude launch does.
 
 ### Fair play
 
 PLE's `docs/rules.md` says graders "must never" be read or used by the harness, and entrants must not "inspect
-grading scripts". Track A keeps the rule so that a later Track B entry is clean and so arm prompts cannot be
-tuned to the grader:
+grading scripts". Track A keeps the rule:
 
-- Grader folders are downloaded only by `grade.py`, into a directory outside every workspace, and run without being opened by a person or an agent.
-- `summarize.py` and all friction analysis read only run outputs: rewards, transcripts and files.
+- Grader folders are downloaded only by `grade.py`, into a directory outside every worktree, and run without being opened by a person or an agent.
+- `summarize.py` and all friction analysis read only run outputs: rewards, World's record, harness traces and files.
 - No grader content is committed, quoted, or fed to a model.
-- Dataset content is fetched, never committed (as with Tessera). Results pages carry the CC BY 4.0 attribution.
+- Dataset content is fetched, never committed. Results pages carry the CC BY 4.0 attribution.
 
 Recorded incident: on 2026-12-06 a download wildcard caught 14 `tests/instruction.md` files. They were
-deleted unread, and `fetch.sh` now excludes `*/tests/*` explicitly.
+deleted unread, and `fetch.sh` excludes `*/tests/*` explicitly.
 
 ### Implementation Plan
 
-**Phase 0: Setup and proof of one run** (~1 day)
+**Phase 0: Grading proof** (~1 day)
 - [x] Dataset access; task selection committed (`SELECTION.md`, 2026-12-06).
-- [ ] Mark resolves the Design Freeze.
-- [ ] `fetch.sh`, the task venvs, and `grade.py` with the chosen backend.
-- [ ] Grade an **empty** submission for each task: it must score 0 cleanly, proving the grader runs end to end before any agent time is spent.
-- [ ] Add `input_dir` to the spec with tests.
+- [ ] Mark resolves the remaining Design Freeze items.
+- [ ] `fetch.sh` and `grade.py` with the chosen backend.
+- [ ] Grade an **empty** submission for each task: it must score 0 cleanly, proving the grader runs before any harness exists.
 
-**Phase 1: The arms** (~1.5 days)
-- [ ] `gen.py` and the two arm addenda.
-- [ ] One smoke run per lane on one task, Python arm, with a short timeout: it must reach the grader and bank a row.
-- [ ] Write `summarize.py`, including the S5 arm-compliance count.
+**Phase 1: `sunholo/mcp_client`** (~1.5 days, in `ailang-packages`)
+- [ ] Pure JSON-RPC encode/decode with contracts and inline tests.
+- [ ] The `! {Net}` client: initialize, list, call, headers, session ID.
+- [ ] An integration test against a live `ailang-worldd` on loopback: list tools, call `workspace-list`.
+- [ ] Published to the registry.
 
-**Phase 2: Pilot, 1 trial** (≤ 6 runs × 6 h per lane, worst case)
-- [ ] Run 3 tasks × 2 arms × 1 trial per lane.
-- [ ] Stop and report if either arm scores 0 on every task (a harness problem, not a language result), if S5 compliance is under 80% (the arm prompt is not working), or if a lane's quota would run out before Phase 3 finishes.
+**Phase 2: The harness, Python arm only** (~3 days, own repo)
+- [ ] Loop, World tool backend, stages, policies, traces.
+- [ ] The driver: worktree and venv prep, mint, run, grade, outcome record, report capture.
+- [ ] One smoke run on one task with a short budget: it must write a `submission.zip` that reaches the grader and a banked outcome record. Pick the Ollama Cloud model from this run.
 
-**Phase 3: Trials** (≤ 12 runs × 6 h per lane, worst case)
+**Phase 3: The AILANG arm** (~1 day)
+- [ ] `ARM_AILANG.md`; `ailang check --verify` wired as a stage.
+- [ ] One smoke run, as above.
+- [ ] `summarize.py`, including the S5 compliance count from World's provenance.
+
+**Phase 4: Pilot, 1 trial** (≤ 6 runs × 6 h, worst case)
+- [ ] Run 3 tasks × 2 arms × 1 trial.
+- [ ] Stop and report if either arm scores 0 on every task, if S5 compliance is under 80%, if S6 harness faults exceed 1 in 6, or if the Ollama weekly limit would run out before Phase 5 finishes.
+
+**Phase 5: Trials** (≤ 12 runs × 6 h, worst case)
 - [ ] Run trials 2 and 3 for both arms.
 
-**Phase 4: Report** (~1 day)
-- [ ] Write `RESULTS_v1_1_0.md` with the S1–S5 table and per-run rows.
-- [ ] Classify every loss: deliverable format, requirement cap, crash or timeout, wrong numbers, harness. Route each to one PROGRAM.md lane.
-- [ ] Recommend one of: widen Track A (more tasks or lanes), start Track B, or stop.
+**Phase 6: Report** (~1 day)
+- [ ] Write `RESULTS_v1_1_0.md` with the S1–S6 table and per-run rows.
+- [ ] Classify every loss: deliverable format, requirement cap, crash or timeout, wrong numbers, harness, World. Route each to one lane: AILANG fix, harness change, World change.
+- [ ] Recommend one of: widen Track A (more tasks or models), start Track B, or stop.
 - [ ] Add a row to the advantage programme's scoreboard as a new hypothesis, H6 long-horizon reliability.
 
 ### Files to Modify/Create
 
+In this repo (`ailang`):
 - `tools/thirdparty-bench/ple/README.md`: what this is, how to reproduce, the fair-play rules, the CC BY 4.0 attribution (~120 lines)
 - `tools/thirdparty-bench/ple/fetch.sh`: agent-side download at the pinned commit, excluding graders (~40 LOC)
-- `tools/thirdparty-bench/ple/gen.py`: one benchmark spec per task (~150 LOC)
-- `tools/thirdparty-bench/ple/grade.py`: runs the PLE grader (Cloud Build or local venv backend), prints `GRADE_REWARD`, appends JSONL (~200 LOC)
+- `tools/thirdparty-bench/ple/grade.py`: runs the PLE grader, prints `GRADE_REWARD`, appends JSONL (~200 LOC)
 - `tools/thirdparty-bench/ple/cloudbuild-grade.yaml`: the grading build, if Cloud Build is chosen (~40 lines)
-- `tools/thirdparty-bench/ple/ARM_PYTHON.md`, `tools/thirdparty-bench/ple/ARM_AILANG.md`: the arm addenda
-- `tools/thirdparty-bench/ple/summarize.py`: S1–S5 rows and table; reads no grader files (~200 LOC)
+- `tools/thirdparty-bench/ple/summarize.py`: S1–S6 rows and table; reads no grader files (~220 LOC)
 - `tools/thirdparty-bench/ple/test_summarize.py`, `tools/thirdparty-bench/ple/test_grade.py`: fixture-based tests (~250 LOC)
 - `tools/thirdparty-bench/ple/SELECTION.md`, `tools/thirdparty-bench/ple/SELECTION.ids`: done (2026-12-06)
-- `tools/thirdparty-bench/ple/RESULTS_v1_1_0.md`: Phase 4 output
-- `internal/eval_harness/spec.go`: `InputDir` field (~10 LOC)
-- `internal/eval_harness/agent_validation.go`: copy `input_dir` at seed and re-seed time (~50 LOC)
-- `internal/eval_harness/agent_validation_test.go`: tests for `input_dir` (~80 LOC)
+- `tools/thirdparty-bench/ple/RESULTS_v1_1_0.md`: Phase 6 output
 - `changelogs/unreleased/2026-12-XX-ple-long-horizon-pilot.md`: changelog fragment
 
-No parser, type-checker, runtime or stdlib change, so no Conflict Surface section. The one Go change is in
-the eval harness's workspace seeding. It does not change the banked-row schema: the reward travels in a
-sidecar JSONL.
+In `ailang-packages`:
+- `packages/mcp_client/`: `ailang.toml`, `jsonrpc.ail` (pure), `client.ail` (`! {Net}`), tests (~500 LOC)
+
+In the new harness repo:
+- the harness (`.ail`), the driver, `ARM_PYTHON.md`, `ARM_AILANG.md`, `LICENSE` (Apache-2.0)
+
+In `ailang-world`: see the World doc.
+
+No change to the AILANG compiler, runtime or stdlib, so no Conflict Surface section. If the MCP client package
+finds a gap in `std/net` or `std/stream`, that gap is routed to `ailang-core` as an AILANG fix.
 
 ## Examples
 
-### Example 1: The same task, two arms, one lane
+### Example 1: A pilot run
 
 ```bash
-P=tools/thirdparty-bench/ple
-bash $P/fetch.sh "$SCRATCH/ple"
-python3 $P/gen.py "$SCRATCH/ple" "$SCRATCH/ple-bench"
-ailang eval-suite --agent --benchmark-dir "$SCRATCH/ple-bench" \
-  --benchmarks "$(cat $P/SELECTION.ids)" --langs ailang,python \
-  --models <lane> --trials 3 --output "$SCRATCH/ple-results"
-python3 $P/summarize.py "$SCRATCH/ple-results" "$PLE_GRADES_JSONL" > $P/RESULTS_v1_1_0.md
+# once
+bash tools/thirdparty-bench/ple/fetch.sh "$SCRATCH/ple"
+# per run (in the harness repo)
+python3 run.py --task seismic-diaphragm-shear --arm ailang --model <ollama-cloud-model> \
+  --tasks-dir "$SCRATCH/ple" --world 127.0.0.1:7644 --run 1
+# afterwards
+python3 tools/thirdparty-bench/ple/summarize.py "$PLE_GRADES_JSONL" "$RUNS_DIR" > tools/thirdparty-bench/ple/RESULTS_v1_1_0.md
 ```
 
 ### Example 2: What the AILANG arm's design model is for
@@ -230,63 +273,72 @@ hits the grader's 0.4 cap.
 ## Success Criteria
 
 - [ ] An empty submission scores 0 on each of the 3 tasks through `grade.py` (TST-PLELH-08)
-- [ ] `input_dir` copies a binary tree byte-for-byte and re-seeds it before grading, except `solution_files` (TST-PLELH-09, TST-PLELH-10)
-- [ ] `gen.py` rewrites every `/filesystem/<world>/` reference in the prompt to the workspace (TST-PLELH-11)
-- [ ] `summarize.py` produces S1–S5 for every (lane, task, arm, trial) and reports a missing run as reward 0, never as absent (TST-PLELH-01, TST-PLELH-02)
+- [ ] `sunholo/mcp_client` lists and calls World's tools on loopback with a Bearer token (TST-PLELH-12, TST-PLELH-13)
+- [ ] The driver rewrites every `/filesystem/<world>/` reference to the worktree root (TST-PLELH-11)
+- [ ] One smoke run per arm reaches the grader and records an outcome in World (TST-PLELH-14)
+- [ ] `summarize.py` produces S1–S6 for every (model, task, arm, run) and reports a missing run as reward 0, never as absent (TST-PLELH-01, TST-PLELH-02)
 - [ ] `summarize.py` never opens a path under a grader directory (TST-PLELH-03)
 - [ ] `fetch.sh` never writes a `tests/` path into the agent-side copy (TST-PLELH-04)
 - [ ] The AILANG arm's runs reach S5 compliance ≥ 80%, or the pilot reports the arm invalid (TST-PLELH-06)
-- [ ] `RESULTS_v1_1_0.md` reports the table, per-run rows, loss classes and a recommendation, with every number traceable to a banked row or a grader JSONL row
-- [ ] No API key and no Vertex billing used; no local Docker
+- [ ] The session token never appears in argv, logs or traces (TST-PLELH-15)
+- [ ] `RESULTS_v1_1_0.md` reports the table, per-run rows, loss classes and a recommendation, with every number traceable to a grader JSONL row or a World outcome record
+- [ ] No API key, no Vertex billing, no local Docker
 - [ ] Changelog fragment added
 
 ## Testing Strategy
 
 | ID | Level | Given / When / Then |
 |----|-------|---------------------|
-| TST-PLELH-01 | unit | Given fixture results where one trial has no grader row, when `summarize.py` runs, then that trial is reported as reward 0 and "missing", not dropped |
+| TST-PLELH-01 | unit | Given fixture results where one run has no grader row, when `summarize.py` runs, then that run is reported as reward 0 and "missing", not dropped |
 | TST-PLELH-02 | unit | Given fixture results for both arms, when `summarize.py` runs, then the per-task mean and spread match hand-computed values |
 | TST-PLELH-03 | unit | Given a fixture tree with a grader directory, when `summarize.py` runs with file-open tracing, then no path under it is opened |
 | TST-PLELH-04 | integration | Given `fetch.sh` run against the pinned commit, when the agent-side copy is listed, then it contains no path with a `tests/` component |
-| TST-PLELH-06 | unit | Given a fixture transcript where the agent wrote `design.ail` but computed the results in a Python script, when the compliance count runs, then the run is marked non-compliant |
+| TST-PLELH-06 | unit | Given a fixture provenance record where the agent wrote `design.ail` but computed the results in a Python script, when the compliance count runs, then the run is marked non-compliant |
 | TST-PLELH-08 | e2e | Given an empty `output/submission.zip` for each selected task, when `grade.py` runs, then it prints `GRADE_REWARD: 0` (or a reward below 0.05) and exits 0 |
-| TST-PLELH-09 | unit | Given a spec whose `input_dir` holds a binary file, when the workspace is seeded, then the workspace copy is byte-identical |
-| TST-PLELH-10 | unit | Given an agent that overwrote an `input_dir` file that is not a solution file, when the workspace is re-seeded for grading, then the original bytes are restored |
-| TST-PLELH-11 | unit | Given an `instruction.md` with `/filesystem/<world>/` references, when `gen.py` builds the prompt, then none remain and each points at the workspace root |
+| TST-PLELH-11 | unit | Given an `instruction.md` with `/filesystem/<world>/` references, when the driver prepares the worktree, then none remain and each points at the worktree root |
+| TST-PLELH-12 | unit | Given a JSON-RPC `tools/call` response with `isError: true`, when `mcp_client` decodes it, then the result is a tool error, not a transport error |
+| TST-PLELH-13 | integration | Given a live `ailang-worldd` on loopback and a minted session, when `mcp_client` calls `tools/list` with the Bearer header, then `workspace-exec` is in the list; without the header, then the call is refused |
+| TST-PLELH-14 | e2e | Given a smoke run on one task, when the driver finishes, then a `world/task-outcome/v1` object exists for the run and `grade.py` produced a reward |
+| TST-PLELH-15 | integration | Given a smoke run, when argv, the driver log, the harness trace and World's episode report are searched for the session token, then it appears in none |
 
 ## Deferred Decisions
 
-- The exact arm-prompt wording — agent may choose, as long as both arms get structurally identical instructions.
-- The S5 compliance heuristic (which transcript events count as "calculation in AILANG") — agent may choose; it must be written down in `summarize.py` and tested by TST-PLELH-06.
-- Running 3 versus 5 trials in Phase 3 — agent may choose within the lanes' quota.
-- Banking the reward as a proper row field instead of the sidecar JSONL — deferred; it changes the banked-row schema, which needs its own review.
+- The exact arm-prompt and stage-prompt wording — agent may choose, as long as both arms get structurally identical instructions.
+- The S5 compliance heuristic (which provenance records count as "calculation in AILANG") — agent may choose; written down in `summarize.py` and tested by TST-PLELH-06.
+- Running 3 versus 5 trials in Phase 5 — agent may choose within the Ollama weekly limit.
+- The harness's stage boundaries and policies — agent may choose; they must be pure AILANG functions with contracts.
+- The package name if `sunholo/mcp_client` is taken — agent may choose.
 
 ## Non-Goals
 
 - **Competition compliance (Track B).** Google's kit, Docker, Harbor and `google-cloud/<id>` models come only after Track A is promising. The Kaggle deadline is 2027-01-05.
-- **API-key or Vertex-billed runs.** Track A uses subscription and flat-rate lanes only.
-- **Cloud Run executors for the agent runs.** Prod jobs carry a 1-hour `taskTimeout` (memory: prod timeout inversion), below the 6-hour task limit. The rig runs 6-hour agent sessions today.
-- **An AILANG-written harness.** See Future Work. Each lane's harness is held constant across arms.
-- **The full 29-task dev set.** That is Phase 4's recommendation to make.
+- **API-key or Vertex-billed runs; Claude or codex as the model.** Their subscriptions work only inside their own CLIs.
+- **motoko as the harness.** Too experimental for a measurement we want to trust.
+- **An MCP stdio transport in `mcp_client` v1.** motoko's Node bridge covers stdio.
+- **The full 29-task dev set.** That is Phase 6's recommendation to make.
 - **Statistical significance.** See "What this pilot can and cannot claim".
 - **AILANG-native deliverable emission (xlsx/dxf/pdf).** This would test library coverage, not reliability.
 
 ## Timeline
 
-**Week 1:** Phase 0 and Phase 1.
-**Week 2:** Phase 2 and Phase 3 runs (wall-clock bound; the rig has 16 CPUs and each task asks for 4, so up to 2–3 runs at once if the rig lock and fleet memory allow), then Phase 4.
-**Total: about 4 working days across 2 weeks.**
+**Week 1:** Phase 0, Phase 1, start Phase 2. World-side work runs in parallel (its own doc).
+**Week 2:** Phase 2 and Phase 3, then Phase 4 runs.
+**Week 3:** Phase 5 runs (wall-clock bound), Phase 6.
+**Total: about 8 working days across 3 weeks.**
 
 ## Risks & Mitigations
 
 | Risk | Impact | Mitigation |
 |------|--------|-----------|
-| Both arms score near 0 on the chosen tasks (floor effect) | High | Phase 2 stop rule; the Phase 1 smoke run shows whether a lane reaches the grader with a package at all |
-| The AILANG arm quietly does its calculations in Python | High | S5 compliance metric with a hard 80% threshold (TST-PLELH-06) |
-| The local-venv grader does not match Harbor's layout and scores wrongly | High | Prefer Cloud Build; if the venv backend is used, check it against Cloud Build on the same submission first |
-| Six-hour runs exhaust a subscription lane's quota mid-pilot | Med | The Phase 2 stop rule checks quota first; prefer the Ollama Cloud flat-rate lane for volume |
-| Runs collide with ollama or the mission fleet on the rig (rig panic history) | Med | Hold the rig lock; fleet memory admission; at most 2 runs at once at first |
-| A grader is timing-sensitive (rule (c) is unknowable without reading it) | Med | Swap in the next alternate from `SELECTION.md` if scores move with machine load; Cloud Build grading takes rig load out of the grading step |
+| The World-side gaps are not closed in time (9 s exec cap, discarded long-run writes) | High | Phase 2's smoke run measures whether the 9 s lane suffices once the venv is warm; the World doc orders its milestones by that measurement |
+| An Ollama Cloud model cannot hold a 6-hour, multi-deliverable task | High | Phase 2 smoke run picks the model; the stages force an early `submission.zip` so a partial run still scores |
+| Both arms score near 0 (floor effect) | High | Phase 4 stop rule |
+| The AILANG arm quietly does its calculations in Python | High | S5 compliance with a hard 80% threshold (TST-PLELH-06), read from World's provenance |
+| Harness faults dominate the losses | Med | S6 and the Phase 4 stop rule; every loss is routed to harness, World or AILANG |
+| The Ollama weekly limit runs out mid-pilot | Med | Phase 4 stop rule checks it first; the rig's local models as fallback |
+| The local-venv grader does not match Harbor's layout | High | Prefer Cloud Build; otherwise check the venv backend against Cloud Build first |
+| Runs collide with ollama or the mission fleet on the rig | Med | Hold the rig lock; fleet memory admission; at most 2 runs at once at first |
+| A grader is timing-sensitive (rule (c) is unknowable without reading it) | Med | Swap in the next alternate from `SELECTION.md` if scores move with machine load |
 
 ## Verification Log
 
@@ -294,56 +346,59 @@ hits the grader's 0.4 cap.
 |---|---|---|---|
 | V1 | 29 dev tasks are public with graders; 56 test tasks are hidden; 85 total | `google-research/ple` README and `docs/rules.md`, read 2026-12-05 | Confirmed (external) |
 | V2 | Graders return 0–1; a missing deliverable scores 0; a broken hard requirement caps an item at 0.4 | `docs/rules.md`; `seismic-diaphragm-shear/instruction.md` | Confirmed (external) |
-| V4 | Of the 29 dev tasks, 12 are `checks`, 14 `rubric` and 3 `checks-judge`; all 3 selected tasks are `checks` | Dataset card and `task.toml` (`grading = "checks"`), read 2026-12-06 | Confirmed |
+| V4 | Of the 29 dev tasks, 12 are `checks`, 14 `rubric` and 3 `checks-judge`; all 3 selected tasks are `checks` | Dataset card and `task.toml`, read 2026-12-06 | Confirmed |
 | V5 | The selected tasks have agent and verifier `network_mode = "no-network"`, 4 CPU / 8 GB, agent limit 21,600 s | `task.toml` for each | Confirmed |
 | V6 | Harness must not read graders; entrants must not inspect grading scripts | `docs/rules.md` | Confirmed (external) |
-| V7 | Each selected task's environment is `python:3.12-slim` plus pinned pip packages plus a `/filesystem` tree (10–75 MB); no solver binaries or services | `environment/Dockerfile` and `requirements.txt` for each, read 2026-12-06 | Confirmed |
+| V7 | Each selected task's environment is `python:3.12-slim` plus pinned pip packages plus a `/filesystem` tree (10–75 MB); no solver binaries or services | `environment/Dockerfile` and `requirements.txt`, read 2026-12-06 | Confirmed |
 | V8 | `ailang check --verify` proves `requires`/`ensures` and exits 1 on a skipped or inconclusive contract | `ailang check --help` | Confirmed |
-| V9 | `eval-paired` pairs on pass/fail (`RunMetrics.Passed()`), so it does not fit continuous rewards | `internal/eval_harness/metrics.go:343` | Confirmed |
+| V9 | `eval-paired` pairs on pass/fail, so it does not fit continuous rewards | `internal/eval_harness/metrics.go:343` | Confirmed |
 | V10 | `std/` has no xlsx or dxf module | `ls std/`, 2026-12-05 | Confirmed |
 | V11 | The rig has 16 CPUs and 128 GB | `sysctl -n hw.ncpu hw.memsize` | Confirmed |
 | V12 | Short-task cost and score baselines quoted in the Problem Statement | V5 of the advantage programme; `tools/thirdparty-bench/tessera/RESULTS_v1_0_0.md` | Confirmed |
 | V13 | TST tag `PLELH` is unused elsewhere | `grep -rn "TST-PLELH-" .` → only this doc | Confirmed |
 | V14 | The dev tasks are CC BY 4.0 | Dataset card | Confirmed |
-| V15 | `input_files` writes text only (`os.WriteFile(fpath, []byte(content))`); the spec has no directory or binary input field | `internal/eval_harness/agent_validation.go` `seedInputFiles`; field list of `spec.go` | Confirmed |
-| V16 | Each selected `instruction.md` has 3–5 `/filesystem` references; each task tree has 1 text file referencing `/filesystem` or `/workspace`; seismic and heat-rejection carry 26 and 24 binary inputs | `grep`/`find` over the agent-side copy, 2026-12-06 | Confirmed |
-| V17 | `grade_cmd` passes on exit 0, gets `${WORKSPACE}`/`${LANG}` expansion, runs under `exec_timeout` (default 60 s), and parses only a `GRADE_HIDDEN:` line from stdout | `internal/eval_harness/agent_validation.go` `gradeWithCmd` | Confirmed |
-| V18 | The agent wall clock comes from the spec's `timeout`, raised to the model's `hard_timeout_secs` | `EffectiveAgentTimeoutSecs`, `internal/eval_harness/agent_task.go`; `--agent-timeout` help | Confirmed |
-| V19 | Prod Cloud Run executor jobs carry `taskTimeout: 3600` | memory: prod timeout inversion (2026-09-02) | Confirmed as of that date; not re-checked |
-| P5 | Whether the selected tasks' graders are timing-sensitive | Unknowable without reading graders | **PENDING** (handled by the swap rule) |
+| V16 | Each selected `instruction.md` has 3–5 `/filesystem` references; seismic and heat-rejection carry 26 and 24 binary inputs | `grep`/`find` over the agent-side copy, 2026-12-06 | Confirmed |
+| V20 | No AILANG program can call an MCP server over HTTP today: `internal/mcp_client` is a Go client used only by the CLI (`cmd/ailang/mcp_status.go`, `internal/prompt/fresh.go`); `std/` has no MCP module; motoko's `motoko-ext-mcp` calls MCP through a Node bridge over stdio and stubs `mcp-http` ("requires AILANG M-SERVE-API-LIVE-TOOL-REGISTRY (not yet available)") | `grep -rln mcp_client`; `ls std/`; `motoko-ext-mcp/mcp.ail:197-198` | Confirmed |
+| V21 | `std/net` has `httpRequest`; `std/stream` has `ssePost` | `std/net.ail`; `std/stream.ail:221` | Confirmed |
+| V22 | `std/ai` has an Ollama lane, including ollama.com through the `ollama signin` device key | `internal/ai/factory/factory.go:37,261` | Confirmed |
+| V23 | World's MCP endpoint takes `Authorization: Bearer <session token>` on `http://<addr>/mcp/` | `ailang-world/cmd/ailang-worldd/episode.go:587-591` | Confirmed |
+| V24 | World's ordinary exec is capped at 9,000 ms; the long lane defaults to 1,800,000 ms and never writes the live worktree | `host/broker/exec_profile.go:33`; `cmd/ailang-worldd/main.go:659`; `w-workspace-exec-long-run-lane.md:327` (D-145-4) | Confirmed |
+| V25 | World session lifetime and per-grant budget default to 3,600 s and 50; allowances cap at 12 h; app manifests allow lifetimes up to 604,800 s | `cmd/ailang-worldd/episode.go:228,240`; `host/approval/allowance.go:41`; `host/appmanifest/manifest.go:105-106` | Confirmed |
+| P5 | Whether the selected tasks' graders are timing-sensitive | Unknowable without reading graders | **PENDING** (swap rule) |
 | P8 | Each selected grader runs and scores an empty submission 0 under the chosen backend | Phase 0 | **PENDING** |
-| P9 | The chosen lanes can hold a 6-hour session and produce a package | Phase 1 smoke runs | **PENDING** |
+| P9 | An Ollama Cloud model, in our harness, can produce a package that reaches the grader | Phase 2 smoke run | **PENDING** |
+| P10 | The 9 s exec lane suffices for warm Python emission steps, or World's long-lane write-back lands first | Phase 2 smoke run; World doc | **PENDING** |
 
-**Quorum:** trigger 1 (Design Freeze items) fires. Trigger 4 (external premises) is now narrow: the external
-facts are read from the dataset itself, and P8 and P9 can only be closed by running. Run `design-quorum` after
-Phase 0 closes P8, before Phase 2 spends lane quota.
+**Quorum:** trigger 1 (Design Freeze items) fires. Run `design-quorum` after Phase 0 closes P8 and before
+Phase 4 spends Ollama quota.
 
 ## Axiom Compliance
 
 | Axiom | Score | Justification |
 |-------|-------|---------------|
 | A1: Determinism | 0 | No language change. Runs are stochastic and are reported as distributions |
-| A2: Replayability | +1 | Dataset commit, task venvs and specs are pinned; graders re-run on a kept submission |
-| A3: Effect Legibility | 0 | No change |
-| A4: Explicit Authority | 0 | No change. The AILANG arm runs with explicit `--caps` |
-| A5: Bounded Verification | +1 | Measures whether contracts verified with `ailang check --verify` reduce hard-requirement failures at long horizons |
+| A2: Replayability | +1 | Dataset commit, venvs and harness commit pinned; World records every call; graders re-run on a kept submission |
+| A3: Effect Legibility | +1 | The harness declares its effects (`AI`, `Net`, `Trace`); every tool effect is brokered and recorded by World |
+| A4: Explicit Authority | +1 | The harness acts only through a minted World session with scoped, budgeted grants |
+| A5: Bounded Verification | +1 | Measures whether contracts verified with `ailang check --verify` reduce hard-requirement failures at long horizons; harness policies carry contracts |
 | A6: Safe Concurrency | 0 | No change |
-| A7: Machines First | +1 | Tests the thesis that AILANG suits AI authors on the long tasks it was designed for |
+| A7: Machines First | +1 | An agent harness written in AILANG, tested on the long tasks AILANG was designed for |
 | A8: Minimal Syntax | 0 | No change |
-| A9: Cost Visibility | +1 | Tokens, turns, wall time and quota reported per arm |
-| A10: Composability | +1 | Reuses the Tessera third-party pattern, `eval-suite --agent`, `grade_cmd` and the banked-row instruments; builds no parallel runner |
-| A11: Structured Failure | +1 | Every loss is classified and routed to one PROGRAM.md lane |
-| A12: System Boundary | 0 | No change |
+| A9: Cost Visibility | +1 | Tokens, model calls, tool calls and wall time per run |
+| A10: Composability | +1 | Reuses `std/ai`, World's broker and records, the Tessera third-party pattern; the MCP client package is reusable by any AILANG agent |
+| A11: Structured Failure | +1 | Typed MCP errors; every loss classified and routed to one lane |
+| A12: System Boundary | +1 | The harness's boundaries (model, tools) are explicit, swappable backends |
 
-**Net Score: +6** → **Decision: move forward.** No −1 on A1, A3, A4 or A7.
+**Net Score: +9** → **Decision: move forward.** No −1 on A1, A3, A4 or A7.
 
 ## Related Documents
 
-- [M-EVAL-AILANG-ADVANTAGE](../v0_55_0/m-eval-ailang-advantage-program.md) — the programme this feeds. This pilot adds H6 (long-horizon reliability) and reports there
-- [Maintenance eval taskpack](../m-maintenance-eval-taskpack.md) — owns H2 (change reliability) on our own tasks; this pilot is the externally authored counterpart
-- [M-EVAL-FRONTIER-DISCRIMINATION](m-eval-frontier-discrimination.md) — records the Tessera pilot and the third-party-benchmark direction
-- `tools/thirdparty-bench/tessera/` — the pattern this follows (fetch at a pinned commit, AILANG arm, unmodified grader through `grade_cmd`)
-- [PROGRAM.md](../../PROGRAM.md) — §7 eval strategy; loss routing
+- [w-external-harness-long-horizon](../../../../ailang-world/design_docs/planned/w-external-harness-long-horizon.md) (in `ailang-world`) — the World-side work this depends on
+- [M-SERVE-API-LIVE-TOOL-REGISTRY](m-serve-api-live-tool-registry.md) — the planned AILANG doc motoko's `mcp-http` stub waits on; `mcp_client` is the client half
+- [M-EVAL-AILANG-ADVANTAGE](../v0_55_0/m-eval-ailang-advantage-program.md) — the programme this feeds (new hypothesis H6)
+- [Maintenance eval taskpack](../m-maintenance-eval-taskpack.md) — owns H2 (change reliability) on our own tasks
+- [M-EVAL-FRONTIER-DISCRIMINATION](m-eval-frontier-discrimination.md) — the Tessera pilot and the third-party-benchmark direction
+- [PROGRAM.md](../../PROGRAM.md) — the self-specializing-harness program; loss routing
 
 ## References
 
@@ -355,12 +410,10 @@ Phase 0 closes P8, before Phase 2 spends lane quota.
 
 ## Future Work
 
-- **Track B: competition compliance.** Google's kit, `google-cloud/<id>` models through the Vertex proxy, Docker and Harbor, `artifacts/` and a Kaggle Writeup. Started only on a promising Track A.
-- **An AILANG harness**, built on `std/ai.runTools` with a Python `taskbridge` shim, because `std/stream` is a WebSocket client only. Needed for a Track B entry written in AILANG.
-- **Extensions written at run time.** The harness writes a task-specific checker or validator as an AILANG module, `ailang check` admits it only under a restricted `--caps` set, and it runs as a subprocess. That avoids motoko's build-time extension registry. Measure it as a third arm against the plain AILANG arm.
-- **Cloud Run agent runs** once prod `taskTimeout` covers 6 hours, for parallelism beyond the rig.
-- **A banked reward field** in place of the sidecar JSONL.
-- **The full 29-task dev set**, if Phase 4 recommends it.
+- **Track B: competition compliance.** The `taskbridge` tool backend, the `google-cloud/<id>` model backend, a Python `taskbridge` shim (AILANG's `std/stream` is a WebSocket client only), `artifacts/` and a Kaggle Writeup.
+- **Extensions written at run time.** The harness writes a task-specific checker or validator as an AILANG module, `ailang check` admits it only under a restricted `--caps` set, and it runs through World. Measure it as a third arm.
+- **A stdio transport in `mcp_client`**, replacing motoko's Node bridge.
+- **The full 29-task dev set**, if Phase 6 recommends it.
 
 ---
 
