@@ -522,6 +522,54 @@ On a design-heavy task like Chess960 the lead's design time sets a floor that so
 can only win on speed where design is a small part of the work: many packages of routine code per
 decision. That is the wide task this experiment needs next.
 
+## Chess run 4 (2026-12-06): four arms, four requests; the swarm is cheapest, solo is fastest
+
+Binary `ailang-e2e4c0afa`, harness `77984b036`. Request 4 (`c452151cf`) is the wide request: six
+independent new packages (`lan`, `epd`, `material`, `attacks`, `pins`, `divide`), 79 hidden cases;
+the oracle and python-chess agree on all 1,800 answers of stages 0–4. Arms, run one after another:
+**M** (the lead chooses each round's mode: solo, parallel or layered), **F** (interfaces first),
+**D** (layered), **A** (solo Opus). Every arm passed every hidden case of every request.
+
+| Request | A: solo Opus | M: lead chooses | F: interfaces first | D: layered |
+|---|---|---|---|---|
+| 1 SAN (1 new package) | **79 s**, $0.80 | 142 s, **$0.33** | 156 s, $0.51 | 174 s, $0.41 |
+| 2 Game (1 new package) | **91 s**, $0.60 | 186 s, **$0.34** | 540 s, $0.55 | 217 s, $0.38 |
+| 3 Chess960 (5 packages, a chain) | **304 s**, $1.46 | 984 s\*, **$0.83** | 479 s, $1.07 | 767 s, $1.00 |
+| 4 Tools (6 independent packages) | **130 s**, $0.81 | 185 s, **$0.44** | 250 s, $0.73 | 393 s, $0.69 |
+| All four | **604 s**, $3.67 | 1,497 s, **$1.94** | 1,425 s, $2.86 | 1,551 s, $2.48 |
+
+\* 823 s of this was one agent waiting: in parallel mode the `cli` worker refreshed its lock while
+`fen` had re-checkpointed and `game` had not, met the diamond conflict, and stopped to wait. Fixed
+in `9fba9c6ed` (parallel-mode workers never refresh; the harness does). Without it, about 160 s.
+
+Costs are Claude list price; Luna (codex) runs on the subscription and is unpriced. One run per
+arm: Haiku's time on the same package varied 4× across runs (`game`: 119 s in M, 453 s in F, where
+it wrote 150k tokens), so differences under about 2× are within noise.
+
+**The lead chose parallel every time.** On cost that was the right call: M was the cheapest arm on
+every request, 47% below solo overall. Its lead also wrote less than F's (request 4: 6.9k against
+11.0k output tokens), because it briefed `cli` instead of stubbing it. On speed it was the wrong call
+for every request: solo was fastest on all four.
+
+**Why solo still wins the wide request.** Opus wrote all six tools in 114 s (13.0k output tokens,
+about 19 s a package). The swarm needed the lead's 68 s, then the slowest Haiku package, 86 s, then
+about 30 s of checkpoints, cascade and checks. Haiku writes 2–5× the tokens Opus would for the same
+package (`epd` alone: 17.9k), mostly in check-fix loops: the language-learning cost. With these
+numbers parallel only beats solo above roughly ten packages of this size in one layer, or with a
+worker that writes AILANG as fluently as Opus. That is the fine-tune's lever, not the scheduler's.
+
+**Defaults and guidance, first draft.**
+- The mode is a setting, and the right one depends on the objective more than on the codebase. For
+  **cost**: the lead writes the interface and cheap agents fill it in (parallel); 40–60% below solo
+  on every request here, including the narrow ones. For **speed**, at today's worker fluency: solo
+  frontier, always.
+- The lead should be told the objective. Without it, it chose parallel for everything, which is
+  right for cost and wrong for speed.
+- Layered is never best here: parallel matched or beat it on cost and time on every request,
+  once a todo may no longer replace a working body.
+- Re-measure the speed crossover whenever the worker changes (a fine-tuned AILANG model, or Sonnet
+  as the cheapest tier): it moves with worker fluency.
+
 ## Roadmap: run swarms under AILANG World (decided 2026-12-06)
 
 Mark's ruling: **test the swarm as designed today, outside World; the long-term home is AILANG
