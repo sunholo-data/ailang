@@ -650,7 +650,7 @@ Every run passed every hidden case.
 The objective result held. Told speed, the lead worked solo on every request this time (last time it
 chose parallel on request 4) and cost 14–34% less than solo at solo-like time; it saves by writing
 less than an unprompted solo agent, not by delegating. Told cost, it delegated every request again,
-at 42–58% below solo and about two to three times solo's time. Request 3's 1,138 s in the cost run
+at 42–58% below solo and 1.6–3 times solo's time. Request 3's 1,138 s in the cost run
 includes 670 s of one worker that had finished in about a minute, scheduled a wake-up for itself
 and waited for it; package agents are now denied those tools (`13c345602`).
 
@@ -668,7 +668,7 @@ with both spellings read as one type (refresh report: class C before, A after, o
 change, checked with both binaries). Runs from now on use that binary.
 
 **Guidance, unchanged in direction, now on two runs each:** tell the lead the objective. Speed
-gives solo-like time at about 20% less cost. Cost gives about half solo's cost at two to three times
+gives solo-like time at about 20% less cost. Cost gives about half solo's cost at 1.6–3 times
 the time. Interfaces first with Haiku sits between them on both and is the most variable.
 
 ## Roadmap: run swarms under AILANG World (decided 2026-12-06)
