@@ -226,9 +226,10 @@ run as one row keyed by task, request stage and rep, with the oracle's verdict a
 
 ### Design Freeze
 
-- [ ] D1 bars (Mark)
-- [ ] D2 frontier model (Mark)
-- [ ] D3 pilot budget (Mark)
+Ratified by Mark, 2026-12-05 ("yes continue with this"), as proposed in the table above:
+- [x] D1 bars: H-QUALITY = D not below A by more than 1 discordant pair in 18; H-SPEED = D's median wall-clock < A's; H-COST = D's frontier tokens ≤ 40% of A's.
+- [x] D2: `claude-opus-5-5` for arm A and the lead. If the confinement probe cannot confine a Claude Code lead, the lead runs on `gpt6-1-sol` (Codex, read-only), and that substitution is recorded.
+- [x] D3: pilot first, about one day of subscription quota, after the Ollama Cloud weekly reset; the campaign is sized from the pilot's receipts.
 
 ## Phases
 
