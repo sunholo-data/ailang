@@ -1,0 +1,138 @@
+module chess/uci/uci
+import pkg/chess/board/board (Position)
+import pkg/chess/fen/fen (parseFen, startFen)
+import pkg/chess/movegen/movegen (childNamed, moveName)
+import pkg/chess/search/search (search)
+import std/io (readLineOpt, println)
+import std/option (Some, None)
+import std/result (Ok, Err)
+import std/string (words, join, stringToInt, intToStr)
+import std/list (map, reverse)
+
+-- UCI front end for chess GUIs such as Cute Chess, Arena or Banksia.
+-- The search is fixed-depth: `go depth N` searches N plies (clamped to 1..4)
+-- and every other `go` form, including clock and movetime limits, searches
+-- two plies. The search runs to completion before `bestmove`, so `stop`
+-- has nothing to interrupt and is ignored like any unknown command.
+
+-- Search depth for a `go` command's arguments.
+func goDepth(args: [string]) -> int ! {}
+  tests [
+    ([], 2),
+    (["depth", "3"], 3),
+    (["wtime", "60000", "btime", "60000", "depth", "1"], 1),
+    (["depth", "4"], 4),
+    (["depth", "9"], 4),
+    (["depth", "0"], 1),
+    (["depth", "x"], 2),
+    (["infinite"], 2)
+  ] {
+  match args {
+    [] => 2,
+    "depth" :: n :: _ => match stringToInt(n) {
+      Some(d) => if d < 1 then 1 else if d > 4 then 4 else d,
+      None => 2
+    },
+    _ :: rest => goDepth(rest)
+  }
+}
+
+-- A search score in UCI form. Mate scores count moves, not plies.
+func scoreText(score: int) -> string ! {}
+  tests [
+    (35, "cp 35"),
+    (-120, "cp -120"),
+    (99999, "mate 1"),
+    (99997, "mate 2"),
+    (-99998, "mate -1"),
+    (-100000, "mate 0")
+  ] {
+  if score >= 90000 then "mate ${intToStr((100000 - score + 1) / 2)}" else if score <= -100000 then "mate 0" else if score <= -90000 then "mate -${intToStr((100000 + score) / 2)}" else "cp ${intToStr(score)}"
+}
+
+-- Split `position` arguments at `moves`: (FEN fields or startpos, move list).
+func splitMoves(ts: [string], acc: [string]) -> ([string], [string]) ! {}
+  tests [
+    ((["startpos"], []), (["startpos"], [])),
+    ((["startpos", "moves", "e2e4", "e7e5"], []), (["startpos"], ["e2e4", "e7e5"]))
+  ] {
+  match ts {
+    [] => (reverse(acc), []),
+    "moves" :: rest => (reverse(acc), rest),
+    t :: rest => splitMoves(rest, t :: acc)
+  }
+}
+
+-- Play a move list. An illegal move stops the list and is reported, so the
+-- engine never searches a position the GUI did not mean.
+func applyMoves(p: Position, ms: [string]) -> Position ! {IO} = match ms {
+  [] => p,
+  m :: rest => match childNamed(p, m) {
+    [child] => applyMoves(child.pos, rest),
+    _ => {
+      println("info string illegal move ${m}; position stops before it")
+      p
+    }
+  }
+}
+
+func fromFen(p: Position, fen: string, ms: [string]) -> Position ! {IO} = match parseFen(fen) {
+  Ok(start) => applyMoves(start, ms),
+  Err(msg) => {
+    println("info string invalid position: ${msg}")
+    p
+  }
+}
+
+func setPosition(p: Position, args: [string]) -> Position ! {IO} = match splitMoves(args, []) {
+  (["startpos"], ms) => fromFen(p, startFen(), ms),
+  ("fen" :: fields, ms) => fromFen(p, join(" ", fields), ms),
+  _ => {
+    println("info string expected position startpos or position fen <fen>, optionally followed by moves")
+    p
+  }
+}
+
+func think(p: Position, args: [string]) -> () ! {IO} = {
+  let depth = goDepth(args)
+  let result = search(p, depth)
+  let pv = join(" ", map(moveName, result.pv))
+  let pvText = if pv == "" then "" else " pv ${pv}"
+  let best = match result.bestMove {
+    Some(m) => moveName(m),
+    None => "0000"
+  }
+  println("info depth ${intToStr(depth)} score ${scoreText(result.score)}${pvText}")
+  println("bestmove ${best}")
+}
+
+func dispatch(p: Position, tokens: [string]) -> () ! {IO} = match tokens {
+  ["quit"] => (),
+  ["uci"] => {
+    println("id name AILANG chess")
+    println("id author AILANG examples")
+    println("uciok")
+    loop(p)
+  },
+  ["isready"] => {
+    println("readyok")
+    loop(p)
+  },
+  ["ucinewgame"] => loop(fromFen(p, startFen(), [])),
+  "position" :: args => loop(setPosition(p, args)),
+  "go" :: args => {
+    think(p, args)
+    loop(p)
+  },
+  _ => loop(p)
+}
+
+func loop(p: Position) -> () ! {IO} = match readLineOpt() {
+  None => (),
+  Some(line) => dispatch(p, words(line))
+}
+
+export func main() -> () ! {IO} = match parseFen(startFen()) {
+  Ok(p) => loop(p),
+  Err(msg) => println("info string invalid built-in start position: ${msg}")
+}

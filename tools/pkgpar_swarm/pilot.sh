@@ -4,7 +4,9 @@
 #   tools/pkgpar_swarm/pilot.sh A <run-id> [stages=1,2,3]   one frontier agent, whole repo
 #   tools/pkgpar_swarm/pilot.sh D <run-id> [stages=1,2,3]   frontier lead + cheap package agents
 #                                                          with the escalation gate
-# Task: task-inventory (4 packages, 3 cumulative requests, hidden-input oracle).
+# Task: PILOT_TASK (default inventory) selects task-<name>/: base/ (one package per directory),
+# requests/r<k>.md (cumulative), optional requests/r<k>.new (new packages: "name: dep dep"),
+# oracle.py (grade|visible <stage> <program-dir>) and task.sh (NS, APP, hints).
 # Output: $PKGPAR_OUT (default ~/.ailang/state/pkgpar-pilot)/<run-id>-<arm>/
 #   receipts.jsonl (one usage receipt per agent run), stage<k>/stage.json, summary.json, log.
 #
@@ -23,7 +25,9 @@ ARM=${1:?arm A or D}
 RUN=${2:?run id}
 STAGES=${3:-1,2,3}
 HERE=$(cd "$(dirname "$0")" && pwd -P)
-TASK=$HERE/task-inventory
+TASK=$HERE/task-${PILOT_TASK:-inventory}
+[ -f "$TASK/task.sh" ] || { echo "no task at $TASK" >&2; exit 2; }
+. "$TASK/task.sh"
 REPO_ROOT=$(cd "$HERE/../.." && pwd -P)
 BIN=${AILANG_BIN:-$(command -v ailang)}
 BIN=$(cd "$(dirname "$BIN")" && pwd -P)/$(basename "$BIN")
@@ -58,19 +62,41 @@ q() { "$@" >/dev/null 2>&1; }
 
 # ---------- setup ----------
 cp -R "$TASK/base" "$R"
-if [ "$ARM" = A ]; then # one agent, one tree: ordinary live path dependencies
-	for p in parse stats report; do sed -i '' 's/, resolve = "checkpoint"//' "$R/$p/ailang.toml"; done
-fi
+pkgs() { $LIB waves "$R" "$APP" | tr '\n' ' '; } # every package, dependencies first
+# arm A: one agent, one tree, ordinary live path dependencies
+strip_cp() { [ "$ARM" = A ] && sed -i '' 's/, resolve = "checkpoint"//' "$1/ailang.toml"; return 0; }
+for p in $(pkgs); do strip_cp "$R/$p"; done
 git -C "$R" init -q
 git -C "$R" -c user.name=pilot -c user.email=pilot@local add -A
 git -C "$R" -c user.name=pilot -c user.email=pilot@local commit -qm base
-for p in model parse stats report; do
-	(cd "$R/$p" && q ailang lock)
-	# every package starts with a checkpoint, so any failed attempt has a state to roll back to
-	if [ "$ARM" = D ]; then (cd "$R/$p" && q ailang pkg checkpoint --agent setup) || { log "setup checkpoint failed: $p"; exit 2; }; fi
-done
+# setup_pkg <dir>: lock, and in arm D checkpoint, so any failed attempt has a state to roll back to
+setup_pkg() {
+	(cd "$R/$1" && q ailang lock)
+	if [ "$ARM" = D ]; then (cd "$R/$1" && q ailang pkg checkpoint --agent setup) || { log "setup checkpoint failed: $1"; exit 2; }; fi
+}
+for p in $(pkgs); do setup_pkg "$p"; done
 ST=""
 [ "$ARM" = D ] && ST=$(ls -d "$W/store"/*/ | head -1) && ST=${ST%/}
+
+# new_packages <k>: create the skeletons request k names (requests/r<k>.new: "name: dep dep")
+new_packages() {
+	local f=$TASK/requests/r$1.new name deps d
+	[ -f "$f" ] || return 0
+	while IFS=: read -r name deps; do
+		[ -n "$name" ] || continue
+		[ -d "$R/$name" ] && continue
+		mkdir -p "$R/$name"
+		{
+			printf '[package]\nname = "%s/%s"\nversion = "0.1.0"\nedition = "1"\n[exports]\nmodules = ["%s/%s/%s"]\n[dependencies]\n' "$NS" "$name" "$NS" "$name" "$name"
+			for d in $deps; do printf '"%s/%s" = { path = "../%s", resolve = "checkpoint" }\n' "$NS" "$d" "$d"; done
+			printf '[effects]\nmax = []\n'
+		} >"$R/$name/ailang.toml"
+		printf 'module %s/%s/%s\n\n-- A new package for request %s; see the request.\n' "$NS" "$name" "$name" "$1" >"$R/$name/$name.ail"
+		strip_cp "$R/$name"
+		setup_pkg "$name"
+		log "stage $1: new package $name (depends on$deps)"
+	done <"$f"
+}
 
 # ---------- sandbox profile ----------
 # profile <file> <executor> <writable path...>
@@ -137,14 +163,15 @@ run_agent() {
 }
 
 AILANG_NOTE="This is an AILANG project. AILANG is a programming language you probably do not know: before writing any code, run \`ailang prompt\` and read its output, which teaches the syntax and the standard library. Check a package with \`ailang check --package .\` inside its directory."
-LAYOUT="The repository has four AILANG packages: model (inv/model, no dependencies); parse (inv/parse) and stats (inv/stats), which depend on model; and report (inv/report, the program), which depends on parse, stats and model. The program runs with \`ailang run --caps IO,FS --entry main main.ail\` inside report/, reading report/input.csv."
+LAYOUT="" # set per stage: packages can appear
+set_layout() { LAYOUT="$($LIB layout "$R" "$APP") $RUN_HINT"; }
 
-visible() { $ORACLE visible "$1" "$R/report" >"$2" 2>&1; }
+visible() { $ORACLE visible "$1" "$R/$APP" >"$2" 2>&1; }
 
 # stage_record <k> <t0> <rounds> <visible-ok> <extra-json>
 stage_record() {
 	local k=$1 t0=$2 rounds=$3 vis=$4 extra=$5 g
-	$ORACLE grade "$k" "$R/report" >"$OUT/stage$k/hidden.json" 2>&1
+	$ORACLE grade "$k" "$R/$APP" >"$OUT/stage$k/hidden.json" 2>&1
 	g=$?
 	echo "{\"stage\":$k,\"seconds\":$(($(now) - t0)),\"rounds\":$rounds,\"visible_pass\":$vis,\"hidden_pass\":$([ $g -eq 0 ] && echo true || echo false)$extra}" >"$OUT/stage$k/stage.json"
 	log "stage $k: hidden $([ $g -eq 0 ] && echo PASS || echo FAIL), visible $vis, $(($(now) - t0)) s, $rounds round(s)"
@@ -160,7 +187,7 @@ arm_a_stage() {
 		{
 			echo "You are working alone on an AILANG monorepo at $R. $LAYOUT You may edit any package."
 			echo "$AILANG_NOTE"
-			echo "Implement the request below. Verify with the example in the request: write its input to report/input.csv and run the program."
+			echo "Implement the request below. $VERIFY_HINT"
 			[ -n "$note" ] && printf '\nYour previous attempt at this request is in the tree, but the example output was wrong:\n%s\n' "$note"
 			printf '\n%s\n' "$(cat "$TASK/requests/r$k.md")"
 		} >"$pf"
@@ -173,14 +200,18 @@ arm_a_stage() {
 }
 
 # ---------- arm D ----------
-head_digest() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["checkpoint_digest"])' "$ST/inv/$1/HEAD" 2>/dev/null; }
+head_digest() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["checkpoint_digest"])' "$ST/$NS/$1/HEAD" 2>/dev/null; }
+rsync_keep() { local f; for f in $ROLLBACK_KEEP; do printf -- '--exclude %s ' "$f"; done; }
+diff_keep() { local f; for f in $ROLLBACK_KEEP; do printf -- '-x %s ' "$f"; done; }
 
 # rollback <pkg> <digest>: make the package directory equal its checkpoint (TST-SWARMX-02 shape)
 rollback() {
-	local src=$ST/inv/$1/${2#sha256:}
+	local src=$ST/$NS/$1/${2#sha256:}
 	[ -d "$src" ] || { log "rollback: no checkpoint dir for $1 $2"; return 1; }
-	rsync -a --delete --exclude CHECKPOINT.json --exclude .ailang --exclude input.csv "$src/" "$R/$1/"
-	if diff -rq -x CHECKPOINT.json -x .ailang -x input.csv "$src" "$R/$1" >/dev/null; then return 0; fi
+	# shellcheck disable=SC2046
+	rsync -a --delete --exclude CHECKPOINT.json --exclude .ailang $(rsync_keep) "$src/" "$R/$1/"
+	# shellcheck disable=SC2046
+	if diff -rq -x CHECKPOINT.json -x .ailang $(diff_keep) "$src" "$R/$1" >/dev/null; then return 0; fi
 	log "rollback: $1 differs from its checkpoint after restore"
 	return 1
 }
@@ -197,7 +228,7 @@ revert() {
 
 # attempt <k> <round> <pkg> <tier-index>: one package agent; prints ok | <reason>
 attempt() {
-	local k=$1 rd=$2 p=$3 i=$4 lane id before after cls pf brief note
+	local k=$1 rd=$2 p=$3 i=$4 lane id before after cls pf brief note dep
 	lane=$(echo $LADDER | cut -d' ' -f$((i + 1)))
 	id="$RUN-s$k-r$rd-$p-t$i"
 	brief=$(cat "$OUT/stage$k/brief-$p.txt")
@@ -216,7 +247,7 @@ attempt() {
 		printf '\nThe overall request, for context:\n%s\n' "$(cat "$TASK/requests/r$k.md")"
 	} >"$pf"
 	run_agent "$id" "$lane" "$R/$p" "$pf" ",\"stage\":$k,\"role\":\"worker\",\"round\":$rd,\"package\":\"$p\",\"tier\":$i" \
-		"$R/$p" "$ST/inv/$p" "(regex #\"^$ST/leases/inv/$p\\.json\")" >/dev/null
+		"$R/$p" "$ST/$NS/$p" "(regex #\"^$ST/leases/$NS/$p\\.json\")" >/dev/null
 	(cd "$R/$p" && q ailang pkg release . --agent "$id")
 	after=$(head_digest "$p")
 	if [ "$after" = "$before" ]; then
@@ -224,15 +255,17 @@ attempt() {
 		rollback "$p" "$before" >/dev/null
 		return
 	fi
-	if [ "$p" != report ]; then
-		(cd "$R/report" && ailang lock --refresh-checkpoints --dry-run --json >"$OUT/stage$k/$id.class.json" 2>"$OUT/stage$k/$id.class.err")
-		if ! cls=$($LIB class "$OUT/stage$k/$id.class.json" "inv/$p"); then
+	# the change's class, read in a package that depends on it directly (none: nothing can break)
+	dep=$($LIB dependent "$R" "$p")
+	if [ -n "$dep" ]; then
+		(cd "$R/$dep" && ailang lock --refresh-checkpoints --dry-run --json >"$OUT/stage$k/$id.class.json" 2>"$OUT/stage$k/$id.class.err")
+		if ! cls=$($LIB class "$OUT/stage$k/$id.class.json" "$NS/$p"); then
 			# never read a missing report as "not breaking", and never charge it to the model
 			echo "harness_error: class check for $p failed ($(tail -2 "$OUT/stage$k/$id.class.err" | tr '\n' ' '))" | tee -a "$OUT/HARNESS_ERROR"
 			return
 		fi
 		if [ "$cls" = C ] && ! grep -qx "$p" "$OUT/stage$k/approved.txt" 2>/dev/null; then
-			echo "unapproved breaking change (class C) by model ${lane#*:}: $(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print([e.get("removed") for e in d["dependencies"] if e["name"]==sys.argv[2]])' "$OUT/stage$k/$id.class.json" "inv/$p")"
+			echo "unapproved breaking change (class C) by model ${lane#*:}: $(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print([e.get("removed") for e in d["dependencies"] if e["name"]==sys.argv[2]])' "$OUT/stage$k/$id.class.json" "$NS/$p")"
 			revert "$p" "$before" >/dev/null
 			return
 		fi
@@ -260,21 +293,24 @@ escalate() {
 
 # lead <k> <round> <prompt-extra>: writes briefs and approvals; returns 1 if no usable JSON
 lead() {
-	local k=$1 rd=$2 extra=$3 pf=$OUT/stage$k/lead-r$rd.prompt tag="s$k-lead-r$rd" p
+	local k=$1 rd=$2 extra=$3 pf=$OUT/stage$k/lead-r$rd.prompt tag="s$k-lead-r$rd" p names layers
+	names=$(pkgs | sed 's/ *$//; s/ /, /g')
+	layers=$($LIB waves "$R" "$APP" | sed 's/ / and /g' | tr '\n' ';' | sed 's/;$//; s/;/; then /g')
 	{
 		echo "You are the lead of a team of package agents changing an AILANG monorepo at $R. Read it; you cannot edit files. $LAYOUT"
 		echo "$AILANG_NOTE"
-		echo "Each package agent sees only its brief and the request, and agents run in layers: model first, then parse and stats in parallel, then report. A dependent builds against the checkpoint its dependency produced in the earlier layer, so a brief must state the exact exported names, types and signatures the package must provide, and those it may use from its dependencies. Write briefs only for packages that must change. A change that removes or changes an exported signature is a breaking change and is refused unless you approve it for that package."
+		echo "Each package agent sees only its brief and the request. Agents run in layers, in this order: $layers (packages in one layer run in parallel). A dependent builds against the checkpoint its dependency produced in an earlier layer, so a brief must state the exact exported names, types and signatures the package must provide, and those it may use from its dependencies. Write briefs only for packages that must change. A package you do not brief is re-checkpointed automatically against its dependencies' new checkpoints; if it no longer compiles against them, it needed a brief. A change that removes or changes an exported signature is a breaking change and is refused unless you approve it for that package."
 		printf '%s\n' "$extra"
-		echo 'Reply with only a JSON object: {"briefs": {"<package>": "<brief>", ...}, "approve_breaking": ["<package>", ...]}. Package names are model, parse, stats, report.'
+		echo "Reply with only a JSON object: {\"briefs\": {\"<package>\": \"<brief>\", ...}, \"approve_breaking\": [\"<package>\", ...]}. Package names are $names."
 		printf '\nThe request:\n%s\n' "$(cat "$TASK/requests/r$k.md")"
 	} >"$pf"
 	log "stage $k round $rd: lead $LEAD"
 	run_agent "$tag" "$LEAD" "$R" "$pf" ",\"stage\":$k,\"role\":\"lead\",\"round\":$rd" >/dev/null
 	$LIB leadjson "$OUT/agents/$tag.txt" "$OUT/stage$k/lead-r$rd.json" || { log "lead reply has no JSON object"; return 1; }
 	$LIB get "$OUT/stage$k/lead-r$rd.json" '"\n".join(d.get("approve_breaking", []))' >>"$OUT/stage$k/approved.txt"
+	$LIB get "$OUT/stage$k/lead-r$rd.json" "' '.join(sorted(set(d.get('briefs', {})) - set('$(pkgs)'.split())))" | grep . | sed 's/^/lead briefed unknown packages (ignored): /' | while read -r l; do log "$l"; done
 	: >"$OUT/stage$k/todo-r$rd.txt"
-	for p in model parse stats report; do
+	for p in $(pkgs); do
 		$LIB get "$OUT/stage$k/lead-r$rd.json" "d.get('briefs', {}).get('$p', '')" >"$OUT/stage$k/brief-$p.next"
 		if [ -s "$OUT/stage$k/brief-$p.next" ] && [ "$(cat "$OUT/stage$k/brief-$p.next")" != "" ]; then
 			mv "$OUT/stage$k/brief-$p.next" "$OUT/stage$k/brief-$p.txt"
@@ -283,13 +319,47 @@ lead() {
 	done
 }
 
+# cascade <k> <pkg...>: bring each package (dependencies first) onto its dependencies' latest
+# checkpoints: refresh the lock and, if it changed, re-checkpoint with no agent. A package that
+# no longer compiles needed a brief: its errors go to $OUT/stage<k>/cascade.txt; returns 1.
+cascade() {
+	local k=$1 p st
+	shift
+	for p in "$@"; do
+		(cd "$R/$p" && ailang lock --refresh-checkpoints --dry-run --json >"$OUT/stage$k/cascade-$p.json" 2>"$OUT/stage$k/cascade-$p.err")
+		st=$($LIB stale "$OUT/stage$k/cascade-$p.json") || {
+			echo "harness_error: cascade dry run for $p failed: $st $(tail -2 "$OUT/stage$k/cascade-$p.err" | tr '\n' ' ')" | tee -a "$OUT/HARNESS_ERROR" >&2
+			return 1
+		}
+		[ "$st" = current ] && continue
+		cp "$R/$p/ailang.lock" "$OUT/stage$k/cascade-$p.lock"
+		(cd "$R/$p" && q ailang lock --refresh-checkpoints)
+		if (cd "$R/$p" && q ailang pkg checkpoint --agent harness-cascade); then
+			log "stage $k: cascade re-checkpointed $p"
+			continue
+		fi
+		# keep the package on the lock its HEAD was built with, so the next round sees it stale again
+		cp "$OUT/stage$k/cascade-$p.lock" "$R/$p/ailang.lock"
+		log "stage $k: cascade: $p no longer compiles against its dependencies' new checkpoints"
+		printf 'Package %s was not briefed, and no longer compiles against its dependencies'"'"' new checkpoints:\n%s\n' "$p" \
+			"$( (cd "$R/$p" && ailang check --package . 2>&1) | grep -v '^20[0-9][0-9]/' | tail -12)" >>"$OUT/stage$k/cascade.txt"
+		return 1
+	done
+}
+
 arm_d_stage() {
-	local k=$1 t0 rd vis=false wave p start ok=true extra=""
+	local k=$1 t0 rd vis=false wave waves w p start ok extra="" done_pkgs tiers
 	t0=$(now)
 	for rd in $(seq 1 "$ROUNDS"); do
 		[ $(($(now) - t0)) -ge "$STAGE_SECS" ] && break
 		lead "$k" "$rd" "$extra" || break
-		for wave in "model" "parse stats" "report"; do
+		ok=true done_pkgs=""
+		rm -f "$OUT/stage$k/cascade.txt"
+		waves=$($LIB waves "$R" "$APP")
+		for w in $(seq 1 "$(printf '%s\n' "$waves" | wc -l | tr -d ' ')"); do
+			wave=$(printf '%s\n' "$waves" | sed -n "${w}p")
+			# every package below this layer must sit on its dependencies' latest checkpoints first
+			cascade "$k" $done_pkgs || { ok=false; break; }
 			for p in $wave; do
 				grep -qx "$p" "$OUT/stage$k/todo-r$rd.txt" || continue
 				start=0
@@ -301,23 +371,27 @@ arm_d_stage() {
 			done
 			wait
 			[ -f "$OUT/HARNESS_ERROR" ] && { log "HARNESS ERROR, run invalid: $(cat "$OUT/HARNESS_ERROR")"; $LIB summary "$OUT" >/dev/null; exit 3; }
+			done_pkgs="$done_pkgs $wave"
 		done
-		for p in model parse stats report; do
-			[ "$(cat "$OUT/stage$k/tier-$p.txt" 2>/dev/null)" = FAIL ] && ok=false
+		$ok && { cascade "$k" $done_pkgs || ok=false; }
+		[ -f "$OUT/HARNESS_ERROR" ] && { log "HARNESS ERROR, run invalid: $(cat "$OUT/HARNESS_ERROR")"; $LIB summary "$OUT" >/dev/null; exit 3; }
+		for p in $(pkgs); do
+			[ "$(cat "$OUT/stage$k/tier-$p.txt" 2>/dev/null)" = FAIL ] && { ok=false; log "stage $k: $p failed at the top of the ladder"; }
 		done
-		for p in parse stats report; do (cd "$R/$p" && q ailang lock --refresh-checkpoints); done
 		if visible "$k" "$OUT/stage$k/visible-r$rd.txt"; then vis=true; break; fi
-		$ok || { log "stage $k: a package failed at the top of the ladder"; break; }
-		extra=$(printf '\nThis is integration round %s. The briefs so far ran, but the program'"'"'s output for the request'"'"'s example is wrong:\n%s\nPackages that changed in earlier rounds, and the ladder tier that succeeded (0 is the cheapest): %s\nGive new briefs only for the packages that must redo work. A package you name is redone one tier higher.\n' \
-			"$((rd + 1))" "$(head -c 3000 "$OUT/stage$k/visible-r$rd.txt")" \
-			"$(for p in model parse stats report; do [ -f "$OUT/stage$k/tier-$p.txt" ] && printf '%s=%s ' "$p" "$(cat "$OUT/stage$k/tier-$p.txt")"; done)")
+		extra=$(printf '\nThis is integration round %s. The briefs so far ran, but the result is wrong.\n%s\nThe program'"'"'s answers to the request'"'"'s example:\n%s\nPackages that changed in earlier rounds, and the ladder tier that succeeded (0 is the cheapest, FAIL means every tier failed): %s\nGive new briefs only for the packages that must redo work. A package you name is redone one tier higher.\n' \
+			"$((rd + 1))" "$(cat "$OUT/stage$k/cascade.txt" 2>/dev/null)" "$(head -c 3000 "$OUT/stage$k/visible-r$rd.txt")" \
+			"$(for p in $(pkgs); do [ -f "$OUT/stage$k/tier-$p.txt" ] && printf '%s=%s ' "$p" "$(cat "$OUT/stage$k/tier-$p.txt")"; done)")
 	done
-	stage_record "$k" "$t0" "$rd" "$vis" ",\"tiers\":{$(for p in model parse stats report; do [ -f "$OUT/stage$k/tier-$p.txt" ] && printf '"%s":"%s",' "$p" "$(cat "$OUT/stage$k/tier-$p.txt")"; done | sed 's/,$//')}"
+	tiers=$(for p in $(pkgs); do [ -f "$OUT/stage$k/tier-$p.txt" ] && printf '"%s":"%s",' "$p" "$(cat "$OUT/stage$k/tier-$p.txt")"; done | sed 's/,$//')
+	stage_record "$k" "$t0" "$rd" "$vis" ",\"tiers\":{$tiers}"
 }
 
-log "pilot arm $ARM run $RUN stages $STAGES; ailang $BIN; out $OUT"
+log "pilot arm $ARM run $RUN task $(basename "$TASK") stages $STAGES; ailang $BIN; out $OUT"
 for k in $(echo "$STAGES" | tr ',' ' '); do
 	mkdir -p "$OUT/stage$k"
+	new_packages "$k"
+	set_layout
 	if [ "$ARM" = A ]; then arm_a_stage "$k"; else arm_d_stage "$k"; fi
 done
 $LIB summary "$OUT" | tee -a "$LOG"

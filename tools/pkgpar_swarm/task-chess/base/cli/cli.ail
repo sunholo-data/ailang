@@ -1,0 +1,140 @@
+module chess/cli/cli
+import pkg/chess/board/board (Position, display)
+import pkg/chess/fen/fen (parseFen, startFen)
+import pkg/chess/movegen/movegen (childNamed, legalMoves, moveName, applyMove, inCheckWith, attackTables)
+import pkg/chess/perft/perft (perft)
+import pkg/chess/search/search (search)
+import std/io (readLineOpt, println)
+import std/option (Some, None)
+import std/result (Ok, Err)
+import std/string (words, join, stringToInt, intToStr)
+import std/list (map)
+
+func reportSearch(p: Position, depth: int) -> () ! {IO} = {
+  let result = search(p, depth)
+  let best = match result.bestMove {
+    Some(m) => moveName(m),
+    None => "-"
+  }
+  let pv = join(" ", map(moveName, result.pv))
+  let suffix = if pv == "" then "" else " ${pv}"
+  println("bestmove ${best} score ${intToStr(result.score)} pv${suffix}")
+}
+
+func runDepth(p: Position, command: string, text: string) -> () ! {IO} = {
+  let minimum = if command == "perft" then 0 else 1
+  let maximum = 4
+  match stringToInt(text) {
+    Some(n) => if n < minimum || n > maximum then println("error: ${command} depth must be ${intToStr(minimum)}-${intToStr(maximum)}") else if command == "perft" then println(intToStr(perft(p, n))) else reportSearch(p, n),
+    None => println("error: depth must be an integer")
+  }
+}
+
+-- Depth the engine uses when it replies during play. Depth two answers in a
+-- few seconds; depth three can take much longer in busy positions.
+func playDepth() -> int ! {} = 2
+
+-- Empty while the game continues; otherwise the result.
+func gameResult(p: Position) -> string ! {} = match legalMoves(p) {
+  [] => if inCheckWith(attackTables(), p, p.white) then if p.white then "checkmate: black wins" else "checkmate: white wins" else "stalemate: draw",
+  _ => ""
+}
+
+func showBoard(p: Position) -> () ! {IO} = {
+  println(display(p))
+  println(if p.white then "white to move" else "black to move")
+}
+
+-- Print the board, then the result, or "check" when the side to move is in check.
+func showAfterMove(p: Position) -> () ! {IO} = {
+  showBoard(p)
+  let result = gameResult(p)
+  if result != "" then println(result) else if inCheckWith(attackTables(), p, p.white) then println("check") else ()
+}
+
+-- The engine moves for the side to move and returns the new position.
+func engineReply(p: Position) -> Position ! {IO} = match (search(p, playDepth())).bestMove {
+  None => p,
+  Some(m) => {
+    println("engine plays ${moveName(m)}")
+    applyMove(p, m)
+  }
+}
+
+func dispatch(p: Position, tokens: [string]) -> () ! {IO} = match tokens {
+  [] => loop(p),
+  ["quit"] => (),
+  ["show"] => {
+    showBoard(p)
+    loop(p)
+  },
+  ["new"] => match parseFen(startFen()) {
+    Ok(start) => {
+      showBoard(start)
+      loop(start)
+    },
+    Err(msg) => {
+      println("error: invalid built-in start position: ${msg}")
+      loop(p)
+    }
+  },
+  ["move", name] => match childNamed(p, name) {
+    [child] => if gameResult(child.pos) != "" then {
+      showAfterMove(child.pos)
+      loop(child.pos)
+    } else {
+      if inCheckWith(attackTables(), child.pos, child.pos.white) then println("check") else ()
+      let next = engineReply(child.pos)
+      showAfterMove(next)
+      loop(next)
+    },
+    _ => {
+      println("error: ${name} is not a legal move here (type moves to list them)")
+      loop(p)
+    }
+  },
+  ["engine"] => if gameResult(p) != "" then {
+    println(gameResult(p))
+    loop(p)
+  } else {
+    let next = engineReply(p)
+    showAfterMove(next)
+    loop(next)
+  },
+  ["moves"] => {
+    println(join(" ", map(moveName, legalMoves(p))))
+    loop(p)
+  },
+  "position" :: fields => match parseFen(join(" ", fields)) {
+    Ok(next) => {
+      println("ok")
+      loop(next)
+    },
+    Err(msg) => {
+      println("error: ${msg}")
+      loop(p)
+    }
+  },
+  ["go", depth] => {
+    runDepth(p, "go", depth)
+    loop(p)
+  },
+  ["perft", depth] => {
+    runDepth(p, "perft", depth)
+    loop(p)
+  },
+  _ => {
+    println("error: expected move <uci>, engine, new, show, moves, position <fen>, go <depth>, perft <depth>, or quit")
+    loop(p)
+  }
+}
+
+func loop(p: Position) -> () ! {IO} = match readLineOpt() {
+  None => (),
+  Some(line) => dispatch(p, words(line))
+}
+
+export func main() -> () ! {IO} = match parseFen(startFen()) {
+  Ok(p) => loop(p),
+  Err(msg) => println("error: invalid built-in start position: ${msg}")
+}

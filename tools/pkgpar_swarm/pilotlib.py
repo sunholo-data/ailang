@@ -8,10 +8,16 @@
   get <json-file> <python-expr>      print an expression over the loaded object `d`
   class <dry-run.json> <package>     print the refresh class for one dependency ("" if none)
   summary <out-dir>                  write summary.json from receipts.jsonl + stage records
+  waves <repo> <app>                 the packages in dependency layers, one layer per line (app last, alone)
+  layout <repo> <app>                one sentence naming every package and its path dependencies
+  dependent <repo> <package-dir>     a package directory that depends directly on it ("" if none)
+  stale <dry-run.json>               "current" or "stale" (a dependency's HEAD differs from the lock);
+                                     exit 2 if the report is unreadable or says the refresh is refused
 """
 import glob
 import json
 import os
+import re
 import sys
 
 FRONTIER = ("claude-opus", "gpt-6-1-sol", "gpt-6.1-sol")
@@ -92,6 +98,69 @@ def klass(dry, package):
     return ""
 
 
+def graph(repo):
+    """{dir: (package name, [dependency dirs])} from every <dir>/ailang.toml's path dependencies."""
+    g = {}
+    for d in sorted(os.listdir(repo)):
+        f = os.path.join(repo, d, "ailang.toml")
+        if not os.path.isfile(f):
+            continue
+        text = open(f).read()
+        m = re.search(r'^name\s*=\s*"([^"]+)"', text, re.M)
+        deps = re.findall(r'path\s*=\s*"\.\./([^"]+)"', text)
+        g[d] = (m.group(1) if m else d, sorted(deps))
+    return g
+
+
+def levels(repo, app):
+    g = graph(repo)
+    memo = {}
+
+    def lv(d, seen=()):
+        if d not in memo:
+            if d in seen:
+                raise SystemExit("dependency cycle at " + d)
+            memo[d] = 1 + max((lv(x, seen + (d,)) for x in g[d][1] if x in g), default=-1)
+        return memo[d]
+    out = {}
+    for d in g:
+        if d != app:
+            out.setdefault(lv(d), []).append(d)
+    rows = [sorted(out[k]) for k in sorted(out)]
+    return rows + ([[app]] if app in g else [])
+
+
+def layout(repo, app):
+    g = graph(repo)
+    parts = []
+    for row in levels(repo, app):
+        for d in row:
+            name, deps = g[d]
+            role = ", the program" if d == app else ""
+            dep = "no dependencies" if not deps else "depends on " + ", ".join(deps)
+            parts.append(f"{d} ({name}{role}; {dep})")
+    return f"The repository has {len(parts)} AILANG packages, one per directory: " + "; ".join(parts) + "."
+
+
+def stale(dry):
+    try:
+        d = json.load(open(dry))
+    except (OSError, ValueError):
+        print("unreadable report")
+        sys.exit(2)
+    if d.get("refresh_error"):
+        print("refused: " + d["refresh_error"])
+        sys.exit(2)
+    return "stale" if any(e.get("status") != "current" for e in d.get("dependencies", [])) else "current"
+
+
+def dependent(repo, pkg_dir):
+    for d, (_, deps) in graph(repo).items():
+        if pkg_dir in deps:
+            return d
+    return ""
+
+
 def summary(out_dir):
     rec = [json.loads(l) for l in open(os.path.join(out_dir, "receipts.jsonl"))] \
         if os.path.exists(os.path.join(out_dir, "receipts.jsonl")) else []
@@ -132,6 +201,15 @@ if __name__ == "__main__":
         print(klass(a[1], a[2]))
     elif a[0] == "summary":
         summary(a[1])
+    elif a[0] == "waves":
+        for row in levels(a[1], a[2]):
+            print(" ".join(row))
+    elif a[0] == "layout":
+        print(layout(a[1], a[2]))
+    elif a[0] == "stale":
+        print(stale(a[1]))
+    elif a[0] == "dependent":
+        print(dependent(a[1], a[2]))
     else:
         print(__doc__)
         sys.exit(2)

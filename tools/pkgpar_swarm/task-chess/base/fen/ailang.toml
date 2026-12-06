@@ -1,0 +1,10 @@
+[package]
+name = "chess/fen"
+version = "0.1.0"
+edition = "1"
+[exports]
+modules = ["chess/fen/fen"]
+[dependencies]
+"chess/board" = { path = "../board", resolve = "checkpoint" }
+[effects]
+max = []

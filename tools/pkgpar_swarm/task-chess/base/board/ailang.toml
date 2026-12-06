@@ -1,0 +1,9 @@
+[package]
+name = "chess/board"
+version = "0.1.0"
+edition = "1"
+[exports]
+modules = ["chess/board/board"]
+[dependencies]
+[effects]
+max = []

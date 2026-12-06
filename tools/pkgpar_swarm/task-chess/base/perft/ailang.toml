@@ -1,0 +1,12 @@
+[package]
+name = "chess/perft"
+version = "0.1.0"
+edition = "1"
+[exports]
+modules = ["chess/perft/perft"]
+[dependencies]
+"chess/board" = { path = "../board", resolve = "checkpoint" }
+"chess/fen" = { path = "../fen", resolve = "checkpoint" }
+"chess/movegen" = { path = "../movegen", resolve = "checkpoint" }
+[effects]
+max = []
