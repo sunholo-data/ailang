@@ -446,14 +446,30 @@ World already gives more than this harness's sandbox:
 - `workspace-exec` under Anthropic's `sandbox-runtime`, on macOS and Linux;
 - a reviewed-PR finish.
 
-Measured against `ailang-world` at `12d7f68e`, four gaps keep the swarm out of it today:
+Measured first against `ailang-world` at `12d7f68e`. **Re-measured at `dev` `deeb4389`
+(2026-12-06, after chess run 1)**, which adds W5–W8, found by running the swarm:
 
-| # | Gap | Where measured | What closes it | Whose decision |
-|---|-----|----------------|----------------|----------------|
-| W1 | Every episode's mint and finish needs a human `y` (terminal, or a confirmation on World's surface). A swarm mints a session per package agent and again per escalation | `docs/USE_WORLD_ON_YOUR_REPO.md` "What only you can do"; `docs/presets.md` | **Delegated minting:** a lead session mints narrower child sessions within its own grants, so the human approves once per task | World decision ledger (it weakens "only a human mints"); Mark |
-| W2 | Grants are scoped to an episode's worktree (`world/<ep>`); no package-path scope inside one shared worktree | `docs/presets.md` grant syntax; every grant in the docs is `scope: worktree` | A `package:<dir>` scope, or adopt arm E (one worktree per package) | World |
-| W3 | `ailang-cli` allows no `lock` / `pkg claim` / `pkg checkpoint` / `pkg release`; the tool pin is v0.64.1, which predates checkpoints | `packages/se-tools/se_tools/cli.ail:108` `cliOpAllowed`; `pins/` | An AILANG release with checkpoints, a World pin bump, and the verbs added to `cliOpAllowed` | AILANG release (Mark) + World |
-| W4 | Launchers exist for Claude Code, Codex and pi; none for agy | `docs/QUICKSTART.md` "Run your agents through World" | An agy launcher, or drop agy's tier in World | World |
+| # | Gap | Status at `deeb4389` | Where measured | What closes it | Whose decision |
+|---|-----|---|----------------|----------------|----------------|
+| W1 | Every episode's mint and finish needs a human `y`. A swarm mints a session per package agent and again per escalation (chess run 1: 15 agent runs for three requests) | **Open.** It is the same ruling World row 196 (`w-loop-executors-through-world`) is gated on: "Mark's delegated-minting ruling" (`w-all-agent-work-through-world.md:62,72`) | `docs/USE_WORLD_ON_YOUR_REPO.md`; `docs/presets.md` | **Delegated minting:** a lead session mints narrower child sessions within its own grants, so the human approves once per task | Mark, one ruling for both rows; World decision ledger |
+| W2 | Grants are scoped to a worktree; no package-path scope in one shared worktree | **Open** (no package or subpath scope in `docs/presets.md`) | `docs/presets.md` | A `package:<dir>` write scope covering the package directory *and* its own checkpoint-store entries and lease file (`<store>/<cid>/<ns>/<pkg>/`, `leases/<ns>/<pkg>.json`), the same set the harness's sandbox profile opens. Or adopt arm E (one worktree per package) | World |
+| W3 | `ailang-cli` allows no `lock` / `pkg claim` / `pkg checkpoint` / `pkg release`; the tool pin predates checkpoints | **Open.** `cliOpAllowed` unchanged (`packages/se-tools/se_tools/cli.ail:108`); interpreter, proof, frozen-compiler and gate-primary are all pinned at **v0.64.1** (`pins/ailang-releases.json`) | as stated | An AILANG release carrying the checkpoint work *and* today's fixes (`--json` class report, diamond dry run, no-dependency dry run, digest determinism, contracts on new exports), then a World pin bump and the four verbs (plus `lock --refresh-checkpoints --dry-run --json`) in `cliOpAllowed` | AILANG release (Mark) + World |
+| W4 | No agy launcher | **Closed**: `episode_launch.go:157` launches claude, codex and agy | — | — | — |
+| W5 | The ailang store must be visible to brokered exec | **New, small.** World's exec builds its environment from nothing (`host/broker/exec_long.go:1092` `buildExecChildEnv`: `HOME` and `TMPDIR` redirected into a cache, `PATH` from the profile, plus the profile's `Env`). That is the property the harness had to add today (`3083adce7`). So `AILANG_CHECKPOINT_ROOT` reaches `ailang pkg checkpoint` only if the exec profile declares it. Codex's `inherit = "core"` dropped it in chess run 1, and the checkpoint went to the default store | `exec_long.go:1092`; chess run 1 stage 3 | The swarm preset's exec profile sets `AILANG_CHECKPOINT_ROOT` to one store per task, shared by that task's sessions and writable per package via W2 | World (preset) |
+| W6 | The launched agent CLI inherits the daemon's environment except the registry credential | **New, low risk.** `episode_launch.go:534` (`childenv.Scrubbed` removes only `RegistryVariables`). World agents have no native tools, so they cannot read it; it matters only if a launcher ever enables a native shell | `host/childenv/childenv.go:51` | An allowlist for the launched CLI's environment, like `buildExecChildEnv` (keep the subscription token the CLI needs) | World |
+| W7 | The refresh cascade has no home | **New.** The harness re-checkpoints unbriefed dependents with no agent (`2a37a14c0`); without that, chess stage 3 deadlocks on a diamond conflict. In World this is an act by someone, needing W3's verbs | `tools/pkgpar_swarm/pilot.sh` `cascade()` | A World transition (`pkg-cascade`) run by the lead's session or the orchestrator, recorded like any act. Or keep it in the external harness | World + this programme |
+| W8 | A request can add packages | **New.** Chess requests 1–2 each add one. A package scope (W2) must allow creating a new package directory, and the lead must be able to grant it | `requests/r<k>.new` | W2's scope plus a create-package grant for the lead | World |
+
+**The attach point already exists.** `w-external-harness-long-horizon` (World row 290, D-WORLD-144,
+ruled 2026-12-06 for the PLE pilot) establishes that an external AILANG harness attaches to an
+episode with the session token as `Authorization: Bearer` on `/mcp/` (its F1). A swarm orchestrator
+would attach the same way. Its long-session preset (M1) and long-lane work (G1–G4) are shared
+needs. The swarm adds one thing that design does not cover: many concurrent sessions, which is
+W1 and W2.
+
+**Order that unblocks a first World arm:** W3 (release, pin, verbs) → W5 (preset env) → W2 or
+arm E → W1 ruling. W6–W8 can follow. Until W1, a World arm can run with a human approving each
+mint, which is acceptable for one measured run and not for a fleet.
 
 **What maps cleanly:**
 - each tier becomes a grant set;
