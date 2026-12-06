@@ -153,7 +153,7 @@ and so a later entry is not tainted:
 - [ ] Pin the kit commit in `fetch.sh`; install Harbor 0.20.0 (`uv tool install harbor==0.20.0 --with websockets`); start the proxy (`kit/model_proxy/start.sh`) against the chosen project.
 - [ ] Run `kit check` on the **unmodified** sample harness; record pass/fail and its smoke timings.
 - [ ] Probe one task container through `exec`: CPU architecture, Python version and installed packages (openpyxl, ezdxf, reportlab or equivalents), outbound network, free disk. This closes P3–P5.
-- [ ] Apply the selection rule; commit `SELECTION.md`.
+- [x] Apply the selection rule; commit `SELECTION.md`. (2026-12-06: seismic-diaphragm-shear, heat-rejection-life-cycle-cost, frame-extension-method)
 - [ ] Run the sample harness once on one selected task with the chosen model. Record wall time, tokens and cost. This is the per-run cost every later estimate is built from.
 
 **Phase 1: The arms** (~2 days)
@@ -291,7 +291,7 @@ discipline through asserts. S3 counts whether either arm still hits the grader's
 | P4 | `ailang` can be installed in the task container by chunked `write_file` (egress is ruled out: "no internet access beyond model API calls", dataset card) | Phase 0 probe | **PENDING** (narrowed) |
 | P5 | Task containers are amd64; whether verifiers in the selected tasks are timed | Phase 0 probe and task table | **PENDING** |
 | P6 | The dataset terms allow publishing per-task results | Dataset card: dev tasks are CC BY 4.0 | Confirmed (attribution required) |
-| P7 | At least 2 dev tasks meet selection rules (a)–(f) | Phase 0, task table | **PENDING** |
+| P7 | At least 2 dev tasks meet selection rules (a)–(f) | 3 chosen in `tools/thirdparty-bench/ple/SELECTION.md` (dataset commit `9ca4de83`), approved by Mark 2026-12-06; rule (c) is unknowable from the agent side and stays with P5 | Confirmed |
 
 **Quorum:** triggers 1 (Design Freeze items) and 4 (load-bearing premises about external systems) fire.
 P1–P7 can only be closed by actions outside this session (dataset access, a billed probe), so the quorum is
