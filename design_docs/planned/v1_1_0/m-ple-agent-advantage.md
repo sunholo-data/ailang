@@ -90,8 +90,8 @@ its steps on engineering and the harness makes bookkeeping errors impossible or 
 
 Four pillars, which the mechanisms below serve:
 1. **Formal verification** (M3, M7): contracts proved by Z3, and Z3 used as a solver by refutation.
-2. **Package swarms of cheap agents** (M8): the design split into AILANG packages whose contracts are
-   the interfaces; cheap agents own packages, a frontier lead plans and escalates.
+2. **Package swarms of cheap agents, decided by the harness** (M8, M10): the harness chooses when to split
+   into AILANG packages (contracts as interfaces), which tier runs each, and when to escalate, and records why.
 3. **Precise communication through World**: agents exchange typed artefacts (packages, contracts,
    ledger rows, check reports) through World's recorded tools, not prose.
 4. **A tight, fast verification loop** (M9): every edit gets a machine verdict in seconds.
@@ -186,16 +186,65 @@ counterexample. Claim "no schedule exists" as the contract and the counterexampl
 a proof that it cannot be met — the kind of statement a method note can cite. Limits to measure: models
 that need per-day resource sums over lists, and nonlinear terms (Z3 may answer inconclusive).
 
-**M8. The design as a package swarm.** Each task's design splits into AILANG packages with contracts on
-every export: `ledger` and `site` (shared facts, shared resources), one package per independent unit
-(heat-rejection: one per plant; frame-extension: zone-lift groups, with the shared crane, yard and date
-in `site`), `emit_*` and `selfcheck`. Cheap agents own one package each; a frontier lead writes the
-decomposition and the contracts and handles escalations. This reuses the pkgpar swarm harness
-(`tools/pkgpar_swarm/`, m-pkg-swarm-escalation-experiment: checkpoints, escalation ladder, refresh
-cascade) and its roadmap to run under World. Evidence so far: on chess (7 packages) the swarm matched
-solo Opus on 123/123 hidden cases at 0.75× the cost and 2.3× the time, and its one escalation was two
-harness bugs; that experiment asked next for a task with ≥ 4 independent packages per layer, which PLE
-provides. PLE is the swarm's first long-horizon test, not a settled win.
+**M8. Adaptive orchestration: the harness decides when to split, swarm and escalate (Mark, 2026-12-06).**
+Nobody fixes the shape of the work in advance. A pure AILANG policy (`orchestrate.ail`, contracts on every
+rule) reads signals from files and returns a typed decision:
+
+`Decision = StaySolo | Split([PackagePlan]) | Spawn(pkg, tier) | Retry(pkg, Remedy) | Escalate(pkg, from, to, Cause) | ReviseContract(pkg) | Merge([pkg]) | Abandon(pkg)`
+
+*Signals* (deterministic, from files and tool results, never the model's say-so):
+- **Structure**, from the ledger: units (plants, zone-lifts) and the coupling graph (which hard
+  requirements bind more than one unit; shared resources such as the crane or the MCC). Independent
+  components are split candidates.
+- **Size**: requirements bound per unit, package lines and exports, verify obligations and their time.
+- **Progress**: hard families passing, self-check estimate trend, steps since the last improvement,
+  green checkpoints per package.
+- **Stuckness**: the same failing obligation with the same counterexample k times, check errors not
+  falling over k iterations, a package with no green checkpoint after N turns or T seconds.
+- **Budget**: steps, wall clock, spend and context left, per agent and overall.
+
+*When to split.* Start solo: the lead does Survey and Plan, so the ledger exists before any decision. Split
+when the coupling graph has ≥ 2 components with enough bound requirements each (threshold in config),
+and the budget favours parallel work. The lead then writes the `site` package (shared facts and shared
+resources, contracts only) and one package plan per component, each with its contracts. Split later if the
+lead's context or one package outgrows its bound. Merge packages whose contracts get revised more than k
+times: their boundary is in the wrong place.
+
+*When to escalate: the cheapest remedy first, and a cause on every step.*
+1. `Retry(Restate)`: return the structured verdict (failing obligation plus counterexample) with nothing else.
+2. `Retry(FreshContext)`: same tier, new context with the package's files and digest (context rot is cheap to rule out).
+3. **Spec check before capability:** ask Z3 whether the package's own contracts can be met at all
+   (M7: refute "no input satisfies `requires` with `ensures`"). If they cannot, the cause is `Spec`:
+   route to the lead as `ReviseContract`. A bigger model cannot satisfy an impossible contract.
+4. `Escalate(tier → tier+1, Capability)` only after 1–3, up the configured ladder (cheap Ollama Cloud →
+   mid → frontier).
+5. `Abandon` at the top of the ladder, with the package's last green checkpoint kept and the lead told.
+Every escalation carries a `Cause = Capability | Spec | Harness | Budget | Unknown`. The pkgpar chess run's
+only escalation turned out to be two harness bugs, so `Harness` is a first-class cause, checked by
+replaying the failing call in the harness's own tests.
+
+*Mechanics.* Workers are separate harness processes (`ailang run … worker`), one per package, started by
+the lead through `std/stream`'s subprocess sources and merged in its deterministic `selectEvents` loop
+(V14). Each `std/ai.step` call names its model, so each worker runs at its own tier. Package checkpoints,
+the ladder and the refresh cascade come from the pkgpar swarm harness (`tools/pkgpar_swarm/`). Its
+evidence so far: chess (7 packages), 123/123 hidden cases matched solo Opus at 0.75× the cost and 2.3× the
+time. PLE is its first long-horizon test, not a settled win.
+
+**M10. Decision records: why and when, and whether it paid.** Every decision M8 makes appends one
+record to `decisions.jsonl`: id, the signal snapshot it read, the rule that fired, the alternatives it
+rejected, the remedy or tier, the cause, and its *expected* effect. Outcomes link back when they land: the
+package went green (at which tier, after how many turns, at what cost), the estimate moved, or nothing
+changed. From these records:
+- **In the run**, the lead and the worker are told why (*"board escalated to tier 2: obligation
+  `occupancyMatchesProgramme` failed 3× with the same counterexample; the contract is satisfiable"*).
+- **After each run**, a report per rule: how often it fired, and how often it paid off: escalation
+  precision (escalations the next tier fixed), retry yield (stuck packages a cheaper remedy unstuck),
+  split payoff (time and cost against the solo estimate), wasted spawns, and the mix of causes.
+- **Between runs, not during them**, thresholds change by a reviewed diff to the policy's config, citing
+  the report. A run never rewrites its own policy, so runs stay comparable (A1) and every change is
+  traceable to the evidence that justified it.
+The report is the instrument for the question "when should the harness swarm?". It is built from the
+first real run, solo or not, because every decision, StaySolo included, is recorded.
 
 **M9. The verification loop as a budgeted product.** One iteration = edit a package → `ailang check`
 (compile cache) → `ailang verify --json` on the changed package → emit → self-check → estimate. Target:
@@ -235,7 +284,8 @@ contract and settle V8–V10.
 | R3 | M3 check linkage + AILANG-arm verify gate | TST-PLEADV-09..10 | both arms on that task |
 | R4 | M6 | TST-PLEADV-11 | a full-length run |
 | R5 | M7 + M9 loop timing | refutation finds a feasible programme for a fixture; loop latency logged | one task, AILANG arm |
-| R6 | M8 swarm | pkgpar harness drives one PLE task's packages | swarm vs solo, same task and budget |
+| R6 | M8 policy + M10 records | fixture signals → expected decisions (split, retry, spec check, escalate, merge); records written and linked to outcomes | one task with the policy free to decide; the per-rule report produced |
+| R7 | thresholds from R6's report | the config diff cites the report | same task, revised policy vs R6 |
 
 ### Files to Modify/Create (ple-harness)
 - `ple_harness/ledger.ail` — Requirement/DocStatus types, citation gates, register emission (~250 LOC)
@@ -275,6 +325,7 @@ No language, parser or type-checker change. The surface is the harness's own cod
 | V10 | Track B exec timeout and step limits | not yet read from the kit | **PENDING** |
 | V11 | `pdftotext` is available in the task containers | all three fetched `environment/Dockerfile`s install `poppler-utils` | Confirmed |
 | V12 | Existing harness behaviour this design changes | ple-harness `415eec2`: `window(head, tail)` at `tools.ail:88` drops the middle of the history; `canLeave(Package) = f.zipped` at `policy.ail:54`; `mustPackageNow` at `policy.ail:67` jumps to Package when no zip exists near the deadline, and the note at `loop.ail:53` tells the model to write `output/submission.zip`; `safeRelPath` at `tools.ail:31` is the only write guard | Confirmed (read) |
+| V14 | AILANG can run worker processes in parallel and merge their output | `std/stream.ail`: subprocess sources delivering stdout as events, and `selectEvents` ("deterministic multi-source event loop… highest-priority sources first, same-priority round-robin"); `std/ai.ail:228` `step(model, …)` takes the model per call | Confirmed (read; not yet run by us) |
 | V13 | The harness already holds `Process` | `main.ail:90` `! {IO, FS, Env, AI, Net, Process, Clock}`; the Local backend already runs `ailang check` through `std/process` (`backend.ail:70`) | Confirmed |
 
 ## Examples
