@@ -43,11 +43,11 @@ the `user` inbox, and **Daneel** via `daneel-reports`. See "Communication".
 
 Newest **3** STATUS stamps live here; older ones move to `triage-mission-status-archive.md`.
 
+## STATUS 2026-12-06 — ITERATION 79: Windows check holds and three operator decisions [ADMIN]
+
 ## STATUS 2026-12-06 — ITERATION 78: Independent queue review and inherited Windows CI hold [ADMIN]
 
 ## STATUS 2026-12-05 — ITERATION 77: Independent review attests four triage notes and routes red dev fixtures [ADMIN]
-
-## STATUS 2026-12-05 — ITERATION 76: Cross-vendor review parks Tessera scope and confirms macOS recurrence [ADMIN]
 
 ## CURRENT LEVEL: **1 — Tidy, with attestations** (Mark, attended 2026-10-15; D-TRIAGE-7)
 
@@ -230,6 +230,9 @@ From `~/.config/ailang/mission-triage.env` (versioned copy in `tools/launchd/mis
 | D-TRIAGE-88 | OPEN | Tessera methodology note, PR #2637 / task-2ecdef4f. A (recommended): authorize the half-day Markdown edit to the existing frontier design that specifies calibrating with 2–3 mutants and holding out adversarial cases. Mark can then approve the card attended to start sprint-executor. B: defer the note and keep the current frontier design (reversible). Authorization of the note is reversible. Dispatch is final. No answer = HOLD. | The assessment on dev at 714e70ac2 leaves this freeze open. Plan at 0b7307b12679da07ad85ab1ce93eb5eccc96b79a, Execution gate. OpenAI GPT-6 Luna and independent MiniMax M3 concurred. https://github.com/sunholo-data/ailang/pull/2637#issuecomment-7430652145 |
 | D-TRIAGE-89 | OPEN | YAML date, encoding and package-docs notice, PR #2643 / task-55dd9713. A (recommended) retires the superseded notice and ends the pending chain (final). B keeps the note as reference and leaves the card pending (reversible). No answer = HOLD. | Independently judged as already shipped on pinned dev. https://github.com/sunholo-data/ailang/issues/2505#issuecomment-7450730658 |
 | D-TRIAGE-90 | OPEN | YAML scalar-key notice, PR #2644 / task-d4be5393. A (recommended) retires the superseded notice and ends the pending chain (final). B keeps the note as reference and leaves the card pending (reversible). No answer = HOLD. | Independently judged as shipped at 9dea4f919. https://github.com/sunholo-data/ailang/issues/2505#issuecomment-7450730658 |
+| D-TRIAGE-91 | OPEN | #2655 custom endpoint model names. A (recommended by triage) design explicit endpoint-specific model aliases while preserving the provider binding for registered IDs. B retain the current behavior and document the limitation. Both reversible. No answer = HOLD. A is design scope only. | Independent MiniMax concurrence on the review at dev 2d60f409e. https://github.com/sunholo-data/ailang/issues/2655 |
+| D-TRIAGE-92 | OPEN | #2650 per-request timeout. A (recommended by triage) design additive request-option variants while preserving existing signatures and the configured maximum timeout. B design an options migration for the existing API, with a broader caller migration. Both reversible. No answer = HOLD. | PR #2653 triage note, reviewed by GPT-6 Luna and independent MiniMax. https://github.com/sunholo-data/ailang/pull/2653 |
+| D-TRIAGE-93 | OPEN | #2651 HTTP response metadata for SSE POST. A (recommended by triage) design a structured response head available before events, including when a request fails. B add accessors on the open stream, leaving failed requests without a stream to query. Both reversible. No answer = HOLD. | PR #2652 triage note, reviewed by GPT-6 Luna and independent MiniMax. https://github.com/sunholo-data/ailang/pull/2652 |
 <!-- decision-ledger:end -->
 
 ## Queue
@@ -239,7 +242,7 @@ From `~/.config/ailang/mission-triage.env` (versioned copy in `tools/launchd/mis
 2. Sprint A, the coordinator auto-approval policy: its own design doc via design-doc-creator, scored
    against ≥2 weeks of this loop's shadow ledger before it auto-approves anything.
 3. [RECORDED iterations 1–3] Level 1 queue verification; iteration 3 records independent review and the prior record gap. Clauses 1–3.
-4. [NEXT] Follow the fleet-owned Windows fixture ticket, refresh changed, held and stale groups, and retain D-TRIAGE-84 through D-TRIAGE-88 for operator rulings. PR #2499 carries the later triage records and fleet receipts for operator review.
+4. [NEXT] Follow the existing V1 Windows fixture handoff and refresh changed, held and stale groups. D-TRIAGE-91 through D-TRIAGE-93 record the new stdlib and model-policy choices. PR #2499 carries later triage records and fleet receipts for operator review.
 5. [RECORDED iteration 6] 10 independently judged items, 7 orphan PRs, one current-dev/cross-vendor unsigned attestation; #1878/#1879 P1 and #1880 P2 process-result defects remain open. Iteration 5 has digest/ledger evidence but no committed log; iteration 6 credits that recording gap.
 
 6. [HARNESS] [NONBLOCKING] ticket:reporting:daneel-reports-not-declared-triage — recurrence filed to fleet in iteration 6 (inbox_1792270873468_18cd5712). Existing controlplane fallback delivered both reports; iteration8 recurrence inbox_1792446067114_a8de6085; iteration10 recurrence inbox_1792533879605_18a7bcf5. Iteration11 recurrence inbox_1792578499678_b8495de1; direct send refused rc1, existing controlplane consumer retained. Iteration12 recurrence inbox_1792622923766_6056562b: direct send rc1; existing normal+one urgent controlplane consumer delivered. Iteration13 recurrence inbox_1792666977791_d8a8d14b: direct send rc1; existing controlplane normal/one urgent fallback delivered. No triage harness repair. Iteration16 recurrence inbox_1793178174531_2005f28f: direct send rc1; normal/one urgent controlplane pointers and user message peek-verified. Iteration26 recurrence inbox_1793741284696_503247dd: direct send refused rc1; existing normal/one new-decision urgent controlplane fallback and user summary exact-peek verified.
