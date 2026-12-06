@@ -71,6 +71,19 @@ echo "   cloud baseline : $BASELINE_DIR"
 # Local rotation: the filler resets its accumulator at each release, so the
 # current version's dir is usually near empty (v0.52.5 had 0 files).
 MERGE_ARGS=()
+# A rolling publish (no baseline for this exact version) still carries the newest
+# release baseline: the rolling bank does not hold baseline rows. Without this,
+# publishing as v1.0.0-rc.4 on 2026-12-05 fell back to the rolling bank alone and
+# dropped the whole v1.0.0 baseline (729 Python + 765 AILANG rows), leaving the
+# standard Python ELO with one model last run on v0.41.0. Only the newest baseline:
+# merging all 43 would bring back long-retired models.
+if [ "$ROLLING" = "1" ]; then
+  LATEST_BASELINE="$(ls -d eval_results/baselines/v*/ 2>/dev/null | sed 's#/$##' | grep -v -- '-candidate$' | sort -V | tail -1)"
+  if [ -n "$LATEST_BASELINE" ]; then
+    MERGE_ARGS+=(--merge "$LATEST_BASELINE")
+    echo "   last baseline  : $LATEST_BASELINE (no baseline for ${VERSION}; newest release baseline merged)"
+  fi
+fi
 if [ "$ROLLING" = "0" ] && [ -d "$CLOUD_ROLLING_DIR" ]; then
   MERGE_ARGS+=(--merge "$CLOUD_ROLLING_DIR")
   echo "   cloud rolling  : $CLOUD_ROLLING_DIR (models not in the baseline keep their last measured version)"

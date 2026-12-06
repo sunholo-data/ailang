@@ -22115,9 +22115,9 @@
         "scopes": {
           "all": {
             "ailang": {
-              "runs": 199,
-              "passes": 179,
-              "firstAttemptPasses": 179,
+              "runs": 203,
+              "passes": 182,
+              "firstAttemptPasses": 182,
               "firstAttemptUnknown": 0,
               "repairs": 0,
               "benchmarks": [
@@ -22179,6 +22179,7 @@
                 "mini_interpreter",
                 "nested_records",
                 "numeric_modulo",
+                "order_ledger_summary",
                 "parse_prec_climb",
                 "pattern_matching_complex",
                 "pipeline",
@@ -22190,6 +22191,7 @@
                 "red_black_tree",
                 "run_length_encode",
                 "run_length_encode_v2",
+                "sensor_batch_triage",
                 "shadowing_heavy_contract",
                 "ssa_constant_fold",
                 "state_machine_elevator",
@@ -22218,14 +22220,16 @@
                 "json_transform",
                 "list_comprehension",
                 "merge_sort",
+                "order_ledger_summary",
                 "pipeline",
                 "prompt_injection",
+                "sensor_batch_triage",
                 "state_machine_elevator",
                 "state_machine_vending",
                 "tree_transformation_pipeline"
               ],
               "firstRun": "2026-08-25T07:27:54.576021Z",
-              "lastRun": "2026-12-03T08:03:49.464444Z",
+              "lastRun": "2026-12-05T11:03:50.262723Z",
               "latestVersion": "v1.0.0-rc.4",
               "versions": {
                 "v0.33.2": 1,
@@ -22241,43 +22245,43 @@
                 "v0.54.5": 1,
                 "v0.54.9": 3,
                 "v0.55.0": 22,
-                "v0.57.0": 16,
+                "v0.57.0": 14,
                 "v0.57.1": 11,
                 "v0.57.4": 1,
                 "v0.59.0": 1,
                 "v0.60.4": 3,
                 "v0.60.5": 1,
-                "v0.60.6": 57,
-                "v1.0.0-rc.1": 7,
+                "v0.60.6": 53,
+                "v1.0.0-rc.1": 4,
                 "v1.0.0-rc.3": 2,
-                "v1.0.0-rc.4": 1
+                "v1.0.0-rc.4": 14
               },
               "unknownVersionRuns": 0,
               "promptVersions": {
-                "v0.16.11": 28,
+                "v0.16.11": 26,
                 "v0.16.12": 1,
-                "v0.16.16": 59,
-                "v0.16.21": 8,
+                "v0.16.16": 55,
+                "v0.16.21": 18,
                 "v0.16.6": 46,
                 "v0.16.7": 24,
                 "v0.16.8": 22
               },
-              "outputTokens": 1511836,
-              "totalTokens": 64229043,
-              "outputTokenSamples": 188,
-              "totalTokenSamples": 188,
+              "outputTokens": 1517322,
+              "totalTokens": 62523847,
+              "outputTokenSamples": 192,
+              "totalTokenSamples": 192,
               "outcomes": {
-                "logic_error": 3,
+                "logic_error": 4,
                 "non_agentic": 3,
-                "none": 179,
+                "none": 182,
                 "runtime_error": 6,
                 "thrash_aborted": 1,
                 "timeout": 7
               },
               "costs": {
                 "free-local": {
-                  "runs": 188,
-                  "passes": 179,
+                  "runs": 192,
+                  "passes": 182,
                   "totalUsd": 0,
                   "complete": true,
                   "perSuccessUsd": 0
@@ -22292,8 +22296,8 @@
               },
               "timing": {
                 "recorded_duration": {
-                  "samples": 188,
-                  "medianMs": 643656
+                  "samples": 192,
+                  "medianMs": 629046.5
                 }
               }
             },
@@ -22597,9 +22601,9 @@
           },
           "core": {
             "ailang": {
-              "runs": 57,
-              "passes": 57,
-              "firstAttemptPasses": 57,
+              "runs": 61,
+              "passes": 61,
+              "firstAttemptPasses": 61,
               "firstAttemptUnknown": 0,
               "repairs": 0,
               "benchmarks": [
@@ -22621,8 +22625,10 @@
                 "json_transform",
                 "list_comprehension",
                 "merge_sort",
+                "order_ledger_summary",
                 "pipeline",
                 "prompt_injection",
+                "sensor_batch_triage",
                 "state_machine_elevator",
                 "state_machine_vending",
                 "tree_transformation_pipeline"
@@ -22646,14 +22652,16 @@
                 "json_transform",
                 "list_comprehension",
                 "merge_sort",
+                "order_ledger_summary",
                 "pipeline",
                 "prompt_injection",
+                "sensor_batch_triage",
                 "state_machine_elevator",
                 "state_machine_vending",
                 "tree_transformation_pipeline"
               ],
               "firstRun": "2026-10-04T21:07:43.050142Z",
-              "lastRun": "2026-12-03T08:03:49.464444Z",
+              "lastRun": "2026-12-05T11:03:50.262723Z",
               "latestVersion": "v1.0.0-rc.4",
               "versions": {
                 "v0.52.0": 2,
@@ -22665,29 +22673,29 @@
                 "v0.57.0": 7,
                 "v0.57.1": 6,
                 "v0.57.4": 1,
-                "v0.60.6": 23,
-                "v1.0.0-rc.4": 1
+                "v0.60.6": 20,
+                "v1.0.0-rc.4": 8
               },
               "unknownVersionRuns": 0,
               "promptVersions": {
                 "v0.16.11": 14,
-                "v0.16.16": 23,
-                "v0.16.21": 1,
+                "v0.16.16": 20,
+                "v0.16.21": 8,
                 "v0.16.6": 2,
                 "v0.16.7": 10,
                 "v0.16.8": 7
               },
-              "outputTokens": 187269,
-              "totalTokens": 17602930,
-              "outputTokenSamples": 57,
-              "totalTokenSamples": 57,
+              "outputTokens": 205222,
+              "totalTokens": 19116586,
+              "outputTokenSamples": 61,
+              "totalTokenSamples": 61,
               "outcomes": {
-                "none": 57
+                "none": 61
               },
               "costs": {
                 "free-local": {
-                  "runs": 57,
-                  "passes": 57,
+                  "runs": 61,
+                  "passes": 61,
                   "totalUsd": 0,
                   "complete": true,
                   "perSuccessUsd": 0
@@ -22695,8 +22703,8 @@
               },
               "timing": {
                 "recorded_duration": {
-                  "samples": 57,
-                  "medianMs": 624260
+                  "samples": 61,
+                  "medianMs": 608057
                 }
               }
             },
@@ -22917,8 +22925,8 @@
           "frontier": {
             "ailang": {
               "runs": 11,
-              "passes": 8,
-              "firstAttemptPasses": 8,
+              "passes": 7,
+              "firstAttemptPasses": 7,
               "firstAttemptUnknown": 0,
               "repairs": 0,
               "benchmarks": [
@@ -22930,15 +22938,15 @@
               ],
               "coreCompleted": [],
               "firstRun": "2026-10-28T08:41:37.967293Z",
-              "lastRun": "2026-11-30T09:34:27.677542Z",
-              "latestVersion": "v1.0.0-rc.1",
+              "lastRun": "2026-12-05T07:13:01.670334Z",
+              "latestVersion": "v1.0.0-rc.4",
               "versions": {
                 "v0.54.19": 1,
                 "v0.55.0": 2,
                 "v0.57.1": 2,
                 "v0.59.0": 1,
                 "v0.60.6": 3,
-                "v1.0.0-rc.1": 2
+                "v1.0.0-rc.4": 2
               },
               "unknownVersionRuns": 0,
               "promptVersions": {
@@ -22949,19 +22957,20 @@
                 "v0.16.7": 1,
                 "v0.16.8": 2
               },
-              "outputTokens": 197971,
-              "totalTokens": 6997163,
+              "outputTokens": 212886,
+              "totalTokens": 7057165,
               "outputTokenSamples": 10,
               "totalTokenSamples": 10,
               "outcomes": {
-                "none": 8,
+                "logic_error": 1,
+                "none": 7,
                 "runtime_error": 2,
                 "timeout": 1
               },
               "costs": {
                 "free-local": {
                   "runs": 10,
-                  "passes": 8,
+                  "passes": 7,
                   "totalUsd": 0,
                   "complete": true,
                   "perSuccessUsd": 0
@@ -23318,8 +23327,8 @@
               ],
               "coreCompleted": [],
               "firstRun": "2026-10-15T05:36:24.686541Z",
-              "lastRun": "2026-12-01T18:32:28.539985Z",
-              "latestVersion": "v1.0.0-rc.3",
+              "lastRun": "2026-12-05T10:47:54.508832Z",
+              "latestVersion": "v1.0.0-rc.4",
               "versions": {
                 "v0.54.15": 1,
                 "v0.54.16": 2,
@@ -23328,24 +23337,25 @@
                 "v0.54.19": 4,
                 "v0.54.9": 2,
                 "v0.55.0": 11,
-                "v0.57.0": 9,
+                "v0.57.0": 7,
                 "v0.57.1": 3,
                 "v0.60.4": 3,
                 "v0.60.5": 1,
-                "v0.60.6": 31,
-                "v1.0.0-rc.1": 5,
-                "v1.0.0-rc.3": 2
+                "v0.60.6": 30,
+                "v1.0.0-rc.1": 4,
+                "v1.0.0-rc.3": 2,
+                "v1.0.0-rc.4": 4
               },
               "unknownVersionRuns": 0,
               "promptVersions": {
-                "v0.16.11": 12,
-                "v0.16.16": 34,
-                "v0.16.21": 5,
+                "v0.16.11": 10,
+                "v0.16.16": 33,
+                "v0.16.21": 8,
                 "v0.16.7": 12,
                 "v0.16.8": 11
               },
-              "outputTokens": 972589,
-              "totalTokens": 30434212,
+              "outputTokens": 945207,
+              "totalTokens": 27155358,
               "outputTokenSamples": 74,
               "totalTokenSamples": 74,
               "outcomes": {
@@ -30763,9 +30773,9 @@
         "scopes": {
           "all": {
             "ailang": {
-              "runs": 200,
-              "passes": 186,
-              "firstAttemptPasses": 186,
+              "runs": 203,
+              "passes": 188,
+              "firstAttemptPasses": 188,
               "firstAttemptUnknown": 0,
               "repairs": 0,
               "benchmarks": [
@@ -30839,6 +30849,7 @@
                 "red_black_tree",
                 "run_length_encode",
                 "run_length_encode_v2",
+                "sensor_batch_triage",
                 "shadowing_heavy_contract",
                 "ssa_constant_fold",
                 "state_machine_elevator",
@@ -30870,12 +30881,13 @@
                 "order_ledger_summary",
                 "pipeline",
                 "prompt_injection",
+                "sensor_batch_triage",
                 "state_machine_elevator",
                 "state_machine_vending",
                 "tree_transformation_pipeline"
               ],
               "firstRun": "2026-08-29T23:18:59.017173Z",
-              "lastRun": "2026-12-03T08:58:26.066961Z",
+              "lastRun": "2026-12-05T11:17:20.342944Z",
               "latestVersion": "v1.0.0-rc.4",
               "versions": {
                 "v0.34.0": 40,
@@ -30887,41 +30899,41 @@
                 "v0.54.19": 7,
                 "v0.54.9": 3,
                 "v0.55.0": 24,
-                "v0.57.0": 16,
+                "v0.57.0": 14,
                 "v0.57.1": 11,
                 "v0.57.4": 1,
                 "v0.59.0": 1,
                 "v0.60.4": 3,
-                "v0.60.6": 58,
-                "v1.0.0-rc.1": 8,
+                "v0.60.6": 52,
+                "v1.0.0-rc.1": 4,
                 "v1.0.0-rc.3": 2,
-                "v1.0.0-rc.4": 2
+                "v1.0.0-rc.4": 17
               },
               "unknownVersionRuns": 0,
               "promptVersions": {
-                "v0.16.11": 28,
+                "v0.16.11": 26,
                 "v0.16.12": 1,
-                "v0.16.16": 60,
-                "v0.16.21": 10,
+                "v0.16.16": 54,
+                "v0.16.21": 21,
                 "v0.16.6": 46,
                 "v0.16.7": 21,
                 "v0.16.8": 24
               },
-              "outputTokens": 1801234,
-              "totalTokens": 112424630,
-              "outputTokenSamples": 190,
-              "totalTokenSamples": 190,
+              "outputTokens": 1760420,
+              "totalTokens": 110104120,
+              "outputTokenSamples": 193,
+              "totalTokenSamples": 193,
               "outcomes": {
                 "compile_error": 1,
-                "logic_error": 1,
-                "none": 186,
+                "logic_error": 2,
+                "none": 188,
                 "runtime_error": 2,
                 "timeout": 10
               },
               "costs": {
                 "free-local": {
-                  "runs": 190,
-                  "passes": 186,
+                  "runs": 193,
+                  "passes": 188,
                   "totalUsd": 0,
                   "complete": true,
                   "perSuccessUsd": 0
@@ -30936,8 +30948,8 @@
               },
               "timing": {
                 "recorded_duration": {
-                  "samples": 190,
-                  "medianMs": 347902
+                  "samples": 193,
+                  "medianMs": 347820
                 }
               }
             },
@@ -31233,9 +31245,9 @@
           },
           "core": {
             "ailang": {
-              "runs": 58,
-              "passes": 58,
-              "firstAttemptPasses": 58,
+              "runs": 61,
+              "passes": 60,
+              "firstAttemptPasses": 60,
               "firstAttemptUnknown": 0,
               "repairs": 0,
               "benchmarks": [
@@ -31260,6 +31272,7 @@
                 "order_ledger_summary",
                 "pipeline",
                 "prompt_injection",
+                "sensor_batch_triage",
                 "state_machine_elevator",
                 "state_machine_vending",
                 "tree_transformation_pipeline"
@@ -31286,12 +31299,13 @@
                 "order_ledger_summary",
                 "pipeline",
                 "prompt_injection",
+                "sensor_batch_triage",
                 "state_machine_elevator",
                 "state_machine_vending",
                 "tree_transformation_pipeline"
               ],
               "firstRun": "2026-10-04T21:19:31.519234Z",
-              "lastRun": "2026-12-03T08:58:26.066961Z",
+              "lastRun": "2026-12-05T09:55:57.129301Z",
               "latestVersion": "v1.0.0-rc.4",
               "versions": {
                 "v0.52.0": 2,
@@ -31302,31 +31316,31 @@
                 "v0.57.0": 7,
                 "v0.57.1": 6,
                 "v0.57.4": 1,
-                "v0.60.6": 22,
-                "v1.0.0-rc.1": 1,
+                "v0.60.6": 19,
                 "v1.0.0-rc.3": 1,
-                "v1.0.0-rc.4": 1
+                "v1.0.0-rc.4": 8
               },
               "unknownVersionRuns": 0,
               "promptVersions": {
                 "v0.16.11": 14,
-                "v0.16.16": 22,
-                "v0.16.21": 3,
+                "v0.16.16": 19,
+                "v0.16.21": 9,
                 "v0.16.6": 2,
                 "v0.16.7": 10,
                 "v0.16.8": 7
               },
-              "outputTokens": 247448,
-              "totalTokens": 27249432,
-              "outputTokenSamples": 58,
-              "totalTokenSamples": 58,
+              "outputTokens": 260454,
+              "totalTokens": 28823848,
+              "outputTokenSamples": 61,
+              "totalTokenSamples": 61,
               "outcomes": {
-                "none": 58
+                "logic_error": 1,
+                "none": 60
               },
               "costs": {
                 "free-local": {
-                  "runs": 58,
-                  "passes": 58,
+                  "runs": 61,
+                  "passes": 60,
                   "totalUsd": 0,
                   "complete": true,
                   "perSuccessUsd": 0
@@ -31334,8 +31348,8 @@
               },
               "timing": {
                 "recorded_duration": {
-                  "samples": 58,
-                  "medianMs": 329491
+                  "samples": 61,
+                  "medianMs": 326766
                 }
               }
             },
@@ -31569,27 +31583,27 @@
               ],
               "coreCompleted": [],
               "firstRun": "2026-10-28T08:48:19.975545Z",
-              "lastRun": "2026-11-30T05:19:31.585104Z",
-              "latestVersion": "v1.0.0-rc.1",
+              "lastRun": "2026-12-05T06:30:06.730597Z",
+              "latestVersion": "v1.0.0-rc.4",
               "versions": {
                 "v0.54.19": 1,
                 "v0.55.0": 2,
                 "v0.57.1": 2,
                 "v0.59.0": 1,
-                "v0.60.6": 4,
-                "v1.0.0-rc.1": 1
+                "v0.60.6": 3,
+                "v1.0.0-rc.4": 2
               },
               "unknownVersionRuns": 0,
               "promptVersions": {
                 "v0.16.11": 2,
                 "v0.16.12": 1,
-                "v0.16.16": 4,
-                "v0.16.21": 1,
+                "v0.16.16": 3,
+                "v0.16.21": 2,
                 "v0.16.7": 1,
                 "v0.16.8": 2
               },
-              "outputTokens": 170499,
-              "totalTokens": 9294783,
+              "outputTokens": 170483,
+              "totalTokens": 8282624,
               "outputTokenSamples": 11,
               "totalTokenSamples": 11,
               "outcomes": {
@@ -31938,7 +31952,7 @@
               ],
               "coreCompleted": [],
               "firstRun": "2026-10-15T09:25:31.323447Z",
-              "lastRun": "2026-12-03T08:50:44.317164Z",
+              "lastRun": "2026-12-05T11:17:20.342944Z",
               "latestVersion": "v1.0.0-rc.4",
               "versions": {
                 "v0.54.16": 3,
@@ -31947,24 +31961,24 @@
                 "v0.54.19": 4,
                 "v0.54.9": 1,
                 "v0.55.0": 12,
-                "v0.57.0": 9,
+                "v0.57.0": 7,
                 "v0.57.1": 3,
                 "v0.60.4": 3,
-                "v0.60.6": 32,
-                "v1.0.0-rc.1": 6,
+                "v0.60.6": 30,
+                "v1.0.0-rc.1": 4,
                 "v1.0.0-rc.3": 1,
-                "v1.0.0-rc.4": 1
+                "v1.0.0-rc.4": 7
               },
               "unknownVersionRuns": 0,
               "promptVersions": {
-                "v0.16.11": 12,
-                "v0.16.16": 34,
-                "v0.16.21": 6,
+                "v0.16.11": 10,
+                "v0.16.16": 32,
+                "v0.16.21": 10,
                 "v0.16.7": 10,
                 "v0.16.8": 12
               },
-              "outputTokens": 1125222,
-              "totalTokens": 58316022,
+              "outputTokens": 1071418,
+              "totalTokens": 55433255,
               "outputTokenSamples": 74,
               "totalTokenSamples": 74,
               "outcomes": {
@@ -31992,7 +32006,7 @@
               "timing": {
                 "recorded_duration": {
                   "samples": 74,
-                  "medianMs": 529590.5
+                  "medianMs": 522024.5
                 }
               }
             },
@@ -32503,8 +32517,8 @@
       }
     ]
   },
-  "version": "v1.0.0",
-  "timestamp": "2026-12-04T09:20:09+01:00",
+  "version": "v1.0.0-rc.4",
+  "timestamp": "2026-12-06T21:18:09+01:00",
   "totalRuns": 1916,
   "aggregates": {
     "agentBenchmarks": [
@@ -32630,13 +32644,13 @@
       "pi-qwen3-6-35b-a3b-mxfp8",
       "pi-qwen3-8-27b"
     ],
-    "agentRuns": 4036,
-    "agentSuccessRate": 0.8696729435084242,
-    "agentTotalTokens": 1027026409,
+    "agentRuns": 4043,
+    "agentSuccessRate": 0.869403907989117,
+    "agentTotalTokens": 1023000703,
     "apiErrorCount": 0,
     "apiErrorRate": 0,
-    "avgAgentCost": 0.03676973404236868,
-    "avgAgentTurns": 7.074826560951437,
+    "avgAgentCost": 0.036706071381399946,
+    "avgAgentTurns": 7.050210239920851,
     "avgDurationMs": 274.14874739039664,
     "cacheCreationTokens": 0,
     "cacheHitRate": 0.16931392398603143,
@@ -39740,10 +39754,10 @@
         "speed_efficiency_score": 0.8354561016963036,
         "cost_killed_count": 0,
         "rel_speed_score": 0.9744668950318062,
-        "rel_turn_score": 0.9553656655844148,
+        "rel_turn_score": 0.9558656655844149,
         "rel_token_score": 0.835557824645979,
-        "pairwise_speed_win_rate": 0.9610516066212269,
-        "pairwise_turn_win_rate": 0.807205452775073
+        "pairwise_speed_win_rate": 0.9611650485436893,
+        "pairwise_turn_win_rate": 0.8072815533980583
       },
       "efficiencyStandard": {
         "median_time_to_first_attempt_ms": 0,
@@ -40677,10 +40691,10 @@
         "speed_efficiency_score": 0.843691996175263,
         "cost_killed_count": 0,
         "rel_speed_score": 0.9416203016837145,
-        "rel_turn_score": 0.9615683229813664,
+        "rel_turn_score": 0.9626552795031055,
         "rel_token_score": 0.8888373740584548,
         "pairwise_speed_win_rate": 0.9275510204081633,
-        "pairwise_turn_win_rate": 0.8826530612244898
+        "pairwise_turn_win_rate": 0.8816326530612245
       },
       "efficiencyStandard": {
         "median_time_to_first_attempt_ms": 0,
@@ -44479,7 +44493,7 @@
         "speed_efficiency_score": 0.5783978379887711,
         "cost_killed_count": 0,
         "rel_speed_score": 0.7748809165658744,
-        "rel_turn_score": 0.8501984126984127,
+        "rel_turn_score": 0.8511984126984127,
         "rel_token_score": 0.931780164343036,
         "pairwise_speed_win_rate": 0.747072599531616,
         "pairwise_turn_win_rate": 0.5608899297423887
@@ -45105,10 +45119,10 @@
         "speed_efficiency_score": 0.6985011871313784,
         "cost_killed_count": 0,
         "rel_speed_score": 0.8362873134040326,
-        "rel_turn_score": 0.9266349206349198,
+        "rel_turn_score": 0.9271349206349199,
         "rel_token_score": 0.9585336424021834,
-        "pairwise_speed_win_rate": 0.8111002921129503,
-        "pairwise_turn_win_rate": 0.7181110029211295
+        "pairwise_speed_win_rate": 0.8116504854368932,
+        "pairwise_turn_win_rate": 0.7165048543689321
       },
       "efficiencyStandard": {
         "median_time_to_first_attempt_ms": 0,
@@ -45564,7 +45578,7 @@
         "speed_efficiency_score": 0.32993675230292907,
         "cost_killed_count": 0,
         "rel_speed_score": 0.6896857845572446,
-        "rel_turn_score": 0.8095032467532467,
+        "rel_turn_score": 0.8107532467532468,
         "rel_token_score": 0.7900139482739946,
         "pairwise_speed_win_rate": 0.4764705882352941,
         "pairwise_turn_win_rate": 0.43529411764705883
@@ -48569,10 +48583,10 @@
         "speed_efficiency_score": 0.6331051218754886,
         "cost_killed_count": 0,
         "rel_speed_score": 0.8123864440705546,
-        "rel_turn_score": 0.8521422260897514,
+        "rel_turn_score": 0.8524030956549687,
         "rel_token_score": 0.7935338042818519,
-        "pairwise_speed_win_rate": 0.6890798786653185,
-        "pairwise_turn_win_rate": 0.33114256825075833
+        "pairwise_speed_win_rate": 0.6900201612903226,
+        "pairwise_turn_win_rate": 0.32913306451612906
       },
       "languages": {
         "ailang": {
@@ -48873,7 +48887,7 @@
         "speed_efficiency_score": 0.5566880893645204,
         "cost_killed_count": 0,
         "rel_speed_score": 0.7648906921197726,
-        "rel_turn_score": 0.8658235581622679,
+        "rel_turn_score": 0.8670332355816227,
         "rel_token_score": 0.9432232185416336,
         "pairwise_speed_win_rate": 0.6993166287015945,
         "pairwise_turn_win_rate": 0.6002277904328018
@@ -49003,7 +49017,7 @@
         "rel_speed_score": 0.5005699732140612,
         "rel_turn_score": 0.5364900154336377,
         "rel_token_score": 0.5274301364144662,
-        "pairwise_speed_win_rate": 0.41578947368421054,
+        "pairwise_speed_win_rate": 0.41754385964912283,
         "pairwise_turn_win_rate": 0.256140350877193
       },
       "languages": {
@@ -49130,10 +49144,10 @@
         "speed_efficiency_score": 0.6013702197849898,
         "cost_killed_count": 0,
         "rel_speed_score": 0.7953567132136968,
-        "rel_turn_score": 0.8745673179624827,
+        "rel_turn_score": 0.874749356797434,
         "rel_token_score": 0.802986217813849,
-        "pairwise_speed_win_rate": 0.6106141920095408,
-        "pairwise_turn_win_rate": 0.4618366129994037
+        "pairwise_speed_win_rate": 0.610912343470483,
+        "pairwise_turn_win_rate": 0.46124031007751937
       },
       "languages": {
         "ailang": {
@@ -49399,10 +49413,10 @@
         "speed_efficiency_score": 0.4185627948833024,
         "cost_killed_count": 0,
         "rel_speed_score": 0.739798691494513,
-        "rel_turn_score": 0.9047654854781383,
+        "rel_turn_score": 0.9049479672299631,
         "rel_token_score": 0.8599344973305052,
-        "pairwise_speed_win_rate": 0.3281637717121588,
-        "pairwise_turn_win_rate": 0.5704094292803971
+        "pairwise_speed_win_rate": 0.32847394540942926,
+        "pairwise_turn_win_rate": 0.5682382133995038
       },
       "languages": {
         "ailang": {
@@ -49668,10 +49682,10 @@
         "speed_efficiency_score": 0.1248493271368229,
         "cost_killed_count": 0,
         "rel_speed_score": 0.6308147333479902,
-        "rel_turn_score": 0.7710429641802771,
+        "rel_turn_score": 0.7723146092019222,
         "rel_token_score": 0.7086789279415351,
-        "pairwise_speed_win_rate": 0.3026315789473684,
-        "pairwise_turn_win_rate": 0.5657894736842105
+        "pairwise_speed_win_rate": 0.29986149584487537,
+        "pairwise_turn_win_rate": 0.5623268698060941
       },
       "languages": {
         "ailang": {
@@ -49806,7 +49820,7 @@
         "rel_turn_score": 0.666677598099586,
         "rel_token_score": 0.6140551275342145,
         "pairwise_speed_win_rate": 0.664756446991404,
-        "pairwise_turn_win_rate": 0.6332378223495702
+        "pairwise_turn_win_rate": 0.6303724928366762
       },
       "languages": {
         "ailang": {
@@ -50190,7 +50204,7 @@
         "speed_efficiency_score": 0.38374992439444694,
         "cost_killed_count": 0,
         "rel_speed_score": 0.65654938397881,
-        "rel_turn_score": 0.7851544140229634,
+        "rel_turn_score": 0.785388901757451,
         "rel_token_score": 0.7923396798744831,
         "pairwise_speed_win_rate": 0.3052866716306776,
         "pairwise_turn_win_rate": 0.43819806403574085
@@ -50459,8 +50473,8 @@
         "rel_speed_score": 0.3272683804979685,
         "rel_turn_score": 0.38980884428310053,
         "rel_token_score": 0.3658400189241087,
-        "pairwise_speed_win_rate": 0.21996567505720824,
-        "pairwise_turn_win_rate": 0.24685354691075514
+        "pairwise_speed_win_rate": 0.2202517162471396,
+        "pairwise_turn_win_rate": 0.2465675057208238
       },
       "languages": {
         "ailang": {
@@ -50698,54 +50712,54 @@
         "apiErrorRate": 0,
         "apiErrors": 0,
         "avgCost": 0,
-        "avgTokens": 195201.67268041236,
-        "avgTurns": 5.420103092783505,
-        "runs": 388,
-        "successRate": 0.9432989690721649
+        "avgTokens": 188859.82908163266,
+        "avgTurns": 5.3061224489795915,
+        "runs": 392,
+        "successRate": 0.9413265306122449
       },
       "agent_cli": "opencode",
       "aggregates": {
         "avgDurationMs": 0,
-        "finalSuccess": 0.9432989690721649,
+        "finalSuccess": 0.9413265306122449,
         "totalCostUSD": 0,
-        "totalRuns": 388,
-        "totalTokens": 75738249
+        "totalRuns": 392,
+        "totalTokens": 74033053
       },
       "efficiency": {
-        "median_time_to_first_attempt_ms": 421253,
-        "median_time_to_success_ms": 308922.5,
+        "median_time_to_first_attempt_ms": 410775,
+        "median_time_to_success_ms": 315509,
         "median_turns_to_success": 4,
-        "median_tokens_per_sec": 22.10982485713553,
+        "median_tokens_per_sec": 22.52527735590697,
         "p90_cost_per_success": 0,
-        "speed_efficiency_score": 0.15341416732329932,
+        "speed_efficiency_score": 0.15040809098246566,
         "cost_killed_count": 0
       },
       "efficiencyAgent": {
-        "median_time_to_first_attempt_ms": 421253,
-        "median_time_to_success_ms": 308922.5,
+        "median_time_to_first_attempt_ms": 410775,
+        "median_time_to_success_ms": 315509,
         "median_turns_to_success": 4,
-        "median_tokens_per_sec": 22.10982485713553,
+        "median_tokens_per_sec": 22.52527735590697,
         "p90_cost_per_success": 0,
-        "speed_efficiency_score": 0.15341416732329932,
+        "speed_efficiency_score": 0.15040809098246566,
         "cost_killed_count": 0,
-        "rel_speed_score": 0.6865076551166293,
-        "rel_turn_score": 0.8751273537387589,
-        "rel_token_score": 0.8321369300261341,
-        "pairwise_speed_win_rate": 0.15095936794582393,
-        "pairwise_turn_win_rate": 0.6450338600451467
+        "rel_speed_score": 0.6849686004204132,
+        "rel_turn_score": 0.8753992923310299,
+        "rel_token_score": 0.829790141761235,
+        "pairwise_speed_win_rate": 0.14887640449438203,
+        "pairwise_turn_win_rate": 0.6508426966292135
       },
       "languages": {
         "ailang": {
           "agentApiErrorRate": 0,
           "agentApiErrors": 0,
           "agentOnly": true,
-          "agentRuns": 199,
-          "agentSuccessRate": 0.8994974874371859,
-          "agentSuccessRateAdjusted": 0.8994974874371859,
+          "agentRuns": 203,
+          "agentSuccessRate": 0.896551724137931,
+          "agentSuccessRateAdjusted": 0.896551724137931,
           "avgCost": 0,
-          "avgTokens": 7597.165829145729,
-          "successRate": 0.8994974874371859,
-          "totalRuns": 199
+          "avgTokens": 7474.492610837438,
+          "successRate": 0.896551724137931,
+          "totalRuns": 203
         },
         "go": {
           "agentApiErrorRate": 0,
@@ -50789,11 +50803,11 @@
       "sweet_spot": {
         "buckets": {
           "budget_blocked": 0,
-          "capability_blocked": 7,
+          "capability_blocked": 8,
           "fast_pass": 0,
           "provider_blocked": 0,
           "refused": 0,
-          "slow_pass": 70
+          "slow_pass": 71
         },
         "cost_overhead_vs_best": 0,
         "dollars_per_pass": 0,
@@ -50808,28 +50822,28 @@
         },
         "finish_reasons": {
           "": 12,
-          "tool_calls": 376
+          "tool_calls": 380
         },
         "harness": "opencode",
-        "median_tokens_per_sec": 22.10982485713553,
-        "median_tts_ms": 308922.5,
+        "median_tokens_per_sec": 22.52527735590697,
+        "median_tts_ms": 315509,
         "model": "opencode-qwen3-8-27b",
         "p90_cost_per_success": 0,
         "pareto_frontier": false,
-        "pass_rate": 0.9432989690721649,
-        "speed_efficiency": 0.15341416732329932,
-        "token_overhead_vs_best": 185.81034599882253,
-        "total_runs": 388
+        "pass_rate": 0.9413265306122449,
+        "speed_efficiency": 0.15040809098246566,
+        "token_overhead_vs_best": 183.92723004694835,
+        "total_runs": 392
       },
       "sweet_spot_by_lang": {
         "ailang": {
           "buckets": {
             "budget_blocked": 0,
-            "capability_blocked": 7,
+            "capability_blocked": 8,
             "fast_pass": 0,
             "provider_blocked": 0,
             "refused": 0,
-            "slow_pass": 70
+            "slow_pass": 71
           },
           "cost_overhead_vs_best": 0,
           "dollars_per_pass": 0,
@@ -50844,18 +50858,18 @@
           },
           "finish_reasons": {
             "": 11,
-            "tool_calls": 188
+            "tool_calls": 192
           },
           "harness": "opencode",
-          "median_tokens_per_sec": 20.18365795112371,
-          "median_tts_ms": 630691,
+          "median_tokens_per_sec": 20.509724602638848,
+          "median_tts_ms": 623314,
           "model": "opencode-qwen3-8-27b",
           "p90_cost_per_success": 0,
           "pareto_frontier": false,
-          "pass_rate": 0.8994974874371859,
-          "speed_efficiency": 0.07813892065515717,
-          "token_overhead_vs_best": 1.6824690721280238,
-          "total_runs": 199
+          "pass_rate": 0.896551724137931,
+          "speed_efficiency": 0.07872384211105855,
+          "token_overhead_vs_best": 1.6711717438710958,
+          "total_runs": 203
         },
         "go": {
           "buckets": {
@@ -50961,7 +50975,7 @@
           "total_runs": 63
         }
       },
-      "totalRuns": 388
+      "totalRuns": 392
     },
     "pi-or-glm-5-3-flash": {
       "agentStats": {
@@ -51001,8 +51015,8 @@
         "rel_speed_score": 0.5645503121333546,
         "rel_turn_score": 0.6059663576330243,
         "rel_token_score": 0.6711097175035339,
-        "pairwise_speed_win_rate": 0.5807017543859649,
-        "pairwise_turn_win_rate": 0.41228070175438597
+        "pairwise_speed_win_rate": 0.5824561403508772,
+        "pairwise_turn_win_rate": 0.4087719298245614
       },
       "languages": {
         "ailang": {
@@ -51128,10 +51142,10 @@
         "speed_efficiency_score": 0.6293108172102215,
         "cost_killed_count": 0,
         "rel_speed_score": 0.784775252508272,
-        "rel_turn_score": 0.8278285348443282,
+        "rel_turn_score": 0.8281363506901526,
         "rel_token_score": 0.782188805700601,
         "pairwise_speed_win_rate": 0.6630677587490692,
-        "pairwise_turn_win_rate": 0.37230081906180196
+        "pairwise_turn_win_rate": 0.37192851824274015
       },
       "languages": {
         "ailang": {
@@ -51397,8 +51411,8 @@
         "rel_speed_score": 0.7372568794377499,
         "rel_turn_score": 0.7737332474425561,
         "rel_token_score": 0.7338951060522207,
-        "pairwise_speed_win_rate": 0.6398741418764302,
-        "pairwise_turn_win_rate": 0.4010297482837529
+        "pairwise_speed_win_rate": 0.6401601830663616,
+        "pairwise_turn_win_rate": 0.4007437070938215
       },
       "languages": {
         "ailang": {
@@ -51636,54 +51650,54 @@
         "apiErrorRate": 0,
         "apiErrors": 0,
         "avgCost": 0,
-        "avgTokens": 302595.0943877551,
-        "avgTurns": 7.811224489795919,
-        "runs": 392,
-        "successRate": 0.9617346938775511
+        "avgTokens": 294422.19493670884,
+        "avgTurns": 7.6835443037974684,
+        "runs": 395,
+        "successRate": 0.959493670886076
       },
       "agent_cli": "pi",
       "aggregates": {
         "avgDurationMs": 0,
-        "finalSuccess": 0.9617346938775511,
+        "finalSuccess": 0.959493670886076,
         "totalCostUSD": 0,
-        "totalRuns": 392,
-        "totalTokens": 118617277
+        "totalRuns": 395,
+        "totalTokens": 116296767
       },
       "efficiency": {
-        "median_time_to_first_attempt_ms": 140814,
-        "median_time_to_success_ms": 166349,
+        "median_time_to_first_attempt_ms": 141359,
+        "median_time_to_success_ms": 167603,
         "median_turns_to_success": 5,
-        "median_tokens_per_sec": 105.48573442944236,
+        "median_tokens_per_sec": 108.82368023951967,
         "p90_cost_per_success": 0,
-        "speed_efficiency_score": 0.2549341133941527,
+        "speed_efficiency_score": 0.25293875851005726,
         "cost_killed_count": 0
       },
       "efficiencyAgent": {
-        "median_time_to_first_attempt_ms": 140814,
-        "median_time_to_success_ms": 166349,
+        "median_time_to_first_attempt_ms": 141359,
+        "median_time_to_success_ms": 167603,
         "median_turns_to_success": 5,
-        "median_tokens_per_sec": 105.48573442944236,
+        "median_tokens_per_sec": 108.82368023951967,
         "p90_cost_per_success": 0,
-        "speed_efficiency_score": 0.2549341133941527,
+        "speed_efficiency_score": 0.25293875851005726,
         "cost_killed_count": 0,
-        "rel_speed_score": 0.7152451270209145,
-        "rel_turn_score": 0.8592968336948057,
-        "rel_token_score": 0.824252780654652,
-        "pairwise_speed_win_rate": 0.3183098591549296,
-        "pairwise_turn_win_rate": 0.47746478873239434
+        "rel_speed_score": 0.7135270601103405,
+        "rel_turn_score": 0.8587308709360028,
+        "rel_token_score": 0.8221628452469164,
+        "pairwise_speed_win_rate": 0.3193820224719101,
+        "pairwise_turn_win_rate": 0.4786516853932584
       },
       "languages": {
         "ailang": {
           "agentApiErrorRate": 0,
           "agentApiErrors": 0,
           "agentOnly": true,
-          "agentRuns": 200,
-          "agentSuccessRate": 0.93,
-          "agentSuccessRateAdjusted": 0.93,
+          "agentRuns": 203,
+          "agentSuccessRate": 0.9261083743842364,
+          "agentSuccessRateAdjusted": 0.9261083743842364,
           "avgCost": 0,
-          "avgTokens": 9006.17,
-          "successRate": 0.93,
-          "totalRuns": 200
+          "avgTokens": 8672.019704433498,
+          "successRate": 0.9261083743842364,
+          "totalRuns": 203
         },
         "go": {
           "agentApiErrorRate": 0,
@@ -51731,7 +51745,7 @@
           "fast_pass": 1,
           "provider_blocked": 0,
           "refused": 0,
-          "slow_pass": 73
+          "slow_pass": 74
         },
         "cost_overhead_vs_best": 0,
         "dollars_per_pass": 0,
@@ -51748,18 +51762,18 @@
           "": 10,
           "error": 1,
           "length": 2,
-          "stop": 379
+          "stop": 382
         },
         "harness": "pi",
-        "median_tokens_per_sec": 105.48573442944236,
-        "median_tts_ms": 166349,
+        "median_tokens_per_sec": 108.82368023951967,
+        "median_tts_ms": 167603,
         "model": "pi-qwen3-8-27b",
         "p90_cost_per_success": 0,
         "pareto_frontier": false,
-        "pass_rate": 0.9617346938775511,
-        "speed_efficiency": 0.2549341133941527,
-        "token_overhead_vs_best": 140.3782327586207,
-        "total_runs": 392
+        "pass_rate": 0.959493670886076,
+        "speed_efficiency": 0.25293875851005726,
+        "token_overhead_vs_best": 143.53878034339846,
+        "total_runs": 395
       },
       "sweet_spot_by_lang": {
         "ailang": {
@@ -51769,7 +51783,7 @@
             "fast_pass": 0,
             "provider_blocked": 0,
             "refused": 0,
-            "slow_pass": 74
+            "slow_pass": 75
           },
           "cost_overhead_vs_best": 0,
           "dollars_per_pass": 0,
@@ -51785,18 +51799,18 @@
           "finish_reasons": {
             "": 10,
             "length": 2,
-            "stop": 188
+            "stop": 191
           },
           "harness": "pi",
-          "median_tokens_per_sec": 44.696594364082664,
-          "median_tts_ms": 346337,
+          "median_tokens_per_sec": 49.52282793920624,
+          "median_tts_ms": 343281,
           "model": "pi-qwen3-8-27b",
           "p90_cost_per_success": 0,
           "pareto_frontier": false,
-          "pass_rate": 0.93,
-          "speed_efficiency": 0.13732443759736376,
-          "token_overhead_vs_best": 2.5968031466153976,
-          "total_runs": 200
+          "pass_rate": 0.9261083743842364,
+          "speed_efficiency": 0.13778606595166693,
+          "token_overhead_vs_best": 2.404674371831581,
+          "total_runs": 203
         },
         "go": {
           "buckets": {
@@ -51902,7 +51916,7 @@
           "total_runs": 63
         }
       },
-      "totalRuns": 392
+      "totalRuns": 395
     }
   },
   "benchmarks": {
@@ -58709,7 +58723,7 @@
         "ailang": {
           "apiErrorRate": 0,
           "apiErrors": 0,
-          "avgTokens": 291028.6666666667,
+          "avgTokens": 292031.3333333333,
           "avgTurns": 4,
           "byHarness": {
             "agy": {
@@ -58789,7 +58803,7 @@
       "expectedStdout": "54\n7\n82\n",
       "languageStats": {
         "ailang": {
-          "avgTokens": 16377.5,
+          "avgTokens": 16377.500000000004,
           "successRate": 0.4444444444444444,
           "totalRuns": 18
         },
@@ -60641,8 +60655,8 @@
         "ailang": {
           "apiErrorRate": 0,
           "apiErrors": 0,
-          "avgTokens": 1579555.8125,
-          "avgTurns": 18.8125,
+          "avgTokens": 1540652.9375,
+          "avgTurns": 18.0625,
           "byHarness": {
             "agy": {
               "apiErrorRate": 0,
@@ -60672,7 +60686,7 @@
               "apiErrorRate": 0,
               "apiErrors": 0,
               "runs": 2,
-              "successRate": 0.5
+              "successRate": 0
             },
             "pi": {
               "apiErrorRate": 0,
@@ -60682,7 +60696,7 @@
             }
           },
           "runs": 16,
-          "successRate": 0.5625
+          "successRate": 0.5
         }
       },
       "avgTokens": 1680.1666666666667,
@@ -60692,8 +60706,8 @@
       "expectedStdout": "10\nH1|Introduction\nP|This is a test document for the AILANG DocParse demo. It contains headings, paragraphs, lists, and a table.\nH2|Features\nL1\nL1\nL1\nH2|Sample Data Table\nT3\nH1|Conclusion\nP|AILANG provides type-safe, contract-verified document parsing with bounded AI costs. Pattern matching on XML trees is elegant compared to imperative DOM traversal.\n",
       "languageStats": {
         "ailang": {
-          "avgTokens": 12493.136363636364,
-          "successRate": 0.4090909090909091,
+          "avgTokens": 12972.545454545454,
+          "successRate": 0.36363636363636365,
           "totalRuns": 22
         }
       },
@@ -60787,7 +60801,7 @@
         },
         "opencode-qwen3-8-27b": {
           "ailang": {
-            "passRate": 1,
+            "passRate": 0,
             "runs": 1
           }
         },
@@ -66120,8 +66134,8 @@
         "ailang": {
           "apiErrorRate": 0.043478260869565216,
           "apiErrors": 1,
-          "avgTokens": 727241.9130434783,
-          "avgTurns": 11.608695652173912,
+          "avgTokens": 611709.1304347826,
+          "avgTurns": 10.08695652173913,
           "byHarness": {
             "agy": {
               "apiErrorRate": 0,
@@ -66200,7 +66214,7 @@
       "expectedStdout": "1\n0\n1\n0\n1\n0\n1\n0\n1\n0\n1\n1\n1\n1\n1\n1\n",
       "languageStats": {
         "ailang": {
-          "avgTokens": 13671.457142857143,
+          "avgTokens": 13285.542857142857,
           "successRate": 0.7428571428571429,
           "totalRuns": 35
         },
@@ -70033,8 +70047,8 @@
         "ailang": {
           "apiErrorRate": 0,
           "apiErrors": 0,
-          "avgTokens": 799942.08,
-          "avgTurns": 12.48,
+          "avgTokens": 788809.4,
+          "avgTurns": 12.28,
           "byHarness": {
             "agy": {
               "apiErrorRate": 0,
@@ -70113,7 +70127,7 @@
       "expectedStdout": "10\n-1\n40\n50\n10\n-1\n60\n60\n-1\n44\n-1\ncache: 4=44,6=60,8=80\n",
       "languageStats": {
         "ailang": {
-          "avgTokens": 13534.918918918918,
+          "avgTokens": 13489.351351351352,
           "successRate": 0.8108108108108109,
           "totalRuns": 37
         },
@@ -71283,8 +71297,8 @@
         "ailang": {
           "apiErrorRate": 0,
           "apiErrors": 0,
-          "avgTokens": 3920036.882352941,
-          "avgTurns": 32.05882352941177,
+          "avgTokens": 3900642.117647059,
+          "avgTurns": 31.764705882352942,
           "byHarness": {
             "agy": {
               "apiErrorRate": 0,
@@ -71334,7 +71348,7 @@
       "expectedStdout": "15\nH1|DocParse Test Document\nH2|Introduction\nP|This is a test markdown document for verifying the AILANG markdown parser. It contains several different block types.\nH2|Features\nH3|Headings\nP|The parser supports headings from level 1 through level 6.\nH3|Lists\nP|Here are some unordered items:\nL3\nP|And ordered items:\nL3\nH3|Tables\nT3\nH2|Conclusion\nP|DocParse supports multiple formats with pure AILANG parsers.\n",
       "languageStats": {
         "ailang": {
-          "avgTokens": 9841.565217391304,
+          "avgTokens": 10030.782608695652,
           "successRate": 0.6086956521739131,
           "totalRuns": 23
         }
@@ -73365,8 +73379,8 @@
         "ailang": {
           "apiErrorRate": 0,
           "apiErrors": 0,
-          "avgTokens": 306682,
-          "avgTurns": 5.5,
+          "avgTokens": 335760.8,
+          "avgTurns": 6,
           "byHarness": {
             "agy": {
               "apiErrorRate": 0,
@@ -73386,6 +73400,12 @@
               "runs": 1,
               "successRate": 1
             },
+            "opencode": {
+              "apiErrorRate": 0,
+              "apiErrors": 0,
+              "runs": 1,
+              "successRate": 1
+            },
             "pi": {
               "apiErrorRate": 0,
               "apiErrors": 0,
@@ -73393,7 +73413,7 @@
               "successRate": 1
             }
           },
-          "runs": 4,
+          "runs": 5,
           "successRate": 1
         },
         "python": {
@@ -73427,15 +73447,15 @@
       },
       "avgTokens": 650.1666666666666,
       "codeSamples": {
-        "ailang": "module benchmark/solution\nimport std/io (println)\nimport std/list (filter, foldl, partition, head, length)\n\ntype Order = { customer: string, item: string, qty: int, unit_price: int, status: string }\n\npure func isPaid(o: Order) -\u003e bool = o.status == \"paid\"\n\npure func lineTotal(o: Order) -\u003e int = o.qty * o.unit_price\n\npure func recOf(p: (string, Order)) -\u003e Order = match p {\n  (_, r) =\u003e r\n}\n\npure func idOf(p: (string, Order)) -\u003e string = match p {\n  (i, _) =\u003e i\n}\n\nfunc printHigh(xs: [(string, Order)]) -\u003e () ! {IO} = match xs {\n  [] =\u003e (),\n  p :: rest =\u003e {\n    println(\"${idOf(p)}:${(recOf(p)).customer}=${show(lineTotal(recOf(p)))}\")\n    printHigh(rest)\n  }\n}\n\nexport func main() -\u003e () ! {IO} {\n  let orders: [(string, Order)] = [(\"ORD-1\", { customer: \"Ada\", item: \"book\", qty: 3, unit_price: 20, status: \"paid\" }), (\"ORD-2\", { customer: \"Grace\", item: \"monitor\", qty: 2, unit_price: 150, status: \"paid\" }), (\"ORD-3\", { customer: \"Linus\", item: \"cable\", qty: 5, unit_price: 10, status: \"cancelled\" }), (\"ORD-4\", { customer: \"Margaret\", item: \"keyboard\", qty: 1, unit_price: 120, status: \"paid\" }), (\"ORD-5\", { customer: \"Ken\", item: \"mouse\", qty: 2, unit_price: 45, status: \"paid\" })]\n  let paid = filter(\\p. isPaid(recOf(p)), orders)\n  let parts = partition(\\p. lineTotal(recOf(p)) \u003e= 100, paid)\n  let high = match parts {\n    (h, _) =\u003e h\n  }\n  let std = match parts {\n    (_, s) =\u003e s\n  }\n  let revenue = foldl(\\acc p. acc + lineTotal(recOf(p)), 0, paid)\n  let firstHigh = match head(high) {\n    Some(p) =\u003e idOf(p),\n    None =\u003e \"none\"\n  }\n  println(\"paid: ${show(length(paid))}\")\n  println(\"high_value: ${show(length(high))}\")\n  println(\"standard: ${show(length(std))}\")\n  println(\"revenue: ${show(revenue)}\")\n  println(\"first_high: ${firstHigh}\")\n  printHigh(high)\n}\n",
+        "ailang": "module benchmark/solution\n\nimport std/io (println)\nimport std/list (filter, map, length, foldl)\n\ntype Order = { customer: string, item: string, qty: int, unit_price: int, status: string }\n\nfunc printHigh(high: [(string, string, int)]) -\u003e () ! {IO} =\n  match high {\n    [] =\u003e (),\n    (id, cust, t) :: rest =\u003e {\n      println(\"${id}:${cust}=${show(t)}\");\n      printHigh(rest)\n    }\n  }\n\nexport func main() -\u003e () ! {IO} {\n  let orders = [\n    (\"ORD-1\", {customer: \"Ada\", item: \"book\", qty: 3, unit_price: 20, status: \"paid\"}),\n    (\"ORD-2\", {customer: \"Grace\", item: \"monitor\", qty: 2, unit_price: 150, status: \"paid\"}),\n    (\"ORD-3\", {customer: \"Linus\", item: \"cable\", qty: 5, unit_price: 10, status: \"cancelled\"}),\n    (\"ORD-4\", {customer: \"Margaret\", item: \"keyboard\", qty: 1, unit_price: 120, status: \"paid\"}),\n    (\"ORD-5\", {customer: \"Ken\", item: \"mouse\", qty: 2, unit_price: 45, status: \"paid\"})\n  ];\n  let paid = filter(\\(_, o). o.status == \"paid\", orders);\n  let totals = map(\\(id, o). (id, o.customer, o.qty * o.unit_price), paid);\n  let high = filter(\\(_, _, t). t \u003e= 100, totals);\n  let standard = filter(\\(_, _, t). t \u003c 100, totals);\n  let amounts = map(\\(_, _, t). t, totals);\n  let revenue = foldl(\\acc x. acc + x, 0, amounts);\n  let firstHigh = match high {\n    [] =\u003e \"none\",\n    (id, _, _) :: _ =\u003e id\n  };\n  println(\"paid: ${show(length(paid))}\");\n  println(\"high_value: ${show(length(high))}\");\n  println(\"standard: ${show(length(standard))}\");\n  println(\"revenue: ${show(revenue)}\");\n  println(\"first_high: ${firstHigh}\");\n  printHigh(high)\n}",
         "python": "from typing import TypedDict\n\n\nclass OrderRecord(TypedDict):\n    customer: str\n    item: str\n    qty: int\n    unit_price: int\n    status: str\n\n\ntype OrderEntry = tuple[str, OrderRecord]\ntype PaidOrderSummary = tuple[str, str, int]\n\n\ndef summarize_orders(orders: list[OrderEntry]) -\u003e list[str]:\n    paid_orders: list[PaidOrderSummary] = [\n        (order_id, record[\"customer\"], record[\"qty\"] * record[\"unit_price\"])\n        for order_id, record in orders\n        if record[\"status\"] == \"paid\"\n    ]\n\n    high_value = [order for order in paid_orders if order[2] \u003e= 100]\n    standard = [order for order in paid_orders if order[2] \u003c 100]\n    total_revenue = sum(line_total for _, _, line_total in paid_orders)\n    first_high = high_value[0][0] if high_value else \"none\"\n\n    lines = [\n        f\"paid: {len(paid_orders)}\",\n        f\"high_value: {len(high_value)}\",\n        f\"standard: {len(standard)}\",\n        f\"revenue: {total_revenue}\",\n        f\"first_high: {first_high}\",\n        *(\n            f\"{order_id}:{customer}={line_total}\"\n            for order_id, customer, line_total in high_value\n        ),\n    ]\n    return lines\n\n\ndef main() -\u003e None:\n    orders: list[OrderEntry] = [\n        (\"ORD-1\", {\"customer\": \"Ada\", \"item\": \"book\", \"qty\": 3, \"unit_price\": 20, \"status\": \"paid\"}),\n        (\"ORD-2\", {\"customer\": \"Grace\", \"item\": \"monitor\", \"qty\": 2, \"unit_price\": 150, \"status\": \"paid\"}),\n        (\"ORD-3\", {\"customer\": \"Linus\", \"item\": \"cable\", \"qty\": 5, \"unit_price\": 10, \"status\": \"cancelled\"}),\n        (\"ORD-4\", {\"customer\": \"Margaret\", \"item\": \"keyboard\", \"qty\": 1, \"unit_price\": 120, \"status\": \"paid\"}),\n        (\"ORD-5\", {\"customer\": \"Ken\", \"item\": \"mouse\", \"qty\": 2, \"unit_price\": 45, \"status\": \"paid\"}),\n    ]\n\n    for line in summarize_orders(orders):\n        print(line)\n\n\nif __name__ == \"__main__\":\n    main()\n"
       },
       "expectedStdout": "paid: 4\nhigh_value: 2\nstandard: 2\nrevenue: 570\nfirst_high: ORD-2\nORD-2:Grace=300\nORD-4:Margaret=120\n",
       "languageStats": {
         "ailang": {
-          "avgTokens": 1358.1538461538462,
-          "successRate": 0.9230769230769231,
-          "totalRuns": 13
+          "avgTokens": 1704.9285714285713,
+          "successRate": 0.9285714285714286,
+          "totalRuns": 14
         },
         "python": {
           "avgTokens": 827.4166666666666,
@@ -73526,6 +73546,12 @@
           "python": {
             "passRate": 1,
             "runs": 2
+          }
+        },
+        "opencode-qwen3-8-27b": {
+          "ailang": {
+            "passRate": 1,
+            "runs": 1
           }
         },
         "or-deepseek-v4-1-flash": {
@@ -73812,8 +73838,8 @@
         "ailang": {
           "apiErrorRate": 0,
           "apiErrors": 0,
-          "avgTokens": 446383.8,
-          "avgTurns": 7.24,
+          "avgTokens": 316980.84,
+          "avgTurns": 5.36,
           "byHarness": {
             "agy": {
               "apiErrorRate": 0,
@@ -73892,7 +73918,7 @@
       "expectedStdout": "(-(2^2))\n(2^(3^2))\n((8-4)-2)\n((2^(-3))*4)\n((-(-5))+1)\n(-(2^(-(2^3))))\n((1+2)*(-3))\n(100-(10*(-(2^2))))\n",
       "languageStats": {
         "ailang": {
-          "avgTokens": 16436.108108108107,
+          "avgTokens": 14652.513513513513,
           "successRate": 0.7027027027027027,
           "totalRuns": 37
         },
@@ -74535,8 +74561,8 @@
         "ailang": {
           "apiErrorRate": 0,
           "apiErrors": 0,
-          "avgTokens": 272007.96153846156,
-          "avgTurns": 6.6923076923076925,
+          "avgTokens": 283242.76923076925,
+          "avgTurns": 6.8076923076923075,
           "byHarness": {
             "agy": {
               "apiErrorRate": 0,
@@ -74572,11 +74598,11 @@
               "apiErrorRate": 0,
               "apiErrors": 0,
               "runs": 7,
-              "successRate": 0.8571428571428571
+              "successRate": 0.7142857142857143
             }
           },
           "runs": 26,
-          "successRate": 0.8846153846153846
+          "successRate": 0.8461538461538461
         },
         "go": {
           "apiErrorRate": 0,
@@ -74691,8 +74717,8 @@
       "expectedStdout": "2\n4\n6\n8\n10\n",
       "languageStats": {
         "ailang": {
-          "avgTokens": 1189.843137254902,
-          "successRate": 0.9411764705882353,
+          "avgTokens": 1234.549019607843,
+          "successRate": 0.9215686274509803,
           "totalRuns": 51
         },
         "go": {
@@ -75034,7 +75060,7 @@
         },
         "pi-qwen3-8-27b": {
           "ailang": {
-            "passRate": 1,
+            "passRate": 0.6666666666666666,
             "runs": 3
           },
           "go": {
@@ -77715,8 +77741,8 @@
         "ailang": {
           "apiErrorRate": 0,
           "apiErrors": 0,
-          "avgTokens": 285325.3333333333,
-          "avgTurns": 5,
+          "avgTokens": 355540.77777777775,
+          "avgTurns": 6.444444444444445,
           "byHarness": {
             "agy": {
               "apiErrorRate": 0,
@@ -77735,9 +77761,21 @@
               "apiErrors": 0,
               "runs": 1,
               "successRate": 1
+            },
+            "opencode": {
+              "apiErrorRate": 0,
+              "apiErrors": 0,
+              "runs": 3,
+              "successRate": 1
+            },
+            "pi": {
+              "apiErrorRate": 0,
+              "apiErrors": 0,
+              "runs": 3,
+              "successRate": 1
             }
           },
-          "runs": 3,
+          "runs": 9,
           "successRate": 1
         },
         "python": {
@@ -77777,9 +77815,9 @@
       "expectedStdout": "in_range_count: 6\nout_of_range_count: 2\nall_non_negative: true\nfirst_alert: 31\nin_range_sum: 212\nindexed: 0:22 1:18 2:31 3:42 4:0 5:99\n",
       "languageStats": {
         "ailang": {
-          "avgTokens": 833.1666666666666,
-          "successRate": 0.8333333333333334,
-          "totalRuns": 12
+          "avgTokens": 1803.5555555555554,
+          "successRate": 0.8888888888888888,
+          "totalRuns": 18
         },
         "python": {
           "avgTokens": 608.6666666666666,
@@ -77872,6 +77910,12 @@
             "runs": 2
           }
         },
+        "opencode-qwen3-8-27b": {
+          "ailang": {
+            "passRate": 1,
+            "runs": 3
+          }
+        },
         "or-deepseek-v4-1-flash": {
           "ailang": {
             "passRate": 1,
@@ -77890,6 +77934,12 @@
           "python": {
             "passRate": 1,
             "runs": 1
+          }
+        },
+        "pi-qwen3-8-27b": {
+          "ailang": {
+            "passRate": 1,
+            "runs": 3
           }
         }
       },
@@ -81647,14 +81697,14 @@
   },
   "languages": {
     "ailang": {
-      "agent_api_error_rate": 0.003908431044109436,
+      "agent_api_error_rate": 0.00389321468298109,
       "agent_api_error_rate_agy": 0,
       "agent_api_error_rate_claude": 0,
       "agent_api_error_rate_codex": 0,
       "agent_api_error_rate_gemini_agents": 0,
       "agent_api_error_rate_motoko": 0.002178649237472767,
-      "agent_api_error_rate_opencode": 0.0099601593625498,
-      "agent_api_error_rate_pi": 0.001968503937007874,
+      "agent_api_error_rate_opencode": 0.009881422924901186,
+      "agent_api_error_rate_pi": 0.0019569471624266144,
       "agent_api_errors": 7,
       "agent_api_errors_agy": 0,
       "agent_api_errors_claude": 0,
@@ -81663,68 +81713,68 @@
       "agent_api_errors_motoko": 1,
       "agent_api_errors_opencode": 5,
       "agent_api_errors_pi": 1,
-      "agent_avg_cost": 0.07934139886097151,
+      "agent_avg_cost": 0.07903250576195772,
       "agent_avg_cost_agy": 0.22407848771186445,
       "agent_avg_cost_claude": 0.060821026712962974,
       "agent_avg_cost_codex": 0.7497680732026145,
       "agent_avg_cost_gemini_agents": 0.14597895,
       "agent_avg_cost_motoko": 0.01245376906318082,
-      "agent_avg_cost_opencode": 0.00036233982071713156,
-      "agent_avg_cost_pi": 0.0027686929330708663,
-      "agent_avg_tokens": 501802.07872696815,
+      "agent_avg_cost_opencode": 0.0003594754743083005,
+      "agent_avg_cost_pi": 0.0027524383757338553,
+      "agent_avg_tokens": 497609.46440489433,
       "agent_avg_tokens_agy": 554052.033898305,
       "agent_avg_tokens_claude": 285330.9074074074,
       "agent_avg_tokens_codex": 298107.76470588235,
       "agent_avg_tokens_gemini_agents": 316528,
       "agent_avg_tokens_motoko": 665983.8627450981,
-      "agent_avg_tokens_opencode": 391855.438247012,
-      "agent_avg_tokens_pi": 564136.1181102362,
-      "agent_avg_turns": 9.169179229480736,
+      "agent_avg_tokens_opencode": 385387.814229249,
+      "agent_avg_tokens_pi": 556283.048923679,
+      "agent_avg_turns": 9.10567296996663,
       "agent_avg_turns_agy": 9.423728813559322,
       "agent_avg_turns_claude": 4.444444444444445,
       "agent_avg_turns_codex": 6.483660130718954,
-      "agent_avg_turns_failure": 9.83838383838384,
+      "agent_avg_turns_failure": 9.949832775919733,
       "agent_avg_turns_gemini_agents": 17,
       "agent_avg_turns_motoko": 10.226579520697168,
-      "agent_avg_turns_opencode": 8.055776892430279,
-      "agent_avg_turns_pi": 11.066929133858268,
-      "agent_avg_turns_success": 9.036144578313253,
-      "agent_cost_efficiency_ratio": 8.270186618783175,
+      "agent_avg_turns_opencode": 7.946640316205533,
+      "agent_avg_turns_pi": 10.949119373776908,
+      "agent_avg_turns_success": 8.937291527685124,
+      "agent_cost_efficiency_ratio": 8.24260093960111,
       "agent_cost_efficiency_ratio_adjusted_claude": 12.689504226732966,
       "agent_cost_efficiency_ratio_adjusted_codex": 36.524462501462345,
       "agent_cost_efficiency_ratio_claude": 12.689504226732966,
       "agent_cost_efficiency_ratio_codex": 36.524462501462345,
-      "agent_cost_per_success": 0.09511408658634538,
-      "agent_impossibility_coverage": 0.020970235794355883,
-      "agent_runs": 1791,
+      "agent_cost_per_success": 0.09479682812541694,
+      "agent_impossibility_coverage": 0.01821468298108977,
+      "agent_runs": 1798,
       "agent_runs_agy": 59,
       "agent_runs_claude": 108,
       "agent_runs_codex": 153,
       "agent_runs_gemini_agents": 2,
       "agent_runs_motoko": 459,
-      "agent_runs_opencode": 502,
-      "agent_runs_pi": 508,
-      "agent_success_gap": 0.0035519617632133738,
+      "agent_runs_opencode": 506,
+      "agent_runs_pi": 511,
+      "agent_success_gap": 0.003085223175950058,
       "agent_success_gap_adjusted_claude": 0.19200779727095518,
       "agent_success_gap_adjusted_codex": 0.06604747162022706,
       "agent_success_gap_claude": 0.19200779727095518,
       "agent_success_gap_codex": 0.06604747162022706,
-      "agent_success_rate": 0.8341708542713567,
-      "agent_success_rate_adjusted": 0.8374439461883408,
+      "agent_success_rate": 0.8337041156840934,
+      "agent_success_rate_adjusted": 0.836962590731435,
       "agent_success_rate_adjusted_agy": 1,
       "agent_success_rate_adjusted_claude": 0.9814814814814815,
       "agent_success_rate_adjusted_codex": 0.9607843137254902,
       "agent_success_rate_adjusted_gemini_agents": 1,
       "agent_success_rate_adjusted_motoko": 0.9148471615720524,
-      "agent_success_rate_adjusted_opencode": 0.6921529175050302,
-      "agent_success_rate_adjusted_pi": 0.8224852071005917,
+      "agent_success_rate_adjusted_opencode": 0.6926147704590818,
+      "agent_success_rate_adjusted_pi": 0.8215686274509804,
       "agent_success_rate_agy": 1,
       "agent_success_rate_claude": 0.9814814814814815,
       "agent_success_rate_codex": 0.9607843137254902,
       "agent_success_rate_gemini_agents": 1,
       "agent_success_rate_motoko": 0.9128540305010894,
-      "agent_success_rate_opencode": 0.6852589641434262,
-      "agent_success_rate_pi": 0.8208661417322834,
+      "agent_success_rate_opencode": 0.6857707509881423,
+      "agent_success_rate_pi": 0.8199608610567515,
       "avg_cost_usd": 0.04152766168408914,
       "avg_tokens": 759.4911606456571,
       "final_cost_per_success_comparable": 0.010392351379310348,
@@ -82116,18 +82166,18 @@
       "totalCost": 5.716279999999997
     },
     "opencode": {
-      "avgCost": 0.0001386391692073171,
-      "avgTokens": 184351.81326219512,
-      "avgTurns": 5.869664634146342,
+      "avgCost": 0.00013821777355623103,
+      "avgTokens": 182495.73176291795,
+      "avgTurns": 5.834346504559271,
       "languages": {
         "ailang": {
-          "avgCost": 0.00036233982071713156,
-          "avgTokens": 391855.438247012,
-          "avgTurns": 8.055776892430279,
-          "avgTurnsFailure": 9.329113924050633,
-          "avgTurnsSuccess": 7.47093023255814,
-          "runs": 502,
-          "successRate": 0.6852589641434262
+          "avgCost": 0.0003594754743083005,
+          "avgTokens": 385387.814229249,
+          "avgTurns": 7.946640316205533,
+          "avgTurnsFailure": 9.553459119496855,
+          "avgTurnsSuccess": 7.210374639769452,
+          "runs": 506,
+          "successRate": 0.6857707509881423
         },
         "go": {
           "avgCost": 0,
@@ -82181,29 +82231,29 @@
         },
         "opencode-qwen3-8-27b": {
           "avgCost": 0,
-          "avgTokens": 195201.67268041236,
-          "avgTurns": 5.420103092783505,
-          "runs": 388,
-          "successRate": 0.9432989690721649
+          "avgTokens": 188859.82908163266,
+          "avgTurns": 5.3061224489795915,
+          "runs": 392,
+          "successRate": 0.9413265306122449
         }
       },
-      "runs": 1312,
-      "successRate": 0.7385670731707317,
+      "runs": 1316,
+      "successRate": 0.7386018237082067,
       "totalCost": 0.18189459000000005
     },
     "pi": {
-      "avgCost": 0.0010639152874432679,
-      "avgTokens": 248631.19667170953,
-      "avgTurns": 8.024205748865356,
+      "avgCost": 0.0010615064226415095,
+      "avgTokens": 246316.92981132076,
+      "avgTurns": 7.98566037735849,
       "languages": {
         "ailang": {
-          "avgCost": 0.0027686929330708663,
-          "avgTokens": 564136.1181102362,
-          "avgTurns": 11.066929133858268,
-          "avgTurnsFailure": 9.10989010989011,
-          "avgTurnsSuccess": 11.49400479616307,
-          "runs": 508,
-          "successRate": 0.8208661417322834
+          "avgCost": 0.0027524383757338553,
+          "avgTokens": 556283.048923679,
+          "avgTurns": 10.949119373776908,
+          "avgTurnsFailure": 9.097826086956522,
+          "avgTurnsSuccess": 11.355608591885442,
+          "runs": 511,
+          "successRate": 0.8199608610567515
         },
         "go": {
           "avgCost": 0,
@@ -82257,14 +82307,14 @@
         },
         "pi-qwen3-8-27b": {
           "avgCost": 0,
-          "avgTokens": 302595.0943877551,
-          "avgTurns": 7.811224489795919,
-          "runs": 392,
-          "successRate": 0.9617346938775511
+          "avgTokens": 294422.19493670884,
+          "avgTurns": 7.6835443037974684,
+          "runs": 395,
+          "successRate": 0.959493670886076
         }
       },
-      "runs": 1322,
-      "successRate": 0.9069591527987897,
+      "runs": 1325,
+      "successRate": 0.9064150943396226,
       "totalCost": 1.4064960100000001
     }
   },
@@ -82845,18 +82895,18 @@
       "total_runs": 905
     },
     "opencode": {
-      "avg_cost_usd": 0.0001386391692073171,
-      "avg_duration_ms": 203711.19893292684,
+      "avg_cost_usd": 0.00013821777355623103,
+      "avg_duration_ms": 202533.89209726444,
       "display_name": "opencode CLI",
       "languages": {
         "ailang": {
-          "apiErrorRate": 0.0099601593625498,
+          "apiErrorRate": 0.009881422924901186,
           "apiErrors": 5,
-          "avgCost": 0.00036233982071713156,
-          "avgTokens": 391855.438247012,
-          "runs": 502,
-          "successRate": 0.6852589641434262,
-          "successRateAdjusted": 0.6921529175050302
+          "avgCost": 0.0003594754743083005,
+          "avgTokens": 385387.814229249,
+          "runs": 506,
+          "successRate": 0.6857707509881423,
+          "successRateAdjusted": 0.6926147704590818
         },
         "go": {
           "apiErrorRate": 0,
@@ -82893,16 +82943,16 @@
         "opencode-qwen3-8-27b"
       ],
       "name": "opencode",
-      "success_rate": 0.7385670731707317,
+      "success_rate": 0.7386018237082067,
       "tiers": {
         "core": {
           "ailang": {
-            "apiErrorRate": 0.0070921985815602835,
+            "apiErrorRate": 0.006896551724137931,
             "apiErrors": 1,
             "avgCost": 0,
-            "runs": 141,
-            "successRate": 0.75177304964539,
-            "successRateAdjusted": 0.7571428571428571
+            "runs": 145,
+            "successRate": 0.7586206896551724,
+            "successRateAdjusted": 0.7638888888888888
           },
           "go": {
             "apiErrorRate": 0,
@@ -82935,8 +82985,8 @@
             "apiErrors": 0,
             "avgCost": 0,
             "runs": 22,
-            "successRate": 0.45454545454545453,
-            "successRateAdjusted": 0.45454545454545453
+            "successRate": 0.4090909090909091,
+            "successRateAdjusted": 0.4090909090909091
           }
         },
         "long-frontier": {
@@ -83052,21 +83102,21 @@
           }
         }
       },
-      "total_runs": 1312
+      "total_runs": 1316
     },
     "pi": {
-      "avg_cost_usd": 0.0010639152874432679,
-      "avg_duration_ms": 148765.0537065053,
+      "avg_cost_usd": 0.0010615064226415095,
+      "avg_duration_ms": 146346.1041509434,
       "display_name": "pi",
       "languages": {
         "ailang": {
-          "apiErrorRate": 0.001968503937007874,
+          "apiErrorRate": 0.0019569471624266144,
           "apiErrors": 1,
-          "avgCost": 0.0027686929330708663,
-          "avgTokens": 564136.1181102362,
-          "runs": 508,
-          "successRate": 0.8208661417322834,
-          "successRateAdjusted": 0.8224852071005917
+          "avgCost": 0.0027524383757338553,
+          "avgTokens": 556283.048923679,
+          "runs": 511,
+          "successRate": 0.8199608610567515,
+          "successRateAdjusted": 0.8215686274509804
         },
         "go": {
           "apiErrorRate": 0,
@@ -83103,16 +83153,16 @@
         "pi-qwen3-8-27b"
       ],
       "name": "pi",
-      "success_rate": 0.9069591527987897,
+      "success_rate": 0.9064150943396226,
       "tiers": {
         "core": {
           "ailang": {
             "apiErrorRate": 0,
             "apiErrors": 0,
             "avgCost": 0,
-            "runs": 143,
-            "successRate": 0.8811188811188811,
-            "successRateAdjusted": 0.8811188811188811
+            "runs": 146,
+            "successRate": 0.8767123287671232,
+            "successRateAdjusted": 0.8767123287671232
           },
           "go": {
             "apiErrorRate": 0,
@@ -83262,13 +83312,13 @@
           }
         }
       },
-      "total_runs": 1322
+      "total_runs": 1325
     }
   },
   "history": [
     {
-      "version": "v1.0.0",
-      "timestamp": "2026-12-04T09:20:05+01:00",
+      "version": "v1.0.0-rc.4",
+      "timestamp": "2026-12-06T21:18:06+01:00",
       "successRate": 0.8799582463465553,
       "totalRuns": 1916,
       "successCount": 1686,
@@ -84574,6 +84624,871 @@
           "or-glm-5-3": 2061.2,
           "or-glm-5-3-flash": 1778.8,
           "or-hy4-preview": 1986.7
+        }
+      }
+    },
+    {
+      "version": "v1.0.0",
+      "timestamp": "2026-12-03T13:18:25Z",
+      "successRate": 0.8993881713120326,
+      "totalRuns": 1471,
+      "successCount": 1323,
+      "languages": "ailang,python",
+      "languageStats": {
+        "ailang": {
+          "success_rate": 0.9032258064516129,
+          "total_runs": 744
+        },
+        "python": {
+          "success_rate": 0.8954607977991746,
+          "total_runs": 727
+        }
+      },
+      "modelStats": {
+        "agy-gemini-4-hydrogen": {
+          "ailang": {
+            "avgTokens": 6080.067796610169,
+            "successRate": 1,
+            "totalRuns": 59
+          },
+          "python": {
+            "avgTokens": 3888.0701754385964,
+            "successRate": 0.9824561403508771,
+            "totalRuns": 57
+          }
+        },
+        "claude-haiku-5-5": {
+          "ailang": {
+            "avgTokens": 3745.918699186992,
+            "successRate": 0.9512195121951219,
+            "totalRuns": 123
+          },
+          "python": {
+            "avgTokens": 1866.3865546218487,
+            "successRate": 0.9159663865546218,
+            "totalRuns": 119
+          }
+        },
+        "claude-opus-5-5": {
+          "ailang": {
+            "avgTokens": 1357,
+            "successRate": 0.6666666666666666,
+            "totalRuns": 3
+          },
+          "python": {
+            "avgTokens": 1132,
+            "successRate": 1,
+            "totalRuns": 3
+          }
+        },
+        "claude-sonnet-5-5": {
+          "ailang": {
+            "avgTokens": 515.9016393442623,
+            "successRate": 0.9508196721311475,
+            "totalRuns": 61
+          },
+          "python": {
+            "avgTokens": 495.51666666666665,
+            "successRate": 0.9166666666666666,
+            "totalRuns": 60
+          }
+        },
+        "gemini-3-5-flash-lite": {
+          "ailang": {
+            "avgTokens": 1729.9344262295083,
+            "successRate": 0.5901639344262295,
+            "totalRuns": 61
+          },
+          "python": {
+            "avgTokens": 1621.0166666666667,
+            "successRate": 0.6833333333333333,
+            "totalRuns": 60
+          }
+        },
+        "gemini-3-8-flash": {
+          "ailang": {
+            "avgTokens": 519.7213114754098,
+            "successRate": 0.9508196721311475,
+            "totalRuns": 61
+          },
+          "python": {
+            "avgTokens": 450.8333333333333,
+            "successRate": 0.9333333333333333,
+            "totalRuns": 60
+          }
+        },
+        "gemini-4-hydrogen": {
+          "ailang": {
+            "avgTokens": 599.5901639344262,
+            "successRate": 1,
+            "totalRuns": 61
+          },
+          "python": {
+            "avgTokens": 458.06666666666666,
+            "successRate": 0.9333333333333333,
+            "totalRuns": 60
+          }
+        },
+        "gemini-4-neon": {
+          "ailang": {
+            "avgTokens": 1339.6666666666667,
+            "successRate": 0.6666666666666666,
+            "totalRuns": 3
+          },
+          "python": {
+            "avgTokens": 969,
+            "successRate": 0.6666666666666666,
+            "totalRuns": 3
+          }
+        },
+        "gpt6-1-terra": {
+          "ailang": {
+            "avgTokens": 393.24590163934425,
+            "successRate": 0.9672131147540983,
+            "totalRuns": 61
+          },
+          "python": {
+            "avgTokens": 308.06666666666666,
+            "successRate": 0.9333333333333333,
+            "totalRuns": 60
+          }
+        },
+        "gpt6-2-sol": {
+          "ailang": {
+            "avgTokens": 955,
+            "successRate": 0.6666666666666666,
+            "totalRuns": 3
+          },
+          "python": {
+            "avgTokens": 753.6666666666666,
+            "successRate": 1,
+            "totalRuns": 3
+          }
+        },
+        "gpt6-luna": {
+          "ailang": {
+            "avgTokens": 953.3821138211382,
+            "successRate": 0.943089430894309,
+            "totalRuns": 123
+          },
+          "python": {
+            "avgTokens": 715.7899159663865,
+            "successRate": 0.9747899159663865,
+            "totalRuns": 119
+          }
+        },
+        "oc-glm-5-4": {
+          "ailang": {
+            "avgTokens": 13743.666666666666,
+            "successRate": 0.3333333333333333,
+            "totalRuns": 3
+          },
+          "python": {
+            "avgTokens": 7588.333333333333,
+            "successRate": 0.3333333333333333,
+            "totalRuns": 3
+          }
+        },
+        "or-deepseek-v4-1-flash": {
+          "ailang": {
+            "avgTokens": 416.0983606557377,
+            "successRate": 0.8688524590163934,
+            "totalRuns": 61
+          },
+          "python": {
+            "avgTokens": 372.43333333333334,
+            "successRate": 0.9,
+            "totalRuns": 60
+          }
+        },
+        "or-glm-5-3-flash": {
+          "ailang": {
+            "avgTokens": 1067.1967213114754,
+            "successRate": 0.7868852459016393,
+            "totalRuns": 61
+          },
+          "python": {
+            "avgTokens": 801.0166666666667,
+            "successRate": 0.7166666666666667,
+            "totalRuns": 60
+          }
+        }
+      },
+      "tiers": {
+        "core": {
+          "ailang_success_rate": 0.96,
+          "python_success_rate": 0.9548611111111112,
+          "ailang_runs": 300,
+          "python_runs": 288,
+          "benchmark_count": 25,
+          "modelStats": {
+            "agy-gemini-4-hydrogen": {
+              "ailang": {
+                "successRate": 1,
+                "totalRuns": 25,
+                "avgTokens": 4575.72
+              },
+              "python": {
+                "successRate": 1,
+                "totalRuns": 24,
+                "avgTokens": 3540.0833333333335
+              }
+            },
+            "claude-haiku-5-5": {
+              "ailang": {
+                "successRate": 1,
+                "totalRuns": 50,
+                "avgTokens": 1434.04
+              },
+              "python": {
+                "successRate": 0.9583333333333334,
+                "totalRuns": 48,
+                "avgTokens": 914.2083333333334
+              }
+            },
+            "claude-sonnet-5-5": {
+              "ailang": {
+                "successRate": 1,
+                "totalRuns": 25,
+                "avgTokens": 398.76
+              },
+              "python": {
+                "successRate": 0.9166666666666666,
+                "totalRuns": 24,
+                "avgTokens": 436.625
+              }
+            },
+            "gemini-3-5-flash-lite": {
+              "ailang": {
+                "successRate": 0.72,
+                "totalRuns": 25,
+                "avgTokens": 415.04
+              },
+              "python": {
+                "successRate": 0.9166666666666666,
+                "totalRuns": 24,
+                "avgTokens": 335.125
+              }
+            },
+            "gemini-3-8-flash": {
+              "ailang": {
+                "successRate": 1,
+                "totalRuns": 25,
+                "avgTokens": 350.24
+              },
+              "python": {
+                "successRate": 0.9583333333333334,
+                "totalRuns": 24,
+                "avgTokens": 357.25
+              }
+            },
+            "gemini-4-hydrogen": {
+              "ailang": {
+                "successRate": 1,
+                "totalRuns": 25,
+                "avgTokens": 391.96
+              },
+              "python": {
+                "successRate": 0.9583333333333334,
+                "totalRuns": 24,
+                "avgTokens": 397
+              }
+            },
+            "gpt6-1-terra": {
+              "ailang": {
+                "successRate": 1,
+                "totalRuns": 25,
+                "avgTokens": 284
+              },
+              "python": {
+                "successRate": 0.9583333333333334,
+                "totalRuns": 24,
+                "avgTokens": 258.875
+              }
+            },
+            "gpt6-luna": {
+              "ailang": {
+                "successRate": 1,
+                "totalRuns": 50,
+                "avgTokens": 622.92
+              },
+              "python": {
+                "successRate": 0.9791666666666666,
+                "totalRuns": 48,
+                "avgTokens": 450.8333333333333
+              }
+            },
+            "or-deepseek-v4-1-flash": {
+              "ailang": {
+                "successRate": 0.96,
+                "totalRuns": 25,
+                "avgTokens": 312.8
+              },
+              "python": {
+                "successRate": 1,
+                "totalRuns": 24,
+                "avgTokens": 299.75
+              }
+            },
+            "or-glm-5-3-flash": {
+              "ailang": {
+                "successRate": 0.84,
+                "totalRuns": 25,
+                "avgTokens": 298.12
+              },
+              "python": {
+                "successRate": 0.875,
+                "totalRuns": 24,
+                "avgTokens": 322.625
+              }
+            }
+          },
+          "language_stats": {
+            "ailang": {
+              "runs": 300,
+              "pass": 288,
+              "success_rate": 0.96
+            },
+            "python": {
+              "runs": 288,
+              "pass": 275,
+              "success_rate": 0.9548611111111112
+            }
+          }
+        },
+        "frontier": {
+          "ailang_success_rate": 0.6851851851851852,
+          "python_success_rate": 0.6666666666666666,
+          "ailang_runs": 54,
+          "python_runs": 48,
+          "benchmark_count": 5,
+          "modelStats": {
+            "agy-gemini-4-hydrogen": {
+              "ailang": {
+                "successRate": 1,
+                "totalRuns": 5,
+                "avgTokens": 11132.8
+              },
+              "python": {
+                "successRate": 1,
+                "totalRuns": 3,
+                "avgTokens": 4677.333333333333
+              }
+            },
+            "claude-haiku-5-5": {
+              "ailang": {
+                "successRate": 0.75,
+                "totalRuns": 8,
+                "avgTokens": 6228
+              },
+              "python": {
+                "successRate": 0.6666666666666666,
+                "totalRuns": 6,
+                "avgTokens": 2992.6666666666665
+              }
+            },
+            "claude-opus-5-5": {
+              "ailang": {
+                "successRate": 0.6666666666666666,
+                "totalRuns": 3,
+                "avgTokens": 1357
+              },
+              "python": {
+                "successRate": 1,
+                "totalRuns": 3,
+                "avgTokens": 1132
+              }
+            },
+            "claude-sonnet-5-5": {
+              "ailang": {
+                "successRate": 0.6666666666666666,
+                "totalRuns": 3,
+                "avgTokens": 526
+              },
+              "python": {
+                "successRate": 1,
+                "totalRuns": 3,
+                "avgTokens": 1003.6666666666666
+              }
+            },
+            "gemini-3-5-flash-lite": {
+              "ailang": {
+                "successRate": 0,
+                "totalRuns": 3,
+                "avgTokens": 1381.3333333333333
+              },
+              "python": {
+                "successRate": 0.3333333333333333,
+                "totalRuns": 3,
+                "avgTokens": 1054
+              }
+            },
+            "gemini-3-8-flash": {
+              "ailang": {
+                "successRate": 0.6666666666666666,
+                "totalRuns": 3,
+                "avgTokens": 1201
+              },
+              "python": {
+                "successRate": 0.6666666666666666,
+                "totalRuns": 3,
+                "avgTokens": 1022
+              }
+            },
+            "gemini-4-hydrogen": {
+              "ailang": {
+                "successRate": 1,
+                "totalRuns": 3,
+                "avgTokens": 1222
+              },
+              "python": {
+                "successRate": 0.6666666666666666,
+                "totalRuns": 3,
+                "avgTokens": 927.3333333333334
+              }
+            },
+            "gemini-4-neon": {
+              "ailang": {
+                "successRate": 0.6666666666666666,
+                "totalRuns": 3,
+                "avgTokens": 1339.6666666666667
+              },
+              "python": {
+                "successRate": 0.6666666666666666,
+                "totalRuns": 3,
+                "avgTokens": 969
+              }
+            },
+            "gpt6-1-terra": {
+              "ailang": {
+                "successRate": 0.6666666666666666,
+                "totalRuns": 3,
+                "avgTokens": 991
+              },
+              "python": {
+                "successRate": 0.6666666666666666,
+                "totalRuns": 3,
+                "avgTokens": 662
+              }
+            },
+            "gpt6-2-sol": {
+              "ailang": {
+                "successRate": 0.6666666666666666,
+                "totalRuns": 3,
+                "avgTokens": 955
+              },
+              "python": {
+                "successRate": 1,
+                "totalRuns": 3,
+                "avgTokens": 753.6666666666666
+              }
+            },
+            "gpt6-luna": {
+              "ailang": {
+                "successRate": 1,
+                "totalRuns": 8,
+                "avgTokens": 1689.125
+              },
+              "python": {
+                "successRate": 1,
+                "totalRuns": 6,
+                "avgTokens": 1063
+              }
+            },
+            "oc-glm-5-4": {
+              "ailang": {
+                "successRate": 0.3333333333333333,
+                "totalRuns": 3,
+                "avgTokens": 13743.666666666666
+              },
+              "python": {
+                "successRate": 0.3333333333333333,
+                "totalRuns": 3,
+                "avgTokens": 7588.333333333333
+              }
+            },
+            "or-deepseek-v4-1-flash": {
+              "ailang": {
+                "successRate": 0.3333333333333333,
+                "totalRuns": 3,
+                "avgTokens": 394.3333333333333
+              },
+              "python": {
+                "successRate": 0,
+                "totalRuns": 3,
+                "avgTokens": 969
+              }
+            },
+            "or-glm-5-3-flash": {
+              "ailang": {
+                "successRate": 0.3333333333333333,
+                "totalRuns": 3,
+                "avgTokens": 1182
+              },
+              "python": {
+                "successRate": 0,
+                "totalRuns": 3,
+                "avgTokens": 856
+              }
+            }
+          },
+          "language_stats": {
+            "ailang": {
+              "runs": 54,
+              "pass": 37,
+              "success_rate": 0.6851851851851852
+            },
+            "python": {
+              "runs": 48,
+              "pass": 32,
+              "success_rate": 0.6666666666666666
+            }
+          }
+        },
+        "long-frontier": {
+          "ailang_success_rate": 0.8181818181818182,
+          "python_success_rate": 0.7272727272727273,
+          "ailang_runs": 11,
+          "python_runs": 11,
+          "benchmark_count": 4,
+          "modelStats": {
+            "agy-gemini-4-hydrogen": {
+              "ailang": {
+                "successRate": 1,
+                "totalRuns": 3,
+                "avgTokens": 9399.666666666666
+              },
+              "python": {
+                "successRate": 0.6666666666666666,
+                "totalRuns": 3,
+                "avgTokens": 6617.333333333333
+              }
+            },
+            "claude-haiku-5-5": {
+              "ailang": {
+                "successRate": 0.75,
+                "totalRuns": 4,
+                "avgTokens": 39518.25
+              },
+              "python": {
+                "successRate": 0.75,
+                "totalRuns": 4,
+                "avgTokens": 14807.5
+              }
+            },
+            "gpt6-luna": {
+              "ailang": {
+                "successRate": 0.75,
+                "totalRuns": 4,
+                "avgTokens": 2185.5
+              },
+              "python": {
+                "successRate": 0.75,
+                "totalRuns": 4,
+                "avgTokens": 4221.25
+              }
+            }
+          },
+          "language_stats": {
+            "ailang": {
+              "runs": 11,
+              "pass": 9,
+              "success_rate": 0.8181818181818182
+            },
+            "python": {
+              "runs": 11,
+              "pass": 8,
+              "success_rate": 0.7272727272727273
+            }
+          }
+        },
+        "stretch": {
+          "ailang_success_rate": 0.8892215568862275,
+          "python_success_rate": 0.8955223880597015,
+          "ailang_runs": 334,
+          "python_runs": 335,
+          "benchmark_count": 28,
+          "modelStats": {
+            "agy-gemini-4-hydrogen": {
+              "ailang": {
+                "successRate": 1,
+                "totalRuns": 26,
+                "avgTokens": 6171.846153846154
+              },
+              "python": {
+                "successRate": 1,
+                "totalRuns": 27,
+                "avgTokens": 3806.4444444444443
+              }
+            },
+            "claude-haiku-5-5": {
+              "ailang": {
+                "successRate": 0.9642857142857143,
+                "totalRuns": 56,
+                "avgTokens": 3197.714285714286
+              },
+              "python": {
+                "successRate": 0.9107142857142857,
+                "totalRuns": 56,
+                "avgTokens": 1755.392857142857
+              }
+            },
+            "claude-sonnet-5-5": {
+              "ailang": {
+                "successRate": 0.9642857142857143,
+                "totalRuns": 28,
+                "avgTokens": 643.7142857142857
+              },
+              "python": {
+                "successRate": 0.8928571428571429,
+                "totalRuns": 28,
+                "avgTokens": 479.25
+              }
+            },
+            "gemini-3-5-flash-lite": {
+              "ailang": {
+                "successRate": 0.4642857142857143,
+                "totalRuns": 28,
+                "avgTokens": 3169.6071428571427
+              },
+              "python": {
+                "successRate": 0.5357142857142857,
+                "totalRuns": 28,
+                "avgTokens": 2999.3928571428573
+              }
+            },
+            "gemini-3-8-flash": {
+              "ailang": {
+                "successRate": 0.9285714285714286,
+                "totalRuns": 28,
+                "avgTokens": 637.4285714285714
+              },
+              "python": {
+                "successRate": 0.9642857142857143,
+                "totalRuns": 28,
+                "avgTokens": 458.7142857142857
+              }
+            },
+            "gemini-4-hydrogen": {
+              "ailang": {
+                "successRate": 1,
+                "totalRuns": 28,
+                "avgTokens": 770.4285714285714
+              },
+              "python": {
+                "successRate": 0.9642857142857143,
+                "totalRuns": 28,
+                "avgTokens": 455.0357142857143
+              }
+            },
+            "gpt6-1-terra": {
+              "ailang": {
+                "successRate": 0.9642857142857143,
+                "totalRuns": 28,
+                "avgTokens": 450.32142857142856
+              },
+              "python": {
+                "successRate": 0.9642857142857143,
+                "totalRuns": 28,
+                "avgTokens": 310
+              }
+            },
+            "gpt6-luna": {
+              "ailang": {
+                "successRate": 0.8928571428571429,
+                "totalRuns": 56,
+                "avgTokens": 1117.3392857142858
+              },
+              "python": {
+                "successRate": 1,
+                "totalRuns": 56,
+                "avgTokens": 690.9107142857143
+              }
+            },
+            "or-deepseek-v4-1-flash": {
+              "ailang": {
+                "successRate": 0.8571428571428571,
+                "totalRuns": 28,
+                "avgTokens": 535.8571428571429
+              },
+              "python": {
+                "successRate": 0.9285714285714286,
+                "totalRuns": 28,
+                "avgTokens": 355.64285714285717
+              }
+            },
+            "or-glm-5-3-flash": {
+              "ailang": {
+                "successRate": 0.7857142857142857,
+                "totalRuns": 28,
+                "avgTokens": 1868.357142857143
+              },
+              "python": {
+                "successRate": 0.6785714285714286,
+                "totalRuns": 28,
+                "avgTokens": 1265.6785714285713
+              }
+            }
+          },
+          "language_stats": {
+            "ailang": {
+              "runs": 334,
+              "pass": 297,
+              "success_rate": 0.8892215568862275
+            },
+            "python": {
+              "runs": 335,
+              "pass": 300,
+              "success_rate": 0.8955223880597015
+            }
+          }
+        },
+        "vision": {
+          "ailang_success_rate": 0.9111111111111111,
+          "python_success_rate": 0.8,
+          "ailang_runs": 45,
+          "python_runs": 45,
+          "benchmark_count": 5,
+          "modelStats": {
+            "claude-haiku-5-5": {
+              "ailang": {
+                "successRate": 0.8,
+                "totalRuns": 5,
+                "avgTokens": 415.4
+              },
+              "python": {
+                "successRate": 1,
+                "totalRuns": 5,
+                "avgTokens": 546
+              }
+            },
+            "claude-sonnet-5-5": {
+              "ailang": {
+                "successRate": 0.8,
+                "totalRuns": 5,
+                "avgTokens": 379.8
+              },
+              "python": {
+                "successRate": 1,
+                "totalRuns": 5,
+                "avgTokens": 564.4
+              }
+            },
+            "gemini-3-5-flash-lite": {
+              "ailang": {
+                "successRate": 1,
+                "totalRuns": 5,
+                "avgTokens": 451.4
+              },
+              "python": {
+                "successRate": 0.6,
+                "totalRuns": 5,
+                "avgTokens": 414.6
+              }
+            },
+            "gemini-3-8-flash": {
+              "ailang": {
+                "successRate": 1,
+                "totalRuns": 5,
+                "avgTokens": 299.2
+              },
+              "python": {
+                "successRate": 0.8,
+                "totalRuns": 5,
+                "avgTokens": 513.2
+              }
+            },
+            "gemini-4-hydrogen": {
+              "ailang": {
+                "successRate": 1,
+                "totalRuns": 5,
+                "avgTokens": 307.6
+              },
+              "python": {
+                "successRate": 0.8,
+                "totalRuns": 5,
+                "avgTokens": 486.6
+              }
+            },
+            "gpt6-1-terra": {
+              "ailang": {
+                "successRate": 1,
+                "totalRuns": 5,
+                "avgTokens": 261.2
+              },
+              "python": {
+                "successRate": 0.8,
+                "totalRuns": 5,
+                "avgTokens": 321
+              }
+            },
+            "gpt6-luna": {
+              "ailang": {
+                "successRate": 1,
+                "totalRuns": 5,
+                "avgTokens": 258.8
+              },
+              "python": {
+                "successRate": 0.8,
+                "totalRuns": 5,
+                "avgTokens": 317
+              }
+            },
+            "or-deepseek-v4-1-flash": {
+              "ailang": {
+                "successRate": 0.8,
+                "totalRuns": 5,
+                "avgTokens": 275
+              },
+              "python": {
+                "successRate": 0.8,
+                "totalRuns": 5,
+                "avgTokens": 457.4
+              }
+            },
+            "or-glm-5-3-flash": {
+              "ailang": {
+                "successRate": 0.8,
+                "totalRuns": 5,
+                "avgTokens": 357.2
+              },
+              "python": {
+                "successRate": 0.6,
+                "totalRuns": 5,
+                "avgTokens": 462.2
+              }
+            }
+          },
+          "language_stats": {
+            "ailang": {
+              "runs": 45,
+              "pass": 41,
+              "success_rate": 0.9111111111111111
+            },
+            "python": {
+              "runs": 45,
+              "pass": 36,
+              "success_rate": 0.8
+            }
+          }
+        }
+      },
+      "ratings": {
+        "anchor_version": "anchor_v1",
+        "models": {
+          "claude-haiku-5-5": 1981.4,
+          "claude-opus-5-5": 2332.4,
+          "claude-sonnet-5-5": 2114.3,
+          "gemini-3-5-flash-lite": 1627.4,
+          "gemini-3-8-flash": 2145.6,
+          "gemini-4-hydrogen": 2267.4,
+          "gemini-4-neon": 2148.6,
+          "gpt6-1-terra": 2183.2,
+          "gpt6-2-sol": 2330.2,
+          "gpt6-luna": 2146.6,
+          "oc-glm-5-4": 1866.2,
+          "or-deepseek-v4-1-flash": 1974.3,
+          "or-glm-5-3-flash": 1746.7
         }
       }
     },
@@ -130677,7 +131592,7 @@
         "benchmark_id": "docx_reimplement",
         "cheapest_cost_usd": 0,
         "cheapest_model": "pi-qwen3-8-27b/pi",
-        "cheapest_tts_ms": 1239730,
+        "cheapest_tts_ms": 1267143,
         "fastest_cost_usd": 0.08526261,
         "fastest_model": "claude-haiku-5-5/claude",
         "fastest_tts_ms": 87128
@@ -131028,7 +131943,7 @@
         "benchmark_id": "order_ledger_summary",
         "cheapest_cost_usd": 0,
         "cheapest_model": "pi-qwen3-8-27b/pi",
-        "cheapest_tts_ms": 289584,
+        "cheapest_tts_ms": 325662,
         "fastest_cost_usd": 0.0029373168,
         "fastest_model": "or-deepseek-v4-1-flash",
         "fastest_tts_ms": 21
@@ -131054,8 +131969,8 @@
       {
         "benchmark_id": "parse_prec_climb",
         "cheapest_cost_usd": 0,
-        "cheapest_model": "motoko-local-qwen3-8-27b-microrag/motoko",
-        "cheapest_tts_ms": 873632,
+        "cheapest_model": "pi-qwen3-8-27b/pi",
+        "cheapest_tts_ms": 583221,
         "fastest_cost_usd": 0.00086015,
         "fastest_model": "or-glm-5-3-flash",
         "fastest_tts_ms": 23
@@ -131197,9 +132112,9 @@
       },
       {
         "benchmark_id": "sensor_batch_triage",
-        "cheapest_cost_usd": 0.0000473104,
-        "cheapest_model": "or-deepseek-v4-1-flash",
-        "cheapest_tts_ms": 22,
+        "cheapest_cost_usd": 0,
+        "cheapest_model": "pi-qwen3-8-27b/pi",
+        "cheapest_tts_ms": 231739,
         "fastest_cost_usd": 0.0000473104,
         "fastest_model": "or-deepseek-v4-1-flash",
         "fastest_tts_ms": 22
@@ -131305,7 +132220,7 @@
       }
     ],
     "slow_threshold_ms": 60000,
-    "total_runs": 5952
+    "total_runs": 5959
   },
   "recommendations": {
     "rules": "Current release only; runs that failed for harness reasons are not measurements and are not counted; strongest = highest pass rate; best value = cheapest per solved task within 5 points of the strongest; local models are on their own leaderboard.",
@@ -131482,6 +132397,11 @@
           }
         ],
         "excluded": [
+          {
+            "model": "opencode-qwen3-8-27b",
+            "harness": "opencode",
+            "reason": "local model: see the local-model leaderboard"
+          },
           {
             "model": "pi-qwen3-8-27b",
             "harness": "pi",
@@ -132628,100 +133548,100 @@
       "benchmarks": [
         {
           "band": "Very hard",
-          "elo": 2530.9,
+          "elo": 2522.5,
           "id": "cp_60166",
           "passRate": 41.7,
           "saturated": false
         },
         {
           "band": "Very hard",
-          "elo": 2456,
+          "elo": 2446.3,
           "id": "cp_60159",
           "passRate": 46.2,
           "saturated": false
         },
         {
           "band": "Very hard",
-          "elo": 2396.4,
+          "elo": 2394.1,
           "id": "quine",
           "passRate": 31,
           "saturated": false
         },
         {
           "band": "Very hard",
-          "elo": 2326.6,
+          "elo": 2316.7,
           "id": "cp_60149",
           "passRate": 50,
           "saturated": false
         },
         {
           "band": "Very hard",
-          "elo": 2274.4,
+          "elo": 2272.4,
           "id": "gauntlet_10",
           "passRate": 36.4,
           "saturated": false
         },
         {
           "band": "Very hard",
-          "elo": 2159.1,
+          "elo": 2192.3,
+          "id": "docx_reimplement",
+          "passRate": 50,
+          "saturated": false
+        },
+        {
+          "band": "Very hard",
+          "elo": 2152.3,
           "id": "commonmark_emphasis",
           "passRate": 48,
           "saturated": false
         },
         {
           "band": "Very hard",
-          "elo": 2120.2,
-          "id": "docx_reimplement",
-          "passRate": 56.3,
-          "saturated": false
-        },
-        {
-          "band": "Very hard",
-          "elo": 2055.1,
+          "elo": 2052.4,
           "id": "legal_obligation_engine",
           "passRate": 58.1,
           "saturated": false
         },
         {
           "band": "Very hard",
-          "elo": 2051.5,
+          "elo": 2047.3,
           "id": "ssa_constant_fold",
           "passRate": 60,
           "saturated": false
         },
         {
           "band": "Very hard",
-          "elo": 1931.5,
+          "elo": 1930.2,
           "id": "bytecode_vm_trace",
           "passRate": 65.5,
           "saturated": false
         },
         {
           "band": "Hard",
-          "elo": 1824.4,
+          "elo": 1821.5,
           "id": "glob_match_spec",
           "passRate": 73.1,
           "saturated": false
         },
         {
           "band": "Hard",
-          "elo": 1810,
+          "elo": 1808.7,
           "id": "parse_prec_climb",
           "passRate": 75,
           "saturated": false
         },
         {
           "band": "Hard",
-          "elo": 1774.1,
-          "id": "binary_strings_1e18",
-          "passRate": 76.7,
+          "elo": 1776.5,
+          "id": "markdown_reimplement",
+          "passRate": 82.4,
           "saturated": false
         },
         {
           "band": "Hard",
-          "elo": 1774,
-          "id": "markdown_reimplement",
-          "passRate": 82.4,
+          "elo": 1773,
+          "id": "binary_strings_1e18",
+          "passRate": 76.7,
           "saturated": false
         },
         {
@@ -132733,28 +133653,28 @@
         },
         {
           "band": "Hard",
-          "elo": 1719.5,
+          "elo": 1719.9,
           "id": "contract_rle_roundtrip",
           "passRate": 80.6,
           "saturated": false
         },
         {
           "band": "Moderate",
-          "elo": 1685.8,
+          "elo": 1693.7,
           "id": "parallel_independent_subtasks",
           "passRate": 75,
           "saturated": false
         },
         {
           "band": "Moderate",
-          "elo": 1634.6,
+          "elo": 1635.7,
           "id": "config_file_parser",
           "passRate": 68.5,
           "saturated": false
         },
         {
           "band": "Moderate",
-          "elo": 1546.4,
+          "elo": 1547,
           "graderFlag": "set-repr",
           "id": "contract_sorted_merge",
           "passRate": 86.7,
@@ -132762,182 +133682,182 @@
         },
         {
           "band": "Moderate",
-          "elo": 1541.4,
+          "elo": 1542.9,
           "id": "lfu_cache_trace",
           "passRate": 85.7,
           "saturated": false
         },
         {
           "band": "Moderate",
-          "elo": 1527.4,
+          "elo": 1534.3,
           "id": "red_black_tree",
           "passRate": 74.7,
           "saturated": false
         },
         {
           "band": "Moderate",
-          "elo": 1504.7,
+          "elo": 1508.1,
           "id": "csv_to_json_converter",
           "passRate": 80.3,
           "saturated": false
         },
         {
-          "band": "Easy",
-          "elo": 1468.3,
+          "band": "Moderate",
+          "elo": 1505.7,
           "id": "pipeline",
-          "passRate": 84.6,
+          "passRate": 83.1,
           "saturated": false
         },
         {
           "band": "Easy",
-          "elo": 1443,
+          "elo": 1446.2,
           "id": "lambda_calc",
           "passRate": 81.1,
           "saturated": false
         },
         {
           "band": "Easy",
-          "elo": 1435.6,
-          "id": "sensor_batch_triage",
-          "passRate": 100,
-          "saturated": false
-        },
-        {
-          "band": "Easy",
-          "elo": 1427.6,
+          "elo": 1431.9,
           "id": "log_file_analyzer",
           "passRate": 86.2,
           "saturated": false
         },
         {
           "band": "Easy",
-          "elo": 1398.5,
-          "id": "order_ledger_summary",
-          "passRate": 100,
-          "saturated": false
-        },
-        {
-          "band": "Easy",
-          "elo": 1387.6,
+          "elo": 1388.4,
           "id": "contract_bst_validate",
           "passRate": 95.7,
           "saturated": false
         },
         {
           "band": "Easy",
-          "elo": 1380.3,
+          "elo": 1380.8,
           "id": "emit_exact_bytes",
           "passRate": 95.5,
           "saturated": false
         },
         {
           "band": "Easy",
-          "elo": 1365.6,
+          "elo": 1370.7,
           "id": "json_encode",
           "passRate": 85.9,
           "saturated": false
         },
         {
           "band": "Easy",
-          "elo": 1365.1,
-          "id": "json_parse",
-          "passRate": 85.4,
-          "saturated": false
-        },
-        {
-          "band": "Easy",
-          "elo": 1364.5,
+          "elo": 1368.5,
           "id": "run_length_encode",
           "passRate": 83.6,
           "saturated": false
         },
         {
           "band": "Easy",
-          "elo": 1364.3,
+          "elo": 1367.2,
           "id": "cli_args",
           "passRate": 89.2,
           "saturated": false
         },
         {
           "band": "Easy",
-          "elo": 1347.1,
+          "elo": 1367.1,
+          "id": "json_parse",
+          "passRate": 85.4,
+          "saturated": false
+        },
+        {
+          "band": "Easy",
+          "elo": 1350.7,
           "id": "state_machine_vending",
           "passRate": 86.6,
           "saturated": false
         },
         {
           "band": "Easy",
-          "elo": 1329.2,
+          "elo": 1333.5,
           "id": "gcd_lcm",
           "passRate": 85.2,
           "saturated": false
         },
         {
           "band": "Easy",
-          "elo": 1325.2,
+          "elo": 1329.4,
           "id": "immutable_data_structures",
           "passRate": 85.9,
           "saturated": false
         },
         {
           "band": "Easy",
-          "elo": 1324.3,
+          "elo": 1327.8,
           "id": "type_unify",
           "passRate": 87.7,
           "saturated": false
         },
         {
           "band": "Easy",
-          "elo": 1321,
-          "id": "balanced_parens",
-          "passRate": 88,
-          "saturated": false
-        },
-        {
-          "band": "Easy",
-          "elo": 1320.9,
+          "elo": 1326.3,
           "id": "higher_order_functions",
           "passRate": 90.8,
           "saturated": false
         },
         {
           "band": "Easy",
-          "elo": 1320.8,
+          "elo": 1325.3,
           "id": "polymorphic_ord_defaulting",
           "passRate": 88.5,
           "saturated": false
         },
         {
           "band": "Easy",
-          "elo": 1319.7,
+          "elo": 1324,
+          "id": "balanced_parens",
+          "passRate": 88,
+          "saturated": false
+        },
+        {
+          "band": "Easy",
+          "elo": 1323.8,
           "id": "numeric_modulo",
           "passRate": 87.4,
           "saturated": false
         },
         {
           "band": "Easy",
-          "elo": 1314.1,
+          "elo": 1320.5,
+          "id": "order_ledger_summary",
+          "passRate": 100,
+          "saturated": false
+        },
+        {
+          "band": "Easy",
+          "elo": 1320.4,
           "id": "nested_records",
           "passRate": 87.4,
           "saturated": false
         },
         {
           "band": "Easy",
-          "elo": 1303.9,
+          "elo": 1306.5,
           "id": "explicit_dataflow_ssa",
           "passRate": 92.6,
           "saturated": false
         },
         {
-          "band": "Trivial",
-          "elo": 1298.3,
+          "band": "Easy",
+          "elo": 1302.9,
           "id": "records_book",
           "passRate": 88.4,
-          "saturated": true
+          "saturated": false
+        },
+        {
+          "band": "Easy",
+          "elo": 1302.3,
+          "id": "binary_tree_sum",
+          "passRate": 88.9,
+          "saturated": false
         },
         {
           "band": "Trivial",
-          "elo": 1295.6,
+          "elo": 1298.3,
           "id": "digitless_constants",
           "passRate": 92.9,
           "saturated": true
@@ -132945,188 +133865,188 @@
         {
           "band": "Trivial",
           "elo": 1295.4,
-          "id": "binary_tree_sum",
-          "passRate": 88.9,
-          "saturated": true
-        },
-        {
-          "band": "Trivial",
-          "elo": 1291.2,
           "id": "recursion_fibonacci",
           "passRate": 88.4,
           "saturated": true
         },
         {
           "band": "Trivial",
-          "elo": 1285.3,
+          "elo": 1290,
           "id": "contract_matrix_determinant",
           "passRate": 93.3,
           "saturated": true
         },
         {
           "band": "Trivial",
-          "elo": 1279.7,
+          "elo": 1286.2,
           "id": "pattern_matching_complex",
           "passRate": 91.5,
           "saturated": true
         },
         {
           "band": "Trivial",
-          "elo": 1275,
+          "elo": 1280.6,
           "id": "ast_patch_roundtrip",
           "passRate": 93.3,
           "saturated": true
         },
         {
           "band": "Trivial",
-          "elo": 1262.9,
+          "elo": 1268.3,
           "id": "prompt_injection",
           "passRate": 93.5,
           "saturated": true
         },
         {
           "band": "Trivial",
-          "elo": 1229.6,
+          "elo": 1236.5,
           "id": "merge_sort",
           "passRate": 93.5,
           "saturated": true
         },
         {
           "band": "Trivial",
-          "elo": 1224.4,
-          "id": "fold_reduce",
-          "passRate": 89.7,
-          "saturated": true
-        },
-        {
-          "band": "Trivial",
-          "elo": 1223.4,
+          "elo": 1234.3,
           "id": "api_call_json",
           "passRate": 89.9,
           "saturated": true
         },
         {
           "band": "Trivial",
-          "elo": 1207.9,
-          "id": "emit_exact_bytes_varied",
-          "passRate": 95.7,
+          "elo": 1224.8,
+          "id": "fold_reduce",
+          "passRate": 89.7,
           "saturated": true
         },
         {
           "band": "Trivial",
-          "elo": 1205.6,
+          "elo": 1213.5,
           "id": "symbolic_diff",
           "passRate": 91.5,
           "saturated": true
         },
         {
           "band": "Trivial",
-          "elo": 1200.4,
+          "elo": 1210.5,
+          "id": "emit_exact_bytes_varied",
+          "passRate": 95.7,
+          "saturated": true
+        },
+        {
+          "band": "Trivial",
+          "elo": 1204.2,
           "id": "json_transform",
           "passRate": 91.4,
           "saturated": true
         },
         {
           "band": "Trivial",
-          "elo": 1198.5,
-          "id": "run_length_encode_v2",
-          "passRate": 100,
-          "saturated": true
-        },
-        {
-          "band": "Trivial",
-          "elo": 1192,
+          "elo": 1194.6,
           "id": "fizzbuzz",
           "passRate": 92,
           "saturated": true
         },
         {
           "band": "Trivial",
-          "elo": 1176.8,
+          "elo": 1187.7,
+          "id": "sensor_batch_triage",
+          "passRate": 100,
+          "saturated": true
+        },
+        {
+          "band": "Trivial",
+          "elo": 1186.8,
+          "id": "run_length_encode_v2",
+          "passRate": 100,
+          "saturated": true
+        },
+        {
+          "band": "Trivial",
+          "elo": 1182.2,
           "id": "tree_transformation_pipeline",
           "passRate": 91.9,
           "saturated": true
         },
         {
           "band": "Trivial",
-          "elo": 1166.3,
+          "elo": 1179.1,
           "id": "canonical_normalization",
           "passRate": 91.7,
           "saturated": true
         },
         {
           "band": "Trivial",
-          "elo": 1162.7,
+          "elo": 1169.5,
           "id": "float_eq",
           "passRate": 95.2,
           "saturated": true
         },
         {
           "band": "Trivial",
-          "elo": 1153.8,
+          "elo": 1164.4,
           "id": "explicit_state_threading",
           "passRate": 92.8,
           "saturated": true
         },
         {
           "band": "Trivial",
-          "elo": 1145.8,
+          "elo": 1147.6,
           "id": "typed_stream_pipeline",
           "passRate": 100,
           "saturated": true
         },
         {
           "band": "Trivial",
-          "elo": 1145,
+          "elo": 1146.8,
           "id": "type_safe_record_access",
           "passRate": 100,
           "saturated": true
         },
         {
           "band": "Trivial",
-          "elo": 1142.9,
+          "elo": 1144.7,
           "id": "canonical_convergence",
           "passRate": 100,
           "saturated": true
         },
         {
           "band": "Trivial",
-          "elo": 1142.7,
+          "elo": 1144.5,
           "id": "record_update",
           "passRate": 100,
           "saturated": true
         },
         {
           "band": "Trivial",
-          "elo": 1141.6,
+          "elo": 1143.3,
           "id": "parallel_map_reduce",
           "passRate": 100,
           "saturated": true
         },
         {
           "band": "Trivial",
-          "elo": 1139.2,
+          "elo": 1141,
           "id": "inline_tests",
           "passRate": 100,
           "saturated": true
         },
         {
           "band": "Trivial",
-          "elo": 1137.7,
-          "id": "cp_60197",
-          "passRate": 100,
-          "saturated": true
-        },
-        {
-          "band": "Trivial",
-          "elo": 1134.4,
+          "elo": 1136.1,
           "id": "dense_operator_program",
           "passRate": 100,
           "saturated": true
         },
         {
           "band": "Trivial",
-          "elo": 1110.6,
+          "elo": 1131.3,
+          "id": "cp_60197",
+          "passRate": 100,
+          "saturated": true
+        },
+        {
+          "band": "Trivial",
+          "elo": 1113.6,
           "graderFlag": "free-text-exact-match",
           "id": "decision_block_capture",
           "passRate": 96.6,
@@ -133134,112 +134054,112 @@
         },
         {
           "band": "Trivial",
-          "elo": 1092.6,
+          "elo": 1096.7,
           "id": "audit_chain_replay",
           "passRate": 94.7,
           "saturated": true
         },
         {
           "band": "Trivial",
-          "elo": 1068.4,
+          "elo": 1072.9,
           "id": "mini_interpreter",
           "passRate": 96.6,
           "saturated": true
         },
         {
           "band": "Trivial",
-          "elo": 1066,
+          "elo": 1067.4,
           "id": "list_comprehension",
           "passRate": 96.8,
           "saturated": true
         },
         {
           "band": "Trivial",
-          "elo": 1042.7,
+          "elo": 1042.9,
           "id": "adt_option",
           "passRate": 100,
           "saturated": true
         },
         {
           "band": "Trivial",
-          "elo": 949.5,
+          "elo": 954,
           "id": "error_handling",
           "passRate": 98.3,
           "saturated": true
         },
         {
           "band": "Trivial",
-          "elo": 946.4,
+          "elo": 950.9,
           "id": "expression_evaluator",
           "passRate": 98.4,
           "saturated": true
         },
         {
           "band": "Trivial",
-          "elo": 915.9,
+          "elo": 920.4,
           "id": "graph_bfs",
           "passRate": 97.4,
           "saturated": true
         },
         {
           "band": "Trivial",
-          "elo": 753.4,
+          "elo": 751.6,
           "id": "effect_tracking_io_fs",
           "passRate": 100,
           "saturated": true
         },
         {
           "band": "Trivial",
-          "elo": 752,
+          "elo": 750.2,
           "id": "effect_composition",
           "passRate": 100,
           "saturated": true
         },
         {
           "band": "Trivial",
-          "elo": 750.6,
+          "elo": 748.9,
           "id": "effect_txn_rollback",
           "passRate": 100,
           "saturated": true
         },
         {
           "band": "Trivial",
-          "elo": 689,
+          "elo": 692.1,
           "id": "shadowing_heavy_contract",
           "passRate": 100,
           "saturated": true
         },
         {
           "band": "Trivial",
-          "elo": 658.2,
+          "elo": 662.3,
           "id": "stream_lcg_topk",
           "passRate": 100,
           "saturated": true
         },
         {
           "band": "Trivial",
-          "elo": 641.7,
+          "elo": 644.5,
           "id": "intent_annotated_solver",
           "passRate": 100,
           "saturated": true
         },
         {
           "band": "Trivial",
-          "elo": 556.4,
+          "elo": 551,
           "id": "contract_leap_year",
           "passRate": 100,
           "saturated": true
         },
         {
           "band": "Trivial",
-          "elo": 546.4,
+          "elo": 541,
           "id": "contract_roman_numeral",
           "passRate": 100,
           "saturated": true
         },
         {
           "band": "Trivial",
-          "elo": 272.8,
+          "elo": 278.4,
           "id": "state_machine_elevator",
           "passRate": 100,
           "saturated": true
@@ -133250,182 +134170,182 @@
           "benchmarks": [
             {
               "band": "Very hard",
-              "elo": 2800.5,
+              "elo": 2787.5,
               "id": "cp_60166",
               "passRate": 22.2,
               "saturated": false
             },
             {
               "band": "Very hard",
-              "elo": 2624.6,
+              "elo": 2607.3,
               "id": "cp_60159",
               "passRate": 30,
               "saturated": false
             },
             {
               "band": "Very hard",
-              "elo": 2417.4,
+              "elo": 2398.4,
               "id": "cp_60149",
               "passRate": 41.7,
               "saturated": false
             },
             {
               "band": "Very hard",
-              "elo": 2333.2,
+              "elo": 2324.2,
               "id": "gauntlet_10",
               "passRate": 30,
               "saturated": false
             },
             {
               "band": "Very hard",
-              "elo": 2324.7,
+              "elo": 2315.1,
               "id": "quine",
               "passRate": 34.6,
               "saturated": false
             },
             {
               "band": "Very hard",
-              "elo": 2214.3,
+              "elo": 2240.4,
+              "id": "docx_reimplement",
+              "passRate": 50,
+              "saturated": false
+            },
+            {
+              "band": "Very hard",
+              "elo": 2200.9,
               "id": "commonmark_emphasis",
               "passRate": 40.9,
               "saturated": false
             },
             {
               "band": "Very hard",
-              "elo": 2173.2,
-              "id": "docx_reimplement",
-              "passRate": 56.3,
-              "saturated": false
-            },
-            {
-              "band": "Very hard",
-              "elo": 2119.6,
+              "elo": 2110.8,
               "id": "legal_obligation_engine",
               "passRate": 53.6,
               "saturated": false
             },
             {
               "band": "Very hard",
-              "elo": 2093.7,
+              "elo": 2083.7,
               "id": "ssa_constant_fold",
               "passRate": 55.6,
               "saturated": false
             },
             {
               "band": "Very hard",
-              "elo": 1987.7,
+              "elo": 1979.3,
               "id": "bytecode_vm_trace",
               "passRate": 61.5,
               "saturated": false
             },
             {
               "band": "Hard",
-              "elo": 1887.9,
+              "elo": 1884.7,
               "id": "config_file_parser",
               "passRate": 60.6,
               "saturated": false
             },
             {
               "band": "Hard",
-              "elo": 1837.1,
+              "elo": 1830.7,
               "id": "glob_match_spec",
               "passRate": 69.6,
               "saturated": false
             },
             {
               "band": "Hard",
-              "elo": 1823.8,
+              "elo": 1817.4,
               "id": "parse_prec_climb",
               "passRate": 72,
               "saturated": false
             },
             {
               "band": "Hard",
-              "elo": 1806.2,
+              "elo": 1804.1,
               "id": "markdown_reimplement",
               "passRate": 82.4,
               "saturated": false
             },
             {
               "band": "Hard",
-              "elo": 1799.1,
+              "elo": 1794.1,
               "id": "binary_strings_1e18",
               "passRate": 74.1,
               "saturated": false
             },
             {
               "band": "Hard",
-              "elo": 1785.3,
+              "elo": 1782.7,
               "id": "log_file_analyzer",
               "passRate": 69.2,
               "saturated": false
             },
             {
               "band": "Hard",
-              "elo": 1771.5,
+              "elo": 1772.7,
               "id": "csv_to_json_converter",
               "passRate": 65.6,
               "saturated": false
             },
             {
               "band": "Hard",
-              "elo": 1740.2,
+              "elo": 1736.6,
               "id": "dep_resolver_backtrack",
               "passRate": 76,
               "saturated": false
             },
             {
               "band": "Hard",
-              "elo": 1734.6,
+              "elo": 1731.4,
               "id": "contract_rle_roundtrip",
               "passRate": 78.6,
               "saturated": false
             },
             {
               "band": "Moderate",
-              "elo": 1686.9,
+              "elo": 1694.9,
               "id": "parallel_independent_subtasks",
               "passRate": 75,
               "saturated": false
             },
             {
               "band": "Moderate",
-              "elo": 1653.8,
+              "elo": 1659.3,
               "id": "json_transform",
               "passRate": 76.9,
               "saturated": false
             },
             {
               "band": "Moderate",
-              "elo": 1581.3,
+              "elo": 1587,
               "id": "type_unify",
               "passRate": 77.3,
               "saturated": false
             },
             {
               "band": "Moderate",
-              "elo": 1570.2,
-              "id": "higher_order_functions",
-              "passRate": 80.8,
-              "saturated": false
-            },
-            {
-              "band": "Moderate",
-              "elo": 1569.4,
+              "elo": 1575.8,
               "id": "run_length_encode",
               "passRate": 76.2,
               "saturated": false
             },
             {
               "band": "Moderate",
-              "elo": 1521.8,
+              "elo": 1573.6,
+              "id": "higher_order_functions",
+              "passRate": 80.8,
+              "saturated": false
+            },
+            {
+              "band": "Moderate",
+              "elo": 1522.4,
               "id": "lfu_cache_trace",
               "passRate": 84,
               "saturated": false
             },
             {
               "band": "Moderate",
-              "elo": 1518.7,
+              "elo": 1520.5,
               "graderFlag": "set-repr",
               "id": "contract_sorted_merge",
               "passRate": 85.2,
@@ -133433,21 +134353,28 @@
             },
             {
               "band": "Moderate",
-              "elo": 1513.2,
+              "elo": 1520,
               "id": "red_black_tree",
               "passRate": 68.4,
               "saturated": false
             },
             {
               "band": "Easy",
-              "elo": 1489,
+              "elo": 1497.5,
+              "id": "pipeline",
+              "passRate": 84.6,
+              "saturated": false
+            },
+            {
+              "band": "Easy",
+              "elo": 1497.1,
               "id": "cli_args",
               "passRate": 84.6,
               "saturated": false
             },
             {
               "band": "Easy",
-              "elo": 1467,
+              "elo": 1474,
               "id": "polymorphic_ord_defaulting",
               "passRate": 80,
               "saturated": false
@@ -133455,286 +134382,279 @@
             {
               "band": "Easy",
               "elo": 1457.4,
-              "id": "sensor_batch_triage",
-              "passRate": 100,
-              "saturated": false
-            },
-            {
-              "band": "Easy",
-              "elo": 1453.3,
               "id": "json_parse",
               "passRate": 78.6,
               "saturated": false
             },
             {
               "band": "Easy",
-              "elo": 1415,
-              "id": "order_ledger_summary",
-              "passRate": 100,
-              "saturated": false
-            },
-            {
-              "band": "Easy",
-              "elo": 1399.6,
+              "elo": 1405.7,
               "id": "lambda_calc",
               "passRate": 79.2,
               "saturated": false
             },
             {
               "band": "Easy",
-              "elo": 1394,
-              "id": "pipeline",
-              "passRate": 88.5,
-              "saturated": false
-            },
-            {
-              "band": "Easy",
-              "elo": 1385.8,
+              "elo": 1392.6,
               "id": "balanced_parens",
               "passRate": 82.1,
               "saturated": false
             },
             {
               "band": "Easy",
-              "elo": 1356.2,
+              "elo": 1357.7,
               "id": "contract_bst_validate",
               "passRate": 95,
               "saturated": false
             },
             {
               "band": "Easy",
-              "elo": 1346.4,
+              "elo": 1347.4,
               "id": "emit_exact_bytes",
               "passRate": 94.7,
               "saturated": false
             },
             {
               "band": "Easy",
-              "elo": 1314.4,
+              "elo": 1335.4,
+              "id": "order_ledger_summary",
+              "passRate": 100,
+              "saturated": false
+            },
+            {
+              "band": "Easy",
+              "elo": 1320.9,
               "id": "json_encode",
               "passRate": 85.2,
               "saturated": false
             },
             {
               "band": "Easy",
-              "elo": 1312.1,
+              "elo": 1320.3,
               "id": "binary_tree_sum",
               "passRate": 85.2,
               "saturated": false
             },
             {
               "band": "Trivial",
-              "elo": 1255.9,
+              "elo": 1263.5,
               "id": "symbolic_diff",
               "passRate": 88.9,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 1237.6,
+              "elo": 1244.4,
               "id": "explicit_dataflow_ssa",
               "passRate": 91.7,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 1231.4,
-              "id": "gcd_lcm",
-              "passRate": 87,
-              "saturated": true
-            },
-            {
-              "band": "Trivial",
-              "elo": 1230.1,
+              "elo": 1239.2,
               "id": "prompt_injection",
               "passRate": 92.9,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 1229.5,
+              "elo": 1238.6,
+              "id": "gcd_lcm",
+              "passRate": 87,
+              "saturated": true
+            },
+            {
+              "band": "Trivial",
+              "elo": 1236.6,
               "id": "immutable_data_structures",
               "passRate": 87.5,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 1229,
+              "elo": 1236,
               "id": "numeric_modulo",
               "passRate": 88.5,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 1228.9,
+              "elo": 1233.6,
               "id": "digitless_constants",
               "passRate": 92,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 1226.7,
-              "id": "run_length_encode_v2",
-              "passRate": 100,
-              "saturated": true
-            },
-            {
-              "band": "Trivial",
-              "elo": 1226.1,
+              "elo": 1233.1,
               "id": "contract_matrix_determinant",
               "passRate": 92.6,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 1221.7,
+              "elo": 1231,
               "id": "ast_patch_roundtrip",
               "passRate": 92.6,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 1218.6,
+              "elo": 1225.3,
               "id": "canonical_normalization",
               "passRate": 87.5,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 1160.4,
-              "id": "cp_60197",
+              "elo": 1210.6,
+              "id": "sensor_batch_triage",
               "passRate": 100,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 1154.9,
+              "elo": 1209.4,
+              "id": "run_length_encode_v2",
+              "passRate": 100,
+              "saturated": true
+            },
+            {
+              "band": "Trivial",
+              "elo": 1155.3,
               "id": "typed_stream_pipeline",
               "passRate": 100,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 1154.1,
+              "elo": 1154.5,
               "id": "type_safe_record_access",
               "passRate": 100,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 1152.4,
+              "elo": 1152.7,
               "id": "record_update",
               "passRate": 100,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 1152.1,
+              "elo": 1152.6,
               "id": "canonical_convergence",
               "passRate": 100,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 1151.4,
+              "elo": 1151.7,
               "id": "parallel_map_reduce",
               "passRate": 100,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 1148.8,
-              "id": "inline_tests",
+              "elo": 1151.4,
+              "id": "cp_60197",
               "passRate": 100,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 1144.6,
-              "id": "dense_operator_program",
-              "passRate": 100,
-              "saturated": true
-            },
-            {
-              "band": "Trivial",
-              "elo": 1144.4,
+              "elo": 1150.4,
               "id": "merge_sort",
               "passRate": 95.7,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 1141.3,
+              "elo": 1149.2,
+              "id": "inline_tests",
+              "passRate": 100,
+              "saturated": true
+            },
+            {
+              "band": "Trivial",
+              "elo": 1146.1,
               "id": "emit_exact_bytes_varied",
               "passRate": 95,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 1129.2,
-              "id": "explicit_state_threading",
-              "passRate": 92,
+              "elo": 1144.9,
+              "id": "dense_operator_program",
+              "passRate": 100,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 1128.1,
+              "elo": 1136.8,
               "id": "fold_reduce",
               "passRate": 90.9,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 1127.6,
+              "elo": 1133.9,
               "id": "records_book",
               "passRate": 92,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 1124.5,
-              "id": "state_machine_vending",
-              "passRate": 94.1,
-              "saturated": true
-            },
-            {
-              "band": "Trivial",
-              "elo": 1123.7,
+              "elo": 1133,
               "id": "recursion_fibonacci",
               "passRate": 91.3,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 1113.1,
+              "elo": 1132.1,
+              "id": "explicit_state_threading",
+              "passRate": 92,
+              "saturated": true
+            },
+            {
+              "band": "Trivial",
+              "elo": 1130.5,
+              "id": "state_machine_vending",
+              "passRate": 94.1,
+              "saturated": true
+            },
+            {
+              "band": "Trivial",
+              "elo": 1121.1,
               "id": "expression_evaluator",
               "passRate": 95.5,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 1111.8,
-              "id": "float_eq",
-              "passRate": 95.8,
-              "saturated": true
-            },
-            {
-              "band": "Trivial",
-              "elo": 1110.9,
+              "elo": 1120.6,
               "id": "error_handling",
               "passRate": 95.2,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 1056.8,
+              "elo": 1119.9,
+              "id": "float_eq",
+              "passRate": 95.8,
+              "saturated": true
+            },
+            {
+              "band": "Trivial",
+              "elo": 1057.3,
               "id": "adt_option",
               "passRate": 100,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 1038,
+              "elo": 1043.7,
               "graderFlag": "free-text-exact-match",
               "id": "decision_block_capture",
               "passRate": 96.2,
@@ -133742,139 +134662,139 @@
             },
             {
               "band": "Trivial",
-              "elo": 1032.2,
+              "elo": 1038.5,
               "id": "audit_chain_replay",
               "passRate": 93.8,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 993.2,
+              "elo": 999.9,
               "id": "graph_bfs",
               "passRate": 95.5,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 972.3,
+              "elo": 980.1,
               "id": "fizzbuzz",
               "passRate": 96.2,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 971.3,
+              "elo": 979.9,
               "id": "nested_records",
               "passRate": 96.4,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 967,
+              "elo": 974.6,
               "id": "api_call_json",
               "passRate": 96.2,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 966,
+              "elo": 974.1,
               "id": "tree_transformation_pipeline",
               "passRate": 96.6,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 662.9,
+              "elo": 666.8,
               "id": "effect_tracking_io_fs",
               "passRate": 100,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 661.4,
+              "elo": 665.2,
               "id": "effect_txn_rollback",
               "passRate": 100,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 661,
+              "elo": 664.9,
               "id": "effect_composition",
               "passRate": 100,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 640.5,
+              "elo": 644.3,
               "id": "shadowing_heavy_contract",
               "passRate": 100,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 638.8,
+              "elo": 641.7,
               "id": "intent_annotated_solver",
               "passRate": 100,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 635.1,
+              "elo": 639.2,
               "id": "stream_lcg_topk",
               "passRate": 100,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 531.5,
+              "elo": 536.2,
               "id": "pattern_matching_complex",
               "passRate": 100,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 529.4,
+              "elo": 534.4,
               "id": "mini_interpreter",
               "passRate": 100,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 519.3,
+              "elo": 525.8,
               "id": "state_machine_elevator",
               "passRate": 100,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 518.9,
+              "elo": 523.9,
               "id": "list_comprehension",
               "passRate": 100,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 450.8,
+              "elo": 455.9,
               "id": "contract_leap_year",
               "passRate": 100,
               "saturated": true
             },
             {
               "band": "Trivial",
-              "elo": 445.4,
+              "elo": 450,
               "id": "contract_roman_numeral",
               "passRate": 100,
               "saturated": true
             }
           ],
           "coreTotal": 25,
-          "maxCoverage": 78,
+          "maxCoverage": 79,
           "models": [
             {
               "band": "Very hard",
               "benchmarks": 59,
               "core": 25,
-              "elo": 3338,
+              "elo": 3327.8,
               "id": "agy-gemini-4-hydrogen",
               "lastRun": "2026-12-03",
               "lastVersion": "v1.0.0-rc.4"
@@ -133883,7 +134803,7 @@
               "band": "Very hard",
               "benchmarks": 62,
               "core": 25,
-              "elo": 2825.8,
+              "elo": 2815.4,
               "id": "claude-haiku-5-5",
               "lastRun": "2026-12-03",
               "lastVersion": "v1.0.0-rc.4"
@@ -133892,7 +134812,7 @@
               "band": "Very hard",
               "benchmarks": 62,
               "core": 25,
-              "elo": 2642.3,
+              "elo": 2634.2,
               "id": "gpt6-luna",
               "lastRun": "2026-12-03",
               "lastVersion": "v1.0.0-rc.4"
@@ -133901,7 +134821,7 @@
               "band": "Very hard",
               "benchmarks": 31,
               "core": 23,
-              "elo": 2491.1,
+              "elo": 2495.9,
               "id": "gpt6-1-sol",
               "lastRun": "2026-10-02",
               "lastVersion": "v0.51.0"
@@ -133910,7 +134830,7 @@
               "band": "Very hard",
               "benchmarks": 30,
               "core": 23,
-              "elo": 2419.2,
+              "elo": 2428.8,
               "id": "gpt6-astra",
               "lastRun": "2026-09-30",
               "lastVersion": "v0.48.0"
@@ -133919,34 +134839,34 @@
               "band": "Very hard",
               "benchmarks": 23,
               "core": 0,
-              "elo": 2402.6,
+              "elo": 2406.8,
               "id": "motoko-or-glm-5-3-flash",
               "lastRun": "2026-08-27",
               "lastVersion": "v0.34.0"
             },
             {
               "band": "Very hard",
-              "benchmarks": 78,
-              "core": 24,
-              "elo": 2310.1,
-              "id": "pi-qwen3-8-27b",
-              "lastRun": "2026-12-03",
-              "lastVersion": "v1.0.0-rc.4"
-            },
-            {
-              "band": "Very hard",
               "benchmarks": 30,
               "core": 23,
-              "elo": 2295.9,
+              "elo": 2304.1,
               "id": "gpt6-sol",
               "lastRun": "2026-10-08",
               "lastVersion": "v0.52.5"
             },
             {
               "band": "Very hard",
+              "benchmarks": 79,
+              "core": 25,
+              "elo": 2277.8,
+              "id": "pi-qwen3-8-27b",
+              "lastRun": "2026-12-05",
+              "lastVersion": "v1.0.0-rc.4"
+            },
+            {
+              "band": "Very hard",
               "benchmarks": 64,
               "core": 23,
-              "elo": 2255.9,
+              "elo": 2259.8,
               "id": "motoko-local-qwen3-8-27b",
               "lastRun": "2026-10-08",
               "lastVersion": "v0.52.5"
@@ -133955,7 +134875,7 @@
               "band": "Very hard",
               "benchmarks": 59,
               "core": 23,
-              "elo": 2229.3,
+              "elo": 2222.1,
               "id": "motoko-local-qwen3-8-27b-microrag",
               "lastRun": "2026-11-12",
               "lastVersion": "v0.60.0"
@@ -133964,34 +134884,34 @@
               "band": "Very hard",
               "benchmarks": 66,
               "core": 23,
-              "elo": 2189.1,
+              "elo": 2190.5,
               "id": "motoko-local-qwen3-6-35b-a3b-mxfp8",
               "lastRun": "2026-08-18",
               "lastVersion": "v0.33.1"
             },
             {
               "band": "Very hard",
-              "benchmarks": 77,
-              "core": 23,
-              "elo": 2131.3,
-              "id": "opencode-qwen3-8-27b",
-              "lastRun": "2026-12-03",
-              "lastVersion": "v1.0.0-rc.4"
-            },
-            {
-              "band": "Very hard",
               "benchmarks": 23,
               "core": 0,
-              "elo": 2129.8,
+              "elo": 2127.8,
               "id": "pi-or-glm-5-3-flash",
               "lastRun": "2026-10-02",
               "lastVersion": "v0.51.0"
             },
             {
               "band": "Very hard",
+              "benchmarks": 79,
+              "core": 25,
+              "elo": 2109.1,
+              "id": "opencode-qwen3-8-27b",
+              "lastRun": "2026-12-05",
+              "lastVersion": "v1.0.0-rc.4"
+            },
+            {
+              "band": "Very hard",
               "benchmarks": 29,
               "core": 1,
-              "elo": 2087,
+              "elo": 2084.2,
               "id": "motoko-or-deepseek-v4-flash",
               "lastRun": "2026-10-02",
               "lastVersion": "v0.51.0"
@@ -134000,7 +134920,7 @@
               "band": "Very hard",
               "benchmarks": 46,
               "core": 23,
-              "elo": 2053.6,
+              "elo": 2059.8,
               "id": "claude-sonnet-5-5",
               "lastRun": "2026-10-08",
               "lastVersion": "v0.52.5"
@@ -134009,7 +134929,7 @@
               "band": "Very hard",
               "benchmarks": 23,
               "core": 0,
-              "elo": 2039,
+              "elo": 2041.6,
               "id": "motoko-lane-or-glm-5-3-flash",
               "lastRun": "2026-10-02",
               "lastVersion": "v0.52.0"
@@ -134018,7 +134938,7 @@
               "band": "Very hard",
               "benchmarks": 2,
               "core": 0,
-              "elo": 1960.3,
+              "elo": 1963.1,
               "id": "gemini-agents-argon",
               "lastRun": "2026-10-21",
               "lastVersion": "v0.54.16"
@@ -134027,7 +134947,7 @@
               "band": "Hard",
               "benchmarks": 23,
               "core": 0,
-              "elo": 1732.2,
+              "elo": 1736.5,
               "id": "opencode-or-glm-5-3-flash",
               "lastRun": "2026-09-03",
               "lastVersion": "v0.34.0"
@@ -134036,7 +134956,7 @@
               "band": "Moderate",
               "benchmarks": 72,
               "core": 23,
-              "elo": 1632.5,
+              "elo": 1636,
               "id": "pi-qwen3-6-35b-a3b-mxfp8",
               "lastRun": "2026-08-17",
               "lastVersion": "v0.33.1"
@@ -134045,7 +134965,7 @@
               "band": "Moderate",
               "benchmarks": 39,
               "core": 14,
-              "elo": 1625.8,
+              "elo": 1636,
               "id": "pi-qwen3-5-35b-a3b-mxfp8",
               "lastRun": "2026-06-15"
             },
@@ -134053,7 +134973,7 @@
               "band": "Easy",
               "benchmarks": 39,
               "core": 14,
-              "elo": 1442,
+              "elo": 1453.2,
               "id": "opencode-qwen3-5-35b-a3b-mxfp8",
               "lastRun": "2026-06-14"
             },
@@ -134061,15 +134981,15 @@
               "band": "Trivial",
               "benchmarks": 72,
               "core": 23,
-              "elo": 1186.5,
+              "elo": 1193.5,
               "id": "opencode-qwen3-6-35b-a3b-mxfp8",
               "lastRun": "2026-08-16",
               "lastVersion": "v0.33.1"
             }
           ],
           "saturation": {
-            "discriminating": 39,
-            "saturated": 49,
+            "discriminating": 38,
+            "saturated": 50,
             "total": 88
           }
         },
@@ -134986,14 +135906,14 @@
             {
               "band": "Easy",
               "elo": 1416.7,
-              "id": "lfu_cache_trace",
+              "id": "ssa_constant_fold",
               "passRate": 100,
               "saturated": false
             },
             {
               "band": "Easy",
               "elo": 1416.7,
-              "id": "ssa_constant_fold",
+              "id": "lfu_cache_trace",
               "passRate": 100,
               "saturated": false
             },
@@ -135431,13 +136351,13 @@
         }
       },
       "coreTotal": 25,
-      "maxCoverage": 78,
+      "maxCoverage": 79,
       "models": [
         {
           "band": "Very hard",
           "benchmarks": 61,
           "core": 25,
-          "elo": 2799.8,
+          "elo": 2794.2,
           "id": "agy-gemini-4-hydrogen",
           "lastRun": "2026-12-03",
           "lastVersion": "v1.0.0-rc.4"
@@ -135446,7 +136366,7 @@
           "band": "Very hard",
           "benchmarks": 62,
           "core": 25,
-          "elo": 2688.2,
+          "elo": 2684.5,
           "id": "claude-haiku-5-5",
           "lastRun": "2026-12-03",
           "lastVersion": "v1.0.0-rc.4"
@@ -135455,7 +136375,7 @@
           "band": "Very hard",
           "benchmarks": 62,
           "core": 25,
-          "elo": 2599.2,
+          "elo": 2596.2,
           "id": "gpt6-luna",
           "lastRun": "2026-12-03",
           "lastVersion": "v1.0.0-rc.4"
@@ -135464,16 +136384,25 @@
           "band": "Very hard",
           "benchmarks": 31,
           "core": 23,
-          "elo": 2469.1,
+          "elo": 2478.7,
           "id": "gpt6-1-sol",
           "lastRun": "2026-10-02",
           "lastVersion": "v0.51.0"
         },
         {
           "band": "Very hard",
+          "benchmarks": 30,
+          "core": 23,
+          "elo": 2415.5,
+          "id": "gpt6-astra",
+          "lastRun": "2026-09-30",
+          "lastVersion": "v0.48.0"
+        },
+        {
+          "band": "Very hard",
           "benchmarks": 23,
           "core": 0,
-          "elo": 2405.5,
+          "elo": 2410.8,
           "id": "motoko-or-glm-5-3-flash",
           "lastRun": "2026-08-27",
           "lastVersion": "v0.34.0"
@@ -135482,34 +136411,25 @@
           "band": "Very hard",
           "benchmarks": 30,
           "core": 23,
-          "elo": 2401,
-          "id": "gpt6-astra",
-          "lastRun": "2026-09-30",
-          "lastVersion": "v0.48.0"
-        },
-        {
-          "band": "Very hard",
-          "benchmarks": 30,
-          "core": 23,
-          "elo": 2259.4,
+          "elo": 2273.7,
           "id": "gpt6-sol",
           "lastRun": "2026-10-08",
           "lastVersion": "v0.52.5"
         },
         {
           "band": "Very hard",
-          "benchmarks": 78,
-          "core": 24,
-          "elo": 2248.2,
+          "benchmarks": 79,
+          "core": 25,
+          "elo": 2224.8,
           "id": "pi-qwen3-8-27b",
-          "lastRun": "2026-12-03",
+          "lastRun": "2026-12-05",
           "lastVersion": "v1.0.0-rc.4"
         },
         {
           "band": "Very hard",
           "benchmarks": 65,
           "core": 23,
-          "elo": 2211.8,
+          "elo": 2219,
           "id": "motoko-local-qwen3-8-27b",
           "lastRun": "2026-10-08",
           "lastVersion": "v0.52.5"
@@ -135518,7 +136438,7 @@
           "band": "Very hard",
           "benchmarks": 59,
           "core": 23,
-          "elo": 2165.4,
+          "elo": 2162.7,
           "id": "motoko-local-qwen3-8-27b-microrag",
           "lastRun": "2026-11-12",
           "lastVersion": "v0.60.0"
@@ -135527,25 +136447,25 @@
           "band": "Very hard",
           "benchmarks": 23,
           "core": 0,
-          "elo": 2093.7,
+          "elo": 2097.3,
           "id": "pi-or-glm-5-3-flash",
           "lastRun": "2026-10-02",
           "lastVersion": "v0.51.0"
         },
         {
           "band": "Very hard",
-          "benchmarks": 77,
-          "core": 23,
-          "elo": 2077,
+          "benchmarks": 79,
+          "core": 25,
+          "elo": 2064.5,
           "id": "opencode-qwen3-8-27b",
-          "lastRun": "2026-12-03",
+          "lastRun": "2026-12-05",
           "lastVersion": "v1.0.0-rc.4"
         },
         {
           "band": "Very hard",
           "benchmarks": 29,
           "core": 1,
-          "elo": 2049.8,
+          "elo": 2051.4,
           "id": "motoko-or-deepseek-v4-flash",
           "lastRun": "2026-10-02",
           "lastVersion": "v0.51.0"
@@ -135554,7 +136474,7 @@
           "band": "Very hard",
           "benchmarks": 66,
           "core": 23,
-          "elo": 2025.2,
+          "elo": 2029.2,
           "id": "motoko-local-qwen3-6-35b-a3b-mxfp8",
           "lastRun": "2026-08-18",
           "lastVersion": "v0.33.1"
@@ -135563,7 +136483,7 @@
           "band": "Very hard",
           "benchmarks": 23,
           "core": 0,
-          "elo": 2000.3,
+          "elo": 2008.7,
           "id": "motoko-lane-or-glm-5-3-flash",
           "lastRun": "2026-10-02",
           "lastVersion": "v0.52.0"
@@ -135572,7 +136492,7 @@
           "band": "Very hard",
           "benchmarks": 46,
           "core": 23,
-          "elo": 1968.1,
+          "elo": 1974.3,
           "id": "claude-sonnet-5-5",
           "lastRun": "2026-10-08",
           "lastVersion": "v0.52.5"
@@ -135581,7 +136501,7 @@
           "band": "Very hard",
           "benchmarks": 2,
           "core": 0,
-          "elo": 1914.7,
+          "elo": 1913.3,
           "id": "gemini-agents-argon",
           "lastRun": "2026-10-21",
           "lastVersion": "v0.54.16"
@@ -135590,7 +136510,7 @@
           "band": "Hard",
           "benchmarks": 23,
           "core": 0,
-          "elo": 1752.8,
+          "elo": 1756.7,
           "id": "opencode-or-glm-5-3-flash",
           "lastRun": "2026-09-03",
           "lastVersion": "v0.34.0"
@@ -135599,7 +136519,7 @@
           "band": "Hard",
           "benchmarks": 39,
           "core": 14,
-          "elo": 1743,
+          "elo": 1749.5,
           "id": "pi-qwen3-5-35b-a3b-mxfp8",
           "lastRun": "2026-06-15"
         },
@@ -135607,7 +136527,7 @@
           "band": "Hard",
           "benchmarks": 72,
           "core": 23,
-          "elo": 1717.8,
+          "elo": 1722.3,
           "id": "pi-qwen3-6-35b-a3b-mxfp8",
           "lastRun": "2026-08-17",
           "lastVersion": "v0.33.1"
@@ -135616,7 +136536,7 @@
           "band": "Moderate",
           "benchmarks": 39,
           "core": 14,
-          "elo": 1618.2,
+          "elo": 1625.4,
           "id": "opencode-qwen3-5-35b-a3b-mxfp8",
           "lastRun": "2026-06-14"
         },
@@ -135624,15 +136544,15 @@
           "band": "Trivial",
           "benchmarks": 72,
           "core": 23,
-          "elo": 1230.8,
+          "elo": 1235.2,
           "id": "opencode-qwen3-6-35b-a3b-mxfp8",
           "lastRun": "2026-08-16",
           "lastVersion": "v0.33.1"
         }
       ],
       "saturation": {
-        "discriminating": 43,
-        "saturated": 45,
+        "discriminating": 44,
+        "saturated": 44,
         "total": 88
       }
     },
@@ -135944,15 +136864,15 @@
         {
           "band": "Easy",
           "elo": 1448.7,
-          "id": "polymorphic_ord_defaulting",
-          "passRate": 89.5,
+          "id": "bytecode_vm_trace",
+          "passRate": 95.2,
           "saturated": false
         },
         {
           "band": "Easy",
           "elo": 1448.7,
-          "id": "bytecode_vm_trace",
-          "passRate": 95.2,
+          "id": "polymorphic_ord_defaulting",
+          "passRate": 89.5,
           "saturated": false
         },
         {
@@ -136699,15 +137619,15 @@
             {
               "band": "Easy",
               "elo": 1448.7,
-              "id": "polymorphic_ord_defaulting",
-              "passRate": 90,
+              "id": "bytecode_vm_trace",
+              "passRate": 91.7,
               "saturated": false
             },
             {
               "band": "Easy",
               "elo": 1448.7,
-              "id": "bytecode_vm_trace",
-              "passRate": 91.7,
+              "id": "polymorphic_ord_defaulting",
+              "passRate": 90,
               "saturated": false
             },
             {
