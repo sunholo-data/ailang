@@ -1,0 +1,321 @@
+# M-PLE-AGENT-ADVANTAGE: an agent that wins on the hard gate, not on model strength
+
+**Status**: Planned (attended, 2026-12-06). **Quorum: blocked twice; all four objections accepted and addressed; guardrail exhausted, so handed to Mark** (see Quorum record). Quorum triggers fired: #1 (design-freeze items) and #4 (premises about PLE's competition kit, which we do not control).
+**Target**: v1.1.0 programme (harness repo `sunholo-data/ple-harness`, not the ailang binary)
+**Priority**: P1
+**Estimated**: 6–8 days, in four rungs, each measured before the next
+**Dependencies**: [m-eval-long-horizon-ple](m-eval-long-horizon-ple.md) Phases 0–2 (grader proven; harness runs end to end on a stub, ple-harness `415eec2`)
+
+## Axiom Compliance
+
+| Axiom | Score | Justification |
+|-------|-------|---------------|
+| A1: Determinism | +1 | Every gate the agent must pass (citation check, document status, schema, promotion) is a pure, deterministic AILANG function over files; only the model is nondeterministic |
+| A2: Replayability | +1 | The ledger, design model and self-check report are files; the agent's state can be rebuilt from them, not from a chat |
+| A3: Effect Legibility | 0 | No new effect kinds: the harness already declares `{IO, FS, Env, AI, Net, Process, Clock}` (ple-harness `main.ail:90`); harness-side `ailang verify` is a `Process` call under that row (V13). Whether the Track B kit lets the harness spawn local processes is PENDING (V9) |
+| A4: Explicit Authority | 0 | No new authority: container writes still go only through World (Track A) or taskbridge (Track B); the harness narrows the model's authority (it may no longer write `output/submission.zip` or `.harness/`) |
+| A5: Bounded Verification | +1 | The AILANG arm's derivation invariants are proved by Z3 per function, bounded by `--timeout` |
+| A6: Safe Concurrency | 0 | One agent loop; the long-exec lane runs one command at a time |
+| A7: Machines First | +1 | The agent works through typed, validated tools instead of free text; refusals carry the exact reason |
+| A8: Minimal Syntax | 0 | No language change |
+| A9: Cost Visibility | +1 | Fewer, higher-level tools cut steps; every step's cost is already logged |
+| A10: Composability | +1 | Harness-side tools are the same in both tracks; only the container backend swaps |
+| A11: Structured Failure | +1 | Every refusal (bad citation, superseded document, schema miss, score regression) is a typed reason returned to the model |
+| A12: System Boundary | 0 | Unchanged |
+
+**Net +8 → proceed.** (A3/A4 rescored with evidence after quorum round 1.) No −1 on A1/A3/A4/A7.
+
+## Problem Statement
+
+The harness in ple-harness `415eec2` is a generic tool-calling loop with stage gates. A competitor with
+the same model and the same loop gets the same score, so the loop is not an advantage. The model is not
+our lever either: in the competition (Track B) the models are Google's `google-cloud/<id>` list for
+everyone (parent doc, Track table). **The harness is the only thing we control that others do not, so
+the harness has to be where we win.**
+
+What the tasks reward, read from the three briefs (task inputs, not graders):
+
+1. **A hard gate worth 60 %.** frame-extension scores each held-out zone-lift `0.4·p + 0.6·[h=1]·O`:
+   one failed hard family out of fifteen removes the whole 0.6 term. heat-rejection likewise makes a
+   missing hard requirement count "as not passed, on every plant".
+2. **Internal consistency, recomputed.** "A programme whose occupancy report or whose declared loads do
+   not agree with the programme it declares is [wrong]"; the governing-constraint margin "is accepted when
+   it is consistent, within 0.004, with the margin computed from the quantities your own workbook reports".
+   Graders replay the agent's own numbers against each other.
+3. **A constraint register with traceable citations.** Recall floors (0.55 / 0.70 of hard requirements),
+   and **"a single such row fails the register family"** where a row cites a superseded or cancelled
+   document. In heat-rejection the cancelled document's watermark "does not survive text extraction"
+   (DC-02 §status table), so a model reading PDFs cannot see it; only the governing memo says so.
+4. **Optimisation only after feasibility.** `O` (certified bound ÷ price) and life-cycle net savings
+   matter only once every hard family passes.
+5. **The last file on disk is graded.** A late regression overwrites a good submission.
+
+Generic agents lose points on exactly these: they forget requirements across hundreds of steps, write
+deliverables that disagree with each other, cite the wrong edition, and overwrite a good zip with a worse
+one. None of these is a modelling weakness; all are bookkeeping, which a harness can enforce.
+
+## Goals
+
+**Primary goal:** turn the five scoring properties into harness-enforced invariants, so the model spends
+its steps on engineering and the harness makes bookkeeping errors impossible or loud.
+
+**Success metrics:**
+- Zero register rows citing a superseded/cancelled document in any graded submission (harness refuses them).
+- Zero citations whose clause string is absent from the cited document's converted text.
+- Promotion never lowers the promoted candidate's (hard families passed, estimate) pair, as the self-check measures it. This bounds the *estimate*, not the graded reward: the self-check can miss a family. So in Track A every promoted zip is also graded after the run, and the estimate-vs-reward table is reported as the self-check's calibration (its blind spots are a finding, not a failure).
+- On the same task, model and budget, each rung's graded reward ≥ the previous rung's (directional, small N; see Testing).
+- Every AILANG gap the work hits is filed (the programme's point, Mark 2026-12-06).
+
+## High-Impact Decisions
+
+| Decision | Options | Recommendation | Who | Change cost |
+|---|---|---|---|---|
+| D-ADV-1 Where corpus conversion runs | (a) driver pre-converts with `docparse` before the run; (b) agent converts on demand in the container | (a) in Track A; Track B depends on V8 | human | low |
+| D-ADV-2 Who owns `output/submission.zip` | (a) the model writes it; (b) the harness promotes candidates only on non-regression | (b) | human | low |
+| D-ADV-3 Self-check authorship | (a) same context as the design work; (b) a separate sub-loop given only the brief and the deliverable schema | (b) | human | med |
+| D-ADV-4 Where AILANG check/verify runs | (a) in the container; (b) harness-side, on files the harness holds | (b): it works in both tracks (V9) | agent | low |
+| D-ADV-5 Context policy | (a) head+tail window (today); (b) head + harness-built state digest + tail | (b) | agent | low |
+
+### Design Freeze
+- [ ] D-ADV-1 (Mark)
+- [ ] D-ADV-2 (Mark)
+- [ ] D-ADV-3 (Mark)
+
+## Solution Design
+
+### Overview
+
+Two kinds of tools. **Container tools** touch the task's files and Python (World in Track A, taskbridge in
+Track B). **Harness tools** run inside our AILANG harness process, on files the harness holds, and are
+identical in both tracks. The advantage lives in the harness tools; they are what a competitor's loop does
+not have.
+
+### The six mechanisms
+
+Each names its lever, whether it survives into the competition, and how it is tested without spend.
+
+**M1. A clean, cited corpus.** The driver converts PDF/DOCX/XLSX with `docparse` into `corpus/<path>.md`
+(tables kept as Markdown tables; V2) and builds `corpus/index.json` (path, title, size). CSV and DXF stay
+raw for Python (docparse turns a 2 MB climate CSV into 8 MB of Markdown; V2). The model reads clean text
+with `search_corpus` / `read_corpus` instead of spending steps on `pdfplumber` scripts.
+*Track B:* depends on V8 (can the harness obtain the corpus files?). *Test:* index and conversion of the three fetched tasks.
+
+**M2. A typed requirement ledger, with deterministic citation gates.** The ledger is the agent's memory
+of what it must satisfy, held by the harness as typed records:
+`Requirement { id, document, clause, value, unit, binds, hard: bool, checkId: Option[string] }` and
+`DocStatus = Adopted | ReferenceOnly | Superseded(by) | Cancelled`.
+The model fills the document-status table first (from the governing memo, e.g. DC-02's "Status on this
+project"), then adds requirements with `ledger_add`. Pure AILANG functions refuse, with a reason:
+- a document not in `corpus/index.json`;
+- a document whose status is `Superseded` or `Cancelled` (the row that "fails the register family");
+- a clause label that does not occur in that document's converted text ("a clause that does not exist").
+`constraint_register.csv` is **emitted by the harness from the ledger**, never written by the model.
+*Track B:* yes: pure AILANG inside the harness, no process or container call; needs converted text from M1 or its fallback. *Test:* pure-function tests with superseded, cancelled, missing-clause and good rows.
+
+**M3. One design model; every deliverable derived from it.** Already the arm contract (`ARM_*.md`);
+this makes it checkable. Each hard ledger row must name a `checkId` that exists in the design model's
+check report. In the **AILANG arm** the model is pure AILANG and derivation invariants are contracts
+proved by Z3 for all inputs, not one instance (V1: a float shore-load bound verified, a false one refuted
+with a counterexample; `ailang verify --json` gives per-function evidence, V7). Examples the briefs make
+load-bearing: `finish == start + duration`; occupancy days are functions of the programme;
+the governing-constraint margin is computed from the same values the workbook reports.
+*Track B:* **conditional on V9** (the kit letting the harness spawn `ailang`). If V9 fails, the check
+linkage still works and the AILANG arm loses only its Z3 gate in the competition. *Test:* a fixture design whose
+contract is broken must be refused at the verify gate.
+
+**M4. An independent self-check from the published rules.** The briefs publish their schemas, tolerance
+tables and score formula ("a threshold you cannot see is one you cannot aim at"). A **separate sub-loop**,
+seeded only with the brief and the deliverable schema, never the design conversation, writes
+`selfcheck/` which reads the **emitted files** (not the design model) and reports per-family pass/fail
+and an estimated score. Because it reads the artefacts from outside, it catches emission bugs the design
+model cannot see. Fair play: it is built from `instruction.md` and the corpus only, never from `tests/` or
+`solution/`, which the harness cannot reach (fetch.sh never downloads them).
+*Track B:* yes, as Python run through `exec`, within V10's limits. *Test:* the stub-model loop with a seeded inconsistency
+(occupancy disagreeing with the programme) must report that family failing.
+
+**M5. Monotone promotion.** The model writes `work/candidate.zip` and calls `promote`. The harness
+runs the schema check and the self-check on the candidate and compares the pair
+(hard families passed, estimate) lexicographically with the best promoted so far. It promotes only on a
+**strict** improvement: more hard families passing, or as many with a higher estimate. Ties do not
+promote, so an equal-looking candidate cannot replace one the checker scored the same (the case where a
+missed hard family would slip through). The first schema-valid candidate always promotes.
+- *Mechanics:* the decision is a pure AILANG function on the harness side. A fixed, harness-owned script
+  (`.harness/promote.py <candidate>`) run through the container's exec tool copies the candidate to
+  `output/submission.zip` and writes its base64 text and sha256 to `.harness/xfer/`.
+- *The archive lives on the harness side, not in the container.* The harness reads the base64 text back
+  through the text read tool (World `ailang-read`, up to 200,000 characters per call, so a multi-MB zip
+  takes several calls; taskbridge `read_file` in Track B) and keeps every promoted zip in the run
+  directory on the host, checked against the sha256. Restoring writes the base64 text back with the text
+  write tool and decodes it with a fixed command. Only text crosses the boundary, so World's text-only
+  `ailang-write` (`backend.ail:148`) is enough, and nothing in the container can damage the archive.
+- *Integrity:* the model's file tools refuse `output/submission.zip` and `.harness/` (a convenience, not a
+  guarantee: its Python can still write anywhere). The guarantee is detection plus host-side recovery:
+  after every `run_python` the harness reads the zip's sha256 with a fixed command and, if it differs from
+  the last promoted hash (changed or deleted), restores it from the host archive and tells the model.
+- The forced-package rule now targets promotion (see Conflict Surface).
+*Track B:* yes, if taskbridge's text read/write and exec behave as the parent doc records (V10 covers
+their limits). *Test:* a worse or equal candidate is refused and the zip is byte-unchanged; a script that
+overwrites the zip **and** deletes `.harness/` is detected and the zip restored from the host archive.
+
+**M6. State digest instead of a lossy window.** Today `window(head, tail)` silently drops the middle of a
+long run. Instead the harness rebuilds a digest each turn from files: stage, ledger counts (hard rows
+without a check), failing self-check families, best promoted estimate, budgets left. Long-running memory
+lives in files the harness can read, not in a summary a model wrote.
+*Track B:* yes. *Test:* a 300-step stub run keeps the digest under its size bound and the facts exact.
+
+**Track A only: World.** Long commands through `workspace-exec-start`/`collect` (up to 30 min on a
+snapshot, one per episode; V3) for life-cycle simulations over 8,760 hours; per-call provenance to
+classify every loss; the sandbox that lets cheap models run unattended. These make Track A the better lab;
+they are not the competition advantage, and the doc does not count them as one.
+
+### Track B portability, by premise
+
+The competition claims rest on three external premises we have not read yet (V8–V10). Until a short
+discovery spike reads Google's kit, the doc claims **Track A results only**. What each mechanism needs:
+
+| Mechanism | Needs in Track B | Without it |
+|---|---|---|
+| M1 corpus | V8 (binary access) or the in-container `pdftotext` fallback (V11) | fallback text, no tables |
+| M2 ledger | nothing beyond M1's text | — |
+| M3 AILANG verify gate | V9 (harness may spawn processes) | AILANG arm loses its Z3 gate; linkage stays |
+| M4 self-check | V10 (exec time limit) | smaller checks per call |
+| M5 promotion | text read/write + exec (parent doc), V10 | — |
+| M6 digest | nothing (harness-only) | — |
+
+Discovery spike (Mark or an attended session, before any Track B work): read the kit's taskbridge
+contract and settle V8–V10.
+
+### Implementation Plan (rungs; measure each before the next)
+
+| Rung | Adds | Pure-test gate | Real-run gate |
+|---|---|---|---|
+| R1 | M1 + M2 + harness-emitted register | TST-PLEADV-01..05 | one task, graded |
+| R2 | M5 + M4 | TST-PLEADV-06..08, 12 | same task, same model, same budget |
+| R3 | M3 check linkage + AILANG-arm verify gate | TST-PLEADV-09..10 | both arms on that task |
+| R4 | M6 | TST-PLEADV-11 | a full-length run |
+
+### Files to Modify/Create (ple-harness)
+- `ple_harness/ledger.ail` — Requirement/DocStatus types, citation gates, register emission (~250 LOC)
+- `ple_harness/corpus.ail` — index and clause search over converted text (~120 LOC)
+- `ple_harness/promote.ail` — promotion rule with contract `promoted ⇒ estimate ≥ best` (~80 LOC)
+- `ple_harness/digest.ail` — state digest (~100 LOC)
+- `ple_harness/tools.ail` — new tool schemas (~+120 LOC)
+- `ple_harness/loop.ail` — sub-loop for the self-check, harness-tool dispatch (~+150 LOC)
+- `driver/run.py` — docparse pre-conversion (~+60 LOC)
+- `prompts/` — stage briefs rewritten around the ledger, self-check and promotion
+
+## Conflict Surface (against ple-harness `415eec2`)
+
+No language, parser or type-checker change. The surface is the harness's own code, which no other lane reads.
+
+| Existing behaviour (V12) | Change | Decision | What must still hold |
+|---|---|---|---|
+| `window(head, tail)` (`tools.ail:88`) | head + digest + tail | override | `window`'s rule of never starting the tail on a tool message stays |
+| `canLeave(Package) = f.zipped` (`policy.ail:54`) | `f.promoted`: a promoted zip exists | override | Facts still come from the worktree, never the model's word |
+| `mustPackageNow` + note (`policy.ail:67`, `loop.ail:53`) | the condition becomes "nothing promoted"; the note asks for a candidate and `promote`; if the reserve runs out with an unpromoted schema-valid candidate, the harness promotes it itself | override | a zip exists before the deadline whenever any candidate exists (existing test `test_metered_run_stops_before_the_cap_and_keeps_the_zip` unchanged) |
+| `safeRelPath` the only write guard (`tools.ail:31`) | also refuse `output/submission.zip` and `.harness/` | extend | all 20 existing tests pass after the change |
+| `FinishStage` in Verify runs the arm's verifier | also requires every hard ledger row's `checkId` in the check report | extend | the failing-verifier test still keeps the run in Verify |
+
+## Verification Log
+
+| # | Claim | Evidence | Status |
+|---|---|---|---|
+| V1 | `ailang verify` proves float contracts and refutes false ones | scratch `claims/claim.ail`: `postLoad` (psf·grid², bounded) VERIFIED; `bad` (x² ≤ 50 on [0,10]) VIOLATION, counterexample x=8.0. Floats are modelled as Reals (`float_sort: Real`, `runtime_equivalence: not_established`), so proofs ignore rounding; the briefs' tolerances (≥ 0.02 h, 2 %) dwarf it | Confirmed, with caveat |
+| V2 | docparse converts the corpus offline with tables | heat-rejection: 36 files in 283 s, rc 0; DC-02's status table comes out as Markdown rows (Adopted / SUPERSEDED / CANCELLED). CSVs balloon (2 MB → 8 MB) so stay raw | Confirmed |
+| V3 | World long exec: up to 30 min, snapshot, one per episode | ailang-world `docs/QUICKSTART.md` §"Long workspace commands" (`--exec-long-max-ms 1800000`, "An episode can run one long command at a time") | Confirmed (docs; not yet run by us) |
+| V4 | AILANG stdlib exposes no constraint solver to programs | `grep -nwiE 'z3\|smt\|solver' std/*.ail` → only two comments in `std/list.ail` about SMT encoding of contracts | Confirmed → filed as a gap candidate (Future Work) |
+| V5 | The hard gate is 60 % per zone-lift | frame-extension `instruction.md`, "What is scored" | Confirmed |
+| V6 | One superseded/cancelled citation fails the register family | heat-rejection `instruction.md`, deliverable 3 | Confirmed |
+| V7 | `ailang verify --json` returns structured per-function evidence | `evidence_schema: ailang.verification-evidence/v1`, `verified`/`counterexample` counts, per-result counterexamples | Confirmed |
+| V8 | In Track B the harness can obtain corpus files (binary PDFs) to convert them | taskbridge offers `exec`/`read_file`/`write_file` (parent doc); whether `read_file` returns binary, and whether `docparse`/`pdftotext` can run in the task container (images do install `poppler-utils`) | **PENDING** (external kit) |
+| V9 | AILANG check/verify can run harness-side in Track B | The harness host runs the `ailang` binary; `design.ail` is pure and needs no container files once values are written into it | Confirmed for Track A; **PENDING** that the kit lets the harness run local processes |
+| V10 | Track B exec timeout and step limits | not yet read from the kit | **PENDING** |
+| V11 | `pdftotext` is available in the task containers | all three fetched `environment/Dockerfile`s install `poppler-utils` | Confirmed |
+| V12 | Existing harness behaviour this design changes | ple-harness `415eec2`: `window(head, tail)` at `tools.ail:88` drops the middle of the history; `canLeave(Package) = f.zipped` at `policy.ail:54`; `mustPackageNow` at `policy.ail:67` jumps to Package when no zip exists near the deadline, and the note at `loop.ail:53` tells the model to write `output/submission.zip`; `safeRelPath` at `tools.ail:31` is the only write guard | Confirmed (read) |
+| V13 | The harness already holds `Process` | `main.ail:90` `! {IO, FS, Env, AI, Net, Process, Clock}`; the Local backend already runs `ailang check` through `std/process` (`backend.ail:70`) | Confirmed |
+
+## Examples
+
+**A refused citation (M2).** The model calls
+`ledger_add {document: "UFC 3-230-13", clause: "Table 4-1", …}`. The harness answers:
+`refused: UFC 3-230-13 is Superseded(by UFM 3-230-13) in your document-status table; cite the governing document`.
+No such row can reach `constraint_register.csv`.
+
+**A refused regression (M5).** At step 640 the model promotes a zip whose self-check estimate is 0.41
+against a best of 0.58. The harness answers
+`not promoted: estimate 0.41 < best 0.58; failing families: occupancy_days(ZL-07), tie_levels(ZL-03)`,
+and `output/submission.zip` is unchanged.
+
+## Success Criteria
+
+- [ ] Ledger gates refuse superseded, cancelled, unknown-document and missing-clause citations (TST-PLEADV-01..04)
+- [ ] The register CSV is emitted from the ledger only and matches the brief's columns (TST-PLEADV-05)
+- [ ] Promotion requires a strict lexicographic gain in (hard families passed, estimate); on refusal the file is byte-unchanged; an out-of-band overwrite is reverted (TST-PLEADV-06, 07, 12)
+- [ ] Track A: every promoted zip graded after the run; the estimate-vs-reward table is reported
+- [ ] The self-check sub-loop starts with only the brief and the schema in context (TST-PLEADV-08)
+- [ ] A hard ledger row with no matching check blocks the verify stage; a broken AILANG contract blocks it (TST-PLEADV-09, 10)
+- [ ] The digest stays bounded and exact over a 300-step stub run (TST-PLEADV-11)
+- [ ] R1–R4 real runs graded and banked; each rung's result recorded honestly, including no gain
+
+## Testing Strategy
+
+| ID | Level | Given | When | Then |
+|---|---|---|---|---|
+| TST-PLEADV-01 | unit | status table marks D Superseded | `ledger_add` cites D | refused, reason names the successor |
+| TST-PLEADV-02 | unit | status table marks D Cancelled | `ledger_add` cites D | refused |
+| TST-PLEADV-03 | unit | D not in corpus index | `ledger_add` cites D | refused |
+| TST-PLEADV-04 | unit | D's text lacks "5.3.9" | `ledger_add` cites D 5.3.9 | refused; with "5.3.5.3" present, accepted |
+| TST-PLEADV-05 | unit | 3 ledger rows | register emitted | CSV columns equal the brief's, 3 rows |
+| TST-PLEADV-06 | e2e stub | best (14 hard, 0.58) | candidates (14, 0.41) and (14, 0.58) promoted | both refused; zip bytes unchanged |
+| TST-PLEADV-07 | unit (Z3) | `promote` contract | `ailang verify` | VERIFIED: promoted ⇒ (hard', est') >lex (hard, est) |
+| TST-PLEADV-12 | e2e stub | a promoted zip | the model's script overwrites `output/submission.zip` and deletes `.harness/` | harness detects the hash change, restores the zip from the host archive (byte-equal), reports it |
+| TST-PLEADV-08 | e2e stub | self-check sub-loop | first request logged by the stub | messages contain brief + schema only |
+| TST-PLEADV-09 | e2e stub | hard row with no check | finish verify stage | refused, naming the row |
+| TST-PLEADV-10 | e2e stub | AILANG arm, contract broken | finish verify stage | refused with the counterexample |
+| TST-PLEADV-11 | e2e stub | 300 scripted steps | each request logged | digest ≤ bound; ledger counts exact |
+
+Real runs are N = 1 per rung per task: directional only. They are reported as such, never as significance.
+
+## Deferred Decisions
+- Model routing across stages (strong model for survey/plan, cheap for emission): decide after R2 data.
+- Search for optimisation (`O`, net savings): brute-force sweeps through long exec in Track A; revisit if a solver API lands in AILANG.
+
+## Non-Goals
+- Reading or reconstructing graders or reference solutions.
+- Track B compliance work (separate, after Track A is promising).
+- Changing the AILANG language for this programme.
+
+## Risks & Mitigations
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| Self-check shares the model's misreading of the brief | False confidence; promotion of a wrong design | Independent sub-loop (D-ADV-3); real grader every rung measures the gap |
+| Clause matching too strict (formatting differences) | Good citations refused | Normalise whitespace, dashes and case; refusal shows the closest match |
+| Document-status table filled wrongly by the model | Gate enforces a wrong status | Table must cite the governing memo's own rows; checked against converted text like any citation |
+| M1 not portable to Track B (V8) | M2's citation gate needs converted text | M1 has two implementations: `docparse` in the driver (Track A) and `pdftotext`/Python in the container (Track B fallback; all three task images install `poppler-utils`, V11). M2 depends on whichever ran; tables degrade to plain text in the fallback, clause matching does not |
+| Ollama Cloud weekly limit | Too few real runs per rung | Stub tests gate every rung; real runs prioritised R1 → R2 |
+
+## Quorum record
+
+| Round | Reviewer | Objection | Resolution |
+|---|---|---|---|
+| 1 | codex:gpt-6.2-astra | promotion compares estimates only, and the tie rule could promote a candidate failing a missed hard family | strict lexicographic gain on (hard families, estimate); the metric now bounds the estimate only; promoted zips graded post hoc for calibration |
+| 1 | gemini-4-carbon | no Conflict Surface against the harness; A3/A4 unsupported; binary copy across the boundary; M2 depends on M1 | Conflict Surface + V12/V13 with line citations; copies run in-container; M1 fallback (V11) |
+| 2 | codex:gpt-6.2-astra | the in-container archive is writable by the model, so a restore can fail | archive moved to the host as base64 text via the text tools; test now deletes `.harness/` too |
+| 2 | gemini-4-carbon | Track B "yes" claims contradict PENDING V8–V10 | Track B claims made conditional per premise; doc claims Track A only until the discovery spike |
+
+`oc-glm-5-3` and `oc-kimi-k3` were unreachable in both rounds (Ollama Cloud weekly limit exhausted), so the quorum ran at N−2. Artifacts in `.ailang/state/mission-quorum/m-ple-agent-advantage-*`.
+
+## Related Documents
+- [m-eval-long-horizon-ple](m-eval-long-horizon-ple.md) — the programme, tracks, grader and arms
+- ailang-world `design_docs/planned/w-external-harness-long-horizon.md` — World as substrate (D-WORLD-144)
+
+## Future Work
+- **AILANG gap candidate:** a solver API for programs (V4). Z3 sits behind `ailang verify` only; scheduling
+  with crane-hour and gang limits, and cell-count/COC selection, are constraint problems the harness could
+  hand to it. File to the ailang-core inbox after R3 shows whether search is the bottleneck.
+- **World apps with checks** as the per-task packaging (manifest with grants, exec profile and checks).
+
+---
+
+**Document created**: 2026-12-06
