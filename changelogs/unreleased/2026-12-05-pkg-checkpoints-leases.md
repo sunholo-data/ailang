@@ -9,7 +9,7 @@
   existing locks are byte-identical. Binaries older than this refuse a v2 lock rather than build a
   checkpointed dependency from live source.
 - The checkpoint store (`internal/pkg/checkpoint_store.go`, `checkpoint_head.go`): one immutable,
-  content-addressed directory per checkpoint under `~/.ailang/checkpoints/<checkout-id>/<vendor>/<name>/`
+  content-addressed directory per checkpoint under `~/.ailang/state/checkpoints/<checkout-id>/<vendor>/<name>/`
   (override: `AILANG_CHECKPOINT_ROOT`), keyed by a digest over the package's files and its pinned
   dependency closure. A checkpoint is published by staging + directory rename, so a reader never
   sees half of one. `HEAD` advances under an exclusive `HEAD.lock`, so overlapping checkpoints of

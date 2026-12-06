@@ -293,7 +293,7 @@ Error MOD018 at app.ail:3:1: import lib/scr2: lib/scr2.ail is a script, not a mo
   Fix: in lib/scr2.ail, move the expression into a func (or delete it), so that its top level only declares (`let x = …`, `func`, `type`)
 ```
 
-**`MOD019` — package checkpoint missing (error; listed in `error_codes.json`).** A dependency declared with `resolve = "checkpoint"` is locked to a checkpoint whose store directory (under `~/.ailang/checkpoints/`, or `AILANG_CHECKPOINT_ROOT`) does not exist. Nothing is built from the dependency's live source instead. Fix: run `ailang pkg checkpoint` in the dependency, then `ailang lock --refresh-checkpoints` in the dependent.
+**`MOD019` — package checkpoint missing (error; listed in `error_codes.json`).** A dependency declared with `resolve = "checkpoint"` is locked to a checkpoint whose store directory (under `~/.ailang/state/checkpoints/`, or `AILANG_CHECKPOINT_ROOT`) does not exist. Nothing is built from the dependency's live source instead. Fix: run `ailang pkg checkpoint` in the dependency, then `ailang lock --refresh-checkpoints` in the dependent.
 
 **`MOD020` — package checkpoint corrupt (error; listed in `error_codes.json`).** The stored checkpoint no longer hashes to the digest in your lock, has no `CHECKPOINT.json`, or pins a dependency checkpoint that is gone. A checkpoint is immutable once published, so this means something edited or deleted files in the store. Nothing is compiled from it. Fix: publish a fresh checkpoint of the dependency and refresh the lock.
 

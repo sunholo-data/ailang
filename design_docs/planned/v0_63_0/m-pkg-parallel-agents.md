@@ -169,7 +169,7 @@ There are five components, in dependency order. Each can ship on its own and is 
 
 **C2: Path-dependency checkpoints (tooling; this is what replaces the worktree).**
 
-*Store location (fixed):* `~/.ailang/checkpoints/<checkout-id>/<vendor>/<name>/`.
+*Store location (fixed):* `~/.ailang/checkpoints/<checkout-id>/<vendor>/<name>/`. *Deviation (Sprint 3, found 2026-12-06):* the store is `statedir.Path("checkpoints")`, i.e. `~/.ailang/state/checkpoints/…`, so it honours `AILANG_STATE_DIR` like all other AILANG state; leases sit under it too. The user-facing docs say so; the paths elsewhere in this doc are historical.
 
 *Identity.* A checkpoint is keyed by a **checkpoint digest**, not by the content hash. The digest is sha256 over:
 - the staged files, including `ailang.toml` in canonical form with path dependencies in their *source-relative* spelling (so the digest does not depend on where the checkout lives);

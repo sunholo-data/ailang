@@ -63,8 +63,8 @@ green. Red code publishes nothing, and an edit made while it runs cannot reach t
 bytes. Every path dependency of the package must itself resolve to a checkpoint (error `MOD021`
 otherwise), because a checkpoint pins its whole dependency closure.
 
-Checkpoints live outside the repository, in `~/.ailang/checkpoints/<checkout>/` (override with
-`AILANG_CHECKPOINT_ROOT`). They are never committed. Each one is re-hashed before anything is
+Checkpoints live outside the repository, in `~/.ailang/state/checkpoints/<checkout>/` (that is,
+`$AILANG_STATE_DIR/checkpoints`; override the whole store with `AILANG_CHECKPOINT_ROOT`). They are never committed. Each one is re-hashed before anything is
 built from it: a missing checkpoint is `MOD019`, an altered one `MOD020`.
 
 ## 3. Pick up newer work when you choose to
