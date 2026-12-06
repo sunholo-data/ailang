@@ -605,7 +605,8 @@ workers cost $2.35, as much as the lead, so this run was the most expensive of a
 1–9k output tokens per package) at Haiku's price or local would give solo speed with the lead as the
 only frontier cost: request 4's lead cost $0.34–0.69, against $0.81–1.47 for solo.
 
-**Interface disputes go to the wrong place.** In two runs, three different models (Haiku in run 3;
+**Interface disputes go to the wrong place.** *(Corrected by run 6: these refusals were an AILANG
+classifier bug, not a wrong interface; see below.)* In two runs, three different models (Haiku in run 3;
 Sonnet, then Luna, in this one) each changed the same lead-written signature, `san.childForText`, and
 each was refused as class C. This run then paid for Opus at tier 2. When workers of different
 models reject the same interface, the interface is the likely fault. The refusal should go back to
@@ -621,6 +622,54 @@ and compiles needed no change. Before, the Sonnet run's untouched `board` climbe
 - "Layered is never best" (run 4) was wrong: under a cost objective the lead wrote the fewest tokens
   in layered mode, and request 4's $0.34 is the cheapest of any run.
 - The worker's AILANG fluency sets the speed of every delegated mode. Re-measure when it changes.
+
+## Chess run 6 (2026-12-06): replicates, and the "interface disputes" were an AILANG bug
+
+Harness `1102da88d`: in parallel mode a class-C refusal goes back to the lead as a dispute, with
+the refused and proposed signatures, instead of climbing the ladder. Binary still `e2e4c0afa`.
+
+| Request | A solo | M, objective speed | M, objective cost | F, Haiku workers |
+|---|---|---|---|---|
+| 1 SAN | 69 s, $0.55 | 74 s, $0.37 (solo) | 139 s, $0.25 (layered) | 149 s, $0.43 |
+| 2 Game | 97 s, $0.70 | 128 s, $0.50 (solo) | 253 s, $0.29 (layered) | 186 s, $0.67 |
+| 3 Chess960 | 261 s, $1.24 | 362 s, $1.21 (solo) | 1,138 s, $0.90 (layered) | 433 s, $0.94 |
+| 4 Tools | 145 s, $0.88 | 194 s, $0.73 (solo) | 183 s, $0.52 (parallel) | 406 s, $1.26 (2 rounds) |
+| All four | 572 s, $3.37 | 758 s, $2.82 | 1,713 s, $1.95 | 1,174 s, $3.29 |
+
+Every run passed every hidden case.
+
+**Across runs 4–6** (totals for requests 1–4):
+
+| Arm | Runs | Time | Cost |
+|---|---|---|---|
+| A solo | 3 | 572 / 604 / 880 s | $3.37 / $3.67 / $4.28 |
+| M, objective speed | 2 | 656 / 758 s | $2.91 / $2.82 |
+| M, objective cost | 2 | 1,379 / 1,713 s | $1.79 / $1.95 |
+| F, Haiku workers | 2 | 1,425 / 1,174 s | $2.86 / $3.29 |
+
+The objective result held. Told speed, the lead worked solo on every request this time (last time it
+chose parallel on request 4) and cost 14–34% less than solo at solo-like time; it saves by writing
+less than an unprompted solo agent, not by delegating. Told cost, it delegated every request again,
+at 42–58% below solo and about two to three times solo's time. Request 3's 1,138 s in the cost run
+includes 670 s of one worker that had finished in about a minute, scheduled a wake-up for itself
+and waited for it; package agents are now denied those tools (`13c345602`).
+
+**The disputes were a classifier bug, and the dispute route handled it.** In request 4, `attacks` and
+`pins` were refused as class C. The refused signature was `(Position, int) -> list[int]` and the
+"proposed" one `(Position, int) -> [int]`: the same type. The type checker still has two
+representations of a list, `list[T]` and, from a list literal, `[T]`. An export measured as
+`list[int]` while its body was a todo, and as `[int]` once the body was a literal. The lead read the
+dispute, told both agents the interface stands, and both passed in round 2 at tier 0, with no frontier
+climb. Every earlier class-C refusal in arm F (`childForText -> list[Child]`: Haiku in run 3,
+Sonnet and Luna in run 5) was the same spelling. So run 5's "different models reject the same
+interface, so the interface is wrong" was the wrong conclusion. The routing stays, because a real
+dispute should go to the lead, but this cause was an AILANG fix: `6e99f4d93` compares signatures
+with both spellings read as one type (refresh report: class C before, A after, on a stub-to-literal
+change, checked with both binaries). Runs from now on use that binary.
+
+**Guidance, unchanged in direction, now on two runs each:** tell the lead the objective. Speed
+gives solo-like time at about 20% less cost. Cost gives about half solo's cost at two to three times
+the time. Interfaces first with Haiku sits between them on both and is the most variable.
 
 ## Roadmap: run swarms under AILANG World (decided 2026-12-06)
 
