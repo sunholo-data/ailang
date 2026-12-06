@@ -254,11 +254,15 @@ already ships it: `std/ai.embed` (the operator-configured embedder), `std/shared
 `std/sharedmem`. Messages use them (`search --neural`, `dedupe`, `triage`). Measured on heat-rejection
 (V15), the uses split cleanly:
 - **Finding requirements: yes, hybrid.** `search_corpus` ranks passages by neural plus keyword (reciprocal
-  rank fusion). For paraphrased requirement questions it put the answer within the first dozen passages
-  for 8/10 questions, against 6/10 for keyword alone (a grep-like baseline). Its worst first hit was rank
-  79, against 609 for keyword alone. Neural alone found 5/10. This serves register recall, which is scored and gates hard families. The
-  driver embeds the corpus once per task (315 s on this laptop for 3,592 passages) and stores it in the
-  shared index.
+  rank fusion). For paraphrased requirement questions the prototype put the answer within the first dozen
+  passages for 7/10 questions, against 5/10 for keyword alone (a grep-like baseline) and 5/10 for neural
+  alone. Its worst first hit was rank 79, against 609 for keyword alone. (Corrected 2026-12-06: this
+  paragraph first said 8/10 and 6/10, a miscount of the V15 rank lists.) The harness's own AILANG
+  implementation (`ple_harness/corpus.ail`, R1b) measured 6/10 within 5 passages against the prototype's
+  4/10, 7/10 within 15, better on five queries and worse on two. This serves register recall, which is
+  scored and gates hard families. The driver embeds the corpus once per task and keeps it in a SQLite
+  shared index (`--sharedindex-db`): 754 s for 3,745 passages, one `std/ai.embed` call per passage. The
+  prototype batched 64 texts per call and took 315 s; `std/ai` has no batch call (AILANG gap candidate).
 - **Never as authority.** Retrieval proposes; the ledger gate (M2) still checks the exact clause text in
   the cited document. Semantic memory buys recall; the typed ledger keeps precision.
 - **SimHash: not for search** (1/10), **yes for near-duplicates**, where it is free and deterministic:
@@ -356,6 +360,7 @@ No language, parser or type-checker change. The surface is the harness's own cod
 | V14 | AILANG can run worker processes in parallel and merge their output | `std/stream.ail`: subprocess sources delivering stdout as events, and `selectEvents` ("deterministic multi-source event loop… highest-priority sources first, same-priority round-robin"); `std/ai.ail:228` `step(model, …)` takes the model per call | Confirmed (read; not yet run by us) |
 | V15 | Semantic retrieval value on a PLE corpus | heat-rejection, 29 converted documents (CSVs excluded), 3,592 passages of ~900 characters, 10 paraphrased requirement questions labelled by answer wording in the governing documents; first-hit ranks — neural (`embeddinggemma`) [2,61,77,1,2,33,1,25,87,1], BM25 [3,31,83,1,1,609,3,33,6,70], AILANG `std/simhash` [664,124,23,11,54,23,23,3,181,140], hybrid RRF [1,36,56,1,1,79,4,11,12,6]. N=10, one task, author's labels: directional | Measured |
 | V16 | AILANG programs can embed and search vectors | `std/ai.ail:467` `embed(text) -> Result[[float], AIError] ! {AI}`; `std/sharedindex` `upsertWithEmbedding`, `findByEmbedding` | Confirmed (read); persistence across worker processes not yet tested |
+| V17 | The harness's AILANG search matches the prototype | `ple_harness/corpus.ail` via `benchsearch.ail`, same corpus and labels as V15, 3,745 passages (different chunking), fusion over the top 1000 of each ranking; fused first hits [1,27,38,1,1,>100,2,5,16,4] against V15 hybrid [1,36,56,1,1,79,4,11,12,6]: within 5 6/10 vs 4/10, within 12 6/10 vs 7/10. Fusing only the top 50 of each ranking lost query 9 (kw 6, neural 102) beyond 15. Indexing 754 s unbatched vs 315 s batched. The SQLite index persists across processes (`--sharedindex-db`; without it a second process sees 0 entries). The embedder ignores `OLLAMA_HOST` and reads `AILANG_OLLAMA_ENDPOINT` or the config file | Measured; R1b bar met within 5, missed by one within 12 |
 | V13 | The harness already holds `Process` | `main.ail:90` `! {IO, FS, Env, AI, Net, Process, Clock}`; the Local backend already runs `ailang check` through `std/process` (`backend.ail:70`) | Confirmed |
 
 ## Examples
