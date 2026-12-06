@@ -1,0 +1,11 @@
+# std/crypto cannot express HMAC with binary keys or raw-bytes output
+
+- **Date**: 2026-12-01
+- **Class**: feature
+- **Recommend**: design-doc
+- **Searched**: `hmac` and `sha256` across `design_docs/` (hits are all unrelated: coordinator auth, pkg registry, MCP OAuth); `sigv4|presign|aws4|azure|sas` across `design_docs/` — no doc rules on this; `design_docs/planned/ailang-core-backlog.md` has no hmac/crypto row; `examples-stdlib-gaps-batch.md` mentions no crypto gap.
+- **Estimate**: n/a (design-doc)
+
+The mechanism is confirmed: `internal/builtins/crypto.go` (`registerHmacSha256`) registers `_crypto_hmacsha256` as `(string, string) -> string` where both operands are coerced via `[]byte(string)` and the output is `hex.EncodeToString`. There is no way to feed an existing 32-byte key (AWS SigV4 key chaining, Azure base64-decoded account key) or to obtain the raw 32-byte digest instead of a hex string — hex-string keys/outputs are a different key/signature, so signing schemes whose keys are binary are unreachable in pure AILANG today. The building blocks all exist and are low-risk: the `bytes` type is fully supported by builtins (`internal/builtins/bytes.go` — `_bytes_from_string`, `_bytes_from_base64`, etc.), `std/crypto.ail` already exports a bytes-input function (`sha256Bytes: bytes -> string` via `_crypto_sha256bytes`), and registration follows a mechanical `BuiltinSpec` pattern. The requested additions (`hmacSha256Bytes(key: bytes, msg: bytes) -> bytes` and a raw-output `sha256(bytes) -> bytes`) are new public stdlib surface spanning multiple files (builtins, std wrapper, tests, docs, plus registry/corpus/smt checks that enumerate builtins), so the rubric rows 4–5 send it to a design doc.
+
+One design decision the doc should settle (row 3 also applies): the exact API shape. Options include adding raw-output variants only for HMAC, a `bytes`-keyed HMAC with hex output alongside a raw variant, or generalizing (`hmacSha256Raw(key: bytes, msg: bytes) -> bytes` plus `sha256Raw`). Naming must fit the existing `std/crypto` convention (`sha256Hex`/`sha256Bytes`/`hmacSha256`) and the stdlib naming conventions doc, and Azure callers will need `fromBase64` → `bytes` key in the worked example to prove the SigV4/SAS chains are actually expressible.
