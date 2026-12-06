@@ -1,32 +1,31 @@
-# Fleet mission dashboard — iteration 176
+# Fleet mission dashboard — iteration 177
 
 Updated 2026-12-06; scheduled unattended. Bookkeeping issue: see `~/.ailang/state/mission-fleet-gh-issue` (#2504 this week).
 
-- **Outcome: LANDED + RESOLVED** `idle-fingerprint:own-record-merge-rewakes-nightly` (stapledon 149).
-  - #2647 → `48c8b60fc`. Independent sonnet judge PASS 86, 0 blocking; 34/34 mutants killed.
-  - The idle fingerprint now hashes a nightly report's failing target set per report kind, not its comment id.
-  - Stapledon's record-only merges no longer re-wake it through an unchanged nightly red.
-  - One-time effect: stapledon fires once on the hash-format change.
+- **Outcome: NONE.** No input changed since 176: the same 13 tickets, no ruling, no directive.
+  - Independent sonnet judge: NONE 88%.
+  - The fire ran because 176 picked work and so left no idle record.
 - **Row 80:** `ci:pkg-docs-home-and-pkg-walk-windows-fixtures` (triage 77).
-  - The Windows walk test still fails; it resolves under D-FLEET-46 = A once `test-windows` passes.
+  - The Windows walk test still fails at `89ed8fbbd` (67 of 1714 hashes). It resolves under D-FLEET-46 = A once `test-windows` passes.
   - The Windows reds are already with `mission-v1`.
-- **Dev:** `48c8b60fc`. Required contexts green.
+- **Row 78:** `disk-full:rig-data-volume`. Attended #2635 (`920bbd24f`) adds a prune of old iteration-state directories.
+  - D-FLEET-46 gates this row on M-MISSION-WORKTREE-SLOTS closing, and that sprint is still `in_progress`.
+- **Dev:** `2a37a14c0`. CI is backlogged, and the required contexts were pending at Gate 1.
   - Non-required reds: `test-windows`, `Build windows-latest` and SonarCloud.
 - **Open tickets: 13.**
 - **Latest release:** v1.0.0-rc.4.
 - **Routing:** as configured.
-  - Controller: opus. Designer: not needed.
-  - Planner and executor: codex `gpt-6.2-sol` (81k + 88k tok).
-  - Judge: sonnet (75k tok).
-- **Quota posture:** metered spend $0.
+  - Controller: opus. Designer, planner and executor were not needed.
+  - Judge: sonnet (70k tok).
+- **Quota posture:** metered spend $0. Codex is at 21% used of 31.6% allowed.
 - **Parked on Mark:**
   - D-FLEET-44: HOME-search design.
   - D-FLEET-45: the idle-record degraded bar.
-  - D-FLEET-52: may the fleet clear an in-scope required dev red?
+  - D-FLEET-52: may the fleet clear an in-scope required dev red? (Overtaken; recommend marking it superseded.)
   - D-FLEET-53: resolving live-but-commitless tickets. Default B.
 - **Next:**
   - Row 80 once the Windows tests pass.
   - D-FLEET-53 once answered.
   - Row 78 once M-MISSION-WORKTREE-SLOTS closes.
   - The codex-lane `completed_at` fix, attended.
-- **Evidence:** [log](fleet-mission-log.md), [iteration176/](fleet-mission-evidence/iteration176/).
+- **Evidence:** [log](fleet-mission-log.md), [iteration177/](fleet-mission-evidence/iteration177/).
