@@ -1,0 +1,339 @@
+[
+  {
+    "signature": "reporting:daneel-reports-not-declared-triage",
+    "slots_lost": 20,
+    "blocking": "none",
+    "missions": [
+      "triage"
+    ],
+    "first_seen": "2026-10-16T08:32:42.068653Z",
+    "last_seen": "2026-11-08T01:16:28.29665Z",
+    "message_ids": [
+      "inbox_1794100588296_d09dbdc0",
+      "inbox_1794055626799_50e8ab56",
+      "inbox_1794009898024_d8ee4c47",
+      "inbox_1793965108358_884629df",
+      "inbox_1793919988681_18e6d7a0",
+      "inbox_1793874872498_b0dec432",
+      "inbox_1793829997169_00c8c0d8",
+      "inbox_1793741284696_503247dd",
+      "inbox_1793696181298_78094169",
+      "inbox_1793222654607_204e0ee3",
+      "inbox_1793178174531_2005f28f",
+      "inbox_1793132748924_308cbc16",
+      "inbox_1792666977791_d8a8d14b",
+      "inbox_1792622923766_6056562b",
+      "inbox_1792578499678_b8495de1",
+      "inbox_1792533879605_18a7bcf5",
+      "inbox_1792446067114_a8de6085",
+      "inbox_1792402002630_384676f5",
+      "inbox_1792270873468_18cd5712",
+      "inbox_1792139562068_28a406c1"
+    ],
+    "latest": {
+      "mission": "triage",
+      "iteration": 34,
+      "signature": "reporting:daneel-reports-not-declared-triage",
+      "slot_verdict": "iteration34 reporting: direct endpoint rc1; prescribed fallback exact-peek verified",
+      "blocking": "none",
+      "evidence": "Iteration34 direct daneel-reports normal digest refused rc1: no agent serves the inbox and it is not declared human-triage. Prescribed gate-3 §7a controlplane fallback delivered identical normal title/body; exact peek confirmed unread. User summary also exact-peek verified. Morning fire: no evening packet or urgent. No force, harness/config/registry/IAM change.\n",
+      "workaround": "none"
+    }
+  },
+  {
+    "signature": "skill:idle-record-barred-on-degraded-no-pick-fire",
+    "slots_lost": 15,
+    "blocking": "none",
+    "missions": [
+      "stapledon",
+      "world"
+    ],
+    "first_seen": "2026-11-09T08:55:19.50773Z",
+    "last_seen": "2026-11-29T17:30:33.448203Z",
+    "message_ids": [
+      "inbox_1795973433448_70efb77e",
+      "inbox_1795447105537_40ad8c3a",
+      "inbox_1795432887694_08f512e1",
+      "inbox_1795418443750_1004eee2",
+      "inbox_1795404296951_40d30714",
+      "inbox_1795210878422_e0f64651",
+      "inbox_1795196444235_880daf98",
+      "inbox_1795182270016_58846867",
+      "inbox_1795167754299_009347b3",
+      "inbox_1795153302039_78e46bc5",
+      "inbox_1795138959896_08d8187b",
+      "inbox_1795124585552_38e06ab1",
+      "inbox_1795095747723_a853df5c",
+      "inbox_1795081369772_b08f35bc",
+      "inbox_1794214519507_101f1b6e"
+    ],
+    "latest": {
+      "mission": "stapledon",
+      "iteration": 130,
+      "fire_started": "2026-11-29T17:26:00Z",
+      "signature": "skill:idle-record-barred-on-degraded-no-pick-fire",
+      "slot_verdict": "2026-11-29T11:25:33Z verdict=COMPLETED rc=0 attempt=1/3 elapsed_s=2970 stamps=9 controller=claude:claude-opus-5-5",
+      "blocking": "none",
+      "evidence": "stapledon iteration 130 (fire stapledon-1795973158-15876, 2026-11-29T17:26Z): a full controller fire with NO new input.\n- Driver snapshot 521892eb5edd... head=beb17c4 ledger=170 open=11 directives=0 inbox=0 red=0 -- the same fingerprint iteration 129's snapshot carried (and 1a977e7f/35ce1e14 before it differ only in the nightly-comment hash).\n- No new nightly since 2026-11-29T07:11:16Z (#392 n=44 unchanged), no allowlisted directive (#474 23 comments, all the loop's), no ledger change (170 rows, OPEN D-166, D-168..D-177), no unread mission inbox.\n- Why it ran: iterations 128 and 129 did not run idle-fingerprint.sh --record because gate-5-retro.md forbids recording on a fire that \"degraded (... a controller or role fallback ...)\". Each of these fires carried MISSION_ROUTING_NOTE: planner and executor codex gpt-6.2-sol over daily ration (probe rc 75) -\u003e handed to other lanes. Under D-168 B a no-pick fire never spawns planner or executor, so the fallback cost nothing, yet it bars the record every fire while codex stays over ration.\n- Measured cost: slot verdicts 2026-11-29T04:36:08Z COMPLETED elapsed_s=1758 (iter 128) and 11:25:33Z COMPLETED elapsed_s=2970 (iter 129), plus this fire; control: 2026-11-28T16:06:39Z and 22:06:47Z read IDLE elapsed_s=0 after a recorded fingerprint.\n- Suggested scope: a fallback for a role this fire did not spawn should not count as degradation for the idle record.\n",
+      "workaround": "none"
+    }
+  },
+  {
+    "signature": "messaging:pubsub-notify-wrong-project",
+    "slots_lost": 2,
+    "blocking": "none",
+    "missions": [
+      "world"
+    ],
+    "first_seen": "2026-10-15T16:55:00.023719Z",
+    "last_seen": "2026-10-16T04:03:15.427625Z",
+    "message_ids": [
+      "inbox_1792123395427_d04c21aa",
+      "inbox_1792083300023_e8bcd239"
+    ],
+    "latest": {
+      "mission": "world",
+      "iteration": 272,
+      "signature": "messaging:pubsub-notify-wrong-project",
+      "slot_verdict": "world iter-272 completed; report filed-not-dispatched",
+      "blocking": "none",
+      "evidence": "World iteration 272 (2026-10-16T04:02Z): `ailang messages send controlplane ... -from mission-world` → \"✓ Message sent (ID: inbox_1792123377481_20837b7c)\", then \"! Pub/Sub notify failed: ... PermissionDenied ... Cloud Pub/Sub API has not been used in project sunholo-gemini-enterprise\" and \"FILED, NOT DISPATCHED\". The message is in Firestore project ailang-multivac (controlplane list shows it), but notify targets sunholo-gemini-enterprise. rc=0. Non-blocking: the digest is readable, and the bookkeeping-issue channel delivered (28 → 29 comments).\n",
+      "workaround": "none"
+    }
+  },
+  {
+    "signature": "crash:sprint-executor:sigbus-ram-tmp-full-make-test",
+    "slots_lost": 1,
+    "blocking": "item",
+    "missions": [
+      "attended"
+    ],
+    "first_seen": "2026-10-08T06:56:01.831306Z",
+    "last_seen": "2026-10-08T06:56:01.831306Z",
+    "message_ids": [
+      "inbox_1791442561831_886f78bd"
+    ],
+    "latest": {
+      "mission": "attended",
+      "iteration": 0,
+      "signature": "crash:sprint-executor:sigbus-ram-tmp-full-make-test",
+      "blocking": "item",
+      "evidence": "Two sprint-executor runs on prod (job ailang-agent-executor-codex-go, 2 CPU / 8Gi, maxRetries=1) died with \"Container terminated on signal 7\" (SIGBUS):\n  execution ksjks: 19:00:55 and 19:11:36 (task-e546fce0, M-WITH-RECV-RESERVED-WORDS)\n  execution 4jvxw: 19:16:34 and 19:42:45 (task-538fd63d, M-STD-YAML-MAPPING-KEY-ORDER)\nThe log just before each crash shows the agent building a C toolchain/sysroot in /tmp (/tmp/reserved-tools/cc, CGO_ENABLED=1) and running full `make test` plus `go test ./cmd/ailang/...`. Cloud Run's /tmp is in-memory, so the test run exhausts the 8Gi and the container gets SIGBUS. Nothing was pushed before the crash, so all work was lost. The sibling sprint (M-STD-YAML-ENCODE, execution 8pldm) succeeded only because that agent abandoned full make test early.\nDefect 2: the coordinator recorded neither failed execution. Both tasks stayed open until stale_task_detector fired at 21:45:35 (\"no completion received within 3h0m0s of being queued\"), 2-2.5h after the crash.\nAsks: (1) the sprint-executor skill/prompt should scope local verification to the touched packages, never install toolchains, leave the full suite to CI, and push after each milestone; (2) the executor jobs need a disk-backed scratch volume or more memory headroom for Go test caches; (3) the coordinator should mark a task failed when its Cloud Run execution fails, not 3h later.\n",
+      "workaround": "re-dispatched both sprints via sprint-executor inbox with an explicit 'no full make test, push per milestone' constraint (inbox_1791442548136_309a2e8d, inbox_1791442549175_b89421cb)"
+    }
+  },
+  {
+    "signature": "coordinator:cloud-lane-capped-by-local-worktree-limit",
+    "slots_lost": 1,
+    "blocking": "none",
+    "missions": [
+      "attended"
+    ],
+    "first_seen": "2026-10-12T09:33:30.775929Z",
+    "last_seen": "2026-10-12T09:33:30.775929Z",
+    "message_ids": [
+      "inbox_1791797610775_0851b103"
+    ],
+    "latest": {
+      "mission": "attended",
+      "iteration": 0,
+      "signature": "coordinator:cloud-lane-capped-by-local-worktree-limit",
+      "blocking": "none",
+      "evidence": "Cloud execution should mean parallel execution bounded by explicit config, not by a local disk cap (Mark, 2026-10-12: \"worktrees make sense on the rig/laptop, but the idea with cloud execution is being able to do more at once\").\n\nEvidence:\n- Parallelism does happen: 7 executors dispatched 2026-10-08 19:08 produced PRs from 19:11 to 21:09, overlapping, and the config comment records 13 tasks dispatched in 26s.\n- But the hard-coded MaxWorktrees: 3 (internal/coordinator/daemon.go:47; enforced in daemon_tasks_exec_run.go:160 via worktreeMgr.CreateWorktree → ErrWorktreeLimitReached → reset to pending) still gates some cloud work. All six sprint-evaluator handoffs on 2026-10-08 19:11-21:09 failed \"max worktrees limit reached (3)\".\n- Two executors from that same batch (task-06dc18ea, task-85d95401) timed out at 3h with 0-byte GCS artifacts while their siblings ran. They were held before their job began, not yet attributed.\n\nAsks:\n(a) Cloud-lane tasks (Cloud Run Job dispatch) must not take a coordinator-local worktree slot; apply MaxWorktrees only to rig/laptop/local lanes.\n(b) Make max_concurrent_tasks actually govern cloud dispatch (today, per the config comment, it does not), so the per-agent throttle is explicit and honest. Raise sprint-executor/sprint-evaluator above 1 deliberately, given cost and subscription quota.\n(c) Find out what held task-06dc18ea / task-85d95401 before start (Cloud Run execution records vs coordinator logs).\nRelated: executor:3h-timeout-from-queue-and-unsliced-sprints, executor:timeout-loses-work-and-may-never-start, sprint-evaluator:worktree-cap-and-exit1.\n",
+      "workaround": "none"
+    }
+  },
+  {
+    "signature": "executor:codex-credential-lease-collision-fails-concurrent-dispatch",
+    "slots_lost": 1,
+    "blocking": "none",
+    "missions": [
+      "attended"
+    ],
+    "first_seen": "2026-10-12T19:03:48.784419Z",
+    "last_seen": "2026-10-12T19:03:48.784419Z",
+    "message_ids": [
+      "inbox_1791831828784_0005ef03"
+    ],
+    "latest": {
+      "mission": "attended",
+      "iteration": 0,
+      "signature": "executor:codex-credential-lease-collision-fails-concurrent-dispatch",
+      "blocking": "none",
+      "evidence": "Prod, 2026-10-12 09:26Z: three sprint-executor tasks were dispatched to ailang-agent-executor-codex-go within 2 s (task-a87f9332 IFC M1-M2, task-08b28b70 mcp_files slice, task-1f3e6587 #1443 executor). All three first attempts died in ~45 s with\n  \"Error: acquire exclusive Codex credential: credential already owned: attended recovery required if owner has terminated\"\n(executions 7tq59, 2xl6c, xhvlw; turns=0, cost=$0). Only one Codex credential (secret ailang-codex-auth-json) exists and it is exclusive, so concurrent Codex dispatches fail instead of waiting.\nAsk: the coordinator serialises Codex-provider dispatch (or the job waits for the lease with a bounded timeout) rather than failing; a lease-contention failure is retryable, not terminal, and never needs attended recovery when the owner is alive.\nWorkaround: attended re-dispatch, one Codex job at a time.\n",
+      "workaround": "none"
+    }
+  },
+  {
+    "signature": "coordinator:job-retry-success-dropped-after-failed-completion",
+    "slots_lost": 1,
+    "blocking": "none",
+    "missions": [
+      "attended"
+    ],
+    "first_seen": "2026-10-12T19:03:49.415734Z",
+    "last_seen": "2026-10-12T19:03:49.415734Z",
+    "message_ids": [
+      "inbox_1791831829415_501b9029"
+    ],
+    "latest": {
+      "mission": "attended",
+      "iteration": 0,
+      "signature": "coordinator:job-retry-success-dropped-after-failed-completion",
+      "blocking": "none",
+      "evidence": "Prod, 2026-10-12: task-a87f9332 (M-IFC-CROSS-MODULE M1-M2). Attempt 1 of Cloud Run execution ailang-agent-executor-codex-go-7tq59 failed at 09:27:23Z (Codex lease contention) and published status=failed; the coordinator marked the task failed. Cloud Run's task retry then ran it to completion: 09:58:43Z \"task task-a87f9332 completed (branch=coordinator/task-a87f9332, files=29)\", opened PR #1771. The coordinator logged \"task task-a87f9332 already in terminal state \\\"failed\\\", skipping\", so the successful result got no evaluator, approval or handoff. #1771 sits unevaluated and the card says failed.\nAsk: either disable job-level retries for executor jobs (maxRetries=0) so a failed attempt is final, or let a later completed result from the same task supersede an earlier failed one (attempt-aware completion), then fire the skipped stages.\n",
+      "workaround": "none"
+    }
+  },
+  {
+    "signature": "executor:codex-credential-collision-drops-automatic-planner-handoffs",
+    "slots_lost": 1,
+    "blocking": "none",
+    "missions": [
+      "attended"
+    ],
+    "first_seen": "2026-10-12T20:55:51.937314Z",
+    "last_seen": "2026-10-12T20:55:51.937314Z",
+    "message_ids": [
+      "inbox_1791838551937_00e5125f"
+    ],
+    "latest": {
+      "mission": "attended",
+      "iteration": 0,
+      "signature": "executor:codex-credential-collision-drops-automatic-planner-handoffs",
+      "blocking": "none",
+      "evidence": "Recurrence 2026-10-12 20:18Z, across DIFFERENT Cloud Run jobs: while task-002d8bc0 (sprint-executor, job ailang-agent-executor-codex-go) held the credential, two sprint-planner handoffs on job ailang-agent-executor-codex (task-fbaaf2f8 spawnProcess design; task-e0230f3b v0.54.6 workarounds) both failed with \"acquire exclusive Codex credential: credential already owned\" (turns=0, $0), each attempt plus its retry. Automatic design-doc -\u003e planner handoffs are lost this way with no attended dispatch involved, so serialising only attended dispatch does not fix it.\n",
+      "workaround": "none"
+    }
+  },
+  {
+    "signature": "ci:distinct-build-test-failures",
+    "slots_lost": 1,
+    "blocking": "none",
+    "missions": [
+      "triage"
+    ],
+    "first_seen": "2026-10-28T21:18:19.965883Z",
+    "last_seen": "2026-10-28T21:18:19.965883Z",
+    "message_ids": [
+      "inbox_1793222299965_086bc650"
+    ],
+    "latest": {
+      "mission": "triage",
+      "iteration": 17,
+      "signature": "ci:distinct-build-test-failures",
+      "slot_verdict": "iteration17 recording; terminal slot verdict not available yet",
+      "blocking": "none",
+      "evidence": "Triage iteration17; independent OpenAI verifier and actual Anthropic Sonnet judge CONCUR. INVESTIGATION ONLY: two distinct Build and Release test failures, root cause UNKNOWN for both. Current dev07ce4a8dc540e31964e061fe4d0503f00df4ad30 run40726994998 job122952822593 Ubuntu: TestRunPolicy_OwnedCancellation/managed/sigterm fails readiness after10s at run_policy_owned_test.go154 BEFORE SIGTERM delivery166-167. Prior6643f7ca run40722809470 actual failed macOS job122937972940: TestDaemon_TaskDedupSuppressesRepeats, daemon_test.go172 no handler registered for events-laptop; all14OwnedCancellation subtests PASS there including managed/sigterm0.62s. These are DIFFERENT signatures; do not infer flakiness, regression, production defect or latestcommit blame. Previous9335c089 run40722091326 SUCCESS is bounded context only, no first-ever claim. Generic gh run view log selected a cancelled sibling with duplicate name; exact per-job REST logs establish priorfailure. Request bounded diagnosis: capture early host/worker exits and buffered startup outputs; inspect daemon test registration timing. No fix proposal, test weakening, CI rerun or policy change by triage. Current https://github.com/sunholo-data/ailang/actions/runs/40726994998/job/122952822593 ; prior https://github.com/sunholo-data/ailang/actions/runs/40722809470/job/122937972940 .",
+      "workaround": "none"
+    }
+  },
+  {
+    "signature": "tool-hang:triage-judge:home-metadata-search",
+    "slots_lost": 1,
+    "blocking": "none",
+    "missions": [
+      "triage"
+    ],
+    "first_seen": "2026-11-07T12:34:46.265181Z",
+    "last_seen": "2026-11-07T12:34:46.265181Z",
+    "message_ids": [
+      "inbox_1794054886265_a8c363eb"
+    ],
+    "latest": {
+      "mission": "triage",
+      "iteration": 33,
+      "signature": "tool-hang:triage-judge:home-metadata-search",
+      "slot_verdict": "iteration33 evaluator actual typed tool_hang rc18; one skill-authorized same-lane retry; itemactions gated",
+      "blocking": "none",
+      "evidence": "Iteration33 evaluator-role actual MiniMax/Ollama via scripts/mission_pi_run.sh --model ollama/minimax-m3:cloud --max-seconds1800 --stall-seconds600 terminated tool_hang rc18 after1119s. Fenced=true;148completedtools,0providererrors,0commits,worktreechangedfalse,no JUDGE_REPORT. An unnecessary broad HOME/session metadata find stayed open \u003e600s. Literal sanitized command retained in local open-tool-observation.json; no environment values published. No usable judge verdict;0itemactions from firstattempt. Skill permits ONE same-lane retry forbidding named hung command;freshsandboxworktree/paths, exactsessionhandshake, noHOME/session discovery. No paidfallback,repair,config orroutingchange.\n",
+      "workaround": "none"
+    }
+  },
+  {
+    "signature": "disk-full:rig-data-volume",
+    "slots_lost": 1,
+    "blocking": "item",
+    "missions": [
+      "world"
+    ],
+    "first_seen": "2026-11-30T06:35:49.154928Z",
+    "last_seen": "2026-11-30T06:35:49.154928Z",
+    "message_ids": [
+      "inbox_1796020549154_f861ae79"
+    ],
+    "latest": {
+      "mission": "world",
+      "iteration": 459,
+      "signature": "disk-full:rig-data-volume",
+      "blocking": "item",
+      "evidence": "2026-11-30 ~07:20 local, world iteration 459, Gate 3 (outside-sandbox legs on planner stages).\ndf /System/Volumes/Data: 926Gi size, 885Gi used, 223Mi avail (100%); still falling ~25 MB/min with World's own runs stopped (149Mi -\u003e 122Mi), so another rig process was writing.\nSymptom: pristine-base test TestOperatorFinishRouteWorker failed \"no space left on device\" / \"database or disk is full (13)\" inside a race reading; every gate reading during the window is untrustworthy.\nSizes measured: ~/Library/Caches/go-build 220G (entries all recently used: only 8 files with mtime \u003e 3 days, so age trim frees nothing); ~/.ollama 119G; ~/dev/sunholo-data 89G; ~/go/pkg 21G; ~/.ailang-driver-pin 14G; ~/.ailang/state/world-iter438..457 54G (World's own scratch).\nWorld reclaimed only its OWN disposable artifacts: 7 clean merged worktrees (iter 457/458, ~0.8G) via git worktree remove, and 3,656 regenerable cache/state/export/stage-tree dirs under ~/.ailang/state/world-iter438..457 (~11.6G; logs, ledgers, reports and rt-* kept). Free after: 11Gi.\nNot touched: go-build cache, ollama models, observatory.db (3.2G), other missions' scratch. Durable fix (rig-level scratch/cache budget or rotation) is fleet territory.\n",
+      "workaround": "deleted World-owned regenerable scratch (old iteration cache/state/export/stage-tree dirs + 7 merged worktrees), ~12.4G"
+    }
+  },
+  {
+    "signature": "ci:sonar-new-code-coverage-agy",
+    "slots_lost": 1,
+    "blocking": "none",
+    "missions": [
+      "triage"
+    ],
+    "first_seen": "2026-11-30T07:56:53.002647Z",
+    "last_seen": "2026-11-30T07:56:53.002647Z",
+    "message_ids": [
+      "inbox_1796025413002_38c698ed"
+    ],
+    "latest": {
+      "mission": "triage",
+      "iteration": 66,
+      "fire_started": "2026-11-30T07:40:09Z",
+      "signature": "ci:sonar-new-code-coverage-agy",
+      "blocking": "none",
+      "evidence": "Triage iteration 66 read SonarCloud analysis fdd0be41-1f19-4589-b557-f24f4de804c7 on dev eb013cc8fc062945e4e4cec34de4f3cafc78ffcc. GitHub CI 46372080027 passed. The nonrequired Sonar check 141697825250 measured 26.2% new-code coverage against 80%. Five component-tree pages returned 2,218 distinct files. Eight files account for 42 coverable lines, with 31 uncovered. internal/executor/agy/keychain.go accounts for 24 of the 31, and internal/mission/google_quota.go for 4. The Sonar analysis key and revision matched before and after the reads. The first observed failing analysis was on 2e583399dd after a green control on 66c9a86aa. This ticket asks fleet to assess coverage collection and testing for the measured lines.\nhttps://github.com/sunholo-data/ailang/runs/141697825250\n",
+      "workaround": "Coverage measured and reported for the exact analysis. No test or gate edits."
+    }
+  },
+  {
+    "signature": "ci:pkg-docs-home-and-pkg-walk-windows-fixtures",
+    "slots_lost": 1,
+    "blocking": "none",
+    "missions": [
+      "triage"
+    ],
+    "first_seen": "2026-12-05T15:08:09.662854Z",
+    "last_seen": "2026-12-05T15:08:09.662854Z",
+    "message_ids": [
+      "inbox_1796483289662_187c47a5"
+    ],
+    "latest": {
+      "mission": "triage",
+      "iteration": 77,
+      "signature": "ci:pkg-docs-home-and-pkg-walk-windows-fixtures",
+      "blocking": "none",
+      "evidence": "Triage iteration 77, OpenAI Luna verification and independent MiniMax concurrence. V1 paused. Exact dev de575c0b1c5f694ffc5b3d407969a7cfc6e1f712 CI https://github.com/sunholo-data/ailang/actions/runs/47526796974 and first observed red 644b4eb314be6db78efb1d89ee3aea16eca977b4 CI https://github.com/sunholo-data/ailang/actions/runs/47525670693 both fail the same fixtures, after green 67d4ca37bd8190e01a516f25449acb325bf429c7. The checks job flags direct HOME changes in cmd/ailang/pkg_docs_module_test.go lines 89, 161, and 195. Windows TestPkgDocsModuleFromCache fails to locate c7/lib and TestContentHashToleratesConcurrentAtomicWrites sees Access is denied at the test writer rename in internal/pkg/walk_test.go:65. Fixture-introducing commits are 5692840fb and 22c156910. Checks skipped 41 steps behind the red, Windows test job skipped three steps, and the same head's Windows Build and Release run also failed on Run tests. Investigate fixture portability and establish independent green Windows evidence. No local Windows reproduction.\n",
+      "workaround": "none"
+    }
+  },
+  {
+    "signature": "idle-fingerprint:controller-inbox-ack-rewakes-next-fire",
+    "slots_lost": 1,
+    "blocking": "none",
+    "missions": [
+      "stapledon"
+    ],
+    "first_seen": "2026-12-06T15:10:56.215665Z",
+    "last_seen": "2026-12-06T15:10:56.215665Z",
+    "message_ids": [
+      "inbox_1796569856215_f8b1e8fd"
+    ],
+    "latest": {
+      "mission": "stapledon",
+      "iteration": 151,
+      "signature": "idle-fingerprint:controller-inbox-ack-rewakes-next-fire",
+      "slot_verdict": "2026-12-06T09:06:01Z verdict=COMPLETED rc=0 attempt=1/3 elapsed_s=1989 stamps=6 controller=claude:claude-opus-5-5",
+      "blocking": "none",
+      "evidence": "Iteration 151 (fire stapledon-1796569619-13616) ran with nothing routable and no input changed except the inbox count it measures. Driver log /tmp/ailang-mission-stapledon.log: iteration 150 snapshot 53d704cd... \"head=7d3b689 ledger=173 open=3 directives=0 inbox=1 red=0\" (2026-12-06 09:34:19 CET), promoted by --record at iteration 150's end; this fire's snapshot 3ba48fc5... \"head=7d3b689 ledger=173 open=3 directives=0 inbox=0 red=0\" (16:07:05 CET). Only inbox differs: iteration 150 itself marked the fleet harness-resolved reply (inbox_1796540776291_708f554b) read during its fire, after the driver snapshotted it as unread. --record promotes the snapshot unchanged by design (so mid-fire inputs wake the next fire), but a message the controller itself processed is not a new input. Cost: one full record-only fire (~25 min controller + judge) per acknowledged mission-inbox message. Suggestion: at --record, drop from the snapshot's inbox component the message ids that are no longer unread AND were present in the snapshot (acknowledged during the fire), or hash the inbox as the set of ids still unread at record time intersected with the snapshot set plus anything new. Note 48c8b60fc's head exclusion worked: record merge af075866 left head at 7d3b689.\n",
+      "workaround": "none"
+    }
+  }
+]

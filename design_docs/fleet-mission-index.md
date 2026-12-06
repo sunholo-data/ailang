@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 178 | 2026-12-06 | `idle-fingerprint:controller-inbox-ack-rewakes-next-fire` LANDED + RESOLVED: #2661 → `98162eb3d` makes `--record` keep only the snapshot's inbox id... |
 | 177 | 2026-12-06 | NONE: no input changed since 176 (same 13 tickets as 175's set, no ruling, no directive); row 80's Windows walk test still fails at `89ed8fbbd`, ro... |
 | 176 | 2026-12-06 | `idle-fingerprint:own-record-merge-rewakes-nightly` LANDED + RESOLVED: #2647 → `48c8b60fc` makes the idle fingerprint hash a nightly report's faili... |
 | 175 | 2026-12-06 | NONE: the only changed input is dev's `docs-gate` going green (attended `69a8bf1ca` fixed 174's MDX `<dep>` red); row 80's Windows walk test still ... |
