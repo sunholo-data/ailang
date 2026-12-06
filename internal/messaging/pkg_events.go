@@ -179,6 +179,7 @@ func classifyChange(old, new PackageVersionInfo) string {
 	if !hasLine(old.Signatures, SignatureContractsMarker) || !hasLine(new.Signatures, SignatureContractsMarker) {
 		return "U"
 	}
+	old.Signatures, new.Signatures = CanonicalSignatures(old.Signatures), CanonicalSignatures(new.Signatures)
 	oldContracts, oldRest := splitContractLines(old.Signatures)
 	newContracts, newRest := splitContractLines(new.Signatures)
 	newContracts = contractsOnExisting(newContracts, oldRest)
@@ -209,14 +210,14 @@ func affectedExports(old, new PackageVersionInfo) []string {
 	}
 	have := make(map[string]struct{}, len(new.Signatures))
 	for _, s := range new.Signatures {
-		have[s] = struct{}{}
+		have[CanonicalSignature(s)] = struct{}{}
 	}
 	var gone []string
 	for _, s := range old.Signatures {
 		if s == SignatureContractsMarker {
 			continue
 		}
-		if _, ok := have[s]; !ok {
+		if _, ok := have[CanonicalSignature(s)]; !ok {
 			gone = append(gone, s)
 		}
 	}
@@ -369,4 +370,41 @@ func sendPackageMessage(store *Store, env *PackageMessageEnvelope) (string, erro
 	}
 
 	return msg.MessageID, nil
+}
+
+// CanonicalSignature reads both spellings of a list type as one. The type
+// checker still prints a list as list[T] (TApp) or, from a list literal, [T]
+// (the deprecated TList), so one declared `-> [int]` yields either line
+// depending on the body. A '[' that does not follow an identifier character
+// opens a list type and becomes "list["; a constructor application such as
+// Map[k, v] is left alone.
+func CanonicalSignature(s string) string {
+	if !strings.Contains(s, "[") {
+		return s
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] == '[' && (i == 0 || !isIdentByte(s[i-1])) {
+			b.WriteString("list[")
+			continue
+		}
+		b.WriteByte(s[i])
+	}
+	return b.String()
+}
+
+func isIdentByte(c byte) bool {
+	return c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+}
+
+// CanonicalSignatures is CanonicalSignature over a set.
+func CanonicalSignatures(sigs []string) []string {
+	if sigs == nil {
+		return nil
+	}
+	out := make([]string, len(sigs))
+	for i, s := range sigs {
+		out[i] = CanonicalSignature(s)
+	}
+	return out
 }

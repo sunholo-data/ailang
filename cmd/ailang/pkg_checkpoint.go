@@ -227,7 +227,7 @@ func classifyCheckpointChange(old, new *pkg.CheckpointMeta) (class string, added
 		messaging.PackageVersionInfo{Name: old.Package, InterfaceHash: old.InterfaceHash, ContentHash: old.ContentHash, Signatures: oldSigs},
 		messaging.PackageVersionInfo{Name: new.Package, InterfaceHash: new.InterfaceHash, ContentHash: new.ContentHash, Signatures: newSigs},
 	)
-	added, removed = diffLines(oldSigs, newSigs)
+	added, removed = diffLines(messaging.CanonicalSignatures(oldSigs), messaging.CanonicalSignatures(newSigs))
 	depsDiff = closureKey(old.Closure) != closureKey(new.Closure)
 	if depsDiff && class == "A" {
 		class = "U"
