@@ -433,6 +433,49 @@ used the pinned binary and their own store.
 - Chess run 2 on the fixed binary and harness, to see the ladder without the two bugs.
 - A wider task, where layers have 4 or more independent packages, to test H-SPEED.
 
+## Chess run 2 (2026-12-06): the result repeats; no escalation, and the fixes held
+
+Same task, arms, budgets and request order as run 1. Binary `ailang-e2e4c0afa` (classifier fix
+`02bc4014f`); harness with the environment allowlist (`52108a534`). Outputs in
+`~/.ailang/state/pkgpar-pilot/c2-{D,A}/`.
+
+| | Arm D run 1 | Arm D run 2 | Arm A run 1 | Arm A run 2 |
+|---|---|---|---|---|
+| Hidden cases passed (28 / 38 / 57) | all | all | all | all |
+| Wall time | 1,356 s | 1,235 s | 578 s | 576 s |
+| Stage 3 wall time | 802 s | 758 s | 313 s | 332 s |
+| List-price cost | $1.88 | $1.76 | $2.52 | $2.54 |
+| Lead (Opus) cost | $1.45 | $1.49 | — | — |
+| Package-agent runs | 12 (`board` escalated to tier 2) | 9, all tier 0 | — | — |
+| Frontier output tokens | 33.9k | 32.3k | 41.2k | 42.5k |
+
+**What repeats.** The swarm costs 25–31% less at list price and takes about 2.1–2.3× as long,
+at equal quality. Both arms land within 10% of their run-1 cost and time, so one run per arm
+already gave a stable reading on this task. The swarm's saving is all in frontier output and
+cache: the lead writes about 0.76× of solo Opus's output, and Haiku does the package work for
+$0.27 in all (run 2).
+
+**What changed.**
+- **No escalation.** Run 2's stage-3 lead left `board` unchanged. It kept the rights as an
+  integer and put the Chess960 rook squares in `fen` and `movegen`. So no package made a breaking
+  change, and every checkpoint was class B. Run 1's escalation had come from the two bugs, not
+  from Haiku. Run 2 shows that a lead can design around a breaking change altogether, which a
+  ladder cannot measure; the ladder's value on this task is therefore still unmeasured.
+- **The classifier fix was exercised.** `fen`'s new export `startFen960` carries a `requires`
+  clause, and its checkpoint was class B (6 added, 0 removed). Before `02bc4014f` that clause
+  would have read as a new contract and made it class C.
+- **The diamond dry run reported instead of failing.** Mid-layer class checks for `fen`,
+  `movegen` and `san` returned the class *and* `refresh_error: dependency conflict` while `game`
+  still pinned the old `fen`; the cascade then re-checkpointed `perft`, `search` and `uci`, and
+  the stage passed.
+- Every checkpoint went to the run's own store (its `HEAD` files carry this run's times; no
+  default store `~/.ailang/state/checkpoints` exists). Agents ran from the allowlisted
+  environment. No codex tier ran this time, so the codex half of that fix went unexercised.
+
+**What it means for the hypothesis.** On a chain-shaped task with one package per layer, the
+swarm is cheaper and slower, never faster. H-SPEED needs a task with several independent packages
+in one layer; that is the next task to build, not another chess run.
+
 ## Roadmap: run swarms under AILANG World (decided 2026-12-06)
 
 Mark's ruling: **test the swarm as designed today, outside World; the long-term home is AILANG
