@@ -4,8 +4,9 @@ Design: [`design_docs/planned/v1_1_0/m-eval-long-horizon-ple.md`](../../../desig
 Tasks: [`SELECTION.md`](SELECTION.md) (dataset commit pinned there).
 
 **Fair play.** Nobody, person or agent, reads a task's `tests/` or `solution/`. `fetch.sh` never
-downloads them; `grade.py` downloads `tests/` into `~/.ailang/state/ple-graders/`, uploads it to
-Cloud Build as bytes and reads back only its own `GRADE_*` lines.
+downloads them; `grade.py` downloads `tests/` into `~/.ailang/state/ple-graders/` and uploads it to Cloud Build as
+bytes. Only `status.txt`, `reward.json` and `reward.txt` come back (via the staging bucket); the
+grader's own output never leaves the build.
 
 ```bash
 ./fetch.sh <dest>                                   # agent-side files for the 3 tasks

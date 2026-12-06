@@ -69,19 +69,28 @@ def test_no_reward_is_an_error_not_zero():
 
 
 def test_build_config_places_every_artifact_at_its_original_path_with_network_off():
-    cfg = grade.build_config(grade.parse_task_toml(TOML))
-    build, run = cfg["steps"]
+    cfg = grade.build_config(grade.parse_task_toml(TOML), "gs://b/results/t/r1")
+    build, run, upload = cfg["steps"]
     assert build["args"][:2] == ["build", "-q"] and build["args"][-1] == "tests"
     script = run["args"][1]
-    assert "--network none" in script and "docker cp -q /workspace/root/." in script
+    assert "--network none" in script and "-v " not in script  # no bind mounts on Cloud Build
     assert "cp /workspace/submission.zip /workspace/root/filesystem/w__blind/output/submission.zip" in script
     assert "/workspace/root/filesystem/filesystem/w__blind/output/submission.zip" in script
     assert "timeout 4800 docker start -a" in script
+    for stage in ("stage_rc", "create_rc", "cp_in_rc", "test_rc", "cp_out_rc"):
+        assert f"echo {stage}=$?" in script
     assert cfg["timeout"] == f"{4800 + grade.BUILD_MARGIN_S}s"
 
 
-def test_extract_grade_lines_ignores_everything_else():
-    log = "Step #0: sha256:abc\nStep #1: GRADE_TEST_RC: 0\nnoise GRADE_x\nStep #1: GRADE_REWARD_JSON: {\"reward\": 0}\n"
-    got = grade.extract_grade_lines(log)
-    assert got == {"GRADE_TEST_RC": "0", "GRADE_REWARD_JSON": '{"reward": 0}'}
-    assert json.loads(got["GRADE_REWARD_JSON"])["reward"] == 0
+def test_upload_returns_only_reward_and_status_files():
+    cfg = grade.build_config(grade.parse_task_toml(TOML), "gs://b/results/t/r1")
+    up = cfg["steps"][2]["args"][1]
+    assert "gs://b/results/t/r1/" in up
+    assert "test-stdout" not in up  # grader output never leaves the build
+    for f in ("status.txt", "reward.json", "reward.txt"):
+        assert f in up
+
+
+def test_parse_status():
+    assert grade.parse_status("stage_rc=0\ncreate_rc=0\nnoise\ntest_rc=124\nx=1\n") == \
+        {"stage_rc": 0, "create_rc": 0, "test_rc": 124}

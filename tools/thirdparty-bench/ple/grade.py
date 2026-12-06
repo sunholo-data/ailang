@@ -14,8 +14,9 @@ not from any grader):
 
 Backend: Cloud Build (no local Docker). Fair play (PLE docs/rules.md): the grader
 directory is downloaded into a private directory, uploaded to the build, and never
-opened, printed or logged by this script. The build log is filtered for this
-script's own GRADE_* lines only; nothing else from it is printed.
+opened, printed or logged by this script. The build never sends test.sh's output to
+the log; only reward.json/reward.txt and a per-stage exit-code file come back, via
+the staging bucket. The build log is not read.
 
 Output: prints ``GRADE_REWARD: <float>`` and appends one JSON row to
 ``--results-jsonl``. Exit 0 when a reward was produced, whatever its value;
@@ -88,48 +89,54 @@ def parse_reward(reward_json: str | None, reward_txt: str | None) -> tuple[float
     raise ValueError("no reward file produced")
 
 
-def build_config(facts: dict, machine_type: str = "E2_HIGHCPU_32") -> dict:
-    """The Cloud Build config: build the verifier from tests/, run test.sh with network off."""
-    # Harbor uploads each artifact to its original path, creating parents and leaving
-    # whatever else the image keeps there in place. Mirror that: stage a tree rooted
-    # at /workspace/root and `docker cp` it into the created container, then start it.
-    staging = []
+def build_config(facts: dict, results_uri: str, machine_type: str = "E2_HIGHCPU_32") -> dict:
+    """The Cloud Build config: build the verifier from tests/, run test.sh with network off,
+    upload ONLY the reward files and a status file to ``results_uri`` (a gs:// prefix).
+
+    No bind mounts: nested `docker run -v /workspace/...` is not reliable on Cloud Build,
+    so inputs go in and outputs come out with `docker cp`. Each stage appends its exit
+    code to status.txt, so a failure is located without reading any grader output.
+    """
+    # Harbor uploads each artifact to its original path (creating parents) and empties
+    # /logs/verifier. Stage that tree under /workspace/root and copy it in before start.
+    stage = ["mkdir -p /workspace/root/logs/verifier /workspace/root/logs/artifacts /workspace/out"]
     for art in facts["artifacts"]:
         p = PurePosixPath(art)
-        staging.append(f"mkdir -p /workspace/root{p.parent} && cp /workspace/submission.zip /workspace/root{p}")
-    run = (
-        "set -u; mkdir -p /workspace/out/verifier /workspace/out/artifacts && "
-        + " && ".join(staging)
-        + " && cid=$(docker create --network none"
-        + f" --cpus {facts['cpus']} --memory {facts['memory_mb']}m"
-        + " -v /workspace/out/verifier:/logs/verifier -v /workspace/out/artifacts:/logs/artifacts"
-        + " ple-verifier bash -c 'bash /tests/test.sh > /logs/verifier/test-stdout.txt 2>&1')"
-        + " && docker cp -q /workspace/root/. \"$cid\":/"
-        + f" && timeout {int(facts['timeout_sec'])} docker start -a \"$cid\""
-        + "; echo \"GRADE_TEST_RC: $?\""
-        + "; if [ -s /workspace/out/verifier/reward.json ]; then echo \"GRADE_REWARD_JSON: $(tr -d '\\n' < /workspace/out/verifier/reward.json)\"; fi"
-        + "; if [ -s /workspace/out/verifier/reward.txt ]; then echo \"GRADE_REWARD_TXT: $(tr -d '\\n' < /workspace/out/verifier/reward.txt)\"; fi"
+        stage.append(f"mkdir -p /workspace/root{p.parent} && cp /workspace/submission.zip /workspace/root{p}")
+    st = "/workspace/out/status.txt"
+    run = "set -u; " + " && ".join(stage) + f"; echo stage_rc=$? >> {st}; " + (
+        "cid=$(docker create --network none"
+        f" --cpus {facts['cpus']} --memory {facts['memory_mb']}m"
+        " ple-verifier bash -c 'bash /tests/test.sh > /logs/verifier/test-stdout.txt 2>&1')"
+        f"; echo create_rc=$? >> {st}"
+        f"; docker cp /workspace/root/. \"$cid\":/ >/dev/null; echo cp_in_rc=$? >> {st}"
+        f"; timeout {int(facts['timeout_sec'])} docker start -a \"$cid\" >/dev/null 2>&1; echo test_rc=$? >> {st}"
+        "; docker cp \"$cid\":/logs/verifier /workspace/out/ >/dev/null; "
+        f"echo cp_out_rc=$? >> {st}; true"
+    )
+    upload = (
+        f"for f in /workspace/out/status.txt /workspace/out/verifier/reward.json /workspace/out/verifier/reward.txt; do "
+        f"[ -f \"$f\" ] && gcloud storage cp -q \"$f\" {results_uri}/; done; true"
     )
     return {
         "steps": [
             # -q: print only the image id, so the grader's Dockerfile steps never reach the log.
             {"name": "gcr.io/cloud-builders/docker", "args": ["build", "-q", "-t", "ple-verifier", "-f", "tests/Dockerfile", "tests"]},
             {"name": "gcr.io/cloud-builders/docker", "entrypoint": "bash", "args": ["-c", run]},
+            {"name": "gcr.io/google.com/cloudsdktool/cloud-sdk:slim", "entrypoint": "bash", "args": ["-c", upload]},
         ],
         "timeout": f"{int(facts['timeout_sec']) + BUILD_MARGIN_S}s",
         "options": {"machineType": machine_type, "logging": "CLOUD_LOGGING_ONLY"},
     }
 
 
-def extract_grade_lines(log: str) -> dict:
-    """Pull only this script's GRADE_* lines out of a build log."""
+def parse_status(text: str) -> dict:
+    """status.txt lines `name_rc=N` -> {name_rc: int}. Unknown lines are ignored."""
     out = {}
-    for line in log.splitlines():
-        for key in ("GRADE_TEST_RC", "GRADE_REWARD_JSON", "GRADE_REWARD_TXT"):
-            tag = f"{key}: "
-            i = line.find(tag)
-            if i >= 0:
-                out[key] = line[i + len(tag):].strip()
+    for line in text.splitlines():
+        k, _, v = line.strip().partition("=")
+        if k.endswith("_rc") and v.lstrip("-").isdigit():
+            out[k] = int(v)
     return out
 
 
@@ -156,14 +163,20 @@ def submit(stage: Path, args) -> str:
     cmd = ["gcloud", "builds", "submit", str(stage), "--config", str(stage / "cloudbuild.json"),
            "--project", args.project, "--region", args.region, "--async", "--format", "value(id)"]
     if args.service_account:
-        cmd += ["--service-account", args.service_account]
+        sa = args.service_account
+        if not sa.startswith("projects/"):
+            sa = f"projects/{args.project}/serviceAccounts/{sa}"
+        cmd += ["--service-account", sa]
     if args.source_bucket:
         cmd += ["--gcs-source-staging-dir", f"gs://{args.source_bucket}/source"]
-    res = subprocess.run(cmd, check=True, capture_output=True, text=True)
+    res = subprocess.run(cmd, capture_output=True, text=True)
+    if res.returncode != 0:
+        # gcloud's own error text (no grader content is ever in it: the source is uploaded, not echoed)
+        raise SystemExit(f"grade.py: gcloud builds submit failed (rc {res.returncode}):\n{res.stderr.strip()[-2000:]}")
     return res.stdout.strip().splitlines()[-1]
 
 
-def wait_and_read(build_id: str, args, deadline_s: float) -> dict:
+def wait_and_read(build_id: str, results_uri: str, args, deadline_s: float) -> dict:
     t0 = time.time()
     status = ""
     while time.time() - t0 < deadline_s:
@@ -173,11 +186,13 @@ def wait_and_read(build_id: str, args, deadline_s: float) -> dict:
         if status in ("SUCCESS", "FAILURE", "INTERNAL_ERROR", "TIMEOUT", "CANCELLED", "EXPIRED"):
             break
         time.sleep(20)
-    log = subprocess.run(["gcloud", "builds", "log", build_id, "--project", args.project, "--region", args.region],
-                         capture_output=True, text=True).stdout
-    found = extract_grade_lines(log)  # the rest of the log is discarded unread
-    found["status"] = status
-    return found
+
+    def cat(name: str) -> str | None:
+        r = subprocess.run(["gcloud", "storage", "cat", f"{results_uri}/{name}"], capture_output=True, text=True)
+        return r.stdout if r.returncode == 0 else None
+
+    return {"status": status, "stages": parse_status(cat("status.txt") or ""),
+            "reward_json": cat("reward.json"), "reward_txt": cat("reward.txt")}
 
 
 def main() -> int:
@@ -198,6 +213,9 @@ def main() -> int:
     ap.add_argument("--dry-run", action="store_true", help="stage and print the build config; submit nothing")
     args = ap.parse_args()
 
+    if not args.dry_run and not args.source_bucket:
+        print("grade.py: refusing — pass --source-bucket (PLE_GRADER_BUCKET); results are read back from it", file=sys.stderr)
+        return 2
     if not args.dry_run and (not args.service_account or "-compute@" in args.service_account):
         print("grade.py: refusing — pass a dedicated --service-account (PLE_GRADER_SA); never the default compute SA", file=sys.stderr)
         return 2
@@ -220,7 +238,10 @@ def main() -> int:
                 print(f"grade.py: no submission at {sub}", file=sys.stderr)
                 return 2
             shutil.copyfile(sub, zpath)
-        cfg = build_config(facts)
+        run_id = time.strftime("%Y%m%dT%H%M%S") + "-" + os.urandom(3).hex()
+        bucket = args.source_bucket or "DRY-RUN-BUCKET"
+        results_uri = f"gs://{bucket}/results/{args.task}/{run_id}"
+        cfg = build_config(facts, results_uri)
         (stage / "cloudbuild.json").write_text(json.dumps(cfg, indent=1))
 
         if args.dry_run:
@@ -230,16 +251,16 @@ def main() -> int:
 
         t0 = time.time()
         build_id = submit(stage, args)
-    found = wait_and_read(build_id, args, facts["timeout_sec"] + BUILD_MARGIN_S + 600)
+    found = wait_and_read(build_id, results_uri, args, facts["timeout_sec"] + BUILD_MARGIN_S + 600)
     row = {"task": args.task, "label": args.label, "dataset_rev": REV, "build_id": build_id,
-           "build_status": found.get("status"), "test_rc": found.get("GRADE_TEST_RC"),
+           "build_status": found.get("status"), "stages": found.get("stages"), "results_uri": results_uri,
            "duration_s": round(time.time() - t0, 1), "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
     try:
-        reward, detail = parse_reward(found.get("GRADE_REWARD_JSON"), found.get("GRADE_REWARD_TXT"))
+        reward, detail = parse_reward(found.get("reward_json"), found.get("reward_txt"))
     except ValueError as e:
         row.update({"reward": None, "error": str(e)})
         _append(args.results_jsonl, row)
-        print(f"grade.py: no reward — {e} (build {build_id}, status {found.get('status')})", file=sys.stderr)
+        print(f"grade.py: no reward — {e} (build {build_id}, status {found.get('status')}, stages {found.get('stages')})", file=sys.stderr)
         return 1
     row.update({"reward": reward, "reward_detail": detail})
     _append(args.results_jsonl, row)

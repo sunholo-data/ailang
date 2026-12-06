@@ -198,13 +198,13 @@ deleted unread, and `fetch.sh` excludes `*/tests/*` explicitly.
 **Phase 0: Grading proof** (~1 day)
 - [x] Dataset access; task selection committed (`SELECTION.md`, 2026-12-06).
 - [x] Mark resolves the remaining Design Freeze items (2026-12-06).
-- [x] `fetch.sh` and `grade.py` with the Cloud Build backend (2026-12-06). `fetch.sh` verified: 3 tasks, 138 files, 0 paths under `tests/` or `solution/`. `grade.py` reproduces Harbor 0.20's separate-verifier contract, read from Harbor's source (`harbor/trial/trial.py` `_run_separate_verifier`, `harbor/verifier/verifier.py` `verify`, `harbor/models/trial/paths.py`): image built from `tests/`, each `artifacts` path restored at its original path, `test.sh` output to `/logs/verifier/test-stdout.txt`, `reward.json` before `reward.txt`, network off. 10 unit tests pass; `--dry-run` passes on all 3 tasks. Graders sit in `~/.ailang/state/ple-graders/`, never opened; only `GRADE_*` lines are read from the build log.
-- [ ] A dedicated build service account `ple-grader@ailang-dev` (logs writer, plus its own 7-day staging bucket; never the default compute SA). Needs Mark: creating it was outside an agent's remit.
-- [ ] Grade an **empty** submission for each task: it must score 0 cleanly, proving the grader runs before any harness exists.
+- [x] `fetch.sh` and `grade.py` with the Cloud Build backend (2026-12-06). `fetch.sh` verified: 3 tasks, 138 files, 0 paths under `tests/` or `solution/`. `grade.py` reproduces Harbor 0.20's separate-verifier contract, read from Harbor's source (`harbor/trial/trial.py` `_run_separate_verifier`, `harbor/verifier/verifier.py` `verify`, `harbor/models/trial/paths.py`): image built from `tests/`, each `artifacts` path restored at its original path, `test.sh` output to `/logs/verifier/test-stdout.txt`, `reward.json` before `reward.txt`, network off. No bind mounts (nested `docker run -v /workspace` dropped the files on Cloud Build, first attempt): inputs go in and outputs come out with `docker cp`, each stage writes its exit code to `status.txt`, and only `status.txt`, `reward.json` and `reward.txt` come back via the staging bucket. `test.sh`'s output never leaves the build, and the build log is not read. 11 unit tests pass. Graders sit in `~/.ailang/state/ple-graders/`, never opened.
+- [x] A dedicated build service account `ple-grader@ailang-dev.iam.gserviceaccount.com` (only `roles/logging.logWriter`, plus `objectAdmin` on its own bucket `gs://ailang-dev-ple-grader`, `europe-west3`), created by Mark 2026-12-06. Never the default compute SA.
+- [x] Grade an **empty** submission for each task: it must score 0 cleanly, proving the grader runs before any harness exists. **Done 2026-12-06:** all three score 0.0, every stage rc 0, about 2.5 minutes each (builds `f62da185…` and two more; rows in `~/.ailang/state/ple-grades.jsonl`). This proves the grader runs and writes a reward; it does not prove a correct package scores above 0 (no positive control exists without reading `solution/`). The Phase 2 smoke run is the first non-empty grade.
 
 **Phase 1: `sunholo/mcp_client`** (~1.5 days, in `ailang-packages`)
-- [ ] Pure JSON-RPC encode/decode with contracts and inline tests.
-- [ ] The `! {Net}` client: initialize, list, call, headers, session ID.
+- [x] Pure JSON-RPC encode/decode with contracts and inline tests (`ailang-packages` branch `feat/mcp-client`, 2026-12-06: 63 tests pass, 10 contracts verified by Z3).
+- [x] The `! {Net}` client: initialize, list, call, headers, session ID. Integration: 8/8 against a real `ailang serve-api --mcp-http`, 8/8 against a strict stateful stub (session id, protocol header, 401 redaction), 2/2 unauthenticated against World (`AuthError(401)`).
 - [ ] An integration test against a live `ailang-worldd` on loopback: list tools, call `workspace-list`.
 - [ ] Published to the registry.
 
@@ -380,7 +380,7 @@ hits the grader's 0.4 cap.
 | V26 | AILANG's provider factory has `api-key`, `oauth`, `adc`, `local` and `config-driven` lanes; `StepResult` returns `input_tokens`, `output_tokens`, `cache_read_input_tokens` and `cache_creation_input_tokens` per call | `internal/ai/factory/factory.go:34-40`; `std/ai.ail:155` | Confirmed |
 | V25 | World session lifetime and per-grant budget default to 3,600 s and 50; allowances cap at 12 h; app manifests allow lifetimes up to 604,800 s | `cmd/ailang-worldd/episode.go:228,240`; `host/approval/allowance.go:41`; `host/appmanifest/manifest.go:105-106` | Confirmed |
 | P5 | Whether the selected tasks' graders are timing-sensitive | Unknowable without reading graders | **PENDING** (swap rule) |
-| P8 | Each selected grader runs and scores an empty submission 0 under the chosen backend | Phase 0 | **PENDING** |
+| P8 | Each selected grader runs and scores an empty submission 0 under the chosen backend | Phase 0: three Cloud Build runs, 2026-12-06, reward 0.0, all stages rc 0 | Confirmed |
 | P9 | An Ollama Cloud model, in our harness, can produce a package that reaches the grader | Phase 2 smoke run | **PENDING** |
 | P10 | The 9 s exec lane suffices for warm Python emission steps, or World's long-lane write-back lands first | Phase 2 smoke run; World doc | **PENDING** |
 
