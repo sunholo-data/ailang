@@ -358,6 +358,81 @@ side by side. Binary: the dev build at `583f5f0c6`. Ladder: `claude-haiku-5-5` �
   repo, while a package agent's context does not. The pilot's tasks were too small for that to
   show.
 
+## Chess run 1 (2026-12-06): same quality, 25% cheaper, 2.3× slower; the one escalation was two bugs
+
+Task `task-chess` (`tools/pkgpar_swarm/task-chess/`): `examples/chess` split into 7 packages,
+about 1,100 lines. Three cumulative requests:
+1. SAN (new package `san`).
+2. Game record, PGN and draw rules (new package `game`).
+3. Chess960, which changes castling rights through board, fen, movegen, san, game and cli.
+
+Grading: an independent rules engine (`chesslib.py`). It matches 7 published perft suites, and
+on all 1,020 graded answers it agrees with python-chess (`crosscheck.py`). Hidden cases per
+stage: 28, 38, 57.
+
+Setup:
+- One run per arm, run one after the other.
+- Binary `e6bb264f6`.
+- Per-agent caps for both arms: 150 turns and 3,600 s.
+- Ladder: Haiku 5.5 → Luna → Opus 5.5.
+
+| | Arm A (Opus alone) | Arm D (Opus lead + ladder) | D / A |
+|---|---|---|---|
+| Hidden cases passed | 28/28, 38/38, 57/57 | 28/28, 38/38, 57/57 | equal |
+| Wall-clock (stage 1, 2, 3) | **578 s** (118, 147, 313) | **1,356 s** (244, 310, 802) | 2.3× slower |
+| Frontier output tokens | 41.2k | 33.9k | **0.82** |
+| Frontier input, fresh / cached | 154k / 2.30M | 111k / 501k | 0.72 / 0.22 |
+| All output tokens | 41.2k | 209.9k | 5.1 |
+| List-price cost (Claude Code's own figure; subscription, nothing billed) | **$2.52** | **$1.88** (Opus $1.66, Haiku $0.22) | **0.75** |
+| Agent runs | 3 | 15 (3 lead, 10 Haiku, 1 Luna, 1 Opus) | |
+
+Compared with the inventory pilot, the larger task moved cost and frontier tokens in D's
+favour:
+- Frontier output went from 0.98 of A to 0.82.
+- Cached frontier input fell to 0.22 of A. The solo session re-reads its growing context
+  every turn; the lead does not.
+- The money reversed, from about equal to 25% cheaper.
+
+Speed is still D's loss. The lead turn and the ordered layers dominate; chess layers are narrow,
+with only stage 3 running packages side by side.
+
+H-COST (frontier output ≤ 40% of A) is still not met.
+
+**The one escalation (stage 3, board: Haiku → Luna → Opus) was caused by two bugs, not by
+model capability:**
+1. **Haiku (tier 0) was refused as an unapproved breaking change.** It followed the lead's
+   non-breaking brief exactly and added contracts to its new exports. The classifier counted
+   any contract difference as C, even on functions that did not exist before. Fixed in
+   `6b088fe90` (D7 amended; replaying the real checkpoints gives C before the fix, B after).
+2. **Luna's "no green checkpoint" (tier 1) was the harness.** Luna wrote board and `ailang
+   check` passed. Then codex's `shell_environment_policy` (`inherit = "core"`) dropped
+   `AILANG_CHECKPOINT_ROOT`, so the checkpoint went to the default store and the sandbox
+   refused it. Fixed in `3083adce7`.
+
+So the cost of Opus at tier 2 here is bug cost. With both fixes, board would most likely have
+finished at tier 0. Run 1 has still never measured a genuine cheap-model failure.
+
+**A confinement gap found and closed (`3083adce7`):** agent shells inherited the launching
+session's API keys (15 secrets, including OpenRouter, an OP service account and Google). Two
+paths: the harness removed only two names, and codex's `zsh -lc` re-sourced `~/.zshenv`.
+Agents now start from an allowlisted environment with an empty `ZDOTDIR`. Verified through the
+harness: no keys reach either executor's shell. Run 1's results are unaffected; the agents
+used the pinned binary and their own store.
+
+**AILANG fixes found by building and running this task:**
+- `e6bb264f6`: the lock refresh dry run wrote a lock for a package with no dependencies.
+- `6b088fe90`: contracts on new exports were classed as breaking.
+
+**Harness additions:**
+- Task-generic configuration.
+- New-package skeletons.
+- An automatic refresh cascade: unbriefed dependents are re-checkpointed with no agent, and a
+  failure is reported to the lead.
+
+**Next:**
+- Chess run 2 on the fixed binary and harness, to see the ladder without the two bugs.
+- A wider task, where layers have 4 or more independent packages, to test H-SPEED.
+
 ## Roadmap: run swarms under AILANG World (decided 2026-12-06)
 
 Mark's ruling: **test the swarm as designed today, outside World; the long-term home is AILANG
