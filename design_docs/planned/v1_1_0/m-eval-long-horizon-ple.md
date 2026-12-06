@@ -209,10 +209,10 @@ deleted unread, and `fetch.sh` excludes `*/tests/*` explicitly.
 - [ ] Published to the registry.
 
 **Phase 2: The harness, Python arm only** (~3 days, own repo)
-- [ ] Loop, World tool backend, stages, policies, traces.
-- [ ] The driver: worktree and venv prep, mint, run, grade, outcome record, report capture.
+- [~] Loop, World tool backend, stages, policies, traces. **2026-12-06 (ple-harness `415eec2`, local only):** loop, stages, policies, spend guard, local backend and JSONL event log run end to end against a stub OpenAI-compatible model (8 loop tests). `spend.ail` and `policy.ail` verify under Z3; mutating the guard fails both Z3 and the cap test. The World backend type-checks but is unexercised: it waits on the attended World setup (PLE exec profile with a `py` command, daemon restart, launch presets, allowance grants).
+- [~] The driver: worktree and venv prep, mint, run, grade, outcome record, report capture. **2026-12-06:** worktree copy, `/filesystem/` rewrite, uv venv from the task Dockerfile's pinned pip set, config, harness run, `grade.py` call and `record.json` work end to end with the stub (`test_driver_end_to_end_with_stub`). Minting, `outcome record`, `episode report` and `provenance` wait on the World setup; `--backend world` refuses until then.
 - [ ] One smoke run on one task with a short budget: it must write a `submission.zip` that reaches the grader and a banked outcome record. Pick the Ollama Cloud model from this run.
-- [ ] Spend-guard tests: a metered profile without `--allow-metered` is refused before any model call; a fixture run whose next step would cross `--max-usd` stops with its last `submission.zip` intact. These run against a stub provider, so they spend nothing.
+- [x] Spend-guard tests (2026-12-06, `tests/test_driver.py`, `tests/test_loop.py`; 20/20 pass): a metered profile without `--allow-metered` is refused before any model call; a fixture run whose next step would cross `--max-usd` stops with its last `submission.zip` intact. These run against a stub provider, so they spend nothing.
 
 **Phase 3: The AILANG arm** (~1 day)
 - [ ] `ARM_AILANG.md`; `ailang check --verify` wired as a stage.
