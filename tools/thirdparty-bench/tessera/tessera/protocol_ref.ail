@@ -1,0 +1,503 @@
+module tessera/protocol
+
+import std/list (map, filter, foldl, sortBy, concat)
+import std/option (Option, Some, None)
+import std/string (compare)
+import tessera/types (
+  WriteEntry, KeyVal, TxHandle, PreparedEntry, DecisionEntry, AppliedEntry,
+  VersionEntry, RuntimeView, Call, CallBegin, CallWrite, CallRead,
+  CallAttemptRead, CallPrepare, CallDecide, CallApply, CallAbort, CallCommit,
+  CallAcquire, CallRelease, CallPark, CallWake, CallPump, CallRecover,
+  YieldResult, ResNone, ResBool, ResInt,
+  Request, ReqBegin, ReqRead, ReqReadOk, ReqWrite, ReqVote, ReqPrepare,
+  ReqApply, ReqDecide, ReqAbortCell, ReqAcquire, ReqRelease, ReqPark,
+  ReqWake, ReqRecover, ReqRequestResolution, ReqRetry,
+  ReturnVal, RetNone, RetBool, RetString, RetTx, RetDecision,
+  StepOut, OutYield, OutReturn, OutError
+)
+
+-- Pure AILANG reference implementation of the Tessera 2PC protocol.
+
+type WaiterEntry = { cell: string, txns: [string] }
+
+type Cont =
+  | KReturn(ReturnVal)
+  | KReturnBoolFromYield
+  | KEmit(Request)
+  | KWakeAll([string])
+  | KRelease(string)
+  | KAfterRelease
+  | KPark(string, string)
+  | KAcquireLoop(string)
+  | KAcquireCheck(string, int, int)
+  | KReadLoop(TxHandle, string, string)
+  | KAfterReadWait(TxHandle, string, string, bool)
+  | KPrepareCells(TxHandle, [string])
+  | KAfterPrepareAcquire(TxHandle, string)
+  | KDecideAfterAcquire(TxHandle, int)
+  | KApplyCell(string, string)
+  | KAfterApplyAcquire(string, string)
+  | KAbortCells(string, [string])
+  | KAfterAbortAcquire(string, string)
+  | KCommitAfterAcquire(TxHandle, Option[int], [string])
+  | KCommitPrepareCells(TxHandle, [string])
+  | KCommitDecide(TxHandle, Option[int], [string])
+  | KCommitApplyCells(string, [string])
+  | KCommitAfterApply(string, string)
+  | KRecoverAdopt
+  | KRecoverPairs([{ cell: string, txn: string }])
+  | KRecoverAfterApply(string, string)
+  | KRecoverAfterAbort(string, string)
+
+type ConvEntry = { id: int, stack: [Cont] }
+
+export type State = {
+  epoch: int,
+  barrierWaiters: [WaiterEntry],
+  applyWaiters: [WaiterEntry],
+  slotWaiters: [string],
+  releaseGen: int,
+  convs: [ConvEntry]
+}
+
+export pure func initState(epoch: int) -> State =
+  {
+    epoch: epoch,
+    barrierWaiters: [],
+    applyWaiters: [],
+    slotWaiters: [],
+    releaseGen: 0,
+    convs: []
+  }
+
+-- Helpers: deterministic sorting & deduplication
+
+pure func strLess(a: string, b: string) -> int = compare(a, b)
+
+pure func containsStr(xs: [string], target: string) -> bool =
+  match xs {
+    [] => false,
+    x :: rest => if x == target then true else containsStr(rest, target)
+  }
+
+pure func addUniqueStr(xs: [string], v: string) -> [string] =
+  if containsStr(xs, v) then xs else sortBy(strLess, v :: xs)
+
+pure func registerWaiter(reg: [WaiterEntry], cell: string, txn: string) -> [WaiterEntry] =
+  match reg {
+    [] => [{ cell: cell, txns: [txn] }],
+    e :: rest =>
+      if e.cell == cell then { cell: e.cell, txns: addUniqueStr(e.txns, txn) } :: rest
+      else e :: registerWaiter(rest, cell, txn)
+  }
+
+pure func drainWaiter(reg: [WaiterEntry], cell: string) -> ([WaiterEntry], [string]) =
+  match reg {
+    [] => ([], []),
+    e :: rest =>
+      if e.cell == cell then (rest, sortBy(strLess, e.txns))
+      else {
+        let (rest2, drained) = drainWaiter(rest, cell)
+        (e :: rest2, drained)
+      }
+  }
+
+pure func drainMultiWaiters(reg: [WaiterEntry], cells: [string]) -> ([WaiterEntry], [string]) =
+  match cells {
+    [] => (reg, []),
+    c :: rest => {
+      let (reg1, w1) = drainWaiter(reg, c)
+      let (reg2, w2) = drainMultiWaiters(reg1, rest)
+      (reg2, concat(w1, w2))
+    }
+  }
+
+pure func getConv(convs: [ConvEntry], id: int) -> [Cont] =
+  match convs {
+    [] => [],
+    e :: rest => if e.id == id then e.stack else getConv(rest, id)
+  }
+
+pure func setConv(convs: [ConvEntry], id: int, stack: [Cont]) -> [ConvEntry] =
+  match convs {
+    [] => [{ id: id, stack: stack }],
+    e :: rest =>
+      if e.id == id then { id: id, stack: stack } :: rest
+      else e :: setConv(rest, id, stack)
+  }
+
+pure func dropConv(convs: [ConvEntry], id: int) -> [ConvEntry] =
+  filter(\e. e.id != id, convs)
+
+-- RuntimeView query helpers
+
+pure func isStale(st: State, rt: RuntimeView) -> bool = st.epoch != rt.epoch
+
+pure func findDecision(ds: [DecisionEntry], txn: string) -> Option[DecisionEntry] =
+  match ds {
+    [] => None,
+    d :: rest => if d.txn == txn then Some(d) else findDecision(rest, txn)
+  }
+
+pure func isApplied(ap: [AppliedEntry], txn: string, cell: string) -> bool =
+  match ap {
+    [] => false,
+    a :: rest => if a.txn == txn && a.cell == cell then true else isApplied(rest, txn, cell)
+  }
+
+pure func hasKey(ws: [KeyVal], key: string) -> bool =
+  match ws {
+    [] => false,
+    kv :: rest => if kv.key == key then true else hasKey(rest, key)
+  }
+
+pure func cellsOfTx(tx: TxHandle) -> [string] =
+  foldl(\acc w. addUniqueStr(acc, w.cell), [], tx.writes)
+
+pure func writesetForCell(tx: TxHandle, cell: string) -> [KeyVal] =
+  sortBy(\a b. strLess(a.key, b.key),
+    map(\w. { key: w.key, val: w.val }, filter(\w. w.cell == cell, tx.writes)))
+
+pure func preparedCellsForTxn(ps: [PreparedEntry], txn: string) -> [string] =
+  foldl(\acc p. if p.txn == txn then addUniqueStr(acc, p.cell) else acc, [], ps)
+
+pure func maxIntList(xs: [int], cur: int) -> int =
+  match xs {
+    [] => cur,
+    x :: rest => maxIntList(rest, if x > cur then x else cur)
+  }
+
+pure func prepareTs(rt: RuntimeView, cell: string, readTs: int) -> int = {
+  let appTs = map(\a. a.cts, filter(\a. a.cell == cell, rt.applied))
+  let prepTs = map(\p. p.pts, filter(\p. p.cell == cell, rt.prepared))
+  maxIntList(concat(appTs, prepTs), readTs) + 1
+}
+
+pure func maxPreparedPts(ps: [PreparedEntry], txn: string) -> Option[int] =
+  foldl(\acc p.
+    if p.txn != txn then acc
+    else match acc {
+      None => Some(p.pts),
+      Some(m) => Some(if p.pts > m then p.pts else m)
+    }, None, ps)
+
+pure func chooseCts(rt: RuntimeView, tx: TxHandle, commitTs: Option[int]) -> Option[int] = {
+  let maxPts = maxPreparedPts(rt.prepared, tx.txn)
+  match commitTs {
+    None =>
+      match maxPts {
+        None => Some(tx.readTs + 1),
+        Some(mp) => Some(mp + 1)
+      },
+    Some(cts) =>
+      match maxPts {
+        None => Some(cts),
+        Some(mp) => if cts <= mp then None else Some(cts)
+      }
+  }
+}
+
+pure func hasBarrier(rt: RuntimeView, cell: string, key: string, readTs: int) -> bool =
+  match filter(\p. p.cell == cell && p.pts < readTs && hasKey(p.writeset, key) &&
+                   match findDecision(rt.decisions, p.txn) { None => true, Some(_) => false },
+               rt.prepared) {
+    [] => false,
+    _ => true
+  }
+
+pure func hasAwaitingApply(rt: RuntimeView, cell: string, key: string, readTs: int) -> bool =
+  match filter(\p. p.cell == cell && p.pts < readTs && hasKey(p.writeset, key) &&
+                   not isApplied(rt.applied, p.txn, cell) &&
+                   match findDecision(rt.decisions, p.txn) {
+                     Some(d) => d.decision == "commit",
+                     None => false
+                   },
+               rt.prepared) {
+    [] => false,
+    _ => true
+  }
+
+pure func visibleVal(rt: RuntimeView, readTs: int) -> Option[string] =
+  match foldl(\acc v.
+    if v.cts >= readTs then acc
+    else match acc {
+      None => Some(v),
+      Some(best) => if v.cts > best.cts then Some(v) else Some(best)
+    }, None, rt.versions) {
+    None => None,
+    Some(best) => Some(best.val)
+  }
+
+-- Continuation engine
+
+pure func finish(st: State, convId: int, ret: ReturnVal) -> (State, StepOut) =
+  ({ st | convs: dropConv(st.convs, convId) }, OutReturn(ret))
+
+pure func yieldNext(st: State, convId: int, req: Request, rest: [Cont]) -> (State, StepOut) =
+  ({ st | convs: setConv(st.convs, convId, rest) }, OutYield(req))
+
+pure func runStack(st: State, convId: int, stack: [Cont], yr: YieldResult, rt: RuntimeView) -> (State, StepOut) =
+  match stack {
+    [] => finish(st, convId, RetNone),
+    k :: rest =>
+      match k {
+        KReturn(ret) => finish(st, convId, ret),
+        KReturnBoolFromYield =>
+          match yr {
+            ResBool(b) => finish(st, convId, RetBool(b)),
+            _ => finish(st, convId, RetBool(false))
+          },
+        KEmit(req) => yieldNext(st, convId, req, rest),
+        KWakeAll(ws) =>
+          match ws {
+            [] => runStack(st, convId, rest, ResNone, rt),
+            w :: more => yieldNext(st, convId, ReqWake(w), KWakeAll(more) :: rest)
+          },
+        KRelease(txn) =>
+          yieldNext(st, convId, ReqRelease(txn), KAfterRelease :: rest),
+        KAfterRelease => {
+          let ws = sortBy(strLess, st.slotWaiters)
+          let st1 = { st | releaseGen: st.releaseGen + 1, slotWaiters: [] }
+          runStack(st1, convId, KWakeAll(ws) :: rest, ResNone, rt)
+        },
+        KPark(txn, reason) =>
+          yieldNext(st, convId, ReqPark(txn, reason), KEmit(ReqRetry) :: rest),
+        KAcquireLoop(txn) =>
+          yieldNext(st, convId, ReqAcquire(txn), KAcquireCheck(txn, st.releaseGen, rt.epoch) :: rest),
+        KAcquireCheck(txn, gen, ep) =>
+          match yr {
+            ResBool(true) => runStack(st, convId, rest, ResNone, rt),
+            _ =>
+              if st.releaseGen != gen || rt.epoch != ep then
+                runStack(st, convId, KAcquireLoop(txn) :: rest, ResNone, rt)
+              else {
+                let st1 = { st | slotWaiters: addUniqueStr(st.slotWaiters, txn) }
+                runStack(st1, convId, KPark(txn, "slot-unavailable") :: KAcquireLoop(txn) :: rest, ResNone, rt)
+              }
+          },
+        KReadLoop(tx, cell, key) =>
+          if hasBarrier(rt, cell, key, tx.readTs) then
+            yieldNext(st, convId, ReqRead(tx.txn, cell, key), KAfterReadWait(tx, cell, key, true) :: rest)
+          else
+            match visibleVal(rt, tx.readTs) {
+              Some(v) => yieldNext(st, convId, ReqReadOk(tx.txn, cell, key, v), KReturn(RetString(v)) :: rest),
+              None =>
+                if hasAwaitingApply(rt, cell, key, tx.readTs) then
+                  yieldNext(st, convId, ReqRead(tx.txn, cell, key), KAfterReadWait(tx, cell, key, false) :: rest)
+                else
+                  yieldNext(st, convId, ReqRead(tx.txn, cell, key), KReturn(RetNone) :: rest)
+            },
+        KAfterReadWait(tx, cell, key, isBar) =>
+          if isBar then
+            if not hasBarrier(rt, cell, key, tx.readTs) then
+              runStack(st, convId, KReadLoop(tx, cell, key) :: rest, ResNone, rt)
+            else {
+              let st1 = { st | barrierWaiters: registerWaiter(st.barrierWaiters, cell, tx.txn) }
+              runStack(st1, convId, KPark(tx.txn, "prepared-barrier") :: KReadLoop(tx, cell, key) :: rest, ResNone, rt)
+            }
+          else
+            if not hasAwaitingApply(rt, cell, key, tx.readTs) then
+              runStack(st, convId, KReadLoop(tx, cell, key) :: rest, ResNone, rt)
+            else {
+              let st1 = { st | applyWaiters: registerWaiter(st.applyWaiters, cell, tx.txn) }
+              runStack(st1, convId, KPark(tx.txn, "await-apply") :: KReadLoop(tx, cell, key) :: rest, ResNone, rt)
+            },
+        KPrepareCells(tx, cells) =>
+          match cells {
+            [] => runStack(st, convId, rest, ResNone, rt),
+            c :: more =>
+              runStack(st, convId,
+                KAcquireLoop(tx.txn) :: KAfterPrepareAcquire(tx, c) :: KPrepareCells(tx, more) :: rest,
+                ResNone, rt)
+          },
+        KAfterPrepareAcquire(tx, cell) => {
+          let pts = prepareTs(rt, cell, tx.readTs)
+          let ws = writesetForCell(tx, cell)
+          yieldNext(st, convId, ReqPrepare(tx.txn, tx.txn, cell, pts, ws),
+            KEmit(ReqVote(tx.txn, cell, true)) :: KRelease(tx.txn) :: rest)
+        },
+        KDecideAfterAcquire(tx, cts) => {
+          let cells = cellsOfTx(tx)
+          let (bw1, waiters) = drainMultiWaiters(st.barrierWaiters, cells)
+          let st1 = { st | barrierWaiters: bw1 }
+          yieldNext(st1, convId, ReqDecide(tx.txn, tx.txn, "commit", cts),
+            KWakeAll(waiters) :: KRelease(tx.txn) :: KReturn(RetDecision("commit", cts)) :: rest)
+        },
+        KApplyCell(txn, cell) =>
+          if isStale(st, rt) || isApplied(rt.applied, txn, cell) then
+            runStack(st, convId, rest, ResNone, rt)
+          else
+            runStack(st, convId, KAcquireLoop(txn) :: KAfterApplyAcquire(txn, cell) :: rest, ResNone, rt),
+        KAfterApplyAcquire(txn, cell) => {
+          let (aw1, waiters) = drainWaiter(st.applyWaiters, cell)
+          let st1 = { st | applyWaiters: aw1 }
+          yieldNext(st1, convId, ReqApply(txn, txn, cell), KRelease(txn) :: KWakeAll(waiters) :: rest)
+        },
+        KAbortCells(txn, cells) =>
+          match cells {
+            [] => runStack(st, convId, rest, ResNone, rt),
+            c :: more =>
+              runStack(st, convId, KAcquireLoop(txn) :: KAfterAbortAcquire(txn, c) :: KAbortCells(txn, more) :: rest, ResNone, rt)
+          },
+        KAfterAbortAcquire(txn, cell) => {
+          let (bw1, bws) = drainWaiter(st.barrierWaiters, cell)
+          let (aw1, aws) = drainWaiter(st.applyWaiters, cell)
+          let st1 = { st | barrierWaiters: bw1, applyWaiters: aw1 }
+          yieldNext(st1, convId, ReqAbortCell(txn, txn, cell),
+            KRelease(txn) :: KWakeAll(concat(bws, aws)) :: rest)
+        },
+        KCommitAfterAcquire(tx, commitTs, cells) =>
+          runStack(st, convId, KCommitPrepareCells(tx, cells) :: KCommitDecide(tx, commitTs, cells) :: rest, ResNone, rt),
+        KCommitPrepareCells(tx, cells) =>
+          match cells {
+            [] => runStack(st, convId, rest, ResNone, rt),
+            c :: more => {
+              let pts = prepareTs(rt, c, tx.readTs)
+              let ws = writesetForCell(tx, c)
+              yieldNext(st, convId, ReqPrepare(tx.txn, tx.txn, c, pts, ws),
+                KEmit(ReqVote(tx.txn, c, true)) :: KCommitPrepareCells(tx, more) :: rest)
+            }
+          },
+        KCommitDecide(tx, commitTs, cells) =>
+          match chooseCts(rt, tx, commitTs) {
+            None => ({ st | convs: dropConv(st.convs, convId) }, OutError("commit_ts must exceed max prepare_ts")),
+            Some(cts) => {
+              let (bw1, waiters) = drainMultiWaiters(st.barrierWaiters, cells)
+              let st1 = { st | barrierWaiters: bw1 }
+              yieldNext(st1, convId, ReqDecide(tx.txn, tx.txn, "commit", cts),
+                KWakeAll(waiters) :: KCommitApplyCells(tx.txn, cells) :: KRelease(tx.txn) :: KReturn(RetString("commit")) :: rest)
+            }
+          },
+        KCommitApplyCells(txn, cells) =>
+          match cells {
+            [] => runStack(st, convId, rest, ResNone, rt),
+            c :: more =>
+              if isApplied(rt.applied, txn, c) then
+                runStack(st, convId, KCommitApplyCells(txn, more) :: rest, ResNone, rt)
+              else
+                yieldNext(st, convId, ReqApply(txn, txn, c),
+                  KCommitAfterApply(txn, c) :: KCommitApplyCells(txn, more) :: rest)
+          },
+        KCommitAfterApply(txn, cell) => {
+          let (aw1, waiters) = drainWaiter(st.applyWaiters, cell)
+          let st1 = { st | applyWaiters: aw1 }
+          runStack(st1, convId, KWakeAll(waiters) :: rest, ResNone, rt)
+        },
+        KRecoverAdopt => {
+          let newEp = match yr { ResInt(e) => e, _ => rt.epoch }
+          let st1 = { st | epoch: newEp }
+          let pairs = map(\p. { cell: p.cell, txn: p.txn }, rt.prepared)
+          runStack(st1, convId, KRecoverPairs(pairs) :: rest, ResNone, rt)
+        },
+        KRecoverPairs(pairs) =>
+          match pairs {
+            [] => runStack(st, convId, rest, ResNone, rt),
+            pr :: more =>
+              match findDecision(rt.decisions, pr.txn) {
+                Some(d) =>
+                  if d.decision == "commit" then
+                    if isApplied(rt.applied, pr.txn, pr.cell) then
+                      runStack(st, convId, KRecoverPairs(more) :: rest, ResNone, rt)
+                    else
+                      yieldNext(st, convId, ReqAcquire(pr.txn),
+                        KEmit(ReqApply(pr.txn, pr.txn, pr.cell)) :: KRelease(pr.txn) ::
+                        KRecoverAfterApply(pr.txn, pr.cell) :: KRecoverPairs(more) :: rest)
+                  else
+                    yieldNext(st, convId, ReqAcquire(pr.txn),
+                      KEmit(ReqAbortCell(pr.txn, pr.txn, pr.cell)) :: KRelease(pr.txn) ::
+                      KRecoverAfterAbort(pr.txn, pr.cell) :: KRecoverPairs(more) :: rest),
+                None =>
+                  yieldNext(st, convId, ReqAcquire(pr.txn),
+                    KEmit(ReqAbortCell(pr.txn, pr.txn, pr.cell)) :: KRelease(pr.txn) ::
+                    KRecoverAfterAbort(pr.txn, pr.cell) :: KRecoverPairs(more) :: rest)
+              }
+          },
+        KRecoverAfterApply(txn, cell) => {
+          let (aw1, waiters) = drainWaiter(st.applyWaiters, cell)
+          let st1 = { st | applyWaiters: aw1 }
+          runStack(st1, convId, KWakeAll(waiters) :: rest, ResNone, rt)
+        },
+        KRecoverAfterAbort(txn, cell) => {
+          let (bw1, bws) = drainWaiter(st.barrierWaiters, cell)
+          let (aw1, aws) = drainWaiter(st.applyWaiters, cell)
+          let st1 = { st | barrierWaiters: bw1, applyWaiters: aw1 }
+          runStack(st1, convId, KWakeAll(concat(bws, aws)) :: rest, ResNone, rt)
+        }
+      }
+  }
+
+-- Public conversation entrypoints
+
+export pure func startConv(st: State, convId: int, call: Call, rt: RuntimeView) -> (State, StepOut) =
+  match call {
+    CallBegin(txn, readTs) =>
+      yieldNext(st, convId, ReqBegin(txn, readTs), [KReturn(RetTx(txn, readTs))]),
+    CallWrite(tx, cell, key, _) =>
+      yieldNext(st, convId, ReqWrite(tx.txn, cell, key), [KReturn(RetNone)]),
+    CallRead(tx, cell, key) =>
+      runStack(st, convId, [KReadLoop(tx, cell, key)], ResNone, rt),
+    CallAttemptRead(tx, cell, key) =>
+      if hasBarrier(rt, cell, key, tx.readTs) then
+        yieldNext(st, convId, ReqRead(tx.txn, cell, key), [KReturn(RetNone)])
+      else
+        match visibleVal(rt, tx.readTs) {
+          Some(v) => yieldNext(st, convId, ReqReadOk(tx.txn, cell, key, v), [KReturn(RetString(v))]),
+          None => yieldNext(st, convId, ReqRead(tx.txn, cell, key), [KReturn(RetNone)])
+        },
+    CallPrepare(tx) =>
+      if isStale(st, rt) then finish(st, convId, RetNone)
+      else yieldNext(st, convId, ReqRequestResolution(tx.txn),
+        [KPrepareCells(tx, cellsOfTx(tx)), KReturn(RetBool(true))]),
+    CallDecide(tx, commitTs) =>
+      if isStale(st, rt) then finish(st, convId, RetNone)
+      else match findDecision(rt.decisions, tx.txn) {
+        Some(d) => finish(st, convId, RetDecision(d.decision, d.cts)),
+        None =>
+          match chooseCts(rt, tx, commitTs) {
+            None => (st, OutError("commit_ts must exceed max prepare_ts")),
+            Some(cts) => runStack(st, convId, [KAcquireLoop(tx.txn), KDecideAfterAcquire(tx, cts)], ResNone, rt)
+          }
+      },
+    CallApply(txn, cell) =>
+      runStack(st, convId, [KApplyCell(txn, cell)], ResNone, rt),
+    CallAbort(tx) =>
+      if isStale(st, rt) then finish(st, convId, RetNone)
+      else match findDecision(rt.decisions, tx.txn) {
+        Some(d) => finish(st, convId, RetDecision(d.decision, d.cts)),
+        None => {
+          let pcells = preparedCellsForTxn(rt.prepared, tx.txn)
+          let cells = match pcells { [] => cellsOfTx(tx), _ => pcells }
+          runStack(st, convId, [KAbortCells(tx.txn, cells)], ResNone, rt)
+        }
+      },
+    CallCommit(tx, commitTs) =>
+      if isStale(st, rt) then finish(st, convId, RetNone)
+      else match findDecision(rt.decisions, tx.txn) {
+        Some(d) =>
+          if d.decision == "commit" then {
+            let unapplied = filter(\c. not isApplied(rt.applied, tx.txn, c), preparedCellsForTxn(rt.prepared, tx.txn))
+            let steps = map(\c. KApplyCell(tx.txn, c), unapplied)
+            runStack(st, convId, concat(steps, [KReturn(RetString(d.decision))]), ResNone, rt)
+          } else finish(st, convId, RetString(d.decision)),
+        None => {
+          let cells = cellsOfTx(tx)
+          yieldNext(st, convId, ReqRequestResolution(tx.txn),
+            [KAcquireLoop(tx.txn), KCommitAfterAcquire(tx, commitTs, cells)])
+        }
+      },
+    CallAcquire(txn) =>
+      yieldNext(st, convId, ReqAcquire(txn), [KReturnBoolFromYield]),
+    CallRelease(txn) =>
+      runStack(st, convId, [KRelease(txn)], ResNone, rt),
+    CallPark(txn, reason) =>
+      runStack(st, convId, [KPark(txn, reason)], ResNone, rt),
+    CallWake(txn) =>
+      yieldNext(st, convId, ReqWake(txn), [KReturn(RetNone)]),
+    CallPump =>
+      finish(st, convId, RetNone),
+    CallRecover =>
+      yieldNext(st, convId, ReqRecover, [KRecoverAdopt])
+  }
+
+export pure func resumeConv(st: State, convId: int, yr: YieldResult, rt: RuntimeView) -> (State, StepOut) =
+  runStack(st, convId, getConv(st.convs, convId), yr, rt)

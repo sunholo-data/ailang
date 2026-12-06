@@ -157,7 +157,7 @@ func copyPackageContents(srcDir, destDir string) error {
 		return err
 	}
 
-	return filepath.Walk(srcDir, func(path string, info os.FileInfo, err error) error {
+	return filepath.Walk(srcDir, SkipVanished(srcDir, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
 		}
@@ -180,7 +180,7 @@ func copyPackageContents(srcDir, destDir string) error {
 			return nil
 		}
 		return copyFile(path, filepath.Join(destDir, rel))
-	})
+	}))
 }
 
 func shouldStageFile(rel string) bool {

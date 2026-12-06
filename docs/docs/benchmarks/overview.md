@@ -26,12 +26,12 @@ This page is the map. Each view answers a different question.
 ## The views
 
 ### [Model Leaderboard](/docs/benchmarks/performance)
-The main comparison: ELO/status, AILANG and optional Python results, scoped cost per solved task, timing boundaries, and original measurement versions. Undefeated models remain visible at the top; smaller samples are marked provisional. Overall pass-rate and model-ELO plots show saved history, while each model opens its recorded outcomes and provenance. Direct-model and coding-agent modes stay separate.
+The main comparison. It opens with the current release's picks — the strongest model, the best value, and how AILANG compares with Python for the same models — and a chart of pass rate against cost per solved task. Below that, every model's saved AILANG results with its Python score marked on the same bar, cost per solved task, and a trend of AILANG against Python across releases. Select a model for its full record: ELO, timing, tokens, measured versions and outcomes. Direct-model and coding-agent results stay separate.
 
 The default is **latest saved evidence**, rather than a new full baseline for each release. Publication dates and measured language versions are different: a snapshot may reuse runs from several earlier versions. Existing snapshots remain inspectable and downloadable. Changing model/task mixes are labeled as descriptive trends; a fixed-panel comparison is needed to isolate language improvement.
 
 ### [ELO &amp; Difficulty](/docs/benchmarks/elo)
-Two ratings, both *derived* from head-to-head results rather than hand-assigned: a **capability** rating per model and a **difficulty** rating per benchmark. Split by mode (standard vs agent); the on-device GPU agents are ranked and highlighted here in agent mode. Click any benchmark to jump straight to its spec sheet in the Gallery.
+Two ratings, both *derived* from head-to-head results rather than hand-assigned: a **capability** rating per model and a **difficulty** rating per benchmark. Split by mode (standard vs agent); the on-device GPU agents are ranked and highlighted here in agent mode. Click any benchmark to jump straight to its spec sheet in the Gallery. Each model's ELO across releases is charted at the bottom.
 
 ### [Agent Harness Explorer](/docs/benchmarks/explorer)
 Agent mode only — the same model run through different agentic CLIs (Claude, Codex, opencode, Pi, motoko). Includes the like-for-like **agent-uplift** table (how much a model gains from a multi-turn loop vs a plain 0-shot call) and per-executor agent performance.

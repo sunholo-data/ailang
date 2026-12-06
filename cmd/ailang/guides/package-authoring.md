@@ -6,6 +6,13 @@ whole prompt, including contracts, testing and packages), `ailang docs --help`,
 documentation. Reproduce suspected limitations with a minimal `ailang check`
 before adopting old workarounds. Use web sources for external protocols when needed.
 
+Before writing an adapter or helper, check what exists: `ailang search <term>`
+finds registry packages (the stdlib docs above cover only std/). To compose
+with a package, read its interface instead of its source:
+`ailang pkg docs vendor/name/module` prints one module's types, signatures,
+effects and contracts at the version your ailang.lock pins, and
+`ailang pkg docs vendor/name --signatures` prints every exported module.
+
 ## Structure and style
 
 - Scaffold with `ailang init package --name vendor/name`. Names use underscores.

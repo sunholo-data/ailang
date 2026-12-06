@@ -171,7 +171,7 @@ func (r *RepairRunner) Run(ctx context.Context, prompt string) (*RunMetrics, err
 		metrics.LLMWallMs += repairResult.WallMS
 		// Recompute cost over the accumulated totals: populateMetrics priced
 		// only the first attempt, so repair tokens were never billed.
-		metrics.CostUSD = CalculateCostWithBreakdown(metrics.Model, metrics.InputTokens, metrics.OutputTokens+metrics.ReasonTokens)
+		metrics.CostUSD = standardRunCost(metrics)
 	}
 
 	return metrics, nil
@@ -337,16 +337,8 @@ func (r *RepairRunner) populateMetrics(metrics *RunMetrics, result *attemptResul
 	// CacheAccounted vouches for the two cache fields above: standard mode
 	// genuinely records them, so a 0 here means "no cache reads", not "nobody
 	// looked". Without the flag FreshTokens() refuses to report on the row.
-	//
-	// CostUSD stays at the UNCACHED list rate deliberately (Mark, 2026-09-05):
-	// it is a conservative ceiling that never understates spend, and because
-	// cache_read_input_tokens is banked alongside it, the true cached cost is
-	// always reconstructible from the row. Measured on gpt-6-astra: benchmark 2
-	// of a run read 26,988 of 26,991 input tokens from cache — real cost ~$0.033
-	// against the $0.276 recorded here. Discount before comparing a
-	// cache-friendly model against one that never hits.
 	metrics.CacheAccounted = true
-	metrics.CostUSD = CalculateCostWithBreakdown(metrics.Model, metrics.InputTokens, metrics.OutputTokens+metrics.ReasonTokens)
+	metrics.CostUSD = standardRunCost(metrics)
 
 	metrics.CompileOk = result.CompileOk
 	metrics.RuntimeOk = result.RuntimeOk
@@ -393,4 +385,26 @@ func verifyRepairSignal(result *AICheckResult, rawJSON string) (ErrCode, *Repair
 		return "", nil, ""
 	}
 	return VERIFY_COUNTEREXAMPLE, FormatZ3RepairHint(rawJSON), rawJSON
+}
+
+// standardRunCost prices a standard-mode row by its three input buckets: fresh
+// input, cache reads and cache writes, each at the model's declared rate.
+// RunMetrics.InputTokens is cache-INCLUSIVE (see FreshTokens), so the fresh part
+// is what remains after both cache buckets.
+//
+// Until 2026-12-03 this charged every input token at the uncached list rate, as
+// a "conservative ceiling that never understates" (Mark, 2026-09-05). It did
+// understate: Anthropic's Generate dropped its cache buckets, so a cached
+// teaching prompt and its 1.25x cache write cost $0. Mark ruled on 2026-12-03
+// to price caching as billed. Pricing.Cost still charges the FULL input rate
+// for any cache bucket whose rate the registry does not declare, so a model
+// without declared cache prices stays at the old ceiling.
+func standardRunCost(m *RunMetrics) float64 {
+	fresh := m.InputTokens - m.CacheReadInputTokens - m.CacheCreationInputTokens
+	if fresh < 0 {
+		// A producer reported fresh-only input with separate cache buckets.
+		// Treat the three as disjoint so no token goes unpriced.
+		fresh = m.InputTokens
+	}
+	return CalculateCostWithCache(m.Model, fresh, m.OutputTokens+m.ReasonTokens, m.CacheReadInputTokens, m.CacheCreationInputTokens)
 }

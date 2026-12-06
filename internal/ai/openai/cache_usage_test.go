@@ -74,3 +74,28 @@ func TestGenerate_RecordsAutomaticCacheHit_ResponsesAPI(t *testing.T) {
 			resp.CacheReadInputTokens)
 	}
 }
+
+// OpenAI now reports cache WRITES beside reads (prompt_tokens_details.cache_write_tokens,
+// live-probed 2026-12-03). They are part of prompt_tokens; record them so the eval
+// can price fresh input, reads and writes separately.
+func TestGenerate_RecordsCacheWrite_ChatCompletions(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{
+			"id":"chatcmpl-1","object":"chat.completion","model":"gpt-6-luna",
+			"choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],
+			"usage":{"prompt_tokens":35968,"completion_tokens":5,"total_tokens":35973,
+			         "prompt_tokens_details":{"cached_tokens":0,"cache_write_tokens":35965}}
+		}`))
+	}))
+	defer srv.Close()
+
+	resp, err := NewClient("test-key", WithBaseURL(srv.URL)).Generate(context.Background(),
+		&ai.Request{Model: "gpt-6-luna", UserPrompt: "hello", MaxTokens: 16})
+	if err != nil {
+		t.Fatalf("Generate failed: %v", err)
+	}
+	if resp.CacheCreationInputTokens != 35965 || resp.InputTokens != 35968 {
+		t.Errorf("cache write/input = %d/%d, want 35965/35968", resp.CacheCreationInputTokens, resp.InputTokens)
+	}
+}

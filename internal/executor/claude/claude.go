@@ -395,6 +395,8 @@ func (e *ClaudeExecutor) ExecuteStreaming(ctx context.Context, task *executor.Ta
 		}()
 
 		// Parse NDJSON from stdout
+		sawResult := false
+	stream:
 		for stdoutScanner.Scan() {
 			line := stdoutScanner.Text()
 			if line == "" {
@@ -554,12 +556,21 @@ func (e *ClaudeExecutor) ExecuteStreaming(ctx context.Context, task *executor.Ta
 						Success:        !finalResult.IsError,
 					})
 				}
+				// The result event is the last thing claude writes. Stop here rather
+				// than reading to EOF: see waitAfterResult.
+				sawResult = true
+				break stream
 			}
 		}
 
 		// Cleanup any open turn span
 		if turnSpan != nil {
 			turnSpan.End()
+		}
+
+		if sawResult {
+			done <- waitAfterResult(cmd, resultExitGrace)
+			return
 		}
 
 		if err := stdoutScanner.Err(); err != nil {

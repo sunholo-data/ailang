@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evidenceRows, scopeStats, sortRows, capabilityGroup, isProvisional, costMetric, timingMetric } from './benchmarkEvidence.mjs';
+import { evidenceRows, scopeStats, sortRows, isProvisional, costMetric, timingMetric, currentVersion, standing } from './benchmarkEvidence.mjs';
 
 const stats = (runs, passes, core = []) => ({ runs, passes, benchmarks: core, coreCompleted: core,
   versions: {}, costs: {}, timing: {}, outcomes: {} });
@@ -11,15 +11,29 @@ const latest = () => ({ benchmarkEvidence: { schemaVersion: 1, requiredCoreIds: 
   { id: 'agent', model: 'gemini-agents-argon', mode: 'agent', harness: 'gemini_agents', scopes: { all: { ailang: stats(2, 2) } } },
 ] }, ratings: { standard: { byLang: { ailang: { models: [{ id: 'rated', elo: 2500 }] } } } } });
 
-test('undefeated group first, complete Core before small sample, numeric ELO unchanged', () => {
-  const rows = evidenceRows(latest()).filter(r => r.mode === 'standard');
-  const ordered = sortRows(rows, { sort: 'elo', lang: 'ailang', scope: 'all' });
-  assert.deepEqual(ordered.map(r => r.id), ['argon', 'astra', 'rated']);
-  assert.equal(capabilityGroup(ordered[0], 'ailang'), 0);
-  assert.equal(isProvisional(ordered[0], 'ailang'), false);
-  assert.equal(isProvisional(ordered[1], 'ailang'), true);
-  assert.equal(scopeStats(ordered[2], 'all', 'python').rate, 0);
-  assert.equal(scopeStats(ordered[0], 'all', 'python'), null);
+// Rows measured on the current release with enough runs are ranked together; a small
+// perfect sample (3/3) or a rating from an older release must never sort above them.
+const onVersion = (s, versions, lastRun) => ({ ...s, versions, latestVersion: Object.keys(versions).pop(), lastRun });
+test('ranks only models with enough runs on the current release together; small and old samples go apart', () => {
+  const fixture = latest(), rows0 = fixture.benchmarkEvidence.rows;
+  rows0[0].scopes.all.ailang = onVersion(stats(49, 49, ['c1', 'c2']), { v2: 49 }, '2026-12-03');
+  rows0[1].scopes.all.ailang = onVersion(stats(3, 3), { v2: 3 }, '2026-12-02');
+  rows0[2].scopes.all.ailang = onVersion(stats(25, 24, ['c1', 'c2']), { v2: 25 }, '2026-12-03');
+  rows0.push({ id: 'old', model: 'gpt6-old', mode: 'standard', harness: 'direct_api',
+    scopes: { all: { ailang: onVersion(stats(30, 30), { v1: 30 }, '2026-09-01') } } });
+  fixture.ratings.standard.byLang.ailang.models.push({ id: 'gpt6-old', elo: 2900 });
+  const rows = evidenceRows(fixture).filter(r => r.mode === 'standard');
+  const current = currentVersion(rows, 'ailang');
+  assert.equal(current, 'v2', 'current = release of the most recently run row');
+  assert.deepEqual(rows.map(r => standing(r, 'ailang', current)), ['current', 'thin', 'current', 'historical']);
+  for (const sort of ['rate', 'elo', 'cost', 'name']) {
+    assert.deepEqual(sortRows(rows, { sort, lang: 'ailang', current }).map(r => r.id).slice(2), ['astra', 'old'],
+      `${sort}: the 3-run sample and the old 2900 rating stay below the current group`);
+  }
+  assert.deepEqual(sortRows(rows, { sort: 'rate', lang: 'ailang', current }).map(r => r.id), ['argon', 'rated', 'astra', 'old']);
+  assert.equal(isProvisional(rows[0], 'ailang'), false);
+  assert.equal(isProvisional(rows[1], 'ailang'), true);
+  assert.equal(scopeStats(rows[2], 'all', 'python').rate, 0);
 });
 
 test('cost sorting is independent and cost/timing preserve scope and kind', () => {

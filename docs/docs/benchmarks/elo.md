@@ -6,6 +6,7 @@ reviewBy: 2026-12-14
 ---
 
 import EloLeaderboard from '@site/src/components/EloLeaderboard';
+import EloHistory from '@site/src/components/EloHistory';
 
 # ELO Ratings & Difficulty
 
@@ -23,6 +24,8 @@ Numbers are **regraded** (M-EVAL-OUTPUT-NORMALIZE: boolean-case + numeric format
 parity), so a correct answer isn't marked wrong over output formatting.
 
 <EloLeaderboard />
+
+<EloHistory />
 
 **Reading it:** dimmed (Trivial) rows are saturated — every model passes, so they're
 demotion candidates that no longer discriminate. A **⚠ artifact** badge means the

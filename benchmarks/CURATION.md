@@ -199,16 +199,18 @@ each band, never pooled across all models:
 
 | Band | Models | Role |
 |---|---|---|
-| weak | `or-glm-5-3-flash`, `or-deepseek-v4-1-flash`, `claude-haiku-5-5`, `gpt6-luna` | Primary signal: AILANG vs Python, learnability |
-| mid | `gemini-3-8-flash`, `claude-sonnet-5-5`, `or-glm-5-3` | Confirms weak-band findings |
-| flagship | `claude-opus-5-5`, `gpt6-sol`, `gemini-4-argon`, `claude-fable-5-1` | The "frontier models" named by the frontier rules below |
+| weak | `or-glm-5-3-flash`, `or-deepseek-v4-1-flash`, `claude-haiku-5-5`, `gpt6-luna`, `gemini-3-5-flash-lite` | Primary signal: AILANG vs Python, learnability |
+| mid | `gemini-4-hydrogen`, `claude-sonnet-5-5`, `gpt6-1-terra`, `oc-glm-5-4` | Confirms weak-band findings |
+| flagship | `claude-opus-5-5`, `gpt6-2-sol`, `gemini-4-neon`, `oc-kimi-k3-1-pro` | The "frontier models" named by the frontier rules below |
+| premium | `claude-fable-5-2`, `gpt6-2-astra`, `gemini-4-carbon` | Most capable, most expensive; run only when a frontier verdict needs them (Mark, 2026-12-03). Not required for the flagship-band frontier rules |
 
 A benchmark is **saturated for a band**, not globally. Promotion to `smoke` and the
 4-dimension demotion rule require the condition **in the weak band** (the band with
 the most signal): `core` saturated by flagships but at 84% for GLM Flash is not
 saturated. The `frontier` rules are the exception — they are about defeating the
 flagships, so they are judged on the flagship band alone. Refresh this roster when the registry changes; it is policy, not
-code, so update it here first.
+code, so update it here first. Open-weight seats name their route (`oc-` = Ollama Cloud, flat-rate;
+`or-` = OpenRouter, metered); keep each model's series on one route.
 
 ### Promotion (move **up** the tier ladder)
 

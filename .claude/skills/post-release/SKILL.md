@@ -644,8 +644,8 @@ ailang eval-matrix eval_results/baselines/vX.X.X vX.X.X --ailang-wins
 # Built-in saturated check (uses topline successRate only — less reliable, prefer the script above):
 ailang eval-matrix eval_results/baselines/vX.X.X vX.X.X --show-saturated
 
-# Optional: compare this release's tag deltas against the previous baseline
-ailang eval-report eval_results/baselines/vX.X.X vX.X.X --format=json
+# Optional: tag deltas vs the previous baseline (markdown; json would overwrite latest.json with this baseline alone)
+ailang eval-report eval_results/baselines/vX.X.X vX.X.X --format=markdown
 ```
 
 Record three things in the release notes (or the design doc retro):

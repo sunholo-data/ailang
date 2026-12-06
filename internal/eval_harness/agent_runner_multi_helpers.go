@@ -150,6 +150,24 @@ func prepareAgentWorkspace(workspace string, spec *BenchmarkSpec, fmtHook FmtHoo
 		fmt.Fprintf(os.Stderr, "[FMT-HOOK] on (executor path): %s\n%s\n", fmtSettingsPath, string(fmtSettingsJSON))
 	}
 
+	// Multi-file workspace benchmarks (grade_entrypoint / grade_cmd) already seed
+	// their real stub files via spec.InputFiles; do not pollute the workspace with
+	// a dummy benchmark/solution.ail or solution.py placeholder.
+	if spec != nil && spec.RequiresAgentWorkspace() && len(spec.SolutionFiles) > 0 {
+		chosen := spec.SolutionFiles[0]
+		wantExt := ".ail"
+		if language == "python" {
+			wantExt = ".py"
+		}
+		for _, f := range spec.SolutionFiles {
+			if filepath.Ext(f) == wantExt {
+				chosen = f
+				break
+			}
+		}
+		return filepath.Join(workspace, chosen), nil
+	}
+
 	// Create solution file placeholder
 	var solutionPath, placeholder string
 	if language == "ailang" {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 
@@ -36,8 +37,12 @@ func registerYAMLToJSON() {
 Mapping keys retain document order. Merges insert inherited keys at the merge position;
 explicit keys override merged keys, and earlier merge sources win conflicts.
 The output is intended to be handed to std/json.decode to obtain the Json ADT.
-Only the first document of a multi-document stream is read. Any YAML that cannot be
-represented as JSON (non-string map keys, NaN/Inf floats) returns Err — no silent coercion.
+Only the first document of a multi-document stream is read. A scalar mapping key
+decodes as the string it was written with, whatever its YAML type: 1: gives "1",
+0x1F: gives "0x1F", True: gives "True", ~: gives "~". Two keys with the same text,
+or a sequence or mapping used as a key, return Err. NaN/Inf float values return Err.
+A timestamp (unquoted 2026-12-03, or an explicit !!timestamp) decodes as the string
+exactly as written; it is never reformatted.
 Returns Result[string, string] - Ok(jsonString) on success, Err(message) on failure.`,
 			Params: []ParamDoc{
 				{Name: "input", Description: "YAML string to convert"},
@@ -46,7 +51,7 @@ Returns Result[string, string] - Ok(jsonString) on success, Err(message) on fail
 			Examples: []Example{
 				{Code: `_yaml_to_json("a: 1\nb: [x, y]\n")`, Description: `Returns Ok("{\"a\":1,\"b\":[\"x\",\"y\"]}")`},
 				{Code: `_yaml_to_json("")`, Description: `Returns Ok("null")`},
-				{Code: `_yaml_to_json("1: a\n")`, Description: "Returns Err(...) — non-string map key cannot be JSON"},
+				{Code: `_yaml_to_json("1: a\n")`, Description: `Returns Ok("{\"1\":\"a\"}") — a scalar key is its source text`},
 			},
 			SeeAlso:   []string{"std/yaml.decode", "std/json.decode"},
 			Since:     "v0.30.0",
@@ -78,25 +83,123 @@ func yamlToJSONImpl(_ *effects.EffContext, args []eval.Value) (eval.Value, error
 		return nil, fmt.Errorf("_yaml_to_json: expected string, got %T", args[0])
 	}
 
+	b, err := yamlToJSONText(sv.Value)
+	if err != nil {
+		return wrapErr(err.Error()), nil
+	}
+	return wrapOk(&eval.StringValue{Value: b}), nil
+}
+
+// yamlToJSONText is the whole decode bridge as a plain Go function: the
+// builtin above and encodePlain's quoting oracle (yaml_plain.go) share it, so
+// "decodes back to the same string" means exactly what std/yaml.decode does.
+func yamlToJSONText(src string) (string, error) {
 	// Parse only the first document, retaining mapping pairs in source order.
 	var node yaml.Node
-	if err := yaml.Unmarshal([]byte(sv.Value), &node); err != nil {
-		return wrapErr(fmt.Sprintf("yaml: %s", err)), nil
+	if err := yaml.Unmarshal([]byte(src), &node); err != nil {
+		return "", yamlError(err)
+	}
+	// A timestamp decodes as the text it was written with (see keepTimestampText).
+	if err := keepTimestampText(&node); err != nil {
+		return "", yamlError(err)
+	}
+	// A scalar mapping key decodes as the text it was written with (see scalarKeysAsText).
+	if err := scalarKeysAsText(&node); err != nil {
+		return "", yamlError(err)
 	}
 	// Keep yaml.v3's validation, including duplicate keys, cyclic aliases and its
 	// excessive-alias expansion guard. This value is never used for emission.
 	var validated interface{}
 	if err := node.Decode(&validated); err != nil {
-		return wrapErr(fmt.Sprintf("yaml: %s", err)), nil
+		return "", yamlError(err)
 	}
 	if _, err := json.Marshal(validated); err != nil {
-		return wrapErr(fmt.Sprintf("yaml: cannot represent as JSON: %s", err)), nil
+		return "", fmt.Errorf("yaml: cannot represent as JSON: %s", err)
 	}
 	b, err := orderedYAMLJSON(&node)
 	if err != nil {
-		return wrapErr(fmt.Sprintf("yaml: %s", err)), nil
+		return "", yamlError(err)
 	}
-	return wrapOk(&eval.StringValue{Value: string(b)}), nil
+	return string(b), nil
+}
+
+// yamlError prefixes a decode error with "yaml: " exactly once. yaml.v3's own
+// errors already start with "yaml: "; wrapping them again printed
+// "yaml: yaml: line 1: ..." (#2146 item 3).
+func yamlError(err error) error {
+	return fmt.Errorf("yaml: %s", strings.TrimPrefix(err.Error(), "yaml: "))
+}
+
+// keepTimestampText retags every !!timestamp scalar as !!str so it decodes as
+// the text it was written with. yaml.v3 resolves an unquoted 2026-12-03 to
+// !!timestamp and decodes it as time.Time, which json.Marshal prints as
+// "2026-12-03T00:00:00Z": a value change the quoted "2026-12-03" never had.
+// JSON has no date type, so the source text is the value: date-only stays
+// date-only and an offset stays as written. Implicit and explicit tags are
+// treated alike, keys included. An explicit !!timestamp that does not parse
+// as one stays an error. Aliases share their anchor's node, so they follow.
+func keepTimestampText(n *yaml.Node) error {
+	if n.Kind == yaml.ScalarNode && n.ShortTag() == "!!timestamp" {
+		var check interface{}
+		if err := n.Decode(&check); err != nil {
+			return err
+		}
+		n.Tag = "!!str"
+	}
+	for _, child := range n.Content {
+		if err := keepTimestampText(child); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// scalarKeysAsText makes every scalar mapping key a !!str with its source
+// text, so `1:`, `0x1F:`, `True:` and `~:` decode as "1", "0x1F", "True" and
+// "~" (m-std-yaml-scalar-keys). The source text agrees with yaml.v3's own key
+// identity: its duplicate check compares key text, so `1:` beside `"1":`
+// stays an error and `1:` beside `01:` stays two keys. A sequence or mapping
+// key is an error. Merge keys (`<<`) are left alone.
+//
+// Unlike keepTimestampText this never mutates a key node: it replaces the
+// slot with a copy. An anchored key can be aliased as a value (`&k 1: a` then
+// `b: *k`), and that value must stay the number 1.
+func scalarKeysAsText(n *yaml.Node) error {
+	if n.Kind == yaml.MappingNode {
+		for i := 0; i < len(n.Content); i += 2 {
+			key, err := scalarKeyAsText(n.Content[i])
+			if err != nil {
+				return err
+			}
+			n.Content[i] = key
+		}
+	}
+	// Alias nodes carry no Content: their targets are visited where defined.
+	for _, child := range n.Content {
+		if err := scalarKeysAsText(child); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func scalarKeyAsText(k *yaml.Node) (*yaml.Node, error) {
+	target := k
+	for target.Kind == yaml.AliasNode && target.Alias != nil {
+		target = target.Alias
+	}
+	switch target.Kind {
+	case yaml.ScalarNode:
+		if k.Kind == yaml.ScalarNode && (k.Tag == "!!merge" || k.ShortTag() == "!!str") {
+			return k, nil
+		}
+		return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: target.Value, Line: k.Line, Column: k.Column}, nil
+	case yaml.SequenceNode:
+		return nil, fmt.Errorf("line %d: a mapping key must be a scalar, not a sequence", k.Line)
+	case yaml.MappingNode:
+		return nil, fmt.Errorf("line %d: a mapping key must be a scalar, not a mapping", k.Line)
+	}
+	return k, nil
 }
 
 // orderedYAMLJSON uses maps only for membership; output follows Node.Content.

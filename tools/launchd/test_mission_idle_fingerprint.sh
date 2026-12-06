@@ -27,7 +27,8 @@ export LC_ALL=C
 case "${1:-}" in
   --mutations)
     /bin/bash "$0" >"$TMP/control" 2>&1 || { cat "$TMP/control"; fail 'pristine control'; }
-    for mutant in excludes exclude-root-verification exclude-dd-verification exclude-dd-broad exclude-record-eval exclude-evaluations-broad exclude-record-eval-no-suffix exclude-record-eval-any-mission exclude-record-eval-any-verdict exclude-record-any-dir wrong-record keep-changed fail-closed age limit pending store-pin dry-run fire-check record-as-snapshot snapshot-keeps-stale nightly-omit nightly-all-comments widen narrow nopr nouniq nowhole idonly; do
+    for mutant in excludes exclude-root-verification exclude-dd-verification exclude-dd-broad exclude-record-eval exclude-evaluations-broad exclude-record-eval-no-suffix exclude-record-eval-any-mission exclude-record-eval-any-verdict exclude-record-any-dir wrong-record keep-changed fail-closed age limit pending store-pin dry-run fire-check record-as-snapshot snapshot-keeps-stale nightly-omit nightly-all-comments widen narrow nopr nouniq nowhole idonly \
+        nightly-targets-use-id nightly-targets-omit-set nightly-targets-omit-kind nightly-targets-ignore-count nightly-targets-unsorted; do
       cp "$DRIVER" "$TMP/driver"; cp "$HELPER" "$TMP/helper"
       expected_fail=''
       mutation_target=helper
@@ -104,6 +105,26 @@ case "${1:-}" in
         idonly)
           sed '/"nightly comment:/s/:\\(\.id)//' "$HELPER" >"$TMP/helper"
           expected_fail='FAIL nightly replaced report did not move hash'
+          ;;
+        nightly-targets-use-id)
+          sed 's/if \$targets != null then/if false then/' "$HELPER" >"$TMP/helper"
+          expected_fail='FAIL repeated nightly target set moved hash'
+          ;;
+        nightly-targets-omit-set)
+          sed 's/(\$targets | unique)/[]/' "$HELPER" >"$TMP/helper"
+          expected_fail='FAIL changed nightly target set did not move hash'
+          ;;
+        nightly-targets-omit-kind)
+          sed 's/\[\$kind, (\$targets | unique)\]/[($targets | unique)]/' "$HELPER" >"$TMP/helper"
+          expected_fail='FAIL different nightly kind with same targets did not move hash'
+          ;;
+        nightly-targets-ignore-count)
+          sed 's/if (\$targets | length) == (.count | tonumber) then/if true then/' "$HELPER" >"$TMP/helper"
+          expected_fail='FAIL mismatched nightly target count did not move hash'
+          ;;
+        nightly-targets-unsorted)
+          sed 's/(\$targets | unique)/($targets | reduce .[] as $t ([]; if index($t) == null then . + [$t] else . end))/' "$HELPER" >"$TMP/helper"
+          expected_fail='FAIL reordered nightly target set moved hash'
           ;;
       esac
       if [ "$mutation_target" = helper ]; then
@@ -403,6 +424,101 @@ BAD_READ_FAIL='nightly duplicate comment id was accepted' bad
 grep -Fq 'incomplete or changed comment list' "$TMP/herr" || fail "nightly duplicate comment id diagnostic: $(cat "$TMP/herr")"
 reset_stub; nightly_issue 0 'Changed producer format'; bad
 grep -Fq 'no report starts with The nightly' "$TMP/herr" || fail "nightly report format diagnostic: $(cat "$TMP/herr")"
+
+real_nightly_comment() {
+  local id="$1"
+  jq -ce --argjson id "$id" '.[] | select(.id == $id)' "$HERE/idle-fingerprint-nightly-392.json"
+}
+stage_real_nightly() {
+  jq -nc --argjson count "$#" '[{number:392, comments:$count, body:null}]' \
+    >"$S/nightly-issues" || fail 'stage real nightly issue'
+  jq -nc '$ARGS.positional' --jsonargs "$@" \
+    >"$S/nightly-comments" || fail 'stage real nightly comments'
+}
+
+full_reference=$(real_nightly_comment 7427131313) || fail 'load real nightly full-suite reference'
+full_latest=$(real_nightly_comment 7452115521) || fail 'load real nightly latest full-suite report'
+stage_real_nightly "$full_reference"
+full_reference_hash=$(hash) || fail "nightly full-suite reference read: $(cat "$TMP/herr")"
+
+stage_real_nightly "$full_latest" "$full_reference"
+full_repeated_hash=$(hash) || fail "nightly repeated full-suite read: $(cat "$TMP/herr")"
+[ "$full_repeated_hash" = "$full_reference_hash" ] || fail 'repeated nightly target set moved hash'
+
+full_reordered=$(jq -ce '.body |= (split("\n") | map(
+    if startswith("Failing targets (2): ") then
+      split(": ") | .[1] |= (split(" ") | reverse | join(" ")) | join(": ")
+    else . end) | join("\n"))' <<<"$full_latest") || fail 'reorder nightly targets'
+stage_real_nightly "$full_reordered" "$full_reference"
+full_reordered_hash=$(hash) || fail "nightly reordered full-suite read: $(cat "$TMP/herr")"
+[ "$full_reordered_hash" = "$full_reference_hash" ] || fail 'reordered nightly target set moved hash'
+
+seven_targets=$(real_nightly_comment 7210499888) || fail 'load real nightly seven-target report'
+seven_targets=$(jq -ce '.id = 7452115522' <<<"$seven_targets") || fail 'set nightly seven-target report id'
+stage_real_nightly "$seven_targets" "$full_latest" "$full_reference"
+seven_targets_hash=$(hash) || fail "nightly seven-target report read: $(cat "$TMP/herr")"
+[ "$seven_targets_hash" != "$full_reference_hash" ] || fail 'changed nightly target set did not move hash'
+
+golden_report=$(real_nightly_comment 6731400466) || fail 'load real nightly golden report'
+golden_variant=$(jq -ce --argjson golden "$golden_report" '
+  .id = 7452115522 | .body |= (split("\n") | .[0] = ($golden.body | split("\n")[0]) | join("\n"))
+' <<<"$full_latest") || fail 'set nightly golden report kind'
+stage_real_nightly "$full_latest"
+full_latest_hash=$(hash) || fail "nightly latest full-suite read: $(cat "$TMP/herr")"
+stage_real_nightly "$full_latest" "$golden_variant"
+golden_appended_hash=$(hash) || fail "nightly appended golden report read: $(cat "$TMP/herr")"
+[ "$golden_appended_hash" != "$full_latest_hash" ] || fail 'new nightly report kind did not move hash'
+
+stage_real_nightly "$golden_variant"
+golden_alone_hash=$(hash) || fail "nightly golden report read: $(cat "$TMP/herr")"
+[ "$golden_alone_hash" != "$full_latest_hash" ] || fail 'different nightly kind with same targets did not move hash'
+
+targetless=$(real_nightly_comment 6752091715) || fail 'load real nightly targetless report'
+targetless=$(jq -ce '.id = 7452115522' <<<"$targetless") || fail 'set nightly targetless report id'
+stage_real_nightly "$full_latest" "$targetless"
+targetless_hash=$(hash) || fail "nightly targetless report read: $(cat "$TMP/herr")"
+[ "$targetless_hash" != "$full_reference_hash" ] || fail 'latest targetless nightly report did not move hash'
+targetless_repeat=$(jq -ce '.id = 7452115523' <<<"$targetless") || fail 'set repeated nightly targetless report id'
+stage_real_nightly "$full_latest" "$targetless" "$targetless_repeat"
+targetless_repeat_hash=$(hash) || fail "nightly repeated targetless report read: $(cat "$TMP/herr")"
+[ "$targetless_repeat_hash" != "$targetless_hash" ] || fail 'repeated targetless nightly report did not move hash'
+
+wrong_count=$(jq -ce '.id = 7452115522 | .body |= (split("\n") | map(
+  sub("^Failing targets \\(2\\): "; "Failing targets (3): ")) | join("\n"))' <<<"$full_latest") \
+  || fail 'change nightly target count'
+stage_real_nightly "$full_latest" "$wrong_count"
+wrong_count_hash=$(hash) || fail "nightly mismatched count read: $(cat "$TMP/herr")"
+[ "$wrong_count_hash" != "$full_latest_hash" ] || fail 'mismatched nightly target count did not move hash'
+[ "$wrong_count_hash" = "$targetless_hash" ] || fail 'mismatched count did not use nightly report identity'
+
+repeated_target=$(jq -ce '.body |= (split("\n") | map(
+    if startswith("Failing targets (2): ") then
+      split(": ") | .[0] = "Failing targets (3)"
+      | .[1] |= (split(" ") | . + [.[0]] | join(" ")) | join(": ")
+    else . end) | join("\n"))' <<<"$full_latest") || fail 'repeat a nightly target'
+stage_real_nightly "$repeated_target"
+repeated_target_hash=$(hash) || fail "nightly repeated target read: $(cat "$TMP/herr")"
+[ "$repeated_target_hash" = "$full_latest_hash" ] || fail 'duplicate nightly target moved hash'
+
+repeated_line=$(jq -ce '.id = 7452115522 | .body |= (split("\n") | map(
+  if startswith("Failing targets (2): ") then ., . else . end) | join("\n"))' <<<"$full_latest") \
+  || fail 'repeat the nightly target line'
+stage_real_nightly "$full_latest" "$repeated_line"
+repeated_line_hash=$(hash) || fail "nightly repeated target line read: $(cat "$TMP/herr")"
+[ "$repeated_line_hash" = "$targetless_hash" ] || fail 'duplicate target lines did not use nightly report identity'
+
+stage_real_opening() {
+  jq -nc --argjson count "$1" --argjson report "$full_reference" \
+    '[{number:392, comments:$count, body:$report.body}]' >"$S/nightly-issues" || fail 'stage real nightly opening report'
+}
+stage_real_nightly
+stage_real_opening 0
+real_opening_hash=$(hash) || fail "nightly opening report read: $(cat "$TMP/herr")"
+[ "$real_opening_hash" = "$full_reference_hash" ] || fail 'opening nightly target set differed from comment'
+stage_real_nightly "$full_latest"
+stage_real_opening 1
+real_opening_with_comment_hash=$(hash) || fail "nightly opening report with comment read: $(cat "$TMP/herr")"
+[ "$real_opening_with_comment_hash" = "$full_reference_hash" ] || fail 'later nightly report with same targets moved opening hash'
 reset_stub
 
 # Exercise the record exclusions using commits in a real origin.

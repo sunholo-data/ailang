@@ -37,6 +37,7 @@ ailang publish --key-file /private/pub.key # Upload with mode 0400/0600 scoped k
 
 - **Stability gates:** `experimental` blocks on compile failures, refuted contracts (`PUB006`), missing release metadata (`PUB001`/`PUB002`), and v2 skew (`PUB005`); `stable`/`frozen` also gate on tests, effect ceilings, and contract coverage.
 - **Discoverability & hygiene:** `PUB008` (`license_url`), `PUB018` (`ai_summary`), `PUB021` (`[metadata].repository` for `pkg:` inbox routing), `PUB022` (`AGENT.md` mentions exports), `PUB023` (export overlap check), `PUB024` (stale `_namedtest_body_*.ail` debris), and `PUB025` (`[release].kind` vs measured A/B/C class).
+- **Checkpointed dependencies:** a path dependency declared `resolve = "checkpoint"` is published as the **lowest registry version whose content hash equals the checkpoint your lock names**, never its local manifest version. When no published version has those bytes, publish refuses with `PUB026` ("publish `<dep>` first") and nothing is published; a registry that cannot be reached is reported as a lookup failure, not as `PUB026`.
 - **Published-view smoke staging:** Smoke runs rewrite local `{ path = ... }` deps to exact published versions in a temporary lock (`PUB015` surfaces root setup failures within a 2048-byte excerpt) without altering your working `ailang.toml`/`ailang.lock`.
 
 ## Release Metadata, v2 Signatures & Nested Packages

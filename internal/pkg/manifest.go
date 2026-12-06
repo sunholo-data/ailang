@@ -30,6 +30,8 @@ type PackageManifest struct {
 	Smoke        SmokeConfig             `toml:"smoke"`       // M-EXT-PORTABILITY-GATE follow-up (v0.19.1)
 	Release      ReleaseConfig           `toml:"release"`     // M-PKG-QUALITY-LADDER M4 (design D2)
 	Bin          map[string]BinSpec      `toml:"bin"`         // M-PKG-BIN-ENTRYPOINTS (v0.40.0); see internal/pkg/bin.go
+	// WorkspaceResolution is the [workspace-resolution] table (M-PKG-PARALLEL-AGENTS C2); see manifest_resolve.go.
+	WorkspaceResolution WorkspaceResolution `toml:"workspace-resolution"`
 }
 
 // BinSpec is one entry of the optional [bin] table: a command that
@@ -221,6 +223,8 @@ type Dependency struct {
 	Tag     string `toml:"tag,omitempty"`    // git tag (e.g., "auth-v0.1.0")
 	Rev     string `toml:"rev,omitempty"`    // git commit hash (overrides tag)
 	Subdir  string `toml:"subdir,omitempty"` // path within git repo (e.g., "packages/auth")
+	// Resolve is "live" or "checkpoint" on a path dependency (M-PKG-PARALLEL-AGENTS C2); empty = the workspace default.
+	Resolve string `toml:"resolve,omitempty"`
 }
 
 // UnmarshalTOML implements custom TOML unmarshalling for Dependency.
@@ -264,6 +268,13 @@ func (d *Dependency) UnmarshalTOML(data interface{}) error {
 			if ss, ok := s.(string); ok {
 				d.Subdir = ss
 			}
+		}
+		if r, ok := v["resolve"]; ok {
+			rs, ok := r.(string)
+			if !ok {
+				return fmt.Errorf("resolve must be a string (%q or %q), got %T", ResolveLive, ResolveCheckpoint, r)
+			}
+			d.Resolve = rs
 		}
 		return nil
 	default:
@@ -398,6 +409,10 @@ func (m *PackageManifest) Validate() error {
 		if dep.Version != "" && (dep.Version == "latest" || strings.ContainsAny(dep.Version, "^~><=")) {
 			return fmt.Errorf("dependency %q has non-exact version %q — ailang.toml requires exact versions (e.g., \"0.1.0\")\n\nUse: ailang install %s@latest\nThis resolves and writes the exact version automatically.", name, dep.Version, name)
 		}
+	}
+
+	if err := m.validateResolution(); err != nil {
+		return err
 	}
 
 	// M-PKG-QUALITY-LADDER M4: [release].kind is optional (grace) but never garbage.

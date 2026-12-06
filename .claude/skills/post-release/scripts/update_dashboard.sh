@@ -31,9 +31,13 @@ echo
 # NOTE: We do NOT regenerate performance.md - it's a static template with React components
 # The React components read data from latest.json, so we only update the JSON file
 
-# Generate JSON with history preservation (writes to docs/static/benchmarks/latest.json automatically)
-echo "1/3 Generating dashboard JSON with history..."
-if ailang eval-report "$RESULTS_DIR" "$VERSION" --format=json > /dev/null; then
+# Generate JSON with history preservation (writes to docs/static/benchmarks/latest.json automatically).
+# Through the publish script, never a bare eval-report on the baseline: that publishes the
+# baseline alone and drops every model not re-run for this release (v1.0.0, 2026-12-03:
+# 19 models became 6). The script merges the whole rolling bank; each model keeps the
+# version it was last measured on.
+echo "1/3 Generating dashboard JSON with history (baseline + rolling bank)..."
+if tools/publish-unified-dashboard.sh "v$VERSION_NORMALIZED" > /dev/null; then
     echo "  ✓ Written to $JSON_FILE (history preserved)"
 else
     echo "  ✗ Failed to generate JSON" >&2
@@ -43,7 +47,7 @@ echo
 
 # Validate JSON (version in JSON matches what we passed)
 echo "2/3 Validating JSON..."
-if VERSION_CHECK=$(jq -r '.version' "$JSON_FILE" 2>/dev/null) && [[ "$VERSION_CHECK" == "$VERSION" ]]; then
+if VERSION_CHECK=$(jq -r '.version' "$JSON_FILE" 2>/dev/null) && [[ "$VERSION_CHECK" == "v$VERSION_NORMALIZED" ]]; then
     SUCCESS_RATE=$(jq -r '.aggregates.finalSuccess' "$JSON_FILE" 2>/dev/null)
     echo "  ✓ Version: $VERSION_CHECK"
     echo "  ✓ Success rate: $SUCCESS_RATE"

@@ -636,6 +636,14 @@ models:
     pricing:
       input_per_1k: 0.0001    # $0.10 per 1M = $0.0001 per 1K
       output_per_1k: 0.0005   # $0.50 per 1M = $0.0005 per 1K
+    budgets:
+      # WORK GATE (2026-07-31 convention): shared 3.0M blended-token ceiling. $0.36 =
+      # 3.0M x 1.2 x the $0.10/M input rate, so the TOKEN gate binds first. Missing until
+      # 2026-12-03: with no block the default formula ($0.022 at Luna's rates) cost-killed
+      # every codex agent run at $0.02-0.05 (the GPT-6 rows' 2026-09-30 lesson, again).
+      max_tokens_per_bench: 3000000
+      max_cost_usd: 0.36
+      hard_timeout_secs: 600
     notes: |
       GPT-6 Luna — small/fast tier of the GPT-6 generation. Knowledge cutoff 2026-05-18.
       $0.10/$0.50 per 1M: the CHEAPEST OpenAI row in this file — half of the
@@ -2543,6 +2551,32 @@ models:
       first pass's 6 failures were all harness and are fixed). ROLE: head of the stapledon
       mission's executor FALLBACK (Mark, D6, 2026-11-23); rationed by bucket google. In no suite.
 
+  agy-gemini-4-hydrogen:
+    api_name: "gemini-4-hydrogen"
+    provider: "google"
+    default_thinking: "on"
+    description: "Gemini 4 Hydrogen via agy on the Google AI subscription (flat rate) — local workspace edits. The mid-band Gemini's agent-mode route. REGISTERED ONLY: agent smoke PENDING."
+    env_var: ""  # subscription OAuth cached by agy under its isolated HOME (make agy-signin)
+    agent_cli: "agy"
+    agent_model_name: "gemini-4-hydrogen-high"   # same effort tier as agy-gemini-4-neon
+    max_output_tokens: 65536
+    model_family: "gemini-4"
+    pricing:
+      # gemini-4-hydrogen list rates, IMPUTED on this route (list-price-equivalent).
+      input_per_1k: 0.0015
+      output_per_1k: 0.0075
+      cache_read_per_1k: 0.000075
+    budgets:
+      max_cost_usd: 4.00
+      hard_timeout_secs: 1800
+    notes: |
+      Added 2026-12-03 (Mark, attended): the Gemini CLI is retired and agy is the Gemini
+      agent lane. `agy models` on the subscription (rig, 2026-12-03) lists Hydrogen at
+      low/medium/high/xhigh, Neon, Carbon, the Orchestrators and Claude Opus/Sonnet 5.5,
+      but NO Flash or Flash-Lite model, so the weak-band Gemini (gemini-3-5-flash-lite) has
+      no subscription agent route. Same sign-in, sandbox and quota bucket as
+      agy-gemini-4-neon. Agent smoke (23) must pass before any verdict. In no suite.
+
   agy-gemini-4-carbon:
     api_name: "gemini-4-carbon"
     provider: "google"
@@ -3335,6 +3369,33 @@ models:
       "update to latest glm". Successor to oc-glm-5-2 in the same seat and for the
       same reason — a quorum verdict is short, so output headroom does not bind.
       Not in any designer rotation.
+  oc-glm-5-4:
+    api_name: "glm-5.4:cloud"                          # Ollama Cloud route (M-OLLAMA-CLOUD-PROVIDER); listed in ollama.com /api/tags 2026-12-03
+    provider: "ollama"
+    default_thinking: "unknown"  # NOT probed — registered without an inference call (Mark, 2026-12-03)
+    description: "GLM-5.4 via Ollama Cloud (standard mode) — flat-rate route for the or-glm-5-4 weights; the CURATION.md MID-band open-weight seat (2026-12-03). Smoke 23/23; frontier tier 1/3 AILANG, 1/3 Python; full v1.0.0 set PENDING."
+    env_var: ""                                        # device key via `ollama signin`; OLLAMA_API_KEY is only for /api/usage
+    model_family: "glm-5"
+    max_output_tokens: 65536  # provisional, same headroom as or-glm-5-4 / oc-glm-5-3 pending the thinking probe
+    pricing:
+      # PROVISIONAL, oc-glm-5-3 convention: imputed from the OpenRouter twin or-glm-5-4
+      # (z-ai/glm-5.4, $1.40/$4.40 list, 2026-12-03). Real marginal cost is the flat-rate
+      # subscription quota; this price feeds caps and the imputed-cost ledger only.
+      input_per_1k: 0.0014
+      output_per_1k: 0.0044
+    budgets:
+      max_cost_usd: 0.60
+      hard_timeout_secs: 600
+    notes: |
+      Added 2026-12-03 at Mark's request alongside or-glm-5-4: the no-metered-spend route
+      for measuring GLM 5.4 (and, via oc-glm-5-3, the mid-band GLM 5.3 dropped from the
+      v1.0.0 anchor for OpenRouter budget). Keep each model on ONE route within a series:
+      ollama tokenization can differ from OpenRouter (V20), so compare pass rates, not
+      token counts, across routes. Quota denominator is unpublished; check /api/usage
+      before a long run. Mid-band open-weight seat in CURATION.md since 2026-12-03 (Mark),
+      after Kimi K3.1 Pro moved to flagship. Measured 2026-12-03 on the rc.4 binary: smoke
+      23/23, frontier tier 1/3 AILANG and 1/3 Python (both contract_* benchmarks wrong in both
+      languages). The full v1.0.0 set is still to run (Ollama quota).
 
   oc-kimi-k3:
     api_name: "kimi-k3:cloud"                          # Ollama Cloud route (M-OLLAMA-CLOUD-PROVIDER)
@@ -3355,6 +3416,33 @@ models:
       Best measured open-weight AILANG writer on the v0.32.0 board (or-kimi-k3:
       84% AILANG, standard ELO 2115). Also a designer-rotation entry; the quorum
       benches it on its own designer turn.
+  oc-kimi-k3-1-pro:
+    api_name: "kimi-k3.1-pro:cloud"                    # Ollama Cloud route; listed in ollama.com /api/tags 2026-12-03
+    provider: "ollama"
+    default_thinking: "unknown"  # NOT probed — see or-kimi-k3-1-pro
+    description: "Kimi K3.1 Pro via Ollama Cloud (standard mode) — flat-rate route; the CURATION.md FLAGSHIP-band open-weight seat (moved from mid 2026-12-03). Smoke 23/23; v1.0.0 set 56/57 AILANG, 52/53 Python."
+    env_var: ""                                        # device key via `ollama signin`; OLLAMA_API_KEY is only for /api/usage
+    model_family: "kimi"
+    max_output_tokens: 65536  # same headroom as or-kimi-k3-1-pro
+    pricing:
+      # PROVISIONAL, oc-* convention: imputed from the OpenRouter twin's first-party rate
+      # ($2/$10). Real marginal cost is the flat-rate subscription quota.
+      input_per_1k: 0.002
+      output_per_1k: 0.010
+    budgets:
+      max_cost_usd: 0.60
+      hard_timeout_secs: 600
+    notes: |
+      Added 2026-12-03 at Mark's request (attended) as the open-weight mid seat, replacing
+      GLM 5.3; moved to the FLAGSHIP band the same day (Mark), with GLM 5.4 taking mid.
+      Measured 2026-12-03 via oc-kimi-k3-1-pro on the rc.4 binary: smoke 23/23; v1.0.0 set
+      (63 benchmarks) AILANG 56/57, Python 52/53 over calls that ran — 11 calls hit the Ollama
+      Cloud session limit (429) or the 300 s timeout and are pending a rerun; frontier tier 2/3
+      AILANG, level with Opus 5.5 / GPT-6.2 Sol / Gemini 4 Neon. The Ollama route records no
+      finish_reason or reasoning tokens, so truncation is not observable there. Anchored ELO
+      placement still pending; or-kimi-k3 / oc-kimi-k3 are the lineage comparators.
+      Route: the band seat is THIS row (no metered spend); keep the series on one route —
+      ollama tokenization can differ from OpenRouter (V20), so compare pass rates, not tokens.
 
   oc-glm-5-3-flash:
     api_name: "glm-5.3-flash:cloud"                   # Ollama Cloud route (M-OLLAMA-CLOUD-PROVIDER); proxy strips :cloud (V21)
@@ -5286,6 +5374,31 @@ models:
         (InferenceNet) | 0731 0/3 — NOT capability: twice pi replied "What would you like me
         to work on?" (task lost), once signal: killed. ONE benchmark; not yet a lane verdict.
 
+  pi-cloud-glm-5-3-flash:
+    api_name: "glm-5.3-flash:cloud"                    # same Ollama Cloud tag as oc-glm-5-3-flash
+    provider: "ollama"
+    default_thinking: "always_on"  # same weights as or-glm-5-3-flash: reasoning cannot be disabled
+    description: "GLM-5.3-Flash via pi on Ollama Cloud (flat rate) — the weak-band open-weight agent-mode route. REGISTERED ONLY: agent smoke PENDING."
+    env_var: ""                                        # device key via `ollama signin`
+    agent_cli: "pi"
+    agent_model_name: "ollama/glm-5.3-flash:cloud"
+    model_family: "glm-5"
+    max_output_tokens: 65536  # must equal oc-glm-5-3-flash (TestModels_SameAPINameSameWireBudget)
+    pricing:
+      # PROVISIONAL, imputed from oc-glm-5-3-flash (OpenRouter-twin rate). Flat-rate route:
+      # banks list-price-equivalent, never spend.
+      input_per_1k: 0.000075
+      output_per_1k: 0.00025
+    budgets:
+      max_cost_usd: 1.00
+      hard_timeout_secs: 3600
+    notes: |
+      Added 2026-12-03 (Mark, attended) for v1.0.0 agent mode: weak-band GLM 5.3 Flash on the
+      same harness (pi) and route (Ollama Cloud, flat rate) as pi-cloud-deepseek-v4-1-flash, so
+      the two open-weight weak seats are comparable. The only existing pi row,
+      pi-or-glm-5-3-flash, bills OpenRouter. Agent smoke (23) must pass before any verdict.
+      In no suite.
+
   pi-cloud-deepseek-v4-flash:
     api_name: "deepseek-v4-flash:0731-cloud"           # tagged model -> `-cloud` on the TAG
     provider: "ollama"                                 # local daemon proxies to ollama.com (M-OLLAMA-CLOUD-PROVIDER)
@@ -5889,6 +6002,31 @@ models:
   # These models run locally via Ollama - no API keys or costs.
   # Requires: ollama serve running locally
   # Install: https://ollama.ai/download
+  or-kimi-k3-1-pro:
+    api_name: "moonshotai/kimi-k3.1-pro"
+    provider: "openrouter"
+    default_thinking: "unknown"  # NOT probed; K3 reasons by default (or-kimi-k3), expect the same
+    description: "Kimi K3.1 Pro via OpenRouter (standard mode) — Moonshot's open-weight flagship, post-trained successor to Kimi K3 (2026-10-23), 1M ctx, multimodal. NOT RUN on this route; the band seat is oc-kimi-k3-1-pro."
+    env_var: "OPENROUTER_API_KEY"
+    model_family: "kimi"
+    max_output_tokens: 65536  # thinking headroom, as or-kimi-k3. Declared ceilings 2026-12-03 (/endpoints,
+                              # 34 upstreams): 943718 on all but Amazon Bedrock (128000) and River (1048575).
+    pricing:
+      input_per_1k: 0.002     # $2.00 per 1M — Moonshot AI first-party endpoint (2026-12-03). OpenRouter's
+      output_per_1k: 0.010    # $10.00 per 1M  headline is the cheapest host ($0.25/$8.80, fp4); hosts span
+                              # $0.24–4.60 in / $6.70–23 out and fp4..bf16 — compare BILLED per host.
+    budgets:
+      max_cost_usd: 0.60
+      hard_timeout_secs: 600
+    notes: |
+      Added 2026-12-03 at Mark's request (attended) as the open-weight mid seat, replacing
+      GLM 5.3; moved to the FLAGSHIP band the same day (Mark), with GLM 5.4 taking mid.
+      Measured 2026-12-03 via oc-kimi-k3-1-pro on the rc.4 binary: smoke 23/23; v1.0.0 set
+      (63 benchmarks) AILANG 56/57, Python 52/53 over calls that ran — 11 calls hit the Ollama
+      Cloud session limit (429) or the 300 s timeout and are pending a rerun; frontier tier 2/3
+      AILANG, level with Opus 5.5 / GPT-6.2 Sol / Gemini 4 Neon. The Ollama route records no
+      finish_reason or reasoning tokens, so truncation is not observable there. Anchored ELO
+      placement still pending; or-kimi-k3 / oc-kimi-k3 are the lineage comparators.
 
   ollama-codellama:
     api_name: "codellama:7b"
@@ -6394,6 +6532,37 @@ models:
       opt-in longitudinal row and 5.2 retires fully as 5.1 did. If it loses:
       stays opt-in flagship, nothing displaced either way — flash's suite slot
       is not part of this decision at all.
+  or-glm-5-4:
+    api_name: "z-ai/glm-5.4"
+    provider: "openrouter"
+    default_thinking: "unknown"  # NOT probed — registered without any inference call (Mark, 2026-12-03)
+    description: "GLM-5.4 via OpenRouter (standard mode) — z.ai flagship released 2026-12-02, 1M ctx, natively multimodal (text+image+video in), Loop Transformer architecture. REGISTERED ONLY: access, thinking, smoke and placement all PENDING."
+    env_var: "OPENROUTER_API_KEY"
+    max_output_tokens: 65536  # provisional, matches or-glm-5-3 pending the §2a thinking probe.
+                              # Declared ceilings 2026-12-03 (/endpoints, 7 upstreams):
+                              # Z.AI first-party 131072, PrimeIntellect 131072, BaseTen 262144,
+                              # Inferact/Modal/Friendli/Crusoe 943718. 65536 sits within every ceiling.
+    model_family: "glm-5"
+    pricing:
+      input_per_1k: 0.0014    # $1.40 per 1M (OpenRouter /models list price, 2026-12-03)
+      output_per_1k: 0.0044   # $4.40 per 1M (same); Inferact vLLM host lists $0.70/$2.20 —
+                              # sort=throughput routing decides which host bills, so compare BILLED
+    budgets:
+      max_cost_usd: 0.60      # or-glm-5-3 precedent: worst case at 65536 out = $0.29/run
+      hard_timeout_secs: 600
+    notes: |
+      Added 2026-12-03, one day after release, at Mark's request: register the row,
+      do NOT run it yet (cost). Opt-in, in NO suite and NOT in the CURATION.md bands
+      (or-glm-5-3 holds the open-weight mid seat and was itself dropped from the v1.0.0
+      anchor for budget).
+      Same list price as or-glm-5-3 ($1.40/$4.40). New vs 5.3: native vision
+      (input modalities text, image, video), "Loop Transformer" architecture,
+      supported_parameters include reasoning + reasoning_effort + include_reasoning.
+      BEFORE ANY GATE VERDICT (model-manager §2a): probe default thinking (5.3 is
+      always_on — explicit disable 400s), confirm finish=stop at 65536, then smoke
+      (--tier smoke) and, if clean, place ALONE on the anchored hard set. Lineage
+      comparator is or-glm-5-3 (banked v0.52.5), never a re-run panel.
+
 
   or-glm-5-3-flash:
     api_name: "z-ai/glm-5.3-flash"

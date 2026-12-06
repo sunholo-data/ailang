@@ -12,6 +12,9 @@ type PackageLoader struct {
 	lockFile  *LockFile
 	manifests map[string]*PackageManifest // cached manifests by package name
 	rootDir   string
+	// verified caches checkpoint directories already verified by this loader,
+	// so a checkpoint is hashed once per build, not once per import.
+	verified map[string]bool
 }
 
 // NewPackageLoader creates a loader from a lock file and root directory.
@@ -129,6 +132,9 @@ func (pl *PackageLoader) ResolveImport(importPath string) (string, error) {
 
 // packageDir returns the directory for a locked package.
 func (pl *PackageLoader) packageDir(locked *LockedPackage) (string, error) {
+	if locked.IsCheckpoint() {
+		return pl.checkpointDir(locked)
+	}
 	switch locked.Source {
 	case "path":
 		// Relative (forward-slash) paths resolve against the lock's directory
@@ -304,4 +310,23 @@ func (pl *PackageLoader) LockedPackageDirs() map[string]string {
 		}
 	}
 	return dirs
+}
+
+// checkpointDir serves a checkpoint-resolved dependency from its store
+// directory, after verifying it hashes to the locked digest. It never falls
+// back to the live directory: a missing checkpoint is MOD019, a corrupt one
+// MOD020 (M-PKG-PARALLEL-AGENTS C2).
+func (pl *PackageLoader) checkpointDir(locked *LockedPackage) (string, error) {
+	dir := locked.CheckpointDir
+	if pl.verified[dir] {
+		return dir, nil
+	}
+	if _, err := VerifyCheckpoint(dir, locked.CheckpointDigest); err != nil {
+		return "", fmt.Errorf("dependency %s: %w", locked.Name, err)
+	}
+	if pl.verified == nil {
+		pl.verified = make(map[string]bool)
+	}
+	pl.verified[dir] = true
+	return dir, nil
 }

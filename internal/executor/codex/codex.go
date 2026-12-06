@@ -245,6 +245,8 @@ func (e *CodexExecutor) ExecuteStreaming(ctx context.Context, task *executor.Tas
 	var rawEvents []map[string]any
 	var turnNum int
 	var toolCallCount int
+	// completedTurns counts turn.completed events, for codexModelTurns.
+	var completedTurns int
 	var inputTokens, outputTokens, cachedInputTokens int
 	var turnSpan trace.Span
 	var stderrBuf strings.Builder
@@ -368,6 +370,7 @@ func (e *CodexExecutor) ExecuteStreaming(ctx context.Context, task *executor.Tas
 
 			case "turn.completed":
 				turnOpen = false
+				completedTurns++
 				// New format reports token usage on turn.completed.
 				if ev.Usage != nil {
 					if ev.Usage.InputTokens > inputTokens {
@@ -566,7 +569,7 @@ func (e *CodexExecutor) ExecuteStreaming(ctx context.Context, task *executor.Tas
 				Error:                timeoutErr.Error(),
 				FinishReason:         executor.FinishTimeout,
 				DurationMS:           int(time.Since(startTime).Milliseconds()),
-				NumTurns:             turnNum,
+				NumTurns:             codexModelTurns(turnNum, toolCallCount, completedTurns),
 				ToolCallCount:        toolCallCount,
 				SessionID:            sessionID,
 				Transcript:           transcriptBuf.String(),
@@ -595,7 +598,7 @@ func (e *CodexExecutor) ExecuteStreaming(ctx context.Context, task *executor.Tas
 				Error:          ttftErr.Error(),
 				FinishReason:   executor.FinishTimeout,
 				DurationMS:     int(time.Since(startTime).Milliseconds()),
-				NumTurns:       turnNum,
+				NumTurns:       codexModelTurns(turnNum, toolCallCount, completedTurns),
 				ToolCallCount:  toolCallCount,
 				SessionID:      sessionID,
 				Transcript:     transcriptBuf.String(),
@@ -623,7 +626,7 @@ func (e *CodexExecutor) ExecuteStreaming(ctx context.Context, task *executor.Tas
 					Error:                idleErr.Error(),
 					FinishReason:         executor.FinishTimeout,
 					DurationMS:           int(time.Since(startTime).Milliseconds()),
-					NumTurns:             turnNum,
+					NumTurns:             codexModelTurns(turnNum, toolCallCount, completedTurns),
 					ToolCallCount:        toolCallCount,
 					SessionID:            sessionID,
 					Transcript:           transcriptBuf.String(),
@@ -689,7 +692,7 @@ func (e *CodexExecutor) ExecuteStreaming(ctx context.Context, task *executor.Tas
 					Error:                errMsg,
 					FinishReason:         finishReason,
 					DurationMS:           int(duration.Milliseconds()),
-					NumTurns:             turnNum,
+					NumTurns:             codexModelTurns(turnNum, toolCallCount, completedTurns),
 					ToolCallCount:        toolCallCount,
 					SessionID:            sessionID,
 					Transcript:           transcriptBuf.String(),
@@ -774,7 +777,7 @@ func (e *CodexExecutor) ExecuteStreaming(ctx context.Context, task *executor.Tas
 				FinishReason:         finishReason,
 				Output:               transcriptBuf.String(),
 				DurationMS:           int(duration.Milliseconds()),
-				NumTurns:             turnNum,
+				NumTurns:             codexModelTurns(turnNum, toolCallCount, completedTurns),
 				ToolCallCount:        toolCallCount,
 				CostUSD:              cost,
 				CostProvenance:       provenance,

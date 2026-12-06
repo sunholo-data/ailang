@@ -46,16 +46,20 @@ func yamlEncodeImpl(_ *effects.EffContext, args []eval.Value) (eval.Value, error
 // evaluator builtin and the VM's native __yaml_encode so both emit identical bytes.
 func EncodeYAML(v eval.Value) (string, error) {
 	var buf strings.Builder
-	if err := emitYAML(v, &buf, 0); err != nil {
+	if err := emitYAML(v, &buf, 0, writeYAMLString); err != nil {
 		return "", fmt.Errorf("yaml encode: %w", err)
 	}
 	buf.WriteByte('\n')
 	return buf.String(), nil
 }
 
+// yamlStringWriter renders one key or string scalar. encode always quotes
+// (writeYAMLString); encodePlain quotes only where needed (yaml_plain.go).
+type yamlStringWriter func(s string, buf *strings.Builder)
+
 // emitYAML starts at the caller's current column. indent is the column for
 // continuation lines, allowing the first mapping key to follow a sequence dash.
-func emitYAML(v eval.Value, buf *strings.Builder, indent int) error {
+func emitYAML(v eval.Value, buf *strings.Builder, indent int, str yamlStringWriter) error {
 	tagged, ok := v.(*eval.TaggedValue)
 	if !ok || tagged.TypeName != "Json" {
 		return fmt.Errorf("expected Json ADT, got %T", v)
@@ -83,7 +87,7 @@ func emitYAML(v eval.Value, buf *strings.Builder, indent int) error {
 			}
 			if tagged.CtorName == "JArray" {
 				buf.WriteString("- ")
-				if err := emitYAML(item, buf, indent+2); err != nil {
+				if err := emitYAML(item, buf, indent+2, str); err != nil {
 					return err
 				}
 			} else {
@@ -100,7 +104,7 @@ func emitYAML(v eval.Value, buf *strings.Builder, indent int) error {
 					return fmt.Errorf("JObject missing value")
 				}
 				var keyBuf strings.Builder
-				writeYAMLString(key.Value, &keyBuf)
+				str(key.Value, &keyBuf)
 				// YAML simple keys must have fewer than 1024 characters
 				// including quotes. Explicit keys have no such limit.
 				explicit := utf8.RuneCountInString(keyBuf.String()) >= 1024
@@ -119,7 +123,7 @@ func emitYAML(v eval.Value, buf *strings.Builder, indent int) error {
 				} else {
 					buf.WriteByte(' ')
 				}
-				if err := emitYAML(value, buf, indent+2); err != nil {
+				if err := emitYAML(value, buf, indent+2, str); err != nil {
 					return err
 				}
 			}
@@ -139,7 +143,7 @@ func emitYAML(v eval.Value, buf *strings.Builder, indent int) error {
 	}
 	if tagged.CtorName == "JString" && len(tagged.Fields) == 1 {
 		if s, ok := tagged.Fields[0].(*eval.StringValue); ok {
-			writeYAMLString(s.Value, buf)
+			str(s.Value, buf)
 			return nil
 		}
 	}

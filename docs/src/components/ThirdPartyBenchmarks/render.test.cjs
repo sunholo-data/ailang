@@ -1,0 +1,95 @@
+// Render actual React components against a small saved-evidence fixture.
+// No provider, browser service, live JSON or model call is involved.
+const fs = require('node:fs');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const babel = require('@babel/core');
+const React = require('react');
+const { renderToStaticMarkup } = require('react-dom/server');
+
+require.extensions['.jsx'] = (module, filename) => {
+  const output = babel.transformSync(fs.readFileSync(filename, 'utf8'), {
+    filename, babelrc: false, configFile: false,
+    presets: [[require.resolve('@babel/preset-react'), { runtime: 'automatic' }]],
+    // Match the docs bundle's loose spread transform: iterable Set values
+    // must be converted explicitly rather than treated as arrays.
+    plugins: [[require.resolve('@babel/plugin-transform-spread'), { loose: true }],
+      require.resolve('@babel/plugin-transform-modules-commonjs')],
+  });
+  module._compile(output.code, filename);
+};
+require.extensions['.css'] = module => { module.exports = { __esModule: true,
+  default: new Proxy({}, { get: (_, name) => `style_${String(name)}` }) }; };
+const { ThirdPartyView, modelRows } = require('./index.jsx');
+const TesseraCharts = require('./TesseraCharts.jsx').default;
+const { TESSERA_PILOT } = require('./TesseraCharts.jsx');
+
+const cell = (source, model, lang, runs, passes, firstTry, extra = {}) => ({ source, model, name: model.toUpperCase(),
+  family: 'Fam', lang, runs, passes, firstTry, trials: 3, costUsd: 0, byTier: {}, harnessErrors: 0, ...extra });
+const data = () => ({ generated: '2026-12-03', ailangVersions: ['v1.0.0-rc.4'], mode: 'standard', results: [
+  cell('pylang', 'm1', 'ailang', 20, 18, 14), cell('pylang', 'm1', 'python', 20, 19, 19),
+  cell('esolang', 'm1', 'ailang', 8, 8, 8, { byTier: { easy: { runs: 4, passes: 4, firstTry: 4 }, hard: { runs: 4, passes: 3, firstTry: 3 } } }),
+], sources: [
+  { id: 'esolang', name: 'EsoLang-Bench', what: 'w', published: 'p', paper: 'https://a', repo: 'https://r', commit: 'f09f50d0ad', licence: 'MIT' },
+  { id: 'pylang', name: 'PyLang', what: 'w', published: 'p', paper: 'https://a', repo: 'https://r', commit: '84d9bad207', licence: 'CC' },
+] });
+
+test('third-party view shows both languages, the gap with its first-try split, and unrun cells honestly', () => {
+  const html = renderToStaticMarkup(React.createElement(ThirdPartyView, { data: data() }));
+  assert.match(html, /90%<\/strong> <small>18\/20/);
+  assert.match(html, /first try 70%/);
+  assert.match(html, /<strong>-5<\/strong> <small>first try -25/, 'AILANG − Python points, overall and first try');
+  assert.match(html, /Not run yet/, 'EsoLang Python has no rows: shown as not run, never as 0%');
+  assert.match(html, /75% \(3\/4\)/, 'difficulty tier table');
+  assert.match(html, /commit <code>84d9bad/);
+});
+
+test('modelRows pairs the two languages per model and keeps sources apart', () => {
+  const rows = modelRows(data().results, 'pylang');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].ailang.passes, 18);
+  assert.equal(rows[0].python.passes, 19);
+});
+
+test('published table and the first-try gap headline sit beside ours; paper models are marked', () => {
+  const d = data();
+  d.sources[1].publishedTable = { caption: 'Table 2', newLanguage: 'PyLang', rows: [
+    { model: 'Claude Sonnet 4.5', python: 88.8, firstTry: 55.4, note: 'retired' },
+    { model: 'Claude Sonnet 4', python: 86.5, firstTry: 41.8 } ] };
+  d.results[0].paperModel = 'M1 in the paper';
+  const html = renderToStaticMarkup(React.createElement(ThirdPartyView, { data: d }));
+  assert.match(html, /PyLang -45 to -33 points<\/strong> for the authors/, 'their first-try gaps, rounded');
+  assert.match(html, /AILANG -25 points<\/strong> for ours \(1 model\)/, 'our first-try gap: 70% - 95%');
+  assert.match(html, /Published by the authors/);
+  assert.match(html, /Also in the paper, as M1 in the paper/);
+  assert.match(html, /<td>55.4%<\/td>/);
+});
+
+test('a noted cell is shown with its note and left out of the headline range, which names it', () => {
+  const d = data();
+  d.sources[1].publishedTable = { caption: 'T', newLanguage: 'PyLang', rows: [{ model: 'X', python: 90, firstTry: 50 }] };
+  const py = d.results.find(r => r.source === 'pylang' && r.lang === 'python');
+  py.note = 'Prose before code.';
+  const html = renderToStaticMarkup(React.createElement(ThirdPartyView, { data: d }));
+  assert.match(html, /\* Prose before code\./);
+  assert.doesNotMatch(html, /AILANG -25 points/, 'the noted model is not in the range');
+  assert.doesNotMatch(html, /Gap to Python on the first try: <strong>PyLang/, 'no clean model left: no headline');
+});
+
+test('TesseraCharts renders headline tiles, mean bar chart, and exact 18/18 tape pass matrix', () => {
+  const html = renderToStaticMarkup(React.createElement(TesseraCharts));
+  assert.match(html, /8\/8/);
+  assert.match(html, /\+1\.34 \/ 8/);
+  assert.match(html, /0 \/ 48/);
+  assert.match(html, /Scidonia raw 5\.67/);
+  assert.match(html, /Lean 6\.17/);
+  assert.match(html, /1\/3\*/);
+  assert.match(html, /0\/3\*/);
+  // Sanity-check every arm's per-tape sum matches its reported mean (within rounding).
+  for (const m of TESSERA_PILOT.models) {
+    for (const arm of m.arms) {
+      const total = Object.values(arm.tapes).reduce((a, b) => a + b, 0);
+      assert.equal(Number((total / 3).toFixed(2)), arm.mean, `${m.id} ${arm.id} tape sum`);
+    }
+  }
+});

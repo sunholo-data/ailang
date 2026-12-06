@@ -41,7 +41,6 @@ if [ -z "$VERSION" ]; then
 fi
 
 BASELINE_DIR="eval_results/baselines/${VERSION}"
-ROTATION_DIR="eval_results/rotation/os-rolling/${VERSION}"
 # Cloud models are measured over time, one placement at a time (model-manager
 # §5.5), not in a per-release baseline. Between releases the cloud side of the
 # dashboard is the rolling bank; each model's row carries its own lastRun date.
@@ -61,23 +60,51 @@ fi
 echo "== publishing unified dashboard for ${VERSION} =="
 echo "   cloud baseline : $BASELINE_DIR"
 
-# Release mode merges this version's rotation only. Rolling mode merges EVERY
-# version's rotation: the filler resets the accumulator at each release, and
-# releases come every few days, so the current version's dir is usually near
-# empty (v0.52.5 had 0 files on the day this landed) and the local GPU models
-# vanished from the main leaderboard. The loader keeps the newest result per
-# (model, benchmark, lang, mode, trial) slot; each row's lastRun shows its age.
+# Both modes merge the WHOLE rolling bank: the cloud rolling dir and EVERY
+# version's local rotation. A model is never dropped from the dashboard because
+# it was not re-run for this release; its rows keep the newest result per
+# (model, benchmark, lang, mode, trial) slot, and benchmarkEvidence carries each
+# row's latestVersion and lastRun, so the page shows the version it was last
+# measured on. A release baseline is newer than the bank, so it wins its slots.
+# (Release mode used to merge only this version's rotation: publishing the
+# v1.0.0 baseline on 2026-12-03 cut the dashboard from 19 models to 6.)
+# Local rotation: the filler resets its accumulator at each release, so the
+# current version's dir is usually near empty (v0.52.5 had 0 files).
 MERGE_ARGS=()
-if [ "$ROLLING" = "1" ]; then
-  for d in eval_results/rotation/os-rolling/*/; do
-    [ -d "$d" ] && MERGE_ARGS+=(--merge "${d%/}")
-  done
-  echo "   local rotation : all versions ($(( ${#MERGE_ARGS[@]} / 2 )) dirs, newest result wins)"
-elif [ -d "$ROTATION_DIR" ]; then
-  MERGE_ARGS=(--merge "$ROTATION_DIR")
-  echo "   local rotation : $ROTATION_DIR (merging)"
-else
-  echo "   local rotation : (none for ${VERSION} — publishing cloud-only)"
+if [ "$ROLLING" = "0" ] && [ -d "$CLOUD_ROLLING_DIR" ]; then
+  MERGE_ARGS+=(--merge "$CLOUD_ROLLING_DIR")
+  echo "   cloud rolling  : $CLOUD_ROLLING_DIR (models not in the baseline keep their last measured version)"
+fi
+n_local=0
+for d in eval_results/rotation/os-rolling/*/; do
+  [ -d "$d" ] && MERGE_ARGS+=(--merge "${d%/}") && n_local=$((n_local + 1))
+done
+echo "   local rotation : all versions (${n_local} dirs, newest result wins)"
+
+# The bucket copy is what the site serves (see the sync at the end), and other
+# publishers write it too (the local-model filler). Before regenerating, carry
+# over any history entry the bucket has and this checkout lacks, keyed by
+# version: eval-report preserves the local history, so a blind upload would
+# erase them (2026-12-03: 10 entries, v0.54.19..v0.60.6, existed only there).
+if [ "${BENCH_BUCKET_SYNC:-1}" = "1" ]; then
+  BENCH_BUCKET="${BENCHMARKS_BUCKET:-ailang-multivac-dev-benchmarks}"
+  command -v gsutil >/dev/null 2>&1 || { echo "error: gsutil not on PATH (needed to merge and publish gs://$BENCH_BUCKET/latest.json); BENCH_BUCKET_SYNC=0 publishes locally only" >&2; exit 1; }
+  BUCKET_COPY="$(mktemp)"; MERGED="$(mktemp)"
+  if ! gsutil -q cp "gs://$BENCH_BUCKET/latest.json" "$BUCKET_COPY"; then
+    echo "error: cannot read gs://$BENCH_BUCKET/latest.json to merge its history; refusing to publish over it" >&2
+    exit 1
+  fi
+  if ! jq --slurpfile b "$BUCKET_COPY" '
+      (.history // []) as $h | ($h | map(.version)) as $have
+      | .history = ($h + [($b[0].history // [])[] | select(.version as $v | ($have | index($v)) | not)]
+                    | sort_by(.timestamp) | reverse)' \
+      docs/static/benchmarks/latest.json > "$MERGED"; then
+    echo "error: merging the bucket history failed; nothing published" >&2
+    exit 1
+  fi
+  added=$(( $(jq '.history | length' "$MERGED") - $(jq '.history // [] | length' docs/static/benchmarks/latest.json) ))
+  mv "$MERGED" docs/static/benchmarks/latest.json; rm -f "$BUCKET_COPY"
+  echo "   bucket history : $added entr$( [ "$added" = 1 ] && echo y || echo ies) only in gs://$BENCH_BUCKET carried over"
 fi
 
 # ${arr[@]+...}: bash 3.2 under set -u treats an empty array expansion as unbound.
@@ -91,3 +118,21 @@ if [ "$status" -ne 0 ]; then
 fi
 
 echo "== done: docs/static/benchmarks/latest.json refreshed (cloud + local) =="
+
+# Make it live. The docs page reads latest.json from the dashboard's
+# /benchmarks/ route (gs://$BENCH_BUCKET) FIRST and uses the in-build copy only
+# when that fails (docs/src/lib/benchmarkFetch.js), so a publish that skips the
+# bucket is invisible on the site however often the site redeploys. Until
+# 2026-12-03 only the local-model filler synced the bucket; with it paused, the
+# page kept serving the 11-24 snapshot after the v1.0.0 baseline was published.
+# Same bucket and opt-out as tools/launchd/os-rotation-filler.sh step 9. Only
+# latest.json: os/*.json belong to the filler. History was merged above.
+if [ "${BENCH_BUCKET_SYNC:-1}" = "1" ]; then
+  if ! gsutil -q -h "Cache-Control:public, max-age=60" cp docs/static/benchmarks/latest.json "gs://$BENCH_BUCKET/latest.json"; then
+    echo "error: bucket sync failed — latest.json is written locally but NOT live on the site." >&2
+    exit 1
+  fi
+  echo "== live: latest.json → gs://$BENCH_BUCKET (the site picks it up within ~1 min) =="
+else
+  echo "== bucket sync skipped (BENCH_BUCKET_SYNC=0): the site still serves the previous copy =="
+fi

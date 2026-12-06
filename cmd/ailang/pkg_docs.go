@@ -15,23 +15,42 @@ import (
 func pkgDocsCommand(args []string) error {
 	flagSet := flag.NewFlagSet("docs", flag.ExitOnError)
 	helpFlag := flagSet.Bool("help", false, "Show help")
+	signaturesFlag := flagSet.Bool("signatures", false, "Print every exported module's types and signatures (the interface you compile against)")
 
-	if err := flagSet.Parse(args); err != nil {
+	// Flags may follow the package name (`pkg docs sunholo/x --signatures`).
+	positional, err := parseInterleaved(flagSet, args)
+	if err != nil {
 		return err
 	}
 
-	if *helpFlag || flagSet.NArg() < 1 {
-		fmt.Println("Usage: ailang docs <vendor/name>")
+	if *helpFlag || len(positional) < 1 {
+		fmt.Println("Usage: ailang pkg docs <vendor/name>[/<module>] [--signatures]")
 		fmt.Println()
-		fmt.Println("Display the AGENT.md usage guide for a package.")
+		fmt.Println("  <vendor/name>               the package's AGENT.md and canonical import lines")
+		fmt.Println("  <vendor/name>/<module>      one module's exports: types, signatures, effects, contracts")
+		fmt.Println("  <vendor/name> --signatures  every exported module's interface, one line per export")
+		fmt.Println()
+		fmt.Println("Inside a package the version is the one in your ailang.lock (what you compile")
+		fmt.Println("against); otherwise the highest cached version. The header says which.")
+		fmt.Println("Pin one with <vendor/name>@<version>/<module>.")
 		fmt.Println()
 		fmt.Println("Examples:")
-		fmt.Println("  ailang docs sunholo/auth")
-		fmt.Println("  ailang docs sunholo/gcp-auth")
+		fmt.Println("  ailang pkg docs sunholo/auth")
+		fmt.Println("  ailang pkg docs sunholo/ailang_parse/services/xlsx_generator")
+		fmt.Println("  ailang pkg docs sunholo/ailang_parse --signatures")
 		return nil
 	}
 
-	name := flagSet.Arg(0)
+	name := positional[0]
+	// C7 (M-PKG-PARALLEL-AGENTS): a module path or --signatures reads the
+	// interface; a bare vendor/name keeps printing AGENT.md.
+	if *signaturesFlag || strings.Count(strings.TrimPrefix(name, "pkg/"), "/") >= 2 {
+		cwd, err := os.Getwd()
+		if err != nil {
+			return err
+		}
+		return runPkgModuleDocs(os.Stdout, cwd, name, *signaturesFlag)
+	}
 	nameParts := strings.SplitN(name, "/", 2)
 	if len(nameParts) != 2 {
 		return fmt.Errorf("invalid package name: %q (must be vendor/name)", name)
@@ -39,7 +58,6 @@ func pkgDocsCommand(args []string) error {
 
 	// Try to find AGENT.md in local cache (any version)
 	cacheDir := config.PackageRoot()
-	var err error
 	if cacheDir == "" {
 		cacheDir, err = pkg.RegistryCacheDir()
 	}

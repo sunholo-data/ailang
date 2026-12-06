@@ -54,6 +54,10 @@ type ResolvedPackage struct {
 	GitSubdir     string // path within repo (git deps only)
 	Effects       []string
 	Exports       []string
+	// Checkpoint resolution (M-PKG-PARALLEL-AGENTS C2); mirrors LockedPackage,
+	// which is converted from this struct field for field.
+	CheckpointDigest string
+	CheckpointDir    string
 }
 
 // ResolveDependencies resolves all dependencies from a manifest.
@@ -67,6 +71,13 @@ func ResolveDependencies(manifest *PackageManifest, rootDir string) ([]ResolvedP
 // file (nil when there is none). Under confinement or AILANG_PACKAGE_ROOT a
 // git dependency resolves only by carrying its prev entry forward (#1720 D2).
 func ResolveDependenciesFrom(manifest *PackageManifest, rootDir string, prev *LockFile) ([]ResolvedPackage, error) {
+	return ResolveDependenciesOpts(manifest, rootDir, prev, false)
+}
+
+// ResolveDependenciesOpts is ResolveDependenciesFrom with checkpoint refresh:
+// refreshCheckpoints advances every checkpoint-resolved dependency to its
+// HEAD instead of keeping the checkpoint prev already names.
+func ResolveDependenciesOpts(manifest *PackageManifest, rootDir string, prev *LockFile, refreshCheckpoints bool) ([]ResolvedPackage, error) {
 	rootDir, err := filepath.Abs(rootDir)
 	if err != nil {
 		return nil, fmt.Errorf("failed to resolve root dir: %w", err)
@@ -88,6 +99,23 @@ func ResolveDependenciesFrom(manifest *PackageManifest, rootDir string, prev *Lo
 
 	// Shared registry client for all registry lookups in this resolution
 	var registryClient *RegistryClient
+
+	// addPinned adds a checkpoint entry (or one of its pinned closure). The
+	// same name already resolved to a different identity is the flat
+	// resolution conflict, never a silent pick.
+	addPinned := func(rp ResolvedPackage, requestedBy string) error {
+		if _, already := resolvedSet[rp.Name]; !already {
+			resolved = append(resolved, rp)
+			resolvedSet[rp.Name] = rp.Version
+			return nil
+		}
+		for _, have := range resolved {
+			if have.Name == rp.Name && !sameLockedIdentity(have, rp) {
+				return fmt.Errorf("dependency conflict: %s is pinned as %s (%s) via %s but already resolved as %s (%s); one checkout cannot build both", rp.Name, rp.Version, firstNonEmpty(rp.CheckpointDigest, rp.ContentHash), requestedBy, have.Version, firstNonEmpty(have.CheckpointDigest, have.ContentHash))
+			}
+		}
+		return nil
+	}
 
 	var resolve func(m *PackageManifest, dir string, fromRegistry bool, path []string) error
 	resolve = func(m *PackageManifest, dir string, fromRegistry bool, path []string) error {
@@ -149,6 +177,22 @@ func ResolveDependenciesFrom(manifest *PackageManifest, rootDir string, prev *Lo
 					return fmt.Errorf("failed to resolve path for %s: %w", depName, err)
 				}
 
+				if m.DependencyResolve(depName) == ResolveCheckpoint {
+					cr, cErr := resolveCheckpointDep(depName, depDir, rootDir, prev, refreshCheckpoints)
+					if cErr != nil {
+						return cErr
+					}
+					for _, rp := range cr.transitive {
+						if err := addPinned(rp, depName+"'s checkpoint"); err != nil {
+							return err
+						}
+					}
+					if err := addPinned(cr.direct, name); err != nil {
+						return err
+					}
+					continue
+				}
+
 				depManifest, err := LoadManifest(depDir)
 				if err != nil {
 					return fmt.Errorf("failed to load dependency %s at %s: %w", depName, depDir, err)
@@ -167,6 +211,11 @@ func ResolveDependenciesFrom(manifest *PackageManifest, rootDir string, prev *Lo
 
 				// Add this dep if not already resolved (with version conflict detection)
 				if existingVer, already := resolvedSet[depName]; already {
+					for _, have := range resolved {
+						if have.Name == depName && have.CheckpointDigest != "" {
+							return fmt.Errorf("dependency conflict: %s is resolved from checkpoint %s but %s needs it live; declare it resolve = %q there too", depName, have.CheckpointDigest, name, ResolveCheckpoint)
+						}
+					}
 					if existingVer != depManifest.Package.Version {
 						return &VersionConflictError{
 							Package:          depName,
@@ -417,4 +466,11 @@ func portablePathDep(rootDir, depDir string) string {
 		return filepath.ToSlash(depDir)
 	}
 	return filepath.ToSlash(rel)
+}
+
+func firstNonEmpty(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
 }

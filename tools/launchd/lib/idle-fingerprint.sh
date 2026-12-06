@@ -267,7 +267,8 @@ else
       else error("not check-runs objects") end' \
     "$tmp/checks.json" >"$tmp/red" 2>"$tmp/err" || die "check-runs unparseable: $(tail -1 "$tmp/err")"
 
-  # The rig can post red on an older SHA. The open incident follows the branch.
+  # The rig can post red on an older SHA. Hash the open incident and the latest
+  # report per kind by target set, with report identity for missing or invalid lists.
   gh api --paginate "repos/$repo/issues?state=open&labels=nightly-rig&per_page=100" \
     >"$tmp/nightly-issues.json" 2>"$tmp/err" || die "nightly-rig issues read failed: $(tail -1 "$tmp/err")"
   jq -rs '
@@ -277,23 +278,41 @@ else
     | select(has("pull_request") | not)
     | if (.number | whole and .>0) and (.comments | whole and .>=0)
         and has("body") and (.body==null or (.body|type)=="string")
-      then [.number, .comments, ((.body // "") | startswith("The nightly "))] | @tsv
+      then "\(.number)\t\(.comments)\t\((.body // "") | tojson)"
       else error("invalid nightly issue fields") end' \
     "$tmp/nightly-issues.json" >"$tmp/nightly-issues" 2>"$tmp/err" \
     || die "nightly-rig issues unparseable: $(tail -1 "$tmp/err")"
 
   while IFS=$'\t' read -r issue comment_count opening_report; do
+    printf '%s\n' "$opening_report" >"$tmp/nightly-opening.json" || die 'cannot stage nightly-rig issue body'
     gh api --paginate "repos/$repo/issues/$issue/comments?per_page=100" \
       >"$tmp/nightly-comments.json" 2>"$tmp/err" || die "nightly-rig #$issue comments read failed: $(tail -1 "$tmp/err")"
-    jq -rs --arg issue "$issue" --argjson expected "$comment_count" --argjson opened "$opening_report" '
+    jq -rs --arg issue "$issue" --argjson expected "$comment_count" \
+      --slurpfile opening "$tmp/nightly-opening.json" '
+      def report_kind:
+        .body | split("\n")[0] | sub(" at [0-9A-Fa-f]+\\.$"; "");
+      def target_list:
+        [.body | split("\n")[] | capture("^Failing targets \\((?<count>[0-9]+)\\): (?<names>.+)$")]
+        | if length == 1 then
+            .[0] | (.names | split(" ") | map(select(length > 0))) as $targets
+            | if ($targets | length) == (.count | tonumber) then $targets else null end
+          else null end;
       if length==0 or any(.[]; type!="array") then error("expected comment pages") else add end
       | if any(.[]; type!="object" or (.id|type)!="number" or (.id|.<=0 or .!=floor) or (.body|type)!="string")
         then error("invalid nightly comment fields") else . end
       | if length!=$expected or (map(.id)|unique|length)!=$expected
         then error("incomplete or changed comment list") else . end
       | map(select(.body | startswith("The nightly ")))
-      | if $opened or length>0 then
-          "nightly issue:\($issue)", (.[] | "nightly comment:\($issue):\(.id)")
+      | . + [$opening[0] | select(startswith("The nightly ")) | {id: 0, body: .}]
+      | if length>0 then
+          "nightly issue:\($issue)",
+          (group_by(report_kind)[] | max_by(.id)
+            | report_kind as $kind
+            | target_list as $targets
+            | if $targets != null then
+                "nightly targets:\($issue):\([$kind, ($targets | unique)] | tojson)"
+              elif .id == 0 then "nightly body:\($issue)"
+              else "nightly comment:\($issue):\(.id)" end)
         else error("no report starts with The nightly ") end' \
       "$tmp/nightly-comments.json" 2>"$tmp/err" \
       || die "nightly-rig #$issue comments invalid: $(tail -1 "$tmp/err")"

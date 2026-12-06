@@ -1,11 +1,11 @@
 # M-LET-CHAIN-EQUATION-BODY: Newline-Separated `let` Chains in `=` Bodies
 
-**Status**: Planned. Quorum blocked in rounds 1 and 2; all objections answered by rc.4 measurements (V10–V16) after round 2, not re-reviewed. Needs the human: D1, and ratifying the round-2 answers.
+**Status**: Implemented on dev for rc.5 (option A). Mark asked 2026-12-03 for the fixes Luna tripped on to go into rc.5, which settles D1 = A; the round-2 answers were not re-reviewed by the quorum. Evidence: V17.
 **Target**: v1.0.0 (a parser change on the error path today; small, so it can land before the final tag)
 **Priority**: P1
 **Estimated**: 1 day, plus a `make downstream-check` run
 **Dependencies**: none. Completes [M-SYNTAX-AI-FORGIVING](../../implemented/v0_30_0/m-syntax-ai-forgiving.md) R1/R2 for the one form they left out.
-**Created**: 2026-12-03, from the v1.0.0 benchmark anchor ([m-v1-benchmark-baseline-curation.md](m-v1-benchmark-baseline-curation.md) V18, V19)
+**Created**: 2026-12-03, from the v1.0.0 benchmark anchor ([m-v1-benchmark-baseline-curation.md](../../planned/v1_0_0/m-v1-benchmark-baseline-curation.md) V18, V19)
 **Routing lane**: AILANG fix (parser)
 
 ## Problem Statement
@@ -238,6 +238,7 @@ Unchanged (row 3): `func g() -> int = 1` followed by `let k = 5` at module level
 | V14 | What the 3 measured programs hit once the let chain is fixed | rewrote each dangling-let `=` body to a block body (scratch `to_block.py`), ran on rc.4, then added the named import | All three next fail on a missing stdlib import: `cp_60166` → `nth`, then `length`; `parse_prec_climb` → `chars`, then **passes**; GLM `intent_annotated_solver` → `length`. Across all 16 rc.4 AILANG compile errors, an undefined stdlib name appears in 7 |
 | V15 | A mixed chain (`in` then a dangling let) cannot see its `in`-scoped name from the next statement, in any form | cases R (`;` form) and T (block form) on rc.4 | Both: `undefined variable: x`. Out of scope; the predicate is root-only |
 | V16 | A block body ending in a dangling let is accepted | case S: `-> () { let x = 1 ⏎ let k = 5 }` on rc.4 | Compiles, runs, prints `()`. So `;` and `{ }` agree; rule 3 follows them |
+| V17 | Option A implemented and measured | `internal/parser/parser_func.go` (`isDanglingLet`, `peekIsTopLevelDeclStart`, continuation in `parseEquationBody`); `let_chain_equation_body_test.go`; `examples/let_chain_equation_body.ail` | TST-LETCHAIN-01..04 pass and fail when the continuation is disabled (mutation, scratch copy); unchanged-position tests still pass under the mutation, as they should. `make test-core` and the full parser package (incl. `TestCorpusASTDiff`) pass. TST-08: evaluator, `--bytecode` and `--strict-bytecode` print the same output. V3 cases A, B, D, E, F, G, K, P and row 3 give their expected values; Q reports `PAR_LET_NEEDS_IN` first. Luna rerun on its 5 failed AILANG benchmarks × 3 trials, dev build with this fix + `TOOLCHAIN_ERROR` repair + fixed task prompts ($0.09): 10/15 (rc.4: 0/5); `parse_prec_climb` 3/3, `cp_60166` 1/3 (no `MOD017` in any of the 15 runs; its failures are an `IMP010` import of `show` and a wrong answer). TST-05/-07 (banked programs end-to-end, `downstream-check`) not run |
 | V9 | The teaching prompt already states the rule | `ailang prompt` (rc.4) | §Let Bindings: "Inside `{ }` blocks, one `let` per line (no `in`). With `=` bodies, use `in`." |
 
 ## Quorum
@@ -265,5 +266,5 @@ to the human; every round-2 objection was then answered by a measurement, **not 
 ## Related Documents
 
 - [M-SYNTAX-AI-FORGIVING](../../implemented/v0_30_0/m-syntax-ai-forgiving.md) — R1 (`;` in `=` bodies) and R2 (newline in blocks); this doc closes the combination they left
-- [M-PARSER-BLOCK-LET-SEPARATOR](../v0_30_0/m-parser-block-let-separator.md) — parked, different trap (separator after a block-RHS `let` inside `{ }`)
-- [M-V1-BENCHMARK-BASELINE](m-v1-benchmark-baseline-curation.md) — the evidence (V18, V19)
+- [M-PARSER-BLOCK-LET-SEPARATOR](../../planned/v0_30_0/m-parser-block-let-separator.md) — parked, different trap (separator after a block-RHS `let` inside `{ }`)
+- [M-V1-BENCHMARK-BASELINE](../../planned/v1_0_0/m-v1-benchmark-baseline-curation.md) — the evidence (V18, V19)

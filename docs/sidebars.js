@@ -172,6 +172,7 @@ const sidebars = {
           items: [
             'guides/packages',
             'guides/package-publishing',
+            'guides/parallel-agents-one-checkout',
             'guides/autonomous-package-updates',
             'guides/extension-packages',
             'guides/build-a-motoko-extension',
@@ -200,6 +201,7 @@ const sidebars = {
             'guides/debugging',
             'guides/traces',
             'guides/telemetry',
+            'guides/bytecode-vm',
             'guides/go-interop',
             'guides/wasm-integration',
             'guides/wasm-ai-step-byo-key',
@@ -214,6 +216,7 @@ const sidebars = {
           link: { type: 'doc', id: 'benchmarks/overview' },
           items: [
             { type: 'doc', id: 'benchmarks/performance', label: 'Model Leaderboard' },
+            { type: 'doc', id: 'benchmarks/third-party', label: 'Third-Party Benchmarks' },
             { type: 'doc', id: 'benchmarks/elo', label: 'ELO Ratings & Difficulty' },
             { type: 'doc', id: 'benchmarks/value', label: 'Value Score' },
             { type: 'doc', id: 'benchmarks/os-model-leaderboard', label: 'OS / Local Leaderboard' },

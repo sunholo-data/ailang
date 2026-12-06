@@ -1,9 +1,9 @@
 ---
 sidebar_position: 1
 title: Model Leaderboard
-description: Compare AILANG model ELO, saved task results, costs and historical trends, with measured versions and explicit coverage.
-last_updated: 2026-10-23
-reviewBy: 2026-12-28
+description: Which model writes AILANG best, and which is the best value — current-release picks, pass rate against cost, every model's saved results with Python alongside, and AILANG against Python over releases.
+reviewed: 2026-12-04
+reviewBy: 2027-03-04
 hide_table_of_contents: true
 ---
 
