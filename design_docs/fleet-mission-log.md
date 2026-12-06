@@ -1345,3 +1345,72 @@ The ticket is in fleet Authority (`tools/launchd/**`) and is mechanical: it chan
 - Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran on the Agent tool. Designer, planner and executor had no work on a NONE fire. No role was unspawnable and no fallback was used.
 - Driver routing note verbatim: (empty).
 - Cost: metered $0.
+
+## 178 — 2026-12-06 — `idle-fingerprint:controller-inbox-ack-rewakes-next-fire` LANDED + RESOLVED: #2661 → `98162eb3d` makes `--record` keep only the snapshot's inbox ids that are still unread, so a message the controller acknowledged during a no-pick fire no longer wakes the next fire (independent sonnet judge PASS 91, 0 blocking; 39/39 mutants killed) [HARNESS]
+
+**Pick**: the one new ticket, `idle-fingerprint:controller-inbox-ack-rewakes-next-fire` (stapledon 151, 12-06 15:10Z, 1 slot, blocking none), queue row 82. Iteration 177's **Next** was re-measured first:
+1. Row 80 is not resolvable: the last completed dev runs, on `2b344adf6`, still fail `TestContentHashToleratesConcurrentAtomicWrites` on Windows (`test-windows` 46 of 1326 hashes, `Build windows-latest` 83 of 1939), plus `TestLeaseConcurrent{Takeover,Claims}OneWinner`.
+2. D-FLEET-53 is unanswered: 0 allowlisted directives in 35 comments on #2504.
+3. Row 78's sprint is still `in_progress`.
+4. The codex-lane fix has no taker.
+5. The fire woke on the new ticket (13 → 14 open; [ticket diff](fleet-mission-evidence/iteration178/ticket-diff.txt)).
+The ticket is in fleet Authority (`tools/launchd/**`) and mechanical: an idle-skip input, not routing, lane order, quota or billing, so not HD-2a (same class as rows 76, 77 and 81).
+
+**Preflight / observe** ([gates](fleet-mission-evidence/iteration178/gates.md)):
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN. Routing as configured; `MISSION_ROUTING_NOTE` and `MISSION_OVER_RATION` empty.
+- Skill: SKILL.md and all 13 `resources/*.md` match origin/dev per file, at both the resolved symlink target and the pin CWD copy. The pin sat one commit behind (`2b344adf6`); moved detached to origin/dev `92569f680` before reading code.
+- Self-notices rc 1 on the 12-05 17:29Z rc=143 kill of iteration 174, already credited at 175. The same two transcript-scan notices on #2445 as 156–177; key names only in the private controlplane notice.
+- Died-mid-flight traces: no open `fleet/` PR; plan, exec, judge and record slots acquired clean.
+- Ledger valid, 52 rows; OPEN D-FLEET-44, 45, 52, 53, unchanged; no attended flip.
+
+**Reproduction** (first-party, `/tmp/ailang-mission-stapledon.log`): `09:34:19 idle snapshot … 53d704cd… head=7d3b689 ledger=173 open=3 directives=0 inbox=1 red=0` (iteration 150, recorded) then `16:07:05 … 3ba48fc5… head=7d3b689 ledger=173 open=3 directives=0 inbox=0 red=0` (iteration 151, a full fire). Only `inbox` differs. At HEAD `--record` promotes `head -1` of the pending file unchanged, so any message the controller acknowledges is still in the record.
+
+**Did**:
+- Baselined the directive's gate list on pristine `92569f680`: plain rc 0; `--mutations` 34 KILLED; `shellcheck -x` on the helper and its test rc 0; `make check-changelog` rc 0; `test_mission_fleet_idle.sh` rc 0.
+- Planner (codex, plan slot; [directive](fleet-mission-evidence/iteration178/planner-directive.txt), [plan](fleet-mission-evidence/iteration178/plan.md)). The controller fixed the design in the directive (rows in the same pending file, intersection only, loud promote-unchanged fallback, fatal on corrupt rows); the planner wrote the code, eight test arms, five mutants, two mutant re-anchors, and found a second consumer, `test_mission_fleet_idle.sh`.
+- Executor (codex, exec slot; [directive](fleet-mission-evidence/iteration178/executor-directive.txt), [report](fleet-mission-evidence/iteration178/executor-report.md)): no deviations. The controller applied the identical `.agents/` gate-5-retro hunk (the sandbox refuses `.agents/`; `cmp` equal, `test_agents_skills_sync.sh` 7/0).
+- Re-ran every gate outside the sandbox at `5179f651a` ([controller gates](fleet-mission-evidence/iteration178/controller-gates.md)): plain rc 0; `--mutations` 39/39 KILLED; fleet-idle 12 PASS; `make test-launchd-drivers` 65/65 suites; shellcheck and changelog rc 0; real `~/.ailang/state` fingerprints unchanged.
+- Independent judge (sonnet, judge slot) PASS 91, 0 blocking ([judge](fleet-mission-evidence/iteration178/judge.md)). It reproduced the ticket scenario itself (record `2c2c54b1…` = next bare read, ≠ snapshot `68e97f91…`, `inbox=0`) and ran 10 hand mutations of its own (9 killed, 1 equivalent). Its load-bearing claim was re-derived by a second route: the suite's `promote-unchanged` mutant (the old behaviour) dies at `FAIL acknowledged inbox ID kept record awake` in the controller's own run.
+- Done-gate: healthy (`lanes=ok`) and degraded (`lanes=DEGRADED(1)`, `codex:bogus`) dry-runs under the idle, armed stapledon profile, pinned to `5179f651a`, no pidfile written. The bare helper on stapledon's live inputs prints `3ba48fc5…` both before and after the change, equal to its record, so the deploy wakes no mission.
+- PR #2661: required checks green on `5179f651a`; merged `98162eb3d`; dev required checks green on the merge. Ticket resolved with `--sha 98162eb3d`.
+
+**Ruled out**:
+- Re-reading every input at record time: that would absorb an attended ruling landing mid-fire, the property `--record` was built to keep.
+- A sidecar file for the rows: the driver removes and tests only the pending path, so a second file would need driver changes and a second cleanup path.
+- Failing `--record` when the inbox read fails: promoting line 1 unchanged is today's behaviour and can only cost one extra wake, never a missed one; it warns on stderr.
+- A design doc: a one-helper fix whose directive and plan carry the design (precedent 142, 145, 176).
+
+**Retro lane**:
+- Friction 1: the executor directive listed `shellcheck -x -s bash tools/launchd/test_mission_fleet_idle.sh` as an rc-0 gate, and it is rc 1 at base on info findings. The baseline ran after the directive went out, because the planner named that file. The executor reported it correctly and the comparison with base held. One instance; no edit. Next time, baseline every file a plan adds to the gate list before writing the executor directive.
+- Friction 2: the dev-side poll first required all 5 required contexts, but `docs-gate` is path-filtered on dev pushes (176's merge carried 4). The controller caught it from the poll log, stopped that poller and restarted with 4 under a fresh verdict path. One instance; no edit.
+- No skill edit this fire.
+
+**Progress**:
+- Clause 1 UNMEASURED.
+- Clause 2: this ticket was filed 12-06 15:10Z and resolved the same evening, about 7.5 h.
+- Clause 3 MET (13 open).
+- Clause 4: a woken fire, correctly not idle.
+- Clause 5 preserved: the done-gate passed.
+- Harness share over the last 20 iterations: 6/20.
+- Goal unmoved (harness work by charter).
+
+**Validation**: darwin/arm64. Before the record commit: `mission_decisions.sh --check`; `go test ./internal/mission/ -run Canonical`; the stamp regex; the STATUS rotation assertions; the secret scan; the routing-models check.
+
+**Landing**: build PR #2661 merged `98162eb3d`; record PR `fleet/i178-record`, merged at Gate 3b once its required checks pass.
+
+**Next**:
+1. Row 80: resolve under D-FLEET-46 = A once `test-windows` passes the named tests (an attended Windows fix).
+2. D-FLEET-53 once answered.
+3. Row 78 once M-MISSION-WORKTREE-SLOTS closes.
+4. The codex-lane `completed_at` fix (165), attended.
+5. Otherwise idle.
+
+**Routing evidence**: base=`92569f680398c7fd6350e94f6f3377a8f875ff3e`@2026-12-06T20:19:54Z (Gate 1; the exec slot's paired read matched, drift 0).
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer: resolver not consulted for a spawn. **Not spawned**: no design doc warranted for a one-helper fix; the directive and plan carry the design. Rotation pointer unchanged.
+- Planner: resolver `agent-tool opus fail-closed:no-doc`; the role is pinned `codex:gpt-6.2-sol`, so per role-spawn-routing §2(a) it ran on the pin under the codex recipe (probe rc 0), 1 run (98,800 tok). `import-github` skipped (ticket-queue mission).
+- Executor: resolver `recipe codex:gpt-6.2-sol declared:provider-pin`, 1 run (121,591 tok).
+- Evaluator: resolver `agent-tool sonnet declared:alias-pin` → Agent tool `model=sonnet`, `MISSION-ROLE: evaluator`, foreground, judge slot at `5179f651a`, 1 spawn (78,271 tok, 10 tool calls, 678 s). Judge independence: cross-vendor (sonnet vs the codex generator; controller opus).
+- Operator request for this fire: spawn the roles as the routing table specifies, the evaluator required. The table routes planner and executor through the codex recipe, not the Agent tool, and they ran there. The evaluator ran on the Agent tool. The designer was not needed. No role was unspawnable and no fallback was used.
+- Driver routing note verbatim: (empty).
+- Cost: metered $0 (codex and Anthropic subscriptions only).

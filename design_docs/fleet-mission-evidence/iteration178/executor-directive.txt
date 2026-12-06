@@ -1,0 +1,28 @@
+MISSION-ROLE: executor
+
+You are the EXECUTOR for fleet mission iteration 178 in this worktree (repo sunholo-data/ailang, branch fleet/i178-idle-fp-inbox-ack, base origin/dev 92569f680).
+
+Implement the plan at `/tmp/fleet_i178/plan.md` VERBATIM (read-only; do not copy it into the worktree). Read it in full first, then read `tools/launchd/lib/idle-fingerprint.sh`, `tools/launchd/test_mission_idle_fingerprint.sh` and `tools/launchd/test_mission_fleet_idle.sh` in full.
+
+Files you may change or create (nothing else):
+1. `tools/launchd/lib/idle-fingerprint.sh` — plan "Helper edits" (header, tmp/trap move, `hash_rows`, `read_inbox` shared by every mode, the record-branch row filter, the bare/snapshot `rows` file + hash, the snapshot writer that appends the rows).
+2. `tools/launchd/test_mission_idle_fingerprint.sh` — plan "Fixture and mutations": arms a–h, the five new mutants, and the two re-anchored existing mutants (`store-pin`, `nightly-omit`).
+3. `tools/launchd/test_mission_fleet_idle.sh` — the two whole-pending comparisons and the promotion read-log change the plan names.
+4. `.claude/skills/mission-control/resources/gate-5-retro.md` — ONLY the replacement of the two promotion lines the plan quotes (around lines 27–28). Change nothing else in that file. Do NOT touch `.agents/`: your sandbox cannot write there; the controller applies the identical hunk.
+5. `changelogs/unreleased/2026-12-06-idle-fingerprint-record-drops-acked-inbox.md` — plan "Prose and changelog".
+
+Rules:
+- NO git write operations at all (no add, commit, stash, checkout, reset, restore). The controller commits.
+- Bash 3.2 + BSD tools + jq. No new environment variables. Nothing may write to `$HOME/.ailang/state` or anywhere outside this worktree and the tests' own temp fixtures. Every acceptance check is an observation of a disposable fixture, never a seeded write to a real path.
+- If something in the plan cannot work as written (a sed address that does not match the real line, a jq/awk expression that errors, an arm whose fixture is not set where it runs, a mutant that dies at a different FAIL than planned, a mutant whose sed changes nothing), make the minimal correct adaptation that preserves the plan's intent and REPORT the deviation explicitly with the measurement. For every new or re-anchored mutant, confirm the sed actually changed the helper (`cmp` of the mutated copy against the original must differ).
+- Existing behaviour must be preserved: all 34 existing mutants must still be KILLED, and the bare read must produce byte-identical hashes for identical inputs (the hash is now over a rows file instead of a pipe; prove equality on one fixture).
+- A gate that is already red at base, or that fails on a permission/socket denial inside your sandbox, is a finding to REPORT (label sandbox denials `UNINFORMATIVE UNDER SANDBOX`), not an obstacle to work around.
+
+Gates to run at the end (controller baseline at 92569f680 outside the sandbox: plain rc 0 with three PASS lines; `--mutations` rc 0 with 34 KILLED; shellcheck rc 0; check-changelog rc 0):
+1. `/bin/bash tools/launchd/test_mission_idle_fingerprint.sh` → rc 0.
+2. `/bin/bash tools/launchd/test_mission_idle_fingerprint.sh --mutations` → rc 0, 39 KILLED, 0 survivors, each first FAIL matching its expected_fail.
+3. `/bin/bash tools/launchd/test_mission_fleet_idle.sh` → rc 0.
+4. `shellcheck -x -s bash tools/launchd/lib/idle-fingerprint.sh tools/launchd/test_mission_idle_fingerprint.sh tools/launchd/test_mission_fleet_idle.sh` → rc 0.
+5. `make check-changelog` → rc 0.
+
+Long commands: if you background one, poll its output file inside a bounded `date +%s` loop; a Monitor is not a wait and nothing will re-invoke you, so never end your turn announcing that you are waiting. Your final message: the files changed, each deviation from the plan with its measurement, and each gate's rc and counts (KILLED/survived).
