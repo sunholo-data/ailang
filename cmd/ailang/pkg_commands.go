@@ -463,6 +463,7 @@ func pkgLockCommand(args []string) error {
 	checkFlag := flagSet.Bool("check", false, "Verify ailang.lock is current without writing it (exit 1 on drift)")
 	refreshFlag := flagSet.Bool("refresh-checkpoints", false, "Advance every resolve = \"checkpoint\" dependency to its HEAD")
 	dryRunFlag := flagSet.Bool("dry-run", false, "With --refresh-checkpoints: report each dependency's change class and signature diff; write nothing")
+	jsonFlag := flagSet.Bool("json", false, "With --refresh-checkpoints --dry-run: print the report as JSON")
 
 	if err := flagSet.Parse(args); err != nil {
 		return err
@@ -478,12 +479,15 @@ func pkgLockCommand(args []string) error {
 		fmt.Println("so the lock is valid in every checkout of the repo.")
 		fmt.Println()
 		fmt.Println("  --check  verify the committed lock is current; write nothing")
-		fmt.Println("  --refresh-checkpoints [--dry-run]  advance checkpoint dependencies to HEAD")
+		fmt.Println("  --refresh-checkpoints [--dry-run [--json]]  advance checkpoint dependencies to HEAD")
 		fmt.Println("           (plain `ailang lock` keeps the checkpoint the lock already names)")
 		return nil
 	}
 	if *dryRunFlag && !*refreshFlag {
 		return fmt.Errorf("--dry-run applies to --refresh-checkpoints")
+	}
+	if *jsonFlag && !*dryRunFlag {
+		return fmt.Errorf("--json applies to --refresh-checkpoints --dry-run")
 	}
 
 	cwd, err := os.Getwd()
@@ -495,7 +499,9 @@ func pkgLockCommand(args []string) error {
 		return pkgLockCheck(cwd)
 	}
 
-	fmt.Printf("Resolving dependencies in %s\n", cwd)
+	if !*jsonFlag {
+		fmt.Printf("Resolving dependencies in %s\n", cwd)
+	}
 
 	manifest, err := pkg.LoadManifest(cwd)
 	if err != nil {
@@ -526,7 +532,7 @@ func pkgLockCommand(args []string) error {
 		return fmt.Errorf("dependency resolution failed: %w", err)
 	}
 	if *dryRunFlag {
-		return reportCheckpointRefresh(os.Stdout, prevLF, resolved)
+		return reportCheckpointRefresh(os.Stdout, prevLF, resolved, *jsonFlag)
 	}
 
 	lf := pkg.NewLockFile(pkg.LockedFromResolved(resolved), fmt.Sprintf("ailang lock %s", Version))

@@ -74,6 +74,7 @@ To see what your neighbours have published since:
 
 ```bash
 ailang lock --refresh-checkpoints --dry-run   # per dependency: class A/B/C/U and the signature diff
+ailang lock --refresh-checkpoints --dry-run --json   # the same, as JSON for a harness
 ailang lock --refresh-checkpoints             # take it
 ```
 

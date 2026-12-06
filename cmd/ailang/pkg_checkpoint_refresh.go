@@ -1,23 +1,41 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 
 	"github.com/sunholo-data/ailang/internal/pkg"
 )
 
-// reportCheckpointRefresh is `ailang lock --refresh-checkpoints --dry-run`:
-// per checkpoint dependency, what moving from the locked checkpoint to HEAD
-// would change. It writes nothing; agents poll it at their own cadence
-// (checkpoints send no messages).
-func reportCheckpointRefresh(w io.Writer, prev *pkg.LockFile, resolved []pkg.ResolvedPackage) error {
-	n := 0
+// refreshEntry is one checkpoint dependency in a refresh dry run. Status is
+// "new" (not yet checkpoint-locked), "current" (lock already names HEAD) or
+// "change" (HEAD differs; Class, Added and Removed say how).
+type refreshEntry struct {
+	Name         string   `json:"name"`
+	Status       string   `json:"status"`
+	LockedDigest string   `json:"locked_digest,omitempty"`
+	HeadDigest   string   `json:"head_digest"`
+	Class        string   `json:"class,omitempty"`
+	DepsChanged  bool     `json:"deps_changed,omitempty"`
+	Added        []string `json:"added,omitempty"`
+	Removed      []string `json:"removed,omitempty"`
+}
+
+// refreshReport is the --json document: written is always false (a dry run).
+type refreshReport struct {
+	Dependencies []refreshEntry `json:"dependencies"`
+	Written      bool           `json:"written"`
+}
+
+// checkpointRefreshEntries computes, per checkpoint dependency, what moving
+// from the locked checkpoint to HEAD would change. It writes nothing.
+func checkpointRefreshEntries(prev *pkg.LockFile, resolved []pkg.ResolvedPackage) ([]refreshEntry, error) {
+	entries := []refreshEntry{}
 	for _, r := range resolved {
 		if r.CheckpointDigest == "" {
 			continue
 		}
-		n++
 		var old *pkg.LockedPackage
 		if prev != nil {
 			if e, ok := prev.FindPackage(r.Name); ok && e.IsCheckpoint() {
@@ -26,34 +44,63 @@ func reportCheckpointRefresh(w io.Writer, prev *pkg.LockFile, resolved []pkg.Res
 		}
 		switch {
 		case old == nil:
-			fmt.Fprintf(w, "%s %s: not yet checkpoint-locked → %s\n", cyan("+"), r.Name, shortDigest(r.CheckpointDigest))
+			entries = append(entries, refreshEntry{Name: r.Name, Status: "new", HeadDigest: r.CheckpointDigest})
 			continue
 		case old.CheckpointDigest == r.CheckpointDigest:
-			fmt.Fprintf(w, "%s %s: up to date (%s)\n", green("="), r.Name, shortDigest(r.CheckpointDigest))
+			entries = append(entries, refreshEntry{Name: r.Name, Status: "current", LockedDigest: old.CheckpointDigest, HeadDigest: r.CheckpointDigest})
 			continue
 		}
 		oldMeta, err := pkg.VerifyCheckpoint(old.CheckpointDir, old.CheckpointDigest)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		newMeta, err := pkg.VerifyCheckpoint(r.CheckpointDir, r.CheckpointDigest)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		class, added, removed, depsDiff := classifyCheckpointChange(oldMeta, newMeta)
-		note := ""
-		if depsDiff {
-			note = ", deps changed"
-		}
-		fmt.Fprintf(w, "%s %s: %s → %s  class %s%s\n", yellow("→"), r.Name, shortDigest(old.CheckpointDigest), shortDigest(r.CheckpointDigest), class, note)
-		for _, s := range added {
-			fmt.Fprintf(w, "    + %s\n", s)
-		}
-		for _, s := range removed {
-			fmt.Fprintf(w, "    - %s\n", s)
+		entries = append(entries, refreshEntry{
+			Name: r.Name, Status: "change", LockedDigest: old.CheckpointDigest, HeadDigest: r.CheckpointDigest,
+			Class: class, DepsChanged: depsDiff, Added: added, Removed: removed,
+		})
+	}
+	return entries, nil
+}
+
+// reportCheckpointRefresh is `ailang lock --refresh-checkpoints --dry-run`.
+// Agents poll it at their own cadence (checkpoints send no messages); a
+// harness passes --json to read the class without parsing prose.
+func reportCheckpointRefresh(w io.Writer, prev *pkg.LockFile, resolved []pkg.ResolvedPackage, asJSON bool) error {
+	entries, err := checkpointRefreshEntries(prev, resolved)
+	if err != nil {
+		return err
+	}
+	if asJSON {
+		enc := json.NewEncoder(w)
+		enc.SetIndent("", "  ")
+		return enc.Encode(refreshReport{Dependencies: entries, Written: false})
+	}
+	for _, e := range entries {
+		switch e.Status {
+		case "new":
+			fmt.Fprintf(w, "%s %s: not yet checkpoint-locked → %s\n", cyan("+"), e.Name, shortDigest(e.HeadDigest))
+		case "current":
+			fmt.Fprintf(w, "%s %s: up to date (%s)\n", green("="), e.Name, shortDigest(e.HeadDigest))
+		default:
+			note := ""
+			if e.DepsChanged {
+				note = ", deps changed"
+			}
+			fmt.Fprintf(w, "%s %s: %s → %s  class %s%s\n", yellow("→"), e.Name, shortDigest(e.LockedDigest), shortDigest(e.HeadDigest), e.Class, note)
+			for _, s := range e.Added {
+				fmt.Fprintf(w, "    + %s\n", s)
+			}
+			for _, s := range e.Removed {
+				fmt.Fprintf(w, "    - %s\n", s)
+			}
 		}
 	}
-	if n == 0 {
+	if len(entries) == 0 {
 		fmt.Fprintln(w, "no resolve = \"checkpoint\" dependencies")
 	}
 	fmt.Fprintln(w, "(dry run: ailang.lock not written)")
