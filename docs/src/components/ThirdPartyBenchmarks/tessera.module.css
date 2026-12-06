@@ -1,0 +1,177 @@
+/* Tessera third-party benchmark visuals, aligned with ThirdPartyBenchmarks palette (light + dark). */
+.wrap {
+  margin: 20px 0 24px;
+}
+
+.findings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+  margin: 16px 0 20px;
+}
+
+.tile {
+  border: 1px solid var(--ifm-color-emphasis-300);
+  border-radius: 10px;
+  padding: 14px 16px;
+  font-size: 0.85rem;
+  color: var(--ifm-color-emphasis-800);
+  background: var(--ifm-background-color);
+}
+
+.tileAccent {
+  border-color: #257de0;
+}
+
+:global([data-theme='dark']) .tileAccent {
+  border-color: #338ced;
+}
+
+.big {
+  font-size: 1.85rem;
+  font-weight: 700;
+  line-height: 1.1;
+  margin-bottom: 6px;
+  color: var(--ifm-font-color-base);
+  font-variant-numeric: tabular-nums;
+}
+
+.viz {
+  --series-python: #f47230;
+  --series-ailang: #257de0;
+  --series-z3: #0d9488;
+  --ref-line: var(--ifm-color-emphasis-500);
+  --surface-1: var(--ifm-background-color);
+  --surface-2: var(--ifm-color-emphasis-100);
+  --ink-1: var(--ifm-font-color-base);
+  --ink-2: var(--ifm-color-emphasis-700);
+  --rule: var(--ifm-color-emphasis-300);
+  /* Heatmap cell fills (light) */
+  --cell-3: #dcfce7;
+  --cell-3-ink: #166534;
+  --cell-3-stroke: #86efac;
+  --cell-2: #fef3c7;
+  --cell-2-ink: #92400e;
+  --cell-2-stroke: #fcd34d;
+  --cell-1: #ffedd5;
+  --cell-1-ink: #9a3412;
+  --cell-1-stroke: #fdba74;
+  --cell-0: #fee2e2;
+  --cell-0-ink: #991b1b;
+  --cell-0-stroke: #fca5a5;
+  --cell-c1-trap: #e0f2fe;
+  --cell-c1-trap-ink: #075985;
+  --cell-c1-trap-stroke: #7dd3fc;
+
+  margin: 20px 0;
+  padding: 16px 18px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--surface-1);
+}
+
+:global([data-theme='dark']) .viz {
+  --series-python: #e76624;
+  --series-ailang: #338ced;
+  --series-z3: #2dd4bf;
+  --cell-3: rgba(22, 163, 74, 0.25);
+  --cell-3-ink: #86efac;
+  --cell-3-stroke: rgba(74, 222, 128, 0.45);
+  --cell-2: rgba(217, 119, 6, 0.24);
+  --cell-2-ink: #fcd34d;
+  --cell-2-stroke: rgba(251, 191, 36, 0.42);
+  --cell-1: rgba(234, 88, 12, 0.24);
+  --cell-1-ink: #fdba74;
+  --cell-1-stroke: rgba(251, 146, 60, 0.45);
+  --cell-0: rgba(220, 38, 38, 0.26);
+  --cell-0-ink: #fca5a5;
+  --cell-0-stroke: rgba(248, 113, 113, 0.45);
+  --cell-c1-trap: rgba(14, 165, 233, 0.22);
+  --cell-c1-trap-ink: #7dd3fc;
+  --cell-c1-trap-stroke: rgba(56, 189, 248, 0.45);
+}
+
+.title {
+  font-weight: 600;
+  font-size: 0.95rem;
+  margin-bottom: 8px;
+  color: var(--ink-1);
+}
+
+.legend {
+  display: flex;
+  gap: 16px;
+  font-size: 0.8rem;
+  color: var(--ink-2);
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.legend i {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  margin-right: 6px;
+  vertical-align: -1px;
+}
+
+.swPython { background: var(--series-python); }
+.swAilang { background: var(--series-ailang); }
+.swZ3 { background: var(--series-z3); }
+.swRef {
+  background: transparent;
+  border-left: 2px dashed var(--ref-line);
+  border-radius: 0 !important;
+  width: 4px !important;
+}
+.swCell3 { background: var(--cell-3); border: 1px solid var(--cell-3-stroke); }
+.swCell2 { background: var(--cell-2); border: 1px solid var(--cell-2-stroke); }
+.swCell1 { background: var(--cell-1); border: 1px solid var(--cell-1-stroke); }
+.swCell0 { background: var(--cell-0); border: 1px solid var(--cell-0-stroke); }
+.swCellTrap { background: var(--cell-c1-trap); border: 1px solid var(--cell-c1-trap-stroke); }
+
+.svg {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  font-family: var(--ifm-font-family-base);
+}
+
+.grid { stroke: var(--rule); stroke-width: 1; }
+.baseline { stroke: var(--ink-2); stroke-width: 1.5; }
+.refLine { stroke: var(--ref-line); stroke-width: 1.25; stroke-dasharray: 4 3; }
+.refLabel { fill: var(--ink-2); font-size: 10px; font-weight: 600; }
+.tick { fill: var(--ink-2); font-size: 11px; }
+.groupLabel { fill: var(--ink-1); font-size: 12.5px; font-weight: 700; }
+.subGroup { fill: var(--ink-2); font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.label { fill: var(--ink-1); font-size: 11.5px; }
+.value { fill: var(--ink-1); font-size: 11.5px; font-variant-numeric: tabular-nums; font-weight: 600; }
+.badge { fill: var(--series-ailang); font-size: 10.5px; font-weight: 600; }
+.badgePy { fill: var(--series-python); font-size: 10.5px; font-weight: 600; }
+.barPython { fill: var(--series-python); }
+.barAilang { fill: var(--series-ailang); }
+.barZ3 { fill: var(--series-z3); }
+.dot { fill: var(--surface-1); stroke: var(--ink-1); stroke-width: 1.4; }
+.hit { fill: transparent; }
+.mark:hover .hit { fill: var(--surface-2); }
+.note { font-size: 0.78rem; color: var(--ink-2); margin: 8px 0 0; line-height: 1.45; }
+
+.cell3 { fill: var(--cell-3); stroke: var(--cell-3-stroke); stroke-width: 1; }
+.cell2 { fill: var(--cell-2); stroke: var(--cell-2-stroke); stroke-width: 1; }
+.cell1 { fill: var(--cell-1); stroke: var(--cell-1-stroke); stroke-width: 1; }
+.cell0 { fill: var(--cell-0); stroke: var(--cell-0-stroke); stroke-width: 1; }
+.cellTrap { fill: var(--cell-c1-trap); stroke: var(--cell-c1-trap-stroke); stroke-width: 1; }
+
+.cellText {
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-anchor: middle;
+}
+.cellText3 { fill: var(--cell-3-ink); }
+.cellText2 { fill: var(--cell-2-ink); }
+.cellText1 { fill: var(--cell-1-ink); }
+.cellText0 { fill: var(--cell-0-ink); }
+.cellTextTrap { fill: var(--cell-c1-trap-ink); }

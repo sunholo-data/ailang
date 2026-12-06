@@ -21,6 +21,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -206,18 +207,25 @@ func (e *AgyExecutor) executeStreaming(ctx context.Context, task *executor.Task,
 		printTimeout = 0 // too short to matter; the hard deadline alone bounds it
 	}
 
-	cmd := exec.CommandContext(ctx, e.agyPath, buildArgs(cliModel, directive, printTimeout)...)
-	proctree.Configure(cmd)
-	if task.Workspace != "" {
+	ws := task.Workspace
+	if ws != "" {
 		// agy scopes "workspace" writes by the RESOLVED cwd. A symlinked spelling
-		// in PWD (macOS /var -> /private/var) lets the model write to a path agy
-		// then judges outside the workspace and soft-denies (measured 2026-11-23:
-		// write_file(Edit) denied in a t.TempDir, intermittently, by which
-		// spelling the model chose). One spelling for both closes it.
-		ws := task.Workspace
+		// in PWD or in the directive (macOS /var -> /private/var) lets the model
+		// write to a path agy then judges outside the workspace and soft-denies
+		// (measured 2026-11-23 and 2026-12-05: write_file(Edit) denied in a
+		// t.TempDir, intermittently, by which spelling the model chose). One
+		// canonical spelling for cwd, PWD, and directive closes it.
 		if r, err := filepath.EvalSymlinks(ws); err == nil {
+			if r != ws {
+				directive = strings.ReplaceAll(directive, ws, r)
+			}
 			ws = r
 		}
+	}
+
+	cmd := exec.CommandContext(ctx, e.agyPath, buildArgs(cliModel, directive, printTimeout)...)
+	proctree.Configure(cmd)
+	if ws != "" {
 		cmd.Dir = ws
 		routeVars = append(routeVars, "PWD="+ws)
 	}
@@ -279,7 +287,10 @@ func (e *AgyExecutor) executeStreaming(ctx context.Context, task *executor.Task,
 	defer hard.Stop()
 	idleTimeout := task.IdleTimeout
 	if idleTimeout == 0 {
-		idleTimeout = 5 * time.Minute
+		// High-reasoning models (e.g. gemini-4-hydrogen-high on Tessera) can
+		// think silently for >5m before emitting a tool call; 10m prevents
+		// false idle_killed drops while still bounding truly hung sessions.
+		idleTimeout = 10 * time.Minute
 	}
 	idle := time.NewTicker(idleTimeout / 4)
 	defer idle.Stop()

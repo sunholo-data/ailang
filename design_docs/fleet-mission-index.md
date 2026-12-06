@@ -12,6 +12,16 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 176 | 2026-12-06 | `idle-fingerprint:own-record-merge-rewakes-nightly` LANDED + RESOLVED: #2647 → `48c8b60fc` makes the idle fingerprint hash a nightly report's faili... |
+| 175 | 2026-12-06 | NONE: the only changed input is dev's `docs-gate` going green (attended `69a8bf1ca` fixed 174's MDX `<dep>` red); row 80's Windows walk test still ... |
+| 174 | 2026-12-05 | NONE: new ticket `ci:pkg-docs-home-and-pkg-walk-windows-fixtures` (triage 77) is only partly fixed by attended `438904551`: `checks` is green, but ... |
+| 173 | 2026-12-05 | First NONE fire: no input changed since 172, and every open ticket is gated on a ruling, an unclosed sprint, attended work or scope (independent so... |
+| 172 | 2026-12-04 | #2632 rebased onto a green dev and landed with the 167–172 records; re-screen of every RESOLVED ruling with an open ticket finds three tickets whos... |
+| 171 | 2026-12-04 | D-FLEET-18 = A: RESOLVED `eval:motoko-connection-probe-orphaned` (kept, the fleet owns it; `b1942b7f9`): the ruling folded this ticket in and both ... |
+| 170 | 2026-12-04 | D-FLEET-46 = A: RESOLVED `ci:modelreg-qwen-slug-pricing-mismatch` (`cb6bb75be`): the attended fix gives `or-qwen3-8-27b` the `pi-or-qwen3-8-27b` ra... |
+| 169 | 2026-12-04 | D-FLEET-46 = A: RESOLVED `ci:agy-pin-test-home-isolation` (`cb6bb75be`): the attended fix swaps the hand-rolled HOME for `testutil.SetHomeDir`; the... |
+| 168 | 2026-12-03 | D-FLEET-46 = A: RESOLVED `ci:verify-gap-map-workflow-wiring` (`cb6bb75be`): the attended fix is the ticket's own option 2, a one-target documented ... |
+| 167 | 2026-12-03 | D-FLEET-46 = A: RESOLVED `quorum:claude-p-ration-usage-429` (`0222baeb9`): after the fix, 12 of 12 `@claude-p` quorum seats ran, 6 of them stapledo... |
 | 166 | 2026-12-03 | D-FLEET-46 = A: RESOLVED the `ad2148b23` pair (`executor:3h-timeout-from-queue-and-unsliced-sprints`, `executor:timeout-loses-work-and-may-never-st... |
 | 165 | 2026-12-03 | D-FLEET-46 = A re-check: none of the `509146d24` trio is resolvable, because the 11-16 codex-lane fix is inert in prod: the cloud completion path n... |
 | 164 | 2026-12-02 | LANDED #2580 (carrying #2578): D-FLEET-50's temp-path guard and D-FLEET-49's fleet idle fingerprint are on dev as `6b460bdfd`, after dev's `checks`... |

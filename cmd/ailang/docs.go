@@ -75,6 +75,21 @@ func docsCommand() {
 		return
 	}
 
+	// `ailang docs pkg/<vendor>/<name>/<module>`: the package twin of
+	// `ailang docs std/x`, served by the same code as `ailang pkg docs`
+	// (M-PKG-PARALLEL-AGENTS C7).
+	if docsFlags.NArg() > 0 && strings.HasPrefix(docsFlags.Arg(0), "pkg/") {
+		cwd, err := os.Getwd()
+		if err == nil {
+			err = runPkgModuleDocs(os.Stdout, cwd, docsFlags.Arg(0), *allFunctionsFlag)
+		}
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
+			os.Exit(1)
+		}
+		return
+	}
+
 	// `ailang docs prelude` needs no stdlib files: the prelude is not a
 	// std/*.ail file — it is rendered from live mechanisms (loader
 	// implicit-import accessors + pipeline.InjectPrelude). It is handled before
@@ -593,6 +608,8 @@ func printDocsHelp() {
 	fmt.Println("  ailang docs std/io                    Show std/io documentation")
 	fmt.Println("  ailang docs io                        Short form (same as std/io)")
 	fmt.Println("  ailang docs --examples gzip           Show std/gzip docs + runnable examples")
+	fmt.Println("  ailang docs pkg/vendor/name/module    A package module's interface, at the")
+	fmt.Println("                                        version your ailang.lock pins (= ailang pkg docs)")
 }
 
 // capitalize makes the first letter uppercase.

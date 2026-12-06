@@ -46,8 +46,8 @@ This follows the same carve-outs as Rust 1.0 ("we reserve the right to fix compi
 | Area | Stable | Experimental | Internal | Source of truth |
 |------|-------:|-------------:|---------:|-----------------|
 | Stdlib modules | 17 | 31 | 3 | `std/STABILITY.toml` (module tiers) + `@experimental` (25 functions) → `.stdlib-golden/` |
-| CLI commands | 19 | 23 | 46 | `cmd/ailang` dispatch table → [CLI Reference](/docs/reference/cli) |
-| Package surface | 12 | 9 | 1 | `internal/pkg` manifest + lockfile code |
+| CLI commands | 19 | 29 | 46 | `cmd/ailang` dispatch table → [CLI Reference](/docs/reference/cli) |
+| Package surface | 12 | 10 | 1 | `internal/pkg` manifest + lockfile code |
 | Hosted MCP tools | 24 | 5 | 0 | `mcp_tools/`, `executor_tools/`, `executor_oauth/`, built-in `submit_feedback` |
 
 ## Syntax surface
@@ -198,7 +198,7 @@ Command tiers match `cmd/ailang/commands.go` and [CLI Reference](/docs/reference
 - **Experimental flags on Stable commands:** `run --bytecode`, `run --policy`, `--ai*` / `--routing-*` / `--allow-routing`, `--budget-report`, resource caps (`--max-memory`, `--net-*`, `--fs-max-bytes`, `--process-allowlist`), `check --format agent`, and `ai-check` JSON report schema (`--no-verify`).
 - **Stable contract behaviour:** `check --verify` exit codes follow [Contracts Guide](/docs/guides/contracts#exit-codes); `ailang run` checks contracts only with `--verify-contracts` (evaluator only; refused with `CTR004` on `--bytecode`).
 
-### Experimental CLI (22)
+### Experimental CLI (28)
 
 | Command | Listed in | Also accepted | Why Experimental |
 |---------|-----------|---------------|------------------|
@@ -214,6 +214,12 @@ Command tiers match `cmd/ailang/commands.go` and [CLI Reference](/docs/reference
 | `pkg affected-by` | pkg | — | package coordination over the message plane (which is Experimental) |
 | `pkg notify-upgrade` | pkg | — | package coordination over the message plane |
 | `pkg cascade` | pkg | — | the autonomous upgrade cascade |
+| `pkg checkpoint` | pkg | — | checkpoints for agents sharing one checkout are new (M-PKG-PARALLEL-AGENTS) |
+| `pkg checkpoints` | pkg | — | checkpoint history; new with `pkg checkpoint` |
+| `pkg claim` | pkg | — | advisory package leases are new (M-PKG-PARALLEL-AGENTS) |
+| `pkg release` | pkg | — | advisory package leases are new |
+| `pkg claims` | pkg | — | advisory package leases are new |
+| `pkg commit` | pkg | — | the lease-aware, nested-package-safe commit is new |
 | `messages` | ops | `msg` | Heavily used, still changing |
 | `serve-api` | ops | — | ⚠ close call — the Stable MCP tools are served by it, and published packages deploy with it, but the flags and annotations are still growing (v0.51–v0.55) |
 | `mcp` | ops | — | `ailang mcp check` connector readiness |
@@ -288,7 +294,7 @@ The 1.x promise covers manifest and lockfile **format and resolution semantics**
 | Import form | `import pkg/vendor/name/module (…)` resolves strictly via `ailang.lock` |
 | Registry resolution | Default `https://storage.googleapis.com/ailang-registry` (`AILANG_REGISTRY` overrides); published versions are immutable |
 
-### Experimental package surface (9)
+### Experimental package surface (10)
 
 | Surface | Why Experimental |
 |---------|------------------|
@@ -301,6 +307,7 @@ The 1.x promise covers manifest and lockfile **format and resolution semantics**
 | `[ai_provider]`, `[extensions]`, `[assets]`, `[smoke]` | extension/provider wiring still changing |
 | `[cascade]` and `pkg cascade` / `notify-upgrade` / `affected-by` | runs over Experimental message plane |
 | `[metadata]` | free-form; no schema promised |
+| `resolve = "checkpoint"`, `[workspace-resolution]`, `ailang.lock/v2`, the checkpoint and lease stores | new for agents sharing one checkout (M-PKG-PARALLEL-AGENTS); store layout may change |
 
 ### Internal package surface (1)
 

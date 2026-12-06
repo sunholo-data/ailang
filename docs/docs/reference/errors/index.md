@@ -293,6 +293,12 @@ Error MOD018 at app.ail:3:1: import lib/scr2: lib/scr2.ail is a script, not a mo
   Fix: in lib/scr2.ail, move the expression into a func (or delete it), so that its top level only declares (`let x = …`, `func`, `type`)
 ```
 
+**`MOD019` — package checkpoint missing (error; listed in `error_codes.json`).** A dependency declared with `resolve = "checkpoint"` is locked to a checkpoint whose store directory (under `~/.ailang/checkpoints/`, or `AILANG_CHECKPOINT_ROOT`) does not exist. Nothing is built from the dependency's live source instead. Fix: run `ailang pkg checkpoint` in the dependency, then `ailang lock --refresh-checkpoints` in the dependent.
+
+**`MOD020` — package checkpoint corrupt (error; listed in `error_codes.json`).** The stored checkpoint no longer hashes to the digest in your lock, has no `CHECKPOINT.json`, or pins a dependency checkpoint that is gone. A checkpoint is immutable once published, so this means something edited or deleted files in the store. Nothing is compiled from it. Fix: publish a fresh checkpoint of the dependency and refresh the lock.
+
+**`MOD021` — a live path dependency under `pkg checkpoint` (error; listed in `error_codes.json`).** A checkpoint pins its whole dependency closure, so every path dependency of the package being checkpointed must itself resolve to a checkpoint. Fix: mark the named dependency `resolve = "checkpoint"` (or set `[workspace-resolution] default = "checkpoint"`) and checkpoint it first.
+
 These codes are inline diagnostic codes, like `TC_MATCH_005`; they are not entries of the generated `error_codes.json` registry, which covers the `PREFIX###` codes in `internal/errors/codes.go`.
 
 ## Individual error code pages

@@ -1,6 +1,6 @@
 # M-PKG-PARALLEL-AGENTS: Packages as the unit of parallel agent work
 
-**Status**: In progress. Phase 1 shipped in v0.64.0 (Sprint 1). Phase 2, re-exports, merged in #2475 (Sprint 2). Phase 4, moves, is next (Sprint 4). It depends on Phase 2 only. Phase 3, checkpoints and leases, waits on the full Phase 0 run. Design freeze ratified 2026-11-25 (D1–D4, D7 as recommended), after quorum round 2 (1 pass, 3 reject, all objections folded in).
+**Status**: In progress. Phase 1 shipped in v0.64.0 (Sprint 1). Phase 2, re-exports, merged in #2475 (Sprint 2). **2026-12-05:** Phase 0 closed (10-minute shared-checkout run: one race found and fixed, then 0 failures in 106,710 commands), which unblocks Phase 3, checkpoints and leases. C7, reading a neighbour's interface, added and shipped. Phase 4, moves (Sprint 4, planned), depends on Phase 2 only. Design freeze ratified 2026-11-25 (D1–D4, D7 as recommended), after quorum round 2 (1 pass, 3 reject, all objections folded in).
 **Target**: v0.63.0 (Phases 1–2), v0.64.0 (Phases 3–4)
 **Priority**: P1. This finishes the coordination half of [M-PKG](../../implemented/v0_9_5/m-pkg-package-system.md), which shipped its packaging half.
 **Estimated**: ~11–14 days across 4 phases, plus a 0.5-day Phase 0 spike
@@ -27,7 +27,7 @@
 | A8: Minimal Syntax | 0 | One new form, `export import M (names)`, built from the existing import grammar. It was chosen over a new keyword (see Conflict Surface). |
 | A9: Cost Visibility | +1 | Additive changes stop routing to the AI cascade path. Today every in-module addition is classed C and dispatched to AI (V6, V7). |
 | A10: Composability | +1 | Re-exports let packages be refactored behind a stable facade. Checkpoints reuse the tarball file set, and the cascade reuses the existing message kinds. |
-| A11: Structured Failure | +1 | New typed diagnostics: MOD016 (re-export cycle), MOD017 (checkpoint missing), MOD018 (checkpoint corrupt: digest mismatch on read), MOD019 (checkpoint with a live dependency), PUB025 (claimed release kind contradicts measured class). |
+| A11: Structured Failure | +1 | New typed diagnostics: MOD016 (re-export cycle), MOD019 (checkpoint missing), MOD020 (checkpoint corrupt: digest mismatch on read), MOD021 (checkpoint with a live dependency), PUB025 (claimed release kind contradicts measured class). |
 | A12: System Boundary | +1 | A nested `ailang.toml` becomes a real package boundary (today it is silently absorbed into the outer package, V3). |
 
 **Net Score: +11** → **Decision: Move forward**
@@ -149,7 +149,7 @@ There are five components, in dependency order. Each can ship on its own and is 
   │   edits ─► ailang pkg checkpoint ─ 1 snapshot ─► .tmp-x/ ─ 2 check+test the snapshot  │
   │                                          │   │        3 hash + signatures ─ 4 rename ─►  │
   │                                          │   │ <digest>/  5 HEAD {digest, seq}           │
-  │ packages/app (lease B)                   │   │        ▲ read + verify hash (MOD018)     │
+  │ packages/app (lease B)                   │   │        ▲ read + verify hash (MOD020)     │
   │   ailang check ── resolve="checkpoint" ──┼───┼────────┘                                  │
   │   ailang lock --refresh-checkpoints --dry-run  →  class A/B/C + signature diff to HEAD   │
   └─────────────────────────────────────────┘   └──────────────────────────────────────────┘
@@ -185,7 +185,7 @@ The content hash is kept as a recorded field, because it is what the lock's drif
 *Writing a checkpoint (`ailang pkg checkpoint`)* validates the bytes it publishes, never the live tree:
 1. **Snapshot first.** Copy the publishable file set into `…/<name>/.tmp-<random>/` in the same store directory, reusing `copyPackageContents`/`shouldStageFile`, the copy step the publish validator already uses (V21).
    - **Every dependency must be pinned immutably.** A registry or git dependency is pinned as today. A path dependency must itself be `resolve = "checkpoint"`, and the snapshot pins it to that dependency's checkpoint digest at the moment of the copy.
-   - A path dependency that would resolve **live** makes `pkg checkpoint` fail with **MOD019**, which names the dependency and the fix: checkpoint it, or mark it `resolve = "checkpoint"`. Otherwise a transitive live edit could break a dependent already locked to this checkpoint (round-1 objection; TST-PKGPAR-22).
+   - A path dependency that would resolve **live** makes `pkg checkpoint` fail with **MOD021**, which names the dependency and the fix: checkpoint it, or mark it `resolve = "checkpoint"`. Otherwise a transitive live edit could break a dependent already locked to this checkpoint (round-1 objection; TST-PKGPAR-22).
    - The pinned closure is written into the snapshot as its own lock. The publish validator's `RewritePathDeps` (to registry/git pins) is not used.
    - The content hash covers `.ail` files only (V25), so pinning leaves the snapshot's content hash equal to the live package's at the moment of the copy. The checkpoint digest, which covers the manifest and closure, is what changes.
 2. **Validate the snapshot.** Run `check` and package tests with the snapshot as the package root, resolving dependencies only through the pinned closure. Edits to the live tree after step 1 cannot affect the result, which closes the gap between validating and copying.
@@ -201,7 +201,7 @@ The content hash is kept as a recorded field, because it is what the lock's drif
 *Reading a checkpoint.*
 - A dependency marked `resolve = "checkpoint"` records the checkpoint digest in the dependent's lock, next to the content hash. It loads from `<checkpoint_digest>/` and never from the live directory. Today the lock records a content hash and warns on drift (V1); C2 adds pinned bytes and a pinned closure behind it.
 - The checkpoint's pinned closure enters the dependent's flat lock as the transitive entries for that dependency. A clash with the dependent's other pins is the existing flat-resolution conflict error, never a silent pick.
-- Before loading, the resolver **recomputes the stored directory's checkpoint digest**. A mismatch, a missing `CHECKPOINT.json` or a missing pinned dependency is **MOD018** (checkpoint corrupt), and nothing is compiled from it. A missing directory is **MOD017**, which names `ailang pkg checkpoint`. There is no silent fallback to live source.
+- Before loading, the resolver **recomputes the stored directory's checkpoint digest**. A mismatch, a missing `CHECKPOINT.json` or a missing pinned dependency is **MOD020** (checkpoint corrupt), and nothing is compiled from it. A missing directory is **MOD019**, which names `ailang pkg checkpoint`. There is no silent fallback to live source.
 
 *Seeing newer work.*
 - `ailang lock --refresh-checkpoints` advances each checkpoint-resolved dependency to its HEAD.
@@ -271,13 +271,24 @@ The content hash is kept as a recorded field, because it is what the lock's drif
 - `ailang pkg docs` prints a copy-pasteable import line per exported module.
 - Inline tests are discovered in package mode. This is **delegated** to the existing planned design [m-package-test-discovery.md](../m-package-test-discovery.md) (issue #959) rather than duplicated here; TST-PKGPAR-23 is its acceptance check from this doc's side.
 
+**C7: Reading a neighbour's interface (tooling; added 2026-12-05).** A5 above says each agent "verifies its own package against fixed interfaces of its neighbours". Today an agent cannot *read* those interfaces without reading the neighbour's source. Reported from the field by `sunholo/filecrm` on 2026-12-05: `ailang pkg docs sunholo/ailang_parse` prints AGENT.md and import lines only; `ailang docs pkg/sunholo/ailang_parse/services/xlsx_generator` says "module 'std/pkg/…' not found"; the author found `generateXlsxResult` by grepping a checkout. The triage is [ailang-docs-package-module-signatures.md](../ailang-core-triage/ailang-docs-package-module-signatures.md) (approved 2026-12-05, PR #2640). It left two questions open. Both are answered by one rule: **show the interface the caller compiles against.**
+- *Which file (the flat-vs-canonical seam).* Inside a package, the module is resolved by the caller's `ailang.lock` through `PackageLoader.ResolveImport`, the same resolver the compiler uses. The docs and the build cannot disagree about which file is meant, because one function answers both. Under C2, a checkpoint-resolved dependency therefore shows its checkpointed interface, not the live tree.
+- *Which version.* The locked one. Outside a package, or for a package the lock does not contain, the registry cache is read at the **highest semver** (today `pkg docs` takes the last directory entry, which is not a semver compare). The header always names the version and the source (`from ailang.lock` or `from the registry cache, not your lock`), so the fallback is never silent. `<vendor/name>@<version>/<module>` pins a version explicitly.
+- *Rendering.* The page comes from the compiler's interface (`pipeline.BuildCanonicalJSON`, the computation behind `ailang iface`), not from a new parser pass. One implementation therefore serves `iface`, the docs page and the interface identity the cascade classifies with. The page adds what `iface --compact` leaves out for this reader: the canonical `pkg/…` module path (not the cache file path), a copy-pasteable import line, contracts (`requires`/`ensures`) and effects per function. Exported `test*` helpers are listed separately, not mixed into the API.
+- *Surface.* `ailang pkg docs <vendor/name>/<module>` renders one module. `ailang pkg docs <vendor/name> --signatures` renders every exported module compactly (one agent-context dump). `ailang docs pkg/<vendor>/<name>/<module>` routes to the same function, so the stdlib spelling `ailang docs std/x` has a package twin. `ailang pkg docs <vendor/name>` alone is unchanged (AGENT.md plus import lines).
+- *Discovery before writing.* The embedded package-authoring guide gains one line: run `ailang search <term>` before writing an adapter (the filecrm author wrote a docparse wrapper before finding `sunholo/ailang_parse`).
+- C7 has no dependency on C1–C5 and ships on its own.
+
 ### Implementation Plan
 
 **Phase 0: Shared-checkout spike** (short run done 2026-11-25; the full 10-minute run is still to do, and it gates Phase 3)
 - [x] Short run (90 s; V12). Setup: 3 concurrent `ailang run` loops and 1 `ailang lock` loop, all in the **same** package directory (worse than the design's one-agent-per-package), plus a writer changing the dependency's source 427 times. Results:
   - **Compile cache:** safe but lossy. 175 `CACHE_INVALID … reason=ARTIFACT_INVALID; recompiling`, all self-healed. No run ever printed wrong output.
   - **`ailang.lock`:** **unsafe.** 16 of ~9,700 runs failed with `failed to parse …/ailang.lock: unexpected end of JSON input`. `LockFile.Save` writes with a plain `os.WriteFile` (`internal/pkg/lockfile.go:87`), so a concurrent reader can see a truncated file. This is fixed in Phase 1.
-- [ ] Full run: 10 minutes, with the loops in **sibling** packages (the design's real shape), after the atomic-lock fix. Expect 0 hard failures.
+- [x] Full run (2026-12-05): 10 minutes, sibling packages `core`, `app1`, `app2` (path deps on `core`) in one checkout. Loops: `run` ×2, `check` ×2 (`app1`, `core`), `lock` ×2, plus `core`'s agent rewriting its source by temp file + rename ~5×/s (2,740 writes).
+  - **Installed binary (v1.0.0-rc.4):** 102,939 commands, **26 hard failures, all one class**: `ailang lock` → `failed to hash spike/core: failed to walk directory: lstat …/core/.lib.tmp: no such file or directory`. `filepath.Walk` lstats each listed name, so a dependent hashing a sibling mid-rename lost the race. 0 torn locks (the Phase 1 atomic write holds: a 30 s read probe saw 1.7M complete reads), 0 wrong outputs, 0 `run`/`check` failures.
+  - **Fix:** `pkg.SkipVanished` wraps all six package walks (content hash, module discovery, publish staging copy, tarball, `check`/`test` package discovery). An entry that vanished between readdir and lstat is not content; the root vanishing and every other error still fail (`d513ebeeb`, `TestContentHashToleratesConcurrentAtomicWrites`: 661/26,613 hashes failed without it).
+  - **Fixed binary:** 106,710 commands, **0 failures**. V12 is closed, and Phase 3 is unblocked. The publish-copy fix matters to C2 too: the checkpoint snapshot reuses that walk.
 
 **Phase 1: Measured classes and boundary hygiene** (~3 days; done, Sprint 1, v0.64.0)
 - [x] Atomic lock write: temp file in the same directory, then `os.Rename`. There is no shared helper in `internal/pkg`, and the four existing ones are all private to their own packages (V17), so add `pkg.writeFileAtomic` there and use it in `LockFile.Save` (TST-PKGPAR-14).
@@ -292,11 +303,15 @@ The content hash is kept as a recorded field, because it is what the lock's drif
 - [x] C1: facade effect ceiling covers re-exported functions (TST-PKGPAR-16).
 - [x] Engine parity: evaluator and strict VM.
 
-**Phase 3: Checkpoints and leases** (~3–4 days; after Phase 0)
-- [ ] C2: `pkg checkpoint` (snapshot → validate snapshot → measure → rename → HEAD), `resolve = "checkpoint"` with read-side hash verification, MOD017/MOD018, `lock --refresh-checkpoints [--dry-run]`, `pkg checkpoints`.
-- [ ] Full Phase 0 run, extended with a checkpoint loop: dependents `check` in a loop while the dependency checkpoints 200 times (TST-PKGPAR-15).
-- [ ] C3: claim/release/claims; nearest-`ailang.toml` ownership; hook template; `pkg commit` with nested-root excludes (if D4 is accepted).
-- [ ] C2: HEAD lock (TST-PKGPAR-25); publish rule for checkpoint deps (PUB026, TST-PKGPAR-24); lock schema v2 for checkpoint entries (V35: older binaries refuse it).
+**Phase 3: Checkpoints and leases** (~3–4 days; unblocked 2026-12-05, Phase 0 closed; [Sprint 3 plan](sprint-plan-m-pkg-parallel-agents-s3.md), D6 resolved there: a file lease store beside the checkpoint store)
+- [x] C2 (Sprint 3 M2–M4, 2026-12-05): `pkg checkpoint` (snapshot → validate snapshot → measure → rename → HEAD), `resolve = "checkpoint"` with read-side hash verification, MOD019/MOD020, `lock --refresh-checkpoints [--dry-run]`, `pkg checkpoints`.
+- [x] (Sprint 3 M7, V38: 1,394 core checkpoints in 180 s) Phase 0 harness, extended with a checkpoint loop: dependents `check` in a loop while the dependency checkpoints 200 times (TST-PKGPAR-15).
+- [x] C3 (Sprint 3 M6, 7861ce786): claim/release/claims; nearest-`ailang.toml` ownership; hook template; `pkg commit` with nested-root excludes (if D4 is accepted).
+- [x] C2 (Sprint 3 M1/M2/M5): HEAD lock (TST-PKGPAR-25); publish rule for checkpoint deps (PUB026, TST-PKGPAR-24); lock schema v2 for checkpoint entries (V35: older binaries refuse it).
+
+**C7: Interface reading** (done 2026-12-05; independent of every other phase)
+- [x] `ailang pkg docs <vendor/name>/<module>`, `--signatures`, and `ailang docs pkg/…`, resolved through the caller's lock with the compiler's resolver and read from the caller's own build of the module (`pipeline.BuildImportedInterfacesJSON`, a probe package outside the checkout); registry cache by semver outside a package; package-authoring guide line (TST-PKGPAR-29, -30, -31).
+- Found while building it: type-checking a dependency module from its own directory cannot resolve the dependency's imports (a published package ships no lock), and from the caller's directory it becomes the caller's module (the caller's ceiling and LDR006 then apply). Only a build that imports it, as the caller's build does, gives the true interface. Inside a dependent, all 81 `sunholo/ailang_parse` modules render in ~5 s; outside, the 9 that import other packages are named per module and the command exits 1.
 
 **Phase 4: Moves** (~2–3 days; next, Sprint 4. Needs Phase 2 only; the checkpoint branches of C5 follow Phase 3)
 - [ ] C5: `pkg move` (both manifests, target dependency, facade, `[[migrations]]`); PUB027 target-first gate; `import_rewrites` + `add_dependency` schema and validation; `classifyDispatchPath` deterministic-first for C-class migration-requests with rewrites (TST-PKGPAR-26, -27).
@@ -317,7 +332,7 @@ The content hash is kept as a recorded field, because it is what the lock's drif
 - `internal/pkg/resolver.go`, `lockfile.go`, `lockcheck.go`: checkpoint resolution (~180 LOC)
 - `internal/pkg/discover.go`, `tarball.go`, `loader_layout.go`: nested-manifest exclusion (~40 LOC)
 - `cmd/ailang/coordinator_cloud_cascade.go`: `classifyDispatchPath` admits C-class migration-requests with rewrites to the deterministic path; the deterministic rewrite step (~90 LOC)
-- `internal/errors/codes.go`: MOD016, MOD017, MOD018, MOD019, PUB025, PUB026, PUB027; remove MOD003
+- `internal/errors/codes.go`: MOD016, MOD019, MOD020, MOD021, PUB025, PUB026, PUB027; remove MOD003
 - `internal/pipeline/warn_deprecated.go`, `warn_deprecated_ast.go`: "moved" variant for re-exports (~80 LOC)
 - `internal/pkg/loader.go` (ceiling check, `effect ceiling violation` at `:303`): count re-exported functions (~40 LOC) (V29)
 - `cmd/ailang/pkg_quality.go`: package-mode inline test discovery (C6; the source of the "inline test blocks are not yet discovered in package mode" note) (~60 LOC) (V30)
@@ -395,15 +410,16 @@ ailang lock --refresh-checkpoints && ailang check docparse/
 
 ## Success Criteria
 
-- [ ] An added function is classed B and dispatched deterministically; a removed one is classed C and the removed signature appears in `affected_exports` (TST-PKGPAR-01, -02, -03).
-- [ ] PUB025 fires on `kind = "fix"` plus a measured C, and does not fire on `feature` plus a measured B (TST-PKGPAR-04).
-- [ ] A nested `ailang.toml` is absent from the outer tarball and the outer compile (TST-PKGPAR-05).
-- [ ] Re-exported constructors match and construct identically to the originals, on both engines (TST-PKGPAR-06, -09).
-- [ ] A dependent with checkpoint resolution stays green while its dependency's live source does not type-check (TST-PKGPAR-07, -08).
-- [ ] Checkpoints are atomic, verified on read, validated on the bytes they publish, and ordered by HEAD (TST-PKGPAR-15, -17, -18). They are keyed by their full inputs and pin their closure (TST-PKGPAR-20, -21, -22). A facade's ceiling covers what it re-exports (TST-PKGPAR-16).
+- [x] (Sprint 1: `pkg_events_affected_test.go`, `pkg_publish_classify_test.go`) An added function is classed B and dispatched deterministically; a removed one is classed C and the removed signature appears in `affected_exports` (TST-PKGPAR-01, -02, -03).
+- [x] (Sprint 1: `quality_release_kind_test.go`) PUB025 fires on `kind = "fix"` plus a measured C, and does not fire on `feature` plus a measured B (TST-PKGPAR-04).
+- [x] (Sprint 1: `internal/pkg/nested_test.go`) A nested `ailang.toml` is absent from the outer tarball and the outer compile (TST-PKGPAR-05).
+- [x] (Sprint 2: `internal/runner/reexport_engines_test.go`) Re-exported constructors match and construct identically to the originals, on both engines (TST-PKGPAR-06, -09).
+- [x] (V38; `TestPkgCheckpointDependentGreenWhileLiveRed`, `TestPkgCheckpointMissingAndRed`) A dependent with checkpoint resolution stays green while its dependency's live source does not type-check (TST-PKGPAR-07, -08).
+- [x] (Sprint 3: `checkpoint_store_test.go`, `pkg_checkpoint_test.go`, V38; TST-16 in Sprint 2) Checkpoints are atomic, verified on read, validated on the bytes they publish, and ordered by HEAD (TST-PKGPAR-15, -17, -18). They are keyed by their full inputs and pin their closure (TST-PKGPAR-20, -21, -22). A facade's ceiling covers what it re-exports (TST-PKGPAR-16).
 - [ ] `pkg move` produces a facade with which dependents compile unchanged and warn (TST-PKGPAR-10, -11, -12).
-- [ ] Concurrent lock reads never see a truncated file (TST-PKGPAR-14). The 10-minute run in sibling packages records 0 hard failures, and V12 is closed.
-- [ ] `docs/docs/guides/parallel-agents-one-checkout.md` exists, and its examples run under the doc-example guard.
+- [x] Concurrent lock reads never see a truncated file (TST-PKGPAR-14). The 10-minute run in sibling packages records 0 hard failures, and V12 is closed (2026-12-05: 106,710 commands, 0 failures, after the vanished-entry walk fix).
+- [x] (C7: `cmd/ailang/pkg_docs_module_test.go`) Inside a package, `ailang pkg docs <vendor/name>/<module>` prints the locked version's exports with types, effects and contracts, resolved by the compiler's own resolver; outside one it names the registry-cache version it read (TST-PKGPAR-29, -30, -31).
+- [x] (Sprint 3 M7; passes `make check-doc-samples` and `make check-doc-review`) `docs/docs/guides/parallel-agents-one-checkout.md` exists, and its examples run under the doc-example guard.
 
 ## Testing Strategy
 
@@ -416,26 +432,29 @@ ailang lock --refresh-checkpoints && ailang check docparse/
 | TST-PKGPAR-05 | integration | Given `pkg/` containing `packages/sub/ailang.toml`, when `ailang publish --dry-run` runs at the root, then the tarball file list has no `packages/sub/` entries and no MOD010 is raised for them. |
 | TST-PKGPAR-06 | integration | Given `export import lib/color (Color, Red)` in a facade, when a dependent imports `Red` from the facade and matches it against `lib/color.Red`, then the match succeeds. (Today: IMP010.) |
 | TST-PKGPAR-07 | integration | Given `resolve = "checkpoint"` and a green checkpoint, when the dependency's live source gains a type error, then the dependent's `check` and `run` succeed. (Today it fails; V1.) |
-| TST-PKGPAR-08 | integration | Given no checkpoint for a checkpoint-resolved dependency → MOD017 naming `ailang pkg checkpoint`. A checkpoint attempt on red code writes nothing. |
+| TST-PKGPAR-08 | integration | Given no checkpoint for a checkpoint-resolved dependency → MOD019 naming `ailang pkg checkpoint`. A checkpoint attempt on red code writes nothing. |
 | TST-PKGPAR-09 | unit | A re-export cycle → MOD016. Re-exporting a name the source doesn't export → the existing IMP010. |
 | TST-PKGPAR-10 | e2e | `pkg move` of a module with an ADT → the old path still compiles for dependents, and `TC_DEPRECATED_001` names the new path. |
 | TST-PKGPAR-11 | unit | A `migration-request` with malformed `import_rewrites` (empty `from`/`to`) is rejected by schema validation. |
 | TST-PKGPAR-12 | integration | Given a migration-request with rewrites, the deterministic cascade step rewrites the imports, check passes, and no AI dispatch occurs. |
 | TST-PKGPAR-13 | integration | Given a lease held by agent A, `ailang pkg commit --agent B` in that package refuses. With no lease, it commits only `<pkgdir>` and other staged paths stay staged. Given a root package with a nested `packages/child/ailang.toml`, a root edit, a staged child edit and an unstaged child edit, the root commit's diff holds only the root edit, and both child edits keep their staging state. |
-| TST-PKGPAR-15 | integration | Given a checkpoint-resolved dependent running `ailang check` in a loop while the dependency checkpoints 200× (alternating valid edits), then 0 checks fail and none reads a partial store. Given a stored file altered after publish → MOD018, and nothing is compiled. |
+| TST-PKGPAR-15 | integration | Given a checkpoint-resolved dependent running `ailang check` in a loop while the dependency checkpoints 200× (alternating valid edits), then 0 checks fail and none reads a partial store. Given a stored file altered after publish → MOD020, and nothing is compiled. |
 | TST-PKGPAR-16 | integration | Given a facade with `[effects].max = []` that re-exports a function with `! {Net}`, then the facade's ceiling check fails and names the re-exported function. |
 | TST-PKGPAR-17 | integration | Given `pkg checkpoint` started on green source, when a type error is written to the live tree after the snapshot is taken (test hook between steps 1 and 2), then the checkpoint succeeds and its bytes equal the snapshot, not the live tree. With the error written *before* the snapshot, nothing is published and HEAD is unchanged. |
 | TST-PKGPAR-18 | unit | `lock --refresh-checkpoints` selects HEAD's `content_hash` regardless of directory mtimes or `CHECKPOINT.json` times; two refreshes with the same HEAD produce identical locks. |
 | TST-PKGPAR-19 | unit | Both sides have `meta:contracts:v1`: same type with `requires` added → C (not A, not B); a function's last `ensures` removed → C; a package's first `requires` → C; identical contract lines → classified by the signature rule alone. Either side lacks the marker → U, including a pre-D7 package with contracts whose new version has none (no contract lines on either side), and even when the signature rule alone would say A or B. |
 | TST-PKGPAR-20 | integration | Given a package with `{ path = "../core", resolve = "checkpoint" }`, `pkg checkpoint` validates the snapshot with `core` resolved only through its pinned checkpoint digest, never `../core` live. The checkpoint's recorded content hash equals the live package's hash at copy time. |
 | TST-PKGPAR-21 | integration | Given a checkpoint, when only `ailang.toml` changes (dependency added, zero `.ail` edits), then `pkg checkpoint` publishes a new digest directory and HEAD advances once. `--dry-run` shows `deps changed`, classed U. Re-running with no change publishes nothing and HEAD does not move. |
-| TST-PKGPAR-22 | integration | Given `app` → `core` → `base` with `core` checkpointed (its `base` pinned to a checkpoint) and `app` locked to it, when `base`'s live source gains a type error, then `app` stays green. Given `core` with a live-resolved path dependency, `pkg checkpoint` fails with MOD019 naming it. |
+| TST-PKGPAR-22 | integration | Given `app` → `core` → `base` with `core` checkpointed (its `base` pinned to a checkpoint) and `app` locked to it, when `base`'s live source gains a type error, then `app` stays green. Given `core` with a live-resolved path dependency, `pkg checkpoint` fails with MOD021 naming it. |
 | TST-PKGPAR-23 | integration | Given a package whose only tests are inline `tests [...]` blocks, `ailang pkg quality --json .` counts them (non-zero `tests`), and the "not yet discovered" note is absent. |
 | TST-PKGPAR-24 | integration | `ailang_parse` with `docparse_core` as `resolve = "checkpoint"`: (a) a registry version with matching content hash → publish pins exactly that version; (b) the checkpoint is ahead of the registry → PUB026, and nothing is published; (c) two registry versions match → the lowest is pinned; (d) a newer non-matching version exists → never chosen. |
 | TST-PKGPAR-25 | integration | Two concurrent `pkg checkpoint` runs on one package with different edits → both digests are published, HEAD's `prev_digest` chain contains both in one total order, and `seq` has no duplicate. |
 | TST-PKGPAR-26 | e2e | `pkg move` of a module with an ADT from A to B, then publish B, then publish A (minor). A dependent of A runs `ailang lock && ailang check` with no manual edits; its flat lock now contains B; it gets "moved" warnings. Publishing A before B → PUB027. |
 | TST-PKGPAR-27 | unit | `classifyDispatchPath` sends a C-class `migration-request` with non-empty `import_rewrites` to the deterministic path, and an identical envelope without rewrites to AI. A deterministic rewrite whose check fails falls back to AI. |
 | TST-PKGPAR-28 | unit | Old and new versions with equal `interface_hash_v2` but different `mod:contract:` lines (both carrying `meta:contracts:v1`) → `mapChangeClassToSchema` returns C, not A. |
+| TST-PKGPAR-29 | integration | Given a dependent locked to `dep@0.1.0` while the cache also holds `dep@0.2.0`, when `ailang pkg docs dep/<module>` runs in the dependent, then the page shows 0.1.0's signatures and says `from ailang.lock`. Given `resolve = "checkpoint"` (after C2), it shows the checkpoint's interface while the live tree has a different one. |
+| TST-PKGPAR-30 | integration | Outside any package, with cached versions 0.9.0 and 0.10.0, the page shows 0.10.0 (semver, not directory order) and says `from the registry cache, not your lock`. `@0.9.0` pins it. An unknown module names the package's exported modules. |
+| TST-PKGPAR-31 | unit | The rendered page for a fixture module carries the canonical `pkg/…` path and import line, each function's effect row and `requires`/`ensures` lines, and lists exported `test*` helpers apart from the API. `ailang docs pkg/<v>/<n>/<m>` and `ailang pkg docs <v>/<n>/<m>` print identical bytes. |
 | TST-PKGPAR-14 | integration | Given one goroutine calling `LockFile.Save` in a loop and four calling `LoadLockFile` on the same dir for 5 s, then 0 loads fail to parse. (Today: the 16/~9,700 rate in V12.) |
 
 **Regression surface:** the Conflict Surface "must still work" list, each as an existing test run unchanged.
@@ -467,11 +486,11 @@ All runs on `ailang v0.61.1` (dev, 2026-11-25), using scratch packages in the se
 | V20 | Any `.ail` under a package dir, including `.ailang/`, changes its content hash | Scratch: copied `lib.ail` into `core/.ailang/checkpoints/x/`, then ran app | `Warning: dependency demo/core content changed (locked: sha256:e4d2…, current: sha256:2a2f…)`. Hasher walks every `*.ail` (`hasher.go`, `filepath.Walk` + `.ail` suffix). **Confirmed**; this fixes the store outside package dirs |
 | V21 | The publish validator already snapshots before validating | Read `internal/pkg/publish_validator.go:77` (`stagePublishedPackage(packageDir, tmpDir)`), `:160-180` (`copyPackageContents`, `shouldStageFile`), `publish_stage.go:13-40` | **Confirmed.** Copy, then validate the copy. C2 reuses the copy step, not `RewritePathDeps` |
 | V22 | A send to a `pkg:` inbox creates a coordinator task | `ailang messages inboxes` | `DISPATCHES pkg:sunholo/ailang_parse — creates a task for pkg-sunholo-ailang-parse on sunholo-data/ailang-parse`. **Confirmed**; checkpoints therefore send no messages |
-| V23 | MOD018 is unallocated | `grep -rln '"MOD018"\|MOD018:' internal cmd` | None found. **Confirmed** |
+| V23 | MOD018 is unallocated | `grep -rln '"MOD018"\|MOD018:' internal cmd` | None found. **Confirmed** then; **superseded 2026-12-05**: MOD017/MOD018 were taken by #2548 (top-level expression, import of a script) before C2 landed, so the checkpoint codes are MOD019 (missing), MOD020 (corrupt) and MOD021 (live path dependency) |
 | V24 | Contracts are in neither v2 signatures nor the interface hash projection | Read `internal/iface/hash_projection.go:109-144` (`SignatureSet`: `mod:func:name:type[:constraints][literal]:effects`, `mod:type`, `mod:ctor`), `:23-75` (`HashProjection`: types, funcs, effects, IFC labels; tier/deprecation stripped), `internal/iface/json.go:37-60` (`FuncJSON` has no contract field); `grep -n -i 'contract\|requires\|ensures'` over both files and `internal/pkg/hasher*.go` | No contract field anywhere. **Confirmed**; this drives D7 |
 | V25 | The content hash covers `.ail` files only, not `ailang.toml` | Read `internal/pkg/hasher.go` content-hash walk (`.ail` suffix, named-test bodies excluded) | **Confirmed**, so the snapshot's manifest path rewrite leaves the content hash unchanged |
 | V26 | Class U never auto-applies | Read `internal/coordinator/autonomy_router.go:51-70`: `if env.Package.ChangeClass == "U" { return ChangeClassC }`, placed before the kind switch, with the comment "Unknown never auto-applies, whatever the kind". Read `classifyDispatchPath` (V7): only A/B are deterministic. Producer: `internal/messaging/pkg_events.go:155-167` returns U when exactly one side has signatures | **Confirmed** |
-| V27 | MOD019 is unallocated | `grep -rln '"MOD019"\|MOD019:' internal cmd` | None found. **Confirmed** |
+| V27 | MOD021 is unallocated | `grep -rln '"MOD021"\|MOD021:' internal cmd` | None found. **Confirmed** |
 | V28 | The "must still work" fixtures exist | `grep -c '^export pure func' examples/wasm_friendly_patterns.ail examples/progress_bar.ail` → 4, 1; `grep -ln '^export type [A-Z]… = …\|' std/*.ail` → `std/ai.ail`, `std/sem.ail`, `std/json.ail`; `grep -rln '@deprecated(' std/*.ail` → `std/array.ail`, `std/bytes.ail` | **Confirmed** |
 | V29 | IMP010 and ceiling-check sites | `grep -rn '"IMP010"' internal` → `internal/loader/loader_errors.go:34`, `internal/link/report.go:37`; `grep -rln 'effect ceiling violation' internal` → `internal/pkg/loader.go:303` | **Confirmed** |
 | V30 | Inline tests are not discovered in package mode | `ailang publish --dry-run` on scratch `demo/core` printed "no *_test.ail files; inline test blocks are not yet discovered in package mode (m-package-test-discovery)"; the note's source is `cmd/ailang/pkg_quality.go` | **Confirmed** |
@@ -483,6 +502,7 @@ All runs on `ailang v0.61.1` (dev, 2026-11-25), using scratch packages in the se
 | V36 | A pathspec exclude keeps a nested package out of a root commit | Scratch repo: root edit, staged `packages/child/c.ail`, unstaged `packages/child/d.ail`; `git commit -- . ':(exclude)packages/child'` | Commit contained only `root.ail`; afterwards `M  packages/child/c.ail` (still staged) and ` M packages/child/d.ail` (still unstaged). **Confirmed** |
 | V37 | PUB026 and PUB027 are unallocated | `grep -rln '"PUB026"\|PUB026:'` (and the same for PUB027) over `internal` and `cmd` | None found. **Confirmed** |
 | V17 | No shared atomic-write helper is reachable from `internal/pkg` | `grep -rn '^func [A-Za-z]*[Aa]tomic[A-Za-z]*(' internal cmd` | Only package-private copies: `eval_analysis/dashboard_io.go:154`, `mission/render.go:307`, `mission/activation/files.go:189`, `cmd/ailang/fmt.go:261`. **Confirmed.** Consolidating them is out of scope |
+| V38 | Three agents share one git checkout with leases and checkpoint resolution; one stays red throughout | `tools/pkgpar_shared_checkout.sh 180` on dev at 1655581dd (2026-12-05, macOS rig) | **PASS.** 11,011 commands. A: 723 red checkpoints refused, 0 published; its one green checkpoint at half-time published. B: 4,179 commands (lock --refresh-checkpoints, check, pkg checkpoint), 0 hard failures, 1,394 checkpoints of core. C: 6,108 commands (refresh, check, run), 0 hard failures; printed the old 20 992 times and the new 45 1,044 times, never before A checkpointed it. Concurrent B and C `pkg commit`: each commit held only its own package. |
 
 ## Deferred Decisions
 
@@ -528,7 +548,7 @@ Trigger 1 fires (design freeze D1–D4, D7). Triggers 2–4 do not:
 The user approved the quorum on 2026-11-25. A short concurrency run (V12) went first so that the main premise was measured rather than assumed. The 10-minute run in sibling packages is labelled PENDING; it does not hold up review.
 
 **Round 0 (2026-11-25): BLOCKED, 3 of 3 reject** (oc-glm-5-3, oc-kimi-k3, codex:gpt-6.2-sol; artifact `.ailang/state/mission-quorum/m-pkg-parallel-agents-2026-11-25T14-15-54Z.json`). All three objections hit C2, and all were accepted:
-- **GLM: the checkpoint store had no atomicity or read-side verification.** Now: temp dir + rename, HEAD written by rename, hash recomputed on read → MOD018 (TST-PKGPAR-15). Also accepted:
+- **GLM: the checkpoint store had no atomicity or read-side verification.** Now: temp dir + rename, HEAD written by rename, hash recomputed on read → MOD020 (TST-PKGPAR-15). Also accepted:
   - V18: cross-package deprecation verified; the fix-text gap is now budgeted.
   - V19: release-kind enum.
   - The facade effect-ceiling check (TST-PKGPAR-16).
@@ -544,7 +564,7 @@ The user approved the quorum on 2026-11-25. A short concurrency run (V12) went f
 **Round 1 (2026-11-25): BLOCKED, 3 of 3 reject** (same seats; artifact `.ailang/state/mission-quorum/m-pkg-parallel-agents-2026-11-25T14-21-40Z.json`). Objections accepted and folded in **after** the round. The guardrail is spent, so they have not been re-reviewed:
 - **Kimi and Codex: a checkpoint keyed by `.ail` content hash ignores the manifest and the dependency closure.** A manifest-only change was discarded as a duplicate. Path dependencies inside a snapshot still resolved live, so a transitive edit could break a locked dependent. Now:
   - Checkpoints are keyed by a digest over files, canonical manifest and pinned closure.
-  - A live path dependency is refused with MOD019.
+  - A live path dependency is refused with MOD021.
   - A duplicate never advances HEAD.
   - A changed closure reports `deps changed` (U).
   - Tests: TST-PKGPAR-20, -21, -22.
@@ -603,8 +623,9 @@ Neural search on "pkg parallel agents": all scores are below 0.5. No duplicate e
 - **Install only what a dependent reaches.** If an install fetched only the modules a dependent reaches (and their dependencies), "split a package to shed dependencies" would mostly disappear. This is the other answer to the specstore request.
 - **Per-module effect ceilings** in `[exports]`, so a single package can advertise an FS-only surface.
 - **Coordinator integration:** schedule Class-A/B work on different leased packages into one shared checkout instead of N worktrees, once Phase 3 and the Phase 0 spike have landed.
+- **Measure the payoff first:** [m-pkg-swarm-escalation-experiment.md](m-pkg-swarm-escalation-experiment.md) tests whether cheap package agents with an escalation gate and a frontier lead beat one frontier agent. Coordinator integration waits on its result.
 
 ---
 
 **Document created**: 2026-11-25
-**Last updated**: 2026-11-25
+**Last updated**: 2026-12-05

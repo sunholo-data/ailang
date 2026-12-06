@@ -61,7 +61,7 @@ func DiscoverPackageSources(dir string) (*PackageSources, error) {
 
 	// Discover all .ail files in the package directory
 	var allFiles []string
-	err = filepath.Walk(absDir, func(path string, info os.FileInfo, walkErr error) error {
+	err = filepath.Walk(absDir, SkipVanished(absDir, func(path string, info os.FileInfo, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
@@ -79,7 +79,7 @@ func DiscoverPackageSources(dir string) (*PackageSources, error) {
 			allFiles = append(allFiles, path)
 		}
 		return nil
-	})
+	}))
 	if err != nil {
 		return nil, fmt.Errorf("cannot scan package directory: %w", err)
 	}

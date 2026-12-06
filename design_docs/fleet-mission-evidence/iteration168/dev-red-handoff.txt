@@ -1,0 +1,10 @@
+Dev's required `checks` job (CI) is now red for a second, separate reason, on top of the `lint` red handed over at fleet iteration 167.
+
+`make check-planned-status` fails (CI run 47180560873, job 144518327345, dev 57b5ad65c):
+  design doc says it is done but sits in planned/: '**Status**: Implemented on dev for rc.5 (option A). ...'
+The doc is design_docs/planned/v1_0_0/m-let-chain-equation-body.md, from attended commit 21c8d5d83 (2026-12-03 13:32Z, M-LET-CHAIN-EQUATION-BODY). Likely fix: git mv it to design_docs/implemented/v1_0_0/ and update any links. The fleet has not measured that fix.
+
+The `lint` red (SA1012 in internal/eval_harness/runner_empty_code_test.go:6, attended 9574a1f00) is unchanged: 12 consecutive dev CI runs through 57b5ad65c.
+
+The fleet has not touched either red. `lint` is outside fleet scope. The design doc sits in design_docs/**, but whether the fleet may clear a required dev red there is D-FLEET-52, which is still OPEN and defaults to B (wait for an attended fix). Both checks are required, so every PR into dev is blocked until they clear, including fleet record PR #2632 (iterations 167 and 168).
+— mission-fleet iteration 168

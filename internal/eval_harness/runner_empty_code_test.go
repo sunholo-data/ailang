@@ -1,9 +1,12 @@
 package eval_harness
 
-import "testing"
+import (
+	"context"
+	"testing"
+)
 
 func TestAILANGRunner_EmptyCodeFailsCompilation(t *testing.T) {
-	r := NewAILANGRunnerWithTask(nil, "ailang", nil, "", nil)
+	r := NewAILANGRunnerWithTask(context.Background(), "ailang", nil, "", nil)
 	for _, empty := range []string{"", "   \n\t  "} {
 		res, err := r.Run(empty, 0)
 		if err != nil {

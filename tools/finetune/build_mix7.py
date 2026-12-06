@@ -376,7 +376,9 @@ def collect_g2(a, held, compact_p, none_p, check_fn, group_of_hash, rep):
             items.append({"group": grp, "kind": "repair", "item": _msg_item(user, fixed, reason)})
 
     if a.episodes:
-        items += _collect_episode_source(a.episodes, "episode", "episodes", a, held, compact_p, rep)
+        eps = _collect_episode_source(a.episodes, "episode", "episodes", a, held, compact_p, rep)
+        for _ in range(a.episodes_repeat):
+            items += eps
 
     if a.verify_single and os.path.exists(os.path.expanduser(a.verify_single)):
         for r in _read_jsonl(a.verify_single):
@@ -398,9 +400,11 @@ def collect_g2(a, held, compact_p, none_p, check_fn, group_of_hash, rep):
                           "item": _msg_item(f"{compact_p}\n\n## Task\n\n{r['task']}", r["code"], plan)})
 
     if a.verify_episodes and os.path.exists(os.path.expanduser(a.verify_episodes)):
-        items += _collect_episode_source(
+        veps = _collect_episode_source(
             a.verify_episodes, "verify-episode", "verify_episodes", a, held, compact_p, rep,
             check_split=True, verify_group=True)
+        for _ in range(a.episodes_repeat):
+            items += veps
     return items
 
 
@@ -424,6 +428,7 @@ def main(argv=None, check_fn=None, token_proc=None):
     ap.add_argument("--none-frac", type=float, default=0.15)
     ap.add_argument("--distill-repeat", type=int, default=3)
     ap.add_argument("--examples-repeat", type=int, default=2)
+    ap.add_argument("--episodes-repeat", type=int, default=1)
     ap.add_argument("--repair-reasoning", action="store_true")
     ap.add_argument("--tokenizer", default="")
     ap.add_argument("--max-tokens", type=int, default=12288)

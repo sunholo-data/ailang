@@ -268,8 +268,15 @@ func DiscoverPackageSources(dir string) ([]string, []string, error) {
 		if err != nil {
 			return err
 		}
-		// Skip hidden directories and common non-source dirs
+		// Skip hidden directories and common non-source dirs — below the
+		// package root only. The root is what was asked for: a package that
+		// lives in a hidden directory (~/.ailang/cache/…, a checkpoint's
+		// .tmp-* staging dir) was otherwise skipped whole and "passed" with
+		// nothing checked.
 		if info.IsDir() {
+			if filepath.Clean(path) == filepath.Clean(dir) {
+				return nil
+			}
 			base := filepath.Base(path)
 			if strings.HasPrefix(base, ".") || base == "node_modules" || base == "_vendor" || pkg.IsNestedPackageRoot(path, dir) {
 				return filepath.SkipDir

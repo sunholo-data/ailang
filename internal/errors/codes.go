@@ -134,6 +134,20 @@ const (
 	// REPL/WASM registry cannot do (#2548 review).
 	MOD018 = "MOD018"
 
+	// MOD019 indicates a missing package checkpoint: a dependency locked with
+	// resolve = "checkpoint" names a store directory that does not exist
+	// (M-PKG-PARALLEL-AGENTS C2). Nothing falls back to live source.
+	MOD019 = "MOD019"
+
+	// MOD020 indicates a corrupt package checkpoint: the stored directory does
+	// not hash to its digest, lacks CHECKPOINT.json, or pins a dependency
+	// checkpoint that is gone. Nothing is compiled from it.
+	MOD020 = "MOD020"
+
+	// MOD021 indicates that `ailang pkg checkpoint` found a path dependency
+	// that would resolve live; a checkpoint pins its whole closure immutably.
+	MOD021 = "MOD021"
+
 	// ============================================================================
 	// Extern Errors (EXT###)
 	// ============================================================================
@@ -352,6 +366,9 @@ var ErrorRegistry = map[string]ErrorInfo{
 	MOD016: {MOD016, "module", "namespace", "Re-export cycle (export import chain returns to itself)"},
 	MOD017: {MOD017, "module", "structure", "Top-level expression in a module (a file with declarations)"},
 	MOD018: {MOD018, "module", "structure", "Import of a script (a file whose top level evaluates an expression)"},
+	MOD019: {MOD019, "module", "package", "Package checkpoint missing from the store"},
+	MOD020: {MOD020, "module", "package", "Package checkpoint corrupt (altered, no metadata, or a pinned dependency gone)"},
+	MOD021: {MOD021, "module", "package", "pkg checkpoint: a path dependency would resolve live"},
 
 	// Extern errors
 	EXT004: {EXT004, "elaborate", "removed", "extern func is not supported (the Go emitter that implemented it was removed)"},

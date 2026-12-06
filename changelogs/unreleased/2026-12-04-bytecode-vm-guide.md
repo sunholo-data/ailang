@@ -1,0 +1,3 @@
+### Added — docs: The Bytecode VM guide (2026-12-04)
+
+New page `docs/docs/guides/bytecode-vm.md` (sidebar: Operate & Internals → Deploy, Embed & Debug). It explains the two engines (reference evaluator, bytecode VM), the three run modes (`--bytecode`, `--strict-bytecode`, `check --strict-bytecode`), what a fallback looks like, what runs only on the evaluator (`CTR004`, traced labelled values), `ailang disasm`, measured speedups (fib(30) 2.61 s → 0.15 s, 5M tail loop 4.46 s → 0.23 s on v1.0.0-rc.4), and Stapledon's Voyage as the worked example. Until now the VM was only mentioned in passing across a dozen pages.

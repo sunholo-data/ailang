@@ -52,10 +52,10 @@ export func main() -> () ! {IO} {
     Err(e) => println("✗ empty failed: ${e}")
   };
 
-  -- Test 6: non-string map key is rejected loudly (no silent coercion)
+  -- Test 6: a scalar map key decodes as the text it was written with
   match decode("1: a\n2: b\n") {
-    Ok(_) => println("✗ should have rejected non-string key"),
-    Err(_) => println("✓ rejects non-string map key")
+    Ok(y) => if keys(y) == ["1", "2"] then println("✓ int keys decode as text") else println("✗ int keys: wrong keys"),
+    Err(e) => println("✗ int keys failed: ${e}")
   };
 
   -- Test 7: malformed indentation is a parse error
