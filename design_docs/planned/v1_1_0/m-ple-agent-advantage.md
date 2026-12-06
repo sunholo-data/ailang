@@ -188,6 +188,11 @@ long run. Instead the harness rebuilds a digest each turn from files: stage, led
 without a check), failing self-check families, best promoted estimate, budgets left. Long-running memory
 lives in files the harness can read, not in a summary a model wrote.
 *Track B:* yes. *Test:* a 300-step stub run keeps the digest under its size bound and the facts exact.
+*As built (R4):* the digest is the LAST message of each request (merged into a trailing user message),
+not inserted after the brief, and is never stored in the history. A per-turn change right after the brief
+would invalidate the provider's prompt cache for the whole conversation on every step; at the end it
+leaves the prefix cacheable. The window rule (no tail starting on a tool message) is unchanged. Bound:
+2,500 characters, enforced by clipping and tested with an oversized field.
 
 **M7. Z3 as a solver, by refutation.** `ailang verify` proves an `ensures` for all inputs or returns a
 counterexample. Claim "no schedule exists" as the contract and the counterexample *is* a schedule
@@ -391,7 +396,7 @@ and `output/submission.zip` is unchanged.
 - [~] Track A: every promoted zip graded after the run; the estimate-vs-reward table is reported (driver `graded_promotions` writes it into record.json; not yet run against the grader)
 - [x] The self-check sub-loop starts with only the brief and the schema in context (TST-PLEADV-08; R2: exactly two messages, the self-check prompt and the brief; no ledger, register or promote tools; writes only `selfcheck/`)
 - [x] A hard ledger row with no matching check blocks the verify stage; a broken AILANG contract blocks it (TST-PLEADV-09, 10; R3). Checks come from `work/checks.json` (both arms) and, in the AILANG arm, every contract `ailang verify --json` proves (named after its function); a refuted contract blocks with Z3's counterexample. The gate lists every reason at once. Mutation-checked (six mutants caught). Not run: World's `ailang-verify` answer format (assumed equal to `ailang verify --json`)
-- [ ] The digest stays bounded and exact over a 300-step stub run (TST-PLEADV-11)
+- [x] The digest stays bounded and exact over a 300-step stub run (TST-PLEADV-11; R4: every one of 300 requests checked for the bound, exact ledger counts, step count and the exact number of hidden messages; five mutants caught)
 - [ ] R1–R4 real runs graded and banked; each rung's result recorded honestly, including no gain
 
 ## Testing Strategy
