@@ -173,12 +173,15 @@ func classifyChange(old, new PackageVersionInfo) string {
 	// whether contracts changed: the pair is unmeasurable (U), even if the
 	// remaining lines would read A or B. With the marker on both sides, ANY
 	// contract-line difference is C. Adding a requires is a tightening, so
-	// contract lines never count toward the additive (B) rule.
+	// contract lines never count toward the additive (B) rule. The one
+	// exception: contracts on a function the old version did not export are
+	// part of that addition, since no dependent can rely on what came before.
 	if !hasLine(old.Signatures, SignatureContractsMarker) || !hasLine(new.Signatures, SignatureContractsMarker) {
 		return "U"
 	}
 	oldContracts, oldRest := splitContractLines(old.Signatures)
 	newContracts, newRest := splitContractLines(new.Signatures)
+	newContracts = contractsOnExisting(newContracts, oldRest)
 	if !sameSignatureSet(oldContracts, newContracts) {
 		return "C"
 	}
@@ -248,6 +251,45 @@ func splitContractLines(set []string) (contracts, rest []string) {
 		}
 	}
 	return contracts, rest
+}
+
+// contractsOnExisting keeps the contract lines whose function the old
+// signature lines export. A contract line is "<module>:contract:<fn>:<clause>"
+// and the function's line is "<module>:func:<fn>:<type>:"; fn is escaped, so
+// its first unescaped colon ends it.
+func contractsOnExisting(contracts, oldRest []string) []string {
+	var keep []string
+	for _, c := range contracts {
+		i := strings.Index(c, signatureContractInfix)
+		if i < 0 {
+			keep = append(keep, c)
+			continue
+		}
+		mod, tail := c[:i], c[i+len(signatureContractInfix):]
+		prefix := mod + ":func:" + tail[:unescapedColon(tail)] + ":"
+		for _, s := range oldRest {
+			if strings.HasPrefix(s, prefix) {
+				keep = append(keep, c)
+				break
+			}
+		}
+	}
+	return keep
+}
+
+// unescapedColon is the index of the first ':' not preceded by a backslash,
+// or len(s) when there is none.
+func unescapedColon(s string) int {
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\\' {
+			i++
+			continue
+		}
+		if s[i] == ':' {
+			return i
+		}
+	}
+	return len(s)
 }
 
 func legacyClassify(old, new PackageVersionInfo) string {
