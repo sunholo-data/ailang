@@ -197,8 +197,9 @@ deleted unread, and `fetch.sh` excludes `*/tests/*` explicitly.
 
 **Phase 0: Grading proof** (~1 day)
 - [x] Dataset access; task selection committed (`SELECTION.md`, 2026-12-06).
-- [ ] Mark resolves the remaining Design Freeze items.
-- [ ] `fetch.sh` and `grade.py` with the chosen backend.
+- [x] Mark resolves the remaining Design Freeze items (2026-12-06).
+- [x] `fetch.sh` and `grade.py` with the Cloud Build backend (2026-12-06). `fetch.sh` verified: 3 tasks, 138 files, 0 paths under `tests/` or `solution/`. `grade.py` reproduces Harbor 0.20's separate-verifier contract, read from Harbor's source (`harbor/trial/trial.py` `_run_separate_verifier`, `harbor/verifier/verifier.py` `verify`, `harbor/models/trial/paths.py`): image built from `tests/`, each `artifacts` path restored at its original path, `test.sh` output to `/logs/verifier/test-stdout.txt`, `reward.json` before `reward.txt`, network off. 10 unit tests pass; `--dry-run` passes on all 3 tasks. Graders sit in `~/.ailang/state/ple-graders/`, never opened; only `GRADE_*` lines are read from the build log.
+- [ ] A dedicated build service account `ple-grader@ailang-dev` (logs writer, plus its own 7-day staging bucket; never the default compute SA). Needs Mark: creating it was outside an agent's remit.
 - [ ] Grade an **empty** submission for each task: it must score 0 cleanly, proving the grader runs before any harness exists.
 
 **Phase 1: `sunholo/mcp_client`** (~1.5 days, in `ailang-packages`)
