@@ -48,17 +48,19 @@ The published baseline, Claude Opus 5.5 in Claude Code, scores 50.6% at $17.18 p
 | | Track A: internal (this doc) | Track B: competition compliance (only if A is promising) |
 |---|---|---|
 | Harness | **ours, in AILANG** | the same harness |
-| Model backend | Ollama Cloud (flat rate) and the rig's local models, through `std/ai`'s Ollama lane | Google's `google-cloud/<id>` models through the Vertex proxy |
+| Model backend | Ollama Cloud (flat rate) while the harness is built and proven; switchable by one profile name to the Gemini, OpenAI or Anthropic APIs once it works (metered, locked behind a spend guard) | Google's `google-cloud/<id>` models through the Vertex proxy |
 | Tool backend | AILANG World, through its MCP endpoint (`/mcp/`) | PLE's `taskbridge` (`exec`/`read_file`/`write_file`) over the kit's Relay |
 | Grading | PLE's own graders, run by `grade.py` | PLE's own graders, run by the kit |
-| Spend | no API keys, no Vertex billing, no Docker | Vertex billing; Docker and Harbor |
+| Spend | none until Track A works; then metered API runs only with an explicit cap. No Docker | Vertex billing; Docker and Harbor |
 
 **Mark, 2026-12-06:**
 - no Docker and no API tokens;
 - start with our own runner and checks, and move to competition compliance only if the internal results look promising;
 - build our own harness rather than measure someone else's; motoko is too experimental for this;
 - World is the substrate;
-- the native MCP client package and the harness in its own repo, as recommended.
+- the native MCP client package and the harness in its own repo, as recommended;
+- make it easy to switch to the Gemini API, codex/OpenAI and Anthropic API credits for tests later, but spend nothing there until we are sure this works; the rig's local models are likely too slow;
+- all recommended decisions accepted (fair play kept, Cloud Build grading, repo `sunholo-data/ple-harness`); the World row queued (row 290, D-WORLD-144).
 
 ## Goals
 
@@ -90,7 +92,7 @@ baseline: model and harness both differ. The comparison that holds is between th
 | Decision | Why High Impact | Chosen By | Deadline | Change Cost |
 |----------|-----------------|-----------|----------|-------------|
 | The harness is our own AILANG program, not motoko or an agent CLI | Decides what the pilot measures and what we keep afterwards | human (decided 2026-12-06) | design | high |
-| Models come from Ollama Cloud (flat rate) and the rig's local models | Claude and codex subscriptions work only inside their own CLIs (memory: Anthropic OAuth is Claude-Code-only, enforced), so a harness of our own cannot use them without API keys | human (decided 2026-12-06, with "no API tokens") | design | low |
+| Models: Ollama Cloud while building; Gemini, OpenAI and Anthropic APIs behind a spend guard afterwards; not the rig's local models | Claude and codex subscriptions work only inside their own CLIs (memory: Anthropic OAuth is Claude-Code-only, enforced), so metered tests need API credits; the rig's local models are too slow for six-hour multi-deliverable work | human (decided 2026-12-06) | design | low |
 | World is the tool and trace layer | Gives call-level provenance, `why`, confinement without Docker, budgets and outcome records; costs the World-side work in its own doc | human (decided 2026-12-06) | design | high |
 | A native AILANG MCP client package (`sunholo/mcp_client`) | The harness reaches World through it; it is reusable by any AILANG agent and unblocks motoko's `mcp-http` stub | human (decided 2026-12-06) | design | med |
 | The harness lives in its own new public repo | A Track B entry must be a public repo; keeps harness code out of the language repo | human (decided 2026-12-06) | design | low |
@@ -106,10 +108,11 @@ Before Phase 1 begins:
 - [x] Our own AILANG harness, own repo; Ollama Cloud models; World underneath; native MCP client package (2026-12-06)
 - [x] Treatment variable: design-model language only (2026-12-06)
 - [x] Tasks: `seismic-diaphragm-shear`, `heat-rejection-life-cycle-cost`, `frame-extension-method` (`tools/thirdparty-bench/ple/SELECTION.md`, 2026-12-06)
-- [ ] Mark confirms the fair-play rule holds in Track A
-- [ ] Mark picks where graders run (suggested: Cloud Build in `europe-west3`, no local Docker)
-- [ ] Mark names the harness repo (suggested: `sunholo-data/ple-harness`, Apache-2.0)
-- [ ] The World-side doc's decisions (its own Design Freeze)
+- [x] The fair-play rule holds in Track A (2026-12-06)
+- [x] Graders run in Cloud Build, `europe-west3`, no local Docker (2026-12-06)
+- [x] Harness repo `sunholo-data/ple-harness`, Apache-2.0 (2026-12-06)
+- [x] World side: row 290 queued, D-WORLD-144 RESOLVED (D-EXT-1 = A, D-EXT-2 = A conditional on M0) (2026-12-06)
+- [ ] Before any metered run: Mark sets the per-provider cap and names the billing project for Gemini
 
 ## Solution Design
 
@@ -145,7 +148,10 @@ specialization holds up better over a multi-hour task.
 
    Pure JSON-RPC encode/decode functions carry contracts and inline tests; the effectful client is a thin `! {Net}` shell. No stdio transport in v1 (motoko's Node bridge covers stdio).
 2. **The harness (new AILANG program, own repo).**
-   - **Loop:** `std/ai.step` with tool schemas, over the Ollama lane; prompt caching where the lane supports it; a step budget and a wall-clock budget, both explicit.
+   - **Loop:** `std/ai.step` with tool schemas; prompt caching where the lane supports it; a step budget, a wall-clock budget and a spend budget, all explicit.
+   - **Model backend profiles** (`models.json` in the harness repo): a profile name maps to a model id, the provider lane, list prices per million input, output and cache-read tokens, `metered: true|false` and a default cap. One flag (`--profile`) switches a run between, for example, `ollama-cloud-<model>`, `gemini-api-<model>`, `openai-api-<model>` and `anthropic-api-<model>`. AILANG's provider factory already has the lanes: `local` (ollama, including ollama.com through the device key), `api-key` (Gemini, OpenAI, Anthropic) and `adc` (Vertex) (`internal/ai/factory/factory.go:34-40`). Every lane goes direct to the vendor, never through OpenRouter (memory: no first-party vendors via OpenRouter).
+   - **Spend guard, in two places.** The driver refuses a `metered` profile unless the run passes `--allow-metered --max-usd N`, and records the profile, lane and cap in the run record. Inside the harness, a pure AILANG policy function with a contract (`spent_usd <= max_usd`) adds each step's cost from `StepResult`'s `input_tokens`, `output_tokens` and `cache_read_input_tokens` (`std/ai.ail:155`) at the profile's prices, and ends the run cleanly, with the current `submission.zip` kept, before the next call would cross the cap. Flat-rate profiles report the same list-price figure as `cost_list_usd`, labelled as not spent.
+   - **Billing projects pinned per provider.** Gemini API runs bill the project the key belongs to (memory: Gemini eval billing seam; `ailang-gemini-agents`), never prod.
    - **Tool backend interface:** a record of functions (`exec`, `readFile`, `writeFile`, `listDir`), one implementation over World's MCP tools (`workspace-exec`, `workspace-list`, `ailang-read`, `ailang-write`, …), a second for PLE's `taskbridge` in Track B. The loop never names a backend.
    - **Stages:** read the brief and templates → write a deliverables manifest and a constraint list → build the design model (arm language) → verify (AILANG arm: `ailang check --verify`; Python arm: run the asserts) → emit deliverables with Python → check the manifest (every file present, named sheets and layers present) → write `output/submission.zip` early and improve it in place, as the briefs instruct.
    - **Policies in AILANG** (memory: policy decisions belong in AILANG): when to move stage, when to re-verify, when to stop. Pure functions with contracts.
@@ -205,6 +211,7 @@ deleted unread, and `fetch.sh` excludes `*/tests/*` explicitly.
 - [ ] Loop, World tool backend, stages, policies, traces.
 - [ ] The driver: worktree and venv prep, mint, run, grade, outcome record, report capture.
 - [ ] One smoke run on one task with a short budget: it must write a `submission.zip` that reaches the grader and a banked outcome record. Pick the Ollama Cloud model from this run.
+- [ ] Spend-guard tests: a metered profile without `--allow-metered` is refused before any model call; a fixture run whose next step would cross `--max-usd` stops with its last `submission.zip` intact. These run against a stub provider, so they spend nothing.
 
 **Phase 3: The AILANG arm** (~1 day)
 - [ ] `ARM_AILANG.md`; `ailang check --verify` wired as a stage.
@@ -221,7 +228,7 @@ deleted unread, and `fetch.sh` excludes `*/tests/*` explicitly.
 **Phase 6: Report** (~1 day)
 - [ ] Write `RESULTS_v1_1_0.md` with the S1–S6 table and per-run rows.
 - [ ] Classify every loss: deliverable format, requirement cap, crash or timeout, wrong numbers, harness, World. Route each to one lane: AILANG fix, harness change, World change.
-- [ ] Recommend one of: widen Track A (more tasks or models), start Track B, or stop.
+- [ ] Recommend one of: widen Track A (more tasks or models), run the metered profiles (Gemini, OpenAI, Anthropic) on the same tasks with a cap, start Track B, or stop.
 - [ ] Add a row to the advantage programme's scoreboard as a new hypothesis, H6 long-horizon reliability.
 
 ### Files to Modify/Create
@@ -281,6 +288,7 @@ hits the grader's 0.4 cap.
 - [ ] `fetch.sh` never writes a `tests/` path into the agent-side copy (TST-PLELH-04)
 - [ ] The AILANG arm's runs reach S5 compliance ≥ 80%, or the pilot reports the arm invalid (TST-PLELH-06)
 - [ ] The session token never appears in argv, logs or traces (TST-PLELH-15)
+- [ ] Switching to a metered profile is one flag, and is refused without an explicit cap; the in-harness cap stops a run before it overspends (TST-PLELH-16, TST-PLELH-17, TST-PLELH-18)
 - [ ] `RESULTS_v1_1_0.md` reports the table, per-run rows, loss classes and a recommendation, with every number traceable to a grader JSONL row or a World outcome record
 - [ ] No API key, no Vertex billing, no local Docker
 - [ ] Changelog fragment added
@@ -300,6 +308,9 @@ hits the grader's 0.4 cap.
 | TST-PLELH-13 | integration | Given a live `ailang-worldd` on loopback and a minted session, when `mcp_client` calls `tools/list` with the Bearer header, then `workspace-exec` is in the list; without the header, then the call is refused |
 | TST-PLELH-14 | e2e | Given a smoke run on one task, when the driver finishes, then a `world/task-outcome/v1` object exists for the run and `grade.py` produced a reward |
 | TST-PLELH-15 | integration | Given a smoke run, when argv, the driver log, the harness trace and World's episode report are searched for the session token, then it appears in none |
+| TST-PLELH-16 | unit | Given a profile with `metered: true`, when the driver starts without `--allow-metered`, then it exits non-zero before any model call |
+| TST-PLELH-17 | unit | Given a stub provider returning fixed token counts and `--max-usd 1.00`, when the next step's projected cost would cross the cap, then the harness stops without making that call and the last `submission.zip` is unchanged |
+| TST-PLELH-18 | unit | Given each profile in `models.json`, when it is loaded, then its lane is one of `local`, `api-key` or `adc`, its prices are non-negative, and no profile routes a Google, OpenAI or Anthropic model through OpenRouter |
 
 ## Deferred Decisions
 
@@ -312,7 +323,8 @@ hits the grader's 0.4 cap.
 ## Non-Goals
 
 - **Competition compliance (Track B).** Google's kit, Docker, Harbor and `google-cloud/<id>` models come only after Track A is promising. The Kaggle deadline is 2027-01-05.
-- **API-key or Vertex-billed runs; Claude or codex as the model.** Their subscriptions work only inside their own CLIs.
+- **Metered runs before the harness works.** The Gemini, OpenAI and Anthropic profiles exist and are tested from Phase 2, but no metered run happens until Phase 6 recommends one and Mark sets a cap.
+- **The rig's local models.** Too slow for six-hour, multi-deliverable work.
 - **motoko as the harness.** Too experimental for a measurement we want to trust.
 - **An MCP stdio transport in `mcp_client` v1.** motoko's Node bridge covers stdio.
 - **The full 29-task dev set.** That is Phase 6's recommendation to make.
@@ -335,7 +347,8 @@ hits the grader's 0.4 cap.
 | Both arms score near 0 (floor effect) | High | Phase 4 stop rule |
 | The AILANG arm quietly does its calculations in Python | High | S5 compliance with a hard 80% threshold (TST-PLELH-06), read from World's provenance |
 | Harness faults dominate the losses | Med | S6 and the Phase 4 stop rule; every loss is routed to harness, World or AILANG |
-| The Ollama weekly limit runs out mid-pilot | Med | Phase 4 stop rule checks it first; the rig's local models as fallback |
+| The Ollama weekly limit runs out mid-pilot | Med | Phase 4 stop rule checks it first; pause, or switch profile to a metered API only with Mark's cap |
+| A metered profile overspends | Med | Refused without `--allow-metered --max-usd`; the in-harness guard stops before the cap (TST-PLELH-16/17); per-provider billing projects |
 | The local-venv grader does not match Harbor's layout | High | Prefer Cloud Build; otherwise check the venv backend against Cloud Build first |
 | Runs collide with ollama or the mission fleet on the rig | Med | Hold the rig lock; fleet memory admission; at most 2 runs at once at first |
 | A grader is timing-sensitive (rule (c) is unknowable without reading it) | Med | Swap in the next alternate from `SELECTION.md` if scores move with machine load |
@@ -363,6 +376,7 @@ hits the grader's 0.4 cap.
 | V22 | `std/ai` has an Ollama lane, including ollama.com through the `ollama signin` device key | `internal/ai/factory/factory.go:37,261` | Confirmed |
 | V23 | World's MCP endpoint takes `Authorization: Bearer <session token>` on `http://<addr>/mcp/` | `ailang-world/cmd/ailang-worldd/episode.go:587-591` | Confirmed |
 | V24 | World's ordinary exec is capped at 9,000 ms; the long lane defaults to 1,800,000 ms and never writes the live worktree | `host/broker/exec_profile.go:33`; `cmd/ailang-worldd/main.go:659`; `w-workspace-exec-long-run-lane.md:327` (D-145-4) | Confirmed |
+| V26 | AILANG's provider factory has `api-key`, `oauth`, `adc`, `local` and `config-driven` lanes; `StepResult` returns `input_tokens`, `output_tokens`, `cache_read_input_tokens` and `cache_creation_input_tokens` per call | `internal/ai/factory/factory.go:34-40`; `std/ai.ail:155` | Confirmed |
 | V25 | World session lifetime and per-grant budget default to 3,600 s and 50; allowances cap at 12 h; app manifests allow lifetimes up to 604,800 s | `cmd/ailang-worldd/episode.go:228,240`; `host/approval/allowance.go:41`; `host/appmanifest/manifest.go:105-106` | Confirmed |
 | P5 | Whether the selected tasks' graders are timing-sensitive | Unknowable without reading graders | **PENDING** (swap rule) |
 | P8 | Each selected grader runs and scores an empty submission 0 under the chosen backend | Phase 0 | **PENDING** |
@@ -393,7 +407,7 @@ Phase 4 spends Ollama quota.
 
 ## Related Documents
 
-- [w-external-harness-long-horizon](../../../../ailang-world/design_docs/planned/w-external-harness-long-horizon.md) (in `ailang-world`) — the World-side work this depends on
+- [w-external-harness-long-horizon](../../../../ailang-world/design_docs/planned/w-external-harness-long-horizon.md) (in `ailang-world`; queue row 290, D-WORLD-144) — the World-side work this depends on
 - [M-SERVE-API-LIVE-TOOL-REGISTRY](m-serve-api-live-tool-registry.md) — the planned AILANG doc motoko's `mcp-http` stub waits on; `mcp_client` is the client half
 - [M-EVAL-AILANG-ADVANTAGE](../v0_55_0/m-eval-ailang-advantage-program.md) — the programme this feeds (new hypothesis H6)
 - [Maintenance eval taskpack](../m-maintenance-eval-taskpack.md) — owns H2 (change reliability) on our own tasks
