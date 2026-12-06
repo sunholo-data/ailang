@@ -1,9 +1,10 @@
-# Triage mission dashboard — 2026-12-05
+# Triage mission dashboard
 
-- Level 1, iteration 77. Six queue groups reviewed and four unsigned attestations posted.
-- Five queue concurrences and one dissent. Fourteen-day shadow agreement 21/21 comparable terminal outcomes.
-- Dev CI failed the package-docs home-directory guard and the Windows package tests. Fleet intake `inbox_1796483289662_187c47a5` carries the evidence.
-- D-TRIAGE-84 through D-TRIAGE-88 stay open. The record and four Fleet receipts await operator publication.
-- Six unmatched cards belong to sibling repositories. PR #2564 remains uncarded in the main repository.
-- GPT-6 Luna verified. Independent MiniMax M3 judged via OpenRouter. Metered USD 0.02281404 of USD 1.
-- [Evidence](https://github.com/sunholo-data/ailang/issues/2505#issuecomment-7440156545) · [Record PR #2499](https://github.com/sunholo-data/ailang/pull/2499)
+Iteration 78 · 2026-12-06 · Level 1 · cadence 12h when the queue changes.
+
+- **Dev CI** · Windows Go tests remain red. Fleet row 80 handed the package-walk follow-up to V1. [Current run](https://github.com/sunholo-data/ailang/actions/runs/47585099958)
+- **Queue** · 17 groups reviewed. 17 queue concurrences and 0 dissents. Nineteen cards on the queue snapshot.
+- **Operator** · Seven decisions remain parked, including new D-TRIAGE-89 and D-TRIAGE-90. Ready on prior same-head attestations: #2570, #2571, #2572.
+- **Record** · [PR #2499](https://github.com/sunholo-data/ailang/pull/2499) awaits operator disposition.
+- **Routing** · OpenAI Codex `codex:gpt-6-luna` verifiers. Independent OpenRouter MiniMax M3 after the Ollama quota refusal. Evaluator included 1,923,757 tokens, of which 1,827,456 were cache reads, and USD 0.14920716 metered including the successful probe. The fenced execution finished with pi rc 0 and the wrapper returned rc 10 for the unchanged read-only worktree.
+- **Shadow** · Agreement 23/23, with 0 disagreements. [Evidence](https://github.com/sunholo-data/ailang/issues/2505#issuecomment-7450730658)

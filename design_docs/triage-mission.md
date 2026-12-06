@@ -43,11 +43,11 @@ the `user` inbox, and **Daneel** via `daneel-reports`. See "Communication".
 
 Newest **3** STATUS stamps live here; older ones move to `triage-mission-status-archive.md`.
 
+## STATUS 2026-12-06 — ITERATION 78: Independent queue review and inherited Windows CI hold [ADMIN]
+
 ## STATUS 2026-12-05 — ITERATION 77: Independent review attests four triage notes and routes red dev fixtures [ADMIN]
 
 ## STATUS 2026-12-05 — ITERATION 76: Cross-vendor review parks Tessera scope and confirms macOS recurrence [ADMIN]
-
-## STATUS 2026-12-04 — ITERATION 75: Cross-vendor review refreshes operator holds and confirms inherited CI failures [ADMIN]
 
 ## CURRENT LEVEL: **1 — Tidy, with attestations** (Mark, attended 2026-10-15; D-TRIAGE-7)
 
@@ -228,6 +228,8 @@ From `~/.config/ailang/mission-triage.env` (versioned copy in `tools/launchd/mis
 | D-TRIAGE-86 | OPEN | Superseded Round 6 plan task-6021d3b2 / PR #2579. A (recommended): retire the stale card without dispatching sprint-planner (final). B: keep it held and commission a separate implemented-status record if needed (reversible). No answer = HOLD. | MiniMax found the archive move at a66b85410 on pinned dev while the proposal was still blocked. https://github.com/sunholo-data/ailang/issues/2505#issuecomment-7365652917 |
 | D-TRIAGE-87 | OPEN | IFC egress policy in issue #2591. A (recommended): limit the first opt-in design to sinks already covered by the existing IFC label scope (reversible). B: design a per-sink opt-in across all output sinks, with a larger validation surface (reversible). No answer = HOLD. | MiniMax concurred that this is a sink-policy extension and advised needs-decision. https://github.com/sunholo-data/ailang/issues/2505#issuecomment-7365652917 |
 | D-TRIAGE-88 | OPEN | Tessera methodology note, PR #2637 / task-2ecdef4f. A (recommended): authorize the half-day Markdown edit to the existing frontier design that specifies calibrating with 2–3 mutants and holding out adversarial cases. Mark can then approve the card attended to start sprint-executor. B: defer the note and keep the current frontier design (reversible). Authorization of the note is reversible. Dispatch is final. No answer = HOLD. | The assessment on dev at 714e70ac2 leaves this freeze open. Plan at 0b7307b12679da07ad85ab1ce93eb5eccc96b79a, Execution gate. OpenAI GPT-6 Luna and independent MiniMax M3 concurred. https://github.com/sunholo-data/ailang/pull/2637#issuecomment-7430652145 |
+| D-TRIAGE-89 | OPEN | YAML date, encoding and package-docs notice, PR #2643 / task-55dd9713. A (recommended) retires the superseded notice and ends the pending chain (final). B keeps the note as reference and leaves the card pending (reversible). No answer = HOLD. | Independently judged as already shipped on pinned dev. https://github.com/sunholo-data/ailang/issues/2505#issuecomment-7450730658 |
+| D-TRIAGE-90 | OPEN | YAML scalar-key notice, PR #2644 / task-d4be5393. A (recommended) retires the superseded notice and ends the pending chain (final). B keeps the note as reference and leaves the card pending (reversible). No answer = HOLD. | Independently judged as shipped at 9dea4f919. https://github.com/sunholo-data/ailang/issues/2505#issuecomment-7450730658 |
 <!-- decision-ledger:end -->
 
 ## Queue
