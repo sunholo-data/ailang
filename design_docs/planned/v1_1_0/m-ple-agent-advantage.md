@@ -327,7 +327,7 @@ contract and settle V8–V10.
 | R2 | M5 + M4 | TST-PLEADV-06..08, 12 | same task, same model, same budget |
 | R3 | M3 check linkage + AILANG-arm verify gate | TST-PLEADV-09..10 | both arms on that task |
 | R4 | M6 | TST-PLEADV-11 | a full-length run |
-| R5 | M7 + M9 loop timing | refutation finds a feasible programme for a fixture; loop latency logged | one task, AILANG arm |
+| R5 | M7 + M9 loop timing | refutation finds a feasible programme for a fixture; loop latency logged (built; stub-gated) | one task, AILANG arm |
 | R6 | M8 policy + M10 records | fixture signals → expected decisions (split, retry, spec check, escalate, merge); records written and linked to outcomes | one task with the policy free to decide; the per-rule report produced |
 | R1b | M11 `search_corpus` (hybrid) + SimHash dedup of ledger rows | retrieval benchmark ≥ V15's hybrid on heat-rejection; extend labels to the other two tasks | same as R1 |
 | R7 | thresholds from R6's report | the config diff cites the report | same task, revised policy vs R6 |
@@ -397,7 +397,9 @@ and `output/submission.zip` is unchanged.
 - [x] The self-check sub-loop starts with only the brief and the schema in context (TST-PLEADV-08; R2: exactly two messages, the self-check prompt and the brief; no ledger, register or promote tools; writes only `selfcheck/`)
 - [x] A hard ledger row with no matching check blocks the verify stage; a broken AILANG contract blocks it (TST-PLEADV-09, 10; R3). Checks come from `work/checks.json` (both arms) and, in the AILANG arm, every contract `ailang verify --json` proves (named after its function); a refuted contract blocks with Z3's counterexample. The gate lists every reason at once. Mutation-checked (six mutants caught). Not run: World's `ailang-verify` answer format (assumed equal to `ailang verify --json`)
 - [x] The digest stays bounded and exact over a 300-step stub run (TST-PLEADV-11; R4: every one of 300 requests checked for the bound, exact ledger counts, step count and the exact number of hidden messages; five mutants caught)
-- [ ] R1–R4 real runs graded and banked; each rung's result recorded honestly, including no gain
+- [x] Z3 as a solver by refutation (M7; R5): tools `z3_solve` (one query: a witness, or a proof of infeasibility) and `z3_minimize` (binary search over a `{{BOUND}}` template: the minimum, its witness, and a proof that one less is infeasible). On the crane fixture, `z3_minimize` over [5, 40] returns minimum 12 with a valid schedule (a=0, b=4, c=7) and proves 11 infeasible in 7 probes. `midpoint` is VERIFIED to stay strictly inside the bracket; the search also stops after 64 probes. Mutation-checked: a proof read as unknown, the bracket moving the wrong way, the probe module line left as it was and a midpoint that can reach `hi` each fail a test (the last one also fails `ailang verify`)
+- [x] Loop timing logged (M9; R5): every tool call logs an event with `ms` and `over_target` (10 s), and the run summary carries per-tool count, mean and max; the verify stage's gate is timed as `verify_gate`, separate from `finish_stage`. Stub-run figures: `z3_solve` 26 ms, `z3_minimize` 186 ms (7 probes), `verify_gate` 24 ms. Real-design figures await a real run
+- [ ] R1–R5 real runs graded and banked; each rung's result recorded honestly, including no gain
 
 ## Testing Strategy
 
