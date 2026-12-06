@@ -476,6 +476,52 @@ $0.27 in all (run 2).
 swarm is cheaper and slower, never faster. H-SPEED needs a task with several independent packages
 in one layer; that is the next task to build, not another chess run.
 
+## Arm F, chess run 3 (2026-12-06): interfaces first cuts the swarm's time by a third; still slower than solo
+
+Arm F (`c292c4291`): the lead writes the change's interface into the packages (types, signatures,
+contracts; every new or changed body `unreachable("todo: ...")`), checkpoints it bottom-up with
+`stubsync`, and briefs; then every briefed package agent runs at once against the checkpointed
+interface. A worker that leaves a todo is refused; one that changes the lead's signature is refused
+as class C. Same models, budgets and binary as runs 1–2. Outputs: `c3-F/`.
+
+| | Arm F (c3) | Arm D (c2) | Arm A (c2) |
+|---|---|---|---|
+| Hidden cases passed | all | all | all |
+| Wall time, stages 1 / 2 / 3 | 257 / 295 / 485 s | 211 / 266 / 758 s | 98 / 147 / 332 s |
+| Wall time, total | 1,037 s | 1,235 s | 576 s |
+| List-price cost (Claude; Luna is subscription, unpriced) | $2.23 | $1.76 | $2.54 |
+| Lead (Opus) cost | $2.01 | $1.49 | — |
+| Frontier output tokens | 31.2k | 32.3k | 42.5k |
+| Stage 3: lead seconds, slowest worker seconds | 159 + 193 | 198, then 5 layers in series | 261 (all of it) |
+
+**Faster, but not fast enough.** Stage 3 dropped from 758 s to 485 s: the five packages ran at once,
+so the slowest worker (movegen, 193 s) set the pace instead of the sum. But the lead still took 159 s
+and wrote 16.4k tokens (19.8k in arm D): writing code-level stubs is about as much output as writing
+prose briefs. Lead plus slowest worker, 352 s, already exceeds solo Opus's 261 s of agent time on the
+same request. On chess the serial part is the design, about 60% of the solo's work, and no
+scheduling removes it.
+
+**Dearer.** The lead edits files and runs `stubsync`, so it took 9–14 turns per stage instead of
+4–5, and re-read more cached context: lead cost rose from $1.49 to $2.01. Arm F is still 12%
+cheaper than solo, against arm D's 31%.
+
+**The gate caught a real cheap-model error.** In stage 1, Haiku changed the signature of
+`childForText`, which the lead had written. The checkpoint was refused as class C, and Luna (tier 1)
+filled the package within the interface. It is the first escalation in these runs that was not
+caused by a harness or classifier bug.
+
+**A hazard of the method.** In stage 3 the lead turned `san`'s existing `baseSan` into a todo, because
+castling had to change. Haiku rewrote the whole body from the brief and dropped the Black-promotion
+mapping (`(promo - 1) % 6 + 1`) that stage 1 had got right, so request 1's example crashed. The
+integration round found it, the lead diagnosed it in 17 s, and Luna fixed it in 23 s. The cause is
+the method: a todo throws away working code. Next change to arm F: the lead keeps an existing body
+and marks only what must change, with a todo for the new branch instead of the whole function.
+
+**Reading.** Interfaces first removes the chain, as intended, and makes package work truly parallel.
+On a design-heavy task like Chess960 the lead's design time sets a floor that solo beats. The swarm
+can only win on speed where design is a small part of the work: many packages of routine code per
+decision. That is the wide task this experiment needs next.
+
 ## Roadmap: run swarms under AILANG World (decided 2026-12-06)
 
 Mark's ruling: **test the swarm as designed today, outside World; the long-term home is AILANG
