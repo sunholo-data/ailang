@@ -139,6 +139,10 @@ profile() {
 	} >"$f"
 }
 
+# An agent that may schedule its own wake-up waits for it: run 6, a Haiku package agent finished
+# in about a minute, scheduled one, and the attempt took 670 s. Nothing in a pilot run waits.
+NO_WAIT_TOOLS="ScheduleWakeup,CronCreate,CronDelete,CronList,Monitor,RemoteTrigger"
+
 # Agents start from an allowlisted environment, never the harness's: the session that launches a
 # run holds API keys (OPENAI_API_KEY, OPENROUTER_API_KEY, ...), and a denylist of two names left the
 # rest readable by every agent shell. ZDOTDIR points at an empty directory so the shells agents
@@ -166,7 +170,7 @@ run_agent() {
 	claude)
 		(cd "$cwd" && "${CLAUDE_ENV[@]}" python3 "$HERE/timeout.py" "$ATTEMPT_SECS" \
 			sandbox-exec -f "$d/$tag.sb" claude -p --model "$model" --setting-sources project,local \
-			--dangerously-skip-permissions --output-format json --max-turns "$MAX_TURNS" "$(cat "$pf")" \
+			--disallowed-tools "$NO_WAIT_TOOLS" --dangerously-skip-permissions --output-format json --max-turns "$MAX_TURNS" "$(cat "$pf")" \
 			</dev/null >"$d/$tag.raw" 2>"$d/$tag.err")
 		;;
 	codex)
