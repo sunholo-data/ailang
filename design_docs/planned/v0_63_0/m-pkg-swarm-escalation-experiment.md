@@ -540,7 +540,8 @@ the oracle and python-chess agree on all 1,800 answers of stages 0–4. Arms, ru
 
 \* 823 s of this was one agent waiting: in parallel mode the `cli` worker refreshed its lock while
 `fen` had re-checkpointed and `game` had not, met the diamond conflict, and stopped to wait. Fixed
-in `9fba9c6ed` (parallel-mode workers never refresh; the harness does). Without it, about 160 s.
+in `9fba9c6ed` (parallel-mode workers never refresh; the harness does). With a normal 60 s `cli`
+worker, about 220 s.
 
 Costs are Claude list price; Luna (codex) runs on the subscription and is unpriced. One run per
 arm: Haiku's time on the same package varied 4× across runs (`game`: 119 s in M, 453 s in F, where
@@ -565,8 +566,8 @@ worker that writes AILANG as fluently as Opus. That is the fine-tune's lever, no
   frontier, always.
 - The lead should be told the objective. Without it, it chose parallel for everything, which is
   right for cost and wrong for speed.
-- Layered is never best here: parallel matched or beat it on cost and time on every request,
-  once a todo may no longer replace a working body.
+- Layered is never best here. Parallel was cheaper on every request and faster on every request
+  except request 3, where the stall decided it (about 220 s without it, against layered's 767 s).
 - Re-measure the speed crossover whenever the worker changes (a fine-tuned AILANG model, or Sonnet
   as the cheapest tier): it moves with worker fluency.
 
