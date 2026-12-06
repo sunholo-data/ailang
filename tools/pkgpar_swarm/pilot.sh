@@ -46,6 +46,9 @@ ATTEMPT_SECS=${PILOT_ATTEMPT_SECS:-1800}
 MAX_TURNS=${PILOT_MAX_TURNS:-60}
 STAGE_SECS=${PILOT_STAGE_SECS:-7200}
 ROUNDS=${PILOT_ROUNDS:-3}
+# arm M: what the lead optimises when it chooses a mode
+OBJECTIVE=${PILOT_OBJECTIVE:-balanced}
+case $OBJECTIVE in cost | speed | balanced) ;; *) echo "PILOT_OBJECTIVE must be cost, speed or balanced" >&2; exit 2 ;; esac
 
 OUT=${PKGPAR_OUT:-$HOME/.ailang/state/pkgpar-pilot}/$RUN-$ARM
 [ -e "$OUT" ] && { echo "$OUT exists; pick another run id" >&2; exit 2; }
@@ -404,7 +407,12 @@ lead_write() {
 			echo "- solo: you make the whole change yourself, and brief no one."
 			echo "- parallel: you write the change's interface (below), then every package you brief fills in its own todo bodies, all at the same time."
 			echo "- layered: you edit nothing and only brief; package agents run in dependency layers ($($LIB waves "$R" "$APP" | sed 's/ / and /g' | tr '\n' ';' | sed 's/;$//; s/;/; then /g')), each building against the checkpoints of the layers before."
-			echo "Package agents run a cheaper, slower model than you, about a twentieth of your price per token; your own work is the most expensive part of the team's cost, and agents that run at the same time save wall-clock time. Choose the mode that gets this request right at the lowest cost and time."
+			echo "Package agents run a cheaper, slower model than you, about a twentieth of your price per token; your own work is the most expensive part of the team's cost, and agents that run at the same time save wall-clock time."
+			case $OBJECTIVE in
+			cost) echo "The team's objective is the lowest cost. Wall-clock time does not matter, as long as the request is done right." ;;
+			speed) echo "The team's objective is the shortest wall-clock time to a correct result. Cost does not matter." ;;
+			balanced) echo "Choose the mode that gets this request right at the lowest cost and time." ;;
+			esac
 		else
 			echo "You design the change and write its interface; package agents write the code, all at the same time."
 		fi
@@ -518,6 +526,7 @@ arm_d_stage() {
 }
 
 log "pilot arm $ARM run $RUN task $(basename "$TASK") stages $STAGES; ailang $BIN; out $OUT"
+[ "$ARM" = M ] && log "objective $OBJECTIVE; lead $LEAD; ladder $LADDER"
 for k in $(echo "$STAGES" | tr ',' ' '); do
 	mkdir -p "$OUT/stage$k"
 	new_packages "$k"
