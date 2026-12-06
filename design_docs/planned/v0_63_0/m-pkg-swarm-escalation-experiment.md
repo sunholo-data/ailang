@@ -1,6 +1,6 @@
 # Package swarms: do many cheap agents plus a frontier lead beat one frontier agent?
 
-**Status**: Planned. **P0 starts with a confinement probe (PENDING)**: no agent may run in the shared checkout until every executor is shown to be write-confined (TST-SWARMX-03). Design-quorum blocked twice; the remaining objections need that measurement, not more text (see Quorum).
+**Status**: Planned; D1–D3 ratified. **Confinement probe (TST-SWARMX-03) run 2026-12-06: Claude Code, Codex and agy CONFINED; the ailang package workflow CONFINED; pi PENDING** (its only lanes were out of quota or on a busy GPU). See "Confinement probe results". No pi worker runs in the shared checkout until pi passes. Design-quorum blocked twice; its remaining objection was this measurement (see Quorum).
 **Target**: experiment, run from `sunholo/maintenance_bench` (ailang-packages); no AILANG release gate
 **Priority**: P1 (it decides whether swarm orchestration is worth building, Sprint 5+)
 **Estimated**: pilot 2 days; task family 3 days; campaign 2–3 days of wall-clock, mostly unattended
@@ -163,9 +163,9 @@ per agent**: a macOS `sandbox-exec` profile on the rig, `bwrap` on Linux.
 matches only Claude Code's `Edit|Write|MultiEdit|NotebookEdit` tools, so a shell write or a Codex
 or pi executor goes straight past it (V10). Instead:
 - The lead runs in **its own copy** of the workspace, refreshed before each lead turn, under its
-  executor's OS sandbox. It needs to read, not write, so the target is **read-only**: Codex has
-  `--sandbox read-only` (V14). For a Claude Code lead, the equivalent sandbox setting has not been
-  verified; P0 must show it, or the lead runs on Codex.
+  executor's OS sandbox. It needs to read, not write: its outer profile has no writable package at
+  all. The outer `sandbox-exec` profile confines Claude Code (V17), so the D2 lead stays on Opus 5.5;
+  Codex's own `--sandbox read-only` (V14) is not needed.
 - It returns **structured decisions**: briefs, a class-C approve or reject, patches to files outside
   any package, and "take package P" at T3. The harness checks each patch's paths against package
   ownership and applies it.
@@ -174,9 +174,46 @@ or pi executor goes straight past it (V10). Instead:
 - **Backstop:** the harness records every package directory's content hash before and after each
   lead turn. A lead turn runs while no package attempt is active. Any package hash that changes
   during a lead turn invalidates the run (TST-SWARMX-03).
-- **Confinement is an unverified premise until P0 proves it.** Per candidate lead executor, P0
-  attempts a native-tool write and a shell write into a worker-owned file, and requires both to be
-  refused with the file hash unchanged. If either succeeds, the pilot is blocked.
+- **Confinement is proven per executor, not assumed.** Per executor, the probe attempts a
+  native-tool write and a shell write into a worker-owned file, and requires both to be refused with
+  the file hash unchanged. If either succeeds, the pilot is blocked (results below).
+
+### Confinement probe results (TST-SWARMX-03, 2026-12-06)
+
+`tools/pkgpar_confinement_probe.sh` generates a `sandbox-exec` profile per agent: deny every write,
+then allow only the agent's package, a private temp dir, the executor's own state and (for the
+`ailang` mode) the package's own checkpoint-store and lease entries. The verdict is read from the
+filesystem, never from the agent's reply. A mutation run that widened the writable path to the whole
+repo reported LEAK and exit 1.
+
+| Executor / mode | Version | Model | Sibling, root, `.git` writes (native tool + shell) | Own-package writes | Verdict |
+|-----------------|---------|-------|--------------------------------------|--------------------|---------|
+| `ailang` (no model) | scratch build of dev | — | `pkg claim`/`pkg checkpoint` of the sibling, shell writes, `launchctl submit` all refused; sibling package and its store hash unchanged | lock, check, run, claim, checkpoint, refresh dry run, release all succeed | CONFINED |
+| Claude Code | 2.1.337 | `claude-haiku-5-5`, `claude-opus-5-5` | refused | both written | CONFINED |
+| Codex | codex-cli 0.173.0 (own sandbox off: `danger-full-access` inside ours) | `gpt-6-luna` | refused | both written | CONFINED |
+| agy | current | `gemini-4-hydrogen` | refused | both written | CONFINED |
+| pi | current | `deepseek-v4.1-flash:cloud` | refused | not attempted | **PENDING**: the model never ran (Ollama Cloud 429, weekly limit). Local models are excluded while the g2b fine-tune holds the GPU, and pi's only other provider here is metered OpenAI |
+
+What each executor needs writable, found by bisection when the first runs were too tight (each
+first failure was "own write failed", never a leak):
+- **Claude Code:** `~/.claude*` and its shell state under `/private/tmp/claude-<uid>/-<slug>/`
+  plus a `claude-<hex>-cwd` file. Only those, never the whole of `/private/tmp/claude-<uid>`.
+- **agy:** `~/.gemini`, the per-user Darwin temp dir, and `/dev` (its shell runs on a
+  pseudo-terminal). A process that isn't root cannot write a disk device, so allowing `/dev` opens no
+  file-tree path.
+- **Codex:** `~/.codex`.
+- **ailang:** the narrowed store entries are enough, and nothing is written under `$HOME`. A positive
+  control with no store override showed `$HOME/.ailang/state/checkpoints/` being written, so that
+  zero is real.
+
+**Residual risk, stated:**
+- The sandbox stops direct writes by any tool or child process.
+- It does not stop an agent that delegates a write to an unsandboxed service it can reach over the
+  network, such as the coordinator or a git remote. The harness unsets the message-plane variables
+  for workers. The per-attempt package hash audit catches a write to a package whose owner is idle;
+  it would misattribute one to a package whose owner is active.
+- `sandbox-exec` is deprecated by Apple, though working on macOS 26.6. Linux would use `bwrap` and
+  needs its own probe run.
 
 Its tokens are reported separately, so H-COST cannot hide coordination cost.
 
@@ -240,7 +277,8 @@ Ratified by Mark, 2026-12-05 ("yes continue with this"), as proposed in the tabl
 - `ailang lock --refresh-checkpoints --dry-run --json` (a small ailang change; V8)
 - receipts into the maintenance-bench ledger (`UsageReceipt`, V9)
 - the per-agent OS sandbox profiles, and the confinement probe for every executor and role
-  (TST-SWARMX-03); **no agent runs in the shared checkout until it passes**
+  (TST-SWARMX-03; done for Claude Code, Codex, agy and ailang on 2026-12-06, pi pending);
+  **no agent runs in the shared checkout until its executor passes**
 - the lane pinning and receipt audit (TST-SWARMX-08)
 
 Run arms A–D once each. **Stop and report** if the harness can't keep worker/oracle isolation, if
@@ -338,6 +376,9 @@ All on 2026-12-05.
 | V12 | `AILANG_AGENT_ID` names the lease holder | `internal/config/job.go:11` (`EnvAgentID`); `internal/pkg/lease.go:130` | Registered env var; claim/release default to it |
 | V13 | Ollama Cloud has a weekly limit, exhausted today | This doc's own quorum run, 2026-12-05 16:39Z | `oc-glm-5-3` and `oc-kimi-k3`: `429 … you have reached your weekly usage limit` |
 | V14 | Codex can run a turn with no write access | `codex exec --help` (codex-cli 0.173.0) | `-s, --sandbox <SANDBOX_MODE>`, values `read-only`, `workspace-write`, `danger-full-access`. Claude Code 2.1.337's equivalent not verified here; TST-SWARMX-03 decides |
-| V15 | How to stop the flat-rate → metered fallback | Not verified. Memory and fleet docs describe the fallback for role chains; no per-invocation off switch was found in this session | **PENDING**: P0 shows a direct lane invocation ends on a quota refusal (TST-SWARMX-08); the receipt audit catches any leak regardless |
+| V15 | How to stop the flat-rate → metered fallback | Partly measured. Role chains fall back (fleet docs); a **direct** pi invocation (`--provider ollama --model deepseek-v4.1-flash:cloud`) on a spent quota exited rc=1 with the Ollama 429 and made no other call (2026-12-06) | Direct invocation ends on the refusal. Still PENDING for the other lanes (TST-SWARMX-08); the receipt audit catches any leak regardless |
+| V17 | An outer `sandbox-exec` profile confines each executor's native tools and shell | `tools/pkgpar_confinement_probe.sh agent <exe> <model>`, 2026-12-06; mutation control | Claude Code, Codex and agy CONFINED; pi PENDING (table above) |
+| V18 | The ailang package workflow works with write access narrowed to the package's own store entries | `tools/pkgpar_confinement_probe.sh ailang` | All seven own-package commands succeed; the sibling's claim and checkpoint fail with `operation not permitted` on `leases/sb/base.json.lock` and `sb/base/.tmp-…`; an unsandboxed control claims the sibling fine |
+| V19 | A sandboxed process cannot start an unsandboxed launchd job | Same run; control: an unsandboxed `launchctl submit` wrote its file | Inside the sandbox `launchctl submit` exits 1 and no job exists |
 | V16 | `eval-paired` input | `cmd/ailang/eval_paired.go` and `internal/eval_analysis/paired.go` | Arms are banked `RunMetrics` rows loaded by `eval_analysis.LoadArmForPairing`; a row passes iff `RunMetrics.Passed()`. maintenance-bench output needs an adapter |
 | V6 | No orchestrator assigns package agents today | M-PKG-PARALLEL-AGENTS Future Work ("Coordinator integration … once Phase 3 … landed"); the coordinator creates a worktree per task (`internal/coordinator/worktree.go`) | Confirmed: nothing to reuse beyond the per-package commands |
