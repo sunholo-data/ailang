@@ -304,6 +304,13 @@ attempt() {
 		"$R/$p" "$ST/$NS/$p" "(regex #\"^$ST/leases/$NS/$p\\.json\")" >/dev/null
 	(cd "$R/$p" && q ailang pkg release . --agent "$id")
 	after=$(head_digest "$p")
+	# parallel mode: the work is the todo bodies, so a package with none left that compiles
+	# needed no change (measured: Sonnet run, request 3, the lead briefed an untouched board)
+	if [ "$after" = "$before" ] && [ "$MODE" = parallel ] && [ -z "$(todos "$R/$p")" ] && (cd "$R/$p" && q ailang check --package .); then
+		rollback "$p" "$before" >/dev/null
+		echo ok
+		return
+	fi
 	if [ "$after" = "$before" ]; then
 		echo "no green checkpoint (model ${lane#*:}). The package's state when it stopped: $( (cd "$R/$p" && ailang check --package . 2>&1) | grep -v '^20[0-9][0-9]/' | tail -15)"
 		rollback "$p" "$before" >/dev/null
