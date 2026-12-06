@@ -389,11 +389,11 @@ snapshot_promotion() {
   start=$(TEST_FIRE=fire-start read_good --snapshot) || exit 1
   after=$(date +%s)
   [ "$start" = "$good" ] && [ -f "$PENDING" ] && [ ! -e "$RECORD" ] || fail 'Fleet helper — snapshot start state'
-  start=$(cat "$PENDING")
+  start=$(head -1 "$PENDING")
   stamp=${start##* at=}
   case "$stamp" in ''|*[!0-9]*) fail "Fleet helper — snapshot timestamp malformed: $start" ;; esac
   if [ "$stamp" -lt "$before" ] || [ "$stamp" -gt "$after" ] \
-    || ! cmp -s "$PENDING" <(printf '%s fire=fire-start at=%s\n' "$good" "$stamp"); then
+    || [ "$start" != "$good fire=fire-start at=$stamp" ]; then
     fail "Fleet helper — snapshot payload differed: $start"
   fi
   TEST_FIRE=other-fire assert_refused 'record from another fire' 'snapshot is not from this fire' --record
@@ -401,8 +401,8 @@ snapshot_promotion() {
   rewrite tickets '.[0].slots_lost += 1'
   assert_changed 'mid-fire ticket delta'
   : >"$FIX/reads"
-  promoted=$(TEST_FIRE=fire-start READS_DISABLED=1 read_good --record) || exit 1
-  [ ! -s "$FIX/reads" ] || fail 'Fleet helper — promotion invoked a read shim'
+  promoted=$(TEST_FIRE=fire-start read_good --record) || exit 1
+  cmp -s "$FIX/reads" <(printf 'ailang\n') || fail 'Fleet helper — promotion did not read exactly once from ailang'
   if [ "$promoted" != "$start" ] || [ -e "$PENDING" ] || ! cmp -s "$RECORD" <(printf '%s\n' "$start"); then
     fail 'Fleet helper — promotion did not preserve the start snapshot'
   fi
@@ -573,9 +573,9 @@ driver_snapshot() {
   after=$(date +%s)
   [[ "$out" == "fleet: idle snapshot taken for fire-driver ($good)" ]] && [ -f "$PENDING" ] \
     || fail "Fleet driver — snapshot positive: expected a new pending file for fire-driver, got '${out:-no snapshot log}' (pending: $(cat "$PENDING" 2>/dev/null))"
-  stamp=$(sed -n 's/.* at=\([0-9][0-9]*\)$/\1/p' "$PENDING")
+  stamp=$(head -1 "$PENDING" | sed -n 's/.* at=\([0-9][0-9]*\)$/\1/p')
   [[ "$stamp" =~ ^[0-9]{1,10}$ ]] && [ "$stamp" -ge "$before" ] && [ "$stamp" -le "$after" ] \
-    && cmp -s "$PENDING" <(printf '%s fire=fire-driver at=%s\n' "$good" "$stamp") \
+    && cmp -s <(head -1 "$PENDING") <(printf '%s fire=fire-driver at=%s\n' "$good" "$stamp") \
     || fail 'Fleet driver — snapshot positive payload did not match the fire, inputs and timestamp'
 
   out=$(READS_DISABLED=1 run_driver_snapshot fleet) || fail "Fleet driver — snapshot failure exited nonzero: $out"

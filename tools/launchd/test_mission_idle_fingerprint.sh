@@ -28,7 +28,8 @@ case "${1:-}" in
   --mutations)
     /bin/bash "$0" >"$TMP/control" 2>&1 || { cat "$TMP/control"; fail 'pristine control'; }
     for mutant in excludes exclude-root-verification exclude-dd-verification exclude-dd-broad exclude-record-eval exclude-evaluations-broad exclude-record-eval-no-suffix exclude-record-eval-any-mission exclude-record-eval-any-verdict exclude-record-any-dir wrong-record keep-changed fail-closed age limit pending store-pin dry-run fire-check record-as-snapshot snapshot-keeps-stale nightly-omit nightly-all-comments widen narrow nopr nouniq nowhole idonly \
-        nightly-targets-use-id nightly-targets-omit-set nightly-targets-omit-kind nightly-targets-ignore-count nightly-targets-unsorted; do
+        nightly-targets-use-id nightly-targets-omit-set nightly-targets-omit-kind nightly-targets-ignore-count nightly-targets-unsorted \
+        promote-unchanged inbox-union drop-non-inbox keep-inbox-count skip-row-check; do
       cp "$DRIVER" "$TMP/driver"; cp "$HELPER" "$TMP/helper"
       expected_fail=''
       mutation_target=helper
@@ -68,14 +69,14 @@ case "${1:-}" in
 ' "$DRIVER" >"$TMP/driver" ;;
         age) mutation_target=driver; sed 's/"$_mi_age" -gt 86400/"$_mi_age" -gt 999999999/' "$DRIVER" >"$TMP/driver" ;;
         limit) sed 's/\[ "$n_in" -lt "$LIMIT" \]/true/' "$HELPER" >"$TMP/helper" ;;
-        store-pin) sed 's/^env AILANG_STORAGE_MESSAGING=gcp AILANG_MESSAGES_PROJECT="[^"]*" \\$/  \\/' "$HELPER" >"$TMP/helper" ;;
+        store-pin) sed 's/^[[:space:]]*env AILANG_STORAGE_MESSAGING=gcp AILANG_MESSAGES_PROJECT="[^"]*" \\$/  \\/' "$HELPER" >"$TMP/helper" ;;
         dry-run) mutation_target=driver; sed 's/ && \[ "${MISSION_DRY_RUN:-0}" != 1 \]; then/; then/' "$DRIVER" >"$TMP/driver" ;;
         fire-check) sed 's/\*" fire=$fire at="\*) ;;/*) ;;/' "$HELPER" >"$TMP/helper" ;;
         record-as-snapshot) sed 's/1:--record) mode=record ;;/1:--record) mode=snapshot ;;/' "$HELPER" >"$TMP/helper" ;;
         snapshot-keeps-stale) mutation_target=driver; awk '/^  rm -f "\$STATE_DIR\/mission-\$\{MISSION_NAME\}-idle-fingerprint.pending"$/ && !done {done=1; next} {print}' "$DRIVER" >"$TMP/driver" ;;
         pending) sed 's/\["failure", "timed_out", "cancelled", "action_required", "startup_failure"\]/["failure", "timed_out", "cancelled", "action_required", "startup_failure", null]/' "$HELPER" >"$TMP/helper" ;;
         nightly-omit)
-          sed '/^hash=/s/ "\$tmp\/nightly"//' "$HELPER" >"$TMP/helper"
+          sed '/^LC_ALL=C sort "\$tmp\/head"/s/ "\$tmp\/nightly"//' "$HELPER" >"$TMP/helper"
           expected_fail='FAIL nightly failure comment did not move hash'
           ;;
         nightly-all-comments)
@@ -126,6 +127,11 @@ case "${1:-}" in
           sed 's/(\$targets | unique)/($targets | reduce .[] as $t ([]; if index($t) == null then . + [$t] else . end))/' "$HELPER" >"$TMP/helper"
           expected_fail='FAIL reordered nightly target set moved hash'
           ;;
+        promote-unchanged) sed '/^      snap="\$hash /s/.*/      : "$hash" "$summary"/' "$HELPER" >"$TMP/helper"; expected_fail='FAIL acknowledged inbox ID kept record awake' ;;
+        inbox-union) sed '/in unread) { print }/s@.*{ print }@        { print; seen[$0]=1 } END { for (row in unread) if (!(row in seen)) print row }@' "$HELPER" >"$TMP/helper"; expected_fail='FAIL record absorbed a mid-fire inbox arrival' ;;
+        drop-non-inbox) sed '/in unread) { print }/s/!~/~/' "$HELPER" >"$TMP/helper"; expected_fail='FAIL record recomputed instead of promoting the snapshot' ;;
+        keep-inbox-count) sed '/^      summary=.*sed -E/s/.*/      summary=${snap#* }; : "$kept"/' "$HELPER" >"$TMP/helper"; expected_fail='FAIL record inbox count did not match kept rows' ;;
+        skip-row-check) sed '/snapshot rows do not match fingerprint/s/\[ .* \]/true/' "$HELPER" >"$TMP/helper"; expected_fail='FAIL corrupt snapshot rows were accepted' ;;
       esac
       if [ "$mutation_target" = helper ]; then
         if cmp -s "$HELPER" "$TMP/helper"; then fail "mutant $mutant sed did not apply"; fi
@@ -614,16 +620,24 @@ observe_default() {
 }
 before=$(observe_default)
 file="$STATE_DIR/mission-world-idle-fingerprint"; pend="$file.pending"
+reset_stub
 fp --record >/dev/null; rc=$?
 [ "$rc" -ne 0 ] && [ ! -f "$file" ] || fail 'record without a fire id'
 MISSION_FIRE_ID=fire-1 fp --record >/dev/null; rc=$?
 [ "$rc" -ne 0 ] && [ ! -f "$file" ] || fail 'record without a snapshot'
 fp --snapshot >/dev/null; rc=$?
 [ "$rc" -ne 0 ] && [ ! -f "$pend" ] || fail 'snapshot without a fire id'
+bare=$(fp) || fail "pre-snapshot read: $(cat "$TMP/herr")"
 snapline=$(MISSION_FIRE_ID=fire-1 fp --snapshot) || fail "snapshot: $(cat "$TMP/herr")"
 [ ! -f "$file" ] || fail 'snapshot wrote the record'
-grep -Eq '^[0-9a-f]{64} head=.* fire=fire-1 at=[0-9]+$' "$pend" || fail "pending format: $(cat "$pend")"
-[ "$(sed 's/ fire=fire-1 at=[0-9]*$//' "$pend")" = "$snapline" ] || fail 'pending differs from output'
+start=$(head -1 "$pend") || fail 'read snapshot first line'
+printf '%s\n' "$start" | grep -Eq '^[0-9a-f]{64} head=.* fire=fire-1 at=[0-9]+$' || fail "pending format: $start"
+[ "${start% fire=*}" = "$snapline" ] && [ "$snapline" = "$bare" ] || fail 'pending differs from output'
+tail -n +2 "$pend" >"$TMP/snapshot-rows" || fail 'read snapshot rows'
+[ -s "$TMP/snapshot-rows" ] || fail 'snapshot rows empty'
+LC_ALL=C sort -c "$TMP/snapshot-rows" || fail 'snapshot rows unsorted'
+rows_hash=$(shasum -a 256 <"$TMP/snapshot-rows" | awk '{print $1}') || fail 'hash snapshot rows'
+[ "$rows_hash" = "${start%% *}" ] || fail 'snapshot rows do not hash to its first line'
 MISSION_FIRE_ID=fire-2 fp --record >/dev/null; rc=$?
 [ "$rc" -ne 0 ] && [ ! -f "$file" ] && [ -f "$pend" ] || fail 'another fire recorded this snapshot'
 # The evaluator's race: an input that changes DURING the fire must wake the next one.
@@ -631,11 +645,77 @@ snaph=${snapline%% *}
 echo mid-fire >>"$MISSION_WORKDIR/product.txt"; commit
 # origin/HEAD points at main since the branch-choice arms above.
 "$REAL_GIT" -C "$MISSION_WORKDIR" -c core.hooksPath=/dev/null push -q origin HEAD:main || fail 'fixture push main'
-[ "$(hash)" != "$snaph" ] || fail 'mid-fire change did not move the live hash'
+live=$(hash) || fail "mid-fire read: $(cat "$TMP/herr")"
+[ "$live" != "$snaph" ] || fail 'mid-fire change did not move the live hash'
 rec=$(MISSION_FIRE_ID=fire-1 fp --record) || fail "record: $(cat "$TMP/herr")"
 [ "${rec%% *}" = "$snaph" ] && [ "$(cut -d' ' -f1 "$file")" = "$snaph" ] || fail 'record recomputed instead of promoting the snapshot'
+cmp -s "$file" <(printf '%s\n' "$rec") || fail 'promoted record differs from stdout'
 [ ! -f "$pend" ] || fail 'promoted snapshot left pending'
 grep -Eq ' fire=fire-1 at=[0-9]+$' "$file" || fail 'record timestamp'
+
+# A newly unread message stays eligible to wake the next fire.
+rm -f "$file" "$pend"
+reset_stub
+snapline=$(MISSION_FIRE_ID=fire-arrival fp --snapshot) || fail "arrival snapshot: $(cat "$TMP/herr")"
+printf '%s\n' '[{"message_id":"msg-new"}]' >"$S/mail"
+rec=$(MISSION_FIRE_ID=fire-arrival fp --record) || fail "arrival record: $(cat "$TMP/herr")"
+live=$(hash) || fail "arrival read: $(cat "$TMP/herr")"
+[ "${rec%% *}" = "${snapline%% *}" ] && [ "${rec%% *}" != "$live" ] || fail 'record absorbed a mid-fire inbox arrival'
+cmp -s "$file" <(printf '%s\n' "$rec") && [ ! -e "$pend" ] || fail 'arrival promotion state'
+
+# An acknowledged ID drops out while the still-unread ID and fire metadata stay.
+rm -f "$file" "$pend"
+reset_stub
+printf '%s\n' '[{"message_id":"msg-keep"},{"message_id":"msg-ack"}]' >"$S/mail"
+MISSION_FIRE_ID=fire-ack fp --snapshot >/dev/null || fail "ack snapshot: $(cat "$TMP/herr")"
+start=$(head -1 "$pend") || fail 'read ack snapshot first line'
+printf '%s\n' '[{"message_id":"msg-keep"}]' >"$S/mail"
+rec=$(MISSION_FIRE_ID=fire-ack fp --record) || fail "ack record: $(cat "$TMP/herr")"
+live=$(hash) || fail "ack read: $(cat "$TMP/herr")"
+[ "${rec%% *}" = "$live" ] && [ "${rec%% *}" != "${start%% *}" ] || fail 'acknowledged inbox ID kept record awake'
+[[ "$rec" == *' inbox=1 '* ]] || fail 'record inbox count did not match kept rows'
+[[ "$rec" == *" fire=${start##* fire=}" ]] || fail 'record changed the snapshot fire or timestamp'
+cmp -s "$file" <(printf '%s\n' "$rec") && [ ! -e "$pend" ] || fail 'ack promotion state'
+
+for read_case in command json limit; do
+  rm -f "$file" "$pend"
+  reset_stub
+  printf '%s\n' '[{"message_id":"msg-keep"}]' >"$S/mail"
+  MISSION_FIRE_ID=fire-fallback fp --snapshot >/dev/null || fail "fallback snapshot: $(cat "$TMP/herr")"
+  start=$(head -1 "$pend") || fail 'read fallback snapshot first line'
+  mail_fail=''
+  case "$read_case" in
+    command) mail_fail=1; warning='inbox read failed: mail failed' ;;
+    json) printf '%s\n' '[{}]' >"$S/mail"; warning='inbox JSON unparseable:' ;;
+    limit)
+      jq -n '[range(1000) | {message_id:(tostring)}]' >"$S/mail" || fail 'stage inbox limit'
+      warning='inbox list hit --limit 1000'
+      ;;
+  esac
+  rec=$(STUB_MAIL_FAIL="$mail_fail" MISSION_FIRE_ID=fire-fallback fp --record) || fail "$read_case fallback: $(cat "$TMP/herr")"
+  [ "$rec" = "$start" ] && cmp -s "$file" <(printf '%s\n' "$rec") && [ ! -e "$pend" ] || fail "$read_case fallback promotion state"
+  grep -Fq "idle-fingerprint: warning: $warning" "$TMP/herr" || fail "$read_case fallback warning: $(cat "$TMP/herr")"
+done
+
+rm -f "$file" "$pend"
+reset_stub
+MISSION_FIRE_ID=fire-legacy fp --snapshot >/dev/null || fail "legacy snapshot: $(cat "$TMP/herr")"
+start=$(head -1 "$pend") || fail 'read legacy snapshot first line'
+printf '%s\n' "$start" >"$pend" || fail 'stage rowless snapshot'
+rec=$(MISSION_FIRE_ID=fire-legacy fp --record) || fail "legacy record: $(cat "$TMP/herr")"
+[ "$rec" = "$start" ] && cmp -s "$file" <(printf '%s\n' "$rec") && [ ! -e "$pend" ] || fail 'legacy promotion state'
+grep -Fq 'idle-fingerprint: warning: snapshot has no rows' "$TMP/herr" || fail "legacy warning: $(cat "$TMP/herr")"
+
+rm -f "$file" "$pend"
+reset_stub
+MISSION_FIRE_ID=fire-corrupt fp --snapshot >/dev/null || fail "corrupt-case snapshot: $(cat "$TMP/herr")"
+printf '%s\n' 'inbox forged' >>"$pend" || fail 'stage corrupt snapshot rows'
+MISSION_FIRE_ID=fire-corrupt fp --record >"$TMP/record-stdout"; rc=$?
+[ "$rc" -ne 0 ] && [ ! -s "$TMP/record-stdout" ] && [ ! -e "$file" ] || fail 'corrupt snapshot rows were accepted'
+[ -f "$pend" ] || fail 'corrupt snapshot was removed'
+grep -Fq 'snapshot rows do not match fingerprint' "$TMP/herr" || fail "corrupt snapshot diagnostic: $(cat "$TMP/herr")"
+rm -f "$pend"
+
 [ "$before" = "$(observe_default)" ] || fail 'default HOME state was written'
 # Re-record against the current inputs for the dynamic seam below.
 MISSION_FIRE_ID=fire-3 fp --snapshot >/dev/null || fail 're-snapshot'

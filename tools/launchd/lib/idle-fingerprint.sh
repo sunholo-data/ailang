@@ -1,14 +1,14 @@
 #!/bin/bash
-# driver:idle-fire-writes-full-block-report — ONE implementation, three entry points:
-#   bare        the driver's MISSION IDLE PRE-CHECK compares this against the record;
-#   --snapshot  the driver, once per fire, AFTER the overlap guard and BEFORE the controller
-#               starts: the inputs as they stood when the controller began, keyed by
-#               MISSION_FIRE_ID (<state>/mission-<name>-idle-fingerprint.pending);
-#   --record    the controller, last step of an eligible no-pick fire: PROMOTES
-#               this fire's snapshot to the record. It never recomputes — an input that
-#               changed DURING the fire (an attended ruling at minute 30) must wake the next
-#               fire, not be absorbed into a record the controller never acted on.
-# A failed read prints NO fingerprint and exits non-zero. Bash 3.2 + BSD tools.
+# driver:idle-fire-writes-full-block-report — three entry points:
+#   bare        the driver's MISSION IDLE PRE-CHECK compares this with the record.
+#   --snapshot  before the controller starts, save the fingerprint line and
+#               its sorted input rows in the pending file keyed by MISSION_FIRE_ID.
+#   --record    at the end of an eligible no-pick fire, verify the saved rows,
+#               drop saved inbox IDs no longer unread, and retain all other rows.
+#               New unread IDs and other mid-fire changes wake the next fire.
+#               Warn and promote line 1 as-is if the inbox read fails or rows are absent.
+#               A saved-row digest mismatch is fatal. Bare/snapshot read failures print
+#               no fingerprint and exit nonzero. Bash 3.2 + BSD tools + jq.
 set -uo pipefail
 mode="read"
 case "$#:${1:-}" in
@@ -17,7 +17,6 @@ case "$#:${1:-}" in
   1:--record) mode=record ;;
   *) echo 'usage: idle-fingerprint.sh [--snapshot|--record]' >&2; exit 2 ;;
 esac
-record=0; [ "$mode" = read ] || record=1
 name="${MISSION_NAME:-}"
 fleet=0
 case "$name" in
@@ -36,6 +35,36 @@ if [ "$mode" != read ]; then
   printf '%s' "$fire" | grep -Eq '^[A-Za-z0-9._-]+$' \
     || die "MISSION_FIRE_ID unset or malformed: --$mode is keyed to the driver's fire"
 fi
+tmp=$(mktemp -d -t idle-fp) || die 'mktemp failed'
+trap 'rm -rf "$tmp"; if [ "$mode" != read ]; then rm -f "$fp_file.tmp.$$" "$pend_file.tmp.$$"; fi' EXIT
+
+hash_rows() {
+  local sum
+  sum=$(shasum -a 256 <"$1" | awk '{print $1}') || return 1
+  [[ "$sum" =~ ^[0-9a-f]{64}$ ]] || return 1
+  printf '%s\n' "$sum"
+}
+
+read_inbox() {
+  # Capture CLI diagnostics separately. A nil empty slice is JSON null.
+  # Pin the store for both launchd and controller callers. A full page can be truncated.
+  local LIMIT=1000 inbox_project="${AILANG_MESSAGES_PROJECT:-ailang-multivac}"
+  [ "$fleet" -eq 0 ] || inbox_project=ailang-multivac
+  env AILANG_STORAGE_MESSAGING=gcp AILANG_MESSAGES_PROJECT="$inbox_project" \
+    ailang messages list --unread --inbox "mission-$name" --json --limit "$LIMIT" \
+    >"$tmp/inbox.json" 2>"$tmp/err" \
+    || { echo "inbox read failed: $(tail -1 "$tmp/err")" >&2; return 1; }
+  n_in=$(jq -ers 'if length==1 and (.[0]==null or (.[0]|type)=="array") then .[0] // []
+      | if all(.[]; (.message_id|type)=="string" and (.message_id|length)>0) then .
+        else error("missing message_id") end
+      else error("not an inbox array/null") end | length' \
+    "$tmp/inbox.json" 2>"$tmp/err") \
+    || { echo "inbox JSON unparseable: $(tail -1 "$tmp/err")" >&2; return 1; }
+  [ "$n_in" -lt "$LIMIT" ] || { echo "inbox list hit --limit $LIMIT (truncates silently)" >&2; return 1; }
+  jq -r '. // [] | .[] | "inbox \(.message_id)"' "$tmp/inbox.json" >"$tmp/inbox" 2>"$tmp/err" \
+    || { echo "inbox IDs unparseable: $(tail -1 "$tmp/err")" >&2; return 1; }
+}
+
 if [ "$mode" = record ]; then
   [ -f "$pend_file" ] || die "no snapshot for this fire ($pend_file absent): the driver takes it before the controller starts"
   snap=$(head -1 "$pend_file") || die "cannot read $pend_file"
@@ -45,6 +74,25 @@ if [ "$mode" = record ]; then
   esac
   printf '%s' "${snap%% *}" | grep -Eq '^[0-9a-f]{64}$' || die "snapshot has no fingerprint"
   printf '%s' "$snap" | grep -Eq ' at=[0-9]+$' || die "snapshot has no timestamp"
+  tail -n +2 "$pend_file" >"$tmp/rows" || die "cannot read snapshot rows from $pend_file"
+  if [ -s "$tmp/rows" ]; then
+    original=$(hash_rows "$tmp/rows") || die 'cannot hash snapshot rows'
+    [ "$original" = "${snap%% *}" ] || die 'snapshot rows do not match fingerprint'
+    if read_inbox 2>"$tmp/inbox-error"; then
+      LC_ALL=C awk 'FILENAME == ARGV[1] { unread[$0] = 1; next }
+        $0 !~ /^inbox / || ($0 in unread) { print }' "$tmp/inbox" "$tmp/rows" \
+        | LC_ALL=C sort >"$tmp/kept" || die 'cannot filter snapshot rows'
+      hash=$(hash_rows "$tmp/kept") || die 'cannot hash retained snapshot rows'
+      kept=$(LC_ALL=C awk '/^inbox / { count++ } END { print count+0 }' "$tmp/kept") \
+        || die 'cannot count retained inbox rows'
+      summary=$(printf '%s\n' "${snap#* }" | sed -E "s/ inbox=[0-9]+ / inbox=$kept /") || die 'cannot update snapshot summary'
+      snap="$hash $summary"
+    else
+      printf 'idle-fingerprint: warning: %s; promoting snapshot unchanged\n' "$(tail -1 "$tmp/inbox-error")" >&2
+    fi
+  else
+    echo 'idle-fingerprint: warning: snapshot has no rows; promoting snapshot unchanged' >&2
+  fi
   mkdir -p "$state_dir" || die "cannot create $state_dir"
   if ! { printf '%s\n' "$snap" >"$fp_file.tmp.$$" && mv "$fp_file.tmp.$$" "$fp_file"; }; then
     rm -f "$fp_file.tmp.$$"; die "cannot write $fp_file"
@@ -55,8 +103,6 @@ if [ "$mode" = record ]; then
 fi
 [ -n "$repo" ] && [ -n "$work" ] && [ -n "$doc" ] || die 'MISSION_REPO, MISSION_WORKDIR and MISSION_DOC are required'
 for tool in git gh jq ailang; do command -v "$tool" >/dev/null 2>&1 || die "$tool not on PATH"; done
-tmp=$(mktemp -d -t idle-fp) || die 'mktemp failed'
-trap 'rm -rf "$tmp"; if [ "$record" -eq 1 ]; then rm -f "$fp_file.tmp.$$" "$pend_file.tmp.$$"; fi' EXIT
 
 if [ "$fleet" -eq 1 ]; then
   git -C "$work" fetch -q origin +refs/heads/dev:refs/remotes/origin/dev >/dev/null 2>"$tmp/err" \
@@ -150,27 +196,7 @@ for issue in "${issues[@]}"; do
     "$tmp/comments.json" 2>"$tmp/err" || die "comments on #$issue unparseable: $(tail -1 "$tmp/err")"
 done >"$tmp/directives" || die 'cannot stage directive rows'
 
-# stdout only: warnings go to stderr. The CLI marshals []InboxMessage, whose nil
-# empty slice is JSON null (cmd/ailang/messages_crud.go, internal/messaging/inbox.go).
-# --limit truncates silently: hitting it is a failed read, never a short queue.
-# The store is PINNED here, as the driver's own sends pin it: the controller's zsh tool shell
-# gets AILANG_STORAGE_MESSAGING=gcp from ~/.zshenv but the launchd bash driver does not, so an
-# inherited store would make the reader (driver, local SQLite) and the writer (--record, gcp)
-# hash different inboxes and the pre-check could never match.
-LIMIT=1000
-inbox_project="${AILANG_MESSAGES_PROJECT:-ailang-multivac}"
-[ "$fleet" -eq 0 ] || inbox_project=ailang-multivac
-env AILANG_STORAGE_MESSAGING=gcp AILANG_MESSAGES_PROJECT="$inbox_project" \
-  ailang messages list --unread --inbox "mission-$name" --json --limit "$LIMIT" \
-  >"$tmp/inbox.json" 2>"$tmp/err" || die "inbox read failed: $(tail -1 "$tmp/err")"
-jq -ers 'if length==1 and (.[0]==null or (.[0]|type)=="array") then .[0] // []
-    | if all(.[]; (.message_id|type)=="string" and (.message_id|length)>0) then .
-      else error("missing message_id") end
-    else error("not an inbox array/null") end | length' \
-  "$tmp/inbox.json" >"$tmp/inbox-count" 2>"$tmp/err" || die "inbox JSON unparseable: $(tail -1 "$tmp/err")"
-n_in=$(cat "$tmp/inbox-count")
-[ "$n_in" -lt "$LIMIT" ] || die "inbox list hit --limit $LIMIT (truncates silently)"
-jq -r '. // [] | .[] | "inbox \(.message_id)"' "$tmp/inbox.json" >"$tmp/inbox" || die 'inbox IDs unparseable'
+read_inbox || exit 1
 
 fleet_tickets() {
   ailang mission ticket open --json >"$tmp/tickets.json" 2>"$tmp/err" \
@@ -321,8 +347,8 @@ fi
 
 n_ledger=$(grep -c . "$tmp/ledger"); n_open=$(grep -c ':OPEN$' "$tmp/ledger")
 n_dir=$(grep -c . "$tmp/directives")
-hash=$(LC_ALL=C sort "$tmp/head" "$tmp/ledger" "$tmp/directives" "$tmp/inbox" "$tmp/red" "$tmp/nightly" "$tmp/tickets" "$tmp/required" | shasum -a 256 | awk '{print $1}') || die 'hash failed'
-printf '%s' "$hash" | grep -Eq '^[0-9a-f]{64}$' || die 'hash failed'
+LC_ALL=C sort "$tmp/head" "$tmp/ledger" "$tmp/directives" "$tmp/inbox" "$tmp/red" "$tmp/nightly" "$tmp/tickets" "$tmp/required" >"$tmp/rows" || die 'sort failed'
+hash=$(hash_rows "$tmp/rows") || die 'hash failed'
 if [ "$fleet" -eq 1 ]; then
   n_tickets=$(grep -c . "$tmp/tickets"); n_required=$(grep -c . "$tmp/required")
   n_red=$(grep -c ',"red"\]$' "$tmp/required")
@@ -334,7 +360,7 @@ fi
 if [ "$mode" = snapshot ]; then
   # at= stays LAST: the driver's expiry parse anchors on it.
   mkdir -p "$state_dir" || die "cannot create $state_dir"
-  if ! { printf '%s fire=%s at=%s\n' "$line" "$fire" "$(date +%s)" >"$pend_file.tmp.$$" \
+  if ! { { printf '%s fire=%s at=%s\n' "$line" "$fire" "$(date +%s)" && cat "$tmp/rows"; } >"$pend_file.tmp.$$" \
     && mv "$pend_file.tmp.$$" "$pend_file"; }; then die "cannot write $pend_file"; fi
 fi
 printf '%s\n' "$line"
