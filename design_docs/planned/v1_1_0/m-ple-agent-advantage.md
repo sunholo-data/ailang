@@ -171,6 +171,14 @@ missed hard family would slip through). The first schema-valid candidate always 
   after every `run_python` the harness reads the zip's sha256 with a fixed command and, if it differs from
   the last promoted hash (changed or deleted), restores it from the host archive and tells the model.
 - The forced-package rule now targets promotion (see Conflict Surface).
+- *As built (R2, 2026-12-06):* at the deadline reserve, with nothing promoted, the harness promotes an
+  existing candidate even when the self-check calls it schema-invalid (and unscored when no self-check
+  exists). This departs from "schema-valid candidate" above, to keep the Conflict Surface's invariant
+  (a zip exists before the deadline whenever any candidate exists); the self-check's schema verdict can
+  itself be wrong, and no submission scores zero. The host archive is held in the harness's memory as
+  well as in its state directory, so a script that deletes `.harness/` (the same directory as the
+  worktree's in the local test backend) cannot remove it. A self-check changed after its sub-loop built
+  it (sha256) is discarded and rebuilt, at most twice per run.
 *Track B:* yes, if taskbridge's text read/write and exec behave as the parent doc records (V10 covers
 their limits). *Test:* a worse or equal candidate is refused and the zip is byte-unchanged; a script that
 overwrites the zip **and** deletes `.harness/` is detected and the zip restored from the host archive.
@@ -377,11 +385,11 @@ and `output/submission.zip` is unchanged.
 
 ## Success Criteria
 
-- [ ] Ledger gates refuse superseded, cancelled, unknown-document and missing-clause citations (TST-PLEADV-01..04)
-- [ ] The register CSV is emitted from the ledger only and matches the brief's columns (TST-PLEADV-05)
-- [ ] Promotion requires a strict lexicographic gain in (hard families passed, estimate); on refusal the file is byte-unchanged; an out-of-band overwrite is reverted (TST-PLEADV-06, 07, 12)
-- [ ] Track A: every promoted zip graded after the run; the estimate-vs-reward table is reported
-- [ ] The self-check sub-loop starts with only the brief and the schema in context (TST-PLEADV-08)
+- [x] Ledger gates refuse superseded, cancelled, unknown-document and missing-clause citations (TST-PLEADV-01..04; ple-harness `56d3b74`)
+- [x] The register CSV is emitted from the ledger only and matches the brief's columns (TST-PLEADV-05; `56d3b74`)
+- [x] Promotion requires a strict lexicographic gain in (hard families passed, estimate); on refusal the file is byte-unchanged; an out-of-band overwrite is reverted (TST-PLEADV-06, 07, 12; R2). Mutation-checked: ties promoting, restore skipped, self-check hash ignored, either lane guard off, a leaked seed message and the deadline rule each fail a test; Z3 refutes the tie mutant. Not covered: the harness-side sha256 check on archived bytes (the local backend cannot make the container lie between copy and read-back)
+- [~] Track A: every promoted zip graded after the run; the estimate-vs-reward table is reported (driver `graded_promotions` writes it into record.json; not yet run against the grader)
+- [x] The self-check sub-loop starts with only the brief and the schema in context (TST-PLEADV-08; R2: exactly two messages, the self-check prompt and the brief; no ledger, register or promote tools; writes only `selfcheck/`)
 - [ ] A hard ledger row with no matching check blocks the verify stage; a broken AILANG contract blocks it (TST-PLEADV-09, 10)
 - [ ] The digest stays bounded and exact over a 300-step stub run (TST-PLEADV-11)
 - [ ] R1–R4 real runs graded and banked; each rung's result recorded honestly, including no gain
