@@ -245,6 +245,10 @@ value matches `^([a-z_]+):(.+)$`, DO NOT use the Agent tool. Split it (`PROVIDER
        `/tmp/codex_planner_directive_iter<N>.txt`, carrying the executor recipe's identical
        ≥200-byte delivery assertion and closed-stdin behavior on both probe and run by reference.
      - **Sandbox directories and evidence:** keep `--add-dir "$GOCACHE" --add-dir "$GOMODCACHE"`.
+       **Shared `GOCACHE` rule:** Never override `GOCACHE` into a per-iteration scratch directory
+       (e.g. `plan-scratch/go-cache` or `store-gate.*/go-cache`) or `cp -R` `$GOCACHE` into scratch;
+       always inherit `$GOCACHE` (`$HOME/.cache/ailang-mission-go`) via `--add-dir "$GOCACHE"` so Go's
+       build cache stays shared and auto-trimmed instead of stranding 10–100 GB per iteration.
        **In-sandbox gate verdicts are NOT evidence**: socket-touching checks
        are `UNINFORMATIVE UNDER SANDBOX`, and the controller re-verifies load-bearing premises
        outside the sandbox before handing the plan to the executor.
