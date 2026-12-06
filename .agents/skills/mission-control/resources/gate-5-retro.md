@@ -25,8 +25,7 @@ After every report has been sent and before `stamp complete`, run:
 bash "$MISSION_DRIVER_ROOT/tools/launchd/lib/idle-fingerprint.sh" --record
 ```
 
-It PROMOTES the snapshot the driver took before you started (keyed by `MISSION_FIRE_ID`); it
-never recomputes, so a ruling that lands while you run still wakes the next fire.
+It records the snapshot the driver took before you started (keyed by `MISSION_FIRE_ID`), dropping only saved inbox IDs that are no longer unread. New unread IDs and other mid-fire changes, including attended rulings, still wake the next fire. If the inbox read fails or the snapshot predates row storage, it warns and promotes the original line.
 rc≠0: say so in the report; do not retry or hand-write the fingerprint file.
 The next product fire exits before any probe while {head outside record paths, ledger statuses,
 allowlisted directives, unread mission inbox, red checks on the branch tip, open nightly-rig issues
