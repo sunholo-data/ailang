@@ -1,6 +1,6 @@
 # Package swarms: do many cheap agents plus a frontier lead beat one frontier agent?
 
-**Status**: Planned; D1–D3 ratified. **Confinement probe (TST-SWARMX-03) run 2026-12-06: Claude Code, Codex and agy CONFINED; the ailang package workflow CONFINED; pi PENDING** (its only lanes were out of quota or on a busy GPU). See "Confinement probe results". No pi worker runs in the shared checkout until pi passes. Design-quorum blocked twice; its remaining objection was this measurement (see Quorum).
+**Status**: Planned; D1–D3 ratified. **Confinement probe (TST-SWARMX-03) run 2026-12-06: Claude Code, Codex and agy CONFINED; the ailang package workflow CONFINED; pi PENDING** (its only lanes were out of quota or on a busy GPU). See "Confinement probe results". **Pilot run 1 done 2026-12-06** (harness works; on the small pilot task arm D passed like arm A but took 3.1× longer with 98% of A's frontier output tokens, and no escalation fired). See "Pilot run 1"; P1 needs a larger task family. No pi worker runs in the shared checkout until pi passes. Design-quorum blocked twice; its remaining objection was this measurement (see Quorum).
 **Target**: experiment, run from `sunholo/maintenance_bench` (ailang-packages); no AILANG release gate
 **Priority**: P1 (it decides whether swarm orchestration is worth building, Sprint 5+)
 **Estimated**: pilot 2 days; task family 3 days; campaign 2–3 days of wall-clock, mostly unattended
@@ -304,6 +304,59 @@ on each hypothesis against D1, including "inconclusive" when discordant pairs ar
 | TST-SWARMX-04 | integration | Any arm run | finish | Every model call has a usage receipt with lane, tier and role; none missing |
 | TST-SWARMX-05 | integration | The agent workspace | any arm | The hidden oracle and expected outputs are unreadable from it |
 | TST-SWARMX-06 | qualify | Each multi-package task | `qualify.sh` | Reference passes every stage; every semantic mutant fails |
+
+## Pilot run 1 (2026-12-06): harness works; on a small task the swarm loses
+
+`tools/pkgpar_swarm/pilot.sh`, task `task-inventory` (4 packages, 3 cumulative requests, oracle on
+8 seeded hidden inputs per request), one rep per arm. The arms ran **one after the other**, never
+side by side. Binary: the dev build at `583f5f0c6`. Ladder: `claude-haiku-5-5` → `gpt-6-luna` →
+`claude-opus-5-5`, because the T0/T2 lanes were out of Ollama Cloud quota. Lead and arm A:
+`claude-opus-5-5`. Output is in `~/.ailang/state/pkgpar-pilot/p1-{A,D}/`.
+
+| | Arm A (Opus alone) | Arm D (Opus lead + Haiku packages) | D / A |
+|---|---|---|---|
+| Hidden-input passes | 3/3 requests | 3/3 requests | equal |
+| Wall-clock, three requests | **64 s** (29, 16, 19) | **201 s** (95, 44, 62) | 3.1× slower |
+| Frontier tokens: fresh in / cached in / out | 37.9k / 315k / 6.4k | 29.9k / 122k / 6.2k | 0.79 / 0.39 / **0.98** |
+| All tokens: fresh in / cached in / out | 37.9k / 315k / 6.4k | 156k / 1.69M / 33.7k | 4.1 / 5.4 / 5.3 |
+| Agent runs | 3 | 11 (3 lead, 8 Haiku) | |
+| Escalations | — | **none**: every package finished at tier 0 | |
+
+**Against the ratified bars, as indicators only (one rep is not the campaign):**
+- **H-QUALITY:** met (equal).
+- **H-SPEED:** not met. D's median request time is longer.
+- **H-COST:** not met. D's frontier output is 98% of A's, against a bar of ≤ 40%.
+
+**Why, read from the receipts:**
+1. **The task is too small for a swarm.** Opus finished each request alone in 4–6 turns and
+   16–29 s. The swarm pays fixed costs per request regardless of size: a lead turn (16–25 s) and
+   three layers that must run in order (model, then parse and stats, then report). Only one layer
+   had two packages to run in parallel.
+2. **The lead's briefs cost about as much as the code.** For changes this small, a brief that gives
+   exact signatures and behaviour is as long as the change itself: lead output was 6.2k tokens
+   against Opus-alone's 6.4k. Delegation saves frontier tokens only when the code a package needs
+   is much longer than the brief that describes it.
+3. **The gate never fired.** Haiku built every package correctly on the first try, given Opus's
+   briefs, so the escalation path was exercised only by the mock self-tests.
+
+**What the pilot does establish:**
+- The harness runs end to end: sandboxed agents in a shared checkout, receipts and a hidden-input
+  oracle.
+- Opus briefs are good enough for Haiku to finish every package at tier 0 on this task.
+- Building it found four bugs: two in Sprint 3's checkpoint code (the diamond dry run and the
+  non-deterministic digest, both fixed in `77ca03427`) and two in this harness (the heredoc
+  sandbox, and HEAD not moving back on a refusal).
+
+**What P1's task family needs, so the hypothesis gets a fair test:**
+- **Wider layers,** so parallelism can pay: for example 8–12 packages with 4+ independent
+  packages per layer.
+- **More work per package than its brief,** so a package needs hundreds of lines of code against
+  a brief of a few dozen.
+- **Requests where cheap tiers sometimes fail,** so the gate is measured, not assumed. Signs:
+  Haiku alone, given the brief, passes some packages and not others; Opus alone needs many turns.
+- **The single-thread cost that swarms avoid:** one long session's context grows with the whole
+  repo, while a package agent's context does not. The pilot's tasks were too small for that to
+  show.
 
 ## Roadmap: run swarms under AILANG World (decided 2026-12-06)
 
