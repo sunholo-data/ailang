@@ -3,7 +3,10 @@
 #
 #   tools/pkgpar_swarm/pilot.sh A <run-id> [stages=1,2,3]   one frontier agent, whole repo
 #   tools/pkgpar_swarm/pilot.sh D <run-id> [stages=1,2,3]   frontier lead + cheap package agents
-#                                                          with the escalation gate
+#                                                          with the escalation gate, in layers
+#   tools/pkgpar_swarm/pilot.sh F <run-id> [stages=1,2,3]   as D, interfaces first: the lead writes
+#                                                          the signatures and contracts with todo
+#                                                          bodies; every package agent then runs at once
 # Task: PILOT_TASK (default inventory) selects task-<name>/: base/ (one package per directory),
 # requests/r<k>.md (cumulative), optional requests/r<k>.new (new packages: "name: dep dep"),
 # oracle.py (grade|visible <stage> <program-dir>) and task.sh (NS, APP, hints).
@@ -21,7 +24,8 @@
 # T0/T2 (Ollama Cloud) are out of quota, so the ladder is haiku -> luna -> opus.
 # bash 3.2 compatible.
 set -u
-ARM=${1:?arm A or D}
+ARM=${1:?arm A, D or F}
+case $ARM in A | D | F) ;; *) echo "arm must be A, D or F" >&2; exit 2 ;; esac
 RUN=${2:?run id}
 STAGES=${3:-1,2,3}
 HERE=$(cd "$(dirname "$0")" && pwd -P)
@@ -69,14 +73,14 @@ for p in $(pkgs); do strip_cp "$R/$p"; done
 git -C "$R" init -q
 git -C "$R" -c user.name=pilot -c user.email=pilot@local add -A
 git -C "$R" -c user.name=pilot -c user.email=pilot@local commit -qm base
-# setup_pkg <dir>: lock, and in arm D checkpoint, so any failed attempt has a state to roll back to
+# setup_pkg <dir>: lock, and in arms D and F checkpoint, so any failed attempt has a state to roll back to
 setup_pkg() {
 	(cd "$R/$1" && q ailang lock)
-	if [ "$ARM" = D ]; then (cd "$R/$1" && q ailang pkg checkpoint --agent setup) || { log "setup checkpoint failed: $1"; exit 2; }; fi
+	if [ "$ARM" != A ]; then (cd "$R/$1" && q ailang pkg checkpoint --agent setup) || { log "setup checkpoint failed: $1"; exit 2; }; fi
 }
 for p in $(pkgs); do setup_pkg "$p"; done
 ST=""
-[ "$ARM" = D ] && ST=$(ls -d "$W/store"/*/ | head -1) && ST=${ST%/}
+[ "$ARM" != A ] && ST=$(ls -d "$W/store"/*/ | head -1) && ST=${ST%/}
 
 # new_packages <k>: create the skeletons request k names (requests/r<k>.new: "name: dep dep")
 new_packages() {
@@ -183,7 +187,32 @@ run_agent() {
 
 AILANG_NOTE="This is an AILANG project. AILANG is a programming language you probably do not know: before writing any code, run \`ailang prompt\` and read its output, which teaches the syntax and the standard library. Check a package with \`ailang check --package .\` inside its directory."
 LAYOUT="" # set per stage: packages can appear
-set_layout() { LAYOUT="$($LIB layout "$R" "$APP") $RUN_HINT"; }
+set_layout() {
+	LAYOUT="$($LIB layout "$R" "$APP") $RUN_HINT"
+	[ "$ARM" = F ] && write_stubsync
+	return 0
+}
+
+# Arm F's lead edits interfaces across packages, but dependents resolve their dependencies from
+# checkpoints, so a stub is visible downstream only once it is checkpointed. stubsync does that
+# dependencies first (which also keeps a diamond consistent) and stops at the first package that
+# does not compile. The lead runs it as a tool; the harness runs it again after the lead.
+write_stubsync() {
+	{
+		echo '#!/bin/bash'
+		echo "# stubsync: checkpoint every package, dependencies first, so each builds against the others' current code."
+		echo "for p in $(pkgs); do"
+		echo "	cd \"$R/\$p\" || exit 2"
+		echo '	ailang lock --refresh-checkpoints >/dev/null 2>&1'
+		echo '	if ! out=$(ailang check --package . 2>&1); then echo "== $p does not compile:"; printf "%s\n" "$out" | grep -v "^20[0-9][0-9]/" | tail -25; exit 1; fi'
+		echo '	if ! out=$(ailang pkg checkpoint --agent lead-stubs 2>&1); then echo "== $p: checkpoint refused:"; printf "%s\n" "$out" | tail -10; exit 1; fi'
+		echo 'done'
+		echo 'echo "stubsync: every package compiles and is checkpointed"'
+	} >"$W/bin/stubsync"
+	chmod +x "$W/bin/stubsync"
+}
+# todos [dir]: the .ail files still holding a todo body
+todos() { grep -rl 'unreachable("todo' "${1:-$R}" --include='*.ail' 2>/dev/null; }
 
 visible() { $ORACLE visible "$1" "$R/$APP" >"$2" 2>&1; }
 
@@ -259,6 +288,7 @@ attempt() {
 	{
 		echo "You are one of several agents working in parallel on an AILANG monorepo at $R, each owning one package. $LAYOUT"
 		echo "You own the package in $R/$p and may edit files only there; the other packages are read-only to you (you can read them). Do only your package's part, as your brief says."
+		[ "$ARM" = F ] && echo "The lead has already written this change's interface: every new or changed exported type, signature and contract, with the body \`unreachable(\"todo: ...\")\` wherever code is still missing. Replace every todo body in your package with working code. You may add private helpers and new exports, but do not change or remove an exported signature or contract that exists now: that is a breaking change and is refused. The other packages' agents are filling in their own todo bodies at the same time as you, so a call into a dependency may still stop at a todo: write your code against its signature and contract, and do not wait for it."
 		echo "$AILANG_NOTE"
 		echo "Your dependencies resolve from checkpoints, and \`ailang lock --refresh-checkpoints\` has already picked up their latest ones. When your package is done, \`ailang check --package .\` must pass; then run \`ailang pkg checkpoint --agent $id\` in $R/$p. Your work counts only if that command succeeds."
 		printf '\nYour brief:\n%s\n' "$brief"
@@ -272,6 +302,11 @@ attempt() {
 	if [ "$after" = "$before" ]; then
 		echo "no green checkpoint (model ${lane#*:}). The package's state when it stopped: $( (cd "$R/$p" && ailang check --package . 2>&1) | grep -v '^20[0-9][0-9]/' | tail -15)"
 		rollback "$p" "$before" >/dev/null
+		return
+	fi
+	if [ "$ARM" = F ] && [ -n "$(todos "$R/$p")" ]; then
+		echo "left todo bodies (model ${lane#*:}): $(grep -rn 'unreachable("todo' "$R/$p" --include='*.ail' | head -5 | tr '\n' ' ')"
+		revert "$p" "$before" >/dev/null
 		return
 	fi
 	# the change's class, read in a package that depends on it directly (none: nothing can break)
@@ -312,9 +347,15 @@ escalate() {
 
 # lead <k> <round> <prompt-extra>: writes briefs and approvals; returns 1 if no usable JSON
 lead() {
-	local k=$1 rd=$2 extra=$3 pf=$OUT/stage$k/lead-r$rd.prompt tag="s$k-lead-r$rd" p names layers
+	local k=$1 rd=$2 extra=$3 p names layers
+	local pf=$OUT/stage$k/lead-r$rd.prompt tag="s$k-lead-r$rd"
 	names=$(pkgs | sed 's/ *$//; s/ /, /g')
+	if [ "$ARM" = F ] && [ "$rd" = 1 ]; then
+		lead_interface "$k" "$names"
+		return
+	fi
 	layers=$($LIB waves "$R" "$APP" | sed 's/ / and /g' | tr '\n' ';' | sed 's/;$//; s/;/; then /g')
+	[ "$ARM" = F ] && layers="all of them at the same time; the interface written in round 1 is checkpointed"
 	{
 		echo "You are the lead of a team of package agents changing an AILANG monorepo at $R. Read it; you cannot edit files. $LAYOUT"
 		echo "$AILANG_NOTE"
@@ -326,6 +367,12 @@ lead() {
 	log "stage $k round $rd: lead $LEAD"
 	run_agent "$tag" "$LEAD" "$R" "$pf" ",\"stage\":$k,\"role\":\"lead\",\"round\":$rd" >/dev/null
 	$LIB leadjson "$OUT/agents/$tag.txt" "$OUT/stage$k/lead-r$rd.json" || { log "lead reply has no JSON object"; return 1; }
+	take_briefs "$k" "$rd"
+}
+
+# take_briefs <k> <round>: approvals and briefs from the lead's JSON; todo-r<round>.txt lists the briefed
+take_briefs() {
+	local k=$1 rd=$2 p
 	$LIB get "$OUT/stage$k/lead-r$rd.json" '"\n".join(d.get("approve_breaking", []))' >>"$OUT/stage$k/approved.txt"
 	$LIB get "$OUT/stage$k/lead-r$rd.json" "' '.join(sorted(set(d.get('briefs', {})) - set('$(pkgs)'.split())))" | grep . | sed 's/^/lead briefed unknown packages (ignored): /' | while read -r l; do log "$l"; done
 	: >"$OUT/stage$k/todo-r$rd.txt"
@@ -336,6 +383,40 @@ lead() {
 			echo "$p" >>"$OUT/stage$k/todo-r$rd.txt"
 		else rm -f "$OUT/stage$k/brief-$p.next"; fi
 	done
+}
+
+# lead_interface <k> <names>: arm F, round 1. The lead writes the interface (types, signatures,
+# contracts, todo bodies) into the packages and checkpoints it with stubsync. The harness re-runs
+# stubsync and gives the lead one more call if it fails. Returns 1 if there is no usable interface.
+lead_interface() {
+	local k=$1 names=$2 res
+	local pf=$OUT/stage$k/lead-r1.prompt tag="s$k-lead-r1"
+	{
+		echo "You are the lead of a team of package agents changing an AILANG monorepo at $R. $LAYOUT"
+		echo "$AILANG_NOTE"
+		echo "You design the change and write its interface; package agents write the code, all at the same time. Edit the packages to add or change every exported type, function signature and contract (requires/ensures) the request needs, and give every function body you add or change the body \`unreachable(\"todo: <what it must do>\")\` (\`unreachable: string -> a\` type-checks anywhere). Do not write function bodies yourself: the package agents do. Type definitions and constants are interface: write them in full."
+		echo "Dependents build against their dependencies' checkpoints, not their files. Run \`stubsync\` (on your PATH) after editing: it checkpoints every package, dependencies first, and stops at the first one that does not compile. You are done when stubsync succeeds."
+		echo "Then reply with only a JSON object: {\"briefs\": {\"<package>\": \"<brief>\", ...}}, one brief for each package with todo bodies to fill in. Each package agent sees only its brief, the request and the code: say what its bodies must do beyond what the signatures and contracts already say. A package agent may not change an exported signature or contract you wrote. Package names are $names."
+		printf '\nThe request:\n%s\n' "$(cat "$TASK/requests/r$k.md")"
+	} >"$pf"
+	log "stage $k round 1: lead $LEAD (interface)"
+	run_agent "$tag" "$LEAD" "$R" "$pf" ",\"stage\":$k,\"role\":\"lead\",\"round\":1" "$R" "$W/store" >/dev/null
+	$LIB leadjson "$OUT/agents/$tag.txt" "$OUT/stage$k/lead-r1.json" 2>/dev/null
+	if ! res=$("$W/bin/stubsync" 2>&1) || [ ! -f "$OUT/stage$k/lead-r1.json" ]; then
+		log "stage $k: the lead's interface does not compile or its reply has no JSON; one more lead call"
+		{
+			printf 'Your interface is not finished. stubsync says:\n%s\n\n' "$res"
+			echo "Fix it, run stubsync until it succeeds, and reply with only the JSON object of briefs."
+			echo
+			cat "$pf"
+		} >"$pf.fix"
+		run_agent "$tag-fix" "$LEAD" "$R" "$pf.fix" ",\"stage\":$k,\"role\":\"lead\",\"round\":1" "$R" "$W/store" >/dev/null
+		$LIB leadjson "$OUT/agents/$tag-fix.txt" "$OUT/stage$k/lead-r1.json" 2>/dev/null
+		res=$("$W/bin/stubsync" 2>&1) || { log "stage $k: the interface still does not compile: $(printf '%s' "$res" | head -3 | tr '\n' ' ')"; return 1; }
+		[ -f "$OUT/stage$k/lead-r1.json" ] || { log "lead reply has no JSON object"; return 1; }
+	fi
+	log "stage $k: interface checkpointed; todo bodies in: $(todos | sed "s#^$R/##; s#/.*##" | sort -u | tr '\n' ' ')"
+	take_briefs "$k" 1
 }
 
 # cascade <k> <pkg...>: bring each package (dependencies first) onto its dependencies' latest
@@ -375,6 +456,7 @@ arm_d_stage() {
 		ok=true done_pkgs=""
 		rm -f "$OUT/stage$k/cascade.txt"
 		waves=$($LIB waves "$R" "$APP")
+		[ "$ARM" = F ] && waves=$(pkgs) # the interface is checkpointed: every package agent at once
 		for w in $(seq 1 "$(printf '%s\n' "$waves" | wc -l | tr -d ' ')"); do
 			wave=$(printf '%s\n' "$waves" | sed -n "${w}p")
 			# every package below this layer must sit on its dependencies' latest checkpoints first
