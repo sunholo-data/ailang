@@ -467,6 +467,11 @@ would attach the same way. Its long-session preset (M1) and long-lane work (G1�
 needs. The swarm adds one thing that design does not cover: many concurrent sessions, which is
 W1 and W2.
 
+**Filed in World's queue (2026-12-06, `ailang-world` `1216b036`):** row 291
+`w-package-scoped-grants` (W2, W8; NEXT, design first), row 292 `w-launched-agent-env-allowlist`
+(W6; NEXT), and row 293 `w-pkg-swarm-preset` (W3, W5, W7; PARKED until an AILANG release
+carries checkpoints and this pilot reports that swarms pay). W1 stays with row 196.
+
 **Order that unblocks a first World arm:** W3 (release, pin, verbs) → W5 (preset env) → W2 or
 arm E → W1 ruling. W6–W8 can follow. Until W1, a World arm can run with a human approving each
 mint, which is acceptable for one measured run and not for a fleet.
