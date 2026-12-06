@@ -162,22 +162,31 @@ func (s *CheckpointStore) NewStaging(pkgName string) (string, error) {
 func digestDirName(digest string) string { return strings.TrimPrefix(digest, "sha256:") }
 
 // CheckpointDigest hashes a checkpoint's inputs: every file in dir except
-// CHECKPOINT.json and the snapshot's own lock (which carries a generation
-// time), plus the pinned closure's identities.
+// CHECKPOINT.json, the snapshot's own lock (which carries a generation time)
+// and the .ailang/ state directory, plus the pinned closure's identities.
+// .ailang/ holds build output: measuring the interface compiles the snapshot
+// and writes a cache there with temp paths and timestamps, so hashing it made
+// identical sources digest differently on every checkpoint.
+// stateDirName is a package's local state directory (compile caches); never a checkpoint input.
+const stateDirName = ".ailang"
+
 func CheckpointDigest(dir string, closure []PinnedDependency) (string, error) {
 	h := sha256.New()
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() {
-			return nil
-		}
 		rel, rErr := filepath.Rel(dir, path)
 		if rErr != nil {
 			return rErr
 		}
 		rel = filepath.ToSlash(rel)
+		if d.IsDir() {
+			if rel == stateDirName {
+				return filepath.SkipDir
+			}
+			return nil
+		}
 		if rel == CheckpointMetaFile || rel == LockFileName {
 			return nil
 		}

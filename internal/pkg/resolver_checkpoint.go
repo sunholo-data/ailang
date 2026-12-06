@@ -3,6 +3,7 @@ package pkg
 import (
 	"fmt"
 	"path/filepath"
+	"sort"
 )
 
 // Checkpoint resolution for `ailang lock` (M-PKG-PARALLEL-AGENTS C2).
@@ -107,4 +108,40 @@ func matchPins(inner *LockFile, meta *CheckpointMeta, depName string) error {
 // same pin. A clash is the flat-resolution conflict, never a silent pick.
 func sameLockedIdentity(a, b ResolvedPackage) bool {
 	return a.Version == b.Version && a.ContentHash == b.ContentHash && a.CheckpointDigest == b.CheckpointDigest && a.GitRev == b.GitRev
+}
+
+// CheckpointHeads returns, for each direct dependency of m that resolves to a
+// checkpoint, the dependency's current HEAD checkpoint, without resolving the
+// whole graph. `lock --refresh-checkpoints --dry-run` uses it when a full
+// refresh would be refused (for example a diamond where one path's checkpoint
+// still pins an older shared dependency), so the dry run can still say what
+// each dependency's HEAD changes. A dependency with no checkpoint yet is an
+// error (MOD019), as in resolution.
+func CheckpointHeads(m *PackageManifest, rootDir string) ([]ResolvedPackage, error) {
+	names := make([]string, 0, len(m.Dependencies))
+	for n := range m.Dependencies {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	var out []ResolvedPackage
+	for _, depName := range names {
+		dep := m.Dependencies[depName]
+		if dep.Path == "" || m.DependencyResolve(depName) != ResolveCheckpoint {
+			continue
+		}
+		depDir := dep.Path
+		if !filepath.IsAbs(depDir) {
+			depDir = filepath.Join(rootDir, depDir)
+		}
+		depDir, err := filepath.Abs(depDir)
+		if err != nil {
+			return nil, fmt.Errorf("failed to resolve path for %s: %w", depName, err)
+		}
+		digest, dir, err := selectCheckpoint(depName, depDir, nil, true)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, ResolvedPackage{Name: depName, CheckpointDigest: digest, CheckpointDir: dir})
+	}
+	return out, nil
 }

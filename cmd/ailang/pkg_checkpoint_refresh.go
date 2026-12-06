@@ -23,8 +23,12 @@ type refreshEntry struct {
 }
 
 // refreshReport is the --json document: written is always false (a dry run).
+// RefreshError is set when the refresh itself would be refused now; the
+// entries then cover the direct checkpoint dependencies, each HEAD compared
+// with what the lock names.
 type refreshReport struct {
 	Dependencies []refreshEntry `json:"dependencies"`
+	RefreshError string         `json:"refresh_error,omitempty"`
 	Written      bool           `json:"written"`
 }
 
@@ -70,15 +74,21 @@ func checkpointRefreshEntries(prev *pkg.LockFile, resolved []pkg.ResolvedPackage
 // reportCheckpointRefresh is `ailang lock --refresh-checkpoints --dry-run`.
 // Agents poll it at their own cadence (checkpoints send no messages); a
 // harness passes --json to read the class without parsing prose.
-func reportCheckpointRefresh(w io.Writer, prev *pkg.LockFile, resolved []pkg.ResolvedPackage, asJSON bool) error {
+// refreshErr, when non-nil, is why the full refresh would be refused; resolved
+// then holds only the direct dependencies' HEADs (pkg.CheckpointHeads).
+func reportCheckpointRefresh(w io.Writer, prev *pkg.LockFile, resolved []pkg.ResolvedPackage, refreshErr error, asJSON bool) error {
 	entries, err := checkpointRefreshEntries(prev, resolved)
 	if err != nil {
 		return err
 	}
 	if asJSON {
+		rep := refreshReport{Dependencies: entries, Written: false}
+		if refreshErr != nil {
+			rep.RefreshError = refreshErr.Error()
+		}
 		enc := json.NewEncoder(w)
 		enc.SetIndent("", "  ")
-		return enc.Encode(refreshReport{Dependencies: entries, Written: false})
+		return enc.Encode(rep)
 	}
 	for _, e := range entries {
 		switch e.Status {
@@ -102,6 +112,9 @@ func reportCheckpointRefresh(w io.Writer, prev *pkg.LockFile, resolved []pkg.Res
 	}
 	if len(entries) == 0 {
 		fmt.Fprintln(w, "no resolve = \"checkpoint\" dependencies")
+	}
+	if refreshErr != nil {
+		fmt.Fprintf(w, "%s the refresh would be refused now (classes above compare each direct dependency's HEAD with the lock): %v\n", red("!"), refreshErr)
 	}
 	fmt.Fprintln(w, "(dry run: ailang.lock not written)")
 	return nil

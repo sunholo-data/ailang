@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -36,7 +37,7 @@ func TestRefreshDryRunJSONReportsClassC(t *testing.T) {
 	}
 
 	var js bytes.Buffer
-	if err := reportCheckpointRefresh(&js, prev, resolved, true); err != nil {
+	if err := reportCheckpointRefresh(&js, prev, resolved, nil, true); err != nil {
 		t.Fatal(err)
 	}
 	var rep refreshReport
@@ -66,7 +67,7 @@ func TestRefreshDryRunJSONReportsClassC(t *testing.T) {
 	}
 
 	var txt bytes.Buffer
-	if err := reportCheckpointRefresh(&txt, prev, resolved, false); err != nil {
+	if err := reportCheckpointRefresh(&txt, prev, resolved, nil, false); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(txt.String(), "class C") || !strings.Contains(txt.String(), "- export pure func quad(") {
@@ -74,5 +75,91 @@ func TestRefreshDryRunJSONReportsClassC(t *testing.T) {
 	}
 	if after, _ := os.ReadFile(filepath.Join(app, pkg.LockFileName)); !bytes.Equal(before, after) {
 		t.Fatal("dry run wrote the lock")
+	}
+}
+
+// A diamond: app depends on core and directly on base, and core depends on
+// base. When base checkpoints a breaking change, the full refresh in app is
+// refused (core's checkpoint still pins the old base), and the dry run must
+// still report base's class instead of failing. Found by the swarm pilot's
+// mock run (2026-12-06): the harness got no JSON in exactly this case.
+//
+// Red mutation (measured): in pkgLockCommand, drop the dry-run fallback so a
+// resolution error returns; the command errors and the JSON assertion fails.
+func TestRefreshDryRunReportsDiamondConflict(t *testing.T) {
+	ws := checkpointWorkspace(t)
+	app := filepath.Join(ws, "app")
+	writeFiles(t, app, map[string]string{"ailang.toml": cpManifest("cp/app", "cp/app/main", "cp/core", "cp/base")})
+	buildChain(t, ws)
+
+	base := filepath.Join(ws, "base")
+	writeFiles(t, base, map[string]string{"util.ail": strings.Replace(baseUtil, "func twice(", "func double(", 1)})
+	mustCheckpoint(t, base)
+	t.Chdir(app)
+
+	var cmdErr error
+	out := captureStdout(t, func() { cmdErr = pkgLockCommand([]string{"--refresh-checkpoints", "--dry-run", "--json"}) })
+	if cmdErr != nil {
+		t.Fatalf("dry run failed instead of reporting: %v", cmdErr)
+	}
+	var rep refreshReport
+	if err := json.Unmarshal([]byte(out), &rep); err != nil {
+		t.Fatalf("not JSON: %v\n%s", err, out)
+	}
+	if !strings.Contains(rep.RefreshError, "dependency conflict") {
+		t.Fatalf("refresh_error = %q, want the conflict", rep.RefreshError)
+	}
+	classes := map[string]string{}
+	for _, e := range rep.Dependencies {
+		classes[e.Name] = e.Status + "/" + e.Class
+	}
+	if classes["cp/base"] != "change/C" || classes["cp/core"] != "current/" {
+		t.Fatalf("classes = %v, want cp/base change/C and cp/core current", classes)
+	}
+
+	text := captureStdout(t, func() { cmdErr = pkgLockCommand([]string{"--refresh-checkpoints", "--dry-run"}) })
+	if cmdErr != nil || !strings.Contains(text, "class C") || !strings.Contains(text, "refused now") {
+		t.Fatalf("text dry run: err=%v\n%s", cmdErr, text)
+	}
+	if err := pkgLockCommand([]string{"--refresh-checkpoints"}); err == nil || !strings.Contains(err.Error(), "dependency conflict") {
+		t.Fatalf("the real refresh must still be refused: %v", err)
+	}
+}
+
+// The real interface measurement compiles the staged snapshot, which writes a
+// compile cache under .ailang/ holding temp paths and timestamps. The digest
+// must ignore it, or identical sources never digest the same: a no-op
+// checkpoint would advance HEAD and a revert could never re-promote the old
+// checkpoint. The Sprint 3 tests stubbed the measurement and missed this; the
+// swarm pilot's revert step found it (2026-12-06).
+//
+// Red mutation (measured): stop skipping .ailang/ in pkg.CheckpointDigest; the
+// second checkpoint advances HEAD and the revert lands on a new digest.
+func TestCheckpointDigestIgnoresBuildCache(t *testing.T) {
+	ws := checkpointWorkspace(t)
+	stub := measureCheckpoint
+	n := 0
+	measureCheckpoint = func(dir string, m *pkg.PackageManifest) (string, []string, error) {
+		n++ // like the real measurer: a cache that differs on every run
+		writeFiles(t, filepath.Join(dir, ".ailang", "cache", "compile"), map[string]string{"manifest.json": fmt.Sprintf(`{"staging":%q,"run":%d}`, dir, n)})
+		return stub(dir, m)
+	}
+	base := filepath.Join(ws, "base")
+	first := mustCheckpoint(t, base)
+
+	again := mustCheckpoint(t, base)
+	if again.Digest != first.Digest || again.Publish.HeadAdvanced {
+		t.Fatalf("identical sources: digest %s then %s (HEAD advanced: %v)", first.Digest, again.Digest, again.Publish.HeadAdvanced)
+	}
+
+	writeFiles(t, base, map[string]string{"util.ail": baseUtil + "export pure func thrice(x: int) -> int = x * 3\n"})
+	changed := mustCheckpoint(t, base)
+	if changed.Digest == first.Digest {
+		t.Fatal("a real change kept the digest")
+	}
+	writeFiles(t, base, map[string]string{"util.ail": baseUtil})
+	reverted := mustCheckpoint(t, base)
+	if reverted.Digest != first.Digest || !reverted.Publish.HeadAdvanced || reverted.Publish.Created {
+		t.Fatalf("revert: digest %s (want %s), head advanced %v, created %v", reverted.Digest, first.Digest, reverted.Publish.HeadAdvanced, reverted.Publish.Created)
 	}
 }

@@ -528,11 +528,20 @@ func pkgLockCommand(args []string) error {
 	}
 
 	resolved, err := pkg.ResolveDependenciesOpts(manifest, cwd, prevLF, *refreshFlag)
+	if err != nil && *dryRunFlag {
+		// The refresh would be refused (e.g. a diamond where one checkpoint still
+		// pins an older shared dependency); still report what each HEAD changes.
+		heads, hErr := pkg.CheckpointHeads(manifest, cwd)
+		if hErr != nil {
+			return fmt.Errorf("dependency resolution failed: %w", err)
+		}
+		return reportCheckpointRefresh(os.Stdout, prevLF, heads, err, *jsonFlag)
+	}
 	if err != nil {
 		return fmt.Errorf("dependency resolution failed: %w", err)
 	}
 	if *dryRunFlag {
-		return reportCheckpointRefresh(os.Stdout, prevLF, resolved, *jsonFlag)
+		return reportCheckpointRefresh(os.Stdout, prevLF, resolved, nil, *jsonFlag)
 	}
 
 	lf := pkg.NewLockFile(pkg.LockedFromResolved(resolved), fmt.Sprintf("ailang lock %s", Version))
