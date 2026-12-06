@@ -571,6 +571,57 @@ worker that writes AILANG as fluently as Opus. That is the fine-tune's lever, no
 - Re-measure the speed crossover whenever the worker changes (a fine-tuned AILANG model, or Sonnet
   as the cheapest tier): it moves with worker fluency.
 
+## Chess run 5 (2026-12-06): an objective flips the lead's choice; a fluent worker reaches solo speed
+
+Harness `2b344adf6` (`PILOT_OBJECTIVE` tells arm M's lead what to optimise) with the stall fix
+`9fba9c6ed`. Four runs on requests 1–4, one after another; every one passed every hidden case.
+
+| Request | A solo, run 4 | A solo, run 5 | M, objective speed | M, objective cost | F with Sonnet workers |
+|---|---|---|---|---|---|
+| 1 SAN | 79 s, $0.80 | 115 s, $0.65 | 61 s, $0.50 (solo) | 196 s, $0.30 (layered) | 237 s, $1.24 |
+| 2 Game | 91 s, $0.60 | 151 s, $0.62 | 76 s, $0.43 (solo) | 165 s, $0.28 (parallel) | 117 s, $0.86 |
+| 3 Chess960 | 304 s, $1.46 | 403 s, $1.54 | 322 s, $1.30 (solo) | 778 s, $0.87 (layered) | 247 s, $1.70 |
+| 4 Tools | 130 s, $0.81 | 211 s, $1.47 | 197 s, $0.69 (parallel, then solo fix) | 240 s, $0.34 (layered) | 140 s, $1.43 |
+| All four | 604 s, $3.67 | 880 s, $4.28 | 656 s, $2.91 | 1,379 s, **$1.79** | 741 s, $5.23 |
+
+**Solo varies about as much as the arms differ.** The same arm, model and task took 604 s and 880 s,
+$3.67 and $4.28; request 4 alone took 130 s and 211 s. One run per arm cannot rank arms that are
+within about 1.5× of each other.
+
+**The objective works.** Told to optimise speed, the lead worked solo on the three narrow or
+chain-shaped requests and chose parallel only for the six independent tools. Its total, 656 s, is
+inside solo's range, and it cost $2.91, below both solo runs. Its parallel round on request 4 printed
+squares in reverse order (Haiku built the lists by prepending); the visible check caught it and the
+lead fixed it itself in 26 s. Told to optimise cost, it chose layered three times and parallel once,
+for $1.79: the cheapest run so far, 51–58% below solo, at about twice solo's time.
+
+**A fluent worker reaches solo speed.** With Sonnet as the first tier, every request-4 package took
+22 s or less (Haiku: up to 86 s), and request 3's slowest package 65 s (Haiku: 193–255 s). Parallel
+then beat both solo runs on request 3 (247 s) and fell between them on request 4 (140 s). The lead is
+now the bottleneck: 81 of request 4's 140 s. But Sonnet is about ten times Haiku's price, and its
+workers cost $2.35, as much as the lead, so this run was the most expensive of all.
+
+**What that sets as the fine-tune's target.** A worker as fluent in AILANG as Sonnet here (10–65 s and
+1–9k output tokens per package) at Haiku's price or local would give solo speed with the lead as the
+only frontier cost: request 4's lead cost $0.34–0.69, against $0.81–1.47 for solo.
+
+**Interface disputes go to the wrong place.** In two runs, three different models (Haiku in run 3;
+Sonnet, then Luna, in this one) each changed the same lead-written signature, `san.childForText`, and
+each was refused as class C. This run then paid for Opus at tier 2. When workers of different
+models reject the same interface, the interface is the likely fault. The refusal should go back to
+the lead, not up the ladder. Next harness change.
+
+**Harness fix found here** (`e08d2f476`): in parallel mode, a briefed package that has no todo left
+and compiles needed no change. Before, the Sonnet run's untouched `board` climbed all three tiers.
+
+**Defaults and guidance, revised.**
+- Tell the lead the objective; it then chooses sensibly. For **speed**: solo on narrow or chain-shaped
+  changes, parallel only on wide ones. For **cost**: briefs with a terse lead (layered, or parallel),
+  about 50% below solo at twice the time.
+- "Layered is never best" (run 4) was wrong: under a cost objective the lead wrote the fewest tokens
+  in layered mode, and request 4's $0.34 is the cheapest of any run.
+- The worker's AILANG fluency sets the speed of every delegated mode. Re-measure when it changes.
+
 ## Roadmap: run swarms under AILANG World (decided 2026-12-06)
 
 Mark's ruling: **test the swarm as designed today, outside World; the long-term home is AILANG
