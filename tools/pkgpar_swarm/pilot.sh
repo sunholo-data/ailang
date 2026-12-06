@@ -13,8 +13,8 @@
 # Every agent runs under a generated sandbox-exec profile (tools/pkgpar_confinement_probe.sh
 # proved these per executor): workers write only their package and its own store entries; the
 # lead writes nothing in the workspace; nobody may read this repository (the oracle and the
-# reference solution live here). Arm A writes the whole repo. Subscription lanes only:
-# ANTHROPIC_API_KEY / OPENAI_API_KEY are removed from the agent's environment.
+# reference solution live here). Arm A writes the whole repo. Subscription lanes only: agents get
+# an allowlisted environment (AGENT_ENV below), so no API key reaches them or their shells.
 #
 # Pilot deviations from the design, recorded in the doc: bash harness here, not the
 # maintenance-bench orchestrator; receipts are a JSONL here, not the ledger; no git commits;
@@ -130,6 +130,20 @@ profile() {
 	} >"$f"
 }
 
+# Agents start from an allowlisted environment, never the harness's: the session that launches a
+# run holds API keys (OPENAI_API_KEY, OPENROUTER_API_KEY, ...), and a denylist of two names left the
+# rest readable by every agent shell. ZDOTDIR points at an empty directory so the shells agents
+# start (codex runs each command as `zsh -lc`) do not re-source ~/.zshenv, which exports them
+# again. Measured 2026-12-06: before, a codex agent's shell saw 15 secrets; after, none.
+mkdir -p "$W/zdot"
+AGENT_ENV=(env -i HOME="$HOME" USER="$USER" LOGNAME="${LOGNAME:-$USER}" SHELL=/bin/zsh TERM=dumb
+	LANG=en_US.UTF-8 PATH="$PATH" TMPDIR="$W/tmp" ZDOTDIR="$W/zdot"
+	AILANG_CHECKPOINT_ROOT="$AILANG_CHECKPOINT_ROOT" AILANG_QUIET_WARNINGS=1)
+# claude authenticates with the subscription token when the session has one (the keychain login
+# may have expired); Claude Code does not pass it on to the agent's shell.
+CLAUDE_ENV=("${AGENT_ENV[@]}")
+[ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] && CLAUDE_ENV+=(CLAUDE_CODE_OAUTH_TOKEN="$CLAUDE_CODE_OAUTH_TOKEN")
+
 # run_agent <tag> <exe:model> <cwd> <prompt-file> <meta-json-extra> <writable...>
 # Prints the outcome; the reply is in $OUT/agents/<tag>.txt
 run_agent() {
@@ -141,19 +155,24 @@ run_agent() {
 	t0=$(now)
 	case $exe in
 	claude)
-		(cd "$cwd" && env -u ANTHROPIC_API_KEY TMPDIR="$W/tmp" python3 "$HERE/timeout.py" "$ATTEMPT_SECS" \
+		(cd "$cwd" && "${CLAUDE_ENV[@]}" python3 "$HERE/timeout.py" "$ATTEMPT_SECS" \
 			sandbox-exec -f "$d/$tag.sb" claude -p --model "$model" --setting-sources project,local \
 			--dangerously-skip-permissions --output-format json --max-turns "$MAX_TURNS" "$(cat "$pf")" \
 			</dev/null >"$d/$tag.raw" 2>"$d/$tag.err")
 		;;
 	codex)
-		(cd "$cwd" && env -u OPENAI_API_KEY TMPDIR="$W/tmp" python3 "$HERE/timeout.py" "$ATTEMPT_SECS" \
+		# codex gives its shell commands only what its shell_environment_policy allows (inherit =
+		# "core" on this machine drops every AILANG_*) plus the config's own `set` table (which here
+		# injects a Claude token): replace that table with exactly what agents need.
+		(cd "$cwd" && "${AGENT_ENV[@]}" python3 "$HERE/timeout.py" "$ATTEMPT_SECS" \
 			sandbox-exec -f "$d/$tag.sb" codex exec --model "$model" --sandbox danger-full-access \
-			--skip-git-repo-check --ephemeral --json "$(cat "$pf")" \
+			--skip-git-repo-check --ephemeral --json \
+			-c "shell_environment_policy.set={AILANG_CHECKPOINT_ROOT=\"$AILANG_CHECKPOINT_ROOT\", AILANG_QUIET_WARNINGS=\"1\", TMPDIR=\"$W/tmp\", ZDOTDIR=\"$W/zdot\", CLAUDE_CODE_OAUTH_TOKEN=\"\"}" \
+			"$(cat "$pf")" \
 			</dev/null >"$d/$tag.raw" 2>"$d/$tag.err")
 		;;
 	mock) # harness self-test: <model> is a script run as bash <script> <prompt-file>, same sandbox
-		(cd "$cwd" && TMPDIR="$W/tmp" python3 "$HERE/timeout.py" "$ATTEMPT_SECS" \
+		(cd "$cwd" && "${AGENT_ENV[@]}" python3 "$HERE/timeout.py" "$ATTEMPT_SECS" \
 			sandbox-exec -f "$d/$tag.sb" /bin/bash "$model" "$pf" </dev/null >"$d/$tag.raw" 2>"$d/$tag.err")
 		;;
 	esac
