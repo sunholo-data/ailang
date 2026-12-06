@@ -30,7 +30,8 @@ never recomputes, so a ruling that lands while you run still wakes the next fire
 rc≠0: say so in the report; do not retry or hand-write the fingerprint file.
 The next product fire exits before any probe while {head outside record paths, ledger statuses,
 allowlisted directives, unread mission inbox, red checks on the branch tip, open nightly-rig issues
-and their failure reports} stays unchanged. The next fleet fire exits before any probe while
+and the latest failure per report kind (failing target set, or report identity when the target list
+is missing or invalid)} stays unchanged. The next fleet fire exits before any probe while
 {open-ticket set (signature, slots_lost, last_seen), ledger statuses, allowlisted directives on the
 current and previous bookkeeping issue, unread `mission-fleet` inbox, dev's required-check verdicts}
 stays unchanged. A record older than 24 h forces a full fire. A charter edit that flips no ledger row is NOT an
