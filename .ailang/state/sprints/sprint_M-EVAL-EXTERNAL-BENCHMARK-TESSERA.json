@@ -1,0 +1,61 @@
+{
+  "sprint_id": "M-EVAL-EXTERNAL-BENCHMARK-TESSERA",
+  "sprint_plan": "design_docs/planned/v1_1_0/sprint-plan-eval-external-benchmark-tessera.md",
+  "design_doc": "design_docs/planned/v1_1_0/m-eval-external-benchmark-tessera.md",
+  "created": "2026-12-04",
+  "status": "not_started",
+  "github_issues": [],
+  "features": [
+    {
+      "id": "M1_CALIBRATION",
+      "description": "Document mutant calibration after Mark approves the methodology-harvest note.",
+      "estimated_loc": 10,
+      "dependencies": [],
+      "acceptance_criteria": [
+        "Verify recorded approval for the note before changing the frontier design.",
+        "Frontier design calls for 2–3 known-broken implementations per new frontier benchmark and requires the hidden suite to reject each before scoring.",
+        "Frontier design treats a surviving mutant as a gate defect and illustrates calibration with a sorted merge that drops an element."
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M2_BLIND_SCORING",
+      "description": "Document the public-suite boundary and link Tessera as prior art.",
+      "estimated_loc": 5,
+      "dependencies": [
+        "M1_CALIBRATION"
+      ],
+      "acceptance_criteria": [
+        "Frontier design treats visible smoke tests as a lower bound and keeps held-out cases outside the prompt and agent workspace.",
+        "The note links to the Tessera source and retains the existing fixture-count rules.",
+        "Verify the execution diff is limited to the frontier design and git diff --check passes."
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    }
+  ],
+  "registry_reuse": [
+    {
+      "milestone": "M1_CALIBRATION",
+      "package": null,
+      "action": "none",
+      "reason": "Existing design document edit only; no package capability."
+    },
+    {
+      "milestone": "M2_BLIND_SCORING",
+      "package": null,
+      "action": "none",
+      "reason": "Documents existing fixture handling; no package capability."
+    }
+  ],
+  "velocity": {
+    "target_loc_per_day": 30,
+    "estimated_total_loc": 15,
+    "estimated_days": 0.5
+  }
+}
