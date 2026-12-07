@@ -1,0 +1,36 @@
+MISSION-ROLE: executor
+
+You are the EXECUTOR for fleet mission iteration 180 (repo sunholo-data/ailang). Your worktree is the current directory, on branch `fleet/i180-late-kill-ff-attribution` at origin/dev 26d3ed274 (one docs-only commit past the planning base 109f11983; none of the files below changed between them).
+
+## What to build
+
+Implement the plan at `/tmp/fleet_i180/plan_iter180.md` (read it in full first; it is the specification). It fixes ticket `driver:late-kill-misreads-ff-pulled-record-as-landed`: on a non-zero controller exit, `tools/launchd/mission-control.sh` currently treats ANY change of the mission log's last `## ` heading as "the record landed, this was a late kill". A fast-forward during the fire that pulls the PREVIOUS iteration's record (committed before the fire started) is then misreported, and the crash notice the next fire's Gate 0 relies on never goes out. The fix adds `_mc_record_written_this_fire` (git blame of the exact heading line; uncommitted or committer-time >= START_EPOCH = this fire's; anything else, including any attribution failure, = not landed, take the rc-fail path and log why).
+
+Files you may change: `tools/launchd/mission-control.sh`, `tools/launchd/test_driver_notify.sh`, `tools/launchd/test_controller_capacity.sh`, and the new `changelogs/unreleased/2026-12-07-late-kill-ff-pulled-record.md`. Nothing else.
+
+## Controller corrections to the plan (these override it)
+
+1. IGNORE the plan's "Controller only, outside sandbox" dry-run paragraph entirely. The controller runs `make test-launchd-drivers` and the dry-runs itself, with its own recipe. Do not build any dry-run lab.
+2. `_mc_bounded` is defined in `tools/launchd/lib/lane-probe.sh` (the driver sources it); it captures stdout AND stderr together into `MC_BOUNDED_OUT`. That is acceptable: a git warning on stderr will break the porcelain parse and fail closed (rc-fail), which is the safe direction. Make sure the test harnesses that extract the FINAL RC NOTICE block also have `_mc_bounded` available (test_driver_notify.sh already sources it as `$MC_BND`; check test_controller_capacity.sh does the equivalent) — an undefined function must not be what makes an arm pass or fail.
+3. Every fixture git repo must be fully isolated exactly as the plan says (clear inherited `GIT_*`, `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`, `GIT_CEILING_DIRECTORIES`, fixture identity on each commit, `commit.gpgsign=false`, fixture `core.hooksPath`). The rig's real global git config installs hooks; a fixture commit must never run them.
+4. Keep `/bin/bash` 3.2 compatibility in every file (no `declare -A`, no `${v,,}`, no `mapfile`, no `&>>`). `/bin/bash` on this machine is 3.2.57; run every suite with `/bin/bash`.
+
+## Rules
+
+- Do NOT run any git write operation on THIS worktree (add/commit/stash/checkout/reset/merge). Git operations INSIDE a disposable test fixture repo under the test's own temp dir are fine. The controller commits your diff.
+- Acceptance criteria are observations. Nothing may write to `$HOME/.ailang/state`, `/tmp/ailang-mission-*.log`, or any checkout other than this worktree and disposable fixtures.
+- A gate that fails on a permission, socket or sandbox denial is UNINFORMATIVE UNDER SANDBOX: label it that way, never report it as pass or fail. A gate you find red that the plan said was green at base is a finding to REPORT, not something to work around.
+- If you run anything in the background, poll its output file in a bounded `date +%s` loop. A Monitor is not a wait and nothing will re-invoke you; never end your turn announcing that you are waiting.
+
+## Gates (run each, report the exact rc and the summary line)
+
+1. `/bin/bash tools/launchd/test_driver_notify.sh` -> rc 0, `==== 121 passed, 0 failed ====` (base: 115).
+2. `/bin/bash tools/launchd/test_controller_capacity.sh` -> rc 0 (report its final summary line).
+3. The four mutants m1..m4 exactly as the plan's "Mutations and gates" section gives them, each generated into a fresh `mktemp -d` dir: `cmp` differs, exactly one changed line, `/bin/bash -n` rc 0, and `MC_NOTIFY_DRIVER=<mutant> /bin/bash tools/launchd/test_driver_notify.sh` exits 1 with the named `FAIL: RA-x` line(s). Report each mutant's FAIL lines verbatim.
+4. `/bin/bash -n` on each changed shell file -> rc 0.
+5. The plan's shellcheck multiset comparison against base `109f11983` for the three shell files -> empty `new` for each.
+6. `make check-changelog` -> rc 0.
+
+## Report
+
+Write `executor_report_iter180.md` at the worktree root (it will not be committed): what you changed per file, any deviation from the plan with the reason and the measurement behind it, every gate with its rc and summary line, and any sandbox-uninformative result labelled as such. Your final message: a 5-line summary.
