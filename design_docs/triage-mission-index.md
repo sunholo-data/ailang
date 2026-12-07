@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 80 | 2026-12-07 | Independent triage holds three release checks and labels two issues [ADMIN] |
 | 79 | 2026-12-06 | Windows check holds and three operator decisions [ADMIN] |
 | 78 | 2026-12-06 | Independent queue review and inherited Windows CI hold [ADMIN] |
 | 77 | 2026-12-05 | Independent review attests four triage notes and routes red dev fixtures [ADMIN] |
