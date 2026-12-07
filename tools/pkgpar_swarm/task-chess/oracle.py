@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Oracle for the swarm pilot's chess task (requests r1-r4), built on chesslib (no third-party code).
+"""Oracle for the swarm pilot's chess task (requests r1-r5), built on chesslib (no third-party code).
 
   oracle.py selftest                      chesslib perft vs published counts; request examples agree
   oracle.py expect <stage> <script>       print what the program must answer to a command script
@@ -9,7 +9,8 @@
 
 Stage 0 is the base program; stage k includes requests 1..k. Only commands whose answer is
 one line are graded: position, moves, moves san, perft, fen, play, pgn, status, replay,
-variant, new960, moves lan, epd, epd load, material, attacks, attackers, pinned, divide.
+variant, new960, moves lan, epd, epd load, material, attacks, attackers, pinned, divide,
+checks.
 `moves` (coordinate) is compared as a set: the base never fixed its order.
 """
 import json
@@ -24,7 +25,8 @@ sys.path.insert(0, HERE)
 import chesslib as C  # noqa: E402
 
 START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
-LAST_STAGE = 4
+LAST_STAGE = 5
+VARIANTS = ("kingofthehill", "threecheck", "antichess")  # request 5
 PERFT = [
     (START, [20, 400, 8902, 197281], False),
     ("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1", [48, 2039, 97862], False),
@@ -63,11 +65,11 @@ class Game:
     """The command-line program as the requests specify it, for the graded commands."""
 
     def __init__(self, stage):
-        self.stage, self.c960 = stage, False
+        self.stage, self.c960, self.variant = stage, False, "standard"
         self.load(START)
 
     def load(self, fen):
-        self.start = C.parse_fen(fen, self.c960)
+        self.start = C.parse_fen(fen, self.c960, self.variant)
         self.pos, self.sans, self.keys = self.start, [], [C.key(self.start)]
 
     def play(self, m):
@@ -84,12 +86,23 @@ class Game:
 
     def status(self):
         p = self.pos
+        if p.variant == "antichess":
+            if not C.legal(p):
+                return "antichess: white wins" if p.turn else "antichess: black wins"
+            return self.draws(p)
+        w = C.variant_winner(p)
+        if w is not None:
+            kind = "king of the hill" if p.variant == "kingofthehill" else "three checks"
+            return f"{kind}: {'white' if w else 'black'} wins"
         if not C.legal(p):
             if C.in_check(p):
                 return "checkmate: black wins" if p.turn else "checkmate: white wins"
             return "stalemate"
-        if C.insufficient(p):
+        if p.variant == "standard" and C.insufficient(p):
             return "draw: insufficient material"
+        return self.draws(p)
+
+    def draws(self, p):
         if self.keys.count(self.keys[-1]) >= 3:
             return "draw: threefold repetition"
         if p.half >= 100:
@@ -109,7 +122,7 @@ class Game:
                 full += 1
             turn = not turn
         st = self.status()
-        res = {"checkmate: white wins": "1-0", "checkmate: black wins": "0-1", "ongoing": "*"}.get(st, "1/2-1/2")
+        res = "*" if st == "ongoing" else "1/2-1/2" if st.startswith(("draw", "stalemate")) else "1-0" if "white wins" in st else "0-1"
         return " ".join(out + [res])
 
     def command(self, line):
@@ -138,7 +151,7 @@ class Game:
         if t == ["status"]:
             return self.status()
         if t[0] == "replay":
-            saved = (self.start, self.pos, list(self.sans), list(self.keys))
+            saved = (self.start, self.pos, list(self.sans), list(self.keys))  # replay keeps the variant
             self.load(START)
             n = 0
             for tok in t[1:]:
@@ -153,10 +166,13 @@ class Game:
             return f"ok {n}"
         if t[0] == "variant":
             self.c960 = t[1] == "chess960"
+            self.variant = t[1] if t[1] in VARIANTS else "standard"
             self.load(START)
             return "ok"
+        if t == ["checks"]:
+            return "white %d black %d" % self.pos.checks
         if t[0] == "new960":
-            self.c960 = True
+            self.c960, self.variant = True, "standard"
             self.load(scharnagl(int(t[1])))
             return "ok"
         if self.stage >= 4:
@@ -341,6 +357,62 @@ def cases(stage):
                                          "fen", "position r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", "moves", "play e1g1", "fen"]))
     if stage >= 4:
         out += tools_cases(rng)
+    if stage >= 5:
+        out += variant_cases(rng)
+    return out
+
+
+def variant_cases(rng):
+    """Request 5: King of the Hill, Three-check and Antichess."""
+    out = []
+    for v in VARIANTS:
+        extra = ["checks"] if v == "threecheck" else []
+        for i in range(3):
+            p = random_walk(rng, C.parse_fen(START, False, v), rng.randint(4, 30))
+            out.append((f"{v}-walk-{i}", [f"variant {v}", f"position {C.fen(p)}", "moves", "moves san", "perft 2", "status"]))
+        for i in range(2):
+            name, script = play_case(rng, f"{v}-play-{i}", None, rng.randint(10, 30), 5, setup=[f"variant {v}"])
+            out.append((name, script + extra))
+    for i in range(2):  # antichess games end quickly: play one out
+        name, script = play_case(rng, f"antichess-long-{i}", None, 120, 5, setup=["variant antichess"])
+        out.append((name, script + ["moves", "perft 1"]))
+    out.append(("koth-black", ["variant kingofthehill", "position 7K/8/8/2k5/8/8/8/8 b - - 0 1", "moves san",
+                               "play Kd5", "status", "pgn", "moves", "play Kd6", "perft 2"]))
+    out.append(("koth-loaded", ["variant kingofthehill", "position 8/8/8/8/4K3/8/8/k7 b - - 0 1", "status", "moves",
+                                "position 3r4/8/8/8/8/2K5/8/7k w - - 0 1", "moves san", "status"]))
+    hill = []  # a king steps onto each centre square, both colours
+    for f, mv in (("8/8/8/8/8/2K5/8/7k w", "Kd4"), ("8/8/8/8/8/5K2/8/k7 w", "Ke4"), ("8/8/2K5/8/8/8/8/7k w", "Kd5"),
+                  ("8/8/5K2/8/8/8/8/k7 w", "Ke5"), ("7K/8/5k2/8/8/8/8/8 b", "Ke5"), ("K7/8/8/8/8/2k5/8/8 b", "Kd4")):
+        hill += [f"position {f} - - 0 1", "moves san", f"play {mv}", "status"]
+    out.append(("koth-squares", ["variant kingofthehill"] + hill))
+    out.append(("koth-mate", ["variant kingofthehill", "play f3", "play e5", "play g4", "play Qh4", "status", "pgn"]))
+    out.append(("koth-replay", ["variant kingofthehill", "replay 1. e3 e6 2. Ke2 Ke7 3. Kd3 Kd6 4. Ke4", "status",
+                                "pgn", "fen", "variant standard", "replay 1. e3 e6 2. Ke2 Ke7 3. Kd3 Kd6 4. Ke4", "status"]))
+    out.append(("3check-race", ["variant threecheck", "play e4", "play e5", "play Bc4", "play Bc5", "play Bxf7+",
+                                "checks", "play Kxf7", "play Qh5+", "play Ke7", "play Qxe5", "checks", "status", "moves",
+                                "pgn", "position " + START, "checks"]))
+    out.append(("3check-black", ["variant threecheck", "play f3", "play e5", "play Kf2", "play Qh4+", "play Ke3",
+                                 "play Qf4+", "checks", "play Kd3", "play Qd4", "checks", "status", "pgn", "moves"]))
+    out.append(("3check-mate-first", ["variant threecheck", "play f3", "play e5", "play g4", "play Qh4", "status",
+                                      "checks", "pgn"]))
+    out.append(("3check-repetition", ["variant threecheck"] + ["play Nf3", "play Nf6", "play Ng1", "play Ng8"] * 2
+                + ["status", "position 4k3/8/8/8/8/8/8/R3K3 w - - 0 1", "play Ra8+", "play Kd7", "play Ra1", "play Ke8"]
+                + ["play Ra2", "play Kd7", "play Ra1", "play Ke8", "status", "checks"]
+                + ["play Ra2", "play Kd7", "play Ra1", "play Ke8", "status", "pgn"]))
+    out.append(("anti-forced", ["variant antichess", "position 4k3/8/8/8/3p4/8/4P3/4K3 w - - 0 1", "play e4",
+                                "moves san", "play dxe3", "moves san", "fen"]))
+    out.append(("anti-king", ["variant antichess", "position 8/8/8/8/8/8/4k3/4K3 w - - 0 1", "moves san",
+                              "play Kxe2", "status", "pgn", "moves"]))
+    out.append(("anti-promote-king", ["variant antichess", "position 8/P7/8/8/8/8/7p/8 w - - 0 1", "moves san",
+                                      "play a8=K", "play h1=K", "moves san", "fen", "status"]))
+    out.append(("anti-castling", ["variant antichess", "position r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", "fen",
+                                  "moves", "variant standard", "position r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", "fen"]))
+    out.append(("anti-blocked", ["variant antichess", "position 8/8/8/8/8/p7/P7/8 b - - 0 1", "status",
+                                 "position 8/8/8/8/8/p7/P7/8 w - - 0 1", "status", "pgn",
+                                 "position 8/8/8/8/8/8/1p6/8 w - - 0 1", "status"]))
+    out.append(("leave-variants", ["variant antichess", "play e3", "variant chess960", "fen", "new960 100", "fen",
+                                   "variant threecheck", "play e4", "variant standard", "play e3", "play e6",
+                                   "play Ke2", "play Ke7", "play Kd3", "play Kd6", "play Ke4", "status", "moves san"]))
     return out
 
 

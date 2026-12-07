@@ -12,32 +12,52 @@ import re
 import sys
 
 import chess
+import chess.variant
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import oracle  # noqa: E402
 
 RESULT = {"1-0", "0-1", "1/2-1/2", "*"}
+BOARDS = {"kingofthehill": chess.variant.KingOfTheHillBoard, "threecheck": chess.variant.ThreeCheckBoard,
+          "antichess": chess.variant.AntichessBoard}
 
 
 class PcGame:
     def __init__(self, stage):
-        self.stage, self.c960 = stage, False
+        self.stage, self.c960, self.variant = stage, False, "standard"
         self.load(chess.STARTING_FEN)
 
     def load(self, fen):
-        b = chess.Board(fen, chess960=self.c960)
+        if self.variant in BOARDS:
+            b = BOARDS[self.variant](fen)
+            if self.variant == "antichess":
+                b.castling_rights = chess.BB_EMPTY
+        else:
+            b = chess.Board(fen, chess960=self.c960)
         self.start, self.board = b.copy(stack=False), b
+
+    def san(self, b, m):
+        s = b.san(m)
+        return s.rstrip("+#") if self.variant == "antichess" else s
 
     def find(self, text):
         for m in self.board.legal_moves:
-            s = self.board.san(m)
+            s = self.san(self.board, m)
             if text == self.board.uci(m, chess960=self.c960) or (self.stage >= 1 and text in (s, s.rstrip("+#"))):
                 return m
         return None
 
     def status(self):
         b = self.board
+        if self.variant == "antichess":
+            if not any(b.legal_moves):
+                return "antichess: white wins" if b.turn else "antichess: black wins"
+            return self.draws(b)
+        if self.variant in BOARDS and b.is_variant_end():
+            w = b.turn if b.is_variant_win() else not b.turn
+            kind = "king of the hill" if self.variant == "kingofthehill" else "three checks"
+            return f"{kind}: {'white' if w else 'black'} wins"
         if b.is_checkmate():
             return "checkmate: black wins" if b.turn else "checkmate: white wins"
         if b.is_stalemate():
@@ -45,9 +65,12 @@ class PcGame:
         pcs = [p for p in b.piece_map().values() if p.piece_type != chess.KING]
         minor = all(p.piece_type in (chess.KNIGHT, chess.BISHOP) for p in pcs)
         bishops = [sq for sq, p in b.piece_map().items() if p.piece_type == chess.BISHOP]
-        if minor and (len(pcs) <= 1 or (len(bishops) == len(pcs) and
+        if self.variant == "standard" and minor and (len(pcs) <= 1 or (len(bishops) == len(pcs) and
                                         len({chess.square_file(s) + chess.square_rank(s) & 1 for s in bishops}) == 1)):
             return "draw: insufficient material"
+        return self.draws(b)
+
+    def draws(self, b):
         if b.is_repetition(3):
             return "draw: threefold repetition"
         if b.halfmove_clock >= 100:
@@ -61,11 +84,11 @@ class PcGame:
                 out.append(f"{b.fullmove_number}.")
             elif i == 0:
                 out.append(f"{b.fullmove_number}...")
-            out.append(b.san(m))
+            out.append(self.san(b, m))
             b.push(m)
         st = self.status()
-        return " ".join(out + [{"checkmate: white wins": "1-0", "checkmate: black wins": "0-1",
-                                "ongoing": "*"}.get(st, "1/2-1/2")])
+        res = "*" if st == "ongoing" else "1/2-1/2" if st.startswith(("draw", "stalemate")) else "1-0" if "white wins" in st else "0-1"
+        return " ".join(out + [res])
 
     def perft(self, d):
         if d == 0:
@@ -78,7 +101,10 @@ class PcGame:
         return n
 
     def fen(self):
-        return self.board.fen(shredder=self.c960, en_passant="fen")
+        f = self.board.fen(shredder=self.c960, en_passant="fen").split()
+        if self.variant == "threecheck":  # python-chess adds the remaining checks; the task's fen does not
+            del f[4]
+        return " ".join(f)
 
     def command(self, line):
         t = line.split()
@@ -89,7 +115,7 @@ class PcGame:
         if t == ["moves"]:
             return ("set", sorted(b.uci(m, chess960=self.c960) for m in b.legal_moves))
         if t == ["moves", "san"]:
-            return " ".join(sorted(b.san(m) for m in b.legal_moves))
+            return " ".join(sorted(self.san(b, m) for m in b.legal_moves))
         if t[0] == "perft":
             return str(self.perft(int(t[1])))
         if t == ["fen"]:
@@ -98,7 +124,7 @@ class PcGame:
             m = self.find(t[1])
             if m is None:
                 return f"error: {t[1]} is not a legal move here"
-            s = b.san(m)
+            s = self.san(b, m)
             b.push(m)
             return "ok " + s
         if t == ["pgn"]:
@@ -121,10 +147,14 @@ class PcGame:
             return f"ok {n}"
         if t[0] == "variant":
             self.c960 = t[1] == "chess960"
+            self.variant = t[1] if t[1] in BOARDS else "standard"
             self.load(chess.STARTING_FEN)
             return "ok"
+        if t == ["checks"]:
+            rc = b.remaining_checks
+            return f"white {3 - rc[chess.WHITE]} black {3 - rc[chess.BLACK]}"
         if t[0] == "new960":
-            self.c960 = True
+            self.c960, self.variant = True, "standard"
             self.board = chess.Board.from_chess960_pos(int(t[1]))
             self.start = self.board.copy(stack=False)
             return "ok"

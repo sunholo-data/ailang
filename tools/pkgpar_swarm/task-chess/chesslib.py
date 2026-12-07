@@ -32,20 +32,24 @@ def white(p):
 
 
 class Position:
-    __slots__ = ("board", "turn", "rights", "ep", "half", "full", "chess960")
+    __slots__ = ("board", "turn", "rights", "ep", "half", "full", "chess960", "variant", "checks")
+
+    def __init__(self):
+        self.variant, self.checks = "standard", (0, 0)  # request 5: checks given by (white, black)
 
     def copy(self):
         q = Position()
         q.board = self.board[:]
         q.turn, q.rights, q.ep = self.turn, set(self.rights), self.ep
         q.half, q.full, q.chess960 = self.half, self.full, self.chess960
+        q.variant, q.checks = self.variant, self.checks
         return q
 
     def king(self, w):
         return self.board.index("K" if w else "k")
 
 
-def parse_fen(fen, chess960=False):
+def parse_fen(fen, chess960=False, variant="standard"):
     f = fen.split()
     if len(f) != 6:
         raise ValueError("fen needs six fields")
@@ -86,6 +90,9 @@ def parse_fen(fen, chess960=False):
                 p.rights.add(sq(FILES.index(ch.lower()), r))
     p.ep = None if f[3] == "-" else parse_sq(f[3])
     p.half, p.full = int(f[4]), int(f[5])
+    p.variant = variant
+    if variant == "antichess":  # no castling in antichess: the field is ignored
+        p.rights = set()
     return p
 
 
@@ -132,7 +139,7 @@ def pseudo(p):
             t = sq(f0, r0 + d)
             if b[t] is None:
                 if r0 + d == last:
-                    out += [(s, t, pr, None) for pr in "QRBN"]
+                    out += [(s, t, pr, None) for pr in promos(p)]
                 else:
                     out.append((s, t, None, None))
                     if r0 == start and b[sq(f0, r0 + 2 * d)] is None:
@@ -144,7 +151,7 @@ def pseudo(p):
                 t = sq(f, r0 + d)
                 if (b[t] is not None and white(b[t]) != w) or t == p.ep:
                     if r0 + d == last:
-                        out += [(s, t, pr, None) for pr in "QRBN"]
+                        out += [(s, t, pr, None) for pr in promos(p)]
                     else:
                         out.append((s, t, None, None))
             continue
@@ -166,8 +173,14 @@ def pseudo(p):
     return out
 
 
+def promos(p):
+    return "QRBNK" if p.variant == "antichess" else "QRBN"
+
+
 def castles(p):
     w, out = p.turn, []
+    if not p.rights:
+        return out
     k = p.king(w)
     r = 0 if w else 7
     if k // 8 != r or in_check(p, w):
@@ -215,10 +228,39 @@ def make(p, m):
     if not w:
         q.full += 1
     q.turn = not w
+    if p.variant == "threecheck" and in_check(q):
+        q.checks = (p.checks[0] + 1, p.checks[1]) if w else (p.checks[0], p.checks[1] + 1)
     return q
 
 
+CENTRE = {27, 28, 35, 36}  # d4 e4 d5 e5
+
+
+def variant_winner(p):
+    """King of the hill and three-check: True/False for the side that has won, None if neither has."""
+    if p.variant == "kingofthehill":
+        for w in (True, False):
+            if any(p.board[s] == ("K" if w else "k") for s in CENTRE):
+                return w
+    if p.variant == "threecheck":
+        for w, n in ((True, p.checks[0]), (False, p.checks[1])):
+            if n >= 3:
+                return w
+    return None
+
+
+def is_capture(p, m):
+    s, t, _, rook = m
+    return rook is None and (p.board[t] is not None or (p.board[s].upper() == "P" and t == p.ep))
+
+
 def legal(p):
+    if p.variant == "antichess":  # the king is an ordinary piece; capturing is compulsory
+        ms = pseudo(p)
+        caps = [m for m in ms if is_capture(p, m)]
+        return caps or ms
+    if variant_winner(p) is not None:
+        return []
     out = []
     for m in pseudo(p):
         q = make(p, m)
@@ -251,8 +293,10 @@ def ep_matters(p):
 
 
 def key(p):
-    """Repetition identity: placement, side, castling rights, a usable en-passant square."""
-    return (tuple(p.board), p.turn, frozenset(p.rights), p.ep if ep_matters(p) else None)
+    """Repetition identity: placement, side, castling rights, a usable en-passant square
+    (and, in three-check, the checks each side has given)."""
+    return (tuple(p.board), p.turn, frozenset(p.rights), p.ep if ep_matters(p) else None,
+            p.checks if p.variant == "threecheck" else None)
 
 
 def fen(p):
@@ -299,8 +343,12 @@ def san(p, m):
                 else:
                     dis = name(s)
             out = x + dis + ("x" if capture else "") + name(t)
+    if p.variant == "antichess":  # no check in antichess: no suffix
+        return out
     q = make(p, m)
-    if in_check(q):
+    if variant_winner(q) is not None:
+        out += "#"
+    elif in_check(q):
         out += "#" if not legal(q) else "+"
     return out
 
