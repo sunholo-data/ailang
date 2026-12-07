@@ -751,6 +751,62 @@ breaks one.
 **Cost objective, four runs:** $1.79, $1.95, $1.67, and $2.76 for five requests. Solo has cost
 $3.37–4.28 for four requests and $6.07 for five. Solo stays the fastest.
 
+## World run 1 (2026-12-07): the solo arm through AILANG World
+
+World is now pinned to AILANG rc.5 (`ailang-world` `27f91a79`), and it mints sessions with no
+prompt from a standing allowance (row 224). That is enough for the solo arm, but not yet for a
+swarm (see the roadmap below: rows 291 S2b–S4 and 293 are not built). So this run is arm **WA**,
+the solo arm with every act going through World. It is the baseline that World swarm arms will be
+measured against.
+
+**Harness:** `tools/pkgpar_swarm/world_pilot.py` (`51449a902`).
+- One World episode per stage, minted from allowance `sa-c54fa96d4435e4f0` on preset
+  `pkgpar-chess-solo` (sha256 `9485c527…`). The grants are Workspace.Read, Write and Delete,
+  and Ailang.Check, CLI, Run and Discover, all scoped to the worktree. There is no exec.
+- The agent is `claude -p` with `--tools ""`: no native tools, only World's MCP tools.
+- On the host, the driver grades with the same oracle (rc.5 release binary), commits the worktree,
+  fast-forwards the task repo's `main` for the next stage, and revokes the session.
+
+**Deviations from arm A**, all forced by World today:
+- Packages resolve by path, as arm A's already did.
+- World's `ailang-cli` admits no `lock`, so the driver adds each new package to `cli`'s
+  dependencies before the mint. Every arm-A run made exactly those edges itself.
+- The agent runs the CLI with `ailang-run` (stdin, caps IO), which stops a run after 8 s.
+
+| Request | WA in World (episode) | World calls | Arm A, run 8 (outside World) |
+|---|---|---|---|
+| 1 SAN | 130 s, $0.76 (`pkgpar-w1-s1`) | 22 | 102 s, $0.68 |
+| 2 Game | 182 s, $0.72 (`pkgpar-w1-s2`) | 20 | 104 s, $0.64 |
+| 3 Chess960 | 388 s, $1.49 (`pkgpar-w1-s3`) | 49 | 287 s, $1.52 |
+| 4 Tools | 304 s, $1.12 (`pkgpar-w1-s4`) | 35 | 150 s, $1.45 |
+| 5 Variants | 416 s, $1.35 (`pkgpar-w1-s5`) | 59 | 200 s, $1.77 |
+| All five | **1,420 s, $5.44** | 185 | 843 s, $6.07 |
+
+**Every stage passed every hidden case in one round** (28, 38, 57, 79, 111). World refused no plan.
+Its handlers returned `ok:false` six times: five edits whose `old_text` had changed, and one failed
+check. Those are ordinary agent mistakes, not World getting in the way.
+
+**Working only through World costs time, not quality or money.** WA took 1.7× arm A's time on
+the same requests and cost about the same; across four solo runs outside World, arm A cost
+$3.37–4.28 for requests 1–4, and WA cost $4.09. This is one run, and it compares two harnesses,
+which the measurement caveat below warns against, so it is a description, not an effect. World's
+own `episode report <episode>` shows every call.
+
+**Outcomes were not recorded.** The driver sent `arm: "world-solo"`, and World's
+`world/task-outcome/v1` accepts only `shell` or `world`. The sessions were already revoked, and
+recording needs a live session, so these five episodes have start and call records but no
+outcome. The driver now sends `world`. The results above come from the driver's
+`~/.ailang/state/pkgpar-world/runs/w1-WA/`.
+
+**Next for World:** a swarm arm needs:
+- row 293: `pkg checkpoint` and `lock` in `ailang-cli`, and the checkpoint store visible to
+  World's tools;
+- row 291 S2b–S4: package scopes switched on.
+
+Rows 196 and 224 cover minting. The allowance cap of 10 sessions a day per preset fits one session
+per stage, shared by the lead and its workers. It does not fit one session per agent: arm F used
+28 agents.
+
 ## Roadmap: run swarms under AILANG World (decided 2026-12-06)
 
 Mark's ruling: **test the swarm as designed today, outside World; the long-term home is AILANG

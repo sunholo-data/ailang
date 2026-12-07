@@ -255,7 +255,7 @@ def tree_sha(wt: Path) -> str:
 def outcome(s: Session, k: int, run: str, graded: dict, receipts: list[dict], wt_sha: str, rounds: int) -> dict:
     tool = hashlib.sha256((TASK / "oracle.py").read_bytes()).hexdigest()
     ok = bool(graded.get("pass"))
-    obj = {"agent": "claude", "arm": "world-solo", "episodeId": s.ep, "run": 1, "label": f"pkgpar {run} stage {k}",
+    obj = {"agent": "claude", "arm": "world", "episodeId": s.ep, "run": 1, "label": f"pkgpar arm WA (solo) {run} stage {k}",
            "task": f"pkgpar-chess-r{k}", "entries": s.entries() or {},
            "outcome": {"class": "PASS" if ok else "FAIL", "errorCategory": "", "compileOk": True, "runtimeOk": True,
                        "stdoutOk": ok, "stdoutHead": json.dumps({"passed": graded.get("passed"), "total": graded.get("total"),
