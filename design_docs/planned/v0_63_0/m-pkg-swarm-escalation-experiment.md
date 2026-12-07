@@ -707,6 +707,50 @@ the contracts it encouraged. Request 3's slowest package (`movegen`, Chess960 ca
 swarm gains nothing from the registry except latency, an immutable publish and version skew.
 The registry stays the final gate when a finished package is published.
 
+## Chess run 8 (2026-12-07): request 5, a change that cuts across packages
+
+Request 5 (`5fe619975`) adds three variants: King of the Hill, Three-check and Antichess. Unlike
+request 4's six new packages, it needs no new package: it changes the rules inside existing ones
+(move generation, SAN, game status, FEN, the CLI). The oracle agrees with python-chess's variant
+boards on 3,109 answers, and seven rule mutations were each caught. Binary `ae09f8e74` and harness
+`266ba8f6a`, the same as run 7. Four runs, one after another, on requests 1–5:
+
+| Request | A solo | M speed | M cost | F, Haiku workers |
+|---|---|---|---|---|
+| 1 SAN | 102 s, $0.68 | 94 s, $0.48 | 197 s, $0.28 | 185 s, $0.72 |
+| 2 Game | 104 s, $0.64 | 135 s, $0.44 | 243 s, $0.29 | 259 s, $0.56 |
+| 3 Chess960 | 287 s, $1.52 | 319 s, $1.09 | 967 s, $0.85 | 492 s, $1.01 |
+| 4 Tools | 150 s, $1.45 | 291 s, $0.67 (parallel) | 225 s, $0.60 (parallel) | 230 s, $0.90 |
+| 5 Variants | 200 s, $1.77 | 289 s, $0.93 (solo), **1 hidden case failed** | 1,041 s, $0.74 (parallel, then solo) | 341 s, $1.45 |
+| All five | 843 s, $6.07 | 1,128 s, $3.61 | 2,673 s, **$2.76** | 1,507 s, $4.65 |
+
+Costs are the CLI's reported costs, on subscription. Three runs passed all 111 hidden cases at
+stage 5. The speed run passed 110: in Antichess, `position` with a FEN that has castling rights
+kept them in `fen`. Request 5 said only "there is no castling", so this case graded a convention
+the request did not state. The fault is ours, not the agent's. The request now states it; the
+result stays a fail.
+
+**The cut across packages did not break the parallel arms.** Arm F's lead wrote todo bodies in six
+packages (board, cli, fen, game, movegen, san). All seven workers succeeded at tier 0 within 90 s
+of each other, and every hidden case passed in one round. Again there was no class-C refusal, no
+dispute and no climb. Stage 5 cost $1.45 against solo's $1.77, and took 341 s against 200 s.
+
+**The cost-objective lead chose parallel for request 5, and missed a package.** It put todo bodies
+in movegen, san, game and cli but not fen, which refuses a position without one king per side.
+Antichess positions may have none. The visible example caught this. Round 2, in solo mode, fixed
+it in 80 s. The round cost little, but the `game` worker (Haiku) took 14 minutes, which is most of
+the 1,041 s. The speed-objective lead chose solo, as it did for requests 1–3.
+
+**Contracts caught nothing.** The gate never fired in any of the four runs. Contracts in the
+final repositories: solo 7 (all proved), speed 23 (10 proved), cost 33 (11 proved), F 28 (12
+proved); none was refuted. The leads write contracts when they write interfaces, but the bugs
+this task produces (a missed package, an unstated convention) are not ones a contract on a
+function's result can express. Contracts stay cheap and have not yet been tested by a body that
+breaks one.
+
+**Cost objective, four runs:** $1.79, $1.95, $1.67, and $2.76 for five requests. Solo has cost
+$3.37–4.28 for four requests and $6.07 for five. Solo stays the fastest.
+
 ## Roadmap: run swarms under AILANG World (decided 2026-12-06)
 
 Mark's ruling: **test the swarm as designed today, outside World; the long-term home is AILANG
