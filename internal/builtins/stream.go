@@ -226,16 +226,20 @@ func registerStreamOnEvent() {
 }
 
 // makeStreamOnEventType builds the type signature for _stream_onEvent
-// Type: (StreamConn, (StreamEvent -> bool)) -> unit ! {Stream}
+// Type: (StreamConn, (StreamEvent -> bool ! {e})) -> unit ! {Stream, e}
+//
+// The handler's effect row is open and shared with the result, as std/stream's
+// onEvent declares. A closed (pure) handler here made the WASM registry, which
+// types onEvent from its body, refuse effectful handlers (#2665).
 func makeStreamOnEventType() types.Type {
 	T := types.NewBuilder()
-	handlerType := T.Func(T.Con("StreamEvent")).Returns(T.Bool()).Build()
+	handlerType := T.Func(T.Con("StreamEvent")).Returns(T.Bool()).RowTail("e").Effects()
 	return T.Func(
 		T.Con("StreamConn"), // conn
-		handlerType,         // handler: (StreamEvent -> bool)
+		handlerType,         // handler: (StreamEvent -> bool ! {e})
 	).Returns(
 		T.Unit(),
-	).Effects("Stream")
+	).RowTail("e").Effects("Stream")
 }
 
 // registerStreamRunEventLoop registers the _stream_runEventLoop builtin
@@ -692,16 +696,17 @@ false, idle timeout expires, or max duration ceiling is reached.`,
 }
 
 // makeStreamSelectEventsType builds the type signature for _stream_select_events
-// Type: ([StreamSource], (StreamEvent -> bool)) -> unit ! {Stream}
+// Type: ([StreamSource], (StreamEvent -> bool ! {e})) -> unit ! {Stream, e}
+// (open handler row, as makeStreamOnEventType and std/stream's selectEvents).
 func makeStreamSelectEventsType() types.Type {
 	T := types.NewBuilder()
-	handlerType := T.Func(T.Con("StreamEvent")).Returns(T.Bool()).Build()
+	handlerType := T.Func(T.Con("StreamEvent")).Returns(T.Bool()).RowTail("e").Effects()
 	return T.Func(
 		T.List(T.Con("StreamSource")), // sources
-		handlerType,                   // handler: (StreamEvent -> bool)
+		handlerType,                   // handler: (StreamEvent -> bool ! {e})
 	).Returns(
 		T.Unit(),
-	).Effects("Stream")
+	).RowTail("e").Effects("Stream")
 }
 
 // registerStreamAsyncExecProcess registers the _stream_async_exec_process builtin
