@@ -2,6 +2,7 @@ package pkg
 
 import (
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"runtime"
@@ -32,6 +33,17 @@ func isWindowsTransient(goos string, err error) bool {
 	}
 	var errno syscall.Errno
 	return errors.Is(err, fs.ErrPermission) || (errors.As(err, &errno) && errno == errSharingViolation)
+}
+
+// readFileShared is os.ReadFile through openShared: for a file another
+// process may be atomically replacing (checkpoint HEAD, a lease record).
+func readFileShared(path string) ([]byte, error) {
+	f, err := openShared(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(f)
 }
 
 // openShared opens a file another process may be atomically replacing,

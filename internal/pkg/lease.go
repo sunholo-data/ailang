@@ -276,7 +276,7 @@ func (s *LeaseStore) List() ([]Lease, error) {
 func readLease(path string) (*Lease, error) {
 	var lastErr error
 	for i := 0; i < 20; i++ {
-		data, err := os.ReadFile(path)
+		data, err := readFileShared(path)
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, nil
 		}

@@ -33,7 +33,7 @@ const (
 
 // Head returns the package's current checkpoint, or nil if it has none.
 func (s *CheckpointStore) Head(pkgName string) (*CheckpointHead, error) {
-	data, err := os.ReadFile(filepath.Join(s.PackageDir(pkgName), headFile))
+	data, err := readFileShared(filepath.Join(s.PackageDir(pkgName), headFile))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
@@ -54,7 +54,7 @@ func (s *CheckpointStore) HeadDir(pkgName string, h *CheckpointHead) string {
 
 // History returns every HEAD record in seq order (oldest first).
 func (s *CheckpointStore) History(pkgName string) ([]CheckpointHead, error) {
-	f, err := os.Open(filepath.Join(s.PackageDir(pkgName), headLogFile))
+	f, err := openShared(filepath.Join(s.PackageDir(pkgName), headLogFile))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
