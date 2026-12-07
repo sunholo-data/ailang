@@ -5,21 +5,33 @@ import (
 	"io/fs"
 	"os"
 	"runtime"
+	"syscall"
 	"time"
 )
 
 // Windows reports ERROR_ACCESS_DENIED, not "not found" or "exists", for a path
 // another process is in the middle of renaming over or deleting: a file in the
 // delete-pending state cannot be opened or re-created until the last handle on
-// it closes. In a checkout shared by parallel agents that is contention, not a
-// permission problem: an O_EXCL lock whose holder just released it, or a source
-// file an atomic writer is replacing. Unix never reports it this way.
+// it closes. While the replacing rename itself holds the file it reports
+// ERROR_SHARING_VIOLATION ("being used by another process"), which Go does not
+// map to fs.ErrPermission. In a checkout shared by parallel agents both are
+// contention, not a permission problem: an O_EXCL lock whose holder just
+// released it, or a source file an atomic writer is replacing. Unix never
+// reports either this way.
 func windowsTransient(err error) bool {
 	return isWindowsTransient(runtime.GOOS, err)
 }
 
+// errSharingViolation is Windows' ERROR_SHARING_VIOLATION. It is only ever
+// compared under goos == "windows": 32 is EPIPE on Unix.
+const errSharingViolation = syscall.Errno(32)
+
 func isWindowsTransient(goos string, err error) bool {
-	return goos == "windows" && errors.Is(err, fs.ErrPermission)
+	if goos != "windows" || err == nil {
+		return false
+	}
+	var errno syscall.Errno
+	return errors.Is(err, fs.ErrPermission) || (errors.As(err, &errno) && errno == errSharingViolation)
 }
 
 // openShared opens a file another process may be atomically replacing,

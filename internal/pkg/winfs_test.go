@@ -3,6 +3,8 @@ package pkg
 import (
 	"fmt"
 	"io/fs"
+	"os"
+	"syscall"
 	"testing"
 )
 
@@ -17,6 +19,8 @@ func TestIsWindowsTransient(t *testing.T) {
 		want bool
 	}{
 		{"windows", denied, true},
+		{"windows", &os.PathError{Op: "open", Path: "lib.ail", Err: syscall.Errno(32)}, true},
+		{"linux", &os.PathError{Op: "open", Path: "lib.ail", Err: syscall.Errno(32)}, false},
 		{"windows", exists, false},
 		{"windows", nil, false},
 		{"linux", denied, false},
