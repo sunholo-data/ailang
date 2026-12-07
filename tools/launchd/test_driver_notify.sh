@@ -1073,13 +1073,15 @@ fi
 awk '/^# --- REFUSAL NOTICE START ---/,/^# --- REFUSAL NOTICE END ---/' "$DRV" > "$LAB/refusal_notice.sh"
 awk '/^# --- FINAL RC NOTICE START ---/,/^# --- FINAL RC NOTICE END ---/'   "$DRV" > "$LAB/final_notice.sh"
 awk '/^_mc_exit_notice\(\) \{/,/^\}$/'                                    "$DRV" > "$LAB/exit_helper.sh"
+awk '/^_mc_record_written_this_fire\(\) \{/,/^\}$/'                       "$DRV" >> "$LAB/exit_helper.sh"
 for f in refusal_notice final_notice; do
   if [ ! -s "$LAB/$f.sh" ]; then echo "FATAL: extraction of $f produced nothing"; exit 1; fi
 done
 
 # run_exit BLOCK STATE_DIR RC RECORD — one exit-path block in a bounded subshell (run_bounded
-# is the outer watchdog). BLOCK is refusal_notice or final_notice. RECORD=1 appends a `## `
-# mission-log record first (the late-kill branch). Env prefixes (STUB_HANG_*, AILANG_RC, ...)
+# is the outer watchdog). BLOCK is refusal_notice or final_notice. RECORD=0 leaves the log empty,
+# RECORD=1 appends the original uncommitted record, and the named modes set up attribution fixtures.
+# Env prefixes (STUB_HANG_*, AILANG_RC, ...)
 # reach the stubs through the function call. Sets EX_RC (124 = outer watchdog), EX_SECS, EX_TRACE.
 run_exit() {
   local block="$1" sd="$2" rc_val="$3" rec="$4" tr outf att beg
@@ -1091,22 +1093,78 @@ run_exit() {
     /bin/bash -c '
       set -uo pipefail
       . "$MC_BND"   # _mc_bounded
+      type _mc_bounded >/dev/null || exit 90
       NOTIFY_TIMEOUT="${MISSION_NOTIFY_TIMEOUT:-30}"
       log() { printf "LOG:%s\n" "$*" >> "$MC_TRACE_FILE"; }
       MISSION_NAME=v1; MISSION_REPO=sunholo-data/ailang; MSG_FROM=mission-control
-      MISSION_GH_ISSUE=635; LOG=/tmp/x.log; REPO=/tmp/repo
+      MISSION_GH_ISSUE=635; LOG="$2/driver.log"; REPO=/tmp/repo
       STATE_DIR="$2"; BLOCKED_FILE="$2/mission-control.blocked"
       MISSION_LOG_FILE="$2/mission-log.md"; PREFS=/tmp/prefs; CONTROLLER_FALLBACK=fallback
-      RC="$3"; MC_PAUSED=0; pre_last_record=""
-      if [ "$4" = 1 ]; then printf "## 2026-10-12 iteration record\n" > "$MISSION_LOG_FILE"; fi
+      RC="$3"; MC_PAUSED=0; pre_last_record=""; START_EPOCH=1796609319
       select_model() { return 1; }; _mc_load_ration() { :; }; _mc_reset_hint() { :; }
       . "$6"   # notice_helpers: _mc_notice_title, _mc_notice_suppressed
-      . "$5"   # _mc_exit_notice (empty before the fix)
+      . "$5"   # exit helpers: _mc_exit_notice, _mc_record_written_this_fire
+      if [ "$4" != 0 ]; then
+        type _mc_record_written_this_fire >/dev/null || exit 90
+        for git_var in "${!GIT_@}"; do unset "$git_var"; done
+        export HOME="$2/home" TMPDIR="$2/tmp"
+        export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_CEILING_DIRECTORIES="$2"
+        mkdir -p "$HOME" "$TMPDIR" "$2/no-hooks" || exit 90
+        git init -q --template= "$2/repo" && cd "$2/repo" || exit 90
+        MISSION_LOG_FILE=mission-log.md
+        fixture_commit() {
+          git add -- mission-log.md &&
+          GIT_AUTHOR_DATE="@$1 +0000" GIT_COMMITTER_DATE="@$1 +0000" \
+            git -c user.name="Notice Fixture" -c user.email=fixture@example.invalid \
+              -c commit.gpgsign=false -c core.hooksPath="$STATE_DIR/no-hooks" \
+              commit -qm "$2"
+        }
+        literal_heading=$(cat <<"HEADING"
+## Literal `touch backtick-ran` $(touch dollar-ran) * [ "quotes" — 火
+HEADING
+        ) || exit 90
+        if [ "$4" = literal ]; then printf "%s\n\n" "$literal_heading" > "$MISSION_LOG_FILE" || exit 90; fi
+        printf "## Previous iteration\n" >> "$MISSION_LOG_FILE" || exit 90
+        fixture_commit "$((START_EPOCH - 2))" base || exit 90
+        case "$4" in
+          pulled)
+            base=$(git rev-parse HEAD) || exit 90
+            printf "## Pulled iteration\n" >> "$MISSION_LOG_FILE" || exit 90
+            fixture_commit "$((START_EPOCH - 1))" incoming || exit 90
+            incoming=$(git rev-parse HEAD) || exit 90
+            printf "%s\n" "$incoming" > "$STATE_DIR/incoming-sha" || exit 90
+            git checkout -q --detach "$base" || exit 90
+            ;;
+          outside)
+            mkdir "$2/outside" || exit 90
+            cp "$MISSION_LOG_FILE" "$2/outside/mission-log.md" || exit 90
+            MISSION_LOG_FILE="$2/outside/mission-log.md"
+            ;;
+        esac
+        pre_last_record=$(grep "^## " "$MISSION_LOG_FILE" | tail -1) || exit 90
+        case "$4" in
+          pulled) git merge -q --ff-only "$incoming" || exit 90 ;;
+          current)
+            printf "## Current iteration\n" >> "$MISSION_LOG_FILE" || exit 90
+            fixture_commit "$START_EPOCH" current || exit 90
+            ;;
+          1|uncommitted|outside)
+            printf "## 2026-10-12 iteration record\n" >> "$MISSION_LOG_FILE" || exit 90
+            ;;
+          literal)
+            printf "%s\n" "$literal_heading" >> "$MISSION_LOG_FILE" || exit 90
+            fixture_commit "$((START_EPOCH + 1))" literal || exit 90
+            ;;
+          unchanged) ;;
+          *) exit 90 ;;
+        esac
+      fi
       . "$1"   # the REAL block
     ' _ "$LAB/$block.sh" "$sd" "$rc_val" "$rec" "$LAB/exit_helper.sh" "$LAB/notice_helpers.sh"
   EX_RC=$?
   EX_SECS=$(( $(date +%s) - beg ))
   EX_TRACE="$(cat "$tr" 2>/dev/null || true)"
+  if [ "$EX_RC" = 90 ]; then EX_TRACE="$EX_TRACE"$'\n'"$(cat "$outf")"; fi
   rm -f "$tr" "$outf" "$att"
 }
 
@@ -1123,11 +1181,14 @@ hang_arm() {
   if [ "$EX_RC" != "$5" ]; then bad "$name" "exit rc=$EX_RC, want $5"; return; fi
   local nw; nw=$(printf '%s\n' "$EX_TRACE" | grep -c 'WARNING:.*FAILED to send.*timed out after 2s')
   local ng; ng=$(printf '%s\n' "$EX_TRACE" | grep -c 'WARNING:.*FAILED to post to issue #635.*timed out after 2s')
+  if [ "$4" = 1 ] && ! printf '%s\n' "$EX_TRACE" | grep -q 'WARNING: late-kill notice FAILED to send'; then
+    bad "$name" "late-kill warning missing :: $(printf '%s' "$EX_TRACE" | tr '\n' '|')"; return
+  fi
   if [ "$nw" -eq 1 ] && [ "$ng" -eq 1 ]; then ok "$name"; else bad "$name" "send-warn=$nw post-warn=$ng :: $(printf '%s' "$EX_TRACE" | tr '\n' '|')"; fi
 }
 
 echo "== exit-path notices: E0 helper present =="
-if [ -s "$LAB/exit_helper.sh" ]; then ok "E0: _mc_exit_notice is defined in the driver"
+if grep -q '^_mc_exit_notice()' "$LAB/exit_helper.sh"; then ok "E0: _mc_exit_notice is defined in the driver"
 else bad "E0: _mc_exit_notice is defined in the driver" "absent (pre-fix)"; fi
 
 echo "== exit-path notices: hang arms (E1-E3) =="
@@ -1165,11 +1226,12 @@ echo "== exit-path notices: store scoping + reason (E7) =="
 # The stub prints its own store/project env and STUB_AILANG_OUT. A WARNING must carry BOTH:
 # the scope the send ran under, and the CLI's reason. Pre-fix the 2>/dev/null hid both.
 _e7_check() { # $1=name $2=block $3=rc $4=record
-  local sd
+  local sd warning='WARNING:'
   sd=$(mc_test_mktemp_d driver-notify) || return 1
   AILANG_RC=1 STUB_AILANG_OUT='Error: boom' run_exit "$2" "$sd" "$3" "$4" || return 1
   rm -rf "$sd"
-  if printf '%s\n' "$EX_TRACE" | grep 'WARNING:' | grep -F 'store=<gcp> proj=<ailang-multivac>' | grep -qF 'Error: boom'; then
+  if [ "$4" = 1 ]; then warning='WARNING: late-kill notice FAILED to send'; fi
+  if printf '%s\n' "$EX_TRACE" | grep -F "$warning" | grep -F 'store=<gcp> proj=<ailang-multivac>' | grep -qF 'Error: boom'; then
     ok "$1"
   else bad "$1" "$(printf '%s' "$EX_TRACE" | tr '\n' '|')"; fi
 }
@@ -1207,6 +1269,64 @@ if printf '%s' "$EX_TRACE" | grep -q 'already in the inbox' && ! printf '%s' "$E
   ok "E9: same-day duplicate is logged as already in the inbox, not a WARNING"
 else bad "E9: same-day duplicate is logged as already in the inbox, not a WARNING" "$(printf '%s' "$EX_TRACE" | tr '\n' '|')"; fi
 rm -rf "$_sd"
+
+echo "== exit-path notices: mission-log record attribution (RA) =="
+record_diagnostic_before_failure() {
+  [ "$(grep -cF -- "$1" <<< "$EX_TRACE")" -eq 1 ] || return 1
+  case "$EX_TRACE" in
+    *"$1"*'--title Mission iteration FAILED (rc=1) --from'*'GH:issue comment 635'*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+record_arm() { # label mode expected rc
+  local name="$1" mode="$2" want_rc="$3" sd marker incoming stamp result=0
+  sd=$(mc_test_mktemp_d driver-notify) || return 1
+  marker="$sd/mission-v1-rcfail.episode"
+  if [ "$want_rc" = 143 ]; then printf 1 > "$marker" || return 1; fi
+  run_exit final_notice "$sd" "$want_rc" "$mode" || return 1
+  [ "$EX_RC" = "$want_rc" ] || result=1
+  if [ "$want_rc" = 1 ]; then
+    [ "$(grep -c '^AILANG:.*--title Mission iteration FAILED (rc=1) --from' <<< "$EX_TRACE")" -eq 1 ] &&
+    [ "$(grep -c '^GH:issue comment 635 .*FAILED to complete' <<< "$EX_TRACE")" -eq 1 ] &&
+    [ "$(cat "$marker" 2>/dev/null)" = 1 ] &&
+    ! grep -qE '^(AILANG:.*killed post-record|GH:.*after landing its record)' <<< "$EX_TRACE" || result=1
+  else
+    [ "$(grep -c '^AILANG:.*--title Mission iteration killed post-record (rc=143)' <<< "$EX_TRACE")" -eq 1 ] &&
+    [ "$(grep -c '^GH:issue comment 635 .*after landing its record' <<< "$EX_TRACE")" -eq 1 ] &&
+    [ ! -e "$marker" ] &&
+    ! grep -qE '^(AILANG:.*Mission iteration FAILED|GH:.*FAILED to complete)' <<< "$EX_TRACE" || result=1
+  fi
+  if [ "$result" = 0 ]; then
+    case "$mode" in
+      pulled)
+        incoming=$(cat "$sd/incoming-sha") &&
+        stamp=$(date -ur 1796609318 '+%Y-%m-%dT%H:%M:%SZ') &&
+        [ "$(grep -cF 'pulled from existing history' <<< "$EX_TRACE")" -eq 1 ] &&
+        record_diagnostic_before_failure "(${incoming:0:7} at $stamp) — pulled from existing history" || result=1
+        ;;
+      outside)
+        record_diagnostic_before_failure 'mission-log record attribution failed: log is outside a Git work tree' || result=1
+        ;;
+      literal)
+        [ ! -e "$sd/repo/backtick-ran" ] && [ ! -e "$sd/repo/dollar-ran" ] || result=1
+        ;;
+      unchanged)
+        if grep -qE 'mission-log record attribution failed|pulled from existing history' <<< "$EX_TRACE"; then result=1; fi
+        ;;
+    esac
+  fi
+  if [ "$result" = 0 ]; then ok "$name"
+  else bad "$name" "rc=$EX_RC :: $(printf '%s' "$EX_TRACE" | tr '\n' '|')"; fi
+  rm -rf "$sd"
+}
+
+record_arm "RA-a: fast-forwarded older record sends the crash notice" pulled 1 || exit 1
+record_arm "RA-b: record committed at fire start sends the late-kill notice" current 143 || exit 1
+record_arm "RA-c: uncommitted record sends the late-kill notice" uncommitted 143 || exit 1
+record_arm "RA-d: heading outside Git sends the crash notice" outside 1 || exit 1
+record_arm "RA-e: last literal heading is blamed without shell evaluation" literal 143 || exit 1
+record_arm "RA-f: unchanged heading sends the crash notice without attribution" unchanged 1 || exit 1
 
 echo "== exit-path notices: source guards (G1-G3) =="
 # G_SEL: logical-line selector for the driver. Joins \-continued lines, drops comment lines,
