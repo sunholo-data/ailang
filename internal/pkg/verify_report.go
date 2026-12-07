@@ -58,6 +58,16 @@ type FunctionVerifyItem struct {
 	Function     string                     `json:"function"`
 	Status       string                     `json:"status"`
 	Reason       string                     `json:"reason,omitempty"`
+	// Counterexample is the input Z3 found that breaks the contract (status
+	// counterexample only), as file-mode `ailang verify` prints it.
+	Counterexample []CounterexampleBinding `json:"counterexample,omitempty"`
+}
+
+// CounterexampleBinding is one variable of a counterexample.
+type CounterexampleBinding struct {
+	Name  string `json:"name"`
+	Sort  string `json:"sort"`
+	Value string `json:"value"`
 }
 
 // PackageVerifySchema is the schema tag on PackageVerifyReport.
