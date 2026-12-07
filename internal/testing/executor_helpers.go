@@ -258,6 +258,17 @@ func findSubstring(s, substr string) bool {
 	return false
 }
 
+// letBinder is a let/letrec binder with its type annotation, if any. The
+// annotation is semantic, not decoration: `let p: Point = {x: 1, y: 2}` gives
+// the literal the named type (and its derived Eq); without it the reprinted
+// test body binds an anonymous record, which has no == (#2666).
+func letBinder(name string, typ ast.Type) string {
+	if typ == nil {
+		return name
+	}
+	return fmt.Sprintf("%s: %s", name, typ)
+}
+
 // PrintAILANGSource converts an AST expression to valid AILANG source text.
 //
 // This is needed because ast.FuncCall.String() uses prefix notation
@@ -367,10 +378,10 @@ func PrintAILANGSource(expr ast.Expr) string {
 		if e.Body == nil {
 			// Standalone let-binding (no 'in'): emit as "let name = val" — callers
 			// that need a complete expression should use FoldBodyExprs first.
-			return fmt.Sprintf("let %s = %s", e.Name, valStr)
+			return fmt.Sprintf("let %s = %s", letBinder(e.Name, e.Type), valStr)
 		}
 		return fmt.Sprintf("let %s = %s in\n%s",
-			e.Name, valStr, PrintAILANGSource(e.Body))
+			letBinder(e.Name, e.Type), valStr, PrintAILANGSource(e.Body))
 	case *ast.LetPattern:
 		valStr := printLetValue(e.Value, e.IsTry)
 		if e.Body == nil {
@@ -380,10 +391,10 @@ func PrintAILANGSource(expr ast.Expr) string {
 			e.Pattern, valStr, PrintAILANGSource(e.Body))
 	case *ast.LetRec:
 		if e.Body == nil {
-			return fmt.Sprintf("letrec %s = %s", e.Name, PrintAILANGSource(e.Value))
+			return fmt.Sprintf("letrec %s = %s", letBinder(e.Name, e.Type), PrintAILANGSource(e.Value))
 		}
 		return fmt.Sprintf("letrec %s = %s in\n%s",
-			e.Name, PrintAILANGSource(e.Value), PrintAILANGSource(e.Body))
+			letBinder(e.Name, e.Type), PrintAILANGSource(e.Value), PrintAILANGSource(e.Body))
 	case *ast.Match:
 		cases := make([]string, len(e.Cases))
 		for i, c := range e.Cases {
