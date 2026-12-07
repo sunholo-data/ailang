@@ -299,7 +299,7 @@ attempt() {
 		echo "You own the package in $R/$p and may edit files only there; the other packages are read-only to you (you can read them). Do only your package's part, as your brief says."
 		[ "$MODE" = parallel ] && echo "The lead has already written this change's interface: every new or changed exported type, signature and contract, with the body \`unreachable(\"todo: ...\")\` wherever code is still missing. Replace every todo body in your package with working code. You may add private helpers and new exports, but do not change or remove an exported signature or contract that exists now: that is a breaking change and is refused. The other packages' agents are filling in their own todo bodies at the same time as you, so a call into a dependency may still stop at a todo: write your code against its signature and contract, and do not wait for it. Do not run \`ailang lock --refresh-checkpoints\` yourself: your lock already holds the interface you build against, other packages may be half-way through checkpointing, and the harness refreshes every package once all agents finish."
 		echo "$AILANG_NOTE"
-		echo "Your dependencies resolve from checkpoints, and \`ailang lock --refresh-checkpoints\` has already picked up their latest ones. When your package is done, \`ailang check --package .\` must pass; then run \`ailang pkg checkpoint --agent $id\` in $R/$p. Your work counts only if that command succeeds."
+		echo "Your dependencies resolve from checkpoints, and \`ailang lock --refresh-checkpoints\` has already picked up their latest ones. When your package is done, \`ailang check --package .\` must pass, and every requires/ensures in it must hold: the harness proves them with Z3 and refuses a body it refutes, and \`ailang verify <file>\` shows you the same check with a counterexample; then run \`ailang pkg checkpoint --agent $id\` in $R/$p. Your work counts only if that command succeeds."
 		printf '\nYour brief:\n%s\n' "$brief"
 		[ -n "$note" ] && printf '\nAn earlier attempt at this package failed, and its edits were discarded:\n%s\n' "$note"
 		printf '\nThe overall request, for context:\n%s\n' "$(cat "$TASK/requests/r$k.md")"
@@ -322,6 +322,14 @@ attempt() {
 	fi
 	if [ "$MODE" != layered ] && [ -n "$(todos "$R/$p")" ]; then
 		echo "left todo bodies (model ${lane#*:}): $(grep -rn 'unreachable("todo' "$R/$p" --include='*.ail' | head -5 | tr '\n' ' ')"
+		revert "$p" "$before" >/dev/null
+		return
+	fi
+	# A contract is part of the interface, and the registry validator refuses a package with one
+	# Z3 refutes (PUB006). `pkg quality` runs the validator's own checks locally in under a second,
+	# so a body that breaks its requires/ensures is refused here, with the counterexample.
+	if refuted=$(cd "$R/$p" && ailang pkg quality --json --no-run . 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["contracts"].get("counterexample") or 0)') && [ "$refuted" != 0 ]; then
+		echo "contract refuted by Z3 (model ${lane#*:}): $( (cd "$R/$p" && for f in *.ail; do ailang verify "$f" 2>&1 | grep -A6 VIOLATION; done) | grep -v '^20[0-9][0-9]/' | head -20 | tr '\n' ' ')"
 		revert "$p" "$before" >/dev/null
 		return
 	fi
@@ -444,7 +452,7 @@ lead_write() {
 		else
 			echo "You design the change and write its interface; package agents write the code, all at the same time."
 		fi
-		echo "Writing an interface: add or change every exported type, function signature and contract (requires/ensures) the change needs, and give every NEW function the body \`unreachable(\"todo: <what it must do>\")\` (\`unreachable: string -> a\` type-checks anywhere). Type definitions and constants are interface: write them in full. Never replace a working body with a todo: where an existing function must change, keep its body and either put a todo only in the new branch (for example \`if <new case> then unreachable(\"todo: ...\") else <the existing code>\`) or leave the body as it is and say in that package's brief what must change. Do not write the new bodies yourself: the package agents do."
+		echo "Writing an interface: add or change every exported type, function signature and contract (requires/ensures) the change needs, and give every NEW function the body \`unreachable(\"todo: <what it must do>\")\` (\`unreachable: string -> a\` type-checks anywhere). Type definitions and constants are interface: write them in full. Contracts are checked: after each package agent finishes, the harness proves its requires/ensures with Z3 and refuses a body Z3 refutes, so an ensures that says what a function must return (a range, a length, a relation to its inputs) is a brief that checks itself. Never replace a working body with a todo: where an existing function must change, keep its body and either put a todo only in the new branch (for example \`if <new case> then unreachable(\"todo: ...\") else <the existing code>\`) or leave the body as it is and say in that package's brief what must change. Do not write the new bodies yourself: the package agents do."
 		echo "Dependents build against their dependencies' checkpoints, not their files. If you edit anything, run \`stubsync\` (on your PATH) afterwards: it checkpoints every package, dependencies first, and stops at the first one that does not compile. Your edits count only once stubsync succeeds."
 		printf '%s\n' "$extra"
 		if [ "$ARM" = M ]; then
