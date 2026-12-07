@@ -1114,7 +1114,7 @@ run_exit() {
         MISSION_LOG_FILE=mission-log.md
         fixture_commit() {
           git add -- mission-log.md &&
-          GIT_AUTHOR_DATE="@$1 +0000" GIT_COMMITTER_DATE="@$1 +0000" \
+          GIT_AUTHOR_DATE="@${3:-$1} +0000" GIT_COMMITTER_DATE="@$1 +0000" \
             git -c user.name="Notice Fixture" -c user.email=fixture@example.invalid \
               -c commit.gpgsign=false -c core.hooksPath="$STATE_DIR/no-hooks" \
               commit -qm "$2"
@@ -1147,6 +1147,10 @@ HEADING
           current)
             printf "## Current iteration\n" >> "$MISSION_LOG_FILE" || exit 90
             fixture_commit "$START_EPOCH" current || exit 90
+            ;;
+          rebased)
+            printf "## Rebased iteration\n" >> "$MISSION_LOG_FILE" || exit 90
+            fixture_commit "$START_EPOCH" rebased "$((START_EPOCH - 1))" || exit 90
             ;;
           1|uncommitted|outside)
             printf "## 2026-10-12 iteration record\n" >> "$MISSION_LOG_FILE" || exit 90
@@ -1327,6 +1331,78 @@ record_arm "RA-c: uncommitted record sends the late-kill notice" uncommitted 143
 record_arm "RA-d: heading outside Git sends the crash notice" outside 1 || exit 1
 record_arm "RA-e: last literal heading is blamed without shell evaluation" literal 143 || exit 1
 record_arm "RA-f: unchanged heading sends the crash notice without attribution" unchanged 1 || exit 1
+record_arm "RA-g: older author date with current committer date sends the late-kill notice" rebased 143 || exit 1
+
+echo "== mission-log record attribution: direct blame parsing (RU) =="
+# Captured with git blame --porcelain -L 2,2 -- mission-log.md in a disposable repo.
+# Each stubbed arm uses this output or edits one field of it.
+cat > "$LAB/record-blame" <<'BLAME' || exit 1
+a5641b1e6384823ea071ac386d6e43ca324d5080 2 2 1
+author Notice Fixture
+author-mail <fixture@example.invalid>
+author-time 1796609200
+author-tz +0000
+committer Notice Fixture
+committer-mail <fixture@example.invalid>
+committer-time 1796609200
+committer-tz +0000
+summary Attribution unit sample
+boundary
+filename mission-log.md
+	## Attribution unit record
+BLAME
+
+record_unit_arm() { # label expected rc expected stdout [sed program for canned blame]
+  local name="$1" want_rc="$2" want_out="$3" sd out rc=0
+  local heading='## Attribution unit record'
+  sd=$(mc_test_mktemp_d driver-notify) || return 1
+  printf '# Mission log\n' > "$sd/mission-log.md" || return 1
+  if [ "$#" -eq 4 ]; then
+    printf '%s\n' "$heading" >> "$sd/mission-log.md" || return 1
+    sed "$4" "$LAB/record-blame" > "$sd/blame" || return 1
+    cat > "$sd/git" <<'STUB' || return 1
+#!/bin/bash
+exec /bin/cat "${0%/*}/blame"
+STUB
+    chmod +x "$sd/git" || return 1
+  fi
+  out=$(
+    cd "$sd" || exit 90
+    export PATH="$sd:$PATH" HOME="$sd" TMPDIR="$sd"
+    # shellcheck source=/dev/null
+    . "$MC_BND" || exit 90
+    # shellcheck source=/dev/null
+    . "$LAB/exit_helper.sh" || exit 90
+    _mc_record_written_this_fire "$sd/mission-log.md" "$heading" 1796609319
+  ) || rc=$?
+  if [ "$rc" = "$want_rc" ] && [ "$out" = "$want_out" ]; then
+    ok "$name"
+  else
+    bad "$name" "rc=$rc (want $want_rc), stdout=<$out> (want <$want_out>)"
+  fi
+  rm -rf "$sd"
+}
+
+_ru_invalid='mission-log record attribution failed: invalid blame header or heading'
+record_unit_arm "RU-1: malformed blame SHA fails attribution" 1 "$_ru_invalid" \
+  '1s/^[0-9a-f]*/invalid/' || exit 1
+record_unit_arm "RU-2: blame for a different line fails attribution" 1 "$_ru_invalid" \
+  '1s/ 2 2 1$/ 2 3 1/' || exit 1
+record_unit_arm "RU-3: blame span of two lines fails attribution" 1 "$_ru_invalid" \
+  '1s/ 2 2 1$/ 2 2 2/' || exit 1
+record_unit_arm "RU-4: different heading in blame fails attribution" 1 "$_ru_invalid" \
+  's/Attribution unit record$/Different unit record/' || exit 1
+record_unit_arm "RU-5: missing committer-time fails attribution" 1 \
+  'mission-log record attribution failed: missing or invalid committer-time' '/^committer-time /d' || exit 1
+record_unit_arm "RU-6: all-zero SHA counts despite an older timestamp" 0 '' \
+  '1s/^[0-9a-f]*/0000000000000000000000000000000000000000/' || exit 1
+record_unit_arm "RU-7: heading absent from the log fails attribution" 1 \
+  'mission-log record attribution failed: exact heading line unavailable' || exit 1
+record_unit_arm "RU-8: valid blame at fire start counts" 0 '' \
+  's/^committer-time .*/committer-time 1796609319/' || exit 1
+record_unit_arm "RU-9: valid older blame reports existing history" 1 \
+  'last mission-log heading changed during the run but was committed before this fire started (a5641b1 at 2026-12-07T02:06:40Z) — pulled from existing history' \
+  '' || exit 1
 
 echo "== exit-path notices: source guards (G1-G3) =="
 # G_SEL: logical-line selector for the driver. Joins \-continued lines, drops comment lines,

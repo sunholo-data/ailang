@@ -1,5 +1,5 @@
 ### Fixed — Mission crash notices after a fast-forward (2026-12-07)
 
-The mission driver now checks Git blame for a changed final log heading before reporting a late kill. Pulling an older record during a failed fire preserves the crash notice used by the next fire’s bookkeeping check.
+A late-kill notice requires a log heading attributed to the current fire. If a fire fails after a fast-forward pulls in a heading committed before the fire started, the driver still sends the crash notice. The driver also sends the crash notice if attribution fails.
 
 This fixes driver:late-kill-misreads-ff-pulled-record-as-landed.
