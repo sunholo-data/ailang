@@ -12,6 +12,8 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 180 | 2026-12-07 | `driver:late-kill-misreads-ff-pulled-record-as-landed` LANDED + RESOLVED: #2669 → `127f315dd` makes a late-kill notice require the new log heading ... |
+| 179 | 2026-12-07 | NONE: no input changed since 178 except 178's own resolved ticket leaving the set (13 open, no ruling, no directive); row 80's Windows walk test st... |
 | 178 | 2026-12-06 | `idle-fingerprint:controller-inbox-ack-rewakes-next-fire` LANDED + RESOLVED: #2661 → `98162eb3d` makes `--record` keep only the snapshot's inbox id... |
 | 177 | 2026-12-06 | NONE: no input changed since 176 (same 13 tickets as 175's set, no ruling, no directive); row 80's Windows walk test still fails at `89ed8fbbd`, ro... |
 | 176 | 2026-12-06 | `idle-fingerprint:own-record-merge-rewakes-nightly` LANDED + RESOLVED: #2647 → `48c8b60fc` makes the idle fingerprint hash a nightly report's faili... |
