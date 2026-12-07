@@ -778,7 +778,7 @@
         "declassify": []
       },
       "name": "runTools",
-      "type": "(string,list[Message],list[ToolSchema],(ToolCall)-\u003estring,int)-\u003eResult[[Message],AIError]!{AI}",
+      "type": "(string,list[Message],list[ToolSchema],(ToolCall)-\u003estring,int)-\u003eResult[list[Message],AIError]!{AI}",
       "effects": [
         "AI"
       ],

@@ -313,7 +313,7 @@
         "declassify": []
       },
       "name": "defaultConfig",
-      "type": "(())-\u003e{headers: [{name: string, value: string}]}",
+      "type": "(())-\u003e{headers: list[{name: string, value: string}]}",
       "effects": [],
       "pure": true,
       "tier": "experimental"

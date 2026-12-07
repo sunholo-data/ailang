@@ -132,7 +132,7 @@
         "declassify": []
       },
       "name": "chunk",
-      "type": "(int,list[a])-\u003e[list[a]]",
+      "type": "(int,list[a])-\u003elist[list[a]]",
       "effects": [],
       "pure": true,
       "tier": "stable"
@@ -177,7 +177,7 @@
         "declassify": []
       },
       "name": "concat",
-      "type": "(list[a],list[a])-\u003e[a]",
+      "type": "(list[a],list[a])-\u003elist[a]",
       "effects": [],
       "pure": true,
       "tier": "stable"
@@ -522,7 +522,7 @@
         "declassify": []
       },
       "name": "filterE",
-      "type": "((a)-\u003ebool,list[a])-\u003e[a]",
+      "type": "((a)-\u003ebool,list[a])-\u003elist[a]",
       "effects": [],
       "pure": false,
       "tier": "stable"
@@ -747,7 +747,7 @@
         "declassify": []
       },
       "name": "flatMapE",
-      "type": "((a)-\u003elist[b],list[a])-\u003e[b]",
+      "type": "((a)-\u003elist[b],list[a])-\u003elist[b]",
       "effects": [],
       "pure": false,
       "tier": "stable"
@@ -1392,7 +1392,7 @@
         "declassify": []
       },
       "name": "mapE",
-      "type": "((a)-\u003eb,list[a])-\u003e[b]",
+      "type": "((a)-\u003eb,list[a])-\u003elist[b]",
       "effects": [],
       "pure": false,
       "tier": "stable"
@@ -1938,7 +1938,7 @@
         "declassify": []
       },
       "name": "tail",
-      "type": "(list[a])-\u003e[a]",
+      "type": "(list[a])-\u003elist[a]",
       "effects": [],
       "pure": true,
       "tier": "stable"

@@ -32,7 +32,8 @@ const (
 // renameSchemeVars returns t with every variable named in m renamed. Every
 // other field of every node (labels, budgets, provenance, nominal names,
 // effect-contract flags) is preserved. Unlike ApplySubstitution it never
-// rewrites a row's shape, so it is a pure α-renaming.
+// rewrites a row's shape, so it is a pure α-renaming, except that a list is
+// rebuilt in its canonical form (list[T], never the deprecated [T]).
 //
 // Cycle-safe: memo maps each visited node to its result, so a cyclic type is
 // rebuilt once and a revisit returns the node in progress.
@@ -98,9 +99,14 @@ func renameSchemeVars(t Type, m map[string]string) Type {
 			cp.EffectRow = renRow(typ.EffectRow)
 			return &cp
 		case *TList:
-			cp := &TList{}
+			// A list crosses the module boundary in its one canonical form,
+			// list[T] (TApp). Inference still builds the deprecated TList for a
+			// list literal or `++`, so one declared `-> [int]` exported as
+			// list[int] or [int] depending on the body, and the interface hash
+			// moved when a todo body was filled in (2026-12-06).
+			cp := &TApp{Constructor: &TCon{Name: "list"}, Args: make([]Type, 1)}
 			memo[t] = cp
-			cp.Element = ren(typ.Element)
+			cp.Args[0] = ren(typ.Element)
 			return cp
 		case *TArray:
 			cp := &TArray{}

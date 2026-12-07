@@ -852,7 +852,7 @@
         "declassify": []
       },
       "name": "lines",
-      "type": "(string)-\u003e[string]",
+      "type": "(string)-\u003elist[string]",
       "effects": [],
       "pure": true,
       "tier": "stable"
