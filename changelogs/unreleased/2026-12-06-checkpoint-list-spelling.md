@@ -1,3 +1,0 @@
-### Fixed — a list type's two spellings no longer read as a breaking change
-
-The type checker still has two representations of a list type: `list[T]` and, from a list literal, `[T]`. An export declared `-> [int]` measured as `list[int]` while its body was a stub or a `std/list` call, and as `[int]` once the body was a list literal. The checkpoint classifier (`ailang pkg checkpoint`, `ailang lock --refresh-checkpoints --dry-run`) compared signature lines as text, so filling in a body was refused as class C. Signatures are now compared with both spellings read as one type, and the refresh report's added/removed lists no longer show the spelling change. The interface hash is unchanged. Found by the package-swarm pilot: three different models were refused for it.
