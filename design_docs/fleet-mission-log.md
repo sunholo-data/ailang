@@ -1414,3 +1414,66 @@ The ticket is in fleet Authority (`tools/launchd/**`) and mechanical: an idle-sk
 - Operator request for this fire: spawn the roles as the routing table specifies, the evaluator required. The table routes planner and executor through the codex recipe, not the Agent tool, and they ran there. The evaluator ran on the Agent tool. The designer was not needed. No role was unspawnable and no fallback was used.
 - Driver routing note verbatim: (empty).
 - Cost: metered $0 (codex and Anthropic subscriptions only).
+
+## 179 — 2026-12-07 — NONE: no input changed since 178 except 178's own resolved ticket leaving the set (13 open, no ruling, no directive); row 80's Windows walk test still fails at `5c555324c`, row 78's sprint is still `in_progress` (independent sonnet judge NONE 90%) [ADMIN]
+
+**Pick**: NONE. Iteration 178's **Next** was re-measured item by item:
+1. Row 80 is not resolvable. Dev HEAD `5c555324c` (run 47723616254) still fails `TestContentHashToleratesConcurrentAtomicWrites` on Windows (`test-windows` job 146316842549, `walk_test.go:96`, 114 of 3011 hashes; job log 69,904 B with ANSI).
+2. D-FLEET-53 is unanswered: 0 allowlisted directives in 36 comments on #2504.
+3. Row 78's sprint `M-MISSION-WORKTREE-SLOTS` is still `in_progress`.
+4. The codex-lane fix has no taker.
+5. Why the fire ran: 178 picked work, so no idle record existed.
+
+**Preflight / observe** ([gates](fleet-mission-evidence/iteration179/gates.md)):
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN. Routing as configured; `MISSION_ROUTING_NOTE` and `MISSION_OVER_RATION` empty.
+- Skill: SKILL.md and all 13 `resources/*.md` match origin/dev per file at the resolved symlink target; the pin CWD is origin/dev `5c555324c` (drift 0).
+- Self-notices rc 1 on the 12-05 17:29Z rc=143 kill of iteration 174, already credited at 175. The same two transcript-scan notices on #2445 as 156–178; key names only in the private controlplane notice.
+- Died-mid-flight traces: no open `fleet/` PR; the record slot acquired clean.
+- Ledger valid, 52 rows; OPEN D-FLEET-44, 45, 52, 53, unchanged; no attended flip.
+- Tickets: 13. Against 178's snapshot the only change is the removal of 178's own resolved `idle-fingerprint:controller-inbox-ack-rewakes-next-fire`; no `last_seen` changed ([tickets.json](fleet-mission-evidence/iteration179/tickets.json)).
+- Dev HEAD `5c555324c`: 22 check-runs; non-green are the non-required `test-windows`, `Build windows-latest` and SonarCloud. The driver's idle snapshot succeeded this fire (`required=5 red=0`).
+- Since 178's base `92569f680`, the only dev commit on mission paths is 178's own `5179f651a`; the rest are pkgpar tooling, chess-run docs, finetuning docs and a `pkg checkpoint` type fix.
+
+**Did**:
+- Ran the independent judge before showing it any controller screen. It answered NONE 90% ([judge](fleet-mission-evidence/iteration179/judge.md)).
+- Verified first-party the judge's load-bearing claims: the ticket diff (only the 178 removal), the row 80 failure on HEAD's own `test-windows` log, and the sprint JSON reading `in_progress`.
+- Annotated rows 78 and 80 with this fire's readings. Rotated the 176 stamp into the status archive.
+
+**Ruled out**:
+- A draft PR for row 80's Windows race: the judge's strongest objection. The failing tests are in `internal/pkg` and `internal/runner`, which the Authority section refuses, and the row is parked as out of Authority.
+- Resolving row 78 early: D-FLEET-46's recorded answer names the sprint close as the trigger.
+- Writing to or reading the `mission-fleet` inbox: unread = open.
+
+**Retro lane**:
+- No new friction. No skill edit this fire.
+
+**Progress**:
+- Clause 1 UNMEASURED.
+- Clause 2: no ticket closed. Row 80's 48 h window runs to 12-07 15:08Z and depends on an attended Windows fix.
+- Clause 3 MET (13 open).
+- Clause 4: this fire was not idle-eligible, because 178 picked; it records an idle fingerprint at Gate 5 so the next unchanged fire is free.
+- Clause 5 preserved (no code landed).
+- Harness share over the last 20 iterations: 6/20.
+- Goal unmoved.
+
+**Validation**: darwin/arm64. Before the record commit: `mission_decisions.sh --check`; `go test ./internal/mission/ -run Canonical`; the stamp regex; the STATUS rotation assertions; the secret scan; the routing-models check.
+
+**Landing**: record-only PR `fleet/i179-record`, merged at Gate 3b once its required checks pass.
+
+**Next**:
+1. Row 80: resolve under D-FLEET-46 = A once `test-windows` passes the named tests (an attended Windows fix).
+2. D-FLEET-53 once answered.
+3. Row 78 once M-MISSION-WORKTREE-SLOTS closes.
+4. The codex-lane `completed_at` fix (165), attended.
+5. Otherwise idle.
+
+**Routing evidence**: base=`5c555324c752b3dd13e6f52f380a8573372cca80`@2026-12-07T04:01:27Z (Gate 4; the Gate 1 base was `5c555324c752b3dd13e6f52f380a8573372cca80`@2026-12-07T03:59:15Z).
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer: not spawned (resolver `recipe claude:claude-opus-5-5`). Nothing to design.
+- Planner: not spawned (pin `codex:gpt-6.2-sol`). Nothing to plan.
+- Executor: not spawned (resolver `recipe codex:gpt-6.2-sol`). Nothing to build.
+- Evaluator: resolver `agent-tool sonnet`. Run as Agent tool `model=sonnet`, `MISSION-ROLE: evaluator`, foreground, read-only: 1 spawn, 58,555 tok, 7 tool calls, about 46 s.
+- Judge independence: sonnet ≠ opus controller. The brief carried the question and pointers to the inputs, not the controller's screen or verdict.
+- Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran on the Agent tool. Designer, planner and executor had no work on a NONE fire. No role was unspawnable and no fallback was used.
+- Driver routing note verbatim: (empty).
+- Cost: metered $0.
