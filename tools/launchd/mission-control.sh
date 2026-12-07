@@ -383,6 +383,50 @@ _mc_exit_notice() {
   return 0
 }
 
+_mc_record_written_this_fire() {
+  local file="$1" heading="$2" start_epoch="$3" dir=. match line git_rc
+  local sha source_line blamed_line span extra at iso
+  if ! match=$(grep -nxF -- "$heading" "$file" 2>/dev/null | tail -1) || [ -z "$match" ]; then
+    printf '%s\n' 'mission-log record attribution failed: exact heading line unavailable'
+    return 1
+  fi
+  line=${match%%:*}
+  case "$file" in */*) dir=${file%/*}; dir=${dir:-/} ;; esac
+  LC_ALL=C _mc_bounded 5 git --no-lazy-fetch -C "$dir" --no-pager blame --no-textconv \
+    --ignore-revs-file '' --porcelain -L "$line,$line" -- "${file##*/}" || {
+    git_rc=$?
+    case "$MC_BOUNDED_OUT" in
+      *'not a git repository'*|*'must be run in a work tree'*)
+        printf '%s\n' 'mission-log record attribution failed: log is outside a Git work tree' ;;
+      *) printf 'mission-log record attribution failed: git blame failed (rc=%s)\n' "$git_rc" ;;
+    esac
+    return 1 # record blame unavailable
+  }
+  if ! read -r sha source_line blamed_line span extra <<< "$MC_BOUNDED_OUT" ||
+     ! [[ $sha =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ && $source_line =~ ^[0-9]+$ ]] ||
+     [ "$blamed_line" != "$line" ] || [ "$span" != 1 ] || [ -n "$extra" ] ||
+     [ "${MC_BOUNDED_OUT##*$'\n'}" != $'\t'"$heading" ]; then
+    printf '%s\n' 'mission-log record attribution failed: invalid blame header or heading'
+    return 1
+  fi
+  if ! at=$(printf '%s\n' "$MC_BOUNDED_OUT" | awk '
+    $1 == "committer-time" { n++; if (NF == 2 && $2 ~ /^[0-9]+$/) stamp=$2 }
+    END { if (n != 1 || stamp == "") exit 1; print stamp }
+  '); then
+    printf '%s\n' 'mission-log record attribution failed: missing or invalid committer-time'
+    return 1
+  fi
+  if [[ $sha =~ ^0+$ ]]; then return 0; fi # uncommitted record
+  if [ "$at" -ge "$start_epoch" ] 2>/dev/null; then return 0; fi # record age cutoff
+  if ! [ "$at" -lt "$start_epoch" ] 2>/dev/null ||
+     ! iso=$(date -ur "$at" '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null); then
+    printf '%s\n' 'mission-log record attribution failed: unusable epoch'
+    return 1
+  fi
+  printf 'last mission-log heading changed during the run but was committed before this fire started (%s at %s) — pulled from existing history\n' "${sha:0:7}" "$iso"
+  return 1
+}
+
 # --- stall detection (see the stall watchdog below) -------------------------
 # _mc_descendants PID → echoes PID and every descendant PID (one per line).
 _mc_descendants() {
@@ -2829,6 +2873,8 @@ _mc_run_once() {
 # notice below can tell "iteration lost" from "iteration recorded itself, then a
 # watchdog killed a lingering child" (iter-145, 2026-08-05: report landed 14:35,
 # SIGTERM 14:41, and the FAILED comment sent a human to re-check landed work).
+# driver:late-kill-misreads-ff-pulled-record-as-landed: a fast-forward can change
+# the last heading by importing an earlier fire's record, so attribute the line before reporting a late kill.
 MISSION_LOG_FILE="${MISSION_DOC%.md}-log.md"
 pre_last_record=$(grep '^## ' "$MISSION_LOG_FILE" 2>/dev/null | tail -1)
 
@@ -3013,9 +3059,15 @@ esac
 # --- FINAL RC NOTICE START ---
 if [ "$RC" -ne 0 ]; then
   post_last_record=$(grep '^## ' "$MISSION_LOG_FILE" 2>/dev/null | tail -1)
+  record_landed=0
   if [ -n "$post_last_record" ] && [ "$post_last_record" != "$pre_last_record" ]; then
-    # The mission log gained a record during this run: the work landed and the
-    # non-zero exit is a late kill of a lingering child, not a lost iteration.
+    if record_reason=$(_mc_record_written_this_fire "$MISSION_LOG_FILE" "$post_last_record" "$START_EPOCH"); then
+      record_landed=1
+    else
+      log "$record_reason"
+    fi
+  fi
+  if [ "$record_landed" -eq 1 ]; then
     log "iteration exited rc=$RC AFTER recording itself — late kill, work landed"
     rm -f "$STATE_DIR/mission-${MISSION_NAME:-control}-rcfail.episode"   # not a crash episode
     _mc_exit_notice late-kill "Mission iteration killed post-record (rc=$RC) — work landed" \

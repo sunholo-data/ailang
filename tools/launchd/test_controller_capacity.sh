@@ -47,6 +47,7 @@ awk '/^_mc_notice_suppressed\(\) \{/,/^\}$/' "$DRV" >> "$X/fns.sh"
 # killed-post-record counts below go to 0 for the wrong reason (undefined function), so the guard
 # below names the missing extraction instead.
 awk '/^_mc_exit_notice\(\) \{/,/^\}$/' "$DRV" >> "$X/fns.sh"
+awk '/^_mc_record_written_this_fire\(\) \{/,/^\}$/' "$DRV" >> "$X/fns.sh"
 awk '/^_mc_canon_id\(\) \{/,/^\}$/'          "$DRV" >> "$X/fns.sh"
 awk '/^_mc_demote\(\) /'                     "$DRV" >> "$X/fns.sh"
 awk '/^_mc_is_demoted\(\) \{/,/^\}$/'        "$DRV" >> "$X/fns.sh"
@@ -71,6 +72,10 @@ done
   || { echo "FAIL extraction: retry loop cut short (missing RUNTIME_QUOTA_SIG/TRANSIENT_SIG)"; exit 1; }
 /usr/bin/grep -q '^_mc_exit_notice()' "$X/fns.sh" \
   || { echo "FAIL extraction: _mc_exit_notice not found in $DRV"; exit 1; }
+/usr/bin/grep -q '^_mc_record_written_this_fire()' "$X/fns.sh" \
+  || { echo "FAIL extraction: _mc_record_written_this_fire not found in $DRV"; exit 1; }
+/usr/bin/grep -q '^_mc_bounded()' "$X/fns.sh" \
+  || { echo "FAIL extraction: _mc_bounded not found in $PROBE_LIB"; exit 1; }
 /usr/bin/grep -q '^_mc_run_once()' "$X/fns.sh" && /usr/bin/grep -q '^select_model()' "$X/fns.sh" \
   && /usr/bin/grep -q '^_mc_is_over_ration()' "$X/fns.sh" \
   || { echo "FAIL extraction: function boundaries not found"; exit 1; }
@@ -164,6 +169,24 @@ runcase() {
     OVERRIDE_FILE="$LAB/no-override"; MISSION_MODEL=""; PREFS=""; PROBE_TIMEOUT=5
     CONTROLLER_FALLBACK="$CHAIN"
     MC_DEMOTED=""; [ "$MODE" = full ] && MC_PAUSED=0
+    if [ -f "$LAB/landed" ]; then
+      for git_var in "${!GIT_@}"; do unset "$git_var"; done
+      export TMPDIR="$LAB/tmp"
+      export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_CEILING_DIRECTORIES="$ROOT"
+      fixture_date="@$((START_EPOCH - 2)) +0000"
+      if ! {
+        mkdir -p "$TMPDIR" "$LAB/no-hooks" &&
+          printf '# Mission log\n' > "$LAB/mission-log.md" &&
+          git -C "$LAB" init -q --template= &&
+          git -C "$LAB" add -- mission-log.md &&
+          GIT_AUTHOR_DATE="$fixture_date" GIT_COMMITTER_DATE="$fixture_date" \
+            git -C "$LAB" -c user.name="Capacity Fixture" -c user.email=fixture@example.invalid \
+              -c commit.gpgsign=false -c core.hooksPath="$LAB/no-hooks" commit -qm base
+      }; then
+        echo "FAIL harness: unable to seed mission-log fixture"
+        exit 90
+      fi
+    fi
     . "$X/vars.sh"
     . "$X/fns.sh"
     # Seams: the billing reader is out of scope (nothing is over ration); probes all pass for pi.
