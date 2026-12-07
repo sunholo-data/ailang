@@ -55,7 +55,7 @@ func ContentHash(dir string) (string, error) {
 		// Write the relative path as a separator (so renaming changes the hash)
 		fmt.Fprintf(h, "file:%s\n", rel)
 
-		f, err := os.Open(filepath.Join(dir, filepath.FromSlash(rel)))
+		f, err := openShared(filepath.Join(dir, filepath.FromSlash(rel)))
 		if err != nil {
 			return "", fmt.Errorf("failed to open %s: %w", rel, err)
 		}

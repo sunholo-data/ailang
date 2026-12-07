@@ -343,10 +343,14 @@ func (s *LeaseStore) lock(path string) (func(), error) {
 			f.Close()
 			return func() { _ = os.Remove(lockPath) }, nil
 		}
-		if !errors.Is(err, fs.ErrExist) {
+		if !errors.Is(err, fs.ErrExist) && !windowsTransient(err) {
 			return nil, fmt.Errorf("lease lock: %w", err)
 		}
 		if time.Now().After(deadline) {
+			if windowsTransient(err) {
+				// Still denied at the deadline: report the denial, not a held lock.
+				return nil, fmt.Errorf("lease lock: %w", err)
+			}
 			age := "unknown age"
 			if st, sErr := os.Stat(lockPath); sErr == nil {
 				age = "held for " + time.Since(st.ModTime()).Round(time.Second).String()
