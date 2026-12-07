@@ -106,6 +106,7 @@ def init():
     for p in waves(REPO):
         lock(REPO / p, b)
     sh(["git", "init", "-q", "-b", "main", str(REPO)])
+    (REPO / ".gitignore").write_text(".ailang/\n")  # ailang's compile cache, which the oracle's runs create
     git("add", "-A")
     git("commit", "-qm", "chess base (path resolution, locked)")
     git("tag", "base")
