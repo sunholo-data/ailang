@@ -9,7 +9,7 @@
 ## Round 1 commit `37398143c`
 - `make test-launchd-drivers` rc 0, `run-suites: all 65 suites passed` (399 s).
 
-## Round 2 commit `ca309c91d` — the eight round-1 survivors, stock timing
+## Round 2 commit `ca309c91d` — the eight reachable round-1 survivors, stock timing (the judge table lists nine; M13, the unusable-epoch guard, is unreachable)
 Each mutant was a line-addressed `sed` of the committed driver in a scratch tree that keeps `tools/pi-extensions/` beside `tools/launchd/`, run with `MC_NOTIFY_DRIVER`. Unmutated scratch control: rc 0, `==== 131 passed, 0 failed ====`.
 
 | mutant | change | result |
