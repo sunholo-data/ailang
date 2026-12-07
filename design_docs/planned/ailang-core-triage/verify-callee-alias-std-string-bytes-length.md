@@ -1,0 +1,13 @@
+# `ailang verify` bare-name callee gate fires on aliased `std/string.length` vs `std/bytes.length`
+
+- **Date**: 2026-12-07
+- **Class**: already-covered
+- **Recommend**: duplicate-of design_docs/planned/v0_64_0/m-verify-coverage-tail.md
+- **Searched**: `bare name`, `callee identity`, `S7`, `CALLS NOT CHECKED`, `alias` across `design_docs/` (planned + implemented); read `design_docs/planned/v0_61_0/m-verify-soundness-coverage-program.md` (M1/S7) and `design_docs/planned/v0_64_0/m-verify-coverage-tail.md` (T1); inspected `internal/smt/callee_gates.go`, `callee_identity.go`, `verify_caller_requires.go`, `cmd/ailang/verify_print.go`. Nearest unrelated row: `effectful-callback-misread-as-name-collision.md` (typechecker collision *hint*, a different layer).
+- **Estimate**: omitted (duplicate)
+
+The reported advisory is the S7 callee-identity gate working as designed, surfacing through the transitive requires-check path: `firstMisresolvedCallee` (`internal/smt/callee_identity.go`) rejects via `calleeGateRejections` (`internal/smt/callee_gates.go`), `callerRequires` (`internal/smt/verify_caller_requires.go`) converts the encode skip into a `CaveatRequiresUnchecked`, and `cmd/ailang/verify_print.go:139` prints it as `◌ CALLS NOT CHECKED`. It is a sound skip, not a wrong verdict: the encoder keys callee define-funs, `SurfaceParams`/`SurfaceReturnSorts` and the body lookup `findFuncBodyInAnyProg` all by **bare name**, root program first then imported programs in sorted path order — so with both `std/string` and `std/bytes` loaded, a bare `length` lookup genuinely binds `std/bytes` even though the surface import alias (`length as bytesLength`) makes the call site unambiguous.
+
+**Already covered by planned work**: `m-verify-coverage-tail.md` T1 keys callees by `(module, name, type arguments)` and retires the S7 gate entirely (D-T3); the `m-verify-soundness-coverage-program.md` remaining-work table already counts 9 corpus skips from this gate (`std/option.map` vs `std/list.map` etc.). This report's case is a tenth instance of the same known gap, not a new one.
+
+One correction to the report's implied remedy worth banking for whoever picks up T1: **alias-aware call-site resolution alone would not fix this**. Even if the verifier resolved `length` to `std/string` correctly using the import alias, the Z3 script would still declare two `define-fun`s named `length` (one per module) — the collision is at the symbol level, not the resolution level. Only T1's qualified `(module, name)` keying removes it, which is further evidence the existing plan (not a patch) is the right vehicle. No new design doc is warranted; if anything, this case is a good extra e2e probe for T1's "S7 probe still VIOLATION" CLI pin list.
