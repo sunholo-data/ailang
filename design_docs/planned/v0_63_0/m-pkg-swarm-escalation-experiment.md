@@ -671,6 +671,42 @@ change, checked with both binaries). Runs from now on use that binary.
 gives solo-like time at about 20% less cost. Cost gives about half solo's cost at 1.6–3 times
 the time. Interfaces first with Haiku sits between them on both and is the most variable.
 
+## Chess run 7 (2026-12-07): the fixed binary, and contracts as checked briefs
+
+Binary `ae09f8e74`, which contains three fixes:
+- `96f050c08`: an exported list type is always `list[T]` at the module boundary;
+- `6e99f4d93`: the classifier reads both spellings as one type;
+- `ae09f8e74`: package-mode verify prints counterexamples.
+
+Harness `266ba8f6a`: a package agent's body must satisfy its contracts. The harness runs
+`ailang pkg quality --json --no-run`, which is the registry validator's own checks, locally, in
+under a second. It refuses a body Z3 refutes and passes the counterexample to the next tier. The
+lead is told its contracts are checked.
+
+| Request | F, Haiku workers | M, objective cost |
+|---|---|---|
+| 1 SAN | 214 s, $0.81 | 164 s, $0.26 (layered) |
+| 2 Game | 185 s, $0.57 | 245 s, $0.26 (layered) |
+| 3 Chess960 | 665 s, $1.70 | 709 s, $0.73 (layered) |
+| 4 Tools | 203 s, $0.74 | 169 s, $0.42 (parallel) |
+| All four | 1,267 s, $3.82 | 1,287 s, **$1.67** |
+
+Both runs passed every hidden case. **No class-C refusal, no dispute and no ladder climb in either
+run:** every package succeeded at tier 0, which no arm-F run had done before. The list-spelling
+fix removed the only cause of class C that arm F had ever hit.
+
+**Told that contracts are proved, the lead wrote more of them.** Contracts in the final
+repository: 13 in run 6's arm F, 30 here (15 proved by Z3); the cost run's lead, mostly in layered
+mode, wrote 14. No body was refuted in either run. So the gate cost nothing, and its value here is
+the contracts it encouraged. Request 3's slowest package (`movegen`, Chess960 castling) took Haiku
+465 s and 46 turns. That is the speed floor again, not the gate.
+
+**The cost objective is now three for three:** $1.79, $1.95, $1.67, against solo's $3.37–4.28.
+
+**Validator or on-device:** on-device. `pkg quality` is the validator's code, run locally, so a
+swarm gains nothing from the registry except latency, an immutable publish and version skew.
+The registry stays the final gate when a finished package is published.
+
 ## Roadmap: run swarms under AILANG World (decided 2026-12-06)
 
 Mark's ruling: **test the swarm as designed today, outside World; the long-term home is AILANG
