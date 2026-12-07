@@ -788,7 +788,7 @@ check. Those are ordinary agent mistakes, not World getting in the way.
 
 **Working only through World costs time, not quality or money.** WA took 1.7× arm A's time on
 the same requests and cost about the same; across four solo runs outside World, arm A cost
-$3.37–4.28 for requests 1–4, and WA cost $4.09. This is one run, and it compares two harnesses,
+$3.37–4.29 for requests 1–4, and WA cost $4.09. This is one run, and it compares two harnesses,
 which the measurement caveat below warns against, so it is a description, not an effect. World's
 own `episode report <episode>` shows every call.
 
