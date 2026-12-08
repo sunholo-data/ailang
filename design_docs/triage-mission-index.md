@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 82 | 2026-12-08 | Cross-vendor review preserves the callback issue and holds two new triage notes [ADMIN] |
 | 81 | 2026-12-07 | Cross-vendor review attests cache-breakpoint triage and parks two superseded CI cards [ADMIN] |
 | 80 | 2026-12-07 | Independent triage holds three release checks and labels two issues [ADMIN] |
 | 79 | 2026-12-06 | Windows check holds and three operator decisions [ADMIN] |
