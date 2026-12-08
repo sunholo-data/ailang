@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 182 | 2026-12-08 | `recipe:codex-role-gocache-not-forwarded` LANDED + RESOLVED: #2679 → `f07a5b5b2` makes `mc_codex_env_args` forward exactly `GOCACHE` and `GOMODCACH... |
 | 181 | 2026-12-07 | D-FLEET-46 = A: RESOLVED `ci:pkg-docs-home-and-pkg-walk-windows-fixtures` (`acaf9a301`): all three shapes green at `5219f456d`, the Windows walk te... |
 | 180 | 2026-12-07 | `driver:late-kill-misreads-ff-pulled-record-as-landed` LANDED + RESOLVED: #2669 → `127f315dd` makes a late-kill notice require the new log heading ... |
 | 179 | 2026-12-07 | NONE: no input changed since 178 except 178's own resolved ticket leaving the set (13 open, no ruling, no directive); row 80's Windows walk test st... |
