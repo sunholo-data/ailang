@@ -322,17 +322,13 @@ made the fail-closed answer moot this time but won't always.
 Measured 2026-10-01 at `91eb860a2`: `docs/docs` is 184 pages / 68,687 lines. Each item records the
 **line count before**; the evaluator checks the line count after. Targets are ceilings, not goals.
 
-1. `[PARKED-ON-LANE]` **docs-14 · clause 5 · three camps: two pages → half a page.** `guides/three-camps-comparison.md`
+1. `[NEXT]` **docs-14 · clause 5 · three camps: two pages → half a page.** `guides/three-camps-comparison.md`
    (213 lines) + `guides/three-camps-self-audit.md` (276) + a mention in `intro.mdx` say one thing.
    Mark 2026-10-01: "two pages on three camps is almost 1.5 pages too many". Keep ONE short section
    (≤60 lines) wherever the comparison already lives best, delete the other page, redirect both
    URLs. Measure inbound links before deleting.
-   **Iteration17 (2026-10-01): plan ready, product execution held.** Independent judge transport
-   is unavailable: Agent `sonnet` rejected; Ollama fallback over ration; OpenRouter MiniMax guarded
-   launcher rc15 `sandbox_unavailable`. Resume when declared Sonnet becomes spawnable OR canonical
-   pi runtime exists and judge launcher/handshake succeeds (recheck quota first). See the banked
-   [sprint plan](docs-14-sprint-plan.md). No independent review has occurred; no website changes landed.
-   `[HARNESS] ticket:judge-transport:sonnet-unavailable-pi-sandbox-runtime` (blocking all product work).
+   **Unparked 2026-12-08 (Mark, attended):** all lanes verified READY and `docs-mission` is now running
+   under AILANG World (`ailang-docs-codex`). Existing [sprint plan](docs-14-sprint-plan.md) stands.
 2. `[NEXT]` **docs-15 · clause 5 · the 10 historical prompt pages (22,788 lines — a third of the
    site).** `docs/docs/prompts/v*.md` publish every old teaching prompt as a page. First prove what
    consumes them (raw URLs fetched by models or evals? `prompts/` at the repo root is the source —
@@ -358,8 +354,8 @@ Measured 2026-10-01 at `91eb860a2`: `docs/docs` is 184 pages / 68,687 lines. Eac
    (954), `go-interop.md` (908): cut version narration and history to the changelog, check every
    command and flag against the binary (CLI went 89 → 17 top-level commands; old names still
    resolve as routes, so teach the new ones). One page per iteration, largest first.
-7. **docs-19 · clause 4 · release gap v0.36 → v0.49.** 44 releases since the pause, 86 commits
-   touched `docs/docs`. List user-facing features with no page; add each as a section in an existing
+7. **docs-19 · clause 4 · release gap v0.36 → v1.0.0-rc.5 (widened 2026-12-08, Mark attended).**
+   List user-facing features shipped since v0.36 with no page; add each as a section in an existing
    page where one fits. Ranked below clause 5 on purpose.
 8. **docs-20 · clause 6 · benchmark report freshness.** Uncommitted `os/latest.json` /
    `os/history.json` changes sat in the main checkout on 2026-10-01 — establish their source and
