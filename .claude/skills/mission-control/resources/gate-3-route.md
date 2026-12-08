@@ -171,7 +171,7 @@ value matches `^([a-z_]+):(.+)$`, DO NOT use the Agent tool. Split it (`PROVIDER
      [ "$sz" -ge 200 ] || { echo "FATAL: $DIRECTIVE only ${sz}B — suspected truncation" >&2; exit 64; }
      PROMPT="$(cat "$DIRECTIVE")"; [ -n "$PROMPT" ] || { echo "FATAL: empty prompt" >&2; exit 64; }
      deadline=$(( $(date +%s) + 1800 ))   # 30-min hard cap
-     GOCACHE=$(go env GOCACHE); GOMODCACHE=$(go env GOMODCACHE)
+     export GOCACHE="$(go env GOCACHE)" GOMODCACHE="$(go env GOMODCACHE)"
      ( exec /bin/bash "$MISSION_DRIVER_ROOT/scripts/mission_scoped_run.sh" codex-role -- codex exec --model "$MODEL" -c features.multi_agent_v2.expose_spawn_agent_model_overrides=false \
          --sandbox workspace-write \
          --add-dir "$GOCACHE" --add-dir "$GOMODCACHE" \
@@ -247,8 +247,9 @@ value matches `^([a-z_]+):(.+)$`, DO NOT use the Agent tool. Split it (`PROVIDER
      - **Sandbox directories and evidence:** keep `--add-dir "$GOCACHE" --add-dir "$GOMODCACHE"`.
        **Shared `GOCACHE` rule:** Never override `GOCACHE` into a per-iteration scratch directory
        (e.g. `plan-scratch/go-cache` or `store-gate.*/go-cache`) or `cp -R` `$GOCACHE` into scratch;
-       always inherit `$GOCACHE` (`$HOME/.cache/ailang-mission-go`) via `--add-dir "$GOCACHE"` so Go's
-       build cache stays shared and auto-trimmed instead of stranding 10–100 GB per iteration.
+       `codex-env-args.sh` forwards `$GOCACHE` (`$HOME/.cache/ailang-mission-go`) into the role so Go
+       selects that path. `--add-dir "$GOCACHE"` grants write access. Both are required to keep Go's
+       build cache shared and auto-trimmed instead of stranding 10–100 GB per iteration.
        **In-sandbox gate verdicts are NOT evidence**: socket-touching checks
        are `UNINFORMATIVE UNDER SANDBOX`, and the controller re-verifies load-bearing premises
        outside the sandbox before handing the plan to the executor.
