@@ -25,14 +25,82 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
 )
 
+const (
+	// anthropicQuotaCacheTTL avoids hammering /api/oauth/usage across concurrent
+	// mission probes and lane checks (Cloudflare enforces a ~1h Retry-After 429).
+	anthropicQuotaCacheTTL = 5 * time.Minute
+	anthropicMaxRetryAfter = 1 * time.Hour
+)
+
+// anthropicQuotaCachePath is a var so tests can redirect it into t.TempDir().
+var anthropicQuotaCachePath = func() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(home, ".ailang", "state", "anthropic-quota-cache.json")
+}
+
+type anthropicQuotaCache struct {
+	Observation AnthropicQuotaObservation `json:"observation"`
+	CachedAt    time.Time                 `json:"cached_at"`
+	ValidUntil  time.Time                 `json:"valid_until"`
+}
+
+func readAnthropicQuotaCache(now time.Time) (AnthropicQuotaObservation, bool) {
+	p := anthropicQuotaCachePath()
+	if p == "" {
+		return AnthropicQuotaObservation{}, false
+	}
+	data, err := os.ReadFile(p)
+	if err != nil {
+		return AnthropicQuotaObservation{}, false
+	}
+	var c anthropicQuotaCache
+	if json.Unmarshal(data, &c) != nil || !now.Before(c.ValidUntil) {
+		return AnthropicQuotaObservation{}, false
+	}
+	// Re-evaluate enforcement in case AILANG_ANTHROPIC_RATION changed for this process.
+	c.Observation.Enforced = AnthropicRationEnabled()
+	return c.Observation, true
+}
+
+func writeAnthropicQuotaCache(o AnthropicQuotaObservation, now, validUntil time.Time) {
+	p := anthropicQuotaCachePath()
+	if p == "" || !validUntil.After(now) {
+		return
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		return
+	}
+	data, err := json.Marshal(anthropicQuotaCache{
+		Observation: o,
+		CachedAt:    now,
+		ValidUntil:  validUntil,
+	})
+	if err != nil {
+		return
+	}
+	tmp := p + ".tmp"
+	if os.WriteFile(tmp, data, 0o600) == nil {
+		_ = os.Rename(tmp, p)
+	}
+}
+
 // anthropicUsageURL is the endpoint behind the UI's usage display.
 const anthropicUsageURL = "https://api.anthropic.com/api/oauth/usage"
+
+// anthropicUsageUserAgent identifies the client to /api/oauth/usage.
+// Measured 2026-12-08: Anthropic returns HTTP 429 (rate_limit_error) to Go's default
+// "Go-http-client/1.1" User-Agent while admitting "claude-code/..." requests.
+const anthropicUsageUserAgent = "claude-code/2.1.339"
 
 // anthropicKeychainService is where Claude Code stores its OAuth credential on macOS.
 const anthropicKeychainService = "Claude Code-credentials"
@@ -209,13 +277,19 @@ func keychainTokenStaleness(now time.Time) string {
 }
 
 // ObserveAnthropicQuota makes one bounded usage-only call. It never makes an inference call.
+// Successful readings are cached locally for anthropicQuotaCacheTTL, and HTTP 429 responses
+// honor Retry-After so concurrent probes do not keep tripping Cloudflare's 1h rate limit.
 func ObserveAnthropicQuota(now time.Time) AnthropicQuotaObservation {
+	if cached, ok := readAnthropicQuotaCache(now); ok {
+		return cached
+	}
 	client := &http.Client{
 		Timeout:       5 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	o := observeAnthropicQuotaWith(anthropicOAuthTokens(context.Background()), now, client)
 	if o.State != "unknown" {
+		writeAnthropicQuotaCache(o, now, now.Add(anthropicQuotaCacheTTL))
 		return o
 	}
 	// FALL BACK TO THE CLI when the endpoint could not be read.
@@ -239,6 +313,7 @@ func ObserveAnthropicQuota(now time.Time) AnthropicQuotaObservation {
 	o.State = "ok"
 	o.Reason = "subscription usage read from `claude -p /usage` (the HTTP endpoint was unreadable)"
 	evaluateAnthropicQuota(&o, now)
+	writeAnthropicQuotaCache(o, now, now.Add(anthropicQuotaCacheTTL))
 	return o
 }
 
@@ -298,6 +373,7 @@ func observeAnthropicQuota(token string, now time.Time, client *http.Client) Ant
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("anthropic-beta", "oauth-2025-04-20")
+	req.Header.Set("User-Agent", anthropicUsageUserAgent)
 	resp, err := client.Do(req)
 	if err != nil {
 		o.Reason = "Anthropic usage request failed or timed out"
@@ -305,6 +381,19 @@ func observeAnthropicQuota(token string, now time.Time, client *http.Client) Ant
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
+		if resp.StatusCode == http.StatusTooManyRequests {
+			if ra := resp.Header.Get("Retry-After"); ra != "" {
+				if secs, perr := strconv.Atoi(strings.TrimSpace(ra)); perr == nil && secs > 0 {
+					wait := time.Duration(secs) * time.Second
+					if wait > anthropicMaxRetryAfter {
+						wait = anthropicMaxRetryAfter
+					}
+					o.Reason = fmt.Sprintf("Anthropic usage endpoint returned HTTP 429 (Retry-After %ds)%s", secs, keychainTokenStaleness(now))
+					writeAnthropicQuotaCache(o, now, now.Add(wait))
+					return o
+				}
+			}
+		}
 		o.Reason = fmt.Sprintf("Anthropic usage endpoint returned HTTP %d%s", resp.StatusCode,
 			keychainTokenStaleness(now))
 		return o

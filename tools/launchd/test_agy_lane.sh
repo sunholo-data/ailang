@@ -113,8 +113,8 @@ printf '%s' "$_lane_degraded" | grep -q '\*\*agy\*\* lane `gemini-4-neon-high` u
   || fail "degradation ledger does not name the agy lane and rc: $_lane_degraded"
 echo "PASS role loop: agy pin probed, kept when healthy, advanced along its chain when dead"
 
-# 5. Controller selection never runs agy as the controller.
-grep -q 'agy:\*)' "$DRIVER" && grep -q "is an agy role lane, not a controller" "$DRIVER" \
-  || fail "controller selection has no explicit agy refusal"
-echo "PASS controller selection refuses agy explicitly"
+# 5. Controller selection supports agy via _mc_probe_agy and agy-controller secrets scope.
+grep -q 'agy:\*)' "$DRIVER" && grep -q 'AILANG_SECRETS_LANE=agy-controller' "$DRIVER" && grep -q '_mc_probe_agy "${m#agy:}"' "$DRIVER" \
+  || fail "controller selection missing agy probe or agy-controller secrets lane"
+echo "PASS controller selection supports agy via _mc_probe_agy and agy-controller"
 echo "ALL PASS test_agy_lane.sh"

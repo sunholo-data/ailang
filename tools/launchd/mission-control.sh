@@ -950,7 +950,7 @@ _mc_mem_ok() {
 # UPGRADE 2026-11-17 (Mark, attended: "upgrade our defaults to these"): every codex:gpt-6.1-sol
 # default -> codex:gpt-6.2-sol. Same $2/$10 list. Needs codex-cli >= 0.169.0 — 0.159.2 400s
 # gpt-6.2-sol on the ChatGPT account exactly like a nonexistent model (probed 2026-11-17).
-PREFS="${MISSION_MODEL_PREFS:-claude-opus-5-5,codex:gpt-6.2-sol}"
+PREFS="${MISSION_MODEL_PREFS:-claude-opus-5-5,codex:gpt-6.2-sol,agy:gemini-4-neon-high}"
 # CONTROLLER_FALLBACK is an ordered COMMA CHAIN walked left to right (Mark, attended
 # 2026-08-31: "a longer chain of redundancies after codex", explicitly NOT a new default —
 # codex keeps its rung; the pi rungs exist so a simultaneous Anthropic+codex dry-out no
@@ -981,7 +981,7 @@ PREFS="${MISSION_MODEL_PREFS:-claude-opus-5-5,codex:gpt-6.2-sol}"
 # a config fault, since capped). The model itself was not the problem: across 12 failed GLM
 # fires one was model behaviour. The flat-rate Ollama GLM rung stays as the last resort, and
 # GLM stays a designer and quorum reviewer.
-CONTROLLER_FALLBACK="${MISSION_CONTROLLER_FALLBACK:-pi:ollama/glm-5.3:cloud}"
+CONTROLLER_FALLBACK="${MISSION_CONTROLLER_FALLBACK:-pi:ollama/glm-5.4:cloud}"
 NOTIFY_TIMEOUT="${MISSION_NOTIFY_TIMEOUT:-30}"   # per-notify wall-clock cap, seconds (D-60)
 
 # Model probes + ration gate live in lib/lane-probe.sh (shared with mission-lane-check.sh).
@@ -1038,6 +1038,7 @@ _mc_set_controller() {
   case "$requested" in
     codex:*) CONTROLLER_PROVIDER=codex; MODEL="${requested#codex:}"; MISSION_ANTHROPIC_AVAILABLE=0 ;;
     pi:*) CONTROLLER_PROVIDER=pi; MODEL="${requested#pi:}"; MISSION_ANTHROPIC_AVAILABLE=0 ;;
+    agy:*) CONTROLLER_PROVIDER=agy; MODEL="${requested#agy:}"; MISSION_ANTHROPIC_AVAILABLE=0 ;;
     claude:*) CONTROLLER_PROVIDER=claude; MODEL="${requested#claude:}"; MISSION_ANTHROPIC_AVAILABLE=1 ;;
     *) CONTROLLER_PROVIDER=claude; MODEL="$requested"; MISSION_ANTHROPIC_AVAILABLE=1 ;;
   esac
@@ -1109,10 +1110,10 @@ select_model() {
         log "controller preference $m probe failed (rc=$rcode within ${PROBE_TIMEOUT}s) — falling through"
         ;;
       agy:*)
-        # agy (internal/executor/agy) serves ROLES via `ailang exec agy`; nothing here can
-        # run it as the controller session. Skipped loudly rather than probed as a claude
-        # alias (the `*)` arm below), which would fail and read as an Anthropic outage.
-        log "controller preference $m is an agy role lane, not a controller — skipping"
+        _mc_probe_agy "${m#agy:}"
+        rcode=$?
+        if [ "$rcode" -eq 0 ]; then _mc_set_controller "$m" "probe ok"; return 0; fi
+        log "controller preference $m probe failed (rc=$rcode within ${PROBE_TIMEOUT}s) — falling through"
         ;;
       *)
         _mc_probe "$m"; rcode=$?
@@ -1161,7 +1162,16 @@ select_model() {
         fi
         log "pi controller rung '$m' probe failed (rc=$rcode within ${PROBE_TIMEOUT}s) — falling through"
         ;;
-      agy:*) log "CONTROLLER_FALLBACK entry '$fb' is an agy role lane, not a controller — skipping" ;;
+      agy:*)
+        m="${fb#agy:}"
+        _mc_probe_agy "$m"
+        rcode=$?
+        if [ "$rcode" -eq 0 ]; then
+          _mc_set_controller "$fb" "Anthropic+codex unavailable; agy fallback rung"
+          return 0
+        fi
+        log "agy controller rung '$m' probe failed (rc=$rcode within ${PROBE_TIMEOUT}s) — falling through"
+        ;;
       *) log "unsupported CONTROLLER_FALLBACK entry '$fb' (expected codex:<model> or pi:<model>) — skipping" ;;
     esac
   done
@@ -1455,12 +1465,14 @@ export MISSION_DESIGNER_MODEL="${MISSION_DESIGNER_MODEL:-claude:claude-opus-5-5}
 # one does.
 # 2026-09-25 (Mark, attended): the rotation is opus -> astra -> GLM 5.3 -> Kimi K3 (deepseek-v4-flash
 # retired), so this chain follows it: flat-rate ollama rungs first, OpenRouter metered after.
-export MISSION_DESIGNER_FALLBACK="${MISSION_DESIGNER_FALLBACK:-codex:gpt-6.2-sol,pi:ollama/glm-5.3:cloud,pi:ollama/kimi-k3:cloud,pi:openrouter/z-ai/glm-5.3,pi:openrouter/moonshotai/kimi-k3}"
+export MISSION_DESIGNER_FALLBACK="${MISSION_DESIGNER_FALLBACK:-codex:gpt-6.2-sol,pi:ollama/glm-5.4:cloud,pi:ollama/kimi-k3.1-pro:cloud,pi:openrouter/z-ai/glm-5.4,pi:openrouter/moonshotai/kimi-k3.1-pro}"
 # Per-iteration METERED-spend ceiling (2026-07-18, Mark: "make sure costs don't go crazy"):
 # the sum of all metered-API spend (codex $ + gemini $) within ONE iteration must stay under
 # this. Enforced by the skill's Gate-3 metered ledger; quota-bucket (subscription) spend is
 # NOT counted — this caps dollars, not tokens.
 export MISSION_METERED_BUDGET_USD="${MISSION_METERED_BUDGET_USD:-5}"
+export MISSION_WORK_PROFILE="${MISSION_WORK_PROFILE:-full}"
+export MISSION_LIGHT_SPARSE_CONE="${MISSION_LIGHT_SPARSE_CONE:-docs examples tools .claude .agents CLAUDE.md AGENTS.md}"
 # THE FLIP (m-planner-codex-lane M4, mission iteration 136): the sprint-planner default
 # moves to the ChatGPT-subscription codex bucket so opus stays controller-only (Mark
 # quota-offload #1). The CONFIGURED default is not the EFFECTIVE lane: the skill's Gate-3
@@ -1560,14 +1572,14 @@ export MISSION_EXECUTOR_MODEL="${MISSION_EXECUTOR_MODEL:-codex:gpt-6.2-sol}"
 # both rungs. Gate: stretch+frontier 25/29 vs 1/29 on shared benchmarks, core 22/23 vs 21/23,
 # cost per pass ~$0.024 vs ~$0.14 (record: models.yml pi-cloud-deepseek-v4-1-flash).
 # ROLLBACK: pi:ollama/deepseek-v4-flash:0731-cloud,pi:openrouter/deepseek/deepseek-v4-flash-0731
-export MISSION_EXECUTOR_FALLBACK="${MISSION_EXECUTOR_FALLBACK:-pi:ollama/deepseek-v4.1-flash:cloud,pi:openrouter/deepseek/deepseek-v4.1-flash}"
+export MISSION_EXECUTOR_FALLBACK="${MISSION_EXECUTOR_FALLBACK:-agy:gemini-4-neon-high,pi:ollama/deepseek-v4.1-flash:cloud,pi:openrouter/deepseek/deepseek-v4.1-flash}"
 # kimi-k3 sits between codex and opus rather than degrading straight to opus:
 # strongest open-weight model measured externally (88.3 Terminal-Bench 2.1), and
 # a flat-rate lane is the right thing to try before spending Anthropic quota.
 # Draws 18x gpt-oss per token (0.124 units/M) — affordable because planning is ONE
 # run per iteration. The pi probe loop degrades it to opus if unusable, so opus
 # remains the last resort exactly as before. ROLLBACK: set this back to `opus`.
-export MISSION_PLANNER_FALLBACK="${MISSION_PLANNER_FALLBACK:-pi:ollama/kimi-k3:cloud,pi:openrouter/moonshotai/kimi-k3}"
+export MISSION_PLANNER_FALLBACK="${MISSION_PLANNER_FALLBACK:-pi:ollama/kimi-k3.1-pro:cloud,pi:openrouter/moonshotai/kimi-k3.1-pro}"
 # When a design doc requires the Anthropic planner lane but the controller probe
 # has proved the Anthropic subscription unavailable, use Codex Sol rather than
 # wedging or silently inheriting the failed controller. derive-planner-lane.sh
@@ -1698,7 +1710,7 @@ export MISSION_EVALUATOR_MODEL="${MISSION_EVALUATOR_MODEL:-sonnet}"
 #   it earns its place only on a MODEL-specific failure. Left alone deliberately — removing
 #   a judge is a capability decision, and this one has never been measured either way.
 #   Recorded in design_docs/planned/m-mission-role-elo-and-tier-order.md instead.
-export MISSION_EVALUATOR_FALLBACK="${MISSION_EVALUATOR_FALLBACK:-pi:openrouter/minimax/minimax-m3,claude:claude-sonnet-4-6,opus}"
+export MISSION_EVALUATOR_FALLBACK="${MISSION_EVALUATOR_FALLBACK:-pi:openrouter/minimax/minimax-m3,claude:claude-sonnet-5-5,opus}"
 
 # MISSION_PRINT_CONFIG=1: print the DECLARED routing (env + this driver's defaults) and exit,
 # before the kill switch, the lock and any probe. mission-lane-check.sh reads it so the readiness
@@ -2009,7 +2021,7 @@ for role in DESIGNER PLANNER EXECUTOR EVALUATOR; do
       # on the shared Anthropic allowance. Sonnet is not a second rung here: both are probed
       # against the same allowance, so if Haiku's probe fails Sonnet's would too. Set
       # MISSION_EXECUTOR_ANTHROPIC_RUNG=claude:claude-sonnet-5-5 to go back.
-      _ex_rung="${MISSION_EXECUTOR_ANTHROPIC_RUNG-claude:claude-haiku-5-5}"
+      _ex_rung="${MISSION_EXECUTOR_ANTHROPIC_RUNG-claude:claude-sonnet-5-5}"
       if [ "$role" = EXECUTOR ] && [ -n "$_ex_rung" ] && [ "$fb" != "$_ex_rung" ]; then
         _ex_m="${_ex_rung#claude:}"
         case "${_an_probed:-:}" in *":${_ex_m}:"*) : ;; *)
@@ -2189,6 +2201,7 @@ if [ "${MISSION_DRY_RUN:-0}" = "1" ]; then
       case "$CONTROLLER_PROVIDER" in
         codex) _mc_probe_codex "$MODEL" ;;
         pi) _mc_probe_pi "$MODEL" ;;
+        agy) _mc_probe_agy "$MODEL" ;;
         claude) _mc_probe "$MODEL" ;;
       esac < /dev/null # bash 3.2 drops the async /dev/null stdin default after any redirected loop
       _dry_probe_rc=$?
@@ -2800,6 +2813,16 @@ _mc_run_once() {
       mc_secrets_scope_apply "$AILANG_SECRETS_LANE" || exit $?
     # --- SECRETS SCOPE PI CHILD END ---
     cd "$REPO" && exec pi --model "$MODEL" ${_mc_pi_ext[@]+"${_mc_pi_ext[@]}"} -e "$MC_DRIVER_ROOT/tools/pi-extensions/controller-bash-cap.ts" --append-system-prompt "$_mc_pi_note" --session-id "$MC_PI_SESSION_ID" -p "$_mc_pi_prompt" < /dev/null ) >>"$LOG" 2>&1 &
+  elif [ "$CONTROLLER_PROVIDER" = "agy" ]; then
+    # AGY Neon controller lane (Mark, attended 2026-12-08): runs the full controller
+    # iteration through `ailang exec agy` under the agy-controller secrets scope.
+    # --- SECRETS SCOPE AGY CHILD START ---
+    (
+    export AILANG_SECRETS_LANE=agy-controller MISSION_DRIVER_ROOT="$MC_DRIVER_ROOT"
+    mc_secrets_scope_apply "$AILANG_SECRETS_LANE" 2>>"$LOG" || exit $?
+    # --- SECRETS SCOPE AGY CHILD END ---
+    exec ailang exec agy --model "$MODEL" --workspace "$REPO" --timeout "${HARD_TIMEOUT}s" "$PROMPT" < /dev/null >>"$LOG" 2>&1
+    ) &
   else
     # --- SECRETS SCOPE CLAUDE CHILD START ---
     (

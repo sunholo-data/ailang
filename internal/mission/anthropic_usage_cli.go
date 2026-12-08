@@ -3,6 +3,7 @@ package mission
 import (
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
 	"regexp"
 	"strconv"
@@ -52,6 +53,16 @@ func anthropicCLIUsage(ctx context.Context, now time.Time) ([]CodexQuotaWindow, 
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "claude", "-p", "/usage")
 	cmd.Stdin = nil // exec gives a nil Stdin /dev/null, which EOFs immediately
+	// Strip CLAUDE_CODE_OAUTH_TOKEN (setup-token lacks user:profile scope and makes
+	// `claude -p /usage` print only session cost instead of subscription windows).
+	var env []string
+	for _, kv := range os.Environ() {
+		if strings.HasPrefix(kv, "CLAUDE_CODE_OAUTH_TOKEN=") {
+			continue
+		}
+		env = append(env, kv)
+	}
+	cmd.Env = env
 	out, err := cmd.Output()
 	if err != nil {
 		return nil, fmt.Errorf("claude -p /usage: %w", err)

@@ -39,8 +39,8 @@ grep -q 'MISSION_PLANNER_MODEL:-codex:gpt-6.2-sol' "$driver" \
 # UNPROBED — the codex loop hands off to a value that only the *pi* loop probes —
 # which is the "pin running unprobed on World" defect ailang#611 fixed. This is the
 # arm that dies if someone "helpfully" inserts sol as the first fallback rung.
-grep -q 'MISSION_EXECUTOR_FALLBACK:-pi:' "$driver" \
-  && ok "executor fallback head is a probed pi lane" || bad "executor fallback head is a probed pi lane" "codex:* head runs unprobed (#611)"
+grep -qE 'MISSION_EXECUTOR_FALLBACK:-(pi|agy):' "$driver" \
+  && ok "executor fallback head is a probed agy/pi lane" || bad "executor fallback head is a probed agy/pi lane" "codex:* head runs unprobed (#611)"
 grep -q 'MISSION_PLANNER_FALLBACK:-pi:' "$driver" \
   && ok "planner fallback head is a probed pi lane" || bad "planner fallback head is a probed pi lane" "codex:* head runs unprobed (#611)"
 # Executor fallback: SAME deepseek-v4-flash weights, flat-rate ollama route
@@ -49,10 +49,10 @@ grep -q 'MISSION_PLANNER_FALLBACK:-pi:' "$driver" \
 # Each ollama rung must be BACKED BY ITS OPENROUTER TWIN, so exhausting the
 # Ollama Cloud quota (unpublished denominator, so unpredictable) degrades the
 # ROUTE and not the model. Asserted as a full chain, brace-anchored.
-grep -q 'MISSION_EXECUTOR_FALLBACK:-pi:ollama/deepseek-v4.1-flash:cloud,pi:openrouter/deepseek/deepseek-v4.1-flash}' "$driver" \
-  && ok "executor chain is ollama -> openrouter twin" || bad "executor chain is ollama -> openrouter twin" "missing or unchained"
-# Planner fallback: kimi-k3 sits BETWEEN codex and opus, so opus stays last resort.
-grep -q 'MISSION_PLANNER_FALLBACK:-pi:ollama/kimi-k3:cloud,pi:openrouter/moonshotai/kimi-k3}' "$driver" \
+grep -q 'MISSION_EXECUTOR_FALLBACK:-agy:gemini-4-neon-high,pi:ollama/deepseek-v4.1-flash:cloud,pi:openrouter/deepseek/deepseek-v4.1-flash}' "$driver" \
+  && ok "executor chain is agy -> ollama -> openrouter twin" || bad "executor chain is agy -> ollama -> openrouter twin" "missing or unchained"
+# Planner fallback: kimi-k3.1-pro sits BETWEEN codex and opus, so opus stays last resort.
+grep -q 'MISSION_PLANNER_FALLBACK:-pi:ollama/kimi-k3.1-pro:cloud,pi:openrouter/moonshotai/kimi-k3.1-pro}' "$driver" \
   && ok "planner chain is ollama -> openrouter twin" || bad "planner chain is ollama -> openrouter twin" "missing or unchained"
 # A pi: pin must actually REACH its lane. Before derive-planner-lane.sh Step 0
 # accepted pi:, every non-codex value emitted "opus fail-closed:env-pin", so a pi
@@ -319,9 +319,9 @@ grep -qE 'MISSION_(MODEL_PREFS|CONTROLLER_FALLBACK):-[^}]*gpt-6-astra' "$driver"
 # It also bought almost nothing under an account-wide Anthropic limit (see the 08-16 note
 # below), and dropping it restores Mark's 2026-07-16 rule that Fable is for high-cognition
 # ROLES. The ladder is now monotonically cheaper with one bucket per rung.
-grep -q 'MISSION_MODEL_PREFS:-claude-opus-5-5,codex:gpt-6.2-sol}' "$driver" \
-  && ok "controller ladder is opus-5-5 -> gpt-6.2-sol (upgraded 2026-11-17)" \
-  || bad "controller ladder is opus-5-5 -> gpt-6.2-sol (upgraded 2026-11-17)" "wrong ladder"
+grep -q 'MISSION_MODEL_PREFS:-claude-opus-5-5,codex:gpt-6.2-sol,agy:gemini-4-neon-high}' "$driver" \
+  && ok "controller ladder is opus-5-5 -> gpt-6.2-sol -> agy:gemini-4-neon-high" \
+  || bad "controller ladder is opus-5-5 -> gpt-6.2-sol -> agy:gemini-4-neon-high" "wrong ladder"
 # The reorder-to-Anthropic-first arm is deliberately NOT reinstated. Anthropic's limit is
 # account-wide, not per-model — the 08-16 drought quota-limited opus-5, opus-4-8 AND fable-5
 # together — so "opus spent but fable healthy" is not a state this account reaches, and the
@@ -721,9 +721,9 @@ grep -q 'enum in this build lists' "$skill_all" \
 grep -q 'now `claude:claude-opus-5-5` → `codex:gpt-6.2-sol` → `pi:ollama/glm-5.3:cloud` → `pi:ollama/kimi-k3:cloud` → repeat' "$skill_all" \
   && ok "S3 designer rotation is opus-5-5 -> sol-6.1 -> glm-5.3 -> kimi-k3 (four vendors)" \
   || bad "S3 designer rotation is opus-5-5 -> sol-6.1 -> glm-5.3 -> kimi-k3 (four vendors)" "rotation is not the four-entry list"
-grep -q 'MISSION_DESIGNER_FALLBACK:-codex:gpt-6.2-sol,pi:ollama/glm-5.3:cloud,pi:ollama/kimi-k3:cloud,pi:openrouter/z-ai/glm-5.3,pi:openrouter/moonshotai/kimi-k3' tools/launchd/mission-control.sh \
-  && ok "S3b designer fallback chain follows the rotation (sol-6.1 -> glm-5.3 -> kimi-k3)" \
-  || bad "S3b designer fallback chain follows the rotation (sol-6.1 -> glm-5.3 -> kimi-k3)" "driver chain still names another model"
+grep -q 'MISSION_DESIGNER_FALLBACK:-codex:gpt-6.2-sol,pi:ollama/glm-5.4:cloud,pi:ollama/kimi-k3.1-pro:cloud,pi:openrouter/z-ai/glm-5.4,pi:openrouter/moonshotai/kimi-k3.1-pro' tools/launchd/mission-control.sh \
+  && ok "S3b designer fallback chain follows the rotation (sol-6.2 -> glm-5.4 -> kimi-k3.1-pro)" \
+  || bad "S3b designer fallback chain follows the rotation (sol-6.2 -> glm-5.4 -> kimi-k3.1-pro)" "driver chain still names another model"
 # The driver seed must NOT have moved: astra is a rotation entry, so nothing pins it.
 # This is the arm that dies if someone re-applies the "astra takes the fable slot"
 # version, which looked identical in a role table and was not what was asked for.

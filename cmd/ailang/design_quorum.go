@@ -145,8 +145,8 @@ USAGE:
   ailang design-quorum --author codex:gpt-6.2-astra < doc.md
 
 FLAGS:
-  --reviewers <csv>          reviewer POOL (default codex:gpt-6.2-astra,gemini-4-carbon,oc-glm-5-3,
-                             oc-kimi-k3,claude-fable-5-2@claude-p)
+  --reviewers <csv>          reviewer POOL (default codex:gpt-6.2-astra,gemini-4-neon,oc-glm-5-4,
+                             oc-kimi-k3-1-pro,claude-fable-5-2@claude-p)
   --seats <n>                reviewers per doc, drawn from the pool (default 3)
   --max-cost-usd <n>         per-reviewer budget cap in USD (default 0.30)
   --author <model>           the doc's author; its vendor sits out (see below)
@@ -188,7 +188,7 @@ SEE ALSO:
 
 // defaultQuorumPool is the reviewer pool, one model per vendor. --seats of them
 // review each doc; the author's vendor sits out. Extend the pool here.
-const defaultQuorumPool = quorum.CodexReviewerID + ",gemini-4-carbon,oc-glm-5-3,oc-kimi-k3," + quorum.ClaudeReviewerID
+const defaultQuorumPool = quorum.CodexReviewerID + ",gemini-4-neon,oc-glm-5-4,oc-kimi-k3-1-pro," + quorum.ClaudeReviewerID
 
 // quorumSeatRunner runs one seat: the Anthropic seat over the subscription (unless
 // the Anthropic bucket is measurably over its mission ration — the ration is what

@@ -13,18 +13,11 @@ workdir = "/Users/voightkampff/dev/sunholo-data/ailang-docs"
 doc     = "design_docs/docs-mission.md"
 
 # ── SCHEDULE ─────────────────────────────────────────────────────────────────
-# 6h, RESTORED by Mark (attended 2026-09-02) after a one-day trial at 3h. The 3h case
-# was sound in isolation — 13-25min iterations against a 6h fire is ~23h/day idle, and
-# the controller is sonnet, not the opus that drains the weekly bucket — but it was not
-# taken in isolation: v1 and world were tightened the same hour, the fleet stall rate
-# went 5% -> 33%, and docs itself lost one of five fires.
-#
-#   "The cost of running this loop hot is not paid by this loop."
-#
-# Left on StartInterval deliberately: unlike v1, docs' duration (~50min mean) is far
-# below its interval, so the exit-re-arm costs it proportionally little, and it is not
-# one of the two loops Mark asked to accelerate.
+# KeepAlive + 3h ThrottleInterval (Mark, attended 2026-12-08): re-armed with extra
+# Codex quota (gpt-6.2-sol) to keep documentation world-class and non-stale while
+# v1 and motoko remain retired. Changed as the single cadence adjustment per
+# mission-loop-change discipline.
 [schedule]
-mode             = "interval"
-interval_seconds = 21600
+mode             = "keepalive"
+throttle_seconds = 10800
 boot_offset      = 840

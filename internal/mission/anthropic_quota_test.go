@@ -3,6 +3,8 @@ package mission
 import (
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -39,6 +41,9 @@ func anthropicServer(t *testing.T, status int, body string) (*http.Client, func(
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if got := r.Header.Get("Authorization"); got != "Bearer test-token" {
 			t.Errorf("Authorization = %q, want bearer test-token", got)
+		}
+		if got := r.Header.Get("User-Agent"); got != anthropicUsageUserAgent {
+			t.Errorf("User-Agent = %q, want %q", got, anthropicUsageUserAgent)
 		}
 		w.WriteHeader(status)
 		_, _ = w.Write([]byte(body))
@@ -231,5 +236,33 @@ func TestWeeklyPace_AnthropicAndCodexShareTheWeekdayRule(t *testing.T) {
 	c.evaluate(now)
 	if c.State != "ok" || c.Windows[1].AllowancePercent != a.Windows[1].AllowancePercent {
 		t.Errorf("codex state = %q allowance %.1f%%, want ok at the same pace as anthropic", c.State, c.Windows[1].AllowancePercent)
+	}
+}
+
+func TestAnthropicQuotaCache_AndRetryAfter(t *testing.T) {
+	origPath := anthropicQuotaCachePath
+	cacheFile := filepath.Join(t.TempDir(), "anthropic-quota-cache.json")
+	anthropicQuotaCachePath = func() string { return cacheFile }
+	t.Cleanup(func() { anthropicQuotaCachePath = origPath })
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Retry-After", "120")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer srv.Close()
+	client := srv.Client()
+	client.Transport = rewriteHost{base: srv.URL, rt: client.Transport}
+
+	now := anthropicNow()
+	o := observeAnthropicQuota("test-token", now, client)
+	if o.State != "unknown" || !strings.Contains(o.Reason, "Retry-After 120s") {
+		t.Fatalf("got state=%q reason=%q, want unknown with Retry-After 120s", o.State, o.Reason)
+	}
+	cached, ok := readAnthropicQuotaCache(now.Add(60 * time.Second))
+	if !ok || !strings.Contains(cached.Reason, "Retry-After 120s") {
+		t.Fatalf("cache miss within Retry-After window: ok=%v cached=%+v", ok, cached)
+	}
+	if _, ok := readAnthropicQuotaCache(now.Add(121 * time.Second)); ok {
+		t.Fatal("cache hit after Retry-After expired")
 	}
 }

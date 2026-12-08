@@ -3,6 +3,11 @@
 First action: `case "${MISSION_DRIVER_ROOT:-}" in /*) bash "$MISSION_DRIVER_ROOT/tools/launchd/mission-heartbeat.sh" stamp gate-1 ;; *) echo "MISSION_DRIVER_ROOT must be absolute (got: ${MISSION_DRIVER_ROOT:-})" >&2; false ;; esac`.
 Attended setup: export MISSION_DRIVER_ROOT="$(cd /path/to/driver-checkout && pwd)" before the first stamp; the stamp refuses an unset, empty or relative root.
 
+### Light Profile (`MISSION_WORK_PROFILE=light`, m-mission-light-profile Phase 2)
+When `MISSION_WORK_PROFILE=light`, keep checkouts and routing docs-sized:
+- **Sparse worktree**: after acquiring a slot/worktree, apply `git sparse-checkout set $MISSION_LIGHT_SPARSE_CONE` (always retaining `CLAUDE.md` and `AGENTS.md`). If a picked item needs a file outside the cone, add it with `git sparse-checkout add <path>`.
+- **Right-sized gates**: skip Designer/Quorum unless the item explicitly asks for a design doc, and skip the Planner for items touching `<= 3` files (controller briefs the Executor directly). **The independent Evaluator remains mandatory.**
+
 **Sync to origin FIRST — the local checkout LIES when a prior run merged via GitHub** (added
 2026-07-12 iteration 12; second instance of the same gap — iteration 9's watch-list already flagged
 "add a resume-detection step to Gate 2", and iteration 12 booted on a stale local dev that was 2

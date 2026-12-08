@@ -3,7 +3,15 @@
 First action: `case "${MISSION_DRIVER_ROOT:-}" in /*) bash "$MISSION_DRIVER_ROOT/tools/launchd/mission-heartbeat.sh" stamp gate-3b ;; *) echo "MISSION_DRIVER_ROOT must be absolute (got: ${MISSION_DRIVER_ROOT:-})" >&2; false ;; esac`.
 Attended setup: export MISSION_DRIVER_ROOT="$(cd /path/to/driver-checkout && pwd)" before the first stamp; the stamp refuses an unset, empty or relative root.
 
-After any push to dev, wait for CI **with a hard deadline** (Standing rule 6). A headless run has
+After any push to dev, wait for CI **with a hard deadline** (Standing rule 6).
+
+### Light Profile (`MISSION_WORK_PROFILE=light`, m-mission-light-profile Phase 2)
+When `MISSION_WORK_PROFILE=light`, classify the pushed commit's changed files (`git diff-tree --no-commit-id --name-only -r "$target"`):
+- **Record-only commit** (every path matches `design_docs/*-mission*.md` or `design_docs/mission-dashboard.md`): **skip the remote CI wait** once `scripts/mission_decisions.sh --check` passes locally.
+- **Docs-only product commit** (every path matches `docs/*`, `examples/*`, `README.md`, `CHANGELOG.md`, or `design_docs/*`): wait for **`Deploy Documentation to GitHub Pages`** only (`--workflow "Deploy Documentation to GitHub Pages"`), not the full Go `CI` matrix.
+- **Anything else** (touches `tools/*`, `scripts/*`, `.claude/*`, `.agents/*`, Go code): run the standard full `CI` wait below.
+
+A headless run has
 no human to notice a hang, and a bare `gh run watch … --exit-status` blocks FOREVER if the run
 never leaves `queued` (no runner). Iteration 13 (2026-07-12) wedged 4h in exactly this class of
 unbounded poll — an `until COND; do sleep 30; done` whose condition never came true — before the
