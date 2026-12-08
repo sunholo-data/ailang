@@ -6768,6 +6768,35 @@ models:
       v0.32.10 flips the repeat_penalty default 1.1 -> 1.0, v0.32.4 changes Qwen3
       MoE decoding, v0.32.6 changes the /v1 streaming wire format).
 
+  or-qwen4-35b-a3b:
+    api_name: "qwen/qwen4-35b-a3b"
+    provider: "openrouter"
+    default_thinking: "on"  # probed 2026-12-08: 364 reasoning tokens unprompted (PrimeIntellect, finish=stop)
+    description: "Qwen4 35B-A3B (MoE, ~3B active) via OpenRouter (standard mode) — first open-weight Qwen4 (2026-12-04, Apache-2.0). Placement against the fine-tune phase-0 ladder and the rig incumbent qwen3.8:27b."
+    env_var: "OPENROUTER_API_KEY"
+    max_output_tokens: 65536  # matches or-qwen3-8-27b; every host kept below declares >= 65536
+    model_family: "qwen4-35b-a3b"
+    # 11 hosts on 2026-12-08 (/api/v1/models/qwen/qwen4-35b-a3b/endpoints): Chutes and
+    # Makora serve fp4, Featherless caps output at 32768 (would truncate thinking). Keep
+    # fp8/bf16 and first-party Alibaba ("unknown"), so the placement measures the model,
+    # not a 4-bit host or a token cap.
+    openrouter_provider:
+      quantizations: ["fp8", "bf16", "unknown"]
+      ignore: ["featherless"]
+    pricing:
+      input_per_1k: 0.00006   # $0.06 per 1M (OpenRouter /api/v1/models, verified 2026-12-08)
+      output_per_1k: 0.00036  # $0.36 per 1M (same source)
+    budgets:
+      max_cost_usd: 0.30  # 65,536 output tokens = $0.024; the cap is non-binding on purpose
+      hard_timeout_secs: 600
+    notes: |
+      Added 2026-12-08 (Mark: score it; may replace the rig's qwen3.8:27b once the
+      GPU is free of fine-tune training). Placement = the fine-tune phase-0 config
+      (51 benchmarks in eval_results/finetune-phase0/cloud-std.log, 3 trials,
+      self-repair on) so it lands beside the ladder in
+      docs/docs/finetuning/comparison.md. Published: AA Intelligence v5.0.2 = 25
+      (Xhigh) vs qwen3.8-27b 20; vendor chart beats 3.8-27B on 10/12.
+
   # ---------------------------------------------------------------------------
   # INKLING 2 MINI SCREEN (2026-11-24, local-model-onboarding step 2). Candidate
   # replacement for the rig incumbent qwen3.8:27b-mxfp8 (DENSE 27B). Inkling 2 Mini
