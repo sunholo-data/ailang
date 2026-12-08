@@ -73,6 +73,41 @@ This is a **prior, not a placement**. Use it to:
   the prediction is worth checking for a harness problem (truncation, cost cap, wrong
   thinking budget) before calling it the model.
 
+### Out-of-sample check: the in-sample miss is optimistic, and the proxy floors out below ~30B
+
+Later the same day (2026-12-08), the fit was tested on open models it had never seen.
+These models have anchored standard ratings that are not in `latest.json`:
+- the fine-tuning phase-0 size ladder (`eval_results/finetune-phase0`, v0.57.1, 2026-11-05);
+- Kimi K3.1 Pro (`eval_results/v1_0_0_rc4_stage3_full_oc-kimi-k3-1-pro`, rc.4).
+
+To reproduce, run `ailang eval-elo <dir>` on each.
+
+| Model | Measured | Published (AA) | Predicted from FrontierCode / Intelligence | Miss |
+|---|---|---|---|---|
+| Kimi K3.1 Pro | 2323 | II 47, FC 25.5 | 1974 / 2204 | +348 / **+118** |
+| **Qwen3.8 27B** | **2370** | II 20, FC 14.9 | 1785 / 1801 | **+585 / +569** |
+| Gemma 4 31B | 1618 | II 4, FC 0 | 1520 / 1562 | +98 / +56 |
+| Gemma 4 12B (untrained) | 1535 | no II, FC 0 | 1520 / — | +15 / — |
+| Gemma 4 26B-A4B | 1518 | II 4, FC 0 | 1520 / 1562 | −2 / −44 |
+| Gemma 4 E4B | 1039 | II 5, FC 0 | 1520 / 1577 | **−481 / −538** |
+
+Mean out-of-sample miss is **255 ELO (FrontierCode)** and **265 ELO (Intelligence)**, against
+52 and 81 in-sample. Two reasons:
+
+1. **Floor effect.** Every Gemma 4 size scores 0% on FrontierCode and Terminal-Bench 4.1, and
+   AA publishes no Intelligence Index at all for Gemma 4 12B, Ministral 3 8B/14B and Qwen3.5 9B.
+   The predictor therefore gives the same ~1,520 to models we measure from 1,039 to 1,618.
+   - Below AA Intelligence ~10, a published score cannot rank models for AILANG.
+   - SciCode still has some resolution there (Spearman 0.86 over all 17 models), but only
+     0.54 within the small open models.
+2. **Qwen3.8 27B is a large outlier.** It does about 570 ELO better on AILANG than every
+   published source predicts, and rates level with frontier models. Do not assume a small
+   open model is weak at AILANG because its published scores are low — measure it.
+
+**Use the prior only inside the range it was fitted on** (AA Intelligence ≳ 12, FrontierCode ≳ 6).
+For small open models, the measured ladder in `docs/docs/finetuning/baseline.md` is the
+comparison, not a published score.
+
 ## Agent mode
 
 ### Why no published score predicts it

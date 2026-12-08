@@ -280,7 +280,8 @@ Read the candidate's Artificial Analysis page, add its scores to
 `resources/external_scores.json`, then `python3 scripts/external_proxy.py --predict aa_frontiercode=<score>`.
 - **Standard mode:** AA FrontierCode 2.0 (Spearman 0.93, ±52 ELO) and the AA Intelligence Index
   (0.90, ±81) rank our models' AILANG ratings well. Terminal-Bench is weak (0.50–0.64), and
-  SWE-bench Verified carries no signal (−0.19).
+  SWE-bench Verified carries no signal (−0.19). Out of sample the miss is ~250 ELO, and below AA
+  Intelligence ~12 (e.g. every Gemma 4 size, FC 0%) it cannot rank models at all — measure those.
 - **Agent mode:** no published score predicts it. Strong models saturate the suite (agent recovered
   every real standard miss in v1.0.0), and the harness moves the same weights by up to ~1,000 ELO.
   Predict "saturated" when standard final pass ≥ 0.85, else run smoke in the target harness.
