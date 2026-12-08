@@ -34,7 +34,7 @@ const (
 
 var ollamaVars = []Var{
 	{EnvOllamaHost, "", AreaOllama, "Ollama server every client in the process talks to; set, it wins even over an explicit endpoint option, and unset means http://127.0.0.1:11434 (IPv4-pinned so the harness cannot reach an uncapped listener over ::1)."},
-	{EnvOllamaV1Stream, "0", AreaOllama, "Exactly 1 opts the tool-calling /v1 path into streaming with the three watchdog windows; anything else keeps the buffered path with byte-identical requests."},
+	{EnvOllamaV1Stream, "0", AreaOllama, "1 opts every tool-calling /v1 model into streaming with the three watchdog windows; 0 forces the buffered path even on Ollama Cloud (:cloud / -cloud) routes; unset streams Ollama Cloud routes automatically while keeping local models on the buffered path with byte-identical requests."},
 	{EnvOllamaHTTPTimeoutSec, "", AreaOllama, "Total budget for one /v1 call in seconds, with two meanings: buffered (flag off) it is the HTTP client timeout, default 300, where 0 or negative means no timeout; streaming (flag on) it is the mandatory hard deadline, default 3600, where 0, negative or unparseable is rejected at client construction."},
 	{EnvOllamaIdleTimeoutSec, "120", AreaOllama, "Streaming only: max silence between bytes in seconds before the typed idle-timeout trips; non-positive or malformed keeps the default."},
 	{EnvOllamaTTFTTimeoutSec, "600", AreaOllama, "Streaming only: max silence before the first byte in seconds (long on purpose: a cold 35B load takes minutes); non-positive or malformed keeps the default."},
@@ -49,9 +49,14 @@ var ollamaVars = []Var{
 func OllamaHost() string { return get(EnvOllamaHost) }
 
 // OllamaV1Stream reports AILANG_OLLAMA_V1_STREAM=1 exactly: default-off is a
-// contract (with the flag unset the wire bytes must be identical), so this is
-// an opt-in test, never `!= "0"`.
+// contract for local models (with the flag unset their wire bytes stay identical),
+// so this is an opt-in test, never `!= "0"`.
 func OllamaV1Stream() bool { return getOr(EnvOllamaV1Stream) == "1" }
+
+// OllamaV1StreamExplicitOff reports whether AILANG_OLLAMA_V1_STREAM was
+// explicitly set to "0" in the environment, allowing operators to opt Ollama
+// Cloud (:cloud / -cloud) routes out of automatic /v1 streaming.
+func OllamaV1StreamExplicitOff() bool { return get(EnvOllamaV1Stream) == "0" }
 
 // OllamaHTTPTimeoutSec returns AILANG_OLLAMA_HTTP_TIMEOUT_SEC verbatim, ""
 // when unset. It is deliberately not parsed here: the buffered path maps

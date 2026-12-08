@@ -55,6 +55,9 @@ func setupAIHandler(effCtx *effects.EffContext, cfg aiSetup, routingPolicy *ai.A
 		effCtx.AI = effects.NewAIContext(h)
 		return nil
 	}
+	if _, err := cfg.resolvedMaxTokens(); err != nil {
+		return err
+	}
 
 	if cfg.StubFixtures != "" && !aiStub {
 		return fmt.Errorf("--ai-stub-fixtures requires --ai-stub")
@@ -123,7 +126,9 @@ func setupAIHandlerFromConfig(effCtx *effects.EffContext, model *eval_harness.Mo
 	a := firstAuth(auth)
 	// Build handler options from model config
 	var opts []ai.HandlerOption
-	if model.MaxOutputTokens > 0 {
+	if a.explicitMaxTokens > 0 {
+		opts = append(opts, ai.WithExplicitMaxTokens(a.explicitMaxTokens))
+	} else if model.MaxOutputTokens > 0 {
 		opts = append(opts, ai.WithMaxTokens(model.MaxOutputTokens))
 	}
 	if routingPolicy != nil {
@@ -251,7 +256,9 @@ func setupAIHandlerDirect(effCtx *effects.EffContext, modelName string, routingP
 
 	// Build handler options once; reused across providers.
 	var opts []ai.HandlerOption
-	if maxTokens > 0 {
+	if a.explicitMaxTokens > 0 {
+		opts = append(opts, ai.WithExplicitMaxTokens(a.explicitMaxTokens))
+	} else if maxTokens > 0 {
 		opts = append(opts, ai.WithMaxTokens(maxTokens))
 	}
 	if routingPolicy != nil {

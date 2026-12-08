@@ -33,13 +33,39 @@ import (
 // MANDATORY hard deadline (total budget). The first two live in the response
 // body wrapper (idlereader.go); the third is the request context.
 
-// ollamaStreamEnabled reports whether the flag-gated streaming /v1 path is on.
+// isOllamaCloudRoute reports whether model targets Ollama Cloud (ollama.com)
+// via a ":cloud" or ":<tag>-cloud" tag suffix. Matches modelreg.IsOllamaCloudRoute
+// locally so internal/ai/ollama stays free of modelreg imports.
+func isOllamaCloudRoute(model string) bool {
+	n := strings.ToLower(strings.TrimSpace(bareModel(model)))
+	if i := strings.LastIndex(n, ":"); i >= 0 {
+		suffix := n[i+1:]
+		if suffix == "cloud" {
+			return true
+		}
+		return !strings.Contains(suffix, "/") && strings.HasSuffix(suffix, "-cloud")
+	}
+	return false
+}
+
+// ollamaStreamEnabled reports whether the streaming /v1 path is active for model.
 //
-// Exactly "1" opts in. Deliberately NOT `!= "0"`: default-off is a contract
-// (doc S5 — with the flag unset the wire bytes must be identical to today's),
-// so this must be an opt-IN test, not an opt-out one.
-func ollamaStreamEnabled() bool {
-	return config.OllamaV1Stream()
+// Precedence:
+//  1. AILANG_OLLAMA_V1_STREAM=1 forces streaming ON for every model.
+//  2. AILANG_OLLAMA_V1_STREAM=0 (explicitly set in env) forces buffered OFF,
+//     giving operators an explicit opt-out even on Ollama Cloud routes.
+//  3. Unset: Ollama Cloud (:cloud / -cloud) routes stream by default so long
+//     cloud reasoning turns are guarded by TTFT/idle watchdogs rather than the
+//     300s buffered whole-call timeout; local models stay buffered so default
+//     rig wire bytes remain byte-identical (doc S5).
+func ollamaStreamEnabled(model string) bool {
+	if config.OllamaV1Stream() {
+		return true
+	}
+	if config.OllamaV1StreamExplicitOff() {
+		return false
+	}
+	return isOllamaCloudRoute(model)
 }
 
 // streamCallContext derives the streaming call's context from outer — the
@@ -274,7 +300,7 @@ func (c *Client) stepV1Stream(outerCtx context.Context, req *ai.Request) (*ai.Re
 	r2 := *req
 	r2.Model = bareModel(req.Model)
 	r2.Temperature = resolveOllamaTemperature(req.Temperature)
-	r2.MaxTokens = resolveOllamaMaxTokens(req.MaxTokens)
+	r2.MaxTokens = resolveOllamaRequestMaxTokens(req)
 
 	resp, err := v1.StreamStep(streamCtx, &r2, metrics.onChunk)
 	logOllamaStreamMetrics(metrics, streamCtx, hard, err)

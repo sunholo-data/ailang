@@ -28,6 +28,7 @@ func serveAPICommand(args []string) error {
 	capsFlag := fs.String("caps", "", "Capabilities to grant (comma-separated: "+runner.CapsList+")")
 	aiModelFlag := fs.String("ai", "", "AI model for AI effect (e.g., gemini-2-5-flash, claude-sonnet-4-6)")
 	aiStubFlag := fs.Bool("ai-stub", false, "Use stub AI handler (for testing)")
+	aiMaxTokensFlag := fs.Int("ai-max-tokens", 0, "Cap per-call AI output tokens across providers (also AILANG_AI_MAX_TOKENS)")
 	verifyContractsFlag := fs.Bool("verify-contracts", false, "Enable runtime contract validation (requires/ensures)")
 	mcpFlag := fs.Bool("mcp", false, "Run as MCP stdio server (for Claude Desktop, Cursor, etc.)")
 	mcpHTTPFlag := fs.Bool("mcp-http", false, "Enable MCP HTTP endpoint at /mcp/")
@@ -136,7 +137,7 @@ func serveAPICommand(args []string) error {
 		}
 		// serve-api does not expose --routing-* flags today (no routing per request);
 		// pass nil for the routing policy so the handler matches the run/exec shape.
-		if err := setupAIHandler(effCtx, aiSetup{Stub: *aiStubFlag, Model: *aiModelFlag}, nil, nil); err != nil {
+		if err := setupAIHandler(effCtx, aiSetup{Stub: *aiStubFlag, Model: *aiModelFlag, MaxTokens: *aiMaxTokensFlag}, nil, nil); err != nil {
 			return fmt.Errorf("AI handler setup failed: %w", err)
 		}
 
