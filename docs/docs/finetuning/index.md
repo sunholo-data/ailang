@@ -31,6 +31,10 @@ Read this first when picking the work up. It has not changed since [D-FT-3](./de
   to become the model (f3: f2 plus agent episodes that look names up and check their output).
 - **Single-shot tests are a check on language knowledge only.** They are not the goal and do not
   decide a release.
+- **What it is compared with outside the programme:** [Where AILANG 12B sits](./comparison.md).
+  It gives the anchored ratings of the open-model ladder, cheap cloud models and Qwen4, and the
+  ELO milestones a fine-tune would pass. Published benchmarks can't place 12B-class models, so
+  that comparison comes from our own measurements.
 
 ## Why
 
