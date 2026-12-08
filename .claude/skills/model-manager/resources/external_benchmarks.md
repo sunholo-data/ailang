@@ -101,8 +101,12 @@ Mean out-of-sample miss is **255 ELO (FrontierCode)** and **265 ELO (Intelligenc
    - SciCode still has some resolution there (Spearman 0.86 over all 17 models), but only
      0.54 within the small open models.
 2. **Qwen3.8 27B is a large outlier.** It does about 570 ELO better on AILANG than every
-   published source predicts, and rates level with frontier models. Do not assume a small
-   open model is weak at AILANG because its published scores are low — measure it.
+   published source predicts (94% on core + stretch, standard mode, v0.57.1). Its 2370 is NOT
+   a head-to-head with Opus 5.5's 2389: the two ratings rest on different benchmark sets and
+   versions (Opus: mostly v0.41 rotation, one trial each), and on the 23 benchmarks both ran,
+   both passed 100%. Place it on the hard set at the current version before ranking it against
+   frontier models. Do not assume a small open model is weak at AILANG because its published
+   scores are low — measure it.
 
 **Use the prior only inside the range it was fitted on** (AA Intelligence ≳ 12, FrontierCode ≳ 6).
 For small open models, the measured ladder in `docs/docs/finetuning/baseline.md` is the
