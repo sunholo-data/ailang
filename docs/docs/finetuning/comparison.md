@@ -41,7 +41,7 @@ every other model.
 | Ministral 3 8B | 1,322 | 30% | phase 0 |
 | Qwen3.5 9B | 1,213 | 21% | phase 0 |
 | Gemma 4 E4B | 1,039 | 13% | phase 0 |
-| **Qwen4 35B-A3B** | **not yet measured** | – | see below |
+| Qwen4 35B-A3B (open, MoE, ~3B active) | **1,851** (joint fit with the ladder; 1,783 alone) | 81% | rc.5, 2026-12-08 |
 
 Where the rows come from:
 
@@ -98,36 +98,48 @@ Checked 2026-12-08; details in the model-manager skill,
   mean a small model is weak at AILANG.
 - **Outcome:** below AA Intelligence ~12, measure; don't predict.
 
-## Qwen4 35B-A3B (released 2026-12-04): to be measured
+## Qwen4 35B-A3B (released 2026-12-04): measured 2026-12-08
 
 **What it is:**
 - The first open-weight Qwen4. Apache 2.0, 1M-token context, text, image and video input.
 - A mixture-of-experts model: 35B total, ~3B active per token, plus a ~20B n-gram embedding
-  table. Hugging Face counts ~56B in all.
-- The rest of the open family (27B dense, Flash, Plus) has no release date.
+  table.
 
-**Published scores:**
-- Artificial Analysis Intelligence Index v5.0.2: **25** (Xhigh). For comparison, Qwen3.8 27B
-  scores 20 and Kimi K3.1 Pro scores 47.
-- Alibaba's own chart reports it beating Qwen3.8 27B on 10 of 12 benchmarks, with Terminal-Bench
-  rising from 5.6 to 21.2. These are vendor numbers, not independent.
-- The published-score fit would say about 1,875 ELO. Given the Qwen3.8 27B miss above, read that
-  as *somewhere between ~1,800 and ~2,400*.
+**Published:**
+- Artificial Analysis Intelligence Index v5.0.2: 25. Qwen3.8 27B scores 20.
+- Alibaba's chart claims it beats Qwen3.8 27B on 10 of 12 benchmarks.
 
-**Why it matters here:**
-- At ~3B active it decodes much faster than a 12B dense model on the rig.
-- If it lands near Qwen3.8 27B, it is the strongest small open model to compare AILANG 12B with.
-- Its predecessor at this shape, Qwen3.6 35B-A3B, was very sensitive to the agent harness:
-  1,194 to 2,191 agent ELO depending on harness. So measure Qwen4's agent mode per harness, not
-  once.
+**Measured:**
+- Setup: the phase-0 set on rc.5 through OpenRouter, with fp8, bf16 or first-party hosts only.
+  Registry row `or-qwen4-35b-a3b`; results in `eval_results/qwen4_phase0_2026_12_08`.
+- Result: **121 of 150 (81%)**, 74% first try, for $0.59 in total.
+- In one fit with the phase-0 ladder it rates **1,851**, against **2,251 for Qwen3.8 27B**. The
+  published-score fit predicted ~1,875.
 
-**Where to run it (2026-12-08):**
-- OpenRouter `qwen/qwen4-35b-a3b`, at $0.06 / $0.36 per million tokens in / out.
-- Ollama `qwen4:35b-a3b`, with tags `-mlx-bf16`, `-nvfp4` and `-q4`. No `mxfp8` tag was listed.
-  BF16 weights are ~114 GB, FP8 ~60 GB.
+**Against Qwen3.8 27B:**
+- It was worse on 14 benchmarks and better on none.
+- On those 14 benchmarks, under rc.5: Qwen4 22 of 42, Qwen3.8 27B **33 of 42**. Qwen3.8 had 42
+  of 42 there on v0.57.1, so part of the raw gap was the version change, and part was that the
+  14 were picked because Qwen3.8 did well on them.
+- Same-version estimate: about **81% vs 88%**. The gap is real, but smaller than the 400 ELO the
+  mixed-version fit shows.
 
-**Standard placement on the phase-0 set:**
-- Through OpenRouter: about **$1** at list price, scaled from Qwen3.8 27B's measured token use
-  there (5.0M input, 2.0M output including reasoning, 153 runs). OpenRouter's billed cost can
-  run above traced list price, so allow up to ~$4.
-- Locally: free, but it waits for the GPU.
+**Failure profile:** 14 programs compiled but printed wrong output, and 5 broke source-text
+constraints (`emit_exact_bytes`, `digitless_constants`). It also had 5 reasoning stalls on the
+hardest competitive-programming tasks, the same count as Qwen3.8 27B. All other runs finished
+normally, so nothing was truncated.
+
+**Thinking length:** it reasons far less than Qwen3.8 27B: median ~1,100 tokens on a pass,
+against 12–17K. A direct OpenRouter probe showed the effort setting barely changes that: default
+7–17K, `high`/`xhigh` 10–12K, with hosts varying as much. Our client also refuses
+`reasoning_effort` for it until it is added to `internal/ai/reasoning_capability.go`.
+
+**Verdict for the fine-tune comparison:**
+- It sits above every Gemma 4 size and level with GLM-5.3 Flash (1,857), but below Qwen3.8 27B.
+- At ~3B active it should be much faster per token on the rig.
+
+**Open question: replacing the rig's `qwen3.8:27b`:** standard mode says no on quality. The rig
+runs it in agent mode, though, and the last 35B-A3B Qwen ranged from 1,194 to 2,191 agent ELO
+by harness. Decide only after a local agent-mode run in each harness (pi, motoko, opencode)
+against `qwen3.8:27b-mxfp8`, once the GPU is free of training. Ollama has
+`qwen4:35b-a3b-mlx-bf16`, `-nvfp4` and `-q4`, but no mxfp8 tag.
