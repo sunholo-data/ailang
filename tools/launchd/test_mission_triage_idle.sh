@@ -122,9 +122,17 @@ printf '%s%s' '[{"id":1,"user":{"login":"sunholo-voight-kampff"},"updated_at":"2
 [ "$(fp | cut -d' ' -f1)" != "$hm" ] || fail "an edited answer did not change the hash"
 reset_stub; printf '%s' '[{"id":4,"user":{"login":"stranger"},"updated_at":"2026-10-28T16:00:00Z"}]' > "$S/comments.json"
 [ "$(fp | cut -d' ' -f1)" = "$h0" ] || fail "a non-allowlisted comment changed the hash"
+# the ruling relay (D-TRIAGE-4): Daneel's relay-format comment wakes the loop when the relay account is
+# configured; its other comments, and the same comment with no relay account set, do not
+REL='[{"id":5,"user":{"login":"sunholo-daneel"},"updated_at":"2026-12-08T09:00:00Z","body":"<!-- daneel-ruling-relay v1 ref=DNL-266f8c packet=pk-1 -->\n- D-TRIAGE-85: yes"}]'
+reset_stub; printf '%s' "$REL" > "$S/comments.json"
+[ "$(fp | cut -d' ' -f1)" = "$h0" ] || fail "a relay comment changed the hash with no relay account configured"
+[ "$(MISSION_RELAY_AUTHORS=sunholo-daneel fp | cut -d' ' -f1)" != "$h0" ] || fail "a relay-format comment did not change the hash"
+printf '%s' '[{"id":6,"user":{"login":"sunholo-daneel"},"updated_at":"2026-12-08T09:00:00Z","body":"just chatting"}]' > "$S/comments.json"
+[ "$(MISSION_RELAY_AUTHORS=sunholo-daneel fp | cut -d' ' -f1)" = "$h0" ] || fail "a non-format comment by the relay account changed the hash"
 reset_stub; out=$(STUB_COMMENTS_FAIL=1 fp); rc=$?
 [ "$rc" -ne 0 ] && [ -z "$out" ] || fail "a failed comments read was treated as no directives: rc=$rc out=$out"
-echo 'PASS helper: sorted, bookkeeping thread excluded, PR head / card / issue update / an author'"'"'s comment on the thread each move the hash; the loop'"'"'s own and a stranger'"'"'s do not'
+echo 'PASS helper: sorted, bookkeeping thread excluded, PR head / card / issue update / an author'"'"'s comment on the thread each move the hash, and so does a relay-format comment by a configured relay account; the loop'"'"'s own, a stranger'"'"'s and the relay account'"'"'s chat do not'
 
 
 reset_stub
