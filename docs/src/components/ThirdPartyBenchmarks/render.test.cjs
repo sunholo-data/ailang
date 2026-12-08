@@ -23,6 +23,18 @@ require.extensions['.css'] = module => { module.exports = { __esModule: true,
 const { ThirdPartyView, modelRows } = require('./index.jsx');
 const TesseraCharts = require('./TesseraCharts.jsx').default;
 const { TESSERA_PILOT } = require('./TesseraCharts.jsx');
+const PleCharts = require('./PleCharts.jsx').default;
+const {
+  PLE_PILOT,
+  PleHero,
+  PleLeaderboardContext,
+  PleRealWorldAnatomy,
+  PleArchitectureDiagram,
+  PleWhyDiagram,
+  PleProjectPackages,
+  PleCostProjector,
+  PleContactCta,
+} = require('./PleCharts.jsx');
 
 const cell = (source, model, lang, runs, passes, firstTry, extra = {}) => ({ source, model, name: model.toUpperCase(),
   family: 'Fam', lang, runs, passes, firstTry, trials: 3, costUsd: 0, byTier: {}, harnessErrors: 0, ...extra });
@@ -92,4 +104,100 @@ test('TesseraCharts renders headline tiles, mean bar chart, and exact 18/18 tape
       assert.equal(Number((total / 3).toFixed(2)), arm.mean, `${m.id} ${arm.id} tape sum`);
     }
   }
+});
+
+test('PleCharts and showcase components render hero hook, leaderboard context, architecture diagrams, input-output cards, and zero internal billing notes', () => {
+  const heroHtml = renderToStaticMarkup(React.createElement(PleHero));
+  const fullHtml = renderToStaticMarkup(React.createElement(PleCharts));
+  const compactHtml = renderToStaticMarkup(React.createElement(PleCharts, { compact: true }));
+  const lbHtml = renderToStaticMarkup(React.createElement(PleLeaderboardContext));
+  const anatomyHtml = renderToStaticMarkup(React.createElement(PleRealWorldAnatomy));
+  const archHtml = renderToStaticMarkup(React.createElement(PleArchitectureDiagram));
+  const whyHtml = renderToStaticMarkup(React.createElement(PleWhyDiagram));
+  const packagesHtml = renderToStaticMarkup(React.createElement(PleProjectPackages));
+  const costHtml = renderToStaticMarkup(React.createElement(PleCostProjector));
+  const ctaHtml = renderToStaticMarkup(React.createElement(PleContactCta));
+
+  const combined = [heroHtml, fullHtml, compactHtml, lbHtml, anatomyHtml, archHtml, whyHtml, packagesHtml, costHtml, ctaHtml].join('\n');
+  assert.doesNotMatch(combined, /\$0 billed/i);
+  assert.doesNotMatch(combined, /flat-rate/i);
+  assert.doesNotMatch(combined, /no Z3/i);
+  assert.doesNotMatch(combined, /without Z3/i);
+
+  assert.match(anatomyHtml, /ple-cooling-towers\.webp/);
+  assert.match(anatomyHtml, /26,280 hourly weather &amp; load states/);
+  assert.match(anatomyHtml, /3 cooling-tower plants/);
+  assert.match(anatomyHtml, /Seismic roof diaphragm/);
+  assert.match(anatomyHtml, /Phased frame extension/);
+  assert.match(anatomyHtml, /aria-selected="true"/);
+  assert.match(anatomyHtml, />Selected</);
+  assert.match(anatomyHtml, />View →</);
+  assert.match(packagesHtml, /ple-seismic-diaphragm\.webp/);
+  assert.match(packagesHtml, /ple-crane-extension\.webp/);
+
+  const cssText = fs.readFileSync(require('node:path').join(__dirname, 'ple.module.css'), 'utf8');
+  assert.match(cssText, /\.filterBtn\.filterBtnActive/, 'compound selector prevents cssnano rule-merge specificity drop');
+  assert.match(cssText, /\.anatomyTab\.anatomyTabActive/);
+  assert.match(cssText, /\.plotMiniCard\.plotMiniCardActive/);
+
+  for (const img of ['ple-seismic-diaphragm\\.webp', 'ple-crane-extension\\.webp', 'ple-cooling-towers\\.webp']) {
+    const re = new RegExp(img);
+    assert.match(fullHtml, re, `PleCharts SVG plot embeds ${img}`);
+    assert.match(compactHtml, re, `PleCharts compact SVG plot embeds ${img}`);
+    assert.match(lbHtml, re, `PleLeaderboardContext embeds ${img}`);
+    assert.match(costHtml, re, `PleCostProjector embeds ${img}`);
+  }
+
+  assert.match(heroHtml, /\+39\.0% vs Python/);
+  assert.match(heroHtml, /\$0\.74 vs \$13–\$19/);
+  assert.match(heroHtml, /1 hr vs 6 hr cap/);
+  assert.match(heroHtml, /4× sub-\$1 ceiling/);
+  assert.match(heroHtml, /ailang-study\.webp/);
+  assert.match(heroHtml, /style_heroBackdrop/);
+  assert.match(compactHtml, /\+39\.0% vs Python/);
+  assert.match(compactHtml, /\$0\.74 vs \$13–\$19/);
+  assert.match(compactHtml, /Read the PLE-Bench study/);
+  assert.match(lbHtml, /GLM 5\.2 full flagship/);
+  assert.match(lbHtml, /0\.033–0\.054/);
+  assert.match(fullHtml, /seismic-diaphragm-shear/);
+  assert.match(fullHtml, /frame-extension-method/);
+  assert.match(fullHtml, /heat-rejection-life-cycle-cost/);
+
+  assert.match(archHtml, /How AILANG Parse, the AILANG harness, and AILANG World work together/);
+  assert.match(archHtml, /1 · Document &amp; CAD ingestion/);
+  assert.match(archHtml, /2 · Verified agent core/);
+  assert.match(archHtml, /Harness written in AILANG/);
+  assert.match(archHtml, /ailang-verify/);
+  assert.match(whyHtml, /Standard Python loop/);
+  assert.match(whyHtml, /single verified source of truth/);
+  assert.match(packagesHtml, /Inputs provided/);
+  assert.match(packagesHtml, /Deliverables produced \(submission\.zip\)/);
+  assert.match(packagesHtml, /3× \.xlsx plant LCC workbooks/);
+  assert.match(costHtml, /\$12\.92/);
+  assert.match(ctaHtml, /Get in touch with Sunholo/);
+
+  let z3Sum = 0;
+  let worldSum = 0;
+  let ailangTurnSum = 0;
+  let pyTurnSum = 0;
+  let pyRewardSum = 0;
+  let ailangRewardSum = 0;
+  for (const d of PLE_PILOT.disciplines) {
+    assert.equal(d.arms.length, 2, `${d.id} shows clean 2-bar Python vs AILANG comparison`);
+    const py = d.arms.find(a => a.id === 'python');
+    const ail = d.arms.find(a => a.id === 'ailang');
+    assert.ok(py && ail && ail.reward > py.reward, `${d.id} AILANG beats Python`);
+    z3Sum += ail.z3Contracts;
+    worldSum += ail.worldCalls;
+    ailangTurnSum += ail.steps;
+    pyTurnSum += py.steps;
+    pyRewardSum += py.reward;
+    ailangRewardSum += ail.reward;
+  }
+  assert.equal(z3Sum, PLE_PILOT.summary.totalZ3Contracts);
+  assert.equal(z3Sum, 48);
+  assert.equal(worldSum, PLE_PILOT.summary.totalWorldActions);
+  assert.equal(Math.round(ailangTurnSum / 3), PLE_PILOT.summary.avgTurnsAilang);
+  assert.equal(Math.round(pyTurnSum / 3), PLE_PILOT.summary.avgTurnsPython);
+  assert.equal(((ailangRewardSum / pyRewardSum - 1) * 100).toFixed(1), '39.0');
 });

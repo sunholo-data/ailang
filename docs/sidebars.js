@@ -217,6 +217,7 @@ const sidebars = {
           items: [
             { type: 'doc', id: 'benchmarks/performance', label: 'Model Leaderboard' },
             { type: 'doc', id: 'benchmarks/third-party', label: 'Third-Party Benchmarks' },
+            { type: 'doc', id: 'benchmarks/ple', label: 'PLE-Bench (Long-Horizon)' },
             { type: 'doc', id: 'benchmarks/elo', label: 'ELO Ratings & Difficulty' },
             { type: 'doc', id: 'benchmarks/value', label: 'Value Score' },
             { type: 'doc', id: 'benchmarks/os-model-leaderboard', label: 'OS / Local Leaderboard' },
