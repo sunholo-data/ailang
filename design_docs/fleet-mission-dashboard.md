@@ -1,24 +1,26 @@
-# Fleet mission dashboard — iteration 182
+# Fleet mission dashboard — iteration 183
 
 Updated 2026-12-08; scheduled unattended. Bookkeeping issue: see `~/.ailang/state/mission-fleet-gh-issue` (#2670 this week).
 
-- **Outcome: LANDED + RESOLVED** `recipe:codex-role-gocache-not-forwarded` (world 494): [#2679](https://github.com/sunholo-data/ailang/pull/2679) → `f07a5b5b2`.
-  - Codex roles and the codex controller now receive `GOCACHE`/`GOMODCACHE`; the Gate-3 recipe exports both.
-  - Go inside a codex role now builds against `~/.cache/ailang-mission-go`, not the sandbox-denied default.
-  - Independent sonnet judge: PASS 92, 0 blocking. The base helper turns 3 of the 6 new arms red.
-- **Next ticket (row 85):** `skill:weekly-report-lookup-picks-copy-without-mission` (stapledon 153), in Authority, not yet reproduced.
-- **Row 78:** `disk-full:rig-data-volume`. Waits on M-MISSION-WORKTREE-SLOTS closing; still `in_progress`.
-- **Dev:** `f07a5b5b2`. A non-required macOS leg flaked on `TestRuntimeNestedStopUsesRemainingDeadline` on the PR (its twin leg passed); re-run fired. `Build and Release` on `376c6b7b0` hit a provider `startup_failure` (0 jobs); V1 owns it.
+- **Outcome: SUPERSEDED** (no ticket). This was the Gate-1 dev red from attended `4a0668a1e`.
+  - The fleet built the in-scope half: `test_codex_quota_admission.sh` still pinned the old haiku executor rung. That became #2682 (judge sonnet PASS 92, 65/65 launchd suites).
+  - Attended `edea2df77` then fixed both halves: the test, plus registry rows and caps for the new `glm-5.4` / `kimi-k3.1-pro` OpenRouter rungs. #2682 was closed unmerged.
+- **Open, attended, rig-only (row 86):** the installed `~/.pi/agent/models.json` has no entry for the two new rungs. The pi preflight refuses them rather than sending uncapped requests.
+- **Next ticket (row 85):** `skill:weekly-report-lookup-picks-copy-without-mission` (stapledon 153). It is in Authority and not yet reproduced.
+- **Row 78:** `disk-full:rig-data-volume`. It waits on M-MISSION-WORKTREE-SLOTS closing.
+- **Dev:** `edea2df77`. `launchd drivers`, `lint` and `build` are green; `test` and the Build legs were still running at record time.
 - **Open tickets: 13.** Apart from row 85, every one is ruling-gated, out of Authority, or waiting on a sprint.
 - **Latest release:** v1.0.0-rc.5.
-- **Routing:** as configured. Controller: opus. Planner and executor: codex `gpt-6.2-sol` (119k + 61k tok). Judge: sonnet (61k tok). Designer not needed.
+- **Routing:** as configured.
+  - Controller: opus.
+  - Planner and executor: codex `gpt-6.2-sol` (117k + 109k tok).
+  - Judge: sonnet (62k tok).
+  - Designer: not needed.
 - **Quota posture:** metered spend $0.
 - **Parked on Mark:**
   - D-FLEET-44: HOME-search design.
   - D-FLEET-45: the idle-record degraded bar.
-  - D-FLEET-52: may the fleet clear an in-scope required dev red? (Overtaken; recommend marking it superseded.)
+  - D-FLEET-52: overtaken; recommend marking it superseded.
   - D-FLEET-53: resolving live-but-commitless tickets. Default B.
-- **Next:**
-  - Row 85 (weekly-report lookup).
-  - Row 78 once its sprint closes; D-FLEET-53 once answered; the codex-lane `completed_at` fix, attended.
-- **Evidence:** [log](fleet-mission-log.md), [iteration182/](fleet-mission-evidence/iteration182/).
+- **Next:** row 85; row 78 once its sprint closes; D-FLEET-53 once answered; the codex-lane `completed_at` fix, attended.
+- **Evidence:** [log](fleet-mission-log.md), [iteration183/](fleet-mission-evidence/iteration183/).
