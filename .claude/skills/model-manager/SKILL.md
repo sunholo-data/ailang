@@ -131,6 +131,10 @@ Recommendation: Monitor for availability, check again in 1-2 weeks
 Ollama Cloud credit burn per token across models — see
 [resources/ollama_cloud.md](resources/ollama_cloud.md).
 
+### `scripts/external_proxy.py` · `scripts/agent_vs_standard.py <baseline-dir>`
+Published-benchmark → AILANG ELO correlation and prediction, and per-benchmark agent-vs-standard
+differences within one baseline. See §2c.
+
 ### `scripts/run_test_benchmark.sh <model-name>`
 Run a small test benchmark to verify model works end-to-end.
 
@@ -269,6 +273,19 @@ this (thinks by default, same 32K cap, unmeasured).
 Open-weight models at a flat subscription rate, as `motoko-cloud-*` rows. The row
 conventions, quota semantics and credit-rate measurement are in
 [resources/ollama_cloud.md](resources/ollama_cloud.md) — read it before adding one.
+
+### 2c. Predict before you pay — published benchmarks as a prior
+
+Read the candidate's Artificial Analysis page, add its scores to
+`resources/external_scores.json`, then `python3 scripts/external_proxy.py --predict aa_frontiercode=<score>`.
+- **Standard mode:** AA FrontierCode 2.0 (Spearman 0.93, ±52 ELO) and the AA Intelligence Index
+  (0.90, ±81) rank our models' AILANG ratings well. Terminal-Bench is weak (0.50–0.64), and
+  SWE-bench Verified carries no signal (−0.19).
+- **Agent mode:** no published score predicts it. Strong models saturate the suite (agent recovered
+  every real standard miss in v1.0.0), and the harness moves the same weights by up to ~1,000 ELO.
+  Predict "saturated" when standard final pass ≥ 0.85, else run smoke in the target harness.
+- A prior picks what to place and flags a surprise; it never replaces §5.5 placement. The measurements,
+  outliers and why agent differs: [resources/external_benchmarks.md](resources/external_benchmarks.md).
 
 ### 3. Update models.yml
 
