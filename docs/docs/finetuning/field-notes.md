@@ -516,5 +516,44 @@ thought stalls**: its true non-empty compile count is **`13 / 72` (`18.1%`)**, w
 **The habit:** always filter `len(code.strip()) > 0` (`code_hash != "e3b0c442"`) when computing
 compile rates, and reject empty extracted code before invoking the language runner.
 
+## 32. Alphabetical tool-call key serialization (`newText` before `oldText`) traps causal 12B `edit` calls in `newText === oldText` no-op loops
+
+When Round 7.1 `g2b` (`gemma4-12b-ailang-p5g2b`) was evaluated on the Core held-out agent suite under
+`ft-compact-v1` (`--tool-policy lean`), it solved **`9 / 12` (`75%`) distinct Core tasks** (`11 / 12 = 91.7%`
+including failed-`edit` resync runs) at **`37.4s` median passing duration** (`4.9×` faster than
+untrained `Arm 0d`), with dropped responses down to **`0.21%` (`>=25t`)** (`0.07%` `>=500t`). Yet its
+per-run `pass@1` rate was **`14 / 31` (`45.2%`)**.
+
+Auditing the raw wire trace across all 32 sessions revealed that **`15` of the `17` failed sessions**
+were `edit` death spirals (`up to 725 turns` per session):
+
+- **`noop_edit` (`12 / 32` sessions, up to `350` calls in a single session):** `pi` returned
+  `"No changes made to benchmark/solution.ail. The replacement produced identical content. This might
+  indicate an issue with special characters or the text not existing as expected."` Inspecting the raw
+  tool arguments showed `edits: [{"newText": X, "oldText": X}]` — `newText` and `oldText` were
+  character-for-character identical.
+- **`notfound_edit` (`15 / 32` sessions, up to `392` calls in a single session):** `oldText` drifted
+  from the file on disk (`"Could not find the exact text in benchmark/solution.ail..."`).
+
+Two root causes combined to create the trap:
+
+1. **Causal reversal from alphabetical JSON serialization:** Gemma 4's native Jinja `chat_template`
+   sorts tool-call argument keys alphabetically (`edits: [{newText: ..., oldText: ...}], path: ...`).
+   Under left-to-right autoregressive decoding, the 12B model is forced to generate the replacement
+   line `newText` *before* conditioning on `oldText` — causing local self-attention to copy `newText`
+   straight into `oldText` (`newText === oldText`) or misreconstruct `oldText` from distant context.
+   `pi`'s error message (`"might indicate an issue with special characters"`) then convinces the model
+   to retry the identical `edit` hundreds of times.
+2. **Zero failed-`edit` recovery episodes in synthetic SFT:** `synth_episodes.py` trained `edit`
+   patching for every `<= 12`-line diff (`Successfully replaced 1 block(s)`), and never once showed a
+   failed or no-op `edit` recovering via `read` or complete-file `write` (even though benchmark
+   modules are `40–120` lines = `1.5–3.5s` to rewrite cleanly in one `write` call).
+
+**The habit:** on small (`<150`-line) files with a 12B causal model whose template serializes `newText`
+before `oldText`, train repairs to prefer whole-file `write` (or schema-order `old_text` → `replace_with`),
+and always include `weight = 0` failed-`edit` (`No changes made` / `Could not find the exact text`) →
+`weight = 1` `write` recovery episodes in the agent SFT mix.
+
+
 
 

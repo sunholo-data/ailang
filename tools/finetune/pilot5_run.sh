@@ -116,13 +116,14 @@ EOP
 
 trace_models(){
   local pi_lane=$1
-  python3 -I - "$REPO/internal/modelreg/models.yml" "$P5/models.trace.yml" "$pi_lane" "$NAME" <<'EOP'
+  python3 -I - "$REPO/internal/modelreg/models.yml" "$P5/models.trace.yml" "$pi_lane" "$NAME" "${AGENT_HARD_TIMEOUT:-600}" <<'EOP'
 import re,sys
-src,out,lane,name=sys.argv[1:5]; s=open(src).read()
+src,out,lane,name,ht=sys.argv[1:6]; s=open(src).read()
 i=s.index("\n  pi-gemma4-12b:\n")+1; j=re.compile(r"^  [A-Za-z0-9#]",re.M).search(s,i+5).start()
 blk=(s[i:j].replace("  pi-gemma4-12b:",f"  {lane}:",1)
      .replace('api_name: "gemma4:12b-mxfp8"',f'api_name: "{name}"')
-     .replace('agent_model_name: "ollama-rig/gemma4:12b-mxfp8"',f'agent_model_name: "ollama-trace/{name}"'))
+     .replace('agent_model_name: "ollama-rig/gemma4:12b-mxfp8"',f'agent_model_name: "ollama-trace/{name}"')
+     .replace('hard_timeout_secs: 3600',f'hard_timeout_secs: {ht}'))
 k=s.index("\nmodels:\n")+len("\nmodels:\n")
 open(out,"w").write(s[:k]+blk+s[k:])
 EOP
@@ -165,10 +166,12 @@ stage_agent(){
   held=$(python3 -I -c "import json;h=json.load(open('tools/finetune/heldout.json'));s='${HELD_SET:-all}';print(','.join(h['core']+h['stretch'] if s=='all' else h[s]))")
   mkdir -p "$(dirname "$out_dir")"
   trace_models "$pi_lane"
+  local extra_flags=()
+  [ -n "${AGENT_EXTRA_FLAGS:-}" ] && read -r -a extra_flags <<< "$AGENT_EXTRA_FLAGS"
   with_proxy "$out_dir.trace.jsonl" in_evalroot env AILANG_MODELS_PATH="$P5/models.trace.yml" PATH="$PINNED:$PATH" \
-    AILANG_EVAL_TRAPS_CARD="${AGENT_TRAPS:-off}" \
+    AILANG_EVAL_TRAPS_CARD="${AGENT_TRAPS:-off}" AILANG_PI_EXTRA_EXT="${AILANG_PI_EXTRA_EXT:-}" \
     "$BIN" eval-suite --agent --models "$pi_lane" --benchmarks "$held" --langs ailang --trials "${AGENT_TRIALS:-1}" \
-    --parallel 1 --skip-existing --tool-policy lean --prompt-version "$pv" --output "$out_dir" > "$out_dir.log" 2>&1
+    --parallel 1 --skip-existing --tool-policy lean --prompt-version "$pv" ${extra_flags[@]+"${extra_flags[@]}"} --output "$out_dir" > "$out_dir.log" 2>&1
   python3 -I - "$out_dir" "$pv" "$NAME" <<'EOP' | tee -a "$LOG"
 import json,glob,sys,collections
 d,want,name=sys.argv[1:4]; c=collections.Counter(); n=ok=0
