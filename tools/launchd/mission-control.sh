@@ -2021,6 +2021,8 @@ for role in DESIGNER PLANNER EXECUTOR EVALUATOR; do
       # on the shared Anthropic allowance. Sonnet is not a second rung here: both are probed
       # against the same allowance, so if Haiku's probe fails Sonnet's would too. Set
       # MISSION_EXECUTOR_ANTHROPIC_RUNG=claude:claude-sonnet-5-5 to go back.
+      # 2026-12-08 (Mark, attended model upgrade, 4a0668a1e): back to claude-sonnet-5-5.
+      # MISSION_EXECUTOR_ANTHROPIC_RUNG=claude:claude-haiku-5-5 restores the 10-08 rung.
       _ex_rung="${MISSION_EXECUTOR_ANTHROPIC_RUNG-claude:claude-sonnet-5-5}"
       if [ "$role" = EXECUTOR ] && [ -n "$_ex_rung" ] && [ "$fb" != "$_ex_rung" ]; then
         _ex_m="${_ex_rung#claude:}"

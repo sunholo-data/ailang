@@ -5503,6 +5503,54 @@ models:
 
       Smoke gate: PENDING on pi, inherited from the opencode sibling's own pending gate.
 
+  pi-or-glm-5-4:
+    api_name: "z-ai/glm-5.4"
+    provider: "openrouter"
+    default_thinking: "unknown"  # as or-glm-5-4: not probed
+    description: "GLM-5.4 via pi on OpenRouter — the driver's designer fallback rung pi:openrouter/z-ai/glm-5.4"
+    env_var: "OPENROUTER_API_KEY"
+    agent_cli: "pi"
+    agent_model_name: "openrouter/z-ai/glm-5.4"
+    model_family: "glm-5"
+    max_output_tokens: 65536  # = or-glm-5-4, so the api_name stays off unequalWireBudgets.
+                              # OpenRouter declares 943718 (2026-12-08); without a canonical
+                              # entry pi sends that uncapped and OpenRouter 402s.
+    pricing:
+      input_per_1k: 0.0014    # $1.40 per 1M — transcribed from or-glm-5-4
+      output_per_1k: 0.0044   # $4.40 per 1M
+      # cache_read_per_1k deliberately NOT declared (no metered pi run), as pi-or-glm-5-3.
+    budgets:
+      max_cost_usd: 1.00      # a long authoring role, as pi-or-glm-5-3
+      hard_timeout_secs: 3600
+    notes: |
+      Added 2026-12-08 so the registry holds the cap of the rung 4a0668a1e put in the
+      driver's MISSION_DESIGNER_FALLBACK (glm-5.3 -> glm-5.4, Mark attended 2026-12-08).
+      Same D-FLEET-35 reasoning as pi-or-glm-5-3, which this replaces in the chain.
+      Canonical pi entry: tools/pi-extensions/models.mission.json.
+
+  pi-or-kimi-k3-1-pro:
+    api_name: "moonshotai/kimi-k3.1-pro"
+    provider: "openrouter"
+    default_thinking: "unknown"  # as or-kimi-k3-1-pro: not probed
+    description: "Kimi K3.1 Pro via pi on OpenRouter — the driver's designer and planner fallback rung pi:openrouter/moonshotai/kimi-k3.1-pro"
+    env_var: "OPENROUTER_API_KEY"
+    agent_cli: "pi"
+    agent_model_name: "openrouter/moonshotai/kimi-k3.1-pro"
+    model_family: "kimi"
+    max_output_tokens: 65536  # = or-kimi-k3-1-pro, so the api_name stays off unequalWireBudgets.
+    pricing:
+      input_per_1k: 0.002     # $2.00 per 1M — transcribed from or-kimi-k3-1-pro (first-party list)
+      output_per_1k: 0.010    # $10.00 per 1M
+      # cache_read_per_1k deliberately NOT declared (no metered pi run), as pi-or-kimi-k3.
+    budgets:
+      max_cost_usd: 1.00      # as pi-or-kimi-k3
+      hard_timeout_secs: 3600
+    notes: |
+      Added 2026-12-08 so the registry holds the cap of the rung 4a0668a1e put in the
+      driver's MISSION_DESIGNER_FALLBACK and MISSION_PLANNER_FALLBACK (kimi-k3 ->
+      kimi-k3.1-pro, Mark attended 2026-12-08). Same D-FLEET-35 reasoning as pi-or-kimi-k3.
+      Canonical pi entry: tools/pi-extensions/models.mission.json.
+
   pi-or-deepseek-v4-flash-bare:
     api_name: "deepseek/deepseek-v4-flash-0731"
     provider: "openrouter"
