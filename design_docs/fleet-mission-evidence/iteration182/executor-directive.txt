@@ -1,0 +1,27 @@
+MISSION-ROLE: executor
+
+You are the EXECUTOR for fleet mission iteration 182 (repo sunholo-data/ailang). Your working tree is a slot on branch `fleet/i182-codex-gocache` at origin/dev 376c6b7b0. The approved plan is at `.plan_iter182.md` in the worktree root (a scratch copy; do NOT commit or edit it, and delete nothing). Implement the plan exactly, with the amendments below. Do NOT run any git write operation (add/commit/stash/checkout/reset/restore); the controller builds the commit from your uncommitted diff.
+
+## Ticket
+`recipe:codex-role-gocache-not-forwarded`: `tools/launchd/lib/codex-env-args.sh` (`mc_codex_env_args`) does not forward GOCACHE/GOMODCACHE into codex shells under `shell_environment_policy.inherit = "core"`, so Go inside a codex role falls back to `~/Library/Caches/go-build`, which `--sandbox workspace-write` denies.
+
+## Edits (from the plan; the plan has exact text)
+1. `tools/launchd/lib/codex-env-args.sh`: add exactly `GOCACHE|GOMODCACHE` to the allowlist case arm (exact names, no `GO*` wildcard); add the two header comment lines.
+2. `.claude/skills/mission-control/resources/gate-3-route.md`: recipe line ~174 becomes `export GOCACHE="$(go env GOCACHE)" GOMODCACHE="$(go env GOMODCACHE)"`; replace the last two lines of the shared-GOCACHE paragraph (~250-251) with the plan's three "After" lines. Change nothing else in that file. Do NOT edit `.agents/` (your sandbox cannot; the controller syncs the mirror).
+3. `tools/launchd/test_codex_controller_env.sh`: arms (a) exported, (b) unset, (c) other GO* names stay out, (d) real-codex e2e with control, (e) mutation, exactly as the plan specifies, plus two SKIP lines in the no-codex branch. Amendment: do NOT change the existing `bounded` helper; if the new e2e arm needs a different cwd or TMPDIR, do that inside the new arm's own function. Every existing arm must keep passing unchanged.
+4. `changelogs/unreleased/2026-12-08-codex-role-gocache-forwarded.md` with the plan's text.
+
+## Gates (all measured green at base by the controller outside the sandbox: test suite rc 0 passed=18; `bash -n` rc 0 and `shellcheck -x` rc 0 on both shell files; `make check-changelog` rc 0)
+- `/bin/bash tools/launchd/test_codex_controller_env.sh`: expect rc 0 and `passed=24 failed=0 skipped=0` with codex working. Inside your sandbox the real-codex arms may fail on a sandbox denial (nested `codex sandbox`): label those UNINFORMATIVE UNDER SANDBOX, report the exact line, and do not alter the arm to make it pass. The controller re-runs everything outside.
+- Also run it with codex off PATH: `env -i HOME="$HOME" PATH=/usr/bin:/bin TMPDIR="${TMPDIR:-/tmp}" /bin/bash tools/launchd/test_codex_controller_env.sh`, expect rc 0 `passed=18 failed=0 skipped=4` (or report what you get).
+- `/bin/bash -n` and `shellcheck -x` on both changed shell files: rc 0 (base is rc 0, so any finding is new).
+- `make check-changelog` rc 0.
+- Hand mutation (in a scratch COPY under the test's own temp dir or `$TMPDIR`, never the real file): remove `|GOCACHE` from a copy of the helper and show arm (a)'s predicate goes red on that copy; report the command and output. The suite's built-in mutation arm (e) must also exist and pass.
+A gate red at base or red for a reason unrelated to your diff is a finding to REPORT, not something to work around.
+
+## Rules
+- Never print the contents of `~/.codex/config.toml` or any env value that could be a secret (it holds credentials). Test only against the fixture config the test writes under its temp dir.
+- Nothing may touch `$HOME/.ailang/state`, `/tmp/ailang-mission-*.log`, `~/.codex`, or any checkout other than this worktree.
+- Bash 3.2 + BSD tools. No Go changes. No network.
+- If you background anything, poll its output file inside a bounded `date +%s` loop; a Monitor is not a wait and nothing re-invokes you, so never end your turn announcing that you are waiting.
+- Final message: the list of files changed, each gate with its exact command, rc and pass/fail/skip line, the hand-mutation result, and anything you could not verify, labelled as such.
