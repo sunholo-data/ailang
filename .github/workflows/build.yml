@@ -74,6 +74,13 @@ jobs:
     - name: Install ailang binary for integration tests
       run: go install ./cmd/ailang
 
+    # executor_oauth/ pins AILANG registry packages, and TestMCPSurfaceGolden
+    # loads it under the poisoned test step: fetch them first, as Go modules are.
+    # (The test skips on Windows.)
+    - name: Prefetch registry packages for executor_oauth/
+      if: runner.os != 'Windows'
+      run: ailang check executor_oauth/oauth.ail
+
     - name: Run tests
       shell: bash
       env:

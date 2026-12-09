@@ -144,6 +144,13 @@ jobs:
     - name: Build binaries
       run: make install
 
+    # Same reason, for AILANG registry packages: executor_oauth/ (the OAuth
+    # executor's tool dir) pins registry packages in its ailang.lock, and
+    # TestMCPSurfaceGolden loads it under the poisoned step below. Checking it
+    # here fetches them into ~/.ailang/cache/registry, which that step reads.
+    - name: Prefetch registry packages for executor_oauth/
+      run: '"$(go env GOPATH)/bin/ailang" check executor_oauth/oauth.ail'
+
     # Without z3, every SMT/contract-verification integration test
     # (internal/smt TestSolve_*_Z3, internal/bestof TestZ3VerifyEndToEnd, …)
     # t.Skip()s — they had silently never run in CI until 2026-07-10.
