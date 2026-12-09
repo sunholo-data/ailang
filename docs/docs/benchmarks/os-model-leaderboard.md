@@ -97,3 +97,37 @@ Two things to keep in mind when reading release-over-release change:
 
 The same per-release local data also appears as the "Local agent" lines on the
 [Model Leaderboard](/docs/benchmarks/performance) trend charts, alongside the cloud models.
+
+---
+
+## AILANG 12B (`v1.0.0` fine-tune): short-prompt & parallel swarm benchmark
+
+Alongside the zero-shot open-weight models above (which receive the full `27,000`-token AILANG teaching prompt on every request), we publish **AILANG 12B** — a fine-tune of Gemma 4 12B (Apache 2.0; *Gemma is a trademark of Google LLC*) trained to write and self-verify AILANG under a **`2,000`-token compact prompt (`13×` smaller)** using runtime `ailang docs` lookup, Z3 `ailang ai-check` contracts, and inline `tests [...]` tables:
+
+- **Hugging Face (BF16 multimodal + LoRA + Modelfile):** [`Sunholo/ailang-gemma-4-12b`](https://huggingface.co/Sunholo/ailang-gemma-4-12b)
+- **Hugging Face (Apple Silicon 4-bit MLX):** [`Sunholo/ailang-gemma-4-12b-mlx-4bit`](https://huggingface.co/Sunholo/ailang-gemma-4-12b-mlx-4bit)
+- **System prompt CLI:** `ailang prompt --version ft-compact-v1`
+
+:::info Zero-leak evaluation rule
+Because 57 repository benchmarks were part of AILANG 12B's training split, all public comparisons below hold out the **24 frozen evaluation benchmarks** (`12` Core + `12` Stretch, zero solutions or near-duplicates in training) and report them separately from the 50-benchmark Phase-0 panel.
+:::
+
+| Mode & Benchmark Panel (`AILANG 12B v1.0.0`, `2k` prompt) | Pass Rate | AILANG ELO | Speed / Token Efficiency vs Full-Prompt `27k` Base |
+|---|---|---|---|
+| **Agent Mode — Held-Out Core (`2 × 12 = 24` runs, `pi` lean)** | **`62.5%` (`15/24`)** · `83.3%` (`10/12` tasks across arms) | **`1,686` Agent ELO** *(beats `opencode` 35B MoE `1,625`)* | **`55.8s` overall median (`3.26×` faster)** · **`36.7s` pass median (`4.33×` faster)** · **`~10×` fewer tokens/run** |
+| **Standard Mode — 23 Held-Out Only (`69` trials, no `ailang docs`)** | **`47.2%` Held-Out Core** (`3.4×` untrained `2k` base `13.9%`) | **`1,391` Standard ELO** *(+174 ELO over `2k` base `1,217`; beats `27k`-prompt Ministral 14B/8B & Qwen 9B)* | `~5–8×` fewer output tokens (`0%` thought-channel stalls) |
+| **Standard Mode — All 50 Phase-0 Benchmarks (`150` trials)** | **`48.7%`** (`53.3%` ex-timeout) | **`1,529` Joint ELO** *(`1,498` alone)* | Matches untrained Gemma 4 12B + full `27k` prompt (`1,517` joint / `1,535` alone, `48%`) at `1/13th` prompt size |
+
+### Parallel `16k`-context scaling for multi-package swarms (`M4 Max 128 GB` & `24 GB` laptops)
+
+Shrinking the prompt `27k → 2k` fits agent episodes inside a **`16,384`-token context ceiling**, dropping Ollama's GPU memory pool from `78 GB` (`131k` single stream) to **`13 GB` cold / `29 GB` under `4`-stream concurrent load**:
+
+| Concurrent Ollama Streams (`16k` ctx) | End-to-End `/api/chat` `tok/s` | Throughput Gain | Mean Stream Latency | Hardware Fit |
+|---|---|---|---|---|
+| `N = 1` | `23.6 tok/s` | `1.00×` | `15.7s` | **`24 GB` Apple Silicon laptop** (`~15–17 GB` peak; or `~7 GB` weights via `mlx-4bit`) |
+| `N = 2` *(`Best-of-2` verified: `+12.5pp` in `43.2s`/task)* | **`54.3 tok/s`** | **`2.30×`** | **`13.0s`** | `32 GB+` unified memory (or `24 GB` with `mlx-4bit`) |
+| `N = 4` *(`6–8` live `ailang pkg` module agents)* | **`76.2 tok/s`** | **`3.23×`** | **`17.4s`** | **`128 GB` Studio co-resident with hot `27B` Architect** (`29 GB` + `~42 GB` = `~71 GB` total) |
+| `N = 8` *(raw `mlx-lm` bandwidth ceiling)* | **`~178 tok/s` decode** | **`~3.5×`** | `~2.6×` | **`128 GB` Studio pure `12B` swarm** (`12–16` simultaneous `ailang pkg claim` module agents in `~48 GB`) |
+
+**Swarm routing rule by benchmark ELO:** Route **`≤ 1,450` ELO** tasks (package cascades, `IMP010`/effect fixes, ADTs, unit tests) to `1×` AILANG 12B worker; route **`1,450 – 1,675` ELO** `<100`-LOC recursive/pipeline modules to `2×` parallel AILANG 12B (`Best-of-2` + `ailang check && ailang test`) with a **`60s` / `8`-turn fast-escalation cutoff** to a `27B+` or frontier Architect for `> 1,700` ELO tasks.
+

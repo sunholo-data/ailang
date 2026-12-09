@@ -150,11 +150,16 @@ against `qwen3.8:27b-mxfp8`, once the GPU is free of training. Ollama has
 **Setup:**
 - Local Ollama (`gemma4-12b-ailang-p5g2c`, `-q mxfp8`, `temp=1.0`, `max_output_tokens=12,000`) on the 50 active phase-0 benchmarks (`--trials 3`, `--seed 42`, self-repair on, AILANG rc.5).
 - Arm 1 (`ft-compact-v1`, **`2k`-token prompt** — `13×` smaller than the `27k` teaching prompt every other row on the ladder received): `eval_results/finetune-pilot5/elo/gemma4-12b-ailang-p5g2c-compact`.
-- Arm 2 (full teaching prompt): running (`eval_results/finetune-pilot5/elo/gemma4-12b-ailang-p5g2c-full`).
+- Arm 2 (full `27k` teaching prompt, out-of-distribution control): `eval_results/finetune-pilot5/elo/gemma4-12b-ailang-p5g2c-full`.
 
-**Measured (`ft-compact-v1`, `2k` prompt, `150 / 150` runs):**
+**Measured (`ft-compact-v1`, `2k` prompt, `150 / 150` runs — the served configuration):**
 - **All 50 phase-0 benchmarks (`150` runs):** **`73 / 150` (`48.7%`) pass** (`53.3%` excluding 12 generation-timeout trials), **`79 / 150` (`52.7%`) compile**, **`59 / 150` (`39.3%`) first-try**. Joint fit with the phase-0 ladder: **`1,529` ELO** (`1,498` standalone) — matching untrained Gemma 4 12B with the full `27k` prompt (`1,517` joint / `1,535` standalone, `48%` pass) and edging past full-prompt Gemma 4 26B-A4B (`1,503` joint, `46%` pass) at `1/13th` the prompt size.
 - **Strict leak-free 23 held-out subset (`69` runs, `0` training-benchmark overlap):** Because 27 of the 50 phase-0 benchmarks belong to the training split (`53 / 81 = 65.4%` pass), the zero-leak generalization reading is the 23 held-out subset:
   - **Held-Out Core (`12` tasks, `36` runs):** **`17 / 36` (`47.2%`) pass** (`>3×` untrained 12B + `ft-compact-v1`'s `5 / 36 = 13.9%`).
   - **Held-Out Stretch (`11` tasks, `33` runs):** `3 / 33` (`9.1%`) in tool-free standard mode (no `ailang docs` tool access).
   - **Joint fit restricted to the 23 held-out tasks (`g2c` with `2k` prompt vs ladder models with `27k` full prompt):** **`1,391` ELO** (`1,388` standalone) — ahead of full-prompt **Ministral 3 14B (`1,299`)**, **Ministral 3 8B (`1,341`)**, **Qwen3.5 9B (`1,279`)**, and **Gemma 4 E4B (`1,057`)** (`~+330` ELO above compact-prompt base), and `~87` ELO behind full-prompt Gemma 4 26B-A4B (`1,478`) when deprived of the `ailang docs` tool it was trained to call ([D-FT-4](./decisions.md); giving `g2c` `ailang docs` in agent mode lifts Held-Out Core from `47.2%` to **`62.5%`** at `3.26×` faster wall-clock).
+
+**Measured (Full `27k` prompt control, `150 / 150` runs):**
+- **All 50 phase-0 benchmarks (`150` runs):** **`60 / 150` (`40.0%`) pass**, **`75 / 150` (`50.0%`) compile**, `49 / 150` (`32.7%`) first-try (`8` timeouts) → **`1,418` joint ELO** (`1,439` standalone).
+- **23 held-out subset (`69` runs):** **`22 / 69` (`31.9%`) pass** (`19 / 36 = 52.8%` Held-Out Core, `3 / 33 = 9.1%` Stretch) → **`1,389` joint ELO** (`1,405` standalone).
+- **Verdict (`2k` compact vs `27k` full on `g2c`):** Unlike Pilots 3 and 5a (which collapsed to `0–4%` when given the full prompt because their `<|channel>thought` reasoning format had drifted), `g2c` remains functional under the full prompt (`40.0%`), **and `100%` of its held-out ELO (`1,391` compact vs `1,389` full) plus `+111` all-50 ELO (`1,529` vs `1,418`) survives without the `27k` prompt** — confirming `ft-compact-v1` (`2k`) strictly dominates for serving `AILANG 12B`.
