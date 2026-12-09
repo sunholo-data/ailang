@@ -1475,3 +1475,65 @@ V1, which owns repo reds, is disabled. Half 1 is in Authority (`tools/launchd/**
 - Operator request for this fire: spawn the roles as the routing table specifies, the evaluator required. Planner and executor ran on the codex recipe, which is what the table routes them to; the evaluator ran on the Agent tool. The designer was not needed. No role was unspawnable and no fallback was used.
 - Driver routing note verbatim: (empty).
 - Cost: metered $0 (codex and Anthropic subscriptions only).
+
+## 185 — 2026-12-09 — NONE: #2689 still blocked only on dev's required `lint` (`os.Getenv` at `internal/executor/pi/args.go:103`, outside fleet scope), unchanged at `aef7201ef`; the other 12 tickets are ruling-gated, out of Authority, or waiting on an unclosed sprint (independent sonnet judge NONE 85%) [ADMIN]
+
+**Pick**: NONE. Iteration 184's **Next** was re-measured item by item:
+1. #2689 cannot merge. Dev HEAD `aef7201ef` still fails the required `lint` (job 147878620550, log 53,234 B): its one `##[error]` is `internal/executor/pi/args.go:103:32` (`os.Getenv`, forbidigo), the same line attended `ac80fdb45` introduced. The two dev commits since (`7ad01037a`, `aef7201ef`) are docs and finetune records; none touches `internal/executor/pi` or a mission path. The PR is `BLOCKED` with every other check green, so a rebase cannot clear it.
+2. Row 78's sprint `M-MISSION-WORKTREE-SLOTS` is still `in_progress` (M4 not passed).
+3. D-FLEET-53 is unanswered: 0 allowlisted directives in 7 comments on #2670.
+4. and 5. are attended work with no taker.
+6. Why the fire ran: 184 picked work, so no idle record existed.
+
+**Preflight / observe** ([gates](fleet-mission-evidence/iteration185/gates.md)):
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN. Routing as configured: `MISSION_ROUTING_NOTE` empty, `MISSION_OVER_RATION=google`.
+- Skill: SKILL.md and all 13 `resources/*.md` match origin/dev per file at the resolved symlink target. The pin is origin/dev `aef7201ef` (drift 0).
+- Self-notices rc 1 on the two crash notices already credited at 175 and 180. 0 transcript notices. No watermark file for #2670 or #2504, so both were read whole.
+- Died-mid-flight traces: the only open fleet PR is #2689, which carries iteration 184's record; this record stacks on it.
+- Ledger valid, 52 rows; OPEN D-FLEET-44, 45, 52, 53, unchanged.
+- Tickets: 13, the same set as 184's. Dev's non-green checks are the required `lint` and the non-required SonarCloud.
+
+**Did**:
+- Ran the independent judge before showing it any controller screen. It answered NONE 85% ([judge](fleet-mission-evidence/iteration185/judge.md)) and screened all 13 tickets and the four OPEN rows against the draft-diff guardrail: none qualifies.
+- Verified first-party the judge's load-bearing claims: the PR state, dev's `lint` log, the line at HEAD, and the sprint JSON reading `in_progress`.
+- Annotated rows 78 and 85 with this fire's readings. Rotated the 182 stamp into the status archive.
+
+**Ruled out**:
+- Fixing `args.go` from the fleet (the judge's strongest objection): `internal/executor/**` is outside the scope guard, and the getter it needs belongs with that file. Handed to Mark at 184 (controlplane) and escalated by triage 83 (D-TRIAGE-96); no new hand-off sent.
+- Rebasing #2689 now: the red is on dev itself, so the merge ref inherits it.
+- A bounded dev-green watcher: 184 ran 45 minutes with no change, and at 01:00 CET an attended fix is unlikely inside a slot. Dev turning green changes the fleet fingerprint, which wakes the next fire.
+- Writing to or reading the `mission-fleet` inbox: unread = open.
+
+**Retro lane**:
+- No new friction. No skill edit this fire.
+
+**Progress**:
+- Clause 1 UNMEASURED.
+- Clause 2: no ticket closed. Row 85 (filed 12-07 22:40Z) passes 48 h at 12-09 22:40Z; landing depends on an attended `lint` fix.
+- Clause 3 MET (13 open).
+- Clause 4: this fire was not idle-eligible, because 184 picked; it records an idle fingerprint at Gate 5 so the next unchanged fire is free. #2689 stays open, blocked only on a required dev red, which the idle rule allows.
+- Clause 5 preserved (no code landed).
+- Harness share over the last 20 iterations: 6/20 (all tagged).
+- Goal unmoved.
+
+**Validation**: darwin/arm64. Before the record commit: `mission_decisions.sh --check`; `go test ./internal/mission/ -run Canonical`; the stamp regex; the STATUS rotation assertions; the routing-models check; the secret scan on every staged evidence file.
+
+**Landing**: record stacked on PR #2689 (`fleet/i184-weekly-opener`). The next fire whose fingerprint changes because dev's `lint` went green rebases #2689, merges it, and resolves row 85 citing the fix commit.
+
+**Next**:
+1. Merge #2689 once dev's `lint` is green (rebase first; the inherited check never re-runs on its own), then resolve `skill:weekly-report-lookup-picks-copy-without-mission` with the fix commit's SHA on origin/dev.
+2. Row 78 once M-MISSION-WORKTREE-SLOTS closes.
+3. D-FLEET-53 once answered.
+4. The codex-lane `completed_at` fix (165), attended.
+5. Otherwise idle.
+
+**Routing evidence**: base=`aef7201efb88fc11cb10c95f14114f7d1bb96926`@2026-12-09T00:02:04Z (Gate 4; the Gate 1 base was `aef7201efb88fc11cb10c95f14114f7d1bb96926`@2026-12-08T23:58:55Z).
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer: not spawned (resolver `recipe claude:claude-opus-5-5`). Nothing to design.
+- Planner: not spawned (pin `codex:gpt-6.2-sol`). Nothing to plan.
+- Executor: not spawned (resolver `recipe codex:gpt-6.2-sol`). Nothing to build.
+- Evaluator: resolver `agent-tool sonnet`. Run as Agent tool `model=sonnet`, `MISSION-ROLE: evaluator`, foreground, read-only: 1 spawn, 71,268 tok, 7 tool calls, about 44 s.
+- Judge independence: sonnet ≠ opus controller. The brief carried the question and pointers to the inputs, not the controller's screen or verdict.
+- Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran on the Agent tool. Designer, planner and executor had no work on a NONE fire. No role was unspawnable and no fallback was used.
+- Driver routing note verbatim: (empty).
+- Cost: metered $0.

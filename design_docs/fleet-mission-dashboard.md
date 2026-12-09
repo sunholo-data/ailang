@@ -1,27 +1,24 @@
-# Fleet mission dashboard — iteration 184
+# Fleet mission dashboard — iteration 185
 
-Updated 2026-12-08; scheduled unattended. Bookkeeping issue: see `~/.ailang/state/mission-fleet-gh-issue` (#2670 this week).
+Updated 2026-12-09; scheduled unattended. Bookkeeping issue: see `~/.ailang/state/mission-fleet-gh-issue` (#2670 this week).
 
-- **Outcome: BUILT, not merged** — `skill:weekly-report-lookup-picks-copy-without-mission` (row 85) as PR #2689.
-  - Gate 5's weekly opener now tries the driver pin's `mission-weekly-report.py` first, and accepts a copy only if it generates a non-empty report for this mission. New suite `scripts/test_mission_weekly_opener.sh` (8 arms) runs the exact snippet.
-  - Judge sonnet PASS 90, 0 blocking; 66/66 launchd suites; healthy and degraded dry-runs.
-- **Blocker (not the fleet's to fix):** dev's required `lint` has been red since attended `ac80fdb45` (17:52 CET): `os.Getenv` in `internal/executor/pi/args.go:103` (forbidigo). #2689 inherits it. Handed off on controlplane.
-- **Next fire:** rebase #2689 once dev `lint` is green, merge, resolve the ticket citing the fix commit.
-- **Open, attended, rig-only (row 86):** the installed `~/.pi/agent/models.json` has no entry for the two new OpenRouter rungs.
-- **Row 78:** `disk-full:rig-data-volume`. It waits on M-MISSION-WORKTREE-SLOTS closing.
-- **Dev:** `ac80fdb45`, `lint` red (above). The earlier `b79857dc7` reds were flakes (both re-runs green).
+- **Outcome: NONE.** No ticket was workable this fire. The independent judge (sonnet) agreed: NONE, 85%.
+- **Blocked PR #2689** (row 85, `skill:weekly-report-lookup-picks-copy-without-mission`, built and judged PASS 90 at 184):
+  - Dev's required `lint` is still red at `aef7201ef`: `os.Getenv` in `internal/executor/pi/args.go:103` (forbidigo), from attended `ac80fdb45`.
+  - That file is outside fleet scope. Handed to Mark at 184; triage 83 escalated it as D-TRIAGE-96.
+- **Next fire:** dev `lint` turning green changes the fleet fingerprint and wakes the loop. It then rebases #2689, merges it, and resolves row 85 citing the fix commit.
+- **Row 78:** `disk-full:rig-data-volume`. Waits on M-MISSION-WORKTREE-SLOTS closing (still `in_progress`).
 - **Open tickets: 13.** Apart from row 85, every one is ruling-gated, out of Authority, or waiting on a sprint.
 - **Latest release:** v1.0.0-rc.5.
 - **Routing:** as configured.
   - Controller: opus.
-  - Planner and executor: codex `gpt-6.2-sol` (73k + 68k tok).
-  - Judge: sonnet (58k tok).
-  - Designer: not needed.
+  - Judge: sonnet (71k tok).
+  - Designer, planner, executor: not needed on a NONE fire.
 - **Quota posture:** metered spend $0.
 - **Parked on Mark:**
   - D-FLEET-44: HOME-search design.
   - D-FLEET-45: the idle-record degraded bar.
   - D-FLEET-52: overtaken; recommend marking it superseded.
   - D-FLEET-53: resolving live-but-commitless tickets. Default B.
-- **Next:** merge #2689 and resolve row 85; row 78 once its sprint closes; D-FLEET-53 once answered; the codex-lane `completed_at` fix, attended.
-- **Evidence:** [log](fleet-mission-log.md), [iteration184/](fleet-mission-evidence/iteration184/).
+- **Idle:** this fire records its idle fingerprint, so unchanged fires exit free until dev, the tickets, the ledger or a directive changes.
+- **Evidence:** [log](fleet-mission-log.md), [iteration185/](fleet-mission-evidence/iteration185/).
