@@ -1001,6 +1001,42 @@ jobs:
         go test -count=1 -v ./internal/mathx/
         go test -count=1 -run 'TestStdMath|TestFloatKernelsDoNotFuse|TestVMStdMath' ./internal/builtins/ ./internal/vm/
 
+  # The language core and the bytecode VM under the Go race detector
+  # (m-v1-release-gates M7). About 2 minutes of tests. internal/pipeline and
+  # internal/format are left to the nightly race job (.github/workflows/race.yml),
+  # which runs the whole tree: under -race they take 16 and 9 minutes.
+  race-core:
+    name: race-core
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version: '1.26.11'
+        cache: true
+    - name: Install dependencies
+      run: make deps
+    - name: Download all Go modules (including test dependencies)
+      run: go mod download all
+    - name: Build binaries
+      run: make install
+    - name: Install z3 (SMT solver for contract-verification tests)
+      timeout-minutes: 5
+      run: tools/ci/install_z3.sh
+    - name: Race control (a deliberate race must be reported)
+      run: make race-control
+    - name: go test -race (core)
+      env:
+        HTTP_PROXY: http://127.0.0.1:9
+        HTTPS_PROXY: http://127.0.0.1:9
+        NO_PROXY: localhost,127.0.0.1
+        GOPROXY: 'off'
+      run: make race-core
+
   govulncheck:
     name: govulncheck (vuln gate)
     needs: changes
