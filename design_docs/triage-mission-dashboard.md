@@ -1,11 +1,11 @@
 # Triage mission dashboard
 
-Iteration 83 · 2026-12-08 · Level 1 · cadence 12h when the queue changes.
+Iteration 84 · 2026-12-09 · Level 1 · cadence 12h when the queue changes.
 
-- **Dev CI** · Pinned b79857dc passed CI. SonarCloud is outside the required contexts and remains red. After the pin, dev advanced to ac80fdb45, where required lint failed on the newly added direct env lookup in internal/executor/pi/args.go. [Failing job](https://github.com/sunholo-data/ailang/actions/runs/48111819596/job/147638606713).
-- **Queue** · 43 independently judged operational groups and five evidence comments. No new attestations.
-- **Operator** · Four authenticated rulings recorded. Nine remain open. PR #2564 still lacks a card. Task-f0ac3e42 has an operator approval receipt and PR #2668 remains open.
-- **Record** · [PR #2499](https://github.com/sunholo-data/ailang/pull/2499) awaits attended disposition.
+- **Dev CI** · Required lint failed on aef7201ef at internal/executor/pi/args.go:103. First red ac80fdb45. D-TRIAGE-96 holds routing. SonarCloud remains red outside the required contexts. [Current lint job](https://github.com/sunholo-data/ailang/actions/runs/48179580180/job/147878620550)
+- **Queue** · 30 independently reviewed groups, 30 concurrences, three exact-head CI evidence comments. No new attestations.
+- **Operator** · Nine decisions remain open. PR #2564 lacks its pending card and task-f0ac3e42's externally approved PR #2668 remains open. Three main-repo card misses join sibling package PRs. One separate orphaned approval record needs reconciliation.
+- **Record** · [PR #2499](https://github.com/sunholo-data/ailang/pull/2499) carries the record for attended disposition.
 - **Routing** · Two OpenAI GPT-6.2 Sol verifiers and an independent MiniMax M3 judge. Metered $0.
-- **Evidence** · [Iteration 83](https://github.com/sunholo-data/ailang/issues/2675#issuecomment-7524455076).
-- **Shadow** · Agreement 26/26, no outcome disagreements.
+- **Evidence** · [Iteration 84](https://github.com/sunholo-data/ailang/issues/2675#issuecomment-7541247929)
+- **Shadow** · Agreement 15/15 comparable judged outcomes within 14 days. Three non-comparable subjects and 24 pending subjects excluded.
