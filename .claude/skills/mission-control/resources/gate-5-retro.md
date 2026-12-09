@@ -205,38 +205,53 @@ input: an attended change of direction should flip or add a ledger row. Ticket:
       @MarkEdmondson1234 on THIS issue steer the loop>"` — the mention auto-subscribes Mark.
    2. **Open the new thread with last week in one screen (Mark 2026-08-12) — FAIL-SOFT.**
       ```bash
-      # CAPABILITY check, not an existence check — see (d). First copy that actually
-      # supports --mission wins; checkouts lag independently.
+      # --- WEEKLY OPENER START ---
+      WK="${TMPDIR:-/tmp}/wk-$MISSION_NAME.md"
       RPT=""
-      for c in tools/mission-weekly-report.py \
-               "$HOME/dev/sunholo-data/ailang-motoko/tools/mission-weekly-report.py" \
-               "$HOME/dev/sunholo-data/ailang/tools/mission-weekly-report.py"; do
-        [ -f "$c" ] && python3 "$c" --help 2>&1 | grep -q -- '--mission' && { RPT="$c"; break; }
+      tried=""
+      for c in "${MISSION_DRIVER_ROOT:+$MISSION_DRIVER_ROOT/tools/mission-weekly-report.py}" \
+               tools/mission-weekly-report.py \
+               "$HOME/dev/sunholo-data/ailang/tools/mission-weekly-report.py" \
+               "$HOME/dev/sunholo-data/ailang-motoko/tools/mission-weekly-report.py"; do
+        [ -n "$c" ] && [ -f "$c" ] || continue
+        if rm -f "$WK"; then
+          rc=0
+          python3 "$c" --mission "$MISSION_NAME" > "$WK" 2>/dev/null || rc=$?
+          if [ "$rc" -eq 0 ] && [ -s "$WK" ]; then
+            RPT="$c"
+            break
+          fi
+          bytes=0
+          if [ -f "$WK" ]; then
+            bytes=$(wc -c < "$WK") || bytes=unknown
+            bytes=${bytes//[[:space:]]/}
+          fi
+          tried="$tried [$c rc=$rc, bytes=$bytes]"
+        else
+          tried="$tried [$c cleanup rc=$?, bytes=0]"
+        fi
       done
       if [ -n "$RPT" ]; then
-        python3 "$RPT" --mission "$MISSION_NAME" > "/tmp/wk-$MISSION_NAME.md" 2>/dev/null \
-          && gh issue comment "<new>" --repo "${MISSION_REPO:-sunholo-data/ailang}" \
-               --body-file "/tmp/wk-$MISSION_NAME.md" \
-          || echo "weekly report generated but did not post (non-fatal) — rotation continues"
+        gh issue comment "<new>" --repo "${MISSION_REPO:-sunholo-data/ailang}" --body-file "$WK" \
+          || printf '%s\n' 'weekly report generated but did not post (non-fatal) — rotation continues' || :
       else
-        echo "NO --mission-capable weekly report found in any checkout — skipping (non-fatal)"
+        printf 'NO capable weekly report for %s — tried:%s — skipping (non-fatal)\n' \
+          "$MISSION_NAME" "${tried:- none (no candidate file exists)}" || :
       fi
+      # --- WEEKLY OPENER END ---
       ```
       Four properties, each the fix for something that has already bitten:
       **(a) FAIL-SOFT.** Rotating the thread is essential; opening it with a summary is not. A
       formatting bug in the report must never wedge the bookkeeping of three loops, so every arm
       falls through to `echo` and rotation proceeds.
-      **(b) The `$HOME` fallbacks cover Ailang World, which has no repo-local copy.** The script
-      reads absolute paths for all three missions, so it need not be repo-local — and copying it
-      into each repo would start a second drift surface like the driver's (233 lines adrift as of
-      2026-08-12). One file, three lookup paths.
-      **(d) CAPABILITY, NOT EXISTENCE — and this one was caught by testing the snippet before
-      shipping it, not by reasoning.** The first draft did `[ -f "$RPT" ]` and fell back to the V1
-      checkout. That file *existed* and was **two commits stale** (V1's clone only pulls when V1
-      runs), so it predated `--mission` and died on `unrecognized arguments`. Combined with (a),
-      World would have posted no report ever, and fail-soft would have swallowed the reason. A
-      checkout being present says nothing about a checkout being current; ask the tool what it
-      supports. The `else` branch is loud for the same reason.
+      **(b) The `$HOME` fallbacks cover missions such as Ailang World with no repo-local copy.**
+      The generator reads its checkout's mission registry and uses the workdirs it declares.
+      A shared generator avoids a separate copy in every mission repo (the drivers were already
+      233 lines adrift as of 2026-08-12).
+      **(d) CAPABILITY, NOT EXISTENCE.** A copy must generate a nonempty report and return zero for
+      the current mission: in stapledon iteration 153, the motoko copy passed `--help` and failed
+      `--mission stapledon` with rc 1 and 0 B. Try the driver pin first because rig missions run
+      the shared `origin/dev` driver and its checkout carries the corresponding mission registry.
       **(c) `--body-file`, never an inline `--body`.** A markdown body is *made* of backticks, and
       iteration 149 lost its evidence out of a `gh issue close --comment` when unescaped backticks
       triggered zsh command substitution — `gh` reported `✓ Closed` on a comment whose evidence had
