@@ -30,21 +30,22 @@ import std/bytes (toString)
 import std/env (getArgs)
 import std/fs (listDir, readFile, fileExists)
 import std/io (println, eprintln, exit)
-import std/list (map, filter, forEachE, length)
+import std/list (map, filter, forEachE, length, contains)
 import std/map as M
 import std/process (exec)
 import std/string (endsWith, join, lines, trim)
 import std/yaml (decode as yamlDecode)
-import tools/stable_surface/rules (Golden, Override, Run, compareSurfaces, decide, parseGolden, parseOverrides, parseRows, surfaceStats)
+import tools/stable_surface/rules (Finding, Golden, Override, Run, compareSurfaces, decide, parseGolden, parseOverrides, parseRows, surfaceStats)
+import tools/stable_surface/surfaces (Surface, compareSurface, parsePin, parseSurface, stableItems)
 
 -- ============================================================================
 -- Flags
 -- ============================================================================
 
-type Opts = { baseline: string, goldenDir: string, overrides: string, rowsDir: string, report: bool, github: bool }
+type Opts = { baseline: string, goldenDir: string, overrides: string, rowsDir: string, surfaceDir: string, surfaceBaselineDir: string, report: bool, github: bool }
 
 pure func defaults() -> Opts =
-  { baseline: "", goldenDir: ".stdlib-golden", overrides: "stability/overrides.yaml", rowsDir: "stability/baseline-type-rows", report: false, github: false }
+  { baseline: "", goldenDir: ".stdlib-golden", overrides: "stability/overrides.yaml", rowsDir: "stability/baseline-type-rows", surfaceDir: ".surface-golden", surfaceBaselineDir: "stability/baseline-surface", report: false, github: false }
 
 pure func parseArgs(args: [string], o: Opts) -> Result[Opts, string] = match args {
   [] => Ok(o),
@@ -54,6 +55,8 @@ pure func parseArgs(args: [string], o: Opts) -> Result[Opts, string] = match arg
   "--golden-dir" :: v :: rest => parseArgs(rest, { o | goldenDir: v }),
   "--overrides" :: v :: rest => parseArgs(rest, { o | overrides: v }),
   "--rows-dir" :: v :: rest => parseArgs(rest, { o | rowsDir: v }),
+  "--surface-dir" :: v :: rest => parseArgs(rest, { o | surfaceDir: v }),
+  "--surface-baseline-dir" :: v :: rest => parseArgs(rest, { o | surfaceBaselineDir: v }),
   a :: _ => Err("unknown or incomplete flag: ${a}")
 }
 
@@ -149,6 +152,68 @@ func loadOverrides(path: string) -> Result[[Override], string] ! {FS} =
   }
 
 -- ============================================================================
+-- CLI, MCP and error-code surfaces (tools/stable_surface/surfaces.ail)
+-- ============================================================================
+
+pure func surfaceNames() -> [string] = ["cli", "mcp", "error_codes"]
+
+pure func checkedSurface(where: string, name: string, raw: string) -> Result[Surface, string] =
+  match parseSurface(raw) {
+    Err(e) => Err("${where}: ${e}"),
+    Ok(s) => if s.surface != name then Err("${where}: surface is ${s.surface}, want ${name}") else Ok(s)
+  }
+
+-- A surface at the release tag: the tag's own .surface-golden/<name>.json, or,
+-- for a release cut before the snapshots existed, the copy recorded under
+-- <surfaceBaselineDir>/<tag>/, which must name the tag and its commit.
+func baselineSurface(o: Opts, tag: string, commit: string, atTag: [string], name: string) -> Result[Surface, string] ! {FS, Process} =
+  if contains(atTag, ".surface-golden/${name}.json") then match git(["show", "${tag}:.surface-golden/${name}.json"]) {
+    Err(e) => Err(e),
+    Ok(raw) => checkedSurface("${tag}:.surface-golden/${name}.json", name, raw)
+  } else {
+    let path = "${o.surfaceBaselineDir}/${tag}/${name}.json"
+    if fileExists(path) == false then Err("baseline ${tag} has no .surface-golden/${name}.json and ${path} is absent; the gate cannot decide") else {
+      let raw = readFile(path)
+      let pin = parsePin(raw)
+      if pin.baseline != tag || pin.commit != commit then Err("${path} is for ${pin.baseline} at ${pin.commit}, but ${tag} is ${commit}") else checkedSurface(path, name, raw)
+    }
+  }
+
+func headSurface(o: Opts, name: string) -> Result[Surface, string] ! {FS} {
+  let path = "${o.surfaceDir}/${name}.json"
+  if fileExists(path) == false then Err("${path} is missing; run make freeze-surface") else checkedSurface(path, name, readFile(path))
+}
+
+-- Findings for every surface, and one summary line. A baseline with no Stable
+-- item is refused, for the same reason as an empty stdlib baseline.
+func compareAllSurfaces(o: Opts, tag: string, commit: string, atTag: [string], names: [string]) -> Result[([Finding], [string]), string] ! {FS, Process} =
+  match names {
+    [] => Ok(([], [])),
+    name :: rest => match baselineSurface(o, tag, commit, atTag, name) {
+      Err(e) => Err(e),
+      Ok(base) => if stableItems(base) == 0 then Err("baseline ${tag}: no Stable ${name} items read; the gate cannot decide") else match headSurface(o, name) {
+        Err(e) => Err(e),
+        Ok(head) => match compareAllSurfaces(o, tag, commit, atTag, rest) {
+          Err(e) => Err(e),
+          Ok((fs, counts)) => Ok((compareSurface(base, head) ++ fs, "${name} ${show(stableItems(base))}" :: counts))
+        }
+      }
+    }
+  }
+
+func surfaceFindings(o: Opts, tag: string) -> Result[([Finding], string), string] ! {FS, Process} =
+  match git(["rev-parse", "--verify", "--quiet", "${tag}^{commit}"]) {
+    Err(e) => Err(e),
+    Ok(commit) => match git(["ls-tree", "--name-only", tag, ".surface-golden/"]) {
+      Err(e) => Err(e),
+      Ok(listing) => match compareAllSurfaces(o, tag, commit, lines(listing), surfaceNames()) {
+        Err(e) => Err(e),
+        Ok((fs, counts)) => Ok((fs, "  Also compared: ${join(", ", counts)} Stable item(s) (CLI commands, hosted MCP tools, error codes)."))
+      }
+    }
+  }
+
+-- ============================================================================
 -- Gate
 -- ============================================================================
 
@@ -161,16 +226,20 @@ func gate(o: Opts) -> Result[{ lines: [string], code: int }, string] ! {FS, Proc
         Err(e) => Err(e),
         Ok(head) => match baselineRows(o, tag, base) {
           Err(e) => Err(e),
-          Ok((rows, loaded, note)) => match loadOverrides(o.overrides) {
+          Ok((rows, loaded, rowsNote)) => match loadOverrides(o.overrides) {
             Err(e) => Err(e),
-            Ok(overrides) => {
-              let run = { baseline: tag, overridesPath: o.overrides, note: note, github: o.github, reportOnly: o.report }
-              let stats = surfaceStats(base)
-              let (_, stableTotal) = stats
-              -- This program runs on the binary under test. If a change broke
-              -- how it reads JSON, both surfaces could come back empty and
-              -- compare equal; a baseline with nothing Stable is refused.
-              if stableTotal == 0 then Err("baseline ${tag}: no Stable exports read from its goldens; the gate cannot decide") else Ok(decide(run, stats, compareSurfaces(base, head, rows, loaded), overrides))
+            Ok(overrides) => match surfaceFindings(o, tag) {
+              Err(e) => Err(e),
+              Ok((surfaceFs, surfaceLine)) => {
+                let note = if rowsNote == "" then surfaceLine else "${surfaceLine}\n${rowsNote}"
+                let run = { baseline: tag, overridesPath: o.overrides, note: note, github: o.github, reportOnly: o.report }
+                let stats = surfaceStats(base)
+                let (_, stableTotal) = stats
+                -- This program runs on the binary under test. If a change broke
+                -- how it reads JSON, both surfaces could come back empty and
+                -- compare equal; a baseline with nothing Stable is refused.
+                if stableTotal == 0 then Err("baseline ${tag}: no Stable exports read from its goldens; the gate cannot decide") else Ok(decide(run, stats, compareSurfaces(base, head, rows, loaded) ++ surfaceFs, overrides))
+              }
             }
           }
         }

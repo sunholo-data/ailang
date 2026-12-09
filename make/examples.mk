@@ -3,7 +3,7 @@
 # =============================================================================
 
 .PHONY: verify-examples verify-examples-toplevel verify-examples-all verify-examples-trace verify-cli-examples examples-status
-.PHONY: update-readme update-trace-baselines flag-broken freeze-stdlib verify-stdlib verify-stdlib-selftest check-stable-surface test-check-stable-surface
+.PHONY: update-readme update-trace-baselines flag-broken freeze-stdlib verify-stdlib verify-stdlib-selftest check-stable-surface test-check-stable-surface freeze-surface
 .PHONY: verify-examples-gate-selftest backfill-manifest-modules sync-examples-manifest validate-manifest-selftest
 
 # Example verification (parallel by default, ~8s vs ~3min sequential)
@@ -113,14 +113,25 @@ verify-stdlib: build ## Verify std/ library interface stability
 # stability/overrides.yaml accepts it. verify-stdlib proves goldens == code. The gate is
 # an AILANG program (tools/stable_surface/): rules.ail decides, main.ail reads git and
 # files. It runs on the binary just built and may run only git's four read-only commands.
+# It also compares the CLI commands, hosted MCP tools and error codes (§4.7):
+# surfaces.ail decides those from .surface-golden/*.json, which freeze-surface writes.
 STABLE_SURFACE_ARGS ?=
-check-stable-surface: build ## Fail on a breaking change to the Stable stdlib surface since the last final release (CI gate)
+check-stable-surface: build ## Fail on a breaking change to the Stable surface (stdlib, CLI, MCP tools, error codes) since the last final release (CI gate)
 	@$(BUILD_DIR)/$(BINARY) run --caps IO,FS,Process,Env \
 		--process-allowlist git:describe,git:rev-parse,git:ls-tree,git:show \
 		--entry main tools/stable_surface/main.ail $(STABLE_SURFACE_ARGS)
 
 test-check-stable-surface: build ## The stable-surface gate's own controls (each rule has a case that must go red)
 	@$(BUILD_DIR)/$(BINARY) test tools/stable_surface/rules.ail tools/stable_surface/rules_test.ail
+	@$(BUILD_DIR)/$(BINARY) test tools/stable_surface/surfaces_test.ail
+
+# Rewrite .surface-golden/{cli,mcp,error_codes}.json from the code. Each is kept fresh
+# by a go test (the same tests without the flag fail when a file is stale), so commit
+# the result; check-stable-surface then says whether the change breaks a Stable item.
+freeze-surface: ## Regenerate the CLI, MCP and error-code surface snapshots (.surface-golden/)
+	@go test ./cmd/ailang/ -run '^TestCLISurfaceGolden$$' -count=1 -update-surface-golden
+	@go test ./internal/apiserver/ -run '^TestMCPSurfaceGolden$$' -count=1 -update-surface-golden
+	@go test ./tools/gen-error-codes/ -run '^TestErrorCodeSurfaceGolden$$' -count=1 -update-surface-golden
 
 # Prove the freeze gate actually FAILS on an interface change. Between 2026-05-22
 # (v0.0.12) and 2026-08-13 this gate was dead — wrong stdlib path, `ailang iface`

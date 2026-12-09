@@ -1,0 +1,136 @@
+-- Stable Surface Rules: CLI, hosted MCP tools, error codes
+--
+-- The DECISION for the non-stdlib parts of the 1.x promise (m-v1-release-gates
+-- §4.7). Each surface is a .surface-golden/<surface>.json snapshot (schema
+-- ailang.surface/v1), written from the code by a Go test that also keeps it
+-- fresh: cmd/ailang (cli), internal/apiserver (mcp), tools/gen-error-codes
+-- (error_codes). One rule set covers all three.
+--
+-- For an item that is Stable in the BASELINE:
+--   * it may not disappear, and its tier may not drop;
+--   * every attr must keep its value (an MCP tool's hints, an error code's
+--     category);
+--   * a kept set may grow but never lose a member (a command's spellings, a
+--     tool's parameters and the services that list it);
+--   * a bounded set may shrink but never grow (a tool's required parameters:
+--     a new required parameter breaks every existing call).
+-- New items, Experimental -> Stable, and any change to a baseline Experimental
+-- or Internal item are allowed. Findings are named <surface>:<item>, which is
+-- how stability/overrides.yaml accepts one.
+
+module tools/stable_surface/surfaces
+import std/json (Json, decode, get, getString, getArray, asString, keys)
+import std/list (map, filter, filterMap, flatMap, contains, length)
+import std/map as M
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/string (join)
+import tools/stable_surface/rules (Finding)
+
+-- One item of a surface. attrs, kept and bounded are keyed by what they
+-- describe ("hints", "spellings", "params", "required" ...).
+export type Item = { name: string, tier: string, attrs: M.Map[string, string], kept: M.Map[string, [string]], bounded: M.Map[string, [string]] }
+
+export type Surface = { surface: string, items: [Item] }
+
+-- ============================================================================
+-- Comparison
+-- ============================================================================
+
+pure func finding(item: string, kind: string, detail: string) -> Finding =
+  { item: item, kind: kind, detail: detail, breaking: true }
+
+pure func findItem(items: [Item], name: string) -> Option[Item] = match items {
+  [] => None,
+  it :: rest => if it.name == name then Some(it) else findItem(rest, name)
+}
+
+pure func setAt(m: M.Map[string, [string]], k: string) -> [string] = match M.lookup(m, k) {
+  Some(xs) => xs,
+  None => []
+}
+
+pure func attrFindings(id: string, b: Item, h: Item) -> [Finding] = flatMap(\(k, v). match M.lookup(h.attrs, k) {
+  Some(hv) => if hv == v then [] else [finding(id, "changed", "${k}: ${v} → ${hv}")],
+  None => [finding(id, "changed", "${k}: ${v} → (none)")]
+}, M.toList(b.attrs))
+
+pure func keptFindings(id: string, b: Item, h: Item) -> [Finding] = flatMap(\(k, xs). {
+  let have = setAt(h.kept, k)
+  let lost = filter(\x. contains(have, x) == false, xs)
+  if length(lost) == 0 then [] else [finding(id, "narrowed", "${k} lost ${join(", ", lost)}")]
+}, M.toList(b.kept))
+
+pure func boundedFindings(id: string, b: Item, h: Item) -> [Finding] = flatMap(\(k, xs). {
+  let gained = filter(\x. contains(xs, x) == false, setAt(h.bounded, k))
+  if length(gained) == 0 then [] else [finding(id, "widened", "${k} gained ${join(", ", gained)}")]
+}, M.toList(b.bounded))
+
+-- Every way head breaks the Stable items of base, for one surface.
+export pure func compareSurface(base: Surface, head: Surface) -> [Finding] = flatMap(\b. {
+  let id = "${base.surface}:${b.name}"
+  if b.tier != "stable" then [] else match findItem(head.items, b.name) {
+    None => [finding(id, "removed", "Stable ${base.surface} item removed")],
+    Some(h) => {
+      let tierF = if h.tier != "stable" then [finding(id, "tier-lowered", "tier stable → ${h.tier}")] else []
+      tierF ++ attrFindings(id, b, h) ++ keptFindings(id, b, h) ++ boundedFindings(id, b, h)
+    }
+  }
+}, base.items)
+
+export pure func stableItems(s: Surface) -> int = length(filter(\it. it.tier == "stable", s.items))
+
+-- ============================================================================
+-- Parsing
+-- ============================================================================
+
+pure func stringMap(j: Option[Json]) -> M.Map[string, string] = match j {
+  None => M.empty(),
+  Some(obj) => M.fromList(filterMap(\k. match getString(obj, k) {
+    Some(v) => Some((k, v)),
+    None => None
+  }, keys(obj)))
+}
+
+pure func setMap(j: Option[Json]) -> M.Map[string, [string]] = match j {
+  None => M.empty(),
+  Some(obj) => M.fromList(filterMap(\k. match getArray(obj, k) {
+    Some(xs) => Some((k, filterMap(asString, xs))),
+    None => None
+  }, keys(obj)))
+}
+
+pure func parseItem(j: Json) -> Option[Item] = match getString(j, "name") {
+  None => None,
+  Some(name) => Some({ name: name, tier: match getString(j, "tier") {
+    Some(t) => t,
+    None => ""
+  }, attrs: stringMap(get(j, "attrs")), kept: setMap(get(j, "kept")), bounded: setMap(get(j, "bounded")) })
+}
+
+-- One .surface-golden/<surface>.json. An item without a name, or a snapshot of
+-- another schema, is refused rather than read as nothing.
+export pure func parseSurface(raw: string) -> Result[Surface, string] = match decode(raw) {
+  Err(e) => Err("invalid JSON: ${e}"),
+  Ok(j) => if getString(j, "schema") != Some("ailang.surface/v1") then Err("not an ailang.surface/v1 snapshot") else match (getString(j, "surface"), getArray(j, "items")) {
+    (Some(surface), Some(xs)) => {
+      let items = filterMap(parseItem, xs)
+      if length(items) != length(xs) then Err("an item has no name") else Ok({ surface: surface, items: items })
+    },
+    _ => Err("no surface or items")
+  }
+}
+
+-- The pin of a recorded baseline snapshot (stability/baseline-surface/<tag>/):
+-- the tag it stands for and that tag's commit. Releases cut before the
+-- snapshots existed have no .surface-golden/ to read at the tag.
+export pure func parsePin(raw: string) -> { baseline: string, commit: string } = match decode(raw) {
+  Err(_) => { baseline: "", commit: "" },
+  Ok(j) => { baseline: match getString(j, "baseline") {
+    Some(s) => s,
+    None => ""
+  }, commit: match getString(j, "commit") {
+    Some(s) => s,
+    None => ""
+  } }
+}

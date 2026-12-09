@@ -1,0 +1,150 @@
+-- Controls for the CLI, MCP and error-code rules (tools/stable_surface/surfaces.ail):
+-- every rule has a case that must report a break, and every allowed change a
+-- case that must stay clean.
+--
+-- Run: ailang test tools/stable_surface/surfaces_test.ail
+
+module tools/stable_surface/surfaces_test
+import std/list (map, filter)
+import std/map as M
+import std/result (Result, Ok, Err)
+import std/string (contains)
+import tools/stable_surface/rules (Finding)
+import tools/stable_surface/surfaces (Item, Surface, compareSurface, parseSurface, stableItems)
+
+-- ============================================================================
+-- Fixtures
+-- ============================================================================
+
+pure func item(name: string, tier: string) -> Item =
+  { name: name, tier: tier, attrs: M.empty(), kept: M.empty(), bounded: M.empty() }
+
+pure func cmd(name: string, tier: string, spellings: [string]) -> Item =
+  { item(name, tier) | kept: M.fromList([("spellings", spellings)]) }
+
+pure func cli(items: [Item]) -> Surface = { surface: "cli", items: items }
+
+pure func cliBase() -> [Item] =
+  [cmd("run", "stable", ["run"]), cmd("pkg add", "stable", ["add", "pkg add"]), cmd("lsp", "experimental", ["lsp"])]
+
+pure func tool(hints: string, params: [string], surfaces: [string], required: [string]) -> Item =
+  { item("ailang_run", "stable") | attrs: M.fromList([("hints", hints)]), kept: M.fromList([("params", params), ("surfaces", surfaces)]), bounded: M.fromList([("required", required)]) }
+
+pure func runTool() -> Item = tool("readOnly", ["code={\"type\":\"string\"}"], ["iam", "oauth"], ["code"])
+
+pure func mcp(items: [Item]) -> Surface = { surface: "mcp", items: items }
+
+pure func code(name: string, category: string) -> Item =
+  { item(name, "stable") | attrs: M.fromList([("category", category)]) }
+
+pure func codes(items: [Item]) -> Surface = { surface: "error_codes", items: items }
+
+pure func breaks(base: Surface, head: Surface) -> [string] = map(\f. "${f.item} ${f.kind}", compareSurface(base, head))
+
+-- ============================================================================
+-- CLI
+-- ============================================================================
+
+test "an unchanged CLI is clean" {
+  breaks(cli(cliBase()), cli(cliBase())) == []
+}
+
+test "removing a Stable command breaks" {
+  breaks(cli(cliBase()), cli([cmd("pkg add", "stable", ["add", "pkg add"]), cmd("lsp", "experimental", ["lsp"])])) == ["cli:run removed"]
+}
+
+test "dropping a spelling of a Stable command breaks" {
+  breaks(cli(cliBase()), cli([cmd("run", "stable", ["run"]), cmd("pkg add", "stable", ["pkg add"]), cmd("lsp", "experimental", ["lsp"])])) == ["cli:pkg add narrowed"]
+}
+
+test "lowering a Stable command's tier breaks" {
+  breaks(cli(cliBase()), cli([cmd("run", "experimental", ["run"]), cmd("pkg add", "stable", ["add", "pkg add"]), cmd("lsp", "experimental", ["lsp"])])) == ["cli:run tier-lowered"]
+}
+
+test "a new spelling, a new command and a promotion are allowed" {
+  breaks(cli(cliBase()), cli([cmd("run", "stable", ["exec", "run"]), cmd("pkg add", "stable", ["add", "pkg add"]), cmd("lsp", "stable", ["lsp"]), cmd("new", "stable", ["new"])])) == []
+}
+
+test "removing an Experimental command is allowed" {
+  breaks(cli(cliBase()), cli([cmd("run", "stable", ["run"]), cmd("pkg add", "stable", ["add", "pkg add"])])) == []
+}
+
+-- ============================================================================
+-- MCP tools
+-- ============================================================================
+
+test "an unchanged tool is clean" {
+  breaks(mcp([runTool()]), mcp([runTool()])) == []
+}
+
+test "changing a Stable tool's hints breaks" {
+  breaks(mcp([runTool()]), mcp([tool("destructive", ["code={\"type\":\"string\"}"], ["iam", "oauth"], ["code"])])) == ["mcp:ailang_run changed"]
+}
+
+test "a Stable tool that stops declaring its hints breaks" {
+  breaks(mcp([runTool()]), mcp([{ runTool() | attrs: M.empty() }])) == ["mcp:ailang_run changed"]
+}
+
+test "removing a parameter breaks" {
+  breaks(mcp([runTool()]), mcp([tool("readOnly", [], ["iam", "oauth"], [])])) == ["mcp:ailang_run narrowed"]
+}
+
+test "re-typing a parameter breaks" {
+  breaks(mcp([runTool()]), mcp([tool("readOnly", ["code={\"type\":\"object\"}"], ["iam", "oauth"], ["code"])])) == ["mcp:ailang_run narrowed"]
+}
+
+test "a new required parameter breaks" {
+  breaks(mcp([runTool()]), mcp([tool("readOnly", ["code={\"type\":\"string\"}", "lang={\"type\":\"string\"}"], ["iam", "oauth"], ["code", "lang"])])) == ["mcp:ailang_run widened"]
+}
+
+test "leaving a service breaks" {
+  breaks(mcp([runTool()]), mcp([tool("readOnly", ["code={\"type\":\"string\"}"], ["iam"], ["code"])])) == ["mcp:ailang_run narrowed"]
+}
+
+test "a new optional parameter, a relaxed requirement and a new service are allowed" {
+  breaks(mcp([runTool()]), mcp([tool("readOnly", ["code={\"type\":\"string\"}", "lang={\"type\":\"string\"}"], ["docs", "iam", "oauth"], [])])) == []
+}
+
+test "removing a Stable tool breaks" {
+  breaks(mcp([runTool()]), mcp([])) == ["mcp:ailang_run removed"]
+}
+
+-- ============================================================================
+-- Error codes
+-- ============================================================================
+
+test "moving an error code to another category breaks" {
+  breaks(codes([code("PAR001", "syntax")]), codes([code("PAR001", "parser")])) == ["error_codes:PAR001 changed"]
+}
+
+test "removing an error code breaks" {
+  breaks(codes([code("PAR001", "syntax"), code("PAR002", "syntax")]), codes([code("PAR002", "syntax")])) == ["error_codes:PAR001 removed"]
+}
+
+test "a new error code is allowed" {
+  breaks(codes([code("PAR001", "syntax")]), codes([code("PAR001", "syntax"), code("PAR100", "syntax")])) == []
+}
+
+-- ============================================================================
+-- Parsing
+-- ============================================================================
+
+pure func errOf(r: Result[Surface, string]) -> string = match r {
+  Ok(_) => "",
+  Err(e) => e
+}
+
+test "a snapshot parses" {
+  match parseSurface("{\"schema\": \"ailang.surface/v1\", \"surface\": \"mcp\", \"items\": [{\"name\": \"ailang_run\", \"tier\": \"stable\", \"attrs\": {\"hints\": \"h\"}, \"kept\": {\"params\": [\"code=x\"]}, \"bounded\": {\"required\": [\"code\"]}}, {\"name\": \"b\", \"tier\": \"experimental\"}]}") {
+    Ok(s) => s.surface == "mcp" && stableItems(s) == 1 && breaks(s, mcp([tool("h", ["code=x"], [], ["code"])])) == [],
+    Err(_) => false
+  }
+}
+
+test "a snapshot of another schema is refused" {
+  contains(errOf(parseSurface("{\"schema\": \"ailang.iface/v2\", \"surface\": \"cli\", \"items\": []}")), "ailang.surface/v1")
+}
+
+test "an item without a name is refused" {
+  errOf(parseSurface("{\"schema\": \"ailang.surface/v1\", \"surface\": \"cli\", \"items\": [{\"tier\": \"stable\"}]}")) == "an item has no name"
+}

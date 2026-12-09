@@ -23,6 +23,10 @@ type ExportInfo struct {
 	MCPAuth      string        `json:"mcp_auth,omitempty"`     // @mcp_auth: "oauth2" gates the tool on the listed surface; "" / "noauth" = open
 	MCPSecret    []string      `json:"-"`                      // @mcp_secret: params dropped (zero-bound) on the listed surface
 	IsAgentOnly  bool          `json:"-"`                      // @mcp_agent_only: absent from the listed surface
+	// IsExperimental: @experimental on the tool's export puts it in the
+	// Experimental tier of the 1.x promise; an MCP tool without it is Stable
+	// (stability.md, "Hosted MCP tool surface"; .surface-golden/mcp.json).
+	IsExperimental bool `json:"-"`
 	// @mcp_file: params that take an OpenAI file object (openai/fileParams).
 	// Validated at load (extractMCPFileAnnotations): a declared, non-secret
 	// param typed as the four-string file record.

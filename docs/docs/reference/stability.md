@@ -46,9 +46,10 @@ This follows the same carve-outs as Rust 1.0 ("we reserve the right to fix compi
 | Area | Stable | Experimental | Internal | Source of truth |
 |------|-------:|-------------:|---------:|-----------------|
 | Stdlib modules | 17 | 31 | 3 | `std/STABILITY.toml` (module tiers) + `@experimental` (25 functions) → `.stdlib-golden/` |
-| CLI commands | 19 | 29 | 46 | `cmd/ailang` dispatch table → [CLI Reference](/docs/reference/cli) |
+| CLI commands | 19 | 28 | 46 | `cmd/ailang` dispatch table → [CLI Reference](/docs/reference/cli) |
 | Package surface | 12 | 10 | 1 | `internal/pkg` manifest + lockfile code |
-| Hosted MCP tools | 24 | 5 | 0 | `mcp_tools/`, `executor_tools/`, `executor_oauth/`, built-in `submit_feedback` |
+| Hosted MCP tools | 24 | 4 | 0 | `mcp_tools/`, `executor_tools/`, `executor_oauth/`, built-in `submit_feedback` |
+| Error codes | 93 | 0 | 0 | `internal/errors` registry → [`error_codes.json`](#error-codes) |
 
 ## Syntax surface
 
@@ -171,6 +172,8 @@ User packages may still apply Experimental `@deprecated("replacement")` (`TC_DEP
 ## CLI surface
 
 Command tiers match `cmd/ailang/commands.go` and [CLI Reference](/docs/reference/cli) (`make check-cli-docs`). Grouped top-level aliases and compatibility spellings (`ailang install` → `ailang pkg install`) inherit their canonical command's tier.
+
+- **Enforced in CI:** each command's tier lives in code (`cmd/ailang/command_tiers.go`, held equal to the tables below by a test), and `.surface-golden/cli.json` records every command with the spellings that reach it. `make check-stable-surface` fails when a Stable command disappears, loses a spelling (a group alias such as `ailang install`, or a `pkg` verb) or loses its tier, compared with the last final release. **Flags are not gated yet**: `--help` output is not uniform across commands, so a removed flag of a Stable command is caught only by review.
 
 ### Stable CLI (19)
 
@@ -347,6 +350,8 @@ Served by `serve-api` over `mcp_tools/`, `executor_tools/`, `executor_oauth/`, a
 
 For **Stable** tools, the promise covers tool name, input schema, hints, and response envelope (`{served_for, data}` / `{ok, exit_code, stdout, stderr, truncated}` / `ailang_check`'s `verification` field).
 
+- **Enforced in CI:** `.surface-golden/mcp.json` records each tool as `tools/list` returns it from the three deployments (docs, IAM executor, OAuth executor): its parameters and their types, which are required, its hints, and which deployments list it. A tool is Experimental when its export carries `@experimental`. `make check-stable-surface` fails when a Stable tool disappears or leaves a deployment, loses or re-types a parameter, gains a required one, changes its hints or loses its tier. New tools, new optional parameters and relaxed requirements pass. Descriptions may change. The response envelope is covered by the tools' own tests, not by this gate.
+
 ### Stable MCP tools (24)
 
 | Tool | Source | What it does |
@@ -376,7 +381,7 @@ For **Stable** tools, the promise covers tool name, input schema, hints, and res
 | `roadmap` | `mcp_tools/design.ail` | ⚠ close call — as above |
 | `executor_whoami` | `executor_oauth/oauth.ail` | ⚠ close call — the signed-in account, served only on `/mcp/connect/` at `executor.ailang.sunholo.com` |
 
-### Experimental MCP tools (5)
+### Experimental MCP tools (4)
 
 | Tool | Source | Why Experimental |
 |------|--------|------------------|
@@ -384,6 +389,12 @@ For **Stable** tools, the promise covers tool name, input schema, hints, and res
 | `benchmarks_for_model` | `mcp_tools/benchmarks.ail` | ⚠ close call — as above |
 | `benchmarks_compare` | `mcp_tools/benchmarks.ail` | ⚠ close call — as above |
 | `submit_feedback` | built-in (`internal/apiserver/feedback_tool.go`) | ⚠ close call — the only write tool; rate-limited, and egress depends on deployment configuration |
+
+## Error codes
+
+Every code in the error registry (`internal/errors`, published as `error_codes.json` with each release) is Stable: in 1.x a code is never removed and never moves to another category, so a CI script or an agent that matches on `PAR001` or `IMP010` keeps working. New codes may be added. A code's summary, fix hint and message text are wording and may change.
+
+- **Enforced in CI:** `.surface-golden/error_codes.json` records every code with its category, and `make check-stable-surface` fails when one is removed or recategorised compared with the last final release.
 
 ## Support Window
 
