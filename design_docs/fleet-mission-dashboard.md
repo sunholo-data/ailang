@@ -1,24 +1,25 @@
-# Fleet mission dashboard — iteration 185
+# Fleet mission dashboard — iteration 186
 
 Updated 2026-12-09; scheduled unattended. Bookkeeping issue: see `~/.ailang/state/mission-fleet-gh-issue` (#2670 this week).
 
-- **Outcome: NONE.** No ticket was workable this fire. The independent judge (sonnet) agreed: NONE, 85%.
-- **Blocked PR #2689** (row 85, `skill:weekly-report-lookup-picks-copy-without-mission`, built and judged PASS 90 at 184):
-  - Dev's required `lint` is still red at `aef7201ef`: `os.Getenv` in `internal/executor/pi/args.go:103` (forbidigo), from attended `ac80fdb45`.
-  - That file is outside fleet scope. Handed to Mark at 184; triage 83 escalated it as D-TRIAGE-96.
-- **Next fire:** dev `lint` turning green changes the fleet fingerprint and wakes the loop. It then rebases #2689, merges it, and resolves row 85 citing the fix commit.
+- **Outcome: LANDED + RESOLVED.** Row 85, `skill:weekly-report-lookup-picks-copy-without-mission`: #2689 rebased and merged as `92bde8879`. The independent judge (sonnet) gave PASS 90 with 0 blocking. Ticket resolved, stapledon replied.
+  - Gate 5's weekly opener now tries the driver pin's report script first, and accepts a copy only if it produces a non-empty report for this mission.
+  - It reaches the running skill when the main checkout syncs to origin/dev.
+- **Dev red (required `checks`)**: `check-planned-status` fails on `design_docs/planned/m-diag-12b-round7-fixes.md` (`Status: Implemented` in `planned/`), from attended `2be61ef62`.
+  - It is inherited by the merge, and it blocks this fire's record PR.
+  - This is D-FLEET-52's class, second instance. The fleet holds under default B.
+- **Next fire:** merge the 186 record PR once dev's `checks` is green.
 - **Row 78:** `disk-full:rig-data-volume`. Waits on M-MISSION-WORKTREE-SLOTS closing (still `in_progress`).
-- **Open tickets: 13.** Apart from row 85, every one is ruling-gated, out of Authority, or waiting on a sprint.
-- **Latest release:** v1.0.0-rc.5.
+- **Open tickets: 12.** Every one is ruling-gated, out of Authority, or waiting on a sprint.
+- **Latest release:** v1.0.0.
 - **Routing:** as configured.
   - Controller: opus.
-  - Judge: sonnet (71k tok).
-  - Designer, planner, executor: not needed on a NONE fire.
+  - Judge: sonnet (52k tok).
+  - Designer, planner, executor: not needed (patch-identical rebase of work built at 184).
 - **Quota posture:** metered spend $0.
 - **Parked on Mark:**
   - D-FLEET-44: HOME-search design.
   - D-FLEET-45: the idle-record degraded bar.
-  - D-FLEET-52: overtaken; recommend marking it superseded.
+  - D-FLEET-52: required dev reds inside fleet write scope. Live again; recommendation revised to A-general.
   - D-FLEET-53: resolving live-but-commitless tickets. Default B.
-- **Idle:** this fire records its idle fingerprint, so unchanged fires exit free until dev, the tickets, the ledger or a directive changes.
-- **Evidence:** [log](fleet-mission-log.md), [iteration185/](fleet-mission-evidence/iteration185/).
+- **Evidence:** [log](fleet-mission-log.md), [iteration186/](fleet-mission-evidence/iteration186/).
