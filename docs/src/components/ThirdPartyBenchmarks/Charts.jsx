@@ -174,3 +174,113 @@ export function TrainingProbe({ probe }) {
     </table></div>
   </section>;
 }
+
+const pctOf = (n, d) => Math.round(1000 * n / d) / 10;
+const clean = r => r.ailang?.runs && r.python?.runs && !r.ailang.note && !r.python.note;
+
+// EsoLang-Bench, the paper's own models only: Python and AILANG as we measured them,
+// beside the best esoteric language the paper published for the same model. First try.
+export function threeWayRows(s, rows) {
+  const pub = s.publishedTable?.rows || [];
+  return rows.filter(r => clean(r) && r.ailang.paperModel).map(r => {
+    const p = pub.find(x => x.model === r.ailang.paperModel);
+    if (!p) return null;
+    return { key: r.model, name: r.name, paperModel: r.ailang.paperModel, bars: [
+      { id: 'python', label: 'Python — measured by us', v: pctOf(r.python.firstTry, r.python.runs) },
+      { id: 'theirs', label: `${s.publishedTable.newLanguage} — published`, v: p.firstTry },
+      { id: 'ours', label: 'AILANG — measured by us', v: pctOf(r.ailang.firstTry, r.ailang.runs) },
+    ] };
+  }).filter(Boolean);
+}
+
+export function ThreeWayChart({ s, rows }) {
+  const groups = threeWayRows(s, rows);
+  if (groups.length === 0) return null;
+  const LW = 200, PW = 400, ROWH = 22, GAP = 30, width = LW + PW + 60;
+  let y = 0;
+  const laid = groups.map(g => { const top = y + 22; y = top + g.bars.length * ROWH + GAP - 14; return { ...g, top }; });
+  const height = y + 22;
+  const x = v => LW + PW * v / 100;
+  const cls = id => id === 'ours' ? styles.barOurs : id === 'theirs' ? styles.barTheirs : styles.barPython;
+  return <figure className={styles.viz}>
+    <figcaption className={styles.title}>Same problems, same model, three languages — first try, % of the 80 problems solved</figcaption>
+    <div className={styles.legend} aria-hidden="true">
+      <span><i className={styles.swPython} />Python</span>
+      <span><i className={styles.swTheirs} />{s.publishedTable.newLanguage} (paper)</span>
+      <span><i className={styles.swOurs} />AILANG</span>
+    </div>
+    <svg viewBox={`0 0 ${width} ${height}`} className={styles.svg} role="img"
+      aria-label={groups.map(g => `${g.name}: ${g.bars.map(b => `${b.label} ${b.v}%`).join(', ')}`).join('. ')}>
+      {[0, 25, 50, 75, 100].map(t => <g key={t}>
+        <line x1={x(t)} x2={x(t)} y1={8} y2={height - 20} className={t === 0 ? styles.baseline : styles.grid} />
+        <text x={x(t)} y={height - 4} className={styles.tick} textAnchor="middle">{t}%</text>
+      </g>)}
+      {laid.map(g => <g key={g.key}>
+        <text x={0} y={g.top - 6} className={styles.groupLabel}>{g.name}{g.paperModel !== g.name ? ` (paper: ${g.paperModel})` : ''}</text>
+        {g.bars.map((b, i) => {
+          const top = g.top + i * ROWH, w = Math.max(2, x(b.v) - LW);
+          return <g key={b.id} className={styles.mark}>
+            <title>{`${g.name} · ${b.label}: ${b.v}%`}</title>
+            <text x={LW - 10} y={top + 12} textAnchor="end" className={styles.label}>{b.label}</text>
+            <rect x={LW} y={top} width={w} height={15} rx={3} className={cls(b.id)} />
+            <text x={LW + w + 6} y={top + 12} className={styles.value}>{b.v}%</text>
+          </g>;
+        })}
+      </g>)}
+    </svg>
+    <p className={styles.note}>Our Python and AILANG runs used the default reasoning level; the paper ran GPT-5.4 at "xhigh".</p>
+  </figure>;
+}
+
+// First try against after one repair turn, AILANG and Python, per model. A repair turn
+// shows the model its error once; the papers count only the first try.
+export function repairRows(rows) {
+  return rows.filter(clean).map(r => ({
+    key: r.model, name: r.name,
+    arms: [['ailang', 'AILANG'], ['python', 'Python']].map(([id, label]) => ({
+      id, label, first: pctOf(r[id].firstTry, r[id].runs), after: pctOf(r[id].passes, r[id].runs),
+    })),
+  }));
+}
+
+export function RepairChart({ rows, total }) {
+  const groups = repairRows(rows);
+  if (groups.length === 0) return null;
+  const LW = 200, PW = 380, ROWH = 22, width = LW + PW + 110;
+  const lo = Math.max(0, Math.floor(Math.min(...groups.flatMap(g => g.arms.map(a => a.first))) / 10) * 10 - 10);
+  const x = v => LW + PW * (v - lo) / (100 - lo);
+  let y = 0;
+  const laid = groups.map(g => { const top = y + 22; y = top + g.arms.length * ROWH + 10; return { ...g, top }; });
+  const height = y + 22;
+  const ticks = []; for (let t = lo; t <= 100; t += lo >= 50 ? 10 : 25) ticks.push(t);
+  return <figure className={styles.viz}>
+    <figcaption className={styles.title}>What one repair turn buys — first try (hollow) to after seeing the error once (solid), % of {total ? `${total} problems` : 'problems'} solved</figcaption>
+    <div className={styles.legend} aria-hidden="true">
+      <span><i className={styles.swOurs} />AILANG</span>
+      <span><i className={styles.swPython} />Python</span>
+    </div>
+    <svg viewBox={`0 0 ${width} ${height}`} className={styles.svg} role="img"
+      aria-label={groups.map(g => `${g.name}: ${g.arms.map(a => `${a.label} ${a.first}% first try, ${a.after}% after repair`).join('; ')}`).join('. ')}>
+      {ticks.map(t => <g key={t}>
+        <line x1={x(t)} x2={x(t)} y1={8} y2={height - 20} className={styles.grid} />
+        <text x={x(t)} y={height - 4} className={styles.tick} textAnchor="middle">{t}%</text>
+      </g>)}
+      {laid.map(g => <g key={g.key}>
+        <text x={0} y={g.top - 6} className={styles.groupLabel}>{g.name}</text>
+        {g.arms.map((a, i) => {
+          const cy = g.top + i * ROWH + 8, c = a.id === 'ailang' ? styles.dotOurs : styles.dotPython;
+          return <g key={a.id} className={styles.mark}>
+            <title>{`${g.name} · ${a.label}: ${a.first}% first try → ${a.after}% after one repair`}</title>
+            <text x={LW - 10} y={cy + 4} textAnchor="end" className={styles.label}>{a.label}</text>
+            <line x1={x(a.first)} x2={x(a.after)} y1={cy} y2={cy} className={c} strokeWidth={3} />
+            <circle cx={x(a.first)} cy={cy} r={5} className={`${c} ${styles.hollow}`} />
+            <circle cx={x(a.after)} cy={cy} r={5} className={c} />
+            <text x={LW + PW + 12} y={cy + 4} className={styles.value}>{a.first}% → {a.after}%</text>
+          </g>;
+        })}
+      </g>)}
+    </svg>
+    {rows.some(r => r.ailang?.note || r.python?.note) && <p className={styles.note}>
+      Not shown: {rows.filter(r => r.ailang?.note || r.python?.note).map(r => r.name).join(', ')} — see the note in the table below.</p>}
+  </figure>;
+}

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { benchmarkFetch } from '../../lib/benchmarkFetch';
 import styles from './styles.module.css';
-import { DocSizeChart, Findings, GapChart, MethodDiagram, TrainingProbe } from './Charts';
+import { DocSizeChart, Findings, GapChart, MethodDiagram, RepairChart, ThreeWayChart, TrainingProbe } from './Charts';
 
 // Renders benchmarks/third_party.json, written by tools/thirdparty-bench/summarize.py.
 // Nothing here computes a result: it lays out the saved pass counts side by side.
@@ -66,15 +66,18 @@ function Published({ t }) {
   </>;
 }
 
-function SourceSection({ s, results }) {
+function SourceSection({ s, results, standalone }) {
   const rows = modelRows(results, s.id);
   const g = headlineGaps(s, rows);
-  return <section className={styles.section} id={s.id}>
-    <h2>{s.name}</h2>
-    <p>{s.what}</p>
+  const problems = rows[0]?.ailang?.runs && rows[0].ailang.trials ? rows[0].ailang.runs / rows[0].ailang.trials : null;
+  return <section className={styles.section} id={standalone ? 'results' : s.id}>
+    <h2>{standalone ? 'Results' : s.name}</h2>
+    {!standalone && <p>{s.what}</p>}
     <p className={styles.published}><strong>What the authors measured:</strong> {s.published}</p>
     {g.theirs && g.ours && <p className={styles.headline}>Gap to Python on the first try: <strong>{s.publishedTable.newLanguage} {g.theirs} points</strong> for the authors' models; <strong>AILANG {g.ours} points</strong> for ours ({g.n} model{g.n === 1 ? '' : 's'}{g.left.length > 0 && `; ${g.left.join(', ')} left out, see the note in the table`}).</p>}
+    {standalone && s.id === 'esolang' && <ThreeWayChart s={s} rows={rows} />}
     <GapChart s={s} rows={rows} />
+    {standalone && <RepairChart rows={rows} total={problems} />}
     <Published t={s.publishedTable} />
     <h3>AILANG, measured by us</h3>
     <div className={styles.tableWrap}><table className={styles.table}>
@@ -97,7 +100,22 @@ function SourceSection({ s, results }) {
   </section>;
 }
 
-export function ThirdPartyView({ data }) {
+// source: one benchmark's page (its results, the method, and for EsoLang-Bench the
+// training-data probe, which used its problems). view="summary": the headline tiles only.
+export function ThirdPartyView({ data, source, view }) {
+  const meta = <p className={styles.meta}>Updated {data.generated} · AILANG {data.ailangVersions.join(', ') || 'version not recorded'} · {data.mode}</p>;
+  if (view === 'summary') return <div className={styles.page}>{meta}<Findings data={data} /></div>;
+  if (source) {
+    const s = data.sources.find(x => x.id === source);
+    if (!s) return <div role="alert">No results for “{source}” in third_party.json.</div>;
+    return <div className={styles.page}>
+      {meta}
+      <SourceSection s={s} results={data.results} standalone />
+      <MethodDiagram />
+      {data.ailangPromptBytes && <DocSizeChart data={data} />}
+      {source === 'esolang' && <TrainingProbe probe={data.trainingProbe} />}
+    </div>;
+  }
   return <div className={styles.page}>
     <p className={styles.meta}>Updated {data.generated} · AILANG {data.ailangVersions.join(', ') || 'version not recorded'} · {data.mode}</p>
     <Findings data={data} />
@@ -108,7 +126,7 @@ export function ThirdPartyView({ data }) {
   </div>;
 }
 
-export default function ThirdPartyBenchmarks() {
+export default function ThirdPartyBenchmarks({ source, view }) {
   const [data, setData] = useState(null), [error, setError] = useState(null);
   useEffect(() => {
     let live = true;
@@ -120,5 +138,5 @@ export default function ThirdPartyBenchmarks() {
   }, []);
   if (error) return <div role="alert">Could not load the third-party results: {error}. Reload to retry.</div>;
   if (!data) return <p role="status">Loading third-party results…</p>;
-  return <ThirdPartyView data={data} />;
+  return <ThirdPartyView data={data} source={source} view={view} />;
 }

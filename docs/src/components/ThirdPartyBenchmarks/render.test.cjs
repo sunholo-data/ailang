@@ -201,3 +201,60 @@ test('PleCharts and showcase components render hero hook, leaderboard context, a
   assert.equal(Math.round(pyTurnSum / 3), PLE_PILOT.summary.avgTurnsPython);
   assert.equal(((ailangRewardSum / pyRewardSum - 1) * 100).toFixed(1), '39.0');
 });
+
+const Explainers = require('./Explainers.jsx');
+const { threeWayRows, repairRows } = require('./Charts.jsx');
+
+test('per-benchmark view renders one source with its results anchor, repair chart and (EsoLang) the three-way chart and probe', () => {
+  const d = data();
+  d.sources[0].publishedTable = { caption: 'T', newLanguage: 'Best esoteric language', rows: [{ model: 'M1 xhigh', python: 100, firstTry: 2.5 }] };
+  d.results.push(cell('esolang', 'm1', 'python', 8, 8, 8));
+  d.results.filter(r => r.source === 'esolang').forEach(r => { r.paperModel = 'M1 xhigh'; });
+  d.trainingProbe = { method: 'probe', models: [{ model: 'm1', name: 'M1', problems: 12, compiled: 1, solved: 0, withPrompt: 12, answer: 'no' }] };
+  const eso = renderToStaticMarkup(React.createElement(ThirdPartyView, { data: d, source: 'esolang' }));
+  assert.match(eso, /id="results"/);
+  assert.match(eso, /Same problems, same model, three languages/);
+  assert.match(eso, /What one repair turn buys/);
+  assert.match(eso, /Is AILANG in the training data/);
+  assert.doesNotMatch(eso, /PyLang/, 'the other source is not on this page');
+  const py = renderToStaticMarkup(React.createElement(ThirdPartyView, { data: d, source: 'pylang' }));
+  assert.match(py, /70% → 90%/, 'AILANG: 14/20 first try, 18/20 after one repair');
+  assert.doesNotMatch(py, /three languages/, 'the three-way chart is EsoLang-only');
+  const missing = renderToStaticMarkup(React.createElement(ThirdPartyView, { data: d, source: 'nope' }));
+  assert.match(missing, /role="alert"/);
+  const summary = renderToStaticMarkup(React.createElement(ThirdPartyView, { data: d, view: 'summary' }));
+  assert.match(summary, /graded runs/);
+  assert.doesNotMatch(summary, /AILANG, measured by us/);
+});
+
+test('three-way and repair rows come from the saved counts and drop noted cells', () => {
+  const d = data();
+  d.sources[0].publishedTable = { newLanguage: 'Best', rows: [{ model: 'P', python: 100, firstTry: 5 }] };
+  const rows = modelRows([...d.results, cell('esolang', 'm1', 'python', 8, 8, 7)].map(r => r.source === 'esolang' ? { ...r, paperModel: 'P' } : r), 'esolang');
+  const [g] = threeWayRows(d.sources[0], rows);
+  assert.deepEqual(g.bars.map(b => b.v), [87.5, 5, 100]);
+  const pr = modelRows(d.results, 'pylang');
+  assert.deepEqual(repairRows(pr)[0].arms.map(a => [a.first, a.after]), [[70, 90], [95, 95]]);
+  pr[0].python.note = 'x';
+  assert.equal(repairRows(pr).length, 0);
+});
+
+test('explainers render every benchmark card, the matrix and each diagram', () => {
+  const r = c => renderToStaticMarkup(React.createElement(c));
+  const nav = renderToStaticMarkup(React.createElement(Explainers.BenchNav, { current: 'tessera' }));
+  for (const b of Explainers.BENCHES) assert.match(nav, new RegExp(`href="${b.href}"`));
+  assert.match(nav, /aria-current="page"/);
+  assert.match(nav, /You are here/);
+  assert.match(r(Explainers.BenchMatrix), /Main caveat/);
+  assert.match(r(Explainers.EsolangLanguages), /Befunge-98[\s\S]*Whitespace[\s\S]*Unlambda[\s\S]*Shakespeare/);
+  assert.match(r(Explainers.EsolangLanguages), /aria-selected="true"/);
+  assert.match(r(Explainers.PylangLanguage), /print and len are the only built-ins/);
+  const sys = r(Explainers.TesseraSystem);
+  for (const p of ['P1', 'P8', 'Durable', 'Volatile']) assert.match(sys, new RegExp(p));
+  const tapes = r(Explainers.TesseraTapes);
+  for (const t of TESSERA_PILOT.tapes) assert.match(tapes, new RegExp(`>${t}<`));
+  assert.match(r(Explainers.TesseraArms), /same unmodified gate/);
+  const hero = renderToStaticMarkup(React.createElement(Explainers.BenchHero, { kicker: 'k', title: 'T', lead: 'l', stats: [{ value: '1', text: 'x', accent: true }] }));
+  assert.match(hero, /href="\/docs\/benchmarks\/third-party"/);
+  assert.match(hero, /style_heroStatAccent/);
+});

@@ -37,3 +37,9 @@
 .table th, .table td { border: none; border-bottom: 1px solid var(--ifm-color-emphasis-300); padding: 10px 12px; text-align: left; vertical-align: top; }
 .table th { background: var(--ifm-background-surface-color); font-size: .75rem; }
 .table tr:nth-child(2n) { background: transparent; }
+.viz { --series-python: #64788b; }
+.swPython { background: var(--series-python); }
+.barPython { fill: var(--series-python); }
+.dotOurs { fill: var(--series-ours); stroke: var(--series-ours); }
+.dotPython { fill: var(--series-python); stroke: var(--series-python); }
+.mark .hollow { fill: var(--surface-1); stroke-width: 2.5; }

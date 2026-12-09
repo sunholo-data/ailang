@@ -19,6 +19,7 @@ import PleCharts, {
   PleCostProjector,
   PleContactCta,
 } from '@site/src/components/ThirdPartyBenchmarks/PleCharts';
+import { BenchNav } from '@site/src/components/ThirdPartyBenchmarks/Explainers';
 
 <PleHero />
 
@@ -73,3 +74,5 @@ Each task hands the agent a real-world engineering folder — complete with mult
 
 - **Benchmark scope:** Paired 1-hour runs (`N = 1` per cell) on 3 of PLE-Bench's 29 public dev tasks using `GLM 5.3 Flash` (`$0.46–$1.02` API token cost per run), compared against both paired Python controls and published 29-task, 6-hour-cap public-dev figures from [ple-bench.com/leaderboard](https://ple-bench.com/leaderboard?set=dev). Multi-run replicates and full 29-task frontier evaluations on `Gemini 4 Neon` are underway; all runs follow strict blind grading on Cloud Build with zero dataset content in git.
 - **Citation:** Google Research & Stanford University, *PLE: Physical-Engineering's Last Exam*, [arXiv:2610.30537](https://arxiv.org/abs/2610.30537) (Oct 2026) · [ple-bench.com](https://ple-bench.com) · [← Back to Third-Party Benchmarks](./third-party).
+
+<BenchNav current="ple" title="The other third-party benchmarks" />
