@@ -239,16 +239,9 @@ otherwise the fragments have no heading to land under. The fold is part of the r
 
 ### 1.6. Stable surface and accepted breaks (final releases)
 
-`make check-stable-surface` must be green (CI runs it in `checks`). Then list every break
-accepted since the previous final release and put it in the release notes:
-
-```bash
-git diff "$(git describe --tags --abbrev=0 --exclude='*-*')" -- stability/overrides.yaml
-```
-
-An accepted break of a Stable export is a promise exception; users must not find it by
-surprise. Delete entries whose baseline is older than the new release afterwards — they
-no longer apply.
+`make check-stable-surface` must be green (CI `checks`). Put every break accepted since the
+last final release in the release notes, then delete entries for older baselines:
+`git diff "$(git describe --tags --abbrev=0 --exclude='*-*')" -- stability/overrides.yaml`
 
 ### 2. Verify Implemented Design Docs (CRITICAL)
 
