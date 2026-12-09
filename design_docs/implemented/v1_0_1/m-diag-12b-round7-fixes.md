@@ -1,7 +1,7 @@
 # M-DIAG-12B-ROUND7: Six Diagnostic Fixes from Gemma 4 12B Round 7.2 Evals
 
 **Status**: Implemented
-**Target**: v1.0.0
+**Target**: v1.0.1 (landed in 2be61ef62, after the v1.0.0 tag)
 **Priority**: P1 (High — directly eliminates multi-turn agent failure loops measured in Round 7.2 held-out core evals)
 **Estimated**: 0.5 day
 **Dependencies**: None (all 6 are diagnostic/error-recovery improvements; no language semantics changes)
