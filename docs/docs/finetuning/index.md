@@ -119,6 +119,61 @@ rediscover it.
   larger Gemma, not another change to the data.
 - **Vision and audio are extras.** They come after a working text model ([D-FT-21](./decisions.md)).
 
+## Post-`v1.0.0` strategy: parallel serving, publishing, retraining policy, and bigger models
+
+Ratified on `2026-12-09` ([D-FT-27](./decisions.md)) alongside the `AILANG v1.0.0` release:
+
+### 1. `16k`-context parallel serving & `Best-of-2` verified execution
+
+Compressing the system prompt from `27k → 2k` tokens (`ft-compact-v1`) is what unlocks parallel batching on Apple Silicon ([Baseline](./baseline.md#parallel-decoding-mlx-lm-batching-12b-4-bit): **`2.77×` throughput at 4 short-context streams = `162.6 tok/s`** vs `1.26×` at `33k` context):
+
+- **Serving configuration:** Package `AILANG 12B` with **`PARAMETER num_ctx 16384`** (`temperature 1`, `top_k 64`, `top_p 0.95`) and serve under **`OLLAMA_NUM_PARALLEL=4`** (or `mlx-lm` continuous batching). On the rig, dropping `num_ctx` from `131,072` to `16,384` shrinks KV-cache reservation **8× (`~65 GB → ~8 GB` per slot)**, fitting **4 concurrent streams + 13 GB MXFP8 weights inside `~45 GB` VRAM** (less than the `78 GB` consumed by a single `131k` slot).
+- **Two parallel execution modes:**
+  1. **4-Worker Package / Cascade Swarms:** Four independent local `12B` workers upgrading or maintaining packages concurrently at `~2.77×` rig throughput (`$0`/token).
+  2. **Parallel `Best-of-2` (`pass@2`) Verified Solving:** Because `ailang check` + `ailang test` / `ailang ai-check` provide a deterministic verification oracle, running **2 parallel `16k`-ctx trials** on one task and taking the first verified solution lifts single-run Core accuracy (`62.5%`) into the `~80%+` band in **`~45–55s` wall-clock** (`>3×` faster than one `181.8s` full-prompt run).
+
+### 2. Publishing `AILANG 12B` (`v1.0.0` companion release)
+
+Per Google's External Gemma Model Variant Guidelines ([D-FT-2](./decisions.md), [D-FT-23](./decisions.md)):
+
+- **Display name:** **`AILANG 12B`** *(never include `"gemma"` in the display title)*
+- **Repository / Hub slug:** **`<org>/ailang-gemma-4-12b`** (`sunholo/ailang-gemma-4-12b:v1.0.0` on Ollama Hub; `sunholo-data/ailang-gemma-4-12b` on Hugging Face; mirrored in the GCS release artifact bucket)
+- **License & required attribution:** **Apache 2.0** — *"AILANG 12B is a model fine-tuned on AILANG code, based on Gemma 4 12B. Gemma is a trademark of Google LLC."*
+- **Published artifacts:** (1) Ollama `-q mxfp8` image with the `16k`-context `Modelfile`, (2) Hugging Face fused BF16 safetensors (multimodal towers preserved via `preserve_multimodal.py`), 4-bit MLX weights, and `525 MB` LoRA `adapters.safetensors`, and (3) model card pairing the checkpoint with `ailang prompt --version ft-compact-v1` + `ailang docs <module>`.
+
+### 3. When we retrain — and when we do not
+
+With `v1.0.0` freezing the 17 Stable stdlib modules (280 exports) and core syntax, **continuous retraining ends**. Additive stdlib modules, packages, and diagnostic improvements flow through `ailang check` + `ailang docs` at zero training cost.
+
+| Retraining Trigger | Quantitative Threshold | Run Scope | Compute Budget |
+|---|---|---|---|
+| **1. Post-`v1.0.0` stdlib alignment (`g2d`, optional)** | Residual `v0.60.0 → v1.0.0` stdlib drift (e.g. `std/json` `JInt` or pre-1.0 renames) costs `≥ 2/24` Core runs after `M-DIAG-12B-ROUND7` | 1 short warm-start (`~1,000–1,200` steps @ `lr=5e-6`) on `v1.0.0`-reverified repairs | `~6–8` rig GPU-h |
+| **2. Harness / tool-contract change** | Switching served tool schemas or `write` output format (e.g. dedicated Motoko / `ailang_only` minimal harness; [Field note 33](./field-notes.md#33-even-silent-on-ok-write-time-autocheck-creates-an-implicit-contrast-trap-unless-trained-in-distribution)) | Warm-start trajectory adaptation (`~1,000` steps) in the exact served tool format | `~6–8` rig GPU-h |
+| **3. Minor-release drift or production corpus milestone (`v1.1`, `v1.2`)** | 1-hour `2 × 12` Core check drops by **`≥ 2/24` (`≥8pp`)**, OR **`≥500–1,000` new verified production episodes/modules** accumulate from Studio/World/package runs | Fresh pooled 1-epoch run from base (`DAgger`-style, [D-FT-13](./decisions.md)) | `~50–65` rig GPU-h *(or `~4h` H100)* |
+| **4. Step-change base model (`Gemma 5` / new `8B–16B` open base)** | Beats untrained Gemma 4 12B (`1,535` ELO) by **`≥ +150–200 ELO`** on the 50-benchmark Phase-0 panel with clean thinking + tool templates | Full Round 7.2 recipe (`g2b + g2c`) transferred to the new base | `~65–75` rig GPU-h *(or `~5h` H100)* |
+
+**Hard anti-triggers:**
+1. **Compiler diagnostic beats weight patch:** Never retrain around a misleading parse/type error when a 15-line compiler hint (`M-DIAG-12B-ROUND7`) fixes it in 1 turn for every model at `0` GPU hours.
+2. **Maximum 2 stacked warm-starts (`base → g2b → g2c [→ g2d]`):** Beyond 2 warm-starts, pool all verified data back into a fresh 1-epoch base run to prevent adapter drift.
+3. **Hard promotion gate:** A candidate replaces the published `AILANG 12B` tag only if it matches or beats the incumbent on the `2 × 12` Held-Out Core agent suite with `<0.5%` dropped tool calls.
+
+### 4. Two-tier local stack & cloud GPU (`27B–35B`) schedule on GCP credits
+
+On the Studio, two local models cover distinct roles at `$0`/token:
+- **Tier 1 — `AILANG 12B`:** Fast `4×` parallel package, cascade, and bounded-module cell worker (`~163 tok/s` aggregate, `~45 GB` across 4 streams).
+- **Tier 2 — `AILANG 27B / 31B`:** Single-stream local **"Architect & Hard-Bug Escalation"** model (`~22–25 GB` MXFP8 at `16k` ctx) for `Stretch`/`Frontier` algorithms, complex parsers, and Z3 invariant synthesis.
+
+Because training a `27B–31B` dense model for 1 epoch on the M4 Max locks the Studio's single GPU for **`~150–170 h` (`~7` days)**, Tier-2 training moves to **Google Cloud GPUs (`1× H100 80GB` or `1× A100 80GB`) using GCP credits**, exporting the `~600 MB` adapter back to the Studio for `Z3`/`ailang` verification and `-q mxfp8` Ollama serving:
+
+> **GCP billing rule:** Consumer `colab.research.google.com` uses separate paid Compute Units and does **not** draw from GCP credits. Run via **Colab Enterprise (Vertex AI)**, **Vertex AI Custom Training Jobs**, or an ephemeral **GCE Spot GPU VM** (`a3-highgpu-1g` H100 / `a2-ultragpu-1g` A100) pulling `mix.tar.gz` from GCS, streaming checkpoints to GCS, and auto-terminating on completion (`~7–9 h` on `1× H100` = `~$25–$45` of Spot credits for a full 16-bit BF16 LoRA epoch).
+
+| Phase | Target | Purpose & Expected Bar |
+|---|---|---|
+| **Phase 0 (Now)** | **`AILANG 12B v1.0.0` (`g2c`)** | Complete 50-bench ELO + `M-DIAG-12B-ROUND7` Core A/B + `16k` parallel benchmark, publish `ailang-gemma-4-12b`, and soak on `v1.0.0` workloads |
+| **Phase 1 (`~2h` GCP GPU)** | **`12B` PyTorch (`TRL` / `Unsloth`) Parity Gate** | Port `train2.py`'s exact token-ID & `<\|channel>thought` mask assertions to CUDA and verify zero template drift when fusing back into local MLX / Ollama ([Field note 18](./field-notes.md#18-decode-the-unmasked-token-ids-chat-templates-can-silently-strip-your-targets)) |
+| **Phase 2A (`~8h` H100)** | **`AILANG 31B` (`Gemma 4 31B`, Apache 2.0)** | Lowest-risk scale-up: identical Gemma 4 tokenizer & chat template solved in Round 7 (`1,618` base ELO → target **`2,050–2,200` ELO** under `2k` `ft-compact-v1`) |
+| **Phase 2B (`~8h` H100)** | **`Qwen3.8 27B` dense** *(or **`Qwen4 35B-A3B` MoE**)* | `Qwen3.8 27B` already hits **`2,370` ELO (`94%`)** with the `27k` prompt ([Comparison](./comparison.md)); context-distilling `27k → 2k` targets **`~2,300+` ELO** locally, while `Qwen4 35B-A3B` (`1,851` base ELO, `~3B` active params) tests `100+ tok/s` MoE serving |
+
 ## Status
 
 | Stage | State |
