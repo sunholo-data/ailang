@@ -1,0 +1,112 @@
+name: Race
+
+# The Go race detector over the whole tree, nightly on dev (m-v1-release-gates §6).
+#
+# Discovery first: every data race this finds is filed and fixed or quarantined.
+# When the language core (make race-core) is clean, race-core becomes a required
+# check on dev, and a race in the core blocks a release soak; a race in Internal
+# tooling does not. A green run here means something only because race-control
+# runs first and must report its deliberate race.
+
+on:
+  schedule:
+    - cron: '17 2 * * *' # 02:17 UTC, after the European working day's pushes
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: race-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  race:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: dev
+
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version: '1.26.11'
+        cache: true
+
+    # The same environment as ci.yml's test job, so a test that skips there for a
+    # missing tool does not skip here either.
+    - name: Set up uv
+      uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+
+    - name: Prefetch Python for offline eval-harness tests
+      timeout-minutes: 5
+      run: uv python install 3.14
+
+    - name: Install dependencies
+      run: make deps
+
+    - name: Download all Go modules (including test dependencies)
+      run: go mod download all
+
+    - name: Build binaries
+      run: make install
+
+    - name: Prefetch registry packages for executor_oauth/
+      run: '"$(go env GOPATH)/bin/ailang" check executor_oauth/oauth.ail'
+
+    - name: Install z3 (SMT solver for contract-verification tests)
+      timeout-minutes: 5
+      run: tools/ci/install_z3.sh
+
+    - name: Install jq
+      timeout-minutes: 5
+      run: sudo apt-get install -y -qq --no-install-recommends jq && jq --version
+
+    - name: Race control (a deliberate race must be reported)
+      run: make race-control
+
+    # Network poisoned as in ci.yml's test step: tests must not reach out.
+    - name: go test -race ./...
+      env:
+        HTTP_PROXY: http://127.0.0.1:9
+        HTTPS_PROXY: http://127.0.0.1:9
+        NO_PROXY: localhost,127.0.0.1
+        GOPROXY: 'off'
+      run: |
+        rc=0
+        make race-all > race.log 2>&1 || rc=$?
+        cat race.log
+        exit $rc
+
+    # Which packages and tests raced, for triage. Runs whether or not the suite
+    # passed: a race fails its test, but other failures can hide among them.
+    - name: Summarise races
+      if: always()
+      run: |
+        [ -f race.log ] || exit 0
+        races=$(grep -c 'WARNING: DATA RACE' race.log || true)
+        {
+          echo "## Race detector: ${races} race report(s)"
+          echo
+          echo "Failing packages:"
+          echo '```'
+          grep -E '^FAIL[[:space:]]' race.log | sort -u || echo "(none)"
+          echo '```'
+          echo "Tests that reported a race:"
+          echo '```'
+          grep -B1 'testing.go:[0-9]*: race detected during execution of test' race.log \
+            | grep -oE -- '--- FAIL: [^ ]+' | sort | uniq -c | sort -rn || echo "(none)"
+          echo '```'
+        } >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Upload race log
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: race-log
+        path: race.log
+        if-no-files-found: ignore
+        retention-days: 14

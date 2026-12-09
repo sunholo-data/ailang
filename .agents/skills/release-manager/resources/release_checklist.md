@@ -5,6 +5,10 @@
 - [ ] All tests pass (`make test`)
 - [ ] All linting passes (`make lint`)
 - [ ] No files exceed 800 lines (`make check-file-sizes`)
+- [ ] **Final release after an rc:** `make soak-report` shows 7 green days in a row on dev
+      (it names why each red day was red: regression, once, flake or external)
+- [ ] Last nightly `Race` workflow (`.github/workflows/race.yml`): no race in the language
+      core (`make race-core` locally if in doubt)
 - [ ] Working directory is clean (`git status --short` shows nothing)
 - [ ] Current branch is `dev` or `main`
 

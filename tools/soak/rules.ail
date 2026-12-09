@@ -1,0 +1,261 @@
+-- Soak Report Rules
+--
+-- The DECISION behind `make soak-report` (m-v1-release-gates §7): is each day of
+-- dev pushes a green soak day, why was a red day red, and how long is the green
+-- streak. main.ail fetches runs, failed jobs and their logs from GitHub; this
+-- module is pure, so every rule has a test (rules_test.ail).
+--
+-- Policy (§7.5):
+--   * A soak day is GREEN when every completed dev push run of the watched
+--     workflows ends green, or ends red only for an external cause (a new
+--     govulncheck advisory). A run that failed and then passed on a re-run is
+--     green, and its failure is listed as a flake.
+--   * A day with a run still going is PENDING; a day with no push is QUIET.
+--     Neither counts toward the streak nor breaks it. A run unfinished 6 hours
+--     after it was created is STUCK (GitHub leaves some queued with no job for
+--     days): listed, not counted.
+--   * A RED day resets the streak. Seven green days in a row are needed.
+--
+-- Each failure is classified (§7.1):
+--   external    the govulncheck job: an advisory, not our code
+--   flake       failed on an attempt, passed on a re-run of the same SHA
+--   regression  the same test also failed on the previous or next run of that
+--               workflow: a real breakage that stayed for more than one push
+--   once        failed once and passed on the next push: a flake or a quick fix
+
+module tools/soak/rules
+import std/json (Json, decode, getString, getInt)
+import std/list (map, filter, filterMap, flatMap, foldl, sortBy, length, any, all, contains, dedup, reverse, enumerate, nth)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/string (split, substring, compare, startsWith, endsWith, padRight, padLeft, join, lines, indexOf, intToStr, stripPrefix, trim)
+import std/string as S
+
+-- ============================================================================
+-- Types
+-- ============================================================================
+
+-- One workflow run, as the GitHub API reports it. attempt is the latest attempt.
+export type Run = { id: int, workflow: string, sha: string, status: string, conclusion: string, createdAt: string, attempt: int }
+
+-- A failed job in one attempt of a run, with the tests its log names as failing
+-- (top-level `--- FAIL:` lines; [] when the log names none).
+export type JobFailure = { runId: int, attempt: int, job: string, tests: [string] }
+
+-- One classified failure. test is "" when the job failed without a named test.
+export type Cause = { runId: int, workflow: string, day: string, at: string, sha: string, job: string, test: string, kind: string }
+
+export type Day = { day: string, runs: int, green: int, stuck: int, verdict: string, causes: [Cause] }
+
+-- ============================================================================
+-- Runs
+-- ============================================================================
+
+export pure func dayOf(r: Run) -> string = substring(r.createdAt, 0, 10)
+
+-- A run that ended and says something about the code. A cancelled run was
+-- replaced by a newer push; a skipped one never ran.
+export pure func counted(r: Run) -> bool =
+  r.status == "completed" && contains(["cancelled", "skipped", "neutral"], r.conclusion) == false
+
+pure func byCreated(a: Run, b: Run) -> int = compare(a.createdAt, b.createdAt)
+
+-- The counted runs of one workflow, oldest first.
+pure func timeline(rs: [Run], workflow: string) -> [Run] =
+  sortBy(byCreated, filter(\r. r.workflow == workflow && counted(r), rs))
+
+pure func indexOfRun(xs: [Run], id: int) -> int = foldl(\acc p. {
+  let (i, r) = p
+  if r.id == id then i else acc
+}, -1, enumerate(xs))
+
+-- The runs just before and after r in its workflow's timeline.
+pure func neighbours(rs: [Run], r: Run) -> [Run] {
+  let line = timeline(rs, r.workflow)
+  let i = indexOfRun(line, r.id)
+  filterMap(\j. nth(line, j), [i - 1, i + 1])
+}
+
+-- ============================================================================
+-- Classification
+-- ============================================================================
+
+pure func keysOf(f: JobFailure) -> [string] = if length(f.tests) == 0 then [""] else f.tests
+
+pure func failedKeys(fs: [JobFailure], runId: int, job: string) -> [string] =
+  flatMap(keysOf, filter(\f. f.runId == runId && f.job == job, fs))
+
+pure func findRun(rs: [Run], id: int) -> Option[Run] = match filter(\r. r.id == id, rs) {
+  [] => None,
+  r :: _ => Some(r)
+}
+
+pure func kindOf(rs: [Run], fs: [JobFailure], r: Run, f: JobFailure, key: string) -> string =
+  if S.contains(f.job, "govulncheck") then "external" else if f.attempt < r.attempt && r.conclusion == "success" then "flake" else if any(\n. contains(failedKeys(fs, n.id, f.job), key), neighbours(rs, r)) then "regression" else "once"
+
+-- Every failure, classified. Failures of runs that are not counted are dropped.
+export pure func classify(rs: [Run], fs: [JobFailure]) -> [Cause] = flatMap(\f. match findRun(rs, f.runId) {
+  None => [],
+  Some(r) => if counted(r) == false then [] else map(\key. { runId: r.id, workflow: r.workflow, day: dayOf(r), at: r.createdAt, sha: r.sha, job: f.job, test: key, kind: kindOf(rs, fs, r, f, key) }, keysOf(f))
+}, fs)
+
+-- ============================================================================
+-- Days and the streak
+-- ============================================================================
+
+-- A completed run is red for the soak unless it ended green, or every failure
+-- recorded for it is external. A red run with no recorded failure is red.
+pure func runRed(r: Run, cs: [Cause]) -> bool {
+  let mine = filter(\c. c.runId == r.id, cs)
+  r.conclusion != "success" && (length(mine) == 0 || any(\c. c.kind != "external", mine))
+}
+
+-- A run still unfinished when created before staleBefore (an RFC 3339 time) is
+-- stuck: GitHub sometimes leaves a run queued with no job for days. It is
+-- listed, not counted, and does not hold its day at pending.
+export pure func stuck(r: Run, staleBefore: string) -> bool =
+  r.status != "completed" && compare(r.createdAt, staleBefore) < 0
+
+export pure func judgeDay(day: string, staleBefore: string, rs: [Run], cs: [Cause]) -> Day {
+  let ofDay = filter(\r. dayOf(r) == day, rs)
+  let done = filter(counted, ofDay)
+  let causes = filter(\c. c.day == day, cs)
+  let verdict = if any(\r. r.status != "completed" && stuck(r, staleBefore) == false, ofDay) then "pending" else if length(done) == 0 then "quiet" else if any(\r. runRed(r, causes), done) then "red" else "green";
+  { day: day, runs: length(done), green: length(filter(\r. r.conclusion == "success", done)), stuck: length(filter(\r. stuck(r, staleBefore), ofDay)), verdict: verdict, causes: causes }
+}
+
+export pure func judgeDays(days: [string], staleBefore: string, rs: [Run], fs: [JobFailure]) -> [Day] {
+  let cs = classify(rs, fs)
+  map(\d. judgeDay(d, staleBefore, rs, cs), days)
+}
+
+-- Green days in a row, counted back from the newest day. Pending and quiet
+-- days are passed over; the first red day stops the count.
+export pure func streak(days: [Day]) -> int = streakFrom(reverse(days))
+
+pure func streakFrom(ds: [Day]) -> int = match ds {
+  [] => 0,
+  d :: rest => if d.verdict == "red" then 0 else if d.verdict == "green" then 1 + streakFrom(rest) else streakFrom(rest)
+}
+
+-- ============================================================================
+-- Logs
+-- ============================================================================
+
+-- A GitHub job log line starts with an RFC 3339 timestamp and a space.
+pure func dropStamp(line: string) -> string = match indexOf(line, " ") {
+  Some(i) => if i >= 20 && endsWith(substring(line, 0, i), "Z") then substring(line, i + 1, S.length(line)) else line,
+  None => line
+}
+
+pure func failedTest(line: string) -> Option[string] = if startsWith(line, "--- FAIL: ") then {
+  let rest = stripPrefix(line, "--- FAIL: ")
+  match indexOf(rest, " ") {
+    Some(i) => Some(substring(rest, 0, i)),
+    None => Some(trim(rest))
+  }
+} else None
+
+pure func failedPackage(line: string) -> Option[string] =
+  if startsWith(line, "FAIL\t") then match split(stripPrefix(line, "FAIL\t"), "\t") {
+    pkg :: _ => Some("package ${trim(pkg)}"),
+    [] => None
+  } else None
+
+-- The failing top-level tests a job log names; without any, the failing
+-- packages (a package timeout or a build failure names no test).
+export pure func testsFromLog(raw: string) -> [string] {
+  let ls = map(dropStamp, lines(raw))
+  let tests = dedup(filterMap(failedTest, ls))
+  if length(tests) > 0 then tests else dedup(filterMap(failedPackage, ls))
+}
+
+-- ============================================================================
+-- Report
+-- ============================================================================
+
+pure func shortSha(s: string) -> string = substring(s, 0, 9)
+
+pure func causeLabel(c: Cause) -> string =
+  if c.test == "" then "${c.workflow} ${c.job}" else "${c.workflow} ${c.job}: ${c.test}"
+
+-- Causes with the same kind and label, folded into one line naming the SHAs.
+-- Up to three SHAs by name; more as a count, the first and the last.
+pure func shaSpan(shas: [string]) -> string = match shas {
+  [] => "",
+  first :: _ => if length(shas) <= 3 then join(", ", shas) else match reverse(shas) {
+    [] => "",
+    last :: _ => "${intToStr(length(shas))} pushes, ${first} → ${last}"
+  }
+}
+
+pure func causeLines(cs: [Cause]) -> [string] {
+  let labels = dedup(map(\c. "${c.kind}|${causeLabel(c)}", cs))
+  map(\l. {
+    let same = filter(\c. "${c.kind}|${causeLabel(c)}" == l, cs)
+    let first = match same {
+      [] => "",
+      c :: _ => "      ${padRight(c.kind, 11, " ")} ${causeLabel(c)}"
+    }
+    let shas = dedup(map(\c. shortSha(c.sha), sortBy(\a b. compare(a.at, b.at), same)))
+    "${first} (${shaSpan(shas)})"
+  }, labels)
+}
+
+pure func dayLine(d: Day) -> string =
+  "  ${d.day}  ${padLeft(intToStr(d.runs), 4, " ")}  ${padLeft(intToStr(d.green), 5, " ")}  ${if d.verdict == "red" then "RED" else d.verdict}${if d.stuck > 0 then " (${intToStr(d.stuck)} stuck run(s) not counted)" else ""}"
+
+export pure func render(repo: string, branch: string, workflows: [string], days: [Day], needed: int) -> [string] {
+  let first = match days {
+    [] => "",
+    d :: _ => d.day
+  }
+  let last = match reverse(days) {
+    [] => "",
+    d :: _ => d.day
+  }
+  let n = streak(days)
+  let header = ["Soak report: ${repo} ${branch} push runs of ${join(" + ", workflows)}, ${first} → ${last} (UTC)", "  day         runs  green  verdict"]
+  let body = flatMap(\d. dayLine(d) :: causeLines(d.causes), days)
+  let tail = if n >= needed then ["✓ ${intToStr(n)} green day(s) in a row: the soak bar (${intToStr(needed)}) is met."] else ["${intToStr(n)} green day(s) in a row; ${intToStr(needed)} needed."]
+  header ++ body ++ tail
+}
+
+-- ============================================================================
+-- Parsing (one JSON object per line, as `gh api --jq` prints them)
+-- ============================================================================
+
+pure func str(j: Json, k: string) -> string = match getString(j, k) {
+  Some(s) => s,
+  None => ""
+}
+
+pure func num(j: Json, k: string) -> int = match getInt(j, k) {
+  Some(n) => n,
+  None => 0
+}
+
+pure func parseRun(workflow: string, line: string) -> Result[Run, string] = match decode(line) {
+  Err(e) => Err("run: ${e}"),
+  Ok(j) => if num(j, "id") == 0 then Err("run without an id: ${line}") else Ok({ id: num(j, "id"), workflow: workflow, sha: str(j, "head_sha"), status: str(j, "status"), conclusion: str(j, "conclusion"), createdAt: str(j, "created_at"), attempt: num(j, "run_attempt") })
+}
+
+-- The runs of one workflow; a line that is not a run is refused, not skipped.
+@allow_empty_ok("a workflow with no push in the window has no runs; main.ail refuses a window with none at all")
+export pure func parseRuns(workflow: string, raw: string) -> Result[[Run], string] = foldl(\acc line. match acc {
+  Err(e) => Err(e),
+  Ok(xs) => if trim(line) == "" then Ok(xs) else match parseRun(workflow, line) {
+    Err(e) => Err(e),
+    Ok(r) => Ok(xs ++ [r])
+  }
+}, Ok([]), lines(raw))
+
+-- Failed jobs of one attempt: (job id, job name) per line.
+@allow_empty_ok("a run can fail in setup with no failed job; the run is still judged red")
+export pure func parseJobs(raw: string) -> Result[[(int, string)], string] = foldl(\acc line. match acc {
+  Err(e) => Err(e),
+  Ok(xs) => if trim(line) == "" then Ok(xs) else match decode(line) {
+    Err(e) => Err("job: ${e}"),
+    Ok(j) => if num(j, "id") == 0 then Err("job without an id: ${line}") else Ok(xs ++ [(num(j, "id"), str(j, "name"))])
+  }
+}, Ok([]), lines(raw))

@@ -454,6 +454,40 @@ CORE_PKGS := ./internal/lexer/... ./internal/parser/... ./internal/ast/... ./int
 test-core: ## Run the language-core tests only (lexer→VM, stdlib, fmt) — the fast inner loop
 	@AILANG_TEST_FAST_LOOP=1 $(GOTEST) $(CORE_PKGS) -count=1
 
+# Race detection (m-v1-release-gates §6). race-core is the language core plus the
+# bytecode VM under -race, minus internal/pipeline and internal/format: under -race
+# they took 948 s and 534 s on an M-series Mac (2026-12-09; the rest of the core,
+# ~2 min), too slow for a per-push check, so only the nightly covers them. race-all
+# is the whole tree (the nightly job, .github/workflows/race.yml). race-control
+# proves -race is live: it runs a deliberate data race and requires a race report,
+# so run it in the same job as either.
+RACE_CORE_PKGS := $(filter-out ./internal/pipeline/... ./internal/format/...,$(CORE_PKGS)) \
+	./internal/bytecode/... ./internal/vm/...
+.PHONY: race-core race-all race-control
+race-core: ## Language core + bytecode VM under the Go race detector
+	@go test -race -count=1 -timeout 600s $(RACE_CORE_PKGS)
+
+race-all: ## Every package under the Go race detector (the nightly race job; slow)
+	@go test -race -count=1 -timeout 3600s ./...
+
+race-control: ## Prove -race is live: a deliberate data race must be reported
+	@tools/ci/race_control.sh
+
+# The soak signal (m-v1-release-gates §7): one row per day of dev push runs of
+# ci.yml and build.yml, why each red day was red (regression, once, flake,
+# external), and the green-day streak a release asks for (7). An AILANG program,
+# tools/soak/: rules.ail decides, main.ail reads GitHub through `gh api` only.
+# Reads every failed job's log (~1 s each); SOAK_ARGS=--no-logs names jobs only.
+SOAK_ARGS ?=
+.PHONY: soak-report test-soak-report
+soak-report: build ## Per-day soak table for dev (green streak, why red days were red); needs gh auth
+	@$(BUILD_DIR)/$(BINARY) run --caps IO,Env,Clock,Process --process-allowlist gh:api \
+		--process-timeout 120s --process-max-output 104857600 \
+		--entry main tools/soak/main.ail $(SOAK_ARGS)
+
+test-soak-report: build ## The soak report's rules, one test per rule
+	@$(BUILD_DIR)/$(BINARY) test tools/soak/rules_test.ail
+
 # Focused gate for agent executors and quick local checks: the Go packages this
 # branch touches (committed, uncommitted and untracked, vs the merge-base with
 # TEST_CHANGED_BASE) plus test-core. The full `make test` belongs to CI: on the

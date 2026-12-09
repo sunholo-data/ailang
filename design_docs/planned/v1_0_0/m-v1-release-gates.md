@@ -269,7 +269,7 @@ Stable→Experimental in head → red; override present → green with notice. W
 
 ### 6. Race detection
 
-- **Per-PR / push, required later:** `race-core` = `go test -race` over `CORE_PKGS`
+- **Per-PR / push, required later:** `race-core` = `go test -race` over `CORE_PKGS` (minus `internal/pipeline` and `internal/format`, measured too slow under `-race`; the nightly covers them)
   (`make/test.mk:435-439`) plus `internal/bytecode/...` and `internal/vm/...`. `test-core` was
   measured at 44–48 s (review §11); with the Go race detector's typical 2–10× slowdown, estimate
   **2–8 min** on ubuntu. Not measured here.
@@ -377,11 +377,11 @@ permanently; the only withdrawal is a `retract` directive in a later `go.mod`.
 | M1 | Hook installer + `git_health` check + tests; repair main checkout | ailang | v0.58.0 | 0.5 d |
 | M2 | `require_checks.sh` + `release.yml` ci-gate + override marker + controls | ailang | v0.58.0 | 1.5 d |
 | M3a | Validator: finals-only trigger + ci-gate step + pre-release guard | multivac + ailang | v0.58.0 | 1 d |
-| M4 | Flake triage, quarantine helper, `build.yml` timeout, `soak-report` | ailang | soak start | 2 d |
+| M4 | Flake triage, quarantine helper, `build.yml` timeout, `soak-report` — **`soak-report` landed 2026-12-09** (an AILANG program, `tools/soak/`: per-day green/RED/pending/quiet, each failure classed regression/once/flake/external from the job logs, green streak vs 7; runs GitHub left queued >6 h are "stuck", not counted). Quarantine helper (`testutil.Quarantine`, `check-quarantine`) **not built** | ailang | soak start | 2 d |
 | M5 | rc readiness (§3 table, version tests, promote refuses rc, skill) | both | rc.1 | 1.5 d |
 | M3b | Validator candidate revision + promote coupling | both | rc.1 | 1.5 d |
 | M6 | Stable-surface gate (report mode) + iface effect-row rendering + tier contract — **stdlib part landed 2026-12-09, enforcing against v1.0.0** (an AILANG program, `tools/stable_surface/` — pure `rules.ail` + `main.ail` shell, replacing a first Go version the same day; overrides in `stability/overrides.yaml`; rows as `type_rows`, unhashed, with v1.0.0's recorded in `stability/baseline-type-rows/`). **§4.7 surfaces landed 2026-12-09**: CLI commands (names, spellings, tier — tiers now in `cmd/ailang/command_tiers.go`), hosted MCP tools (params, required, hints, deployments, tier from `@experimental`) and error codes (category) as `.surface-golden/*.json` (`ailang.surface/v1`, written by `make freeze-surface`, kept fresh by go tests), decided by `tools/stable_surface/surfaces.ail`; v1.0.0 predates the snapshots, so its copies are recorded and pinned to the tag commit in `stability/baseline-surface/v1.0.0/`. CLI flags not gated yet (non-uniform `--help`) | ailang | last v0.58.x | 3 d |
-| M7 | Race: nightly discovery, then `race-core` required | ailang | soak end | 1 d + triage (unknown) |
+| M7 | Race: nightly discovery, then `race-core` required — **nightly landed 2026-12-09** (`.github/workflows/race.yml`, `make race-all` + `race-control`, a deliberate race that must be reported). Measured: the core under `-race` took 16 min locally (pipeline 948 s, format 534 s), so `race-core` leaves those two to the nightly (110 s, no race found). Not yet required | ailang | soak end | 1 d + triage (unknown) |
 | M8 | Runbook dry-run on a v0.58.x patch (steps 3–13 minus promote) | both | v1.0.0 | 0.5 d |
 
 ## Success Criteria
