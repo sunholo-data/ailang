@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 187 | 2026-12-09 | 186 record PR #2697 rebased (patch-identical) and landed once attended `e9c211d98` cleared dev's required `checks` red; no ticket workable (12 open... |
 | 186 | 2026-12-09 | `skill:weekly-report-lookup-picks-copy-without-mission` LANDED + RESOLVED: #2689 rebased onto `803c49d9d` and merged as `92bde8879` (fix `a43ce905c... |
 | 185 | 2026-12-09 | NONE: #2689 still blocked only on dev's required `lint` (`os.Getenv` at `internal/executor/pi/args.go:103`, outside fleet scope), unchanged at `aef... |
 | 184 | 2026-12-08 | `skill:weekly-report-lookup-picks-copy-without-mission` BUILT as #2689 (judge sonnet PASS 90, 0 blocking; 7/7 real mutants killed; 66/66 launchd su... |
