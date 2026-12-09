@@ -1,6 +1,6 @@
 # M-AI-MAX-TOKENS-DEFAULTS: Stop Starving Unregistered & Per-Call Reasoning Models with Hardcoded 4096
 
-**Status**: Implemented (local, awaiting commit/release)
+**Status**: Implemented (ee42429de, ships in v1.0.1)
 **Target**: v1.0.1
 **Priority**: P1 - High (silent production outages whenever a new thinking model ships before `models.yml` is updated)
 **Estimated**: 1–2 days

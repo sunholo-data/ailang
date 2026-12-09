@@ -2,8 +2,6 @@ package pi
 
 import (
 	"fmt"
-	"os"
-	"strings"
 
 	"github.com/google/uuid"
 	"github.com/sunholo-data/ailang/internal/config"
@@ -100,12 +98,8 @@ func buildPiArgsWithSession(model string, task *executor.Task, directive, sessio
 	}
 	args = append(args, containmentArgs...)
 
-	if extra := strings.TrimSpace(os.Getenv("AILANG_PI_EXTRA_EXT")); extra != "" {
-		for _, p := range strings.Split(extra, ",") {
-			if p = strings.TrimSpace(p); p != "" {
-				args = append(args, "-e", p)
-			}
-		}
+	for _, p := range config.PiExtraExt() {
+		args = append(args, "-e", p)
 	}
 
 	args = append(args, directive)
