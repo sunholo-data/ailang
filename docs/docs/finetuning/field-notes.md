@@ -554,6 +554,37 @@ before `oldText`, train repairs to prefer whole-file `write` (or schema-order `o
 and always include `weight = 0` failed-`edit` (`No changes made` / `Could not find the exact text`) →
 `weight = 1` `write` recovery episodes in the agent SFT mix.
 
+## 33. Even silent-on-OK `write`-time autocheck creates an implicit contrast trap unless trained in-distribution
 
+In `T1_native_autocheck` (`g2b` + `eval_autocheck.ts`), appending `[ailang check: OK]` after every clean
+`write` / `edit` caused the 12B model to treat compilation success as task completion and stop before
+running `bash: ailang run` (`8 / 24` pass). To test whether removing the `[ailang check: OK]` banner
+eliminated that failure mode, we built `eval-autocheck-v2.ts` — a strictly silent-on-OK `pi` extension
+that returns `undefined` (zero bytes added to `Successfully wrote to ...`) whenever `ailang check` exits `0`,
+and appends `[ailang check <path> error:]` *only* when compilation fails — and ran a paired `2 × 12`
+Core A/B on `g2c` (`gemma4-12b-ailang-p5g2c`, `ft-compact-v1`, frozen `v0.60.0`):
 
+| Arm (`g2c`, `2 × 12` Core, frozen `v0.60.0`) | Pass | Compile | Overall Median | Passing Median | `logic_error` (compiled, wrong/unverified output) |
+|---|---|---|---|---|---|
+| **Raw unmodified `pi --tool-policy lean`** | **`15 / 24` (`62.5%`)** | **`17 / 24` (`70.8%`)** | **`55.8s`** | **`36.7s`** | **`1`** |
+| **`pi` + silent-on-OK `eval-autocheck-v2.ts`** | `12 / 24` (`50.0%`) | `15 / 24` (`62.5%`) | `72.0s` | `42.9s` | **`3`** (`contract_bst_validate`, `pipeline`, `prompt_injection`) |
+
+Even though `eval-autocheck-v2.ts` never emitted `[ailang check: OK]` (and newly solved
+`tree_transformation_pipeline` in `39.3s`, where raw `pi` was `0 / 2`), overall pass rate **dropped by
+`-3` passes (`62.5% → 50.0%`)**:
+
+1. **In-context contrast signal:** `g2c` was trained on raw `pi` trajectories where `write` *always*
+   returns bare `Successfully wrote to benchmark/solution.ail` and verification happens via
+   `bash: ailang run`. Once Turn 1's `write` returned `Successfully wrote to ...\n\n[ailang check error: ...]`
+   (`145` error injections across `358` turns), Turn 2's bare `Successfully wrote to ...` became an
+   *implicit `[ailang check: OK]` signal by absence* — tempting the model to stop without running
+   `ailang run` (`3` new `logic_error`s on tasks that were `6 / 6` on raw `pi`).
+2. **`write`-looping without `ailang docs`:** Seeing the compiler error immediately inside `write`
+   encouraged rapid blind `write → write → write` guessing instead of calling `bash: ailang docs <mod>`,
+   pushing `merge_sort` and `ast_patch_roundtrip t2` to timeout.
+
+**The habit:** once `edit` recovery is trained directly into the model's weights (`g2c`), keep the
+serving harness **bit-for-bit identical** to the training episodes (`write` writes; `bash` verifies).
+If you want automatic type-checking inside `write`, train the SFT episodes with that exact `write`
+output format rather than bolting it on at eval time.
 
