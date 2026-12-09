@@ -73,7 +73,7 @@ tags:
 
 - **Release:** `v1.0.0` (aligned with [AILANG v1.0.0](https://github.com/sunholo-data/ailang))
 - **Repository:** `{repo_slug}` ({format_note})
-- **Ollama Hub:** [`ollama run sunholo/ailang-gemma-4-12b`](https://ollama.com/sunholo/ailang-gemma-4-12b) (`-q mxfp8`, `16k` default context, `ft-compact-v1` system prompt preloaded)
+- **Ollama Hub:** [`ollama run marked/ailang-gemma-4-12b`](https://ollama.com/marked/ailang-gemma-4-12b) (`-q mxfp8`, `16k` default context, `ft-compact-v1` system prompt preloaded)
 - **License:** Apache License 2.0
 
 ---
@@ -98,7 +98,7 @@ Untrained open-weight 12B models can write AILANG only when fed a **27,000-token
 The Ollama image bakes in `PARAMETER num_ctx 16384`, `temperature 1`, `top_k 64`, `top_p 0.95`, and the `2k`-token `ft-compact-v1` system prompt so it writes valid AILANG out of the box:
 
 ```bash
-ollama run sunholo/ailang-gemma-4-12b "Write an AILANG module with a pure mergeSort(xs: [int]) -> [int] function and print mergeSort([38, 27, 43, 3, 9, 82, 10])."
+ollama run marked/ailang-gemma-4-12b "Write an AILANG module with a pure mergeSort(xs: [int]) -> [int] function and print mergeSort([38, 27, 43, 3, 9, 82, 10])."
 ```
 
 For **4-worker parallel agent swarms** (`~2.77x` aggregate token throughput in `~45 GB` unified memory on Apple Silicon):

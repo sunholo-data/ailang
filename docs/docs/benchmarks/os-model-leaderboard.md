@@ -106,6 +106,7 @@ Alongside the zero-shot open-weight models above (which receive the full `27,000
 
 - **Hugging Face (BF16 multimodal + LoRA + Modelfile):** [`Sunholo/ailang-gemma-4-12b`](https://huggingface.co/Sunholo/ailang-gemma-4-12b)
 - **Hugging Face (Apple Silicon 4-bit MLX):** [`Sunholo/ailang-gemma-4-12b-mlx-4bit`](https://huggingface.co/Sunholo/ailang-gemma-4-12b-mlx-4bit)
+- **Ollama Hub (`16k` ctx + `ft-compact-v1` preloaded):** [`marked/ailang-gemma-4-12b`](https://ollama.com/marked/ailang-gemma-4-12b) (`ollama run marked/ailang-gemma-4-12b`)
 - **System prompt CLI:** `ailang prompt --version ft-compact-v1`
 
 :::info Zero-leak evaluation rule
