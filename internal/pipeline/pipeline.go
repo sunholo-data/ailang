@@ -114,6 +114,10 @@ type Config struct {
 	// could never be hit). With PackageDir set, the compile cache for the other
 	// modules lives in PackageDir rather than next to the temp file.
 	TransientRoot bool
+
+	// pkg is the package this run compiles, set by the module pipeline once
+	// ailang.toml is read. Unexported and per run: never set it by hand.
+	pkg *packageContext
 }
 
 // Source represents input source

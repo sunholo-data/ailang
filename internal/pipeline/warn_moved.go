@@ -64,11 +64,7 @@ func (w *MovedImportWarning) String() string {
 // DetectMovedImports reports every name imported through a moved re-export
 // line, in the project's own modules (an installed dependency's imports are
 // its own to fix, as for DetectDeprecatedUses).
-func DetectMovedImports(units map[string]*CompileUnit) []elaborate.Warning {
-	pkgName := ""
-	if currentPackageManifest != nil {
-		pkgName = currentPackageManifest.Package.Name
-	}
+func DetectMovedImports(units map[string]*CompileUnit, pkgName string) []elaborate.Warning {
 	ids := make([]string, 0, len(units))
 	for id := range units {
 		ids = append(ids, id)

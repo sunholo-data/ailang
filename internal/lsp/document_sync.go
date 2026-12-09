@@ -61,8 +61,8 @@ func (s *Server) DidClose(ctx context.Context, params *protocol.DidCloseTextDocu
 	}
 	uri := params.TextDocument.URI
 	s.docs.Delete(uri)
-	if s.client != nil {
-		_ = s.client.PublishDiagnostics(ctx, &protocol.PublishDiagnosticsParams{
+	if client := s.clientNow(); client != nil {
+		_ = client.PublishDiagnostics(ctx, &protocol.PublishDiagnosticsParams{
 			URI:         uri,
 			Diagnostics: []protocol.Diagnostic{},
 		})
@@ -74,7 +74,8 @@ func (s *Server) DidClose(ctx context.Context, params *protocol.DidCloseTextDocu
 // the resulting diagnostics to the LSP client. No-op when no client is wired
 // (e.g., during construction before Run, or in tests that bypass NewServer).
 func (s *Server) publishDiagnosticsFor(ctx context.Context, uri protocol.DocumentURI, code string) {
-	if s.client == nil {
+	client := s.clientNow()
+	if client == nil {
 		return
 	}
 	path := uriToPath(uri)
@@ -82,7 +83,7 @@ func (s *Server) publishDiagnosticsFor(ctx context.Context, uri protocol.Documen
 	if diags == nil {
 		diags = []protocol.Diagnostic{}
 	}
-	if err := s.client.PublishDiagnostics(ctx, &protocol.PublishDiagnosticsParams{
+	if err := client.PublishDiagnostics(ctx, &protocol.PublishDiagnosticsParams{
 		URI:         uri,
 		Diagnostics: diags,
 	}); err != nil {

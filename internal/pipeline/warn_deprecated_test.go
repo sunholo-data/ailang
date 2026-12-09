@@ -17,7 +17,6 @@ import (
 	"github.com/sunholo-data/ailang/internal/importhint"
 	"github.com/sunholo-data/ailang/internal/lexer"
 	"github.com/sunholo-data/ailang/internal/parser"
-	"github.com/sunholo-data/ailang/internal/pkg"
 )
 
 // TC_DEPRECATED_001 (M-V1-STDLIB-SURFACE-POLISH §6.1): one warning per use
@@ -190,7 +189,7 @@ func TestDetectDeprecatedUses_OwnModuleVarGlobalIsNotAUse(t *testing.T) {
 		"lib":  {ID: "lib", Surface: &ast.File{Funcs: []*ast.FuncDecl{dep}}, Core: &core.Program{Decls: []core.CoreExpr{ref("lib.ail", 3)}}},
 		"user": {ID: "user", Surface: &ast.File{}, Core: &core.Program{Decls: []core.CoreExpr{ref("user.ail", 5)}}},
 	}
-	ws := deprecatedWarnings(DetectDeprecatedUses(units))
+	ws := deprecatedWarnings(DetectDeprecatedUses(units, ""))
 	if len(ws) != 1 || ws[0].WarningFile() != "user.ail" {
 		t.Fatalf("want exactly the use in user.ail, got %v", ws)
 	}
@@ -216,22 +215,18 @@ func TestDetectDeprecatedUses_SkipsInstalledDependencies(t *testing.T) {
 		"pkg/acme/self/mod":  {ID: "pkg/acme/self/mod", Surface: &ast.File{}, Core: use("self.ail")},
 		"app/main":           {ID: "app/main", Surface: &ast.File{}, Core: use("main.ail")},
 	}
-	files := func() []string {
+	files := func(pkgName string) []string {
 		var fs []string
-		for _, w := range deprecatedWarnings(DetectDeprecatedUses(units)) {
+		for _, w := range deprecatedWarnings(DetectDeprecatedUses(units, pkgName)) {
 			fs = append(fs, w.WarningFile())
 		}
 		sort.Strings(fs)
 		return fs
 	}
-	if got := strings.Join(files(), ","); got != "main.ail" {
+	if got := strings.Join(files(""), ","); got != "main.ail" {
 		t.Errorf("no package manifest: warned in %q, want main.ail only", got)
 	}
-	prev := currentPackageManifest
-	defer func() { currentPackageManifest = prev }()
-	currentPackageManifest = &pkg.PackageManifest{}
-	currentPackageManifest.Package.Name = "acme/self"
-	if got := strings.Join(files(), ","); got != "main.ail,self.ail" {
+	if got := strings.Join(files("acme/self"), ","); got != "main.ail,self.ail" {
 		t.Errorf("inside package acme/self: warned in %q, want main.ail,self.ail", got)
 	}
 }

@@ -137,41 +137,33 @@ func TestBindAliasedReexports(t *testing.T) {
 }
 
 func TestValidateReexportCeiling(t *testing.T) {
-	saved := currentPackageManifest
-	t.Cleanup(func() { currentPackageManifest = saved })
-
 	f := iface.NewIface("lib/facade")
 	attachReexports(f, map[string]loader.Reexport{
 		"area":  {From: "lib/shapes", Orig: "area"},
 		"fetch": {From: "lib/shapes", Orig: "fetch"},
 	}, ifaces(shapesIface()))
 
-	currentPackageManifest = nil
-	if err := validateReexportCeiling(f, "lib/facade"); err != nil {
+	if err := validateReexportCeiling(nil, f, "lib/facade"); err != nil {
 		t.Fatalf("no manifest: %v", err)
 	}
-	setTestCeiling()
-	currentPackageManifest.Effects.Max = []string{} // max = [], not "no ceiling"
-	err := validateReexportCeiling(f, "lib/facade")
+	pc := setTestCeiling()
+	pc.manifest.Effects.Max = []string{} // max = [], not "no ceiling"
+	err := validateReexportCeiling(pc, f, "lib/facade")
 	if err == nil || !strings.Contains(err.Error(), "re-exported function fetch") || !strings.Contains(err.Error(), "defined in lib/shapes as fetch") {
 		t.Fatalf("max = [] with a {Net} re-export: %v", err)
 	}
-	if err := validateReexportCeiling(f, "std/facade"); err != nil {
+	if err := validateReexportCeiling(pc, f, "std/facade"); err != nil {
 		t.Fatalf("a module outside the package is not held to its ceiling: %v", err)
 	}
-	if err := validateReexportCeiling(iface.NewIface("lib/plain"), "lib/plain"); err != nil {
+	if err := validateReexportCeiling(pc, iface.NewIface("lib/plain"), "lib/plain"); err != nil {
 		t.Fatalf("no re-exports: %v", err)
 	}
-	setTestCeiling("Net")
-	if err := validateReexportCeiling(f, "lib/facade"); err != nil {
+	if err := validateReexportCeiling(setTestCeiling("Net"), f, "lib/facade"); err != nil {
 		t.Fatalf("max = [Net] covers fetch: %v", err)
 	}
 }
 
 func TestDetectMovedImports(t *testing.T) {
-	saved := currentPackageManifest
-	t.Cleanup(func() { currentPackageManifest = saved })
-	setTestCeiling()
 
 	moved := &ast.ImportDecl{
 		Path: "lib/shapes", Symbols: []string{"area", "Shape"},
@@ -185,7 +177,7 @@ func TestDetectMovedImports(t *testing.T) {
 		"app/nil":           nil,
 		"app/nosurface":     {ID: "app/nosurface"},
 	}
-	ws := DetectMovedImports(units)
+	ws := DetectMovedImports(units, "t/a")
 	if len(ws) != 2 {
 		t.Fatalf("want one warning per name in the project's own module, got %d: %v", len(ws), ws)
 	}

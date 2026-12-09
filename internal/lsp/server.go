@@ -29,7 +29,13 @@ type Server struct {
 	unimplementedServer
 
 	logger *zap.Logger
-	client protocol.Client // captured in Run; used to push diagnostics
+
+	// client pushes diagnostics. Run sets it after protocol.NewServer has
+	// started serving, so handlers on the connection's goroutines read it
+	// concurrently: always through clientNow (a race the nightly race job
+	// found, 2026-12-09).
+	clientMu sync.RWMutex
+	client   protocol.Client
 
 	// docs holds the most recent text per open URI. Populated by DidOpen
 	// (full text) and updated by DidChange. Used by DidSave to drive the
@@ -67,7 +73,9 @@ func NewServer(logger *zap.Logger) *Server {
 func (s *Server) Run(ctx context.Context, rwc io.ReadWriteCloser) error {
 	stream := jsonrpc2.NewStream(rwc)
 	_, conn, client := protocol.NewServer(ctx, s, stream, s.logger)
+	s.clientMu.Lock()
 	s.client = client
+	s.clientMu.Unlock()
 
 	select {
 	case <-conn.Done():
@@ -81,6 +89,13 @@ func (s *Server) Run(ctx context.Context, rwc io.ReadWriteCloser) error {
 		return fmt.Errorf("lsp: exit received before shutdown")
 	}
 	return nil
+}
+
+// clientNow is the connected client, nil before Run wires one.
+func (s *Server) clientNow() protocol.Client {
+	s.clientMu.RLock()
+	defer s.clientMu.RUnlock()
+	return s.client
 }
 
 // Initialize implements LSP `initialize`. Returns the capabilities the

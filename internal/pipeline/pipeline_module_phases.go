@@ -160,7 +160,7 @@ func (st *modulePipelineState) loadModules() error {
 	modLoader.SetStrictSyntaxMode(st.cfg.StrictSyntaxMode)
 
 	pkgSearchDir := packageSearchDir(st.cfg.PackageDir, loaderBaseDir, st.src.Filename)
-	pkgResolver, err := tryLoadPackageResolver(pkgSearchDir)
+	pkgResolver, pkgCtx, err := tryLoadPackageResolver(pkgSearchDir)
 	if err != nil {
 		loadErr := fmt.Errorf("package resolution setup failed: %w", err)
 		loadSpan.RecordError(loadErr)
@@ -170,8 +170,15 @@ func (st *modulePipelineState) loadModules() error {
 		return loadErr
 	}
 	if pkgResolver == nil {
-		pkgResolver = tryLoadSelfOnlyPackageResolver(pkgSearchDir)
+		var selfCtx *packageContext
+		pkgResolver, selfCtx = tryLoadSelfOnlyPackageResolver(pkgSearchDir)
+		if selfCtx != nil {
+			pkgCtx = selfCtx
+		}
 	}
+	// This run's package, for every check after loading (ceilings, MOD010,
+	// MOD013, warnings). Per run, never shared: see packageContext.
+	st.cfg.pkg = pkgCtx
 	if pl, ok := pkgResolver.(*pkg.PackageLoader); ok {
 		st.result.PkgAssets = lockedAssetTargets(pl)
 	}
@@ -180,11 +187,11 @@ func (st *modulePipelineState) loadModules() error {
 	}
 	if pkgResolver != nil {
 		modLoader.SetPackageResolver(pkgResolver)
-		if len(currentModulePrefixMap) > 0 {
-			modLoader.SetModulePrefixMap(currentModulePrefixMap)
+		if len(pkgCtx.prefixMap()) > 0 {
+			modLoader.SetModulePrefixMap(pkgCtx.prefixMap())
 		}
-		if currentRootPkgName != "" {
-			modLoader.SetCurrentPackageName(currentRootPkgName)
+		if pkgCtx.name() != "" {
+			modLoader.SetCurrentPackageName(pkgCtx.name())
 		}
 	}
 
@@ -216,7 +223,7 @@ func (st *modulePipelineState) validateAndSort() error {
 		st.pipelineSpan.RecordError(err)
 		return err
 	}
-	if err := detectModulePrefixOverlap(currentModulePrefixMap, currentRootPkgName); err != nil {
+	if err := detectModulePrefixOverlap(st.cfg.pkg.prefixMap(), st.cfg.pkg.name()); err != nil {
 		st.pipelineSpan.RecordError(err)
 		return err
 	}
@@ -306,10 +313,10 @@ func (st *modulePipelineState) compileAllAndFinalize() error {
 	}
 	// Needs every unit at once: the deprecation lives in the defining module,
 	// the use in another.
-	st.result.Warnings = append(st.result.Warnings, DetectDeprecatedUses(st.compiledUnits)...)
-	st.result.Warnings = append(st.result.Warnings, DetectMovedImports(st.compiledUnits)...)
+	st.result.Warnings = append(st.result.Warnings, DetectDeprecatedUses(st.compiledUnits, st.cfg.pkg.name())...)
+	st.result.Warnings = append(st.result.Warnings, DetectMovedImports(st.compiledUnits, st.cfg.pkg.name())...)
 	// Needs the imported modules' interfaces, restored on a cache hit too.
-	st.result.Warnings = append(st.result.Warnings, DetectTypeNameWarnings(st.compiledUnits, st.modLinker.GetIface)...)
+	st.result.Warnings = append(st.result.Warnings, DetectTypeNameWarnings(st.compiledUnits, st.modLinker.GetIface, st.cfg.pkg.name())...)
 
 	link.RegisterAdtModule(st.modLinker)
 	st.saveCacheAndReportStats()
@@ -451,7 +458,7 @@ func (st *modulePipelineState) compileFreshModule(mod *loader.LoadedModule, modI
 	if err := validateDeprecationTargets(mod.File, unit.Iface, st.modLinker.GetIface); err != nil {
 		return err
 	}
-	if err := validateReexportCeiling(unit.Iface, modID); err != nil {
+	if err := validateReexportCeiling(st.cfg.pkg, unit.Iface, modID); err != nil {
 		return err
 	}
 

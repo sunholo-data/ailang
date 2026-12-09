@@ -170,7 +170,8 @@ func finalReplacement(raw map[core.GlobalRef]deprecation, exported map[core.Glob
 
 // DetectDeprecatedUses returns one warning per use site of a deprecated
 // function across the compiled units, in module order then source order.
-func DetectDeprecatedUses(units map[string]*CompileUnit) []elaborate.Warning {
+// pkgName is the root package ("" outside one): its modules are the project's own.
+func DetectDeprecatedUses(units map[string]*CompileUnit, pkgName string) []elaborate.Warning {
 	idx := deprecatedIndex(units)
 	if len(idx) == 0 {
 		return nil
@@ -181,10 +182,6 @@ func DetectDeprecatedUses(units map[string]*CompileUnit) []elaborate.Warning {
 	}
 	sort.Strings(ids)
 
-	pkgName := ""
-	if currentPackageManifest != nil {
-		pkgName = currentPackageManifest.Package.Name
-	}
 	var out []elaborate.Warning
 	for _, id := range ids {
 		u := units[id]

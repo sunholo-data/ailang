@@ -92,7 +92,7 @@ func TestDetectTypeNameWarnings_SkipsDependencies(t *testing.T) {
 		"pkg/other/lib/mod": {ID: "pkg/other/lib/mod", Surface: parseForTypeNames(t, src)},
 		"q/nosurface":       {ID: "q/nosurface"},
 	}
-	ws := DetectTypeNameWarnings(units, get)
+	ws := DetectTypeNameWarnings(units, get, "")
 	if len(ws) != 1 {
 		t.Fatalf("want 1 warning (q/main only), got %d", len(ws))
 	}

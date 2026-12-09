@@ -356,7 +356,7 @@ func runPostTypeCheckPhases(
 	// the inferred types of every expression in the package's own modules, so
 	// it does not depend on how the effect checker attributes a closure's
 	// effects, and an authority breach is reported as one.
-	if err := validateEffectCeiling(unit.Surface, unit.Core, typeChecker.CoreTI, modID); err != nil {
+	if err := validateEffectCeiling(cfg.pkg, unit.Surface, unit.Core, typeChecker.CoreTI, modID); err != nil {
 		return err
 	}
 

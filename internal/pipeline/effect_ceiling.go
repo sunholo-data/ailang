@@ -82,30 +82,30 @@ func isOwnPackageModule(modID, pkgName string) bool {
 // narrows it, so every own-package module's cache key carries the package
 // name and its sorted [effects].max. Returns ok=false when no ceiling applies
 // to modID (its key is then unchanged).
-func ceilingCacheDigest(modID string) (string, bool) {
-	if currentPackageManifest == nil || currentPackageManifest.Effects.Max == nil {
+func ceilingCacheDigest(pc *packageContext, modID string) (string, bool) {
+	if pc.effectsMax() == nil {
 		return "", false
 	}
-	pkgName := currentPackageManifest.Package.Name
+	pkgName := pc.name()
 	if !isOwnPackageModule(modID, pkgName) {
 		return "", false
 	}
-	maxEffects := append([]string(nil), currentPackageManifest.Effects.Max...)
+	maxEffects := append([]string(nil), pc.effectsMax()...)
 	sort.Strings(maxEffects)
 	return pkgName + ":[" + strings.Join(maxEffects, ",") + "]", true
 }
 
 // validateEffectCeiling enforces the current package's [effects].max on one
 // compiled module. Only applies when an ailang.toml with a ceiling exists.
-func validateEffectCeiling(surfaceAST *ast.File, prog *core.Program, coreTI types.CoreTypeInfo, modID string) error {
-	if currentPackageManifest == nil || surfaceAST == nil {
+func validateEffectCeiling(pc *packageContext, surfaceAST *ast.File, prog *core.Program, coreTI types.CoreTypeInfo, modID string) error {
+	if surfaceAST == nil {
 		return nil
 	}
-	maxEffects := currentPackageManifest.Effects.Max
+	maxEffects := pc.effectsMax()
 	if maxEffects == nil {
-		return nil // No ceiling declared
+		return nil // No ailang.toml, or no ceiling declared
 	}
-	pkgName := currentPackageManifest.Package.Name
+	pkgName := pc.name()
 	if !isOwnPackageModule(modID, pkgName) {
 		return nil
 	}
