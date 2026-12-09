@@ -6,4 +6,4 @@
 
 ### Added — `race-core` CI job
 
-- CI runs `make race-core` (the language core and bytecode VM under `-race`, after `make race-control`) on every push and pull request with code changes, as the `race-core` check. It becomes a required check on dev once it has run green.
+- CI runs `make race-core` (the language core and bytecode VM under `-race`, after `make race-control`) on every push and pull request with code changes, as the `race-core` check, required on dev from 2026-12-09 after it and the full nightly race run were both clean.

@@ -3,8 +3,8 @@ name: Race
 # The Go race detector over the whole tree, nightly on dev (m-v1-release-gates §6).
 #
 # Discovery first: every data race this finds is filed and fixed or quarantined.
-# When the language core (make race-core) is clean, race-core becomes a required
-# check on dev, and a race in the core blocks a release soak; a race in Internal
+# The language core (make race-core) runs per push in ci.yml and is a required
+# check on dev (2026-12-09); a race in the core blocks a release soak; a race in Internal
 # tooling does not. A green run here means something only because race-control
 # runs first and must report its deliberate race.
 

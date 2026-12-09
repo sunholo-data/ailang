@@ -1002,7 +1002,7 @@ jobs:
         go test -count=1 -run 'TestStdMath|TestFloatKernelsDoNotFuse|TestVMStdMath' ./internal/builtins/ ./internal/vm/
 
   # The language core and the bytecode VM under the Go race detector
-  # (m-v1-release-gates M7). About 2 minutes of tests. internal/pipeline and
+  # (m-v1-release-gates M7), a required check on dev. About 2 minutes of tests. internal/pipeline and
   # internal/format are left to the nightly race job (.github/workflows/race.yml),
   # which runs the whole tree: under -race they take 16 and 9 minutes.
   race-core:
