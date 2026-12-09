@@ -110,13 +110,17 @@ verify-stdlib: build ## Verify std/ library interface stability
 # The 1.x Stable promise for std/ (m-v1-release-gates §4): compares the working-tree
 # goldens with the goldens at the last final tag. Removing, re-typing, changing the
 # effects of, or lowering the tier of a Stable export fails unless
-# stability/overrides.toml accepts it. No build: verify-stdlib proves goldens == code.
+# stability/overrides.yaml accepts it. verify-stdlib proves goldens == code. The gate is
+# an AILANG program (tools/stable_surface/): rules.ail decides, main.ail reads git and
+# files. It runs on the binary just built and may run only git's four read-only commands.
 STABLE_SURFACE_ARGS ?=
-check-stable-surface: ## Fail on a breaking change to the Stable stdlib surface since the last final release (CI gate)
-	@go run ./tools/check-stable-surface $(STABLE_SURFACE_ARGS)
+check-stable-surface: build ## Fail on a breaking change to the Stable stdlib surface since the last final release (CI gate)
+	@$(BUILD_DIR)/$(BINARY) run --caps IO,FS,Process,Env \
+		--process-allowlist git:describe,git:rev-parse,git:ls-tree,git:show \
+		--entry main tools/stable_surface/main.ail $(STABLE_SURFACE_ARGS)
 
-test-check-stable-surface: ## The stable-surface gate's own controls (each rule has an arm that must go red)
-	@go test ./tools/check-stable-surface/ -count=1
+test-check-stable-surface: build ## The stable-surface gate's own controls (each rule has a case that must go red)
+	@$(BUILD_DIR)/$(BINARY) test tools/stable_surface/rules.ail tools/stable_surface/rules_test.ail
 
 # Prove the freeze gate actually FAILS on an interface change. Between 2026-05-22
 # (v0.0.12) and 2026-08-13 this gate was dead — wrong stdlib path, `ailang iface`

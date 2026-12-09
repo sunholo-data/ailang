@@ -1,0 +1,196 @@
+-- Stable Surface Gate (m-v1-release-gates §4)
+--
+-- Fails CI when a change breaks the 1.x promise for the Stable stdlib: it
+-- compares the Stable exports in the working tree's .stdlib-golden/*.json with
+-- the same goldens at the last final release tag. The rules are in
+-- tools/stable_surface/rules.ail (pure, tested by rules_test.ail); this module
+-- only gathers the facts — git, files, flags — and sets the exit code.
+--
+-- Run from the repository root (make check-stable-surface):
+--   ailang run --caps IO,FS,Process,Env \
+--     --process-allowlist git:describe,git:rev-parse,git:ls-tree,git:show \
+--     --entry main tools/stable_surface/main.ail [flags]
+--
+-- Flags:
+--   --baseline <tag>     compare against this final tag (default: the last
+--                        final tag reachable from HEAD, git describe --exclude '*-*')
+--   --golden-dir <dir>   working-tree goldens (default .stdlib-golden)
+--   --overrides <file>   accepted breaks (default stability/overrides.yaml)
+--   --rows-dir <dir>     type_rows recorded for baselines frozen before the
+--                        field existed (default stability/baseline-type-rows)
+--   --report             print the findings and exit 0
+--   --github             also print GitHub Actions ::error annotations
+--
+-- Exit codes: 0 no unaccepted break; 1 an unaccepted break; 2 the gate could
+-- not decide (missing tag, unreadable golden, malformed overrides). A gate
+-- that cannot decide never passes.
+
+module tools/stable_surface/main
+import std/bytes (toString)
+import std/env (getArgs)
+import std/fs (listDir, readFile, fileExists)
+import std/io (println, eprintln, exit)
+import std/list (map, filter, forEachE, length)
+import std/map as M
+import std/process (exec)
+import std/string (endsWith, join, lines, trim)
+import std/yaml (decode as yamlDecode)
+import tools/stable_surface/rules (Golden, Override, Run, compareSurfaces, decide, parseGolden, parseOverrides, parseRows, surfaceStats)
+
+-- ============================================================================
+-- Flags
+-- ============================================================================
+
+type Opts = { baseline: string, goldenDir: string, overrides: string, rowsDir: string, report: bool, github: bool }
+
+pure func defaults() -> Opts =
+  { baseline: "", goldenDir: ".stdlib-golden", overrides: "stability/overrides.yaml", rowsDir: "stability/baseline-type-rows", report: false, github: false }
+
+pure func parseArgs(args: [string], o: Opts) -> Result[Opts, string] = match args {
+  [] => Ok(o),
+  "--report" :: rest => parseArgs(rest, { o | report: true }),
+  "--github" :: rest => parseArgs(rest, { o | github: true }),
+  "--baseline" :: v :: rest => parseArgs(rest, { o | baseline: v }),
+  "--golden-dir" :: v :: rest => parseArgs(rest, { o | goldenDir: v }),
+  "--overrides" :: v :: rest => parseArgs(rest, { o | overrides: v }),
+  "--rows-dir" :: v :: rest => parseArgs(rest, { o | rowsDir: v }),
+  a :: _ => Err("unknown or incomplete flag: ${a}")
+}
+
+-- ============================================================================
+-- Facts
+-- ============================================================================
+
+func git(args: [string]) -> Result[string, string] ! {Process} = match exec("git", args) {
+  Err(e) => Err("git ${join(" ", args)}: ${show(e)}"),
+  Ok(out) => if out.truncated then Err("git ${join(" ", args)}: output truncated") else if out.exitCode != 0 then Err("git ${join(" ", args)}: ${trim(toString(out.stderr))}") else Ok(trim(toString(out.stdout)))
+}
+
+func lastFinalTag() -> Result[string, string] ! {Process} =
+  match git(["describe", "--tags", "--abbrev=0", "--exclude=*-*"]) {
+    Ok(t) => Ok(t),
+    Err(e) => Err("no final release tag reachable from HEAD (is the clone shallow? CI needs fetch-depth: 0): ${e}")
+  }
+
+func addGolden(acc: M.Map[string, Golden], where: string, raw: string) -> Result[M.Map[string, Golden], string] =
+  match parseGolden(raw) {
+    Err(e) => Err("${where}: ${e}"),
+    Ok(g) => Ok(M.insert(acc, g.path, g))
+  }
+
+func loadBaselineFiles(tag: string, paths: [string], acc: M.Map[string, Golden]) -> Result[M.Map[string, Golden], string] ! {Process} =
+  match paths {
+    [] => Ok(acc),
+    p :: rest => match git(["show", "${tag}:${p}"]) {
+      Err(e) => Err(e),
+      Ok(raw) => match addGolden(acc, "${tag}:${p}", raw) {
+        Err(e) => Err(e),
+        Ok(next) => loadBaselineFiles(tag, rest, next)
+      }
+    }
+  }
+
+-- The goldens as frozen at the release tag.
+func loadBaseline(tag: string) -> Result[M.Map[string, Golden], string] ! {Process} =
+  match git(["rev-parse", "--verify", "--quiet", "${tag}^{commit}"]) {
+    Err(_) => Err("baseline ${tag}: tag not found locally (fetch tags)"),
+    Ok(_) => match git(["ls-tree", "--name-only", tag, ".stdlib-golden/"]) {
+      Err(e) => Err(e),
+      Ok(listing) => {
+        let files = filter(\p. endsWith(p, ".json"), lines(listing))
+        if length(files) == 0 then Err("baseline ${tag}: no goldens under .stdlib-golden/") else loadBaselineFiles(tag, files, M.empty())
+      }
+    }
+  }
+
+func loadHeadFiles(dir: string, names: [string], acc: M.Map[string, Golden]) -> Result[M.Map[string, Golden], string] ! {FS} =
+  match names {
+    [] => Ok(acc),
+    n :: rest => {
+      let path = "${dir}/${n}"
+      match addGolden(acc, path, readFile(path)) {
+        Err(e) => Err(e),
+        Ok(next) => loadHeadFiles(dir, rest, next)
+      }
+    }
+  }
+
+-- The working tree's goldens.
+func loadHead(dir: string) -> Result[M.Map[string, Golden], string] ! {FS} {
+  let names = filter(\n. endsWith(n, ".json"), listDir(dir))
+  if length(names) == 0 then Err("no goldens in ${dir}") else loadHeadFiles(dir, names, M.empty())
+}
+
+pure func hasRows(gs: M.Map[string, Golden]) -> bool =
+  length(filter(\(_, g). length(filter(\f. f.typeRows != "", g.funcs)) > 0, M.toList(gs))) > 0
+
+-- The baseline's recorded type_rows: (rows, loaded, note). A baseline whose
+-- goldens carry type_rows needs no file. A recorded file must have been taken
+-- from exactly the baseline's std/ tree, or it is refused.
+func baselineRows(o: Opts, tag: string, base: M.Map[string, Golden]) -> Result[(M.Map[string, string], bool, string), string] ! {FS, Process} =
+  if hasRows(base) then Ok((M.empty(), false, "")) else {
+    let path = "${o.rowsDir}/${tag}.json"
+    if fileExists(path) == false then Ok((M.empty(), false, "  NOTE      ${tag} predates type_rows and ${path} is absent: effect-row variables are not compared (labels still are)")) else match parseRows(readFile(path)) {
+      Err(e) => Err("${path}: ${e}"),
+      Ok(r) => match git(["rev-parse", "${tag}:std"]) {
+        Err(e) => Err(e),
+        Ok(tree) => if r.baseline != tag || r.stdTree != tree then Err("${path} is for ${r.baseline} std tree ${r.stdTree}, but ${tag}:std is ${tree}; regenerate it only from that tree") else Ok((r.rows, true, ""))
+      }
+    }
+  }
+
+func loadOverrides(path: string) -> Result[[Override], string] ! {FS} =
+  if fileExists(path) == false then Err("${path}: not found") else match yamlDecode(readFile(path)) {
+    Err(e) => Err("${path}: ${e}"),
+    Ok(doc) => match parseOverrides(doc) {
+      Err(e) => Err("${path}: ${e}"),
+      Ok(os) => Ok(os)
+    }
+  }
+
+-- ============================================================================
+-- Gate
+-- ============================================================================
+
+func gate(o: Opts) -> Result[{ lines: [string], code: int }, string] ! {FS, Process} =
+  match if o.baseline == "" then lastFinalTag() else Ok(o.baseline) {
+    Err(e) => Err(e),
+    Ok(tag) => match loadBaseline(tag) {
+      Err(e) => Err(e),
+      Ok(base) => match loadHead(o.goldenDir) {
+        Err(e) => Err(e),
+        Ok(head) => match baselineRows(o, tag, base) {
+          Err(e) => Err(e),
+          Ok((rows, loaded, note)) => match loadOverrides(o.overrides) {
+            Err(e) => Err(e),
+            Ok(overrides) => {
+              let run = { baseline: tag, overridesPath: o.overrides, note: note, github: o.github, reportOnly: o.report }
+              let stats = surfaceStats(base)
+              let (_, stableTotal) = stats
+              -- This program runs on the binary under test. If a change broke
+              -- how it reads JSON, both surfaces could come back empty and
+              -- compare equal; a baseline with nothing Stable is refused.
+              if stableTotal == 0 then Err("baseline ${tag}: no Stable exports read from its goldens; the gate cannot decide") else Ok(decide(run, stats, compareSurfaces(base, head, rows, loaded), overrides))
+            }
+          }
+        }
+      }
+    }
+  }
+
+export func main() -> () ! {IO, FS, Process, Env} = match parseArgs(getArgs(), defaults()) {
+  Err(e) => {
+    eprintln("check-stable-surface: ${e}")
+    exit(2)
+  },
+  Ok(o) => match gate(o) {
+    Err(e) => {
+      eprintln("check-stable-surface: ${e}")
+      exit(2)
+    },
+    Ok(v) => {
+      forEachE(println, v.lines)
+      exit(v.code)
+    }
+  }
+}

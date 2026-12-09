@@ -1,0 +1,301 @@
+-- The gate's controls (m-v1-release-gates §4.6). Every rule has a case that
+-- must report a break, and every allowed change a case that must stay clean:
+-- a gate that is green on a real break is worse than no gate.
+--
+-- Run: ailang test tools/stable_surface/rules_test.ail
+
+module tools/stable_surface/rules_test
+import std/json (decode)
+import std/list (map, filter, length)
+import std/map as M
+import std/option (Some)
+import std/result (Result, Ok, Err)
+import std/string (contains)
+import tools/stable_surface/rules (Func, Ty, Golden, Finding, Override, Run, compareSurfaces, covers, decide, surfaceStats, parseGolden, parseOverrides, parseRows)
+
+-- ============================================================================
+-- Fixtures: a baseline frozen before type_rows existed, and the same surface
+-- re-frozen on a binary that records them.
+-- ============================================================================
+
+pure func fn(name: string, typ: string, tier: string) -> Func =
+  { name: name, typ: typ, typeRows: "", constraints: [], literals: [], effects: [], tier: tier, contracts: [] }
+
+pure func fMap() -> Func = fn("map", "((a)->b,list[a])->list[b]", "stable")
+
+pure func fMapE() -> Func = fn("mapE", "((a)->b,list[a])->list[b]", "stable")
+
+pure func fHead() -> Func = { fn("head", "(list[a])->Option[a]", "stable") | contracts: ["requires true"] }
+
+pure func fChunk() -> Func = fn("chunk", "(int,list[a])->list[list[a]]", "experimental")
+
+pure func fPrintln() -> Func = { fn("println", "(string)->()!{IO}", "stable") | effects: ["IO"] }
+
+pure func tOrder() -> Ty = { name: "Order", nparams: 0, ctors: ["Asc", "Desc"], alias: "", tier: "stable" }
+
+pure func tPair() -> Ty = { name: "Pair", nparams: 2, ctors: [], alias: "{fst: a, snd: b}", tier: "stable" }
+
+pure func mapERows() -> string = "((a)->b!{c},list[a])->list[b]!{c}"
+
+-- mapE as the new binary freezes it: same type, its row variables recorded.
+pure func hMapE() -> Func = { fMapE() | typeRows: mapERows() }
+
+pure func lab() -> Golden = { path: "std/lab", funcs: [fn("probe", "()->int", "experimental")], types: [] }
+
+pure func surface(list: [Func], types: [Ty], io: [Func]) -> M.Map[string, Golden] =
+  M.fromList([("std/list", { path: "std/list", funcs: list, types: types }), ("std/io", { path: "std/io", funcs: io, types: [] }), ("std/lab", lab())])
+
+pure func tDraft() -> Ty = { name: "Draft", nparams: 1, ctors: ["Draft(a)"], alias: "", tier: "experimental" }
+
+pure func base() -> M.Map[string, Golden] =
+  surface([fMap(), fMapE(), fHead(), fChunk()], [tOrder(), tPair(), tDraft()], [fPrintln()])
+
+-- The baseline's rows, recorded beside it (stability/baseline-type-rows/).
+pure func recorded() -> M.Map[string, string] = M.fromList([("std/list.mapE", mapERows())])
+
+pure func headWith(list: [Func], types: [Ty]) -> M.Map[string, Golden] = surface(list, types, [fPrintln()])
+
+pure func unchangedList() -> [Func] = [fMap(), hMapE(), fHead(), fChunk()]
+
+pure func breaking(fs: [Finding]) -> [string] = map(\f. "${f.item} ${f.kind}", filter(\f. f.breaking, fs))
+
+pure func breaks(head: M.Map[string, Golden]) -> [string] = breaking(compareSurfaces(base(), head, recorded(), true))
+
+-- ============================================================================
+-- Breaking changes: each must be reported
+-- ============================================================================
+
+test "unchanged surface, type_rows newly recorded: clean" {
+  breaks(headWith(unchangedList(), [tOrder(), tPair()])) == []
+}
+
+test "removing a Stable function breaks" {
+  breaks(headWith([hMapE(), fHead(), fChunk()], [tOrder(), tPair()])) == ["std/list.map removed"]
+}
+
+test "re-typing a Stable function breaks" {
+  breaks(headWith([{ fMap() | typ: "((a)->b,list[a])->Array[b]" }, hMapE(), fHead(), fChunk()], [tOrder(), tPair()])) == ["std/list.map retyped"]
+}
+
+test "adding a class constraint breaks" {
+  breaks(headWith([{ fMap() | constraints: ["Ord[a]"] }, hMapE(), fHead(), fChunk()], [tOrder(), tPair()])) == ["std/list.map retyped"]
+}
+
+test "adding an effect label breaks" {
+  breaks(surface(unchangedList(), [tOrder(), tPair()], [{ fPrintln() | typ: "(string)->()!{FS,IO}", effects: ["FS", "IO"] }])) == ["std/io.println retyped"]
+}
+
+test "effect labels changing without the type string breaks" {
+  breaks(surface(unchangedList(), [tOrder(), tPair()], [{ fPrintln() | effects: ["FS", "IO"] }])) == ["std/io.println effects"]
+}
+
+test "a callback's row no longer reaching the result breaks" {
+  breaks(headWith([fMap(), { fMapE() | typeRows: "((a)->b!{c},list[a])->list[b]" }, fHead(), fChunk()], [tOrder(), tPair()])) == ["std/list.mapE effects"]
+}
+
+test "a callback losing its row entirely breaks" {
+  breaks(headWith([fMap(), fMapE(), fHead(), fChunk()], [tOrder(), tPair()])) == ["std/list.mapE effects"]
+}
+
+test "lowering a Stable tier breaks" {
+  breaks(headWith([{ fMap() | tier: "experimental" }, hMapE(), fHead(), fChunk()], [tOrder(), tPair()])) == ["std/list.map tier-lowered"]
+}
+
+test "re-tiering cannot launder a removal" {
+  breaks(headWith([hMapE(), fHead(), fChunk()], [{ tOrder() | tier: "experimental" }, tPair()])) == ["std/list.map removed", "std/list.Order tier-lowered"]
+}
+
+test "adding a constructor to a Stable type breaks" {
+  breaks(headWith(unchangedList(), [{ tOrder() | ctors: ["Asc", "Desc", "Unordered"] }, tPair()])) == ["std/list.Order ctors"]
+}
+
+test "changing a Stable record alias breaks" {
+  breaks(headWith(unchangedList(), [tOrder(), { tPair() | alias: "{first: a, second: b}" }])) == ["std/list.Pair alias"]
+}
+
+test "dropping a type parameter breaks" {
+  breaks(headWith(unchangedList(), [tOrder(), { tPair() | nparams: 1 }])) == ["std/list.Pair retyped"]
+}
+
+test "removing a module with Stable exports breaks" {
+  breaks(M.fromList([("std/list", { path: "std/list", funcs: unchangedList(), types: [tOrder(), tPair()] }), ("std/lab", lab())])) == ["std/io removed"]
+}
+
+-- ============================================================================
+-- Allowed changes: each must stay clean
+-- ============================================================================
+
+test "adding a Stable function is allowed" {
+  breaks(headWith(unchangedList() ++ [fn("zip3", "(list[a],list[b],list[c])->list[(a,b,c)]", "stable")], [tOrder(), tPair()])) == []
+}
+
+test "adding a module is allowed" {
+  let h = M.insert(headWith(unchangedList(), [tOrder(), tPair()]), "std/new", { path: "std/new", funcs: [fn("x", "()->int", "stable")], types: [] })
+  breaks(h) == []
+}
+
+test "promoting Experimental to Stable is allowed" {
+  breaks(headWith([fMap(), hMapE(), fHead(), { fChunk() | tier: "stable" }], [tOrder(), tPair()])) == []
+}
+
+test "changing an Experimental function is allowed" {
+  breaks(headWith([fMap(), hMapE(), fHead(), { fChunk() | typ: "(int,list[a])->Array[list[a]]" }], [tOrder(), tPair()])) == []
+}
+
+test "changing an Experimental type is allowed" {
+  breaks(headWith(unchangedList(), [tOrder(), tPair(), { tDraft() | nparams: 2, ctors: ["Draft(a)", "Final(b)"] }])) == []
+}
+
+test "removing an Experimental function is allowed" {
+  breaks(headWith([fMap(), hMapE(), fHead()], [tOrder(), tPair()])) == []
+}
+
+test "removing a module with no Stable export is allowed" {
+  breaks(M.fromList([("std/list", { path: "std/list", funcs: unchangedList(), types: [tOrder(), tPair()] }), ("std/io", { path: "std/io", funcs: [fPrintln()], types: [] })])) == []
+}
+
+test "[a] and list[a] are the same type" {
+  breaks(headWith([fMap(), hMapE(), { fHead() | typ: "([a])->Option[a]" }, fChunk()], [tOrder(), tPair()])) == []
+}
+
+test "constructor order and alias spacing do not matter" {
+  breaks(headWith(unchangedList(), [{ tOrder() | ctors: ["Desc", "Asc"] }, { tPair() | alias: "{fst:a, snd:b}" }])) == []
+}
+
+test "a contract change is a notice, not a break" {
+  let fs = compareSurfaces(base(), headWith([fMap(), hMapE(), { fHead() | contracts: ["requires length(xs) > 0"] }, fChunk()], [tOrder(), tPair()]), recorded(), true)
+  map(\f. "${f.item} ${f.kind} ${show(f.breaking)}", fs) == ["std/list.head contracts false"]
+}
+
+-- ============================================================================
+-- Unknown baseline rows: compared only when known
+-- ============================================================================
+
+test "without the baseline's rows, newly recorded type_rows are not a break" {
+  breaking(compareSurfaces(base(), headWith(unchangedList(), [tOrder(), tPair()]), M.empty(), false)) == []
+}
+
+test "without the baseline's rows, row changes are not measurable" {
+  let h = headWith([fMap(), { fMapE() | typeRows: "((a)->b!{c},list[a])->list[b]" }, fHead(), fChunk()], [tOrder(), tPair()])
+  breaking(compareSurfaces(base(), h, M.empty(), false)) == []
+}
+
+-- ============================================================================
+-- Overrides and the verdict
+-- ============================================================================
+
+pure func ov(item: string, baseline: string) -> Override =
+  { item: item, baseline: baseline, reason: "soundness fix", issue: "#1", approvedBy: "Mark" }
+
+test "an override covers its item against its own baseline only" {
+  covers(ov("std/list.map", "v1.0.0"), "std/list.map", "v1.0.0") && covers(ov("std/list.map", "v1.0.0"), "std/list.map", "v1.1.0") == false && covers(ov("std/list.map", "v1.0.0"), "std/list.mapE", "v1.0.0") == false
+}
+
+test "a module override covers its own items only" {
+  covers(ov("std/io", "v1.0.0"), "std/io.println", "v1.0.0") && covers(ov("std/io", "v1.0.0"), "std/iox.read", "v1.0.0") == false
+}
+
+pure func rn(github: bool, reportOnly: bool) -> Run =
+  { baseline: "v1.0.0", overridesPath: "stability/overrides.yaml", note: "", github: github, reportOnly: reportOnly }
+
+pure func removedMap() -> [Finding] =
+  compareSurfaces(base(), headWith([hMapE(), fHead(), fChunk()], [tOrder(), tPair()]), recorded(), true)
+
+test "an unaccepted break exits 1" {
+  (decide(rn(false, false), (3, 5), removedMap(), [])).code == 1
+}
+
+test "an accepted break exits 0 and is listed" {
+  let v = decide(rn(false, false), (3, 5), removedMap(), [ov("std/list.map", "v1.0.0")])
+  v.code == 0 && length(filter(\l. l == "  ACCEPTED  std/list.map: removed — Stable function removed (stability/overrides.yaml)", v.lines)) == 1
+}
+
+test "an override for another baseline does not accept the break" {
+  (decide(rn(false, false), (3, 5), removedMap(), [ov("std/list.map", "v0.64.1")])).code == 1
+}
+
+test "an override with nothing left to accept is reported unused" {
+  let v = decide(rn(false, false), (3, 5), [], [ov("std/list.map", "v1.0.0")])
+  v.code == 0 && length(filter(\l. l == "  UNUSED    override for std/list.map (#1): nothing breaks there any more; delete it", v.lines)) == 1
+}
+
+test "report mode never fails" {
+  (decide(rn(true, true), (3, 5), removedMap(), [])).code == 0
+}
+
+test "github mode annotates each break" {
+  let v = decide(rn(true, false), (3, 5), removedMap(), [])
+  length(filter(\l. l == "::error title=Stable surface (v1.0.0)::std/list.map: removed — Stable function removed", v.lines)) == 1
+}
+
+-- ============================================================================
+-- Parsing
+-- ============================================================================
+
+pure func overridesFrom(json: string) -> Result[[Override], string] = match decode(json) {
+  Ok(j) => parseOverrides(j),
+  Err(e) => Err("fixture: ${e}")
+}
+
+pure func isErrContaining(r: Result[[Override], string], needle: string) -> bool = match r {
+  Err(e) => contains(e, needle),
+  Ok(_) => false
+}
+
+test "an overrides file with no entries accepts nothing" {
+  (match overridesFrom("{\"overrides\": []}") {
+    Ok(os) => length(os) == 0,
+    Err(_) => false
+  }) && (match overridesFrom("{}") {
+    Ok(os) => length(os) == 0,
+    Err(_) => false
+  })
+}
+
+test "a complete override parses" {
+  match overridesFrom("{\"overrides\": [{\"item\": \"std/list.map\", \"baseline\": \"v1.0.0\", \"reason\": \"r\", \"issue\": \"#1\", \"approved_by\": \"Mark\"}]}") {
+    Ok(os) => map(\o. "${o.item} ${o.baseline} ${o.approvedBy}", os) == ["std/list.map v1.0.0 Mark"],
+    Err(_) => false
+  }
+}
+
+test "an override missing its issue and approver is refused" {
+  isErrContaining(overridesFrom("{\"overrides\": [{\"item\": \"std/list.map\", \"baseline\": \"v1.0.0\", \"reason\": \"r\"}]}"), "missing issue, approved_by")
+}
+
+test "an override with a misspelt key is refused" {
+  isErrContaining(overridesFrom("{\"overrides\": [{\"item\": \"x\", \"baseline\": \"v1.0.0\", \"reason\": \"r\", \"issue\": \"#1\", \"approved_by\": \"M\", \"aproved\": \"typo\"}]}"), "unknown key(s) aproved")
+}
+
+test "a golden parses with type_rows and type parameters" {
+  match parseGolden("{\"module\": \"std/list\", \"types\": [{\"name\": \"Pair\", \"params\": [\"a\", \"b\"], \"alias\": \"{fst: a}\", \"tier\": \"stable\"}], \"funcs\": [{\"name\": \"mapE\", \"type\": \"t\", \"type_rows\": \"r\", \"effects\": [], \"pure\": false, \"tier\": \"stable\"}], \"schema\": \"ailang.iface/v2\"}") {
+    Ok(g) => g.path == "std/list" && map(\f. "${f.name} ${f.typ} ${f.typeRows}", g.funcs) == ["mapE t r"] && map(\t. t.nparams, g.types) == [2],
+    Err(_) => false
+  }
+}
+
+test "a golden without a module field is refused" {
+  match parseGolden("{\"funcs\": []}") {
+    Ok(_) => false,
+    Err(e) => e == "no module field"
+  }
+}
+
+test "a rows file parses" {
+  match parseRows("{\"baseline\": \"v1.0.0\", \"std_tree\": \"abc\", \"type_rows\": {\"std/list.mapE\": \"r\"}}") {
+    Ok(r) => r.baseline == "v1.0.0" && r.stdTree == "abc" && M.lookup(r.rows, "std/list.mapE") == Some("r"),
+    Err(_) => false
+  }
+}
+
+test "the header counts modules and Stable exports" {
+  surfaceStats(base()) == (3, 6)
+}
+
+test "a note is printed under the header" {
+  let v = decide({ rn(false, false) | note: "  NOTE      rows not compared" }, (3, 5), [], [])
+  match v.lines {
+    _ :: second :: _ => second == "  NOTE      rows not compared",
+    _ => false
+  }
+}

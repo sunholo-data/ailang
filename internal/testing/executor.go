@@ -309,7 +309,7 @@ func (e *Executor) runNamedTestPipeline(combinedSource string, hasModule bool) (
 	// (not in the process CWD, which differs when running `go test`).
 	pkgDir := ""
 	if e.modulePath != "" {
-		pkgDir = filepath.Dir(e.modulePath)
+		pkgDir = namedTestLoaderDir(e.modulePath, e.sourceFile)
 	}
 
 	cfg := pipeline.Config{

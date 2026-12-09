@@ -1,0 +1,300 @@
+-- Stable Surface Rules
+--
+-- The DECISION for the 1.x Stable stdlib promise gate (m-v1-release-gates §4):
+-- the goldens at the last final release, the working tree's goldens and the
+-- accepted breaks in; findings, each with its reason, and an exit code out.
+-- Everything here is pure. Reading files, running git and setting the exit code
+-- live in tools/stable_surface/main.ail.
+--
+-- The rules (§4.2). A Stable export of the BASELINE that is removed, re-typed
+-- (type, class constraints, literal variables), has its effect row changed
+-- (labels, or the row variables `type_rows` records), or has its tier lowered is
+-- breaking. On a Stable type, a removed type, a changed parameter count, any
+-- change to its constructors (adding one breaks exhaustive matches) or to its
+-- record alias is breaking. The tier is read from the baseline, so re-marking an
+-- export Experimental cannot launder its removal. New modules, new exports,
+-- Experimental -> Stable, and any change to a baseline Experimental or Internal
+-- item are allowed. A contract change is a notice, never a failure: the promise
+-- covers types and effects.
+--
+-- This program is itself written against the Stable stdlib it guards (std/json,
+-- std/list, std/string, std/map): a change that breaks those in a way the goldens
+-- cannot show stops the gate, and CI fails loudly.
+
+module tools/stable_surface/rules
+import std/json (Json, decode, get, getString, getArray, asString, keys)
+import std/list (map, filter, filterMap, flatMap, foldl, any, contains, length, sortBy, mapAccumL)
+import std/map as M
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/string (chars, join, startsWith, compare, trim)
+
+-- ============================================================================
+-- Types
+-- ============================================================================
+
+-- One exported function, as `ailang iface std/<m>` records it. typeRows is ""
+-- when the golden has no type_rows (it then equals typ).
+export type Func = { name: string, typ: string, typeRows: string, constraints: [string], literals: [string], effects: [string], tier: string, contracts: [string] }
+
+-- One exported type. alias is the rendered record of a type alias, "" if none.
+export type Ty = { name: string, nparams: int, ctors: [string], alias: string, tier: string }
+
+-- One module's golden. path is the module path, e.g. "std/list".
+export type Golden = { path: string, funcs: [Func], types: [Ty] }
+
+-- One difference. item is "std/list.mapE", or "std/list" for a whole module.
+-- kind is removed | retyped | effects | tier-lowered | ctors | alias | contracts.
+export type Finding = { item: string, kind: string, detail: string, breaking: bool }
+
+-- An accepted break, from stability/overrides.yaml. It names its baseline, so
+-- it stops applying when the next final release becomes the baseline.
+export type Override = { item: string, baseline: string, reason: string, issue: string, approvedBy: string }
+
+-- What the gate decided, and the report it prints.
+export type Verdict = { lines: [string], code: int }
+
+-- ============================================================================
+-- Normalisation (§4.4)
+-- ============================================================================
+
+pure func isIdentChar(c: string) -> bool =
+  c >= "a" && c <= "z" || c >= "A" && c <= "Z" || c >= "0" && c <= "9" || c == "_"
+
+-- Equal types compare equal: `[t]` is `list[t]`, and spaces are dropped. Type
+-- variables are already named a, b, c… in order of first appearance by
+-- `ailang iface`, and record fields and effect labels are already sorted.
+export pure func normalizeType(s: string) -> string
+  tests [
+    ("([a])->[b]", "(list[a])->list[b]"),
+    ("Map[b,list[a]]", "Map[b,list[a]]"),
+    ("[[a]]", "list[list[a]]"),
+    ("(a, b) -> Option[ a ]", "(a,b)->Option[a]"),
+    ("", "")
+  ] {
+  let cs = filter(\c. c != " ", chars(s))
+  let (outs, _) = mapAccumL(\prev c. (if c == "[" && isIdentChar(prev) == false then "list[" else c, c), "", cs)
+  join("", outs)
+}
+
+pure func sortStrings(xs: [string]) -> [string] = sortBy(compare, xs)
+
+pure func normalizeAll(xs: [string]) -> [string] = sortStrings(map(normalizeType, xs))
+
+pure func orNone(s: string) -> string = if s == "" then "(none)" else s
+
+-- The comparable form of a function: constraints, normalised type, literal
+-- variables. With rows it uses the type with effect-row variables, which is
+-- typeRows when recorded and typ otherwise.
+export pure func funcSig(f: Func, typeStr: string) -> string {
+  let withConstraints = if length(f.constraints) > 0 then "${join(", ", normalizeAll(f.constraints))} => ${normalizeType(typeStr)}" else normalizeType(typeStr)
+  if length(f.literals) > 0 then "${withConstraints} literal[${join(", ", sortStrings(f.literals))}]" else withConstraints
+}
+
+pure func rowsOf(f: Func) -> string = if f.typeRows == "" then f.typ else f.typeRows
+
+-- The baseline's rows for an export: its own type_rows when the golden has
+-- them, else the recorded rows file, else its type (no row variables).
+pure func baseRowsOf(f: Func, item: string, recorded: M.Map[string, string]) -> string =
+  if f.typeRows != "" then f.typeRows else match M.lookup(recorded, item) {
+    Some(r) => r,
+    None => f.typ
+  }
+
+-- ============================================================================
+-- Comparison (§4.2)
+-- ============================================================================
+
+pure func finding(item: string, kind: string, detail: string, breaking: bool) -> Finding =
+  { item: item, kind: kind, detail: detail, breaking: breaking }
+
+pure func findFunc(fs: [Func], name: string) -> Option[Func] = match fs {
+  [] => None,
+  f :: rest => if f.name == name then Some(f) else findFunc(rest, name)
+}
+
+pure func findTy(ts: [Ty], name: string) -> Option[Ty] = match ts {
+  [] => None,
+  t :: rest => if t.name == name then Some(t) else findTy(rest, name)
+}
+
+-- Findings for one Stable baseline function against its head counterpart.
+-- rowsKnown is false when the baseline's row variables are unknown (goldens
+-- frozen before type_rows, no recorded rows file): then a head that merely
+-- records type_rows for the first time must not read as a change.
+pure func compareFunc(item: string, b: Func, h: Func, recorded: M.Map[string, string], rowsKnown: bool) -> [Finding] {
+  let tierF = if h.tier != "stable" then [finding(item, "tier-lowered", "tier stable → ${orNone(h.tier)}", true)] else []
+  let bSig = funcSig(b, b.typ)
+  let hSig = funcSig(h, h.typ)
+  let bRows = funcSig(b, baseRowsOf(b, item, recorded))
+  let hRows = funcSig(h, rowsOf(h))
+  let be = sortStrings(b.effects)
+  let he = sortStrings(h.effects)
+  let typeF = if bSig != hSig then [finding(item, "retyped", "${bSig} → ${hSig}", true)] else if rowsKnown && bRows != hRows then [finding(item, "effects", "${bRows} → ${hRows}", true)] else if be != he then [finding(item, "effects", "effects {${join(",", be)}} → {${join(",", he)}}", true)] else []
+  let bc = sortStrings(b.contracts)
+  let hc = sortStrings(h.contracts)
+  let contractF = if bc != hc then [finding(item, "contracts", "contracts ${show(bc)} → ${show(hc)}", false)] else []
+  tierF ++ typeF ++ contractF
+}
+
+pure func compareFuncs(path: string, b: Golden, h: Golden, recorded: M.Map[string, string], rowsKnown: bool) -> [Finding] =
+  flatMap(\bf. {
+    let item = "${path}.${bf.name}"
+    if bf.tier != "stable" then [] else match findFunc(h.funcs, bf.name) {
+      None => [finding(item, "removed", "Stable function removed", true)],
+      Some(hf) => compareFunc(item, bf, hf, recorded, rowsKnown)
+    }
+  }, b.funcs)
+
+pure func compareTy(item: string, b: Ty, h: Ty) -> [Finding] {
+  let tierF = if h.tier != "stable" then [finding(item, "tier-lowered", "tier stable → ${orNone(h.tier)}", true)] else []
+  let paramF = if b.nparams != h.nparams then [finding(item, "retyped", "${show(b.nparams)} type parameter(s) → ${show(h.nparams)}", true)] else []
+  let bc = normalizeAll(b.ctors)
+  let hc = normalizeAll(h.ctors)
+  let ctorF = if bc != hc then [finding(item, "ctors", "constructors [${join(", ", bc)}] → [${join(", ", hc)}]", true)] else []
+  let ba = normalizeType(b.alias)
+  let ha = normalizeType(h.alias)
+  let aliasF = if ba != ha then [finding(item, "alias", "${orNone(ba)} → ${orNone(ha)}", true)] else []
+  tierF ++ paramF ++ ctorF ++ aliasF
+}
+
+pure func compareTypes(path: string, b: Golden, h: Golden) -> [Finding] = flatMap(\bt. {
+  let item = "${path}.${bt.name}"
+  if bt.tier != "stable" then [] else match findTy(h.types, bt.name) {
+    None => [finding(item, "removed", "Stable type removed", true)],
+    Some(ht) => compareTy(item, bt, ht)
+  }
+}, b.types)
+
+pure func stableCount(g: Golden) -> int =
+  length(filter(\f. f.tier == "stable", g.funcs)) + length(filter(\t. t.tier == "stable", g.types))
+
+pure func hasTypeRows(gs: [Golden]) -> bool = any(\g. any(\f. f.typeRows != "", g.funcs), gs)
+
+-- Every way head breaks the Stable surface of base. Both map a module path to
+-- its golden. recorded holds the baseline's type_rows when its goldens predate
+-- the field (stability/baseline-type-rows/<tag>.json); hasRecorded says whether
+-- such a file was loaded.
+export pure func compareSurfaces(base: M.Map[string, Golden], head: M.Map[string, Golden], recorded: M.Map[string, string], hasRecorded: bool) -> [Finding] {
+  let rowsKnown = hasRecorded || hasTypeRows(map(\(_, g). g, M.toList(base)))
+  flatMap(\(path, b). match M.lookup(head, path) {
+    None => if stableCount(b) > 0 then [finding(path, "removed", "module removed with ${show(stableCount(b))} Stable export(s)", true)] else [],
+    Some(h) => compareFuncs(path, b, h, recorded, rowsKnown) ++ compareTypes(path, b, h)
+  }, M.toList(base))
+}
+
+-- ============================================================================
+-- Overrides (§4.5)
+-- ============================================================================
+
+-- An override covers an item against its own baseline only; a module-level
+-- override ("std/list") covers every item in that module.
+export pure func covers(o: Override, item: string, baseline: string) -> bool =
+  o.baseline == baseline && (o.item == item || startsWith(item, "${o.item}."))
+
+-- How the gate was invoked. note is an extra line under the header ("" for
+-- none); overridesPath is named in the messages.
+export type Run = { baseline: string, overridesPath: string, note: string, github: bool, reportOnly: bool }
+
+-- Module count and Stable export count of a surface, for the header.
+export pure func surfaceStats(gs: M.Map[string, Golden]) -> (int, int) =
+  (M.size(gs), foldl(\n (_, g). n + stableCount(g), 0, M.toList(gs)))
+
+-- The report and exit code: 0 when every breaking finding is accepted, 1
+-- otherwise (0 with --report). --github adds an ::error annotation per break.
+export pure func decide(run: Run, stats: (int, int), findings: [Finding], overrides: [Override]) -> Verdict {
+  let baseline = run.baseline
+  let (moduleCount, stableTotal) = stats
+  let isAccepted = \f. any(\o. covers(o, f.item, baseline), overrides)
+  let accepted = filter(\f. f.breaking && isAccepted(f), findings)
+  let breaking = filter(\f. f.breaking && isAccepted(f) == false, findings)
+  let notices = filter(\f. f.breaking == false, findings)
+  let unused = filter(\o. o.baseline == baseline && any(\f. f.breaking && covers(o, f.item, baseline), findings) == false, overrides)
+  let render = \f. "${f.item}: ${f.kind} — ${f.detail}"
+  let header = ["Stable surface vs ${baseline}: ${show(moduleCount)} module(s), ${show(stableTotal)} Stable export(s) in the baseline."] ++ (if run.note == "" then [] else [run.note])
+  let acceptedL = map(\f. "  ACCEPTED  ${render(f)} (${run.overridesPath})", accepted)
+  let noticeL = map(\f. "  NOTICE    ${render(f)}", notices)
+  let unusedL = map(\o. "  UNUSED    override for ${o.item} (${o.issue}): nothing breaks there any more; delete it", unused)
+  let breakingL = flatMap(\f. if run.github then ["  BREAKING  ${render(f)}", "::error title=Stable surface (${baseline})::${render(f)}"] else ["  BREAKING  ${render(f)}"], breaking)
+  let n = length(breaking)
+  let tail = if n == 0 then ["✓ no unaccepted break of the Stable surface since ${baseline}"] else ["✗ ${show(n)} breaking change(s) to the Stable surface since ${baseline}.", "  Stable exports cannot be removed, re-typed, change effects or lose their tier in 1.x", "  (docs/docs/reference/stability.md). Restore the export, add a new name beside it, or,", "  if the break is accepted (a soundness fix, for instance), add an entry to", "  ${run.overridesPath} naming item, baseline: ${baseline}, reason, issue and approved_by."] ++ (if run.reportOnly then ["  (--report: not failing)"] else []);
+  { lines: header ++ acceptedL ++ noticeL ++ unusedL ++ breakingL ++ tail, code: if n > 0 && run.reportOnly == false then 1 else 0 }
+}
+
+-- ============================================================================
+-- Parsing (pure: the shell hands over file contents)
+-- ============================================================================
+
+pure func arrayAt(j: Json, k: string) -> [Json] = match getArray(j, k) {
+  Some(xs) => xs,
+  None => []
+}
+
+pure func stringAt(j: Json, k: string) -> string = match getString(j, k) {
+  Some(s) => s,
+  None => ""
+}
+
+pure func stringsAt(j: Json, k: string) -> [string] = filterMap(asString, arrayAt(j, k))
+
+pure func parseFunc(j: Json) -> Func =
+  { name: stringAt(j, "name"), typ: stringAt(j, "type"), typeRows: stringAt(j, "type_rows"), constraints: stringsAt(j, "constraints"), literals: stringsAt(j, "literals"), effects: stringsAt(j, "effects"), tier: stringAt(j, "tier"), contracts: stringsAt(j, "contracts") }
+
+pure func parseTy(j: Json) -> Ty =
+  { name: stringAt(j, "name"), nparams: length(arrayAt(j, "params")), ctors: stringsAt(j, "ctors"), alias: stringAt(j, "alias"), tier: stringAt(j, "tier") }
+
+-- One .stdlib-golden/<m>.json file (schema ailang.iface/v2).
+export pure func parseGolden(raw: string) -> Result[Golden, string] = match decode(raw) {
+  Err(e) => Err("invalid JSON: ${e}"),
+  Ok(j) => match getString(j, "module") {
+    None => Err("no module field"),
+    Some(path) => Ok({ path: path, funcs: map(parseFunc, arrayAt(j, "funcs")), types: map(parseTy, arrayAt(j, "types")) })
+  }
+}
+
+-- A recorded rows file: {baseline, std_tree, type_rows: {item: rows}}. The
+-- shell checks std_tree against `git rev-parse <baseline>:std`.
+export pure func parseRows(raw: string) -> Result[{ baseline: string, stdTree: string, rows: M.Map[string, string] }, string] =
+  match decode(raw) {
+    Err(e) => Err("invalid JSON: ${e}"),
+    Ok(j) => match get(j, "type_rows") {
+      None => Err("no type_rows object"),
+      Some(obj) => Ok({ baseline: stringAt(j, "baseline"), stdTree: stringAt(j, "std_tree"), rows: M.fromList(filterMap(\k. match getString(obj, k) {
+        Some(v) => Some((k, v)),
+        None => None
+      }, keys(obj))) })
+    }
+  }
+
+pure func overrideFields() -> [string] = ["item", "baseline", "reason", "issue", "approved_by"]
+
+pure func parseOverride(j: Json) -> Result[Override, string] {
+  let missing = filter(\k. trim(stringAt(j, k)) == "", overrideFields())
+  let unknown = filter(\k. contains(overrideFields(), k) == false, keys(j))
+  let label = stringAt(j, "item")
+  if length(unknown) > 0 then Err("override \"${label}\": unknown key(s) ${join(", ", unknown)}") else if length(missing) > 0 then Err("override \"${label}\": missing ${join(", ", missing)}") else Ok({ item: stringAt(j, "item"), baseline: stringAt(j, "baseline"), reason: stringAt(j, "reason"), issue: stringAt(j, "issue"), approvedBy: stringAt(j, "approved_by") })
+}
+
+@allow_empty_ok("recursion base case: no entries left is an empty, valid list")
+pure func collectOverrides(js: [Json]) -> Result[[Override], string] = match js {
+  [] => Ok([]),
+  j :: rest => match parseOverride(j) {
+    Err(e) => Err(e),
+    Ok(o) => match collectOverrides(rest) {
+      Err(e) => Err(e),
+      Ok(os) => Ok(o :: os)
+    }
+  }
+}
+
+-- stability/overrides.yaml, already decoded by the shell (std/yaml). An empty
+-- file or an empty `overrides:` list is no overrides. Every field is required,
+-- so an accepted break always says why, where and by whom.
+@allow_empty_ok("a file with no overrides accepts no breaks; that is the normal state")
+export pure func parseOverrides(doc: Json) -> Result[[Override], string] = match get(doc, "overrides") {
+  None => Ok([]),
+  Some(list) => match getArray(doc, "overrides") {
+    None => if show(list) == "JNull" then Ok([]) else Err("overrides must be a list"),
+    Some(js) => collectOverrides(js)
+  }
+}

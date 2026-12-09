@@ -243,7 +243,7 @@ otherwise the fragments have no heading to land under. The fold is part of the r
 accepted since the previous final release and put it in the release notes:
 
 ```bash
-git diff "$(git describe --tags --abbrev=0 --exclude='*-*')" -- stability/overrides.toml
+git diff "$(git describe --tags --abbrev=0 --exclude='*-*')" -- stability/overrides.yaml
 ```
 
 An accepted break of a Stable export is a promise exception; users must not find it by

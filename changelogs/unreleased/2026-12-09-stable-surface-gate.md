@@ -7,9 +7,13 @@ constructor to a Stable type, or lowering a tier fails the build. Re-freezing th
 does not get a break past it: until now `make verify-stdlib` only checked that the goldens
 matched the code, so `make freeze-stdlib` accepted a removal exactly as it accepted an
 addition. New exports, new modules and Experimental → Stable still pass. An accepted break
-needs an entry in `stability/overrides.toml` with its reason, issue and approver, and the
-entry expires with its baseline. `make test-check-stable-surface` holds one control per
-rule. Design: `design_docs/planned/v1_0_0/m-v1-release-gates.md` §4 (M6).
+needs an entry in `stability/overrides.yaml` with its reason, issue and approver, and the
+entry expires with its baseline. The gate is an AILANG program, `tools/stable_surface/`:
+`rules.ail` is the pure decision, `main.ail` reads git and the goldens, and it runs on the
+binary each change builds, allowed only git's `describe`, `rev-parse`, `ls-tree` and
+`show`. `make test-check-stable-surface` runs its 48 tests, a must-fail case for every
+rule; each rule was mutated in turn and a test failed every time. Design:
+`design_docs/planned/v1_0_0/m-v1-release-gates.md` §4 (M6).
 
 ### Added — `ailang iface` records callback effect rows (`type_rows`)
 

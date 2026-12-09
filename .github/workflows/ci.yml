@@ -434,7 +434,8 @@ jobs:
     # The 1.x promise (m-v1-release-gates §4): verify-stdlib proves the goldens
     # equal the code; this compares them with the goldens at the last final tag,
     # so a re-freeze cannot get a removed or re-typed Stable export past CI.
-    # Needs this job's fetch-depth: 0 for the tag.
+    # The gate is an AILANG program (tools/stable_surface/) run on the binary
+    # verify-stdlib built. Needs this job's fetch-depth: 0 for the tag.
     - name: Check the Stable stdlib surface against the last release
       run: make check-stable-surface STABLE_SURFACE_ARGS=--github
 
