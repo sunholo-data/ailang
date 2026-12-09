@@ -7,7 +7,7 @@ reviewBy: 2027-05-26
 
 ## Current Version
 
-Check [GitHub Releases](https://github.com/sunholo-data/ailang/releases/latest) for the current stable version (`v0.64.1` baseline) and [CHANGELOG.md](https://github.com/sunholo-data/ailang/blob/main/CHANGELOG.md) for detailed release notes.
+Check [GitHub Releases](https://github.com/sunholo-data/ailang/releases/latest) for the current stable version (`v1.0.0`) and [CHANGELOG.md](https://github.com/sunholo-data/ailang/blob/main/CHANGELOG.md) for detailed release notes.
 
 ## Feature Documentation
 
