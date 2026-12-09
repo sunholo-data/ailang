@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 84 | 2026-12-09 | Cross-vendor review posts three check findings and holds dev lint routing [ADMIN] |
 | 83 | 2026-12-08 | Cross-vendor triage and four relayed rulings [ADMIN] |
 | 82 | 2026-12-08 | Cross-vendor review preserves the callback issue and holds two new triage notes [ADMIN] |
 | 81 | 2026-12-07 | Cross-vendor review attests cache-breakpoint triage and parks two superseded CI cards [ADMIN] |
