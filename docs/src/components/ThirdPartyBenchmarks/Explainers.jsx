@@ -49,12 +49,12 @@ export const BENCHES = [
     name: 'PLE-Bench',
     href: '/docs/benchmarks/ple',
     by: 'Google Research & Stanford · arXiv:2610.30537',
-    mode: 'Agent · 1-hour cap',
+    mode: 'Agent · 1–1.5 hr cap',
     agent: true,
     question: 'Can an agent turn a real engineering project folder into a coordinated deliverable package?',
-    flow: ['11–49 project files', 'Agent session, 1 hour', '5–8 deliverable files', 'Blind engineering tests'],
-    headline: '+39.0%',
-    headlineSub: 'GLM 5.3 Flash, AILANG vs Python, 3 of 3 disciplines (3-task pilot, 1 run per cell)',
+    flow: ['11–49 project files', 'Agent session, 60–90m', '5–8 deliverable files', 'Blind engineering tests'],
+    headline: '2.39× CLIs · +39% vs Py',
+    headlineSub: 'Same-model #1 on DeepSeek-V4.1-Flash (0.220 vs 0.092 7-CLI mean, +68% vs native dsh) & 3-for-3 over Python',
   },
 ];
 
@@ -204,13 +204,13 @@ const MATRIX = [
     esolang: 'AILANG and Python, same model, 6 models (2 from the paper)',
     pylang: 'AILANG and Python, same model, 4 models',
     tessera: 'Python, AILANG and AILANG + Z3 contracts, 2 models × 3 trials',
-    ple: 'AILANG and Python in the same harness, GLM 5.3 Flash, 3 disciplines',
+    ple: 'Same-model DeepSeek-V4.1-Flash vs 8 published harnesses + paired AILANG vs Python (GLM 5.3 Flash)',
   }],
   ['Main caveat', {
     esolang: 'AILANG’s teaching prompt (~123 KB) is far longer than each esoteric guide',
     pylang: 'The paper’s Claude models are retired, so no same-model comparison',
     tessera: 'Pilot: n = 3 per cell',
-    ple: 'Pilot: 3 of 29 tasks, 1 run per cell',
+    ple: 'Pilot: 3 of 29 tasks (Structural, Civil, Mechanical), 1 run per cell',
   }],
 ];
 
