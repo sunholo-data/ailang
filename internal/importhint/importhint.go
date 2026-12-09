@@ -118,7 +118,7 @@ func IMP010(symbol, modID string) string {
 	// the nearest export of the module the user aimed at (e.g. flushStdout -> flush),
 	// rather than shipping a duplicate alias.
 	if SymbolsOf != nil {
-		if best := closestExport(symbol, SymbolsOf(modID)); best != "" {
+		if best := closestExportWithMod(symbol, modID, SymbolsOf(modID)); best != "" {
 			return fmt.Sprintf(" — did you mean '%s'? (exported by '%s')", best, modID)
 		}
 	}
@@ -139,6 +139,10 @@ func Closest(want string, candidates []string) string {
 // send to `nth`), then a prefix relationship (flushStdout↔flush, shorter side
 // ≥3 chars), then a small Levenshtein distance (catches transposition/typo misses).
 func closestExport(want string, exports []string) string {
+	return closestExportWithMod(want, "", exports)
+}
+
+func closestExportWithMod(want, modID string, exports []string) string {
 	wl := strings.ToLower(want)
 	if wn := normaliseName(want); wn != "" {
 		for _, e := range exports {
@@ -179,15 +183,26 @@ func closestExport(want string, exports []string) string {
 	// parseInt -> stringToInt). Requires either a >=4-char shared word or a
 	// >=3-char exact word match on a multi-word identifier, so single unrelated
 	// words ("nope", "zzqqxx") still return "".
-	return closestByWordOverlap(want, exports)
+	return closestByWordOverlap(want, modID, exports)
 }
 
 // closestByWordOverlap matches compound identifiers that share meaningful
 // camelCase/snake_case word tokens with an export (e.g. nthChar -> charAt).
-func closestByWordOverlap(want string, exports []string) string {
+// modID, when non-empty (e.g. "std/string"), suppresses module-name echo tokens
+// ("string" in std/string) so they cannot outscore substantive words like "length"
+// or fabricate misleading suggestions on unrelated symbols.
+func closestByWordOverlap(want, modID string, exports []string) string {
 	wantWords := splitIdentWords(want)
 	if len(wantWords) == 0 {
 		return ""
+	}
+	modBare := ""
+	if modID != "" {
+		if idx := strings.LastIndex(modID, "/"); idx >= 0 {
+			modBare = strings.ToLower(modID[idx+1:])
+		} else {
+			modBare = strings.ToLower(modID)
+		}
 	}
 	best := ""
 	bestScore := 0
@@ -198,12 +213,18 @@ func closestByWordOverlap(want string, exports []string) string {
 		expWords := splitIdentWords(e)
 		score := 0
 		for _, ww := range wantWords {
+			if modBare != "" && ww == modBare {
+				continue
+			}
 			for _, ew := range expWords {
+				if modBare != "" && ew == modBare {
+					continue
+				}
 				if ww == ew {
 					if len(ww) >= 4 || (len(ww) >= 3 && len(wantWords) >= 2) {
 						score += len(ww) * 2
 					}
-				} else if len(ww) >= 4 && (strings.HasPrefix(ew, ww) || strings.HasPrefix(ww, ew)) {
+				} else if len(ww) >= 4 && len(ew) >= 4 && (strings.HasPrefix(ew, ww) || strings.HasPrefix(ww, ew)) {
 					score += len(ww)
 				}
 			}

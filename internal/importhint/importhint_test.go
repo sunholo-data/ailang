@@ -97,6 +97,30 @@ func TestIMP010_WordOverlapSuggestion(t *testing.T) {
 	}
 }
 
+// M-DIAG-12B-ROUND7: module-name echo ("string" in std/string) must not outscore
+// substantive word matches ("length"), and 3-char export tokens ("str" in floatToStr)
+// must not prefix-match 4+-char words ("strip" in stripPrefix).
+func TestIMP010_WordOverlapModuleEchoAndShortPrefix(t *testing.T) {
+	oldL, oldS := Locator, SymbolsOf
+	defer func() { Locator, SymbolsOf = oldL, oldS }()
+	Locator = func(string) []string { return nil }
+	SymbolsOf = func(mod string) []string {
+		if mod == "std/string" {
+			return []string{"length", "stringToFloat", "stringToInt", "floatToStr", "intToStr", "trim", "chars"}
+		}
+		return nil
+	}
+	if got := IMP010("stringLength", "std/string"); !strings.Contains(got, "'length'") {
+		t.Errorf("stringLength should suggest 'length', got %q", got)
+	}
+	if got := IMP010("stripPrefix", "std/string"); got != "" {
+		t.Errorf("stripPrefix should not suggest floatToStr or anything unrelated, got %q", got)
+	}
+	if got := IMP010("stringNonexistent", "std/string"); got != "" {
+		t.Errorf("module-name-only overlap should give no suggestion, got %q", got)
+	}
+}
+
 // M-DX-AI-DISCOVERY M3: ModuleSuggestion recovers a mistyped stdlib MODULE name.
 
 func modLocatorFixture() []string {

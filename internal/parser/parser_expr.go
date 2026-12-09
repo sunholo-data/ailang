@@ -61,6 +61,13 @@ func (p *Parser) parseInfixTail(leftExp ast.Expr, precedence int) ast.Expr {
 		// cleanly into the remaining infix tail.
 		p.checkMidExprTrySuffix(leftExp)
 
+		// M-DIAG-12B-ROUND7: detect same-line postfix indexing/slicing `expr[...]`
+		// (e.g. `r[0]` or `s[1..n]`) and emit PAR_POSTFIX_INDEX while consuming
+		// through the matching ']' so enclosing `{ ... }` blocks stay intact
+		// without cascading false PAR017 / PAR_NO_PREFIX_PARSE errors.
+		// A '[' on a NEW line begins a new block statement (list literal) and is untouched.
+		p.checkPostfixIndexSuffix(leftExp)
+
 		if p.peekTokenIs(lexer.SEMICOLON) || precedence >= p.peekPrecedence() {
 			break
 		}
@@ -82,6 +89,39 @@ func (p *Parser) parseInfixTail(leftExp ast.Expr, precedence int) ast.Expr {
 	}
 
 	return leftExp
+}
+
+// checkPostfixIndexSuffix detects same-line postfix indexing/slicing `expr[...]`
+// (M-DIAG-12B-ROUND7), emits PAR_POSTFIX_INDEX naming AILANG's indexing helpers,
+// and consumes through the matching ']' so the enclosing block/expression
+// continues parsing without cascading false PAR017 / PAR_NO_PREFIX_PARSE errors.
+func (p *Parser) checkPostfixIndexSuffix(leftExp ast.Expr) {
+	if leftExp == nil {
+		return
+	}
+	for p.peekTokenIs(lexer.LBRACKET) && p.peekToken.Line == p.curToken.Line {
+		p.nextToken() // move onto '['
+		p.errors = append(p.errors, NewSuggestionError(
+			"PAR_POSTFIX_INDEX",
+			p.curPos(),
+			p.curToken,
+			"postfix indexing/slicing with '[...]' is not supported in AILANG",
+			[]string{
+				"AILANG has no postfix x[i] indexing or x[a..b] slicing — use charAt(s, i) or substring(s, start, end) from std/string, nth(xs, i) / nthOr(xs, i, default) from std/list, or get(arr, i) from std/array",
+			},
+			"https://ailang.sunholo.com/docs/reference/language-syntax",
+		))
+		depth := 1
+		for depth > 0 && !p.peekTokenIs(lexer.EOF) && !p.peekTokenIs(lexer.RBRACE) && !p.peekTokenIs(lexer.SEMICOLON) {
+			p.nextToken()
+			switch p.curToken.Type {
+			case lexer.LBRACKET:
+				depth++
+			case lexer.RBRACKET:
+				depth--
+			}
+		}
+	}
 }
 
 // Prefix parse functions

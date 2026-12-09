@@ -51,6 +51,37 @@ func (l *Lexer) Rewind() *Lexer {
 	return r
 }
 
+// FormatSourceWindow returns a compact 3-line source snippet (line-1, line with
+// caret at col, line+1) for 1-based line and column, or "" if unavailable.
+// Used on primary ParserError diagnostics (M-DIAG-12B-ROUND7).
+func (l *Lexer) FormatSourceWindow(line, col int) string {
+	if l == nil || l.input == "" || line <= 0 {
+		return ""
+	}
+	lines := strings.Split(l.input, "\n")
+	if line > len(lines) {
+		return ""
+	}
+	start := line - 1
+	if start < 1 {
+		start = 1
+	}
+	end := line + 1
+	if end > len(lines) {
+		end = len(lines)
+	}
+	width := len(fmt.Sprintf("%d", end))
+	var b strings.Builder
+	for ln := start; ln <= end; ln++ {
+		b.WriteString(fmt.Sprintf("  %*d | %s\n", width, ln, lines[ln-1]))
+		if ln == line && col > 0 {
+			caretPad := col - 1
+			b.WriteString(fmt.Sprintf("  %*s | %s^\n", width, "", strings.Repeat(" ", caretPad)))
+		}
+	}
+	return strings.TrimRight(b.String(), "\n")
+}
+
 // readChar reads the next character
 func (l *Lexer) readChar() {
 	if l.readPosition >= len(l.input) {
