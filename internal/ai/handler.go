@@ -14,10 +14,11 @@ import (
 // updated after every call and read immediately afterwards by the AI
 // effect ops via LastRoutingMetadata().
 type Handler struct {
-	provider     Provider
-	model        string
-	systemPrompt string
-	maxTokens    int
+	provider       Provider
+	model          string
+	systemPrompt   string
+	maxTokens      int
+	modelMaxTokens func(model string) int
 
 	// routingPolicy is attached to every outgoing Request when non-nil. Set
 	// via WithRoutingPolicy. Only OpenRouter consumes it; other providers
@@ -45,9 +46,21 @@ func WithSystemPrompt(prompt string) HandlerOption {
 }
 
 // WithMaxTokens sets the maximum response tokens.
+// Passing 0 leaves the cap unset so providers with optional caps (Gemini,
+// OpenAI, OpenRouter) use the model's native output limit.
 func WithMaxTokens(tokens int) HandlerOption {
 	return func(h *Handler) {
 		h.maxTokens = tokens
+	}
+}
+
+// WithModelMaxTokens supplies a per-call max_output_tokens lookup used by
+// Step / StepWithCache / StepWithStream when a call overrides the bound model.
+// Returning 0 leaves the cap unset for that call instead of inheriting the
+// bound --ai model's cap.
+func WithModelMaxTokens(fn func(model string) int) HandlerOption {
+	return func(h *Handler) {
+		h.modelMaxTokens = fn
 	}
 }
 
@@ -87,7 +100,7 @@ func NewHandler(provider Provider, model string, opts ...HandlerOption) *Handler
 	h := &Handler{
 		provider:  provider,
 		model:     model,
-		maxTokens: 4096, // Default
+		maxTokens: 0, // Unset: let provider use its native limit or required default
 	}
 	for _, opt := range opts {
 		opt(h)
@@ -175,9 +188,11 @@ const jsonMaxTokensMinimum = 8192
 // Uses at least 8192 max tokens (JSON responses need more room than freeform text).
 // Trims whitespace from the response (some providers pad output to token boundary).
 func (h *Handler) CallJson(input string, schema string) (string, error) {
-	// JSON structured output needs more tokens than freeform text
+	// JSON structured output needs more tokens than freeform text.
+	// Only raise a smaller explicit cap; leave 0 ("unset") as 0 so providers
+	// with optional caps use the model's full native output limit.
 	maxTokens := h.maxTokens
-	if maxTokens < jsonMaxTokensMinimum {
+	if maxTokens > 0 && maxTokens < jsonMaxTokensMinimum {
 		maxTokens = jsonMaxTokensMinimum
 	}
 
@@ -268,6 +283,13 @@ func (h *Handler) Step(model string, messages []Message, tools []ToolSchema) (*R
 //     tool path; otherwise the same synthetic chunks as the fallback below
 //   - configdriven: NO-OP fallback (call Step + fire one synthetic
 //     ContentDelta + Usage from the final response)
+func (h *Handler) maxTokensForStep(model string) int {
+	if model != "" && model != h.model && h.modelMaxTokens != nil {
+		return h.modelMaxTokens(model)
+	}
+	return h.maxTokens
+}
+
 func (h *Handler) StepWithStream(model string, messages []Message, tools []ToolSchema, cacheBreakpoints []CacheBreakpoint, onChunk func(StreamChunk)) (*Response, error) {
 	chosenModel := model
 	if chosenModel == "" {
@@ -298,7 +320,7 @@ func (h *Handler) StepWithStream(model string, messages []Message, tools []ToolS
 	resp, err := streamingProvider.StreamStep(context.Background(), &Request{
 		Model:            chosenModel,
 		SystemPrompt:     h.systemPrompt,
-		MaxTokens:        h.maxTokens,
+		MaxTokens:        h.maxTokensForStep(chosenModel),
 		Routing:          h.routingPolicy,
 		Messages:         messages,
 		Tools:            tools,
@@ -319,7 +341,7 @@ func (h *Handler) StepWithCache(model string, messages []Message, tools []ToolSc
 	resp, err := h.provider.Step(context.Background(), &Request{
 		Model:            chosenModel,
 		SystemPrompt:     h.systemPrompt,
-		MaxTokens:        h.maxTokens,
+		MaxTokens:        h.maxTokensForStep(chosenModel),
 		Routing:          h.routingPolicy,
 		Messages:         messages,
 		Tools:            tools,

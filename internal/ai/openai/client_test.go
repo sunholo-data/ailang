@@ -140,6 +140,7 @@ func TestClient_Generate_ChatCompletions_WithReasoningTokens(t *testing.T) {
 	resp, err := client.Generate(context.Background(), &ai.Request{
 		Model:      "gpt-5.1",
 		UserPrompt: "test",
+		MaxTokens:  4096,
 	})
 	if err != nil {
 		t.Fatalf("Generate() error = %v", err)
@@ -409,11 +410,11 @@ func TestClient_Generate_ChatCompletions_DefaultMaxTokens(t *testing.T) {
 	client.Generate(context.Background(), &ai.Request{
 		Model:      "gpt-4",
 		UserPrompt: "test",
-		// MaxTokens not set - should default to 4096
+		// MaxTokens not set - should be omitted (0) so the model uses its native limit
 	})
 
-	if receivedMaxTokens != 4096 {
-		t.Errorf("default MaxTokens = %d, want 4096", receivedMaxTokens)
+	if receivedMaxTokens != 0 {
+		t.Errorf("default MaxTokens = %d, want 0 (omitted)", receivedMaxTokens)
 	}
 }
 

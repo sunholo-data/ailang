@@ -85,7 +85,7 @@ func TestGenerate_ImageRequest_SendsModalities(t *testing.T) {
 	if srv.calls != 1 {
 		t.Fatalf("server calls = %d, want 1", srv.calls)
 	}
-	want := `{"model":"google/gemini-3-pro-image","messages":[{"role":"user","content":"portrait of the navigator"}],"max_tokens":4096,"provider":{"sort":"throughput"},"modalities":["image","text"]}`
+	want := `{"model":"google/gemini-3-pro-image","messages":[{"role":"user","content":"portrait of the navigator"}],"provider":{"sort":"throughput"},"modalities":["image","text"]}`
 	if string(srv.body) != want {
 		t.Errorf("wire body mismatch\n got: %s\nwant: %s", srv.body, want)
 	}
@@ -136,7 +136,7 @@ func TestGenerate_TextRequest_NoImageKeys(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Generate: %v", err)
 	}
-	want := `{"model":"z-ai/glm-5.3","messages":[{"role":"user","content":"hello"}],"max_tokens":4096,"provider":{"sort":"throughput"}}`
+	want := `{"model":"z-ai/glm-5.3","messages":[{"role":"user","content":"hello"}],"provider":{"sort":"throughput"}}`
 	if string(srv.body) != want {
 		t.Errorf("text body changed\n got: %s\nwant: %s", srv.body, want)
 	}

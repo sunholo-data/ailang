@@ -63,6 +63,9 @@ func prepareRunAIHandler(effCtx *effects.EffContext, cfg aiSetup, routing *ai.AI
 	if binding.maxTokens > 0 {
 		opts = append(opts, ai.WithMaxTokens(binding.maxTokens))
 	}
+	if binding.modelMaxTokens != nil {
+		opts = append(opts, ai.WithModelMaxTokens(binding.modelMaxTokens))
+	}
 	prepared := preparedRunAI{binding: binding, path: path, noADC: cfg.NoADC, frozen: frozen, opts: opts}
 	effCtx.AI = effects.NewLazyAIContext(prepared.initialize)
 	effCtx.WithProviderLookup(snapshotNamedProviders())
@@ -116,6 +119,7 @@ type runAIBinding struct {
 	provider, model, keyEnv string
 	maxTokens               int
 	resolver                effects.ModelResolver
+	modelMaxTokens          func(string) int
 	configDriven            ai.Provider
 }
 
@@ -163,6 +167,13 @@ func prepareRunAIBinding(modelName string) (runAIBinding, error) {
 			}
 		}
 	}
+	// Always attach the per-call model resolver whenever models.yml loaded,
+	// even if --ai used a raw api_name or an unregistered model name resolved
+	// via GuessProvider / config-driven prefix. Otherwise AI.step("friendly-name", ...)
+	// sends the literal friendly name to the provider and fails with ModelNotFound.
+	if resolver == nil && models != nil {
+		resolver = frozenModelResolver(models, provider)
+	}
 	cd := snapshotConfigDriven(LookupConfigDrivenProvider(provider))
 	typ := ai.ProviderFromString(provider)
 	if typ == ai.ProviderCodex {
@@ -172,7 +183,27 @@ func prepareRunAIBinding(modelName string) (runAIBinding, error) {
 		return runAIBinding{}, fmt.Errorf("unsupported AI provider: %q", provider)
 	}
 
-	return runAIBinding{provider: provider, model: model, maxTokens: maxTokens, keyEnv: keyEnv, resolver: resolver, configDriven: cd}, nil
+	return runAIBinding{
+		provider:       provider,
+		model:          model,
+		maxTokens:      maxTokens,
+		keyEnv:         keyEnv,
+		resolver:       resolver,
+		modelMaxTokens: frozenModelMaxTokens(models),
+		configDriven:   cd,
+	}, nil
+}
+
+func frozenModelMaxTokens(models *modelreg.ModelsConfig) func(string) int {
+	if models == nil {
+		return nil
+	}
+	return func(name string) int {
+		if _, row, err := models.Resolve(name); err == nil && row != nil {
+			return row.MaxOutputTokens
+		}
+		return 0
+	}
 }
 
 func frozenModelResolver(models *modelreg.ModelsConfig, bound string) effects.ModelResolver {

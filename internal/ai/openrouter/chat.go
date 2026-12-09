@@ -51,11 +51,11 @@ func (c *Client) generateChat(ctx context.Context, req *ai.Request, reasoning ai
 		return nil, err
 	}
 
-	maxTokens := req.MaxTokens
-	if maxTokens <= 0 {
-		maxTokens = 4096
+	// Set max_tokens only when explicitly specified (0 = omit so the upstream
+	// model uses its native output limit, matching step.go).
+	if req.MaxTokens > 0 {
+		apiReq.MaxTokens = req.MaxTokens
 	}
-	apiReq.MaxTokens = maxTokens
 
 	if req.Temperature > 0 {
 		apiReq.Temperature = req.Temperature

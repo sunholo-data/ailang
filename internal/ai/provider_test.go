@@ -269,12 +269,67 @@ func TestHandler_DefaultMaxTokens(t *testing.T) {
 		response: &Response{Text: "ok"},
 	}
 
-	// Create handler without WithMaxTokens option
+	// Create handler without WithMaxTokens option: 0 means unset so providers
+	// with optional caps (Gemini, OpenAI, OpenRouter) use the model's native limit.
 	handler := NewHandler(mock, "test-model")
 	handler.Call("test")
 
-	if mock.lastReq.MaxTokens != 4096 {
-		t.Errorf("default MaxTokens = %d, want %d", mock.lastReq.MaxTokens, 4096)
+	if mock.lastReq.MaxTokens != 0 {
+		t.Errorf("default MaxTokens = %d, want 0 (unset)", mock.lastReq.MaxTokens)
+	}
+
+	// CallJson preserves 0 (unset) rather than imposing an 8192 cap, but still
+	// raises a smaller explicit cap to jsonMaxTokensMinimum.
+	handler.CallJson("test", "")
+	if mock.lastReq.MaxTokens != 0 {
+		t.Errorf("CallJson with unset MaxTokens = %d, want 0", mock.lastReq.MaxTokens)
+	}
+
+	capped := NewHandler(mock, "test-model", WithMaxTokens(2048))
+	capped.CallJson("test", "")
+	if mock.lastReq.MaxTokens != jsonMaxTokensMinimum {
+		t.Errorf("CallJson with small explicit MaxTokens = %d, want %d", mock.lastReq.MaxTokens, jsonMaxTokensMinimum)
+	}
+}
+
+func TestHandler_WithModelMaxTokens(t *testing.T) {
+	mock := &mockProvider{
+		name:     "test",
+		response: &Response{Text: "ok", FinishReason: "stop"},
+	}
+	lookup := func(model string) int {
+		if model == "gemini-4-neon" {
+			return 65536
+		}
+		return 0
+	}
+	handler := NewHandler(mock, "gemini-2.5-flash-lite",
+		WithMaxTokens(8192),
+		WithModelMaxTokens(lookup),
+	)
+
+	// Default model (empty or same as bound) keeps handler's MaxTokens.
+	if _, err := handler.Step("", []Message{{Role: "user", Content: "hi"}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if mock.lastReq.MaxTokens != 8192 {
+		t.Errorf("Step(default) MaxTokens = %d, want 8192", mock.lastReq.MaxTokens)
+	}
+
+	// Per-call override uses lookup's declared max_output_tokens.
+	if _, err := handler.Step("gemini-4-neon", []Message{{Role: "user", Content: "hi"}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if mock.lastReq.MaxTokens != 65536 {
+		t.Errorf("Step(gemini-4-neon) MaxTokens = %d, want 65536", mock.lastReq.MaxTokens)
+	}
+
+	// Unregistered per-call override gets 0 (unset) rather than inheriting 8192.
+	if _, err := handler.Step("gemini-99-new", []Message{{Role: "user", Content: "hi"}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if mock.lastReq.MaxTokens != 0 {
+		t.Errorf("Step(unregistered) MaxTokens = %d, want 0", mock.lastReq.MaxTokens)
 	}
 }
 

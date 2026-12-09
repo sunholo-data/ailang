@@ -122,7 +122,7 @@ func setupAIHandler(effCtx *effects.EffContext, cfg aiSetup, routingPolicy *ai.A
 func setupAIHandlerFromConfig(effCtx *effects.EffContext, model *eval_harness.ModelConfig, aiModel string, routingPolicy *ai.AIRoutingPolicy, attr *ai.Attribution, auth ...aiAuth) error {
 	a := firstAuth(auth)
 	// Build handler options from model config
-	var opts []ai.HandlerOption
+	opts := []ai.HandlerOption{ai.WithModelMaxTokens(declaredMaxOutputTokens)}
 	if model.MaxOutputTokens > 0 {
 		opts = append(opts, ai.WithMaxTokens(model.MaxOutputTokens))
 	}
@@ -250,7 +250,7 @@ func setupAIHandlerDirect(effCtx *effects.EffContext, modelName string, routingP
 	provider := ai.GuessProvider(modelName)
 
 	// Build handler options once; reused across providers.
-	var opts []ai.HandlerOption
+	opts := []ai.HandlerOption{ai.WithModelMaxTokens(declaredMaxOutputTokens)}
 	if maxTokens > 0 {
 		opts = append(opts, ai.WithMaxTokens(maxTokens))
 	}
@@ -267,7 +267,8 @@ func setupAIHandlerDirect(effCtx *effects.EffContext, modelName string, routingP
 		// prefixes; anything else with a "/" might be a config-driven provider.
 		if slash := strings.Index(modelName, "/"); slash > 0 {
 			if cd := LookupConfigDrivenProvider(modelName[:slash]); cd != nil {
-				effCtx.AI = effects.NewAIContext(ai.NewHandler(cd, modelName[slash+1:], opts...))
+				effCtx.AI = effects.NewAIContext(ai.NewHandler(cd, modelName[slash+1:], opts...)).
+					WithModelResolver(makeModelResolver(modelName[:slash]))
 				return nil
 			}
 		}
@@ -285,6 +286,7 @@ func setupAIHandlerDirect(effCtx *effects.EffContext, modelName string, routingP
 	// daemon; "openrouter:" for the gateway, whose model names are
 	// "vendor/model" (e.g. "anthropic/claude-sonnet-4.5") or "openrouter/auto".
 	model := strings.TrimPrefix(strings.TrimPrefix(modelName, "ollama:"), "openrouter:")
-	effCtx.AI = effects.NewAIContext(ai.NewHandler(client.Provider, model, opts...))
+	effCtx.AI = effects.NewAIContext(ai.NewHandler(client.Provider, model, opts...)).
+		WithModelResolver(makeModelResolver(string(provider)))
 	return nil
 }
