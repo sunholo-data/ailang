@@ -19,7 +19,7 @@ bad() { FAIL=$((FAIL+1)); echo "  FAIL: $1 ($2)"; }
 # .agents-only content, because the sync is rsync --delete.
 EXPECTED="mission-control mission-brief mission-loop-change sprint-planner sprint-executor sprint-evaluator release-manager
 benchmark-runner builtin-developer cloud-cascade-debug collaboration-hub coordinator-helper eval-analyzer eval-gap-finder gemini-cli-helper
-github-issue-triage local-model-onboarding local-ollama-eval parser-developer pr-monitor prompt-manager trace-debugger use-ailang"
+github-issue-triage local-model-onboarding local-ollama-eval parser-developer pr-monitor prompt-manager trace-debugger use-ailang ailang-pkg-swarm"
 
 out=$(/bin/bash "$ROOT/tools/launchd/sync-agents-skills.sh" --check 2>&1)
 if [ $? -eq 0 ]; then ok "synced .agents copies equal .claude"; else bad "synced .agents copies equal .claude" "$out — run tools/launchd/sync-agents-skills.sh"; fi
