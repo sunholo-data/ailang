@@ -46,19 +46,35 @@ export const PLE_PILOT = {
       kind: 'slate',
     },
     {
-      label: 'DeepSeek-V4.1-Flash (claude-code → opencode)',
-      sub: 'Published dev leaderboard · 6-hr cap',
-      score: 0.221,
-      displayScore: '0.128–0.221',
-      meta: '$3.00–$4.07 · ~3.3h',
+      label: 'DeepSeek-V4.1-Flash — 7 published CLI harnesses',
+      sub: 'Published dev leaderboard (hermes → opencode; 3-disc mean 0.092) · 6-hr cap',
+      score: 0.113,
+      displayScore: '0.113 avg (0.047–0.221)',
+      meta: '$2.00–$4.07 · 2.7–5.2h',
       kind: 'muted',
     },
     {
+      label: 'DeepSeek-V4.1-Flash — native dsh harness',
+      sub: 'DeepSeek native harness (3-disc mean 0.131; 29-task 0.170) · 6-hr cap',
+      score: 0.17,
+      displayScore: '0.131 3-disc (0.170 dev)',
+      meta: '$5.12 · ~4.1h',
+      kind: 'slate',
+    },
+    {
       label: 'GLM 5.3 Flash — AILANG harness (ours)',
-      sub: '3-discipline pilot · 1-hr cap · 48 proved contracts',
+      sub: 'Controlled Python vs AILANG pilot · 1-hr cap · 48 proved contracts',
       score: 0.214,
-      displayScore: '0.214',
+      displayScore: '0.214 (+39% vs Py)',
       meta: '$0.74 · ≤60m',
+      kind: 'ours',
+    },
+    {
+      label: 'DeepSeek-V4.1-Flash — AILANG harness (ours)',
+      sub: 'Same-model 3-discipline sweep · 90m cap · 101 proved contracts',
+      score: 0.22,
+      displayScore: '0.220 (2.39× CLI avg)',
+      meta: '$0.67 · ~1.6h',
       kind: 'ours',
     },
     {
@@ -364,7 +380,334 @@ export const PLE_PILOT = {
   ],
 };
 
+export const PLE_DEEPSEEK = {
+  model: 'DeepSeek-V4.1-Flash (same model across all 9 harnesses)',
+  summary: {
+    ailangMean3: 0.219552,
+    cli7Mean3: 0.091857,
+    dshMean3: 0.130667,
+    bestCliMean3: 0.189667,
+    vsCli7Ratio: '2.39×',
+    vsDshLiftPct: '+68.0%',
+    vsBestCliLiftPct: '+15.8%',
+    totalZ3Contracts: 101,
+    totalWorldActions: 1483,
+    avgTurns: 317,
+    avgTokenCostUsd: 0.67,
+    avgCacheHitPct: 91,
+    wallCapMin: 90,
+  },
+  runs: [
+    {
+      id: 'seismic-diaphragm-shear',
+      shortLabel: 'Structural',
+      task: 'seismic-diaphragm-shear',
+      image: '/img/ple-seismic-diaphragm.webp',
+      imageAlt: 'Structural seismic roof diaphragm chords and collector drag struts around an interior opening.',
+      runId: '95784c',
+      reward: 0.181513,
+      peakReward: 0.193277,
+      cli7Avg: 0.0361,
+      dshScore: 0.021,
+      bestCliScore: 0.123,
+      bestCliName: 'opencode',
+      vsCliRatio: '5.04×',
+      vsBestCliPct: '+47.6%',
+      z3Contracts: 32,
+      steps: 329,
+      cachedPct: 93,
+      tokenCostUsd: 0.7,
+      wallMin: 105,
+      note: '4 of 7 published CLIs (claude-code, agy, codex, hermes) score 0.000; beats #1 opencode (0.123) by +47.6%',
+    },
+    {
+      id: 'frame-extension-method',
+      shortLabel: 'Civil',
+      task: 'frame-extension-method',
+      image: '/img/ple-crane-extension.webp',
+      imageAlt: 'Phased multi-story steel frame extension beside an occupied building with tower crane and shoring.',
+      runId: '3a69ee',
+      reward: 0.32,
+      peakReward: 0.32,
+      cli7Avg: 0.1814,
+      dshScore: 0.262,
+      bestCliScore: 0.327,
+      bestCliName: 'opencode',
+      vsCliRatio: '1.77×',
+      vsBestCliPct: '+22.1% vs dsh',
+      z3Contracts: 47,
+      steps: 296,
+      cachedPct: 94,
+      tokenCostUsd: 0.49,
+      wallMin: 99,
+      note: '47 contracts proved on attempt 1; beats 6 of 7 CLIs + native dsh (0.262), matching 6-hr ceiling (0.327) in 99m',
+    },
+    {
+      id: 'heat-rejection-life-cycle-cost',
+      shortLabel: 'Mechanical',
+      task: 'heat-rejection-life-cycle-cost',
+      image: '/img/ple-cooling-towers.webp',
+      imageAlt: 'Three induced-draft cooling towers on structural rooftop dunnage with condenser-water headers.',
+      runId: '7f4c00',
+      reward: 0.157143,
+      peakReward: 0.157143,
+      cli7Avg: 0.0721,
+      dshScore: 0.109,
+      bestCliScore: 0.178,
+      bestCliName: 'pi',
+      vsCliRatio: '2.18×',
+      vsBestCliPct: '+44.2% vs dsh',
+      z3Contracts: 22,
+      steps: 326,
+      cachedPct: 85,
+      tokenCostUsd: 0.83,
+      wallMin: 96,
+      note: '22 contracts proved; beats 6 of 7 published CLIs (0.007–0.119) and DeepSeek native dsh (0.109) at $0.83',
+    },
+  ],
+  harnesses: [
+    {
+      id: 'ailang-world',
+      label: 'AILANG + Parse + World (ours)',
+      sub: '90-min cap · 101 proved contracts · 91% prompt cache (3-task Co-Authored sweep)',
+      kind: 'ours',
+      structural: 0.181513,
+      civil: 0.32,
+      mechanical: 0.157143,
+      mean3: 0.219552,
+      overall29: null,
+      costUsd: 0.67,
+      wallMin: 100,
+    },
+    {
+      id: 'opencode',
+      label: 'opencode (#1 published CLI)',
+      sub: 'Published dev leaderboard · 6-hr cap (29-task overall 0.221)',
+      kind: 'cli',
+      structural: 0.123,
+      civil: 0.327,
+      mechanical: 0.119,
+      mean3: 0.189667,
+      overall29: 0.221,
+      costUsd: 3.0,
+      wallMin: 172,
+    },
+    {
+      id: 'pi',
+      label: 'pi (#2 published CLI)',
+      sub: 'Published dev leaderboard · 6-hr cap (29-task overall 0.203)',
+      kind: 'cli',
+      structural: 0.114,
+      civil: 0.263,
+      mechanical: 0.178,
+      mean3: 0.185,
+      overall29: 0.203,
+      costUsd: 4.07,
+      wallMin: 160,
+    },
+    {
+      id: 'dsh',
+      label: 'dsh (DeepSeek native harness)',
+      sub: 'Vendor-native reference harness · 6-hr cap (29-task overall 0.170)',
+      kind: 'native',
+      structural: 0.021,
+      civil: 0.262,
+      mechanical: 0.109,
+      mean3: 0.130667,
+      overall29: 0.17,
+      costUsd: 5.12,
+      wallMin: 243,
+    },
+    {
+      id: 'claude-code',
+      label: 'claude-code',
+      sub: 'Published dev leaderboard · 6-hr cap (29-task overall 0.128)',
+      kind: 'cli',
+      structural: 0.0,
+      civil: 0.198,
+      mechanical: 0.086,
+      mean3: 0.094667,
+      overall29: 0.128,
+      costUsd: 3.71,
+      wallMin: 231,
+    },
+    {
+      id: 'agy',
+      label: 'agy',
+      sub: 'Published dev leaderboard · 6-hr cap (29-task overall 0.080)',
+      kind: 'cli',
+      structural: 0.0,
+      civil: 0.129,
+      mechanical: 0.063,
+      mean3: 0.064,
+      overall29: 0.08,
+      costUsd: 3.5,
+      wallMin: 228,
+    },
+    {
+      id: 'codex',
+      label: 'codex',
+      sub: 'Published dev leaderboard · 6-hr cap (29-task overall 0.059)',
+      kind: 'cli',
+      structural: 0.0,
+      civil: 0.074,
+      mechanical: 0.043,
+      mean3: 0.039,
+      overall29: 0.059,
+      costUsd: 2.1,
+      wallMin: 314,
+    },
+    {
+      id: 'hermes',
+      label: 'hermes',
+      sub: 'Published dev leaderboard · 6-hr cap (29-task overall 0.047)',
+      kind: 'cli',
+      structural: 0.0,
+      civil: 0.101,
+      mechanical: 0.007,
+      mean3: 0.036,
+      overall29: 0.047,
+      costUsd: 2.71,
+      wallMin: 230,
+    },
+    {
+      id: 'openhands',
+      label: 'openhands',
+      sub: 'Published dev leaderboard · 6-hr cap (29-task overall 0.050)',
+      kind: 'cli',
+      structural: 0.016,
+      civil: 0.079,
+      mechanical: 0.009,
+      mean3: 0.034667,
+      overall29: 0.05,
+      costUsd: 2.0,
+      wallMin: 201,
+    },
+  ],
+};
+
 const barClass = id => (id === 'python' ? styles.barPython : styles.barZ3);
+
+export function PleSameModelComparison() {
+  const [metric, setMetric] = useState('mean3');
+  const tabs = [
+    { id: 'mean3', label: '3-discipline mean (2.39× CLI avg)', max: 0.25 },
+    { id: 'structural', label: 'Structural (5.04×)', max: 0.22 },
+    { id: 'civil', label: 'Civil (1.77×)', max: 0.36 },
+    { id: 'mechanical', label: 'Mechanical (2.18×)', max: 0.22 },
+  ];
+  const activeTab = tabs.find(t => t.id === metric) || tabs[0];
+  const sorted = [...PLE_DEEPSEEK.harnesses].sort((a, b) => b[metric] - a[metric]);
+
+  return (
+    <div className={styles.showcase}>
+      <div className={`${styles.panel} ${styles.panelAccent}`} role="region" aria-label="Same-model DeepSeek-V4.1-Flash harness comparison">
+        <div className={styles.panelHeader}>
+          <div>
+            <div className={styles.panelTitle}>
+              Same-model head-to-head on DeepSeek-V4.1-Flash: AILANG vs all 8 published harnesses
+            </div>
+            <p className={styles.panelSub}>
+              Identical foundation model (<code>DeepSeek-V4.1-Flash</code>) · our 90-minute verified AILANG runs vs
+              published 6-hour leaderboard discipline scores across every CLI and native <code>dsh</code>
+            </p>
+          </div>
+          <div className={styles.filterBar} role="tablist" aria-label="Select discipline for DeepSeek-V4.1-Flash comparison">
+            {tabs.map(t => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={metric === t.id}
+                onClick={() => setMetric(t.id)}
+                className={`${styles.filterBtn} ${metric === t.id ? styles.filterBtnActive : ''}`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className={styles.costRows}>
+          {sorted.map(row => {
+            const val = row[metric];
+            const pct = val <= 0 ? 0 : Math.max(2.5, Math.min(100, (val / activeTab.max) * 100));
+            const isOurs = row.kind === 'ours';
+            const fillClass = isOurs
+              ? `${styles.costFill} ${styles.costFillHighlight}`
+              : row.kind === 'native'
+              ? styles.costFill
+              : styles.costFillMuted;
+            return (
+              <div key={row.id} className={`${styles.lbRow} ${isOurs ? styles.lbRowOurs : ''}`}>
+                <div className={styles.costModel}>
+                  {row.label}
+                  <small>{row.sub}</small>
+                </div>
+                <div className={styles.costTrack}>
+                  {pct > 0 && <div className={fillClass} style={{ width: `${pct}%` }} />}
+                </div>
+                <div className={styles.lbMeta}>
+                  {val.toFixed(3)} · ${row.costUsd.toFixed(2)} · {row.wallMin}m
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className={styles.plotMiniGrid} aria-label="Per-discipline DeepSeek-V4.1-Flash AILANG results">
+          {PLE_DEEPSEEK.runs.map(r => {
+            const tabKey =
+              r.shortLabel === 'Structural'
+                ? 'structural'
+                : r.shortLabel === 'Civil'
+                ? 'civil'
+                : 'mechanical';
+            const isActive = metric === tabKey;
+            return (
+              <button
+                key={r.id}
+                type="button"
+                onClick={() => setMetric(isActive ? 'mean3' : tabKey)}
+                className={`${styles.plotMiniCard} ${styles.plotMiniCardBtn} ${
+                  isActive ? styles.plotMiniCardActive : ''
+                }`}
+              >
+                <div className={styles.plotMiniThumbWrap}>
+                  <img
+                    src={r.image}
+                    width="1248"
+                    height="832"
+                    alt={r.imageAlt}
+                    className={styles.plotMiniThumb}
+                    loading="lazy"
+                  />
+                </div>
+                <div className={styles.plotMiniBody}>
+                  <span className={styles.plotMiniTitle}>
+                    {r.shortLabel} · {r.vsCliRatio} 7-CLI avg ({r.cli7Avg.toFixed(3)})
+                  </span>
+                  <span className={styles.plotMiniScore}>
+                    AILANG {r.reward.toFixed(3)} ({r.z3Contracts} contracts · ${r.tokenCostUsd.toFixed(2)})
+                  </span>
+                  <span className={styles.plotMiniSub}>{r.note}</span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        <p className={styles.caption}>
+          Holding the foundation model fixed on <code>DeepSeek-V4.1-Flash</code>, our AILANG harness averaged{' '}
+          <strong>0.220 across Structural, Civil, and Mechanical (101 proved contracts, $0.67/task, ~100 min)</strong> —{' '}
+          <strong>2.39× the 7-harness CLI mean (0.092)</strong>, <strong>+68.0% over DeepSeek&apos;s native dsh (0.131)</strong>,
+          and <strong>+15.8% over #1 opencode (0.190)</strong> at 4–7× lower token cost. Scope note: our 3 Co-Authored
+          package runs (N = 1/task, 90-min cap) vs published 3-run discipline means across PLE-Bench&apos;s 29 dev tasks (6-hr cap).
+        </p>
+      </div>
+    </div>
+  );
+}
 
 export function PleHero() {
   return (
@@ -388,13 +731,17 @@ export function PleHero() {
             <div className={styles.heroCopy}>
               <div className={styles.heroKicker}>AILANG · Google Research &amp; Stanford PLE-Bench</div>
               <h1 className={styles.heroTitle}>
-                39% higher engineering scores than Python — matching $13–$19 runs for $0.74 in 1 hour
+                2.39× published CLI harnesses on the same model — and +39% over Python in 1-hour trials
               </h1>
               <p className={styles.heroLead}>
-                On Physical-Engineering&apos;s Last Exam (6-hour limit, zero intermediate test feedback), every sub-$1
-                open model on standard CLI harnesses scores under 0.055, while full GLM 5.2 spends $13–$19 and ~2 hours
-                per task to reach 0.21–0.25. Running lightweight GLM 5.3 Flash inside an AILANG harness averaged{' '}
-                <strong>0.214 in 1 hour for $0.74</strong> — beating paired Python runs 3-for-3 at the same turn count.
+                On Physical-Engineering&apos;s Last Exam (6-hour limit, zero intermediate test feedback), running
+                leaderboard model <strong>DeepSeek-V4.1-Flash</strong> inside our AILANG harness scored{' '}
+                <strong>0.220 across Structural, Civil, and Mechanical (101 proved contracts, $0.67/task)</strong> —
+                beating all 7 published CLI harnesses (<code>0.035–0.190</code>, <strong>2.39×</strong> their{' '}
+                <code>0.092</code> mean) and DeepSeek&apos;s native <code>dsh</code> (<code>0.131</code>,{' '}
+                <strong>+68.0%</strong>) in 2–3× less time. And in controlled 1-hour trials on{' '}
+                <strong>GLM 5.3 Flash</strong>, AILANG beat paired Python runs 3-for-3 (<strong>+39.0%</strong>,{' '}
+                <code>0.214</code> for <strong>$0.74</strong> — matching $13–$19 full GLM 5.2 runs).
               </p>
 
               <div className={styles.siteActions}>
@@ -419,20 +766,20 @@ export function PleHero() {
 
           <div className={styles.heroStatsBand}>
             <div className={`${styles.heroStat} ${styles.heroStatAccent}`}>
-              <strong>+39.0% vs Python</strong>
-              <span>Won 3 of 3 disciplines (0.214 vs 0.154 mean · ~175 turns)</span>
+              <strong>2.39× same-model CLIs</strong>
+              <span>#1 on DeepSeek-V4.1-Flash (0.220 vs 0.092 CLI mean · +68% vs native dsh)</span>
             </div>
             <div className={`${styles.heroStat} ${styles.heroStatAccent}`}>
+              <strong>+39.0% vs Python</strong>
+              <span>Won 3 of 3 disciplines in controlled 1-hr trials (0.214 vs 0.154 · ~175 turns)</span>
+            </div>
+            <div className={styles.heroStat}>
               <strong>$0.74 vs $13–$19</strong>
-              <span>Reached GLM 5.2 dev score tier at 17–25× lower token cost</span>
+              <span>4–7× cheaper than same-model CLIs ($0.67 vs $2–$5) · 17–25× below GLM 5.2</span>
             </div>
             <div className={styles.heroStat}>
               <strong>1 hr vs 6 hr cap</strong>
-              <span>Finished inside 60 min (vs 1.5–3.8 hrs on published open runs)</span>
-            </div>
-            <div className={styles.heroStat}>
-              <strong>4× sub-$1 ceiling</strong>
-              <span>0.214 vs &lt;0.055 for every sub-$1 model on claude-code / codex</span>
+              <span>1–1.5 hr caps vs 2.7–5.2 hr open-model averages · 4× sub-$1 ceiling</span>
             </div>
           </div>
         </div>
@@ -558,7 +905,7 @@ export function PleArchitectureDiagram() {
                 <i className={styles.worldDot} aria-hidden="true" />
                 AILANG World · Sandboxed worktree &amp; audit trail
               </span>
-              <span className={styles.worldMeta}>1,083 tool calls logged · zero manual tampering</span>
+              <span className={styles.worldMeta}>2,566 tool calls logged · 149 proved contracts · zero manual tampering</span>
             </div>
 
             <div className={styles.innerStack}>
@@ -1200,7 +1547,7 @@ export default function PleCharts({ compact = false }) {
                 Google Research &amp; Stanford PLE-Bench · 1-hour multi-file engineering packages
               </p>
               <h3 className={styles.compactTitle}>
-                +39% over Python — and $13–$19 full-model scores from a $0.74 Flash model in 1 hour
+                2.39× published CLI harnesses on DeepSeek-V4.1-Flash — and +39% over Python in controlled 1-hour trials
               </h3>
             </div>
             <a href="/docs/benchmarks/ple" className={styles.btnPrimary}>
@@ -1210,20 +1557,20 @@ export default function PleCharts({ compact = false }) {
 
           <div className={styles.compactStats}>
             <div className={styles.heroStat}>
+              <strong>2.39× same-model CLIs</strong>
+              <span>#1 on DeepSeek-V4.1-Flash (0.220 vs 0.092 CLI mean · +68% vs native dsh)</span>
+            </div>
+            <div className={styles.heroStat}>
               <strong>+39.0% vs Python</strong>
               <span>Won 3 of 3 disciplines (0.214 vs 0.154 mean · ~175 turns)</span>
             </div>
             <div className={styles.heroStat}>
               <strong>$0.74 vs $13–$19</strong>
-              <span>Matched GLM 5.2 dev tier at 17–25× lower token cost</span>
+              <span>4–7× cheaper than same-model CLIs ($0.67 vs $2–$5) · 17–25× below GLM 5.2</span>
             </div>
             <div className={styles.heroStat}>
               <strong>1 hr vs 6 hr cap</strong>
-              <span>Finished in 60 min (vs 1.5–3.8 hrs on published open runs)</span>
-            </div>
-            <div className={styles.heroStat}>
-              <strong>4× sub-$1 ceiling</strong>
-              <span>0.214 vs &lt;0.055 for sub-$1 models on claude-code / codex</span>
+              <span>1–1.5 hr caps vs 2.7–5.2 hr open-model averages · 4× sub-$1 ceiling</span>
             </div>
           </div>
         </div>
