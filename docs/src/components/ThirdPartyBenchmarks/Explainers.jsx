@@ -53,8 +53,8 @@ export const BENCHES = [
     agent: true,
     question: 'Can an agent turn a real engineering project folder into a coordinated deliverable package?',
     flow: ['11–49 project files', 'Agent session, 60–90m', '5–8 deliverable files', 'Blind engineering tests'],
-    headline: '2.39× CLIs · +39% vs Py',
-    headlineSub: 'Same-model #1 on DeepSeek-V4.1-Flash (0.220 vs 0.092 7-CLI mean, +68% vs native dsh) & 3-for-3 over Python',
+    headline: '2.49× same-model CLIs',
+    headlineSub: '#1 of 9 harnesses on DeepSeek-V4.1-Flash (0.229 vs 0.092 7-CLI mean, +75% vs native dsh) at 4–7× lower cost',
   },
 ];
 

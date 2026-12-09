@@ -71,10 +71,10 @@ export const PLE_PILOT = {
     },
     {
       label: 'DeepSeek-V4.1-Flash — AILANG harness (ours)',
-      sub: 'Same-model 3-discipline sweep · 90m cap · 101 proved contracts',
-      score: 0.22,
-      displayScore: '0.220 (2.39× CLI avg)',
-      meta: '$0.67 · ~1.6h',
+      sub: 'Same-model 3-discipline sweep · 90m cap · 114 proved contracts',
+      score: 0.229,
+      displayScore: '0.229 (2.49× CLI avg)',
+      meta: '$0.68 · ~1.7h',
       kind: 'ours',
     },
     {
@@ -383,18 +383,18 @@ export const PLE_PILOT = {
 export const PLE_DEEPSEEK = {
   model: 'DeepSeek-V4.1-Flash (same model across all 9 harnesses)',
   summary: {
-    ailangMean3: 0.219552,
+    ailangMean3: 0.229076,
     cli7Mean3: 0.091857,
     dshMean3: 0.130667,
     bestCliMean3: 0.189667,
-    vsCli7Ratio: '2.39×',
-    vsDshLiftPct: '+68.0%',
-    vsBestCliLiftPct: '+15.8%',
-    totalZ3Contracts: 101,
-    totalWorldActions: 1483,
-    avgTurns: 317,
-    avgTokenCostUsd: 0.67,
-    avgCacheHitPct: 91,
+    vsCli7Ratio: '2.49×',
+    vsDshLiftPct: '+75.3%',
+    vsBestCliLiftPct: '+20.8%',
+    totalZ3Contracts: 114,
+    totalWorldActions: 1486,
+    avgTurns: 340,
+    avgTokenCostUsd: 0.68,
+    avgCacheHitPct: 93,
     wallCapMin: 90,
   },
   runs: [
@@ -448,36 +448,36 @@ export const PLE_DEEPSEEK = {
       task: 'heat-rejection-life-cycle-cost',
       image: '/img/ple-cooling-towers.webp',
       imageAlt: 'Three induced-draft cooling towers on structural rooftop dunnage with condenser-water headers.',
-      runId: '7f4c00',
-      reward: 0.157143,
-      peakReward: 0.157143,
+      runId: 'd59ea3',
+      reward: 0.185714,
+      peakReward: 0.185714,
       cli7Avg: 0.0721,
       dshScore: 0.109,
       bestCliScore: 0.178,
       bestCliName: 'pi',
-      vsCliRatio: '2.18×',
-      vsBestCliPct: '+44.2% vs dsh',
-      z3Contracts: 22,
-      steps: 326,
-      cachedPct: 85,
-      tokenCostUsd: 0.83,
-      wallMin: 96,
-      note: '22 contracts proved; beats 6 of 7 published CLIs (0.007–0.119) and DeepSeek native dsh (0.109) at $0.83',
+      vsCliRatio: '2.58×',
+      vsBestCliPct: '+4.3% vs #1 pi',
+      z3Contracts: 35,
+      steps: 396,
+      cachedPct: 94,
+      tokenCostUsd: 0.84,
+      wallMin: 100,
+      note: '35 contracts proved; beats all 7 published CLIs (incl. #1 pi 0.178 & opencode 0.119) plus native dsh (0.109, +70.4%)',
     },
   ],
   harnesses: [
     {
       id: 'ailang-world',
       label: 'AILANG + Parse + World (ours)',
-      sub: '90-min cap · 101 proved contracts · 91% prompt cache (3-task Co-Authored sweep)',
+      sub: '90-min cap · 114 proved contracts · 93% prompt cache (3-task Co-Authored sweep)',
       kind: 'ours',
       structural: 0.181513,
       civil: 0.32,
-      mechanical: 0.157143,
-      mean3: 0.219552,
+      mechanical: 0.185714,
+      mean3: 0.229076,
       overall29: null,
-      costUsd: 0.67,
-      wallMin: 100,
+      costUsd: 0.68,
+      wallMin: 101,
     },
     {
       id: 'opencode',
@@ -591,10 +591,10 @@ const barClass = id => (id === 'python' ? styles.barPython : styles.barZ3);
 export function PleSameModelComparison() {
   const [metric, setMetric] = useState('mean3');
   const tabs = [
-    { id: 'mean3', label: '3-discipline mean (2.39× CLI avg)', max: 0.25 },
+    { id: 'mean3', label: '3-discipline mean (2.49× CLI avg)', max: 0.25 },
     { id: 'structural', label: 'Structural (5.04×)', max: 0.22 },
     { id: 'civil', label: 'Civil (1.77×)', max: 0.36 },
-    { id: 'mechanical', label: 'Mechanical (2.18×)', max: 0.22 },
+    { id: 'mechanical', label: 'Mechanical (2.58×)', max: 0.22 },
   ];
   const activeTab = tabs.find(t => t.id === metric) || tabs[0];
   const sorted = [...PLE_DEEPSEEK.harnesses].sort((a, b) => b[metric] - a[metric]);
@@ -699,9 +699,9 @@ export function PleSameModelComparison() {
 
         <p className={styles.caption}>
           Holding the foundation model fixed on <code>DeepSeek-V4.1-Flash</code>, our AILANG harness averaged{' '}
-          <strong>0.220 across Structural, Civil, and Mechanical (101 proved contracts, $0.67/task, ~100 min)</strong> —{' '}
-          <strong>2.39× the 7-harness CLI mean (0.092)</strong>, <strong>+68.0% over DeepSeek&apos;s native dsh (0.131)</strong>,
-          and <strong>+15.8% over #1 opencode (0.190)</strong> at 4–7× lower token cost. Scope note: our 3 Co-Authored
+          <strong>0.229 across Structural, Civil, and Mechanical (114 proved contracts, $0.68/task, ~101 min)</strong> —{' '}
+          <strong>2.49× the 7-harness CLI mean (0.092)</strong>, <strong>+75.3% over DeepSeek&apos;s native dsh (0.131)</strong>,
+          and <strong>+20.8% over #1 opencode (0.190)</strong> at 4–7× lower token cost. Scope note: our 3 Co-Authored
           package runs (N = 1/task, 90-min cap) vs published 3-run discipline means across PLE-Bench&apos;s 29 dev tasks (6-hr cap).
         </p>
       </div>
@@ -731,21 +731,19 @@ export function PleHero() {
             <div className={styles.heroCopy}>
               <div className={styles.heroKicker}>AILANG · Google Research &amp; Stanford PLE-Bench</div>
               <h1 className={styles.heroTitle}>
-                2.39× published CLI harnesses on the same model — and +39% over Python in 1-hour trials
+                2.49× published CLI harnesses on the same model — #1 across all 9 harnesses on PLE-Bench
               </h1>
               <p className={styles.heroLead}>
-                On Physical-Engineering&apos;s Last Exam (6-hour limit, zero intermediate test feedback), running
-                leaderboard model <strong>DeepSeek-V4.1-Flash</strong> inside our AILANG harness scored{' '}
-                <strong>0.220 across Structural, Civil, and Mechanical (101 proved contracts, $0.67/task)</strong> —
-                beating all 7 published CLI harnesses (<code>0.035–0.190</code>, <strong>2.39×</strong> their{' '}
-                <code>0.092</code> mean) and DeepSeek&apos;s native <code>dsh</code> (<code>0.131</code>,{' '}
-                <strong>+68.0%</strong>) in 2–3× less time. And in controlled 1-hour trials on{' '}
-                <strong>GLM 5.3 Flash</strong>, AILANG beat paired Python runs 3-for-3 (<strong>+39.0%</strong>,{' '}
-                <code>0.214</code> for <strong>$0.74</strong> — matching $13–$19 full GLM 5.2 runs).
+                On Physical-Engineering&apos;s Last Exam (zero intermediate test feedback, blind engineering graders),
+                running leaderboard model <strong>DeepSeek-V4.1-Flash</strong> inside our AILANG harness scored{' '}
+                <strong>0.229 across Structural, Civil, and Mechanical (114 proved contracts, $0.68/task)</strong> —
+                outscoring all 7 published CLI harnesses (<code>0.035–0.190</code>, <strong>2.49×</strong> their{' '}
+                <code>0.092</code> mean) and DeepSeek&apos;s own native <code>dsh</code> harness (<code>0.131</code>,{' '}
+                <strong>+75.3%</strong>) in half the runtime and at 4–7× lower token cost.
               </p>
 
               <div className={styles.siteActions}>
-                <a href="#results-vs-python" className={styles.btnPrimary}>
+                <a href="#results" className={styles.btnPrimary}>
                   See the results
                 </a>
                 <a href="#how-it-works" className={styles.btnPaperSecondary}>
@@ -766,20 +764,20 @@ export function PleHero() {
 
           <div className={styles.heroStatsBand}>
             <div className={`${styles.heroStat} ${styles.heroStatAccent}`}>
-              <strong>2.39× same-model CLIs</strong>
-              <span>#1 on DeepSeek-V4.1-Flash (0.220 vs 0.092 CLI mean · +68% vs native dsh)</span>
+              <strong>2.49× published CLIs</strong>
+              <span>#1 of 9 harnesses on DeepSeek-V4.1-Flash (0.229 vs 0.092 7-CLI mean)</span>
             </div>
             <div className={`${styles.heroStat} ${styles.heroStatAccent}`}>
-              <strong>+39.0% vs Python</strong>
-              <span>Won 3 of 3 disciplines in controlled 1-hr trials (0.214 vs 0.154 · ~175 turns)</span>
+              <strong>+75.3% vs native dsh</strong>
+              <span>Won 3 of 3 disciplines over DeepSeek&apos;s vendor harness (+20.8% vs #1 opencode)</span>
             </div>
             <div className={styles.heroStat}>
-              <strong>$0.74 vs $13–$19</strong>
-              <span>4–7× cheaper than same-model CLIs ($0.67 vs $2–$5) · 17–25× below GLM 5.2</span>
+              <strong>$0.68 vs $2.00–$5.12</strong>
+              <span>4–7× lower API token cost per package (114 contracts proved before emission)</span>
             </div>
             <div className={styles.heroStat}>
-              <strong>1 hr vs 6 hr cap</strong>
-              <span>1–1.5 hr caps vs 2.7–5.2 hr open-model averages · 4× sub-$1 ceiling</span>
+              <strong>~1.7 hr vs 2.7–5.2 hr</strong>
+              <span>90-min cap vs 6-hr published cap · beats all 7/7 CLIs on Structural &amp; Mechanical</span>
             </div>
           </div>
         </div>
@@ -905,7 +903,7 @@ export function PleArchitectureDiagram() {
                 <i className={styles.worldDot} aria-hidden="true" />
                 AILANG World · Sandboxed worktree &amp; audit trail
               </span>
-              <span className={styles.worldMeta}>2,566 tool calls logged · 149 proved contracts · zero manual tampering</span>
+              <span className={styles.worldMeta}>1,486 tool calls logged · 114 proved contracts · zero manual tampering</span>
             </div>
 
             <div className={styles.innerStack}>
@@ -974,7 +972,7 @@ export function PleArchitectureDiagram() {
                 <div className={styles.fileChip}>Engineering reports (.md)</div>
               </div>
             </div>
-            <div className={styles.archFoot}>5–8 coordinated files (+39% vs Python)</div>
+            <div className={styles.archFoot}>5–8 coordinated files (2.49× published CLIs)</div>
           </div>
         </div>
       </div>
@@ -988,13 +986,13 @@ export function PleWhyDiagram() {
       <div className={styles.lanesWrap}>
         <div className={styles.lane}>
           <div className={styles.laneHead}>
-            <span className={styles.laneTitle}>Standard Python loop — why scores stall</span>
-            <span className={styles.laneScore}>0.154 avg blind score (175 turns · $0.63)</span>
+            <span className={styles.laneTitle}>Standard CLI harnesses — why scores stall</span>
+            <span className={styles.laneScore}>0.092 7-CLI mean ($2.00–$4.07 · 2.7–5.2h)</span>
           </div>
           <div className={styles.laneSteps}>
             <div className={styles.laneStep}>
               <strong>1. Ad-hoc file scripts</strong>
-              Spends turns writing custom readers for .dxf, .idf &amp; 12k-row CSVs
+              Spends hours writing custom readers for .dxf, .idf &amp; 12k-row CSVs
             </div>
             <div className={styles.laneStep}>
               <strong>2. Single-point checks</strong>
@@ -1013,8 +1011,8 @@ export function PleWhyDiagram() {
 
         <div className={`${styles.lane} ${styles.laneOrange}`}>
           <div className={styles.laneHead}>
-            <span className={styles.laneTitle}>AILANG loop — single verified source of truth</span>
-            <span className={styles.laneScore}>0.214 avg blind score (+39.0% · 177 turns · $0.74)</span>
+            <span className={styles.laneTitle}>AILANG harness — single verified source of truth</span>
+            <span className={styles.laneScore}>0.229 mean (2.49× CLIs · $0.68 · ~1.7h)</span>
           </div>
           <div className={styles.laneSteps}>
             <div className={styles.laneStep}>
@@ -1023,15 +1021,15 @@ export function PleWhyDiagram() {
             </div>
             <div className={styles.laneStep}>
               <strong>2. Proved contracts</strong>
-              Verifies physics &amp; code bounds across all valid inputs (48 contracts)
+              Verifies physics &amp; code bounds across all valid inputs (114 contracts)
             </div>
             <div className={styles.laneStep}>
               <strong>3. One model → all files</strong>
               Every .xlsx, .dxf, .csv &amp; .md renders from the same verified JSON
             </div>
             <div className={`${styles.laneStep} ${styles.laneStepWin}`}>
-              <strong>4. 3-for-3 discipline win</strong>
-              Wins Structural (+34.6%), Civil (+35.8%) &amp; Mechanical (+50.0%)
+              <strong>4. #1 across all 9 harnesses</strong>
+              Structural 5.04× · Civil 1.77× · Mechanical 2.58× (+75.3% vs native dsh)
             </div>
           </div>
         </div>
@@ -1050,7 +1048,7 @@ export function PleRealWorldAnatomy() {
       <div className={`${styles.panel} ${styles.panelAccent}`}>
         <div>
           <div className={styles.panelTitle}>
-            Inside a 1-hour task: coupled physics, CAD plans, and conflicting revisions
+            Inside an engineering task: coupled physics, CAD plans, and conflicting revisions
           </div>
           <p className={styles.panelSub}>
             Click any of the 3 engineering tasks below to inspect the physical system and constraints behind its brief
@@ -1060,6 +1058,7 @@ export function PleRealWorldAnatomy() {
         <div className={styles.anatomyTabStrip} role="tablist" aria-label="Select engineering task anatomy">
           {[PLE_PILOT.disciplines[2], PLE_PILOT.disciplines[0], PLE_PILOT.disciplines[1]].map(d => {
             const isSelected = selectedId === d.id;
+            const dsRun = PLE_DEEPSEEK.runs.find(r => r.id === d.id);
             return (
               <button
                 key={d.id}
@@ -1081,7 +1080,7 @@ export function PleRealWorldAnatomy() {
                 <span className={styles.anatomyTabText}>
                   <span className={styles.anatomyTabLabel}>{d.shortSystem}</span>
                   <span className={styles.anatomyTabMeta}>
-                    {d.shortLabel} · {d.liftPct} vs Python
+                    {d.shortLabel} · {dsRun ? `${dsRun.vsCliRatio} CLI avg` : d.liftPct}
                   </span>
                 </span>
                 <span className={styles.anatomyTabState}>{isSelected ? 'Selected' : 'View →'}</span>
@@ -1139,58 +1138,65 @@ export function PleProjectPackages() {
   return (
     <div className={styles.showcase}>
       <div className={styles.taskGrid}>
-        {PLE_PILOT.disciplines.map(d => (
-          <div key={d.id} className={styles.taskCard}>
-            <div>
-              <div className={styles.taskThumbWrap}>
-                <img
-                  src={d.image}
-                  width="1248"
-                  height="832"
-                  alt={d.imageAlt}
-                  className={styles.taskThumb}
-                  loading="lazy"
-                />
-              </div>
-              <div className={styles.taskTop}>
-                <span className={styles.taskDisc}>{d.discipline}</span>
-                <span className={styles.taskDelta}>{d.liftPct} vs Python</span>
-              </div>
-              <h3 className={styles.taskName}>{d.task}</h3>
-              <p className={styles.taskBrief}>{d.brief}</p>
+        {PLE_PILOT.disciplines.map(d => {
+          const dsRun = PLE_DEEPSEEK.runs.find(r => r.id === d.id);
+          return (
+            <div key={d.id} className={styles.taskCard}>
+              <div>
+                <div className={styles.taskThumbWrap}>
+                  <img
+                    src={d.image}
+                    width="1248"
+                    height="832"
+                    alt={d.imageAlt}
+                    className={styles.taskThumb}
+                    loading="lazy"
+                  />
+                </div>
+                <div className={styles.taskTop}>
+                  <span className={styles.taskDisc}>{d.discipline}</span>
+                  <span className={styles.taskDelta}>{dsRun ? `${dsRun.vsCliRatio} CLI avg` : d.liftPct}</span>
+                </div>
+                <h3 className={styles.taskName}>{d.task}</h3>
+                <p className={styles.taskBrief}>{d.brief}</p>
 
-              <div className={styles.ioBlock}>
-                <div className={styles.ioHeading}>Inputs provided</div>
-                <div className={styles.tagList}>
-                  {d.inputTags.map(t => (
-                    <span key={t} className={styles.tagItem}>
-                      {t}
-                    </span>
-                  ))}
+                <div className={styles.ioBlock}>
+                  <div className={styles.ioHeading}>Inputs provided</div>
+                  <div className={styles.tagList}>
+                    {d.inputTags.map(t => (
+                      <span key={t} className={styles.tagItem}>
+                        {t}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                <div className={styles.ioBlock}>
+                  <div className={styles.ioHeading}>Deliverables produced (submission.zip)</div>
+                  <div className={styles.tagList}>
+                    {d.outputTags.map(t => (
+                      <span key={t} className={`${styles.tagItem} ${styles.tagItemOut}`}>
+                        {t}
+                      </span>
+                    ))}
+                  </div>
                 </div>
               </div>
 
-              <div className={styles.ioBlock}>
-                <div className={styles.ioHeading}>Deliverables produced (submission.zip)</div>
-                <div className={styles.tagList}>
-                  {d.outputTags.map(t => (
-                    <span key={t} className={`${styles.tagItem} ${styles.tagItemOut}`}>
-                      {t}
-                    </span>
-                  ))}
+              <div>
+                <div className={styles.taskFoot}>
+                  <span>
+                    {dsRun
+                      ? `AILANG ${dsRun.reward.toFixed(3)} ($${dsRun.tokenCostUsd.toFixed(2)}) vs ${dsRun.cli7Avg.toFixed(3)} CLI avg`
+                      : d.scoreLine}
+                  </span>
+                  <strong>{dsRun ? dsRun.z3Contracts : d.z3Proved} contracts</strong>
                 </div>
+                <div className={styles.archFoot}>{dsRun ? dsRun.note : d.publishedNote}</div>
               </div>
             </div>
-
-            <div>
-              <div className={styles.taskFoot}>
-                <span>{d.scoreLine}</span>
-                <strong>{d.z3Proved} contracts</strong>
-              </div>
-              <div className={styles.archFoot}>{d.publishedNote}</div>
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
@@ -1544,10 +1550,10 @@ export default function PleCharts({ compact = false }) {
           <div className={styles.compactTop}>
             <div>
               <p className={styles.compactSub}>
-                Google Research &amp; Stanford PLE-Bench · 1-hour multi-file engineering packages
+                Google Research &amp; Stanford PLE-Bench · Long-horizon multi-file engineering packages
               </p>
               <h3 className={styles.compactTitle}>
-                2.39× published CLI harnesses on DeepSeek-V4.1-Flash — and +39% over Python in controlled 1-hour trials
+                2.49× published CLI harnesses on DeepSeek-V4.1-Flash — #1 across all 9 harnesses at 4–7× lower cost
               </h3>
             </div>
             <a href="/docs/benchmarks/ple" className={styles.btnPrimary}>
@@ -1557,25 +1563,25 @@ export default function PleCharts({ compact = false }) {
 
           <div className={styles.compactStats}>
             <div className={styles.heroStat}>
-              <strong>2.39× same-model CLIs</strong>
-              <span>#1 on DeepSeek-V4.1-Flash (0.220 vs 0.092 CLI mean · +68% vs native dsh)</span>
+              <strong>2.49× published CLIs</strong>
+              <span>#1 of 9 harnesses on DeepSeek-V4.1-Flash (0.229 vs 0.092 7-CLI mean)</span>
             </div>
             <div className={styles.heroStat}>
-              <strong>+39.0% vs Python</strong>
-              <span>Won 3 of 3 disciplines (0.214 vs 0.154 mean · ~175 turns)</span>
+              <strong>+75.3% vs native dsh</strong>
+              <span>Won 3 of 3 disciplines over DeepSeek&apos;s vendor harness (+20.8% vs #1 opencode)</span>
             </div>
             <div className={styles.heroStat}>
-              <strong>$0.74 vs $13–$19</strong>
-              <span>4–7× cheaper than same-model CLIs ($0.67 vs $2–$5) · 17–25× below GLM 5.2</span>
+              <strong>$0.68 vs $2.00–$5.12</strong>
+              <span>4–7× lower API token cost per package · 114 proved contracts</span>
             </div>
             <div className={styles.heroStat}>
-              <strong>1 hr vs 6 hr cap</strong>
-              <span>1–1.5 hr caps vs 2.7–5.2 hr open-model averages · 4× sub-$1 ceiling</span>
+              <strong>~1.7 hr vs 2.7–5.2 hr</strong>
+              <span>90-min cap vs 6-hr published cap · beats all 7/7 CLIs on Structural &amp; Mechanical</span>
             </div>
           </div>
         </div>
 
-        <PleDisciplineChart clipPrefix="ple-compact" />
+        <PleSameModelComparison />
       </div>
     );
   }
@@ -1583,6 +1589,96 @@ export default function PleCharts({ compact = false }) {
   return (
     <div className={styles.showcase}>
       <PleDisciplineChart filterId={filterId} onSelectFilter={setFilterId} clipPrefix="ple-full" />
+    </div>
+  );
+}
+
+export function PleLanguageAblationDetails() {
+  return (
+    <div className={styles.showcase} id="language-ablation">
+      <details className={styles.ablationDetails}>
+        <summary className={styles.ablationSummary}>
+          <span className={styles.ablationSummaryTitle}>
+            <span>
+              Controlled language-isolation ablation: AILANG vs Python inside the same harness (+39.0% across 3 of 3 disciplines)
+            </span>
+            <small>
+              Isolates language &amp; contract verification from harness scaffolding on GLM 5.3 Flash (1-hour cap · ~175 turns · $0.74/task)
+            </small>
+          </span>
+          <span className={styles.ablationSummaryCta}>Expand ablation study ▾</span>
+        </summary>
+
+        <div className={styles.ablationBody}>
+          <p className={styles.ablationLead}>
+            To test whether AILANG itself — rather than document parsing or harness orchestration alone — drives higher
+            engineering accuracy, we also ran paired 1-hour trials on <code>GLM 5.3 Flash</code> holding the harness,
+            parsed corpus, and ~175-turn budget constant while swapping only the design &amp; verification language (
+            <strong>AILANG</strong> vs <strong>Python</strong>). AILANG won 3 of 3 disciplines (<strong>+39.0%</strong>{' '}
+            mean lift, <code>0.2137</code> vs <code>0.1538</code>):
+          </p>
+
+          <PleCharts />
+
+          <div className={styles.ablationTableWrap}>
+            <table className={styles.ablationTable}>
+              <thead>
+                <tr>
+                  <th>Discipline &amp; task</th>
+                  <th>Deliverables produced</th>
+                  <th className={styles.numCol}>Python</th>
+                  <th className={styles.numCol}>AILANG</th>
+                  <th className={styles.numCol}>Delta</th>
+                  <th className={styles.numCol}>Turns (AILANG / Py)</th>
+                  <th className={styles.numCol}>API cost</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Structural</strong> (<code>seismic-diaphragm-shear</code>)</td>
+                  <td>2× .xlsx, 1× .dxf, 1× .json, 1× .md</td>
+                  <td className={styles.numCol}>0.1311</td>
+                  <td className={styles.numCol}><strong>0.1765</strong></td>
+                  <td className={styles.numCol}><strong>+34.6%</strong></td>
+                  <td className={styles.numCol}>269 / 263</td>
+                  <td className={styles.numCol}>$1.02</td>
+                </tr>
+                <tr>
+                  <td><strong>Civil</strong> (<code>frame-extension-method</code>)</td>
+                  <td>4× .csv, 1× .json, 1× .md</td>
+                  <td className={styles.numCol}>0.2159</td>
+                  <td className={styles.numCol}><strong>0.2933</strong></td>
+                  <td className={styles.numCol}><strong>+35.8%</strong></td>
+                  <td className={styles.numCol}><strong>136</strong> / 147</td>
+                  <td className={styles.numCol}>$0.46</td>
+                </tr>
+                <tr>
+                  <td><strong>Mechanical</strong> (<code>heat-rejection-life-cycle-cost</code>)</td>
+                  <td>3× .xlsx, 3× .dxf, 1× .csv, 1× .md</td>
+                  <td className={styles.numCol}>0.1143</td>
+                  <td className={styles.numCol}><strong>0.1714</strong></td>
+                  <td className={styles.numCol}><strong>+50.0%</strong></td>
+                  <td className={styles.numCol}>127 / 116</td>
+                  <td className={styles.numCol}>$0.73</td>
+                </tr>
+                <tr>
+                  <td><strong>3-discipline mean</strong></td>
+                  <td><strong>19 coordinated files across 3 packages</strong></td>
+                  <td className={styles.numCol}>0.1538</td>
+                  <td className={styles.numCol}><strong>0.2137</strong></td>
+                  <td className={styles.numCol}><strong>+39.0%</strong></td>
+                  <td className={styles.numCol}><strong>177 / 175</strong></td>
+                  <td className={styles.numCol}><strong>$0.74</strong></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <PleLeaderboardContext />
+
+          <PleCostProjector />
+        </div>
+      </details>
     </div>
   );
 }

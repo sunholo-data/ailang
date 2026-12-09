@@ -36,6 +36,7 @@ const {
   PleProjectPackages,
   PleCostProjector,
   PleContactCta,
+  PleLanguageAblationDetails,
 } = require('./PleCharts.jsx');
 
 const cell = (source, model, lang, runs, passes, firstTry, extra = {}) => ({ source, model, name: model.toUpperCase(),
@@ -120,12 +121,27 @@ test('PleCharts and showcase components render hero hook, leaderboard context, a
   const packagesHtml = renderToStaticMarkup(React.createElement(PleProjectPackages));
   const costHtml = renderToStaticMarkup(React.createElement(PleCostProjector));
   const ctaHtml = renderToStaticMarkup(React.createElement(PleContactCta));
+  const ablationHtml = renderToStaticMarkup(React.createElement(PleLanguageAblationDetails));
 
-  const combined = [heroHtml, sameModelHtml, fullHtml, compactHtml, lbHtml, anatomyHtml, archHtml, whyHtml, packagesHtml, costHtml, ctaHtml].join('\n');
+  const combined = [heroHtml, sameModelHtml, fullHtml, compactHtml, lbHtml, anatomyHtml, archHtml, whyHtml, packagesHtml, costHtml, ctaHtml, ablationHtml].join('\n');
   assert.doesNotMatch(combined, /\$0 billed/i);
   assert.doesNotMatch(combined, /flat-rate/i);
   assert.doesNotMatch(combined, /no Z3/i);
   assert.doesNotMatch(combined, /without Z3/i);
+
+  // Main-flow components must present ONE cohesive DeepSeek-V4.1-Flash headline with zero GLM/two-result clutter
+  const mainFlow = [heroHtml, sameModelHtml, compactHtml, anatomyHtml, archHtml, whyHtml, packagesHtml, ctaHtml].join('\n');
+  assert.doesNotMatch(mainFlow, /GLM 5\.3/i, 'GLM 5.3 ablation stays out of the main page flow');
+  assert.doesNotMatch(mainFlow, /0\.214/, 'GLM 0.214 score stays out of the main page flow');
+  assert.doesNotMatch(mainFlow, /\+39\.0%/, '+39.0% ablation stays out of the main page flow');
+
+  // Collapsed <details> appendix holds the controlled GLM 5.3 Flash AILANG-vs-Python ablation, closed by default
+  assert.match(ablationHtml, /id="language-ablation"/);
+  assert.match(ablationHtml, /<details class="style_ablationDetails">/);
+  assert.doesNotMatch(ablationHtml, /<details[^>]*\bopen\b/, 'ablation <details> is collapsed by default');
+  assert.match(ablationHtml, /GLM 5\.3 Flash/);
+  assert.match(ablationHtml, /\+39\.0%/);
+  assert.match(ablationHtml, /0\.2137/);
 
   assert.match(anatomyHtml, /ple-cooling-towers\.webp/);
   assert.match(anatomyHtml, /26,280 hourly weather &amp; load states/);
@@ -152,23 +168,23 @@ test('PleCharts and showcase components render hero hook, leaderboard context, a
     assert.match(costHtml, re, `PleCostProjector embeds ${img}`);
   }
 
-  assert.match(heroHtml, /2\.39× same-model CLIs/);
-  assert.match(heroHtml, /\+39\.0% vs Python/);
-  assert.match(heroHtml, /\$0\.74 vs \$13–\$19/);
-  assert.match(heroHtml, /1 hr vs 6 hr cap/);
-  assert.match(heroHtml, /4× sub-\$1 ceiling/);
+  assert.match(heroHtml, /2\.49× published CLIs/);
+  assert.match(heroHtml, /\+75\.3% vs native dsh/);
+  assert.match(heroHtml, /\$0\.68 vs \$2\.00–\$5\.12/);
+  assert.match(heroHtml, /~1\.7 hr vs 2\.7–5\.2 hr/);
+  assert.match(heroHtml, /114 proved contracts/);
   assert.match(heroHtml, /ailang-study\.webp/);
   assert.match(heroHtml, /style_heroBackdrop/);
-  assert.match(compactHtml, /2\.39× same-model CLIs/);
-  assert.match(compactHtml, /\+39\.0% vs Python/);
-  assert.match(compactHtml, /\$0\.74 vs \$13–\$19/);
+  assert.match(compactHtml, /2\.49× published CLIs/);
+  assert.match(compactHtml, /\+75\.3% vs native dsh/);
+  assert.match(compactHtml, /\$0\.68 vs \$2\.00–\$5\.12/);
   assert.match(compactHtml, /Read the PLE-Bench study/);
   assert.match(sameModelHtml, /Same-model head-to-head on DeepSeek-V4\.1-Flash/);
   assert.match(sameModelHtml, /AILANG \+ Parse \+ World \(ours\)/);
   assert.match(sameModelHtml, /dsh \(DeepSeek native harness\)/);
   assert.match(sameModelHtml, /opencode \(#1 published CLI\)/);
-  assert.match(sameModelHtml, /\+68\.0%/);
-  assert.match(sameModelHtml, /\+15\.8%/);
+  assert.match(sameModelHtml, /\+75\.3%/);
+  assert.match(sameModelHtml, /\+20\.8%/);
   assert.match(lbHtml, /GLM 5\.2 full flagship/);
   assert.match(lbHtml, /0\.033–0\.054/);
   assert.match(fullHtml, /seismic-diaphragm-shear/);
@@ -180,11 +196,14 @@ test('PleCharts and showcase components render hero hook, leaderboard context, a
   assert.match(archHtml, /2 · Verified agent core/);
   assert.match(archHtml, /Harness written in AILANG/);
   assert.match(archHtml, /ailang-verify/);
-  assert.match(whyHtml, /Standard Python loop/);
+  assert.match(archHtml, /114 proved contracts/);
+  assert.match(whyHtml, /Standard CLI harnesses/);
   assert.match(whyHtml, /single verified source of truth/);
+  assert.match(whyHtml, /2\.49× CLIs/);
   assert.match(packagesHtml, /Inputs provided/);
   assert.match(packagesHtml, /Deliverables produced \(submission\.zip\)/);
   assert.match(packagesHtml, /3× \.xlsx plant LCC workbooks/);
+  assert.match(packagesHtml, /35 contracts/);
   assert.match(costHtml, /\$12\.92/);
   assert.match(ctaHtml, /Get in touch with Sunholo/);
 
@@ -215,7 +234,7 @@ test('PleCharts and showcase components render hero hook, leaderboard context, a
 
   // Verify DeepSeek-V4.1-Flash same-model 3-discipline arithmetic & rankings
   const dsZ3Sum = PLE_DEEPSEEK.runs.reduce((acc, r) => acc + r.z3Contracts, 0);
-  assert.equal(dsZ3Sum, 101);
+  assert.equal(dsZ3Sum, 114);
   assert.equal(dsZ3Sum, PLE_DEEPSEEK.summary.totalZ3Contracts);
   const dsMean = PLE_DEEPSEEK.runs.reduce((acc, r) => acc + r.reward, 0) / 3;
   assert.equal(dsMean.toFixed(4), PLE_DEEPSEEK.summary.ailangMean3.toFixed(4));
@@ -228,13 +247,15 @@ test('PleCharts and showcase components render hero hook, leaderboard context, a
     assert.equal(calcMean.toFixed(4), h.mean3.toFixed(4), `${h.id} 3-discipline mean matches`);
     if (h.id !== 'ailang-world') {
       assert.ok(oursDs.mean3 > h.mean3, `AILANG beats ${h.id} on 3-discipline mean`);
+      assert.ok(oursDs.structural > h.structural, `AILANG beats ${h.id} on Structural`);
+      assert.ok(oursDs.mechanical > h.mechanical, `AILANG beats ${h.id} on Mechanical`);
     }
   }
   const cli7Mean = cliDs.reduce((acc, h) => acc + h.mean3, 0) / 7;
-  assert.equal((oursDs.mean3 / cli7Mean).toFixed(2), '2.39');
-  assert.equal(((oursDs.mean3 / dshDs.mean3 - 1) * 100).toFixed(1), '68.0');
+  assert.equal((oursDs.mean3 / cli7Mean).toFixed(2), '2.49');
+  assert.equal(((oursDs.mean3 / dshDs.mean3 - 1) * 100).toFixed(1), '75.3');
   const bestCliMean = Math.max(...cliDs.map(h => h.mean3));
-  assert.equal(((oursDs.mean3 / bestCliMean - 1) * 100).toFixed(1), '15.8');
+  assert.equal(((oursDs.mean3 / bestCliMean - 1) * 100).toFixed(1), '20.8');
 });
 
 const Explainers = require('./Explainers.jsx');
