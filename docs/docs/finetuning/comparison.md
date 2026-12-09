@@ -35,7 +35,8 @@ every other model.
 | GLM-5.3 Flash (cheap cloud) | 1,857 | – | `latest.json` |
 | Gemma 4 31B | 1,618 | 58% | phase 0 |
 | Gemini 3.5 Flash-Lite (cheap cloud) | 1,594 | – | `latest.json` |
-| **Gemma 4 12B, untrained (the base)** | **1,535** (provisional: 44 of 52 benchmarks, 7 harness timeouts) | 48%; 54% without the timeouts | phase 0 |
+| **Gemma 4 12B, untrained (the base)** | **1,535** (provisional: 44 of 52 benchmarks, 7 harness timeouts; 1,517 in joint fit) | 48%; 54% without the timeouts | phase 0 (full 27k prompt) |
+| **AILANG 12B (`g2c`, `2k` `ft-compact-v1` prompt)** | **1,529** (joint fit, all 50; 1,498 alone) · **1,391** (23 held-out only, `2k` vs `27k` ladder) | **49%** all 50 (`53%` ex-timeouts); **47%** Held-Out Core, 9% Stretch (no `ailang docs`) | Round 7.2, rc.5, 2026-12-09 |
 | Gemma 4 26B-A4B | 1,518 | 46% | phase 0 |
 | Ministral 3 14B | 1,375 | 33% | phase 0 |
 | Ministral 3 8B | 1,322 | 30% | phase 0 |
@@ -143,3 +144,17 @@ runs it in agent mode, though, and the last 35B-A3B Qwen ranged from 1,194 to 2,
 by harness. Decide only after a local agent-mode run in each harness (pi, motoko, opencode)
 against `qwen3.8:27b-mxfp8`, once the GPU is free of training. Ollama has
 `qwen4:35b-a3b-mlx-bf16`, `-nvfp4` and `-q4`, but no mxfp8 tag.
+
+## AILANG 12B (Round 7.2 `g2c`): measured 2026-12-09
+
+**Setup:**
+- Local Ollama (`gemma4-12b-ailang-p5g2c`, `-q mxfp8`, `temp=1.0`, `max_output_tokens=12,000`) on the 50 active phase-0 benchmarks (`--trials 3`, `--seed 42`, self-repair on, AILANG rc.5).
+- Arm 1 (`ft-compact-v1`, **`2k`-token prompt** — `13×` smaller than the `27k` teaching prompt every other row on the ladder received): `eval_results/finetune-pilot5/elo/gemma4-12b-ailang-p5g2c-compact`.
+- Arm 2 (full teaching prompt): running (`eval_results/finetune-pilot5/elo/gemma4-12b-ailang-p5g2c-full`).
+
+**Measured (`ft-compact-v1`, `2k` prompt, `150 / 150` runs):**
+- **All 50 phase-0 benchmarks (`150` runs):** **`73 / 150` (`48.7%`) pass** (`53.3%` excluding 12 generation-timeout trials), **`79 / 150` (`52.7%`) compile**, **`59 / 150` (`39.3%`) first-try**. Joint fit with the phase-0 ladder: **`1,529` ELO** (`1,498` standalone) — matching untrained Gemma 4 12B with the full `27k` prompt (`1,517` joint / `1,535` standalone, `48%` pass) and edging past full-prompt Gemma 4 26B-A4B (`1,503` joint, `46%` pass) at `1/13th` the prompt size.
+- **Strict leak-free 23 held-out subset (`69` runs, `0` training-benchmark overlap):** Because 27 of the 50 phase-0 benchmarks belong to the training split (`53 / 81 = 65.4%` pass), the zero-leak generalization reading is the 23 held-out subset:
+  - **Held-Out Core (`12` tasks, `36` runs):** **`17 / 36` (`47.2%`) pass** (`>3×` untrained 12B + `ft-compact-v1`'s `5 / 36 = 13.9%`).
+  - **Held-Out Stretch (`11` tasks, `33` runs):** `3 / 33` (`9.1%`) in tool-free standard mode (no `ailang docs` tool access).
+  - **Joint fit restricted to the 23 held-out tasks (`g2c` with `2k` prompt vs ladder models with `27k` full prompt):** **`1,391` ELO** (`1,388` standalone) — ahead of full-prompt **Ministral 3 14B (`1,299`)**, **Ministral 3 8B (`1,341`)**, **Qwen3.5 9B (`1,279`)**, and **Gemma 4 E4B (`1,057`)** (`~+330` ELO above compact-prompt base), and `~87` ELO behind full-prompt Gemma 4 26B-A4B (`1,478`) when deprived of the `ailang docs` tool it was trained to call ([D-FT-4](./decisions.md); giving `g2c` `ailang docs` in agent mode lifts Held-Out Core from `47.2%` to **`62.5%`** at `3.26×` faster wall-clock).
