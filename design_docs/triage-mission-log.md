@@ -509,3 +509,25 @@ Append-only, one entry per iteration, newest at the bottom. Charter: [triage-mis
 **Retro** — Native Agent transport preserved separate model vendors. Harness share 0/20 tagged records. No governance or routing changes. Five Fleet receipts remain unread pending the record on dev.
 
 **Next** — Keep the nine operator decisions parked, follow the current dev lint and refresh changed heads. Confirm the triage record and relay reach dev before acknowledging the receipts or advancing the watermark. [Bookkeeping](https://github.com/sunholo-data/ailang/issues/2675)
+
+## 85 — 2026-12-09 — Cross-vendor review finds seven newly superseded diagnostic PRs [ADMIN]
+
+**Picked** — From 28 pending cards, 42 open PRs and 149 open issues, reviewed 33 of 182 eligible joined groups. Seven changed PR heads and 26 active card or orphan groups were selected. The other 149 had recent evidence and no held actionable verdict. Twelve items were excluded from the eligible queue.
+
+**Reality check** — Both runtime skill copies and their resources matched origin/dev. CI passed on 9e8e1400b after starting in progress. Branch protection now includes race-core, and the 30 reviewed main-repo PR heads lacked that check. Three sibling package PRs had empty check rollups. No driver crash or transcript notice surfaced on the current or predecessor bookkeeping thread. [Dev CI](https://github.com/sunholo-data/ailang/actions/runs/48356944651)
+
+**Shipped** — Posted seven supersession evidence comments on #2690 through #2696 and added needs-decision to nine independently judged PRs. #2637 already carried the label. Earlier same-head comments covered the unchanged findings. Wrote 33 shadow verdicts and one later outcome for merged #2577. The landed-card dry run returned zero eligible cards. Zero attestations, closures, approvals, rejections, merges or code dispatches. [Review evidence](https://github.com/sunholo-data/ailang/issues/2675#issuecomment-7560083127)
+
+**Judge** — MiniMax concurred on 33/33 exact subjects and heads. Final verdicts were 13 SUPERSEDED, ten NEEDS-DECISION, seven NEEDS-FIX and three report-only KEEP. The seven new diagnostic notes follow implementation commit 2be61ef62. The queue holds remain in place.
+
+**Routing evidence** — Gate 1 base=9e8e1400bee54abebd976d04ecc1abec537bf570@2026-12-09T17:24:33Z. Gate 4 base=9e8e1400bee54abebd976d04ecc1abec537bf570@2026-12-09T17:32:44Z. Codex controller (tokens unreported). Three native read-only Agent transports ran. The native schema has no vendor/model field. The executor resolver returned recipe codex:gpt-6.2-sol declared:provider-pin. Both OpenAI verifier probes replied exact ok (rc0); actual read-only runs exited 0. A reported 19,514 probe and 99,717 actual tokens. B reported 19,273 probe and 116,963 actual tokens. The evaluator resolver returned reroute pi:ollama/minimax-m3:cloud anthropic-unavailable. Sonnet was unavailable under this controller. The generic scoped pi probe returned rc64 (unsupported role lane); the canonical pi-role scoped probe replied exact ok and exited 0 (2,004 tokens). The fenced MiniMax judge acknowledged the session protocol and delivered all 33 verdicts (1,055,788 tokens, pi rc0, wrapper rc10 with unchanged worktree). Extracted its single fenced JSON array without changing any verdict and validated every key and head. Metered $0 of $1.
+
+**Decisions** — Nine ledger rows remain open. Eight explicit subjects were checked and stayed open. D-TRIAGE-96 has no terminal subject and the pinned dev lint is now green. Its old routing hold remains pending. No row needed decomposition or a moot update. The previous Daneel relay DNL-86dce1 already appears in the record branch. D85 retirement and D88 execution disposition remain attended. Three new coordinator PRs (#2690–#2692) have no pending card. Existing orphan #2564 and externally approved task-f0ac3e42 with open PR #2668 need reconciliation. Three main-repo card misses join package PRs #215, #216 and #219. The coordinator reports one separate orphaned approval record. No card was resolved without handoff. [Record PR](https://github.com/sunholo-data/ailang/pull/2499)
+
+**Progress** — Goal unmoved. Coverage refreshed with 33 independently judged verdicts. The 14-day score using each subject’s latest concurred prediction was 9/9 comparable outcomes, with zero disagreements, nine pending and two changed-head merges excluded.
+
+**Ruled out** — A green dev run cannot supply race-core evidence for a different PR head. A coordinator PR without a pending card cannot establish the chain’s disposition. A missing required check and a skipped build do not establish readiness.
+
+**Retro** — Harness share 0/20 tagged records. Native Agent dispatch preserved different model vendors through the resolved transports. No governance or routing changes. The decisions packet is outside the fire-start UTC window.
+
+**Next** — Refresh changed heads and held cards. Keep attended dispositions and the relay watermark parked until the docs-only record reaches dev. [Bookkeeping](https://github.com/sunholo-data/ailang/issues/2675) · [Record PR](https://github.com/sunholo-data/ailang/pull/2499)
