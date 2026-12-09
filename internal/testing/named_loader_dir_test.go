@@ -36,10 +36,14 @@ func TestNamedTestImportsSiblingModuleOutsideAPackage(t *testing.T) {
 }
 
 func TestModuleRoot(t *testing.T) {
-	sep := string(filepath.Separator)
-	base := filepath.Join(sep+"repo", "tools", "gate", "rules_test.ail")
-	if got, ok := moduleRoot(base, "tools/gate/rules_test"); !ok || got != sep+"repo" {
-		t.Errorf("moduleRoot = %q, %v; want %q, true", got, ok, sep+"repo")
+	// Abs, as moduleRoot does: on Windows it adds the drive letter.
+	repo, err := filepath.Abs(filepath.Join(string(filepath.Separator), "repo"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := filepath.Join(repo, "tools", "gate", "rules_test.ail")
+	if got, ok := moduleRoot(base, "tools/gate/rules_test"); !ok || got != repo {
+		t.Errorf("moduleRoot = %q, %v; want %q, true", got, ok, repo)
 	}
 	// A declared path that is not where the file lives implies no root.
 	if _, ok := moduleRoot(base, "other/rules_test"); ok {
