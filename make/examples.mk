@@ -3,7 +3,7 @@
 # =============================================================================
 
 .PHONY: verify-examples verify-examples-toplevel verify-examples-all verify-examples-trace verify-cli-examples examples-status
-.PHONY: update-readme update-trace-baselines flag-broken freeze-stdlib verify-stdlib verify-stdlib-selftest
+.PHONY: update-readme update-trace-baselines flag-broken freeze-stdlib verify-stdlib verify-stdlib-selftest check-stable-surface test-check-stable-surface
 .PHONY: verify-examples-gate-selftest backfill-manifest-modules sync-examples-manifest validate-manifest-selftest
 
 # Example verification (parallel by default, ~8s vs ~3min sequential)
@@ -106,6 +106,17 @@ freeze-stdlib: ## Freeze std/ library interfaces (create golden checksums)
 verify-stdlib: build ## Verify std/ library interface stability
 	@echo "Verifying std/ library interfaces..."
 	@tools/verify-stdlib.sh
+
+# The 1.x Stable promise for std/ (m-v1-release-gates §4): compares the working-tree
+# goldens with the goldens at the last final tag. Removing, re-typing, changing the
+# effects of, or lowering the tier of a Stable export fails unless
+# stability/overrides.toml accepts it. No build: verify-stdlib proves goldens == code.
+STABLE_SURFACE_ARGS ?=
+check-stable-surface: ## Fail on a breaking change to the Stable stdlib surface since the last final release (CI gate)
+	@go run ./tools/check-stable-surface $(STABLE_SURFACE_ARGS)
+
+test-check-stable-surface: ## The stable-surface gate's own controls (each rule has an arm that must go red)
+	@go test ./tools/check-stable-surface/ -count=1
 
 # Prove the freeze gate actually FAILS on an interface change. Between 2026-05-22
 # (v0.0.12) and 2026-08-13 this gate was dead — wrong stdlib path, `ailang iface`

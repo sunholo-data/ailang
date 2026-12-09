@@ -453,6 +453,7 @@
       },
       "name": "onEvent",
       "type": "(StreamConn,(StreamEvent)-\u003ebool)-\u003e()!{Stream}",
+      "type_rows": "(StreamConn,(StreamEvent)-\u003ebool!{a})-\u003e()!{Stream|a}",
       "effects": [
         "Stream"
       ],
@@ -535,6 +536,7 @@
       },
       "name": "selectEvents",
       "type": "(list[StreamSource],(StreamEvent)-\u003ebool)-\u003e()!{Stream}",
+      "type_rows": "(list[StreamSource],(StreamEvent)-\u003ebool!{a})-\u003e()!{Stream|a}",
       "effects": [
         "Stream"
       ],
@@ -876,6 +878,7 @@
       },
       "name": "withSSE",
       "type": "(string,(StreamEvent)-\u003ebool)-\u003eResult[StreamConn,StreamErrorKind]!{Stream}",
+      "type_rows": "(string,(StreamEvent)-\u003ebool!{a})-\u003eResult[StreamConn,StreamErrorKind]!{Stream|a}",
       "effects": [
         "Stream"
       ],
@@ -923,6 +926,7 @@
       },
       "name": "withStream",
       "type": "(string,(StreamEvent)-\u003ebool)-\u003eResult[StreamConn,StreamErrorKind]!{Stream}",
+      "type_rows": "(string,(StreamEvent)-\u003ebool!{a})-\u003eResult[StreamConn,StreamErrorKind]!{Stream|a}",
       "effects": [
         "Stream"
       ],

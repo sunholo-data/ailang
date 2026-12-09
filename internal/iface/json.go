@@ -38,6 +38,12 @@ type FuncJSON struct {
 	IFC  *types.ImportedIFCSig `json:"ifc,omitempty"`
 	Name string                `json:"name"`
 	Type string                `json:"type"`
+	// TypeRows is Type with every effect row's variable printed, callbacks
+	// included: mapE's `((a)->b!{c},list[a])->list[b]!{c}` where Type reads
+	// `((a)->b,list[a])->list[b]`. Present only when it differs from Type.
+	// Interface hashing ignores it (HashProjection clears it), so recording it
+	// moves no package identity; the stable-surface gate compares it.
+	TypeRows string `json:"type_rows,omitempty"`
 	// Constraints are the export's class constraints (#2290), e.g. "Ord[a]",
 	// with the same canonical variable names as Type. Omitted when none.
 	Constraints []string `json:"constraints,omitempty"`
@@ -144,10 +150,16 @@ func (i *Iface) ToNormalizedJSON() ([]byte, error) {
 		// Extract and sort effects
 		effects := extractEffects(export.Type)
 
+		typeRows := canonicalizeSchemeRows(export.Type)
+		if typeRows == typeStr {
+			typeRows = ""
+		}
+
 		funcJSON := FuncJSON{
 			IFC:             export.IFC,
 			Name:            name,
 			Type:            typeStr,
+			TypeRows:        typeRows,
 			Constraints:     constraints,
 			Literals:        literals,
 			Effects:         effects,
@@ -271,11 +283,32 @@ const maxTypeRenderDepth = 32
 
 // formatTypeCanonical formats a type with canonical variable names.
 func formatTypeCanonical(t types.Type, getCanonName func(string) string) string {
-	return formatTypeCanonicalDepth(t, getCanonName, 0)
+	return formatTypeCanonicalDepth(t, getCanonName, 0, false)
+}
+
+// canonicalizeSchemeRows renders a scheme's type like canonicalizeSchemeParts,
+// but with every effect row's variable printed (`!{e}`, `!{IO|e}`), callbacks
+// included. It feeds FuncJSON.TypeRows, which interface hashing ignores: the
+// hashed `type` string must stay byte-identical across releases (PUB005), so
+// effect-row variables are recorded beside it, never inside it.
+func canonicalizeSchemeRows(scheme *types.Scheme) string {
+	if scheme == nil || scheme.Type == nil {
+		return ""
+	}
+	varMap := make(map[string]string)
+	getCanonName := func(original string) string {
+		if canon, ok := varMap[original]; ok {
+			return canon
+		}
+		canon := string(rune('a' + len(varMap)))
+		varMap[original] = canon
+		return canon
+	}
+	return formatTypeCanonicalDepth(scheme.Type, getCanonName, 0, true)
 }
 
 // formatTypeCanonicalDepth is the cycle-safe worker for formatTypeCanonical.
-func formatTypeCanonicalDepth(t types.Type, getCanonName func(string) string, depth int) string {
+func formatTypeCanonicalDepth(t types.Type, getCanonName func(string) string, depth int, rows bool) string {
 	if depth > maxTypeRenderDepth {
 		return "_" // cycle / over-deep guard
 	}
@@ -286,26 +319,39 @@ func formatTypeCanonicalDepth(t types.Type, getCanonName func(string) string, de
 		// Format: (param1, param2, ...) -> result [! {effects}]
 		params := make([]string, len(typ.Params))
 		for i, p := range typ.Params {
-			params[i] = formatTypeCanonicalDepth(p, getCanonName, depth+1)
+			params[i] = formatTypeCanonicalDepth(p, getCanonName, depth+1, rows)
 		}
 
-		result := "(" + joinTypes(params) + ")->" + formatTypeCanonicalDepth(typ.Return, getCanonName, depth+1)
+		result := "(" + joinTypes(params) + ")->" + formatTypeCanonicalDepth(typ.Return, getCanonName, depth+1, rows)
 
-		// Add effects if present
-		if typ.EffectRow != nil && len(typ.EffectRow.Labels) > 0 {
+		// Add effects if present. The hashed `type` form prints labels only; the
+		// `type_rows` form (rows) also prints an open row's variable, so a
+		// callback's `! {e}` and the export's own `! {e}` are visible.
+		var tail string
+		if rows && typ.EffectRow != nil && typ.EffectRow.Tail != nil {
+			tail = getCanonName(typ.EffectRow.Tail.Name)
+		}
+		if typ.EffectRow != nil && (len(typ.EffectRow.Labels) > 0 || tail != "") {
 			effectNames := make([]string, 0, len(typ.EffectRow.Labels))
 			for name := range typ.EffectRow.Labels {
 				effectNames = append(effectNames, name)
 			}
 			sort.Strings(effectNames)
-			result += "!{" + joinTypes(effectNames) + "}"
+			body := joinTypes(effectNames)
+			if tail != "" {
+				if body != "" {
+					body += "|"
+				}
+				body += tail
+			}
+			result += "!{" + body + "}"
 		} else if typ.EffectRow != nil && typ.EffectRow.Tail == nil && typ.ConcreteEffectContract {
 			result += "!{}"
 		}
 
 		return result
 	case *types.TList:
-		return "[" + formatTypeCanonicalDepth(typ.Element, getCanonName, depth+1) + "]"
+		return "[" + formatTypeCanonicalDepth(typ.Element, getCanonName, depth+1, rows) + "]"
 	case *types.TCon:
 		return typ.Name
 	case *types.TApp:
@@ -313,9 +359,9 @@ func formatTypeCanonicalDepth(t types.Type, getCanonName func(string) string, de
 		// Format constructor and arguments shallowly to avoid cyclic type issues
 		args := make([]string, len(typ.Args))
 		for i, arg := range typ.Args {
-			args[i] = formatTypeCanonicalDepth(arg, getCanonName, depth+1)
+			args[i] = formatTypeCanonicalDepth(arg, getCanonName, depth+1, rows)
 		}
-		return formatTypeCanonicalDepth(typ.Constructor, getCanonName, depth+1) + "[" + joinTypes(args) + "]"
+		return formatTypeCanonicalDepth(typ.Constructor, getCanonName, depth+1, rows) + "[" + joinTypes(args) + "]"
 	case *types.TRecord:
 		// M-IFACE-COMPACT-ADT-FIELDS: render records structurally ({label: type, ...})
 		// so the compact interface is usable for ADT construction, instead of leaking
@@ -331,8 +377,8 @@ func formatTypeCanonicalDepth(t types.Type, getCanonName func(string) string, de
 		for name, ft := range typ.Fields {
 			merged[name] = ft
 		}
-		openTail := mergeRecordRow(merged, typ.Row, getCanonName, depth)
-		return formatRecordCanonical(merged, openTail, getCanonName, depth)
+		openTail := mergeRecordRow(merged, typ.Row, getCanonName, depth, rows)
+		return formatRecordCanonical(merged, openTail, getCanonName, depth, rows)
 	case *types.TRecord2:
 		// #1374: the row-based record (e.g. std/ai's AIError inside Result[...])
 		// renders exactly like TRecord: sorted labels, "...<rowvar>" when open.
@@ -343,7 +389,7 @@ func formatTypeCanonicalDepth(t types.Type, getCanonName func(string) string, de
 		if typ.Row.Tail != nil {
 			openTail = "..." + getCanonName(typ.Row.Tail.Name)
 		}
-		return formatRecordCanonical(typ.Row.Labels, openTail, getCanonName, depth)
+		return formatRecordCanonical(typ.Row.Labels, openTail, getCanonName, depth, rows)
 	case *types.TRecordOpen:
 		// Field-access shim record ({x: a | r}); same rendering as an open TRecord.
 		// Its row can be a concrete *types.Row (a duplicate label not yet
@@ -353,23 +399,23 @@ func formatTypeCanonicalDepth(t types.Type, getCanonName func(string) string, de
 		for name, ft := range typ.Fields {
 			merged[name] = ft
 		}
-		openTail := mergeRecordRow(merged, typ.Row, getCanonName, depth)
-		return formatRecordCanonical(merged, openTail, getCanonName, depth)
+		openTail := mergeRecordRow(merged, typ.Row, getCanonName, depth, rows)
+		return formatRecordCanonical(merged, openTail, getCanonName, depth, rows)
 	case *types.TTuple:
 		elems := make([]string, len(typ.Elements))
 		for i, e := range typ.Elements {
-			elems[i] = formatTypeCanonicalDepth(e, getCanonName, depth+1)
+			elems[i] = formatTypeCanonicalDepth(e, getCanonName, depth+1, rows)
 		}
 		return "(" + joinTypes(elems) + ")"
 	case *types.TArray:
-		return "Array[" + formatTypeCanonicalDepth(typ.Element, getCanonName, depth+1) + "]"
+		return "Array[" + formatTypeCanonicalDepth(typ.Element, getCanonName, depth+1, rows) + "]"
 	case *types.TMap:
-		return "Map[" + formatTypeCanonicalDepth(typ.Key, getCanonName, depth+1) + "," +
-			formatTypeCanonicalDepth(typ.Value, getCanonName, depth+1) + "]"
+		return "Map[" + formatTypeCanonicalDepth(typ.Key, getCanonName, depth+1, rows) + "," +
+			formatTypeCanonicalDepth(typ.Value, getCanonName, depth+1, rows) + "]"
 	case *types.TLabelled:
 		// IFC-labelled type: the inner type plus its label, as the checker prints it
 		// (string<secret>); a bottom label carries no information and is dropped.
-		inner := formatTypeCanonicalDepth(typ.Inner, getCanonName, depth+1)
+		inner := formatTypeCanonicalDepth(typ.Inner, getCanonName, depth+1, rows)
 		if typ.L == nil || typ.L == types.LabelBottom() {
 			return inner
 		}
@@ -387,7 +433,7 @@ func formatTypeCanonicalDepth(t types.Type, getCanonName func(string) string, de
 
 // formatRecordCanonical renders record fields as {label: type, ...} in label
 // order, followed by openTail ("...<rowvar>") when the record is open.
-func formatRecordCanonical(fields map[string]types.Type, openTail string, getCanonName func(string) string, depth int) string {
+func formatRecordCanonical(fields map[string]types.Type, openTail string, getCanonName func(string) string, depth int, rows bool) string {
 	labels := make([]string, 0, len(fields))
 	for name := range fields {
 		labels = append(labels, name)
@@ -395,7 +441,7 @@ func formatRecordCanonical(fields map[string]types.Type, openTail string, getCan
 	sort.Strings(labels)
 	parts := make([]string, 0, len(labels)+1)
 	for _, name := range labels {
-		parts = append(parts, name+": "+formatTypeCanonicalDepth(fields[name], getCanonName, depth+1))
+		parts = append(parts, name+": "+formatTypeCanonicalDepth(fields[name], getCanonName, depth+1, rows))
 	}
 	if openTail != "" {
 		parts = append(parts, openTail)
@@ -439,7 +485,7 @@ func extractEffects(scheme *types.Scheme) []string {
 // mergeRecordRow adds a record row's labels to merged (the record's own fields
 // win, as in the checker's recordShape.extend) and returns the "...<rowvar>"
 // suffix, empty for a closed record.
-func mergeRecordRow(merged map[string]types.Type, row types.Type, getCanonName func(string) string, depth int) string {
+func mergeRecordRow(merged map[string]types.Type, row types.Type, getCanonName func(string) string, depth int, rows bool) string {
 	switch r := row.(type) {
 	case nil:
 		return ""
@@ -454,6 +500,6 @@ func mergeRecordRow(merged map[string]types.Type, row types.Type, getCanonName f
 		}
 		return ""
 	default:
-		return "..." + formatTypeCanonicalDepth(row, getCanonName, depth+1)
+		return "..." + formatTypeCanonicalDepth(row, getCanonName, depth+1, rows)
 	}
 }

@@ -1,0 +1,32 @@
+{
+  "baseline": "v1.0.0",
+  "std_tree": "1d95ddb461063e887fe9e67d79ea38c2521316dc",
+  "note": "type_rows of v1.0.0's Stable exports, recorded from a tree whose std/ equals v1.0.0:std (check-stable-surface --write-baseline-rows). Exports absent here had type_rows equal to type.",
+  "type_rows": {
+    "std/list.all": "((a)-\u003ebool!{b},list[a])-\u003ebool",
+    "std/list.dropWhile": "((a)-\u003ebool!{b},list[a])-\u003elist[a]",
+    "std/list.filterE": "((a)-\u003ebool!{b},list[a])-\u003elist[a]!{b}",
+    "std/list.filterMap": "((a)-\u003eOption[b]!{c},list[a])-\u003elist[b]",
+    "std/list.flatMap": "((a)-\u003elist[b]!{c},list[a])-\u003elist[b]!{c}",
+    "std/list.flatMapE": "((a)-\u003elist[b]!{c},list[a])-\u003elist[b]!{c}",
+    "std/list.foldlE": "((a,b)-\u003ea!{c},a,list[b])-\u003ea!{c}",
+    "std/list.forEachE": "((a)-\u003e()!{b},list[a])-\u003e()!{b}",
+    "std/list.groupBy": "((a)-\u003eb!{c},list[a])-\u003eMap[b,list[a]]",
+    "std/list.mapE": "((a)-\u003eb!{c},list[a])-\u003elist[b]!{c}",
+    "std/list.partition": "((a)-\u003ebool!{b},list[a])-\u003e(list[a],list[a])",
+    "std/list.sortBy": "((a,a)-\u003eint!{b},list[a])-\u003elist[a]!{b}",
+    "std/list.span": "((a)-\u003ebool!{b},list[a])-\u003e(list[a],list[a])",
+    "std/list.takeWhile": "((a)-\u003ebool!{b},list[a])-\u003elist[a]",
+    "std/list.zipWith": "((a,b)-\u003ec!{d},list[a],list[b])-\u003elist[c]",
+    "std/map.filter": "((a,b)-\u003ebool!{c},Map[a,b])-\u003eMap[a,b]",
+    "std/map.mapValues": "((a)-\u003eb!{c},Map[d,a])-\u003eMap[d,b]",
+    "std/map.update": "(Map[a,b],a,b,(b)-\u003eb!{c})-\u003eMap[a,b]!{c}",
+    "std/option.filter": "((a)-\u003ebool!{b},Option[a])-\u003eOption[a]!{b}",
+    "std/option.flatMap": "((a)-\u003eOption[b]!{c},Option[a])-\u003eOption[b]!{c}",
+    "std/option.map": "((a)-\u003eb!{c},Option[a])-\u003eOption[b]!{c}",
+    "std/result.flatMap": "((a)-\u003eResult[b,c]!{d},Result[a,c])-\u003eResult[b,c]!{d}",
+    "std/result.map": "((a)-\u003eb!{c},Result[a,d])-\u003eResult[b,d]!{c}",
+    "std/result.mapErr": "((a)-\u003eb!{c},Result[d,a])-\u003eResult[d,b]!{c}",
+    "std/result.mapResult": "((a)-\u003eResult[b,c]!{d},list[a])-\u003eResult[list[b],c]"
+  }
+}

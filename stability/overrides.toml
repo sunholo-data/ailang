@@ -1,0 +1,15 @@
+# Accepted breaks of the 1.x Stable stdlib surface (docs/docs/reference/stability.md).
+#
+# `make check-stable-surface` fails when a Stable export of std/ is removed, re-typed,
+# changes its effect row, gains a constructor, or loses its tier, compared with the
+# goldens at the last final release tag. An entry here accepts one such break against
+# one baseline; it stops applying when the next final release becomes the baseline,
+# and the release notes list every entry added since the previous final release.
+# Every field is required.
+#
+# [[override]]
+# item = "std/list.mapE"        # module.export, or "std/list" for the whole module
+# baseline = "v1.0.0"           # the final tag the break is measured against
+# reason = "soundness fix: ..." # why breaking it is right
+# issue = "#2700"               # where it was decided
+# approved_by = "Mark"          # who accepted it

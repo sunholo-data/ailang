@@ -74,6 +74,9 @@ func HashProjection(j *InterfaceJSON) ([]byte, error) {
 		// Contracts reach classification through SignatureSet's contract lines;
 		// they must not move interface_hash_v2 (M-PKG-PARALLEL-AGENTS D7).
 		out.Contracts = nil
+		// TypeRows records effect-row variables the hashed Type never carried;
+		// hashing it would move every effect-polymorphic package's identity.
+		out.TypeRows = ""
 		projection.Funcs = append(projection.Funcs, out)
 	}
 	sort.Slice(projection.Funcs, func(a, b int) bool {

@@ -76,6 +76,7 @@
       },
       "name": "filter",
       "type": "((a,b)-\u003ebool,Map[a,b])-\u003eMap[a,b]",
+      "type_rows": "((a,b)-\u003ebool!{c},Map[a,b])-\u003eMap[a,b]",
       "effects": [],
       "pure": true,
       "tier": "stable"
@@ -346,6 +347,7 @@
       },
       "name": "mapValues",
       "type": "((a)-\u003eb,Map[c,a])-\u003eMap[c,b]",
+      "type_rows": "((a)-\u003eb!{c},Map[d,a])-\u003eMap[d,b]",
       "effects": [],
       "pure": true,
       "tier": "stable"
@@ -571,6 +573,7 @@
       },
       "name": "update",
       "type": "(Map[a,b],a,b,(b)-\u003eb)-\u003eMap[a,b]",
+      "type_rows": "(Map[a,b],a,b,(b)-\u003eb!{c})-\u003eMap[a,b]!{c}",
       "effects": [],
       "pure": true,
       "tier": "stable"

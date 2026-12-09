@@ -193,6 +193,7 @@
       },
       "name": "withTerminal",
       "type": "(TerminalOptions,(TerminalSession)-\u003ea)-\u003eResult[a,TerminalError]!{IO}",
+      "type_rows": "(TerminalOptions,(TerminalSession)-\u003ea!{b})-\u003eResult[a,TerminalError]!{IO|b}",
       "effects": [
         "IO"
       ],

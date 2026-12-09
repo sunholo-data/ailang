@@ -169,6 +169,7 @@
       },
       "name": "create_or_update_frame",
       "type": "(string,sem_frame,(sem_frame)-\u003esem_frame,int)-\u003eUpdateResult!{SharedMem}",
+      "type_rows": "(string,sem_frame,(sem_frame)-\u003esem_frame!{a},int)-\u003eUpdateResult!{SharedMem}",
       "effects": [
         "SharedMem"
       ],
@@ -1053,6 +1054,7 @@
       },
       "name": "update_frame",
       "type": "(string,(sem_frame)-\u003esem_frame,int)-\u003eUpdateResult!{SharedMem}",
+      "type_rows": "(string,(sem_frame)-\u003esem_frame!{a},int)-\u003eUpdateResult!{SharedMem}",
       "effects": [
         "SharedMem"
       ],

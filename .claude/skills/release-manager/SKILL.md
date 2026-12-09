@@ -237,6 +237,19 @@ It refuses (exit 1) on a malformed fragment, or when the active file has no `## 
 Fix the fragment rather than working around it. Run it BEFORE step 3 renames `## [Unreleased]`,
 otherwise the fragments have no heading to land under. The fold is part of the release commit.
 
+### 1.6. Stable surface and accepted breaks (final releases)
+
+`make check-stable-surface` must be green (CI runs it in `checks`). Then list every break
+accepted since the previous final release and put it in the release notes:
+
+```bash
+git diff "$(git describe --tags --abbrev=0 --exclude='*-*')" -- stability/overrides.toml
+```
+
+An accepted break of a Stable export is a promise exception; users must not find it by
+surprise. Delete entries whose baseline is older than the new release afterwards — they
+no longer apply.
+
 ### 2. Verify Implemented Design Docs (CRITICAL)
 
 **Check that all implemented features are documented:**

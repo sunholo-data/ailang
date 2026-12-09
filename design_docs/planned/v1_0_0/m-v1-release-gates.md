@@ -380,7 +380,7 @@ permanently; the only withdrawal is a `retract` directive in a later `go.mod`.
 | M4 | Flake triage, quarantine helper, `build.yml` timeout, `soak-report` | ailang | soak start | 2 d |
 | M5 | rc readiness (§3 table, version tests, promote refuses rc, skill) | both | rc.1 | 1.5 d |
 | M3b | Validator candidate revision + promote coupling | both | rc.1 | 1.5 d |
-| M6 | Stable-surface gate (report mode) + iface effect-row rendering + tier contract | ailang | last v0.58.x | 3 d |
+| M6 | Stable-surface gate (report mode) + iface effect-row rendering + tier contract — **stdlib part landed 2026-12-09, enforcing against v1.0.0** (`tools/check-stable-surface`; rows as `type_rows`, unhashed, with v1.0.0's recorded in `stability/baseline-type-rows/`). §4.7 surfaces (MCP, CLI, error codes) still open | ailang | last v0.58.x | 3 d |
 | M7 | Race: nightly discovery, then `race-core` required | ailang | soak end | 1 d + triage (unknown) |
 | M8 | Runbook dry-run on a v0.58.x patch (steps 3–13 minus promote) | both | v1.0.0 | 0.5 d |
 
