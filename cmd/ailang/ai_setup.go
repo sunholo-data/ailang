@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/ai/factory"
@@ -28,6 +29,28 @@ type aiSetup struct {
 	// AILANG_AI_HOST. When non-empty, all AI ops forward to the external host
 	// over NDJSON and no in-process provider, API key, or ADC is used.
 	Host string
+	// MaxTokens is the --ai-max-tokens per-call output-token cap; 0 falls back
+	// to AILANG_AI_MAX_TOKENS, else the model registry's max_output_tokens.
+	MaxTokens int
+}
+
+// resolvedMaxTokens validates and resolves the explicit per-call output-token
+// cap (--ai-max-tokens wins over AILANG_AI_MAX_TOKENS; 0 means unset).
+func (s aiSetup) resolvedMaxTokens() (int, error) {
+	if s.MaxTokens < 0 {
+		return 0, fmt.Errorf("--ai-max-tokens must be >= 0 (got %d)", s.MaxTokens)
+	}
+	if s.MaxTokens > 0 {
+		return s.MaxTokens, nil
+	}
+	if raw := config.AIMaxTokens(); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n <= 0 {
+			return 0, fmt.Errorf("%s=%q must be a positive integer", config.EnvAIMaxTokens, raw)
+		}
+		return n, nil
+	}
+	return 0, nil
 }
 
 // resolvedHost returns the trimmed --ai-host flag, falling back to
@@ -58,6 +81,9 @@ func (s aiSetup) hostHandler() (effects.AIHandler, error) {
 	if s.NoADC {
 		return nil, fmt.Errorf("--ai-host cannot be combined with --ai-no-adc (the host owns provider credentials)")
 	}
+	if s.MaxTokens != 0 {
+		return nil, fmt.Errorf("--ai-host cannot be combined with --ai-max-tokens (the host owns request parameters)")
+	}
 	var opts []effects.HostAIOption
 	if m := strings.TrimSpace(s.Model); m != "" {
 		opts = append(opts, effects.WithHostAIDefaultModel(m))
@@ -84,8 +110,9 @@ func (s aiSetup) stubHandler() (effects.AIHandler, error) {
 
 // aiAuth is the resolved #1499 credential policy handed to the factory.
 type aiAuth struct {
-	options     []factory.Option
-	fromKeyFile bool
+	options           []factory.Option
+	fromKeyFile       bool
+	explicitMaxTokens int
 }
 
 // resolveAuth reads the key file (flag, else AILANG_AI_KEY_FILE) once and
@@ -94,6 +121,11 @@ type aiAuth struct {
 // environment, and the file is read before the program's first instruction.
 func (s aiSetup) resolveAuth() (aiAuth, error) {
 	var a aiAuth
+	maxTok, err := s.resolvedMaxTokens()
+	if err != nil {
+		return aiAuth{}, err
+	}
+	a.explicitMaxTokens = maxTok
 	if s.NoADC {
 		a.options = append(a.options, factory.WithNoADC(true))
 	}

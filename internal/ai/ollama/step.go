@@ -134,6 +134,23 @@ func resolveOllamaMaxTokens(reqMax int) int {
 	return defaultOllamaMaxTokens
 }
 
+// resolveOllamaRequestMaxTokens honors an explicit caller/operator cap
+// (--ai-max-tokens / AILANG_AI_MAX_TOKENS / WithExplicitMaxTokens) even when
+// below defaultOllamaMaxTokens, while keeping AILANG_OLLAMA_MAX_TOKENS highest
+// precedence and preserving the 16384 floor for implicit defaults (4096 / 0).
+func resolveOllamaRequestMaxTokens(req *ai.Request) int {
+	if n, ok := config.OllamaMaxTokens(); ok {
+		return n
+	}
+	if req != nil && req.MaxTokensExplicit && req.MaxTokens > 0 {
+		return req.MaxTokens
+	}
+	if req == nil {
+		return resolveOllamaMaxTokens(0)
+	}
+	return resolveOllamaMaxTokens(req.MaxTokens)
+}
+
 // logOllamaRequest appends the logical request to AILANG_OLLAMA_LOG_REQUESTS (a
 // JSONL file) when that env is set. Best-effort: any error is silently ignored
 // (observability must never affect the call). Captures system prompt + messages
@@ -319,7 +336,7 @@ func (c *Client) Step(ctx context.Context, req *ai.Request) (*ai.Response, error
 		// variant of exactly this call. Default-OFF — with the flag unset the
 		// buffered request built below is byte-identical to today's, which is
 		// why this is an early return rather than a restructure.
-		if ollamaStreamEnabled() {
+		if ollamaStreamEnabled(req.Model) {
 			return c.stepV1Stream(outerCtx, req)
 		}
 
@@ -345,7 +362,7 @@ func (c *Client) Step(ctx context.Context, req *ai.Request) (*ai.Response, error
 		r2.Temperature = resolveOllamaTemperature(req.Temperature)
 		// Reasoning models truncate (finish=length -> 0 tool calls) when the budget
 		// is too small for their <think> output. Floor it (M-OLLAMA-MAX-TOKENS-FLOOR).
-		r2.MaxTokens = resolveOllamaMaxTokens(req.MaxTokens)
+		r2.MaxTokens = resolveOllamaRequestMaxTokens(req)
 		// Tool-calling (motoko's path) ALWAYS delegates here, so response logging
 		// must wrap this return — not just the native path below.
 		resp, err := v1.Step(ctx, &r2)
