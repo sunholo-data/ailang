@@ -168,18 +168,19 @@ test('PleCharts and showcase components render hero hook, leaderboard context, a
     assert.match(costHtml, re, `PleCostProjector embeds ${img}`);
   }
 
-  assert.match(heroHtml, /2\.49× published CLIs/);
+  assert.match(heroHtml, /2\.49× the score, 4\.4× cheaper, and 2\.2× quicker — like-for-like on the same model/);
+  assert.match(heroHtml, /2\.49× higher score/);
+  assert.match(heroHtml, /4\.4× cheaper \(\$0\.68\)/);
+  assert.match(heroHtml, /2\.2× quicker \(101 min\)/);
   assert.match(heroHtml, /\+75\.3% vs native dsh/);
-  assert.match(heroHtml, /\$0\.68 vs \$2\.00–\$5\.12/);
-  assert.match(heroHtml, /~1\.7 hr vs 2\.7–5\.2 hr/);
   assert.match(heroHtml, /114 proved contracts/);
   assert.match(heroHtml, /ailang-study\.webp/);
   assert.match(heroHtml, /style_heroBackdrop/);
-  assert.match(compactHtml, /2\.49× published CLIs/);
-  assert.match(compactHtml, /\+75\.3% vs native dsh/);
-  assert.match(compactHtml, /\$0\.68 vs \$2\.00–\$5\.12/);
+  assert.match(compactHtml, /2\.49× higher score/);
+  assert.match(compactHtml, /4\.4× cheaper \(\$0\.68\)/);
+  assert.match(compactHtml, /2\.2× quicker \(101 min\)/);
   assert.match(compactHtml, /Read the PLE-Bench study/);
-  assert.match(sameModelHtml, /Same-model head-to-head on DeepSeek-V4\.1-Flash/);
+  assert.match(sameModelHtml, /Like-for-like on DeepSeek-V4\.1-Flash: higher score, 4\.4× cheaper, and 2\.2× quicker/);
   assert.match(sameModelHtml, /AILANG \+ Parse \+ World \(ours\)/);
   assert.match(sameModelHtml, /dsh \(DeepSeek native harness\)/);
   assert.match(sameModelHtml, /opencode \(#1 published CLI\)/);
@@ -198,8 +199,8 @@ test('PleCharts and showcase components render hero hook, leaderboard context, a
   assert.match(archHtml, /ailang-verify/);
   assert.match(archHtml, /114 proved contracts/);
   assert.match(whyHtml, /Standard CLI harnesses/);
-  assert.match(whyHtml, /single verified source of truth/);
-  assert.match(whyHtml, /2\.49× CLIs/);
+  assert.match(whyHtml, /4\.4× cheaper/);
+  assert.match(whyHtml, /2\.2× quicker/);
   assert.match(packagesHtml, /Inputs provided/);
   assert.match(packagesHtml, /Deliverables produced \(submission\.zip\)/);
   assert.match(packagesHtml, /3× \.xlsx plant LCC workbooks/);
@@ -256,6 +257,13 @@ test('PleCharts and showcase components render hero hook, leaderboard context, a
   assert.equal(((oursDs.mean3 / dshDs.mean3 - 1) * 100).toFixed(1), '75.3');
   const bestCliMean = Math.max(...cliDs.map(h => h.mean3));
   assert.equal(((oursDs.mean3 / bestCliMean - 1) * 100).toFixed(1), '20.8');
+  // Verify like-for-like cost & speed ratios against 7-CLI average and DeepSeek native dsh
+  const cli7Cost = cliDs.reduce((acc, h) => acc + h.costUsd, 0) / 7;
+  const cli7Wall = cliDs.reduce((acc, h) => acc + h.wallMin, 0) / 7;
+  assert.equal((cli7Cost / oursDs.costUsd).toFixed(1), '4.4', '4.4x cheaper than 7-CLI mean');
+  assert.equal((dshDs.costUsd / oursDs.costUsd).toFixed(1), '7.5', '7.5x cheaper than native dsh');
+  assert.equal((cli7Wall / oursDs.wallMin).toFixed(1), '2.2', '2.2x quicker than 7-CLI mean');
+  assert.equal((dshDs.wallMin / oursDs.wallMin).toFixed(1), '2.4', '2.4x quicker than native dsh');
 });
 
 const Explainers = require('./Explainers.jsx');

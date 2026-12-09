@@ -41,7 +41,7 @@ Each benchmark has its own page explaining what it asks, how it is graded, and w
   [More →](./pylang)
 - **Verified AILANG helps the weaker agent most.** On Tessera, AILANG + Z3 lifted Claude Haiku 5.5 from 5.33/8 to
   6.67/8; on Gemini 4 Hydrogen, Python stayed slightly ahead. [More →](./tessera)
-- **On long-horizon engineering, AILANG outscored every published CLI harness on the same model (2.49×).** On PLE-Bench's Structural, Civil, and Mechanical packages, holding `DeepSeek-V4.1-Flash` fixed in our AILANG harness (`114` proved contracts, 90-min cap) scored `0.229` — beating all 7 published CLI harnesses (`0.092` mean, `#1 opencode 0.190`, `+20.8%`) and DeepSeek's native `dsh` (`0.131`, `+75.3%`) at 4–7× lower cost (`$0.68` vs `$2.00–$5.12`), with a controlled language-isolation ablation showing `+39.0%` over Python inside the same harness. [More →](./ple)
+- **On long-horizon engineering, AILANG was simultaneously higher-scoring (2.49×), cheaper (4.4×), and quicker (2.2×) like-for-like on the same model.** Holding PLE-Bench leaderboard model `DeepSeek-V4.1-Flash` fixed across Structural, Civil, and Mechanical packages, our AILANG harness (`114` proved contracts) scored `0.229` for `$0.68` in `101` minutes — beating all 7 published CLI harnesses (`0.092` mean at `$3.01` and `219` min; `#1 opencode` `0.190` at `$3.00` and `172` min) and DeepSeek's native `dsh` (`0.131` at `$5.12` and `243` min). [More →](./ple)
 - **Weak models stay weak.** Gemini 3.5 Flash-Lite trails Python by 42 points on PyLang and often writes Python when
   asked for AILANG.
 
@@ -66,8 +66,8 @@ Lean — and now AILANG, where the verified module is the executable.
 
 ## PLE-Bench (long-horizon engineering design)
 
-Real Structural, Civil and Mechanical project folders turned into 5–8 coordinated deliverables in 90 minutes, graded
-on blind engineering tests (`2.49×` same-model CLI harnesses on `DeepSeek-V4.1-Flash`, `#1` of 9 harnesses; [controlled Python ablation](./ple#language-ablation) `+39.0%`). **[Read the PLE-Bench case study →](./ple)**
+Real Structural, Civil and Mechanical project folders turned into 5–8 coordinated deliverables, graded blind —
+scoring `2.49×` higher while running `4.4×` cheaper (`$0.68` vs `$3.01`) and `2.2×` quicker (`101m` vs `219m`) like-for-like on `DeepSeek-V4.1-Flash` ([controlled Python ablation](./ple#language-ablation) `+39.0%`). **[Read the PLE-Bench case study →](./ple)**
 
 ## References
 

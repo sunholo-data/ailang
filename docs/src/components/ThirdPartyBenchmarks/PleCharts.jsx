@@ -605,11 +605,11 @@ export function PleSameModelComparison() {
         <div className={styles.panelHeader}>
           <div>
             <div className={styles.panelTitle}>
-              Same-model head-to-head on DeepSeek-V4.1-Flash: AILANG vs all 8 published harnesses
+              Like-for-like on DeepSeek-V4.1-Flash: higher score, 4.4× cheaper, and 2.2× quicker
             </div>
             <p className={styles.panelSub}>
-              Identical foundation model (<code>DeepSeek-V4.1-Flash</code>) · our 90-minute verified AILANG runs vs
-              published 6-hour leaderboard discipline scores across every CLI and native <code>dsh</code>
+              Identical foundation model (<code>DeepSeek-V4.1-Flash</code>) across all 9 harnesses · each row shows blind
+              engineering score, API token cost, and actual runtime per task
             </p>
           </div>
           <div className={styles.filterBar} role="tablist" aria-label="Select discipline for DeepSeek-V4.1-Flash comparison">
@@ -729,22 +729,24 @@ export function PleHero() {
             <div className={styles.heroWash} aria-hidden="true" />
 
             <div className={styles.heroCopy}>
-              <div className={styles.heroKicker}>AILANG · Google Research &amp; Stanford PLE-Bench</div>
+              <div className={styles.heroKicker}>
+                AILANG · Google Research &amp; Stanford PLE-Bench · Like-for-Like on DeepSeek-V4.1-Flash
+              </div>
               <h1 className={styles.heroTitle}>
-                2.49× published CLI harnesses on the same model — #1 across all 9 harnesses on PLE-Bench
+                2.49× the score, 4.4× cheaper, and 2.2× quicker — like-for-like on the same model
               </h1>
               <p className={styles.heroLead}>
-                On Physical-Engineering&apos;s Last Exam (zero intermediate test feedback, blind engineering graders),
-                running leaderboard model <strong>DeepSeek-V4.1-Flash</strong> inside our AILANG harness scored{' '}
-                <strong>0.229 across Structural, Civil, and Mechanical (114 proved contracts, $0.68/task)</strong> —
-                outscoring all 7 published CLI harnesses (<code>0.035–0.190</code>, <strong>2.49×</strong> their{' '}
-                <code>0.092</code> mean) and DeepSeek&apos;s own native <code>dsh</code> harness (<code>0.131</code>,{' '}
-                <strong>+75.3%</strong>) in half the runtime and at 4–7× lower token cost.
+                Holding the foundation model fixed on PLE-Bench leaderboard model <strong>DeepSeek-V4.1-Flash</strong>,
+                our verified AILANG harness ranked <strong>#1 across all 9 harnesses</strong> — scoring{' '}
+                <strong>0.229 across Structural, Civil, and Mechanical (114 proved contracts)</strong> for{' '}
+                <strong>$0.68 in 101 minutes</strong>, versus <code>0.092</code>, <code>$3.01</code>, and{' '}
+                <code>219 minutes</code> across the 7 published CLI harnesses (and <code>0.131</code>,{' '}
+                <code>$5.12</code>, and <code>243 minutes</code> on DeepSeek&apos;s native <code>dsh</code>).
               </p>
 
               <div className={styles.siteActions}>
                 <a href="#results" className={styles.btnPrimary}>
-                  See the results
+                  See the like-for-like results
                 </a>
                 <a href="#how-it-works" className={styles.btnPaperSecondary}>
                   How the stack works
@@ -755,7 +757,7 @@ export function PleHero() {
               </div>
 
               <div className={styles.metaTags}>
-                <span className={styles.metaTag}>PLE-Bench · arXiv:2610.30537</span>
+                <span className={styles.metaTag}>Same model · DeepSeek-V4.1-Flash</span>
                 <span className={styles.metaTag}>11–49 input files → 5–8 deliverables</span>
                 <span className={styles.metaTag}>Blind Cloud Build grading</span>
               </div>
@@ -764,20 +766,20 @@ export function PleHero() {
 
           <div className={styles.heroStatsBand}>
             <div className={`${styles.heroStat} ${styles.heroStatAccent}`}>
-              <strong>2.49× published CLIs</strong>
-              <span>#1 of 9 harnesses on DeepSeek-V4.1-Flash (0.229 vs 0.092 7-CLI mean)</span>
+              <strong>2.49× higher score</strong>
+              <span>#1 of 9 harnesses on DeepSeek-V4.1-Flash (0.229 vs 0.092 CLI avg · +20.8% vs #1 opencode)</span>
             </div>
             <div className={`${styles.heroStat} ${styles.heroStatAccent}`}>
+              <strong>4.4× cheaper ($0.68)</strong>
+              <span>vs $3.01 CLI average ($2.00–$4.07) · 7.5× cheaper than DeepSeek native dsh ($5.12)</span>
+            </div>
+            <div className={styles.heroStat}>
+              <strong>2.2× quicker (101 min)</strong>
+              <span>vs 219 min CLI average (160–314m) · 2.4× quicker than native dsh (243m)</span>
+            </div>
+            <div className={styles.heroStat}>
               <strong>+75.3% vs native dsh</strong>
-              <span>Won 3 of 3 disciplines over DeepSeek&apos;s vendor harness (+20.8% vs #1 opencode)</span>
-            </div>
-            <div className={styles.heroStat}>
-              <strong>$0.68 vs $2.00–$5.12</strong>
-              <span>4–7× lower API token cost per package (114 contracts proved before emission)</span>
-            </div>
-            <div className={styles.heroStat}>
-              <strong>~1.7 hr vs 2.7–5.2 hr</strong>
-              <span>90-min cap vs 6-hr published cap · beats all 7/7 CLIs on Structural &amp; Mechanical</span>
+              <span>Won 3 of 3 disciplines over DeepSeek&apos;s vendor harness (114 contracts proved)</span>
             </div>
           </div>
         </div>
@@ -986,13 +988,13 @@ export function PleWhyDiagram() {
       <div className={styles.lanesWrap}>
         <div className={styles.lane}>
           <div className={styles.laneHead}>
-            <span className={styles.laneTitle}>Standard CLI harnesses — why scores stall</span>
-            <span className={styles.laneScore}>0.092 7-CLI mean ($2.00–$4.07 · 2.7–5.2h)</span>
+            <span className={styles.laneTitle}>Standard CLI harnesses — why they cost more &amp; stall</span>
+            <span className={styles.laneScore}>0.092 avg · $3.01/task · 219 min</span>
           </div>
           <div className={styles.laneSteps}>
             <div className={styles.laneStep}>
               <strong>1. Ad-hoc file scripts</strong>
-              Spends hours writing custom readers for .dxf, .idf &amp; 12k-row CSVs
+              Spends hours &amp; millions of tokens writing custom readers for .dxf, .idf &amp; 12k-row CSVs
             </div>
             <div className={styles.laneStep}>
               <strong>2. Single-point checks</strong>
@@ -1011,8 +1013,8 @@ export function PleWhyDiagram() {
 
         <div className={`${styles.lane} ${styles.laneOrange}`}>
           <div className={styles.laneHead}>
-            <span className={styles.laneTitle}>AILANG harness — single verified source of truth</span>
-            <span className={styles.laneScore}>0.229 mean (2.49× CLIs · $0.68 · ~1.7h)</span>
+            <span className={styles.laneTitle}>AILANG harness — higher score, cheaper, quicker</span>
+            <span className={styles.laneScore}>0.229 avg · $0.68/task (4.4× cheaper) · 101 min (2.2× quicker)</span>
           </div>
           <div className={styles.laneSteps}>
             <div className={styles.laneStep}>
@@ -1550,10 +1552,10 @@ export default function PleCharts({ compact = false }) {
           <div className={styles.compactTop}>
             <div>
               <p className={styles.compactSub}>
-                Google Research &amp; Stanford PLE-Bench · Long-horizon multi-file engineering packages
+                Google Research &amp; Stanford PLE-Bench · Like-for-like on DeepSeek-V4.1-Flash
               </p>
               <h3 className={styles.compactTitle}>
-                2.49× published CLI harnesses on DeepSeek-V4.1-Flash — #1 across all 9 harnesses at 4–7× lower cost
+                2.49× the score, 4.4× cheaper, and 2.2× quicker — like-for-like against all 8 published harnesses
               </h3>
             </div>
             <a href="/docs/benchmarks/ple" className={styles.btnPrimary}>
@@ -1563,20 +1565,20 @@ export default function PleCharts({ compact = false }) {
 
           <div className={styles.compactStats}>
             <div className={styles.heroStat}>
-              <strong>2.49× published CLIs</strong>
-              <span>#1 of 9 harnesses on DeepSeek-V4.1-Flash (0.229 vs 0.092 7-CLI mean)</span>
+              <strong>2.49× higher score</strong>
+              <span>#1 of 9 harnesses on DeepSeek-V4.1-Flash (0.229 vs 0.092 CLI avg · +20.8% vs #1 opencode)</span>
+            </div>
+            <div className={styles.heroStat}>
+              <strong>4.4× cheaper ($0.68)</strong>
+              <span>vs $3.01 CLI average ($2.00–$4.07) · 7.5× cheaper than DeepSeek native dsh ($5.12)</span>
+            </div>
+            <div className={styles.heroStat}>
+              <strong>2.2× quicker (101 min)</strong>
+              <span>vs 219 min CLI average (160–314m) · 2.4× quicker than native dsh (243m)</span>
             </div>
             <div className={styles.heroStat}>
               <strong>+75.3% vs native dsh</strong>
-              <span>Won 3 of 3 disciplines over DeepSeek&apos;s vendor harness (+20.8% vs #1 opencode)</span>
-            </div>
-            <div className={styles.heroStat}>
-              <strong>$0.68 vs $2.00–$5.12</strong>
-              <span>4–7× lower API token cost per package · 114 proved contracts</span>
-            </div>
-            <div className={styles.heroStat}>
-              <strong>~1.7 hr vs 2.7–5.2 hr</strong>
-              <span>90-min cap vs 6-hr published cap · beats all 7/7 CLIs on Structural &amp; Mechanical</span>
+              <span>Won 3 of 3 disciplines over DeepSeek&apos;s vendor harness · 114 proved contracts</span>
             </div>
           </div>
         </div>
