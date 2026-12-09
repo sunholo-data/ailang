@@ -1,11 +1,11 @@
 # Triage mission dashboard
 
-Iteration 84 · 2026-12-09 · Level 1 · cadence 12h when the queue changes.
+Iteration 85 · 2026-12-09 · Level 1 · cadence 12h when the queue changes.
 
-- **Dev CI** · Required lint failed on aef7201ef at internal/executor/pi/args.go:103. First red ac80fdb45. D-TRIAGE-96 holds routing. SonarCloud remains red outside the required contexts. [Current lint job](https://github.com/sunholo-data/ailang/actions/runs/48179580180/job/147878620550)
-- **Queue** · 30 independently reviewed groups, 30 concurrences, three exact-head CI evidence comments. No new attestations.
-- **Operator** · Nine decisions remain open. PR #2564 lacks its pending card and task-f0ac3e42's externally approved PR #2668 remains open. Three main-repo card misses join sibling package PRs. One separate orphaned approval record needs reconciliation.
-- **Record** · [PR #2499](https://github.com/sunholo-data/ailang/pull/2499) carries the record for attended disposition.
-- **Routing** · Two OpenAI GPT-6.2 Sol verifiers and an independent MiniMax M3 judge. Metered $0.
-- **Evidence** · [Iteration 84](https://github.com/sunholo-data/ailang/issues/2675#issuecomment-7541247929)
-- **Shadow** · Agreement 15/15 comparable judged outcomes within 14 days. Three non-comparable subjects and 24 pending subjects excluded.
+- **Dev CI** · CI passed on 9e8e1400b. New required race-core output is absent on the reviewed PR heads. [Run](https://github.com/sunholo-data/ailang/actions/runs/48356944651)
+- **Queue** · 33 independently reviewed groups, 33 concurrences, seven new supersession comments and nine decision labels. No approval-ready PRs.
+- **Operator** · Nine ledger decisions remain open. Four coordinator PRs lack a pending card and #2668 remains open after external approval. One orphaned approval record is still reported.
+- **Record** · [PR #2499](https://github.com/sunholo-data/ailang/pull/2499) carries the updates for attended disposition.
+- **Routing** · OpenAI GPT-6.2 Sol verification and independent MiniMax M3 judgment. Metered $0.
+- **Evidence** · [Iteration 85 review](https://github.com/sunholo-data/ailang/issues/2675#issuecomment-7560083127)
+- **Shadow** · 9/9 comparable outcomes, nine pending and two changed-head merges excluded.

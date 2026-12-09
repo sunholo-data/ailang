@@ -99,3 +99,5 @@
 ## STATUS 2026-12-07 — ITERATION 80: Independent triage holds three release checks and labels two issues [ADMIN]
 
 ## STATUS 2026-12-07 — ITERATION 81: Cross-vendor review attests cache-breakpoint triage and parks two superseded CI cards [ADMIN]
+
+## STATUS 2026-12-08 — ITERATION 82: Cross-vendor review preserves the callback issue and holds two new triage notes [ADMIN]
