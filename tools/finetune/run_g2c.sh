@@ -159,6 +159,7 @@ stage_agent_g2c(){
 stage_agent_g2c_autocheck(){
   local ext="$REPO/tools/pi-extensions/eval-autocheck-v2.ts"
   [ -f "$ext" ] || die "missing $ext"
+  rm -f "$FT/pilot5/$RUN_ID/state/agent.done"
   env RUN="$RUN_ID" MIX="$MIX_G2C" EPOCHS=1.0 BIN="$BIN" \
     HELD_SET=core AGENT_PV=ft-compact-v1 AGENT_TRIALS=2 AGENT_HARD_TIMEOUT=480 \
     AGENT_TAG=ft6-compact-autocheckv2 AILANG_PI_EXTRA_EXT="$ext" \
