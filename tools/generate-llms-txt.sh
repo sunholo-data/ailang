@@ -82,7 +82,7 @@ cat > "$DOCS_OUTPUT" << EOF
 - [Agent Integration](https://ailang.sunholo.com/docs/guides/agent-integration): Pre-flight checklist for coding agents
 - [Hosted Docs MCP](https://ailang.sunholo.com/docs/guides/agent-mcp): Connect \`https://mcp.ailang.sunholo.com/mcp/\`
 - [Claude Code Integration](https://ailang.sunholo.com/docs/guides/claude-code-integration): Plugin skills, hooks, and local MCP
-- [Three Camps Comparison](https://ailang.sunholo.com/docs/guides/three-camps-comparison): Deterministic substrate vs agent frameworks
+- [Three camps](https://ailang.sunholo.com/docs/#three-camps): Where AILANG fits among AI-native languages
 
 ## Normative Reference
 

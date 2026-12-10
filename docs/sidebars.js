@@ -115,7 +115,6 @@ const sidebars = {
         'guides/brain-cache',
         'guides/microrag',
         'guides/ailang-vs-agents',
-        'guides/three-camps-comparison',
       ],
     },
     {
