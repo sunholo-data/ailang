@@ -134,6 +134,7 @@ type ChatStepStreamChunk struct {
 	Model   string                 `json:"model"`
 	Choices []ChatStepStreamChoice `json:"choices"`
 	Usage   *ChatStepUsage         `json:"usage,omitempty"`
+	Error   json.RawMessage        `json:"error,omitempty"`
 }
 
 // ChatStepStreamChoice is one delta-bearing choice in a streaming chunk.
@@ -239,6 +240,10 @@ func ParseChatStepSSEStream(body io.Reader, requestedModel string, onChunk func(
 				fmt.Sprintf("openai: failed to parse stream chunk: %v", err), false)
 		}
 
+		if len(chunk.Error) > 0 && string(chunk.Error) != "null" {
+			return nil, classifyStreamError(chunk.Error)
+		}
+
 		if chunk.Model != "" {
 			out.Model = chunk.Model
 		}
@@ -341,4 +346,35 @@ func ParseChatStepSSEStream(body io.Reader, requestedModel string, onChunk func(
 	}
 
 	return out, nil
+}
+
+// classifyStreamError handles provider failures sent after HTTP 200. Preserve
+// the error object so callers retain provider-specific codes and retry details.
+func classifyStreamError(raw json.RawMessage) *ai.AIError {
+	var envelope struct {
+		Code json.RawMessage `json:"code"`
+		Type string          `json:"type"`
+	}
+	if err := json.Unmarshal(raw, &envelope); err != nil {
+		return ai.NewAIError(ai.CodeProtocolError, fmt.Sprintf("invalid stream error: %s", raw), false)
+	}
+	status := http.StatusBadGateway
+	var numeric int
+	if json.Unmarshal(envelope.Code, &numeric) == nil && numeric >= 400 && numeric <= 599 {
+		status = numeric
+	} else {
+		var name string
+		if json.Unmarshal(envelope.Code, &name) != nil || name == "" {
+			name = envelope.Type
+		}
+		switch strings.ToLower(name) {
+		case "rate_limit", "rate_limit_error", "rate_limit_exceeded":
+			status = http.StatusTooManyRequests
+		case "invalid_api_key", "authentication_error", "auth_error", "unauthorized":
+			status = http.StatusUnauthorized
+		case "context_length", "context_length_exceeded", "invalid_request", "invalid_request_error":
+			status = http.StatusBadRequest
+		}
+	}
+	return ai.ClassifyHTTPError("stream", status, string(raw))
 }

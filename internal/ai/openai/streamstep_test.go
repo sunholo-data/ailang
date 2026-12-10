@@ -457,3 +457,37 @@ func TestParseChatStepSSEStream_OllamaV1Fixture(t *testing.T) {
 		t.Errorf("Model = %q, want qwen3.6:35b-a3b-mxfp8", resp.Model)
 	}
 }
+
+func TestStreamStepInBandError(t *testing.T) {
+	for _, tc := range []struct {
+		name, fields, wantCode string
+		retryable              bool
+	}{
+		{"overloaded", `"code":503`, ai.CodeInternal, true},
+		{"omlx kernel unavailable", `"type":"server_error"`, ai.CodeInternal, true},
+		{"slow down", `"code":"rate_limit_exceeded"`, ai.CodeRateLimit, true},
+		{"input too long", `"code":"context_length_exceeded"`, ai.CodeContextLength, false},
+		{"bad credentials", `"type":"authentication_error"`, ai.CodeAuthFailed, false},
+		{"bad input", `"type":"invalid_request_error"`, ai.CodeProtocolError, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "text/event-stream")
+				fmt.Fprintln(w, `data: {"choices":[{"delta":{"content":"partial"}}]}`)
+				fmt.Fprintf(w, `data: {"error":{%s,"message":%q},"choices":[{"delta":{"content":"ignore"}}]}`+"\n", tc.fields, tc.name)
+				fmt.Fprintln(w, `data: {"usage":{"prompt_tokens":12}}`)
+			}))
+			defer srv.Close()
+			client := NewClient("k", WithBaseURL(srv.URL), WithHTTPClient(srv.Client()))
+			var chunks []ai.StreamChunk
+			resp, err := client.StreamStep(context.Background(), &ai.Request{Model: "gpt-4o", Messages: []ai.Message{{Role: "user", Content: "x"}}}, func(c ai.StreamChunk) { chunks = append(chunks, c) })
+			typed, ok := err.(*ai.AIError)
+			if resp != nil || !ok || typed == nil || typed.Code != tc.wantCode || typed.Retryable != tc.retryable || !strings.Contains(typed.Message, tc.name) {
+				t.Fatalf("response=%+v error=%+v", resp, err)
+			}
+			if !reflect.DeepEqual(chunks, []ai.StreamChunk{ai.StreamContentDelta{Text: "partial"}}) {
+				t.Fatalf("chunks=%#v", chunks)
+			}
+		})
+	}
+}
