@@ -588,3 +588,25 @@ serving harness **bit-for-bit identical** to the training episodes (`write` writ
 If you want automatic type-checking inside `write`, train the SFT episodes with that exact `write`
 output format rather than bolting it on at eval time.
 
+## 34. Never re-quantize QLoRA adapters back into 4-bit (`mlx_lm.fuse` without `--dequantize`) — `200%` quantization noise drowns the LoRA update
+
+During final `v1.0.0` release verification on a `24 GB` Apple Silicon laptop, an independent verification agent ran long generations against our initial 4-bit fused MLX export (`mlx_lm.fuse --model gemma-4-12B-it-4bit --adapter-path adapters`, without `--dequantize`) and reported that long outputs degraded into repetition loops — even though the **exact same adapter** passed `396` benchmarks with zero loops when fused via `--dequantize` (`BF16` → `Sunholo/ailang-gemma-4-12b` and `8-bit MXFP8` → `marked/ailang-gemma-4-12b` on Ollama).
+
+Measuring the activation-level signal-to-noise ratio across Layer 10 `q_proj` (`mean(|W|) = 0.02271`, coherent rank-32 LoRA update `mean(|ΔW|) = 0.00043`) exposed why:
+
+| Export Method (`g2c` QLoRA trained on 4-bit base) | Weights Snapped Back to Exact Base | Activation Error / LoRA Signal (`‖y_quant - y_exact‖ / ‖y_exact - y_base‖`) | Disk / RAM Footprint | Long `1,600`-Token BST Generation |
+|---|---|---|---|---|
+| **Unfused `4-bit base + BF16 adapter` (`--adapter-path`)** | `0.0%` | **`0.0%` (`SNR = ∞`)** | **`~7.3 GiB`** | Clean `EOS`, compiles |
+| **Fused `BF16` (`mlx_lm.fuse --dequantize`)** | `0.0%` | **`0.0%` (`SNR = ∞`)** | `~24.5 GiB` | Clean `EOS`, compiles |
+| **Fused `8-bit` LoRA layers + `4-bit` embeddings (or Ollama `MXFP8`)** | `10.1%` | **`40.4%` (`SNR = 2.5×`)** | **`~11.4–12.0 GiB`** | Clean `EOS` (`1,225` tok in Ollama), compiles |
+| **Fused `6-bit` re-quantization** | `5.7%` | `119.5%` (`SNR = 0.8×`) | `~9.5 GiB` | Marginal |
+| **Fused `4-bit` re-quantization (`mlx_lm.fuse` default)** | **`37.0%`** | **`200.0%` (`SNR = 0.5×`)** | `~7.0 GiB` | **Degrades into thought/repetition loops** |
+
+Why `mlx_lm.fuse` (default `dequantize=False`) fails on QLoRA checkpoints:
+1. During QLoRA training and unfused inference (`y = W_4bit x + s (x A) B`), the low-rank update sums coherently in `bfloat16` across `3,840` input dimensions (`√3840 ≈ 62×` coherent gain) even though per-element `|ΔW| ≈ 0.00043` is `50×` smaller than a 4-bit quantization bin (`~0.02`).
+2. When `LoRALinear.fuse(dequantize=False)` adds `ΔW` to `dequantize(W_4bit)` and calls `QuantizedLinear.from_linear(..., group_size=64, bits=4)`, shifting a 64-weight group's extrema by `±0.0004` recomputes the group's affine `scale` and `bias` — snapping `37%` of weights back to the untrained base and injecting uncorrelated full-rank 4-bit rounding noise **twice as large (`200%`) as the LoRA signal itself**.
+
+**The habit:** never ship `mlx_lm.fuse` without `--dequantize` on a 4-bit QLoRA base. Either:
+1. Fuse LoRA-adapted linear layers to **8-bit (`bits=8, group_size=64`)** (or `BF16 → MXFP8` for Ollama) — keeping untouched `262k`-vocab embeddings in 4-bit yields an **`11.4 GiB`** single-folder MLX model that fits comfortably on `24 GB` laptops, or
+2. For `8–16 GB` machines needing a `7.3 GiB` footprint, ship the **`525 MB` BF16 `adapters/` directory** alongside `mlx-community/gemma-4-12b-it-4bit` (`mlx_lm.generate --model ... --adapter-path ./lora`), which preserves **`0.0%` LoRA error** at 4-bit memory size.
+

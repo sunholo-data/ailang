@@ -103,11 +103,32 @@ log "evals complete; acquiring rig lock for Metal fuse + HF upload"
   hb=$!
   trap 'kill $hb 2>/dev/null || true; rm -rf "$PUB_STAGE/mlx-4bit" "$PUB_STAGE/fused-bf16" 2>/dev/null || true; rig_lock_release_owned' EXIT
 
-  # 1. 4-bit MLX export + upload (~7.5 GB)
+  # 1. Mixed 8-bit/4-bit MLX export + upload (~11.4 GB; never re-quantize LoRA to 4-bit per Field Note 34!)
   rm -rf "$PUB_STAGE/mlx-4bit"
-  log "Fusing 4-bit MLX checkpoint..."
-  "$PY" -I -m mlx_lm.fuse --model "$BASE" --adapter-path "$ADAPTER_DIR" --save-path "$PUB_STAGE/mlx-4bit" >> "$LOG" 2>&1 || exit 2
+  log "Fusing mixed 8-bit/4-bit MLX checkpoint..."
+  "$PY" -I - "$BASE" "$ADAPTER_DIR" "$PUB_STAGE/mlx-4bit" <<'PYFUSE' >> "$LOG" 2>&1 || exit 2
+import sys
+from pathlib import Path
+import mlx.nn as nn, mlx_lm
+from mlx.utils import tree_unflatten
+from mlx_lm.utils import save
+
+base, adapter, out_dir = sys.argv[1:4]
+model, tok, config = mlx_lm.load(base, adapter_path=adapter, return_config=True)
+fused_8bit = []
+q_overrides = dict(config.get("quantization", {"group_size": 64, "bits": 4, "mode": "affine"}))
+for n, m in model.named_modules():
+    if hasattr(m, "fuse"):
+        fl = m.fuse(dequantize=True)
+        fused_8bit.append((n, nn.QuantizedLinear.from_linear(fl, 64, 8, mode="affine")))
+        q_overrides[n] = {"group_size": 64, "bits": 8, "mode": "affine"}
+model.update_modules(tree_unflatten(fused_8bit))
+config["quantization"] = q_overrides
+save(Path(out_dir), base, model, tok, config, donate_model=False)
+PYFUSE
   "$PY" -I tools/finetune/preserve_multimodal.py --base "$BASE" --fused "$PUB_STAGE/mlx-4bit" >> "$LOG" 2>&1 || exit 3
+  mkdir -p "$PUB_STAGE/mlx-4bit/lora"
+  cp "$ADAPTER_DIR/adapters.safetensors" "$ADAPTER_DIR/adapter_config.json" "$PUB_STAGE/mlx-4bit/lora/" || exit 3
   write_common_assets "$PUB_STAGE/mlx-4bit" "mlx-4bit"
   log "Uploading 4-bit MLX checkpoint to $HF_REPO_MLX4..."
   upload_and_tag "$PUB_STAGE/mlx-4bit" "$HF_REPO_MLX4"

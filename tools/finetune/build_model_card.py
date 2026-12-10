@@ -42,11 +42,11 @@ def build_card(variant: str, diag7_summary: str, par16k_path: str) -> str:
     is_mlx = variant == "mlx-4bit"
     repo_slug = "Sunholo/ailang-gemma-4-12b-mlx-4bit" if is_mlx else "Sunholo/ailang-gemma-4-12b"
     lib_name = "mlx" if is_mlx else "transformers"
-    extra_tag = "\n- mlx\n- 4-bit\n- apple-silicon" if is_mlx else "\n- safetensors\n- lora"
+    extra_tag = "\n- mlx\n- 8-bit\n- 4-bit\n- apple-silicon" if is_mlx else "\n- safetensors\n- lora"
     format_note = (
-        "4-bit quantized Apple Silicon MLX weights (`mlx-lm`) fused from the Round 7.2 (`g2c`) rank-32 adapter."
+        "Mixed 8-bit/4-bit Apple Silicon MLX weights (`11.4 GiB`, `mlx-lm >= 0.32.2`: 8-bit LoRA-fused linear layers + 4-bit embeddings + multimodal vision/audio towers, plus the `525 MB` BF16 `lora/` adapter for zero-loss `7.3 GiB` 4-bit base+adapter loading)."
         if is_mlx
-        else "Full-precision BF16 fused safetensors (with vision and multimodal towers preserved from base) plus the `500 MB` rank-32 LoRA adapter under `lora/` and the production Ollama `Modelfile`."
+        else "Full-precision BF16 fused safetensors (with vision and multimodal towers preserved from base) plus the `525 MB` rank-32 LoRA adapter under `lora/` and the production Ollama `Modelfile`."
     )
 
     return f"""---
@@ -115,12 +115,24 @@ When driving AILANG 12B from your own agent harness (`pi`, `motoko`, OpenAI-comp
 ailang prompt --version ft-compact-v1
 ```
 
-### 3. Apple Silicon MLX (`mlx-lm`)
+### 3. Apple Silicon MLX (`mlx-lm >= 0.32.2`)
 
+**Fused single-command (`11.4 GiB`, 8-bit linear layers + 4-bit embeddings — fits `16–24 GB+` Macs):**
 ```bash
-pip install mlx-lm
+pip install "mlx-lm>=0.32.2"
 mlx_lm.generate \\
   --model Sunholo/ailang-gemma-4-12b-mlx-4bit \\
+  --system-prompt "$(cat ft-compact-v1.md)" \\
+  --prompt "Write an AILANG BST validator with requires/ensures contracts." \\
+  --max-tokens 2048 --temp 1.0
+```
+
+**Ultra-compact pure 4-bit + exact BF16 LoRA (`7.3 GiB` RAM, `0.0%` re-quantization loss):**
+```bash
+# Uses the 525 MB lora/ adapter folder included in both repos on top of the 4-bit base:
+mlx_lm.generate \\
+  --model mlx-community/gemma-4-12b-it-4bit \\
+  --adapter-path ./lora \\
   --system-prompt "$(cat ft-compact-v1.md)" \\
   --prompt "Write an AILANG BST validator with requires/ensures contracts." \\
   --max-tokens 2048 --temp 1.0
