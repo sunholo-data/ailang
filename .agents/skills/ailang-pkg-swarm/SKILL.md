@@ -21,7 +21,7 @@ Never run parallel `AILANG 12B` workers under uncapped `131k` context (`57–78 
 
 | Hardware | Mode | Serving Environment | Concurrent Workers & Throughput |
 |---|---|---|---|
-| **`24 GB` Apple Silicon Laptop** | Laptop Solo / Pair | `OLLAMA_NUM_PARALLEL=1 OLLAMA_CONTEXT_LENGTH=16384` (`~15–17 GB` peak), or `4-bit` MLX (`Sunholo/ailang-gemma-4-12b-mlx-4bit`, `~7 GB` weights, `1–2` streams) | `1–2` package agents (`~24–54 tok/s` net `/api/chat` output) |
+| **`24 GB` Apple Silicon Laptop** | Laptop Solo / Pair | `OLLAMA_NUM_PARALLEL=1 OLLAMA_CONTEXT_LENGTH=16384` (`~15–17 GB` peak), or MLX (`Sunholo/ailang-gemma-4-12b-mlx-4bit`, `11.4 GiB` fused 8-bit/4-bit, or `7.3 GiB` 4-bit base + `--adapter-path ./lora`) | `1–2` package agents (`~24–54 tok/s` net `/api/chat` output) |
 | **`128 GB` Mac Studio (`M4 Max`)** | **Mode A — Pure `12B` Compose** | `OLLAMA_NUM_PARALLEL=8 OLLAMA_CONTEXT_LENGTH=16384 OLLAMA_FLASH_ATTENTION=1 OLLAMA_KV_CACHE_TYPE=q8_0` (`~45–50 GB` GPU) | **`12–16` live package agents** interleaved across `8` GPU slots (`~178 tok/s` pure decode ceiling; `~85–95 tok/s` net `/api/chat`) |
 | **`128 GB` Mac Studio (`M4 Max`)** | **Mode B — Co-Resident `12B + 27B`** *(Recommended)* | `4` slots `marked/ailang-gemma-4-12b:v1.0.0` (`16k` ctx = `29 GB`) + `1–2` slots `Qwen3.8 27B` (`32k` ctx = `~42 GB`) → **`~71 GB` total GPU** | **`6–8` live `12B` package agents** (`76.2 tok/s` net `/api/chat`, `162.6 tok/s` pure decode) + **`0.0s`-reload `27B` Local Architect** |
 
