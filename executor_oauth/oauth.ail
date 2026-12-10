@@ -11,7 +11,10 @@ module executor_oauth/oauth
 -- fills its Hooks and mounts the routes, following AILANG Parse's adopter
 -- (docparse_api/services/mcp_oauth.ail) with its own token instead of an API
 -- key:
---   authenticate = Firebase ID token -> uid, behind an email-domain allowlist
+--   authenticate = Firebase ID token -> uid (OAUTH_LOGIN unset or firebase), or
+--                  a one-time ticket from the realm callback -> realm:<sub>
+--                  (OAUTH_LOGIN=realm, realm.ail); either way behind the
+--                  verified-email and email-domain allowlist gate
 --   mint         = an opaque "ax_" token, stored only as its sha256 digest
 --   put/get/del  = Firestore collection executor_oauth_records, with expiry
 --   revoke       = delete the access-token record with that digest
@@ -38,7 +41,10 @@ import std/string (length, replace, find, substring, split, stringToInt, endsWit
 import pkg/sunholo/firestore/client (getDoc, setDoc, deleteDoc)
 import pkg/sunholo/firestore/fields (stringVal, intVal, timestampVal)
 import pkg/sunholo/firebase_auth/firebase_jwt (verifyFirebaseJWTFull)
-import pkg/sunholo/mcp_oauth/core (ClientConfig, defaultClientConfig, asMetadataFor, formGet)
+import std/crypto (constantTimeEqual)
+import std/net (httpRequest)
+import pkg/sunholo/mcp_oauth/core (ClientConfig, defaultClientConfig, asMetadataFor, formGet, s256)
+import executor_oauth/realm (RealmConfig, RealmEndpoints, loginMode, realmConfigFrom, callbackUrl, endpointsFrom, authorizeUrl, basicAuth, tokenBody, parseTokenResponse, idTokenSubject, parseUserinfo, bindingCookieName, setBindingCookie, clearBindingCookie, cookieValue, safeErrorCode, ticketPrefix, isTicket, realmAccount)
 import pkg/sunholo/mcp_oauth/clients (trustedCallerIp)
 import pkg/sunholo/mcp_oauth/flow (Hooks, beginAuthorizeFor, describeRequest, completeLogin, tokenRequest, revokeRequest, registerClientDcr, createClient, oauthError)
 
@@ -224,7 +230,18 @@ func testSignIn(idToken: string) -> Option[string] ! {Env} {
   if isStub() && getEnvOr("K_SERVICE", "") == "" && length(testToken) >= 32 && idToken == testToken then Some(getEnvOr("EXECUTOR_OAUTH_TEST_EMAIL", "")) else None
 }
 
-func hAuthenticate(idToken: string) -> Result[string, string] ! {IO, FS, Env, Net, Clock, SharedMem} {
+-- OAUTH_LOGIN picks how a user proves who they are (realm.ail loginMode):
+-- "firebase" (the default) takes a Firebase ID token from the sign-in page;
+-- "realm" takes only a ticket the upstream callback minted, so nothing a
+-- browser posts can sign anyone in.
+func hAuthenticate(idToken: string) -> Result[string, string] ! {IO, FS, Env, Net, Clock, SharedMem} =
+  match loginMode(getEnvOr("OAUTH_LOGIN", "")) {
+    "firebase" => firebaseAuthenticate(idToken),
+    "realm" => if isTicket(idToken) then redeemTicket(idToken) else Err("on this server, sign-in goes through the Sunholo sign-in page"),
+    _ => Err("sign-in is misconfigured (OAUTH_LOGIN must be firebase or realm)")
+  }
+
+func firebaseAuthenticate(idToken: string) -> Result[string, string] ! {IO, FS, Env, Net, Clock, SharedMem} {
   let allowList = getEnvOr("EXECUTOR_ALLOWED_EMAIL_DOMAINS", "")
   let projectId = getEnvOr("GOOGLE_CLOUD_PROJECT", "")
   match testSignIn(idToken) {
@@ -233,6 +250,25 @@ func hAuthenticate(idToken: string) -> Result[string, string] ! {IO, FS, Env, Ne
       -- The verifier's message names the failed check; it never echoes the token.
       Err(e) => Err(e),
       Ok(user) => gate(user.uid, user.email, emailVerified(idToken), allowList)
+    }
+  }
+}
+
+-- A realm sign-in ticket (realm.ail): minted by /oauth/upstream/callback
+-- after the realm answered, redeemed here exactly once, then the same domain
+-- allowlist and verified-email gate as a Firebase sign-in.
+pure func ticketKey(ticket: string) -> string = "rt:${sha256Hex(ticket)}"
+
+func redeemTicket(ticket: string) -> Result[string, string] ! {IO, FS, Env, Net, Clock, SharedMem} {
+  let key = ticketKey(ticket)
+  match hGet(key) {
+    None => Err("this sign-in has expired; start again from the app"),
+    Some(raw) => {
+      let _ = hDel(key)
+      match decode(raw) {
+        Err(_) => Err("corrupt sign-in ticket"),
+        Ok(rec) => gate(realmAccount(q(rec, "sub")), q(rec, "email"), q(rec, "verified") == "true", getEnvOr("EXECUTOR_ALLOWED_EMAIL_DOMAINS", ""))
+      }
     }
   }
 }
@@ -350,14 +386,20 @@ export func oauthMetadata() -> Result[string, Json] ! {Env} {
   if length(iss) == 0 then Err(errJson(oauthError("server_error", "OAUTH_ISSUER is not configured"))) else Ok(asMetadataFor(iss, oauthConfig()))
 }
 
--- Which Firebase project the sign-in page signs in to. The page holds each
--- project's public browser config and refuses an id it does not know.
+-- How the sign-in page signs the user in: mode "realm" (a Continue button to
+-- /oauth/upstream/start), or mode "firebase" and which Firebase project. The
+-- page holds each project's public browser config and refuses an id it does
+-- not know.
 @route("GET", "/oauth/login-config")
 @nowrap
 @nomcp
 export func oauthLoginConfig() -> Result[string, Json] ! {Env} {
   let project = getEnvOr("GOOGLE_CLOUD_PROJECT", "")
-  if length(project) == 0 then Err(errJson(oauthError("server_error", "GOOGLE_CLOUD_PROJECT is not configured"))) else Ok(encode(jo([kv("project_id", js(project))])))
+  match loginMode(getEnvOr("OAUTH_LOGIN", "")) {
+    "realm" => Ok(encode(jo([kv("mode", js("realm"))]))),
+    "firebase" => if length(project) == 0 then Err(errJson(oauthError("server_error", "GOOGLE_CLOUD_PROJECT is not configured"))) else Ok(encode(jo([kv("mode", js("firebase")), kv("project_id", js(project))]))),
+    _ => Err(errJson(oauthError("server_error", "OAUTH_LOGIN must be firebase or realm")))
+  }
 }
 
 -- OpenAI plugin domain verification: the portal shows a token and fetches
@@ -456,6 +498,143 @@ export func oauthRegister(req: { body: string, headers: Json, method: string, pa
     Ok((st, body)) => respond(st, body, ""),
     Err(e) => respond(500, e, "")
   }
+
+-- ============================================================
+-- Realm sign-in (OAUTH_LOGIN=realm; realm.ail)
+-- ============================================================
+--
+-- oauth-login.html (consent) -> GET /oauth/upstream/start?handle=H (binding
+-- cookie set, 302 to the realm) -> the realm signs the user in -> GET
+-- /oauth/upstream/callback?code&state&iss -> code exchanged, ID token and
+-- userinfo checked -> completeLogin with a one-time ticket -> 302 to the app
+-- with mcp_oauth's code. Both routes are 404 in firebase mode.
+
+func onCloudRun() -> bool ! {Env} = getEnvOr("K_SERVICE", "") != ""
+
+func realmConfig() -> Result[RealmConfig, string] ! {Env} =
+  realmConfigFrom(getEnvOr("OAUTH_REALM_ISSUER", ""), getEnvOr("OAUTH_REALM_CLIENT_ID", ""), getEnvOr("OAUTH_REALM_CLIENT_SECRET", ""), onCloudRun())
+
+func realmOn() -> bool ! {Env} = loginMode(getEnvOr("OAUTH_LOGIN", "")) == "realm"
+
+-- A sign-in started at the realm must come back within ten minutes.
+export pure func upstreamTtlSec() -> int
+ensures { result > 0 && result <= 900 } = 600
+
+pure func upstreamKey(state: string) -> string = "ups:${sha256Hex(state)}"
+
+-- 256 bits from two crypto UUIDv4s, hex: state, nonce, PKCE verifier (64
+-- characters, inside RFC 7636's 43..128), the binding cookie and tickets.
+func randomHex() -> string ! {Rand[mode=crypto]} = "${replace(uuid4(), "-", "")}${replace(uuid4(), "-", "")}"
+
+pure func upRaw(status: int, body: string, loc: string, cookie: string) -> { _body: string, _status: int, _headers: { location: string, set_cookie: string, cache_control: string, referrer_policy: string } } =
+  { _body: body, _status: status, _headers: { location: loc, set_cookie: cookie, cache_control: "no-store", referrer_policy: "no-referrer" } }
+
+pure func upFail(status: int, code: string, desc: string) -> { _body: string, _status: int, _headers: { location: string, set_cookie: string, cache_control: string, referrer_policy: string } } =
+  upRaw(status, oauthError(code, desc), "", clearBindingCookie())
+
+func discover(cfg: RealmConfig) -> Result[RealmEndpoints, string] ! {Net} =
+  match httpRequest("GET", "${cfg.issuer}/.well-known/openid-configuration", [{ name: "Accept", value: "application/json" }], "") {
+    Err(e) => Err("could not reach the sign-in service (${show(e)})"),
+    Ok(resp) => if resp.status != 200 then Err("the sign-in service's discovery document answered ${show(resp.status)}") else endpointsFrom(resp.body, cfg.issuer)
+  }
+
+-- The consent page's Continue button. The handle must name a live sign-in
+-- request; the state record keeps the handle, the PKCE verifier, the nonce
+-- and the digest of the binding cookie, for ten minutes.
+@route("GET", "/oauth/upstream/start")
+@raw
+@nomcp
+export func oauthUpstreamStart(req: { body: string, headers: Json, method: string, path: string, query: Json }) -> { _body: string, _status: int, _headers: { location: string, set_cookie: string, cache_control: string, referrer_policy: string } } ! {IO, FS, Env, Net, Clock, SharedMem, Rand[mode=crypto], Declassify} {
+  let iss = oauthIssuer()
+  let handle = q(req.query, "handle")
+  if realmOn() == false then upFail(404, "invalid_request", "not found")
+  else if length(iss) == 0 then upFail(500, "server_error", "OAUTH_ISSUER is not configured")
+  else if length(handle) == 0 then upFail(400, "invalid_request", "handle is required")
+  else match describeRequest(hooks(), handle) {
+    Err(e) => upRaw(400, e, "", clearBindingCookie()),
+    Ok(_) => match realmConfig() {
+      Err(e) => upFail(500, "server_error", e),
+      Ok(cfg) => match discover(cfg) {
+        Err(e) => upFail(502, "temporarily_unavailable", e),
+        Ok(ep) => {
+          let state = randomHex()
+          let nonce = randomHex()
+          let verifier = randomHex()
+          let binding = randomHex()
+          let rec = encode(jo([kv("handle", js(handle)), kv("verifier", js(verifier)), kv("nonce", js(nonce)), kv("binding", js(sha256Hex(binding)))]))
+          if hPut(upstreamKey(state), rec, nowSec() + upstreamTtlSec()) then upRaw(302, "", authorizeUrl(ep, cfg.clientId, callbackUrl(iss), state, nonce, s256(verifier)), setBindingCookie(binding, upstreamTtlSec())) else upFail(500, "server_error", "could not store the sign-in")
+        }
+      }
+    }
+  }
+}
+
+-- Code -> tokens -> checked ID token -> userinfo for the same subject.
+func realmUser(cfg: RealmConfig, ep: RealmEndpoints, code: string, redirectUri: string, verifier: string, nonce: string) -> Result[{ sub: string, email: string, verified: bool }, string] ! {Net, Clock} =
+  match httpRequest("POST", ep.token, [{ name: "Authorization", value: basicAuth(cfg.clientId, cfg.clientSecret) }, { name: "Content-Type", value: "application/x-www-form-urlencoded" }, { name: "Accept", value: "application/json" }], tokenBody(code, redirectUri, verifier)) {
+    Err(_) => Err("could not reach the sign-in service"),
+    Ok(tr) => match parseTokenResponse(tr.status, tr.body) {
+      Err(e) => Err(e),
+      Ok(tokens) => match idTokenSubject(tokens.idToken, cfg.issuer, cfg.clientId, nonce, nowSec()) {
+        Err(e) => Err(e),
+        Ok(sub) => match httpRequest("GET", ep.userinfo, [{ name: "Authorization", value: "Bearer ${tokens.accessToken}" }, { name: "Accept", value: "application/json" }], "") {
+          Err(_) => Err("could not reach the sign-in service"),
+          Ok(ur) => parseUserinfo(ur.status, ur.body, sub)
+        }
+      }
+    }
+  }
+
+-- The realm sends the browser back here. The state record is single-use and
+-- is deleted before anything else is checked.
+@route("GET", "/oauth/upstream/callback")
+@raw
+@nomcp
+export func oauthUpstreamCallback(req: { body: string, headers: Json, method: string, path: string, query: Json }) -> { _body: string, _status: int, _headers: { location: string, set_cookie: string, cache_control: string, referrer_policy: string } } ! {IO, FS, Env, Net, Clock, SharedMem, Rand[mode=crypto], Declassify} {
+  let state = q(req.query, "state")
+  if realmOn() == false then upFail(404, "invalid_request", "not found")
+  else if length(state) == 0 then upFail(400, "invalid_request", "state is required")
+  else {
+    let key = upstreamKey(state)
+    match hGet(key) {
+      None => upFail(400, "invalid_request", "this sign-in has expired or was already used; start again from the app"),
+      Some(raw) => {
+        let _ = hDel(key)
+        match decode(raw) {
+          Err(_) => upFail(500, "server_error", "corrupt sign-in record"),
+          Ok(rec) => finishUpstream(req.query, q(req.headers, "Cookie"), rec)
+        }
+      }
+    }
+  }
+}
+
+func finishUpstream(query: Json, cookieHeader: string, rec: Json) -> { _body: string, _status: int, _headers: { location: string, set_cookie: string, cache_control: string, referrer_policy: string } } ! {IO, FS, Env, Net, Clock, SharedMem, Rand[mode=crypto], Declassify} {
+  let binding = cookieValue(cookieHeader, bindingCookieName())
+  let iss = oauthIssuer()
+  if length(q(query, "error")) > 0 then upFail(400, "access_denied", "the sign-in service did not sign you in (${safeErrorCode(q(query, "error"))})")
+  else if length(binding) == 0 || constantTimeEqual(sha256Hex(binding), q(rec, "binding")) == false then upFail(400, "access_denied", "this sign-in was started in a different browser; start again from the app")
+  else match realmConfig() {
+    Err(e) => upFail(500, "server_error", e),
+    Ok(cfg) => if q(query, "iss") != cfg.issuer then upFail(400, "access_denied", "the sign-in answer came from a different issuer")
+      else if length(q(query, "code")) == 0 then upFail(400, "invalid_request", "code is required")
+      else match discover(cfg) {
+        Err(e) => upFail(502, "temporarily_unavailable", e),
+        Ok(ep) => match realmUser(cfg, ep, q(query, "code"), callbackUrl(iss), q(rec, "verifier"), q(rec, "nonce")) {
+          Err(e) => upFail(400, "access_denied", e),
+          Ok(user) => {
+            let ticket = "${ticketPrefix()}${randomHex()}"
+            let trec = encode(jo([kv("sub", js(user.sub)), kv("email", js(user.email)), kv("verified", js(if user.verified then "true" else "false"))]))
+            if hPut(ticketKey(ticket), trec, nowSec() + 120) == false then upFail(500, "server_error", "could not store the sign-in")
+            else match completeLogin(hooks(), q(rec, "handle"), ticket, nowSec()) {
+              Ok(loc) => upRaw(302, "", loc, clearBindingCookie()),
+              Err(e) => upRaw(400, e, "", clearBindingCookie())
+            }
+          }
+        }
+      }
+  }
+}
 
 -- ============================================================
 -- Operator command (never served: @noexpose @nomcp, no @route)
