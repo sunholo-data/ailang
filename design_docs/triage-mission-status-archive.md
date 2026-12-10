@@ -101,3 +101,5 @@
 ## STATUS 2026-12-07 — ITERATION 81: Cross-vendor review attests cache-breakpoint triage and parks two superseded CI cards [ADMIN]
 
 ## STATUS 2026-12-08 — ITERATION 82: Cross-vendor review preserves the callback issue and holds two new triage notes [ADMIN]
+
+## STATUS 2026-12-08 — ITERATION 83: Cross-vendor triage and four relayed rulings [ADMIN]

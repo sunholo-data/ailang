@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 86 | 2026-12-10 | Cross-vendor queue review parks Env trace-redaction scope [ADMIN] |
 | 85 | 2026-12-09 | Cross-vendor review finds seven newly superseded diagnostic PRs [ADMIN] |
 | 84 | 2026-12-09 | Cross-vendor review posts three check findings and holds dev lint routing [ADMIN] |
 | 83 | 2026-12-08 | Cross-vendor triage and four relayed rulings [ADMIN] |
