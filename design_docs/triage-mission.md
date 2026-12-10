@@ -43,11 +43,11 @@ the `user` inbox, and **Daneel** via `daneel-reports`. See "Communication".
 
 Newest **3** STATUS stamps live here; older ones move to `triage-mission-status-archive.md`.
 
+## STATUS 2026-12-10 — ITERATION 86: Cross-vendor queue review parks Env trace-redaction scope [ADMIN]
+
 ## STATUS 2026-12-09 — ITERATION 85: Cross-vendor review finds seven newly superseded diagnostic PRs [ADMIN]
 
 ## STATUS 2026-12-09 — ITERATION 84: Cross-vendor review posts three check findings and holds dev lint routing [ADMIN]
-
-## STATUS 2026-12-08 — ITERATION 83: Cross-vendor triage and four relayed rulings [ADMIN]
 
 ## CURRENT LEVEL: **1 — Tidy, with attestations** (Mark, attended 2026-10-15; D-TRIAGE-7)
 
@@ -236,6 +236,7 @@ From `~/.config/ailang/mission-triage.env` (versioned copy in `tools/launchd/mis
 | D-TRIAGE-94 | OPEN | SA1012 triage PR #2633 and task-681d137d after dev corrected the test. A (recommended): retire the superseded card attended (final). B: keep the note as reference and leave the card pending (reversible). No answer = HOLD. | https://github.com/sunholo-data/ailang/pull/2633#issuecomment-7488632540 |
 | D-TRIAGE-95 | OPEN | Let-chain planning-status PR #2634 and task-00ff27c9 after dev moved the design and corrected its links. A (recommended): retire the superseded card attended (final). B: keep the note as reference and leave the card pending (reversible). No answer = HOLD. | https://github.com/sunholo-data/ailang/pull/2634#issuecomment-7488633765 |
 | D-TRIAGE-96 | OPEN | Dev lint on ac80fdb45 blocks the required CI check. A (recommended by the independent judge): send a design-only handoff to the product design owner for the pi executor argument-builder violation (reversible). B: keep the handoff held while Fleet ownership is confirmed, which delays routing (reversible). No answer = HOLD. | The controller proposed Fleet harness intake. MiniMax M3 dissented because the working lint rule caught a regression in executor code. Parent b79857dc7 passed CI. [Failing job](https://github.com/sunholo-data/ailang/actions/runs/48111819596/job/147638606713). |
+| D-TRIAGE-97 | OPEN | Env trace redaction, PR #2654. A (recommended): scope a design that redacts Env results by default and allows explicitly selected non-sensitive names. B: scope the existing name-pattern redaction for Env results, preserving more trace detail while potentially missing unusually named values. Both reversible. No answer = HOLD. The ruling authorizes design scope only. | OpenAI verifier and independent MiniMax confirmed the documented default and runtime behavior differ at origin/dev 1af172eb50155152d8b055b537c79ae46ccc0527. PR #2654 head 937a0ab06c5936e0a6eafb32f4709583dfed254d. https://github.com/sunholo-data/ailang/issues/2675#issuecomment-7576572635 |
 <!-- decision-ledger:end -->
 
 ## Queue
@@ -245,7 +246,7 @@ From `~/.config/ailang/mission-triage.env` (versioned copy in `tools/launchd/mis
 2. Sprint A, the coordinator auto-approval policy: its own design doc via design-doc-creator, scored
    against ≥2 weeks of this loop's shadow ledger before it auto-approves anything.
 3. [RECORDED iterations 1–3] Level 1 queue verification; iteration 3 records independent review and the prior record gap. Clauses 1–3.
-4. [NEXT] Refresh changed, held and stale groups. Iteration 85 records green dev CI, the new race-core requirement, and the seven superseded diagnostic notes. The operator dispositions and record PR #2499 remain held.
+4. [NEXT] Refresh changed, held and stale groups. Iteration 86 parks Env trace-redaction scope in D-TRIAGE-97 and records the existing CI and coordinator holds. Iteration 85 records green dev CI, the new race-core requirement, and the seven superseded diagnostic notes. The operator dispositions and record PR #2499 remain held.
 5. [RECORDED iteration 6] 10 independently judged items, 7 orphan PRs, one current-dev/cross-vendor unsigned attestation; #1878/#1879 P1 and #1880 P2 process-result defects remain open. Iteration 5 has digest/ledger evidence but no committed log; iteration 6 credits that recording gap.
 
 6. [HARNESS] [NONBLOCKING] ticket:reporting:daneel-reports-not-declared-triage — recurrence filed to fleet in iteration 6 (inbox_1792270873468_18cd5712). Existing controlplane fallback delivered both reports; iteration8 recurrence inbox_1792446067114_a8de6085; iteration10 recurrence inbox_1792533879605_18a7bcf5. Iteration11 recurrence inbox_1792578499678_b8495de1; direct send refused rc1, existing controlplane consumer retained. Iteration12 recurrence inbox_1792622923766_6056562b: direct send rc1; existing normal+one urgent controlplane consumer delivered. Iteration13 recurrence inbox_1792666977791_d8a8d14b: direct send rc1; existing controlplane normal/one urgent fallback delivered. No triage harness repair. Iteration16 recurrence inbox_1793178174531_2005f28f: direct send rc1; normal/one urgent controlplane pointers and user message peek-verified. Iteration26 recurrence inbox_1793741284696_503247dd: direct send refused rc1; existing normal/one new-decision urgent controlplane fallback and user summary exact-peek verified.
