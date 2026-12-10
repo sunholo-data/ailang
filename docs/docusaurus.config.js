@@ -109,8 +109,11 @@ const config = {
         redirects: [
           // Merged guides & recipes
           {
-            from: '/docs/guides/three-camps-self-audit',
-            to: '/docs/guides/three-camps-comparison',
+            from: [
+              '/docs/guides/three-camps-comparison',
+              '/docs/guides/three-camps-self-audit',
+            ],
+            to: '/docs',
           },
           {
             from: '/docs/recipes/ai-tool-loop',

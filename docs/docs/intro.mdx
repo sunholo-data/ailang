@@ -46,9 +46,15 @@ Pick the path that matches who you are:
 | **Modern Ergonomics** | `\|>` pipes, `deriving (Json)`, `let x = expr?`, typed holes `_?`/`?name`, `ailang inspect`, `check --fix` |
 | **Two Aligned Engines** | Reference evaluator (spec oracle) + `--bytecode` VM (~40× faster on pure code) + browser WASM |
 
-<div className="callout-box">
-  <Icon name="info" inline /> **Field positioning:** AILANG combines the *Verification* camp (Z3 contracts + effect rows) and the *Orchestration* camp (`std/ai` typed effect, coordinator, MCP). See [Three Camps Comparison](/docs/guides/three-camps-comparison).
-</div>
+## Three Camps
+
+[Negroni Venture Studios’ survey](https://negroniventurestudios.com/2026/05/20/three-camps-alike-in-dignity/) groups languages for AI-generated code by where they intervene:
+
+- **Syntactic** languages redesign syntax to make code easier for models to generate.
+- **Verification** languages give developers mechanical checks for generated code.
+- **Orchestration** languages provide primitives for coordinating models, tools, and tasks.
+
+AILANG combines verification and orchestration. [Contracts](/docs/guides/contracts) specify and verify properties of a function’s inputs and outputs, and [effect rows](/docs/reference/effects) declare which side effects it can use. The [AI effect](/docs/guides/ai-effect) brings model calls and tool orchestration into the same typed program.
 
 ## Quick Examples
 
