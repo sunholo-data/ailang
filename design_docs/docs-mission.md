@@ -322,12 +322,12 @@ made the fail-closed answer moot this time but won't always.
 Measured 2026-10-01 at `91eb860a2`: `docs/docs` is 184 pages / 68,687 lines. Each item records the
 **line count before**; the evaluator checks the line count after. Targets are ceilings, not goals.
 
-1. `[IN-PR #2698]` **docs-14 · clause 5 · three camps: two pages → half a page.** `guides/three-camps-comparison.md`
+1. `[LANDED PR #2698]` **docs-14 · clause 5 · three camps: two pages → half a page.** `guides/three-camps-comparison.md`
    (213 lines) + `guides/three-camps-self-audit.md` (276) + a mention in `intro.mdx` say one thing.
    Mark 2026-10-01: "two pages on three camps is almost 1.5 pages too many". Keep ONE short section
    (≤60 lines) wherever the comparison already lives best, delete the other page, redirect both
    URLs. Measure inbound links before deleting.
-   **Implemented via World `docs-mission` (`sched-20261209t105956z-57120491`), PR #2698 open — skip this row and pick `docs-15` next.**
+   **Implemented via World `docs-mission` (`sched-20261209t105956z-57120491`), PR #2698 merged 2026-12-10 — move to `docs-15` next.**
 2. `[NEXT]` **docs-15 · clause 5 · the 10 historical prompt pages (22,788 lines — a third of the
    site).** `docs/docs/prompts/v*.md` publish every old teaching prompt as a page. First prove what
    consumes them (raw URLs fetched by models or evals? `prompts/` at the repo root is the source —
