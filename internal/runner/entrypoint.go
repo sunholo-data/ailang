@@ -3,6 +3,7 @@ package runner
 import (
 	"fmt"
 	"os"
+	"sort"
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/eval"
@@ -98,6 +99,7 @@ func ExecuteModuleEntrypoint(rt *runtime.ModuleRuntime, params ModuleExecParams)
 			for name := range params.Iface.Exports {
 				exportNames = append(exportNames, name)
 			}
+			sort.Strings(exportNames)
 			return fmt.Errorf("entrypoint '%s' not found in module\nAvailable exports: %v", entry, exportNames)
 		}
 	}
@@ -117,6 +119,7 @@ func ExecuteModuleEntrypoint(rt *runtime.ModuleRuntime, params ModuleExecParams)
 	entrypointVal, err := inst.GetExport(entry)
 	if err != nil {
 		exportNames := runtime.GetExportNames(inst)
+		sort.Strings(exportNames)
 		return fmt.Errorf("entrypoint '%s' not found in module %s\nAvailable exports: %s",
 			entry, params.Iface.Module, strings.Join(exportNames, ", "))
 	}
