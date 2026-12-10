@@ -1666,3 +1666,71 @@ V1, which owns repo reds, is disabled. Half 1 is in Authority (`tools/launchd/**
 - Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran on the Agent tool. Designer, planner and executor had no work on a record-only fire. No role was unspawnable and no fallback was used.
 - Driver routing note verbatim: (empty).
 - Cost: metered $0.
+
+## 188 — 2026-12-10 — NONE: the 12 open tickets, the four OPEN rows and the directive channel are all unchanged since 187, and none is workable (ruling-gated, out of Authority, or sprint-gated); dev `lint` red at `7c7204fcd` is a `sum.golang.org` network error in `install-lint`, re-run (independent sonnet judge NONE 85%) [ADMIN]
+
+**Pick**: NONE. Iteration 187's **Next** was (1) row 78 once M-MISSION-WORKTREE-SLOTS closes, (2) D-FLEET-52 and D-FLEET-53 once answered, (3) the codex-lane `completed_at` fix, attended, and (4) otherwise idle. None of (1)–(3) moved, so the fire is (4). 187's record PR #2697 merged as `f24c4d33c` before this fire, so nothing needed landing.
+
+**Preflight / observe** ([gates](fleet-mission-evidence/iteration188/gates.md)):
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN. Routing as configured: `MISSION_ROUTING_NOTE` empty, `MISSION_OVER_RATION=google`.
+- Skill: SKILL.md and all 12 compared `resources/*.md` match origin/dev per file at the resolved symlink target. The pin is at origin/dev.
+- Self-notices: rc 1 on the same two #2504 crash notices, both already credited (175 and 180). 0 transcript notices.
+- Directives: 0 allowlisted in 10 comments on #2670.
+- Ledger valid, 52 rows. OPEN rows are D-FLEET-44, 45, 52 and 53, unchanged.
+- Tickets: 12, identical to 187's (signature, `slots_lost`, `last_seen`).
+- Row 78's sprint is still `in_progress`, last touched 2026-11-30.
+- Died-mid-flight traces: no open `fleet/` PR. The slots hold only merged branches or old scratch.
+- Dev `CI` at `7c7204fcd` is red on `lint` only:
+  - `install-lint` failed verifying `gomodguard@v1.4.1` and `predeclared@v0.2.2` against `sum.golang.org`, with a `stream error ... INTERNAL_ERROR`. That is a network failure, not code.
+  - Parent `f24c4d33c` is green on all 19 checks.
+  - The controller re-ran the failed job (run 48391276522, attempt 2). V1 owns repo reds.
+
+**Did**:
+- Ran the independent judge on the pick before writing this record: NONE, about 85% ([judge](fleet-mission-evidence/iteration188/judge.md)).
+- The controller re-measured the judge's load-bearing claims: the ticket diff, the ledger `--check`/`--open`, the sprint status, the `lint` job log (53,770 B, two `##[error]` network lines) and the parent's green.
+- Wrote this record from slot `record-1` at `7c7204fcd` on `fleet/i188-record`.
+
+**Ruled out**:
+- Picking a ticket. All 12 are ruling-gated (D-FLEET-44, 45, 53), out of Authority (coordinator, executor or CI test code), already attended-fixed, or sprint-gated (row 78), as in 187.
+- A draft diff for D-FLEET-44's option A, which is the judge's strongest objection. The row asks Mark whether to *request* a corrected design, after two blocked quorum rounds. The default is B, and any revision still needs Mark's design approval. Building it now would be self-sourcing a ruling.
+- Treating dev's `lint` red as a fleet pick. It is infra, it is not in fleet scope, and it is not the fleet's doing (Gate 1 ownership rule). A re-run is the whole response.
+- Closing D-FLEET-52 because its case cleared. The loop never resolves its own rows.
+
+**Retro lane**:
+- No new skill friction.
+- Harness share over the last 20 log headlines: 7/20 (all 20 tagged). For the fleet that is its product work, not a breach.
+
+**Progress**:
+- Clause 1 UNMEASURED.
+- Clause 2: no ticket in play.
+- Clause 3 MET (12 open).
+- Clause 4: a fire with open tickets, correctly not idle. It records the idle fingerprint if its record PR merges this fire.
+- Clause 5 preserved: record-only, nothing in the harness changed.
+- Goal unmoved.
+
+**Validation**: darwin/arm64. Before the record commit:
+- `mission_decisions.sh --check`.
+- `go test ./internal/mission/ -run Canonical`.
+- The stamp regex.
+- The STATUS rotation assertions: 185 moved to the archive, and 3 stamps stay live.
+- The routing-models check.
+- The secret scan on every staged evidence file.
+
+**Landing**: record-only PR `fleet/i188-record`, merged when its own required checks are green. The outcome is in the Gate-5 report on #2670.
+
+**Next**:
+1. Row 78 once M-MISSION-WORKTREE-SLOTS closes.
+2. D-FLEET-44, 45, 52 and 53 once answered.
+3. The codex-lane `completed_at` fix (165), attended.
+4. Otherwise idle.
+
+**Routing evidence**: base=`7c7204fcd` (record slot; the Gate 1 base was `7c7204fcd068e727785094c5216d9b8e33df64df`@2026-12-10T02:14:01Z).
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer: not spawned (resolver `recipe claude:claude-opus-5-5`). No pick, so nothing to design.
+- Planner: not spawned (resolver `recipe codex:gpt-6.2-sol`). Nothing to plan.
+- Executor: not spawned (resolver `recipe codex:gpt-6.2-sol`). Nothing to build.
+- Evaluator: resolver `agent-tool sonnet`. Run as Agent tool `model=sonnet`, `MISSION-ROLE: evaluator`, foreground, read-only: 1 spawn, 63,644 tok, 8 tool calls, about 56 s.
+- Judge independence: sonnet ≠ opus controller, and it was not given the controller's verdict.
+- Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran. Designer, planner and executor had no work on a no-pick fire. No role was unspawnable and no fallback was used.
+- Driver routing note verbatim: (empty).
+- Cost: metered $0.
