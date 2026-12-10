@@ -1734,3 +1734,67 @@ V1, which owns repo reds, is disabled. Half 1 is in Authority (`tools/launchd/**
 - Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran. Designer, planner and executor had no work on a no-pick fire. No role was unspawnable and no fallback was used.
 - Driver routing note verbatim: (empty).
 - Cost: metered $0.
+
+## 189 — 2026-12-10 — NONE: the 12 open tickets, the four OPEN rows and the directive channel are all unchanged since 188, and none is workable (ruling-gated, out of Authority, or sprint-gated); dev green on all 19 checks at `cd5181b43` (independent sonnet judge NONE 85%) [ADMIN]
+
+**Pick**: NONE. Iteration 188's **Next** was (1) row 78 once M-MISSION-WORKTREE-SLOTS closes, (2) D-FLEET-44, 45, 52 and 53 once answered, (3) the codex-lane `completed_at` fix, attended, and (4) otherwise idle. None of (1)–(3) moved, so the fire is (4). 188's record PR #2699 merged as `1af172eb5` before this fire, so nothing needed landing.
+
+**Preflight / observe** ([gates](fleet-mission-evidence/iteration189/gates.md)):
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN. Routing as configured: `MISSION_ROUTING_NOTE` empty, `MISSION_OVER_RATION=google`.
+- Skill: SKILL.md and all 13 `resources/*.md` match origin/dev per file, at both the resolved symlink target and the pin's own copy. The pin is at origin/dev.
+- Self-notices: rc 1 on the same two #2504 crash notices, both already credited (175 and 180). 0 transcript notices.
+- Directives: 0 allowlisted in 11 comments on #2670.
+- Ledger valid, 52 rows. OPEN rows are D-FLEET-44, 45, 52 and 53, unchanged.
+- Tickets: 12, identical to 188's (signature, `slots_lost`, `last_seen`).
+- Row 78's sprint is still `in_progress`, last touched 2026-11-30. M1–M3 pass; M4's notes keep `passes` null until "one real fire per mission observed", an attended closure.
+- Commits since 188's base `7c7204fcd`: 188's record and attended docs/finetune/README/MOTOKO commits. None touches a harness path or a ticket's subject.
+- Died-mid-flight traces: no open `fleet/` PR. Slot `record-1` acquired clean.
+- Dev `CI` and `Build and Release` green at `cd5181b43`; `check-runs` 19, none red. 188's `lint` network red cleared.
+
+**Did**:
+- Ran the independent judge on the pick before writing this record: NONE, about 85% ([judge](fleet-mission-evidence/iteration189/judge.md)).
+- The controller re-measured the judge's load-bearing claims: the ticket diff, the ledger `--check`/`--open`, the sprint JSON (for the judge's staleness objection) and dev's check-runs.
+- Wrote this record from slot `record-1` at `cd5181b43` on `fleet/i189-record`.
+
+**Ruled out**:
+- Picking a ticket. All 12 are ruling-gated (D-FLEET-44, 45, 53), out of Authority (coordinator, executor or CI test code), attended, or sprint-gated (row 78), as in 188.
+- Treating the sprint as stale and unblocking row 78. M4's open criterion is an observation the attended sprint owner records; marking it would be closing someone else's sprint.
+- Acting on D-FLEET-52 because it has recurred. Dev is green, and the loop never resolves its own rows.
+
+**Retro lane**:
+- No new skill friction. One controller-side slip: the first resource-drift loop compared the wrong paths (`resources/` prefix missing) and printed DIFF for every file; re-run with the right paths, all SAME. The skill's own snippet is correct.
+- Harness share over the last 20 log headlines: 7/20 (all 20 tagged). For the fleet that is its product work, not a breach.
+
+**Progress**:
+- Clause 1 UNMEASURED.
+- Clause 2: no ticket in play.
+- Clause 3 MET (12 open).
+- Clause 4: a NONE fire with open tickets; it records the idle fingerprint if its record PR merges this fire.
+- Clause 5 preserved: record-only, nothing in the harness changed.
+- Goal unmoved.
+
+**Validation**: darwin/arm64. Before the record commit:
+- `mission_decisions.sh --check`.
+- `go test ./internal/mission/ -run Canonical`.
+- The stamp regex.
+- The STATUS rotation assertions: 186 moved to the archive, and 3 stamps stay live.
+- The secret scan on every staged evidence file.
+
+**Landing**: record-only PR `fleet/i189-record`, merged when its own required checks are green. The outcome is in the Gate-5 report on #2670.
+
+**Next**:
+1. Row 78 once M-MISSION-WORKTREE-SLOTS closes.
+2. D-FLEET-44, 45, 52 and 53 once answered.
+3. The codex-lane `completed_at` fix (165), attended.
+4. Otherwise idle.
+
+**Routing evidence**: base=`cd5181b43` (record slot; the Gate 1 base was `cd5181b43b7b029ba5c4ce213d89e597aab3da5f`@2026-12-10T09:05:09Z).
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer: not spawned (resolver `recipe claude:claude-opus-5-5`). No pick, so nothing to design.
+- Planner: not spawned (resolver `recipe codex:gpt-6.2-sol`). Nothing to plan.
+- Executor: not spawned (resolver `recipe codex:gpt-6.2-sol`). Nothing to build.
+- Evaluator: resolver `agent-tool sonnet`. Run as Agent tool `model=sonnet`, `MISSION-ROLE: evaluator`, foreground, read-only: 1 spawn, 57,007 tok, 3 tool calls, about 23 s.
+- Judge independence: sonnet ≠ opus controller, and it was not given the controller's verdict.
+- Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran. Designer, planner and executor had no work on a no-pick fire. No role was unspawnable and no fallback was used.
+- Driver routing note verbatim: (empty).
+- Cost: metered $0.
