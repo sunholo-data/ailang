@@ -103,3 +103,5 @@
 ## STATUS 2026-12-08 — ITERATION 82: Cross-vendor review preserves the callback issue and holds two new triage notes [ADMIN]
 
 ## STATUS 2026-12-08 — ITERATION 83: Cross-vendor triage and four relayed rulings [ADMIN]
+
+## STATUS 2026-12-09 — ITERATION 84: Cross-vendor review posts three check findings and holds dev lint routing [ADMIN]
