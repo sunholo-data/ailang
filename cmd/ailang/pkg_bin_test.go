@@ -206,6 +206,48 @@ func TestInstallRegistry_WritesLockAndShims(t *testing.T) {
 		t.Errorf("shims: %+v", shims)
 	}
 
+	t.Run("install from the package's own checkout", func(t *testing.T) {
+		t.Chdir(src)
+		path := filepath.Join(src, "ailang.toml")
+		before, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ownBin := t.TempDir()
+		if err := pkgInstallCommand([]string{"--bin-dir", ownBin, "test/greeter@0.1.0"}); err != nil {
+			t.Fatal(err)
+		}
+		after, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(before, after) {
+			t.Fatal("self-install modified ailang.toml")
+		}
+		shims, err := pkg.ListShims(ownBin)
+		if err != nil || len(shims) != 2 {
+			t.Fatalf("self-install shims: %v, %v", shims, err)
+		}
+	})
+
+	t.Run("install from a different package", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Chdir(dir)
+		if err := os.WriteFile("ailang.toml", []byte("[package]\nname = \"test/client\"\nversion = \"0.1.0\"\nedition = \"1\"\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := pkgInstallCommand([]string{"--no-bin", "test/greeter@0.1.0"}); err != nil {
+			t.Fatal(err)
+		}
+		manifest, err := pkg.LoadManifest(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := manifest.Dependencies["test/greeter"]; !ok {
+			t.Fatal("missing registry dependency")
+		}
+	})
+
 	// --no-bin is the library-only install: cache populated, no shims.
 	noBin := filepath.Join(home, "nobin")
 	if err := pkgInstallCommand([]string{"--no-bin", "--bin-dir", noBin, "test/greeter@0.1.0"}); err != nil {

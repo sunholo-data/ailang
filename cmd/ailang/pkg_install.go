@@ -151,8 +151,11 @@ func pkgInstallCommand(args []string) error {
 		return nil // non-fatal
 	}
 
-	if _, err := pkg.LoadManifest(cwd); err == nil {
-		// We're in a package project — add the dep
+	if manifest, err := pkg.LoadManifest(cwd); err == nil {
+		if manifest.Package.Name == name {
+			fmt.Printf("Skipped adding %s as a dependency of itself.\n", name)
+			return nil
+		}
 		return appendDependencyToFile(cwd, name, version, false)
 	}
 
