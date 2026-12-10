@@ -79,16 +79,20 @@ tools; `AGENTS.md` supplies repository-specific workflows and guardrails.
 **AILANG 12B** (`v1.0.0`, Apache 2.0) is an open-weight local model fine-tuned on compiler- and Z3-verified AILANG code, based on Gemma 4 12B (*Gemma is a trademark of Google LLC*). Internalizing AILANG's syntax, effect system, and contract conventions compresses the teaching prompt `13×` (`27,000 → 2,000` tokens via `ailang prompt --version ft-compact-v1`) while keeping native vision, audio, tool-calling, and thinking intact — reaching `1,686` Coding Agent ELO at `3.3×–4.7×` faster local wall-clock and scaling `3.23×` across `4` parallel `16k`-context streams in `29 GB` unified memory:
 
 ```bash
-# Run immediately via Ollama (16k context & compact AILANG system prompt preloaded)
+# 32 GB+ Mac / Linux GPU (>=16 GB VRAM) via Ollama (16k context & compact AILANG prompt preloaded)
 ollama run marked/ailang-gemma-4-12b "Write an AILANG module with a pure mergeSort(xs: [int]) -> [int] function and print mergeSort([38, 27, 43, 3, 9, 82, 10])."
 
-# Or serve 4 parallel 16k-context streams for multi-package swarms (Apple Silicon)
+# 16–24 GB Apple Silicon laptop via mlx_lm.server (7.3 GiB 4-bit base + 525 MB BF16 LoRA = 7.4–8.9 GB peak RAM; enable_thinking=true required)
+HF_HUB_DISABLE_XET=1 hf download Sunholo/ailang-gemma-4-12b-mlx-4bit --include "lora/*" "ft-compact-v1.md" --local-dir ./ailang-12b-lora
+mlx_lm.server --model mlx-community/gemma-4-12b-it-4bit --adapter-path ./ailang-12b-lora/lora --chat-template-args '{"enable_thinking": true}' --port 8080
+
+# 64–128 GB Mac Studio: serve 4 parallel 16k-context streams for multi-package swarms (29 GB GPU)
 OLLAMA_NUM_PARALLEL=4 OLLAMA_CONTEXT_LENGTH=16384 OLLAMA_FLASH_ATTENTION=1 OLLAMA_KV_CACHE_TYPE=q8_0 ollama serve
 ```
 
-- **Ollama Hub (`-q mxfp8`, `16k` ctx preloaded):** [`marked/ailang-gemma-4-12b`](https://ollama.com/marked/ailang-gemma-4-12b)
+- **Ollama Hub (`32 GB+` Macs / `>=16 GB` VRAM, `-q mxfp8`, `16k` ctx preloaded):** [`marked/ailang-gemma-4-12b`](https://ollama.com/marked/ailang-gemma-4-12b)
 - **Hugging Face (BF16 multimodal + LoRA + `Modelfile`):** [`Sunholo/ailang-gemma-4-12b`](https://huggingface.co/Sunholo/ailang-gemma-4-12b)
-- **Hugging Face (Apple Silicon MLX `11.4 GiB` + `lora/` for `7.3 GiB` 4-bit):** [`Sunholo/ailang-gemma-4-12b-mlx-4bit`](https://huggingface.co/Sunholo/ailang-gemma-4-12b-mlx-4bit)
+- **Hugging Face (Apple Silicon MLX — `11.4 GiB` fused for `32 GB+` Macs + `lora/` for `7.3 GiB` on `16–24 GB` Macs):** [`Sunholo/ailang-gemma-4-12b-mlx-4bit`](https://huggingface.co/Sunholo/ailang-gemma-4-12b-mlx-4bit)
 - **Benchmarks & Swarm ELO Routing:** [Local Model Leaderboard](https://ailang.sunholo.com/docs/benchmarks/os-model-leaderboard) · [Parallel Throughput & Package Swarms](https://ailang.sunholo.com/docs/finetuning/parallel-swarms)
 
 ### What the Agent Package Provides

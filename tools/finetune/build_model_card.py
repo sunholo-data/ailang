@@ -44,9 +44,9 @@ def build_card(variant: str, diag7_summary: str, par16k_path: str) -> str:
     lib_name = "mlx" if is_mlx else "transformers"
     extra_tag = "\n- mlx\n- 8-bit\n- 4-bit\n- apple-silicon" if is_mlx else "\n- safetensors\n- lora"
     format_note = (
-        "Mixed 8-bit/4-bit Apple Silicon MLX weights (`11.4 GiB`, `mlx-lm >= 0.32.2`: 8-bit LoRA-fused linear layers + 4-bit embeddings + multimodal vision/audio towers, plus the `525 MB` BF16 `lora/` adapter for zero-loss `7.3 GiB` 4-bit base+adapter loading)."
+        "Mixed 8-bit/4-bit Apple Silicon MLX weights (`11.4 GiB` for `32 GB+` Macs, `mlx-lm >= 0.32.2`: 8-bit LoRA-fused linear layers + 4-bit embeddings + multimodal vision/audio towers, `enable_thinking=true` default in `chat_template.jinja`) plus the `525 MB` BF16 `lora/` adapter (`7.3 GiB` total with `mlx-community/gemma-4-12b-it-4bit` for `16–24 GB` Macs) and `ft-compact-v1.md`."
         if is_mlx
-        else "Full-precision BF16 fused safetensors (with vision and multimodal towers preserved from base) plus the `525 MB` rank-32 LoRA adapter under `lora/` and the production Ollama `Modelfile`."
+        else "Full-precision BF16 fused safetensors (with vision/audio towers preserved and `enable_thinking=true` default in `chat_template.jinja`) plus the `525 MB` rank-32 LoRA adapter under `lora/`, `ft-compact-v1.md`, and the production Ollama `Modelfile`."
     )
 
     return f"""---
@@ -93,50 +93,66 @@ Untrained open-weight 12B models can write AILANG only when fed a **27,000-token
 
 ## Quickstart
 
-### 1. Ollama (Recommended — macOS, Linux, Windows)
+### 1. Hardware Sizing Guide (Choose the Right Variant)
 
-The Ollama image bakes in `PARAMETER num_ctx 16384`, `temperature 1`, `top_k 64`, `top_p 0.95`, and the `2k`-token `ft-compact-v1` system prompt so it writes valid AILANG out of the box:
+| Hardware Tier | Recommended Variant | Peak RAM | Measured Single-Stream / Swarm Speed |
+|---|---|---|---|
+| **`16–24 GB` Apple Silicon Laptop** *(e.g. Base M2/M3/M4)* | **`mlx-community/gemma-4-12b-it-4bit` + `./lora`** (`7.3 GiB` 4-bit base + `525 MB` BF16 adapter) | **`7.4–8.9 GB`** *(zero swap)* | Base M2 (`100 GB/s`): `~30–38 tok/s` prefill, **`~5.2–6.8 tok/s` decode** *(use `mlx_lm.server` for KV prompt caching)* |
+| **`32 GB+` Mac / Linux GPU (`>=16 GB` VRAM)** | **Ollama `marked/ailang-gemma-4-12b`** (`-q mxfp8`) or **`Sunholo/ailang-gemma-4-12b-mlx-4bit`** (`11.4 GiB` fused) | `12–15 GB` *(swaps on 24 GB desktop)* | `1–2x` streams (`~25–34 tok/s`/stream on Pro/Max Silicon) |
+| **`64–128 GB` Mac Studio** *(e.g. M4 Max `546 GB/s`)* | **Ollama `marked/ailang-gemma-4-12b` (`NUM_PARALLEL=4`)** or `11.4 GiB` fused MLX | `~45 GB` (`4x 16k` ctx) | `~32–34 tok/s` `1x` decode · **`76–162 tok/s` aggregate (`4x` swarm)** |
+
+> **Critical — Thinking Mode (`enable_thinking: true`) Required:** AILANG 12B was trained 100% with Gemma 4 thinking mode active (`<|think|>` + `<|channel>thought ... <channel|>`). Both `Sunholo/ailang-gemma-4-12b*` repos set `enable_thinking = true` by default in `chat_template.jinja`. When loading `mlx-community/gemma-4-12b-it-4bit` + `--adapter-path ./lora` (whose base `chat_template.jinja` defaults `enable_thinking` to `false`), **always pass `--chat-template-args '{{"enable_thinking": true}}'`** — running with thinking disabled omits `<|think|>` and pushes the model out of distribution.
+
+### 2. Ollama (`32 GB+` Unified RAM or `>=16 GB` Discrete VRAM)
+
+The Ollama image bakes in `PARAMETER num_ctx 16384`, `temperature 1`, `top_k 64`, `top_p 0.95`, thinking mode ON, and the `2k`-token `ft-compact-v1` system prompt:
 
 ```bash
 ollama run marked/ailang-gemma-4-12b "Write an AILANG module with a pure mergeSort(xs: [int]) -> [int] function and print mergeSort([38, 27, 43, 3, 9, 82, 10])."
 ```
 
-For **4-worker parallel agent swarms** (`~2.77x` aggregate token throughput in `~45 GB` unified memory on Apple Silicon):
+For **4-worker parallel agent swarms** on `64–128 GB` Apple Silicon (`~2.77x` aggregate token throughput in `~45 GB` unified memory):
 
 ```bash
 OLLAMA_NUM_PARALLEL=4 OLLAMA_CONTEXT_LENGTH=16384 OLLAMA_FLASH_ATTENTION=1 ollama serve
 ```
 
-### 2. With the `ailang` CLI (`ft-compact-v1` prompt)
-
-When driving AILANG 12B from your own agent harness (`pi`, `motoko`, OpenAI-compatible `/v1/chat/completions`), pass AILANG's built-in compact prompt (`~2,000` tokens) as the `system` message:
-
-```bash
-ailang prompt --version ft-compact-v1
-```
-
 ### 3. Apple Silicon MLX (`mlx-lm >= 0.32.2`)
 
-**Fused single-command (`11.4 GiB`, 8-bit linear layers + 4-bit embeddings — fits `16–24 GB+` Macs):**
+> **Download Tip:** If Hugging Face's Xet CDN (`cas-server.xethub.hf.co`) stalls on `hf download`, prefix commands with **`HF_HUB_DISABLE_XET=1`**.
+
+**`16–24 GB` Macs — Pure 4-Bit Base + BF16 LoRA (`7.4–8.9 GB` Peak Metal RAM, KV-Cached Server):**
 ```bash
-pip install "mlx-lm>=0.32.2"
-mlx_lm.generate \\
-  --model Sunholo/ailang-gemma-4-12b-mlx-4bit \\
-  --system-prompt "$(cat ft-compact-v1.md)" \\
-  --prompt "Write an AILANG BST validator with requires/ensures contracts." \\
-  --max-tokens 2048 --temp 1.0
+pip install "mlx-lm>=0.32.2" "huggingface_hub>=0.25"
+HF_HUB_DISABLE_XET=1 hf download Sunholo/ailang-gemma-4-12b-mlx-4bit \\
+  --include "lora/*" "ft-compact-v1.md" --local-dir ./ailang-12b-lora
+
+# Start persistent local OpenAI-compatible server with KV prompt cache & thinking ON:
+mlx_lm.server \\
+  --model mlx-community/gemma-4-12b-it-4bit \\
+  --adapter-path ./ailang-12b-lora/lora \\
+  --chat-template-args '{{"enable_thinking": true}}' \\
+  --port 8080
 ```
 
-**Ultra-compact pure 4-bit + exact BF16 LoRA (`7.3 GiB` RAM, `0.0%` re-quantization loss):**
+**`32 GB+` Macs — Single-Folder Fused Mixed `8-bit/4-bit` MLX (`11.4 GiB`, `enable_thinking` ON by default):**
 ```bash
-# Uses the 525 MB lora/ adapter folder included in both repos on top of the 4-bit base:
-mlx_lm.generate \\
-  --model mlx-community/gemma-4-12b-it-4bit \\
-  --adapter-path ./lora \\
-  --system-prompt "$(cat ft-compact-v1.md)" \\
-  --prompt "Write an AILANG BST validator with requires/ensures contracts." \\
-  --max-tokens 2048 --temp 1.0
+HF_HUB_DISABLE_XET=1 mlx_lm.server \\
+  --model Sunholo/ailang-gemma-4-12b-mlx-4bit \\
+  --chat-template-args '{{"enable_thinking": true}}' \\
+  --port 8080
 ```
+
+### 4. Driving from Agent Harnesses (`motoko`, `pi`, `ailang`)
+
+- **Export the compact `2,000`-token system prompt (`ft-compact-v1.md` is also bundled in this repo):**
+  ```bash
+  ailang prompt --version ft-compact-v1 > ft-compact-v1.md
+  ```
+- **With `pi` coding agent:** `pi` replaces the Ollama Modelfile's baked-in `SYSTEM` prompt with its own harness prompt, so append `ft-compact-v1.md` explicitly (and disable extra skills/extensions on `16k`-context laptop sessions to keep Turn-1 prefill fast):
+  ```bash
+  pi --append-system-prompt ft-compact-v1.md --no-skills --no-extensions
+  ```
 
 ---
 

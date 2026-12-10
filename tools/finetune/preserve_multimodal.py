@@ -38,6 +38,39 @@ MULTIMODAL_CONFIG_FILES = (
 
 SHARD_NAME = "model-multimodal.safetensors"
 
+_DEFAULT_THINKING_HEADER = (
+    "{%- if enable_thinking is not defined or enable_thinking is none -%}"
+    "{%- set enable_thinking = true -%}"
+    "{%- endif -%}\n"
+)
+_GEMMA4_THINKING_BUG_PATTERNS = (
+    "thinking_text and loop.index0 > ns_turn.last_user_idx and message.get('tool_calls')",
+    'thinking_text and loop.index0 > ns_turn.last_user_idx and message.get("tool_calls")',
+)
+_GEMMA4_THINKING_FIXED = "thinking_text and loop.index0 > ns_turn.last_user_idx"
+
+
+def patch_chat_template_jinja(jinja_text: str) -> str:
+    """Default `enable_thinking` to `true` (unless explicitly `false`) and retain non-tool reasoning.
+
+    Why (M2 laptop testing report, 2026-12-10):
+      Stock Gemma 4 `chat_template.jinja` defaults `enable_thinking` to `false` when unset/None,
+      omitting `<|think|>` and pre-filling an empty `<|channel>thought\\n<channel|>`. Because
+      AILANG 12B was trained 100% under `enable_thinking=True` (matching Ollama's default),
+      running `mlx_lm.server` or `mlx_lm.generate` without `--chat-template-args '{"enable_thinking": true}'`
+      pushed the model out of distribution. Defaulting `enable_thinking` to `true` in the
+      published `chat_template.jinja` makes `mlx_lm` and `transformers` work out of the box
+      while still honoring explicit `enable_thinking=False`.
+    """
+    out = jinja_text
+    for bad in _GEMMA4_THINKING_BUG_PATTERNS:
+        if bad in out:
+            out = out.replace(bad, _GEMMA4_THINKING_FIXED)
+    out = out.replace("not enable_thinking | default(false)", "not (enable_thinking | default(true))")
+    if "set enable_thinking = true" not in out[:320]:
+        out = _DEFAULT_THINKING_HEADER + out
+    return out
+
 
 def _is_multimodal_key(key: str) -> bool:
     return key.startswith(MULTIMODAL_PREFIXES)
@@ -193,11 +226,24 @@ def preserve_multimodal(base_dir: str | Path, fused_dir: str | Path, mx_mod=None
             shutil.copy2(src, dst)
             copied.append(cfg_name)
 
+    chat_tpl_patched = False
+    chat_tpl_dst = fused_path / "chat_template.jinja"
+    chat_tpl_src = base_path / "chat_template.jinja"
+    if not chat_tpl_dst.exists() and chat_tpl_src.exists():
+        shutil.copy2(chat_tpl_src, chat_tpl_dst)
+    if chat_tpl_dst.exists():
+        orig_tpl = chat_tpl_dst.read_text(encoding="utf-8")
+        new_tpl = patch_chat_template_jinja(orig_tpl)
+        if new_tpl != orig_tpl:
+            chat_tpl_dst.write_text(new_tpl, encoding="utf-8")
+            chat_tpl_patched = True
+
     return {
         "spliced_tensors": len(mm_tensors),
         "tensor_names": sorted(mm_tensors.keys()),
         "shard_bytes": shard_bytes,
         "copied_configs": copied,
+        "chat_template_patched": chat_tpl_patched,
     }
 
 

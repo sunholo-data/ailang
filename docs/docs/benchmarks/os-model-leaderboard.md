@@ -105,7 +105,7 @@ The same per-release local data also appears as the "Local agent" lines on the
 Alongside the zero-shot open-weight models above (which receive the full `27,000`-token AILANG teaching prompt on every request), we publish **AILANG 12B** — a fine-tune of Gemma 4 12B (Apache 2.0; *Gemma is a trademark of Google LLC*) trained to write and self-verify AILANG under a **`2,000`-token compact prompt (`13×` smaller)** using runtime `ailang docs` lookup, Z3 `ailang ai-check` contracts, and inline `tests [...]` tables:
 
 - **Hugging Face (BF16 multimodal + LoRA + Modelfile):** [`Sunholo/ailang-gemma-4-12b`](https://huggingface.co/Sunholo/ailang-gemma-4-12b)
-- **Hugging Face (Apple Silicon MLX — `11.4 GiB` mixed 8-bit/4-bit + `lora/`):** [`Sunholo/ailang-gemma-4-12b-mlx-4bit`](https://huggingface.co/Sunholo/ailang-gemma-4-12b-mlx-4bit)
+- **Hugging Face (Apple Silicon MLX — `11.4 GiB` fused for `32 GB+` Macs + `lora/` for `7.3 GiB` on `16–24 GB` Macs):** [`Sunholo/ailang-gemma-4-12b-mlx-4bit`](https://huggingface.co/Sunholo/ailang-gemma-4-12b-mlx-4bit)
 - **Ollama Hub (`16k` ctx + `ft-compact-v1` preloaded):** [`marked/ailang-gemma-4-12b`](https://ollama.com/marked/ailang-gemma-4-12b) (`ollama run marked/ailang-gemma-4-12b`)
 - **System prompt CLI:** `ailang prompt --version ft-compact-v1`
 
@@ -125,8 +125,8 @@ Shrinking the prompt `27k → 2k` fits agent episodes inside a **`16,384`-token 
 
 | Concurrent Ollama Streams (`16k` ctx) | End-to-End `/api/chat` `tok/s` | Throughput Gain | Mean Stream Latency | Hardware Fit |
 |---|---|---|---|---|
-| `N = 1` | `23.6 tok/s` | `1.00×` | `15.7s` | **`24 GB` Apple Silicon laptop** (`~15–17 GB` peak in Ollama; `11.4 GiB` fused MLX; or `7.3 GiB` 4-bit base + `lora/`) |
-| `N = 2` *(`Best-of-2` verified: `+12.5pp` in `43.2s`/task)* | **`54.3 tok/s`** | **`2.30×`** | **`13.0s`** | `32 GB+` unified memory (or `24 GB` with `7.3 GiB` 4-bit base + `lora/`) |
+| `N = 1` *(M4 Max `546 GB/s`)* | `23.6 tok/s` *(Base M2 `24 GB` `4-bit+lora/`: `~5.2–6.8 tok/s` decode, `~30–38 tok/s` prefill)* | `1.00×` | `15.7s` | **`16–24 GB` laptop (`7.3 GiB` `4-bit + lora/`, `7.4–8.9 GB` RAM)** · **`32 GB+` Mac (`11.4 GiB` fused MLX / `12 GB` Ollama `mxfp8`)** |
+| `N = 2` *(`Best-of-2` verified: `+12.5pp` in `43.2s`/task)* | **`54.3 tok/s`** | **`2.30×`** | **`13.0s`** | `32 GB+` unified memory (`M-Pro/Max`) |
 | `N = 4` *(`6–8` live `ailang pkg` module agents)* | **`76.2 tok/s`** | **`3.23×`** | **`17.4s`** | **`128 GB` Studio co-resident with hot `27B` Architect** (`29 GB` + `~42 GB` = `~71 GB` total) |
 | `N = 8` *(raw `mlx-lm` bandwidth ceiling)* | **`~178 tok/s` decode** | **`~3.5×`** | `~2.6×` | **`128 GB` Studio pure `12B` swarm** (`12–16` simultaneous `ailang pkg claim` module agents in `~48 GB`) |
 
