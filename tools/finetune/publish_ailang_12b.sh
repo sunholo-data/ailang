@@ -1,29 +1,37 @@
 #!/bin/bash
-# End-to-end Hugging Face publisher for AILANG 12B (v1.0.0):
-#   1. Fuses 4-bit MLX checkpoint (+ multimodal towers), writes Apache-2.0 Model Card, uploads & tags v1.0.0 on Sunholo/ailang-gemma-4-12b-mlx-4bit
-#   2. Fuses dequantized BF16 safetensors (+ multimodal towers + lora/ adapter + Modelfile + ft-compact-v1.md + LICENSE), uploads & tags v1.0.0 on Sunholo/ailang-gemma-4-12b
-#   3. Cleans temporary staging folders so disk free space stays ~60 GiB
+# End-to-end Ollama Hub + Hugging Face versioned publisher for AILANG 12B (default: v1.1.0, preserving v1.0.0 tags):
+#   1. Tags & pushes versioned + latest mxfp8 and nvfp4 4-bit models to Ollama Hub (marked/ailang-gemma-4-12b:{v1.1.0,latest,v1.1.0-nvfp4,nvfp4})
+#   2. Fuses mixed 8-bit/4-bit MLX checkpoint (+ multimodal towers + lora/), writes Apache-2.0 Model Card, uploads & tags v1.1.0 on Sunholo/ailang-gemma-4-12b-mlx-4bit
+#   3. Reuses (or fuses) dequantized BF16 safetensors (+ multimodal towers + lora/ + Modelfile + ft-compact-v1.md + LICENSE), uploads & tags v1.1.0 on Sunholo/ailang-gemma-4-12b
+#   4. Cleans temporary staging / BF16 folders so disk free space stays ~60 GiB
 set -u
 
+VERSION=${VERSION:-v1.1.0}
 REPO=${REPO:-/Users/voightkampff/dev/sunholo-data/ailang}
 FT=${FT:-$HOME/models/finetune}
-P7C=${P7C:-$FT/pilot7c}
+P7D=${P7D:-$FT/pilot7d}
 PY=${PY:-$FT/.venv/bin/python}
 BASE=${BASE:-$HOME/models/gemma-4-12B-it-4bit}
-ADAPTER_DIR=${ADAPTER_DIR:-$FT/pilot5/g2c/adapters}
-DIAG_BIN=${DIAG_BIN:-$FT/bin/ailang-diag7/ailang}
-PUB_STAGE=${PUB_STAGE:-$P7C/publish_stage}
+ADAPTER_DIR=${ADAPTER_DIR:-$FT/pilot5/g2d/adapters}
+FUSED_EXISTING=${FUSED_EXISTING:-$FT/pilot5/g2d/fused}
+MODFILE_EXISTING=${MODFILE_EXISTING:-$FT/pilot5/g2d/Modelfile}
+AILANG_BIN=${AILANG_BIN:-$HOME/go/bin/ailang}
+PUB_STAGE=${PUB_STAGE:-$P7D/publish_stage}
+
+OLLAMA_REPO=${OLLAMA_REPO:-marked/ailang-gemma-4-12b}
+LOCAL_MXFP8=${LOCAL_MXFP8:-gemma4-12b-ailang-p5g2d}
+LOCAL_NVFP4=${LOCAL_NVFP4:-gemma4-12b-ailang-p5g2d-nvfp4}
 
 HF_REPO_BF16="Sunholo/ailang-gemma-4-12b"
 HF_REPO_MLX4="Sunholo/ailang-gemma-4-12b-mlx-4bit"
 
-mkdir -p "$P7C/state" "$PUB_STAGE"
-LOG=$P7C/publish_hf.log
+mkdir -p "$P7D/state" "$PUB_STAGE"
+LOG=$P7D/publish_${VERSION}.log
 log(){ echo "[$(date -u +%FT%TZ)] $*" | tee -a "$LOG"; }
 die(){ log "FATAL: $*"; exit 1; }
 cd "$REPO" || exit 1
 
-[ -f "$P7C/state/publish_hf.done" ] && { log "skip publish_hf (done)"; exit 0; }
+[ -f "$P7D/state/publish_${VERSION}.done" ] && { log "skip publish_${VERSION} (done)"; exit 0; }
 [ -f "$ADAPTER_DIR/adapters.safetensors" ] || die "missing $ADAPTER_DIR/adapters.safetensors"
 
 DIAG7_DIR="$REPO/eval_results/finetune-pilot5/agent/gemma4-12b-ailang-p5g2c-diag7-compact"
@@ -32,7 +40,7 @@ PAR16K_JSON="$REPO/eval_results/finetune-pilot5/parallel_16k_summary.json"
 write_common_assets(){
   local dir=$1
   local variant=$2
-  "$DIAG_BIN" prompt --version ft-compact-v1 > "$dir/ft-compact-v1.md" || die "prompt export failed"
+  "$AILANG_BIN" prompt --version ft-compact-v1 > "$dir/ft-compact-v1.md" || die "prompt export failed"
   cat > "$dir/LICENSE" <<'EOF'
 AILANG 12B is a model fine-tuned on AILANG code, based on Gemma 4 12B.
 Gemma is a trademark of Google LLC.
@@ -63,50 +71,70 @@ EOF
 upload_and_tag(){
   local dir=$1
   local repo_id=$2
-  "$PY" - "$dir" "$repo_id" <<'PYEOF' >> "$LOG" 2>&1 || die "HF upload to $repo_id failed"
+  HF_HUB_DISABLE_XET=1 "$PY" - "$dir" "$repo_id" "$VERSION" <<'PYEOF' >> "$LOG" 2>&1 || die "HF upload to $repo_id failed"
 import sys
 import huggingface_hub as hh
 
-folder, repo_id = sys.argv[1:3]
+folder, repo_id, ver = sys.argv[1:4]
 api = hh.HfApi()
 api.create_repo(repo_id=repo_id, repo_type="model", exist_ok=True, private=False)
-print(f"Uploading {folder} -> {repo_id} ...", flush=True)
-api.upload_folder(
+print(f"Uploading {folder} -> {repo_id} ({ver}) ...", flush=True)
+commit_info = api.upload_folder(
     folder_path=folder,
     repo_id=repo_id,
     repo_type="model",
-    commit_message="Release AILANG 12B v1.0.0 (Round 7.2 g2c, Apache-2.0)",
+    commit_message=f"Release AILANG 12B {ver} (Round 8 g2d Motoko/pi + nvfp4, Apache-2.0)",
 )
 try:
-    api.create_tag(
-        repo_id=repo_id,
-        repo_type="model",
-        tag="v1.0.0",
-        tag_message="AILANG 12B v1.0.0 — aligned with AILANG v1.0.0 language release",
-    )
-except Exception as e:
-    print(f"Tag note ({repo_id}): {e}", flush=True)
-print(f"SUCCESS: https://huggingface.co/{repo_id}", flush=True)
+    api.delete_tag(repo_id=repo_id, repo_type="model", tag=ver)
+except Exception:
+    pass
+api.create_tag(
+    repo_id=repo_id,
+    repo_type="model",
+    tag=ver,
+    revision="main",
+    tag_message=f"AILANG 12B {ver} — 75.0% Held-Out Core in Motoko ollama_12b (v1.0.0 tag preserved)",
+)
+main_sha = api.repo_info(repo_id=repo_id, repo_type="model", revision="main").sha
+tag_sha = api.repo_info(repo_id=repo_id, repo_type="model", revision=ver).sha
+v100_sha = api.repo_info(repo_id=repo_id, repo_type="model", revision="v1.0.0").sha
+print(f"SUCCESS: https://huggingface.co/{repo_id} main={main_sha[:8]} {ver}={tag_sha[:8]} v1.0.0={v100_sha[:8]}", flush=True)
+assert main_sha == tag_sha and main_sha != v100_sha
 PYEOF
 }
 
-log "STAGE publish_hf START (waiting for agent_g2c_diag7 + parallel_16k.done before acquiring rig lock)"
-while [ ! -f "$P7C/state/agent_g2c_diag7.done" ] || [ ! -f "$P7C/state/parallel_16k.done" ]; do
-  sleep 10
-done
-log "evals complete; acquiring rig lock for Metal fuse + HF upload"
-(
-  source tools/launchd/rig-lock.sh
-  rig_lock_acquire wait finetune-publish-hf || exit 1
-  log "rig lock acquired by publish_hf ($$)"
-  ( while :; do sleep 300; [ -d "$RIG_LOCK_DIR" ] && touch "$RIG_LOCK_DIR"; done ) &
-  hb=$!
-  trap 'kill $hb 2>/dev/null || true; rm -rf "$PUB_STAGE/mlx-4bit" "$PUB_STAGE/fused-bf16" 2>/dev/null || true; rig_lock_release_owned' EXIT
+if [ ! -f "$P7D/state/publish_ollama_${VERSION}.done" ]; then
+  log "Tagging and pushing Ollama Hub releases ($OLLAMA_REPO:{$VERSION,latest,${VERSION}-nvfp4,nvfp4})..."
+  ollama cp "$LOCAL_MXFP8" "${OLLAMA_REPO}:${VERSION}" >> "$LOG" 2>&1 || die "ollama cp ${VERSION} failed"
+  ollama cp "$LOCAL_MXFP8" "${OLLAMA_REPO}:latest" >> "$LOG" 2>&1 || die "ollama cp latest failed"
+  ollama cp "$LOCAL_NVFP4" "${OLLAMA_REPO}:${VERSION}-nvfp4" >> "$LOG" 2>&1 || die "ollama cp ${VERSION}-nvfp4 failed"
+  ollama cp "$LOCAL_NVFP4" "${OLLAMA_REPO}:nvfp4" >> "$LOG" 2>&1 || die "ollama cp nvfp4 failed"
+  for otag in "${VERSION}" "latest" "${VERSION}-nvfp4" "nvfp4"; do
+    log "Pushing ${OLLAMA_REPO}:${otag}..."
+    ollama push "${OLLAMA_REPO}:${otag}" >> "$LOG" 2>&1 || die "ollama push ${OLLAMA_REPO}:${otag} failed"
+  done
+  date -u +%FT%TZ > "$P7D/state/publish_ollama_${VERSION}.done"
+  log "Ollama Hub push DONE (${VERSION}, latest, ${VERSION}-nvfp4, nvfp4; v1.0.0 preserved)"
+fi
 
-  # 1. Mixed 8-bit/4-bit MLX export + upload (~11.4 GB; never re-quantize LoRA to 4-bit per Field Note 34!)
-  rm -rf "$PUB_STAGE/mlx-4bit"
-  log "Fusing mixed 8-bit/4-bit MLX checkpoint..."
-  "$PY" -I - "$BASE" "$ADAPTER_DIR" "$PUB_STAGE/mlx-4bit" <<'PYFUSE' >> "$LOG" 2>&1 || exit 2
+log "Acquiring rig lock for MLX fuse + Hugging Face uploads..."
+/bin/bash -c '
+  set -euo pipefail
+  REPO="$1"; PY="$2"; BASE="$3"; ADAPTER_DIR="$4"; PUB_STAGE="$5"; FUSED_EXISTING="$6"; MODFILE_EXISTING="$7"
+  HF_REPO_MLX4="$8"; HF_REPO_BF16="$9"; VERSION="${10}"; LOG="${11}"
+  cd "$REPO"
+  source tools/launchd/rig-lock.sh
+  rig_lock_request_yield "finetune-publish-hf" 1800 || true
+  rig_lock_acquire wait "finetune-publish-hf" || exit 1
+  rig_lock_clear_yield "finetune-publish-hf"
+  trap "rig_lock_release_owned" EXIT
+
+  # 1. Mixed 8-bit/4-bit MLX export (~11.4 GiB; loop-free per Field Notes 34 & 36)
+  if [ ! -f "$(dirname "$LOG")/state/publish_hf_mlx4_${VERSION}.done" ]; then
+    rm -rf "$PUB_STAGE/mlx-4bit"
+    echo "[$(date -u +%FT%TZ)] Fusing mixed 8-bit/4-bit MLX checkpoint..." | tee -a "$LOG"
+    "$PY" -I - "$BASE" "$ADAPTER_DIR" "$PUB_STAGE/mlx-4bit" <<'\''PYFUSE'\'' >> "$LOG" 2>&1
 import sys
 from pathlib import Path
 import mlx.nn as nn, mlx_lm
@@ -126,28 +154,52 @@ model.update_modules(tree_unflatten(fused_8bit))
 config["quantization"] = q_overrides
 save(Path(out_dir), base, model, tok, config, donate_model=False)
 PYFUSE
-  "$PY" -I tools/finetune/preserve_multimodal.py --base "$BASE" --fused "$PUB_STAGE/mlx-4bit" >> "$LOG" 2>&1 || exit 3
-  mkdir -p "$PUB_STAGE/mlx-4bit/lora"
-  cp "$ADAPTER_DIR/adapters.safetensors" "$ADAPTER_DIR/adapter_config.json" "$PUB_STAGE/mlx-4bit/lora/" || exit 3
+    "$PY" -I tools/finetune/preserve_multimodal.py --base "$BASE" --fused "$PUB_STAGE/mlx-4bit" >> "$LOG" 2>&1
+    mkdir -p "$PUB_STAGE/mlx-4bit/lora"
+    cp "$ADAPTER_DIR/adapters.safetensors" "$ADAPTER_DIR/adapter_config.json" "$PUB_STAGE/mlx-4bit/lora/"
+    echo "READY_MLX4"
+  fi
+' _ "$REPO" "$PY" "$BASE" "$ADAPTER_DIR" "$PUB_STAGE" "$FUSED_EXISTING" "$MODFILE_EXISTING" "$HF_REPO_MLX4" "$HF_REPO_BF16" "$VERSION" "$LOG" || die "mlx4 fuse failed"
+
+if [ ! -f "$P7D/state/publish_hf_mlx4_${VERSION}.done" ]; then
   write_common_assets "$PUB_STAGE/mlx-4bit" "mlx-4bit"
-  log "Uploading 4-bit MLX checkpoint to $HF_REPO_MLX4..."
+  log "Uploading mixed 8-bit/4-bit MLX + lora/ checkpoint to $HF_REPO_MLX4 ($VERSION)..."
   upload_and_tag "$PUB_STAGE/mlx-4bit" "$HF_REPO_MLX4"
   rm -rf "$PUB_STAGE/mlx-4bit"
+  date -u +%FT%TZ > "$P7D/state/publish_hf_mlx4_${VERSION}.done"
+fi
 
-  # 2. Full BF16 safetensors + LoRA adapter + Modelfile export & upload (~25 GB)
-  rm -rf "$PUB_STAGE/fused-bf16"
-  log "Fusing dequantized BF16 multimodal checkpoint..."
-  "$PY" -I -m mlx_lm.fuse --model "$BASE" --adapter-path "$ADAPTER_DIR" --save-path "$PUB_STAGE/fused-bf16" --dequantize >> "$LOG" 2>&1 || exit 4
-  "$PY" -I tools/finetune/preserve_multimodal.py --base "$BASE" --fused "$PUB_STAGE/fused-bf16" >> "$LOG" 2>&1 || exit 5
-  mkdir -p "$PUB_STAGE/fused-bf16/lora"
-  cp "$ADAPTER_DIR/adapters.safetensors" "$ADAPTER_DIR/adapter_config.json" "$PUB_STAGE/fused-bf16/lora/" || exit 6
-  [ -f /tmp/Modelfile.ailang-12b ] && cp /tmp/Modelfile.ailang-12b "$PUB_STAGE/fused-bf16/Modelfile"
-  write_common_assets "$PUB_STAGE/fused-bf16" "bf16"
-  log "Uploading BF16 + LoRA checkpoint to $HF_REPO_BF16..."
-  upload_and_tag "$PUB_STAGE/fused-bf16" "$HF_REPO_BF16"
-  rm -rf "$PUB_STAGE/fused-bf16"
-  exit 0
-) || die "publish_hf failed"
+if [ ! -f "$P7D/state/publish_hf_bf16_${VERSION}.done" ]; then
+  BF16_DIR="$PUB_STAGE/fused-bf16"
+  if [ -d "$FUSED_EXISTING" ] && [ -f "$FUSED_EXISTING/model-multimodal.safetensors" ]; then
+    log "Reusing existing fused BF16 checkpoint at $FUSED_EXISTING..."
+    BF16_DIR="$FUSED_EXISTING"
+  else
+    rm -rf "$BF16_DIR"
+    log "Fusing dequantized BF16 multimodal checkpoint..."
+    /bin/bash -c '
+      set -euo pipefail
+      cd "$1"
+      source tools/launchd/rig-lock.sh
+      rig_lock_request_yield "finetune-publish-bf16" 1800 || true
+      rig_lock_acquire wait "finetune-publish-bf16" || exit 1
+      rig_lock_clear_yield "finetune-publish-bf16"
+      trap "rig_lock_release_owned" EXIT
+      "$2" -I -m mlx_lm.fuse --model "$3" --adapter-path "$4" --save-path "$5" --dequantize
+      "$2" -I tools/finetune/preserve_multimodal.py --base "$3" --fused "$5"
+    ' _ "$REPO" "$PY" "$BASE" "$ADAPTER_DIR" "$BF16_DIR" >> "$LOG" 2>&1 || die "bf16 fuse failed"
+  fi
+  mkdir -p "$BF16_DIR/lora"
+  cp "$ADAPTER_DIR/adapters.safetensors" "$ADAPTER_DIR/adapter_config.json" "$BF16_DIR/lora/" || die "copy lora failed"
+  if [ -f "$MODFILE_EXISTING" ]; then
+    sed "s|^FROM .*|FROM .|" "$MODFILE_EXISTING" > "$BF16_DIR/Modelfile"
+  fi
+  write_common_assets "$BF16_DIR" "bf16"
+  log "Uploading BF16 + LoRA checkpoint to $HF_REPO_BF16 ($VERSION)..."
+  upload_and_tag "$BF16_DIR" "$HF_REPO_BF16"
+  rm -rf "$BF16_DIR"
+  date -u +%FT%TZ > "$P7D/state/publish_hf_bf16_${VERSION}.done"
+fi
 
-date -u +%FT%TZ > "$P7C/state/publish_hf.done"
-log "STAGE publish_hf DONE"
+date -u +%FT%TZ > "$P7D/state/publish_${VERSION}.done"
+log "STAGE publish_${VERSION} DONE"

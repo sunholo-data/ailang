@@ -65,15 +65,18 @@ tags:
 - agent{extra_tag}
 ---
 
-# AILANG 12B (`v1.0.0`)
+# AILANG 12B (`v1.1.0`)
 
 **AILANG 12B is a model fine-tuned on [AILANG](https://ailang.sunholo.com) code, based on Gemma 4 12B.**
 
 > *Gemma is a trademark of Google LLC.*
 
-- **Release:** `v1.0.0` (aligned with [AILANG v1.0.0](https://github.com/sunholo-data/ailang))
+- **Release:** `v1.1.0` (Round 8 `g2d` dual-harness `Motoko` + `pi` + 4-bit `nvfp4` speed release; `v1.0.0` remains permanently pinned at tag `v1.0.0`)
 - **Repository:** `{repo_slug}` ({format_note})
-- **Ollama Hub:** [`ollama run marked/ailang-gemma-4-12b`](https://ollama.com/marked/ailang-gemma-4-12b) (`-q mxfp8`, `16k` default context, `ft-compact-v1` system prompt preloaded)
+- **Ollama Hub:**
+  - [`ollama run marked/ailang-gemma-4-12b`](https://ollama.com/marked/ailang-gemma-4-12b) (`:latest` / `:v1.1.0`, `12 GB` `-q mxfp8` quality default — **`75.0%` Held-Out Core**)
+  - [`ollama run marked/ailang-gemma-4-12b:nvfp4`](https://ollama.com/marked/ailang-gemma-4-12b) (`:nvfp4` / `:v1.1.0-nvfp4`, **`8.0 GB` `-q nvfp4` 4-bit** — **`+45.7%` faster decode (`48.9 tok/s`)**, fits `16–24 GB` Macs)
+  - `marked/ailang-gemma-4-12b:v1.0.0` (immutable `v1.0.0` archive)
 - **License:** Apache License 2.0
 
 ---
@@ -97,21 +100,25 @@ Untrained open-weight 12B models can write AILANG only when fed a **27,000-token
 
 | Hardware Tier | Recommended Variant | Peak RAM | Measured Single-Stream / Swarm Speed |
 |---|---|---|---|
-| **`16–24 GB` Apple Silicon Laptop** *(e.g. Base M2/M3/M4)* | **`mlx-community/gemma-4-12b-it-4bit` + `./lora`** (`7.3 GiB` 4-bit base + `525 MB` BF16 adapter) | **`7.4–8.9 GB`** *(zero swap)* | Base M2 (`100 GB/s`): `~30–38 tok/s` prefill, **`~5.2–6.8 tok/s` decode** *(use `mlx_lm.server` for KV prompt caching)* |
-| **`32 GB+` Mac / Linux GPU (`>=16 GB` VRAM)** | **Ollama `marked/ailang-gemma-4-12b`** (`-q mxfp8`) or **`Sunholo/ailang-gemma-4-12b-mlx-4bit`** (`11.4 GiB` fused) | `12–15 GB` *(swaps on 24 GB desktop)* | `1–2x` streams (`~25–34 tok/s`/stream on Pro/Max Silicon) |
-| **`64–128 GB` Mac Studio** *(e.g. M4 Max `546 GB/s`)* | **Ollama `marked/ailang-gemma-4-12b` (`NUM_PARALLEL=4`)** or `11.4 GiB` fused MLX | `~45 GB` (`4x 16k` ctx) | `~32–34 tok/s` `1x` decode · **`76–162 tok/s` aggregate (`4x` swarm)** |
+| **`16–24 GB` Apple Silicon Laptop** *(e.g. Base M2/M3/M4)* | **Ollama `marked/ailang-gemma-4-12b:nvfp4`** (`8.0 GB` FP4 4-bit) **or** **`mlx-community/gemma-4-12b-it-4bit` + `./lora`** (`7.3 GiB`) | **`7.4–9.5 GB`** *(zero swap)* | Base M2 (`100 GB/s`): `~5.2–9.5 tok/s` decode · M4 Max (`nvfp4`): **`48.9 tok/s` decode (`21.0s` pass median)** |
+| **`32 GB+` Mac / Linux GPU (`>=16 GB` VRAM)** | **Ollama `marked/ailang-gemma-4-12b`** (`:v1.1.0` `-q mxfp8`) or **`Sunholo/ailang-gemma-4-12b-mlx-4bit`** (`11.4 GiB` fused) | `12–15 GB` *(swaps on 24 GB desktop)* | `1–2x` streams (`~25–34 tok/s`/stream; **`75.0%` Held-Out Core in Motoko `ollama_12b`**) |
+| **`64–128 GB` Mac Studio** *(e.g. M4 Max `546 GB/s`)* | **Ollama `marked/ailang-gemma-4-12b` (`NUM_PARALLEL=4..8`)** (`:v1.1.0` quality or `:nvfp4` fast draft) | `~29–45 GB` (`4–8x 16k` ctx) | `33.5 tok/s` (`mxfp8`) / **`48.9 tok/s` (`nvfp4`)** `1x` · **`76–178 tok/s` aggregate (`4–8x` swarm)** |
 
 > **Critical — Thinking Mode (`enable_thinking: true`) Required:** AILANG 12B was trained 100% with Gemma 4 thinking mode active (`<|think|>` + `<|channel>thought ... <channel|>`). Both `Sunholo/ailang-gemma-4-12b*` repos set `enable_thinking = true` by default in `chat_template.jinja`. When loading `mlx-community/gemma-4-12b-it-4bit` + `--adapter-path ./lora` (whose base `chat_template.jinja` defaults `enable_thinking` to `false`), **always pass `--chat-template-args '{{"enable_thinking": true}}'`** — running with thinking disabled omits `<|think|>` and pushes the model out of distribution.
 
-### 2. Ollama (`32 GB+` Unified RAM or `>=16 GB` Discrete VRAM)
+### 2. Ollama (`16–24 GB` via `:nvfp4` or `32 GB+` via `:latest` / `:v1.1.0`)
 
-The Ollama image bakes in `PARAMETER num_ctx 16384`, `temperature 1`, `top_k 64`, `top_p 0.95`, thinking mode ON, and the `2k`-token `ft-compact-v1` system prompt:
+The Ollama images bake in `PARAMETER num_ctx 16384`, `temperature 1`, `top_k 64`, `top_p 0.95`, thinking mode ON, and the `2k`-token `ft-compact-v1` system prompt:
 
 ```bash
+# 32 GB+ Mac / >=16 GB GPU (12 GB -q mxfp8 quality default):
 ollama run marked/ailang-gemma-4-12b "Write an AILANG module with a pure mergeSort(xs: [int]) -> [int] function and print mergeSort([38, 27, 43, 3, 9, 82, 10])."
+
+# 16–24 GB Mac laptop or fast-draft worker (8.0 GB -q nvfp4 4-bit, +45.7% faster decode):
+ollama run marked/ailang-gemma-4-12b:nvfp4 "Write an AILANG module with a pure mergeSort(xs: [int]) -> [int] function and print mergeSort([38, 27, 43, 3, 9, 82, 10])."
 ```
 
-For **4-worker parallel agent swarms** on `64–128 GB` Apple Silicon (`~2.77x` aggregate token throughput in `~45 GB` unified memory):
+For **4-worker parallel agent swarms** on `64–128 GB` Apple Silicon (`~2.77x` aggregate token throughput in `~29–45 GB` unified memory):
 
 ```bash
 OLLAMA_NUM_PARALLEL=4 OLLAMA_CONTEXT_LENGTH=16384 OLLAMA_FLASH_ATTENTION=1 ollama serve
@@ -149,7 +156,8 @@ HF_HUB_DISABLE_XET=1 mlx_lm.server \\
   ```bash
   ailang prompt --version ft-compact-v1 > ft-compact-v1.md
   ```
-- **With `pi` coding agent:** `pi` replaces the Ollama Modelfile's baked-in `SYSTEM` prompt with its own harness prompt, so append `ft-compact-v1.md` explicitly (and disable extra skills/extensions on `16k`-context laptop sessions to keep Turn-1 prefill fast):
+- **Recommended primary harness — `motoko` (`--profile ollama_12b`):** Provides `16k`-aware `compaction_ai` (`55%` threshold), byte-static prefix caching (`72–94%` KV cache hit rate), inline `ailang check` inside `WriteFile`/`EditFile`, and `SolverJudge` exit verification (`75.0%` `pass@1` / `83.3%` `pass@2` on Held-Out Core, `0.00%` dropped tool calls).
+- **Lightweight CLI alternative — `pi` coding agent:** `pi` replaces the Ollama Modelfile's baked-in `SYSTEM` prompt with its own harness prompt, so append `ft-compact-v1.md` explicitly (and optionally load `tools/pi-extensions/eval-ailang-12b.ts`):
   ```bash
   pi --append-system-prompt ft-compact-v1.md --no-skills --no-extensions
   ```
@@ -160,13 +168,16 @@ HF_HUB_DISABLE_XET=1 mlx_lm.server \\
 
 All benchmarks are compiler-, runtime-, and exact-stdout-verified (`compile_ok && runtime_ok && stdout_ok`), with **24 benchmarks strictly held out** (zero solutions, near-duplicates, or synthetic episodes in training).
 
-### Held-Out Core Agent Suite (`2 x 12 = 24` runs, `pi --tool-policy lean`)
+### Held-Out Core Agent Suite (`2 x 12 = 24` runs on `AILANG v1.0.0`)
 
-| Model & Prompt | Prompt Size | Core Pass Rate | Median Wall-Clock (All) | Median Wall-Clock (Passes) | Avg Tokens / Run | Website Agent ELO |
+| Model, Harness & Prompt | Prompt Size | Core `pass@1` (`pass@2`) | Median Wall-Clock (All) | Median Wall-Clock (Passes) | Dropped Tool Calls | Website Agent ELO |
 |---|---|---|---|---|---|---|
-| Untrained Gemma 4 12B + Compact (`control`) | `2k` tok | `58.3%` (`1` trial) | – | – | – | `1,607` |
-| **AILANG 12B (`v1.0.0`, `g2c`) + Compact** | **`2k` tok** | **`62.5%` (`15/24`)** · **`83.3%` (`10/12`) tasks across arms**{diag7_summary} | **`55.8s` (`3.26x` faster)** | **`36.7s` (`4.33x` faster)** | **`~18k–25k` (`~10x` lower)** | **`1,686`** |
-| Untrained Gemma 4 12B + Full Teaching Prompt | `27k` tok | `75.0%` (`18/24`) | `181.8s` (`1.00x`) | `159.0s` (`1.00x`) | `~180k+` | `1,861` |
+| Untrained Gemma 4 12B + Compact (`pi` control) | `2k` tok | `58.3%` (`1` trial) | – | – | – | `1,607` |
+| AILANG 12B (`v1.0.0`, `g2c`) + `pi` lean + Compact | `2k` tok | `62.5%` (`15/24`) · `66.7%` (`8/12`){diag7_summary} | `55.8s` (`3.26x` faster) | `36.7s` (`4.33x` faster) | `<0.5%` | `1,686` |
+| **AILANG 12B (`v1.1.0`, `g2d` `mxfp8`) + `motoko ollama_12b` + Compact** | **`2k` tok** | **`75.0%` (`18/24`) · `83.3%` (`10/12`)** | **`53.7s` (`3.39x` faster)** | **`42.4s` (`3.75x` faster)** | **`0.00%` (`0/282`)** | **`~1,860`** *(matches `27k` full prompt!)* |
+| **AILANG 12B (`v1.1.0`, `g2d` `nvfp4` `8 GB` 4-bit) + `motoko ollama_12b`** | **`2k` tok** | `41.7%` (`5/12` speed arm) | `115.4s` | **`21.0s` (`7.57x` faster)** | `0.00%` | Laptop / fast-draft tier (`48.9 tok/s`) |
+| AILANG 12B (`v1.1.0`, `g2d` `mxfp8`) + `pi` + `eval-ailang-12b.ts` | `2k` tok | `58.3%` (`14/24`) · `66.7%` (`8/12`) | **`34.6s` (`5.25x` faster)** | **`31.3s` (`5.08x` faster)** | `<0.5%` | Lightweight CLI tier |
+| Untrained Gemma 4 12B + Full Teaching Prompt | `27k` tok | `75.0%` (`18/24`) | `181.8s` (`1.00x`) | `159.0s` (`1.00x`) | – | `1,861` |
 
 ### Open-Model & Entry-Cloud Standard-Mode ELO (`50 x 3 = 150` trials, self-repair on)
 
@@ -202,7 +213,7 @@ Because short-context (`16k`) decoding scales **`2.77x` at 4 concurrent streams 
 ## Training & Attribution
 
 - **Base model:** [`google/gemma-4-12b-it`](https://huggingface.co/google/gemma-4-12b-it) (quantized 4-bit QLoRA training base via MLX, rank-32 LoRA across all linear layers, `131.1M` trainable parameters, fused with `preserve_multimodal.py` so vision and audio towers remain intact).
-- **Training recipe:** Round 7.1 (`g2b`: `8,510` verified items, `30.48M` tokens, `100%` unified `<|channel>thought` + `<|tool_call>` rendering, same-family Gemma 4 context distillation, Z3 `ailang ai-check` counterexample repairs) followed by Round 7.2 (`g2c`: `1,037` on-policy `ft-compact-v1` RFT passes + whole-file `write` recovery episodes; best validation loss `0.304`).
+- **Training recipe:** Round 7.1 (`g2b`: `8,510` verified items, `30.48M` tokens, `100%` unified `<|channel>thought` + `<|tool_call>` rendering, same-family Gemma 4 context distillation, Z3 `ailang ai-check` counterexample repairs) → Round 7.2 (`v1.0.0` `g2c`: `1,037` on-policy `ft-compact-v1` RFT passes + whole-file `write` recovery) → Round 8 (`v1.1.0` `g2d`: `836` dual-harness `Motoko ollama_12b` + `ailang_only` + `pi` lean + Z3/language replay items warm-started from `g2b`; `val_loss` `0.368` best, `0.00%` dropped tool calls across `282` Held-Out Core agent turns).
 - **Full engineering log, negative results, and field notes:** [ailang.sunholo.com/docs/finetuning](https://ailang.sunholo.com/docs/finetuning)
 - **Attribution:** AILANG 12B is a model fine-tuned on AILANG code, based on Gemma 4 12B. Gemma is a trademark of Google LLC.
 """
