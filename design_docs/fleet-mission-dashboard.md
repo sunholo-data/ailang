@@ -19,5 +19,6 @@ Updated 2026-12-11; scheduled unattended. Bookkeeping issue: see `~/.ailang/stat
   - D-FLEET-45: the idle-record degraded bar.
   - D-FLEET-52: required dev reds inside fleet write scope. Its case has cleared attended; the row stays OPEN.
   - D-FLEET-53: resolving live-but-commitless tickets. Default B.
+- **Idle record:** NOT recorded this fire. The driver could not resolve required context `docs-gate` over its 8-commit dev lookback (docs-gate runs only on docs-path pushes), so fleet fires run in full until one lands. Reported to Mark; the fleet cannot file its own ticket.
 - **Next fire:** row 78 once its sprint closes, or any of D-FLEET-44/45/52/53 once answered. Otherwise idle.
 - **Evidence:** [log](fleet-mission-log.md), [iteration190/](fleet-mission-evidence/iteration190/).
