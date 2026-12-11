@@ -13,7 +13,7 @@
   dependent <repo> <package-dir>     a package directory that depends directly on it ("" if none)
   stale <dry-run.json>               "current" or "stale" (a dependency's HEAD differs from the lock);
                                      exit 2 if the report is unreadable or says the refresh is refused
-  pi-models <out.json> <context> <max-tokens> <model>...   a private pi models.json for local 12B lanes
+  pi-models <out.json> <context> <max-tokens> <ollama-url> <model>...   a private pi models.json for local 12B lanes
   lean-prompt <lean.go>              print the lean pi lane's system prompt from its Go definition
 """
 import glob
@@ -97,6 +97,36 @@ def receipt(executor, raw, text_out, receipts, meta_json):
             r["outcome"] = "error"
         elif r["turns"]:
             r["outcome"] = "success"
+    elif executor == "motoko":
+        # motoko's session JSONL (copied to <raw>): a `thinking` event per model call with its usage
+        # and text, and a terminal run_summary whose finish_reason is the run's outcome.
+        served, summary = set(), None
+        for line in data.splitlines():
+            try:
+                e = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(e, dict):
+                continue
+            if e.get("type") == "thinking":
+                r["fresh_input"] += max(0, (e.get("input_tokens") or 0) - (e.get("cache_read_input_tokens") or 0))
+                r["cache_read"] += e.get("cache_read_input_tokens") or 0
+                r["output"] += e.get("output_tokens") or 0
+                r["turns"] = (r["turns"] or 0) + 1
+                if e.get("model"):
+                    served.add(e["model"])
+                if (e.get("text") or "").strip():
+                    text = e["text"]
+            elif e.get("type") == "run_summary":
+                summary = e
+                if e.get("model"):
+                    served.add(e["model"])
+        r["served"] = sorted(served)
+        if summary is not None:
+            r["finish_reason"] = summary.get("finish_reason")
+            r["outcome"] = "success" if summary.get("finish_reason") == "stop" else "error"
+        elif r["turns"]:
+            r["outcome"] = "no_summary"
     elif executor == "mock":
         text = data
         r["outcome"] = "success" if meta.get("rc") == 0 else "error"
@@ -108,13 +138,13 @@ def receipt(executor, raw, text_out, receipts, meta_json):
     print(r["outcome"])
 
 
-def pi_models(path, context, max_tokens, *models):
+def pi_models(path, context, max_tokens, url, *models):
     """A private pi models.json for the run's local lanes (pi reads it via PI_CODING_AGENT_DIR),
     so the pilot never edits ~/.pi. The provider mirrors the rig's `ollama` entry: the rig gate on
     127.0.0.1:11434, with the rig lock's lease in X-Rig-Lease."""
     off = {k: None for k in ("minimal", "low", "medium", "high", "xhigh", "off")}
     cfg = {"providers": {"ollama": {
-        "api": "openai-completions", "apiKey": "ollama", "baseUrl": "http://127.0.0.1:11434/v1",
+        "api": "openai-completions", "apiKey": "ollama", "baseUrl": url.rstrip("/") + "/v1",
         "headers": {"X-Rig-Lease": '!printf %s "${AILANG_RIG_LEASE:-none}"'},
         "models": [{"id": m, "contextWindow": int(context), "maxTokens": int(max_tokens),
                     "reasoning": True, "thinkingLevelMap": off} for m in models]}}}
