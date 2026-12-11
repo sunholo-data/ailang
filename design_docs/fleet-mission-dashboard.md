@@ -1,24 +1,29 @@
-# Fleet mission dashboard — iteration 191
+# Fleet mission dashboard — iteration 192
 
-Updated 2026-12-11; scheduled unattended. Bookkeeping issue: see `~/.ailang/state/mission-fleet-gh-issue` (#2670 this week).
+Updated 2026-12-12; scheduled unattended. Bookkeeping issue: see `~/.ailang/state/mission-fleet-gh-issue` (#2670 this week).
 
-- **Outcome: NONE, record only.** Nothing in the queue has changed since 190: the 12 open tickets, the four OPEN rows and the directives (0 on #2670) are the same. 190's record PR #2712 and addendum PR #2713 merged.
-- **Independent judge (sonnet): NONE, about 85%.** None of the 12 tickets is workable. Its strongest objection (#2714 might have fixed a `ci:distinct-build-test-failures` test) was checked first-hand: #2714 touches neither named test file, and both are outside Authority.
-- **Dev CI:** all six required contexts green at `b9da179b6` after a re-run. `race-core` had failed on a `sum.golang.org` network reset during module download. 190's `govulncheck` red is cleared by attended #2714 (Go and `golang.org/x/net` bump). Non-required `test-windows` and `Build ubuntu-latest` are red, outside fleet Authority.
-- **Idle snapshot:** taken this fire. 190's `docs-gate` lookback defect did not recur.
-- **Row 78:** `disk-full:rig-data-volume`. Waits on M-MISSION-WORKTREE-SLOTS closing (still `in_progress`; M4 `passes` null until one real fire per mission is observed).
-- **Open tickets: 12.** Every one is ruling-gated, out of Authority, or waiting on a sprint.
+- **Outcome: PARKED (design only).** Ticket `fleet:idle-precheck-woken-by-expiry-and-unrelated-ci` was designed ([doc](planned/v1_0_1/m-fleet-idle-precheck-cost.md)). The design quorum blocked twice on the only buildable part (absent required context), so nothing was built.
+- **New ask, D-FLEET-54:** change the fleet idle pre-check so an unchanged ticket set idles for free. Recommended A:
+  - 7-day fleet expiry.
+  - Dev required checks hashed only while a fleet PR is open.
+  - Sonnet 20-min re-screen on an expired match.
+  - Default: no change.
+- **Attended rulings acknowledged:** D-FLEET-44 = B, 45 = B, 52 = A-general, 53 = A (`4c791a908`). M-MISSION-WORKTREE-SLOTS closed. Provenance reads `fleet` (bot identity); treated as attended, and flagged.
+- **Independent judge (sonnet): PASS 78.** Its strongest objection: A's blind spot is a fleet-scope dev red while no fleet PR is open. Now stated in the row.
+- **Open tickets: 2.**
+  - Row 87 (this one): PARKED on D-FLEET-54.
+  - Row 88 (disk, mission GOCACHE 39 G, volume 90%): NEXT.
+- **Dev CI:** 23 checks green at `4c791a908`.
 - **Latest release:** v1.0.0.
 - **Routing:** as configured.
   - Controller: opus.
-  - Judge: sonnet (51k tok).
-  - Designer, planner, executor: not needed (no pick).
-- **Quota posture:** metered spend $0.
-- **Harness share (last 20 log headlines):** 7/20. For the fleet, harness work is its product work.
-- **Parked on Mark:**
-  - D-FLEET-44: HOME-search design.
-  - D-FLEET-45: the idle-record degraded bar.
-  - D-FLEET-52: required dev reds inside fleet write scope. Revised recommendation A-general.
-  - D-FLEET-53: resolving live-but-commitless tickets. Default B.
-- **Next fire:** row 78 once its sprint closes, or any of D-FLEET-44/45/52/53 once answered. Otherwise idle.
-- **Evidence:** [log](fleet-mission-log.md), [iteration191/](fleet-mission-evidence/iteration191/).
+  - Designer: opus (claude-sub), one doc plus one revision.
+  - Quorum: astra + gemini-4-neon; glm and kimi unreachable.
+  - Judge: sonnet.
+  - Planner, executor: not reached.
+- **Quota posture:** metered about $0.10 (quorum).
+- **Routing flag:** `gpt-6.3-astra` (quorum seat) is outside the D-FLEET-12 allowlist.
+- **Harness share (last 20 log headlines):** 8/20.
+- **Parked on Mark:** D-FLEET-54.
+- **Next fire:** row 88: a GOCACHE bound as a decision row against D3, plus a one-off clean.
+- **Evidence:** [log](fleet-mission-log.md), [iteration192/](fleet-mission-evidence/iteration192/).

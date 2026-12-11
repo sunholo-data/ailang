@@ -1,0 +1,78 @@
+{
+  "doc": "design_docs/planned/v1_0_1/m-fleet-idle-precheck-cost.md",
+  "iso_ts": "2026-12-11T23:26:25Z",
+  "reviewers": [
+    {
+      "model": "oc-glm-5-4",
+      "cost_usd": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "present": false,
+      "absent_reason": "unreachable",
+      "error": "ollama error: 429 Too Many Requests: you (marked) have reached your weekly usage limit, upgrade for higher limits: https://ollama.com/upgrade or add usage credits: https://ollama.com/settings (ref: ba408dd9-18c2-4121-b7b3-3d49c9e01d48)",
+      "landed": null
+    },
+    {
+      "model": "oc-kimi-k3-1-pro",
+      "cost_usd": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "present": false,
+      "absent_reason": "unreachable",
+      "error": "ollama error: 429 Too Many Requests: you (marked) have reached your weekly usage limit, upgrade for higher limits: https://ollama.com/upgrade or add usage credits: https://ollama.com/settings (ref: 48b234dc-1def-48a7-b10e-844593474b52)",
+      "landed": null
+    },
+    {
+      "model": "codex:gpt-6.3-astra",
+      "cost_usd": 0,
+      "tokens_in": 21428,
+      "tokens_out": 375,
+      "present": true,
+      "result": {
+        "verdict": "reject",
+        "strongest_objection": "Cause 3 changes D-FLEET-49's wake semantics without authorization. The proposed `absent` verdict conflates a missing required check with a pending required check, allowing a newly started check to leave the fingerprint unchanged and suppress a fire that currently fails open.",
+        "catch": "Consider two consecutive snapshots with five resolved contexts. The first has no docs-gate run across 40 commits. The second has a newly pending docs-gate run and no completed predecessor in the window. Both hash `absent`, every anti-vacuity guard passes, and the second fire can idle. Neither the verification log nor T1–T11 establishes that this behavior is permitted.",
+        "proposed_fix": "Keep the 40-commit lookback. Track whether each unresolved context had any pending run. Emit `absent` only for contexts with zero matching runs across the full window. Refuse snapshots containing an unresolved pending context and preserve the existing full-fire path. Add a regression test covering absent→pending→completed transitions. Route any proposal to suppress pending-only wakes through an explicit D-FLEET-49 amendment."
+      },
+      "landed": null
+    },
+    {
+      "model": "gemini-4-neon",
+      "cost_usd": 0.0441,
+      "tokens_in": 10240,
+      "tokens_out": 892,
+      "present": true,
+      "result": {
+        "verdict": "reject",
+        "strongest_objection": "Build Scope item 2 explicitly collapses 'only pending runs' into the persisted 'absent' verdict, creating a silent fallback (axiom violation) and an unanalyzed conflict with fleet_required()'s existing busy_tip/pending-sibling machinery (referenced in T10 but omitted from both Conflict Surface and the Verification Log). When a required check is actively queued or in_progress on dev with no prior completed run in the 40-commit window — such as a daily docs-gate schedule run in flight, or a multi-context pending tip where at least one other context resolves (bypassing the 'every required context absent' guard, as in the doc's own 12-06 14:22 five-of-six example) — the helper silently records 'absent' as a valid idle snapshot, guaranteeing a spurious absent-to-green hash change and wasted opus wake once the pending run finishes.",
+        "catch": "Fix the pending-vs-absent conflation (refuse/fail-open when a context has pending runs and no completed run, reserving 'absent' strictly for zero runs seen across the full 40-commit window, and document how this interacts with existing busy_tip/pending-sibling logic). Also close key Premise Verification gaps in the Verification Log before building: (1) inspect mission-control.sh:1844 and :2595 to verify the asserted 180-s _mc_bounded timeout backing the 5x lookback increase; (2) inspect idle-fingerprint.sh:88,215-272 and mission-control.sh record parsing (V11 only grepped 'red='/'required=' and did not verify how the driver parses the record or what --record rewrites); and (3) verify .github/workflows/ci.yml, the 12-06 14:22 commit/check state, and the omitted subjects/diffs of the two 12-06 edits to idle-fingerprint.sh (e83605d21, 5179f651a in V1) rather than asserting they fit the same burst-push shape.",
+        "proposed_fix": "Replace Build Scope item 2's sentence '\"No completed run\" covers both no run at all and only pending runs.' with: 'Track seen_pending per context across the 40-commit walk. Reserve verdict \"absent\" strictly for a context with zero runs (neither completed nor pending) across all 40 commits; if a context has no completed run after 40 commits but had at least one non-completed/pending run in the window, exit 1 (fail-open: \"required context(s) pending with no completed run in lookback\") rather than fabricating an absent snapshot.' Add a corresponding refusal bullet to Build Scope item 4, a new test row T8b (commit 1 serves an in_progress docs-gate run plus 39 copies of checks-62f0... -\u003e refused as pending, not absent), a Conflict Surface bullet detailing interaction with the existing busy_tip/pending-sibling handling in fleet_required(), and Verification Log rows V17-V19 running: (V17) sed -n '215,275p' tools/launchd/lib/idle-fingerprint.sh and sed -n '80,100p' tools/launchd/lib/idle-fingerprint.sh; (V18) sed -n '1820,1855p;2580,2605p' tools/launchd/mission-control.sh to verify _mc_bounded=180s, 86400s expiry, and hash/at= record parsing; (V19) git show --stat e83605d21 5179f651a and sed -n '1,40p' .github/workflows/ci.yml to verify the 12-06 14:22 diagnosis."
+      },
+      "landed": null
+    }
+  ],
+  "controller_in_session": {
+    "verdict": "pass",
+    "note": "Scope split is correct: cause 3 builds within D-FLEET-49 semantics; causes 1, 2 and the re-screen cap are routed to Mark as rulings. Fixtures from the real API; anti-vacuity guards named."
+  },
+  "synthesis": {
+    "verdict": "blocked",
+    "blocking_objections": [
+      "codex:gpt-6.3-astra: Cause 3 changes D-FLEET-49's wake semantics without authorization. The proposed `absent` verdict conflates a missing required check with a pending required check, allowing a newly started check to leave the fingerprint unchanged and suppress a fire that currently fails open.",
+      "gemini-4-neon: Build Scope item 2 explicitly collapses 'only pending runs' into the persisted 'absent' verdict, creating a silent fallback (axiom violation) and an unanalyzed conflict with fleet_required()'s existing busy_tip/pending-sibling machinery (referenced in T10 but omitted from both Conflict Surface and the Verification Log). When a required check is actively queued or in_progress on dev with no prior completed run in the 40-commit window — such as a daily docs-gate schedule run in flight, or a multi-context pending tip where at least one other context resolves (bypassing the 'every required context absent' guard, as in the doc's own 12-06 14:22 five-of-six example) — the helper silently records 'absent' as a valid idle snapshot, guaranteeing a spurious absent-to-green hash change and wasted opus wake once the pending run finishes."
+    ],
+    "absent_reviewers": [
+      {
+        "model": "oc-glm-5-4",
+        "reason": "unreachable"
+      },
+      {
+        "model": "oc-kimi-k3-1-pro",
+        "reason": "unreachable"
+      }
+    ],
+    "total_cost_usd": 0.0441,
+    "total_tokens_in": 31668,
+    "total_tokens_out": 1267
+  }
+}

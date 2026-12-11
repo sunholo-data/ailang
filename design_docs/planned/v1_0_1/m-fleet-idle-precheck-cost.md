@@ -1,6 +1,6 @@
 # M-FLEET-IDLE-PRECHECK-COST — the fleet idle record survives an absent required context; expiry, dev-red input and re-screen cap park for Mark
 
-**Status**: Planned
+**Status**: Planned — PARKED on D-FLEET-54 (iteration 192). Design quorum BLOCKED in round 1 (pending folded into absent; fixed in r1) and round 2 (a 40-commit walk lets a context pending at the tip resolve to an older green; a single renamed context reads `absent` forever). Under the one-revision protocol the cause-3 build is not planned. D-FLEET-54 = A drops cause 3 in favour of gating the required-check input on an open fleet PR.
 **Target**: v1.0.1
 **Priority**: P2. Avoidable fleet NONE fires cost 12,389 s of opus controller time over the arm's 9 live days (measured below).
 **Estimated**: 0.5 day for the build scope (cause 3). The decision rows cost nothing to file.
