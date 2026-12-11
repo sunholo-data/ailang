@@ -40,7 +40,8 @@ const CodexReviewerPrefix = "codex:"
 // gpt-6.2-sol -> gpt-6.2-astra 2026-11-25 (Mark, attended: pool "codex astra, gemini
 // carbon, fable, glm 5-3, kimi"). Astra is admitted for the quorum seat only
 // (QuorumOpenAIModels); the D-FLEET-12 mission-role allowlist is unchanged.
-const CodexReviewerModel = "gpt-6.2-astra"
+// GPT-6.3 Astra selected for the review seat on 2026-12-11.
+const CodexReviewerModel = "gpt-6.3-astra"
 
 // CodexReviewerID is the roster id of the OpenAI seat.
 const CodexReviewerID = CodexReviewerPrefix + CodexReviewerModel
