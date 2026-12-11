@@ -152,6 +152,7 @@ func TestInstallRegistry_WritesLockAndShims(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("HOME-relative cache; covered on POSIX runners")
 	}
+	bin := buildAilang(t)
 	src := filepath.Join(t.TempDir(), "src")
 	writeGreeterPackage(t, src)
 	tarball, err := pkg.CreateTarball(src)
@@ -236,6 +237,13 @@ func TestInstallRegistry_WritesLockAndShims(t *testing.T) {
 		if err := os.WriteFile("ailang.toml", []byte("[package]\nname = \"test/client\"\nversion = \"0.1.0\"\nedition = \"1\"\n"), 0600); err != nil {
 			t.Fatal(err)
 		}
+		if err := pkgLockCommand(nil); err != nil {
+			t.Fatal(err)
+		}
+		source := "module test/client/main\nimport pkg/test/greeter/lib (greeting)\nexport pure func main() -> string = greeting(\"test\")\n"
+		if err := os.WriteFile("main.ail", []byte(source), 0600); err != nil {
+			t.Fatal(err)
+		}
 		if err := pkgInstallCommand([]string{"--no-bin", "test/greeter@0.1.0"}); err != nil {
 			t.Fatal(err)
 		}
@@ -245,6 +253,50 @@ func TestInstallRegistry_WritesLockAndShims(t *testing.T) {
 		}
 		if _, ok := manifest.Dependencies["test/greeter"]; !ok {
 			t.Fatal("missing registry dependency")
+		}
+		stdout, stderr, code := testutil.RunBounded(t, dir, 60*time.Second, bin, "check", "--package", ".")
+		if code != 0 || !strings.Contains(stdout+stderr, "main.ail") {
+			t.Fatalf("post-install check: exit %d: %s%s", code, stdout, stderr)
+		}
+
+		if err := os.Remove(pkg.LockFileName); err != nil {
+			t.Fatal(err)
+		}
+		if err := pkgInstallCommand([]string{"--no-bin", "test/greeter@0.1.0"}); err != nil {
+			t.Fatal(err)
+		}
+		lock, err := pkg.LoadLockFile(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := lock.FindPackage("test/greeter"); !ok {
+			t.Fatal("reinstall did not regenerate the missing lock")
+		}
+
+	})
+
+	t.Run("failed resolution preserves project files", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Chdir(dir)
+		before := "[package]\nname = \"test/client\"\nversion = \"0.1.0\"\nedition = \"1\"\n[dependencies]\n\"test/missing\" = {path = \"../absent\"}\n"
+		if err := os.WriteFile(pkg.ManifestFile, []byte(before), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := pkg.NewLockFile(nil, "fixture").Save(dir); err != nil {
+			t.Fatal(err)
+		}
+		oldLock, err := os.ReadFile(pkg.LockFileName)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := pkgInstallCommand([]string{"--no-bin", "test/greeter@0.1.0"}); err == nil {
+			t.Fatal("install accepted missing path dependency")
+		}
+		for file, want := range map[string]string{pkg.ManifestFile: before, pkg.LockFileName: string(oldLock)} {
+			got, err := os.ReadFile(file)
+			if err != nil || string(got) != want {
+				t.Fatalf("%s changed on failure: %v", file, err)
+			}
 		}
 	})
 

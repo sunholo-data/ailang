@@ -1,9 +1,12 @@
 package main
 
 import (
+	"bytes"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/pkg"
@@ -25,7 +28,7 @@ func pkgInstallCommand(args []string) error {
 		fmt.Println("Usage: ailang install <vendor/name[@version]> [--bin-dir DIR] [--no-bin] [--grant-new-caps]")
 		fmt.Println("       ailang install --path <package-dir> [--bin-dir DIR] [--grant-new-caps]")
 		fmt.Println()
-		fmt.Println("Download a package from the registry, verify its hash, and add it to ailang.toml.")
+		fmt.Println("Download a package from the registry, verify its hash, and update ailang.toml and ailang.lock in the consuming package.")
 		fmt.Println("A package that declares [bin] in its ailang.toml also gets each command shimmed")
 		fmt.Println("onto PATH (~/.ailang/bin by default); see `ailang bin`.")
 		fmt.Println()
@@ -156,7 +159,7 @@ func pkgInstallCommand(args []string) error {
 			fmt.Printf("Skipped adding %s as a dependency of itself.\n", name)
 			return nil
 		}
-		return appendDependencyToFile(cwd, name, version, false)
+		return lockInstalledDependency(cwd, manifest, name, version)
 	}
 
 	fmt.Println()
@@ -164,6 +167,59 @@ func pkgInstallCommand(args []string) error {
 	fmt.Printf("  \"%s\" = %q\n", name, version)
 	fmt.Println("Then run: ailang lock")
 
+	return nil
+}
+
+// Resolve the prospective manifest first. A broken existing lock or an
+// unresolvable transitive dependency must leave both project files intact.
+func lockInstalledDependency(dir string, manifest *pkg.PackageManifest, name, version string) error {
+	path := filepath.Join(dir, pkg.ManifestFile)
+	before, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	previous, err := loadPreviousLock(dir)
+	if err != nil {
+		return err
+	}
+	if manifest.Dependencies == nil {
+		manifest.Dependencies = make(map[string]pkg.Dependency)
+	}
+	manifest.Dependencies[name] = pkg.Dependency{Version: version}
+	lock, err := pkg.ResolveLockFrom(manifest, dir, "ailang lock "+Version, previous)
+	if err != nil {
+		return fmt.Errorf("resolve dependencies for %s: %w", name, err)
+	}
+	lock.AILANGVersion = Version
+	preserveLockGeneration(previous, lock)
+
+	updated, _, _ := upsertDependencyLine(string(before), name, fmt.Sprintf("%q = %q", name, version))
+	current, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(current, before) {
+		return fmt.Errorf("%s changed during dependency resolution; retry install", path)
+	}
+	if updated != string(before) {
+		parseErr, writeErr := writeManifestChecked(path, before, updated)
+		if err := errors.Join(parseErr, writeErr); err != nil {
+			return err
+		}
+	}
+	if err := lock.Save(dir); err != nil {
+		if updated != string(before) {
+			current, readErr := os.ReadFile(path)
+			if readErr != nil {
+				return errors.Join(err, readErr)
+			}
+			if string(current) == updated {
+				return errors.Join(err, os.WriteFile(path, before, 0644))
+			}
+		}
+		return err
+	}
+	fmt.Printf("%s Locked %s@%s in %s\n", green("✓"), name, version, pkg.LockFileName)
 	return nil
 }
 
