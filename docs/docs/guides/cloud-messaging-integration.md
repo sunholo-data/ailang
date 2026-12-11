@@ -21,11 +21,11 @@ flowchart TD
     CO -->|"AILANG_GIT_MODE, AILANG_PUSH_BRANCH, AILANG_TASK_ID"| AG["Agent Executor<br/>Git guardrails via PreToolUse hook<br/>Streams events & pushes git branch"]
     AG -->|"ailang-events Pub/Sub"| DB["Dashboard (Cloud Run)<br/>BroadcastTaskEvent() -> WebSocket /ws"]
     AG -->|"ailang-completions Pub/Sub"| CO2["Coordinator Completion<br/>Updates task status & posts to inbox"]
-    CO2 -->|"GET /api/messages (correlation_id) / Firestore / Pub/Sub"| C
+    CO2 -->|"GET /api/messages / Firestore / Pub/Sub"| C
     DB -.->|"WSS /ws live stream"| C
 ```
 
-**Key principle**: One HTTP call to send a message. The coordinator handles Firestore storage and Pub/Sub notification atomically.
+`POST /api/messages` returns `201 Created` after the message is stored. The coordinator publishes a best-effort Pub/Sub notification when configured. If publishing fails, the message stays stored and the coordinator logs the failure.
 
 ## Prerequisites
 
@@ -1301,136 +1301,21 @@ When your client reconnects, it automatically receives all queued messages.
 
 ## Error Handling Best Practices
 
-1. **Use the REST API unless you need real-time.** The coordinator handles Firestore storage and Pub/Sub notification atomically — one fewer failure mode for your client.
-
-2. **Handle duplicate deliveries.** Both Pub/Sub (at-least-once) and polling (if you don't track what you've processed) can deliver duplicates. Use `message_id` to deduplicate.
-
-3. **For direct Firestore + Pub/Sub clients:** Always store in Firestore FIRST, then publish to Pub/Sub. If Pub/Sub publish fails, the message is still safe.
-
-4. **For Pub/Sub consumers:** ACK messages after processing. If your handler crashes before ACK, Pub/Sub redelivers automatically. Don't hold messages beyond the ack deadline (30s pull / 60s push).
+- Deduplicate Pub/Sub redeliveries and repeated REST poll results by message ID. The REST listing exposes this ID as `id`.
+- For direct Firestore and Pub/Sub integrations, store the message before publishing its notification.
+- Acknowledge Pub/Sub deliveries after processing. If processing fails before acknowledgment, Pub/Sub can redeliver the notification.
 
 ## Common Pitfalls
 
-These are real issues encountered while building the [Website Builder integration](#website-builder-integration). Check this list before debugging unexpected behavior.
-
-### 1. Polling the wrong inbox for completions
-
-Completion notifications go to the **agent's own inbox**, not a client-specific inbox. If your agent is `website-builder`, poll `inbox=website-builder`.
-
-```javascript
-// ✅ Correct — poll the agent's inbox
-const resp = await fetch(`${COORDINATOR_URL}/api/messages?inbox=website-builder&status=unread`);
-
-// ❌ Wrong — "portal" is not where completions land
-const resp = await fetch(`${COORDINATOR_URL}/api/messages?inbox=portal&status=unread`);
-```
-
-The coordinator's `CompletionHandler` posts to `ToInbox: task.AgentID` — always the agent that ran the task.
-
-### 2. Inventing client-side correlation IDs
-
-Use the `message_id` returned by `POST /api/messages` for correlation. Don't generate your own IDs — they won't match the `correlation_id` on completion messages.
-
-```javascript
-// ✅ Correct — use the coordinator's message_id
-const { message_id } = await resp.json();
-// ... later, match: msg.correlation_id === message_id
-
-// ❌ Wrong — frontend-generated ID won't appear in completion
-const myId = crypto.randomUUID();
-```
-
-### 3. Forgetting to parse `payload`
-
-The `payload` field on completion messages is a **JSON string**, not an object. Parse it before accessing fields.
-
-```javascript
-// ✅ Correct
-const payload = JSON.parse(completion.payload);
-console.log(payload.status); // "completed"
-
-// ❌ Wrong — payload is a string, not an object
-console.log(completion.payload.status); // undefined
-```
-
-### 4. Checking the wrong status value
-
-The coordinator sends `status: "completed"` (past tense). Some integrations also accept `"complete"` as a fallback — check both if unsure:
-
-```javascript
-if (payload.status === "completed" || payload.status === "complete") {
-  // Task finished successfully
-}
-```
-
-### 5. Expecting the sidecar to commit (for skip_approval agents)
-
-Agents with `skip_approval: true` push changes **directly to GitHub** from the Cloud Run Job. The sidecar does not perform a save/commit step. Don't wait for a sidecar-side git operation that will never happen.
-
-### 6. Not allowing time for GitHub Pages deployment
-
-After the agent commits, GitHub Pages needs time to rebuild and deploy (typically 30–120 seconds). Poll the live URL with retries rather than loading immediately after completion.
+- Poll the agent's inbox for completions and match `correlation_id` against the `message_id` returned by the POST. Parse `payload` as JSON and check for `status: "completed"`. See [Completion Notifications](#completion-notifications).
+- Agents configured with `skip_approval: true` push from the Cloud Run job. The sidecar forwards requests and status. See [Skip-Approval Agents](#skip-approval-agents-direct-push).
+- GitHub Pages deployment can lag behind task completion. Retry the preview URL while the deployment runs.
 
 ## Quick Reference
 
-### Send a message (REST API — recommended)
-
-```bash
-curl -X POST "${COORDINATOR_URL}/api/messages" \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer ${API_KEY}" \
-  -d '{"inbox":"INBOX","title":"TITLE","content":"CONTENT","from":"CLIENT_ID"}'
-```
-
-### Receive messages (REST API — recommended)
-
-```bash
-# Unread messages in your inbox
-curl -s "${COORDINATOR_URL}/api/messages?inbox=MY_INBOX&status=unread" \
-  -H "Authorization: Bearer ${API_KEY}"
-
-# All messages from a specific agent
-curl -s "${COORDINATOR_URL}/api/messages?from=design-doc-creator&limit=10" \
-  -H "Authorization: Bearer ${API_KEY}"
-```
-
-### Send + watch build progress (end-to-end)
-
-```bash
-# 1. Send message, get message_id
-MESSAGE_ID=$(curl -s -X POST "${COORDINATOR_URL}/api/messages" \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer ${API_KEY}" \
-  -d '{"inbox":"sprint-executor","title":"Build page","content":"...","from":"portal"}' \
-  | jq -r '.message_id')
-
-# 2. Derive task_id (deterministic: "task-" + first 8 chars of message_id)
-TASK_ID="task-${MESSAGE_ID:0:8}"
-echo "Watching task: ${TASK_ID}"
-
-# 3. Connect to dashboard WebSocket and filter by task_id
-websocat "wss://YOUR_DASHBOARD_URL/ws" | jq --arg tid "$TASK_ID" \
-  'select(.type == "task_stream" and .data.task_id == $tid) | .data'
-```
-
-```javascript
-// JavaScript: send message, derive task_id, watch WebSocket
-const resp = await fetch(`${COORDINATOR_URL}/api/messages`, {
-  method: "POST",
-  headers: { "Content-Type": "application/json", "Authorization": `Bearer ${API_KEY}` },
-  body: JSON.stringify({ inbox: "sprint-executor", title: "Build", content: "...", from: "portal" }),
-});
-const { message_id } = await resp.json();
-const task_id = `task-${message_id.substring(0, 8)}`;
-
-const ws = new WebSocket("wss://YOUR_DASHBOARD_URL/ws");
-ws.onmessage = (e) => {
-  const msg = JSON.parse(e.data);
-  if (msg.type === "task_stream" && msg.data.task_id === task_id) {
-    console.log(msg.data.stream_type, msg.data);
-  }
-};
-```
+- [Send a message](#sending-a-message)
+- [Receive messages](#receiving-results)
+- [Watch build progress](#live-build-progress-via-websocket-dashboard)
 
 ### Topic naming (for direct Pub/Sub integration)
 

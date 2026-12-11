@@ -37,7 +37,10 @@ v1.0.0 is gated on a promise, not on the features below: the [Stability Promise]
 - [M-ENTROPY: Semantic Entropy Budgets](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-entropy-budgets.md)
 - [M-ERROR-PROP: Error Propagation Operator (`?`)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-error-propagation.md)
 - [M-EU-COMPLIANCE-EFFECTS: Regulatory Trigger Effects for Agentic Systems](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-eu-compliance-effects.md)
+- [M-EVAL-EXTERNAL-BENCHMARK-TESSERA: Third-Party Benchmark Assessment — scidonia/vericode-benchmark ("Tessera")](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-eval-external-benchmark-tessera.md)
 - [M-EVAL-FINETUNING-DATA-PIPELINE: Capture-to-QLoRA on the Local Rig](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-eval-finetuning-data-pipeline.md)
+- [M-EVAL-FRONTIER-DISCRIMINATION: Post-v1.0.0 Top-Model Benchmarks & Speed-Aware Scoring](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-eval-frontier-discrimination.md)
+- [M-EVAL-LONG-HORIZON-PLE: Our Own AILANG Harness, on AILANG World, Measured on 3 Long-Horizon Engineering Tasks from Physical-Engineering's Last Exam](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-eval-long-horizon-ple.md)
 - [M-EVAL-TRUST-SIGNALS: External Trust Signals for AILANG Eval Results](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-eval-trust-signals.md)
 - [M-EXPLICIT-STATE: Make implicit state machines visible](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-explicit-state-machines.md)
 - [Fine-Tune Round 7: Mode-Consistent Language SFT & Same-Family Context Distillation for AILANG 12B](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-finetune-round7-ailang-12b.md)
@@ -49,6 +52,7 @@ v1.0.0 is gated on a promise, not on the features below: the [Stability Promise]
 - [M-PIPE-OPERATOR: Pipe operator and Option chaining](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-pipe-operator.md)
 - [M-PKG-INFLIGHT: Package-in-Flight Tracking for Registry Workflows](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-pkg-inflight.md)
 - [M-PLATFORM-SPLIT: put the Internal tier behind a boundary the build can see](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-platform-split.md)
+- [M-PLE-AGENT-ADVANTAGE: an agent that wins on the hard gate, not on model strength](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-ple-agent-advantage.md)
 - [M-PROCESS-MODES: Replay-Contract Modes for the Process Effect](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-process-modes.md)
 - [M-QUASI: Typed Quasiquotes (String Templates)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-quasi-typed-quasiquotes.md)
 - [Type-Anchored Defaultable Record Fields](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-record-defaultable-fields.md)
@@ -65,8 +69,10 @@ v1.0.0 is gated on a promise, not on the features below: the [Stability Promise]
 
 ## Planned for v1.0.0
 
+- [v1.0.0 roadmap — from the readiness review to a tag](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_0_0/ROADMAP.md)
 - [Bar G5 — Simplification Phase 5 Metrics Diff (v1.0.0 Release Notes Fragment)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_0_0/g5-simplicity-metrics-fragment.md)
 - [M-BYTECODE-VM-PARITY-BUGS — Three VM soundness bugs surfaced as "output divergences" (Lanes A + B, scope FROZEN)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_0_0/m-bytecode-vm-parity-bugs.md)
+- [M-V1-BENCHMARK-BASELINE: Re-curate the Suite and Bank a v1.0.0 Anchor Without Paying for Known Results](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_0_0/m-v1-benchmark-baseline-curation.md)
 - [M-V1-DOCS-FOR-1-0: Everything Written That Must Be True on Announcement Day](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_0_0/m-v1-docs-for-1-0.md)
 - [M-V1-DOWNSTREAM-COMPAT-GATE: Measure a Release's Blast Radius Before It Ships](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_0_0/m-v1-downstream-compat-gate.md)
 - [M-V1-MATCH-EXHAUSTIVENESS: Non-exhaustive `match` is a compile error, with a witness](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_0_0/m-v1-match-exhaustiveness.md)
@@ -77,7 +83,6 @@ v1.0.0 is gated on a promise, not on the features below: the [Stability Promise]
 - [M-V1-STDLIB-SURFACE-POLISH: the last cheap fixes to the Stable stdlib before it freezes](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_0_0/m-v1-stdlib-surface-polish.md)
 - [M-V1-TYVAR-HYGIENE — closed export schemes, fresh record rows, canonical names at the module boundary](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_0_0/m-v1-tyvar-hygiene-and-digest-determinism.md)
 - [M-V1-VERIFICATION-HONESTY-AND-SEMANTIC-DECISIONS: fail loudly, then write the rules down before the freeze](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_0_0/m-v1-verification-honesty-and-semantic-decisions.md)
-- [v1.0.0 roadmap — from the readiness review to a tag](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_0_0/ROADMAP.md)
 
 ## Planned for v0.64.2
 
@@ -92,7 +97,9 @@ v1.0.0 is gated on a promise, not on the features below: the [Stability Promise]
 ## Planned for v0.63.0
 
 - [M-PKG-PARALLEL-AGENTS: Packages as the unit of parallel agent work](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v0_63_0/m-pkg-parallel-agents.md)
+- [Package swarms: do many cheap agents plus a frontier lead beat one frontier agent?](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v0_63_0/m-pkg-swarm-escalation-experiment.md)
 - [Sprint Plan: M-PKG-PARALLEL-AGENTS Sprint 2 (Phase 2: re-exports)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v0_63_0/sprint-plan-m-pkg-parallel-agents-s2.md)
+- [Sprint Plan: M-PKG-PARALLEL-AGENTS Sprint 3 (Phase 3: checkpoints and leases)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v0_63_0/sprint-plan-m-pkg-parallel-agents-s3.md)
 - [Sprint Plan: M-PKG-PARALLEL-AGENTS Sprint 4 (Phase 4: module moves)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v0_63_0/sprint-plan-m-pkg-parallel-agents-s4.md)
 - [Sprint Plan: M-PKG-PARALLEL-AGENTS, Sprint 1 (Phase 1: measured classes and boundary hygiene)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v0_63_0/sprint-plan-m-pkg-parallel-agents.md)
 
@@ -385,6 +392,7 @@ v1.0.0 is gated on a promise, not on the features below: the [Stability Promise]
 - [std/ai single-shot calls carry no HTTP deadline; named-test round-trip breaks on integral float literals (and brace-bearing strings, via the stripper)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/ai-deadline-and-named-test-roundtrip.md)
 - [Google Search grounding for std/ai Gemini calls](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/ai-gemini-google-search-grounding.md)
 - [ailang check on a package file alone fails MOD010; path-dep syntax "undocumented"](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/ailang-check-package-context.md)
+- [`ailang docs` cannot show a registry package module's exports/signatures (composability gap)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/ailang-docs-package-module-signatures.md)
 - [`ailang run -ai claude-opus-5` can never use the Claude OAuth credential the factory already knows how to read](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/ailang-run-claude-oauth-credential-ignored.md)
 - [E_CAPS_MISSING pre-flight refuses explicit narrow --caps grants (multi-mode entries)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/caps-preflight-explicit-grant.md)
 - [Cascade routing: unpopulated cascade directive (task-dc0edc0a)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/cascade-directive-unpopulated.md)
@@ -465,6 +473,8 @@ v1.0.0 is gated on a promise, not on the features below: the [Stability Promise]
 - [`verify` / `ai-check` have a per-function Z3 bound but no total-run budget (#513)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/verify-total-run-budget.md)
 - [WASM type-check budget is still wall-clock by default — the deterministic step ceiling (#662 ask 2) has no design doc](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/wasm-typecheck-step-ceiling-662.md)
 - [std/yaml decode loses mapping key order; reserved words with/recv; no yaml encode](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/yaml-decode-loses-mapping-key-order.md)
+- [std/yaml: integer map keys decode as Err — deliberate, documented behavior, not a defect](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/yaml-non-string-map-keys-err-by-design.md)
+- [std/yaml round trip: unquoted dates mutate to RFC3339 strings; encode's always-quote dialect defeats hand-edited files](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/yaml-roundtrip-date-loss-and-plain-scalars.md)
 
 ## Long-term Vision
 
@@ -479,4 +489,4 @@ For the complete vision, see [Why AILANG](/docs/why-ailang) and [Vision](/docs/v
 
 ---
 
-*Generated at build time. 308 planned features across 48 upcoming versions.*
+*Generated at build time. 318 planned features across 48 upcoming versions.*
