@@ -16,6 +16,11 @@
  * Firebase project (console only), and the server's gate still requires a
  * verified email address, so a hand-made account must be marked verified.
  *
+ * Realm mode (/oauth/login-config says mode "realm"): the page shows the same
+ * consent and one button, a top-level navigation to /oauth/upstream/start,
+ * which sends the browser to the Sunholo sign-in page (executor_oauth/
+ * realm.ail). Firebase is not used.
+ *
  * Never log the handle or the ID token: the handle is a one-time credential
  * for this sign-in, and the token is the user's.
  */
@@ -147,6 +152,17 @@
     });
   }
 
+  // Top-level navigation, so the server's binding cookie and its redirect to
+  // the sign-in page apply to this browser tab. The page's no-referrer policy
+  // keeps the handle out of the sign-in page's Referer.
+  function realmContinue() {
+    if (window.AX_FRAMED !== false) return;  // never consent from inside a frame
+    if (submitting || !request) return;
+    submitting = true;
+    $('realm-btn').disabled = true;
+    window.location.assign('/oauth/upstream/start?handle=' + encodeURIComponent(handle));
+  }
+
   function deny() {
     request = null;
     render();
@@ -166,6 +182,11 @@
     $('email-form').addEventListener('submit', emailSignIn);
     $('allow-btn').addEventListener('click', allow);
     $('cancel-btn').addEventListener('click', deny);
+    $('realm-btn').addEventListener('click', realmContinue);
+    $('realm-cancel-btn').addEventListener('click', function () {
+      $('realm-prompt').style.display = 'none';
+      deny();
+    });
     $('switch-user').addEventListener('click', function () {
       $('status').className = 'status';
       if (auth) auth.signOut();
@@ -175,18 +196,18 @@
       setText('consent-text', 'This link is incomplete. Start the connection again from the app.');
       return;
     }
-    if (typeof firebase === 'undefined') {
-      setText('consent-text', 'The sign-in library did not load. Check your connection and reload.');
-      return;
-    }
-
     Promise.all([
       getJson('/oauth/login-config'),
       getJson('/oauth/request?handle=' + encodeURIComponent(handle))
     ]).then(function (results) {
+      var realm = results[0] && results[0].mode === 'realm';
       var cfg = FIREBASE[results[0] && results[0].project_id];
       var info = results[1];
-      if (!cfg) {
+      if (!realm && typeof firebase === 'undefined') {
+        setText('consent-text', 'The sign-in library did not load. Check your connection and reload.');
+        return;
+      }
+      if (!realm && !cfg) {
         setText('consent-text', 'Sign-in is not configured for this server.');
         return;
       }
@@ -210,6 +231,11 @@
       addRow('Returns to', request.redirect_host);
       $('trust-panel').style.display = 'block';
 
+      if (realm) {
+        setText('realm-btn', 'Sign in and allow ' + request.display);
+        $('realm-prompt').style.display = 'block';
+        return;
+      }
       firebase.initializeApp({ apiKey: cfg.apiKey, authDomain: cfg.authDomain, projectId: cfg.projectId });
       auth = firebase.auth();
       auth.onAuthStateChanged(function (u) { user = u; render(); });

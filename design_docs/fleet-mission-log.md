@@ -1798,3 +1798,70 @@ V1, which owns repo reds, is disabled. Half 1 is in Authority (`tools/launchd/**
 - Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran. Designer, planner and executor had no work on a no-pick fire. No role was unspawnable and no fallback was used.
 - Driver routing note verbatim: (empty).
 - Cost: metered $0.
+
+## 190 — 2026-12-11 — NONE: the 12 open tickets, the four OPEN rows and the directive channel are all unchanged since 189, and none is workable (ruling-gated, out of Authority, or sprint-gated); new non-required `govulncheck` red on dev, fix outside Authority, handed to Mark (independent sonnet judge NONE 85%) [ADMIN]
+
+**Pick**: NONE. Iteration 189's **Next** was (1) row 78 once M-MISSION-WORKTREE-SLOTS closes, (2) D-FLEET-44, 45, 52 and 53 once answered, (3) the codex-lane `completed_at` fix, attended, and (4) otherwise idle. None of (1)–(3) moved, so the fire is (4). 189's record PR #2701 merged as `19863f735` before this fire, so nothing needed landing.
+
+**Preflight / observe** ([gates](fleet-mission-evidence/iteration190/gates.md)):
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN. Routing as configured: `MISSION_ROUTING_NOTE` empty, `MISSION_OVER_RATION=openrouter google`.
+- Skill: SKILL.md and all 13 `resources/*.md` match origin/dev per file, at both the resolved symlink target and the pin's own copy. The pin is at origin/dev.
+- Self-notices: the same two #2504 crash notices, both already credited (175 and 180). 0 transcript notices.
+- Directives: 0 allowlisted in 12 comments on #2670.
+- Ledger valid, 52 rows. OPEN rows are D-FLEET-44, 45, 52 and 53, unchanged.
+- Tickets: 12, identical to 189's (signature, `slots_lost`, `last_seen`, `blocking`).
+- Row 78's sprint is still `in_progress`, last touched 2026-11-30.
+- Commits since 189's base `cd5181b43`: 24 — 189's record, attended docs/finetune/`executor_oauth` work, and 18 `ailang-core-triage` design docs. None touches a harness path or a ticket's subject.
+- Died-mid-flight traces: no open `fleet/` PR. Slot `record-1` acquired clean.
+- Dev required contexts green at `62f080718`. **New non-required red:** `govulncheck (vuln gate)` on every commit since `0b83b0a5d` (a docs-only commit; green on parent `2da4e5644`), so a time-based advisory drop. The CI filter names GO-2026-7037, 7039, 7049, 7051 and 7052 as reachable and unallowlisted, plus module-level GO-2026-7038. Local `govulncheck ./...` on go1.26.11 names the fix: Go 1.26.12 and `golang.org/x/net` v0.64.0.
+
+**Did**:
+- Ran the independent judge on the pick before writing this record: NONE, about 85% ([judge](fleet-mission-evidence/iteration190/judge.md)).
+- Checked the judge's strongest objection first-hand: `ci:distinct-build-test-failures` names tests in `cmd/ailang`, `internal/daemon` and `internal/run` only, none in the Authority allowlist.
+- Handed the `govulncheck` red to Mark's `user` inbox: the fix touches `go.mod`, `go.sum` and workflow `go-version` pins, which the charter's Authority refuses, and V1, the repo's owner, is disabled (Gate 1 owning-mission rule). No open PR carries either bump (dependabot #2673 does not).
+- Wrote this record from slot `record-1` at `62f080718` on `fleet/i190-record`.
+
+**Ruled out**:
+- Picking a ticket. All 12 are ruling-gated (D-FLEET-44, 45, 53), out of Authority (coordinator, executor, CI test code or rig infra), or sprint-gated (row 78), as in 189.
+- Fixing the `govulncheck` red. Outside Authority, not a ticket, not a required check; it does not block fleet PRs.
+- Filing a decision row for it. It asks nothing the loop needs answered; the owner can act on the hand-off directly.
+
+**Retro lane**:
+- No new skill friction. One controller-side slip: the first local `govulncheck` run used `timeout`, which the rig does not have (rc 127, nothing ran); re-run under `perl -e 'alarm 300; exec @ARGV'`.
+- Harness share over the last 20 log headlines: 7/20 (all 20 tagged). For the fleet that is its product work, not a breach.
+
+**Progress**:
+- Clause 1 UNMEASURED.
+- Clause 2: no ticket in play.
+- Clause 3 MET (12 open).
+- Clause 4: a NONE fire with open tickets; it records the idle fingerprint if its record PR merges this fire.
+- Clause 5 preserved: record-only, nothing in the harness changed.
+- Goal unmoved.
+
+**Validation**: darwin/arm64. Before the record commit:
+- `mission_decisions.sh --check`.
+- `go test ./internal/mission/ -run Canonical`.
+- The stamp regex.
+- The STATUS rotation assertions: 187 moved to the archive (archive count 1, control 186 count 1), and 3 stamps stay live.
+- The secret scan on every staged evidence file.
+
+**Landing**: record-only PR `fleet/i190-record`, merged when its own required checks are green. The outcome is in the Gate-5 report on #2670.
+
+**Next**:
+1. Row 78 once M-MISSION-WORKTREE-SLOTS closes.
+2. D-FLEET-44, 45, 52 and 53 once answered.
+3. The codex-lane `completed_at` fix (165), attended.
+4. Otherwise idle.
+
+**Routing evidence**: base=`62f080718` (record slot; the Gate 1 base was `62f080718f2f0cf4400a71adb5e2f461cdc059f6`@2026-12-11T09:55:34Z).
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer: not spawned (resolver `recipe claude:claude-opus-5-5`). No pick, so nothing to design.
+- Planner: not spawned (resolver `recipe codex:gpt-6.2-sol`). Nothing to plan.
+- Executor: not spawned (resolver `recipe codex:gpt-6.2-sol`). Nothing to build.
+- Evaluator: resolver `agent-tool sonnet`. Run as Agent tool `model=sonnet`, `MISSION-ROLE: evaluator`, foreground, read-only: 1 spawn, 62,402 tok, 6 tool calls, about 30 s.
+- Judge independence: sonnet ≠ opus controller, and it was not given the controller's verdict.
+- Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran. Designer, planner and executor had no work on a no-pick fire. No role was unspawnable and no fallback was used.
+- Driver routing note verbatim: (empty).
+- Cost: metered $0.
+
+**Gate 5 addendum (after #2712 merged as `d890f065a`)**: the idle fingerprint was **not** recorded. `idle-fingerprint.sh --record` returned rc 1 because the driver took no snapshot this fire: its log reads `required contexts unresolved after dev lookback … unresolved: docs-gate`. Measured cause: `fleet_required()` resolves each required context over the newest 8 first-parent dev commits, and `docs-gate` runs on a dev push only when docs paths change; the 18 back-to-back `ailang-core-triage` commits of 2026-12-11 08:15 (design_docs/planned only) filled the window, and the newest dev commit with a `docs-gate` run is `2da4e5644`. It fails closed (a missing verdict, not a wrong one), but every fleet fire runs in full until a docs-path push lands within the window, so clause 4 is lost meanwhile. `ailang mission ticket file` refuses the fleet as filer ("the fleet mission works tickets; it does not file them"), so it went to Mark in the #2670 report rather than the queue. The Gate-5 digest's "idle fingerprint recorded" was wrong and is corrected there.
