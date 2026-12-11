@@ -1,4 +1,4 @@
-# std/ai transport failures lose their cause — every DNS/TLS/proxy error surfaces as '<provider> error: request failed' and classifies CodeInternal
+# std/ai transport failures lose their cause — every DNS/TLS/proxy error surfaces as `<provider> error: request failed` and classifies CodeInternal
 
 - **Date**: 2026-12-10
 - **Class**: bug
