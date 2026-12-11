@@ -1258,3 +1258,166 @@ This page is automatically generated from the [design_docs/implemented](https://
 
 ## v0.10.11
 
+- [M-MCP-CASCADE: MCP Tool Names → Module Path Collisions → Startup Perf — Postmortem & Forward Plan](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_11/m-mcp-cascade-postmortem-and-fixes.md)
+- [Sprint Plan: M-MCP-CASCADE](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_11/m-mcp-cascade-postmortem-sprint-plan.md)
+
+## v0.10.2
+
+- [M-DX-SERVE-API-ERROR-STATUS: Map Result.Err to proper HTTP status codes](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_2/m-dx-serve-api-error-status.md)
+
+## v0.10.1
+
+- [M-BITWISE-OPS: Bitwise Operators and Integer Builtins](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_1/m-bitwise-operators.md)
+- [Sprint Plan: Cons (`::`) as Expression Operator](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_1/m-cons-expression-sprint-plan.md)
+- [Cons (`::`) as Expression Operator](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_1/m-cons-expression.md)
+- [Sprint Plan: M-MULTIPART-BYTES](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_1/m-multipart-bytes-handling-sprint-plan.md)
+- [M-MULTIPART-BYTES: Multipart Upload BytesValue Handling in serve-api](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_1/m-multipart-bytes-handling.md)
+- [M-SERVE-API-TRANSITIVE-IMPORTS: Fix Transitive Import Resolution in serve-api](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_1/m-serve-api-transitive-imports.md)
+
+## v0.10.0
+
+- [Sprint Plan: M-AI-IMAGE](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-ai-image-generation-sprint-plan.md)
+- [M-AI-IMAGE: AI Image Generation via std/ai](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-ai-image-generation.md)
+- [Sprint Plan: M-BRAIN-CONTEXT](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-brain-context-sprint-plan.md)
+- [M-BRAIN-CONTEXT: Contextual Brain Injection During Active Sessions](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-brain-context.md)
+- [M-DX-XPKG-RESOLVE: Cross-Package Stdlib Function Resolution Bug](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-dx-cross-package-stdlib-resolution.md)
+- [M-DX-PKG-CHECK: Package-Level Type Checking](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-dx-package-check.md)
+- [M-DX-PKG-TEST: Package-Level Test Runner](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-dx-package-test.md)
+- [M-DX-RELIMPORT: Local Import Syntax for Intra-Package Modules](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-dx-relative-imports.md)
+- [Sprint Plan: M-DX-ROUTE-CTX — HTTP Request Context for @route Handlers](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-dx-route-ctx-sprint-plan.md)
+- [M-DX-ROUTE-CTX: HTTP Request Context for @route Handlers](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-dx-route-request-context.md)
+- [M-DX-UTF8: UTF-8 String Operation Correctness + replace() Builtin](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-dx-utf8-string-ops.md)
+- [Sprint Plan: M-DX-XPKG-RESOLVE — Cross-Package Stdlib Function Resolution Bug](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-dx-xpkg-resolve-sprint-plan.md)
+- [Sprint Plan: M-EXIT-CODE](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-exit-code-sprint-plan.md)
+- [M-EXIT-CODE: Process Exit with Explicit Exit Code](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-exit-code.md)
+- [Sprint Plan: M-OBS-RETENTION](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-obs-retention-sprint-plan.md)
+- [M-OBS-RETENTION: Observatory Database Retention & Growth Control](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-obs-retention.md)
+- [Sprint Plan: M-PKG-AUTONOMOUS-UPDATES](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-pkg-autonomous-updates-sprint-plan.md)
+- [M-PKG-AUTONOMOUS-UPDATES: Message-Driven Autonomous Package Updates](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-pkg-autonomous-updates.md)
+- [M-PKG-CI-PUBLISH: Auto-Publish Packages via Cloud Build](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-pkg-ci-publish.md)
+- [Package Ecosystem Status — Post-Publication Audit](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-pkg-ecosystem-status.md)
+- [Sprint Plan: M-PKG-EXPLORER — Package Explorer Website](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-pkg-explorer-website-sprint-plan.md)
+- [M-PKG-EXPLORER: Package Explorer Website](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-pkg-explorer-website.md)
+- [M-PKG-INSTALL-LATEST: Support @latest in ailang install](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-pkg-install-latest.md)
+- [Sprint Plan: M-PKG-INTERREF](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-pkg-interref-fix-sprint-plan.md)
+- [M-PKG-INTERREF: Package Inter-Function References Fail When Loaded as Dependency](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-pkg-interref-fix.md)
+- [Sprint Plan: M-PKG-LOCK-PORTABILITY](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-pkg-lock-portability-sprint-plan.md)
+- [M-PKG-LOCK-PORTABILITY: Make ailang.lock Portable Across Machines and Containers](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-pkg-lock-portability.md)
+- [Sprint Plan: M-PKG-METADATA-URLS](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-pkg-metadata-urls-sprint-plan.md)
+- [M-PKG-METADATA-URLS: Add Repository, Homepage, and License URL to Package Metadata](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-pkg-metadata-urls.md)
+- [M-PKG-RESOLVER-DIRECT-WINS: Direct Dependencies Override Transitive Versions](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-pkg-resolver-direct-wins.md)
+- [Fix: ailang lock Transitive Registry Dependency Resolution](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-pkg-transitive-lock-fix.md)
+- [M-PKG-UPGRADE-CHAIN-TOOLING: Package Upgrade Chain Diagnostics and Automation](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-pkg-upgrade-chain-tooling.md)
+- [M-ROUTE-COLLISION: Route Collision Guard & Optional A2A](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-route-collision-guard.md)
+- [M-ROUTE-NOWRAP: @nowrap annotation for unwrapped @route responses](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-route-nowrap.md)
+- [Sprint Plan: M-SERVE-API-AGENT-ENHANCEMENTS](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-serve-api-agent-enhancements-sprint-plan.md)
+- [M-SERVE-API-AGENT-ENHANCEMENTS: Named Parameter Binding & Response Headers for Agent-Friendly APIs](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-serve-api-agent-enhancements.md)
+- [Sprint Plan: M-SERVE-API-ENDPOINT-FILTERING](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-serve-api-endpoint-filtering-sprint-plan.md)
+- [M-SERVE-API-ENDPOINT-FILTERING: Endpoint Filtering & JSON Auto-Unwrap for serve-api](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-serve-api-endpoint-filtering.md)
+- [M-SERVE-API-GET-ARGS: GET Route Function Arguments via Query Parameters](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-serve-api-get-args.md)
+- [Sprint Plan: M-STDLIB-CRYPTO-JWT](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-stdlib-crypto-jwt-sprint-plan.md)
+- [M-STDLIB-CRYPTO-JWT: RSA Signature Verification & JWT Support](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-stdlib-crypto-jwt.md)
+- [Sprint Plan: M-STDLIB-CRYPTO](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-stdlib-crypto-sprint-plan.md)
+- [M-STDLIB-CRYPTO: Cryptographic Hashing for AILANG](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-stdlib-crypto.md)
+- [Sprint Plan: M-TYPE-ALIAS — Cross-Package Record Type Alias Unification](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-type-alias-sprint-plan.md)
+- [M-TYPE-ALIAS: Cross-Package Record Type Alias Unification](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-type-cross-package-alias-unification.md)
+- [Sprint Plan: M-TYPE-V2-MIGRATION](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-type-v2-migration-sprint-plan.md)
+- [M-TYPE-V2-MIGRATION: Complete TFunc → TFunc2 Type System Migration](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-type-v2-migration.md)
+- [M-VALIDATOR-PATTERN-BINDINGS: Validator Rejects Pattern Match Bindings](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_10_0/m-validator-pattern-bindings.md)
+
+## v0.9.11
+
+- [M-DX-APP: Application Package Adoption — Module Prefix Mismatch](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_11/m-dx-app-package-adoption.md)
+- [Sprint Plan: M-DX-PKG-CHECK + M-DX-PKG-TEST](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_11/m-dx-pkg-tools-sprint-plan.md)
+- [M-PKG-RESOLVER-DIRECT-WINS: Version Conflict Detection in Dependency Resolver](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_11/m-pkg-resolver-direct-wins.md)
+
+## v0.9.10
+
+- [M-PKG-COMPAT: AILANG Version Compatibility Gate for Packages](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_10/m-pkg-compat-ailang-version-gate.md)
+
+## v0.9.9
+
+- [M-PKG-MSG: Package Messaging Graph for Multi-Agent Coordination](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_9/m-pkg-msg-package-messaging-graph.md)
+- [Sprint Plan: M-PKG-MSG — Package Messaging Graph](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_9/m-pkg-msg-sprint-plan.md)
+
+## v0.9.8
+
+- [Sprint Plan: M-COST2 Dashboard Firestore Read Optimization](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_8/m-cost2-dashboard-firestore-optimization-sprint-plan.md)
+- [M-COST2: Dashboard Firestore Read Optimization](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_8/m-cost2-dashboard-firestore-optimization.md)
+
+## v0.9.7
+
+- [Sprint Plan: M-PKG-REGISTRY — Client-Side Implementation](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_7/m-pkg-registry-sprint-plan.md)
+- [M-PKG-REGISTRY: AILANG Package Registry on GCP](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_7/m-pkg-registry.md)
+
+## v0.9.6
+
+- [Sprint Plan: M-COST1 Firestore Cost Optimization](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_6/m-cost1-firestore-cost-optimization-sprint-plan.md)
+- [M-COST1: Firestore Cost Optimization](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_6/m-cost1-firestore-cost-optimization.md)
+
+## v0.9.5
+
+- [Sprint Plan: M-PKG Phase 1 — Local Package Management](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_5/m-pkg-package-system-sprint-plan.md)
+- [M-PKG: AILANG Package System & Multi-Agent Coordination](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_5/m-pkg-package-system.md)
+- [Sprint Plan: M-PKG Phase 1.5 — Tightening](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_5/m-pkg-phase1.5-sprint-plan.md)
+- [Sprint Plan: M-SERVE-API-ZERO-VALUE-PADDING](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_5/m-serve-api-zero-value-padding-sprint-plan.md)
+- [M-SERVE-API-ZERO-VALUE-PADDING: Zero-Value Padding for Missing Named Parameters](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_5/m-serve-api-zero-value-padding.md)
+
+## v0.9.4
+
+- [M-SERVE-API-CONCURRENCY: Per-Request Evaluator for Thread-Safe serve-api](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_4/m-serve-api-concurrency.md)
+- [Sprint Plan: M-SERVE-API-DX](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_4/m-serve-api-dx-sprint-plan.md)
+- [M-SERVE-API-DX: serve-api Developer Experience — Custom Routes, File Upload, Binary Response, Auth](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_4/m-serve-api-dx.md)
+- [M-SERVE-API-JSON-DECODE: Fix TaggedValue arg decoding in serve-api](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_4/m-serve-api-json-decode-taggedvalue.md)
+- [M-STDLIB-UUID4: Add uuid4() to std/rand](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_4/m-stdlib-uuid4.md)
+- [Sprint Plan: M-STDLIB-XML — XmlNode Constructors, writeEntryBytes, escapeXml Tests](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_4/m-stdlib-xml-improvements-sprint-plan.md)
+- [M-STDLIB-XML: XmlNode Constructors, writeEntryBytes, escapeXml](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_4/m-stdlib-xml-improvements.md)
+- [M-TYPE-EFFECT-ROW: Fix Effect Row Unification Regression](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_4/m-type-effect-row-regression.md)
+
+## v0.9.3
+
+- [M-SQLITE-CONCURRENCY: Fix SQLite Database Lock Contention](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_3/m-sqlite-concurrency.md)
+
+## v0.9.2
+
+- [Sprint Plan: M-BRAIN — AILANG Persistent Semantic Cache](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_2/m-brain-sprint-plan.md)
+- [Sprint Plan: M-BRAIN-VECTORS](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_2/m-brain-vectors-sprint-plan.md)
+- [M-BRAIN-VECTORS: Vector-Native Brain with Embedding Storage and Cosine Search](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_2/m-brain-vectors.md)
+- [M-BRAIN: AILANG Persistent Semantic Cache ("The Brain")](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_2/m-brain.md)
+- [M-BUG-INLINE-TEST-EXTRACTION: Fix ExtractFunctionBinding for Module-less Files and Absolute Paths](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_2/m-bug-inline-test-extraction.md)
+- [M-CLOUD-DUAL-AUTH: OAuth vs API Key Cloud Run Jobs](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_2/m-cloud-dual-auth.md)
+- [Sprint Plan: M-CLOUD-JOB-RELIABILITY](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_2/m-cloud-job-reliability-sprint-plan.md)
+- [M-CLOUD-JOB-RELIABILITY: Silent Failure Detection & Recovery](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_2/m-cloud-job-reliability.md)
+- [M-CLOUD-PLUGIN-SKILLS: Cross-Project Skill Distribution via Plugin System](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_2/m-cloud-plugin-skills.md)
+- [Sprint Plan: M-CLOUD-PROGRESS-TRACKING](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_2/m-cloud-progress-tracking-sprint-plan.md)
+- [M-CLOUD-PROGRESS-TRACKING: Cloud Execution Visibility & Cost Controls](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_2/m-cloud-progress-tracking.md)
+- [M-CODEGEN-REGISTRY-ONLY: Delete Legacy Stdlib, Registry-Only Runtime](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_2/m-codegen-registry-only.md)
+- [M-CONTRACT-OPLOWERING-FIX: Complete OpLowering for Contract Expressions](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_2/m-contract-oplowering-fix.md)
+- [M-CONTRACT-PIPELINE-DX: Contract Pipeline Coverage & Developer Experience](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_2/m-contract-pipeline-dx.md)
+- [M-DEBUG-ERASURE: Implement Debug Ghost Effect Erasure in Release Mode](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_2/m-debug-erasure-release-mode.md)
+- [Sprint Plan: M-DEBUG-ERASURE — Debug Ghost Effect Erasure](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_2/m-debug-erasure-sprint-plan.md)
+- [Sprint Plan: M-DOCPARSE-DX Stdlib & DX Improvements](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_2/m-docparse-dx-sprint-plan.md)
+- [M-DOCPARSE-DX: Stdlib & DX Improvements from DocParse Feedback](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_2/m-docparse-dx.md)
+- [M-GIT-GUARDRAILS: Per-Agent Git Mode for Cloud Coordinator](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_2/m-git-guardrails.md)
+- [M-HARNESS-COMMIT-CONTRACT: Website Builder Commit Message & Payload Contract](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_2/m-harness-commit-contract.md)
+- [Sprint Plan: M-HASH-COLLECTIONS Phase 1](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_2/m-hash-collections-phase1-sprint-plan.md)
+- [M-HASH-COLLECTIONS: Hash-Based Collections & Deterministic Equality](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_2/m-hash-collections.md)
+- [Sprint Plan: M-ITERATIVE-LIST — Iterative List Builtins](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_2/m-iterative-list-builtins-sprint-plan.md)
+- [M-ITERATIVE-LIST: Iterative List Builtins for Large Collections](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_2/m-iterative-list-builtins.md)
+- [Sprint Plan: M-PERF5 Data-Intensive Workload Performance](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_2/m-perf5-data-intensive-workloads-sprint-plan.md)
+- [M-PERF5: Data-Intensive Workload Performance](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_2/m-perf5-data-intensive-workloads.md)
+- [Sprint Plan: M-PERF6 Compilation & Runtime Performance](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_2/m-perf6-compilation-performance-sprint-plan.md)
+- [M-PERF6: Compilation & Runtime Performance (Phase 1)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_2/m-perf6-compilation-performance.md)
+- [M-PERF7 Sprint Plan: DocParse Production Pipeline](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_2/m-perf7-docparse-production-pipeline-sprint-plan.md)
+- [M-PERF7: DocParse Production Pipeline Optimization](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_2/m-perf7-docparse-production-pipeline.md)
+- [M-REST-INGESTION: REST API for Client Message Ingestion & Retrieval](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_2/m-rest-message-ingestion.md)
+- [Sprint Plan: M-WASM-DICTIONARY-DISPATCH](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_2/m-wasm-dictionary-dispatch-sprint-plan.md)
+- [M-WASM-DICTIONARY-DISPATCH: Fix WASM Dictionary Dispatch Bugs](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_2/m-wasm-dictionary-dispatch.md)
+
+## v0.9.1
+
+- [Sprint Plan: M-SMT-FRAGMENT-EXPANSION-V2 — Z3 Verification Phase 2](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_1/m-smt-fragment-expansion-v2-sprint-plan.md)
+- [M-SMT-FRAGMENT-EXPANSION-V2: Z3 Verification Phase 2](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_9_1/m-smt-fragment-expansion-v2.md)
+
+## v0.9.0
+

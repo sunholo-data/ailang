@@ -141,17 +141,6 @@ const sidebars = {
         'reference/env-vars',
         {
           type: 'category',
-          label: 'Stdlib Modules',
-          items: [
-            'reference/std-audio',
-            'reference/std-xml',
-            'reference/std-yaml',
-            'reference/std-package',
-            'reference/std-extension',
-          ],
-        },
-        {
-          type: 'category',
           label: 'Diagnostic Errors',
           link: { type: 'doc', id: 'reference/errors/index' },
           items: [
