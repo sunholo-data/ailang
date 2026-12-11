@@ -7352,7 +7352,7 @@ roles:
   # and evaluator rows: it is the route these roles actually ran, so it stays reachable for
   # comparison.
   designer:  [pi-or-kimi-k3, opencode-or-kimi-k3]
-  planner:   [gpt6-2-sol, pi-or-kimi-k3, opencode-or-kimi-k3]
+  planner:   [gpt6-3-astra, pi-or-kimi-k3, opencode-or-kimi-k3]
   # executor gains a pi rung (2026-09-14), same defect and same fix as evaluator above.
   # Measured: with codex over ration, `mission iterate` reported "no available candidate" —
   # gpt5-6-sol blocked on quota, and opencode-or-deepseek-v4-flash refused with "executor

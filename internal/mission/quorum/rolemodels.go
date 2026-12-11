@@ -18,7 +18,8 @@ import (
 // 2026-11-17 (Mark, attended: "upgrade our defaults to these"): the Sol rung moves to
 // gpt-6.2-sol. gpt-6.1-sol stays allowed while the cloud codex images (codex-cli 0.159.2,
 // which 400s gpt-6.2-sol) still run it; drop it once the 0.169.0 image is deployed.
-var AllowedOpenAIModels = []string{"gpt-6.2-sol", "gpt-6.1-sol", "gpt-6-luna"}
+// 2026-12-11: Astra 6.3 for controllers, planning and explicitly complex execution.
+var AllowedOpenAIModels = []string{"gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-sol", "gpt-6-luna"}
 
 // SpawnOverrideKey hides native child-model overrides so children inherit the parent.
 const SpawnOverrideKey = "features.multi_agent_v2.expose_spawn_agent_model_overrides"
@@ -49,11 +50,11 @@ func ModelAllowed(id string) bool {
 }
 
 // QuorumOpenAIModels are the OpenAI models a design-quorum seat may run: the
-// mission-role allowlist plus the current Astra and 6.2, admitted for review only
+// mission-role allowlist plus Astra 6.2, admitted for review only
 // (Mark, attended 2026-11-25: quorum pool "codex astra, gemini carbon, fable,
 // glm 5-3, kimi"). Reviewing a doc is not a mission role, so this widens nothing
 // that `mission codex-exec` runs. The retired gpt-6-astra stays refused.
-var QuorumOpenAIModels = append(append([]string{}, AllowedOpenAIModels...), "gpt-6.2-astra", CodexReviewerModel)
+var QuorumOpenAIModels = append(append([]string{}, AllowedOpenAIModels...), "gpt-6.2-astra")
 
 // QuorumModelAllowed is ModelAllowed for quorum seating.
 func QuorumModelAllowed(id string) bool {
