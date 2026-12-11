@@ -104,7 +104,7 @@ func TestResolveRole_DesignerAndPlannerAreDeliberatelyPiBacked(t *testing.T) {
 			{"opencode-or-kimi-k3", "opencode"},
 		},
 		"planner": {
-			{"gpt6-2-sol", "codex"},
+			{"gpt6-3-astra", "codex"},
 			{"pi-or-kimi-k3", "pi"},
 			{"opencode-or-kimi-k3", "opencode"},
 		},

@@ -11,7 +11,8 @@ FROM europe-west1-docker.pkg.dev/${PROJECT}/ailang/agent-base:latest
 # BUMPED 0.159.2 -> 0.169.0 2026-11-17: the mission Sol rung moved to gpt-6.2-sol, which 0.159.2
 # 400s on the ChatGPT account ("not supported" + "Model metadata not found", same as a
 # nonexistent model); 0.169.0 returns rc=0 for gpt-6.2-sol/gpt-6.2-astra/gpt-6.1-terra.
-ARG CODEX_VERSION=0.169.0
+# GPT-6.3 Astra verified on the subscription with this CLI.
+ARG CODEX_VERSION=0.177.1
 USER root
 RUN npm install -g "@openai/codex@${CODEX_VERSION}" \
     && codex --version </dev/null | grep -qx "codex-cli ${CODEX_VERSION}" \

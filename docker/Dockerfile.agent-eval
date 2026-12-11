@@ -13,7 +13,8 @@ FROM europe-west1-docker.pkg.dev/${PROJECT}/ailang/agent-base:latest
 ARG PI_PACKAGE=@earendil-works/pi-coding-agent
 ARG PI_VERSION=0.85.1
 # Codex pinned 2026-09-30, bumped to 0.169.0 2026-11-17 — see Dockerfile.agent-codex (gpt-6.2-sol needs it).
-ARG CODEX_VERSION=0.169.0
+# GPT-6.3 Astra verified on the subscription with this CLI.
+ARG CODEX_VERSION=0.177.1
 
 # All four executor CLIs — order matters for npm install speed (largest first)
 USER root

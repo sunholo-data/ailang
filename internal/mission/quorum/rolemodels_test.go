@@ -20,7 +20,7 @@ func TestCanonicalModelKey(t *testing.T) {
 }
 
 func TestModelAllowed(t *testing.T) {
-	for _, id := range []string{"gpt-6.1-sol", "gpt6-1-sol", "codex:gpt-6.1-sol", "openai/gpt-6.1-sol", "gpt-6-luna", "codex:gpt-6-luna", "gpt6-luna", "claude-opus-5-5", "kimi-k3", "glm-5.3", "gemini-4-argon"} {
+	for _, id := range []string{"gpt-6.3-astra", "codex:gpt-6.3-astra", "gpt6-3-astra", "gpt-6.1-sol", "gpt6-1-sol", "codex:gpt-6.1-sol", "openai/gpt-6.1-sol", "gpt-6-luna", "codex:gpt-6-luna", "gpt6-luna", "claude-opus-5-5", "kimi-k3", "glm-5.3", "gemini-4-argon"} {
 		if !ModelAllowed(id) {
 			t.Errorf("allowed model %q refused", id)
 		}
@@ -45,7 +45,7 @@ func TestIsOpenAIModel(t *testing.T) {
 	}
 }
 
-// Quorum-only allowance (Mark, attended 2026-11-25): gpt-6.2-astra may review a
+// Quorum-only allowance (Mark, attended 2026-11-25): Astra 6.2 may review a
 // design doc, but the D-FLEET-12 mission-role allowlist is unchanged, and the
 // retired gpt-6-astra stays refused everywhere.
 func TestQuorumModelAllowed_AstraForReviewOnly(t *testing.T) {
