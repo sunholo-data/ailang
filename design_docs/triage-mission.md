@@ -43,11 +43,11 @@ the `user` inbox, and **Daneel** via `daneel-reports`. See "Communication".
 
 Newest **3** STATUS stamps live here; older ones move to `triage-mission-status-archive.md`.
 
+## STATUS 2026-12-11 — ITERATION 88: Independent judge capacity hold [ADMIN]
+
 ## STATUS 2026-12-10 — ITERATION 87: Cross-vendor review attests five triage notes [ADMIN]
 
 ## STATUS 2026-12-10 — ITERATION 86: Cross-vendor queue review parks Env trace-redaction scope [ADMIN]
-
-## STATUS 2026-12-09 — ITERATION 85: Cross-vendor review finds seven newly superseded diagnostic PRs [ADMIN]
 
 ## CURRENT LEVEL: **1 — Tidy, with attestations** (Mark, attended 2026-10-15; D-TRIAGE-7)
 

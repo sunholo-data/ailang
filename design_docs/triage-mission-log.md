@@ -575,3 +575,25 @@ Append-only, one entry per iteration, newest at the bottom. Charter: [triage-mis
 **Retro** — Harness share 0/20 tagged records. Capturing first-party evidence before the scoped runs avoided the previous network-denial recurrence. The canonical Pi scope recovered the generic probe refusal. No routing-policy change. The packet was outside the UTC fire-start window.
 
 **Next** — Hold the ten operator decisions and the unmerged record. Refresh changed heads and report any closure or dispatch separately. Advance the relay watermark and acknowledge Fleet receipts after the record reaches dev. [Bookkeeping](https://github.com/sunholo-data/ailang/issues/2675) · [Record PR](https://github.com/sunholo-data/ailang/pull/2499)
+
+## 88 — 2026-12-11 — Independent judge capacity hold [ADMIN]
+
+**Picked** — From 22 pending cards, 30 open PRs and 153 open issues, selected 26 of 176 eligible groups, covering 27 subjects. Five changed groups, four sibling card joins and one unmatched main-repo PR were in the selection, with overlap. Twenty stale issues were refreshed and 150 eligible groups deferred. Ten sibling, Dependabot, record or bookkeeping entries were excluded.
+
+**Reality check** — Both skill copies and every resource matched origin. Dev CI first went red for this signature at `52256cfdca623bb6ff858a05b23abeea185dd33f`: `test` timed out after 5s in `TestDidOpenWellTyped`. Seven subsequent checks and two cleanup steps skipped. The parent CI passed and the merge changed only Fleet docs. A prior V1 iteration saw the same timeout under load. Root cause unresolved. Seventeen visible main-repo cards over 48h were blocked and lacked the required race-core context. The landed-card scan returned no candidate. No crash or transcript notice was reported. [Failed test job](https://github.com/sunholo-data/ailang/actions/runs/48833204035/job/150152870686)
+
+**Shipped** — Posted provisional evidence and appended 27 shadow verdicts and nine externally observed merges. Held the #2716 XML triage note and #1796 closure candidate for judgment. The #2564 orphan evidence and red-dev routing also remain held. [Evidence](https://github.com/sunholo-data/ailang/issues/2675#issuecomment-7630501969)
+
+**Judge** — PARKED-ON-LANE. The evaluator Agent transport started successfully. The scoped MiniMax M3 provider returned four HTTP 429 weekly capacity errors and zero generated tokens. Shell rc0 carried no exact `ok` and no independent verdict. OpenRouter was over ration and the resolver refused it. D-FLEET-24 A excludes Sonnet CLI under this controller. Resume when a declared different-vendor judge passes its probe and completes the review.
+
+**Routing evidence** — Gate 1 base=52256cfdca623bb6ff858a05b23abeea185dd33f@2026-12-11T18:16:07Z. Gate 4 base=52256cfdca623bb6ff858a05b23abeea185dd33f@2026-12-11T18:23:20Z. Controller `codex:gpt-6.2-sol` (tok: not reported). Native executor-role verifier A and B transports used the resolver-pinned `codex:gpt-6.2-sol`; probes returned exact ok, rc0, 13,633 and 12,822 tokens; the actual read-only runs returned rc0, 141,723 and 101,372 tokens. Native evaluator-role transport used documented `reroute pi:ollama/minimax-m3:cloud anthropic-unavailable`. Canonical scoped Pi probe, `pi --mode json --no-session --no-tools --no-extensions --model ollama/minimax-m3:cloud -p 'reply with exactly: ok'`, returned the 429 errors despite shell rc0. Reduced-chain resolver: `refuse fail-closed:anthropic-unavailable-no-fallback`. Fallback was an unjudged capacity park. Metered $0.
+
+**Decisions** — Ten inherited OPEN rows remain held. All nine explicit subjects were open. Relay DNL-86dce1, id=IC_kwDOP3Mz2c8AAAABv8vGBA, is already recorded on this branch. Its watermark and five Fleet receipts await the record on dev. Four unmatched main-repo cards join sibling package or parse PRs. One coordinator PR and one approval-record orphan remain. [Bookkeeping](https://github.com/sunholo-data/ailang/issues/2675) · [Record PR](https://github.com/sunholo-data/ailang/pull/2499)
+
+**Progress** — Goal unmoved. Independent coverage remains pending. The 14-day shadow score is 13/17 comparable outcomes, with 11 pending and two changed-head exclusions. Four heads classified NEEDS-FIX merged unchanged: #2668, #2667, #2659 and #2709.
+
+**Ruled out** — The evaluator's shell exit alone did not establish provider success. The parent comparison found no LSP source change in the Fleet merge. The four cards without a main-repo PR have sibling joins.
+
+**Retro** — Harness share 0/20 tagged records. Preserve the previous queue fingerprint so deterministic idle detection cannot suppress the judge retry; the fingerprint does not track provider readiness. Record and report the provider-level failure alongside the shell status. Routing policy stays as declared.
+
+**Next** — Re-probe the cross-vendor lane, then read the current heads and judge the held items. Report any continued CI timeout for independent routing. The existing record PR awaits attended disposition.
