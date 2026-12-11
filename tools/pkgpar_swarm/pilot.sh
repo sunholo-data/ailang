@@ -24,6 +24,19 @@
 # Pilot deviations from the design, recorded in the doc: bash harness here, not the
 # maintenance-bench orchestrator; receipts are a JSONL here, not the ledger; no git commits;
 # T0/T2 (Ollama Cloud) are out of quota, so the ladder is haiku -> luna -> opus.
+#
+# Local lanes: `pi:<ollama-model>` runs pi against the rig's Ollama (through the rig gate on
+# 127.0.0.1:11434) with the lean lane AILANG 12B was trained and evaluated on: the lean system
+# prompt (read from internal/executor/pi/lean.go), tools read,bash,edit,write, no skills, context
+# files or extensions, and the ft-compact-v1 teaching prompt at the top of the message in place of
+# "run `ailang prompt`" (whose 27k-token output does not fit a 16k context). For example:
+#   PILOT_TASK=chess PILOT_LADDER="pi:marked/ailang-gemma-4-12b claude:claude-haiku-5-5 claude:claude-opus-5-5" \
+#     tools/pkgpar_swarm/pilot.sh F chess-12b-1
+# Any pi lane takes the rig lock for the whole run (PILOT_RIG_LOCK=wait, the default, queues
+# behind the holder; nowait exits 3 if the rig is busy) and passes its lease to the gate.
+# A pi attempt is capped at PILOT_PI_SECS (default 300), not PILOT_ATTEMPT_SECS: the point of a
+# cheap tier is to fail fast and escalate. PILOT_TIER_SECS="300 1800 1800" sets every tier's cap.
+# PILOT_MAX_TURNS does not reach pi (it has no turn limit); the time cap bounds it instead.
 # bash 3.2 compatible.
 set -u
 ARM=${1:?arm A, D, F or M}
@@ -43,6 +56,11 @@ LEAD=${PILOT_LEAD:-claude:claude-opus-5-5}
 SOLO=${PILOT_SOLO:-claude:claude-opus-5-5}
 LADDER=${PILOT_LADDER:-"claude:claude-haiku-5-5 codex:gpt-6-luna claude:claude-opus-5-5"}
 ATTEMPT_SECS=${PILOT_ATTEMPT_SECS:-1800}
+PI_SECS=${PILOT_PI_SECS:-300}
+TIER_SECS=${PILOT_TIER_SECS:-}
+PI_CTX=${PILOT_PI_CTX:-16384}
+PI_MAX_TOKENS=${PILOT_PI_MAX_TOKENS:-8192}
+PI_PROMPT_VERSION=${PILOT_PI_PROMPT_VERSION:-ft-compact-v1}
 MAX_TURNS=${PILOT_MAX_TURNS:-60}
 STAGE_SECS=${PILOT_STAGE_SECS:-7200}
 ROUNDS=${PILOT_ROUNDS:-3}
@@ -68,6 +86,29 @@ export AILANG_BIN=$BIN
 log() { echo "$(date +%H:%M:%S) $*" | tee -a "$LOG" >&2; }
 now() { date +%s; }
 q() { "$@" >/dev/null 2>&1; }
+
+# ---------- local (pi + Ollama) lanes ----------
+PI_MODELS=""
+for l in $LEAD $SOLO $LADDER; do
+	case $l in pi:*) case " $PI_MODELS " in *" ${l#pi:} "*) ;; *) PI_MODELS="$PI_MODELS ${l#pi:}" ;; esac ;; esac
+done
+if [ -n "$PI_MODELS" ]; then
+	command -v pi >/dev/null || { echo "a pi lane is configured but pi is not on PATH" >&2; exit 2; }
+	for m in $PI_MODELS; do
+		q ollama show "$m" || { echo "a pi lane names $m, which the local ollama does not have (ollama pull $m)" >&2; exit 2; }
+	done
+	mkdir -p "$W/pi"
+	$LIB pi-models "$W/pi/models.json" "$PI_CTX" "$PI_MAX_TOKENS" $PI_MODELS || exit 2
+	PI_SYSTEM=$($LIB lean-prompt "$REPO_ROOT/internal/executor/pi/lean.go") || exit 2
+	"$BIN" prompt --version "$PI_PROMPT_VERSION" >"$W/pi/teaching.md" 2>"$W/pi/teaching.err" && [ -s "$W/pi/teaching.md" ] ||
+		{ echo "ailang prompt --version $PI_PROMPT_VERSION failed: $(head -3 "$W/pi/teaching.err")" >&2; exit 2; }
+	. "$REPO_ROOT/tools/launchd/rig-lock.sh"
+	case ${PILOT_RIG_LOCK:-wait} in
+	wait) echo "$(date +%H:%M:%S) pi lanes ($PI_MODELS ): waiting for the rig lock" >&2; rig_lock_acquire wait pkgpar-pilot ;;
+	nowait) rig_lock_acquire nowait pkgpar-pilot || { echo "the rig is busy (lock: $(cat "$RIG_LOCK_DIR/holder" 2>/dev/null))" >&2; exit 3; } ;;
+	*) echo "PILOT_RIG_LOCK must be wait or nowait" >&2; exit 2 ;;
+	esac
+fi
 
 # ---------- setup ----------
 cp -R "$TASK/base" "$R"
@@ -134,6 +175,7 @@ profile() {
 			echo "  (regex #\"^/private/tmp/claude-$(id -u)/-\") (regex #\"^/private/tmp/claude-[0-9a-f]+-cwd\$\")"
 			;;
 		codex) echo "  (subpath \"$HOME/.codex\") (subpath \"$HOME/.cache\")" ;;
+		pi) echo "  (subpath \"$W/pi\") (subpath \"$HOME/.pi\") (subpath \"$HOME/.cache\")" ;;
 		esac
 		echo '  (literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty") (literal "/dev/dtracehelper") (subpath "/dev/fd"))'
 	} >"$f"
@@ -162,13 +204,14 @@ CLAUDE_ENV=("${AGENT_ENV[@]}")
 run_agent() {
 	local tag=$1 lane=$2 cwd=$3 pf=$4 extra=$5
 	shift 5
-	local exe=${lane%%:*} model=${lane#*:} d=$OUT/agents t0 rc
+	local exe=${lane%%:*} model=${lane#*:} d=$OUT/agents t0 rc secs=${RUN_SECS:-$ATTEMPT_SECS}
+	[ "$exe" = pi ] && [ -z "${RUN_SECS:-}" ] && secs=$PI_SECS
 	mkdir -p "$d"
 	profile "$d/$tag.sb" "$exe" "$@"
 	t0=$(now)
 	case $exe in
 	claude)
-		(cd "$cwd" && "${CLAUDE_ENV[@]}" python3 "$HERE/timeout.py" "$ATTEMPT_SECS" \
+		(cd "$cwd" && "${CLAUDE_ENV[@]}" python3 "$HERE/timeout.py" "$secs" \
 			sandbox-exec -f "$d/$tag.sb" claude -p --model "$model" --setting-sources project,local \
 			--disallowed-tools "$NO_WAIT_TOOLS" --dangerously-skip-permissions --output-format json --max-turns "$MAX_TURNS" "$(cat "$pf")" \
 			</dev/null >"$d/$tag.raw" 2>"$d/$tag.err")
@@ -177,15 +220,27 @@ run_agent() {
 		# codex gives its shell commands only what its shell_environment_policy allows (inherit =
 		# "core" on this machine drops every AILANG_*) plus the config's own `set` table (which here
 		# injects a Claude token): replace that table with exactly what agents need.
-		(cd "$cwd" && "${AGENT_ENV[@]}" python3 "$HERE/timeout.py" "$ATTEMPT_SECS" \
+		(cd "$cwd" && "${AGENT_ENV[@]}" python3 "$HERE/timeout.py" "$secs" \
 			sandbox-exec -f "$d/$tag.sb" codex exec --model "$model" --sandbox danger-full-access \
 			--skip-git-repo-check --ephemeral --json \
 			-c "shell_environment_policy.set={AILANG_CHECKPOINT_ROOT=\"$AILANG_CHECKPOINT_ROOT\", AILANG_QUIET_WARNINGS=\"1\", TMPDIR=\"$W/tmp\", ZDOTDIR=\"$W/zdot\", CLAUDE_CODE_OAUTH_TOKEN=\"\"}" \
 			"$(cat "$pf")" \
 			</dev/null >"$d/$tag.raw" 2>"$d/$tag.err")
 		;;
+	pi)
+		# The lean lane (internal/executor/pi/args.go, MinimalHarnessContext): the teaching prompt
+		# goes ahead of the task in the message, as eval-suite's pi executor sends it (pi.go), and
+		# the "run ailang prompt" sentence is swapped for one that points at it.
+		pi_prompt "$pf" >"$pf.pi"
+		(cd "$cwd" && "${AGENT_ENV[@]}" PI_CODING_AGENT_DIR="$W/pi" AILANG_RIG_LEASE="${AILANG_RIG_LEASE:-none}" \
+			python3 "$HERE/timeout.py" "$secs" \
+			sandbox-exec -f "$d/$tag.sb" pi --mode json -p --no-session --model "ollama/$model" \
+			--system-prompt "$PI_SYSTEM" --no-skills --no-prompt-templates --no-context-files --no-extensions \
+			--no-builtin-tools --tools read,bash,edit,write "$(cat "$pf.pi")" \
+			</dev/null >"$d/$tag.raw" 2>"$d/$tag.err")
+		;;
 	mock) # harness self-test: <model> is a script run as bash <script> <prompt-file>, same sandbox
-		(cd "$cwd" && "${AGENT_ENV[@]}" python3 "$HERE/timeout.py" "$ATTEMPT_SECS" \
+		(cd "$cwd" && "${AGENT_ENV[@]}" python3 "$HERE/timeout.py" "$secs" \
 			sandbox-exec -f "$d/$tag.sb" /bin/bash "$model" "$pf" </dev/null >"$d/$tag.raw" 2>"$d/$tag.err")
 		;;
 	esac
@@ -194,6 +249,16 @@ run_agent() {
 		"{\"arm\":\"$ARM\",\"run\":\"$RUN\",\"tag\":\"$tag\",\"model\":\"$model\",\"rc\":$rc,\"seconds\":$(($(now) - t0)),\"start\":$t0$extra}"
 }
 
+AILANG_NOTE_PI="This is an AILANG project. AILANG is a programming language you probably do not know: the AILANG reference at the top of this message teaches the syntax and the standard library, so do not run \`ailang prompt\`. Check a package with \`ailang check --package .\` inside its directory."
+# pi_prompt <prompt-file>: the message a pi lane gets (see run_agent)
+pi_prompt() {
+	cat "$W/pi/teaching.md"
+	printf '\n\n'
+	local line
+	while IFS= read -r line || [ -n "$line" ]; do
+		if [ "$line" = "$AILANG_NOTE" ]; then printf '%s\n' "$AILANG_NOTE_PI"; else printf '%s\n' "$line"; fi
+	done <"$1"
+}
 AILANG_NOTE="This is an AILANG project. AILANG is a programming language you probably do not know: before writing any code, run \`ailang prompt\` and read its output, which teaches the syntax and the standard library. Check a package with \`ailang check --package .\` inside its directory."
 LAYOUT="" # set per stage: packages can appear
 set_layout() {
@@ -287,6 +352,8 @@ revert() {
 attempt() {
 	local k=$1 rd=$2 p=$3 i=$4 lane id before after cls pf brief note dep
 	lane=$(echo $LADDER | cut -d' ' -f$((i + 1)))
+	local RUN_SECS=""
+	[ -n "$TIER_SECS" ] && RUN_SECS=$(echo $TIER_SECS | cut -d' ' -f$((i + 1)))
 	id="$RUN-s$k-r$rd-$p-t$i"
 	brief=$(cat "$OUT/stage$k/brief-$p.txt")
 	note=$(cat "$OUT/stage$k/note-$p.txt" 2>/dev/null)

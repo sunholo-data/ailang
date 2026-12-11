@@ -2,7 +2,7 @@
 """Helpers for pilot.sh (the swarm-escalation pilot).
 
   receipt <executor> <raw> <text-out> <receipts.jsonl> <meta-json>
-      Parse one agent run's raw output (claude --output-format json, or codex --json events),
+      Parse one agent run's raw output (claude --output-format json, codex --json or pi --mode json events),
       write its final message to <text-out>, append a usage receipt. Prints the outcome word.
   leadjson <text-file> <out.json>    extract the lead's JSON object from its reply (exit 1 if none)
   get <json-file> <python-expr>      print an expression over the loaded object `d`
@@ -13,6 +13,8 @@
   dependent <repo> <package-dir>     a package directory that depends directly on it ("" if none)
   stale <dry-run.json>               "current" or "stale" (a dependency's HEAD differs from the lock);
                                      exit 2 if the report is unreadable or says the refresh is refused
+  pi-models <out.json> <context> <max-tokens> <model>...   a private pi models.json for local 12B lanes
+  lean-prompt <lean.go>              print the lean pi lane's system prompt from its Go definition
 """
 import glob
 import json
@@ -62,6 +64,39 @@ def receipt(executor, raw, text_out, receipts, meta_json):
         if r["outcome"] != "error":
             r["outcome"] = "success" if r["turns"] else "no_output"
         text = last
+    elif executor == "pi":
+        # pi --mode json: one event per line. Every assistant message_end carries that call's
+        # usage and the provider/model that actually served it; the run's last assistant
+        # message is the reply. A served model other than the lane's makes the run invalid
+        # (the receipt audit), so it is recorded, never assumed.
+        served, last_stop = set(), None
+        for line in data.splitlines():
+            try:
+                e = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(e, dict) or e.get("type") != "message_end":
+                continue
+            m = e.get("message") or {}
+            if m.get("role") != "assistant":
+                continue
+            u = m.get("usage") or {}
+            r["fresh_input"] += u.get("input", 0)
+            r["cache_read"] += u.get("cacheRead", 0)
+            r["cache_write"] += u.get("cacheWrite", 0)
+            r["output"] += u.get("output", 0)
+            r["turns"] = (r["turns"] or 0) + 1
+            served.add("%s/%s" % (m.get("provider"), m.get("model")))
+            last_stop = m.get("stopReason")
+            parts = m.get("content") or []
+            said = "\n".join(p.get("text", "") for p in parts if isinstance(p, dict) and p.get("type") == "text")
+            if said.strip():
+                text = said
+        r["served"] = sorted(served)
+        if last_stop in ("error", "aborted"):
+            r["outcome"] = "error"
+        elif r["turns"]:
+            r["outcome"] = "success"
     elif executor == "mock":
         text = data
         r["outcome"] = "success" if meta.get("rc") == 0 else "error"
@@ -71,6 +106,33 @@ def receipt(executor, raw, text_out, receipts, meta_json):
     with open(receipts, "a") as f:
         f.write(json.dumps(r) + "\n")
     print(r["outcome"])
+
+
+def pi_models(path, context, max_tokens, *models):
+    """A private pi models.json for the run's local lanes (pi reads it via PI_CODING_AGENT_DIR),
+    so the pilot never edits ~/.pi. The provider mirrors the rig's `ollama` entry: the rig gate on
+    127.0.0.1:11434, with the rig lock's lease in X-Rig-Lease."""
+    off = {k: None for k in ("minimal", "low", "medium", "high", "xhigh", "off")}
+    cfg = {"providers": {"ollama": {
+        "api": "openai-completions", "apiKey": "ollama", "baseUrl": "http://127.0.0.1:11434/v1",
+        "headers": {"X-Rig-Lease": '!printf %s "${AILANG_RIG_LEASE:-none}"'},
+        "models": [{"id": m, "contextWindow": int(context), "maxTokens": int(max_tokens),
+                    "reasoning": True, "thinkingLevelMap": off} for m in models]}}}
+    with open(path, "w") as f:
+        json.dump(cfg, f, indent=2)
+
+
+def lean_prompt(go_file):
+    """The lean lane's system prompt, read from its one Go definition (LeanSystemPrompt in
+    internal/executor/pi/lean.go): the fine-tune was trained on exactly this text."""
+    src = open(go_file).read()
+    m = re.search(r"const LeanSystemPrompt = (.*?)\n\n", src + "\n\n", re.S)
+    if not m:
+        raise SystemExit("LeanSystemPrompt not found in %s" % go_file)
+    parts = re.findall(r'"((?:[^"\\]|\\.)*)"', m.group(1))
+    if not parts:
+        raise SystemExit("LeanSystemPrompt has no string parts in %s" % go_file)
+    return "".join(json.loads('"%s"' % p) for p in parts)
 
 
 def leadjson(text_file, out):
@@ -210,6 +272,10 @@ if __name__ == "__main__":
         print(stale(a[1]))
     elif a[0] == "dependent":
         print(dependent(a[1], a[2]))
+    elif a[0] == "pi-models":
+        pi_models(*a[1:])
+    elif a[0] == "lean-prompt":
+        print(lean_prompt(a[1]))
     else:
         print(__doc__)
         sys.exit(2)
