@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 88 | 2026-12-11 | Independent judge capacity hold [ADMIN] |
 | 87 | 2026-12-10 | Cross-vendor review attests five triage notes [ADMIN] |
 | 86 | 2026-12-10 | Cross-vendor queue review parks Env trace-redaction scope [ADMIN] |
 | 85 | 2026-12-09 | Cross-vendor review finds seven newly superseded diagnostic PRs [ADMIN] |
