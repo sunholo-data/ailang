@@ -176,3 +176,18 @@ func TestStreamStep_HTTPError(t *testing.T) {
 		t.Errorf("AIError.Message = %q, want it to contain 'insufficient credits'", aiErr.Message)
 	}
 }
+
+func TestStreamStepInBandError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprintln(w, `data: {"error":{"code":503,"message":"provider overloaded"}}`)
+		fmt.Fprintln(w, "data: [DONE]")
+	}))
+	defer srv.Close()
+	client := NewClient("k", WithBaseURL(srv.URL), WithHTTPClient(srv.Client()))
+	resp, err := client.StreamStep(context.Background(), &ai.Request{Model: "test/model", Messages: []ai.Message{{Role: "user", Content: "x"}}}, nil)
+	typed, ok := err.(*ai.AIError)
+	if resp != nil || !ok || typed == nil || typed.Code != ai.CodeInternal || !typed.Retryable || !strings.Contains(typed.Message, "provider overloaded") {
+		t.Fatalf("response=%+v error=%+v", resp, err)
+	}
+}

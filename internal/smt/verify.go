@@ -9,6 +9,8 @@ package smt
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -353,8 +355,9 @@ func Verify(coreProg *core.Program, surfaceAST *ast.File, modules map[string]Ver
 		opts: opts, encOpts: encOpts, vt: vt, tupleShadowed: tupleShadowed,
 	}
 
-	// Process each function with contracts
-	for funcName, meta := range coreProg.Meta {
+	// Report contracted functions by name, followed by uncontracted exports in source order.
+	for _, funcName := range slices.Sorted(maps.Keys(coreProg.Meta)) {
+		meta := coreProg.Meta[funcName]
 		if meta == nil || len(meta.Contracts) == 0 || meta.VariantOf != "" { // a numeric variant's are its binding's (#2378)
 			continue
 		}

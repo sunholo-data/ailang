@@ -62,6 +62,17 @@ func TestModules(t *testing.T) {
 	}
 }
 
+func TestNestedModuleExports(t *testing.T) {
+	outsideRepo(t)
+	const module = "std/stream/bridge"
+	if got := Modules("bridge"); !contains(got, module) || contains(got, "std/stream") {
+		t.Errorf("Modules(bridge) = %v, want the nested module", got)
+	}
+	if got := TypeModules("BridgeFrame"); !contains(got, module) || contains(got, "std/stream") {
+		t.Errorf("TypeModules(BridgeFrame) = %v, want the nested module", got)
+	}
+}
+
 // TestAllModules (M-DX-AI-DISCOVERY M3) — AllModules lists every std module,
 // sorted, with no duplicates. Used by unknown-module recovery.
 func TestAllModules(t *testing.T) {

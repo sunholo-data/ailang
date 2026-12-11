@@ -2,9 +2,11 @@ package effects
 
 import (
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/sunholo-data/ailang/internal/eval"
+	"github.com/sunholo-data/ailang/internal/trace"
 )
 
 // TestEnvGetEnv_Success tests successful environment variable retrieval
@@ -363,5 +365,42 @@ func TestEnvGetEnv_WrongArgType(t *testing.T) {
 	})
 	if err == nil {
 		t.Error("expected error for wrong argument type")
+	}
+}
+
+func TestEnvReadTraceResult(t *testing.T) {
+	const value = "fixture-value-42"
+	for _, tc := range []struct {
+		name            string
+		enabled, masked bool
+	}{
+		{"SERVICE_TOKEN", true, true}, {"DEBUG", true, false}, {"SERVICE_TOKEN", false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			previous := redactionEnabled
+			redactionEnabled = tc.enabled
+			t.Cleanup(func() { redactionEnabled = previous })
+			ctx := NewEffContext(nil)
+			ctx.Grant(NewCapability("Env"))
+			ctx.Trace = trace.NewCollector()
+			ctx.EnvSnapshot = map[string]string{tc.name: value}
+			got, err := Call(ctx, "Env", "getEnv", []eval.Value{&eval.StringValue{Value: tc.name}})
+			if err != nil || !strings.Contains(got.String(), value) {
+				t.Fatalf("program result = %v, %v", got, err)
+			}
+			for _, event := range ctx.Trace.Events() {
+				if event.Effect != nil && event.Effect.OpName == "getEnv" {
+					text := event.Effect.Result
+					if tc.masked && (strings.Contains(text, value) || !strings.Contains(text, "[REDACTED]")) {
+						t.Fatalf("unmasked effect result %q", text)
+					}
+					if !tc.masked && !strings.Contains(text, value) {
+						t.Fatalf("missing effect result %q", text)
+					}
+					return
+				}
+			}
+			t.Fatal("missing getEnv event")
+		})
 	}
 }

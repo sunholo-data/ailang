@@ -1,0 +1,61 @@
+{
+  "sprint_id": "M-OPENAI-STREAM-ERROR-ENVELOPE",
+  "status": "completed",
+  "created": "2026-12-10T20:19:56.816489+00:00",
+  "design_doc": "design_docs/implemented/v1_0_1/m-openai-stream-error-envelope.md",
+  "sprint_plan": "design_docs/implemented/v1_0_1/m-openai-stream-error-envelope-sprint-plan.md",
+  "github_issues": [
+    2663
+  ],
+  "registry_reuse": [
+    {
+      "milestone": "M1",
+      "package": null,
+      "action": "none",
+      "reason": "Existing internal Go provider adapter and HTTP classifier own the transport boundary."
+    },
+    {
+      "milestone": "M2",
+      "package": null,
+      "action": "none",
+      "reason": "Existing internal Go provider adapter and HTTP classifier own the transport boundary."
+    }
+  ],
+  "velocity": {
+    "target_loc_per_day": 280,
+    "estimated_total_loc": 140,
+    "estimated_days": 0.5
+  },
+  "features": [
+    {
+      "id": "M1",
+      "description": "Decode and classify in-band provider failures in the shared SSE parser",
+      "estimated_loc": 100,
+      "dependencies": [],
+      "acceptance_criteria": [
+        "Numeric, named and type-only errors produce typed failures with messages",
+        "Earlier deltas arrive once and no callbacks follow the error"
+      ],
+      "passes": true,
+      "completed": "2026-12-10T20:25:04.229093+00:00",
+      "notes": "Both client regressions failed before the change. The shared parser now returns before processing the error event and any later event."
+    },
+    {
+      "id": "M2",
+      "description": "Verify both client entry points and publish an unreleased note",
+      "estimated_loc": 40,
+      "dependencies": [
+        "M1"
+      ],
+      "acceptance_criteria": [
+        "OpenAI and OpenRouter propagate failures on HTTP 200",
+        "Both provider suites and formatting checks pass",
+        "Unreleased changelog documents the behavior"
+      ],
+      "passes": true,
+      "completed": "2026-12-10T20:25:04.229093+00:00",
+      "notes": "Complete OpenAI and OpenRouter suites passed, including callback and success controls. Formatting passed and changelog added."
+    }
+  ],
+  "completed": "2026-12-10T20:25:04.229093+00:00"
+}
