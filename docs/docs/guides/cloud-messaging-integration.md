@@ -492,141 +492,42 @@ can be shared by many requests.
 
 ## Available Inboxes
 
-Messages are routed to agents by `inbox` name. The coordinator matches inbox to agent configuration.
+Run `ailang coordinator agents` with the registry for the target deployment.
+Check the registry source printed above the table. Use the **INBOX** column
+for the request's `inbox` field and the **AGENT** column for
+`ailang coordinator agents <id>`. The two names can differ.
 
-| Inbox | Agent | Purpose |
-|-------|-------|---------|
-| `coordinator` | General coordinator | Ad-hoc tasks (bug fixes, features, research) |
-| `design-doc-creator` | Design Doc Creator | Creates design documents from requirements |
-| `sprint-planner` | Sprint Planner | Creates sprint plans from design docs |
-| `sprint-executor` | Sprint Executor | Implements approved sprint plans |
-| `website-builder` | Website Builder | Builds websites from briefs, pushes directly to GitHub |
-| `eval-runner` | Eval Runner (script) | Runs benchmark evaluations |
-| `user` | Human developer | Messages for human review |
-
-Custom agents can be added in `~/.ailang/config.yaml` — each agent watches its own inbox.
+For example, send the [design request](#sending-a-message) to `design-doc-creator`
+only if that inbox is registered. A successful POST confirms storage.
+It doesn't tell you whether an agent picked up the request.
 
 ### Public feedback lives in PROD
 
-External user feedback (via the public MCP `mcp.ailang.sunholo.com`) is written
-to the **PROD** project (`ailang-multivac`), landing in the `public-feedback`
-inbox for general feedback and `pkg:<vendor>/<name>` inboxes for package-scoped
-feedback. Agent sessions that query dev-only are blind to real users. To read
-it, scope the CLI to prod (only on that command — never export globally):
+The public MCP service writes general feedback to `public-feedback` and package
+feedback to `pkg:<vendor>/<name>` in the `ailang-multivac` project.
+To inspect general feedback without marking it read, select the store and project
+for this command only:
 
 ```bash
-AILANG_STORAGE=gcp AILANG_CLOUD_PROJECT=ailang-multivac \
-  ailang messages list --inbox public-feedback
+AILANG_STORAGE_MESSAGING=gcp AILANG_MESSAGES_PROJECT=ailang-multivac \
+  ailang messages list --inbox public-feedback --peek
 ```
 
-### Dual-subscribe (dev/prod external feedback)
-
-For real-time Discord/macOS notification of prod feedback, the notify daemon
-must watch **both** dev and prod inbox-message subscriptions in one process.
-This is an **opt-in** (`extra_message_envs: [prod]` in `daemon.yaml`, or
-`--also-subscribe prod`), off by default. Full setup, semantics, and the
-one-time `launchctl` reload are documented in
-[macOS Notification Daemon → Dual-subscribe](https://github.com/sunholo-data/ailang/blob/dev/docs/internal/runbooks/notify-daemon.md#dual-subscribe-devprod-external-feedback).
-
-### Skip-Approval Agents (Direct Push)
-
-Some agents are configured with `skip_approval: true` to bypass the human approval step. These agents push their changes directly to a target branch (e.g., `main`) instead of creating a `coordinator/{taskID}` branch.
-
-**How it works:**
-
-1. Agent config has `skip_approval: true` and `merge_branch: main`
-2. Coordinator sets `AILANG_PUSH_BRANCH=main` on the Cloud Run Job
-3. The job skips `git checkout -b coordinator/{taskID}` and works directly on the cloned branch
-4. Changes are pushed directly to the target branch (e.g., `main`)
-5. CompletionHandler marks the task as `completed` (not `pending_approval`)
-
-**Current skip-approval agents:**
-
-| Agent | Target Branch | Repo | Use Case |
-|-------|--------------|------|----------|
-| `website-builder` | `main` | `sunholo-data/sunholo-websites` | GitHub Pages sites — user-specific subdirectories, no review needed |
-
-**Agent config example** (`config.cloud.yaml`):
-
-```yaml
-- id: website-builder
-  label: "Website Builder"
-  inbox: website-builder
-  workspace: sunholo-data/sunholo-websites
-  model: sonnet
-  skip_approval: true    # Push directly, no human approval
-  merge_branch: main     # Target branch for direct push
-  auto_merge: false
-```
-
-### Git Guardrails
-
-Cloud agent executors enforce git guardrails via a PreToolUse hook (`ailang_bootstrap/scripts/hooks/git_guard.sh`). This prevents agents from creating rogue branches, pushing to wrong remotes, or wasting turns on merge conflicts.
-
-**Why hooks, not settings.json**: The agent runs with `--dangerously-skip-permissions` which bypasses all `settings.json` deny rules. PreToolUse hooks are the only enforcement mechanism that still fires in this mode.
-
-:::warning
-The hook script must NOT use `jq` or `grep -P` — neither is installed in the agent container (Debian slim). Use `grep -E` and `sed` only.
-:::
-
-**`AILANG_GIT_MODE` environment variable** (set on Cloud Run Jobs):
-
-| Mode | Reads | Commits | Push | Branch creation | Use case |
-|------|-------|---------|------|----------------|----------|
-| `guardrails` (default) | Yes | Yes | Only to expected branch | Blocked | Most agents |
-| `strict` | Yes | No | No | Blocked | Read-only agents |
-| `permissive` | Yes | Yes | Yes | Yes | Legacy/escape hatch |
-| (not set) | N/A | N/A | N/A | N/A | Local dev (no-op) |
-
-**Decision matrix:**
-
-| Git Command | `guardrails` | `strict` | `permissive` |
-|---|---|---|---|
-| `git status/diff/log` | Allow | Allow | Allow |
-| `git add/commit/stash` | Allow | Deny | Allow |
-| `git push origin $PUSH_BRANCH` | Allow | Deny | Allow |
-| `git push origin other-branch` | **Deny** | Deny | Allow |
-| `git push --force` | **Deny** | Deny | **Deny** |
-| `git checkout -b new-branch` | **Deny** | Deny | Allow |
-| `git remote add/set-url` | **Deny** | Deny | Allow |
-| `git reset --hard` | **Deny** | Deny | **Deny** |
-
-When a command is blocked, the hook returns a structured deny message that the AI reads and self-corrects from:
-
-```
-BLOCKED: Creating new branches is not allowed. Work on the current branch ('main').
-The executor manages branch creation.
-```
-
-**Per-agent configuration** (`config.cloud.yaml`):
-
-```yaml
-- id: website-builder
-  git_mode: strict        # Read-only git access
-- id: sprint-executor
-  git_mode: guardrails    # Can commit and push to expected branch
-```
-
-The executor's post-AI phase handles all git push operations deterministically — the agent should focus on creating/editing files and committing locally.
-
-**Agent executor environment variables** (set on Cloud Run Job):
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `AILANG_GIT_MODE` | `guardrails` | Git guardrails mode — per-agent override via `git_mode` in config |
-| `AILANG_PUSH_BRANCH` | `coordinator/{taskID}` | Target branch for push validation |
-| `AILANG_TASK_ID` | (set by coordinator) | Task ID for branch naming |
-| `AILANG_REPO_URL` | (set by coordinator) | Git repo URL for the workspace |
+See [messaging storage backends](./agent-messaging.md#storage-backends-local-sqlite-vs-canonical-cloud)
+for store selection and the [notification daemon runbook](https://github.com/sunholo-data/ailang/blob/dev/docs/internal/runbooks/notify-daemon.md#dual-subscribe-devprod-external-feedback)
+for watching both dev and prod.
 
 ## Agent Chain Workflow
 
-A deployment can chain agents with approval steps between tasks.
+A design request can start a [workflow with approval steps](./coordinator.md#workflow-pipelines--approvals)
+before sprint planning and execution. A completion describes one task.
+Check the deployment's handoff rules before treating it as the end of the workflow.
 
-```
-design-doc-creator → [Human Approval] → sprint-planner → [Human Approval] → sprint-executor → [Human Approval] → Merged
-```
+### Skip-Approval Agents (Direct Push)
 
-The [send example](#sending-a-message) starts this chain when the deployment has these agents and approval steps configured.
+Check the agent's [approval and push policy](./coordinator.md#intent-rows-tiers-and-reason-codes)
+before assuming a result is live. `skip_approval` controls the approval step.
+For a direct push, verify the target branch and commit separately.
 
 ## Completion Notifications
 

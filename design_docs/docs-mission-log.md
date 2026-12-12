@@ -1855,3 +1855,17 @@ World classified all four checks as short-only. docs-sync passed and all 29 benc
 tests passed. The build timed out twice at nine seconds. verify-examples failed at
 mktemp and changed tests/results/summary.txt. Direct runs passed for 33 of 39 programs.
 The six others passed type checking only. No Git command was available. Keep docs-16 open.
+
+## 2026-12-12 — docs-16 cloud inbox routing (World, pending verification)
+
+Replaced a fixed agent roster with registry lookup and linked the coordinator's
+approval policy. Scoped the feedback example to the messaging store and project
+and added --peek. Checked coordinator_agents_list.go, messages.go, messages_crud.go
+and agent_registry_intents.go. The guide shrank from 807 to 708 lines. All 25
+local links match headings.
+
+The profile only allowed short runs. All 29 benchmark tests passed. docs-sync
+and the production build timed out at nine seconds. Reconstructed the interrupted
+design index from source headings and filenames. Restored the test summary after
+mktemp failed in verify-examples. Direct runs passed for 33 of 39 programs and
+the remaining six passed type checking. Git unavailable. Keep docs-16 open.
