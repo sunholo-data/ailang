@@ -1811,3 +1811,18 @@ docs-sync passed on retry and docs-test-benchmarks passed 29/29. The short-only 
 both Docusaurus builds at nine seconds. The example harness could not create temporary files.
 Direct World checks covered the 39 selected examples (33 ran successfully, six typechecked only).
 The profile lacks Git. No commit or remote CI result. Keep the queue item open.
+
+## 2026-12-12 — docs-16 website builder integration (World, pending verification)
+
+Replaced the portal example that referenced undefined sitePath and showError with a
+sidecar route table linked to the existing send, poll and streaming instructions.
+Checked correlation and payload fields in pubsub_completion_handler.go and dashboard
+authentication in read_auth.go. Local anchors resolve. Guide 1,044 → 936 lines (−108).
+Navigation unchanged at six navbar items and five sidebar sections, 15 categories,
+145 entries and depth three without generated vendor pages.
+
+World refused long starts for all four commands. In short runs docs-test-benchmarks
+passed 29/29. docs-sync and docusaurus-build timed out at nine seconds on retries.
+verify-examples could not create temporary files. Of its 39 selected programs,
+33 ran successfully through World and six passed type checking only. The profile
+exposes no Git command. No commit or remote CI result. Keep docs-16 open.

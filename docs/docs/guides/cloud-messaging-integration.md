@@ -666,124 +666,22 @@ A completion can report failure.
 
 ## Website Builder Integration
 
-The website-builder agent builds websites from text briefs and pushes them directly to GitHub Pages.
+For a browser portal, put a backend (sidecar) between the browser and the
+`website-builder` agent. Keep `COORDINATOR_API_KEY` on the sidecar. Authenticate
+portal users and check build ownership before returning results or streaming events.
 
-### Architecture
+| Example sidecar route | What the sidecar does |
+|---|---|
+| `POST /api/build` | [Send the brief](#sending-a-message) to `$COORDINATOR_URL/api/messages` with `inbox` set to `website-builder`. Save the returned `inbox` and `message_id` with the user's build. |
+| `GET /api/status` | [Poll for completion](#polling-for-completion) using the saved identifiers. Return only the matching result. |
+| WebSocket `/api/ws` | Connect to the [dashboard stream](#live-build-progress-via-websocket-dashboard) at `/ws` on `DASHBOARD_URL`. Forward progress only when you can associate the event's `task_id` with the user's build. |
 
-```mermaid
-flowchart TD
-    Portal["Portal (GitHub Pages SPA)<br/>POST /api/build & WSS /api/ws"] --> Sidecar["Express Sidecar (Cloud Run)<br/>POST /api/messages & WSS proxy"]
-    Sidecar --> Coord["Coordinator (Cloud Run)<br/>Creates task-{id}, dispatches AILANG_PUSH_BRANCH=main"]
-    Coord --> Job["Cloud Run Job (website-builder)<br/>Clones repo, runs Claude CLI, pushes to main"]
-    Job -->|"ailang-completions"| CoordDone["Coordinator marks completed & posts message"]
-    Job -->|"ailang-events"| Dash["Dashboard broadcasts to WebSocket /ws"]
-    CoordDone --> Poll["Sidecar polls GET /api/messages -> preview"]
-    Dash --> Proxy["Sidecar proxies WSS -> Build complete"]
-```
+A terminal event can trigger an immediate status check. Keep polling with a
+deadline in case the stream disconnects or the completion message arrives later.
 
-### Sidecar Endpoints
-
-The Express.js sidecar mediates between the portal and the coordinator:
-
-| Sidecar Endpoint | Maps To | Purpose |
-|-----------------|---------|---------|
-| `POST /api/build` | `POST /api/messages` on coordinator | Submit build brief |
-| `GET /api/status` | `GET /api/messages` on coordinator | Poll for completion |
-| `WSS /api/ws` | `WSS DASHBOARD_URL/ws?token=API_KEY` | Proxy live streaming events |
-
-**Field mapping** (sidecar → coordinator):
-
-| Sidecar sends | Coordinator expects | Match? |
-|---------------|-------------------|--------|
-| `inbox` | `inbox` | Exact |
-| `title` | `title` | Exact |
-| `content` | `content` | Exact |
-| `from` | `from` | Exact |
-
-### Sidecar WebSocket Proxy (Live Streaming)
-
-The sidecar proxies WebSocket connections from the portal to the dashboard, enabling real-time build progress without exposing the dashboard URL or API key to the browser.
-
-```mermaid
-flowchart TD
-    P["Portal (BuildStep.vue)"] -->|"wss://sidecar-url/api/ws"| S["Sidecar (Express.js on Cloud Run)"]
-    S -->|"wss://DASHBOARD_URL/ws?token=COORDINATOR_API_KEY"| D["Dashboard (AILANG Coordinator)"]
-    D -->|"task_stream: text, tool_use, status, error"| P
-```
-
-**Portal event handling** (BuildStep.vue):
-
-The portal's `connectTaskStream(taskId)` converts the sidecar HTTP URL to WebSocket (`https:` → `wss:`, appends `/ws`) and handles four event types:
-
-| `stream_type` | Portal behavior |
-|---------------|----------------|
-| `text` | Appends to activity log (truncated to 200 chars) |
-| `tool_use` | Shows friendly tool label (e.g., "Writing file...") |
-| `status` | Sets `completedViaWs = true`, triggers `pollStatus()` for final payload |
-| `error` | Logs error message |
-
-The portal keeps the last 30 activity log entries and uses `completedViaWs` as a fast-path to skip polling — when a `status: "completed"` event arrives via WebSocket, it immediately fetches the completion payload rather than waiting for the next poll cycle.
-
-**Dual completion path**: The portal supports both WebSocket completion (fast, sub-second) and polling completion (fallback, 5-second intervals). The WebSocket path fires first when streaming is active; polling acts as a safety net if the WebSocket connection drops.
-
-### Environment Variables
-
-The sidecar needs these environment variables:
-
-| Variable | Example | Description |
-|----------|---------|-------------|
-| `COORDINATOR_URL` | `https://coordinator.run.app` | Coordinator Cloud Run service URL |
-| `COORDINATOR_API_KEY` | (secret) | Shared coordinator bearer token |
-| `DASHBOARD_URL` | `https://dashboard.run.app` | Dashboard URL for WebSocket proxy upstream |
-
-### End-to-End Example (JavaScript)
-
-```javascript
-// Portal sends brief to sidecar
-const buildResp = await fetch("/api/build", {
-  method: "POST",
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({
-    inbox: "website-builder",
-    title: "Build Acme Corp landing page",
-    content: "Create a modern landing page for Acme Corp with hero section, features grid, and CTA...",
-    from: "portal",
-  }),
-});
-const { message_id } = await buildResp.json();
-
-// Poll sidecar for completion (sidecar forwards to coordinator)
-const pollInterval = setInterval(async () => {
-  const statusResp = await fetch(`/api/status?inbox=website-builder`);
-  const data = await statusResp.json();
-
-  const completion = data.messages?.find(
-    (msg) => msg.correlation_id === message_id && msg.message_type === "completion"
-  );
-
-  if (completion) {
-    clearInterval(pollInterval);
-    const result = JSON.parse(completion.payload);
-
-    if (result.status === "completed") {
-      // Load preview from GitHub Pages
-      window.location.href = `https://sunholo-data.github.io/sunholo-websites/${sitePath}/`;
-    } else {
-      showError(`Build failed: ${result.error_msg}`);
-    }
-  }
-}, 5000);
-```
-
-### Deployment Checklist
-
-To enable the website-builder flow:
-
-- [ ] Deploy coordinator with completion notification support
-- [ ] Deploy agent executor Cloud Run Job with `AILANG_PUSH_BRANCH` support
-- [ ] Upload config: `make config-upload` (adds `skip_approval: true` to website-builder)
-- [ ] Verify sidecar has `COORDINATOR_URL` and `COORDINATOR_API_KEY` env vars
-- [ ] Agent executor has `GITHUB_TOKEN` from Secret Manager for git push
+With [direct push](#skip-approval-agents-direct-push), the job pushes the site
+to the configured branch. After a `completed` result, check that GitHub Pages
+has deployed the reported `head_commit` before showing the preview.
 
 ## Push Endpoint Format (For Server-Side Integration)
 
@@ -1004,12 +902,6 @@ When your client reconnects, it automatically receives all queued messages.
 - Deduplicate Pub/Sub redeliveries and repeated REST poll results by message ID. The REST listing exposes this ID as `id`.
 - For direct Firestore and Pub/Sub integrations, store the message before publishing its notification.
 - Acknowledge Pub/Sub deliveries after processing. If processing fails before acknowledgment, Pub/Sub can redeliver the notification.
-
-## Common Pitfalls
-
-- Poll the agent's inbox for completions and match `correlation_id` against the `message_id` returned by the POST. Parse `payload` as JSON and check for `status: "completed"`. See [Completion Notifications](#completion-notifications).
-- Agents configured with `skip_approval: true` push from the Cloud Run job. The sidecar forwards requests and status. See [Skip-Approval Agents](#skip-approval-agents-direct-push).
-- GitHub Pages deployment can lag behind task completion. Retry the preview URL while the deployment runs.
 
 ## Quick Reference
 
