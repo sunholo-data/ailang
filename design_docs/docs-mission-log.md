@@ -1826,3 +1826,19 @@ passed 29/29. docs-sync and docusaurus-build timed out at nine seconds on retrie
 verify-examples could not create temporary files. Of its 39 selected programs,
 33 ran successfully through World and six passed type checking only. The profile
 exposes no Git command. No commit or remote CI result. Keep docs-16 open.
+
+## 2026-12-12 — docs-16 Pub/Sub client setup (World, pending verification)
+
+Replaced the invalid Terraform dynamic filter block with a subscription matching the
+Python consumer. Checked the inbox attribute and ordering key in internal/pubsub/topics.go
+and publisher.go. Explained retention from publication and removed duplicate setup and
+fixed deployment assumptions. Cloud messaging guide 936 → 821 lines (−115). All 22
+local links resolve. Navigation unchanged at six navbar items, five sidebar sections,
+15 categories, 145 entries and depth three excluding generated vendor pages.
+
+World allowed only short runs. docs-sync passed and docs-test-benchmarks passed 29/29.
+Both builds timed out at nine seconds. verify-examples failed at mktemp. Direct runs
+passed for 33 of 39 selected examples. Six passed type checking only (five unavailable
+effects and one missing exported main). The commands reported changes to
+docs/docs/roadmap/index.md and tests/results/summary.txt. Git and Terraform were
+unavailable in this profile. No commit or deploy verification. Keep docs-16 open.

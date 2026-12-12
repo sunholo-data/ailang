@@ -32,7 +32,7 @@ flowchart TD
 - The AILANG coordinator deployed on Cloud Run (or running locally)
 - **REST clients** need an HTTP client and the [coordinator API key](#coordinator-api-key).
 - **Firestore clients** need the Firestore SDK and [IAM permissions](#required-iam-roles).
-- **Pub/Sub clients**: Pub/Sub SDK + a Terraform-managed subscription (see [Provisioning Client Subscriptions](#provisioning-client-subscriptions-terraform))
+- **Pub/Sub clients**: Pub/Sub SDK + a pull subscription (see [Provisioning Client Subscriptions](#provisioning-client-subscriptions-terraform))
 
 ## Sending a Message
 
@@ -242,7 +242,7 @@ Choose how to read messages based on your client and its access to cloud resourc
 |----------|----------|-------------|---------|
 | **REST API Polling** | Scripts, CLI tools, simple integrations | HTTP client only | Seconds (poll interval) |
 | **Firestore onSnapshot** | Web apps, mobile apps needing real-time | Firestore SDK | Sub-second |
-| **Pub/Sub Pull** | Backend services, always-on consumers | Pub/Sub SDK + Terraform | Sub-second |
+| **Pub/Sub Pull** | Backend services, always-on consumers | Pub/Sub SDK + pull subscription | Sub-second |
 
 ### Option 1: REST API Polling (Recommended)
 
@@ -343,14 +343,14 @@ query.on_snapshot(on_snapshot)
 
 ### Option 3: Pub/Sub Pull Subscription (Backend Services)
 
-For always-on backend services, subscribe to the `ailang-messages` Pub/Sub topic. Messages queue while your service is offline (up to 7 days). Requires a Terraform-managed subscription (see [Provisioning Client Subscriptions](#provisioning-client-subscriptions-terraform)).
+[Create a pull subscription](#provisioning-client-subscriptions-terraform) on `ailang-messages` and grant the consumer `roles/pubsub.subscriber`. This example logs each notification before acknowledging it.
 
 ```python
 from google.cloud import pubsub_v1
 import json
 
 PROJECT_ID = "your-gcp-project"
-SUBSCRIPTION = "ailang-messages-my-client"  # Your Terraform-provisioned subscription
+SUBSCRIPTION = "ailang-messages-my-client"
 
 subscriber = pubsub_v1.SubscriberClient()
 subscription_path = subscriber.subscription_path(PROJECT_ID, SUBSCRIPTION)
@@ -374,14 +374,12 @@ print("Listening for messages...")
 streaming_pull.result()  # Blocks forever
 ```
 
-**Requirements:** Pub/Sub SDK, Terraform subscription, `roles/pubsub.subscriber` IAM role.
-
 ### Real-Time Event Streaming (All Options)
 
 Regardless of which receiving approach you use, you can also subscribe to the `ailang-events` topic for live execution progress (tool calls, model output, etc.):
 
 ```python
-EVENTS_SUBSCRIPTION = "ailang-events-my-client"  # Your Terraform-provisioned subscription
+EVENTS_SUBSCRIPTION = "ailang-events-my-client"
 
 def event_callback(message):
     attrs = message.attributes
@@ -489,7 +487,7 @@ can be shared by many requests.
 | **SDK Required** | WebSocket client (built into browsers) | Google Cloud Pub/Sub SDK |
 | **Best For** | Web dashboards, browser apps, portals | Backend services, CI/CD pipelines |
 | **Message Delivery** | Broadcast to all connected clients | Load-balanced across subscribers |
-| **Persistence** | None (live stream only) | 1-hour retention in subscription |
+| **Persistence** | None (live stream only) | Configured subscription retention |
 | **Auth** | Dashboard bearer token or WebSocket `?token=` | GCP IAM (`roles/pubsub.subscriber`) |
 
 ## Available Inboxes
@@ -773,129 +771,31 @@ REST clients do not need direct access to Firestore or Pub/Sub.
 
 ## Provisioning Client Subscriptions (Terraform)
 
-Each client that needs to receive messages gets its own pull subscription, managed via Terraform in the `ailang-multivac` infrastructure repo. This ensures subscriptions are reproducible, version-controlled, and consistent across environments.
-
-### Adding a New Client
-
-Add an entry to the `client_subscriptions` variable in your Terraform configuration:
+Give each independent consumer its own subscription. Workers sharing a subscription split the deliveries.
+The example below uses the Python client's subscription name and selects notifications for the `my-client` inbox.
+AILANG publishes the inbox as both a message attribute and the ordering key.
 
 ```hcl
-# terraform/variables.tf
-variable "client_subscriptions" {
-  description = "Pull subscriptions for external clients on the messages topic"
-  type = list(object({
-    name               = string           # Client identifier (e.g., "stapledon", "mobile-app")
-    inbox_filter       = optional(string)  # Only receive messages for this inbox (optional)
-    ack_deadline       = optional(number, 30)
-    retention_days     = optional(number, 7)
-    message_ordering   = optional(bool, true)
-  }))
-  default = []
+resource "google_pubsub_subscription" "my_client" {
+  name  = "ailang-messages-my-client"
+  topic = "ailang-messages"
+
+  filter                     = "attributes.inbox = \"my-client\""
+  enable_message_ordering    = true
+  ack_deadline_seconds       = 30
+  message_retention_duration = "604800s"
 }
 ```
 
-```hcl
-# terraform/terraform.tfvars (or environment-specific .tfvars)
-client_subscriptions = [
-  {
-    name         = "laptop"
-    # No filter — receives all messages
-  },
-  {
-    name         = "stapledon"
-    inbox_filter = "stapledon"        # Only messages to stapledon inbox
-  },
-  {
-    name         = "mobile-app"
-    inbox_filter = "mobile-app"
-    ack_deadline = 60                  # Longer ack for mobile (slower processing)
-  },
-  {
-    name         = "ci-pipeline"
-    inbox_filter = "ci-pipeline"
-    retention_days = 1                 # CI doesn't need 7 days of history
-  },
-]
-```
-
-### Terraform Resource
-
-```hcl
-# terraform/pubsub.tf
-resource "google_pubsub_subscription" "messages_client" {
-  for_each = { for sub in var.client_subscriptions : sub.name => sub }
-
-  name  = "${var.prefix}-messages-${each.value.name}"
-  topic = google_pubsub_topic.messages.id
-
-  enable_message_ordering    = each.value.message_ordering
-  ack_deadline_seconds       = each.value.ack_deadline
-  message_retention_duration = "${each.value.retention_days * 86400}s"
-
-  # Optional: filter by inbox attribute
-  dynamic "filter" {
-    for_each = each.value.inbox_filter != null ? [each.value.inbox_filter] : []
-    content {
-      # Only deliver messages targeted at this client's inbox
-      filter = "attributes.inbox = \"${filter.value}\""
-    }
-  }
-
-  expiration_policy {
-    ttl = ""  # Never expire
-  }
-}
-```
-
-This creates subscriptions named `{prefix}-messages-{client-name}`, e.g.:
-- `ailang-messages-laptop`
-- `ailang-messages-stapledon`
-- `ailang-messages-mobile-app`
-
-### What Each Field Does
-
-| Field | Default | Description |
-|-------|---------|-------------|
-| `name` | (required) | Unique client identifier. Becomes part of the subscription name. |
-| `inbox_filter` | `null` (no filter) | Pub/Sub server-side filter. When set, the client only receives messages where `attributes.inbox` matches. Reduces bandwidth and processing. |
-| `ack_deadline` | `30` seconds | How long Pub/Sub waits for an ACK before redelivering. Increase for slow clients. |
-| `retention_days` | `7` | How long unacked messages stay in the queue. Determines the offline window. |
-| `message_ordering` | `true` | Deliver messages with the same `orderingKey` (inbox) in publish order. |
-
-### Filter vs No Filter
-
-**Without filter** (`inbox_filter = null`): Client receives ALL messages on the topic. Useful for monitoring dashboards or the primary developer laptop that needs visibility into everything.
-
-**With filter** (`inbox_filter = "my-inbox"`): Client only receives messages where `attributes.inbox = "my-inbox"`. This is server-side filtering — filtered messages are never delivered, so there's no bandwidth or processing cost.
-
-**Recommendation**: Always set a filter for production clients. Only omit it for admin/monitoring use cases.
-
-### Ad-Hoc Subscriptions (gcloud)
-
-For quick testing without a Terraform change:
-
-```bash
-gcloud pubsub subscriptions create ailang-messages-test-client \
-  --topic=ailang-messages \
-  --ack-deadline=30 \
-  --message-retention-duration=7d \
-  --enable-message-ordering \
-  --filter='attributes.inbox = "test-inbox"'
-```
-
-**Note**: Ad-hoc subscriptions are not tracked in Terraform state and should be cleaned up after testing. For permanent clients, always use the Terraform approach above.
+Use the existing topic name in your project. Set `filter` to `null` only if the consumer needs every inbox.
+For progress events, create a separate subscription on `ailang-events` (for example, `ailang-events-my-client`).
+The inbox filter above applies to message notifications.
 
 ## Offline Behavior
 
-Pull subscriptions queue messages while your client is offline:
-
-| Subscription | Retention | Offline Window |
-|--------------|-----------|----------------|
-| `ailang-messages-*` | 7 days | Up to 7 days offline |
-| `ailang-events-laptop` | 1 day | Up to 1 day of events |
-| `ailang-events-dashboard` | 1 hour | Ephemeral, real-time only |
-
-When your client reconnects, it automatically receives all queued messages.
+Pub/Sub retains unacknowledged notifications for the subscription's retention period, measured from publication.
+The example sets seven days. A notification already six days old has about one day left when the client disconnects.
+Check the retention and expiration settings on each subscription before relying on offline delivery.
 
 ## Error Handling Best Practices
 
@@ -919,18 +819,3 @@ ailang-tasks         # Internal only
 ailang-completions   # Internal only
 ailang-dead-letter   # Failed messages
 ```
-
-### Subscription naming
-
-```
-{prefix}-messages-{client}
-ailang-messages-laptop       # Developer laptop (Terraform-managed)
-ailang-messages-stapledon    # External project client (Terraform-managed)
-ailang-messages-mobile-app   # Mobile client (Terraform-managed)
-
-{prefix}-events-{client}
-ailang-events-laptop         # Laptop event stream (Terraform-managed)
-ailang-events-dashboard      # Dashboard event stream (Terraform-managed)
-```
-
-All client subscriptions are provisioned via Terraform `client_subscriptions` variable. See [Provisioning Client Subscriptions](#provisioning-client-subscriptions-terraform).
