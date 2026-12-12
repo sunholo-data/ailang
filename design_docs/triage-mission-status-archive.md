@@ -61,3 +61,51 @@
 ## STATUS 2026-11-25 — ITERATION 57: cross-vendor queue review and two reproducible dev CI failures [ADMIN]
 
 ## STATUS 2026-11-26 — ITERATION 58: green dev and queue verdicts parked on the evaluator lane [ADMIN]
+
+## STATUS 2026-11-27 — ITERATION 60: cross-vendor queue review and red dev documentation links [ADMIN]
+
+## STATUS 2026-11-27 — ITERATION 61: cross-vendor queue review and Sprint 4 execution hold [ADMIN]
+
+## STATUS 2026-11-28 — ITERATION 63: cross-vendor queue review, Sprint 4 planning closure and closure-effects hold [ADMIN]
+
+## STATUS 2026-11-30 — ITERATION 66: package-floor note attested, chess criteria held, fleet coverage ticket filed [ADMIN]
+
+## STATUS 2026-11-30 — ITERATION 67: cross-vendor queue review and macOS cleanup recurrence [ADMIN]
+
+## STATUS 2026-12-01 — ITERATION 68: cross-vendor queue review and macOS planner-card hold [ADMIN]
+
+## STATUS 2026-12-01 — ITERATION 69: cross-vendor review parks seven approval cards [ADMIN]
+
+## STATUS 2026-12-02 — ITERATION 70: cross-vendor triage attests three design notes and routes red dev [ADMIN]
+
+## STATUS 2026-12-02 — ITERATION 71: cross-vendor review parks both handoffs and records two dissents [ADMIN]
+
+## STATUS 2026-12-03 — ITERATION 72: dev CI green, two superseded cards held, IFC egress scope parked [ADMIN]
+
+## STATUS 2026-12-03 — ITERATION 73: Staticcheck regression routed and independent queue review [ADMIN]
+
+## STATUS 2026-12-04 — ITERATION 74: Cross-vendor review, let-chain CI routing and diagnostics issue closure [ADMIN]
+
+## STATUS 2026-12-04 — ITERATION 75: Cross-vendor review refreshes operator holds and confirms inherited CI failures [ADMIN]
+
+## STATUS 2026-12-05 — ITERATION 76: Cross-vendor review parks Tessera scope and confirms macOS recurrence [ADMIN]
+
+## STATUS 2026-12-05 — ITERATION 77: Independent review attests four triage notes and routes red dev fixtures [ADMIN]
+
+## STATUS 2026-12-06 — ITERATION 78: Independent queue review and inherited Windows CI hold [ADMIN]
+
+## STATUS 2026-12-06 — ITERATION 79: Windows check holds and three operator decisions [ADMIN]
+
+## STATUS 2026-12-07 — ITERATION 80: Independent triage holds three release checks and labels two issues [ADMIN]
+
+## STATUS 2026-12-07 — ITERATION 81: Cross-vendor review attests cache-breakpoint triage and parks two superseded CI cards [ADMIN]
+
+## STATUS 2026-12-08 — ITERATION 82: Cross-vendor review preserves the callback issue and holds two new triage notes [ADMIN]
+
+## STATUS 2026-12-08 — ITERATION 83: Cross-vendor triage and four relayed rulings [ADMIN]
+
+## STATUS 2026-12-09 — ITERATION 84: Cross-vendor review posts three check findings and holds dev lint routing [ADMIN]
+
+## STATUS 2026-12-09 — ITERATION 85: Cross-vendor review finds seven newly superseded diagnostic PRs [ADMIN]
+
+## STATUS 2026-12-10 — ITERATION 86: Cross-vendor queue review parks Env trace-redaction scope [ADMIN]
