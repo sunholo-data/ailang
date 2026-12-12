@@ -30,155 +30,52 @@ flowchart TD
 ## Prerequisites
 
 - The AILANG coordinator deployed on Cloud Run (or running locally)
-- An API key (`COORDINATOR_API_KEY`) if auth is enabled
-- **REST API clients** (recommended): No additional dependencies — just an HTTP client
-- **Firestore clients**: Firestore SDK + `roles/datastore.user` IAM role
+- **REST clients** need an HTTP client and the [coordinator API key](#coordinator-api-key).
+- **Firestore clients** need the Firestore SDK and [IAM permissions](#required-iam-roles).
 - **Pub/Sub clients**: Pub/Sub SDK + a Terraform-managed subscription (see [Provisioning Client Subscriptions](#provisioning-client-subscriptions-terraform))
 
 ## Sending a Message
 
 ### Option 1: REST API (Recommended)
 
-Send a single HTTP POST to the coordinator. No GCP SDKs required — any HTTP client works.
-
-**Endpoint**: `POST /api/messages`
-
-**Headers**:
-- `Content-Type: application/json`
-- `Authorization: Bearer <COORDINATOR_API_KEY>` (if auth is configured)
-
-**Request body**:
-
-```json
-{
-  "inbox": "design-doc-creator",
-  "title": "Feature: Semantic Caching",
-  "content": "Design and implement a semantic caching layer with TTL...",
-  "from": "my-client",
-  "category": "feature",
-  "message_type": "request"
-}
-```
-
-**Required fields**:
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `inbox` | string | Target agent inbox (see [Available Inboxes](#available-inboxes)) |
-| `title` | string | Brief summary (shown in listings) |
-| `content` | string | Full message content / task description |
-| `from` | string | Your client identity (e.g., `"my-app"`, `"ci-pipeline"`) |
-
-**Optional fields**:
-
-| Field | Type | Default | Description |
-|-------|------|---------|-------------|
-| `category` | string | `"general"` | `"bug"`, `"feature"`, `"general"`, `"research"` |
-| `message_type` | string | `"request"` | `"request"`, `"notification"`, `"response"` |
-| `github_issue` | int | | Linked GitHub issue number |
-| `github_repo` | string | | GitHub repo (e.g., `"owner/repo"`) |
-| `anthropic_api_key` | — | | **Retired 2026-11-10.** A request carrying it is refused with `400` (see [Per-request API keys (retired)](#per-request-api-keys-retired)) |
-
-**Response (201 Created)**:
-
-```json
-{
-  "message_id": "550e8400-e29b-41d4-a716-446655440000",
-  "inbox": "design-doc-creator",
-  "status": "unread"
-}
-```
-
-**Deriving task_id**: The coordinator creates a task with a deterministic ID: `task_id = "task-" + message_id[:8]`. For example, message_id `29404032-74b3-...` → task_id `task-29404032`. Use this to filter WebSocket events for your task (see [Live Build Progress](#live-build-progress-via-websocket-dashboard)).
-
-**Error responses**:
-- `400` — Missing required field or invalid JSON
-- `401` — Invalid or missing API key (when auth configured)
-- `503` — Message store not available
-
-#### Example: curl
+Use a trusted client with `COORDINATOR_URL` set to the service base URL and
+[`COORDINATOR_API_KEY`](#coordinator-api-key) set to the shared secret.
+Save the Bash examples in one script and run it with curl 7.76 or later and jq installed.
+Substitute an [inbox](#available-inboxes) configured on your deployment.
 
 ```bash
-COORDINATOR_URL="https://your-coordinator.run.app"  # Or http://localhost:8080
-
-curl -X POST "${COORDINATOR_URL}/api/messages" \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer ${COORDINATOR_API_KEY}" \
-  -d '{
+set -eo pipefail
+submission=$(curl --fail-with-body --silent --show-error "$COORDINATOR_URL/api/messages" \
+  -H "Authorization: Bearer $COORDINATOR_API_KEY" \
+  -H 'Content-Type: application/json' \
+  --data '{
     "inbox": "design-doc-creator",
-    "title": "Feature: Semantic Caching",
-    "content": "Design and implement semantic caching with TTL support...",
-    "from": "my-script",
-    "category": "feature"
-  }'
+    "title": "Semantic caching",
+    "content": "Design a semantic cache with configurable expiration.",
+    "from": "my-client"
+  }')
+printf '%s\n' "$submission" | jq .
 ```
 
-<details>
-<summary>REST API examples: Python, Node.js, Go</summary>
+All four strings are required. Optional fields include `category` (default `general`),
+`message_type` (default `request`), `github_repo`, `github_issue`, `requires` (worker tags)
+and `inputs` (task inputs).
 
-```python
-# Python
-import requests
+A `201 Created` response contains `message_id`, `inbox` and `status` (`unread`).
+It confirms storage. Notification and dispatch can still fail.
+Save the response for [Polling for Completion](#polling-for-completion).
 
-resp = requests.post(
-    f"{COORDINATOR_URL}/api/messages",
-    headers={"Authorization": f"Bearer {API_KEY}"},
-    json={
-        "inbox": "design-doc-creator",
-        "title": "Feature: Semantic Caching",
-        "content": "Design and implement semantic caching with TTL support...",
-        "from": "my-python-app",
-        "category": "feature",
-    },
-)
-resp.raise_for_status()
-print(f"Created: {resp.json()['message_id']}")
-```
-
-```javascript
-// Node.js
-const resp = await fetch(`${COORDINATOR_URL}/api/messages`, {
-  method: "POST",
-  headers: { "Content-Type": "application/json", Authorization: `Bearer ${API_KEY}` },
-  body: JSON.stringify({
-    inbox: "design-doc-creator",
-    title: "Feature: Semantic Caching",
-    content: "Design and implement semantic caching with TTL support...",
-    from: "my-node-app",
-    category: "feature",
-  }),
-});
-const { message_id } = await resp.json();
-```
-
-```go
-// Go
-body, _ := json.Marshal(map[string]string{
-    "inbox": "design-doc-creator", "title": "Feature: Semantic Caching",
-    "content": "Design and implement semantic caching with TTL support...",
-    "from": "my-go-app", "category": "feature",
-})
-req, _ := http.NewRequest("POST", coordinatorURL+"/api/messages", bytes.NewReader(body))
-req.Header.Set("Content-Type", "application/json")
-req.Header.Set("Authorization", "Bearer "+apiKey)
-resp, err := http.DefaultClient.Do(req)
-```
-
-</details>
+| HTTP status | What to check |
+|---|---|
+| `400` | JSON syntax, required fields and task inputs |
+| `401` | Client bearer token and coordinator key configuration |
+| `500` | Message store operation failed |
+| `503` | Coordinator has no message store configured |
 
 ### Per-request API keys (retired)
 
-Until 2026-11-10 a client could put its own Anthropic key in `anthropic_api_key`
-and have the task run on a separate `agent-executor-apikey` Cloud Run job, billed
-to that key (`M-CLOUD-DUAL-AUTH`). That lane never ran a task in production
-and has been removed. A `POST /api/messages` that still carries `anthropic_api_key`
-is refused with `400 Bad Request`, and nothing is stored:
-
-```json
-{"error": "anthropic_api_key is no longer accepted: per-request API keys were retired on 2026-11-10. Remove the field and resend; the task runs on the coordinator's own credentials"}
-```
-
-Remove the field and resend. Every task runs on the coordinator's own credentials.
+Remove `anthropic_api_key` from the request body. Supplying a key returns `400`.
+The coordinator uses its own provider credentials.
 
 ### Option 2: Direct Firestore + Pub/Sub (Advanced)
 
@@ -337,7 +234,7 @@ curl -X POST "https://pubsub.googleapis.com/v1/projects/${PROJECT_ID}/topics/ail
 
 ## Receiving Results
 
-After sending a message, agents process it and store results as response messages. Choose the approach that best fits your client type.
+Choose how to read messages based on your client and its access to cloud resources.
 
 > **Most common case:** If you just need to know when an agent finishes, see [Completion Notifications](#completion-notifications) — poll the agent's inbox and match by `correlation_id`.
 
@@ -384,69 +281,8 @@ The simplest approach — poll `GET /api/messages` with filters. No GCP SDKs req
 }
 ```
 
-#### curl
-
-```bash
-# Check for unread messages in your inbox
-curl -s "${COORDINATOR_URL}/api/messages?inbox=my-client&status=unread" \
-  -H "Authorization: Bearer ${API_KEY}" | jq .
-
-# All messages from a specific agent
-curl -s "${COORDINATOR_URL}/api/messages?from=design-doc-creator" \
-  -H "Authorization: Bearer ${API_KEY}" | jq .
-```
-
-<details>
-<summary>REST API polling examples: Python, Node.js, Go</summary>
-
-```python
-# Python
-import requests, time
-
-def poll_messages(inbox, interval=10):
-    headers = {"Authorization": f"Bearer {API_KEY}"}
-    while True:
-        resp = requests.get(f"{COORDINATOR_URL}/api/messages", params={"inbox": inbox, "status": "unread"}, headers=headers)
-        resp.raise_for_status()
-        for msg in resp.json()["messages"]:
-            print(f"[{msg['from_agent']}] {msg['title']}: {msg['payload'][:200]}...")
-        time.sleep(interval)
-```
-
-```javascript
-// Node.js
-async function pollMessages(inbox, intervalMs = 10000) {
-  while (true) {
-    const resp = await fetch(`${COORDINATOR_URL}/api/messages?inbox=${inbox}&status=unread`, {
-      headers: { Authorization: `Bearer ${API_KEY}` },
-    });
-    for (const msg of (await resp.json()).messages) {
-      console.log(`[${msg.from_agent}] ${msg.title}`);
-    }
-    await new Promise((r) => setTimeout(r, intervalMs));
-  }
-}
-```
-
-```go
-// Go
-func pollMessages(coordinatorURL, apiKey, inbox string) {
-    client := &http.Client{Timeout: 10 * time.Second}
-    for {
-        req, _ := http.NewRequest("GET", fmt.Sprintf("%s/api/messages?inbox=%s&status=unread", coordinatorURL, inbox), nil)
-        req.Header.Set("Authorization", "Bearer "+apiKey)
-        if resp, err := client.Do(req); err == nil {
-            var res struct{ Messages []map[string]interface{} `json:"messages"` }
-            json.NewDecoder(resp.Body).Decode(&res)
-            resp.Body.Close()
-            for _, m := range res.Messages { fmt.Printf("[%s] %s\n", m["from_agent"], m["title"]) }
-        }
-        time.Sleep(10 * time.Second)
-    }
-}
-```
-
-</details>
+Use the same bearer token as for POST. For a working curl request and client-side filtering,
+see [Polling for Completion](#polling-for-completion).
 
 ### Option 2: Firestore onSnapshot (Real-Time, Web/Mobile)
 
@@ -597,100 +433,18 @@ flowchart TD
     WS --> Client["Your Client (browser, portal, CLI)"]
 ```
 
-**Authentication**: When `COORDINATOR_API_KEY` is set (cloud deployments), external WebSocket clients must connect with `?token=API_KEY` query parameter. The same API key used for `POST /api/messages` works for WebSocket. The embedded dashboard UI (same-origin) connects without a token. In local mode (no key configured), all connections are open.
+A dashboard bound to a non-loopback address requires credentials even for same-origin connections.
+Trusted clients can send the coordinator key as a bearer token. With Firebase enabled, a Viewer
+or Approver can use a Firebase ID token. The WebSocket also accepts a URL-encoded `?token=`
+when the client cannot set headers. Keep tokens out of logs. A loopback-only dashboard skips
+this read check. The coordinator's [REST authentication](#coordinator-api-key) still applies.
 
 #### Connecting message_id to task_id
 
-When you send a message via `POST /api/messages`, the response returns a `message_id` (UUID). The coordinator creates a task with a **deterministic** task_id derived from that UUID:
-
-```
-task_id = "task-" + message_id.substring(0, 8)
-```
-
-For example, if `POST /api/messages` returns:
-
-```json
-{ "message_id": "29404032-74b3-40c6-acc3-23d6bbe14b68", "inbox": "sprint-executor", "status": "unread" }
-```
-
-The task_id will be `task-29404032`. Your client can derive this immediately — no polling or extra API call needed.
-
-#### End-to-End Flow
-
-```mermaid
-sequenceDiagram
-    participant Cl as "Portal/Client"
-    participant Co as "Coordinator"
-    participant Db as "Dashboard"
-
-    Cl->>Co: "POST /api/messages"
-    Co-->>Cl: "{ message_id: '2940...' }"
-    Note over Cl,Co: "task_id = 'task-' + message_id[:8] = 'task-29404032'"
-    Cl->>Db: "ws://dashboard/ws (filter by task_id)"
-    Co->>Co: "processes message, creates & dispatches task-29404032"
-    Db-->>Cl: "task_stream: text"
-    Db-->>Cl: "task_stream: tool_use"
-    Db-->>Cl: "task_stream: status=completed"
-    Note over Cl: "Agent pushed to GitHub -> load preview / fetch results"
-```
-
-**Timing note**: There is a brief delay between the `POST /api/messages` response and the first task_stream event (the coordinator needs to process the message and dispatch the task). Show a "Queued" state in your UI until the first `status: "running"` event arrives.
-
-<details>
-<summary>WebSocket live streaming examples: JavaScript & Python</summary>
-
-```javascript
-// JavaScript
-async function submitBuild(inbox, title, content) {
-  const response = await fetch(`${COORDINATOR_URL}/api/messages`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${API_KEY}` },
-    body: JSON.stringify({ inbox, title, content, from: "portal" }),
-  });
-  const { message_id } = await response.json();
-  return { message_id, task_id: `task-${message_id.substring(0, 8)}` };
-}
-
-function watchTask(task_id, callbacks) {
-  const ws = new WebSocket(`${DASHBOARD_URL}?token=${API_KEY}`);
-  ws.onmessage = (event) => {
-    const msg = JSON.parse(event.data);
-    if (msg.type !== "task_stream" || msg.data.task_id !== task_id) return;
-    const { stream_type, text, tool_name, status } = msg.data;
-    if (stream_type === "text") callbacks.onText?.(text);
-    else if (stream_type === "tool_use") callbacks.onToolUse?.(tool_name, msg.data.tool_input);
-    else if (stream_type === "tool_result") callbacks.onToolResult?.(tool_name, msg.data.tool_output);
-    else if (stream_type === "status") { callbacks.onStatus?.(status); if (status === "completed" || status === "failed") ws.close(); }
-    else if (stream_type === "error") callbacks.onError?.(msg.data.error_msg);
-  };
-  return ws;
-}
-```
-
-```python
-# Python
-import asyncio, json, httpx, websockets
-
-async def submit_and_watch(inbox: str, title: str, content: str):
-    async with httpx.AsyncClient() as client:
-        resp = await client.post(
-            f"{COORDINATOR_URL}/api/messages",
-            json={"inbox": inbox, "title": title, "content": content, "from": "portal"},
-            headers={"Authorization": f"Bearer {API_KEY}"},
-        )
-        message_id = resp.json()["message_id"]
-    task_id = f"task-{message_id[:8]}"
-    async with websockets.connect(f"{DASHBOARD_URL}?token={API_KEY}") as ws:
-        async for raw in ws:
-            msg = json.loads(raw)
-            if msg.get("type") != "task_stream" or msg["data"].get("task_id") != task_id:
-                continue
-            st = msg["data"].get("stream_type")
-            if st == "text": print(msg["data"].get("text", ""), end="")
-            elif st == "status" and msg["data"].get("status") in ("completed", "failed"): break
-```
-
-</details>
+Treat both IDs as opaque. Use the event's `task_id` to group live updates.
+To associate a result with a submission, match the [completion notification](#completion-notifications)
+by `correlation_id` and read `task_id` from its payload. The first eight characters of a message ID
+can be shared by many requests.
 
 #### WebSocket Message Format
 
@@ -713,7 +467,7 @@ async def submit_and_watch(inbox: str, title: str, content: str):
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `task_id` | string | Task identifier (`"task-" + message_id[:8]`) |
+| `task_id` | string | Task identifier assigned by the coordinator |
 | `stream_type` | string | Event type (see table above) |
 | `turn_num` | int | Agent turn number |
 | `text` | string | Model text output (for `text` events) |
@@ -736,8 +490,7 @@ async def submit_and_watch(inbox: str, title: str, content: str):
 | **Best For** | Web dashboards, browser apps, portals | Backend services, CI/CD pipelines |
 | **Message Delivery** | Broadcast to all connected clients | Load-balanced across subscribers |
 | **Persistence** | None (live stream only) | 1-hour retention in subscription |
-| **Auth** | API key via `?token=API_KEY` query parameter | GCP IAM (`roles/pubsub.subscriber`) |
-| **message_id → task_id** | Client derives: `"task-" + id[:8]` | Same derivation, or filter by attributes |
+| **Auth** | Dashboard bearer token or WebSocket `?token=` | GCP IAM (`roles/pubsub.subscriber`) |
 
 ## Available Inboxes
 
@@ -869,104 +622,47 @@ The executor's post-AI phase handles all git push operations deterministically �
 
 ## Agent Chain Workflow
 
-Agents can be chained: when one completes, it triggers the next. The standard chain is:
+A deployment can chain agents with approval steps between tasks.
 
 ```
 design-doc-creator → [Human Approval] → sprint-planner → [Human Approval] → sprint-executor → [Human Approval] → Merged
 ```
 
-To kick off the full chain, send to `design-doc-creator`:
-
-```bash
-curl -X POST "${COORDINATOR_URL}/api/messages" \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer ${API_KEY}" \
-  -d '{
-    "inbox": "design-doc-creator",
-    "title": "Feature: Semantic Caching",
-    "content": "Design and implement a semantic caching layer with TTL...",
-    "from": "my-client",
-    "category": "feature"
-  }'
-```
-
-The coordinator handles the rest — each agent completes, requests approval, and triggers the next.
+The [send example](#sending-a-message) starts this chain when the deployment has these agents and approval steps configured.
 
 ## Completion Notifications
 
-When an agent finishes a task (success or failure), the CompletionHandler posts a **completion message** to the agent's inbox. This enables external clients to detect task completion by polling `GET /api/messages`.
-
-### How It Works
-
-1. Cloud Run Job finishes → publishes `TaskCompletion` to `ailang-completions` topic
-2. CompletionHandler receives the completion (via push or pull subscription)
-3. Handler updates task status (`completed` or `failed`)
-4. Handler posts an inbox message with `message_type: "completion"` and a `correlation_id` linking back to the original request
-
-### Completion Message Format
-
-```json
-{
-  "id": "auto-generated-uuid",
-  "from_agent": "website-builder",
-  "to_inbox": "website-builder",
-  "message_type": "completion",
-  "title": "Task task-29404032: completed",
-  "payload": "{\"task_id\":\"task-29404032\",\"agent_id\":\"website-builder\",\"status\":\"completed\",\"branch_name\":\"main\",\"error_msg\":\"\"}",
-  "correlation_id": "29404032-74b3-40c6-acc3-23d6bbe14b68"
-}
-```
-
-**Key fields:**
-
-| Field | Description |
-|-------|-------------|
-| `message_type` | Always `"completion"` for these notifications |
-| `correlation_id` | The original `message_id` from the `POST /api/messages` request |
-| `payload` | JSON with `task_id`, `agent_id`, `status`, `branch_name`, `error_msg` |
+When the cloud completion handler receives a task result, it posts a `completion` message
+to the agent's configured inbox. The sender is the agent ID, which can differ from the inbox name.
+Use the inbox from the POST response and match the original `message_id` against `correlation_id`.
+The listing endpoint ignores `message_type` and `correlation_id` query parameters, so filter locally.
 
 ### Polling for Completion
 
-To check if your task has completed, poll `GET /api/messages` and match by `correlation_id`:
+Append this check to the script from [Sending a Message](#sending-a-message).
+It prints the decoded result for a matching completion.
 
-```javascript
-// After submitting a build via POST /api/messages
-const { message_id } = await submitResponse.json();
-
-// Poll for completion
-async function waitForCompletion(messageId, inbox, intervalMs = 5000) {
-  while (true) {
-    const resp = await fetch(
-      `${COORDINATOR_URL}/api/messages?inbox=${inbox}&from=${inbox}`,
-      { headers: { Authorization: `Bearer ${API_KEY}` } }
-    );
-    const data = await resp.json();
-
-    // Find completion message matching our original request
-    const completion = data.messages.find(
-      (msg) =>
-        msg.message_type === "completion" &&
-        msg.correlation_id === messageId
-    );
-
-    if (completion) {
-      const payload = JSON.parse(completion.payload);
-      return payload; // { task_id, agent_id, status, branch_name, error_msg }
-    }
-
-    await new Promise((r) => setTimeout(r, intervalMs));
-  }
-}
-
-const result = await waitForCompletion(message_id, "website-builder");
-if (result.status === "completed") {
-  console.log(`Site pushed to branch: ${result.branch_name}`);
-} else {
-  console.error(`Build failed: ${result.error_msg}`);
-}
+```bash
+inbox=$(printf '%s' "$submission" | jq -er '.inbox')
+message_id=$(printf '%s' "$submission" | jq -er '.message_id')
+curl --fail-with-body --silent --show-error --get "$COORDINATOR_URL/api/messages" \
+  -H "Authorization: Bearer $COORDINATOR_API_KEY" \
+  --data-urlencode "inbox=$inbox" |
+  jq --arg id "$message_id" '
+    .messages[]
+    | select(.message_type == "completion" and .correlation_id == $id)
+    | .payload | fromjson'
 ```
 
-**Note:** The `GET /api/messages` endpoint does not currently support filtering by `correlation_id` or `message_type` as query parameters. Clients must filter results client-side. The result set is small enough that this is efficient for typical workloads.
+If the request succeeds with no match, retry with a delay and a deadline.
+On a busy inbox, increase `limit` to cover the request window.
+Deduplicate repeated results by the listing's `id`.
+
+### Completion Message Format
+
+The decoded `payload` includes `task_id`, `agent_id`, `status`, `summary` and `error_msg`.
+Inspect `status` before using `branch_name`, `head_commit` or `changed_files`.
+A completion can report failure.
 
 ## Website Builder Integration
 
@@ -1037,7 +733,7 @@ The sidecar needs these environment variables:
 | Variable | Example | Description |
 |----------|---------|-------------|
 | `COORDINATOR_URL` | `https://coordinator.run.app` | Coordinator Cloud Run service URL |
-| `COORDINATOR_API_KEY` | `sk-...` | API key for coordinator auth |
+| `COORDINATOR_API_KEY` | (secret) | Shared coordinator bearer token |
 | `DASHBOARD_URL` | `https://dashboard.run.app` | Dashboard URL for WebSocket proxy upstream |
 
 ### End-to-End Example (JavaScript)
@@ -1143,9 +839,13 @@ Pub/Sub POSTs this JSON to your endpoint:
 
 ### Coordinator API Key
 
-The REST API (`/api/messages`) is protected by a single `COORDINATOR_API_KEY` set on the Cloud Run service (fail-closed: a service with the key unset rejects every request). All clients share this key. Inbox-level filtering provides functional isolation — each client only queries their own inbox.
+The coordinator requires a bearer token for both GET and POST on `/api/messages`, including on localhost.
+Set `COORDINATOR_API_KEY` on the coordinator and provide the same secret to trusted clients.
+A missing server key or a missing or incorrect client token returns `401`.
 
-For stronger per-user isolation, deploy separate coordinator instances with distinct API keys. The architecture supports this — Firestore and Pub/Sub are shared with workspace-based routing, so each coordinator instance serves its own set of workspaces.
+Anyone with the shared key can change the inbox filter. Enforce per-user access in a trusted
+backend and keep the key out of browser code. See [Website Builder Integration](#website-builder-integration)
+for a sidecar example.
 
 ### Application Default Credentials (For Pub/Sub / Firestore)
 
@@ -1166,12 +866,12 @@ export GOOGLE_APPLICATION_CREDENTIALS="/path/to/service-account-key.json"
 
 | Role | When Needed | Purpose |
 |------|-------------|---------|
-| `COORDINATOR_API_KEY` | REST API (Option 1) | Send and receive messages via HTTP |
-| `roles/datastore.user` | Firestore (Option 2) | Real-time message listener |
+| `roles/datastore.viewer` | Read-only Firestore access | Read messages directly |
+| `roles/datastore.user` | Direct Firestore writes | Store messages |
 | `roles/pubsub.subscriber` | Pub/Sub (Option 3) | Pull from subscriptions |
 | `roles/pubsub.publisher` | Direct Pub/Sub send | Publish to `ailang-messages` topic (advanced) |
 
-**Minimum for REST API clients:** Only the `COORDINATOR_API_KEY` bearer token. No GCP IAM roles required.
+REST clients do not need direct access to Firestore or Pub/Sub.
 
 ## Provisioning Client Subscriptions (Terraform)
 

@@ -1799,3 +1799,15 @@ Limited50-issue inventory banked separately with per-issue four-corpus counts; n
 repository sweep or triage claim. No doc request identified in its title filter other than bookkeeping.
 Last3 landings:16 none for restored website bar (compiler grading),15 none (CLI search),8 clause5
 (taxonomy consolidation); not3 consecutive none, so no new regroom ask.
+
+## 2026-12-11 — docs-16 cloud messaging guide (World, pending verification)
+
+The checkout already contains the Three Camps consolidation, prompt redirects and simplified
+navigation. Shortened the cloud messaging guide by 300 lines. Checked the REST and WebSocket
+authentication rules against daemon_http.go and read_auth.go. Replaced task ID guessing with
+completion correlation using pubsub_completion_handler.go. Checked local heading links.
+
+docs-sync passed on retry and docs-test-benchmarks passed 29/29. The short-only profile stopped
+both Docusaurus builds at nine seconds. The example harness could not create temporary files.
+Direct World checks covered the 39 selected examples (33 ran successfully, six typechecked only).
+The profile lacks Git. No commit or remote CI result. Keep the queue item open.
