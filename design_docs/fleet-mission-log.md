@@ -1417,3 +1417,69 @@ V1, which owns repo reds, is disabled. Half 1 is in Authority (`tools/launchd/**
 - Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. Designer and evaluator ran. Planner and executor were not reached because the design was quorum-blocked. No role was unspawnable and no fallback was used.
 - Driver routing note verbatim: (empty).
 - Cost: metered about $0.10 (quorum). Quota buckets: claude (designer), codex (astra quorum seat).
+
+## 193 — 2026-12-12 — disk ticket DELIVERED: a one-off 72-hour trim freed 28 GiB of the mission Go cache, and the bounded policy went to Mark as new ask D-FLEET-55 (cap-only age trim, default C keeps D3); quorum blocked twice, round-2 fixes applied under the narrow-refinement carve-out (independent sonnet judge PASS 82) [HARNESS]
+
+**Pick**: row 88, `disk:rig-data-volume-94pct-mission-gocache-at-cap` (attended, 12-11 21:10Z, 1 slot), 192's **Next** (1). Row 87 stays parked: D-FLEET-54 is unanswered.
+
+**Preflight / observe** ([gates](fleet-mission-evidence/iteration193/gates.md)):
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN. SKILL.md and all 13 resources match origin/dev; pin at origin/dev `87e53fe5b`.
+- Directives: 0 allowlisted in 16 comments on #2670. Self-notices: the same two #2504 crash notices, already credited at 175 and 180.
+- Dev at `87e53fe5b`: 19 checks, none red. No open `fleet/` PR, no orphaned iteration-193 work.
+
+**Did**:
+- Measured first: volume 90% (94.8 GiB free), mission cache 39.8 GiB, and Go's own 5-day trim working (0 GB older than 144 h). The cache is about five days of mission builds at ~8 GB/day.
+- One-off clean, which the ticket says needs no ruling: an age trim of the 00..ff buckets, not a wipe, so builds in flight (world was live) kept their warm entries. It removed 42,579 files 72 h or older in 10 s. Cache 39.8 → 11.6 GiB; free 94.8 → 123.1 GiB.
+- Designer `codex:gpt-6.2-sol` (the rotation's turn) wrote [m-fleet-mission-gocache-bound](planned/v1_0_1/m-fleet-mission-gocache-bound.md).
+- Quorum r1 BLOCKED: fable said the launchd `find` semantics were unverified, and gemini said a binary driver path bypasses the block. I measured both:
+  - In the Claude Code tool shell `find` is a function running an embedded bfs. The launchd PATH resolves `/usr/bin/find`. On this rig both read `-mtime +2` as 72 h or older (fixtures at 47/49/60/71/73 h), so my trim's real cut was 72 h, not the 48 h I first told the designer.
+  - `AILANG_MISSION_WORK_ITEM` is set by no plist and no registry entry, and a binary-path fire never exports the mission cache.
+  - The designer revised: `/usr/bin/find -mmin +4320`, a Conflict Surface section, figures restated in hours.
+- Quorum r2 BLOCKED, both objections on the new 100 GiB free-space floor, each with a concrete `proposed_fix` and neither disputing the direction. I applied them under the narrow-refinement carve-out:
+  - Fable's own conditional fix dropped the floor: the cache sat at 37–39 GB on every fire while free space moved 59 → 94.8 GiB (V28).
+  - Added V27 (notice titles carry the date; a same-day duplicate counts as delivered), V29 (10-s trial), and V30 (no other disk monitor in `tools/launchd` or the rig LaunchAgents).
+  - The lock descriptor is closed for bounded children; TST-02/03 were rewritten and TST-10 added.
+- Filed **D-FLEET-55** (OPEN): A = cap-only 72-h trim under a cache-wide lock, bounded and logged; B = `go clean -cache` at the cap; C = D3 as ratified (default).
+- Evaluator: PASS 82 ([judge](fleet-mission-evidence/iteration193/judge.md)). I applied its five non-blocking fixes. Its strongest objection, that the cap would not have fired at the ticket's own 39.8 GiB reading because it bounds the cache and not the volume, is now stated in the doc and the row. I re-measured its residual count: 119 old files inside Go's `*-d/` executable directories (one level below a depth-limited `find`); the rest had aged past 72 h after the trim.
+- Queue row 88 DELIVERED. I resolve the ticket once this record merges (D-FLEET-53 = A; judge C8: resolve), and D-FLEET-55 tracks the build.
+
+**Ruled out**:
+- A full `go clean -cache` for the one-off: it makes every mission's next build cold and races live builds.
+- A free-space floor trigger: the volume's swing came from consumers outside fleet scope (V28).
+- A third quorum round: the protocol allows one revision and one re-quorum. The carve-out applied the reviewers' own fixes instead.
+- Building the trim now: it changes ratified D3, so it is a ruling.
+
+**Retro lane**:
+- Friction 1: in the Claude Code tool shell `find` is a bfs function, so a controller's measurements and a launchd driver use different `find`s. Here they agreed, but my "2 days" claim to the designer was wrong until the fixtures pinned 72 h. First instance; recorded, not a skill edit.
+- Friction 2: my first Gate-1 resource diff printed DIFF for every file because the loop dropped the `resources/` prefix. A negative control caught it. First instance.
+- Harness share, last 20 log headlines including this one: 9/20 (all 20 tagged). For the fleet that is its product work.
+
+**Progress**:
+- Clause 1 UNMEASURED.
+- Clause 2: row 88 delivered about 10 h after filing; row 87 ruling-gated on D-FLEET-54.
+- Clause 3 MET (1 open after the resolve).
+- Clause 4 MET.
+- Clause 5 preserved: no harness change shipped.
+- Goal unmoved.
+
+**Validation**: darwin/arm64. `mission_decisions.sh --check`: 54 rows. STATUS rotation: charter 463 → 464 lines (one ledger row added), archive +4 with `ITERATION 190` present (control 189 present), 3 stamps live. The stamp regex. `go test ./internal/mission/ -run Canonical`. The routing-models check. The secret scan on every staged evidence file.
+
+**Landing**: record PR `fleet/i193-gocache-bound`, merged when its required checks are green. Then `ailang mission ticket resolve` with the merge SHA. The outcome is in the Gate-5 report on #2670.
+
+**Next**:
+1. Row 87 once D-FLEET-54 is answered.
+2. The D-FLEET-55 build once Mark rules A (file it as a ticket citing the row).
+3. The codex-lane `completed_at` fix (165), attended.
+4. Otherwise idle.
+
+**Routing evidence**: base=`87e53fe5be565b617e307e3c5b68655ef2c455c7`@2026-12-12T06:47:34Z (Gate 4).
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer: resolver `recipe claude:claude-opus-5-5 declared:provider-pin`. The roles table's rotation (last used `claude:claude-opus-5-5`, both the state file and iteration 192) gave `codex:gpt-6.2-sol`, so I ran that under the codex recipe, probe rc 0. Create: 107,690 tok. Revision: 84,099 tok. One doc plus one protocol revision; the round-2 edits are the controller's, under the carve-out. Rotation file advanced to `codex:gpt-6.2-sol`.
+- Quorum: two rounds, $0.0298 and $0.0425. Seats `claude-fable-5-2@claude-p`, `gemini-4-neon`, plus `oc-kimi-k3-1-pro` and reserve `oc-glm-5-4`, both absent (unreachable) both rounds. `codex:gpt-6.3-astra` benched as the author's vendor.
+- Planner: not spawned (pin `codex:gpt-6.2-sol`). The build waits on D-FLEET-55.
+- Executor: not spawned (resolver `recipe codex:gpt-6.2-sol`). The one-off trim was an operational command the ticket authorised, run by the controller and verified by the judge.
+- Evaluator: resolver `agent-tool sonnet declared:alias-pin`. Ran as Agent tool `model=sonnet`, `MISSION-ROLE: evaluator`, foreground, read-only: 88,655 tok, 12 tool calls, 92 s.
+- Judge independence: sonnet is neither the codex designer nor the opus controller.
+- Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. Designer and evaluator ran. Planner and executor were not reached because the build is ruling-gated. No role was unspawnable and no fallback was used.
+- Driver routing note verbatim: (empty).
+- Cost: metered about $0.07 (quorum). Quota buckets: codex (designer), claude (fable quorum seat via `claude -p`).

@@ -1,0 +1,78 @@
+{
+  "doc": "design_docs/planned/v1_0_1/m-fleet-mission-gocache-bound.md",
+  "iso_ts": "2026-12-12T06:40:15Z",
+  "reviewers": [
+    {
+      "model": "oc-kimi-k3-1-pro",
+      "cost_usd": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "present": false,
+      "absent_reason": "unreachable",
+      "error": "ollama error: 429 Too Many Requests: you (marked) have reached your weekly usage limit, upgrade for higher limits: https://ollama.com/upgrade or add usage credits: https://ollama.com/settings (ref: b714ecf9-1474-4a91-afed-3bb525e58db3)",
+      "landed": null
+    },
+    {
+      "model": "claude-fable-5-2@claude-p",
+      "cost_usd": 0,
+      "tokens_in": 25407,
+      "tokens_out": 4687,
+      "present": true,
+      "result": {
+        "verdict": "reject",
+        "strongest_objection": "The 100 GiB free-space floor is not shown to be caused by the cache or curable by the trim, and the doc's own numbers suggest it will be a near-permanent trigger. The ticket recorded 59 GiB free, yet before the one-off the volume was already at 94.8 GiB free with the cache still at 39.8 GiB (V9 shows it flat at 39 GB). So about 36 GiB moved for reasons the doc never attributes, and those are in consumers it lists as non-goals. After the best-case trim, free space cleared the floor by only 23.1 GiB, and the doc concedes it 'can stay below the floor after a trim'. Once nothing is older than 72 hours, a floor breach makes every admitted fire of four missions hold the lock, run two `du` probes of up to 120 s and a 256-bucket `find` that reclaims about nothing, and send a 'remaining breach' notice. No cooldown, per-breach dedup or reclaimable-bytes precondition is specified. No V-row checks how `_mc_notify` handles a repeated `mission-gocache` notice, so the overlap with the existing notice machinery is unanalysed. The 60-second deletion budget is also asserted: the trial's elapsed time for 42,579 unlinks was never recorded.",
+        "catch": "Three things to verify or fix. (1) Attribute the 59 → 94.8 GiB free-space swing that happened with the cache flat; if the cache did not cause the ticket's breach, the floor trigger is aimed at the wrong consumer. (2) Add a V-row reading `_mc_notify` and the notice spool for repeated same-key or same-title notices, and specify cooldown and dedup for a persistent breach. (3) V16 and V6 cite line 2226 as the dry-run exit, but V16's `sed` ranges (1275–1335, 2146–2173, 280–316, 2838–2848) do not print it and the `rg` pattern has no dry-run term, so the claim that dry run precedes the cache block is asserted, not shown. Also record the trial trim's wall-clock time to justify the 60-second budget.",
+        "proposed_fix": "Narrow Option A and the D-FLEET-55 row so the floor cannot drive a futile pass. Replace step 3's trigger with: 'Trim on the 40 GiB cap. On a floor breach (\u003c104,857,600 KiB free), trim only if the cache is at least 20 GiB and no trim pass has completed in the last 12 hours, tracked by a stamp file in `~/.ailang/state/` written under the lock. Otherwise log `floor breach, cache not the cause (cache=N GiB)` and skip deletion.' Replace step 5's notice sentence with: 'Send at most one remaining-breach notice per 24 hours per trigger kind, keyed by a stamp; failures always notify.' Add these verification rows. V27: `sed -n` of the `_mc_notify` definition plus the spool's dedup and title handling, with a verdict on repeated `mission-gocache` notices. V28: attribution of the 59 → 94.8 GiB swing, from `du -sk` of the top consumers or the D-FLEET-46 repair record. V29: `time` of a 72-hour `/usr/bin/find … -delete` over a copied cache of at least 40,000 eligible files, to justify or resize the 60-second budget. V16 amended to include `sed -n '2220,2228p'`, showing the dry-run exit. Add TST-GOCACHE-10: 'With free space below the floor, cache below 20 GiB and no file older than 72 hours, two consecutive fires invoke the deletion command zero times and emit exactly one notice.' If V28 shows the cache did not cause the ticket's breach, drop the floor trigger entirely and state the cap-only steady-state reclaim expected against Go's 120-hour trim."
+      },
+      "landed": null
+    },
+    {
+      "model": "gemini-4-neon",
+      "cost_usd": 0.042534,
+      "tokens_in": 9903,
+      "tokens_out": 855,
+      "present": true,
+      "result": {
+        "verdict": "reject",
+        "strongest_objection": "Premise verification and conflict-surface failure on the new volume-wide \u003c100 GiB free-space trigger and notice path: Solution Design #3 and #5 run a full trim plus before/after probe pass (up to 310s budget: two 120s du runs, two 5s df runs, and a 60s find) and invoke _mc_notify on every admitted fire across all four active missions whenever free space stays below 100 GiB, even if non-cache consumers listed in Non-goals cause the pressure and GOCACHE is tiny or empty. Yet V1-V26 never verify _mc_notify's definition, boundedness, or cooldown/deduplication behavior (V2 only reads the call site at lines 2490-2545), and the Conflict Surface (V23-V25) only searched for GOCACHE/ailang-mission-go rather than checking tools/launchd/, D-FLEET-46 commits (74c1768e5, ecc81d3c4), or non-mission dev.ailang.*.plist LaunchAgents for existing df/disk-space monitoring or cleanup machinery.",
+        "catch": "1) Inspect _mc_notify in tools/launchd/mission-control.sh to verify its delivery path, timeout/boundedness (Axiom A5), and whether it rate-limits repeated notices across fires/missions. 2) Search tools/launchd/, commits 74c1768e5 and ecc81d3c4 (D-FLEET-46), and all ~/Library/LaunchAgents/dev.ailang.*.plist for existing df or disk-pressure checks/cleaners and justify overlap or reuse. 3) Guard the \u003c100 GiB free-space trigger with a minimum cache size and zero-eligible-bucket check (avoiding futile double-du loops and empty-path /usr/bin/find errors when non-cache files hold the volume below 100 GiB), specify how notice payload/status crosses the lock subshell boundary (and ensure _mc_bounded children do not inherit fd 9), and add integration tests covering _mc_notify emission/suppression and the empty-bucket low-disk case.",
+        "proposed_fix": "Add Verification Log rows V27 (inspecting _mc_notify definition in tools/launchd/mission-control.sh for bounded wait and cooldown semantics) and V28 (rg for df|disk|free|GIB|GiB across tools/launchd/, git show --stat 74c1768e5 ecc81d3c4, and listing all ~/Library/LaunchAgents/dev.ailang.*.plist to document or rule out overlapping disk-space monitors in Conflict Surface). Revise Solution Design #3/#4/#5 so that: (a) the \u003c100 GiB free-space trigger only invokes trimming when GOCACHE exceeds a minimum floor (e.g., \u003e= 1 GiB) and skips /usr/bin/find with a logged no-op if zero real 00-ff buckets exist; (b) the cache-wide lock uses either an explicit descriptor open/close with trap and 9\u003e\u0026- passed to _mc_bounded or an explicit status file/stdout contract so breach/failure notice data survives subshell exit without leaking fd 9 to watchdogs; and (c) notice cadence under a persistent non-cache \u003c100 GiB floor is explicitly bounded/rate-limited via verified _mc_notify cooldown or a state timestamp. Add TST-GOCACHE-10 verifying that with \u003c100 GiB free and an empty or sub-floor cache, /usr/bin/find is skipped cleanly, and that _mc_notify fires on remaining breach or timeout failure and is suppressed when trim clears the breach."
+      },
+      "landed": null
+    },
+    {
+      "model": "oc-glm-5-4",
+      "cost_usd": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "present": false,
+      "absent_reason": "unreachable",
+      "error": "ollama error: 429 Too Many Requests: you (marked) have reached your weekly usage limit, upgrade for higher limits: https://ollama.com/upgrade or add usage credits: https://ollama.com/settings (ref: 85cf95dc-39db-4df0-9d9f-1842200e154e)",
+      "landed": null
+    }
+  ],
+  "controller_in_session": {
+    "verdict": "pass",
+    "note": "r2: launchd find resolution and the 72h cut measured by controller fixtures; binary path is opt-in and never exports the mission GOCACHE; build still gated on D-FLEET-55."
+  },
+  "synthesis": {
+    "verdict": "blocked",
+    "blocking_objections": [
+      "claude-fable-5-2@claude-p: The 100 GiB free-space floor is not shown to be caused by the cache or curable by the trim, and the doc's own numbers suggest it will be a near-permanent trigger. The ticket recorded 59 GiB free, yet before the one-off the volume was already at 94.8 GiB free with the cache still at 39.8 GiB (V9 shows it flat at 39 GB). So about 36 GiB moved for reasons the doc never attributes, and those are in consumers it lists as non-goals. After the best-case trim, free space cleared the floor by only 23.1 GiB, and the doc concedes it 'can stay below the floor after a trim'. Once nothing is older than 72 hours, a floor breach makes every admitted fire of four missions hold the lock, run two `du` probes of up to 120 s and a 256-bucket `find` that reclaims about nothing, and send a 'remaining breach' notice. No cooldown, per-breach dedup or reclaimable-bytes precondition is specified. No V-row checks how `_mc_notify` handles a repeated `mission-gocache` notice, so the overlap with the existing notice machinery is unanalysed. The 60-second deletion budget is also asserted: the trial's elapsed time for 42,579 unlinks was never recorded.",
+      "gemini-4-neon: Premise verification and conflict-surface failure on the new volume-wide \u003c100 GiB free-space trigger and notice path: Solution Design #3 and #5 run a full trim plus before/after probe pass (up to 310s budget: two 120s du runs, two 5s df runs, and a 60s find) and invoke _mc_notify on every admitted fire across all four active missions whenever free space stays below 100 GiB, even if non-cache consumers listed in Non-goals cause the pressure and GOCACHE is tiny or empty. Yet V1-V26 never verify _mc_notify's definition, boundedness, or cooldown/deduplication behavior (V2 only reads the call site at lines 2490-2545), and the Conflict Surface (V23-V25) only searched for GOCACHE/ailang-mission-go rather than checking tools/launchd/, D-FLEET-46 commits (74c1768e5, ecc81d3c4), or non-mission dev.ailang.*.plist LaunchAgents for existing df/disk-space monitoring or cleanup machinery."
+    ],
+    "absent_reviewers": [
+      {
+        "model": "oc-kimi-k3-1-pro",
+        "reason": "unreachable"
+      },
+      {
+        "model": "oc-glm-5-4",
+        "reason": "unreachable"
+      }
+    ],
+    "total_cost_usd": 0.042534,
+    "total_tokens_in": 35310,
+    "total_tokens_out": 5542
+  }
+}

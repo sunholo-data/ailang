@@ -1,29 +1,31 @@
-# Fleet mission dashboard — iteration 192
+# Fleet mission dashboard — iteration 193
 
 Updated 2026-12-12; scheduled unattended. Bookkeeping issue: see `~/.ailang/state/mission-fleet-gh-issue` (#2670 this week).
 
-- **Outcome: PARKED (design only).** Ticket `fleet:idle-precheck-woken-by-expiry-and-unrelated-ci` was designed ([doc](planned/v1_0_1/m-fleet-idle-precheck-cost.md)). The design quorum blocked twice on the only buildable part (absent required context), so nothing was built.
-- **New ask, D-FLEET-54:** change the fleet idle pre-check so an unchanged ticket set idles for free. Recommended A:
-  - 7-day fleet expiry.
-  - Dev required checks hashed only while a fleet PR is open.
-  - Sonnet 20-min re-screen on an expired match.
-  - Default: no change.
-- **Attended rulings acknowledged:** D-FLEET-44 = B, 45 = B, 52 = A-general, 53 = A (`4c791a908`). M-MISSION-WORKTREE-SLOTS closed. Provenance reads `fleet` (bot identity); treated as attended, and flagged.
-- **Independent judge (sonnet): PASS 78.** Its strongest objection: A's blind spot is a fleet-scope dev red while no fleet PR is open. Now stated in the row.
-- **Open tickets: 2.**
-  - Row 87 (this one): PARKED on D-FLEET-54.
-  - Row 88 (disk, mission GOCACHE 39 G, volume 90%): NEXT.
-- **Dev CI:** 23 checks green at `4c791a908`.
+- **Outcome: DELIVERED.** Ticket `disk:rig-data-volume-94pct-mission-gocache-at-cap`:
+  - One-off clean (needs no ruling): a 72-hour age trim of the mission Go cache, 39.8 → 11.6 GiB. Volume 94.8 → 123.1 GiB free.
+  - The bounded policy went to Mark as **D-FLEET-55** ([doc](planned/v1_0_1/m-fleet-mission-gocache-bound.md)).
+  - The ticket is resolved once the record PR merges.
+- **New ask, D-FLEET-55:** may the driver age-trim the mission Go cache, amending D3's "never auto-cleaned"?
+  - A (recommended): delete files 72 h or older when the cache reaches 40 GiB, under a cache-wide lock, bounded and logged. Cap only, no free-space floor.
+  - B: `go clean -cache` at the cap.
+  - C: D3 as ratified. This is the default.
+  - Note: A bounds the cache, not the volume. It would not have fired at the ticket's own 39.8 GiB reading.
+- **Quorum:** BLOCKED r1 and r2 at N-1 (kimi and glm unreachable). The round-2 fixes were applied under the narrow-refinement carve-out.
+- **Independent judge (sonnet): PASS 82.** Its five non-blocking fixes were applied.
+- **Open tickets:** 2, which drops to 1 after the resolve.
+  - Row 87 (idle pre-check): PARKED on D-FLEET-54.
+- **Dev CI:** 19 checks green at `87e53fe5b`.
 - **Latest release:** v1.0.0.
 - **Routing:** as configured.
   - Controller: opus.
-  - Designer: opus (claude-sub), one doc plus one revision.
-  - Quorum: astra + gemini-4-neon; glm and kimi unreachable.
+  - Designer: `codex:gpt-6.2-sol` (rotation), one doc plus one revision.
+  - Quorum: fable (`claude -p`) and gemini-4-neon.
   - Judge: sonnet.
-  - Planner, executor: not reached.
-- **Quota posture:** metered about $0.10 (quorum).
-- **Routing flag:** `gpt-6.3-astra` (quorum seat) is outside the D-FLEET-12 allowlist.
-- **Harness share (last 20 log headlines):** 8/20.
-- **Parked on Mark:** D-FLEET-54.
-- **Next fire:** row 88: a GOCACHE bound as a decision row against D3, plus a one-off clean.
-- **Evidence:** [log](fleet-mission-log.md), [iteration192/](fleet-mission-evidence/iteration192/).
+  - Planner and executor: not reached, because the build is ruling-gated.
+- **Quota posture:** metered about $0.07 (quorum). Buckets: codex, claude.
+- **Routing flag:** the routing-models check names `gpt-6.3-astra`, the benched author-vendor seat. It did not run.
+- **Harness share (last 20 log headlines):** 9/20.
+- **Parked on Mark:** D-FLEET-54 and D-FLEET-55.
+- **Next fire:** row 87 once D-FLEET-54 is answered. The D-FLEET-55 build once A is ruled. Otherwise idle.
+- **Evidence:** [log](fleet-mission-log.md), [iteration193/](fleet-mission-evidence/iteration193/).
