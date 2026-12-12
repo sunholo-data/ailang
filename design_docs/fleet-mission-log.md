@@ -1483,3 +1483,66 @@ V1, which owns repo reds, is disabled. Half 1 is in Authority (`tools/launchd/**
 - Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. Designer and evaluator ran. Planner and executor were not reached because the build is ruling-gated. No role was unspawnable and no fallback was used.
 - Driver routing note verbatim: (empty).
 - Cost: metered about $0.07 (quorum). Quota buckets: codex (designer), claude (fable quorum seat via `claude -p`).
+
+## 194 — 2026-12-12 — NONE: the one open ticket (row 87) is ruling-gated on D-FLEET-54 and the D-FLEET-55 build waits on its ruling; directives and ledger unchanged since 193, dev green on all 19 checks (independent sonnet judge NONE 88%) [ADMIN]
+
+**Pick**: NONE. Iteration 193's **Next** was (1) row 87 once D-FLEET-54 is answered, (2) the D-FLEET-55 build once Mark rules A, (3) the codex-lane `completed_at` fix (165), attended, and (4) otherwise idle. (1) and (2) are unanswered and (3) is attended, so the fire is (4). 193's record PR #2723 merged as `aad1821e0` before this fire, so nothing needed landing.
+
+**Preflight / observe** ([gates](fleet-mission-evidence/iteration194/gates.md)):
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN. `MISSION_ROUTING_NOTE`: planner and executor codex lanes over the daily ration (probe rc 75), handed to opus and `claude:claude-sonnet-5-5`. Neither role was reached.
+- Skill: SKILL.md and all 13 `resources/*.md` match origin/dev per file, at both the resolved symlink target and the pin's own copy.
+- Directives: 0 allowlisted in 17 comments on #2670. The judge also read 0 in 38 comments on #2504.
+- Self-notices: the same two #2504 crash notices, already credited (175 and 180). 0 transcript notices.
+- Ledger valid. OPEN rows are D-FLEET-54 and D-FLEET-55, unchanged.
+- Tickets: 1, `fleet:idle-precheck-woken-by-expiry-and-unrelated-ci` (row 87). 193's disk ticket is resolved.
+- Commits since 193's base `87e53fe5b`: only 193's own record.
+- Died-mid-flight traces: no open `fleet/` PR. Slot `record-1` acquired clean.
+- The driver took this fire's idle snapshot (`tickets=1 open=2 required=6 red=0`).
+- Dev CI at `aad1821e0`: 19 check-runs, all success.
+
+**Did**:
+- Ran the independent judge on the pick before writing this record: NONE, about 88% ([judge](fleet-mission-evidence/iteration194/judge.md)).
+- Checked the judge's strongest objection first-hand. Its proposed narrower cause-3 fix ("an absent required context means do not record idle") is what the driver already does. 190's addendum recorded exactly that no-record, and the ticket names it as the cost. So the objection yields no pick.
+- Wrote this record from slot `record-1` at `aad1821e0` on `fleet/i194-record`.
+
+**Ruled out**:
+- Building cause 3 of row 87 alone. 192's quorum blocked it twice, D-FLEET-54 = A makes it moot, and a third attempt with no new input would be self-sourcing.
+- Building the D-FLEET-55 trim. It amends ratified D3, so it waits on Mark (default C).
+
+**Retro lane**:
+- No new skill friction.
+- Harness share over the last 20 log headlines, including this one: 9/20 (all 20 tagged). For the fleet that is its product work, not a breach.
+
+**Progress**:
+- Clause 1 UNMEASURED.
+- Clause 2: row 87 ruling-gated on D-FLEET-54, about 17 h since filing.
+- Clause 3 MET (1 open).
+- Clause 4: a NONE fire, but it does NOT record its idle fingerprint. Gate 5's IDLE RECORD rule records only a fire with no failed probe and no role fallback, and this fire's driver probed the codex lane at rc 75 (over the daily ration) and handed the planner and executor to Anthropic lanes. Neither role was reached and the verdict does not depend on them, but the rule is literal. The next fleet fire therefore runs in full once.
+- Clause 5 preserved: record-only, nothing in the harness changed.
+- Goal unmoved.
+
+**Validation**: darwin/arm64. Before the record commit:
+- `mission_decisions.sh --check`.
+- `go test ./internal/mission/ -run Canonical`.
+- The stamp regex.
+- The STATUS rotation assertions: 191 moved to the archive (charter 465 → 465), 3 stamps stay live, and the `CURRENT GOAL` heading is still present.
+- The secret scan on every staged evidence file.
+
+**Landing**: record-only PR `fleet/i194-record`, merged when its own required checks are green. The outcome is in the Gate-5 report on #2670.
+
+**Next**:
+1. Row 87 once D-FLEET-54 is answered.
+2. The D-FLEET-55 build once Mark rules A (file it as a ticket citing the row).
+3. The codex-lane `completed_at` fix (165), attended.
+4. Otherwise idle.
+
+**Routing evidence**: base=`aad1821e0ec0dc64582d3cb85c6451a3b0c86284`@2026-12-12T13:38:06Z (record gate4; Gate 1 base was the same SHA @2026-12-12T13:36:09Z).
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer: not spawned (resolver `recipe claude:claude-opus-5-5`). No pick, so nothing to design.
+- Planner: not spawned (resolver `agent-tool opus`, handed from the over-ration codex lane). Nothing to plan.
+- Executor: not spawned (resolver `recipe claude:claude-sonnet-5-5`, handed from the over-ration codex lane). Nothing to build.
+- Evaluator: resolver `agent-tool sonnet`. Run as Agent tool `model=sonnet`, `MISSION-ROLE: evaluator`, foreground, read-only: 1 spawn, 56,454 tok, 3 tool calls, about 19 s.
+- Judge independence: sonnet ≠ opus controller, and it was not given the controller's verdict.
+- Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran. Designer, planner and executor had no work on a no-pick fire. No role was unspawnable and no fallback was used.
+- Driver routing note verbatim: lanes degraded: ; `planner`: **codex** lane `gpt-6.2-sol` unusable (probe rc=`75` — over daily ration) → handed to `opus`; `executor`: **codex** lane `gpt-6.2-sol` unusable (probe rc=`75` — over daily ration) → handed to `claude:claude-sonnet-5-5`
+- Cost: metered $0.
