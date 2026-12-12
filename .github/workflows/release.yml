@@ -512,7 +512,7 @@ jobs:
       # with "Cannot upload assets to an immutable release". The
       # finalize-release job below flips draft=false after provenance
       # uploads its attestation.
-      uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3
+      uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
       with:
         name: AILANG ${{ steps.get_version.outputs.VERSION }}
         body_path: changelog.md
