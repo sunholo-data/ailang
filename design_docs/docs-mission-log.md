@@ -1842,3 +1842,16 @@ passed for 33 of 39 selected examples. Six passed type checking only (five unava
 effects and one missing exported main). The commands reported changes to
 docs/docs/roadmap/index.md and tests/results/summary.txt. Git and Terraform were
 unavailable in this profile. No commit or deploy verification. Keep docs-16 open.
+
+## 2026-12-12 — docs-16 Pub/Sub push notifications (World, pending verification)
+
+Corrected the truncated Base64 payload in the cloud messaging guide and distinguished
+the Firestore document ID from the Pub/Sub notification ID. Checked the inbox ordering
+key against internal/pubsub/publisher.go and the attributes against topics.go.
+Removed fixed retry and dead-letter assumptions. The guide shrank from 821 to 807
+lines. The decoded JSON matches the curl example and all 22 local links match headings.
+
+World classified all four checks as short-only. docs-sync passed and all 29 benchmark
+tests passed. The build timed out twice at nine seconds. verify-examples failed at
+mktemp and changed tests/results/summary.txt. Direct runs passed for 33 of 39 programs.
+The six others passed type checking only. No Git command was available. Keep docs-16 open.

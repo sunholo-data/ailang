@@ -683,16 +683,12 @@ has deployed the reported `head_commit` before showing the preview.
 
 ## Push Endpoint Format (For Server-Side Integration)
 
-If you're building a server that receives Pub/Sub push messages (e.g., your own Cloud Run service subscribing to AILANG topics), here's the push envelope format:
-
-### Pub/Sub Push Envelope
-
-Pub/Sub POSTs this JSON to your endpoint:
+With wrapped push delivery, Pub/Sub sends an HTTP POST like this for an AILANG message notification.
 
 ```json
 {
   "message": {
-    "data": "eyJtZXNzYWdlX2lkIjoiNTUwZTg0MDAuLi4ifQ==",
+    "data": "eyJtZXNzYWdlX2lkIjoiNTUwZTg0MDAtZTI5Yi00MWQ0LWE3MTYtNDQ2NjU1NDQwMDAwIn0=",
     "messageId": "1234567890",
     "attributes": {
       "inbox": "design-doc-creator",
@@ -701,35 +697,25 @@ Pub/Sub POSTs this JSON to your endpoint:
       "category": "feature",
       "message_type": "request"
     },
-    "publishTime": "2026-03-10T15:00:00.000Z"
+    "publishTime": "2026-03-10T15:00:00.000Z",
+    "orderingKey": "design-doc-creator"
   },
   "subscription": "projects/PROJECT/subscriptions/your-subscription"
 }
 ```
 
-**`data` field**: Base64-encoded JSON. Decode to get:
-
-```json
-{"message_id": "550e8400-e29b-41d4-a716-446655440000"}
-```
+Base64-decode `message.data` and parse the JSON to get `{"message_id":"550e8400-e29b-41d4-a716-446655440000"}`.
+Use `message_id` to fetch the Firestore document and deduplicate deliveries. Pub/Sub assigns `message.messageId` to the notification.
 
 ### Response Semantics
 
-| HTTP Status | Pub/Sub Behavior |
-|-------------|-----------------|
-| **200** | ACK — message removed from queue |
-| **500** | NACK — message retried with exponential backoff |
-
-**Important**: Return 200 for malformed messages too (prevents infinite retry loops). Only return 500 for transient errors you want retried.
+Return HTTP 204 after processing succeeds. Return 500 for a transient failure so Pub/Sub can retry.
+If a payload is malformed, save it for inspection before acknowledging it.
 
 ### Retry Policy
 
-| Setting | Value |
-|---------|-------|
-| Min backoff | 10 seconds |
-| Max backoff | 600 seconds (10 min) |
-| Max delivery attempts | 5 |
-| Dead letter | Messages moved to `ailang-dead-letter` topic after 5 failures |
+Check the subscription’s retry and dead-letter policies. Backoff intervals are configurable.
+If dead-letter forwarding is enabled, Pub/Sub treats the maximum delivery attempt count as approximate.
 
 ## Authentication
 
