@@ -1,0 +1,23 @@
+[
+  {
+    "signature": "fleet:idle-precheck-woken-by-expiry-and-unrelated-ci",
+    "slots_lost": 1,
+    "blocking": "none",
+    "missions": [
+      "attended"
+    ],
+    "first_seen": "2026-12-11T21:10:50.485022Z",
+    "last_seen": "2026-12-11T21:10:50.485022Z",
+    "message_ids": [
+      "inbox_1797023450485_90cd34a3"
+    ],
+    "latest": {
+      "mission": "attended",
+      "iteration": 0,
+      "signature": "fleet:idle-precheck-woken-by-expiry-and-unrelated-ci",
+      "blocking": "none",
+      "evidence": "Fleet spends 30-45 min of Opus to conclude \"nothing workable\" when its ticket set is unchanged. Measured 2026-12-11 (attended): run 10:37 (2643 s) and 17:10 (1968 s) both NONE on an identical 12-ticket set. Three causes, all in the idle pre-check: (1) the no-pick idle record expires after 24h (\"no-pick idle record expired — proceeding with a full fire\", 10:53) and forces a full fire even though nothing changed; (2) the fingerprint includes dev's required-context red count (red=0 at 04:53, red=1 at 17:38), so an unrelated CI flip on dev wakes the fleet; (3) the snapshot fails on the docs-gate lookback (\"required contexts unresolved after dev lookback: jq: error ... unresolved: docs-gate\", 10:54), so the fire cannot record its idle state at all (also seen at iteration 190). Ask (Mark, attended 2026-12-11: \"if nothing to do, it shouldn't spend so long deciding\"): an unchanged ticket set + ledger + directives should idle for free regardless of age or unrelated dev CI churn; and when a full fire is needed only to re-screen, cap it (a cheap model or a short budget) instead of a full Opus iteration. Evidence: /tmp/ailang-mission-fleet.log 2026-12-11, ~/.ailang/state/mission-fleet-slot-verdicts.log.\n",
+      "workaround": "none"
+    }
+  }
+]

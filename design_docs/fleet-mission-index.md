@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 195 | 2026-12-12 | NONE: the one open ticket (row 87) still waits on D-FLEET-54 and the D-FLEET-55 build on its ruling; directives, ledger and tickets unchanged since... |
 | 194 | 2026-12-12 | NONE: the one open ticket (row 87) is ruling-gated on D-FLEET-54 and the D-FLEET-55 build waits on its ruling; directives and ledger unchanged sinc... |
 | 193 | 2026-12-12 | disk ticket DELIVERED: a one-off 72-hour trim freed 28 GiB of the mission Go cache, and the bounded policy went to Mark as new ask D-FLEET-55 (cap-... |
 | 192 | 2026-12-12 | idle-precheck ticket DESIGNED and PARKED on new ask D-FLEET-54: the design quorum blocked twice on the only buildable part (absent required context... |
