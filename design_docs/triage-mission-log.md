@@ -619,3 +619,23 @@ Append-only, one entry per iteration, newest at the bottom. Charter: [triage-mis
 **Retro** — Harness share 0/20 tagged records. The last three reviewed iterations advanced coverage or shadow evidence under clauses 1 and 3. No product landing or routing change. Retain the per-subject judge tally. Packet not due because the fire began at 06:28 UTC.
 
 **Next** — Recheck changes, held verdicts and the oldest stale issues. Await attended disposition of the record and the OPEN decisions. [Bookkeeping](https://github.com/sunholo-data/ailang/issues/2675)
+
+## 91 — 2026-12-13 — queue delta: #2391 retired, five relayed rulings recorded [ADMIN]
+
+**Picked** — Item list of four from 22 cards, 31 PRs and 151 issues: held issue #2391, stale draft #1726 and the two cards not yet in the ledger (task-682f80f3, task-c849bb00). Selection counts: changed 2, held 1, stale 1. Sibling-mission PRs and bookkeeping threads excluded.
+
+**Reality check** — SKILL.md matched origin. Of 13 resource files only gate-3-route.md differed, and this branch does not read it. The record branch triage/i65-record rebased cleanly onto origin/dev 5d9151569 (25 commits). Ledger check passed with 108 rows.
+
+**Shipped** — [Verdicts](https://github.com/sunholo-data/ailang/issues/2675#issuecomment-7668027436). #2391 closed as fixed (b9da179b6). #1726 labelled needs-decision. No new attestation: #2716 already carries one at the same head.
+
+**Judge** — Verifier Anthropic Sonnet 5.5, judge OpenAI gpt-6-luna through codex, so the vendors differ. Four of four CONCUR, after a first pass in which the sandbox had no network and three items came back DISSENT; the controller then supplied fetched facts and reran.
+
+**Decisions** — Recorded A for D-TRIAGE-86, 89, 90, 94 and 95 from the Daneel relay DNL-b546a4 (id=IC_kwDOP3Mz2c8AAAAByHnf0Q). Each retirement is an attended coordinator action. Relay DNL-86dce1 (id=IC_kwDOP3Mz2c8AAAABv8vGBA) was already recorded. Packet not due: 07:14 UTC is outside the 18:00-05:00 window.
+
+**Progress** — Goal unmoved. Four verdicts appended to the shadow ledger (iteration 91).
+
+**Ruled out** — A codex judge DISSENT caused by no network is not a substantive dissent. Iteration 90 left no log entry on this branch.
+
+**Retro** — Verifier and judge both resolve to the Sonnet pin, so the vendor split needed a manual codex judge. Harness share 0/4.
+
+**Next** — Recheck changes and the oldest stale issues. Mark answers the open rows and disposes of the record PR.
