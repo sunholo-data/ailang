@@ -1916,3 +1916,20 @@ the production build timed out after nine seconds on repeated attempts.
 verify-examples failed at mktemp. Direct runs succeeded for 33 of 39 programs.
 The other six exited 2 and passed type checking. Restored and compared the
 design index and test summary. Git unavailable. Keep docs-16 open.
+
+## 2026-12-13 — docs-16 dashboard WebSocket events (World, pending verification)
+
+Shortened the cloud messaging guide from 565 to 550 lines. Checked the timestamp,
+event envelope and seven stream types against internal/websocket and the Pub/Sub
+bridge against internal/server/pubsub_events.go. Documented best-effort delivery
+and the difference between WebSocket and Pub/Sub payloads. All 25 local links
+resolve. Navigation unchanged (6 navbar items, 15 static sidebar categories,
+145 static entries, depth 3). No live dashboard test.
+
+World rejected long runs for all four commands. All 29 benchmark tests passed.
+Sync and build timed out at nine seconds on retries. The verifier failed at
+mktemp. Direct IO-only runs passed for 28 programs and the remaining 11
+passed type checking. Sync truncated docs/docs/design-docs.md. Reconstructed
+the index from the generated prefix and source titles and verified the saved
+copy (1,471 documents). Compare that file and tests/results/summary.txt with
+HEAD before committing. No Git access in the profile. Keep docs-16 open.

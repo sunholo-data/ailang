@@ -272,21 +272,10 @@ Decode `json.loads(message.data)` inside the callback when you need the event de
 
 ### Live Build Progress via WebSocket (Dashboard)
 
-The AILANG Dashboard provides a WebSocket endpoint for real-time task streaming without GCP SDKs. Connect to the dashboard's WebSocket and receive `TaskStreamEvent` messages as tasks execute.
-
-**Dashboard URL**: `wss://your-dashboard.run.app/ws` (or `ws://localhost:1957/ws` locally)
-
-**How it works**: The cloud executor publishes **all mid-execution events** (text, tool_use, tool_result, error, turn_start, turn_end, status) to the `ailang-events` Pub/Sub topic via `PubSubBroadcaster`. The dashboard's `PubSubEventSubscriber` pulls from the `ailang-events-dashboard` subscription and calls `BroadcastTaskEvent()` to relay events to all connected WebSocket clients.
-
-**Full streaming chain**:
-
-```mermaid
-flowchart TD
-    Job["Cloud Run Job (agent executor)<br/>OnText (1/500ms), OnToolUse, OnToolResult, OnError, OnMetrics"] --> PS["PubSubBroadcaster.Broadcast()<br/>Publishes TaskStreamEvent to ailang-events"]
-    PS --> Sub["Dashboard (PubSubEventSubscriber)<br/>Pulls ailang-events-dashboard -> BroadcastTaskEvent()"]
-    Sub --> WS["WebSocket /ws endpoint"]
-    WS --> Client["Your Client (browser, portal, CLI)"]
-```
+Connect to the dashboard at `wss://your-dashboard.run.app/ws` (locally, `ws://localhost:1957/ws`).
+In cloud mode the dashboard forwards task events from Pub/Sub to every connected client.
+Slow clients can miss updates. Use [completion notifications](#completion-notifications)
+to confirm the final result.
 
 A dashboard bound to a non-loopback address requires credentials even for same-origin connections.
 Trusted clients can send the coordinator key as a bearer token. With Firebase enabled, a Viewer
@@ -303,39 +292,35 @@ can be shared by many requests.
 
 #### WebSocket Message Format
 
+Filter incoming messages by `type === "task_stream"` and then by `data.task_id`.
+The dashboard adds a `timestamp` in Unix milliseconds and wraps the task event in `data`.
+A direct Pub/Sub subscriber receives the inner event as the message body.
+
 ```json
 {
   "type": "task_stream",
+  "timestamp": 1797168000000,
   "data": {
     "task_id": "task-29404032",
     "stream_type": "text",
     "turn_num": 3,
-    "text": "Let me fix the parser...",
-    "agent_id": "sprint-executor",
-    "workspace": "/workspace/project",
-    "status": "running"
+    "text": "Checking the parser..."
   }
 }
 ```
 
-**TaskStreamEvent fields:**
+Use `data.stream_type` to decide which optional fields to read. Zero values and empty strings can be omitted.
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `task_id` | string | Task identifier assigned by the coordinator |
-| `stream_type` | string | Event type (see table above) |
-| `turn_num` | int | Agent turn number |
-| `text` | string | Model text output (for `text` events) |
-| `tool_name` | string | Tool name (for `tool_use` / `tool_result`) |
-| `tool_input` | string | Tool input JSON (truncated to 1000 chars) |
-| `tool_output` | string | Tool output (truncated to 2000 chars) |
-| `status` | string | `running`, `completed`, `failed` (for `status` events) |
-| `error_msg` | string | Error message (for `error` events) |
-| `tokens_in` | int | Input tokens used |
-| `tokens_out` | int | Output tokens used |
-| `cost` | float | Execution cost in USD |
-| `agent_id` | string | Agent identifier (e.g., `"sprint-executor"`) |
-| `workspace` | string | Working directory path |
+| Stream type | Fields in `data` |
+|-------------|------------------|
+| `turn_start`, `turn_end` | `turn_num` |
+| `text` | `text` |
+| `tool_use` | `tool_name`, `tool_input` |
+| `tool_result` | `tool_name`, `tool_output` |
+| `error` | `error_msg` |
+| `status` | `status` (for example, `running`, `completed` or `failed`) |
+
+Events can also include `agent_id`, `workspace`, `tokens_in`, `tokens_out`, `cost` and `duration_sec`.
 
 #### Comparison: WebSocket vs Pub/Sub for Events
 
