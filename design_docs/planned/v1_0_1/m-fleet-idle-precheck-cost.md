@@ -1,6 +1,6 @@
 # M-FLEET-IDLE-PRECHECK-COST — the fleet idle record survives an absent required context; expiry, dev-red input and re-screen cap park for Mark
 
-**Status**: Planned — PARKED on D-FLEET-54 (iteration 192). Design quorum BLOCKED in round 1 (pending folded into absent; fixed in r1) and round 2 (a 40-commit walk lets a context pending at the tip resolve to an older green; a single renamed context reads `absent` forever). Under the one-revision protocol the cause-3 build is not planned. D-FLEET-54 = A drops cause 3 in favour of gating the required-check input on an open fleet PR.
+**Status**: In progress — D-FLEET-54 = A ruled build; M1 (7-day fleet expiry + open-fleet-PR gate) landed, M2 (re-screen) next. Cause 3 dropped by the ruling.
 **Target**: v1.0.1
 **Priority**: P2. Avoidable fleet NONE fires cost 12,389 s of opus controller time over the arm's 9 live days (measured below).
 **Estimated**: 0.5 day for the build scope (cause 3). The decision rows cost nothing to file.
@@ -8,6 +8,10 @@
 **Planner-Lane**: codex:gpt-6.2-sol
 **Ticket**: fleet queue, signature `fleet:idle-precheck-woken-by-expiry-and-unrelated-ci` (attended, for Mark, 2026-12-11)
 **Governing ruling**: D-FLEET-49 = A (Mark, attended 2026-12-01), `design_docs/fleet-mission.md:203`
+
+## Ruled build (D-FLEET-54 = A, Mark, attended 2026-12-13)
+
+Built as ruled, in two milestones. (1) Fleet idle records expire after 7 days (`604800` s); product missions keep 24 h. (2) The fleet fingerprint hashes dev's required-check rows only while an open PR with head `fleet/*` exists. The fire's own record PR cannot appear at any call site: the pre-check runs before the fire, `--snapshot` before the controller, and `--record` reads no PRs. Otherwise it writes the one row `required-gated no-open-fleet-pr`, reads no protection or check-runs, and shows `required=gated`. A failed, empty or truncated PR list refuses, and the fire runs in full. (3) An expired fleet record whose inputs still match makes the fire a sonnet re-screen (`claude:claude-sonnet-5-5`, 1200 s, one attempt, read-only, prompt in the driver). The driver records a single exact NO through `--record`. YES or unclear records nothing, and the next scheduled fire runs in full. **Cause 3 (the 40-commit lookback and `absent` token) was dropped by the ruling and not built**; the "Build scope (cause 3 only)" section below is historical. The accepted blind spot: with no fleet PR open, a new required red on dev no longer wakes the fleet; it waits for another input or the 7-day expiry. Interpretations of the ruling's words are listed in the iteration-197 plan.
 
 **Revision 1 (round-1 quorum BLOCKED, astra and neon).** Draft 1 folded "only pending runs"
 into `absent`, which turned a fail-open refusal into a stable token. Pending is now a

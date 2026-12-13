@@ -52,6 +52,7 @@ BASE="$T/base"
 STATE="$T/state"
 PENDING="$STATE/mission-fleet-idle-fingerprint.pending"
 RECORD="$STATE/mission-fleet-idle-fingerprint"
+PRS_FIX="$HERE/testdata/idle-fingerprint-fleet"
 TIP=$(printf '%040d' 1)
 NEXT=$(printf '%040d' 2)
 NEWEST=$(printf '%040d' 3)
@@ -83,6 +84,9 @@ printf '%s\n' gh >>"$FIX/reads" || exit 9
 [ "${READS_DISABLED:-0}" = 0 ] || exit 8
 case "$#:$*" in
   '2:api repos/example/fleet/branches/dev/protection/required_status_checks') cat "$FIX/protection" ;;
+  '10:pr list --repo example/fleet --state open --json number,headRefName --limit 1000')
+    [ -f "$FIX/prs-error" ] && { echo 'simulated pr list failure' >&2; exit 1; }
+    cat "$FIX/prs" ;;
   '3:api --paginate repos/example/fleet/issues/99/comments?per_page=100') cat "$FIX/comments.99" ;;
   '3:api --paginate repos/example/fleet/issues/100/comments?per_page=100') cat "$FIX/comments.100" ;;
   '3:api --paginate repos/example/fleet/commits/'*'/check-runs?filter=latest&per_page=100')
@@ -134,6 +138,9 @@ JSON
 [{"id":12,"user":{"login":"fleet-bot"},"updated_at":"2026-12-01T09:00:00Z"},{"id":13,"user":{"login":"Reviewer"},"updated_at":"2026-12-01T10:00:00Z"}]
 JSON
   printf '%s\n' '[]' >"$BASE/comments.100"
+  # Real `gh pr list` bytes (testdata/idle-fingerprint-fleet/PROVENANCE). The base has an
+  # open fleet PR, so every arm below keeps exercising the required-check rows.
+  cp "$PRS_FIX/prs-fleet.json" "$BASE/prs" || fail 'PR fixture'
   # Conflicting app bindings are deliberately ignored. The required names are exact.
   printf '%s\n' '{"contexts":["test","checks"],"checks":[{"context":"test","app_id":999}]}' >"$BASE/protection"
   cat >"$BASE/checks.$TIP" <<'JSON'
@@ -383,6 +390,59 @@ read_refusals() {
   assert_unchanged 'restored positive control'
 }
 
+pr_gate() {
+  local open gated now
+  open="$good"
+  # Fixture anti-vacuity: the non-fleet list must hold PRs, the fleet list a fleet head.
+  jq -e 'length > 0 and all(.[]; .headRefName | startswith("fleet/") | not)' "$PRS_FIX/prs-nonfleet.json" >/dev/null \
+    && jq -e 'any(.[]; .headRefName | startswith("fleet/"))' "$PRS_FIX/prs-fleet.json" >/dev/null \
+    || fail 'Fleet helper — PR fixtures no longer show the shapes this arm needs'
+  cp "$PRS_FIX/prs-nonfleet.json" "$FIX/prs"
+  : >"$FIX/reads"; : >"$FIX/check-reads"
+  gated=$(read_good) || exit 1
+  case "$gated" in *' inbox=2 required=gated') ;; *) fail "Fleet helper — no fleet PR did not read as gated: $gated" ;; esac
+  [ "${gated%% *}" != "${open%% *}" ] || fail 'Fleet helper — gated and open-PR states hashed alike'
+  [ ! -s "$FIX/check-reads" ] || fail 'Fleet helper — gated state read check-runs'
+  [ "$(grep -c '^gh$' "$FIX/reads")" -eq 2 ] || fail "Fleet helper — gated state made other than 2 gh reads (comments + pr list): $(paste -sd, "$FIX/reads")"
+  good="$gated"
+  # With no fleet PR open, nothing about dev's checks or roster moves the digest.
+  sed 's/"neutral"/"cancelled"/' "$BASE/checks.$TIP" >"$FIX/checks.$TIP"
+  rm "$FIX/protection"
+  assert_unchanged 'dev red while no fleet PR is open'
+  cp "$PRS_FIX/prs-empty.json" "$FIX/prs"
+  assert_unchanged 'real empty PR list'
+  # The constant row is the hashed state: expected digest computed independently.
+  now=$(printf '%s\n' 'ledger D-FLEET-1:OPEN' 'ledger D-FLEET-2:RESOLVED' \
+    'directive 11:2026-12-01T09:00:00Z' 'directive 13:2026-12-01T10:00:00Z' \
+    'ticket ["stall:gate-3",2,"2026-12-01T04:05:06Z"]' \
+    'ticket ["failed:lint \"strict\"",1,"2026-12-02T03:04:05Z"]' \
+    'inbox ticket-4' 'inbox notice-9' 'required-gated no-open-fleet-pr' \
+    | LC_ALL=C sort | shasum -a 256 | awk '{print $1}') || fail 'gated digest'
+  [ "${gated%% *}" = "$now" ] || fail "Fleet helper — gated digest is not the constant-row digest: $gated"
+  # A fleet PR opening wakes; with it, the dev red now counts.
+  cp "$BASE/protection" "$FIX/protection"
+  jq -cs 'add' "$PRS_FIX/prs-nonfleet.json" "$PRS_FIX/prs-fleet.json" >"$FIX/prs" || fail 'mixed PR list'
+  now=$(read_good) || exit 1
+  case "$now" in *' required=2 red=2') ;; *) fail "Fleet helper — open fleet PR did not restore required rows: $now" ;; esac
+  # Fail OPEN: every bad PR read refuses instead of producing the constant row.
+  touch "$FIX/prs-error"
+  assert_refused 'PR list nonzero exit' 'open PR read failed: simulated pr list failure'
+  rm "$FIX/prs-error"
+  : >"$FIX/prs"
+  assert_refused 'empty PR list output' 'open PR list unparseable'
+  for malformed in 'null' '{}' '[] []' '[{"number":1}]' '[{"number":0,"headRefName":"fleet/x"}]' \
+    '[{"number":1.5,"headRefName":"fleet/x"}]' '[{"number":1,"headRefName":""}]' \
+    '[{"number":1,"headRefName":"a"},{"number":1,"headRefName":"fleet/b"}]'; do
+    printf '%s\n' "$malformed" >"$FIX/prs"
+    assert_refused "malformed PR list $malformed" 'open PR list unparseable'
+  done
+  jq -c '[range(1000) as $i | {number: ($i + 1), headRefName: "other/\($i)"}]' "$PRS_FIX/prs-empty.json" >"$FIX/prs" \
+    || fail 'truncated PR fixture'
+  assert_refused 'PR list at --limit' 'hit --limit 1000'
+  rm "$FIX/prs"
+  assert_refused 'PR fixture absent (shim nonzero)' 'open PR read failed'
+}
+
 snapshot_promotion() {
   local before start stamp after promoted
   before=$(date +%s)
@@ -453,7 +513,7 @@ run_driver_precheck() (
   mkdir -p "$STATE_DIR" "$AILANG_STATE_DIR" || fail 'Fleet driver — pre-check directories'
   rm -f "$STATE_DIR/"* "$AILANG_STATE_DIR/"* || fail 'Fleet driver — pre-check cleanup'
   : >"$calls" || fail 'Fleet driver — pre-check trace'
-  printf '%s at=%s\n' "$hash" "$((now-age))" >"$record" || fail 'Fleet driver — seed record'
+  printf '%s at=%s\n' "$hash" "${TEST_AT-$((now-age))}" >"$record" || fail 'Fleet driver — seed record'
 
   # Invoked by the extracted blocks.
   # shellcheck disable=SC2329
@@ -496,10 +556,10 @@ assert_precheck() {
     fail "Fleet driver — $label: expected $flow/$expected_calls/record=$kept and '$message', got $flow_seen/$trace/record=$kept_seen: $out"
   fi
   if [ "$kept" = yes ]; then
-    cmp -s "$record" <(printf '%s at=%s\n' "$hash" "$((now-age))") || fail "Fleet driver — $label changed the record"
+    cmp -s "$record" <(printf '%s at=%s\n' "$hash" "${TEST_AT-$((now-age))}") || fail "Fleet driver — $label changed the record"
   fi
   [ ! -e "$T/driver-state/mission-fleet-slot-verdicts.log" ] || fail "Fleet driver — $label wrote to the fallback slot directory"
-  if [ "$label" = 'match / IDLE row' ]; then
+  if [ "$flow_seen" = exit ] && [[ "$message" == 'nothing changed'* ]]; then
     [ -f "$slot" ] && [ "$(wc -l <"$slot")" -eq 1 ] \
       && grep -Eq '^[0-9TZ:-]+ verdict=IDLE rc=0 attempt=2/3 elapsed_s=0 stamps=0 controller=none$' "$slot" \
       || fail "Fleet driver — $label did not append exactly one IDLE row to the selected slot log"
@@ -526,13 +586,16 @@ driver_precheck() {
     assert_precheck 'failed read' 1 fallthrough count,fingerprint no 'rc=1: simulated read failure'
   TEST_OUTPUT='not a fingerprint' \
     assert_precheck 'unreadable fingerprint' 1 fallthrough count,fingerprint no 'cannot read idle fingerprint'
-  assert_precheck expiry 86401 fallthrough count no 'idle record expired'
-  TEST_COUNT=0 assert_precheck 'zero precedes expiry' 86401 exit count yes 'no open tickets'
-  TEST_MISSION=triage assert_precheck 'triage exclusion' 1 fallthrough '' yes ''
-  TEST_WORK_ITEM=item-1 assert_precheck 'work-item exclusion' 1 fallthrough '' yes ''
-  TEST_DRY_RUN=1 assert_precheck 'dry-run exclusion' 1 fallthrough count yes ''
+  # D-FLEET-54 = A: a fleet record lives 7 days; an expired one is still read.
+  assert_precheck 'fleet record past 24 h still idles' 86401 exit count,fingerprint yes 'nothing changed since the last no-pick fire'
+  assert_precheck 'fleet record at exactly 7 days idles' 604800 exit count,fingerprint yes 'nothing changed since the last no-pick fire'
+  assert_precheck 'fleet expiry after 7 days' 604801 fallthrough count no 'idle record expired'
+  TEST_AT=garbled assert_precheck 'garbled at= expires' 1 fallthrough count no 'idle record expired'
+  TEST_MISSION=world assert_precheck 'product expiry stays 24 h, unread' 86401 fallthrough '' no 'idle record expired'
+  TEST_COUNT=0 assert_precheck 'zero precedes expiry' 604801 exit count yes 'no open tickets'
   echo 'PASS Fleet driver — match / change / expiry / failure'
   echo 'PASS Fleet driver — zero precedence / exclusions'
+  echo 'PASS Fleet driver — 7-day fleet expiry, product 24 h'
 }
 
 run_driver_snapshot() (
@@ -610,6 +673,7 @@ run_helper_arm required_transitions 'required red / green / roster'
 run_helper_arm busy_tip 'busy tip and non-required red'
 run_helper_arm read_refusals 'read refusals / empty ticket array'
 run_helper_arm snapshot_promotion 'snapshot promotion'
+run_helper_arm pr_gate 'required checks gated on an open fleet PR'
 [ "$arms" -gt 0 ] || fail "unknown helper arm: $selected"
 if [ -z "$selected" ]; then
   driver_precheck

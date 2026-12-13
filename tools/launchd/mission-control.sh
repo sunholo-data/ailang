@@ -1807,7 +1807,8 @@ fi
 # no-picks. Fleet records a no-pick sustained by the independent judge as NONE when
 # the fire owed no fleet PR landing. Both follow Gate 5's no-park and completion rules.
 # Equal inputs exit before notices and probes, after the fleet ticket count. Records
-# expire after 24h so inputs outside the fingerprint still get a daily full fire.
+# expire so inputs outside the fingerprint still get a full fire: product after 24h,
+# fleet after 7 days (D-FLEET-54 = A).
 # Product and fleet fingerprint reads fail OPEN: the record is an optimisation.
 # Changed/failed reads consume it so "the previous fire was a no-pick" stays true.
 # The record is the snapshot taken at the START of that fire (MISSION IDLE SNAPSHOT,
@@ -1819,13 +1820,17 @@ if [ -n "${MISSION_NAME:-}" ] && [ "$MISSION_NAME" != triage ] \
   if [ -f "$_mi_file" ]; then
     _mi_last=$(head -1 "$_mi_file" 2>/dev/null)
     _mi_at=$(printf '%s\n' "$_mi_last" | sed -n 's/.* at=\([0-9][0-9]*\)$/\1/p')
-    _mi_age=86401
+    _mi_age=604801 # past both expiries
     # Bound the digits before arithmetic (garbage/overflow must expire too).
     if [ -n "$_mi_at" ] && [ "${#_mi_at}" -le 10 ]; then
       _mi_age=$(( $(date +%s) - 10#$_mi_at ))
-      [ "$_mi_age" -ge 0 ] || _mi_age=86401
+      [ "$_mi_age" -ge 0 ] || _mi_age=604801
     fi
-    if [ "$_mi_age" -gt 86400 ]; then
+    _mi_expired=0
+    if [ "$_mi_age" -gt 86400 ] && { [ "$MISSION_NAME" != fleet ] || [ "$_mi_age" -gt 604800 ]; }; then
+      _mi_expired=1
+    fi
+    if [ "$_mi_expired" -eq 1 ]; then
       rm -f "$_mi_file"
       log "$MISSION_NAME: no-pick idle record expired — proceeding with a full fire"
     else

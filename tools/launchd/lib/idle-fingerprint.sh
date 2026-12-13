@@ -212,6 +212,25 @@ fleet_tickets() {
     "$tmp/tickets.json" >"$tmp/tickets" 2>"$tmp/err" || die "ticket JSON unparseable: $(tail -1 "$tmp/err")"
 }
 
+# D-FLEET-54 = A: dev's required checks are a fleet input only while a fleet PR is open.
+# "Other than the fire's own record PR" holds by timing: the pre-check runs before the fire
+# and --snapshot before its controller, so neither can see a record PR this fire opens, and
+# --record reads no PRs. An EARLIER fire's record PR left open counts. A failed, empty or
+# truncated list dies (fail OPEN): it must never yield the constant row.
+fleet_open_prs() {
+  local LIMIT=1000
+  gh pr list --repo "$repo" --state open --json number,headRefName --limit "$LIMIT" \
+    >"$tmp/prs.json" 2>"$tmp/err" || die "open PR read failed: $(tail -1 "$tmp/err")"
+  n_fleet_prs=$(jq -ers --argjson limit "$LIMIT" '
+    if length==1 and (.[0]|type)=="array" then .[0] else error("expected one PR array") end
+    | if length>=$limit then error("PR list hit --limit \($limit) (truncates silently)")
+      elif all(.[]; type=="object" and (.number|type=="number" and .>0 and .==floor)
+          and (.headRefName|type=="string" and length>0)) and (map(.number)|unique|length)==length
+      then map(select(.headRefName|startswith("fleet/")))|length
+      else error("invalid PR fields") end' "$tmp/prs.json" 2>"$tmp/err") \
+    || die "open PR list unparseable: $(tail -1 "$tmp/err")"
+}
+
 fleet_required() {
   local sha
   gh api "repos/$repo/branches/dev/protection/required_status_checks" >"$tmp/protection.json" 2>"$tmp/err" \
@@ -273,7 +292,12 @@ fleet_required() {
 
 if [ "$fleet" -eq 1 ]; then
   fleet_tickets
-  fleet_required
+  fleet_open_prs
+  if [ "$n_fleet_prs" -gt 0 ]; then
+    fleet_required
+  else
+    printf '%s\n' 'required-gated no-open-fleet-pr' >"$tmp/required" || die 'cannot stage gated required row'
+  fi
   : >"$tmp/red"
   : >"$tmp/nightly"
 else
@@ -350,9 +374,13 @@ n_dir=$(grep -c . "$tmp/directives")
 LC_ALL=C sort "$tmp/head" "$tmp/ledger" "$tmp/directives" "$tmp/inbox" "$tmp/red" "$tmp/nightly" "$tmp/tickets" "$tmp/required" >"$tmp/rows" || die 'sort failed'
 hash=$(hash_rows "$tmp/rows") || die 'hash failed'
 if [ "$fleet" -eq 1 ]; then
-  n_tickets=$(grep -c . "$tmp/tickets"); n_required=$(grep -c . "$tmp/required")
-  n_red=$(grep -c ',"red"\]$' "$tmp/required")
-  line="$hash tickets=$n_tickets ledger=$n_ledger open=$n_open directives=$n_dir inbox=$n_in required=$n_required red=$n_red"
+  n_tickets=$(grep -c . "$tmp/tickets")
+  if [ "$n_fleet_prs" -gt 0 ]; then
+    required="required=$(grep -c . "$tmp/required") red=$(grep -c ',"red"\]$' "$tmp/required")"
+  else
+    required='required=gated'
+  fi
+  line="$hash tickets=$n_tickets ledger=$n_ledger open=$n_open directives=$n_dir inbox=$n_in $required"
 else
   n_red=$(grep -c . "$tmp/red")
   line="$hash head=${head_sha:0:7} ledger=$n_ledger open=$n_open directives=$n_dir inbox=$n_in red=$n_red"
