@@ -1179,6 +1179,25 @@ select_model() {
 }
 # ----------------------------------------------------------------------------
 
+# D-FLEET-54 = A: a fleet fire whose inputs equal its expired idle record re-screens on
+# sonnet with a 20-minute budget. Same demotion, ration and probe gates as select_model;
+# an unavailable rung returns 1 and the caller runs a normal full fire instead.
+MC_RESCREEN_MODEL=claude-sonnet-5-5
+MC_RESCREEN_BUDGET=1200
+_mc_select_rescreen() {
+  local id="claude:$MC_RESCREEN_MODEL" rcode
+  if _mc_is_demoted "$id" || _mc_ration_refuses "$id"; then
+    log "re-screen controller $id unavailable (runtime limit or quota admission)"
+    return 1
+  fi
+  _mc_probe "$MC_RESCREEN_MODEL"; rcode=$?
+  if [ "$rcode" -ne 0 ]; then
+    log "re-screen controller $id probe failed (rc=$rcode)"
+    return 1
+  fi
+  _mc_set_controller "$id" "idle re-screen (D-FLEET-54)"
+}
+
 HARD_TIMEOUT="${MISSION_TIMEOUT:-21600}"   # 6h wall-clock kill per iteration
 # Stall watchdog (2026-07-12): a wedged unbounded poll loop (iteration 13's
 # `until COND; do sleep 30; done`) otherwise burns the whole 6h slot before
@@ -1806,26 +1825,33 @@ fi
 # re-deriving the same no-pick verdict. Product missions record completed human-gated
 # no-picks. Fleet records a no-pick sustained by the independent judge as NONE when
 # the fire owed no fleet PR landing. Both follow Gate 5's no-park and completion rules.
-# Equal inputs exit before notices and probes, after the fleet ticket count. Records
-# expire after 24h so inputs outside the fingerprint still get a daily full fire.
+# Equal inputs exit before notices and probes, after the fleet ticket count. Product records
+# expire after 24h so inputs outside the fingerprint still get a daily full fire. A fleet
+# record lives 7 days (D-FLEET-54 = A); an expired one is still compared, and equal inputs
+# make this a re-screen fire (sonnet, 1200 s; IDLE RESCREEN blocks below), not a full fire.
 # Product and fleet fingerprint reads fail OPEN: the record is an optimisation.
 # Changed/failed reads consume it so "the previous fire was a no-pick" stays true.
 # The record is the snapshot taken at the START of that fire (MISSION IDLE SNAPSHOT,
 # below), so anything that changed while it ran differs here and wakes this fire.
 # A dry run neither consumes nor honours a record: it must stay a pure wiring check.
+MC_RESCREEN=0
 if [ -n "${MISSION_NAME:-}" ] && [ "$MISSION_NAME" != triage ] \
    && [ -z "${AILANG_MISSION_WORK_ITEM:-}" ] && [ "${MISSION_DRY_RUN:-0}" != 1 ]; then
   _mi_file="$STATE_DIR/mission-${MISSION_NAME}-idle-fingerprint"
   if [ -f "$_mi_file" ]; then
     _mi_last=$(head -1 "$_mi_file" 2>/dev/null)
     _mi_at=$(printf '%s\n' "$_mi_last" | sed -n 's/.* at=\([0-9][0-9]*\)$/\1/p')
-    _mi_age=86401
+    _mi_age=604801 # past both expiries
     # Bound the digits before arithmetic (garbage/overflow must expire too).
     if [ -n "$_mi_at" ] && [ "${#_mi_at}" -le 10 ]; then
       _mi_age=$(( $(date +%s) - 10#$_mi_at ))
-      [ "$_mi_age" -ge 0 ] || _mi_age=86401
+      [ "$_mi_age" -ge 0 ] || _mi_age=604801
     fi
-    if [ "$_mi_age" -gt 86400 ]; then
+    _mi_expired=0
+    if [ "$_mi_age" -gt 86400 ] && { [ "$MISSION_NAME" != fleet ] || [ "$_mi_age" -gt 604800 ]; }; then
+      _mi_expired=1
+    fi
+    if [ "$_mi_expired" -eq 1 ] && [ "$MISSION_NAME" != fleet ]; then
       rm -f "$_mi_file"
       log "$MISSION_NAME: no-pick idle record expired — proceeding with a full fire"
     else
@@ -1837,6 +1863,12 @@ if [ -n "${MISSION_NAME:-}" ] && [ "$MISSION_NAME" != triage ] \
       if [ "$_mi_rc" -ne 0 ] || ! printf '%s' "$_mi_hash" | grep -Eq '^[0-9a-f]{64}$'; then
         rm -f "$_mi_file" # failed read consumed
         log "$MISSION_NAME: cannot read idle fingerprint (rc=$_mi_rc: $(printf '%s\n' "$MC_BOUNDED_OUT" | tail -1)) — proceeding with a full fire"
+      elif [ "${_mi_last%% *}" = "$_mi_hash" ] && [ "$_mi_expired" -eq 1 ]; then
+        # Kept until the re-screen launches (IDLE RESCREEN SELECT): a fire that yields
+        # before then leaves it for the next fire to re-screen again.
+        MC_RESCREEN=1
+        MC_RESCREEN_AGE_D=$((_mi_age / 86400)); [ "$MC_RESCREEN_AGE_D" -ge 7 ] || MC_RESCREEN_AGE_D=7
+        log "$MISSION_NAME: idle record expired (${MC_RESCREEN_AGE_D}d old) but nothing changed ($_mi_now) — re-screen fire, not a full fire"
       elif [ "${_mi_last%% *}" = "$_mi_hash" ]; then
         log "$MISSION_NAME: nothing changed since the last no-pick fire ($_mi_now) — idle, nothing spent"
         _mi_slot_state="${AILANG_STATE_DIR:-$STATE_DIR}"
@@ -2299,8 +2331,25 @@ fi
 
 # 4. Select the model (probe doubles as the subscription-auth check: API keys
 #    are stripped above, so a passing probe proves keychain/token auth too).
+# --- IDLE RESCREEN SELECT START ---
+# Here, after every yield (overlap, boot stagger, memory gate), the re-screen either launches
+# or falls back to a full fire, so the expired record is consumed either way.
+if [ "${MC_RESCREEN:-0}" = 1 ]; then
+  rm -f "$STATE_DIR/mission-${MISSION_NAME}-idle-fingerprint"
+  if _mc_select_rescreen; then
+    [ "$HARD_TIMEOUT" -le "$MC_RESCREEN_BUDGET" ] || HARD_TIMEOUT=$MC_RESCREEN_BUDGET
+    TRANSIENT_RETRIES=1               # one attempt: the budget is the whole fire
+    EXEC_ONCE_FILE=/dev/null/rescreen # a one-shot executor override belongs to a full fire
+    MC_CLAUDE_TOOL_ARGS=(--disallowedTools "Agent,Edit,Write,NotebookEdit")
+    log "$MISSION_NAME: re-screen fire on $CONTROLLER_ID, budget ${HARD_TIMEOUT}s, one attempt"
+  else
+    MC_RESCREEN=0
+    log "$MISSION_NAME: re-screen controller unavailable — proceeding with a full fire"
+  fi
+fi
+# --- IDLE RESCREEN SELECT END ---
 # --- REFUSAL NOTICE START ---
-if ! select_model; then
+if [ "${MC_RESCREEN:-0}" != 1 ] && ! select_model; then
   log "NO usable controller in Anthropic prefs ($PREFS) or fallback ($CONTROLLER_FALLBACK). Refusing."
   # Announce ONCE per blocked episode, not once per refusal. mission-recovery.sh
   # retries every ~20 min while a stall lasts (instead of waiting out the 90-min
@@ -2332,7 +2381,7 @@ rm -f "$BLOCKED_FILE"   # a probe succeeded — the blocked episode (if any) is 
 # (no usable controller, PAUSED) still comment: there is no digest to carry them.
 MISSION_ROUTING_NOTE=""
 PREV_MODEL=$(cat "$LAST_MODEL_FILE" 2>/dev/null || true)
-if [ -n "$CONTROLLER_ID" ] && [ "$CONTROLLER_ID" != "${PREV_MODEL:-}" ]; then
+if [ -n "$CONTROLLER_ID" ] && [ "$CONTROLLER_ID" != "${PREV_MODEL:-}" ] && [ "${MC_RESCREEN:-0}" != 1 ]; then
   printf '%s\n' "$CONTROLLER_ID" > "$LAST_MODEL_FILE"
   if [ -n "${PREV_MODEL:-}" ]; then
     log "controller model change: ${PREV_MODEL} → ${CONTROLLER_ID} (${MODEL_WHY})"
@@ -2669,6 +2718,31 @@ the routing block; do not silently proceed without a judge."
 fi
 PROMPT="${MC_PROMPT_HEAD}${MC_PROMPT_ROLES}"
 # --- PROMPT ROLE SENTENCE END ---
+# --- IDLE RESCREEN PROMPT START ---
+# Self-contained: the re-screen must not load the mission-control skill. The driver parses the
+# verdict line (IDLE RESCREEN VERDICT) and records a NO itself; the controller writes nothing.
+if [ "${MC_RESCREEN:-0}" = 1 ]; then
+  PROMPT="Fleet idle re-screen (ruling D-FLEET-54 = A). You are an unattended scheduled run with a \
+hard ${HARD_TIMEOUT}-second budget; no human is present. This is NOT a mission-control iteration: do \
+not read or invoke the mission-control skill, do not spawn agents, do not edit, commit or push \
+anything, do not open, merge or comment on any PR or issue, and do not send ailang messages. \
+Every fleet idle input (the open-ticket set with slots_lost and last_seen, decision-ledger \
+statuses, allowlisted directives, the unread mission-fleet inbox, and dev's required checks while \
+a fleet PR is open) is identical to the fire that last judged NONE, ${MC_RESCREEN_AGE_D:-7} days ago. \
+Answer one question: is any open fleet ticket now workable even though those inputs are \
+unchanged? What can change outside them: a commit landed on origin/dev, a non-fleet PR merged or \
+closed, a lane or quota recovered, or a ticket's own stated wait (a date, a release, another \
+item) has passed. A ticket that waits on an OPEN ledger row or on a human is not workable. \
+Read-only, from ${REPO}: (1) ailang mission ticket open --json; (2) the newest NONE entry in \
+${MISSION_DOC%.md}-log.md (grep -n 'NONE' on its '## ' headings, then read that entry) for why \
+each ticket was unworkable; (3) git fetch -q origin dev, then git log --oneline \
+--since='$(( ${MC_RESCREEN_AGE_D:-7} + 1 )) days ago' origin/dev, plus gh pr list / gh pr view as \
+needed, to test each ticket's blocker against what changed. If unsure, answer YES: a YES costs \
+one full fire later, a wrong NO hides work until an input changes. Finish with exactly one plain \
+line, unformatted, as the last line of your reply: either RESCREEN-VERDICT: NO or \
+RESCREEN-VERDICT: YES <ticket signature> - <one-sentence reason>. Write that token nowhere else."
+fi
+# --- IDLE RESCREEN PROMPT END ---
 
 # One pi session per FIRE (not per attempt): see the pi spawn in _mc_run_once.
 MC_PI_SESSION_ID="mission-${MISSION_NAME}-$(date +%s)-$$"
@@ -2825,6 +2899,7 @@ _mc_run_once() {
     # counts older descendants as long children; _mc_rusage_snapshot keys on the root).
     exec claude -p "$PROMPT" \
       ${MC_CLAUDE_SESSION_ARGS[@]+"${MC_CLAUDE_SESSION_ARGS[@]}"} \
+      ${MC_CLAUDE_TOOL_ARGS[@]+"${MC_CLAUDE_TOOL_ARGS[@]}"} \
       --model "$MODEL" \
       --permission-mode bypassPermissions \
       >>"$LOG" 2>&1
@@ -2909,6 +2984,8 @@ while : ; do
     _mc_demote "$CONTROLLER_ID"
     _mc_prev_controller="$CONTROLLER_ID"
     log "RUNTIME BUCKET LIMIT on $_mc_prev_controller — probe passed but the real call did not; demoting for this fire"
+    # A re-screen never re-walks: its prompt is not a mission iteration. No record; next fire runs in full.
+    [ "${MC_RESCREEN:-0}" != 1 ] || break
     if [ "$_mc_rewalks" -lt "$RUNTIME_QUOTA_REWALKS" ] && select_model \
        && [ "$CONTROLLER_ID" != "$_mc_prev_controller" ]; then
       _mc_rewalks=$((_mc_rewalks + 1))
@@ -2947,6 +3024,42 @@ while : ; do
   break
 done
 
+# --- IDLE RESCREEN VERDICT START ---
+# Exactly one line naming RESCREEN-VERDICT in this (single) attempt's output, and it must be the
+# exact NO or YES form; any other count or shape is unclear. NO promotes this fire's own
+# start snapshot through the same --record path Gate 5 uses; anything else writes no record,
+# so the next scheduled fire runs in full on the normal lane (D-FLEET-56 A text).
+_mc_rescreen_verdict=""
+if [ "${MC_RESCREEN:-0}" = 1 ]; then
+  _mc_rs_lines=$(tail -n +$((logpos + 1)) "$LOG" 2>/dev/null | grep -F 'RESCREEN-VERDICT:')
+  _mc_rs_n=$(printf '%s' "$_mc_rs_lines" | grep -c .)
+  if [ "$RC" -ne 0 ]; then
+    log "$MISSION_NAME: re-screen exited rc=$RC — no idle record; the next fire runs in full"
+  elif [ "$_mc_rs_n" -ne 1 ]; then
+    _mc_rescreen_verdict=RESCREEN-UNCLEAR
+    log "$MISSION_NAME: re-screen gave $_mc_rs_n verdict lines (expected 1) — no idle record; the next fire runs in full"
+  else
+    case "$_mc_rs_lines" in
+      'RESCREEN-VERDICT: NO')
+        IDLE_STATE_DIR="$STATE_DIR" _mc_bounded 120 /bin/bash "$MC_DRIVER_ROOT/tools/launchd/lib/idle-fingerprint.sh" --record < /dev/null; _mc_rs_rc=$?
+        if [ "$_mc_rs_rc" -eq 0 ]; then
+          _mc_rescreen_verdict=RESCREEN-NO
+          log "$MISSION_NAME: re-screen NO — idle record refreshed ($(printf '%s\n' "$MC_BOUNDED_OUT" | tail -1))"
+        else
+          _mc_rescreen_verdict=RESCREEN-NO-UNRECORDED
+          log "$MISSION_NAME: re-screen NO but --record failed (rc=$_mc_rs_rc: $(printf '%s\n' "$MC_BOUNDED_OUT" | tail -1)) — the next fire runs in full"
+        fi ;;
+      'RESCREEN-VERDICT: YES'|'RESCREEN-VERDICT: YES '*)
+        _mc_rescreen_verdict=RESCREEN-YES
+        log "$MISSION_NAME: re-screen YES (${_mc_rs_lines#RESCREEN-VERDICT: YES}) — no idle record; the next scheduled fire runs in full on the normal lane" ;;
+      *)
+        _mc_rescreen_verdict=RESCREEN-UNCLEAR
+        log "$MISSION_NAME: re-screen verdict malformed ($_mc_rs_lines) — no idle record; the next fire runs in full" ;;
+    esac
+  fi
+fi
+# --- IDLE RESCREEN VERDICT END ---
+
 # --- SLOT VERDICT START ---
 _mc_slot_hb="$_mc_slot_state/mission-${MISSION_NAME}-heartbeat"
 _mc_slot_history="$_mc_slot_state/mission-${MISSION_NAME}-slot-verdicts.log"
@@ -2972,6 +3085,10 @@ if [ -f "$_mc_slot_hb" ]; then
   # A pause is a DECISION, not a failure, and must read as one: "CRASHED" here
   # would send someone debugging a mission that did exactly the right thing.
   [ "$MC_PAUSED" -eq 1 ] && _mc_slot_verdict="PAUSED-NO-CAPACITY at=${_mc_slot_last:-fired}"
+  # A re-screen stamps no gates; its verdict line decides, and RESCREEN-* never notifies as REAPED.
+  if [ "${MC_RESCREEN:-0}" = 1 ]; then
+    _mc_slot_verdict="${_mc_rescreen_verdict:-RESCREEN-$_mc_slot_verdict}"
+  fi
 else
   _mc_slot_verdict="HEARTBEAT-MISSING"
 fi
