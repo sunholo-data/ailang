@@ -61,7 +61,9 @@ force-pass a doc whose reviewers gave you a concrete fix, and the only reason is
 `Agent(subagent_type="general-purpose", model="<alias>", …)`. `recipe <provider:model>` → the
 Agent tool is NOT a valid path for that role; use the cross-provider recipe below.
 `reroute <alias> generator-equals-judge` → spawn the named re-route target and say so in the
-Gate-4 row.
+Gate-4 row. The target is the first entry of `$MISSION_EVALUATOR_FALLBACK` that is in ration and
+not the executor's model family (bare aliases and `claude:` entries count, since Anthropic is up);
+with none, the resolver emits `refuse fail-closed:evaluator-collision-no-fallback`.
 `reroute <provider:model> anthropic-unavailable` (D-FLEET-24 A; only when the driver set
 `MISSION_ANTHROPIC_AVAILABLE=0`, i.e. a codex or pi controller, and the role is a bare alias) → the
 first entry of `$MISSION_<ROLE>_FALLBACK` that is provider-pinned, not `claude:`, in ration, and

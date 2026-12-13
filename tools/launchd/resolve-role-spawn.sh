@@ -73,6 +73,46 @@ family() {
   esac
 }
 
+# _rs_first_eligible <comma-list> <allow-anthropic:0|1> — print the first entry of the
+# list, in declared order, that a spawn may use, and return 0; return 1 if none is.
+# One walk for both reroute arms (2026-12-13: the generator-equals-judge arm took the
+# list head blind and rerouted onto an over-ration bucket or back onto the executor's
+# own model). Eligible: non-empty after trimming; with allow-anthropic=0, provider-
+# pinned and not claude:*; not on an over-ration bucket (a bare alias is bucket
+# anthropic via _rs_bucket); for the evaluator, not the executor's model or family.
+_rs_first_eligible() {
+  local remaining="$1" allow_anthropic="$2" candidate exec_resolved
+  exec_resolved="${MISSION_EXECUTOR_RESOLVED:-${MISSION_EXECUTOR_MODEL:-}}"
+  while [ -n "$remaining" ]; do
+    candidate=${remaining%%,*}
+    case "$remaining" in
+      *,*) remaining=${remaining#*,} ;;
+      *) remaining= ;;
+    esac
+    candidate=$(printf '%s' "$candidate" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+    [ -n "$candidate" ] || continue
+    if [ "$allow_anthropic" != "1" ]; then
+      case "$candidate" in
+        claude:*) continue ;;
+        *:*) ;;
+        *) continue ;;
+      esac
+    fi
+    if _rs_over "$candidate"; then
+      continue
+    fi
+    if [ "$ROLE" = "evaluator" ]; then
+      if [ "$candidate" = "$exec_resolved" ] || \
+         [ "$(family "$candidate")" = "$(family "$exec_resolved")" ]; then
+        continue
+      fi
+    fi
+    printf '%s' "$candidate"
+    return 0
+  done
+  return 1
+}
+
 ROLE=${1:-}
 if [ -z "$ROLE" ]; then
   emit "refuse fail-closed:role-missing"
@@ -125,43 +165,20 @@ case "$PIN" in
     # D-FLEET-24 option A: unavailable Claude aliases use the next provider pin.
     if [ "${MISSION_ANTHROPIC_AVAILABLE:-}" = "0" ]; then
       _fb="MISSION_${ROLE_UC}_FALLBACK"
-      remaining="${!_fb:-}"
-      while [ -n "$remaining" ]; do
-        candidate=${remaining%%,*}
-        case "$remaining" in
-          *,*) remaining=${remaining#*,} ;;
-          *) remaining= ;;
-        esac
-        candidate=$(printf '%s' "$candidate" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
-        case "$candidate" in
-          claude:*) continue ;;
-          *:*) ;;
-          *) continue ;;
-        esac
-        if _rs_over "$candidate"; then
-          continue
-        fi
-        if [ "$ROLE" = "evaluator" ]; then
-          EXEC_RESOLVED="${MISSION_EXECUTOR_RESOLVED:-${MISSION_EXECUTOR_MODEL:-}}"
-          if [ "$candidate" = "$EXEC_RESOLVED" ] || \
-             [ "$(family "$candidate")" = "$(family "$EXEC_RESOLVED")" ]; then
-            continue
-          fi
-        fi
+      if candidate=$(_rs_first_eligible "${!_fb:-}" 0); then
         emit "reroute $candidate anthropic-unavailable"
-      done
+      fi
       emit "refuse fail-closed:anthropic-unavailable-no-fallback"
     fi
     # Bare alias. Evaluator collision check: generator != judge.
     if [ "$ROLE" = "evaluator" ]; then
       EXEC_RESOLVED="${MISSION_EXECUTOR_RESOLVED:-${MISSION_EXECUTOR_MODEL:-}}"
       if [ "$(family "$PIN")" = "$(family "$EXEC_RESOLVED")" ]; then
-        FALLBACK="${MISSION_EVALUATOR_FALLBACK:-}"
-        if [ -z "$FALLBACK" ]; then
-          emit "refuse fail-closed:evaluator-collision-no-fallback"
+        # Anthropic is available here, so claude:* and bare aliases are eligible.
+        if candidate=$(_rs_first_eligible "${MISSION_EVALUATOR_FALLBACK:-}" 1); then
+          emit "reroute $candidate generator-equals-judge"
         fi
-        head=${FALLBACK%%,*}
-        emit "reroute $head generator-equals-judge"
+        emit "refuse fail-closed:evaluator-collision-no-fallback"
       fi
     fi
     emit "agent-tool $PIN declared:alias-pin"
