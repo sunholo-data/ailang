@@ -1886,3 +1886,18 @@ at docs-sync and the production build timed out. The example verifier failed
 at mktemp. Direct runs passed for 33 of 39 programs and the other six passed
 type checking only. Restored and compared the design index and test summary
 with their original contents. Git unavailable. Keep docs-16 open.
+
+## 2026-12-13 — docs-16 Firestore unread messages (World, pending verification)
+
+Replaced duplicate listeners with a web example that renders the current unread
+list, including existing matches on the first snapshot. Distinguished browser
+Security Rules from server IAM. Checked the collection, inbox and status against
+internal/storage/firestore. The cloud guide shrank from 620 to 588 lines.
+All 24 local links match headings. Navigation unchanged (6 navbar items,
+15 static sidebar categories, 145 static entries, depth 3). No live Firebase test.
+
+World allowed only short runs. docs-sync and 29 benchmark tests passed. Two
+production builds reached the nine-second timeout. verify-examples failed at
+mktemp. Direct runs passed for 33 of 39 programs and six passed type checking
+only. Restored and compared the roadmap index and test summary. Git unavailable.
+Keep docs-16 open.

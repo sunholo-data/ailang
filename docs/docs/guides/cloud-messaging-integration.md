@@ -32,7 +32,7 @@ flowchart TD
 - The AILANG coordinator deployed on Cloud Run (or running locally)
 - **REST clients** need an HTTP client and the [coordinator API key](#coordinator-api-key).
 - **Pub/Sub clients** need the Pub/Sub SDK. Pull consumers also need a [subscription](#provisioning-client-subscriptions-terraform).
-- **Pub/Sub clients**: Pub/Sub SDK + a pull subscription (see [Provisioning Client Subscriptions](#provisioning-client-subscriptions-terraform))
+- **Firestore clients** need the SDK and read access to the target inbox. See [Firestore onSnapshot](#option-2-firestore-onsnapshot-real-time-webmobile).
 
 ## Sending a Message
 
@@ -150,11 +150,11 @@ Choose how to read messages based on your client and its access to cloud resourc
 
 > **Most common case:** If you just need to know when an agent finishes, see [Completion Notifications](#completion-notifications) — poll the agent's inbox and match by `correlation_id`.
 
-| Approach | Best For | Dependencies | Latency |
-|----------|----------|-------------|---------|
-| **REST API Polling** | Scripts, CLI tools, simple integrations | HTTP client only | Seconds (poll interval) |
-| **Firestore onSnapshot** | Web apps, mobile apps needing real-time | Firestore SDK | Sub-second |
-| **Pub/Sub Pull** | Backend services, always-on consumers | Pub/Sub SDK + pull subscription | Sub-second |
+| Approach | Use when |
+|----------|----------|
+| REST polling | A trusted script or service can poll at intervals. |
+| Firestore onSnapshot | A web or mobile app needs a live view of unread messages. |
+| Pub/Sub pull | A backend service processes notifications from a subscription. |
 
 ### Option 1: REST API Polling (Recommended)
 
@@ -198,60 +198,28 @@ see [Polling for Completion](#polling-for-completion).
 
 ### Option 2: Firestore onSnapshot (Real-Time, Web/Mobile)
 
-For web or mobile apps that need instant updates, use Firestore's real-time listener. Messages arrive within milliseconds of being stored.
+Use an initialized Firebase app with a signed-in user. Configure Firestore Security Rules
+to restrict reads to inboxes the user can access. The query filters alone grant no protection.
+Server SDKs use [IAM](#required-iam-roles) instead.
 
 ```javascript
-import { initializeApp } from "firebase/app";
-import {
-  getFirestore,
-  collection,
-  query,
-  where,
-  onSnapshot,
-} from "firebase/firestore";
+import { collection, onSnapshot, query, where } from "firebase/firestore";
 
-const app = initializeApp({ projectId: "your-gcp-project" });
-const db = getFirestore(app);
-
-// Listen for new unread messages in your inbox
-const q = query(
-  collection(db, "inbox_messages"),
-  where("to_inbox", "==", "my-client"),
-  where("status", "==", "unread")
-);
-
-const unsubscribe = onSnapshot(q, (snapshot) => {
-  snapshot.docChanges().forEach((change) => {
-    if (change.type === "added") {
-      const msg = change.doc.data();
-      console.log(`New message: [${msg.from_agent}] ${msg.title}`);
-      console.log(`Content: ${msg.payload}`);
-    }
-  });
-});
+export function watchUnread(db, inbox, render, onError) {
+  const unread = query(
+    collection(db, "inbox_messages"),
+    where("to_inbox", "==", inbox),
+    where("status", "==", "unread")
+  );
+  return onSnapshot(unread, (snapshot) => {
+    render(snapshot.docs.map(doc => ({ id: doc.id, title: doc.data().title })));
+  }, onError);
+}
 ```
 
-**Python (Firestore watch):**
-
-```python
-from google.cloud import firestore
-
-db = firestore.Client(project="your-gcp-project")
-
-def on_snapshot(doc_snapshot, changes, read_time):
-    for change in changes:
-        if change.type.name == "ADDED":
-            msg = change.document.to_dict()
-            print(f"New: [{msg['from_agent']}] {msg['title']}")
-
-query = db.collection("inbox_messages") \
-    .where("to_inbox", "==", "my-client") \
-    .where("status", "==", "unread")
-
-query.on_snapshot(on_snapshot)
-```
-
-**Requirements:** Firestore SDK (`firebase` for web, `google-cloud-firestore` for Python/Go) and `roles/datastore.user` IAM role.
+Pass the app's Firestore instance as `db`. Have `render` replace the displayed list
+on each snapshot. The first snapshot includes existing matches, and messages leave
+the list when marked read. Call the returned unsubscribe function when the view closes.
 
 ### Option 3: Pub/Sub Pull Subscription (Backend Services)
 
