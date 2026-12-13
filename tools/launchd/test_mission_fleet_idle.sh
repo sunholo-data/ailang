@@ -594,6 +594,8 @@ driver_precheck() {
   assert_precheck 'fleet record at exactly 7 days idles' 604800 exit count,fingerprint yes 'nothing changed since the last no-pick fire'
   TEST_WANT_RESCREEN=1 assert_precheck 'expired + unchanged = re-screen, record kept' 604801 fallthrough count,fingerprint yes 're-screen fire, not a full fire'
   TEST_WANT_RESCREEN=1 TEST_AT=garbled assert_precheck 'garbled at= expires to a re-screen' 1 fallthrough count,fingerprint yes 're-screen fire'
+  # A future-dated at= (negative age) must expire past BOTH bounds, not just the product one.
+  TEST_WANT_RESCREEN=1 TEST_AT=$((now + 3600)) assert_precheck 'future at= expires to a re-screen' 1 fallthrough count,fingerprint yes 're-screen fire'
   TEST_OUTPUT="$changed" assert_precheck 'expired + changed = full fire' 604801 fallthrough count,fingerprint no 'inputs changed'
   TEST_RC=1 TEST_OUTPUT='simulated read failure' \
     assert_precheck 'expired + failed read = full fire' 604801 fallthrough count,fingerprint no 'cannot read idle fingerprint'

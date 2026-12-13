@@ -13,3 +13,8 @@ record through `idle-fingerprint.sh --record`; YES or an unclear reply records n
 scheduled fire runs in full. Slot rows read `verdict=RESCREEN-*`. Ruling D-FLEET-54 = A (Mark,
 attended 2026-12-13); the cause-3 lookback change was dropped. Ticket
 `fleet:idle-precheck-woken-by-expiry-and-unrelated-ci`.
+
+Takes effect only once a fleet idle record exists: Gate 5 writes one only after a full fire with no
+role fallback, which no fleet fire can satisfy while the codex lanes are over their daily ration.
+Once a record exists, re-screens keep it alive; a re-screen NO refreshes the record, so unchanged
+inputs mean one sonnet re-screen a week and no full fire until an input changes.

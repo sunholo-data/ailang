@@ -1,0 +1,47 @@
+MISSION-ROLE: executor
+
+You are the sprint-executor for fleet-mission iteration 197 (unattended; no human present). Do not run `ailang messages`.
+
+Working tree (an isolated mission slot; branch fleet/i197-idle-precheck-ruled at a155525b4): /Users/voightkampff/.ailang-slots/ailang/fleet/exec-1
+Work ONLY inside that directory (plus scratch under /tmp/fleet_i197/exec/). Do NOT run any git write operation (no commit, no add, no mv, no checkout, no stash, no reset, no push, no branch). The controller commits after reviewing your diff, one commit per milestone.
+
+## Task
+Implement EXACTLY the approved plan at /tmp/fleet_i197/plan.md (read it completely first). It implements Mark's ruling D-FLEET-54 = A for ticket `fleet:idle-precheck-woken-by-expiry-and-unrelated-ci`: (M1) fleet idle record expiry 7 days + dev required checks hashed only while an open `fleet/*` PR exists; (M2) a sonnet re-screen fire when an expired fleet record still matches. The planner already prototyped the code as two patches that apply in sequence with `patch -p1` from the repo root:
+  /tmp/fleet_i197/patches/M1.patch   (helper, driver expiry, tests, real gh fixtures + PROVENANCE)
+  /tmp/fleet_i197/patches/M2.patch   (driver re-screen, tests)
+
+### M1
+1. `cd /Users/voightkampff/.ailang-slots/ailang/fleet/exec-1 && patch -p1 < /tmp/fleet_i197/patches/M1.patch` — must apply with no fuzz/reject; if it does not, stop and report.
+2. Create `changelogs/unreleased/2026-12-13-fleet-idle-precheck-ruled.md` with the heading line and FIRST paragraph from plan §5.
+3. In `design_docs/planned/v1_0_1/m-fleet-idle-precheck-cost.md`: add the "## Ruled build (D-FLEET-54 = A, Mark, attended 2026-12-13)" section from plan §5 directly under the header block (above "**Revision 1"), and set the Status line to the M1 text from plan §5.
+4. Run: `/bin/bash tools/launchd/test_mission_fleet_idle.sh` (expect 14 PASS, 0 FAIL) and `/bin/bash tools/launchd/test_mission_idle_fingerprint.sh` (unmodified, expect 3 PASS). Paste the PASS/FAIL lines.
+5. Snapshot: copy every file created or modified so far (full content, keeping relative paths) into `.snap/M1/` inside the worktree. `git status --porcelain` lists them.
+
+### M2
+6. `patch -p1 < /tmp/fleet_i197/patches/M2.patch` — no fuzz/reject.
+7. Append the SECOND paragraph from plan §5 to the changelog fragment.
+8. In the design doc set `**Status**: Implemented — D-FLEET-54 = A ruled build (M1 + M2, iteration 197). Cause 3 dropped by the ruling.` (Do NOT move the file; the controller does the git mv.) Also replace the doc's "**Ticket**" line context only if needed; change nothing else in its historical sections.
+9. Edit `.claude/skills/mission-control/resources/gate-5-retro.md` IDLE RECORD section exactly as plan §5 says (three edits), then run `bash tools/launchd/sync-agents-skills.sh` so `.agents/skills/mission-control/resources/gate-5-retro.md` matches. `cmp` the two files and report.
+10. Make sure the comment block above the MISSION IDLE PRE-CHECK in tools/launchd/mission-control.sh carries the M1 and M2 sentences from plan §2 (the patches should already do this — verify, do not duplicate).
+
+## Verification you must run (outside any sandbox; paste exact summary lines)
+a. `/bin/bash -n` on tools/launchd/mission-control.sh, tools/launchd/lib/idle-fingerprint.sh, tools/launchd/test_mission_fleet_idle.sh.
+b. `/bin/bash tools/launchd/test_mission_fleet_idle.sh` (expect 20 PASS, 0 FAIL) and `/bin/bash tools/launchd/test_mission_fleet_idle.sh --driver rescreen`.
+c. `/bin/bash tools/launchd/test_mission_idle_fingerprint.sh` (3 PASS; the file must be unmodified — `git diff --quiet -- tools/launchd/test_mission_idle_fingerprint.sh && echo UNMODIFIED`).
+d. Neighbour suites that pin driver text: `for s in test_mission_prompt_role.sh test_controller_capacity.sh test_ollama_quota_admission.sh test_driver_notify.sh test_triage_idle.sh test_mission_stall.sh; do [ -f tools/launchd/$s ] && { env -i HOME="$HOME" PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" /bin/bash tools/launchd/$s >/tmp/fleet_i197/exec/$s.log 2>&1; echo "$s rc=$?"; }; done` (list any that do not exist rather than guessing names: `ls tools/launchd/test_*idle* tools/launchd/test_*prompt* tools/launchd/test_*notify* tools/launchd/test_*capacity*`).
+e. Mutation drills: the planner's scripts are /tmp/fleet_i197/mutate_helper.sh and /tmp/fleet_i197/mutate_driver.sh. Read each first; they must operate on SCRATCH COPIES (never edit the real files, never git checkout). Point them at a scratch copy of THIS worktree's tools/launchd (e.g. `rm -rf /tmp/fleet_i197/exec/mut && mkdir -p /tmp/fleet_i197/exec/mut && cp -R tools /tmp/fleet_i197/exec/mut/`) — adapt the scripts' path variables if needed, by copying them to /tmp/fleet_i197/exec/. Report the per-mutant table (mutant, killed yes/no, killing assertion). Plan predicts helper 11/11 and driver 33/33 killed.
+f. shellcheck, no NEW findings vs base, using the plan §6 normalised diff (base = `git show a155525b4:<file>`), for the three shell files.
+g. `make check-changelog` and `make check-planned-status` (report rc; if a target does not exist say so).
+h. Live read-only smoke of the helper (plan §6), writing state only under /tmp/fleet_i197/exec/smoke/: expect a 64-hex line ending `required=gated` (0 fleet PRs open right now) and an empty state dir afterwards.
+Do NOT run `make test-launchd-drivers` (the controller runs it) and do NOT run `test_mission_idle_fingerprint.sh --mutations` (10 min; the controller runs it).
+
+## Rules
+- Bash 3.2 only (/bin/bash is 3.2.57): no `declare -A`, no `${v,,}`, no `mapfile`.
+- Change no file outside: tools/launchd/lib/idle-fingerprint.sh, tools/launchd/mission-control.sh, tools/launchd/test_mission_fleet_idle.sh, tools/launchd/testdata/idle-fingerprint-fleet/**, .claude/skills/mission-control/resources/gate-5-retro.md, .agents/skills/mission-control/resources/gate-5-retro.md, changelogs/unreleased/2026-12-13-fleet-idle-precheck-ruled.md, design_docs/planned/v1_0_1/m-fleet-idle-precheck-cost.md, and .snap/M1/** (scratch for the controller).
+- If you believe the plan is wrong somewhere, implement the plan anyway and report the disagreement with evidence.
+
+## Waiting rule
+If you start anything in the background, poll its artifact inside a bounded `date +%s` loop and wait in-turn. A Monitor is an event stream, not a wait; nothing will re-invoke you when it fires, so never end your turn announcing a wait. Prefer foreground commands.
+
+## Final report
+Write your report to /tmp/fleet_i197/executor-report.md AND print it as your final message: files changed (`git status --porcelain` and `git diff --stat`), each verification's exact summary line and rc, the mutant tables, shellcheck counts, smoke line, and any deviation from the plan.
