@@ -1776,3 +1776,78 @@ A human answer to a parked item makes that item the pick. Rows 87 and 90 tie on 
 - Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. Planner and evaluator ran on the Agent tool and the executor on its provider recipe, as the resolver directs. The designer was not needed. No role was unspawnable and no fallback was used.
 - Driver routing note verbatim: lanes degraded: ; `planner`: **codex** lane `gpt-6.3-astra` unusable (probe rc=`75` — over daily ration) → handed to `opus`; `executor`: **codex** lane `gpt-6.2-sol` unusable (probe rc=`75` — over daily ration) → handed to `claude:claude-sonnet-5-5`
 - Cost: metered $0.00 of the $5 fire budget; Anthropic subscription only.
+
+## 198 — 2026-12-13 — `probe-false-green:pi-ollama-429-rc0` LANDED + RESOLVED: #2731 → `5c12e906f` makes the pi lane probe read pi's NDJSON through the runner's own provider-error reader and return 2 when pi exits 0 behind a provider refusal; the done-gate dry runs met Ollama Cloud's live weekly-limit 429 and advanced the chain (independent judge opus PASS 91, 0 blocking) [HARNESS]
+
+**Pick**: queue row 90, `probe-false-green:pi-ollama-429-rc0` (stapledon 169, 12-13 03:06Z, 1 slot, blocking none), the only open ticket. Iteration 197's **Next** was re-measured first:
+1. Row 90: open, workable.
+2. Row 91 (D-FLEET-55 = A build): no ticket; a ticket outranks it.
+3. D-FLEET-56: still OPEN (default B).
+4. The codex-lane `completed_at` fix (165): attended, no taker.
+5. "Watch the first fleet fire under the new driver": this is that fire. No idle record exists (197's dormancy), so the precheck had nothing to compare; the fire ran in full as predicted.
+
+**Preflight / observe** ([gates](fleet-mission-evidence/iteration198/gates.md)):
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN.
+- Routing note: planner and executor codex lanes over daily ration (probe rc 75) → opus and `claude:claude-sonnet-5-5`. `MISSION_OVER_RATION` = `codex openrouter google`.
+- Skill drift: SKILL.md and 9 of 13 `resources/*.md` match origin/dev in both copies. gate-2-pick, gate-3-route, gate-4-record and gate-5-retro differ, and here the RESOLVED copy (the main checkout, 87 behind origin with a dirty tree) is the OLDER one: it lacks #2726's evaluator-reroute sentence and #2729's re-screen paragraph. I followed the origin/dev (pin) copy. SKILL.md's rule (c) said the resolved copy wins; that contradicts `gate-1-observe.md` rule (c) whenever the resolved copy is stale (see Retro).
+- Directives: 0 allowlisted in 22 comments on #2670. Self-notices: the same two #2504 crash notices (credited at 175 and 180); 0 transcript notices.
+- Dev at `5f934fb1b`: 20 check-runs, none red. No open `fleet/` PR, no orphaned work (slot leftovers are untracked `.snap/` and an iteration-184 plan file).
+- Reality check at HEAD: `_mc_probe_pi` (`lane-probe.sh:149-160`) ended in the bounded pi call, so it returned pi's rc only. A live probe of both Ollama Cloud models from the controller shell timed out at 120 s with 0 bytes (inconclusive).
+
+**Did**:
+- Designer: not spawned. A one-function probe fix needs no design doc; the plan carries the design (precedent 196).
+- Planner (opus, Agent tool; [plan](fleet-mission-evidence/iteration198/plan.md)):
+  - Found the reader already existed inline in `scripts/mission_pi_run.sh` and moved it to `tools/launchd/lib/pi-provider-error.sh`, sourced by both the runner and the probe: one parser, not two.
+  - Chose rc 2 from a caller audit: every probe caller falls through on any non-zero, and only `mission-lane-check.sh:112` reads 75 (as "over ration"), so 75 would mislabel a refusal.
+  - The final assistant `message_end` decides (a 401/423 never retries, so `auto_retry_end` would miss them); a recovered retry stays usable; error lines that do not parse count as a refusal; an rc-0 stream with no assistant message stays usable with a WARNING.
+  - Prototyped on /tmp: new suite 13 pass / 10 FAIL unpatched, 23/23 patched; 12/12 mutants killed; `make test-launchd-drivers` 67/67.
+- Executor (`claude:claude-sonnet-5-5` via `claude-sub`, exec slot; [directive](fleet-mission-evidence/iteration198/executor-directive.txt), [report](fleet-mission-evidence/iteration198/executor-report.md)): applied the patch byte-identically (the plan patch reverse-applies on the committed tree), no deviations. Base run 10 FAIL as predicted; 6 executor mutants killed; shellcheck adds only SC1091.
+- Controller checks ([controller gates](fleet-mission-evidence/iteration198/controller-gates.md)): `make test-launchd-drivers` all 67 suites (rc 0, 0 FAIL lines) on `49e76ec62`; `check-referenced-paths` rc 0 after commit.
+- Evaluator: opus via the Agent tool (resolver reroute generator-equals-judge), own judge slot, PASS 91, 0 blocking ([judge](fleet-mission-evidence/iteration198/judge.md)).
+  - Ruled it mechanical, not HD-2a.
+  - 12 own mutants, 8 killed. Survivor T (every non-zero collapsed to rc 1, losing the 124 timeout contract) was its strongest objection; `1c76f75a0` adds P11b (rc 124 passthrough and a real `_mc_bounded` expiry), and on a scratch copy mutant T now fails both arms. Survivors B, C, H (assistant-role filter, newline flattening, jq-missing WARNING) are unpinned but do not make the shipped code wrong.
+- Landing: PR #2731 at `1c76f75a0`, 24/24 checks green, MERGEABLE/CLEAN, merged `5c12e906f` (head-pinned).
+- **Done-gate, on the real wire** ([dry-runs](fleet-mission-evidence/iteration198/dry-runs.txt)): healthy and degraded (`MISSION_EXECUTOR_MODEL=codex:bogus`) dry runs under the idle, armed stapledon profile, pinned to `5c12e906f`, both rc 0 `DRY RUN ok`, no stapledon pidfile. Both met Ollama Cloud's live weekly-limit 429 on stapledon's planner lane `pi:ollama/kimi-k3.1-pro:cloud`; the probe logged `provider refused — lane unusable (rc=2)` and advanced to `pi:openrouter/moonshotai/kimi-k3.1-pro` (rc 75, over ration), then opus. Before this fix that lane probed usable: this is the ticket's exact shape, measured first-party.
+- Dev CI on the merge: 19/19 check-runs green, CI and Build and Release success at `5c12e906f` ([ci-dev](fleet-mission-evidence/iteration198/ci-dev.txt)). Ticket resolved with `--sha 5c12e906f`; the reply went to stapledon.
+
+**Ruled out**:
+- rc 75 for a refusal: it would read as "over ration" in `mission-lane-check`, which the ration gate never said.
+- `auto_retry_end success=false` as the signal: absent on non-retried refusals (401, 423).
+- Marking an rc-0 stream with no assistant message unusable: a pi wire change would darken every pi lane in one fire. Kept usable with a WARNING.
+- A second parser in `lane-probe.sh`: the runner's reader already existed.
+- Trusting the controller's live 120 s probe: both timed out with 0 bytes; the dry runs later produced the real shape.
+
+**Retro lane**:
+- Friction 1 (skill fix, this fire's one edit): SKILL.md Repo Profile rule (c) said the resolved-symlink copy wins when skill copies disagree. 197 followed it into the stale copy; 198 measured that the resolved copy was the older vintage on all four differing files. Two instances, and it contradicted `gate-1-observe.md` rule (c). Now: the copy equal to `origin/dev` wins (same line count; `.agents` mirror synced). Caveat: the running copy is the main checkout, so the edit reaches the loop only when that checkout catches up with origin.
+- Friction 2: the mission-loop-change pre-flight still names a dry run that cannot pass inside a fleet fire; 196, 197 and 198 all used stapledon by hand. The charter's done-gate already says so, so this is skill-text drift; third instance, next fire's skill-edit candidate.
+- Friction 3: the Bash tool moves any call past ~120 s to the background, so a 110 s in-turn poll loop gets backgrounded too. Polls were rewritten to 85 s. One instance; no edit.
+- Harness share 10/20, by charter (the fleet works harness tickets only).
+
+**Progress**:
+- Clause 1 UNMEASURED.
+- Clause 2: row 90 filed 12-13 03:06Z, resolved 12-13 (~17.5 h).
+- Clause 3 MET (no open tickets; row 91 open without a ticket).
+- Clause 4: unchanged (D-FLEET-56).
+- Clause 5 preserved: the done-gate passed.
+- Goal unmoved (harness work by charter).
+
+**Validation**: darwin/arm64. Before the record commit: `mission_decisions.sh --check`, `go test ./internal/mission/ -run Canonical`, the stamp regex, the STATUS rotation assertions (195 moved to the archive; 194 control present), the routing-models check on this entry, and the secret scan on every staged evidence file.
+
+**Landing**: build PR #2731 merged `5c12e906f`; record PR `fleet/i198-record`, merged once its own required checks are green.
+
+**Next**:
+1. Row 91: the D-FLEET-55 = A cache age-trim build (GOCACHE notice reads 43 GB against the 40 GB threshold).
+2. D-FLEET-56 once answered.
+3. The codex-lane `completed_at` fix (165), attended.
+4. The mission-loop-change pre-flight text (friction 2), as a skill edit.
+
+**Routing evidence**: base=`5f934fb1be2e35f8c37b8b91b56e301bbf1f783e`@2026-12-13T18:47:02Z (Gate 1; exec-slot base re-read 19:16:36Z, no drift); record gate4 base=`5c12e906fb0ae4fc296ba2f57f1900037e7d08a6`@2026-12-13T20:04:17Z.
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer: resolver `recipe claude:claude-opus-5-5 declared:provider-pin`. **Not spawned**: no design doc warranted for a one-function fix. Rotation pointer unchanged.
+- Planner: resolver `agent-tool opus fail-closed:env-pin`; derive-planner-lane `opus fail-closed:env-pin`. Agent tool `model=opus`, `MISSION-ROLE: planner`, foreground, read-only apart from /tmp prototypes: 1 spawn, 171,473 tok, 66 tool calls, 1,390 s.
+- Executor: resolver `recipe claude:claude-sonnet-5-5 declared:provider-pin`. Probe rc 0 `ok`. 1 run through `mission_scoped_run.sh claude-role -- claude-sub`: 386 s, 11 turns, 673,430 tok (614,316 cache-read), list-equivalent $0.33 (subscription, not metered).
+- Evaluator: resolver `reroute opus generator-equals-judge` (executor = sonnet family; `pi:openrouter/minimax/minimax-m3` skipped, openrouter over ration). Agent tool `model=opus`, `MISSION-ROLE: evaluator`, foreground, own judge slot: 1 spawn, 114,865 tok, 32 tool calls, 596 s.
+- Judge independence: same vendor, different model (Opus judge vs Sonnet generator). The planner and controller are also Opus; the judge was not given the controller's verdict. No cross-vendor lane was in ration.
+- Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. Planner and evaluator ran on the Agent tool and the executor on its provider recipe, as the resolver directs. The designer was not needed. No role was unspawnable and no fallback was used.
+- Driver routing note verbatim: lanes degraded: ; `planner`: **codex** lane `gpt-6.3-astra` unusable (probe rc=`75` — over daily ration) → handed to `opus`; `executor`: **codex** lane `gpt-6.2-sol` unusable (probe rc=`75` — over daily ration) → handed to `claude:claude-sonnet-5-5`
+- Cost: metered $0.00 of the $5 fire budget; Anthropic subscription only.
