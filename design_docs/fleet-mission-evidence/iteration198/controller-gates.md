@@ -1,0 +1,9 @@
+# Iteration 198 — controller gates
+
+- Plan patch applied by the executor; `git apply -R --check /tmp/fleet_i198/full.patch` on the staged tree → reverse-applies cleanly, i.e. the committed tree is byte-identical to the planner's prototype patch.
+- Executor review (controller): `log` exists in both sourcing contexts (mission-control.sh:123, mission-lane-check.sh:31); `_mc_probe_pi` callers at mission-control.sh :1107/:1157/:2114 are not `$(...)` captures.
+- Commit `49e76ec62` (fix). `make test-launchd-drivers` under `env -i` on that tree: rc=0 for 49e76ec62; run-suites: all 67 suites passed; launchd drivers: tests + bash 3.2 syntax OK; `^──── FAIL` count 0.
+- `make check-referenced-paths` after commit: rc 0 (128 paths). The executor's rc 2 was the untracked new suite, cleared by the commit.
+- Judge follow-up `1c76f75a0` (test-only, P11b): `test_pi_probe_provider_error.sh` 25/25 (rc 0). Mutant T (`return 1` for every non-zero) on a scratch copy: passed=23 failed=2, both P11b arms.
+- PR #2731 head `1c76f75a0`: 24/24 check-runs green, MERGEABLE/CLEAN; merged with `--match-head-commit` → `5c12e906f` ([ci-pr2731](ci-pr2731.txt)).
+- Done-gate dry runs from the exec slot (tree == merge tree), `AILANG_DRIVER_PINNED=5c12e906f`, idle armed stapledon profile (no pidfile before or after): healthy rc 0 and degraded (`MISSION_EXECUTOR_MODEL=codex:bogus`) rc 0, both `DRY RUN ok` ([dry-runs](dry-runs.txt)). **Both hit Ollama Cloud's live 429 weekly limit on stapledon's planner lane `pi:ollama/kimi-k3.1-pro:cloud`; the patched probe logged `pi exited 0 but the provider refused — lane unusable (rc=2)` and advanced to `pi:openrouter/moonshotai/kimi-k3.1-pro` (rc 75, openrouter over ration) and then opus.** That is the ticket's exact shape, on the real wire, now classified correctly. The account name in the provider's message is redacted in the evidence.
