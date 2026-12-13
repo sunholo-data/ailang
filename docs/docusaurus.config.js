@@ -108,13 +108,7 @@ const config = {
       {
         redirects: [
           // Merged guides & recipes
-          {
-            from: [
-              '/docs/guides/three-camps-comparison',
-              '/docs/guides/three-camps-self-audit',
-            ],
-            to: '/docs',
-          },
+          // Three Camps redirects live in static/docs/guides to replace obsolete fragments.
           {
             from: '/docs/recipes/ai-tool-loop',
             to: '/docs/guides/ai-effect',

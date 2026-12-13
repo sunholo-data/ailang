@@ -476,6 +476,7 @@ v1.0.0 is gated on a promise, not on the features below: the [Stability Promise]
 - [std/yaml: integer map keys decode as Err — deliberate, documented behavior, not a defect](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/yaml-non-string-map-keys-err-by-design.md)
 - [std/yaml round trip: unquoted dates mutate to RFC3339 strings; encode's always-quote dialect defeats hand-edited files](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/yaml-roundtrip-date-loss-and-plain-scalars.md)
 
+
 ## Long-term Vision
 
 AILANG is designed as a deterministic language for autonomous AI code synthesis. The long-term roadmap includes:
@@ -486,6 +487,7 @@ AILANG is designed as a deterministic language for autonomous AI code synthesis.
 - **Training Data Export** - Execution traces for AI self-training
 
 For the complete vision, see [Why AILANG](/docs/why-ailang) and [Vision](/docs/vision).
+
 
 ---
 
