@@ -328,6 +328,8 @@ PREDIRTY_FILES=$(git -C "$WORKDIR" status --porcelain 2>/dev/null | wc -l | tr -
 . "$RUNNER_ROOT/tools/launchd/lib/pi-ext-args.sh"
 # Ancestry-ledger reaper: see WHAT THIS SCRIPT DOES, item 6.
 . "$RUNNER_ROOT/tools/launchd/lib/pi-run-reap.sh"
+# Provider-refusal reader, shared with the lane probe (lib/lane-probe.sh _mc_probe_pi).
+. "$RUNNER_ROOT/tools/launchd/lib/pi-provider-error.sh"
 PI_EXT_ARGS=(); while IFS= read -r _l; do PI_EXT_ARGS+=("$_l"); done < <(_mc_pi_ext_args "$WORKDIR")
 set -m
 (
@@ -497,19 +499,12 @@ HUNG_TOOL_JSON=$(printf '%s' "$HUNG_TOOL" | jq -Rs .)
 
 # Provider refusals: pi exits 0 and reports them as an assistant message_end with stopReason "error".
 # Measured: World iter-187 planner, 4 x "429 … usage limit", banked ok rc 0 with 10 files changed.
-# Per-line fromjson? so a truncated line (killed write) cannot zero the count.
-PROVIDER_CAPACITY_RE='^\s*(402|429)\b|usage.?limit|quota|rate.?limit|insufficient.?credits|too many requests'
-PERR=$(grep '"type":"message_end"' "$OUT" 2>/dev/null | jq -cRn --arg re "$PROVIDER_CAPACITY_RE" '
-  [inputs | fromjson? | .message? | select(type == "object" and .role == "assistant")] as $a
-  | [$a[] | select(.stopReason == "error")] as $e
-  | ($a | last) as $l
-  | {n: ($e | length),
-     last: ((($e | last) // {}) | .errorMessage // "" | .[0:300]),
-     quota: (($l != null) and ($l.stopReason == "error") and (($l.errorMessage // "") | test($re; "i")))}' 2>/dev/null)
+# The reader is lib/pi-provider-error.sh — ONE copy, shared with the lane probe.
+PERR=$(mc_pi_provider_errors "$OUT")
 PROVIDER_ERRORS=$(printf '%s' "$PERR" | jq -r '.n // 0' 2>/dev/null); case "$PROVIDER_ERRORS" in ''|*[!0-9]*) PROVIDER_ERRORS=0 ;; esac
 PROVIDER_ERROR=$(printf '%s' "$PERR" | jq -r '.last // ""' 2>/dev/null)
 PROVIDER_QUOTA=$(printf '%s' "$PERR" | jq -r '.quota // false' 2>/dev/null); [ "$PROVIDER_QUOTA" = true ] || PROVIDER_QUOTA=false
-_err_lines=$(grep '"type":"message_end"' "$OUT" 2>/dev/null | grep -c '"stopReason":"error"' | tr -d ' ')
+_err_lines=$(mc_pi_error_lines "$OUT")
 if [ "${_err_lines:-0}" -gt 0 ] && [ "$PROVIDER_ERRORS" -eq 0 ]; then   # anti-vacuity
   PROVIDER_ERRORS="$_err_lines"; PROVIDER_ERROR="(unparsed provider error)"; PROVIDER_QUOTA=false
   echo "pi lane verdict: WARNING — $_err_lines message_end line(s) carry stopReason error but none parsed" >&2

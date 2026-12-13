@@ -13,6 +13,7 @@ PROBE_TIMEOUT="${MISSION_PROBE_TIMEOUT:-120}"   # per-probe wall-clock cap, seco
 # caller has not set MC_DRIVER_ROOT (mission-lane-check.sh sources this file directly).
 _MC_PROBE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." 2>/dev/null && pwd)"
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/codex-auth-profile.sh"
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/pi-provider-error.sh"
 
 # _mc_bounded SECONDS CMD... — run CMD with a hard wall-clock cap.
 # rc = CMD's rc, or 124 on expiry (mirrors GNU `timeout`, which this rig does not have).
@@ -145,9 +146,11 @@ _mc_probe_codex() {
   return "$rc"
 }
 
+# _mc_probe_pi MODEL → 0 usable | 75 ration-blocked | 124 timeout | 2 provider refusal
+# behind pi rc 0 | pi's own non-zero rc otherwise.
 # All Pi role/controller probes share admission; local Ollama maps to no cloud bucket.
 _mc_probe_pi() {
-  local m="$1"
+  local m="$1" rc perr n err_lines why
   if _mc_is_over_ration "pi:$m"; then
     MC_BOUNDED_OUT="Pi quota admission blocked (over ration or observation unavailable)"
     log "pi:$m quota admission blocked; skipping inference probe"
@@ -157,6 +160,35 @@ _mc_probe_pi() {
   # the global and repo copies of the same tools and exited rc=1 in any checkout with
   # .pi/extensions (lib/pi-ext-args.sh), so the probe reported a working model as dead.
   _mc_bounded "$PROBE_TIMEOUT" pi --mode json --no-session --no-tools --no-extensions --model "$m" -p 'reply with exactly: ok'
+  rc=$?
+  [ "$rc" -eq 0 ] || return "$rc"
+  # pi exits 0 on a provider refusal: the verdict is the FINAL assistant message_end, read
+  # by the runner's own reader (lib/pi-provider-error.sh). Measured by stapledon iteration
+  # 169: Ollama Cloud "429 ... weekly usage limit", 3 auto-retries, rc 0 — probed usable.
+  # rc 2 is "unusable" as in _mc_probe/_mc_probe_agy: every caller falls through on any
+  # non-zero; 75 stays reserved for the ration gate (mission-lane-check reads it as skip).
+  perr=$(printf '%s\n' "$MC_BOUNDED_OUT" | mc_pi_provider_errors)
+  err_lines=$(printf '%s\n' "$MC_BOUNDED_OUT" | mc_pi_error_lines)
+  n=$(printf '%s' "$perr" | jq -r '.n // 0' 2>/dev/null); case "$n" in ''|*[!0-9]*) n=0 ;; esac
+  if [ "$(printf '%s' "$perr" | jq -r '.final_error' 2>/dev/null)" = true ]; then
+    why=$(printf '%s' "$perr" | jq -r '.final_message // ""' 2>/dev/null | tr '\n' ' ' | cut -c1-200)
+  elif [ "${err_lines:-0}" -gt 0 ] && [ "$n" -eq 0 ]; then
+    # Anti-vacuity, same rule as the runner: error lines that grep but do not parse are an
+    # instrument failure, and an unread refusal is not an answer.
+    why="(unparsed provider error: $err_lines message_end line(s) carry stopReason error)"
+  else
+    # No refusal. An rc-0 stream with no assistant message_end at all is kept usable (the
+    # pre-2026-12-13 verdict; a pi wire change must not darken every pi lane at once), but
+    # never silently.
+    if [ "$(printf '%s' "$perr" | jq -r '.assistant // 0' 2>/dev/null)" = 0 ] || [ -z "$perr" ]; then
+      log "pi:$m probe WARNING: rc 0 but no assistant message_end parsed from ${#MC_BOUNDED_OUT} chars of output — kept usable"
+    fi
+    return 0
+  fi
+  MC_BOUNDED_OUT="${MC_BOUNDED_OUT}
+pi probe: rc 0 but the final assistant message is a provider error: $why"
+  log "pi:$m probe: pi exited 0 but the provider refused — lane unusable (rc=2): $why"
+  return 2
 }
 
 # _mc_probe_agy MODEL → 0 usable | 2 unusable | 124 timeout | 75 ration-blocked.

@@ -11,6 +11,7 @@ PROBES=0
 MC_OVER_RATION=ollama
 _mc_load_ration(){ :; }
 _mc_bounded(){ PROBES=$((PROBES+1));MC_BOUNDED_OUT=ok;return 0; }
+. "$HERE/lib/pi-provider-error.sh"   # _mc_probe_pi reads pi's NDJSON through it
 for fn in _mc_rung_bucket _mc_is_over_ration _mc_ration_reason _mc_ration_unreadable _mc_ration_refuses _mc_probe_pi; do
  body=$(awk -v f="$fn" '$0 == f "() {" {on=1} on {print} on && /^}$/ {exit}' "$DRIVER" "$HERE/lib/lane-probe.sh")
  [ -n "$body" ] || { echo "FAIL extraction $fn";exit 1; }
@@ -39,6 +40,22 @@ _chain_head(){ printf '%s' "${1%%,*}"; }
 _chain_tail(){ printf ''; }
 eval "$role"
 [ "$PROBES" = 4 ] && [ "$MISSION_PLANNER_MODEL" = pi:openrouter/moonshot/kimi-k3 ] && [ "$MISSION_EXECUTOR_MODEL" = pi:openrouter/deepseek/v4-flash ] || { echo 'FAIL actual role fallback';exit 1; }
+# Caller level: an UNBLOCKED Ollama Cloud lane whose pi exits 0 with a final 429 (stapledon
+# iteration 169) must advance along the chain exactly like a failed probe. Real capture bytes.
+FX="$HERE/testdata/pi-ndjson"
+MC_OVER_RATION=''
+_mc_bounded(){ PROBES=$((PROBES+1)); case "$*" in *' --model ollama/'*) MC_BOUNDED_OUT=$(cat "$FX/quota-429-ollama-session-limit.ndjson");; *) MC_BOUNDED_OUT=$(cat "$FX/success-openrouter-probe.ndjson");; esac; return 0; }
+MISSION_PLANNER_MODEL=pi:ollama/kimi-k3:cloud
+MISSION_EXECUTOR_MODEL=pi:ollama/deepseek-v4-flash:0731-cloud
+MISSION_PLANNER_CHAIN_REMAINING=pi:openrouter/moonshot/kimi-k3
+MISSION_EXECUTOR_CHAIN_REMAINING=pi:openrouter/deepseek/v4-flash
+_pi_probed=:;_pi_failed=:;_pi_rcmap='';_lane_degraded='';PROBES=0
+# Re-extract: the loop's own `for role in ...` overwrote $role on the first eval.
+role_loop=$(awk '/^for role in DESIGNER PLANNER EXECUTOR EVALUATOR; do/{on=1;buf=""} on{buf=buf $0 "\n"} on && /^done$/{if(buf ~ /pi_model=/)print buf;on=0}' "$DRIVER")
+eval "$role_loop"
+[ "$PROBES" = 4 ] && [ "$MISSION_PLANNER_MODEL" = pi:openrouter/moonshot/kimi-k3 ] && [ "$MISSION_EXECUTOR_MODEL" = pi:openrouter/deepseek/v4-flash ] && printf '%s' "$_lane_degraded" | grep -q 'probe rc=`2`' || { echo 'FAIL rc-0 provider refusal did not advance the chain';exit 1; }
+MC_OVER_RATION=ollama
+echo 'PASS rc-0 Ollama Cloud 429 advances planner/executor to their metered twins'
 # A failed quota command blocks both protected subscriptions, without an API call.
 eval "$(awk '/^_mc_load_ration\(\) \{/,/^\}$/' "$DRIVER" "$HERE/lib/lane-probe.sh")"
 _mc_bounded(){ MC_BOUNDED_OUT='unavailable';return 124; }
