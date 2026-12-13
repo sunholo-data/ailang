@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 197 | 2026-12-13 | `fleet:idle-precheck-woken-by-expiry-and-unrelated-ci` LANDED + RESOLVED: #2729 builds D-FLEET-54 = A (7-day fleet expiry, PR-gated dev checks, sonnet re-screen); dormant until a fleet record can be written, ask D-FLEET-56 [HARNESS] |
 | 196 | 2026-12-13 | `resolver:evaluator-reroute-ignores-over-ration` LANDED + RESOLVED: #2726 → `dd8affece` makes the evaluator's generator-equals-judge reroute take th... |
 | 195 | 2026-12-12 | NONE: the one open ticket (row 87) still waits on D-FLEET-54 and the D-FLEET-55 build on its ruling; directives, ledger and tickets unchanged since... |
 | 194 | 2026-12-12 | NONE: the one open ticket (row 87) is ruling-gated on D-FLEET-54 and the D-FLEET-55 build waits on its ruling; directives and ledger unchanged sinc... |
