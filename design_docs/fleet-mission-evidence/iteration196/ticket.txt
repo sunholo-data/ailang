@@ -1,0 +1,12 @@
+World iteration 524 (fire world-1797113338-93460), Gate 3.
+MISSION_OVER_RATION="codex openrouter google"; MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-5; MISSION_EVALUATOR_MODEL resolves to the bare alias `sonnet`.
+MISSION_EVALUATOR_FALLBACK=pi:openrouter/minimax/minimax-m3,claude:claude-sonnet-5-5,opus
+$ tools/launchd/resolve-role-spawn.sh evaluator design_docs/planned/w-ui-profile-propose-and-presets.md
+reroute pi:openrouter/minimax/minimax-m3 generator-equals-judge
+The emitted lane's bucket (openrouter) is in MISSION_OVER_RATION. In resolve-role-spawn.sh the bare-alias
+evaluator collision branch does `head=${FALLBACK%%,*}; emit "reroute $head generator-equals-judge"` with no
+_rs_over check and no family check, while the anthropic-unavailable branch just above it skips over-ration and
+same-family candidates. Expected here: skip minimax (over ration), skip claude:claude-sonnet-5-5 (executor family),
+emit `reroute opus generator-equals-judge`.
+Workaround applied by hand under gate-3-route's skip-over-ration rule: judge = Agent opus. No slot lost.
+
