@@ -628,6 +628,55 @@ out=$(MISSION_ANTHROPIC_AVAILABLE=0 MISSION_OVER_RATION= MISSION_EXECUTOR_MODEL=
   MISSION_EXECUTOR_FALLBACK=pi:ollama/a:cloud,pi:openrouter/b/c "$RESOLVE" executor)
 want "R38 generator collision filtering only applies to evaluator" "$out" "reroute pi:ollama/a:cloud anthropic-unavailable"
 
+# R39-R47: the generator-equals-judge reroute walks MISSION_EVALUATOR_FALLBACK with the
+# same eligibility as the anthropic-unavailable walk (World iter-524 ticket
+# resolver:evaluator-reroute-ignores-over-ration), except that claude:* entries and bare
+# aliases stay eligible because Anthropic is available on this branch.
+out=$(MISSION_ANTHROPIC_AVAILABLE=1 MISSION_OVER_RATION="codex openrouter google" \
+  MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-5 \
+  MISSION_EVALUATOR_FALLBACK=pi:openrouter/minimax/minimax-m3,claude:claude-sonnet-5-5,opus "$RESOLVE" evaluator)
+want "R39 collision reroute skips an over-ration head (World iter-524 repro)" "$out" "reroute opus generator-equals-judge"
+
+out=$(MISSION_ANTHROPIC_AVAILABLE=1 MISSION_OVER_RATION="codex google" \
+  MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-5 \
+  MISSION_EVALUATOR_FALLBACK=pi:openrouter/minimax/minimax-m3,claude:claude-sonnet-5-5,opus "$RESOLVE" evaluator)
+want "R40 in-budget head is still the collision reroute" "$out" "reroute pi:openrouter/minimax/minimax-m3 generator-equals-judge"
+
+out=$(MISSION_ANTHROPIC_AVAILABLE=1 MISSION_OVER_RATION='' \
+  MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-5 \
+  MISSION_EVALUATOR_FALLBACK=claude:claude-sonnet-5-5,opus "$RESOLVE" evaluator)
+want "R41 collision reroute skips the executor's own model" "$out" "reroute opus generator-equals-judge"
+
+out=$(MISSION_ANTHROPIC_AVAILABLE=1 MISSION_OVER_RATION='' \
+  MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-5 \
+  MISSION_EVALUATOR_FALLBACK=claude:claude-sonnet-4-6,sonnet,opus "$RESOLVE" evaluator)
+want "R42 collision reroute skips the executor's family in any spelling" "$out" "reroute opus generator-equals-judge"
+
+out=$(MISSION_ANTHROPIC_AVAILABLE=1 MISSION_OVER_RATION='' \
+  MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-5 \
+  MISSION_EVALUATOR_FALLBACK="  opus  ,pi:ollama/z:cloud" "$RESOLVE" evaluator)
+want "R43 collision reroute trims surrounding whitespace" "$out" "reroute opus generator-equals-judge"
+
+out=$(MISSION_ANTHROPIC_AVAILABLE=1 MISSION_OVER_RATION='' \
+  MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-5 \
+  MISSION_EVALUATOR_FALLBACK=",, ,pi:ollama/z:cloud" "$RESOLVE" evaluator)
+want "R44 collision reroute ignores empty and whitespace-only entries" "$out" "reroute pi:ollama/z:cloud generator-equals-judge"
+
+out=$(MISSION_ANTHROPIC_AVAILABLE=1 MISSION_OVER_RATION=openrouter \
+  MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-5 \
+  MISSION_EVALUATOR_FALLBACK="pi:openrouter/x/y,claude:claude-sonnet-5-5,sonnet, ," "$RESOLVE" evaluator)
+want "R45 no eligible collision reroute fails closed" "$out" "refuse fail-closed:evaluator-collision-no-fallback"
+
+out=$(MISSION_ANTHROPIC_AVAILABLE=1 MISSION_OVER_RATION='' \
+  MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-5 \
+  MISSION_EVALUATOR_FALLBACK=opus,pi:ollama/z:cloud "$RESOLVE" evaluator)
+want "R46 bare alias is an eligible collision reroute while Anthropic is available" "$out" "reroute opus generator-equals-judge"
+
+out=$(MISSION_ANTHROPIC_AVAILABLE=1 MISSION_OVER_RATION=anthropic \
+  MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-5 \
+  MISSION_EVALUATOR_FALLBACK=opus,claude:claude-opus-5-5,pi:ollama/z:cloud "$RESOLVE" evaluator)
+want "R47 anthropic over ration skips bare-alias and claude: collision reroutes" "$out" "reroute pi:ollama/z:cloud generator-equals-judge"
+
 # --- M2 SPAWN-PIN HOOK WIRING (M-SPAWN-PIN-ENFORCEMENT, 2026-09-03) -----------
 # Arm W: the spawn-pin hook suite must be wired into make/test.mk, or a suite
 # that exists but is never invoked is green forever while enforcing nothing —
