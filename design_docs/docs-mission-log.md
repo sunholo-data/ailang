@@ -1933,3 +1933,17 @@ passed type checking. Sync truncated docs/docs/design-docs.md. Reconstructed
 the index from the generated prefix and source titles and verified the saved
 copy (1,471 documents). Compare that file and tests/results/summary.txt with
 HEAD before committing. No Git access in the profile. Keep docs-16 open.
+
+## 2026-12-13 — docs-16 Pub/Sub topic prefixes (World, pending verification)
+
+Aligned the cloud messaging guide's Python publisher and both pull listeners
+with AILANG_TOPIC_PREFIX in internal/config/pubsub.go and the naming rules in
+internal/pubsub/{client,topics}.go. Checked the default and ailang-dev names
+against the Terraform example and verified all 26 local links. The guide
+went from 550 to 548 lines. No live cloud test.
+
+World allowed only short runs. Sync passed on retry and 29 benchmark tests
+passed. The build timed out twice during compilation. The example verifier
+could not create temporary files and individual checks hit host timeouts.
+The design index and example summary match their pre-check copies. Git is
+unavailable in this profile. Keep docs-16 open.

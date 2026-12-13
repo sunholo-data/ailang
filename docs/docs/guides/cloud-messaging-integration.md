@@ -83,7 +83,8 @@ Use the REST API when possible. A direct write bypasses the coordinator's
 input validation and the search index it computes for new messages.
 For a trusted backend, install `google-cloud-firestore` and `google-cloud-pubsub`,
 configure [credentials](#authentication) and set `PROJECT_ID` in the environment.
-Set `TOPIC_PREFIX` if the deployment uses a prefix other than `ailang`.
+Set `AILANG_TOPIC_PREFIX` to match the coordinator before publishing. The default is `ailang`.
+For example, `ailang-dev` sends notifications to `ailang-dev-messages`.
 
 #### Step 1: Store in Firestore
 
@@ -100,7 +101,7 @@ import uuid
 from google.cloud import firestore, pubsub_v1
 
 project = os.environ["PROJECT_ID"]
-prefix = os.getenv("TOPIC_PREFIX", "ailang")
+prefix = os.getenv("AILANG_TOPIC_PREFIX") or "ailang"
 inbox = "design-doc-creator"
 sender = "my-client"
 message_id = str(uuid.uuid4())
@@ -230,9 +231,11 @@ This Python listener logs each delivery. If your application needs to process th
 
 ```python
 import json
+import os
 from google.cloud import pubsub_v1
 
 PROJECT_ID = "your-gcp-project"
+prefix = os.getenv("AILANG_TOPIC_PREFIX") or "ailang"
 
 def listen(subscription, callback):
     with pubsub_v1.SubscriberClient() as subscriber:
@@ -249,7 +252,7 @@ def on_message(message):
     print(message.attributes["inbox"], message_id)
     message.ack()
 
-listen("ailang-messages-my-client", on_message)
+listen(f"{prefix}-messages-my-client", on_message)
 ```
 
 ### Real-Time Event Streaming (All Options)
@@ -264,7 +267,7 @@ def on_event(message):
     print(attrs["task_id"], attrs["event_type"])
     message.ack()
 
-listen("ailang-events-my-client", on_event)
+listen(f"{prefix}-events-my-client", on_event)
 ```
 
 Use the `task_id` attribute to follow one task across events such as `text`, `tool_use`, and `tool_result`.
@@ -516,7 +519,7 @@ resource "google_pubsub_subscription" "my_client" {
 }
 ```
 
-Use the existing topic name in your project. Set `filter` to `null` only if the consumer needs every inbox.
+For a custom prefix, replace `ailang` in both `name` and `topic` to match the Python listener. Set `filter` to `null` only if the consumer needs every inbox.
 For progress events, create a separate subscription on `ailang-events` (for example, `ailang-events-my-client`).
 The inbox filter above applies to message notifications.
 
@@ -540,11 +543,6 @@ Check the retention and expiration settings on each subscription before relying 
 
 ### Topic naming (for direct Pub/Sub integration)
 
-```
-{prefix}-{base}
-ailang-messages      # Publish notifications here (or use REST API instead)
-ailang-events        # Subscribe here for real-time progress
-ailang-tasks         # Internal only
-ailang-completions   # Internal only
-ailang-dead-letter   # Failed messages
-```
+Use `<prefix>-messages` for inbox notifications and `<prefix>-events` for task progress.
+The Python examples expect [subscriptions](#provisioning-client-subscriptions-terraform) named after each topic with `-my-client` appended.
+If you use existing subscriptions, pass their actual IDs to `listen`.
