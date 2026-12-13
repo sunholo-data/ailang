@@ -29,6 +29,7 @@ cat > "$TMP/bin/pi" <<'STUB'
 #!/bin/bash
 [ -n "${PI_TEST_STDERR:-}" ] && printf '%s\n' "$PI_TEST_STDERR" >&2
 cat "$PI_TEST_FIXTURE"
+[ -n "${PI_TEST_SLEEP:-}" ] && sleep "$PI_TEST_SLEEP"
 exit "${PI_TEST_RC:-0}"
 STUB
 chmod +x "$TMP/bin/pi"
@@ -104,6 +105,15 @@ check "P10 ...and logs a WARNING" "printf '%s' \"\$LOGTXT\" | grep -q 'probe WAR
 # P11 pi's own non-zero rc passes through unchanged (existing contract)
 probe "$S" 1
 check "P11 pi rc 1 passes through as rc 1" "[ $RC -eq 1 ]"
+# P11b the 124 timeout contract now rides on the early return (judge i198): a non-zero rc is
+# returned as-is even when the output is a refusal, and a real _mc_bounded expiry stays 124 —
+# the role loop's TIMEOUT notice (mission-control.sh) reads exactly 124.
+probe "$Q" 124
+check "P11b pi rc 124 with a refusal in its output passes through as 124, not 2" "[ $RC -eq 124 ]"
+PI_TEST_SLEEP=5; export PI_TEST_SLEEP; PROBE_TIMEOUT=1
+probe "$S"
+check "P11b a real probe-timeout expiry returns 124" "[ $RC -eq 124 ]"
+unset PI_TEST_SLEEP; PROBE_TIMEOUT=20
 
 echo "passed=$passed failed=$failed"
 [ "$failed" -eq 0 ]
