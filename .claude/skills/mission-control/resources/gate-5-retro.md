@@ -14,7 +14,7 @@ For product missions, record only a NONE pick because all candidates need a huma
 For fleet, record only a NONE pick sustained by the independent judge with verdict NONE.
 Record only when no item was picked, built or landed, no item is parked on a lane or clock,
 and the fire completed without a failed probe, controller or role fallback, or gate you
-could not run. For fleet, merging an earlier fire's record PR is bookkeeping, not a landing.
+could not run. (This rule governs full fires; a re-screen fire is recorded by the driver, see below.) For fleet, merging an earlier fire's record PR is bookkeeping, not a landing.
 But record only if this fire leaves no fleet PR open that a later fire must merge: merge this
 fire's own record PR first (Gate 3b's bounded poll), or do not record. A matching next fire exits
 before it could merge one. The exception is a PR blocked only on a required red on dev, because
@@ -32,8 +32,8 @@ allowlisted directives, unread mission inbox, red checks on the branch tip, open
 and the latest failure per report kind (failing target set, or report identity when the target list
 is missing or invalid)} stays unchanged. The next fleet fire exits before any probe while
 {open-ticket set (signature, slots_lost, last_seen), ledger statuses, allowlisted directives on the
-current and previous bookkeeping issue, unread `mission-fleet` inbox, dev's required-check verdicts}
-stays unchanged. A record older than 24 h forces a full fire. A charter edit that flips no ledger row is NOT an
+current and previous bookkeeping issue, unread `mission-fleet` inbox, dev's required-check verdicts **while an open `fleet/*` PR exists (otherwise one constant row)**}
+stays unchanged. A product record older than 24 h forces a full fire. A fleet record lives 7 days (D-FLEET-54 = A). When it has expired and the inputs still equal it, the driver runs a **re-screen fire** instead of an iteration. The re-screen uses controller `claude:claude-sonnet-5-5`, 1200 s, one attempt, and a short read-only prompt that never loads this skill. If sonnet is unavailable, the fire is a normal full fire. The driver parses the reply's single `RESCREEN-VERDICT:` line. On an exact NO it runs `--record` itself (this fire's start snapshot). Anything else records nothing, and the next scheduled fire runs in full. A re-screen's sonnet controller is the ruled lane, not a fallback, and it spawns no roles, so the no-fallback rule above does not apply to it. Slot rows read `verdict=RESCREEN-*`. A charter edit that flips no ledger row is NOT an
 input: an attended change of direction should flip or add a ledger row. Ticket:
 `driver:idle-fire-writes-full-block-report`.
 

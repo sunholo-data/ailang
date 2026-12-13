@@ -5,3 +5,11 @@ and dev's required-check verdicts enter the fleet fingerprint only while an open
 Otherwise a single constant row `required-gated no-open-fleet-pr` is hashed and no protection or
 check-runs are read, so unrelated dev CI churn no longer wakes a full fleet fire. A failed, empty or
 truncated `gh pr list` refuses, so the fire runs in full.
+
+When a fleet record has expired but its inputs still match, the driver runs a re-screen fire instead
+of a full iteration: `claude:claude-sonnet-5-5`, a 1200-second hard timeout, one attempt, no Agent,
+Edit or Write tools, and a short self-contained prompt. A single `RESCREEN-VERDICT: NO` refreshes the
+record through `idle-fingerprint.sh --record`; YES or an unclear reply records nothing, and the next
+scheduled fire runs in full. Slot rows read `verdict=RESCREEN-*`. Ruling D-FLEET-54 = A (Mark,
+attended 2026-12-13); the cause-3 lookback change was dropped. Ticket
+`fleet:idle-precheck-woken-by-expiry-and-unrelated-ci`.

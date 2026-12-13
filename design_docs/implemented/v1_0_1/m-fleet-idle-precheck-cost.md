@@ -1,6 +1,6 @@
 # M-FLEET-IDLE-PRECHECK-COST — the fleet idle record survives an absent required context; expiry, dev-red input and re-screen cap park for Mark
 
-**Status**: In progress — D-FLEET-54 = A ruled build; M1 (7-day fleet expiry + open-fleet-PR gate) landed, M2 (re-screen) next. Cause 3 dropped by the ruling.
+**Status**: Implemented — D-FLEET-54 = A ruled build (M1 + M2, iteration 197). Cause 3 dropped by the ruling.
 **Target**: v1.0.1
 **Priority**: P2. Avoidable fleet NONE fires cost 12,389 s of opus controller time over the arm's 9 live days (measured below).
 **Estimated**: 0.5 day for the build scope (cause 3). The decision rows cost nothing to file.
