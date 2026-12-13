@@ -16,7 +16,7 @@
 # GPU-touching sprint steps take it per-step inside the session).
 #
 # MODEL SELECTION (fleet Phase A, 2026-07-14): ordered preference probing.
-# MISSION_MODEL_PREFS (default "claude-opus-5-5,codex:gpt-6.2-sol"
+# MISSION_MODEL_PREFS (default "claude-opus-5-5,codex:gpt-6.3-astra"
 # — Opus 5 first since 2026-07-27 (Mark); the 4.8 rung was dropped 2026-08-26 — OPUS-FIRST
 # since 2026-07-16, Mark: Fable is reserved for high-cognition ROLES — design
 # synthesis + evaluation, both bounded pinned sub-agents — never the long
@@ -950,7 +950,7 @@ _mc_mem_ok() {
 # UPGRADE 2026-11-17 (Mark, attended: "upgrade our defaults to these"): every codex:gpt-6.1-sol
 # default -> codex:gpt-6.2-sol. Same $2/$10 list. Needs codex-cli >= 0.169.0 — 0.159.2 400s
 # gpt-6.2-sol on the ChatGPT account exactly like a nonexistent model (probed 2026-11-17).
-PREFS="${MISSION_MODEL_PREFS:-claude-opus-5-5,codex:gpt-6.2-sol,agy:gemini-4-neon-high}"
+PREFS="${MISSION_MODEL_PREFS:-claude-opus-5-5,codex:gpt-6.3-astra,agy:gemini-4-neon-high}"
 # CONTROLLER_FALLBACK is an ordered COMMA CHAIN walked left to right (Mark, attended
 # 2026-08-31: "a longer chain of redundancies after codex", explicitly NOT a new default —
 # codex keeps its rung; the pi rungs exist so a simultaneous Anthropic+codex dry-out no
@@ -1439,7 +1439,7 @@ fi
 # untouched (astra = ChatGPT subscription, deepseek = flat-rate pi). Quorum independence
 # is enforced by design-quorum itself since 2026-09-25: the skill passes the designer as
 # --author, that vendor sits out, and three seats are drawn from the pool (defaultQuorumPool in
-# cmd/ailang/design_quorum.go: codex:gpt-6.2-sol, gemini-4-argon, oc-glm-5-3, oc-kimi-k3,
+# cmd/ailang/design_quorum.go: codex:gpt-6.3-astra, gemini-4-argon, oc-glm-5-3, oc-kimi-k3,
 # claude-sonnet-5@claude-p), so on this Anthropic turn Claude does not review the doc.
 #
 # Worth knowing rather than acting on: the CONTROLLER is also claude-opus-5-5 as of today,
@@ -1501,11 +1501,8 @@ export MISSION_LIGHT_SPARSE_CONE="${MISSION_LIGHT_SPARSE_CONE:-docs examples too
 #
 # The rule it encoded still holds: the reach of anything set below is "whichever
 # missions re-exec from a pin", never "all four". Ask the tool rather than this comment.
-# ASTRA IS NOT THE PRIMARY (Mark, attended 2026-09-05, correcting the same day's
-# earlier edit): astra goes IN THE CHAIN, it does not replace sol. Sol keeps the
-# planner primary it has held since iteration 136 — months of track record in this
-# specific role, against astra's one fizzbuzz round-trip and an rc=0 probe.
-export MISSION_PLANNER_MODEL="${MISSION_PLANNER_MODEL:-codex:gpt-6.2-sol}"
+# Codex planning uses Astra. The path-based planner policy still applies.
+export MISSION_PLANNER_MODEL="${MISSION_PLANNER_MODEL:-codex:gpt-6.3-astra}"
 # MISSION_PLANNER_ALLOWLIST (M-DOCS-MISSION, 2026-08-28 docs iteration 1): the per-mission
 # env files (~/.config/ailang/mission-<name>.env) set this WITHOUT `export`, so sourcing
 # them only defines a local shell variable in THIS script's process — it never reached the
@@ -1516,15 +1513,8 @@ export MISSION_PLANNER_MODEL="${MISSION_PLANNER_MODEL:-codex:gpt-6.2-sol}"
 # controller session while every other MISSION_PLANNER_* var was present. Re-export it here,
 # same pattern as every other role var on this list, so the sourced value actually propagates.
 export MISSION_PLANNER_ALLOWLIST="${MISSION_PLANNER_ALLOWLIST:-tools/launchd/*|.claude/skills/mission-control/SKILL.md|.claude/skills/design-doc-creator/*}"
-# executor = deepseek-v4-flash on the FLAT-RATE ollama route. These are the same
-#            weights the fallback chain below already reaches through OpenRouter,
-#            so this is a route change, not a capability change — and it degrades
-#            to that metered twin if the ollama quota runs out. Draws 4.2x
-#            gpt-oss (0.029 units/M, measured), ~4x cheaper per token than the
-#            planner, which is what the high-volume role needs.
-# ASTRA IS NOT THE PRIMARY (Mark, attended 2026-09-05). Sol keeps the executor
-# primary; the ratified chain "codex as default, deepseek the replacement when
-# codex is out, opus last" (Mark 2026-08-06) is restored exactly as it was.
+# Routine execution uses Sol. For an explicitly complex sprint, select
+# MISSION_EXECUTOR_MODEL=codex:gpt-6.3-astra before the usual quota probes.
 export MISSION_EXECUTOR_MODEL="${MISSION_EXECUTOR_MODEL:-codex:gpt-6.2-sol}"
 # EXECUTOR FALLBACK CHAIN — ailang#611 (2026-08-11).
 #
@@ -1584,7 +1574,7 @@ export MISSION_PLANNER_FALLBACK="${MISSION_PLANNER_FALLBACK:-pi:ollama/kimi-k3.1
 # has proved the Anthropic subscription unavailable, use Codex Sol rather than
 # wedging or silently inheriting the failed controller. derive-planner-lane.sh
 # applies this only when MISSION_ANTHROPIC_AVAILABLE=0.
-export MISSION_PLANNER_ANTHROPIC_FALLBACK="${MISSION_PLANNER_ANTHROPIC_FALLBACK:-codex:gpt-6.2-sol}"
+export MISSION_PLANNER_ANTHROPIC_FALLBACK="${MISSION_PLANNER_ANTHROPIC_FALLBACK:-codex:gpt-6.3-astra}"
 # evaluator default = sonnet (2026-07-16, Mark directive on #399: "default can be gemini (if able
 # to git clone the codebase etc)? otherwise sonnet-5"). gemini managed_agents is NOT viable as the
 # evaluator today — VERIFIED iteration 38: (1) architecturally the request body carries only

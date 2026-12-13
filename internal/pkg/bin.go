@@ -258,7 +258,7 @@ func shimBody(goos, ailangBin, absPkgDir, file string, manifest *PackageManifest
 	header := fmt.Sprintf("%s%s@%s %s", ShimHeaderPrefix, manifest.Package.Name, manifest.Package.Version, name)
 	capsList := ParseCapsList(resolvedCaps)
 	capsHeaderVal := FormatCapsList(capsList) + capsNote
-	regen := fmt.Sprintf("# regenerate: ailang install %s@%s", manifest.Package.Name, manifest.Package.Version)
+	regen := fmt.Sprintf("# regenerate if published: ailang install %s@%s", manifest.Package.Name, manifest.Package.Version)
 	runArgs := []string{"run", "--quiet", "--package-dir", absPkgDir, "--entry", spec.EffectiveEntry()}
 	if resolvedCaps != "" && resolvedCaps != "none" {
 		runArgs = append(runArgs, "--caps", resolvedCaps)

@@ -73,7 +73,7 @@ export MISSION_PLANNER_ANTHROPIC_FALLBACK=codex:gpt-6.1-sol
 export TMPDIR="$T"
 /bin/bash "$ROOT/tools/launchd/test_mission_routing.sh" > "$T/routing-direct.out" 2>&1
 direct_rc=$?
-if [ "$direct_rc" -ne 0 ] && grep -Fq 'FAIL: planner falls back to Codex Sol when Anthropic is unavailable' "$T/routing-direct.out"; then
+if [ "$direct_rc" -ne 0 ] && grep -Fq 'FAIL: planner falls back to Codex Astra when Anthropic is unavailable' "$T/routing-direct.out"; then
   ok "E direct poisoned control reproduces"
 else
   bad "E direct poisoned control reproduces" "control did not reproduce (rc=$direct_rc)"

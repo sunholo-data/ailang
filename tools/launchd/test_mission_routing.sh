@@ -17,7 +17,7 @@ out=$(MISSION_PLANNER_MODEL=codex:gpt-5.6-sol MISSION_ANTHROPIC_AVAILABLE=1 "$DE
 want "planner remains fail-closed to Opus while Anthropic is available" "$out" "opus fail-closed:unparsable-path-entry"
 
 out=$(MISSION_PLANNER_MODEL=codex:gpt-5.6-sol MISSION_ANTHROPIC_AVAILABLE=0 "$DERIVE" "$FIXTURE" 2>/dev/null)
-want "planner falls back to Codex Sol when Anthropic is unavailable" "$out" "codex:gpt-5.6-sol anthropic-fallback:fail-closed:unparsable-path-entry"
+want "planner falls back to Codex Astra when Anthropic is unavailable" "$out" "codex:gpt-6.3-astra anthropic-fallback:fail-closed:unparsable-path-entry"
 
 out=$(MISSION_PLANNER_MODEL=codex:gpt-5.6-sol MISSION_ANTHROPIC_AVAILABLE=0 \
   MISSION_PLANNER_ANTHROPIC_FALLBACK=codex:test-sol "$DERIVE" "$FIXTURE" 2>/dev/null)
@@ -27,14 +27,11 @@ driver="$ROOT/tools/launchd/mission-control.sh"
 # FLEET (Mark 2026-08-26, attended): codex KEEPS both primary roles; the Ollama
 # Cloud lanes sit at the FIRST FALLBACK. Asserting the primaries explicitly so a
 # future promotion has to be deliberate rather than accidental.
-# RE-AFFIRMED 2026-09-05 (Mark, attended): astra goes IN THE CHAIN and does NOT
-# take a primary. These two arms were briefly flipped to astra earlier the same
-# day and are restored — sol keeps both primaries on months of in-role track
-# record, against astra's single fizzbuzz round-trip and an rc=0 probe.
+# Astra plans, Sol executes routine tasks.
 grep -q 'MISSION_EXECUTOR_MODEL:-codex:gpt-6.2-sol' "$driver" \
   && ok "executor primary is Codex Sol 6.2 (since 2026-11-17)" || bad "executor primary is Codex Sol 6.2 (since 2026-11-17)" "missing default"
-grep -q 'MISSION_PLANNER_MODEL:-codex:gpt-6.2-sol' "$driver" \
-  && ok "planner primary is Codex Sol 6.2 (since 2026-11-17)" || bad "planner primary is Codex Sol 6.2 (since 2026-11-17)" "missing default"
+grep -q 'MISSION_PLANNER_MODEL:-codex:gpt-6.3-astra' "$driver" \
+  && ok "planner primary is Codex Astra 6.3" || bad "planner primary is Codex Astra 6.3" "missing default"
 # The fallback chains must stay `pi:*`-headed. A `codex:*` value here would run
 # UNPROBED — the codex loop hands off to a value that only the *pi* loop probes —
 # which is the "pin running unprobed on World" defect ailang#611 fixed. This is the
@@ -319,9 +316,9 @@ grep -qE 'MISSION_(MODEL_PREFS|CONTROLLER_FALLBACK):-[^}]*gpt-6-astra' "$driver"
 # It also bought almost nothing under an account-wide Anthropic limit (see the 08-16 note
 # below), and dropping it restores Mark's 2026-07-16 rule that Fable is for high-cognition
 # ROLES. The ladder is now monotonically cheaper with one bucket per rung.
-grep -q 'MISSION_MODEL_PREFS:-claude-opus-5-5,codex:gpt-6.2-sol,agy:gemini-4-neon-high}' "$driver" \
-  && ok "controller ladder is opus-5-5 -> gpt-6.2-sol -> agy:gemini-4-neon-high" \
-  || bad "controller ladder is opus-5-5 -> gpt-6.2-sol -> agy:gemini-4-neon-high" "wrong ladder"
+grep -q 'MISSION_MODEL_PREFS:-claude-opus-5-5,codex:gpt-6.3-astra,agy:gemini-4-neon-high}' "$driver" \
+  && ok "controller ladder is opus-5-5 -> gpt-6.3-astra -> agy:gemini-4-neon-high" \
+  || bad "controller ladder is opus-5-5 -> gpt-6.3-astra -> agy:gemini-4-neon-high" "wrong ladder"
 # The reorder-to-Anthropic-first arm is deliberately NOT reinstated. Anthropic's limit is
 # account-wide, not per-model — the 08-16 drought quota-limited opus-5, opus-4-8 AND fable-5
 # together — so "opus spent but fable healthy" is not a state this account reaches, and the
