@@ -1869,3 +1869,20 @@ and the production build timed out at nine seconds. Reconstructed the interrupte
 design index from source headings and filenames. Restored the test summary after
 mktemp failed in verify-examples. Direct runs passed for 33 of 39 programs and
 the remaining six passed type checking. Git unavailable. Keep docs-16 open.
+
+## 2026-12-13 — docs-16 direct Firestore publishing (World, pending verification)
+
+Replaced four inconsistent send examples with one Python walkthrough. The
+coordinator reads `inbox_messages` by document ID. The example uses that key
+for both stored IDs and the notification, writes a native timestamp and enables
+publisher ordering. Checked the Firestore mapping and lookup in
+`internal/storage/firestore` and the notification in `internal/pubsub`.
+The guide shrank from 708 to 620 lines. All 23 local links match headings.
+Navigation is unchanged (6 navbar items, 15 static sidebar categories,
+145 static entries, depth 3). The cloud example was not run against GCP.
+
+World allowed only short runs. All 29 benchmark tests passed. Both attempts
+at docs-sync and the production build timed out. The example verifier failed
+at mktemp. Direct runs passed for 33 of 39 programs and the other six passed
+type checking only. Restored and compared the design index and test summary
+with their original contents. Git unavailable. Keep docs-16 open.

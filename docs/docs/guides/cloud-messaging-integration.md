@@ -31,7 +31,7 @@ flowchart TD
 
 - The AILANG coordinator deployed on Cloud Run (or running locally)
 - **REST clients** need an HTTP client and the [coordinator API key](#coordinator-api-key).
-- **Firestore clients** need the Firestore SDK and [IAM permissions](#required-iam-roles).
+- **Pub/Sub clients** need the Pub/Sub SDK. Pull consumers also need a [subscription](#provisioning-client-subscriptions-terraform).
 - **Pub/Sub clients**: Pub/Sub SDK + a pull subscription (see [Provisioning Client Subscriptions](#provisioning-client-subscriptions-terraform))
 
 ## Sending a Message
@@ -79,158 +79,70 @@ The coordinator uses its own provider credentials.
 
 ### Option 2: Direct Firestore + Pub/Sub (Advanced)
 
-For advanced use cases where you need direct control over storage and notification, you can bypass the REST API and write to Firestore + Pub/Sub directly. This requires GCP client SDKs (Firestore + Pub/Sub).
-
-**Topics** (all follow the pattern `{prefix}-{base}`, default prefix: `ailang`):
-
-| Full Topic Name | Purpose |
-|-----------------|---------|
-| `ailang-messages` | Publish message notifications here |
-| `ailang-events` | Subscribe for real-time execution progress |
-| `ailang-tasks` | Internal: coordinator dispatches jobs |
-| `ailang-completions` | Internal: jobs report completion |
+Use the REST API when possible. A direct write bypasses the coordinator's
+input validation and the search index it computes for new messages.
+For a trusted backend, install `google-cloud-firestore` and `google-cloud-pubsub`,
+configure [credentials](#authentication) and set `PROJECT_ID` in the environment.
+Set `TOPIC_PREFIX` if the deployment uses a prefix other than `ailang`.
 
 #### Step 1: Store in Firestore
 
-Store the full message in the `messages` collection:
+Choose a [registered inbox](#available-inboxes). The coordinator looks up
+`inbox_messages/{message_id}` by document ID. Use the same value for the
+document ID, both stored ID fields and the notification. Store `created_at`
+as a Firestore timestamp.
 
-```json
-{
-  "message_id": "550e8400-e29b-41d4-a716-446655440000",
-  "from_agent": "my-client",
-  "to_inbox": "design-doc-creator",
-  "message_type": "request",
-  "title": "Create design doc for caching feature",
-  "payload": "We need a design document for implementing semantic caching...",
-  "category": "feature",
-  "status": "unread",
-  "created_at": "2026-03-10T15:00:00Z"
-}
+```python
+import json
+import os
+import uuid
+
+from google.cloud import firestore, pubsub_v1
+
+project = os.environ["PROJECT_ID"]
+prefix = os.getenv("TOPIC_PREFIX", "ailang")
+inbox = "design-doc-creator"
+sender = "my-client"
+message_id = str(uuid.uuid4())
+db = firestore.Client(project=project)
+db.collection("inbox_messages").document(message_id).create({
+    "id": message_id,
+    "message_id": message_id,
+    "from_agent": sender,
+    "to_inbox": inbox,
+    "message_type": "request",
+    "title": "Design a cache",
+    "payload": "Describe how to expire cached entries.",
+    "category": "feature",
+    "status": "unread",
+    "created_at": firestore.SERVER_TIMESTAMP,
+})
+print("Stored", message_id)
 ```
-
-**Required fields:**
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `message_id` | string (UUID) | Unique message identifier |
-| `from_agent` | string | Your client identity (e.g., `"my-app"`, `"ci-pipeline"`) |
-| `to_inbox` | string | Target agent inbox (see [Available Inboxes](#available-inboxes)) |
-| `title` | string | Brief summary (shown in listings) |
-| `payload` | string | Full message content / task description |
-| `status` | string | Always `"unread"` for new messages |
-| `created_at` | string (RFC3339) | Creation timestamp |
-
-**Optional fields:**
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `message_type` | string | `"request"`, `"notification"`, `"response"` |
-| `category` | string | `"bug"`, `"feature"`, `"general"`, `"research"` |
-| `github_issue` | int | Linked GitHub issue number |
-| `github_repo` | string | GitHub repo (e.g., `"owner/repo"`) |
 
 #### Step 2: Publish Notification to Pub/Sub
 
-Publish a **lightweight notification** to the `ailang-messages` topic. The notification just carries the message ID — the coordinator fetches full content from Firestore.
-
-**Pub/Sub message payload** (JSON):
-
-```json
-{
-  "message_id": "550e8400-e29b-41d4-a716-446655440000"
-}
-```
-
-**Pub/Sub message attributes** (key-value metadata for routing):
-
-| Attribute | Value | Required |
-|-----------|-------|----------|
-| `inbox` | Target agent inbox (e.g., `"design-doc-creator"`) | Yes |
-| `from_agent` | Your client identity | Yes |
-| `workspace` | Project identifier (e.g., `"sunholo-data/ailang"`) | Recommended |
-| `category` | Message category (e.g., `"feature"`) | Optional |
-| `message_type` | Message type (e.g., `"request"`) | Optional |
-
-**Ordering key**: Set to the `inbox` value. This ensures messages to the same agent are delivered in order.
-
-<details>
-<summary>Direct Firestore + Pub/Sub examples: Python, Node.js, Go, curl</summary>
+Continue in the same script after the write succeeds. Send only the ID in
+the JSON body. Use the inbox for routing and as the ordering key.
+Ordered delivery also requires a subscription with ordering enabled.
 
 ```python
-# Python (google-cloud-firestore + google-cloud-pubsub)
-from google.cloud import pubsub_v1, firestore
-import json, uuid
-from datetime import datetime, timezone
-
-db = firestore.Client(project=PROJECT_ID)
-message_id = str(uuid.uuid4())
-db.collection("messages").document(message_id).set({
-    "message_id": message_id, "from_agent": "my-python-app",
-    "to_inbox": "design-doc-creator", "message_type": "request",
-    "title": "Create design doc for caching",
-    "payload": "We need semantic caching with TTL support...",
-    "category": "feature", "status": "unread",
-    "created_at": datetime.now(timezone.utc).isoformat(),
-})
-
-publisher = pubsub_v1.PublisherClient()
-topic_path = publisher.topic_path(PROJECT_ID, f"{TOPIC_PREFIX}-messages")
+options = pubsub_v1.types.PublisherOptions(enable_message_ordering=True)
+publisher = pubsub_v1.PublisherClient(publisher_options=options)
+topic = publisher.topic_path(project, f"{prefix}-messages")
 publisher.publish(
-    topic_path, data=json.dumps({"message_id": message_id}).encode("utf-8"),
-    inbox="design-doc-creator", from_agent="my-python-app",
-    workspace="sunholo-data/ailang", category="feature",
-    message_type="request", ordering_key="design-doc-creator",
+    topic,
+    data=json.dumps({"message_id": message_id}).encode("utf-8"),
+    ordering_key=inbox,
+    inbox=inbox,
+    from_agent=sender,
+    category="feature",
+    message_type="request",
 ).result()
 ```
 
-```javascript
-// Node.js (@google-cloud/firestore + @google-cloud/pubsub)
-const { PubSub } = require("@google-cloud/pubsub");
-const { Firestore } = require("@google-cloud/firestore");
-const { v4: uuidv4 } = require("uuid");
-
-const messageId = uuidv4();
-await new Firestore({ projectId: PROJECT_ID }).collection("messages").doc(messageId).set({
-  message_id: messageId, from_agent: "my-node-app", to_inbox: inbox,
-  message_type: "request", title, payload: content, category,
-  status: "unread", created_at: new Date().toISOString(),
-});
-await new PubSub({ projectId: PROJECT_ID }).topic(`${TOPIC_PREFIX}-messages`, { enableMessageOrdering: true })
-  .publishMessage({
-    data: Buffer.from(JSON.stringify({ message_id: messageId })),
-    attributes: { inbox, from_agent: "my-node-app", workspace: "sunholo-data/ailang", category, message_type: "request" },
-    orderingKey: inbox,
-  });
-```
-
-```go
-// Go (cloud.google.com/go/{firestore,pubsub})
-messageID := uuid.New().String()
-fsClient.Collection("messages").Doc(messageID).Set(ctx, map[string]interface{}{
-    "message_id": messageID, "from_agent": "my-go-app", "to_inbox": inbox,
-    "message_type": "request", "title": title, "payload": content,
-    "category": "feature", "status": "unread", "created_at": time.Now().UTC().Format(time.RFC3339),
-})
-topic := psClient.Topic(fmt.Sprintf("%s-messages", prefix))
-topic.EnableMessageOrdering = true
-data, _ := json.Marshal(map[string]string{"message_id": messageID})
-_, err := topic.Publish(ctx, &pubsub.Message{
-    Data: data,
-    Attributes: map[string]string{"inbox": inbox, "from_agent": "my-go-app", "workspace": "sunholo-data/ailang", "category": "feature", "message_type": "request"},
-    OrderingKey: inbox,
-}).Get(ctx)
-```
-
-```bash
-# curl (Pub/Sub notification — store in Firestore separately)
-TOKEN=$(gcloud auth print-access-token)
-DATA=$(echo -n '{"message_id":"550e8400-e29b-41d4-a716-446655440000"}' | base64)
-curl -X POST "https://pubsub.googleapis.com/v1/projects/${PROJECT_ID}/topics/ailang-messages:publish" \
-  -H "Authorization: Bearer ${TOKEN}" -H "Content-Type: application/json" \
-  -d "{\"messages\": [{\"data\": \"${DATA}\", \"attributes\": {\"inbox\": \"coordinator\", \"from_agent\": \"curl-client\", \"workspace\": \"sunholo-data/ailang\", \"category\": \"bug\"}, \"orderingKey\": \"coordinator\"}]}"
-```
-
-</details>
+If publication fails, retry the notification with the stored ID.
+Creating a new document would submit a second request.
 
 ## Receiving Results
 
