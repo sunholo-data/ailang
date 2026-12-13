@@ -190,9 +190,11 @@ func TestCodexQuotaBlockedStatesStillReportAllowance(t *testing.T) {
 		wantAllowance float64
 		wantOverNote  bool
 	}{
-		{"stale and over ration", 73, 16 * time.Minute, "stale", 8.33, true},
-		{"stale but within ration", 5, 16 * time.Minute, "stale", 8.33, false},
-		{"fresh and over ration", 73, 0, "over", 8.33, false},
+		// The window opened Saturday 10:00 UTC, so the first-day floor (2026-12-13) sets the
+		// line at 20%, not the 8.33% that ten Monday hours alone would give.
+		{"stale and over ration", 73, 16 * time.Minute, "stale", 20, true},
+		{"stale but within ration", 5, 16 * time.Minute, "stale", 20, false},
+		{"fresh and over ration", 73, 0, "over", 20, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			o := parseCodexQuota(quotaFixture(t, now.Add(-tc.age), twoDaysIn(tc.used), nil), now)
