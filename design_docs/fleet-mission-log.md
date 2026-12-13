@@ -1689,3 +1689,90 @@ The ticket is in fleet Authority (`tools/launchd/**`) and is mechanical, not HD-
 - Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The planner ran on the Agent tool, the executor and evaluator on their provider recipes, as the resolver directs. The designer was not needed. No role was unspawnable and no fallback was used.
 - Driver routing note verbatim: lanes degraded: ; `planner`: **codex** lane `gpt-6.2-sol` unusable (probe rc=`75` — over daily ration) → handed to `opus`; `executor`: **codex** lane `gpt-6.2-sol` unusable (probe rc=`75` — over daily ration) → handed to `claude:claude-sonnet-5-5`
 - Cost: metered $0.42 traced (OpenRouter judge; billed may run higher on cached pi runs) of the $5 fire budget; Anthropic subscription otherwise.
+
+## 197 — 2026-12-13 — `fleet:idle-precheck-woken-by-expiry-and-unrelated-ci` LANDED + RESOLVED: #2729 → `a3f3d261d` builds D-FLEET-54 = A (7-day fleet idle expiry, dev required checks hashed only while a `fleet/*` PR is open, sonnet 20-min re-screen of an expired-but-unchanged record); dormant until a fleet idle record can be written again, new ask D-FLEET-56 (independent judge opus PASS 91, 0 blocking) [HARNESS]
+
+**Pick**: queue row 87, `fleet:idle-precheck-woken-by-expiry-and-unrelated-ci` (attended, 12-11 21:10Z, 1 slot). Iteration 196's **Next** was re-measured first:
+1. Row 90 (`probe-false-green:pi-ollama-429-rc0`): open, workable.
+2. Row 87 and the D-FLEET-55 build: **both answered**. Attended `57c5e37e2` (12-13 09:20 +0100, a direct push with no PR) resolved D-FLEET-54 = A and D-FLEET-55 = A, "the recommended option as written". Ledger valid, 54 rows, 0 OPEN at pick time.
+3. The codex-lane `completed_at` fix (165): attended, no taker.
+A human answer to a parked item makes that item the pick. Rows 87 and 90 tie on slots, so row 87 goes first. The ruling settles the policy part (expiry, dev-check input, re-screen routing), so the build is admissible.
+
+**Preflight / observe** ([gates](fleet-mission-evidence/iteration197/gates.md)):
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN.
+- Routing note: the planner and executor codex lanes are over their daily ration (probe rc 75) and were handed to opus and `claude:claude-sonnet-5-5`. `MISSION_OVER_RATION` = `codex openrouter google`.
+- Skill: SKILL.md and 10 of 13 `resources/*.md` match origin/dev at the resolved symlink target. gate-2-pick, gate-3-route and gate-4-record differ in codex model names only. I followed the resolved copy; no rule this fire used depends on the difference.
+- Self-notices: the same two #2504 crash notices, already credited (175 and 180). 0 transcript notices.
+- Directives: 0 allowlisted in 20 comments on #2670.
+- Attended rulings: `mission_ledger_provenance.sh` reads `verdict=fleet` for D-FLEET-54 and D-FLEET-55, because the commit used the bot identity rather than `mission_answer.sh --commit`.
+  - I did not re-open them, as at 192: no fleet fire ran between 196's end and this fire, and the commit is a direct push with the attended stamp.
+  - This is the second instance of the friction (see Retro).
+- Dev at `a155525b4`: 19 check-runs, none red. No open `fleet/` PR, no orphaned work.
+
+**Did**:
+- Designer: not spawned. A design doc already existed, and its proposed D-FLEET-54/55/56 options are exactly what Mark ruled.
+- Quorum-at-pick: skipped. Both blocked rounds were on cause 3, which the ruling dropped. The build scope is the ruling's own text, which a quorum cannot re-open.
+- Planner (opus, Agent tool; [plan](fleet-mission-evidence/iteration197/plan.md)):
+  - Split the work into M1 (7-day fleet expiry plus the open-fleet-PR gate on dev's required checks) and M2 (the sonnet re-screen).
+  - Listed 17 interpretations of the ruling's words. One example: "other than the fire's own record PR" is satisfied by timing, because no call site can see that PR.
+  - Prototyped both milestones as patches: the fleet idle suite went from 12 to 20 PASS, the product suite stayed unmodified, and 44 mutants were killed.
+- Executor (`claude:claude-sonnet-5-5` via `claude-sub`, exec slot; [directive](fleet-mission-evidence/iteration197/executor-directive.txt), [report](fleet-mission-evidence/iteration197/executor-report.md)): applied both patches clean and made the doc, changelog and gate-5-retro edits plus the `.agents` mirror. No deviations.
+- Controller checks:
+  - The code is byte-identical to the prototype, and the M1 snapshot is byte-identical to the M1 prototype.
+  - The fixture regenerates byte-identically from its PROVENANCE command.
+  - M1 alone gives 14 PASS (product suite 3 PASS). The final tree's sha256 manifest still matched after the M1 commit.
+  - `make test-launchd-drivers`: 66/66 suites. Product `--mutations`: 39 killed, 0 survived.
+  - Dry runs: healthy and degraded under stapledon ([dry-runs](fleet-mission-evidence/iteration197/dry-runs.txt)). The fleet profile yields to this fire's own overlap guard.
+- Commits: M1 `91bc61d15`, M2 `ace3b191f` (moves the doc to `implemented/v1_0_1`), judge follow-up `a5650c64d`.
+- Evaluator: opus via the Agent tool, own judge slot, PASS 91, 0 blocking ([judge](fleet-mission-evidence/iteration197/judge.md)).
+  - It found no interpretation that contradicts the ruling.
+  - It ran 23 mutants of its own; 21 were killed. Survivor m6 (a future-dated `at=` falling back to the 24-h default) is now killed by a new arm, `future at= expires to a re-screen`. I verified that on a scratch copy: rc 1, that arm's FAIL line. Survivor m8 (`startswith("fleet")`) is low risk and has no arm.
+  - The commit `a5650c64d` (the m6 arm plus docs) came after the judge's run; it is test- and docs-only, verified by the controller.
+- **The judge's strongest objection, measured and confirmed: the code changes nothing today.**
+  - Every new path starts from an existing fleet idle record.
+  - Gate 5 records a fleet NONE only when no role fell back. While codex is over its daily ration, every fleet fire hands its planner and executor to Anthropic lanes. Iterations 194, 195 and this one all show it, and no record file exists now.
+  - The design doc and changelog now say this. I filed **D-FLEET-56** (OPEN, recommended A: the driver's rc-75 ration hand-off stops barring a fleet NONE record; default B, no change).
+- Landing: PR #2729 at `a5650c64d`, 24/24 checks green, MERGEABLE/CLEAN, merged `a3f3d261d`. Dev CI on the merge: [ci-dev](fleet-mission-evidence/iteration197/ci-dev.txt). Ticket resolved.
+- D-FLEET-55 = A: the ruling said to file the build "as a new ticket". `ailang mission ticket file` refuses for the fleet mission ("the fleet mission works tickets; it does not file them"), so it is queue row 91, with the ruling as its work order.
+
+**Ruled out**:
+- Building cause 3 (the 40-commit lookback): dropped by the ruling.
+- Re-opening D-FLEET-54/55 on `verdict=fleet`: same reasoning as 192. The timeline excludes every fleet fire, and the instrument cannot tell an attended bot-identity commit from the loop.
+- Changing Gate 5's role-fallback bar myself: D-FLEET-45 = B kept it, so loosening it for the fleet is Mark's call (D-FLEET-56).
+- Trusting the fleet-profile dry run: it yielded to this fire's own pidfile, which is an instrument failure, not a pass.
+
+**Retro lane**:
+- Friction 1: attended rulings committed with the bot identity read `verdict=fleet`, and rule 6(b) then prescribes re-opening Mark's own answers. **Second instance** (192, 197); one more makes it a skill-edit candidate. The fix is either to commit through `mission_answer.sh --commit` attended, or for rule 6(b) to accept "no loop fire in the window plus a direct push" as attended.
+- Friction 2: `ailang mission ticket file` refuses for the fleet, but D-FLEET-55's text tells the fleet to file a ticket. A future ledger row should say "queued as a fleet row" instead. One instance; no edit.
+- Friction 3: the prescribed fleet-profile dry run cannot pass inside a fleet fire, because the overlap guard yields first. 196 used stapledon by hand, and so did this fire; second instance. The mission-loop-change pre-flight text could name a non-running profile. No edit this fire.
+- No skill edit this fire beyond the gate-5-retro IDLE RECORD text the ruling required.
+
+**Progress**:
+- Clause 1 UNMEASURED.
+- Clause 2: row 87 was filed 12-11 21:10Z and resolved 12-13 (~40 h, ruling-gated from 12-12 to 12-13). Row 90 has been open ~10 h.
+- Clause 3 MET (rows 90 and 91 open).
+- Clause 4: unchanged today, because the build is dormant (D-FLEET-56).
+- Clause 5 preserved: the done-gate passed.
+- Goal unmoved (harness work by charter).
+
+**Validation**: darwin/arm64. Before the record commit: `mission_decisions.sh --check` (55 rows), `go test ./internal/mission/ -run Canonical`, the stamp regex, the STATUS rotation assertions (194 moved to the archive), the routing-models check on this entry, and the secret scan on every staged evidence file.
+
+**Landing**: build PR #2729 merged `a3f3d261d`; record-only PR `fleet/i197-record`, merged once its own required checks are green.
+
+**Next**:
+1. Row 90: `probe-false-green:pi-ollama-429-rc0`.
+2. Row 91: the D-FLEET-55 = A cache age-trim build.
+3. D-FLEET-56 once answered (one skill-text change if A).
+4. The codex-lane `completed_at` fix (165), attended.
+5. After the first fleet fire under the new driver, check `/tmp/ailang-mission-fleet.log` for the `required=gated` summary and expect one wake (risk R3, the old record format).
+
+**Routing evidence**: base=`a155525b44addca35967351a03b7be195b5d3ff4`@2026-12-13T09:59:11Z (Gate 1, also the exec-slot base); record gate4 base=`a3f3d261d1479111d4eaf967eaf8e7a7d500bf78`@2026-12-13T11:58:25Z.
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer: resolver `recipe claude:claude-opus-5-5 declared:provider-pin`. **Not spawned**: the design doc existed and the ruling is the design. Rotation pointer unchanged.
+- Planner: resolver `agent-tool opus fail-closed:env-pin`; derive-planner-lane `opus fail-closed:env-pin`. Agent tool `model=opus`, `MISSION-ROLE: planner`, foreground, read-only apart from /tmp prototypes: 1 spawn, 337,047 tok, 93 tool calls, 2,540 s.
+- Executor: resolver `recipe claude:claude-sonnet-5-5 declared:provider-pin`. Probe rc 0. 1 run through `mission_scoped_run.sh claude-role -- claude-sub`: 973 s, 23 turns, 2,065,328 tok (1,955,870 cache-read), list-equivalent $0.72 (subscription, not metered).
+- Evaluator: resolver `reroute opus generator-equals-judge` (executor = sonnet family). Agent tool `model=opus`, `MISSION-ROLE: evaluator`, foreground, own judge slot: 1 spawn, 198,470 tok, 53 tool calls, 1,643 s.
+- Judge independence: same vendor, different model (Opus judge vs Sonnet generator). The planner and controller are also Opus, which the judge was told; it was not given the controller's verdict. openrouter was over ration this fire, so there was no cross-vendor pi lane (196's MiniMax).
+- Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. Planner and evaluator ran on the Agent tool and the executor on its provider recipe, as the resolver directs. The designer was not needed. No role was unspawnable and no fallback was used.
+- Driver routing note verbatim: lanes degraded: ; `planner`: **codex** lane `gpt-6.3-astra` unusable (probe rc=`75` — over daily ration) → handed to `opus`; `executor`: **codex** lane `gpt-6.2-sol` unusable (probe rc=`75` — over daily ration) → handed to `claude:claude-sonnet-5-5`
+- Cost: metered $0.00 of the $5 fire budget; Anthropic subscription only.
