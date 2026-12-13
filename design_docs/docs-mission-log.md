@@ -1901,3 +1901,18 @@ production builds reached the nine-second timeout. verify-examples failed at
 mktemp. Direct runs passed for 33 of 39 programs and six passed type checking
 only. Restored and compared the roadmap index and test summary. Git unavailable.
 Keep docs-16 open.
+
+## 2026-12-13 — docs-16 Pub/Sub pull listeners (World, pending verification)
+
+Reused one blocking Python listener for message notifications and task events.
+The event example now waits for deliveries and explains how to run both streams.
+Checked the payload and attributes against internal/pubsub and the coordinator
+broadcaster. No live GCP test. The guide shrank from 588 to 565 lines. All 24
+local links resolve. Navigation unchanged (6 navbar items, 15 static sidebar
+categories, 145 static entries, depth 3).
+
+World only allowed short runs. All 29 benchmark tests passed. docs-sync and
+the production build timed out after nine seconds on repeated attempts.
+verify-examples failed at mktemp. Direct runs succeeded for 33 of 39 programs.
+The other six exited 2 and passed type checking. Restored and compared the
+design index and test summary. Git unavailable. Keep docs-16 open.

@@ -223,75 +223,52 @@ the list when marked read. Call the returned unsubscribe function when the view 
 
 ### Option 3: Pub/Sub Pull Subscription (Backend Services)
 
-[Create a pull subscription](#provisioning-client-subscriptions-terraform) on `ailang-messages` and grant the consumer `roles/pubsub.subscriber`. This example logs each notification before acknowledging it.
+[Create a pull subscription](#provisioning-client-subscriptions-terraform) on `ailang-messages` and grant the consumer `roles/pubsub.subscriber`.
+The JSON body contains the Firestore document ID. Read `inbox_messages/{message_id}` for the full message.
+
+This Python listener logs each delivery. If your application needs to process the message, finish that work before calling `ack()`.
 
 ```python
-from google.cloud import pubsub_v1
 import json
+from google.cloud import pubsub_v1
 
 PROJECT_ID = "your-gcp-project"
-SUBSCRIPTION = "ailang-messages-my-client"
 
-subscriber = pubsub_v1.SubscriberClient()
-subscription_path = subscriber.subscription_path(PROJECT_ID, SUBSCRIPTION)
+def listen(subscription, callback):
+    with pubsub_v1.SubscriberClient() as subscriber:
+        path = subscriber.subscription_path(PROJECT_ID, subscription)
+        stream = subscriber.subscribe(path, callback=callback)
+        try:
+            stream.result()
+        except KeyboardInterrupt:
+            stream.cancel()
+            stream.result()
 
-def callback(message):
-    data = json.loads(message.data)
-    attrs = message.attributes
+def on_message(message):
+    message_id = json.loads(message.data)["message_id"]
+    print(message.attributes["inbox"], message_id)
+    message.ack()
 
-    print(f"Message from: {attrs.get('from_agent')}")
-    print(f"Inbox: {attrs.get('inbox')}")
-    print(f"Message ID: {data.get('message_id')}")
-
-    # Fetch full content from Firestore or REST API
-    # The Pub/Sub notification contains only the message_id —
-    # fetch the full payload via GET /api/messages or Firestore.
-
-    message.ack()  # Acknowledge (removes from queue)
-
-streaming_pull = subscriber.subscribe(subscription_path, callback=callback)
-print("Listening for messages...")
-streaming_pull.result()  # Blocks forever
+listen("ailang-messages-my-client", on_message)
 ```
 
 ### Real-Time Event Streaming (All Options)
 
-Regardless of which receiving approach you use, you can also subscribe to the `ailang-events` topic for live execution progress (tool calls, model output, etc.):
+For task progress, create a separate pull subscription on `ailang-events`.
+Replace the final `listen(...)` call above with the following code, or run a second copy of the script to receive both streams.
+Each listener blocks while its subscription is active.
 
 ```python
-EVENTS_SUBSCRIPTION = "ailang-events-my-client"
-
-def event_callback(message):
+def on_event(message):
     attrs = message.attributes
-    event_type = attrs.get("event_type")  # "text", "tool_use", "tool_result"
-    task_id = attrs.get("task_id")
-
-    event = json.loads(message.data)
-    print(f"[{task_id}] {event_type}: {event}")
-
+    print(attrs["task_id"], attrs["event_type"])
     message.ack()
 
-streaming_pull = subscriber.subscribe(
-    subscriber.subscription_path(PROJECT_ID, EVENTS_SUBSCRIPTION),
-    callback=event_callback,
-)
+listen("ailang-events-my-client", on_event)
 ```
 
-**Event types in the stream:**
-
-| `event_type` | Description | Rate Limit / Truncation |
-|--------------|-------------|------------------------|
-| `text` | Model reasoning / text output | 1 per 500ms, truncated to 2000 chars |
-| `tool_use` | Agent invoked a tool (file edit, bash, etc.) | Tool input truncated to 1000 chars |
-| `tool_result` | Tool returned a result | Output truncated to 2000 chars |
-| `turn_start` | Agent turn begins | Always broadcast |
-| `turn_end` | Agent turn completes | Always broadcast |
-| `status` | Task status change (running, completed, failed) | Always broadcast, includes tokens/cost |
-| `error` | Error during execution | Always broadcast |
-
-:::info
-The cloud executor rate-limits `text` events to 1 per 500ms to avoid flooding Pub/Sub. All events are logged to Cloud Logging (stderr) regardless of rate limiting. The `status` event includes final metrics: `tokens_in`, `tokens_out`, `cost`, and `duration_sec`.
-:::
+Use the `task_id` attribute to follow one task across events such as `text`, `tool_use`, and `tool_result`.
+Decode `json.loads(message.data)` inside the callback when you need the event details.
 
 ### Live Build Progress via WebSocket (Dashboard)
 
