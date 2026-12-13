@@ -385,7 +385,10 @@ value matches `^([a-z_]+):(.+)$`, DO NOT use the Agent tool. Split it (`PROVIDER
      back. The driver pre-probes `pi:*` pins the same way it probes codex, so an exported pi pin
      has already passed one probe this fire — re-probe anyway (the codex #486 lesson: the exported
      env and the effective lane must both be proven). Live-verified 2026-08-06.
-     This matches `_mc_probe_pi` in `tools/launchd/lib/lane-probe.sh`.
+     This matches `_mc_probe_pi` in `tools/launchd/lib/lane-probe.sh`. **rc=0 is not enough:** pi
+     exits 0 on a provider refusal (401 key, 423 rig lease, 429 usage limit — stapledon i169), so
+     the verdict is rc=0 AND a final assistant `message_end` that is not `stopReason:"error"`:
+     `mc_pi_provider_errors` in `tools/launchd/lib/pi-provider-error.sh` reads it (`.final_error`).
      Without `--no-extensions`, a checkout carrying `.pi/extensions` discovers both the repo copy and the global `~/.pi/agent/extensions` copy installed by `ailang pi install`, exits rc 1 with `Tool ... conflicts`, and reports a working model as dead (`probe:pi-duplicate-extension-discovery`).
   2. **Real executor run — reuse the codex recipe's guards BY REFERENCE** (per-iteration directive
      file + the `exit 64` delivery asserts, `< /dev/null` stdin, backgrounded bounded 30-min
