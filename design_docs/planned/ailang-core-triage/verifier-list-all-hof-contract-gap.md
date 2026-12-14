@@ -1,0 +1,17 @@
+# Verifier: `all`/`any` over a list with a lambda unencodable in contracts
+
+- **Date**: 2026-12-14
+- **Class**: already-covered
+- **Recommend**: duplicate-of design_docs/planned/v0_61_0/m-verify-soundness-coverage-program.md (§M2/M2b; secondary: design_docs/planned/v0_64_0/m-verify-coverage-tail.md)
+- **Searched**: `verifier`, `unencodable`, `bounded quantifier`, `list.all`, `hof_inline`, `seq.len`, `unrolling` across `design_docs/`; source `rg`-equivalents over `internal/smt/`; live reproduction with `ailang verify --json`
+- **Estimate**: n/a (already-covered; no new doc warranted)
+
+**Why.** The report is accurate but its three asks split into already-ruled work, with exactly one genuinely unlanded piece. Reproduced on the installed v1.0.0 binary (commit `32083c8`, built 2026-12-09): a contract `ensures { result == (selfInForce && all(\g. g != "", basis)) }` skips with `UNENCODABLE_TYPE` — `calls "all" whose signature uses an unencodable type "(a -> bool)"`.
+
+1. **`length(xs)` — already verified.** Encoded as `seq.len` via `StdlibListToSMT` → `_list_length` (`ListBuiltinSpecial`, `internal/smt/types.go`). Reproduction: `ensures { result == (length(xs) == 0) }` → VERIFIED on v1.0.0. No work.
+2. **`any(p, xs)` — machinery landed; residual is the known inconclusive lever.** `HOFAny` exists (`knownHOFBuiltins` `_list_any`, `knownHOFStdlib` `any`, `case HOFAny` in `internal/smt/hof_inline.go`). Reproduction: `ensures { result == any(\n. n > 0, xs) }` over `[int]` → `inconclusive`, `bounded_unrolling_inconclusive` at depth 3. `m-verify-coverage-tail.md` rules exactly this: bounded-unrolling exhaustion needs induction (T6), D-T1 was ruled by Mark 2026-11-30 (option (a) + int countdown, both on by default) and T6 landed (`internal/smt/induction.go` exists at HEAD). Whether `any` contracts now verify at HEAD could not be confirmed here (no Go toolchain in this environment; binary predates the tree at `248e9e11`), but the ruling and the lever are already owned by that doc.
+3. **`all(p, xs)` — the one real residual, and it is already scoped.** `all`/`_list_all`/`HOFAll` appear nowhere in `internal/smt` (source-checked at HEAD `248e9e11`). `m-verify-soundness-coverage-program.md` §M2 names this precisely: `any`/`all`/`flatMap` need a new `HOFKind` (`any`/`all` as a boolean fold, `flatMap` as a seq-concat fold), estimated +1d "or defer them to an M2b", and the Deferred Decisions section delegates the choice — "Which HOFs beyond map/filter/foldl M2 admits (`any`/`all`/`flatMap`) — agent may choose, gated on each having a sound inliner shape and a test". M2 landed `any`, `flatMap` and `findIndex`; `all` was left behind. Landing `HOFAll` as a boolean fold (by symmetry with `HOFAny`) is the whole remaining work, inside an already-approved program.
+
+The report's alternative ("a bounded quantifier") would be a second acceptable encoding, but the existing docs already ruled the approach — boolean fold through the existing unrolling machinery, not a new quantifier path — so this does not warrant a fresh design doc. The workaround criticism (counting moved to unproved callers) is fair and is the same motivation the program records for M2 ("largest coverage lever, 441 HOF-attributed skips").
+
+**Action for the planner:** queue `HOFAll` (boolean fold, mirrors `HOFAny` in `hof_inline.go`) as the M2b residual under the existing program, with its inliner-shape test; re-run the `any` reproduction at HEAD with a current binary to confirm T6/induction covers HOF-unrolled `any` before claiming it.
