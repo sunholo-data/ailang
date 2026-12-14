@@ -109,6 +109,7 @@ run prune ':' STATE_DIR="$ST" MISSION_ITER_STATE_KEEP=2 MISSION_ITER_STATE_MIN_A
 [ -d "$ST/other-iter1" ] && ok "untouched other mission dir (other-iter1)" || bad "other-iter1 touched" ""
 [ -f "$ST/m-iter100.log" ] && ok "untouched regular file (m-iter100.log)" || bad "m-iter100.log touched" ""
 grep -q '^iter-state: pruned 2 m-iter\* dirs (kept 2)$' "$O/log" && ok "logged prune count" || bad "prune log" "$(cat "$O/log")"
+[ ! -s "$O/stderr" ] && ok "no stderr on the no-marker path (an empty marked array under set -u)" || bad "no-marker stderr" "$(cat "$O/stderr")"
 
 echo "== iter-state keep-marker: the 72 h bound (default) — fresh marker holds an old dir; lapsed, future-dated, unmarked go"
 # touch -t stamp for N seconds ago: BSD date -r first, GNU date -d fallback.
