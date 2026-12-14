@@ -745,3 +745,36 @@ func TestStartsWithIgnoreCase_Determinism(t *testing.T) {
 		}
 	}
 }
+
+// A negative end used to panic (slice bounds out of range [:-1]) on both
+// paths, while verify proved the call returns "" (#2745).
+func TestStrSlice_NegativeEnd(t *testing.T) {
+	tests := []struct {
+		name       string
+		input      string
+		start, end int
+		want       string
+	}{
+		{"ascii 0,-1", "abc", 0, -1, ""},
+		{"ascii 2,-5", "abc", 2, -5, ""},
+		{"ascii -3,-1", "abc", -3, -1, ""},
+		{"unicode 0,-1", "caf\xc3\xa9", 0, -1, ""},
+		{"unicode 2,-5", "caf\xc3\xa9", 2, -5, ""},
+		{"unicode -3,-1", "caf\xc3\xa9", -3, -1, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			result, err := strSliceImpl(nil, []eval.Value{
+				&eval.StringValue{Value: tt.input},
+				&eval.IntValue{Value: tt.start},
+				&eval.IntValue{Value: tt.end},
+			})
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if sv := result.(*eval.StringValue); sv.Value != tt.want {
+				t.Errorf("got %q, want %q", sv.Value, tt.want)
+			}
+		})
+	}
+}

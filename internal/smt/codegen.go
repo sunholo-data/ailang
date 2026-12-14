@@ -390,6 +390,7 @@ func EncodeFunction(
 			adtNames = append(adtNames, typeName)
 		}
 		sort.Strings(adtNames)
+		var batchNewtypes []string // monomorphic ADTs this batch declares: newtype candidates
 		for _, typeName := range adtNames {
 			if !ctx.DeclaredTypes[typeName] {
 				var binders []string
@@ -398,6 +399,9 @@ func EncodeFunction(
 				}
 				decl := DeclareParametricDatatype(typeName, binders, adtTypes[typeName])
 				pending = append(pending, pendingDecl{sortName: typeName, decl: decl})
+				if len(binders) == 0 {
+					batchNewtypes = append(batchNewtypes, typeName)
+				}
 			}
 		}
 
@@ -465,6 +469,8 @@ func EncodeFunction(
 				}
 			}
 		}
+		// After the datatypes, which the accessors' bodies name (#2743).
+		result.Declarations = append(result.Declarations, newtypeRecordAccessors(batchNewtypes, adtTypes, ctx)...)
 	}
 
 	typeDeclEnd := len(result.Declarations) // datatype-sorted uninterpreted functions go here
