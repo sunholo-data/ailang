@@ -81,10 +81,7 @@ The coordinator uses its own provider credentials.
 
 Use the REST API when possible. A direct write bypasses the coordinator's
 input validation and the search index it computes for new messages.
-For a trusted backend, install `google-cloud-firestore` and `google-cloud-pubsub`,
-configure [credentials](#authentication) and set `PROJECT_ID` in the environment.
-Set `AILANG_TOPIC_PREFIX` to match the coordinator before publishing. The default is `ailang`.
-For example, `ailang-dev` sends notifications to `ailang-dev-messages`.
+Follow the [Python client setup](#python-client-setup) before running both steps in one script.
 
 #### Step 1: Store in Firestore
 
@@ -224,7 +221,7 @@ the list when marked read. Call the returned unsubscribe function when the view 
 
 ### Option 3: Pub/Sub Pull Subscription (Backend Services)
 
-[Create a pull subscription](#provisioning-client-subscriptions-terraform) on `ailang-messages` and grant the consumer `roles/pubsub.subscriber`.
+Follow the [Python client setup](#python-client-setup) and [create a pull subscription](#provisioning-client-subscriptions-terraform) on `<prefix>-messages`.
 The JSON body contains the Firestore document ID. Read `inbox_messages/{message_id}` for the full message.
 
 This Python listener logs each delivery. If your application needs to process the message, finish that work before calling `ack()`.
@@ -234,12 +231,12 @@ import json
 import os
 from google.cloud import pubsub_v1
 
-PROJECT_ID = "your-gcp-project"
+project = os.environ["PROJECT_ID"]
 prefix = os.getenv("AILANG_TOPIC_PREFIX") or "ailang"
 
 def listen(subscription, callback):
     with pubsub_v1.SubscriberClient() as subscriber:
-        path = subscriber.subscription_path(PROJECT_ID, subscription)
+        path = subscriber.subscription_path(project, subscription)
         stream = subscriber.subscribe(path, callback=callback)
         try:
             stream.result()
@@ -257,7 +254,7 @@ listen(f"{prefix}-messages-my-client", on_message)
 
 ### Real-Time Event Streaming (All Options)
 
-For task progress, create a separate pull subscription on `ailang-events`.
+For task progress, create a separate pull subscription on `<prefix>-events`.
 Replace the final `listen(...)` call above with the following code, or run a second copy of the script to receive both streams.
 Each listener blocks while its subscription is active.
 
@@ -475,20 +472,14 @@ Anyone with the shared key can change the inbox filter. Enforce per-user access 
 backend and keep the key out of browser code. See [Website Builder Integration](#website-builder-integration)
 for a sidecar example.
 
-### Application Default Credentials (For Pub/Sub / Firestore)
+### Python client setup
 
-On Google Cloud (Cloud Run, GCE, GKE), ADC works automatically:
+The Python examples use Application Default Credentials (ADC). Install `google-cloud-pubsub` and add `google-cloud-firestore` for direct database access.
+Set `PROJECT_ID` to the Google Cloud project ID and `AILANG_TOPIC_PREFIX` to the coordinator's prefix (default `ailang`).
+For example, `ailang-dev` selects `ailang-dev-messages` and `ailang-dev-events`.
 
-```python
-# No credentials needed — uses attached service account
-publisher = pubsub_v1.PublisherClient()
-```
-
-### Service Account Key (Local Development)
-
-```bash
-export GOOGLE_APPLICATION_CREDENTIALS="/path/to/service-account-key.json"
-```
+- Locally, run `gcloud auth application-default login`. If `GOOGLE_APPLICATION_CREDENTIALS` is set, ADC checks that file first.
+- On Cloud Run, attach a service account with the roles below for the operations your client performs.
 
 ### Required IAM Roles
 
@@ -497,7 +488,7 @@ export GOOGLE_APPLICATION_CREDENTIALS="/path/to/service-account-key.json"
 | `roles/datastore.viewer` | Read-only Firestore access | Read messages directly |
 | `roles/datastore.user` | Direct Firestore writes | Store messages |
 | `roles/pubsub.subscriber` | Pub/Sub (Option 3) | Pull from subscriptions |
-| `roles/pubsub.publisher` | Direct Pub/Sub send | Publish to `ailang-messages` topic (advanced) |
+| `roles/pubsub.publisher` | Direct Pub/Sub send | Publish to `<prefix>-messages` |
 
 REST clients do not need direct access to Firestore or Pub/Sub.
 
@@ -520,7 +511,7 @@ resource "google_pubsub_subscription" "my_client" {
 ```
 
 For a custom prefix, replace `ailang` in both `name` and `topic` to match the Python listener. Set `filter` to `null` only if the consumer needs every inbox.
-For progress events, create a separate subscription on `ailang-events` (for example, `ailang-events-my-client`).
+For progress events, create a separate subscription on `<prefix>-events`. With the default prefix, name it `ailang-events-my-client`.
 The inbox filter above applies to message notifications.
 
 ## Offline Behavior

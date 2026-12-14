@@ -1947,3 +1947,16 @@ passed. The build timed out twice during compilation. The example verifier
 could not create temporary files and individual checks hit host timeouts.
 The design index and example summary match their pre-check copies. Git is
 unavailable in this profile. Keep docs-16 open.
+
+## 2026-12-13 — docs-16 Python client setup (World, pending verification)
+
+The publisher and pull listener now read PROJECT_ID from the same environment.
+Consolidated package, topic prefix and Application Default Credentials guidance
+for local development and Cloud Run. The cloud messaging guide went from 548
+to 539 lines. All 27 local links resolve. No live cloud test.
+
+World only allowed short runs. All 29 benchmark tests passed. Sync timed out
+after generating the design index and the build timed out during compilation
+on both attempts. The verifier could not create temporary files. The design
+index and example summary match their pre-check copies. Git unavailable.
+Keep docs-16 open.
