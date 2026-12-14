@@ -26,9 +26,9 @@ sequenceDiagram
 ## Quick Reference
 
 ```bash
-ailang messages list --unread                         # All unread messages
+ailang messages list --unread --json                  # Full IDs and bodies across inboxes
 ailang messages list --inbox pkg:sunholo/ailang-parse # Filter by inbox
-ailang messages read MSG_ID --peek                    # Read without marking read
+ailang messages read --peek MSG_ID                    # Read without marking read
 ailang messages ack MSG_ID                            # Mark read (or --all)
 ailang messages send user "Msg" --title "T" --github  # Send + open GitHub issue
 ailang messages search "parser error" --neural        # Semantic search (SimHash or Ollama)
@@ -37,10 +37,7 @@ ailang messages dedupe --apply                        # Collapse duplicate messa
 
 ## Storage Backends (Local SQLite vs Canonical Cloud)
 
-| Store | Selected By | Holds |
-|---|---|---|
-| **Canonical cloud** (prod Firestore, `ailang-multivac`) | `AILANG_STORAGE_MESSAGING=gcp` + `AILANG_MESSAGES_PROJECT=ailang-multivac` | Public/package feedback, coordinator completions, cross-machine traffic |
-| **Local SQLite** (`~/.ailang/state/collaboration.db`) | Default (`AILANG_STORAGE_MESSAGING=local`) | Local agent inboxes and sprint state |
+By default, messages live in local SQLite (`~/.ailang/state/collaboration.db`). To use the production Firestore inboxes for this shell while leaving coordinator and observatory storage unchanged, run
 
 ```bash
 export AILANG_STORAGE_MESSAGING=gcp
@@ -48,10 +45,7 @@ export AILANG_MESSAGES_PROJECT=ailang-multivac
 ailang storage status   # Verify active store per plane (messaging/coordinator/observatory)
 ```
 
-**Cloud triage rules:**
-- `AILANG_STORAGE_MESSAGING` moves messaging alone without switching coordinator/observatory (`AILANG_MESSAGES_STORE` is removed and errors loudly).
-- Cross-inbox `ailang messages list --unread` catches `public-feedback` and `pkg:<vendor>/<name>` inboxes in one pass; use `--json` for full IDs (default table truncates IDs) and `--peek` or `--json` to inspect without marking read.
-- Non-local listings print `store: gcp (Firestore, project ...)` in the header; test stale binaries with `AILANG_STORAGE_MESSAGING=not-a-real-store ailang messages list --unread` (must error).
+`ailang messages list --unread --json` returns up to 20 unread messages by default without marking them read. Use `--limit` to request more. For a single message, put `--peek` before the ID as shown above. `read --json` alone still marks it read.
 
 ## Cloud Task Inputs & Tag Routing
 

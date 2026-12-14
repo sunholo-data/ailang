@@ -347,12 +347,11 @@ It doesn't tell you whether an agent picked up the request.
 
 The public MCP service writes general feedback to `public-feedback` and package
 feedback to `pkg:<vendor>/<name>` in the `ailang-multivac` project.
-To inspect general feedback without marking it read, select the store and project
-for this command only:
+To list unread feedback without changing your shell settings, run
 
 ```bash
 AILANG_STORAGE_MESSAGING=gcp AILANG_MESSAGES_PROJECT=ailang-multivac \
-  ailang messages list --inbox public-feedback --peek
+  ailang messages list --inbox public-feedback --unread --json
 ```
 
 See [messaging storage backends](./agent-messaging.md#storage-backends-local-sqlite-vs-canonical-cloud)
