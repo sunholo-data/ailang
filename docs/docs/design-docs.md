@@ -1979,6 +1979,21 @@ This page is automatically generated from the [design_docs/implemented](https://
 - [M-EVAL: AI Usability Benchmarking Harness](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_3_0/m_eval_ai_benchmarking.md)
 - [v0.3.0 Implementation Plan](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_3_0/v0_3_0_implementation_plan.md)
 
+## v0.3
+
+- [AILANG v0.3.3: Float Equality OpLowering Fix](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_3/20251010_float_equality_oplowering_fix.md)
+- [Add `letrec` Syntax for Recursive Lambdas](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_3/20251013_letrec_surface_syntax.md)
+- [AILANG v0.3.4+ Strategic Direction - Implementation Audit](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_3/20251013_next_steps_audit.md)
+- [Audit Report: 20251013_next_steps_audit.md Status](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_3/20251013_next_steps_audit_COMPLETED.md)
+- [Numeric Coercion for Mixed-Type Arithmetic](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_3/20251013_numeric_coercion.md)
+- [v0.3.11 Critical Regression Fix Summary](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_3/202510_regression_fix.md)
+- [Float Equality Bug - Investigation & Resolution Report](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_3/FLOAT_EQUALITY_INVESTIGATION_2025-10-10.md)
+- [M-R5b: Record Extension & Update Syntax](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_3/M-R5b_record_extension.md)
+- [M-R6: Clock & Net Effects](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_3/M-R6_clock_net_effects.md)
+- [M-REPL0: REPL Basic Stabilization](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_3/M-REPL0_basic_stabilization.md)
+- [Dashboard Workflow Improvements (v0.3.12)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_3/dashboard-workflow-improvements.md)
+- [PYTHON: Runtime Errors [RESOLVED]](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_3/python_runtime_errors_RESOLVED.md)
+
 ## v0.2.0
 
 - [M-P1: Parser Baseline - COMPLETED ✅](https://github.com/sunholo-data/ailang/blob/dev/design_docs/implemented/v0_2_0/M-P1.md)
@@ -2024,4 +2039,4 @@ This page is automatically generated from the [design_docs/implemented](https://
 
 ---
 
-*Generated at build time. 1459 design documents across 185 versions.*
+*Generated at build time. 1471 design documents across 186 versions.*

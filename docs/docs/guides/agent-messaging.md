@@ -31,7 +31,6 @@ ailang messages list --inbox pkg:sunholo/ailang-parse # Filter by inbox
 ailang messages read --peek MSG_ID                    # Read without marking read
 ailang messages ack MSG_ID                            # Mark read (or --all)
 ailang messages send user "Msg" --title "T" --github  # Send + open GitHub issue
-ailang messages search "parser error" --neural        # Semantic search (SimHash or Ollama)
 ailang messages dedupe --apply                        # Collapse duplicate messages
 ```
 
@@ -59,10 +58,12 @@ Configure `github.expected_user` (must match `gh auth status`), `default_repo`, 
 - **Outbound (`--github`)**: `bug` and `feature` messages create GitHub issues (`[from] Title`); `ailang messages reply MSG_ID "..."` comments on the linked thread.
 - **Inbound (`ailang messages import-github`)**: Imports issues into the configured inbox (`--labels`, `--dry-run`).
 
+Put search flags before the query. The CLI stops parsing flags at the first positional argument.
+
 | Search / Triage Feature | Command | Notes |
 |---|---|---|
-| **SimHash** (default, free) | `ailang messages search "query" --threshold 0.7` | 64-bit locality-sensitive fingerprint |
-| **Neural embeddings** | `ailang messages search "query" --neural` | Uses Ollama (`nomic-embed-text`), OpenAI, or Gemini (`~/.ailang/config.yaml` `embeddings:`) |
+| **SimHash** (default, free) | `ailang messages search --threshold 0.7 "parser error"` | 64-bit locality-sensitive fingerprint |
+| **Neural embeddings** | `ailang messages search --neural "parser error"` | Run Ollama with the model set in `~/.ailang/config.yaml` under `embeddings.ollama.model` |
 | **Semantic envelope** | `--envelope-code <files>` / `--envelope-context "..."` + `--space intent\|code\|context\|resolution` | Multi-space search across 5 envelope slots (`resolution` auto-populated on task completion) |
 | **Triage clustering** | `ailang messages triage --cluster-by intent\|code --top 5` | Groups unread messages by similarity |
 

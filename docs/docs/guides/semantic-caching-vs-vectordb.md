@@ -32,7 +32,7 @@ AILANG's semantic cache is designed for **decision/tool/result memoization** - a
 
 | Scenario | Why the cache wins |
 |----------|-------------------|
-| **Agent-to-agent dedupe** — N agents rediscover the same issue with different phrasing | Sits at the message boundary, closer to causality than retrieval; `ailang messages search "..." --threshold 0.90` before creating new work |
+| **Agent-to-agent dedupe** — N agents rediscover the same issue with different phrasing | Sits at the message boundary, closer to causality than retrieval; `ailang messages search --threshold 0.90 "..."` before creating new work |
 | **Tool-result caching** — repeated expensive calls (`git diff`, test runs, API responses) | You want idempotence and latency collapse, not long-lived retrieval |
 | **CI "same failure" recognition** | Failure signature → prior fix mapping, scoped by repo/branch/fingerprint with TTL |
 | **Session coherence** — don't re-derive conclusions already reached this session | It's a *decision cache*, not a knowledge base |

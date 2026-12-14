@@ -1975,3 +1975,19 @@ create temporary files. Of 39 attempted examples, 33 ran directly and six
 passed type checking only (AI, Clock, Rand or a non-main entry point).
 Git was unavailable. Restore tests/results/summary.txt from HEAD before
 committing the page and log.
+
+## 2026-12-14 — docs-16 messaging search examples (World, pending verification)
+
+Corrected flag order in Agent Messaging and Semantic Caching vs Vector DB.
+The search handler in cmd/ailang/messages_search.go parses flags before
+reading the first positional argument. Trailing flags silently left searches
+at their defaults. Linked Semantic Search to the corrected examples and
+removed the duplicate setup. All three remaining search commands put flags
+first. Net change across the guides was −30 lines. Navigation stayed at six
+navbar items, 15 static sidebar categories, 145 entries and depth three.
+
+World allowed only short runs. All 29 benchmark tests passed. Docs sync
+and the production build timed out. The verifier could not create temporary
+files. Of 39 attempted examples, 33 ran directly and six passed type checking
+only. Git was unavailable. Restore tests/results/summary.txt from HEAD and
+review sync outputs before committing the three guides and this log.
