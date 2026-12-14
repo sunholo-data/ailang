@@ -110,6 +110,56 @@ run prune ':' STATE_DIR="$ST" MISSION_ITER_STATE_KEEP=2 MISSION_ITER_STATE_MIN_A
 [ -f "$ST/m-iter100.log" ] && ok "untouched regular file (m-iter100.log)" || bad "m-iter100.log touched" ""
 grep -q '^iter-state: pruned 2 m-iter\* dirs (kept 2)$' "$O/log" && ok "logged prune count" || bad "prune log" "$(cat "$O/log")"
 
+echo "== iter-state keep-marker: the 72 h bound (default) — fresh marker holds an old dir; lapsed, future-dated, unmarked go"
+# touch -t stamp for N seconds ago: BSD date -r first, GNU date -d fallback.
+ago() { local t=$(( $(date +%s) - $1 )); date -r "$t" +%Y%m%d%H%M.%S 2>/dev/null || date -d "@$t" +%Y%m%d%H%M.%S; }
+SM="$T/iter-mark"; mkdir -p "$SM"
+for n in 300 301 302 303 304 305; do mkdir -p "$SM/m-iter$n/plan-scratch"; done
+touch -t "$(ago $((71 * 3600)))" "$SM/m-iter300/.mission-keep"   # inside 72 h: held
+touch -t "$(ago $((73 * 3600)))" "$SM/m-iter301/.mission-keep"   # past 72 h: lapsed
+touch -t 209901010000 "$SM/m-iter303/.mission-keep"              # future-dated: ignored
+# Dir mtimes AFTER the markers (creating one moves its dir's mtime): all past 24 h, 304/305 the
+# newest 2. Only 300 and 301 hold live-shaped markers, so the default cap (2) has room for both
+# and only the age bound can prune 301.
+touch -t 202601010000 "$SM/m-iter300" "$SM/m-iter301" "$SM/m-iter302" "$SM/m-iter303"
+touch -t 202601100000 "$SM/m-iter304"; touch -t 202601110000 "$SM/m-iter305"
+run mark ':' STATE_DIR="$SM" MISSION_ITER_STATE_KEEP=2 MISSION_ITER_STATE_MIN_AGE_H=24
+[ -d "$SM/m-iter300/plan-scratch" ] && ok "kept old m-iter300: marker touched 71 h ago (inside 72 h)" || bad "marked m-iter300 pruned" "$(cat "$O/log")"
+[ ! -e "$SM/m-iter301" ] && ok "pruned m-iter301: marker touched 73 h ago (lapsed)" || bad "lapsed marker kept m-iter301" "$(cat "$O/log")"
+[ ! -e "$SM/m-iter302" ] && ok "pruned unmarked old m-iter302 (control)" || bad "m-iter302 remained" ""
+[ ! -e "$SM/m-iter303" ] && ok "pruned m-iter303: future-dated marker ignored" || bad "future marker kept m-iter303" "$(cat "$O/log")"
+[ -d "$SM/m-iter304" ] && [ -d "$SM/m-iter305" ] && ok "newest 2 still kept (m-iter304, m-iter305)" || bad "newest 2 missing" ""
+grep -q '^iter-state: kept m-iter300 by its .mission-keep marker (touched 71 h ago, lapses after 72 h)$' "$O/log" && ok "logged the held dir and its marker age" || bad "held log" "$(cat "$O/log")"
+grep -q '^iter-state: ignored the .mission-keep marker on m-iter301 (touched 73 h ago, over 72 h)$' "$O/log" && ok "logged the lapsed marker" || bad "lapsed log" "$(cat "$O/log")"
+grep -q '^iter-state: ignored the .mission-keep marker on m-iter303 (dated in the future)$' "$O/log" && ok "logged the future-dated marker" || bad "future log" "$(cat "$O/log")"
+grep -q '^iter-state: pruned 3 m-iter\* dirs (kept 3)$' "$O/log" && ok "logged prune count (kept includes marked)" || bad "prune log" "$(cat "$O/log")"
+
+echo "== iter-state keep-marker: default cap of 2 marked dirs, newest marker first"
+SD="$T/iter-cap2"; mkdir -p "$SD"
+for n in 500 501 502 503 504; do mkdir -p "$SD/m-iter$n"; done
+touch -t "$(ago 3600)" "$SD/m-iter500/.mission-keep"; touch -t "$(ago 7200)" "$SD/m-iter501/.mission-keep"
+touch -t "$(ago 10800)" "$SD/m-iter502/.mission-keep"
+touch -t 202601010000 "$SD/m-iter500" "$SD/m-iter501" "$SD/m-iter502"
+touch -t 202601100000 "$SD/m-iter503"; touch -t 202601110000 "$SD/m-iter504"
+run cap2 ':' STATE_DIR="$SD" MISSION_ITER_STATE_KEEP=2 MISSION_ITER_STATE_MIN_AGE_H=24
+[ -d "$SD/m-iter500" ] && [ -d "$SD/m-iter501" ] && ok "default cap: kept the 2 newest markers (m-iter500, m-iter501)" || bad "a marked dir under the cap was pruned" "$(cat "$O/log")"
+[ ! -e "$SD/m-iter502" ] && ok "default cap: pruned the third marked dir (m-iter502)" || bad "m-iter502 kept over the default cap" "$(cat "$O/log")"
+grep -q '^iter-state: ignored the .mission-keep marker on m-iter502 (over the cap of 2 marked dirs)$' "$O/log" && ok "logged the over-cap marker" || bad "cap log" "$(cat "$O/log")"
+
+echo "== iter-state keep-marker: cap 1 — newest MARKER wins, not newest dir; rank-kept marked dirs use no slot"
+SC="$T/iter-cap"; mkdir -p "$SC"
+for n in 400 401 402 403; do mkdir -p "$SC/m-iter$n"; done
+touch -t 202601050000 "$SC/m-iter400/.mission-keep"; touch -t 202601040000 "$SC/m-iter401/.mission-keep"
+touch "$SC/m-iter402/.mission-keep" "$SC/m-iter403/.mission-keep"   # newest markers, on the newest-2 dirs
+touch -t 202601010000 "$SC/m-iter400"; touch -t 202601030000 "$SC/m-iter401"
+touch -t 202601100000 "$SC/m-iter402"; touch -t 202601110000 "$SC/m-iter403"
+run cap ':' STATE_DIR="$SC" MISSION_ITER_STATE_KEEP=2 MISSION_ITER_STATE_MIN_AGE_H=24 MISSION_ITER_STATE_MARK_MAX=1 MISSION_ITER_STATE_MARK_MAX_AGE_H=100000
+[ -d "$SC/m-iter400" ] && ok "cap 1: kept m-iter400 (newest marker among old dirs; 402/403 took no slot)" || bad "m-iter400 pruned" "$(cat "$O/log")"
+[ ! -e "$SC/m-iter401" ] && ok "cap 1: pruned m-iter401 (older marker, newer dir)" || bad "m-iter401 kept over the cap" "$(cat "$O/log")"
+[ -d "$SC/m-iter402" ] && [ -d "$SC/m-iter403" ] && ok "cap 1: newest 2 kept" || bad "newest 2 missing" ""
+grep -q '^iter-state: ignored the .mission-keep marker on m-iter401 (over the cap of 1 marked dirs)$' "$O/log" && ok "logged the over-cap marker (cap 1)" || bad "cap-1 log" "$(cat "$O/log")"
+[ ! -s "$O/stderr" ] && ok "no stderr from the marker paths" || bad "stderr" "$(cat "$O/stderr")"
+
 echo "== seam: placement in the real driver"
 lineof() { grep -n -E "$1" "$DRV" | head -1 | cut -d: -f1; }
 p_pin=$(lineof 'lib/pin-root.sh" \]; then'); p_fire=$(lineof '^MISSION_FIRE_ID='); p_blk=$(lineof '^# --- MISSION SLOT FIRE ENV START'); p_ctl=$(lineof 'CONTROLLER_PID=\$!')

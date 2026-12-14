@@ -2574,17 +2574,33 @@ fi
 # matches this mission's own "${MISSION_NAME}-iter*" directories. Keeps the newest
 # MISSION_ITER_STATE_KEEP (default 2) dirs plus anything modified within the last
 # MISSION_ITER_STATE_MIN_AGE_H hours (default 24); chmod u+w handles read-only go-mod trees.
+# Keep-marker (ticket prune:iter-state-deletes-live-plan-scratch, world 535): a dir's mtime moves
+# only when an entry directly in it is added or removed, so a multi-fire plan's scratch that later
+# fires only read aged out mid-plan (world-iter528/plan-scratch). A regular file
+# "<dir>/.mission-keep" whose own mtime is within MISSION_ITER_STATE_MARK_MAX_AGE_H hours
+# (default 72) keeps an otherwise-pruned dir, at most MISSION_ITER_STATE_MARK_MAX (default 2) per
+# mission, newest marker first. Both bounds hold the 337 GB failure off: a forgotten marker lapses,
+# and a controller that marks every fire keeps two extra dirs, not all of them. Dirs kept by the
+# newest-N or 24 h rules never use a marker slot. A future-dated marker is ignored.
+_mc_prune_iter_rm() {
+  chmod -R u+w "$1" 2>/dev/null || true
+  rm -rf "$1" 2>/dev/null
+}
 _mc_prune_iter_state() {
   local st="${STATE_DIR:-$HOME/.ailang/state}" name="${MISSION_NAME:-}"
   local keep="${MISSION_ITER_STATE_KEEP:-2}" min_age_h="${MISSION_ITER_STATE_MIN_AGE_H:-24}"
+  local mark_h="${MISSION_ITER_STATE_MARK_MAX_AGE_H:-72}" mark_max="${MISSION_ITER_STATE_MARK_MAX:-2}"
   [ -n "$name" ] && [ -d "$st" ] || return 0
   case "$keep" in ''|*[!0-9]*) keep=2 ;; esac
   case "$min_age_h" in ''|*[!0-9]*) min_age_h=24 ;; esac
-  local now cutoff
+  case "$mark_h" in ''|*[!0-9]*) mark_h=72 ;; esac
+  case "$mark_max" in ''|*[!0-9]*) mark_max=2 ;; esac
+  local now cutoff mark_cutoff
   now=$(date +%s)
   cutoff=$(( now - min_age_h * 3600 ))
-  local -a pairs=()
-  local d mtime
+  mark_cutoff=$(( now - mark_h * 3600 ))
+  local -a pairs=() marked=()
+  local d mtime m mm
   for d in "$st/${name}-iter"*; do
     [ -d "$d" ] && [ ! -L "$d" ] || continue
     mtime=$(stat -f '%m' "$d" 2>/dev/null || stat -c '%Y' "$d" 2>/dev/null || echo "$now")
@@ -2603,13 +2619,46 @@ _mc_prune_iter_state() {
       kept=$((kept + 1))
       continue
     fi
-    chmod -R u+w "$d" 2>/dev/null || true
-    if rm -rf "$d" 2>/dev/null; then
+    m="$d/.mission-keep"
+    if [ -f "$m" ] && [ ! -L "$m" ]; then
+      mm=$(stat -f '%m' "$m" 2>/dev/null || stat -c '%Y' "$m" 2>/dev/null || echo 0)
+      case "$mm" in ''|*[!0-9]*) mm=0 ;; esac
+      if [ "$mm" -gt "$now" ]; then
+        log "iter-state: ignored the .mission-keep marker on ${d##*/} (dated in the future)"
+      elif [ "$mm" -gt "$mark_cutoff" ]; then
+        marked+=( "$(printf '%012d %s' "$mm" "$d")" )
+        continue
+      else
+        log "iter-state: ignored the .mission-keep marker on ${d##*/} (touched $(( (now - mm) / 3600 )) h ago, over ${mark_h} h)"
+      fi
+    fi
+    if _mc_prune_iter_rm "$d"; then
       pruned=$((pruned + 1))
     fi
   done <<EOF_PRUNE
 $sorted
 EOF_PRUNE
+  if [ "${#marked[@]}" -gt 0 ]; then
+    idx=0
+    sorted=$(printf '%s\n' "${marked[@]}" | sort -r)
+    while IFS= read -r line; do
+      [ -n "$line" ] || continue
+      mm=${line%% *}; mm=$((10#$mm))
+      d=${line#* }
+      idx=$((idx + 1))
+      if [ "$idx" -le "$mark_max" ]; then
+        kept=$((kept + 1))
+        log "iter-state: kept ${d##*/} by its .mission-keep marker (touched $(( (now - mm) / 3600 )) h ago, lapses after ${mark_h} h)"
+        continue
+      fi
+      log "iter-state: ignored the .mission-keep marker on ${d##*/} (over the cap of ${mark_max} marked dirs)"
+      if _mc_prune_iter_rm "$d"; then
+        pruned=$((pruned + 1))
+      fi
+    done <<EOF_MARKED
+$sorted
+EOF_MARKED
+  fi
   if [ "$pruned" -gt 0 ]; then
     log "iter-state: pruned $pruned ${name}-iter* dirs (kept $kept)"
   fi
