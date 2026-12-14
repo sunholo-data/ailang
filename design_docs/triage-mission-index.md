@@ -86,3 +86,4 @@ confidently and wrongly is worse than none.
 | 4 | 2026-10-16 | one attestation, four evidence comments, two decisions held [ADMIN] |
 | 3 | 2026-10-16 | independent judge parks four unsafe/incomplete cleanup verdicts [ADMIN] |
 | 0 | 2026-10-15 | charter RATIFIED (attended); D-TRIAGE rulings recorded; loop bootstrapped, NOT armed |
+| 94 | 2026-12-15 | four row PRs attested, judge dissents on a duplicate row, packet sent [ADMIN] |

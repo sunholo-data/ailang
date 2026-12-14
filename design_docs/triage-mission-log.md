@@ -639,3 +639,17 @@ Append-only, one entry per iteration, newest at the bottom. Charter: [triage-mis
 **Retro** — Verifier and judge both resolve to the Sonnet pin, so the vendor split needed a manual codex judge. Harness share 0/4.
 
 **Next** — Recheck changes and the oldest stale issues. Mark answers the open rows and disposes of the record PR.
+
+## 94 — 2026-12-15 — four row PRs attested, judge dissents on a duplicate row, packet sent [ADMIN]
+
+**Observed** — origin/dev 9ed54dcaa9a4de40165e029788a565f6aaa974ed, dev CI green. Relay comment id=IC_kwDOP3Mz2c8AAAABycCmeQ (D-TRIAGE-82 and D-TRIAGE-84 "as recommended") answers rows already RESOLVED to A on this branch, so the ask was answered twice with agreeing answers; nothing was re-opened. Watermark marked. Selection: 14 changed, 6 stale over 7 days, 0 held, 165 fresh skipped.
+
+**Done** — Sonnet verifiers (executor lane, codex over ration) read PRs #2753-#2757, #2718 and 13 issues. Judge was `pi:ollama/minimax-m3:cloud` (different vendor, no tools). Four unsigned attestations posted on #2753-#2756 (heads da4119f, 7f3d153, 70ab87e, d312468). Judge dissented on #2757 (duplicate of m-verify-soundness-coverage-program.md section M2), so it is NEEDS-DECISION. #2718 is a draft, conflicting, with `docs/node_modules` and `tests/results` artifacts. Area or needs-decision labels added to #2748-#2752. 19 ledger rows appended. Packet 5 of 18 sent, digest and one user message sent. Evidence: https://github.com/sunholo-data/ailang/issues/2675#issuecomment-7716836124
+
+**Progress** — Four cards are ready for Mark to approve. Goal unmoved otherwise.
+
+**Ruled out** — A first spawn attempt was refused by the spawn-pin hook (no `MISSION-ROLE:` first line); retried with `MISSION-ROLE: executor`, no other change. The first send of the digest and user message printed only log noise, so both were resent; Daneel may see a duplicate.
+
+**Retro** — Executor and evaluator both resolve to the Sonnet pin, so the vendor split took a manual pi/minimax judge. The pi judge cannot read the repo, so it only checks evidence consistency, which is why the controller re-read head, checks and file lists independently. Harness share 0/19.
+
+**Next** — Check whether Mark approved the four cards; re-verify #2757 and #2718 on a new head; refresh stale issues.
