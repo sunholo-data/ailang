@@ -1960,3 +1960,18 @@ after generating the design index and the build timed out during compilation
 on both attempts. The verifier could not create temporary files. The design
 index and example summary match their pre-check copies. Git unavailable.
 Keep docs-16 open.
+
+## 2026-12-14 — 1.0 release accuracy (World, pending verification)
+
+Corrected the release date and installer pin on What AILANG 1.0 Means
+against the v1.0.0 changelog and docs/static/install.sh. Condensed the
+candidate history and replaced the stale baseline forecast with a leaderboard
+link. The page shrank by five lines. Navigation stayed at six navbar items,
+15 static sidebar categories, 145 static entries and depth three.
+
+World allowed only short runs. Docs sync and all 29 benchmark tests passed.
+Both builds timed out during compilation. The example verifier could not
+create temporary files. Of 39 attempted examples, 33 ran directly and six
+passed type checking only (AI, Clock, Rand or a non-main entry point).
+Git was unavailable. Restore tests/results/summary.txt from HEAD before
+committing the page and log.
