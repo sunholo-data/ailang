@@ -64,8 +64,12 @@ Put search flags before the query. The CLI stops parsing flags at the first posi
 |---|---|---|
 | **SimHash** (default, free) | `ailang messages search --threshold 0.7 "parser error"` | 64-bit locality-sensitive fingerprint |
 | **Neural embeddings** | `ailang messages search --neural "parser error"` | Run Ollama with the model set in `~/.ailang/config.yaml` under `embeddings.ollama.model` |
-| **Semantic envelope** | `--envelope-code <files>` / `--envelope-context "..."` + `--space intent\|code\|context\|resolution` | Multi-space search across 5 envelope slots (`resolution` auto-populated on task completion) |
-| **Triage clustering** | `ailang messages triage --cluster-by intent\|code --top 5` | Groups unread messages by similarity |
+| **Envelope search** | `ailang messages search --space code "parser error"` | Compares the query with stored code embeddings. Requires an embedding provider. |
+| **Triage** | `ailang messages triage --cluster-by intent --top 5` | Shows the five largest groups of unread messages with similar intent. |
+
+Choose one field for `--space` or `--cluster-by` (`intent`, `code`, `context`, `skill`, or `resolution`). Use `--envelope-code` and `--envelope-context` with `messages send` to supply file paths and context.
+
+Triage checks up to 200 unread messages. If fewer than two have the chosen field, it lists the messages without grouping them. Otherwise, messages missing that field appear in an extra **Uncategorized** group.
 
 ## Package Coordination Messages (`ailang.package-message/v1`)
 

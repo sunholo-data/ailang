@@ -2004,3 +2004,15 @@ passed. Docs sync and both production build attempts timed out. The example
 verifier could not create temporary files. Of 39 attempted examples, 33 ran
 directly and six passed type checking only. Restored the design-doc index
 and verifier summary to their pre-run contents. Git was unavailable.
+
+## 2026-12-15 — docs-16 envelope search and triage (World, pending verification)
+
+Replaced mixed send/search flags and a shell pipe in Agent Messaging with
+single-field commands. Checked the five fields, the 200-message limit and
+the flat-list fallback against cmd/ailang and internal/messaging.
+
+The profile rejected all four long runs. In short runs, 29 benchmark tests
+passed. Docs sync and both builds timed out. The verifier could not create
+temporary files. Of 39 attempted examples, 33 ran directly and six passed
+type checking only. Restored the design index and verifier summary. Git
+was unavailable. Keep docs-16 open.
