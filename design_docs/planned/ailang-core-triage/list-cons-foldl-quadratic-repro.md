@@ -1,0 +1,9 @@
+# Building a list by consing in a foldl is quadratic (100k items: 3.7 s)
+
+- **Date**: 2026-12-15
+- **Class**: bug
+- **Recommend**: duplicate-of [design_docs/planned/m-list-cons-cells-decomposition.md](../m-list-cons-cells-decomposition.md)
+- **Searched**: `grep -ril quadratic design_docs/`, `grep -ril cons design_docs/`, plus reading `m-persistent-collections.md`'s cross-references. Hits: `m-list-cons-quadratic.md` (superseded — full first-party measurement record V1–V38 for #676, including the same foldl-cons repro shape), `m-list-cons-cells-decomposition.md` (the active D-19 programme doc), `m-persistent-collections.md` (which explicitly does NOT own `::` and defers to the list-cons doc).
+- **Estimate**: omit — not a direct fix.
+
+The report re-derives, with a fresh repro, the exact bug already ruled on: `::` is O(n) because `ListValue` is a Go slice (`internal/eval/value.go`, the `ListValue` struct with `.Elements`), so every prepend copies the whole list and foldl-cons is Θ(n²). Reproduced at this HEAD (`v1.0.0-134`+, clean): n=25000 → 1155 ms, n=50000 → 5032 ms, n=100000 → 21690 ms on this slower box — ~4× per doubling, matching the report. The report's STEP/IFC reader impact is the same mechanism (the IFC reader rewrite is a workaround, not a fix). The programme doc implements Mark's D-19 ruling (`D-19 : B`, issue #745 — true cons cells / structural sharing, permanent fix for #676), decomposed into 8 sprint-sized pieces (LC-0…LC-5) with the representation spike LC-1 first. Note the doc's naming collision warning: the superseded `m-list-cons-quadratic.md`'s Option A ("true cons cells") is what D-19 answer B selects; that doc's Option B (front-slack arena) is DECLINED. No new action warranted; if the report adds anything, it is a second independent confirmation that the Θ(n²) still stands at current HEAD and that the LC pieces have not landed.
