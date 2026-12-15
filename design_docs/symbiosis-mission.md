@@ -18,7 +18,7 @@ and model" section is the thesis this mission tests.
 **Skill**: [.claude/skills/mission-control/SKILL.md](../.claude/skills/mission-control/SKILL.md),
 the same unforked skill every mission uses.
 **Scheduling**: World schedule `symbiosis-mission` (`ailang-worldd schedule list`):
-- preset `ailang-docs-codex`, run every 12 hours, at most 2 runs a day and 10 a week;
+- preset `ailang-docs-agy` (agy / Gemini 4 Neon on the Google AI Ultra subscription; D-4), run every 12 hours, at most 2 runs a day and 10 a week;
 - delivery `auto_draft_pr`, so each iteration arrives as a draft PR for Mark to review;
 - pause with `ailang-worldd schedule pause symbiosis-mission`.
 
@@ -134,6 +134,10 @@ That is +25 percentage points paired against v1.0.0, with no regressions. Throug
 - **GPU work holds the rig lock.** Check holder = this mission before the run and again during it.
   Never run alongside another mission's eval.
 - **Agent evals use subscription or flat-rate access only.** No API credits.
+- **AILANG 12B work runs on agy or Claude only (D-4).** The loop's own agent, and any agent it
+  dispatches, uses agy or Claude: no Codex/GPT, no OpenRouter. A World schedule takes one preset, so
+  the fallback is manual: if agy breaks the circuit, switch the schedule to the `ailang-docs` (Claude)
+  preset.
 - **Naming rule D-FT-23.** Never put "Gemma" in a model's display name. Include the trademark notice.
 - **Never conclude "the model can't".** Zero-pass results have so far been harness or data fit (run 9
   included). Prove a capability limit with chains before saying so.
@@ -150,6 +154,7 @@ Inherits the shared mission-control routing. Overrides, if any, are decided at a
 | D-1 | RESOLVED | Ratify the drafted bar (clauses 1–5), guardrails and queue. Recommendation: ratify, with clause 3 first because it uses data we already have.  **ANSWERED — RATIFIED by Mark (attended 2026-12-15): bar clauses 1-5, guardrails and queue as drafted; clause 3 (per-error-code recovery) first.** (Mark Edmondson, attended 2026-12-15, recorded directly in this ledger.)| Charter drafted 2026-12-15.  **Attended ruling 2026-12-15** — recorded in-session under the ATTENDED LEDGER EDITS contract, not via the bookkeeping issue. Provenance is the ATTENDED SESSION, not the commit author: this script stamps a fixed attended identity for EVERY caller (ATT_NAME/ATT_EMAIL are defaults, not derived from the invoker), and nothing in scripts/mission_decisions.sh or the mission-control skill reads the commit author of a ledger resolution (verified 2026-09-04, positive-controlled). The control is the charter rule that the UNATTENDED loop may not resolve a row on its own behalf.|
 | D-2 | RESOLVED | Arm as a scheduled launchd loop, or run attended for the first 2–3 items? Recommendation: attended first. Clauses 2, 4 and 5 need GPU time on a rig shared with about 9 mission jobs. Arm once the gate (clause 1) and the recovery metric (clause 3) exist to measure the loop's own progress.  **ANSWERED — RESOLVED by Mark (attended 2026-12-15): run as a scheduled loop on the AILANG World scheduler (ailang-worldd schedule id symbiosis-mission, preset ailang-docs-codex, every 12h, delivery auto_draft_pr). GPU items are NOT run by the loop: it flags them [GPU-NEEDED] for an attended rig slot.** (Mark Edmondson, attended 2026-12-15, recorded directly in this ledger.)| `~/Library/LaunchAgents` lists 9 `mission-*` plists.  **Attended ruling 2026-12-15** — recorded in-session under the ATTENDED LEDGER EDITS contract, not via the bookkeeping issue. Provenance is the ATTENDED SESSION, not the commit author: this script stamps a fixed attended identity for EVERY caller (ATT_NAME/ATT_EMAIL are defaults, not derived from the invoker), and nothing in scripts/mission_decisions.sh or the mission-control skill reads the commit author of a ledger resolution (verified 2026-09-04, positive-controlled). The control is the charter rule that the UNATTENDED loop may not resolve a row on its own behalf.|
 | D-3 | OPEN | Is the fine-tune base open to change (clause 5), or is Gemma 4 12B fixed through v1.x? | Inkling 2 Mini released 2026-11-20. Gemma 5 not announced. |
+| D-4 | OPEN | Which agents may do AILANG 12B work in this mission? | Mark, attended 2026-12-15. |
 <!-- decision-ledger:end -->
 
 ## Queue (top = next)
