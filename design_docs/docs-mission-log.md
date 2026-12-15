@@ -1991,3 +1991,16 @@ and the production build timed out. The verifier could not create temporary
 files. Of 39 attempted examples, 33 ran directly and six passed type checking
 only. Git was unavailable. Restore tests/results/summary.txt from HEAD and
 review sync outputs before committing the three guides and this log.
+
+## 2026-12-15 — docs-16 package notification preview (World, pending verification)
+
+Updated Agent Messaging to put flags before the package name and preview
+the summary and recipients before sending. Checked the example against
+cmd/ailang/pkg_msg.go and pkg_notify_upgrade_test.go. The CLI help still
+shows a trailing flag. A trailing `--dry-run` can send a real notice.
+
+World restricted all four checks to short runs. All 29 benchmark tests
+passed. Docs sync and both production build attempts timed out. The example
+verifier could not create temporary files. Of 39 attempted examples, 33 ran
+directly and six passed type checking only. Restored the design-doc index
+and verifier summary to their pre-run contents. Git was unavailable.

@@ -69,13 +69,16 @@ Put search flags before the query. The CLI stops parsing flags at the first posi
 
 ## Package Coordination Messages (`ailang.package-message/v1`)
 
-`ailang publish` automatically emits typed notices (`upgrade-available`, `interface-change-notice`, `effect-widening-warning`) to `pkg:<vendor>/<name>`, `workspace:<name>`, and `team:<name>` inboxes and marks older notices `superseded`:
+After a successful publish, `ailang publish` tries to send upgrade notices to the package inbox, plus warnings about interface changes or wider effects when applicable. Delivery can fail without blocking publication.
+
+To preview a manual `upgrade-available` notice, run these commands from a directory containing `ailang.toml`. Put all flags **before** the package name. A trailing `--dry-run` is ignored and can send a real message.
 
 ```bash
-ailang pkg notify-upgrade sunholo/auth@0.2.0 --summary "Tightened validation"
 ailang pkg affected-by sunholo/auth
-ailang messages list --inbox pkg:sunholo/auth --unread
+ailang pkg notify-upgrade --dry-run --summary "Tightened validation" sunholo/auth@0.2.0
 ```
+
+Check `to` and `summary` in the JSON before removing `--dry-run` to send. Both commands check only the current workspace’s lockfile for dependencies. If it lists `sunholo/auth`, the notice goes to the workspace inbox. Otherwise it goes to `pkg:sunholo/auth`.
 
 State lifecycle: `open` → `acknowledged` → `in_progress` → `completed` (or `blocked` / `rejected` / `superseded`).
 
