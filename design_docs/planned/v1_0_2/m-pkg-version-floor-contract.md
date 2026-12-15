@@ -82,7 +82,7 @@ The consequence is measured, not hypothetical: the reporter published `sunholo/r
 - [x] D2 — severity split as above (reviewer may veto specific rows; the default is refuse-where-publish/run, warn-where-check/lock)
 - [x] D3 — compact ledger, generated from tags, committed and embedded
 - [x] D4 — PUB027 + validator-side enforcement
-- [ ] **D-R sign-off (maintainer): pick one of the #2687 options below (or a variant). This doc does not decide it, and Phases A–D do not implement any of it.**
+- [x] **D-R sign-off (maintainer): RULED C — a root-only `[overrides]` table; no semver ranges or MVS** (Mark Edmondson, attended 2026-12-15, on #2687). Overrides in a dependency's own manifest are ignored with a warning, and the lock records every override applied. "Exact pins only" stays a 1.x promise, and published dependency contracts stay inviolable (2026-03-24 ruling). Implementation merges with the queued Go-style `replace` design ([local-dep-replace-override.md](../ailang-core-triage/local-dep-replace-override.md)), stays sequenced after m-pkg-path-dep-precedence, and remains outside Phases A–D.
 - [ ] D6 sign-off — reviewer confirms the one-time republish friction is acceptable (Phase 4 audit reports the real count of first-party packages affected)
 
 ## #2687: the resolver-contract decision item (presented, not decided)
@@ -257,7 +257,7 @@ hit is a version mismatch, not a stdlib bug. Fix: run with a newer ailang, or
 - [ ] Ledger drift test green; the 16 rename rows match V11's documented facts; no `stdlibhistory.Check` call hits a missing-row fallback silently (an unknown stdlib name in the ledger is a test failure, not a pass — no silent fallbacks)
 - [ ] Docs: the three "does not yet check" statements updated; packages/publishing guides document the contract and refusals; CHANGELOG entry (user-visible: previously-publishing stale-floor packages are refused)
 - [ ] First-party audit report committed (D6 blast radius), all tests passing (`make test`), `make fmt`, `make lint`, `make check-boundaries` clean
-- [ ] #2687 remains undecided in this doc's artifacts; the D-R options table is referenced from the issue thread for the maintainer
+- [x] #2687 D-R is ruled (C, 2026-12-15) and recorded above; this doc's Phases A–D still implement none of it
 
 ## Testing Strategy
 
