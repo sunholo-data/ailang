@@ -138,6 +138,12 @@ That is +25 percentage points paired against v1.0.0, with no regressions. Throug
 - **No host transcript access in the loop (D-5).** The loop builds and tests tools on in-repo fixtures
   only. Running them over host transcripts (`~/.claude/projects`, pi/motoko session logs, the
   observatory DB) is attended: write the exact command into the charter and flag `[ATTENDED-RUN]`.
+- **Tools are written in AILANG (D-6).** New data and analysis tools for this mission (transcript
+  parsing, filtering, deduplication, mix building, statistics) are AILANG programs run with the
+  narrowest caps (`--caps FS`, `AILANG_FS_SANDBOX`). Python only where AILANG cannot reach: MLX
+  training and inference, Hugging Face tokenizers, chat templates. Each friction found while porting
+  is filed to the AILANG-fix lane with the porting evidence. That feedback is part of the job, not a
+  side effect.
 - **GPU work holds the rig lock.** Check holder = this mission before the run and again during it.
   Never run alongside another mission's eval.
 - **Agent evals use subscription or flat-rate access only.** No API credits.
@@ -163,6 +169,7 @@ Inherits the shared mission-control routing. Overrides, if any, are decided at a
 | D-3 | OPEN | Is the fine-tune base open to change (clause 5), or is Gemma 4 12B fixed through v1.x? | Inkling 2 Mini released 2026-11-20. Gemma 5 not announced. |
 | D-4 | RESOLVED | Which agents may do AILANG 12B work in this mission?  **ANSWERED — RESOLVED by Mark (attended 2026-12-15): AILANG 12B work is agy / Claude only — no Codex/GPT, no OpenRouter. World schedule symbiosis-mission switched to preset ailang-docs-agy; manual fallback = ailang-docs (Claude) preset.** (Mark Edmondson, attended 2026-12-15, recorded directly in this ledger.)| Mark, attended 2026-12-15.  **Attended ruling 2026-12-15** — recorded in-session under the ATTENDED LEDGER EDITS contract, not via the bookkeeping issue. Provenance is the ATTENDED SESSION, not the commit author: this script stamps a fixed attended identity for EVERY caller (ATT_NAME/ATT_EMAIL are defaults, not derived from the invoker), and nothing in scripts/mission_decisions.sh or the mission-control skill reads the commit author of a ledger resolution (verified 2026-09-04, positive-controlled). The control is the charter rule that the UNATTENDED loop may not resolve a row on its own behalf.|
 | D-5 | RESOLVED | How should `symbiosis-mission` run non-GPU measurement and tooling steps (clauses 1 and 3)? Preset `ailang-docs-agy` has `read_fence: true`, `network: none`, and only 6 docs exec commands (`docs-sync`, `docs-test-benchmarks`, `docusaurus-build`, `grep`, `ls`, `verify-examples`), so it cannot run `python3`/`go test` or read existing host eval transcripts (`eval_results/finetune-pilot5/`, `~/.claude/projects/`, `~/.pi/agent/sessions/`, `~/dev/mk-*/.motoko/logfile/`, `~/.ailang/state/observatory.db`). Recommendation: **(A)** add a `symbiosis-agy` World preset (based on `go-compiler` + `python3 -m unittest` + a read-only profiled transcript-stats command or host-exported summary); alternative **(B)** keep `ailang-docs-agy` for charter/spec iterations and run transcript/code steps attended on the host.  **ANSWERED — RESOLVED by Mark (attended 2026-12-15): narrower variant of (A). New World exec profile ailang-symbiosis (go-test/go-vet/gofmt-l, py-test-file, py-test-finetune, ls, grep; pinned ailang v1.0.0) and presets ailang-symbiosis-agy (primary) / ailang-symbiosis (Claude fallback). The loop writes and unit-tests tools against in-repo fixtures; it gets NO read access to host transcripts (~/.claude/projects holds every Claude Code session, not just evals). Running a tool over host transcripts is an attended step: the loop writes the exact command into the charter and flags [ATTENDED-RUN].** (Mark Edmondson, attended 2026-12-15, recorded directly in this ledger.)| Verified in World episode `sched-20261215t110458z-7dc6a25e` (2026-12-15): `ailang-cli` refuses `op: "chains"`, `.gitignore` excludes raw `eval_results/` (newest committed baseline is `v0.13.0`), and `workspace-exec` admits only the 6 `ailang-docs` commands.  **Attended ruling 2026-12-15** — recorded in-session under the ATTENDED LEDGER EDITS contract, not via the bookkeeping issue. Provenance is the ATTENDED SESSION, not the commit author: this script stamps a fixed attended identity for EVERY caller (ATT_NAME/ATT_EMAIL are defaults, not derived from the invoker), and nothing in scripts/mission_decisions.sh or the mission-control skill reads the commit author of a ledger resolution (verified 2026-09-04, positive-controlled). The control is the charter rule that the UNATTENDED loop may not resolve a row on its own behalf.|
+| D-6 | OPEN | Which language are this mission's data and analysis tools written in? | Mark, attended 2026-12-15: "this is part of the job". |
 <!-- decision-ledger:end -->
 
 ## Queue (top = next)
@@ -214,14 +221,28 @@ Inherits the shared mission-control routing. Overrides, if any, are decided at a
         prerequisite.
      The excerpts in the report come from Mark's private Claude Code sessions, so the baseline
      Markdown and JSON stay off git until they have been reviewed.
-2. **Staleness gate across the three versions**: clause 1, small to medium. Record the three versions
+2. **Port the clause 3 analyzer to AILANG (D-6)**: medium. Starts after item 1's three faults are
+   fixed and a Python baseline is banked.
+   - The Python `tools/finetune/error_recovery_rate.py` is the **reference**. The AILANG port must
+     produce byte-identical JSON on the committed fixtures, and the same JSON (after sorting) on one
+     attended host run.
+   - Type it `! {FS}` only, with contracts where they fit (rates in [0,1]; the Wilson bounds order
+     lower ≤ rate ≤ upper).
+   - Expected first AILANG friction: `readFile`/`readLines` load whole files (some session logs are
+     400 MB), and `std/stream` has no line streaming for files. File each friction as an AILANG-fix
+     backlog item with the measured case. Also record the wall-clock time against Python
+     (about 70 s for 5.8 GB).
+   - Then port the other data scripts (`extract_traj.py`, `build_mix*.py`, `check_mix.py`,
+     `neardup.py`, `ft_clean.py`) one per iteration, each checked against its Python output.
+3. **Staleness gate across the three versions**: clause 1, small to medium. Record the three versions
    in the model card, and add a path-filtered gate that runs the held-out eval and reports the paired
    delta.
-3. **Place Inkling 2 Mini untrained**: clause 5, small. Use the local-model-onboarding skill's
+4. **Place Inkling 2 Mini untrained**: clause 5, small. An earlier A/B exists at
+   `eval_results/ab_inkling2mini_2026_11_24`; read it before planning a new run. Use the local-model-onboarding skill's
    checks first: does ollama or MLX support it, and does it fit in memory?
-4. **Contract-sliced chess run**: clause 4, medium. Start after round 9 lands; the run 9 harness is
+5. **Contract-sliced chess run**: clause 4, medium. Start after round 9 lands; the run 9 harness is
    the baseline.
-5. **One compiler-graded self-training round**: clause 2, large. Generate tasks, sample the 12B on
+6. **One compiler-graded self-training round**: clause 2, large. Generate tasks, sample the 12B on
    the rig at no cost, filter with the compiler, retrain, and run a paired eval.
 
 ---
