@@ -58,7 +58,7 @@ func (tc *CoreTypeChecker) inferLambda(ctx *InferenceContext, lam *core.Lambda) 
 
 	// Infer body type; effect unions in it resolve against this lambda (#1958).
 	// The frame stays until return: resolveLambdaRow below reads it.
-	popUnionFrame := ctx.pushUnionFrame()
+	popUnionFrame := ctx.pushUnionFrame(ctx.selfLambdas[lam.ID()] > 0)
 	defer popUnionFrame()
 	bodyNode, _, err := tc.inferCore(ctx, lam.Body)
 	if err != nil {
@@ -271,11 +271,13 @@ func (tc *CoreTypeChecker) inferLet(ctx *InferenceContext, let *core.Let) (*type
 
 // inferLetRec infers type of recursive bindings
 func (tc *CoreTypeChecker) inferLetRec(ctx *InferenceContext, letrec *core.LetRec) (*typedast.TypedLetRec, *TypeEnv, error) {
-	// Create fresh type variables for all bindings
+	// Create initial binding types (seeding closed declared effect rows; see
+	// initialLetRecBindingType in typechecker_effect_union.go).
 	bindingTypes := make(map[string]Type)
 	for _, binding := range letrec.Bindings {
-		bindingTypes[binding.Name] = ctx.freshTypeVar()
+		bindingTypes[binding.Name] = tc.initialLetRecBindingType(ctx, binding.Value)
 	}
+	selfLambdaIDs := collectLetRecLambdaIDs(letrec.Bindings)
 
 	// Extend environment with all bindings
 	newEnv := ctx.env
@@ -288,12 +290,13 @@ func (tc *CoreTypeChecker) inferLetRec(ctx *InferenceContext, letrec *core.LetRe
 	ctx.env = newEnv
 
 	// Infer types of all values and collect constraints. Self-calls inside them
-	// are absorbed by effect unions (#1958 F-A2).
+	// are absorbed by effect unions (#1958 F-A2) ONLY on the binding lambda spine,
+	// never inside nested callback lambdas.
 	selfTypes := make([]Type, 0, len(letrec.Bindings))
 	for _, binding := range letrec.Bindings {
 		selfTypes = append(selfTypes, bindingTypes[binding.Name])
 	}
-	popSelfTypes := ctx.pushSelfTypes(selfTypes)
+	popSelfTypes := ctx.pushSelfTypes(selfTypes, selfLambdaIDs)
 	defer popSelfTypes()
 	defer ctx.pushRigidGroup(letrec)() // #2273
 	var allValueNodes []typedast.TypedNode

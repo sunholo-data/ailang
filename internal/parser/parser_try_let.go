@@ -85,7 +85,13 @@ func (p *Parser) parseLetRHS() (ast.Expr, bool, ast.Pos) {
 func (p *Parser) parseLetPatternWithTry(startPos ast.Pos) ast.Expr {
 	p.nextToken() // move onto LPAREN or LBRACE
 	patPos := p.curPos()
+	errCountBefore := len(p.errors)
 	pat := p.parsePattern()
+	if len(p.errors) > errCountBefore {
+		// Pattern parsing already reported a specific error (e.g. PAR_RESERVED_KEYWORD,
+		// PAR_UNEXPECTED_TOKEN, PAR021); do not mask it with a misleading PAR_LET_PATTERN.
+		return nil
+	}
 	if !isIrrefutableLetPattern(pat) {
 		p.errors = append(p.errors, NewSuggestionError(
 			"PAR_LET_PATTERN",

@@ -180,6 +180,91 @@ func check() -> bool {
 	}
 }
 
+// TestReservedKeywordInLetPatterns verifies that reserved keywords inside
+// `let` tuple/record destructuring patterns report PAR_RESERVED_KEYWORD instead
+// of a misleading PAR_LET_PATTERN ("only irrefutable tuple/record patterns...").
+func TestReservedKeywordInLetPatterns(t *testing.T) {
+	tests := []struct {
+		name    string
+		code    string
+		keyword string
+	}{
+		{
+			name: "exists in middle of tuple let pattern",
+			code: `module test
+func f() -> int {
+  let (a, exists, c) = (1, true, 3);
+  a + c
+}`,
+			keyword: "exists",
+		},
+		{
+			name: "forall at start of tuple let pattern",
+			code: `module test
+func f() -> int {
+  let (forall, b) = (true, 2);
+  b
+}`,
+			keyword: "forall",
+		},
+		{
+			name: "exists in nested tuple let pattern",
+			code: `module test
+func f() -> int {
+  let (a, (exists, c)) = (1, (true, 3));
+  a + c
+}`,
+			keyword: "exists",
+		},
+		{
+			name: "exists as shorthand field in record let pattern",
+			code: `module test
+func f(r: {a: int, flag: bool}) -> int {
+  let {a, exists} = r;
+  a
+}`,
+			keyword: "exists",
+		},
+		{
+			name: "exists as renamed binding in record let pattern",
+			code: `module test
+func f(r: {a: int, flag: bool}) -> int {
+  let {a, flag: exists} = r;
+  a
+}`,
+			keyword: "exists",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			l := lexer.New(tt.code, "test.ail")
+			p := New(l)
+			p.Parse()
+
+			if len(p.Errors()) == 0 {
+				t.Fatalf("expected PAR_RESERVED_KEYWORD error, got none")
+			}
+			var hasReserved, hasLetPattern bool
+			for _, err := range p.Errors() {
+				s := err.Error()
+				if strings.Contains(s, "PAR_RESERVED_KEYWORD") && strings.Contains(s, tt.keyword) {
+					hasReserved = true
+				}
+				if strings.Contains(s, "PAR_LET_PATTERN") {
+					hasLetPattern = true
+				}
+			}
+			if !hasReserved {
+				t.Errorf("expected PAR_RESERVED_KEYWORD mentioning %q, got errors: %v", tt.keyword, p.Errors())
+			}
+			if hasLetPattern {
+				t.Errorf("unexpected misleading PAR_LET_PATTERN alongside reserved keyword: %v", p.Errors())
+			}
+		})
+	}
+}
+
 // BenchmarkReservedKeywordDetection measures performance of reserved keyword checking
 func BenchmarkReservedKeywordDetection(b *testing.B) {
 	code := `module test
