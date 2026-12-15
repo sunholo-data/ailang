@@ -168,8 +168,17 @@ Before implementation begins, these must be resolved:
 - [ ] **D1 ratified**: accept-flips (d2/d3/i03 + corpus) are wanted, not just better diagnostics.
 - [ ] **D2 ruled**: sprint sequencing vs the dead-annotation doc (default: shared Phase 0, that
   doc's closing first, this doc's charge second).
-- [ ] **D3 ratified**: the funclit foreign-row fixture flip (and with it the #2322 stance that
+- [x] **D3 ratified**: the funclit foreign-row fixture flip (and with it the #2322 stance that
   building a closure charges its builder only for rows the builder's own scope owns unresolved).
+  **Ruled 2026-12-15 (Mark Edmondson, attended; D-TRIAGE-84 = A on #2322):** the checker
+  changes, not the prompt. A pure function may build or return a closure with latent effects;
+  they are charged when it is invoked. D3 is the first step; the build-site rule ("#2322
+  proper", Deferred Decisions) is ruled the same way and is no longer a deferred *decision*,
+  only deferred *work*.
+- **#2404 ruled 2026-12-15 (not designed in this doc):** a generalised let-bound lambda stays
+  effect-polymorphic (`∀a ε. a -{ε}-> a`), instantiated per use. It lives in the same Let/LetRec
+  closure path (`closeDeclaredEffectRowForBinding`); sprint-planner decides whether it joins this
+  sprint or gets its own design section first.
 - [ ] **D5 ruled**: #2707 in this sprint (default yes) — its fixtures require the issue text
   (fetch via `gh` at sprint time; unavailable in the design session).
 - [ ] **D6 ruled**: keep today's "propagate the shared row" rejection for functions that *call*
@@ -433,7 +442,9 @@ transcripts attached to the sprint report.
 - **Changing the supplier-pays charge at pure callees** — six/seven prove it sound; untouched.
 - **The `map`/`mapE` split** — frozen by the v0.56.0 doc's intended flips.
 - **Charging a merely-built closure's foreign row to its builder beyond today's rule (#2322
-  proper)** — the D3 flip touches only the resolution site, not the build-site rule.
+  proper)** — the D3 flip touches only the resolution site, not the build-site rule. The
+  *decision* is made (D-TRIAGE-84 = A, 2026-12-15: building never charges); the build-site work
+  is deferred to a follow-up.
 - **L1-closed annotations globally** — human-gated Phase 3 of the parent doc; only the
   close-at-declaration slice (C3) is taken here.
 
