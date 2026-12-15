@@ -7,3 +7,8 @@ It is now skipped with the new skip kind `effectful`. The reason names the capab
 ### Fixed — a reserved keyword in a pattern names the keyword (#2751)
 
 `let (a, exists, c) = ...` reported the generic `PAR_LET_PATTERN` ("only irrefutable tuple/record patterns…"), which sent the writer after the pattern's shape instead of the name. It now reports `PAR_RESERVED_KEYWORD` as the only diagnostic, as parameters and plain `let` already do. The same applies to lambda parameter patterns and match arms. A match arm such as `(a, send) => …` previously parsed with no error at all.
+
+### Fixed — stale pointers in a diagnostic and a std/ai comment
+
+- `CTR004` (`--verify-contracts` with `--bytecode`) told users to track #1956, which is closed. It now names the open #2616 and `design_docs/planned/m-runtime-contract-parity.md`.
+- The `StreamChunk` docs in `std/ai.ail` said reasoning-token counts surface via `StepResult.reason_tokens`. No such field exists. The docs now say no separate reasoning count reaches the program, and point at #2601. This is a comment change only; the interface is unchanged (`make verify-stdlib`).

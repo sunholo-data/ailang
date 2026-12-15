@@ -265,9 +265,10 @@ export func stepWithCache(model: string, messages: [Message], tools: [ToolSchema
 --                          of all ContentDelta payloads equals
 --                          StepResult.message.content.
 --   ThinkingDelta(text)  — model reasoning fragment. NOT included in
---                          StepResult.message.content. Total
---                          reasoning-token count surfaces via
---                          StepResult.reason_tokens (for cost telemetry).
+--                          StepResult.message.content. No separate
+--                          reasoning-token count reaches the program:
+--                          StepResult and Usage carry input, output and
+--                          cache tokens only (#2601 asks for one).
 --                          Render in a separate UI surface or log
 --                          channel; safe to drop entirely if you don't
 --                          want to expose reasoning to end users.
