@@ -5,7 +5,7 @@
 **Priority**: P1 — a measured ~11–20× performance cliff on a documented, first-class language feature (`@limit`, [docs/docs/reference/effects.md:285–323](../../../docs/docs/reference/effects.md)), and a hard `--strict-bytecode` gate (BC001) that rejects *every* budgeted program. No wrong results, no data loss on HEAD, so not P0.
 **Estimated**: ~4 days (2× the ~2-day naive estimate: 1.5d plumbing + 1d budget parity + 1d Rand/Net + 0.5d docs/benches)
 **Dependencies**: none blocking. Complementary, not duplicate: the user-ADT bridge identity lane stays with [M-VM-COVERAGE Phase 2c](../v0_55_0/m-vm-coverage-letrec-prelude-bridge.md) (see Lane Comparison); the package-side workaround (drop `@limit` from `terminal_ui` adapters) is [M-TERMINAL-UI-LOOP-LAB-HARDENING D1](../m-terminal-ui-loop-lab-hardening.md), which explicitly cross-tracks this doc as the core lane.
-**Source**: field shift report (sf-1, 2026-12): AILANG v1.0.0-rc.5 pinned runtime, `--bytecode`. All claims re-verified first-party this session on the v1.0.1 binary (`d12bfa34`, commit `06a47fd44`-family tree); the warning text and mechanism are identical. See Verification Log.
+**Source**: field shift report (sf-1, 2026-12): AILANG v1.0.0-rc.5 pinned runtime (reporter binary commit `06a47fd44`, md5 `53e8d3bb`), `--bytecode`. All claims re-verified first-party this session on this checkout's v1.0.1 binary (commit `d12bfa34`); the warning text, mechanism, and behavior are identical on both. See Verification Log.
 
 ## Problem Statement
 
