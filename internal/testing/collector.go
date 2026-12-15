@@ -15,6 +15,7 @@ type TestCase struct {
 	Location    ast.Pos    // Source location
 	IsInline    bool       // true for tests[...], false for test "name" {}
 	FunctionCtx string     // Function name if this is an inline test
+	ParamCount  int        // Surface parameter count for inline tests (0 if unknown / non-inline)
 }
 
 // PropertyCase represents a property-based test extracted from the AST.
@@ -119,6 +120,7 @@ func (c *Collector) collectInlineTests(decl *ast.FuncDecl) {
 				Location:    testCase.Pos,
 				IsInline:    true,
 				FunctionCtx: funcName,
+				ParamCount:  len(decl.Params),
 			}
 			c.suite.Tests = append(c.suite.Tests, tc)
 		}

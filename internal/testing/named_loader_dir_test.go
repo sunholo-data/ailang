@@ -54,3 +54,34 @@ func TestModuleRoot(t *testing.T) {
 		t.Error("moduleRoot matched a partial path segment")
 	}
 }
+
+func TestNamedTestImportsSiblingModuleInsideAPackageSubdir(t *testing.T) {
+	root := t.TempDir()
+	manifest := "[package]\nname = \"sunholo/my_pkg\"\nversion = \"0.1.0\"\nedition = \"1\"\n"
+	if err := os.WriteFile(filepath.Join(root, "ailang.toml"), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root, "repro")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	lib := "module repro/sub\n\nexport pure func makeVal(x: int) -> int = x + 1\n"
+	if err := os.WriteFile(filepath.Join(dir, "sub.ail"), []byte(lib), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	src := "module repro/sub_test\n\nimport repro/sub (makeVal)\n\ntest \"sibling import inside package subdir\" { makeVal(41) == 42 }\n"
+	path := filepath.Join(dir, "sub_test.ail")
+	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := namedTestLoaderDir(path, nil); got != root {
+		t.Errorf("namedTestLoaderDir(%q) = %q, want manifest root %q", path, got, root)
+	}
+
+	result := runTestsOnFile(t, path, src)
+	if result.FailedTests > 0 || result.PassedTests != 1 {
+		t.Errorf("expected 1 pass, got %d passed / %d failed; first error: %s",
+			result.PassedTests, result.FailedTests, firstFailureError(result))
+	}
+}

@@ -10,8 +10,13 @@ import (
 
 // namedTestLoaderDir is the directory a named-test body's imports resolve from.
 //
-// Inside a package (an ailang.toml at or above the file) it is the file's own
-// directory, as before: the manifest says where every module lives.
+// Inside a package (an ailang.toml at or above the file) it is the manifest's
+// directory (the package/project root), NOT the file's own subdirectory:
+// `packageSearchDir` still finds the manifest there, flat packages have
+// manifestDir == filepath.Dir(modulePath), and subdirectory modules importing a
+// sibling by project-relative path (e.g. `import repro/sub` from
+// `repro/main_test_gaps.ail`) resolve against the project root just as
+// `ailang check` does.
 //
 // Outside a package a canonical import such as `tools/gate/rules` is resolved
 // against the loader base, so the base must be the module ROOT that the file's
@@ -25,11 +30,13 @@ import (
 // root and the file's directory is kept.
 func namedTestLoaderDir(modulePath string, file *ast.File) string {
 	dir := filepath.Dir(modulePath)
-	if file == nil || file.Module == nil || pkg.FindManifest(dir) != "" {
-		return dir
+	if manifestDir := pkg.FindManifest(dir); manifestDir != "" {
+		return manifestDir
 	}
-	if root, ok := moduleRoot(modulePath, file.Module.Path); ok {
-		return root
+	if file != nil && file.Module != nil {
+		if root, ok := moduleRoot(modulePath, file.Module.Path); ok {
+			return root
+		}
 	}
 	return dir
 }
