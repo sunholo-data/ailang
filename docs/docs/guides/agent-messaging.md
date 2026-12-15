@@ -53,10 +53,12 @@ ailang storage status   # Verify active store per plane (messaging/coordinator/o
 
 ## GitHub Integration & Semantic Search
 
-Configure `github.expected_user` (must match `gh auth status`), `default_repo`, and `auto_import: true` in `~/.ailang/config.yaml`:
+Set `github.expected_user` to the active `gh` login and `github.default_repo` to `owner/repo` in `~/.ailang/config.yaml`.
 
-- **Outbound (`--github`)**: `bug` and `feature` messages create GitHub issues (`[from] Title`); `ailang messages reply MSG_ID "..."` comments on the linked thread.
-- **Inbound (`ailang messages import-github`)**: Imports issues into the configured inbox (`--labels`, `--dry-run`).
+- **Send** with `--github` to open an issue. Both `--type bug` and `--type feature` imply `--github`. Use `ailang messages reply MSG_ID "..."` to comment on a linked issue.
+- **Preview an import** with `ailang messages import-github --labels bug --dry-run`. Remove `--dry-run` to import new issues. For continuous polling, see [Coordinator Setup](./coordinator-setup.md#import-github-issues-optional).
+
+The CLI imports into `user` unless you specify `--inbox`. A `coordinator:*` label overrides that choice for trusted authors and routes the issue to `coordinator`. Pass `--route-by-label=false` to keep the selected inbox. Trust comes from `github.trusted_authors`, which defaults to `expected_user` alone. Other authors’ issues arrive without a category or label-based routing.
 
 Put search flags before the query. The CLI stops parsing flags at the first positional argument.
 

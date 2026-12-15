@@ -425,3 +425,68 @@ v1.0.0 is gated on a promise, not on the features below: the [Stability Promise]
 - [Gemini Vertex client cannot enforce region: global host accepts any location segment](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/gemini-vertex-regional-host.md)
 - [IFC: labelled field of a declared record type loses its label at field access (#1523, dup #1527)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/ifc-declared-record-field-label-loss.md)
 - [IFC Label Refinements Lost Across Module Boundaries (Daneel, v0.36.0)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/ifc-labels-lost-across-module-boundary.md)
+- [Imported-type property generator skips (std/json Json) misclassified as vacuous](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/imported-type-generator-skips-json.md)
+- [`ailang test` recompiles the whole module twice per inline test case — #1328's 24x slowdown is 82 full compiles of session.ail](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/inline-test-per-case-recompile-1328.md)
+- [Integer division by zero is a raw Go panic, not a structured error (#1449, dup #1528)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/int-div-zero-go-panic.md)
+- [Issue #1137 severity correction — process-allowlist downgrade to improvement](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/issue-1137-severity-correction-subcmd-allowlist.md)
+- [`std/json.getInt` silently truncates non-integral JSON numbers](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/json-getint-silent-float-truncation.md)
+- [Local dependency override (Go-style `replace`) for development vs registry resolution](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/local-dep-replace-override.md)
+- [M-PROCESS-RESULT-SEMANTICS: explicit start / completion / truncation semantics for `std/process.exec`](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/m-process-result-semantics.md)
+- [Five friction points + serve-api CORS gap from sunholo/mcp_files 0.1.0 (M-MCP-FILE-HANDOFF F2)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/mcp-files-0.1.0-friction-batch.md)
+- [`messages send` silently stores unknown flags as the message body](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/messages-send-unknown-flags-stored-as-body.md)
+- [Named-test bodies fail float comparisons — missing Fractional dictionary in lowered path](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/named-test-float-dict-resolution.md)
+- [Native terminal input for pure AILANG TUIs](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/native-terminal-tui-input.md)
+- [Nightly-eval holds the rig lock all night — widen the yield ask from os-rotation-filler to nightly-eval](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/nightly-eval-rig-lock-yield.md)
+- [std/ai.callMediaResult refuses Image parts on Ollama while std/ai.step accepts them](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/ollama-callmediaresult-image-gate.md)
+- [Ollama per-call deadline ignores the model's declared generation_timeout; standard-mode lane banks the resulting 300s kill as api_error](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/ollama-v1-default-timeout-vs-generation-timeout.md)
+- [pi eval runs: rejected runs bank no session, no real duration, and no importer](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/pi-eval-session-banking-and-duration-loss.md)
+- [pi local (ollama-rig) lanes run with no output cap on the wire](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/pi-local-lane-output-cap-unenforced.md)
+- [`ailang install` ignores the package's `ailang = ">=X"` floor — shims install and then every run fails with IMP010](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/pkg-install-ignores-ailang-floor.md)
+- [`pkg quality` hides smoke output; smoke staging silently drops non-`assets/` data files](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/pkg-quality-smoke-output-and-staging.md)
+- [Per-subcommand process allowlist requested (git push --force leak in Daneel's audit trail)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/process-subcmd-allowlist-already-shipped.md)
+- [PUB012 reads inline-tested packages as testless — interim: distinguish "not discoverable" from "absent"](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/pub012-inline-tests-false-absence.md)
+- [`pure func` is not checked against its declared effect row, and iface purity is a hard-coded `true` (#1443)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/pure-keyword-vs-declared-row-and-iface-purity.md)
+- [Registry validator over-matches `name:` fields as advertised tool names (daneel_ext_help publish rejected)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/registry-validator-tool-name-overmatch.md)
+- [Rig binary rebuild+reinstall deferred to attended session — not executable from the triage agent](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/rig-binary-rebuild-reinstall.md)
+- [Rig: ssa_constant_fold splits harnesses on the same local model (pi 7/7, opencode 1/8)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/rig-ssa-constant-fold-harness-split.md)
+- [Rig: ssa_constant_fold opencode rows fail with "exports no functions, no entrypoint 'main'" (2×)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/rig-ssa-constant-fold-no-entrypoint-main.md)
+- [@route response headers cannot express hyphenated header names (X-Frame-Options etc.)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/route-headers-hyphenated-names.md)
+- [`run --policy`: a confined program can forge the supervisor's `policy-result:` line (#1548)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/run-policy-result-line-forgeable.md)
+- [Policy-supervised worker survives successful parent cancellation](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/run-policy-worker-survives-cancellation.md)
+- [serve-api Net reaches localhost + cloud metadata on every call, redirect hops included (#1522)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/serve-api-net-ssrf-surface-1522.md)
+- [serve-api silently coexists with coordinator on 127.0.0.1:8765; requests split between listeners](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/serve-api-port-collision.md)
+- [serve-api --static sends no security headers — OAuth consent pages are framable (clickjacking)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/serve-api-static-security-headers.md)
+- [serve-api: MCP tools/call binds every JSON number as float64 — int params always fail ("expected float arguments")](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/serveapi-mcp-int-args-bind-float64.md)
+- [ailang#885 — serveapi/protocol has no SDK-free MCP JSON-RPC dispatch (World 1.0 blocker)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/serveapi-protocol-mcp-dispatch.md)
+- [`show` from string interpolation inside requires/ensures clauses is not encoded — ShowNormalizer misses contract exprs](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/show-in-ensures-clause-unencodable.md)
+- [check-file-sizes and check-boundaries are blind outside internal/ and cmd/](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/size-and-boundary-gates-scope.md)
+- [SMT-encode pure _dt_* datetime builtins (addDays/startOfDay/weekday) for verify](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/smt-encode-dt-builtins.md)
+- [std/jsonschema — validate a Json against a JSON Schema (Draft 2020-12)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/std-jsonschema-validator.md)
+- [std/json number-accessor naming, and the unwritten Result-vs-Option rule](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/stdlib-number-naming-and-result-option-convention.md)
+- [`ailang storage status` ignores AILANG_MESSAGES_PROJECT and names the wrong project for the messaging store](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/storage-status-ignores-messages-project.md)
+- [Effect checker charges a stored (never-called) lambda's effects to the enclosing function](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/stored-lambda-effects-charge-enclosing-fn.md)
+- [Task input attachments + image-returning read so a plane agent can see images](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/task-input-attachments-and-image-read.md)
+- [`ailang test` evaluates through a hand-built evaluator env that diverges from `ailang run` — mis-wired closures across module paths](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/test-executor-module-env-miswiring.md)
+- [An undeclared type name in a signature becomes an opaque `TCon` and checks clean (#1485)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/unknown-type-name-in-signature.md)
+- [v0.47.0 follow-ups: `show()` silently truncates into "valid-looking" output; float-vector ingest past the JSON boundary; `ailang docs` skips the stdlib version warning; darwin release binary SIGKILLs after copy](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/v047-numerics-followups-show-ingest-docs-macos.md)
+- [verify: VERIFIED not refutable when ensures calls a user function (asymmetric SMT gating)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/verify-ensures-verified-without-encodable-refutation.md)
+- [`verify` / `ai-check` have a per-function Z3 bound but no total-run budget (#513)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/verify-total-run-budget.md)
+- [WASM type-check budget is still wall-clock by default — the deterministic step ceiling (#662 ask 2) has no design doc](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/wasm-typecheck-step-ceiling-662.md)
+- [std/yaml decode loses mapping key order; reserved words with/recv; no yaml encode](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/yaml-decode-loses-mapping-key-order.md)
+- [std/yaml: integer map keys decode as Err — deliberate, documented behavior, not a defect](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/yaml-non-string-map-keys-err-by-design.md)
+- [std/yaml round trip: unquoted dates mutate to RFC3339 strings; encode's always-quote dialect defeats hand-edited files](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/ailang-core-triage/yaml-roundtrip-date-loss-and-plain-scalars.md)
+
+## Long-term Vision
+
+AILANG is designed as a deterministic language for autonomous AI code synthesis. The long-term roadmap includes:
+
+- **Structural Reflection** - Typed quasiquotes and AST manipulation
+- **Schema Registry** - Machine-readable type and effect definitions
+- **Capability Budgets** - Resource-bounded effects
+- **Training Data Export** - Execution traces for AI self-training
+
+For the complete vision, see [Why AILANG](/docs/why-ailang) and [Vision](/docs/vision).
+
+---
+
+*Generated at build time. 318 planned features across 48 upcoming versions.*
