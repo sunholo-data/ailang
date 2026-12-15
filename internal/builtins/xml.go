@@ -321,17 +321,29 @@ func extractPrefixMap(start xml.StartElement, parent *prefixMap) *prefixMap {
 	return pm
 }
 
-// buildAttrs extracts non-xmlns attributes from a StartElement
+// buildAttrs extracts a StartElement's attributes in document order.
+//
+// Namespace declarations are kept, named "xmlns" and "xmlns:<prefix>" (#2715).
+// They must be handled before resolveTagName: it would map xmlns:a to the bare
+// local name "a", which is indistinguishable from an ordinary attribute, and
+// serialize(parse(x)) would then lose the declarations its prefixes need.
 func buildAttrs(start xml.StartElement, pm *prefixMap) []eval.Value {
 	attrs := make([]eval.Value, 0, len(start.Attr))
 	for _, a := range start.Attr {
-		attrName := resolveTagName(a.Name, pm)
-		if attrName == "xmlns" || strings.HasPrefix(attrName, "xmlns:") {
-			continue
-		}
-		attrs = append(attrs, makeXmlAttr(attrName, a.Value))
+		attrs = append(attrs, makeXmlAttr(attrName(a.Name, pm), a.Value))
 	}
 	return attrs
+}
+
+// attrName renders an attribute name, keeping namespace declarations as such.
+func attrName(name xml.Name, pm *prefixMap) string {
+	switch {
+	case name.Space == "xmlns":
+		return "xmlns:" + name.Local
+	case name.Space == "" && name.Local == "xmlns":
+		return "xmlns"
+	}
+	return resolveTagName(name, pm)
 }
 
 // ============================================================================
