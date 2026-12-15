@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 199 | 2026-12-15 | `prune:iter-state-deletes-live-plan-scratch` LANDED + RESOLVED: #2758 → `742e731f3` makes the driver's per-iteration state prune honour a `.mission... |
 | 198 | 2026-12-13 | `probe-false-green:pi-ollama-429-rc0` LANDED + RESOLVED: #2731 → `5c12e906f` makes the pi lane probe read pi's NDJSON through the runner's own prov... |
 | 197 | 2026-12-13 | `fleet:idle-precheck-woken-by-expiry-and-unrelated-ci` LANDED + RESOLVED: #2729 → `a3f3d261d` builds D-FLEET-54 = A (7-day fleet idle expiry, dev r... |
 | 196 | 2026-12-13 | `resolver:evaluator-reroute-ignores-over-ration` LANDED + RESOLVED: #2726 → `dd8affece` makes the evaluator's generator-equals-judge reroute take t... |

@@ -1,0 +1,18 @@
+# Iteration 199 — done-gate dry runs (idle armed stapledon profile; fleet cannot dry-run itself mid-fire)
+
+Run from exec slot (tree == merge tree 742e731f3, git diff --quiet), env -i, AILANG_WORKTREE_SWEEP=0, AILANG_DRIVER_PINNED=742e731f3f5d048334b353fc1b248ab1f6405613, MISSION_PROFILE=stapledon, MISSION_DRY_RUN=1. Stapledon armed with no pidfile before and after.
+
+Caveat (judge NB-8, verified: DRY_RUN exit at mission-control.sh:2186, prune at :2666): the dry run exits before the fire-env block, so it does not exercise the prune; it proves the driver still parses and pre-flights. The prune is proven by test_mission_fire_env.sh.
+
+## healthy
+```
+[2026-12-15 01:07:14] DRY RUN ok: mission=stapledon repo-slug=sunholo-data/stapledons-godot doc=design_docs/stapledon-mission.md workdir=/Users/voightkampff/.ailang-slots/ailang/fleet/exec-1 pidfile=/Users/voightkampff/.ailang/state/mission-stapledon.pid prefs=claude-opus-5-5,codex:gpt-6.3-astra,agy:gemini-4-neon-high timeout=21600s | roles: designer=claude:claude-opus-5-5 planner=codex:gpt-6.3-astra executor=codex:gpt-6.2-sol evaluator=sonnet | lanes=ok | pin=pinned(? behind) | skill-sync=skip:ahead
+healthy rc=0
+```
+
+## degraded (MISSION_EXECUTOR_MODEL=codex:bogus)
+```
+[2026-12-15 01:07:42] controller fallback codex:bogus probe failed (rc=1):   Run 'make quick-install' to rebuild executor-env: withheld from the codex child: AILANG_DASHBOARD_TOKEN, CLAUDE_CODE_OAUTH_TOKEN, GEMINI_AGENTS_API_KEY, GOOGLE_API_KEY, OLLAMA_API_KEY, OPENROUTER_API_KEY (grant with AILANG_
+[2026-12-15 01:07:55] DRY RUN ok: mission=stapledon repo-slug=sunholo-data/stapledons-godot doc=design_docs/stapledon-mission.md workdir=/Users/voightkampff/.ailang-slots/ailang/fleet/exec-1 pidfile=/Users/voightkampff/.ailang/state/mission-stapledon.pid prefs=claude-opus-5-5,codex:gpt-6.3-astra,agy
+degraded rc=0
+```

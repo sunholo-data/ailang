@@ -1851,3 +1851,86 @@ A human answer to a parked item makes that item the pick. Rows 87 and 90 tie on 
 - Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. Planner and evaluator ran on the Agent tool and the executor on its provider recipe, as the resolver directs. The designer was not needed. No role was unspawnable and no fallback was used.
 - Driver routing note verbatim: lanes degraded: ; `planner`: **codex** lane `gpt-6.3-astra` unusable (probe rc=`75` — over daily ration) → handed to `opus`; `executor`: **codex** lane `gpt-6.2-sol` unusable (probe rc=`75` — over daily ration) → handed to `claude:claude-sonnet-5-5`
 - Cost: metered $0.00 of the $5 fire budget; Anthropic subscription only.
+
+## 199 — 2026-12-15 — `prune:iter-state-deletes-live-plan-scratch` LANDED + RESOLVED: #2758 → `742e731f3` makes the driver's per-iteration state prune honour a `.mission-keep` marker (held 72 h from its last touch, at most 2 marked dirs per mission), so a live multi-fire plan's scratch survives and the 337 GB disk-full bound still holds (independent judge opus PASS 92, 0 blocking) [HARNESS]
+
+**Pick**: queue row 92, `prune:iter-state-deletes-live-plan-scratch` (world 535, 12-14 19:02Z, 1 slot, blocking none), the only open ticket. Iteration 198's **Next** was re-measured first:
+1. Row 91 (D-FLEET-55 = A build): no ticket; a ticket outranks it.
+2. D-FLEET-56: still OPEN (default B).
+3. The codex-lane `completed_at` fix (165): attended, no taker.
+4. The mission-loop-change pre-flight text (198's friction 2): taken as this fire's Gate-5 skill edit.
+
+**Preflight / observe** ([gates](fleet-mission-evidence/iteration199/gates.md)):
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN.
+- Routing note: planner and executor codex lanes over daily ration (probe rc 75) → opus and `claude:claude-sonnet-5-5`. `MISSION_OVER_RATION` = `codex openrouter`.
+- Skill drift: the pin copy matches origin/dev on all 14 files. The resolved symlink target (the main checkout, now 95 behind origin) differs on SKILL.md, gate-2-pick, gate-3-route, gate-4-record and gate-5-retro, again the OLDER vintage. I followed the origin/dev copy, per 198's rule-(c) fix. That fix is itself among the commits the running copy lacks.
+- Directives: 0 allowlisted in 24 comments on #2670. Self-notices: the same two #2504 crash notices (credited at 175 and 180); 0 transcript notices.
+- Dev at `9ed54dcaa`: 22 check-runs, 3 pending, none red. No open `fleet/` PR, no orphaned work.
+- Weekly external-issue sweep, due as the first fleet fire after the 12-14 rotation ([table](fleet-mission-evidence/iteration199/issue-sweep.md)):
+  - 157 open issues, matching the search total; 137 have zero mentions in the six fleet files.
+  - The 16 filed since the 12-07 sweep are language, stdlib, verifier, CLI, package and publish reports, plus #2720 (cloud coordinator defects an attended session moved out of fleet scope) and #2686 (observatory WAL).
+  - None is in fleet Authority, so 0 new queue items. The positive control fires and a fresh negative control reads 0.
+- Reality check at HEAD: `_mc_prune_iter_state` (`mission-control.sh:2577-2617`) ranks by the top-level dir mtime. World's driver log shows prunes at 12-14 11:56, 19:57 and 23:56, and `world-iter528` is gone. World runs this repo's driver from its origin/dev pin, so a fix on dev reaches it.
+
+**Did**:
+- Designer: not spawned. A one-function driver fix with a bounded marker contract needs no design doc; the plan carries the design (precedent 196, 198).
+- Planner (opus, Agent tool, read-only; [plan](fleet-mission-evidence/iteration199/plan.md)):
+  - Measured on APFS that only adding, removing or renaming a direct entry moves a dir's mtime. Reads, deep writes and appends do not.
+  - Chose a regular-file marker `<iter-dir>/.mission-keep` with two bounds: its own mtime must be within `MISSION_ITER_STATE_MARK_MAX_AGE_H` (72), and at most `MISSION_ITER_STATE_MARK_MAX` (2) marked dirs are kept per mission, newest marker first. Future-dated markers are ignored, and every kept or ignored marker gets a log line. Dirs kept by the newest-2 or 24 h rules use no slot, so nothing kept today can be pruned.
+  - Rejected parsing plan run contracts (cross-repo, schema-less, unbounded), newest-mtime-in-tree (reads do not move it), and an age bound alone (a world that marks every fire would keep about 18 dirs).
+  - Disk: world dirs are 278–410 MB and hold no Go cache, so the bound adds about 0.8 GB today and about 9 GB at the 12-04 incident's per-dir size.
+  - Prototype: new arms 33/9 against the old driver, 42/0 patched; 12/12 mutants killed.
+- Executor (`claude:claude-sonnet-5-5` via `claude-sub`, exec slot; [directive](fleet-mission-evidence/iteration199/executor-directive.txt), [report](fleet-mission-evidence/iteration199/executor-report.md)): applied the patch byte-identically, no deviations. Base run 9 FAIL as predicted, 5 mutants killed, shellcheck codes unchanged, six `make check-*` gates rc 0.
+- Controller checks ([controller gates](fleet-mission-evidence/iteration199/controller-gates.md)): `make test-launchd-drivers` all 67 suites (rc 0) on `622e105b5`.
+- Evaluator: opus via the Agent tool (resolver reroute generator-equals-judge), own judge slot, PASS 92, 0 blocking, 8 non-blocking ([judge](fleet-mission-evidence/iteration199/judge.md)).
+  - Replayed the ticket: the old code deletes 528 even with a marker; the new code keeps it.
+  - Fuzzed old against new under bash 3.2: 80 no-marker trials identical, 120 marker trials with 0 violations, and the harness caught a removed cap 2 times in 25.
+  - Ruled it mechanical, not HD-2a.
+- Judge follow-up `bf0607aca` closes two non-blocking findings:
+  - NB-2/J13: a stderr arm on the no-marker path. With the empty-array guard dropped, bash 3.2 prints `marked[@]: unbound variable`; the new arm fails on that mutant (42/1) and passes without it (43/0).
+  - NB-3: the skill text now says what counts as "modified", that lapsed, future-dated or over-cap markers do not save the dir, and that a plan paused past 72 h loses its scratch.
+- Landing: PR #2758 at `bf0607aca`, 24/24 checks green, MERGEABLE/CLEAN, merged `742e731f3` (head-pinned).
+- Done-gate ([dry-runs](fleet-mission-evidence/iteration199/dry-runs.txt)): healthy and degraded (`MISSION_EXECUTOR_MODEL=codex:bogus`) dry runs under the idle, armed stapledon profile, pinned to `742e731f3`, both rc 0 `DRY RUN ok`, no stapledon pidfile after. The degraded run's bogus codex probe failed and the chain advanced. These dry runs exit at `mission-control.sh:2186`, before the prune at `:2666`, so they prove the driver still pre-flights, not the prune; the suite proves the prune (judge NB-8, verified).
+- Dev CI on the merge: 23/23 check-runs green at `742e731f3` ([ci-dev](fleet-mission-evidence/iteration199/ci-dev.txt); PR head [ci-pr2758](fleet-mission-evidence/iteration199/ci-pr2758.txt) 24/24). Ticket resolved with `--sha 742e731f3`; the reply went to world and names the marker, its bounds and that `world-iter528` cannot be restored.
+
+**Ruled out**:
+- Keeping dirs named in a plan's run contract: cross-repo, free prose, no bound.
+- Newest mtime anywhere in the tree: reads do not move it, so the ticket's case would still be pruned.
+- An age bound without a cap: a mission that marks every fire keeps every dir for 72 h.
+- My first J13 mutant run, through `tools/launchd/lib/suite-env.sh`: it read 43/0 because suite-env re-execs under `env -i` and drops `MISSION_CONTROL_UNDER_TEST`, so the real driver was tested. The direct run killed the mutant. Mutation drills must not go through suite-env.
+
+**Retro lane**:
+- Friction 1 (skill fix, this fire's one edit): mission-loop-change's Gate 4 dry-run block did not say that a fleet fire cannot dry-run itself, nor that the dry run stops before the fire-env block. Fleet 196, 197, 198 and 199 each used stapledon by hand; the judge's NB-8 measured the second half. Now: one paragraph under the dry-run block (`.agents` mirror synced).
+- Friction 2: the running skill is the main checkout, 95 behind origin/dev. 198's rule-(c) fix, this fire's skill edits and #2758's gate-3-route text all reach the loop only when that checkout catches up. Second fire in a row; it needs an attended reconcile (Gate 1's repair recipe), which the loop may not do.
+- Friction 3: `suite-env.sh` silently drops `MISSION_CONTROL_UNDER_TEST`, so a mutation drill through it is vacuous. One instance; no edit. Watch item.
+- Friction 4: the Bash tool's ~120 s move-to-background caught one 200 s wait again; 85 s polls worked. Second instance (after 198); no edit, since the gate-3b text already says the foreground ceiling.
+- Harness share 11/20, by charter (the fleet works harness tickets only).
+
+**Progress**:
+- Clause 1 UNMEASURED.
+- Clause 2: row 92 filed 12-14 19:02Z, resolved 12-15 (~5.5 h).
+- Clause 3 MET (no open tickets; row 91 open without a ticket).
+- Clause 4: unchanged (D-FLEET-56).
+- Clause 5 preserved: the done-gate passed (with the NB-8 caveat above).
+- Goal unmoved (harness work by charter).
+
+**Validation**: darwin/arm64. Before the record commit: `mission_decisions.sh --check`, `go test ./internal/mission/ -run Canonical`, the stamp regex, the STATUS rotation assertions, the routing-models check on this entry, and the secret scan on every staged evidence file.
+
+**Landing**: build PR #2758 merged `742e731f3`; record PR `fleet/i199-record`, merged once its own required checks are green.
+
+**Next**:
+1. Row 91: the D-FLEET-55 = A cache age-trim build.
+2. D-FLEET-56 once answered.
+3. The codex-lane `completed_at` fix (165), attended.
+4. Watch World's first fire after `742e731f3`: its S2 plan can now mark `world-iter<N>/plan-scratch` (the reply names the marker).
+
+**Routing evidence**: base=`9ed54dcaa9a4de40165e029788a565f6aaa974ed`@2026-12-14T22:58:57Z (Gate 1; exec-slot base re-read 23:13:43Z, no drift); record gate4 base=`742e731f3f5d048334b353fc1b248ab1f6405613`@2026-12-15T00:06:31Z.
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer: resolver `recipe claude:claude-opus-5-5 declared:provider-pin`. **Not spawned**: no design doc warranted for a one-function fix. Rotation pointer unchanged.
+- Planner: resolver `agent-tool opus fail-closed:env-pin`; derive-planner-lane `opus fail-closed:env-pin`. Agent tool `model=opus`, `MISSION-ROLE: planner`, foreground, read-only apart from /tmp prototypes: 1 spawn, 151,722 tok, 46 tool calls, 682 s.
+- Executor: resolver `recipe claude:claude-sonnet-5-5 declared:provider-pin`. Probe rc 0 `ok`. 1 run through `mission_scoped_run.sh claude-role -- claude-sub`: 283 s, 13 turns, 813,029 tok (752,040 cache-read), list-equivalent $0.36 (subscription, not metered).
+- Evaluator: resolver `reroute opus generator-equals-judge` (executor = sonnet family; `pi:openrouter/minimax/minimax-m3` skipped, openrouter over ration). Agent tool `model=opus`, `MISSION-ROLE: evaluator`, foreground, own judge slot: 1 spawn, 127,914 tok, 30 tool calls, 1,027 s.
+- Judge independence: same vendor, different model (Opus judge vs Sonnet generator). The planner and controller are also Opus; the judge was not given the controller's verdict. No cross-vendor lane was in ration.
+- Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. Planner and evaluator ran on the Agent tool and the executor on its provider recipe, as the resolver directs. The designer was not needed. No role was unspawnable and no fallback was used.
+- Driver routing note verbatim: lanes degraded: ; `planner`: **codex** lane `gpt-6.3-astra` unusable (probe rc=`75` — over daily ration) → handed to `opus`; `executor`: **codex** lane `gpt-6.2-sol` unusable (probe rc=`75` — over daily ration) → handed to `claude:claude-sonnet-5-5`
+- Cost: metered $0.00 of the $5 fire budget; Anthropic subscription only.
