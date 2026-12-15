@@ -106,6 +106,13 @@ func (p *Parser) parseBasePattern() ast.Pattern {
 				Pos: p.curPos(),
 			}
 		}
+		// A reserved keyword where a binder belongs (#2751): name the keyword,
+		// as parameters and plain `let` do, and recover as a wildcard so the
+		// enclosing let/lambda/match does not add its generic shape error.
+		if lexer.IsReservedKeyword(p.curToken.Literal) {
+			p.errors = append(p.errors, reservedKeywordError(p.curToken, "PAR_RESERVED_KEYWORD"))
+			return &ast.WildcardPattern{Pos: p.curPos()}
+		}
 	}
 	return nil
 }
