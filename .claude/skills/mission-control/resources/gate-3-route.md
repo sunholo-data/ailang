@@ -714,6 +714,20 @@ deliverable parses something, and every fixture in its test file was typed by wh
   to `~/.ailang/state/slots/<slot>/salvage-<ts>/` (restore recipe in
   `docs/internal/runbooks/mission-worktree-slots.md`). Commit and push what you want kept.
 
+  **Per-iteration state dirs are pruned by the driver; a live plan's scratch needs a keep-marker.**
+  At each fire's start the driver deletes `~/.ailang/state/${MISSION_NAME}-iter<N>/` once it is
+  neither among the newest 2 such dirs nor modified within 24 h. "Modified" is the dir's own mtime,
+  which moves only when an entry directly in it is added, removed or renamed: reading it, writing
+  deep inside it, or appending to a file in it does not count (world-iter528/plan-scratch was
+  deleted at iteration 535 while its plan still named it). When a plan's run contract names such a
+  dir for LATER fires, mark the dir when the plan is written, and again at each fire that still uses
+  it: `touch "$HOME/.ailang/state/${MISSION_NAME}-iter<N>/.mission-keep"`. A marker holds the dir for
+  72 h from its last touch (`MISSION_ITER_STATE_MARK_MAX_AGE_H`), for at most 2 marked dirs per
+  mission, newest marker first (`MISSION_ITER_STATE_MARK_MAX`). A dir whose marker is lapsed,
+  future-dated or over the cap is deleted like any other, and the prune runs before the controller
+  starts, so a plan paused for more than 72 h loses its scratch. Delete the marker when the plan lands. Never keep a Go cache there (the shared `GOCACHE` rule
+  above). The driver log names every marker it honours or ignores (`iter-state:` lines).
+
   **Every other tree the controller needs is a slot too**, named for its purpose: the pristine
   baseline tree of rule 3e (role `base`, detached, at the base SHA — `bash "$MW" acquire
   "$MISSION_NAME" base "$newsha"`), a scratch merge to build and test before landing (role `check`,
