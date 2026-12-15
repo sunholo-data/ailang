@@ -458,6 +458,7 @@ Deviations:
      - The same commit bumped the stale prod `executor_mcp_image_tag` pin from v0.62.3 to v1.0.0. The v1.0.0 promote had rolled the service to `:latest`, so without the bump the apply would have downgraded the public executor.
      - The push touched both terraform and `config.cloud.yaml`, so `config-prod` and `agents-prod` both fired. `config-prod` lost the state lock and failed without changing anything; `agents-prod` handed off to the full pipeline, which applied.
      - Rollback: set `child_git_credentials = "repo"` in prod tfvars and promote.
+     - First prod tasks in `read` mode, 2026-12-15 10:05Z: task-80b81f4b and task-3074b701 (`ailang-core-triage`, `sunholo-data/ailang`). Each minted a token, and the wrapper pushed and opened PRs #2768 and #2769. No agent push attempts appear in the logs.
    - Remaining: watch the first day of prod tasks for agents retrying `git push`, and for `ineligible_child_credential` refusals.
    - The mode is job-wide, not per agent: `read` on a job covers every agent it runs. That is harmless for public repos, since the app reads them too, or the app can be installed on all repos.
    - Do all of this **before** the release that ships M5's default flip (design doc Risks).
