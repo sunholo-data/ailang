@@ -12,3 +12,7 @@ It is now skipped with the new skip kind `effectful`. The reason names the capab
 
 - `CTR004` (`--verify-contracts` with `--bytecode`) told users to track #1956, which is closed. It now names the open #2616 and `design_docs/planned/m-runtime-contract-parity.md`.
 - The `StreamChunk` docs in `std/ai.ail` said reasoning-token counts surface via `StepResult.reason_tokens`. No such field exists. The docs now say no separate reasoning count reaches the program, and point at #2601. This is a comment change only; the interface is unchanged (`make verify-stdlib`).
+
+### Fixed — `ailang check --package` accepts the entry-module prelude `println` (#2587)
+
+The package check's scan for unresolved names did not know the prelude. An entry module using the documented auto-imported `println` therefore failed `check --package` with "references \"println\" which is not yet defined", while `run` and plain `check` accepted it. The scan now treats the prelude surface (`pipeline.PreludeSurface()`, the same list the type checker injects) as resolvable.
