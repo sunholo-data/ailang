@@ -2713,3 +2713,15 @@ first live reading of the instrument this iteration shipped.
 - controller (in-session, not an API call) → **pass** — Controller in-session verdict: premises are code-read-verified end-to-end (parser fold -> elaborate ANF -> FlattenBlock pinning -> regalloc root-frame pinning) and live-measured on the installed binary (thresholds 36/37, 44/45, smoke 14/15); fix lane is compiler-internal with a loud read-after-release guard whose worst case equals today's behavior; conflict surface enumerates all root-frame binding producers incl. capture-by-value semantics. No premise rests on unverified existence/negative-existence claims.
 - Blocking objections (return to author before planning):
   - no reviewer produced a verdict (all absent) — refusing to proceed on zero signal
+
+#### Design-quorum review — `design_docs/planned/v1_0_2/m-vm-frame-modes.md` (2026-12-15T11:44:52Z)
+
+- **Synthesis: BLOCKED** (total $0.0000, 0 in / 0 out tok)
+- `oc-glm-5-4` → **ABSENT** (unreachable) — degraded to N-1, not a silent pass
+- `oc-kimi-k3-1-pro` → **ABSENT** (unreachable) — degraded to N-1, not a silent pass
+- `codex:gpt-6.3-astra` → **ABSENT** (quota) — degraded to N-1, not a silent pass
+- `gemini-4-neon` → **ABSENT** (unreachable) — degraded to N-1, not a silent pass
+- `claude-fable-5-2@claude-p` (SAME VENDOR AS THE AUTHOR — recalled because every independent seat was absent) → **ABSENT** (unreachable) — degraded to N-1, not a silent pass
+- controller (in-session, not an API call) → **pass** — Author/controller: every load-bearing claim carries first-party evidence (repro re-measured this session, V1-V22); the two real open items are D2 (mode scope) and D3 (TCO semantics sign-off), both routed to human design review, not hidden. Main residual risk is a missed VM call path; mitigated by the frame-stack balance invariant test.
+- Blocking objections (return to author before planning):
+  - no reviewer produced a verdict (all absent) — refusing to proceed on zero signal
