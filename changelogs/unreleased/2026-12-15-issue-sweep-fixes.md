@@ -16,3 +16,7 @@ It is now skipped with the new skip kind `effectful`. The reason names the capab
 ### Fixed — `ailang check --package` accepts the entry-module prelude `println` (#2587)
 
 The package check's scan for unresolved names did not know the prelude. An entry module using the documented auto-imported `println` therefore failed `check --package` with "references \"println\" which is not yet defined", while `run` and plain `check` accepted it. The scan now treats the prelude surface (`pipeline.PreludeSurface()`, the same list the type checker injects) as resolvable.
+
+### Fixed — Gemini: the results of a parallel tool call go back in one content (#2586)
+
+The Gemini lane turned each tool-result message into its own user content with one `functionResponse` part. After a model turn with N parallel function calls, Vertex refused the next `step()` because the number of function response parts did not match the function call parts. Gemini 3.8 Flash makes parallel calls on the first step of ordinary questions, so every such turn failed. Consecutive tool results, both `role: "tool"` and user-role with a `tool_call_id`, now share one user content. A result that follows anything else starts a new content.

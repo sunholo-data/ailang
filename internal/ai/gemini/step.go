@@ -151,15 +151,12 @@ func buildStepRequestWithAuth(req *ai.Request, reasoning ai.ReasoningDecision, a
 						return nil, mErr
 					}
 				}
-				out.Contents = append(out.Contents, content{
-					Role: "user",
-					Parts: []part{{
-						FunctionResponse: &functionResponse{
-							Name:     name,
-							Response: map[string]interface{}{"content": m.Content},
-							Parts:    frParts,
-						},
-					}},
+				out.Contents = appendFunctionResponse(out.Contents, part{
+					FunctionResponse: &functionResponse{
+						Name:     name,
+						Response: map[string]interface{}{"content": m.Content},
+						Parts:    frParts,
+					},
 				})
 				continue
 			}
@@ -242,15 +239,12 @@ func buildStepRequestWithAuth(req *ai.Request, reasoning ai.ReasoningDecision, a
 					return nil, mErr
 				}
 			}
-			out.Contents = append(out.Contents, content{
-				Role: "user",
-				Parts: []part{{
-					FunctionResponse: &functionResponse{
-						Name:     name,
-						Response: map[string]interface{}{"content": m.Content},
-						Parts:    frParts,
-					},
-				}},
+			out.Contents = appendFunctionResponse(out.Contents, part{
+				FunctionResponse: &functionResponse{
+					Name:     name,
+					Response: map[string]interface{}{"content": m.Content},
+					Parts:    frParts,
+				},
 			})
 
 		default:
@@ -442,4 +436,25 @@ func classifyGeminiHTTP(statusCode int, body []byte) *ai.AIError {
 		msg = m
 	}
 	return ai.ClassifyHTTPError("gemini", statusCode, msg)
+}
+
+// appendFunctionResponse adds one tool result. Consecutive results share one
+// user content: Gemini answers a model turn's N function calls with ONE content
+// holding N functionResponse parts, and Vertex refuses one content per result
+// after a parallel call (#2586). A result after anything else starts a new one.
+func appendFunctionResponse(contents []content, fr part) []content {
+	if n := len(contents); n > 0 && contents[n-1].Role == "user" && allFunctionResponses(contents[n-1].Parts) {
+		contents[n-1].Parts = append(contents[n-1].Parts, fr)
+		return contents
+	}
+	return append(contents, content{Role: "user", Parts: []part{fr}})
+}
+
+func allFunctionResponses(parts []part) bool {
+	for _, p := range parts {
+		if p.FunctionResponse == nil {
+			return false
+		}
+	}
+	return len(parts) > 0
 }
