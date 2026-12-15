@@ -88,3 +88,9 @@ Dated, so later entries can disagree with earlier ones.
   - All three lean on proof or static checking rather than on runtime safety.
   - None of the three publishes an evaluation of LLMs writing in it. Benchmarks of models writing
     code in the language are still something AILANG has and they lack.
+
+## Ideas routed
+
+- **2026-12-15.** Two design-doc requests sent to the `design-doc-creator` inbox:
+  - Test-time substitutes for FS, Clock and Net, plus FS fault injection. Taken from Blood and Silk (layer E3). Lane: extension first, as runtime flags modelled on `--ai-stub`.
+  - A per-function Z3 verify cache, plus proof replay shipped with packages. Taken from Truss and Blood. The first step is to measure whether Z3 is the bottleneck.
