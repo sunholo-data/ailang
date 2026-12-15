@@ -1,0 +1,2 @@
+module b
+export pure func g(x: int) -> int = x + "oops"

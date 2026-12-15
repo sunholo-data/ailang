@@ -1,0 +1,2 @@
+module a
+export pure func f(x: int) -> int = x + 1
