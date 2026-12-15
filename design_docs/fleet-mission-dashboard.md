@@ -1,18 +1,18 @@
-# Fleet mission dashboard — iteration 198
+# Fleet mission dashboard — iteration 199
 
-Updated 2026-12-13; scheduled unattended. Bookkeeping issue: see `~/.ailang/state/mission-fleet-gh-issue` (#2670 this week).
+Updated 2026-12-15; scheduled unattended. Bookkeeping issue: see `~/.ailang/state/mission-fleet-gh-issue` (rotated this fire; the week of 2026-12-14).
 
-- **Outcome: LANDED.** `probe-false-green:pi-ollama-429-rc0` (stapledon 169) → [#2731](https://github.com/sunholo-data/ailang/pull/2731) `5c12e906f`. Ticket resolved.
-  - pi exits 0 when the provider refuses (429 usage limit, 401 key, 423 rig lease); the lane probe used to read that as usable.
-  - The probe now reads pi's output through the runner's own reader (one shared `lib/pi-provider-error.sh`) and returns 2 (unusable). Rc 75 stays the ration gate's.
-  - Verified on the real wire: the done-gate dry runs hit Ollama Cloud's live weekly-limit 429 and advanced the chain.
-- **Independent judge (opus): PASS 91**, 0 blocking. Its strongest surviving mutant (the 124 timeout contract) is now killed by a new arm.
-- **Open:** no tickets. Row 91 (D-FLEET-55 = A cache age-trim build, no ticket) is next. The mission GOCACHE notice reads 43 GB (threshold 40).
-- **Expect:** 401/423 refusals behind rc 0 now appear as dead lanes in driver notices.
+- **Outcome: LANDED.** `prune:iter-state-deletes-live-plan-scratch` (world 535) → [#2758](https://github.com/sunholo-data/ailang/pull/2758) `742e731f3`. Ticket resolved.
+  - The driver deletes old `~/.ailang/state/<mission>-iter<N>/` dirs at each fire's start. It judged age by the dir's own mtime, which reading the dir never moves, so world's live S2 plan lost its scratch.
+  - A mission can now `touch <iter-dir>/.mission-keep`. That holds the dir for 72 h from the last touch, for at most 2 marked dirs per mission. Both bounds keep the 12-04 disk-full failure from coming back.
+- **Independent judge (opus): PASS 92**, 0 blocking. It fuzzed old against new: 0 violations in 200 trials. Two of its non-blocking findings are closed in `bf0607aca`.
+- **Skill edit:** mission-loop-change now says a fleet fire must dry-run an idle sibling, and that the dry run stops before the fire-env block.
+- **Open:** no tickets. Row 91 (D-FLEET-55 = A cache age-trim build, no ticket) is next.
+- **Watch:** the running mission-control skill (main checkout) is 95 commits behind origin/dev, so the last two fires' skill fixes are not live there yet. That needs an attended reconcile.
 - **Latest release:** v1.0.0.
-- **Routing:** degraded. Codex lanes over daily ration (rc 75) → planner opus, executor `claude:claude-sonnet-5-5`; judge opus (resolver reroute; openrouter also over ration, so no cross-vendor judge).
-- **Quota posture:** metered $0. Bucket: claude only. codex, openrouter and google over ration; Ollama Cloud at its weekly limit (measured live).
+- **Routing:** degraded. Codex lanes over daily ration (rc 75) → planner opus, executor `claude:claude-sonnet-5-5`; judge opus (resolver reroute; openrouter over ration, so no cross-vendor judge).
+- **Quota posture:** metered $0. Bucket: claude only. codex and openrouter over ration at fire start.
 - **Parked on Mark:**
   - D-FLEET-56: should the driver's rc-75 ration hand-off stop barring a fleet idle record? A (recommended) makes D-FLEET-54 effective now; B, the default, makes no change.
 - **Next fire:** row 91.
-- **Evidence:** [log](fleet-mission-log.md), [iteration198/](fleet-mission-evidence/iteration198/).
+- **Evidence:** [log](fleet-mission-log.md), [iteration199/](fleet-mission-evidence/iteration199/).

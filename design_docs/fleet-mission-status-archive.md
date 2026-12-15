@@ -1080,3 +1080,25 @@ Iteration 193's **Next** was (1) row 87 once D-FLEET-54 is answered, (2) the D-F
 ## STATUS 2026-12-12 — ITERATION 195: NONE — the one open ticket (row 87) still waits on D-FLEET-54 and the D-FLEET-55 build on its ruling; directives, ledger and tickets unchanged since 194, dev green on all 20 checks at `e6307eb2b` (independent judge sonnet NONE 90%) [ADMIN]
 
 Iteration 194's **Next** was (1) row 87 once D-FLEET-54 is answered, (2) the D-FLEET-55 build once Mark rules A, (3) the codex-lane `completed_at` fix, attended, (4) otherwise idle. 194's record PR #2724 merged as `e6307eb2b`. **(1)** and **(2):** unanswered. 0 allowlisted directives in 18 comments on #2670, and 0 in 38 on #2504 (the judge's read). Ledger valid and unchanged (54 rows), OPEN D-FLEET-54 and D-FLEET-55. **(3):** attended, no taker. The open-ticket set is unchanged: one ticket, `fleet:idle-precheck-woken-by-expiry-and-unrelated-ci`, whose causes 1 and 2 change D-FLEET-49 = A, whose re-screen cap is routing, and whose cause 3 was quorum-blocked twice and is moot under D-FLEET-54 = A. Commits since 194's base are 194's own record only. Dev: 20 check-runs green (a `race` run is new). Clause map: 1 UNMEASURED; 2 row 87 ruling-gated on D-FLEET-54 (about 23 h since filing); 3 MET (1 open); 4 a NONE fire that again does NOT record its idle fingerprint, because the driver's codex probe is still rc 75 (over ration) and handed the planner and executor to Anthropic lanes; 194's "the next fire runs in full once" did not hold, since every fleet fire stays full while the codex ration is spent; 5 preserved (nothing in the harness changed). Judge's strongest objection (part 3 is mechanical) fails as in 194. Evidence: [iteration195/](fleet-mission-evidence/iteration195/).
+
+## STATUS 2026-12-13 — ITERATION 196: `resolver:evaluator-reroute-ignores-over-ration` LANDED + RESOLVED — #2726 → `dd8affece`: the evaluator's generator-equals-judge reroute now skips over-ration and executor-family fallback entries through one helper shared with the anthropic-unavailable branch (independent judge pi minimax-m3 PASS 95, 0 blocking) [HARNESS]
+
+Iteration 195's **Next** was (1) row 87 once D-FLEET-54 is answered, (2) the D-FLEET-55 build once Mark rules A, (3) the codex-lane `completed_at` fix, attended, (4) otherwise idle. (1) and (2) are unanswered (0 allowlisted directives in 19 comments on #2670; ledger unchanged, 54 rows), and (3) has no taker. The fire woke on a new ticket.
+
+**Pick**: row 89, `resolver:evaluator-reroute-ignores-over-ration` (world 524). It is mechanical, not HD-2a: the fix enforces the resolver's own ration gate and generator ≠ judge, and changes no order, bucket, threshold or input.
+
+The defect was reproduced first-party at `285f332a5`, in two halves:
+- World's env gave `reroute pi:openrouter/minimax/minimax-m3` while openrouter was over ration.
+- A `claude:claude-sonnet-5-5,opus` fallback gave `reroute claude:claude-sonnet-5-5`, the executor's own model.
+
+**Build**: planner opus (one shared `_rs_first_eligible` helper), then executor `claude:claude-sonnet-5-5`. Arms R39–R47; 7 of them fail against base. 155/0; 9 of 10 mutants killed, the tenth equivalent. `make test-launchd-drivers` all 66 suites green.
+
+**Judge**: `pi:openrouter/minimax/minimax-m3`, PASS 95, 0 blocking. The controller corrected two mis-scored rows in its mutant table.
+
+**Landing**: PR #2726, 24/24 checks green, merged `dd8affece`. Done-gate dry-runs (healthy and degraded) passed under stapledon; ticket resolved and World notified.
+
+**Dev**: a `Build ubuntu-latest` red at `285f332a5` was a 10 s timeout flake; the re-run is green.
+
+**New mid-fire ticket**: row 90, `probe-false-green:pi-ollama-429-rc0` (stapledon 169), for the next fire.
+
+Clause map: 1 UNMEASURED; 2 this ticket resolved about 4.3 h after filing, row 87 ruling-gated on D-FLEET-54; 3 MET (2 open); 4 woken, correctly not idle; 5 preserved (done-gate passed). Evidence: [iteration196/](fleet-mission-evidence/iteration196/).

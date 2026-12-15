@@ -100,6 +100,15 @@ AILANG_DRIVER_PINNED=worktree-test MISSION_WORKDIR=<the mission's checkout> \
   /bin/bash tools/launchd/mission-control.sh 2>&1 | tail -3
 ```
 
+**From inside a fleet fire, dry-run a different mission.** The fleet's own profile stops at its
+overlap guard, because the fleet is the fire that is running. So dry-run an idle, armed sibling
+instead: its kill switch absent and no pidfile. Run it under `env -i` with
+`AILANG_DRIVER_PINNED=<the merge SHA>`, and record which profile ran. The fleet charter's done-gate
+has the exact line. Fleet iterations 196–199 each worked this out by hand on stapledon.
+**The dry run also stops before the fire-env block** (`MISSION SLOT FIRE ENV START`: GOCACHE
+notice, iter-state prune, slot release; measured `mission-control.sh:2186` against `:2666` at
+`742e731f3`). So a change in that block is proven by its suite, not by `DRY RUN ok`.
+
 **Simulate the Friday Anthropic drought instead of waiting for Friday.** Point a role at a model
 that cannot answer; the pre-flights degrade it down its chain and `lanes=` reports the result:
 
