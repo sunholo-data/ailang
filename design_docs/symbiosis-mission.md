@@ -133,6 +133,9 @@ That is +25 percentage points paired against v1.0.0, with no regressions. Throug
   Every round's data build must show it checked for this.
 - **No language change for one model's sake.** An AILANG fix proposed from 12B evidence must not
   make Opus or the untrained base worse. Re-measure both.
+- **No host transcript access in the loop (D-5).** The loop builds and tests tools on in-repo fixtures
+  only. Running them over host transcripts (`~/.claude/projects`, pi/motoko session logs, the
+  observatory DB) is attended: write the exact command into the charter and flag `[ATTENDED-RUN]`.
 - **GPU work holds the rig lock.** Check holder = this mission before the run and again during it.
   Never run alongside another mission's eval.
 - **Agent evals use subscription or flat-rate access only.** No API credits.
