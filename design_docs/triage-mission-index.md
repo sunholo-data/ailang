@@ -12,7 +12,9 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 95 | 2026-12-15 | Five diagnostic notes attested and XML recommendation superseded [ADMIN] |
 | 94 | 2026-12-15 | four row PRs attested, judge dissents on a duplicate row, packet sent [ADMIN] |
+| 91 | 2026-12-13 | queue delta: #2391 retired, five relayed rulings recorded [ADMIN] |
 | 89 | 2026-12-12 | XML triage note attested and three fixed issues retired [ADMIN] |
 | 88 | 2026-12-11 | Independent judge capacity hold [ADMIN] |
 | 87 | 2026-12-10 | Cross-vendor review attests five triage notes [ADMIN] |
