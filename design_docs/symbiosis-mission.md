@@ -48,6 +48,8 @@ This mission owns the **joins between the layers**. It does not own any single l
 
 ---
 
+## STATUS 2026-12-15 — Iteration 1: Clause 3 measurement spec landed (`m-symbiosis-error-recovery-rate.md`); recovery rates UNMEASURED — blocked on `ailang-docs-agy` preset confinement (`D-5` OPEN). Next: resolve `D-5` or run host command for queue item 1.
+
 ## STATUS 2026-12-15 — RATIFIED (D-1); scheduled on AILANG World (D-2). Next: queue item 1 (clause 3)
 
 ## Background: what has been measured (2026-12-15)
@@ -155,6 +157,7 @@ Inherits the shared mission-control routing. Overrides, if any, are decided at a
 | D-2 | RESOLVED | Arm as a scheduled launchd loop, or run attended for the first 2–3 items? Recommendation: attended first. Clauses 2, 4 and 5 need GPU time on a rig shared with about 9 mission jobs. Arm once the gate (clause 1) and the recovery metric (clause 3) exist to measure the loop's own progress.  **ANSWERED — RESOLVED by Mark (attended 2026-12-15): run as a scheduled loop on the AILANG World scheduler (ailang-worldd schedule id symbiosis-mission, preset ailang-docs-codex, every 12h, delivery auto_draft_pr). GPU items are NOT run by the loop: it flags them [GPU-NEEDED] for an attended rig slot.** (Mark Edmondson, attended 2026-12-15, recorded directly in this ledger.)| `~/Library/LaunchAgents` lists 9 `mission-*` plists.  **Attended ruling 2026-12-15** — recorded in-session under the ATTENDED LEDGER EDITS contract, not via the bookkeeping issue. Provenance is the ATTENDED SESSION, not the commit author: this script stamps a fixed attended identity for EVERY caller (ATT_NAME/ATT_EMAIL are defaults, not derived from the invoker), and nothing in scripts/mission_decisions.sh or the mission-control skill reads the commit author of a ledger resolution (verified 2026-09-04, positive-controlled). The control is the charter rule that the UNATTENDED loop may not resolve a row on its own behalf.|
 | D-3 | OPEN | Is the fine-tune base open to change (clause 5), or is Gemma 4 12B fixed through v1.x? | Inkling 2 Mini released 2026-11-20. Gemma 5 not announced. |
 | D-4 | RESOLVED | Which agents may do AILANG 12B work in this mission?  **ANSWERED — RESOLVED by Mark (attended 2026-12-15): AILANG 12B work is agy / Claude only — no Codex/GPT, no OpenRouter. World schedule symbiosis-mission switched to preset ailang-docs-agy; manual fallback = ailang-docs (Claude) preset.** (Mark Edmondson, attended 2026-12-15, recorded directly in this ledger.)| Mark, attended 2026-12-15.  **Attended ruling 2026-12-15** — recorded in-session under the ATTENDED LEDGER EDITS contract, not via the bookkeeping issue. Provenance is the ATTENDED SESSION, not the commit author: this script stamps a fixed attended identity for EVERY caller (ATT_NAME/ATT_EMAIL are defaults, not derived from the invoker), and nothing in scripts/mission_decisions.sh or the mission-control skill reads the commit author of a ledger resolution (verified 2026-09-04, positive-controlled). The control is the charter rule that the UNATTENDED loop may not resolve a row on its own behalf.|
+| D-5 | OPEN | How should `symbiosis-mission` run non-GPU measurement and tooling steps (clauses 1 and 3)? Preset `ailang-docs-agy` has `read_fence: true`, `network: none`, and only 6 docs exec commands (`docs-sync`, `docs-test-benchmarks`, `docusaurus-build`, `grep`, `ls`, `verify-examples`), so it cannot run `python3`/`go test` or read existing host eval transcripts (`eval_results/finetune-pilot5/`, `~/.claude/projects/`, `~/.pi/agent/sessions/`, `~/dev/mk-*/.motoko/logfile/`, `~/.ailang/state/observatory.db`). Recommendation: **(A)** add a `symbiosis-agy` World preset (based on `go-compiler` + `python3 -m unittest` + a read-only profiled transcript-stats command or host-exported summary); alternative **(B)** keep `ailang-docs-agy` for charter/spec iterations and run transcript/code steps attended on the host. | Verified in World episode `sched-20261215t110458z-7dc6a25e` (2026-12-15): `ailang-cli` refuses `op: "chains"`, `.gitignore` excludes raw `eval_results/` (newest committed baseline is `v0.13.0`), and `workspace-exec` admits only the 6 `ailang-docs` commands. |
 <!-- decision-ledger:end -->
 
 ## Queue (top = next)
@@ -162,6 +165,16 @@ Inherits the shared mission-control routing. Overrides, if any, are decided at a
 1. [NEXT] **Recovery rate for each error code**: clause 3, small. Measure it from existing 12B and
    Opus eval transcripts (`ailang chains`, motoko session JSONL). Output: a ranked table, and the
    5 lowest codes routed to the AILANG-fix lane.
+   - *2026-12-15 (Iteration 1)*: Measurement spec landed in
+     [m-symbiosis-error-recovery-rate.md](planned/v1_1_0/m-symbiosis-error-recovery-rate.md)
+     (full 14-prefix + `UNCODED` taxonomy from `internal/errors/codes.go`, anti-survivorship-bias
+     event definitions, Wilson 95% CI, `n >= 5` routing floor). **No numbers measured yet** —
+     blocked on `D-5` (no GPU needed; needs `python3` + read access to host transcripts).
+     Next step once `D-5` resolves (or attended): implement and test
+     `tools/finetune/error_recovery_rate.py`, then run:
+     `python3 tools/finetune/error_recovery_rate.py --eval-dir eval_results/finetune-pilot5 --motoko-glob "$HOME/dev/mk-*/.motoko/logfile/*.jsonl" --pi-glob "$HOME/.pi/agent/sessions/*/*.jsonl" --claude-glob "$HOME/.claude/projects/*/*.jsonl" --min-exposures 5 --out-md design_docs/planned/v1_1_0/m-symbiosis-error-recovery-baseline-2026-12.md --out-json .ailang/state/symbiosis/error_recovery_baseline.json`
+     Expected output: ranked per-model recovery table (`ailang-12b-v1.1.0` vs `claude-opus`) and
+     5 triage dossiers in `design_docs/planned/ailang-core-triage/`.
 2. **Staleness gate across the three versions**: clause 1, small to medium. Record the three versions
    in the model card, and add a path-filtered gate that runs the held-out eval and reports the paired
    delta.
