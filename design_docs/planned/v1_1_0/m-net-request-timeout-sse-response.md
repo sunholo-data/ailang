@@ -390,6 +390,7 @@ Every code/language claim in this doc, checked against origin/dev @ 8414251d9 (2
 - **Precedent for additive std surface next to a frozen sibling**: `ndjsonPost` (v0.22.0) — "choosing this function is the caller's explicit opt-in"; `httpRequestBytes` (M-NET-BINARY-BODIES, v0.19.0) — twin function + shared security pipeline + golden/freeze updates
 - **Sweep context**: `design_docs/planned/issue-sweep/2026-12-15.md` rows #2650/#2651 (both NEEDS-DECISION at sweep time; decided 2026-12-15)
 - **Related planned doc (different lane)**: `design_docs/planned/v1_1_0/m-record-defaultable-fields.md` — would eventually allow optional config fields; this design deliberately does not depend on it
+- **Quorum attempt (2026-12-15)**: `ailang design-quorum` was run (3 off-Anthropic seats); all reviewers were absent in this execution environment (quota/unreachable), so the synthesis refused to signal — recorded in `design_docs/v1-mission-log.md`. The controller's in-session verdict is **pass**; independent review therefore still belongs to the human approver of this doc.
 - **Axiom reference**: [Design Axioms](/docs/references/axioms)
 
 ## Future Work
