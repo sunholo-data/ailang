@@ -2,8 +2,8 @@
 
 > **Fleet-wide rulings:** [fleet-rulings.md](fleet-rulings.md). Every RESOLVED, unsuperseded ruling there binds this mission, and nothing in this charter overrides one. If this charter disagrees with it, the ledger wins and the disagreement is a bug to report.
 
-**Type**: Long-running mission (peer of [v1-mission.md](v1-mission.md)). **DRAFT, NOT ARMED**: no
-launchd job exists. Iteration 0 is ratification with Mark (D-1). Arming is a separate decision (D-2).
+**Type**: Long-running mission (peer of [v1-mission.md](v1-mission.md)). **Ratified 2026-12-15 (D-1)**.
+Runs on the **AILANG World scheduler** (D-2), not on launchd.
 **North star**: changes to the three layers are measured against each other.
 - The three layers are the AILANG 12B model, the motoko harness, and the AILANG language and compiler.
 - A language change is measured against the model. A model release is measured through the harness.
@@ -17,11 +17,14 @@ core-floor fix. This mission adds a fourth target, **training data**.
 and model" section is the thesis this mission tests.
 **Skill**: [.claude/skills/mission-control/SKILL.md](../.claude/skills/mission-control/SKILL.md),
 the same unforked skill every mission uses.
-**Scheduling**: none yet (D-2). When armed, the launchd job is `dev.ailang.mission-symbiosis`. Its
-timing must not overlap the other live missions. Its GPU work must take the rig lock, and it must
-check that it holds the lock.
+**Scheduling**: World schedule `symbiosis-mission` (`ailang-worldd schedule list`):
+- preset `ailang-docs-codex`, run every 12 hours, at most 2 runs a day and 10 a week;
+- delivery `auto_draft_pr`, so each iteration arrives as a draft PR for Mark to review;
+- pause with `ailang-worldd schedule pause symbiosis-mission`.
+
+The loop does **no GPU work**. Items that need the rig (clauses 2, 4 and 5) are flagged `[GPU-NEEDED]` and run attended under the rig lock.
 **Log**: `symbiosis-mission-log.md`, created by iteration 0.
-**Human-facing reporting**: a GitHub issue, to be created when the mission is armed.
+**Human-facing reporting**: the draft PR of each iteration, and the World episode summary.
 
 ## Boundaries with existing work (read first)
 
@@ -39,13 +42,13 @@ This mission owns the **joins between the layers**. It does not own any single l
 - **Repo slug**: `sunholo-data/ailang` (driver: `MISSION_REPO`)
 - **Mission doc**: `design_docs/symbiosis-mission.md`
 - **Mission name / state namespace**: `symbiosis`
-- **Bookkeeping issue**: created when the mission is armed
+- **Bookkeeping issue**: none; reports go through draft PRs (World delivery)
 - **CI workflows**: those of the AILANG repo (same as v1)
 - **Verify profile**: `go-compiler`
 
 ---
 
-## STATUS 2026-12-15 — DRAFT: awaiting iteration 0 (charter ratification, D-1)
+## STATUS 2026-12-15 — RATIFIED (D-1); scheduled on AILANG World (D-2). Next: queue item 1 (clause 3)
 
 ## Background: what has been measured (2026-12-15)
 
