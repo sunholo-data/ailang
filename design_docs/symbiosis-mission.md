@@ -18,7 +18,7 @@ and model" section is the thesis this mission tests.
 **Skill**: [.claude/skills/mission-control/SKILL.md](../.claude/skills/mission-control/SKILL.md),
 the same unforked skill every mission uses.
 **Scheduling**: World schedule `symbiosis-mission` (`ailang-worldd schedule list`):
-- preset `ailang-docs-agy` (agy / Gemini 4 Neon on the Google AI Ultra subscription; D-4), run every 12 hours, at most 2 runs a day and 10 a week;
+- preset `ailang-symbiosis-agy` (agy / Gemini 4 Neon on the Google AI Ultra subscription; D-4, D-5), run every 12 hours, at most 2 runs a day and 10 a week;
 - delivery `auto_draft_pr`, so each iteration arrives as a draft PR for Mark to review;
 - pause with `ailang-worldd schedule pause symbiosis-mission`.
 
@@ -47,6 +47,8 @@ This mission owns the **joins between the layers**. It does not own any single l
 - **Verify profile**: `go-compiler`
 
 ---
+
+## STATUS 2026-12-15 — Iteration 2: Clause 3 tool (`tools/finetune/error_recovery_rate.py`) + 9 unit tests landed and passing (`py-test-file`). Recovery rates UNMEASURED — awaiting `[ATTENDED-RUN]` on host transcripts (D-5). Next: queue item 2 (clause 1 staleness gate).
 
 ## STATUS 2026-12-15 — Iteration 1: Clause 3 measurement spec landed (`m-symbiosis-error-recovery-rate.md`); recovery rates UNMEASURED — blocked on `ailang-docs-agy` preset confinement (`D-5` OPEN). Next: resolve `D-5` or run host command for queue item 1.
 
@@ -165,20 +167,54 @@ Inherits the shared mission-control routing. Overrides, if any, are decided at a
 
 ## Queue (top = next)
 
-1. [NEXT] **Recovery rate for each error code**: clause 3, small. Measure it from existing 12B and
+1. [ATTENDED-RUN] **Recovery rate for each error code**: clause 3, small. Measure it from existing 12B and
    Opus eval transcripts (`ailang chains`, motoko session JSONL). Output: a ranked table, and the
    5 lowest codes routed to the AILANG-fix lane.
    - *2026-12-15 (Iteration 1)*: Measurement spec landed in
      [m-symbiosis-error-recovery-rate.md](planned/v1_1_0/m-symbiosis-error-recovery-rate.md)
      (full 14-prefix + `UNCODED` taxonomy from `internal/errors/codes.go`, anti-survivorship-bias
-     event definitions, Wilson 95% CI, `n >= 5` routing floor). **No numbers measured yet** —
-     blocked on `D-5` (no GPU needed; needs `python3` + read access to host transcripts).
-     Next step once `D-5` resolves (or attended): implement and test
-     `tools/finetune/error_recovery_rate.py`, then run:
-     `python3 tools/finetune/error_recovery_rate.py --eval-dir eval_results/finetune-pilot5 --motoko-glob "$HOME/dev/mk-*/.motoko/logfile/*.jsonl" --pi-glob "$HOME/.pi/agent/sessions/*/*.jsonl" --claude-glob "$HOME/.claude/projects/*/*.jsonl" --min-exposures 5 --out-md design_docs/planned/v1_1_0/m-symbiosis-error-recovery-baseline-2026-12.md --out-json .ailang/state/symbiosis/error_recovery_baseline.json`
-     Expected output: ranked per-model recovery table (`ailang-12b-v1.1.0` vs `claude-opus`) and
-     5 triage dossiers in `design_docs/planned/ailang-core-triage/`.
-2. **Staleness gate across the three versions**: clause 1, small to medium. Record the three versions
+     event definitions, Wilson 95% CI, `n >= 5` routing floor).
+   - *2026-12-15 (Iteration 2)*: Zero-dependency analyzer implemented and unit-tested
+     (`tools/finetune/error_recovery_rate.py`, `tools/finetune/test_error_recovery_rate.py`,
+     9/9 passing under `workspace-exec py-test-file`, including automated taxonomy sync check against
+     `internal/errors/codes.go`). **No recovery numbers measured yet** (no host transcript access
+     in confined loop per `D-5`; no GPU needed).
+   - **Exact host command (`[ATTENDED-RUN]`)**:
+     ```bash
+     python3 tools/finetune/error_recovery_rate.py \
+       --eval-dir eval_results/finetune-pilot5 \
+       --motoko-glob "$HOME/dev/mk-*/.motoko/logfile/*.jsonl" \
+       --pi-glob "$HOME/.pi/agent/sessions/*/*.jsonl" \
+       --claude-glob "$HOME/.claude/projects/*/*.jsonl" \
+       --min-exposures 5 \
+       --out-md design_docs/planned/v1_1_0/m-symbiosis-error-recovery-baseline-2026-12.md \
+       --out-json .ailang/state/symbiosis/error_recovery_baseline.json
+     ```
+     Expected output: ranked per-model recovery table (`ailang-12b-v1.1.0` vs `claude-opus`) in
+     `design_docs/planned/v1_1_0/m-symbiosis-error-recovery-baseline-2026-12.md`, machine-readable
+     JSON (with `UNCODED` sub-groups and anonymized failure excerpts) in
+     `.ailang/state/symbiosis/error_recovery_baseline.json`, and 5 lowest-recovery codes (`n >= 5`)
+     ready to route to `design_docs/planned/ailang-core-triage/`.
+   - *2026-12-15 attended run (Claude, reviewing iteration 2)*: the 9 tests pass, and a mutation
+     (abandoned counted as recovered) is caught. Run over host transcripts it finished in 70 s. Results:
+     Opus 545 exposures, Haiku 703, Qwen 3.8 570, GLM 5.3 Flash 1,690. **AILANG 12B: none.** The
+     baseline is NOT banked, because it lacks the model this clause is about. Three faults, fix them
+     before re-running:
+     1. **Mislabel.** `normalize_stratum` maps the trained tag `ollama/marked/ailang-gemma-4-12b:v1.1.0`
+        (and `:v1.0.0`, `:latest`, `:nvfp4`) to `base-12b-untrained`. It must key on `marked/ailang-`
+        plus the version tag. Add a test that uses the real tag strings.
+     2. **Verification inside motoko is not seen.** All 48 `~/dev/mk-12b/.motoko/logfile` sessions
+        (chess run 9) parse to 0 episodes and 0 verify calls: a verify event is counted only from a
+        bash command matching `VERIFY_RE`. Count motoko's check paths too (`ailang_check` and `ext_tool`
+        results; `WriteFile` refusals are not verifies). Add a fixture in the current motoko v2 event
+        format (`native_tool_calls`/`native_tool_results`).
+     3. **The 12B's held-out runs are not on disk where the tool looks.** No file under `eval_results/`
+        names the 12B. The v1.1.0 motoko 18/24 run's transcripts must be located (observatory chains?
+        a temporary motoko workspace?). If they were not kept, say so: banking them is then a clause 1
+        prerequisite.
+     The excerpts in the report come from Mark's private Claude Code sessions, so the baseline
+     Markdown and JSON stay off git until they have been reviewed.
+2. [NEXT] **Staleness gate across the three versions**: clause 1, small to medium. Record the three versions
    in the model card, and add a path-filtered gate that runs the held-out eval and reports the paired
    delta.
 3. **Place Inkling 2 Mini untrained**: clause 5, small. Use the local-model-onboarding skill's

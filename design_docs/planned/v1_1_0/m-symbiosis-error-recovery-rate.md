@@ -1,6 +1,6 @@
 # M-SYMBIOSIS-ERROR-RECOVERY-RATE: Per-Error-Code Recovery Measurement (Clause 3)
 
-**Status**: Planned (measurement spec landed 2026-12-15; no recovery numbers measured yet — awaiting host transcript access / preset decision `D-5`)
+**Status**: Tool implemented & unit-tested (2026-12-15, `tools/finetune/error_recovery_rate.py` + `tools/finetune/test_error_recovery_rate.py`, 9/9 passing); no recovery numbers measured yet — awaiting `[ATTENDED-RUN]` on host transcripts per `D-5`
 **Target**: v1.1.0
 **Mission**: [Symbiosis Mission](../../symbiosis-mission.md) — Clause 3, Queue item 1
 **Dependencies**: Existing 12B and Opus eval transcripts on the host (`eval_results/finetune-pilot5/`, `~/.claude/projects/*/*.jsonl`, `~/.pi/agent/sessions/*/*.jsonl`, `~/dev/mk-*/.motoko/logfile/*.jsonl`, `~/.ailang/state/observatory.db`). **No GPU required.**
