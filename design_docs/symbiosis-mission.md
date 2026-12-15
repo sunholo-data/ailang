@@ -167,7 +167,7 @@ Inherits the shared mission-control routing. Overrides, if any, are decided at a
 
 ## Queue (top = next)
 
-1. [ATTENDED-RUN] **Recovery rate for each error code**: clause 3, small. Measure it from existing 12B and
+1. [NEXT] **Recovery rate for each error code**: clause 3, small. Measure it from existing 12B and
    Opus eval transcripts (`ailang chains`, motoko session JSONL). Output: a ranked table, and the
    5 lowest codes routed to the AILANG-fix lane.
    - *2026-12-15 (Iteration 1)*: Measurement spec landed in
@@ -214,7 +214,7 @@ Inherits the shared mission-control routing. Overrides, if any, are decided at a
         prerequisite.
      The excerpts in the report come from Mark's private Claude Code sessions, so the baseline
      Markdown and JSON stay off git until they have been reviewed.
-2. [NEXT] **Staleness gate across the three versions**: clause 1, small to medium. Record the three versions
+2. **Staleness gate across the three versions**: clause 1, small to medium. Record the three versions
    in the model card, and add a path-filtered gate that runs the held-out eval and reports the paired
    delta.
 3. **Place Inkling 2 Mini untrained**: clause 5, small. Use the local-model-onboarding skill's
