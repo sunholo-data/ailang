@@ -1,0 +1,169 @@
+# Symbiosis Mission — the model, the harness and the language make each other better
+
+> **Fleet-wide rulings:** [fleet-rulings.md](fleet-rulings.md). Every RESOLVED, unsuperseded ruling there binds this mission, and nothing in this charter overrides one. If this charter disagrees with it, the ledger wins and the disagreement is a bug to report.
+
+**Type**: Long-running mission (peer of [v1-mission.md](v1-mission.md)). **DRAFT, NOT ARMED**: no
+launchd job exists. Iteration 0 is ratification with Mark (D-1). Arming is a separate decision (D-2).
+**North star**: changes to the three layers are measured against each other.
+- The three layers are the AILANG 12B model, the motoko harness, and the AILANG language and compiler.
+- A language change is measured against the model. A model release is measured through the harness.
+  A harness change is measured on the language.
+- Each layer's failures turn into improvements in another layer. The compiler is the referee they share.
+**Traces to**: [PROGRAM.md](PROGRAM.md). The program describes the self-specializing harness.
+This mission adds the model as a third layer: AILANG 12B → motoko → AILANG. Every piece of friction
+it finds still routes to one PROGRAM lane, which is an AILANG fix, a motoko extension or a
+core-floor fix. This mission adds a fourth target, **training data**.
+**Origin**: Mark, 2026-12-15, after the AILANG 12B post. The post's "Symbiosis of language, harness
+and model" section is the thesis this mission tests.
+**Skill**: [.claude/skills/mission-control/SKILL.md](../.claude/skills/mission-control/SKILL.md),
+the same unforked skill every mission uses.
+**Scheduling**: none yet (D-2). When armed, the launchd job is `dev.ailang.mission-symbiosis`. Its
+timing must not overlap the other live missions. Its GPU work must take the rig lock, and it must
+check that it holds the lock.
+**Log**: `symbiosis-mission-log.md`, created by iteration 0.
+**Human-facing reporting**: a GitHub issue, to be created when the mission is armed.
+
+## Boundaries with existing work (read first)
+
+This mission owns the **joins between the layers**. It does not own any single layer.
+
+| Layer | Owned by | This mission's relationship to it |
+|---|---|---|
+| Harness | [motoko-mission.md](motoko-mission.md) | Uses motoko as it is. Harness friction found here goes to the motoko mission's queue. This mission does not fix it. |
+| Fine-tune rounds | [m-finetune-round9-pkg-swarm-worker.md](planned/v1_1_0/m-finetune-round9-pkg-swarm-worker.md) and earlier rounds | Consumes each round as it lands. It adds the measurements *between* rounds, such as staleness, recovery and the self-training loop. |
+| Language | v1 mission and `ailang-core-triage` | Sends AILANG fixes into the normal backlog, with the model-side evidence attached. |
+| Package swarm | [m-pkg-swarm-escalation-experiment.md](planned/v0_63_0/m-pkg-swarm-escalation-experiment.md) | Clause 4 is the next swarm experiment. Run 9 is its baseline. |
+
+## Repo Profile
+
+- **Repo slug**: `sunholo-data/ailang` (driver: `MISSION_REPO`)
+- **Mission doc**: `design_docs/symbiosis-mission.md`
+- **Mission name / state namespace**: `symbiosis`
+- **Bookkeeping issue**: created when the mission is armed
+- **CI workflows**: those of the AILANG repo (same as v1)
+- **Verify profile**: `go-compiler`
+
+---
+
+## STATUS 2026-12-15 — DRAFT: awaiting iteration 0 (charter ratification, D-1)
+
+## Background: what has been measured (2026-12-15)
+
+**Model.** AILANG 12B v1.1.0 (11 December) passes 18 of 24 held-out Core tasks through motoko (75%).
+That is +25 percentage points paired against v1.0.0, with no regressions. Through pi it passes
+14 of 24. It is reliable up to about 1,350 ELO: 13 of 15 tasks below 1,350 pass, against 29 of 54 at
+1,350–1,450.
+
+**The joins between layers have failed in ways we can see.**
+- *Harness fit.* In chess run 9 the 12B reached 0 green checkpoints out of 4 as the tier-0 package
+  worker. Haiku reached 21 of 21 packages. Every path in the training mix is under `benchmark/`, and
+  the motoko profile names `benchmark/solution.ail`. The model's training fits the benchmark harness,
+  not the package harness.
+- *Language drift.* No check notices when a language or stdlib change makes the trained model stale.
+  `freeze-stdlib` protects stdlib interfaces from humans, not from the model.
+
+**External signals (2026-12-15).**
+- *Looped models.*
+  - Thinking Machines released **Inkling 2 Mini** on 2026-11-20, a looped transformer.
+    - It runs its middle layers three times per token.
+    - Size: 26.4B total parameters, 3.4B active.
+    - Memory: about 20 GB.
+    - Licence: Apache-2.0.
+    - The lab reports 48.2% on DeepSWE v1.1 (not independently checked).
+  - Looping gives the model more thinking per token without writing more tokens. In the check loop
+    that could mean fewer tokens for each repair.
+  - Two published caveats:
+    - Test-time looping can collapse when the depth increases (STARS, arXiv 2605.26733).
+    - Reasoning that stays in hidden states can't be monitored through chain of thought
+      (arXiv 2610.02741).
+  - The second caveat **strengthens** this mission's oversight thread. If we can't read how a model
+    reasons, we have to check its output, and the language's effects, `--caps` and contracts are the
+    checks we have.
+- *Gemma.* There is no new general-purpose Gemma. The December releases are specialised Gemma 4
+  models (CellGemma, MedGemma 2). Gemma 5 has not been announced.
+- Base-model choice is therefore clause 5: a watch with a measured entry test, not a switch.
+
+## The bar (RATIFY with Mark at iteration 0)
+
+- **Clause 1: the three versions are tracked together, and staleness is caught.**
+  - Every AILANG 12B release records three versions: the language version, the teaching-prompt
+    version and the harness profile it was trained for.
+  - A gate runs the 12B held-out eval whenever a change touches the language surface (syntax, stdlib
+    exports or the prompt).
+  - The gate reports the paired delta against the last release. It reports only; it does not block.
+  - *Done when:* the gate runs on at least one real language PR and its report is banked.
+- **Clause 2: compiler-graded self-training.**
+  - One fine-tune round is built entirely from on-policy data.
+  - Tasks are generated, the 12B attempts them, and `ailang check`, `ailang verify` and
+    `ailang test` keep only the attempts that pass. The model is then retrained on those attempts.
+  - The model never grades its own work. The compiler and tests grade it.
+  - *Done when:* the round shows a paired gain on the held-out set (`ailang eval-paired`), with no
+    held-out task in its training data.
+- **Clause 3: error messages are designed for the model.**
+  - From eval transcripts, measure a **recovery rate for each error code**: how often the model's
+    next attempt fixes the error it was shown.
+  - The 5 codes with the lowest recovery go to the AILANG-fix lane: rewrite the message or remove the
+    trap. Then re-measure.
+  - *Done when:* at least 3 codes have before and after rates, and their recovery has improved.
+    Opus must not get worse; a language change has to help every model.
+- **Clause 4: contracts let the 12B do package work.**
+  - Re-run chess with the lead writing interfaces that carry `requires`/`ensures` contracts.
+  - The 12B fills in the bodies at tier 0, and Z3 plus the tests check them.
+  - *Done when:* the run is banked against the run 9 baseline. It must report the 12B's tier-0
+    fill rate, the escalation rate, wall-clock time and lead cost.
+  - Either result counts as done. The point is to measure, not to win.
+- **Clause 5: base models are watched with a measured entry test.**
+  - Before any candidate base becomes a fine-tune target, it is placed **untrained** on the anchored
+    ELO scale through motoko.
+  - Candidates are looped models (Inkling 2 Mini first) and Gemma 5 when it is released.
+  - The current base is not replaced without a measured reason.
+  - *Done when:* Inkling 2 Mini is placed, or there is a written reason it can't be. Examples:
+    ollama or MLX don't support it, or it doesn't fit in memory.
+
+## Guardrails
+
+- **Generator ≠ judge.** The model being trained never scores its own attempts. Only the compiler,
+  tests, Z3 and the held-out eval score them.
+- **The held-out set is sealed.** No held-out task, nor any near-duplicate, may enter a training mix.
+  Every round's data build must show it checked for this.
+- **No language change for one model's sake.** An AILANG fix proposed from 12B evidence must not
+  make Opus or the untrained base worse. Re-measure both.
+- **GPU work holds the rig lock.** Check holder = this mission before the run and again during it.
+  Never run alongside another mission's eval.
+- **Agent evals use subscription or flat-rate access only.** No API credits.
+- **Naming rule D-FT-23.** Never put "Gemma" in a model's display name. Include the trademark notice.
+- **Never conclude "the model can't".** Zero-pass results have so far been harness or data fit (run 9
+  included). Prove a capability limit with chains before saying so.
+
+## Routing policy
+
+Inherits the shared mission-control routing. Overrides, if any, are decided at arming (D-2).
+
+## Decision ledger
+
+<!-- decision-ledger:start -->
+| ID | Status | Decision / recorded answer | Evidence |
+|---|---|---|---|
+| D-1 | OPEN | Ratify the drafted bar (clauses 1–5), guardrails and queue. Recommendation: ratify, with clause 3 first because it uses data we already have. | Charter drafted 2026-12-15. |
+| D-2 | OPEN | Arm as a scheduled launchd loop, or run attended for the first 2–3 items? Recommendation: attended first. Clauses 2, 4 and 5 need GPU time on a rig shared with about 9 mission jobs. Arm once the gate (clause 1) and the recovery metric (clause 3) exist to measure the loop's own progress. | `~/Library/LaunchAgents` lists 9 `mission-*` plists. |
+| D-3 | OPEN | Is the fine-tune base open to change (clause 5), or is Gemma 4 12B fixed through v1.x? | Inkling 2 Mini released 2026-11-20. Gemma 5 not announced. |
+<!-- decision-ledger:end -->
+
+## Queue (top = next)
+
+1. [NEXT] **Recovery rate for each error code**: clause 3, small. Measure it from existing 12B and
+   Opus eval transcripts (`ailang chains`, motoko session JSONL). Output: a ranked table, and the
+   5 lowest codes routed to the AILANG-fix lane.
+2. **Staleness gate across the three versions**: clause 1, small to medium. Record the three versions
+   in the model card, and add a path-filtered gate that runs the held-out eval and reports the paired
+   delta.
+3. **Place Inkling 2 Mini untrained**: clause 5, small. Use the local-model-onboarding skill's
+   checks first: does ollama or MLX support it, and does it fit in memory?
+4. **Contract-sliced chess run**: clause 4, medium. Start after round 9 lands; the run 9 harness is
+   the baseline.
+5. **One compiler-graded self-training round**: clause 2, large. Generate tasks, sample the 12B on
+   the rig at no cost, filter with the compiler, retrain, and run a paired eval.
+
+---
+**Document created**: 2026-12-15 (attended draft). Iteration 0 ratifies it with Mark before any
+sprint is routed.
