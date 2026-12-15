@@ -30,6 +30,19 @@ func releaseCore(v string) string {
 	return m
 }
 
+// hasToolchainSkew reports whether lockVersion and binVersion both carry a decidable
+// release core and differ. Shared by skewWarning (VER001) and preserveLockGeneration
+// so that VER001's "run `ailang lock`" advice and `ailang lock`'s header-refresh gate
+// cannot drift apart.
+func hasToolchainSkew(lockVersion, binVersion string) (lockCore, binCore string, skewed bool) {
+	lockCore = releaseCore(lockVersion)
+	binCore = releaseCore(binVersion)
+	if lockCore == "" || binCore == "" || lockCore == binCore {
+		return lockCore, binCore, false
+	}
+	return lockCore, binCore, true
+}
+
 // findLockFile walks up from start (a directory) looking for the nearest ailang.lock,
 // returning its path or "" if none is found before the filesystem root.
 func findLockFile(start string) string {
@@ -75,10 +88,9 @@ func skewWarning(target, binVersion string) string {
 		return ""
 	}
 
-	lockCore := releaseCore(lf.AILANGVersion)
-	binCore := releaseCore(binVersion)
+	lockCore, binCore, skewed := hasToolchainSkew(lf.AILANGVersion, binVersion)
 	// Only warn on a decidable mismatch: both sides must carry a real release core.
-	if lockCore == "" || binCore == "" || lockCore == binCore {
+	if !skewed {
 		return ""
 	}
 
