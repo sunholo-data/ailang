@@ -1,10 +1,10 @@
 # M-FLEET-MISSION-GOCACHE-BOUND
 
-- **Status** — Planned. Build parked on an attended ruling on D-FLEET-55. Quorum BLOCKED twice; the round-2 fixes were applied by the controller under the narrow-refinement carve-out (see Quorum log).
+- **Status** — Option A implemented in fleet iteration 201. Mark approved A as written on 2026-12-13. The quorum log records both BLOCKED rounds and the controller's round-2 refinements. [D-FLEET-55 ledger](../../fleet-mission.md#decisions-policy-rulings-the-fleet-may-act-on-hd-2a)
 - **Target** — v1.0.1.
 - **Priority** — P2, based on the recovered headroom and the potential for recurrence.
 - **Estimated** — 1–2 days for Option A, including rig validation.
-- **Dependencies** — D-FLEET-55 = A and design review before sprint planning. The proposed change to a ratified policy triggers design quorum.
+- **Dependencies** — D-FLEET-55 = A, resolved. The legacy macOS driver uses BSD `find`, descriptor-mode `lockf`, the existing bounded command helper and the messages notifier.
 - **Ticket** — `disk:rig-data-volume-94pct-mission-gocache-at-cap`, filed by Mark on 2026-12-11. Fleet iteration 193.
 
 ## Problem Statement
@@ -67,7 +67,7 @@ best-effort mtime refresh on use. See V3, V8, V10 and V26.
 - Keep recently used entries and log recovery, elapsed time and remaining breaches.
 - Serialize the drivers' trim passes and bound the work of each pass.
 
-## Decision against D3
+## Historical proposal against D3
 
 | Option | Cost | Failure mode |
 |---|---|---|
@@ -89,13 +89,13 @@ does not act on the volume's free space. A free-space floor is a separate ask
 if you want one, and V28 shows it would mostly be chasing other consumers.
 **Default if unanswered** C. D3 stands until Mark rules.
 
-### Proposed ledger row
+### Historical draft ledger row
 
 ```markdown
 | D-FLEET-55 | OPEN | **May the mission driver age-trim its shared mission-only Go build cache, amending the “never auto-cleaned” clause of D3?** **A (recommended)** — under the mission overlap guard and a cache-wide lock, apply a 72-hour window to files in the cache's hex buckets with `/usr/bin/find -mmin +4320` when the cache reaches the 40 GiB notice threshold (no free-space trigger: the volume's swings came from other consumers). Bound the pass and log before/after sizes and failures. Reuse of older entries may require rebuilding. **B** — wipe the mission build cache at the size trigger with `go clean -cache`. Every mission's next build is cold and a running build can lose cache files. **C** — keep D3's notice and trim attended on demand. Disk pressure can recur between checks. **Default if unanswered** — C. Build A only on an attended ruling; if A is ruled, the build is filed as a new ticket citing this row and the design. Note: at the ticket's own 39.8 GiB reading the cap would not yet have fired; A bounds cache growth, not the volume's free space. | Filed iteration 193 from `disk:rig-data-volume-94pct-mission-gocache-at-cap`. [Design, controller measurements, and verification](planned/v1_0_1/m-fleet-mission-gocache-bound.md). |
 ```
 
-## Solution Design if A is ruled
+## Implemented solution
 
 1. Keep the work at the existing notice block, after the mission overlap
    guard and before this driver's controller starts. The legacy overlap
@@ -107,18 +107,18 @@ if you want one, and V28 shows it would mostly be chasing other consumers.
    immediate lock with macOS `lockf` in descriptor mode. Keep the same inode
    across runs. Release it when the subshell and its workers close the
    descriptor, and close it for the bounded children (`9>&-` on the
-   `_mc_bounded` call) so the watchdog never holds the lock; pass the pass's
-   result back on stdout or a status file, not through the subshell's
-   variables. If two missions arrive together, the loser logs a busy skip
+   `_mc_bounded` call) so the watchdog never holds the lock. The subshell
+   returns a single structured record on stdout after the final probe.
+   If two missions arrive together, the loser logs a busy skip
    and continues. The next admitted fire measures again under the lock.
    Treat a lock error as a logged skip. See V12.
 3. Use the existing bounded `du -sk` on the cache path. Read the existing
-   notice threshold as a non-negative integer in GiB and compare the raw KiB
-   value against it. Only a cap breach triggers a pass; below the cap, log
-   nothing new and skip. Log invalid or missing measurements and skip deletion
-   on those inputs. A bounded `df -k` is logged before and after a pass for the
-   record only. If no real `00`–`ff` bucket exists, skip `find` with a logged
-   no-op.
+   notice threshold as a non-negative integer in GiB (40 when unset) and compare
+   raw KiB. At or above the cap, run one pass. Below the cap, keep the existing
+   size log. An invalid cap or invalid initial `du` skips deletion. A bounded
+   `df -k` records available space before the pass and after any attempted
+   deletion. If no real `00`–`ff` bucket exists, reuse the initial measurements
+   and log a no-op.
 4. Require the physical cache root to match the fixed mission path under
    the physical home directory. Enumerate existing real `00`–`ff` buckets on
    the cache filesystem with Bash 3.2. Skip symlinked buckets and refuse a
@@ -138,8 +138,11 @@ if you want one, and V28 shows it would mostly be chasing other consumers.
    child. Check the return code and diagnostics. Record timeouts as possibly
    partial and make one bounded after-measurement. Log the trigger, before
    and after cache size and free space, elapsed time, failure or skip reason,
-   and any remaining breach. Send the actionable breach or failure notice via
-   the existing notice path after releasing the lock. That path stamps the
+   and any remaining breach. A failed or invalid final `du` leaves the remaining
+   size unknown and marks the pass failed. Free-space errors are logged.
+   Send a failure notice on a failed pass even if the final size fell below the
+   cap. Send a breach notice if a successful pass or no-op leaves the cache at
+   or above the cap. The messages-only path runs after lock release, stamps the
    title with the UTC date and treats the CLI's same-day duplicate refusal as
    delivered, so a persistent breach yields at most one notice per title per
    day (V27). See V2, V7 and V13.
@@ -167,10 +170,11 @@ result and leave further action to the operator. There is one pass per fire.
 - **Binary bypass.** A nonempty `AILANG_MISSION_WORK_ITEM` leads to an `exec` before the export and notice. None of the nine installed plists or mission definitions sets it. With the verified host defaults, Go checks on that path would use the user cache. If a scheduled mission adopts the binary path, move the cache export, trim and existing notice together. See V24.
 - **Other bypasses.** Dry run exits after its wiring report. Config print, kill switch, idle, overlap, memory and controller-admission exits also precede the cache block. The two recovery jobs can kickstart a mission and use a separate script. See V16, V20 and V25.
 
-### Files to modify
+### Files changed
 
-- `tools/launchd/mission-control.sh` (~70–100 lines) for the cache block.
-- `tools/launchd/test_mission_fire_env.sh` (~80–120 lines) for scratch fixtures and controlled probes. Both files are in fleet scope. See V5 and V15.
+- `tools/launchd/mission-control.sh` for the M1 cache pass.
+- `tools/launchd/test_mission_fire_env.sh` for scratch fixtures, controlled probes, the real watchdog and notice functions.
+- This design and `changelogs/unreleased/2026-12-16-fleet-mission-gocache-trim.md` for the ruling, evidence and release note.
 
 ## Testing Strategy
 
@@ -189,12 +193,34 @@ result and leave further action to the operator. There is one pass per fire.
 
 ## Success Criteria and Done-gate
 
-- [ ] The cap triggers a pass; below the cap nothing is deleted whatever the free space. TST-GOCACHE-01–03.
-- [ ] Only eligible old files are removed. TST-GOCACHE-04–06.
-- [ ] Concurrent attempts, timeouts, invalid measurements and repeated breaches have the specified outcomes. TST-GOCACHE-07–10.
-- [ ] `make test-launchd-drivers` passes. The export and notice assertions stay covered. See V5 and V15.
-- [ ] Dry-run wiring reports `lanes=ok` on the healthy profile and `lanes=DEGRADED(...)` with `MISSION_EXECUTOR_MODEL=codex:bogus` and a short probe timeout (V6, V16).
-- [ ] Exercise the trim via the fixture and run a concurrent Go build smoke with a disposable cache and `/usr/bin/find` before rig enablement (V13).
+- [x] The cap triggers a pass. Below the cap, deletion stays off at any free-space level. TST-GOCACHE-01–03.
+- [x] Only eligible old files are removed. TST-GOCACHE-04–06.
+- [x] Concurrent attempts, timeouts, invalid measurements and repeated breaches have the specified outcomes. TST-GOCACHE-07–10.
+- [ ] `make test-launchd-drivers` passes. The export and notice assertions stay covered. See V5 and V15. **Controller gate, pending.**
+- [ ] Dry-run wiring reports `lanes=ok` on the healthy profile and `lanes=DEGRADED(...)` with `MISSION_EXECUTOR_MODEL=codex:bogus` and a short probe timeout (V6, V16). **Controller gate, pending.**
+- [ ] Exercise the trim with real measurements and run a concurrent Go build smoke with a disposable cache and `/usr/bin/find` before rig enablement (V13). **Controller gate, pending.**
+
+### Iteration 201 implementation verification
+
+The M1 controller run outside the sandbox reported 58 passes and zero failures.
+The M2 focused run reported 70 passes, including all 16 M2 assertions. Four
+legacy slot assertions depended on `/bin/ps`, which the sandbox denied.
+The focused suite returned 1 and those four results are **UNINFORMATIVE UNDER
+SANDBOX**. Bash 3.2.57 syntax checks returned 0 for both scripts. ShellCheck
+returned 1 with all 82 baseline diagnostics and no new messages or codes.
+
+- `warm_refresh`, `bsd_boundary`, `bucket_scope` and `root_refusal` exercised
+  the real BSD cutoff, refreshed files, canaries and linked-path refusals.
+- `hung_find` and `fd_closed` observed watchdog rc 124 within the 10-second
+  deadline, an exited child, a closed fd 9 in the child and all probes, a
+  post-timeout sample and a failure notice after lock release.
+- `two_missions` and `lock_error` verified the busy skip within 3 seconds,
+  reuse of the lock inode, later measurement and continuation after an open error.
+- `pass_errors` and `daily_hot` verified diagnostic handling, an unknown
+  remaining size after a failed sample, and two stamped attempts with one
+  delivery and one suppression. Every M2 matrix row turned red on its targeted
+  mutation. The post-lock notice check also caught a mutant that held the
+  cache lock while notifying.
 
 ## Non-goals
 
@@ -211,7 +237,7 @@ A1, A2, A4, A7, A8, A10, A11 and A12 score 0. Net +4. The inputs are explicit
 host measurements, the mutation requires an attended ruling, and the path
 restriction keeps the authority narrow. There are no hard violations.
 
-## Verification Log
+## Historical design verification
 
 Controller measurements above are supplied evidence. Commands below were run
 in iteration 193 at `87e53fe5b` (V18). Paths in trimmed output are home-relative.
