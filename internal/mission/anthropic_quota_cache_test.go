@@ -35,7 +35,7 @@ func rateLimitedRead(calls *atomic.Int32, hold time.Duration) func(time.Time) An
 		time.Sleep(hold)
 		return AnthropicQuotaObservation{
 			State: "unknown", ObservedAt: now, Enforced: true, rateLimited: true, retryAfter: time.Hour,
-			Reason: "Anthropic usage endpoint returned HTTP 429 (Retry-After 3600s); CLI fallback also failed (x)",
+			Reason: "Anthropic usage endpoint returned HTTP 429 (Retry-After 3600s)",
 		}
 	}
 }
@@ -67,8 +67,7 @@ func TestObserveAnthropicQuota_ConcurrentReadersAskTheEndpointOnce(t *testing.T)
 	}
 }
 
-// A 429 keeps the fleet away for the whole Retry-After, and the cached copy carries the
-// CLI fallback's outcome too (it used to be written before the fallback ran).
+// A 429 keeps the fleet away for the whole Retry-After, and the cached copy says so.
 func TestObserveAnthropicQuota_RateLimitIsSharedForRetryAfter(t *testing.T) {
 	var calls atomic.Int32
 	isolateAnthropicQuotaCache(t, rateLimitedRead(&calls, 0))
@@ -79,8 +78,8 @@ func TestObserveAnthropicQuota_RateLimitIsSharedForRetryAfter(t *testing.T) {
 	if calls.Load() != 1 {
 		t.Fatalf("read %d times inside the Retry-After window, want 1", calls.Load())
 	}
-	if !strings.Contains(o.Reason, "CLI fallback also failed") || !strings.Contains(o.Reason, "[cached ") {
-		t.Errorf("cached reason = %q, want the CLI outcome and a cached marker", o.Reason)
+	if !strings.Contains(o.Reason, "HTTP 429") || !strings.Contains(o.Reason, "[cached ") {
+		t.Errorf("cached reason = %q, want the 429 reading and a cached marker", o.Reason)
 	}
 	ObserveAnthropicQuota(now.Add(61 * time.Minute))
 	if calls.Load() != 2 {

@@ -37,9 +37,10 @@ const (
 
 // Lock timings are vars so tests can shorten them.
 var (
-	// anthropicQuotaLockWait covers the holder's whole budget: two 5s endpoint reads
-	// plus the 30s `claude -p /usage` fallback. Waiting that long is never slower than
-	// the read this process would otherwise have made itself.
+	// anthropicQuotaLockWait covers the holder's whole budget (two 5s endpoint reads) with
+	// room to spare. Waiting that long is never slower than the read this process would
+	// otherwise have made itself. (It once also covered a 30s `claude -p /usage` fallback,
+	// removed 2026-12-16: see observeAnthropicQuotaUncached.)
 	anthropicQuotaLockWait = 45 * time.Second
 	// anthropicQuotaLockStale is when a lock is presumed left by a killed process.
 	anthropicQuotaLockStale = 2 * time.Minute

@@ -261,7 +261,7 @@ func ObserveAnthropicQuota(now time.Time) AnthropicQuotaObservation {
 // anthropicQuotaRead is the uncached read; a var so tests can count calls to it.
 var anthropicQuotaRead = observeAnthropicQuotaUncached
 
-// observeAnthropicQuotaUncached is the read itself: the endpoint, then the CLI.
+// observeAnthropicQuotaUncached is the read itself: the endpoint only (no CLI fallback).
 func observeAnthropicQuotaUncached(now time.Time) AnthropicQuotaObservation {
 	client := &http.Client{
 		Timeout:       5 * time.Second,
@@ -276,28 +276,14 @@ func observeAnthropicQuotaUncached(now time.Time) AnthropicQuotaObservation {
 		o.Reason += "; no login credential was readable (keychain denied or blank, ~/.claude/.credentials.json " +
 			"has no access token), so only CLAUDE_CODE_OAUTH_TOKEN was tried — re-run `claude /login` on this machine"
 	}
-	// FALL BACK TO THE CLI when the endpoint could not be read.
-	//
-	// Every credential route to the HTTP endpoint has failed in a different way
-	// (see anthropic_usage_cli.go for the measurements), and the consequence was a
-	// week of routing away from the fleet's largest allocation. `claude -p /usage`
-	// carries its own live credential — the same one that makes `claude -p` work for
-	// inference — so it answers when the endpoint cannot.
-	//
-	// Second, not first, only because it is slower: the endpoint returns in ~5s and
-	// the CLI takes tens of seconds. The result is cached either way, so a failing CLI
-	// costs the fleet once per window, not once per mission fire.
-	windows, err := anthropicCLIUsage(context.Background(), now)
-	if err != nil {
-		o.Reason += fmt.Sprintf("; CLI fallback also failed (%v)", err)
-		return o
-	}
-	o.Windows = windows
-	o.Source = "claude -p /usage"
-	o.State = "ok"
-	o.Reason = "subscription usage read from `claude -p /usage` (the HTTP endpoint was unreadable)"
-	o.rateLimited, o.retryAfter = false, 0
-	evaluateAnthropicQuota(&o, now)
+	// NO CLI FALLBACK, BY RULE (Mark, attended 2026-12-16). Until that day this fell back to
+	// `claude -p /usage` with CLAUDE_CODE_OAUTH_TOKEN stripped (added 2026-12-08, 4a0668a1e),
+	// so every mission fire whose endpoint read failed ran the Claude CLI on Mark's PERSONAL
+	// login from launchd. A CLI run may refresh that login, which rotates the refresh token his
+	// interactive sessions share: the 2026-10-07 and 2026-09-06 outages, and very likely the
+	// blanked ~/.claude/.credentials.json found 2026-12-16. Subscription usage stays "unknown"
+	// rather than borrowed from the personal login. TestNoMissionCodeRunsClaudeOnTheLogin
+	// (credential_separation_test.go) fails the build if this comes back.
 	return o
 }
 
