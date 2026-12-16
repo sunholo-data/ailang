@@ -61,3 +61,14 @@ true
 same
 -- YAML goes through the same decoder
 {"a":1,"b":1.5,"c":1234567890123456789,"d":12345678901234567000}
+-- getObject rejects null and non-objects
+Some({"a":1})
+Some({})
+None
+None
+None
+None
+None
+None
+None
+None
