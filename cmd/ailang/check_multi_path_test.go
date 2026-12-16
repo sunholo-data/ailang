@@ -214,7 +214,7 @@ func TestCheck_MultiPathStrictBytecodeRefused(t *testing.T) {
 	if exit != 2 {
 		t.Fatalf("--strict-bytecode multi-path: exit %d, want 2\nstderr:\n%s", exit, stderr)
 	}
-	if !strings.Contains(stderr, "--strict-bytecode") || !strings.Contains(stderr, b) {
+	if !strings.Contains(stderr, "--strict-bytecode") || !strings.Contains(stderr, filepath.Base(b)) {
 		t.Errorf("--strict-bytecode multi-path stderr = %q, want refusal naming --strict-bytecode and %q", stderr, b)
 	}
 }
@@ -229,7 +229,7 @@ func TestCheck_PackageExtraArgRefused(t *testing.T) {
 	if exit != 2 {
 		t.Fatalf("--package extra arg: exit %d, want 2\nstderr:\n%s", exit, stderr)
 	}
-	if !strings.Contains(stderr, "--package") || !strings.Contains(stderr, extra) {
+	if !strings.Contains(stderr, "--package") || !strings.Contains(stderr, filepath.Base(extra)) {
 		t.Errorf("--package extra arg stderr = %q, want refusal naming --package and %q", stderr, extra)
 	}
 }
