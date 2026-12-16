@@ -143,6 +143,7 @@ func fetchJson(url: string) -> Result[Json, string] ! {Net} =
 |---|---|
 | `httpGet` / `httpPost` | `string -> string ! {Net}` / `(string, string) -> string ! {Net}` |
 | `httpRequest` / `httpRequestBytes` | Full HTTP with headers, status codes, `Result[HttpResponse, NetError]` |
+| `httpRequestWith` / `httpRequestBytesWith` | Per-request timeout via `{timeoutMs: int}` (clamped to `--net-timeout`) |
 | `--net-allow-domains <list>` | Domain allowlist |
 | `--net-allow-http` / `--net-allow-localhost` / `--net-allow-metadata` | Relax HTTPS-only, loopback (local Ollama), or cloud metadata restrictions |
 | `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY` | Honoured per request (no pinned-IP guarantee for hostnames behind a proxy; `--policy` refuses proxies with `E_NET_PROXY_REFUSED`) |
@@ -194,7 +195,7 @@ func runCommand(cmd: string, args: [string]) -> () ! {IO, Process} {
 
 ### Stream Effect (`std/stream`)
 
-Bidirectional WebSocket, SSE (`sseConnect`, `ssePost`), and multi-source multiplexing (`asyncReadStdinLines`, `asyncExecProcess`, `selectEvents`):
+Bidirectional WebSocket, SSE (`sseConnect`, `ssePost`, `httpStreamPost`, `sseResponse`), and multi-source multiplexing (`asyncReadStdinLines`, `asyncExecProcess`, `selectEvents`):
 
 ```ailang
 module docs/stream_demo

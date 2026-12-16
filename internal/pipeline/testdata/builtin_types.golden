@@ -219,6 +219,8 @@ _msg_send_result : (string, string) -> Result[{budget_remaining: int, clock: int
 _msg_subscribe : (string, {clock: int, from: string, msg_id: string, payload: string, to: string} -> () ! {Cog, Msg}) -> () ! {Cog, Msg}
 _net_httpRequest : (string, string, list[{name: string, value: string}], string) -> Result[{body: string, bodyBytes: bytes, headers: list[{name: string, value: string}], ok: bool, status: int}, NetError] ! {Net}
 _net_httpRequestBytes : (string, string, list[{name: string, value: string}], bytes) -> Result[{body: string, bodyBytes: bytes, headers: list[{name: string, value: string}], ok: bool, status: int}, NetError] ! {Net}
+_net_httpRequestBytesWith : (string, string, list[{name: string, value: string}], bytes, {timeoutMs: int}) -> Result[{body: string, bodyBytes: bytes, headers: list[{name: string, value: string}], ok: bool, status: int}, NetError] ! {Net}
+_net_httpRequestWith : (string, string, list[{name: string, value: string}], string, {timeoutMs: int}) -> Result[{body: string, bodyBytes: bytes, headers: list[{name: string, value: string}], ok: bool, status: int}, NetError] ! {Net}
 _net_url_encode : string -> string
 _net_url_encode_form : list[{name: string, value: string}] -> string
 _net_url_parse : string -> Result[{fragment: string, host: string, path: string, port: string, query: string, scheme: string}, string]
@@ -289,12 +291,14 @@ _stream_bridge : (StreamConn, StreamConn, s, (s, BridgeFrame) -> (s, Verdict)) -
 _stream_cancel_process_source : StreamSource -> Result[(), WorkerCancelError] ! {Process, Stream}
 _stream_close : StreamConn -> () ! {Stream}
 _stream_connect : (string, {headers: list[{name: string, value: string}]}) -> Result[StreamConn, StreamErrorKind] ! {Stream}
+_stream_httpStreamPost : (string, string, {headers: list[{name: string, value: string}]}) -> Result[StreamConn, StreamErrorKind] ! {Stream}
 _stream_ndjson_post : (string, string, {headers: list[{name: string, value: string}]}) -> Result[StreamConn, StreamErrorKind] ! {Stream}
 _stream_onEvent : (StreamConn, StreamEvent -> bool ! {...e}) -> () ! {Stream, ...e}
 _stream_runEventLoop : StreamConn -> () ! {Stream}
 _stream_select_events : (list[StreamSource], StreamEvent -> bool ! {...e}) -> () ! {Stream, ...e}
 _stream_send : (StreamConn, string) -> Result[(), StreamErrorKind] ! {Stream}
 _stream_source_of_conn : (StreamConn, string, int) -> StreamSource ! {Stream}
+_stream_sseResponse : StreamConn -> Result[{headers: list[{name: string, value: string}], status: int}, StreamErrorKind] ! {Stream}
 _stream_sse_connect : (string, {headers: list[{name: string, value: string}]}) -> Result[StreamConn, StreamErrorKind] ! {Stream}
 _stream_sse_post : (string, string, {headers: list[{name: string, value: string}]}) -> Result[StreamConn, StreamErrorKind] ! {Stream}
 _stream_status : StreamConn -> StreamStatus ! {Stream}

@@ -85,9 +85,9 @@ func (sc *StreamConnection) CloseWithCode(code int, reason string) {
 	sc.mu.Unlock()
 
 	// Protocol-specific close
-	if sc.protocol == "SSE" {
-		// SSE: close the HTTP response body
-		if sc.httpResp != nil && sc.httpResp.Body != nil {
+	if sc.httpResp != nil {
+		// HTTP-backed stream (SSE, NDJSON, httpStreamPost): close the response body
+		if sc.httpResp.Body != nil {
 			_ = sc.httpResp.Body.Close()
 		}
 	} else {
@@ -111,6 +111,19 @@ func (sc *StreamConnection) Status() StreamStatus {
 	sc.mu.Lock()
 	defer sc.mu.Unlock()
 	return sc.status
+}
+
+// ResponseHead returns a snapshot of the HTTP status code and response headers
+// for an HTTP-backed stream connection (sseConnect, ssePost, ndjsonPost,
+// httpStreamPost). Returns (0, nil, false) for non-HTTP connections such as
+// WebSocket.
+func (sc *StreamConnection) ResponseHead() (int, http.Header, bool) {
+	sc.mu.Lock()
+	defer sc.mu.Unlock()
+	if sc.httpResp == nil {
+		return 0, nil, false
+	}
+	return sc.httpResp.StatusCode, sc.httpResp.Header.Clone(), true
 }
 
 // SSEEventInfo is the exported, Go-callable representation of one stream
@@ -182,6 +195,7 @@ func init() {
 	RegisterOp("Stream", "runEventLoop", StreamRunEventLoop)
 	RegisterOp("Stream", "close", StreamClose)
 	RegisterOp("Stream", "status", StreamGetStatus)
+	RegisterOp("Stream", "sse_response", StreamSSEResponse)
 
 	// M-ASYNC-IO: Multi-source event multiplexing
 	RegisterOp("Stream", "sourceOfConn", StreamSourceOfConn)
@@ -213,8 +227,8 @@ func StreamSend(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 		return makeStreamErr("ConnectionFailed", "connection not open"), nil
 	}
 
-	// SSE connections are read-only — no silent fallback
-	if conn.protocol == "SSE" {
+	// HTTP-backed stream connections (SSE, NDJSON, httpStreamPost) are read-only — no silent fallback
+	if conn.protocol == "SSE" || conn.protocol == "NDJSON" || conn.httpResp != nil {
 		return makeStreamErr("ProtocolError", "SSE connections are read-only; use WebSocket for bidirectional messaging"), nil
 	}
 
@@ -397,6 +411,47 @@ func StreamGetStatus(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 
 	status := conn.Status()
 	return &eval.TaggedValue{CtorName: status.String()}, nil
+}
+
+// StreamSSEResponse returns the HTTP status code and response headers of a live
+// HTTP-backed stream connection (sseConnect, ssePost, ndjsonPost, httpStreamPost).
+//
+// Charges no budget unit (mirrors StreamGetStatus: a pure state read on an
+// already-established connection).
+//
+// Args: [conn: StreamConn(int)]
+// Returns: Result[{status: int, headers: List[{name: string, value: string}]}, StreamErrorKind]
+func StreamSSEResponse(ctx *EffContext, args []eval.Value) (eval.Value, error) {
+	if len(args) != 1 {
+		return nil, fmt.Errorf("_stream_sseResponse: expected 1 argument, got %d", len(args))
+	}
+
+	if ctx.Stream == nil {
+		return nil, fmt.Errorf("E_STREAM_NO_CONTEXT: Stream effect not configured (missing --caps Stream)")
+	}
+
+	connID, err := extractConnID(args[0])
+	if err != nil {
+		return nil, err
+	}
+
+	conn, ok := ctx.Stream.GetConnection(connID)
+	if !ok {
+		return makeStreamErr("ProtocolError", fmt.Sprintf("stream connection %d not found or already closed", connID)), nil
+	}
+
+	statusCode, headers, ok := conn.ResponseHead()
+	if !ok {
+		return makeStreamErr("ProtocolError", "sseResponse is only available for HTTP-backed stream connections"), nil
+	}
+
+	rec := &eval.RecordValue{
+		Fields: map[string]eval.Value{
+			"status":  &eval.IntValue{Value: statusCode},
+			"headers": makeHeadersList(headers),
+		},
+	}
+	return makeStreamOk(rec), nil
 }
 
 // --- Helper functions ---

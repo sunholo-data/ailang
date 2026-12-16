@@ -16,6 +16,8 @@ func init() {
 	registerStreamSSEConnect()
 	registerStreamSSEPost()
 	registerStreamNDJSONPost()
+	registerStreamHTTPStreamPost()
+	registerStreamSSEResponse()
 	registerStreamSend()
 	registerStreamTransmitBinary()
 	registerStreamOnEvent()
@@ -552,6 +554,116 @@ this builtin.`,
 // for readability and to leave room for future divergence (e.g. exposing the
 // observed Content-Type back to AILANG).
 func makeStreamNDJSONPostType() types.Type {
+	T := types.NewBuilder()
+	return T.Func(
+		T.String(),
+		T.String(),
+		streamConfigType(),
+	).Returns(
+		T.App("Result", T.Con("StreamConn"), T.Con("StreamErrorKind")),
+	).Effects("Stream")
+}
+
+// registerStreamSSEResponse registers the _stream_sseResponse builtin.
+func registerStreamSSEResponse() {
+	err := RegisterEffectBuiltin(BuiltinSpec{
+		Module:  "std/stream",
+		Name:    "_stream_sseResponse",
+		NumArgs: 1,
+		IsPure:  false,
+		Effect:  "Stream",
+		Type:    makeStreamSSEResponseType,
+		Impl: func(ctx *effects.EffContext, args []eval.Value) (eval.Value, error) {
+			return effects.Call(ctx, "Stream", "sse_response", args)
+		},
+
+		Metadata: &BuiltinMetadata{
+			Description: "Read the HTTP status code and response headers of a live HTTP-backed stream connection",
+			LongDesc: `Returns Ok({status, headers}) for any live HTTP-backed stream connection
+created by sseConnect, ssePost, ndjsonPost, or httpStreamPost. Returns
+Err(ProtocolError(...)) if the connection handle is unknown/closed or is a
+WebSocket connection. Charges no budget unit (mirrors status).`,
+			Params: []ParamDoc{
+				{Name: "conn", Description: "StreamConn handle from sseConnect, ssePost, ndjsonPost, or httpStreamPost"},
+			},
+			Returns:   "Result[{status: int, headers: List[{name: string, value: string}]}, StreamErrorKind]",
+			Since:     "v1.1.0",
+			Stability: StabilityExperimental,
+			Tags:      []string{"stream", "sse", "http", "headers", "status"},
+			Category:  "stream",
+		},
+	})
+	if err != nil {
+		panic(fmt.Sprintf("failed to register _stream_sseResponse: %v", err))
+	}
+}
+
+// streamResponseType returns {status: int, headers: [{name: string, value: string}]}.
+func streamResponseType(T *types.Builder) types.Type {
+	headerEntry := T.Record(
+		types.Field("name", T.String()),
+		types.Field("value", T.String()),
+	)
+	return T.Record(
+		types.Field("status", T.Int()),
+		types.Field("headers", T.List(headerEntry)),
+	)
+}
+
+// makeStreamSSEResponseType builds the type signature for _stream_sseResponse.
+// Type: StreamConn -> Result[{status: int, headers: [{name: string, value: string}]}, StreamErrorKind] ! {Stream}
+func makeStreamSSEResponseType() types.Type {
+	T := types.NewBuilder()
+	return T.Func(
+		T.Con("StreamConn"),
+	).Returns(
+		T.App("Result", streamResponseType(T), T.Con("StreamErrorKind")),
+	).Effects("Stream")
+}
+
+// registerStreamHTTPStreamPost registers the _stream_httpStreamPost builtin.
+func registerStreamHTTPStreamPost() {
+	err := RegisterEffectBuiltin(BuiltinSpec{
+		Module:  "std/stream",
+		Name:    "_stream_httpStreamPost",
+		NumArgs: 3,
+		IsPure:  false,
+		Effect:  "Stream",
+		Type:    makeStreamHTTPStreamPostType,
+		Impl: func(ctx *effects.EffContext, args []eval.Value) (eval.Value, error) {
+			return effects.Call(ctx, "Stream", "http_stream_post", args)
+		},
+
+		Metadata: &BuiltinMetadata{
+			Description: "Open an ungated streaming HTTP POST connection (any status, any Content-Type)",
+			LongDesc: `Sends an HTTP POST request with default Accept: text/event-stream, application/json
+and returns Ok(StreamConn) for any completed HTTP response regardless of status
+code or Content-Type. Use sseResponse(conn) to inspect the structured HTTP status
+and response headers.
+
+Response body framing dispatches on the response Content-Type:
+- text/event-stream* → SSE framing (sseReadLoop)
+- anything else → line-delimited delivery (each non-empty line as SSEData("message", line))`,
+			Params: []ParamDoc{
+				{Name: "url", Description: "Endpoint URL"},
+				{Name: "body", Description: "Request body (typically JSON)"},
+				{Name: "config", Description: "Configuration record with headers list"},
+			},
+			Returns:   "Result[StreamConn, StreamErrorKind]",
+			Since:     "v1.1.0",
+			Stability: StabilityExperimental,
+			Tags:      []string{"stream", "http", "sse", "post", "mcp"},
+			Category:  "stream",
+		},
+	})
+	if err != nil {
+		panic(fmt.Sprintf("failed to register _stream_httpStreamPost: %v", err))
+	}
+}
+
+// makeStreamHTTPStreamPostType builds the type signature for _stream_httpStreamPost.
+// Type: (string, string, {headers: [{name: string, value: string}]}) -> Result[StreamConn, StreamErrorKind] ! {Stream}
+func makeStreamHTTPStreamPostType() types.Type {
 	T := types.NewBuilder()
 	return T.Func(
 		T.String(),
