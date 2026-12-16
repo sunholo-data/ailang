@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/sunholo-data/ailang/internal/config"
+	"github.com/sunholo-data/ailang/internal/testutil"
 )
 
 func TestSemanticStoreFlagPrecedence(t *testing.T) {
@@ -71,7 +72,7 @@ func TestRunSkipsEmbedConfigStatInLockedSandbox(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(lockedHome, 0o700) })
 
-	t.Setenv("HOME", lockedHome)
+	testutil.SetHomeDir(t, lockedHome)
 	t.Setenv(config.EnvConfigFile, "")
 	t.Setenv(config.EnvEmbedProvider, "")
 

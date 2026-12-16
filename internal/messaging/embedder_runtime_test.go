@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/sunholo-data/ailang/internal/config"
+	"github.com/sunholo-data/ailang/internal/testutil"
 )
 
 func TestLoadRuntimeEmbedConfig_NoneSkipsConfigStat(t *testing.T) {
@@ -27,7 +28,7 @@ func TestLoadRuntimeEmbedConfig_NoneSkipsConfigStat(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(unreadableHome, 0o700) })
 
-	t.Setenv("HOME", unreadableHome)
+	testutil.SetHomeDir(t, unreadableHome)
 	t.Setenv(config.EnvConfigFile, "")
 	t.Setenv(config.EnvEmbedProvider, "")
 
