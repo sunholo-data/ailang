@@ -17,25 +17,76 @@ bad(){ FAIL=$((FAIL+1)); echo "  FAIL: $1 — got: $2"; }
 T=$(mc_test_mktemp_d mission-fire-env) || exit 1
 trap 'chmod -R u+w "${T:?}" 2>/dev/null; rm -rf "${T:?}"' EXIT
 case "$T" in /tmp/*|/private/tmp/*) echo "SKIP: TMPDIR is under /tmp; slot roots there are refused"; exit 0 ;; esac
-R="$T/repo"; mkdir -p "$R" "$T/home"
+R="$T/repo"; mkdir -p "$R" "$T/home/.ailang/state" || exit 1
 export HOME="$T/home" MISSION_WORKTREE_STATE="$T/state"
-unset MISSION_SLOT_ROOT GOCACHE
-git -C "$R" init -q && echo a > "$R/a" && git -C "$R" add a && git -C "$R" -c user.name=t -c user.email=t@t commit -qm one
-SHA=$(git -C "$R" rev-parse HEAD)
+unset MISSION_SLOT_ROOT GOCACHE STATE_DIR MISSION_GOCACHE_NOTICE_GB BOUNDED_FAIL PROBE_FIXTURE FIRE_NAME
+unset MISSION_CONTROL_UNDER_TEST MISSION_ITER_STATE_KEEP MISSION_ITER_STATE_MIN_AGE_H MISSION_ITER_STATE_MARK_MAX MISSION_ITER_STATE_MARK_MAX_AGE_H
+git -C "$R" init -q && echo a > "$R/a" && git -C "$R" add a && git -C "$R" -c user.name=t -c user.email=t@t commit -qm one || exit 1
+SHA=$(git -C "$R" rev-parse HEAD) || exit 1
 
-awk '/^# --- MISSION SLOT FIRE ENV START ---/,/^# --- MISSION SLOT FIRE ENV END ---/' "$DRV" > "$T/block.sh"
+awk '/^# --- MISSION SLOT FIRE ENV START ---/,/^# --- MISSION SLOT FIRE ENV END ---/' "$DRV" > "$T/block.sh" || exit 1
 [ -s "$T/block.sh" ] && ok "block extracted" || { bad "block missing from $DRV" ""; exit 1; }
+# Check the fixed export before sourcing even a mutated copy of the block.
+grep -Fxq "export GOCACHE=\"\$HOME/.cache/ailang-mission-go\"" "$T/block.sh" || exit 1
+export FIRE_SCRATCH="$T"
 
 # A stand-in driver: the block's dependencies stubbed, then a scenario body. Its PID ends the
 # fire id, as in mission-control.sh.
-cat > "$T/driver.sh" <<EOF
+cat > "$T/driver.sh" <<'STUB' || exit 1
 #!/bin/bash
-set -u
-LOG="\$T_OUT/log"; MISSION_NAME=m; MC_DRIVER_ROOT="$ROOTDIR"
-log() { echo "\$*" >> "\$LOG"; }
-_mc_bounded() { shift; if [ -n "\${BOUNDED_FAIL:-}" ]; then MC_BOUNDED_OUT=""; return 124; fi; MC_BOUNDED_OUT=\$("\$@" 2>&1); }
-_mc_notify() { printf '%s|%s\n' "\$1" "\$3" >> "\$T_OUT/notices"; }
-MISSION_FIRE_ID="m-\$(date +%s)-\$\$"; export MISSION_FIRE_ID
+set -uo pipefail
+physical_home=$(CDPATH= cd -P -- "$HOME" && pwd -P) || exit 1
+case "$physical_home" in "$FIRE_SCRATCH/home"|"$FIRE_SCRATCH/home/"*) ;; *) exit 1 ;; esac
+LOG="$T_OUT/log"; MISSION_NAME="${FIRE_NAME:-m}"
+log() { echo "$*" >> "$LOG"; }
+reject_probe() { echo "unexpected cache probe" >> "$T_OUT/rejected"; return 125; }
+_mc_bounded() {
+  local cache="$HOME/.cache/ailang-mission-go" budget=$1 cmd=$2 fd=closed n rc value
+  shift 2
+  MC_BOUNDED_OUT=
+  if [ -n "${PROBE_FIXTURE:-}" ]; then
+    [ ! -e /dev/fd/9 ] || fd=open
+    { printf '%s %s %s' "$cmd" "$budget" "$fd"; printf ' %q' "$@"; printf '\n'; } >> "$T_OUT/calls"
+  fi
+  case "$cmd:$budget" in
+    du:120|df:5)
+      if [ "$#" -ne 2 ] || [ "$2" != "$cache" ] ||
+         { [ "$cmd" = du ] && [ "$1" != -sk ]; } ||
+         { [ "$cmd" = df ] && [ "$1" != -k ]; }; then reject_probe; return $?; fi
+      if [ -z "${PROBE_FIXTURE:-}" ]; then
+        if [ -n "${BOUNDED_FAIL:-}" ]; then return 124; fi
+        MC_BOUNDED_OUT=$("$cmd" "$@" 2>&1)
+        return $?
+      fi
+      n=$(grep -c "^$cmd " "$T_OUT/calls")
+      read -r rc value < <(sed -n "${n}p" "$PROBE_FIXTURE/$cmd") || { reject_probe; return $?; }
+      if [ "$cmd" = du ] && [ -n "$value" ]; then
+        MC_BOUNDED_OUT=$(printf '%s\t%s' "$value" "$cache")
+      elif [ "$cmd" = df ]; then
+        MC_BOUNDED_OUT=$(printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/test 300000000 100 %s 1%% /\n' "$value")
+      fi
+      return "$rc" ;;
+    /usr/bin/find:60)
+      # Only the vetted fixture bucket and exact predicates may reach real find.
+      if [ -z "${PROBE_FIXTURE:-}" ] || [ "$#" -ne 17 ] ||
+         [ "$1" != -P ] || [ "$2" != "$cache/00" ] ||
+         [ "$(CDPATH= cd -P -- "$2" && pwd -P)" != "$physical_home/.cache/ailang-mission-go/00" ]; then
+        reject_probe; return $?
+      fi
+      shift 2
+      if [ "$(printf '%q\n' "$@")" != "$(printf '%q\n' -xdev -maxdepth 1 -type f '(' -name '*-a' -o -name '*-d' ')' -mmin +4320 -delete)" ]; then
+        reject_probe; return $?
+      fi
+      MC_BOUNDED_OUT=$(/usr/bin/find -P "$cache/00" "$@" 2>&1)
+      return $? ;;
+    *) reject_probe; return $? ;;
+  esac
+}
+_mc_notify() { printf '%s|%s|%s|%s\n' "$1" "$3" "${4:-all}" "$2" >> "$T_OUT/notices"; }
+STUB
+cat >> "$T/driver.sh" <<EOF || exit 1
+MC_DRIVER_ROOT="$ROOTDIR"
+MISSION_FIRE_ID="\$MISSION_NAME-\$(date +%s)-\$\$"; export MISSION_FIRE_ID
 echo "\$MISSION_FIRE_ID" > "\$T_OUT/fire"
 . "$T/block.sh"
 held() { /bin/bash "$MW" held "\$MISSION_FIRE_ID" exec; }
@@ -47,7 +98,7 @@ eval "\$BODY"
 EOF
 
 run() { # NAME BODY [env...] -> output dir in $O
-  O="$T/out.$1"; mkdir -p "$O"; local body=$2; shift 2
+  O="$T/out.$1"; mkdir -p "$O" || exit 1; local body=$2; shift 2
   env T_OUT="$O" BODY="$body" "$@" /bin/bash "$T/driver.sh" 2> "$O/stderr"
 }
 slot_locks() { find "$HOME/.ailang-slots" -name '*.lock' -maxdepth 4 2>/dev/null | wc -l | tr -d ' '; }
@@ -59,8 +110,9 @@ run exit 'take; held > "$T_OUT/held.during"'
 grep -q '^slots: released 1$' "$O/log" && ok "logged 'slots: released 1'" || bad "release log" "$(cat "$O/log")"
 
 echo "== TERM while waiting releases (bash runs EXIT on TERM)"
+mkdir -p "$T/out.term" || exit 1
 env T_OUT="$T/out.term" BODY='take; sleep 60 & echo $! > "$T_OUT/kid"; touch "$T_OUT/ready"; wait $!' /bin/bash "$T/driver.sh" 2>/dev/null &
-dp=$!; mkdir -p "$T/out.term"
+dp=$!
 for _ in $(seq 1 100); do [ -e "$T/out.term/ready" ] && break; /bin/sleep 0.1; done
 [ "$(slot_locks)" = 1 ] || bad "term: slot not taken" "$(slot_locks)"
 kill -TERM "$dp"; wait "$dp" 2>/dev/null
@@ -93,6 +145,77 @@ run dufail ':' BOUNDED_FAIL=1 MISSION_GOCACHE_NOTICE_GB=0
 grep -q "= ? GB$" "$O/log" && ok "logged '?'" || bad "du-fail log" "$(cat "$O/log")"
 [ ! -s "$O/notices" ] && ok "no notice on an unknown size" || bad "notice on unknown" "$(cat "$O/notices")"
 [ ! -s "$O/stderr" ] && ok "no stderr" || bad "stderr" "$(cat "$O/stderr")"
+
+scenario() {
+  local name=$1 bucket=$2 du=$3 df=$4 now stamp attempt
+  shift 4
+  H="$T/home/$name"; F="$H/.cache/ailang-mission-go/$bucket/old-a"
+  mkdir "$H" || exit 1
+  [ "$(CDPATH="" cd -P -- "$H" && pwd -P)" = "$H" ] || exit 1
+  mkdir -p "$H/.ailang/state" "${F%/*}" || exit 1
+  printf '%s\n' "$du" > "$H/du" && printf '%s\n' "$df" > "$H/df" || exit 1
+  for attempt in 1 2; do
+    now=$(date +%s) && stamp=$(date -u -r "$((now - 80 * 3600))" +%Y%m%d%H%M.%S) || exit 1
+    printf 'old fixture\n' > "$F" && TZ=UTC touch -t "$stamp" "$F" || exit 1
+    if [ "$(( $(date +%s) - now ))" -lt 30 ]; then break; fi
+    [ "$attempt" -eq 1 ] || exit 1
+  done
+  # shellcheck disable=SC2016  # Expanded by the stand-in after it sources the block.
+  run "$name" 'printf "%s\n" "$GOCACHE" > "$T_OUT/continued"' HOME="$H" PROBE_FIXTURE="$H" FIRE_NAME="$name" "$@" || exit 1
+  printf '%s\n' "$(( $(date +%s) - now ))" > "$O/elapsed" || exit 1
+}
+checked_fire() {
+  [ "$(cat "$O/continued")" = "$H/.cache/ailang-mission-go" ] && [ ! -s "$O/rejected" ] && [ ! -s "$O/stderr" ]
+}
+calls_are() {
+  [ "$(awk '{print $1, $2, $3}' "$O/calls" 2>/dev/null)" = "$1" ]
+}
+quiet() { [ ! -s "$O/notices" ]; }
+scenario_result() {
+  if [ "$2" -eq 0 ]; then ok "$1"; else bad "$1" "$(cat "$O/log" "$O/stderr"; cat "$O/calls" 2>/dev/null)"; fi
+}
+
+scenario cap_equal 00 $'0 41943040\n0 1048576' $'0 125829120\n0 167772160'
+checked_fire && [ ! -e "$F" ] && quiet &&
+  calls_are $'du 120 closed\ndf 5 closed\n/usr/bin/find 60 closed\ndu 120 closed\ndf 5 closed' &&
+  grep -q '= 40 GB$' "$O/log" &&
+  grep -Fxq 'mission GOCACHE trim: trigger=cap cap_kib=41943040 before_kib=41943040 before_gib=40.00 free_before_kib=125829120' "$O/log" &&
+  grep -Eq '^mission GOCACHE trim: result=ok rc=0 reason=[^ ]+ after_kib=1048576 after_gib=1.00 free_after_kib=167772160 elapsed_s=[0-9]+ remaining=no$' "$O/log"
+scenario_result cap_equal "$?"
+
+scenario below_low_space 00 '0 41943039' '0 1'
+checked_fire && [ -f "$F" ] && quiet && calls_are 'du 120 closed' &&
+  [ "$(grep -c '^mission GOCACHE' "$O/log")" -eq 1 ] && grep -q '= 39 GB$' "$O/log"
+scenario_result below_low_space "$?"
+
+scenario empty_buckets zz '0 41943040' '0 125829120'
+checked_fire && [ -f "$F" ] && calls_are $'du 120 closed\ndf 5 closed' &&
+  grep -Eq 'result=noop rc=- reason=no-real-buckets after_kib=41943040 after_gib=40.00 free_after_kib=125829120 elapsed_s=[0-9]+ remaining=yes detail=no rescan$' "$O/log" &&
+  [ -f "$O/notices" ] && [ "$(wc -l < "$O/notices")" -eq 1 ] &&
+  grep -Fq 'Mission empty_buckets: mission Go cache still at or above cap|mission-gocache|messages|' "$O/notices"
+scenario_result empty_buckets "$?"
+
+for cap in '' -1 1.5 text 8796093022208 '1+1'; do
+  scenario "bad_cap-${cap:-empty}" 00 '0 41943040' '0 125829120' MISSION_GOCACHE_NOTICE_GB="$cap"
+  checked_fire && [ -f "$F" ] && quiet && [ ! -s "$O/calls" ] &&
+    grep -Fxq 'mission GOCACHE trim: skip reason=invalid-cap' "$O/log"
+  scenario_result "bad_cap [${cap}]" "$?"
+done
+for cap in 0 0008; do
+  scenario "cap_decimal-$cap" zz '0 8388608' '0 125829120' MISSION_GOCACHE_NOTICE_GB="$cap"
+  checked_fire && [ -f "$F" ] && calls_are $'du 120 closed\ndf 5 closed' &&
+    grep -Fq "trigger=cap cap_kib=$((10#$cap * 1048576)) " "$O/log"
+  scenario_result "bad_cap decimal control [$cap]" "$?"
+done
+
+for probe in '1 41943040' '124' '0' '0 nonnumeric'; do
+  scenario "bad_du-${probe// /_}" 00 "$probe" '0 125829120'
+  reason="du-invalid"
+  if [ "${probe%% *}" -ne 0 ]; then reason="du-failed rc=${probe%% *}"; fi
+  checked_fire && [ -f "$F" ] && quiet && calls_are 'du 120 closed' &&
+    grep -Fxq "mission GOCACHE trim: skip reason=$reason" "$O/log" && grep -q '= ? GB$' "$O/log"
+  scenario_result "bad_du [$probe]" "$?"
+done
 
 echo "== iter-state prune: keeps newest 2 + recent, removes old (including read-only go-mod) and ignores other missions/files"
 ST="$T/iter-state"; mkdir -p "$ST"
