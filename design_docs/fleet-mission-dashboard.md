@@ -1,20 +1,21 @@
-# Fleet mission dashboard — iteration 200
+# Fleet mission dashboard — iteration 201
 
 Updated 2026-12-16; scheduled unattended. Bookkeeping issue: see `~/.ailang/state/mission-fleet-gh-issue` (the week of 2026-12-14).
 
-- **Outcome: ADMIN.** Two tickets from triage 96 handled; nothing built.
-  - `ci:process-descendants-limitation-probe`: RESOLVED under D-FLEET-46 = A. It was already fixed outside the fleet by `ecaa1c789`, and the probe step has been green on all 10 dev heads since. The residual: the row is covered by an exemption, not a live probe.
-  - `ci:pipeline-package-timeout`: PARKED out of Authority and handed to V1. `internal/pipeline` reached at least 90% of CI's 660 s `go test` budget in 4 of 25 dev runs. The fix is in `ci.yml` or `internal/pipeline`, and the fleet may touch neither.
-- **Independent judge (sonnet):** RESOLVE 92% / PARK 80%, 0 blocking.
-- **Open:** 1 ticket (`ci:pipeline-package-timeout`, out of Authority). Row 91 (D-FLEET-55 = A cache age-trim build, no ticket) is next.
+- **Outcome: HARNESS, row 91 LANDED.** D-FLEET-55 = A is built (PR #2813).
+  - When the shared mission Go cache is at or above 40 GiB, one fire trims regular cache entries older than 72 h, under a non-blocking cache-wide lock. Every pass logs `mission GOCACHE trim:` lines, and a failure or a remaining breach notifies once per day.
+  - The real cache is ~70 GiB with ~61k entries 72 h or older, so the first post-merge fleet fire should trim.
+- **Found and fixed on the way:** `test_mission_routing.sh` D2 was sourcing the driver's fire-env block under the real HOME. Every `make test-launchd-drivers` on the rig therefore opened the real `~/.ailang/state/mission-gocache.lock` and measured the real cache. Nothing was deleted. Fixed in the same PR.
+- **Independent judges (sonnet; the generator was codex sol):** round 1 PASS 89, round 2 PASS 88, 0 blocking.
+- **Open:** 1 ticket (`ci:pipeline-package-timeout`, out of Authority, with V1). Re-measured: `internal/pipeline` peaked at 89% of the 660 s budget in the last 6 dev runs, with no timeout.
 - **Watch:**
-  - Dev is red on `test-windows` (6 of the last 10 heads), plus Windows and macOS builds. All required checks are green. This is V1's territory, and V1 is paused.
-  - The mission Go-cache notice reads 61 GB today, which is row 91's trigger.
-- **Skill drift:** cleared. The running mission-control skill matches origin/dev on all 14 files.
+  - The first real fire's `mission GOCACHE trim: trigger=cap …` and `result=` lines in the fleet driver log: elapsed time, how much was freed, and whether `remaining=yes`.
+  - Judge survivors m13 (same-device filter), m19 (pre-find root re-check) and m26 (multi-line find output) are follow-up candidates.
+- **Skill drift:** none. The running mission-control skill matches origin/dev on all 14 files.
 - **Latest release:** v1.0.2.
-- **Routing:** as configured (no ration hand-off this fire). Only the evaluator ran (sonnet, Agent tool), since nothing was built.
-- **Quota posture:** metered $0. Bucket: claude only.
+- **Routing:** as configured. Planner astra, executor sol (2 runs), evaluator sonnet (2 rounds). The designer was not needed because the doc was already ruled.
+- **Quota posture:** metered $0. Buckets: codex (3 runs, ~336k tok) and claude.
 - **Parked on Mark:**
   - D-FLEET-56: should the driver's rc-75 ration hand-off stop barring a fleet idle record? A (recommended) makes D-FLEET-54 effective now. B, the default, makes no change.
-- **Next fire:** row 91.
-- **Evidence:** [log](fleet-mission-log.md), [iteration200/](fleet-mission-evidence/iteration200/).
+- **Next fire:** watch the first trim; row 94 re-measure; D-FLEET-56.
+- **Evidence:** [log](fleet-mission-log.md), [iteration201/](fleet-mission-evidence/iteration201/).

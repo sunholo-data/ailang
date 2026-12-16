@@ -1,0 +1,20 @@
+physical cache: /private/var/folders/kr/h0wr2sj94vd6ljtmsxv8jkt00000gn/T/fleet-i201-smoke.jBTH3J/home/.cache/ailang-mission-go  expect /private/var/folders/kr/h0wr2sj94vd6ljtmsxv8jkt00000gn/T/fleet-i201-smoke.jBTH3J/home/.cache/ailang-mission-go
+entries total=1321 aged=660
+driver rc=0
+aged entries after=0
+--- driver.log
+mission GOCACHE: /var/folders/kr/h0wr2sj94vd6ljtmsxv8jkt00000gn/T//fleet-i201-smoke.jBTH3J/home/.cache/ailang-mission-go = 0 GB
+mission GOCACHE trim: trigger=cap cap_kib=0 before_kib=111244 before_gib=0.11 free_before_kib=139911144
+mission GOCACHE trim: result=ok rc=0 reason=trimmed after_kib=73100 after_gib=0.07 free_after_kib=139976900 elapsed_s=9 remaining=yes
+slots: released 0
+--- notices
+Mission smoke: mission Go cache still at or above cap|mission-gocache|messages
+--- child GOCACHE: /var/folders/kr/h0wr2sj94vd6ljtmsxv8jkt00000gn/T//fleet-i201-smoke.jBTH3J/home/.cache/ailang-mission-go
+--- builds:        2 total, failed=0
+1 200 a &{x <nil> 0x5b9e62974050  }
+post-trim build+run rc=0
+fire2 rc=0
+mission GOCACHE: /var/folders/kr/h0wr2sj94vd6ljtmsxv8jkt00000gn/T//fleet-i201-smoke.jBTH3J/home/.cache/ailang-mission-go = 0 GB
+slots: released 0
+-rw-r--r--@ 1 voightkampff  staff  0 Dec 16 22:00 /var/folders/kr/h0wr2sj94vd6ljtmsxv8jkt00000gn/T//fleet-i201-smoke.jBTH3J/home/.ailang/state/mission-gocache.lock
+SCRATCH=/var/folders/kr/h0wr2sj94vd6ljtmsxv8jkt00000gn/T//fleet-i201-smoke.jBTH3J
