@@ -36,6 +36,48 @@ This mission owns the **joins between the layers**. It does not own any single l
 | Fine-tune rounds | [m-finetune-round9-pkg-swarm-worker.md](planned/v1_1_0/m-finetune-round9-pkg-swarm-worker.md) and earlier rounds | Consumes each round as it lands. It adds the measurements *between* rounds, such as staleness, recovery and the self-training loop. |
 | Language | v1 mission and `ailang-core-triage` | Sends AILANG fixes into the normal backlog, with the model-side evidence attached. |
 | Package swarm | [m-pkg-swarm-escalation-experiment.md](planned/v0_63_0/m-pkg-swarm-escalation-experiment.md) | Clause 4 is the next swarm experiment. Run 9 is its baseline. |
+| Governance and swarm runtime | AILANG World (`sunholo-data/ailang-world`, its own [world-mission](https://github.com/sunholo-data/ailang-world/blob/dev/design_docs/world-mission.md)) | This mission runs on World's scheduler (D-2) and uses World's swarm runner and episode records (see "World integration"). It never edits World: World needs go to the `mission-world` inbox. |
+
+## World integration (added 2026-12-16, Mark attended)
+
+AILANG World sits above the other three layers. They produce work; World decides what is accepted,
+and it records how. State checked 2026-12-16 against `ailang-world` origin/dev `011f0973`:
+
+- **World's 1.0 bar is met** (clauses 1–7; release `v1.0.0-rc.1`; v1.0.0 waits on World rows 150/151).
+  Its non-inferiority floor (World clause 4) was MET on 2026-10-15: no task lost against the plain
+  shell for either reference agent, and World was faster (Claude −17.9 %, Codex −5.7 %), 414/414
+  cells passing.
+- **Swarms are built.** `host/swarm` (PR #949, 2026-12-10) takes a declarative spec: each worker has
+  a disjoint `package:<dir>` write scope (D-WORLD-145 = A) in one shared worktree, a narrowed child
+  session, and a World-brokered append-only message board. Workers are any ACP harness. Default
+  commands exist for `agy` and `claude`; any other needs an explicit command.
+- **Transcripts are uniform.** ACP workers stream `session/update` events that World writes as one
+  JSONL format for every harness (`<sessions>/<episode>.transcript.jsonl`).
+- **Episodes can be checkpointed, restored, diffed and summarised** over MCP (PR #1024, 2026-12-16).
+- **Every log entry pins the interpreter**, and every effect result is recorded as replay input.
+
+What each join gains:
+
+| Join | Gain | Clause |
+|---|---|---|
+| World → model | Episode records are labelled training data: proposal, checker verdict, error code, receipts. They come from a confined store under a World grant, not from Mark's host transcripts, so the loop can read them without breaking D-5. Volume is still small next to the transcripts. | 2, 3 |
+| World → harness | One transcript format for every ACP harness replaces a parser per harness in the clause 3 analyzer. | 3 |
+| World → swarm | Disjoint write scopes plus verify-before-commit make weak, cheap workers safe: a bad 12B attempt costs time, never the tree. Not yet shown: chess run 9 was 0/4. | 4 |
+| World → experiments | A recorded swarm plan (task split, scopes, merge order) can be replayed with a different worker model, giving a paired A/B test without re-planning. | 4, 5 |
+| World → staleness | World already pins the interpreter per entry. Adding model, prompt and harness versions gives clause 1 its record. | 1 |
+| Language → World | Cached proof replay (#2772) cuts Z3 cost at swarm scale. Test-time effect substitutes (#2771) let replays run without real effects. | — |
+| World → language | Rejections counted per error code measure the same thing as clause 3's recovery rate, from governed data. | 3 |
+
+Constraints found while checking:
+
+- **The 12B has no ACP harness yet.** motoko has no ACP (an upstream motoko_agent integration is
+  planned, not built) and pi has none. `opencode acp` exists and can serve an ollama model, so it is
+  the route available today. Whether motoko should get ACP is a motoko-mission question.
+- **The running World daemon is behind.** It is at `1f4868b3` (PR #1018). The credentials-lock wait
+  that fixes this mission's 2026-12-16 overnight failure (PR #1023) and the PR #1024 tools are merged
+  but not installed. Reinstalling the daemon is attended.
+- D-4 governs who does 12B work (agy or Claude). The 12B as a worker under test is the subject of an
+  experiment, not a worker of this mission, so a 12B swarm worker does not breach D-4.
 
 ## Repo Profile
 
@@ -255,6 +297,17 @@ Inherits the shared mission-control routing. Overrides, if any, are decided at a
    the baseline.
 6. **One compiler-graded self-training round**: clause 2, large. Generate tasks, sample the 12B on
    the rig at no cost, filter with the compiler, retrain, and run a paired eval.
+7. **World episodes as a labelled data source**: clauses 2 and 3, small design first. Specify what one
+   episode record gives a training or recovery row (proposal, verdict, error code, receipts, the
+   PR #1024 episode summary, the ACP transcript), and which World grant lets the loop read it.
+   Episodes can hold Mark's work too: excerpts stay off git until reviewed, the same rule as item 1.
+   Extend the clause 3 analyzer to read the ACP transcript format.
+8. **12B package swarm on World `host/swarm`**: clause 4, medium, `[GPU-NEEDED]`. Run the existing
+   pkg-swarm 12B pilot as a `world/swarm/v1` spec: agy or Claude for the hard packages, AILANG 12B
+   through `opencode acp` on ollama for packages under about 1,350 ELO. Record model, prompt and
+   harness versions with each result (clause 1). Then replay the same plan with a second worker model
+   for a paired comparison. Starting the swarm on the live daemon is attended, and needs the daemon
+   reinstalled (PR #1023).
 
 ---
 **Document created**: 2026-12-15 (attended draft). Iteration 0 ratifies it with Mark before any
