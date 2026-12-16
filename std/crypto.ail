@@ -28,6 +28,15 @@ export pure func sha256Hex(input: string) -> string = _crypto_sha256hex(input)
 --   string - 64-character lowercase hex digest
 export pure func sha256Bytes(input: bytes) -> string = _crypto_sha256bytes(input)
 
+-- Raw 32-byte SHA-256 digest of bytes (for binary protocols, key derivation).
+--
+-- Args:
+--   input: bytes - The bytes to hash
+--
+-- Returns:
+--   bytes - Raw 32-byte SHA-256 digest
+export pure func sha256Raw(input: bytes) -> bytes = _crypto_sha256raw(input)
+
 -- HMAC-SHA256: keyed hash for message authentication
 --
 -- Use for signing messages, verifying data integrity with a shared secret.
@@ -43,6 +52,21 @@ export pure func sha256Bytes(input: bytes) -> string = _crypto_sha256bytes(input
 -- Example:
 --   let sig = hmacSha256("payload", "my-secret-key")
 export pure func hmacSha256(message: string, key: string) -> string = _crypto_hmacsha256(message, key)
+
+-- Byte-oriented HMAC-SHA256 returning the raw 32-byte MAC.
+-- Parameter order matches hmacSha256(message, key) for consistency.
+--
+-- Use for binary-keyed signing protocols such as AWS SigV4 (chained raw HMACs)
+-- and Azure Storage SAS / Shared Key (base64-decoded account keys).
+--
+-- Args:
+--   message: bytes - The message bytes to authenticate
+--   key: bytes - The raw secret key bytes
+--
+-- Returns:
+--   bytes - Raw 32-byte HMAC-SHA256 digest
+export pure func hmacSha256Bytes(message: bytes, key: bytes) -> bytes =
+  _crypto_hmacsha256bytes(message, key)
 
 -- Constant-time string comparison (prevents timing attacks)
 --
