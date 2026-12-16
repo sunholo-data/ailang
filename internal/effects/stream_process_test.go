@@ -4,6 +4,7 @@ package effects
 
 import (
 	"context"
+	"runtime"
 	"testing"
 	"time"
 
@@ -249,6 +250,9 @@ func TestProcessSource_ExitNonZeroAndCausalOrdering(t *testing.T) {
 }
 
 func TestProcessSource_SignalExit(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX signal exit codes are not supported on Windows")
+	}
 	src, err := NewProcessSource(context.Background(), "sh", []string{"-c", "kill -9 $$"}, "sig", 5, 1024)
 	if err != nil {
 		t.Fatalf("NewProcessSource: %v", err)
