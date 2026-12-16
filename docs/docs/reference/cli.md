@@ -70,7 +70,7 @@ The visible top level: what `ailang --help` lists.
 
 | Command | Also accepted | What it does |
 |---|---|---|
-| `ailang check` | `ailang ai-check` | Type-check a file or directory (--verify adds contract verification) |
+| `ailang check` | `ailang ai-check` | Type-check files or directories (--verify adds contract verification) |
 | `ailang docs` | — | Show stdlib module documentation (--list to enumerate) |
 | `ailang eval` | — | Benchmarks: run one, or a subcommand (suite, report, elo, ...) |
 | `ailang examples` | — | Search and explore working code examples |

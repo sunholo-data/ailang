@@ -179,7 +179,7 @@ Command tiers match `cmd/ailang/commands.go` and [CLI Reference](/docs/reference
 
 | Command | Listed in | Also accepted | What it does |
 |---------|-----------|---------------|--------------|
-| `check` | top | `ai-check` | Type-check a file or directory; `--verify` adds contract verification |
+| `check` | top | `ai-check` | Type-check every file or directory given; `--verify` adds contract verification |
 | `docs` | top | — | Stdlib module documentation |
 | `help` | top | — | Help for ailang, a group or a command |
 | `init` | top | — | Scaffold a package (`init package`) or web app. ⚠ close call — it writes the Stable manifest; the web-app template may change |
