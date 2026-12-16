@@ -58,14 +58,17 @@ func docsCommand() {
 		return
 	}
 
-	// Parse subcommand flags
+	// Parse subcommand flags (interleaved so `ailang docs pkg/v/n --all-functions`
+	// and `ailang docs std/io --examples` work regardless of flag position).
 	docsFlags := flag.NewFlagSet("docs", flag.ExitOnError)
 	listFlag := docsFlags.Bool("list", false, "List all available stdlib modules")
 	examplesFlag := docsFlags.Bool("examples", false, "Show usage examples")
 	allFunctionsFlag := docsFlags.Bool("all-functions", false, "Dump every stdlib export (module.func: sig -- doc), one grep-able line each")
+	signaturesFlag := docsFlags.Bool("signatures", false, "Dump every exported module's interface for a package target")
 	helpFlag := docsFlags.Bool("help", false, "Show help for docs command")
 
-	if err := docsFlags.Parse(args); err != nil {
+	positional, err := parseInterleaved(docsFlags, args)
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
 		os.Exit(1)
 	}
@@ -75,13 +78,13 @@ func docsCommand() {
 		return
 	}
 
-	// `ailang docs pkg/<vendor>/<name>/<module>`: the package twin of
-	// `ailang docs std/x`, served by the same code as `ailang pkg docs`
-	// (M-PKG-PARALLEL-AGENTS C7).
-	if docsFlags.NArg() > 0 && strings.HasPrefix(docsFlags.Arg(0), "pkg/") {
+	// `ailang docs pkg/<vendor>/<name>/<module>` or `ailang docs <vendor>/<name>/<module>`
+	// (or `<vendor>/<name> --signatures`): the package twin of `ailang docs std/x`,
+	// served by the same code as `ailang pkg docs` (M-PKG-PARALLEL-AGENTS C7).
+	if len(positional) > 0 && isPkgDocsTarget(positional[0], *signaturesFlag) {
 		cwd, err := os.Getwd()
 		if err == nil {
-			err = runPkgModuleDocs(os.Stdout, cwd, docsFlags.Arg(0), *allFunctionsFlag)
+			err = runPkgModuleDocs(os.Stdout, cwd, positional[0], *allFunctionsFlag || *signaturesFlag)
 		}
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
@@ -96,11 +99,11 @@ func docsCommand() {
 	// the stdlib root is resolved so it works everywhere. With --all-functions a
 	// trailing "prelude" is a filter, and --list ignores positionals.
 	if !*allFunctionsFlag && !*listFlag {
-		if docsFlags.NArg() == 0 {
+		if len(positional) == 0 {
 			printDocsHelp()
 			return
 		}
-		if docsFlags.Arg(0) == "prelude" {
+		if positional[0] == "prelude" {
 			renderPreludeDocs()
 			return
 		}
@@ -122,7 +125,10 @@ func docsCommand() {
 	// --list and before the module-view positional so its optional trailing
 	// positional (the filter) is not treated as a module name.
 	if *allFunctionsFlag {
-		filter := docsFlags.Arg(0)
+		filter := ""
+		if len(positional) > 0 {
+			filter = positional[0]
+		}
 		allFunctionsCommand(stdlib, filter)
 		return
 	}
@@ -134,7 +140,23 @@ func docsCommand() {
 	}
 
 	// View specific module
-	showModuleDocs(stdlib, docsFlags.Arg(0), *examplesFlag)
+	showModuleDocs(stdlib, positional[0], *examplesFlag)
+}
+
+// isPkgDocsTarget reports whether a positional `ailang docs` argument names a
+// package or package module rather than a stdlib module.
+func isPkgDocsTarget(arg string, signaturesFlag bool) bool {
+	if strings.HasPrefix(arg, "pkg/") {
+		return true
+	}
+	if strings.HasPrefix(arg, "std/") {
+		return false
+	}
+	slashes := strings.Count(arg, "/")
+	if slashes >= 2 {
+		return true
+	}
+	return signaturesFlag && slashes == 1
 }
 
 // listModules lists all available stdlib modules
@@ -596,6 +618,7 @@ func printDocsHelp() {
 	fmt.Println("  --all-functions    Dump every stdlib export (module.func: sig -- doc),")
 	fmt.Println("                     one grep-able line each. Optional trailing positional")
 	fmt.Println("                     filters case-insensitively over the full line.")
+	fmt.Println("  --signatures       Dump every exported module's interface for a package target")
 	fmt.Println("  --examples         Also print a 'Try it' section of registered runnable")
 	fmt.Println("                     examples that import the module (with run commands)")
 	fmt.Println("  --help             Show this help message")
@@ -610,6 +633,8 @@ func printDocsHelp() {
 	fmt.Println("  ailang docs --examples gzip           Show std/gzip docs + runnable examples")
 	fmt.Println("  ailang docs pkg/vendor/name/module    A package module's interface, at the")
 	fmt.Println("                                        version your ailang.lock pins (= ailang pkg docs)")
+	fmt.Println("  ailang docs vendor/name/module        Short form for a package module")
+	fmt.Println("  ailang docs vendor/name --signatures  Dump every exported module of a package")
 }
 
 // capitalize makes the first letter uppercase.
