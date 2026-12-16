@@ -1,17 +1,16 @@
 package lower
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/sunholo-data/ailang/internal/core"
 	"github.com/sunholo-data/ailang/internal/types"
 )
 
-// M-NET-SCOPE-PUBLIC design D-C: the bytecode VM has no moded-frame hook, so
-// a function declaring ! {Net[scope=public]} is lowered as an EvalOnly stub
-// and the call routes to the evaluator, which enforces the scope. Dropping
-// the scope silently on the VM path would be a silent fallback.
+// M-NET-SCOPE-PUBLIC design D-C, #2797: a function declaring
+// ! {Net[scope=public]} lowers normally and carries the scope in its
+// FrameMode, which the VM pushes on entry. Dropping the scope silently on the
+// VM path would be a silent fallback.
 func netScopeProgram(params map[string]string) (*core.Program, types.CoreTypeInfo) {
 	lamID := uint64(100)
 	row := &types.Row{Kind: types.EffectRow, Labels: map[string]types.Type{"Net": types.Unit()}}
@@ -38,7 +37,7 @@ func netScopeProgram(params map[string]string) (*core.Program, types.CoreTypeInf
 	return prog, cti
 }
 
-func TestNetScopePublic_LoweredEvalOnly(t *testing.T) {
+func TestNetScopePublic_CarriesFrameMode(t *testing.T) {
 	prog, cti := netScopeProgram(map[string]string{"scope": "public"})
 	out, err := LowerProgram(prog, cti, nil, "main")
 	if err != nil {
@@ -48,11 +47,11 @@ func TestNetScopePublic_LoweredEvalOnly(t *testing.T) {
 		t.Fatalf("want 1 func, got %d", len(out.FuncDecls))
 	}
 	fd := out.FuncDecls[0]
-	if !strings.Contains(fd.LowerError, "Net[scope=public]") {
-		t.Fatalf("a Net[scope=public] function must lower EvalOnly, LowerError=%q", fd.LowerError)
+	if fd.LowerError != "" {
+		t.Fatalf("a Net[scope=public] function must lower normally, LowerError=%q", fd.LowerError)
 	}
-	if len(fd.Params) != 1 {
-		t.Fatalf("EvalOnly stub must keep its arity, got %d params", len(fd.Params))
+	if fd.FrameMode == nil || fd.FrameMode.NetScope != "public" {
+		t.Fatalf("a Net[scope=public] function must carry the scope for the VM to push, FrameMode=%+v", fd.FrameMode)
 	}
 }
 
@@ -62,7 +61,7 @@ func TestNetScopeBare_LoweredNormally(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fd := out.FuncDecls[0]; fd.LowerError != "" {
-		t.Fatalf("bare Net must lower normally, got LowerError=%q", fd.LowerError)
+	if fd := out.FuncDecls[0]; fd.LowerError != "" || fd.FrameMode != nil {
+		t.Fatalf("bare Net must lower normally with no frame, got LowerError=%q FrameMode=%+v", fd.LowerError, fd.FrameMode)
 	}
 }

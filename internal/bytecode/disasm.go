@@ -56,6 +56,8 @@ func Disassemble(img *BytecodeImage) string {
 	for i, p := range img.Prototypes {
 		if p.EvalOnly {
 			fmt.Fprintf(&b, "\n--- Prototype %d: %s [EvalOnly: %s] ---\n", i, p.Name, p.EvalReason)
+		} else if p.Frame != nil {
+			fmt.Fprintf(&b, "\n--- Prototype %d: %s [frame: %s] ---\n", i, p.Name, p.Frame)
 		} else {
 			fmt.Fprintf(&b, "\n--- Prototype %d: %s ---\n", i, p.Name)
 		}

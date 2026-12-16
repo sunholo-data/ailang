@@ -13,6 +13,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -23,8 +24,12 @@ func budgetBin(t *testing.T) string {
 	return buildAilang(t)
 }
 
-// runBudget writes src to a temp module and runs `main` with --caps IO.
-// Returns combined stdout, stderr, and exit code.
+// runBudget writes src to a temp module and runs `main` with --caps IO, on
+// the evaluator and again on the strict bytecode VM (#2797: the VM pushes the
+// budget frames itself; before, every @limit/@min function and every caller
+// passing it an ADT fell back to the evaluator). The engines must agree —
+// exit code, stdout and the budget error — so every cell below is a VM
+// parity check too. Returns the evaluator's stdout, stderr and exit code.
 func runBudget(t *testing.T, name, src string) (stdout, stderr string, exit int) {
 	t.Helper()
 	bin := budgetBin(t)
@@ -33,8 +38,21 @@ func runBudget(t *testing.T, name, src string) (stdout, stderr string, exit int)
 	if err := os.WriteFile(file, []byte(src), 0o644); err != nil {
 		t.Fatalf("write module: %v", err)
 	}
-	return runAilangBin(t, bin, "run", "--caps", "IO", "--entry", "main", "--quiet", file)
+	stdout, stderr, exit = runAilangBin(t, bin, "run", "--caps", "IO", "--entry", "main", "--quiet", file)
+	// --strict-bytecode: no evaluator bridge, so this really is the VM.
+	vmOut, vmErr, vmExit := runAilangBin(t, bin, "run", "--bytecode", "--strict-bytecode", "--caps", "IO", "--entry", "main", "--quiet", file)
+	if vmExit != exit || vmOut != stdout || budgetError(vmErr) != budgetError(stderr) {
+		t.Errorf("%s: the VM disagrees with the evaluator on budgets\nevaluator (exit %d):\n%s%s\nVM (exit %d):\n%s%s",
+			name, exit, stdout, stderr, vmExit, vmOut, vmErr)
+	}
+	return stdout, stderr, exit
 }
+
+// budgetErrorRe is the engine-independent part of a budget error: the VM
+// prefixes it with the opcode and the evaluator with "execution failed".
+var budgetErrorRe = regexp.MustCompile(`budget (exhausted|underrun)[^\n]*`)
+
+func budgetError(stderr string) string { return budgetErrorRe.FindString(stderr) }
 
 // Cell 1 — the repro. Unannotated caller (3 IO) → annotated callee @limit=3 (2 IO).
 // MUST succeed: main pushes no frame; limited's frame counts only its own 2 ops.
@@ -411,5 +429,37 @@ export func main() -> () ! {IO} {
 	}
 	if strings.Contains(stdout, "boom2") {
 		t.Errorf("boom's tripping op must not be performed, got stdout:\n%s", stdout)
+	}
+}
+
+// #2797 — a caller that passes an ADT to an @limit function stays on the VM.
+// Before, the @limit function was evaluator-only, the ADT could not cross the
+// bridge, so the caller (and every caller up to the entry) ran its pure work
+// on the evaluator, ~20x slower; --strict-bytecode refused it outright.
+// runBudget runs it under --strict-bytecode, so a fallback fails the parity.
+func TestBudgetFrame_ADTArgumentKeepsCallerOnVM(t *testing.T) {
+	src := `module cell2797
+import std/io (println)
+
+type Mode = Fast | Slow
+
+pure func fib(n: int) -> int = if n < 2 then n else fib(n - 1) + fib(n - 2)
+
+func ask(m: Mode) -> int ! {IO @limit=1} {
+  println("asked");
+  match m { Fast => 1, Slow => 2 }
+}
+
+export func main() -> () ! {IO} {
+  let k = ask(Fast);
+  println(show(fib(20) + k))
+}
+`
+	stdout, stderr, exit := runBudget(t, "cell2797", src)
+	if exit != 0 {
+		t.Fatalf("exit=%d\nstdout:\n%s\nstderr:\n%s", exit, stdout, stderr)
+	}
+	if stdout != "asked\n6766\n" {
+		t.Errorf("stdout = %q, want \"asked\\n6766\\n\"", stdout)
 	}
 }

@@ -135,13 +135,18 @@ func TestBytecodeRandMode_CryptoDrawsFromCrypto(t *testing.T) {
 	}
 }
 
-func TestBytecodeRandMode_StrictFailsLoudly(t *testing.T) {
+// #2797: the VM pushes a Rand[mode=...] frame itself, so the moded function
+// is no longer evaluator-only and --strict-bytecode must not name it as a
+// blocker. (std/rand.randInt still may be, until __rand_int is wired; the
+// seeded draw then runs on the evaluator under the mode the VM pushed, which
+// TestBytecodeRandMode_SeededHonoured checks.)
+func TestBytecodeRandMode_StrictKeepsModedFunctionOnVM(t *testing.T) {
 	bin := buildAilang(t)
 	probe := writeProbe(t, "modeprobe.ail", seededProbeSrc)
 	out, errOut, code := runWithSeed(t, bin, "42", "run", "--bytecode", "--strict-bytecode", "--caps", "IO,Rand",
 		"--entry", "main", "--quiet", probe)
-	if code == 0 || !strings.Contains(errOut, "Rand[mode=seeded]") {
-		t.Errorf("--strict-bytecode must refuse a Rand[mode=seeded] function naming the mode, got exit %d\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
+	if strings.Contains(errOut, "seededOuter") || strings.Contains(errOut, "frame needs the evaluator") {
+		t.Errorf("a Rand[mode=seeded] function must run on the VM, not be refused as evaluator-only (exit %d)\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
 	}
 }
 

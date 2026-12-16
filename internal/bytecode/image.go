@@ -79,6 +79,11 @@ type FuncPrototype struct {
 	// marked EvalOnly (typically the compile error). Used in error messages
 	// and in `ailang disasm` output. Only meaningful when EvalOnly is true.
 	EvalReason string
+
+	// Frame is the dynamic frame the function declares (@limit/@min budgets,
+	// Rand mode, Net scope), pushed by the VM on entry and popped on every
+	// exit (frame_mode.go, #2797). nil for the common case of no frame.
+	Frame *FrameMode
 }
 
 // ProtoName implements FuncPrototypeRef.
