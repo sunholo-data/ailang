@@ -163,3 +163,34 @@ func TestBytecodeBudget_LimitEnforced(t *testing.T) {
 		t.Errorf("the third IO call ran past @limit=2:\n%s", out)
 	}
 }
+
+const bridgedBudgetSrc = `module bridgedbudget
+import std/rand (randInt)
+import std/io (println)
+
+func twoDraws() -> int ! {Rand @limit=1} = randInt(0, 9) + randInt(0, 9)
+
+export func main() -> () ! {IO, Rand} {
+  println("start");
+  println(show(twoDraws()))
+}
+`
+
+// #2797: twoDraws runs on the VM, which pushes its Rand @limit=1 frame;
+// randInt is still evaluator-only (__rand_int is unwired), so each draw
+// crosses the bridge. Those bridged draws must charge the frame the VM
+// pushed, exactly as on the evaluator: the second draw trips the budget.
+func TestBytecodeBudget_BridgedCalleeChargesVMFrame(t *testing.T) {
+	bin := buildAilang(t)
+	probe := writeProbe(t, "bridgedbudget.ail", bridgedBudgetSrc)
+	for _, engine := range [][]string{nil, {"--bytecode"}} {
+		args := append(append([]string{"run"}, engine...), "--caps", "IO,Rand", "--entry", "main", "--quiet", probe)
+		out, errOut, code := runWithSeed(t, bin, "3", args...)
+		if code == 0 || !strings.Contains(errOut, "'Rand' budget exhausted: semantic limit=1") {
+			t.Errorf("%v: the second draw must trip twoDraws' Rand @limit=1 (exit %d)\nstdout:\n%s\nstderr:\n%s", engine, code, out, errOut)
+		}
+		if strings.Contains(errOut, "twoDraws: Rand @limit=1 frame") {
+			t.Errorf("%v: twoDraws must run on the VM, not as an evaluator-only stub:\n%s", engine, errOut)
+		}
+	}
+}
