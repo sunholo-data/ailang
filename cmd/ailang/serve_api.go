@@ -373,6 +373,10 @@ func setupServeAPINetStream(effCtx *effects.EffContext, netDest *netDestFlags) e
 	if err := runner.SetupNet(effCtx, netDest.netOptions(true, true, true)); err != nil {
 		return err
 	}
+	if effCtx.Net != nil && (len(effCtx.Net.AllowedPrivateCIDRs) > 0 || len(effCtx.Net.AllowedPrivateHosts) > 0) {
+		log.Printf("Net private allowlist enabled: cidrs=%v hosts=%v (cloud metadata and loopback remain blocked in Net[scope=public])",
+			effCtx.Net.AllowedPrivateCIDRs, effCtx.Net.AllowedPrivateHosts)
+	}
 	if err := runner.SetupStreamHandler(effCtx, runner.StreamOptions{
 		AllowHTTP:      true,
 		AllowLocalhost: true,
