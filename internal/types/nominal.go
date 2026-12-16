@@ -99,6 +99,7 @@ var builtinHomes = map[string]string{
 	"StreamSource":      "std/stream",
 	"StreamEvent":       "std/stream",
 	"StreamStatus":      "std/stream",
+	"SelectStopReason":  "std/stream",
 	"NetError":          "std/net",
 	"ProcessHandle":     "std/process",
 	"ProcessError":      "std/process",

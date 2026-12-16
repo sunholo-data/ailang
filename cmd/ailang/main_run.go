@@ -108,10 +108,12 @@ func runCommand() {
 	netAllowLocalhostFlag := fs.Bool("net-allow-localhost", false, "Allow localhost Net requests")
 	netAllowMetadataFlag := fs.Bool("net-allow-metadata", false, "Allow cloud metadata server (169.254.169.254) for GCP/AWS/Azure")
 
-	// Stream capability flags (M-STREAM-BIDI)
+	// Stream capability flags (M-STREAM-BIDI, M-STD-STREAM-PROCESS-LIFECYCLE)
 	streamAllowHTTPFlag := fs.Bool("stream-allow-http", false, "Allow insecure ws:// connections (default: wss:// only)")
 	streamAllowLocalhostFlag := fs.Bool("stream-allow-localhost", false, "Allow localhost WebSocket connections")
 	streamMaxMessageFlag := fs.String("stream-max-message", "", "Cap on one Stream (WebSocket) message, both directions (e.g. 256KB, 4MB; default 1MB)")
+	streamIdleTimeoutFlag := fs.String("stream-idle-timeout", "", "Idle timeout for Stream connections and selectEvents (positive Go duration, e.g. 10m, 1h; default 60s)")
+	streamMaxDurationFlag := fs.String("stream-max-duration", "", "Hard max duration for Stream connections and selectEvents (positive Go duration, e.g. 1h, 6h; default 5m)")
 
 	// Process capability flags (M-PROCESS)
 	processTimeoutFlag := fs.String("process-timeout", "30s", "Process execution timeout (e.g., 10s, 1m)")
@@ -328,5 +330,5 @@ func runCommand() {
 		exitRunLifetime(1)
 		return
 	}
-	runFile(filename, programArgs, *traceFlag, *seedFlag, *virtualTime, *jsonFlag, *compactFlag, *quietFlag, *binopShimFlag, *failOnShimFlag, *requireLoweringFlag, *trackInstantiationsFlag, *noMonoFlag, *debugCompileFlag, *strictSyntaxFlagRun, *entryFlag, *argsJSONFlag, *printFlag, *noPrintFlag, *batchFlag, *capsFlag, *maxRecursionDepthFlag, *stdlibPathFlag, *traceLoaderFlag, *strictVersionFlag, *allowEnvFlag, *allowEnvFileFlag, *envFlag, *envSnapshotFlag, *writeEnvSnapshotFlag, aiSetup{Stub: *aiStubFlag, StubFixtures: *aiStubFixturesFlag, Model: *aiModelFlag, NoADC: *aiNoADCFlag, KeyFile: *aiKeyFileFlag, Host: *aiHostFlag, ReasoningEffort: *aiReasoningEffortFlag}, routingValues, *debugFlag, *relaxModulesFlag, *debugTypesFlag, *debugTypesNodeFlag, *noBudgetsFlag, *budgetReportFlag, *verifyContractsFlag, *emitTraceFlag, *traceTierFlag, *netAllowHTTPFlag, *netAllowDomainsFlag, *netAllowLocalhostFlag, *netAllowMetadataFlag, *netTimeoutFlag, *streamAllowHTTPFlag, *streamAllowDomainsFlag, *streamAllowLocalhostFlag, *streamMaxMessageFlag, *processTimeoutFlag, *processAllowlistFlag, *processMaxOutputFlag, *releaseFlag, *bytecodeFlag, *strictBytecodeFlag, *orRefererFlag, *orTitleFlag, *orCategoriesFlag, *fsMaxBytesFlag, *packageDirFlag, *netMaxBytesFlag, semanticOpts)
+	runFile(filename, programArgs, *traceFlag, *seedFlag, *virtualTime, *jsonFlag, *compactFlag, *quietFlag, *binopShimFlag, *failOnShimFlag, *requireLoweringFlag, *trackInstantiationsFlag, *noMonoFlag, *debugCompileFlag, *strictSyntaxFlagRun, *entryFlag, *argsJSONFlag, *printFlag, *noPrintFlag, *batchFlag, *capsFlag, *maxRecursionDepthFlag, *stdlibPathFlag, *traceLoaderFlag, *strictVersionFlag, *allowEnvFlag, *allowEnvFileFlag, *envFlag, *envSnapshotFlag, *writeEnvSnapshotFlag, aiSetup{Stub: *aiStubFlag, StubFixtures: *aiStubFixturesFlag, Model: *aiModelFlag, NoADC: *aiNoADCFlag, KeyFile: *aiKeyFileFlag, Host: *aiHostFlag, ReasoningEffort: *aiReasoningEffortFlag}, routingValues, *debugFlag, *relaxModulesFlag, *debugTypesFlag, *debugTypesNodeFlag, *noBudgetsFlag, *budgetReportFlag, *verifyContractsFlag, *emitTraceFlag, *traceTierFlag, *netAllowHTTPFlag, *netAllowDomainsFlag, *netAllowLocalhostFlag, *netAllowMetadataFlag, *netTimeoutFlag, *streamAllowHTTPFlag, *streamAllowDomainsFlag, *streamAllowLocalhostFlag, *streamMaxMessageFlag, *streamIdleTimeoutFlag, *streamMaxDurationFlag, *processTimeoutFlag, *processAllowlistFlag, *processMaxOutputFlag, *releaseFlag, *bytecodeFlag, *strictBytecodeFlag, *orRefererFlag, *orTitleFlag, *orCategoriesFlag, *fsMaxBytesFlag, *packageDirFlag, *netMaxBytesFlag, semanticOpts)
 }

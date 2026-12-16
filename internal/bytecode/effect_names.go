@@ -16,4 +16,5 @@ var EffectBuiltinNames = []string{
 	"__ai_embed_batch",
 	"__process_exec",
 	"__process_exec_with",
+	"__stream_async_exec_process_lines", "__stream_async_exec_process_stream",
 }

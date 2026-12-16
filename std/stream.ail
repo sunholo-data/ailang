@@ -50,7 +50,14 @@ export type StreamSource = StreamSource(int) deriving (Eq)
 
 -- Stream event union — received by event handlers
 -- M-ASYNC-IO adds SourceText and SourceBytes for multi-source events
-export type StreamEvent = Message(string) | Binary(string) | Opened(string) | Closed(int, string) | StreamError(StreamErrorKind) | Ping(string) | SSEData(string, string) | SourceText(string, string) | SourceBytes(string, bytes)
+-- M-STD-STREAM-PROCESS-LIFECYCLE appends ProcessExited(sourceName, exitCode)
+export type StreamEvent = Message(string) | Binary(string) | Opened(string) | Closed(int, string) | StreamError(StreamErrorKind) | Ping(string) | SSEData(string, string) | SourceText(string, string) | SourceBytes(string, bytes) | ProcessExited(string, int)
+
+-- Reason why selectEventsWith returned
+export type SelectStopReason = AllSourcesClosed | HandlerStopped | IdleTimedOut | MaxDurationReached | HandlerError(string) deriving (Eq)
+
+-- Per-call timeout overrides for selectEventsWith (0 = inherit StreamContext default; < 0 = error)
+export type SelectOptions = { idleTimeoutMs: int, maxDurationMs: int }
 
 -- Stream error variants
 export type StreamErrorKind = ConnectionFailed(string) | Timeout(string) | BudgetExhausted(string) | ProtocolError(string) | MessageTooLarge(string) deriving (Eq)
@@ -150,6 +157,12 @@ export func selectEvents(sources: [StreamSource], handler: StreamEvent -> bool !
   _stream_select_events(sources, handler)
 }
 
+-- Run the deterministic multi-source event loop with per-call timeout overrides
+-- and an explicit SelectStopReason return value.
+export func selectEventsWith(sources: [StreamSource], opts: SelectOptions, handler: StreamEvent -> bool ! {e}) -> SelectStopReason ! {Stream, e} {
+  _stream_select_events_with(sources, opts, handler)
+}
+
 -- Spawn a subprocess and deliver its stdout as SourceBytes events.
 -- Reads stdout in fixed-size chunks (chunkSize bytes per event).
 -- The subprocess is owned by its execution and stopped on host shutdown.
@@ -162,6 +175,20 @@ export func selectEvents(sources: [StreamSource], handler: StreamEvent -> bool !
 -- chunkSize: Bytes per SourceBytes event (e.g. 4096 for audio, 65536 for video)
 export func asyncExecProcess(cmd: string, args: [string], name: string, priority: int, chunkSize: int) -> StreamSource ! {Stream, Process} {
   _stream_async_exec_process(cmd, args, name, priority, chunkSize)
+}
+
+-- Line-buffered subprocess stdout: emits SourceText(name, line) immediately
+-- on each '\n' (trailing '\r\n' or '\n' stripped, matching asyncReadStdinLines),
+-- capped at StreamContext.MaxMessageSize per line (default 1MB), then ProcessExited.
+export func asyncExecProcessLines(cmd: string, args: [string], name: string, priority: int) -> StreamSource ! {Stream, Process} {
+  _stream_async_exec_process_lines(cmd, args, name, priority)
+}
+
+-- Unbuffered subprocess stdout: delivers bytes as soon as the OS pipe returns
+-- (single Read up to maxChunkSize), emitting SourceBytes(name, data) without
+-- waiting to fill maxChunkSize, then ProcessExited.
+export func asyncExecProcessStream(cmd: string, args: [string], name: string, priority: int, maxChunkSize: int) -> StreamSource ! {Stream, Process} {
+  _stream_async_exec_process_stream(cmd, args, name, priority, maxChunkSize)
 }
 
 -- Stop an owned subprocess group and join its child and reader (two-second limit).

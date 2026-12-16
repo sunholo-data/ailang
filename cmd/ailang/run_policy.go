@@ -78,6 +78,8 @@ var refusedWithPolicy = []struct{ name, why string }{
 	{"stream-allow-domains", "comes from the policy's net_allow"},
 	{"stream-allow-localhost", "list the loopback port in net_allow (127.0.0.1:PORT opens that one port)"},
 	{"stream-max-message", "restricted mode keeps the default Stream message cap"},
+	{"stream-idle-timeout", "restricted mode keeps the default Stream idle timeout"},
+	{"stream-max-duration", "restricted mode keeps the default Stream max duration"},
 	{"process-allowlist", "comes from the policy's process_allow"},
 	{"stdlib-path", "module roots are not the caller's to choose"},
 	{"package-dir", "module roots are not the caller's to choose"},
