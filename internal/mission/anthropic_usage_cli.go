@@ -38,6 +38,21 @@ import (
 //
 // The trade is parsing human text instead of JSON, so every parse failure is loud
 // and returns "not observed" rather than a zero that would read as "plenty left".
+//
+// WHEN THE CLI HAS NO SUBSCRIPTION LOGIN it prints neither line. Captured 2026-12-16
+// from claude 2.1.348 (testdata/claude_p_usage_cost_only_2.1.348.txt), with and
+// without a clean environment, it printed only the session-cost summary —
+//
+//	Estimated cost:        $0.0000
+//	Total duration (API):  0s
+//	...
+//
+// — and its debug log said "[Bootstrap] Skipped: no usable OAuth, WIF, or API key":
+// ~/.claude/.credentials.json held an empty accessToken and refreshToken. The same
+// summary is what a setup-token gets (2026-11-25), since it lacks the user:profile
+// scope. The 2.1.348 binary still carries the "Current session" / "Current week (all
+// models)" labels and the "% used · resets" template, so this is a missing credential,
+// not a format change, and the error says so instead of "no Current session line".
 
 var (
 	anthropicCLISessionRe = regexp.MustCompile(`Current session:\s*(\d+)%\s*used\s*·\s*resets\s*([^(]+?)\s*\(([^)]+)\)`)
@@ -70,7 +85,18 @@ func anthropicCLIUsage(ctx context.Context, now time.Time) ([]CodexQuotaWindow, 
 	return parseAnthropicCLIUsage(string(out), now)
 }
 
+// anthropicCLICostOnly reports output that is the session-cost summary and nothing else.
+func anthropicCLICostOnly(text string) bool {
+	return strings.Contains(text, "Estimated cost:") && strings.Contains(text, "Total duration (API):") &&
+		!strings.Contains(text, "Current session") && !strings.Contains(text, "Current week")
+}
+
 func parseAnthropicCLIUsage(text string, now time.Time) ([]CodexQuotaWindow, error) {
+	if anthropicCLICostOnly(text) {
+		return nil, fmt.Errorf("`claude -p /usage` printed only the session-cost summary, no subscription " +
+			"windows: the CLI has no subscription login with the user:profile scope (its credential is " +
+			"blank, or is a setup-token) — run `claude /login` on this machine")
+	}
 	var windows []CodexQuotaWindow
 	add := func(re *regexp.Regexp, minutes int, label string) error {
 		m := re.FindStringSubmatch(text)

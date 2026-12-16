@@ -1,6 +1,9 @@
 package mission
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -39,5 +42,22 @@ func TestParseAnthropicCLIUsage_RefusesGarbage(t *testing.T) {
 		if _, err := parseAnthropicCLIUsage(bad, time.Now()); err == nil {
 			t.Errorf("accepted garbage %q — a silent zero reads as 'plenty left'", bad)
 		}
+	}
+}
+
+// The real output of `claude -p /usage` on 2026-12-16 (claude 2.1.348) when the CLI had no
+// subscription login: the session-cost summary only. It must be refused, and refused with
+// a reason that names the missing login rather than a missing "Current session" line.
+func TestParseAnthropicCLIUsage_CostOnlyOutputNamesTheMissingLogin(t *testing.T) {
+	out, err := os.ReadFile(filepath.Join("testdata", "claude_p_usage_cost_only_2.1.348.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws, err := parseAnthropicCLIUsage(string(out), time.Now())
+	if err == nil {
+		t.Fatalf("accepted the cost-only summary as %d windows — a silent zero reads as 'plenty left'", len(ws))
+	}
+	if !strings.Contains(err.Error(), "session-cost summary") || !strings.Contains(err.Error(), "claude /login") {
+		t.Errorf("error = %q, want it to name the cost-only summary and the missing login", err)
 	}
 }
