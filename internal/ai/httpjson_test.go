@@ -138,4 +138,32 @@ func TestDoJSON_TransportErrorKeepsCause(t *testing.T) {
 	if e := ClassifyError(err); e.Code != CodeTimeout || !ShouldRetry(err) {
 		t.Fatalf("classified %+v", e)
 	}
+	if !strings.Contains(err.Error(), "context deadline exceeded") {
+		t.Fatalf("Error() lost timeout cause: %q", err.Error())
+	}
+}
+
+func TestDoJSON_TransportConnectionRefusedPreservesCauseAndClassifies(t *testing.T) {
+	// Start and immediately close a local server to get a guaranteed refused port.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	url := srv.URL
+	srv.Close()
+
+	res, err := DoJSON(context.Background(), JSONCall{Provider: "gemini", URL: url, Body: []byte(`{}`)}, nil)
+	if err == nil || res != nil {
+		t.Fatalf("err=%v res=%+v, want transport error", err, res)
+	}
+	if !strings.Contains(strings.ToLower(err.Error()), "connection refused") {
+		t.Errorf("ProviderError.Error() = %q, want underlying connection refused cause", err.Error())
+	}
+	aiErr := ClassifyError(err)
+	if aiErr.Code != CodeConnectionFailed {
+		t.Errorf("ClassifyError.Code = %q, want %q (msg=%q)", aiErr.Code, CodeConnectionFailed, aiErr.Message)
+	}
+	if !aiErr.Retryable || !ShouldRetry(err) {
+		t.Errorf("transport connection refused should be retryable (Retryable=%v ShouldRetry=%v)", aiErr.Retryable, ShouldRetry(err))
+	}
+	if !strings.Contains(strings.ToLower(aiErr.Message), "connection refused") {
+		t.Errorf("AIError.Message = %q, want underlying connection refused cause", aiErr.Message)
+	}
 }

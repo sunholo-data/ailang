@@ -85,10 +85,11 @@ func (c *Client) Step(ctx context.Context, req *ai.Request) (*ai.Response, error
 		return nil, e
 	}
 
+	inputTotal := result.Usage.totalInputTokens()
 	out := &ai.Response{
-		InputTokens:              result.Usage.InputTokens,
+		InputTokens:              inputTotal,
 		OutputTokens:             result.Usage.answerTokens(),
-		TotalTokens:              result.Usage.InputTokens + result.Usage.OutputTokens,
+		TotalTokens:              inputTotal + result.Usage.OutputTokens,
 		CacheReadInputTokens:     result.Usage.CacheReadInputTokens,
 		CacheCreationInputTokens: result.Usage.CacheCreationInputTokens,
 		// Thinking/answer split, same source as Generate. Disjoint from

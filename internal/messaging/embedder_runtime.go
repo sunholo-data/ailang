@@ -91,7 +91,7 @@ func LoadRuntimeEmbedConfig(provider, model *string) (EmbedConfig, error) {
 // NewRuntimeEmbedder uses the shared provider factory and requires every chunk
 // to succeed before the runtime can persist an embedding.
 func NewRuntimeEmbedder(cfg EmbedConfig) (Embedder, error) {
-	embedder, err := newEmbedderFromConfig(cfg, true)
+	embedder, err := NewEmbedderFromConfig(cfg)
 	if err != nil || embedder == nil {
 		return embedder, err
 	}

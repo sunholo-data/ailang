@@ -166,6 +166,18 @@ type anthropicOutputTokensDetails struct {
 	ThinkingTokens int `json:"thinking_tokens"`
 }
 
+// totalInputTokens returns Anthropic's cache-INCLUSIVE prompt token count:
+// input_tokens + cache_read_input_tokens + cache_creation_input_tokens.
+// Anthropic's usage.input_tokens counts only the UNCACHED remainder of the
+// prompt; every other provider's Generate/Step/StreamStep returns a
+// cache-inclusive prompt count, and callers price fresh tokens as
+// InputTokens - CacheReadInputTokens - CacheCreationInputTokens.
+// Sharing this helper across Generate, Step, and StreamStep prevents the three
+// paths from drifting.
+func (u anthropicUsage) totalInputTokens() int {
+	return u.InputTokens + u.CacheReadInputTokens + u.CacheCreationInputTokens
+}
+
 // answerTokens is output_tokens with the thinking share removed — the shape
 // ai.Response.OutputTokens requires (disjoint from ReasonTokens, as the OpenAI,
 // OpenRouter and Gemini clients already report it). Callers bill
@@ -368,23 +380,20 @@ func (c *Client) Generate(ctx context.Context, req *ai.Request) (*ai.Response, e
 		return nil, ai.NewProviderError("anthropic", 0, "empty response from Claude", nil)
 	}
 
+	// Anthropic's usage.input_tokens counts only the UNCACHED part of the prompt;
+	// normalize to cache-inclusive via totalInputTokens() so Generate, Step, and
+	// StreamStep all match every other provider's contract.
+	inputTotal := result.Usage.totalInputTokens()
+
 	// Record success metrics on span
 	span.SetAttributes(
-		attribute.Int("ai.tokens_in", result.Usage.InputTokens),
+		attribute.Int("ai.tokens_in", inputTotal),
 		attribute.Int("ai.tokens_out", result.Usage.OutputTokens),
-		attribute.Int("ai.tokens_total", result.Usage.InputTokens+result.Usage.OutputTokens),
+		attribute.Int("ai.tokens_total", inputTotal+result.Usage.OutputTokens),
 		attribute.String("ai.response_preview", strutil.Truncate(text, 100)),
 		attribute.String("ai.finish_reason", result.StopReason),
 	)
 
-	// Anthropic's usage.input_tokens counts only the UNCACHED part of the prompt;
-	// cache reads and writes are reported beside it. Every other provider's
-	// Generate returns a cache-INCLUSIVE prompt count, and the eval harness prices
-	// on that contract (RunMetrics.FreshTokens). Passing the bare field through
-	// dropped the cached teaching prompt (~36K tokens) from every standard-mode
-	// Claude row: Opus 5.5 recorded input_tokens=212 and no cache tokens on a
-	// 36K-token prompt, and its cost omitted the cache write (2026-12-03).
-	inputTotal := result.Usage.InputTokens + result.Usage.CacheReadInputTokens + result.Usage.CacheCreationInputTokens
 	return &ai.Response{
 		Text:                     text,
 		InputTokens:              inputTotal,

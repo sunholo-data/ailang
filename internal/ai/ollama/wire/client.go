@@ -92,7 +92,23 @@ func ClientFromEnvironment() (*Client, error) {
 // envconfig.Host did: surrounding whitespace and quotes are stripped, then
 // ParseHost applies. Unset means http://127.0.0.1:11434.
 func HostFromEnvironment() *url.URL {
-	return ParseHost(strings.Trim(strings.TrimSpace(config.OllamaHost()), "\"'"))
+	return ResolveHost("")
+}
+
+// ResolveHost resolves the Ollama server URL for every client in the process
+// (chat/generate in internal/ai/ollama and embedder in internal/messaging).
+// Precedence matches the config registry for OLLAMA_HOST:
+//  1. OLLAMA_HOST when non-empty (wins even over an explicit endpoint)
+//  2. explicit endpoint when non-empty (surrounding whitespace/quotes stripped)
+//  3. http://127.0.0.1:11434 (IPv4-pinned default via ParseHost(""))
+func ResolveHost(explicit string) *url.URL {
+	if env := strings.Trim(strings.TrimSpace(config.OllamaHost()), "\"'"); env != "" {
+		return ParseHost(env)
+	}
+	if s := strings.Trim(strings.TrimSpace(explicit), "\"'"); s != "" {
+		return ParseHost(s)
+	}
+	return ParseHost("")
 }
 
 // ParseHost turns an OLLAMA_HOST-style string into a base URL with the SDK's
