@@ -11,6 +11,7 @@ package ai
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -530,6 +531,19 @@ type ProviderError struct {
 func (e *ProviderError) Error() string {
 	if e.StatusCode > 0 {
 		return fmt.Sprintf("%s error (%d): %s", e.Provider, e.StatusCode, e.Message)
+	}
+	if e.Err != nil {
+		// Surface the underlying cause on status-0 (pre-HTTP / transport) errors
+		// so callers and logs see the actual DNS/TLS/proxy/timeout reason instead
+		// of bare "<provider> error: request failed". Skip when Err is already a
+		// structured *AIError (e.g. DoJSON's undecodable-2xx CodeProtocolError)
+		// or when Message already includes the cause text (e.g. ollama).
+		var aiErr *AIError
+		if !errors.As(e.Err, &aiErr) {
+			if cause := e.Err.Error(); cause != "" && !strings.Contains(e.Message, cause) {
+				return fmt.Sprintf("%s error: %s: %s", e.Provider, e.Message, cause)
+			}
+		}
 	}
 	return fmt.Sprintf("%s error: %s", e.Provider, e.Message)
 }

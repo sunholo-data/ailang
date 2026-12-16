@@ -51,6 +51,7 @@ type attachIndex struct {
 	leading  map[attKey][]lexer.Comment
 	floating map[attKey][]lexer.Comment
 	trailing map[attKey][]lexer.Comment
+	owners   map[any]bool
 	env      *Envelope
 }
 
@@ -64,10 +65,12 @@ func newAttachIndex(env *Envelope, atts []Attachment) *attachIndex {
 		leading:  map[attKey][]lexer.Comment{},
 		floating: map[attKey][]lexer.Comment{},
 		trailing: map[attKey][]lexer.Comment{},
+		owners:   map[any]bool{},
 		env:      env,
 	}
 	for _, at := range atts {
 		k := attKey{owner: at.Owner, index: at.Index}
+		ix.owners[at.Owner] = true
 		switch at.Place {
 		case PlaceLeading:
 			ix.leading[k] = append(ix.leading[k], at.Comment)
@@ -212,22 +215,7 @@ func (p *printer) hasAnyAttachment(owner any) bool {
 	if p.att == nil {
 		return false
 	}
-	for k := range p.att.leading {
-		if k.owner == owner {
-			return true
-		}
-	}
-	for k := range p.att.floating {
-		if k.owner == owner {
-			return true
-		}
-	}
-	for k := range p.att.trailing {
-		if k.owner == owner {
-			return true
-		}
-	}
-	return false
+	return p.att.owners[owner]
 }
 
 // emitTrailing emits a same-line trailing comment for (owner, child) after the

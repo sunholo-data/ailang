@@ -68,6 +68,33 @@ func TestProviderError(t *testing.T) {
 			},
 			wantString: "gemini error (500): internal error",
 		},
+		{
+			name: "status zero with underlying transport error",
+			err: &ProviderError{
+				Provider: "gemini",
+				Message:  "request failed",
+				Err:      errors.New("proxyconnect tcp: dial tcp 127.0.0.1:9: connect: connection refused"),
+			},
+			wantString: "gemini error: request failed: proxyconnect tcp: dial tcp 127.0.0.1:9: connect: connection refused",
+		},
+		{
+			name: "status zero does not duplicate message already containing cause",
+			err: &ProviderError{
+				Provider: "ollama",
+				Message:  "dial tcp 127.0.0.1:11434: connect: connection refused",
+				Err:      errors.New("dial tcp 127.0.0.1:11434: connect: connection refused"),
+			},
+			wantString: "ollama error: dial tcp 127.0.0.1:11434: connect: connection refused",
+		},
+		{
+			name: "status zero does not duplicate wrapped AIError",
+			err: &ProviderError{
+				Provider: "openai",
+				Message:  "failed to parse response: body is not valid JSON",
+				Err:      NewAIError(CodeProtocolError, "openai: failed to parse response: body is not valid JSON", false),
+			},
+			wantString: "openai error: failed to parse response: body is not valid JSON",
+		},
 	}
 
 	for _, tt := range tests {

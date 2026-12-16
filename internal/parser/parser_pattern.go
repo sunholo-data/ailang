@@ -169,7 +169,11 @@ func (p *Parser) parseListPattern() ast.Pattern {
 		if p.curTokenIs(lexer.ELLIPSIS) {
 			p.nextToken() // consume ELLIPSIS
 			if !p.curTokenIs(lexer.IDENT) {
-				p.report("PAT_SPREAD_NEEDS_IDENT", "spread in list pattern must bind to a name, e.g. [x, ...xs]", "Add an identifier after ..., like [x, ...rest]")
+				if lexer.IsReservedKeyword(p.curToken.Literal) {
+					p.errors = append(p.errors, reservedKeywordError(p.curToken, "PAR_RESERVED_KEYWORD"))
+				} else {
+					p.report("PAT_SPREAD_NEEDS_IDENT", "spread in list pattern must bind to a name, e.g. [x, ...xs]", "Add an identifier after ..., like [x, ...rest]")
+				}
 				return nil
 			}
 			rest = &ast.Identifier{
@@ -250,7 +254,11 @@ func (p *Parser) parseRecordPattern() ast.Pattern {
 
 		// Expect field name (identifier, or contextual contract keyword when renamed with ':')
 		if !p.curTokenIs(lexer.IDENT) && !(isContextualFieldKeyword(p.curToken.Type) && p.peekTokenIs(lexer.COLON)) {
-			p.reportExpected(lexer.IDENT, "Expected field name in record pattern")
+			if lexer.IsReservedKeyword(p.curToken.Literal) {
+				p.errors = append(p.errors, reservedKeywordError(p.curToken, "PAR_RESERVED_KEYWORD"))
+			} else {
+				p.reportExpected(lexer.IDENT, "Expected field name in record pattern")
+			}
 			return nil
 		}
 

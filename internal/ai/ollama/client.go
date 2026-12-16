@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -80,16 +81,21 @@ func NewClient(opts ...ClientOption) (*Client, error) {
 		opt(c)
 	}
 
-	if envEndpoint := config.OllamaHost(); !c.frozenEndpoint && envEndpoint != "" {
-		c.endpoint = envEndpoint
+	var host *url.URL
+	if c.frozenEndpoint {
+		host = wire.ParseHost(c.endpoint)
+	} else {
+		if envEndpoint := config.OllamaHost(); envEndpoint != "" {
+			c.endpoint = envEndpoint
+		}
+		host = wire.ResolveHost(c.endpoint)
 	}
 
 	// The resolved endpoint is handed to the wire client explicitly. Before
 	// M-V1-SIMPLIFY-S4 M4 it was exported as OLLAMA_HOST for the whole
 	// process and read back through the SDK's ClientFromEnvironment — a
-	// process-wide side effect of constructing one client. The endpoint is
-	// taken verbatim (no quote stripping), as it always was on this path.
-	wc, err := wire.NewClient(wire.ParseHost(c.endpoint), riglock.WithLease(http.DefaultClient))
+	// process-wide side effect of constructing one client.
+	wc, err := wire.NewClient(host, riglock.WithLease(http.DefaultClient))
 	if err != nil {
 		return nil, err
 	}

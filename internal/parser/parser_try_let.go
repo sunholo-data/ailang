@@ -85,19 +85,22 @@ func (p *Parser) parseLetRHS() (ast.Expr, bool, ast.Pos) {
 func (p *Parser) parseLetPatternWithTry(startPos ast.Pos) ast.Expr {
 	p.nextToken() // move onto LPAREN or LBRACE
 	patPos := p.curPos()
+	errCountBefore := len(p.errors)
 	pat := p.parsePattern()
 	if !isIrrefutableLetPattern(pat) {
-		p.errors = append(p.errors, NewSuggestionError(
-			"PAR_LET_PATTERN",
-			patPos,
-			p.curToken,
-			"only irrefutable tuple/record patterns like 'let (a, b) = ...' or 'let {a, b} = ...' are allowed in 'let' bindings",
-			[]string{
-				"Use variables, '_', and nested tuples/records: let (a, (b, _)) = expr  or  let {name, ...} = rec",
-				"For refutable patterns (constructors, literals, lists), use 'match expr { ... }'",
-			},
-			"https://ailang.sunholo.com/docs/reference/language-syntax",
-		))
+		if len(p.errors) == errCountBefore {
+			p.errors = append(p.errors, NewSuggestionError(
+				"PAR_LET_PATTERN",
+				patPos,
+				p.curToken,
+				"only irrefutable tuple/record patterns like 'let (a, b) = ...' or 'let {a, b} = ...' are allowed in 'let' bindings",
+				[]string{
+					"Use variables, '_', and nested tuples/records: let (a, (b, _)) = expr  or  let {name, ...} = rec",
+					"For refutable patterns (constructors, literals, lists), use 'match expr { ... }'",
+				},
+				"https://ailang.sunholo.com/docs/reference/language-syntax",
+			))
+		}
 		return nil
 	}
 

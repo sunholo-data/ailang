@@ -287,7 +287,7 @@ func dispatchAnthropicSSEEvent(
 				fmt.Sprintf("anthropic: failed to parse message_start: %v", err), false)
 		}
 		out.Model = ev.Message.Model
-		out.InputTokens = ev.Message.Usage.InputTokens
+		out.InputTokens = ev.Message.Usage.totalInputTokens()
 		out.CacheReadInputTokens = ev.Message.Usage.CacheReadInputTokens
 		out.CacheCreationInputTokens = ev.Message.Usage.CacheCreationInputTokens
 
