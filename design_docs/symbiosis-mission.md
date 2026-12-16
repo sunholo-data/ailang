@@ -274,6 +274,18 @@ Inherits the shared mission-control routing. Overrides, if any, are decided at a
         prerequisite.
      The excerpts in the report come from Mark's private Claude Code sessions, so the baseline
      Markdown and JSON stay off git until they have been reviewed.
+   - *2026-12-16 attended search (Claude) — fault 3 answered:* the v1.1.0 held-out runs exist outside
+     the repo, under `~/models/finetune/pilot7d/`: `eval_g2d_motoko_ollama12b` (24 rows, the 18/24),
+     `eval_g2d_motoko_nvfp4` (12), `eval_g2d_pi_core` (24) and `eval_g2d_standard_core` (24). Each row
+     has pass/fail and `agent_transcript`, but that field holds **tool calls only**, with file contents
+     cut. The **tool results were not kept**: `run_g2d_motoko.sh` ran motoko from
+     `/tmp/mk-ollama-12b` (since wiped), and no pi session from 2026-12-11 is on disk. The 54
+     `~/dev/mk-12b` logs from 2026-12-11 are the chess swarm (`c9m`), not the held-out run. So
+     verify outcomes for the 12B's held-out run cannot be recovered. Consequences: (a) the analyzer
+     should read the `pilot7d` rows for call-level counts only; (b) **banking tool results is a
+     clause 1 prerequisite**: the run scripts must put the motoko workspace in a durable directory
+     under the run's output (not `/tmp`) and import each session with `ailang chains import-motoko`;
+     (c) a fresh held-out run of `marked/ailang-gemma-4-12b:v1.1.0` with logs kept is `[GPU-NEEDED]`.
 2. **Port the clause 3 analyzer to AILANG (D-6)**: medium. Starts after item 1's three faults are
    fixed and a Python baseline is banked.
    - The Python `tools/finetune/error_recovery_rate.py` is the **reference**. The AILANG port must
@@ -293,6 +305,16 @@ Inherits the shared mission-control routing. Overrides, if any, are decided at a
 4. **Place Inkling 2 Mini untrained**: clause 5, small. An earlier A/B exists at
    `eval_results/ab_inkling2mini_2026_11_24`; read it before planning a new run. Use the local-model-onboarding skill's
    checks first: does ollama or MLX support it, and does it fit in memory?
+   - *2026-12-16 attended read (Claude):* that A/B does not separate the models. Through pi on
+     OpenRouter, Inkling 2 Mini and Qwen 3.8 27B each passed 80/81 trials over 27 benchmarks (both
+     failed only `cp_60166`, 2/3). Inkling used fewer turns (median 5 vs 8) and fewer tokens (268k vs
+     391k). The on-device verdict of 2026-11-25 (`internal/modelreg/models.yml`) says: it runs on the
+     rig through ollama, decodes 1.8x faster than Qwen 3.8, but ollama 0.40.17's MLX prefix cache
+     missed on 23/32 turns, so long agent runs are slow; it also thinks to the 32k cap on hard
+     tasks. **No comparison with untrained Gemma 4 12B exists**, and that is what D-3 asks for. The
+     next step is an anchored ELO placement of the untrained model on the held-out Core set through
+     motoko, run alone (rolling-ELO rule), after the prefix-cache issue is re-checked on the current
+     ollama. Whether MLX can LoRA-train a looped MoE base is not yet checked.
 5. **Contract-sliced chess run**: clause 4, medium. Start after round 9 lands; the run 9 harness is
    the baseline.
 6. **One compiler-graded self-training round**: clause 2, large. Generate tasks, sample the 12B on
