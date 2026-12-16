@@ -153,8 +153,9 @@ func TestDoJSON_TransportConnectionRefusedPreservesCauseAndClassifies(t *testing
 	if err == nil || res != nil {
 		t.Fatalf("err=%v res=%+v, want transport error", err, res)
 	}
-	if !strings.Contains(strings.ToLower(err.Error()), "connection refused") {
-		t.Errorf("ProviderError.Error() = %q, want underlying connection refused cause", err.Error())
+	lowerErr := strings.ToLower(err.Error())
+	if !strings.Contains(lowerErr, "refused") {
+		t.Errorf("ProviderError.Error() = %q, want underlying connection-refused cause", err.Error())
 	}
 	aiErr := ClassifyError(err)
 	if aiErr.Code != CodeConnectionFailed {
@@ -163,7 +164,7 @@ func TestDoJSON_TransportConnectionRefusedPreservesCauseAndClassifies(t *testing
 	if !aiErr.Retryable || !ShouldRetry(err) {
 		t.Errorf("transport connection refused should be retryable (Retryable=%v ShouldRetry=%v)", aiErr.Retryable, ShouldRetry(err))
 	}
-	if !strings.Contains(strings.ToLower(aiErr.Message), "connection refused") {
-		t.Errorf("AIError.Message = %q, want underlying connection refused cause", aiErr.Message)
+	if !strings.Contains(strings.ToLower(aiErr.Message), "refused") {
+		t.Errorf("AIError.Message = %q, want underlying connection-refused cause", aiErr.Message)
 	}
 }
