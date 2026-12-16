@@ -53,6 +53,11 @@
       "tier": "experimental"
     },
     {
+      "name": "StreamResponse",
+      "alias": "{headers: list[StreamHeader], status: int}",
+      "tier": "experimental"
+    },
+    {
       "name": "StreamSource",
       "ctors": [
         "StreamSource(int)"
@@ -347,6 +352,65 @@
       },
       "name": "disconnect",
       "type": "(StreamConn)-\u003e()!{Stream}",
+      "effects": [
+        "Stream"
+      ],
+      "pure": false,
+      "tier": "experimental"
+    },
+    {
+      "ifc": {
+        "params": [
+          {
+            "name": "url",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          },
+          {
+            "name": "body",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          },
+          {
+            "name": "config",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          }
+        ],
+        "return": {
+          "constants": [],
+          "variables": []
+        },
+        "has_return_label": false,
+        "intrinsic": {
+          "constants": [],
+          "variables": []
+        },
+        "declassify": []
+      },
+      "name": "httpStreamPost",
+      "type": "(string,string,{headers: list[{name: string, value: string}]})-\u003eResult[StreamConn,StreamErrorKind]!{Stream}",
       "effects": [
         "Stream"
       ],
@@ -702,6 +766,41 @@
       },
       "name": "ssePost",
       "type": "(string,string,{headers: list[{name: string, value: string}]})-\u003eResult[StreamConn,StreamErrorKind]!{Stream}",
+      "effects": [
+        "Stream"
+      ],
+      "pure": false,
+      "tier": "experimental"
+    },
+    {
+      "ifc": {
+        "params": [
+          {
+            "name": "conn",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          }
+        ],
+        "return": {
+          "constants": [],
+          "variables": []
+        },
+        "has_return_label": false,
+        "intrinsic": {
+          "constants": [],
+          "variables": []
+        },
+        "declassify": []
+      },
+      "name": "sseResponse",
+      "type": "(StreamConn)-\u003eResult[{headers: list[{name: string, value: string}], status: int},StreamErrorKind]!{Stream}",
       "effects": [
         "Stream"
       ],

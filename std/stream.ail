@@ -67,6 +67,9 @@ export type StreamHeader = { name: string, value: string }
 -- Configuration for stream connections
 export type StreamConfig = { headers: [StreamHeader] }
 
+-- The HTTP response head of a stream connection, as received at connect time.
+export type StreamResponse = { status: int, headers: List[StreamHeader] }
+
 -- ============================================================================
 -- Stream Effect Wrappers
 -- ============================================================================
@@ -235,6 +238,24 @@ export func ssePost(url: string, body: string, config: { headers: [{ name: strin
 -- Returns Ok(StreamConn(id)) or Err(StreamErrorKind).
 export func ndjsonPost(url: string, body: string, config: { headers: [{ name: string, value: string }] }) -> Result[StreamConn, StreamErrorKind] ! {Stream} {
   _stream_ndjson_post(url, body, config)
+}
+
+-- Read the HTTP status and response headers of a live HTTP-backed stream connection.
+-- Works for connections opened by sseConnect, ssePost, ndjsonPost, or httpStreamPost.
+-- Returns Err(ProtocolError(...)) for WebSocket connections or closed/unknown handles.
+-- Charges no Stream budget unit (mirrors status).
+export func sseResponse(conn: StreamConn) -> Result[StreamResponse, StreamErrorKind] ! {Stream} {
+  _stream_sseResponse(conn)
+}
+
+-- Streaming HTTP POST with no response gate: any HTTP status, any Content-Type.
+-- Default request Accept header is "text/event-stream, application/json" (overridable
+-- via config.headers). Inspect status and response headers via sseResponse(conn).
+-- SSE framing is used when the server answers Content-Type: text/event-stream*;
+-- otherwise each non-empty body line is delivered as one SSEData("message", line) event.
+-- Choosing this function is the caller's explicit opt-in (ndjsonPost precedent).
+export func httpStreamPost(url: string, body: string, config: { headers: [{ name: string, value: string }] }) -> Result[StreamConn, StreamErrorKind] ! {Stream} {
+  _stream_httpStreamPost(url, body, config)
 }
 
 -- High-level SSE lifecycle: connect, register handler, run event loop, disconnect.
