@@ -12,14 +12,15 @@ import (
 
 // CREDENTIAL SEPARATION IS ENFORCED HERE, NOT REMEMBERED.
 //
-// Each Claude credential has exactly one holder:
+// Every local `claude` runs on ONE setup-token, CLAUDE_CODE_OAUTH_TOKEN, exported by ~/.zshenv from
+// ~/.config/ailang/secrets.env: Mark's interactive (herdr) sessions, the mission loops, and the World
+// agents they launch (43 of 43 processes measured 2026-12-16 carry the same token). A setup-token
+// has no refresh token, so sharing it is safe. Cloud executors hold their own setup-tokens.
 //
-//	Mark's interactive sessions   the normal login (keychain / ~/.claude/.credentials.json)
-//	local mission loops           CLAUDE_CODE_OAUTH_TOKEN, a `claude setup-token` in secrets.env
-//	cloud executors               their own setup-token in Secret Manager
-//
-// A login carries a refresh token. When a second process refreshes it, the token rotates and the
-// other holder's copy dies ("OAuth session expired and could not be refreshed"), or a
+// The REFRESHABLE login (keychain / ~/.claude/.credentials.json) is what a `claude` falls back to
+// when that variable is missing.
+// A login carries a refresh token. When a process refreshes it, the token rotates and every
+// other copy dies ("OAuth session expired and could not be refreshed"), or a
 // failed refresh blanks it. That has happened repeatedly: 2026-09-06 (a blanked keychain, 25h of
 // loop failures), 2026-10-07 (loops on the login, 16h), and 2026-12-16 (a mission quota
 // fallback that stripped CLAUDE_CODE_OAUTH_TOKEN and ran `claude -p /usage` on the login from
