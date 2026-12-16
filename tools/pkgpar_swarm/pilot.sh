@@ -71,6 +71,7 @@ PI_CTX=${PILOT_PI_CTX:-16384}
 PI_MAX_TOKENS=${PILOT_PI_MAX_TOKENS:-8192}
 PI_PROMPT_VERSION=${PILOT_PI_PROMPT_VERSION:-ft-compact-v1}
 OLLAMA_URL=${PILOT_OLLAMA_URL:-http://127.0.0.1:11434}
+LOCAL_CONCURRENCY=${PILOT_LOCAL_CONCURRENCY:-4}
 MOTOKO_REPO=${PILOT_MOTOKO_REPO:-$HOME/dev/mk-12b}
 MOTOKO_PROFILE=${PILOT_MOTOKO_PROFILE:-ollama_12b}
 MAX_TURNS=${PILOT_MAX_TURNS:-60}
@@ -137,6 +138,20 @@ if [ -n "$PI_MODELS$MK_MODELS" ]; then
 	nowait) rig_lock_acquire nowait pkgpar-pilot || { echo "the rig is busy (lock: $(cat "$RIG_LOCK_DIR/holder" 2>/dev/null))" >&2; exit 3; } ;;
 	*) echo "PILOT_RIG_LOCK must be wait or nowait" >&2; exit 2 ;;
 	esac
+	if [ "$OLLAMA_URL" != "http://127.0.0.1:11434" ]; then
+		for rm_m in $(curl -sS --max-time 5 -H "X-Rig-Lease: ${AILANG_RIG_LEASE:-}" http://127.0.0.1:11434/api/ps 2>/dev/null |
+			python3 -c 'import json,sys
+try:
+ d=json.load(sys.stdin)
+ for m in d.get("models") or []:
+  n=m.get("name","")
+  if n and "embed" not in n.lower(): print(n)
+except Exception: pass'); do
+			log "evicting resident :11434 model $rm_m before $OLLAMA_URL run"
+			curl -sS --max-time 10 -H "X-Rig-Lease: ${AILANG_RIG_LEASE:-}" -H "Content-Type: application/json" \
+				-d "{\"model\":\"$rm_m\",\"keep_alive\":0}" http://127.0.0.1:11434/api/generate >/dev/null 2>&1 || true
+		done
+	fi
 fi
 
 # ---------- setup ----------
@@ -700,6 +715,9 @@ arm_d_stage() {
 				if [ -f "$OUT/stage$k/tier-$p.txt" ]; then # redo: one tier above the last success
 					start=$(cat "$OUT/stage$k/tier-$p.txt")
 					case $start in FAIL) start=99 ;; DISPUTE) start=0 ;; *) start=$((start + 1)) ;; esac
+				fi
+				if [ -n "$PI_MODELS$MK_MODELS" ] && [ "$LOCAL_CONCURRENCY" -gt 0 ]; then
+					while [ "$(jobs -p | wc -l | tr -d ' ')" -ge "$LOCAL_CONCURRENCY" ]; do sleep 1; done
 				fi
 				escalate "$k" "$rd" "$p" "$start" &
 			done
