@@ -37,6 +37,7 @@ type GenerateRequest struct {
 	Think    *bool           `json:"think,omitempty"`
 	Format   json.RawMessage `json:"format,omitempty"`
 	Options  map[string]any  `json:"options"`
+	Images   []ImageData     `json:"images,omitempty"`
 }
 
 // GenerateResponse is one streamed /api/generate chunk.

@@ -4,6 +4,7 @@ package ollama
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -143,7 +144,14 @@ func (c *Client) Generate(ctx context.Context, req *ai.Request) (*ai.Response, e
 	if ai.RequestsImage(req) {
 		return nil, ai.NewProviderError("ollama", 0, "image generation not supported by provider \"ollama\" (model: "+req.Model+")", nil)
 	}
-	if err := ai.RejectUnsupportedInputMedia("ollama", req); err != nil {
+	legacyImages, err := ai.ExtractLegacyInputMedia("ollama", req, func() (bool, error) {
+		return c.supportsVision(ctx, req.Model)
+	})
+	if err != nil {
+		return nil, err
+	}
+	ollamaImages, err := toOllamaImagesStrict(legacyImages)
+	if err != nil {
 		return nil, err
 	}
 	// Start OTEL span
@@ -189,6 +197,7 @@ func (c *Client) Generate(ctx context.Context, req *ai.Request) (*ai.Response, e
 		System:  req.SystemPrompt,
 		Think:   resolveOllamaThink(req),
 		Options: options,
+		Images:  ollamaImages,
 	}
 
 	// Add JSON format if structured output requested
@@ -208,7 +217,7 @@ func (c *Client) Generate(ctx context.Context, req *ai.Request) (*ai.Response, e
 	start := time.Now()
 	var ttft time.Duration
 	firstChunk := true
-	err := c.client.Generate(ctx, genReq, func(resp wire.GenerateResponse) error {
+	err = c.client.Generate(ctx, genReq, func(resp wire.GenerateResponse) error {
 		if firstChunk {
 			ttft = time.Since(start)
 			firstChunk = false
@@ -291,6 +300,32 @@ func resolveOllamaThink(req *ai.Request) *bool {
 		return &f
 	}
 	return nil
+}
+
+// toOllamaImagesStrict converts validated single-shot image parts into Ollama
+// wire ImageData, decoding each normalized base64 payload so encoding/json
+// writes it exactly once on the wire. Unlike step's toOllamaImages (which skips
+// undecodable entries), any malformed or empty image aborts the whole batch
+// with a non-retryable SchemaValidation AIError before /api/generate is called.
+func toOllamaImagesStrict(imgs []ai.ImagePart) ([]wire.ImageData, error) {
+	if len(imgs) == 0 {
+		return nil, nil
+	}
+	out := make([]wire.ImageData, 0, len(imgs))
+	for i, img := range imgs {
+		b64 := strings.TrimSpace(rawBase64(img.Source))
+		if b64 == "" {
+			return nil, ai.NewAIError(ai.CodeSchemaValidation,
+				fmt.Sprintf("ollama: media[%d]: empty image payload", i), false)
+		}
+		raw, err := base64.StdEncoding.DecodeString(b64)
+		if err != nil {
+			return nil, ai.NewAIError(ai.CodeSchemaValidation,
+				fmt.Sprintf("ollama: media[%d]: invalid base64 image payload: %v", i, err), false)
+		}
+		out = append(out, wire.ImageData(raw))
+	}
+	return out, nil
 }
 
 // Name implements ai.Provider.
