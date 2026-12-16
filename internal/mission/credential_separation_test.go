@@ -68,7 +68,7 @@ func TestNoMissionCodeRunsClaudeOnTheLogin(t *testing.T) {
 				return nil
 			}
 			comment, ok := exts[filepath.Ext(path)]
-			if !ok || path == self {
+			if !ok || filepath.Clean(path) == filepath.Clean(self) {
 				return nil
 			}
 			f, err := os.Open(path)
