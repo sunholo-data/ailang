@@ -45,6 +45,19 @@ export type ProcessOutput = {
   resolvedPath: string
 }
 
+-- Environment variable key/value pair for execWith
+export type ProcessEnvVar = { key: string, value: string }
+
+-- Per-call options for execWith
+export type ExecOptions = {
+  cmd: string,
+  args: [string],
+  env: [ProcessEnvVar],
+  clearEnv: bool,
+  cwd: string,
+  timeoutMs: int
+}
+
 -- Execute a command and return raw bytes output
 --
 -- Returns Ok(ProcessOutput) for completed processes (any exit code).
@@ -66,6 +79,17 @@ export func exec(
   args: [string]
 ) -> Result[ProcessOutput, ProcessError] ! {Process} {
   _process_exec(cmd, args)
+}
+
+-- Execute a command with per-call environment, working directory, and timeout.
+--
+-- Returns Ok(ProcessOutput) for completed processes (any exit code).
+-- Returns Err(ProcessError) for infrastructure or policy failures.
+-- Under confined Process mode (--policy restricted mode), fails closed with Err(NotAllowed(...)).
+export func execWith(
+  opts: ExecOptions
+) -> Result[ProcessOutput, ProcessError] ! {Process} {
+  _process_exec_with(opts)
 }
 
 -- TODO: execText convenience wrapper (requires constructor call resolution fix)

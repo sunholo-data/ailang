@@ -108,6 +108,51 @@
             }
           },
           {
+            "name": "key",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          }
+        ],
+        "return": {
+          "constants": [],
+          "variables": []
+        },
+        "has_return_label": false,
+        "intrinsic": {
+          "constants": [],
+          "variables": []
+        },
+        "declassify": []
+      },
+      "name": "hmacSha256Bytes",
+      "type": "(bytes,bytes)-\u003ebytes",
+      "effects": [],
+      "pure": true,
+      "tier": "experimental"
+    },
+    {
+      "ifc": {
+        "params": [
+          {
+            "name": "message",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          },
+          {
             "name": "signature",
             "label": {
               "constants": [],
@@ -211,6 +256,39 @@
       },
       "name": "sha256Hex",
       "type": "(string)-\u003estring",
+      "effects": [],
+      "pure": true,
+      "tier": "experimental"
+    },
+    {
+      "ifc": {
+        "params": [
+          {
+            "name": "input",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          }
+        ],
+        "return": {
+          "constants": [],
+          "variables": []
+        },
+        "has_return_label": false,
+        "intrinsic": {
+          "constants": [],
+          "variables": []
+        },
+        "declassify": []
+      },
+      "name": "sha256Raw",
+      "type": "(bytes)-\u003ebytes",
       "effects": [],
       "pure": true,
       "tier": "experimental"

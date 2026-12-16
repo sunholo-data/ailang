@@ -108,7 +108,7 @@ func (c *Client) Step(ctx context.Context, req *ai.Request) (*ai.Response, error
 	defer span.End()
 
 	// M-AI-REASONING-EFFORT: resolve reasoning controls BEFORE building/marshaling.
-	reasoning, rErr := ai.ResolveReasoning(req, "openai", req.Model)
+	reasoning, rErr := ai.ResolveReasoning(req, c.effectiveReasoningProvider(), req.Model)
 	if rErr != nil {
 		ai.RecordSpanError(span, rErr)
 		return nil, rErr
@@ -336,7 +336,11 @@ func BuildChatStepRequest(req *ai.Request, reasoning ai.ReasoningDecision) (*Cha
 		Model: req.Model,
 	}
 	if reasoning.Kind == ai.ReasoningEffortKind {
-		out.ReasoningEffort = reasoning.Effort
+		if reasoning.Effort == ai.ReasoningEffortOff {
+			out.ReasoningEffort = "none"
+		} else {
+			out.ReasoningEffort = reasoning.Effort
+		}
 	}
 	if req.MaxTokens > 0 {
 		// GPT-5+ and o-series require max_completion_tokens; legacy models

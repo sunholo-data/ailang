@@ -15,7 +15,9 @@ import (
 func init() {
 	registerSha256Hex()
 	registerSha256Bytes()
+	registerSha256Raw()
 	registerHmacSha256()
+	registerHmacSha256Bytes()
 	registerConstantTimeEqual()
 }
 
@@ -108,6 +110,52 @@ func sha256BytesImpl(_ *effects.EffContext, args []eval.Value) (eval.Value, erro
 	return &eval.StringValue{Value: hex.EncodeToString(hash[:])}, nil
 }
 
+// registerSha256Raw registers _crypto_sha256raw: bytes -> bytes
+func registerSha256Raw() {
+	err := RegisterEffectBuiltin(BuiltinSpec{
+		Module:  "std/crypto",
+		Name:    "_crypto_sha256raw",
+		NumArgs: 1,
+		IsPure:  true,
+		Effect:  "",
+		Type:    makeSha256RawType,
+		Impl:    sha256RawImpl,
+		Metadata: &BuiltinMetadata{
+			Description: "SHA-256 hash of raw bytes, returned as raw 32-byte digest",
+			Params: []ParamDoc{
+				{Name: "input", Description: "The bytes to hash"},
+			},
+			Returns: "Raw 32-byte SHA-256 digest",
+			Examples: []Example{
+				{Code: `_crypto_sha256raw(b)`, Description: "Returns raw 32-byte SHA-256 digest"},
+			},
+			Since:     "v1.1.0",
+			Stability: StabilityExperimental,
+			Tags:      []string{"crypto", "hash", "sha256", "bytes", "security"},
+			Category:  "crypto",
+		},
+	})
+	if err != nil {
+		panic(fmt.Sprintf("failed to register _crypto_sha256raw: %v", err))
+	}
+}
+
+func makeSha256RawType() types.Type {
+	T := types.NewBuilder()
+	return T.Func(T.Bytes()).Returns(T.Bytes()).Build()
+}
+
+func sha256RawImpl(_ *effects.EffContext, args []eval.Value) (eval.Value, error) {
+	bytesVal, ok := args[0].(*eval.BytesValue)
+	if !ok {
+		return nil, fmt.Errorf("_crypto_sha256raw: expected Bytes, got %T", args[0])
+	}
+	hash := sha256.Sum256(bytesVal.Value)
+	out := make([]byte, len(hash))
+	copy(out, hash[:])
+	return &eval.BytesValue{Value: out}, nil
+}
+
 // registerHmacSha256 registers _crypto_hmacsha256: (string, string) -> string
 func registerHmacSha256() {
 	err := RegisterEffectBuiltin(BuiltinSpec{
@@ -156,6 +204,56 @@ func hmacSha256Impl(_ *effects.EffContext, args []eval.Value) (eval.Value, error
 	mac := hmac.New(sha256.New, []byte(keyVal.Value))
 	mac.Write([]byte(msgVal.Value))
 	return &eval.StringValue{Value: hex.EncodeToString(mac.Sum(nil))}, nil
+}
+
+// registerHmacSha256Bytes registers _crypto_hmacsha256bytes: (bytes, bytes) -> bytes
+func registerHmacSha256Bytes() {
+	err := RegisterEffectBuiltin(BuiltinSpec{
+		Module:  "std/crypto",
+		Name:    "_crypto_hmacsha256bytes",
+		NumArgs: 2,
+		IsPure:  true,
+		Effect:  "",
+		Type:    makeHmacSha256BytesType,
+		Impl:    hmacSha256BytesImpl,
+		Metadata: &BuiltinMetadata{
+			Description: "Byte-oriented HMAC-SHA256 keyed hash returning the raw 32-byte MAC",
+			Params: []ParamDoc{
+				{Name: "message", Description: "The message bytes to authenticate"},
+				{Name: "key", Description: "The raw secret key bytes"},
+			},
+			Returns: "Raw 32-byte HMAC-SHA256 digest",
+			Examples: []Example{
+				{Code: `_crypto_hmacsha256bytes(msgBytes, keyBytes)`, Description: "Returns raw 32-byte HMAC-SHA256 digest"},
+			},
+			Since:     "v1.1.0",
+			Stability: StabilityExperimental,
+			Tags:      []string{"crypto", "hmac", "sha256", "bytes", "authentication", "security"},
+			Category:  "crypto",
+		},
+	})
+	if err != nil {
+		panic(fmt.Sprintf("failed to register _crypto_hmacsha256bytes: %v", err))
+	}
+}
+
+func makeHmacSha256BytesType() types.Type {
+	T := types.NewBuilder()
+	return T.Func(T.Bytes(), T.Bytes()).Returns(T.Bytes()).Build()
+}
+
+func hmacSha256BytesImpl(_ *effects.EffContext, args []eval.Value) (eval.Value, error) {
+	msgVal, ok := args[0].(*eval.BytesValue)
+	if !ok {
+		return nil, fmt.Errorf("_crypto_hmacsha256bytes: expected Bytes for message, got %T", args[0])
+	}
+	keyVal, ok := args[1].(*eval.BytesValue)
+	if !ok {
+		return nil, fmt.Errorf("_crypto_hmacsha256bytes: expected Bytes for key, got %T", args[1])
+	}
+	mac := hmac.New(sha256.New, keyVal.Value)
+	mac.Write(msgVal.Value)
+	return &eval.BytesValue{Value: mac.Sum(nil)}, nil
 }
 
 // registerConstantTimeEqual registers _crypto_constanttimeequal: (string, string) -> bool

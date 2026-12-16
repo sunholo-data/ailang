@@ -1,6 +1,7 @@
 package effects
 
 import (
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -67,7 +68,7 @@ func TestSelectEvents_SingleSource(t *testing.T) {
 		src.Send(streamEvent{kind: "message", text: "b"})
 	}()
 
-	err := selectEventsLoop(
+	reason, err := selectEventsLoop(
 		[]EventSource{src},
 		&eval.UnitValue{}, // dummy handler value (fnCaller ignores it)
 		fnCaller,
@@ -76,6 +77,9 @@ func TestSelectEvents_SingleSource(t *testing.T) {
 	)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
+	}
+	if reason.kind != "HandlerStopped" {
+		t.Errorf("reason = %q, want HandlerStopped", reason.kind)
 	}
 	if len(handler.events) != 2 {
 		t.Fatalf("expected 2 events, got %d: %v", len(handler.events), handler.events)
@@ -99,7 +103,7 @@ func TestSelectEvents_PriorityOrdering(t *testing.T) {
 	// Small delay to ensure events are buffered
 	time.Sleep(10 * time.Millisecond)
 
-	err := selectEventsLoop(
+	_, err := selectEventsLoop(
 		[]EventSource{low, high}, // Passed in wrong order — mux should sort by priority
 		&eval.UnitValue{},
 		fnCaller,
@@ -138,7 +142,7 @@ func TestSelectEvents_RoundRobinSamePriority(t *testing.T) {
 
 	time.Sleep(10 * time.Millisecond)
 
-	err := selectEventsLoop(
+	_, err := selectEventsLoop(
 		[]EventSource{a, b},
 		&eval.UnitValue{},
 		fnCaller,
@@ -174,7 +178,7 @@ func TestSelectEvents_HandlerReturnsFalse(t *testing.T) {
 	src.Send(streamEvent{kind: "message", text: "only"})
 	src.Send(streamEvent{kind: "message", text: "ignored"})
 
-	err := selectEventsLoop(
+	reason, err := selectEventsLoop(
 		[]EventSource{src},
 		&eval.UnitValue{},
 		fnCaller,
@@ -183,6 +187,9 @@ func TestSelectEvents_HandlerReturnsFalse(t *testing.T) {
 	)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
+	}
+	if reason.kind != "HandlerStopped" {
+		t.Errorf("reason = %q, want HandlerStopped", reason.kind)
 	}
 	if len(handler.events) != 1 {
 		t.Fatalf("expected 1 event (handler said stop), got %d", len(handler.events))
@@ -204,7 +211,7 @@ func TestSelectEvents_SourceCloseOthersContine(t *testing.T) {
 		persistent.Send(streamEvent{kind: "source_text", sourceName: "persistent", text: "p1"})
 	}()
 
-	err := selectEventsLoop(
+	_, err := selectEventsLoop(
 		[]EventSource{closeable, persistent},
 		&eval.UnitValue{},
 		fnCaller,
@@ -225,7 +232,7 @@ func TestSelectEvents_IdleTimeout(t *testing.T) {
 	fnCaller := mockFnCaller(handler)
 
 	// Don't send any events — idle timeout should fire
-	err := selectEventsLoop(
+	reason, err := selectEventsLoop(
 		[]EventSource{src},
 		&eval.UnitValue{},
 		fnCaller,
@@ -234,6 +241,9 @@ func TestSelectEvents_IdleTimeout(t *testing.T) {
 	)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
+	}
+	if reason.kind != "IdleTimedOut" {
+		t.Errorf("reason = %q, want IdleTimedOut", reason.kind)
 	}
 	// Should have received a StreamError (timeout)
 	if len(handler.events) != 1 {
@@ -248,7 +258,7 @@ func TestSelectEvents_NoSources(t *testing.T) {
 	handler := &testHandler{}
 	fnCaller := mockFnCaller(handler)
 
-	err := selectEventsLoop(
+	_, err := selectEventsLoop(
 		[]EventSource{},
 		&eval.UnitValue{},
 		fnCaller,
@@ -258,4 +268,168 @@ func TestSelectEvents_NoSources(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for empty sources")
 	}
+}
+
+func makeSelectOptionsRec(idleMs, maxMs int) eval.Value {
+	return &eval.RecordValue{
+		Fields: map[string]eval.Value{
+			"idleTimeoutMs": &eval.IntValue{Value: idleMs},
+			"maxDurationMs": &eval.IntValue{Value: maxMs},
+		},
+	}
+}
+
+func TestSelectEventsWith_AllStopReasons(t *testing.T) {
+	t.Run("AllSourcesClosed", func(t *testing.T) {
+		ctx := NewEffContext(nil)
+		ctx.Stream = NewStreamContext()
+		src := newMockSource("s", 1, 10)
+		src.Send(streamEvent{kind: "message", text: "one"})
+		src.Close()
+		id := ctx.Stream.AcquireSource(src)
+		handler := &testHandler{}
+		ctx.FnCaller = mockFnCaller(handler)
+
+		res, err := StreamSelectEventsWith(ctx, []eval.Value{
+			&eval.ListValue{Elements: []eval.Value{makeStreamSource(id)}},
+			makeSelectOptionsRec(0, 0),
+			&eval.UnitValue{},
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		tv := res.(*eval.TaggedValue)
+		if tv.ModulePath != "std/stream" || tv.TypeName != "SelectStopReason" || tv.CtorName != "AllSourcesClosed" {
+			t.Errorf("got %+v, want AllSourcesClosed", tv)
+		}
+	})
+
+	t.Run("HandlerStopped", func(t *testing.T) {
+		ctx := NewEffContext(nil)
+		ctx.Stream = NewStreamContext()
+		src := newMockSource("s", 1, 10)
+		src.Send(streamEvent{kind: "message", text: "one"})
+		id := ctx.Stream.AcquireSource(src)
+		handler := &testHandler{stopAfter: 1}
+		ctx.FnCaller = mockFnCaller(handler)
+
+		res, err := StreamSelectEventsWith(ctx, []eval.Value{
+			&eval.ListValue{Elements: []eval.Value{makeStreamSource(id)}},
+			makeSelectOptionsRec(0, 0),
+			&eval.UnitValue{},
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if res.(*eval.TaggedValue).CtorName != "HandlerStopped" {
+			t.Errorf("got %+v, want HandlerStopped", res)
+		}
+	})
+
+	t.Run("IdleTimedOut_Override", func(t *testing.T) {
+		ctx := NewEffContext(nil)
+		ctx.Stream = NewStreamContext() // default 60s idle
+		src := newMockSource("s", 1, 10)
+		id := ctx.Stream.AcquireSource(src)
+		handler := &testHandler{}
+		ctx.FnCaller = mockFnCaller(handler)
+
+		res, err := StreamSelectEventsWith(ctx, []eval.Value{
+			&eval.ListValue{Elements: []eval.Value{makeStreamSource(id)}},
+			makeSelectOptionsRec(50, 0),
+			&eval.UnitValue{},
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if res.(*eval.TaggedValue).CtorName != "IdleTimedOut" {
+			t.Errorf("got %+v, want IdleTimedOut", res)
+		}
+	})
+
+	t.Run("MaxDurationReached_Override", func(t *testing.T) {
+		ctx := NewEffContext(nil)
+		ctx.Stream = NewStreamContext() // default 5m max
+		src := newMockSource("s", 1, 10)
+		id := ctx.Stream.AcquireSource(src)
+		handler := &testHandler{}
+		ctx.FnCaller = mockFnCaller(handler)
+
+		stop := make(chan struct{})
+		defer close(stop)
+		go func() {
+			ticker := time.NewTicker(15 * time.Millisecond)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-stop:
+					return
+				case <-ticker.C:
+					src.Send(streamEvent{kind: "message", text: "tick"})
+				}
+			}
+		}()
+
+		res, err := StreamSelectEventsWith(ctx, []eval.Value{
+			&eval.ListValue{Elements: []eval.Value{makeStreamSource(id)}},
+			makeSelectOptionsRec(500, 75),
+			&eval.UnitValue{},
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if res.(*eval.TaggedValue).CtorName != "MaxDurationReached" {
+			t.Errorf("got %+v, want MaxDurationReached", res)
+		}
+	})
+
+	t.Run("HandlerError", func(t *testing.T) {
+		ctx := NewEffContext(nil)
+		ctx.Stream = NewStreamContext()
+		src := newMockSource("s", 1, 10)
+		src.Send(streamEvent{kind: "message", text: "trigger"})
+		id := ctx.Stream.AcquireSource(src)
+		ctx.FnCaller = func(_ eval.Value, arg eval.Value) (eval.Value, error) {
+			if tv, ok := arg.(*eval.TaggedValue); ok && tv.CtorName == "Message" {
+				return nil, errors.New("boom")
+			}
+			return &eval.BoolValue{Value: false}, nil
+		}
+
+		res, err := StreamSelectEventsWith(ctx, []eval.Value{
+			&eval.ListValue{Elements: []eval.Value{makeStreamSource(id)}},
+			makeSelectOptionsRec(0, 0),
+			&eval.UnitValue{},
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		tv := res.(*eval.TaggedValue)
+		if tv.CtorName != "HandlerError" || len(tv.Fields) != 1 || tv.Fields[0].(*eval.StringValue).Value != "boom" {
+			t.Errorf("got %+v, want HandlerError(\"boom\")", tv)
+		}
+	})
+
+	t.Run("NegativeOptionsRejected", func(t *testing.T) {
+		ctx := NewEffContext(nil)
+		ctx.Stream = NewStreamContext()
+		src := newMockSource("s", 1, 10)
+		id := ctx.Stream.AcquireSource(src)
+		ctx.FnCaller = mockFnCaller(&testHandler{})
+
+		if _, err := StreamSelectEventsWith(ctx, []eval.Value{
+			&eval.ListValue{Elements: []eval.Value{makeStreamSource(id)}},
+			makeSelectOptionsRec(-1, 0),
+			&eval.UnitValue{},
+		}); err == nil {
+			t.Error("expected error for negative idleTimeoutMs")
+		}
+		if _, err := StreamSelectEventsWith(ctx, []eval.Value{
+			&eval.ListValue{Elements: []eval.Value{makeStreamSource(id)}},
+			makeSelectOptionsRec(0, -10),
+			&eval.UnitValue{},
+		}); err == nil {
+			t.Error("expected error for negative maxDurationMs")
+		}
+	})
 }

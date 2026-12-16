@@ -422,6 +422,77 @@ func aiStepWithCacheImpl(ctx *effects.EffContext, args []eval.Value) (eval.Value
 }
 
 // ============================================================================
+// _ai_step_with_options: options-aware variant of _ai_step_with_cache
+// (M-AI-REASONING-EFFORT-LEVELS, v1.1.0)
+// ============================================================================
+
+func registerAIStepWithOptions() {
+	err := RegisterEffectBuiltin(BuiltinSpec{
+		Module:  "std/ai",
+		Name:    "_ai_step_with_options",
+		NumArgs: 5, // model, messages, tools, cache_breakpoints, options
+		Effect:  "AI",
+		Type:    makeAIStepWithOptionsType,
+		Impl:    aiStepWithOptionsImpl,
+		Metadata: &BuiltinMetadata{
+			Description: "Options-aware multi-turn AI completion returning Result[StepResult, AIError]",
+			LongDesc: `Identical to _ai_step_with_cache except it accepts a 5th argument: a JSON
+options string ("" or "{}" = handler defaults).
+
+Supported keys:
+  - "reasoning_effort": "off" | "low" | "medium" | "high" | "xhigh" | "max"
+
+Non-empty per-call reasoning_effort overrides the handler default
+(--ai-reasoning-effort); empty or omitted inherits the handler default.
+Unknown keys or invalid values fail loudly with Err(AIError{code: "SchemaValidation", retryable: false}).`,
+			Params: []ParamDoc{
+				{Name: "model", Description: "Model ID (or empty for handler default)"},
+				{Name: "messages", Description: "Conversation as list[Message]"},
+				{Name: "tools", Description: "Tool catalog as list[ToolSchema]"},
+				{Name: "cache_breakpoints", Description: "Opt-in cache hints as list[CacheBreakpoint]"},
+				{Name: "options", Description: `JSON options string ("" or "{}" for defaults; supported keys: reasoning_effort)`},
+			},
+			Returns: "Result[StepResult, AIError]",
+			SeeAlso: []string{
+				"_ai_step",
+				"_ai_step_with_cache",
+				"std/ai.stepWithOptions",
+			},
+			Since:     "v1.1.0",
+			Stability: StabilityExperimental,
+			Tags:      []string{"ai", "result", "tool-use", "multi-turn", "agent", "cache", "reasoning"},
+			Category:  "ai",
+		},
+	})
+	if err != nil {
+		panic("failed to register _ai_step_with_options builtin: " + err.Error())
+	}
+}
+
+func makeAIStepWithOptionsType() types.Type {
+	T := types.NewBuilder()
+	// (model: string, messages: list[Message], tools: list[ToolSchema],
+	//  cache_breakpoints: list[CacheBreakpoint], options: string)
+	//   -> Result[StepResult, AIError] ! {AI}
+	return T.Func(
+		T.String(),
+		T.List(messageRecordType(T)),
+		T.List(toolSchemaRecordType(T)),
+		T.List(cacheBreakpointRecordType(T)),
+		T.String(),
+	).
+		Returns(T.App("Result", stepResultRecordType(T), aiErrorRecordType(T))).
+		Effects("AI")
+}
+
+func aiStepWithOptionsImpl(ctx *effects.EffContext, args []eval.Value) (eval.Value, error) {
+	if err := ctx.RequireCapWithBudget("AI", ""); err != nil {
+		return nil, err
+	}
+	return effects.Call(ctx, "AI", "stepWithOptions", args)
+}
+
+// ============================================================================
 // _ai_step_with_stream: streaming variant of _ai_step_with_cache
 // (M-AI-STEP-STREAMING, v0.18.7)
 // ============================================================================

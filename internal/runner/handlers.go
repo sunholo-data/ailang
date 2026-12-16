@@ -123,6 +123,21 @@ type StreamOptions struct {
 	AllowDomains   string
 	AllowLocalhost bool
 	MaxMessage     string // --stream-max-message; "" = the 1MB default
+	IdleTimeout    string // --stream-idle-timeout; "" = the 60s default
+	MaxDuration    string // --stream-max-duration; "" = the 5m default
+}
+
+// ParseStreamDuration parses --stream-idle-timeout or --stream-max-duration:
+// a positive Go duration (e.g. 10m, 1h). Zero, negative, or malformed is an error.
+func ParseStreamDuration(flagName, text string) (time.Duration, error) {
+	d, err := time.ParseDuration(text)
+	if err != nil {
+		return 0, fmt.Errorf("%s: invalid duration %q: %w", flagName, text, err)
+	}
+	if d <= 0 {
+		return 0, fmt.Errorf("%s must be positive, got %q", flagName, text)
+	}
+	return d, nil
 }
 
 // ParseStreamMaxMessage parses --stream-max-message: a positive byte size
@@ -258,11 +273,18 @@ func SetupNetHandler(effCtx *effects.EffContext, allowHTTP bool, allowDomains st
 
 // SetupStreamHandler initializes the Stream effect context if the capability is granted.
 // Stream provides bidirectional WebSocket connections (M-STREAM-BIDI).
-// --stream-max-message without --caps Stream is an error, not an ignored flag.
+// --stream-max-message, --stream-idle-timeout, and --stream-max-duration without
+// --caps Stream are errors, not ignored flags.
 func SetupStreamHandler(effCtx *effects.EffContext, opts StreamOptions) error {
 	if !effCtx.HasCap("Stream") {
 		if opts.MaxMessage != "" {
 			return fmt.Errorf("--stream-max-message needs --caps Stream")
+		}
+		if opts.IdleTimeout != "" {
+			return fmt.Errorf("--stream-idle-timeout needs --caps Stream")
+		}
+		if opts.MaxDuration != "" {
+			return fmt.Errorf("--stream-max-duration needs --caps Stream")
 		}
 		return nil
 	}
@@ -275,6 +297,20 @@ func SetupStreamHandler(effCtx *effects.EffContext, opts StreamOptions) error {
 			return err
 		}
 		effCtx.Stream.MaxMessageSize = n
+	}
+	if opts.IdleTimeout != "" {
+		d, err := ParseStreamDuration("--stream-idle-timeout", opts.IdleTimeout)
+		if err != nil {
+			return err
+		}
+		effCtx.Stream.IdleTimeout = d
+	}
+	if opts.MaxDuration != "" {
+		d, err := ParseStreamDuration("--stream-max-duration", opts.MaxDuration)
+		if err != nil {
+			return err
+		}
+		effCtx.Stream.MaxDuration = d
 	}
 	for _, d := range strings.Split(opts.AllowDomains, ",") {
 		if d = strings.TrimSpace(d); d != "" {

@@ -201,7 +201,10 @@ func init() {
 	RegisterOp("Stream", "sourceOfConn", StreamSourceOfConn)
 	RegisterOp("Stream", "asyncReadStdinLines", StreamAsyncReadStdinLines)
 	RegisterOp("Stream", "selectEvents", StreamSelectEvents)
+	RegisterOp("Stream", "selectEventsWith", StreamSelectEventsWith)
 	RegisterOp("Stream", "asyncExecProcess", StreamAsyncExecProcess)
+	RegisterOp("Stream", "asyncExecProcessLines", StreamAsyncExecProcessLines)
+	RegisterOp("Stream", "asyncExecProcessStream", StreamAsyncExecProcessStream)
 }
 
 // streamSend sends a message on a connection.
@@ -363,7 +366,7 @@ func StreamRunEventLoop(ctx *EffContext, args []eval.Value) (eval.Value, error) 
 	source := NewConnSource(conn, fmt.Sprintf("conn:%d", connID), 0)
 	sources := []EventSource{source}
 
-	err = selectEventsLoop(sources, handler, ctx.FnCaller, conn.idleTimeout, conn.maxDuration)
+	_, err = selectEventsLoop(sources, handler, ctx.FnCaller, conn.idleTimeout, conn.maxDuration)
 	if err != nil {
 		return nil, fmt.Errorf("_stream_runEventLoop: %w", err)
 	}
@@ -612,6 +615,17 @@ func eventToADT(evt streamEvent) eval.Value {
 			Fields: []eval.Value{
 				&eval.StringValue{Value: evt.sourceName},
 				&eval.BytesValue{Value: evt.data},
+			},
+		}
+	case "process_exited":
+		// M-STD-STREAM-PROCESS-LIFECYCLE: ProcessExited(sourceName, exitCode)
+		return &eval.TaggedValue{
+			ModulePath: "std/stream",
+			TypeName:   "StreamEvent",
+			CtorName:   "ProcessExited",
+			Fields: []eval.Value{
+				&eval.StringValue{Value: evt.sourceName},
+				&eval.IntValue{Value: evt.code},
 			},
 		}
 	default:

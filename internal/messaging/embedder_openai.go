@@ -17,6 +17,7 @@ type OpenAIEmbedder struct {
 	dimension int
 	timeout   time.Duration
 	client    *http.Client
+	embedURL  string // defaults to https://api.openai.com/v1/embeddings when empty
 }
 
 // NewOpenAIEmbedder creates a new OpenAI-based embedder.
@@ -64,7 +65,7 @@ func detectOpenAIDimension(model string) int {
 
 type openaiEmbedRequest struct {
 	Model string `json:"model"`
-	Input string `json:"input"`
+	Input any    `json:"input"`
 }
 
 type openaiEmbedResponse struct {
@@ -126,7 +127,11 @@ func (e *OpenAIEmbedder) embedSingle(text string) ([]float32, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), e.timeout)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(ctx, "POST", "https://api.openai.com/v1/embeddings", bytes.NewReader(body))
+	endpoint := e.embedURL
+	if endpoint == "" {
+		endpoint = "https://api.openai.com/v1/embeddings"
+	}
+	req, err := http.NewRequestWithContext(ctx, "POST", endpoint, bytes.NewReader(body))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
@@ -164,17 +169,79 @@ func (e *OpenAIEmbedder) embedSingle(text string) ([]float32, error) {
 	return embedResp.Data[0].Embedding, nil
 }
 
-// EmbedBatch generates embeddings for multiple texts.
-func (e *OpenAIEmbedder) EmbedBatch(texts []string) ([][]float32, error) {
-	results := make([][]float32, len(texts))
-	for i, text := range texts {
-		emb, err := e.Embed(text)
-		if err != nil {
-			return nil, fmt.Errorf("failed to embed text %d: %w", i, err)
+const openaiEmbedBatchSize = 128
+
+func (e *OpenAIEmbedder) embedBatchChunk(batch []string) ([][]float32, error) {
+	reqBody := openaiEmbedRequest{
+		Model: e.model,
+		Input: batch,
+	}
+
+	body, err := json.Marshal(reqBody)
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal request: %w", err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), e.timeout)
+	defer cancel()
+
+	endpoint := e.embedURL
+	if endpoint == "" {
+		endpoint = "https://api.openai.com/v1/embeddings"
+	}
+	req, err := http.NewRequestWithContext(ctx, "POST", endpoint, bytes.NewReader(body))
+	if err != nil {
+		return nil, fmt.Errorf("failed to create request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+e.apiKey)
+
+	resp, err := e.client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("openai embed batch request failed: %w", err)
+	}
+	defer resp.Body.Close()
+
+	respBody, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read response: %w", err)
+	}
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, embedHTTPError{provider: "openai", status: resp.StatusCode, body: string(respBody)}
+	}
+
+	var embedResp openaiEmbedResponse
+	if err := json.Unmarshal(respBody, &embedResp); err != nil {
+		return nil, fmt.Errorf("failed to parse response: %w", err)
+	}
+
+	if embedResp.Error != nil {
+		return nil, fmt.Errorf("openai embed error: %s", embedResp.Error.Message)
+	}
+
+	if len(embedResp.Data) != len(batch) {
+		return nil, fmt.Errorf("openai embed batch count mismatch: got %d embeddings for %d inputs", len(embedResp.Data), len(batch))
+	}
+
+	results := make([][]float32, len(batch))
+	seen := make([]bool, len(batch))
+	for _, item := range embedResp.Data {
+		if item.Index < 0 || item.Index >= len(batch) {
+			return nil, fmt.Errorf("openai embed batch index %d out of range [0, %d)", item.Index, len(batch))
 		}
-		results[i] = emb
+		if seen[item.Index] {
+			return nil, fmt.Errorf("openai embed batch duplicate index %d", item.Index)
+		}
+		seen[item.Index] = true
+		results[item.Index] = item.Embedding
 	}
 	return results, nil
+}
+
+// EmbedBatch generates embeddings for multiple texts using batched /v1/embeddings requests.
+func (e *OpenAIEmbedder) EmbedBatch(texts []string) ([][]float32, error) {
+	return embedBatchWithChunking(texts, openaiEmbedBatchSize, e.embedBatchChunk)
 }
 
 // Dimension returns the embedding dimension.

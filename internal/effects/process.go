@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -94,6 +95,7 @@ func splitSubcommandEntry(entry string) (cmd string, chain []string, err error) 
 
 func init() {
 	RegisterOp("Process", "exec", processExec)
+	RegisterOp("Process", "execWith", processExecWith)
 }
 
 // processExec implements Process.exec(cmd: String, args: List[String])
@@ -155,13 +157,249 @@ func processExec(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 		}
 	}
 
+	return runExecCommand(pc, cmdName, resolvedPath, cmdArgs, confinedEnvironment, ctx.Env.Sandbox, pc.Timeout)
+}
+
+type execEnvEntry struct {
+	key   string
+	value string
+}
+
+// processExecWith implements Process.execWith(opts: ExecOptions)
+//
+//	-> Result[ProcessOutput, ProcessError] ! {Process}
+//
+// Executes an external command with per-call environment, working directory,
+// and timeout overrides. Fail-closed under confined Process mode.
+func processExecWith(ctx *EffContext, args []eval.Value) (eval.Value, error) {
+	if len(args) != 1 {
+		return nil, fmt.Errorf("execWith: expected 1 argument (opts), got %d", len(args))
+	}
+
+	optsRec, ok := args[0].(*eval.RecordValue)
+	if !ok {
+		return nil, fmt.Errorf("execWith: expected Record for opts, got %T", args[0])
+	}
+
+	cmdVal, ok := optsRec.Fields["cmd"].(*eval.StringValue)
+	if !ok {
+		return nil, fmt.Errorf("execWith: expected String for opts.cmd, got %T", optsRec.Fields["cmd"])
+	}
+	cmdName := cmdVal.Value
+
+	argsVal, ok := optsRec.Fields["args"].(*eval.ListValue)
+	if !ok {
+		return nil, fmt.Errorf("execWith: expected List for opts.args, got %T", optsRec.Fields["args"])
+	}
+	cmdArgs := make([]string, len(argsVal.Elements))
+	for i, elem := range argsVal.Elements {
+		strVal, ok := elem.(*eval.StringValue)
+		if !ok {
+			return nil, fmt.Errorf("execWith: opts.args[%d] expected String, got %T", i, elem)
+		}
+		cmdArgs[i] = strVal.Value
+	}
+
+	envVal, ok := optsRec.Fields["env"].(*eval.ListValue)
+	if !ok {
+		return nil, fmt.Errorf("execWith: expected List for opts.env, got %T", optsRec.Fields["env"])
+	}
+	envEntries := make([]execEnvEntry, len(envVal.Elements))
+	for i, elem := range envVal.Elements {
+		entryRec, ok := elem.(*eval.RecordValue)
+		if !ok {
+			return nil, fmt.Errorf("execWith: opts.env[%d] expected Record, got %T", i, elem)
+		}
+		kVal, ok := entryRec.Fields["key"].(*eval.StringValue)
+		if !ok {
+			return nil, fmt.Errorf("execWith: opts.env[%d].key expected String, got %T", i, entryRec.Fields["key"])
+		}
+		vVal, ok := entryRec.Fields["value"].(*eval.StringValue)
+		if !ok {
+			return nil, fmt.Errorf("execWith: opts.env[%d].value expected String, got %T", i, entryRec.Fields["value"])
+		}
+		envEntries[i] = execEnvEntry{key: kVal.Value, value: vVal.Value}
+	}
+
+	clearEnvVal, ok := optsRec.Fields["clearEnv"].(*eval.BoolValue)
+	if !ok {
+		return nil, fmt.Errorf("execWith: expected Bool for opts.clearEnv, got %T", optsRec.Fields["clearEnv"])
+	}
+
+	cwdVal, ok := optsRec.Fields["cwd"].(*eval.StringValue)
+	if !ok {
+		return nil, fmt.Errorf("execWith: expected String for opts.cwd, got %T", optsRec.Fields["cwd"])
+	}
+
+	timeoutMsVal, ok := optsRec.Fields["timeoutMs"].(*eval.IntValue)
+	if !ok {
+		return nil, fmt.Errorf("execWith: expected Int for opts.timeoutMs, got %T", optsRec.Fields["timeoutMs"])
+	}
+
+	pc := ctx.Process
+	if pc == nil {
+		pc = NewProcessContext()
+	}
+
+	// Fail-closed under confined Process mode (--policy restricted mode)
+	if pc.Confined {
+		return makeProcessResultErr("NotAllowed", "execWith is not available under confined Process"), nil
+	}
+
+	// Validate timeoutMs
+	if timeoutMsVal.Value < 0 {
+		return makeProcessResultErr("SpawnFailed", "timeoutMs must be >= 0"), nil
+	}
+	timeout := pc.Timeout
+	if timeoutMsVal.Value > 0 {
+		timeout = time.Duration(timeoutMsVal.Value) * time.Millisecond
+	}
+
+	// Validate and build environment
+	cmdEnv, errMsg := buildExecEnv(envEntries, clearEnvVal.Value)
+	if errMsg != "" {
+		return makeProcessResultErr("SpawnFailed", errMsg), nil
+	}
+
+	// Validate and resolve cwd (constrained under AILANG_FS_SANDBOX if set)
+	cmdDir, cwdDenial := resolveExecCwd(ctx.Env.Sandbox, cwdVal.Value)
+	if cwdDenial != nil {
+		return makeProcessResultErr(cwdDenial.Ctor, cwdDenial.Detail), nil
+	}
+
+	// Allowlist and subcommand check
+	resolvedPath, denial := pc.Authorize(cmdName, cmdArgs)
+	if denial != nil {
+		return makeProcessResultErr(denial.Ctor, denial.Detail), nil
+	}
+
+	return runExecCommand(pc, cmdName, resolvedPath, cmdArgs, cmdEnv, cmdDir, timeout)
+}
+
+// buildExecEnv validates env entries and constructs the child environment slice.
+// Returns (nil, "") when clearEnv is false and no overrides are given (inherit parent).
+// Returns (non-nil empty slice, "") when clearEnv is true and entries are empty.
+func buildExecEnv(entries []execEnvEntry, clearEnv bool) ([]string, string) {
+	for _, e := range entries {
+		if e.key == "" || strings.ContainsAny(e.key, "=\x00") {
+			return nil, fmt.Sprintf("invalid env var key %q", e.key)
+		}
+		if strings.ContainsRune(e.value, '\x00') {
+			return nil, fmt.Sprintf("invalid env var value for key %q: contains NUL byte", e.key)
+		}
+	}
+
+	if !clearEnv && len(entries) == 0 {
+		return nil, ""
+	}
+
+	var result []string
+	indexByKey := make(map[string]int, len(entries))
+	if clearEnv {
+		// Non-nil empty slice so os/exec does not fall back to os.Environ().
+		result = make([]string, 0, len(entries))
+	} else {
+		parent := os.Environ()
+		result = make([]string, 0, len(parent)+len(entries))
+		for _, kv := range parent {
+			if eq := strings.IndexByte(kv, '='); eq > 0 {
+				k := kv[:eq]
+				if idx, exists := indexByKey[k]; exists {
+					result[idx] = kv
+				} else {
+					indexByKey[k] = len(result)
+					result = append(result, kv)
+				}
+			} else {
+				result = append(result, kv)
+			}
+		}
+	}
+
+	for _, e := range entries {
+		kv := e.key + "=" + e.value
+		if idx, exists := indexByKey[e.key]; exists {
+			result[idx] = kv
+		} else {
+			indexByKey[e.key] = len(result)
+			result = append(result, kv)
+		}
+	}
+
+	return result, ""
+}
+
+// resolveExecCwd resolves the working directory for execWith, enforcing
+// containment within sandbox when sandbox is non-empty.
+func resolveExecCwd(sandbox, cwd string) (string, *ProcessDenial) {
+	if cwd == "" {
+		return sandbox, nil
+	}
+	if sandbox == "" {
+		return cwd, nil
+	}
+
+	sandboxAbs, err := filepath.Abs(sandbox)
+	if err != nil {
+		return "", &ProcessDenial{Ctor: "NotAllowed", Detail: "cwd escapes sandbox"}
+	}
+	sandboxReal := evalPathWithExistingAncestor(sandboxAbs)
+
+	var candidate string
+	if filepath.IsAbs(cwd) {
+		candidate = filepath.Clean(cwd)
+	} else {
+		candidate = filepath.Join(sandboxAbs, cwd)
+	}
+	candidateReal := evalPathWithExistingAncestor(candidate)
+
+	rel, err := filepath.Rel(sandboxReal, candidateReal)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		return "", &ProcessDenial{Ctor: "NotAllowed", Detail: "cwd escapes sandbox"}
+	}
+	return candidateReal, nil
+}
+
+// evalPathWithExistingAncestor resolves symlinks on p, or on the deepest
+// existing ancestor of p if p itself does not yet exist.
+func evalPathWithExistingAncestor(p string) string {
+	clean := filepath.Clean(p)
+	if resolved, err := filepath.EvalSymlinks(clean); err == nil {
+		return resolved
+	}
+	var tail []string
+	cur := clean
+	for {
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return clean
+		}
+		tail = append([]string{filepath.Base(cur)}, tail...)
+		cur = parent
+		if resolved, err := filepath.EvalSymlinks(cur); err == nil {
+			parts := append([]string{resolved}, tail...)
+			return filepath.Join(parts...)
+		}
+	}
+}
+
+// runExecCommand executes an already-authorized command with the given env, dir, and timeout.
+func runExecCommand(
+	pc *ProcessContext,
+	cmdName string,
+	resolvedPath string,
+	cmdArgs []string,
+	cmdEnv []string,
+	cmdDir string,
+	timeout time.Duration,
+) (eval.Value, error) {
 	// Step 2: Set up command with timeout
-	execCtx, cancel := context.WithTimeout(context.Background(), pc.Timeout)
+	execCtx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
 	cmd := exec.CommandContext(execCtx, resolvedPath, cmdArgs...)
-	if confinedEnvironment != nil {
-		cmd.Env = confinedEnvironment
+	if cmdEnv != nil {
+		cmd.Env = cmdEnv
 	}
 
 	// The command leads its own process group and a timeout kills the whole
@@ -181,9 +419,9 @@ func processExec(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 	// "timeout after 35005ms" (30 s process timeout + this).
 	cmd.WaitDelay = 5 * time.Second
 
-	// Set working directory from sandbox if configured
-	if ctx.Env.Sandbox != "" {
-		cmd.Dir = ctx.Env.Sandbox
+	// Set working directory if configured
+	if cmdDir != "" {
+		cmd.Dir = cmdDir
 	}
 
 	// Step 3: Capture stdout/stderr with output limits
@@ -204,7 +442,7 @@ func processExec(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 	debugProcess := os.Getenv("DEBUG_PROCESS") == "1"
 	if debugProcess {
 		fmt.Fprintf(os.Stderr, "[process] start cmd=%s args=%v timeout=%s\n",
-			resolvedPath, cmdArgs, pc.Timeout)
+			resolvedPath, cmdArgs, timeout)
 	}
 	startTime := time.Now()
 	err := cmd.Run()
