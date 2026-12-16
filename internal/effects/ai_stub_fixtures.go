@@ -433,6 +433,12 @@ func (h *FixtureAIHandler) StepWithCache(model string, messages []ai.Message, to
 	return h.Step(model, messages, tools)
 }
 
+// StepWithOptions ignores per-call options when replaying text fixtures, as
+// the default stub does.
+func (h *FixtureAIHandler) StepWithOptions(model string, messages []ai.Message, tools []ai.ToolSchema, _ []ai.CacheBreakpoint, _ ai.StepOptions) (*ai.Response, error) {
+	return h.Step(model, messages, tools)
+}
+
 // StepWithStream replays Step and fires one ContentDelta + Usage.
 func (h *FixtureAIHandler) StepWithStream(model string, messages []ai.Message, tools []ai.ToolSchema, _ []ai.CacheBreakpoint, onChunk func(ai.StreamChunk)) (*ai.Response, error) {
 	resp, err := h.Step(model, messages, tools)

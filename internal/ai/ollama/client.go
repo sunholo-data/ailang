@@ -144,6 +144,10 @@ func (c *Client) Generate(ctx context.Context, req *ai.Request) (*ai.Response, e
 	if ai.RequestsImage(req) {
 		return nil, ai.NewProviderError("ollama", 0, "image generation not supported by provider \"ollama\" (model: "+req.Model+")", nil)
 	}
+	think, rErr := resolveOllamaThink(req)
+	if rErr != nil {
+		return nil, rErr
+	}
 	legacyImages, err := ai.ExtractLegacyInputMedia("ollama", req, func() (bool, error) {
 		return c.supportsVision(ctx, req.Model)
 	})
@@ -195,7 +199,7 @@ func (c *Client) Generate(ctx context.Context, req *ai.Request) (*ai.Response, e
 		Model:   bareModel(req.Model),
 		Prompt:  req.FullUserPrompt(),
 		System:  req.SystemPrompt,
-		Think:   resolveOllamaThink(req),
+		Think:   think,
 		Options: options,
 		Images:  ollamaImages,
 	}
@@ -275,31 +279,37 @@ func (c *Client) Generate(ctx context.Context, req *ai.Request) (*ai.Response, e
 	return out, nil
 }
 
-// resolveOllamaThink returns the explicit top-level "think" toggle for Ollama
-// requests when disabled via ReasoningEffort ("off"/"none") or Options["think"].
-// Returns nil when unset so default wire payloads remain byte-identical.
-func resolveOllamaThink(req *ai.Request) *bool {
+// resolveOllamaThink resolves reasoning controls via ai.ResolveReasoning against
+// provider "ollama" and maps the decision to Ollama's native wire.ThinkValue.
+// Returns (nil, nil) when unset so default wire payloads remain byte-identical.
+func resolveOllamaThink(req *ai.Request) (*wire.ThinkValue, error) {
 	if req == nil {
-		return nil
+		return nil, nil
 	}
-	if req.Options != nil {
-		if b, ok := req.Options["think"].(bool); ok {
-			return &b
+	dec, err := ai.ResolveReasoning(req, "ollama", bareModel(req.Model))
+	if err != nil {
+		return nil, err
+	}
+	return thinkValueFromDecision(req, dec), nil
+}
+
+func thinkValueFromDecision(req *ai.Request, dec ai.ReasoningDecision) *wire.ThinkValue {
+	switch dec.Kind {
+	case ai.ReasoningEffortKind:
+		if dec.Effort == ai.ReasoningEffortOff {
+			return wire.ThinkBool(false)
 		}
-		if s, ok := req.Options["reasoning_effort"].(string); ok {
-			switch strings.ToLower(strings.TrimSpace(s)) {
-			case ai.ReasoningEffortOff, "none":
-				f := false
-				return &f
+		return wire.ThinkLevel(dec.Effort)
+	case ai.ReasoningNone:
+		if req != nil && req.Options != nil {
+			if b, ok := req.Options["think"].(bool); ok {
+				return wire.ThinkBool(b)
 			}
 		}
+		return nil
+	default:
+		return nil
 	}
-	switch strings.ToLower(strings.TrimSpace(req.ReasoningEffort)) {
-	case ai.ReasoningEffortOff, "none":
-		f := false
-		return &f
-	}
-	return nil
 }
 
 // toOllamaImagesStrict converts validated single-shot image parts into Ollama

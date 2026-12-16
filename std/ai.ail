@@ -246,6 +246,14 @@ export func step(model: string, messages: [Message], tools: [ToolSchema]) -> Res
 export func stepWithCache(model: string, messages: [Message], tools: [ToolSchema], cache_breakpoints: [CacheBreakpoint]) -> Result[StepResult, AIError] ! {AI} =
   _ai_step_with_cache(model, messages, tools, cache_breakpoints)
 
+-- stepWithOptions: options-aware variant of stepWithCache (M-AI-REASONING-EFFORT-LEVELS, v1.1.0).
+--
+-- options: JSON string, "" or "{}" = handler defaults.
+-- Supported keys: "reasoning_effort" ("off"|"low"|"medium"|"high"|"xhigh"|"max").
+-- Unknown keys fail loudly with Err(AIError{code: "SchemaValidation", retryable: false}).
+export func stepWithOptions(model: string, messages: [Message], tools: [ToolSchema], cache_breakpoints: [CacheBreakpoint], options: string) -> Result[StepResult, AIError] ! {AI} =
+  _ai_step_with_options(model, messages, tools, cache_breakpoints, options)
+
 -- ============================================================================
 -- Streaming variant (M-AI-STEP-STREAMING, v0.18.7)
 -- ============================================================================

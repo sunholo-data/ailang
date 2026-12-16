@@ -266,6 +266,7 @@ func (c *Client) stepV1Stream(outerCtx context.Context, req *ai.Request) (*ai.Re
 		// a wedge. The bound is streamCtx's hard deadline plus the per-read
 		// TTFT/idle watchdogs in the transport.
 		openai.WithHTTPClient(&http.Client{Timeout: 0, Transport: watch}),
+		openai.WithReasoningProvider("ollama"),
 	)
 
 	// Same request shaping as the buffered branch. Deliberately duplicated

@@ -203,6 +203,13 @@ func TestClient_Generate_WireShape(t *testing.T) {
 // downstream eval_harness.IsReasoningStall classifies the empty reply accurately
 // instead of passing 0-byte code to `ailang run` (Round 7 Field Notes 30-31).
 func TestClient_Generate_ThinkingOnlyPopulatesReasonTokens(t *testing.T) {
+	restore := ai.OverrideReasoningCapabilitiesForTest(map[string]map[string]map[string]bool{
+		"ollama": {
+			"gemma4-12b": {ai.ReasoningEffortOff: true},
+		},
+	})
+	defer restore()
+
 	var body string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
