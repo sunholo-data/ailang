@@ -134,6 +134,19 @@ func (e runtimeEmbedder) Embed(text string) ([]float32, error) {
 	return averageEmbeddings(vectors), nil
 }
 
+func (e runtimeEmbedder) EmbedBatch(texts []string) ([][]float32, error) {
+	vectors, err := e.Embedder.EmbedBatch(texts)
+	if err != nil {
+		return nil, classifyOllamaEmbedError(err)
+	}
+	for i, v := range vectors {
+		if len(v) == 0 || (i > 0 && len(v) != len(vectors[0])) {
+			return nil, fmt.Errorf("embedding provider returned an invalid vector dimension")
+		}
+	}
+	return vectors, nil
+}
+
 func validateEmbedEndpoint(endpoint string) error {
 	if endpoint == "" {
 		return nil

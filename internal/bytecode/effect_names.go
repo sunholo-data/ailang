@@ -13,4 +13,5 @@ var EffectBuiltinNames = []string{
 	"__process_cancel", "__stream_async_exec_process", "__stream_cancel_process_source",
 	"__process_spawn_result",
 	"__ai_embed",
+	"__ai_embed_batch",
 }

@@ -474,3 +474,8 @@ export func callImageBase64WithRefs(prompt: string, refs: [ImagePart], options: 
 -- Embed text with the operator-configured provider.
 -- @requires AI capability and a configured embedding provider for Ok.
 export func embed(text: string) -> Result[[float], AIError] ! {AI} = _ai_embed(text)
+
+-- Embed multiple texts in order with the operator-configured provider.
+-- Returns one embedding vector per input text (all-or-nothing on error).
+-- @requires AI capability and a configured embedding provider for Ok.
+export func embedBatch(texts: [string]) -> Result[[[float]], AIError] ! {AI} = _ai_embed_batch(texts)
