@@ -109,12 +109,14 @@ func SetupEnvContext(effCtx *effects.EffContext, flags EnvFlags) (exit bool, err
 
 // NetOptions are the `--net-*` flags.
 type NetOptions struct {
-	AllowHTTP      bool
-	AllowDomains   string
-	AllowLocalhost bool
-	AllowMetadata  bool
-	Timeout        string
-	MaxBytes       string // --net-max-bytes; "" = AILANG_NET_MAX_BYTES, else the 5 MB default
+	AllowHTTP         bool
+	AllowDomains      string
+	AllowLocalhost    bool
+	AllowMetadata     bool
+	AllowPrivateCIDRs string // --net-allow-private-cidrs; "" = AILANG_NET_ALLOW_PRIVATE_CIDRS
+	AllowPrivateHosts string // --net-allow-private-hosts; "" = AILANG_NET_ALLOW_PRIVATE_HOSTS
+	Timeout           string
+	MaxBytes          string // --net-max-bytes; "" = AILANG_NET_MAX_BYTES, else the 5 MB default
 }
 
 // StreamOptions are the `--stream-*` flags.
@@ -240,7 +242,68 @@ func SetupNet(effCtx *effects.EffContext, opts NetOptions) error {
 	if err := SetupNetHandler(effCtx, opts.AllowHTTP, opts.AllowDomains, opts.AllowLocalhost, opts.AllowMetadata, opts.Timeout); err != nil {
 		return err
 	}
+	if err := SetupNetPrivateAllowlist(effCtx, opts.AllowPrivateCIDRs, opts.AllowPrivateHosts); err != nil {
+		return err
+	}
 	return SetupNetLimit(effCtx, opts.MaxBytes)
+}
+
+// SetupNetPrivateAllowlist resolves and validates the operator private-CIDR
+// and private-host allowlists (--net-allow-private-cidrs / --net-allow-private-hosts,
+// falling back to AILANG_NET_ALLOW_PRIVATE_CIDRS / AILANG_NET_ALLOW_PRIVATE_HOSTS).
+// Malformed entries fail startup loudly; cloud metadata, loopback, and link-local
+// remain blocked in destinationPolicy.validateIP regardless of allowlist contents.
+func SetupNetPrivateAllowlist(effCtx *effects.EffContext, cidrsFlag, hostsFlag string) error {
+	cidrsRaw := strings.TrimSpace(cidrsFlag)
+	cidrsSrc := "--net-allow-private-cidrs"
+	if cidrsRaw == "" {
+		cidrsRaw = config.NetAllowPrivateCIDRs()
+		cidrsSrc = config.EnvNetAllowPrivateCIDRs
+	}
+	hostsRaw := strings.TrimSpace(hostsFlag)
+	hostsSrc := "--net-allow-private-hosts"
+	if hostsRaw == "" {
+		hostsRaw = config.NetAllowPrivateHosts()
+		hostsSrc = config.EnvNetAllowPrivateHosts
+	}
+	if !effCtx.HasCap("Net") {
+		if strings.TrimSpace(cidrsFlag) != "" {
+			return fmt.Errorf("--net-allow-private-cidrs needs --caps Net")
+		}
+		if strings.TrimSpace(hostsFlag) != "" {
+			return fmt.Errorf("--net-allow-private-hosts needs --caps Net")
+		}
+		return nil
+	}
+	if effCtx.Net == nil {
+		effCtx.Net = effects.NewNetContext()
+	}
+	if cidrsRaw != "" {
+		for _, entry := range strings.Split(cidrsRaw, ",") {
+			entry = strings.TrimSpace(entry)
+			if entry == "" {
+				continue
+			}
+			if _, err := effects.ParsePrivateCIDR(entry); err != nil {
+				return fmt.Errorf("%s: %w", cidrsSrc, err)
+			}
+			effCtx.Net.AllowedPrivateCIDRs = append(effCtx.Net.AllowedPrivateCIDRs, entry)
+		}
+	}
+	if hostsRaw != "" {
+		for _, entry := range strings.Split(hostsRaw, ",") {
+			entry = strings.TrimSpace(entry)
+			if entry == "" {
+				continue
+			}
+			norm, err := effects.ParsePrivateHost(entry)
+			if err != nil {
+				return fmt.Errorf("%s: %w", hostsSrc, err)
+			}
+			effCtx.Net.AllowedPrivateHosts = append(effCtx.Net.AllowedPrivateHosts, norm)
+		}
+	}
+	return nil
 }
 
 // SetupNetHandler configures Net effect security settings if the capability is granted.

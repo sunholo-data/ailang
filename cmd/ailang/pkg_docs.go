@@ -16,6 +16,8 @@ func pkgDocsCommand(args []string) error {
 	flagSet := flag.NewFlagSet("docs", flag.ExitOnError)
 	helpFlag := flagSet.Bool("help", false, "Show help")
 	signaturesFlag := flagSet.Bool("signatures", false, "Print every exported module's types and signatures (the interface you compile against)")
+	allFunctionsFlag := flagSet.Bool("all-functions", false, "Alias for --signatures")
+	moduleFlag := flagSet.String("module", "", "Inspect a single module within the package (same as <vendor/name>/<module>)")
 
 	// Flags may follow the package name (`pkg docs sunholo/x --signatures`).
 	positional, err := parseInterleaved(flagSet, args)
@@ -24,11 +26,13 @@ func pkgDocsCommand(args []string) error {
 	}
 
 	if *helpFlag || len(positional) < 1 {
-		fmt.Println("Usage: ailang pkg docs <vendor/name>[/<module>] [--signatures]")
+		fmt.Println("Usage: ailang pkg docs <vendor/name>[/<module>] [--signatures|--all-functions] [--module <path>]")
 		fmt.Println()
 		fmt.Println("  <vendor/name>               the package's AGENT.md and canonical import lines")
-		fmt.Println("  <vendor/name>/<module>      one module's exports: types, signatures, effects, contracts")
+		fmt.Println("  <vendor/name>/<module>      one module's exports: types, signatures, effects, contracts, doc comments")
+		fmt.Println("  <vendor/name> --module <m>  same as <vendor/name>/<m>")
 		fmt.Println("  <vendor/name> --signatures  every exported module's interface, one line per export")
+		fmt.Println("  <vendor/name> --all-functions  alias for --signatures")
 		fmt.Println()
 		fmt.Println("Inside a package the version is the one in your ailang.lock (what you compile")
 		fmt.Println("against); otherwise the highest cached version. The header says which.")
@@ -37,19 +41,24 @@ func pkgDocsCommand(args []string) error {
 		fmt.Println("Examples:")
 		fmt.Println("  ailang pkg docs sunholo/auth")
 		fmt.Println("  ailang pkg docs sunholo/ailang_parse/services/xlsx_generator")
+		fmt.Println("  ailang pkg docs sunholo/ailang_parse --module services/xlsx_generator")
 		fmt.Println("  ailang pkg docs sunholo/ailang_parse --signatures")
 		return nil
 	}
 
 	name := positional[0]
+	if *moduleFlag != "" {
+		name = strings.TrimSuffix(name, "/") + "/" + strings.TrimPrefix(*moduleFlag, "/")
+	}
+	wantSigs := *signaturesFlag || *allFunctionsFlag
 	// C7 (M-PKG-PARALLEL-AGENTS): a module path or --signatures reads the
 	// interface; a bare vendor/name keeps printing AGENT.md.
-	if *signaturesFlag || strings.Count(strings.TrimPrefix(name, "pkg/"), "/") >= 2 {
+	if wantSigs || strings.Count(strings.TrimPrefix(name, "pkg/"), "/") >= 2 {
 		cwd, err := os.Getwd()
 		if err != nil {
 			return err
 		}
-		return runPkgModuleDocs(os.Stdout, cwd, name, *signaturesFlag)
+		return runPkgModuleDocs(os.Stdout, cwd, name, wantSigs)
 	}
 	nameParts := strings.SplitN(name, "/", 2)
 	if len(nameParts) != 2 {
@@ -65,12 +74,16 @@ func pkgDocsCommand(args []string) error {
 		return err
 	}
 
-	// Search cache for any version of this package
+	// Search cache for highest semver cached version of this package (fallback to
+	// last directory entry if versions are non-semver).
 	pkgCacheDir := filepath.Join(cacheDir, nameParts[0], nameParts[1])
 	entries, err := os.ReadDir(pkgCacheDir)
 	if err == nil && len(entries) > 0 {
-		// Use latest cached version
-		latestDir := filepath.Join(pkgCacheDir, entries[len(entries)-1].Name())
+		ver := entries[len(entries)-1].Name()
+		if best, bErr := highestCachedVersion(name); bErr == nil {
+			ver = best
+		}
+		latestDir := filepath.Join(pkgCacheDir, ver)
 		agentMD := filepath.Join(latestDir, "AGENT.md")
 		if data, err := os.ReadFile(agentMD); err == nil {
 			printAgentDoc(os.Stdout, data, latestDir)
