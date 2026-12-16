@@ -1,5 +1,4 @@
-//go:build ignore
-// +build ignore
+//go:build manifesttools
 
 // backfill_manifest_modules.go synchronizes statistics and the `modules` field on every
 // examples/manifest.json entry using the shared, parser-backed extractor
@@ -10,6 +9,9 @@
 //
 //	go run ./scripts/backfill_manifest_modules.go            # write in place
 //	go run ./scripts/backfill_manifest_modules.go --check    # report drift only
+//
+// The manifesttools tag keeps this standalone command out of ordinary builds
+// while allowing go mod tidy to track its dependencies.
 //
 // Authored fields and provenance are preserved; modules and statistics are derived.
 package main

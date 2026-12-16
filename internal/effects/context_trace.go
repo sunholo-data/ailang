@@ -52,6 +52,21 @@ func (ctx *EffContext) RenderTraceValue(v eval.Value) string {
 	return eval.ShowTraceBounded(v, budget)
 }
 
+// Apply the operation's redaction policy before rendering a result for storage.
+func (ctx *EffContext) renderEffectResult(effect, op string, args []eval.Value, result eval.Value) string {
+	if effect == "Secret" {
+		return redactedSecretMarker
+	}
+	if effect == "Env" && op == "getEnv" && redactionEnabled && len(args) == 1 {
+		name, named := args[0].(*eval.StringValue)
+		value, tagged := result.(*eval.TaggedValue)
+		if named && tagged && value.CtorName == "Ok" && IsSensitiveVarName(name.Value) {
+			return "Ok([REDACTED])"
+		}
+	}
+	return ctx.RenderTraceValue(result)
+}
+
 // PushTraceLabelScope opens an IFC label scope on the active collector for
 // the dynamic extent of a call the static IFC pass marked
 // (M-TRACE-LABEL-AWARE; eval.TraceLabelScoper). Returns nil when no enabled

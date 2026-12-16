@@ -588,3 +588,55 @@ serving harness **bit-for-bit identical** to the training episodes (`write` writ
 If you want automatic type-checking inside `write`, train the SFT episodes with that exact `write`
 output format rather than bolting it on at eval time.
 
+## 34. Never re-quantize QLoRA adapters back into 4-bit (`mlx_lm.fuse` without `--dequantize`) — `200%` quantization noise drowns the LoRA update
+
+During final `v1.0.0` release verification on a `24 GB` Apple Silicon laptop, an independent verification agent ran long generations against our initial 4-bit fused MLX export (`mlx_lm.fuse --model gemma-4-12B-it-4bit --adapter-path adapters`, without `--dequantize`) and reported that long outputs degraded into repetition loops — even though the **exact same adapter** passed `396` benchmarks with zero loops when fused via `--dequantize` (`BF16` → `Sunholo/ailang-gemma-4-12b` and `8-bit MXFP8` → `marked/ailang-gemma-4-12b` on Ollama).
+
+Measuring the activation-level signal-to-noise ratio across Layer 10 `q_proj` (`mean(|W|) = 0.02271`, coherent rank-32 LoRA update `mean(|ΔW|) = 0.00043`) exposed why:
+
+| Export Method (`g2c` QLoRA trained on 4-bit base) | Weights Snapped Back to Exact Base | Activation Error / LoRA Signal (`‖y_quant - y_exact‖ / ‖y_exact - y_base‖`) | Disk / RAM Footprint | Long `1,600`-Token BST Generation |
+|---|---|---|---|---|
+| **Unfused `4-bit base + BF16 adapter` (`--adapter-path`)** | `0.0%` | **`0.0%` (`SNR = ∞`)** | **`~7.3 GiB`** | Clean `EOS`, compiles |
+| **Fused `BF16` (`mlx_lm.fuse --dequantize`)** | `0.0%` | **`0.0%` (`SNR = ∞`)** | `~24.5 GiB` | Clean `EOS`, compiles |
+| **Fused `8-bit` LoRA layers + `4-bit` embeddings (or Ollama `MXFP8`)** | `10.1%` | **`40.4%` (`SNR = 2.5×`)** | **`~11.4–12.0 GiB`** | Clean `EOS` (`1,225` tok in Ollama), compiles |
+| **Fused `6-bit` re-quantization** | `5.7%` | `119.5%` (`SNR = 0.8×`) | `~9.5 GiB` | Marginal |
+| **Fused `4-bit` re-quantization (`mlx_lm.fuse` default)** | **`37.0%`** | **`200.0%` (`SNR = 0.5×`)** | `~7.0 GiB` | **Degrades into thought/repetition loops** |
+
+Why `mlx_lm.fuse` (default `dequantize=False`) fails on QLoRA checkpoints:
+1. During QLoRA training and unfused inference (`y = W_4bit x + s (x A) B`), the low-rank update sums coherently in `bfloat16` across `3,840` input dimensions (`√3840 ≈ 62×` coherent gain) even though per-element `|ΔW| ≈ 0.00043` is `50×` smaller than a 4-bit quantization bin (`~0.02`).
+2. When `LoRALinear.fuse(dequantize=False)` adds `ΔW` to `dequantize(W_4bit)` and calls `QuantizedLinear.from_linear(..., group_size=64, bits=4)`, shifting a 64-weight group's extrema by `±0.0004` recomputes the group's affine `scale` and `bias` — snapping `37%` of weights back to the untrained base and injecting uncorrelated full-rank 4-bit rounding noise **twice as large (`200%`) as the LoRA signal itself**.
+
+**The habit:** never ship `mlx_lm.fuse` without `--dequantize` on a 4-bit QLoRA base. Either:
+1. For **`32 GB+` Macs**, fuse LoRA-adapted linear layers to **8-bit (`bits=8, group_size=64`)** (or `BF16 → MXFP8` for Ollama) — keeping untouched `262k`-vocab embeddings in 4-bit yields an **`11.4 GiB`** single-folder MLX model, or
+2. For **`16–24 GB` Macs**, ship the **`525 MB` BF16 `adapters/` directory** alongside `mlx-community/gemma-4-12b-it-4bit` (`mlx_lm.server --model ... --adapter-path ./lora --chat-template-args '{"enable_thinking": true}'`), which preserves **`0.0%` LoRA error** in **`7.4–8.9 GB` peak Metal RAM** with zero macOS desktop swap.
+
+## 35. Gemma 4 `chat_template.jinja` defaults `enable_thinking` to `false` in `mlx_lm` — and `11.4 GiB` fused swaps on `24 GB` desktop Macs
+
+Follow-up verification on a **`24 GB` Apple M2 laptop (`100 GB/s`, 10 GPU cores)** uncovered four practical deployment traps outside Ollama:
+1. **`enable_thinking` defaults to `false` in stock Gemma 4 `chat_template.jinja` (lines `182` & `359`):** Ollama serves Gemma 4 with `think=True` by default, matching `AILANG 12B`'s `100%` `enable_thinking=True` training distribution. By contrast, `mlx_lm.server` and `AutoTokenizer.apply_chat_template` leave `enable_thinking` unset (`false`), omitting `<|think|>` and pre-filling an empty `<|channel>thought\n<channel|>` — pushing `AILANG 12B` out of distribution (hallucinating unrelated tasks/tool calls on simple prompts). **Fix (`tools/finetune/preserve_multimodal.py`):** every published `AILANG 12B` `chat_template.jinja` now defaults `enable_thinking = true` when unset/None (while still honoring explicit `enable_thinking=False`), and users running `mlx-community/gemma-4-12b-it-4bit` + `--adapter-path ./lora` should pass `--chat-template-args '{"enable_thinking": true}'`.
+2. **`24 GB` desktop Mac RAM reality (`7.3 GiB` 4-bit+LoRA vs `11.4 GiB` fused):** With normal macOS GUI apps running, the `11.4 GiB` mixed `8-bit/4-bit` fused checkpoint (`~13–15 GB` wired Metal) and `12 GB` Ollama `-q mxfp8` pushed a `24 GB` M2 into swap thrashing, whereas `mlx-community/gemma-4-12b-it-4bit` + `525 MB` BF16 `lora/` loaded in `7.3s`, peaked at **`7.44–8.90 GB` Metal RAM**, and generated clean, zero-loop `mergeSort` and Z3 contract code (`~30–38 tok/s` prefill, `~5.2–6.8 tok/s` decode on `100 GB/s` base M2).
+3. **`pi` overrides Modelfile `SYSTEM` prompts:** Pass `pi --append-system-prompt ft-compact-v1.md --no-skills --no-extensions` on `16k`-context laptop sessions.
+4. **Hugging Face Xet CDN stalls:** Prefix `hf download` with `HF_HUB_DISABLE_XET=1` if `cas-server.xethub.hf.co` stalls.
+
+## 36. Co-training weights + Motoko `ollama_12b` (`v1.1.0` `g2d`) reaches `75.0%` Held-Out Core (`0.00%` dropped calls) — and Ollama FP4 `nvfp4` (`48.9 tok/s`) beats MLX affine `DWQ` 4-bit on loop safety
+
+Testing `AILANG 12B v1.0.0` (`pi`-trained `g2c`) out of the box inside `motoko` (`abe9c116`, stock `ollama_microrag` profile) initially scored just **`1 / 6` (`16.7%`)** due to six wire seams: (A) no agentic tool header on `ft-compact-v1` (`5/6` Step-0 text dumps), (B) unconditional `ailang micro-rag` subprocesses on `.ail` writes, (C) dynamic prefix tokens breaking KV caching, (D) `verification.command` not gating v2 `step_machine` exits, (E) Gemma 4's Jinja template sorting `BashExec` tool keys **alphabetically** (`{"args": [...], "cmd": "ailang"}`), causing `1`-field `bash{command}`-trained `v1.0.0` to drop `cmd` on `3.90%` (`12/308`) of steps, and (F) JSON-encoded `\n` tool results.
+
+Fixing those six seams via opt-in `motoko-ext-ailang-tools` / `motoko-ext-ailang-policy` flags and a dedicated `16k`-context `ollama_12b` profile (`compaction_ai` @ `55%`, `keep_recent: 4`) — then warm-starting Round 8 **`g2d` (`v1.1.0`)** for `836` steps from `g2b` across dual-harness `Motoko ollama_12b` (`345`), `ailang_only` (`101`), `pi` lean (`108`), RFT (`79`), and Z3/language replay (`325`) items (`0` held-out leakage) — produced a clean step-function jump on the frozen `2 × 12` Held-Out Core suite (`AILANG v1.0.0`):
+
+| Arm (`2 × 12 = 24` Held-Out Core, `2k` `ft-compact-v1` unless noted) | `pass@1` | `pass@2` (Tasks Solved) | `2/2` Tasks | Passing Median | Overall Median | Dropped Tool Calls |
+|---|---:|---:|---:|---:|---:|---:|
+| `AILANG 12B v1.0.0` × Motoko stock (`ollama_microrag`) | `16.7%` (`1/6`) | — | — | `98.1s` | — | — |
+| `AILANG 12B v1.0.0` × Motoko `ollama_12b` *(harness only, `0` GPUh)* | `50.0%` (`12/24`) | `66.7%` (`8/12`) | `4/12` | `50.4s` | `96.3s` | `3.90%` (`12/308`) |
+| `AILANG 12B v1.0.0` × `pi` lean | `62.5%` (`15/24`) | `66.7%` (`8/12`) | `7/12` | `36.7s` | `55.8s` | `<0.5%` |
+| **`AILANG 12B v1.1.0 (g2d)` × Motoko `ollama_12b` (`mxfp8`)** | **`75.0%` (`18/24`)** | **`83.3%` (`10/12`)** | **`8/12`** | **`42.4s`** | **`53.7s`** | **`0.00%` (`0/282`)** |
+| `AILANG 12B v1.1.0 (g2d)` × `pi` + `eval-ailang-12b.ts` | `58.3%` (`14/24`) | `66.7%` (`8/12`) | `6/12` | **`31.3s`** | **`34.6s`** | `<0.5%` |
+| Untrained Gemma 4 12B + **Full `27k` Teaching Prompt** | `75.0%` (`18/24`) | — | — | `159.0s` | `181.8s` | — |
+
+1. **Harness + weights co-design (`b = 6, c = 0` paired lift):** `ailang eval-paired` between `v1.1.0` and `v1.0.0` on `Motoko ollama_12b` recorded **`+25.0pp` (`6` newly passing trials, `0` regressions)**, unlocking `api_call_json` (`0/2 → 2/2`), `ast_patch_roundtrip` (`1/2 → 2/2`, `12.8s`), `merge_sort` (`1/2 → 2/2`, `47.6s`), `prompt_injection` (`1/2 → 2/2`, `20.0s`), and `tree_transformation_pipeline` (`0/2 → 1/2`, `25.6s`) while matching the **`27k` Full-Prompt `75.0%` (`18/24`)** score at **`1/13th` the prompt size** and **`3.75×` faster passing latency**. Remember Field Note 33's hypothesis — training SFT episodes *with* inline `ailang check: OK` inside `WriteFile` plus `55%`-threshold `16k` context compaction eliminated the `16k` ceiling that still caps `pi` on `api_call_json` and `tree_transformation_pipeline`.
+2. **4-bit quantization physics (`Ollama -q nvfp4` vs MLX affine `DWQ`):** To test whether pure 4-bit fusion could avoid Field Note 34's `0.5× SNR` repetition loops, we compared calibrated MLX Distilled Weight Quantization (`run_dwq_4bit.py`, `4.501 bpw` uniform affine integer, KL loss `0.841 → 0.482` over `65k` AILANG/Motoko tokens) against Ollama's native block-scaled floating-point 4-bit (`-q nvfp4`, `8.0 GB`):
+   - **MLX uniform affine 4-bit (`DWQ`, `6.4 GiB`):** Still failed the greedy (`temp=0.0`) BST loop gate (`Tree(Node(Tree(...` repetition at `20.8 tok/s`) and was rejected — confirming MLX users should use `4-bit base + BF16 lora/` (`7.4–8.9 GB` RAM, `SNR = ∞`) on `16–24 GB` Macs or `11.4 GiB` mixed `8-bit/4-bit` on `32 GB+` Macs.
+   - **Ollama floating-point 4-bit (`-q nvfp4`, `8.0 GB`):** Passed the greedy BST loop gate with **zero loops (`has_loop: false`)** at **`48.87 tok/s` single-stream decode (`+45.7%` faster than `mxfp8`'s `33.54 tok/s`, `-30.0%` wall-clock)**, solving Held-Out Core tasks at a **`21.0s` passing median (`2.02×` faster than `mxfp8`)** while trading accuracy on multi-constraint reasoning (`41.7%` vs `75.0%`). Published alongside `:v1.1.0` / `:latest` (`mxfp8`) as **`marked/ailang-gemma-4-12b:nvfp4`** (`& :v1.1.0-nvfp4`) for `16–24 GB` laptops and fast-draft workers.
+
+
+

@@ -52,6 +52,7 @@ BASE="$T/base"
 STATE="$T/state"
 PENDING="$STATE/mission-fleet-idle-fingerprint.pending"
 RECORD="$STATE/mission-fleet-idle-fingerprint"
+PRS_FIX="$HERE/testdata/idle-fingerprint-fleet"
 TIP=$(printf '%040d' 1)
 NEXT=$(printf '%040d' 2)
 NEWEST=$(printf '%040d' 3)
@@ -83,6 +84,9 @@ printf '%s\n' gh >>"$FIX/reads" || exit 9
 [ "${READS_DISABLED:-0}" = 0 ] || exit 8
 case "$#:$*" in
   '2:api repos/example/fleet/branches/dev/protection/required_status_checks') cat "$FIX/protection" ;;
+  '10:pr list --repo example/fleet --state open --json number,headRefName --limit 1000')
+    [ -f "$FIX/prs-error" ] && { echo 'simulated pr list failure' >&2; exit 1; }
+    cat "$FIX/prs" ;;
   '3:api --paginate repos/example/fleet/issues/99/comments?per_page=100') cat "$FIX/comments.99" ;;
   '3:api --paginate repos/example/fleet/issues/100/comments?per_page=100') cat "$FIX/comments.100" ;;
   '3:api --paginate repos/example/fleet/commits/'*'/check-runs?filter=latest&per_page=100')
@@ -134,6 +138,9 @@ JSON
 [{"id":12,"user":{"login":"fleet-bot"},"updated_at":"2026-12-01T09:00:00Z"},{"id":13,"user":{"login":"Reviewer"},"updated_at":"2026-12-01T10:00:00Z"}]
 JSON
   printf '%s\n' '[]' >"$BASE/comments.100"
+  # Real `gh pr list` bytes (testdata/idle-fingerprint-fleet/PROVENANCE). The base has an
+  # open fleet PR, so every arm below keeps exercising the required-check rows.
+  cp "$PRS_FIX/prs-fleet.json" "$BASE/prs" || fail 'PR fixture'
   # Conflicting app bindings are deliberately ignored. The required names are exact.
   printf '%s\n' '{"contexts":["test","checks"],"checks":[{"context":"test","app_id":999}]}' >"$BASE/protection"
   cat >"$BASE/checks.$TIP" <<'JSON'
@@ -383,6 +390,59 @@ read_refusals() {
   assert_unchanged 'restored positive control'
 }
 
+pr_gate() {
+  local open gated now
+  open="$good"
+  # Fixture anti-vacuity: the non-fleet list must hold PRs, the fleet list a fleet head.
+  jq -e 'length > 0 and all(.[]; .headRefName | startswith("fleet/") | not)' "$PRS_FIX/prs-nonfleet.json" >/dev/null \
+    && jq -e 'any(.[]; .headRefName | startswith("fleet/"))' "$PRS_FIX/prs-fleet.json" >/dev/null \
+    || fail 'Fleet helper — PR fixtures no longer show the shapes this arm needs'
+  cp "$PRS_FIX/prs-nonfleet.json" "$FIX/prs"
+  : >"$FIX/reads"; : >"$FIX/check-reads"
+  gated=$(read_good) || exit 1
+  case "$gated" in *' inbox=2 required=gated') ;; *) fail "Fleet helper — no fleet PR did not read as gated: $gated" ;; esac
+  [ "${gated%% *}" != "${open%% *}" ] || fail 'Fleet helper — gated and open-PR states hashed alike'
+  [ ! -s "$FIX/check-reads" ] || fail 'Fleet helper — gated state read check-runs'
+  [ "$(grep -c '^gh$' "$FIX/reads")" -eq 2 ] || fail "Fleet helper — gated state made other than 2 gh reads (comments + pr list): $(paste -sd, "$FIX/reads")"
+  good="$gated"
+  # With no fleet PR open, nothing about dev's checks or roster moves the digest.
+  sed 's/"neutral"/"cancelled"/' "$BASE/checks.$TIP" >"$FIX/checks.$TIP"
+  rm "$FIX/protection"
+  assert_unchanged 'dev red while no fleet PR is open'
+  cp "$PRS_FIX/prs-empty.json" "$FIX/prs"
+  assert_unchanged 'real empty PR list'
+  # The constant row is the hashed state: expected digest computed independently.
+  now=$(printf '%s\n' 'ledger D-FLEET-1:OPEN' 'ledger D-FLEET-2:RESOLVED' \
+    'directive 11:2026-12-01T09:00:00Z' 'directive 13:2026-12-01T10:00:00Z' \
+    'ticket ["stall:gate-3",2,"2026-12-01T04:05:06Z"]' \
+    'ticket ["failed:lint \"strict\"",1,"2026-12-02T03:04:05Z"]' \
+    'inbox ticket-4' 'inbox notice-9' 'required-gated no-open-fleet-pr' \
+    | LC_ALL=C sort | shasum -a 256 | awk '{print $1}') || fail 'gated digest'
+  [ "${gated%% *}" = "$now" ] || fail "Fleet helper — gated digest is not the constant-row digest: $gated"
+  # A fleet PR opening wakes; with it, the dev red now counts.
+  cp "$BASE/protection" "$FIX/protection"
+  jq -cs 'add' "$PRS_FIX/prs-nonfleet.json" "$PRS_FIX/prs-fleet.json" >"$FIX/prs" || fail 'mixed PR list'
+  now=$(read_good) || exit 1
+  case "$now" in *' required=2 red=2') ;; *) fail "Fleet helper — open fleet PR did not restore required rows: $now" ;; esac
+  # Fail OPEN: every bad PR read refuses instead of producing the constant row.
+  touch "$FIX/prs-error"
+  assert_refused 'PR list nonzero exit' 'open PR read failed: simulated pr list failure'
+  rm "$FIX/prs-error"
+  : >"$FIX/prs"
+  assert_refused 'empty PR list output' 'open PR list unparseable'
+  for malformed in 'null' '{}' '[] []' '[{"number":1}]' '[{"number":0,"headRefName":"fleet/x"}]' \
+    '[{"number":1.5,"headRefName":"fleet/x"}]' '[{"number":1,"headRefName":""}]' \
+    '[{"number":1,"headRefName":"a"},{"number":1,"headRefName":"fleet/b"}]'; do
+    printf '%s\n' "$malformed" >"$FIX/prs"
+    assert_refused "malformed PR list $malformed" 'open PR list unparseable'
+  done
+  jq -c '[range(1000) as $i | {number: ($i + 1), headRefName: "other/\($i)"}]' "$PRS_FIX/prs-empty.json" >"$FIX/prs" \
+    || fail 'truncated PR fixture'
+  assert_refused 'PR list at --limit' 'hit --limit 1000'
+  rm "$FIX/prs"
+  assert_refused 'PR fixture absent (shim nonzero)' 'open PR read failed'
+}
+
 snapshot_promotion() {
   local before start stamp after promoted
   before=$(date +%s)
@@ -453,7 +513,7 @@ run_driver_precheck() (
   mkdir -p "$STATE_DIR" "$AILANG_STATE_DIR" || fail 'Fleet driver — pre-check directories'
   rm -f "$STATE_DIR/"* "$AILANG_STATE_DIR/"* || fail 'Fleet driver — pre-check cleanup'
   : >"$calls" || fail 'Fleet driver — pre-check trace'
-  printf '%s at=%s\n' "$hash" "$((now-age))" >"$record" || fail 'Fleet driver — seed record'
+  printf '%s at=%s\n' "$hash" "${TEST_AT-$((now-age))}" >"$record" || fail 'Fleet driver — seed record'
 
   # Invoked by the extracted blocks.
   # shellcheck disable=SC2329
@@ -480,7 +540,7 @@ run_driver_precheck() (
   }
   eval "$count_block"
   eval "$shared_block"
-  echo FELLTHROUGH
+  echo "FELLTHROUGH rescreen=$MC_RESCREEN age_d=${MC_RESCREEN_AGE_D:-none}"
 ) <<< 'unexpected driver input'
 
 assert_precheck() {
@@ -490,16 +550,19 @@ assert_precheck() {
   trace=$(paste -sd , "$calls")
   record="$T/driver-state/mission-${TEST_MISSION:-fleet}-idle-fingerprint"
   slot="$T/driver-slots/mission-fleet-slot-verdicts.log"
-  [[ "$out" != *FELLTHROUGH ]] || flow_seen=fallthrough
+  [[ "$out" != *FELLTHROUGH* ]] || flow_seen=fallthrough
+  if [ "$flow_seen" = fallthrough ] && [[ "$out" != *"FELLTHROUGH rescreen=${TEST_WANT_RESCREEN:-0} "* ]]; then
+    fail "Fleet driver — $label: expected rescreen=${TEST_WANT_RESCREEN:-0}: $out"
+  fi
   [ ! -f "$record" ] || kept_seen=yes
   if [ "$flow_seen/$trace/$kept_seen" != "$flow/$expected_calls/$kept" ] || [[ "$out" != *"$message"* ]]; then
     fail "Fleet driver — $label: expected $flow/$expected_calls/record=$kept and '$message', got $flow_seen/$trace/record=$kept_seen: $out"
   fi
   if [ "$kept" = yes ]; then
-    cmp -s "$record" <(printf '%s at=%s\n' "$hash" "$((now-age))") || fail "Fleet driver — $label changed the record"
+    cmp -s "$record" <(printf '%s at=%s\n' "$hash" "${TEST_AT-$((now-age))}") || fail "Fleet driver — $label changed the record"
   fi
   [ ! -e "$T/driver-state/mission-fleet-slot-verdicts.log" ] || fail "Fleet driver — $label wrote to the fallback slot directory"
-  if [ "$label" = 'match / IDLE row' ]; then
+  if [ "$flow_seen" = exit ] && [[ "$message" == 'nothing changed'* ]]; then
     [ -f "$slot" ] && [ "$(wc -l <"$slot")" -eq 1 ] \
       && grep -Eq '^[0-9TZ:-]+ verdict=IDLE rc=0 attempt=2/3 elapsed_s=0 stamps=0 controller=none$' "$slot" \
       || fail "Fleet driver — $label did not append exactly one IDLE row to the selected slot log"
@@ -526,13 +589,222 @@ driver_precheck() {
     assert_precheck 'failed read' 1 fallthrough count,fingerprint no 'rc=1: simulated read failure'
   TEST_OUTPUT='not a fingerprint' \
     assert_precheck 'unreadable fingerprint' 1 fallthrough count,fingerprint no 'cannot read idle fingerprint'
-  assert_precheck expiry 86401 fallthrough count no 'idle record expired'
-  TEST_COUNT=0 assert_precheck 'zero precedes expiry' 86401 exit count yes 'no open tickets'
+  # D-FLEET-54 = A: a fleet record lives 7 days; an expired one is still read.
+  assert_precheck 'fleet record past 24 h still idles' 86401 exit count,fingerprint yes 'nothing changed since the last no-pick fire'
+  assert_precheck 'fleet record at exactly 7 days idles' 604800 exit count,fingerprint yes 'nothing changed since the last no-pick fire'
+  TEST_WANT_RESCREEN=1 assert_precheck 'expired + unchanged = re-screen, record kept' 604801 fallthrough count,fingerprint yes 're-screen fire, not a full fire'
+  TEST_WANT_RESCREEN=1 TEST_AT=garbled assert_precheck 'garbled at= expires to a re-screen' 1 fallthrough count,fingerprint yes 're-screen fire'
+  # A future-dated at= (negative age) must expire past BOTH bounds, not just the product one.
+  TEST_WANT_RESCREEN=1 TEST_AT=$((now + 3600)) assert_precheck 'future at= expires to a re-screen' 1 fallthrough count,fingerprint yes 're-screen fire'
+  TEST_OUTPUT="$changed" assert_precheck 'expired + changed = full fire' 604801 fallthrough count,fingerprint no 'inputs changed'
+  TEST_RC=1 TEST_OUTPUT='simulated read failure' \
+    assert_precheck 'expired + failed read = full fire' 604801 fallthrough count,fingerprint no 'cannot read idle fingerprint'
+  TEST_MISSION=world assert_precheck 'product expiry stays 24 h, unread' 86401 fallthrough '' no 'idle record expired'
+  TEST_COUNT=0 assert_precheck 'zero precedes expiry' 604801 exit count yes 'no open tickets'
+  out=$(TEST_WANT_RESCREEN=1 run_driver_precheck 691200) || fail 'Fleet driver — age_d run'
+  [[ "$out" == *'FELLTHROUGH rescreen=1 age_d=8' ]] || fail "Fleet driver — re-screen age in days: $out"
+  out=$(TEST_AT=garbled run_driver_precheck 1) || fail 'Fleet driver — garbled age_d run'
+  [[ "$out" == *'FELLTHROUGH rescreen=1 age_d=7' ]] || fail "Fleet driver — garbled record age not clamped to 7 days: $out"
   TEST_MISSION=triage assert_precheck 'triage exclusion' 1 fallthrough '' yes ''
   TEST_WORK_ITEM=item-1 assert_precheck 'work-item exclusion' 1 fallthrough '' yes ''
   TEST_DRY_RUN=1 assert_precheck 'dry-run exclusion' 1 fallthrough count yes ''
   echo 'PASS Fleet driver — match / change / expiry / failure'
   echo 'PASS Fleet driver — zero precedence / exclusions'
+  echo 'PASS Fleet driver — 7-day fleet expiry, re-screen flag, product 24 h'
+}
+
+# --- Re-screen fire (D-FLEET-54 = A, part 3) ---------------------------------------------
+fn_block() { awk -v f="$1" '$0 == f "() {" { on=1 } on { print } on && /^}$/ { exit }' "$DRIVER"; }
+
+# shellcheck disable=SC2016 # literal driver text / subshell-scoped fixtures
+driver_rescreen_select() {
+  local fns select_block out
+  fns="$(grep -E '^MC_RESCREEN_(MODEL|BUDGET)=' "$DRIVER")
+$(fn_block _mc_set_controller)
+$(fn_block _mc_select_rescreen)"
+  [ "$(grep -c . <<<"$fns")" -gt 20 ] || fail 'Fleet re-screen — function extraction'
+  select_block=$(extract_driver_block 'IDLE RESCREEN SELECT')
+  [ -n "$select_block" ] || fail 'Fleet re-screen — select block extraction'
+  # shellcheck disable=SC2329,SC2034
+  pick() (
+    log() { printf 'LOG %s\n' "$*"; }
+    _mc_is_demoted() { [ "${DEMOTED:-}" = "$1" ]; }
+    _mc_ration_refuses() { [ "${OVER:-}" = "$1" ]; }
+    _mc_probe() { printf 'PROBE %s\n' "$1"; return "${PROBE_RC:-0}"; }
+    eval "$fns"
+    if _mc_select_rescreen; then echo "OK $CONTROLLER_ID $CONTROLLER_PROVIDER $MODEL"; else echo "NO"; fi
+  )
+  out=$(pick); [ "$out" = $'PROBE claude-sonnet-5-5\nOK claude:claude-sonnet-5-5 claude claude-sonnet-5-5' ] \
+    || fail "Fleet re-screen — healthy pick: $out"
+  out=$(DEMOTED=claude:claude-sonnet-5-5 pick); [[ "$out" == *unavailable* && "$out" != *PROBE* && "$out" == *NO ]] \
+    || fail "Fleet re-screen — demoted rung probed or picked: $out"
+  out=$(OVER=claude:claude-sonnet-5-5 pick); [[ "$out" == *unavailable* && "$out" != *PROBE* && "$out" == *NO ]] \
+    || fail "Fleet re-screen — over-ration rung probed or picked: $out"
+  for rc in 1 2 75; do
+    out=$(PROBE_RC=$rc pick); [[ "$out" == *"probe failed (rc=$rc)"* && "$out" == *NO ]] \
+      || fail "Fleet re-screen — failed probe rc=$rc picked: $out"
+  done
+  # The select block: launch shrinks the bound and the attempts; fallback leaves a full fire.
+  # shellcheck disable=SC2329,SC2034
+  sel() (
+    STATE_DIR="$T/rs-state"; MISSION_NAME=fleet; MC_RESCREEN="$1"; HARD_TIMEOUT="${2:-21600}"
+    TRANSIENT_RETRIES=3; EXEC_ONCE_FILE="$T/rs-once"; MC_RESCREEN_BUDGET=1200; CONTROLLER_ID=claude:claude-sonnet-5-5
+    mkdir -p "$STATE_DIR"; echo rec >"$STATE_DIR/mission-fleet-idle-fingerprint"
+    log() { printf 'LOG %s\n' "$*"; }
+    _mc_select_rescreen() { echo SELECT; return "${SEL_RC:-0}"; }
+    eval "$select_block"
+    kept=no; [ ! -f "$STATE_DIR/mission-fleet-idle-fingerprint" ] || kept=yes
+    echo "R=$MC_RESCREEN T=$HARD_TIMEOUT N=$TRANSIENT_RETRIES once=$EXEC_ONCE_FILE tools=${MC_CLAUDE_TOOL_ARGS[*]-none} kept=$kept"
+  )
+  out=$(sel 1); [[ "$out" == *SELECT*"R=1 T=1200 N=1 once=/dev/null/rescreen tools=--disallowedTools Agent,Edit,Write,NotebookEdit kept=no" ]] \
+    || fail "Fleet re-screen — launch state: $out"
+  out=$(sel 1 600); [[ "$out" == *"R=1 T=600 "* ]] || fail "Fleet re-screen — a lower MISSION_TIMEOUT was raised: $out"
+  out=$(SEL_RC=1 sel 1); [[ "$out" == *'proceeding with a full fire'*"R=0 T=21600 N=3 once=$T/rs-once tools=none kept=no" ]] \
+    || fail "Fleet re-screen — fallback did not leave a normal full fire: $out"
+  out=$(sel 0); [ "$out" = "R=0 T=21600 N=3 once=$T/rs-once tools=none kept=yes" ] || fail "Fleet re-screen — inert block acted: $out"
+  grep -q '^if \[ "\${MC_RESCREEN:-0}" != 1 \] && ! select_model; then$' "$DRIVER" \
+    || fail 'Fleet re-screen — the normal walk is not skipped for a launched re-screen'
+  assert_driver_order 'previous iteration still running .*; exit 0$' '^MEM_MIN_AVAIL_MB=' \
+    '^# --- IDLE RESCREEN SELECT START ---$' '^# --- IDLE RESCREEN SELECT END ---$' '^# --- REFUSAL NOTICE START ---$' \
+    '^if \[ -f "\$EXEC_ONCE_FILE" \]; then$' '^# --- PROMPT ROLE SENTENCE END ---$' \
+    '^# --- IDLE RESCREEN PROMPT START ---$' '^# --- IDLE RESCREEN PROMPT END ---$' '^  CONTROLLER_PID=\$!$' \
+    '^# --- IDLE RESCREEN VERDICT START ---$' '^# --- IDLE RESCREEN VERDICT END ---$' '^# --- SLOT VERDICT START ---$'
+  # shellcheck disable=SC2016,SC1003
+  grep -Fq '      ${MC_CLAUDE_TOOL_ARGS[@]+"${MC_CLAUDE_TOOL_ARGS[@]}"} \' "$DRIVER" || fail 'Fleet re-screen — claude launch lacks the tool args'
+  echo 'PASS Fleet re-screen — sonnet pick through demotion/ration/probe; launch bound; fallback; placement'
+}
+
+# shellcheck disable=SC2016 # literal driver text / subshell-scoped fixtures
+driver_rescreen_prompt() {
+  local block full=FULL-PROMPT out
+  block=$(extract_driver_block 'IDLE RESCREEN PROMPT')
+  # shellcheck disable=SC2034
+  out=$(MC_RESCREEN=1 HARD_TIMEOUT=1200 REPO=/r MISSION_DOC=design_docs/fleet-mission.md MC_RESCREEN_AGE_D=8 \
+    PROMPT="$full" /bin/bash -uc "$block"$'\nprintf "%s" "$PROMPT"') || fail 'Fleet re-screen — prompt eval'
+  for want in 'hard 1200-second budget' 'do not spawn agents' 'do not edit, commit or push' \
+    'is any open fleet ticket now workable' 'design_docs/fleet-mission-log.md' "--since='9 days ago'" \
+    'RESCREEN-VERDICT: NO' 'RESCREEN-VERDICT: YES' '8 days ago'; do
+    [[ "$out" == *"$want"* ]] || fail "Fleet re-screen — prompt lacks '$want': $out"
+  done
+  [[ "$out" != *SKILL.md* && "$out" != *"$full"* ]] || fail 'Fleet re-screen — prompt still carries the full iteration'
+  [ "$(printf '%s' "$out" | grep -c '^RESCREEN-VERDICT:')" -eq 0 ] || fail 'Fleet re-screen — the prompt itself holds a parseable verdict line'
+  [ "${#out}" -lt 3000 ] || fail "Fleet re-screen — prompt is ${#out} bytes"
+  out=$(MC_RESCREEN=0 PROMPT="$full" /bin/bash -uc "$block"$'\nprintf "%s" "$PROMPT"')
+  [ "$out" = "$full" ] || fail 'Fleet re-screen — prompt replaced on a full fire'
+  echo 'PASS Fleet re-screen — scoped prompt, no skill, no parseable verdict, full fires untouched'
+}
+
+# shellcheck disable=SC2030,SC2031,SC1003 # literal driver text / subshell-scoped fixtures
+driver_rescreen_verdict() {
+  local block out good calls="$T/rs-calls"
+  block=$(extract_driver_block 'IDLE RESCREEN VERDICT')
+  # shellcheck disable=SC2329,SC2034
+  verdict() (
+    STATE_DIR="$STATE"; LOG="$T/rs-log"; MISSION_NAME=fleet
+    MC_RESCREEN="${R:-1}"; RC="${RCV:-0}"; logpos=2
+    local MC_DRIVER_ROOT="$HERE/../.."
+    printf 'old line\n%s\n' "${BEFORE:-old}" >"$LOG"; printf '%s' "$1" >>"$LOG"
+    : >"$calls"
+    log() { printf 'LOG %s\n' "$*"; }
+    _mc_bounded() {
+      [ "$#" -eq 4 ] && [ "$1" = 120 ] && [ "$2" = /bin/bash ] \
+        && [ "$3" = "$MC_DRIVER_ROOT/tools/launchd/lib/idle-fingerprint.sh" ] && [ "$4" = --record ] \
+        || fail "Fleet re-screen — unexpected record argv: $*"
+      [ "$IDLE_STATE_DIR" = "$STATE_DIR" ] || fail 'Fleet re-screen — record state seam'
+      [ -z "$(cat)" ] || fail 'Fleet re-screen — record stdin was not EOF'
+      echo record >>"$calls"
+      if [ -n "${FAKE_RC:-}" ]; then MC_BOUNDED_OUT='simulated record failure'; return "$FAKE_RC"; fi
+      MC_BOUNDED_OUT=$(TEST_FIRE=fire-rs fp "$4" 2>&1)
+    }
+    eval "$block"
+    echo "V=${_mc_rescreen_verdict:-none} calls=$(paste -sd, "$calls")"
+  ) < /dev/null
+  reset_fixtures
+  good=$(TEST_FIRE=fire-rs read_good --snapshot) || exit 1
+  out=$(verdict $'text\nRESCREEN-VERDICT: NO\n')
+  [[ "$out" == *'re-screen NO — idle record refreshed'*'V=RESCREEN-NO calls=record' ]] && [ -f "$RECORD" ] && [ ! -e "$PENDING" ] \
+    || fail "Fleet re-screen — NO did not promote this fire's snapshot: $out"
+  [ "$(head -1 "$RECORD" | sed 's/ fire=.*//')" = "$good" ] || fail 'Fleet re-screen — record is not the start snapshot'
+  out=$(FAKE_RC=1 verdict 'RESCREEN-VERDICT: NO'); [[ "$out" == *'--record failed (rc=1: simulated record failure)'*'V=RESCREEN-NO-UNRECORDED calls=record' ]] \
+    || fail "Fleet re-screen — failed record: $out"
+  out=$(verdict 'RESCREEN-VERDICT: YES stall:gate-3 - #9 merged'); [[ "$out" == *'YES ( stall:gate-3 - #9 merged)'*'next scheduled fire runs in full'*'V=RESCREEN-YES calls=' ]] \
+    || fail "Fleet re-screen — YES: $out"
+  out=$(verdict $'RESCREEN-VERDICT: NO\nRESCREEN-VERDICT: NO'); [[ "$out" == *'gave 2 verdict lines'*'V=RESCREEN-UNCLEAR calls=' ]] \
+    || fail "Fleet re-screen — a repeated verdict was not counted: $out"
+  # shellcheck disable=SC2016 # a literal backtick-quoted verdict is one of the refused shapes
+  for bad in '' 'no verdict here' $'RESCREEN-VERDICT: NO\nRESCREEN-VERDICT: YES x' $'RESCREEN-VERDICT: YES x\nRESCREEN-VERDICT: NO' \
+    $'I weighed RESCREEN-VERDICT: YES first.\nRESCREEN-VERDICT: NO' '  RESCREEN-VERDICT: NO' '`RESCREEN-VERDICT: NO`' \
+    'RESCREEN-VERDICT: NO, probably' 'RESCREEN-VERDICT: NOPE' 'RESCREEN-VERDICT: YESTERDAY'; do
+    out=$(verdict "$bad"); [[ "$out" == *'V=RESCREEN-UNCLEAR calls=' ]] || fail "Fleet re-screen — unclear verdict '$bad' was taken: $out"
+  done
+  out=$(BEFORE='RESCREEN-VERDICT: NO' verdict 'output of this attempt'); [[ "$out" == *'V=RESCREEN-UNCLEAR calls=' ]] \
+    || fail "Fleet re-screen — a verdict before this attempt's log offset was taken: $out"
+  out=$(RCV=143 verdict 'RESCREEN-VERDICT: NO'); [[ "$out" == *'exited rc=143'*'V=none calls=' ]] || fail "Fleet re-screen — killed fire recorded: $out"
+  out=$(R=0 verdict 'RESCREEN-VERDICT: NO'); [ "$out" = 'V=none calls=' ] || fail "Fleet re-screen — full fire parsed a verdict: $out"
+  echo 'PASS Fleet re-screen — NO promotes the start snapshot via --record; YES / unclear / killed write none'
+}
+
+driver_rescreen_slot() {
+  local block nblock out
+  block=$(extract_driver_block 'SLOT VERDICT')
+  nblock=$(extract_driver_block 'SLOT NOTIFY')
+  [ -n "$block" ] && [ -n "$nblock" ] || fail 'Fleet re-screen — slot block extraction'
+  # shellcheck disable=SC2329,SC2034
+  slot() (
+    _mc_slot_state="$T/rs-slots"; MISSION_NAME=fleet; RC="$1"; MC_PAUSED=0; START_EPOCH=$(date +%s)
+    TRANSIENT_RETRIES=1; MISSION_ATTEMPT=1; CONTROLLER_ID=claude:claude-sonnet-5-5
+    MC_RESCREEN="${R:-1}"; _mc_rescreen_verdict="${2:-}"; LOG=/dev/null; MISSION_REPO=x; MISSION_GH_ISSUE=1; MSG_FROM=x
+    rm -rf "$_mc_slot_state"; mkdir -p "$_mc_slot_state"
+    printf '1\t2026-12-13T00:00:00Z\tfired\t1\t\n' >"$_mc_slot_state/mission-fleet-heartbeat"
+    log() { :; }
+    _mc_bounded() { echo "NOTIFY $*"; }
+    eval "$block"; eval "$nblock"
+    sed 's/^[^ ]* //' "$_mc_slot_state/mission-fleet-slot-verdicts.log"
+  )
+  out=$(slot 0 RESCREEN-NO); [[ "$out" == 'verdict=RESCREEN-NO rc=0 attempt=1/1 '*' controller=claude:claude-sonnet-5-5' ]] \
+    || fail "Fleet re-screen — slot row for NO: $out"
+  out=$(slot 0 RESCREEN-UNCLEAR); [[ "$out" == 'verdict=RESCREEN-UNCLEAR '* && "$out" != *NOTIFY* ]] || fail "Fleet re-screen — unclear notified or misfiled: $out"
+  out=$(slot 143 ''); [[ "$out" == 'verdict=RESCREEN-KILLED_at=fired rc=143 '* && "$out" != *NOTIFY* ]] || fail "Fleet re-screen — killed slot row: $out"
+  out=$(R=0 slot 0 ''); [[ "$out" == *NOTIFY*'verdict=DIED-PRE-GATE-0 '* ]] || fail "Fleet re-screen — full-fire slot semantics changed: $out"
+  echo 'PASS Fleet re-screen — slot rows RESCREEN-*, never a REAPED notice; full fires unchanged'
+}
+
+# shellcheck disable=SC2016 # literal driver text / subshell-scoped fixtures
+driver_rescreen_model_file() {
+  local block out
+  block=$(awk '/^PREV_MODEL=\$\(cat "\$LAST_MODEL_FILE"/ { on=1 } on { print } on && /^fi$/ { exit }' "$DRIVER")
+  [[ "$block" == *'> "$LAST_MODEL_FILE"'* ]] || fail 'Fleet re-screen — model-change block extraction'
+  # shellcheck disable=SC2329,SC2034
+  mf() (
+    LAST_MODEL_FILE="$T/rs-model-last"; echo claude:claude-opus-5-5 >"$LAST_MODEL_FILE"
+    CONTROLLER_ID=claude:claude-sonnet-5-5; MODEL_WHY=x; MC_RESCREEN="$1"; MISSION_ROUTING_NOTE=""
+    log() { :; }
+    eval "$block"
+    echo "$(cat "$LAST_MODEL_FILE") note=${MISSION_ROUTING_NOTE:-none}"
+  )
+  out=$(mf 1); [ "$out" = 'claude:claude-opus-5-5 note=none' ] || fail "Fleet re-screen — re-screen rewrote the last-model file: $out"
+  out=$(mf 0); [[ "$out" == 'claude:claude-sonnet-5-5 note=controller '* ]] || fail "Fleet re-screen — full-fire model change lost: $out"
+  echo 'PASS Fleet re-screen — the last-model file keeps the full-fire controller'
+}
+
+driver_rescreen_loop() {
+  local block out
+  block=$(awk '$0 == "attempt=1" { on=1 } on { print } on && $0 == "done" { exit }' "$DRIVER")
+  [[ "$block" == *'RUNTIME BUCKET LIMIT'* ]] || fail 'Fleet re-screen — retry loop extraction'
+  # shellcheck disable=SC2329,SC2034
+  loop() (
+    LOG="$T/rs-loop.log"; : >"$LOG"; MC_RESCREEN="$1"; RUNTIME_QUOTA_SIG='bucket spent'; RUNTIME_QUOTA_REWALKS=4
+    TRANSIENT_RETRIES=1; TRANSIENT_SIG=never; CONTROLLER_ID=claude:claude-sonnet-5-5; MC_DEMOTED=""; MC_PAUSED=0; RUNS=0
+    log() { :; }; _mc_demote() { :; }
+    _mc_run_once() { RUNS=$((RUNS+1)); echo 'bucket spent' >>"$LOG"; return 1; }
+    select_model() { echo WALK; CONTROLLER_ID=codex:other; return 0; }
+    _mc_notify() { echo PAUSE-NOTICE; }
+    eval "$block"
+    echo "runs=$RUNS paused=$MC_PAUSED"
+  )
+  out=$(loop 1); [ "$out" = 'runs=1 paused=0' ] || fail "Fleet re-screen — spent bucket re-walked or paused: $out"
+  out=$(loop 0); [[ "$out" == *WALK* ]] || fail "Fleet re-screen — full-fire re-walk lost: $out"
+  echo 'PASS Fleet re-screen — a spent bucket ends the re-screen: no re-walk, no PAUSE notice'
 }
 
 run_driver_snapshot() (
@@ -595,11 +867,12 @@ case "$#:${1:-}" in
   2:--driver)
     case "$2" in
       precheck) driver_precheck ;;
+      rescreen) write_base; driver_rescreen_select; driver_rescreen_prompt; driver_rescreen_verdict; driver_rescreen_slot; driver_rescreen_model_file; driver_rescreen_loop ;;
       snapshot) write_base; driver_snapshot ;;
       *) fail "unknown driver arm: $2" ;;
     esac
     exit 0 ;;
-  *) fail 'usage: test_mission_fleet_idle.sh [--helper arm | --driver precheck|snapshot]' ;;
+  *) fail 'usage: test_mission_fleet_idle.sh [--helper arm | --driver precheck|snapshot|rescreen]' ;;
 esac
 write_base
 arms=0
@@ -610,8 +883,15 @@ run_helper_arm required_transitions 'required red / green / roster'
 run_helper_arm busy_tip 'busy tip and non-required red'
 run_helper_arm read_refusals 'read refusals / empty ticket array'
 run_helper_arm snapshot_promotion 'snapshot promotion'
+run_helper_arm pr_gate 'required checks gated on an open fleet PR'
 [ "$arms" -gt 0 ] || fail "unknown helper arm: $selected"
 if [ -z "$selected" ]; then
   driver_precheck
   driver_snapshot
+  driver_rescreen_select
+  driver_rescreen_prompt
+  driver_rescreen_verdict
+  driver_rescreen_slot
+  driver_rescreen_model_file
+  driver_rescreen_loop
 fi

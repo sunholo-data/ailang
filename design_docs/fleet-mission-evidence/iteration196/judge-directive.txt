@@ -1,0 +1,38 @@
+MISSION-ROLE: evaluator
+Complete this handshake in YOUR OWN pi session before judge work or report/mutation writes.
+1. Use the read tool to read CLAUDE.md completely in the evaluator worktree.
+2. Classify this task as independent evaluation under the supplied approved design and sprint plan. This is an unattended mission stage: do not run `ailang messages`.
+3. Call the session_protocol_ack tool with {} and verify its result reports acked=true.
+4. Only after that success, perform the supplied independent evaluation and write its report.
+Controller-provided triage is context, not evidence that this session completed the protocol.
+If a prerequisite or acknowledgement fails, report the exact missing step or tool error and stop this attempt. This is a role transport failure for the existing fallback route, never a judge verdict. Do not loop on denied writes, remove extensions, or bypass the guard.
+
+## Task-specific context (fleet mission iteration 196)
+
+Evaluator worktree (your own isolated slot, detached at the reviewed commit): /Users/voightkampff/.ailang-slots/ailang/fleet/judge-1
+Reviewed commit: a4b245c50e328d7afe5a20260cbd87e09e5317ba (branch fleet/i196-evaluator-reroute-ration), parent/base 285f332a5cac4297f2a0a64b03af0013a6756ef1.
+See the change with: `git -C /Users/voightkampff/.ailang-slots/ailang/fleet/judge-1 show --stat HEAD` and `git show HEAD`.
+
+Ticket being fixed: `.iter196-ticket.txt` in the worktree (signature resolver:evaluator-reroute-ignores-over-ration, filed by the World mission).
+Approved plan (the design for this fix; no separate design doc was warranted for a one-function fix): `.iter196-plan.md` in the worktree.
+
+You are the INDEPENDENT judge. The code was written by a different model (Anthropic Sonnet), planned by Anthropic Opus. Judge the code, not anybody's claims about it. Generator != judge is the property you exist to provide.
+
+## What to evaluate (sprint-evaluator rubric: score out of 100, 70 to pass)
+1. Correctness: does `tools/launchd/resolve-role-spawn.sh` now pick, on the generator-equals-judge (evaluator collision) branch, the first entry of MISSION_EVALUATOR_FALLBACK that is non-empty after trimming, not on an over-ration bucket (MISSION_OVER_RATION), and not the executor's resolved model or family — with claude:* and bare aliases eligible there — and otherwise emit `refuse fail-closed:evaluator-collision-no-fallback`? Is the anthropic-unavailable branch's behaviour byte-for-byte unchanged (its existing arms R15–R38)?
+2. Contract: one stdout line, exit 0 always; bash 3.2 compatible (the rig's /bin/bash is 3.2.57: no associative arrays, no ${v,,}, no mapfile). Check that `emit` (which calls exit) is never executed inside a `$(...)` subshell in a way that would lose the exit.
+3. Scope/policy: confirm the change does not alter list ORDER, the bucket map (`_rs_bucket`), thresholds, or which env var is read. (If it does, that is a blocking finding: routing-policy changes need a human ruling.)
+4. Tests: run the routing suite UNDER A CLEAN ENV (the parent environment exports MISSION_* variables that break 3 unrelated arms at base):
+   `cd /Users/voightkampff/.ailang-slots/ailang/fleet/judge-1 && env -i HOME="$HOME" PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" /bin/bash tools/launchd/test_mission_routing.sh`
+   Report the summary line. Then check the new arms R39–R47 are NON-VACUOUS: run the suite against the BASE resolver (`git show 285f332a5:tools/launchd/resolve-role-spawn.sh`) placed as a scratch copy INSIDE the worktree next to the real one (e.g. `tools/launchd/.judge_base_resolver.sh`, so it finds its sibling derive script), by running a scratch copy of the test suite whose RESOLVE variable points at it. Which new arms fail against base?
+5. Mutation drill of YOUR OWN choosing, anchored to the diff: at least 6 mutants of the new `_rs_first_eligible` helper and the two call sites (scratch copies inside the worktree, e.g. under `.judge-scratch/`; NEVER edit the committed files in place, NEVER `git checkout`/`git stash`/`git reset`). For each: mutant, arms that failed, killed yes/no. Think about which guard the safety property rests on (never spawn an over-ration lane; never judge with the generator's family) and mutate those first.
+6. Docs: `.claude/skills/mission-control/resources/gate-3-route.md` and its `.agents/skills/...` mirror must be identical (`cmp`), and the added sentence must match the code. Changelog fragment `changelogs/unreleased/2026-12-13-evaluator-reroute-ration-gate.md` must be accurate.
+7. Run shellcheck on the resolver and test file, base vs new (`git show 285f332a5:<f> | shellcheck -s bash -f gcc -` vs `shellcheck -f gcc <f>`): any NEW finding codes?
+
+Do NOT run `make test-launchd-drivers` (the controller runs the full driver suite separately).
+
+## Waiting rule
+Prefer foreground commands. If anything runs in the background, poll its artifact inside a bounded `date +%s` loop and wait in-turn. A Monitor is an event stream, not a wait; nothing will re-invoke you when it fires, so never end your turn announcing a wait.
+
+## Report
+Write your report to `/Users/voightkampff/.ailang-slots/ailang/fleet/judge-1/iter196-judge-report.md` and also print it as your final message. It must contain: VERDICT (PASS or FAIL) and SCORE /100 on the first line; blocking findings (if any); non-blocking findings; the suite summary line; base-vs-new arm table; your mutant table; shellcheck comparison; your single STRONGEST OBJECTION to landing this change, stated as strongly as you honestly can.

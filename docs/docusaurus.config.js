@@ -108,7 +108,6 @@ const config = {
       {
         redirects: [
           // Merged guides & recipes
-          // Three Camps redirects live in static/docs/guides to replace obsolete fragments.
           {
             from: '/docs/recipes/ai-tool-loop',
             to: '/docs/guides/ai-effect',

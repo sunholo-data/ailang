@@ -24,6 +24,28 @@
 # Pilot deviations from the design, recorded in the doc: bash harness here, not the
 # maintenance-bench orchestrator; receipts are a JSONL here, not the ledger; no git commits;
 # T0/T2 (Ollama Cloud) are out of quota, so the ladder is haiku -> luna -> opus.
+#
+# Local lanes: `pi:<ollama-model>` runs pi against the rig's Ollama (through the rig gate on
+# 127.0.0.1:11434) with the lean lane AILANG 12B was trained and evaluated on: the lean system
+# prompt (read from internal/executor/pi/lean.go), tools read,bash,edit,write, no skills, context
+# files or extensions, and the ft-compact-v1 teaching prompt at the top of the message in place of
+# "run `ailang prompt`" (whose 27k-token output does not fit a 16k context). For example:
+#   PILOT_TASK=chess PILOT_LADDER="pi:marked/ailang-gemma-4-12b claude:claude-haiku-5-5 claude:claude-opus-5-5" \
+#     tools/pkgpar_swarm/pilot.sh F chess-12b-1
+# Any pi lane takes the rig lock for the whole run (PILOT_RIG_LOCK=wait, the default, asks the
+# holder to yield for up to PILOT_YIELD_SECS (10800) and queues behind it; nowait exits 3 if the rig is busy) and passes its lease to the gate.
+# A pi attempt is capped at PILOT_PI_SECS (default 300), not PILOT_ATTEMPT_SECS: the point of a
+# cheap tier is to fail fast and escalate. PILOT_TIER_SECS="300 1800 1800" sets every tier's cap.
+# PILOT_MAX_TURNS does not reach pi (it has no turn limit); the time cap bounds it instead.
+# `motoko:<ollama-model>` runs motoko headless with profile PILOT_MOTOKO_PROFILE (default ollama_12b)
+# from the checkout PILOT_MOTOKO_REPO (default ~/dev/mk-12b), the setup AILANG 12B v1.1.0 was
+# trained and measured in: the ft-compact-v1 teaching prompt in the system role (motoko reads it
+# from its workdir, the package), the brief as the task. It shares the pi lane's time cap and lock.
+# Motoko runs at the repository root (the 12B writes repo-relative paths) with a per-attempt copy
+# of the profile whose SolverJudge checks this package's done-state; motoko_clean still removes any
+# .motoko/ or .motoko_system.md that lands inside a package and re-checkpoints without it.
+# PILOT_OLLAMA_URL (default http://127.0.0.1:11434, the rig gate) points both local lanes at
+# another ollama, e.g. a private 4-slot 16k-context server for parallel workers.
 # bash 3.2 compatible.
 set -u
 ARM=${1:?arm A, D, F or M}
@@ -43,6 +65,14 @@ LEAD=${PILOT_LEAD:-claude:claude-opus-5-5}
 SOLO=${PILOT_SOLO:-claude:claude-opus-5-5}
 LADDER=${PILOT_LADDER:-"claude:claude-haiku-5-5 codex:gpt-6-luna claude:claude-opus-5-5"}
 ATTEMPT_SECS=${PILOT_ATTEMPT_SECS:-1800}
+PI_SECS=${PILOT_PI_SECS:-300}
+TIER_SECS=${PILOT_TIER_SECS:-}
+PI_CTX=${PILOT_PI_CTX:-16384}
+PI_MAX_TOKENS=${PILOT_PI_MAX_TOKENS:-8192}
+PI_PROMPT_VERSION=${PILOT_PI_PROMPT_VERSION:-ft-compact-v1}
+OLLAMA_URL=${PILOT_OLLAMA_URL:-http://127.0.0.1:11434}
+MOTOKO_REPO=${PILOT_MOTOKO_REPO:-$HOME/dev/mk-12b}
+MOTOKO_PROFILE=${PILOT_MOTOKO_PROFILE:-ollama_12b}
 MAX_TURNS=${PILOT_MAX_TURNS:-60}
 STAGE_SECS=${PILOT_STAGE_SECS:-7200}
 ROUNDS=${PILOT_ROUNDS:-3}
@@ -68,6 +98,46 @@ export AILANG_BIN=$BIN
 log() { echo "$(date +%H:%M:%S) $*" | tee -a "$LOG" >&2; }
 now() { date +%s; }
 q() { "$@" >/dev/null 2>&1; }
+
+# ---------- local (pi or motoko + Ollama) lanes ----------
+PI_MODELS="" MK_MODELS=""
+for l in $LEAD $SOLO $LADDER; do
+	case $l in pi:*) case " $PI_MODELS " in *" ${l#pi:} "*) ;; *) PI_MODELS="$PI_MODELS ${l#pi:}" ;; esac ;; esac
+	case $l in motoko:*) case " $MK_MODELS " in *" ${l#motoko:} "*) ;; *) MK_MODELS="$MK_MODELS ${l#motoko:}" ;; esac ;; esac
+done
+if [ -n "$PI_MODELS$MK_MODELS" ]; then
+	for m in $PI_MODELS $MK_MODELS; do
+		OLLAMA_HOST=$OLLAMA_URL q ollama show "$m" || { echo "a local lane names $m, which the ollama at $OLLAMA_URL does not have (ollama pull $m)" >&2; exit 2; }
+	done
+	mkdir -p "$W/pi"
+	if [ -n "$PI_MODELS" ]; then
+		command -v pi >/dev/null || { echo "a pi lane is configured but pi is not on PATH" >&2; exit 2; }
+		$LIB pi-models "$W/pi/models.json" "$PI_CTX" "$PI_MAX_TOKENS" "$OLLAMA_URL" $PI_MODELS || exit 2
+		PI_SYSTEM=$($LIB lean-prompt "$REPO_ROOT/internal/executor/pi/lean.go") || exit 2
+	fi
+	if [ -n "$MK_MODELS" ]; then
+		[ -x "$MOTOKO_REPO/scripts/run-agent.sh" ] || { echo "a motoko lane is configured but $MOTOKO_REPO has no scripts/run-agent.sh" >&2; exit 2; }
+		[ -f "$MOTOKO_REPO/.motoko/config/$MOTOKO_PROFILE/config.json" ] || { echo "motoko profile $MOTOKO_PROFILE not in $MOTOKO_REPO" >&2; exit 2; }
+		log "motoko lanes ($MK_MODELS ): $MOTOKO_REPO @ $(git -C "$MOTOKO_REPO" rev-parse --short HEAD)$(git -C "$MOTOKO_REPO" diff --quiet || echo '+local'), profile $MOTOKO_PROFILE"
+	fi
+	"$BIN" prompt --version "$PI_PROMPT_VERSION" >"$W/pi/teaching.md" 2>"$W/pi/teaching.err" && [ -s "$W/pi/teaching.md" ] ||
+		{ echo "ailang prompt --version $PI_PROMPT_VERSION failed: $(head -3 "$W/pi/teaching.err")" >&2; exit 2; }
+	. "$REPO_ROOT/tools/launchd/rig-lock.sh"
+	case ${PILOT_RIG_LOCK:-wait} in
+	wait)
+		# Ask the holder to step aside (M-RIG-LOCK-YIELD): a background filler otherwise keeps the
+		# lock for hours and wins every gap a poller could take. The marker names this process, so
+		# it expires if the pilot dies; the EXIT trap clears it and hands the GPU back.
+		rig_lock_request_yield pkgpar-pilot "${PILOT_YIELD_SECS:-10800}" ||
+			echo "$(date +%H:%M:%S) another handoff is in force; queueing behind it" >&2
+		echo "$(date +%H:%M:%S) local lanes ($PI_MODELS$MK_MODELS ): waiting for the rig lock" >&2
+		rig_lock_acquire wait pkgpar-pilot
+		trap 'rig_lock_clear_yield pkgpar-pilot; rig_lock_release_owned' EXIT
+		;;
+	nowait) rig_lock_acquire nowait pkgpar-pilot || { echo "the rig is busy (lock: $(cat "$RIG_LOCK_DIR/holder" 2>/dev/null))" >&2; exit 3; } ;;
+	*) echo "PILOT_RIG_LOCK must be wait or nowait" >&2; exit 2 ;;
+	esac
+fi
 
 # ---------- setup ----------
 cp -R "$TASK/base" "$R"
@@ -134,6 +204,8 @@ profile() {
 			echo "  (regex #\"^/private/tmp/claude-$(id -u)/-\") (regex #\"^/private/tmp/claude-[0-9a-f]+-cwd\$\")"
 			;;
 		codex) echo "  (subpath \"$HOME/.codex\") (subpath \"$HOME/.cache\")" ;;
+		pi) echo "  (subpath \"$W/pi\") (subpath \"$HOME/.pi\") (subpath \"$HOME/.cache\")" ;;
+		motoko) echo "  (subpath \"$MOTOKO_REPO/.motoko\") (subpath \"$R/.motoko\") (subpath \"$HOME/.bun\") (subpath \"$HOME/.cache\")" ;;
 		esac
 		echo '  (literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty") (literal "/dev/dtracehelper") (subpath "/dev/fd"))'
 	} >"$f"
@@ -162,13 +234,14 @@ CLAUDE_ENV=("${AGENT_ENV[@]}")
 run_agent() {
 	local tag=$1 lane=$2 cwd=$3 pf=$4 extra=$5
 	shift 5
-	local exe=${lane%%:*} model=${lane#*:} d=$OUT/agents t0 rc
+	local exe=${lane%%:*} model=${lane#*:} d=$OUT/agents t0 rc secs=${RUN_SECS:-$ATTEMPT_SECS}
+	case $exe in pi | motoko) [ -z "${RUN_SECS:-}" ] && secs=$PI_SECS ;; esac
 	mkdir -p "$d"
 	profile "$d/$tag.sb" "$exe" "$@"
 	t0=$(now)
 	case $exe in
 	claude)
-		(cd "$cwd" && "${CLAUDE_ENV[@]}" python3 "$HERE/timeout.py" "$ATTEMPT_SECS" \
+		(cd "$cwd" && "${CLAUDE_ENV[@]}" python3 "$HERE/timeout.py" "$secs" \
 			sandbox-exec -f "$d/$tag.sb" claude -p --model "$model" --setting-sources project,local \
 			--disallowed-tools "$NO_WAIT_TOOLS" --dangerously-skip-permissions --output-format json --max-turns "$MAX_TURNS" "$(cat "$pf")" \
 			</dev/null >"$d/$tag.raw" 2>"$d/$tag.err")
@@ -177,15 +250,69 @@ run_agent() {
 		# codex gives its shell commands only what its shell_environment_policy allows (inherit =
 		# "core" on this machine drops every AILANG_*) plus the config's own `set` table (which here
 		# injects a Claude token): replace that table with exactly what agents need.
-		(cd "$cwd" && "${AGENT_ENV[@]}" python3 "$HERE/timeout.py" "$ATTEMPT_SECS" \
+		(cd "$cwd" && "${AGENT_ENV[@]}" python3 "$HERE/timeout.py" "$secs" \
 			sandbox-exec -f "$d/$tag.sb" codex exec --model "$model" --sandbox danger-full-access \
 			--skip-git-repo-check --ephemeral --json \
 			-c "shell_environment_policy.set={AILANG_CHECKPOINT_ROOT=\"$AILANG_CHECKPOINT_ROOT\", AILANG_QUIET_WARNINGS=\"1\", TMPDIR=\"$W/tmp\", ZDOTDIR=\"$W/zdot\", CLAUDE_CODE_OAUTH_TOKEN=\"\"}" \
 			"$(cat "$pf")" \
 			</dev/null >"$d/$tag.raw" 2>"$d/$tag.err")
 		;;
+	pi)
+		# The lean lane (internal/executor/pi/args.go, MinimalHarnessContext): the teaching prompt
+		# goes ahead of the task in the message, as eval-suite's pi executor sends it (pi.go), and
+		# the "run ailang prompt" sentence is swapped for one that points at it.
+		pi_prompt "$pf" >"$pf.pi"
+		(cd "$cwd" && "${AGENT_ENV[@]}" PI_CODING_AGENT_DIR="$W/pi" AILANG_RIG_LEASE="${AILANG_RIG_LEASE:-none}" \
+			python3 "$HERE/timeout.py" "$secs" \
+			sandbox-exec -f "$d/$tag.sb" pi --mode json -p --no-session --model "ollama/$model" \
+			--system-prompt "$PI_SYSTEM" --no-skills --no-prompt-templates --no-context-files --no-extensions \
+			--no-builtin-tools --tools read,bash,edit,write "$(cat "$pf.pi")" \
+			</dev/null >"$d/$tag.raw" 2>"$d/$tag.err")
+		;;
+	motoko)
+		# eval-suite's motoko executor (internal/executor/motoko/motoko.go): headless, its own
+		# session id and compile cache, kernel-picked env-server port; the teaching in the system role.
+		# The workdir is the repository root, not the package: the 12B writes repo-relative paths
+		# (it wrote san/san.ail inside san/ in the first run). Each attempt gets its own profile, a
+		# copy of $MOTOKO_PROFILE whose SolverJudge runs this package's done-check (no todo body
+		# left, `ailang check --package .` passes, HEAD moved off the attempt's starting checkpoint)
+		# instead of "every .ail in the workspace compiles", which todo bodies pass.
+		local mkprof="pk-$tag" mksys="$R/.motoko_system_$tag.md" mkfile
+		mkdir -p "$R/.motoko/config"
+		rm -rf "$R/.motoko/config/$mkprof"
+		cp -R "$MOTOKO_REPO/.motoko/config/$MOTOKO_PROFILE" "$R/.motoko/config/$mkprof"
+		[ -f "$R/.motoko/model-catalog.json" ] || cp "$MOTOKO_REPO/.motoko/model-catalog.json" "$R/.motoko/model-catalog.json"
+		{
+			echo '#!/bin/bash'
+			echo "cd \"$R/$MK_PKG\" || exit 2"
+			echo "if t=\$(grep -rn 'unreachable(\"todo' --include='*.ail' .); then echo 'Not done: package $MK_PKG still has todo bodies. Replace each with working code:'; printf '%s\n' \"\$t\" | head -10; exit 1; fi"
+			echo "if ! out=\$(ailang check --package . 2>&1); then echo 'Not done: ailang check --package . fails in $MK_PKG:'; printf '%s\n' \"\$out\" | grep -v '^20[0-9][0-9]/' | tail -20; exit 1; fi"
+			echo "if grep -q '${MK_BEFORE#sha256:}' \"$ST/$NS/$MK_PKG/HEAD\" 2>/dev/null; then echo 'Not done: the package compiles but is not checkpointed. Run ailang pkg checkpoint --agent $tag in $MK_PKG (BashExec with cmd ailang, args [\"pkg\", \"checkpoint\", \"--agent\", \"$tag\", \"$MK_PKG\"]).'; exit 1; fi"
+			echo 'echo ok'
+		} >"$R/.motoko/config/$mkprof/verify.sh"
+		python3 -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d["verify_command"]="bash "+sys.argv[2]; json.dump(d,open(p,"w"))' \
+			"$R/.motoko/config/$mkprof/ailang_tools.json" "$R/.motoko/config/$mkprof/verify.sh"
+		cp "$W/pi/teaching.md" "$mksys"
+		mkfile=$(cd "$R/$MK_PKG" && ls *.ail 2>/dev/null | head -1)
+		{
+			pi_prompt_body "$pf"
+			printf '\nYour workspace is the repository root, %s: tool paths are relative to it, so your package'"'"'s files are %s/<file> (for example %s/%s).\n' "$R" "$MK_PKG" "$MK_PKG" "${mkfile:-$MK_PKG.ail}"
+		} >"$pf.mk"
+		(cd "$R" && "${AGENT_ENV[@]}" MODEL="ollama/$model" MOTOKO_HEADLESS=1 MOTOKO_CONFIG="$mkprof" \
+			MOTOKO_REPO="$MOTOKO_REPO" MOTOKO_SESSION_ID="session_$RUN-$tag" AILANG_CACHE_DIR="$W/tmp/mkcache-$tag" \
+			SYSTEM_MD="$mksys" ENV_PORT=0 WORKDIR="$R" AILANG_OLLAMA_MAX_TOKENS="$PI_MAX_TOKENS" \
+			AILANG_OLLAMA_V1_STREAM=1 OLLAMA_HOST="$OLLAMA_URL" AILANG_RIG_LEASE="${AILANG_RIG_LEASE:-}" \
+			python3 "$HERE/timeout.py" "$secs" \
+			sandbox-exec -f "$d/$tag.sb" "$MOTOKO_REPO/scripts/run-agent.sh" --headless "$(cat "$pf.mk")" \
+			</dev/null >"$d/$tag.out" 2>"$d/$tag.err")
+		rc=$?
+		cp "$MOTOKO_REPO/.motoko/logfile/session_$RUN-$tag.jsonl" "$d/$tag.raw" 2>/dev/null
+		cp "$R/.motoko/config/$mkprof/verify.sh" "$d/$tag.verify.sh"
+		rm -rf "$mksys" "$R/.motoko/config/$mkprof"
+		(exit $rc)
+		;;
 	mock) # harness self-test: <model> is a script run as bash <script> <prompt-file>, same sandbox
-		(cd "$cwd" && "${AGENT_ENV[@]}" python3 "$HERE/timeout.py" "$ATTEMPT_SECS" \
+		(cd "$cwd" && "${AGENT_ENV[@]}" python3 "$HERE/timeout.py" "$secs" \
 			sandbox-exec -f "$d/$tag.sb" /bin/bash "$model" "$pf" </dev/null >"$d/$tag.raw" 2>"$d/$tag.err")
 		;;
 	esac
@@ -194,6 +321,20 @@ run_agent() {
 		"{\"arm\":\"$ARM\",\"run\":\"$RUN\",\"tag\":\"$tag\",\"model\":\"$model\",\"rc\":$rc,\"seconds\":$(($(now) - t0)),\"start\":$t0$extra}"
 }
 
+AILANG_NOTE_PI="This is an AILANG project. AILANG is a programming language you probably do not know: the AILANG reference at the top of this message teaches the syntax and the standard library, so do not run \`ailang prompt\`. Check a package with \`ailang check --package .\` inside its directory."
+# pi_prompt <prompt-file>: the message a pi lane gets (see run_agent)
+pi_prompt() {
+	cat "$W/pi/teaching.md"
+	printf '\n\n'
+	pi_prompt_body "$1"
+}
+# pi_prompt_body <prompt-file>: the task with the "run ailang prompt" sentence swapped (motoko has the teaching in its system role)
+pi_prompt_body() {
+	local line
+	while IFS= read -r line || [ -n "$line" ]; do
+		if [ "$line" = "$AILANG_NOTE" ]; then printf '%s\n' "$AILANG_NOTE_PI"; else printf '%s\n' "$line"; fi
+	done <"$1"
+}
 AILANG_NOTE="This is an AILANG project. AILANG is a programming language you probably do not know: before writing any code, run \`ailang prompt\` and read its output, which teaches the syntax and the standard library. Check a package with \`ailang check --package .\` inside its directory."
 LAYOUT="" # set per stage: packages can appear
 set_layout() {
@@ -283,10 +424,27 @@ revert() {
 	return 1
 }
 
+# motoko_clean <pkg> <digest-before> <agent-id>: motoko writes .motoko/ and its system prompt into its
+# workdir, so a checkpoint the agent made holds them. Restore that checkpoint, drop them, and
+# checkpoint the same code again (or, with no checkpoint, just drop them). Prints a harness_error.
+motoko_clean() {
+	local p=$1 before=$2 id=$3 h
+	h=$(head_digest "$p")
+	if [ "$h" != "$before" ] && { [ -e "$ST/$NS/$p/${h#sha256:}/.motoko" ] || [ -e "$ST/$NS/$p/${h#sha256:}/.motoko_system.md" ]; }; then
+		rollback "$p" "$h" >/dev/null || { echo "harness_error: motoko_clean could not restore $p" | tee -a "$OUT/HARNESS_ERROR"; return 1; }
+		rm -rf "$R/$p/.motoko" "$R/$p/.motoko_system.md"
+		(cd "$R/$p" && q ailang pkg checkpoint --agent "$id") || { echo "harness_error: motoko_clean re-checkpoint of $p failed" | tee -a "$OUT/HARNESS_ERROR"; return 1; }
+	else
+		rm -rf "$R/$p/.motoko" "$R/$p/.motoko_system.md"
+	fi
+}
+
 # attempt <k> <round> <pkg> <tier-index>: one package agent; prints ok | <reason>
 attempt() {
 	local k=$1 rd=$2 p=$3 i=$4 lane id before after cls pf brief note dep
 	lane=$(echo $LADDER | cut -d' ' -f$((i + 1)))
+	local RUN_SECS=""
+	[ -n "$TIER_SECS" ] && RUN_SECS=$(echo $TIER_SECS | cut -d' ' -f$((i + 1)))
 	id="$RUN-s$k-r$rd-$p-t$i"
 	brief=$(cat "$OUT/stage$k/brief-$p.txt")
 	note=$(cat "$OUT/stage$k/note-$p.txt" 2>/dev/null)
@@ -304,8 +462,10 @@ attempt() {
 		[ -n "$note" ] && printf '\nAn earlier attempt at this package failed, and its edits were discarded:\n%s\n' "$note"
 		printf '\nThe overall request, for context:\n%s\n' "$(cat "$TASK/requests/r$k.md")"
 	} >"$pf"
+	MK_PKG=$p MK_BEFORE=$before # read by the motoko lane (attempt runs in its own subshell)
 	run_agent "$id" "$lane" "$R/$p" "$pf" ",\"stage\":$k,\"role\":\"worker\",\"round\":$rd,\"package\":\"$p\",\"tier\":$i" \
 		"$R/$p" "$ST/$NS/$p" "(regex #\"^$ST/leases/$NS/$p\\.json\")" >/dev/null
+	case $lane in motoko:*) motoko_clean "$p" "$before" "$id" || return ;; esac
 	(cd "$R/$p" && q ailang pkg release . --agent "$id")
 	after=$(head_digest "$p")
 	# parallel mode: the work is the todo bodies, so a package with none left that compiles

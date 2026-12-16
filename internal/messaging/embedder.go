@@ -60,7 +60,7 @@ func DefaultEmbedConfig() EmbedConfig {
 		Provider: "ollama",
 		Ollama: OllamaConfig{
 			Model:     "nomic-embed-text", // Good balance of speed/quality
-			Endpoint:  "http://localhost:11434",
+			Endpoint:  "http://127.0.0.1:11434",
 			Dimension: 768, // nomic-embed-text dimension
 			Timeout:   30 * time.Second,
 			BatchSize: 10,
@@ -142,6 +142,9 @@ func mergeEmbedConfig(yamlCfg *EmbeddingsYAMLConfig) EmbedConfig {
 	if endpoint := config.EmbedOllamaEndpoint(); endpoint != "" {
 		cfg.Ollama.Endpoint = endpoint
 	}
+	if config.OllamaHost() != "" {
+		cfg.Ollama.Endpoint = wire.HostFromEnvironment().String()
+	}
 
 	// OpenAI env var defaults. The MODEL is deliberately left empty here:
 	// NewEmbedderFromConfig resolves it (env var, else the deprecated default
@@ -216,15 +219,8 @@ var embedDimensionWarning sync.Once
 // NewEmbedderFromConfig creates the appropriate Embedder based on config.
 // Returns (nil, nil) if provider is "none" — callers should check for nil.
 func NewEmbedderFromConfig(cfg EmbedConfig) (Embedder, error) {
-	return newEmbedderFromConfig(cfg, false)
-}
-
-func newEmbedderFromConfig(cfg EmbedConfig, runtime bool) (Embedder, error) {
 	switch cfg.Provider {
 	case "ollama":
-		if runtime {
-			return newOllamaEmbedder(cfg.Ollama)
-		}
 		return NewOllamaEmbedder(cfg.Ollama)
 	case "openai":
 		if cfg.OpenAI.APIKey == "" {
@@ -261,21 +257,12 @@ type OllamaEmbedder struct {
 	timeout   time.Duration
 }
 
-// NewOllamaEmbedder creates a new Ollama-based embedder
+// NewOllamaEmbedder creates a new Ollama-based embedder.
+// Endpoint resolution follows the shared wire.ResolveHost contract:
+// OLLAMA_HOST wins over cfg.Endpoint when set, and the process environment is
+// never mutated.
 func NewOllamaEmbedder(cfg OllamaConfig) (*OllamaEmbedder, error) {
-	// Preserve the environment behavior of the messaging and brain constructor.
-	if cfg.Endpoint != "" {
-		os.Setenv(config.EnvOllamaHost, cfg.Endpoint)
-		cfg.Endpoint = ""
-	}
-	return newOllamaEmbedder(cfg)
-}
-
-func newOllamaEmbedder(cfg OllamaConfig) (*OllamaEmbedder, error) {
-	host := wire.HostFromEnvironment()
-	if cfg.Endpoint != "" {
-		host = wire.ParseHost(cfg.Endpoint)
-	}
+	host := wire.ResolveHost(cfg.Endpoint)
 	client, err := wire.NewClient(host, http.DefaultClient)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create Ollama client: %w", err)

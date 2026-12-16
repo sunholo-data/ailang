@@ -97,6 +97,9 @@ func builtinStrSlice(args []bytecode.Value) (bytecode.Value, error) {
 		if start < 0 {
 			start = 0
 		}
+		if end < 0 { // else start = end below goes negative and panics (#2745)
+			end = 0
+		}
 		if end > length {
 			end = length
 		}
@@ -111,6 +114,9 @@ func builtinStrSlice(args []bytecode.Value) (bytecode.Value, error) {
 	length := len(runes)
 	if start < 0 {
 		start = 0
+	}
+	if end < 0 { // else start = end below goes negative and panics (#2745)
+		end = 0
 	}
 	if end > length {
 		end = length

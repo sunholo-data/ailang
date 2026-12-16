@@ -12,6 +12,20 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 199 | 2026-12-15 | `prune:iter-state-deletes-live-plan-scratch` LANDED + RESOLVED: #2758 → `742e731f3` makes the driver's per-iteration state prune honour a `.mission... |
+| 198 | 2026-12-13 | `probe-false-green:pi-ollama-429-rc0` LANDED + RESOLVED: #2731 → `5c12e906f` makes the pi lane probe read pi's NDJSON through the runner's own prov... |
+| 197 | 2026-12-13 | `fleet:idle-precheck-woken-by-expiry-and-unrelated-ci` LANDED + RESOLVED: #2729 → `a3f3d261d` builds D-FLEET-54 = A (7-day fleet idle expiry, dev r... |
+| 196 | 2026-12-13 | `resolver:evaluator-reroute-ignores-over-ration` LANDED + RESOLVED: #2726 → `dd8affece` makes the evaluator's generator-equals-judge reroute take t... |
+| 195 | 2026-12-12 | NONE: the one open ticket (row 87) still waits on D-FLEET-54 and the D-FLEET-55 build on its ruling; directives, ledger and tickets unchanged since... |
+| 194 | 2026-12-12 | NONE: the one open ticket (row 87) is ruling-gated on D-FLEET-54 and the D-FLEET-55 build waits on its ruling; directives and ledger unchanged sinc... |
+| 193 | 2026-12-12 | disk ticket DELIVERED: a one-off 72-hour trim freed 28 GiB of the mission Go cache, and the bounded policy went to Mark as new ask D-FLEET-55 (cap-... |
+| 192 | 2026-12-12 | idle-precheck ticket DESIGNED and PARKED on new ask D-FLEET-54: the design quorum blocked twice on the only buildable part (absent required context... |
+| 191 | 2026-12-11 | NONE: the 12 open tickets, the four OPEN rows and the directive channel are all unchanged since 190, and none is workable (ruling-gated, out of Aut... |
+| 190 | 2026-12-11 | NONE: the 12 open tickets, the four OPEN rows and the directive channel are all unchanged since 189, and none is workable (ruling-gated, out of Aut... |
+| 189 | 2026-12-10 | NONE: the 12 open tickets, the four OPEN rows and the directive channel are all unchanged since 188, and none is workable (ruling-gated, out of Aut... |
+| 188 | 2026-12-10 | NONE: the 12 open tickets, the four OPEN rows and the directive channel are all unchanged since 187, and none is workable (ruling-gated, out of Aut... |
+| 187 | 2026-12-09 | 186 record PR #2697 rebased (patch-identical) and landed once attended `e9c211d98` cleared dev's required `checks` red; no ticket workable (12 open... |
+| 186 | 2026-12-09 | `skill:weekly-report-lookup-picks-copy-without-mission` LANDED + RESOLVED: #2689 rebased onto `803c49d9d` and merged as `92bde8879` (fix `a43ce905c... |
 | 185 | 2026-12-09 | NONE: #2689 still blocked only on dev's required `lint` (`os.Getenv` at `internal/executor/pi/args.go:103`, outside fleet scope), unchanged at `aef... |
 | 184 | 2026-12-08 | `skill:weekly-report-lookup-picks-copy-without-mission` BUILT as #2689 (judge sonnet PASS 90, 0 blocking; 7/7 real mutants killed; 66/66 launchd su... |
 | 183 | 2026-12-08 | Gate-1 dev red from attended `4a0668a1e`: the fleet-scope half (`test_codex_quota_admission.sh` still pinned the old haiku executor rung) built as ... |

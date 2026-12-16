@@ -1468,6 +1468,106 @@
   color: #314352 !important;
 }
 
+/* ============================================
+   COLLAPSED LANGUAGE-ABLATION APPENDIX
+   ============================================ */
+.ablationDetails {
+  background: var(--site-paper);
+  border: 1px solid var(--site-rule);
+  border-left: 4px solid var(--site-action);
+  border-radius: var(--site-radius);
+  margin: 18px 0 24px;
+  overflow: hidden;
+}
+
+.ablationSummary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 15px 20px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--site-ink);
+  background: var(--site-warm);
+  transition: background-color 0.15s;
+}
+
+.ablationSummary::-webkit-details-marker {
+  display: none;
+}
+
+.ablationSummary:hover {
+  background: var(--acc-ailang-bg);
+}
+
+.ablationSummaryTitle {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ablationSummaryTitle small {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--site-muted);
+}
+
+.ablationSummaryCta {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--acc-ailang);
+  white-space: nowrap;
+}
+
+.ablationDetails[open] .ablationSummary {
+  border-bottom: 1px solid var(--site-rule);
+}
+
+.ablationBody {
+  padding: 20px 22px 8px;
+}
+
+.ablationLead {
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--site-muted);
+  margin: 0 0 14px;
+}
+
+.ablationTableWrap {
+  overflow-x: auto;
+  margin: 14px 0 18px;
+}
+
+.ablationTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+.ablationTable th,
+.ablationTable td {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--site-rule);
+  text-align: left;
+}
+
+.ablationTable th {
+  font-weight: 700;
+  color: var(--site-ink);
+  background: var(--site-warm);
+}
+
+.ablationTable td.numCol,
+.ablationTable th.numCol {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
 @media (max-width: 960px) {
   .anatomyGrid,
   .anatomyTabStrip,

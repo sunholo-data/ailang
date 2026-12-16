@@ -46,15 +46,15 @@ Pick the path that matches who you are:
 | **Modern Ergonomics** | `\|>` pipes, `deriving (Json)`, `let x = expr?`, typed holes `_?`/`?name`, `ailang inspect`, `check --fix` |
 | **Two Aligned Engines** | Reference evaluator (spec oracle) + `--bytecode` VM (~40× faster on pure code) + browser WASM |
 
-## Three Camps
+## Three camps {#three-camps}
 
-[Negroni Venture Studios’ survey](https://negroniventurestudios.com/2026/05/20/three-camps-alike-in-dignity/) groups languages for AI-generated code by where they intervene:
+A [survey of AI-native languages](https://negroniventurestudios.com/2026/05/20/three-camps-alike-in-dignity/) groups them by which problem they tackle in AI-generated code:
 
-- **Syntactic** languages redesign syntax to make code easier for models to generate.
-- **Verification** languages give developers mechanical checks for generated code.
-- **Orchestration** languages provide primitives for coordinating models, tools, and tasks.
+- **Syntactic** languages simplify the notation a model must generate.
+- **Verification** languages use mechanical checks to catch errors in generated programs.
+- **Orchestration** languages provide primitives for wiring together models, tools, and tasks.
 
-AILANG combines verification and orchestration. [Contracts](/docs/guides/contracts) specify and verify properties of a function’s inputs and outputs, and [effect rows](/docs/reference/effects) declare which side effects it can use. The [AI effect](/docs/guides/ai-effect) brings model calls and tool orchestration into the same typed program.
+AILANG combines verification and orchestration. [Contracts](/docs/guides/contracts) express preconditions and postconditions that `ailang verify` can check with Z3. [Effect rows](/docs/reference/effects) declare which side effects a function can perform. The [typed AI effect](/docs/guides/ai-effect) brings model calls and tool loops into that same effect system.
 
 ## Quick Examples
 

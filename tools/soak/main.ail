@@ -1,0 +1,159 @@
+-- Soak Report: the shell
+--
+-- Reads dev push runs of the watched workflows from GitHub (`gh api`), the
+-- failed jobs of each red or re-run attempt, and the failing tests named in
+-- those jobs' logs; tools/soak/rules.ail judges each day and the streak.
+--
+-- Run: make soak-report [SOAK_ARGS="--days 14"]
+-- Flags:
+--   --repo R          (default sunholo-data/ailang)
+--   --branch B        (default dev)
+--   --workflows W,W   (default ci.yml,build.yml)
+--   --days N          days ending today, UTC (default 7)
+--   --needed N        green days in a row the bar asks for (default 7)
+--   --no-logs         do not read job logs: failures are named by job only
+--
+-- Exit 0 with the report; 2 when GitHub cannot be read or the window holds no
+-- run at all (an empty window reads as nothing to judge, not as green).
+-- Capabilities: IO, Env, Clock, Process with `gh:api` only.
+
+module tools/soak/main
+import std/bytes (toString)
+import std/clock (now)
+import std/datetime (addDays, startOfDay, formatISODate, formatRFC3339)
+import std/env (getArgs)
+import std/io (println, eprintln, exit)
+import std/list (map, filter, flatMap, foldlE, forEachE, length, range)
+import std/process (exec)
+import std/string (join, split, stringToInt, trim)
+import tools/soak/rules (Run, JobFailure, counted, judgeDays, parseJobs, parseRuns, render, testsFromLog)
+
+-- ============================================================================
+-- Flags
+-- ============================================================================
+
+type Opts = { repo: string, branch: string, workflows: [string], days: int, needed: int, logs: bool }
+
+pure func defaults() -> Opts =
+  { repo: "sunholo-data/ailang", branch: "dev", workflows: ["ci.yml", "build.yml"], days: 7, needed: 7, logs: true }
+
+pure func positive(flag: string, v: string) -> Result[int, string] = match stringToInt(v) {
+  Some(n) => if n > 0 then Ok(n) else Err("${flag} wants a positive number, got ${v}"),
+  None => Err("${flag} wants a number, got ${v}")
+}
+
+pure func parseArgs(args: [string], o: Opts) -> Result[Opts, string] = match args {
+  [] => Ok(o),
+  "--no-logs" :: rest => parseArgs(rest, { o | logs: false }),
+  "--repo" :: v :: rest => parseArgs(rest, { o | repo: v }),
+  "--branch" :: v :: rest => parseArgs(rest, { o | branch: v }),
+  "--workflows" :: v :: rest => parseArgs(rest, { o | workflows: filter(\w. w != "", map(trim, split(v, ","))) }),
+  "--days" :: v :: rest => match positive("--days", v) {
+    Ok(n) => parseArgs(rest, { o | days: n }),
+    Err(e) => Err(e)
+  },
+  "--needed" :: v :: rest => match positive("--needed", v) {
+    Ok(n) => parseArgs(rest, { o | needed: n }),
+    Err(e) => Err(e)
+  },
+  a :: _ => Err("unknown or incomplete flag: ${a}")
+}
+
+-- ============================================================================
+-- GitHub
+-- ============================================================================
+
+func gh(args: [string]) -> Result[string, string] ! {Process} = match exec("gh", args) {
+  Err(e) => Err("gh ${join(" ", args)}: ${show(e)}"),
+  Ok(out) => if out.truncated then Err("gh ${join(" ", args)}: output truncated (raise --process-max-output)") else if out.exitCode != 0 then Err("gh ${join(" ", args)}: ${trim(toString(out.stderr))}") else Ok(toString(out.stdout))
+}
+
+func fetchRuns(o: Opts, since: string, workflow: string) -> Result[[Run], string] ! {Process} {
+  let path = "repos/${o.repo}/actions/workflows/${workflow}/runs?branch=${o.branch}&event=push&per_page=100&created=%3E%3D${since}"
+  match gh(["api", "--paginate", path, "--jq", ".workflow_runs[] | {id, head_sha, status, conclusion, created_at, run_attempt}"]) {
+    Err(e) => Err(e),
+    Ok(raw) => parseRuns(workflow, raw)
+  }
+}
+
+-- The attempts of a run worth reading: the last one when it ended red, and
+-- every earlier one when it was re-run (a failure there is a flake).
+pure func attemptsToRead(r: Run) -> [int] {
+  let earlier = range(1, r.attempt)
+  if r.conclusion == "success" then earlier else earlier ++ [r.attempt]
+}
+
+@allow_empty_ok("an attempt that failed in setup has no failed job; its run is still judged red")
+func jobFailures(o: Opts, r: Run, attempt: int) -> Result[[JobFailure], string] ! {Process} =
+  match gh(["api", "--paginate", "repos/${o.repo}/actions/runs/${show(r.id)}/attempts/${show(attempt)}/jobs", "--jq", ".jobs[] | select(.conclusion == \"failure\" or .conclusion == \"timed_out\") | {id, name}"]) {
+    Err(e) => Err(e),
+    Ok(raw) => match parseJobs(raw) {
+      Err(e) => Err(e),
+      Ok(jobs) => foldlE(\acc job. match acc {
+        Err(e) => Err(e),
+        Ok(xs) => {
+          let (jobId, name) = job
+          if o.logs == false then Ok(xs ++ [{ runId: r.id, attempt: attempt, job: name, tests: [] }]) else match gh(["api", "--allow-escape-sequences", "repos/${o.repo}/actions/jobs/${show(jobId)}/logs"]) {
+            Err(e) => Err(e),
+            Ok(log) => Ok(xs ++ [{ runId: r.id, attempt: attempt, job: name, tests: testsFromLog(log) }])
+          }
+        }
+      }, Ok([]), jobs)
+    }
+  }
+
+@allow_empty_ok("an all-green window has no failure to read")
+func failuresOf(o: Opts, rs: [Run]) -> Result[[JobFailure], string] ! {Process} = foldlE(\acc r. match acc {
+  Err(e) => Err(e),
+  Ok(xs) => foldlE(\acc2 attempt. match acc2 {
+    Err(e) => Err(e),
+    Ok(ys) => match jobFailures(o, r, attempt) {
+      Err(e) => Err(e),
+      Ok(fs) => Ok(ys ++ fs)
+    }
+  }, Ok(xs), attemptsToRead(r))
+}, Ok([]), filter(counted, rs))
+
+@allow_empty_ok("report() refuses a window with no run at all")
+func allRuns(o: Opts, since: string) -> Result[[Run], string] ! {Process} = foldlE(\acc w. match acc {
+  Err(e) => Err(e),
+  Ok(xs) => match fetchRuns(o, since, w) {
+    Err(e) => Err(e),
+    Ok(rs) => Ok(xs ++ rs)
+  }
+}, Ok([]), o.workflows)
+
+-- ============================================================================
+-- Report
+-- ============================================================================
+
+func report(o: Opts) -> Result[[string], string] ! {Process, Clock} {
+  let t = now()
+  let today = startOfDay(t)
+  -- A run not finished 6 hours after it was created is stuck, not pending.
+  let staleBefore = formatRFC3339(t - 6 * 3600 * 1000)
+  let first = addDays(today, 0 - (o.days - 1))
+  let days = map(\i. formatISODate(addDays(first, i)), range(0, o.days))
+  let since = formatISODate(first)
+  match allRuns(o, since) {
+    Err(e) => Err(e),
+    Ok(rs) => if length(rs) == 0 then Err("no ${o.branch} push run of ${join(", ", o.workflows)} since ${since}: nothing to judge (wrong repo, branch or workflow name?)") else match failuresOf(o, rs) {
+      Err(e) => Err(e),
+      Ok(fs) => Ok(render(o.repo, o.branch, o.workflows, judgeDays(days, staleBefore, rs, fs), o.needed))
+    }
+  }
+}
+
+export func main() -> () ! {IO, Env, Clock, Process} = match parseArgs(getArgs(), defaults()) {
+  Err(e) => {
+    eprintln("soak-report: ${e}")
+    exit(2)
+  },
+  Ok(o) => match report(o) {
+    Err(e) => {
+      eprintln("soak-report: ${e}")
+      exit(2)
+    },
+    Ok(ls) => forEachE(println, ls)
+  }
+}

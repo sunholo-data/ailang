@@ -54,6 +54,7 @@ Restricted mode mediates `IO`, `FS`, `Net`, `Clock`, `Rand`, and `Stream`. Every
 | **HTTP proxies & loopback** | Restricted mode refuses proxies (`E_NET_PROXY_REFUSED`) and loopback/metadata. | Use `trusted_host` for local model servers or unset proxies. |
 | **`std/ai` HTTP client** | Uses Go `http.DefaultClient` rather than pinned `Net` dialer; capped by `[budgets] AI`. | Pin `ai_provider` and set `[budgets] AI`. |
 | **Hard links / `/proc` / artifacts** | Root-relative `os.Root` APIs cannot sever pre-seeded links or post-run artifact commits. | Provision clean task roots; enforce `fs_deny_write` and PR review. |
+| **Descendants that leave the process group** | A `std/process` timeout, `cancelProcess` or owner exit kills the child's whole process group. A descendant that calls `setsid` or daemonizes has left that group and keeps running (#2037). Stronger containment (cgroups, a subreaper, `Pdeathsig`) is out of scope: these are Linux-only and AILANG makes the same promise on macOS. | Run untrusted process workloads inside a container or cgroup; restrict `--process-allowlist` to binaries that do not daemonize. |
 | **Windows / WASM** | No restricted process-group teardown; restricted mode refuses at startup. | Run confined policy workloads on Linux/macOS. |
 
 ## Reporting New Limitations

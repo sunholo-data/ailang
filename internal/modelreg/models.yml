@@ -706,6 +706,26 @@ models:
       Suite promotion: PENDING — not in any suite yet.
       Uses max_completion_tokens instead of max_tokens.
 
+  # https://developers.openai.com/api/docs/models/gpt-6.3-astra
+  gpt6-3-astra:
+    api_name: "gpt-6.3-astra"
+    provider: "openai"
+    default_thinking: "on"
+    description: "GPT-6.3 Astra"
+    env_var: "OPENAI_API_KEY"
+    agent_cli: "codex"
+    max_output_tokens: 65536  # Eval headroom convention. Provider ceiling is 128000.
+    pricing:
+      input_per_1k: 0.008
+      output_per_1k: 0.040
+    budgets:
+      max_tokens_per_bench: 3000000
+      max_cost_usd: 28.80
+      hard_timeout_secs: 600
+    notes: |
+      Standard pricing applies through 272000 input tokens. Longer requests
+      cost $16/M input and $60/M output for the whole request.
+
   # OpenAI GPT-6.2 Astra + Sol (API model objects created 2026-10-31 / 2026-11-02; on
   # OpenRouter 2026-11-17). Point release of the GPT-6 flagship and mid tier. Both: 1.05M
   # context (922K max input), 128K max output. reasoning_effort low/medium(DEFAULT)/high/xhigh
@@ -7332,7 +7352,7 @@ roles:
   # and evaluator rows: it is the route these roles actually ran, so it stays reachable for
   # comparison.
   designer:  [pi-or-kimi-k3, opencode-or-kimi-k3]
-  planner:   [gpt6-2-sol, pi-or-kimi-k3, opencode-or-kimi-k3]
+  planner:   [gpt6-3-astra, pi-or-kimi-k3, opencode-or-kimi-k3]
   # executor gains a pi rung (2026-09-14), same defect and same fix as evaluator above.
   # Measured: with codex over ration, `mission iterate` reported "no available candidate" —
   # gpt5-6-sol blocked on quota, and opencode-or-deepseek-v4-flash refused with "executor
@@ -7363,22 +7383,7 @@ roles:
   evaluator: [pi-or-minimax-m3, pi-claude-sonnet-4-6, opencode-or-minimax-m3]
 
 benchmark_suite:
-  - "gpt6-2-astra"     # UPGRADED from gpt6-astra 2026-11-17 (Mark: "upgrade our defaults to these"; $8/$40, 20% cheaper; NOT yet placed — gpt6-astra stays in extended_suite). Previous seat record: OpenAI GPT-6 flagship (Aug 2026) — PROMOTED 2026-09-05 (Mark) on a clean
-    # win over gpt5-6-sol, measured against sol's banked v0.32.0 baseline rows (the same corpus
-    # the ELO anchor was fitted from — no comparator re-run, per M-EVAL-ROLLING-ELO / §5.5):
-    #   frontier  astra 6/8  vs sol 3/8  — a STRICT SUPERSET: astra additionally passes
-    #             contract_sorted_merge, gauntlet_10 and quine, and loses nothing sol wins.
-    #             Both fail only docx_reimplement + markdown_reimplement.
-    #   core      astra 7/7  vs sol 6/7 over the comparable cells — astra passes
-    #             explicit_dataflow_ssa, the one this file long recorded as "every OpenAI
-    #             model fails it". Astra's full core panel is 23/23.
-    #   Across all 15 comparable cells: astra 4 wins, sol 0. N=2 for astra (identical runs).
-    # This is what §5.5 asks for and what an earlier pass in this session got WRONG: that pass
-    # read the models.yml prose ("core 26/26") instead of the banked rows, concluded "tie", and
-    # withheld promotion. A tie would have kept sol at 2x cheaper; a strict superset does not.
-    # ⚠️ Costs 2x sol ($10/$50 vs $5/$30) — it is the expensive seat in this suite, so trim it
-    # first if a run needs to shrink. sol is KEPT below as the cost-effective longitudinal
-    # anchor rather than being retired (the claude-sonnet-5 / sonnet-4-6 precedent).
+  - "gpt6-3-astra"     # OpenAI flagship, selected 2026-12-11 at the same standard rates as 6.2.
   - "gpt6-2-sol"       # UPGRADED from gpt6-1-sol 2026-11-17 (Mark: "upgrade our defaults to these"; same $2/$10). Previous seat record: OpenAI cheaper reference — gpt6-1-sol SUPERSEDES gpt6-sol (Mark, 2026-10-08: "we
     # should supersede to sol 6.1"), same $2/$10. gpt6-sol had briefly replaced gpt5-6-sol the
     # same day (the seat's job: the cheaper OpenAI reference next to astra). gpt6-1-sol is
@@ -7442,6 +7447,7 @@ extended_suite:
     # Gate: core 23/26 at $0.73, LOST to gpt5-4-mini (25/26, $0.55) — in suite for longitudinal
     # visibility only; dev_models/lang_harness_suite keep mini. Revisit both at next OpenAI gen.
   - "gpt5-4-mini"       # OpenAI cheap (Mar 2026)
+  - "gpt6-3-astra"     # Current flagship. Keep 6.2 for longitudinal comparisons.
   - "gpt6-2-astra"      # OpenAI GPT-6.2 flagship — ADDED 2026-11-17 (Mark: "upgrade our defaults to these").
     # $8/$40, 20% below gpt6-astra. NOT yet placed; gpt6-astra below stays for longitudinal compare.
   - "gpt6-2-sol"        # OpenAI GPT-6.2 mid tier — ADDED 2026-11-17 (same ruling). $2/$10.

@@ -23,7 +23,7 @@ edition = "1"
 		t.Fatalf("write manifest: %v", err)
 	}
 
-	_, err := tryLoadPackageResolver(dir)
+	_, _, err := tryLoadPackageResolver(dir)
 	if err == nil {
 		t.Fatal("broken manifest unexpectedly loaded")
 	}
@@ -38,9 +38,9 @@ edition = "1"
 
 func TestTryLoadPackageResolver_NoManifestUsesLegacyResolution(t *testing.T) {
 	dir := t.TempDir()
-	resolver, err := tryLoadPackageResolver(dir)
-	if err != nil || resolver != nil {
-		t.Fatalf("no manifest: resolver = %T, error = %v; want nil, nil", resolver, err)
+	resolver, pc, err := tryLoadPackageResolver(dir)
+	if err != nil || resolver != nil || pc != nil {
+		t.Fatalf("no manifest: resolver = %T, package = %v, error = %v; want nil, nil, nil", resolver, pc, err)
 	}
 
 	sourcePath := filepath.Join(dir, "main.ail")
@@ -84,12 +84,15 @@ func TestTryLoadPackageResolver_MissingLockIsOptional(t *testing.T) {
 		t.Fatalf("instrument failure: fixture must have no lock file, got %v", err)
 	}
 
-	resolver, err := tryLoadPackageResolver(dir)
+	resolver, pc, err := tryLoadPackageResolver(dir)
 	if err != nil {
 		t.Fatalf("a missing lock file must not be an error: %v", err)
 	}
 	if resolver != nil {
 		t.Errorf("resolver = %v, want nil so the self-only path takes over", resolver)
+	}
+	if pc.name() != "sunholo/lockarms" {
+		t.Errorf("without a lock file the package is still known (its ceiling applies); got %q", pc.name())
 	}
 }
 
@@ -110,7 +113,7 @@ func TestTryLoadPackageResolver_MalformedLockSurfacesParseError(t *testing.T) {
 		t.Fatalf("write lock: %v", err)
 	}
 
-	resolver, err := tryLoadPackageResolver(dir)
+	resolver, _, err := tryLoadPackageResolver(dir)
 	if err == nil {
 		t.Fatalf("malformed lock file was swallowed; resolver = %v", resolver)
 	}

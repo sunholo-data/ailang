@@ -145,6 +145,19 @@ class TestPreserveMultimodal(unittest.TestCase):
             self.assertIn("audio_config", fcfg)
             self.assertEqual(fcfg["image_token_id"], 258880)
 
+    def test_patches_chat_template_jinja_default_thinking_idempotently(self):
+        stock = (
+            "{%- if enable_thinking is defined and enable_thinking -%}<|think|>{%- endif -%}\n"
+            "{%- if thinking_text and loop.index0 > ns_turn.last_user_idx and message.get('tool_calls') -%}"
+            "<|channel>thought\n{{ thinking_text }}\n<channel|>{%- endif -%}\n"
+            "{%- if not enable_thinking | default(false) -%}<|channel>thought\n<channel|>{%- endif -%}\n"
+        )
+        patched = pm.patch_chat_template_jinja(stock)
+        self.assertTrue(patched.startswith("{%- if enable_thinking is not defined or enable_thinking is none -%}"))
+        self.assertNotIn("and message.get('tool_calls')", patched)
+        self.assertIn("not (enable_thinking | default(true))", patched)
+        self.assertEqual(pm.patch_chat_template_jinja(patched), patched)
+
 
 if __name__ == "__main__":
     unittest.main()

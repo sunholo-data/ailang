@@ -1,9 +1,7 @@
 # motoko_agent on this machine — the map
 
-**Rig answer (since 2026-10-27):** evals run `/Users/voightkampff/dev/mk-20261027`, branch
-`sunholo/main-dst-20261027` @ `597a6fbf` (§17, since 2026-11-10 ~07:10) — upstream `main` 97244396 + our commits
-+ the #1958 test-fixture annotations of §14/§15 + the #1443 `pure`-row migration (fork #6). The Docker pin moved
-ahead to the branch tip `2c2f9c8d` on 2026-11-13 (§18); the rig must follow before it installs ≥ v0.60.3. 2026-11-04..11-10 it ran `083ef437` (§16). Before 11-04 the rig ran
+**Rig answer (since 2026-12-10):** evals run `/Users/voightkampff/dev/mk-20261027`, branch
+`sunholo/main-dst-20261027` @ `abe9c116` (§20, fast-forwarded 2026-12-10 from `597a6fbf` to match the Docker pin on AILANG v1.0.0: `Message.media` + pre-1.0 stdlib alias migrations). From 2026-11-10..12-10 it ran `597a6fbf` (§17). 2026-11-04..11-10 it ran `083ef437` (§16). Before 11-04 the rig ran
 `835c738b` (§13), which the v0.57.0 compiler rejects. 2026-10-19..10-27: `mk-20261019` / `sunholo/main-dst-20261019` @ `907dd78e` (§12), now
 the rollback. 2026-10-15..10-19: `mk-20261015` / `sunholo/main-dst-20261015` @
 `965f2ec5` (§11). 2026-10-08..10-15: `mk-20261002` (§10). Before that (2026-09-28..10-07):
@@ -488,3 +486,14 @@ release build.
 **Rig:** `~/dev/mk-20261027` is at `597a6fbf`, which also predates §18's fix. It fails this check under
 any AILANG ≥ v0.61.0, and the rig installed v0.61.1 on 2026-11-24. Moving it to `809921f0` (clean tree, no
 motoko run live) is left to the motoko owner.
+
+## 20. Rig fast-forwarded to `abe9c116` (2026-12-10)
+
+**Why:** under AILANG `v1.0.0`, `~/dev/mk-20261027` @ `597a6fbf` failed startup compilation on `src/core/compaction.ail:143` (`Message.images` → `Message.media`, §19). `fork/sunholo/main-dst-20261027` tip `abe9c116` (also the `docker/Dockerfile.agent-motoko` pin) carries §18 (`2c2f9c8d`), §19 (`809921f0`), and `3aa509bd` (pre-1.0 deprecated stdlib alias cleanup + ABI 8 lockfile refresh).
+
+**What:** `git merge --ff-only remotes/fork/sunholo/main-dst-20261027` in `~/dev/mk-20261027` (`597a6fbf..abe9c116`, clean tree, no live motoko process).
+
+**Verified on AILANG `v1.0.0`:**
+- `ailang check src/core/supervisor.ail`: `✓ No errors found!`
+- `gmake verify_extensions`: `9 booted, 0 failed` (`orchestrator.ail`: `90/90` tests passed).
+- `~/go/bin/motoko --version`: `git_rev=abe9c116`.

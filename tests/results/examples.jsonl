@@ -1,39 +1,19 @@
-{"file":"examples/ai_modes.ail","entry":"main","status":"fail","exit_code":1,"stdout":"\n","stderr":"\n","reason":"Exit code: 1\n"}
-{"file":"examples/ai_openrouter_routing.ail","entry":"main","status":"fail","exit_code":1,"stdout":"\n","stderr":"\n","reason":"Exit code: 1\n"}
-{"file":"examples/asset_path.ail","entry":"main","status":"fail","exit_code":1,"stdout":"\n","stderr":"\n","reason":"Exit code: 1\n"}
-{"file":"examples/bitwise_or.ail","entry":"main","status":"fail","exit_code":1,"stdout":"\n","stderr":"\n","reason":"Exit code: 1\n"}
-{"file":"examples/bounded_xml_fold.ail","entry":"main","status":"fail","exit_code":1,"stdout":"\n","stderr":"\n","reason":"Exit code: 1\n"}
-{"file":"examples/coordinator_e2e_test.ail","entry":"main","status":"fail","exit_code":1,"stdout":"\n","stderr":"\n","reason":"Exit code: 1\n"}
-{"file":"examples/datetime_demo.ail","entry":"main","status":"fail","exit_code":1,"stdout":"\n","stderr":"\n","reason":"Exit code: 1\n"}
-{"file":"examples/deriving_eq.ail","entry":"main","status":"fail","exit_code":1,"stdout":"\n","stderr":"\n","reason":"Exit code: 1\n"}
-{"file":"examples/effect_budget_demo.ail","entry":"main","status":"fail","exit_code":1,"stdout":"\n","stderr":"\n","reason":"Exit code: 1\n"}
-{"file":"examples/eq_containers.ail","entry":"main","status":"fail","exit_code":1,"stdout":"\n","stderr":"\n","reason":"Exit code: 1\n"}
-{"file":"examples/extension_self_disable.ail","entry":"main","status":"fail","exit_code":1,"stdout":"\n","stderr":"\n","reason":"Exit code: 1\n"}
-{"file":"examples/first_non_repeat.ail","entry":"main","status":"fail","exit_code":1,"stdout":"\n","stderr":"\n","reason":"Exit code: 1\n"}
-{"file":"examples/float_nan.ail","entry":"main","status":"fail","exit_code":1,"stdout":"\n","stderr":"\n","reason":"Exit code: 1\n"}
-{"file":"examples/fmt_let_chain_comments.ail","entry":"main","status":"fail","exit_code":1,"stdout":"\n","stderr":"\n","reason":"Exit code: 1\n"}
-{"file":"examples/hello_coordinator.ail","entry":"main","status":"fail","exit_code":1,"stdout":"\n","stderr":"\n","reason":"Exit code: 1\n"}
-{"file":"examples/hello_world.ail","entry":"main","status":"fail","exit_code":1,"stdout":"\n","stderr":"\n","reason":"Exit code: 1\n"}
-{"file":"examples/inline_tests_expected_values.ail","entry":"decide","status":"fail","exit_code":1,"stdout":"\n","stderr":"\n","reason":"Exit code: 1\n"}
-{"file":"examples/integer_literals.ail","entry":"main","status":"fail","exit_code":1,"stdout":"\n","stderr":"\n","reason":"Exit code: 1\n"}
-{"file":"examples/let_chain_equation_body.ail","entry":"main","status":"fail","exit_code":1,"stdout":"\n","stderr":"\n","reason":"Exit code: 1\n"}
-{"file":"examples/match_hof_lambda.ail","entry":"main","status":"fail","exit_code":1,"stdout":"\n","stderr":"\n","reason":"Exit code: 1\n"}
-{"file":"examples/modal_rand.ail","entry":"main","status":"fail","exit_code":1,"stdout":"\n","stderr":"\n","reason":"Exit code: 1\n"}
-{"file":"examples/option_pattern_import_free.ail","entry":"main","status":"fail","exit_code":1,"stdout":"\n","stderr":"\n","reason":"Exit code: 1\n"}
-{"file":"examples/poly_arith_lambda.ail","entry":"main","status":"fail","exit_code":1,"stdout":"\n","stderr":"\n","reason":"Exit code: 1\n"}
-{"file":"examples/prelude_option_result.ail","entry":"main","status":"fail","exit_code":1,"stdout":"\n","stderr":"\n","reason":"Exit code: 1\n"}
-{"file":"examples/progress_bar.ail","entry":"main","status":"fail","exit_code":1,"stdout":"\n","stderr":"\n","reason":"Exit code: 1\n"}
-{"file":"examples/record_cons_pattern.ail","entry":"main","status":"fail","exit_code":1,"stdout":"\n","stderr":"\n","reason":"Exit code: 1\n"}
-{"file":"examples/record_list_extraction.ail","entry":"main","status":"fail","exit_code":1,"stdout":"\n","stderr":"\n","reason":"Exit code: 1\n"}
-{"file":"examples/regex_capture.ail","entry":"main","status":"fail","exit_code":1,"stdout":"\n","stderr":"\n","reason":"Exit code: 1\n"}
-{"file":"examples/regex_log_orchestration.ail","entry":"main","status":"fail","exit_code":1,"stdout":"\n","stderr":"\n","reason":"Exit code: 1\n"}
-{"file":"examples/serveapi_ws_bridge.ail","entry":"main","status":"fail","exit_code":1,"stdout":"\n","stderr":"\n","reason":"Exit code: 1\n"}
-{"file":"examples/short_circuit_and.ail","entry":"main","status":"fail","exit_code":1,"stdout":"\n","stderr":"\n","reason":"Exit code: 1\n"}
-{"file":"examples/short_circuit_or.ail","entry":"main","status":"fail","exit_code":1,"stdout":"\n","stderr":"\n","reason":"Exit code: 1\n"}
-{"file":"examples/strict_fallbacks_demo.ail","entry":"main","status":"fail","exit_code":1,"stdout":"\n","stderr":"\n","reason":"Exit code: 1\n"}
-{"file":"examples/string_char_access.ail","entry":"main","status":"fail","exit_code":1,"stdout":"\n","stderr":"\n","reason":"Exit code: 1\n"}
-{"file":"examples/string_replace.ail","entry":"main","status":"fail","exit_code":1,"stdout":"\n","stderr":"\n","reason":"Exit code: 1\n"}
-{"file":"examples/type_alias_poly.ail","entry":"main","status":"fail","exit_code":1,"stdout":"\n","stderr":"\n","reason":"Exit code: 1\n"}
-{"file":"examples/url_parse_basics.ail","entry":"main","status":"fail","exit_code":1,"stdout":"\n","stderr":"\n","reason":"Exit code: 1\n"}
-{"file":"examples/url_route_dispatch.ail","entry":"main","status":"fail","exit_code":1,"stdout":"\n","stderr":"\n","reason":"Exit code: 1\n"}
-{"file":"examples/wasm_friendly_patterns.ail","entry":"main","status":"fail","exit_code":1,"stdout":"\n","stderr":"\n","reason":"Exit code: 1\n"}
+{"file":"examples/block_demo.ail","entry":"compute","status":"fail","exit_code":127,"stdout":"\n","stderr":"./scripts/verify-examples.sh: line 48: timeout: command not found\n","reason":"Exit code: 127\n"}
+{"file":"examples/effects_basic.ail","entry":"main","status":"fail","exit_code":127,"stdout":"\n","stderr":"./scripts/verify-examples.sh: line 48: timeout: command not found\n","reason":"Exit code: 127\n"}
+{"file":"examples/list_patterns.ail","entry":"main","status":"fail","exit_code":127,"stdout":"\n","stderr":"./scripts/verify-examples.sh: line 48: timeout: command not found\n","reason":"Exit code: 127\n"}
+{"file":"examples/stdlib_demo_simple.ail","entry":"main","status":"fail","exit_code":127,"stdout":"\n","stderr":"./scripts/verify-examples.sh: line 48: timeout: command not found\n","reason":"Exit code: 127\n"}
+{"file":"examples/test_effect_annotation.ail","entry":"main","status":"fail","exit_code":127,"stdout":"\n","stderr":"./scripts/verify-examples.sh: line 48: timeout: command not found\n","reason":"Exit code: 127\n"}
+{"file":"examples/test_effect_capability.ail","entry":"main","status":"fail","exit_code":127,"stdout":"\n","stderr":"./scripts/verify-examples.sh: line 48: timeout: command not found\n","reason":"Exit code: 127\n"}
+{"file":"examples/test_effect_fs.ail","entry":"main","status":"fail","exit_code":127,"stdout":"\n","stderr":"./scripts/verify-examples.sh: line 48: timeout: command not found\n","reason":"Exit code: 127\n"}
+{"file":"examples/test_effect_io.ail","entry":"main","status":"fail","exit_code":127,"stdout":"\n","stderr":"./scripts/verify-examples.sh: line 48: timeout: command not found\n","reason":"Exit code: 127\n"}
+{"file":"examples/test_invocation.ail","entry":"greet","status":"fail","exit_code":127,"stdout":"\n","stderr":"./scripts/verify-examples.sh: line 48: timeout: command not found\n","reason":"Exit code: 127\n"}
+{"file":"examples/test_io_builtins.ail","entry":"greet","status":"fail","exit_code":127,"stdout":"\n","stderr":"./scripts/verify-examples.sh: line 48: timeout: command not found\n","reason":"Exit code: 127\n"}
+{"file":"examples/test_module_minimal.ail","entry":"hello","status":"fail","exit_code":127,"stdout":"\n","stderr":"./scripts/verify-examples.sh: line 48: timeout: command not found\n","reason":"Exit code: 127\n"}
+{"file":"examples/test_no_import.ail","entry":"main","status":"fail","exit_code":127,"stdout":"\n","stderr":"./scripts/verify-examples.sh: line 48: timeout: command not found\n","reason":"Exit code: 127\n"}
+{"file":"examples/test_with_import.ail","entry":"main","status":"fail","exit_code":127,"stdout":"\n","stderr":"./scripts/verify-examples.sh: line 48: timeout: command not found\n","reason":"Exit code: 127\n"}
+{"file":"examples/v3_3/hello.ail","entry":"main","status":"fail","exit_code":127,"stdout":"\n","stderr":"./scripts/verify-examples.sh: line 48: timeout: command not found\n","reason":"Exit code: 127\n"}
+{"file":"examples/v3_3/math.ail","entry":"main","status":"fail","exit_code":127,"stdout":"\n","stderr":"./scripts/verify-examples.sh: line 48: timeout: command not found\n","reason":"Exit code: 127\n"}
+{"file":"examples/v3_3/poly_id.ail","entry":"id","status":"fail","exit_code":127,"stdout":"\n","stderr":"./scripts/verify-examples.sh: line 48: timeout: command not found\n","reason":"Exit code: 127\n"}
+{"file":"examples/v3_3/properties_demo.ail","entry":"main","status":"fail","exit_code":127,"stdout":"\n","stderr":"./scripts/verify-examples.sh: line 48: timeout: command not found\n","reason":"Exit code: 127\n"}
+{"file":"examples/v3_3/stdlib_demo.ail","entry":"main","status":"fail","exit_code":127,"stdout":"\n","stderr":"./scripts/verify-examples.sh: line 48: timeout: command not found\n","reason":"Exit code: 127\n"}
+{"file":"examples/demos/adt_pipeline.ail","entry":"processValue","status":"fail","exit_code":127,"stdout":"\n","stderr":"./scripts/verify-examples.sh: line 48: timeout: command not found\n","reason":"Exit code: 127\n"}

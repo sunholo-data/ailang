@@ -242,11 +242,11 @@ func validateModulePath(mod *loader.LoadedModule, modID string, cfg *Config) err
 		}
 		// Also check module_prefix mapping: if the package has module_prefix="docparse",
 		// then pkg/sunholo/docparse/services/api can declare "module docparse/services/api"
-		if currentModulePrefixMap != nil {
+		if prefixes := cfg.pkg.prefixMap(); prefixes != nil {
 			parts := strings.SplitN(stripped, "/", 3)
 			if len(parts) >= 2 {
 				pkgName := parts[0] + "/" + parts[1]
-				if prefix, ok := currentModulePrefixMap[pkgName]; ok && len(parts) == 3 {
+				if prefix, ok := prefixes[pkgName]; ok && len(parts) == 3 {
 					prefixedPath := prefix + "/" + parts[2]
 					if mod.File.Module.Path == prefixedPath {
 						return nil

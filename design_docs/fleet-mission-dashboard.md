@@ -1,24 +1,18 @@
-# Fleet mission dashboard — iteration 185
+# Fleet mission dashboard — iteration 199
 
-Updated 2026-12-09; scheduled unattended. Bookkeeping issue: see `~/.ailang/state/mission-fleet-gh-issue` (#2670 this week).
+Updated 2026-12-15; scheduled unattended. Bookkeeping issue: see `~/.ailang/state/mission-fleet-gh-issue` (rotated this fire; the week of 2026-12-14).
 
-- **Outcome: NONE.** No ticket was workable this fire. The independent judge (sonnet) agreed: NONE, 85%.
-- **Blocked PR #2689** (row 85, `skill:weekly-report-lookup-picks-copy-without-mission`, built and judged PASS 90 at 184):
-  - Dev's required `lint` is still red at `aef7201ef`: `os.Getenv` in `internal/executor/pi/args.go:103` (forbidigo), from attended `ac80fdb45`.
-  - That file is outside fleet scope. Handed to Mark at 184; triage 83 escalated it as D-TRIAGE-96.
-- **Next fire:** dev `lint` turning green changes the fleet fingerprint and wakes the loop. It then rebases #2689, merges it, and resolves row 85 citing the fix commit.
-- **Row 78:** `disk-full:rig-data-volume`. Waits on M-MISSION-WORKTREE-SLOTS closing (still `in_progress`).
-- **Open tickets: 13.** Apart from row 85, every one is ruling-gated, out of Authority, or waiting on a sprint.
-- **Latest release:** v1.0.0-rc.5.
-- **Routing:** as configured.
-  - Controller: opus.
-  - Judge: sonnet (71k tok).
-  - Designer, planner, executor: not needed on a NONE fire.
-- **Quota posture:** metered spend $0.
+- **Outcome: LANDED.** `prune:iter-state-deletes-live-plan-scratch` (world 535) → [#2758](https://github.com/sunholo-data/ailang/pull/2758) `742e731f3`. Ticket resolved.
+  - The driver deletes old `~/.ailang/state/<mission>-iter<N>/` dirs at each fire's start. It judged age by the dir's own mtime, which reading the dir never moves, so world's live S2 plan lost its scratch.
+  - A mission can now `touch <iter-dir>/.mission-keep`. That holds the dir for 72 h from the last touch, for at most 2 marked dirs per mission. Both bounds keep the 12-04 disk-full failure from coming back.
+- **Independent judge (opus): PASS 92**, 0 blocking. It fuzzed old against new: 0 violations in 200 trials. Two of its non-blocking findings are closed in `bf0607aca`.
+- **Skill edit:** mission-loop-change now says a fleet fire must dry-run an idle sibling, and that the dry run stops before the fire-env block.
+- **Open:** no tickets. Row 91 (D-FLEET-55 = A cache age-trim build, no ticket) is next.
+- **Watch:** the running mission-control skill (main checkout) is 95 commits behind origin/dev, so the last two fires' skill fixes are not live there yet. That needs an attended reconcile.
+- **Latest release:** v1.0.0.
+- **Routing:** degraded. Codex lanes over daily ration (rc 75) → planner opus, executor `claude:claude-sonnet-5-5`; judge opus (resolver reroute; openrouter over ration, so no cross-vendor judge).
+- **Quota posture:** metered $0. Bucket: claude only. codex and openrouter over ration at fire start.
 - **Parked on Mark:**
-  - D-FLEET-44: HOME-search design.
-  - D-FLEET-45: the idle-record degraded bar.
-  - D-FLEET-52: overtaken; recommend marking it superseded.
-  - D-FLEET-53: resolving live-but-commitless tickets. Default B.
-- **Idle:** this fire records its idle fingerprint, so unchanged fires exit free until dev, the tickets, the ledger or a directive changes.
-- **Evidence:** [log](fleet-mission-log.md), [iteration185/](fleet-mission-evidence/iteration185/).
+  - D-FLEET-56: should the driver's rc-75 ration hand-off stop barring a fleet idle record? A (recommended) makes D-FLEET-54 effective now; B, the default, makes no change.
+- **Next fire:** row 91.
+- **Evidence:** [log](fleet-mission-log.md), [iteration199/](fleet-mission-evidence/iteration199/).

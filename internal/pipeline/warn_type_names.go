@@ -89,16 +89,12 @@ func exportsType(ifc *iface.Iface, name string) bool {
 // DetectTypeNameWarnings returns TC_UNBOUND_TYPE_002 for every compiled unit,
 // once per (declaration, name), in module order then source order. getIface
 // looks up a module's interface by path.
-func DetectTypeNameWarnings(units map[string]*CompileUnit, getIface func(string) *iface.Iface) []elaborate.Warning {
+func DetectTypeNameWarnings(units map[string]*CompileUnit, getIface func(string) *iface.Iface, pkgName string) []elaborate.Warning {
 	ids := make([]string, 0, len(units))
 	for id := range units {
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
-	pkgName := ""
-	if currentPackageManifest != nil {
-		pkgName = currentPackageManifest.Package.Name
-	}
 	var out []elaborate.Warning
 	for _, id := range ids {
 		u := units[id]

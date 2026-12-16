@@ -50,7 +50,9 @@ export type NodeKind = KindElement | KindText | KindComment deriving (Eq)
 -- attributes (`w:p`, `w:val`). The `xml` prefix is bound by definition and is
 -- never declared, so it is recognised structurally: `xml:space`, `xml:lang`,
 -- `xml:id` and `xml:base` keep their prefix. A prefix that is neither declared
--- nor `xml` is dropped to its local name.
+-- nor `xml` is dropped to its local name. Namespace declarations themselves
+-- appear in an Element's attrs as `xmlns` and `xmlns:<prefix>`, in document
+-- order, so `serialize(parse(x))` keeps them (#2715).
 export pure func parse(xml: string) -> Result[XmlNode, string] = _xml_parse(xml)
 
 -- M-STDLIB-XML-LENIENT: lenient parsing for real-world (malformed) XML.

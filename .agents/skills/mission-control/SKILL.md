@@ -104,9 +104,9 @@ improvement loop, since retro fixes must benefit all missions). What differs per
 > verdict rather than an aggregate (an aggregate over twelve files reads green when two differ and
 > ten do not). **(b)** READ every resource file from the **resolved symlink target**, never from the
 > relative path the stubs are written with — the stub's path is prose about where the file lives, not
-> a claim about which copy you are standing next to. **(c)** Where the two disagree, the resolved
-> copy WINS, because it is the one `SKILL.md` itself came from; say in the report which files
-> differed and which vintage you followed. **(d)** Do not "fix" this by editing the pin's copy — the
+> a claim about which copy you are standing next to. **(c)** Where the two disagree, the copy equal to
+> `origin/dev` WINS — the resolved copy can be the OLDER one (fleet 197, 198: main checkout 87 behind;
+> `gate-1-observe.md` rule (c)); say which files differed and which vintage you followed. **(d)** Do not "fix" this by editing the pin's copy — the
 > pin is a throwaway worktree, so an edit there reaches nothing and is destroyed on the next
 > re-pin. Mission-independent: every mission on this rig is pinned this way and shares these twelve
 > files. The tell: a gate told you to read a file "NOW", you typed the path exactly as written, and

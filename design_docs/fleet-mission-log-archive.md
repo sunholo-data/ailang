@@ -9102,3 +9102,596 @@ The other 17 are unchanged: ruling-gated on D-FLEET-44/45/46, held by their queu
 - Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran. No role was unspawnable and no fallback was used. The other three roles had no work: nothing to design, plan or build.
 - Quorum probes: 2 × 1 codex seat, $0: `gpt-6.2-sol` 282,132 in + 1,720 out; `gpt-6.2-astra` 20,713 in + 324 out. The iteration chain `6c339144` over-posted astra as 283,000 quota tokens (controller estimate; the true total is 21,037).
 - Cost: metered $0.
+
+## 164 — 2026-12-02 — LANDED #2580 (carrying #2578): D-FLEET-50's temp-path guard and D-FLEET-49's fleet idle fingerprint are on dev as `6b460bdfd`, after dev's `checks` red cleared (`a66b85410`); rebased because the scope guard refused a dev merge, patch-id identical to the judged diff (independent sonnet judge LAND-WITH-CONDITIONS 82%) [HARNESS]
+
+**Pick**: iteration 163's **Next** item 1. Dev's required `checks` is green again, so merge #2580, which carries #2578, then run `make test-launchd-drivers` on the merged origin/dev. D-FLEET-52, which asked whether the fleet may fix that red itself, has been overtaken: attended `a66b85410` archived the superseded finetune doc. The row stays OPEN for Mark.
+
+**Preflight / observe** ([gates](fleet-mission-evidence/iteration164/gates.md)):
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN; routing note empty; `MISSION_OVER_RATION=google`.
+- Running skill (`SKILL.md` plus 13 resources) matches origin/dev per file at the resolved symlink target. Pin = origin/dev = `a3572ea43`, drift 0.
+- 0 allowlisted directives on #2504 (18 comments, whole issue read).
+- Self-notices rc 0: 0 crash notices, and the same two transcript-scan notices on #2445 as 156–163.
+- Ledger rc 0 (50 rows on origin/dev).
+- Tickets: 19, identical to 163's post-resolution set ([diff](fleet-mission-evidence/iteration164/ticket-diff.txt) empty).
+- Open fleet PRs #2578 and #2580 (stacked, carrying the 161–163 records), so #2580's branch was this fire's Gate-1 input.
+- Dev `a3572ea43`: required `test`, `lint`, `build`, `docs-gate`, `checks` all green; SonarCloud red (not required).
+
+**Did**:
+- Merged origin/dev into the branch: clean. Then the fleet pre-push scope guard **refused** the push, because a merge commit's first-parent diff carries dev's own language-core and finetune files. The guard was not routed around (no `--no-verify`, no server-side update-branch).
+- Instead, rebased the 12 PR commits from merge-base `433529cd1` onto `a3572ea43`, with no conflicts. The PR's net diff patch-id is `f2cf7b1f…` both before and after, and the tree `6e336e64e` is identical to the merge tree. Force-pushed with lease (`a7042e306` → `0d9f2816c`).
+- Local gates on that tree:
+  - `make test-launchd-drivers`: all 65 suites passed.
+  - `shellcheck-autopush`, `check-planned-status`, `check-changelog` and `check-file-sizes`: rc 0.
+- Done-gate dry-runs of the patched driver (`AILANG_DRIVER_PINNED=0d9f2816c`):
+  - triage healthy: `lanes=ok`;
+  - triage under a simulated Anthropic drought: designer → codex, evaluator → minimax, DRY RUN ok;
+  - fleet under a synthetic empty-state HOME: `19 open ticket signature(s) — proceeding`, DRY RUN ok.
+- Judge (sonnet, Agent tool, `MISSION-ROLE: evaluator`, foreground, read-only, 71,351 tok): **LAND-WITH-CONDITIONS 82%** ([judge](fleet-mission-evidence/iteration164/judge.md)).
+  - It verified the patch-id, and that dev changed 0 of the PR's 108 files since the old base.
+  - It **refuted the dry-runs as proof of the fingerprint path**: the pre-check is skipped under `MISSION_DRY_RUN=1`. The real proof is `test_mission_fleet_idle.sh` (match, change, expiry and failure arms), which is one of the 65.
+  - Strongest objection: the fleet fingerprint omits dev HEAD and open PRs, so after a judged NONE a new fleet PR can wait up to the 24-h expiry. This is bounded and within D-FLEET-49 = A's named inputs, so it does not hold the merge.
+- PR CI at `0d9f2816c`: 23/23 green, CLEAN. `gh pr merge 2580 --squash --match-head-commit` → **`6b460bdfd`**. Its tree equals the tested tree, so the local 65/65 is a reading of origin/dev itself.
+- #2578: commented first (comment count 1 → 2), then closed unmerged, naming the squash SHA.
+- Merge CI on dev `6b460bdfd`: see **Landing**.
+
+**Ruled out**:
+- Merging dev into a fleet PR branch. The scope guard judges the merge commit's first-parent diff and refuses it. Rebase, then force-push with lease.
+- GitHub's server-side `update-branch` to get past that refusal: it would land the same commit the guard just refused, i.e. routing around a guardrail.
+- Merging #2578 first and #2580 second: it doubles the CI waits for no gain. #2578's commits are a strict subset of #2580's, so it closed with a pointer instead.
+- Resolving any ticket for D-FLEET-49 or D-FLEET-50: neither has a ticket (both were attended rulings).
+
+**Retro lane**:
+- Friction 1 (first-hand): the fleet's PR-update move is "rebase, never merge dev", because the scope guard sees a merge commit's first-parent diff. Nothing in Gate 3b says so, and a merge is the natural first try. First instance, so recorded and not yet a skill edit.
+- Friction 2 (judge-found): the charter's done-gate says "dry-run healthy and degraded", but `MISSION_DRY_RUN=1` skips every pre-check that runs before the probes (the idle fingerprints). For a pre-check change, the dry-run proves only wiring, and the done-gate should name the suite that drives the pre-check instead. First instance; recorded.
+
+**Progress**:
+- Clause 1 UNMEASURED.
+- Clause 2: no ticket closed (both rulings were ticketless).
+- Clause 3 MET (19 open).
+- Clause 4: **advanced**. The fleet now takes the idle pre-check, so a fire matching the last judged NONE exits before any probe or spawn, once a NONE is judged and recorded.
+- Clause 5: preserved. The done-gate ran: surface edited, reach is the push to origin/dev, dry-runs plus the pre-check suite, `make test-launchd-drivers` 65/65, nothing reloaded mid-iteration.
+
+**Validation**: darwin/arm64, bash 3.2.57. `mission_decisions.sh --check` rc 0 on the record branch. STATUS rotation asserted (see the record commit). Closing-keyword scan of #2580's body: 0 hits, and the control fired.
+
+**Landing**: LANDED. Merge `6b460bdfd07ac30fbdb0ed64300d8b6f6bb2e7c3` on dev (#2580, carrying #2578). Push CI on the merge has the required `build`, `checks`, `lint` and `test` all success, and no check red at 20:45Z. (`docs-gate` does not run on a dev push. Non-required Build and Sonar runs were still pending at read time.)
+
+**Next**:
+1. The first live fleet fire on `6b460bdfd` must check its driver log for a `cannot read idle fingerprint` line (judge condition 3; a protection-API read failure makes the arm fail open and save nothing). The first NONE fire must confirm that the idle record is written only after a sustained NONE (condition 4).
+2. D-FLEET-46 = A: the next ticket in the class is the `509146d24` trio (`executor:codex-credential-collision-drops-automatic-planner-handoffs`, `executor:codex-credential-lease-collision-fails-concurrent-dispatch`, `coordinator:job-retry-success-dropped-after-failed-completion`). Re-check each ticket's own repro at HEAD.
+3. Under D-FLEET-50 = A, when a fire has room: validate `ticket resolve --sha` (163's Friction 1).
+
+**Routing evidence**: base=`a3572ea434937d38b5c509ef126fdc0330970260`@2026-12-02T19:50:02Z (Gate 1). Landing base is the same SHA (the rebase target).
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer: not spawned. No doc; the code was designed and built at 161 and 162.
+- Planner: not spawned. No new plan.
+- Executor: not spawned. The landing (rebase, push, merge) is controller bookkeeping on judged code.
+- Evaluator: resolver `agent-tool sonnet declared:alias-pin`. Ran as Agent tool `model=sonnet` with `MISSION-ROLE: evaluator`, foreground, read-only: 1 spawn, 71,351 tok.
+- Judge independence: sonnet ≠ opus controller; the generators (161, 162) were codex and opus.
+- Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran. No role was unspawnable and no fallback was used. Designer, planner and executor had no work: nothing to design, plan or build.
+- Cost: metered $0.
+
+## 165 — 2026-12-03 — D-FLEET-46 = A re-check: none of the `509146d24` trio is resolvable, because the 11-16 codex-lane fix is inert in prod: the cloud completion path never writes `completed_at`, so a failed task never holds the lane, and T1's exact repro recurred on 2026-11-28 under `v0.64.1` (independent sonnet judge AGREE 90%) [HARNESS]
+
+**Pick**: iteration 164's **Next**. Item 1: confirm this fire's idle fingerprint read. Item 2: under D-FLEET-46 = A, re-check the `509146d24` trio against each ticket's own repro at HEAD before resolving one.
+
+**Preflight / observe** ([gates](fleet-mission-evidence/iteration165/gates.md)):
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN; routing note empty; `MISSION_OVER_RATION=google`.
+- Running skill (`SKILL.md` plus 13 resources) matches origin/dev per file at the resolved symlink target. Pin = origin/dev = `6b460bdfd`, drift 0.
+- 0 allowlisted directives on #2504 (20 comments) or #2445 (30 comments); whole-issue reads, as no watermark files exist.
+- Self-notices rc 0: 0 crash notices, and the same two transcript-scan notices on #2445 as 156–164.
+- Tickets: 19, the same set as 164.
+- Open fleet PR #2630 (`fleet/i164-record`, CLEAN) carries the 164 record, so its branch was this fire's Gate-1 input and this record stacks on it.
+- Dev `6b460bdfd`: `CI` and `Build and Release` success; 18 check runs, none red.
+
+**Did**:
+- Item 1: this fire's driver log reads `fleet: idle snapshot taken … required=5 red=0`, so the protection-API read succeeded (judge condition 3 from 164). The one `cannot read idle fingerprint` grep hit is the log quoting 164's own instruction, not a driver line. Condition 4 (the first NONE fire) is still unobserved.
+- Item 2: `509146d24` is an ancestor of origin/dev and of `v0.64.1`; its lane tests pass at HEAD. Prod logs, however, show T1's exact repro on 2026-11-28 under coordinator revision `ailang-coordinator-00273-m4w` (image tag `v0.64.1`):
+  - task-a2ab3af9 (sprint-executor, codex) went `failed` at 14:38:27Z and its Cloud Run retry was running by 14:39;
+  - the automatic `handoff:sprint-planner` task-0a62d908 was dispatched at 14:41:02Z with no lane-hold line;
+  - both of its attempts died `credential already owned`, and its second completion was skipped as `already in terminal state "failed"` (T3's shape).
+- Root cause: `credentialLaneHolder` skips a failed task with `CompletedAt == nil`, and the cloud completion path finalizes via `CompareAndSetTaskStatus`, which writes only `status` in both stores. The fix's test seeds the failed task with `MarkTaskFailed`, which does write `completed_at`, so the test passes on a path prod never takes. Prod data: 40 of the 60 newest failed tasks lack `completed_at`, including all 13 created after 2026-11-04T18:01Z (control: 17 of 20 completed tasks carry it).
+- Judge (sonnet, Agent tool, `MISSION-ROLE: evaluator`, foreground, read-only, 67,383 tok): **AGREE 90%** ([judge](fleet-mission-evidence/iteration165/judge.md)). It confirmed all six claims, and reproduced the root cause by mutation in a deleted temp test: a task failed through the CAS has `completed_at=<nil>` and holds nothing.
+- No ticket resolved. The fix (`internal/coordinator/**`, `internal/storage/**`) is outside the fleet allowlist, so it is routed to V1 under D-FLEET-39 A ("an attended or V1 session") with the evidence.
+
+**Ruled out**:
+- Resolving T1 on the strength of the merged fix and its green tests: the fix has never fired in prod, and the repro recurred after release.
+- Resolving T2 on the in-tick `claimedLanes` map: it serialises only within one dispatch tick, and T2's retryable-contention ask is unbuilt.
+- Resolving T3: the terminal-status skip in `pubsub_completion_handler.go` is unchanged at HEAD.
+- The 50-row failed-task scan as the cause: both 11-28 tasks are near the top of it.
+- A fallback timestamp in `credentialLaneHolder` when `completed_at` is nil: a silent guessed value (CLAUDE.md principle 2). The CAS should write the field.
+
+**Retro lane**:
+- Friction 1 (first-hand): D-FLEET-46 = A's "re-check at HEAD that the merged fix covers the repro" reads as a code check, and the code check passes: the fix is merged and its tests are green. Only prod logs showed the fix inert. For a cloud-plane ticket the re-check must include a prod read since the release. First instance; recorded, not yet a skill edit.
+- Friction 2 (first-hand): the seam pattern again. The fix tested the lane against a store helper (`MarkTaskFailed`) that the prod completion path does not call. Recorded for the routing note to V1.
+
+**Progress**:
+- Clause 1 UNMEASURED.
+- Clause 2: no ticket closed. The trio stays open, and correctly: T1 recurred.
+- Clause 3 MET (19 open).
+- Clause 4: the fleet idle pre-check read succeeded on this live fire; a NONE fire is still unobserved.
+- Clause 5: preserved (nothing landed except this record).
+
+**Validation**: darwin/arm64. `mission_decisions.sh --check` on the record branch (see the record commit). STATUS rotation asserted.
+
+**Landing**: record-only, on PR #2630's branch with the 164 record.
+
+**Next**:
+1. Check the V1 reply on the codex-lane routing. When a fix that writes `completed_at` on the CAS path lands and is released, re-check T1 and T2 against prod logs after the release, not only at HEAD.
+2. D-FLEET-46 = A, next ticket in the class: the `ad2148b23` pair (`executor:3h-timeout-from-queue-and-unsliced-sprints`, `executor:timeout-loses-work-and-may-never-start`). Re-check each repro at HEAD **and** in prod since the release.
+3. Watch for the first fleet NONE fire (164 judge condition 4).
+
+**Routing evidence**: base=`6b460bdfd07ac30fbdb0ed64300d8b6f6bb2e7c3`@2026-12-03T02:48:23Z (Gate 1).
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer: not spawned. Nothing to design.
+- Planner: not spawned. Nothing to plan.
+- Executor: not spawned. Nothing to build in fleet scope.
+- Evaluator: resolver `agent-tool sonnet`. Ran as Agent tool `model=sonnet` with `MISSION-ROLE: evaluator`, foreground, read-only: 1 spawn, 67,383 tok.
+- Judge independence: sonnet ≠ opus controller.
+- Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran. No role was unspawnable and no fallback was used. Designer, planner and executor had no work.
+- Cost: metered $0.
+
+## 166 — 2026-12-03 — D-FLEET-46 = A: RESOLVED the `ad2148b23` pair (`executor:3h-timeout-from-queue-and-unsliced-sprints`, `executor:timeout-loses-work-and-may-never-start`): the shutdown-strand fix fired in prod twice after its release and both tasks recovered, with 0 stale-detector timeouts in the 30-day log window (independent sonnet judge RESOLVE-BOTH 80%) [ADMIN]
+
+**Pick**: iteration 165's **Next**. Item 1: V1's reply on the codex-lane routing. Item 2: under D-FLEET-46 = A, the `ad2148b23` pair, re-checked at HEAD **and** in prod since the release (165's friction 1).
+
+**Preflight / observe** ([gates](fleet-mission-evidence/iteration166/gates.md)):
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN; routing note empty; `MISSION_OVER_RATION=google`.
+- Running skill (`SKILL.md` plus 13 resources, at both the resolved symlink target and the pin) matches origin/dev per file. Pin = origin/dev = `04fa116fc`, drift 0.
+- 0 allowlisted directives on #2504 (21 comments). Self-notices rc 0: 0 crash notices; the same two transcript-scan notices on #2445 as 156–165.
+- No open fleet PR: #2630 (the 164 and 165 records) merged as `5e4079f66`, so origin/dev was this fire's Gate-1 input.
+- Dev `04fa116fc`: `CI`, `Build and Release` and Docs deploy success; 24 check runs, none red.
+- Tickets: 19 at the start, the same set as 165.
+
+**Did**:
+- Item 1: no reply. The `mission-v1` message from 165 (`inbox_1796266719701_28bca885`) is still unread, and V1's kill switch is set, so V1 will not pick it up. Under D-FLEET-39 A only an attended session can now take the fix.
+- Item 2, at HEAD: `ad2148b23` is an ancestor of origin/dev, `v0.60.6` and `v0.64.1`. `TestTaskClaimedDuringShutdownIsRequeued` and `TestTransientDispatchErrorRequeuesAfterShutdown` pass. The other fixes D-FLEET-40 cites are on origin/dev: `dbe4b26a3`, `face88a3f` and `3f9a0c092`.
+- Item 2, in prod since the release (Cloud Logging, project `ailang-multivac`; the `_Default` bucket keeps 30 days, so the window opens about 11-03):
+  - Two shutdown strands of exactly D-FLEET-40's shape. On 2026-11-21, task-207a73de's dispatch failed with `context canceled` 0.7 ms after `Received signal: terminated` on revision `00262-tzn`. It was re-dispatched 22 min later and completed (PR #2443 merged). On 2026-11-30, task-a12e45ac failed the same way on `00273-m4w`, was re-dispatched 48 min later and finished `no_changes`. Before the fix this shape was failed at 3 h by the stale detector (task-d82dc6c8 10-01, task-18a82186 10-16).
+  - Prod ran the fixed code: both revisions log `daemon_tasks_exec.go:445`, the line of that Printf in `ad2148b23`, `v0.60.6` and `v0.64.1` (it is 443 in `ad2148b23^`).
+  - 0 `stale task detector: marking task` lines, 0 `Failed to publish task` and 0 `was claimed but not dispatched` since 11-03. Controls: the detector's started/stopped lines are present, and the same non-heartbeat filter returns two in-window `query error` events (11-05, 11-25).
+- Judge (sonnet, Agent tool, `MISSION-ROLE: evaluator`, foreground, read-only, 54,019 tok): **RESOLVE-BOTH 80%** ([judge](fleet-mission-evidence/iteration166/judge.md)). It confirmed C1–C5 and found no third strand and no other stale-detector wording. Its strongest objection is the volume: two strands in about two weeks of fixed code. D-FLEET-40 makes the remaining timeout shapes non-goals until one is measured. Its conditions are carried in the resolution text.
+- Resolved both tickets with `--sha ad2148b2339567e3937df6970869829689478a3e`; both replied to `attended`. Open tickets 19 → 17. Queue row 56 tagged.
+
+**Ruled out**:
+- Resolving on the merged fix and green tests alone (165's lesson): the prod read was made, and it is positive, not just an absence.
+- The 22–48 min wait before re-dispatch as a new instance of the ticket's harm: it is well under 3 h and both tasks finished. It is recorded in the resolution as an observed residual, not a defect.
+- Claiming the SIGBUS half: the original six timeouts were SIGBUS. That stays on D-FLEET-23 and the open `crash:sprint-executor:sigbus-ram-tmp-full-make-test`. The 0 `Container terminated on signal` count in job logs since 11-03 has no in-window positive control and is not used.
+
+**Retro lane**:
+- Friction 1 (first-hand, the second instance after 165): for a cloud-plane ticket, the D-FLEET-46 re-check was settled by the prod read, not by the code read. Here the prod read confirmed the fix; at 165 it refuted one. Two instances, so it now qualifies for a skill edit, but the rule is fleet-charter specific (D-FLEET-46's wording), so it belongs in the charter row, not the shared skill. Not edited this fire: the charter's D-FLEET-46 row is Mark's ruling text, and the loop does not rewrite rulings.
+- Friction 2: the shell has no `timeout`/`gtimeout`, so the first two bounded `gcloud` calls failed rc 127 before running. `gcloud logging read` bounds itself with `--limit`. Recorded.
+- Friction 3: the judge searched `SIGTERM` and missed the `Received signal: terminated` wording. The evidence file carried the lines. A claim's grep string belongs in the judge brief.
+
+**Progress**:
+- Clause 1 UNMEASURED.
+- Clause 2: two tickets closed, filed 10-12, so about 52 days. Not a turnaround win; it reduces the backlog.
+- Clause 3 MET (17 open).
+- Clause 4: this fire's idle snapshot (`b4d38434…`) is byte-identical to 165's; a NONE fire is still unobserved. The ticket set changed, so the next fire's snapshot will differ.
+- Clause 5: preserved (no code landed).
+- Goal unmoved.
+
+**Validation**: darwin/arm64. `mission_decisions.sh --check` and `go test ./internal/mission/ -run Canonical` on the record branch (see the record commit). STATUS rotation asserted.
+
+**Landing**: record-only, PR from `fleet/i166-record`.
+
+**Next**:
+1. The codex-lane fix (165) needs an attended session: V1 is disabled. Watch for one landing, then re-check T1/T2 against prod logs after its release.
+2. D-FLEET-46 = A, next ticket in the class: row 68 `quorum:claude-p-ration-usage-429` (`0222baeb9`). Re-check at HEAD and in its own surface since the release. Row 78 (`disk-full:rig-data-volume`) waits on its sprint closing.
+3. Watch for the first fleet NONE fire (164 judge condition 4).
+
+**Routing evidence**: base=`04fa116fca722367212cdc33f12c822e40bcc588`@2026-12-03T09:27:50Z (Gate 1).
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer: not spawned. Nothing to design.
+- Planner: not spawned. Nothing to plan.
+- Executor: not spawned. Nothing to build in fleet scope.
+- Evaluator: resolver `agent-tool sonnet`. Ran as Agent tool `model=sonnet` with `MISSION-ROLE: evaluator`, foreground, read-only: 1 spawn, 54,019 tok.
+- Judge independence: sonnet ≠ opus controller.
+- Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran. No role was unspawnable and no fallback was used. Designer, planner and executor had no work: a D-FLEET-46 resolution is bookkeeping.
+- Cost: metered $0.
+
+## 167 — 2026-12-03 — D-FLEET-46 = A: RESOLVED `quorum:claude-p-ration-usage-429` (`0222baeb9`): after the fix, 12 of 12 `@claude-p` quorum seats ran, 6 of them stapledon's, with the usage reading still `unknown`; before it, 11 of 11 were refused (independent sonnet judge RESOLVE 86%); dev `lint` red from attended `9574a1f00` handed to Mark [ADMIN]
+
+**Pick**: iteration 166's **Next**. Item 1, the codex-lane fix, has no taker: V1 is still disabled. Item 2: queue row 68 under D-FLEET-46 = A, re-checked at HEAD and in its own surface (the quorum artifacts) since the merge. Item 3, a NONE fire, could not be observed: the snapshot changed.
+
+**Preflight / observe** ([gates](fleet-mission-evidence/iteration167/gates.md)):
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN; routing note empty; `MISSION_OVER_RATION=openrouter google`.
+- Running skill (`SKILL.md` plus 13 resources) matches origin/dev per file, at the resolved symlink target and in the pin. The pin `0baeaf336` is 2 commits behind origin/dev `7d3dd7a9f`, and neither commit touches the skill.
+- 0 allowlisted directives on #2504 (22 comments). Self-notices: 0 crash notices; the same two transcript-scan notices on #2445 as 156–166.
+- No open fleet PR.
+- Dev `7d3dd7a9f`: `Build and Release` and Docs deploy success. **`CI` is red on the required `lint` job**, on 10 consecutive dev runs since attended `9574a1f00` (09:56Z); the last green is `edf6d893e`. The only error is `internal/eval_harness/runner_empty_code_test.go:6:31: SA1012` (a nil Context). This is outside fleet scope, and V1 (the owner) is disabled, so it went to Mark (`user` inbox `inbox_1796305441626_98773a2c`, [text](fleet-mission-evidence/iteration167/dev-red-handoff.txt)).
+- Tickets: 17 at the start, the same set as after 166.
+
+**Did**:
+- At HEAD: `0222baeb9` is an ancestor of origin/dev and in `v0.60.6`..`v0.64.1`. `anthropicSeatRefused` is unchanged (`a.Blocked() && a.State != "unknown"`). `TestAnthropicSeatRefused_UnreadableIsNotExhausted` passes.
+- The precondition is still live: `ailang mission quota --bucket anthropic` prints `unknown [ENFORCED] — … HTTP 429; CLI fallback also failed`. So the seat runs on exactly the reading the ticket was about.
+- Quorum artifacts, split by file mtime at the merge:
+  - Before: 125 files, 11 `@claude-p` seats. All 11 were absent `quota` with `Anthropic bucket blocked by the mission ration`, and 0 were present.
+  - After: 40 files, 12 seats. All 12 were present with a verdict and tokens, and 0 were absent.
+  - The 12 post-merge seats: 6 in `stapledons-godot`, the ticket's own repo, and 6 in `world`. 6 ran `claude-sonnet-5`, then 6 ran `claude-fable-5-2` after the 11-25 pool change.
+  - Controls: the ticket's own artifact carries the error verbatim. Other models still show as absent after the merge (7 quota, 2 unreachable, 1 invalid, 1 not-allowlisted).
+- Judge (sonnet, Agent tool, `MISSION-ROLE: evaluator`, foreground, read-only, 50,680 tok): **RESOLVE 86%** ([judge](fleet-mission-evidence/iteration167/judge.md)). It split on `iso_ts` and counted 15 before / 12 after.
+  - Its strongest objection: the unit test covers the helper, not the `quorumSeatRunner` call site. The live artifacts are the backstop.
+  - It wrote that no post-merge seat was stapledon's. Re-measured by directory, 6 are, so the record uses the re-measured count.
+- Resolved with `--sha 0222baeb94bd8951c55bb14ce34033195de08258`, and the reply went to stapledon. The call-site test gap and the `design-review --reviewer …@claude-p` unknown-model side note are recorded in the resolution as residuals. Open tickets 17 → 16. Queue row 68 tagged.
+
+**Ruled out**:
+- Resolving on the merged fix and green test alone (165's lesson): the artifact read was made, and it is positive (12 seats ran), not just an absence of errors.
+- Attributing post-fix presence to a quota that became readable: the reading is still `unknown` today.
+- The 7 post-merge `mission ration` strings as a recurrence: all 7 are codex seats.
+- Fixing the dev red in fleet: `internal/eval_harness` is outside the write scope.
+
+**Retro lane**:
+- Friction 1: the judge under-stated a finding (stapledon coverage). That is already covered by Gate 2's rule that a judge's finding can be under-stated as easily as over-stated. No edit.
+- Friction 2: a `find` whose roots were `~/.ailang/state/...` paths, after `cd /tmp`, was refused by the home-sweep hook as "rooted at //". The same `find` with absolute `$Q=/Users/…/.ailang/state` roots ran. One instance; recorded only.
+- Friction 3: 166 friction 1 (a prod or surface read settles a D-FLEET-46 re-check) held again here, for the third instance. It is still charter-specific ruling text, so not edited by the loop.
+- No skill edit this fire.
+
+**Progress**:
+- Clause 1 UNMEASURED.
+- Clause 2: one ticket closed. It was filed 10-21, about 43 days ago, so it reduces the backlog but is not a turnaround win.
+- Clause 3 MET (16 open).
+- Clause 4: a NONE fire is still unobserved (this fire's snapshot differs: `red=1`, tickets 17).
+- Clause 5: preserved (no code landed).
+- Goal unmoved.
+
+**Validation**: darwin/arm64. Before the record commit: `mission_decisions.sh --check`, `go test ./internal/mission/ -run Canonical` and the STATUS rotation assertions.
+
+**Landing**: record-only, PR from `fleet/i167-record`. It is blocked by dev's required `lint` red until an attended fix lands.
+
+**Next**:
+1. Merge the i167 record PR once dev's `lint` is green (attended fix for `9574a1f00`).
+2. The codex-lane fix (165) still needs an attended session; then re-check T1/T2 in prod.
+3. D-FLEET-46 = A row 78 (`disk-full:rig-data-volume`): check whether M-MISSION-WORKTREE-SLOTS has closed.
+4. Watch for the first fleet NONE fire (164 judge condition 4).
+
+**Routing evidence**: base=`7d3dd7a9f35b70ab1d94fa01a8687b4f7fd3073b`@2026-12-03T13:43:06Z (Gate 4; the Gate 1 base was the same SHA at 13:38:52Z).
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer: not spawned (resolver `recipe claude:claude-opus-5-5`). Nothing to design.
+- Planner: not spawned (resolver `agent-tool opus fail-closed:no-doc`). Nothing to plan.
+- Executor: not spawned (resolver `recipe codex:gpt-6.2-sol`). Nothing to build in fleet scope.
+- Evaluator: resolver `agent-tool sonnet declared:alias-pin`. It ran as Agent tool `model=sonnet` with `MISSION-ROLE: evaluator`, foreground, read-only: 1 spawn, 50,680 tok.
+- Judge independence: sonnet ≠ opus controller.
+- Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran. No role was unspawnable and no fallback was used. Designer, planner and executor had no work, because a D-FLEET-46 resolution is bookkeeping.
+- Cost: metered $0.
+
+## 168 — 2026-12-03 — D-FLEET-46 = A: RESOLVED `ci:verify-gap-map-workflow-wiring` (`cb6bb75be`): the attended fix is the ticket's own option 2, a one-target documented exemption; the test passes at HEAD, an overlay mutant reproduces the ticket's exact failure, and there were 0 recurrences in dev CI 11-25..12-03; dev's new required `checks` red (planned-status, attended `21c8d5d83`) handed to Mark (independent sonnet judge RESOLVE 90%) [ADMIN]
+
+**Pick**: queue row 71, the first of rows 71–73. Those rows were parked at iteration 137 on the D-FLEET-46 question, with attended fix `cb6bb75be`, and D-FLEET-46 = A (12-01) resolves this class one per fire. On iteration 167's **Next**: item 1 (merge #2632) is blocked because dev is red. Item 2 (codex-lane fix) has no attended taker. Item 3 (row 78) was re-measured and is not resolvable: `sprint_M-MISSION-WORKTREE-SLOTS.json` is still `in_progress`, with M4 `passes=null` and last written 11-30. Item 4 (NONE fire) is unobservable because the snapshot changed.
+
+**Preflight / observe** ([gates](fleet-mission-evidence/iteration168/gates.md)):
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN.
+- Routing note: the codex `gpt-6.2-sol` planner and executor are over the daily ration (rc=75), so they were handed to opus and haiku. `MISSION_OVER_RATION=codex openrouter google`.
+- The running skill (`SKILL.md` plus 13 resources) matches origin/dev per file at the resolved symlink target. The pin is origin/dev `57b5ad65c` (drift 0).
+- 0 allowlisted directives on #2504 (23 comments). Self-notices: 0 crash notices, and the same two transcript-scan notices on #2445 as 156–167.
+- Open fleet PR #2632 (`fleet/i167-record`) carries iteration 167, so it was this iteration's Gate-1 input. This record stacks on it.
+- Dev `57b5ad65c`: `Build and Release` and Docs deploy success. `CI` is red on two required jobs.
+  - `lint`: SA1012 at `internal/eval_harness/runner_empty_code_test.go:6:31`, red on 12 runs since attended `9574a1f00`. Already with Mark.
+  - **New:** `checks`: `make check-planned-status` finds `design_docs/planned/v1_0_0/m-let-chain-equation-body.md` marked Implemented while still in `planned/`, from attended `21c8d5d83` (13:32Z). It is a different doc from D-FLEET-52's original case, and D-FLEET-52 is still OPEN with default B, so the fleet held. Sent to Mark: `user` `inbox_1796328250704_00593ad3`, [text](fleet-mission-evidence/iteration168/dev-red-handoff.txt).
+- Tickets: 16 at the start. Idle snapshot `tickets=16 … required=5 red=2`.
+
+**Did**:
+- At HEAD:
+  - `cb6bb75be` is an ancestor of origin/dev, in v0.61.1+. For this ticket it adds one entry to `notWiredIntoCIVerify` (`internal/cihygiene/gate_wiring_test.go:45`): `verify-gap-map`, with the reason "developer-local verification sweep across eight sibling downstream repositories (not checked out in CI)".
+  - That is the ticket's option 2, and the guard is intact for every other target, as the ticket asked.
+  - `go test -run TestVerifyTargetsAreWiredIntoAWorkflow` passes.
+  - A `go test -overlay` mutant without the entry (tree untouched) fails rc=1 with `not wired into any workflow: verify-gap-map`, the ticket's exact failure.
+- Dev CI, 11-25..11-30:
+  - 144 runs. All 37 failed `test` jobs were read in full.
+  - `cihygiene` is `ok` in 36. The 37th (11-26, `cc58e9a8a`) failed on a different test, `TestGoTestTimeoutIsDerived`.
+  - 0 hits for the ticket's test.
+  - Each log's single `verify-gap-map` hit was the `tools/verify-gap-map` package passing, which serves as the positive control.
+  - One run's job list returned HTTP 502 and was not read.
+- Judge (sonnet, Agent tool, `MISSION-ROLE: evaluator`, foreground, read-only, 53,607 tok): **RESOLVE 90%** ([judge](fleet-mission-evidence/iteration168/judge.md)).
+  - It made its own overlay mutation and sampled 100 runs from 11-30: 0 `test` failures.
+  - Its strongest objection: no owner ruling chose the exemption over wiring the target into a workflow.
+- Resolved with `--sha cb6bb75be34953151b29c1cac9d2caa0f63318f7`. The reply went to triage, and the residuals are in the resolution text. Open tickets 16 → 15. Queue row 71 tagged.
+
+**Ruled out**:
+- Resolving rows 72 and 73 in the same fire: D-FLEET-46 A says one per fire, even though they share `cb6bb75be`.
+- Resolving row 78: its sprint is still `in_progress`.
+- Reading 37/37 `verify-gap-map` grep hits as recurrences: each one is the `tools/verify-gap-map` package's own `ok` line.
+- Clearing the new `checks` red under D-FLEET-52: that row is still OPEN, and its default is B.
+
+**Retro lane**:
+- Friction 1: the judge brief asked for "runs after 11-25" with `--limit 100`. That limit covered only 11-30 onward. The controller closed the gap with a `--created` range. Brief wording, one instance, recorded only.
+- Friction 2: the ticket's subject name is also a package name, so a grep for the subject hit every log. Rule 3d (read the hit) caught it. Already covered; no edit.
+- Friction 3: rows 71–73 have met the D-FLEET-46 predicate since iteration 139, yet no **Next** from 163 to 167 named them. The D-FLEET-46 ledger row lists only the first nine tickets. This **Next** names them. Charter-specific, recorded only.
+- No skill edit this fire.
+
+**Progress**:
+- Clause 1 UNMEASURED.
+- Clause 2: one ticket closed. It was filed 11-24, 9 days ago, so it is not a turnaround win.
+- Clause 3 MET (15 open).
+- Clause 4: a NONE fire is still unobserved.
+- Clause 5: preserved (no code landed).
+- Goal unmoved.
+
+**Validation**: darwin/arm64. Before the record commit: `mission_decisions.sh --check`, `go test ./internal/mission/ -run Canonical`, and the STATUS rotation assertions.
+
+**Landing**: record-only. It is stacked on `fleet/i167-record` (#2632), which dev's required `lint` and `checks` reds block until attended fixes land.
+
+**Next**:
+1. Merge #2632 (167 and 168 records) once dev's `lint` and `checks` are green.
+2. D-FLEET-46 = A rows 72 (`ci:agy-pin-test-home-isolation`) and 73 (`ci:modelreg-qwen-slug-pricing-mismatch`), one per fire, same `cb6bb75be`.
+3. Row 78 once M-MISSION-WORKTREE-SLOTS closes. The codex-lane fix (165) is still attended-only.
+4. Watch for the first fleet NONE fire.
+
+**Routing evidence**: base=`86379b35f14b392018d3ce452a3a025b33f1f40b`@2026-12-03T20:05:53Z (Gate 4). The Gate 1 base was `57b5ad65cbac3b3855d5bee9af11ebaf72d8dc96`@2026-12-03T19:53:11Z. Dev moved by one data-only commit, `86379b35f` (`docs/static/benchmarks/latest.json`), which touches neither red; its CI was in progress at Gate 4.
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer: not spawned (resolver `recipe claude:claude-opus-5-5`). Nothing to design.
+- Planner: not spawned (resolver `opus fail-closed:env-pin`; the driver handed codex to opus over the ration). Nothing to plan.
+- Executor: not spawned (resolver `recipe claude:claude-haiku-5-5`; codex over the ration). Nothing to build.
+- Evaluator: resolver `agent-tool sonnet declared:alias-pin`. It ran as Agent tool `model=sonnet` with `MISSION-ROLE: evaluator`, foreground, read-only: 1 spawn, 53,607 tok.
+- Judge independence: sonnet ≠ opus controller.
+- Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran. No role was unspawnable and no fallback was used. Designer, planner and executor had no work, because a D-FLEET-46 resolution is bookkeeping.
+- Cost: metered $0.
+
+## 169 — 2026-12-04 — D-FLEET-46 = A: RESOLVED `ci:agy-pin-test-home-isolation` (`cb6bb75be`): the attended fix swaps the hand-rolled HOME for `testutil.SetHomeDir`; the gate passes at HEAD, a scratch-copy mutant reproduces the ticket's exact failure, and 0 recurrences in every failed dev `checks` log 11-25..12-03; dev's `lint` and `checks` reds unchanged and still with Mark (independent sonnet judge RESOLVE 90%) [ADMIN]
+
+**Pick**: queue row 72, as iteration 168's **Next** item 2 named. It was parked at iteration 137 on the D-FLEET-46 question, with attended fix `cb6bb75be`, and D-FLEET-46 = A (12-01) resolves this class one per fire. The rest of 168's **Next**: item 1 (merge #2632) is blocked because dev is still red. Item 3 (row 78) was re-measured and is not resolvable: `sprint_M-MISSION-WORKTREE-SLOTS.json` is still `in_progress`, last written 11-30 10:10. The codex-lane fix (165) still has no attended taker. Item 4 (NONE fire) is unobservable because the snapshot changed (tickets 16 → 15).
+
+**Preflight / observe** ([gates](fleet-mission-evidence/iteration169/gates.md)):
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN.
+- Routing as configured: no routing note this fire. `MISSION_OVER_RATION=google`.
+- The running skill (`SKILL.md` plus 13 resources) matches origin/dev per file, at both the resolved symlink target and the pin's CWD copy. The pin is origin/dev `b4b924f81` (drift 0).
+- 0 allowlisted directives on #2504 (24 comments). Self-notices: 0 crash notices, and the same two transcript-scan notices on #2445 as 156–168.
+- Open fleet PR #2632 (`fleet/i167-record`, head `34f72ded6`) carries iterations 167 and 168, so it was this iteration's Gate-1 input. This record stacks on it.
+- Dev `b4b924f81`: `Build and Release` and Docs deploy success. `CI` is red on the same two required jobs as at 168, both attended and both already with Mark:
+  - `lint`: SA1012 at `internal/eval_harness/runner_empty_code_test.go:6:31` (`9574a1f00`).
+  - `checks`: `make check-planned-status` on the rc.5 let-chain doc still in `planned/` (`21c8d5d83`). D-FLEET-52 is still OPEN with default B, so the fleet held.
+- Tickets: 15 at the start. Idle snapshot `tickets=15 … required=5 red=2`.
+
+**Did**:
+- At HEAD:
+  - `cb6bb75be` is an ancestor of origin/dev, in v0.61.1+. In `internal/executor/agy/pin_test.go` it replaces `t.Setenv("HOME", home)` with `testutil.SetHomeDir(t, home)` and adds `//go:build !windows` (also on three sibling agy test files).
+  - `scripts/check_home_isolation.sh` passes (2596 test files scanned, rc=0).
+  - A scratch-copy mutant (`HOME_ISOLATION_ROOT` on a copy of `internal/executor/agy/`, tree untouched) with the line reverted fails rc=1 with `hand-rolled HOME override … internal/executor/agy/pin_test.go:39`, the ticket's exact message (36 then, 39 now). The unmutated copy passes as the control.
+  - `TestDefaultAgyPath_PrefersPinnedInstall` passes.
+- Dev CI, 11-25..12-03:
+  - 222 `CI` runs, 79 failed. Every failed run's `checks` log was read (29 jobs, ANSI-stripped, 130–181 KB each).
+  - 0 hits for `hand-rolled HOME` or `agy/pin_test.go`.
+  - Positive control: the gate's output lines are present in 28 of 29. The 29th (11-25 20:26Z) stopped earlier at `check-boundaries`, so the gate never ran there and it is not counted as clean.
+- Judge (sonnet, Agent tool, `MISSION-ROLE: evaluator`, foreground, read-only, 50,435 tok): **RESOLVE 90%** ([judge](fleet-mission-evidence/iteration169/judge.md)).
+  - It built its own mutant and read 40 `checks` logs from 11-30..12-03: 0 hits, and the gate's OK line in all 40.
+  - Its strongest objection: the same commit's `!windows` tag means the agy tests no longer run on Windows, so the Windows failure was suppressed as well as fixed. The ticket's repro is the isolation-guard finding, which holds.
+  - Its claim that the gate scans regardless of build tags was re-checked before use: the gate enumerates with `find` (`scripts/check_home_isolation.sh:53`).
+- Resolved with `--sha cb6bb75be34953151b29c1cac9d2caa0f63318f7`. The reply went to triage, and the residuals (Windows gap, the guard's documented uncovered classes) are in the resolution text. Open tickets 15 → 14. Queue row 72 tagged.
+
+**Ruled out**:
+- Resolving row 73 in the same fire: D-FLEET-46 A says one per fire, even though it shares `cb6bb75be`.
+- Resolving row 78: its sprint is still `in_progress`.
+- Counting the 11-25 `checks` log that stopped at `check-boundaries` as clean: the gate never ran in it.
+- Clearing the `checks` red under D-FLEET-52: that row is still OPEN, and its default is B.
+
+**Retro lane**:
+- Friction 1: the judge's CI enumeration (`--created ">=2026-11-25T07:15Z"` at a 100-run limit) returned only 11-30 onward, so the limit, not the date, set its window. This is instance 2 of iteration 168's friction 1. The controller's own enumeration covered the gap (222 runs, `--limit 400`). Process-fix candidate for the fleet's judge brief: state the date range, and require the judge to print the earliest `createdAt` it got back. Two instances, both in this charter's D-FLEET-46 briefs, so it is recorded and not yet a skill edit.
+- Friction 2: the planner resolver answered `agent-tool opus fail-closed:no-doc` while the role is pinned `codex:gpt-6.2-sol`. That is `role-spawn-routing.md` §2's known disagreement. No spawn was needed, so there was no denial. Already covered; no edit.
+- No skill edit this fire.
+
+**Progress**:
+- Clause 1 UNMEASURED.
+- Clause 2: one ticket closed. It was filed 11-24, 10 days ago, so it is not a turnaround win.
+- Clause 3 MET (14 open).
+- Clause 4: a NONE fire is still unobserved.
+- Clause 5: preserved (no code landed).
+- Goal unmoved.
+
+**Validation**: darwin/arm64. Before the record commit: `mission_decisions.sh --check`, `go test ./internal/mission/ -run Canonical`, and the STATUS rotation assertions.
+
+**Landing**: record-only. It is stacked on `fleet/i168-record`'s head on `fleet/i167-record` (#2632), which dev's required `lint` and `checks` reds block until attended fixes land.
+
+**Next**:
+1. Merge #2632 (the 167–169 records) once dev's `lint` and `checks` are green.
+2. D-FLEET-46 = A row 73 (`ci:modelreg-qwen-slug-pricing-mismatch`), same `cb6bb75be`.
+3. Row 78 once M-MISSION-WORKTREE-SLOTS closes. The codex-lane fix (165) is still attended-only.
+4. Watch for the first fleet NONE fire.
+
+**Routing evidence**: base=`b4b924f8176336875ca2087d78275b429d4294e7`@2026-12-04T02:19:12Z (Gate 4). The Gate 1 base was the same SHA at 02:09:59Z; dev did not move.
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer: not spawned (resolver `recipe claude:claude-opus-5-5 declared:provider-pin`). Nothing to design.
+- Planner: not spawned (resolver `agent-tool opus fail-closed:no-doc`; pin `codex:gpt-6.2-sol`). Nothing to plan.
+- Executor: not spawned (resolver `recipe codex:gpt-6.2-sol declared:provider-pin`). Nothing to build.
+- Evaluator: resolver `agent-tool sonnet declared:alias-pin`. It ran as Agent tool `model=sonnet` with `MISSION-ROLE: evaluator`, foreground, read-only: 1 spawn, 50,435 tok.
+- Judge independence: sonnet ≠ opus controller. The brief gave the question and the ticket's evidence, not the controller's method or results.
+- Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran. No role was unspawnable and no fallback was used. Designer, planner and executor had no work, because a D-FLEET-46 resolution is bookkeeping.
+- Cost: metered $0.
+
+## 170 — 2026-12-04 — D-FLEET-46 = A: RESOLVED `ci:modelreg-qwen-slug-pricing-mismatch` (`cb6bb75be`): the attended fix gives `or-qwen3-8-27b` the `pi-or-qwen3-8-27b` rate; the test passes at HEAD, a scratch-copy mutant reproduces the ticket's exact failure, and 0 recurrences in every failed dev `test` log 11-25..12-04; dev's `lint` and `checks` reds unchanged and still with Mark (independent sonnet judge RESOLVE 90%) [ADMIN]
+
+**Pick**: queue row 73, as iteration 169's **Next** item 2 named. It was parked at iteration 137 on the D-FLEET-46 question, with attended fix `cb6bb75be`, and D-FLEET-46 = A (12-01) resolves this class one per fire. The rest of 169's **Next**: item 1 (merge #2632) is blocked because dev is still red. Item 3 (row 78) was not re-measured, since this fire's one resolution went to row 73. Item 4 (NONE fire) does not apply, because a pick was made.
+
+**Preflight / observe** ([gates](fleet-mission-evidence/iteration170/gates.md)):
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN.
+- Routing as configured: no routing note this fire. `MISSION_OVER_RATION=google`.
+- The running skill (`SKILL.md` plus 13 resources) matches origin/dev per file, at both the resolved symlink target and the pin's CWD copy. The pin is origin/dev `b9f303103` (drift 0).
+- 0 allowlisted directives on #2504 (25 comments). Self-notices: 0 crash notices, and the same two transcript-scan notices on #2445 as 156–169.
+- Open fleet PR #2632 (`fleet/i167-record`, head `787bec2a3`) carries iterations 167–169, so it was this iteration's Gate-1 input. This record stacks on it.
+- Dev `b9f303103`: `Build and Release` and Docs deploy success. `CI` is red on the same two required jobs as at 169, both attended and both already with Mark:
+  - `lint`: SA1012 at `internal/eval_harness/runner_empty_code_test.go:6:31` (`9574a1f00`).
+  - `checks`: `make check-planned-status` on the rc.5 doc still in `planned/` (`21c8d5d83`). D-FLEET-52 is still OPEN with default B, so the fleet held.
+  - `SonarCloud Code Analysis` cancelled (not required).
+- Tickets: 14 at the start.
+
+**Did**:
+- At HEAD:
+  - `cb6bb75be` is an ancestor of origin/dev. In `internal/modelreg/models.yml` it changes `or-qwen3-8-27b` from `0.000425`/`0.00255` to `0.000035`/`0.0015` per 1K, the `pi-or-qwen3-8-27b` rate.
+  - `TestModels_PricingIsSlugConsistent` passes.
+  - Scratch-copy mutant: the test reads `../modelreg/models.yml` relative to its working directory, so one `go test -c` binary was run from an unmutated copy and from a copy with the two old rate lines restored. The tree was untouched. The control passes. The mutant fails rc=1 with `"openrouter|qwen/qwen3.8-27b" has 2 different recorded prices` (`or-qwen3-8-27b` vs `pi-or-qwen3-8-27b`), the ticket's exact failure.
+- Dev CI, 2026-11-25T07:16Z..2026-12-04T08:25Z:
+  - 226 `CI` runs, 82 failed. In those 82 runs the `test` job failed 37 times; all 37 logs were read (ANSI-stripped, 100–362 KB each).
+  - 0 hits for `TestModels_PricingIsSlugConsistent` or `qwen3.8-27b`.
+  - Positive controls: the `ok … internal/eval_harness` package line is in all 37, and the filed pre-fix job 138560725486 gives 4 hits for the same pattern.
+- Judge (sonnet, Agent tool, `MISSION-ROLE: evaluator`, foreground, read-only, 54,340 tok): **RESOLVE 90%** ([judge](fleet-mission-evidence/iteration170/judge.md)).
+  - By its own routes it reproduced the failure on an archive of the filed commit `c6b634d55`, built its own mutant, and read all 124 failed-job logs in the same window: 0 hits, positive control 2 hits in the filed log.
+  - It printed its window (earliest 07:16:00Z 11-25, latest 08:25:06Z 12-04, 226 runs, not truncated), as iteration 169's friction 1 asked.
+  - Its strongest objection: the ticket says the correct vendor rate needs owner evidence, and the fix's chosen rate (OpenRouter `/api/v1/models`, 2026-11-24) is unverified. The ticket's repro is the internal-consistency test, which holds whichever rate is right, so this is a residual, not a blocker.
+  - Its claim that dev had moved was re-checked before use: dev `b63f78721` differs from the Gate-1 base only in docs and `tools/thirdparty-bench/`, and the qwen rows and the test are unchanged.
+- Resolved with `--sha cb6bb75be34953151b29c1cac9d2caa0f63318f7`. The reply went to triage, and the residuals (vendor rate not owner-verified; `make verify-model-pricing` is the networked check and not a CI gate; the commit's other changes out of scope) are in the resolution text. Open tickets 14 → 13. Queue row 73 tagged.
+
+**Ruled out**:
+- Resolving row 78 in the same fire: D-FLEET-46 A says one per fire.
+- Reading the first package-line count (0 of 37) as "the test never ran": the pattern assumed spaces where the log has a tab. The corrected pattern reads 37 of 37.
+- Clearing the `checks` red under D-FLEET-52: that row is still OPEN, and its default is B.
+- Verifying the vendor rate against OpenRouter: the ticket's repro is internal consistency, and the rate is the owner's call.
+
+**Retro lane**:
+- Friction 1: the controller's own positive-control pattern was wrong first time (`ok +github…` against a tab-separated line) and read 0 of 37. The control caught it, which is what it is for. Already covered by verification rule 3a; no edit.
+- Iteration 169's friction 1 (judge CI window set by `--limit`, not by date): the remedy, stating the date range and requiring the judge to print its earliest `createdAt`, was applied in this brief, and the judge's window was complete (226 runs, the same count the controller got). This is a process-fix candidate that worked once in use. It is still recorded and not yet a skill edit.
+- Friction 2: the planner resolver again answered `agent-tool opus fail-closed:no-doc` against a `codex:gpt-6.2-sol` pin (`role-spawn-routing.md` §2). No spawn was needed. Already covered; no edit.
+- No skill edit this fire.
+
+**Progress**:
+- Clause 1 UNMEASURED.
+- Clause 2: one ticket closed. It was filed 11-24, 10 days ago, so it is not a turnaround win.
+- Clause 3 MET (13 open).
+- Clause 4: a NONE fire is still unobserved.
+- Clause 5: preserved (no code landed).
+- Goal unmoved.
+
+**Validation**: darwin/arm64. Before the record commit: `mission_decisions.sh --check`, `go test ./internal/mission/ -run Canonical`, and the STATUS rotation assertions.
+
+**Landing**: record-only. It is stacked on iteration 169's head on `fleet/i167-record` (#2632), which dev's required `lint` and `checks` reds block until attended fixes land.
+
+**Next**:
+1. Merge #2632 (the 167–170 records) once dev's `lint` and `checks` are green.
+2. Row 78 once M-MISSION-WORKTREE-SLOTS closes. The codex-lane fix (165) is still attended-only.
+3. Watch for the first fleet NONE fire. With rows 72 and 73 resolved, D-FLEET-46's resolvable rows are exhausted until row 78's sprint closes.
+
+**Routing evidence**: base=`b63f7872120f786d5451f38f54f8c5e036af4dbe`@2026-12-04T08:37:11Z (Gate 4). The Gate 1 base was `b9f30310363054e31b42ab1730b7f401e5c89ab2`@2026-12-04T08:24:10Z; dev moved by one docs-only commit.
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer: not spawned (resolver `recipe claude:claude-opus-5-5 declared:provider-pin`). Nothing to design.
+- Planner: not spawned (resolver `agent-tool opus fail-closed:no-doc`; pin `codex:gpt-6.2-sol`). Nothing to plan.
+- Executor: not spawned (resolver `recipe codex:gpt-6.2-sol declared:provider-pin`). Nothing to build.
+- Evaluator: resolver `agent-tool sonnet declared:alias-pin`. It ran as Agent tool `model=sonnet` with `MISSION-ROLE: evaluator`, foreground, read-only: 1 spawn, 54,340 tok.
+- Judge independence: sonnet ≠ opus controller. The brief gave the question, the ticket's evidence and the required CI date range, not the controller's method or results.
+- Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran. No role was unspawnable and no fallback was used. Designer, planner and executor had no work, because a D-FLEET-46 resolution is bookkeeping.
+- Cost: metered $0.
+
+## 171 — 2026-12-04 — D-FLEET-18 = A: RESOLVED `eval:motoko-connection-probe-orphaned` (kept, the fleet owns it; `b1942b7f9`): the ruling folded this ticket in and both its steps are on dev (guard arm `97e792147`, flake fix `b1942b7f9`); the self-test passes at HEAD, 61 arms. The controller's draft was NONE; the independent sonnet judge found the row (PICK 60%). The reply's `sha` was hand-expanded wrong and has been corrected to motoko [ADMIN]
+
+**Pick**: queue row 58. Iteration 170's **Next**: item 1 (merge #2632) is blocked, because dev is still red on the same two required jobs. Item 2 (row 78) was re-measured and is not resolvable: the sprint JSON on origin/dev is `in_progress`, last updated 11-30. Item 3 (a NONE fire) is not applicable, because a pick was made. The controller's own Gate-2 screen came out NONE. The independent judge, briefed with the open question and not with that draft, answered PICK row 58 at 60%: D-FLEET-18 = A (attended 11-16) folded this ticket in, and the ruling has been executed. Iteration 153 had ruled this resolution out for two reasons, an unbuilt guard arm and an OPEN D-FLEET-46. Both are gone: the arm landed at 116, and 46 was resolved 12-01.
+
+**Preflight / observe** ([gates](fleet-mission-evidence/iteration171/gates.md)):
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN. Routing as configured; `MISSION_OVER_RATION=google`.
+- Skill files match origin/dev per file. The pin is origin/dev `64e5e4ee8` (drift 0).
+- 0 allowlisted directives on #2504 (26 comments). Self-notices: 0 crash notices, plus the same two transcript-scan notices on #2445 as 156–170.
+- Open fleet PR #2632 carries 167–170, and this record stacks on it.
+- Dev `64e5e4ee8`: the same two required reds as at 170.
+  - `lint`: SA1012, attended `9574a1f00`.
+  - `checks`: planned-status on the rc.5 doc.
+- No harness path has changed since 170's base. Tickets: 13 at the start, none with a `last_seen` after 11-30.
+
+**Did**:
+- Re-checked the judge's finding first-party before acting on it:
+  - D-FLEET-18's row text names this ticket and says "Under A the fleet could own the pair". The ruled answer is A.
+  - `97e792147` and `b1942b7f9` are both ancestors of origin/dev. The allowlist arm is at `tools/launchd/githooks/pre-push:34`, and the test wiring at `make/test.mk:141,158-159`.
+  - `/bin/bash tools/eval/test_motoko_connection_probe.sh` at `64e5e4ee8`: rc 0, `PASS: 61 probe self-test arms ran`. Every "fail" match is an arm name.
+  - Dev run 47304982400: `launchd drivers (bash 3.2)` success.
+- Resolved the ticket ([resolution](fleet-mission-evidence/iteration171/resolution.txt)): kept, with the fleet as owner, and the reply went to motoko. Open tickets 13 → 12. Queue row 58 retagged. Residuals stated in the resolution:
+  - The unmerged `sprint/motoko-iter39-armcount-r3` (`f6750002d`) is still on origin.
+  - The probe has no consumer outside its own suite.
+  - Retiring it later needs a new ruling, and `scripts/test_check_referenced_paths.sh:45-46` also names both files.
+- **Controller error, corrected:** the `--sha` value was hand-expanded from the short SHA, not taken from `git rev-parse`. The reply `inbox_1796395836123_e8431cc8` carries a SHA that does not exist. `ticket resolve` cannot be re-run on a closed ticket. So a correction went to `mission-motoko` (`inbox_1796395865307_20919c93`, category `harness-resolved-correction`) giving `b1942b7f9b8fbd53c41d1c712b27397b90626d3a`, verified with `git cat-file -e`. Its body was confirmed with `read --peek` and the message was left unread. Motoko is disabled, so nothing has acted on the wrong value yet.
+
+**Ruled out**:
+- Pick NONE: the controller's draft, overturned by the judge's finding and confirmed first-party.
+- Resolving `messaging:pubsub-notify-wrong-project` or `reporting:daneel-reports-not-declared-triage`: config rollouts with no commit, which D-FLEET-46 excludes by name.
+- Row 78: its sprint is still `in_progress`.
+- Clearing either dev red: `lint` is outside fleet scope, and `checks` falls under D-FLEET-52, which is OPEN with default B. Even A-general would leave #2632 blocked on `lint`.
+- Merging the motoko armcount branch: out of this ticket's ask, and not the fleet's work.
+
+**Retro lane**:
+- Friction 1: the controller hand-typed a full SHA, which is the memory rule "never hand-expand SHAs". `git rev-parse` returns any 40-hex string unchanged, so only `git cat-file -e` would have caught it. The CLI `ticket resolve --sha` does not validate either. This is a candidate harness defect, but the fleet does not self-source work, so it is recorded here only. One instance, so no skill edit.
+- Friction 2: the controller's NONE screen reused 153's ruled-out reasoning for row 58 without re-measuring that reasoning's premises. Generator ≠ judge caught it. This is the Gate-2 "a blocked thing is exactly the thing nobody re-measures" rule. Already covered; no edit.
+- No skill edit this fire.
+
+**Progress**:
+- Clause 1 UNMEASURED.
+- Clause 2: one ticket closed. It was filed 10-01, 64 days ago, so it is not a turnaround win.
+- Clause 3 MET (12 open).
+- Clause 4: a NONE fire is still unobserved.
+- Clause 5 preserved (no code landed).
+- Goal unmoved.
+
+**Validation**: darwin/arm64. Before the record commit: `mission_decisions.sh --check`, `go test ./internal/mission/ -run Canonical`, the STATUS rotation assertions, the secret scan and the routing-models check.
+
+**Landing**: record-only, stacked on 170's head on `fleet/i167-record` (#2632). That PR stays blocked until dev's `lint` and `checks` reds clear.
+
+**Next**:
+1. Merge #2632 (167–171) once dev's `lint` and `checks` are green.
+2. Row 78 once M-MISSION-WORKTREE-SLOTS closes.
+3. The codex-lane `completed_at` fix (165), attended.
+4. The first NONE fire. Before calling the next one, re-screen every RESOLVED ruling whose class ticket is still open, not only D-FLEET-46's.
+
+**Routing evidence**: base=`64e5e4ee89c28517f70c27f0e80e5978611eb4ee`@2026-12-04T14:51:23Z (Gate 4; the Gate 1 base was the same SHA @14:43:02Z).
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer: not spawned (resolver `recipe claude:claude-opus-5-5 declared:provider-pin`). Nothing to design.
+- Planner: not spawned (resolver `agent-tool opus fail-closed:no-doc`; pin `codex:gpt-6.2-sol`). Nothing to plan.
+- Executor: not spawned (resolver `recipe codex:gpt-6.2-sol declared:provider-pin`). Nothing to build.
+- Evaluator: resolver `agent-tool sonnet declared:alias-pin`. Run as Agent tool `model=sonnet` with `MISSION-ROLE: evaluator`, foreground, read-only: 1 spawn, 99,569 tok.
+- Judge independence: sonnet ≠ opus controller. The brief carried the question and the inputs, not the controller's NONE draft, and the judge disagreed with that draft.
+- Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran. No role was unspawnable and no fallback was used. Designer, planner and executor had no work, because a ticket resolution under a ruling is bookkeeping.
+- Cost: metered $0.
+
+## 172 — 2026-12-04 — #2632 rebased onto a green dev and landed with the 167–172 records; re-screen of every RESOLVED ruling with an open ticket finds three tickets whose fix is live but has no commit to cite, filed as D-FLEET-53 for Mark (independent sonnet judge PICK (d) 60%) [ADMIN]
+
+**Pick**: iteration 171's **Next** items 1 and 4. Item 1 (merge #2632) became routable: dev went green. Item 4 asked for a re-screen of every RESOLVED ruling whose ticket is still open before the next NONE fire. Both are bookkeeping, so standing rule 1's second pick applies. Items 2 (row 78) and 3 (the codex-lane fix) were re-measured and are unchanged.
+
+**Preflight / observe** ([gates](fleet-mission-evidence/iteration172/gates.md)):
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN. Routing as configured; `MISSION_OVER_RATION=google`.
+- Skill files match origin/dev per file, at both the resolved symlink target and the pin's CWD copy. The pin is origin/dev `f8537f354` (drift 0).
+- 0 allowlisted directives on #2504 (27 comments). Self-notices: 0 crash notices, plus the same two transcript-scan notices on #2445 as 156–171.
+- Dev `f8537f354`: all 22 check-runs green, including `lint`, `checks` and SonarCloud. The 167–171 reds were cleared by attended `adf344ada`/`ce175c94d`.
+- No harness path has changed since 171's base. Tickets: 12, none with a `last_seen` after 11-30.
+
+**Did**:
+- Rebased #2632 (`fleet/i167-record`) from base `7d3dd7a9f` onto `f8537f354` in the `record` slot. All five commits keep their patch-ids; pushed with `--force-with-lease` from `36a1f1bad`. This record stacks on it, so the PR now carries 167–172.
+- Screened all 12 open tickets against their rulings, first-party and read-only:
+  - `reporting:daneel-reports-not-declared-triage` (D-FLEET-22 = A): `daneel-reports` is TRIAGE in the prod registry. Live, no commit.
+  - `messaging:pubsub-notify-wrong-project` (D-FLEET-19 = A): rig ADC quota project is `ailang-multivac`, written 10-16, no recurrence. Live, no commit.
+  - `ci:sonar-new-code-coverage-agy` (no ruling): SonarCloud Quality Gate passed, new coverage 90.94% (the ticket had 26.2%). Most likely the new-code window rolled. No commit.
+  - `crash:sprint-executor:sigbus-ram-tmp-full-make-test` (D-FLEET-23 = A): part (3) landed attended as #2346 → `4b1ff6ce7` on 11-16, which no record had cited; asks (1) and (2) are unbuilt.
+  - The rest are unchanged: the codex trio (inert in prod, 165), `coordinator:cloud-lane-capped-by-local-worktree-limit` (`MaxWorktrees: 3` unchanged), `ci:distinct-build-test-failures` (outside allowlist), `disk-full:rig-data-volume` (sprint still `in_progress`), and the D-FLEET-44/45 tickets (OPEN).
+- Ran the independent judge on the open question, without the controller's draft. It answered PICK (d) 60%: one new decision row for the three live-but-commitless tickets. The controller's draft reached the same action, and the judge's load-bearing claims were re-checked first-party ([judge](fleet-mission-evidence/iteration172/judge.md)).
+- Filed **D-FLEET-53** (OPEN, default B): may the fleet resolve a ticket whose fix is measurably live but has no origin/dev commit to cite, citing the record commit as `--sha`? Options A (recommended), A-narrow (the two with attended rulings only) and B.
+- Corrected row 27 to cite `4b1ff6ce7` (#2346).
+
+**Ruled out**:
+- Resolving the three tickets now: the Guardrail requires `--sha <commit on origin/dev>`, and D-FLEET-46 excludes rows 18 and 24 by name. Hence the decision row.
+- Resolving `crash:sprint-executor:sigbus-ram-tmp-full-make-test` on `4b1ff6ce7`: it covers part (3) only.
+- A merge commit instead of a rebase for #2632: the scope guard refused a dev merge at iteration 164, and the rebase is patch-id identical.
+- Filing a new queue row for `coordinator:cloud-lane-capped-by-local-worktree-limit` (the judge noted it has none): it is coordinator code under D-FLEET-37/40 and nothing changed; noted in the judge file only.
+
+**Retro lane**:
+- Friction 1: three iterations (165, 171, this one) re-screened rows 18 and 24 and could only rule them out, because the `--sha` rule has no path for a fix that is not a commit. D-FLEET-53 asks Mark for one. No skill edit: this is a charter question, not a skill defect.
+- Friction 2: the record missed an attended merge (`4b1ff6ce7`) for 18 days. The D-FLEET-46 class list was compiled from a list of merges at iteration 123, not from a `git log --grep` per ruling. One instance, so no skill edit; the correction is in row 27.
+- No skill edit this fire.
+
+**Progress**:
+- Clause 1 UNMEASURED.
+- Clause 2: no ticket closed. Three are now gated on D-FLEET-53 rather than on missing work.
+- Clause 3 MET (12 open).
+- Clause 4: a NONE fire is still unobserved.
+- Clause 5 preserved (no code landed).
+- Goal unmoved.
+
+**Validation**: darwin/arm64. Before the record commit: `mission_decisions.sh --check` (52 rows valid), `go test ./internal/mission/ -run Canonical`, the STATUS rotation assertions (charter 451 → 452 = +4 −4 +1 ledger row; 169 present in the archive, 168 control present; 3 stamps), the secret scan and the routing-models check.
+
+**Landing**: record-only, stacked on #2632 (167–172), merged at Gate 3b once its checks pass on the rebased head.
+
+**Next**:
+1. D-FLEET-53 once answered: under A or A-narrow, resolve one of its tickets per fire.
+2. Row 78 once M-MISSION-WORKTREE-SLOTS closes.
+3. The codex-lane `completed_at` fix (165), attended.
+4. Otherwise the first NONE fire: every RESOLVED ruling with an open ticket was screened here.
+
+**Routing evidence**: base=`f8537f354a82a05e1612820ed615a532bdf94b40`@2026-12-04T21:05:37Z (Gate 4; the Gate 1 base was `f8537f354a82a05e1612820ed615a532bdf94b40`@2026-12-04T20:55:54Z).
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer: not spawned (resolver `recipe claude:claude-opus-5-5 declared:provider-pin`). Nothing to design.
+- Planner: not spawned (resolver `agent-tool opus fail-closed:no-doc`; pin `codex:gpt-6.2-sol`). Nothing to plan.
+- Executor: not spawned (resolver `recipe codex:gpt-6.2-sol declared:provider-pin`). Nothing to build.
+- Evaluator: resolver `agent-tool sonnet declared:alias-pin`. Run as Agent tool `model=sonnet` with `MISSION-ROLE: evaluator`, foreground, read-only: 1 spawn, 121,292 tok.
+- Judge independence: sonnet ≠ opus controller. The brief carried the question and the inputs, not the controller's draft.
+- Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran. No role was unspawnable and no fallback was used. Designer, planner and executor had no work, because a rebase and a decision row are bookkeeping.
+- Cost: metered $0.

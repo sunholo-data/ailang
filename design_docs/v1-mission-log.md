@@ -2713,3 +2713,13 @@ first live reading of the instrument this iteration shipped.
 - controller (in-session, not an API call) → **pass** — Controller in-session verdict: premises are code-read-verified end-to-end (parser fold -> elaborate ANF -> FlattenBlock pinning -> regalloc root-frame pinning) and live-measured on the installed binary (thresholds 36/37, 44/45, smoke 14/15); fix lane is compiler-internal with a loud read-after-release guard whose worst case equals today's behavior; conflict surface enumerates all root-frame binding producers incl. capture-by-value semantics. No premise rests on unverified existence/negative-existence claims.
 - Blocking objections (return to author before planning):
   - no reviewer produced a verdict (all absent) — refusing to proceed on zero signal
+
+#### Design-quorum review — `design_docs/planned/v1_1_0/m-net-request-timeout-sse-response.md` (2026-12-15T11:45:06Z)
+
+- **Synthesis: BLOCKED** (total $0.0000, 0 in / 0 out tok)
+- `codex:gpt-6.3-astra` → **ABSENT** (quota) — degraded to N-1, not a silent pass
+- `gemini-4-neon` → **ABSENT** (unreachable) — degraded to N-1, not a silent pass
+- `oc-kimi-k3-1-pro` → **ABSENT** (unreachable) — degraded to N-1, not a silent pass
+- controller (in-session, not an API call) → **pass** — Author/controller in-session verdict: premises were verified live against origin/dev @8414251d9 (17-row Verification Log incl. two live ailang check runs); rulings #2650/#2651 are honored with two explicitly flagged exceedances (D2 bytes twin, D3 httpStreamPost) left as unchecked Design Freeze boxes for the human approver; no frozen type or signature is touched; axiom net +6, no hard violations.
+- Blocking objections (return to author before planning):
+  - no reviewer produced a verdict (all absent) — refusing to proceed on zero signal

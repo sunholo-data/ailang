@@ -1,6 +1,6 @@
 {
   "sprint_id": "M-MISSION-WORKTREE-SLOTS",
-  "status": "in_progress",
+  "status": "completed",
   "created": "2026-11-28T15:37:47Z",
   "design_doc": "design_docs/planned/v0_64_2/m-mission-worktree-slots.md",
   "sprint_plan": "design_docs/planned/v0_64_2/sprint-plan-m-mission-worktree-slots.md",
@@ -109,11 +109,11 @@
         "`make check-changelog`, `make check-skills`, `make check-referenced-paths` green",
         "Main checkout updated (skills load from the main worktree; memory `project_mission_skills_load_from_main_worktree`)"
       ],
-      "passes": null,
+      "passes": true,
       "started": "2026-11-30T09:10:48Z",
-      "completed": null,
-      "notes": "Recipes (executor/planner/judge/record, ref-drift, gate-2 evidence) use acquire+wait with loud fallback to add; runbook docs/internal/runbooks/mission-worktree-slots.md; TST-SLOT-06 measured (V18: same slot +0 KB; fresh path +266 MB build / +770 MB test compile). OPEN: one real fire per mission observed. passes stays null until then."
+      "completed": "2026-12-11T21:20:00Z",
+      "notes": "Recipes (executor/planner/judge/record, ref-drift, gate-2 evidence) use acquire+wait with loud fallback to add; runbook docs/internal/runbooks/mission-worktree-slots.md; TST-SLOT-06 measured (V18: same slot +0 KB; fresh path +266 MB build / +770 MB test compile). OPEN: one real fire per mission observed. passes stays null until then. | CLOSED attended 2026-12-11 (Mark): real-fire AC observed on the rig — fleet slots exec/judge/plan/record under ~/.ailang-slots/ailang/fleet with 'slots: released 1-5' on 8 of 26 fires; world 8 slots (base/check/evaluator/exec/judge x2/plan/record) released 1-6 on 38 of 39 logged fires; triage record-1 slot present (its judge/verifiers are read-only, nothing else to slot). v1 WAIVED: mission disabled since 2026-09-08, no fire to observe. Follow-up, not a blocker: worktree counts still 80 (ailang) / 71 (ailang-world), above the 'pins + slots' success metric."
     }
   ],
-  "last_updated": "2026-11-30T09:10:48Z"
+  "last_updated": "2026-12-11T21:20:00Z"
 }

@@ -2,10 +2,13 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/display"
@@ -517,7 +520,19 @@ func runIfaceCommand(args []string) error {
 
 // runDumpIfaceCommand is `ailang internal-dump-iface`, moved verbatim out of
 // main.go's switch.
+//
+// Single-module form:
+//
+//	ailang internal-dump-iface <package-dir> <module-path>
+//
+// Batch form (builds all listed modules in one process, sharing runtime init
+// and compile caches, and emits a JSON map of modulePath -> InterfaceJSON):
+//
+//	ailang internal-dump-iface --batch [--per-module <duration>] <package-dir> <module-path>...
 func runDumpIfaceCommand(args []string) error {
+	if len(args) > 0 && args[0] == "--batch" {
+		return runDumpIfaceBatch(args[1:])
+	}
 	if len(args) != 2 {
 		fmt.Fprintln(os.Stderr, "Usage: ailang internal-dump-iface <package-dir> <module-path>")
 		os.Exit(1)
@@ -528,5 +543,61 @@ func runDumpIfaceCommand(args []string) error {
 		os.Exit(1)
 	}
 	fmt.Println(string(jsonBytes))
+	return nil
+}
+
+func runDumpIfaceBatch(args []string) error {
+	fs := flag.NewFlagSet("internal-dump-iface --batch", flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+	perModuleStr := fs.String("per-module", "", "Optional per-module compile timeout (e.g. 10s)")
+	if err := fs.Parse(args); err != nil {
+		os.Exit(1)
+	}
+	pos := fs.Args()
+	if len(pos) < 2 {
+		fmt.Fprintln(os.Stderr, "Usage: ailang internal-dump-iface --batch [--per-module <dur>] <package-dir> <module-path>...")
+		os.Exit(1)
+	}
+	var perModule time.Duration
+	if *perModuleStr != "" {
+		d, err := time.ParseDuration(*perModuleStr)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "%s: invalid --per-module duration %q: %v\n", red("Error"), *perModuleStr, err)
+			os.Exit(1)
+		}
+		perModule = d
+	}
+
+	packageDir := pos[0]
+	modules := pos[1:]
+	results := make(map[string]json.RawMessage, len(modules))
+	for _, modulePath := range modules {
+		if _, dup := results[modulePath]; dup {
+			continue
+		}
+		modCtx := context.Background()
+		cancel := func() {}
+		if perModule > 0 {
+			modCtx, cancel = context.WithTimeout(modCtx, perModule)
+		}
+		jsonBytes, err := pipeline.BuildCanonicalJSON(modCtx, packageDir, modulePath)
+		timedOut := perModule > 0 && errors.Is(modCtx.Err(), context.DeadlineExceeded)
+		cancel()
+		if timedOut {
+			fmt.Fprintf(os.Stderr, "%s: building interface for module %q timed out after %s\n", red("Error"), modulePath, perModule)
+			os.Exit(1)
+		}
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "%s: build interface for module %q: %v\n", red("Error"), modulePath, err)
+			os.Exit(1)
+		}
+		results[modulePath] = json.RawMessage(jsonBytes)
+	}
+	out, err := json.Marshal(results)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "%s: encode batch interfaces: %v\n", red("Error"), err)
+		os.Exit(1)
+	}
+	fmt.Println(string(out))
 	return nil
 }

@@ -294,7 +294,7 @@ func registerStringSlice() {
 			Params: []ParamDoc{
 				{Name: "s", Description: "String to slice"},
 				{Name: "start", Description: "Start index (inclusive), clamped to 0 if negative"},
-				{Name: "end", Description: "End index (exclusive), clamped to length if too large"},
+				{Name: "end", Description: "End index (exclusive), clamped to 0 if negative and to length if too large"},
 			},
 			Returns: "Substring from start to end",
 			Examples: []Example{
@@ -337,6 +337,9 @@ func strSliceImpl(ctx *effects.EffContext, args []eval.Value) (eval.Value, error
 		if start < 0 {
 			start = 0
 		}
+		if end < 0 { // else the start > end clamp below makes start negative (#2745)
+			end = 0
+		}
 		if end > length {
 			end = length
 		}
@@ -352,6 +355,9 @@ func strSliceImpl(ctx *effects.EffContext, args []eval.Value) (eval.Value, error
 
 	if start < 0 {
 		start = 0
+	}
+	if end < 0 {
+		end = 0
 	}
 	if end > length {
 		end = length

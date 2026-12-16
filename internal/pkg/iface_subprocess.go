@@ -135,3 +135,94 @@ func BuildModuleIface(ctx context.Context, packageDir, modulePath string, lim Pu
 	}
 	return &result, nil
 }
+
+// BuildModuleIfaces compiles all modulePaths in a single isolated ailang
+// subprocess (`internal-dump-iface --batch`) and returns each module's
+// canonical interface representation keyed by modulePath.
+//
+// Batching avoids spawning one cold OS subprocess per exported module (e.g.
+// 99 sequential subprocesses for sunholo/ailang_parse), while preserving
+// process isolation and exact BuildCanonicalJSON semantics.
+func BuildModuleIfaces(ctx context.Context, packageDir string, modulePaths []string, lim PublishLimits) (map[string]*iface.InterfaceJSON, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	packageRoot, err := filepath.Abs(packageDir)
+	if err != nil {
+		return nil, fmt.Errorf("resolve package directory: %w", err)
+	}
+	manifest, err := LoadManifest(packageRoot)
+	if err != nil {
+		return nil, fmt.Errorf("load package manifest: %w", err)
+	}
+	if lim.MaxExportedModules > 0 && len(manifest.Exports.Modules) > lim.MaxExportedModules {
+		return nil, fmt.Errorf("package exports %d modules, exceeding limit of %d", len(manifest.Exports.Modules), lim.MaxExportedModules)
+	}
+
+	unique := make([]string, 0, len(modulePaths))
+	seen := make(map[string]struct{}, len(modulePaths))
+	for _, m := range modulePaths {
+		if _, dup := seen[m]; dup {
+			continue
+		}
+		seen[m] = struct{}{}
+		unique = append(unique, m)
+	}
+	if len(unique) == 0 {
+		return map[string]*iface.InterfaceJSON{}, nil
+	}
+
+	batchCtx := ctx
+	cancel := func() {}
+	if lim.Overall > 0 {
+		batchCtx, cancel = context.WithTimeout(ctx, lim.Overall)
+	}
+	defer cancel()
+
+	binary, err := resolveIfaceBinary()
+	if err != nil {
+		return nil, err
+	}
+
+	cmdArgs := make([]string, 0, 4+len(unique))
+	cmdArgs = append(cmdArgs, "internal-dump-iface", "--batch")
+	if lim.PerModule > 0 {
+		cmdArgs = append(cmdArgs, "--per-module", lim.PerModule.String())
+	}
+	cmdArgs = append(cmdArgs, packageRoot)
+	cmdArgs = append(cmdArgs, unique...)
+
+	cmd := exec.CommandContext(batchCtx, binary, cmdArgs...)
+	cmd.Dir = packageRoot
+	proctree.Configure(cmd)
+
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	runErr := cmd.Run()
+	if batchCtx.Err() != nil {
+		proctree.Kill(cmd)
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if errors.Is(batchCtx.Err(), context.DeadlineExceeded) {
+			return nil, fmt.Errorf("building package interfaces (%d modules) timed out after %s: %w", len(unique), lim.Overall, context.DeadlineExceeded)
+		}
+		return nil, batchCtx.Err()
+	}
+	if runErr != nil {
+		return nil, fmt.Errorf("build package interfaces: %w: %s", runErr, stderr.String())
+	}
+
+	var results map[string]*iface.InterfaceJSON
+	if err := json.Unmarshal(stdout.Bytes(), &results); err != nil {
+		return nil, fmt.Errorf("decode batch interfaces: %w", err)
+	}
+	for _, m := range unique {
+		if results[m] == nil {
+			return nil, fmt.Errorf("batch interface output missing module %q", m)
+		}
+	}
+	return results, nil
+}

@@ -208,7 +208,7 @@ slots and covers every listed clone.
 **Acceptance criteria:**
 - [x] `grep -n 'mission-worktree.sh" add\|worktree add' .claude/skills/mission-control/resources/*.md` shows no remaining per-iteration creation outside "first creation" wording
 - [x] TST-SLOT-06 measured on the rig and recorded in the design doc: second build on an unchanged SHA in the same slot gains ≈0 bytes in `~/.cache/ailang-mission-go`; control: a fresh path gains ≥1 GB
-- [ ] One real fire per migrated mission (fleet first, then triage, v1, world) observed: slot path used, `release-fire` logged, worktree count unchanged after the fire
+- [x] One real fire per migrated mission (fleet first, then triage, v1, world) observed: slot path used, `release-fire` logged, worktree count unchanged after the fire — observed 2026-12-11 for fleet, world and triage; v1 waived (disabled since 2026-09-08)
 - [x] `make check-changelog`, `make check-skills`, `make check-referenced-paths` green
 - [x] Main checkout updated (skills load from the main worktree; memory `project_mission_skills_load_from_main_worktree`)
 

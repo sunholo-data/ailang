@@ -1,0 +1,28 @@
+# Fleet iteration 188 — gate readings
+
+- Fire `fleet-1796868776-64833`, attempt 1. The pin worktree was at origin/dev `7c7204fcd` (driver drift 18).
+- Gate 0:
+  - Kill switch armed (`mission-fleet.disabled` absent).
+  - gh account `sunholo-voight-kampff`.
+  - Billing CLEAN.
+  - Routing as configured: `MISSION_ROUTING_NOTE` empty, `MISSION_OVER_RATION=google`.
+- Skill drift: `SKILL.md` and all 12 compared `resources/*.md` are byte-identical to origin/dev at the resolved symlink target. The pin is at origin/dev, so its copy matches by construction.
+- Directives: `mission_directives.sh --issue 2670` found 0 allowlisted directives in 10 comments. The watermark file is absent, so the issue was read whole.
+- Self-notices: rc 1 on the same two crash notices on #2504, both already credited (12-05 at 175, 12-07 at 180). 0 transcript notices. Control 852:10 ok. Both watermark files are absent, so both issues were read whole.
+- Ledger: `mission_decisions.sh --check` is valid, 52 rows. OPEN rows are D-FLEET-44, 45, 52 and 53, unchanged.
+- Gate 1 base: `7c7204fcd068e727785094c5216d9b8e33df64df` @ 2026-12-10T02:14:01Z.
+- Open fleet PRs: none. #2697 (186 and 187 records) merged as `f24c4d33c`.
+- Dev CI at `7c7204fcd`:
+  - `Build and Release` and `Deploy Documentation` are success.
+  - `CI` failed on `lint` only (23 checks, 1 not green).
+  - Cause: the `install-lint` step failed while `go` was verifying the golangci-lint dependencies `gomodguard@v1.4.1` and `predeclared@v0.2.2`. The error was `reading https://sum.golang.org/tile/...: stream error ... INTERNAL_ERROR`. That is a network failure, not a code failure.
+  - The parent `f24c4d33c` has all 19 checks green.
+  - The controller re-ran the failed job (run 48391276522, attempt 2). V1 owns the repo's reds; this one is not the fleet's doing.
+- Tickets: 12 ([tickets.json](tickets.json)). The set is identical to iteration 187's: the same signatures, `slots_lost` and `last_seen`.
+- Row 78: `sprint_M-MISSION-WORKTREE-SLOTS.json` status is `in_progress`; it was last touched at `ecc81d3c4` (2026-11-30).
+- Died-mid-flight traces:
+  - No open `fleet/` PR.
+  - Slot `record-1` was at `c9b98786c` (merged) and clean.
+  - Slots `exec-2` (`.snap/`) and `plan-1` (`plan_iter184.md`) hold only old scratch, not unlanded work.
+- Rotation: #2670 was created 2026-12-07; the next Monday boundary is 12-14. No rotation this fire.
+- Designer, planner and executor were not spawned, because there was no pick. The evaluator ran as the pick judge ([judge.md](judge.md)).

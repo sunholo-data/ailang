@@ -37,7 +37,7 @@ func TestOllamaEmbedderWireParity(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Setenv(config.EnvRigLease, "")
-			t.Setenv(config.EnvOllamaHost, "") // NewOllamaEmbedder exports it; restore after
+			t.Setenv(config.EnvOllamaHost, "") // isolate test server from ambient OLLAMA_HOST
 			srv := wiregolden.NewServer(t, c.replies...)
 			if c.refused {
 				srv.Close()

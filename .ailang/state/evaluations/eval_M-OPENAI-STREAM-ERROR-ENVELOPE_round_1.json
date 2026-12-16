@@ -1,0 +1,89 @@
+{
+  "sprint_id": "M-OPENAI-STREAM-ERROR-ENVELOPE",
+  "evaluation_round": 1,
+  "timestamp": "2026-12-10T20:36:18.851810+00:00",
+  "design_doc": "design_docs/implemented/v1_0_1/m-openai-stream-error-envelope.md",
+  "sprint_plan": "design_docs/implemented/v1_0_1/m-openai-stream-error-envelope-sprint-plan.md",
+  "total_score": 80,
+  "pass_threshold": 70,
+  "result": "fail",
+  "score_breakdown": {
+    "tests_pass": 0,
+    "lint_clean": 10,
+    "acceptance_criteria": 30,
+    "code_quality": 15,
+    "documentation": 15,
+    "design_fidelity": 10
+  },
+  "hard_fails": [
+    "Repository make test failed."
+  ],
+  "automated_checks": {
+    "focused_tests_pass": true,
+    "tests_output": "go test -count=1 ./internal/ai/openai ./internal/ai/openrouter passed (0.297s, 0.385s).",
+    "formatting_pass": true,
+    "whole_repo_tests": false,
+    "lint_clean": true,
+    "tests_pass": false,
+    "lint_output": "0 issues",
+    "file_sizes_ok": true,
+    "gate_source": "local",
+    "logs": [
+      "/tmp/ailang-dec10-full-test.log",
+      "/tmp/ailang-dec10-lint.log",
+      "/tmp/ailang-dec10-fmt.log",
+      "/tmp/ailang-dec10-sizes.log"
+    ],
+    "smt_retry": "The full-run TestBV64Verification solver timeout passed on an uncached isolated rerun in 1.849s."
+  },
+  "acceptance_criteria": [
+    {
+      "feature_id": "M1",
+      "criterion": "Numeric, named and type-only errors produce typed failures with messages",
+      "met": true,
+      "evidence": "Six real-client fixtures cover numeric, named and type-only errors, message preservation and retryability."
+    },
+    {
+      "feature_id": "M1",
+      "criterion": "Earlier deltas arrive once and no callbacks follow the error",
+      "met": true,
+      "evidence": "TestStreamStepInBandError verifies exactly one earlier content delta, nil response and no callbacks from the error or later usage."
+    },
+    {
+      "feature_id": "M2",
+      "criterion": "OpenAI and OpenRouter propagate failures on HTTP 200",
+      "met": true,
+      "evidence": "openai and openrouter TestStreamStepInBandError both exercise HTTP 200 end-to-end through the same parser."
+    },
+    {
+      "feature_id": "M2",
+      "criterion": "Both provider suites and formatting checks pass",
+      "met": true,
+      "evidence": "Both provider suites passed uncached. make fmt-check and git diff --check passed."
+    },
+    {
+      "feature_id": "M2",
+      "criterion": "Unreleased changelog documents the behavior",
+      "met": true,
+      "evidence": "changelogs/unreleased/2026-12-10-stream-provider-errors.md describes the changed result and partial text."
+    }
+  ],
+  "documentation_check": {
+    "changelog_updated": true,
+    "examples_required": false,
+    "design_doc_status": "Implemented locally, pending integration. Both milestones completed with timestamps and notes."
+  },
+  "design_fidelity": {
+    "score": 10,
+    "notes": "Both clients delegate to the same parser. Error handling precedes choice and usage processing, preserves raw provider details, reuses ClassifyHTTPError, and leaves success handling intact. Existing Ollama and tool-call fixtures pass."
+  },
+  "feedback": [
+    {
+      "category": "tests_pass",
+      "issue": "Repository test gate failed in five packages, including the display-color, macOS keychain and installed-plist tests.",
+      "suggestion": "Diagnose the full-suite failures and rerun the gate before issuing a passing integration verdict.",
+      "severity": "high"
+    }
+  ],
+  "notes": "All five sprint acceptance criteria passed. OpenAI and OpenRouter suites passed both independently and in the full run. Full-suite failures in cmd/ailang, internal/display, internal/executor/agy, internal/mission and internal/smt trigger the mandatory test gate. The logs do not establish that the streaming change caused these failures."
+}

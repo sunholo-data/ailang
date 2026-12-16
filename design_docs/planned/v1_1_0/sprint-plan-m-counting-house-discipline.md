@@ -451,9 +451,15 @@ Deviations:
      - The app is installed on all repos.
      - Live check against GitHub: a token minted for `daneel` reads it; the same token gets "Repository not found" on `sunholo-platform`; ref creation returns 403; `git push` is refused. This is the credential-level GitHub half of TST-CHD-03.
      - Multivac `terraform/child_git.tf` (multivac commit 22971ef) mounts the app key and ID on all 12 executor jobs. Dev is set to `read`; prod is pinned to `repo`.
-   - Remaining:
-     - Watch the first dev dispatch in `read` mode (the job log prints `child read token minted by app 5553522 for <repo>`).
-     - After the release carrying M5 and the minter is promoted to prod, change prod's `child_git_credentials` to `"read"`. Do not do this earlier: v0.64.1 accepts only `repo` or `none`, so `read` there fails every dispatch.
+   - ✅ Dev's first `read` dispatch: see item 2.
+   - ✅ Prod switched to `read` 2026-12-15 (multivac 16a645e), once prod images ran v1.0.0:
+     - The apply imported the secret and granted both agent lanes access to it; 12 executor jobs now carry the key, the app ID and `read`.
+     - The two `*-claude-credit` jobs leave the mode unset, so v1.0.0's default `none` applies: the child gets no git credential at all.
+     - The same commit bumped the stale prod `executor_mcp_image_tag` pin from v0.62.3 to v1.0.0. The v1.0.0 promote had rolled the service to `:latest`, so without the bump the apply would have downgraded the public executor.
+     - The push touched both terraform and `config.cloud.yaml`, so `config-prod` and `agents-prod` both fired. `config-prod` lost the state lock and failed without changing anything; `agents-prod` handed off to the full pipeline, which applied.
+     - Rollback: set `child_git_credentials = "repo"` in prod tfvars and promote.
+     - First prod tasks in `read` mode, 2026-12-15 10:05Z: task-80b81f4b and task-3074b701 (`ailang-core-triage`, `sunholo-data/ailang`). Each minted a token, and the wrapper pushed and opened PRs #2768 and #2769. No agent push attempts appear in the logs.
+   - Remaining: watch the first day of prod tasks for agents retrying `git push`, and for `ineligible_child_credential` refusals.
    - The mode is job-wide, not per agent: `read` on a job covers every agent it runs. That is harmless for public repos, since the app reads them too, or the app can be installed on all repos.
    - Do all of this **before** the release that ships M5's default flip (design doc Risks).
    - Known limit: tokens expire after 1h. A child that fetches more than an hour into a 2h run gets a 401.

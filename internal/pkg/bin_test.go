@@ -250,6 +250,9 @@ func TestShimBody_WindowsAndPosixParseAlike(t *testing.T) {
 	// Both bodies parse back to the same Shim through the same reader.
 	binDir := t.TempDir()
 	for goos, body := range map[string]string{"windows": win, "linux": posix} {
+		if !strings.Contains(body, "regenerate if published: ailang install test/greeter@0.1.0") {
+			t.Errorf("%s shim should qualify registry installs for unpublished packages", goos)
+		}
 		path := shimPath(goos, binDir, "greet")
 		if goos == "windows" && !strings.HasSuffix(path, ".cmd") {
 			t.Errorf("windows shim path must end in .cmd: %s", path)

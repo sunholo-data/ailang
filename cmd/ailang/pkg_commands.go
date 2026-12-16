@@ -522,11 +522,14 @@ func pkgLockCommand(args []string) error {
 		// Still create an empty lock file for consistency
 		lf := pkg.NewLockFile(nil, fmt.Sprintf("ailang lock %s", Version))
 		lf.AILANGVersion = Version
-		preserveLockGeneration(prevLF, lf)
+		refreshedSkew := preserveLockGeneration(prevLF, lf, Version)
 		if err := lf.Save(cwd); err != nil {
 			return fmt.Errorf("failed to write lock file: %w", err)
 		}
 		fmt.Printf("%s Generated %s (0 packages)\n", green("✓"), pkg.LockFileName)
+		if refreshedSkew {
+			fmt.Printf("%s Refreshed %s toolchain stamp %s → %s\n", cyan("→"), pkg.LockFileName, releaseCore(prevLF.AILANGVersion), releaseCore(Version))
+		}
 		return nil
 	}
 
@@ -549,7 +552,7 @@ func pkgLockCommand(args []string) error {
 
 	lf := pkg.NewLockFile(pkg.LockedFromResolved(resolved), fmt.Sprintf("ailang lock %s", Version))
 	lf.AILANGVersion = Version
-	preserveLockGeneration(prevLF, lf)
+	refreshedSkew := preserveLockGeneration(prevLF, lf, Version)
 	if err := lf.Save(cwd); err != nil {
 		return fmt.Errorf("failed to write lock file: %w", err)
 	}
@@ -563,6 +566,9 @@ func pkgLockCommand(args []string) error {
 	}
 
 	fmt.Printf("%s Generated %s (%d packages)\n", green("✓"), pkg.LockFileName, len(resolved))
+	if refreshedSkew {
+		fmt.Printf("%s Refreshed %s toolchain stamp %s → %s\n", cyan("→"), pkg.LockFileName, releaseCore(prevLF.AILANGVersion), releaseCore(Version))
+	}
 	for _, r := range resolved {
 		source := r.Source
 		if r.Path != "" {
