@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -19,7 +20,7 @@ func TestSemanticStoreFlagPrecedence(t *testing.T) {
 	t.Setenv(config.EnvEmbedProvider, "")
 	t.Setenv(config.EnvSharedMemDB, "memory-env.db")
 	t.Setenv(config.EnvSharedIndexDB, "index-env.db")
-	check := func(args []string, policy bool, mem, index, errorPart string) {
+	check := func(args []string, policy bool, caps, mem, index, errorPart string) {
 		t.Helper()
 		fs := flag.NewFlagSet("run", flag.ContinueOnError)
 		var flags semanticStoreFlags
@@ -27,7 +28,7 @@ func TestSemanticStoreFlagPrecedence(t *testing.T) {
 		if err := fs.Parse(args); err != nil {
 			t.Fatal(err)
 		}
-		opts, err := flags.resolve(fs, policy)
+		opts, err := flags.resolve(fs, policy, caps)
 		if errorPart != "" {
 			if err == nil || !strings.Contains(err.Error(), errorPart) {
 				t.Fatalf("expected %q, got %v", errorPart, err)
@@ -38,13 +39,61 @@ func TestSemanticStoreFlagPrecedence(t *testing.T) {
 			t.Fatalf("got memory=%q index=%q embedder=%T, %v", opts.SharedMemDB, opts.SharedIndexDB, opts.Embedder, err)
 		}
 	}
-	check(nil, false, "memory-env.db", "index-env.db", "")
-	check([]string{"--sharedmem-db=", "--sharedindex-db=flag.db"}, false, "", "flag.db", "")
-	check([]string{"--embed-cache"}, false, "", "", "--embed-cache-ttl")
-	check([]string{"--embed-cache-ttl=1h"}, false, "", "", "requires --embed-cache")
-	check([]string{"--embed-cache", "--embed-cache-ttl=-1h"}, false, "", "", "positive")
+	check(nil, false, "AI", "memory-env.db", "index-env.db", "")
+	check([]string{"--sharedmem-db=", "--sharedindex-db=flag.db"}, false, "AI", "", "flag.db", "")
+	check([]string{"--embed-cache"}, false, "AI", "", "", "--embed-cache-ttl")
+	check([]string{"--embed-cache-ttl=1h"}, false, "AI", "", "", "requires --embed-cache")
+	check([]string{"--embed-cache", "--embed-cache-ttl=-1h"}, false, "AI", "", "", "positive")
 	t.Setenv(config.EnvEmbedProvider, "bad-provider")
-	check(nil, true, "", "", "")
+	check(nil, true, "AI", "", "", "")
+	// Without AI/SharedIndex caps and without explicit --embed-* flags, embedder config is skipped
+	check(nil, false, "IO,FS", "memory-env.db", "index-env.db", "")
+	// Explicit --embed-provider none --embed-model foo still fails validation
+	check([]string{"--embed-provider=none", "--embed-model=foo"}, false, "IO,FS", "", "", "--embed-model needs an embedding provider")
+}
+
+func TestRunSkipsEmbedConfigStatInLockedSandbox(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("chmod 0000 permission test requires unix")
+	}
+	if os.Geteuid() == 0 {
+		t.Skip("root bypasses 0000 directory permissions")
+	}
+
+	bin := buildAilang(t)
+	dir := t.TempDir()
+	lockedHome := filepath.Join(dir, "locked-home")
+	if err := os.MkdirAll(filepath.Join(lockedHome, ".ailang"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(lockedHome, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(lockedHome, 0o700) })
+
+	t.Setenv("HOME", lockedHome)
+	t.Setenv(config.EnvConfigFile, "")
+	t.Setenv(config.EnvEmbedProvider, "")
+
+	prog := writeAil(t, dir, "hello.ail", ioProgram)
+
+	// --caps IO,FS skips ~/.ailang/config.yaml stat completely
+	out, stderr, code := runAilangBin(t, bin, "run", "--quiet", "--caps", "IO,FS", prog)
+	if code != 0 || !strings.Contains(out, "admitted-and-ran") {
+		t.Fatalf("--caps IO,FS with locked HOME failed: exit %d, stdout %q, stderr %q", code, out, stderr)
+	}
+
+	// --caps AI --embed-provider none short-circuits before config.Load()
+	out, stderr, code = runAilangBin(t, bin, "run", "--quiet", "--caps", "IO,AI", "--ai-stub", "--embed-provider", "none", prog)
+	if code != 0 || !strings.Contains(out, "admitted-and-ran") {
+		t.Fatalf("--caps IO,AI --embed-provider none with locked HOME failed: exit %d, stdout %q, stderr %q", code, out, stderr)
+	}
+
+	// --embed-provider none --embed-model foo still errors
+	_, stderr, code = runAilangBin(t, bin, "run", "--quiet", "--caps", "IO", "--embed-provider", "none", "--embed-model", "foo", prog)
+	if code != 1 || !strings.Contains(stderr, "--embed-model needs an embedding provider") {
+		t.Fatalf("--embed-provider none --embed-model foo: exit %d, stderr %q", code, stderr)
+	}
 }
 
 func TestRunPersistentSemanticStore(t *testing.T) {

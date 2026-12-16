@@ -13,6 +13,7 @@ import (
 
 func init() {
 	registerProcessExec()
+	registerProcessExecWith()
 	registerProcessSpawn()
 	registerProcessWriteStdin()
 	registerProcessCloseStdin()
@@ -65,6 +66,50 @@ The Process capability must be granted to use this function.`,
 	})
 	if err != nil {
 		panic(fmt.Sprintf("failed to register _process_exec: %v", err))
+	}
+}
+
+// registerProcessExecWith registers the _process_exec_with builtin
+func registerProcessExecWith() {
+	err := RegisterEffectBuiltin(BuiltinSpec{
+		Module:  "std/process",
+		Name:    "_process_exec_with",
+		NumArgs: 1,
+		IsPure:  false,
+		Effect:  "Process",
+		Type:    makeProcessExecWithType,
+		Impl: func(ctx *effects.EffContext, args []eval.Value) (eval.Value, error) {
+			return effects.Call(ctx, "Process", "execWith", args)
+		},
+
+		Metadata: &BuiltinMetadata{
+			Description: "Execute an external command synchronously with per-call env, cwd, and timeout",
+			LongDesc: `Executes an external command with per-call environment overrides, working directory,
+and timeout. Returns Result[ProcessOutput, ProcessError]. Fail-closed under confined
+Process mode (--policy restricted mode).`,
+
+			Params: []ParamDoc{
+				{Name: "opts", Description: "ExecOptions record {cmd, args, env, clearEnv, cwd, timeoutMs}"},
+			},
+
+			Returns: "Result[ProcessOutput, ProcessError]",
+
+			Examples: []Example{
+				{
+					Code:        `let result = _process_exec_with({cmd: "env", args: [], env: [{key: "FOO", value: "bar"}], clearEnv: true, cwd: "", timeoutMs: 5000})`,
+					Description: "Execute command with isolated environment and 5s timeout",
+				},
+			},
+
+			Since:     "v1.1.0",
+			Stability: StabilityExperimental,
+			Tags:      []string{"process", "exec", "env", "cwd", "timeout", "system"},
+			Category:  "process",
+			SeeAlso:   []string{"_process_exec"},
+		},
+	})
+	if err != nil {
+		panic(fmt.Sprintf("failed to register _process_exec_with: %v", err))
 	}
 }
 
@@ -257,6 +302,43 @@ func makeProcessExecType() types.Type {
 	return T.Func(
 		T.String(),         // cmd
 		T.List(T.String()), // args
+	).Returns(
+		T.App("Result", outputType, T.Con("ProcessError")),
+	).Effects("Process")
+}
+
+// makeProcessExecWithType builds the type signature for _process_exec_with
+// Type: ({cmd: String, args: List[String], env: List[{key: String, value: String}], clearEnv: Bool, cwd: String, timeoutMs: Int})
+//
+//	-> Result[{stdout: Bytes, stderr: Bytes, exitCode: Int, truncated: Bool, resolvedPath: String}, ProcessError]
+//	! {Process}
+func makeProcessExecWithType() types.Type {
+	T := types.NewBuilder()
+
+	envVarType := T.Record(
+		types.Field("key", T.String()),
+		types.Field("value", T.String()),
+	)
+
+	optsType := T.Record(
+		types.Field("cmd", T.String()),
+		types.Field("args", T.List(T.String())),
+		types.Field("env", T.List(envVarType)),
+		types.Field("clearEnv", T.Bool()),
+		types.Field("cwd", T.String()),
+		types.Field("timeoutMs", T.Int()),
+	)
+
+	outputType := T.Record(
+		types.Field("stdout", T.Bytes()),
+		types.Field("stderr", T.Bytes()),
+		types.Field("exitCode", T.Int()),
+		types.Field("truncated", T.Bool()),
+		types.Field("resolvedPath", T.String()),
+	)
+
+	return T.Func(
+		optsType,
 	).Returns(
 		T.App("Result", outputType, T.Con("ProcessError")),
 	).Effects("Process")

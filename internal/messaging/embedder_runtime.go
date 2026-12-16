@@ -15,6 +15,12 @@ import (
 // LoadRuntimeEmbedConfig resolves the opt-in run configuration. Older
 // messaging and brain callers retain their default Ollama configuration.
 func LoadRuntimeEmbedConfig(provider, model *string) (EmbedConfig, error) {
+	if (provider != nil && *provider == "none") || (provider == nil && config.EmbedProvider() == "none") {
+		if model != nil {
+			return EmbedConfig{}, fmt.Errorf("--embed-model needs an embedding provider")
+		}
+		return EmbedConfig{Provider: "none"}, nil
+	}
 	file, err := config.Load()
 	if err != nil && !errors.Is(err, config.ErrConfigNotFound) {
 		return EmbedConfig{}, err

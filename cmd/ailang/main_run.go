@@ -322,7 +322,7 @@ func runCommand() {
 		}
 	}
 
-	semanticOpts, err := semanticFlags.resolve(fs, *policyFlag != "")
+	semanticOpts, err := semanticFlags.resolve(fs, *policyFlag != "", *capsFlag)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
 		exitRunLifetime(1)
