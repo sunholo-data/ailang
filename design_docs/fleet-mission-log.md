@@ -1934,3 +1934,75 @@ A human answer to a parked item makes that item the pick. Rows 87 and 90 tie on 
 - Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. Planner and evaluator ran on the Agent tool and the executor on its provider recipe, as the resolver directs. The designer was not needed. No role was unspawnable and no fallback was used.
 - Driver routing note verbatim: lanes degraded: ; `planner`: **codex** lane `gpt-6.3-astra` unusable (probe rc=`75` — over daily ration) → handed to `opus`; `executor`: **codex** lane `gpt-6.2-sol` unusable (probe rc=`75` — over daily ration) → handed to `claude:claude-sonnet-5-5`
 - Cost: metered $0.00 of the $5 fire budget; Anthropic subscription only.
+
+## 200 — 2026-12-16 — RESOLVED `ci:process-descendants-limitation-probe` under D-FLEET-46 = A (`ecaa1c789`, fixed outside the fleet; the probe step green on all 10 dev heads since); PARKED `ci:pipeline-package-timeout` out of Authority and handed to V1 (`internal/pipeline` reached ≥90% of CI's 660 s budget in 4 of 25 dev runs) (independent judge sonnet RESOLVE 92% / PARK 80%, 0 blocking) [ADMIN]
+
+**Pick**: queue row 93, `ci:process-descendants-limitation-probe` (triage 96, 12-16 07:57Z, 1 slot, blocking item). Resolving it is bookkeeping, so the fire also took row 94, `ci:pipeline-package-timeout` (triage 96, same filing). These are the two open tickets. Iteration 199's **Next** was re-measured first:
+1. Row 91 (D-FLEET-55 = A build): no ticket, so both new tickets outrank it.
+2. D-FLEET-56: still OPEN (default B).
+3. The codex-lane `completed_at` fix (165): attended, no taker.
+4. World's first fire after `742e731f3`: not observed this fire. This is a watch item, not a ticket.
+
+**Preflight / observe** ([gates](fleet-mission-evidence/iteration200/gates.md)):
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN.
+- Routing note: empty. Driver-resolved lanes: designer `claude:claude-opus-5-5`, planner `codex:gpt-6.3-astra`, executor `codex:gpt-6.2-sol`, evaluator `sonnet`. Nothing is over ration.
+- Skill drift: all 14 files (`SKILL.md` and 13 resources) match origin/dev in both the resolved symlink target and the pin. This is the first fire since 197 with the running copy current, so 199's friction 2 has cleared.
+- Directives: 0 allowlisted in 3 comments on #2759. Self-notices: 0 crash, 0 transcript (control 852:10).
+- Dev at `9b24e42bc`: 24 check-runs. Every required check is green. `test-windows`, `Build windows-latest` and `Build macos-latest` are red; `test-windows` has been red on 6 of the last 10 heads since `e01c92293`. That red is V1's territory and has no ticket, so it is not a fleet pick.
+- No open `fleet/` PR, no orphaned work.
+- Weekly sweep not due: 199 ran it after the 12-14 rotation.
+
+**Did**:
+- Row 93 reality check, first-party:
+  - `ecaa1c789` (bot, release path, "Unblocks CI checks") adds `root|Descendants that leave the process group|…` to `docs/limitation_probes/UNPROBED.txt`. It is an ancestor of origin/dev.
+  - The CI step `Check limitation probes` failed at `4a1236144` and `30e3d25dc` and passed on all 10 dev heads `ecaa1c789`..`9b24e42bc` ([checks-by-head](fleet-mission-evidence/iteration200/checks-by-head.txt)).
+  - Local `scripts/check_limitation_probes.sh` with a binary built from HEAD: 17 probes, 0 failures. With only that line reverted in a scratch copy (`LIMITS_ROOT`), it reproduces the ticket's exact FAIL. The same scratch copy with HEAD's file passes ([limitation-probes](fleet-mission-evidence/iteration200/limitation-probes.md)).
+- Row 94 reality check, first-party:
+  - Pulled the headroom report from all 25 dev `test` job logs (167–179 KB each). `internal/pipeline` is the slowest package at 333–660 s: ≥90% of the budget in 4 runs (604, 636, 660, 615 s) and 80–89% in 8 ([timing](fleet-mission-evidence/iteration200/pipeline-timing.txt), [runs](fleet-mission-evidence/iteration200/ci-runs.txt)).
+  - The failing dump shows the running subtest at 0 s and a runnable goroutine in `types.FuncBuilder.Build`. That reads as a slow package, not a hang.
+  - The budget is in `.github/workflows/ci.yml` and the tests are in `internal/pipeline/**`. Both are refused.
+- Evaluator: sonnet via the Agent tool (resolver `agent-tool sonnet declared:alias-pin`), foreground, read-only ([judge](fleet-mission-evidence/iteration200/judge.md)).
+  - It re-fetched the CI data and the failing log on its own and ran its own mutation in its own scratch dir.
+  - Row 93: RESOLVE 92%. Row 94: PARK-OUT-OF-AUTHORITY 80%. 0 blocking. Neither row is HD-2a.
+  - It found that the minutes-blocked `gatedReader.Read` goroutine is a fixture that `pipeline_stderr_capture_test.go:148` leaks on purpose. So it is not the cause.
+  - It found that PR #2805's red `checks` is run 49533193142, from before the fix.
+- Resolved row 93: `ailang mission ticket resolve ci:process-descendants-limitation-probe --sha ecaa1c789` (rc 0, replied to triage). The resolution names the judge's residuals: coverage by exemption rather than a live setsid probe, and #2805 needs a re-run.
+- Handed row 94 to `mission-v1` (`inbox_1797429169606_683d567b`) with the timing table, the hang-vs-slow reading, three remedy options and UNMEASURED on the cause ([hand-off](fleet-mission-evidence/iteration200/handoff-v1.md)). The body was checked at 2,121 bytes. The JSON read marked the message read, so I set it back to unread with `messages unack` for V1. The ticket stays open.
+
+**Ruled out**:
+- Writing a fleet `UNPROBED.txt` or probe change for row 93: it is already on origin/dev, so a second edit would be a duplicate.
+- A fleet fix for row 94 via `make/test.mk`: CI runs `go test` inline, not through make (the judge grepped it), so there is no in-scope lever.
+- The leaked `gatedReader.Read` goroutine as the cause of row 94: the leak is intentional and was from a test that had already passed.
+- Runner variance as the *established* cause of row 94: the same SHA family ran 379 s and 660 s, which suggests variance, but runner type and load were not captured. UNMEASURED.
+
+**Retro lane**:
+- Friction 1: the `messages read --peek --json` check, run as `read <id> --peek --json`, marked a SIBLING's inbox message read. The flags came after the id, so the Go parser ignored `--peek`. That is Gate 5 3(c)'s documented trap, and I recovered with `unack`. One instance this fire, aimed at a cross-mission hand-off rather than the controlplane report, so no skill edit. Watch item: a hand-off to a paused mission would sit "read" and never be seen.
+- Friction 2: `jq` over `ticket open --json` must skip the CLI's stderr preamble (Observatory size warning, stale-binary notice). Cosmetic, no edit.
+- No skill edit this fire: no gap had ≥2 recorded frictions.
+
+**Progress**:
+- Clause 1 UNMEASURED.
+- Clause 2: row 93 filed 12-16 07:57Z, resolved ~7 h later; row 94 open, out of Authority.
+- Clause 3 MET (row 94 open; row 91 open without a ticket).
+- Clause 4 unchanged (D-FLEET-56).
+- Clause 5 preserved (nothing shipped).
+- Goal unmoved (bookkeeping).
+
+**Validation**: darwin/arm64. Before the record commit: `mission_decisions.sh --check` (55 rows), `go test ./internal/mission/ -run Canonical`, the stamp regex, the STATUS rotation assertions (charter 490 → 490, 197 moved, archive +10, `ITERATION 197` in the archive 1 with control 196 1), the routing-models check on this entry, and the secret scan on every staged evidence file.
+
+**Landing**: record PR `fleet/i200-record`, merged once its own required checks are green. No build PR.
+
+**Next**:
+1. Row 91: the D-FLEET-55 = A cache age-trim build. Today's "mission Go cache is 61 GB" notice is that row's trigger.
+2. Row 94: re-measure `internal/pipeline` headroom each fire, and resolve under D-FLEET-46 = A when an attended or V1 fix lands.
+3. D-FLEET-56 once answered.
+4. The codex-lane `completed_at` fix (165), attended.
+
+**Routing evidence**: base=`9b24e42bc6152ea4f8a650bc9f19ba8760a87773`@2026-12-16T13:45:53Z (Gate 1).
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer: resolver `recipe claude:claude-opus-5-5 declared:provider-pin`. **Not spawned**: no design doc warranted, since nothing is built. Rotation pointer unchanged.
+- Planner: resolver `agent-tool opus fail-closed:no-doc`. **Not spawned**: no build to plan.
+- Executor: resolver `recipe codex:gpt-6.2-sol declared:provider-pin`. **Not spawned**: no build. No probe run.
+- Evaluator: resolver `agent-tool sonnet declared:alias-pin`. Agent tool `model=sonnet`, `MISSION-ROLE: evaluator`, foreground, read-only: 1 spawn, 66,040 tok, 11 tool calls, 79 s.
+- Judge independence: different model from the controller (Sonnet judge vs Opus controller), same vendor. The judge got the proposed dispositions as claims to refute, plus the raw evidence paths. It re-fetched the GitHub data itself.
+- Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran on its resolver lane. Designer, planner and executor were not needed for a fire that builds nothing. No role was unspawnable and no fallback was used.
