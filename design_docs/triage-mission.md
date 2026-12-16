@@ -21,7 +21,7 @@ unforked skill, with a triage branch at Gate 2 and Gate 3 (`resources/gate-3-tri
 **Scheduling**: launchd `dev.ailang.mission-triage`, registry entry `missions/triage.toml`
 (interval 12h, boot offset 2520s). Billing guard as for every mission.
 **Log**: [triage-mission-log.md](triage-mission-log.md), append-only, one entry per iteration.
-**Human-facing reporting**: the GitHub bookkeeping issue ([#2675](https://github.com/sunholo-data/ailang/issues/2675)), **Discord** via
+**Human-facing reporting**: the GitHub bookkeeping issue ([#2800](https://github.com/sunholo-data/ailang/issues/2800)), **Discord** via
 the `user` inbox, and **Daneel** via `daneel-reports`. See "Communication".
 
 ## Repo Profile
@@ -32,7 +32,7 @@ the `user` inbox, and **Daneel** via `daneel-reports`. See "Communication".
 - **Checkout**: the pin worktree `~/.ailang-driver-pin/triage`. The clone
   `~/dev/sunholo-data/ailang-triage` is only launchd's working directory. The mission writes
   nothing to the repo except its own charter, log and dashboard, through a PR.
-- **Bookkeeping issue**: [#2675](https://github.com/sunholo-data/ailang/issues/2675) (week of 2026-12-07, predecessor #2505). Live number in `~/.ailang/state/mission-triage-gh-issue`.
+- **Bookkeeping issue**: [#2800](https://github.com/sunholo-data/ailang/issues/2800) (week of 2026-12-14, predecessor #2675). Live number in `~/.ailang/state/mission-triage-gh-issue`.
 - **CI workflows Gate 1 polls**: `CI` (reported at the top of every digest; no loop action depends on it)
 - **Verify profile**: none of its own. It verifies other agents' work with the
   `github-issue-triage` recipe and `gh` reads.
@@ -43,11 +43,11 @@ the `user` inbox, and **Daneel** via `daneel-reports`. See "Communication".
 
 Newest **3** STATUS stamps live here; older ones move to `triage-mission-status-archive.md`.
 
+## STATUS 2026-12-16 — ITERATION 96: Two notes attested, two CI failures routed and one disputed PR held [ADMIN]
+
 ## STATUS 2026-12-15 — ITERATION 95: Five unsigned attestations and an XML correction after dev advanced [ADMIN]
 
 ## STATUS 2026-12-12 — ITERATION 89: XML triage note attested and three fixed issues retired [ADMIN]
-
-## STATUS 2026-12-11 — ITERATION 88: Independent judge capacity hold [ADMIN]
 
 ## CURRENT LEVEL: **1 — Tidy, with attestations** (Mark, attended 2026-10-15; D-TRIAGE-7)
 
@@ -254,8 +254,10 @@ From `~/.config/ailang/mission-triage.env` (versioned copy in `tools/launchd/mis
 | D-TRIAGE-112 | OPEN | VM #2804 D1. A (recommended) share EffContext for frame enforcement across both engines. B design VM-local counters, requiring separate parity checks. Reversible design scope. No answer = HOLD. | PR #2804, high-impact decisions D1. |
 | D-TRIAGE-113 | OPEN | VM #2804 D2. A (recommended) include budgets, Rand and Net together. B deliver budgets first, leaving Rand and Net on the evaluator longer. Reversible design scope. No answer = HOLD. | PR #2804, high-impact decisions D2. |
 | D-TRIAGE-114 | OPEN | VM #2804 D3. A (recommended) disable tail-call reuse in framed callers, bounding recursion like the evaluator. B require a stack-safe design first, delaying VM coverage. Reversible design scope. No answer = HOLD. | PR #2804, high-impact decisions D3. |
-| D-TRIAGE-115 | OPEN | HTTP #2803 D2. A (recommended) include a byte-body timeout function alongside the text one. B ship text only, leaving binary callers with the global timeout. Reversible before release. No answer = HOLD. | PR #2803, D2. Separate from D-TRIAGE-92. |
-| D-TRIAGE-116 | OPEN | HTTP #2803 D3. A (recommended) include httpStreamPost for structured non-SSE responses such as 401. B limit the change to a connection accessor, leaving failed POST responses opaque. Reversible before release. No answer = HOLD. | PR #2803, D3. Separate from D-TRIAGE-93. |
+| D-TRIAGE-115 | RESOLVED | HTTP #2803 D2. A (recommended) include a byte-body timeout function alongside the text one. B ship text only, leaving binary callers with the global timeout. Reversible before release. No answer = HOLD. **MOOT (loop, subject terminal): PR #2803 MERGED on 2026-12-15 at b202dd7de, checked 2026-12-16. No design answer inferred.** | PR #2803, D2. Separate from D-TRIAGE-92. |
+| D-TRIAGE-116 | RESOLVED | HTTP #2803 D3. A (recommended) include httpStreamPost for structured non-SSE responses such as 401. B limit the change to a connection accessor, leaving failed POST responses opaque. Reversible before release. No answer = HOLD. **MOOT (loop, subject terminal): PR #2803 MERGED on 2026-12-15 at b202dd7de, checked 2026-12-16. No design answer inferred.** | PR #2803, D3. Separate from D-TRIAGE-93. |
+| D-TRIAGE-117 | OPEN | #2684 output cap. A (judge recommendation) require reconciliation with per-model limits and a passing Sonar analysis before renewed review. B (verifier recommendation) request a rebase first, leaving those questions for a second review. Reversible. No answer = HOLD. | Iteration 96 dissent on 8d1b21319, conflicting with dev and failing Sonar. See #2800, comment 7763392282. |
+| D-TRIAGE-118 | OPEN | #2799 registry note. A (triage recommendation) retire the superseded card attended after checking the chain, ending this path permanently. B request a new diagnostic with post-deployment timings, delaying disposition until the run is available. No answer = HOLD. | Iteration 96 concurrence on c6d3f931b after 6365401b0 and 4a1236144. See #2800, comment 7763392282. |
 <!-- decision-ledger:end -->
 
 ## Queue
@@ -265,7 +267,7 @@ From `~/.config/ailang/mission-triage.env` (versioned copy in `tools/launchd/mis
 2. Sprint A, the coordinator auto-approval policy: its own design doc via design-doc-creator, scored
    against ≥2 weeks of this loop's shadow ledger before it auto-approves anything.
 3. [RECORDED iterations 1–3] Level 1 queue verification; iteration 3 records independent review and the prior record gap. Clauses 1–3.
-4. [NEXT] Refresh changed heads and held verdicts, including pending CI on the latest design PRs. Check #2716 before any operator disposition. Keep the existing record PR open for attended review.
+4. [NEXT] Recheck the two Fleet CI tickets, changed PR heads, held verdicts and expiring reviews. Keep #2716 visible until operator disposition. Leave #2499 open for attended review.
 5. [RECORDED iteration 6] 10 independently judged items, 7 orphan PRs, one current-dev/cross-vendor unsigned attestation; #1878/#1879 P1 and #1880 P2 process-result defects remain open. Iteration 5 has digest/ledger evidence but no committed log; iteration 6 credits that recording gap.
 
 6. [HARNESS] [RESOLVED, RECEIPT HELD i89] ticket:reporting:daneel-reports-not-declared-triage — recurrence filed to fleet in iteration 6 (inbox_1792270873468_18cd5712). Existing controlplane fallback delivered both reports; iteration8 recurrence inbox_1792446067114_a8de6085; iteration10 recurrence inbox_1792533879605_18a7bcf5. Iteration11 recurrence inbox_1792578499678_b8495de1; direct send refused rc1, existing controlplane consumer retained. Iteration12 recurrence inbox_1792622923766_6056562b: direct send rc1; existing normal+one urgent controlplane consumer delivered. Iteration13 recurrence inbox_1792666977791_d8a8d14b: direct send rc1; existing controlplane normal/one urgent fallback delivered. No triage harness repair. Iteration16 recurrence inbox_1793178174531_2005f28f: direct send rc1; normal/one urgent controlplane pointers and user message peek-verified. Iteration26 recurrence inbox_1793741284696_503247dd: direct send refused rc1; existing normal/one new-decision urgent controlplane fallback and user summary exact-peek verified.
@@ -300,6 +302,12 @@ From `~/.config/ailang/mission-triage.env` (versioned copy in `tools/launchd/mis
 21. [HARNESS] [RECEIPTS HELD] Fleet ruling 4c791a908 records D-FLEET-44 B dropping the judge-hang proposal and D-FLEET-53 A allowing live evidence. SonarCloud passed on 87e53fe5b and the prod registry lists daneel-reports for triage. No code fix claimed. Acknowledge these three receipts only after publication on dev.
 
 22. [HARNESS] [HOLD] ticket:ci:distinct-build-test-failures — Build and Release passed at 87e53fe5b. Historical failures remain unverified under D-TRIAGE-104.
+
+23. [HARNESS] [OPEN] ticket:ci:process-descendants-limitation-probe — iteration 96, inbox_1797407840031_a8739b4d. Missing probe or reason for the process-group limitation added in 561db7c68. Check the failing step on a fresh dev run.
+
+24. [HARNESS] [OPEN] ticket:ci:pipeline-package-timeout — iteration 96, inbox_1797407840865_b00a497f. Profile the 660-second package timeout on b202dd7de. The active test had run for zero seconds.
+
+25. [RECORDED iteration 96] Weekly sweep of 144 issues. 111 had no mention in the four mission records. Of those, 94 had fresh ledger coverage and 17 were reviewed this fire. Per-issue counts on #2800.
 
 ---
 **Document created**: 2026-10-15. Iteration 0 ratifies it with Mark before the loop is armed.

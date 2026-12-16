@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 96 | 2026-12-16 | Two diagnostic notes attested and two CI failures routed to Fleet [ADMIN] |
 | 95 | 2026-12-15 | Five diagnostic notes attested and XML recommendation superseded [ADMIN] |
 | 94 | 2026-12-15 | four row PRs attested, judge dissents on a duplicate row, packet sent [ADMIN] |
 | 91 | 2026-12-13 | queue delta: #2391 retired, five relayed rulings recorded [ADMIN] |
