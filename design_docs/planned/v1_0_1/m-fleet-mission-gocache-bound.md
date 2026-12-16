@@ -196,9 +196,9 @@ result and leave further action to the operator. There is one pass per fire.
 - [x] The cap triggers a pass. Below the cap, deletion stays off at any free-space level. TST-GOCACHE-01–03.
 - [x] Only eligible old files are removed. TST-GOCACHE-04–06.
 - [x] Concurrent attempts, timeouts, invalid measurements and repeated breaches have the specified outcomes. TST-GOCACHE-07–10.
-- [ ] `make test-launchd-drivers` passes. The export and notice assertions stay covered. See V5 and V15. **Controller gate, pending.**
-- [ ] Dry-run wiring reports `lanes=ok` on the healthy profile and `lanes=DEGRADED(...)` with `MISSION_EXECUTOR_MODEL=codex:bogus` and a short probe timeout (V6, V16). **Controller gate, pending.**
-- [ ] Exercise the trim with real measurements and run a concurrent Go build smoke with a disposable cache and `/usr/bin/find` before rig enablement (V13). **Controller gate, pending.**
+- [x] `make test-launchd-drivers` passes. The export and notice assertions stay covered. See V5 and V15. Iteration 201: all 67 suites passed, rc 0, 480 s, at `4484e5eca`.
+- [x] Dry-run wiring reports `lanes=ok` on the healthy profile and `lanes=DEGRADED(...)` with `MISSION_EXECUTOR_MODEL=codex:bogus` and a short probe timeout (V6, V16). Iteration 201, idle stapledon profile: healthy rc 0 `lanes=ok`; degraded rc 0 `lanes=DEGRADED(1)`, with the executor handed to Claude.
+- [x] Exercise the trim with real measurements and run a concurrent Go build smoke with a disposable cache and `/usr/bin/find` before rig enablement (V13). Iteration 201: disposable HOME, cap 0, real `du`/`df`/`lockf`/`find`; 660 of 1,321 entries aged to 80 hours were deleted and none remained; two concurrent `go build -a` runs passed; a post-trim build ran; a second fire under the cap was quiet.
 
 ### Iteration 201 implementation verification
 
