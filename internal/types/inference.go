@@ -81,6 +81,17 @@ type InferenceContext struct {
 	// derivedEqs are the indices in constraints of equalities a resolved
 	// choice added (a diagnostic dry run re-derives them).
 	derivedEqs []int
+	// M-TYPECHECK-ANNOTATED-SCC-BUDGET: incremental SolveConstraints cache.
+	// constraints is append-only, so equalities and decided deferred constraints
+	// in constraints[:solvedIdx] are folded into solvedSub once and extended
+	// incrementally on subsequent SolveConstraints calls.
+	solvedSub     Substitution
+	solvedIdx     int
+	solvedPending []*fieldAccess
+	// extraSub holds disjoint substitutions produced by isolated child contexts
+	// (e.g., split fully-annotated LetRec bindings) so the enclosing declaration
+	// applies them to CoreTI and applicationEffects once at finalization.
+	extraSub Substitution
 }
 
 // TypeConstraint represents a constraint to be solved (TypeEq, RowEq,

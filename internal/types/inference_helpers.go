@@ -239,23 +239,103 @@ func (ctx *InferenceContext) solveEqualitiesPending(sub Substitution, cs []TypeC
 	return ctx.retryFieldAccesses(sub, pending)
 }
 
-// SolveConstraints solves all collected constraints
-func (ctx *InferenceContext) SolveConstraints() (Substitution, []ClassConstraint, error) {
-	sub := make(Substitution)
+func cloneSubstitution(src Substitution) Substitution {
+	dst := make(Substitution, len(src))
+	for k, v := range src {
+		dst[k] = v
+	}
+	return dst
+}
 
-	// Phase 1: Solve all equality constraints first to build up substitution,
-	// with the field accesses they decide (field_access_deferred.go).
-	sub, pending, err := ctx.solveEqualitiesPending(sub, ctx.constraints)
-	if err != nil {
-		return nil, nil, err
+// SolveConstraints solves all collected constraints incrementally.
+// Because ctx.constraints is append-only, equalities and decided deferred
+// constraints in ctx.constraints[:ctx.solvedIdx] are already folded into
+// ctx.solvedSub; each call only unifies ctx.constraints[ctx.solvedIdx:] and
+// retries undecided deferred constraints.
+func (ctx *InferenceContext) SolveConstraints() (Substitution, []ClassConstraint, error) {
+	// Reset cache if uninitialized or if constraints were truncated externally.
+	if ctx.solvedSub == nil || ctx.solvedIdx > len(ctx.constraints) {
+		ctx.solvedSub = make(Substitution)
+		ctx.solvedIdx = 0
+		ctx.solvedPending = nil
 	}
 
-	// Phase 1b (M-V1-NOMINAL-TYPE-IDENTITY, #2239): resolve the deferred
-	// constructor choices and field accesses the equalities now decide
-	// (ambiguous_ctor.go, field_access_deferred.go).
-	sub, err = ctx.solveDeferred(sub, pending)
-	if err != nil {
-		return nil, nil, err
+	var sub Substitution
+	needWork := ctx.solvedIdx < len(ctx.constraints) || (ctx.settleFieldAccesses && len(ctx.solvedPending) > 0)
+	if !needWork {
+		sub = cloneSubstitution(ctx.solvedSub)
+		ctx.pendingAccesses = ctx.solvedPending
+	} else {
+		// Work on a copy so a unification error never corrupts cached state.
+		sub = cloneSubstitution(ctx.solvedSub)
+
+		// Track whether RowUnifier mints any fresh ρu variables during this
+		// solve. Fresh ρu names can escape into generalized let-binding types;
+		// only caching prefixes that minted zero ρu variables preserves exact
+		// row-variable identity semantics for higher-order callback rows
+		// (#2314, #2324).
+		beforeRowFresh := 0
+		if ctx.unifier != nil && ctx.unifier.rowUnifier != nil {
+			beforeRowFresh = ctx.unifier.rowUnifier.freshCounter
+		}
+
+		// Phase 1: Solve only the newly appended equality constraints and field
+		// accesses since the last successful solve.
+		var newPending []*fieldAccess
+		var err error
+		if ctx.solvedIdx < len(ctx.constraints) {
+			sub, newPending, err = ctx.solveEqualitiesPending(sub, ctx.constraints[ctx.solvedIdx:])
+			if err != nil {
+				return nil, nil, err
+			}
+		}
+
+		// Combine previously undecided field accesses with newly added ones.
+		var pending []*fieldAccess
+		if len(ctx.solvedPending) > 0 || len(newPending) > 0 {
+			pending = make([]*fieldAccess, 0, len(ctx.solvedPending)+len(newPending))
+			pending = append(pending, ctx.solvedPending...)
+			pending = append(pending, newPending...)
+			if len(ctx.solvedPending) > 0 && ctx.solvedIdx < len(ctx.constraints) {
+				sub, pending, err = ctx.retryFieldAccesses(sub, pending)
+				if err != nil {
+					return nil, nil, err
+				}
+			}
+		}
+
+		// Phase 1b (M-V1-NOMINAL-TYPE-IDENTITY, #2239): resolve the deferred
+		// constructor choices and field accesses the equalities now decide
+		// (ambiguous_ctor.go, field_access_deferred.go).
+		sub, err = ctx.solveDeferred(sub, pending)
+		if err != nil {
+			return nil, nil, err
+		}
+
+		afterRowFresh := 0
+		if ctx.unifier != nil && ctx.unifier.rowUnifier != nil {
+			afterRowFresh = ctx.unifier.rowUnifier.freshCounter
+		}
+
+		// Cache the post-solveDeferred state when no fresh ρu row variables
+		// were minted. Any derived TypeEqs appended to ctx.constraints by
+		// resolveCtorChoices were already unified into sub, so advancing
+		// solvedIdx to len(ctx.constraints) skips re-unifying them.
+		if afterRowFresh == beforeRowFresh {
+			ctx.solvedSub = cloneSubstitution(sub)
+			ctx.solvedIdx = len(ctx.constraints)
+			ctx.solvedPending = ctx.pendingAccesses
+		}
+	}
+
+	// Merge disjoint child-context substitutions (from split annotated LetRecs)
+	// into the returned substitution without polluting solvedSub.
+	if len(ctx.extraSub) > 0 {
+		for k, v := range ctx.extraSub {
+			if _, exists := sub[k]; !exists {
+				sub[k] = v
+			}
+		}
 	}
 
 	// Phase 2: Apply final substitution to all class constraints
