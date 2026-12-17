@@ -414,73 +414,12 @@ func (fc *funcCompiler) lookupFieldIndex(name string, knownFields []string, reco
 }
 
 func (fc *funcCompiler) compileRecordUpdate(e stmt.RecordUpdate) (uint8, error) {
-	// Strategy: build a fresh record from the base's fields, overriding the
-	// supplied ones. We do this by:
-	//   1. Evaluating the base record into baseReg.
-	//   2. For each field in the type's sorted order: if it's in the update
-	//      set, evaluate the new value; otherwise emit GET_FIELD baseReg.
-	//   3. MAKE_RECORD with all values in a contiguous block.
-	//
-	// When the base's type is not statically known, update by name at
-	// runtime instead (compileRecordUpdateByName).
-	info := recordTypeInfo{sortedFields: fc.resolveRecordFields(e.KnownFields, e.RecordType)}
-	if len(info.sortedFields) == 0 {
-		return fc.compileRecordUpdateByName(e)
-	}
-	for _, f := range e.Fields {
-		if info.fieldIndex(f.Name) < 0 {
-			// The update adds a field the static type lacks; only the
-			// by-name path builds that record the way the evaluator does.
-			return fc.compileRecordUpdateByName(e)
-		}
-	}
-
-	overrides := make(map[string]stmt.Expr, len(e.Fields))
-	for _, f := range e.Fields {
-		overrides[f.Name] = f.Value
-	}
-
-	baseReg, err := fc.compileExpr(e.Base)
-	if err != nil {
-		return 0, err
-	}
-
-	n := len(info.sortedFields)
-	base, err := fc.regs.allocContig(n)
-	if err != nil {
-		return 0, err
-	}
-	for i, name := range info.sortedFields {
-		if val, ok := overrides[name]; ok {
-			if err := fc.compileExprIntoSlot(val, base+uint8(i)); err != nil {
-				return 0, err
-			}
-		} else {
-			fc.emit(bytecode.EncodeABC(bytecode.OpGetField, base+uint8(i), baseReg, uint8(i)))
-		}
-	}
-	if !fc.isPinned(baseReg) {
-		fc.regs.freeTemp(baseReg)
-	}
-
-	nameConstIdx := make([]uint16, n)
-	for i, name := range info.sortedFields {
-		idx, err := fc.addLocalConst(bytecode.NewString(name))
-		if err != nil {
-			return 0, err
-		}
-		nameConstIdx[i] = idx
-	}
-	fc.regs.freeContig(base, n)
-	dst, err := fc.regs.allocTemp()
-	if err != nil {
-		return 0, err
-	}
-	fc.emit(bytecode.EncodeABC(bytecode.OpMakeRecord, dst, base, uint8(n)))
-	for _, ci := range nameConstIdx {
-		fc.emit(bytecode.EncodeABx(bytecode.OpLoadConst, 0, ci))
-	}
-	return dst, nil
+	// Always lower record updates to OpUpdateRecord, which clones the base
+	// record at runtime and patches only the updated fields. This allocates
+	// len(e.Fields)+1 contiguous registers instead of len(recordType), so
+	// updating 1–2 fields of a wide (e.g. 38-field) record no longer needs a
+	// 38-register contiguous block and preserves immutability of the base.
+	return fc.compileRecordUpdateByName(e)
 }
 
 // --- ADT constructor --------------------------------------------------------
