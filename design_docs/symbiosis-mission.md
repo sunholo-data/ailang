@@ -315,8 +315,27 @@ Inherits the shared mission-control routing. Overrides, if any, are decided at a
      next step is an anchored ELO placement of the untrained model on the held-out Core set through
      motoko, run alone (rolling-ELO rule), after the prefix-cache issue is re-checked on the current
      ollama. Whether MLX can LoRA-train a looped MoE base is not yet checked.
-5. **Contract-sliced chess run**: clause 4, medium. Start after round 9 lands; the run 9 harness is
-   the baseline.
+5. **Contract-sliced & `iface`-inlined chess run**: clause 4, medium, `[GPU-NEEDED]`.
+   - *2026-12-16 attended Round 9 (`g2e`, Field Note 37) update*: Round 9 tested three rungs on
+     `task-chess` Arm F (`4`-slot `:11436`). Task-neutralizing `motoko_agent_header()` (`motoko_agent#13`
+     @ `43fd3536`) + `PILOT_LOCAL_CONCURRENCY=4` eliminated `100%` of `stream: idle timeout`s (`8+ → 0`)
+     and `benchmark/solution.ail` hallucinations (`0/48`), and SFT `g2e` lifted Step-0 `ReadFile`
+     compliance from `43% → 100%` (`20/20`). However, `g2e` regressed single-file Core (`18/24 → 16/24`)
+     and hit a cross-package API unification wall (`0/7` green checkpoints even on `:nvfp4` @ `180 s` with
+     `<pkg>/<pkg>.ail` pre-inlined), so `g2e` was rejected under `D-FT-27` and **`AILANG 12B v1.1.0`
+     remains frozen**.
+   - *Measured ELO capability thresholds & `Best-of-N` routing rule (2026-12-17)*:
+     - **`≤ 1,675` ELO (self-contained 1-file tasks, or package files with upstream `ailang iface --compact`
+       signatures pre-injected by the harness + Z3/test selector)**: `AILANG 12B v1.1.0` (`~1,861` Agent ELO
+       in Motoko `ollama_12b`) reaches `50–85%` single-try and **`94–99%` under `Best-of-4` parallel** at `$0`.
+     - **`2,200 – 2,400` Agent ELO (unassisted multi-package swarm worker reading sibling `pkg/` imports)**:
+       already cleared on the `128 GB` rig by `Qwen 3.8 27B` (`2,260–2,278` Agent ELO) and `Qwen 3.6 35B-A3B`
+       (`2,191` Agent ELO); next-gen `12B` bases (Clause 5) target this bar on `16–24 GB` laptops.
+     - **`≥ 2,600 – 2,800` Agent ELO (autonomous multi-package lead)**: `gpt6-luna` (`2,634`), `claude-haiku-5-5`
+       (`2,815`).
+   - *Next experiment for this item*: test deterministic harness pre-injection of `ailang iface --compact <deps>`
+     + lead-written Z3 `requires`/`ensures` contracts + `Best-of-2/4` on leaf packages (`≤ 1,650` ELO) to measure
+     how much cross-package work collapses into verified single-file synthesis without weight changes.
 6. **One compiler-graded self-training round**: clause 2, large. Generate tasks, sample the 12B on
    the rig at no cost, filter with the compiler, retrain, and run a paired eval.
 7. **World episodes as a labelled data source**: clauses 2 and 3, small design first. Specify what one
@@ -335,19 +354,35 @@ Inherits the shared mission-control routing. Overrides, if any, are decided at a
    contracts and boundary `tests [...]` for uncontracted exported pure functions; `ailang check --verify`
    (Z3), `ailang test`, and a Z3 body-mutation non-vacuity check filter proposals to `0%` false-positive
    noise.
-   - *2026-12-17 attended PoC & reference oracle*: `tools/finetune/ai_contract_linter.py` (+
+   - *2026-12-17 attended PoC & reference oracle (`06cbf753`)*: `tools/finetune/ai_contract_linter.py` (+
      `test_ai_contract_linter.py`) landed. On 12 live uncontracted `export pure func` declarations
      across `ailang-packages` (`auth`, `gcs-storage`, `deontic`, `testing-utils`, `gemini-live`) and
      `stapledons-godot/sim`, `Best-of-2` `:nvfp4` yielded **7/12 (`58.3%`) non-vacuous verified specs**
      (`8/12` raw; `6` Z3-proved `ensures` contracts, `4` passing boundary `tests [...]`, `0` false
      positives, `10.6–36 s`/fn co-resident alongside `qwen3.8:27b`).
-   - *Next steps for the loop*: (a) port `ai_contract_linter.py` to AILANG per `D-6` (`! {FS, Process, Net}`,
-     checked against the Python reference JSON on in-repo fixtures); (b) expose as an opt-in
-     `motoko-ext-ailang-lint` post-edit / `SolverJudge` pass (so cloud and local coding agents get
-     automatic Z3 contract & edge-case coverage before finishing) and as an asynchronous post-publish
-     executor task off Pub/Sub `ailang-cascade` (keeping `registry-validator` `/publish` synchronous,
-     CPU-only, and `<2 s`); (c) bank every non-vacuous Z3-proved `(function, contract, tests)` triple
-     into the Clause 2 self-training pool.
+   - *Deployment ruling & investigation roadmap (Mark, attended 2026-12-17)*:
+     - **No Cloud Run GPUs by default (cost discipline)**: keep `registry-validator` Cloud Run
+       (`cmd/registry-validator/main.go`, `POST /publish`) 100% deterministic, CPU-only, and `<2 s`
+       (never put LLM inference in the synchronous `/publish` path, and do not provision Cloud Run GPUs
+       without an approved cost/volume case).
+     - **(a) Port `ai_contract_linter.py` to AILANG (`D-6`)**: `! {FS, Process, Net}`, verified against
+       the Python reference JSON on committed fixtures.
+     - **(b) Measure bigger-model eval uplift (`motoko-ext-ailang-lint`)**: wire as an opt-in
+       `SolverJudge` / post-edit pass so larger coding models (Haiku, Sonnet, Opus, `Qwen 3.8 27B`) get
+       fast local `12B :nvfp4` Z3 contract + adversarial boundary-test synthesis before finishing, and
+       measure paired eval uplift (`ailang eval-paired`) on `logic_error` benchmarks — plus downstream
+       uplift when imported packages expose proved `requires`/`ensures` in `ailang iface` / `ailang pkg docs`
+       (activating `uncontracted_requires_violations` in `ai_check.go`).
+     - **(c) Async post-publish Studio Executor worker (`$0`, `0 s` cold start)**: design & trial an
+       executor job consuming Pub/Sub `ailang-cascade` events after `ailang publish`, running `4×`
+       parallel co-resident `12B :nvfp4` (`8.5 GB` Metal RAM) on the Mac Studio (`~10–18 s`/package) to
+       attach verified contract/test PRs or registry quality cards at zero cloud GPU spend.
+     - **(d) Cloud Run GPU vs. Executor paper cost/latency audit (design-only, `$0`)**: document the
+       exact break-even external traffic, scale-to-zero cold-start (`~18–25 s` on `1× L4` + GCS volume
+       mount vs `~3–5 s` warm batched vLLM), and per-package cost (`~$0.002`/pkg) so we know precisely
+       when (if ever) an external `ailang-ai-linter` cloud service is justified over Studio executors.
+     - **(e) Clause 2 self-training flywheel**: bank every non-vacuous Z3-proved `(function, contract, tests)`
+       triple into the compiler-graded self-training pool for future `12B` and `27B` rounds.
 
 ---
 **Document created**: 2026-12-15 (attended draft). Iteration 0 ratifies it with Mark before any
