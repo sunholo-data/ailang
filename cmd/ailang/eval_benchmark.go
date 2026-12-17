@@ -178,19 +178,20 @@ func runSingleBenchmark(ctx context.Context, model, benchmarkID, lang, condition
 	// - Python: prompts/python.md guidelines + "## Task" + benchmark task
 	var prompt string
 	var actualPromptVersion string
+	effectivePromptVersion := eval_harness.ResolveModelPromptVersion(model, lang, promptVersion)
 
-	if promptVersion != "" && lang != "python" {
-		// Explicit version specified via --prompt-version flag (AILANG only)
+	if effectivePromptVersion != "" && lang != "python" {
+		// Explicit version specified via --prompt-version flag or model default_prompt_version (AILANG only)
 		loader, err := eval_harness.NewPromptLoader("prompts/versions.json")
 		if err != nil {
 			return false, fmt.Errorf("failed to create prompt loader: %w", err)
 		}
-		customPrompt, err := loader.LoadPrompt(promptVersion)
+		customPrompt, err := loader.LoadPrompt(effectivePromptVersion)
 		if err != nil {
 			return false, fmt.Errorf("failed to load prompt version: %w", err)
 		}
 		prompt = customPrompt
-		actualPromptVersion = promptVersion
+		actualPromptVersion = effectivePromptVersion
 		// Append task description from spec
 		taskDesc := spec.TaskPrompt
 		if taskDesc == "" {

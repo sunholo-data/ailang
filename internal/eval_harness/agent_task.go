@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/sunholo-data/ailang/internal/executor"
 	"github.com/sunholo-data/ailang/internal/modelreg"
+	"os"
 	"strings"
 	"time"
 )
@@ -115,6 +116,23 @@ func BuildEvalExecutorTask(spec *BenchmarkSpec, config *MultiExecutorConfig, mod
 					task.Metadata = make(map[string]string)
 				}
 				task.Metadata["motoko_profile"] = cfg.MotokoProfile
+			}
+			if cfg.MinimalHarnessContext {
+				task.MinimalHarnessContext = true
+			}
+			if os.Getenv("AILANG_FORCE_AB_MICRORAG") != "1" {
+				switch strings.ToLower(strings.TrimSpace(cfg.DefaultMicrorag)) {
+				case "off":
+					if task.ExtraEnv == nil {
+						task.ExtraEnv = make(map[string]string, 1)
+					}
+					task.ExtraEnv["AILANG_MICRORAG_ENABLED"] = "0"
+				case "on":
+					if task.ExtraEnv == nil {
+						task.ExtraEnv = make(map[string]string, 1)
+					}
+					task.ExtraEnv["AILANG_MICRORAG_ENABLED"] = "1"
+				}
 			}
 			// M-EVAL-COST-AND-SPEED-BUDGETS (v0.16.0): populate Task.Budget
 			// from the resolved per-model cost ceiling. Wall-clock Timeout

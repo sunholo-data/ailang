@@ -1,0 +1,85 @@
+{
+  "sprint_id": "M-EVAL-AILANG-12B-ROTATION",
+  "design_doc": "design_docs/planned/v1_0_3/m-eval-ailang-12b-rotation.md",
+  "sprint_plan": "design_docs/planned/v1_0_3/m-eval-ailang-12b-rotation-sprint-plan.md",
+  "status": "in_progress",
+  "created": "2026-12-17T14:42:00+01:00",
+  "github_issues": [],
+  "registry_reuse": [
+    {
+      "milestone": "M1_MODEL_DEFAULTS_AND_REGISTRY",
+      "package": "",
+      "action": "none",
+      "reason": "Go modelreg/eval_harness struct additions and YAML/JSON model configuration; not an AILANG .ail package capability"
+    },
+    {
+      "milestone": "M2_RIG_ROTATION_WIRING",
+      "package": "",
+      "action": "none",
+      "reason": "Shell launchd rotation scripts and plist configuration"
+    },
+    {
+      "milestone": "M3_INITIAL_PLACEMENT_AND_PUBLISH",
+      "package": "",
+      "action": "none",
+      "reason": "Operational rig eval run and unified dashboard publish"
+    }
+  ],
+  "velocity": {
+    "target_loc_per_day": 300,
+    "estimated_total_loc": 290,
+    "estimated_days": 1
+  },
+  "features": [
+    {
+      "id": "M1_MODEL_DEFAULTS_AND_REGISTRY",
+      "description": "Add DefaultPromptVersion, DefaultMicrorag, and MinimalHarnessContext to ModelConfig and register motoko-ailang-12b, pi-ailang-12b, and ollama-ailang-12b in models.yml and models.mission.json",
+      "estimated_loc": 195,
+      "dependencies": [],
+      "acceptance_criteria": [
+        "TST-12B-01: ModelConfig parses default_prompt_version, default_microrag, minimal_harness_context and Validate rejects invalid default_microrag",
+        "TST-12B-02: ResolveModelPromptVersion defaults to cfg.DefaultPromptVersion for AILANG when CLI --prompt-version is empty and respects CLI override",
+        "TST-12B-03: BuildEvalExecutorTask applies MinimalHarnessContext and DefaultMicrorag=off (overriding suite --microrag on) and omits dialect-traps card",
+        "TST-12B-04: motoko-ailang-12b, pi-ailang-12b, and ollama-ailang-12b pass TestPiModelsConfigMatchesRegistry, TestLocalEvalRowsRequireLeasedProvider, and TestModels_DefaultThinkingIsExplicit"
+      ],
+      "passes": null,
+      "started": "2026-12-17T14:42:00+01:00",
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M2_RIG_ROTATION_WIRING",
+      "description": "Raise OLLAMA_MAX_LOADED_MODELS to 3, wire OS_FILLER_AILANG_ONLY_MODELS into os-rotation-filler.sh AILANG pass, update os-release-snapshot.sh, and install binary + pi config",
+      "estimated_loc": 65,
+      "dependencies": [
+        "M1_MODEL_DEFAULTS_AND_REGISTRY"
+      ],
+      "acceptance_criteria": [
+        "TST-12B-05: dev.ollama.serve.plist sets OLLAMA_MAX_LOADED_MODELS=3, os-rotation-filler.sh rotates OS_FILLER_AILANG_ONLY_MODELS in AILANG-only pass, and bash -n passes",
+        "Clean ailang binary installed via make quick-install and eval-suite --dry-run resolves motoko-ailang-12b and pi-ailang-12b",
+        "Changelog fragment added under changelogs/unreleased/ and make check-changelog + make check-file-sizes pass"
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M3_INITIAL_PLACEMENT_AND_PUBLISH",
+      "description": "Reload Ollama slots=3 under rig lock, run standard core+frontier anchored ELO and initial agent placement on v1.0.2, and publish unified + OS leaderboards",
+      "estimated_loc": 30,
+      "dependencies": [
+        "M2_RIG_ROTATION_WIRING"
+      ],
+      "acceptance_criteria": [
+        "Live agent run on motoko-ailang-12b and pi-ailang-12b banks valid rows (ft-compact-v1, microrag=off, ollama_12b) into eval_results/rotation/os-rolling/v1.0.2/agent/",
+        "Standard-mode ollama-ailang-12b core,frontier anchored ELO persisted into observatory.db and banked into cloud-rolling/os-rolling",
+        "os-release-snapshot.sh v1.0.2 and publish-unified-dashboard.sh v1.0.2 refresh latest.json and os/latest.json with AILANG 12B rows"
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    }
+  ]
+}

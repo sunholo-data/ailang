@@ -24,7 +24,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 VERSION="${1:?usage: os-release-snapshot.sh <ailang-version> [--reset]}"
 RESET=0; [ "${2:-}" = "--reset" ] && RESET=1
-ACTIVE_PATTERN="${ACTIVE_PATTERN:-qwen3-6}"
+ACTIVE_PATTERN="${ACTIVE_PATTERN:-qwen3-8|ailang-12b}"
 ROLL="eval_results/rotation/os-rolling"
 LATEST="docs/static/benchmarks/os/latest.json"
 HISTORY="docs/static/benchmarks/os/history.json"
@@ -97,9 +97,12 @@ PY
 #    what destroyed v0.29.2's raw per-run files on the v0.30.0 release day
 #    (2026-07-19) and would have wiped each version's history at the next release.
 if [ "$RESET" = "1" ]; then
-  n=$(find "$ROLL" -type d -name "v[0-9]*" -prune -o -type f -name "*${ACTIVE_PATTERN}*" -print 2>/dev/null | wc -l | tr -d ' ')
-  find "$ROLL" -type d -name "v[0-9]*" -prune -o -type f -name "*${ACTIVE_PATTERN}*" -exec rm -f {} + 2>/dev/null || true
-  echo "reset: cleared $n active-model (*${ACTIVE_PATTERN}*) files from the root accumulator; version banks + retired models kept"
+  n=0
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    rm -f "$f" && n=$((n + 1))
+  done < <(find "$ROLL" -type d -name "v[0-9]*" -prune -o -type f -print 2>/dev/null | grep -E "$ACTIVE_PATTERN" || true)
+  echo "reset: cleared $n active-model (/$ACTIVE_PATTERN/) files from the root accumulator; version banks + retired models kept"
   # latest.json intentionally NOT republished here: it keeps showing this (old)
   # version's final snapshot until the rotation banks the first results for the
   # NEW version and the filler's 7b snapshot flips it — always honest about what
