@@ -115,6 +115,13 @@ func (fc *funcCompiler) classifyCallee(e stmt.Expr) (calleeKind, string, error) 
 		}
 		return 0, "", fmt.Errorf("compiler: call to unbound name %q", ex.Name)
 	case stmt.GlobalRef:
+		if ex.Module == "$builtin" {
+			key, err := fc.builtinFunc(ex.Name)
+			if err != nil {
+				return 0, "", err
+			}
+			return calleeTopLevel, key, nil
+		}
 		canonical := canonicalFuncName(ex.Module, ex.Name)
 		if _, ok := fc.funcIdx[canonical]; ok {
 			return fc.topLevelCallee(canonical)

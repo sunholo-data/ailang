@@ -60,6 +60,13 @@ func (fc *funcCompiler) compileExpr(e stmt.Expr) (uint8, error) {
 	case stmt.GlobalRef:
 		// A bare GlobalRef is a first-class function reference. Materialize
 		// it as a closure value in a fresh register.
+		if e.Module == "$builtin" {
+			key, err := fc.builtinFunc(e.Name)
+			if err != nil {
+				return 0, err
+			}
+			return fc.compileTopLevelRef(key)
+		}
 		key := canonicalFuncName(e.Module, e.Name)
 		if _, ok := fc.funcIdx[key]; !ok {
 			// Fall back to bare name for compatibility with programs that
