@@ -112,7 +112,7 @@ func TestMapKeyUnsupportedSameErrorBothEngines(t *testing.T) {
 	}{
 		{"function", &eval.FunctionValue{}, bytecode.Value{Tag: bytecode.TagClosure, Obj: &bytecode.ClosureObj{}}},
 		{"list", &eval.ListValue{}, bytecode.NewList(nil)},
-		{"map", &eval.MapValue{Entries: map[string]*eval.MapEntry{}}, bytecode.NewMap(nil)},
+		{"map", eval.NewMap(), bytecode.NewMap(nil)},
 	}
 	for _, c := range cases {
 		_, eerr := eval.MapKey(et(ei(1), c.ev))
@@ -134,7 +134,7 @@ func TestMapKeyUnsupportedSameErrorBothEngines(t *testing.T) {
 
 // A map with structured keys survives the bridge both ways, keys intact.
 func TestStructuredKeyMapCrossesBridge(t *testing.T) {
-	m := &eval.MapValue{Entries: map[string]*eval.MapEntry{}}
+	m := eval.NewMap()
 	for _, k := range []eval.Value{et(ei(1), ei(2)), et(ei(10), ei(0)), et(ei(2), ei(-1))} {
 		var err error
 		m, err = m.Insert(k, eb(true))
@@ -146,12 +146,13 @@ func TestStructuredKeyMapCrossesBridge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for k, e := range bc.AsMap().Entries {
+	bc.AsMap().ForEach(func(k string, e bytecode.MapEntry) bool {
 		recomputed, err := bytecode.MapKey(e.Key)
 		if err != nil || recomputed != k {
 			t.Fatalf("VM recomputes a different key for %s: %q vs carried %q (%v)", e.Key, recomputed, k, err)
 		}
-	}
+		return true
+	})
 	if _, ok, err := bc.AsMap().Lookup(bytecode.NewTuple([]bytecode.Value{bytecode.NewInt(10), bytecode.NewInt(0)})); err != nil || !ok {
 		t.Fatalf("VM lookup of an evaluator-built tuple key: ok=%v err=%v", ok, err)
 	}

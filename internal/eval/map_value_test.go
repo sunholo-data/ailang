@@ -121,7 +121,7 @@ func TestMapKey_UnsupportedTypes(t *testing.T) {
 
 // TestMapValue_EmptyMap tests operations on empty map
 func TestMapValue_EmptyMap(t *testing.T) {
-	m := &MapValue{Entries: make(map[string]*MapEntry)}
+	m := NewMap()
 
 	if m.Size() != 0 {
 		t.Errorf("empty map Size() = %d, want 0", m.Size())
@@ -136,7 +136,7 @@ func TestMapValue_EmptyMap(t *testing.T) {
 
 // TestMapValue_InsertAndLookup tests basic insert/lookup
 func TestMapValue_InsertAndLookup(t *testing.T) {
-	m := &MapValue{Entries: make(map[string]*MapEntry)}
+	m := NewMap()
 
 	m2, err := m.Insert(&StringValue{Value: "a"}, &IntValue{Value: 1})
 	if err != nil {
@@ -162,7 +162,7 @@ func TestMapValue_InsertAndLookup(t *testing.T) {
 
 // TestMapValue_InsertOverwrite tests that insert overwrites existing keys
 func TestMapValue_InsertOverwrite(t *testing.T) {
-	m := &MapValue{Entries: make(map[string]*MapEntry)}
+	m := NewMap()
 	m, _ = m.Insert(&StringValue{Value: "x"}, &IntValue{Value: 1})
 	m2, _ := m.Insert(&StringValue{Value: "x"}, &IntValue{Value: 99})
 
@@ -180,7 +180,7 @@ func TestMapValue_InsertOverwrite(t *testing.T) {
 
 // TestMapValue_Remove tests key removal
 func TestMapValue_Remove(t *testing.T) {
-	m := &MapValue{Entries: make(map[string]*MapEntry)}
+	m := NewMap()
 	m, _ = m.Insert(&StringValue{Value: "a"}, &IntValue{Value: 1})
 	m, _ = m.Insert(&StringValue{Value: "b"}, &IntValue{Value: 2})
 
@@ -203,7 +203,7 @@ func TestMapValue_Remove(t *testing.T) {
 
 // TestMapValue_RemoveNonexistent tests removing a key that doesn't exist
 func TestMapValue_RemoveNonexistent(t *testing.T) {
-	m := &MapValue{Entries: make(map[string]*MapEntry)}
+	m := NewMap()
 	m, _ = m.Insert(&StringValue{Value: "a"}, &IntValue{Value: 1})
 
 	m2, _ := m.Remove(&StringValue{Value: "z"})
@@ -215,7 +215,7 @@ func TestMapValue_RemoveNonexistent(t *testing.T) {
 // TestMapValue_StringDeterministic runs with -count=20 to verify deterministic output.
 // Go map iteration is random, so this catches nondeterminism in String().
 func TestMapValue_StringDeterministic(t *testing.T) {
-	m := &MapValue{Entries: make(map[string]*MapEntry)}
+	m := NewMap()
 	m, _ = m.Insert(&StringValue{Value: "cherry"}, &IntValue{Value: 3})
 	m, _ = m.Insert(&StringValue{Value: "apple"}, &IntValue{Value: 1})
 	m, _ = m.Insert(&StringValue{Value: "banana"}, &IntValue{Value: 2})

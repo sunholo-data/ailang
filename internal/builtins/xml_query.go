@@ -503,7 +503,7 @@ func makeXmlGetAttrMapType() types.Type {
 }
 
 func xmlGetAttrMapImpl(_ *effects.EffContext, args []eval.Value) (eval.Value, error) {
-	empty := &eval.MapValue{Entries: make(map[string]*eval.MapEntry)}
+	empty := eval.NewMap()
 	tv, ok := args[0].(*eval.TaggedValue)
 	if !ok || tv.CtorName != "Element" {
 		return empty, nil
@@ -534,7 +534,7 @@ func xmlGetAttrMapImpl(_ *effects.EffContext, args []eval.Value) (eval.Value, er
 		// Last write wins on duplicate names (overwrites prior entry).
 		entries[canonKey] = &eval.MapEntry{Key: keyVal, Value: &eval.StringValue{Value: valVal.Value}}
 	}
-	return &eval.MapValue{Entries: entries}, nil
+	return eval.NewMapFromGoMap(entries), nil
 }
 
 // ============================================================================

@@ -119,10 +119,16 @@ func hasClosure(v bytecode.Value) bool {
 			}
 		}
 	case bytecode.TagMap:
-		for _, entry := range v.AsMap().Entries {
+		found := false
+		v.AsMap().ForEach(func(_ string, entry bytecode.MapEntry) bool {
 			if hasClosure(entry.Key) || hasClosure(entry.Value) {
-				return true
+				found = true
+				return false
 			}
+			return true
+		})
+		if found {
+			return true
 		}
 	}
 	return false
@@ -161,30 +167,39 @@ func runtimeEqChecked(lhs, rhs bytecode.Value) (bool, error) {
 		return runtimeEqAllChecked(lhs.Obj.(*bytecode.TupleObj).Elems, rhs.Obj.(*bytecode.TupleObj).Elems)
 	case bytecode.TagMap:
 		m1, m2 := lhs.AsMap(), rhs.AsMap()
-		if len(m1.Entries) != len(m2.Entries) {
+		if m1.Len() != m2.Len() {
 			if hasClosure(lhs) || hasClosure(rhs) {
 				return false, errClosureEq()
 			}
 			return false, nil
 		}
-		for k, v := range m1.Entries {
-			o, ok := m2.Entries[k]
+		equal := true
+		var eqErr error
+		m1.ForEach(func(k string, v bytecode.MapEntry) bool {
+			o, ok := m2.GetCanonical(k)
 			if !ok {
-				if hasClosure(lhs) || hasClosure(rhs) {
-					return false, errClosureEq()
-				}
-				return false, nil
+				equal = false
+				return false
 			}
 			eq, err := runtimeEqChecked(v.Value, o.Value)
 			if err != nil {
-				return false, err
+				eqErr = err
+				return false
 			}
 			if !eq {
-				if hasClosure(lhs) || hasClosure(rhs) {
-					return false, errClosureEq()
-				}
-				return false, nil
+				equal = false
+				return false
 			}
+			return true
+		})
+		if eqErr != nil {
+			return false, eqErr
+		}
+		if !equal {
+			if hasClosure(lhs) || hasClosure(rhs) {
+				return false, errClosureEq()
+			}
+			return false, nil
 		}
 		return true, nil
 	case bytecode.TagArray:

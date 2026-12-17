@@ -85,5 +85,5 @@ func builtinMapSize(args []bytecode.Value) (bytecode.Value, error) {
 	if err != nil {
 		return bytecode.Value{}, err
 	}
-	return bytecode.NewInt(int64(len(m.Entries))), nil
+	return bytecode.NewInt(int64(m.Len())), nil
 }

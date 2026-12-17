@@ -60,15 +60,16 @@ func toVMForShow(t testing.TB, v eval.Value) bytecode.Value {
 		}
 		return bytecode.NewRecord(fields)
 	case *eval.MapValue:
-		entries := make(map[string]bytecode.MapEntry, len(x.Entries))
-		for _, e := range x.Entries {
+		entries := make(map[string]bytecode.MapEntry, x.Size())
+		x.ForEach(func(_ string, e *eval.MapEntry) bool {
 			k := toVMForShow(t, e.Key)
 			enc, err := bytecode.MapKey(k)
 			if err != nil {
 				t.Fatalf("VM map key %s: %v", eval.Show(e.Key), err)
 			}
 			entries[enc] = bytecode.MapEntry{Key: k, Value: toVMForShow(t, e.Value)}
-		}
+			return true
+		})
 		return bytecode.NewMap(entries)
 	case *eval.TaggedValue:
 		return bytecode.NewADT(0, x.CtorName, conv(x.Fields))
@@ -103,13 +104,13 @@ func sRec(kv ...any) eval.Value {
 	return r
 }
 func sMap(t testing.TB, kv ...eval.Value) eval.Value {
-	m := &eval.MapValue{Entries: map[string]*eval.MapEntry{}}
+	m := eval.NewMap()
 	for i := 0; i < len(kv); i += 2 {
-		k, err := eval.MapKey(kv[i])
+		var err error
+		m, err = m.Insert(kv[i], kv[i+1])
 		if err != nil {
 			t.Fatal(err)
 		}
-		m.Entries[k] = &eval.MapEntry{Key: kv[i], Value: kv[i+1]}
 	}
 	return m
 }
@@ -636,10 +637,11 @@ func checkNestedStringsRelex(t *testing.T, v eval.Value) {
 				walk(e)
 			}
 		case *eval.MapValue:
-			for _, e := range x.Entries {
+			x.ForEach(func(_ string, e *eval.MapEntry) bool {
 				walk(e.Key)
 				walk(e.Value)
-			}
+				return true
+			})
 		}
 	}
 	walk(v)
@@ -689,16 +691,12 @@ func structKey(v eval.Value) string {
 			}
 			b.WriteByte(')')
 		case *eval.MapValue:
-			keys := make([]string, 0, len(x.Entries))
-			for k := range x.Entries {
-				keys = append(keys, k)
-			}
-			sort.Strings(keys)
-			fmt.Fprintf(&b, "M%d(", len(keys))
-			for _, k := range keys {
-				walk(x.Entries[k].Key)
-				walk(x.Entries[k].Value)
-			}
+			fmt.Fprintf(&b, "M%d(", x.Size())
+			x.ForEach(func(_ string, e *eval.MapEntry) bool {
+				walk(e.Key)
+				walk(e.Value)
+				return true
+			})
 			b.WriteByte(')')
 		default:
 			panic(fmt.Sprintf("structKey: %T", v))

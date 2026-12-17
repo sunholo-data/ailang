@@ -15,13 +15,13 @@ func TestShowSpecRowsEvaluator(t *testing.T) {
 	str := func(s string) Value { return &StringValue{Value: s} }
 	i := func(n int) Value { return &IntValue{Value: n} }
 	f := func(x float64) Value { return &FloatValue{Value: x} }
-	m := &MapValue{Entries: map[string]*MapEntry{}}
+	m := NewMap()
 	for _, kv := range [][2]Value{{i(9), str("a")}, {i(10), str("b")}, {i(2), str("c")}} {
-		k, err := MapKey(kv[0])
+		var err error
+		m, err = m.Insert(kv[0], kv[1])
 		if err != nil {
 			t.Fatal(err)
 		}
-		m.Entries[k] = &MapEntry{Key: kv[0], Value: kv[1]}
 	}
 	deep := Value(&TaggedValue{CtorName: "Z"})
 	for n := 0; n < 3; n++ {
@@ -48,7 +48,7 @@ func TestShowSpecRowsEvaluator(t *testing.T) {
 		{&RecordValue{Fields: map[string]Value{"b": str("two"), "a": i(1)}}, `{a: 1, b: "two"}`},
 		{&RecordValue{Fields: map[string]Value{}}, "{}"},
 		{m, `Map{10: "b", 2: "c", 9: "a"}`},
-		{&MapValue{Entries: map[string]*MapEntry{}}, "Map{}"},
+		{NewMap(), "Map{}"},
 		{&TaggedValue{CtorName: "Named", Fields: []Value{str("n\"m"), &TaggedValue{CtorName: "Dot"}}}, `Named("n\"m", Dot)`},
 		{deep, "S(S(S(Z)))"},
 		{&BytesValue{Value: []byte(strings.Repeat("\x01", 40))}, "<bytes:" + strings.Repeat("01", 40) + ">"},

@@ -2,7 +2,6 @@ package builtins
 
 import (
 	"fmt"
-	"sort"
 
 	"github.com/sunholo-data/ailang/internal/effects"
 	"github.com/sunholo-data/ailang/internal/eval"
@@ -10,9 +9,9 @@ import (
 )
 
 // Map builtin functions for AILANG
-// These provide O(1) lookup operations on immutable hash maps.
+// These provide O(log n) persistent operations on immutable ordered maps.
 // Keys are any value internal/pcoll can encode (int, string, bool, float,
-// unit, and tuples/records/constructors of those); updates are copy-on-write (O(n)).
+// unit, and tuples/records/constructors of those).
 
 func init() {
 	registerMapEmpty()
@@ -47,16 +46,6 @@ func mapMakeNone() eval.Value {
 		CtorName:   "None",
 		Fields:     []eval.Value{},
 	}
-}
-
-// sortedCanonicalKeys returns the canonical keys of a map in sorted order (A1 determinism)
-func sortedCanonicalKeys(m *eval.MapValue) []string {
-	keys := make([]string, 0, len(m.Entries))
-	for k := range m.Entries {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
 }
 
 // ============================================================================
@@ -97,7 +86,7 @@ func makeMapEmptyType() types.Type {
 
 func mapEmptyImpl(_ *effects.EffContext, args []eval.Value) (eval.Value, error) {
 	// args[0] is unit — ignore it
-	return &eval.MapValue{Entries: make(map[string]*eval.MapEntry)}, nil
+	return eval.NewMap(), nil
 }
 
 // ============================================================================
@@ -404,11 +393,11 @@ func mapKeysImpl(_ *effects.EffContext, args []eval.Value) (eval.Value, error) {
 	if !ok {
 		return nil, fmt.Errorf("map_keys: expected Map, got %T", args[0])
 	}
-	sortedKeys := sortedCanonicalKeys(m)
-	elements := make([]eval.Value, len(sortedKeys))
-	for i, k := range sortedKeys {
-		elements[i] = m.Entries[k].Key
-	}
+	elements := make([]eval.Value, 0, m.Size())
+	m.ForEach(func(_ string, entry *eval.MapEntry) bool {
+		elements = append(elements, entry.Key)
+		return true
+	})
 	return &eval.ListValue{Elements: elements}, nil
 }
 
@@ -456,11 +445,11 @@ func mapValuesImpl(_ *effects.EffContext, args []eval.Value) (eval.Value, error)
 	if !ok {
 		return nil, fmt.Errorf("map_values: expected Map, got %T", args[0])
 	}
-	sortedKeys := sortedCanonicalKeys(m)
-	elements := make([]eval.Value, len(sortedKeys))
-	for i, k := range sortedKeys {
-		elements[i] = m.Entries[k].Value
-	}
+	elements := make([]eval.Value, 0, m.Size())
+	m.ForEach(func(_ string, entry *eval.MapEntry) bool {
+		elements = append(elements, entry.Value)
+		return true
+	})
 	return &eval.ListValue{Elements: elements}, nil
 }
 
@@ -529,7 +518,7 @@ func mapFromListImpl(_ *effects.EffContext, args []eval.Value) (eval.Value, erro
 			Value: tuple.Elements[1],
 		}
 	}
-	return &eval.MapValue{Entries: entries}, nil
+	return eval.NewMapFromGoMap(entries), nil
 }
 
 // ============================================================================
@@ -578,11 +567,10 @@ func mapToListImpl(_ *effects.EffContext, args []eval.Value) (eval.Value, error)
 	if !ok {
 		return nil, fmt.Errorf("map_to_list: expected Map, got %T", args[0])
 	}
-	sortedKeys := sortedCanonicalKeys(m)
-	elements := make([]eval.Value, len(sortedKeys))
-	for i, k := range sortedKeys {
-		entry := m.Entries[k]
-		elements[i] = &eval.TupleValue{Elements: []eval.Value{entry.Key, entry.Value}}
-	}
+	elements := make([]eval.Value, 0, m.Size())
+	m.ForEach(func(_ string, entry *eval.MapEntry) bool {
+		elements = append(elements, &eval.TupleValue{Elements: []eval.Value{entry.Key, entry.Value}})
+		return true
+	})
 	return &eval.ListValue{Elements: elements}, nil
 }

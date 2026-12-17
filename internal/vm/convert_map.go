@@ -7,34 +7,47 @@ import (
 )
 
 func mapToEval(m *bytecode.MapObj, display bool) (eval.Value, error) {
-	entries := make(map[string]*eval.MapEntry, len(m.Entries))
-	for _, k := range m.SortedKeys() {
-		e := m.Entries[k]
+	entries := make(map[string]*eval.MapEntry, m.Len())
+	var convErr error
+	m.ForEach(func(k string, e bytecode.MapEntry) bool {
 		key, err := bytecodeToEval(e.Key, display)
 		if err != nil {
-			return nil, err
+			convErr = err
+			return false
 		}
 		val, err := bytecodeToEval(e.Value, display)
 		if err != nil {
-			return nil, fmt.Errorf("map[%s]: %w", k, err)
+			convErr = fmt.Errorf("map[%s]: %w", k, err)
+			return false
 		}
 		entries[k] = &eval.MapEntry{Key: key, Value: val}
+		return true
+	})
+	if convErr != nil {
+		return nil, convErr
 	}
-	return &eval.MapValue{Entries: entries}, nil
+	return eval.NewMapFromGoMap(entries), nil
 }
 
 func mapFromEval(m *eval.MapValue) (bytecode.Value, error) {
-	entries := make(map[string]bytecode.MapEntry, len(m.Entries))
-	for k, e := range m.Entries {
+	entries := make(map[string]bytecode.MapEntry, m.Size())
+	var convErr error
+	m.ForEach(func(k string, e *eval.MapEntry) bool {
 		key, err := EvalToBytecode(e.Key)
 		if err != nil {
-			return bytecode.Value{}, err
+			convErr = err
+			return false
 		}
 		val, err := EvalToBytecode(e.Value)
 		if err != nil {
-			return bytecode.Value{}, fmt.Errorf("map[%s]: %w", k, err)
+			convErr = fmt.Errorf("map[%s]: %w", k, err)
+			return false
 		}
 		entries[k] = bytecode.MapEntry{Key: key, Value: val}
+		return true
+	})
+	if convErr != nil {
+		return bytecode.Value{}, convErr
 	}
 	return bytecode.NewMap(entries), nil
 }
