@@ -188,6 +188,25 @@ func runOneMutantManifest(manifestPath string, opts verifyMutantsOptions) Manife
 		return mr
 	}
 
+	// Resolve and validate manifest test inputs before baseline verify or mutant work.
+	testPaths := make([]string, 0, len(m.Tests))
+	for _, tp := range m.Tests {
+		resolved := resolveManifestPath(manifestDir, tp)
+		testBytes, err := os.ReadFile(resolved)
+		if err != nil {
+			mr.Error = fmt.Sprintf("cannot read test %q: %v", resolved, err)
+			return mr
+		}
+		tLex := lexer.New(string(testBytes), resolved)
+		tParser := parser.New(tLex)
+		tParser.ParseFile()
+		if len(tParser.Errors()) > 0 {
+			mr.Error = fmt.Sprintf("test file %q has syntax errors: %v", resolved, tParser.Errors()[0])
+			return mr
+		}
+		testPaths = append(testPaths, resolved)
+	}
+
 	// Baseline verify of unmutated source.
 	baseReport, baseErr := verifySourceCode(sourcePath, srcCode, opts)
 	if baseErr != nil {
@@ -202,11 +221,6 @@ func runOneMutantManifest(manifestPath string, opts verifyMutantsOptions) Manife
 		}
 	}
 	sort.Strings(mr.BaselineVerified)
-
-	testPaths := make([]string, 0, len(m.Tests))
-	for _, tp := range m.Tests {
-		testPaths = append(testPaths, resolveManifestPath(manifestDir, tp))
-	}
 
 	coveredFuncs := make(map[string]bool)
 	for _, entry := range m.Mutants {
@@ -355,11 +369,16 @@ func evaluateOneMutant(
 	}
 
 	// 2. Try to kill by tests (inline/named tests in mutated file + manifest tests).
-	failed := runMutantTests(scratchDir, sourcePath, scratchSource, testPaths)
-	if len(failed) > 0 {
+	outcome := runMutantTests(scratchDir, sourcePath, scratchSource, testPaths)
+	if len(outcome.inputErrors) > 0 {
+		res.Status = "INVALID"
+		res.Detail = fmt.Sprintf("test input error: %s", strings.Join(outcome.inputErrors, "; "))
+		return res
+	}
+	if len(outcome.failedTests) > 0 {
 		res.Status = "KILLED"
 		res.KilledBy = "test"
-		res.FailedTests = failed
+		res.FailedTests = outcome.failedTests
 		return res
 	}
 
@@ -399,19 +418,24 @@ func verifySourceCode(filename, code string, opts verifyMutantsOptions) (*smt.Ve
 	return report, nil
 }
 
-func runMutantTests(scratchDir, origSourcePath, scratchSource string, testPaths []string) []string {
+type mutantTestOutcome struct {
+	failedTests []string // real failing assertions — the ONLY input that may credit a kill
+	inputErrors []string // unreadable/unwritable test inputs — must NEVER credit a kill
+}
+
+func runMutantTests(scratchDir, origSourcePath, scratchSource string, testPaths []string) mutantTestOutcome {
 	cfg := ailangTesting.TestConfig{
 		WorkspaceRoot: scratchDir,
 		SeedMode:      ailangTesting.SeedModeDerived,
 	}
-	var failed []string
+	var outcome mutantTestOutcome
 
 	if res := runTestFile(scratchSource, cfg); res != nil && res.FailedTests > 0 {
-		failed = append(failed, collectFailedTestNames(res)...)
+		outcome.failedTests = append(outcome.failedTests, collectFailedTestNames(res)...)
 	}
 
 	if len(testPaths) == 0 {
-		return failed
+		return outcome
 	}
 
 	// Mirror sibling .ail and ailang.toml files from source directory into scratchDir
@@ -435,18 +459,21 @@ func runMutantTests(scratchDir, origSourcePath, scratchSource string, testPaths 
 	for _, tp := range testPaths {
 		target := filepath.Join(scratchDir, filepath.Base(tp))
 		if _, err := os.Stat(target); err != nil {
-			if data, err := os.ReadFile(tp); err == nil {
-				_ = os.WriteFile(target, data, 0644)
-			} else {
-				failed = append(failed, fmt.Sprintf("read %s: %v", tp, err))
+			data, err := os.ReadFile(tp)
+			if err != nil {
+				outcome.inputErrors = append(outcome.inputErrors, fmt.Sprintf("read %s: %v", tp, err))
+				continue
+			}
+			if err := os.WriteFile(target, data, 0644); err != nil {
+				outcome.inputErrors = append(outcome.inputErrors, fmt.Sprintf("write %s: %v", target, err))
 				continue
 			}
 		}
 		if res := runTestFile(target, cfg); res != nil && res.FailedTests > 0 {
-			failed = append(failed, collectFailedTestNames(res)...)
+			outcome.failedTests = append(outcome.failedTests, collectFailedTestNames(res)...)
 		}
 	}
-	return failed
+	return outcome
 }
 
 func collectFailedTestNames(res *ailangTesting.SuiteResult) []string {
