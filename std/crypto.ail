@@ -109,3 +109,22 @@ export pure func constantTimeEqual(a: string, b: string) -> bool = _crypto_const
 --   }
 export pure func rsaVerifyPKCS1v15(message: bytes, signature: bytes, publicKeyPEM: string) -> Result[bool, string] =
   _crypto_rsa_verify_pkcs1v15(message, signature, publicKeyPEM)
+
+-- RSA PKCS#1 v1.5 signature verification with SHA-256 using JWK (n, e)
+--
+-- Verifies that `signature` is a valid RSA-SHA256 signature of `message`
+-- using a JWK RSA public key given by its unpadded base64url-encoded
+-- modulus `nB64Url` and public exponent `eB64Url` (per RFC 7518 §6.3.1).
+--
+-- Enforces strict key validation (>= 2048-bit odd modulus, odd exponent >= 3).
+--
+-- Args:
+--   message: bytes - The original message that was signed
+--   signature: bytes - The RSA signature to verify
+--   nB64Url: string - Unpadded base64url-encoded RSA modulus (JWK 'n')
+--   eB64Url: string - Unpadded base64url-encoded RSA public exponent (JWK 'e')
+--
+-- Returns:
+--   Result[bool, string] - Ok(true) if valid, Ok(false) if invalid, Err if key error
+export pure func rsaVerifyPKCS1v15JWK(message: bytes, signature: bytes, nB64Url: string, eB64Url: string) -> Result[bool, string] =
+  _crypto_rsa_verify_jwk(message, signature, nB64Url, eB64Url)
