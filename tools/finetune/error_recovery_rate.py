@@ -30,6 +30,18 @@ def strip_meta(text: str) -> str:
     return text.strip()
 
 
+def _strip_microrag_tail(text: str) -> str:
+    """Remove trailing auto-injected micro-RAG context blocks from tool outputs."""
+    if not text:
+        return ""
+    return re.sub(
+        r"\n+\[(?:μRAG|microrag)[^\n\]]*\]:.*$",
+        "",
+        text,
+        flags=re.S | re.I,
+    ).strip()
+
+
 def relpath(p: Optional[str], cwd: Optional[str]) -> Optional[str]:
     if not p:
         return p
@@ -76,45 +88,87 @@ def map_pi(name: Optional[str], a: Optional[dict]):
     if name in ("bash", "read", "write"):
         return name, a
     if name == "edit":
-        return "edit", {"path": a.get("path"), "edits": a.get("edits") or []}
+        edits = a.get("edits")
+        if not edits and ("oldText" in a or "newText" in a or "old_text" in a or "new_text" in a):
+            edits = [{"oldText": a.get("oldText") or a.get("old_text", ""),
+                      "newText": a.get("newText") or a.get("new_text", "")}]
+        return "edit", {"path": a.get("path"), "edits": edits or []}
     if name in ("ailang_read", "world_ailang-read"):
         return "read", {"path": a.get("path")}
-    if name in ("ailang_check", "world_ailang-check"):
-        return "bash", {"command": f"ailang check {a.get('path', '')}"}
-    if name in ("ailang_run", "world_ailang-run"):
-        return "bash", {"command": f"ailang run {a.get('path', '')}"}
-    if name == "world_ailang-edit":
+    if name in ("ailang_write", "world_ailang-write"):
+        return "write", {"path": a.get("path"), "content": a.get("content", "")}
+    if name in ("ailang_edit", "world_ailang-edit"):
         return "edit", {"path": a.get("path"), "edits": [{"oldText": a.get("old_text", ""), "newText": a.get("new_text", "")}]}
+    if name in ("ailang_check", "world_ailang-check", "ailang_verify", "world_ailang-verify"):
+        return "ailang_check", {"path": a.get("path"), "command": f"ailang check {a.get('path', '')}".strip()}
+    if name in ("ailang_run", "world_ailang-run"):
+        return "ailang_run", {"path": a.get("path"), "command": f"ailang run {a.get('path', '')}".strip()}
+    if name == "ailang_cli":
+        op = str(a.get("op") or "").strip()
+        target = a.get("path") or a.get("package") or ""
+        return "bash", {"command": f"ailang {op} {target}".strip()}
     return None
 
 
 def map_motoko(name: Optional[str], a: Optional[dict]):
     a = a or {}
     if name in ("BashExec", "Bash", "Exec"):
-        return "bash", {"command": a.get("cmd") or a.get("command", "")}
-    if name in ("ReadFile", "Read"):
+        raw_cmd = a.get("cmd") or a.get("command") or ""
+        raw_args = a.get("args")
+        if isinstance(raw_args, (list, tuple)) and raw_args:
+            cmd_str = " ".join([str(raw_cmd)] + [str(x) for x in raw_args if x is not None]).strip()
+        elif isinstance(raw_args, str) and raw_args.strip():
+            cmd_str = f"{raw_cmd} {raw_args.strip()}".strip()
+        else:
+            cmd_str = str(raw_cmd)
+        return "bash", {"command": cmd_str}
+    if name in ("ReadFile", "Read", "ailang_read", "world_ailang-read"):
         return "read", {"path": relpath(a.get("path"), None)}
-    if name in ("WriteFile", "Write", "CreateFile"):
+    if name in ("WriteFile", "Write", "CreateFile", "ailang_write", "world_ailang-write"):
         return "write", {"path": relpath(a.get("path"), None), "content": a.get("content", "")}
     if name in ("EditFile", "Edit", "StrReplace", "ReplaceInFile"):
-        old = a.get("old") or a.get("old_string") or a.get("oldText") or a.get("search", "")
-        new = a.get("new") or a.get("new_string") or a.get("newText") or a.get("replace", "")
-        return "edit", {"path": relpath(a.get("path"), None), "edits": [{"oldText": old, "newText": new}]}
-    if name in ("ListDir", "Ls"):
-        return "bash", {"command": f"ls {relpath(a.get('path') or '.', None)}"}
-    if name == "ailang_write":
-        return "write", {"path": relpath(a.get("path"), None), "content": a.get("content", "")}
-    if name == "ailang_edit":
+        raw_edits = a.get("edits")
+        norm_edits = []
+        if isinstance(raw_edits, list) and raw_edits:
+            for e in raw_edits:
+                if isinstance(e, dict):
+                    norm_edits.append({
+                        "oldText": e.get("old") or e.get("old_string") or e.get("oldText") or e.get("search", ""),
+                        "newText": e.get("new") or e.get("new_string") or e.get("newText") or e.get("replace", ""),
+                    })
+        if not norm_edits:
+            old = a.get("old") or a.get("old_string") or a.get("oldText") or a.get("search", "")
+            new = a.get("new") or a.get("new_string") or a.get("newText") or a.get("replace", "")
+            norm_edits = [{"oldText": old, "newText": new}]
+        return "edit", {"path": relpath(a.get("path"), None), "edits": norm_edits}
+    if name == "EditDecl":
+        return "edit", {
+            "path": relpath(a.get("path"), None),
+            "edits": [{"oldText": f"decl:{a.get('decl', '')}", "newText": a.get("new_body", "")}],
+        }
+    if name in ("ailang_edit", "world_ailang-edit"):
         return "edit", {"path": relpath(a.get("path"), None),
                         "edits": [{"oldText": a.get("old_text", ""), "newText": a.get("new_text", "")}]}
-    if name == "ailang_read":
-        return "read", {"path": relpath(a.get("path"), None)}
-    if name == "ailang_check":
-        return "bash", {"command": f"ailang check {relpath(a.get('path', ''), None)}"}
-    if name == "ailang_run":
-        return "bash", {"command": f"ailang run {relpath(a.get('path', ''), None)}"}
+    if name in ("ListDir", "Ls"):
+        return "bash", {"command": f"ls {relpath(a.get('path') or '.', None)}"}
+    if name in ("ailang_check", "world_ailang-check", "ailang_verify", "world_ailang-verify"):
+        p = relpath(a.get("path", ""), None) or ""
+        return "ailang_check", {"path": p, "command": f"ailang check {p}".strip()}
+    if name in ("ailang_run", "world_ailang-run"):
+        p = relpath(a.get("path", ""), None) or ""
+        return "ailang_run", {"path": p, "command": f"ailang run {p}".strip()}
     if name == "ailang_cli":
-        return "bash", {"command": f"ailang {a.get('op', '')}"}
+        op = str(a.get("op") or "").strip()
+        target = relpath(a.get("path") or a.get("package") or "", None) or ""
+        return "bash", {"command": f"ailang {op} {target}".strip()}
+    if name in ("docs_search", "builtins_search", "examples_search", "microrag_search", "ReadInterface"):
+        return "read", {"path": None}
+    if name:
+        low = name.lower()
+        if "ailang" in low and ("check" in low or "verify" in low or "test" in low):
+            p = relpath(a.get("path", ""), None) or ""
+            return "ailang_check", {"path": p, "command": f"{name} {p}".strip()}
+        return "ext_other", {"raw_tool": name, "path": relpath(a.get("path"), None)}
     return None
 
 
@@ -198,6 +252,7 @@ def parse_pi(path: str) -> List[tuple]:
                 steps.append(("tool", m.get("toolCallId"), out, bool(m.get("isError"))))
     return steps
 
+
 # Full 14-prefix error-code taxonomy from internal/errors/codes.go.
 PREFIX_TO_PHASE: Dict[str, str] = {
     "TST": "typecheck",
@@ -224,7 +279,17 @@ ERRTXT_RE = re.compile(
     r"\bError\b|\berror:|"
     r"\b(?:TST|PAR|MOD|EXT|BC|CTR|LDR|IMP|DSG|TC|ELB|LNK|EVA|RT)\d{3}\b"
 )
-VERIFY_RE = re.compile(r"(^|[;&|(\s])ailang\s+(check|run|test|verify|ai-check)\b")
+VERIFY_RE = re.compile(
+    r"(^|[;&|(\s])(?:[^\s;&|()\"']*/)?ailang\s+"
+    r"(?:check|run|test|verify|ai-check|iface|pkg\s+(?:checkpoint|quality|check))\b"
+)
+
+EDIT_TOOL_NAMES = frozenset({
+    "WriteFile", "EditFile", "EditDecl", "Write", "Edit", "CreateFile",
+    "StrReplace", "ReplaceInFile", "MultiEdit",
+    "write", "edit", "ailang_write", "ailang_edit",
+    "world_ailang-write", "world_ailang-edit",
+})
 
 WILSON_Z_95 = 1.959963984540054
 MAX_EXCERPT_CHARS = 400
@@ -264,7 +329,12 @@ def clip_text(text: str, limit: int = MAX_EXCERPT_CHARS) -> str:
 
 def normalize_uncoded_line(output: str) -> str:
     """Extract and normalize the first error-bearing line of an UNCODED failure."""
-    lines = [ln.strip() for ln in (output or "").splitlines() if ln.strip()]
+    raw_lines = [ln.strip() for ln in (output or "").splitlines() if ln.strip()]
+    # Skip generic motoko inline check header when an actual diagnostic line follows.
+    lines = [
+        ln for ln in raw_lines
+        if not (len(raw_lines) > 1 and re.match(r"^\[?ailang check:\s*FAILED\b.*:\s*$", ln, flags=re.I))
+    ] or raw_lines
     picked = ""
     for ln in lines:
         if re.search(r"\bError\b|\berror:", ln):
@@ -282,25 +352,91 @@ def normalize_uncoded_line(output: str) -> str:
     return picked[:120]
 
 
+def _classify_model_token(s: str) -> Optional[str]:
+    """Match known AILANG trained releases, pilot rounds, or Claude tiers (obeying D-FT-23)."""
+    if not s:
+        return None
+
+    # 1. Published Ollama Hub / Hugging Face tags: marked/ailang-* or sunholo/ailang-*
+    # Examples:
+    #   ollama/marked/ailang-gemma-4-12b:v1.1.0   -> ailang-12b-v1.1.0
+    #   ollama/marked/ailang-gemma-4-12b:v1.0.0   -> ailang-12b-v1.0.0
+    #   ollama/marked/ailang-gemma-4-12b:latest   -> ailang-12b-v1.1.0 (frozen latest = v1.1.0)
+    #   ollama/marked/ailang-gemma-4-12b:nvfp4    -> ailang-12b-v1.1.0-nvfp4
+    #   marked/ailang-gemma-4-12b:v1.1.0-nvfp4    -> ailang-12b-v1.1.0-nvfp4
+    #   pi:marked/ailang-gemma-4-12b              -> ailang-12b-v1.1.0
+    #   Sunholo/ailang-gemma-4-12b-mlx-4bit       -> ailang-12b-v1.1.0-mlx-4bit
+    m_pub = re.search(r"(?:marked|sunholo)/ailang-([a-z0-9._-]+)(?::([a-z0-9._-]+))?", s)
+    if m_pub:
+        slug, tag = m_pub.group(1), (m_pub.group(2) or "").strip()
+        m_size = re.search(r"(\d+b(?:-a\d+b)?)", slug)
+        size = m_size.group(1) if m_size else "12b"
+        m_ver = re.match(r"^(v\d+\.\d+(?:\.\d+)?)(?:-(.+))?$", tag)
+        if m_ver:
+            ver, variant = m_ver.group(1), m_ver.group(2)
+            if variant:
+                variant = re.sub(r"gemma[-_]?\d*[-_]?", "", variant).strip("-_")
+            return f"ailang-{size}-{ver}-{variant}" if variant else f"ailang-{size}-{ver}"
+        if tag == "nvfp4":
+            return f"ailang-{size}-v1.1.0-nvfp4"
+        if tag in ("", "latest", "mxfp8"):
+            if slug.endswith("-mlx-4bit"):
+                return f"ailang-{size}-v1.1.0-mlx-4bit"
+            if slug.endswith("-nvfp4"):
+                return f"ailang-{size}-v1.1.0-nvfp4"
+            return f"ailang-{size}-v1.1.0"
+        clean_tag = re.sub(r"gemma[-_]?\d*[-_]?", "", tag).strip("-_") or "v1.1.0"
+        return f"ailang-{size}-{clean_tag}"
+
+    # 2. Already-canonical ailang-<size>-vX.Y.Z[-variant]
+    m_can = re.search(r"\bailang-(\d+b(?:-a\d+b)?)-(v\d+\.\d+(?:\.\d+)?(?:-[a-z0-9._-]+)?)", s)
+    if m_can:
+        return f"ailang-{m_can.group(1)}-{m_can.group(2)}"
+
+    # 3. Internal pilot / round identifiers (g2d = v1.1.0, g2c = v1.0.0, g2e = Round 9 candidate)
+    if any(k in s for k in ("p5g2d", "g2d")):
+        if "nvfp4" in s:
+            return "ailang-12b-v1.1.0-nvfp4"
+        return "ailang-12b-v1.1.0"
+    if any(k in s for k in ("p5g2c", "g2c")):
+        if "nvfp4" in s:
+            return "ailang-12b-v1.0.0-nvfp4"
+        return "ailang-12b-v1.0.0"
+    if any(k in s for k in ("p5g2e", "g2e")):
+        if "nvfp4" in s:
+            return "ailang-12b-g2e-nvfp4"
+        return "ailang-12b-g2e"
+    m_pilot = re.search(r"(?:\bp5(g[12][ab])\b|\b(g[12]b)\b|ailang-(ft\d+)\b)", s)
+    if m_pilot:
+        tag = m_pilot.group(1) or m_pilot.group(2) or m_pilot.group(3)
+        return f"ailang-12b-{tag}"
+
+    # 4. Claude tiers
+    if "opus" in s:
+        return "claude-opus"
+    if "sonnet" in s:
+        return "claude-sonnet"
+    if "haiku" in s:
+        return "claude-haiku"
+
+    return None
+
+
 def normalize_stratum(raw_model: Optional[str], path: str = "") -> str:
     """Normalize model identifier into a clean display stratum (obeying D-FT-23)."""
-    hay = f"{raw_model or ''} {path or ''}".lower()
-    if any(k in hay for k in ("ailang-12b-v1.1.0", "p5g2d", "g2d")):
-        return "ailang-12b-v1.1.0"
-    if any(k in hay for k in ("ailang-12b-v1.0.0", "p5g2c", "g2c")):
-        return "ailang-12b-v1.0.0"
-    if "opus" in hay:
-        return "claude-opus"
-    if "sonnet" in hay:
-        return "claude-sonnet"
-    if "haiku" in hay:
-        return "claude-haiku"
-    if raw_model:
+    by_model = _classify_model_token((raw_model or "").strip().lower())
+    if by_model:
+        return by_model
+    by_path = _classify_model_token((path or "").strip().lower())
+    if by_path:
+        return by_path
+    if raw_model and raw_model.strip():
         cleaned = raw_model.strip().lower()
-        # D-FT-23: never emit "gemma" in display stratum names
+        # D-FT-23: never emit "gemma" in display stratum names.
         if "gemma" in cleaned:
-            if "12b" in cleaned:
-                return "base-12b-untrained"
+            m_sz = re.search(r"(\d+b)", cleaned)
+            if m_sz:
+                return f"base-{m_sz.group(1)}-untrained"
             return "base-untrained"
         return cleaned
     return "unknown"
@@ -318,7 +454,146 @@ def wilson_ci(successes: int, n: int, z: float = WILSON_Z_95) -> Tuple[float, fl
     return (max(0.0, center - half), min(1.0, center + half))
 
 
-def extract_codes_from_output(output: str, is_error: bool) -> Tuple[bool, List[str], Counter, Optional[str]]:
+def is_policy_refusal(output: str, meta: Optional[dict] = None) -> bool:
+    """Return True when a tool result represents a sandbox/policy denial rather than execution."""
+    if meta and (meta.get("denied_by_policy") or meta.get("refused")):
+        return True
+    stripped = (output or "").strip()
+    if stripped.startswith("{"):
+        try:
+            d = json.loads(stripped)
+            if isinstance(d, dict) and (d.get("denied_by_policy") or d.get("refused")):
+                return True
+        except ValueError:
+            pass
+    return False
+
+
+def is_write_or_edit_refusal(output: str, meta: Optional[dict] = None) -> bool:
+    """Return True when a WriteFile/EditFile/EditDecl call was refused or failed to apply.
+
+    In motoko `ollama_12b` (`motoko-ext-ailang-tools`), `WriteFile` refuses unread
+    overwrites (`WriteFile refused: <path> already exists and has not been read yet...`)
+    and `EditFile` refuses drifted `old` substrings (`EditFile: `old` matched 0 occurrences`).
+    These refusals do not modify disk and do not run `ailang check`; they must never be
+    counted as verification events (even if embedded existing file contents mention error codes).
+    """
+    if is_policy_refusal(output, meta):
+        return True
+    text = (output or "").strip()
+    if not text:
+        return False
+    if re.match(
+        r"^(?:Error:\s*)?(?:WriteFile|EditFile|EditDecl|CreateFile|ailang_write|ailang_edit|write|edit)\s+"
+        r"(?:refused|denied|blocked)\b",
+        text,
+        flags=re.I,
+    ):
+        return True
+    if "already exists and has not been read yet" in text:
+        return True
+    if re.search(r"EditFile:\s*`?old`?\s+matched\s+(?:0\s+occurrences|\d+\s+places)", text, flags=re.I):
+        return True
+    if re.search(r"\b(?:no-op edit|oldText\s*===\s*newText|old_string not found|exact match not found)\b", text, flags=re.I):
+        return True
+    if (
+        re.search(r"\b(?:Operation not permitted|Permission denied|Read-only file system)\b", text, flags=re.I)
+        and "ailang check:" not in text
+        and not (meta and meta.get("typecheck"))
+    ):
+        return True
+    return False
+
+
+def extract_inline_edit_check(output: str, meta: Optional[dict] = None) -> Optional[str]:
+    """Extract motoko `ext_tool` / pi `eval-ailang-12b` inline `ailang check` verdict from a write/edit result.
+
+    Returns None when the write/edit result carries no inline type-check verdict (e.g. plain Claude/pi Write),
+    'ailang check: OK' on a clean type-check pass, or the diagnostic text on a type-check failure.
+    """
+    if is_write_or_edit_refusal(output, meta):
+        return None
+
+    tc_meta = (meta or {}).get("typecheck")
+    if isinstance(tc_meta, str) and tc_meta.strip():
+        cleaned = _strip_microrag_tail(tc_meta.strip())
+        if re.search(r"\[?ailang check:\s*(?:OK\b|✓|No errors found\b)", cleaned, flags=re.I) or re.match(
+            r"^(?:OK\b|✓)", cleaned
+        ):
+            return "ailang check: OK"
+        return cleaned
+
+    text = output or ""
+    m = re.search(r"(?:^|\n)\s*\[?ailang check:\s*([^\n]*)(.*)", text, flags=re.S)
+    if not m:
+        return None
+    first_line = m.group(1).strip().rstrip("]")
+    rest = _strip_microrag_tail(m.group(2) or "")
+    if re.match(r"^(?:OK\b|✓|No errors found\b)", first_line, flags=re.I):
+        return "ailang check: OK"
+    if rest:
+        return f"ailang check: {first_line}\n{rest}".strip()
+    return f"ailang check: {first_line}".strip()
+
+
+def _unpack_structured_check_output(output: str, is_error: bool, meta: Optional[dict] = None) -> Tuple[str, bool, Optional[bool]]:
+    """Unpack JSON envelopes returned by `ailang_check` / `ailang policy-tool` (`{ok, diagnostics, stdout, stderr}`)."""
+    text = _strip_microrag_tail(output or "")
+    ok_flag: Optional[bool] = (meta or {}).get("ok") if isinstance((meta or {}).get("ok"), bool) else None
+    diag_list = (meta or {}).get("diagnostics") if isinstance((meta or {}).get("diagnostics"), list) else None
+
+    stripped = text.strip()
+    if stripped.startswith("{"):
+        try:
+            d = json.loads(stripped)
+        except ValueError:
+            d = None
+        if isinstance(d, dict):
+            if isinstance(d.get("ok"), bool):
+                ok_flag = d["ok"]
+            if isinstance(d.get("diagnostics"), list):
+                diag_list = d["diagnostics"]
+            if isinstance(d.get("exit_code"), int) and d["exit_code"] != 0:
+                is_error = True
+            parts: List[str] = []
+            for k in ("stdout", "stderr", "error", "message", "content"):
+                v = d.get(k)
+                if isinstance(v, str) and v.strip():
+                    parts.append(v.strip())
+            if isinstance(diag_list, list):
+                for item in diag_list:
+                    if isinstance(item, dict):
+                        c_str = str(item.get("code") or "").strip()
+                        m_str = str(item.get("message") or "").strip()
+                        if c_str and m_str:
+                            parts.append(f"{c_str}: {m_str}")
+                        elif c_str or m_str:
+                            parts.append(c_str or m_str)
+                    elif isinstance(item, str) and item.strip():
+                        parts.append(item.strip())
+            if parts or ok_flag is not None or diag_list is not None:
+                text = "\n".join(parts)
+
+    elif isinstance(diag_list, list) and diag_list:
+        extra: List[str] = []
+        for item in diag_list:
+            if isinstance(item, dict):
+                c_str = str(item.get("code") or "").strip()
+                m_str = str(item.get("message") or "").strip()
+                extra.append(f"{c_str}: {m_str}".strip(": "))
+        if extra:
+            text = (text + "\n" + "\n".join(extra)).strip()
+
+    if ok_flag is False:
+        is_error = True
+    return text, is_error, ok_flag
+
+
+def extract_codes_from_output(
+    output: str,
+    is_error: bool,
+    meta: Optional[dict] = None,
+) -> Tuple[bool, List[str], Counter, Optional[str]]:
     """Classify a verification tool output.
 
     Returns (passed, unique_codes, raw_counts, uncoded_sig).
@@ -326,9 +601,14 @@ def extract_codes_from_output(output: str, is_error: bool) -> Tuple[bool, List[s
     - When passed is False, unique_codes is sorted deduplicated error codes
       (or ['UNCODED'] if no registered code matched).
     """
-    text = output or ""
+    if (output or "").strip() == "ailang check: OK" and not is_error:
+        return True, [], Counter(), None
+
+    text, eff_is_err, ok_flag = _unpack_structured_check_output(output or "", is_error, meta)
     raw_matches = CODE_RE.findall(text)
-    has_err = bool(is_error) or bool(raw_matches) or bool(ERRTXT_RE.search(text))
+    if ok_flag is True and not eff_is_err and not raw_matches:
+        return True, [], Counter(), None
+    has_err = bool(eff_is_err) or bool(raw_matches) or bool(ERRTXT_RE.search(text))
     if not has_err:
         return True, [], Counter(), None
     if raw_matches:
@@ -339,12 +619,32 @@ def extract_codes_from_output(output: str, is_error: bool) -> Tuple[bool, List[s
 
 # ---------- Session & transcript parsers ----------
 
+def _extract_model_from_obj(d: dict) -> Optional[str]:
+    msg = d.get("message") if isinstance(d.get("message"), dict) else None
+    msg_model = None
+    if msg and isinstance(msg.get("model"), str) and msg["model"].strip():
+        prov = msg.get("provider")
+        if isinstance(prov, str) and prov.strip() and "/" not in msg["model"]:
+            msg_model = f"{prov.strip()}/{msg['model'].strip()}"
+        else:
+            msg_model = msg["model"].strip()
+    for candidate in (
+        d.get("model"),
+        msg_model,
+        (d.get("meta") or {}).get("model") if isinstance(d.get("meta"), dict) else None,
+        (d.get("config") or {}).get("model") if isinstance(d.get("config"), dict) else None,
+    ):
+        if isinstance(candidate, str) and candidate.strip():
+            return candidate.strip()
+    return None
+
+
 def _infer_model_from_jsonl(path: str) -> Optional[str]:
     """Best-effort model detection from JSONL session metadata."""
     try:
         with open(path, errors="replace") as fh:
             for idx, line in enumerate(fh):
-                if idx > 80:
+                if idx > 2000:
                     break
                 try:
                     d = json.loads(line)
@@ -352,52 +652,125 @@ def _infer_model_from_jsonl(path: str) -> Optional[str]:
                     continue
                 if not isinstance(d, dict):
                     continue
-                for candidate in (
-                    d.get("model"),
-                    (d.get("message") or {}).get("model") if isinstance(d.get("message"), dict) else None,
-                    (d.get("meta") or {}).get("model") if isinstance(d.get("meta"), dict) else None,
-                    (d.get("config") or {}).get("model") if isinstance(d.get("config"), dict) else None,
-                ):
-                    if isinstance(candidate, str) and candidate.strip():
-                        return candidate.strip()
+                found = _extract_model_from_obj(d)
+                if found:
+                    return found
     except OSError:
         return None
     return None
 
 
+def _parse_motoko_result_entry(r: dict) -> Tuple[Optional[str], str, bool, dict]:
+    """Normalize one entry from motoko `native_tool_results` or `ext_tool_results`."""
+    cid = r.get("tool_call_id") or r.get("id")
+    pl = r.get("payload") if isinstance(r.get("payload"), dict) else {}
+
+    stdout = r.get("stdout") if isinstance(r.get("stdout"), str) and r.get("stdout") else (
+        pl.get("stdout") if isinstance(pl.get("stdout"), str) else ""
+    )
+    stderr = r.get("stderr") if isinstance(r.get("stderr"), str) and r.get("stderr") else (
+        pl.get("stderr") if isinstance(pl.get("stderr"), str) else ""
+    )
+    if stdout and stderr and not stdout.endswith("\n"):
+        out = stdout + "\n" + stderr
+    else:
+        out = (stdout or "") + (stderr or "")
+
+    if not out:
+        for cand in (pl.get("content"), pl.get("message"), r.get("result"), r.get("content")):
+            if isinstance(cand, str) and cand:
+                out = cand
+                break
+    if not out and pl and ("ok" in pl or "diagnostics" in pl):
+        out = json.dumps(pl)
+
+    tc_val = r.get("typecheck") if isinstance(r.get("typecheck"), str) and r.get("typecheck") else (
+        pl.get("typecheck") if isinstance(pl.get("typecheck"), str) else ""
+    )
+    if tc_val and tc_val not in out:
+        out = (f"{out}\n{tc_val}" if out else tc_val).strip()
+
+    exit_code = r.get("exit_code")
+    if exit_code is None and isinstance(pl.get("exit_code"), int):
+        exit_code = pl.get("exit_code")
+    is_err = (
+        (exit_code is not None and exit_code != 0)
+        or bool(pl.get("error") is True)
+        or (pl.get("ok") is False)
+    )
+
+    meta = {
+        "tool": r.get("tool") or pl.get("tool"),
+        "typecheck": tc_val or None,
+        "denied_by_policy": bool(r.get("denied_by_policy") or pl.get("denied_by_policy")),
+        "refused": r.get("refused") or pl.get("refused"),
+        "ok": pl.get("ok") if isinstance(pl.get("ok"), bool) else None,
+        "diagnostics": pl.get("diagnostics") if isinstance(pl.get("diagnostics"), list) else None,
+    }
+    return cid, str(out), is_err, meta
+
+
+def _parse_motoko_events(objs: Iterable[dict], initial_label: str) -> Tuple[List[tuple], Optional[str]]:
+    """Convert motoko v1/v2 event dicts (`native_tool_*`, `ext_tool_*`, `dp7_verifier_rejected`) into steps."""
+    steps: List[tuple] = [("user", initial_label)]
+    model: Optional[str] = None
+    seen_call_ids: set = set()
+    seen_result_ids: set = set()
+
+    for d in objs:
+        if model is None:
+            model = _extract_model_from_obj(d)
+        t = d.get("type")
+        if t == "user_prompt" and isinstance(d.get("content"), str) and d["content"].strip():
+            steps.append(("user", strip_meta(d["content"])))
+        elif t in ("native_tool_calls", "ext_tool_calls"):
+            calls = []
+            for tc in d.get("tool_calls") or d.get("calls") or []:
+                if not isinstance(tc, dict):
+                    continue
+                cid = tc.get("id")
+                if cid and cid in seen_call_ids:
+                    continue
+                if cid:
+                    seen_call_ids.add(cid)
+                mp = map_motoko(tc.get("tool") or tc.get("name"), tc.get("arguments"))
+                calls.append(None if mp is None else {"id": cid, "name": mp[0], "args": mp[1]})
+            if calls:
+                steps.append(("assistant", "", calls))
+        elif t in ("native_tool_results", "ext_tool_results"):
+            for r in d.get("results") or d.get("native_tool_results") or []:
+                if not isinstance(r, dict):
+                    continue
+                cid, out, is_err, meta = _parse_motoko_result_entry(r)
+                if cid and cid in seen_result_ids:
+                    continue
+                if cid:
+                    seen_result_ids.add(cid)
+                steps.append(("tool", cid, out, is_err, meta))
+        elif t == "dp7_verifier_rejected":
+            errs = str(d.get("errors") or "").strip()
+            if errs and (CODE_RE.search(errs) or ERRTXT_RE.search(errs)):
+                steps.append(("verifier_rejected", errs))
+        elif t == "done":
+            steps.append(("verifier_accepted", str(d.get("output") or "ok")))
+    return steps, model
+
+
 def parse_motoko_all(path: str) -> Tuple[List[tuple], Optional[str]]:
     """Parse any motoko session JSONL (benchmark OR package/chess), without dropping unknown bids."""
     bid = re.sub(r"^session_|_[0-9a-f]{8}$", "", os.path.basename(path)[:-6])
-    steps: List[tuple] = [("user", f"motoko:{bid}")]
-    model: Optional[str] = None
-    with open(path, errors="replace") as fh:
-        for line in fh:
-            try:
-                d = json.loads(line)
-            except ValueError:
-                continue
-            if not isinstance(d, dict):
-                continue
-            if model is None and isinstance(d.get("model"), str) and d["model"].strip():
-                model = d["model"].strip()
-            t = d.get("type")
-            if t == "user_prompt" and isinstance(d.get("content"), str) and d["content"].strip():
-                steps.append(("user", strip_meta(d["content"])))
-            elif t == "native_tool_calls":
-                calls = []
-                for tc in d.get("tool_calls") or []:
-                    mp = map_motoko(tc.get("tool"), tc.get("arguments"))
-                    calls.append(None if mp is None else {"id": tc.get("id"), "name": mp[0], "args": mp[1]})
-                if calls:
-                    steps.append(("assistant", "", calls))
-            elif t == "native_tool_results":
-                for r in d.get("results") or []:
-                    pl = r.get("payload") or {}
-                    out = (r.get("stdout") or "") + (r.get("stderr") or "")
-                    if not out and isinstance(pl, dict):
-                        out = pl.get("content") or pl.get("message") or ""
-                    steps.append(("tool", r.get("tool_call_id"), str(out), (r.get("exit_code") or 0) != 0))
-    return steps, model
+
+    def _iter_objs():
+        with open(path, errors="replace") as fh:
+            for line in fh:
+                try:
+                    d = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(d, dict):
+                    yield d
+
+    return _parse_motoko_events(_iter_objs(), f"motoko:{bid}")
 
 
 def parse_jsonl_lines_auto(lines: Iterable[str]) -> Tuple[List[tuple], Optional[str]]:
@@ -417,42 +790,20 @@ def parse_jsonl_lines_auto(lines: Iterable[str]) -> Tuple[List[tuple], Optional[
         return [], None
 
     model: Optional[str] = None
-    for d in parsed_objs[:50]:
-        for cand in (
-            d.get("model"),
-            (d.get("message") or {}).get("model") if isinstance(d.get("message"), dict) else None,
-        ):
-            if isinstance(cand, str) and cand.strip():
-                model = cand.strip()
-                break
+    for d in parsed_objs:
+        model = _extract_model_from_obj(d)
         if model:
             break
 
-    # Detect format
+    # Detect motoko format
     types = {d.get("type") for d in parsed_objs}
-    if "native_tool_calls" in types or "native_tool_results" in types:
-        steps: List[tuple] = [("user", "eval-transcript")]
-        for d in parsed_objs:
-            t = d.get("type")
-            if t == "native_tool_calls":
-                calls = []
-                for tc in d.get("tool_calls") or []:
-                    mp = map_motoko(tc.get("tool"), tc.get("arguments"))
-                    calls.append(None if mp is None else {"id": tc.get("id"), "name": mp[0], "args": mp[1]})
-                if calls:
-                    steps.append(("assistant", "", calls))
-            elif t == "native_tool_results":
-                for r in d.get("results") or []:
-                    pl = r.get("payload") or {}
-                    out = (r.get("stdout") or "") + (r.get("stderr") or "")
-                    if not out and isinstance(pl, dict):
-                        out = pl.get("content") or pl.get("message") or ""
-                    steps.append(("tool", r.get("tool_call_id"), str(out), (r.get("exit_code") or 0) != 0))
-        return steps, model
+    if types & {"native_tool_calls", "native_tool_results", "ext_tool_calls", "ext_tool_results", "dp7_verifier_rejected"}:
+        steps, mk_model = _parse_motoko_events(parsed_objs, "eval-transcript")
+        return steps, (model or mk_model)
 
     # Pi format has message.role in ("user", "assistant", "toolResult")
     if any(isinstance(d.get("message"), dict) and d["message"].get("role") == "toolResult" for d in parsed_objs):
-        steps = []
+        steps: List[tuple] = []
         for d in parsed_objs:
             m = d.get("message") or {}
             role, c = m.get("role"), m.get("content")
@@ -519,14 +870,134 @@ def parse_jsonl_lines_auto(lines: Iterable[str]) -> Tuple[List[tuple], Optional[
     return steps, model
 
 
-def load_eval_dir(eval_dir: str) -> List[Tuple[str, str, List[tuple]]]:
-    """Load sessions from an eval_results directory (eval-suite JSONs and trace JSONLs).
+def parse_call_only_transcript(transcript: str) -> dict:
+    """Parse motoko/eval-suite compact `tool_call: <Tool> <truncated_json>` lines (no tool results)."""
+    hist: Counter = Counter()
+    edit_calls = 0
+    explicit_verify_calls = 0
+    inline_check_edit_calls = 0
 
-    Returns list of (stratum, session_label, steps).
-    """
+    for raw_line in (transcript or "").splitlines():
+        line = raw_line.strip()
+        if not line.startswith("tool_call:"):
+            continue
+        body = line[len("tool_call:"):].strip()
+        if not body:
+            continue
+        parts = body.split(None, 1)
+        tool = parts[0]
+        args_frag = parts[1] if len(parts) > 1 else ""
+        hist[tool] += 1
+
+        if tool in EDIT_TOOL_NAMES:
+            # In Go's json.Marshal, `"content"` precedes `"path"` alphabetically and may truncate
+            # at 400 bytes (`…(+N bytes)`) before `"path"` appears. Treat as `.ail` unless an
+            # explicit non-`.ail` `"path"` is visible.
+            m_path = re.search(r'"path"\s*:\s*"([^"]+)"', args_frag)
+            if m_path is None or m_path.group(1).endswith(".ail"):
+                edit_calls += 1
+                if tool in ("WriteFile", "EditFile", "EditDecl"):
+                    inline_check_edit_calls += 1
+        elif tool in ("ailang_check", "world_ailang-check", "ailang_verify", "world_ailang-verify", "ailang_run", "world_ailang-run"):
+            explicit_verify_calls += 1
+        elif tool in ("BashExec", "Bash", "Exec", "bash"):
+            # Match either `{"args":["run",...],"cmd":"ailang"}` or `{"command":"ailang check ..."}`.
+            cmd_str = ""
+            if args_frag.startswith("{"):
+                try:
+                    parsed_a = json.loads(args_frag)
+                    if isinstance(parsed_a, dict):
+                        _, mapped = map_motoko("BashExec", parsed_a)
+                        cmd_str = mapped.get("command", "")
+                except ValueError:
+                    pass
+            if not cmd_str:
+                m_cmd = re.search(r'"(?:cmd|command)"\s*:\s*"([^"]+)"', args_frag)
+                m_first_arg = re.search(r'"args"\s*:\s*\[\s*"([^"]+)"(?:\s*,\s*"([^"]+)")?', args_frag)
+                if m_cmd:
+                    cmd_str = m_cmd.group(1)
+                    if m_first_arg:
+                        cmd_str += " " + m_first_arg.group(1)
+                        if m_first_arg.group(2):
+                            cmd_str += " " + m_first_arg.group(2)
+            if VERIFY_RE.search(cmd_str):
+                explicit_verify_calls += 1
+
+    return {
+        "tool_histogram": hist,
+        "edit_calls": edit_calls,
+        "explicit_verify_calls": explicit_verify_calls,
+        "inline_check_edit_calls": inline_check_edit_calls,
+    }
+
+
+def _extract_call_only_eval_row(r: dict, path: str, root_dir: str) -> Optional[dict]:
+    """Extract call-level summary from a `RunMetrics` eval-suite JSON lacking banked tool results."""
+    if not isinstance(r.get("id"), str) or not r.get("id"):
+        return None
+    if not any(k in r for k in ("compile_ok", "eval_mode", "agent_transcript", "agent_tool_calls", "agent_tool_histogram")):
+        return None
+    lang = r.get("lang")
+    if isinstance(lang, str) and lang.strip() and lang.strip().lower() != "ailang":
+        return None
+
+    stratum = normalize_stratum(r.get("model"), path)
+    eval_mode = str(
+        r.get("eval_mode")
+        or ("agent" if (r.get("executor") or r.get("agent_transcript") or r.get("agent_tool_calls")) else "standard")
+    ).strip().lower()
+    executor = str(r.get("executor") or ("standard" if eval_mode == "standard" else "unknown")).strip().lower()
+
+    # Ruling D2 pass predicate: compile_ok && runtime_ok && stdout_ok
+    if "compile_ok" in r and "runtime_ok" in r and "stdout_ok" in r:
+        passed = bool(r.get("compile_ok")) and bool(r.get("runtime_ok")) and bool(r.get("stdout_ok"))
+    else:
+        passed = bool(r.get("first_attempt_ok") or r.get("success"))
+
+    parsed_tr = parse_call_only_transcript(str(r.get("agent_transcript") or ""))
+    raw_hist = r.get("agent_tool_histogram")
+    if isinstance(raw_hist, dict) and raw_hist:
+        hist = Counter({str(k): int(v) for k, v in raw_hist.items() if isinstance(v, (int, float))})
+    else:
+        hist = parsed_tr["tool_histogram"]
+
+    tool_calls = int(r.get("agent_tool_calls") or sum(hist.values()))
+    turns = int(r.get("agent_turns") or (1 if eval_mode == "standard" else 0))
+
+    if parsed_tr["tool_histogram"]:
+        edit_calls = parsed_tr["edit_calls"]
+        est_verify_calls = parsed_tr["explicit_verify_calls"] + parsed_tr["inline_check_edit_calls"]
+    else:
+        edit_calls = sum(cnt for tool, cnt in hist.items() if tool in EDIT_TOOL_NAMES)
+        est_verify_calls = sum(
+            cnt for tool, cnt in hist.items()
+            if tool in ("ailang_check", "world_ailang-check", "ailang_verify", "world_ailang-verify", "ailang_run", "world_ailang-run")
+        )
+
+    rel = os.path.relpath(path, root_dir)
+    parts = rel.split(os.sep)
+    arm = parts[0] if len(parts) > 1 and parts[0] not in ("agent", "standard") else os.path.basename(os.path.normpath(root_dir))
+
+    return {
+        "stratum": stratum,
+        "arm": arm,
+        "eval_mode": eval_mode,
+        "executor": executor,
+        "passed": passed,
+        "turns": turns,
+        "tool_calls": tool_calls,
+        "edit_calls": edit_calls,
+        "est_verify_calls": est_verify_calls,
+        "tool_histogram": hist,
+    }
+
+
+def load_eval_dir_all(eval_dir: str) -> Tuple[List[Tuple[str, str, List[tuple]]], List[dict]]:
+    """Load full-result sessions AND call-only eval rows from an eval_results directory."""
     sessions: List[Tuple[str, str, List[tuple]]] = []
+    call_only_rows: List[dict] = []
     if not eval_dir or not os.path.isdir(eval_dir):
-        return sessions
+        return sessions, call_only_rows
 
     for p in sorted(glob.glob(os.path.join(eval_dir, "**", "*.json"), recursive=True)):
         try:
@@ -536,17 +1007,25 @@ def load_eval_dir(eval_dir: str) -> List[Tuple[str, str, List[tuple]]]:
             continue
         if not isinstance(r, dict):
             continue
+        lang = r.get("lang")
+        if isinstance(lang, str) and lang.strip() and lang.strip().lower() != "ailang":
+            continue
         transcript = r.get("agent_transcript") or r.get("transcript")
-        if not isinstance(transcript, str) or not transcript.strip():
-            continue
-        steps, inferred = parse_jsonl_lines_auto(transcript.splitlines())
-        if not steps:
-            continue
-        stratum = normalize_stratum(r.get("model") or inferred, p)
-        label = os.path.relpath(p, eval_dir)
-        sessions.append((stratum, label, steps))
+        if isinstance(transcript, str) and transcript.strip():
+            steps, inferred = parse_jsonl_lines_auto(transcript.splitlines())
+            if steps and any(s[0] in ("tool", "verifier_rejected") for s in steps):
+                stratum = normalize_stratum(r.get("model") or inferred, p)
+                label = os.path.relpath(p, eval_dir)
+                sessions.append((stratum, label, steps))
+                continue
+
+        co = _extract_call_only_eval_row(r, p, eval_dir)
+        if co is not None:
+            call_only_rows.append(co)
 
     for p in sorted(glob.glob(os.path.join(eval_dir, "**", "*.jsonl"), recursive=True)):
+        if os.path.basename(p) == "summary.jsonl":
+            continue
         try:
             with open(p, errors="replace") as fh:
                 steps, inferred = parse_jsonl_lines_auto(fh)
@@ -558,6 +1037,12 @@ def load_eval_dir(eval_dir: str) -> List[Tuple[str, str, List[tuple]]]:
         label = os.path.relpath(p, eval_dir)
         sessions.append((stratum, label, steps))
 
+    return sessions, call_only_rows
+
+
+def load_eval_dir(eval_dir: str) -> List[Tuple[str, str, List[tuple]]]:
+    """Load full-result sessions from an eval_results directory (backward-compatible wrapper)."""
+    sessions, _ = load_eval_dir_all(eval_dir)
     return sessions
 
 
@@ -657,7 +1142,26 @@ def _summarize_ail_edit(call: dict) -> str:
 def analyze_episode(steps: Sequence[tuple], start: int, end: int, session_label: str = "") -> EpisodeOutcome:
     """Extract all exposures and recovery outcomes for a single episode slice."""
     calls_by_id: Dict[str, Tuple[int, dict]] = {}
+    refused_edit_cids: set = set()
+
+    # Pre-scan tool calls & identify refused/unapplied write/edit calls so they neither
+    # count as applied `.ail` edits nor count as verification events.
+    temp_calls: Dict[str, dict] = {}
+    for i in range(start, end):
+        s = steps[i]
+        if s[0] == "assistant":
+            for c in s[2]:
+                if c and c.get("id") is not None:
+                    temp_calls[c["id"]] = c
+        elif s[0] == "tool":
+            cid, out = s[1], s[2]
+            meta = s[4] if len(s) > 4 and isinstance(s[4], dict) else {}
+            c = temp_calls.get(cid)
+            if c and c.get("name") in ("write", "edit") and is_write_or_edit_refusal(out, meta):
+                refused_edit_cids.add(cid)
+
     timeline: List[Tuple[str, object]] = []  # ("ail_edit", summary) | ("verify", VerifyEvent)
+    awaiting_dp7_acceptance = False
 
     for i in range(start, end):
         s = steps[i]
@@ -669,17 +1173,47 @@ def analyze_episode(steps: Sequence[tuple], start: int, end: int, session_label:
                 cid = c.get("id")
                 if cid is not None:
                     calls_by_id[cid] = (i, c)
-                if c.get("name") in ("write", "edit") and is_ail((c.get("args") or {}).get("path")):
+                if (
+                    c.get("name") in ("write", "edit")
+                    and is_ail((c.get("args") or {}).get("path"))
+                    and cid not in refused_edit_cids
+                ):
                     timeline.append(("ail_edit", _summarize_ail_edit(c)))
         elif kind == "tool":
             cid, out, is_err = s[1], s[2], bool(s[3])
+            meta = s[4] if len(s) > 4 and isinstance(s[4], dict) else {}
             if cid not in calls_by_id:
                 continue
             _, c = calls_by_id[cid]
-            if c.get("name") == "bash":
-                cmd = (c.get("args") or {}).get("command", "")
-                if VERIFY_RE.search(cmd):
-                    passed, codes, raw_counts, uncoded_sig = extract_codes_from_output(out, is_err)
+            cname = c.get("name")
+            cargs = c.get("args") or {}
+
+            if cname in ("ailang_check", "ailang_run"):
+                if is_policy_refusal(out, meta):
+                    continue
+                cmd = cargs.get("command") or f"{cname} {cargs.get('path', '')}".strip()
+                passed, codes, raw_counts, uncoded_sig = extract_codes_from_output(out, is_err, meta=meta)
+                if passed:
+                    awaiting_dp7_acceptance = False
+                timeline.append((
+                    "verify",
+                    VerifyEvent(
+                        step_idx=i,
+                        cmd=cmd,
+                        output=out or "",
+                        is_error=is_err,
+                        passed=passed,
+                        codes=codes,
+                        raw_counts=raw_counts,
+                        uncoded_sig=uncoded_sig,
+                    ),
+                ))
+            elif cname == "bash":
+                cmd = cargs.get("command", "")
+                if VERIFY_RE.search(cmd) and not is_policy_refusal(out, meta):
+                    passed, codes, raw_counts, uncoded_sig = extract_codes_from_output(out, is_err, meta=meta)
+                    if passed:
+                        awaiting_dp7_acceptance = False
                     timeline.append((
                         "verify",
                         VerifyEvent(
@@ -693,6 +1227,83 @@ def analyze_episode(steps: Sequence[tuple], start: int, end: int, session_label:
                             uncoded_sig=uncoded_sig,
                         ),
                     ))
+            elif cname in ("write", "edit") and is_ail(cargs.get("path")) and cid not in refused_edit_cids:
+                inline_verdict = extract_inline_edit_check(out, meta=meta)
+                if inline_verdict is not None:
+                    inline_err = inline_verdict != "ailang check: OK"
+                    passed, codes, raw_counts, uncoded_sig = extract_codes_from_output(
+                        inline_verdict, inline_err, meta=meta
+                    )
+                    if passed:
+                        awaiting_dp7_acceptance = False
+                    timeline.append((
+                        "verify",
+                        VerifyEvent(
+                            step_idx=i,
+                            cmd=f"inline_check:{cname} {cargs.get('path', '')}".strip(),
+                            output=inline_verdict,
+                            is_error=not passed,
+                            passed=passed,
+                            codes=codes,
+                            raw_counts=raw_counts,
+                            uncoded_sig=uncoded_sig,
+                        ),
+                    ))
+            elif cname == "ext_other" and isinstance(meta.get("typecheck"), str) and meta["typecheck"].strip():
+                if not is_policy_refusal(out, meta):
+                    inline_verdict = extract_inline_edit_check(out, meta=meta)
+                    if inline_verdict is not None:
+                        inline_err = inline_verdict != "ailang check: OK"
+                        passed, codes, raw_counts, uncoded_sig = extract_codes_from_output(
+                            inline_verdict, inline_err, meta=meta
+                        )
+                        if passed:
+                            awaiting_dp7_acceptance = False
+                        timeline.append((
+                            "verify",
+                            VerifyEvent(
+                                step_idx=i,
+                                cmd=f"ext_tool:{cargs.get('raw_tool', 'check')}",
+                                output=inline_verdict,
+                                is_error=not passed,
+                                passed=passed,
+                                codes=codes,
+                                raw_counts=raw_counts,
+                                uncoded_sig=uncoded_sig,
+                            ),
+                        ))
+        elif kind == "verifier_rejected":
+            errs = str(s[1] or "")
+            passed, codes, raw_counts, uncoded_sig = extract_codes_from_output(errs, True)
+            awaiting_dp7_acceptance = True
+            timeline.append((
+                "verify",
+                VerifyEvent(
+                    step_idx=i,
+                    cmd="motoko:dp7_verifier",
+                    output=errs,
+                    is_error=True,
+                    passed=passed,
+                    codes=codes,
+                    raw_counts=raw_counts,
+                    uncoded_sig=uncoded_sig,
+                ),
+            ))
+        elif kind == "verifier_accepted" and awaiting_dp7_acceptance:
+            awaiting_dp7_acceptance = False
+            timeline.append((
+                "verify",
+                VerifyEvent(
+                    step_idx=i,
+                    cmd="motoko:dp7_verifier",
+                    output="ailang check: OK",
+                    is_error=False,
+                    passed=True,
+                    codes=[],
+                    raw_counts=Counter(),
+                    uncoded_sig=None,
+                ),
+            ))
 
     verifies: List[Tuple[int, VerifyEvent]] = [
         (t_idx, ev) for t_idx, (t_kind, ev) in enumerate(timeline) if t_kind == "verify"
@@ -789,29 +1400,87 @@ class CodeStats:
         }
 
 
+def _new_stratum_bucket() -> dict:
+    return {
+        "sessions": 0,
+        "episodes": 0,
+        "passing_episodes": 0,
+        "failing_episodes": 0,
+        "verify_calls": 0,
+        "failing_verify_calls": 0,
+        "total_exposures": 0,
+        "codes": {},
+        "uncoded_subgroups": Counter(),
+        "call_only_rows": [],
+    }
+
+
+def _summarize_call_only_rows(rows: Sequence[dict]) -> Optional[dict]:
+    if not rows:
+        return None
+    hist: Counter = Counter()
+    arms_map: Dict[Tuple[str, str, str], dict] = {}
+    passing = 0
+    turns = 0
+    tool_calls = 0
+    edit_calls = 0
+    est_verify_calls = 0
+
+    for r in rows:
+        p = 1 if r.get("passed") else 0
+        passing += p
+        turns += int(r.get("turns") or 0)
+        tool_calls += int(r.get("tool_calls") or 0)
+        edit_calls += int(r.get("edit_calls") or 0)
+        est_verify_calls += int(r.get("est_verify_calls") or 0)
+        hist.update(r.get("tool_histogram") or {})
+
+        key = (str(r.get("arm") or ""), str(r.get("eval_mode") or ""), str(r.get("executor") or ""))
+        bucket = arms_map.setdefault(key, {
+            "arm": key[0],
+            "eval_mode": key[1],
+            "executor": key[2],
+            "rows": 0,
+            "passing_rows": 0,
+            "failing_rows": 0,
+            "agent_turns": 0,
+            "tool_calls": 0,
+            "est_edit_calls": 0,
+            "est_verify_calls": 0,
+        })
+        bucket["rows"] += 1
+        bucket["passing_rows"] += p
+        bucket["failing_rows"] += (1 - p)
+        bucket["agent_turns"] += int(r.get("turns") or 0)
+        bucket["tool_calls"] += int(r.get("tool_calls") or 0)
+        bucket["est_edit_calls"] += int(r.get("edit_calls") or 0)
+        bucket["est_verify_calls"] += int(r.get("est_verify_calls") or 0)
+
+    return {
+        "verify_outcomes_banked": False,
+        "rows": len(rows),
+        "passing_rows": passing,
+        "failing_rows": len(rows) - passing,
+        "agent_turns": turns,
+        "tool_calls": tool_calls,
+        "est_edit_calls": edit_calls,
+        "est_verify_calls": est_verify_calls,
+        "tool_histogram": dict(sorted(hist.items())),
+        "arms": [arms_map[k] for k in sorted(arms_map.keys())],
+    }
+
+
 def aggregate_sessions(
     sessions: Sequence[Tuple[str, str, Sequence[tuple]]],
     min_exposures: int = 5,
     max_excerpts: int = DEFAULT_MAX_EXCERPTS,
+    call_only_rows: Optional[Sequence[dict]] = None,
 ) -> dict:
     """Aggregate recovery statistics stratified by model (never pooling models)."""
     strata: Dict[str, dict] = {}
 
     for stratum, label, steps in sessions:
-        st = strata.setdefault(
-            stratum,
-            {
-                "sessions": 0,
-                "episodes": 0,
-                "passing_episodes": 0,
-                "failing_episodes": 0,
-                "verify_calls": 0,
-                "failing_verify_calls": 0,
-                "total_exposures": 0,
-                "codes": {},
-                "uncoded_subgroups": Counter(),
-            },
-        )
+        st = strata.setdefault(stratum, _new_stratum_bucket())
         st["sessions"] += 1
         for start, end in segment_episodes(steps):
             outcome = analyze_episode(steps, start, end, session_label=label)
@@ -847,6 +1516,10 @@ def aggregate_sessions(
                         "abandoned": exp["abandoned"],
                     })
 
+    for row in call_only_rows or []:
+        st = strata.setdefault(row["stratum"], _new_stratum_bucket())
+        st["call_only_rows"].append(row)
+
     result_strata = {}
     for stratum, st in sorted(strata.items()):
         rows = [cs.to_dict() for cs in st["codes"].values()]
@@ -855,7 +1528,7 @@ def aggregate_sessions(
         appendix = sorted([r for r in rows if r["exposures"] < min_exposures], key=sort_key)
         for rank, r in enumerate(eligible, start=1):
             r["rank"] = rank
-        result_strata[stratum] = {
+        entry = {
             "sessions": st["sessions"],
             "episodes": st["episodes"],
             "passing_episodes": st["passing_episodes"],
@@ -871,6 +1544,10 @@ def aggregate_sessions(
                 for sig, cnt in st["uncoded_subgroups"].most_common(15)
             ],
         }
+        co_summary = _summarize_call_only_rows(st["call_only_rows"])
+        if co_summary is not None:
+            entry["call_only_eval"] = co_summary
+        result_strata[stratum] = entry
 
     return {
         "min_exposures": min_exposures,
@@ -917,6 +1594,27 @@ def render_markdown(report: dict, primary_stratum: str = "ailang-12b-v1.1.0") ->
         )
     if not strata:
         lines.append("| *(none)* | 0 | 0 (0 / 0) | 0 (0) | 0 | 0 |")
+
+    call_only_arms = []
+    for name, st in strata.items():
+        co = st.get("call_only_eval")
+        if co:
+            for arm in co.get("arms") or []:
+                call_only_arms.append((name, arm))
+    if call_only_arms:
+        lines += [
+            "",
+            "## Call-Only Eval Rows (Tool Results Not Banked — Excluded from Recovery Denominators)",
+            "",
+            "| Stratum | Arm | Mode / Executor | Rows (pass / fail) | Turns | Tool calls | Edit calls | Est. verify calls |",
+            "|---|---|---|---:|---:|---:|---:|---:|",
+        ]
+        for sname, arm in call_only_arms:
+            lines.append(
+                f"| `{sname}` | `{arm['arm']}` | {arm['eval_mode']} / {arm['executor']} "
+                f"| {arm['rows']} ({arm['passing_rows']} / {arm['failing_rows']}) "
+                f"| {arm['agent_turns']} | {arm['tool_calls']} | {arm['est_edit_calls']} | {arm['est_verify_calls']} |"
+            )
 
     ordered_strata = list(strata.keys())
     if primary_stratum in ordered_strata:
@@ -988,11 +1686,21 @@ def render_markdown(report: dict, primary_stratum: str = "ailang-12b-v1.1.0") ->
 
 # ---------- CLI ----------
 
-def collect_sessions(args: argparse.Namespace) -> List[Tuple[str, str, List[tuple]]]:
+def collect_sessions_and_call_only(
+    args: argparse.Namespace,
+) -> Tuple[List[Tuple[str, str, List[tuple]]], List[dict]]:
     sessions: List[Tuple[str, str, List[tuple]]] = []
+    call_only_rows: List[dict] = []
 
-    if args.eval_dir:
-        sessions.extend(load_eval_dir(os.path.expanduser(args.eval_dir)))
+    raw_eval_dirs = args.eval_dir or []
+    if isinstance(raw_eval_dirs, str):
+        raw_eval_dirs = [raw_eval_dirs] if raw_eval_dirs else []
+    for ed in raw_eval_dirs:
+        if not ed:
+            continue
+        s_list, co_list = load_eval_dir_all(os.path.expanduser(ed))
+        sessions.extend(s_list)
+        call_only_rows.extend(co_list)
 
     if args.chains_json:
         sessions.extend(load_chains_json(os.path.expanduser(args.chains_json)))
@@ -1026,6 +1734,12 @@ def collect_sessions(args: argparse.Namespace) -> List[Tuple[str, str, List[tupl
             if steps:
                 sessions.append((normalize_stratum(inferred, p), p, steps))
 
+    return sessions, call_only_rows
+
+
+def collect_sessions(args: argparse.Namespace) -> List[Tuple[str, str, List[tuple]]]:
+    """Backward-compatible wrapper returning full-result sessions."""
+    sessions, _ = collect_sessions_and_call_only(args)
     return sessions
 
 
@@ -1033,7 +1747,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
         description="Measure per-error-code recovery rates from AILANG eval transcripts (Symbiosis Clause 3)."
     )
-    ap.add_argument("--eval-dir", default="", help="Directory of eval-suite JSON/JSONL transcripts")
+    ap.add_argument(
+        "--eval-dir",
+        action="append",
+        default=[],
+        help="Directory of eval-suite JSON/JSONL transcripts (may be passed multiple times, e.g. pilot7d)",
+    )
     ap.add_argument("--chains-json", default="", help="Optional `ailang chains` JSON export file")
     ap.add_argument("--motoko-glob", action="append", default=[], help="Glob for motoko session JSONL files")
     ap.add_argument("--pi-glob", action="append", default=[], help="Glob for pi session JSONL files")
@@ -1047,8 +1766,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = build_arg_parser().parse_args(argv)
-    sessions = collect_sessions(args)
-    report = aggregate_sessions(sessions, min_exposures=args.min_exposures)
+    sessions, call_only_rows = collect_sessions_and_call_only(args)
+    report = aggregate_sessions(
+        sessions,
+        min_exposures=args.min_exposures,
+        call_only_rows=call_only_rows,
+    )
     md = render_markdown(report, primary_stratum=args.primary_stratum)
 
     if args.out_md:

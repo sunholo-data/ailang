@@ -90,11 +90,11 @@ Constraints found while checking:
 
 ---
 
+## STATUS 2026-12-17 — Iteration 3: Fixed all 3 Clause 3 analyzer faults (`marked/ailang-*` tag stratification, motoko v2 `ext_tool`/`ailang_check`/`BashExec {cmd,args}` verification + `WriteFile` refusal exclusion, and `pilot7d` call-only eval row accounting; 13/13 unit tests passing via `py-test-file`). Recovery rates UNMEASURED in World (`D-5`) — awaiting `[ATTENDED-RUN]` on host transcripts and `[GPU-NEEDED]` fresh Held-Out Core run with durable motoko logs. Next: queue item 3 (`[NEXT]` — clause 1 staleness gate + durable log banking).
+
 ## STATUS 2026-12-15 — Iteration 2: Clause 3 tool (`tools/finetune/error_recovery_rate.py`) + 9 unit tests landed and passing (`py-test-file`). Recovery rates UNMEASURED — awaiting `[ATTENDED-RUN]` on host transcripts (D-5). Next: queue item 2 (clause 1 staleness gate).
 
 ## STATUS 2026-12-15 — Iteration 1: Clause 3 measurement spec landed (`m-symbiosis-error-recovery-rate.md`); recovery rates UNMEASURED — blocked on `ailang-docs-agy` preset confinement (`D-5` OPEN). Next: resolve `D-5` or run host command for queue item 1.
-
-## STATUS 2026-12-15 — RATIFIED (D-1); scheduled on AILANG World (D-2). Next: queue item 1 (clause 3)
 
 ## Background: what has been measured (2026-12-15)
 
@@ -227,7 +227,7 @@ Inherits the shared mission-control routing. Overrides, if any, are decided at a
 
 ## Queue (top = next)
 
-1. [NEXT] **Recovery rate for each error code**: clause 3, small. Measure it from existing 12B and
+1. `[ATTENDED-RUN]` `[GPU-NEEDED]` **Recovery rate for each error code**: clause 3, small. Measure it from existing 12B and
    Opus eval transcripts (`ailang chains`, motoko session JSONL). Output: a ranked table, and the
    5 lowest codes routed to the AILANG-fix lane.
    - *2026-12-15 (Iteration 1)*: Measurement spec landed in
@@ -239,22 +239,6 @@ Inherits the shared mission-control routing. Overrides, if any, are decided at a
      9/9 passing under `workspace-exec py-test-file`, including automated taxonomy sync check against
      `internal/errors/codes.go`). **No recovery numbers measured yet** (no host transcript access
      in confined loop per `D-5`; no GPU needed).
-   - **Exact host command (`[ATTENDED-RUN]`)**:
-     ```bash
-     python3 tools/finetune/error_recovery_rate.py \
-       --eval-dir eval_results/finetune-pilot5 \
-       --motoko-glob "$HOME/dev/mk-*/.motoko/logfile/*.jsonl" \
-       --pi-glob "$HOME/.pi/agent/sessions/*/*.jsonl" \
-       --claude-glob "$HOME/.claude/projects/*/*.jsonl" \
-       --min-exposures 5 \
-       --out-md design_docs/planned/v1_1_0/m-symbiosis-error-recovery-baseline-2026-12.md \
-       --out-json .ailang/state/symbiosis/error_recovery_baseline.json
-     ```
-     Expected output: ranked per-model recovery table (`ailang-12b-v1.1.0` vs `claude-opus`) in
-     `design_docs/planned/v1_1_0/m-symbiosis-error-recovery-baseline-2026-12.md`, machine-readable
-     JSON (with `UNCODED` sub-groups and anonymized failure excerpts) in
-     `.ailang/state/symbiosis/error_recovery_baseline.json`, and 5 lowest-recovery codes (`n >= 5`)
-     ready to route to `design_docs/planned/ailang-core-triage/`.
    - *2026-12-15 attended run (Claude, reviewing iteration 2)*: the 9 tests pass, and a mutation
      (abandoned counted as recovered) is caught. Run over host transcripts it finished in 70 s. Results:
      Opus 545 exposures, Haiku 703, Qwen 3.8 570, GLM 5.3 Flash 1,690. **AILANG 12B: none.** The
@@ -286,7 +270,87 @@ Inherits the shared mission-control routing. Overrides, if any, are decided at a
      clause 1 prerequisite**: the run scripts must put the motoko workspace in a durable directory
      under the run's output (not `/tmp`) and import each session with `ailang chains import-motoko`;
      (c) a fresh held-out run of `marked/ailang-gemma-4-12b:v1.1.0` with logs kept is `[GPU-NEEDED]`.
-2. **Port the clause 3 analyzer to AILANG (D-6)**: medium. Starts after item 1's three faults are
+   - *2026-12-17 (Iteration 3)*: Fixed all three faults in `tools/finetune/error_recovery_rate.py` +
+     `tools/finetune/test_error_recovery_rate.py` (13/13 unit tests passing via `workspace-exec py-test-file`,
+     including committed fixtures `tools/finetune/testdata/session_motoko_v2_12b_pkg.jsonl` and
+     `tools/finetune/testdata/pilot7d_motoko_call_only_row.json` plus live check against
+     `internal/executor/motoko/testdata/session_motoko_main_success.jsonl`). Specifically: (1) `normalize_stratum`
+     keys on `marked/ailang-*` and `sunholo/ailang-*` + version/quant tags (`:v1.1.0`, `:latest`, `:v1.0.0`,
+     `:nvfp4`, `:v1.1.0-nvfp4`, `motoko-g2d-*`, `pi-g2d-*`, `p5g2e`) obeying `D-FT-23`; (2) motoko v2 check
+     paths are counted (`ext_tool` inline `ailang check:` verdicts and `payload.typecheck` on `.ail`
+     `WriteFile`/`EditFile`/`EditDecl`, structured JSON `ailang_check`, `BashExec {cmd, args}` including
+     `ailang pkg checkpoint`, and `dp7_verifier_rejected`), while `WriteFile` read-before-overwrite refusals,
+     drifted `EditFile` match failures, and `denied_by_policy` refusals are excluded from both verify counts
+     and applied-edit markers; (3) `--eval-dir` accepts multiple paths and reports call-only `RunMetrics`
+     rows (`pilot7d`) under `call_only_eval` (`verify_outcomes_banked: false`) without fabricating recovery
+     denominators. **Recovery rates on host transcripts remain UNMEASURED in this confined World episode (`D-5`).**
+   - **Exact host command (`[ATTENDED-RUN]`, no GPU)**:
+     ```bash
+     python3 tools/finetune/error_recovery_rate.py \
+       --eval-dir eval_results/finetune-pilot5 \
+       --eval-dir "$HOME/models/finetune/pilot7d" \
+       --motoko-glob "$HOME/dev/mk-*/.motoko/logfile/*.jsonl" \
+       --pi-glob "$HOME/.pi/agent/sessions/*/*.jsonl" \
+       --claude-glob "$HOME/.claude/projects/*/*.jsonl" \
+       --min-exposures 5 \
+       --out-md design_docs/planned/v1_1_0/m-symbiosis-error-recovery-baseline-2026-12.md \
+       --out-json .ailang/state/symbiosis/error_recovery_baseline.json
+     ```
+     Expected output: ranked per-model recovery table (`ailang-12b-v1.1.0` from `mk-12b` package-swarm
+     sessions vs `claude-opus`, plus `ailang-12b-g2e` stratified separately and `pilot7d` 84 rows summarized
+     under `call_only_eval` with `verify_outcomes_banked: false`) in
+     `design_docs/planned/v1_1_0/m-symbiosis-error-recovery-baseline-2026-12.md` and
+     `.ailang/state/symbiosis/error_recovery_baseline.json` (keep both off git until private Claude Code
+     excerpts are reviewed), plus the 5 lowest-recovery codes (`n >= 5`) ready to route to
+     `design_docs/planned/ailang-core-triage/`.
+   - **Exact rig command (`[GPU-NEEDED]`, fresh `2 × 12` Held-Out Core run with durable motoko logs banked)**:
+     ```bash
+     OUT_DIR="$HOME/models/finetune/pilot7d/eval_v1_1_0_motoko_core_banked_$(date -u +%Y%m%d)"
+     MK_REPO="${MOTOKO_REPO:-$HOME/dev/mk-12b}"
+     mkdir -p "$OUT_DIR/motoko_sessions"
+     STAMP="$OUT_DIR/.session_stamp" && touch "$STAMP"
+     HELD_CORE=$(python3 -I -c "import json; print(','.join(json.load(open('tools/finetune/heldout.json'))['core']))")
+     python3 -I - internal/modelreg/models.yml "$OUT_DIR/models.v1_1_0.yml" <<'PYEOF'
+     import sys
+     src, out = sys.argv[1:3]
+     s = open(src, encoding="utf-8").read()
+     entry = """
+       motoko-ailang-12b-v1-1-0:
+         api_name: "marked/ailang-gemma-4-12b:v1.1.0"
+         provider: "ollama"
+         default_thinking: "always_on"
+         description: "AILANG 12B v1.1.0 (mxfp8) via motoko ollama_12b profile"
+         env_var: ""
+         agent_cli: "motoko"
+         motoko_profile: "ollama_12b"
+         agent_model_name: "ollama/marked/ailang-gemma-4-12b:v1.1.0"
+         model_family: "gemma-4"
+         max_output_tokens: 8192
+         pricing: { input_per_1k: 0.0, output_per_1k: 0.0 }
+         budgets: { hard_timeout_secs: 480 }
+     """
+     k = s.index("\nmodels:\n") + len("\nmodels:\n")
+     open(out, "w", encoding="utf-8").write(s[:k] + entry + s[k:])
+     PYEOF
+     MOTOKO_REPO="$MK_REPO" AILANG_MODELS_PATH="$OUT_DIR/models.v1_1_0.yml" AILANG_EVAL_TRAPS_CARD=off \
+       ailang eval-suite --agent --no-canary --models motoko-ailang-12b-v1-1-0 \
+       --benchmarks "$HELD_CORE" --langs ailang --trials 2 --parallel 1 \
+       --prompt-version ft-compact-v1 --output "$OUT_DIR"
+     for f in $(find "$MK_REPO/.motoko/logfile" -name 'session_*.jsonl' -newer "$STAMP" | sort); do
+       cp "$f" "$OUT_DIR/motoko_sessions/"
+       ailang chains import-motoko "$OUT_DIR/motoko_sessions/$(basename "$f")"
+     done
+     python3 tools/finetune/error_recovery_rate.py \
+       --eval-dir "$OUT_DIR" \
+       --min-exposures 5 \
+       --out-md "$OUT_DIR/error_recovery_heldout_core.md" \
+       --out-json "$OUT_DIR/error_recovery_heldout_core.json"
+     ```
+     Expected output: 24 Held-Out Core `RunMetrics` rows (`~18/24 = 75%` expected baseline) plus 24 full
+     `session_*.jsonl` files (including `native_tool_results`) durably archived in `$OUT_DIR/motoko_sessions/`
+     and imported into `~/.ailang/state/observatory.db` via `ailang chains import-motoko`, yielding a measured
+     Held-Out Core per-error-code recovery report for `ailang-12b-v1.1.0` in `$OUT_DIR/error_recovery_heldout_core.md`.
+2. `[BLOCKED: item 1 Python baseline]` **Port the clause 3 analyzer to AILANG (D-6)**: medium. Starts after item 1's three faults are
    fixed and a Python baseline is banked.
    - The Python `tools/finetune/error_recovery_rate.py` is the **reference**. The AILANG port must
      produce byte-identical JSON on the committed fixtures, and the same JSON (after sorting) on one
@@ -299,9 +363,10 @@ Inherits the shared mission-control routing. Overrides, if any, are decided at a
      (about 70 s for 5.8 GB).
    - Then port the other data scripts (`extract_traj.py`, `build_mix*.py`, `check_mix.py`,
      `neardup.py`, `ft_clean.py`) one per iteration, each checked against its Python output.
-3. **Staleness gate across the three versions**: clause 1, small to medium. Record the three versions
-   in the model card, and add a path-filtered gate that runs the held-out eval and reports the paired
-   delta.
+3. [NEXT] **Staleness gate across the three versions**: clause 1, small to medium. Record the three versions
+   in the model card, enforce durable motoko session archival (`<out>/motoko_sessions/`, never `/tmp`) +
+   `ailang chains import-motoko` in the held-out eval runner (per item 1 fault 3b), and add a path-filtered
+   gate that runs the held-out eval and reports the paired delta.
 4. **Place Inkling 2 Mini untrained**: clause 5, small. An earlier A/B exists at
    `eval_results/ab_inkling2mini_2026_11_24`; read it before planning a new run. Use the local-model-onboarding skill's
    checks first: does ollama or MLX support it, and does it fit in memory?
