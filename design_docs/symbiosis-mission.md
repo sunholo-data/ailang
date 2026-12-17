@@ -330,6 +330,24 @@ Inherits the shared mission-control routing. Overrides, if any, are decided at a
    harness versions with each result (clause 1). Then replay the same plan with a second worker model
    for a paired comparison. Starting the swarm on the live daemon is attended, and needs the daemon
    reinstalled (PR #1023).
+9. **Compiler- & Z3-refereed semantic contract linter (`ai_contract_linter`)**: clauses 2 and 4,
+   medium. `AILANG 12B` (`marked/ailang-gemma-4-12b:nvfp4`, `Best-of-2`) proposes `requires`/`ensures`
+   contracts and boundary `tests [...]` for uncontracted exported pure functions; `ailang check --verify`
+   (Z3), `ailang test`, and a Z3 body-mutation non-vacuity check filter proposals to `0%` false-positive
+   noise.
+   - *2026-12-17 attended PoC & reference oracle*: `tools/finetune/ai_contract_linter.py` (+
+     `test_ai_contract_linter.py`) landed. On 12 live uncontracted `export pure func` declarations
+     across `ailang-packages` (`auth`, `gcs-storage`, `deontic`, `testing-utils`, `gemini-live`) and
+     `stapledons-godot/sim`, `Best-of-2` `:nvfp4` yielded **7/12 (`58.3%`) non-vacuous verified specs**
+     (`8/12` raw; `6` Z3-proved `ensures` contracts, `4` passing boundary `tests [...]`, `0` false
+     positives, `10.6–36 s`/fn co-resident alongside `qwen3.8:27b`).
+   - *Next steps for the loop*: (a) port `ai_contract_linter.py` to AILANG per `D-6` (`! {FS, Process, Net}`,
+     checked against the Python reference JSON on in-repo fixtures); (b) expose as an opt-in
+     `motoko-ext-ailang-lint` post-edit / `SolverJudge` pass (so cloud and local coding agents get
+     automatic Z3 contract & edge-case coverage before finishing) and as an asynchronous post-publish
+     executor task off Pub/Sub `ailang-cascade` (keeping `registry-validator` `/publish` synchronous,
+     CPU-only, and `<2 s`); (c) bank every non-vacuous Z3-proved `(function, contract, tests)` triple
+     into the Clause 2 self-training pool.
 
 ---
 **Document created**: 2026-12-15 (attended draft). Iteration 0 ratifies it with Mark before any
