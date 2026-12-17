@@ -80,6 +80,7 @@ _cog_drain : int -> int ! {Cog}
 _crypto_constanttimeequal : (string, string) -> bool
 _crypto_hmacsha256 : (string, string) -> string
 _crypto_hmacsha256bytes : (bytes, bytes) -> bytes
+_crypto_rsa_verify_jwk : (bytes, bytes, string, string) -> Result[bool, string]
 _crypto_rsa_verify_pkcs1v15 : (bytes, bytes, string) -> Result[bool, string]
 _crypto_sha256bytes : bytes -> string
 _crypto_sha256hex : string -> string
@@ -276,6 +277,7 @@ _str_find : (string, string) -> int
 _str_foldChars : ((a, string) -> a, a, string) -> a
 _str_foldSlices : (string, string, a, (a, string) -> a) -> a
 _str_formatFixed : (float, int) -> string
+_str_fromCharCode : int -> string
 _str_join : (list[string], string) -> string
 _str_len : string -> int
 _str_lower : string -> string

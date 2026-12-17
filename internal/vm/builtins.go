@@ -194,8 +194,9 @@ var BuiltinTable = []BuiltinFunc{
 	builtinMapToList,
 	builtinMapKeys,
 	builtinMapValues,
-	builtinShowPreview, // __show_preview (std/string._show_preview, M-V1-SHOW-TOTAL M3)
-	builtinUnreachable, // _unreachable
+	builtinShowPreview,     // __show_preview (std/string._show_preview, M-V1-SHOW-TOTAL M3)
+	builtinUnreachable,     // _unreachable
+	builtinStrFromCharCode, // __str_fromCharCode (#2768)
 }
 
 // builtinUnreachable is `unreachable(msg)`: RT010 with the evaluator's error

@@ -19,6 +19,7 @@ func init() {
 	registerStrFoldChars()
 	registerStrCharAt()
 	registerStrCharCode()
+	registerStrFromCharCode()
 }
 
 // ============================================================================
@@ -196,6 +197,59 @@ func strCharCodeImpl(_ *effects.EffContext, args []eval.Value) (eval.Value, erro
 		return nil, fmt.Errorf("_str_charCode: expected single-character string, got %d characters", utf8.RuneCountInString(str))
 	}
 	return &eval.IntValue{Value: int(r)}, nil
+}
+
+// ============================================================================
+// _str_fromCharCode: Convert Unicode code point (int) to single-char string
+// ============================================================================
+
+func registerStrFromCharCode() {
+	err := RegisterEffectBuiltin(BuiltinSpec{
+		Module:  "std/string",
+		Name:    "_str_fromCharCode",
+		NumArgs: 1,
+		IsPure:  true,
+		Effect:  "",
+		Type:    makeStrFromCharCodeType,
+		Impl:    strFromCharCodeImpl,
+		Metadata: &BuiltinMetadata{
+			Description: "Convert Unicode code point to a single-character UTF-8 string",
+			LongDesc:    "Returns the single-character UTF-8 string for a valid Unicode scalar value (0–0xD7FF, 0xE000–0x10FFFF). Returns the empty string \"\" for invalid code points (< 0, UTF-16 surrogates 0xD800–0xDFFF, or > 0x10FFFF). Inverse of charCode.",
+			Params: []ParamDoc{
+				{Name: "n", Description: "Unicode code point"},
+			},
+			Returns: "Single-character UTF-8 string, or \"\" if invalid",
+			Examples: []Example{
+				{Code: `fromCharCode(65)`, Description: `Returns "A"`},
+				{Code: `fromCharCode(8364)`, Description: `Returns "€"`},
+				{Code: `fromCharCode(128512)`, Description: `Returns "😀"`},
+			},
+			Since:     "v1.1.0",
+			Stability: StabilityStable,
+			Tags:      []string{"string", "character", "unicode", "chr", "codepoint"},
+			Category:  "string",
+			SeeAlso:   []string{"_str_charCode", "_str_charAt", "_str_chars"},
+		},
+	})
+	if err != nil {
+		panic(fmt.Sprintf("failed to register _str_fromCharCode: %v", err))
+	}
+}
+
+func makeStrFromCharCodeType() types.Type {
+	T := types.NewBuilder()
+	return T.Func(T.Int()).Returns(T.String()).Build()
+}
+
+func strFromCharCodeImpl(_ *effects.EffContext, args []eval.Value) (eval.Value, error) {
+	n, err := SafeAsInt(args[0])
+	if err != nil {
+		return nil, fmt.Errorf("_str_fromCharCode: expected int argument: %w", err)
+	}
+	if n < 0 || n > utf8.MaxRune || !utf8.ValidRune(rune(n)) {
+		return &eval.StringValue{Value: ""}, nil
+	}
+	return &eval.StringValue{Value: string(rune(n))}, nil
 }
 
 // runeAt returns the rune at rune-index idx without materialising the whole
