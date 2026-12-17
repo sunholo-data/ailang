@@ -1,6 +1,6 @@
 # M-EVAL-AILANG-12B-ROTATION: Onboard AILANG 12B (`v1.1.0`) into Version Eval Loops and Unified Leaderboards
 
-**Status**: Planned
+**Status**: Implemented
 **Target**: v1.0.3 (banking initial rows on live `v1.0.2` + `v1.0.0` unified leaderboard)
 **Priority**: P1 (High — needed for AILANG 12B launch post & version-over-version tracking)
 **Estimated**: 1 day (~4–6 hours engineering + background GPU banking)

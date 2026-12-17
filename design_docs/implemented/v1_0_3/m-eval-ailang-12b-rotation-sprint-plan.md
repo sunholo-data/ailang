@@ -2,7 +2,7 @@
 
 ## Summary
 - **Sprint ID**: `M-EVAL-AILANG-12B-ROTATION`
-- **Design Doc**: [m-eval-ailang-12b-rotation.md](file:///Users/voightkampff/dev/sunholo-data/ailang/design_docs/planned/v1_0_3/m-eval-ailang-12b-rotation.md)
+- **Design Doc**: [m-eval-ailang-12b-rotation.md](file:///Users/voightkampff/dev/sunholo-data/ailang/design_docs/implemented/v1_0_3/m-eval-ailang-12b-rotation.md)
 - **Goal**: Add declarative 16k fine-tune defaults (`default_prompt_version`, `default_microrag`, `minimal_harness_context`) to `modelreg.ModelConfig`, register `motoko-ailang-12b` + `pi-ailang-12b` + `ollama-ailang-12b` (`marked/ailang-gemma-4-12b:v1.1.0`), wire AILANG-only continuous version rotation with co-resident VRAM (`OLLAMA_MAX_LOADED_MODELS=3`), and bank initial `v1.0.2` placement onto the unified and OS leaderboards.
 - **Duration**: 1 day (~5 hours, 3 sequential milestones)
 - **Estimated Total LOC**: ~290 LOC (implementation + config + tests)
@@ -23,7 +23,7 @@
 
 ## Milestones
 
-### Milestone 1 (`M1_MODEL_DEFAULTS_AND_REGISTRY`): Per-Model Fine-Tune Envelope & Registry Rows (~195 LOC)
+### Milestone 1 (`M1_MODEL_DEFAULTS_AND_REGISTRY`): Per-Model Fine-Tune Envelope & Registry Rows (~195 LOC) ✅
 - **Dependencies**: None
 - **Files**:
   - `internal/modelreg/models.go`, `internal/modelreg/validate.go`, `internal/modelreg/models.yml`
@@ -36,7 +36,7 @@
   - [x] `TST-12B-03`: Unit test verifies `BuildEvalExecutorTask` sets `task.MinimalHarnessContext = true` and `task.ExtraEnv["AILANG_MICRORAG_ENABLED"] = "0"` (overriding suite `--microrag on`), and `maybePrependTrapsCardForModel` omits the dialect-traps card when `cfg.MinimalHarnessContext` is true.
   - [x] `TST-12B-04`: `motoko-ailang-12b`, `pi-ailang-12b`, and `ollama-ailang-12b` are registered in `internal/modelreg/models.yml` (`marked/ailang-gemma-4-12b:v1.1.0`), mirrored in `tools/pi-extensions/models.mission.json` (`maxTokens: 8192`, `contextWindow: 16384`), and pass `TestPiModelsConfigMatchesRegistry`, `TestLocalEvalRowsRequireLeasedProvider`, and `TestModels_DefaultThinkingIsExplicit`.
 
-### Milestone 2 (`M2_RIG_ROTATION_WIRING`): Rig VRAM Co-Residency & Continuous Version Rotation (~65 LOC)
+### Milestone 2 (`M2_RIG_ROTATION_WIRING`): Rig VRAM Co-Residency & Continuous Version Rotation (~65 LOC) ✅
 - **Dependencies**: `M1_MODEL_DEFAULTS_AND_REGISTRY`
 - **Files**:
   - `tools/launchd/dev.ollama.serve.plist`
@@ -45,15 +45,15 @@
   - `changelogs/unreleased/2026-12-17-eval-ailang-12b-rotation.md`
 - **Acceptance Criteria**:
   - [x] `TST-12B-05`: `tools/launchd/dev.ollama.serve.plist` sets `OLLAMA_MAX_LOADED_MODELS` to `3`, `tools/launchd/os-rotation-filler.sh` includes `OS_FILLER_AILANG_ONLY_MODELS` (`motoko-ailang-12b,pi-ailang-12b`) in the primary AILANG-only pass (and dark-model health check) while excluding them from the 4-language pass, and `bash -n tools/launchd/os-rotation-filler.sh tools/os-release-snapshot.sh` passes.
-  - [ ] Clean binary installed via `make quick-install` and `~/.pi/agent/models.json` updated with `marked/ailang-gemma-4-12b:v1.1.0`; `ailang eval-suite --agent --models motoko-ailang-12b,pi-ailang-12b --benchmarks fizzbuzz --langs ailang --dry-run` resolves both executors cleanly.
-  - [ ] Changelog fragment added at `changelogs/unreleased/2026-12-17-eval-ailang-12b-rotation.md` and `make check-changelog` + `make check-file-sizes` pass.
+  - [x] Clean binary installed via `make quick-install` and `~/.pi/agent/models.json` updated with `marked/ailang-gemma-4-12b:v1.1.0`; `ailang eval-suite --agent --models motoko-ailang-12b,pi-ailang-12b --benchmarks fizzbuzz --langs ailang --dry-run` resolves both executors cleanly.
+  - [x] Changelog fragment added at `changelogs/unreleased/2026-12-17-eval-ailang-12b-rotation.md` and `make check-changelog` + `make check-file-sizes` pass.
 
-### Milestone 3 (`M3_INITIAL_PLACEMENT_AND_PUBLISH`): Live Placement & Unified Leaderboard Refresh (~30 LOC)
+### Milestone 3 (`M3_INITIAL_PLACEMENT_AND_PUBLISH`): Live Placement & Unified Leaderboard Refresh (~30 LOC) ✅
 - **Dependencies**: `M2_RIG_ROTATION_WIRING`
 - **Acceptance Criteria**:
-  - [ ] Under `rig_lock_acquire`, `dev.ollama.serve.plist` reloaded with `OLLAMA_MAX_LOADED_MODELS=3` and live agent smoke (`fizzbuzz` + initial `core` slice) on `motoko-ailang-12b,pi-ailang-12b` banks valid rows (`prompt_version: "ft-compact-v1"`, `microrag: "off"`, `resolved_profile: "ollama_12b"`) into `eval_results/rotation/os-rolling/v1.0.2/agent/`.
-  - [ ] Standard-mode `ollama-ailang-12b` `--tier core,frontier --langs ailang` placement completes and is persisted into `~/.ailang/state/observatory.db` via `go run ./tools/eval-elo ... --mode standard --persist`.
-  - [ ] `tools/os-release-snapshot.sh v1.0.2` and `tools/publish-unified-dashboard.sh v1.0.2` refresh `docs/static/benchmarks/os/latest.json`, `os/history.json`, and `docs/static/benchmarks/latest.json` (plus GCS bucket sync), confirming `AILANG 12B` appears on both leaderboards.
+  - [x] Under `rig_lock_acquire`, `dev.ollama.serve.plist` reloaded with `OLLAMA_MAX_LOADED_MODELS=3` and live agent smoke (`fizzbuzz` + initial `core` slice) on `motoko-ailang-12b,pi-ailang-12b` banks valid rows (`prompt_version: "ft-compact-v1"`, `microrag: "off"`, `resolved_profile: "ollama_12b"`) into `eval_results/rotation/os-rolling/v1.0.2/agent/`.
+  - [x] Standard-mode `ollama-ailang-12b` `--tier core,frontier --langs ailang` placement completes and is persisted into `~/.ailang/state/observatory.db` via `go run ./tools/eval-elo ... --mode standard --persist`.
+  - [x] `tools/os-release-snapshot.sh v1.0.2` and `tools/publish-unified-dashboard.sh v1.0.2` refresh `docs/static/benchmarks/os/latest.json`, `os/history.json`, and `docs/static/benchmarks/latest.json` (plus GCS bucket sync), confirming `AILANG 12B` appears on both leaderboards.
 
 ## Focused Validation Gates
 - `go test ./internal/modelreg/... ./internal/eval_harness/... ./cmd/ailang/...`
