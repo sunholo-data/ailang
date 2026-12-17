@@ -13,7 +13,9 @@ P7D=${P7D:-$FT/pilot7d}
 PY=${PY:-$FT/.venv/bin/python}
 BASE=${BASE:-$HOME/models/gemma-4-12B-it-4bit}
 EVALROOT=${EVALROOT:-$FT/evalroot}
-MOTOKO_SHIM_DIR=${MOTOKO_SHIM_DIR:-/tmp/mk-ollama-12b-bin}
+MOTOKO_REPO="${MOTOKO_REPO:-$HOME/dev/mk-12b}"
+MOTOKO_SHIM_DIR="${MOTOKO_SHIM_DIR:-$P7D/motoko-bin}"
+export MOTOKO_REPO MOTOKO_SHIM_DIR
 
 RUN_ID=${RUN_ID:-g2d}
 SRC_ADAPTER=${SRC_ADAPTER:-$FT/pilot5/g2b/adapters/adapters.safetensors}
@@ -261,19 +263,49 @@ if os.path.exists(p):
 PYEOF
 }
 
+ensure_motoko_shim(){
+  if [ "${MOTOKO_ALLOW_TMP_FOR_TEST:-0}" != "1" ]; then
+    case "$MOTOKO_REPO" in
+      /tmp/*|/private/tmp/*)
+        die "MOTOKO_REPO must be a durable directory (never /tmp, which wipes tool results): $MOTOKO_REPO"
+        ;;
+    esac
+    case "$MOTOKO_SHIM_DIR" in
+      /tmp/*|/private/tmp/*)
+        die "MOTOKO_SHIM_DIR must live under durable run output (never /tmp): $MOTOKO_SHIM_DIR"
+        ;;
+    esac
+  fi
+  [ -x "$MOTOKO_REPO/scripts/run-agent.sh" ] || die "missing executable $MOTOKO_REPO/scripts/run-agent.sh"
+  mkdir -p "$MOTOKO_SHIM_DIR"
+  cat > "$MOTOKO_SHIM_DIR/motoko" <<EOF
+#!/bin/bash
+export MOTOKO_REPO="${MOTOKO_REPO}"
+exec "${MOTOKO_REPO}/scripts/run-agent.sh" "\$@"
+EOF
+  chmod +x "$MOTOKO_SHIM_DIR/motoko"
+}
+
 ensure_motoko_catalog(){
   local active_model=${1:-$NAME_MXFP8}
-  python3 -I - "/tmp/mk-ollama-12b/.motoko/model-catalog.json" "$NAME_MXFP8" "$NAME_NVFP4" "$active_model" <<'PYEOF'
+  python3 -I - "$MOTOKO_REPO/.motoko/model-catalog.json" "$MOTOKO_REPO" "$NAME_MXFP8" "$NAME_NVFP4" "$active_model" <<'PYEOF'
 import json, os, sys
-p, m8, m4, act = sys.argv[1:5]
+p, mk_repo, m8, m4, act = sys.argv[1:6]
 if os.path.exists(p):
     d = json.load(open(p, encoding="utf-8"))
     cl = d.setdefault("context_limits", {})
-    for m in (m8, f"{m8}:latest", m4, f"{m4}:latest"):
+    tags = []
+    for base_m in (m8, m4):
+        if not base_m:
+            continue
+        tags.append(base_m)
+        if ":" not in base_m:
+            tags.append(f"{base_m}:latest")
+    for m in tags:
         cl[f"ollama/{m}"] = 16384
     json.dump(d, open(p, "w", encoding="utf-8"), indent=2)
 for prof in ("ollama_12b", "ailang_only_12b"):
-    cp = f"/tmp/mk-ollama-12b/.motoko/config/{prof}/compaction_ai.json"
+    cp = os.path.join(mk_repo, ".motoko", "config", prof, "compaction_ai.json")
     if os.path.exists(cp):
         cd = json.load(open(cp, encoding="utf-8"))
         cd["model"] = f"ollama/{act}"
@@ -283,31 +315,120 @@ for prof in ("ollama_12b", "ailang_only_12b"):
 PYEOF
 }
 
+snapshot_motoko_sessions(){
+  local snapshot_file=$1
+  local log_dir="$MOTOKO_REPO/.motoko/logfile"
+  python3 -I - "$log_dir" "$snapshot_file" <<'PYEOF'
+import glob, json, os, sys
+log_dir, out_p = sys.argv[1:3]
+snap = {}
+if os.path.isdir(log_dir):
+    for p in glob.glob(os.path.join(log_dir, "session_*.jsonl")):
+        try:
+            st = os.stat(p)
+            snap[os.path.basename(p)] = [st.st_size, st.st_mtime_ns]
+        except OSError:
+            continue
+with open(out_p, "w", encoding="utf-8") as fh:
+    json.dump(snap, fh)
+PYEOF
+}
+
+bank_motoko_sessions(){
+  local out_dir=$1
+  local snapshot_file=$2
+  local sess_dir="$out_dir/sessions"
+  local log_dir="$MOTOKO_REPO/.motoko/logfile"
+  mkdir -p "$sess_dir"
+
+  local copied_list="$out_dir/.banked_sessions.list"
+  python3 -I - "$log_dir" "$snapshot_file" "$sess_dir" "$copied_list" <<'PYEOF'
+import glob, json, os, shutil, sys
+log_dir, snapshot_file, sess_dir, list_out = sys.argv[1:5]
+before = {}
+if os.path.isfile(snapshot_file):
+    try:
+        before = json.load(open(snapshot_file, encoding="utf-8"))
+        if not isinstance(before, dict):
+            before = {}
+    except ValueError:
+        before = {}
+banked = []
+if os.path.isdir(log_dir):
+    for src in sorted(glob.glob(os.path.join(log_dir, "session_*.jsonl"))):
+        try:
+            st = os.stat(src)
+            base = os.path.basename(src)
+            prev = before.get(base)
+            if prev != [st.st_size, st.st_mtime_ns]:
+                dst = os.path.join(sess_dir, base)
+                shutil.copy2(src, dst)
+                banked.append(dst)
+        except OSError:
+            continue
+with open(list_out, "w", encoding="utf-8") as fh:
+    for p in banked:
+        fh.write(p + "\n")
+PYEOF
+
+  local banked_count=0
+  local imported_count=0
+  if [ -f "$copied_list" ]; then
+    while IFS= read -r spath || [ -n "$spath" ]; do
+      [ -n "$spath" ] || continue
+      banked_count=$((banked_count + 1))
+      if ailang chains import-motoko "$spath" >> "$LOG" 2>&1; then
+        imported_count=$((imported_count + 1))
+      else
+        log "warn: ailang chains import-motoko failed for $spath"
+      fi
+    done < "$copied_list"
+    rm -f "$copied_list"
+  fi
+  rm -f "$snapshot_file"
+
+  local total_present
+  total_present=$(python3 -I -c "import glob,os,sys; print(len(glob.glob(os.path.join(sys.argv[1], 'session_*.jsonl'))))" "$sess_dir")
+  log "banked $banked_count motoko session JSONLs ($total_present total in $sess_dir); imported $imported_count via ailang chains import-motoko"
+  [ "$total_present" -gt 0 ] || die "no motoko session JSONLs banked in $sess_dir (Clause 1/3 tool-result banking prerequisite)"
+}
+
 stage_eval_motoko_core(){
+  ensure_motoko_shim
   write_eval_models_yml "$P7D/models.g2d.yml"
   ensure_motoko_catalog "$NAME_MXFP8"
   local held_core
   held_core=$(python3 -I -c "import json; print(','.join(json.load(open('tools/finetune/heldout.json'))['core']))")
   local out_dir="$P7D/eval_g2d_motoko_ollama12b"
-  log "running 2x12 Held-Out Core in Motoko (ollama_12b) -> $out_dir"
+  mkdir -p "$out_dir"
+  local marker="$out_dir/.motoko_run_snapshot.json"
+  snapshot_motoko_sessions "$marker"
+  log "running 2x12 Held-Out Core in Motoko (ollama_12b, MOTOKO_REPO=$MOTOKO_REPO) -> $out_dir"
   env PATH="$MOTOKO_SHIM_DIR:$PATH" \
+      MOTOKO_REPO="$MOTOKO_REPO" \
       AILANG_MODELS_PATH="$P7D/models.g2d.yml" \
       AILANG_EVAL_TRAPS_CARD=off \
       ailang eval-suite --agent --no-canary --models motoko-g2d-mxfp8 \
       --benchmarks "$held_core" --langs ailang --trials 2 --parallel 1 --skip-existing \
       --prompt-version ft-compact-v1 --output "$out_dir" >> "$LOG" 2>&1 || die "eval_motoko_core failed"
+  bank_motoko_sessions "$out_dir" "$marker"
 
   # If nvfp4 passed the loop check cleanly, also run 1x12 Held-Out Core on nvfp4 to measure end-to-end agent speedup!
   if python3 -I -c "import json,sys; d=json.load(open('$P7D/ollama_quant_bench.json')); sys.exit(0 if not any(r['has_loop'] for r in d['nvfp4']) and any(r['has_module'] for r in d['nvfp4']) else 1)" 2>/dev/null; then
     ensure_motoko_catalog "$NAME_NVFP4"
     local out_nv="$P7D/eval_g2d_motoko_nvfp4"
+    mkdir -p "$out_nv"
+    local nv_marker="$out_nv/.motoko_run_snapshot.json"
+    snapshot_motoko_sessions "$nv_marker"
     log "nvfp4 verified clean; running 1x12 Held-Out Core speed arm -> $out_nv"
     env PATH="$MOTOKO_SHIM_DIR:$PATH" \
+        MOTOKO_REPO="$MOTOKO_REPO" \
         AILANG_MODELS_PATH="$P7D/models.g2d.yml" \
         AILANG_EVAL_TRAPS_CARD=off \
         ailang eval-suite --agent --no-canary --models motoko-g2d-nvfp4 \
         --benchmarks "$held_core" --langs ailang --trials 1 --parallel 1 --skip-existing \
         --prompt-version ft-compact-v1 --output "$out_nv" >> "$LOG" 2>&1 || log "warn: nvfp4 speed arm exited non-zero"
+    bank_motoko_sessions "$out_nv" "$nv_marker"
     ensure_motoko_catalog "$NAME_MXFP8"
   fi
 }

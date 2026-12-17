@@ -1,0 +1,18 @@
+{
+  "id": "bst_operations",
+  "lang": "ailang",
+  "model": "motoko-g2d-mxfp8",
+  "executor": "motoko",
+  "eval_mode": "agent",
+  "compile_ok": true,
+  "runtime_ok": true,
+  "stdout_ok": true,
+  "error_category": "none",
+  "agent_turns": 3,
+  "agent_tool_calls": 2,
+  "agent_tool_histogram": {
+    "BashExec": 1,
+    "WriteFile": 1
+  },
+  "agent_transcript": "tool_call: WriteFile {\"content\":\"module benchmark/solution\\nimport std/io (println)\\nexport func main() -> () ! {IO} = println(\\\"ok\\\")…(+240 bytes)\",\"path\":\"benchmark/solution.ail\"}\ntool_call: BashExec {\"args\":[\"run\",\"--caps\",\"IO\",\"--entry\",\"main\",\"benchmark/solution.ail\"],\"cmd\":\"ailang\"}\ndone: Verified output matches.\n"
+}

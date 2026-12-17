@@ -1,6 +1,6 @@
 # M-SYMBIOSIS-ERROR-RECOVERY-RATE: Per-Error-Code Recovery Measurement (Clause 3)
 
-**Status**: Tool implemented & unit-tested (2026-12-15, `tools/finetune/error_recovery_rate.py` + `tools/finetune/test_error_recovery_rate.py`, 9/9 passing); no recovery numbers measured yet — awaiting `[ATTENDED-RUN]` on host transcripts per `D-5`
+**Status**: All 3 attended-review faults fixed & unit-tested (2026-12-17, `tools/finetune/error_recovery_rate.py`, `tools/finetune/run_g2d_motoko.sh`, `tools/finetune/test_error_recovery_rate.py`, 13/13 passing on committed Motoko v2 + `pilot7d` fixtures in `tools/finetune/testdata/error_recovery/`); no recovery numbers measured yet — awaiting `[ATTENDED-RUN]` on host transcripts (D-5) and `[GPU-NEEDED]` fresh log-banked `v1.1.0` held-out run
 **Target**: v1.1.0
 **Mission**: [Symbiosis Mission](../../symbiosis-mission.md) — Clause 3, Queue item 1
 **Dependencies**: Existing 12B and Opus eval transcripts on the host (`eval_results/finetune-pilot5/`, `~/.claude/projects/*/*.jsonl`, `~/.pi/agent/sessions/*/*.jsonl`, `~/dev/mk-*/.motoko/logfile/*.jsonl`, `~/.ailang/state/observatory.db`). **No GPU required.**
@@ -82,32 +82,46 @@ Within a single task episode (delimited by user task start or session boundary):
 - **Routing floor**: only codes with `exposures >= 5` in the target stratum are eligible for the top-5 lowest-recovery routing list (prevents a `0/1` fluke from crowding out a `2/20` systematic trap). All codes with `exposures < 5` still appear in an appendix table.
 - **Sealed held-out guardrail**: this analysis is **read-only**. Held-out eval transcripts are included in the recovery measurement (we want to see what hurts on held-out tasks), and **no transcript text is ever written to any training mix**.
 
-## Implementation & Execution Contract (Next Sprint, once `D-5` unblocks)
+## Implementation & Execution Contract
 
-### Files to add
+### Shipped files
 
-- `tools/finetune/error_recovery_rate.py` — zero-dependency Python 3 script reusing the session parsers (`parse_claude`, `parse_pi`, `parse_motoko`) from `tools/finetune/extract_traj.py`, plus support for `ailang eval-suite` JSON/trace outputs under `eval_results/finetune-pilot5/` and `ailang chains` JSON export.
-- `tools/finetune/test_error_recovery_rate.py` — unit tests covering:
-  - all 14 error-code prefixes + `UNCODED` fallback;
-  - deduplication within a single verification turn;
-  - failing/abandoned episodes counted as `recovered_next = 0` (no survivorship bias);
-  - multi-code turn where code A clears and code B persists (`A: 1`, `B: 0`, `passed_next: 0`);
-  - Wilson 95% CI and `n >= 5` routing cutoff.
+- `tools/finetune/error_recovery_rate.py` — zero-dependency Python 3 Clause 3 analyzer:
+  - **Model tag normalization (Fault 1 fix)**: maps `marked/ailang-gemma-4-12b:{v1.1.0,v1.0.0,latest,nvfp4,v1.1.0-nvfp4}` (with `ollama/`, `ollama-rig/`, `pi:` prefixes), `Sunholo/ailang-gemma-4-12b*`, and `motoko-g2d-{mxfp8,nvfp4}` to clean D-FT-23 strata (`ailang-12b-v1.1.0`, `ailang-12b-v1.1.0-nvfp4`, `ailang-12b-v1.0.0`), keeping `base-12b-untrained` strictly for untrained Gemma 4 12B tags.
+  - **Motoko v2 verification paths & refusal exclusion (Fault 2 fix)**: counts `BashExec` (`cmd` + `args` arrays), `ailang_check` / `ailang_run` / `ailang_verify` (text and `--json`), inline `ext_tool` checks on `.ail` `WriteFile`/`EditFile` (`ailang check: OK` / `ailang check: FAILED`, `fmt: NOT formatted` parse errors, `payload.typecheck`), and `dp7_verifier_rejected` compiler diagnostics, while excluding `WriteFile`/`EditFile` refusals (`EPERM` sandbox denials, `denied_by_policy`, `WriteFile refused:` read-before-overwrite guards, `EditFile: old matched 0 occurrences`) from both edits and verifies.
+  - **Call-only `pilot7d` reader & session deduplication (Fault 3a fix)**: supports multiple `--eval-dir` flags; summarizes `pilot7d` call-only `RunMetrics` rows (`eval_g2d_motoko_ollama12b`, `eval_g2d_motoko_nvfp4`, `eval_g2d_pi_core`, `eval_g2d_standard_core`) under `call_only_strata` without fabricating error-code exposures, upgrades automatically when `<suite>/sessions/session_*.jsonl` is banked, and deduplicates sessions by `session_id` / SHA-256 across `--eval-dir` and `--*-glob`.
+- `tools/finetune/run_g2d_motoko.sh` — **durable Motoko session banking (Fault 3b fix, Clause 1 prerequisite)**: refuses `/tmp` `MOTOKO_REPO`/`MOTOKO_SHIM_DIR`, snapshots `$MOTOKO_REPO/.motoko/logfile/` before each `eval-suite` run, copies newly created `session_*.jsonl` logs into durable `$out_dir/sessions/`, and imports each session via `ailang chains import-motoko`.
+- `tools/finetune/testdata/error_recovery/` — committed Motoko v2 (`native_tool_calls`/`native_tool_results`), `pilot7d` call-only, and Claude comparator fixtures (also serving as the reference fixture suite for the D-6 AILANG port).
+- `tools/finetune/test_error_recovery_rate.py` — 13/13 unit tests passing via `workspace-exec py-test-file`.
 
-### Exact host command (no GPU)
+### Exact host command (`[ATTENDED-RUN]`, no GPU)
+
+Outputs containing private Claude Code session excerpts stay in gitignored `.ailang/state/symbiosis/` until reviewed (pass `--no-excerpts` when generating a git-safe summary without excerpts):
 
 ```bash
 python3 -m unittest tools/finetune/test_error_recovery_rate.py
 
 python3 tools/finetune/error_recovery_rate.py \
   --eval-dir eval_results/finetune-pilot5 \
+  --eval-dir "$HOME/models/finetune/pilot7d" \
   --motoko-glob "$HOME/dev/mk-*/.motoko/logfile/*.jsonl" \
   --pi-glob "$HOME/.pi/agent/sessions/*/*.jsonl" \
   --claude-glob "$HOME/.claude/projects/*/*.jsonl" \
   --min-exposures 5 \
-  --out-md design_docs/planned/v1_1_0/m-symbiosis-error-recovery-baseline-2026-12.md \
+  --out-md .ailang/state/symbiosis/error_recovery_baseline_2026_12.md \
   --out-json .ailang/state/symbiosis/error_recovery_baseline.json
 ```
+
+### Fresh held-out Core run with tool results banked (`[GPU-NEEDED]`)
+
+```bash
+NAME_MXFP8=marked/ailang-gemma-4-12b:v1.1.0 \
+MOTOKO_REPO="$HOME/dev/mk-12b" \
+P7D="$HOME/models/finetune/symbiosis_v1_1_0_heldout" \
+  bash tools/finetune/run_g2d_motoko.sh eval_motoko_core
+```
+
+Then re-run `error_recovery_rate.py` adding `--eval-dir "$HOME/models/finetune/symbiosis_v1_1_0_heldout"` so the Clause 3 baseline covers both chess-swarm (`c9m`) package-mode recovery and held-out Core benchmark recovery.
 
 ### Expected output
 

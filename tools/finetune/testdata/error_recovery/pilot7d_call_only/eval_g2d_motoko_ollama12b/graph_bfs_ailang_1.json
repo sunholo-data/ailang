@@ -1,0 +1,19 @@
+{
+  "id": "graph_bfs",
+  "lang": "ailang",
+  "model": "motoko-g2d-mxfp8",
+  "executor": "motoko",
+  "eval_mode": "agent",
+  "compile_ok": false,
+  "runtime_ok": false,
+  "stdout_ok": false,
+  "error_category": "compile_error",
+  "agent_turns": 6,
+  "agent_tool_calls": 4,
+  "agent_tool_histogram": {
+    "BashExec": 1,
+    "EditFile": 1,
+    "WriteFile": 2
+  },
+  "agent_transcript": "tool_call: WriteFile {\"content\":\"module benchmark/solution\\n…(+410 bytes)\",\"path\":\"benchmark/solution.ail\"}\ntool_call: EditFile {\"edits\":[{\"new\":\"b\",\"old\":\"a\"}],\"path\":\"benchmark/solution.ail\"}\ntool_call: WriteFile {\"content\":\"module benchmark/solution\\n…(+430 bytes)\",\"path\":\"benchmark/solution.ail\"}\ntool_call: BashExec {\"args\":[\"run\",\"--caps\",\"IO\",\"--entry\",\"main\",\"benchmark/solution.ail\"],\"cmd\":\"ailang\"}\n"
+}

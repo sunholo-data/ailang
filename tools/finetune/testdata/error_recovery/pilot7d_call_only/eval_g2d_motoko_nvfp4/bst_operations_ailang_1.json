@@ -1,0 +1,18 @@
+{
+  "id": "bst_operations",
+  "lang": "ailang",
+  "model": "motoko-g2d-nvfp4",
+  "executor": "motoko",
+  "eval_mode": "agent",
+  "compile_ok": true,
+  "runtime_ok": true,
+  "stdout_ok": true,
+  "error_category": "none",
+  "agent_turns": 3,
+  "agent_tool_calls": 2,
+  "agent_tool_histogram": {
+    "BashExec": 1,
+    "WriteFile": 1
+  },
+  "agent_transcript": "tool_call: WriteFile {\"content\":\"module benchmark/solution\\n…(+240 bytes)\",\"path\":\"benchmark/solution.ail\"}\ntool_call: BashExec {\"args\":[\"run\",\"--caps\",\"IO\",\"--entry\",\"main\",\"benchmark/solution.ail\"],\"cmd\":\"ailang\"}\n"
+}

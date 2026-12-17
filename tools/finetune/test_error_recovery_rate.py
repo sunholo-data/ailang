@@ -2,6 +2,8 @@
 """Unit tests for tools/finetune/error_recovery_rate.py (Symbiosis Clause 3)."""
 import json
 import os
+import shutil
+import subprocess
 import tempfile
 import unittest
 
@@ -357,6 +359,245 @@ class TestErrorRecoveryRate(unittest.TestCase):
             with open(out_md) as fh:
                 md = fh.read()
             self.assertIn("`UNCODED` Error Sub-Groups", md)
+
+    def test_real_ollama_and_hf_tag_normalization_fault1(self):
+        cases = [
+            ("ollama/marked/ailang-gemma-4-12b:v1.1.0", "ailang-12b-v1.1.0"),
+            ("marked/ailang-gemma-4-12b:v1.1.0", "ailang-12b-v1.1.0"),
+            ("ollama-rig/marked/ailang-gemma-4-12b:v1.1.0", "ailang-12b-v1.1.0"),
+            ("ollama/marked/ailang-gemma-4-12b:v1.0.0", "ailang-12b-v1.0.0"),
+            ("marked/ailang-gemma-4-12b:v1.0.0", "ailang-12b-v1.0.0"),
+            ("ollama/marked/ailang-gemma-4-12b:latest", "ailang-12b-v1.1.0"),
+            ("ollama/marked/ailang-gemma-4-12b", "ailang-12b-v1.1.0"),
+            ("pi:marked/ailang-gemma-4-12b", "ailang-12b-v1.1.0"),
+            ("ollama/marked/ailang-gemma-4-12b:nvfp4", "ailang-12b-v1.1.0-nvfp4"),
+            ("ollama/marked/ailang-gemma-4-12b:v1.1.0-nvfp4", "ailang-12b-v1.1.0-nvfp4"),
+            ("marked/ailang-gemma-4-12b:v1.2.0", "ailang-12b-v1.2.0"),
+            ("marked/ailang-gemma-4-12b:v1.2.0-nvfp4", "ailang-12b-v1.2.0-nvfp4"),
+            ("Sunholo/ailang-gemma-4-12b", "ailang-12b-v1.1.0"),
+            ("Sunholo/ailang-gemma-4-12b-mlx-4bit", "ailang-12b-v1.1.0-mlx-4bit"),
+            ("motoko-g2d-mxfp8", "ailang-12b-v1.1.0"),
+            ("motoko-g2d-nvfp4", "ailang-12b-v1.1.0-nvfp4"),
+            ("gemma4-12b-ailang-p5g2d-nvfp4", "ailang-12b-v1.1.0-nvfp4"),
+            ("ollama/gemma4:12b", "base-12b-untrained"),
+            ("google/gemma-4-12b-it", "base-12b-untrained"),
+        ]
+        for raw_tag, expected in cases:
+            got = err.normalize_stratum(raw_tag, "/Users/voightkampff/dev/mk-12b/.motoko/logfile/s.jsonl")
+            self.assertEqual(got, expected, f"normalize_stratum({raw_tag!r}) -> {got!r}, want {expected!r}")
+            self.assertNotIn("gemma", got, f"D-FT-23 violation for {raw_tag!r}: {got!r}")
+
+    def test_committed_motoko_v2_fixtures_inline_checks_and_refusals_fault2(self):
+        fix_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "testdata", "error_recovery")
+        with tempfile.TemporaryDirectory() as td:
+            out_md = os.path.join(td, "fixtures.md")
+            out_json = os.path.join(td, "fixtures.json")
+            rc = err.main([
+                "--eval-dir", os.path.join(fix_dir, "pilot7d_call_only"),
+                "--motoko-glob", os.path.join(fix_dir, "motoko_v2_*.jsonl"),
+                "--claude-glob", os.path.join(fix_dir, "claude_opus_comparator.jsonl"),
+                "--min-exposures", "1",
+                "--out-md", out_md,
+                "--out-json", out_json,
+            ])
+            self.assertEqual(rc, 0)
+            with open(out_json) as fh:
+                data = json.load(fh)
+
+            self.assertIn("ailang-12b-v1.1.0", data["strata"])
+            st_12b = data["strata"]["ailang-12b-v1.1.0"]
+            self.assertEqual(st_12b["sessions"], 2)
+            self.assertEqual(st_12b["episodes"], 2)
+            self.assertEqual(st_12b["passing_episodes"], 2)
+            # 4 real verifies in motoko_v2_chess_pkg (w0 inline fail, e1 inline fail, e2 inline ok, b1 BashExec args)
+            # + 2 real verifies in motoko_v2_ailang_only (l_c1 JSON fail, l_c2 JSON pass) = 6.
+            # None of the 4 refusals (EPERM sandbox, WriteFile refused guard, EditFile 0-match, denied_by_policy) counted!
+            self.assertEqual(st_12b["verify_calls"], 6)
+            self.assertEqual(st_12b["failing_verify_calls"], 3)
+            by_code = {r["code"]: r for r in st_12b["eligible"]}
+            self.assertEqual(set(by_code.keys()), {"IMP010", "LDR001", "TC001"})
+            self.assertEqual(by_code["LDR001"]["recovered_next"], 1)
+            self.assertEqual(by_code["LDR001"]["passed_next"], 0)
+            self.assertEqual(by_code["LDR001"]["recovered_episode"], 1)
+            self.assertEqual(by_code["TC001"]["recovered_next"], 1)
+            self.assertEqual(by_code["TC001"]["passed_next"], 1)
+            self.assertEqual(by_code["IMP010"]["recovered_next"], 1)
+            self.assertEqual(by_code["IMP010"]["passed_next"], 1)
+
+            # Verify dp7_verifier_rejected compiler diagnostics vs non-compiler bounces
+            dp7_lines = [
+                json.dumps({"type": "session_start", "model": "ollama/marked/ailang-gemma-4-12b:v1.1.0"}),
+                json.dumps({"type": "native_tool_calls", "tool_calls": [
+                    {"id": "w1", "tool": "WriteFile", "arguments": {"path": "p.ail", "content": "module p\n"}}
+                ]}),
+                json.dumps({"type": "native_tool_results", "results": [
+                    {"tool_call_id": "w1", "exit_code": 0, "stdout": "Wrote 9 bytes"}
+                ]}),
+                # Task-level todo bounce (NOT a compiler error -> ignored)
+                json.dumps({"type": "dp7_verifier_rejected", "step": 1, "errors": "Not done: package p still has todo bodies."}),
+                # Real compiler failure from SolverJudge -> counted!
+                json.dumps({"type": "dp7_verifier_rejected", "step": 2, "errors": "Not done: ailang check --package . fails:\nPAR015: unexpected token"}),
+            ]
+            steps, inferred = err.parse_jsonl_lines_auto(dp7_lines)
+            self.assertEqual(err.normalize_stratum(inferred, ""), "ailang-12b-v1.1.0")
+            ep_out = err.analyze_episode(steps, 0, len(steps), "dp7")
+            self.assertEqual(ep_out.verify_count, 1)
+            self.assertEqual([e["code"] for e in ep_out.exposures], ["PAR015"])
+
+    def test_pilot7d_call_only_rows_and_session_dedup_fault3a(self):
+        fix_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "testdata", "error_recovery")
+        p7d_dir = os.path.join(fix_dir, "pilot7d_call_only")
+        with tempfile.TemporaryDirectory() as td:
+            out_md = os.path.join(td, "call_only.md")
+            out_json = os.path.join(td, "call_only.json")
+            rc = err.main([
+                "--eval-dir", p7d_dir,
+                "--min-exposures", "1",
+                "--out-md", out_md,
+                "--out-json", out_json,
+            ])
+            self.assertEqual(rc, 0)
+            with open(out_json) as fh:
+                data = json.load(fh)
+            # Call-only rows must NEVER fabricate error-code recovery exposures
+            self.assertEqual(data["strata"], {})
+            self.assertIn("call_only_strata", data)
+            c12b = data["call_only_strata"]["ailang-12b-v1.1.0"]
+            self.assertEqual(c12b["rows"], 2)
+            self.assertEqual(c12b["passed_rows"], 1)
+            self.assertAlmostEqual(c12b["pass_rate"], 0.5)
+            self.assertEqual(c12b["turns"], 9)
+            self.assertEqual(c12b["tool_calls"], 6)
+            self.assertEqual(c12b["edit_calls"], 4)
+            self.assertEqual(c12b["verify_capable_calls"], 6)
+            self.assertFalse(c12b["tool_results_kept"])
+
+            cnv = data["call_only_strata"]["ailang-12b-v1.1.0-nvfp4"]
+            self.assertEqual(cnv["rows"], 1)
+            self.assertEqual(cnv["passed_rows"], 1)
+
+            with open(out_md) as fh:
+                md = fh.read()
+            self.assertIn("Call-Only Eval Summary (Tool Results Not Kept", md)
+            self.assertIn("`eval_g2d_motoko_ollama12b`", md)
+
+            # Now simulate a fresh banked run (`<suite>/sessions/session_*.jsonl` present) AND duplicate
+            # copy under `--motoko-glob`: suite upgrades to full recovery strata with zero double-counting.
+            banked_eval = os.path.join(td, "banked_eval")
+            suite_dir = os.path.join(banked_eval, "eval_g2d_motoko_ollama12b")
+            sess_dir = os.path.join(suite_dir, "sessions")
+            os.makedirs(sess_dir)
+            shutil.copy2(
+                os.path.join(p7d_dir, "eval_g2d_motoko_ollama12b", "bst_operations_ailang_1.json"),
+                os.path.join(suite_dir, "bst_operations_ailang_1.json"),
+            )
+            src_jsonl = os.path.join(fix_dir, "motoko_v2_chess_pkg.jsonl")
+            shutil.copy2(src_jsonl, os.path.join(sess_dir, "session_c9m2_cli_0001.jsonl"))
+
+            dup_out = os.path.join(td, "dedup.json")
+            rc2 = err.main([
+                "--eval-dir", banked_eval,
+                "--motoko-glob", src_jsonl,
+                "--min-exposures", "1",
+                "--out-md", os.path.join(td, "dedup.md"),
+                "--out-json", dup_out,
+            ])
+            self.assertEqual(rc2, 0)
+            with open(dup_out) as fh:
+                d2 = json.load(fh)
+            self.assertNotIn("call_only_strata", d2)
+            self.assertEqual(d2["strata"]["ailang-12b-v1.1.0"]["sessions"], 1)
+
+    def test_run_g2d_motoko_durable_session_banking_fault3b(self):
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        script_path = os.path.join(repo_root, "tools", "finetune", "run_g2d_motoko.sh")
+        fix_jsonl = os.path.join(
+            os.path.dirname(os.path.abspath(__file__)),
+            "testdata",
+            "error_recovery",
+            "motoko_v2_chess_pkg.jsonl",
+        )
+        with tempfile.TemporaryDirectory() as td:
+            p7d = os.path.join(td, "p7d")
+            ft = os.path.join(td, "ft")
+            os.makedirs(p7d)
+            os.makedirs(ft)
+
+            # 1. /tmp MOTOKO_REPO is refused loudly (prevents losing tool results on /tmp wipe)
+            bad = subprocess.run(
+                [
+                    "/bin/bash",
+                    "-c",
+                    f'export REPO="{repo_root}" FT="{ft}" P7D="{p7d}" MOTOKO_REPO="/tmp/mk-ollama-12b"; '
+                    f'source "{script_path}" --lib-only && ensure_motoko_shim',
+                ],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(bad.returncode, 0)
+            self.assertIn("durable directory (never /tmp", bad.stdout + bad.stderr)
+
+            # 2. Durable MOTOKO_REPO configures catalog cleanly for versioned tags and banks + imports sessions
+            mk_repo = os.path.join(td, "mk-12b")
+            os.makedirs(os.path.join(mk_repo, "scripts"))
+            os.makedirs(os.path.join(mk_repo, ".motoko", "logfile"))
+            os.makedirs(os.path.join(mk_repo, ".motoko", "config", "ollama_12b"))
+            run_agent = os.path.join(mk_repo, "scripts", "run-agent.sh")
+            with open(run_agent, "w") as fh:
+                fh.write("#!/bin/bash\necho motoko-stub\n")
+            os.chmod(run_agent, 0o755)
+            with open(os.path.join(mk_repo, ".motoko", "model-catalog.json"), "w") as fh:
+                json.dump({"context_limits": {}}, fh)
+            with open(os.path.join(mk_repo, ".motoko", "config", "ollama_12b", "compaction_ai.json"), "w") as fh:
+                json.dump({}, fh)
+
+            # Stub `ailang` binary recording `chains import-motoko` calls
+            bin_dir = os.path.join(td, "bin")
+            os.makedirs(bin_dir)
+            imports_log = os.path.join(td, "imported.log")
+            stub_ailang = os.path.join(bin_dir, "ailang")
+            with open(stub_ailang, "w") as fh:
+                fh.write(f'#!/bin/bash\necho "$@" >> "{imports_log}"\n')
+            os.chmod(stub_ailang, 0o755)
+
+            out_dir = os.path.join(p7d, "eval_g2d_motoko_ollama12b")
+            os.makedirs(out_dir)
+            marker = os.path.join(out_dir, ".motoko_run_snapshot.json")
+            # Pre-existing unrelated chess session in mk-12b must NOT be copied into held-out eval dir
+            shutil.copy2(fix_jsonl, os.path.join(mk_repo, ".motoko", "logfile", "session_old_c9m.jsonl"))
+
+            ok = subprocess.run(
+                [
+                    "/bin/bash",
+                    "-c",
+                    f'export PATH="{bin_dir}:$PATH" MOTOKO_ALLOW_TMP_FOR_TEST=1 '
+                    f'REPO="{repo_root}" FT="{ft}" P7D="{p7d}" '
+                    f'MOTOKO_REPO="{mk_repo}" MOTOKO_SHIM_DIR="{p7d}/motoko-bin" '
+                    f'NAME_MXFP8="marked/ailang-gemma-4-12b:v1.1.0"; '
+                    f'source "{script_path}" --lib-only && '
+                    f'ensure_motoko_shim && ensure_motoko_catalog "$NAME_MXFP8" && '
+                    f'snapshot_motoko_sessions "{marker}" && '
+                    f'cp "{fix_jsonl}" "{mk_repo}/.motoko/logfile/session_heldout_01.jsonl" && '
+                    f'bank_motoko_sessions "{out_dir}" "{marker}"',
+                ],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+
+            # Verify model-catalog did not produce malformed `:v1.1.0:latest`
+            with open(os.path.join(mk_repo, ".motoko", "model-catalog.json")) as fh:
+                cat = json.load(fh)
+            self.assertIn("ollama/marked/ailang-gemma-4-12b:v1.1.0", cat["context_limits"])
+            self.assertNotIn("ollama/marked/ailang-gemma-4-12b:v1.1.0:latest", cat["context_limits"])
+
+            # Verify ONLY the new session JSONL was banked under $out_dir/sessions/ AND imported into chains
+            banked_file = os.path.join(out_dir, "sessions", "session_heldout_01.jsonl")
+            self.assertTrue(os.path.isfile(banked_file))
+            self.assertFalse(os.path.exists(os.path.join(out_dir, "sessions", "session_old_c9m.jsonl")))
+            with open(imports_log) as fh:
+                imp_lines = fh.read().strip().splitlines()
+            self.assertEqual(imp_lines, [f"chains import-motoko {banked_file}"])
 
 
 if __name__ == "__main__":
