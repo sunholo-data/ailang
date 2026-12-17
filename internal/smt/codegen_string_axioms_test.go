@@ -111,10 +111,14 @@ func TestStringAxioms_ExhaustiveUnicodeSoundness(t *testing.T) {
 	// Confirm why cross-idempotence is intentionally NOT emitted:
 	// U+017F ('ſ') breaks ToLower(ToUpper(s)) == ToLower(s),
 	// U+0130 ('İ') breaks ToUpper(ToLower(s)) == ToUpper(s).
-	if strings.ToLower(strings.ToUpper("\u017F")) == strings.ToLower("\u017F") {
+	lowerUpperLongS := strings.ToLower(strings.ToUpper("\u017F"))
+	lowerLongS := strings.ToLower("\u017F")
+	if lowerUpperLongS == lowerLongS {
 		t.Fatal("expected U+017F to refute ToLower(ToUpper(s)) == ToLower(s)")
 	}
-	if strings.ToUpper(strings.ToLower("\u0130")) == strings.ToUpper("\u0130") {
+	upperLowerDottedI := strings.ToUpper(strings.ToLower("\u0130"))
+	upperDottedI := strings.ToUpper("\u0130")
+	if upperLowerDottedI == upperDottedI {
 		t.Fatal("expected U+0130 to refute ToUpper(ToLower(s)) == ToUpper(s)")
 	}
 }

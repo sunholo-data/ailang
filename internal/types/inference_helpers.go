@@ -253,8 +253,10 @@ func cloneSubstitution(src Substitution) Substitution {
 // ctx.solvedSub; each call only unifies ctx.constraints[ctx.solvedIdx:] and
 // retries undecided deferred constraints.
 func (ctx *InferenceContext) SolveConstraints() (Substitution, []ClassConstraint, error) {
-	// Reset cache if uninitialized or if constraints were truncated externally.
-	if ctx.solvedSub == nil || ctx.solvedIdx > len(ctx.constraints) {
+	// Reset cache if uninitialized, truncated externally, or on the final
+	// declaration settle pass (settleFieldAccesses) so in-place TRecord.TypeName
+	// propagation from return/param annotations reaches earlier branch records.
+	if ctx.solvedSub == nil || ctx.solvedIdx > len(ctx.constraints) || ctx.settleFieldAccesses {
 		ctx.solvedSub = make(Substitution)
 		ctx.solvedIdx = 0
 		ctx.solvedPending = nil

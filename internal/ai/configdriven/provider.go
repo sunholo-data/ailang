@@ -55,16 +55,8 @@ func withClock(now func() time.Time) Option {
 	return func(p *Provider) { p.authCache.now = now }
 }
 
-func withTokenClient(c *http.Client) Option {
-	return func(p *Provider) { p.authCache.tokenClient = c }
-}
-
 func withAzureIMDSURL(u string) Option {
 	return func(p *Provider) { p.authCache.azureIMDSURL = u }
-}
-
-func withAWSContainerBaseURL(u string) Option {
-	return func(p *Provider) { p.authCache.awsContainerBaseURL = u }
 }
 
 func withAWSIMDSBaseURL(u string) Option {

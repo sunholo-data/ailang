@@ -204,7 +204,7 @@ func canonicalQueryString(rawQuery string) string {
 // canonicalHeaders returns the SigV4 canonical headers block (ending with "\n")
 // and the semicolon-delimited sorted signed headers list.
 func canonicalHeaders(req *http.Request) (string, string) {
-	collected := make(map[string][]string, len(req.Header)+1)
+	collected := make(map[string][]string, len(req.Header))
 	for name, vals := range req.Header {
 		lower := strings.ToLower(strings.TrimSpace(name))
 		if lower == "" || lower == "authorization" {
