@@ -32,16 +32,16 @@ func registerFS() {
 		Module: "std/fs", Name: "_fs_readFile", NumArgs: 1, IsPure: false, Effect: "FS", Type: type1, Impl: impl1,
 
 		Metadata: &BuiltinMetadata{
-			Description: "Read entire file contents as a string",
+			Description: "Read entire file contents as a valid UTF-8 string",
 			Params: []ParamDoc{
 				{Name: "path", Description: "Path to file to read"},
 			},
-			Returns: "String containing file contents",
+			Returns: "Valid UTF-8 string containing file contents (invalid UTF-8 replaced with U+FFFD)",
 			Examples: []Example{
 				{Code: `_fs_readFile("config.yaml")`, Description: "Reads config.yaml contents"},
 			},
-			LongDesc:  "Respects AILANG_FS_SANDBOX environment variable for sandboxed execution.",
-			SeeAlso:   []string{"_fs_writeFile", "_fs_exists"},
+			LongDesc:  "Invalid UTF-8 byte sequences are replaced with U+FFFD; use _fs_readFileRaw (std/fs readFileRaw) for raw non-UTF-8 bytes. Respects AILANG_FS_SANDBOX environment variable for sandboxed execution.",
+			SeeAlso:   []string{"_fs_readFileRaw", "_fs_writeFile", "_fs_exists"},
 			Since:     "v0.2.0",
 			Stability: StabilityStable,
 			Tags:      []string{"fs", "file", "read", "io"},
@@ -469,8 +469,8 @@ func registerFS() {
 			Examples: []Example{
 				{Code: `_fs_readFileResult("config.yaml")`, Description: "Returns Ok(contents) or Err(\"cannot read file: ...\")"},
 			},
-			LongDesc:  "Result-returning variant of _fs_readFile for agent runtimes that need to recover from missing/unreadable files without crashing. Respects AILANG_FS_SANDBOX.",
-			SeeAlso:   []string{"_fs_readFile", "_fs_readFileBytes", "_fs_writeFileResult"},
+			LongDesc:  "Result-returning variant of _fs_readFile for agent runtimes that need to recover from missing/unreadable files without crashing. Invalid UTF-8 byte sequences are replaced with U+FFFD; use _fs_readFileRaw (std/fs readFileRaw) for raw non-UTF-8 bytes. Respects AILANG_FS_SANDBOX.",
+			SeeAlso:   []string{"_fs_readFile", "_fs_readFileRaw", "_fs_readFileBytes", "_fs_writeFileResult"},
 			Since:     "v0.16.0",
 			Stability: StabilityStable,
 			Tags:      []string{"fs", "file", "read", "result", "safe"},
