@@ -1417,3 +1417,68 @@ A human answer to a parked item makes that item the pick. Rows 87 and 90 tie on 
 - Evaluator `sonnet` via the Agent tool, resolver `agent-tool sonnet declared:alias-pin`, `MISSION-ROLE: evaluator`, foreground, read-only: 58,812 tok, 7 tool calls, ~40 s.
 - Judge independence: a different model from the controller (sonnet vs opus); there was no generator this fire.
 - Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran on its resolver lane. Designer, planner and executor had no work, so they were not spawned; no role was unspawnable and no fallback was used. metered=$0.00.
+
+## 204 — 2026-12-17 — ADMIN: row 94 re-measured on the three dev heads since iteration 203 (Linux `test` 446–615 s, and the same `110ca8211` tree ran 614.6 s then 413.8 s; macOS legs 480–875 s, 0 timeouts); a dev CI red at `110ca8211` (`internal/smt` string-axiom test, solver timeout) was diagnosed, re-run green and handed off rather than picked (independent judge sonnet ADMIN-EVIDENCE-ONLY 62%, 0 blocking) [ADMIN]
+
+**Pick**: no ticket is buildable, so the pick is iteration 203's Next 1: re-measure row 94 on both legs.
+1. D-FLEET-57: still OPEN.
+2. D-FLEET-56: still OPEN (default B).
+3. Follow-up candidates (judge survivors m13/m19/m26, a `suite-env.sh` canary, an owner kill-switch check before an out-of-Authority hand-off): still not tickets.
+4. The codex-lane `completed_at` fix (165): attended, no taker.
+
+**Preflight / observe** ([gates](fleet-mission-evidence/iteration204/gates.md)):
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN. Routing note empty; `MISSION_OVER_RATION` empty.
+- Skill drift: all 14 files match origin/dev in both the resolved symlink target and the pin.
+- Directives: 0 allowlisted in 8 comments on #2759; self-notices 0 crash, 0 transcript (control 852:10, rc 0).
+- Weekly sweep not due (done 12-14, iteration 199).
+- Dev at `110ca8211`: `CI` attempt 1 FAILED on `test`; Build and Release success; 18 check-runs, only `test` not green. No open `fleet/*` PR; no died-mid-flight trace.
+
+**Did**:
+- Diagnosed the dev red ([smt red](fleet-mission-evidence/iteration204/smt-red.md)).
+  - `--- FAIL: TestStringAxioms_AlgebraicAndPointwiseVerify`: `crossIdemLowerUpperUnsound` returned `skipped` (solver timeout), want `inconclusive`.
+  - The head commit touches no Go; the test arrived in `d80232125` (#2818).
+  - Re-ran the failed job twice. Attempt 2 died at `go mod download all` on a proxy.golang.org stream error before any test ran. Attempt 3 passed (`ok internal/smt 35.350s`, z3 4.13.3) at 19:10:34Z.
+  - Rig control on z3 4.16.0: `-count=5` twice, 10 of 10 FAIL with the same two contracts `skipped`.
+  - Out of Authority, no ticket, owner V1 disabled: recorded and reported, not picked.
+- Re-measured row 94 ([timing](fleet-mission-evidence/iteration204/pipeline-timing.txt)). Control: `d80232125` re-derived as 474.720 s, identical to iteration 203.
+  - Linux `test`: `d988cc1d8` 512.3 s, `b2b31dab9` 446.2 s, `110ca8211` 614.6 s (attempt 1, 93%) and 413.8 s (attempt 3). That is a 1.49x spread on one tree: first evidence for runner variance. Test growth is untested.
+  - macOS `Build macos-latest`: 866.5/791.0, 731.0/875.2, 848.6/479.6 s, all passing; 3 of 6 legs ≥94%. Rolling: 2 of the last 11 dev runs failed, 16 of 22 legs ≥89%.
+- Independent judge (sonnet, read-only, foreground) ([judge](fleet-mission-evidence/iteration204/judge.md)): re-derived 10 readings, all MATCH. ADMIN-EVIDENCE-ONLY 62%, ADMIN-AMEND 30%, buildable 5%, pick-the-red 2%, NONE 1%. 0 blocking. Its four non-blocking points were applied, including two rewordings in smt-red.md ("soundness holds" became "the `*Unsound` contracts were not reported verified"; "deterministic on 4.16" became "10 of 10 on one rig, cause UNMEASURED").
+- Post-judge reading: this fire's own docs-only record PR #2824 failed `test` on attempt 1, with `internal/pipeline` at 660.097 s (`panic: test timed out after 11m0s`, the second docs-only PR timeout after #2815) and the same `internal/smt` test (`FAIL 54.922s`). Neither comes from the PR. It was recorded in both evidence files and the record was re-pushed, which gives it a fresh check set.
+- Row 94 gained the evidence. D-FLEET-57 is unchanged: the same-tree spread supports its recommendation B (speed up or shard) without changing its options.
+
+**Ruled out**:
+- A buildable pick: every lever is outside Authority, with no in-scope first step.
+- Picking the smt red: "Ticket-driven only", and `internal/smt/**` is not on the allowlist.
+- Amending D-FLEET-57's text: the judge put it at 30%. The new reading strengthens B without changing A/B/C or the default, so it went on the row as evidence.
+- "The head commit broke dev": `110ca8211` is docs and Python only, and the same tree went green on re-run.
+
+**Retro lane**:
+- Friction 1: the dev red's hand-off has no live owner. Gate 1 says a non-owning mission hands a red to the owner (V1 for this repo), and V1 has been disabled since 2026-09-14. This is the second instance after iteration 202's row 94 hand-off. The gap is a policy question (who owns dev reds while V1 is off), which is D-FLEET-57's question for one package, not a wording fix. So it goes to the report, and there is no skill edit.
+- Friction 2: the controller's first env read used a zsh-only `${(P)v}` loop, which the harness refused. It was re-run as an `env | grep` on names. Controller error; no skill gap.
+- No skill edit: no wording gap had ≥2 frictions.
+
+**Progress**:
+- Clause 1 UNMEASURED.
+- Clause 2: row 94 open, out of Authority (D-FLEET-57).
+- Clause 3 MET.
+- Clause 4 unchanged (D-FLEET-56).
+- Clause 5 preserved (nothing built).
+- Goal unmoved (ADMIN).
+
+**Validation**: darwin/arm64. Before the record commit: `mission_decisions.sh --check`, `go test ./internal/mission/ -run Canonical`, the stamp regex, the STATUS rotation assertions (charter 528 → 518 lines; archive gained `ITERATION 201`, control `ITERATION 200` present), and the secret scan on every staged evidence file.
+
+**Landing**: record PR `fleet/i204-record`, merged once its required checks are green. No build PR.
+
+**Next**:
+1. D-FLEET-57 once answered: if A, B or both land on `origin/dev`, resolve row 94 under D-FLEET-46 = A only when both the Linux `test` and the Mac legs have headroom. Until then, re-measure both each fire.
+2. D-FLEET-56 once answered.
+3. Watch dev CI for the `internal/smt` string-axiom test. It is not a fleet item unless a mission files a ticket.
+4. Follow-up candidates (not tickets): judge survivors m13, m19, m26; a `suite-env.sh` canary; an owner kill-switch check before an out-of-Authority hand-off.
+
+**Routing evidence**: base=`110ca821198e4f049f89ed7930ecdce09d4abf15`@2026-12-17T18:51:24Z (Gate 1).
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer, planner, executor: not spawned, because nothing was built. Resolver answers, for the record: designer `recipe claude:claude-opus-5-5 declared:provider-pin`, planner `agent-tool opus fail-closed:no-doc`, executor `recipe codex:gpt-6.2-sol declared:provider-pin`. Rotation pointer unchanged.
+- Evaluator `sonnet` via the Agent tool, resolver `agent-tool sonnet declared:alias-pin`, `MISSION-ROLE: evaluator`, foreground, read-only: 54,585 tok, 4 tool calls, ~68 s.
+- Judge independence: a different model from the controller (sonnet vs opus); there was no generator this fire.
+- Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran on its resolver lane. Designer, planner and executor had no work, so they were not spawned; no role was unspawnable and no fallback was used. metered=$0.00.

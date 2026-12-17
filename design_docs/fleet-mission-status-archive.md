@@ -1140,3 +1140,31 @@ Iteration 199's **Next** was (1) row 91, (2) D-FLEET-56 once answered, (3) the c
 **Pick**: row 93 (bookkeeping, so a second item is allowed: row 94). Row 93's fix landed outside the fleet as `ecaa1c789`. The probe step is red at `4a1236144` and `30e3d25dc` and green on all 10 heads since. Local gate: 17 probes, 0 failures at HEAD, and the ticket's exact error with only that line reverted. Row 94: `internal/pipeline` took 333–660 s over 25 dev runs (≥90% in 4). The goroutine dump reads as slow, not hung. The remedy (ci.yml budget, or the `internal/pipeline` tests) is outside Authority. **Judge** sonnet (Agent tool, read-only): RESOLVE 92%, PARK 80%, 0 blocking. Its objections are now in the resolution note and the V1 hand-off: an exemption is not a live setsid probe, PR #2805 needs a re-run, and the cause is UNMEASURED. Nothing built, nothing landed. Dev is still red on `test-windows` (V1's, not a ticket).
 
 Clause map: 1 UNMEASURED; 2 row 93 filed 12-16 07:57Z, resolved ~7 h later; row 94 open (out of Authority); 3 MET (row 94 open, row 91 open without a ticket); 4 unchanged (D-FLEET-56); 5 preserved (nothing shipped). Evidence: [iteration200/](fleet-mission-evidence/iteration200/).
+
+## STATUS 2026-12-16 — ITERATION 201: row 91 LANDED — #2813 → `f7b2ef98c`: the shared mission Go cache is age-trimmed at its 40 GiB cap (D-FLEET-55 = A: files 72 h or older in the hex buckets, one bounded pass under a non-blocking cache-wide lock, logged and notified once a day); also fixed `test_mission_routing.sh` D2, which sourced the driver's fire-env block under the real HOME (independent judge sonnet PASS 89 / round 2 PASS 88, 0 blocking) [HARNESS]
+
+Iteration 200's **Next** was:
+1. Row 91.
+2. Row 94, re-measured: `internal/pipeline` peaked at 89% of 660 s in the last 6 dev runs, with no timeout.
+3. D-FLEET-56 once answered: still OPEN (default B).
+4. The codex-lane `completed_at` fix, attended.
+
+Directives: 0 allowlisted in 5 comments on #2759. Self-notices: 0. Skill drift: none.
+
+**Pick**: row 91. **Build**:
+- Planner astra.
+- Executor sol: M1 `c20013eb8` (the trim) and M2 `4484e5eca` (10 arms). 16/16 mutations killed.
+- `test_mission_fire_env.sh` 73/0. `make test-launchd-drivers` 67/67.
+- The E2E smoke with a disposable cache and real tools deleted 660/660 aged entries while concurrent builds passed.
+- Dry runs: healthy `lanes=ok`, degraded `lanes=DEGRADED(1)`.
+
+**Judge** sonnet: round 1 PASS 89, with a stale-runbook finding fixed in `81c1ee812`.
+
+**The controller's own safety reading** found the real `~/.ailang/state/mission-gocache.lock` created during its `make` run. Nothing was deleted: 61,214 old entries before and after.
+- A bisect over 34 suites found `test_mission_routing.sh` D2. Its Layer-3 slice has always enclosed the fire-env and idle-snapshot blocks and sourced them under the real HOME.
+- Fixed in `e318e488c`: strip the blocks, scratch HOME, and assert no writes.
+- Round 2 PASS 88. `make` re-run at head: 67/67, real lock absent before and after.
+
+**Landing**: PR #2813: all 6 required checks green (17 passed, 3 skipped, 0 failed; the non-required macOS build and `test-windows` were still running at merge). Merged head-pinned as `f7b2ef98c`.
+
+Clause map: 1 UNMEASURED; 2 row 94 open (out of Authority); 3 MET; 4 unchanged (D-FLEET-56); 5 preserved (done-gate passed). Evidence: [iteration201/](fleet-mission-evidence/iteration201/).
