@@ -7,83 +7,6 @@ Append-only, one entry per iteration, newest at the bottom. Charter: [fleet-miss
 > the thing to grep before picking work, so the loop never repeats itself — is in
 > `fleet-mission-index.md`.
 
-## 182 — 2026-12-08 — `recipe:codex-role-gocache-not-forwarded` LANDED + RESOLVED: #2679 → `f07a5b5b2` makes `mc_codex_env_args` forward exactly `GOCACHE` and `GOMODCACHE` into codex shells, and the Gate-3 recipe export both, so a codex planner or executor builds against the mission Go cache, not the sandbox-denied default (independent sonnet judge PASS 92, 0 blocking; the base helper turns 3 of the 6 new arms red) [HARNESS]
-
-**Pick**: the fire woke on two new tickets (12 → 14 open), both 1 slot, blocking none: `skill:weekly-report-lookup-picks-copy-without-mission` (stapledon 153, 12-07 22:40Z) and `recipe:codex-role-gocache-not-forwarded` (world 494, 12-07 23:30Z). Took the second: it cost World 494 a judge FAIL 67, and it hits the fleet's own codex planner and executor. The first had a working workaround; it is queue row 85, next. Iteration 181's **Next**, re-measured:
-- Row 78's sprint is still `in_progress`.
-- D-FLEET-53 is unanswered: 0 allowlisted directives on #2670 (4 comments) or #2504 (38).
-- The codex-lane `completed_at` fix has no taker.
-The ticket is in fleet Authority (`tools/launchd/**`, `.claude/skills/mission-*/**`, `.agents/skills/mission-*/**`) and mechanical (env forwarding: not routing, lane order, quota or billing), so not HD-2a.
-
-**Preflight / observe** ([gates](fleet-mission-evidence/iteration182/gates.md)):
-- Armed; gh `sunholo-voight-kampff`; billing CLEAN. Routing as configured; `MISSION_ROUTING_NOTE` empty, `MISSION_OVER_RATION=google`.
-- Skill: SKILL.md and all 13 `resources/*.md` match origin/dev per file at the resolved symlink target. The pin is origin/dev `376c6b7b0` (drift 0).
-- Self-notices rc 1 on two crash notices, both already credited: 12-05 rc=143 (iteration 174, at 175) and 12-07 04:21Z rc=1 (iteration 179, at 180). 0 transcript notices from earlier fires. No watermark file for #2670 or #2504, so both were read whole.
-- Died-mid-flight traces: no open fleet PR; plan, exec, judge and record slots acquired clean.
-- Ledger valid; OPEN D-FLEET-44, 45, 52, 53, unchanged; no attended flip.
-- Dev `376c6b7b0`: 14 check-runs, none red. `Build and Release` on that push sat `queued` for about 7 h with 0 jobs, then a second run hit `startup_failure` with 0 jobs. No step ran, so the cause was the provider, not code. The dev push of `f07a5b5b2` ran normally. V1 owns repo reds; recorded only.
-
-**Reproduction** (first-party, `376c6b7b0`):
-- `mc_codex_env_args` with both vars exported: `forwarded=51`, and neither name appeared in argv.
-- Inside `codex sandbox` with those args, `GOCACHE` and `GOMODCACHE` were unset and `go env GOCACHE` = `~/Library/Caches/go-build`. Outside, it was `~/.cache/ailang-mission-go`.
-- In the recipe, `GOMODCACHE=$(go env GOMODCACHE)` was never exported, so the wrapper process could not see it even with the helper fixed.
-
-**Did**:
-- Baselined on pristine `376c6b7b0`: `test_codex_controller_env.sh` 18/0; `bash -n` and `shellcheck -x` rc 0 on both shell files; `make check-changelog` rc 0; `test_secrets_scope_dry_run.sh` rc 0.
-- Planner: codex, plan slot ([directive](fleet-mission-evidence/iteration182/planner-directive.txt), [plan](fleet-mission-evidence/iteration182/plan.md)). The controller fixed the design: two exact names, no wildcard, no default, and the recipe `export`. The planner scanned every codex launch path and added arms (a)–(e).
-- Executor: codex, exec slot ([directive](fleet-mission-evidence/iteration182/executor-directive.txt), [report](fleet-mission-evidence/iteration182/executor-report.md)). No deviations; `bounded` left unchanged as directed. The 6 real-codex arms were UNINFORMATIVE UNDER SANDBOX (nested `sandbox_apply: Operation not permitted`), and the executor labelled them so.
-- Controller, outside the sandbox: `.agents` mirror synced (`cmp` clean). The suite ran 24/0, or 18/0 with 4 skips without codex.
-- Mutation: the new suite on a scratch `tools/` copy holding the base helper gives `passed=21 failed=3` (argv, go-cache-e2e forwarding, mutation-drop-gocache).
-- With the fix, inside `codex sandbox`, `go env GOCACHE` = `~/.cache/ailang-mission-go`, rc 0.
-- `make test-launchd-drivers`: all 65 suites passed (470 s).
-- Dry-runs under the idle, armed stapledon profile, pinned to `993b21ae5`, both rc 0: healthy `lanes=ok`; degraded (`codex:bogus`) `lanes=DEGRADED(1)`, handed to haiku. No pidfile written; stapledon's idle fingerprint unchanged.
-- Judge: sonnet, own judge slot, PASS 92, 0 blocking ([judge](fleet-mission-evidence/iteration182/judge.md)). Its own mutants: drop GOCACHE (3 red), drop GOMODCACHE (2 red), `GO*` wildcard (2 red), base helper (3 red). Dropping the recipe `export` survives, because it is prose.
-- PR #2679: the required `build`, `checks`, `docs-gate`, `lint` and `test` all passed, as did `launchd drivers (bash 3.2)`.
-  - One `Build macos-latest` leg failed `TestRuntimeNestedStopUsesRemainingDeadline` (`internal/effects`, untouched, 0.02 s: "stalled nested cleanup reported success"). The other macOS leg passed it on the same tree in the same run (0.15 s), so it is a timing flake. Re-run fired.
-  - Merged with a merge commit, `--match-head-commit 993b21ae5` → `f07a5b5b2`.
-
-**Ruled out**:
-- A `GO*` wildcard: it would forward `GOFLAGS`, `GOPROXY`, `GOPRIVATE` and `GOTOOLCHAIN`, which change build behaviour inside a role; an arm pins them out.
-- A default GOCACHE when unset: that is a silent fallback. Unset forwards nothing, and Go keeps its own default.
-- Routing the other codex launchers (`mission codex-exec`, the quorum seat, `lane-probe.sh`) through the helper: none runs Go in a role. Not this ticket.
-- Changing the existing `bounded` test helper, as the plan proposed: it is unnecessary, and the directive forbade it.
-- Treating the macOS leg failure as caused by this diff: the diff has no Go, and the twin leg passed the same test.
-
-**Retro lane**:
-- Friction 1: a controller `sed -E` redaction (`\s`, which BSD sed does not support) printed a credential value from `~/.codex/config.toml` into this fire's transcript. The key name is in the private controlplane notice; it needs rotating. Gate 0 already says to read the environment by name, and the operator memory says never to print secret values. The friction is reading a secrets-bearing config at all: `grep -n` for key names, or `awk -F=` printing `$1` only. One instance this fire; the rule covers it. No skill edit.
-- Friction 2: the recipe's prose ("inherits `$GOCACHE`") stood as a claim no test could check. The judge's strongest objection is the same shape, aimed at `--add-dir`. One instance; no edit.
-- No skill edit this fire (the gate-3-route.md change is the ticket's fix, not a retro edit).
-
-**Progress**:
-- Clause 1 UNMEASURED.
-- Clause 2: this ticket was filed 12-07 23:30Z and resolved about 4 h later.
-- Clause 3 MET (13 open).
-- Clause 4: a woken fire, correctly not idle.
-- Clause 5 preserved: the done-gate passed.
-- Harness share over the last 20 iterations: 6/20 (all tagged).
-- Goal unmoved (harness work by charter).
-
-**Validation**: darwin/arm64. Before the record commit: `mission_decisions.sh --check`; `go test ./internal/mission/ -run Canonical`; the stamp regex; the STATUS rotation assertions (charter 457 → 459 lines, 179 in the archive once, 3 stamps live); the routing-models check; the secret scan on every staged evidence file.
-
-**Landing**: build PR #2679 merged `f07a5b5b2`; record-only PR `fleet/i182-record`, merged at Gate 3b once its required checks pass.
-
-**Next**:
-1. Row 85: `skill:weekly-report-lookup-picks-copy-without-mission`, after a first-party repro.
-2. Row 78 once M-MISSION-WORKTREE-SLOTS closes (D-FLEET-46 = A).
-3. D-FLEET-53 once answered.
-4. The codex-lane `completed_at` fix (165), attended.
-
-**Routing evidence**: base=`376c6b7b0cc815b3047a08945419e88603f136fc`@2026-12-08T02:23:06Z (Gate 1); exec slot based at the same SHA (02:30:30Z read, no drift); record slot at `f07a5b5b2`.
-- Controller `claude:claude-opus-5-5` (session; tok: not reported).
-- Designer: resolver `recipe claude:claude-opus-5-5 declared:provider-pin`. **Not spawned**: no design doc was warranted for a two-name allowlist fix; the directive and plan carry the design (precedent 142, 145, 176, 178, 180).
-- Planner: resolver `agent-tool opus fail-closed:no-doc`; the role is pinned `codex:gpt-6.2-sol`, so per role-spawn-routing §2(a) it ran on the pin under the codex recipe (probe rc 0). 1 run, 119,504 tok. `import-github` skipped (ticket-queue mission).
-- Executor: resolver `recipe codex:gpt-6.2-sol declared:provider-pin`. 1 run, 61,088 tok.
-- Evaluator: resolver `agent-tool sonnet declared:alias-pin` → Agent tool `model=sonnet`, `MISSION-ROLE: evaluator`, foreground, own judge slot. 1 spawn, 61,043 tok, 8 tool calls, about 91 s.
-- Judge independence: cross-vendor (sonnet vs the codex generator; controller opus). The brief carried the ticket text and questions, not the controller's results or verdict.
-- Operator request for this fire: spawn the roles as the routing table specifies, the evaluator required. Planner and executor ran on the codex recipe, which is what the table routes them to; the evaluator ran on the Agent tool. The designer was not needed. No role was unspawnable and no fallback was used.
-- Driver routing note verbatim: (empty).
-- Cost: metered $0 (codex and Anthropic subscriptions only).
-
 ## 183 — 2026-12-08 — Gate-1 dev red from attended `4a0668a1e`: the fleet-scope half (`test_codex_quota_admission.sh` still pinned the old haiku executor rung) built as #2682 and judged PASS 92, then SUPERSEDED by attended `edea2df77`, which fixed both halves; #2682 closed unmerged [HARNESS]
 
 **Pick**: Gate 1 found dev red, and it outranked iteration 182's **Next** (row 85). Every head since attended `4a0668a1e` (08:24Z) failed two things; parent `96283538f` had 0 red.
@@ -1448,3 +1371,62 @@ A human answer to a parked item makes that item the pick. Rows 87 and 90 tie on 
 - Evaluator `sonnet` via the Agent tool, resolver `agent-tool sonnet declared:alias-pin`, `MISSION-ROLE: evaluator`, foreground. Round 1: slot `judge-1`, 113,777 tok, 20 tool calls, 857 s. Round 2: slot `judge-2`, 93,457 tok, 21 tool calls, 153 s.
 - Judge independence: different vendor from the generator (OpenAI codex sol vs Anthropic sonnet), and a different model from the controller (sonnet vs opus). No role was unspawnable.
 - Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. Planner, executor and evaluator ran on their resolver lanes; the designer was not needed because the design is ruled and quorum-reviewed. No role was unspawnable and no fallback was used.
+
+## 202 — 2026-12-17 — ADMIN: row 94 `ci:pipeline-package-timeout` escalated to Mark as D-FLEET-57 (`internal/pipeline` at 655.4 s = 99% of the required `test` job's 660 s budget on `f7b2ef98c`; its hand-off owner V1 has been disabled since 2026-09-14); first production GOCACHE trim ran clean, 69.82 → 30.34 GiB (independent judge sonnet ADMIN 72%, 0 blocking) [ADMIN]
+
+**Pick**: no ticket is buildable this fire, so the pick is an escalation on the only open ticket (row 94). Iteration 201's **Next** was re-measured first:
+1. First production GOCACHE trim: it ran on a world fire at 00:44:32. `trigger=cap before_gib=69.82`, then `result=ok rc=0 after_gib=30.34 elapsed_s=13 remaining=no` ([trim](fleet-mission-evidence/iteration202/gocache-trim.txt)). This fire's driver read 33 GB. Closed.
+2. Row 94: the last 8 dev `test` jobs ran `internal/pipeline` at 361–655 s; 3 of 8 were ≥89%. The new peak is 655.367 s = 99% on `f7b2ef98c` (201's merge, no Go touched). The next head ran 428 s ([timing](fleet-mission-evidence/iteration202/pipeline-timing.txt)).
+3. D-FLEET-56: still OPEN (default B).
+4. Judge survivors m13/m19/m26 and a `suite-env.sh` real-state canary: not tickets; picking them would be self-sourcing. Left as candidates.
+5. The codex-lane `completed_at` fix (165): attended, no taker.
+
+**Preflight / observe** ([gates](fleet-mission-evidence/iteration202/gates.md)):
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN. Routing note empty; nothing over ration.
+- Skill drift: all 14 files match origin/dev in both the resolved symlink target and the pin.
+- Directives: 0 allowlisted in 6 comments on #2759; self-notices 0 crash, 0 transcript (control 852:10, rc 0).
+- Dev at `f5c0dcb4f`: CI and Build and Release success; 19 check-runs, 0 not green. No open `fleet/*` PR. No orphaned fleet worktree (`.fleet-i200-wt` is merged as #2810).
+- Weekly sweep not due (done 12-14, iteration 199); #2759 is this week's issue, so no rotation.
+
+**Did**:
+- Measured row 94's owner: V1's kill switch `mission-control.disabled` dates from 2026-09-14, and its log has 15 `kill switch present — skip` lines, the latest at 05:43:35 today ([owner](fleet-mission-evidence/iteration202/v1-owner-state.txt)). Iteration 200's hand-off to `mission-v1` therefore reaches no loop.
+- Checked the precedent row 94 cited for filing no decision row (row 79, via iteration 137). Row 79 has a live owner (attended agy work) on a non-required check; iteration 137 skipped a row only because D-FLEET-48 already asked. The matching precedents for a required-check risk with V1 disabled are D-FLEET-17 and D-FLEET-48, which both asked Mark.
+- Verified the lever: `.github/workflows/ci.yml:202` runs `go test -timeout 660s ./...`, and its comment documents the budget as derived (observed peak × 1.34 safety factor).
+- Independent judge (sonnet, read-only): ADMIN 72%, NONE ~25%, a buildable pick <3% ([judge](fleet-mission-evidence/iteration202/judge.md)). It re-derived 2 timing rows from the job logs.
+- Filed D-FLEET-57 (OPEN): A (recommended) is an attended re-derivation to `-timeout 900s` by the documented formula; B is cutting the package's time and keeping 660 s; C is no change. Default C. Row 94 now names D-FLEET-57.
+
+**Ruled out**:
+- NONE with an idle record: row 94's disposition named an owner that cannot act, and no ledger row asked Mark, so leaving it would freeze an escalation addressed to nobody.
+- Building anything for row 94: `ci.yml` and `internal/pipeline/**` are outside Authority, and CI calls `go test` inline, so `make/test.mk` is no lever.
+- The judge survivors and the canary as picks: not tickets (self-sourcing).
+- "The 99% run means this PR slowed the package": `f7b2ef98c` touched only bash and docs, and the next head ran 428 s.
+
+**Retro lane**:
+- Friction 1: a park addressed to a disabled owner. Iteration 200's hand-off rule ("hand to the owning mission") did not check the owner's kill switch. Its own retro noted that a hand-off to a paused mission "would sit read and never be seen", but nothing turned that into a disposition. One instance; no skill edit. Candidate: when parking out of Authority, check the owning mission's kill switch and, if it is set, file a decision row instead.
+- Friction 2: `git rev-parse origin/dev` fails ("Needed a single revision") in the pin worktree because the name is ambiguous there; `refs/remotes/origin/dev` works. Cosmetic; worked around.
+- No skill edit: no gap had ≥2 recorded frictions.
+
+**Progress**:
+- Clause 1 UNMEASURED.
+- Clause 2: row 94 open, out of Authority, now D-FLEET-57.
+- Clause 3 MET.
+- Clause 4 unchanged (D-FLEET-56).
+- Clause 5 preserved (nothing built).
+- Goal unmoved (ADMIN).
+
+**Validation**: darwin/arm64. Before the record commit: `mission_decisions.sh --check` (56 rows), `go test ./internal/mission/ -run Canonical`, the stamp regex, the STATUS rotation assertions (charter +19 −10; archive gained `ITERATION 199`, control `ITERATION 198` present), the routing-models check on this entry, and the secret scan on every staged evidence file.
+
+**Landing**: record PR `fleet/i202-record`, merged once its required checks are green. No build PR.
+
+**Next**:
+1. D-FLEET-57 once answered: if A or B lands on `origin/dev`, resolve row 94 under D-FLEET-46 = A. Until then, re-measure the package each fire.
+2. D-FLEET-56 once answered.
+3. Follow-up candidates (not tickets): judge survivors m13, m19, m26; a `suite-env.sh` scratch HOME or real-state canary; checking an owner's kill switch before an out-of-Authority hand-off.
+4. The codex-lane `completed_at` fix (165), attended.
+
+**Routing evidence**: base=`f5c0dcb4f05068b66b700eb45d11f9a344a9dd30`@2026-12-17T04:48:22Z (Gate 4; Gate 1 read the same SHA at 04:44:12Z).
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer, planner, executor: not spawned. Nothing was built: the only ticket's fix is outside Authority. Rotation pointer unchanged.
+- Evaluator `sonnet` via the Agent tool, resolver `agent-tool sonnet declared:alias-pin`, `MISSION-ROLE: evaluator`, foreground, read-only: 75,247 tok, 14 tool calls, ~64 s.
+- Judge independence: a different model from the controller (sonnet vs opus); there was no generator this fire.
+- Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran on its resolver lane. Designer, planner and executor had no work, so they were not spawned; no role was unspawnable and no fallback was used.

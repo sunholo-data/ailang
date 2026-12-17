@@ -1,0 +1,15 @@
+# Row 94 re-measure, fleet iteration 202: internal/pipeline in dev CI 'test' job logs (budget 660 s)
+# run-id head conclusion created :: job line
+49923441516 f5c0dcb4f success 2026-12-16T22:41:23Z job=153867888252 :: internal/pipeline 428.252s (65% of budget)
+49914894069 f7b2ef98c success 2026-12-16T21:56:57Z job=153837810593 :: internal/pipeline 655.367s (99% of budget)
+49902991044 3e238d41b success 2026-12-16T20:57:04Z job=153794971866 :: internal/pipeline 610.442s (92% of budget)
+49900300898 c93a7adbd success 2026-12-16T20:43:25Z job=153785087533 :: internal/pipeline 427.868s (65% of budget)
+49891080189 0113d79f8 success 2026-12-16T19:58:47Z job=153751964641 :: internal/pipeline 586.402s (89% of budget)
+49883187435 9274efa4c success 2026-12-16T19:20:48Z job=153724038030 :: internal/pipeline 477.294s (72% of budget)
+49875969150 2370b27e6 failure 2026-12-16T18:46:32Z job=153698545297 :: internal/pipeline 466.290s (71% of budget)
+49875953299 1ccebe1fc success 2026-12-16T18:46:27Z job=153698484055 :: internal/pipeline 361.201s (55% of budget)
+# Peak 655.367 s = 99% of budget on f7b2ef98c (iteration 201's own merge, which touched no Go). 3 of 8 runs >= 89%.
+# The same package ran 428 s on the very next head (f5c0dcb4f), so the spread is runner/variance-shaped; cause UNMEASURED.
+# Each line was grepped from the job's own headroom report (gh api --allow-escape-sequences .../jobs/<id>/logs, ANSI stripped);
+# every fetched log was 165-168 KB with 6 '--- PASS' lines (the known-present control). The judge re-derived 2 rows first-hand.
+# The 2370b27e6 run is 'failure' for a different job; its test job's pipeline line is as shown.
