@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 98 | 2026-12-17 | Mutation gate false pass reproduced, five notes attested and macOS package timeout routed [ADMIN] |
 | 97 | 2026-12-16 | Five diagnostic notes attested, two API issues closed and a macOS timing failure reported [ADMIN] |
 | 96 | 2026-12-16 | Two diagnostic notes attested and two CI failures routed to Fleet [ADMIN] |
 | 95 | 2026-12-15 | Five diagnostic notes attested and XML recommendation superseded [ADMIN] |
