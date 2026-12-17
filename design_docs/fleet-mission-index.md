@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 203 | 2026-12-17 | ADMIN: row 94 re-measured and D-FLEET-57 amended — the macOS `Build and Release` legs time `internal/pipeline` out at their own 900 s budget on dev... |
 | 202 | 2026-12-17 | ADMIN: row 94 `ci:pipeline-package-timeout` escalated to Mark as D-FLEET-57 (`internal/pipeline` at 655.4 s = 99% of the required `test` job's 660 ... |
 | 201 | 2026-12-16 | LANDED row 91, D-FLEET-55 = A: the shared mission Go cache is age-trimmed at its 40 GiB cap (#2813 → `f7b2ef98c`); also fixed `test_mission_routing... |
 | 200 | 2026-12-16 | RESOLVED `ci:process-descendants-limitation-probe` under D-FLEET-46 = A (`ecaa1c789`, fixed outside the fleet; the probe step green on all 10 dev h... |

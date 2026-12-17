@@ -10422,3 +10422,78 @@ The ticket is in fleet Authority (`tools/launchd/**`, `.claude/skills/mission-*/
 - Operator request for this fire: spawn the roles as the routing table specifies, the evaluator required. Planner and executor ran on the codex recipe, which is what the table routes them to; the evaluator ran on the Agent tool. The designer was not needed. No role was unspawnable and no fallback was used.
 - Driver routing note verbatim: (empty).
 - Cost: metered $0 (codex and Anthropic subscriptions only).
+
+## 183 — 2026-12-08 — Gate-1 dev red from attended `4a0668a1e`: the fleet-scope half (`test_codex_quota_admission.sh` still pinned the old haiku executor rung) built as #2682 and judged PASS 92, then SUPERSEDED by attended `edea2df77`, which fixed both halves; #2682 closed unmerged [HARNESS]
+
+**Pick**: Gate 1 found dev red, and it outranked iteration 182's **Next** (row 85). Every head since attended `4a0668a1e` (08:24Z) failed two things; parent `96283538f` had 0 red.
+- The non-required `launchd drivers (bash 3.2)`: 1 of 65 suites, `test_codex_quota_admission.sh` prints `FAIL opus-before-pi positive: opus claude:claude-sonnet-5-5 probes=2`. The commit moved the driver's executor Anthropic rung default from haiku to sonnet and updated `test_mission_routing.sh`, but not this test.
+- The required `test`: `TestDriverPiOpenRouterRungsAreHeld`. The new rungs `pi:openrouter/z-ai/glm-5.4` and `moonshotai/kimi-k3.1-pro` have no pi registry row and no canonical `maxTokens`.
+
+V1, which owns repo reds, is disabled. Half 1 is in Authority (`tools/launchd/**`; D-FLEET-50 = A; precedent row 38). It is also the fleet's own done-gate suite, so every ticket fix was blocked behind it. Half 2 is outside Authority (`internal/modelreg/**`, `tools/pi-extensions/models.mission.json`) and is billing-guard class (HD-2a), so it was to park for Mark. A controlplane CLAIM (`inbox_1796723263317_709fb4dd`) named both halves.
+
+**Preflight / observe** ([gates](fleet-mission-evidence/iteration183/gates.md)):
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN. Routing as configured: `MISSION_ROUTING_NOTE` empty, `MISSION_OVER_RATION=google`.
+- Skill: SKILL.md and all 13 `resources/*.md` match origin/dev, at both the resolved symlink target and the CWD copy. The pin is origin/dev `6868b3ece` (drift 0).
+- Self-notices rc 1 on the two crash notices already credited at 175 and 180. 0 transcript notices. No watermark file for #2670 or #2504, so both were read whole.
+- 0 allowlisted directives: #2670 (5 comments), #2504 (38).
+- Died-mid-flight traces: no open fleet PR, and no slot or branch newer than 182.
+- Ledger valid; OPEN D-FLEET-44, 45, 52, 53, unchanged.
+
+**Did**:
+- Reproduced both failures first-party at `6868b3ece`. The installed rig pi config has no entry for either new rung; control: the old rungs read `maxTokens=32000`.
+- Baselined on the pristine plan slot. In the mission session env, `test_mission_routing.sh` reads rc 1 (2 FAIL); under `env -i` it reads rc 0, 146/0. The mission env leaks into two arms, so the gate is run clean.
+- Planner: codex `gpt-6.2-sol`, plan slot ([directive](fleet-mission-evidence/iteration183/planner-directive.txt), [plan](fleet-mission-evidence/iteration183/plan.md)). Test-only expectations with an independent sonnet literal; comment-only driver and env edits; a scan of every other haiku mention (all fixtures or history).
+- Executor: codex `gpt-6.2-sol`, exec slot ([directive](fleet-mission-evidence/iteration183/executor-directive.txt), [report](fleet-mission-evidence/iteration183/executor-report.md)). No deviations. In-sandbox routing results were labelled UNINFORMATIVE.
+- Controller, outside the sandbox:
+  - Admission test rc 0.
+  - 0 non-comment changed lines in the driver and env files; `_ex_rung` byte-identical.
+  - Clean-env routing 146/0; `bash -n` rc 0 ×4; shellcheck headers 21/23/3/3 → 20/23/3/3; `make check-changelog` rc 0.
+  - Mutation (driver default → haiku) rc 1 with the exact FAIL line.
+  - `make test-launchd-drivers` 65/65.
+  - Dry-runs under the idle, armed stapledon profile, pinned to `94df7983c`: healthy `lanes=ok`; degraded (`codex:bogus`) handed to `claude:claude-sonnet-5-5`. No pidfile; stapledon state unchanged.
+- Judge: sonnet, own judge slot, PASS 92, 0 blocking ([judge](fleet-mission-evidence/iteration183/judge.md)). Its 9 driver mutants were all killed: default haiku, empty or opus; `fb` handoff removed; chain export dropped; probe removed or inverted; ledger text changed.
+- Committed `94df7983c` and opened #2682.
+- While its CI ran, attended `edea2df77` (10:59 CET) landed on dev. It makes the same test edit (sonnet literal) plus a 2-line driver note. It also adds `pi-or-glm-5-4` / `pi-or-kimi-k3-1-pro` registry rows and canonical entries at `maxTokens 65536`, which clears half 2 as well. Its message records the sonnet rung as Mark's attended model upgrade.
+- Closed #2682 as superseded (comment posted first, count 0 → 1), deleted its branch, and stopped its CI poller.
+
+**Ruled out**:
+- Reverting the driver default to haiku: a routing change (HD-2a), and the attended `edea2df77` confirms sonnet was intended.
+- Fixing `TestDriverPiOpenRouterRungsAreHeld` from the fleet: the two files are outside the scope guard, and a cap value is a billing-guard choice. Moot now that `edea2df77` landed it.
+- Rebasing #2682 for its extra comment wording (the stale "Set …sonnet… to go back" line, and the two env comments that still say haiku): cosmetic, no ticket, so it would be self-sourced ("while I'm here").
+- Filing D-FLEET-54 for half 2: drafted, not filed, because the attended fix made it moot.
+- Reading the session-env `test_mission_routing.sh` FAILs as a code red: they vanish under `env -i` on the same tree.
+
+**Retro lane**:
+- Friction 1: an attended session fixed the same red about 40 minutes after the CLAIM, in the same file, so the fleet's build was wasted. The CLAIM reached `controlplane`, but nothing tells the controller when a claimed item lands elsewhere. The Gate-2 fresh-origin check runs only at pick time, and the iteration has no re-fetch before the build. One instance; no skill edit.
+- Friction 2: `test_mission_routing.sh` reads red in the mission session because exported routing vars leak into two arms. Iteration 182's planner reported the same arms as sandbox artifacts. One instance as an environment cause; recorded.
+- No skill edit this fire.
+
+**Progress**:
+- Clause 1 UNMEASURED.
+- Clause 2: no ticket in play.
+- Clause 3 MET (13 open).
+- Clause 4: a woken fire, correctly not idle.
+- Clause 5 preserved: nothing landed by the fleet.
+- Goal unmoved (harness work by charter, superseded).
+
+**Validation**: darwin/arm64. Before the record commit: `mission_decisions.sh --check` (52 rows valid); `go test ./internal/mission/ -run Canonical`; the stamp regex; the STATUS rotation (charter 459 → 459 lines, 180 moved to the archive once, 3 stamps live); the routing-models check; the secret scan on every staged evidence file.
+
+**Landing**: build PR #2682 CLOSED unmerged (superseded by attended `edea2df77`). Record-only PR `fleet/i183-record`, merged at Gate 3b once its required checks pass on a dev base that `edea2df77` has turned green.
+
+**Next**:
+1. Row 85: `skill:weekly-report-lookup-picks-copy-without-mission`, after a first-party repro.
+2. Row 78 once M-MISSION-WORKTREE-SLOTS closes.
+3. D-FLEET-53 once answered.
+4. The codex-lane `completed_at` fix (165), attended.
+5. Attended, rig-only: add the two new rungs to `~/.pi/agent/models.json` (row 86).
+
+**Routing evidence**: base=`6868b3ece1ed853fa59c148b59198a6401cd1b23`@2026-12-08T09:44:23Z (Gate 1). Exec slot at the same SHA (09:54:19Z snap, no drift). Record slot at `edea2df77` (origin/dev moved during the fire: attended).
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer: resolver `recipe claude:claude-opus-5-5 declared:provider-pin`. **Not spawned**: no design doc was warranted for a test-expectation fix (precedent 142, 145, 176, 178, 180, 182).
+- Planner: resolver `agent-tool opus fail-closed:no-doc`. The role is pinned `codex:gpt-6.2-sol`, so per role-spawn-routing §2(a) it ran on the pin under the codex recipe (probe rc 0). 1 run, 116,550 tok.
+- Executor: resolver `recipe codex:gpt-6.2-sol declared:provider-pin`. 1 run, 108,848 tok.
+- Evaluator: resolver `agent-tool sonnet declared:alias-pin` → Agent tool `model=sonnet`, `MISSION-ROLE: evaluator`, foreground, own judge slot. 1 spawn, 61,918 tok, 9 tool calls, about 71 s.
+- Judge independence: cross-vendor (sonnet vs the codex generator; controller opus). The brief carried the item and questions, not the controller's results or verdict.
+- Operator request for this fire: spawn the roles as the routing table specifies, the evaluator required. Planner and executor ran on the codex recipe, which is what the table routes them to; the evaluator ran on the Agent tool. The designer was not needed. No role was unspawnable and no fallback was used.
+- Driver routing note verbatim: (empty).
+- Cost: metered $0 (codex and Anthropic subscriptions only).
