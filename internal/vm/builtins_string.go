@@ -373,6 +373,20 @@ func builtinStrCharCode(args []bytecode.Value) (bytecode.Value, error) {
 	return bytecode.NewInt(int64(r)), nil
 }
 
+func builtinStrFromCharCode(args []bytecode.Value) (bytecode.Value, error) {
+	if len(args) != 1 {
+		return bytecode.Value{}, fmt.Errorf("__str_fromCharCode: expected 1 arg, got %d", len(args))
+	}
+	if args[0].Tag != bytecode.TagInt {
+		return bytecode.Value{}, fmt.Errorf("__str_fromCharCode: expected int")
+	}
+	n := args[0].Int
+	if n < 0 || n > utf8.MaxRune || !utf8.ValidRune(rune(n)) {
+		return bytecode.NewString(""), nil
+	}
+	return bytecode.NewString(string(rune(n))), nil
+}
+
 // --- String encoding ---------------------------------------------------------
 
 func builtinStrDecodeQP(args []bytecode.Value) (bytecode.Value, error) {

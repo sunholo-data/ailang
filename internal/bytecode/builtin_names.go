@@ -138,7 +138,8 @@ var BuiltinNames = []string{
 	"__map_values",
 	// M-V1-SHOW-TOTAL M3: std/string.showPreview
 	"__show_preview",
-	"_unreachable", // M-V1-MATCH-EXHAUSTIVENESS: RT010, never returns
+	"_unreachable",       // M-V1-MATCH-EXHAUSTIVENESS: RT010, never returns
+	"__str_fromCharCode", // #2768: std/string.fromCharCode
 }
 
 // HOFBuiltinNames lists builtins that take closure arguments. These are

@@ -39,6 +39,7 @@ func TestStdlibModulesCanBeParsed(t *testing.T) {
 		{"std/regex", "../../std/regex.ail"},
 		{"std/audio", "../../std/audio.ail"},
 		{"std/set", "../../std/set.ail"},
+		{"std/args", "../../std/args.ail"},
 	}
 
 	for _, mod := range stdlibModules {
