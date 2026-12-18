@@ -304,22 +304,13 @@ func (e *Elaborator) astTypeToInternalType(t ast.Type) types.Type {
 		case "bytes":
 			return types.TBytes
 		default:
-			// Expand function aliases (and non-newtype record aliases carrying
-			// synthetic effect-row tails, #2547) with fresh per-use tails so
-			// two uses of the same alias cannot share/pollute one tail variable.
+			// Expand function aliases with fresh per-use tails so two uses of
+			// the same alias cannot share/pollute one tail variable (#2547).
+			// Record aliases stay nominal *TCon here and freshen synthetic tails
+			// inside Unifier.expandAlias so Eq[P] / deriving(Eq) preserve names.
 			if alias, ok := e.typeAliases[typ.Name]; ok && !e.newtypeADTs[typ.Name] && len(e.aliasParams[typ.Name]) == 0 {
 				if fn, isFn := alias.(*types.TFunc2); isFn {
 					return e.freshenAliasEffectTails(fn)
-				}
-				if rec, isRec := alias.(*types.TRecord); isRec && hasSyntheticEffectTail(rec) {
-					if freshed, ok := e.freshenAliasEffectTails(rec).(*types.TRecord); ok {
-						if freshed.TypeName == "" {
-							cp := *freshed
-							cp.TypeName = typ.Name
-							return &cp
-						}
-						return freshed
-					}
 				}
 			}
 			// Type constructor (e.g., user-defined ADT), qualified by the module
@@ -443,15 +434,6 @@ func concreteContractLabels(explicit bool, row *types.Row) []string {
 		return nil
 	}
 	return types.ContractLabelsOf(row)
-}
-
-func hasSyntheticEffectTail(t types.Type) bool {
-	for _, name := range types.FreeEffectRowVarNames(t) {
-		if strings.HasPrefix(name, "ε_annot") {
-			return true
-		}
-	}
-	return false
 }
 
 // freshenAliasEffectTails replaces every synthetic `ε_annot*` effect-row tail

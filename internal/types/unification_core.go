@@ -2,7 +2,38 @@ package types
 
 import (
 	"fmt"
+	"strings"
+	"sync/atomic"
 )
+
+var aliasTailFreshCounter atomic.Uint64
+
+// freshenSyntheticEffectTails replaces every synthetic `ε_annot*` effect-row
+// tail in an expanded record alias with a fresh per-expansion tail (#2547) so
+// two uses of the same alias cannot share/pollute one tail variable while
+// preserving nominal *TCon identity before expansion.
+func freshenSyntheticEffectTails(t Type) Type {
+	names := FreeEffectRowVarNames(t)
+	if len(names) == 0 {
+		return t
+	}
+	subs := make(map[string]Type, len(names))
+	for _, name := range names {
+		if !strings.HasPrefix(name, "ε_annot") {
+			continue
+		}
+		n := aliasTailFreshCounter.Add(1)
+		subs[name] = &Row{
+			Kind:   EffectRow,
+			Labels: make(map[string]Type),
+			Tail:   &RowVar{Name: fmt.Sprintf("ε_annot_a%d", n), Kind: EffectRow},
+		}
+	}
+	if len(subs) == 0 {
+		return t
+	}
+	return t.Substitute(subs)
+}
 
 // Substitution maps variable names to types
 type Substitution map[string]Type
@@ -236,21 +267,25 @@ func (u *Unifier) expandAlias(t Type) Type {
 		// M-CROSS-MODULE / SOUND-1: If target is a TRecord, stamp (TypeModule, TypeName)
 		// so nominal type identity is preserved through unification. A record is
 		// terminal — no further alias to chase.
-		if rec, ok := target.(*TRecord); ok && (rec.TypeName == "" || (rec.TypeName == con.Name && rec.TypeModule == "" && con.Module != "")) {
+		if rec, ok := target.(*TRecord); ok {
 			typeName := rec.TypeName
 			if typeName == "" {
 				typeName = con.Name
 			}
 			typeModule := rec.TypeModule
-			if typeModule == "" {
+			if typeModule == "" && (rec.TypeName == "" || rec.TypeName == con.Name) {
 				typeModule = con.Module
 			}
-			return &TRecord{
+			out := &TRecord{
 				Fields:     rec.Fields,
 				Row:        rec.Row,
 				TypeName:   typeName,
 				TypeModule: typeModule,
 			}
+			if freshed, ok := freshenSyntheticEffectTails(out).(*TRecord); ok {
+				return freshed
+			}
+			return out
 		}
 		t = target // keep expanding if target is itself an alias TCon
 	}
