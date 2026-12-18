@@ -90,6 +90,14 @@ func (d *Daemon) executeTaskQueue() error {
 			d.logger.Printf("Skipping task %s: agent %q is not served by this coordinator (left pending for its owner)", task.ID, task.AgentID)
 			continue
 		}
+		// Lane mirror of the cloud dispatcher's local-lane skip (M-CLOUD-RETRY-AND-LANE-LIMITS D2):
+		// a local worker never claims a worktree slot for — or executes — a cloud-lane task.
+		if task.AgentID != "" && d.agentRegistry != nil {
+			if agent := d.agentRegistry.GetAgentByID(task.AgentID); agent != nil && agent.ResolveLane() == LaneCloud {
+				d.logger.Printf("Skipping task %s: agent %q is execution_lane=cloud; left for the cloud coordinator", task.ID, task.AgentID)
+				continue
+			}
+		}
 		// Shadows are cloud-only in v1 and dispatched with their primary; a local
 		// worker running one would run it with full side effects.
 		if task.ShadowOf != "" {
@@ -112,11 +120,15 @@ func (d *Daemon) executeTaskQueue() error {
 // so that Eventarc can trigger Cloud Run Jobs for execution.
 // M-CLOUD-E2E: Replaces local execution in cloud mode.
 func (d *Daemon) dispatchTasksCloud() error {
+	batchLimit := DefaultCloudDispatchBatch
+	if d.coordConfig != nil && d.coordConfig.CloudDispatchBatch > 0 {
+		batchLimit = d.coordConfig.CloudDispatchBatch
+	}
 	filter := &TaskFilter{
 		Status:    []TaskStatus{TaskStatusPending},
 		OrderBy:   "priority",
 		OrderDesc: true,
-		Limit:     5, // Batch dispatch up to 5 tasks
+		Limit:     batchLimit,
 	}
 
 	tasks, err := d.taskStore.ListTasks(d.ctx, filter)
@@ -128,7 +140,13 @@ func (d *Daemon) dispatchTasksCloud() error {
 		return nil
 	}
 
+	// One store read per tick for per-agent max_concurrent_tasks admission
+	// (M-CLOUD-RETRY-AND-LANE-LIMITS D3).
+	inflightTasks, inflightErr := d.taskStore.ListTasks(d.ctx, &TaskFilter{
+		Status: []TaskStatus{TaskStatusQueued, TaskStatusRunning},
+	})
 	claimedLanes := map[string]string{}
+	claimedByAgent := map[string]map[string]struct{}{}
 	for _, task := range tasks {
 		// CLAIM the task. This is the only thing standing between a task and
 		// two Cloud Run executions of it: the listing above is not exclusive, so
@@ -192,6 +210,23 @@ func (d *Daemon) dispatchTasksCloud() error {
 		// pipeline could not have completed even once, whatever else was fixed.
 		provider := resolveDispatchProvider(d.agentRegistry, task.AgentID, d.coordConfig)
 
+		// Enforce per-agent max_concurrent_tasks (M-CLOUD-RETRY-AND-LANE-LIMITS D3).
+		// Counting uses the store's queued+running snapshot plus tasks dispatched
+		// earlier in this tick so multi-instance and scale-to-zero coordinators agree.
+		if task.AgentID != "" {
+			if inflightErr != nil {
+				d.logger.Printf("Task %s: cannot check in-flight concurrency for agent %q, leaving it pending: %v", task.ID, task.AgentID, inflightErr)
+				d.requeueClaimedTask(task.ID)
+				continue
+			}
+			limit := effectiveMaxConcurrentTasks(inputAgent)
+			if inFlight := agentInFlightCount(inflightTasks, claimedByAgent, task.AgentID, task.ID); inFlight >= limit {
+				d.logger.Printf("Task %s: agent %q at max_concurrent_tasks (%d/%d in flight); leaving it pending", task.ID, task.AgentID, inFlight, limit)
+				d.requeueClaimedTask(task.ID)
+				continue
+			}
+		}
+
 		// One rotating credential, one job at a time (credential_lane.go). A
 		// second codex job would lose the lease and be banked as failed.
 		if lane := credentialLane(provider); lane != "" {
@@ -208,10 +243,17 @@ func (d *Daemon) dispatchTasksCloud() error {
 			}
 			claimedLanes[lane] = task.ID
 		}
+		if task.AgentID != "" {
+			if claimedByAgent[task.AgentID] == nil {
+				claimedByAgent[task.AgentID] = map[string]struct{}{}
+			}
+			claimedByAgent[task.AgentID][task.ID] = struct{}{}
+		}
 
 		// Publish task to Pub/Sub for audit trail / event streaming.
 		if err := d.pubsubPublisher.PublishTask(d.ctx, task.ID, task.AgentID, task.Workspace, provider); err != nil {
 			d.logger.Printf("Failed to publish task %s to Pub/Sub: %v", task.ID, err)
+			delete(claimedByAgent[task.AgentID], task.ID)
 			d.requeueClaimedTask(task.ID)
 			continue
 		}
@@ -417,6 +459,7 @@ func (d *Daemon) dispatchTasksCloud() error {
 			// Last, so the header states the caps this dispatch actually carries.
 			params.ShiftFacts, params.ShiftFactsVersion = HeaderFor(agentCfg, false, shiftCapsOf(params))
 			if err := d.cloudDispatcher.Dispatch(d.ctx, params); err != nil {
+				delete(claimedByAgent[task.AgentID], task.ID)
 				d.handleDispatchError(task, err)
 				continue
 			}
@@ -428,6 +471,33 @@ func (d *Daemon) dispatchTasksCloud() error {
 	}
 
 	return nil
+}
+
+// effectiveMaxConcurrentTasks returns an agent's configured concurrency limit,
+// defaulting to 1 when unset (matching agent_config.go applyCoordinatorDefaults).
+func effectiveMaxConcurrentTasks(agent *AgentConfig) int {
+	if agent != nil && agent.MaxConcurrentTasks > 0 {
+		return agent.MaxConcurrentTasks
+	}
+	return 1
+}
+
+// agentInFlightCount counts distinct in-flight tasks for agentID across the
+// tick's store snapshot and tasks already claimed earlier in this tick,
+// excluding self.
+func agentInFlightCount(inflight []*TaskRecord, claimed map[string]map[string]struct{}, agentID, self string) int {
+	seen := make(map[string]struct{})
+	for _, t := range inflight {
+		if t.ID != self && t.AgentID == agentID {
+			seen[t.ID] = struct{}{}
+		}
+	}
+	for id := range claimed[agentID] {
+		if id != self {
+			seen[id] = struct{}{}
+		}
+	}
+	return len(seen)
 }
 
 // handleDispatchError settles a task whose cloud dispatch failed. A transient

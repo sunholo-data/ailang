@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 )
 
 // Compare-and-set on task status (M-COMPLETION-PATH-PARITY M1 / C1).
@@ -36,8 +37,18 @@ func FinalizableFrom() []TaskStatus {
 	}
 }
 
+// StampsCompletedAt reports whether transitioning a task to next finishes an
+// execution and should stamp completed_at (M-CLOUD-RETRY-AND-LANE-LIMITS D3).
+// Terminal states and pending_approval (execution finished, awaiting review)
+// stamp completed_at; in-flight states (pending, queued, running) do not.
+func StampsCompletedAt(next TaskStatus) bool {
+	return IsTerminalStatus(next) || next == TaskStatusPendingApproval
+}
+
 // CompareAndSetTaskStatus sets a task's status only if it currently holds one of
-// the expected values, and reports whether the write landed.
+// the expected values, and reports whether the write landed. When next finishes
+// an execution (StampsCompletedAt), completed_at is stamped in the same
+// conditional UPDATE so readers like credentialLaneHolder see the finish clock.
 //
 // A false return is not an error: it means the record advanced past what this
 // finalisation was told about, and the effect is superseded.
@@ -50,17 +61,29 @@ func (s *SQLiteStore) CompareAndSetTaskStatus(ctx context.Context, id string, ex
 	}
 
 	placeholders := make([]string, len(expected))
-	args := make([]interface{}, 0, len(expected)+2)
-	args = append(args, string(next), id)
-	for i, st := range expected {
-		placeholders[i] = "?"
-		args = append(args, string(st))
+	args := make([]interface{}, 0, len(expected)+3)
+	var query string
+	if StampsCompletedAt(next) {
+		args = append(args, string(next), time.Now(), id)
+		for i, st := range expected {
+			placeholders[i] = "?"
+			args = append(args, string(st))
+		}
+		query = fmt.Sprintf(
+			`UPDATE tasks SET status = ?, completed_at = ? WHERE id = ? AND status IN (%s)`,
+			strings.Join(placeholders, ", "),
+		)
+	} else {
+		args = append(args, string(next), id)
+		for i, st := range expected {
+			placeholders[i] = "?"
+			args = append(args, string(st))
+		}
+		query = fmt.Sprintf(
+			`UPDATE tasks SET status = ? WHERE id = ? AND status IN (%s)`,
+			strings.Join(placeholders, ", "),
+		)
 	}
-
-	query := fmt.Sprintf(
-		`UPDATE tasks SET status = ? WHERE id = ? AND status IN (%s)`,
-		strings.Join(placeholders, ", "),
-	)
 	result, err := s.db.ExecContext(ctx, query, args...)
 	if err != nil {
 		return false, fmt.Errorf("failed to compare-and-set status for %s: %w", id, err)

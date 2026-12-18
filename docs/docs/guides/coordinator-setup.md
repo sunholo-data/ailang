@@ -51,6 +51,9 @@ coordinator:
 | `trigger_on_complete` | No | Agent IDs chained after approval |
 | `auth_mode` | No | `"oauth"` (default) or `"apikey"` with `credit_account` |
 | `inputs_allow` | Cloud inputs | Exact `owner/repo` list (no wildcards) for `--inputs-file` / `AILANG_TASK_INPUTS` |
+| `coordinator.max_worktrees` | No | Max concurrent worktrees per local-lane agent (`>= 1`, default `3`; overridden by `--max-worktrees`) |
+| `coordinator.cloud_dispatch_batch` | No | Max pending tasks fetched per cloud dispatch tick (`>= 1`, default `5`) |
+| `max_concurrent_tasks` | No | Per-agent in-flight concurrency cap enforced by cloud dispatch (`>= 1`, default `1`) |
 
 <details>
 <summary>Cloud input grants, generic prompt templates, and Stapledons Voyage multi-skill example</summary>

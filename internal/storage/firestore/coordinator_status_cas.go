@@ -3,12 +3,25 @@ package firestore
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"cloud.google.com/go/firestore"
 
 	"github.com/sunholo-data/ailang/internal/coordinator"
 	"github.com/sunholo-data/ailang/internal/mapval"
 )
+
+// casStatusUpdates builds the Firestore field updates for CompareAndSetTaskStatus.
+// When next finishes an execution (StampsCompletedAt), completed_at is stamped
+// in the same conditional transaction so readers like credentialLaneHolder see
+// the finish clock (M-CLOUD-RETRY-AND-LANE-LIMITS D3).
+func casStatusUpdates(next coordinator.TaskStatus, now time.Time) []firestore.Update {
+	updates := []firestore.Update{{Path: "status", Value: string(next)}}
+	if coordinator.StampsCompletedAt(next) {
+		updates = append(updates, firestore.Update{Path: "completed_at", Value: now})
+	}
+	return updates
+}
 
 // CompareAndSetTaskStatus sets a task's status only if it currently holds one of
 // the expected values (M-COMPLETION-PATH-PARITY M1 / C1).
@@ -46,7 +59,7 @@ func (s *CoordinatorStore) CompareAndSetTaskStatus(ctx context.Context, id strin
 			return nil
 		}
 		applied = true
-		return tx.Update(ref, []firestore.Update{{Path: "status", Value: string(next)}})
+		return tx.Update(ref, casStatusUpdates(next, time.Now()))
 	})
 	if err != nil {
 		return false, fmt.Errorf("failed to compare-and-set status for %s: %w", id, err)
