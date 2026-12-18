@@ -20,7 +20,7 @@ func observatorySyncChatCommand() {
 	verbose := fs.Bool("verbose", false, "Show detailed progress")
 
 	// Skip "ailang observatory sync-chat" args
-	if err := fs.Parse(os.Args[3:]); err != nil {
+	if err := parseNormalizedFlags(fs, os.Args[3:]); err != nil {
 		fmt.Fprintf(os.Stderr, "Error parsing flags: %v\n", err)
 		os.Exit(1)
 	}

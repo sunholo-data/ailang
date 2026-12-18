@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"flag"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -314,5 +315,130 @@ func TestNotifyConfigForStoreLeavesLocalAlone(t *testing.T) {
 	in := &messaging.PubSubConfig{Enabled: true, ProjectID: "ailang-multivac", TopicPrefix: "ailang"}
 	if out := notifyConfigForStore(in); out != in {
 		t.Errorf("local store should pass the config through unchanged, got %+v", out)
+	}
+}
+
+// TestNormalizeArgs_UnknownFlagsRejected pins GitHub #1276: unknown flags like
+// --body-file must NOT be silently appended to positional args (where they
+// became the message body). Preserving them in flag position causes
+// flag.FlagSet.Parse to fail loudly, while `--` explicitly ends flag parsing.
+func TestNormalizeArgs_UnknownFlagsRejected(t *testing.T) {
+	cases := []struct {
+		name        string
+		args        []string
+		wantErrPart string
+	}{
+		{
+			name:        "body-file after inbox",
+			args:        []string{"user", "--body-file", "foo.txt"},
+			wantErrPart: "body-file",
+		},
+		{
+			name:        "body-file equals form after inbox",
+			args:        []string{"user", "--body-file=foo.txt"},
+			wantErrPart: "body-file",
+		},
+		{
+			name:        "unknown flag after inbox and body",
+			args:        []string{"user", "hello world", "--nonexistent", "val"},
+			wantErrPart: "nonexistent",
+		},
+		{
+			name:        "short unknown flag after positional",
+			args:        []string{"user", "hello", "-z"},
+			wantErrPart: "-z",
+		},
+		{
+			name:        "unknown flag mixed with known flag",
+			args:        []string{"user", "--title", "hi", "--body-file", "foo.txt"},
+			wantErrPart: "body-file",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fs := sendLikeFlagSet()
+			out, err := normalizeArgsForFlags(tc.args, fs)
+			if err != nil {
+				// Direct error from normalizeArgsForFlags is also acceptable if it names the flag.
+				if !strings.Contains(err.Error(), tc.wantErrPart) {
+					t.Fatalf("normalizeArgsForFlags error = %q, want mention of %q", err.Error(), tc.wantErrPart)
+				}
+				return
+			}
+			parseErr := fs.Parse(out)
+			if parseErr == nil {
+				t.Fatalf("fs.Parse(%v) succeeded with positional args %v; want error naming %q", out, fs.Args(), tc.wantErrPart)
+			}
+			if !strings.Contains(parseErr.Error(), tc.wantErrPart) {
+				t.Errorf("fs.Parse(%v) error = %q, want mention of %q", out, parseErr.Error(), tc.wantErrPart)
+			}
+		})
+	}
+}
+
+// TestNormalizeArgs_DoubleDashSeparator verifies that `--` ends flag parsing so
+// a caller can deliberately send a message body starting with `-` or `--`.
+func TestNormalizeArgs_DoubleDashSeparator(t *testing.T) {
+	cases := []struct {
+		name      string
+		args      []string
+		wantTitle string
+		wantArgs  []string
+	}{
+		{
+			name:      "double dash after inbox allows dash-leading body",
+			args:      []string{"user", "--", "--body-file", "foo.txt"},
+			wantTitle: "",
+			wantArgs:  []string{"user", "--body-file", "foo.txt"},
+		},
+		{
+			name:      "known flag before double dash still parsed",
+			args:      []string{"user", "--title", "hello", "--", "--not-a-flag"},
+			wantTitle: "hello",
+			wantArgs:  []string{"user", "--not-a-flag"},
+		},
+		{
+			name:      "double dash at start allows dash-leading first arg",
+			args:      []string{"--", "--dash-inbox", "-dash-body"},
+			wantTitle: "",
+			wantArgs:  []string{"--dash-inbox", "-dash-body"},
+		},
+		{
+			name:      "lone dash remains positional without double dash",
+			args:      []string{"user", "-"},
+			wantTitle: "",
+			wantArgs:  []string{"user", "-"},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fs := sendLikeFlagSet()
+			out, err := normalizeArgsForFlags(tc.args, fs)
+			if err != nil {
+				t.Fatalf("normalizeArgsForFlags(%v): %v", tc.args, err)
+			}
+			if err := fs.Parse(out); err != nil {
+				t.Fatalf("fs.Parse(%v): %v", out, err)
+			}
+			if got := fs.Lookup("title").Value.String(); got != tc.wantTitle {
+				t.Errorf("title = %q, want %q", got, tc.wantTitle)
+			}
+			if !reflect.DeepEqual(fs.Args(), tc.wantArgs) {
+				t.Errorf("fs.Args() = %v, want %v", fs.Args(), tc.wantArgs)
+			}
+		})
+	}
+}
+
+func TestNormalizeArgs_HelpFlagAfterPositional(t *testing.T) {
+	fs := sendLikeFlagSet()
+	out, err := normalizeArgsForFlags([]string{"user", "--help"}, fs)
+	if err != nil {
+		t.Fatalf("normalizeArgsForFlags: %v", err)
+	}
+	if err := fs.Parse(out); err != flag.ErrHelp {
+		t.Fatalf("fs.Parse(%v) = %v, want flag.ErrHelp", out, err)
 	}
 }

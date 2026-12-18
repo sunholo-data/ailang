@@ -4,9 +4,9 @@ package eval_harness
 import (
 	"fmt"
 	"github.com/google/uuid"
+	ailangconfig "github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/executor"
 	"github.com/sunholo-data/ailang/internal/modelreg"
-	"os"
 	"strings"
 	"time"
 )
@@ -120,7 +120,7 @@ func BuildEvalExecutorTask(spec *BenchmarkSpec, config *MultiExecutorConfig, mod
 			if cfg.MinimalHarnessContext {
 				task.MinimalHarnessContext = true
 			}
-			if os.Getenv("AILANG_FORCE_AB_MICRORAG") != "1" {
+			if !ailangconfig.ForceABMicroRAG() {
 				switch strings.ToLower(strings.TrimSpace(cfg.DefaultMicrorag)) {
 				case "off":
 					if task.ExtraEnv == nil {

@@ -166,10 +166,11 @@ func Compile(prog *stmt.Program) (*bytecode.BytecodeImage, error) {
 		if compileErr != nil {
 			// Roll back any orphan child lambdas the failed compile registered,
 			// and any funcIdx key that pointed into the dropped range (the
-			// synthetic prelude prototypes, prelude.go): a later function
-			// would otherwise resolve that key to whatever reuses the index.
+			// synthetic prelude/builtin prototypes, prelude.go & builtin_values.go):
+			// a later function would otherwise resolve that key to whatever reuses
+			// the index.
+			dropFuncIdxFrom(funcIdx, img.Prototypes[protoCheckpoint:], protoCheckpoint)
 			img.Prototypes = img.Prototypes[:protoCheckpoint]
-			dropFuncIdxFrom(funcIdx, protoCheckpoint)
 			// Reset any partial state on the failed prototype itself and tag
 			// it as an evaluator-only stub. Name, NumParams and File stay
 			// intact so the bridge can still resolve and call it.
@@ -218,15 +219,15 @@ func Compile(prog *stmt.Program) (*bytecode.BytecodeImage, error) {
 	return img, nil
 }
 
-// dropFuncIdxFrom deletes every funcIdx key whose prototype index is at or
-// past checkpoint, after a failed compile rolled those prototypes back. Only
-// the lazily compiled prelude prototypes (prelude.go) are registered in
-// funcIdx during a function's compile, so only their keys can dangle.
-func dropFuncIdxFrom(funcIdx map[string]int, checkpoint int) {
-	for _, name := range bytecode.PreludeNames() {
-		key := preludeKey(name)
-		if idx, ok := funcIdx[key]; ok && idx >= checkpoint {
-			delete(funcIdx, key)
+// dropFuncIdxFrom deletes every funcIdx key whose prototype was among the
+// rolled-back slice (at or past checkpoint). Lazily compiled synthetic
+// prototypes (prelude.go, builtin_values.go) are registered in funcIdx under
+// proto.Name during a function's compile, so their keys would otherwise dangle
+// after a rollback.
+func dropFuncIdxFrom(funcIdx map[string]int, dropped []*bytecode.FuncPrototype, checkpoint int) {
+	for _, p := range dropped {
+		if idx, ok := funcIdx[p.Name]; ok && idx >= checkpoint {
+			delete(funcIdx, p.Name)
 		}
 	}
 }
@@ -325,7 +326,7 @@ func (fc *funcCompiler) compile(fd *stmt.FuncDecl) error {
 
 	// Body statements.
 	body, ret := inlineBodyCtorTemps(fd.Body, fd.Return)
-	if err := fc.compileStmts(body); err != nil {
+	if err := fc.compileStmtsWithRet(body, ret); err != nil {
 		return err
 	}
 

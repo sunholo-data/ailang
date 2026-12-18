@@ -101,7 +101,7 @@ func parseIterationFlags(verb string, args []string, out io.Writer) (iterationFl
 			seen[name] = true
 		}
 	}
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		return o, err
 	}
 	if fs.NArg() != 0 || o.work == "" || (verb != "iterate" && o.name == "") || (verb == "cancel" && o.version < 1) {

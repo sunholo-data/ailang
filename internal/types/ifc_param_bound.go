@@ -200,8 +200,14 @@ func (ts *ifcTypes) addBound(b *ifcBound, t ast.Type, path ifcPath, params map[s
 		}()
 	}
 	switch tt := t.(type) {
-	case nil, *ast.FuncType:
-		b.leaf(path) // a function type is a leaf: see the file comment
+	case nil:
+		b.leaf(path)
+	case *ast.FuncType:
+		// Parameter positions are contravariant (enforced at callee application
+		// via fromFuncType/callableType); the return position is covariant
+		// (#2196): passing a function whose result label violates the return's
+		// bound fails Check A/C at the call site.
+		ts.addBound(b, tt.Return, path, params, visiting, depth+1)
 	case *ast.LabelledType:
 		if tt.Label != nil {
 			b.has = true
@@ -338,7 +344,7 @@ func (w *ifcBoundWalk) canonical(a ifcTypeArg) int {
 	case nil:
 		s.WriteString("nil")
 	case *ast.FuncType:
-		s.WriteString("fn") // a leaf to the bound walk, whatever its signature
+		s.WriteString("fn->" + sub(t.Return)) // return position is covariant (#2196)
 	case *ast.SimpleType:
 		s.WriteString("n:" + t.Name)
 	case *ast.TypeVar:

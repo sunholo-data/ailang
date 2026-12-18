@@ -60,7 +60,7 @@ func runFmtCommand(args []string) {
 	checkFlag := fs.Bool("check", false, "Report files that are not canonically formatted (no writes); exit 1 if any drift")
 	helpFlag := fs.Bool("help", false, "Show help for the fmt command")
 	fs.Usage = printFmtHelp
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		// flag already printed the error to stderr.
 		os.Exit(2)
 	}

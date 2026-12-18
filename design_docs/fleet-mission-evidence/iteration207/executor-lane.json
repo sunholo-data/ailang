@@ -1,0 +1,12 @@
+{
+  "is_error": false,
+  "duration_ms": 342702,
+  "num_turns": 21,
+  "total_cost_usd": 0.455785,
+  "usage": {
+    "input_tokens": 40,
+    "cache_read_input_tokens": 1208630,
+    "cache_creation_input_tokens": 59173,
+    "output_tokens": 9815
+  }
+}

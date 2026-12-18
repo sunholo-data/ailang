@@ -4,9 +4,12 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/sunholo-data/ailang/internal/lexer"
+	"github.com/sunholo-data/ailang/internal/parser"
 	"github.com/sunholo-data/ailang/internal/smt"
 	"github.com/sunholo-data/ailang/internal/verification"
 )
@@ -324,5 +327,249 @@ export pure func idPos(x: int) -> int
 	}
 	if repFalseEquiv.Manifests[0].Summary.EquivalentKilled != 1 {
 		t.Fatalf("expected 1 equivalent_killed, got %+v", repFalseEquiv.Manifests[0].Summary)
+	}
+}
+
+func TestVerifyMutants_UnreadableTestInputFailsLoudly(t *testing.T) {
+	dir := t.TempDir()
+	// February 31 survivor fixture (weak contract, no inline tests).
+	src := `module test/mut_survive
+
+export pure func daysInMonth(m: int) -> int
+  requires { m >= 1 && m <= 12 }
+  ensures { result >= 28 && result <= 31 }
+{
+  if m == 2 then 28 else 30
+}
+`
+	writeTempMutantFixture(t, dir, "days_weak.ail", src)
+	mutant := MutantEntry{
+		ID:       "feb-31",
+		Function: "daysInMonth",
+		Find:     "then 28",
+		Replace:  "then 31",
+		Bug:      "gives February 31 days",
+	}
+
+	// Control A: adding only a nonexistent test path must FAIL loudly with zero kills credited.
+	mpMissing := writeTempManifest(t, dir, "missing_test.json", MutantManifest{
+		Source:  "days_weak.ail",
+		Tests:   []string{"nonexistent.ail"},
+		Mutants: []MutantEntry{mutant},
+	})
+	rep := runMutantsGate([]string{mpMissing}, defaultMutantTestOpts())
+	if rep.Passed {
+		b, _ := json.MarshalIndent(rep, "", "  ")
+		t.Fatalf("expected gate to FAIL on missing test file, got:\n%s", string(b))
+	}
+	mr := rep.Manifests[0]
+	if mr.Passed {
+		t.Fatalf("expected manifest passed=false, got true")
+	}
+	if !strings.Contains(mr.Error, "cannot read test") || !strings.Contains(mr.Error, "nonexistent.ail") {
+		t.Fatalf("expected error naming unreadable test nonexistent.ail, got %q", mr.Error)
+	}
+	if mr.Summary.Total != 0 || mr.Summary.KilledByTest != 0 || mr.Summary.KilledByProof != 0 || mr.Summary.Survived != 0 || mr.Summary.Invalid != 0 {
+		t.Fatalf("expected zeroed summary when manifest fails upfront validation, got %+v", mr.Summary)
+	}
+	if len(mr.Mutants) != 0 {
+		t.Fatalf("expected no mutants evaluated on manifest config error, got %+v", mr.Mutants)
+	}
+
+	// D2: expect="fail" self-test manifests must ALSO fail on unreadable test inputs.
+	mpExpectFail := writeTempManifest(t, dir, "missing_test_expect_fail.json", MutantManifest{
+		Source:  "days_weak.ail",
+		Tests:   []string{"nonexistent.ail"},
+		Expect:  "fail",
+		Mutants: []MutantEntry{mutant},
+	})
+	repExpectFail := runMutantsGate([]string{mpExpectFail}, defaultMutantTestOpts())
+	if repExpectFail.Passed {
+		b, _ := json.MarshalIndent(repExpectFail, "", "  ")
+		t.Fatalf("expected expect=fail manifest with missing test to FAIL, got:\n%s", string(b))
+	}
+	if !strings.Contains(repExpectFail.Manifests[0].Error, "cannot read test") {
+		t.Fatalf("expected cannot read test error for expect=fail manifest, got %q", repExpectFail.Manifests[0].Error)
+	}
+	if repExpectFail.Manifests[0].Summary.KilledByTest != 0 {
+		t.Fatalf("expected zero kills credited, got %+v", repExpectFail.Manifests[0].Summary)
+	}
+
+	// Directory path in tests is also unreadable as a file (cross-platform, Windows-safe).
+	subDir := filepath.Join(dir, "not_a_file")
+	if err := os.Mkdir(subDir, 0755); err != nil {
+		t.Fatalf("mkdir %s: %v", subDir, err)
+	}
+	mpDir := writeTempManifest(t, dir, "dir_test.json", MutantManifest{
+		Source:  "days_weak.ail",
+		Tests:   []string{"not_a_file"},
+		Mutants: []MutantEntry{mutant},
+	})
+	repDir := runMutantsGate([]string{mpDir}, defaultMutantTestOpts())
+	if repDir.Passed {
+		t.Fatalf("expected gate to FAIL when test path is a directory")
+	}
+	if !strings.Contains(repDir.Manifests[0].Error, "cannot read test") {
+		t.Fatalf("expected cannot read test error for directory path, got %q", repDir.Manifests[0].Error)
+	}
+}
+
+func TestVerifyMutants_UnparseableTestFileFailsLoudly(t *testing.T) {
+	dir := t.TempDir()
+	src := `module test/mut_survive
+
+export pure func daysInMonth(m: int) -> int
+  requires { m >= 1 && m <= 12 }
+  ensures { result >= 28 && result <= 31 }
+{
+  if m == 2 then 28 else 30
+}
+`
+	writeTempMutantFixture(t, dir, "days_weak.ail", src)
+	writeTempMutantFixture(t, dir, "broken_test.ail", "module broken_test\ntest \"broken\" { let x = }\n")
+
+	mp := writeTempManifest(t, dir, "broken_test.json", MutantManifest{
+		Source: "days_weak.ail",
+		Tests:  []string{"broken_test.ail"},
+		Mutants: []MutantEntry{
+			{
+				ID:       "feb-31",
+				Function: "daysInMonth",
+				Find:     "then 28",
+				Replace:  "then 31",
+				Bug:      "gives February 31 days",
+			},
+		},
+	})
+
+	rep := runMutantsGate([]string{mp}, defaultMutantTestOpts())
+	if rep.Passed {
+		b, _ := json.MarshalIndent(rep, "", "  ")
+		t.Fatalf("expected gate to FAIL on unparseable test file, got:\n%s", string(b))
+	}
+	mr := rep.Manifests[0]
+	if !strings.Contains(mr.Error, "has syntax errors") || !strings.Contains(mr.Error, "broken_test.ail") {
+		t.Fatalf("expected syntax error naming broken_test.ail, got %q", mr.Error)
+	}
+	if mr.Summary.Total != 0 || mr.Summary.KilledByTest != 0 || len(mr.Mutants) != 0 {
+		t.Fatalf("expected zero kills and no evaluated mutants, got summary=%+v mutants=%+v", mr.Summary, mr.Mutants)
+	}
+}
+
+func TestVerifyMutants_ExternalTestFileKillsSurvivor(t *testing.T) {
+	if !smt.Z3Available() {
+		t.Skip("Z3 not available")
+	}
+	dir := t.TempDir()
+	src := `module days_weak
+
+export pure func daysInMonth(m: int) -> int
+  requires { m >= 1 && m <= 12 }
+  ensures { result >= 28 && result <= 31 }
+{
+  if m == 2 then 28 else 30
+}
+`
+	extTest := `module days_weak_test
+import days_weak (daysInMonth)
+
+test "daysInMonth_february_has_28_days" {
+  assert daysInMonth(2) == 28
+}
+`
+	writeTempMutantFixture(t, dir, "days_weak.ail", src)
+	writeTempMutantFixture(t, dir, "days_weak_test.ail", extTest)
+
+	mp := writeTempManifest(t, dir, "external_kill.json", MutantManifest{
+		Source: "days_weak.ail",
+		Tests:  []string{"days_weak_test.ail"},
+		Mutants: []MutantEntry{
+			{
+				ID:       "feb-31",
+				Function: "daysInMonth",
+				Find:     "then 28",
+				Replace:  "then 31",
+				Bug:      "gives February 31 days",
+			},
+		},
+	})
+
+	rep := runMutantsGate([]string{mp}, defaultMutantTestOpts())
+	if !rep.Passed {
+		b, _ := json.MarshalIndent(rep, "", "  ")
+		t.Fatalf("expected gate to PASS when real external test kills survivor, got:\n%s", string(b))
+	}
+	mr := rep.Manifests[0]
+	if mr.Error != "" {
+		t.Fatalf("unexpected manifest error: %q", mr.Error)
+	}
+	if mr.Summary.KilledByTest != 1 || mr.Summary.KilledByProof != 0 || mr.Summary.Survived != 0 || mr.Summary.Invalid != 0 {
+		t.Fatalf("expected 1 test kill, got summary: %+v", mr.Summary)
+	}
+	if len(mr.Mutants) != 1 || mr.Mutants[0].Status != "KILLED" || mr.Mutants[0].KilledBy != "test" {
+		t.Fatalf("expected KILLED by test, got: %+v", mr.Mutants)
+	}
+	foundTestName := false
+	for _, name := range mr.Mutants[0].FailedTests {
+		if strings.Contains(name, "daysInMonth_february_has_28_days") {
+			foundTestName = true
+			break
+		}
+	}
+	if !foundTestName {
+		t.Fatalf("expected failed_tests to contain daysInMonth_february_has_28_days, got %v", mr.Mutants[0].FailedTests)
+	}
+}
+
+func TestVerifyMutants_RunMutantTestsSeparatesInputErrors(t *testing.T) {
+	if !smt.Z3Available() {
+		t.Skip("Z3 not available")
+	}
+	dir := t.TempDir()
+	src := `module test/mut_race
+
+export pure func daysInMonth(m: int) -> int
+  requires { m >= 1 && m <= 12 }
+  ensures { result >= 28 && result <= 31 }
+{
+  if m == 2 then 28 else 30
+}
+`
+	srcPath := writeTempMutantFixture(t, dir, "days_weak.ail", src)
+	missingTest := filepath.Join(dir, "vanished_test.ail")
+
+	// Direct unit check on runMutantTests: read error goes to inputErrors, never failedTests.
+	scratchDir := t.TempDir()
+	scratchSource := writeTempMutantFixture(t, scratchDir, "days_weak.ail", src)
+	outcome := runMutantTests(scratchDir, srcPath, scratchSource, []string{missingTest})
+	if len(outcome.failedTests) != 0 {
+		t.Fatalf("expected zero failedTests for missing test file, got %v", outcome.failedTests)
+	}
+	if len(outcome.inputErrors) != 1 || !strings.Contains(outcome.inputErrors[0], "vanished_test.ail") {
+		t.Fatalf("expected 1 inputError mentioning vanished_test.ail, got %v", outcome.inputErrors)
+	}
+
+	// Defense-in-depth check on evaluateOneMutant: mid-run missing test marks mutant INVALID, never KILLED.
+	lex := lexer.New(src, srcPath)
+	p := parser.New(lex)
+	parsed := p.ParseFile()
+	if len(p.Errors()) > 0 {
+		t.Fatalf("unexpected parse error: %v", p.Errors()[0])
+	}
+	res := evaluateOneMutant(srcPath, src, parsed, MutantEntry{
+		ID:       "feb-31",
+		Function: "daysInMonth",
+		Find:     "then 28",
+		Replace:  "then 31",
+		Bug:      "gives February 31 days",
+	}, []string{missingTest}, defaultMutantTestOpts())
+	if res.Status != "INVALID" {
+		t.Fatalf("expected INVALID on mid-run missing test input, got %+v", res)
+	}
+	if res.KilledBy != "" || len(res.FailedTests) != 0 {
+		t.Fatalf("input error must never credit a kill, got %+v", res)
+	}
+	if !strings.Contains(res.Detail, "test input error") || !strings.Contains(res.Detail, "vanished_test.ail") {
+		t.Fatalf("expected detail to explain test input error, got %q", res.Detail)
 	}
 }

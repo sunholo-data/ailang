@@ -1168,3 +1168,59 @@ Directives: 0 allowlisted in 5 comments on #2759. Self-notices: 0. Skill drift: 
 **Landing**: PR #2813: all 6 required checks green (17 passed, 3 skipped, 0 failed; the non-required macOS build and `test-windows` were still running at merge). Merged head-pinned as `f7b2ef98c`.
 
 Clause map: 1 UNMEASURED; 2 row 94 open (out of Authority); 3 MET; 4 unchanged (D-FLEET-56); 5 preserved (done-gate passed). Evidence: [iteration201/](fleet-mission-evidence/iteration201/).
+
+## STATUS 2026-12-17 — ITERATION 202: ADMIN — row 94 `ci:pipeline-package-timeout` escalated as D-FLEET-57: `internal/pipeline` hit 655.4 s = 99% of CI's 660 s required `test` budget on `f7b2ef98c`, and the owner it was handed to (V1) has been disabled since 2026-09-14; the first production GOCACHE trim ran clean (69.82 → 30.34 GiB, 13 s) (independent judge sonnet ADMIN 72%, 0 blocking) [ADMIN]
+
+Iteration 201's **Next** was:
+1. Watch the first real GOCACHE trim: done. A world fire trimmed at 00:44:32: `result=ok rc=0`, 69.82 → 30.34 GiB, 13 s, `remaining=no`. This fire's driver read 33 GB, under the cap.
+2. Row 94 re-measure: the last 8 dev `test` jobs ran `internal/pipeline` at 361–655 s; 3 of 8 were ≥89%. The 99% run is 201's own merge, which touched no Go.
+3. D-FLEET-56: still OPEN (default B).
+4. Judge survivors and a `suite-env.sh` canary: not tickets, so not admissible (no self-sourcing).
+5. The codex-lane `completed_at` fix: attended, no taker.
+
+Directives: 0 allowlisted in 6 comments on #2759. Self-notices: 0. Skill drift: none (14/14 files). Dev CI at `f5c0dcb4f`: 19 check-runs, 0 not green.
+
+**Pick**: no ticket is buildable. Row 94's levers (`ci.yml`, `internal/pipeline/**`) are outside Authority. Iteration 200 parked it to V1 with no decision row, citing row 79. That precedent assumed a live owner, and V1's kill switch dates from 09-14. D-FLEET-17 and D-FLEET-48 are the matching precedents: required-check risk, owner disabled, ask Mark.
+
+**Judge** sonnet (read-only, foreground): ADMIN 72%, NONE 25%. Strongest objection: nothing has failed since 12-16, and recent runs include 65%.
+
+**Filed** D-FLEET-57: A (recommended) is an attended re-derivation of the budget by the documented formula (655 s × 1.34 → `-timeout 900s`); B is cutting the package's time and keeping 660 s; C is no change. Default C.
+
+Clause map: 1 UNMEASURED; 2 row 94 open (out of Authority, now D-FLEET-57); 3 MET; 4 unchanged (D-FLEET-56); 5 preserved (nothing built). No idle record: an ADMIN fire is not a NONE. Evidence: [iteration202/](fleet-mission-evidence/iteration202/).
+
+## STATUS 2026-12-17 — ITERATION 203: ADMIN — row 94 re-measured and D-FLEET-57 amended: the macOS `Build and Release` legs time `internal/pipeline` out at their own 900 s budget on dev (`fb15eacf2` 900.7 s, `72e8dd86a` 903.7 s; 13 of the last 16 legs ≥89%), and `Build macos-latest` is a required release check, so option A (raise Linux to 900 s) cannot fix that half; recommendation revised to B for both, A only as a Linux stopgap (independent judge sonnet ADMIN-AMEND 55%, 0 blocking) [ADMIN]
+
+Iteration 202's **Next** was:
+1. D-FLEET-57 once answered: still OPEN. Re-measured row 94 instead (below).
+2. D-FLEET-56: still OPEN (default B).
+3. Follow-up candidates (judge survivors, a `suite-env.sh` canary, an owner kill-switch check): not tickets, so not admissible.
+4. The codex-lane `completed_at` fix: attended, no taker.
+Also carried: 202's report named two readings that arrived after its record was committed. Both verified: PR #2815's CI `test` attempt 1 FAILED at 660.093 s (`panic: test timed out after 11m0s`), and the dev merge `fb15eacf2` took 607.095 s.
+
+Directives: 0 allowlisted in 7 comments on #2759. Self-notices: 0. Skill drift: none (14/14 files). Dev CI at `d80232125`: CI, Build and Release and Docs-Deploy success; 23 check-runs, only `SonarCloud Code Analysis` not green (not a fleet path).
+
+**Pick**: no ticket is buildable. Row 94 gained a triage-98 filing (Mac `Build and Release` on dev `fb15eacf2` at 900.663 s). Its levers (`.github/workflows/ci.yml`, `build.yml`, `internal/pipeline/**`) are all outside Authority.
+
+**Measured** ([timing](fleet-mission-evidence/iteration203/pipeline-timing.txt)): Linux `test` over the last 8 dev heads 396–655 s (newest `d80232125` 474.7 s). macOS, two legs per run, 602–904 s against 900 s: 2 of the last 8 dev runs FAILED on the timeout, and 13 of 16 legs were ≥89%. `tools/ci/release_required_checks.txt:25` lists `Build macos-latest`, so each Mac timeout blocks a release until a re-run; it does not block merges.
+
+**Judge** sonnet (read-only, foreground): ADMIN-AMEND 55%, evidence-only 25%, new decision 12%, NONE 3%. It re-derived 6 rows. Strongest objection: amending a posted ask. Answered by keeping A/B/C and the default as filed and adding a dated, labelled evidence update.
+
+Clause map: 1 UNMEASURED; 2 row 94 open (out of Authority, D-FLEET-57 amended); 3 MET; 4 unchanged (D-FLEET-56); 5 preserved (nothing built). Evidence: [iteration203/](fleet-mission-evidence/iteration203/).
+
+## STATUS 2026-12-17 — ITERATION 204: ADMIN — row 94 re-measured on the three dev heads since iteration 203 (Linux `test` 446–615 s; macOS legs 480–875 s, 0 timeouts, 3 of 6 legs ≥94%; rolling 2 of the last 11 Mac runs failed); the same `110ca8211` tree ran `internal/pipeline` at 614.6 s and 413.8 s across two CI attempts. A dev CI red at `110ca8211` (`internal/smt` `TestStringAxioms_AlgebraicAndPointwiseVerify`, solver timeout) was diagnosed, re-run green and handed off, not picked (independent judge sonnet ADMIN-EVIDENCE-ONLY 62%, 0 blocking) [ADMIN]
+
+Iteration 203's **Next** was:
+1. D-FLEET-57 once answered: still OPEN. Re-measured row 94 on both legs (below).
+2. D-FLEET-56: still OPEN (default B).
+3. Follow-up candidates (judge survivors m13/m19/m26, a `suite-env.sh` canary, an owner kill-switch check): not tickets, so not admissible.
+4. The codex-lane `completed_at` fix (165): attended, no taker.
+
+Directives: 0 allowlisted in 8 comments on #2759. Self-notices: 0. Skill drift: none (14/14 files). Dev CI at `110ca8211`: `CI` attempt 1 FAILED on `test` (`internal/smt`), Build and Release success; 18 check-runs, only `test` not green. Two re-runs: attempt 2 died at `go mod download all` (proxy.golang.org stream error, no test ran); attempt 3 **success** at 19:10:34Z.
+
+**Pick**: no ticket is buildable. Row 94 is unchanged since iteration 203 (no new filing); its levers stay outside Authority. The `internal/smt` red is not a pick: no ticket, `internal/smt/**` is outside Authority, and the repo's owner mission V1 is disabled.
+
+**Measured** ([timing](fleet-mission-evidence/iteration204/pipeline-timing.txt), [smt red](fleet-mission-evidence/iteration204/smt-red.md)): Linux `test` `d988cc1d8` 512.3 s, `b2b31dab9` 446.2 s, `110ca8211` 614.6 s (attempt 1, 93%) and 413.8 s (attempt 3) — a 1.49x spread on one tree, first evidence for runner variance; test growth is untested. macOS legs 866.5/791.0, 731.0/875.2, 848.6/479.6 s, all passing. The smt test failed once on CI's z3 4.13.3 (slow runner: smt 49.3 vs 35.4 s) and 10 of 10 times on the rig's z3 4.16.0; in every run the two `*Unsound` contracts were not reported verified, and the test fails because the status was `skipped` (solver timeout) rather than `inconclusive`. Cause UNMEASURED.
+
+**Judge** sonnet (read-only, foreground): ADMIN-EVIDENCE-ONLY 62%, ADMIN-AMEND 30%, buildable 5%, pick-the-red 2%, NONE 1%. Re-derived 10 readings, all MATCH. Two overstatements in the first smt draft were reworded.
+
+Clause map: 1 UNMEASURED; 2 row 94 open (out of Authority, D-FLEET-57); 3 MET; 4 unchanged (D-FLEET-56); 5 preserved (nothing built). Evidence: [iteration204/](fleet-mission-evidence/iteration204/).

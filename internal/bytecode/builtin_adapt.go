@@ -163,6 +163,17 @@ func PureBuiltinSpec(ir string) (*builtins.BuiltinSpec, bool) {
 	return spec, true
 }
 
+// BuiltinArity returns the declared parameter count of a registered builtin
+// (looked up by its registry name, e.g. "intToFloat" or "_str_len"), or
+// (0, false) if no such builtin is registered.
+func BuiltinArity(registryName string) (int, bool) {
+	spec, ok := builtins.GetSpec(registryName)
+	if !ok {
+		return 0, false
+	}
+	return spec.NumArgs, true
+}
+
 // AdaptedBuiltinNames lists, by IR name and sorted, every pure registry builtin
 // with no native VM implementation whose signature the adapter accepts. Its
 // entries occupy OpBuiltinCall indices len(BuiltinNames)… in this order; the VM

@@ -39,7 +39,7 @@ func runMissionConfirmStopped(ctx context.Context, args []string, out io.Writer,
 			seen[key] = true
 		}
 	}
-	if err := fs.Parse(args); errors.Is(err, flag.ErrHelp) {
+	if err := parseNormalizedFlags(fs, args); errors.Is(err, flag.ErrHelp) {
 		return nil
 	} else if err != nil {
 		return iterationExit(2, err)

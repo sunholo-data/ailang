@@ -28,7 +28,7 @@ func dashboardSpansCommand() {
 	enriched := fs.Bool("enriched", false, "Enrich spans with tool metadata (file paths, commands, etc.)")
 	includeChat := fs.Bool("include-chat", false, "Include chat context (user prompt, assistant response) for each span")
 
-	if err := fs.Parse(os.Args[3:]); err != nil {
+	if err := parseNormalizedFlags(fs, os.Args[3:]); err != nil {
 		fmt.Fprintf(os.Stderr, "Error parsing flags: %v\n", err)
 		os.Exit(1)
 	}
@@ -187,7 +187,7 @@ func dashboardInboxCommand() {
 	limit := fs.Int("limit", 50, "Maximum results")
 	jsonOutput := fs.Bool("json", false, "Output as JSON")
 
-	if err := fs.Parse(os.Args[3:]); err != nil {
+	if err := parseNormalizedFlags(fs, os.Args[3:]); err != nil {
 		fmt.Fprintf(os.Stderr, "Error parsing flags: %v\n", err)
 		os.Exit(1)
 	}
@@ -323,7 +323,7 @@ func dashboardTracesCommand() {
 	limit := fs.Int("limit", 20, "Maximum results")
 	jsonOutput := fs.Bool("json", false, "Output as JSON")
 
-	if err := fs.Parse(os.Args[3:]); err != nil {
+	if err := parseNormalizedFlags(fs, os.Args[3:]); err != nil {
 		fmt.Fprintf(os.Stderr, "Error parsing flags: %v\n", err)
 		os.Exit(1)
 	}

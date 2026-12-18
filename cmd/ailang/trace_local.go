@@ -24,7 +24,7 @@ func traceHierarchyCommand() {
 	taskID := fs.String("task-id", "", "Filter to specific task and its child tasks")
 
 	// Skip "ailang trace hierarchy" args
-	if err := fs.Parse(os.Args[3:]); err != nil {
+	if err := parseNormalizedFlags(fs, os.Args[3:]); err != nil {
 		fmt.Fprintf(os.Stderr, "Error parsing flags: %v\n", err)
 		os.Exit(1)
 	}

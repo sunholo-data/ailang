@@ -73,7 +73,7 @@ func messagesInboxesCommand(args []string) error {
 	asJSON := fs.Bool("json", false, "emit as JSON")
 	all := fs.Bool("all", false, "include registered inboxes with no recent traffic")
 	days := fs.Int("days", 14, "window for the traffic counts")
-	_ = fs.Parse(args)
+	_ = parseNormalizedFlags(fs, args)
 
 	// WHICH REGISTRY — the part that decides whether this command informs or
 	// misleads. Judged against this machine's config (2 agents) while reading the

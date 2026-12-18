@@ -229,6 +229,135 @@ echo "TEST 8.11: nested repo entry + no-op pi (control) -> empty_worktree"
 run_pd 11 dirty-nested ':'
 check "nested repo no-op" 10 $PDRC empty_worktree "$PDV"
 
+# Untracked-file batching (ticket slow:pi-run-untracked-fingerprint:per-file-hash). A process per
+# untracked file kept the wrapper hashing for 15+ minutes after pi settled over 97k evaluator files.
+# Function-level arms: the fingerprint helpers are lifted out of the SUT and run against scratch
+# trees, with a `git` shim on PATH that counts `hash-object` processes and, on request, makes the
+# `--stdin-paths` batch fail or answer short. No arm reads a clock.
+sed -E -n '/^(fp_[a-z_]+|worktree_fingerprint)\(\) \{/,/^\}/p' "$SUT" > "$TMP/fp.sh"
+REAL_GIT=$(command -v git)
+mkdir -p "$TMP/gshim"
+cat > "$TMP/gshim/git" <<SHIM
+#!/bin/bash
+[ "\$1" = hash-object ] && echo x >> "\$FP_SHIM_COUNT"
+if [ "\$1" = hash-object ] && [ "\$2" = --stdin-paths ]; then
+  case "\${FP_SHIM_MODE:-}" in
+    short)  "$REAL_GIT" "\$@" | sed '\$d'; exit 0 ;;                # rc 0, one answer missing
+    lie)    "$REAL_GIT" "\$@" | sed '\$s/.*/0000/'; exit 1 ;;       # right count, rc 1
+    revoke) chmod 000 "\$FP_SHIM_REVOKE"; exec "$REAL_GIT" "\$@" ;;  # unreadable after classify
+  esac
+fi
+exec "$REAL_GIT" "\$@"
+SHIM
+chmod +x "$TMP/gshim/git"
+fp() { # fp <dir> [shim-mode] -> fingerprint on stdout; hash-object count in $TMP/fp.count
+  : > "$TMP/fp.count"
+  # shellcheck disable=SC2016 # $1/$2 belong to the child bash
+  PATH="$TMP/gshim:$PATH" FP_SHIM_COUNT="$TMP/fp.count" FP_SHIM_MODE="${2:-}" \
+    "$BASH" -c '. "$1" && worktree_fingerprint "$2"' fp "$TMP/fp.sh" "$1"
+}
+fpcount() { wc -l < "$TMP/fp.count" | tr -d ' '; }
+ok() { echo "  PASS: $1"; PASS=$((PASS+1)); }
+bad() { echo "  FAIL: $1"; FAIL=$((FAIL+1)); }
+moves() { # moves <name> <dir> <file> -> the fingerprint must change when <file> is rewritten
+  _a=$(fp "$2"); printf 'edited %s\n' "$RANDOM$RANDOM" >> "$2/$3"; _b=$(fp "$2")
+  if [ -n "$_a" ] && [ "$_a" != "$_b" ]; then ok "$1"; else bad "$1 (fingerprint did not move)"; fi
+}
+same_as_ref() { # same_as_ref <name> <dir> <shim-mode> -> the shimmed fingerprint equals the true one
+  _r=$(fp "$2"); _s=$(fp "$2" "$3")
+  if [ -n "$_r" ] && [ "$_r" = "$_s" ]; then ok "$1"; else bad "$1 (shim $3 changed the fingerprint)"; fi
+}
+manyfiles() { # manyfiles <dir> <n>
+  _i=1; while [ "$_i" -le "$2" ]; do echo "u$_i" > "$1/f$_i.txt"; _i=$((_i+1)); done
+}
+
+echo "TEST 9.1: 200 untracked files are hashed by a bounded number of git processes"
+mkrepo "$TMP/fp1" clean; manyfiles "$TMP/fp1" 200
+fp "$TMP/fp1" >/dev/null; N=$(fpcount)
+if [ "$N" -le 3 ]; then ok "200 files -> $N hash-object processes"; else bad "200 files -> $N hash-object processes (want <= 3)"; fi
+
+echo "TEST 9.2: each entry the batch cannot take costs exactly one process, batchable ones none"
+# Per-entry: dangling + live symlink, nested repo, newline / leading-quote / trailing-CR names,
+# unreadable file. Batch + final digest = 2. Pins the classification, not just a bound.
+mkrepo "$TMP/fp2" clean; manyfiles "$TMP/fp2" 50
+ln -s /nonexistent/x "$TMP/fp2/dang"; ln -s f1.txt "$TMP/fp2/live"
+mkdir "$TMP/fp2/nest"; git -C "$TMP/fp2/nest" init -q
+echo n > "$TMP/fp2/$(printf 'nl\nname')"; echo q > "$TMP/fp2/\"q\""; echo c > "$TMP/fp2/cr$(printf '\r')"
+WANT=8
+if [ "$(id -u)" != 0 ]; then echo s > "$TMP/fp2/secret"; chmod 000 "$TMP/fp2/secret"; WANT=9; fi
+fp "$TMP/fp2" >/dev/null; N=$(fpcount)
+if [ "$N" = "$WANT" ]; then ok "mixed tree -> $N hash-object processes"; else bad "mixed tree -> $N hash-object processes (want $WANT)"; fi
+chmod 644 "$TMP/fp2/secret" 2>/dev/null
+
+echo "TEST 9.3: unhashable entries keep a stand-in that moves, and hide nothing after them"
+mkrepo "$TMP/fp3" clean; ln -s /nonexistent/x "$TMP/fp3/aaa"
+mkdir "$TMP/fp3/bbb"; git -C "$TMP/fp3/bbb" init -q; manyfiles "$TMP/fp3" 20; echo z > "$TMP/fp3/zz.txt"
+moves "regular file sorting after unhashable entries" "$TMP/fp3" zz.txt
+moves "regular file in the middle of the batch" "$TMP/fp3" f7.txt
+A=$(fp "$TMP/fp3"); rm "$TMP/fp3/aaa"; ln -s /nonexistent/y "$TMP/fp3/aaa"; B=$(fp "$TMP/fp3")
+if [ "$A" != "$B" ]; then ok "retargeted dangling symlink moves"; else bad "retargeted dangling symlink did not move"; fi
+A=$(fp "$TMP/fp3"); echo n > "$TMP/fp3/bbb/n.txt"; git -C "$TMP/fp3/bbb" add n.txt
+git -C "$TMP/fp3/bbb" -c user.email=t@t -c user.name=t commit -qm n; B=$(fp "$TMP/fp3")
+if [ "$A" != "$B" ]; then ok "commit inside nested repo moves"; else bad "commit inside nested repo did not move"; fi
+
+echo "TEST 9.4: names the batch would misread still have their bytes hashed"
+# --stdin-paths splits on newline, C-unquotes a leading quote and drops a trailing CR; the decoy
+# siblings are what such a misread would hash instead.
+mkrepo "$TMP/fp4" clean; manyfiles "$TMP/fp4" 5
+echo n > "$TMP/fp4/$(printf 'nl\nname')"; echo d > "$TMP/fp4/nl"; echo d > "$TMP/fp4/name"
+echo q > "$TMP/fp4/\"q\""; echo d > "$TMP/fp4/q"
+echo c > "$TMP/fp4/cr$(printf '\r')"; echo d > "$TMP/fp4/cr"
+moves "newline in the name" "$TMP/fp4" "$(printf 'nl\nname')"
+moves "leading double quote" "$TMP/fp4" '"q"'
+moves "trailing carriage return" "$TMP/fp4" "cr$(printf '\r')"
+
+echo "TEST 9.5: an unchanged tree fingerprints the same twice"
+A=$(fp "$TMP/fp2"); B=$(fp "$TMP/fp2")
+if [ -n "$A" ] && [ "$A" = "$B" ]; then ok "deterministic over a mixed tree"; else bad "two fingerprints of an unchanged tree differ"; fi
+
+echo "TEST 9.6: a batch that answers short is redone entry by entry (same fingerprint)"
+mkrepo "$TMP/fp6" clean; manyfiles "$TMP/fp6" 5; ln -s /nonexistent/x "$TMP/fp6/aaa"
+same_as_ref "5-file batch, rc 0, one answer missing" "$TMP/fp6" short
+mkrepo "$TMP/fp6b" clean; manyfiles "$TMP/fp6b" 1
+same_as_ref "1-file batch, rc 0, no answer" "$TMP/fp6b" short
+
+echo "TEST 9.7: a batch that exits non-zero is not trusted even at the right line count"
+same_as_ref "5-file batch, rc 1" "$TMP/fp6" lie
+
+echo "TEST 9.8: a file made unreadable between classification and hashing hides nothing"
+if [ "$(id -u)" != 0 ]; then
+  mkrepo "$TMP/fp8" clean; manyfiles "$TMP/fp8" 5; echo m > "$TMP/fp8/m.txt"; echo z > "$TMP/fp8/zz.txt"
+  export FP_SHIM_REVOKE="$TMP/fp8/m.txt"
+  A=$(fp "$TMP/fp8" revoke); RA=$?; chmod 644 "$TMP/fp8/m.txt"; echo z2 > "$TMP/fp8/zz.txt"
+  B=$(fp "$TMP/fp8" revoke); RB=$?; chmod 644 "$TMP/fp8/m.txt"; unset FP_SHIM_REVOKE
+  if [ "$RA$RB" = 00 ] && [ -n "$A" ] && [ "$A" != "$B" ]; then ok "edit after the revoked file still moves"
+  else bad "revoked file hid a later edit (rc=$RA/$RB)"; fi
+else
+  echo "  SKIP: running as root, chmod 000 does not revoke read"
+fi
+
+echo "TEST 9.9: a --workdir below the top level still hashes in one batch"
+mkrepo "$TMP/fp9" clean; mkdir "$TMP/fp9/sub"; manyfiles "$TMP/fp9/sub" 50
+fp "$TMP/fp9/sub" >/dev/null; N=$(fpcount)
+if [ "$N" -le 3 ]; then ok "subdirectory: $N hash-object processes"; else bad "subdirectory: $N hash-object processes (want <= 3)"; fi
+moves "subdirectory edit moves" "$TMP/fp9/sub" f9.txt
+same_as_ref "subdirectory, batch answers short" "$TMP/fp9/sub" short
+
+echo "TEST 9.11: a --workdir whose path below the top level has a newline still sees in-place edits"
+# The batch reads prefix+name, so a newline in the PREFIX splits every line; the judge of iteration
+# 207 measured an in-place edit going unseen there while the per-file code saw it.
+mkrepo "$TMP/fp11" clean; NLD="$TMP/fp11/$(printf 'sub\ndir')"; mkdir "$NLD"; manyfiles "$NLD" 3
+moves "edit under a newline-named subdirectory moves" "$NLD" f2.txt
+
+echo "TEST 9.10: end to end, a no-op run over 200 untracked files spawns a bounded number of hashes"
+mkstub ':'
+mkrepo "$TMP/fp10" clean; manyfiles "$TMP/fp10" 200; echo d > "$TMP/dfp10.txt"; : > "$TMP/fp.count"
+PATH="$TMP/gshim:$PATH" FP_SHIM_COUNT="$TMP/fp.count" "$SUT" --model m --directive "$TMP/dfp10.txt" \
+  --workdir "$TMP/fp10" --out "$TMP/ofp10.ndjson" --max-seconds 30 --stall-seconds 10 >/dev/null 2>&1
+check "200 untracked, no-op pi" 10 $? empty_worktree "$TMP/ofp10.ndjson.verdict.json"
+N=$(fpcount)
+if [ "$N" -le 6 ]; then ok "whole run: $N hash-object processes"; else bad "whole run: $N hash-object processes (want <= 6)"; fi
+
 echo
 echo "passed=$PASS failed=$FAIL"
 [ "$FAIL" -eq 0 ]

@@ -24,7 +24,7 @@ func runCacheSearch(args []string) {
 	cosineOnly := fs.Bool("cosine", false, "Force cosine (embedding) search only")
 	simhashOnly := fs.Bool("simhash", false, "Force SimHash search only (fast path)")
 	jsonOut := fs.Bool("json", false, "Output results as JSON (for tool consumption, e.g., micro-rag engine)")
-	fs.Parse(args)
+	parseNormalizedFlags(fs, args)
 
 	query := strings.Join(fs.Args(), " ")
 	if query == "" && *context == "" {
@@ -165,7 +165,7 @@ func runCachePut(args []string) {
 	source := fs.String("source", "cli", "Source identifier")
 	ttlStr := fs.String("ttl", "", "Time-to-live (e.g., 7d, 30d, 90d)")
 	embed := fs.Bool("embed", false, "Compute and store embedding vector alongside SimHash")
-	fs.Parse(args)
+	parseNormalizedFlags(fs, args)
 
 	key := strings.Join(fs.Args(), "_")
 	if key == "" || *content == "" {
@@ -229,7 +229,7 @@ func runCachePutResolution(args []string) {
 	source := fs.String("source", "hook:commit", "Source identifier")
 	embed := fs.Bool("embed", false, "Compute and store embedding vector alongside SimHash")
 	enrichContent := fs.String("enrich", "", "Extra content to store alongside commit metadata (e.g., design doc text)")
-	fs.Parse(args)
+	parseNormalizedFlags(fs, args)
 
 	if *commitMsg == "" {
 		fmt.Fprintln(os.Stderr, "Usage: ailang cache put-resolution --commit-msg \"msg\" [--diff-summary \"...\"] [--files \"f1,f2\"] [--embed] [--enrich \"content\"]")
@@ -369,7 +369,7 @@ func runCachePutVector(args []string) {
 	ns := fs.String("ns", "vectors", "Namespace")
 	scope := fs.String("scope", "project", "Brain tier")
 	model := fs.String("model", "manual", "Embedding model name")
-	fs.Parse(args)
+	parseNormalizedFlags(fs, args)
 
 	// Read JSON from stdin: {"key": "k", "embedding": [0.1, 0.2, ...], "payload": {...}}
 	data, err := io.ReadAll(os.Stdin)
@@ -427,7 +427,7 @@ func runCacheEmbed(args []string) {
 	fs := flag.NewFlagSet("cache embed", flag.ExitOnError)
 	ns := fs.String("namespace", "", "Only backfill in this namespace")
 	scope := fs.String("scope", "both", "Brain tier: both, user, project")
-	fs.Parse(args)
+	parseNormalizedFlags(fs, args)
 
 	embedder := createEmbedder()
 	if embedder == nil {

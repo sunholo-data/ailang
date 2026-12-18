@@ -20,7 +20,7 @@ func pkgInstallCommand(args []string) error {
 	noBinFlag := flagSet.Bool("no-bin", false, "Library only: do not write [bin] shims")
 	grantNewCapsFlag := flagSet.Bool("grant-new-caps", false, "Allow reinstalling a [bin] command whose pinned capabilities widened")
 
-	if err := flagSet.Parse(args); err != nil {
+	if err := parseNormalizedFlags(flagSet, args); err != nil {
 		return err
 	}
 

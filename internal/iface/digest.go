@@ -68,6 +68,10 @@ func (b *Builder) computeDigest(iface *Iface) (string, error) {
 		// facade's digest changes with its re-export list. Absent otherwise,
 		// which keeps every other module's digest unchanged.
 		Reexports []string `json:"reexports,omitempty"`
+		// IFCTypes: digest of the module's labelled type declarations (#2627),
+		// omitted when the module declares no labelled types so unlabelled
+		// modules' digests are unchanged.
+		IFCTypes string `json:"ifc_types,omitempty"`
 	}
 
 	// Convert to JSON-friendly format with sorted keys
@@ -79,6 +83,7 @@ func (b *Builder) computeDigest(iface *Iface) (string, error) {
 		DerivedEq:    iface.DerivedEq,
 		Nominal:      make(map[string][]string),
 		Reexports:    iface.reexportDigestLines(),
+		IFCTypes:     IFCTypesDigest(iface),
 	}
 
 	// Sort export names for deterministic ordering

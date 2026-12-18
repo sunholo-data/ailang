@@ -62,7 +62,7 @@ func (fc *funcCompiler) compileLambda(lam stmt.Lambda) (uint8, error) {
 
 	// Lower body + return.
 	body, ret := inlineBodyCtorTemps(lam.Body, lam.Return)
-	if err := inner.compileStmts(body); err != nil {
+	if err := inner.compileStmtsWithRet(body, ret); err != nil {
 		return 0, fmt.Errorf("lambda body: %w", err)
 	}
 	if ret != nil {

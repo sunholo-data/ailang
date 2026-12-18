@@ -18,6 +18,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
+import quarantine  # noqa: E402
 from stdlib_reference import heldout_path, load_heldout  # noqa: E402
 
 DECL_RE = re.compile(r"^(?:type |export type |func |pure func |export func |export pure func |let )")
@@ -137,7 +138,7 @@ def build_prefix(lines: list[str], decls: list[Decl], slice_idx: int, max_prefix
 
 def format_task(path: str, prefix: str, target_sigs: list[str]) -> str:
     """Render deterministic continuation prompt for target signatures given module prefix."""
-    short_path = path.split("/dev/")[-1] if path else "module.ail"
+    short_path = path.replace("\\", "/").split("/dev/")[-1] if path else "module.ail"
     sigs_block = "\n".join(f"- `{s}`" for s in target_sigs)
     return (
         f"Continue the AILANG module `{short_path}` by implementing the following "
@@ -220,9 +221,11 @@ def main(argv=None) -> int:
     ap.add_argument("--max-per-group", type=int, default=4)
     ap.add_argument("--seed", type=int, default=17)
     ap.add_argument("--heldout", default=os.path.join(HERE, "heldout.json"))
+    ap.add_argument("--quarantine", default=os.path.join(HERE, "quarantine.json"))
     a = ap.parse_args(argv)
 
-    heldout_ids = load_heldout(a.heldout)
+    spec = quarantine.QuarantineSpec.load(path=a.quarantine, heldout_path=a.heldout)
+    heldout_ids = load_heldout(a.heldout) | spec.eval_benchmark_stems | set(spec.eval_benchmark_ids)
     rep = collections.Counter()
     by_group: dict[str, list[dict]] = collections.defaultdict(list)
     with open(a.src, encoding="utf-8") as f:
@@ -231,11 +234,17 @@ def main(argv=None) -> int:
                 continue
             rec = json.loads(line)
             rep["input_records"] += 1
-            path, group = rec.get("path", ""), rec.get("group", "")
-            if is_heldout_record(path, group, heldout_ids):
+            path = rec.get("path") or rec.get("source_path") or ""
+            group = rec.get("group") if rec.get("group") is not None else (rec.get("family_group") or "")
+            code = rec["code"]
+            if (
+                is_heldout_record(path, group, heldout_ids)
+                or spec.is_banned_path(path)[0]
+                or spec.is_banned_benchmark_id(str(group))[0]
+                or spec.is_banned_text(code)[0]
+            ):
                 rep["heldout_excluded"] += 1
                 continue
-            code = rec["code"]
             if len(code.splitlines()) < a.min_module_lines:
                 rep["skipped_short"] += 1
                 continue

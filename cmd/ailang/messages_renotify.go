@@ -25,7 +25,7 @@ import (
 func runMessagesRenotify(args []string) {
 	fs := flag.NewFlagSet("messages renotify", flag.ExitOnError)
 	force := fs.Bool("force", false, "Notify even if the message is not unread (it may run twice)")
-	if err := fs.Parse(args); err != nil || fs.NArg() != 1 {
+	if err := parseNormalizedFlags(fs, args); err != nil || fs.NArg() != 1 {
 		fmt.Fprintln(os.Stderr, "Usage: ailang messages renotify <message-id>")
 		os.Exit(1)
 	}

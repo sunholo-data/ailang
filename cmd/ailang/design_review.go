@@ -29,7 +29,7 @@ func runDesignReview() {
 	fs.Usage = func() {
 		fmt.Fprint(os.Stderr, designReviewHelp)
 	}
-	_ = fs.Parse(hoistFlags(os.Args[2:]))
+	_ = parseNormalizedFlags(fs, os.Args[2:])
 
 	if *reviewer == "" {
 		fmt.Fprintln(os.Stderr, "design-review: --reviewer <model> is required")

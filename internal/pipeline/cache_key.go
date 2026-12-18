@@ -84,7 +84,13 @@ import (
 // declarations, read by importers' IFC pass). A v16 entry decodes with none, so
 // an importer of a labelled type would pass an information-flow check its
 // fresh compile refuses; v16 entries must miss.
-const cacheKeyVersion = "v17"
+//
+// v17 -> v18 (#2187, #2196, #2627): exported IFC summaries now carry inferred
+// parameter demands and applied-at labels across module boundaries, and
+// interface digests cover labelled type declarations. A v17 entry for an
+// unannotated wrapper over a sink would decode with empty demands and pass an
+// importer's leak; v17 entries must miss.
+const cacheKeyVersion = "v18"
 
 // CacheFormatVersion is cacheKeyVersion, for code outside the package that
 // writes or reads a compile-cache manifest (tests seeding one), so a bump

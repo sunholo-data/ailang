@@ -1,6 +1,6 @@
 # M-LINUX-AMD64-RELEASE-BASELINE — Restore the Linux x64 CPU baseline
 
-**Status**: Planned
+**Status**: Implemented
 
 **Target**: v1.0.1
 
@@ -34,7 +34,7 @@ The local stores register the cgo-backed SQLite driver. The selected driver's cg
 3. Execute that archive member on a baseline amd64 CPU or under an explicitly configured Linux emulator with baseline system libraries. Record the CPU model and validate that the guest lacks v2 and v3 before accepting the smoke result. Run `ailang version`, then initialize an isolated local SQLite message store, write a unique message and retrieve it in a second CLI process. Give the fixture a temporary home and select local storage explicitly.
 4. Exercise the build and guard on a PR before tagging. Reuse the same verification logic in the release build so an inspection or smoke failure prevents upload. The current release-workflow manual dispatch runs only the existing release gate, so it cannot supply artifact evidence.
 
-**Change surface.** The expected changes are the Linux x64 entry and pre-upload verification in `.github/workflows/release.yml`, a small verification helper under `tools/ci/`, its PR test invocation, and a release-note entry. Existing asset consumers look up the archive by its current name. [Setup action design](../../implemented/v0_18_11/m-ci-setup-ailang-action.md) · [Release gate design](../v1_0_0/m-v1-release-gates.md)
+**Change surface.** The expected changes are the Linux x64 entry and pre-upload verification in `.github/workflows/release.yml`, a small verification helper under `tools/ci/`, its PR test invocation, and a release-note entry. Existing asset consumers look up the archive by its current name. [Setup action design](../v0_18_11/m-ci-setup-ailang-action.md) · [Release gate design](../../planned/v1_0_0/m-v1-release-gates.md)
 
 ## Decisions before implementation
 

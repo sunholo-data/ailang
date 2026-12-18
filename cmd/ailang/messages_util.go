@@ -210,7 +210,7 @@ func runMessagesWatch(args []string) {
 	interval := fs.Duration("interval", time.Second, "Poll interval")
 	usePubSub := fs.Bool("pubsub", false, "Use Pub/Sub pull subscription instead of SQLite polling (M-PUBSUB)")
 
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
 		os.Exit(1)
 	}
@@ -353,7 +353,7 @@ func runMessagesCleanup(args []string) {
 	expired := fs.Bool("expired", false, "Remove only expired messages")
 	dryRun := fs.Bool("dry-run", false, "Show what would be deleted without deleting")
 
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
 		os.Exit(1)
 	}

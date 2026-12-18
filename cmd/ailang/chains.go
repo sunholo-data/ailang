@@ -200,7 +200,7 @@ func chainsViewCommand() {
 	fullSpans := fs.Bool("full", false, "Include full span data with attributes (heavy)")
 	jsonOutput := fs.Bool("json", false, "Output as JSON")
 	remote := fs.String("remote", "", "Read from this observatory storage mode (gcp). Default: the plane's observatory store ($AILANG_STORAGE_OBSERVATORY, else $AILANG_STORAGE)")
-	fs.Parse(flag.Args()[2:])
+	parseNormalizedFlags(fs, flag.Args()[2:])
 
 	if fs.NArg() < 1 {
 		fmt.Println("Usage: ailang chains view <chain-id>")
@@ -360,7 +360,7 @@ func printStageSessionDetails(backend observatory.Backend, ctx context.Context, 
 func chainsActiveCommand() {
 	fs := flag.NewFlagSet("chains active", flag.ExitOnError)
 	remote := fs.String("remote", "", "Read from this observatory storage mode (gcp). Default: the plane's observatory store ($AILANG_STORAGE_OBSERVATORY, else $AILANG_STORAGE)")
-	fs.Parse(flag.Args()[2:])
+	parseNormalizedFlags(fs, flag.Args()[2:])
 	backend, closeBackend, err := openChainsReadBackend(context.Background(), *remote)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error: failed to connect to observatory: %v\n", err)
@@ -519,7 +519,7 @@ func chainsJourneyCommand() {
 	fs := flag.NewFlagSet("chains journey", flag.ExitOnError)
 	jsonOut := fs.Bool("json", false, "Output as JSON")
 	remote := fs.String("remote", "", "Read from this observatory storage mode (gcp). Default: the plane's observatory store ($AILANG_STORAGE_OBSERVATORY, else $AILANG_STORAGE)")
-	fs.Parse(flag.Args()[2:])
+	parseNormalizedFlags(fs, flag.Args()[2:])
 
 	chainIDPrefix := fs.Arg(0)
 	if chainIDPrefix == "" {

@@ -1,0 +1,106 @@
+{
+  "sprint_id": "M-FINETUNE-CORPUS-V2",
+  "design_doc": "design_docs/implemented/v1_1_0/m-finetune-corpus-v2.md",
+  "sprint_plan": "design_docs/implemented/v1_1_0/m-finetune-corpus-v2-sprint-plan.md",
+  "status": "completed",
+  "created": "2026-12-17T21:39:00+01:00",
+  "completed": "2026-12-18T20:29:00+01:00",
+  "github_issues": [],
+  "registry_reuse": [
+    {
+      "milestone": "M1_QUARANTINE_HARD_GATE",
+      "package": "",
+      "action": "none",
+      "reason": "Offline Python fine-tune quarantine library and Go internal/eval_harness test suite; not an AILANG .ail package capability"
+    },
+    {
+      "milestone": "M2_TELEMETRY_PKG_CONTRACT_EXTRACTORS",
+      "package": "",
+      "action": "none",
+      "reason": "Offline Python telemetry/package/contract dataset extractors; not an AILANG .ail package capability"
+    },
+    {
+      "milestone": "M3_UNIFIED_DATASET_BUILD",
+      "package": "",
+      "action": "none",
+      "reason": "Offline Python manifest-driven SFT dataset assembler and SHA-256 provenance generator"
+    },
+    {
+      "milestone": "M4_QWEN4_GATE4_SMOKE",
+      "package": "",
+      "action": "none",
+      "reason": "Offline Python Qwen4 Jinja token-masking and cloud 80GB QLoRA training/smoke harness"
+    }
+  ],
+  "velocity": {
+    "target_loc_per_day": 725,
+    "estimated_total_loc": 1450,
+    "actual_total_loc": 3980,
+    "estimated_days": 2,
+    "actual_days": 1
+  },
+  "features": [
+    {
+      "id": "M1_QUARANTINE_HARD_GATE",
+      "description": "Author quarantine.json, quarantine.py, verify_quarantine.py, wire extract_lang.py and split_long_modules.py, and expand finetune_heldout_test.go",
+      "estimated_loc": 340,
+      "dependencies": [],
+      "acceptance_criteria": [
+        "TST-CORPUS-01: quarantine.py and TestFinetuneQuarantineBlocksRepoLeaks reject all 22 frontier_refs, prompt_injection, task-chess, task-inventory, examples/chess, chess_perft.ail, docx_parser.ail, markdown_parser.ail, ple-harness/runs, and _vN stems",
+        "TST-CORPUS-02: verify_quarantine.py exits 1 on renamed/comment-stripped quarantined code (norm_sha256), PLE task slugs, truncation markers, or train/valid group overlap"
+      ],
+      "passes": true,
+      "started": "2026-12-17T21:39:00+01:00",
+      "completed": "2026-12-17T21:49:12+01:00",
+      "notes": "Implemented quarantine.json (schema v2, 43 benchmark stems + 25 path globs + PLE slugs + sunholo/deontic), quarantine.py, verify_quarantine.py, and Go/Python CI tests (6/6 Python + 5/5 Go TestFinetune* green)."
+    },
+    {
+      "id": "M2_TELEMETRY_PKG_CONTRACT_EXTRACTORS",
+      "description": "Implement Motoko JSONL + observatory.db wire trajectory extractor, multi-package EditFile + CLI discovery synthesizer, and ai_contract_linter SFT emission",
+      "estimated_loc": 520,
+      "dependencies": [],
+      "acceptance_criteria": [
+        "TST-CORPUS-03: extract_telemetry.py preserves reasoning_content, tool_calls, and tool_results, assigns weight=0 to failed turns and weight=1 to passing fixes, and strips /Users host prefixes",
+        "TST-CORPUS-04: synth_pkg_cli.py generates compiler-verified multi-package ReadFile->EditFile->ailang check --package and CLI discovery episodes with 0 benchmark/solution.ail paths",
+        "TST-CORPUS-05: ai_contract_linter.py --emit-sft-jsonl emits SFT pairs and Z3 counterexample-repair episodes restricted to verified>=1, counterexample==0, non_vacuous==True"
+      ],
+      "passes": true,
+      "started": "2026-12-17T21:39:00+01:00",
+      "completed": "2026-12-18T19:08:00+01:00",
+      "notes": "Implemented extract_telemetry.py, synth_pkg_cli.py (with single-check-per-package <=35-file optimization), and ai_contract_linter.py --emit-sft-jsonl + --from-existing-contracts (11/11 unit tests green)."
+    },
+    {
+      "id": "M3_UNIFIED_DATASET_BUILD",
+      "description": "Implement corpus_manifest.yaml and build_dataset.py with SHA-256 provenance.json and execute live Studio Corpus v2 build",
+      "estimated_loc": 330,
+      "dependencies": [
+        "M1_QUARANTINE_HARD_GATE",
+        "M2_TELEMETRY_PKG_CONTRACT_EXTRACTORS"
+      ],
+      "acceptance_criteria": [
+        "TST-CORPUS-06: build_dataset.py deduplicates by norm_sha256, enforces profile ratios and disjoint 95/5 family-group splits, passes verify_quarantine.py, and emits SHA-256 provenance.json",
+        "Changelog fragment added at changelogs/unreleased/2026-12-17-finetune-corpus-v2.md and live Studio Corpus v2 build passes quarantine_gate=PASS with make check-changelog and make check-file-sizes green"
+      ],
+      "passes": true,
+      "started": "2026-12-17T21:41:00+01:00",
+      "completed": "2026-12-18T20:28:19+01:00",
+      "notes": "Built live Studio Corpus v2 (2,304 train + 130 valid rows, ~11.14M tokens, 815/55 disjoint family groups, 0 quarantine violations across 1,598 banned hashes, 0 mask parity violations) and packaged ~/models/finetune/corpus-v2-qwen4-32k.tar.gz (7.3 MB)."
+    },
+    {
+      "id": "M4_QWEN4_GATE4_SMOKE",
+      "description": "Implement Qwen4 <think> Jinja template renderer, exact turn/weight=0 token masker, 3D-expert + frozen-PLE QLoRA training script, and Gate-4 smoke launcher",
+      "estimated_loc": 260,
+      "dependencies": [
+        "M3_UNIFIED_DATASET_BUILD"
+      ],
+      "acceptance_criteria": [
+        "TST-CORPUS-07: qwen4_sft.py masks 100% of system/user/tool/weight=0 tokens, unmasks 100% of weight=1 <think> and response/tool-call tokens, and configures 3D expert target_parameters with frozen PLE table",
+        "TST-CORPUS-07: tools/finetune/gate4_qwen4_smoke.sh passes bash -n and provides isolated :11439 export + temp=0.0 greedy BST loop and 4-stream parallel verification"
+      ],
+      "passes": true,
+      "started": "2026-12-17T21:39:00+01:00",
+      "completed": "2026-12-18T20:28:15+01:00",
+      "notes": "Implemented qwen4_sft.py, test_qwen4_template_mask.py (7/7 green), gate4_qwen4_smoke.sh, and turnkey colab_qwen4_a100.ipynb notebook; verified 2,434/2,434 live Corpus v2 rows pass Qwen4 mask parity."
+    }
+  ]
+}
