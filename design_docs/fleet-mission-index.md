@@ -12,6 +12,11 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 208 | 2026-12-18 | `slow:pi-run-untracked-fingerprint:per-file-hash` LANDED and resolved: PR #2829 rebased for a fresh check set, 6/6 required green, auto-merged as `... |
+| 207 | 2026-12-18 | `slow:pi-run-untracked-fingerprint:per-file-hash` BUILT, not merged: PR #2829 (`a25c7fc99` + judge follow-up `a01fe7a8d`) hashes the pi runner's un... |
+| 206 | 2026-12-18 | ADMIN: dev unchanged since iteration 205 (`898853dc9`, 0 new heads, 0 new filings); recorded for the first time that open PR #2822 already carries ... |
+| 205 | 2026-12-18 | ADMIN: row 94 re-measured on the two dev heads since iteration 204, one Go tree (Linux `test` 632.2 s and 616.6 s; macOS 753.6–804.9 s plus a real ... |
+| 204 | 2026-12-17 | ADMIN: row 94 re-measured on the three dev heads since iteration 203 (Linux `test` 446–615 s, and the same `110ca8211` tree ran 614.6 s then 413.8 ... |
 | 203 | 2026-12-17 | ADMIN: row 94 re-measured and D-FLEET-57 amended — the macOS `Build and Release` legs time `internal/pipeline` out at their own 900 s budget on dev... |
 | 202 | 2026-12-17 | ADMIN: row 94 `ci:pipeline-package-timeout` escalated to Mark as D-FLEET-57 (`internal/pipeline` at 655.4 s = 99% of the required `test` job's 660 ... |
 | 201 | 2026-12-16 | LANDED row 91, D-FLEET-55 = A: the shared mission Go cache is age-trimmed at its 40 GiB cap (#2813 → `f7b2ef98c`); also fixed `test_mission_routing... |
