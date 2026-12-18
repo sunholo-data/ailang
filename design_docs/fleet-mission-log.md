@@ -1482,3 +1482,198 @@ A human answer to a parked item makes that item the pick. Rows 87 and 90 tie on 
 - Evaluator `sonnet` via the Agent tool, resolver `agent-tool sonnet declared:alias-pin`, `MISSION-ROLE: evaluator`, foreground, read-only: 54,585 tok, 4 tool calls, ~68 s.
 - Judge independence: a different model from the controller (sonnet vs opus); there was no generator this fire.
 - Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran on its resolver lane. Designer, planner and executor had no work, so they were not spawned; no role was unspawnable and no fallback was used. metered=$0.00.
+
+## 205 — 2026-12-18 — ADMIN: row 94 re-measured on the two dev heads since iteration 204, one Go tree (Linux `test` 632.2 s and 616.6 s; macOS 753.6–804.9 s plus a real `FAIL 900.766 s` timeout on `898853dc9`); dev's required `lint` red since `6a0f1dbec` (forbidigo, `internal/eval_harness`, triage design PR #2825) recorded and not picked (independent judge sonnet ADMIN-EVIDENCE-ONLY 58%, 0 blocking) [ADMIN]
+
+**Pick**: no buildable item. Iteration 204's **Next** was re-measured first:
+1. D-FLEET-57: still OPEN. Row 94 re-measured (below).
+2. D-FLEET-56: still OPEN (default B). Screened against the ruling-gated draft-PR guardrail this fire (Ruled out).
+3. `internal/smt` string-axiom test: green in both new heads' `test` jobs.
+4. Follow-up candidates: not tickets.
+
+**Preflight / observe**:
+- Armed (`mission-fleet.disabled` absent); gh `sunholo-voight-kampff`; billing CLEAN.
+- Skill drift: none. All 14 files (SKILL.md + 13 `resources/*.md`) byte-match origin/dev in the resolved symlink copy and the pin copy.
+- Directives: 0 allowlisted in 10 comments on #2759 (watermark file absent, whole-issue read). Self-notices: 0 crash, 0 transcript (control 852:10 ok).
+- Open tickets: 1, `ci:pipeline-package-timeout` (row 94), third filing triage 99 at 21:05Z reporting the Mac timeout on `898853dc9`.
+- Dev at `898853dc9` (19 check-runs): `CI` red on the required `lint` only; `Build and Release` red on one `Build macos-latest` leg; SonarCloud red. `lint` was green at `110ca8211` and red from `6a0f1dbec`.
+- No orphaned work: no open `fleet/` PR; `fleet/i204-record` merged as #2824.
+
+**Did**:
+- Re-measured row 94 ([timing](fleet-mission-evidence/iteration205/pipeline-timing.txt)). `898853dc9` is #2824's docs-only merge onto `6a0f1dbec`, so both heads carry one Go tree.
+  - Linux `test` (660 s): 632.2 s (96%) and 616.6 s (93%).
+  - macOS (900 s): 804.9/798.9 s on `6a0f1dbec`; 753.6 s and **FAIL 900.766 s** on `898853dc9` (`panic: test timed out after 15m0s`, alarm hit during `TestQualifiedTypes/std_json_qualified_simple_type` at 0s, so not attributable to it). One tree, 753.6–900.8 s. Rolling 3 of the last 13 dev Mac runs failed.
+- Diagnosed the `lint` red ([lint red](fleet-mission-evidence/iteration205/lint-red.md)): two forbidigo `os.Getenv("AILANG_FORCE_AB_MICRORAG")` reads at `internal/eval_harness/agent_runner_multi_helpers.go:81` and `agent_task.go:123`, introduced in `c7141d2cf` (M-EVAL-AILANG-12B-ROTATION) and pushed straight to dev. `lint` is a required context, so every PR to dev inherits it, this record PR included. Triage 99 opened design-only PR #2825 for it.
+- Independent judge (sonnet, read-only, foreground) ([judge](fleet-mission-evidence/iteration205/judge.md)): 13 readings re-derived, all MATCH. ADMIN-EVIDENCE-ONLY 58%, BUILDABLE (D-FLEET-56 A) 30%, ADMIN-AMEND 8%, pick-the-red 2%, NONE 2%. 0 blocking. All four non-blocking points applied (#2825 is design-only, not a fix; "introduced in"; rolling-count window named; record the D-FLEET-56 screen).
+- Row 94 gained the evidence. D-FLEET-57's text is unchanged: the same-tree Mac spread supports its recommendation B without changing A/B/C or the default.
+
+**Ruled out**:
+- Building D-FLEET-56 A as a draft PR (judge 30%). Screened by step: A's first step is in scope (a Gate 5 skill-text change), and no diff exists. Not taken, because the guardrail's own warrant is "It is not self-sourcing: the ticket is already in the queue", and no open ticket names D-FLEET-56 (its source ticket resolved at iteration 197). Building it would be self-sourced work on a policy-class row (Gate 2 fleet branch: lane hand-off and record bars park for Mark). If Mark reads the guardrail as covering any OPEN code-recommendation row, one directive turns this into the next fire's pick.
+- Picking the `lint` red: "Ticket-driven only", `internal/eval_harness/**` is not on the allowlist, and D-FLEET-17 = A (B, a standing fleet authority over dev reds, was not granted).
+- Amending D-FLEET-57: the reading changes neither the options nor the default (judge 8%).
+- "The head commit caused the Mac timeout": `898853dc9` is docs only, and the same tree passed 3 other legs.
+
+**Retro lane**:
+- Friction 1 (third instance after 202 and 204): a dev red with no live owner. This fire it is a required check that blocks every merge, the fleet's own record included. Mark already ruled this class at D-FLEET-17 (attended fix, no standing fleet authority), so it goes to the report, not to a skill edit or a new decision.
+- Friction 2: the Gate-1 drift snippet I typed first used `ls resources/` inside the loop and compared the wrong paths (an instrument error, caught because every file read empty). Re-run correctly. Controller error; the skill's own snippet is right.
+- No skill edit: no wording gap had ≥2 frictions.
+
+**Progress**:
+- Clause 1 UNMEASURED.
+- Clause 2: row 94 open, out of Authority (D-FLEET-57).
+- Clause 3 MET.
+- Clause 4 unchanged (D-FLEET-56).
+- Clause 5 preserved (nothing built).
+- Goal unmoved (ADMIN).
+
+**Validation**: darwin/arm64. Before the record commit: `mission_decisions.sh --check` (56 rows valid), `go test ./internal/mission/ -run Canonical`, the stamp regex, the STATUS rotation assertions (charter 519 → 518 lines with 3 stamps kept; archive 1171 → 1190, gained `ITERATION 202`, control `ITERATION 201` present), the routing-models check, and the secret scan on every staged file.
+
+**Landing**: record PR #2827 (`fleet/i205-record`). Observed, not predicted: on head `d4af520ec` its required `lint` failed at 02:04Z on the same two forbidigo lines (job log 54,284 B, 2 `##[error]` lines plus the exit line), while `build` and `docs-gate` passed. So the PR cannot merge in-turn. No auto-merge armed (Gate 3b). Once a `lint` fix lands on dev, the next fire rebases this branch onto it (no shared files) and merges on a fresh green check set. No build PR.
+
+**Next**:
+1. Land this record once dev's `lint` is fixed (#2825's follow-up). Until then, read the record from `fleet/i205-record` (Gate 1's blocked-PR rule).
+2. D-FLEET-57 once answered: resolve row 94 under D-FLEET-46 = A only when both the Linux `test` and the Mac legs have headroom. Until then, re-measure both each fire.
+3. D-FLEET-56 once answered.
+4. Follow-up candidates (not tickets): judge survivors m13, m19, m26; a `suite-env.sh` canary; an owner kill-switch check before an out-of-Authority hand-off.
+
+**Routing evidence**: base=`898853dc94477a657b6712d80dd0add049f5ac16`@2026-12-18T01:53:07Z (Gate 1).
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer, planner, executor: not spawned, because nothing was built. Resolver answers, for the record: designer `recipe claude:claude-opus-5-5 declared:provider-pin`, planner `agent-tool opus fail-closed:no-doc`, executor `recipe codex:gpt-6.2-sol declared:provider-pin`. Rotation pointer unchanged.
+- Evaluator `sonnet` via the Agent tool, resolver `agent-tool sonnet declared:alias-pin`, `MISSION-ROLE: evaluator`, foreground, read-only: 61,140 tok, 9 tool calls, ~54 s.
+- Judge independence: a different model from the controller (sonnet vs opus); there was no generator this fire.
+- Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran on its resolver lane. Designer, planner and executor had no work, so they were not spawned; no role was unspawnable and no fallback was used. metered=$0.00.
+
+## 206 — 2026-12-18 — ADMIN: dev unchanged since iteration 205 (`898853dc9`, 0 new heads, 0 new filings); recorded for the first time that open PR #2822 already carries D-FLEET-57 option A (`ci.yml` 660 → 900 s) plus an unlisted `build.yml` 900 → 1200 s bump and is red on its own pinned-literal hygiene test; D-FLEET-57 left OPEN (independent judge sonnet ADMIN-EVIDENCE-ONLY 55%, 0 blocking) [ADMIN]
+
+**Pick**: no buildable item. Iteration 205's **Next** was re-measured first:
+1. Land the 205 record: dev's required `lint` is still red at `898853dc9`, so PR #2827 stays BLOCKED. This record stacks on `fleet/i205-record` (Gate 1's blocked-PR rule).
+2. D-FLEET-57: still OPEN. No new dev head, so no new row-94 dev reading.
+3. D-FLEET-56: still OPEN (default B).
+4. Follow-up candidates: not tickets.
+
+**Preflight / observe**:
+- Armed (`mission-fleet.disabled` absent); gh `sunholo-voight-kampff`; billing CLEAN.
+- Skill drift: none. All 14 files byte-match origin/dev in both the resolved symlink copy and the pin copy.
+- Directives: 0 allowlisted in 11 comments on #2759 (watermark file absent, whole-issue read). Self-notices: 0 crash, 0 transcript (control 852:10 ok).
+- Open tickets: 1, `ci:pipeline-package-timeout` (row 94), `last_seen` 2026-12-17T21:05:56Z (triage 99, already recorded by 205).
+- Dev at `898853dc9` (19 check-runs): not green `lint`, `Build macos-latest`, SonarCloud. Same set as 205.
+- No orphaned work: the only open `fleet/` PR is #2827 (205's record); slot worktrees hold old landed branches.
+
+**Did**:
+- Found that triage 99's ticket evidence names PR #2822 and the fleet record never had (`#2822` count 0 in the 205 charter and log). Read it ([PR #2822](fleet-mission-evidence/iteration206/pr2822-row94.md)): open, shared fleet account, branch `fix/v1.1.0-wave5-bugfixes`, head `d3cb77e14` (no commit since 12-17 10:17Z). Its `ci.yml` hunk is D-FLEET-57 option A as written (660 → 900 s, comment cites D-FLEET-57); its `build.yml` hunk raises every `Build <os>` leg 900 → 1200 s, which is not among A/B/C but does address the Mac half iteration 203 flagged.
+- Read its failing jobs from the job logs (raw bodies 54 KB–6.7 MB). All six test-running jobs fail `internal/cihygiene` `TestGoTestTimeoutIsDerived` ("has no step running `go test -timeout 660s ./...`"), so the PR changed the budget without its hygiene pin. `test-windows` also fails `internal/riglock`; `lint` fails on the PR's own unused func. `internal/pipeline` passed on every leg under the PR's budgets (499.8 s to 823.8 s). These are PR-head readings and stay out of row 94's dev series.
+- Independent judge (sonnet, read-only, foreground) ([judge](fleet-mission-evidence/iteration206/judge.md)): 11 readings re-derived, all MATCH. ADMIN-EVIDENCE-ONLY 55%, ADMIN-AMEND 30%, NONE 7%, NEW-DECISION 6%, BUILDABLE 2%. 0 blocking. Seven non-blocking wording points, all applied.
+- Row 94 gained an iteration-206 note. D-FLEET-57's row is unchanged.
+
+**Ruled out**:
+- Amending D-FLEET-57 with the PR (judge 30%). Not taken: the PR is not a ruling, and an evidence line inside the decision row reads as a step toward resolving it from related code, which the recording contract forbids. The finding goes to Mark in the report instead, as a one-line ask.
+- Touching #2822 (fixing its hygiene pin, rebasing, commenting): `ci.yml`, `build.yml` and `internal/cihygiene/**` are outside Authority, and the PR is someone else's attended work.
+- Picking dev's `lint` red: unchanged from 205 (no ticket, out of Authority, D-FLEET-17 = A).
+- Re-reading row 94 timing off non-dev PR runs to keep the series moving: PR heads carry different trees and budgets.
+
+**Retro lane**:
+- Friction (instance 1): a lever for an OPEN decision sat in an open PR for ~20 h, named in the ticket's own evidence, and the fleet record never mentioned it. 205 read the ticket's `latest.evidence` for the Mac reading and not for the PR. One instance, so no skill edit; if it recurs the fix is a Gate-1 step: grep open PRs' changed files for each OPEN decision's lever files.
+- Friction (third consecutive fire): dev's required `lint` red blocks the fleet's own record PR. Mark already ruled the class at D-FLEET-17 (attended fix). Reported, not re-asked.
+
+**Progress**:
+- Clause 1 UNMEASURED.
+- Clause 2: row 94 open, out of Authority (D-FLEET-57).
+- Clause 3 MET.
+- Clause 4 unchanged (D-FLEET-56).
+- Clause 5 preserved (nothing built).
+- Goal unmoved (ADMIN).
+
+**Validation**: darwin/arm64. Before the record commit: `mission_decisions.sh --check` (56 rows valid), the STATUS rotation assertions (charter 518 → 516 lines with 3 stamps kept; archive gained `ITERATION 203`, control `ITERATION 202` present), and the secret scan on every staged file.
+
+**Landing**: stacked on PR #2827 (`fleet/i205-record`, retitled for 205–206). Observed, not predicted: on head `e6a54584f` the required `lint` failed at 08:19Z on the same two forbidigo lines (`agent_runner_multi_helpers.go:81`, `agent_task.go:123`; job log 54,816 B), while `build` and `docs-gate` passed. So it cannot merge in-turn. No auto-merge armed. Once a `lint` fix lands on dev, the next fire rebases this branch onto it and merges on a fresh green check set.
+
+**Next**:
+1. Land the 205 + 206 records once dev's `lint` is fixed.
+2. D-FLEET-57 once answered (or once #2822 or another fix lands on `origin/dev`: then resolve row 94 under D-FLEET-46 = A only when both the Linux `test` and the Mac legs have headroom). Until then, re-measure both on each new dev head.
+3. D-FLEET-56 once answered.
+4. Follow-up candidates (not tickets): judge survivors m13, m19, m26; a `suite-env.sh` canary; an owner kill-switch check before an out-of-Authority hand-off; an open-PR lever check for OPEN decisions.
+
+**Routing evidence**: base=`898853dc94477a657b6712d80dd0add049f5ac16`@2026-12-18T08:08:09Z (Gate 1).
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer, planner, executor: not spawned, because nothing was built. Resolver answers, for the record: designer `recipe claude:claude-opus-5-5 declared:provider-pin`, planner `agent-tool opus fail-closed:env-pin`, executor `recipe claude:claude-sonnet-5-5 declared:provider-pin` (driver hand-off: codex `gpt-6.2-sol` probe rc 75, quota observation stale). Rotation pointer unchanged.
+- Evaluator `sonnet` via the Agent tool, `MISSION-ROLE: evaluator`, foreground, read-only: 59,421 tok, 4 tool calls, ~55 s. The resolver answered `reroute pi:openrouter/minimax/minimax-m3 generator-equals-judge` because the handed-off executor lane is a Claude Sonnet model; no executor ran this fire, so there was no generator to collide with and the reroute (a metered lane) was not taken.
+- Judge independence: a different model from the controller (sonnet vs opus); there was no generator this fire.
+- Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran. Designer, planner and executor had no work, so they were not spawned; no role was unspawnable. metered=$0.00.
+
+## 207 — 2026-12-18 — `slow:pi-run-untracked-fingerprint:per-file-hash` BUILT, not merged: PR #2829 (`a25c7fc99` + judge follow-up `a01fe7a8d`) hashes the pi runner's untracked files in one `git hash-object --stdin-paths` batch (20,000 files: 124 s → 1.3 s); dev's required `lint` red (inherited, out of Authority) blocks the merge, so the ticket stays open (independent judge pi minimax-m3 PASS 88 / round 2 PASS 95, 0 blocking) [HARNESS]
+
+**Pick**: row 95, `slow:pi-run-untracked-fingerprint:per-file-hash` (world 558, 12-18 14:05Z, 1 slot, blocking none). It is new since 206 and the only buildable ticket; row 94 stays with Mark (D-FLEET-57). Iteration 206's **Next** was re-measured first:
+1. Land the 205 + 206 records: dev's `lint` is still red at `898853dc9`, so #2827 is still BLOCKED. This record stacks on `fleet/i205-record`.
+2. D-FLEET-57: still OPEN. Dev has no new head, so there is no new row-94 reading.
+3. D-FLEET-56: still OPEN (default B).
+4. Follow-up candidates: not tickets.
+
+**Preflight / observe**:
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN.
+- Skill drift: none. All 14 files byte-match origin/dev in both the resolved symlink copy and the pin copy.
+- Directives: 0 allowlisted in 12 comments on #2759 (no watermark file, so the whole issue was read). Self-notices: 0 crash, 0 transcript (control 852:10 ok).
+- Open tickets: 2, row 94 (3 slots) and row 95 (1 slot).
+- Dev at `898853dc9` (24 check-runs): not green `lint`, `Build macos-latest`, SonarCloud, the same set as 205 and 206.
+- Routing note: the planner and executor codex lanes had probe rc 75 (quota observation stale) and were handed to opus and `claude:claude-sonnet-5-5`. `MISSION_OVER_RATION` = `codex`.
+- Reality check at HEAD: `scripts/mission_pi_run.sh:294` piped `git ls-files -o` into a loop that runs `git hash-object` once per entry. No open PR touches the file; the PR-diff scan's control (#2822 touches `ci.yml`) fired.
+- Mechanical, not HD-2a: no routing, lane order, ration threshold or billing guard is touched, and no path is excluded from the fingerprint.
+
+**Did**:
+- Designer: not spawned. A one-function fix needs no design doc, and the plan carries the design (precedent 196, 198).
+- Planner (opus, Agent tool, foreground; [plan](fleet-mission-evidence/iteration207/plan.md)):
+  - Moved the per-entry code unchanged into `fp_hash_entry` and added `fp_classify`, which sorts entries with builtins only. Readable non-symlink regular files go to one `--stdin-paths` batch; the rest print their per-entry line on fd 5.
+  - The batch result is accepted only if git exits 0, the output is non-empty and the line count matches. Otherwise every batch entry is redone one at a time, which prints the same lines.
+  - Found three `--stdin-paths` misreads the ticket did not name: a leading `"` (C-unquoted, so `"q"` silently hashed file `q`), a trailing CR (stripped) and a subdirectory workdir (paths are read from the top level). The first two now take the per-entry route; the third is handled with `--show-prefix`.
+  - Measured on 20,000 files: 124.1 s before, 1.23–1.29 s after, with the same fingerprint value. The new suite on the base runner is 51/4; patched it is 55/0. 14/14 mutants killed.
+- Executor (`claude:claude-sonnet-5-5` via `claude-sub`, exec slot; [directive](fleet-mission-evidence/iteration207/executor-directive.txt), [report](fleet-mission-evidence/iteration207/executor-report.md)): applied the patch byte-identically (it reverse-applies on the executed tree), with no deviations. Base run fails exactly the 4 predicted count arms. 5 own mutants killed. shellcheck histograms unchanged. `check-changelog`, `check-referenced-paths`, `check-file-sizes` and `check-tmpfile-hygiene` all rc 0.
+- Controller ([gates](fleet-mission-evidence/iteration207/controller-gates.md)): `make test-launchd-drivers` rc 0 with 0 real FAIL lines; the 4 `FAIL` substrings are counts and a label.
+- Evaluator round 1 (pi minimax-m3, own `judge-1` slot at `a25c7fc99`; [report](fleet-mission-evidence/iteration207/judge.md)): PASS 88, 0 blocking.
+  - It re-measured every `--stdin-paths` misread itself, ran a 14-shape differential battery against the old code (all equal) and killed 13/13 of its own mutants.
+  - NB-1, its strongest objection: `fp_classify` guarded the relative name while the batch reads prefix + name. So a workdir below the top level whose path contains a newline split every batch line, the fallback re-read that same list, and an in-place edit went unseen (old code: seen). No current caller passes such a workdir, but it is a missed change in the direction that matters.
+- Judge follow-up `a01fe7a8d` (controller): the guard tests `"$1$f"`, plus TEST 9.11. Mutation proof: the new suite on the `a25c7fc99` runner gives 55/1 (only 9.11 fails), and at HEAD 56/0.
+- Evaluator round 2 (pi minimax-m3, own `judge-2` slot at `a01fe7a8d`; [report](fleet-mission-evidence/iteration207/judge2.md)): PASS 95, 0 blocking.
+  - NB-1 closed, re-measured. Fingerprints for an empty and a benign prefix are byte-identical to round 1. 3/3 mutants killed, including one that guarded only `"$1"`.
+  - Its full-suite run read 38/18: its sandbox denied git commit signing and hook templates, so the runner-level arms cascaded. It attributed this to the environment and showed the function-level arms pass. The controller's clean-env 56/0 at the same content stands in for it.
+
+**Ruled out**:
+- Excluding `.judge/` (or any path) from the fingerprint, a ticket suggestion: it changes what counts as work.
+- mtimes or porcelain-only fingerprints, also a ticket suggestion: they are blind to in-place same-size edits.
+- Trusting the batch on rc alone: a partial answer before git's `fatal:` is real output (judge-measured).
+- Merging over the inherited `lint` red, or arming auto-merge: Gate 3b rule (a), and dev's `lint` is outside Authority (D-FLEET-17 = A).
+
+**Retro lane**:
+- Friction (instance 1, fixed in-turn): the controller's first Gate-3b poller read a pending check's empty-string `conclusion` as complete and wrote `ALL COMPLETE` while `test` was still running. Caught by reading the log rather than the notification; the second poller maps `""` to PENDING. One instance, so no skill edit. The Gate-3b snippet polls `gh run list`, not `statusCheckRollup`, so the skill's own recipe does not carry this bug.
+- Friction (instance 1): the pi judge sandbox cannot run `scripts/test_mission_pi_run.sh` end to end, because git commit signing and hook templates are denied, while the round-1 judge on the same lane could. The difference is unexplained, so this is only noted.
+- The ticket's mechanism also hit this fire's own judge lane: the runner that wraps the judge is the pinned, unfixed copy. Both judges were told to keep scratch to one small directory and delete it, and both did (round 1 finished 1,611 s, round 2 684 s).
+- Friction (fourth consecutive fire): dev's required `lint` red now blocks a built fix, not just record PRs. D-FLEET-17 = A already routes it to an attended fix. Reported, not re-asked.
+
+**Progress**:
+- Clause 1 UNMEASURED.
+- Clause 2: row 95 filed 12-18 14:05Z and built by 15:19Z (~1.2 h, final commit `a01fe7a8d`), but resolution waits on the merge, which waits on dev's `lint`. Row 94 open (D-FLEET-57).
+- Clause 3 MET.
+- Clause 4 unchanged (D-FLEET-56).
+- Clause 5 preserved: not merged, and the done-gate runs after merge.
+- Goal unmoved (harness work by charter).
+
+**Validation**: darwin/arm64, /bin/bash 3.2.57. Before the record commit: `mission_decisions.sh --check`, `go test ./internal/mission/ -run Canonical`, the stamp regex, the STATUS rotation assertions (charter 517 → 526 with 3 stamps kept; archive gained `ITERATION 204`, control `ITERATION 203` present; queue rows 90 and 95 present), the routing-models check on this entry, and the secret scan on every staged file.
+
+**Landing**: build PR [#2829](https://github.com/sunholo-data/ailang/pull/2829), head `a01fe7a8d`, BLOCKED. Required checks on that head: `test`, `checks`, `build`, `docs-gate`, `race-core` SUCCESS and `lint` FAILURE on the two inherited forbidigo lines ([ci](fleet-mission-evidence/iteration207/ci-pr2829.txt)). No auto-merge armed. This record is stacked on PR #2827 (`fleet/i205-record`, now 205–207).
+
+**Next**:
+1. Once dev's `lint` is green: rebase #2829 (a `git diff --stat` of the base against origin/dev on the three files must be empty) and merge it on a fresh green check set. Then run the done-gate dry runs (healthy + degraded, idle armed sibling profile pinned to the merge) and `ailang mission ticket resolve slow:pi-run-untracked-fingerprint:per-file-hash --sha <merge>`, which replies to world.
+2. Land the 205–207 records on the same condition.
+3. D-FLEET-57 once answered (or a fix lands on origin/dev), re-measuring row 94 on each new dev head.
+4. D-FLEET-56 once answered.
+
+**Routing evidence**: base=`898853dc94477a657b6712d80dd0add049f5ac16`@2026-12-18T14:22:34Z (Gate 1; exec-slot base re-read, no drift); record gate4 base=`898853dc94477a657b6712d80dd0add049f5ac16`@2026-12-18T15:32:01Z.
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer: resolver `recipe claude:claude-opus-5-5 declared:provider-pin`. **Not spawned**: no design doc was warranted. Rotation pointer unchanged.
+- Planner: resolver `agent-tool opus fail-closed:env-pin`; derive-planner-lane `opus fail-closed:env-pin`. Agent tool `model=opus`, `MISSION-ROLE: planner`, foreground, read-only apart from /tmp prototypes: 1 spawn, 123,104 tok, 40 tool calls, 1,054 s.
+- Executor: resolver `recipe claude:claude-sonnet-5-5 declared:provider-pin`. Probe rc 0 `ok`. 1 run through `mission_scoped_run.sh claude-role -- claude-sub`: 343 s API time, 21 turns, 1,277,658 tok (1,208,630 cache-read), list-equivalent $0.46 (subscription, not metered).
+- Evaluator: resolver `reroute pi:openrouter/minimax/minimax-m3 generator-equals-judge` (the executor is in the sonnet family; openrouter in ration). Probe rc 0, `stopReason` stop. Two runs through `mission_pi_run.sh`, each in its own judge slot:
+  - Round 1: verdict `ok` rc 0, 1,611 s, 192 tool executions, 0 provider errors, 18,314,640 tok (17,842,496 cache-read), $1.28 metered.
+  - Round 2 (on the controller's follow-up): verdict `ok` rc 0, 684 s, 101 tool executions, 0 provider errors, 6,855,029 tok, $0.51 metered.
+- Judge independence: a different vendor (MiniMax) from the planner, executor and controller (Anthropic). The judge was not given the controller's verdict; round 2 received round 1's report as context only.
+- Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. Planner on the Agent tool, executor and evaluator on their provider recipes, as the resolver directs. The designer was not needed. No role was unspawnable and no fallback was used.
+- Driver routing note verbatim: lanes degraded: ; `planner`: **codex** lane `gpt-6.3-astra` unusable (probe rc=`75` — quota observation STALE) → handed to `opus`; `executor`: **codex** lane `gpt-6.2-sol` unusable (probe rc=`75` — quota observation STALE) → handed to `claude:claude-sonnet-5-5`
+- Cost: metered $1.79 of the $5 fire budget (OpenRouter, both judge rounds); Anthropic subscription otherwise.

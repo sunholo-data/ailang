@@ -1,0 +1,10 @@
+15:32:11Z a01fe7a8d test=PENDING-IN_PROGRESS checks=PENDING-IN_PROGRESS docs-gate=SUCCESS lint=FAILURE build=SUCCESS race-core=SUCCESS
+15:33:12Z a01fe7a8d test=PENDING-IN_PROGRESS checks=PENDING-IN_PROGRESS docs-gate=SUCCESS lint=FAILURE build=SUCCESS race-core=SUCCESS
+15:34:13Z a01fe7a8d test=SUCCESS checks=PENDING-IN_PROGRESS docs-gate=SUCCESS lint=FAILURE build=SUCCESS race-core=SUCCESS
+15:35:13Z a01fe7a8d test=SUCCESS checks=PENDING-IN_PROGRESS docs-gate=SUCCESS lint=FAILURE build=SUCCESS race-core=SUCCESS
+15:36:14Z a01fe7a8d test=SUCCESS checks=SUCCESS docs-gate=SUCCESS lint=FAILURE build=SUCCESS race-core=SUCCESS
+ALL COMPLETE for a01fe7a8d: a01fe7a8d test=SUCCESS checks=SUCCESS docs-gate=SUCCESS lint=FAILURE build=SUCCESS race-core=SUCCESS
+
+# discarded first poller (instrument failure: empty-string conclusion read as complete)
+15:31:57Z a01fe7a8d test= checks= docs-gate=SUCCESS lint=FAILURE build=SUCCESS race-core=SUCCESS
+ALL COMPLETE for a01fe7a8d: a01fe7a8d test= checks= docs-gate=SUCCESS lint=FAILURE build=SUCCESS race-core=SUCCESS
