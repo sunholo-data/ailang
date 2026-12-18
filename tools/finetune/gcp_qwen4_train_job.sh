@@ -160,13 +160,10 @@ if [ -z "$PY" ]; then
   exit 1
 fi
 echo "[env] selected base PY=$PY"
-export PIP_BREAK_SYSTEM_PACKAGES=1
 export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq && apt-get install -y -qq python3-venv python3-pip cmake build-essential >/dev/null || true
-if "$PY" -m venv --system-site-packages "$WORK_DIR/venv" 2>/dev/null; then
-  PY="$WORK_DIR/venv/bin/python"
-  echo "[env] activated system-site-packages venv PY=$PY"
-fi
+"$PY" -m venv --without-pip --system-site-packages "$WORK_DIR/venv"
+PY="$WORK_DIR/venv/bin/python"
+echo "[env] activated zero-apt system-site-packages venv PY=$PY"
 
 "$PY" -m pip install --upgrade --quiet \
   tiktoken xgrammar pillow huggingface_hub accelerate safetensors sentencepiece protobuf jinja2 pyyaml regex requests tqdm packaging gguf
@@ -219,7 +216,9 @@ echo "EXPORT_GGUF_Q4_K_M" > "$WORK_DIR/.phase"
 write_billing_meter "EXPORT_GGUF_Q4_K_M" 0
 if (
   set -euo pipefail
-  sudo apt-get update -qq && sudo apt-get install -y -qq cmake build-essential >/dev/null
+  if ! command -v cmake >/dev/null 2>&1 || ! command -v g++ >/dev/null 2>&1; then
+    apt-get -o DPkg::Lock::Timeout=180 update -qq && apt-get -o DPkg::Lock::Timeout=180 install -y -qq cmake build-essential >/dev/null
+  fi
   git clone --depth 1 https://github.com/ggml-org/llama.cpp.git "$WORK_DIR/llama.cpp"
   cmake -S "$WORK_DIR/llama.cpp" -B "$WORK_DIR/llama.cpp/build" -DGGML_CUDA=OFF -DLLAMA_CURL=OFF >/dev/null
   cmake --build "$WORK_DIR/llama.cpp/build" --config Release --target llama-quantize -j "$(nproc)" >/dev/null
