@@ -142,10 +142,18 @@ export default function EloLeaderboard() {
   // RANKED once it has run every core-tier benchmark in this mode and language;
   // the max-coverage fraction below is the fallback for exports without it.
   const coreTotal = block.coreTotal || 0;
-  const isProvisional = coreTotal
+  const lacksCoverage = coreTotal
     ? (m) => (m.core || 0) < coreTotal
     : (m) => (m.benchmarks || 0) < covThreshold;
-  const models = allModels; // all shown; provisional ones are flagged, not hidden
+  // Release gate (2026-12-03): a rating is ranked only if the model's newest
+  // result is on the current release (the release of the most recent run in this
+  // view). An old rating stays visible, dimmed and listed below, never on top:
+  // Fable's 2686 from v0.34.0 used to head a table of rc.4 models.
+  const currentRelease = allModels.reduce((b, m) => (m.lastRun && m.lastVersion && (!b || m.lastRun > b.lastRun) ? m : b), null)?.lastVersion || null;
+  const isStale = (m) => !!(currentRelease && m.lastVersion && m.lastVersion !== currentRelease);
+  const isProvisional = (m) => isStale(m) || lacksCoverage(m);
+  // All shown; ranked rows first (in their ELO order), then provisional ones.
+  const models = [...allModels.filter((m) => !isProvisional(m)), ...allModels.filter(isProvisional)];
   // Rank numbers count ranked rows only, so a provisional row never takes a place.
   const rankOf = {};
   models.filter((m) => !isProvisional(m)).forEach((m, k) => { rankOf[m.id] = k; });
@@ -300,7 +308,9 @@ export default function EloLeaderboard() {
                         {Math.round(m.elo)}
                       </td>
                       <td style={{ padding: '6px 8px', textAlign: 'right', verticalAlign: 'middle', fontVariantNumeric: 'tabular-nums', fontSize: '0.85em', color: prov ? '#b45309' : 'var(--ifm-color-emphasis-500)', fontWeight: prov ? 700 : 400 }}
-                          title={coreTotal
+                          title={isStale(m)
+                            ? `measured on ${m.lastVersion}; not comparable with ratings on ${currentRelease}`
+                            : coreTotal
                             ? `${m.core || 0} of ${coreTotal} core benchmarks (${m.benchmarks} benchmarks in total)${prov ? ' — provisional until core is complete' : ''}`
                             : (prov ? `provisional — only ${m.benchmarks} of ${maxCov} benchmarks run so far; ELO not yet comparable` : `${m.benchmarks} benchmarks`)}>
                         {coreTotal ? `${m.core || 0}/${coreTotal}` : (m.benchmarks != null ? m.benchmarks : '—')}
@@ -319,6 +329,7 @@ export default function EloLeaderboard() {
                 {coreTotal
                   ? <><span style={{ color: '#b45309', fontWeight: 700 }}>Provisional</span> rows (italic) have not yet run all {coreTotal} core benchmarks — a model is ranked once it has. Its rating still uses every result it has.</>
                   : <><span style={{ color: '#b45309', fontWeight: 700 }}>Provisional</span> rows (italic, low <strong>cov</strong>) have only run a fraction of the {maxCov} benchmarks — their ELO isn't yet comparable and settles as the rotation fills coverage in.</>}
+                {currentRelease && models.some(isStale) && <> Rows whose <strong>last run</strong> is older than {currentRelease} are also unranked: their rating was measured on an older release and is not comparable.</>}
               </p>
             )}
           </div>

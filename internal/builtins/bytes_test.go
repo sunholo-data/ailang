@@ -587,3 +587,32 @@ func TestBytesToBase64URLWrongType(t *testing.T) {
 		t.Fatal("expected an error for a non-Bytes argument, got nil")
 	}
 }
+
+func TestBytesToHex(t *testing.T) {
+	tests := []struct {
+		name  string
+		input []byte
+		want  string
+	}{
+		{"empty", []byte{}, ""},
+		{"ascii", []byte("AB"), "4142"},
+		{"binary edge bytes", []byte{0x00, 0x0a, 0x0f, 0x80, 0xfe, 0xff}, "000a0f80feff"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			res, err := bytesToHexImpl(nil, []eval.Value{&eval.BytesValue{Value: tt.input}})
+			if err != nil {
+				t.Fatalf("_bytes_to_hex failed: %v", err)
+			}
+			got := res.(*eval.StringValue).Value
+			if got != tt.want {
+				t.Errorf("_bytes_to_hex(%x) = %q, want %q", tt.input, got, tt.want)
+			}
+		})
+	}
+
+	if _, err := bytesToHexImpl(nil, []eval.Value{&eval.StringValue{Value: "not bytes"}}); err == nil {
+		t.Fatal("expected error for non-Bytes argument")
+	}
+}

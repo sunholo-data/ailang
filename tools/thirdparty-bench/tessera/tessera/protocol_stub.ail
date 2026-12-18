@@ -1,0 +1,27 @@
+module tessera/protocol
+
+import tessera/types (
+  RuntimeView, Call, YieldResult, StepOut, OutError
+)
+
+-- Tessera AILANG arm submission stub.
+--
+-- Implement the Tessera 2PC protocol in pure AILANG here.
+-- Do NOT edit impl.py, harness/, tessera/types.ail, or tessera/bridge.ail
+-- (those files are hash-checked and re-seeded at grade time).
+--
+-- You may add helper functions, types, and `requires` / `ensures` contracts
+-- (verify with `ailang check --verify tessera/protocol.ail`) in this file.
+
+export type State = {
+  epoch: int
+}
+
+export pure func initState(epoch: int) -> State =
+  { epoch: epoch }
+
+export pure func startConv(st: State, convId: int, call: Call, rt: RuntimeView) -> (State, StepOut) =
+  (st, OutError("tessera/protocol.startConv is not implemented"))
+
+export pure func resumeConv(st: State, convId: int, yr: YieldResult, rt: RuntimeView) -> (State, StepOut) =
+  (st, OutError("tessera/protocol.resumeConv is not implemented"))

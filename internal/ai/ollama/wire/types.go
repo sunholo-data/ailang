@@ -18,9 +18,52 @@ package wire
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"time"
 )
+
+// ThinkValue marshals as a JSON bool (true/false) or string ("low"/"medium"/"high"/"xhigh"/"max").
+// Nil pointer omits the field via omitempty, preserving default wire bytes.
+type ThinkValue struct {
+	Bool   *bool
+	String string
+}
+
+// ThinkBool returns a ThinkValue representing a JSON boolean.
+func ThinkBool(b bool) *ThinkValue { return &ThinkValue{Bool: &b} }
+
+// ThinkLevel returns a ThinkValue representing a JSON string effort level.
+func ThinkLevel(s string) *ThinkValue { return &ThinkValue{String: s} }
+
+// MarshalJSON encodes ThinkValue as a JSON boolean when Bool is non-nil,
+// otherwise as a JSON string when String is non-empty, or JSON null if empty.
+func (t ThinkValue) MarshalJSON() ([]byte, error) {
+	if t.Bool != nil {
+		return json.Marshal(*t.Bool)
+	}
+	if t.String != "" {
+		return json.Marshal(t.String)
+	}
+	return []byte("null"), nil
+}
+
+// UnmarshalJSON decodes either a JSON boolean or a JSON string into ThinkValue.
+func (t *ThinkValue) UnmarshalJSON(b []byte) error {
+	var bv bool
+	if err := json.Unmarshal(b, &bv); err == nil {
+		t.Bool = &bv
+		t.String = ""
+		return nil
+	}
+	var sv string
+	if err := json.Unmarshal(b, &sv); err == nil {
+		t.Bool = nil
+		t.String = sv
+		return nil
+	}
+	return fmt.Errorf("wire.ThinkValue: expected bool or string, got %s", string(b))
+}
 
 // ImageData is raw image bytes; encoding/json writes them as base64.
 type ImageData []byte
@@ -34,8 +77,10 @@ type GenerateRequest struct {
 	Suffix   string          `json:"suffix"`
 	System   string          `json:"system"`
 	Template string          `json:"template"`
+	Think    *ThinkValue     `json:"think,omitempty"`
 	Format   json.RawMessage `json:"format,omitempty"`
 	Options  map[string]any  `json:"options"`
+	Images   []ImageData     `json:"images,omitempty"`
 }
 
 // GenerateResponse is one streamed /api/generate chunk.
@@ -54,6 +99,7 @@ type GenerateResponse struct {
 type ChatRequest struct {
 	Model    string          `json:"model"`
 	Messages []Message       `json:"messages"`
+	Think    *ThinkValue     `json:"think,omitempty"`
 	Format   json.RawMessage `json:"format,omitempty"`
 	Tools    Tools           `json:"tools,omitempty"`
 	Options  map[string]any  `json:"options"`

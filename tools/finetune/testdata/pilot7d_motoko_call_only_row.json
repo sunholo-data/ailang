@@ -1,0 +1,19 @@
+{
+  "id": "merge_sort",
+  "lang": "ailang",
+  "model": "motoko-g2d-mxfp8",
+  "executor": "motoko",
+  "eval_mode": "agent",
+  "compile_ok": true,
+  "runtime_ok": true,
+  "stdout_ok": true,
+  "error_category": "none",
+  "prompt_version": "ft-compact-v1",
+  "agent_turns": 4,
+  "agent_tool_calls": 3,
+  "agent_tool_histogram": {
+    "WriteFile": 2,
+    "BashExec": 1
+  },
+  "agent_transcript": "tool_call: WriteFile {\"content\":\"module benchmark/solution\\n\\nimport std/io (println)\\n\\nexport pure func mergeSort(xs: [int]) -> [int] = xs…(+412 bytes)\ntool_call: WriteFile {\"content\":\"module benchmark/solution\\n\\nimport std/io (println)\\n\\nexport pure func merge(a: [int], b: [int]) -> [int] = match a {…(+618 bytes)\ntool_call: BashExec {\"args\":[\"run\",\"--caps\",\"IO\",\"--entry\",\"main\",\"benchmark/solution.ail\"],\"cmd\":\"ailang\"}\ndone: Implemented mergeSort and verified output.\n"
+}

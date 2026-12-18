@@ -42,6 +42,55 @@ func maybePrependTrapsCard(directive string) string {
 	return strings.TrimRight(string(card), "\n") + "\n\n---\n\n" + directive
 }
 
+// ResolveModelPromptVersion returns the effective prompt version for a run.
+// Explicit CLI --prompt-version always wins; when empty and language == "ailang",
+// falls back to the model's declared default_prompt_version (e.g., "ft-compact-v1"
+// for 16k fine-tuned models so mixed cohorts do not overflow 16k with the 23k card).
+func ResolveModelPromptVersion(lookupKey, language, promptVersion string) string {
+	if language != "ailang" {
+		return promptVersion
+	}
+	if promptVersion != "" {
+		return promptVersion
+	}
+	if modelreg.GlobalModelsConfig != nil {
+		if cfg, ok := modelreg.GlobalModelsConfig.Models[lookupKey]; ok && cfg.DefaultPromptVersion != "" {
+			return cfg.DefaultPromptVersion
+		}
+	}
+	return ""
+}
+
+// maybePrependTrapsCardForModel skips the front-loaded dialect-traps card for
+// models declaring minimal_harness_context: true (fine-tuned 16k models trained
+// without the traps card), otherwise delegates to maybePrependTrapsCard.
+func maybePrependTrapsCardForModel(lookupKey, directive string) string {
+	if modelreg.GlobalModelsConfig != nil {
+		if cfg, ok := modelreg.GlobalModelsConfig.Models[lookupKey]; ok && cfg.MinimalHarnessContext {
+			return directive
+		}
+	}
+	return maybePrependTrapsCard(directive)
+}
+
+// EffectiveMicroragStateForModel reports the effective μRAG state for RunMetrics.
+// When a model declares default_microrag ("on"|"off") and AILANG_FORCE_AB_MICRORAG
+// is not forcing an A/B arm, that per-model setting governs the child process via
+// Task.ExtraEnv and is recorded in RunMetrics.MicroragState.
+func EffectiveMicroragStateForModel(lookupKey string) string {
+	if !config.ForceABMicroRAG() && modelreg.GlobalModelsConfig != nil {
+		if cfg, ok := modelreg.GlobalModelsConfig.Models[lookupKey]; ok {
+			switch strings.ToLower(strings.TrimSpace(cfg.DefaultMicrorag)) {
+			case "off":
+				return "off"
+			case "on":
+				return "on"
+			}
+		}
+	}
+	return MicroragModeAuto.ResolvedState()
+}
+
 // persistentSystemPromptEnabled reports whether the FULL teaching prompt should
 // be delivered via a persistent system-prompt channel (opencode AGENTS.md),
 // re-injected every turn, instead of concatenated once into the first user
@@ -148,6 +197,24 @@ func prepareAgentWorkspace(workspace string, spec *BenchmarkSpec, fmtHook FmtHoo
 	}
 	if fmtSettingsPath != "" {
 		fmt.Fprintf(os.Stderr, "[FMT-HOOK] on (executor path): %s\n%s\n", fmtSettingsPath, string(fmtSettingsJSON))
+	}
+
+	// Multi-file workspace benchmarks (grade_entrypoint / grade_cmd) already seed
+	// their real stub files via spec.InputFiles; do not pollute the workspace with
+	// a dummy benchmark/solution.ail or solution.py placeholder.
+	if spec != nil && spec.RequiresAgentWorkspace() && len(spec.SolutionFiles) > 0 {
+		chosen := spec.SolutionFiles[0]
+		wantExt := ".ail"
+		if language == "python" {
+			wantExt = ".py"
+		}
+		for _, f := range spec.SolutionFiles {
+			if filepath.Ext(f) == wantExt {
+				chosen = f
+				break
+			}
+		}
+		return filepath.Join(workspace, chosen), nil
 	}
 
 	// Create solution file placeholder

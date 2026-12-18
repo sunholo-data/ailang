@@ -105,4 +105,49 @@ func TestOpenAI_Chat_NativeField_Applied(t *testing.T) {
 	if strings.Contains(string(raw2), "reasoning_effort") {
 		t.Fatalf("None decision must omit reasoning_effort: %s", raw2)
 	}
+
+	// Off => maps to "none" on Chat Completions wire.
+	apiReqOff, _ := BuildChatStepRequest(req, ai.ReasoningDecision{Kind: ai.ReasoningEffortKind, Effort: ai.ReasoningEffortOff})
+	if apiReqOff.ReasoningEffort != "none" {
+		t.Fatalf("Off decision ReasoningEffort = %q, want none", apiReqOff.ReasoningEffort)
+	}
+}
+
+// TestOpenAI_WithReasoningProvider verifies that WithReasoningProvider overrides
+// the capability table key used by Step and StreamStep (used by Ollama /v1).
+func TestOpenAI_WithReasoningProvider(t *testing.T) {
+	restore := ai.OverrideReasoningCapabilitiesForTest(map[string]map[string]map[string]bool{
+		"ollama": {
+			"deepseek-v4.1-flash:cloud": {ai.ReasoningEffortMax: true},
+		},
+	})
+	defer restore()
+
+	var body string
+	resp := ChatStepResponse{
+		ID: "1", Model: "deepseek-v4.1-flash:cloud",
+		Choices: []ChatStepChoice{{Index: 0, Message: ChatStepRespMessage{Role: "assistant", Content: json.RawMessage(`"ok"`)}, FinishReason: "stop"}},
+	}
+	srv := captureBody(t, &body, resp)
+	defer srv.Close()
+
+	// Default provider ("openai") rejects the ollama-only model.
+	cDefault := NewClient("k", WithBaseURL(srv.URL))
+	_, err := cDefault.Step(context.Background(), &ai.Request{
+		Model: "deepseek-v4.1-flash:cloud", Messages: []ai.Message{{Role: "user", Content: "hi"}}, ReasoningEffort: ai.ReasoningEffortMax,
+	})
+	if !errors.Is(err, ai.ErrUnsupportedReasoningEffort) {
+		t.Fatalf("default provider: got %v, want ErrUnsupportedReasoningEffort", err)
+	}
+
+	// WithReasoningProvider("ollama") validates against "ollama" and emits reasoning_effort:"max".
+	cOllama := NewClient("ollama", WithBaseURL(srv.URL), WithReasoningProvider("ollama"))
+	if _, err := cOllama.Step(context.Background(), &ai.Request{
+		Model: "deepseek-v4.1-flash:cloud", Messages: []ai.Message{{Role: "user", Content: "hi"}}, ReasoningEffort: ai.ReasoningEffortMax,
+	}); err != nil {
+		t.Fatalf("WithReasoningProvider(ollama): unexpected error %v", err)
+	}
+	if !strings.Contains(body, `"reasoning_effort":"max"`) {
+		t.Fatalf("WithReasoningProvider(ollama): missing reasoning_effort on wire: %s", body)
+	}
 }

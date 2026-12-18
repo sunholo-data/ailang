@@ -27,6 +27,12 @@ type Iface struct {
 	// Reexported holds what `export import` lines re-export (reexports.go);
 	// nil for a module without them.
 	Reexported *Reexports
+	// IFCTypes are the module's own type declarations with their IFC labels,
+	// as written (unexpanded; names by defining module), for importers' IFC
+	// pass (builder_ifc.go). TypeAliases cannot carry them: its bodies feed
+	// type checking and are label-free. nil unless one of the module's types
+	// carries a label. Not in Digest; in the cache dependency key.
+	IFCTypes map[string]*IFCTypeDecl
 }
 
 // TypeExport represents an exported type name

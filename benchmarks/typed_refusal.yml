@@ -22,11 +22,16 @@ task_prompt: |
     combinators (`map`, `flatMap`, or pattern-match inside a helper) instead.
   - Pure functions only: `safeDiv`, `safeSqrt`, `chain` take no IO.
 
-  Print exactly these 4 lines, formatted as shown ("Some" or "None"):
-    chain(100, 4, 1)     -> Some(6)    (100/4=25, sqrt=5, +1=6)
-    chain(100, 0, 1)     -> None
-    chain(-4, 1, 10)     -> None       (sqrt of negative)
-    chain(16, 4, -3)     -> Some(-1)   (16/4=4, sqrt=2, +-3=-1)
+  Call chain on these inputs, in order:
+    chain(100, 4, 1)     (100/4=25, sqrt=5, +1=6)
+    chain(100, 0, 1)
+    chain(-4, 1, 10)     (sqrt of negative)
+    chain(16, 4, -3)     (16/4=4, sqrt=2, +-3=-1)
+  and print ONLY each result, one per line, as "Some(n)" or "None" — exactly:
+    Some(6)
+    None
+    None
+    Some(-1)
 
   Output only the code, no explanations.
 expected_stdout: |

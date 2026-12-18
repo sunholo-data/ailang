@@ -238,6 +238,9 @@ func (s *SQLiteStore) migrate() error {
 	if err := s.migrateShadowComparisons(); err != nil {
 		return err
 	}
+	if err := s.migrateIntentLadder(); err != nil {
+		return err
+	}
 	return s.migrateData(time.Now())
 }
 

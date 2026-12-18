@@ -1,0 +1,10 @@
+[package]
+name = "inv/stats"
+version = "0.1.0"
+edition = "1"
+[exports]
+modules = ["inv/stats/totals"]
+[dependencies]
+"inv/model" = { path = "../model", resolve = "checkpoint" }
+[effects]
+max = []

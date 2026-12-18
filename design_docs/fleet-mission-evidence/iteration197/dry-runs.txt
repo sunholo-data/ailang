@@ -1,0 +1,10 @@
+# fleet profile (yields to this fire's own overlap guard — instrument failure, not a verdict)
+[2026-12-13 12:20:37] previous iteration still running (pid 22885) — yield (next interval retries)
+[2026-12-13 12:21:18] previous iteration still running (pid 22885) — yield (next interval retries)
+# stapledon profile (as iteration 196)
+DRY RUN ok: mission=stapledon repo-slug=sunholo-data/stapledons-godot doc=design_docs/stapledon-mission.md pidfile=/Users/voightkampff/.ailang/state/mission-stapledon.pid prefs=claude-opus-5-5,codex:g
+DRY RUN ok: mission=stapledon repo-slug=sunholo-data/stapledons-godot doc=design_docs/stapledon-mission.md pidfile=/Users/voightkampff/.ailang/state/mission-stapledon.pid prefs=claude-opus-5-5,codex:gpt-6.3-astra,agy:gemini-4-neon-high timeout=21600s | roles: designer=claude:claude-opus-5-5 planner=
+# make test-launchd-drivers on ace3b191f
+test-launchd-drivers rc=0 ; run-suites: all 66 suites passed
+# test_mission_idle_fingerprint.sh --mutations
+prod --mutations rc=0 ; KILLED=39 SURVIVED=0

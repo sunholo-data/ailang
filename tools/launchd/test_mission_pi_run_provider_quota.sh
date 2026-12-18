@@ -17,10 +17,13 @@
 # Raw captures: ~/.ailang/state/fleet-iter10-pi-error-captures/. NDJSON cannot carry comments, so provenance lives here.
 # The stub emits fixtures with `cat`, never printf/echo, so backslashes in errorMessage survive.
 set -u
-ROOT=$(cd "$(dirname "$0")/../.." && pwd -P)
+suite_dir=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$suite_dir/lib/test-tmp.sh" || exit 1
+ROOT=$(cd "$suite_dir/../.." && pwd -P)
 SUT="${MISSION_PI_TEST_SUT:-$ROOT/scripts/mission_pi_run.sh}"
 FX="$ROOT/tools/launchd/testdata/pi-ndjson"
-TMP=$(mktemp -d)
+TMP=$(mc_test_mktemp_d mission-pi-run-provider-quota) || exit 1
 trap 'rm -rf "$TMP"' EXIT
 # Role scope must only inspect a fresh synthetic HOME, including startup controls.
 export HOME="$TMP/home" ZDOTDIR="$TMP/home/zdot" CODEX_HOME="$TMP/home/.codex"

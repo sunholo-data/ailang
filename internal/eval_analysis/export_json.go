@@ -523,7 +523,10 @@ func ExportBenchmarkJSON(matrix *PerformanceMatrix, history []*Baseline, results
 	dashboard.Benchmarks = benchmarksJS
 	// M-EVAL-DASHBOARD-REDESIGN: per-mode ELO ratings + grading provenance.
 	dashboard.Ratings = buildRatingsBlock(standardResults, agentResults)
-	dashboard.BenchmarkEvidence = buildBenchmarkEvidence(results, evidenceTierIndex(results, benchmarkTier), evidenceSortedKeys(coreBenchmarkSet()))
+	tierIndex := evidenceTierIndex(results, benchmarkTier)
+	dashboard.BenchmarkEvidence = buildBenchmarkEvidence(results, tierIndex, evidenceSortedKeys(coreBenchmarkSet()))
+	dashboard.Recommendations = buildRecommendations(results, tierIndex)
+	dashboard.FrontierPanels = buildFrontierPanels(results, tierIndex)
 	dashboard.Grading = map[string]interface{}{
 		"regraded": true,
 		"method":   "M-EVAL-OUTPUT-NORMALIZE (boolean-case + numeric parity)",

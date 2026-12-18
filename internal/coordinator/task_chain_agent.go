@@ -108,7 +108,7 @@ func (tc *TaskChain) OnAgentComplete(ctx context.Context, taskID, agentID string
 					"Review changes in the dashboard diff viewer.",
 				taskID, agentID, result.Duration, len(result.AllArtifacts), fileList,
 			)
-			if err := tc.poster.PostCommentInRepo(task.GithubRepo, task.GithubIssue, infoComment); err != nil {
+			if err := tc.postComment(ctx, task.ID, task.GithubRepo, task.GithubIssue, infoComment); err != nil {
 				log.Printf("[TaskChain] Failed to post files comment: %v", err)
 			}
 		}
@@ -128,7 +128,7 @@ func (tc *TaskChain) OnAgentComplete(ctx context.Context, taskID, agentID string
 					"Check the agent output for details.",
 				taskID, agentID, result.Duration,
 			)
-			if err := tc.poster.PostCommentInRepo(task.GithubRepo, task.GithubIssue, failureComment); err != nil {
+			if err := tc.postComment(ctx, task.ID, task.GithubRepo, task.GithubIssue, failureComment); err != nil {
 				log.Printf("[TaskChain] Failed to post failure comment: %v", err)
 			}
 		}
@@ -155,7 +155,7 @@ func (tc *TaskChain) OnAgentComplete(ctx context.Context, taskID, agentID string
 
 	if tc.poster != nil {
 		// Post the comment
-		if err := tc.poster.PostCommentInRepo(task.GithubRepo, task.GithubIssue, comment); err != nil {
+		if err := tc.postComment(ctx, task.ID, task.GithubRepo, task.GithubIssue, comment); err != nil {
 			return fmt.Errorf("failed to post comment: %w", err)
 		}
 

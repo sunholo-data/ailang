@@ -65,6 +65,12 @@ func TestMergeUnderIntentReadBack(t *testing.T) {
 			if len(store["task-m"]) != 1 {
 				t.Fatalf("the merge intent was not recorded in the ledger: %+v", store["task-m"])
 			}
+			// M10: a merge left waiting on checks carries a bounded wait; nothing else does.
+			for _, e := range store["task-m"] {
+				if waiting := e.Await != "" && !e.AwaitUntil.IsZero(); waiting != (c.outcome == coordinator.PROutcomeMergePending) {
+					t.Fatalf("outcome %q recorded wait %v: %+v", c.outcome, waiting, e)
+				}
+			}
 		})
 	}
 }

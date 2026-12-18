@@ -188,9 +188,10 @@ func ctorAsFunction(typeName, tag string, ft *types.TFunc2) stmt.Expr {
 func lowerLambda(e *core.Lambda, cti types.CoreTypeInfo) stmt.Expr {
 	// A nested lambda with a frame mode (Rand[mode=crypto], Net[scope=public],
 	// a budget) would run as a VM closure with the mode dropped; send the
-	// enclosing top-level function to the evaluator instead (#1545).
-	if reason := lambdaFrameModeReason(e, cti); reason != "" {
-		panic(frameModePanic{reason: reason})
+	// enclosing top-level function to the evaluator instead (#1545). Only
+	// top-level functions carry a FrameMode the VM pushes (#2797).
+	if m := lambdaFrameMode(e, cti); m != nil {
+		panic(frameModePanic{reason: nestedFrameModeReason(m)})
 	}
 	params := make([]stmt.Param, len(e.Params))
 	for i, name := range e.Params {

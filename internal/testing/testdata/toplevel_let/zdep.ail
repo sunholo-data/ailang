@@ -1,0 +1,21 @@
+module zdep
+
+-- Imported module whose top-level value bindings reference each other by bare
+-- name. The harness used to evaluate them outside this module's scope and drop
+-- the error, so `table` and `alias` were unbound under `ailang test`.
+import std/list (map, any, length)
+import std/array (make, get, updateMany)
+
+let base = updateMany(make(2, 0), [(0, 5), (1, 7)])
+
+let table = map(\i. get(base, i), [0, 1])
+
+let plain = [5, 7]
+
+let alias = plain
+
+export pure func hasSeven() -> bool = any(\x. not (x == 5), table)
+
+export pure func tableOf() -> [int] = table
+
+export pure func aliasLen() -> int = length(alias)

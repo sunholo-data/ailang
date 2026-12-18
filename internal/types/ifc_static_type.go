@@ -18,24 +18,44 @@ import (
 //
 //	labelOf(e) = flowVal(e).label ⊔ deepLabel(staticType(e))
 //
-// Only module-local type declarations are resolved. An imported type name has
-// no declaration here, so its deep label is ⊥ — the cross-module hole tracked by
-// design_docs/planned/m-ifc-cross-module-labels.md.
+// Module-local declarations are read from the file; an imported type's
+// declaration is rebuilt from its defining module's interface
+// (ifc_imported_types.go). Both are found through decl/ctor, so a label on a
+// field of an imported type is read by the same code as a local one.
 
-// ifcTypes indexes the module-local type declarations the IFC pass can resolve.
+// ifcTypes indexes the type declarations the IFC pass can resolve.
 type ifcTypes struct {
-	decls map[string]*ast.TypeDecl // type name -> declaration
-	ctors map[string]*ast.TypeDecl // ADT constructor name -> owning declaration
-	deep  map[string]Label         // memoised deepLabel of a declared type name
+	decls    map[string]*ast.TypeDecl // module-local type name -> declaration
+	ctors    map[string]*ast.TypeDecl // module-local ADT constructor name -> owning declaration
+	imported *IFCTypeEnv              // imported declarations (nil: none in scope)
+	deep     map[string]Label         // memoised deepLabel of a declared type name
 	// written is the written size of the declarations (boundWork), 0 = unset.
 	written int
 }
 
-func newIFCTypes(file *ast.File) *ifcTypes {
+// decl is the declaration a type name denotes: the module's own first (it
+// shadows an import, as in the type scope), then an imported one.
+func (ts *ifcTypes) decl(name string) (*ast.TypeDecl, bool) {
+	if td, ok := ts.decls[name]; ok {
+		return td, true
+	}
+	return ts.imported.decl(name)
+}
+
+// ctor is the ADT declaration a constructor name denotes.
+func (ts *ifcTypes) ctor(name string) (*ast.TypeDecl, bool) {
+	if td, ok := ts.ctors[name]; ok {
+		return td, true
+	}
+	return ts.imported.ctor(name)
+}
+
+func newIFCTypes(file *ast.File, imported *IFCTypeEnv) *ifcTypes {
 	ts := &ifcTypes{
-		decls: make(map[string]*ast.TypeDecl),
-		ctors: make(map[string]*ast.TypeDecl),
-		deep:  make(map[string]Label),
+		decls:    make(map[string]*ast.TypeDecl),
+		ctors:    make(map[string]*ast.TypeDecl),
+		imported: imported,
+		deep:     make(map[string]Label),
 	}
 	for _, d := range file.Decls {
 		td, ok := d.(*ast.TypeDecl)
@@ -55,7 +75,7 @@ func newIFCTypes(file *ast.File) *ifcTypes {
 }
 
 // deepLabel is the join of every <label> appearing anywhere in t, resolving
-// module-local declared type names transitively. A function type contributes
+// declared type names (local or imported) transitively. A function type contributes
 // only its return type: a function value carries what it returns (the same rule
 // the Lambda case of the flow walk applies).
 func (ts *ifcTypes) deepLabel(t ast.Type) Label {
@@ -74,8 +94,8 @@ func (ts *ifcTypes) deepDecl(name string) Label {
 	if l, ok := ts.deep[name]; ok {
 		return l
 	}
-	if _, ok := ts.decls[name]; !ok {
-		return LabelBottom() // builtin or imported: no labels visible here
+	if _, ok := ts.decl(name); !ok {
+		return LabelBottom() // builtin or unresolved: no labels visible here
 	}
 	seen := map[string]bool{}
 	stack := []string{name}
@@ -83,7 +103,7 @@ func (ts *ifcTypes) deepDecl(name string) Label {
 	for len(stack) > 0 {
 		n := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
-		td, ok := ts.decls[n]
+		td, ok := ts.decl(n)
 		if !ok || seen[n] {
 			continue
 		}
@@ -162,7 +182,7 @@ func declBodyTypes(td *ast.TypeDecl) []ast.Type {
 }
 
 // recordTypeOf resolves t to a record type through LabelledType wrappers and
-// non-generic module-local declarations/aliases, or returns nil. A generic
+// non-generic declarations/aliases (local or imported), or returns nil. A generic
 // declaration is not resolved: its field types may mention type parameters
 // whose instantiation the surface AST does not carry, so callers fall back to
 // the whole value's label (sound, imprecise).
@@ -174,7 +194,7 @@ func (ts *ifcTypes) recordTypeOf(t ast.Type) *ast.RecordType {
 		case *ast.RecordType:
 			return tt
 		case *ast.SimpleType:
-			td, ok := ts.decls[tt.Name]
+			td, ok := ts.decl(tt.Name)
 			if !ok || len(td.TypeParams) > 0 {
 				return nil
 			}
@@ -226,7 +246,7 @@ func (c *ifcChecker) staticType(expr ast.Expr, env ifcEnv) ast.Type {
 		if sig, ok := c.sigs[name]; ok {
 			return sig.decl.ReturnType
 		}
-		if td, ok := c.types.ctors[name]; ok {
+		if td, ok := c.types.ctor(name); ok {
 			return &ast.SimpleType{Name: td.Name, Pos: e.Pos}
 		}
 	case *ast.RecordAccess:
@@ -252,8 +272,8 @@ var ifcPrimitive = map[string]bool{
 // dataOnly reports whether every value of t is known to contain no function
 // (M-IFC-DATA-CALLABLE-PRUNE). Such a value can never be applied, so it carries
 // no callable. Unknown means false: nil, an unbound type variable, a function
-// type, and a type name the module does not declare (imported generics such as
-// Option are unknown here: this pass sees one module).
+// type, and a type name with no declaration in scope (a builtin generic such as
+// Map is unknown here).
 func (ts *ifcTypes) dataOnly(t ast.Type) bool {
 	return ts.dataOnlyIn(t, nil, map[string]bool{})
 }
@@ -287,7 +307,7 @@ func (ts *ifcTypes) dataOnlyIn(t ast.Type, params map[string]bool, visiting map[
 		}
 		return ts.declDataOnly(tt.Name, nil, visiting)
 	case *ast.TypeApp:
-		if _, local := ts.decls[tt.Constructor]; !local && tt.Constructor == "list" {
+		if _, declared := ts.decl(tt.Constructor); !declared && tt.Constructor == "list" {
 			return ts.allDataOnly(tt.Args, params, visiting)
 		}
 		args := make([]bool, len(tt.Args))
@@ -312,8 +332,8 @@ func (ts *ifcTypes) allDataOnly(types []ast.Type, params map[string]bool, visiti
 // declDataOnly decides a named type applied to arguments whose data-only-ness
 // is args. Builtin primitives are data; other undeclared names are unknown.
 func (ts *ifcTypes) declDataOnly(name string, args []bool, visiting map[string]bool) bool {
-	td, local := ts.decls[name]
-	if !local {
+	td, declared := ts.decl(name)
+	if !declared {
 		return len(args) == 0 && ifcPrimitive[name]
 	}
 	if len(td.TypeParams) != len(args) {

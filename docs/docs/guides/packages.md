@@ -108,6 +108,8 @@ import pkg/sunholo/json/parser (parseJson)    -- External package (resolved via 
 | Command | Description |
 |---|---|
 | `ailang pkg docs vendor/name` *(or `ailang pkg-docs`)* | Display `AGENT.md` + `pkg/` import paths |
+| `ailang pkg docs vendor/name/module` *(or `ailang docs pkg/vendor/name/module`)* | One module's types, signatures, effects and contracts, at the version your `ailang.lock` pins (outside a package: the highest cached version, and the header says so). Pin with `vendor/name@0.3.0/module` |
+| `ailang pkg docs vendor/name --signatures` | Every exported module's interface, one line per export: what you compile against, without reading the source |
 | `ailang search "query"` / `--tag gcp` | Search registry packages |
 | `ailang install vendor/name@0.1.0` | Pin exact version in `ailang.toml` (no semver ranges) |
 | `ailang pkg quality .` | Run local + server-equivalent publish gates (`PUBnnn`) |

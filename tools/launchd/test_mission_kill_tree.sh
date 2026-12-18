@@ -1,10 +1,12 @@
 #!/bin/bash
 # Real process-tree regression for the mission controller watchdogs.
 set -u
-HERE="$(cd "$(dirname "$0")" && pwd)"
+HERE=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$HERE/lib/test-tmp.sh" || exit 1
 DRIVER="${MC_KILL_TREE_DRIVER:-$HERE/mission-control.sh}"
 ARM="${MC_KILL_TREE_ARM:-all}"
-TMP="$(mktemp -d)" || exit 1
+TMP=$(mc_test_mktemp_d mission-kill-tree) || exit 1
 MC_DRIVER_ROOT="$(cd "$HERE/../.." && pwd)"
 export MC_DRIVER_ROOT
 PIDS="$TMP/pids"

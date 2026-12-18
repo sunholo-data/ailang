@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 set -eu
 
-ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+suite_dir=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$suite_dir/lib/test-tmp.sh" || exit 1
+ROOT=$(cd "$suite_dir/../.." && pwd)
 SCRIPT="$ROOT/tools/launchd/rig-watchdog-reconcile.sh"
-TMP=$(mktemp -d)
+TMP=$(mc_test_mktemp_d rig-watchdog-bypass) || exit 1
 trap 'rm -rf "$TMP"' EXIT
 OLLAMA="$TMP/ollama.log"
 LEDGER="$TMP/ledger.jsonl"

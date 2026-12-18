@@ -100,6 +100,8 @@ type Daemon struct {
 	lastShadowMergedSweep time.Time
 	// lastShadowReportCheck throttles the weekly shadow report check (shadow_weekly.go).
 	lastShadowReportCheck time.Time
+	// lastLadderSync throttles the ladder tick (intent_ladder_daemon.go).
+	lastLadderSync time.Time
 
 	// approvalDedup suppresses duplicate Pub/Sub push deliveries of secret
 	// approvals (at-least-once). Lazily initialised on first push.

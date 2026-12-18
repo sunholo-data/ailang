@@ -38,6 +38,21 @@ type EfficiencyAggregates struct {
 	// CostKilledCount is the number of runs aborted because the cost
 	// budget was exceeded. Distinct from api_error/timeout/logic_error.
 	CostKilledCount int `json:"cost_killed_count"`
+
+	// Cohort-relative bounded efficiency scores [0..1] (M-EVAL-FRONTIER-DISCRIMINATION).
+	// Normalized per (benchmark, lang) against the fastest/leanest passing model
+	// in the same mode cohort so harder, naturally slower tasks are not penalized.
+	// Fail = 0.0; Pass is bounded in [floor, 1.0] so a pass always dominates a fail.
+	// 0 when the underlying metric was not measured in this cohort.
+	RelSpeedScore float64 `json:"rel_speed_score,omitempty"`
+	RelTurnScore  float64 `json:"rel_turn_score,omitempty"`
+	RelTokenScore float64 `json:"rel_token_score,omitempty"`
+
+	// Head-to-head pairwise win rates [0..1] across shared (benchmark, lang) pairs
+	// in the same mode cohort (pass > fail; on mutual pass, >15% faster or fewer
+	// turns wins). 0 when fewer than 2 models share measured benchmarks.
+	PairwiseSpeedWinRate float64 `json:"pairwise_speed_win_rate,omitempty"`
+	PairwiseTurnWinRate  float64 `json:"pairwise_turn_win_rate,omitempty"`
 }
 
 // ComputeEfficiency builds the per-model EfficiencyAggregates from a slice
@@ -171,4 +186,318 @@ func CountCostKilled(results []*BenchmarkResult) int {
 		}
 	}
 	return n
+}
+
+const (
+	relSpeedFloor       = 0.70
+	relTurnFloor        = 0.70
+	relTokenFloor       = 0.75
+	relTokenRepairScale = 0.70
+	pairwiseSpeedBand   = 1.15 // 15% deadband on wall-clock jitter
+)
+
+type cohortTaskKey struct {
+	benchID string
+	lang    string
+}
+
+type cohortTaskMins struct {
+	minSpeed float64
+	minTurns float64
+	minTok   float64
+}
+
+type modelTaskSummary struct {
+	passed   bool
+	speedMs  float64
+	turns    float64
+	hasSpeed bool
+	hasTurns bool
+}
+
+// effectiveSpeedMs returns the model-generation / agent-solve wall time in ms.
+// In standard mode, DurationMs is local compile+execute time (~50ms), NOT LLM
+// latency — so standard rows only return LLMWallMs when measured (>0).
+func effectiveSpeedMs(r *BenchmarkResult) float64 {
+	if r.EvalMode == "agent" {
+		if r.SuccessAtMs > 0 {
+			return float64(r.SuccessAtMs)
+		}
+		if r.DurationMs > 0 {
+			return float64(r.DurationMs)
+		}
+		return 0
+	}
+	if r.LLMWallMs > 0 {
+		return float64(r.LLMWallMs)
+	}
+	return 0
+}
+
+func effectiveOutputTokens(r *BenchmarkResult) float64 {
+	tok := r.OutputTokens + r.ReasonTokens
+	if tok > 0 {
+		return float64(tok)
+	}
+	return 0
+}
+
+// ComputeCohortEfficiency computes per-model EfficiencyAggregates for a
+// same-mode cohort (e.g. all standard runs or all agent runs), populating
+// both single-model medians (via ComputeEfficiency) and cohort-relative
+// bounded scores + pairwise win rates (M-EVAL-FRONTIER-DISCRIMINATION).
+func ComputeCohortEfficiency(cohort []*BenchmarkResult) map[string]EfficiencyAggregates {
+	byModel := map[string][]*BenchmarkResult{}
+	for _, r := range cohort {
+		byModel[r.Model] = append(byModel[r.Model], r)
+	}
+	out := make(map[string]EfficiencyAggregates, len(byModel))
+	for m, rs := range byModel {
+		out[m] = ComputeEfficiency(rs)
+	}
+	if len(cohort) == 0 {
+		return out
+	}
+
+	// Pass 1: find per-(benchmark, lang) best passing speed, turns, and tokens.
+	mins := map[cohortTaskKey]*cohortTaskMins{}
+	modelHasSpeed := map[string]bool{}
+	modelHasTurns := map[string]bool{}
+	cohortHasSpeed := false
+	cohortHasTurns := false
+	for _, r := range cohort {
+		if !r.Passed() {
+			continue
+		}
+		k := cohortTaskKey{benchID: r.ID, lang: r.Lang}
+		tm := mins[k]
+		if tm == nil {
+			tm = &cohortTaskMins{}
+			mins[k] = tm
+		}
+		if sp := effectiveSpeedMs(r); sp > 0 {
+			cohortHasSpeed = true
+			modelHasSpeed[r.Model] = true
+			if tm.minSpeed == 0 || sp < tm.minSpeed {
+				tm.minSpeed = sp
+			}
+		}
+		if r.AgentTurns > 0 {
+			cohortHasTurns = true
+			modelHasTurns[r.Model] = true
+			t := float64(r.AgentTurns)
+			if tm.minTurns == 0 || t < tm.minTurns {
+				tm.minTurns = t
+			}
+		}
+		if tok := effectiveOutputTokens(r); tok > 0 {
+			if tm.minTok == 0 || tok < tm.minTok {
+				tm.minTok = tok
+			}
+		}
+	}
+
+	// Pass 2: compute bounded per-benchmark relative scores per model.
+	for m, rs := range byModel {
+		var speedSum, turnSum, tokSum float64
+		var speedN, turnN, tokN int
+		for _, r := range rs {
+			k := cohortTaskKey{benchID: r.ID, lang: r.Lang}
+			tm := mins[k]
+			if tm == nil {
+				continue
+			}
+			passed := r.Passed()
+
+			if tm.minSpeed > 0 {
+				if !passed {
+					speedN++
+				} else if sp := effectiveSpeedMs(r); sp > 0 {
+					ratio := tm.minSpeed / sp
+					if ratio > 1.0 {
+						ratio = 1.0
+					}
+					speedSum += relSpeedFloor + (1.0-relSpeedFloor)*ratio
+					speedN++
+				}
+			}
+			if tm.minTurns > 0 {
+				if !passed {
+					turnN++
+				} else if r.AgentTurns > 0 {
+					ratio := tm.minTurns / float64(r.AgentTurns)
+					if ratio > 1.0 {
+						ratio = 1.0
+					}
+					turnSum += relTurnFloor + (1.0-relTurnFloor)*ratio
+					turnN++
+				}
+			}
+			if tm.minTok > 0 {
+				if !passed {
+					tokN++
+				} else if tok := effectiveOutputTokens(r); tok > 0 {
+					ratio := tm.minTok / tok
+					if ratio > 1.0 {
+						ratio = 1.0
+					}
+					base := relTokenFloor + (1.0-relTokenFloor)*ratio
+					if r.EvalMode != "agent" && !r.FirstAttemptOk {
+						base *= relTokenRepairScale
+					}
+					tokSum += base
+					tokN++
+				}
+			}
+		}
+		eff := out[m]
+		if speedN > 0 {
+			eff.RelSpeedScore = speedSum / float64(speedN)
+		}
+		if turnN > 0 {
+			eff.RelTurnScore = turnSum / float64(turnN)
+		}
+		if tokN > 0 {
+			eff.RelTokenScore = tokSum / float64(tokN)
+		}
+		out[m] = eff
+	}
+
+	// Pass 3: pairwise head-to-head win rates across shared (benchmark, lang).
+	if len(byModel) < 2 || (!cohortHasSpeed && !cohortHasTurns) {
+		return out
+	}
+
+	// Aggregate multi-trial cells per (taskKey, model) using majority pass
+	// and median speed/turns over passing trials.
+	type cellAcc struct {
+		passCount, total int
+		speeds, turns    []float64
+	}
+	cells := map[cohortTaskKey]map[string]*cellAcc{}
+	for _, r := range cohort {
+		k := cohortTaskKey{benchID: r.ID, lang: r.Lang}
+		if cells[k] == nil {
+			cells[k] = map[string]*cellAcc{}
+		}
+		acc := cells[k][r.Model]
+		if acc == nil {
+			acc = &cellAcc{}
+			cells[k][r.Model] = acc
+		}
+		acc.total++
+		if r.Passed() {
+			acc.passCount++
+			if sp := effectiveSpeedMs(r); sp > 0 {
+				acc.speeds = append(acc.speeds, sp)
+			}
+			if r.AgentTurns > 0 {
+				acc.turns = append(acc.turns, float64(r.AgentTurns))
+			}
+		}
+	}
+
+	speedPts, speedGames := map[string]float64{}, map[string]int{}
+	turnPts, turnGames := map[string]float64{}, map[string]int{}
+
+	for _, byM := range cells {
+		if len(byM) < 2 {
+			continue
+		}
+		models := make([]string, 0, len(byM))
+		summaries := make(map[string]modelTaskSummary, len(byM))
+		for m, acc := range byM {
+			models = append(models, m)
+			s := modelTaskSummary{passed: acc.passCount*2 >= acc.total && acc.passCount > 0}
+			if len(acc.speeds) > 0 {
+				s.speedMs = median(acc.speeds)
+				s.hasSpeed = true
+			}
+			if len(acc.turns) > 0 {
+				s.turns = median(acc.turns)
+				s.hasTurns = true
+			}
+			summaries[m] = s
+		}
+		sort.Strings(models)
+
+		for i := 0; i < len(models); i++ {
+			for j := i + 1; j < len(models); j++ {
+				m1, m2 := models[i], models[j]
+				s1, s2 := summaries[m1], summaries[m2]
+
+				if cohortHasSpeed && modelHasSpeed[m1] && modelHasSpeed[m2] {
+					if s1.passed && !s2.passed {
+						speedPts[m1] += 1.0
+						speedGames[m1]++
+						speedGames[m2]++
+					} else if s2.passed && !s1.passed {
+						speedPts[m2] += 1.0
+						speedGames[m1]++
+						speedGames[m2]++
+					} else if !s1.passed && !s2.passed {
+						speedPts[m1] += 0.5
+						speedPts[m2] += 0.5
+						speedGames[m1]++
+						speedGames[m2]++
+					} else if s1.hasSpeed && s2.hasSpeed {
+						hi, lo := s1.speedMs, s2.speedMs
+						if lo > hi {
+							hi, lo = lo, hi
+						}
+						if hi/lo <= pairwiseSpeedBand {
+							speedPts[m1] += 0.5
+							speedPts[m2] += 0.5
+						} else if s1.speedMs < s2.speedMs {
+							speedPts[m1] += 1.0
+						} else {
+							speedPts[m2] += 1.0
+						}
+						speedGames[m1]++
+						speedGames[m2]++
+					}
+				}
+
+				if cohortHasTurns && modelHasTurns[m1] && modelHasTurns[m2] {
+					if s1.passed && !s2.passed {
+						turnPts[m1] += 1.0
+						turnGames[m1]++
+						turnGames[m2]++
+					} else if s2.passed && !s1.passed {
+						turnPts[m2] += 1.0
+						turnGames[m1]++
+						turnGames[m2]++
+					} else if !s1.passed && !s2.passed {
+						turnPts[m1] += 0.5
+						turnPts[m2] += 0.5
+						turnGames[m1]++
+						turnGames[m2]++
+					} else if s1.hasTurns && s2.hasTurns {
+						if s1.turns == s2.turns {
+							turnPts[m1] += 0.5
+							turnPts[m2] += 0.5
+						} else if s1.turns < s2.turns {
+							turnPts[m1] += 1.0
+						} else {
+							turnPts[m2] += 1.0
+						}
+						turnGames[m1]++
+						turnGames[m2]++
+					}
+				}
+			}
+		}
+	}
+
+	for m, eff := range out {
+		if g := speedGames[m]; g > 0 {
+			eff.PairwiseSpeedWinRate = speedPts[m] / float64(g)
+		}
+		if g := turnGames[m]; g > 0 {
+			eff.PairwiseTurnWinRate = turnPts[m] / float64(g)
+		}
+		out[m] = eff
+	}
+
+	return out
 }

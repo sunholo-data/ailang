@@ -5,8 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-
-	"github.com/sunholo-data/ailang/internal/config"
 )
 
 // PackageLoader resolves package imports against a lock file.
@@ -14,6 +12,9 @@ type PackageLoader struct {
 	lockFile  *LockFile
 	manifests map[string]*PackageManifest // cached manifests by package name
 	rootDir   string
+	// verified caches checkpoint directories already verified by this loader,
+	// so a checkpoint is hashed once per build, not once per import.
+	verified map[string]bool
 }
 
 // NewPackageLoader creates a loader from a lock file and root directory.
@@ -131,6 +132,9 @@ func (pl *PackageLoader) ResolveImport(importPath string) (string, error) {
 
 // packageDir returns the directory for a locked package.
 func (pl *PackageLoader) packageDir(locked *LockedPackage) (string, error) {
+	if locked.IsCheckpoint() {
+		return pl.checkpointDir(locked)
+	}
 	switch locked.Source {
 	case "path":
 		// Relative (forward-slash) paths resolve against the lock's directory
@@ -149,24 +153,10 @@ func (pl *PackageLoader) packageDir(locked *LockedPackage) (string, error) {
 		// that is verified is the directory that is compiled (#1720 D4).
 		return lockedGitDir(locked)
 	case "registry":
-		// Compute cache path at runtime (portable — no absolute paths in lock file)
-		dir, err := PackageDir(locked.Name, locked.Version)
-		if err != nil || (dir != "" && func() bool { _, e := os.Stat(dir); return e != nil }()) {
-			// Fallback to stored Path for old lock files or non-standard cache locations
-			if config.PackageRoot() == "" && locked.Path != "" {
-				dir = locked.Path
-			}
-		}
-		if err != nil {
-			return "", err
-		}
-		if dir == "" {
-			return "", fmt.Errorf("registry package %s not cached; run 'ailang install %s@%s'", locked.Name, locked.Name, locked.Version)
-		}
-		if _, err := os.Stat(dir); err != nil {
-			return "", fmt.Errorf("registry package %s cache not found at %s; run 'ailang install %s@%s'", locked.Name, dir, locked.Name, locked.Version)
-		}
-		return dir, nil
+		// Shared with the content-hash check, so the directory that is
+		// verified is the directory that is compiled. Read-only: the compile
+		// gate (FetchMissingRegistryPackages) is what fetches.
+		return lockedRegistryDir(locked)
 	default:
 		return "", fmt.Errorf("unknown package source: %s", locked.Source)
 	}
@@ -320,4 +310,23 @@ func (pl *PackageLoader) LockedPackageDirs() map[string]string {
 		}
 	}
 	return dirs
+}
+
+// checkpointDir serves a checkpoint-resolved dependency from its store
+// directory, after verifying it hashes to the locked digest. It never falls
+// back to the live directory: a missing checkpoint is MOD019, a corrupt one
+// MOD020 (M-PKG-PARALLEL-AGENTS C2).
+func (pl *PackageLoader) checkpointDir(locked *LockedPackage) (string, error) {
+	dir := locked.CheckpointDir
+	if pl.verified[dir] {
+		return dir, nil
+	}
+	if _, err := VerifyCheckpoint(dir, locked.CheckpointDigest); err != nil {
+		return "", fmt.Errorf("dependency %s: %w", locked.Name, err)
+	}
+	if pl.verified == nil {
+		pl.verified = make(map[string]bool)
+	}
+	pl.verified[dir] = true
+	return dir, nil
 }

@@ -44,7 +44,7 @@ func TestIFCCallableWrittenAliasBeyondSixteen(t *testing.T) {
 	if len(p.Errors()) > 0 {
 		t.Fatal(p.Errors())
 	}
-	ts := newIFCTypes(file)
+	ts := newIFCTypes(file, nil)
 	fn := ts.fromFuncType(&ast.SimpleType{Name: "Alias40"}, "g")
 	if fn == nil || demandViolations(fn, LabelConst("email")) == 0 {
 		t.Fatal("written function demands disappeared through a finite alias chain")

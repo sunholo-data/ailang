@@ -254,3 +254,65 @@ func TestOrderedMapEdges(t *testing.T) {
 		t.Error("a numeric type must fail")
 	}
 }
+
+func TestGenerateAndChatThinkField(t *testing.T) {
+	// Default nil omits "think" for byte-exact parity with SDK goldens.
+	bDefault, err := json.Marshal(GenerateRequest{Model: "m", Prompt: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(bDefault), `"think"`) {
+		t.Fatalf("nil Think leaked onto wire: %s", bDefault)
+	}
+	bOff, err := json.Marshal(GenerateRequest{Model: "m", Prompt: "p", Think: ThinkBool(false)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(bOff), `"think":false`) {
+		t.Fatalf("Think=false missing from GenerateRequest wire JSON: %s", bOff)
+	}
+	bOn, err := json.Marshal(GenerateRequest{Model: "m", Prompt: "p", Think: ThinkBool(true)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(bOn), `"think":true`) {
+		t.Fatalf("Think=true missing from GenerateRequest wire JSON: %s", bOn)
+	}
+	bMax, err := json.Marshal(GenerateRequest{Model: "m", Prompt: "p", Think: ThinkLevel("max")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(bMax), `"think":"max"`) {
+		t.Fatalf(`Think="max" missing from GenerateRequest wire JSON: %s`, bMax)
+	}
+	bChatOff, err := json.Marshal(ChatRequest{Model: "m", Think: ThinkBool(false)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(bChatOff), `"think":false`) {
+		t.Fatalf("Think=false missing from ChatRequest wire JSON: %s", bChatOff)
+	}
+	bChatMax, err := json.Marshal(ChatRequest{Model: "m", Think: ThinkLevel("max")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(bChatMax), `"think":"max"`) {
+		t.Fatalf(`Think="max" missing from ChatRequest wire JSON: %s`, bChatMax)
+	}
+
+	// UnmarshalJSON round-trip for bool and string levels.
+	var decodedBool ThinkValue
+	if err := json.Unmarshal([]byte(`false`), &decodedBool); err != nil {
+		t.Fatalf("unmarshal bool: %v", err)
+	}
+	if decodedBool.Bool == nil || *decodedBool.Bool != false || decodedBool.String != "" {
+		t.Fatalf("decodedBool = %+v, want false", decodedBool)
+	}
+	var decodedStr ThinkValue
+	if err := json.Unmarshal([]byte(`"xhigh"`), &decodedStr); err != nil {
+		t.Fatalf("unmarshal string: %v", err)
+	}
+	if decodedStr.Bool != nil || decodedStr.String != "xhigh" {
+		t.Fatalf("decodedStr = %+v, want xhigh", decodedStr)
+	}
+}

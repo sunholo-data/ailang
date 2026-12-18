@@ -495,6 +495,25 @@ func SpecializeAny(funcName string, lambda *core.Lambda, listParam string) (core
 	return hofListStep(&core.Var{Name: listParam}, &core.Lit{Kind: core.BoolLit, Value: false}, step), specName
 }
 
+// SpecializeAll transforms all(\x -> p, xs) into a recursive function:
+//
+//	all_spec(xs) = if seq.len(xs) == 0 then true
+//	               else let h = head(xs) in let t = tail(xs) in
+//	                    if p[x -> h] then all_spec(t) else false
+func SpecializeAll(funcName string, lambda *core.Lambda, listParam string) (core.CoreExpr, string) {
+	specName := fmt.Sprintf("_all_spec_%s", funcName)
+	if len(lambda.Params) == 0 {
+		return nil, ""
+	}
+	pred := SubstituteLambdaVar(lambda.Body, lambda.Params[0], &core.Var{Name: "_hof_h"})
+	step := &core.If{
+		Cond: pred,
+		Then: &core.App{Func: &core.Var{Name: specName}, Args: []core.CoreExpr{&core.Var{Name: "_hof_t"}}},
+		Else: &core.Lit{Kind: core.BoolLit, Value: false},
+	}
+	return hofListStep(&core.Var{Name: listParam}, &core.Lit{Kind: core.BoolLit, Value: true}, step), specName
+}
+
 // SpecializeFlatMap transforms flatMap(\x -> ys, xs) into a recursive function:
 //
 //	flatMap_spec(xs) = if seq.len(xs) == 0 then []

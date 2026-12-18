@@ -11,6 +11,8 @@
 
 **Commissioning context**: A May 2026 post by Negroni Venture Studios — ["Three Camps Alike in Dignity"](https://negroniventurestudios.com/2026/05/20/three-camps-alike-in-dignity/) — surveys AI-designed programming languages that emerged independently over ~6 months and groups them into three camps: **Syntactic** (fix tokenization), **Verification** (fix correctness contracts), **Orchestration** (fix the loop around the language). The post is being actively edited; current count is **17 named languages** (post says "~20"). AILANG is explicitly listed in the Verification camp.
 
+> **Living tracker:** this survey is a snapshot from 2026-05-20. Newer languages and re-checks are in [ai-language-landscape.md](../../ai-language-landscape.md).
+
 **Talk-deadline note**: The author of this design doc is giving a talk on AI languages **the week of 2026-05-25**. The deliverable is a public comparison page + a gap-driven expansion of the eval suite that probes the camps' hypotheses empirically.
 
 ---

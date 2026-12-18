@@ -30,16 +30,14 @@ func (c *Client) generateChat(ctx context.Context, req *ai.Request, reasoning ai
 		Messages: messages,
 	}
 
-	// Set max tokens based on model type
-	maxTokens := req.MaxTokens
-	if maxTokens <= 0 {
-		maxTokens = 4096
-	}
-
-	if usesMaxCompletionTokens(req.Model) {
-		apiReq.MaxCompletionTokens = maxTokens
-	} else {
-		apiReq.MaxTokens = maxTokens
+	// Set max tokens only when explicitly specified (0 = omit so the model uses
+	// its native output limit, matching step.go and avoiding thinking-token starvation).
+	if req.MaxTokens > 0 {
+		if usesMaxCompletionTokens(req.Model) {
+			apiReq.MaxCompletionTokens = req.MaxTokens
+		} else {
+			apiReq.MaxTokens = req.MaxTokens
+		}
 	}
 
 	if req.Temperature > 0 {
@@ -57,7 +55,11 @@ func (c *Client) generateChat(ctx context.Context, req *ai.Request, reasoning ai
 	// Chat's native top-level reasoning_effort field. ReasoningNone leaves it
 	// unset (omitempty) => byte-identical body.
 	if reasoning.Kind == ai.ReasoningEffortKind {
-		apiReq.ReasoningEffort = reasoning.Effort
+		if reasoning.Effort == ai.ReasoningEffortOff {
+			apiReq.ReasoningEffort = "none"
+		} else {
+			apiReq.ReasoningEffort = reasoning.Effort
+		}
 	}
 
 	// Add structured output configuration
@@ -114,14 +116,15 @@ func (c *Client) generateChat(ctx context.Context, req *ai.Request, reasoning ai
 	}
 
 	return &ai.Response{
-		Text:                 text,
-		InputTokens:          result.Usage.PromptTokens,
-		CacheReadInputTokens: result.Usage.PromptTokensDetails.CachedTokens,
-		OutputTokens:         outputTokens,
-		TotalTokens:          result.Usage.TotalTokens,
-		ReasonTokens:         reasoningTokens,
-		FinishReason:         MapChatFinishReason(result.Choices[0].FinishReason),
-		Model:                result.Model,
-		WallMS:               res.WallMS,
+		Text:                     text,
+		InputTokens:              result.Usage.PromptTokens,
+		CacheReadInputTokens:     result.Usage.PromptTokensDetails.CachedTokens,
+		CacheCreationInputTokens: result.Usage.PromptTokensDetails.CacheWriteTokens,
+		OutputTokens:             outputTokens,
+		TotalTokens:              result.Usage.TotalTokens,
+		ReasonTokens:             reasoningTokens,
+		FinishReason:             MapChatFinishReason(result.Choices[0].FinishReason),
+		Model:                    result.Model,
+		WallMS:                   res.WallMS,
 	}, nil
 }

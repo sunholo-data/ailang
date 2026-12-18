@@ -1,0 +1,14 @@
+[package]
+name = "chess/cli"
+version = "0.1.0"
+edition = "1"
+[exports]
+modules = ["chess/cli/cli"]
+[dependencies]
+"chess/board" = { path = "../board", resolve = "checkpoint" }
+"chess/fen" = { path = "../fen", resolve = "checkpoint" }
+"chess/movegen" = { path = "../movegen", resolve = "checkpoint" }
+"chess/perft" = { path = "../perft", resolve = "checkpoint" }
+"chess/search" = { path = "../search", resolve = "checkpoint" }
+[effects]
+max = ["IO"]

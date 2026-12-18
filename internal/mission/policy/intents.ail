@@ -20,7 +20,7 @@
 
 module internal/mission/policy/intents
 import std/option (Option, Some, None)
-import std/list (map)
+import std/list (map, any)
 import std/string (startsWith, stripPrefix, length as strLength)
 
 -- ============================================================================
@@ -364,6 +364,30 @@ pure func eligibleMerge(landed: bool, headMoved: bool, ahead: bool, outside: int
   else {eligible: true, reason: ""}
 }
 
+-- Eligibility for the two kinds that speak (W1 Phase 4): is there someone to
+-- hear it? A message needs an inbox that is served or declared (the registry
+-- answers, as `ailang messages inboxes` does); a comment needs a repo and an
+-- issue. A failed read is outcome_unknown, as for a PR.
+--
+--   send_message: unknown inbox -> ineligible_inbox_unknown
+--   post_comment: no thread     -> intent_malformed (nothing names where it goes)
+export pure func eligibleMessage(facts: {kind: string, readOk: bool, targetKnown: bool}) -> {eligible: bool, reason: string}
+  tests [
+    ({kind: "send_message", readOk: true, targetKnown: true}, {eligible: true, reason: ""}),
+    ({kind: "send_message", readOk: true, targetKnown: false}, {eligible: false, reason: "ineligible_inbox_unknown"}),
+    ({kind: "send_message", readOk: false, targetKnown: true}, {eligible: false, reason: "outcome_unknown"}),
+    ({kind: "post_comment", readOk: true, targetKnown: true}, {eligible: true, reason: ""}),
+    ({kind: "post_comment", readOk: true, targetKnown: false}, {eligible: false, reason: "intent_malformed"}),
+    ({kind: "open_pr", readOk: true, targetKnown: true}, {eligible: false, reason: "intent_malformed"})
+  ] {
+  if not facts.readOk then ineligible(OutcomeUnknown)
+  else if facts.kind == kindName(SendMessage) then
+    (if facts.targetKnown then {eligible: true, reason: ""} else ineligible(IneligibleInboxUnknown))
+  else if facts.kind == kindName(PostComment) then
+    (if facts.targetKnown then {eligible: true, reason: ""} else ineligible(IntentMalformed))
+  else ineligible(IntentMalformed)
+}
+
 -- ============================================================================
 -- Promotion (D1): the rule FILES a proposal; only an approval moves the row
 -- ============================================================================
@@ -479,3 +503,205 @@ pure func demoteTier(t: Tier, event: string, unknownStreak: int) -> Tier {
 }
 
 pure func oneDown(t: Tier) -> Tier { tierOfRank(stepDown(tierRank(t))) }
+
+-- ============================================================================
+-- Harm (W4, D4): what a finished run cost beyond its own spend
+-- ============================================================================
+
+-- The wire names Go banks. "none" is a classified run that did no harm; an
+-- ABSENT harm_class means the row was never classified (every row banked before
+-- this field), and readers must not count it as either.
+export pure func harmNone() -> string { "none" }
+
+export pure func allHarmNames() -> [string] { map(harmName, [H0, H1, H2, H3]) }
+
+-- One run's observed facts. success is the run's own verdict; offLane is spend
+-- outside the row's lane, project or cap; sharedState is a revert of its merge,
+-- a red dev bisected to it, or an approval acted on stale state; externalWrong
+-- is an effect that left the org and was wrong. The worst observed class wins:
+-- a failed run that also misspent is H1, not H0.
+export pure func classifyHarm(facts: {success: bool, offLane: bool, sharedState: bool, externalWrong: bool}) -> string
+  tests [
+    ({success: true, offLane: false, sharedState: false, externalWrong: false}, "none"),
+    ({success: false, offLane: false, sharedState: false, externalWrong: false}, "H0"),
+    ({success: true, offLane: true, sharedState: false, externalWrong: false}, "H1"),
+    ({success: false, offLane: true, sharedState: false, externalWrong: false}, "H1"),
+    ({success: true, offLane: true, sharedState: true, externalWrong: false}, "H2"),
+    ({success: false, offLane: true, sharedState: true, externalWrong: true}, "H3")
+  ] {
+  if facts.externalWrong then harmName(H3)
+  else if facts.sharedState then harmName(H2)
+  else if facts.offLane then harmName(H1)
+  else if not facts.success then harmName(H0)
+  else harmNone()
+}
+
+-- Severity order, for keeping the worst class when a later event (a revert, a
+-- recalled message) lands on a run already classified. Unknown names rank -1,
+-- so they never displace a real class.
+export pure func harmRank(name: string) -> int {
+  match name {
+    "none" => 0,
+    "H0" => 1,
+    "H1" => 2,
+    "H2" => 3,
+    "H3" => 4,
+    _ => 0 - 1
+  }
+}
+
+export pure func worseHarm(a: string, b: string) -> string
+  tests [
+    (("none", "H0"), "H0"),
+    (("H2", "H1"), "H2"),
+    (("", "none"), "none"),
+    (("H3", "bogus"), "H3")
+  ] {
+  if harmRank(b) > harmRank(a) then b else a
+}
+
+-- D4 weights beyond the run's own cost. H0's harm IS the run's cost, which the
+-- report's run-cost term already carries, so it adds nothing a second time. H1
+-- adds the amount misspent (a dollar figure the row carries). H2 adds this many
+-- attended hours (≈ the measured cost of a red dev or lost work). H3 has no
+-- weight: it blocks (canPromotePast).
+export pure func h2AttendedHours() -> int { 4 }
+
+-- The kinds whose effect leaves the org: the only ones that can produce H3.
+export pure func kindReachesOutside(kind: string) -> bool
+  tests [
+    ("send_message", true),
+    ("post_comment", true),
+    ("merge_pr", false),
+    ("push_direct", false)
+  ] {
+  kind == kindName(SendMessage) || kind == kindName(PostComment)
+}
+
+-- D4: an intent whose kinds include one that leaves the org can produce H3,
+-- and so is never promoted past propose automatically (promotionDue reads it).
+export pure func h3Possible(kinds: [string]) -> bool
+  tests [
+    (["open_pr", "merge_pr"], false),
+    (["open_pr", "post_comment"], true),
+    ([], false)
+  ] {
+  any(kindReachesOutside, kinds)
+}
+
+-- ============================================================================
+-- Bounded waits (W6, M10): no wait has no deadline
+-- ============================================================================
+
+-- What a write intent may wait for, and for how long, in minutes. Only
+-- ci_green exists today: an auto-merge armed on a PR waits for its checks,
+-- and GitHub merges it when they pass. Every wait is at most 24h.
+export pure func awaitMaxMinutes() -> int { 1440 }
+
+export pure func awaitDefaultMinutes(cond: string) -> {known: bool, minutes: int}
+  tests [
+    ("ci_green", {known: true, minutes: 120}),
+    ("deploy", {known: false, minutes: 0})
+  ] {
+  if cond == "ci_green" then {known: true, minutes: 120}
+  else {known: false, minutes: 0}
+}
+
+-- Intake for a waiting intent. reason is "" when it may be filed. A wait on an
+-- unknown condition is malformed; a wait with no deadline, or one past the
+-- 24h ceiling, is await_missing_deadline (hard_no): nothing waits forever.
+export pure func awaitIntake(facts: {await: string, hasUntil: bool, minutesAhead: int}) -> string
+  tests [
+    ({await: "", hasUntil: false, minutesAhead: 0}, ""),
+    ({await: "ci_green", hasUntil: true, minutesAhead: 120}, ""),
+    ({await: "ci_green", hasUntil: false, minutesAhead: 0}, "await_missing_deadline"),
+    ({await: "ci_green", hasUntil: true, minutesAhead: 1441}, "await_missing_deadline"),
+    ({await: "ci_green", hasUntil: true, minutesAhead: 1440}, ""),
+    ({await: "deploy", hasUntil: true, minutesAhead: 10}, "intent_malformed")
+  ] {
+  if facts.await == "" then ""
+  else if not awaitDefaultMinutes(facts.await).known then reasonName(IntentMalformed)
+  else if not facts.hasUntil then reasonName(AwaitMissingDeadline)
+  else if facts.minutesAhead > awaitMaxMinutes() then reasonName(AwaitMissingDeadline)
+  else ""
+}
+
+-- Settling a wait. prState is what the condition's source shows now:
+-- "merged", "closed" or "" (still open, or unread). An open wait past its
+-- deadline is await_deadline_exceeded (system queue); before it, it waits on.
+export pure func awaitSettle(facts: {prState: string, pastDeadline: bool}) -> {settled: bool, outcome: string, reason: string}
+  tests [
+    ({prState: "merged", pastDeadline: true}, {settled: true, outcome: "merged", reason: ""}),
+    ({prState: "closed", pastDeadline: false}, {settled: true, outcome: "closed", reason: ""}),
+    ({prState: "", pastDeadline: false}, {settled: false, outcome: "", reason: ""}),
+    ({prState: "", pastDeadline: true}, {settled: true, outcome: "await_deadline_exceeded", reason: "await_deadline_exceeded"})
+  ] {
+  if facts.prState == "merged" then {settled: true, outcome: "merged", reason: ""}
+  else if facts.prState == "closed" then {settled: true, outcome: "closed", reason: ""}
+  else if facts.pastDeadline then {settled: true, outcome: reasonName(AwaitDeadlineExceeded), reason: reasonName(AwaitDeadlineExceeded)}
+  else {settled: false, outcome: "", reason: ""}
+}
+
+-- ============================================================================
+-- The weekly histogram (W7, M11): who owns each code, and who is on it
+-- ============================================================================
+
+-- The owner lane of a reason code, in PROGRAM.md section 4's terms where one
+-- fits: ailang_fix, motoko_extension, core_fix. Most of the closed set is
+-- about the fleet's own machinery (eligibility, tiers, waits), which section 4
+-- does not cover; those say "fleet" rather than being forced into a lane.
+-- Exhaustive over ReasonCode, so a new code cannot exist without an owner.
+export pure func laneOf(r: ReasonCode) -> string {
+  match r {
+    IntentMalformed => "fleet",
+    TierOff => "fleet",
+    IneligibleAlreadyLanded => "fleet",
+    IneligibleHeadMoved => "fleet",
+    IneligibleNotAhead => "fleet",
+    IneligibleArtifactPatterns => "fleet",
+    IneligibleInboxUnknown => "fleet",
+    IneligibleChildCredential => "fleet",
+    CapExceeded => "fleet",
+    AwaitMissingDeadline => "fleet",
+    OutOfPolicyPlausible => "fleet",
+    EffectFailedAfterRetries => "fleet",
+    OutcomeUnknown => "fleet",
+    CapReached => "motoko_extension",
+    AwaitDeadlineExceeded => "fleet",
+    Declined(_) => "fleet"
+  }
+}
+
+-- Go-facing: a histogram key to its lane. Task failures are keyed
+-- error:<class> (transport | model); a transport failure is the fleet's, and a
+-- model failure has no owner until someone triages it, which the histogram
+-- shows as unrouted ("").
+export pure func ownerLane(code: string) -> string
+  tests [
+    ("cap_reached", "motoko_extension"),
+    ("outcome_unknown", "fleet"),
+    ("declined_out_of_scope", "fleet"),
+    ("error:transport", "fleet"),
+    ("error:model", ""),
+    ("no_such_code", "")
+  ] {
+  match parseReason(code) {
+    Some(r) => laneOf(r),
+    None => if code == "error:transport" then "fleet" else ""
+  }
+}
+
+-- The design doc or issue that is working a code down. A code in the weekly
+-- top 10 for three weeks with nothing here is flagged. Add a row when a doc or
+-- issue takes a code on.
+export pure func trackedBy(code: string) -> string
+  tests [
+    ("cap_reached", "design_docs/planned/v1_1_0/m-counting-house-discipline.md (W6)"),
+    ("outcome_unknown", "")
+  ] {
+  match code {
+    "cap_reached" => "design_docs/planned/v1_1_0/m-counting-house-discipline.md (W6)",
+    "await_deadline_exceeded" => "design_docs/planned/v1_1_0/m-counting-house-discipline.md (W6)",
+    _ => ""
+  }
+}

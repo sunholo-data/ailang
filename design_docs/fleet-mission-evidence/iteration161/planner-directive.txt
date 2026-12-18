@@ -1,0 +1,44 @@
+MISSION-ROLE: planner
+
+You are the PLANNER for fleet mission iteration 161 (repo sunholo-data/ailang; this worktree is a detached checkout of origin/dev 433529cd1). Produce ONE file: `plan_iter161.md` at the worktree root. Do NOT edit any other file. Do NOT run any git write operation (add/commit/stash/checkout/reset). The controller owns all git operations. Do not run any test suite with an injected mktemp failure from this worktree's root (see "Safety" below); reading files and running `/bin/bash -n` or the unmodified suites is fine.
+
+## The item: an attended ruling, not a ticket
+
+Decision D-FLEET-50 in `design_docs/fleet-mission.md` was RESOLVED by Mark (attended, 2026-12-01) as option A, verbatim:
+
+> the fleet may fix a harness defect it found first-hand with no product-mission ticket; fix tools/launchd/test_mission_base.sh next fire as an in-scope item (tools/launchd/**): fail loudly on a mktemp failure, assert the directory exists before cd, and audit the other launchd suites for the same mktemp-then-cd shape.
+
+## Controller's first-party measurements (outside any sandbox, today, base 433529cd1)
+
+1. Incident (fleet iteration 155, `design_docs/fleet-mission-evidence/iteration155/incident-disk-full.md`): with the rig disk full, `tools/launchd/test_mission_base.sh` `tmpdir()` (line 16: `tmpdir() { mktemp -d "${TMPDIR:-/tmp}/mission-base.XXXXXX"; }`) returned empty; `scratch_clone()` then ran `git init`, `cd "$d"` (a no-op for an empty string), `git config user.email test@test`, `git commit -qm A` and `git update-ref refs/remotes/origin/dev HEAD` IN THE CALLER'S REPO. Read that incident file.
+2. On the rig's `/bin/bash` 3.2.57: `cd "" && pwd -P` exits 0 and prints the CURRENT directory. Measured: `cd /tmp; x=$(cd "" && pwd -P)` gives `rc=0 x=[/private/tmp]`.
+3. Consequence, worse than item 1: three suites use `T=$(cd "$(mktemp -d)" && pwd -P)` and then delete `$T` on exit. On a mktemp failure `T` becomes the caller's CWD (normally the repo checkout) and the EXIT trap runs `rm -rf` on it. `${T:?}` does not help: T is non-empty.
+   - `tools/launchd/test_mission_worktree.sh:12` — `T=$(cd "$(mktemp -d)" && pwd -P); trap 'rm -rf "$T"' EXIT`
+   - `tools/launchd/test_mission_slots.sh:12` — same assignment; line 15 `finish()` runs `rm -rf "${T:?}" "${TMPROOT:?}"`
+   - `tools/launchd/test_mission_fire_env.sh:15` — same assignment; line 16 trap `chmod -R u+w "${T:?}"; rm -rf "${T:?}"`
+4. Inventory: the `LAUNCHD_SUITES` list in `make/test.mk` (lines 75-138) names 63 suite files. 49 of them contain `mktemp`, 99 lines in total. 75 of those lines carry no `||` on the same line. Many are harmless (a later write to `"$T/x"` fails), but some feed `cd`, `git -C`, `rm -rf` or `trap`. Regenerate this inventory yourself with `/bin/bash` (the interactive shell is zsh and does not word-split):
+   `/bin/bash -c 'for f in $(sed -n "/^LAUNCHD_SUITES :=/,/^LAUNCHD_SERIAL_SUITES/p" make/test.mk | grep -o "[A-Za-z0-9_./-]*\.sh"); do grep -n mktemp "$f" /dev/null; done'`
+5. Production launchd scripts are already guarded (`|| exit`, `|| return`, `|| die`) except `tools/launchd/install_coordinator.sh:228` `RENDERED="$(mktemp -t ailang-coord-plist.XXXXXX)"`.
+6. Fleet write scope (enforced by the pre-push scope guard): `tools/launchd/**`, `scripts/hooks/**`, `scripts/mission_*`, `scripts/test_mission_*`, `.claude/skills/sprint-*/**`, `.claude/skills/mission-*/**`, `make/test.mk`, `changelogs/**`, `design_docs/**`. OUT of scope even though they are in LAUNCHD_SUITES: `tools/ci/test_require_checks.sh`, `scripts/test_worktree_sweep.sh`, `tools/attended/**`, `tools/eval/**`, `make/code-health.mk`, `scripts/check_*`. Out-of-scope files must not be edited; list any defect found in them as a REPORT row only.
+7. Existing CI gate `make check-tmpfile-hygiene` (`scripts/check_tmpfile_hygiene.sh`) is a different concept (fixed /tmp paths in make recipes) and is out of scope; do not extend it.
+8. The bash-3.2 CI job runs `make test-launchd-drivers` with no Go toolchain, via `tools/launchd/lib/run-suites.sh` and `tools/launchd/lib/suite-env.sh`. A new suite is wired by adding it to `LAUNCHD_SUITES`.
+
+## What the plan must decide and specify
+
+1. **The design, five sentences or fewer.** Requirements:
+   - One shared guard rather than 49 hand-written variants (systemic fix). Decide where it lives (suggestion: `tools/launchd/lib/test-tmp.sh` exporting a function such as `mc_test_mktemp_d <label>` that prints a directory and returns non-zero, with a stderr `FATAL` line, unless mktemp exited 0, printed a non-empty path, the path is an existing directory, and its physical path differs from the caller's `pwd -P`). Account for the fact that `exit` inside `$( … )` exits only the subshell, so every call site still needs `T=$(mc_test_mktemp_d x) || exit 1` (or `|| return 1` in a function). Say how suites outside `tools/launchd/` (e.g. `scripts/hooks/test_*.sh`, `scripts/test_mission_*.sh`, `.claude/skills/sprint-*/scripts/test_*.sh`) locate the helper robustly from their own path.
+   - Note `local d=$(…)` masks the exit status in bash; call sites inside functions must declare and assign separately.
+   - Decide whether single-file `mktemp` (not `-d`) sites get the same treatment (recommended: yes for any site whose result is later used as a path to write, `cd`, `rm`, `trap` or pass to git).
+2. **Which sites change.** A table: every in-scope suite file with a `mktemp` line, what the result feeds (`cd` / git / `rm -rf` / trap / write-only), and the change. The three item-3 suites and `test_mission_base.sh` first. Include `install_coordinator.sh:228`. List out-of-scope hits as REPORT rows.
+3. **A durable lint suite**, e.g. `tools/launchd/test_mktemp_guard.sh`, added to `LAUNCHD_SUITES`. It fails if any in-scope launchd suite file calls `mktemp` other than through the guard or with an explicit same-line guard. Specify exactly what counts as guarded, and how it avoids false positives on comments. It must have its own mutation controls: fixture files (created under its own guarded temp dir) with an unguarded `T=$(mktemp -d)`, with `T=$(cd "$(mktemp -d)" && pwd -P)`, with `local d=$(mktemp -d)`, and a guarded one; the lint must red on each bad fixture and pass the good one, and it must red if its file list comes back empty (anti-vacuity).
+4. **A behaviour test of the guard itself**, in the same or a sibling suite: with a PATH-shim `mktemp` that exits 1 and prints nothing, and separately one that exits 0 but prints an empty line, and one that prints a path that does not exist, the guard returns non-zero with a FATAL line. Plus at least `test_mission_base.sh`'s `scratch_clone` and one of the item-3 suites exercised end to end under the failing shim (see Safety).
+5. **Safety of the failure-injection tests (non-negotiable).** The defect under test writes into or deletes the caller's CWD. Every failure-injection run must therefore `cd` into a throwaway sentinel directory (itself created through the guard) before running the code under test, so a broken guard damages only that sentinel. The assertion is an OBSERVATION, not a seeded write: record the sentinel's file listing and the caller repo's `git rev-parse HEAD`, `git config --local --get user.email` (absent is a legitimate reading) and `git rev-parse refs/remotes/origin/dev` before and after, and require them unchanged; never write a marker into the real repo or `$HOME`.
+6. **Mutation drills** the executor must run and report (each: the mutation, the arm that reds, then restore): (a) remove the guard from `test_mission_base.sh`'s `tmpdir`; (b) restore the `T=$(cd "$(mktemp -d)" && pwd -P)` form in one item-3 suite; (c) drop the non-empty check in the helper; (d) drop the "differs from caller's CWD" check in the helper; (e) empty the lint's file list. State which arm must red for each.
+7. **Milestones** (two or three), each with acceptance criteria and the gate list:
+   - `make test-launchd-drivers` rc 0 (the controller is baselining it at 433529cd1 now; the executor will be told the result);
+   - `/bin/bash -n` on every changed file;
+   - `shellcheck -S error` on every changed file rc 0, and no NEW `shellcheck` finding versus base on changed files (state how to compare: run on base copy and changed copy, diff the finding lists by code);
+   - `make check-changelog` rc 0 with a fragment `changelogs/unreleased/2026-12-01-launchd-suites-mktemp-guard.md` (`### Fixed — …`).
+8. **Risks**: name what could break (a suite that legitimately relied on mktemp in a sourced lib, a suite that runs under `set -e`, suites run by `suite-env.sh` with a clean env and possibly no TMPDIR), and how the plan handles each.
+
+Keep the plan under about 250 lines. Every claim about the current code needs the command you ran and what it printed (an empty grep needs a known-positive control in the same command). Write the plan, then stop.

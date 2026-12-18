@@ -3,7 +3,9 @@
 # The blocks are awk-extracted from the file, never retyped: a retyped copy tests the copy.
 set -uo pipefail
 
-SP="$(cd "$(dirname "$0")" && pwd)"
+SP=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$SP/lib/test-tmp.sh" || exit 1
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 # MC_NOTIFY_DRIVER: a scratch copy of the driver, for mutation drills (same as MC_CAPACITY_DRIVER).
 DRV="${MC_NOTIFY_DRIVER:-$REPO_ROOT/tools/launchd/mission-control.sh}"
@@ -115,9 +117,12 @@ run() { # $1=block  $2=degraded-value  -> prints trace; env AILANG_RC/GH_RC/ISSU
   # STATE_DIR, so two arms sharing it would let the first arm's episode marker silently
   # suppress the second's notice — an arm passing because it was deduped, not because the
   # code is right.
-  local state_dir; state_dir=$(mktemp -d)
-  local mc_trace; mc_trace=$(mktemp)
-  local attempt_file; attempt_file=$(mktemp)
+  local state_dir
+  state_dir=$(mc_test_mktemp_d driver-notify) || return 1
+  local mc_trace
+  mc_trace=$(mc_test_mktemp_f driver-notify) || return 1
+  local attempt_file
+  attempt_file=$(mc_test_mktemp_f driver-notify) || return 1
   MC_TRACE_FILE="$mc_trace" MC_ATTEMPT_FILE="$attempt_file" /bin/bash -c '
     set -uo pipefail
     . "$MC_BND"   # _mc_bounded (M2 production wraps the D-60 sends)
@@ -161,8 +166,10 @@ run_drift() { # $1=status $2=drift $3=threshold $4=state-value (absent for no fi
   RUN_SEQ=$((${RUN_SEQ:-0}+1))
   rm -rf "$state_dir"; mkdir -p "$state_dir"
   if [ "$4" != absent ]; then printf '%s\n' "$4" > "$state_dir/pin-drift"; fi
-  local mc_trace; mc_trace=$(mktemp)
-  local attempt_file; attempt_file=$(mktemp)
+  local mc_trace
+  mc_trace=$(mc_test_mktemp_f driver-notify) || return 1
+  local attempt_file
+  attempt_file=$(mc_test_mktemp_f driver-notify) || return 1
   MC_TRACE_FILE="$mc_trace" MC_ATTEMPT_FILE="$attempt_file" /bin/bash -c '
     set -uo pipefail
     . "$MC_BND"   # _mc_bounded
@@ -223,7 +230,8 @@ run_age() {
   RUN_SEQ=$((${RUN_SEQ:-0}+1))
   rm -rf "$state_dir"; mkdir -p "$state_dir"
   if [ "$4" != absent ]; then printf '%s\n' "$4" > "$state_dir/pin-age"; fi
-  local mc_trace; mc_trace=$(mktemp)
+  local mc_trace
+  mc_trace=$(mc_test_mktemp_f driver-notify) || return 1
   MC_TRACE_FILE="$mc_trace" /bin/bash -c '
     set -uo pipefail
     . "$MC_BND"   # _mc_bounded
@@ -261,13 +269,16 @@ run_age() {
 # MC_TRACE_FILE (so sends are attributable to a single fire), echoed as fire-delimited
 # blocks so the four assertions can scope state files AND per-type sends per step.
 run_both() { # $1..$8 = four (drift,age) pairs
-  local state_dir; state_dir=$(mktemp -d)
-  local out; out=$(mktemp)
+  local state_dir
+  state_dir=$(mc_test_mktemp_d driver-notify) || return 1
+  local out
+  out=$(mc_test_mktemp_f driver-notify) || return 1
   local i=1
   while [ $i -le 4 ]; do
     eval "local _d=\"\$$((i*2-1))\""
     eval "local _a=\"\$$((i*2))\""
-    local t; t=$(mktemp)
+    local t
+    t=$(mc_test_mktemp_f driver-notify) || return 1
     printf "===FIRE:%s===\n" "$i" >> "$out"
     MC_TRACE_FILE="$t" /bin/bash -c '
       set -uo pipefail
@@ -308,7 +319,7 @@ _fireblock() {
 }
 
 echo "== pin notice =="
-T=$(run pin_block "- driver pin: FAILED")
+T=$(run pin_block "- driver pin: FAILED") || exit 1
 check "fires on both channels (ailang)"     "$T" "AILANG:messages send controlplane"
 check "posts to the bookkeeping issue"      "$T" "GH:issue comment 635"
 check "titled as UNPINNED"                  "$T" "driver ran UNPINNED"
@@ -318,32 +329,32 @@ check "names the tracking issue"            "$T" "#558"
 check "positive control: unified medium shows genuine AILANG fire (checkno would FAIL)" "$T" "AILANG:"
 
 echo "== pin notice: SILENT when healthy (the control) =="
-T=$(run pin_block "")
+T=$(run pin_block "") || exit 1
 checkno "no ailang call"                    "$T" "AILANG:"
 checkno "no gh call"                        "$T" "GH:"
 
 echo "== failed post is LOUD, and never aborts =="
-T=$(AILANG_RC=1 run pin_block "- x")
+T=$(AILANG_RC=1 run pin_block "- x") || exit 1
 check "warns on send failure"               "$T" "LOG:WARNING: driver-pin notice FAILED to send"
 check "block still exits 0"                 "$T" "RC:0"
 check "retry: attempts recorded across subshells (file counter)" "$T" "ATTEMPTS:3"
-T=$(GH_RC=1 run pin_block "- x")
+T=$(GH_RC=1 run pin_block "- x") || exit 1
 check "warns on issue failure"              "$T" "LOG:WARNING: driver-pin notice FAILED to post"
 check "block still exits 0"                 "$T" "RC:0"
 
 echo "== unset issue warns rather than silently skipping =="
-T=$(ISSUE= run pin_block "- x")
+T=$(ISSUE= run pin_block "- x") || exit 1
 check "warns on unset issue"                "$T" "MISSION_GH_ISSUE is unset"
 checkno "no gh call attempted"              "$T" "GH:issue"
 
 echo "== REGRESSION: lane block still works through the extracted _mc_notify =="
-T=$(run lane_block "- codex lane down")
+T=$(run lane_block "- codex lane down") || exit 1
 check "lane fires on ailang"                "$T" "AILANG:messages send controlplane"
 checkno "lane does NOT comment on the issue (digest carries it)" "$T" "GH:issue"
 check "lane sets the digest routing note"   "$T" "ROUTING:lanes degraded: codex lane down"
 check "lane keeps its own title"            "$T" "executor/planner lane degraded"
 check "lane logs its summary"               "$T" "LOG:LANE DEGRADED this fire"
-T=$(run lane_block "")
+T=$(run lane_block "") || exit 1
 checkno "lane SILENT when healthy"          "$T" "AILANG:"
 check "no routing note when healthy"        "$T" "ROUTING:
 ATTEMPTS"
@@ -361,8 +372,10 @@ run_episode_seq() { # $1=block; remaining args = ledger values, in fire order ("
   local block="$1"; shift
   local state_dir="$LAB/epstate.$$.$block"
   rm -rf "$state_dir"; mkdir -p "$state_dir"
-  local mc_trace; mc_trace=$(mktemp)
-  local attempt_file; attempt_file=$(mktemp)
+  local mc_trace
+  mc_trace=$(mc_test_mktemp_f driver-notify) || return 1
+  local attempt_file
+  attempt_file=$(mc_test_mktemp_f driver-notify) || return 1
   MC_TRACE_FILE="$mc_trace" MC_ATTEMPT_FILE="$attempt_file" /bin/bash -c '
     set -uo pipefail
     . "$MC_BND"
@@ -395,17 +408,17 @@ run_episode_seq() { # $1=block; remaining args = ledger values, in fire order ("
   rm -rf "$state_dir" "$mc_trace" "$attempt_file"
 }
 
-T=$(run_episode_seq lane_block "- codex lane down" "- codex lane down" "- planner lane down" "")
+T=$(run_episode_seq lane_block "- codex lane down" "- codex lane down" "- planner lane down" "") || exit 1
 check "lane ep: first fire announces"           "$T" "PHASE1:sends=1 marker=present"
 check "lane ep: second identical fire suppressed" "$T" "PHASE2:sends=0 marker=present suppressed=yes"
 check "lane ep: changed reason re-announces"    "$T" "PHASE3:sends=1 marker=present suppressed=no"
 check "lane ep: heal clears the marker"         "$T" "PHASE4:sends=0 marker=absent"
 checkno "lane ep: heal announces nothing"       "$T" "PHASE4:sends=1"
 
-T=$(run_episode_seq lane_block "- codex lane down rc=17" "- codex lane down rc=99")
+T=$(run_episode_seq lane_block "- codex lane down rc=17" "- codex lane down rc=99") || exit 1
 check "lane ep: moving rc (digit strip) does not re-announce" "$T" "PHASE2:sends=0 marker=present suppressed=yes"
 
-T=$(run_episode_seq pin_block "- driver pin: FAILED" "- driver pin: FAILED" "- driver pin: FAILED (other clone)" "")
+T=$(run_episode_seq pin_block "- driver pin: FAILED" "- driver pin: FAILED" "- driver pin: FAILED (other clone)" "") || exit 1
 check "pin ep: first fire announces"            "$T" "PHASE1:sends=1 marker=present"
 check "pin ep: second identical fire suppressed" "$T" "PHASE2:sends=0 marker=present suppressed=yes"
 check "pin ep: changed reason re-announces"     "$T" "PHASE3:sends=1 marker=present suppressed=no"
@@ -415,7 +428,7 @@ echo "== RC capture: not masked by printf (G2) =="
 # Drop the STATE_DIR assignment; the sourced pin_block reads $STATE_DIR for spool/episode
 # gating, so under `set -u` it aborts rc=1. With the old code the `$?`-after-`printf`
 # masked this as RC:0; the capture-before-printf fix must surface RC:1.
-_rc_trace=$(mktemp)
+_rc_trace=$(mc_test_mktemp_f driver-notify) || exit 1
 T=$(AILANG_RC=1 MC_TRACE_FILE="$_rc_trace" /bin/bash -c '
     set -uo pipefail
     . "$MC_BND"   # _mc_bounded
@@ -441,24 +454,24 @@ check "RC capture: block failure visible, not masked by printf" "$T" "RC:1"
 # ships. Without it, moving run()'s `_blk_rc=$?` back after the printfs leaves the suite
 # fully green (measured 37/0 before this arm existed).
 export MC_RUN_UNSET_STATE=1
-_rc_run=$(run pin_block "- x")
+_rc_run=$(run pin_block "- x") || exit 1
 unset MC_RUN_UNSET_STATE
 check "RC capture: run() itself surfaces a failing block, not printf's status" "$_rc_run" "RC:1"
 
 echo "== held pin source-clone drift =="
-T=$(run_drift pinned 170 25 absent)
+T=$(run_drift pinned 170 25 absent) || exit 1
 case "$T" in *"DECISION_RC:0"*"AILANG:messages send controlplane"*"GH:issue comment 635"*"/source/ailang-motoko"*"170"*) ok "drift-a: first threshold notice reaches both channels with path/count";; *) bad "drift-a: first threshold notice reaches both channels with path/count" "$(printf '%s' "$T"|tr '\n' '|')";; esac
-T=$(run_drift pinned 170 25 170)
+T=$(run_drift pinned 170 25 170) || exit 1
 arm_ok "drift-b: equal state dedupes" "$T" "STATE:170" "AILANG:" "GH:"
-T=$(run_drift pinned 340 25 170)
+T=$(run_drift pinned 340 25 170) || exit 1
 arm_ok "drift-c: doubling notifies" "$T" "AILANG:messages send controlplane" "STATE:170"
-T=$(run_drift pinned 3 25 170)
+T=$(run_drift pinned 3 25 170) || exit 1
 arm_ok "drift-d: below threshold is silent and re-arms" "$T" "STATE:absent" "AILANG:" "GH:"
-T=$(run_drift disabled 170 25 absent)
+T=$(run_drift disabled 170 25 absent) || exit 1
 arm_ok "drift-e: disabled pin is silent" "$T" "STATE:absent" "AILANG:" "GH:"
-T=$(run_drift pinned '?' 25 absent)
+T=$(run_drift pinned '?' 25 absent) || exit 1
 arm_ok "drift-f: unknown drift is log-only" "$T" "LOG:driver pin drift: unknown" "AILANG:" "GH:"
-T=$(run_drift STALE 170 25 absent)
+T=$(run_drift STALE 170 25 absent) || exit 1
 case "$T" in *"DECISION_RC:0"*"driver ran UNPINNED"*) case "$T" in *"source clone drifted"*) bad "drift-g: STALE keeps original notice only" "$(printf '%s' "$T"|tr '\n' '|')";; *) ok "drift-g: STALE keeps original notice only";; esac;; *) bad "drift-g: STALE keeps original notice only" "$(printf '%s' "$T"|tr '\n' '|')";; esac
 
 # drift-h: the body must name the SOURCE CLONE, never $REPO. On the pinned pass pin-root.sh has
@@ -466,20 +479,20 @@ case "$T" in *"DECISION_RC:0"*"driver ran UNPINNED"*) case "$T" in *"source clon
 # from $REPO tells the human to reconcile a detached throwaway whose drift is 0 by construction.
 # Measured live 2026-08-23: MISSION_WORKDIR=/Users/.../.ailang-driver-pin/motoko while
 # AILANG_DRIVER_SRC=/Users/.../dev/sunholo-data/ailang-motoko at 170 behind.
-T=$(run_drift pinned 170 25 absent)
+T=$(run_drift pinned 170 25 absent) || exit 1
 arm_ok "drift-h: notice names the source clone, not the pin worktree" "$T" "/source/ailang-motoko" "/pinned/driver-worktree"
 
 # drift-i: a threshold of 0 persists a previous of 0, after which `-ge $((0 * 2))` is TRUE on every
 # fire — the post-every-90-minutes outcome the doubling rule exists to prevent, reached through the
 # block's own config knob. The floor coerces it to 25, so a drift of 3 is BELOW threshold and stays
 # silent. Remove the floor and this arm reds, because 3 -ge 0 notifies.
-T=$(run_drift pinned 3 0 absent)
+T=$(run_drift pinned 3 0 absent) || exit 1
 arm_ok "drift-i: a non-positive threshold is floored, not obeyed" "$T" "using 25" "AILANG:" "GH:"
 
 # drift-j: PIN_DRIFT unset under `set -u` must be handled, not abort. Unreachable through
 # pin-root.sh today (it sets PIN_STATUS and PIN_DRIFT on consecutive lines) — pinned here so the
 # invariant is enforced rather than assumed, per the evaluator's finding 4.
-_drj_trace=$(mktemp)
+_drj_trace=$(mc_test_mktemp_f driver-notify) || exit 1
 T=$(MC_TRACE_FILE="$_drj_trace" /bin/bash -c '
     set -uo pipefail
     . "$MC_BND"   # _mc_bounded
@@ -502,7 +515,8 @@ arm_ok "drift-j: unset PIN_DRIFT is log-only, not a set -u abort" "$T" "LOG:driv
 
 # --- M2: PIN_AGE consumer arms (AC-E..M, AC-O, AC-Q notice) ---------------
 echo "== age state paths =="
-_apv=$(mktemp -d); _apm=$(mktemp -d)
+_apv=$(mc_test_mktemp_d driver-notify) || exit 1
+_apm=$(mc_test_mktemp_d driver-notify) || exit 1
 STATE_DIR="$_apv" MISSION_NAME=v1 . "$LAB/state_paths.sh"
 if [ "$PIN_AGE_FILE" = "$_apv/mission-control.pin-age" ]; then
   ok "age-paths-v1: v1 resolves mission-control.pin-age"
@@ -528,7 +542,7 @@ fi
 rm -rf "$_apv" "$_apm"
 
 echo "== age notification arms =="
-T=$(run_age pinned 25 25 absent)
+T=$(run_age pinned 25 25 absent) || exit 1
 case "$T" in
   *"AILANG:messages send controlplane"*"driver pin is stale (25 behind)"*"GH:issue comment 635"*)
     ok "age-a: first threshold age notice reaches both channels with count";;
@@ -551,38 +565,38 @@ case "$T" in
   *"AGE_STATE:25"*) ok "age-a: age state stores 25";;
   *) bad "age-a: age state stores 25" "$(printf '%s' "$T"|tr '\n' '|')";; esac
 
-T=$(run_age pinned 170 25 170)
+T=$(run_age pinned 170 25 170) || exit 1
 arm_ok "age-b: equal age dedupes, state unchanged, no sends" "$T" "AGE_STATE:170" "AILANG:" "GH:"
 case "$T" in *"deduped until doubling from 170"*) ok "age-b: dedupe is logged positively with the previous count";; *) bad "age-b: dedupe is logged positively with the previous count" "$(printf '%s' "$T"|tr '\n' '|')";; esac
 
-T=$(run_age pinned 340 25 170)
+T=$(run_age pinned 340 25 170) || exit 1
 case "$T" in *"AGE_STATE:340"*"AILANG:messages send controlplane"*"driver pin is stale (340 behind)"*"GH:issue comment 635"*) ok "age-c: doubling notifies both channels and stores 340";; *) bad "age-c: doubling notifies both channels and stores 340" "$(printf '%s' "$T"|tr '\n' '|')";; esac
-T=$(run_age pinned 339 25 170)
+T=$(run_age pinned 339 25 170) || exit 1
 arm_ok "age-c2: one below doubling (339) dedupes" "$T" "AGE_STATE:170" "AILANG:" "GH:"
 
-T=$(run_age pinned 3 25 170)
+T=$(run_age pinned 3 25 170) || exit 1
 arm_ok "age-d: below threshold re-arms and removes age state" "$T" "AGE_STATE:absent" "AILANG:" "GH:"
-T=$(run_age pinned 25 25 absent)
+T=$(run_age pinned 25 25 absent) || exit 1
 case "$T" in *"AGE_STATE:25"*"AILANG:messages send controlplane"*"driver pin is stale (25 behind)"*"GH:issue comment 635"*) ok "age-d-followup: threshold age emits again after re-arm";; *) bad "age-d-followup: threshold age emits again after re-arm" "$(printf '%s' "$T"|tr '\n' '|')";; esac
 
-T=$(run_age pinned '?' 25 170)
+T=$(run_age pinned '?' 25 170) || exit 1
 case "$T" in *"AGE_STATE:170"*) arm_ok "age-f: unknown age is log-only and preserves state" "$T" "LOG:driver pin age: unknown" "AILANG:" "GH:";; *) bad "age-f: unknown age is log-only and preserves state" "$(printf '%s' "$T"|tr '\n' '|')";; esac
-T=$(run_age pinned abc 25 170)
+T=$(run_age pinned abc 25 170) || exit 1
 case "$T" in *"AGE_STATE:170"*) arm_ok "age-f2: malformed age is log-only and preserves state" "$T" "LOG:driver pin age: unknown" "AILANG:" "GH:";; *) bad "age-f2: malformed age is log-only and preserves state" "$(printf '%s' "$T"|tr '\n' '|')";; esac
 
-T=$(run_age pinned 3 0 absent)
+T=$(run_age pinned 3 0 absent) || exit 1
 check "age-i1: zero warn is floored loudly to 25" "$T" "AILANG_DRIVER_AGE_WARN='0' is not a positive integer; using 25"
-T=$(run_age pinned 3 -1 absent)
+T=$(run_age pinned 3 -1 absent) || exit 1
 check "age-i2: negative warn is floored loudly to 25" "$T" "AILANG_DRIVER_AGE_WARN='-1' is not a positive integer; using 25"
-T=$(run_age pinned 3 abc absent)
+T=$(run_age pinned 3 abc absent) || exit 1
 check "age-i3: malformed warn is floored loudly to 25" "$T" "AILANG_DRIVER_AGE_WARN='abc' is not a positive integer; using 25"
-T=$(run_age pinned 3 '' absent)
+T=$(run_age pinned 3 '' absent) || exit 1
 checkno "age-i4: unset warn defaults quietly (no floor log)" "$T" "is not a positive integer"
-T=$(run_age pinned 3 2 absent)
+T=$(run_age pinned 3 2 absent) || exit 1
 case "$T" in *"AILANG:messages send controlplane"*"driver pin is stale (3 behind)"*) ok "age-i5: positive override below 25 stays valid (2 emits at age 3)";; *) bad "age-i5: positive override below 25 stays valid (2 emits at age 3)" "$(printf '%s' "$T"|tr '\n' '|')";; esac
 
 # age-j: PIN_AGE genuinely unset under `set -u` (drift-j's standalone heredoc shape).
-_agj_trace=$(mktemp)
+_agj_trace=$(mc_test_mktemp_f driver-notify) || exit 1
 T=$(MC_TRACE_FILE="$_agj_trace" /bin/bash -c '
     set -uo pipefail
     . "$MC_BND"
@@ -605,18 +619,18 @@ arm_ok "age-j: unset PIN_AGE under set -u is log-only, not an abort" "$T" "LOG:d
 
 # previous state ABSENT on purpose: with prev=170 the doubling dedupe hid a deleted status guard
 # (MUT-R survived the drill at iter-354); absent state makes the guard the only suppressor.
-T=$(run_age STALE 30 25 absent)
+T=$(run_age STALE 30 25 absent) || exit 1
 case "$T" in *"AGE_STATE:absent"*"driver ran UNPINNED"*)
   case "$T" in *"driver pin is stale"*) bad "age-m1: STALE skips age with no pin-age send, state untouched" "$(printf '%s' "$T"|tr '\n' '|')";; *) ok "age-m1: STALE skips age with no pin-age send, state untouched";; esac;;
   *) bad "age-m1: STALE skips age with no pin-age send, state untouched" "$(printf '%s' "$T"|tr '\n' '|')";; esac
 case "$T" in *"driver ran UNPINNED"*) ok "age-m2: the original pin-failure notice still works";; *) bad "age-m2: the original pin-failure notice still works" "$(printf '%s' "$T"|tr '\n' '|')";; esac
-T=$(run_age disabled 30 25 absent)
+T=$(run_age disabled 30 25 absent) || exit 1
 arm_ok "age-m3: disabled skips age silently with state untouched" "$T" "AGE_STATE:absent" "AILANG:" "GH:"
 
 # AC-L: four sequential fires over ONE shared STATE_DIR; both state files AND the per-type
 # sends are asserted at EACH step (titles: `source clone drifted` vs `driver pin is stale`).
 echo "== age-independent (AC-L) =="
-T=$(run_both 170 30 170 60 340 60 340 3)
+T=$(run_both 170 30 170 60 340 60 340 3) || exit 1
 _fb=$(_fireblock "$T" 1)
 case "$_fb" in *"DRIFT_STATE:170"*"AGE_STATE:30"*"pinned source clone drifted (170 behind)"*"driver pin is stale (30 behind)"*) ok "age-independent-1: drift 170 + age 30 emits both notices";; *) bad "age-independent-1: drift 170 + age 30 emits both notices" "$(printf '%s' "$_fb"|tr '\n' '|')";; esac
 _fb=$(_fireblock "$T" 2)
@@ -633,7 +647,7 @@ case "$_fb" in *"DRIFT_STATE:340"*"AGE_STATE:absent"*)
   *) bad "age-independent-4: age 3 removes age state only, drift state stays 340" "$(printf '%s' "$_fb"|tr '\n' '|')";; esac
 
 echo "== age-q: ref binding =="
-T=$(AGE_REF=origin/feature AGE_SHA=ffffffffffffffffffffffffffffffffffffffff AGE_BASE=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb run_age pinned 26 25 absent)
+T=$(AGE_REF=origin/feature AGE_SHA=ffffffffffffffffffffffffffffffffffffffff AGE_BASE=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb run_age pinned 26 25 absent) || exit 1
 case "$T" in *"AILANG:messages send controlplane"*"GH:issue comment 635"*"origin/feature"*)
   case "$T" in *"Pinned ref: origin/dev"*|*"Pinned ref: \`origin/dev\`"*) bad "age-q: notice sends on both channels and names origin/feature, never a hardcoded origin/dev ref" "$(printf '%s' "$T"|tr '\n' '|')";; *) ok "age-q: notice sends on both channels and names origin/feature, never a hardcoded origin/dev ref";; esac;;
   *) bad "age-q: notice sends on both channels and names origin/feature, never a hardcoded origin/dev ref" "$(printf '%s' "$T"|tr '\n' '|')";; esac
@@ -663,7 +677,9 @@ run_bounded() {
 
 # (1) single-shot _mc_bounded against a never-returning send stub: rc=124, <=7s.
 # Uses the REAL _mc_bounded helper directly (production-independent), outer 15s.
-_ss_trace=$(mktemp); _ss_outf=$(mktemp); _ss_beg=$(date +%s)
+_ss_trace=$(mc_test_mktemp_f driver-notify) || exit 1
+_ss_outf=$(mc_test_mktemp_f driver-notify) || exit 1
+_ss_beg=$(date +%s)
 run_bounded 15 "$_ss_outf" env MC_TRACE_FILE="$_ss_trace" STUB_HANG_AILANG=1 \
   /bin/bash -c '
     set -uo pipefail
@@ -685,7 +701,10 @@ rm -f "$_ss_trace" "$_ss_outf"
 
 # (2) full _mc_notify against a hanging direct send: 3 retries -> spool 1 row, GH still
 # called once. Outer 60s. Also (3) carries the synthesised rc=124 diagnostic (G5).
-_ms_spool=$(mktemp -d); _ms_att=$(mktemp); _ms_tr=$(mktemp); _ms_outf=$(mktemp)
+_ms_spool=$(mc_test_mktemp_d driver-notify) || exit 1
+_ms_att=$(mc_test_mktemp_f driver-notify) || exit 1
+_ms_tr=$(mc_test_mktemp_f driver-notify) || exit 1
+_ms_outf=$(mc_test_mktemp_f driver-notify) || exit 1
 run_bounded 60 "$_ms_outf" env MC_TRACE_FILE="$_ms_tr" MC_ATTEMPT_FILE="$_ms_att" \
   STUB_HANG_AILANG=1 MISSION_NOTIFY_TIMEOUT=2 \
   /bin/bash -c '
@@ -721,9 +740,10 @@ case "$_ms_out" in *"timed out after 2s (no output)"*) ok "synthesised timeout d
 rm -rf "$_ms_spool" "$_ms_att" "$_ms_tr" "$_ms_outf"
 
 # (4) hanging drain send: one-row spool + hanging ailang -> cut off, row retained. 15s.
-_dn_spool=$(mktemp -d)
+_dn_spool=$(mc_test_mktemp_d driver-notify) || exit 1
 printf 'TS\tTitle\tBody line one\n' > "$_dn_spool/mission-v1-notice-spool.tsv"
-_dn_tr=$(mktemp); _dn_outf=$(mktemp)
+_dn_tr=$(mc_test_mktemp_f driver-notify) || exit 1
+_dn_outf=$(mc_test_mktemp_f driver-notify) || exit 1
 run_bounded 15 "$_dn_outf" env MC_TRACE_FILE="$_dn_tr" STUB_HANG_AILANG=1 MISSION_NOTIFY_TIMEOUT=2 \
   /bin/bash -c '
     set -uo pipefail
@@ -752,9 +772,12 @@ rm -rf "$_dn_spool" "$_dn_tr" "$_dn_outf"
 # drain bounded, 1 attempt, 4 deferred. Outer 30s. Instrument hygiene: the driver log
 # (MC_TRACE_FILE) is the ONLY thing asserted; the bounded helper's job-control stderr
 # lands in the run_bounded output file, never the trace file.
-_dl_spool=$(mktemp -d)
+_dl_spool=$(mc_test_mktemp_d driver-notify) || exit 1
 for _i in 1 2 3 4 5; do printf 'TS\tTitle%s\tBody%s\n' "$_i" "$_i" >> "$_dl_spool/mission-v1-notice-spool.tsv"; done
-_dl_tr=$(mktemp); _dl_att=$(mktemp); _dl_outf=$(mktemp); _dl_beg=$(date +%s)
+_dl_tr=$(mc_test_mktemp_f driver-notify) || exit 1
+_dl_att=$(mc_test_mktemp_f driver-notify) || exit 1
+_dl_outf=$(mc_test_mktemp_f driver-notify) || exit 1
+_dl_beg=$(date +%s)
 run_bounded 30 "$_dl_outf" env MC_TRACE_FILE="$_dl_tr" MC_ATTEMPT_FILE="$_dl_att" \
   STUB_HANG_AILANG=1 MISSION_NOTIFY_TIMEOUT=2 MISSION_DRAIN_BUDGET=8 \
   /bin/bash -c '
@@ -798,7 +821,9 @@ rm -rf "$_dl_spool" "$_dl_tr" "$_dl_att" "$_dl_outf"
 # rows, oldest 2026-09-07) while reporting "kept for the next fire".
 # Three facts in one fixture: the row is DROPPED, the log says why, and the title the
 # send carried is stamped with the ROW's date (not today's) so a retry is idempotent.
-_dup_spool=$(mktemp -d); _dup_tr=$(mktemp); _dup_outf=$(mktemp)
+_dup_spool=$(mc_test_mktemp_d driver-notify) || exit 1
+_dup_tr=$(mc_test_mktemp_f driver-notify) || exit 1
+_dup_outf=$(mc_test_mktemp_f driver-notify) || exit 1
 printf '2026-09-07T14:26:28Z\tMission v1: lane degraded\tBody line one\n' > "$_dup_spool/mission-v1-notice-spool.tsv"
 run_bounded 15 "$_dup_outf" env MC_TRACE_FILE="$_dup_tr" AILANG_RC=1 \
   STUB_AILANG_OUT='⚠: duplicate message exists (ID: inbox_17)' MISSION_NOTIFY_TIMEOUT=5 \
@@ -839,7 +864,9 @@ rm -rf "$_dup_spool" "$_dup_tr" "$_dup_outf"
 # (4d) A REAL failure must still be KEPT — the drop above is scoped to the one rejection
 # that no retry can clear, not widened into "rc=1 means give up".
 # Same fixture, only the stub's OUTPUT differs: the classifier reads the cause, not the code.
-_rf_spool=$(mktemp -d); _rf_tr=$(mktemp); _rf_outf=$(mktemp)
+_rf_spool=$(mc_test_mktemp_d driver-notify) || exit 1
+_rf_tr=$(mc_test_mktemp_f driver-notify) || exit 1
+_rf_outf=$(mc_test_mktemp_f driver-notify) || exit 1
 printf '2026-09-07T14:26:28Z\tMission v1: lane degraded\tBody line one\n' > "$_rf_spool/mission-v1-notice-spool.tsv"
 # >300 chars of banner BEFORE the error, exactly as the real CLI prints it. This is also
 # the tail-truncation arm: `cut -c1-300` from the head showed nothing but the banner,
@@ -876,7 +903,10 @@ esac
 rm -rf "$_rf_spool" "$_rf_tr" "$_rf_outf"
 
 # (5) hanging gh comment: ailang healthy, gh hangs -> bounded cutoff, WARNING, exit 0.
-_gh_tr=$(mktemp); _gh_outf=$(mktemp); _gh_sp=$(mktemp -d); _gh_beg=$(date +%s)
+_gh_tr=$(mc_test_mktemp_f driver-notify) || exit 1
+_gh_outf=$(mc_test_mktemp_f driver-notify) || exit 1
+_gh_sp=$(mc_test_mktemp_d driver-notify) || exit 1
+_gh_beg=$(date +%s)
 run_bounded 15 "$_gh_outf" env MC_TRACE_FILE="$_gh_tr" STUB_HANG_GH=1 MISSION_NOTIFY_TIMEOUT=2 \
   /bin/bash -c '
     set -uo pipefail
@@ -915,7 +945,7 @@ rm -rf "$_gh_tr" "$_gh_outf" "$_gh_sp"
 
 # (6) guard (green/green): the env prefix delivers store/project to the child, visible in
 # the failure-arm WARNING tail. Exists so the env-prefix mutation has a named victim.
-_ge_t=$(AILANG_RC=1 run pin_block "- x")
+_ge_t=$(AILANG_RC=1 run pin_block "- x") || exit 1
 check "direct send reaches child with store=gcp" "$_ge_t" "store=<gcp> proj=<ailang-multivac>"
 
 # (7) guard (green/green): exactly one preflight drain invocation after the pin decision.
@@ -1043,37 +1073,102 @@ fi
 awk '/^# --- REFUSAL NOTICE START ---/,/^# --- REFUSAL NOTICE END ---/' "$DRV" > "$LAB/refusal_notice.sh"
 awk '/^# --- FINAL RC NOTICE START ---/,/^# --- FINAL RC NOTICE END ---/'   "$DRV" > "$LAB/final_notice.sh"
 awk '/^_mc_exit_notice\(\) \{/,/^\}$/'                                    "$DRV" > "$LAB/exit_helper.sh"
+awk '/^_mc_record_written_this_fire\(\) \{/,/^\}$/'                       "$DRV" >> "$LAB/exit_helper.sh"
 for f in refusal_notice final_notice; do
   if [ ! -s "$LAB/$f.sh" ]; then echo "FATAL: extraction of $f produced nothing"; exit 1; fi
 done
 
 # run_exit BLOCK STATE_DIR RC RECORD — one exit-path block in a bounded subshell (run_bounded
-# is the outer watchdog). BLOCK is refusal_notice or final_notice. RECORD=1 appends a `## `
-# mission-log record first (the late-kill branch). Env prefixes (STUB_HANG_*, AILANG_RC, ...)
+# is the outer watchdog). BLOCK is refusal_notice or final_notice. RECORD=0 leaves the log empty,
+# RECORD=1 appends the original uncommitted record, and the named modes set up attribution fixtures.
+# Env prefixes (STUB_HANG_*, AILANG_RC, ...)
 # reach the stubs through the function call. Sets EX_RC (124 = outer watchdog), EX_SECS, EX_TRACE.
 run_exit() {
   local block="$1" sd="$2" rc_val="$3" rec="$4" tr outf att beg
-  tr=$(mktemp); outf=$(mktemp); att=$(mktemp); beg=$(date +%s)
+  tr=$(mc_test_mktemp_f driver-notify) || return 1
+  outf=$(mc_test_mktemp_f driver-notify) || return 1
+  att=$(mc_test_mktemp_f driver-notify) || return 1
+  beg=$(date +%s)
   run_bounded 30 "$outf" env MC_TRACE_FILE="$tr" MC_ATTEMPT_FILE="$att" MC_BOUNDED_TERMINATION_GRACE=0 \
     /bin/bash -c '
       set -uo pipefail
       . "$MC_BND"   # _mc_bounded
+      type _mc_bounded >/dev/null || exit 90
       NOTIFY_TIMEOUT="${MISSION_NOTIFY_TIMEOUT:-30}"
       log() { printf "LOG:%s\n" "$*" >> "$MC_TRACE_FILE"; }
       MISSION_NAME=v1; MISSION_REPO=sunholo-data/ailang; MSG_FROM=mission-control
-      MISSION_GH_ISSUE=635; LOG=/tmp/x.log; REPO=/tmp/repo
+      MISSION_GH_ISSUE=635; LOG="$2/driver.log"; REPO=/tmp/repo
       STATE_DIR="$2"; BLOCKED_FILE="$2/mission-control.blocked"
       MISSION_LOG_FILE="$2/mission-log.md"; PREFS=/tmp/prefs; CONTROLLER_FALLBACK=fallback
-      RC="$3"; MC_PAUSED=0; pre_last_record=""
-      if [ "$4" = 1 ]; then printf "## 2026-10-12 iteration record\n" > "$MISSION_LOG_FILE"; fi
+      RC="$3"; MC_PAUSED=0; pre_last_record=""; START_EPOCH=1796609319
       select_model() { return 1; }; _mc_load_ration() { :; }; _mc_reset_hint() { :; }
       . "$6"   # notice_helpers: _mc_notice_title, _mc_notice_suppressed
-      . "$5"   # _mc_exit_notice (empty before the fix)
+      . "$5"   # exit helpers: _mc_exit_notice, _mc_record_written_this_fire
+      if [ "$4" != 0 ]; then
+        type _mc_record_written_this_fire >/dev/null || exit 90
+        for git_var in "${!GIT_@}"; do unset "$git_var"; done
+        export HOME="$2/home" TMPDIR="$2/tmp"
+        export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_CEILING_DIRECTORIES="$2"
+        mkdir -p "$HOME" "$TMPDIR" "$2/no-hooks" || exit 90
+        git init -q --template= "$2/repo" && cd "$2/repo" || exit 90
+        MISSION_LOG_FILE=mission-log.md
+        fixture_commit() {
+          git add -- mission-log.md &&
+          GIT_AUTHOR_DATE="@${3:-$1} +0000" GIT_COMMITTER_DATE="@$1 +0000" \
+            git -c user.name="Notice Fixture" -c user.email=fixture@example.invalid \
+              -c commit.gpgsign=false -c core.hooksPath="$STATE_DIR/no-hooks" \
+              commit -qm "$2"
+        }
+        literal_heading=$(cat <<"HEADING"
+## Literal `touch backtick-ran` $(touch dollar-ran) * [ "quotes" — 火
+HEADING
+        ) || exit 90
+        if [ "$4" = literal ]; then printf "%s\n\n" "$literal_heading" > "$MISSION_LOG_FILE" || exit 90; fi
+        printf "## Previous iteration\n" >> "$MISSION_LOG_FILE" || exit 90
+        fixture_commit "$((START_EPOCH - 2))" base || exit 90
+        case "$4" in
+          pulled)
+            base=$(git rev-parse HEAD) || exit 90
+            printf "## Pulled iteration\n" >> "$MISSION_LOG_FILE" || exit 90
+            fixture_commit "$((START_EPOCH - 1))" incoming || exit 90
+            incoming=$(git rev-parse HEAD) || exit 90
+            printf "%s\n" "$incoming" > "$STATE_DIR/incoming-sha" || exit 90
+            git checkout -q --detach "$base" || exit 90
+            ;;
+          outside)
+            mkdir "$2/outside" || exit 90
+            cp "$MISSION_LOG_FILE" "$2/outside/mission-log.md" || exit 90
+            MISSION_LOG_FILE="$2/outside/mission-log.md"
+            ;;
+        esac
+        pre_last_record=$(grep "^## " "$MISSION_LOG_FILE" | tail -1) || exit 90
+        case "$4" in
+          pulled) git merge -q --ff-only "$incoming" || exit 90 ;;
+          current)
+            printf "## Current iteration\n" >> "$MISSION_LOG_FILE" || exit 90
+            fixture_commit "$START_EPOCH" current || exit 90
+            ;;
+          rebased)
+            printf "## Rebased iteration\n" >> "$MISSION_LOG_FILE" || exit 90
+            fixture_commit "$START_EPOCH" rebased "$((START_EPOCH - 1))" || exit 90
+            ;;
+          1|uncommitted|outside)
+            printf "## 2026-10-12 iteration record\n" >> "$MISSION_LOG_FILE" || exit 90
+            ;;
+          literal)
+            printf "%s\n" "$literal_heading" >> "$MISSION_LOG_FILE" || exit 90
+            fixture_commit "$((START_EPOCH + 1))" literal || exit 90
+            ;;
+          unchanged) ;;
+          *) exit 90 ;;
+        esac
+      fi
       . "$1"   # the REAL block
     ' _ "$LAB/$block.sh" "$sd" "$rc_val" "$rec" "$LAB/exit_helper.sh" "$LAB/notice_helpers.sh"
   EX_RC=$?
   EX_SECS=$(( $(date +%s) - beg ))
   EX_TRACE="$(cat "$tr" 2>/dev/null || true)"
+  if [ "$EX_RC" = 90 ]; then EX_TRACE="$EX_TRACE"$'\n'"$(cat "$outf")"; fi
   rm -f "$tr" "$outf" "$att"
 }
 
@@ -1081,44 +1176,50 @@ run_exit() {
 # The 2 s bound gives about 4 s per path; the 14 s ceiling is the arm's, and the 30 s watchdog
 # in run_exit turns an UNBOUNDED send into rc 124, a FAIL, never a wedged suite.
 hang_arm() {
-  local name="$1" sd; sd=$(mktemp -d)
-  STUB_HANG_AILANG=1 STUB_HANG_GH=1 MISSION_NOTIFY_TIMEOUT=2 run_exit "$2" "$sd" "$3" "$4"
+  local name="$1" sd
+  sd=$(mc_test_mktemp_d driver-notify) || return 1
+  STUB_HANG_AILANG=1 STUB_HANG_GH=1 MISSION_NOTIFY_TIMEOUT=2 run_exit "$2" "$sd" "$3" "$4" || return 1
   rm -rf "$sd"
   if [ "$EX_RC" = 124 ]; then bad "$name" "outer watchdog tripped: an exit-path send is UNBOUNDED"; return; fi
   if [ "$EX_SECS" -gt 14 ]; then bad "$name" "took ${EX_SECS}s (ceiling 14s)"; return; fi
   if [ "$EX_RC" != "$5" ]; then bad "$name" "exit rc=$EX_RC, want $5"; return; fi
   local nw; nw=$(printf '%s\n' "$EX_TRACE" | grep -c 'WARNING:.*FAILED to send.*timed out after 2s')
   local ng; ng=$(printf '%s\n' "$EX_TRACE" | grep -c 'WARNING:.*FAILED to post to issue #635.*timed out after 2s')
+  if [ "$4" = 1 ] && ! printf '%s\n' "$EX_TRACE" | grep -q 'WARNING: late-kill notice FAILED to send'; then
+    bad "$name" "late-kill warning missing :: $(printf '%s' "$EX_TRACE" | tr '\n' '|')"; return
+  fi
   if [ "$nw" -eq 1 ] && [ "$ng" -eq 1 ]; then ok "$name"; else bad "$name" "send-warn=$nw post-warn=$ng :: $(printf '%s' "$EX_TRACE" | tr '\n' '|')"; fi
 }
 
 echo "== exit-path notices: E0 helper present =="
-if [ -s "$LAB/exit_helper.sh" ]; then ok "E0: _mc_exit_notice is defined in the driver"
+if grep -q '^_mc_exit_notice()' "$LAB/exit_helper.sh"; then ok "E0: _mc_exit_notice is defined in the driver"
 else bad "E0: _mc_exit_notice is defined in the driver" "absent (pre-fix)"; fi
 
 echo "== exit-path notices: hang arms (E1-E3) =="
-hang_arm "E1: refusal path returns inside the bound with both channels hung" refusal_notice 1 0 1
-hang_arm "E2: late-kill path returns inside the bound with both channels hung" final_notice 143 1 143
-hang_arm "E3: rc-fail path returns inside the bound with both channels hung" final_notice 1 0 1
+hang_arm "E1: refusal path returns inside the bound with both channels hung" refusal_notice 1 0 1 || exit 1
+hang_arm "E2: late-kill path returns inside the bound with both channels hung" final_notice 143 1 143 || exit 1
+hang_arm "E3: rc-fail path returns inside the bound with both channels hung" final_notice 1 0 1 || exit 1
 
 echo "== exit-path notices: normal arms (E4-E6, preservation) =="
-_sd=$(mktemp -d); run_exit refusal_notice "$_sd" 1 0
+_sd=$(mc_test_mktemp_d driver-notify) || exit 1
+run_exit refusal_notice "$_sd" 1 0 || exit 1
 case "$EX_TRACE" in *"AILANG:messages send controlplane"*"--title Mission iteration blocked: no usable model --from"*"GH:issue comment 635"*"**no usable controller**"*)
   if [ "$EX_RC" = 1 ] && [ -f "$_sd/mission-control.blocked" ]; then ok "E4: refusal sends title + GH body, exits 1, arms the episode marker"
   else bad "E4: refusal sends title + GH body, exits 1, arms the episode marker" "rc=$EX_RC"; fi;;
   *) bad "E4: refusal sends title + GH body, exits 1, arms the episode marker" "$(printf '%s' "$EX_TRACE" | tr '\n' '|')";; esac
 rm -rf "$_sd"
 
-_sd=$(mktemp -d); printf 1 > "$_sd/mission-v1-rcfail.episode"
-run_exit final_notice "$_sd" 143 1
+_sd=$(mc_test_mktemp_d driver-notify) || exit 1
+printf 1 > "$_sd/mission-v1-rcfail.episode"
+run_exit final_notice "$_sd" 143 1 || exit 1
 case "$EX_TRACE" in *"AILANG:messages send controlplane"*"--title Mission iteration killed post-record (rc=143) — work landed --from"*"GH:issue comment 635"*"rc=143 after landing its record"*)
   if [ "$EX_RC" = 143 ] && [ ! -f "$_sd/mission-v1-rcfail.episode" ]; then ok "E5: late-kill title + GH body, exit 143, rc-fail episode cleared"
   else bad "E5: late-kill title + GH body, exit 143, rc-fail episode cleared" "rc=$EX_RC"; fi;;
   *) bad "E5: late-kill title + GH body, exit 143, rc-fail episode cleared" "$(printf '%s' "$EX_TRACE" | tr '\n' '|')";; esac
 rm -rf "$_sd"
 
-_sd=$(mktemp -d)
-run_exit final_notice "$_sd" 1 0
+_sd=$(mc_test_mktemp_d driver-notify) || exit 1
+run_exit final_notice "$_sd" 1 0 || exit 1
 case "$EX_TRACE" in *"AILANG:messages send controlplane"*"--title Mission iteration FAILED (rc=1) --from"*"GH:issue comment 635"*"--body ⚠️ Mission iteration **FAILED to complete** (rc=1 — timeout or crash)"*)
   if [ "$EX_RC" = 1 ] && [ "$(cat "$_sd/mission-v1-rcfail.episode" 2>/dev/null)" = 1 ]; then ok "E6: rc-fail title + F8 GH body, exit 1, episode recorded"
   else bad "E6: rc-fail title + F8 GH body, exit 1, episode recorded" "rc=$EX_RC"; fi;;
@@ -1129,30 +1230,36 @@ echo "== exit-path notices: store scoping + reason (E7) =="
 # The stub prints its own store/project env and STUB_AILANG_OUT. A WARNING must carry BOTH:
 # the scope the send ran under, and the CLI's reason. Pre-fix the 2>/dev/null hid both.
 _e7_check() { # $1=name $2=block $3=rc $4=record
-  local sd; sd=$(mktemp -d)
-  AILANG_RC=1 STUB_AILANG_OUT='Error: boom' run_exit "$2" "$sd" "$3" "$4"
+  local sd warning='WARNING:'
+  sd=$(mc_test_mktemp_d driver-notify) || return 1
+  AILANG_RC=1 STUB_AILANG_OUT='Error: boom' run_exit "$2" "$sd" "$3" "$4" || return 1
   rm -rf "$sd"
-  if printf '%s\n' "$EX_TRACE" | grep 'WARNING:' | grep -F 'store=<gcp> proj=<ailang-multivac>' | grep -qF 'Error: boom'; then
+  if [ "$4" = 1 ]; then warning='WARNING: late-kill notice FAILED to send'; fi
+  if printf '%s\n' "$EX_TRACE" | grep -F "$warning" | grep -F 'store=<gcp> proj=<ailang-multivac>' | grep -qF 'Error: boom'; then
     ok "$1"
   else bad "$1" "$(printf '%s' "$EX_TRACE" | tr '\n' '|')"; fi
 }
-_e7_check "E7a: refusal send is store-scoped to gcp and its failure reason is logged" refusal_notice 1 0
-_e7_check "E7b: late-kill send is store-scoped to gcp and its failure reason is logged" final_notice 143 1
-_e7_check "E7c: rc-fail send is store-scoped to gcp and its failure reason is logged"   final_notice 1 0
+_e7_check "E7a: refusal send is store-scoped to gcp and its failure reason is logged" refusal_notice 1 0 || exit 1
+_e7_check "E7b: late-kill send is store-scoped to gcp and its failure reason is logged" final_notice 143 1 || exit 1
+_e7_check "E7c: rc-fail send is store-scoped to gcp and its failure reason is logged"   final_notice 1 0 || exit 1
 
 echo "== exit-path notices: episode gates (E8) =="
-_sd=$(mktemp -d)
-run_exit refusal_notice "$_sd" 1 0; _e8a_rc=$EX_RC
-run_exit refusal_notice "$_sd" 1 0; _e8b_rc=$EX_RC; _e8b_tr=$EX_TRACE
+_sd=$(mc_test_mktemp_d driver-notify) || exit 1
+run_exit refusal_notice "$_sd" 1 0 || exit 1
+_e8a_rc=$EX_RC
+run_exit refusal_notice "$_sd" 1 0 || exit 1
+_e8b_rc=$EX_RC; _e8b_tr=$EX_TRACE
 if [ "$_e8a_rc" = 1 ] && [ "$_e8b_rc" = 1 ] && ! printf '%s' "$_e8b_tr" | grep -q 'AILANG:\|GH:' \
    && printf '%s' "$_e8b_tr" | grep -q 'already announced this episode'; then
   ok "E8a: second identical refusal is silent, logged, exit 1"
 else bad "E8a: second identical refusal is silent, logged, exit 1" "rc=$_e8b_rc :: $(printf '%s' "$_e8b_tr" | tr '\n' '|')"; fi
 rm -rf "$_sd"
 
-_sd=$(mktemp -d)
-run_exit final_notice "$_sd" 1 0; _e8c_rc=$EX_RC
-run_exit final_notice "$_sd" 1 0; _e8d_rc=$EX_RC; _e8d_tr=$EX_TRACE
+_sd=$(mc_test_mktemp_d driver-notify) || exit 1
+run_exit final_notice "$_sd" 1 0 || exit 1
+_e8c_rc=$EX_RC
+run_exit final_notice "$_sd" 1 0 || exit 1
+_e8d_rc=$EX_RC; _e8d_tr=$EX_TRACE
 if [ "$_e8c_rc" = 1 ] && [ "$_e8d_rc" = 1 ] && ! printf '%s' "$_e8d_tr" | grep -q 'AILANG:\|GH:' \
    && printf '%s' "$_e8d_tr" | grep -q 'notice suppressed'; then
   ok "E8b: second identical rc-fail is silent, logged, exit 1"
@@ -1160,12 +1267,142 @@ else bad "E8b: second identical rc-fail is silent, logged, exit 1" "rc=$_e8d_rc 
 rm -rf "$_sd"
 
 echo "== exit-path notices: duplicate title is not a failure (E9) =="
-_sd=$(mktemp -d)
-AILANG_RC=1 STUB_AILANG_OUT='duplicate message exists (ID: x)' run_exit final_notice "$_sd" 1 0
+_sd=$(mc_test_mktemp_d driver-notify) || exit 1
+AILANG_RC=1 STUB_AILANG_OUT='duplicate message exists (ID: x)' run_exit final_notice "$_sd" 1 0 || exit 1
 if printf '%s' "$EX_TRACE" | grep -q 'already in the inbox' && ! printf '%s' "$EX_TRACE" | grep -q 'WARNING:.*FAILED to send'; then
   ok "E9: same-day duplicate is logged as already in the inbox, not a WARNING"
 else bad "E9: same-day duplicate is logged as already in the inbox, not a WARNING" "$(printf '%s' "$EX_TRACE" | tr '\n' '|')"; fi
 rm -rf "$_sd"
+
+echo "== exit-path notices: mission-log record attribution (RA) =="
+record_diagnostic_before_failure() {
+  [ "$(grep -cF -- "$1" <<< "$EX_TRACE")" -eq 1 ] || return 1
+  case "$EX_TRACE" in
+    *"$1"*'--title Mission iteration FAILED (rc=1) --from'*'GH:issue comment 635'*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+record_arm() { # label mode expected rc
+  local name="$1" mode="$2" want_rc="$3" sd marker incoming stamp result=0
+  sd=$(mc_test_mktemp_d driver-notify) || return 1
+  marker="$sd/mission-v1-rcfail.episode"
+  if [ "$want_rc" = 143 ]; then printf 1 > "$marker" || return 1; fi
+  run_exit final_notice "$sd" "$want_rc" "$mode" || return 1
+  [ "$EX_RC" = "$want_rc" ] || result=1
+  if [ "$want_rc" = 1 ]; then
+    [ "$(grep -c '^AILANG:.*--title Mission iteration FAILED (rc=1) --from' <<< "$EX_TRACE")" -eq 1 ] &&
+    [ "$(grep -c '^GH:issue comment 635 .*FAILED to complete' <<< "$EX_TRACE")" -eq 1 ] &&
+    [ "$(cat "$marker" 2>/dev/null)" = 1 ] &&
+    ! grep -qE '^(AILANG:.*killed post-record|GH:.*after landing its record)' <<< "$EX_TRACE" || result=1
+  else
+    [ "$(grep -c '^AILANG:.*--title Mission iteration killed post-record (rc=143)' <<< "$EX_TRACE")" -eq 1 ] &&
+    [ "$(grep -c '^GH:issue comment 635 .*after landing its record' <<< "$EX_TRACE")" -eq 1 ] &&
+    [ ! -e "$marker" ] &&
+    ! grep -qE '^(AILANG:.*Mission iteration FAILED|GH:.*FAILED to complete)' <<< "$EX_TRACE" || result=1
+  fi
+  if [ "$result" = 0 ]; then
+    case "$mode" in
+      pulled)
+        incoming=$(cat "$sd/incoming-sha") &&
+        stamp=$(date -ur 1796609318 '+%Y-%m-%dT%H:%M:%SZ') &&
+        [ "$(grep -cF 'pulled from existing history' <<< "$EX_TRACE")" -eq 1 ] &&
+        record_diagnostic_before_failure "(${incoming:0:7} at $stamp) — pulled from existing history" || result=1
+        ;;
+      outside)
+        record_diagnostic_before_failure 'mission-log record attribution failed: log is outside a Git work tree' || result=1
+        ;;
+      literal)
+        [ ! -e "$sd/repo/backtick-ran" ] && [ ! -e "$sd/repo/dollar-ran" ] || result=1
+        ;;
+      unchanged)
+        if grep -qE 'mission-log record attribution failed|pulled from existing history' <<< "$EX_TRACE"; then result=1; fi
+        ;;
+    esac
+  fi
+  if [ "$result" = 0 ]; then ok "$name"
+  else bad "$name" "rc=$EX_RC :: $(printf '%s' "$EX_TRACE" | tr '\n' '|')"; fi
+  rm -rf "$sd"
+}
+
+record_arm "RA-a: fast-forwarded older record sends the crash notice" pulled 1 || exit 1
+record_arm "RA-b: record committed at fire start sends the late-kill notice" current 143 || exit 1
+record_arm "RA-c: uncommitted record sends the late-kill notice" uncommitted 143 || exit 1
+record_arm "RA-d: heading outside Git sends the crash notice" outside 1 || exit 1
+record_arm "RA-e: last literal heading is blamed without shell evaluation" literal 143 || exit 1
+record_arm "RA-f: unchanged heading sends the crash notice without attribution" unchanged 1 || exit 1
+record_arm "RA-g: older author date with current committer date sends the late-kill notice" rebased 143 || exit 1
+
+echo "== mission-log record attribution: direct blame parsing (RU) =="
+# Captured with git blame --porcelain -L 2,2 -- mission-log.md in a disposable repo.
+# Each stubbed arm uses this output or edits one field of it.
+cat > "$LAB/record-blame" <<'BLAME' || exit 1
+a5641b1e6384823ea071ac386d6e43ca324d5080 2 2 1
+author Notice Fixture
+author-mail <fixture@example.invalid>
+author-time 1796609200
+author-tz +0000
+committer Notice Fixture
+committer-mail <fixture@example.invalid>
+committer-time 1796609200
+committer-tz +0000
+summary Attribution unit sample
+boundary
+filename mission-log.md
+	## Attribution unit record
+BLAME
+
+record_unit_arm() { # label expected rc expected stdout [sed program for canned blame]
+  local name="$1" want_rc="$2" want_out="$3" sd out rc=0
+  local heading='## Attribution unit record'
+  sd=$(mc_test_mktemp_d driver-notify) || return 1
+  printf '# Mission log\n' > "$sd/mission-log.md" || return 1
+  if [ "$#" -eq 4 ]; then
+    printf '%s\n' "$heading" >> "$sd/mission-log.md" || return 1
+    sed "$4" "$LAB/record-blame" > "$sd/blame" || return 1
+    cat > "$sd/git" <<'STUB' || return 1
+#!/bin/bash
+exec /bin/cat "${0%/*}/blame"
+STUB
+    chmod +x "$sd/git" || return 1
+  fi
+  out=$(
+    cd "$sd" || exit 90
+    export PATH="$sd:$PATH" HOME="$sd" TMPDIR="$sd"
+    # shellcheck source=/dev/null
+    . "$MC_BND" || exit 90
+    # shellcheck source=/dev/null
+    . "$LAB/exit_helper.sh" || exit 90
+    _mc_record_written_this_fire "$sd/mission-log.md" "$heading" 1796609319
+  ) || rc=$?
+  if [ "$rc" = "$want_rc" ] && [ "$out" = "$want_out" ]; then
+    ok "$name"
+  else
+    bad "$name" "rc=$rc (want $want_rc), stdout=<$out> (want <$want_out>)"
+  fi
+  rm -rf "$sd"
+}
+
+_ru_invalid='mission-log record attribution failed: invalid blame header or heading'
+record_unit_arm "RU-1: malformed blame SHA fails attribution" 1 "$_ru_invalid" \
+  '1s/^[0-9a-f]*/invalid/' || exit 1
+record_unit_arm "RU-2: blame for a different line fails attribution" 1 "$_ru_invalid" \
+  '1s/ 2 2 1$/ 2 3 1/' || exit 1
+record_unit_arm "RU-3: blame span of two lines fails attribution" 1 "$_ru_invalid" \
+  '1s/ 2 2 1$/ 2 2 2/' || exit 1
+record_unit_arm "RU-4: different heading in blame fails attribution" 1 "$_ru_invalid" \
+  's/Attribution unit record$/Different unit record/' || exit 1
+record_unit_arm "RU-5: missing committer-time fails attribution" 1 \
+  'mission-log record attribution failed: missing or invalid committer-time' '/^committer-time /d' || exit 1
+record_unit_arm "RU-6: all-zero SHA counts despite an older timestamp" 0 '' \
+  '1s/^[0-9a-f]*/0000000000000000000000000000000000000000/' || exit 1
+record_unit_arm "RU-7: heading absent from the log fails attribution" 1 \
+  'mission-log record attribution failed: exact heading line unavailable' || exit 1
+record_unit_arm "RU-8: valid blame at fire start counts" 0 '' \
+  's/^committer-time .*/committer-time 1796609319/' || exit 1
+record_unit_arm "RU-9: valid older blame reports existing history" 1 \
+  'last mission-log heading changed during the run but was committed before this fire started (a5641b1 at 2026-12-07T02:06:40Z) — pulled from existing history' \
+  '' || exit 1
 
 echo "== exit-path notices: source guards (G1-G3) =="
 # G_SEL: logical-line selector for the driver. Joins \-continued lines, drops comment lines,

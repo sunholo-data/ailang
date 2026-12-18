@@ -1,0 +1,10 @@
+module broken
+
+-- A top-level value binding that fails when evaluated. `ailang run` stops with
+-- this error; `ailang test` must report it too, not "undefined variable".
+
+let zero = 0
+
+let bad = 10 / zero
+
+export pure func useBad() -> int = bad + 1

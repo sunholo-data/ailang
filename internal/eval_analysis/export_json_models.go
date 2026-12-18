@@ -112,25 +112,18 @@ func buildModelsJS(
 	// Per-MODE efficiency so the value/speed plots can split standard vs agent
 	// (M-EVAL-BENCHMARK-UI-CONSOLIDATION) — blended efficiency mixes the two for
 	// dual-mode models, which is wrong for a "pass-rate vs speed" view.
-	modelEfficiencyStd := make(map[string]EfficiencyAggregates)
-	modelEfficiencyAgent := make(map[string]EfficiencyAggregates)
-	{
-		stdByModel := make(map[string][]*BenchmarkResult)
-		agtByModel := make(map[string][]*BenchmarkResult)
-		for _, r := range results {
-			if r.EvalMode == "agent" {
-				agtByModel[r.Model] = append(agtByModel[r.Model], r)
-			} else {
-				stdByModel[r.Model] = append(stdByModel[r.Model], r)
-			}
-		}
-		for m, rs := range stdByModel {
-			modelEfficiencyStd[m] = ComputeEfficiency(rs)
-		}
-		for m, rs := range agtByModel {
-			modelEfficiencyAgent[m] = ComputeEfficiency(rs)
+	// Uses ComputeCohortEfficiency (M-EVAL-FRONTIER-DISCRIMINATION) so each model
+	// also gets cohort-relative bounded scores and pairwise speed/turn win rates.
+	var stdCohort, agtCohort []*BenchmarkResult
+	for _, r := range results {
+		if r.EvalMode == "agent" {
+			agtCohort = append(agtCohort, r)
+		} else {
+			stdCohort = append(stdCohort, r)
 		}
 	}
+	modelEfficiencyStd := ComputeCohortEfficiency(stdCohort)
+	modelEfficiencyAgent := ComputeCohortEfficiency(agtCohort)
 
 	// --- Sweet-spot report (pooled) ---
 	sweetSpotReport := BuildSweetSpot(results, SweetSpotOpts{})

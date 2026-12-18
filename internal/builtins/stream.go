@@ -16,6 +16,8 @@ func init() {
 	registerStreamSSEConnect()
 	registerStreamSSEPost()
 	registerStreamNDJSONPost()
+	registerStreamHTTPStreamPost()
+	registerStreamSSEResponse()
 	registerStreamSend()
 	registerStreamTransmitBinary()
 	registerStreamOnEvent()
@@ -27,9 +29,12 @@ func init() {
 	registerStreamSourceOfConn()
 	registerStreamAsyncReadStdinLines()
 	registerStreamSelectEvents()
+	registerStreamSelectEventsWith()
 
 	// M-ASYNC-IO Phase 2: Subprocess stdout as StreamSource
 	registerStreamAsyncExecProcess()
+	registerStreamAsyncExecProcessLines()
+	registerStreamAsyncExecProcessStream()
 }
 
 // ============================================================================
@@ -226,16 +231,20 @@ func registerStreamOnEvent() {
 }
 
 // makeStreamOnEventType builds the type signature for _stream_onEvent
-// Type: (StreamConn, (StreamEvent -> bool)) -> unit ! {Stream}
+// Type: (StreamConn, (StreamEvent -> bool ! {e})) -> unit ! {Stream, e}
+//
+// The handler's effect row is open and shared with the result, as std/stream's
+// onEvent declares. A closed (pure) handler here made the WASM registry, which
+// types onEvent from its body, refuse effectful handlers (#2665).
 func makeStreamOnEventType() types.Type {
 	T := types.NewBuilder()
-	handlerType := T.Func(T.Con("StreamEvent")).Returns(T.Bool()).Build()
+	handlerType := T.Func(T.Con("StreamEvent")).Returns(T.Bool()).RowTail("e").Effects()
 	return T.Func(
 		T.Con("StreamConn"), // conn
-		handlerType,         // handler: (StreamEvent -> bool)
+		handlerType,         // handler: (StreamEvent -> bool ! {e})
 	).Returns(
 		T.Unit(),
-	).Effects("Stream")
+	).RowTail("e").Effects("Stream")
 }
 
 // registerStreamRunEventLoop registers the _stream_runEventLoop builtin
@@ -558,6 +567,116 @@ func makeStreamNDJSONPostType() types.Type {
 	).Effects("Stream")
 }
 
+// registerStreamSSEResponse registers the _stream_sseResponse builtin.
+func registerStreamSSEResponse() {
+	err := RegisterEffectBuiltin(BuiltinSpec{
+		Module:  "std/stream",
+		Name:    "_stream_sseResponse",
+		NumArgs: 1,
+		IsPure:  false,
+		Effect:  "Stream",
+		Type:    makeStreamSSEResponseType,
+		Impl: func(ctx *effects.EffContext, args []eval.Value) (eval.Value, error) {
+			return effects.Call(ctx, "Stream", "sse_response", args)
+		},
+
+		Metadata: &BuiltinMetadata{
+			Description: "Read the HTTP status code and response headers of a live HTTP-backed stream connection",
+			LongDesc: `Returns Ok({status, headers}) for any live HTTP-backed stream connection
+created by sseConnect, ssePost, ndjsonPost, or httpStreamPost. Returns
+Err(ProtocolError(...)) if the connection handle is unknown/closed or is a
+WebSocket connection. Charges no budget unit (mirrors status).`,
+			Params: []ParamDoc{
+				{Name: "conn", Description: "StreamConn handle from sseConnect, ssePost, ndjsonPost, or httpStreamPost"},
+			},
+			Returns:   "Result[{status: int, headers: List[{name: string, value: string}]}, StreamErrorKind]",
+			Since:     "v1.1.0",
+			Stability: StabilityExperimental,
+			Tags:      []string{"stream", "sse", "http", "headers", "status"},
+			Category:  "stream",
+		},
+	})
+	if err != nil {
+		panic(fmt.Sprintf("failed to register _stream_sseResponse: %v", err))
+	}
+}
+
+// streamResponseType returns {status: int, headers: [{name: string, value: string}]}.
+func streamResponseType(T *types.Builder) types.Type {
+	headerEntry := T.Record(
+		types.Field("name", T.String()),
+		types.Field("value", T.String()),
+	)
+	return T.Record(
+		types.Field("status", T.Int()),
+		types.Field("headers", T.List(headerEntry)),
+	)
+}
+
+// makeStreamSSEResponseType builds the type signature for _stream_sseResponse.
+// Type: StreamConn -> Result[{status: int, headers: [{name: string, value: string}]}, StreamErrorKind] ! {Stream}
+func makeStreamSSEResponseType() types.Type {
+	T := types.NewBuilder()
+	return T.Func(
+		T.Con("StreamConn"),
+	).Returns(
+		T.App("Result", streamResponseType(T), T.Con("StreamErrorKind")),
+	).Effects("Stream")
+}
+
+// registerStreamHTTPStreamPost registers the _stream_httpStreamPost builtin.
+func registerStreamHTTPStreamPost() {
+	err := RegisterEffectBuiltin(BuiltinSpec{
+		Module:  "std/stream",
+		Name:    "_stream_httpStreamPost",
+		NumArgs: 3,
+		IsPure:  false,
+		Effect:  "Stream",
+		Type:    makeStreamHTTPStreamPostType,
+		Impl: func(ctx *effects.EffContext, args []eval.Value) (eval.Value, error) {
+			return effects.Call(ctx, "Stream", "http_stream_post", args)
+		},
+
+		Metadata: &BuiltinMetadata{
+			Description: "Open an ungated streaming HTTP POST connection (any status, any Content-Type)",
+			LongDesc: `Sends an HTTP POST request with default Accept: text/event-stream, application/json
+and returns Ok(StreamConn) for any completed HTTP response regardless of status
+code or Content-Type. Use sseResponse(conn) to inspect the structured HTTP status
+and response headers.
+
+Response body framing dispatches on the response Content-Type:
+- text/event-stream* → SSE framing (sseReadLoop)
+- anything else → line-delimited delivery (each non-empty line as SSEData("message", line))`,
+			Params: []ParamDoc{
+				{Name: "url", Description: "Endpoint URL"},
+				{Name: "body", Description: "Request body (typically JSON)"},
+				{Name: "config", Description: "Configuration record with headers list"},
+			},
+			Returns:   "Result[StreamConn, StreamErrorKind]",
+			Since:     "v1.1.0",
+			Stability: StabilityExperimental,
+			Tags:      []string{"stream", "http", "sse", "post", "mcp"},
+			Category:  "stream",
+		},
+	})
+	if err != nil {
+		panic(fmt.Sprintf("failed to register _stream_httpStreamPost: %v", err))
+	}
+}
+
+// makeStreamHTTPStreamPostType builds the type signature for _stream_httpStreamPost.
+// Type: (string, string, {headers: [{name: string, value: string}]}) -> Result[StreamConn, StreamErrorKind] ! {Stream}
+func makeStreamHTTPStreamPostType() types.Type {
+	T := types.NewBuilder()
+	return T.Func(
+		T.String(),
+		T.String(),
+		streamConfigType(),
+	).Returns(
+		T.App("Result", T.Con("StreamConn"), T.Con("StreamErrorKind")),
+	).Effects("Stream")
+}
+
 // ============================================================================
 // M-ASYNC-IO: Multi-source event multiplexing builtins
 // ============================================================================
@@ -654,107 +773,4 @@ func makeStreamAsyncReadStdinLinesType() types.Type {
 	).Returns(
 		T.Con("StreamSource"),
 	).Effects("Stream")
-}
-
-// registerStreamSelectEvents registers the _stream_select_events builtin
-func registerStreamSelectEvents() {
-	err := RegisterEffectBuiltin(BuiltinSpec{
-		Module:  "std/stream",
-		Name:    "_stream_select_events",
-		NumArgs: 2,
-		IsPure:  false,
-		Effect:  "Stream",
-		Type:    makeStreamSelectEventsType,
-		Impl: func(ctx *effects.EffContext, args []eval.Value) (eval.Value, error) {
-			return effects.Call(ctx, "Stream", "selectEvents", args)
-		},
-
-		Metadata: &BuiltinMetadata{
-			Description: "Run deterministic priority-ordered event loop over multiple sources",
-			LongDesc: `The primary multi-source event loop. Blocks, dispatching events from
-multiple sources to a handler. Highest-priority sources are checked first (deterministic).
-Same-priority sources use round-robin to prevent starvation. Stops when handler returns
-false, idle timeout expires, or max duration ceiling is reached.`,
-			Params: []ParamDoc{
-				{Name: "sources", Description: "List of StreamSource handles"},
-				{Name: "handler", Description: "Function: StreamEvent -> bool (true=continue, false=stop)"},
-			},
-			Returns:   "unit",
-			Since:     "v0.9.0",
-			Stability: StabilityExperimental,
-			Tags:      []string{"stream", "async", "select", "multiplexer", "event-loop"},
-			Category:  "stream",
-		},
-	})
-	if err != nil {
-		panic(fmt.Sprintf("failed to register _stream_select_events: %v", err))
-	}
-}
-
-// makeStreamSelectEventsType builds the type signature for _stream_select_events
-// Type: ([StreamSource], (StreamEvent -> bool)) -> unit ! {Stream}
-func makeStreamSelectEventsType() types.Type {
-	T := types.NewBuilder()
-	handlerType := T.Func(T.Con("StreamEvent")).Returns(T.Bool()).Build()
-	return T.Func(
-		T.List(T.Con("StreamSource")), // sources
-		handlerType,                   // handler: (StreamEvent -> bool)
-	).Returns(
-		T.Unit(),
-	).Effects("Stream")
-}
-
-// registerStreamAsyncExecProcess registers the _stream_async_exec_process builtin
-func registerStreamAsyncExecProcess() {
-	err := RegisterEffectBuiltin(BuiltinSpec{
-		Module:  "std/stream",
-		Name:    "_stream_async_exec_process",
-		NumArgs: 5,
-		IsPure:  false,
-		Effect:  "Stream",
-		Type:    makeStreamAsyncExecProcessType,
-		Impl: func(ctx *effects.EffContext, args []eval.Value) (eval.Value, error) {
-			return effects.Call(ctx, "Stream", "asyncExecProcess", args)
-		},
-
-		Metadata: &BuiltinMetadata{
-			Description: "Spawn a subprocess and deliver its stdout as SourceBytes events",
-			LongDesc: `Spawns a subprocess and reads its stdout in fixed-size chunks,
-delivering each chunk as a SourceBytes(name, bytes) event into selectEvents.
-The execution owns subprocess shutdown. selectEvents borrows sources;
-returning false does not cancel them. Use cancelProcessSource for explicit stop/join.
-Requires both Process (for spawning) and Stream (for source creation) capabilities.
-Reuses ProcessContext allowlist and security settings from std/process.`,
-			Params: []ParamDoc{
-				{Name: "cmd", Description: "Command name (resolved via allowlist/PATH)"},
-				{Name: "args", Description: "List of string arguments (no shell expansion)"},
-				{Name: "name", Description: "Source name for SourceBytes(name, data) matching"},
-				{Name: "priority", Description: "Dispatch priority (higher = checked first)"},
-				{Name: "chunkSize", Description: "Bytes per SourceBytes event (determines streaming latency)"},
-			},
-			Returns:   "StreamSource",
-			Since:     "v0.9.0",
-			Stability: StabilityExperimental,
-			Tags:      []string{"stream", "async", "process", "subprocess", "source"},
-			Category:  "stream",
-		},
-	})
-	if err != nil {
-		panic(fmt.Sprintf("failed to register _stream_async_exec_process: %v", err))
-	}
-}
-
-// makeStreamAsyncExecProcessType builds the type signature for _stream_async_exec_process
-// Type: (string, [string], string, int, int) -> StreamSource ! {Stream}
-func makeStreamAsyncExecProcessType() types.Type {
-	T := types.NewBuilder()
-	return T.Func(
-		T.String(),         // cmd
-		T.List(T.String()), // args
-		T.String(),         // name
-		T.Int(),            // priority
-		T.Int(),            // chunkSize
-	).Returns(
-		T.Con("StreamSource"),
-	).Effects("Stream", "Process")
 }

@@ -21,6 +21,9 @@ func importHint(name string) string {
 	if imp, ok := preludeImports[name]; ok {
 		return fmt.Sprintf(" — add `%s`", imp)
 	}
+	if hint, ok := foreignIdiomHints[name]; ok {
+		return hint
+	}
 	if ImportSuggester == nil {
 		return ""
 	}
@@ -44,6 +47,13 @@ var preludeImports = map[string]string{
 	"Result": "import std/result (Result, Ok, Err)",
 	"Ok":     "import std/result (Result, Ok, Err)",
 	"Err":    "import std/result (Result, Ok, Err)",
+}
+
+// foreignIdiomHints maps common Haskell/ML/Rust helper names that do not exist in
+// AILANG to their idiomatic AILANG syntax (M-DIAG-12B-ROUND7).
+var foreignIdiomHints = map[string]string{
+	"fst": " — AILANG has no fst/snd; unpack tuples with `let (a, b) = pair in ...` or `match pair { (a, b) => ... }`",
+	"snd": " — AILANG has no fst/snd; unpack tuples with `let (a, b) = pair in ...` or `match pair { (a, b) => ... }`",
 }
 
 // builtinHint returns a self-discovery clause for undefined variables that follow the

@@ -4,9 +4,11 @@
 # JSON, runs the checker there, and asserts per-criterion status. bash 3.2-safe.
 # Run: /bin/bash .claude/skills/sprint-evaluator/scripts/test_check_acceptance_criteria.sh
 set -u
-HERE=$(cd "$(dirname "$0")" && pwd)
+HERE=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$HERE/../../../../tools/launchd/lib/test-tmp.sh" || exit 1
 CHECK="$HERE/check_acceptance_criteria.sh"
-TMP=$(mktemp -d "${TMPDIR:-/tmp}/acc-crit-test.XXXXXX")
+TMP=$(mc_test_mktemp_d check-acceptance-criteria) || exit 1
 trap 'rm -rf "$TMP"' EXIT
 
 if ! command -v go >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then

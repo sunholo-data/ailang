@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { benchmarkFetchWithSource } from '@site/src/lib/benchmarkFetch';
+import { benchmarkFetch, benchmarkFetchWithSource } from '@site/src/lib/benchmarkFetch';
 import { buildCoverage } from '@site/src/components/BenchmarkDashboard/coverageGate';
 import LocalCloudBadge from '@site/src/components/LocalCloudBadge';
 import { isLocalModel, formatLocalName, LOCAL_CAVEAT } from '@site/src/lib/localModel';

@@ -27,7 +27,7 @@ import { STABLE_RELEASE, ACTIVE_PROMPT } from '../constants/version';
 
 // The 1.0 release candidate in soak. Once STABLE_RELEASE is a 1.x version the
 // hero badge announces it instead, so this constant can be deleted then.
-const V1_CANDIDATE = 'v1.0.0-rc.3';
+const V1_CANDIDATE = 'v1.0.0-rc.4';
 const IS_V1 = STABLE_RELEASE.startsWith('v1.');
 import BenchmarkMini from '../components/BenchmarkMini';
 import AddToAgent from '../components/AddToAgent';

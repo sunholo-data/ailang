@@ -18,6 +18,7 @@ up with the sequence actually trained.
 
 Usage: python tools/finetune/train2.py <mlx_lm.lora flags...>   (data: {"messages", "tools"})
 """
+import os
 import sys
 
 try:
@@ -101,7 +102,13 @@ def _is_single_turn_unreasoned(msgs, tools):
 
 def _episode_process_tokens(tok, msgs, tools=None):
     ensure_thinking_chat_template(tok)
-    if _is_single_turn_unreasoned(msgs, tools):
+    # Field Note 30 (Round 7 g1): rendering dominant unreasoned rows under
+    # enable_thinking=False (with <channel|> in mask=0) caused 94% of outputs under
+    # Ollama's default think=True to write AILANG code directly inside <|channel>thought
+    # without emitting <channel|>. Default to unified enable_thinking=True on 100% of
+    # active turns; allow the nothink prefill only when explicitly opted in via
+    # FT_ALLOW_NOTHINK_UNREASONED=1 for dedicated think=False experiments.
+    if os.environ.get("FT_ALLOW_NOTHINK_UNREASONED") == "1" and _is_single_turn_unreasoned(msgs, tools):
         p = _render(tok, msgs[:1], tools=None, gen=True, enable_thinking=False)
         u = _render(tok, msgs[:2], tools=None, gen=False, enable_thinking=False)
         lcp = _lcp_len(p, u)

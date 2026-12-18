@@ -52,6 +52,8 @@ func coordinatorCommand(args []string) error {
 		return coordinatorApprovalsCommand(subargs)
 	case "shadow":
 		return coordinatorShadow(subargs)
+	case "ladder":
+		return coordinatorLadder(subargs)
 	case "list":
 		return coordinatorList(subargs)
 	case "approve":
@@ -108,6 +110,7 @@ func printCoordinatorHelp() {
 	fmt.Println("  agent-set      Change one field on one agent and deploy it (dev->test->prod)")
 	fmt.Println("  list           List all tasks (with filters)")
 	fmt.Println("  shadow report  How the two lane harnesses compare on shadowed tasks (--since 7d, --json, --post)")
+	fmt.Println("  ladder         Autonomy ladder rows, promotion proposals and their answers (list|approve|reject|harm)")
 	fmt.Println("  pending        List tasks awaiting approval (interactive)")
 	fmt.Println("  diff           Show changes made by a task (git diff)")
 	fmt.Println("  logs           Show streaming logs/events for a task")

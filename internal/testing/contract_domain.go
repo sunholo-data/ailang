@@ -2,6 +2,7 @@ package testing
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/ast"
@@ -33,6 +34,19 @@ func (r *Runner) runEnsuresProperty(propCase PropertyCase) PropertyResult {
 		result.Status = StatusSkip
 		result.SkipKind = SkipKindUnsupported
 		result.Error = "ensures property has no function context (top-level ensures not supported)"
+		result.Duration = time.Since(start)
+		return result
+	}
+
+	// #2588: properties run in the pure test harness, which grants no
+	// capability, so an effectful function's ensures can never be exercised
+	// here. Skip it and name the routes that do work, instead of failing on
+	// a runtime hint to `--caps`, which `ailang test` does not have.
+	if caps := capabilityEffects(propCase.Function); len(caps) > 0 {
+		row := strings.Join(caps, ",")
+		result.Status = StatusSkip
+		result.SkipKind = SkipKindEffectful
+		result.Error = fmt.Sprintf("%s needs capabilities {%s}, and test properties run pure, so this contract cannot be exercised by `ailang test`. Check it statically with `ailang verify`, or exercise %s from an entry run with `ailang run --caps %s`.", propCase.FunctionCtx, row, propCase.FunctionCtx, row)
 		result.Duration = time.Since(start)
 		return result
 	}
@@ -207,4 +221,21 @@ func (r *Runner) allRequiresHold(params []EnsuresParam, predicates []core.CoreEx
 		}
 	}
 	return true, nil
+}
+
+// capabilityEffects lists the effects in fd's declared row that need a granted
+// capability: concrete effects other than ghost ones (Debug). Row variables
+// are polymorphic, not a demand, and a pure function has none.
+func capabilityEffects(fd *ast.FuncDecl) []string {
+	if fd == nil {
+		return nil
+	}
+	var caps []string
+	for _, eff := range fd.Effects {
+		if eff.IsRowVar || ast.IsGhostEffect(eff.Name) {
+			continue
+		}
+		caps = append(caps, eff.Name)
+	}
+	return caps
 }

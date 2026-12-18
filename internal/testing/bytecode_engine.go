@@ -173,7 +173,11 @@ func (e *Executor) runVMEntry(img *bytecode.BytecodeImage, proto *bytecode.FuncP
 		machine.MaxStack = e.maxRecursionDepth
 	}
 	if !e.strictBytecode {
-		machine.Interop = &harnessBridge{evaluator: e.newHarnessEvaluator()}
+		ev, err := e.newHarnessEvaluator()
+		if err != nil {
+			return nil, err
+		}
+		machine.Interop = &harnessBridge{evaluator: ev}
 	}
 
 	var args []bytecode.Value

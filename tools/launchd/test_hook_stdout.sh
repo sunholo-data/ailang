@@ -22,7 +22,10 @@
 # hook's stdout still returns promptly. Deleting the `>/dev/null 2>&1` makes it RED.
 set -u
 
-REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+suite_dir=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$suite_dir/lib/test-tmp.sh" || exit 1
+REPO_ROOT="$(cd "$suite_dir/../.." && pwd)"
 HOOK="$REPO_ROOT/scripts/hooks/session_start.sh"
 FAILED=0
 STUB_SLEEP=10        # how long the stubbed warmup blocks
@@ -53,7 +56,7 @@ if [ ! -f "$HOOK" ]; then
 fi
 
 # --- behavioural arm --------------------------------------------------------------------------
-STUB_DIR=$(mktemp -d -t hookstdout) || { fail "mktemp -d failed"; exit 1; }
+STUB_DIR=$(mc_test_mktemp_d hook-stdout) || exit 1
 trap 'rm -rf "$STUB_DIR"' EXIT
 
 # A stub `ailang` that is instant for everything the hook reads, and SLOW for the warmup — so the

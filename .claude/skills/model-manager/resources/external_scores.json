@@ -1,0 +1,30 @@
+{
+  "_about": "Published benchmark scores keyed by OUR models.yml ids, for scripts/external_proxy.py. Every value was read from the source page on the date below; never fill a cell from memory or a vendor blog. A model a source does not list is simply absent. Methodology and caveats: resources/external_benchmarks.md.",
+  "collected": "2026-12-08",
+  "sources": {
+    "aa_frontiercode": {"name": "AA FrontierCode-AA 2.0", "url": "https://artificialanalysis.ai/models", "note": "per-model pages; top effort variant only"},
+    "aa_intelligence": {"name": "AA Intelligence Index v5.0.2 (top effort)", "url": "https://artificialanalysis.ai/leaderboards/models", "note": "lists CURRENT models only; retired models drop off"},
+    "aa_intelligence_high": {"name": "AA Intelligence Index v5.0.2 (High effort)", "url": "https://artificialanalysis.ai/leaderboards/models"},
+    "aa_scicode": {"name": "AA SciCode", "url": "https://artificialanalysis.ai/evaluations/scicode", "note": "marked 'under review' by AA"},
+    "aa_tb41": {"name": "AA Terminal-Bench 4.1", "url": "https://artificialanalysis.ai/models"},
+    "vals_index": {"name": "Vals Index v2.2", "url": "https://www.vals.ai/benchmarks/vals_index"},
+    "vals_ioi": {"name": "Vals IOI v2", "url": "https://www.vals.ai/benchmarks/ioi"},
+    "vals_tb40": {"name": "Vals Terminal-Bench 4.0", "url": "https://www.vals.ai/benchmarks/terminal-bench-4"},
+    "vals_lcb": {"name": "Vals LiveCodeBench (archived 2026-09)", "url": "https://www.vals.ai/benchmarks/lcb"},
+    "vals_swebench": {"name": "Vals SWE-bench Verified (archived 2026-09)", "url": "https://www.vals.ai/benchmarks/swebench"},
+    "arena_text": {"name": "Arena Text (2026-11-22)", "url": "https://arena.ai/leaderboard/text", "note": "server-rendered page shows only the top rows; most models need their detail page"}
+  },
+  "scores": {
+    "aa_frontiercode": {"claude-opus-5-5": 46.9, "claude-sonnet-5-5": 41.9, "claude-haiku-5-5": 34.9, "gpt6-luna": 25.2, "gpt6-1-terra": 42.1, "gemini-3-5-flash-lite": 6.0, "or-glm-5-3-flash": 17.2, "or-deepseek-v4-1-flash": 28.2, "or-hy4-preview": 31.2, "gpt6-2-sol": 44.4, "gemini-4-hydrogen": 39.0, "gemini-4-neon": 44.4, "oc-glm-5-4": 28.2},
+    "aa_intelligence": {"claude-opus-5-5": 59, "claude-sonnet-5-5": 55, "claude-haiku-5-5": 37, "gpt6-luna": 28, "gpt6-1-terra": 51, "gemini-3-5-flash-lite": 12, "or-glm-5-3-flash": 28, "or-deepseek-v4-1-flash": 32, "or-hy4-preview": 35, "gpt6-2-sol": 57, "gemini-4-hydrogen": 54, "gemini-4-neon": 62, "oc-glm-5-4": 42},
+    "aa_intelligence_high": {"claude-opus-5-5": 52, "claude-sonnet-5-5": 41, "claude-haiku-5-5": 30, "gpt6-luna": 21, "gpt6-1-terra": 43, "gemini-3-5-flash-lite": 12, "or-glm-5-3-flash": 28, "or-deepseek-v4-1-flash": 29, "gpt6-2-sol": 55, "gemini-4-hydrogen": 51, "gemini-4-neon": 60, "oc-glm-5-4": 36},
+    "aa_scicode": {"claude-opus-5-5": 66.9, "claude-sonnet-5-5": 61.0, "claude-haiku-5-5": 55.0, "gpt6-luna": 54.6, "gpt6-1-terra": 55.1, "gemini-3-5-flash-lite": 41.3, "gemini-3-1-pro": 58.7, "or-glm-5-3-flash": 51.6, "or-deepseek-v4-1-flash": 55.9},
+    "aa_tb41": {"claude-opus-5-5": 59.1, "claude-sonnet-5-5": 65.2, "claude-haiku-5-5": 33.3, "gpt6-luna": 12.6, "gpt6-1-terra": 56.6, "gemini-3-5-flash-lite": 1.0, "gemini-3-1-pro": 4.0, "or-glm-5-3-flash": 32.8, "or-deepseek-v4-1-flash": 32.3, "or-hy4-preview": 37.9, "gpt6-2-sol": 60.1, "gemini-4-hydrogen": 55.1, "gemini-4-neon": 65.2, "oc-glm-5-4": 46.5},
+    "vals_index": {"claude-opus-5-5": 68.70, "claude-sonnet-5-5": 69.45, "claude-haiku-5-5": 57.04, "gpt6-luna": 50.33, "gpt6-1-terra": 59.50, "gemini-3-8-flash": 53.54, "or-glm-5-3": 58.40, "or-glm-5-3-flash": 49.48, "or-deepseek-v4-1-flash": 59.66, "or-hy4-preview": 51.28, "gpt6-2-sol": 65.07, "gemini-4-hydrogen": 67.07, "gemini-4-neon": 69.23},
+    "vals_ioi": {"claude-fable-5-1": 90.78, "claude-opus-5-5": 95.06, "claude-sonnet-5-5": 83.06, "claude-haiku-5-5": 47.28, "gpt6-sol": 82.61, "gpt6-luna": 55.56, "gemini-3-8-flash": 56.94, "gemini-3-7-flash": 67.83, "gemini-3-1-pro": 51.83, "or-glm-5-3": 68.44, "or-glm-5-3-flash": 52.50, "or-deepseek-v4-flash": 32.72, "or-deepseek-v4-1-flash": 40.28, "or-hy4-preview": 59.33},
+    "vals_tb40": {"claude-fable-5-1": 58.08, "claude-opus-5-5": 65.15, "claude-sonnet-5-5": 64.14, "claude-haiku-5-5": 36.36, "gpt6-sol": 44.44, "gpt6-luna": 13.64, "gpt6-1-terra": 49.49, "gemini-3-8-flash": 19.70, "gemini-3-7-flash": 12.12, "gemini-3-1-pro": 2.52, "or-glm-5-3": 38.89, "or-glm-5-3-flash": 37.37, "or-deepseek-v4-flash": 18.69, "or-deepseek-v4-1-flash": 19.70, "or-hy4-preview": 8.08, "gpt6-2-sol": 60.61, "gemini-4-hydrogen": 54.04, "gemini-4-neon": 61.62},
+    "vals_lcb": {"claude-fable-5-1": 90.52, "gemini-3-8-flash": 89.48, "gemini-3-7-flash": 88.65, "gemini-3-5-flash-lite": 79.01, "gemini-3-1-pro": 88.48, "or-glm-5-2": 69.50, "or-glm-5-3": 80.53, "or-glm-5-3-flash": 80.51, "or-deepseek-v4-flash": 87.26},
+    "vals_swebench": {"gemini-3-8-flash": 80.00, "gemini-3-7-flash": 80.80, "gemini-3-5-flash-lite": 75.00, "gemini-3-1-pro": 78.80, "or-glm-5-2": 82.80, "or-glm-5-3": 95.40, "or-glm-5-3-flash": 92.00, "or-deepseek-v4-flash": 88.80},
+    "arena_text": {"claude-fable-5-1": 1502, "claude-opus-5-5": 1507, "claude-sonnet-5-5": 1473, "gpt6-1-terra": 1474, "gemini-3-8-flash": 1498, "or-glm-5-3-flash": 1476, "or-deepseek-v4-flash": 1436}
+  }
+}

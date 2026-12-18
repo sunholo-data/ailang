@@ -3,6 +3,7 @@ package coordinator
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/messaging"
@@ -36,11 +37,42 @@ func ShadowReportMessage(cs []*ShadowComparison, now time.Time) *messaging.Inbox
 	}
 }
 
-// postWeeklyShadowReport posts the week's report when it is due and some agent
-// is actually shadowed. A shadowed fleet that produced nothing is itself news,
-// so an empty week is still posted.
+// WeeklyReportMessage is the Monday post: the shadow report when some agent is
+// shadowed, and the week's top reason codes (M-COUNTING-HOUSE-DISCIPLINE W7).
+// Same ID as the shadow report, so the week still gets one post.
+func WeeklyReportMessage(cs []*ShadowComparison, shadowed bool, h *ReasonHistogram, now time.Time) *messaging.InboxMessage {
+	y, w := now.UTC().ISOWeek()
+	var parts, title []string
+	if shadowed {
+		r := BuildShadowReport(cs, now.Add(-7*24*time.Hour), now)
+		parts = append(parts, r.Markdown())
+		title = append(title, fmt.Sprintf("%d comparisons, %d disagreements", r.Comparisons, len(r.Disagreements)))
+	}
+	if h != nil {
+		parts = append(parts, h.Markdown())
+		stuck := 0
+		for _, c := range h.Top {
+			if c.Stuck {
+				stuck++
+			}
+		}
+		title = append(title, fmt.Sprintf("%d top reason codes, %d stuck", len(h.Top), stuck))
+	}
+	return &messaging.InboxMessage{
+		ID:          ShadowReportMessageID(now),
+		FromAgent:   "coordinator",
+		ToInbox:     "user",
+		MessageType: "notification",
+		Title:       fmt.Sprintf("Weekly report %d-W%02d: %s", y, w, strings.Join(title, "; ")),
+		Payload:     strings.Join(parts, "\n"),
+	}
+}
+
+// postWeeklyShadowReport posts the week's report when it is due: the shadow
+// report when some agent is shadowed (a shadowed fleet that produced nothing
+// is itself news), and the reason-code histogram when the week had codes.
 func (d *Daemon) postWeeklyShadowReport(store ShadowComparisonStore, now time.Time) {
-	if d.msgStore == nil || !d.anyAgentShadowed() {
+	if d.msgStore == nil {
 		return
 	}
 	now = now.UTC()
@@ -48,14 +80,29 @@ func (d *Daemon) postWeeklyShadowReport(store ShadowComparisonStore, now time.Ti
 		return
 	}
 	d.lastShadowReportCheck = now
-	cs, err := store.ListShadowComparisonsSince(d.ctx, now.Add(-7*24*time.Hour))
+	shadowed := d.anyAgentShadowed()
+	var cs []*ShadowComparison
+	if shadowed {
+		var err error
+		if cs, err = store.ListShadowComparisonsSince(d.ctx, now.Add(-7*24*time.Hour)); err != nil {
+			d.logger.Printf("Shadow report: list: %v", err)
+			return
+		}
+	}
+	h, err := BuildReasonHistogram(d.ctx, d.taskStore, now)
 	if err != nil {
-		d.logger.Printf("Shadow report: list: %v", err)
+		// Loud: a missing histogram is not an empty week.
+		d.logger.Printf("Weekly report: reason histogram not built: %v", err)
+		h = nil
+	} else if len(h.Top) == 0 {
+		h = nil
+	}
+	if !shadowed && h == nil {
 		return
 	}
 	ctx, cancel := context.WithTimeout(d.ctx, 30*time.Second)
 	defer cancel()
-	msg := ShadowReportMessage(cs, now)
+	msg := WeeklyReportMessage(cs, shadowed, h, now)
 	posted, err := d.msgStore.PutMessageIfAbsent(ctx, msg)
 	switch {
 	case err != nil:

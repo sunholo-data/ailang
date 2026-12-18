@@ -4,7 +4,9 @@
 # spends nothing and runs on CI. The iteration-17 shape (judge rungs dead, sonnet unreachable from a
 # codex controller) must read NOT READY; quota-gated rungs must read untested, not dead.
 set -u
-HERE=$(cd "$(dirname "$0")" && pwd)
+HERE=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$HERE/lib/test-tmp.sh" || exit 1
 CHECK="$HERE/mission-lane-check.sh"
 PASS=0; FAIL=0
 ok(){ PASS=$((PASS+1)); echo "  PASS: $1"; }
@@ -12,7 +14,8 @@ bad(){ FAIL=$((FAIL+1)); echo "  FAIL: $1"; echo "        got: $(printf '%s' "$2
 has(){ case "$2" in *"$3"*) ok "$1";; *) bad "$1" "$2";; esac; }
 hasnt(){ case "$2" in *"$3"*) bad "$1" "$2";; *) ok "$1";; esac; }
 
-T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+T=$(mc_test_mktemp_d mission-lane-check) || exit 1
+trap 'rm -rf "$T"' EXIT
 H="$T/home"; R="$T/repo"; B="$T/bin"
 mkdir -p "$H/Library/LaunchAgents" "$H/.config/ailang" "$R/tools/launchd/lib" "$R/scripts" "$R/.pi/extensions" "$B"
 

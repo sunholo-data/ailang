@@ -1,18 +1,18 @@
-.page { max-width: 1200px; margin: 0 auto; color: var(--ifm-font-color-base); }
+.page { max-width: 1200px; margin: 0 auto; color: var(--ifm-font-color-base);
+  /* Categorical slots 1 and 2 of the dataviz reference palette, validated light and dark
+     (2026-12-03, same pair as the third-party page). The orange is under 3:1 on white,
+     so every Python mark also carries a text label. */
+  --series-ailang: #257de0; --series-python: #f47230; }
+:global([data-theme='dark']) .page { --series-ailang: #338ced; --series-python: #e76624; }
 .provenance { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 20px; font-size: .8rem; color: var(--ifm-color-emphasis-700); }
-.provenance strong { color: var(--ifm-font-color-base); font-weight: 600; }
-.intro { max-width: 75ch; margin: 16px 0 24px; color: var(--ifm-color-emphasis-700); }
-.nav { display: flex; flex-wrap: wrap; gap: 12px 24px; padding-bottom: 16px; border-bottom: 1px solid var(--ifm-color-emphasis-300); font-size: .85rem; }
-.nav a { color: var(--ifm-font-color-base); text-decoration: underline; text-underline-offset: 5px; }
 .section { margin: 32px 0; scroll-margin-top: 90px; }
 .controls { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px 16px; }
 .controls label, .trendControls label { display: flex; flex-direction: column; gap: 4px; font-size: .75rem; color: var(--ifm-color-emphasis-700); }
 .controls select, .controls input:not([type=checkbox]), .trendControls select { min-height: 40px; padding: 8px 10px; color: var(--ifm-font-color-base); background: var(--ifm-background-color); border: 1px solid var(--ifm-color-emphasis-500); border-radius: var(--ifm-global-radius); font: inherit; max-width: 100%; }
-.mode { display: flex; gap: 4px; padding: 4px; margin-right: auto; border: 1px solid var(--ifm-color-emphasis-300); border-radius: 8px; }
+.mode { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--ifm-color-emphasis-300); border-radius: 8px; }
 .page button { cursor: pointer; font-family: inherit; }
 .mode button, .close { background: transparent; color: var(--ifm-font-color-base); border: 1px solid transparent; padding: 8px 12px; border-radius: 6px; font-size: .8rem; }
 .mode button[aria-pressed=true] { color: #fff; background: var(--ifm-color-primary-dark); }
-.controls .check { flex-direction: row; align-items: center; gap: 8px; min-height: 40px; }
 .page :is(button, input, select, a, summary):focus-visible { outline: 3px solid var(--ifm-color-primary); outline-offset: 3px; }
 .note { color: var(--ifm-color-emphasis-700); font-size: .75rem; line-height: 1.6; margin: 12px 0 20px; }
 .notice { border-left: 3px solid var(--ifm-color-primary); background: var(--ifm-background-surface-color); padding: 16px; font-size: .85rem; }
@@ -31,9 +31,6 @@
 .modelButton:hover { color: var(--ifm-color-primary); text-decoration: underline; }
 .badge { display: inline-block; padding: 3px 6px; border-radius: 4px; background: var(--ifm-color-emphasis-200); color: var(--ifm-font-color-base); font-size: .65rem; font-weight: 500; margin-top: 4px; }
 .table .group th { white-space: normal; color: var(--ifm-color-emphasis-800); background: var(--ifm-color-emphasis-100); }
-.meter { height: 4px; width: 80px; background: var(--ifm-color-emphasis-200); margin-top: 8px; border-radius: 3px; }
-.meter span { display: block; height: 4px; border-radius: 3px; background: var(--ifm-color-primary); }
-.python .meter span { background: var(--sunholo-teal); }
 .definitions { border-top: 1px solid var(--ifm-color-emphasis-300); padding: 20px 0; font-size: .85rem; }
 .definitions summary { cursor: pointer; font-weight: 600; }
 .definitions p { margin: 16px 0; max-width: 80ch; }
@@ -47,30 +44,87 @@
 .detailGrid strong { display: block; color: var(--ifm-font-color-base); font-size: 1.1rem; margin-top: 6px; font-variant-numeric: tabular-nums; }
 .detail code { overflow-wrap: anywhere; font-size: .7rem; }
 .outcomes { display: flex; gap: 8px 20px; flex-wrap: wrap; font-size: .8rem; }
-.history { margin: 32px 0; padding-top: 20px; border-top: 1px solid var(--ifm-color-emphasis-300); scroll-margin-top: 90px; }
-.history summary { cursor: pointer; font-weight: 600; }
-.download { margin: 16px 0; border: 1px solid var(--ifm-color-primary); border-radius: 8px; padding: 8px 14px; background: transparent; color: var(--ifm-color-primary-dark); font-size: .8rem; }
-.trends { padding: 28px 0 12px; border-bottom: 1px solid var(--ifm-color-emphasis-300); scroll-margin-top: 90px; }
 .trendHead { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
 .trendHead h2 { margin: 0 0 8px; font-size: 1.4rem; }
 .trendHead p { margin: 0; color: var(--ifm-color-emphasis-700); font-size: .8rem; }
 .trendControls { display: flex; gap: 12px; }
-.trendGrid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 24px; }
-.trendGrid > div { min-width: 0; }
-.trendGrid h3 { font-size: 1rem; margin: 0; }
-.trendGrid .note { margin: 6px 0 12px; }
 .legend { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: .7rem; }
 .legend span { display: flex; align-items: center; gap: 6px; }
 .legend i { display: inline-block; width: 16px; border-top: 2px solid; }
-.inspector { margin: 20px 0; padding: 16px; background: var(--ifm-background-surface-color); border: 1px solid var(--ifm-color-emphasis-300); border-radius: 8px; font-size: .75rem; }
-.inspector > label { display: block; color: var(--ifm-color-emphasis-700); }
-.inspector input { width: 100%; min-height: 32px; accent-color: var(--ifm-color-primary); }
-.inspector > div { display: flex; gap: 8px 20px; flex-wrap: wrap; }
-.eloValues { width: 100%; display: flex; flex-wrap: wrap; gap: 8px 20px; color: var(--ifm-color-emphasis-700); font-size: .7rem; }
 .modelChoices { font-size: .8rem; }
 .modelChoices summary { cursor: pointer; }
 .modelChoices > div { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0; max-height: 240px; overflow-y: auto; }
 .modelChoices label { display: flex; align-items: center; gap: 6px; min-height: 32px; }
 .taskLinks { columns: 2; font-size: .8rem; margin-top: 16px; }
-@media(max-width:760px) { .trendGrid { grid-template-columns: 1fr; } .trendControls { flex-wrap: wrap; } .trendControls select, .inspector input, .modelChoices label { min-height: 44px; } .taskLinks { columns: 1; } }
-@media(max-width:600px) { .mode { width: 100%; } .controls label { flex: 1; min-width: 120px; } .controls select, .controls input:not([type=checkbox]) { width: 100%; min-height: 44px; } .tableTools > .controls { width: 100%; } .detail { padding: 16px; } .detailGrid { grid-template-columns: repeat(2,minmax(0,1fr)); } .mode button, .close, .download { min-height: 44px; } }
+@media(max-width:760px) { .trendControls { flex-wrap: wrap; } .trendControls select, .modelChoices label { min-height: 44px; } .taskLinks { columns: 1; } }
+@media(max-width:600px) { .mode { width: 100%; } .controls label { flex: 1; min-width: 120px; } .controls select, .controls input:not([type=checkbox]) { width: 100%; min-height: 44px; } .tableTools > .controls { width: 100%; } .detail { padding: 16px; } .detailGrid { grid-template-columns: repeat(2,minmax(0,1fr)); } .mode button, .close { min-height: 44px; } }
+.historicalRow td { opacity: .6; }
+
+/* Top bar: mode switch for the whole page, provenance in one small line. */
+.topBar { display: flex; justify-content: space-between; align-items: center; gap: 12px 20px; flex-wrap: wrap; margin: 8px 0 20px; }
+.h2 { font-size: 1.3rem; margin: 32px 0 12px; }
+
+/* Headline tiles */
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+.tile { border: 1px solid var(--ifm-color-emphasis-300); border-radius: 10px; padding: 16px 18px; }
+.tile p { margin: 6px 0 0; font-size: .8rem; color: var(--ifm-color-emphasis-700); line-height: 1.5; }
+.tileRole { font-size: .7rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--ifm-color-emphasis-700); }
+.tileBig { font-size: 2rem; font-weight: 700; line-height: 1.15; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.tileName { display: block; font-size: .95rem; margin-top: 2px; }
+
+/* Pass rate against cost */
+.viz { margin: 20px 0; padding: 16px 18px; border: 1px solid var(--ifm-color-emphasis-300); border-radius: 10px; }
+.vizTitle { font-weight: 600; font-size: .95rem; }
+.vizSub, .vizNote { font-size: .75rem; color: var(--ifm-color-emphasis-700); margin: 2px 0 6px; }
+.svg { width: 100%; height: auto; overflow: visible; font-family: var(--ifm-font-family-base); }
+.gridLine { stroke: var(--ifm-color-emphasis-200); stroke-width: 1; }
+.tick { fill: var(--ifm-color-emphasis-700); font-size: 11px; }
+.hit { fill: transparent; }
+.leader { stroke: var(--ifm-color-emphasis-500); stroke-width: 1; }
+.dot { fill: var(--series-ailang); stroke: var(--ifm-background-color); stroke-width: 2; }
+.mark:hover .dot { stroke: var(--ifm-font-color-base); }
+.dotLabel { fill: var(--ifm-font-color-base); font-size: 12px; }
+.dotLabelStrong { fill: var(--ifm-font-color-base); font-size: 12px; font-weight: 700; }
+
+/* Table bars: AILANG fill, Python as a tick on the same track; cost as a thin bar. */
+.passCell { min-width: 190px; }
+.passHead { display: flex; align-items: baseline; gap: 8px; }
+.passHead small { margin: 0 !important; }
+.track { position: relative; height: 8px; max-width: 240px; background: var(--ifm-color-emphasis-200); border-radius: 4px; margin: 6px 0 4px; }
+.fill, .fillPython { display: block; height: 8px; border-radius: 4px; }
+.fill { background: var(--series-ailang); }
+.fillPython { background: var(--series-python); }
+.pyTick { position: absolute; top: -3px; width: 3px; height: 14px; border-radius: 2px; background: var(--series-python); box-shadow: 0 0 0 1px var(--ifm-background-color); }
+.pyLabel { display: flex !important; align-items: center; gap: 6px; }
+.pySwatch { display: inline-block; width: 3px; height: 10px; border-radius: 1px; background: var(--series-python); }
+.costCell { min-width: 120px; }
+.costTrack { height: 4px; max-width: 140px; background: var(--ifm-color-emphasis-200); border-radius: 2px; margin: 6px 0 2px; }
+.costTrack span { display: block; height: 4px; border-radius: 2px; background: var(--ifm-color-emphasis-600); }
+
+/* Trend chart */
+.tooltip { background: var(--ifm-background-color); border: 1px solid var(--ifm-color-emphasis-300); border-radius: 8px; padding: 10px 12px; font-size: .75rem; max-width: 280px; box-shadow: 0 4px 14px rgba(0,0,0,.08); }
+.tooltip div { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+.tooltip i { display: inline-block; width: 10px; height: 3px; border-radius: 2px; }
+.tooltip small { display: block; color: var(--ifm-color-emphasis-700); margin-top: 4px; }
+.tipEvent { font-style: italic; }
+.eventSwatch { width: 0 !important; height: 12px; border-top: none !important; border-left: 1px dashed var(--ifm-color-emphasis-500); }
+.seriesScope { margin-top: 8px; }
+
+/* How to read + footer */
+.howTo { margin: 40px 0 0; padding-top: 24px; border-top: 1px solid var(--ifm-color-emphasis-300); scroll-margin-top: 90px; font-size: .85rem; }
+.howTo h2 { font-size: 1.2rem; }
+.howTo > ul { max-width: 85ch; padding-left: 18px; }
+.howTo > ul li { margin: 6px 0; }
+.footer { margin: 24px 0; font-size: .8rem; color: var(--ifm-color-emphasis-700); scroll-margin-top: 90px; }
+.footer summary { cursor: pointer; }
+.linkButton { background: none; border: 0; padding: 0; color: var(--ifm-link-color); text-decoration: underline; font-size: inherit; }
+
+/* Frontier panel: pass / fail marks carry a glyph and a word, never colour alone. */
+.markCell { white-space: nowrap; }
+.markCell > span { display: block; }
+.cellPass, .cellFail, .cellNone { font-weight: 700; font-variant-numeric: tabular-nums; }
+.cellFail { color: var(--ifm-color-emphasis-600); }
+.cellNone { color: var(--ifm-color-emphasis-500); font-weight: 400; }
+.cellSmall { font-size: .7rem; font-weight: 500; color: var(--ifm-color-emphasis-700); }
+.cellSmall::before { content: 'Py '; font-weight: 400; }
+.assumed { display: inline-block; padding: 2px 6px; border: 1px dashed var(--ifm-color-emphasis-500); border-radius: 4px; font-size: .72rem; color: var(--ifm-color-emphasis-700); }

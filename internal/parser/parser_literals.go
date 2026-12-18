@@ -18,6 +18,11 @@ func (p *Parser) parseIdentifier() ast.Expr {
 		p.nextToken() // consume '?'
 		return &ast.Hole{Pos: pos}
 	}
+	// PAR022: `for x in xs {` / `while cond {` — AILANG has no loops, and the
+	// words are ordinary identifiers, so only never-valid shapes match.
+	if p.curStartsForeignLoop() {
+		return p.foreignLoopError(p.curToken.Literal, pos, p.curToken)
+	}
 	return &ast.Identifier{
 		Name: p.curToken.Literal,
 		Pos:  pos,
@@ -455,56 +460,7 @@ func (p *Parser) parseRecordLiteral() ast.Expr {
 
 	if isRecordUpdate {
 		// Record update: {base | field: value, ...}
-		base := p.parseExpression(LOWEST)
-
-		if !p.expectPeek(lexer.PIPE) {
-			return nil
-		}
-		p.nextToken() // move past PIPE
-
-		update := &ast.RecordUpdate{
-			Base: base,
-			Pos:  startPos,
-		}
-
-		// Parse updated fields
-		for !p.curTokenIs(lexer.RBRACE) && !p.curTokenIs(lexer.EOF) {
-			field := &ast.Field{
-				Pos: p.curPos(),
-			}
-
-			if !p.curIsFieldName() {
-				p.errors = append(p.errors, fmt.Errorf("expected field name in record update, got %s", p.curToken.Type))
-				return nil
-			}
-
-			field.Name = p.curToken.Literal
-
-			if !p.expectPeek(lexer.COLON) {
-				return nil
-			}
-			p.nextToken()
-
-			field.Value = p.parseExpression(LOWEST)
-			update.Fields = append(update.Fields, field)
-
-			if p.peekTokenIs(lexer.RBRACE) {
-				p.nextToken()
-				break
-			}
-
-			if !p.expectPeek(lexer.COMMA) {
-				return nil
-			}
-			p.nextToken()
-		}
-
-		if !p.curTokenIs(lexer.RBRACE) {
-			p.errors = append(p.errors, fmt.Errorf("expected } in record update, got %s", p.curToken.Type))
-			return nil
-		}
-
-		return update
+		return p.parseRecordUpdateContent(startPos)
 	} else if isRecordLiteral {
 		// Regular record literal: {field: value, ...}
 		record := &ast.Record{
@@ -548,77 +504,28 @@ func (p *Parser) parseRecordLiteral() ast.Expr {
 		}
 
 		return record
-	} else if p.curTokenIs(lexer.IDENT) {
-		// Could still be a record update with a more complex base expression
-		// Like {foo.bar | x: 1} or {f() | x: 1}
-		// Try to parse as expression and check for PIPE
+	} else {
+		// Could be a record update with an arbitrary base expression
+		// (e.g. `{foo.bar | x: 1}`, `{f() | x: 1}`, `{(f(x)) | x: 1}`, `{{a: 1} | a: 2}`),
+		// or a block expression `{ expr1; expr2; ... }`.
 		startExpr := p.parseExpression(LOWEST)
 
-		if p.peekTokenIs(lexer.PIPE) {
-			// This is a record update with complex base
-			p.nextToken() // move to PIPE
-			p.nextToken() // move past PIPE
-
-			update := &ast.RecordUpdate{
-				Base: startExpr,
-				Pos:  startPos,
-			}
-
-			// Parse updated fields
-			for !p.curTokenIs(lexer.RBRACE) && !p.curTokenIs(lexer.EOF) {
-				field := &ast.Field{
-					Pos: p.curPos(),
-				}
-
-				if !p.curIsFieldName() {
-					p.errors = append(p.errors, fmt.Errorf("expected field name in record update, got %s", p.curToken.Type))
-					return nil
-				}
-
-				field.Name = p.curToken.Literal
-
-				if !p.expectPeek(lexer.COLON) {
-					return nil
-				}
-				p.nextToken()
-
-				field.Value = p.parseExpression(LOWEST)
-				update.Fields = append(update.Fields, field)
-
-				if p.peekTokenIs(lexer.RBRACE) {
-					p.nextToken()
-					break
-				}
-
-				if !p.expectPeek(lexer.COMMA) {
-					return nil
-				}
-				p.nextToken()
-			}
-
-			if !p.curTokenIs(lexer.RBRACE) {
-				p.errors = append(p.errors, fmt.Errorf("expected } in record update, got %s", p.curToken.Type))
-				return nil
-			}
-
-			return update
+		if startExpr != nil && !isBlockLetStatement(startExpr) && p.peekTokenIs(lexer.PIPE) {
+			return p.parseRecordUpdateFields(startPos, startExpr)
 		}
 
-		// Not a record update, must be a block starting with an expression
-		// Create a block with the parsed expression as the first element
+		// Not a record update, must be a block starting with an expression.
 		block := &ast.Block{
-			Pos:   startPos,
-			Exprs: []ast.Expr{startExpr},
+			Pos: startPos,
+		}
+		if startExpr != nil {
+			block.Exprs = append(block.Exprs, startExpr)
 		}
 
 		// Parse remaining `;`-separated expressions in the block.
 		// IMPORTANT (M-PARSER-BLOCK-TR): use PEEK-based termination, mirroring
-		// parseBlockOrExpression. The previous CUR-based loop incorrectly exited
-		// when the just-parsed expression was a record literal — it confused the
-		// inner record's closing `}` (where parseExpression leaves the cursor)
-		// for the outer block's `}`. Resulting bug: `{ stmt; {a:1} }` parsed as
-		// the inner record-only block, leaving the outer `}` unconsumed and the
-		// caller (e.g. if-then-else) failing to find its `else` token.
+		// parseBlockOrExpression, so an inner record's closing `}` is not confused
+		// for the outer block's `}`.
 		// R2 (M-SYNTAX-AI-FORGIVING): a newline before a statement-starter is a soft
 		// separator too, not only `;` (peekStartsNewlineBlockStatement, parser_func.go).
 		for p.peekTokenIs(lexer.SEMICOLON) || p.peekStartsNewlineBlockStatement() {
@@ -633,57 +540,15 @@ func (p *Parser) parseRecordLiteral() ast.Expr {
 				p.nextToken() // R2: newline separator — advance onto the next statement
 			}
 			expr := p.parseExpression(LOWEST)
-			block.Exprs = append(block.Exprs, expr)
-		}
-
-		if !p.expectPeek(lexer.RBRACE) {
-			p.errors = append(p.errors, fmt.Errorf("expected }, got %s", p.peekToken.Type))
-			return nil
-		}
-
-		return block
-	} else {
-		// Parse as block (semicolon-separated expressions)
-		block := &ast.Block{
-			Pos: startPos,
-		}
-
-		for !p.curTokenIs(lexer.RBRACE) && !p.curTokenIs(lexer.EOF) {
-			expr := p.parseExpression(LOWEST)
 			if expr != nil {
 				block.Exprs = append(block.Exprs, expr)
 			}
-
-			// If we see a semicolon, consume it and continue
-			if p.peekTokenIs(lexer.SEMICOLON) {
-				p.nextToken() // move to SEMICOLON
-				p.nextToken() // move past SEMICOLON
-				continue
-			}
-
-			// R2 (M-SYNTAX-AI-FORGIVING): a newline before a statement-starter is a
-			// soft separator — advance onto the next statement and continue.
-			if p.peekStartsNewlineBlockStatement() {
-				p.nextToken()
-				continue
-			}
-
-			// If we see RBRACE next, we're done
-			if p.peekTokenIs(lexer.RBRACE) {
-				p.nextToken() // move to RBRACE
-				break
-			}
-
-			// Otherwise we expect a semicolon or RBRACE
-			if !p.curTokenIs(lexer.RBRACE) {
-				p.errors = append(p.errors, fmt.Errorf("expected ; or }, got %s", p.peekToken.Type))
-				return nil
-			}
-			break
 		}
 
-		if !p.curTokenIs(lexer.RBRACE) {
-			p.errors = append(p.errors, fmt.Errorf("expected }, got %s", p.curToken.Type))
+		if p.peekTokenIs(lexer.RBRACE) {
+			p.nextToken()
+		} else {
+			p.errors = append(p.errors, fmt.Errorf("expected ; or }, got %s", p.peekToken.Type))
 			return nil
 		}
 

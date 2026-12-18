@@ -2,6 +2,7 @@ package apiserver
 
 import (
 	"bytes"
+	"github.com/sunholo-data/ailang/internal/testutil"
 	"mime/multipart"
 	"net/http"
 	"os"
@@ -440,6 +441,7 @@ func TestParseMultipartArgsWithNames_NamedOrdering(t *testing.T) {
 // buffered the whole body in RAM, readMultipartFile copied it again, and
 // writeTempFile wrote that copy — three resident copies of a 50 MB upload.
 func TestMultipartStringParamStreamsToTempFile(t *testing.T) {
+	testutil.SkipUnderRace(t, "asserts parsing a 48 MB upload allocates well under one copy")
 	// net/http itself allocates about 4x the in-memory threshold while it
 	// decides a part is too big for RAM (bytes.Buffer growth to threshold+1),
 	// so the bound is "well under one copy of the upload", not zero.

@@ -37,6 +37,14 @@
 # a comment deleted before --mark makes --mark exit 1 with the file unchanged.
 #   MISSION_DIRECTIVE_AUTHORS="a,b" scripts/mission_directives.sh --issue 635 ...
 #
+# THE RULING RELAY (D-TRIAGE-4; Mark, 8 Dec 2026: "Yes, relay-format only"). Mark answers the
+# triage packet by email to Daneel, and Daneel's account posts his words on the bookkeeping
+# issue. MISSION_RELAY_AUTHORS="sunholo-daneel" (unset = no relay) admits a comment from such an
+# account ONLY when its body STARTS with the relay marker `<!-- daneel-ruling-relay v1 ` — any
+# other comment by it is public feedback like anyone else's. A relayed directive is labelled
+# `<login>[relayed-ruling] @ … id=…:`; its body names the principal's words verbatim. The
+# SELF-DIRECTION GUARD covers relay accounts too. Raw --since mode does not admit relays.
+#
 # Exit codes: 0 = ran (zero or more directives on stdout), 1 = refused/error.
 #
 # shellcheck disable=SC2016  # the single-quoted strings are jq programs; $vars are jq's, not ours.
@@ -83,6 +91,8 @@ if [ "${MISSION_DIRECTIVE_AUTHORS+set}" = "set" ] && [ -z "${MISSION_DIRECTIVE_A
 	die "MISSION_DIRECTIVE_AUTHORS is set but empty — refusing (unset it to use the default)"
 fi
 AUTHORS="${MISSION_DIRECTIVE_AUTHORS:-MarkEdmondson1234}"
+RELAY_AUTHORS="${MISSION_RELAY_AUTHORS:-}"
+RELAY_MARKER='<!-- daneel-ruling-relay v1 '
 
 command -v gh >/dev/null 2>&1 || die "gh CLI not found"
 command -v jq >/dev/null 2>&1 || die "jq not found"
@@ -94,12 +104,12 @@ command -v jq >/dev/null 2>&1 || die "jq not found"
 SELF=$(gh api user --jq .login 2>/dev/null || echo "")
 if [ -n "$SELF" ]; then
 	OLD_IFS="$IFS"; IFS=','
-	for a in $AUTHORS; do
+	for a in $AUTHORS $RELAY_AUTHORS; do
 		a=$(printf '%s' "$a" | tr -d '[:space:]')
 		# tr for lowercasing: the rig runs bash 3.2, which has no ${var,,}.
 		if [ "$(printf '%s' "$a" | tr '[:upper:]' '[:lower:]')" = "$(printf '%s' "$SELF" | tr '[:upper:]' '[:lower:]')" ]; then
 			IFS="$OLD_IFS"
-			die "allowlist contains the authenticated account '$SELF' — that lets the loop direct itself. Refusing."
+			die "allowlist (directive or relay) contains the authenticated account '$SELF' — that lets the loop direct itself. Refusing."
 		fi
 	done
 	IFS="$OLD_IFS"
@@ -109,6 +119,9 @@ fi
 # comparison is data rather than an interpolated fragment of jq program text.
 AUTHORS_JSON=$(printf '%s' "$AUTHORS" | jq -R 'split(",") | map(gsub("^\\s+|\\s+$";"")) | map(select(length > 0))')
 [ "$(printf '%s' "$AUTHORS_JSON" | jq 'length')" -gt 0 ] || die "allowlist resolved to zero authors"
+# jq -R reads NO line from an empty input and prints nothing, so an unset relay list must be [] here
+RELAY_JSON='[]'
+[ -z "$RELAY_AUTHORS" ] || RELAY_JSON=$(printf '%s' "$RELAY_AUTHORS" | jq -R 'split(",") | map(gsub("^\\s+|\\s+$";"")) | map(select(length > 0))')
 
 # ── RAW MODE (no --watermark-file): UNCHANGED, stdout byte for byte ─────────────────
 # Exclusive `>` and no ids, exactly as before #981. Deprecated --since raw mode is kept for
@@ -191,13 +204,16 @@ raw=$(gh issue view "$ISSUE" --repo "$REPO" --json comments 2>/dev/null) \
 # case-insensitive, so a case-sensitive compare would drop a real directive from
 # "markedmondson1234". The window is INCLUSIVE (>=): a comment whose createdAt equals the
 # watermark must come back (#981); the processed ids make that re-read a no-op.
+# A relay account's comment counts only in the relay format (see THE RULING RELAY above).
 JQ_PRELUDE='
 	($allow | map(ascii_downcase)) as $a
+	| ($relay | map(ascii_downcase)) as $r
 	| [ .comments[]
 	    | select(.author.login != null)
-	    | select(.author.login | ascii_downcase | IN($a[])) ] as $all
+	    | select((.author.login | ascii_downcase | IN($a[]))
+	             or ((.author.login | ascii_downcase | IN($r[])) and ((.body // "") | startswith($marker)))) ] as $all
 	| [ $all[] | select(.createdAt >= $since) ] as $win'
-jqd() { printf '%s' "$raw" | jq -r --argjson allow "$AUTHORS_JSON" --arg since "$SINCE" --argjson seen "$PROCESSED_JSON" "$@"; }
+jqd() { printf '%s' "$raw" | jq -r --argjson allow "$AUTHORS_JSON" --argjson relay "$RELAY_JSON" --arg marker "$RELAY_MARKER" --arg since "$SINCE" --argjson seen "$PROCESSED_JSON" "$@"; }
 
 # ── --mark <id>: record a ROUTED directive and move the watermark safely ────────────
 if [ -n "$MARK" ]; then
@@ -231,7 +247,7 @@ fi
 # ── read ─────────────────────────────────────────────────────────────────────────
 jqd "$JQ_PRELUDE"'
 	| $win[]
-	| "\(.author.login) @ \(.createdAt) id=\(.id)"
+	| "\(.author.login)\(if (.author.login | ascii_downcase | IN($a[])) then "" else "[relayed-ruling]" end) @ \(.createdAt) id=\(.id)"
 	  + (if (.id | IN($seen[])) then " [ALREADY PROCESSED — context only, take no routing action]" else "" end)
 	  + ":\n\(.body)\n---"'
 
@@ -251,4 +267,4 @@ if [ "$SINCE" != "$EPOCH" ] && [ "${boundary:-0}" -gt 0 ]; then
 	jqd "$JQ_PRELUDE"' | $win[] | select(.createdAt == $since) | select((.id | IN($seen[])) | not)
 		| "  boundary: \(.createdAt) id=\(.id) first-line=\"\(.body | split("\n")[0] | .[0:160])\""' >&2
 fi
-echo -e "${YELLOW}mission_directives: #$ISSUE — $kept directive(s) from [$AUTHORS] since $SINCE inclusive, ${new:-0} new, $(( ${kept:-0} - ${new:-0} )) already processed (of $total comments; the rest are public feedback, never directives)${RESET}" >&2
+echo -e "${YELLOW}mission_directives: #$ISSUE — $kept directive(s) from [$AUTHORS]${RELAY_AUTHORS:+ and relay-format comments by [$RELAY_AUTHORS]} since $SINCE inclusive, ${new:-0} new, $(( ${kept:-0} - ${new:-0} )) already processed (of $total comments; the rest are public feedback, never directives)${RESET}" >&2

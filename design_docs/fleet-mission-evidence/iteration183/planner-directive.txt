@@ -1,0 +1,31 @@
+MISSION-ROLE: planner
+
+You are the PLANNER for fleet mission iteration 183 (repo sunholo-data/ailang; this worktree is a detached checkout of origin/dev 6868b3ece). Produce ONE file: `plan_iter183.md` at the worktree root. Do NOT edit any other file. Do NOT run any git write operation (add/commit/stash/checkout/reset). The controller owns all git operations.
+
+## The item (a Gate-1 red on dev, no ticket; in fleet scope under D-FLEET-50 = A, precedent queue row 38)
+
+Dev has been red since attended commit 4a0668a1e ("feat(mission): fix Anthropic quota cache, add AGY controller lane, upgrade models, ship light-profile P2", 2026-12-08 08:24Z). Parent 96283538f was green on all checks. Two distinct failures:
+
+1. IN SCOPE (this plan): the non-required CI job `launchd drivers (bash 3.2)` runs `make test-launchd-drivers`; 1 of 65 suites fails: `tools/launchd/test_codex_quota_admission.sh` prints `FAIL opus-before-pi positive: opus claude:claude-sonnet-5-5 probes=2` and exits 1.
+   Cause: 4a0668a1e changed the driver default at `tools/launchd/mission-control.sh` (inside the `for role in DESIGNER PLANNER EXECUTOR EVALUATOR` block, ~line 2024) from
+   `_ex_rung="${MISSION_EXECUTOR_ANTHROPIC_RUNG-claude:claude-haiku-5-5}"` to `_ex_rung="${MISSION_EXECUTOR_ANTHROPIC_RUNG-claude:claude-sonnet-5-5}"`.
+   The same commit updated `tools/launchd/test_mission_routing.sh` for its other model upgrades, but not `test_codex_quota_admission.sh`, whose `_opb_run` arms (~lines 60-91) still hard-code `claude:claude-haiku-5-5` as the driver-default rung (lines 76, 79, 86, 91 and the comments at 37 and 62).
+   The driver comment block directly above `_ex_rung` (~lines 2010-2023) still says "the rung is claude-haiku-5-5 ... Set MISSION_EXECUTOR_ANTHROPIC_RUNG=claude:claude-sonnet-5-5 to go back", which now contradicts the code.
+
+2. OUT OF SCOPE (do NOT plan a fix; the controller parks it for the human): the required `test` job fails `TestDriverPiOpenRouterRungsAreHeld` (internal/eval_harness) because the new rungs pi:openrouter/z-ai/glm-5.4 and pi:openrouter/moonshotai/kimi-k3.1-pro have no pi registry row in internal/modelreg/models.yml and no maxTokens in tools/pi-extensions/models.mission.json. Both files are outside the fleet's write scope (the pre-push guard refuses them). Mention it only as a known inherited red the executor will see.
+
+## Policy constraint (hard)
+
+The fleet may NOT change routing, lane order, quota/ration thresholds, or billing guards (HD-2a). The attended commit's choice of claude-sonnet-5-5 as the executor Anthropic rung is the human's routing decision. The fix must make the TEST and the driver COMMENT agree with the driver CODE as it now stands. Do NOT change the `_ex_rung` default value or any other executable driver line.
+
+## What the plan must contain
+
+- The exact edits, by file and line, for `tools/launchd/test_codex_quota_admission.sh` (expected values, ledger-name assertions, PASS message, comments) and the comment-only edit to `tools/launchd/mission-control.sh`. Prefer that the test asserts against the CURRENT driver default in a way that still fails if the driver default and the test disagree (i.e., do not make the arm vacuous by deriving the expected value from the very line under test unless you also keep a literal pin somewhere that a wrong edit would redden). State which approach you chose and why.
+- Scan every other `tools/launchd/test_*.sh`, `.claude/skills/mission-control/**`, `.agents/skills/mission-control/**`, `tools/launchd/spawn-pin-hook.sh`, `tools/launchd/resolve-role-spawn.sh` and `tools/launchd/mission-env/*.env` for text that states the DRIVER DEFAULT executor rung is haiku. List each hit with a verdict: (a) must change because it describes the default, (b) leave alone because it sets the value explicitly or describes history. Do not widen the change beyond (a).
+- Note the generator != judge consequence named in the driver comment ("The generator != judge check compares model FAMILIES (resolve-role-spawn.sh), so the `sonnet` evaluator reroutes when this rung is taken"): check whether any test asserts a reroute keyed on haiku as the default, and say whether it is affected.
+- Acceptance gates, each runnable OUTSIDE the sandbox by the controller, with its baseline at 6868b3ece where you can measure it: `/bin/bash tools/launchd/test_codex_quota_admission.sh` (baseline: rc 1, the FAIL line above), `/bin/bash tools/launchd/test_mission_routing.sh`, `bash -n` and `shellcheck -x` on every edited shell file, `make check-changelog`. A changelog fragment `changelogs/unreleased/2026-12-08-fleet-i183-executor-rung-test.md` with a `### Fixed — …` section.
+- At least one mutation the controller can run to prove the repaired arm is non-vacuous (e.g., setting the driver default back to haiku on a scratch copy must redden the arm).
+
+Gate verdicts you obtain inside the sandbox are UNINFORMATIVE UNDER SANDBOX if they touch sockets or paths outside the worktree; label them so. A gate that is red at base is a finding to REPORT, not an obstacle to work around. Do not write to any path outside this worktree.
+
+Do not end your turn announcing a wait: if you start anything in the background, poll its output file inside a bounded `date +%s` loop and finish with the plan written.

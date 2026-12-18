@@ -2,7 +2,9 @@
 # Mission scope guard (M-HARNESS-MISSION-LOOP M2): verdict table + a REAL push through an
 # env-enabled core.hooksPath, which is how the driver turns the guard on per fire.
 set -u
-HERE="$(cd "$(dirname "$0")" && pwd)"
+HERE=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$HERE/lib/test-tmp.sh" || exit 1
 HOOK="$HERE/githooks/pre-push"
 DRIVER="$HERE/mission-control.sh"
 fail() { echo "FAIL $*"; exit 1; }
@@ -99,7 +101,8 @@ done
 echo 'PASS scope verdicts: product loops refused on harness paths (incl. the fleet charter), fleet held to its allowlist, attended unaffected'
 
 # End to end: git must actually run the hook when core.hooksPath comes ONLY from env.
-T=$(mktemp -d "${TMPDIR:-/tmp}/scope-guard.XXXXXX"); trap 'rm -rf "$T"' EXIT
+T=$(mc_test_mktemp_d mission-scope-guard) || exit 1
+trap 'rm -rf "$T"' EXIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 git init -q --bare "$T/origin.git"
 git clone -q "$T/origin.git" "$T/w" 2>/dev/null
@@ -141,7 +144,7 @@ record_file() {
 }
 
 record_repo() {
-  T=$(mktemp -d /tmp/scope-guard-record.XXXXXX) || fail "($arm) mktemp"
+  T=$(mc_test_mktemp_d mission-scope-guard-record /tmp) || return 1
   trap 'rm -rf "$T"' EXIT
   record_git init -q --bare "$T/origin.git"
   record_git init -q "$T/w"
@@ -197,7 +200,7 @@ check_record_push() {
 
 run_record_case() (
   local arm="$1" old_rec new_rec lease
-  record_repo
+  record_repo || exit 1
   if [ "$arm" = c ]; then
     record_git fetch -q origin
     record_file tools/launchd/x.sh 'previously published harness change'

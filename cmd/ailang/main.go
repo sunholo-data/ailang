@@ -7,6 +7,7 @@ import (
 	"os"
 
 	"github.com/fatih/color"
+	"github.com/sunholo-data/ailang/internal/display"
 	"github.com/sunholo-data/ailang/internal/loader"
 	"github.com/sunholo-data/ailang/internal/pkg"
 	"github.com/sunholo-data/ailang/internal/prompt"
@@ -128,7 +129,6 @@ func main() {
 	dispatchCommand(command, flag.Args()[1:])
 }
 
-// dim renders text in the terminal's dim attribute.
-func dim(s string) string {
-	return "\033[2m" + s + "\033[0m"
-}
+// dim renders text in the terminal's dim attribute when colour is enabled
+// (internal/display holds the one TTY + NO_COLOR decision).
+func dim(s string) string { return display.Dim(s) }

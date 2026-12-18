@@ -1,7 +1,14 @@
 package main
 
 import (
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -53,6 +60,7 @@ func TestChildGitCredential_Modes(t *testing.T) {
 	const fleet, readOnly = "fleet-push-token", "read-only-token"
 	t.Setenv("GITHUB_TOKEN", fleet)
 	t.Setenv("AILANG_CHILD_GIT_READ_TOKEN", "")
+	t.Setenv("AILANG_CHILD_GIT_APP_ID", "") // the static-token path
 
 	t.Setenv("AILANG_CHILD_GIT_CREDENTIALS", "")
 	task := &executor.Task{}
@@ -101,5 +109,74 @@ func TestChildGitCredential_Modes(t *testing.T) {
 	t.Setenv("AILANG_CHILD_GIT_CREDENTIALS", "everything")
 	if _, err := childGitCredential(&executor.Task{}, repo); err == nil || !strings.Contains(err.Error(), "AILANG_CHILD_GIT_CREDENTIALS") {
 		t.Errorf("unknown mode: err = %v, want an error naming the variable", err)
+	}
+}
+
+// TST-CHD-03 (app half): with the read-only app configured, read mode hands
+// the child a token minted for this repository; a failed mint refuses the
+// dispatch and never falls back to the static token or GITHUB_TOKEN.
+func TestChildGitCredential_ReadModeMintsFromTheApp(t *testing.T) {
+	const fleet, static = "fleet-push-token", "static-read-token"
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyPEM := string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)}))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/repos/owner/repo/installation":
+			_, _ = io.WriteString(w, `{"id":7}`)
+		case r.URL.Path == "/repos/owner/broken/installation":
+			w.WriteHeader(http.StatusBadGateway)
+			_, _ = io.WriteString(w, `{"message":"upstream"}`)
+		case r.URL.Path == "/app/installations/7/access_tokens":
+			w.WriteHeader(http.StatusCreated)
+			_, _ = io.WriteString(w, `{"token":"ghs_minted_for_repo","expires_at":"2026-12-02T13:00:00Z","permissions":{"contents":"read","metadata":"read"}}`)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = io.WriteString(w, `{"message":"Not Found"}`)
+		}
+	}))
+	defer srv.Close()
+	old := childGitAppAPIBase
+	childGitAppAPIBase = srv.URL
+	defer func() { childGitAppAPIBase = old }()
+
+	t.Setenv("GITHUB_TOKEN", fleet)
+	t.Setenv("AILANG_CHILD_GIT_READ_TOKEN", static)
+	t.Setenv("AILANG_CHILD_GIT_CREDENTIALS", "read")
+	t.Setenv("AILANG_CHILD_GIT_APP_ID", "5553522")
+	t.Setenv("AILANG_CHILD_GIT_APP_KEY", keyPEM)
+
+	task := &executor.Task{}
+	cleanup, err := childGitCredential(task, "https://github.com/owner/repo.git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+	body, err := os.ReadFile(task.GitCredentialFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(body), "ghs_minted_for_repo") || strings.Contains(string(body), static) || strings.Contains(string(body), fleet) {
+		t.Fatal("with the app configured, the file must hold the minted token, never the static token or GITHUB_TOKEN")
+	}
+
+	for name, c := range map[string]struct{ repo, key string }{
+		"app not installed": {"https://github.com/owner/other.git", keyPEM},
+		"GitHub failing":    {"https://github.com/owner/broken.git", keyPEM},
+		"unusable key":      {"https://github.com/owner/repo.git", "not a key"},
+		"not github.com":    {"https://gitlab.com/owner/repo.git", keyPEM},
+	} {
+		t.Setenv("AILANG_CHILD_GIT_APP_KEY", c.key)
+		task := &executor.Task{}
+		_, err := childGitCredential(task, c.repo)
+		var refusal *coordinator.IntentRefusal
+		if !errors.As(err, &refusal) || refusal.Code != "ineligible_child_credential" || task.GitCredentialFile != "" {
+			t.Errorf("%s: err=%v file=%q, want ineligible_child_credential and no file", name, err, task.GitCredentialFile)
+		}
+		if err != nil && (strings.Contains(err.Error(), static) || strings.Contains(err.Error(), fleet) || strings.Contains(err.Error(), "PRIVATE KEY")) {
+			t.Errorf("%s: the refusal names a secret: %v", name, err)
+		}
 	}
 }

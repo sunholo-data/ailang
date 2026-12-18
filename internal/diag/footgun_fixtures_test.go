@@ -104,6 +104,22 @@ export func main() -> int { let exists = 1 in exists }
 `,
 	},
 	{
+		// PAR022: `for`/`while` are identifiers, so `for x in xs {` used to
+		// report PAR020 "missing ';'" on `x` plus two PAR_NO_PREFIX_PARSE.
+		name:   "for_in_loop",
+		code:   "PAR022",
+		fix:    "forEachE(",
+		status: "shipped-this-sprint",
+		src: `module benchmark/solution
+export func main() -> () ! {IO} {
+  let xs = [1, 2, 3]
+  for x in xs {
+    println(show(x))
+  }
+}
+`,
+	},
+	{
 		name:   "hyphen_in_module",
 		code:   "PAR_HYPHEN_IN_MODULE",
 		fix:    "Use underscores instead",

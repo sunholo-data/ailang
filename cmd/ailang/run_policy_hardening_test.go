@@ -126,6 +126,7 @@ func TestRunPolicy_RefusesEveryWideningFlag(t *testing.T) {
 		{"--entry", "other"}, {"--net-allow-http"}, {"--net-allow-domains", "x"},
 		{"--net-allow-localhost"}, {"--net-allow-metadata"}, {"--stream-allow-http"},
 		{"--stream-allow-domains", "x"}, {"--stream-allow-localhost"}, {"--stream-max-message", "8MB"},
+		{"--stream-idle-timeout", "10m"}, {"--stream-max-duration", "1h"},
 		{"--process-allowlist", "git"},
 		{"--sharedmem-db="}, {"--sharedindex-db="}, {"--embed-provider="}, {"--embed-model="},
 		{"--embed-cache=false"}, {"--embed-cache-ttl="},

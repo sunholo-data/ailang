@@ -20,6 +20,8 @@ type TaskChain struct {
 	watcher  *ApprovalWatcher
 	registry *AgentRegistry         // For config-driven workflows (M-GENERIC-PIPELINE)
 	msgStore messaging.MessageStore // For handoff messages (M-GENERIC-PIPELINE)
+	// commentFn replaces the poster's comment call in tests; nil in production.
+	commentFn func(repo string, issue int, body string) error
 }
 
 // NewTaskChain creates a new task chain manager.
@@ -96,7 +98,7 @@ func (tc *TaskChain) StartTask(ctx context.Context, taskID string, issueNum int)
 	if err != nil {
 		log.Printf("[TaskChain] Failed to render working comment: %v", err)
 	} else if tc.poster != nil {
-		if err := tc.poster.PostCommentInRepo(githubRepo, issueNum, comment); err != nil {
+		if err := tc.postComment(ctx, task.ID, githubRepo, issueNum, comment); err != nil {
 			log.Printf("[TaskChain] Failed to post working comment: %v", err)
 		}
 	}
@@ -145,7 +147,7 @@ func (tc *TaskChain) OnDesignDocComplete(ctx context.Context, taskID string, res
 					"Review changes in the dashboard diff viewer.",
 				taskID, result.Duration, len(result.AllArtifacts), fileList,
 			)
-			if err := tc.poster.PostCommentInRepo(task.GithubRepo, task.GithubIssue, infoComment); err != nil {
+			if err := tc.postComment(ctx, task.ID, task.GithubRepo, task.GithubIssue, infoComment); err != nil {
 				log.Printf("[TaskChain] Failed to post files comment: %v", err)
 			}
 		}
@@ -163,7 +165,7 @@ func (tc *TaskChain) OnDesignDocComplete(ctx context.Context, taskID string, res
 					"Check the agent output for details.",
 				taskID, result.Duration,
 			)
-			if err := tc.poster.PostCommentInRepo(task.GithubRepo, task.GithubIssue, failureComment); err != nil {
+			if err := tc.postComment(ctx, task.ID, task.GithubRepo, task.GithubIssue, failureComment); err != nil {
 				log.Printf("[TaskChain] Failed to post failure comment: %v", err)
 			}
 		}
@@ -200,7 +202,7 @@ func (tc *TaskChain) OnDesignDocComplete(ctx context.Context, taskID string, res
 	}
 
 	if tc.poster != nil {
-		if err := tc.poster.PostCommentInRepo(task.GithubRepo, task.GithubIssue, comment); err != nil {
+		if err := tc.postComment(ctx, task.ID, task.GithubRepo, task.GithubIssue, comment); err != nil {
 			return fmt.Errorf("failed to post comment: %w", err)
 		}
 
@@ -232,7 +234,7 @@ func (tc *TaskChain) OnDesignApproved(ctx context.Context, event *ApprovalEvent)
 	if err != nil {
 		log.Printf("[TaskChain] Failed to render working comment: %v", err)
 	} else if tc.poster != nil {
-		if err := tc.poster.PostCommentInRepo(task.GithubRepo, event.IssueNumber, comment); err != nil {
+		if err := tc.postComment(ctx, task.ID, task.GithubRepo, event.IssueNumber, comment); err != nil {
 			log.Printf("[TaskChain] Failed to post working comment: %v", err)
 		}
 	}
@@ -283,7 +285,7 @@ func (tc *TaskChain) OnSprintPlanComplete(ctx context.Context, taskID string, re
 					"Review changes in the dashboard diff viewer.",
 				taskID, result.Duration, len(result.AllArtifacts), fileList,
 			)
-			if err := tc.poster.PostCommentInRepo(task.GithubRepo, task.GithubIssue, infoComment); err != nil {
+			if err := tc.postComment(ctx, task.ID, task.GithubRepo, task.GithubIssue, infoComment); err != nil {
 				log.Printf("[TaskChain] Failed to post files comment: %v", err)
 			}
 		}
@@ -301,7 +303,7 @@ func (tc *TaskChain) OnSprintPlanComplete(ctx context.Context, taskID string, re
 					"Check the agent output for details.",
 				taskID, result.Duration,
 			)
-			if err := tc.poster.PostCommentInRepo(task.GithubRepo, task.GithubIssue, failureComment); err != nil {
+			if err := tc.postComment(ctx, task.ID, task.GithubRepo, task.GithubIssue, failureComment); err != nil {
 				log.Printf("[TaskChain] Failed to post failure comment: %v", err)
 			}
 		}
@@ -336,7 +338,7 @@ func (tc *TaskChain) OnSprintPlanComplete(ctx context.Context, taskID string, re
 	}
 
 	if tc.poster != nil {
-		if err := tc.poster.PostCommentInRepo(task.GithubRepo, task.GithubIssue, comment); err != nil {
+		if err := tc.postComment(ctx, task.ID, task.GithubRepo, task.GithubIssue, comment); err != nil {
 			return fmt.Errorf("failed to post comment: %w", err)
 		}
 
@@ -368,7 +370,7 @@ func (tc *TaskChain) OnSprintApproved(ctx context.Context, event *ApprovalEvent)
 	if err != nil {
 		log.Printf("[TaskChain] Failed to render working comment: %v", err)
 	} else if tc.poster != nil {
-		if err := tc.poster.PostCommentInRepo(task.GithubRepo, event.IssueNumber, comment); err != nil {
+		if err := tc.postComment(ctx, task.ID, task.GithubRepo, event.IssueNumber, comment); err != nil {
 			log.Printf("[TaskChain] Failed to post working comment: %v", err)
 		}
 	}
@@ -409,7 +411,7 @@ func (tc *TaskChain) OnAgentApproved(ctx context.Context, event *ApprovalEvent, 
 	comment := fmt.Sprintf("**Approval Complete** - Work by %s approved.\n\n"+
 		"Triggering next stage: %s", agent.Label, nextAgents)
 	if tc.poster != nil {
-		if err := tc.poster.PostCommentInRepo(task.GithubRepo, event.IssueNumber, comment); err != nil {
+		if err := tc.postComment(ctx, task.ID, task.GithubRepo, event.IssueNumber, comment); err != nil {
 			log.Printf("[TaskChain] Failed to post approval comment: %v", err)
 		}
 	}
@@ -482,7 +484,7 @@ func (tc *TaskChain) OnImplementationComplete(ctx context.Context, taskID string
 	}
 
 	if tc.poster != nil {
-		if err := tc.poster.PostCommentInRepo(task.GithubRepo, task.GithubIssue, comment); err != nil {
+		if err := tc.postComment(ctx, task.ID, task.GithubRepo, task.GithubIssue, comment); err != nil {
 			return fmt.Errorf("failed to post comment: %w", err)
 		}
 
@@ -555,7 +557,7 @@ func (tc *TaskChain) OnNeedsRevision(ctx context.Context, event *ApprovalEvent) 
 	if err != nil {
 		log.Printf("[TaskChain] Failed to render revision comment: %v", err)
 	} else if tc.poster != nil {
-		if err := tc.poster.PostCommentInRepo(task.GithubRepo, event.IssueNumber, comment); err != nil {
+		if err := tc.postComment(ctx, task.ID, task.GithubRepo, event.IssueNumber, comment); err != nil {
 			log.Printf("[TaskChain] Failed to post revision comment: %v", err)
 		}
 	}
@@ -578,7 +580,7 @@ func (tc *TaskChain) OnError(ctx context.Context, taskID string, errMsg string) 
 	if err != nil {
 		log.Printf("[TaskChain] Failed to render error comment: %v", err)
 	} else if tc.poster != nil {
-		if err := tc.poster.PostCommentInRepo(task.GithubRepo, task.GithubIssue, comment); err != nil {
+		if err := tc.postComment(ctx, task.ID, task.GithubRepo, task.GithubIssue, comment); err != nil {
 			log.Printf("[TaskChain] Failed to post error comment: %v", err)
 		}
 	}

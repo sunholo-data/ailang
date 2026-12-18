@@ -30,7 +30,7 @@ func CreateTarball(packageDir string) ([]byte, error) {
 
 	// Collect files to include
 	var files []string
-	err = filepath.Walk(packageDir, func(path string, info os.FileInfo, err error) error {
+	err = filepath.Walk(packageDir, SkipVanished(packageDir, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
 		}
@@ -72,7 +72,7 @@ func CreateTarball(packageDir string) ([]byte, error) {
 		}
 
 		return nil
-	})
+	}))
 	if err != nil {
 		return nil, fmt.Errorf("failed to walk package dir: %w", err)
 	}

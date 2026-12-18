@@ -170,6 +170,7 @@ func printPackageVerifyHuman(report *pkg.PackageVerifyReport) {
 				}
 				fmt.Println()
 			}
+			printPackageCounterexample(r.Counterexample)
 		}
 		for _, issue := range m.Issues {
 			fmt.Printf("    module issue [%s]: %s\n", issue.ReasonCode, issue.Reason)
@@ -188,6 +189,11 @@ func moduleVerifyIssues(module string, code verification.ReasonCode, reason stri
 
 func packageVerifyItem(r smt.VerifyResult) pkg.FunctionVerifyItem {
 	item := pkg.FunctionVerifyItem{NumericModel: r.NumericModel, Function: r.Function, Status: r.Status, Reason: r.Reason, ReasonCode: r.ReasonCode, BoundedDepth: r.BoundedDepth, Induction: r.Induction}
+	if r.Status == "counterexample" {
+		for _, b := range r.Model {
+			item.Counterexample = append(item.Counterexample, pkg.CounterexampleBinding{Name: b.Name, Sort: b.Sort, Value: b.Value})
+		}
+	}
 	for _, rej := range r.Rejections {
 		item.Rejections = append(item.Rejections, verification.Rejection{Code: string(rej.Code), Message: rej.Message, Hint: rej.Hint, Location: rej.Location})
 	}
@@ -197,4 +203,16 @@ func packageVerifyItem(r smt.VerifyResult) pkg.FunctionVerifyItem {
 func moduleBudgetReport(module string, cap time.Duration) pkg.ModuleVerifyReport {
 	reason := fmt.Sprintf("package wall cap %s exceeded", cap)
 	return pkg.ModuleVerifyReport{Module: module, Skipped: 1, CompileError: "skipped: " + reason, Issues: moduleVerifyIssues(module, verification.ModuleBudgetExhausted, reason)}
+}
+
+// printPackageCounterexample prints a counterexample's values the way
+// file-mode verify does, so an agent sees which input breaks the contract.
+func printPackageCounterexample(model []pkg.CounterexampleBinding) {
+	if len(model) == 0 {
+		return
+	}
+	fmt.Printf("      Counterexample:\n")
+	for _, b := range model {
+		fmt.Printf("        %s: %s = %s\n", b.Name, b.Sort, b.Value)
+	}
 }

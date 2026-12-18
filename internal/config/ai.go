@@ -21,6 +21,7 @@ const (
 	EnvBrowserbaseProject = "BROWSERBASE_PROJECT_ID"
 	EnvAINoADC            = "AILANG_AI_NO_ADC"
 	EnvAIKeyFile          = "AILANG_AI_KEY_FILE"
+	EnvAIHost             = "AILANG_AI_HOST"
 )
 
 // DefaultLyceumBaseURL is the EU-hosted Lyceum OpenAI-compatible endpoint
@@ -46,6 +47,7 @@ var aiVars = []Var{
 	{EnvBrowserbaseProject, "", AreaAI, "Browserbase project id for browser eval sessions; same rule as the API key."},
 	{EnvAINoADC, "", AreaAI, "Set to 1 to disable the Google provider's Application Default Credentials lane: a missing GOOGLE_API_KEY/GEMINI_API_KEY becomes a hard AuthFailed error instead of silently billing the gcloud project (same as ailang run --ai-no-adc)."},
 	{EnvAIKeyFile, "", AreaAI, "Path to a file holding the API key for the --ai model's provider, read once on the first AI effect in run (eagerly for service setup) and never echoed (same as ailang run --ai-key-file, which wins); the file's contents replace the provider's key variable."},
+	{EnvAIHost, "", AreaAI, "Unix domain socket path (or unix://<path>) of an external AI host handler that owns all AI effect calls, provider keys, network I/O, recording, and replay (same as ailang run --ai-host, which wins)."},
 }
 
 // OpenAIBaseURL returns the trimmed OPENAI_BASE_URL, "" when unset.
@@ -90,6 +92,9 @@ func AINoADC() bool { return strings.TrimSpace(get(EnvAINoADC)) == "1" }
 
 // AIKeyFile returns the trimmed AILANG_AI_KEY_FILE path, "" when unset.
 func AIKeyFile() string { return strings.TrimSpace(get(EnvAIKeyFile)) }
+
+// AIHost returns the trimmed AILANG_AI_HOST socket address, "" when unset.
+func AIHost() string { return strings.TrimSpace(get(EnvAIHost)) }
 
 // OpenRouterSessionID returns the trimmed OPENROUTER_SESSION_ID, "" when unset.
 func OpenRouterSessionID() string { return strings.TrimSpace(get(EnvOpenRouterSession)) }

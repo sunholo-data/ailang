@@ -1,0 +1,78 @@
+{
+  "doc": "design_docs/planned/v1_0_1/m-fleet-mission-gocache-bound.md",
+  "iso_ts": "2026-12-12T06:30:57Z",
+  "reviewers": [
+    {
+      "model": "oc-kimi-k3-1-pro",
+      "cost_usd": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "present": false,
+      "absent_reason": "unreachable",
+      "error": "ollama error: 429 Too Many Requests: you (marked) have reached your weekly usage limit, upgrade for higher limits: https://ollama.com/upgrade or add usage credits: https://ollama.com/settings (ref: 6f2e8323-4a32-4295-b531-d259369d6864)",
+      "landed": null
+    },
+    {
+      "model": "claude-fable-5-2@claude-p",
+      "cost_usd": 0,
+      "tokens_in": 21493,
+      "tokens_out": 2535,
+      "present": true,
+      "result": {
+        "verdict": "reject",
+        "strongest_objection": "The only destructive operation in the design, `find ... -mtime +2 -delete` wrapped in `_mc_bounded`, is unverified in the environment where it will run. V13 concedes this: \"The launchd bfs invocation was not verified.\" The read-only predicate was checked only in an interactive shell that resolves `/usr/bin/find` with no `bfs` on PATH, whereas the driver runs under launchd, where the doc itself expects find to be bfs. BSD find rounds `-mtime` age up to the next 24-hour period, so `+2` means older than 48h; GNU-style truncation, which bfs is expected to follow, makes `+2` mean 72h or older. The doc's reclamation evidence (30.6 GB at `+2` against 21.3 GB at `+3`) therefore may not describe what the driver would delete, and `-delete`, `-xdev`, `-maxdepth` ordering and error exit codes are equally unconfirmed for that binary. Solution step 4 defers this to \"test clearly old and fresh fixtures\", which sidesteps the 48–72h band where the two implementations would differ. A deletion policy that amends ratified D3 cannot go to quorum with its deletion semantics asserted rather than verified.",
+        "catch": "1) Establish which `find` the launchd-run driver actually resolves, and prove the `-mtime +2` and `-delete` semantics for that binary, including the 48–72h band. 2) The 100 GiB free-space floor is not attributable to the cache. With the cache at 11.6 GiB and 121.9 GiB free, about 22 GiB of unrelated growth (Ollama models, HF caches, World workspaces) breaches the floor permanently. Every fire of every mission would then trim and send a breach notice while reclaiming almost nothing, which in effect shortens Go's 5-day retention to 2 days fleet-wide and adds notice volume. The doc says the floor \"can remain breached after a trim\" but specifies no hysteresis, minimum-reclaimable gate, or notice de-duplication. 3) The Problem Statement cites the ticket's 59 GiB free at 94%, while the controller measured 94.8 GiB free at 90% before the trim. The 35 GiB gap is unexplained, yet the floor's headroom argument is built on the 59 GiB figure.",
+        "proposed_fix": "1) Pin the binary: in Solution step 4, replace \"Run a direct `find -P`\" with \"Run `/usr/bin/find -P` by absolute path, so launchd PATH resolution cannot substitute bfs\". 2) Add verification row V19, run under the driver's launchd environment (the plist PATH, via `launchctl asuser` or `env -i PATH=\u003cplist PATH\u003e /bin/bash -c ...`): `command -v find; command -v bfs; /usr/bin/find -P \u003cscratch\u003e/00 -xdev -maxdepth 1 -type f \\( -name '*-a' -o -name '*-d' \\) -mtime +2 -print` against fixtures touched to 47h, 49h, 71h and 73h. Record which survive, and state the cutoff in hours in the D-FLEET-55 row instead of only \"`-mtime +2`\". 3) Change TST-GOCACHE-04 and -05 to use 47h (survives) and 49h (removed) fixtures instead of \"clearly old\" and fresh ones. 4) Make the floor non-degenerate: on a floor-only breach, run the pass only if the cache is above a stated minimum (for example 20 GiB). Send the notice only when the breach state changes, or at most once per 24h, with a title that is stable per state. Add a test with the floor breached and a small cache that asserts no deletion and a single notice across two fires. 5) Reconcile the ticket's 59 GiB at 94% with the measured 94.8 GiB at 90% in the Problem Statement, giving timestamps or the cause of the difference."
+      },
+      "landed": null
+    },
+    {
+      "model": "gemini-4-neon",
+      "cost_usd": 0.029754000000000003,
+      "tokens_in": 6988,
+      "tokens_out": 586,
+      "present": true,
+      "result": {
+        "verdict": "reject",
+        "strongest_objection": "Missing conflict-surface analysis and unverified execution-path premise: V6 reveals that tools/launchd/mission-control.sh has a binary driver path that writes $$ and execs at line 2305, ahead of the legacy GOCACHE block at lines 2490-2545 (line 2520), yet Solution Design item 1 and Files to modify place the lock, measurement, and trim exclusively in that legacy bash block without verifying which missions take the binary path or what the binary does with ~/.cache/ailang-mission-go. Notably, V9 only observed 'mission GOCACHE:' log lines in Fleet and World logs and none in /tmp/ailang-mission-control.log. Any mission currently running on or migrating to the binary path will completely bypass this trim and lock or conflict with separate cache handling inside the binary.",
+        "catch": "Inspect lines 2226-2330 of tools/launchd/mission-control.sh, the binary exec'd at line 2305, and the active launchd plists to verify which missions hit the binary path versus the legacy path and whether the binary path touches or manages ~/.cache/ailang-mission-go; also verify _mc_notify deduplication so a persistent \u003c100 GiB floor from non-cache consumers does not spam notices on every mission fire.",
+        "proposed_fix": "Add Verification Log row V19 running sed -n '2226,2330p' tools/launchd/mission-control.sh and rg -n 'GOCACHE|ailang-mission-go|MISSION_GOCACHE|_mc_notify' tools/launchd/ cmd/ internal/, plus inspecting the active launchd plists to classify each mission as binary-path or legacy-path. Add a 'Conflict Surface' section before 'Solution Design if A is ruled' analyzing the line-2305 binary driver path and Go's built-in cache.Trim: if any binary-path mission shares ~/.cache/ailang-mission-go, either hoist the GOCACHE export, lock, measurement, and trim block above the line-2305 binary exec (after the line-2226 dry-run exit) so both paths execute one shared gate, or implement the bounded age-trim in the Go binary; if the binary path does not use this cache, cite the verified code proving isolation. Finally, document _mc_notify's rate-limiting behavior in the Verification Log and add a notice cooldown if repeated \u003c100 GiB fires would otherwise alert on every tick."
+      },
+      "landed": null
+    },
+    {
+      "model": "oc-glm-5-4",
+      "cost_usd": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "present": false,
+      "absent_reason": "unreachable",
+      "error": "ollama error: 429 Too Many Requests: you (marked) have reached your weekly usage limit, upgrade for higher limits: https://ollama.com/upgrade or add usage credits: https://ollama.com/settings (ref: 950d21fb-4f56-48ce-b079-23ab8036a4a5)",
+      "landed": null
+    }
+  ],
+  "controller_in_session": {
+    "verdict": "pass",
+    "note": "Policy proposal against D3; build gated on D-FLEET-55. Trigger, age window, lock and bounded find are measured; default C keeps D3."
+  },
+  "synthesis": {
+    "verdict": "blocked",
+    "blocking_objections": [
+      "claude-fable-5-2@claude-p: The only destructive operation in the design, `find ... -mtime +2 -delete` wrapped in `_mc_bounded`, is unverified in the environment where it will run. V13 concedes this: \"The launchd bfs invocation was not verified.\" The read-only predicate was checked only in an interactive shell that resolves `/usr/bin/find` with no `bfs` on PATH, whereas the driver runs under launchd, where the doc itself expects find to be bfs. BSD find rounds `-mtime` age up to the next 24-hour period, so `+2` means older than 48h; GNU-style truncation, which bfs is expected to follow, makes `+2` mean 72h or older. The doc's reclamation evidence (30.6 GB at `+2` against 21.3 GB at `+3`) therefore may not describe what the driver would delete, and `-delete`, `-xdev`, `-maxdepth` ordering and error exit codes are equally unconfirmed for that binary. Solution step 4 defers this to \"test clearly old and fresh fixtures\", which sidesteps the 48–72h band where the two implementations would differ. A deletion policy that amends ratified D3 cannot go to quorum with its deletion semantics asserted rather than verified.",
+      "gemini-4-neon: Missing conflict-surface analysis and unverified execution-path premise: V6 reveals that tools/launchd/mission-control.sh has a binary driver path that writes $$ and execs at line 2305, ahead of the legacy GOCACHE block at lines 2490-2545 (line 2520), yet Solution Design item 1 and Files to modify place the lock, measurement, and trim exclusively in that legacy bash block without verifying which missions take the binary path or what the binary does with ~/.cache/ailang-mission-go. Notably, V9 only observed 'mission GOCACHE:' log lines in Fleet and World logs and none in /tmp/ailang-mission-control.log. Any mission currently running on or migrating to the binary path will completely bypass this trim and lock or conflict with separate cache handling inside the binary."
+    ],
+    "absent_reviewers": [
+      {
+        "model": "oc-kimi-k3-1-pro",
+        "reason": "unreachable"
+      },
+      {
+        "model": "oc-glm-5-4",
+        "reason": "unreachable"
+      }
+    ],
+    "total_cost_usd": 0.029754000000000003,
+    "total_tokens_in": 28481,
+    "total_tokens_out": 3121
+  }
+}

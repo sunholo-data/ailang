@@ -1,0 +1,8 @@
+# stale-detector event lines (excluding started/stopped) since 2026-10-01; _Default retention 30 d
+2026-11-25T20:45:10.692176Z	[coordinator] 2026/11/25 20:45:10 stale_task_detector.go:93: stale task detector: query error: rpc error: code = Unavailable desc = error reading from server: read tcp [fddf:3978:feb1:d745::c001]:58332->[2a00:1450:400c:c0c::5f]:443: read: connection reset by peer
+2026-11-05T06:26:31.122028Z	[coordinator] 2026/11/05 06:26:31 stale_task_detector.go:93: stale task detector: query error: rpc error: code = Unavailable desc = error reading from server: read tcp [fddf:3978:feb1:d745::c001]:55076->[2a00:1450:400c:c0d::5f]:443: read: connection reset by peer
+# count of 'no completion received within' since 2026-10-01:        0
+# count of 'Failed to publish task' since 2026-11-03:        0
+# count of 'was claimed but not dispatched' since 2026-11-03:        0
+# count of 'Received signal: terminated' since 2026-11-03:      595
+# count of cloud_run_job 'Container terminated on signal' since 2026-11-03:        0

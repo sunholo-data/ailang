@@ -79,6 +79,11 @@ type FuncPrototype struct {
 	// marked EvalOnly (typically the compile error). Used in error messages
 	// and in `ailang disasm` output. Only meaningful when EvalOnly is true.
 	EvalReason string
+
+	// Frame is the dynamic frame the function declares (@limit/@min budgets,
+	// Rand mode, Net scope), pushed by the VM on entry and popped on every
+	// exit (frame_mode.go, #2797). nil for the common case of no frame.
+	Frame *FrameMode
 }
 
 // ProtoName implements FuncPrototypeRef.
@@ -204,6 +209,11 @@ func (img *BytecodeImage) ValidatePrototype(protoIdx int) error {
 		if len(p.Instructions) != 0 || len(p.LineInfo) != 0 {
 			return fmt.Errorf("bytecode: proto %q (idx %d): EvalOnly stub must have empty Instructions and LineInfo", p.Name, protoIdx)
 		}
+		// The evaluator pushes a stub's frame from its own FunctionValue; a
+		// frame left on a stub is a compiler bug (frame_mode.go, #2797).
+		if p.Frame != nil {
+			return fmt.Errorf("bytecode: proto %q (idx %d): EvalOnly stub must not carry a frame (%s)", p.Name, protoIdx, p.Frame)
+		}
 		return nil
 	}
 	if p.NumParams > p.NumRegs {
@@ -215,6 +225,11 @@ func (img *BytecodeImage) ValidatePrototype(protoIdx int) error {
 	for ip, inst := range p.Instructions {
 		if err := img.validateInstruction(p, protoIdx, ip, inst); err != nil {
 			return err
+		}
+		// A TAIL_CALL would replace the frame and drop the pushed modes
+		// before the callee runs; the VM refuses it at run time too.
+		if p.Frame != nil && inst.Op() == OpTailCall {
+			return fmt.Errorf("bytecode: proto %q (idx %d): ip %d: TAIL_CALL in a function holding a %s frame", p.Name, protoIdx, ip, p.Frame)
 		}
 	}
 	return nil

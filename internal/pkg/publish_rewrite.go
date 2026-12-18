@@ -42,7 +42,17 @@ func RewritePathDeps(targetDir, resolveFromDir string) ([]PathDepRewrite, error)
 		if err != nil {
 			return nil, fmt.Errorf("cannot read dependency %s at %s: %w\nPath deps must be resolvable at publish time", name, dep.Path, err)
 		}
-		pattern := fmt.Sprintf(`"%s"\s*=\s*\{\s*path\s*=\s*"%s"\s*\}`, regexp.QuoteMeta(name), regexp.QuoteMeta(dep.Path))
+		version := local.Package.Version
+		if manifest.DependencyResolve(name) == ResolveCheckpoint {
+			// Pin the registry version with the checkpoint's bytes (PUB026
+			// when none), never the local manifest version.
+			if version, err = checkpointDepVersion(resolveFromDir, name); err != nil {
+				return nil, err
+			}
+		}
+		// `{ path = "…" }`, optionally with a resolve key on either side (V34).
+		resolveKey := `\s*resolve\s*=\s*"(?:live|checkpoint)"\s*`
+		pattern := fmt.Sprintf(`"%s"\s*=\s*\{(?:%s,)?\s*path\s*=\s*"%s"\s*(?:,%s)?\}`, regexp.QuoteMeta(name), resolveKey, regexp.QuoteMeta(dep.Path), resolveKey)
 		re, err := regexp.Compile(pattern)
 		if err != nil {
 			return nil, fmt.Errorf("bad rewrite pattern for %s: %w", name, err)
@@ -50,8 +60,8 @@ func RewritePathDeps(targetDir, resolveFromDir string) ([]PathDepRewrite, error)
 		if !re.MatchString(content) {
 			return nil, fmt.Errorf("cannot rewrite path dependency %s in %s: unsupported manifest spelling", name, path)
 		}
-		content = re.ReplaceAllLiteralString(content, fmt.Sprintf(`"%s" = "%s"`, name, local.Package.Version))
-		rewrites = append(rewrites, PathDepRewrite{Name: name, Path: dep.Path, Version: local.Package.Version})
+		content = re.ReplaceAllLiteralString(content, fmt.Sprintf(`"%s" = "%s"`, name, version))
+		rewrites = append(rewrites, PathDepRewrite{Name: name, Path: dep.Path, Version: version})
 	}
 	if len(rewrites) == 0 {
 		return nil, nil

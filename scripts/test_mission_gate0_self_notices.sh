@@ -13,7 +13,10 @@
 # message, rc, argv-log emptiness where stated; report/transcript arms check verdicts; snapshots
 # a full `issue:` line and `control:`; watermark arms (19-22) `watermark:`/`since:` (21 also its verdict).
 set -uo pipefail
-cd "$(dirname "$0")/.." || exit 1
+suite_dir=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$suite_dir/../tools/launchd/lib/test-tmp.sh" || exit 1
+cd "$suite_dir/.." || exit 1
 SCRIPT_UT="${G0_SCRIPT_UT:-scripts/mission_gate0_self_notices.sh}"
 FIXDIR=scripts/mission_gate0_self_notices_testdata
 pass=0; fail=0
@@ -22,7 +25,7 @@ notok(){ echo "not ok $*";  fail=$((fail+1)); }
 
 SIG="⚠️ Mission iteration **FAILED to complete** (rc="
 
-SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/g0_scratch.XXXXXX")"
+SCRATCH=$(mc_test_mktemp_d mission-gate0-self-notices) || exit 1
 trap 'chmod -R u+rw "$SCRATCH" 2>/dev/null; rm -rf "$SCRATCH"' EXIT
 
 make_json() { cat > "$1"; }

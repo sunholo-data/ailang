@@ -1,0 +1,23 @@
+-- md_parse_state.ail: the MdParseState shape (ailang-parse markdown_parser.ail).
+-- listOrdered and inCode are never read together; the real state is which
+-- accumulator is open, which no flag rule sees. Out of scope: no finding.
+module internal/stateaudit/testdata/md_parse_state
+
+import std/string (startsWith, substring, length)
+
+type MdParseState = { listItems: [string], listOrdered: bool, codeLines: [string], inCode: bool, codeLang: string }
+
+pure func mdEmpty() -> MdParseState = { listItems: [], listOrdered: false, codeLines: [], inCode: false, codeLang: "" }
+
+pure func mdLine(state: MdParseState, line: string) -> MdParseState =
+  if state.inCode then mdFence(state, line) else if startsWith(line, "```") then { state | inCode: true, codeLang: substring(line, 3, length(line)), codeLines: [] } else if startsWith(line, "1. ") then { state | listItems: line :: state.listItems, listOrdered: true } else if startsWith(line, "- ") then { state | listItems: line :: state.listItems, listOrdered: false } else { state | listItems: [], listOrdered: false }
+
+pure func mdFence(state: MdParseState, line: string) -> MdParseState =
+  if line == "```" then { state | inCode: false, codeLang: "", codeLines: [] } else { state | codeLines: line :: state.codeLines }
+
+export pure func mdRun(ls: [string]) -> MdParseState = mdFold(mdEmpty(), ls)
+
+pure func mdFold(st: MdParseState, ls: [string]) -> MdParseState = match ls {
+  [] => st,
+  l :: rest => mdFold(mdLine(st, l), rest)
+}

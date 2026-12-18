@@ -15,6 +15,7 @@ const (
 	EnvXDGCacheHome      = "XDG_CACHE_HOME"
 	EnvXDGDataHome       = "XDG_DATA_HOME"
 	EnvAppData           = "APPDATA"
+	EnvCheckpointRoot    = "AILANG_CHECKPOINT_ROOT"
 )
 
 var pathVars = []Var{
@@ -31,7 +32,11 @@ var pathVars = []Var{
 	{EnvXDGCacheHome, "", AreaPaths, "XDG cache base; the prompt cache lives at $XDG_CACHE_HOME/ailang when AILANG_CACHE_DIR is unset."},
 	{EnvXDGDataHome, "", AreaPaths, "XDG data base on Linux/BSD; the installed stdlib lives under it (else ~/.local/share)."},
 	{EnvAppData, "", AreaPaths, "Windows application-data base; the installed stdlib lives under it."},
+	{EnvCheckpointRoot, "", AreaPaths, "Root of the package checkpoint store (<root>/<checkout-id>/<vendor>/<name>/); unset means <state dir>/checkpoints. Must lie outside every package directory, or a checkpoint would change the hash it is keyed by."},
 }
+
+// CheckpointRoot returns AILANG_CHECKPOINT_ROOT, "" when unset.
+func CheckpointRoot() string { return get(EnvCheckpointRoot) }
 
 // CacheDir returns AILANG_CACHE_DIR, "" when unset.
 func CacheDir() string { return get(EnvCacheDir) }

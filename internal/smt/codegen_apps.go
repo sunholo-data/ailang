@@ -7,9 +7,17 @@ import (
 	"github.com/sunholo-data/ailang/internal/core"
 )
 
+// substrStartVar is the let-bound, clamped start index of an encoded
+// substring (see SubstrMode in encodeStringBuiltin).
+const substrStartVar = "$ail_substr_start"
+
 // encodeApp handles function application.
 // After op_lowering, most operators appear as App(VarGlobal($builtin.XXX), args).
 func encodeApp(app *core.App) (string, error) {
+	// Direct unbounded sequence quantifier encoding for first-order all/any.
+	if call, ok := matchHOFCall(app); ok && isDirectListQuantifier(call) {
+		return encodeListQuantifier(call)
+	}
 	// Check for builtin operator pattern: App(VarGlobal($builtin.XXX), args)
 	if vg, ok := app.Func.(*core.VarGlobal); ok && vg.Ref.Module == "$builtin" {
 		if isBitwiseBuiltin(vg.Ref.Name) {
@@ -252,7 +260,22 @@ func encodeStringBuiltin(spec StringBuiltinSpec, args []core.CoreExpr) (string, 
 			n, spec.Op, n, spec.Op, n), nil
 	}
 
-	// SubstrMode: _str_slice(s, start, end) → (str.substr s start (- end start))
+	// SubstrMode: _str_slice(s, start, end) →
+	//   (let (($ail_substr_start (ite (< start 0) 0 start)))
+	//     (str.substr s $ail_substr_start (- end $ail_substr_start)))
+	//
+	// The runtime clamps all indices (start<0→0, end<0→0, end>len→len,
+	// start>end→""). str.substr already agrees on every case but one: for a
+	// negative offset it returns "", where the runtime starts at 0. Encoding
+	// start unclamped proved `substring(s, -1, 1) == ""` for a call that returns
+	// s's first character (#2741). Clamping start alone is exact: Z3 proves this
+	// term equal to the runtime's clamp for every s, start and end (see
+	// TestSubstrEncodingMatchesRuntimeClamp).
+	//
+	// A literal start is folded instead: a non-negative one needs no clamp and
+	// a negative one is 0. The ite costs Z3's string solver a case split, and on
+	// a find/substring chain that turned a 1s proof into a timeout; a literal
+	// start (`substring(s, 0, n)`) is the common case and is exact unclamped.
 	if spec.SubstrMode {
 		if len(args) != 3 {
 			return "", fmt.Errorf("string builtin %q expects 3 args, got %d", spec.Op, len(args))
@@ -269,7 +292,18 @@ func encodeStringBuiltin(spec StringBuiltinSpec, args []core.CoreExpr) (string, 
 		if err != nil {
 			return "", err
 		}
-		return fmt.Sprintf("(%s %s %s (- %s %s))", spec.Op, s, ailangIntToSMTInt(start), ailangIntToSMTInt(end), ailangIntToSMTInt(start)), nil
+		if lit, ok := args[1].(*core.Lit); ok && lit.Kind == core.IntLit {
+			if v, ok := lit.Value.(int64); ok {
+				st := ailangIntToSMTInt(start)
+				if v < 0 {
+					st = "0"
+				}
+				return fmt.Sprintf("(%s %s %s (- %s %s))", spec.Op, s, st, ailangIntToSMTInt(end), st), nil
+			}
+		}
+		return fmt.Sprintf("(let ((%s (ite (< %s 0) 0 %s))) (%s %s %s (- %s %s)))",
+			substrStartVar, ailangIntToSMTInt(start), ailangIntToSMTInt(start),
+			spec.Op, s, substrStartVar, ailangIntToSMTInt(end), substrStartVar), nil
 	}
 
 	if len(args) < 2 {

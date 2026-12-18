@@ -11,6 +11,7 @@ package ai
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -151,15 +152,16 @@ type Request struct {
 	// v0.18.4). Empty = no caching, bit-for-bit identical wire shape to today.
 	// Each provider interprets per its own contract:
 	//
-	//   - Anthropic (direct + Bedrock + Vertex): stamps cache_control:
-	//     {type:"ephemeral"} on the matching content block. Phase 1 supports
-	//     position="system" only; "last_user" + "tool_result" deferred.
+	//   - Anthropic (direct): stamps cache_control: {type:"ephemeral"} on the
+	//     matching content block ("system", "user_prefix", "last_user",
+	//     "tool_result").
 	//   - OpenAI: NO-OP (auto-caches prompts ≥1024 tokens). Emits a one-shot
 	//     session warning so callers know hints were observed but ignored.
 	//   - Gemini: NO-OP for v0.18.4. Emits one-shot warning. Explicit
 	//     CachedContent API integration deferred to a later sprint.
 	//   - OpenRouter: dispatches based on model-string prefix (anthropic/...
-	//     -> Anthropic shape; openai/... or google/... -> NO-OP + warning).
+	//     -> Anthropic shape for "system", "last_user", "tool_result";
+	//     openai/... or google/... -> NO-OP + warning).
 	//   - Ollama: silent NO-OP (local model, no caching API).
 	CacheBreakpoints []CacheBreakpoint
 }
@@ -266,7 +268,11 @@ func (r *Request) FullUserPrompt() string {
 //	                           the reusable content is large but lives in the
 //	                           user message, which is the common shape for
 //	                           teaching-prompt-plus-task requests.
-//	           "last_user" / "tool_result" — reserved, still unimplemented.
+//	           "last_user"   — cache up to the last content block of the last
+//	                           user message (Anthropic direct + OpenRouter
+//	                           anthropic/*, v1.1.0).
+//	           "tool_result" — cache up to the last tool_result block
+//	                           (Anthropic direct + OpenRouter anthropic/*, v1.1.0).
 //	TTL      : "ephemeral" | "5m"
 //	           Anthropic ephemeral = ~5min server TTL; longer Anthropic tiers TBD.
 //	           Providers that don't expose TTL choices ignore this field.
@@ -530,6 +536,19 @@ type ProviderError struct {
 func (e *ProviderError) Error() string {
 	if e.StatusCode > 0 {
 		return fmt.Sprintf("%s error (%d): %s", e.Provider, e.StatusCode, e.Message)
+	}
+	if e.Err != nil {
+		// Surface the underlying cause on status-0 (pre-HTTP / transport) errors
+		// so callers and logs see the actual DNS/TLS/proxy/timeout reason instead
+		// of bare "<provider> error: request failed". Skip when Err is already a
+		// structured *AIError (e.g. DoJSON's undecodable-2xx CodeProtocolError)
+		// or when Message already includes the cause text (e.g. ollama).
+		var aiErr *AIError
+		if !errors.As(e.Err, &aiErr) {
+			if cause := e.Err.Error(); cause != "" && !strings.Contains(e.Message, cause) {
+				return fmt.Sprintf("%s error: %s: %s", e.Provider, e.Message, cause)
+			}
+		}
 	}
 	return fmt.Sprintf("%s error: %s", e.Provider, e.Message)
 }

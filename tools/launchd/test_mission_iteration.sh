@@ -1,8 +1,10 @@
 #!/bin/bash
 # Exercise the actual driver with a foreign project and counted fake providers.
 set -eu
-HERE=$(cd "$(dirname "$0")" && pwd)
-TMP=$(mktemp -d)
+HERE=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$HERE/lib/test-tmp.sh" || exit 1
+TMP=$(mc_test_mktemp_d mission-iteration) || exit 1
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/home/.local/bin" "$TMP/home/.ailang/state" "$TMP/project"
 export TRACE="$TMP/trace"

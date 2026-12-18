@@ -21,7 +21,7 @@ func ContentHash(dir string) (string, error) {
 
 	// Collect all .ail files relative to dir
 	var files []string
-	err = filepath.Walk(dir, func(path string, info os.FileInfo, err error) error {
+	err = filepath.Walk(dir, SkipVanished(dir, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
 		}
@@ -42,7 +42,7 @@ func ContentHash(dir string) (string, error) {
 			files = append(files, filepath.ToSlash(rel))
 		}
 		return nil
-	})
+	}))
 	if err != nil {
 		return "", fmt.Errorf("failed to walk directory: %w", err)
 	}
@@ -55,7 +55,7 @@ func ContentHash(dir string) (string, error) {
 		// Write the relative path as a separator (so renaming changes the hash)
 		fmt.Fprintf(h, "file:%s\n", rel)
 
-		f, err := os.Open(filepath.Join(dir, filepath.FromSlash(rel)))
+		f, err := openShared(filepath.Join(dir, filepath.FromSlash(rel)))
 		if err != nil {
 			return "", fmt.Errorf("failed to open %s: %w", rel, err)
 		}

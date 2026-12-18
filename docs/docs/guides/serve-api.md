@@ -149,6 +149,8 @@ By default `serve-api` runs only pure functions. Grant capabilities explicitly w
 |---|---|
 | `--caps IO,FS,Net,AI,Clock,Env,Stream` | Capabilities granted server-wide |
 | `--ai MODEL` / `--ai-stub` | Model for `AI` effect (`models.yml` or prefix) or stub handler |
+| `--net-allow-domains L` / `--stream-allow-domains L` | Hosts Net / Stream may reach (`host`, `host:PORT`, `*.example.com`; comma-separated). Default: any public host. Same flags and setup as `ailang run`; serve-api's http/localhost/metadata defaults stay on, but with an allowlist set those destinations must be listed too |
+| `--net-timeout D` / `--net-max-bytes N` | Per-request Net timeout (default `30s`) and response-body cap (default 5 MB), as in `ailang run` |
 | `! {Net[scope=public]}` | Blocks loopback, link-local (`169.254.169.254`), and private IPs at connect time (redirect hops are always checked) |
 | `--api-key-header H --api-key-env VAR` | Require header or `Authorization: Bearer`; bypasses `/api/_health`, `/api/_meta/*`, MCP, A2A |
 | `--bind ADDR` | Defaults to `127.0.0.1` (`0.0.0.0` when `PORT` env is set); binds before printing startup banner |
@@ -255,6 +257,8 @@ Usage: ailang serve-api [flags] <path...>   (flags must precede paths)
   --static PATH            Serve static directory (--static-cache, --static-header)
   --watch                  Hot-reload .ail modules on save
   --caps CAPS              Capabilities (IO,FS,Net,AI,Clock,Env,Stream)
+  --net-allow-domains L    Net host allowlist (--stream-allow-domains for Stream)
+  --net-timeout D          Net per-request timeout (default 30s; --net-max-bytes caps bodies)
   --ai MODEL / --ai-stub   AI provider model or stub
   --verify-contracts       Runtime requires/ensures validation
   --routes-only            Expose only @route functions

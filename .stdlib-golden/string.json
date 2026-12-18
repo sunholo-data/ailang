@@ -672,6 +672,39 @@
       "ifc": {
         "params": [
           {
+            "name": "n",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          }
+        ],
+        "return": {
+          "constants": [],
+          "variables": []
+        },
+        "has_return_label": false,
+        "intrinsic": {
+          "constants": [],
+          "variables": []
+        },
+        "declassify": []
+      },
+      "name": "fromCharCode",
+      "type": "(int)-\u003estring",
+      "effects": [],
+      "pure": true,
+      "tier": "stable"
+    },
+    {
+      "ifc": {
+        "params": [
+          {
             "name": "s",
             "label": {
               "constants": [],
@@ -852,7 +885,7 @@
         "declassify": []
       },
       "name": "lines",
-      "type": "(string)-\u003e[string]",
+      "type": "(string)-\u003elist[string]",
       "effects": [],
       "pure": true,
       "tier": "stable"

@@ -287,7 +287,14 @@ and a link were not enough. Send **the list itself**:
   at most 2, each with a link and the reason it will not fit on one line. They are not numbered,
   so "all yes" can never cover them.
 - **The last line is the reply grammar**: `Reply e.g. "1 yes, 2 yes, 3 B" or "all yes". No answer = HOLD.`
-  "yes" means the recommended answer.
+  "yes" means the recommended answer. **Mark replies by email to Daneel**, not on GitHub: Daneel
+  mails the packet as a numbered review and relays the answers here as one relay-format comment on
+  the bookkeeping issue (Gate 0, THE RULING RELAY — D-TRIAGE-4, live 8 Dec 2026). So the packet
+  must carry what the relay reads: **the bookkeeping issue's URL** (the `+N more held` link does),
+  **every D-row's `D-TRIAGE-<n>` id**, and on an approval line **the card's `task-<8 hex>` id and the
+  word "approve", with no D-TRIAGE id on that line**. Daneel approves such a card through the
+  coordinator only on a yes, at most two a day; a D-row that merely names a card is a decision and
+  is never approved by the relay.
 
 ```text
 Triage decisions for the morning (5 of 14 open):

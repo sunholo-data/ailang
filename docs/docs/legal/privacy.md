@@ -1,13 +1,13 @@
 ---
 title: Privacy policy (hosted AILANG executor)
 description: What the hosted AILANG executor and docs server collect when you use them from Claude, ChatGPT or another AI assistant, why, for how long, and how to remove it.
-reviewed: 2026-11-12
-reviewBy: 2027-02-12
+reviewed: 2026-12-15
+reviewBy: 2027-03-15
 ---
 
 # Privacy policy: hosted AILANG executor
 
-**Last updated:** 2026-11-12
+**Last updated:** 2026-12-15
 
 This policy covers two hosted services:
 
@@ -28,10 +28,10 @@ privacy policies.
 
 | What | When | Why | How long |
 |---|---|---|---|
-| **Your account:** sign-in provider user ID, email address, whether the address is verified, display name and profile photo URL, and sign-in times. For an account we create for you (for example, a directory reviewer's), also the email address and a salted password hash. | The first time you sign in, with Google or with an email and password we gave you, through Google Firebase Authentication | To know who is calling, to apply the per-account rate limit, and to let you sign in again | Until you ask us to delete your account |
-| **Connection records:** which app you connected (its client ID, for example `https://claude.ai/...` or `https://chatgpt.com/...`), where the sign-in returns to, and your Firebase user ID, stored with **SHA-256 digests** of the codes and tokens we issued, never the codes or tokens themselves | Each time you connect an app, and each time the app renews its access | To check each tool call's token, and to let the app renew access without you signing in again | Sign-in requests: 10 minutes. Authorization codes: usable for 60 seconds, their digest kept for an hour to detect reuse. Access tokens: 1 hour. Refresh tokens: 30 days, replaced each time they are used. Expired records are deleted automatically. |
+| **Your account:** a user ID, email address, whether the address is verified, display name and profile photo URL, which sign-in methods you have linked (Google or GitHub) and their account IDs, and sign-in sessions (time, IP address and browser user agent). For an account we create for you (for example, a directory reviewer's), also the email address and a scrypt password hash. | The first time you sign in, with Google, GitHub or an email and password we gave you, through Sunholo Auth (`ailang.auth.sunholo.com`), our own sign-in service | To know who is calling, to apply the per-account rate limit, and to let you sign in again | Account: until you ask us to delete it. Sign-in sessions: 30 days. |
+| **Connection records:** which app you connected (its client ID, for example `https://claude.ai/...` or `https://chatgpt.com/...`), where the sign-in returns to, and your Sunholo Auth user ID, stored with **SHA-256 digests** of the codes and tokens we issued, never the codes or tokens themselves | Each time you connect an app, and each time the app renews its access | To check each tool call's token, and to let the app renew access without you signing in again | Sign-in requests: 10 minutes. Authorization codes: usable for 60 seconds, their digest kept for an hour to detect reuse. Access tokens: 1 hour. Refresh tokens: 30 days, replaced each time they are used. Expired records are deleted automatically. |
 | **The code and expressions you run or check** | Each `ailang_run`, `ailang_eval` or `ailang_check` call | To run or check them and return the result | Not stored. The code is written to a temporary directory for that one call, which is deleted when the call ends. It is never logged. |
-| **Call logs:** the tool name, outcome, duration, size of the code, a short hash of the code (so repeated identical calls are visible), the first error line (up to 300 characters, which can quote part of your code), your Firebase user ID and the app's host name (for example `claude.ai`) | Each tool call | To operate the service, find faults, prevent abuse and count usage | 30 days (Google Cloud Logging) |
+| **Call logs:** the tool name, outcome, duration, size of the code, a short hash of the code (so repeated identical calls are visible), the first error line (up to 300 characters, which can quote part of your code), your Sunholo Auth user ID and the app's host name (for example `claude.ai`) | Each tool call | To operate the service, find faults, prevent abuse and count usage | 30 days (Google Cloud Logging) |
 | **Request logs kept by our hosting provider:** IP address, user agent, time, path and response status | Each HTTP request, including to the docs server | Security and operation | 30 days |
 | **Documentation queries:** the search terms, versions and names you ask the documentation tools for | Each documentation tool call | To answer them | Only in the logs above |
 | **Feedback you choose to send** with the `submit_feedback` tool: title, description, category, AILANG version, an optional code snippet, an optional package name and an optional contact detail | Only when you or your assistant send feedback | To read it, reply if you left a contact, and fix what it reports | Until the report is resolved and then archived. Ask us to delete it at any time. |
@@ -45,7 +45,8 @@ for advertising, or use it to train AI models.
 | Who | What for | Where |
 |---|---|---|
 | Google Cloud (Cloud Run, Firestore, Cloud Logging, Pub/Sub) | Hosting, connection records, logs, feedback delivery | EU (Belgium, `europe-west1`) |
-| Google Firebase Authentication | Sign-in and account records | Google's global infrastructure (may include the US) |
+| Google Cloud (Cloud Run, Cloud SQL, Secret Manager) for Sunholo Auth | Sign-in and account records | EU (Finland, `europe-north1`) |
+| Google or GitHub, if you choose to sign in with them | Confirming who you are; they send us your account ID, name, email address and photo | Their own infrastructure (may include the US) |
 | Google Vertex AI (Gemini) | Only for the executor's A2A agent (used from Gemini Enterprise), which writes code with Gemini. The MCP tools listed in the Claude and ChatGPT directories do not use it. | Google's global endpoint |
 | Discord | A notification that a feedback report arrived, which can include its title | US |
 | AI coding tools (for example Anthropic Claude or OpenAI Codex) | Our team may use them to triage and act on feedback reports | US |
@@ -74,8 +75,9 @@ applicable, the EU–US Data Privacy Framework.
 
 ## 5. Cookies and browser storage
 
-The sign-in page stores your Firebase sign-in state in your browser (IndexedDB) so that it can
-recognise you on that page. It sets no tracking or advertising cookies, and the services use no
+Sunholo Auth sets a sign-in session cookie on `ailang.auth.sunholo.com` (secure, HTTP-only, 30
+days) so that it can recognise you when you connect another app, and the executor sets a
+short-lived cookie (10 minutes) that ties a sign-in to the browser that started it. It sets no tracking or advertising cookies, and the services use no
 analytics.
 
 ## 6. Children

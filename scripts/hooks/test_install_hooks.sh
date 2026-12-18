@@ -8,9 +8,11 @@
 # hook silently, and the installer refused to replace it because it was "not ours", so every
 # session's SessionStart re-ran the installer and changed nothing (m-v1-release-gates §5).
 set -u
-INSTALL="$(cd "$(dirname "$0")" && pwd)/install_hooks.sh"
-T=$(mktemp -d "${TMPDIR:-/tmp}/install-hooks-test.XXXXXX") || exit 1
-T=$(cd "$T" && pwd -P) || exit 1
+suite_dir=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$suite_dir/../../tools/launchd/lib/test-tmp.sh" || exit 1
+INSTALL="$suite_dir/install_hooks.sh"
+T=$(mc_test_mktemp_d install-hooks) || exit 1
 trap 'rm -rf "$T"' EXIT
 pass=0; fail=0
 ck() { if [ "$2" = "$3" ]; then echo "  ok   — $1"; pass=$((pass+1)); else echo "  FAIL — $1 (got '$2' want '$3')"; fail=$((fail+1)); fi; }

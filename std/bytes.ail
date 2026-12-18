@@ -111,3 +111,11 @@ export pure func byteAt(b: bytes, i: int) -> Option[int] {
 export pure func toInts(b: bytes) -> [int] {
   _bytes_to_ints(b)
 }
+
+-- Encode bytes as a lowercase hexadecimal string (2 hex characters per byte).
+-- Useful for cryptographic digests and signatures (e.g. AWS SigV4 final step).
+-- Example: toHex(fromString("AB")) returns "4142"
+-- Example: toHex(fromInts([0, 15, 255])) returns "000fff"
+export pure func toHex(b: bytes) -> string {
+  _bytes_to_hex(b)
+}

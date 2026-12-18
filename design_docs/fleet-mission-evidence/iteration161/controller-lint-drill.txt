@@ -1,0 +1,6 @@
+1
+1
+pristine LINT-BAD rc=0 :: PASS: LINT-BAD 
+pristine LINT-LIVE rc=0 :: PASS: LINT-LIVE 
+m1 LINT-BAD rc=1 :: FAIL: LINT-BAD: bad fixture 9 passed, bad fixture 10 passed, bad fixture 11 passed, bad fixture 12 passed 
+m2 LINT-LIVE rc=1 :: tools/launchd/test_mission_slots.sh:14: guarded allocator assignment needs a same-line || exit N or || return N (N 1-255) FAIL: LINT-LIVE: suite lint failed 

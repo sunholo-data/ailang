@@ -34,6 +34,8 @@ ailang install sunholo/auth@0.2.0
 ailang install sunholo/firestore@0.1.0
 ```
 
+When run from a consuming package directory, `ailang install` records the dependency in `ailang.toml` and resolves `ailang.lock`. You can immediately run `ailang check --package .` against the installed package.
+
 A package that declares `[bin]` commands also lands them on your PATH (`~/.ailang/bin`):
 
 ```bash

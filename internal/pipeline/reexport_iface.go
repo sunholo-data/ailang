@@ -122,12 +122,12 @@ func bindAliasedReexports(imports *moduleImports, alias string, dep *iface.Iface
 // declaration or Core in the facade, so this reads the facade's interface.
 // Importers are protected either way: their own reachability check walks
 // into the origin function.
-func validateReexportCeiling(ifc *iface.Iface, modID string) error {
-	if currentPackageManifest == nil || ifc == nil || ifc.Reexported == nil {
+func validateReexportCeiling(pc *packageContext, ifc *iface.Iface, modID string) error {
+	if ifc == nil || ifc.Reexported == nil {
 		return nil
 	}
-	maxEffects := currentPackageManifest.Effects.Max
-	pkgName := currentPackageManifest.Package.Name
+	maxEffects := pc.effectsMax()
+	pkgName := pc.name()
 	if maxEffects == nil || !isOwnPackageModule(modID, pkgName) {
 		return nil
 	}

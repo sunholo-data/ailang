@@ -534,6 +534,13 @@ func (d *Daemon) pollAndProcessTasksCloud() error {
 			}
 			if dup != nil {
 				d.logger.Printf("Skipping duplicate task for message %s (same content as task %s, status %s)", msg.ID, dup.ID, dup.Status)
+				// A skipped duplicate is HANDLED: mark the store row read, as the
+				// dispatch path below and the local dedup path do. Left unread, the
+				// backstop sweep re-finds it every pass and each pass posts another
+				// "deduplicated" notice — 61 of them in ~25h on
+				// pkg:sunholo/ailang_parse, 2026-12-03..04.
+				d.cloudInboxAdapter.MarkAsRead(msg.ID)
+				markDispatchedMessageRead(d.msgStore, msg.ID, d.logger)
 				d.publishDedupCompletion(taskID, agentID, msg.ID, dup)
 				continue
 			}

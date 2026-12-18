@@ -4,7 +4,9 @@
 # guard through `-c shell_environment_policy.set.*` (lib/codex-env-args.sh), and no secrets.
 # Ticket agent-tool:mission-role-pins-unavailable. bash 3.2; sourced helper, never `. <(…)`.
 set -u
-HERE=$(cd "$(dirname "$0")" && pwd)
+HERE=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$HERE/lib/test-tmp.sh" || exit 1
 DRIVER="$HERE/mission-control.sh"
 HELPER="$HERE/lib/codex-env-args.sh"
 RESOLVER="$HERE/resolve-role-spawn.sh"
@@ -12,7 +14,8 @@ PASS=0; FAIL=0; SKIP=0
 ok(){ PASS=$((PASS+1)); echo "  PASS: $1"; }
 bad(){ FAIL=$((FAIL+1)); echo "  FAIL: $1"; }
 skip(){ SKIP=$((SKIP+1)); echo "  SKIP $1"; echo "SKIP $1" >&2; }
-T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+T=$(mc_test_mktemp_d codex-controller-env) || exit 1
+trap 'rm -rf "$T"' EXIT
 
 # The real call-site block, closed with `fi` (the markers sit inside the if/elif chain).
 awk '/# --- CODEX CONTROLLER EXEC START ---/,/# --- CODEX CONTROLLER EXEC END ---/' "$DRIVER" > "$T/block.sh"
@@ -53,6 +56,16 @@ done
 [ -z "$miss" ] && ok "argv-carries-mission-vars" || bad "argv-carries-mission-vars: missing:$miss"
 [ "$(printf '%s\n' "$a" | tail -1)" = PROMPTX ] && [ "$(printf '%s\n' "$a" | head -1)" = exec ] && ok "-c pairs sit between exec and the prompt positional" || bad "argv shape: $a"
 
+has_go_cache_args() {
+  grep -Fxq 'shell_environment_policy.set.GOCACHE="/g/cache"' <<< "$1" &&
+    grep -Fxq 'shell_environment_policy.set.GOMODCACHE="/g/mod"' <<< "$1"
+}
+run_block "$HELPER" "$T/block.sh" GOCACHE=/g/cache GOMODCACHE=/g/mod GOFLAGS=-trimpath GOPROXY=off GOTOOLCHAIN=local
+a=$(argv_lines)
+has_go_cache_args "$a" && ok "exported Go cache paths reach argv" || bad "exported Go cache paths missing from argv"
+grep -Eq '^shell_environment_policy\.set\.(GOFLAGS|GOPROXY|GOTOOLCHAIN)=' <<< "$a" \
+  && bad "other Go variables forwarded" || ok "other Go variables stay out of argv"
+
 # --- scope guard
 run_block "$HELPER" "$T/block.sh" GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=http.extraHeader \
   "GIT_CONFIG_VALUE_0=Authorization: Bearer x" GIT_CONFIG_KEY_1=core.hooksPath GIT_CONFIG_VALUE_1=/g MISSION_NAME=fleet
@@ -81,6 +94,8 @@ case "$summ" in *sekret*) bad "summary printed a value" ;; *) ok "summary is nam
 # --- empty env under set -u
 run_block "$HELPER" "$T/block.sh"; rc=$?
 [ "$rc" = 0 ] && [ "$(argv_lines | head -1)" = exec ] && ok "empty-env-set-u-safe (stub invoked, rc 0)" || bad "empty env: rc=$rc argv=$(argv_lines | tr '\n' ' ')"
+argv_lines | grep -Eq '^shell_environment_policy\.set\.(GOCACHE|GOMODCACHE)=' \
+  && bad "unset Go cache paths forwarded" || ok "unset Go cache paths stay out of argv"
 
 # --- toml encoder unit
 ( . "$HELPER"
@@ -137,9 +152,29 @@ if command -v codex >/dev/null 2>&1; then
   w=$(bounded 120 e2e_res with); wo=$(bounded 120 e2e_res without)
   case "$w" in recipe*) ok "resolver-e2e: with forwarding -> $(printf '%s' "$w" | cut -d' ' -f1-2)" ;; *) bad "resolver with args: $w" ;; esac
   case "$wo" in *fail-closed:designer-model-missing*) ok "resolver-e2e: without forwarding -> fail-closed (the ticket's symptom)" ;; *) bad "resolver without args: $wo" ;; esac
+
+  mkdir -p "$T/go-cache"
+  e2e_go_cache() { # e2e_go_cache with|without
+    cd "$T" || return 1
+    export TMPDIR="$T" GOCACHE="$T/go-cache"
+    if [ "$1" = with ]; then
+      . "$HELPER" || return 1
+      mc_codex_env_args || return $?
+      exec codex sandbox "${MC_CODEX_ENV_ARGS[@]}" -- /bin/bash -c 'printf %s "$GOCACHE"'
+    fi
+    exec codex sandbox -- /bin/bash -c 'printf %s "$GOCACHE"'
+  }
+  out=$(bounded 120 e2e_go_cache with); rc=$?
+  [ "$rc" = 0 ] && [ "$out" = "$T/go-cache" ] \
+    && ok "go-cache-e2e: forwarded GOCACHE reaches Codex shell" || bad "go-cache-e2e: forwarding failed (rc=$rc)"
+  out=$(bounded 120 e2e_go_cache without); rc=$?
+  [ "$rc" = 0 ] && [ -z "$out" ] \
+    && ok "go-cache-e2e: GOCACHE absent without forwarding" || bad "go-cache-e2e: control failed (rc=$rc)"
 else
   skip "roundtrip-codex-e2e: codex not on PATH (CI) — run on the rig to prove arm (b)"
   skip "resolver-e2e: codex not on PATH (CI) — run on the rig"
+  skip "go-cache-e2e: codex not on PATH (forwarding)"
+  skip "go-cache-e2e: codex not on PATH (control)"
 fi
 
 # --- (d) mutation: the assertion must be able to see a dropped forward
@@ -151,6 +186,18 @@ sees() { run_block "$1" "$2" MISSION_NAME=fleet; argv_lines | grep -q '^shell_en
 sees "$HELPER" "$T/block.sh" || bad "control: unmutated pair must pass"
 sees "$T/mut/helper.sh" "$T/block.sh" && bad "arm (a) cannot see a dropped forward (helper mutant passed)" || ok "mutation-drop-forwarding: helper mutant goes red"
 sees "$HELPER" "$T/mut/block.sh" && bad "arm (a) cannot see a dropped forward (call-site mutant passed)" || ok "mutation-drop-forwarding: call-site mutant goes red"
+
+sed 's/|GOCACHE|/|/' "$HELPER" > "$T/mut/no-gocache.sh"
+cmp -s "$HELPER" "$T/mut/no-gocache.sh"; cmp_rc=$?
+run_block "$T/mut/no-gocache.sh" "$T/block.sh" GOCACHE=/g/cache GOMODCACHE=/g/mod GOFLAGS=-trimpath GOPROXY=off GOTOOLCHAIN=local; rc=$?
+a=$(argv_lines)
+if [ "$cmp_rc" = 1 ] && [ "$rc" = 0 ] && [ "$(head -1 <<< "$a")" = exec ] &&
+  grep -Fxq 'shell_environment_policy.set.GOMODCACHE="/g/mod"' <<< "$a" &&
+  ! grep -q '^shell_environment_policy\.set\.GOCACHE=' <<< "$a" && ! has_go_cache_args "$a"; then
+  ok "mutation-drop-gocache: exported Go cache assertion goes red"
+else
+  bad "mutation-drop-gocache: expected the stub to run with only GOMODCACHE forwarded"
+fi
 
 echo "==== passed=$PASS failed=$FAIL skipped=$SKIP ===="
 [ "$FAIL" -eq 0 ]

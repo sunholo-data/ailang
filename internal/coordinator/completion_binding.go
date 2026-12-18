@@ -72,6 +72,7 @@ var completionArrivalByStatus = map[TaskStatus]bool{
 	TaskStatusCancelled: true,
 	TaskStatusDuplicate: true,
 	TaskStatusBlocked:   true,
+	TaskStatusEscalated: true,
 }
 
 // completionMayArriveIn reports whether a completion may be applied to (or, if

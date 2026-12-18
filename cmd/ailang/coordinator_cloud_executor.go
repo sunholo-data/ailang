@@ -7,6 +7,7 @@ import (
 	"log"
 	"math"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -27,6 +28,13 @@ import (
 // the registered executor and calls ExecuteStreaming() — giving us stream-JSON parsing,
 // token extraction, OTEL spans, session tracking, and a full executor.Result.
 func runExecutor(ctx context.Context, workDir, provider, directive, taskID, pluginDir, model, timeoutStr, repoURL string) (*executor.Result, error) {
+	return runExecutorWith(ctx, workDir, provider, directive, taskID, pluginDir, model, timeoutStr, repoURL, nil)
+}
+
+// runExecutorWith is runExecutor with a hook that adjusts the task after it is
+// built: the resumed handoff-notes turn (coordinator_cloud_handoff.go) runs
+// with the same credentials, policy and cost guard as the run it follows.
+func runExecutorWith(ctx context.Context, workDir, provider, directive, taskID, pluginDir, model, timeoutStr, repoURL string, adjust func(*executor.Task)) (*executor.Result, error) {
 	// M-CLOUD-PROGRESS-TRACKING M4: Extract trace context from env (injected by dispatcher).
 	// This links Cloud Run Job spans to the coordinator's dispatch span in Cloud Trace.
 	ctx = telemetry.ExtractTraceContext(ctx)
@@ -97,6 +105,10 @@ func runExecutor(ctx context.Context, workDir, provider, directive, taskID, plug
 		return nil, fmt.Errorf("execute-job: %w", cerr)
 	}
 	defer credCleanup()
+	deliverShiftFacts(exec, task, config.ShiftFacts())
+	if adjust != nil {
+		adjust(task)
+	}
 
 	if policyPath, perr := executor.MaterializeAgentPolicy(config.AgentPolicyTOML(), workDir); perr != nil {
 		return nil, fmt.Errorf("execute-job: %w", perr)
@@ -415,9 +427,10 @@ func resolveIdleTimeout(raw string) time.Duration {
 //   - none (the default): nothing. This process clones, pushes and opens the
 //     PR; its push is the only write path.
 //   - read: a 0600 credential-store file outside the workspace, scoped by URL
-//     to the repository, holding the READ-ONLY AILANG_CHILD_GIT_READ_TOKEN.
-//     Without that token the dispatch is refused (ineligible_child_credential);
-//     it never falls back to GITHUB_TOKEN, which can push.
+//     to the repository, holding a READ-ONLY token (childReadToken: minted per
+//     task by the read-only GitHub App, else AILANG_CHILD_GIT_READ_TOKEN).
+//     Without one the dispatch is refused (ineligible_child_credential); it
+//     never falls back to GITHUB_TOKEN, which can push.
 //   - repo: the same file holding GITHUB_TOKEN. The rollback lever only.
 //
 // A non-https clone (an SSH deploy key) gets nothing in any mode. An unknown
@@ -437,12 +450,8 @@ func childGitCredential(task *executor.Task, repoURL string) (func(), error) {
 	}
 	token := config.GitHubToken()
 	if mode == config.ChildGitCredentialsRead {
-		token = config.ChildGitReadToken()
-		if token == "" {
-			return noChildCredential, &coordinator.IntentRefusal{
-				Code:   "ineligible_child_credential",
-				Detail: fmt.Sprintf("%s=read but %s is not set; the child is never given GITHUB_TOKEN instead", config.EnvChildGitCredentials, config.EnvChildGitReadToken),
-			}
+		if token, err = childReadToken(repoURL); err != nil {
+			return noChildCredential, err
 		}
 	}
 	if token == "" {
@@ -471,4 +480,20 @@ const envTokenCredentialHelper = `!f() { test -n "$GITHUB_TOKEN" || exit 0; echo
 // noChildCredential is childGitCredential's cleanup when no file was written.
 func noChildCredential() {
 	// No credential file was created for the child, so nothing to remove.
+}
+
+// deliverShiftFacts puts the dispatcher's shift-facts header (M9) in the
+// agent's system role: appended to the harness's own system prompt where the
+// executor can (CapAppendSystemPrompt: claude), never replacing it, and ahead
+// of the directive otherwise, which is where those harnesses put system text
+// anyway. An empty header changes nothing.
+func deliverShiftFacts(exec executor.Executor, task *executor.Task, header string) {
+	if header == "" {
+		return
+	}
+	if slices.Contains(exec.Capabilities(), executor.CapAppendSystemPrompt) {
+		task.AppendSystemPrompt = header
+		return
+	}
+	task.Directive = header + "\n" + task.Directive
 }

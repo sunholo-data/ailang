@@ -282,7 +282,10 @@ func (e *Executor) runBatchedEntry(ent namedEntry) (eval.Value, error) {
 		}
 	}
 
-	ev := e.newHarnessEvaluator()
+	ev, err := e.newHarnessEvaluator()
+	if err != nil {
+		return nil, fmt.Errorf("evaluation error: %w", err)
+	}
 	fn, ok := ev.Env().Get(e.batch.root + "." + ent.name)
 	if !ok {
 		return nil, fmt.Errorf("named test entry %s is not bound in the test harness", ent.name)

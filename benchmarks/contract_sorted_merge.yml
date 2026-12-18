@@ -46,9 +46,22 @@ task_prompt: |
   Implement sorted integer sets as a custom ADT with merge (union), intersection,
   and a proof of the inclusion-exclusion principle: |A∪B| + |A∩B| == |A| + |B|.
 
-  Implement the type and functions matching the contract signatures above.
+  Define a type SList with two constructors: SNil (the empty set) and
+  SCons(head: int, tail: SList), so the calls below work as written.
+  Implement these functions:
+    sInsert(x: int, xs: SList) -> SList
+    sMerge(xs: SList, ys: SList) -> SList        union
+    sIntersect(xs: SList, ys: SList) -> SList    elements present in both
+    sLength(xs: SList) -> int
+    isSorted(xs: SList) -> bool                  strictly ascending
+    toStr(xs: SList) -> string                   e.g. "[1,2,3]" (no spaces; "[]" when empty)
+    mergePreservesSorted(xs: SList, ys: SList) -> bool
+                                                 proof: isSorted(sMerge(xs, ys))
+    inclusionExclusion(xs: SList, ys: SList) -> bool
+                                                 proof: sLength(sMerge(xs, ys)) + sLength(sIntersect(xs, ys))
+                                                        == sLength(xs) + sLength(ys)
   All operations must preserve the sorted + no-duplicates invariant.
-  Proof functions must always return true.
+  The two proof functions return a boolean that must be true.
 
   Print (one per line):
     toStr(sMerge(SCons(1, SCons(3, SCons(5, SNil))), SCons(2, SCons(3, SCons(4, SNil)))))

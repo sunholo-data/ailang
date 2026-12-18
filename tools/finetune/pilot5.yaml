@@ -26,6 +26,9 @@ lora_parameters:
   scale: __SCALE__
   dropout: 0.05
 max_seq_length: 12288
+# Gemma 4's 262k vocab + 48 layers at max_seq_length 12288 exceeds Metal's 107.5 GiB working set
+# on backward pass when grad_checkpoint=false (measured 2026-12-02: kIOGPUCommandBufferCallbackErrorOutOfMemory);
+# keep grad_checkpoint: true (~18.8 GB allocated, 0 OOM across 12k-token sequences).
 grad_checkpoint: true
 steps_per_report: 20
 steps_per_eval: 300

@@ -1,0 +1,57 @@
+MISSION-ROLE: executor
+
+You are the sprint EXECUTOR for fleet mission iteration 201, milestone **M1** only. Work in this
+worktree (`/Users/voightkampff/.ailang-slots/ailang/fleet/exec-1`, branch `fleet/i201-gocache-trim`,
+base `0113d79f8`).
+
+The approved plan is `.fleet-plan/plan.md` in this worktree (untracked; do not commit or edit it).
+Read it in full, then the design `design_docs/planned/v1_0_1/m-fleet-mission-gocache-bound.md`.
+Implement the plan's **M1 section** exactly ("M1 · Day 1 · Implement one guarded pass and prove
+admission", items 1–6, the "Log and notice contract", "Fixture discipline", and the M1 acceptance and
+mutation matrix: arms `cap_equal`, `below_low_space`, `empty_buckets`, `bad_cap`, `bad_du`). The M1
+production code must be the COMPLETE trim pass (lock, measurements, bucket enumeration, the single
+bounded `/usr/bin/find ... -delete`, after-measurements, logs, notices after lock release), because
+M2 only adds tests and docs. Do not start M2's arms or docs.
+
+Files you may change: `tools/launchd/mission-control.sh`, `tools/launchd/test_mission_fire_env.sh`.
+Nothing else.
+
+## Non-negotiables
+
+1. **NO git write operations** (no add/commit/stash/checkout/reset/restore). The controller commits.
+   When M1 is done, snapshot every file you created or modified into `.snap/M1/` (full post-milestone
+   content, same relative paths).
+2. **Never touch the real cache `~/.cache/ailang-mission-go` or the real `~/.ailang/state`.** Every
+   fixture lives under the suite's scratch `HOME` (`$T/home/...`). The controller re-runs this suite
+   OUTSIDE any sandbox, so a path that escapes scratch HOME would delete real cache entries for every
+   mission on this machine. Assert outcomes by observation only; never seed a write into a real path.
+3. Bash **3.2.57** (`/bin/bash`): no `declare -A`, `mapfile`, `${v,,}`, negative subscripts, or
+   unguarded empty-array expansion under `set -u`.
+4. Production pins `/usr/bin/find` literally; no env/PATH override of the find binary in production.
+5. If a command is denied by the sandbox (socket bind, write outside the worktree, `lockf` on a path
+   outside the worktree), label that result `UNINFORMATIVE UNDER SANDBOX` — never pass or fail.
+   The suite runs under a scratch HOME created by `mc_test_mktemp_d`; if the sandbox denies that
+   allocation, say so and stop rather than relocating fixtures to a real path.
+6. A gate you find red on code you did NOT change is a finding to REPORT, not something to work around.
+7. Every wait you start must carry a `date +%s` deadline. Do not end your turn announcing a wait.
+
+## Gates (run each, capture rc and the tail of output)
+
+```bash
+/bin/bash -n tools/launchd/mission-control.sh
+/bin/bash -n tools/launchd/test_mission_fire_env.sh
+/bin/bash tools/launchd/test_mission_fire_env.sh          # base: 43 passed, 0 failed, ~39 s
+shellcheck -f gcc tools/launchd/mission-control.sh tools/launchd/test_mission_fire_env.sh   # base: 82 lines; no NEW codes/messages
+```
+
+Mutation drill: for each row of the M1 mutation matrix, apply the single change to a COPY of the
+driver under `.snap/mut/` (never the working driver), run
+`MISSION_CONTROL_UNDER_TEST=<copy> /bin/bash tools/launchd/test_mission_fire_env.sh`, and record
+mutation → which named arm went red → suite rc. A mutant that leaves every arm green means the arm is
+vacuous: strengthen the arm, then re-run.
+
+## Final message (≤40 lines)
+
+Files changed with +/- line counts; each gate's rc and pass/fail counts; the mutation table; anything
+UNINFORMATIVE UNDER SANDBOX; any deviation from the plan and why; confirmation that `.snap/M1/` holds
+the final content of every changed file.

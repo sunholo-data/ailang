@@ -591,7 +591,7 @@
         "declassify": []
       },
       "name": "readLines",
-      "type": "(string)-\u003e[string]!{FS}",
+      "type": "(string)-\u003elist[string]!{FS}",
       "effects": [
         "FS"
       ],
@@ -626,7 +626,7 @@
         "declassify": []
       },
       "name": "readLinesResult",
-      "type": "(string)-\u003eResult[[string],string]!{FS}",
+      "type": "(string)-\u003eResult[list[string],string]!{FS}",
       "effects": [
         "FS"
       ],

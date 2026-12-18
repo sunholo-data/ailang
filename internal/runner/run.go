@@ -519,12 +519,8 @@ func runSingle(ctx context.Context, result pipeline.Result, opts Options, progra
 
 	// Set up effect handlers if requested
 	opts.stores.attach(effCtx)
-	// Net HTTP request security settings
-	if err := SetupNetHandler(effCtx, opts.Net.AllowHTTP, opts.Net.AllowDomains, opts.Net.AllowLocalhost, opts.Net.AllowMetadata, opts.Net.Timeout); err != nil {
-		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
-		return 1
-	}
-	if err := SetupNetLimit(effCtx, opts.Net.MaxBytes); err != nil {
+	// Net HTTP request security settings and body cap (shared with serve-api)
+	if err := SetupNet(effCtx, opts.Net); err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
 		return 1
 	}

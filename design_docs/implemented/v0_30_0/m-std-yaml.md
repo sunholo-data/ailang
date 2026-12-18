@@ -65,7 +65,7 @@ Building a fully-AILANG data pipeline is blocked on a single missing capability:
 | **One builtin, not two.** Implement a single `_yaml_to_json(s) -> Result[string,string]` in Go; derive `decode` in pure AILANG as `yamlToJson ∘ json.decode`. | Minimizes the frozen Go/core surface (Systemic-fix principle). Both requested APIs fall out of one builtin. | agent | design | low |
 | **Reuse `std/json`'s `Json` ADT** (`import std/json (Json, decode)`) rather than a new YAML ADT. | Requester explicitly wants "the same Json ADT"; gives the entire `std/json` accessor surface for free. Proven: `std/jwt`/`std/sem` already import `Json` cross-module. | agent | design | low |
 | **Single-document only in v1.** yaml.v3 `Unmarshal` reads the first document; multi-doc streams (`---` separated) are out of scope. | Simplicity; requester's catalogue is single-doc. Widening later is additive (new `decodeAll`), not a breaking change. | agent | design | low |
-| **No silent coercion on unconvertible YAML.** Any YAML that `json.Marshal` rejects (non-string map keys, NaN/±Inf floats) returns `Err(msg)`, never a guessed value. | Data-integrity per No-Silent-Fallbacks. A wrong catalogue value is worse than a loud failure. | agent | design | low |
+| **No silent coercion on unconvertible YAML.** Any YAML that `json.Marshal` rejects (non-string map keys, NaN/±Inf floats) returns `Err(msg)`, never a guessed value. *(Superseded for scalar keys by [m-std-yaml-scalar-keys](../v1_0_0/m-std-yaml-scalar-keys.md) (v1.0.0): a scalar key decodes as its source text. NaN/±Inf values still return `Err`.)* | Data-integrity per No-Silent-Fallbacks. A wrong catalogue value is worse than a loud failure. | agent | design | low |
 
 ### Design Freeze
 

@@ -1,0 +1,14 @@
+# Dev CI `checks` job and its 'Check limitation probes' step, per dev head (newest first)
+# Source: gh api repos/sunholo-data/ailang/actions/runs/<id>/jobs then actions/jobs/<id> steps; measured 2026-12-16 ~13:50Z
+9b24e42bc 2026-12-16T10:54:00Z checks=success probe-step=success
+77a408cd4 2026-12-16T10:44:08Z checks=success probe-step=success
+204b801f4 2026-12-16T10:16:35Z checks=success probe-step=success
+32b8bce71 2026-12-16T09:46:41Z checks=success probe-step=success
+420faf56c 2026-12-16T09:35:05Z checks=success probe-step=success
+7cf2762bd 2026-12-16T09:26:33Z checks=success probe-step=success
+1d0a9b214 2026-12-16T09:10:58Z checks=success probe-step=success
+7123e9fdb 2026-12-16T09:03:11Z checks=success probe-step=success
+e01c92293 2026-12-16T08:54:19Z checks=success probe-step=success
+ecaa1c789 2026-12-16T08:23:40Z checks=success probe-step=success
+30e3d25dc 2026-12-16T07:57:25Z checks=failure probe-step=failure
+4a1236144 2026-12-16T07:51:12Z checks=failure probe-step=failure

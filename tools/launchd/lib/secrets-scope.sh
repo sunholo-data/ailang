@@ -3,7 +3,7 @@
 
 mc_secrets_scope_lane_valid() {
   case "${1-}" in
-    claude-controller|codex-controller|pi-controller|claude-role|codex-role|pi-role|agy-role) return 0 ;;
+    claude-controller|codex-controller|pi-controller|agy-controller|claude-role|codex-role|pi-role|agy-role) return 0 ;;
     *) return 64 ;;
   esac
 }
@@ -30,6 +30,14 @@ mc_secrets_scope_allow() {
       printf '%s\n' OLLAMA_API_KEY
       # P: pi quota gauges: cmd/ailang/pi_assets/provider-quota.ts:35,69,119-120.
       printf '%s\n' OPENROUTER_API_KEY
+      ;;
+    agy-controller)
+      # Controller lanes (quota gauges + quorum) plus agy's optional API-key route.
+      printf '%s\n' CLAUDE_CODE_OAUTH_TOKEN
+      printf '%s\n' OLLAMA_API_KEY
+      printf '%s\n' OPENROUTER_API_KEY
+      printf '%s\n' OPENAI_API_KEY
+      printf '%s\n' GEMINI_AGENTS_API_KEY
       ;;
     agy-role)
       # G: the agy executor's API-key route maps it to the child's GEMINI_API_KEY and

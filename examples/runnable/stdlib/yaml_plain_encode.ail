@@ -1,0 +1,45 @@
+-- Task: update one field of a hand-edited YAML file and write it back so the
+-- diff is that one line. Demonstrates std/yaml decode and encodePlain (plain,
+-- unquoted keys and strings where they round-trip), compared with encode, with
+-- std/json JObject, kv and js. Dates stay as written.
+module examples/runnable/stdlib/yaml_plain_encode
+import std/yaml (decode, encode, encodePlain)
+import std/json (Json, JObject, kv, js)
+import std/io (print)
+import std/list (map)
+
+-- Replace one key of a JSON object, keeping the other keys in order.
+func setField(obj: Json, key: string, v: Json) -> Json = match obj {
+  JObject(fields) => JObject(map(\f. if f.key == key then kv(key, v) else f, fields)),
+  other => other
+}
+
+export func main() -> () ! {IO} {
+  -- A file a person wrote: unquoted keys, strings and dates; one value must stay quoted.
+  let src = "account: Tryg\nowner: Anna Berg\nenabled: \"true\"\nevidence:\n  - date: 2026-12-03\n    note: \"Renewal: signed\"\nstatus: open\n"
+  match decode(src) {
+    Err(e) => println("bad file: ${e}"),
+    Ok(doc) => {
+      match encodePlain(doc) {
+        Ok(text) => println("unchanged on re-encode: ${show(text == src)}"),
+        Err(e) => println("encodePlain failed: ${e}")
+      }
+      let updated = setField(doc, "status", js("closed"))
+      match encodePlain(updated) {
+        Ok(text) => {
+          println("--- encodePlain ---")
+          print(text)
+          println("round trip: ${show(decode(text) == Ok(updated))}")
+        },
+        Err(e) => println("encodePlain failed: ${e}")
+      }
+      match encode(updated) {
+        Ok(text) => {
+          println("--- encode (always quoted) ---")
+          print(text)
+        },
+        Err(e) => println("encode failed: ${e}")
+      }
+    }
+  }
+}

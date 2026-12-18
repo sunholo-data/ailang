@@ -9,6 +9,8 @@
 # agent-tool:mission-role-pins-unavailable). Per-variable `-c shell_environment_policy.set.NAME=…`
 # adds exactly the named vars, merges with the rig's own .set table and works for any `inherit`.
 # `inherit=all` is rejected: it would also hand the controller every API key in the driver env.
+# Forward exported GOCACHE and GOMODCACHE so Codex shells use the Go cache paths granted to the role.
+# This fixes recipe:codex-role-gocache-not-forwarded under inherit = "core".
 
 # mc_toml_basic_string VALUE → prints a TOML basic string ("…"), rc 0. A value that still holds a
 # control character after \n \t \r are escaped prints nothing and returns 1 (caller skips loudly).
@@ -44,7 +46,7 @@ mc_codex_env_args() {
   local n fwd=0 denied="" skipped="" warn="" cnt i k hk="" hv="" have_hk=0 cfg
   while IFS= read -r n; do
     case "$n" in
-      AILANG_SECRETS_LANE|CODEX_HOME|AILANG_CODEX_RUNTIME|MISSION_*|AILANG_DRIVER_*|AILANG_STORAGE_MESSAGING|AILANG_MESSAGES_PROJECT|AILANG_MISSION_REGISTRY|AILANG_STATE_DIR|CONTROLLER_PROVIDER|CONTROLLER_ID) ;;
+      AILANG_SECRETS_LANE|CODEX_HOME|AILANG_CODEX_RUNTIME|MISSION_*|AILANG_DRIVER_*|AILANG_STORAGE_MESSAGING|AILANG_MESSAGES_PROJECT|AILANG_MISSION_REGISTRY|AILANG_STATE_DIR|CONTROLLER_PROVIDER|CONTROLLER_ID|GOCACHE|GOMODCACHE) ;;
       *) continue ;;
     esac
     case "$n" in

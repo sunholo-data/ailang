@@ -218,6 +218,19 @@ func lastSeg(p string) string {
 // Lookup returns the declaration a bare type name denotes, or
 // TC_AMBIGUOUS_TYPE_001 when the first step with candidates has several.
 func (s *TypeScope) Lookup(name string) (TypeRef, error) {
+	return s.lookup(name, true)
+}
+
+// Peek is Lookup for a pass that re-reads a name the elaborator has already
+// resolved (the IFC pass reading the labels an imported declaration carries):
+// the same precedence order, but no ambiguity is observed a second time, and
+// ok is false when the name denotes no single declaration.
+func (s *TypeScope) Peek(name string) (ref TypeRef, ok bool) {
+	ref, err := s.lookup(name, false)
+	return ref, err == nil && ref.Module != AmbiguousModule
+}
+
+func (s *TypeScope) lookup(name string, observe bool) (TypeRef, error) {
 	if s != nil {
 		if r, ok := s.local[name]; ok {
 			return r, nil
@@ -239,12 +252,14 @@ func (s *TypeScope) Lookup(name string) (TypeRef, error) {
 			case 0:
 				continue
 			case 1:
-				if indirect {
+				if indirect && observe {
 					ObserveAmbiguity(AmbiguityEvent{Kind: "type-closure-only", Module: s.Module, Name: name, Candidates: cands})
 				}
 				return cands[0], nil
 			default:
-				observeAmbiguity(s.Module, name, cands, indirect)
+				if observe {
+					observeAmbiguity(s.Module, name, cands, indirect)
+				}
 				// No candidate is picked: the name denotes none of them.
 				ambiguous := TypeRef{Module: AmbiguousModule, Name: name}
 				if nominalAmbiguityIsError {

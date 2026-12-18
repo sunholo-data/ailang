@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/messaging"
+	"github.com/sunholo-data/ailang/internal/mission/policy"
 )
 
 // The two effects that create new work: the approval record, and the handoff
@@ -193,9 +194,6 @@ func (f *finalizer) notifyApproval(ctx context.Context, description string) {
 		return
 	}
 	inbox, redirectedFrom := ApprovalNoticeInbox(f.deps.AgentRegistry, f.in.Task.AgentID)
-	if inbox == "" {
-		return
-	}
 	if redirectedFrom != "" {
 		// Say it on the card, not just in a log: the operator needs to know the
 		// agent this task belongs to no longer has a reader, or the next such
@@ -216,8 +214,30 @@ func (f *finalizer) notifyApproval(ctx context.Context, description string) {
 		ChainID:      f.in.Task.ChainID,
 		Status:       messaging.InboxStatusUnread,
 	}
-	if _, err := f.deps.MsgStore.PutMessageIfAbsent(ctx, msg); err != nil {
+	// A send_message intent keyed by the message id (M12): a replayed
+	// finalisation files nothing twice, and a notice with no inbox to go to is
+	// recorded ineligible_inbox_unknown on the ledger, where the weekly
+	// histogram sees it. ApprovalNoticeInbox only answers served, declared or
+	// human inboxes, so the check holds by construction today; it is the read
+	// that keeps holding if that resolver changes.
+	intent := SendMessageIntent(f.in.Task.ID, inbox, msg.ID, []byte(msg.Payload))
+	var res IntentResult
+	var err error
+	f.ledger, res, err = GateMessageIntent(f.ledger, intent, f.deps.Owner, func() (bool, error) { return InboxKnown(f.deps.AgentRegistry, inbox), nil }, func() (string, error) {
+		created, putErr := f.deps.MsgStore.PutMessageIfAbsent(ctx, msg)
+		if putErr != nil {
+			return "", putErr
+		}
+		if created {
+			return MessageOutcomeSent, nil
+		}
+		return MessageOutcomeAlreadyPresent, nil
+	})
+	switch {
+	case err != nil:
 		f.deps.logf("finalize %s: approval created but its notification failed (the queue will show it, nobody will be told): %v", f.in.Task.ID, err)
+	case res.Verdict == policy.VerdictRefuse:
+		f.deps.logf("finalize %s: approval created but its notice to %q was refused (%s)", f.in.Task.ID, inbox, res.Reason)
 	}
 }
 

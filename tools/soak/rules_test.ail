@@ -1,0 +1,189 @@
+-- Controls for the soak-report rules (tools/soak/rules.ail): each rule has a
+-- case that must turn a day red or name a failure's kind, and each allowance a
+-- case that must stay green.
+--
+-- Run: ailang test tools/soak/rules_test.ail
+
+module tools/soak/rules_test
+import std/list (map, length, any)
+import std/result (Result, Ok, Err)
+import std/string (contains)
+import tools/soak/rules (Run, JobFailure, Cause, Day, classify, judgeDays, streak, testsFromLog, parseRuns, parseJobs, render)
+
+-- ============================================================================
+-- Fixtures
+-- ============================================================================
+
+-- A ci.yml run on 2026-12-0<d> at <h>:00.
+pure func run(id: int, d: int, h: int, conclusion: string) -> Run =
+  { id: id, workflow: "ci.yml", sha: "sha${show(id)}0000000", status: "completed", conclusion: conclusion, createdAt: "2026-12-0${show(d)}T${if h < 10 then "0" else ""}${show(h)}:00:00Z", attempt: 1 }
+
+pure func fail(runId: int, job: string, tests: [string]) -> JobFailure =
+  { runId: runId, attempt: 1, job: job, tests: tests }
+
+pure func verdicts(days: [string], rs: [Run], fs: [JobFailure]) -> [string] =
+  map(\d. d.verdict, judgeDays(days, "2026-12-09T00:00:00Z", rs, fs))
+
+pure func kinds(rs: [Run], fs: [JobFailure]) -> [string] =
+  map(\c. "${show(c.runId)} ${c.test} ${c.kind}", classify(rs, fs))
+
+pure func day(v: string) -> Day = { day: "d", runs: 1, green: 1, stuck: 0, verdict: v, causes: [] }
+
+-- ============================================================================
+-- Day verdicts
+-- ============================================================================
+
+test "a day of green runs is green" {
+  verdicts(["2026-12-01"], [run(1, 1, 9, "success"), run(2, 1, 11, "success")], []) == ["green"]
+}
+
+test "a red run makes the day red" {
+  verdicts(["2026-12-01"], [run(1, 1, 9, "success"), run(2, 1, 11, "failure")], [fail(2, "test", ["TestA"])]) == ["red"]
+}
+
+test "a red run with no failed job recorded is still red" {
+  verdicts(["2026-12-01"], [run(1, 1, 9, "failure")], []) == ["red"]
+}
+
+test "a timed-out run is red" {
+  verdicts(["2026-12-01"], [run(1, 1, 9, "timed_out")], []) == ["red"]
+}
+
+test "a red run caused only by govulncheck leaves the day green" {
+  verdicts(["2026-12-01"], [run(1, 1, 9, "failure")], [fail(1, "govulncheck (vuln gate)", [])]) == ["green"]
+}
+
+test "govulncheck beside a real failure is still red" {
+  verdicts(["2026-12-01"], [run(1, 1, 9, "failure")], [fail(1, "govulncheck (vuln gate)", []), fail(1, "test", ["TestA"])]) == ["red"]
+}
+
+test "a failure that passed on a re-run leaves the day green" {
+  let r = { run(1, 1, 9, "success") | attempt: 2 }
+  verdicts(["2026-12-01"], [r], [fail(1, "test", ["TestA"])]) == ["green"]
+}
+
+test "a run still going makes the day pending" {
+  map(\d. d.verdict, judgeDays(["2026-12-01"], "2026-12-01T00:00:00Z", [run(1, 1, 9, "success"), { run(2, 1, 11, "") | status: "in_progress" }], [])) == ["pending"]
+}
+
+test "a run left queued past the cutoff is stuck: not pending, not counted" {
+  let ghost = { run(2, 1, 11, "") | status: "queued" }
+  let ds = judgeDays(["2026-12-01"], "2026-12-01T12:00:00Z", [run(1, 1, 9, "success"), ghost], [])
+  map(\d. "${d.verdict} ${show(d.runs)} ${show(d.stuck)}", ds) == ["green 1 1"]
+}
+
+test "a run queued after the cutoff still holds its day at pending" {
+  let ds = judgeDays(["2026-12-01"], "2026-12-01T10:00:00Z", [run(1, 1, 9, "success"), { run(2, 1, 11, "") | status: "queued" }], [])
+  map(\d. d.verdict, ds) == ["pending"]
+}
+
+test "a day without pushes, or only cancelled runs, is quiet" {
+  verdicts(["2026-12-01", "2026-12-02"], [run(1, 2, 9, "cancelled")], []) == ["quiet", "quiet"]
+}
+
+test "runs are judged on the day they were created" {
+  verdicts(["2026-12-01", "2026-12-02"], [run(1, 1, 23, "failure"), run(2, 2, 0, "success")], [fail(1, "test", [])]) == ["red", "green"]
+}
+
+-- ============================================================================
+-- Failure kinds
+-- ============================================================================
+
+test "a test that fails on consecutive runs is a regression" {
+  kinds([run(1, 1, 9, "failure"), run(2, 1, 10, "failure"), run(3, 1, 11, "success")], [fail(1, "test", ["TestA"]), fail(2, "test", ["TestA"])]) == ["1 TestA regression", "2 TestA regression"]
+}
+
+test "a test that fails once between green runs is once" {
+  kinds([run(1, 1, 9, "success"), run(2, 1, 10, "failure"), run(3, 1, 11, "success")], [fail(2, "test", ["TestA"])]) == ["2 TestA once"]
+}
+
+test "different tests failing on consecutive runs are not a regression" {
+  kinds([run(1, 1, 9, "failure"), run(2, 1, 10, "failure")], [fail(1, "test", ["TestA"]), fail(2, "test", ["TestB"])]) == ["1 TestA once", "2 TestB once"]
+}
+
+test "a cancelled run between two failures does not break the regression" {
+  kinds([run(1, 1, 9, "failure"), run(2, 1, 10, "cancelled"), run(3, 1, 11, "failure")], [fail(1, "test", ["TestA"]), fail(3, "test", ["TestA"])]) == ["1 TestA regression", "3 TestA regression"]
+}
+
+test "the same test failing in another workflow is not a neighbour" {
+  let other = { run(2, 1, 10, "failure") | workflow: "build.yml" }
+  kinds([run(1, 1, 9, "failure"), other], [fail(1, "test", ["TestA"]), fail(2, "test", ["TestA"])]) == ["1 TestA once", "2 TestA once"]
+}
+
+test "a failure fixed by a re-run is a flake" {
+  kinds([{ run(1, 1, 9, "success") | attempt: 2 }], [fail(1, "test", ["TestA"])]) == ["1 TestA flake"]
+}
+
+test "a job that names no test is recorded at job level" {
+  kinds([run(1, 1, 9, "failure")], [fail(1, "launchd drivers", [])]) == ["1  once"]
+}
+
+-- ============================================================================
+-- Streak
+-- ============================================================================
+
+test "the streak counts green days back from the newest" {
+  streak([day("green"), day("red"), day("green"), day("green")]) == 2
+}
+
+test "pending and quiet days neither count nor break the streak" {
+  streak([day("green"), day("quiet"), day("green"), day("pending")]) == 2
+}
+
+test "a red newest day leaves no streak" {
+  streak([day("green"), day("green"), day("red")]) == 0
+}
+
+-- ============================================================================
+-- Logs
+-- ============================================================================
+
+test "failing top-level tests are read from a job log, subtests skipped" {
+  testsFromLog("2026-12-09T13:48:13.9848336Z === RUN   TestA\n2026-12-09T13:48:13.9848336Z --- FAIL: TestA (2.83s)\n2026-12-09T13:48:13.9848336Z     --- FAIL: TestA/sub (0.00s)\n2026-12-09T13:48:14.0Z --- FAIL: TestB (0.10s)\n2026-12-09T13:48:15.0Z --- FAIL: TestA (1.00s)\n2026-12-09T13:48:16.0Z FAIL\tgithub.com/x/y\t3.1s") == ["TestA", "TestB"]
+}
+
+test "a log with no failing test names its failing packages" {
+  testsFromLog("2026-12-09T13:48:16.0Z panic: test timed out after 11m0s\n2026-12-09T13:48:16.0Z FAIL\tgithub.com/x/pipeline\t660.1s\n2026-12-09T13:48:16.0Z FAIL") == ["package github.com/x/pipeline"]
+}
+
+test "a log with no failure line names nothing" {
+  testsFromLog("2026-12-09T13:48:16.0Z ##[error]Process completed with exit code 1.") == []
+}
+
+-- ============================================================================
+-- Parsing and rendering
+-- ============================================================================
+
+pure func runCount(r: Result[[Run], string]) -> int = match r {
+  Ok(xs) => length(xs),
+  Err(_) => -1
+}
+
+test "runs parse one per line" {
+  runCount(parseRuns("ci.yml", "{\"id\": 7, \"head_sha\": \"abc\", \"status\": \"completed\", \"conclusion\": \"success\", \"created_at\": \"2026-12-09T14:13:33Z\", \"run_attempt\": 1}\n\n{\"id\": 8, \"head_sha\": \"def\", \"status\": \"queued\", \"conclusion\": null, \"created_at\": \"2026-12-09T15:00:00Z\", \"run_attempt\": 1}\n")) == 2
+}
+
+test "a line that is not a run is refused" {
+  runCount(parseRuns("ci.yml", "{\"message\": \"Bad credentials\"}")) == -1
+}
+
+test "failed jobs parse to id and name" {
+  parseJobs("{\"id\": 148335105376, \"name\": \"test\"}\n") == Ok([(148335105376, "test")])
+}
+
+test "the report names a red day's causes and the streak" {
+  let ds = judgeDays(["2026-12-01", "2026-12-02"], "2026-12-09T00:00:00Z", [run(1, 1, 9, "failure"), run(2, 2, 9, "success")], [fail(1, "test", ["TestA"])])
+  let out = render("o/r", "dev", ["ci.yml"], ds, 7)
+  any(\l. contains(l, "RED"), out) && any(\l. contains(l, "once") && contains(l, "ci.yml test: TestA") && contains(l, "sha10000"), out) && any(\l. contains(l, "1 green day(s) in a row; 7 needed"), out)
+}
+
+test "a cause seen on many pushes is shown as a count and a span" {
+  let rs = map(\i. run(i, 1, i, "failure"), [1, 2, 3, 4, 5])
+  let out = render("o/r", "dev", ["ci.yml"], judgeDays(["2026-12-01"], "2026-12-09T00:00:00Z", rs, map(\i. fail(i, "test", []), [1, 2, 3, 4, 5])), 7)
+  any(\l. contains(l, "(5 pushes, sha100000 → sha500000)"), out)
+}
+
+test "the report says when the bar is met" {
+  let out = render("o/r", "dev", ["ci.yml"], [day("green"), day("green")], 2)
+  any(\l. contains(l, "the soak bar (2) is met"), out)
+}

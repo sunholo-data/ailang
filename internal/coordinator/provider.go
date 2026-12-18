@@ -160,6 +160,10 @@ type ExecuteResult struct {
 	// Session continuity (for agent-to-agent handoffs)
 	SessionID string // Claude Code --resume ID or Gemini CLI --conversation-id
 
+	// CapSignal is set when the run stopped on a cap (executor.CapSignal): the
+	// task ends escalated/cap_reached, not failed (M-COUNTING-HOUSE-DISCIPLINE M8).
+	CapSignal string
+
 	// GCS path prefix for raw artifacts (e.g. "tasks/{taskID}").
 	// Set when the job ran with an artifact bucket mounted at /artifacts.
 	ArtifactGCSPath string

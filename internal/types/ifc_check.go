@@ -75,9 +75,14 @@ func CheckModuleIFC(file *ast.File) []*TypeCheckError {
 	return guardIFCAnalysis(func() []*TypeCheckError { return newIFCChecker(file).run(file) })
 }
 
-func newIFCChecker(file *ast.File) *ifcChecker {
+func newIFCChecker(file *ast.File) *ifcChecker { return newIFCCheckerWithTypes(file, nil) }
+
+// newIFCCheckerWithTypes is newIFCChecker with imported type declarations in
+// scope. They are needed at construction: every signature's parameter bound
+// reads them.
+func newIFCCheckerWithTypes(file *ast.File, imported *IFCTypeEnv) *ifcChecker {
 	c := &ifcChecker{
-		types:             newIFCTypes(file),
+		types:             newIFCTypes(file, imported),
 		sigs:              make(map[string]*ifcSig, len(file.Funcs)),
 		effLabel:          make(map[string]Label),
 		computing:         make(map[string]bool),
@@ -352,7 +357,7 @@ func (c *ifcChecker) identVal(name string, env ifcEnv) ifcVal {
 		}
 		return ifcVal{label: label, fn: fromSig(sig)}
 	}
-	if _, ok := c.types.ctors[name]; ok {
+	if _, ok := c.types.ctor(name); ok {
 		return ifcVal{label: LabelBottom(), fn: single(&ifcFn{kind: fnCtor})}
 	}
 	if imported := c.imports[name]; imported != nil {
@@ -544,7 +549,7 @@ func (c *ifcChecker) callVal(call *ast.FuncCall, env ifcEnv) (out ifcVal) {
 		return ifcVal{label: label, fn: fn}
 	}
 	_, bound := env[name]
-	_, constructor := c.types.ctors[name]
+	_, constructor := c.types.ctor(name)
 	if src, ok := ifcBuiltinSourceLabels[name]; ok && (!c.exportSummaries || (!bound && !constructor)) {
 		return ifcVal{label: LabelConst(src), fn: fn}
 	}

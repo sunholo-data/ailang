@@ -17,7 +17,7 @@ import (
 // LabelledType only, so `takeOne(x: string<sqlsafe>)` rejected a <arg> value
 // while `takeList(xs: [string<sqlsafe>])` accepted `[s]` for the same s. A label
 // or refinement written inside a list, array, tuple, record, type-constructor
-// argument or module-local declared type is a demand too.
+// argument or declared type (local or imported) is a demand too.
 //
 // Values carry ONE flat label — the join of every label reachable in them (a
 // list literal's label is the join of its elements) — so a constituent of the
@@ -251,14 +251,14 @@ func (ts *ifcTypes) addAll(b *ifcBound, types []ast.Type, path ifcPath, params m
 }
 
 // addName resolves a type name applied to args: a bound type parameter, a
-// module-local declaration (walked with its parameters bound to args), or a
+// declaration (local or imported) (walked with its parameters bound to args), or a
 // builtin/imported name — a leaf whose written arguments are covariant data.
 func (ts *ifcTypes) addName(b *ifcBound, name string, args []ifcTypeArg, path ifcPath, params map[string]ifcTypeArg, visiting map[string]bool, depth int) {
 	if arg, ok := params[name]; ok && len(args) == 0 {
 		ts.addBound(b, arg.t, path, arg.params, visiting, depth+1)
 		return
 	}
-	td, local := ts.decls[name]
+	td, local := ts.decl(name)
 	if !local {
 		if len(args) == 0 {
 			b.leaf(path)

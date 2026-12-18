@@ -1,0 +1,15 @@
+.page { max-width: 1100px; }
+.meta { font-size: .8rem; color: var(--ifm-color-emphasis-700); }
+.section { margin: 32px 0; scroll-margin-top: 90px; }
+.published { border-left: 3px solid var(--ifm-color-primary); padding: 8px 14px; background: var(--ifm-background-surface-color); font-size: .9rem; }
+.tableWrap { overflow-x: auto; }
+.table { width: 100%; border-collapse: collapse; font-size: .85rem; display: table; }
+.table th, .table td { border: none; border-bottom: 1px solid var(--ifm-color-emphasis-300); padding: 10px 12px; text-align: left; vertical-align: top; font-variant-numeric: tabular-nums; }
+.table th { background: var(--ifm-background-surface-color); font-size: .75rem; }
+.table tr:nth-child(2n) { background: transparent; }
+.table small { display: block; color: var(--ifm-color-emphasis-700); font-size: .72rem; margin-top: 2px; }
+.details { margin: 12px 0; font-size: .85rem; }
+.source { font-size: .75rem; color: var(--ifm-color-emphasis-700); }
+.headline { font-size: 1rem; margin: 16px 0; }
+.paper { color: var(--ifm-color-primary-dark) !important; font-weight: 600; }
+.note { max-width: 28em; font-style: italic; }

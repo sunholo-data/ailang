@@ -28,11 +28,18 @@ func TestPAR020_MissingBlockSemicolon(t *testing.T) {
 			t.Fatal("expected PAR020 for a same-line missing ';' between block statements")
 		}
 		msg := err.Error()
-		if !strings.Contains(msg, "missing ';'") {
-			t.Errorf("message should name the missing ';': %s", msg)
+		if !strings.Contains(msg, "missing separator") || !strings.Contains(msg, "a newline, `;` or `}`") {
+			t.Errorf("message should name the missing separator and both fixes: %s", msg)
 		}
-		if !strings.Contains(msg, "separated by `;`") {
-			t.Errorf("message should explain block-statement separation: %s", msg)
+		// The hint leads with the canonical newline form (what `ailang fmt`
+		// writes, and what `ailang prompt` teaches); `;` is the one-line form.
+		if len(err.Suggestions) < 2 || !strings.Contains(err.Suggestions[0], "on its own line") ||
+			!strings.Contains(err.Suggestions[0], "ailang fmt") {
+			t.Errorf("first suggestion should lead with newline separation: %q", err.Suggestions)
+		}
+		joined := strings.Join(err.Suggestions, "\n")
+		if !strings.Contains(joined, "separated by `;`") {
+			t.Errorf("suggestions should still offer the one-line `;` form: %q", err.Suggestions)
 		}
 		if len(err.Suggestions) == 0 {
 			t.Error("PAR020 should carry concrete fix suggestions")

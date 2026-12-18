@@ -1,0 +1,29 @@
+module a_test
+
+-- Sorts before zdep, so its own value binding (which calls into zdep's value
+-- bindings) is only right if imported modules are evaluated first.
+import zdep (hasSeven, tableOf, aliasLen)
+import std/list (map, foldl)
+
+let doubled = map(\x. x * 2, tableOf())
+
+pure func sumDoubled() -> int = foldl(\acc x. acc + x, 0, doubled)
+
+pure func viaInline(n: int) -> bool
+  tests [
+    (1, true)
+  ] {
+  hasSeven() && n == 1
+}
+
+test "imported value let chain through std/array and std/list" {
+  hasSeven()
+}
+
+test "imported alias of a value let" {
+  aliasLen() == 2
+}
+
+test "own value let built from an imported value let" {
+  sumDoubled() == 24
+}

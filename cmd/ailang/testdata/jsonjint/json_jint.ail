@@ -2,7 +2,7 @@
 -- data and empty keys. TestJSONJIntParity runs this on the evaluator and the
 -- strict bytecode VM and compares both against one expected transcript.
 module cmd/ailang/testdata/jsonjint/json_jint
-import std/json (Json, JNull, JBool, JNumber, JString, JArray, JObject, JInt, decode, encode, jint, jnum, getInt, getNumber, asNumber, filterNumbers, allNumbers, getNumberArray, getNumberArrayStrict)
+import std/json (Json, JNull, JBool, JNumber, JString, JArray, JObject, JInt, decode, encode, jint, jnum, getInt, getNumber, getObject, asNumber, filterNumbers, allNumbers, getNumberArray, getNumberArrayStrict)
 import std/yaml (decode as yamlDecode)
 import std/result (Result, Ok, Err)
 import std/option (Option, Some, None)
@@ -129,6 +129,28 @@ func roundTrips() -> () ! {IO} {
   println(yamlRow("a: 1\nb: 1.5\nc: 1234567890123456789\nd: 12345678901234567890\n"))
 }
 
+func objOf(s: string) -> string = match decode(s) {
+  Ok(j) => match getObject(j, "cfg") {
+    Some(o) => "Some(${encode(o)})",
+    None => "None"
+  },
+  Err(e) => "Err(${e})"
+}
+
+func objects() -> () ! {IO} {
+  println("-- getObject rejects null and non-objects")
+  println(objOf("{\"cfg\": {\"a\": 1}}"))
+  println(objOf("{\"cfg\": {}}"))
+  println(objOf("{\"cfg\": null}"))
+  println(objOf("{\"cfg\": \"str\"}"))
+  println(objOf("{\"cfg\": 42}"))
+  println(objOf("{\"cfg\": 3.5}"))
+  println(objOf("{\"cfg\": true}"))
+  println(objOf("{\"cfg\": [1, 2]}"))
+  println(objOf("{\"other\": {}}"))
+  println(objOf("null"))
+}
+
 export func main() -> () ! {IO} {
   numbers()
   trailing()
@@ -137,4 +159,5 @@ export func main() -> () ! {IO} {
   floats()
   builders()
   roundTrips()
+  objects()
 }

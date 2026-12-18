@@ -1,0 +1,9 @@
+module inv/model/item
+
+-- One stock line: a SKU, how many units, and the unit price in cents.
+export type Item = { sku: string, qty: int, priceCents: int }
+
+export pure func mkItem(sku: string, qty: int, priceCents: int) -> Item =
+  { sku: sku, qty: qty, priceCents: priceCents }
+
+export pure func valueCents(it: Item) -> int = it.qty * it.priceCents

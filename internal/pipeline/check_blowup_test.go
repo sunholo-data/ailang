@@ -2,6 +2,7 @@ package pipeline
 
 import (
 	"fmt"
+	"github.com/sunholo-data/ailang/internal/testutil"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -271,6 +272,7 @@ func blowupRecordDoubling(n int) string {
 // The backstop: a type too large to check is a located TC_TYPE_SIZE_001,
 // quickly, where it first appears.
 func TestCheckBlowup_TypeTooLargeIsADiagnostic(t *testing.T) {
+	testutil.SkipUnderRace(t, "asserts a 256 MB allocation budget per check")
 	// Unused, g costs nothing; the call g(None) binds None's argument to the
 	// expanded P0[int], which is where it first materialises.
 	matchP0 := "pure func g(x: P0[int]) -> bool = match x { Some(_) => true, None => false }\npure func h() -> bool = g(None)"

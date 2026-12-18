@@ -8,25 +8,32 @@ and Discord/Daneel only on its stated triggers). Its §8 fingerprint `--record` 
 report has been sent and before `stamp complete`.
 Attended setup: export MISSION_DRIVER_ROOT="$(cd /path/to/driver-checkout && pwd)" before the first stamp; the stamp refuses an unset, empty or relative root.
 
-### IDLE RECORD — a no-pick fire records its inputs so the next identical fire costs nothing (product missions only)
+### IDLE RECORD — product and fleet no-pick fires
 
-For missions other than fleet/triage, record ONLY when the pick was NONE because nothing
-is loop-routable without a human (all candidates ruling-gated / waiting on an OPEN decision),
-and NO item is PARKED-ON-LANE or otherwise waiting on a clock (standing rule 8).
-Never record if this iteration picked, built or landed anything, any lane park exists, or the
-fire degraded (a failed probe, a controller or role fallback, a gate you could not run).
+For product missions, record only a NONE pick because all candidates need a human.
+For fleet, record only a NONE pick sustained by the independent judge with verdict NONE.
+Record only when no item was picked, built or landed, no item is parked on a lane or clock,
+and the fire completed without a failed probe, controller or role fallback, or gate you
+could not run. (This rule governs full fires; a re-screen fire is recorded by the driver, see below.) For fleet, merging an earlier fire's record PR is bookkeeping, not a landing.
+But record only if this fire leaves no fleet PR open that a later fire must merge: merge this
+fire's own record PR first (Gate 3b's bounded poll), or do not record. A matching next fire exits
+before it could merge one. The exception is a PR blocked only on a required red on dev, because
+dev turning green changes the fleet fingerprint.
 After every report has been sent and before `stamp complete`, run:
 
 ```bash
 bash "$MISSION_DRIVER_ROOT/tools/launchd/lib/idle-fingerprint.sh" --record
 ```
 
-It PROMOTES the snapshot the driver took before you started (keyed by `MISSION_FIRE_ID`); it
-never recomputes, so a ruling that lands while you run still wakes the next fire.
+It records the snapshot the driver took before you started (keyed by `MISSION_FIRE_ID`), dropping only saved inbox IDs that are no longer unread. New unread IDs and other mid-fire changes, including attended rulings, still wake the next fire. If the inbox read fails or the snapshot predates row storage, it warns and promotes the original line.
 rc≠0: say so in the report; do not retry or hand-write the fingerprint file.
-The next fire exits before any probe while {head outside record paths, ledger statuses,
-allowlisted directives, unread mission inbox, red checks on the branch tip, open nightly-rig issues and their failure reports} stays unchanged;
-a record older than 24 h forces a full fire. A charter edit that flips no ledger row is NOT an
+The next product fire exits before any probe while {head outside record paths, ledger statuses,
+allowlisted directives, unread mission inbox, red checks on the branch tip, open nightly-rig issues
+and the latest failure per report kind (failing target set, or report identity when the target list
+is missing or invalid)} stays unchanged. The next fleet fire exits before any probe while
+{open-ticket set (signature, slots_lost, last_seen), ledger statuses, allowlisted directives on the
+current and previous bookkeeping issue, unread `mission-fleet` inbox, dev's required-check verdicts **while an open `fleet/*` PR exists (otherwise one constant row)**}
+stays unchanged. A product record older than 24 h forces a full fire. A fleet record lives 7 days (D-FLEET-54 = A). When it has expired and the inputs still equal it, the driver runs a **re-screen fire** instead of an iteration. The re-screen uses controller `claude:claude-sonnet-5-5`, 1200 s, one attempt, and a short read-only prompt that never loads this skill. If sonnet is unavailable, the fire is a normal full fire. The driver parses the reply's single `RESCREEN-VERDICT:` line. On an exact NO it runs `--record` itself (this fire's start snapshot). Anything else records nothing, and the next scheduled fire runs in full. A re-screen's sonnet controller is the ruled lane, not a fallback, and it spawns no roles, so the no-fallback rule above does not apply to it. Slot rows read `verdict=RESCREEN-*`. A charter edit that flips no ledger row is NOT an
 input: an attended change of direction should flip or add a ledger row. Ticket:
 `driver:idle-fire-writes-full-block-report`.
 
@@ -198,38 +205,53 @@ input: an attended change of direction should flip or add a ledger row. Ticket:
       @MarkEdmondson1234 on THIS issue steer the loop>"` — the mention auto-subscribes Mark.
    2. **Open the new thread with last week in one screen (Mark 2026-08-12) — FAIL-SOFT.**
       ```bash
-      # CAPABILITY check, not an existence check — see (d). First copy that actually
-      # supports --mission wins; checkouts lag independently.
+      # --- WEEKLY OPENER START ---
+      WK="${TMPDIR:-/tmp}/wk-$MISSION_NAME.md"
       RPT=""
-      for c in tools/mission-weekly-report.py \
-               "$HOME/dev/sunholo-data/ailang-motoko/tools/mission-weekly-report.py" \
-               "$HOME/dev/sunholo-data/ailang/tools/mission-weekly-report.py"; do
-        [ -f "$c" ] && python3 "$c" --help 2>&1 | grep -q -- '--mission' && { RPT="$c"; break; }
+      tried=""
+      for c in "${MISSION_DRIVER_ROOT:+$MISSION_DRIVER_ROOT/tools/mission-weekly-report.py}" \
+               tools/mission-weekly-report.py \
+               "$HOME/dev/sunholo-data/ailang/tools/mission-weekly-report.py" \
+               "$HOME/dev/sunholo-data/ailang-motoko/tools/mission-weekly-report.py"; do
+        [ -n "$c" ] && [ -f "$c" ] || continue
+        if rm -f "$WK"; then
+          rc=0
+          python3 "$c" --mission "$MISSION_NAME" > "$WK" 2>/dev/null || rc=$?
+          if [ "$rc" -eq 0 ] && [ -s "$WK" ]; then
+            RPT="$c"
+            break
+          fi
+          bytes=0
+          if [ -f "$WK" ]; then
+            bytes=$(wc -c < "$WK") || bytes=unknown
+            bytes=${bytes//[[:space:]]/}
+          fi
+          tried="$tried [$c rc=$rc, bytes=$bytes]"
+        else
+          tried="$tried [$c cleanup rc=$?, bytes=0]"
+        fi
       done
       if [ -n "$RPT" ]; then
-        python3 "$RPT" --mission "$MISSION_NAME" > "/tmp/wk-$MISSION_NAME.md" 2>/dev/null \
-          && gh issue comment "<new>" --repo "${MISSION_REPO:-sunholo-data/ailang}" \
-               --body-file "/tmp/wk-$MISSION_NAME.md" \
-          || echo "weekly report generated but did not post (non-fatal) — rotation continues"
+        gh issue comment "<new>" --repo "${MISSION_REPO:-sunholo-data/ailang}" --body-file "$WK" \
+          || printf '%s\n' 'weekly report generated but did not post (non-fatal) — rotation continues' || :
       else
-        echo "NO --mission-capable weekly report found in any checkout — skipping (non-fatal)"
+        printf 'NO capable weekly report for %s — tried:%s — skipping (non-fatal)\n' \
+          "$MISSION_NAME" "${tried:- none (no candidate file exists)}" || :
       fi
+      # --- WEEKLY OPENER END ---
       ```
       Four properties, each the fix for something that has already bitten:
       **(a) FAIL-SOFT.** Rotating the thread is essential; opening it with a summary is not. A
       formatting bug in the report must never wedge the bookkeeping of three loops, so every arm
       falls through to `echo` and rotation proceeds.
-      **(b) The `$HOME` fallbacks cover Ailang World, which has no repo-local copy.** The script
-      reads absolute paths for all three missions, so it need not be repo-local — and copying it
-      into each repo would start a second drift surface like the driver's (233 lines adrift as of
-      2026-08-12). One file, three lookup paths.
-      **(d) CAPABILITY, NOT EXISTENCE — and this one was caught by testing the snippet before
-      shipping it, not by reasoning.** The first draft did `[ -f "$RPT" ]` and fell back to the V1
-      checkout. That file *existed* and was **two commits stale** (V1's clone only pulls when V1
-      runs), so it predated `--mission` and died on `unrecognized arguments`. Combined with (a),
-      World would have posted no report ever, and fail-soft would have swallowed the reason. A
-      checkout being present says nothing about a checkout being current; ask the tool what it
-      supports. The `else` branch is loud for the same reason.
+      **(b) The `$HOME` fallbacks cover missions such as Ailang World with no repo-local copy.**
+      The generator reads its checkout's mission registry and uses the workdirs it declares.
+      A shared generator avoids a separate copy in every mission repo (the drivers were already
+      233 lines adrift as of 2026-08-12).
+      **(d) CAPABILITY, NOT EXISTENCE.** A copy must generate a nonempty report and return zero for
+      the current mission: in stapledon iteration 153, the motoko copy passed `--help` and failed
+      `--mission stapledon` with rc 1 and 0 B. Try the driver pin first because rig missions run
+      the shared `origin/dev` driver and its checkout carries the corresponding mission registry.
       **(c) `--body-file`, never an inline `--body`.** A markdown body is *made* of backticks, and
       iteration 149 lost its evidence out of a `gh issue close --comment` when unescaped backticks
       triggered zsh command substitution — `gh` reported `✓ Closed` on a comment whose evidence had

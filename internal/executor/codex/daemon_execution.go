@@ -14,10 +14,41 @@ import (
 // daemonExecution feeds the unchanged exec-event consumer without spawning a
 // second refresh owner. Cancel reaches the protocol adapter, not the daemon.
 func daemonExecution(ctx context.Context, path string, task *executor.Task, model, directive string, env []string) (io.ReadCloser, func() error, func() error, context.CancelFunc, error) {
-	if task.AllowedTools != nil {
-		return nil, nil, nil, nil, fmt.Errorf("Codex daemon adapter cannot enforce task tool allowlists")
+	opts, err := daemonExecOptions(task, model, directive, env)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	runCtx, cancel := context.WithCancel(ctx)
+	r, w := io.Pipe()
+	done := make(chan error, 1)
+	finished := make(chan struct{})
+	var runErr error
+	start := func() error {
+		go func() {
+			err := RunDaemonExec(runCtx, path, opts, w)
+			_ = w.Close()
+			runErr = err
+			done <- err
+			close(finished)
+		}()
+		return nil
+	}
+	wait := func() error { return <-done }
+	rwrap := &daemonReader{ReadCloser: r, cancel: cancel, finished: finished, runErr: &runErr}
+	return rwrap, start, wait, cancel, nil
+}
+
+// daemonExecOptions is the thread the daemon starts for this task. Its sandbox
+// and approval policy come from resolveCodexPermissions, the decision the exec
+// argv shares; thread/start carries both as fields, so the daemon enforces a
+// tool policy rather than refusing every one.
+func daemonExecOptions(task *executor.Task, model, directive string, env []string) (DaemonExecOptions, error) {
+	perms, err := resolveCodexPermissions(task.AllowedTools)
+	if err != nil {
+		return DaemonExecOptions{}, err
 	}
 	cfg := map[string]any{}
+	perms.daemonConfig(cfg)
 	// Unlike exec, the daemon's parent environment predates this task. Pass the
 	// already filtered child environment explicitly to thread-local shell policy.
 	set := map[string]any{}
@@ -37,7 +68,7 @@ func daemonExecution(ctx context.Context, path string, task *executor.Task, mode
 	cfg["shell_environment_policy.include_only"] = names
 	for _, s := range task.MCPServers {
 		if !mcpNamePattern.MatchString(s.Name) || s.Command == "" {
-			return nil, nil, nil, nil, fmt.Errorf("invalid Codex daemon MCP configuration")
+			return DaemonExecOptions{}, fmt.Errorf("invalid Codex daemon MCP configuration")
 		}
 		prefix := "mcp_servers." + s.Name + "."
 		cfg[prefix+"command"] = s.Command
@@ -50,7 +81,7 @@ func daemonExecution(ctx context.Context, path string, task *executor.Task, mode
 		for _, name := range s.EnvVars {
 			val, ok := set[name]
 			if !ok {
-				return nil, nil, nil, nil, fmt.Errorf("Codex daemon MCP environment %s is unavailable", name)
+				return DaemonExecOptions{}, fmt.Errorf("Codex daemon MCP environment %s is unavailable", name)
 			}
 			mcpEnv[name] = val
 		}
@@ -59,28 +90,11 @@ func daemonExecution(ctx context.Context, path string, task *executor.Task, mode
 		cfg[prefix+"required"] = s.Required
 		for _, name := range s.EnvVars {
 			if !envNamePattern.MatchString(name) {
-				return nil, nil, nil, nil, fmt.Errorf("invalid Codex daemon MCP environment name")
+				return DaemonExecOptions{}, fmt.Errorf("invalid Codex daemon MCP environment name")
 			}
 		}
 	}
-	runCtx, cancel := context.WithCancel(ctx)
-	r, w := io.Pipe()
-	done := make(chan error, 1)
-	finished := make(chan struct{})
-	var runErr error
-	start := func() error {
-		go func() {
-			err := RunDaemonExec(runCtx, path, DaemonExecOptions{Model: model, Directive: directive, Workspace: task.Workspace, Sandbox: "danger-full-access", ApprovalPolicy: "never", Config: cfg, Env: env, Effort: task.Effort}, w)
-			_ = w.Close()
-			runErr = err
-			done <- err
-			close(finished)
-		}()
-		return nil
-	}
-	wait := func() error { return <-done }
-	rwrap := &daemonReader{ReadCloser: r, cancel: cancel, finished: finished, runErr: &runErr}
-	return rwrap, start, wait, cancel, nil
+	return DaemonExecOptions{Model: model, Directive: directive, Workspace: task.Workspace, Sandbox: perms.Sandbox, ApprovalPolicy: perms.ApprovalPolicy, Config: cfg, Env: env, Effort: task.Effort}, nil
 }
 
 type daemonReader struct {

@@ -1,42 +1,67 @@
 import React, { Fragment } from 'react';
-import { scopeStats, capabilityGroup, isProvisional, undefeated, costMetric, timingMetric, modelName,
-  percent, dollars, milliseconds, costLabels, timingLabels } from '../../lib/benchmarkEvidence.mjs';
+import { scopeStats, isProvisional, undefeated, standing, MIN_CURRENT_RUNS, costMetric, modelName,
+  percent, dollars, costLabels } from '../../lib/benchmarkEvidence.mjs';
 import styles from './styles.module.css';
 
-function Result({ stats }) {
+// Three columns: who, how often they passed (Python as a tick on the same bar),
+// what a solved task cost. ELO, timing, versions and tokens live in the detail
+// drawer a model's name opens; ELO also has its own page.
+
+const GROUP = {
+  current: v => `Measured on ${v} — compare these`,
+  thin: v => `Fewer than ${MIN_CURRENT_RUNS} runs on ${v} — too few to rank`,
+  historical: () => 'Historical — measured only on older releases, not comparable with the groups above',
+};
+
+function PassBar({ stats, python, lang }) {
   if (!stats) return <><span>—</span><small>Not measured</small></>;
-  return <><strong>{percent(stats.rate)}</strong><small>{stats.passes != null ? `${stats.passes} / ${stats.runs} runs` : `${stats.runs} recorded runs`}</small>
-    <div className={styles.meter} aria-hidden="true"><span style={{ width: `${stats.rate * 100}%` }} /></div></>;
+  return <div className={styles.passCell}>
+    <div className={styles.passHead}><strong>{percent(stats.rate)}</strong>
+      <small>{stats.passes != null ? `${stats.passes} / ${stats.runs} runs` : `${stats.runs} recorded runs`}</small></div>
+    <div className={styles.track} aria-hidden="true">
+      <span className={lang === 'python' ? styles.fillPython : styles.fill} style={{ width: `${stats.rate * 100}%` }} />
+      {python && <i className={styles.pyTick} style={{ left: `calc(${python.rate * 100}% - 1px)` }} />}
+    </div>
+    {lang === 'ailang' && (python
+      ? <small className={styles.pyLabel}><i className={styles.pySwatch} aria-hidden="true" />Python {percent(python.rate)} · {python.passes != null ? `${python.passes} / ${python.runs}` : `${python.runs} runs`}</small>
+      : <small>Python not measured</small>)}
+  </div>;
 }
 
-export default function ComparisonTable({ rows, scope, lang, sort, showPython, onSelect, selected }) {
-  const cols = showPython && lang === 'ailang' ? 7 : 6;
+function CostBar({ stats, max }) {
+  const cost = costMetric(stats);
+  const v = cost.value;
+  return <div className={styles.costCell}>
+    <strong>{dollars(v)}</strong>
+    {Number.isFinite(v) && v > 0 && max > 0 && <div className={styles.costTrack} aria-hidden="true"><span style={{ width: `${Math.max(2, 100 * v / max)}%` }} /></div>}
+    <small>{costLabels[cost.kind] || cost.kind}</small>
+  </div>;
+}
+
+export default function ComparisonTable({ rows, scope, lang, current, onSelect, selected }) {
+  const stats = rows.map(r => scopeStats(r, scope, lang));
+  const max = Math.max(0, ...stats.map(s => costMetric(s).value).filter(Number.isFinite));
   return <div className={styles.tableWrap}><table className={styles.table}>
-    <caption className={styles.srOnly}>Saved results by model. Capability ordering groups undefeated samples before numerically rated models.</caption>
-    <thead><tr><th scope="col">Model</th><th scope="col">ELO / status</th><th scope="col">{lang === 'ailang' ? 'AILANG' : 'Python'} passed</th>
-      {cols === 7 && <th scope="col">Python reference</th>}<th scope="col">Cost / solved task</th><th scope="col">Timing</th><th scope="col">Measured on</th></tr></thead>
+    <caption className={styles.srOnly}>Saved results by model, grouped by how many runs each model has on the current release.</caption>
+    <thead><tr><th scope="col">Model</th><th scope="col">{lang === 'ailang' ? 'AILANG passed (Python marked)' : 'Python passed'}</th>
+      <th scope="col">Cost per solved task</th></tr></thead>
     <tbody>{rows.map((row, i) => {
-      const stats = scopeStats(row, scope, lang), all = scopeStats(row, 'all', lang);
-      const group = capabilityGroup(row, lang), provisional = isProvisional(row, lang);
-      const cost = costMetric(stats), timing = timingMetric(stats);
-      const versions = Object.keys(stats?.versions || {});
+      const s = stats[i], all = scopeStats(row, 'all', lang);
+      const st = standing(row, lang, current), provisional = isProvisional(row, lang);
+      const releases = Object.keys(s?.versions || {}).length;
       return <Fragment key={row.id}>
-        {sort === 'elo' && (i === 0 || capabilityGroup(rows[i - 1], lang) !== group) && <tr className={styles.group}><th colSpan={cols}>
-          {['Undefeated on measured tasks — complete Core coverage first, smaller samples provisional', 'Rated models — highest ELO first', 'Rating unavailable'][group]}</th></tr>}
-        <tr className={selected === row.id ? styles.selected : undefined}>
+        {(i === 0 || standing(rows[i - 1], lang, current) !== st) && <tr className={styles.group}><th colSpan={3}>
+          {GROUP[st](current || 'the current release')}</th></tr>}
+        <tr className={[selected === row.id ? styles.selected : '', st === 'historical' ? styles.historicalRow : ''].filter(Boolean).join(' ') || undefined}>
           <td><button type="button" className={styles.modelButton} onClick={() => onSelect(row.id)}>{modelName(row.model)}</button>
-            <small>{row.harness === 'direct_api' ? 'Direct API' : row.harness === 'unknown' ? 'Harness not retained' : row.harness}</small>
-            {provisional && <><span className={styles.badge}>Provisional{undefeated(row, lang) ? ' · undefeated' : ''}</span>
-              <small>{all?.runs || 0} runs · {all?.coreCompleted?.length ?? 'Unknown'}/{row.requiredCoreIds.length || '?'} Core tasks</small></>}
+            <small>{row.harness === 'direct_api' ? 'Direct API' : row.harness === 'unknown' ? 'Harness not retained' : row.harness}
+              {st === 'historical' && ` · last measured ${s?.latestVersion || 'on an older release'}`}
+              {st !== 'historical' && releases > 1 && ` · runs from ${releases} releases`}</small>
+            {provisional && <span className={styles.badge} title={`${all?.runs || 0} runs · ${all?.coreCompleted?.length ?? 'unknown'}/${row.requiredCoreIds.length || '?'} Core tasks covered`}>
+              Provisional{undefeated(row, lang) ? ' · passed everything' : ''}</span>}
           </td>
-          <td>{row.ratings[lang] != null ? <><strong>{Math.round(row.ratings[lang])}</strong><small>{lang} · all tasks</small></>
-            : undefeated(row, lang) ? <><span className={styles.badge}>Undefeated</span><small>No losses to calibrate ELO</small></> : <><span>—</span><small>Not retained</small></>}</td>
-          <td><Result stats={stats} /></td>
-          {cols === 7 && <td className={styles.python}><Result stats={scopeStats(row, scope, 'python')} /></td>}
-          <td>{dollars(cost.value)}<small>{costLabels[cost.kind] || cost.kind}</small></td>
-          <td>{milliseconds(timing.value)}<small>{timingLabels[timing.kind]}</small>{timing.samples != null && <small>{timing.samples} timing samples</small>}</td>
-          <td>{stats?.lastRun ? stats.lastRun.slice(0, 10) : '—'}<small>{stats?.latestVersion || 'Version not retained'}</small>
-            {versions.length > 1 && <small>Spans {versions.length} versions</small>}</td>
+          <td><PassBar stats={s} lang={lang} python={lang === 'ailang' ? scopeStats(row, scope, 'python') : null} /></td>
+          <td><CostBar stats={s} max={max} /></td>
         </tr>
       </Fragment>;
     })}</tbody></table></div>;

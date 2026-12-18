@@ -121,12 +121,7 @@ func Call(ctx *EffContext, effectName, opName string, args []eval.Value) (eval.V
 		for i, a := range args {
 			argStrs[i] = ctx.RenderTraceValue(a)
 		}
-		resultStr := ctx.RenderTraceValue(result)
-		// M-SECRET-EFFECT: a resolved secret value must never enter the trace.
-		// The arguments (the op:// reference) are safe; the result is the value.
-		if effectName == "Secret" {
-			resultStr = redactedSecretMarker
-		}
+		resultStr := ctx.renderEffectResult(effectName, opName, args, result)
 		ctx.Trace.RecordEffect(effectName, opName, argStrs, resultStr)
 
 		// Also record budget state after this effect

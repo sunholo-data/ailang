@@ -89,8 +89,14 @@ du -sh ~/.cache/ailang-mission-go ~/Library/Caches/go-build ~/.ailang-slots
 grep 'mission GOCACHE' /tmp/ailang-mission-<mission>.log | tail -3   # size per fire
 ```
 
-Above 40 GB (`MISSION_GOCACHE_NOTICE_GB`), each mission sends one notice a day. Nothing cleans
-the mission cache automatically; Go's own trim drops entries unused for 5 days. If the disk is
-short, run `GOCACHE=~/.cache/ailang-mission-go go clean -cache` when no mission is building. The
-next builds are then cold. A mission cache that keeps growing means recipes are not using slots:
-look for `SLOT FALLBACK` in the controller transcript.
+At 40 GiB (`MISSION_GOCACHE_NOTICE_GB`) a fire runs one bounded age trim before its controller
+starts (D-FLEET-55 = A): under the cache-wide lock `~/.ailang/state/mission-gocache.lock`, it
+deletes Go cache entries older than 72 hours in the hex buckets. Go's own trim still drops entries
+unused for 5 days. `grep 'mission GOCACHE trim' /tmp/ailang-mission-<mission>.log` shows each
+pass (`trigger=`, `result=`, `remaining=`). A fire that loses the lock logs `skip reason=busy`. A
+pass that fails, or leaves the cache at or above the cap because the working set is younger than
+72 hours, sends one inbox notice per mission and outcome per day. A full wipe
+(`GOCACHE=~/.cache/ailang-mission-go go clean -cache`, only when no mission is building) is still
+the attended last resort; every next build is then cold. A mission cache that keeps growing means
+recipes are not using slots: look for `SLOT FALLBACK` in the controller transcript. Design:
+`design_docs/planned/v1_0_1/m-fleet-mission-gocache-bound.md`.

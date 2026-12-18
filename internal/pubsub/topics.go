@@ -141,6 +141,19 @@ type TaskCompletion struct {
 	// record. Optional in both directions: an older coordinator ignores the
 	// field, and an older job sends none.
 	Intents []WriteIntentRecord `json:"intents,omitempty"`
+
+	// CapSignal is set when the run stopped on a cap (length, step_exhausted,
+	// cost_killed, token_cap: executor.CapSignal), and HandoffNotes carries the
+	// notes a resumed final turn wrote, on harnesses that can resume
+	// (M-COUNTING-HOUSE-DISCIPLINE M8). The job still sends Status "failed" for
+	// such a run, so an older coordinator records exactly what it did before;
+	// a newer one ends the task escalated/cap_reached instead.
+	CapSignal    string `json:"cap_signal,omitempty"`
+	HandoffNotes string `json:"handoff_notes,omitempty"`
+	// HeaderVersion is the shift-facts header version the agent ran under
+	// (M-COUNTING-HOUSE-DISCIPLINE M9). Absent = no header (a job that
+	// predates it, or a run with no agent).
+	HeaderVersion string `json:"header_version,omitempty"`
 }
 
 // WriteIntentRecord is one decided write intent: what was asked, what the
@@ -155,6 +168,10 @@ type WriteIntentRecord struct {
 	Rule    string `json:"rule,omitempty"`
 	Outcome string `json:"outcome,omitempty"`
 	At      string `json:"at"` // RFC3339
+	// Await and AwaitUntil (RFC3339): what the effect waits on after it ran,
+	// and the deadline (M-COUNTING-HOUSE-DISCIPLINE M10).
+	Await      string `json:"await,omitempty"`
+	AwaitUntil string `json:"await_until,omitempty"`
 }
 
 // MessageAttributes carries routing metadata as Pub/Sub message attributes.

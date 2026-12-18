@@ -21,7 +21,7 @@ import (
 // from the entries here via pkgLegacyTopLevel, so the two routes cannot drift
 // apart the way the help and the switch did.
 func pkgSubcommands() []Command {
-	return []Command{
+	cmds := []Command{
 		{
 			Name:    "docs",
 			Summary: "Display a package's AGENT.md (AI usage guide)",
@@ -129,6 +129,10 @@ func pkgSubcommands() []Command {
 			Run:       pkgKeyCommand,
 		},
 	}
+	// M-PKG-PARALLEL-AGENTS Sprint 3: checkpoint (C2) and lease (C3) verbs live
+	// in their own files so the two milestones never edit this table at once.
+	cmds = append(cmds, pkgCheckpointSubcommands()...)
+	return append(cmds, pkgLeaseSubcommands()...)
 }
 
 // pkgHelpFallback are the pkg verbs whose own parsing rejects --help (both

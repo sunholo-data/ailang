@@ -166,6 +166,18 @@ type anthropicOutputTokensDetails struct {
 	ThinkingTokens int `json:"thinking_tokens"`
 }
 
+// totalInputTokens returns Anthropic's cache-INCLUSIVE prompt token count:
+// input_tokens + cache_read_input_tokens + cache_creation_input_tokens.
+// Anthropic's usage.input_tokens counts only the UNCACHED remainder of the
+// prompt; every other provider's Generate/Step/StreamStep returns a
+// cache-inclusive prompt count, and callers price fresh tokens as
+// InputTokens - CacheReadInputTokens - CacheCreationInputTokens.
+// Sharing this helper across Generate, Step, and StreamStep prevents the three
+// paths from drifting.
+func (u anthropicUsage) totalInputTokens() int {
+	return u.InputTokens + u.CacheReadInputTokens + u.CacheCreationInputTokens
+}
+
 // answerTokens is output_tokens with the thinking share removed — the shape
 // ai.Response.OutputTokens requires (disjoint from ReasonTokens, as the OpenAI,
 // OpenRouter and Gemini clients already report it). Callers bill
@@ -368,20 +380,27 @@ func (c *Client) Generate(ctx context.Context, req *ai.Request) (*ai.Response, e
 		return nil, ai.NewProviderError("anthropic", 0, "empty response from Claude", nil)
 	}
 
+	// Anthropic's usage.input_tokens counts only the UNCACHED part of the prompt;
+	// normalize to cache-inclusive via totalInputTokens() so Generate, Step, and
+	// StreamStep all match every other provider's contract.
+	inputTotal := result.Usage.totalInputTokens()
+
 	// Record success metrics on span
 	span.SetAttributes(
-		attribute.Int("ai.tokens_in", result.Usage.InputTokens),
+		attribute.Int("ai.tokens_in", inputTotal),
 		attribute.Int("ai.tokens_out", result.Usage.OutputTokens),
-		attribute.Int("ai.tokens_total", result.Usage.InputTokens+result.Usage.OutputTokens),
+		attribute.Int("ai.tokens_total", inputTotal+result.Usage.OutputTokens),
 		attribute.String("ai.response_preview", strutil.Truncate(text, 100)),
 		attribute.String("ai.finish_reason", result.StopReason),
 	)
 
 	return &ai.Response{
-		Text:         text,
-		InputTokens:  result.Usage.InputTokens,
-		OutputTokens: result.Usage.answerTokens(),
-		TotalTokens:  result.Usage.InputTokens + result.Usage.OutputTokens,
+		Text:                     text,
+		InputTokens:              inputTotal,
+		CacheReadInputTokens:     result.Usage.CacheReadInputTokens,
+		CacheCreationInputTokens: result.Usage.CacheCreationInputTokens,
+		OutputTokens:             result.Usage.answerTokens(),
+		TotalTokens:              inputTotal + result.Usage.OutputTokens,
 		// FinishReason makes truncation visible on the standard-eval path
 		// (M-EVAL-TOKEN-HEADROOM). Without it a run cut off at max_tokens banks
 		// indistinguishably from a genuine capability failure — the confound that

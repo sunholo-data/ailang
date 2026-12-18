@@ -1,0 +1,111 @@
+[
+  {
+    "signature": "reporting:daneel-reports-not-declared-triage",
+    "slots_lost": 20,
+    "missions": [
+      "triage"
+    ],
+    "first_seen": "2026-10-16T08:32:42.068653Z",
+    "last_seen": "2026-11-08T01:16:28.29665Z"
+  },
+  {
+    "signature": "skill:idle-record-barred-on-degraded-no-pick-fire",
+    "slots_lost": 15,
+    "missions": [
+      "stapledon",
+      "world"
+    ],
+    "first_seen": "2026-11-09T08:55:19.50773Z",
+    "last_seen": "2026-11-29T17:30:33.448203Z"
+  },
+  {
+    "signature": "messaging:pubsub-notify-wrong-project",
+    "slots_lost": 2,
+    "missions": [
+      "world"
+    ],
+    "first_seen": "2026-10-15T16:55:00.023719Z",
+    "last_seen": "2026-10-16T04:03:15.427625Z"
+  },
+  {
+    "signature": "crash:sprint-executor:sigbus-ram-tmp-full-make-test",
+    "slots_lost": 1,
+    "missions": [
+      "attended"
+    ],
+    "first_seen": "2026-10-08T06:56:01.831306Z",
+    "last_seen": "2026-10-08T06:56:01.831306Z"
+  },
+  {
+    "signature": "coordinator:cloud-lane-capped-by-local-worktree-limit",
+    "slots_lost": 1,
+    "missions": [
+      "attended"
+    ],
+    "first_seen": "2026-10-12T09:33:30.775929Z",
+    "last_seen": "2026-10-12T09:33:30.775929Z"
+  },
+  {
+    "signature": "executor:codex-credential-lease-collision-fails-concurrent-dispatch",
+    "slots_lost": 1,
+    "missions": [
+      "attended"
+    ],
+    "first_seen": "2026-10-12T19:03:48.784419Z",
+    "last_seen": "2026-10-12T19:03:48.784419Z"
+  },
+  {
+    "signature": "coordinator:job-retry-success-dropped-after-failed-completion",
+    "slots_lost": 1,
+    "missions": [
+      "attended"
+    ],
+    "first_seen": "2026-10-12T19:03:49.415734Z",
+    "last_seen": "2026-10-12T19:03:49.415734Z"
+  },
+  {
+    "signature": "executor:codex-credential-collision-drops-automatic-planner-handoffs",
+    "slots_lost": 1,
+    "missions": [
+      "attended"
+    ],
+    "first_seen": "2026-10-12T20:55:51.937314Z",
+    "last_seen": "2026-10-12T20:55:51.937314Z"
+  },
+  {
+    "signature": "ci:distinct-build-test-failures",
+    "slots_lost": 1,
+    "missions": [
+      "triage"
+    ],
+    "first_seen": "2026-10-28T21:18:19.965883Z",
+    "last_seen": "2026-10-28T21:18:19.965883Z"
+  },
+  {
+    "signature": "tool-hang:triage-judge:home-metadata-search",
+    "slots_lost": 1,
+    "missions": [
+      "triage"
+    ],
+    "first_seen": "2026-11-07T12:34:46.265181Z",
+    "last_seen": "2026-11-07T12:34:46.265181Z"
+  },
+  {
+    "signature": "disk-full:rig-data-volume",
+    "slots_lost": 1,
+    "missions": [
+      "world"
+    ],
+    "first_seen": "2026-11-30T06:35:49.154928Z",
+    "last_seen": "2026-11-30T06:35:49.154928Z"
+  },
+  {
+    "signature": "ci:sonar-new-code-coverage-agy",
+    "slots_lost": 1,
+    "missions": [
+      "triage"
+    ],
+    "first_seen": "2026-11-30T07:56:53.002647Z",
+    "last_seen": "2026-11-30T07:56:53.002647Z"
+  }
+]

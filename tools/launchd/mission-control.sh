@@ -16,7 +16,7 @@
 # GPU-touching sprint steps take it per-step inside the session).
 #
 # MODEL SELECTION (fleet Phase A, 2026-07-14): ordered preference probing.
-# MISSION_MODEL_PREFS (default "claude-opus-5-5,codex:gpt-6.2-sol"
+# MISSION_MODEL_PREFS (default "claude-opus-5-5,codex:gpt-6.3-astra"
 # — Opus 5 first since 2026-07-27 (Mark); the 4.8 rung was dropped 2026-08-26 — OPUS-FIRST
 # since 2026-07-16, Mark: Fable is reserved for high-cognition ROLES — design
 # synthesis + evaluation, both bounded pinned sub-agents — never the long
@@ -381,6 +381,50 @@ _mc_exit_notice() {
     log "WARNING: ${label} notice FAILED to post to issue #${MISSION_GH_ISSUE} (rc=$_rc): $(printf '%s' "$_out" | tail -c 300 | tr '\n' ' ')"
   fi
   return 0
+}
+
+_mc_record_written_this_fire() {
+  local file="$1" heading="$2" start_epoch="$3" dir=. match line git_rc
+  local sha source_line blamed_line span extra at iso
+  if ! match=$(grep -nxF -- "$heading" "$file" 2>/dev/null | tail -1) || [ -z "$match" ]; then
+    printf '%s\n' 'mission-log record attribution failed: exact heading line unavailable'
+    return 1
+  fi
+  line=${match%%:*}
+  case "$file" in */*) dir=${file%/*}; dir=${dir:-/} ;; esac
+  LC_ALL=C _mc_bounded 5 git --no-lazy-fetch -C "$dir" --no-pager blame --no-textconv \
+    --ignore-revs-file '' --porcelain -L "$line,$line" -- "${file##*/}" || {
+    git_rc=$?
+    case "$MC_BOUNDED_OUT" in
+      *'not a git repository'*|*'must be run in a work tree'*)
+        printf '%s\n' 'mission-log record attribution failed: log is outside a Git work tree' ;;
+      *) printf 'mission-log record attribution failed: git blame failed (rc=%s)\n' "$git_rc" ;;
+    esac
+    return 1 # record blame unavailable
+  }
+  if ! read -r sha source_line blamed_line span extra <<< "$MC_BOUNDED_OUT" ||
+     ! [[ $sha =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ && $source_line =~ ^[0-9]+$ ]] ||
+     [ "$blamed_line" != "$line" ] || [ "$span" != 1 ] || [ -n "$extra" ] ||
+     [ "${MC_BOUNDED_OUT##*$'\n'}" != $'\t'"$heading" ]; then
+    printf '%s\n' 'mission-log record attribution failed: invalid blame header or heading'
+    return 1
+  fi
+  if ! at=$(printf '%s\n' "$MC_BOUNDED_OUT" | awk '
+    $1 == "committer-time" { n++; if (NF == 2 && $2 ~ /^[0-9]+$/) stamp=$2 }
+    END { if (n != 1 || stamp == "") exit 1; print stamp }
+  '); then
+    printf '%s\n' 'mission-log record attribution failed: missing or invalid committer-time'
+    return 1
+  fi
+  if [[ $sha =~ ^0+$ ]]; then return 0; fi # uncommitted record
+  if [ "$at" -ge "$start_epoch" ] 2>/dev/null; then return 0; fi # record age cutoff
+  if ! [ "$at" -lt "$start_epoch" ] 2>/dev/null ||
+     ! iso=$(date -ur "$at" '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null); then
+    printf '%s\n' 'mission-log record attribution failed: unusable epoch'
+    return 1
+  fi
+  printf 'last mission-log heading changed during the run but was committed before this fire started (%s at %s) — pulled from existing history\n' "${sha:0:7}" "$iso"
+  return 1
 }
 
 # --- stall detection (see the stall watchdog below) -------------------------
@@ -906,7 +950,7 @@ _mc_mem_ok() {
 # UPGRADE 2026-11-17 (Mark, attended: "upgrade our defaults to these"): every codex:gpt-6.1-sol
 # default -> codex:gpt-6.2-sol. Same $2/$10 list. Needs codex-cli >= 0.169.0 — 0.159.2 400s
 # gpt-6.2-sol on the ChatGPT account exactly like a nonexistent model (probed 2026-11-17).
-PREFS="${MISSION_MODEL_PREFS:-claude-opus-5-5,codex:gpt-6.2-sol}"
+PREFS="${MISSION_MODEL_PREFS:-claude-opus-5-5,codex:gpt-6.3-astra,agy:gemini-4-neon-high}"
 # CONTROLLER_FALLBACK is an ordered COMMA CHAIN walked left to right (Mark, attended
 # 2026-08-31: "a longer chain of redundancies after codex", explicitly NOT a new default —
 # codex keeps its rung; the pi rungs exist so a simultaneous Anthropic+codex dry-out no
@@ -937,7 +981,7 @@ PREFS="${MISSION_MODEL_PREFS:-claude-opus-5-5,codex:gpt-6.2-sol}"
 # a config fault, since capped). The model itself was not the problem: across 12 failed GLM
 # fires one was model behaviour. The flat-rate Ollama GLM rung stays as the last resort, and
 # GLM stays a designer and quorum reviewer.
-CONTROLLER_FALLBACK="${MISSION_CONTROLLER_FALLBACK:-pi:ollama/glm-5.3:cloud}"
+CONTROLLER_FALLBACK="${MISSION_CONTROLLER_FALLBACK:-pi:ollama/glm-5.4:cloud}"
 NOTIFY_TIMEOUT="${MISSION_NOTIFY_TIMEOUT:-30}"   # per-notify wall-clock cap, seconds (D-60)
 
 # Model probes + ration gate live in lib/lane-probe.sh (shared with mission-lane-check.sh).
@@ -994,6 +1038,7 @@ _mc_set_controller() {
   case "$requested" in
     codex:*) CONTROLLER_PROVIDER=codex; MODEL="${requested#codex:}"; MISSION_ANTHROPIC_AVAILABLE=0 ;;
     pi:*) CONTROLLER_PROVIDER=pi; MODEL="${requested#pi:}"; MISSION_ANTHROPIC_AVAILABLE=0 ;;
+    agy:*) CONTROLLER_PROVIDER=agy; MODEL="${requested#agy:}"; MISSION_ANTHROPIC_AVAILABLE=0 ;;
     claude:*) CONTROLLER_PROVIDER=claude; MODEL="${requested#claude:}"; MISSION_ANTHROPIC_AVAILABLE=1 ;;
     *) CONTROLLER_PROVIDER=claude; MODEL="$requested"; MISSION_ANTHROPIC_AVAILABLE=1 ;;
   esac
@@ -1065,10 +1110,10 @@ select_model() {
         log "controller preference $m probe failed (rc=$rcode within ${PROBE_TIMEOUT}s) — falling through"
         ;;
       agy:*)
-        # agy (internal/executor/agy) serves ROLES via `ailang exec agy`; nothing here can
-        # run it as the controller session. Skipped loudly rather than probed as a claude
-        # alias (the `*)` arm below), which would fail and read as an Anthropic outage.
-        log "controller preference $m is an agy role lane, not a controller — skipping"
+        _mc_probe_agy "${m#agy:}"
+        rcode=$?
+        if [ "$rcode" -eq 0 ]; then _mc_set_controller "$m" "probe ok"; return 0; fi
+        log "controller preference $m probe failed (rc=$rcode within ${PROBE_TIMEOUT}s) — falling through"
         ;;
       *)
         _mc_probe "$m"; rcode=$?
@@ -1117,13 +1162,41 @@ select_model() {
         fi
         log "pi controller rung '$m' probe failed (rc=$rcode within ${PROBE_TIMEOUT}s) — falling through"
         ;;
-      agy:*) log "CONTROLLER_FALLBACK entry '$fb' is an agy role lane, not a controller — skipping" ;;
+      agy:*)
+        m="${fb#agy:}"
+        _mc_probe_agy "$m"
+        rcode=$?
+        if [ "$rcode" -eq 0 ]; then
+          _mc_set_controller "$fb" "Anthropic+codex unavailable; agy fallback rung"
+          return 0
+        fi
+        log "agy controller rung '$m' probe failed (rc=$rcode within ${PROBE_TIMEOUT}s) — falling through"
+        ;;
       *) log "unsupported CONTROLLER_FALLBACK entry '$fb' (expected codex:<model> or pi:<model>) — skipping" ;;
     esac
   done
   return 1
 }
 # ----------------------------------------------------------------------------
+
+# D-FLEET-54 = A: a fleet fire whose inputs equal its expired idle record re-screens on
+# sonnet with a 20-minute budget. Same demotion, ration and probe gates as select_model;
+# an unavailable rung returns 1 and the caller runs a normal full fire instead.
+MC_RESCREEN_MODEL=claude-sonnet-5-5
+MC_RESCREEN_BUDGET=1200
+_mc_select_rescreen() {
+  local id="claude:$MC_RESCREEN_MODEL" rcode
+  if _mc_is_demoted "$id" || _mc_ration_refuses "$id"; then
+    log "re-screen controller $id unavailable (runtime limit or quota admission)"
+    return 1
+  fi
+  _mc_probe "$MC_RESCREEN_MODEL"; rcode=$?
+  if [ "$rcode" -ne 0 ]; then
+    log "re-screen controller $id probe failed (rc=$rcode)"
+    return 1
+  fi
+  _mc_set_controller "$id" "idle re-screen (D-FLEET-54)"
+}
 
 HARD_TIMEOUT="${MISSION_TIMEOUT:-21600}"   # 6h wall-clock kill per iteration
 # Stall watchdog (2026-07-12): a wedged unbounded poll loop (iteration 13's
@@ -1385,7 +1458,7 @@ fi
 # untouched (astra = ChatGPT subscription, deepseek = flat-rate pi). Quorum independence
 # is enforced by design-quorum itself since 2026-09-25: the skill passes the designer as
 # --author, that vendor sits out, and three seats are drawn from the pool (defaultQuorumPool in
-# cmd/ailang/design_quorum.go: codex:gpt-6.2-sol, gemini-4-argon, oc-glm-5-3, oc-kimi-k3,
+# cmd/ailang/design_quorum.go: codex:gpt-6.3-astra, gemini-4-argon, oc-glm-5-3, oc-kimi-k3,
 # claude-sonnet-5@claude-p), so on this Anthropic turn Claude does not review the doc.
 #
 # Worth knowing rather than acting on: the CONTROLLER is also claude-opus-5-5 as of today,
@@ -1411,12 +1484,14 @@ export MISSION_DESIGNER_MODEL="${MISSION_DESIGNER_MODEL:-claude:claude-opus-5-5}
 # one does.
 # 2026-09-25 (Mark, attended): the rotation is opus -> astra -> GLM 5.3 -> Kimi K3 (deepseek-v4-flash
 # retired), so this chain follows it: flat-rate ollama rungs first, OpenRouter metered after.
-export MISSION_DESIGNER_FALLBACK="${MISSION_DESIGNER_FALLBACK:-codex:gpt-6.2-sol,pi:ollama/glm-5.3:cloud,pi:ollama/kimi-k3:cloud,pi:openrouter/z-ai/glm-5.3,pi:openrouter/moonshotai/kimi-k3}"
+export MISSION_DESIGNER_FALLBACK="${MISSION_DESIGNER_FALLBACK:-codex:gpt-6.2-sol,pi:ollama/glm-5.4:cloud,pi:ollama/kimi-k3.1-pro:cloud,pi:openrouter/z-ai/glm-5.4,pi:openrouter/moonshotai/kimi-k3.1-pro}"
 # Per-iteration METERED-spend ceiling (2026-07-18, Mark: "make sure costs don't go crazy"):
 # the sum of all metered-API spend (codex $ + gemini $) within ONE iteration must stay under
 # this. Enforced by the skill's Gate-3 metered ledger; quota-bucket (subscription) spend is
 # NOT counted — this caps dollars, not tokens.
 export MISSION_METERED_BUDGET_USD="${MISSION_METERED_BUDGET_USD:-5}"
+export MISSION_WORK_PROFILE="${MISSION_WORK_PROFILE:-full}"
+export MISSION_LIGHT_SPARSE_CONE="${MISSION_LIGHT_SPARSE_CONE:-docs examples tools .claude .agents CLAUDE.md AGENTS.md}"
 # THE FLIP (m-planner-codex-lane M4, mission iteration 136): the sprint-planner default
 # moves to the ChatGPT-subscription codex bucket so opus stays controller-only (Mark
 # quota-offload #1). The CONFIGURED default is not the EFFECTIVE lane: the skill's Gate-3
@@ -1445,11 +1520,8 @@ export MISSION_METERED_BUDGET_USD="${MISSION_METERED_BUDGET_USD:-5}"
 #
 # The rule it encoded still holds: the reach of anything set below is "whichever
 # missions re-exec from a pin", never "all four". Ask the tool rather than this comment.
-# ASTRA IS NOT THE PRIMARY (Mark, attended 2026-09-05, correcting the same day's
-# earlier edit): astra goes IN THE CHAIN, it does not replace sol. Sol keeps the
-# planner primary it has held since iteration 136 — months of track record in this
-# specific role, against astra's one fizzbuzz round-trip and an rc=0 probe.
-export MISSION_PLANNER_MODEL="${MISSION_PLANNER_MODEL:-codex:gpt-6.2-sol}"
+# Codex planning uses Astra. The path-based planner policy still applies.
+export MISSION_PLANNER_MODEL="${MISSION_PLANNER_MODEL:-codex:gpt-6.3-astra}"
 # MISSION_PLANNER_ALLOWLIST (M-DOCS-MISSION, 2026-08-28 docs iteration 1): the per-mission
 # env files (~/.config/ailang/mission-<name>.env) set this WITHOUT `export`, so sourcing
 # them only defines a local shell variable in THIS script's process — it never reached the
@@ -1460,15 +1532,8 @@ export MISSION_PLANNER_MODEL="${MISSION_PLANNER_MODEL:-codex:gpt-6.2-sol}"
 # controller session while every other MISSION_PLANNER_* var was present. Re-export it here,
 # same pattern as every other role var on this list, so the sourced value actually propagates.
 export MISSION_PLANNER_ALLOWLIST="${MISSION_PLANNER_ALLOWLIST:-tools/launchd/*|.claude/skills/mission-control/SKILL.md|.claude/skills/design-doc-creator/*}"
-# executor = deepseek-v4-flash on the FLAT-RATE ollama route. These are the same
-#            weights the fallback chain below already reaches through OpenRouter,
-#            so this is a route change, not a capability change — and it degrades
-#            to that metered twin if the ollama quota runs out. Draws 4.2x
-#            gpt-oss (0.029 units/M, measured), ~4x cheaper per token than the
-#            planner, which is what the high-volume role needs.
-# ASTRA IS NOT THE PRIMARY (Mark, attended 2026-09-05). Sol keeps the executor
-# primary; the ratified chain "codex as default, deepseek the replacement when
-# codex is out, opus last" (Mark 2026-08-06) is restored exactly as it was.
+# Routine execution uses Sol. For an explicitly complex sprint, select
+# MISSION_EXECUTOR_MODEL=codex:gpt-6.3-astra before the usual quota probes.
 export MISSION_EXECUTOR_MODEL="${MISSION_EXECUTOR_MODEL:-codex:gpt-6.2-sol}"
 # EXECUTOR FALLBACK CHAIN — ailang#611 (2026-08-11).
 #
@@ -1516,19 +1581,19 @@ export MISSION_EXECUTOR_MODEL="${MISSION_EXECUTOR_MODEL:-codex:gpt-6.2-sol}"
 # both rungs. Gate: stretch+frontier 25/29 vs 1/29 on shared benchmarks, core 22/23 vs 21/23,
 # cost per pass ~$0.024 vs ~$0.14 (record: models.yml pi-cloud-deepseek-v4-1-flash).
 # ROLLBACK: pi:ollama/deepseek-v4-flash:0731-cloud,pi:openrouter/deepseek/deepseek-v4-flash-0731
-export MISSION_EXECUTOR_FALLBACK="${MISSION_EXECUTOR_FALLBACK:-pi:ollama/deepseek-v4.1-flash:cloud,pi:openrouter/deepseek/deepseek-v4.1-flash}"
+export MISSION_EXECUTOR_FALLBACK="${MISSION_EXECUTOR_FALLBACK:-agy:gemini-4-neon-high,pi:ollama/deepseek-v4.1-flash:cloud,pi:openrouter/deepseek/deepseek-v4.1-flash}"
 # kimi-k3 sits between codex and opus rather than degrading straight to opus:
 # strongest open-weight model measured externally (88.3 Terminal-Bench 2.1), and
 # a flat-rate lane is the right thing to try before spending Anthropic quota.
 # Draws 18x gpt-oss per token (0.124 units/M) — affordable because planning is ONE
 # run per iteration. The pi probe loop degrades it to opus if unusable, so opus
 # remains the last resort exactly as before. ROLLBACK: set this back to `opus`.
-export MISSION_PLANNER_FALLBACK="${MISSION_PLANNER_FALLBACK:-pi:ollama/kimi-k3:cloud,pi:openrouter/moonshotai/kimi-k3}"
+export MISSION_PLANNER_FALLBACK="${MISSION_PLANNER_FALLBACK:-pi:ollama/kimi-k3.1-pro:cloud,pi:openrouter/moonshotai/kimi-k3.1-pro}"
 # When a design doc requires the Anthropic planner lane but the controller probe
 # has proved the Anthropic subscription unavailable, use Codex Sol rather than
 # wedging or silently inheriting the failed controller. derive-planner-lane.sh
 # applies this only when MISSION_ANTHROPIC_AVAILABLE=0.
-export MISSION_PLANNER_ANTHROPIC_FALLBACK="${MISSION_PLANNER_ANTHROPIC_FALLBACK:-codex:gpt-6.2-sol}"
+export MISSION_PLANNER_ANTHROPIC_FALLBACK="${MISSION_PLANNER_ANTHROPIC_FALLBACK:-codex:gpt-6.3-astra}"
 # evaluator default = sonnet (2026-07-16, Mark directive on #399: "default can be gemini (if able
 # to git clone the codebase etc)? otherwise sonnet-5"). gemini managed_agents is NOT viable as the
 # evaluator today — VERIFIED iteration 38: (1) architecturally the request body carries only
@@ -1654,7 +1719,7 @@ export MISSION_EVALUATOR_MODEL="${MISSION_EVALUATOR_MODEL:-sonnet}"
 #   it earns its place only on a MODEL-specific failure. Left alone deliberately — removing
 #   a judge is a capability decision, and this one has never been measured either way.
 #   Recorded in design_docs/planned/m-mission-role-elo-and-tier-order.md instead.
-export MISSION_EVALUATOR_FALLBACK="${MISSION_EVALUATOR_FALLBACK:-pi:openrouter/minimax/minimax-m3,claude:claude-sonnet-4-6,opus}"
+export MISSION_EVALUATOR_FALLBACK="${MISSION_EVALUATOR_FALLBACK:-pi:openrouter/minimax/minimax-m3,claude:claude-sonnet-5-5,opus}"
 
 # MISSION_PRINT_CONFIG=1: print the DECLARED routing (env + this driver's defaults) and exit,
 # before the kill switch, the lock and any probe. mission-lane-check.sh reads it so the readiness
@@ -1757,28 +1822,36 @@ fi
 
 # --- MISSION IDLE PRE-CHECK START ---
 # driver:idle-fire-writes-full-block-report: World 341-358 spent 4031-7234s each
-# re-deriving the same no-pick verdict. A controller records its inputs ONLY after
-# a completed human-gated no-pick fire, with no clock/lane parks. Equal inputs exit
-# below the kill switch, before notices/probes/controller/records. Expire after 24h
-# so inputs outside this fingerprint still get a daily full fire.
-# Unlike triage, a product mission fails OPEN: the record is only an optimisation.
+# re-deriving the same no-pick verdict. Product missions record completed human-gated
+# no-picks. Fleet records a no-pick sustained by the independent judge as NONE when
+# the fire owed no fleet PR landing. Both follow Gate 5's no-park and completion rules.
+# Equal inputs exit before notices and probes, after the fleet ticket count. Product records
+# expire after 24h so inputs outside the fingerprint still get a daily full fire. A fleet
+# record lives 7 days (D-FLEET-54 = A); an expired one is still compared, and equal inputs
+# make this a re-screen fire (sonnet, 1200 s; IDLE RESCREEN blocks below), not a full fire.
+# Product and fleet fingerprint reads fail OPEN: the record is an optimisation.
 # Changed/failed reads consume it so "the previous fire was a no-pick" stays true.
 # The record is the snapshot taken at the START of that fire (MISSION IDLE SNAPSHOT,
 # below), so anything that changed while it ran differs here and wakes this fire.
 # A dry run neither consumes nor honours a record: it must stay a pure wiring check.
-if [ -n "${MISSION_NAME:-}" ] && [ "$MISSION_NAME" != fleet ] && [ "$MISSION_NAME" != triage ] \
+MC_RESCREEN=0
+if [ -n "${MISSION_NAME:-}" ] && [ "$MISSION_NAME" != triage ] \
    && [ -z "${AILANG_MISSION_WORK_ITEM:-}" ] && [ "${MISSION_DRY_RUN:-0}" != 1 ]; then
   _mi_file="$STATE_DIR/mission-${MISSION_NAME}-idle-fingerprint"
   if [ -f "$_mi_file" ]; then
     _mi_last=$(head -1 "$_mi_file" 2>/dev/null)
     _mi_at=$(printf '%s\n' "$_mi_last" | sed -n 's/.* at=\([0-9][0-9]*\)$/\1/p')
-    _mi_age=86401
+    _mi_age=604801 # past both expiries
     # Bound the digits before arithmetic (garbage/overflow must expire too).
     if [ -n "$_mi_at" ] && [ "${#_mi_at}" -le 10 ]; then
       _mi_age=$(( $(date +%s) - 10#$_mi_at ))
-      [ "$_mi_age" -ge 0 ] || _mi_age=86401
+      [ "$_mi_age" -ge 0 ] || _mi_age=604801
     fi
-    if [ "$_mi_age" -gt 86400 ]; then
+    _mi_expired=0
+    if [ "$_mi_age" -gt 86400 ] && { [ "$MISSION_NAME" != fleet ] || [ "$_mi_age" -gt 604800 ]; }; then
+      _mi_expired=1
+    fi
+    if [ "$_mi_expired" -eq 1 ] && [ "$MISSION_NAME" != fleet ]; then
       rm -f "$_mi_file"
       log "$MISSION_NAME: no-pick idle record expired — proceeding with a full fire"
     else
@@ -1790,6 +1863,12 @@ if [ -n "${MISSION_NAME:-}" ] && [ "$MISSION_NAME" != fleet ] && [ "$MISSION_NAM
       if [ "$_mi_rc" -ne 0 ] || ! printf '%s' "$_mi_hash" | grep -Eq '^[0-9a-f]{64}$'; then
         rm -f "$_mi_file" # failed read consumed
         log "$MISSION_NAME: cannot read idle fingerprint (rc=$_mi_rc: $(printf '%s\n' "$MC_BOUNDED_OUT" | tail -1)) — proceeding with a full fire"
+      elif [ "${_mi_last%% *}" = "$_mi_hash" ] && [ "$_mi_expired" -eq 1 ]; then
+        # Kept until the re-screen launches (IDLE RESCREEN SELECT): a fire that yields
+        # before then leaves it for the next fire to re-screen again.
+        MC_RESCREEN=1
+        MC_RESCREEN_AGE_D=$((_mi_age / 86400)); [ "$MC_RESCREEN_AGE_D" -ge 7 ] || MC_RESCREEN_AGE_D=7
+        log "$MISSION_NAME: idle record expired (${MC_RESCREEN_AGE_D}d old) but nothing changed ($_mi_now) — re-screen fire, not a full fire"
       elif [ "${_mi_last%% *}" = "$_mi_hash" ]; then
         log "$MISSION_NAME: nothing changed since the last no-pick fire ($_mi_now) — idle, nothing spent"
         _mi_slot_state="${AILANG_STATE_DIR:-$STATE_DIR}"
@@ -1964,7 +2043,9 @@ for role in DESIGNER PLANNER EXECUTOR EVALUATOR; do
       # on the shared Anthropic allowance. Sonnet is not a second rung here: both are probed
       # against the same allowance, so if Haiku's probe fails Sonnet's would too. Set
       # MISSION_EXECUTOR_ANTHROPIC_RUNG=claude:claude-sonnet-5-5 to go back.
-      _ex_rung="${MISSION_EXECUTOR_ANTHROPIC_RUNG-claude:claude-haiku-5-5}"
+      # 2026-12-08 (Mark, attended model upgrade, 4a0668a1e): back to claude-sonnet-5-5.
+      # MISSION_EXECUTOR_ANTHROPIC_RUNG=claude:claude-haiku-5-5 restores the 10-08 rung.
+      _ex_rung="${MISSION_EXECUTOR_ANTHROPIC_RUNG-claude:claude-sonnet-5-5}"
       if [ "$role" = EXECUTOR ] && [ -n "$_ex_rung" ] && [ "$fb" != "$_ex_rung" ]; then
         _ex_m="${_ex_rung#claude:}"
         case "${_an_probed:-:}" in *":${_ex_m}:"*) : ;; *)
@@ -2144,6 +2225,7 @@ if [ "${MISSION_DRY_RUN:-0}" = "1" ]; then
       case "$CONTROLLER_PROVIDER" in
         codex) _mc_probe_codex "$MODEL" ;;
         pi) _mc_probe_pi "$MODEL" ;;
+        agy) _mc_probe_agy "$MODEL" ;;
         claude) _mc_probe "$MODEL" ;;
       esac < /dev/null # bash 3.2 drops the async /dev/null stdin default after any redirected loop
       _dry_probe_rc=$?
@@ -2249,8 +2331,25 @@ fi
 
 # 4. Select the model (probe doubles as the subscription-auth check: API keys
 #    are stripped above, so a passing probe proves keychain/token auth too).
+# --- IDLE RESCREEN SELECT START ---
+# Here, after every yield (overlap, boot stagger, memory gate), the re-screen either launches
+# or falls back to a full fire, so the expired record is consumed either way.
+if [ "${MC_RESCREEN:-0}" = 1 ]; then
+  rm -f "$STATE_DIR/mission-${MISSION_NAME}-idle-fingerprint"
+  if _mc_select_rescreen; then
+    [ "$HARD_TIMEOUT" -le "$MC_RESCREEN_BUDGET" ] || HARD_TIMEOUT=$MC_RESCREEN_BUDGET
+    TRANSIENT_RETRIES=1               # one attempt: the budget is the whole fire
+    EXEC_ONCE_FILE=/dev/null/rescreen # a one-shot executor override belongs to a full fire
+    MC_CLAUDE_TOOL_ARGS=(--disallowedTools "Agent,Edit,Write,NotebookEdit")
+    log "$MISSION_NAME: re-screen fire on $CONTROLLER_ID, budget ${HARD_TIMEOUT}s, one attempt"
+  else
+    MC_RESCREEN=0
+    log "$MISSION_NAME: re-screen controller unavailable — proceeding with a full fire"
+  fi
+fi
+# --- IDLE RESCREEN SELECT END ---
 # --- REFUSAL NOTICE START ---
-if ! select_model; then
+if [ "${MC_RESCREEN:-0}" != 1 ] && ! select_model; then
   log "NO usable controller in Anthropic prefs ($PREFS) or fallback ($CONTROLLER_FALLBACK). Refusing."
   # Announce ONCE per blocked episode, not once per refusal. mission-recovery.sh
   # retries every ~20 min while a stall lasts (instead of waiting out the 90-min
@@ -2282,7 +2381,7 @@ rm -f "$BLOCKED_FILE"   # a probe succeeded — the blocked episode (if any) is 
 # (no usable controller, PAUSED) still comment: there is no digest to carry them.
 MISSION_ROUTING_NOTE=""
 PREV_MODEL=$(cat "$LAST_MODEL_FILE" 2>/dev/null || true)
-if [ -n "$CONTROLLER_ID" ] && [ "$CONTROLLER_ID" != "${PREV_MODEL:-}" ]; then
+if [ -n "$CONTROLLER_ID" ] && [ "$CONTROLLER_ID" != "${PREV_MODEL:-}" ] && [ "${MC_RESCREEN:-0}" != 1 ]; then
   printf '%s\n' "$CONTROLLER_ID" > "$LAST_MODEL_FILE"
   if [ -n "${PREV_MODEL:-}" ]; then
     log "controller model change: ${PREV_MODEL} → ${CONTROLLER_ID} (${MODEL_WHY})"
@@ -2452,22 +2551,262 @@ _mc_release_slots() {
   log "slots: $(/bin/bash "$MC_DRIVER_ROOT/tools/launchd/mission-worktree.sh" release-fire "$MISSION_FIRE_ID" 2>&1 | tail -1)"
 }
 trap _mc_release_slots EXIT
-# (2) Mission Go builds use their own cache (D3). Measured 2026-11-30: per-fire worktree paths
-# had grown the shared ~/Library/Caches/go-build to 225 GB at ~65 GB/day and left the disk 6 h
-# from full. Separating it keeps attended builds' cache warm, and the size line plus the notice
-# make mission growth visible instead of silent. Never cleaned here: Go's own 5-day trim applies,
-# and a wipe makes every following build cold.
+# (2) Mission Go builds use their own cache (D3, amended by D-FLEET-55 A).
+# At the size cap, one guarded pass expires entries older than 72 hours.
+: "${HOME=}"
 export GOCACHE="$HOME/.cache/ailang-mission-go"
-mkdir -p "$GOCACHE" 2>/dev/null || true
-_mc_bounded 120 du -sk "$GOCACHE"
-_mc_gocache_gb=$(printf '%s\n' "${MC_BOUNDED_OUT:-}" | awk 'NR==1 && $1 ~ /^[0-9]+$/ {printf "%d", $1/1048576; ok=1} END {if (!ok) print "?"}')
-log "mission GOCACHE: $GOCACHE = ${_mc_gocache_gb} GB"
-if [ "$_mc_gocache_gb" != "?" ] && [ "$_mc_gocache_gb" -ge "${MISSION_GOCACHE_NOTICE_GB:-40}" ]; then
-  # _mc_notify date-stamps the title, so this arrives once per mission per day, not per fire.
-  _mc_notify "Mission ${MISSION_NAME}: mission Go cache is ${_mc_gocache_gb} GB" \
-    "GOCACHE=$GOCACHE is ${_mc_gocache_gb} GB (notice at ${MISSION_GOCACHE_NOTICE_GB:-40} GB). It is never auto-cleaned. If the disk is short, run 'GOCACHE=$GOCACHE go clean -cache' when no mission is building; the next builds are cold. Steady growth means builds are not reusing slots (m-mission-worktree-slots)." \
-    "mission-gocache"
-fi
+_mc_gocache_decimal() {
+  local value="$1" max="$2"
+  case "$value" in ''|*[!0-9]*) return 1 ;; esac
+  value="${value#"${value%%[!0]*}"}"; value="${value:-0}"
+  if [ "${#value}" -gt "${#max}" ] ||
+     { [ "${#value}" -eq "${#max}" ] && [[ "$value" > "$max" ]]; }; then return 1; fi
+  printf '%s\n' "$value"
+}
+_mc_gocache_path() {
+  local parent="$HOME/.cache" expected="${1%/}/.cache" physical
+  if [ -L "$GOCACHE" ]; then echo root-link; return 1; fi
+  if [ "$2" = create ] && [ ! -e "$parent" ] && [ ! -L "$parent" ]; then
+    mkdir -p "$parent" 2>/dev/null || { echo cache-parent-error; return 1; }
+  fi
+  if ! physical=$(CDPATH="" cd -P -- "$parent" 2>/dev/null && pwd -P) ||
+     [ "$physical" != "$expected" ]; then echo unsafe-cache-parent; return 1; fi
+  if [ "$2" = create ] && [ ! -e "$GOCACHE" ]; then
+    mkdir -p "$GOCACHE" 2>/dev/null || { echo cache-root-error; return 1; }
+  fi
+  if ! physical=$(CDPATH="" cd -P -- "$GOCACHE" 2>/dev/null && pwd -P) ||
+     [ "$physical" != "$expected/ailang-mission-go" ]; then echo unsafe-cache-root; return 1; fi
+}
+_mc_gocache_measure() {
+  # Update the owning pass's measurement and error together.
+  local cmd="$1" rc value=""
+  local du_row='^([0-9]+)[[:blank:]]+.+$'
+  kib='?'; probe_error=""
+  if [ "$cmd" = du ]; then
+    _mc_bounded 120 du -sk "$GOCACHE" 9>&-; rc=$?
+    if [ "$rc" -eq 0 ] && [[ "$MC_BOUNDED_OUT" != *$'\n'* && "$MC_BOUNDED_OUT" =~ $du_row ]]; then
+      value="${BASH_REMATCH[1]}"
+    fi
+  else
+    _mc_bounded 5 df -k "$GOCACHE" 9>&-; rc=$?
+    if [ "$rc" -eq 0 ]; then
+      value=$(printf '%s\n' "$MC_BOUNDED_OUT" | awk 'NR == 2 && NF >= 6 {v=$4} END {if (NR == 2) print v}')
+    fi
+  fi
+  if [ "$rc" -ne 0 ]; then probe_error="$cmd-failed rc=$rc"
+  elif ! kib=$(_mc_gocache_decimal "$value" 9223372036854775807); then kib='?'; probe_error="$cmd-invalid"; fi
+}
+_mc_gocache_gib() {
+  if [ "$1" = '?' ]; then printf '?'; return; fi
+  local hundredths=$(( ($1 / 1048576) * 100 + (($1 % 1048576) * 100 + 524288) / 1048576 ))
+  printf '%d.%02d' "$((hundredths / 100))" "$((hundredths % 100))"
+}
+_mc_gocache_pass() {
+  export LC_ALL=C
+  local physical_home reason rc cap before legacy started trigger root_dev bucket_dev bucket
+  local kib='?' probe_error="" MC_BOUNDED_OUT="" after free_after remaining result=ok find_rc=- detail=""
+  local -a buckets=()
+  case "$HOME" in /*) ;; *) echo 'skip|?|-|reason=invalid-home'; return ;; esac
+  if ! physical_home=$(CDPATH="" cd -P -- "$HOME" 2>/dev/null && pwd -P) || [ -z "$physical_home" ]; then
+    echo 'skip|?|-|reason=invalid-home'; return
+  fi
+  if ! reason=$(_mc_gocache_path "$physical_home" create); then echo "skip|?|-|reason=$reason"; return; fi
+  mkdir -p "$HOME/.ailang/state" 2>/dev/null; rc=$?
+  if [ "$rc" -eq 0 ]; then { exec 9>>"$HOME/.ailang/state/mission-gocache.lock"; } 2>/dev/null; rc=$?; fi
+  if [ "$rc" -eq 0 ]; then
+    /usr/bin/lockf -t 0 9 2>/dev/null; rc=$?
+    if [ "$rc" -eq 75 ]; then echo 'skip|?|-|reason=busy'; return; fi
+  fi
+  if [ "$rc" -ne 0 ]; then echo "skip|?|-|reason=lock-error rc=$rc"; return; fi
+
+  if ! cap=$(_mc_gocache_decimal "${MISSION_GOCACHE_NOTICE_GB-40}" 8796093022207); then
+    echo 'skip|?|-|reason=invalid-cap'; return
+  fi
+  cap=$((cap * 1048576))
+  _mc_gocache_measure du
+  if [ -n "$probe_error" ]; then echo "skip|?|-|reason=$probe_error"; return; fi
+  before=$kib; legacy=$((before / 1048576))
+  if [ "$before" -ge "$cap" ]; then
+    started=$(date +%s)
+  else
+    echo "under|$legacy|-|-"; return
+  fi
+  _mc_gocache_measure df
+  trigger="trigger=cap cap_kib=$cap before_kib=$before before_gib=$(_mc_gocache_gib "$before") free_before_kib=$kib"
+  if [ -n "$probe_error" ]; then trigger="$trigger free_before_reason=$probe_error"; fi
+  after=$before; free_after=$kib; remaining=yes; reason=trimmed
+  if ! root_dev=$(/usr/bin/stat -f %d "$GOCACHE" 2>/dev/null) || [[ ! "$root_dev" =~ ^[0-9]+$ ]]; then
+    result=failed; reason="stat-failed"; detail="cache-root"
+  else
+    for bucket in "$GOCACHE"/[0123456789abcdef][0123456789abcdef]; do
+      [ -d "$bucket" ] && [ ! -L "$bucket" ] || continue
+      if ! bucket_dev=$(/usr/bin/stat -f %d "$bucket" 2>/dev/null) || [[ ! "$bucket_dev" =~ ^[0-9]+$ ]]; then
+        result=failed; reason="stat-failed"; detail="bucket=${bucket##*/}"; break
+      fi
+      if [ "$bucket_dev" = "$root_dev" ]; then buckets+=("$bucket"); fi
+    done
+  fi
+  if [ "$result" = ok ]; then
+    if [ "${#buckets[@]}" -eq 0 ]; then
+      result=noop; reason=no-real-buckets; detail="no rescan"
+    elif ! reason=$(_mc_gocache_path "$physical_home" check); then
+      result=failed; detail="no rescan"
+    else
+      reason=trimmed
+      _mc_bounded 60 /usr/bin/find -P "${buckets[@]}" -xdev -maxdepth 1 -type f \
+        \( -name '*-a' -o -name '*-d' \) -mmin +4320 -delete 9>&-
+      find_rc=$?; detail=$MC_BOUNDED_OUT
+      detail=$(printf '%s' "${detail:0:240}" | tr '[:cntrl:]|' ' ')
+      if [ "$find_rc" -eq 124 ]; then
+        result=failed; reason=timeout; detail="possibly partial${detail:+ $detail}"
+      elif [ "$find_rc" -ne 0 ]; then result=failed; reason=find-failed
+      elif [ -n "$detail" ]; then result=failed; reason=find-diagnostic; fi
+      _mc_gocache_measure du
+      after=$kib
+      if [ -n "$probe_error" ]; then
+        if [ "$result" = ok ]; then reason="post-${probe_error%% *}"; fi
+        result=failed; remaining=unknown; detail="${detail:+$detail; }post-$probe_error"
+      elif [ "$after" -lt "$cap" ]; then remaining=no; fi
+      _mc_gocache_measure df
+      free_after=$kib
+      if [ -n "$probe_error" ]; then detail="${detail:+$detail; }free-after-$probe_error"; fi
+    fi
+  fi
+  printf 'pass|%s|%s|result=%s rc=%s reason=%s after_kib=%s after_gib=%s free_after_kib=%s elapsed_s=%s remaining=%s%s\n' \
+    "$legacy" "$trigger" "$result" "$find_rc" "$reason" "$after" "$(_mc_gocache_gib "$after")" "$free_after" \
+    "$(( $(date +%s) - started ))" "$remaining" "${detail:+ detail=$detail}"
+}
+_mc_gocache_report() {
+  local record rc class legacy trigger outcome title=""
+  local shape='^[^|]+[|]([0-9]+|\?)[|][^|]+[|][^|]+$'
+  # This command substitution owns fd 9. Logs and notices happen after it closes.
+  record=$(_mc_gocache_pass); rc=$?
+  if [ "$rc" -eq 0 ] && [[ "$record" != *$'\n'* && "$record" =~ $shape ]]; then
+    IFS='|' read -r class legacy trigger outcome <<< "$record"
+    case "$class:$trigger:$outcome" in
+      under:-:-|skip:-:reason=*|pass:trigger=cap\ *:result=*) ;;
+      *) class=invalid; legacy='?' ;;
+    esac
+  else
+    class=invalid; legacy='?'
+  fi
+  log "mission GOCACHE: $GOCACHE = $legacy GB"
+  case "$class" in
+    under) ;;
+    skip) log "mission GOCACHE trim: skip $outcome" ;;
+    pass)
+      log "mission GOCACHE trim: $trigger"
+      log "mission GOCACHE trim: $outcome"
+      case "$outcome" in
+        'result=failed '*) title="trim failed" ;;
+        *' remaining=yes'|*' remaining=yes detail='*) title="still at or above cap" ;;
+      esac
+      if [ -n "$title" ]; then
+        _mc_notify "Mission ${MISSION_NAME}: mission Go cache $title" \
+          "GOCACHE=$GOCACHE, retention window 72 hours. $trigger. $outcome. Inspect the driver log and the Go build working set if pressure persists." \
+          "mission-gocache" messages
+      fi ;;
+    *) log "mission GOCACHE trim: skip reason=invalid-result rc=$rc" ;;
+  esac
+}
+_mc_gocache_report
+# (3) Prune finished per-iteration state scratch dirs ($STATE_DIR/${MISSION_NAME}-iter*).
+# Measured 2026-12-04: 74 unpruned world-iterN dirs (private go-cache + plan-scratch copies)
+# grew ~/.ailang/state to 337 GB (97% disk full). Runs here — after the mission overlap lock
+# and before the controller starts — so no active fire of this mission can be touched, and only
+# matches this mission's own "${MISSION_NAME}-iter*" directories. Keeps the newest
+# MISSION_ITER_STATE_KEEP (default 2) dirs plus anything modified within the last
+# MISSION_ITER_STATE_MIN_AGE_H hours (default 24); chmod u+w handles read-only go-mod trees.
+# Keep-marker (ticket prune:iter-state-deletes-live-plan-scratch, world 535): a dir's mtime moves
+# only when an entry directly in it is added or removed, so a multi-fire plan's scratch that later
+# fires only read aged out mid-plan (world-iter528/plan-scratch). A regular file
+# "<dir>/.mission-keep" whose own mtime is within MISSION_ITER_STATE_MARK_MAX_AGE_H hours
+# (default 72) keeps an otherwise-pruned dir, at most MISSION_ITER_STATE_MARK_MAX (default 2) per
+# mission, newest marker first. Both bounds hold the 337 GB failure off: a forgotten marker lapses,
+# and a controller that marks every fire keeps two extra dirs, not all of them. Dirs kept by the
+# newest-N or 24 h rules never use a marker slot. A future-dated marker is ignored.
+_mc_prune_iter_rm() {
+  chmod -R u+w "$1" 2>/dev/null || true
+  rm -rf "$1" 2>/dev/null
+}
+_mc_prune_iter_state() {
+  local st="${STATE_DIR:-$HOME/.ailang/state}" name="${MISSION_NAME:-}"
+  local keep="${MISSION_ITER_STATE_KEEP:-2}" min_age_h="${MISSION_ITER_STATE_MIN_AGE_H:-24}"
+  local mark_h="${MISSION_ITER_STATE_MARK_MAX_AGE_H:-72}" mark_max="${MISSION_ITER_STATE_MARK_MAX:-2}"
+  [ -n "$name" ] && [ -d "$st" ] || return 0
+  case "$keep" in ''|*[!0-9]*) keep=2 ;; esac
+  case "$min_age_h" in ''|*[!0-9]*) min_age_h=24 ;; esac
+  case "$mark_h" in ''|*[!0-9]*) mark_h=72 ;; esac
+  case "$mark_max" in ''|*[!0-9]*) mark_max=2 ;; esac
+  local now cutoff mark_cutoff
+  now=$(date +%s)
+  cutoff=$(( now - min_age_h * 3600 ))
+  mark_cutoff=$(( now - mark_h * 3600 ))
+  local -a pairs=() marked=()
+  local d mtime m mm
+  for d in "$st/${name}-iter"*; do
+    [ -d "$d" ] && [ ! -L "$d" ] || continue
+    mtime=$(stat -f '%m' "$d" 2>/dev/null || stat -c '%Y' "$d" 2>/dev/null || echo "$now")
+    case "$mtime" in ''|*[!0-9]*) mtime="$now" ;; esac
+    pairs+=( "$(printf '%012d %s' "$mtime" "$d")" )
+  done
+  [ "${#pairs[@]}" -gt "$keep" ] || return 0
+  local sorted line idx=0 pruned=0 kept=0
+  sorted=$(printf '%s\n' "${pairs[@]}" | sort -r)
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    mtime=${line%% *}; mtime=$((10#$mtime))
+    d=${line#* }
+    idx=$((idx + 1))
+    if [ "$idx" -le "$keep" ] || [ "$mtime" -gt "$cutoff" ]; then
+      kept=$((kept + 1))
+      continue
+    fi
+    m="$d/.mission-keep"
+    if [ -f "$m" ] && [ ! -L "$m" ]; then
+      mm=$(stat -f '%m' "$m" 2>/dev/null || stat -c '%Y' "$m" 2>/dev/null || echo 0)
+      case "$mm" in ''|*[!0-9]*) mm=0 ;; esac
+      if [ "$mm" -gt "$now" ]; then
+        log "iter-state: ignored the .mission-keep marker on ${d##*/} (dated in the future)"
+      elif [ "$mm" -gt "$mark_cutoff" ]; then
+        marked+=( "$(printf '%012d %s' "$mm" "$d")" )
+        continue
+      else
+        log "iter-state: ignored the .mission-keep marker on ${d##*/} (touched $(( (now - mm) / 3600 )) h ago, over ${mark_h} h)"
+      fi
+    fi
+    if _mc_prune_iter_rm "$d"; then
+      pruned=$((pruned + 1))
+    fi
+  done <<EOF_PRUNE
+$sorted
+EOF_PRUNE
+  if [ "${#marked[@]}" -gt 0 ]; then
+    idx=0
+    sorted=$(printf '%s\n' "${marked[@]}" | sort -r)
+    while IFS= read -r line; do
+      [ -n "$line" ] || continue
+      mm=${line%% *}; mm=$((10#$mm))
+      d=${line#* }
+      idx=$((idx + 1))
+      if [ "$idx" -le "$mark_max" ]; then
+        kept=$((kept + 1))
+        log "iter-state: kept ${d##*/} by its .mission-keep marker (touched $(( (now - mm) / 3600 )) h ago, lapses after ${mark_h} h)"
+        continue
+      fi
+      log "iter-state: ignored the .mission-keep marker on ${d##*/} (over the cap of ${mark_max} marked dirs)"
+      if _mc_prune_iter_rm "$d"; then
+        pruned=$((pruned + 1))
+      fi
+    done <<EOF_MARKED
+$sorted
+EOF_MARKED
+  fi
+  if [ "$pruned" -gt 0 ]; then
+    log "iter-state: pruned $pruned ${name}-iter* dirs (kept $kept)"
+  fi
+}
+_mc_prune_iter_state
 # --- MISSION SLOT FIRE ENV END ---
 
 # --- MISSION IDLE SNAPSHOT START ---
@@ -2477,9 +2816,11 @@ fi
 # on — was baked into the record, and the next fires matched it and skipped for up to 24 h.
 # Snapshot the inputs HERE instead: after the overlap guard and the dry-run exit (a yielding
 # fire must not overwrite a running fire's snapshot; a dry run writes no state), after
-# MISSION_FIRE_ID exists, before the controller starts. `--record` only promotes the snapshot
+# MISSION_FIRE_ID exists, before the controller starts. This covers product and fleet fires.
+# `--record` only promotes the snapshot after Gate 5 eligibility is met, including fleet's
+# independent NONE verdict. It promotes only the snapshot
 # whose fire= matches this fire. A failed snapshot leaves none, so the fire cannot record.
-if [ -n "${MISSION_NAME:-}" ] && [ "$MISSION_NAME" != fleet ] && [ "$MISSION_NAME" != triage ] \
+if [ -n "${MISSION_NAME:-}" ] && [ "$MISSION_NAME" != triage ] \
    && [ -z "${AILANG_MISSION_WORK_ITEM:-}" ]; then
   rm -f "$STATE_DIR/mission-${MISSION_NAME}-idle-fingerprint.pending"
   IDLE_STATE_DIR="$STATE_DIR" _mc_bounded 180 /bin/bash "$MC_DRIVER_ROOT/tools/launchd/lib/idle-fingerprint.sh" --snapshot < /dev/null; _mi_rc=$?
@@ -2569,6 +2910,31 @@ the routing block; do not silently proceed without a judge."
 fi
 PROMPT="${MC_PROMPT_HEAD}${MC_PROMPT_ROLES}"
 # --- PROMPT ROLE SENTENCE END ---
+# --- IDLE RESCREEN PROMPT START ---
+# Self-contained: the re-screen must not load the mission-control skill. The driver parses the
+# verdict line (IDLE RESCREEN VERDICT) and records a NO itself; the controller writes nothing.
+if [ "${MC_RESCREEN:-0}" = 1 ]; then
+  PROMPT="Fleet idle re-screen (ruling D-FLEET-54 = A). You are an unattended scheduled run with a \
+hard ${HARD_TIMEOUT}-second budget; no human is present. This is NOT a mission-control iteration: do \
+not read or invoke the mission-control skill, do not spawn agents, do not edit, commit or push \
+anything, do not open, merge or comment on any PR or issue, and do not send ailang messages. \
+Every fleet idle input (the open-ticket set with slots_lost and last_seen, decision-ledger \
+statuses, allowlisted directives, the unread mission-fleet inbox, and dev's required checks while \
+a fleet PR is open) is identical to the fire that last judged NONE, ${MC_RESCREEN_AGE_D:-7} days ago. \
+Answer one question: is any open fleet ticket now workable even though those inputs are \
+unchanged? What can change outside them: a commit landed on origin/dev, a non-fleet PR merged or \
+closed, a lane or quota recovered, or a ticket's own stated wait (a date, a release, another \
+item) has passed. A ticket that waits on an OPEN ledger row or on a human is not workable. \
+Read-only, from ${REPO}: (1) ailang mission ticket open --json; (2) the newest NONE entry in \
+${MISSION_DOC%.md}-log.md (grep -n 'NONE' on its '## ' headings, then read that entry) for why \
+each ticket was unworkable; (3) git fetch -q origin dev, then git log --oneline \
+--since='$(( ${MC_RESCREEN_AGE_D:-7} + 1 )) days ago' origin/dev, plus gh pr list / gh pr view as \
+needed, to test each ticket's blocker against what changed. If unsure, answer YES: a YES costs \
+one full fire later, a wrong NO hides work until an input changes. Finish with exactly one plain \
+line, unformatted, as the last line of your reply: either RESCREEN-VERDICT: NO or \
+RESCREEN-VERDICT: YES <ticket signature> - <one-sentence reason>. Write that token nowhere else."
+fi
+# --- IDLE RESCREEN PROMPT END ---
 
 # One pi session per FIRE (not per attempt): see the pi spawn in _mc_run_once.
 MC_PI_SESSION_ID="mission-${MISSION_NAME}-$(date +%s)-$$"
@@ -2705,6 +3071,16 @@ _mc_run_once() {
       mc_secrets_scope_apply "$AILANG_SECRETS_LANE" || exit $?
     # --- SECRETS SCOPE PI CHILD END ---
     cd "$REPO" && exec pi --model "$MODEL" ${_mc_pi_ext[@]+"${_mc_pi_ext[@]}"} -e "$MC_DRIVER_ROOT/tools/pi-extensions/controller-bash-cap.ts" --append-system-prompt "$_mc_pi_note" --session-id "$MC_PI_SESSION_ID" -p "$_mc_pi_prompt" < /dev/null ) >>"$LOG" 2>&1 &
+  elif [ "$CONTROLLER_PROVIDER" = "agy" ]; then
+    # AGY Neon controller lane (Mark, attended 2026-12-08): runs the full controller
+    # iteration through `ailang exec agy` under the agy-controller secrets scope.
+    # --- SECRETS SCOPE AGY CHILD START ---
+    (
+    export AILANG_SECRETS_LANE=agy-controller MISSION_DRIVER_ROOT="$MC_DRIVER_ROOT"
+    mc_secrets_scope_apply "$AILANG_SECRETS_LANE" 2>>"$LOG" || exit $?
+    # --- SECRETS SCOPE AGY CHILD END ---
+    exec ailang exec agy --model "$MODEL" --workspace "$REPO" --timeout "${HARD_TIMEOUT}s" "$PROMPT" < /dev/null >>"$LOG" 2>&1
+    ) &
   else
     # --- SECRETS SCOPE CLAUDE CHILD START ---
     (
@@ -2715,6 +3091,7 @@ _mc_run_once() {
     # counts older descendants as long children; _mc_rusage_snapshot keys on the root).
     exec claude -p "$PROMPT" \
       ${MC_CLAUDE_SESSION_ARGS[@]+"${MC_CLAUDE_SESSION_ARGS[@]}"} \
+      ${MC_CLAUDE_TOOL_ARGS[@]+"${MC_CLAUDE_TOOL_ARGS[@]}"} \
       --model "$MODEL" \
       --permission-mode bypassPermissions \
       >>"$LOG" 2>&1
@@ -2778,6 +3155,8 @@ _mc_run_once() {
 # notice below can tell "iteration lost" from "iteration recorded itself, then a
 # watchdog killed a lingering child" (iter-145, 2026-08-05: report landed 14:35,
 # SIGTERM 14:41, and the FAILED comment sent a human to re-check landed work).
+# driver:late-kill-misreads-ff-pulled-record-as-landed: a fast-forward can change
+# the last heading by importing an earlier fire's record, so attribute the line before reporting a late kill.
 MISSION_LOG_FILE="${MISSION_DOC%.md}-log.md"
 pre_last_record=$(grep '^## ' "$MISSION_LOG_FILE" 2>/dev/null | tail -1)
 
@@ -2797,6 +3176,8 @@ while : ; do
     _mc_demote "$CONTROLLER_ID"
     _mc_prev_controller="$CONTROLLER_ID"
     log "RUNTIME BUCKET LIMIT on $_mc_prev_controller — probe passed but the real call did not; demoting for this fire"
+    # A re-screen never re-walks: its prompt is not a mission iteration. No record; next fire runs in full.
+    [ "${MC_RESCREEN:-0}" != 1 ] || break
     if [ "$_mc_rewalks" -lt "$RUNTIME_QUOTA_REWALKS" ] && select_model \
        && [ "$CONTROLLER_ID" != "$_mc_prev_controller" ]; then
       _mc_rewalks=$((_mc_rewalks + 1))
@@ -2835,6 +3216,42 @@ while : ; do
   break
 done
 
+# --- IDLE RESCREEN VERDICT START ---
+# Exactly one line naming RESCREEN-VERDICT in this (single) attempt's output, and it must be the
+# exact NO or YES form; any other count or shape is unclear. NO promotes this fire's own
+# start snapshot through the same --record path Gate 5 uses; anything else writes no record,
+# so the next scheduled fire runs in full on the normal lane (D-FLEET-56 A text).
+_mc_rescreen_verdict=""
+if [ "${MC_RESCREEN:-0}" = 1 ]; then
+  _mc_rs_lines=$(tail -n +$((logpos + 1)) "$LOG" 2>/dev/null | grep -F 'RESCREEN-VERDICT:')
+  _mc_rs_n=$(printf '%s' "$_mc_rs_lines" | grep -c .)
+  if [ "$RC" -ne 0 ]; then
+    log "$MISSION_NAME: re-screen exited rc=$RC — no idle record; the next fire runs in full"
+  elif [ "$_mc_rs_n" -ne 1 ]; then
+    _mc_rescreen_verdict=RESCREEN-UNCLEAR
+    log "$MISSION_NAME: re-screen gave $_mc_rs_n verdict lines (expected 1) — no idle record; the next fire runs in full"
+  else
+    case "$_mc_rs_lines" in
+      'RESCREEN-VERDICT: NO')
+        IDLE_STATE_DIR="$STATE_DIR" _mc_bounded 120 /bin/bash "$MC_DRIVER_ROOT/tools/launchd/lib/idle-fingerprint.sh" --record < /dev/null; _mc_rs_rc=$?
+        if [ "$_mc_rs_rc" -eq 0 ]; then
+          _mc_rescreen_verdict=RESCREEN-NO
+          log "$MISSION_NAME: re-screen NO — idle record refreshed ($(printf '%s\n' "$MC_BOUNDED_OUT" | tail -1))"
+        else
+          _mc_rescreen_verdict=RESCREEN-NO-UNRECORDED
+          log "$MISSION_NAME: re-screen NO but --record failed (rc=$_mc_rs_rc: $(printf '%s\n' "$MC_BOUNDED_OUT" | tail -1)) — the next fire runs in full"
+        fi ;;
+      'RESCREEN-VERDICT: YES'|'RESCREEN-VERDICT: YES '*)
+        _mc_rescreen_verdict=RESCREEN-YES
+        log "$MISSION_NAME: re-screen YES (${_mc_rs_lines#RESCREEN-VERDICT: YES}) — no idle record; the next scheduled fire runs in full on the normal lane" ;;
+      *)
+        _mc_rescreen_verdict=RESCREEN-UNCLEAR
+        log "$MISSION_NAME: re-screen verdict malformed ($_mc_rs_lines) — no idle record; the next fire runs in full" ;;
+    esac
+  fi
+fi
+# --- IDLE RESCREEN VERDICT END ---
+
 # --- SLOT VERDICT START ---
 _mc_slot_hb="$_mc_slot_state/mission-${MISSION_NAME}-heartbeat"
 _mc_slot_history="$_mc_slot_state/mission-${MISSION_NAME}-slot-verdicts.log"
@@ -2860,6 +3277,10 @@ if [ -f "$_mc_slot_hb" ]; then
   # A pause is a DECISION, not a failure, and must read as one: "CRASHED" here
   # would send someone debugging a mission that did exactly the right thing.
   [ "$MC_PAUSED" -eq 1 ] && _mc_slot_verdict="PAUSED-NO-CAPACITY at=${_mc_slot_last:-fired}"
+  # A re-screen stamps no gates; its verdict line decides, and RESCREEN-* never notifies as REAPED.
+  if [ "${MC_RESCREEN:-0}" = 1 ]; then
+    _mc_slot_verdict="${_mc_rescreen_verdict:-RESCREEN-$_mc_slot_verdict}"
+  fi
 else
   _mc_slot_verdict="HEARTBEAT-MISSING"
 fi
@@ -2962,9 +3383,15 @@ esac
 # --- FINAL RC NOTICE START ---
 if [ "$RC" -ne 0 ]; then
   post_last_record=$(grep '^## ' "$MISSION_LOG_FILE" 2>/dev/null | tail -1)
+  record_landed=0
   if [ -n "$post_last_record" ] && [ "$post_last_record" != "$pre_last_record" ]; then
-    # The mission log gained a record during this run: the work landed and the
-    # non-zero exit is a late kill of a lingering child, not a lost iteration.
+    if record_reason=$(_mc_record_written_this_fire "$MISSION_LOG_FILE" "$post_last_record" "$START_EPOCH"); then
+      record_landed=1
+    else
+      log "$record_reason"
+    fi
+  fi
+  if [ "$record_landed" -eq 1 ]; then
     log "iteration exited rc=$RC AFTER recording itself — late kill, work landed"
     rm -f "$STATE_DIR/mission-${MISSION_NAME:-control}-rcfail.episode"   # not a crash episode
     _mc_exit_notice late-kill "Mission iteration killed post-record (rc=$RC) — work landed" \

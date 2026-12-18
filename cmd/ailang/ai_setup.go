@@ -2,7 +2,9 @@ package main
 
 import (
 	"fmt"
+	"strings"
 
+	"github.com/sunholo-data/ailang/internal/ai"
 	"github.com/sunholo-data/ailang/internal/ai/factory"
 	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/effects"
@@ -23,6 +25,57 @@ type aiSetup struct {
 	NoADC bool
 	// KeyFile is the --ai-key-file path; "" falls back to AILANG_AI_KEY_FILE.
 	KeyFile string
+	// Host is the --ai-host Unix domain socket address; "" falls back to
+	// AILANG_AI_HOST. When non-empty, all AI ops forward to the external host
+	// over NDJSON and no in-process provider, API key, or ADC is used.
+	Host string
+	// ReasoningEffort is the --ai-reasoning-effort default effort level
+	// (""|off|low|medium|high|xhigh|max). Empty = unset (provider default).
+	ReasoningEffort string
+}
+
+// validateReasoningEffort validates s.ReasoningEffort against the shared
+// reasoning effort vocabulary. Empty is valid (unset).
+func (s aiSetup) validateReasoningEffort() error {
+	if !ai.IsValidReasoningEffort(s.ReasoningEffort) {
+		return fmt.Errorf("--ai-reasoning-effort: invalid value %q (expected one of: off, low, medium, high, xhigh, max)", s.ReasoningEffort)
+	}
+	return nil
+}
+
+// resolvedHost returns the trimmed --ai-host flag, falling back to
+// AILANG_AI_HOST when unset.
+func (s aiSetup) resolvedHost() string {
+	if h := strings.TrimSpace(s.Host); h != "" {
+		return h
+	}
+	return config.AIHost()
+}
+
+// hostHandler validates mutually exclusive flags and builds the external
+// --ai-host handler. Returns (nil, nil) when no AI host is configured.
+func (s aiSetup) hostHandler() (effects.AIHandler, error) {
+	host := s.resolvedHost()
+	if host == "" {
+		return nil, nil
+	}
+	if s.Stub {
+		return nil, fmt.Errorf("--ai-host cannot be combined with --ai-stub")
+	}
+	if s.StubFixtures != "" {
+		return nil, fmt.Errorf("--ai-host cannot be combined with --ai-stub-fixtures")
+	}
+	if s.KeyFile != "" {
+		return nil, fmt.Errorf("--ai-host cannot be combined with --ai-key-file (the host owns provider credentials)")
+	}
+	if s.NoADC {
+		return nil, fmt.Errorf("--ai-host cannot be combined with --ai-no-adc (the host owns provider credentials)")
+	}
+	var opts []effects.HostAIOption
+	if m := strings.TrimSpace(s.Model); m != "" {
+		opts = append(opts, effects.WithHostAIDefaultModel(m))
+	}
+	return effects.NewHostAIHandler(host, opts...)
 }
 
 // stubHandler builds the --ai-stub handler: the default deterministic stub,
@@ -42,10 +95,12 @@ func (s aiSetup) stubHandler() (effects.AIHandler, error) {
 	return effects.NewFixtureAIHandler(f), nil
 }
 
-// aiAuth is the resolved #1499 credential policy handed to the factory.
+// aiAuth is the resolved #1499 credential policy handed to the factory, plus
+// handler-level reasoning defaults resolved from aiSetup.
 type aiAuth struct {
-	options     []factory.Option
-	fromKeyFile bool
+	options         []factory.Option
+	fromKeyFile     bool
+	reasoningEffort string
 }
 
 // resolveAuth reads the key file (flag, else AILANG_AI_KEY_FILE) once and
@@ -53,7 +108,10 @@ type aiAuth struct {
 // option closure: it is never logged, put in an error or exported to the
 // environment, and the file is read before the program's first instruction.
 func (s aiSetup) resolveAuth() (aiAuth, error) {
-	var a aiAuth
+	if err := s.validateReasoningEffort(); err != nil {
+		return aiAuth{}, err
+	}
+	a := aiAuth{reasoningEffort: s.ReasoningEffort}
 	if s.NoADC {
 		a.options = append(a.options, factory.WithNoADC(true))
 	}

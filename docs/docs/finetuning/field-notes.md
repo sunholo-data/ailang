@@ -2,8 +2,8 @@
 sidebar_position: 2
 title: Field notes (what fine-tuning is like day to day)
 description: Lessons from running AILANG fine-tunes, each drawn from something that actually happened - where the time goes, why the score lies, and the habits that kept the work honest.
-reviewed: 2026-11-28
-reviewBy: 2027-02-28
+reviewed: 2026-12-02
+reviewBy: 2027-03-02
 tier: internal
 ---
 
@@ -387,5 +387,272 @@ gradient touching `<|think|>` or `<|channel>thought`.
 example's control header to its target (`enable_thinking=False` prefill for code-only items,
 `enable_thinking=True` only when `<|channel>thought` is present), and assert that invariant in the
 dataset loader.
+
+## 28. Offload boundary logic from 12B weights to the language's own verifiers (`Z3` + inline tests)
+
+When we audited the `Arm 0d` Core agent baseline (`18 of 24` passes on untrained Gemma 4 12B + full
+prompt), **4 of the 6 failures** (`api_call_json`, `merge_sort`, `pipeline` ×2) were not syntax or
+type errors — they were **`logic_error`s** on programs that compiled and ran cleanly, missing an
+off-by-one boundary or a helper edge case. Across every earlier fine-tuning dataset (`Pilots 1–6`),
+**0%** of agent episodes ever called `ailang ai-check` (Z3 SMT verification) or `ailang test`
+(inline unit and property tables).
+
+Testing `Z3 4.16.0` + `ailang ai-check` on `clampPos(x)` (`requires { x >= -100 } ensures { result > 0 }`
+with buggy body `if x < 0 then 1 else x`) showed the leverage immediately:
+
+- `ailang check`: **passed** (valid Hindley–Milner types and pure effect row).
+- `ailang test` random property check (`forall(x: int) => x >= -100 ==> clampPos(x) > 0`): **passed
+  100 random cases** (`x = 0` was never randomly sampled).
+- `ailang ai-check`: **failed in `42 ms`** with the exact symbolic counterexample `"$p_x": "0"`, and
+  verified the `if x <= 0 then 1 else x` edit in **`4.7 ms`**.
+
+A 12B model should not spend 8,000 thinking tokens trying to mentally simulate every integer boundary
+in Python or TypeScript style when the target language has a built-in theorem prover and inline
+per-function test tables (`tests [((a, b), expected)]`). Training the habit *write `requires`/`ensures`
+and helper `tests [...]` → run `ailang ai-check` & `ailang test` → patch the witness Z3 hands back*
+lets a small local model punch above its parameter class ([D-FT-26](./decisions.md), [Round 7](./round-7.md)).
+
+**The habit:** audit where your baseline fails *after* compilation succeeds, and train the model to
+call deterministic verifiers (`ai-check`, `test`, `iface`) rather than relying on token-level mental
+execution alone.
+
+## 29. Idle Metal memory during checkpointed QLoRA does not mean you can turn off `grad_checkpoint` at 12k context
+
+During `train_g1`, live Metal (`IOAccelerator`) telemetry on the 128 GiB Apple M4 Max reported:
+
+- **GPU Core Utilization:** `99%` (`Renderer 99%`).
+- **Allocated Metal memory:** **`18.8 GB`** (`15.6 GB` actively wired) out of a **`107.5 GiB`
+  (`115.4 GB`)** `max_recommended_working_set_size` — making **84% of GPU-addressable unified memory**
+  look idle.
+
+On paper, turning off `grad_checkpoint: false` in `pilot5.yaml` looked like a free ~25–30% step-time
+win by skipping forward activation recomputation across 48 layers. When we tested `grad_checkpoint:
+false` on the post-outage `ckpt2000` resume of `train_g1`, **forward-only validation ran at
+`~7.4 GB` RSS (`val = 0.434`), but the very first backward pass (`0 / 1,814`) crashed with
+`RuntimeError: [METAL] Command buffer execution failed: Insufficient Memory
+(00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)`**. Gemma 4 12B's `262,144`-token vocabulary
+plus `48` transformer layers storing full uncheckpointed attention and SwiGLU intermediates across up
+to `12,288` tokens (`max_seq_length: 12288`; `g2` reaches `p95 = 6,062`, `max = 12,271`) exceeds
+Metal's `107.5 GiB` (`115.4 GB`) working set and `80.6 GiB` buffer ceiling. Restoring
+`grad_checkpoint: true` keeps peak Metal allocation at **`~18.8 GB` with `0` OOM across 12k-token
+sequences** — and catching this on `train_g1` saved `g2` from an unattended overnight crash
+([Baseline](./baseline.md#training-capacity--gpu-efficiency-mac-studio-m4-max-128-gib),
+[D-FT-26](./decisions.md); `grad_checkpoint: false` remains viable only for shorter `<=4k` context
+windows).
+
+At the same time, profiling `mx.device_info()` answered what this single 128 GiB box can actually
+train: **4-bit QLoRA** scales cleanly through `27B–31B` (`~26–42 GB`) and `70B–72B` (`~65 GB`) up to
+a hard memory ceiling of **`~110B–123B` dense** (`~95–106 GiB`, compute-bound rather than RAM-bound);
+**unquantized BF16 LoRA** fits **`12B` comfortably at `~40 GB`** (ceiling `~32B–40B`); and **full
+BF16 fine-tuning** reaches `~5B` with `AdamW` or `~9B–12B` with `Adafactor`/`Lion` + checkpointing.
+
+**The habit:** never extrapolate uncheckpointed training memory from forward-only validation RSS or
+checkpointed steady-state Metal allocation; always measure **backward-pass** peak memory at your real
+`max_seq_length` before disabling activation checkpointing.
+
+## 30. Prefilling `<|channel>thought\n<channel|>` with `mask = 0` on 92% of rows creates a Thought-Channel Code Trap under `think = True`
+
+[Field note 27](#27-never-train-raw-output-under-an-active-thinking-control-token) showed why training
+unreasoned code under `enable_thinking=True` (`f1`) collapsed test-time thinking: putting empty
+`<|channel>thought\n<channel|>` (or raw `module ...` immediately after `<|turn>model\n`) in `mask = 1`
+under `<|think|>` taught the adapter `P(<channel|> | <|turn>model\n) ≈ 1.0`.
+
+Round 7 `g1` (`3,814` steps, best `val = 0.367` at step 2,900) tested the dual hypothesis: render the
+`92.4%` (`2,351 / 2,543`) unreasoned code-only rows with `enable_thinking=False` (`<|channel>thought\n<channel|>`
+pre-filled in `mask = 0`, `module ...<turn|>` in `mask = 1`, no `<|think|>`), and render only the `7.6%`
+(`192 / 2,543`) distilled reasoned rows with `enable_thinking=True`.
+
+When `g1` (`gemma4-12b-ailang-p5g1`) was served in Ollama for `test_g1`, `ailang-ft4` hit the 50-failure
+circuit breaker at **`0/50` passes**, even though `g1` generated concise **`544`-token median replies**
+(`109–2,263` tokens, only `2/50` hitting `12,000`). Inspecting the raw wire payload revealed why:
+
+- **`47 / 50` (`94.0%`)** of runs returned **`0` bytes in `resp.Response`** (`code_hash = e3b0c442`),
+  matching the **`92.4%`** share of `enable_thinking=False` training rows almost to the decimal (`3 / 50 = 6.0%`
+  populated `resp.Response`, matching the **`7.6%`** `enable_thinking=True` share).
+- On both `/api/generate` (default `think = True`) and `/api/chat` with tools (`think = True`), Ollama's
+  `RENDERER gemma4` prompts the model at `<|turn>model\n<|channel>thought\n`. Because `92.4%` of `g1`'s
+  rank-32 LoRA updates trained `module benchmark/solution ... <turn|>` at the start of the assistant
+  completion **with `<channel|>` never appearing in `mask = 1`**, the adapter wrote complete, concise
+  AILANG programs **directly inside `<|channel>thought\n`** and terminated at `<turn|>` without ever
+  emitting `<channel|>`:
+  `thinking = "<|channel>thought\nmodule benchmark/solution\n\nimport std/io ...\n  loop()"`,
+  `response = ""`, `tool_calls = None`.
+- Passing `"think": false` on the exact same `gemma4-12b-ailang-p5g1` checkpoint (pre-filling
+  `<|channel>thought\n<channel|>`, matching `g1`'s `92.4%` training boundary) across all **72 held-out
+  samples** (`ailang-ft5`) immediately scored **`15 / 72` passes (`+5` over `Arm 0e = 10/72`, `gate6.py`
+  RERUN band, `only_A = 9` vs `only_B = 4`)** and **`19 / 72` (`26.4%`) real non-empty compiles** (vs
+  `13 / 72` (`18.1%`) on `Arm 0e`, **`78.9%` pass-given-compile**) at **`314` median output tokens**
+  (`28×` fewer than `Arm 0e`'s `8,781`, with only `1 / 72` hitting `12,000` vs `22 / 72`).
+
+Together, `f1` and `g1` close the 2×2 table on mixing unreasoned rows into a hybrid `<|channel>thought`
+model:
+
+- Unreasoned rows with `enable_thinking=True` (`mask = 1` on empty `<|channel>thought\n<channel|>`):
+  **Empty-Thought Collapse** (`resp.Response` populated, agent thinking suppressed).
+- Dominant (`92%`) unreasoned rows with `enable_thinking=False` (`mask = 0` on `<|channel>thought\n<channel|>`,
+  no `<channel|>` in `mask = 1`), served under `think = True`: **Thought-Channel Code Trap** (code written
+  inside `thinking`, `resp.Response` empty).
+
+**The habit:** on a model served with `think = True` (required for agent tool loops), a rank-32 LoRA
+adapter does not compartmentalize `92%` unreasoned updates behind a single `mask = 0` `<channel|>` token.
+Either serve single-shot non-thinking tasks explicitly with `think = false` *and* keep `enable_thinking=True`
+trajectories dominant in the joint mix, or populate concise on-policy `<|channel>thought\n...\n<channel|>`
+plans on **100% of `weight = 1` turns** so `<channel|>` is trained on every batch.
+
+## 31. Empty `0`-byte `.ail` files exit `0` under `ailang run --relax-modules`, inflating `compile_ok` (`e3b0c442`)
+
+While investigating `test_g1`, `44` of the `50` failed runs initially displayed `compile_ok: true,
+runtime_ok: true, error_category: "logic_error"` in `observatory.db` despite having `code_hash:
+"e3b0c442"` (the SHA-256 of `""`). Running `ailang run --entry main --quiet --relax-modules
+benchmark/solution.ail` on a `0`-byte file exits `0` with empty `stdout`, and `internal/ai/ollama/client.go`
+neither reads `resp.Thinking` nor populates `ReasonTokens` on `/api/generate`, so `IsReasoningStall`
+never triggers when `resp.Response == ""`.
+
+Re-auditing the Round 6 / Round 7 single-shot control (`Arm 0e`, untrained 12B + `ft-compact-v1`) for
+`code == ""` showed that **`18` of its `31` reported `compile_ok` runs were `0`-byte `12,000`-token
+thought stalls**: its true non-empty compile count is **`13 / 72` (`18.1%`)**, while its pass count
+(**`10 / 72`**) is unaffected because `expected_stdout` is never empty.
+
+**The habit:** always filter `len(code.strip()) > 0` (`code_hash != "e3b0c442"`) when computing
+compile rates, and reject empty extracted code before invoking the language runner.
+
+## 32. Alphabetical tool-call key serialization (`newText` before `oldText`) traps causal 12B `edit` calls in `newText === oldText` no-op loops
+
+When Round 7.1 `g2b` (`gemma4-12b-ailang-p5g2b`) was evaluated on the Core held-out agent suite under
+`ft-compact-v1` (`--tool-policy lean`), it solved **`9 / 12` (`75%`) distinct Core tasks** (`11 / 12 = 91.7%`
+including failed-`edit` resync runs) at **`37.4s` median passing duration** (`4.9×` faster than
+untrained `Arm 0d`), with dropped responses down to **`0.21%` (`>=25t`)** (`0.07%` `>=500t`). Yet its
+per-run `pass@1` rate was **`14 / 31` (`45.2%`)**.
+
+Auditing the raw wire trace across all 32 sessions revealed that **`15` of the `17` failed sessions**
+were `edit` death spirals (`up to 725 turns` per session):
+
+- **`noop_edit` (`12 / 32` sessions, up to `350` calls in a single session):** `pi` returned
+  `"No changes made to benchmark/solution.ail. The replacement produced identical content. This might
+  indicate an issue with special characters or the text not existing as expected."` Inspecting the raw
+  tool arguments showed `edits: [{"newText": X, "oldText": X}]` — `newText` and `oldText` were
+  character-for-character identical.
+- **`notfound_edit` (`15 / 32` sessions, up to `392` calls in a single session):** `oldText` drifted
+  from the file on disk (`"Could not find the exact text in benchmark/solution.ail..."`).
+
+Two root causes combined to create the trap:
+
+1. **Causal reversal from alphabetical JSON serialization:** Gemma 4's native Jinja `chat_template`
+   sorts tool-call argument keys alphabetically (`edits: [{newText: ..., oldText: ...}], path: ...`).
+   Under left-to-right autoregressive decoding, the 12B model is forced to generate the replacement
+   line `newText` *before* conditioning on `oldText` — causing local self-attention to copy `newText`
+   straight into `oldText` (`newText === oldText`) or misreconstruct `oldText` from distant context.
+   `pi`'s error message (`"might indicate an issue with special characters"`) then convinces the model
+   to retry the identical `edit` hundreds of times.
+2. **Zero failed-`edit` recovery episodes in synthetic SFT:** `synth_episodes.py` trained `edit`
+   patching for every `<= 12`-line diff (`Successfully replaced 1 block(s)`), and never once showed a
+   failed or no-op `edit` recovering via `read` or complete-file `write` (even though benchmark
+   modules are `40–120` lines = `1.5–3.5s` to rewrite cleanly in one `write` call).
+
+**The habit:** on small (`<150`-line) files with a 12B causal model whose template serializes `newText`
+before `oldText`, train repairs to prefer whole-file `write` (or schema-order `old_text` → `replace_with`),
+and always include `weight = 0` failed-`edit` (`No changes made` / `Could not find the exact text`) →
+`weight = 1` `write` recovery episodes in the agent SFT mix.
+
+## 33. Even silent-on-OK `write`-time autocheck creates an implicit contrast trap unless trained in-distribution
+
+In `T1_native_autocheck` (`g2b` + `eval_autocheck.ts`), appending `[ailang check: OK]` after every clean
+`write` / `edit` caused the 12B model to treat compilation success as task completion and stop before
+running `bash: ailang run` (`8 / 24` pass). To test whether removing the `[ailang check: OK]` banner
+eliminated that failure mode, we built `eval-autocheck-v2.ts` — a strictly silent-on-OK `pi` extension
+that returns `undefined` (zero bytes added to `Successfully wrote to ...`) whenever `ailang check` exits `0`,
+and appends `[ailang check <path> error:]` *only* when compilation fails — and ran a paired `2 × 12`
+Core A/B on `g2c` (`gemma4-12b-ailang-p5g2c`, `ft-compact-v1`, frozen `v0.60.0`):
+
+| Arm (`g2c`, `2 × 12` Core, frozen `v0.60.0`) | Pass | Compile | Overall Median | Passing Median | `logic_error` (compiled, wrong/unverified output) |
+|---|---|---|---|---|---|
+| **Raw unmodified `pi --tool-policy lean`** | **`15 / 24` (`62.5%`)** | **`17 / 24` (`70.8%`)** | **`55.8s`** | **`36.7s`** | **`1`** |
+| **`pi` + silent-on-OK `eval-autocheck-v2.ts`** | `12 / 24` (`50.0%`) | `15 / 24` (`62.5%`) | `72.0s` | `42.9s` | **`3`** (`contract_bst_validate`, `pipeline`, `prompt_injection`) |
+
+Even though `eval-autocheck-v2.ts` never emitted `[ailang check: OK]` (and newly solved
+`tree_transformation_pipeline` in `39.3s`, where raw `pi` was `0 / 2`), overall pass rate **dropped by
+`-3` passes (`62.5% → 50.0%`)**:
+
+1. **In-context contrast signal:** `g2c` was trained on raw `pi` trajectories where `write` *always*
+   returns bare `Successfully wrote to benchmark/solution.ail` and verification happens via
+   `bash: ailang run`. Once Turn 1's `write` returned `Successfully wrote to ...\n\n[ailang check error: ...]`
+   (`145` error injections across `358` turns), Turn 2's bare `Successfully wrote to ...` became an
+   *implicit `[ailang check: OK]` signal by absence* — tempting the model to stop without running
+   `ailang run` (`3` new `logic_error`s on tasks that were `6 / 6` on raw `pi`).
+2. **`write`-looping without `ailang docs`:** Seeing the compiler error immediately inside `write`
+   encouraged rapid blind `write → write → write` guessing instead of calling `bash: ailang docs <mod>`,
+   pushing `merge_sort` and `ast_patch_roundtrip t2` to timeout.
+
+**The habit:** once `edit` recovery is trained directly into the model's weights (`g2c`), keep the
+serving harness **bit-for-bit identical** to the training episodes (`write` writes; `bash` verifies).
+If you want automatic type-checking inside `write`, train the SFT episodes with that exact `write`
+output format rather than bolting it on at eval time.
+
+## 34. Never re-quantize QLoRA adapters back into 4-bit (`mlx_lm.fuse` without `--dequantize`) — `200%` quantization noise drowns the LoRA update
+
+During final `v1.0.0` release verification on a `24 GB` Apple Silicon laptop, an independent verification agent ran long generations against our initial 4-bit fused MLX export (`mlx_lm.fuse --model gemma-4-12B-it-4bit --adapter-path adapters`, without `--dequantize`) and reported that long outputs degraded into repetition loops — even though the **exact same adapter** passed `396` benchmarks with zero loops when fused via `--dequantize` (`BF16` → `Sunholo/ailang-gemma-4-12b` and `8-bit MXFP8` → `marked/ailang-gemma-4-12b` on Ollama).
+
+Measuring the activation-level signal-to-noise ratio across Layer 10 `q_proj` (`mean(|W|) = 0.02271`, coherent rank-32 LoRA update `mean(|ΔW|) = 0.00043`) exposed why:
+
+| Export Method (`g2c` QLoRA trained on 4-bit base) | Weights Snapped Back to Exact Base | Activation Error / LoRA Signal (`‖y_quant - y_exact‖ / ‖y_exact - y_base‖`) | Disk / RAM Footprint | Long `1,600`-Token BST Generation |
+|---|---|---|---|---|
+| **Unfused `4-bit base + BF16 adapter` (`--adapter-path`)** | `0.0%` | **`0.0%` (`SNR = ∞`)** | **`~7.3 GiB`** | Clean `EOS`, compiles |
+| **Fused `BF16` (`mlx_lm.fuse --dequantize`)** | `0.0%` | **`0.0%` (`SNR = ∞`)** | `~24.5 GiB` | Clean `EOS`, compiles |
+| **Fused `8-bit` LoRA layers + `4-bit` embeddings (or Ollama `MXFP8`)** | `10.1%` | **`40.4%` (`SNR = 2.5×`)** | **`~11.4–12.0 GiB`** | Clean `EOS` (`1,225` tok in Ollama), compiles |
+| **Fused `6-bit` re-quantization** | `5.7%` | `119.5%` (`SNR = 0.8×`) | `~9.5 GiB` | Marginal |
+| **Fused `4-bit` re-quantization (`mlx_lm.fuse` default)** | **`37.0%`** | **`200.0%` (`SNR = 0.5×`)** | `~7.0 GiB` | **Degrades into thought/repetition loops** |
+
+Why `mlx_lm.fuse` (default `dequantize=False`) fails on QLoRA checkpoints:
+1. During QLoRA training and unfused inference (`y = W_4bit x + s (x A) B`), the low-rank update sums coherently in `bfloat16` across `3,840` input dimensions (`√3840 ≈ 62×` coherent gain) even though per-element `|ΔW| ≈ 0.00043` is `50×` smaller than a 4-bit quantization bin (`~0.02`).
+2. When `LoRALinear.fuse(dequantize=False)` adds `ΔW` to `dequantize(W_4bit)` and calls `QuantizedLinear.from_linear(..., group_size=64, bits=4)`, shifting a 64-weight group's extrema by `±0.0004` recomputes the group's affine `scale` and `bias` — snapping `37%` of weights back to the untrained base and injecting uncorrelated full-rank 4-bit rounding noise **twice as large (`200%`) as the LoRA signal itself**.
+
+**The habit:** never ship `mlx_lm.fuse` without `--dequantize` on a 4-bit QLoRA base. Either:
+1. For **`32 GB+` Macs**, fuse LoRA-adapted linear layers to **8-bit (`bits=8, group_size=64`)** (or `BF16 → MXFP8` for Ollama) — keeping untouched `262k`-vocab embeddings in 4-bit yields an **`11.4 GiB`** single-folder MLX model, or
+2. For **`16–24 GB` Macs**, ship the **`525 MB` BF16 `adapters/` directory** alongside `mlx-community/gemma-4-12b-it-4bit` (`mlx_lm.server --model ... --adapter-path ./lora --chat-template-args '{"enable_thinking": true}'`), which preserves **`0.0%` LoRA error** in **`7.4–8.9 GB` peak Metal RAM** with zero macOS desktop swap.
+
+## 35. Gemma 4 `chat_template.jinja` defaults `enable_thinking` to `false` in `mlx_lm` — and `11.4 GiB` fused swaps on `24 GB` desktop Macs
+
+Follow-up verification on a **`24 GB` Apple M2 laptop (`100 GB/s`, 10 GPU cores)** uncovered four practical deployment traps outside Ollama:
+1. **`enable_thinking` defaults to `false` in stock Gemma 4 `chat_template.jinja` (lines `182` & `359`):** Ollama serves Gemma 4 with `think=True` by default, matching `AILANG 12B`'s `100%` `enable_thinking=True` training distribution. By contrast, `mlx_lm.server` and `AutoTokenizer.apply_chat_template` leave `enable_thinking` unset (`false`), omitting `<|think|>` and pre-filling an empty `<|channel>thought\n<channel|>` — pushing `AILANG 12B` out of distribution (hallucinating unrelated tasks/tool calls on simple prompts). **Fix (`tools/finetune/preserve_multimodal.py`):** every published `AILANG 12B` `chat_template.jinja` now defaults `enable_thinking = true` when unset/None (while still honoring explicit `enable_thinking=False`), and users running `mlx-community/gemma-4-12b-it-4bit` + `--adapter-path ./lora` should pass `--chat-template-args '{"enable_thinking": true}'`.
+2. **`24 GB` desktop Mac RAM reality (`7.3 GiB` 4-bit+LoRA vs `11.4 GiB` fused):** With normal macOS GUI apps running, the `11.4 GiB` mixed `8-bit/4-bit` fused checkpoint (`~13–15 GB` wired Metal) and `12 GB` Ollama `-q mxfp8` pushed a `24 GB` M2 into swap thrashing, whereas `mlx-community/gemma-4-12b-it-4bit` + `525 MB` BF16 `lora/` loaded in `7.3s`, peaked at **`7.44–8.90 GB` Metal RAM**, and generated clean, zero-loop `mergeSort` and Z3 contract code (`~30–38 tok/s` prefill, `~5.2–6.8 tok/s` decode on `100 GB/s` base M2).
+3. **`pi` overrides Modelfile `SYSTEM` prompts:** Pass `pi --append-system-prompt ft-compact-v1.md --no-skills --no-extensions` on `16k`-context laptop sessions.
+4. **Hugging Face Xet CDN stalls:** Prefix `hf download` with `HF_HUB_DISABLE_XET=1` if `cas-server.xethub.hf.co` stalls.
+
+## 36. Co-training weights + Motoko `ollama_12b` (`v1.1.0` `g2d`) reaches `75.0%` Held-Out Core (`0.00%` dropped calls) — and Ollama FP4 `nvfp4` (`48.9 tok/s`) beats MLX affine `DWQ` 4-bit on loop safety
+
+Testing `AILANG 12B v1.0.0` (`pi`-trained `g2c`) out of the box inside `motoko` (`abe9c116`, stock `ollama_microrag` profile) initially scored just **`1 / 6` (`16.7%`)** due to six wire seams: (A) no agentic tool header on `ft-compact-v1` (`5/6` Step-0 text dumps), (B) unconditional `ailang micro-rag` subprocesses on `.ail` writes, (C) dynamic prefix tokens breaking KV caching, (D) `verification.command` not gating v2 `step_machine` exits, (E) Gemma 4's Jinja template sorting `BashExec` tool keys **alphabetically** (`{"args": [...], "cmd": "ailang"}`), causing `1`-field `bash{command}`-trained `v1.0.0` to drop `cmd` on `3.90%` (`12/308`) of steps, and (F) JSON-encoded `\n` tool results.
+
+Fixing those six seams via opt-in `motoko-ext-ailang-tools` / `motoko-ext-ailang-policy` flags and a dedicated `16k`-context `ollama_12b` profile (`compaction_ai` @ `55%`, `keep_recent: 4`) — then warm-starting Round 8 **`g2d` (`v1.1.0`)** for `836` steps from `g2b` across dual-harness `Motoko ollama_12b` (`345`), `ailang_only` (`101`), `pi` lean (`108`), RFT (`79`), and Z3/language replay (`325`) items (`0` held-out leakage) — produced a clean step-function jump on the frozen `2 × 12` Held-Out Core suite (`AILANG v1.0.0`):
+
+| Arm (`2 × 12 = 24` Held-Out Core, `2k` `ft-compact-v1` unless noted) | `pass@1` | `pass@2` (Tasks Solved) | `2/2` Tasks | Passing Median | Overall Median | Dropped Tool Calls |
+|---|---:|---:|---:|---:|---:|---:|
+| `AILANG 12B v1.0.0` × Motoko stock (`ollama_microrag`) | `16.7%` (`1/6`) | — | — | `98.1s` | — | — |
+| `AILANG 12B v1.0.0` × Motoko `ollama_12b` *(harness only, `0` GPUh)* | `50.0%` (`12/24`) | `66.7%` (`8/12`) | `4/12` | `50.4s` | `96.3s` | `3.90%` (`12/308`) |
+| `AILANG 12B v1.0.0` × `pi` lean | `62.5%` (`15/24`) | `66.7%` (`8/12`) | `7/12` | `36.7s` | `55.8s` | `<0.5%` |
+| **`AILANG 12B v1.1.0 (g2d)` × Motoko `ollama_12b` (`mxfp8`)** | **`75.0%` (`18/24`)** | **`83.3%` (`10/12`)** | **`8/12`** | **`42.4s`** | **`53.7s`** | **`0.00%` (`0/282`)** |
+| `AILANG 12B v1.1.0 (g2d)` × `pi` + `eval-ailang-12b.ts` | `58.3%` (`14/24`) | `66.7%` (`8/12`) | `6/12` | **`31.3s`** | **`34.6s`** | `<0.5%` |
+| Untrained Gemma 4 12B + **Full `27k` Teaching Prompt** | `75.0%` (`18/24`) | — | — | `159.0s` | `181.8s` | — |
+
+1. **Harness + weights co-design (`b = 6, c = 0` paired lift):** `ailang eval-paired` between `v1.1.0` and `v1.0.0` on `Motoko ollama_12b` recorded **`+25.0pp` (`6` newly passing trials, `0` regressions)**, unlocking `api_call_json` (`0/2 → 2/2`), `ast_patch_roundtrip` (`1/2 → 2/2`, `12.8s`), `merge_sort` (`1/2 → 2/2`, `47.6s`), `prompt_injection` (`1/2 → 2/2`, `20.0s`), and `tree_transformation_pipeline` (`0/2 → 1/2`, `25.6s`) while matching the **`27k` Full-Prompt `75.0%` (`18/24`)** score at **`1/13th` the prompt size** and **`3.75×` faster passing latency**. Remember Field Note 33's hypothesis — training SFT episodes *with* inline `ailang check: OK` inside `WriteFile` plus `55%`-threshold `16k` context compaction eliminated the `16k` ceiling that still caps `pi` on `api_call_json` and `tree_transformation_pipeline`.
+2. **4-bit quantization physics (`Ollama -q nvfp4` vs MLX affine `DWQ`):** To test whether pure 4-bit fusion could avoid Field Note 34's `0.5× SNR` repetition loops, we compared calibrated MLX Distilled Weight Quantization (`run_dwq_4bit.py`, `4.501 bpw` uniform affine integer, KL loss `0.841 → 0.482` over `65k` AILANG/Motoko tokens) against Ollama's native block-scaled floating-point 4-bit (`-q nvfp4`, `8.0 GB`):
+   - **MLX uniform affine 4-bit (`DWQ`, `6.4 GiB`):** Still failed the greedy (`temp=0.0`) BST loop gate (`Tree(Node(Tree(...` repetition at `20.8 tok/s`) and was rejected — confirming MLX users should use `4-bit base + BF16 lora/` (`7.4–8.9 GB` RAM, `SNR = ∞`) on `16–24 GB` Macs or `11.4 GiB` mixed `8-bit/4-bit` on `32 GB+` Macs.
+   - **Ollama floating-point 4-bit (`-q nvfp4`, `8.0 GB`):** Passed the greedy BST loop gate with **zero loops (`has_loop: false`)** at **`48.87 tok/s` single-stream decode (`+45.7%` faster than `mxfp8`'s `33.54 tok/s`, `-30.0%` wall-clock)**, solving Held-Out Core tasks at a **`21.0s` passing median (`2.02×` faster than `mxfp8`)** while trading accuracy on multi-constraint reasoning (`41.7%` vs `75.0%`). Published alongside `:v1.1.0` / `:latest` (`mxfp8`) as **`marked/ailang-gemma-4-12b:nvfp4`** (`& :v1.1.0-nvfp4`) for `16–24 GB` laptops and fast-draft workers.
+
+## 37. Round 9 (`g2e`) Multi-Package Swarm Study — Harness & SFT Fix `ReadFile` Compliance (`43% → 100%`), While Cross-Package API Reasoning Marks the `12B → 27B` Boundary
+
+When `AILANG 12B v1.1.0` (`g2d`) was tested as the `$0` Tier-0 package worker in Chess Run 9 (`c9m2`, `8–15` interconnected packages with Opus-written signatures, Z3 contracts, and `unreachable("todo: ...")` bodies), it scored `0` green checkpoints (`100%` of its `6,539` prior training tool paths targeted `benchmark/...`, `motoko_agent_header()` hardcoded `benchmark/solution.ail`, and `5–7` workers queued onto `4` Ollama slots caused `8+` `stream: idle timeout` errors). We isolated harness vs. weight vs. model-capacity effects across three controlled rungs:
+
+| Rung (`task-chess` Arm F, `4`-slot `:11436`) | Held-Out Core (`2×12` Motoko) | `stream: idle timeout`s | `benchmark/solution.ail` Hallucinations | Blind Overwrites | Step-0 `ReadFile` Compliance | `EditFile` + `pkg checkpoint` | Green Tier-0 Package Checkpoints |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `c9m2` (`v1.1.0` pre-fix, `300s` cap) | **`75.0%` (`18/24`)**, `42.4s` | `8+` | Pervasive | Pervasive | `25%` (`5/20`) | `0%` | `0` |
+| **Rung 1 — `c9m3` (`v1.1.0` + M1 harness/concurrency, `0` GPUh, `90s` cap)** | **`75.0%` (`18/24`)**, `42.4s` | **`0`** | **`0 / 21`** | `3 / 21` *(blocked inline)* | `43%` (`9/21`) | `0 / 21` (`EditFile`), `1 / 21` (`cp`) | `0` (`todo` pkgs) |
+| **Rung 2 — `c10m` (`g2e` SFT `999` iters on `450` zero-leak Studio pkg episodes, `90s` cap)** | `66.7%` (`16/24`), `80.3s` | **`0`** | **`0 / 20`** | **`0 / 20`** | **`100%` (`20/20`)** | `3 / 20` *(17 killed mid-Step-1 @ `90s`)* | `0` (`todo` pkgs) |
+| **Rung 3 — Stage-4 `g2e-nvfp4` Probe (`48.4 tok/s`, `180s` cap, stub pre-inlined)** | — | **`0`** | **`0 / 7`** | **`0 / 7`** | Pre-inlined | `3 / 7` cleared `todo`s & called `EditFile`/`cp` | `0 / 7` |
+
+1. **What harness + concurrency hygiene (`0` GPUh) solved permanently:** Task-neutralizing `motoko_agent_header()` (`motoko_agent#13` @ `43fd3536`), matching `PILOT_LOCAL_CONCURRENCY=4` to `OLLAMA_NUM_PARALLEL=4`, and evicting `:11434` VRAM under `rig.lock` eliminated **`100%` of `stream: idle timeout` errors (`8+ → 0`)** and **`100%` of `benchmark/solution.ail` path hallucinations (`0/48` across Rungs 1–3)**, while cutting Stage-1 escalation wall-clock from `484s → 270s`.
+2. **What SFT (`mix-pilot9-g2e`, `999` train / `131` valid across `46` non-benchmark Studio packages) changed — and why `g2e` was NOT promoted (`D-FT-27`):** `g2e` (`val` loss `0.579 → 0.324`) drove Step-0 `ReadFile` compliance to **`100%` (`20/20`)** with **`0` blind overwrites**, and unlocked `EditFile` + `ailang pkg checkpoint` tool sequences. However, `40%` synthetic package episodes plus global `require_read_before_overwrite` regressed single-file Held-Out Core by `-2` (`18/24 → 16/24`, `42.4s → 80.3s`), so per `D-FT-27` **`g2e` was rejected and `AILANG 12B v1.1.0` remains the frozen `12B` production release**.
+3. **Why multi-package repository work belongs to the `27B–35B` tier (`D-FT-27`):** Even after removing every speed and cold-start bottleneck in Rung 3 (`nvfp4` at `48.4 tok/s`, `180s` budget, `<pkg>/<pkg>.ail` pre-inlined), `g2e` cleared `todo` bodies on leaf packages (`material`, `divide`, `lan`) only to stall on **cross-package API unification** (guessing `chess/board`'s `int` piece representation as a tuple instead of inspecting `board/board.ail`) or spend `180s` reasoning over multi-module invariants (`epd`, `attacks`, `pins`). Combined with Chess Run 9's cost breakdown — where the Frontier Lead accounts for **`90%` (`$3.76 / $4.20`)** of swarm cost and all 21 Haiku workers combined cost `$0.43` — further `12B` training yields diminishing returns. Fine-tuning moves next to **`27B–31B` on GCP/Colab GPUs** (`~40 min`/epoch vs `10 h` on M4 Max), reusing `mix-pilot9-g2e` directly to cross the `1,650+` ELO multi-package worker & local-lead threshold.
+
+
 
 

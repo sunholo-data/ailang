@@ -43,6 +43,7 @@
       },
       "name": "dispatchAllTools",
       "type": "(list[string],(string)-\u003e())-\u003e()!{IO}",
+      "type_rows": "(list[string],(string)-\u003e()!{a})-\u003e()!{IO|a}",
       "effects": [
         "IO"
       ],
@@ -90,6 +91,7 @@
       },
       "name": "dispatchTool",
       "type": "(string,(string)-\u003e())-\u003e()!{IO}",
+      "type_rows": "(string,(string)-\u003e()!{a})-\u003e()!{IO|a}",
       "effects": [
         "IO"
       ],

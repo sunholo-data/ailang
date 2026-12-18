@@ -2,12 +2,16 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
+	"github.com/sunholo-data/ailang/internal/display"
 	"github.com/sunholo-data/ailang/internal/pipeline"
 	ailangTesting "github.com/sunholo-data/ailang/internal/testing"
 	"github.com/sunholo-data/ailang/internal/verification"
@@ -79,7 +83,7 @@ func languageCommands() []Command {
 			// code, same ai_check_exit_test.go contract.
 			Aliases:  []string{"ai-check"},
 			Language: true,
-			Summary:  "Type-check a file or directory (--verify adds contract verification)",
+			Summary:  "Type-check files or directories (--verify adds contract verification)",
 			Run: func(args []string) error {
 				if invokedAs == "ai-check" {
 					aiCheckCommand()
@@ -107,7 +111,7 @@ func languageCommands() []Command {
 			Name:     "inspect",
 			Group:    groupDev,
 			Language: true,
-			Summary:  "Semantic module X-ray (types, signatures, effects, contracts, calls)",
+			Summary:  "Semantic module X-ray (types, signatures, effects, contracts, calls; --state: implicit state machines)",
 			Run:      runInspectCommand,
 		},
 		{
@@ -330,11 +334,18 @@ func runTestCommand(args []string) error {
 
 	format := resolveTestFormat(*jsonFlag, *formatFlag)
 	if *packageFlag {
-		runPackageTests(paths[0], format, !*noColorFlag, *allowSkipsFlag, cfg)
+		runPackageTests(paths[0], format, testColor(*noColorFlag), *allowSkipsFlag, cfg)
 	} else {
-		runTestsV2(paths, format, !*noColorFlag, *allowSkipsFlag, cfg)
+		runTestsV2(paths, format, testColor(*noColorFlag), *allowSkipsFlag, cfg)
 	}
 	return nil
+}
+
+// testColor is whether `ailang test`'s reporter (which writes to stdout) may
+// colour: --no-color forces it off, and so does the shared TTY + NO_COLOR
+// decision — a piped `ailang test` used to carry raw escapes.
+func testColor(noColorFlag bool) bool {
+	return !noColorFlag && display.ColorEnabledFor(os.Stdout)
 }
 
 // resolveTestFormat collapses `ailang test`'s two output-format spellings onto
@@ -414,9 +425,7 @@ func runCheckCommand(args []string) error {
 	allowInconclusiveCheck := checkFS.Bool("allow-inconclusive", false, "With --verify: "+allowInconclusiveFlagHelp)
 	fixCheck := checkFS.Bool("fix", false, "Apply compiler-verified mechanical quick-fixes in place before checking")
 
-	// Flags may follow the file (`check f.ail --verify`): they used to be read
-	// as further positionals and dropped. A second file still only checks the
-	// first outside --verify (pre-existing; refused under --verify below).
+	// Flags may follow the paths (`check f.ail --verify`, `check a.ail b.ail --json`).
 	parseInterspersed(checkFS, args)
 	if (*verifyStrictCheck || *allowInconclusiveCheck) && !*verifyCheck {
 		fmt.Fprintf(os.Stderr, "%s: --strict and --allow-inconclusive apply to contract verification; add --verify\n", red("Error"))
@@ -459,6 +468,15 @@ func runCheckCommand(args []string) error {
 
 	// --package mode: check a package directory using ailang.toml
 	if *packageCheck {
+		if checkFS.NArg() > 1 {
+			fmt.Fprintf(os.Stderr, "%s: check --package checks one directory at a time; %q would not be checked (only %q would be).\n",
+				red("Error"), checkFS.Arg(1), checkFS.Arg(0))
+			os.Exit(2)
+		}
+		if checkFixMode {
+			fmt.Fprintf(os.Stderr, "%s: --fix is not supported with --package (run 'ailang check --fix <dir>' instead)\n", red("Error"))
+			os.Exit(2)
+		}
 		dir := "."
 		if checkFS.NArg() >= 1 {
 			dir = checkFS.Arg(0)
@@ -469,7 +487,7 @@ func runCheckCommand(args []string) error {
 
 	if checkFS.NArg() < 1 {
 		fmt.Fprintf(os.Stderr, "%s: missing file or directory argument\n", red("Error"))
-		fmt.Println("Usage: ailang check [options] <file.ail|directory>")
+		fmt.Println("Usage: ailang check [options] <file.ail|directory> [file.ail|directory ...]")
 		fmt.Println()
 		fmt.Println("Options:")
 		fmt.Println("  --strict-syntax    Disable syntactic sugar (require canonical syntax)")
@@ -483,10 +501,19 @@ func runCheckCommand(args []string) error {
 		fmt.Println("  --strict-bytecode  Also compile to bytecode; BC001 for each evaluator-only function")
 		fmt.Println("  --fix              Apply compiler-verified mechanical quick-fixes in place before checking")
 		fmt.Println()
-		fmt.Println("If a directory is given, all .ail files are checked recursively.")
+		fmt.Println("Every path given is checked; directories are walked recursively for .ail files.")
 		os.Exit(1)
 	}
-	checkFile(checkFS.Arg(0), *strictSyntaxCheck, *relaxModulesCheck, *timeoutCheck, *debugCompileCheck, machineFormat, *quietCheck)
+	if checkStrictBytecode && checkFS.NArg() > 1 {
+		fmt.Fprintf(os.Stderr, "%s: check --strict-bytecode checks one file at a time; %q would not be checked (only %q would be). Run it once per file.\n",
+			red("Error"), checkFS.Arg(1), checkFS.Arg(0))
+		os.Exit(2)
+	}
+	if checkFS.NArg() == 1 {
+		checkFile(checkFS.Arg(0), *strictSyntaxCheck, *relaxModulesCheck, *timeoutCheck, *debugCompileCheck, machineFormat, *quietCheck)
+	} else {
+		checkPaths(checkFS.Args(), *strictSyntaxCheck, *relaxModulesCheck, *timeoutCheck, *debugCompileCheck, machineFormat, *quietCheck)
+	}
 	return nil
 }
 
@@ -509,7 +536,19 @@ func runIfaceCommand(args []string) error {
 
 // runDumpIfaceCommand is `ailang internal-dump-iface`, moved verbatim out of
 // main.go's switch.
+//
+// Single-module form:
+//
+//	ailang internal-dump-iface <package-dir> <module-path>
+//
+// Batch form (builds all listed modules in one process, sharing runtime init
+// and compile caches, and emits a JSON map of modulePath -> InterfaceJSON):
+//
+//	ailang internal-dump-iface --batch [--per-module <duration>] <package-dir> <module-path>...
 func runDumpIfaceCommand(args []string) error {
+	if len(args) > 0 && args[0] == "--batch" {
+		return runDumpIfaceBatch(args[1:])
+	}
 	if len(args) != 2 {
 		fmt.Fprintln(os.Stderr, "Usage: ailang internal-dump-iface <package-dir> <module-path>")
 		os.Exit(1)
@@ -520,5 +559,61 @@ func runDumpIfaceCommand(args []string) error {
 		os.Exit(1)
 	}
 	fmt.Println(string(jsonBytes))
+	return nil
+}
+
+func runDumpIfaceBatch(args []string) error {
+	fs := flag.NewFlagSet("internal-dump-iface --batch", flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+	perModuleStr := fs.String("per-module", "", "Optional per-module compile timeout (e.g. 10s)")
+	if err := fs.Parse(args); err != nil {
+		os.Exit(1)
+	}
+	pos := fs.Args()
+	if len(pos) < 2 {
+		fmt.Fprintln(os.Stderr, "Usage: ailang internal-dump-iface --batch [--per-module <dur>] <package-dir> <module-path>...")
+		os.Exit(1)
+	}
+	var perModule time.Duration
+	if *perModuleStr != "" {
+		d, err := time.ParseDuration(*perModuleStr)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "%s: invalid --per-module duration %q: %v\n", red("Error"), *perModuleStr, err)
+			os.Exit(1)
+		}
+		perModule = d
+	}
+
+	packageDir := pos[0]
+	modules := pos[1:]
+	results := make(map[string]json.RawMessage, len(modules))
+	for _, modulePath := range modules {
+		if _, dup := results[modulePath]; dup {
+			continue
+		}
+		modCtx := context.Background()
+		cancel := func() {}
+		if perModule > 0 {
+			modCtx, cancel = context.WithTimeout(modCtx, perModule)
+		}
+		jsonBytes, err := pipeline.BuildCanonicalJSON(modCtx, packageDir, modulePath)
+		timedOut := perModule > 0 && errors.Is(modCtx.Err(), context.DeadlineExceeded)
+		cancel()
+		if timedOut {
+			fmt.Fprintf(os.Stderr, "%s: building interface for module %q timed out after %s\n", red("Error"), modulePath, perModule)
+			os.Exit(1)
+		}
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "%s: build interface for module %q: %v\n", red("Error"), modulePath, err)
+			os.Exit(1)
+		}
+		results[modulePath] = json.RawMessage(jsonBytes)
+	}
+	out, err := json.Marshal(results)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "%s: encode batch interfaces: %v\n", red("Error"), err)
+		os.Exit(1)
+	}
+	fmt.Println(string(out))
 	return nil
 }

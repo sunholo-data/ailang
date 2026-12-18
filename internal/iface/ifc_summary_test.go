@@ -19,7 +19,7 @@ func TestIFCSummaryBuilder(t *testing.T) {
 	file := &ast.File{Funcs: []*ast.FuncDecl{{Name: "gate", Params: []*ast.Param{{Name: "input", Type: &ast.LabelledType{Base: &ast.SimpleType{Name: "string"}, Refinement: &ast.RefinementExpr{NotLabel: "email"}}}}, ReturnType: &ast.SimpleType{Name: "string"}, Body: &ast.FuncCall{Func: &ast.Identifier{Name: "producer"}}}}}
 	imported := types.EmptyIFCSummary()
 	imported.Intrinsic = types.EncodeIFCLabel(types.LabelConst("secret"))
-	got, err := NewBuilder("test/lib", env).WithIFCImports(map[string]*types.ImportedIFCSig{"producer": imported}).Build(prog, nil, file)
+	got, err := NewBuilder("test/lib", env).WithIFCImports(types.IFCImports{Sigs: map[string]*types.ImportedIFCSig{"producer": imported}}).Build(prog, nil, file)
 	if err != nil {
 		t.Fatal(err)
 	}

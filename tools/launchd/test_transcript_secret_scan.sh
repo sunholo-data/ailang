@@ -2,13 +2,15 @@
 # shellcheck disable=SC2016
 # Synthetic fixtures only. Positional scanner/driver copies and optional arm name
 # make killing mutations possible without editing or sourcing the live driver.
-HERE=$(cd "$(dirname "$0")" && pwd)
+HERE=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$HERE/lib/test-tmp.sh" || exit 1
 SCANNER=${1:-$HERE/transcript-secret-scan.sh}
 DRIVER=${2:-$HERE/mission-control.sh}
 SELECT=${3:-}
 SCANNER=$(cd "$(dirname "$SCANNER")" && pwd)/$(basename "$SCANNER")
 DRIVER=$(cd "$(dirname "$DRIVER")" && pwd)/$(basename "$DRIVER")
-LAB=$(mktemp -d /tmp/transcript-scan-suite.XXXXXX) || exit 2
+LAB=$(mc_test_mktemp_d transcript-secret-scan /tmp) || exit 2
 trap 'rm -rf "$LAB"' EXIT
 # Set these before any code under test, including extraction/helper invocations.
 HOME="$LAB/home" TMPDIR="$LAB/tmp" AILANG_STATE_DIR="$LAB/state"; export HOME TMPDIR AILANG_STATE_DIR
@@ -598,7 +600,7 @@ arms='Size_read_failure Snapshot_contract Snapshot_metadata_only Snapshot_no_val
 pass=0 fail=0
 for name in $arms; do
   [ -z "$SELECT" ] || [ "$SELECT" = "$name" ] || continue
-  t=$(mktemp -d "$LAB/arm.XXXXXX") || exit 2
+  t=$(mc_test_mktemp_d transcript-secret-scan-arm "$LAB") || exit 2
   (
     set -e
     HOME="$t/home" TMPDIR="$t/tmp" PATH="$t/bin:$BASE_PATH" AILANG_STATE_DIR="$t/state"

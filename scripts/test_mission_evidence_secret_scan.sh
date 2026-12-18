@@ -3,7 +3,10 @@
 set +x
 umask 077
 
-helper="$(cd "$(dirname "$0")" && pwd)/mission_evidence_secret_scan.sh"
+suite_dir=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$suite_dir/../tools/launchd/lib/test-tmp.sh" || exit 1
+helper="$suite_dir/mission_evidence_secret_scan.sh"
 selected=''
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -14,7 +17,7 @@ while [ "$#" -gt 0 ]; do
 done
 case "$helper" in /*) ;; *) helper="$PWD/$helper" ;; esac
 
-suite=$(mktemp -d "${TMPDIR:-/tmp}/evidence-scan-test.XXXXXX") || exit 2
+suite=$(mc_test_mktemp_d mission-evidence-secret-scan) || exit 2
 worker_pid=''
 helper_pid=''
 cleanup() {
@@ -50,7 +53,7 @@ fail() {
 }
 
 begin_case() {
-  fixture=$(mktemp -d "$suite/case.XXXXXX") || exit 2
+  fixture=$(mc_test_mktemp_d mission-evidence-secret-scan-case "$suite") || return 1
   fixture_home="$fixture/home"
   fixture_tmp="$fixture/tmp"
   mkdir -p "$fixture_home/.config/ailang" "$fixture_tmp" || exit 2
@@ -109,7 +112,7 @@ finish_case() {
 control_export() { printf 'CONTROL_TOKEN=%s\n' "$control" >> "$exports"; }
 
 arm_clean_dir() {
-  begin_case
+  begin_case || exit 2
   control_export
   mkdir -p "$fixture/tree/sub"
   printf 'credential name only: CONTROL_TOKEN\n' > "$fixture/tree/one"
@@ -121,7 +124,7 @@ arm_clean_dir() {
 }
 
 arm_file_value() {
-  begin_case
+  begin_case || exit 2
   control_export
   printf '  # comment\n\n  export FROM_FILE="%s"\n' "$literal" > "$config"
   printf '\000prefix %s suffix\377\n' "$literal" > "$fixture/evidence"
@@ -133,7 +136,7 @@ arm_file_value() {
 }
 
 arm_env_only() {
-  begin_case
+  begin_case || exit 2
   control_export
   printf 'CLAUDE_CODE_OAUTH_TOKEN=%s\nfixture_password=%s\n' "$oauth" "$lower" >> "$exports"
   printf '%s and %s\n' "$oauth" "$lower" > "$fixture/evidence"
@@ -145,7 +148,7 @@ arm_env_only() {
 }
 
 arm_make_dump() {
-  begin_case
+  begin_case || exit 2
   printf "SHARED_KEY='%s'\n" "$from_file" > "$config"
   printf 'SHARED_KEY=%s\nBOTH_SECRET=%s\n' "$from_env" "$from_env" >> "$exports"
   printf 'NAME = %s\n' "$from_file" > "$fixture/file-dump"
@@ -159,7 +162,7 @@ arm_make_dump() {
 }
 
 arm_short_value() {
-  begin_case
+  begin_case || exit 2
   control_export
   printf 'SHORT_SECRET=%s\n' "$short" > "$config"
   printf '%s\n' "$short" > "$fixture/evidence"
@@ -170,7 +173,7 @@ arm_short_value() {
 }
 
 arm_zero_values() {
-  begin_case
+  begin_case || exit 2
   printf 'NOPE=%s\n' "$short" > "$config"
   : > "$fixture/evidence"
   run_helper evidence
@@ -179,7 +182,7 @@ arm_zero_values() {
 }
 
 arm_control() {
-  begin_case
+  begin_case || exit 2
   control_export
   : > "$fixture/evidence"
   run_helper evidence
@@ -189,7 +192,7 @@ arm_control() {
 
 # Positive assertions for the disposable broken-matcher probe.
 arm_broken_matcher() {
-  begin_case
+  begin_case || exit 2
   control_export
   : > "$fixture/evidence"
   run_helper evidence
@@ -198,7 +201,7 @@ arm_broken_matcher() {
 }
 
 arm_unreadable_path() {
-  begin_case
+  begin_case || exit 2
   control_export
   : > "$fixture/locked"
   chmod 000 "$fixture/locked" || exit 2
@@ -210,7 +213,7 @@ arm_unreadable_path() {
     verdict unreadable-verdict instrument-failure 1 0 0 ok
     finish_case
   fi
-  begin_case
+  begin_case || exit 2
   control_export
   printf '%s\n' "$control" > "$fixture/leaking"
   run_helper absent leaking
@@ -220,7 +223,7 @@ arm_unreadable_path() {
 }
 
 arm_symlinked_prefix() {
-  begin_case
+  begin_case || exit 2
   control_export
   mkdir "$fixture/real" || exit 2
   printf 'clean\n' > "$fixture/real/clean.txt"
@@ -252,7 +255,7 @@ arm_symlinked_prefix() {
 }
 
 arm_invalid_inputs() {
-  begin_case
+  begin_case || exit 2
   control_export
   printf 'BROKEN="unterminated\n' > "$config"
   : > "$fixture/evidence"
@@ -261,7 +264,7 @@ arm_invalid_inputs() {
   verdict malformed-source-verdict instrument-failure 1 0 0 failed
   finish_case
 
-  begin_case
+  begin_case || exit 2
   control_export
   mkdir "$fixture/tree"
   mkfifo "$fixture/tree/pipe"
@@ -273,7 +276,7 @@ arm_invalid_inputs() {
   verdict unsafe-input-verdict instrument-failure 1 1 0 ok
   finish_case
 
-  begin_case
+  begin_case || exit 2
   control_export
   mkdir "$fixture/bin" || exit 2
   cat > "$fixture/bin/python3" <<'WORKER'
@@ -290,7 +293,7 @@ WORKER
 }
 
 arm_output_guard() {
-  begin_case
+  begin_case || exit 2
   control_export
   printf 'PATH_TOKEN=%s\n' "$hidden" >> "$exports"
   printf '%s\n' "$control" > "$fixture/name-$hidden"
@@ -305,7 +308,7 @@ arm_output_guard() {
 
 # Kills skipping filesystem entry name matching while still scanning file contents.
 arm_name_value() {
-  begin_case
+  begin_case || exit 2
   control_export
   printf 'PATH_TOKEN=%s\n' "$hidden" >> "$exports"
   mkdir -p "$fixture/dn" "$fixture/tree/sub-$hidden" || exit 2
@@ -332,7 +335,7 @@ arm_name_value() {
 }
 
 arm_interrupted() {
-  begin_case
+  begin_case || exit 2
   control_export
   : > "$fixture/evidence"
   mkdir "$fixture/bin"
@@ -495,7 +498,7 @@ PYTHON
 }
 
 arm_tar() {
-  begin_case
+  begin_case || exit 2
   control_export
   write_archive_fixtures tar || exit 2
   run_helper bundle.tar renamed.bin
@@ -505,7 +508,7 @@ arm_tar() {
 }
 
 arm_tgz() {
-  begin_case
+  begin_case || exit 2
   control_export
   write_archive_fixtures tgz || exit 2
   run_helper cross.TGZ bundle.tar.gz
@@ -521,7 +524,7 @@ arm_zip() {
     arm_skipped=1
     return
   fi
-  begin_case
+  begin_case || exit 2
   control_export
   write_archive_fixtures zip || exit 2
   unzip -tqq "$fixture/bundle.zip" >/dev/null 2>&1 || { fail deflated-zip-fixture; return; }
@@ -534,7 +537,7 @@ arm_zip() {
 arm_nested_archive() {
   local archive
   for archive in by-name.tar by-header.tar; do
-    begin_case
+    begin_case || exit 2
     control_export
     write_archive_fixtures nested || exit 2
     run_helper "$archive"
@@ -548,7 +551,7 @@ arm_nested_archive() {
 # Kills dropping the unsupported-compression magic check from archive detection.
 arm_compressed_unsupported() {
   local artifact
-  begin_case
+  begin_case || exit 2
   control_export
   write_archive_fixtures compressed-unsupported || exit 2
   for artifact in plain.bz2 plain.xz bundle.tar.bz2 bundle.tar.xz frame.zst archive.7z \
@@ -563,7 +566,7 @@ arm_compressed_unsupported() {
 arm_bad_archive() {
   local archive scanned hits
   for archive in bad.tar short-end.tar bad-trailer.tgz missing-trailer.tgz missing-end.zip crc.zip; do
-    begin_case
+    begin_case || exit 2
     control_export
     write_archive_fixtures bad || exit 2
     case "$archive" in
@@ -578,7 +581,7 @@ arm_bad_archive() {
 }
 
 arm_member_name() {
-  begin_case
+  begin_case || exit 2
   control_export
   printf 'PATH_TOKEN=%s\n' "$hidden" >> "$exports"
   write_archive_fixtures member-name || exit 2
@@ -590,7 +593,7 @@ arm_member_name() {
 }
 
 arm_archive_links() {
-  begin_case
+  begin_case || exit 2
   control_export
   write_archive_fixtures links || exit 2
   run_helper link.tar link.zip

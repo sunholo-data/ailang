@@ -39,6 +39,19 @@ var (
 func executeCloudTask(ctx context.Context, taskID, agentID, repoURL, baseBranch, directive, provider, pluginRepo, model, timeoutStr string) (outBranch string, outResult *executor.Result, outEvidence gitEvidence, outErr error) {
 	// The wrapper's own write intents (open_pr, auto-merge), for the completion.
 	var intents []pubsub.WriteIntentRecord
+	// A run that stopped on a cap (M8): its signal and handoff notes ride every
+	// return's evidence, so the completion reports them whatever happens after.
+	var capSignal, handoffNotes string
+	// The shift-facts header version the agent actually ran under (M9): set
+	// only once the executor ran with a header, so a deterministic path that
+	// called no model banks none.
+	var headerVersion string
+	defer func() {
+		if capSignal != "" {
+			outEvidence.CapSignal, outEvidence.HandoffNotes = capSignal, handoffNotes
+		}
+		outEvidence.HeaderVersion = headerVersion
+	}()
 	inputs, err := messaging.DecodeTaskInputs([]byte(config.TaskInputs()))
 	if err != nil {
 		return "", nil, gitEvidence{}, fmt.Errorf("AILANG_TASK_INPUTS: %w", err)
@@ -293,7 +306,18 @@ func executeCloudTask(ctx context.Context, taskID, agentID, repoURL, baseBranch,
 
 		fmt.Printf("execute-job: running %s executor (unified path)\n", provider)
 		execResult, execErr = runExecutorFn(ctx, execWorkDir, provider, directive, taskID, pluginDir, model, timeoutStr, repoURL)
-		if execErr != nil {
+		if config.ShiftFacts() != "" {
+			headerVersion = config.ShiftFactsVersion()
+		}
+		// A cap is not a failure (M8): keep the work, push it, open no PR, and
+		// let the coordinator escalate. Checked whether or not the executor
+		// returned an error, because a capped run with no error string would
+		// otherwise be published as completed and opened as a PR.
+		if sig, capped := executor.CapSignal(execResult); capped {
+			capSignal = sig
+			fmt.Printf("execute-job: %s stopped on a cap (%s) — keeping its work and escalating (%v)\n", provider, sig, execErr)
+			handoffNotes = capHandoffNotes(ctx, execWorkDir, provider, taskID, pluginDir, model, repoURL, sig, execResult)
+		} else if execErr != nil {
 			return branchName, execResult, gitEvidence{}, fmt.Errorf("executor failed: %w", execErr)
 		}
 
@@ -462,7 +486,9 @@ func executeCloudTask(ctx context.Context, taskID, agentID, repoURL, baseBranch,
 		// A direct-push agent (skip_approval, committing onto merge_branch itself)
 		// has no head/base pair to open a PR between, and GitHub answers 422; skip
 		// it rather than log a failure for working as designed.
-		if !branchWantsPR(branchName, baseBranch) {
+		if capSignal != "" {
+			fmt.Printf("execute-job: capped run (%s) — branch %s holds the work; no PR for unfinished work\n", capSignal, branchName)
+		} else if !branchWantsPR(branchName, baseBranch) {
 			fmt.Printf("execute-job: %s IS the base branch (direct-push agent) — no PR to open\n", branchName)
 		} else {
 			recs, prErr := openPullRequestFn(ctx, workDir, branchName, taskID, agentID, baseBranch, directive)

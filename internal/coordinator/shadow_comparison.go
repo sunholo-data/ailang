@@ -49,6 +49,13 @@ type ShadowRunResult struct {
 	ArtifactGCSPath string    `json:"artifact_gcs_path,omitempty"`
 	ErrorMsg        string    `json:"error_msg,omitempty"`
 	CompletedAt     time.Time `json:"completed_at"`
+	// HarmClass and MisspentUSD are the side's harm record, copied from its
+	// task's ledger (W4). Absent on comparisons written before M6: unclassified.
+	HarmClass   string  `json:"harm_class,omitempty"`
+	MisspentUSD float64 `json:"misspent_usd,omitempty"`
+	// HeaderVersion is the shift-facts header the side ran under (M9; D5's
+	// before/after). Absent = no header: every comparison before M9.
+	HeaderVersion string `json:"header_version,omitempty"`
 }
 
 // ShadowComparison pairs a primary task with its shadow, keyed by the primary's

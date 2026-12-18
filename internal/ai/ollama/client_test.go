@@ -2,12 +2,14 @@ package ollama
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/sunholo-data/ailang/internal/ai"
@@ -192,5 +194,341 @@ func TestClient_Generate_WireShape(t *testing.T) {
 	}
 	if resp.InputTokens != 33 || resp.OutputTokens != 6 {
 		t.Errorf("token tally = (%d, %d), want (33, 6)", resp.InputTokens, resp.OutputTokens)
+	}
+}
+
+// TestClient_Generate_ThinkingOnlyPopulatesReasonTokens verifies that when a
+// hybrid thinking model (e.g. Gemma 4) emits all tokens inside resp.Thinking
+// without closing <channel|> into resp.Response, ReasonTokens is populated so
+// downstream eval_harness.IsReasoningStall classifies the empty reply accurately
+// instead of passing 0-byte code to `ailang run` (Round 7 Field Notes 30-31).
+func TestClient_Generate_ThinkingOnlyPopulatesReasonTokens(t *testing.T) {
+	restore := ai.OverrideReasoningCapabilitiesForTest(map[string]map[string]map[string]bool{
+		"ollama": {
+			"gemma4-12b": {ai.ReasoningEffortOff: true},
+		},
+	})
+	defer restore()
+
+	var body string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		body = string(b)
+		w.Header().Set("Content-Type", "application/x-ndjson")
+		_, _ = w.Write([]byte(`{"model":"gemma4-12b","created_at":"2026-12-03T04:00:00Z","response":"","thinking":"module benchmark/solution","done":false}` + "\n"))
+		_, _ = w.Write([]byte(`{"model":"gemma4-12b","created_at":"2026-12-03T04:00:01Z","response":"","thinking":"\nexport func main() -> int = 1","done":true,"done_reason":"stop","prompt_eval_count":120,"eval_count":144}` + "\n"))
+	}))
+	defer srv.Close()
+	t.Setenv("OLLAMA_HOST", srv.URL)
+	c, err := NewClient(WithEndpoint(srv.URL))
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+	resp, err := c.Generate(context.Background(), &ai.Request{
+		Model:      "gemma4-12b",
+		UserPrompt: "solve task",
+		Options:    map[string]any{"reasoning_effort": "off"},
+	})
+	if err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	if !strings.Contains(body, `"think":false`) {
+		t.Errorf("expected think:false on wire when reasoning_effort=off; body=%s", body)
+	}
+	if resp.Text != "" {
+		t.Errorf("Text = %q, want empty", resp.Text)
+	}
+	if resp.OutputTokens != 144 || resp.ReasonTokens != 144 {
+		t.Errorf("OutputTokens=%d ReasonTokens=%d, want (144, 144)", resp.OutputTokens, resp.ReasonTokens)
+	}
+}
+
+func TestClient_Generate_VisionInputSuccess(t *testing.T) {
+	var tagsCalls, genCalls atomic.Int32
+	var gotBody struct {
+		Model  string   `json:"model"`
+		Prompt string   `json:"prompt"`
+		Images []string `json:"images"`
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/tags":
+			tagsCalls.Add(1)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"models":[{"name":"gemma4:e4b","model":"gemma4:e4b","digest":"sha256:aaa","capabilities":["completion","vision","audio","tools","thinking"]}]}`))
+		case "/api/generate":
+			genCalls.Add(1)
+			b, _ := io.ReadAll(r.Body)
+			if err := json.Unmarshal(b, &gotBody); err != nil {
+				t.Errorf("unmarshal generate body: %v", err)
+			}
+			w.Header().Set("Content-Type", "application/x-ndjson")
+			_, _ = w.Write([]byte(`{"model":"gemma4:e4b","created_at":"2026-12-03T04:00:00Z","response":"TOTAL $42.00","done":true,"done_reason":"stop","prompt_eval_count":180,"eval_count":9}` + "\n"))
+		default:
+			http.Error(w, "unexpected path "+r.URL.Path, http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	c, err := NewClient(WithFrozenEndpoint(srv.URL))
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+
+	h := c.NewHandler("ollama/gemma4:e4b")
+	resp, err := h.CallMediaResult("OCR this receipt", []ai.MediaPart{
+		{Kind: ai.MediaKindImage, Source: "UE5HLUJZVEVT", Mime: "image/png"},
+		{Kind: ai.MediaKindImage, Source: "data:image/jpeg;base64,SlBFRy1CWVRFUw==", Mime: "image/jpeg"},
+	}, "")
+	if err != nil {
+		t.Fatalf("CallMediaResult: %v", err)
+	}
+	if tagsCalls.Load() != 1 || genCalls.Load() != 1 {
+		t.Fatalf("calls = (tags:%d, gen:%d), want (1, 1)", tagsCalls.Load(), genCalls.Load())
+	}
+	if gotBody.Model != "gemma4:e4b" {
+		t.Errorf("wire model = %q, want gemma4:e4b", gotBody.Model)
+	}
+	if len(gotBody.Images) != 2 || gotBody.Images[0] != "UE5HLUJZVEVT" || gotBody.Images[1] != "SlBFRy1CWVRFUw==" {
+		t.Errorf("wire images = %#v, want [UE5HLUJZVEVT SlBFRy1CWVRFUw==]", gotBody.Images)
+	}
+	if resp.Text != "TOTAL $42.00" || resp.InputTokens != 180 || resp.OutputTokens != 9 || resp.TotalTokens != 189 {
+		t.Errorf("resp = %+v, want text=TOTAL $42.00 tokens=(180,9,189)", resp)
+	}
+}
+
+func TestClient_Generate_MalformedImageAbortsBeforeGenerate(t *testing.T) {
+	var genCalls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/tags":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"models":[{"name":"gemma4:e4b","model":"gemma4:e4b","capabilities":["completion","vision"]}]}`))
+		case "/api/generate":
+			genCalls.Add(1)
+			http.Error(w, "generate must not be called", http.StatusInternalServerError)
+		}
+	}))
+	defer srv.Close()
+
+	c, err := NewClient(WithFrozenEndpoint(srv.URL))
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+
+	_, err = c.Generate(context.Background(), &ai.Request{
+		Model:      "ollama/gemma4:e4b",
+		UserPrompt: "describe both",
+		InputMedia: []ai.MediaPart{
+			{Kind: ai.MediaKindImage, Source: "UE5HLUJZVEVT", Mime: "image/png"},
+			{Kind: ai.MediaKindImage, Source: "!!!not-base64!!!", Mime: "image/png"},
+		},
+	})
+	if err == nil {
+		t.Fatal("expected error for malformed base64 image, got nil")
+	}
+	var aiErr *ai.AIError
+	if !errors.As(err, &aiErr) || aiErr.Code != ai.CodeSchemaValidation || aiErr.Retryable {
+		t.Errorf("got err = %#v, want non-retryable SchemaValidation AIError", err)
+	}
+	if genCalls.Load() != 0 {
+		t.Errorf("generate was called %d times, want 0", genCalls.Load())
+	}
+}
+
+func TestClient_Generate_RefusesNonVisionTags(t *testing.T) {
+	tagsJSON := `{
+		"models": [
+			{"name":"qwen3:8b","model":"qwen3:8b","capabilities":["completion","tools","thinking"]},
+			{"name":"embeddinggemma-2:latest","model":"embeddinggemma-2:latest","capabilities":["embedding","vision","audio"]},
+			{"name":"legacy:7b","model":"legacy:7b"}
+		]
+	}`
+	var genCalls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/tags":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(tagsJSON))
+		case "/api/generate":
+			genCalls.Add(1)
+			http.Error(w, "generate must not be called", http.StatusInternalServerError)
+		}
+	}))
+	defer srv.Close()
+
+	c, err := NewClient(WithFrozenEndpoint(srv.URL))
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+
+	models := []string{
+		"ollama/qwen3:8b",
+		"ollama/embeddinggemma-2:latest",
+		"ollama/legacy:7b",
+		"ollama/unknown-tag:1b",
+	}
+	for _, model := range models {
+		t.Run(model, func(t *testing.T) {
+			_, err := c.Generate(context.Background(), &ai.Request{
+				Model:      model,
+				UserPrompt: "describe this",
+				InputMedia: []ai.MediaPart{
+					{Kind: ai.MediaKindImage, Source: "UE5HLUJZVEVT", Mime: "image/png"},
+				},
+			})
+			if err == nil {
+				t.Fatalf("expected ModelNoVision error for %q, got nil", model)
+			}
+			var aiErr *ai.AIError
+			if !errors.As(err, &aiErr) {
+				t.Fatalf("expected *ai.AIError, got %T: %v", err, err)
+			}
+			if aiErr.Code != ai.CodeModelNoVision || aiErr.Retryable {
+				t.Errorf("got AIError{Code:%q, Retryable:%v}, want non-retryable ModelNoVision", aiErr.Code, aiErr.Retryable)
+			}
+		})
+	}
+	if genCalls.Load() != 0 {
+		t.Errorf("generate was called %d times, want 0", genCalls.Load())
+	}
+}
+
+func TestClient_Generate_UnsupportedMediaPreservesLegacyErrorAndMakesNoHTTPRequest(t *testing.T) {
+	var totalCalls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		totalCalls.Add(1)
+		http.Error(w, "no HTTP call expected", http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+
+	c, err := NewClient(WithFrozenEndpoint(srv.URL))
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+
+	wantMsg := "ollama: callMediaResult / typed media input is not supported (use Gemini)"
+	cases := []struct {
+		name  string
+		media []ai.MediaPart
+	}{
+		{
+			name:  "file without slicing",
+			media: []ai.MediaPart{{Kind: ai.MediaKindFile, Source: "gs://eu-bucket/report.pdf", Mime: "application/pdf"}},
+		},
+		{
+			name:  "file with slicing",
+			media: []ai.MediaPart{{Kind: ai.MediaKindFile, Source: "https://example.com/x.xlsx", Mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", Options: `{"sheet_index":0}`}},
+		},
+		{
+			name:  "image with explicit resolution",
+			media: []ai.MediaPart{{Kind: ai.MediaKindImage, Source: "UE5HLUJZVEVT", Mime: "image/png", Resolution: "high"}},
+		},
+		{
+			name: "mixed image and file",
+			media: []ai.MediaPart{
+				{Kind: ai.MediaKindImage, Source: "UE5HLUJZVEVT", Mime: "image/png"},
+				{Kind: ai.MediaKindFile, Source: "gs://eu-bucket/report.pdf", Mime: "application/pdf"},
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := c.Generate(context.Background(), &ai.Request{
+				Model:      "ollama/gemma4:e4b",
+				UserPrompt: "summarize",
+				InputMedia: tc.media,
+			})
+			if err == nil {
+				t.Fatal("expected CapabilityNotSupported error, got nil")
+			}
+			var aiErr *ai.AIError
+			if !errors.As(err, &aiErr) {
+				t.Fatalf("expected *ai.AIError, got %T: %v", err, err)
+			}
+			if aiErr.Code != ai.CodeCapabilityNotSupported || aiErr.Retryable {
+				t.Errorf("got AIError{Code:%q, Retryable:%v}, want non-retryable CapabilityNotSupported", aiErr.Code, aiErr.Retryable)
+			}
+			if aiErr.Message != wantMsg {
+				t.Errorf("Message = %q, want exact legacy %q", aiErr.Message, wantMsg)
+			}
+		})
+	}
+	if totalCalls.Load() != 0 {
+		t.Errorf("expected 0 HTTP requests, got %d", totalCalls.Load())
+	}
+}
+
+func TestClient_Generate_PlainTextMakesNoTagsProbeAndOmitsImages(t *testing.T) {
+	var tagsCalls atomic.Int32
+	var gotBody string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/tags":
+			tagsCalls.Add(1)
+			http.Error(w, "tags must not be called for plain text", http.StatusInternalServerError)
+		case "/api/generate":
+			b, _ := io.ReadAll(r.Body)
+			gotBody = string(b)
+			w.Header().Set("Content-Type", "application/x-ndjson")
+			_, _ = w.Write([]byte(`{"model":"qwen3:8b","created_at":"2026-12-03T04:00:00Z","response":"ok","done":true,"prompt_eval_count":5,"eval_count":1}` + "\n"))
+		}
+	}))
+	defer srv.Close()
+
+	c, err := NewClient(WithFrozenEndpoint(srv.URL))
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+	resp, err := c.Generate(context.Background(), &ai.Request{
+		Model:      "ollama/qwen3:8b",
+		UserPrompt: "hi",
+	})
+	if err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	if resp.Text != "ok" {
+		t.Errorf("Text = %q, want ok", resp.Text)
+	}
+	if tagsCalls.Load() != 0 {
+		t.Errorf("tagsCalls = %d, want 0", tagsCalls.Load())
+	}
+	if strings.Contains(gotBody, `"images"`) {
+		t.Errorf("plain-text Generate body should omit images field; body = %s", gotBody)
+	}
+}
+
+func TestClient_Generate_ProbeTransportErrorSurfacesInternalAIError(t *testing.T) {
+	var genCalls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/tags":
+			http.Error(w, `{"error":"tags unavailable"}`, http.StatusInternalServerError)
+		case "/api/generate":
+			genCalls.Add(1)
+			http.Error(w, "generate must not be called", http.StatusInternalServerError)
+		}
+	}))
+	defer srv.Close()
+
+	c, err := NewClient(WithFrozenEndpoint(srv.URL))
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+	_, err = c.Generate(context.Background(), &ai.Request{
+		Model:      "ollama/gemma4:e4b",
+		UserPrompt: "describe",
+		InputMedia: []ai.MediaPart{{Kind: ai.MediaKindImage, Source: "UE5HLUJZVEVT", Mime: "image/png"}},
+	})
+	if err == nil {
+		t.Fatal("expected Internal error from probe failure, got nil")
+	}
+	var aiErr *ai.AIError
+	if !errors.As(err, &aiErr) || aiErr.Code != ai.CodeInternal || aiErr.Retryable {
+		t.Errorf("got err = %#v, want non-retryable Internal AIError", err)
+	}
+	if genCalls.Load() != 0 {
+		t.Errorf("generate was called %d times, want 0", genCalls.Load())
 	}
 }

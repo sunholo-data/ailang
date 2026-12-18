@@ -43,8 +43,17 @@ z3_hints: |
 task_prompt: |
   Implement a binary search tree with insert, search, and structural validation.
 
-  The BST must not allow duplicates. Implement the type and functions matching
-  the contract signatures above. The proof functions must always return true.
+  The BST must not allow duplicates. Define a type Tree with two constructors:
+  Leaf and Node(left: Tree, value: int, right: Tree), so the calls below work as written.
+  Implement these functions:
+    insert(t: Tree, v: int) -> Tree
+    contains(t: Tree, v: int) -> bool
+    size(t: Tree) -> int
+    isBST(t: Tree, lo: int, hi: int) -> bool    every value is strictly between lo and hi,
+                                                and left < node < right throughout
+    insertPreservesBST(v: int) -> bool          proof: inserting v into a valid BST gives a valid BST
+    insertThenFind(v: int) -> bool              proof: after inserting v, contains finds v
+  The two proof functions return a boolean that must be true.
   Use -999999 and 999999 as bounds for insertPreservesBST.
 
   Print (one per line):

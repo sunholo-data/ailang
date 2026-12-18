@@ -2,8 +2,11 @@
 # #1096: commits must count as work even when the executor leaves clean porcelain.
 set -u
 
-SUT="$(cd "$(dirname "$0")/../.." && pwd)/scripts/mission_pi_run.sh"
-TMP=$(mktemp -d)
+suite_dir=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$suite_dir/lib/test-tmp.sh" || exit 1
+SUT="$(cd "$suite_dir/../.." && pwd)/scripts/mission_pi_run.sh"
+TMP=$(mc_test_mktemp_d mission-pi-run-commits) || exit 1
 trap 'rm -rf "$TMP"' EXIT
 # Role scope must only inspect a fresh synthetic HOME, including startup controls.
 export HOME="$TMP/home" ZDOTDIR="$TMP/home/zdot" CODEX_HOME="$TMP/home/.codex"

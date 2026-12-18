@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net"
+	"strings"
 	"testing"
 )
 
@@ -110,5 +113,54 @@ func TestShouldRetry_UnknownAndNonTransient(t *testing.T) {
 		if ShouldRetry(err) {
 			t.Errorf("non-transient must not retry: %v", err)
 		}
+	}
+}
+
+func TestClassifyError_StatusZeroTransportProviderErrors(t *testing.T) {
+	cases := []struct {
+		name     string
+		cause    error
+		wantCode string
+	}{
+		{
+			name:     "dns lookup failure",
+			cause:    &net.DNSError{Err: "no such host", Name: "generativelanguage.googleapis.com"},
+			wantCode: CodeConnectionFailed,
+		},
+		{
+			name:     "net timeout",
+			cause:    &net.DNSError{Err: "i/o timeout", Name: "api.anthropic.com", IsTimeout: true},
+			wantCode: CodeTimeout,
+		},
+		{
+			name:     "proxy connection refused",
+			cause:    errors.New("proxyconnect tcp: dial tcp 127.0.0.1:9: connect: connection refused"),
+			wantCode: CodeConnectionFailed,
+		},
+		{
+			name:     "tls handshake failure",
+			cause:    errors.New("tls: failed to verify certificate: x509: certificate signed by unknown authority"),
+			wantCode: CodeConnectionFailed,
+		},
+		{
+			name:     "unexpected eof",
+			cause:    io.ErrUnexpectedEOF,
+			wantCode: CodeConnectionFailed,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := NewProviderError("gemini", 0, "request failed", tc.cause)
+			got := ClassifyError(err)
+			if got.Code != tc.wantCode {
+				t.Errorf("Code = %q, want %q (msg=%q)", got.Code, tc.wantCode, got.Message)
+			}
+			if !got.Retryable || !ShouldRetry(err) {
+				t.Errorf("transport error should be retryable (Retryable=%v ShouldRetry=%v)", got.Retryable, ShouldRetry(err))
+			}
+			if !strings.Contains(got.Message, tc.cause.Error()) {
+				t.Errorf("Message = %q, want to include cause %q", got.Message, tc.cause.Error())
+			}
+		})
 	}
 }

@@ -4,9 +4,11 @@ package ollama
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -80,16 +82,21 @@ func NewClient(opts ...ClientOption) (*Client, error) {
 		opt(c)
 	}
 
-	if envEndpoint := config.OllamaHost(); !c.frozenEndpoint && envEndpoint != "" {
-		c.endpoint = envEndpoint
+	var host *url.URL
+	if c.frozenEndpoint {
+		host = wire.ParseHost(c.endpoint)
+	} else {
+		if envEndpoint := config.OllamaHost(); envEndpoint != "" {
+			c.endpoint = envEndpoint
+		}
+		host = wire.ResolveHost(c.endpoint)
 	}
 
 	// The resolved endpoint is handed to the wire client explicitly. Before
 	// M-V1-SIMPLIFY-S4 M4 it was exported as OLLAMA_HOST for the whole
 	// process and read back through the SDK's ClientFromEnvironment — a
-	// process-wide side effect of constructing one client. The endpoint is
-	// taken verbatim (no quote stripping), as it always was on this path.
-	wc, err := wire.NewClient(wire.ParseHost(c.endpoint), riglock.WithLease(http.DefaultClient))
+	// process-wide side effect of constructing one client.
+	wc, err := wire.NewClient(host, riglock.WithLease(http.DefaultClient))
 	if err != nil {
 		return nil, err
 	}
@@ -137,7 +144,18 @@ func (c *Client) Generate(ctx context.Context, req *ai.Request) (*ai.Response, e
 	if ai.RequestsImage(req) {
 		return nil, ai.NewProviderError("ollama", 0, "image generation not supported by provider \"ollama\" (model: "+req.Model+")", nil)
 	}
-	if err := ai.RejectUnsupportedInputMedia("ollama", req); err != nil {
+	think, rErr := resolveOllamaThink(req)
+	if rErr != nil {
+		return nil, rErr
+	}
+	legacyImages, err := ai.ExtractLegacyInputMedia("ollama", req, func() (bool, error) {
+		return c.supportsVision(ctx, req.Model)
+	})
+	if err != nil {
+		return nil, err
+	}
+	ollamaImages, err := toOllamaImagesStrict(legacyImages)
+	if err != nil {
 		return nil, err
 	}
 	// Start OTEL span
@@ -181,7 +199,9 @@ func (c *Client) Generate(ctx context.Context, req *ai.Request) (*ai.Response, e
 		Model:   bareModel(req.Model),
 		Prompt:  req.FullUserPrompt(),
 		System:  req.SystemPrompt,
+		Think:   think,
 		Options: options,
+		Images:  ollamaImages,
 	}
 
 	// Add JSON format if structured output requested
@@ -197,13 +217,17 @@ func (c *Client) Generate(ctx context.Context, req *ai.Request) (*ai.Response, e
 	// M-LYCEUM-PROVIDER M3: this transport STREAMS, so both wall time and TTFT
 	// are observable client-side: TTFT = call start → first stream callback.
 	var tally tokenTally
+	var thinkingChunks int
 	start := time.Now()
 	var ttft time.Duration
 	firstChunk := true
-	err := c.client.Generate(ctx, genReq, func(resp wire.GenerateResponse) error {
+	err = c.client.Generate(ctx, genReq, func(resp wire.GenerateResponse) error {
 		if firstChunk {
 			ttft = time.Since(start)
 			firstChunk = false
+		}
+		if resp.Thinking != "" {
+			thinkingChunks++
 		}
 		response.WriteString(resp.Response)
 		tally.observe(resp.Metrics)
@@ -242,6 +266,75 @@ func (c *Client) Generate(ctx context.Context, req *ai.Request) (*ai.Response, e
 		TTFTMS: ttft.Milliseconds(),
 	}
 	tally.apply(out)
+	if thinkingChunks > 0 {
+		if response.Len() == 0 && out.OutputTokens > 0 {
+			out.ReasonTokens = out.OutputTokens
+		} else {
+			out.ReasonTokens = thinkingChunks
+			if out.OutputTokens > 0 && out.ReasonTokens > out.OutputTokens {
+				out.ReasonTokens = out.OutputTokens
+			}
+		}
+	}
+	return out, nil
+}
+
+// resolveOllamaThink resolves reasoning controls via ai.ResolveReasoning against
+// provider "ollama" and maps the decision to Ollama's native wire.ThinkValue.
+// Returns (nil, nil) when unset so default wire payloads remain byte-identical.
+func resolveOllamaThink(req *ai.Request) (*wire.ThinkValue, error) {
+	if req == nil {
+		return nil, nil
+	}
+	dec, err := ai.ResolveReasoning(req, "ollama", bareModel(req.Model))
+	if err != nil {
+		return nil, err
+	}
+	return thinkValueFromDecision(req, dec), nil
+}
+
+func thinkValueFromDecision(req *ai.Request, dec ai.ReasoningDecision) *wire.ThinkValue {
+	switch dec.Kind {
+	case ai.ReasoningEffortKind:
+		if dec.Effort == ai.ReasoningEffortOff {
+			return wire.ThinkBool(false)
+		}
+		return wire.ThinkLevel(dec.Effort)
+	case ai.ReasoningNone:
+		if req != nil && req.Options != nil {
+			if b, ok := req.Options["think"].(bool); ok {
+				return wire.ThinkBool(b)
+			}
+		}
+		return nil
+	default:
+		return nil
+	}
+}
+
+// toOllamaImagesStrict converts validated single-shot image parts into Ollama
+// wire ImageData, decoding each normalized base64 payload so encoding/json
+// writes it exactly once on the wire. Unlike step's toOllamaImages (which skips
+// undecodable entries), any malformed or empty image aborts the whole batch
+// with a non-retryable SchemaValidation AIError before /api/generate is called.
+func toOllamaImagesStrict(imgs []ai.ImagePart) ([]wire.ImageData, error) {
+	if len(imgs) == 0 {
+		return nil, nil
+	}
+	out := make([]wire.ImageData, 0, len(imgs))
+	for i, img := range imgs {
+		b64 := strings.TrimSpace(rawBase64(img.Source))
+		if b64 == "" {
+			return nil, ai.NewAIError(ai.CodeSchemaValidation,
+				fmt.Sprintf("ollama: media[%d]: empty image payload", i), false)
+		}
+		raw, err := base64.StdEncoding.DecodeString(b64)
+		if err != nil {
+			return nil, ai.NewAIError(ai.CodeSchemaValidation,
+				fmt.Sprintf("ollama: media[%d]: invalid base64 image payload: %v", i, err), false)
+		}
+		out = append(out, wire.ImageData(raw))
+	}
 	return out, nil
 }
 

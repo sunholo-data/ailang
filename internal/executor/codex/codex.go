@@ -115,8 +115,19 @@ func (e *CodexExecutor) ExecuteStreaming(ctx context.Context, task *executor.Tas
 	//   exec                          non-interactive subcommand
 	//   --json                        NDJSON output on stdout
 	//   --skip-git-repo-check         allow non-git workspaces
-	//   --dangerously-bypass-approvals-and-sandbox  permission bypass
 	//   --model <name>                model selection
+	// and the sandbox from the task's tool policy (permissions.go): the bypass
+	// flag for nil, --sandbox read-only for a read-only allowlist, refused
+	// otherwise. The daemon path below takes the same decision.
+	perms, err := resolveCodexPermissions(task.AllowedTools)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if out != nil {
+			out.ToolPolicy = perms.toolPolicy()
+		}
+	}()
 	args, err := buildCodexArgs(task, e.getModel(task))
 	if err != nil {
 		return nil, err
@@ -234,6 +245,8 @@ func (e *CodexExecutor) ExecuteStreaming(ctx context.Context, task *executor.Tas
 	var rawEvents []map[string]any
 	var turnNum int
 	var toolCallCount int
+	// completedTurns counts turn.completed events, for codexModelTurns.
+	var completedTurns int
 	var inputTokens, outputTokens, cachedInputTokens int
 	var turnSpan trace.Span
 	var stderrBuf strings.Builder
@@ -357,6 +370,7 @@ func (e *CodexExecutor) ExecuteStreaming(ctx context.Context, task *executor.Tas
 
 			case "turn.completed":
 				turnOpen = false
+				completedTurns++
 				// New format reports token usage on turn.completed.
 				if ev.Usage != nil {
 					if ev.Usage.InputTokens > inputTokens {
@@ -555,7 +569,7 @@ func (e *CodexExecutor) ExecuteStreaming(ctx context.Context, task *executor.Tas
 				Error:                timeoutErr.Error(),
 				FinishReason:         executor.FinishTimeout,
 				DurationMS:           int(time.Since(startTime).Milliseconds()),
-				NumTurns:             turnNum,
+				NumTurns:             codexModelTurns(turnNum, toolCallCount, completedTurns),
 				ToolCallCount:        toolCallCount,
 				SessionID:            sessionID,
 				Transcript:           transcriptBuf.String(),
@@ -584,7 +598,7 @@ func (e *CodexExecutor) ExecuteStreaming(ctx context.Context, task *executor.Tas
 				Error:          ttftErr.Error(),
 				FinishReason:   executor.FinishTimeout,
 				DurationMS:     int(time.Since(startTime).Milliseconds()),
-				NumTurns:       turnNum,
+				NumTurns:       codexModelTurns(turnNum, toolCallCount, completedTurns),
 				ToolCallCount:  toolCallCount,
 				SessionID:      sessionID,
 				Transcript:     transcriptBuf.String(),
@@ -612,7 +626,7 @@ func (e *CodexExecutor) ExecuteStreaming(ctx context.Context, task *executor.Tas
 					Error:                idleErr.Error(),
 					FinishReason:         executor.FinishTimeout,
 					DurationMS:           int(time.Since(startTime).Milliseconds()),
-					NumTurns:             turnNum,
+					NumTurns:             codexModelTurns(turnNum, toolCallCount, completedTurns),
 					ToolCallCount:        toolCallCount,
 					SessionID:            sessionID,
 					Transcript:           transcriptBuf.String(),
@@ -678,7 +692,7 @@ func (e *CodexExecutor) ExecuteStreaming(ctx context.Context, task *executor.Tas
 					Error:                errMsg,
 					FinishReason:         finishReason,
 					DurationMS:           int(duration.Milliseconds()),
-					NumTurns:             turnNum,
+					NumTurns:             codexModelTurns(turnNum, toolCallCount, completedTurns),
 					ToolCallCount:        toolCallCount,
 					SessionID:            sessionID,
 					Transcript:           transcriptBuf.String(),
@@ -763,7 +777,7 @@ func (e *CodexExecutor) ExecuteStreaming(ctx context.Context, task *executor.Tas
 				FinishReason:         finishReason,
 				Output:               transcriptBuf.String(),
 				DurationMS:           int(duration.Milliseconds()),
-				NumTurns:             turnNum,
+				NumTurns:             codexModelTurns(turnNum, toolCallCount, completedTurns),
 				ToolCallCount:        toolCallCount,
 				CostUSD:              cost,
 				CostProvenance:       provenance,

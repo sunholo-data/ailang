@@ -1,0 +1,21 @@
+-- A function body after `=` may be a chain of `let`s, one per line, ending in
+-- an expression. It means the same as the `;` form and the `{ }` block form.
+module examples/let_chain_equation_body
+
+import std/io (println)
+
+pure func area(w: int, h: int) -> int =
+  let inner = w - 2
+  let depth = h - 2
+  inner * depth
+
+pure func describe(n: int) -> string =
+  let doubled = n * 2
+  let label = if doubled > 10 then "big" else "small"
+  "${label}:${show(doubled)}"
+
+export func main() -> () ! {IO} {
+  println(show(area(5, 4)));
+  println(describe(3));
+  println(describe(8))
+}

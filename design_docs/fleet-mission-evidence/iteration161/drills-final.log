@@ -1,0 +1,49 @@
+a BASE-E2E mutant rc=1 control rc=0
+FAIL: BASE-E2E: missing helper diagnostic 'FATAL: mc_test_mktemp_d mission-base: mktemp failed (rc=1)'
+passed=0 failed=1
+PASS: BASE-E2E
+passed=1 failed=0
+b FIRE-E2E mutant rc=1 control rc=0
+FAIL: FIRE-E2E: sentinel disappeared, suite exited 0, missing helper diagnostic 'FATAL: mc_test_mktemp_d mission-fire-env: mktemp failed (rc=1)'
+passed=0 failed=1
+PASS: FIRE-E2E
+passed=1 failed=0
+c GUARD-EMPTY mutant rc=1 control rc=0
+FAIL: GUARD-EMPTY: expected 'FATAL: mc_test_mktemp_d guard-dir: empty mktemp output', got 'FATAL: mc_test_mktemp_d guard-dir: not an existing directory: '
+passed=0 failed=1
+PASS: GUARD-EMPTY
+passed=1 failed=0
+d GUARD-CWD mutant rc=1 control rc=0
+FAIL: GUARD-CWD: allocator accepted cwd output, allocator printed to stdout, expected 'FATAL: mc_test_mktemp_d guard-dir: resolves to the caller directory: /private/tmp/mktemp-guard.sCG8R7/injection.HTJN7W/sentinel.fMFlpl/.', got ''
+passed=0 failed=1
+PASS: GUARD-CWD
+passed=1 failed=0
+e LINT-LIST mutant rc=1 control rc=0
+FAIL: LINT-LIST: empty in-scope suite file list
+passed=0 failed=1
+PASS: LINT-LIST
+passed=1 failed=0
+f LINT-LIVE mutant rc=1 control rc=0
+scripts/hooks/test_pre_push.sh:10: raw mktemp requires a direct assignment with an explicit nonzero exit or return
+Lint scanned 69 suite files
+FAIL: LINT-LIVE: suite lint failed
+passed=0 failed=1
+Lint scanned 69 suite files
+PASS: LINT-LIVE
+passed=1 failed=0
+      69 /private/var/folders/kr/h0wr2sj94vd6ljtmsxv8jkt00000gn/T/fleet-i161-run-b.qXGJFp/lint-files
+     139 /private/var/folders/kr/h0wr2sj94vd6ljtmsxv8jkt00000gn/T/fleet-i161-run-b.qXGJFp/logs/mktemp-inventory.log
+      12 /private/var/folders/kr/h0wr2sj94vd6ljtmsxv8jkt00000gn/T/fleet-i161-run-b.qXGJFp/logs/raw-inventory.log
+     220 total
+tools/launchd/test_driver_notify.sh:222:# run_age: modeled on run_drift with the same discipline — per-arm mktemp -d state,
+tools/launchd/test_driver_notify.sh:267:# run_both: AC-L (age-independent) — ONE shared mktemp -d STATE_DIR across four sequential
+tools/launchd/test_mission_idle_fingerprint.sh:3:# All state (including HOME and Git config) is private to this worktree-local mktemp.
+tools/launchd/test_mktemp_guard.sh:31:  cat > "$case_dir/bin/mktemp" <<'SH' || return 1 # mktemp-guard: not-an-allocation
+tools/launchd/test_mktemp_guard.sh:42:  chmod +x "$case_dir/bin/mktemp" # mktemp-guard: not-an-allocation
+tools/launchd/test_mktemp_guard.sh:162:  real_allocation || { note "real mktemp did not return the expected physical directory and regular file"; return 1; } # mktemp-guard: not-an-allocation
+tools/launchd/test_mktemp_guard.sh:163:  reject f status guard-file 'mktemp failed (rc=1)' && # mktemp-guard: not-an-allocation
+tools/launchd/test_mktemp_guard.sh:170:  expected="FATAL: mc_test_mktemp_d $label: mktemp failed (rc=1)" # mktemp-guard: not-an-allocation
+tools/launchd/test_mktemp_guard.sh:171:  if [ ! -s "$case_dir/invocations" ]; then note "mktemp shim was never invoked"; fi # mktemp-guard: not-an-allocation
+tools/launchd/test_mktemp_guard.sh:352:run_arm GUARD-STATUS reject d status guard-dir 'mktemp failed (rc=1)' # mktemp-guard: not-an-allocation
+tools/launchd/test_mktemp_guard.sh:353:run_arm GUARD-EMPTY reject d empty guard-dir 'empty mktemp output' # mktemp-guard: not-an-allocation
+tools/launchd/test_pin_root.sh:274:for b in git mktemp date basename dirname cat rm sleep kill grep tr tail printf mkdir; do # mktemp-guard: not-an-allocation

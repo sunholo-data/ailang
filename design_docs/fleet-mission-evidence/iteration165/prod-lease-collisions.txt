@@ -1,0 +1,2 @@
+2026-11-28T14:42:07.884768Z ailang-agent-executor-codex exec=ailang-agent-executor-codex-476gj attempt=1 Error: acquire exclusive Codex credential: credential already owned: attended recovery required if owner has terminated
+2026-11-28T14:41:41.258406Z ailang-agent-executor-codex exec=ailang-agent-executor-codex-476gj attempt=0 Error: acquire exclusive Codex credential: credential already owned: attended recovery required if owner has terminated

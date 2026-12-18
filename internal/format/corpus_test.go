@@ -32,9 +32,21 @@ func walkAilExamples(t *testing.T, fn func(path string, data []byte)) {
 	}
 	err := filepath.Walk(corpusRoot, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
+			// Other packages' tests compile examples concurrently and leave
+			// short-lived temp files under .ailang/cache; one can vanish
+			// between the directory read and the stat (seen on Windows CI).
+			if os.IsNotExist(err) {
+				return nil
+			}
 			return err
 		}
-		if info.IsDir() || !strings.HasSuffix(path, ".ail") {
+		if info.IsDir() {
+			if info.Name() == ".ailang" {
+				return filepath.SkipDir // compile cache, never corpus source
+			}
+			return nil
+		}
+		if !strings.HasSuffix(path, ".ail") {
 			return nil
 		}
 		data, rerr := os.ReadFile(path)

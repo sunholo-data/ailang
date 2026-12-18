@@ -90,9 +90,16 @@ func (e *Executor) forallCaller(p *ast.Property) (propertyCall, error) {
 // the compile that produced it.
 func (e *Executor) callerFor(ent namedEntry, lineMap []int, modules map[string]*loader.LoadedModule, root string) propertyCall {
 	e.modules, e.rootModule = modules, root
-	ev := e.newHarnessEvaluator()
-	fn, ok := ev.Env().Get(e.rootModule + "." + ent.name)
+	ev, evErr := e.newHarnessEvaluator()
+	var fn eval.Value
+	ok := false
+	if evErr == nil {
+		fn, ok = ev.Env().Get(e.rootModule + "." + ent.name)
+	}
 	return func(args []eval.Value) (eval.Value, error) {
+		if evErr != nil {
+			return nil, &mappedError{msg: e.mapEntryCompileError(evErr.Error(), ent, lineMap), err: evErr}
+		}
 		if !ok {
 			return nil, fmt.Errorf("property entry %s is not bound in the test harness", ent.name)
 		}

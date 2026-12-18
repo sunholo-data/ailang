@@ -38,6 +38,19 @@ func TestImportHint(t *testing.T) {
 	}
 }
 
+func TestImportHint_ForeignIdioms(t *testing.T) {
+	orig := ImportSuggester
+	defer func() { ImportSuggester = orig }()
+	ImportSuggester = nil // works even without stdlib suggester wired
+
+	for _, name := range []string{"fst", "snd"} {
+		got := importHint(name)
+		if !strings.Contains(got, "let (a, b) = pair") || !strings.Contains(got, "match pair") {
+			t.Errorf("importHint(%q) = %q, want tuple destructuring hint", name, got)
+		}
+	}
+}
+
 // TestCollisionHint (Felix fb_942b7f) — a callee exported by >1 stdlib module gets a
 // name-collision + alias note on a failing application; single-exporter and self-only
 // cases stay silent so correct code is never annotated.

@@ -173,12 +173,16 @@ func classifyChange(old, new PackageVersionInfo) string {
 	// whether contracts changed: the pair is unmeasurable (U), even if the
 	// remaining lines would read A or B. With the marker on both sides, ANY
 	// contract-line difference is C. Adding a requires is a tightening, so
-	// contract lines never count toward the additive (B) rule.
+	// contract lines never count toward the additive (B) rule. The one
+	// exception: contracts on a function the old version did not export are
+	// part of that addition, since no dependent can rely on what came before.
 	if !hasLine(old.Signatures, SignatureContractsMarker) || !hasLine(new.Signatures, SignatureContractsMarker) {
 		return "U"
 	}
+	old.Signatures, new.Signatures = CanonicalSignatures(old.Signatures), CanonicalSignatures(new.Signatures)
 	oldContracts, oldRest := splitContractLines(old.Signatures)
 	newContracts, newRest := splitContractLines(new.Signatures)
+	newContracts = contractsOnExisting(newContracts, oldRest)
 	if !sameSignatureSet(oldContracts, newContracts) {
 		return "C"
 	}
@@ -206,14 +210,14 @@ func affectedExports(old, new PackageVersionInfo) []string {
 	}
 	have := make(map[string]struct{}, len(new.Signatures))
 	for _, s := range new.Signatures {
-		have[s] = struct{}{}
+		have[CanonicalSignature(s)] = struct{}{}
 	}
 	var gone []string
 	for _, s := range old.Signatures {
 		if s == SignatureContractsMarker {
 			continue
 		}
-		if _, ok := have[s]; !ok {
+		if _, ok := have[CanonicalSignature(s)]; !ok {
 			gone = append(gone, s)
 		}
 	}
@@ -248,6 +252,45 @@ func splitContractLines(set []string) (contracts, rest []string) {
 		}
 	}
 	return contracts, rest
+}
+
+// contractsOnExisting keeps the contract lines whose function the old
+// signature lines export. A contract line is "<module>:contract:<fn>:<clause>"
+// and the function's line is "<module>:func:<fn>:<type>:"; fn is escaped, so
+// its first unescaped colon ends it.
+func contractsOnExisting(contracts, oldRest []string) []string {
+	var keep []string
+	for _, c := range contracts {
+		i := strings.Index(c, signatureContractInfix)
+		if i < 0 {
+			keep = append(keep, c)
+			continue
+		}
+		mod, tail := c[:i], c[i+len(signatureContractInfix):]
+		prefix := mod + ":func:" + tail[:unescapedColon(tail)] + ":"
+		for _, s := range oldRest {
+			if strings.HasPrefix(s, prefix) {
+				keep = append(keep, c)
+				break
+			}
+		}
+	}
+	return keep
+}
+
+// unescapedColon is the index of the first ':' not preceded by a backslash,
+// or len(s) when there is none.
+func unescapedColon(s string) int {
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\\' {
+			i++
+			continue
+		}
+		if s[i] == ':' {
+			return i
+		}
+	}
+	return len(s)
 }
 
 func legacyClassify(old, new PackageVersionInfo) string {
@@ -327,4 +370,41 @@ func sendPackageMessage(store *Store, env *PackageMessageEnvelope) (string, erro
 	}
 
 	return msg.MessageID, nil
+}
+
+// CanonicalSignature reads both spellings of a list type as one. The type
+// checker still prints a list as list[T] (TApp) or, from a list literal, [T]
+// (the deprecated TList), so one declared `-> [int]` yields either line
+// depending on the body. A '[' that does not follow an identifier character
+// opens a list type and becomes "list["; a constructor application such as
+// Map[k, v] is left alone.
+func CanonicalSignature(s string) string {
+	if !strings.Contains(s, "[") {
+		return s
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] == '[' && (i == 0 || !isIdentByte(s[i-1])) {
+			b.WriteString("list[")
+			continue
+		}
+		b.WriteByte(s[i])
+	}
+	return b.String()
+}
+
+func isIdentByte(c byte) bool {
+	return c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+}
+
+// CanonicalSignatures is CanonicalSignature over a set.
+func CanonicalSignatures(sigs []string) []string {
+	if sigs == nil {
+		return nil
+	}
+	out := make([]string, len(sigs))
+	for i, s := range sigs {
+		out[i] = CanonicalSignature(s)
+	}
+	return out
 }

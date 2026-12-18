@@ -36,6 +36,13 @@
           "contextWindow": 262144,
           "reasoning": true,
           "thinkingLevelMap": {"off": null, "minimal": null, "low": null, "medium": null, "high": null, "xhigh": null}
+        },
+        {
+          "id": "marked/ailang-gemma-4-12b:v1.1.0",
+          "maxTokens": 8192,
+          "contextWindow": 16384,
+          "reasoning": true,
+          "thinkingLevelMap": {"off": null, "minimal": null, "low": null, "medium": null, "high": null, "xhigh": null}
         }
       ]
     },
@@ -92,6 +99,20 @@
           }
         },
         {
+          "id": "marked/ailang-gemma-4-12b:v1.1.0",
+          "maxTokens": 8192,
+          "contextWindow": 16384,
+          "reasoning": true,
+          "thinkingLevelMap": {
+            "off": null,
+            "minimal": null,
+            "low": null,
+            "medium": null,
+            "high": null,
+            "xhigh": null
+          }
+        },
+        {
           "id": "deepseek-v4.1-flash:cloud",
           "maxTokens": 32000,
           "contextWindow": 1048576,
@@ -99,6 +120,26 @@
           "thinkingLevelMap": {
             "off": null,
             "minimal": null,
+            "xhigh": null
+          },
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        },
+        {
+          "id": "glm-5.3-flash:cloud",
+          "maxTokens": 65536,
+          "contextWindow": 1048576,
+          "reasoning": true,
+          "thinkingLevelMap": {
+            "off": null,
+            "minimal": null,
+            "low": "low",
+            "medium": null,
+            "high": "high",
             "xhigh": null
           },
           "cost": {
@@ -304,6 +345,50 @@
             "input": 3,
             "output": 15,
             "cacheRead": 0.3,
+            "cacheWrite": 0
+          }
+        },
+        {
+          "id": "z-ai/glm-5.4",
+          "maxTokens": 65536,
+          "contextWindow": 1048576,
+          "reasoning": true,
+          "input": ["text", "image"],
+          "thinkingLevelMap": {
+            "off": null,
+            "minimal": null,
+            "low": "low",
+            "medium": null,
+            "high": "high",
+            "xhigh": null,
+            "max": "max"
+          },
+          "cost": {
+            "input": 1.4,
+            "output": 4.4,
+            "cacheRead": 0.26,
+            "cacheWrite": 0
+          }
+        },
+        {
+          "id": "moonshotai/kimi-k3.1-pro",
+          "maxTokens": 65536,
+          "contextWindow": 1048576,
+          "reasoning": true,
+          "input": ["text", "image"],
+          "thinkingLevelMap": {
+            "off": null,
+            "minimal": null,
+            "low": "low",
+            "medium": null,
+            "high": "high",
+            "xhigh": null,
+            "max": "max"
+          },
+          "cost": {
+            "input": 2,
+            "output": 10,
+            "cacheRead": 0.18,
             "cacheWrite": 0
           }
         },

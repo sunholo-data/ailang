@@ -61,6 +61,13 @@ func (p *Parser) parseInfixTail(leftExp ast.Expr, precedence int) ast.Expr {
 		// cleanly into the remaining infix tail.
 		p.checkMidExprTrySuffix(leftExp)
 
+		// M-DIAG-12B-ROUND7: detect same-line postfix indexing/slicing `expr[...]`
+		// (e.g. `r[0]` or `s[1..n]`) and emit PAR_POSTFIX_INDEX while consuming
+		// through the matching ']' so enclosing `{ ... }` blocks stay intact
+		// without cascading false PAR017 / PAR_NO_PREFIX_PARSE errors.
+		// A '[' on a NEW line begins a new block statement (list literal) and is untouched.
+		p.checkPostfixIndexSuffix(leftExp)
+
 		if p.peekTokenIs(lexer.SEMICOLON) || precedence >= p.peekPrecedence() {
 			break
 		}
@@ -82,6 +89,39 @@ func (p *Parser) parseInfixTail(leftExp ast.Expr, precedence int) ast.Expr {
 	}
 
 	return leftExp
+}
+
+// checkPostfixIndexSuffix detects same-line postfix indexing/slicing `expr[...]`
+// (M-DIAG-12B-ROUND7), emits PAR_POSTFIX_INDEX naming AILANG's indexing helpers,
+// and consumes through the matching ']' so the enclosing block/expression
+// continues parsing without cascading false PAR017 / PAR_NO_PREFIX_PARSE errors.
+func (p *Parser) checkPostfixIndexSuffix(leftExp ast.Expr) {
+	if leftExp == nil {
+		return
+	}
+	for p.peekTokenIs(lexer.LBRACKET) && p.peekToken.Line == p.curToken.Line {
+		p.nextToken() // move onto '['
+		p.errors = append(p.errors, NewSuggestionError(
+			"PAR_POSTFIX_INDEX",
+			p.curPos(),
+			p.curToken,
+			"postfix indexing/slicing with '[...]' is not supported in AILANG",
+			[]string{
+				"AILANG has no postfix x[i] indexing or x[a..b] slicing — use charAt(s, i) or substring(s, start, end) from std/string, nth(xs, i) / nthOr(xs, i, default) from std/list, or get(arr, i) from std/array",
+			},
+			"https://ailang.sunholo.com/docs/reference/language-syntax",
+		))
+		depth := 1
+		for depth > 0 && !p.peekTokenIs(lexer.EOF) && !p.peekTokenIs(lexer.RBRACE) && !p.peekTokenIs(lexer.SEMICOLON) {
+			p.nextToken()
+			switch p.curToken.Type {
+			case lexer.LBRACKET:
+				depth++
+			case lexer.RBRACKET:
+				depth--
+			}
+		}
+	}
 }
 
 // Prefix parse functions
@@ -416,8 +456,12 @@ func (p *Parser) parseBlockOrExpression() ast.Expr {
 
 	// Parse expressions separated by semicolons (block expression)
 	defer p.enterBlockContext()()
-	exprs := []ast.Expr{}
-	exprs = append(exprs, p.parseBlockStatement())
+	first := p.parseBlockStatement()
+	if first != nil && !isBlockLetStatement(first) && p.peekTokenIs(lexer.PIPE) {
+		p.traceDelimiterClose(delimCtxBlock)
+		return p.parseRecordUpdateFields(startPos, first)
+	}
+	exprs := []ast.Expr{first}
 
 	// Keep parsing while statements are separated by `;` OR (R2) by a newline
 	// before a statement-starter (peekStartsNewlineBlockStatement, parser_func.go).
@@ -482,8 +526,10 @@ func (p *Parser) peekStartsBlockStatement() bool {
 	}
 }
 
-// missingBlockSemicolonError builds the PAR020 actionable error for a missing
-// ';' between block statements (the mirror of PAR017's "extra ';' in =-body").
+// missingBlockSemicolonError builds the PAR020 actionable error for two block
+// statements on one line with no separator (the mirror of PAR017's "extra ';'
+// in =-body"). The hint leads with newline separation, the canonical form
+// `ailang fmt` writes; `;` is the one-line alternative.
 // Used by both the block-expression parser and the function-declaration
 // block-body parser. Points at the offending (peek) token.
 func (p *Parser) missingBlockSemicolonError() *ParserError {
@@ -491,11 +537,13 @@ func (p *Parser) missingBlockSemicolonError() *ParserError {
 		"PAR020",
 		ast.Pos{Line: p.peekToken.Line, Column: p.peekToken.Column, File: p.peekToken.File},
 		p.peekToken,
-		fmt.Sprintf("missing ';' between block statements (found `%s` where `;` or `}` was expected)", p.peekToken.Literal),
+		fmt.Sprintf("missing separator between block statements (found `%s` where a newline, `;` or `}` was expected)", p.peekToken.Literal),
 		[]string{
-			"Statements inside a `{ }` block are separated by `;`:",
-			"    { let x = e1; let y = e2; result }",
-			"Add a `;` after the previous statement, before this one.",
+			"Put each statement inside a `{ }` block on its own line (the canonical form `ailang fmt` writes):",
+			"    let x = e1",
+			"    let y = e2",
+			"    result",
+			"Or keep them on one line separated by `;`:  { let x = e1; let y = e2; result }",
 			"The block's LAST expression is the return value — no `;` after it.",
 		},
 		"https://ailang.sunholo.com/docs/reference/language-syntax",

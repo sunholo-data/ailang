@@ -140,3 +140,32 @@ func readFile(t *testing.T, path string) string {
 	}
 	return string(b)
 }
+
+// AppendSystemPrompt reaches Claude Code as --append-system-prompt-file: added
+// to the default system prompt, never --system-prompt-file, which would replace
+// it. The file is owner-only and removed by cleanup.
+func TestDeliverPromptAppendsWithoutReplacingTheDefault(t *testing.T) {
+	d, err := deliverPrompt(&executor.Task{Directive: "d", AppendSystemPrompt: "shift facts"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.args) != 3 || d.args[1] != "--append-system-prompt-file" {
+		t.Fatalf("args = %q, want [-p --append-system-prompt-file <path>]", d.args)
+	}
+	got, err := os.ReadFile(d.args[2])
+	if err != nil || string(got) != "shift facts" {
+		t.Fatalf("appended prompt %q %v", got, err)
+	}
+	d.cleanup()
+	if _, err := os.Stat(d.args[2]); !os.IsNotExist(err) {
+		t.Errorf("appended prompt file survived cleanup: %v", err)
+	}
+	both, err := deliverPrompt(&executor.Task{Directive: "d", SystemPrompt: "s", AppendSystemPrompt: "a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer both.cleanup()
+	if len(both.args) != 5 || both.args[1] != "--system-prompt-file" || both.args[3] != "--append-system-prompt-file" {
+		t.Fatalf("both: args = %q", both.args)
+	}
+}

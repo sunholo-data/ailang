@@ -186,6 +186,8 @@ func (p *ExecutorProvider) Execute(ctx context.Context, task *AnalyzedTask, opts
 	result.Success = execResult.Success
 	result.Output = execResult.Output
 	result.Error = execResult.Error
+	// M8: a run that stopped on a cap ends escalated, not failed.
+	result.CapSignal, _ = executor.CapSignal(execResult)
 	result.Cost = execResult.CostUSD
 	result.CostProvenance = string(execResult.CostProvenance)
 	result.InputTokens = execResult.InputTokens

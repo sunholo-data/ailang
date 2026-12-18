@@ -8,7 +8,7 @@ reviewBy: 2027-02-26
 
 # Upgrading from 0.x to 1.0
 
-`1.0.0` is `v0.64.x` plus the soundness fixes made in the release candidates (`v1.0.0-rc.1` to `rc.3`, [section 13](#13-soundness-fixes-in-the-release-candidates)). Those fixes only reject programs the documented rules already forbade; none changes what an accepted program computes. Anyone upgrading from any `0.x` release should run the check-and-fix loop below before publishing or pinning `1.0.0`.
+`1.0.0` is `v0.64.x` plus the soundness fixes made in the release candidates (`v1.0.0-rc.1` to `rc.4`, [section 13](#13-soundness-fixes-in-the-release-candidates)). Those fixes only reject programs the documented rules already forbade; none changes what an accepted program computes. Anyone upgrading from any `0.x` release should run the check-and-fix loop below before publishing or pinning `1.0.0`.
 
 ## Quick Migration Workflow
 
@@ -125,6 +125,10 @@ export pure func nextLight(l: Light) -> Light =
 - **Diagnostic:** `IMP010: symbol '...' not exported by 'std/...'` naming the replacement; `TC_MATCH_005` warning on `Json` matches with `JNumber` and no `JInt`.
 - **Mechanical fix:** Run `sed -E -f tools/migrate-stdlib-renames.sed` and update `glob` (`walkWithSuffix`), `slice` (`sliceLen`), `member(x, xs)` (`contains(xs, x)`), `unsafeGet` (`get`) by hand. For `Json` numbers, match both `JInt` and `JNumber` or use `getInt` / `getNumber` / `asNumber`. Update `Message.images` to `Message.media`.
 - **Since:** `v0.60.3` (`JInt`), `v0.61.0` (`Message.media`), `v0.64.0` (16 aliases removed).
+- **Code that must build on both an older 0.x and 1.0:**
+  - *Json numbers:* `getNumber`, `getInt` and `asNumber` exist in every release since `v0.56.1` and handle `JInt` in 1.0 (`getNumber` on a decoded `42` is `Some(42.0)` in both). Use them instead of matching `JNumber`, and the same code runs on both sides.
+  - *Renamed functions:* no single name works across the cut. The 1.0 names (`nthOr`, …) arrived in `v0.60.3`, and the old names (`nth_or`, …) are gone from `v0.64.0`. A release older than `v0.60.3` knows only the old name, and 1.0 knows only the new one. So either raise the package's `ailang` floor to `">=0.60.3"` and use the new names, or define a small local helper in place of the stdlib function.
+  - *Publishing:* `ailang publish` does not yet check that a package's stdlib imports exist in the oldest release its `ailang` floor admits. A package that declares `ailang = ">=0.54.18"` but imports `nthOr` publishes cleanly and then fails for every consumer on 0.56–0.60. Raise the floor in the same change that adopts a 1.0 name.
 
 ### 10. Verification exit codes & bytecode contract refusal
 
@@ -151,7 +155,7 @@ export pure func nextLight(l: Light) -> Light =
 
 ### 13. Soundness fixes in the release candidates
 
-Each of these rejects a program that `0.x` accepted but the documented rules forbid. Each was run against the downstream compatibility gate before it merged. Full notes: the `v1.0.0-rc.1`–`rc.3` sections of the changelog.
+Each of these rejects a program that `0.x` accepted but the documented rules forbid. Each was run against the downstream compatibility gate before it merged. Full notes: the `v1.0.0-rc.1`–`rc.4` sections of the changelog.
 
 | Diagnostic | What is now rejected | Fix |
 |---|---|---|
@@ -163,9 +167,11 @@ Each of these rejects a program that `0.x` accepted but the documented rules for
 | `TC_CONTRACT_002` | An effectful call inside `requires`/`ensures`; an effectful `match` guard in a pure function | Call only pure helpers in contracts (`Debug` is allowed); declare a guard's effects on its function |
 | missing effects | A function passed where a callback's concrete row (`g: int -> int ! {IO}`) is narrower than the function's own effects, without the caller paying for the difference | Declare the extra effects on the caller |
 | `TC_CALLBACK_ROW_001` | A callback hand-off whose effect row the checker cannot determine: an `! {e}` function literal passed to a `let`-bound applier (`let ap = \g. g(41)`), or a record or list of closures handed on. This used to crash the checker with an internal invariant; it is a known false rejection when the program is effect-correct | Give the literal a closed row (`! {}` or `! {IO}`) or leave it unannotated, or write the row on the stored arrow type (`[float -> float ! {}]`) |
+| information-flow violation (`rc.4`) | A labelled field of an **imported** type reaching a sink that forbids the label (`piisink(d.body)` with `body: string<pii>` declared in another module), or an argument not covered by a label on an imported function type's parameter. The same program with the type declared locally was already refused | Declassify through a function declaring `! {Declassify}`, or pass a value that does not carry the label |
 | `TC_TEST_001` / failed test | In a named `test`, a false check inside a nested block now fails the test, and a discarded non-`bool` value in one is a type error | Bind values you keep with `let`; delete dead expressions |
+| `E_CAPS_MISSING` at startup of an installed command | A `[bin]` entry whose `caps` grant less than its entry function declares (`caps = "IO,FS"` on an entry declaring `! {IO, FS, AI}`). 0.64 started the shim and failed only at the first ungranted call, so a command that never made that call worked. 1.0 refuses the shim before any code runs | Grant everything the entry declares (with no `--ai` in `run_flags`, a granted `AI` still reaches no provider), or point the `[bin]` entry at a narrower entry function |
 
-One relaxation: an explicit `ailang run --caps <list>` narrower than the entrypoint's declared effects now prints a note and runs, failing only at the first ungranted call. `--caps auto`, `[bin]` shims, `--policy` runs and runs with no `--caps` still refuse up front (`E_CAPS_MISSING`).
+One relaxation: an explicit `ailang run --caps <list>` narrower than the entrypoint's declared effects now prints a note and runs, failing only at the first ungranted call. `--caps auto`, `--policy` runs and runs with no `--caps` refuse up front (`E_CAPS_MISSING`), and so do `[bin]` shims: see the `E_CAPS_MISSING` row above, since 0.64 let a narrow shim start.
 
 ### 14. What is NOT covered by the 1.x Stability Promise
 
@@ -179,7 +185,7 @@ The 1.x promise covers the Stable language syntax, the 17 Stable stdlib modules,
 
 ## Checklist for Package Authors
 
-1. Update `ailang` minimum constraint in `ailang.toml` (e.g. `ailang = ">=0.64.0"` or `">=1.0.0"` once `1.0.0` is tagged).
+1. Update `ailang` minimum constraint in `ailang.toml` (e.g. `ailang = ">=0.64.0"` or `">=1.0.0"` once `1.0.0` is tagged). The floor must be at least the release that introduced every stdlib name the package imports ([section 9](#9-stdlib-renames-removed-json-jint-and-stdai-messagemedia)); publish does not check this yet.
 2. Run `ailang check --package .`, `ailang test --package .`, and `ailang verify --package .` (if using contracts).
 3. Run `ailang lock` and `ailang lock --check`.
 4. Add a `## <version>` section to your package `CHANGELOG.md` and set `[release].kind` accurately (`PUB025` checks `[release].kind` against measured interface changes).

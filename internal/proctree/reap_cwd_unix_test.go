@@ -69,3 +69,59 @@ func TestReapWorkspace_RefusesRootAndHome(t *testing.T) {
 		t.Errorf("empty dir: found=%v err=%v, want a no-op", found, err)
 	}
 }
+
+// The 2026-12-03 straggler: the agent ran `cd /tmp && python3 <workspace>/solution.py`, so
+// its cwd was outside the workspace and the cwd scan missed it. Its argv still names the
+// workspace. A process naming a SIBLING whose name extends the workspace's must survive.
+func TestReapWorkspace_KillsStragglerThatLeftTheWorkspace(t *testing.T) {
+	ws := t.TempDir()
+	sibling := ws + "2"
+	if err := os.MkdirAll(sibling, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(sibling)
+
+	start := func(arg string) *exec.Cmd {
+		c := exec.Command("/bin/sh", "-c", "sleep 300; true", arg) // two commands: sh cannot exec-replace itself, so arg stays in its argv
+		c.Dir = os.TempDir()
+		c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		if err := c.Start(); err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	straggler := start(ws + "/solution.py")
+	defer func() { _ = syscall.Kill(-straggler.Process.Pid, syscall.SIGKILL) }()
+	bystander := start(sibling + "/solution.py")
+	defer func() { _ = bystander.Process.Kill(); _, _ = bystander.Process.Wait() }()
+	time.Sleep(200 * time.Millisecond)
+
+	if _, err := ReapWorkspace(ws); err != nil {
+		t.Fatalf("ReapWorkspace: %v", err)
+	}
+	exited := make(chan struct{})
+	go func() { _, _ = straggler.Process.Wait(); close(exited) }()
+	select {
+	case <-exited:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("straggler %d naming the workspace still running 5s after reap", straggler.Process.Pid)
+	}
+	if !alive(bystander.Process.Pid) {
+		t.Errorf("bystander %d naming a sibling directory was killed", bystander.Process.Pid)
+	}
+}
+
+func TestArgvNamesDir(t *testing.T) {
+	d := "/private/var/folders/x/T/ailang_eval/run_1"
+	for argv, want := range map[string]bool{
+		"python3 " + d + "/solution.py":  true,
+		"ls " + d:                        true,
+		"cat '" + d + "'":                true,
+		"python3 " + d + "2/solution.py": false,
+		"python3 /tmp/solution.py":       false,
+	} {
+		if got := argvNamesDir(argv, d); got != want {
+			t.Errorf("argvNamesDir(%q) = %v, want %v", argv, got, want)
+		}
+	}
+}

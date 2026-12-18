@@ -101,7 +101,7 @@ type Fn = { f: (int) -> int }
 type Color = Red | Green
 func f(a: string, b: [[Cell]], c: S, d: Box[string], e: Box[(int) -> int], g: Tree, h: Fn, i: Color, j: Option[string], k: (int) -> int, l: (string, [int])) -> () = ()
 `)
-	ts := newIFCTypes(file)
+	ts := newIFCTypes(file, nil)
 	want := map[string]bool{"a": true, "b": true, "c": true, "d": true, "e": false, "g": true, "h": false, "i": true, "j": false, "k": false, "l": true}
 	for _, p := range file.Funcs[0].Params {
 		if got := ts.dataOnly(p.Type); got != want[p.Name] {

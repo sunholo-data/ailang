@@ -1,0 +1,10 @@
+before 2026-12-12T06:23:03Z
+/dev/disk3s5   971350180 830799612  99457180    90% 10720241 994571800    1%   /System/Volumes/Data
+41779044	~/.cache/ailang-mission-go
+   42579
+find rc=0
+after 2026-12-12T06:23:13Z
+/dev/disk3s5   971350180 801162764 129094028    87% 10677684 1290940280    1%   /System/Volumes/Data
+12176512	~/.cache/ailang-mission-go
+       0
+   23095

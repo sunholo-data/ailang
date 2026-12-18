@@ -79,7 +79,17 @@ import (
 // v15 -> v16 (#2525): types.TFunc2 gained ContractLabels (carried by the CoreTI
 // DAG codec, format 2, and the iface JSON). v15 entries decoded a concrete
 // contract without its labels and must miss.
-const cacheKeyVersion = "v16"
+//
+// v16 -> v17: the cached iface JSON gained ifc_types (a module's labelled type
+// declarations, read by importers' IFC pass). A v16 entry decodes with none, so
+// an importer of a labelled type would pass an information-flow check its
+// fresh compile refuses; v16 entries must miss.
+const cacheKeyVersion = "v17"
+
+// CacheFormatVersion is cacheKeyVersion, for code outside the package that
+// writes or reads a compile-cache manifest (tests seeding one), so a bump
+// cannot leave a stale copy behind.
+func CacheFormatVersion() string { return cacheKeyVersion }
 
 // ModuleCacheKey computes a deterministic cache key for a module.
 // The key incorporates:

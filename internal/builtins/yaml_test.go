@@ -112,12 +112,6 @@ func TestYAMLToJSON_MultiDocReadsFirstOnly(t *testing.T) {
 	assert.Equal(t, `{"a":1}`, got)
 }
 
-func TestYAMLToJSON_NonStringKeyIsErr(t *testing.T) {
-	// A non-string map key has no JSON representation → loud failure, no coercion.
-	msg := expectYAMLErr(t, callYAMLToJSON(t, "1: a\n2: b\n"))
-	assert.Contains(t, msg, "yaml:")
-}
-
 func TestYAMLToJSON_NaNIsErr(t *testing.T) {
 	msg := expectYAMLErr(t, callYAMLToJSON(t, "x: .nan\n"))
 	assert.Contains(t, msg, "yaml:")
@@ -177,7 +171,7 @@ func TestYAMLToJSON_MergesAndAliases(t *testing.T) {
 // Compare scalar bytes with the shipped generic decoder, without involving order.
 func TestYAMLToJSON_ScalarCompatibility(t *testing.T) {
 	for _, input := range []string{
-		"\n", "{}", "[]", "!!str 1", "!!int '5'", "2026-10-07",
+		"\n", "{}", "[]", "!!str 1", "!!int '5'",
 		"9007199254740993", "0x1F", "0o17", "1:30", "|\n  line1\n  line2\n",
 		"'<>&\"'", "{'<>&\"': '<>&'}", "!custom text",
 	} {
@@ -193,10 +187,11 @@ func TestYAMLToJSON_ScalarCompatibility(t *testing.T) {
 
 func TestYAMLToJSON_ValidationCompatibility(t *testing.T) {
 	for _, input := range []string{
-		"a: 1\na: 2", "<<: {}\n<<: {}", "true: x", "~: x", "? [a, b]\n: x",
+		// Scalar keys (true:, ~:, 1:) left this list with m-std-yaml-scalar-keys:
+		// they now decode as their source text (yaml_keys_test.go).
+		"a: 1\na: 2", "<<: {}\n<<: {}", "? [a, b]\n: x",
 		"x: -.inf", "x: .nan", "x: .inf", "a: &a {b: *a}", "a: &a [*a]",
 		"<<: 1", "<<: [1]", "<<: [ {} , [] ]", "a: !!int nope",
-		"base: &b {1: x}\nx: {<<: *b}",
 	} {
 		t.Run(input, func(t *testing.T) {
 			var old interface{}
@@ -208,7 +203,7 @@ func TestYAMLToJSON_ValidationCompatibility(t *testing.T) {
 			require.Contains(t, expectYAMLErr(t, callYAMLToJSON(t, input)), "yaml:")
 		})
 	}
-	require.Equal(t, "yaml: yaml: map merge requires map or sequence of maps as the value", expectYAMLErr(t, callYAMLToJSON(t, "<<: 1")))
+	require.Equal(t, "yaml: map merge requires map or sequence of maps as the value", expectYAMLErr(t, callYAMLToJSON(t, "<<: 1")))
 }
 
 func TestYAMLNodeMechanics(t *testing.T) {

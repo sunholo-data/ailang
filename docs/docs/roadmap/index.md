@@ -25,6 +25,8 @@ v1.0.0 is gated on a promise, not on the features below: the [Stability Promise]
 - [M-CALL-SUGAR: Optional Parenthesized Call Syntax](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-call-sugar-optional.md)
 - [M-COHORT-MANIFEST-BUILD-PROVENANCE: Build identity for release evidence, cache identity, and eval banking](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-cohort-manifest-build-provenance.md)
 - [M-CONTRACT-VERIFICATION-COVERAGE: Split `verify_skipped` into `skipped` vs `not_applicable`](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-contract-verification-coverage.md)
+- [M-COUNTING-HOUSE-DISCIPLINE: one ledger of intents, tiers, write intents and harm costs for the fleet](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-counting-house-discipline.md)
+- [M-COUNTING-HOUSE-MODEL-PROMOTION: per-intent model promotion, and the shadow v2 it needs](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-counting-house-model-promotion.md)
 - [M-CSP-SESSION-TYPES: CSP Concurrency with Session Types](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-csp-session-types.md)
 - [M-D4: Design-Doc-Driven Development (D4)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-d4-design-doc-driven-development.md)
 - [M-DIALECT-KEYWORD-DIAGNOSTICS: Diagnose the Observed `case` Trap](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-dialect-keyword-diagnostics.md)
@@ -37,11 +39,13 @@ v1.0.0 is gated on a promise, not on the features below: the [Stability Promise]
 - [M-EU-COMPLIANCE-EFFECTS: Regulatory Trigger Effects for Agentic Systems](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-eu-compliance-effects.md)
 - [M-EVAL-FINETUNING-DATA-PIPELINE: Capture-to-QLoRA on the Local Rig](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-eval-finetuning-data-pipeline.md)
 - [M-EVAL-TRUST-SIGNALS: External Trust Signals for AILANG Eval Results](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-eval-trust-signals.md)
-- [Fine-Tune Round 6: A 12B AILANG Model That Is Actually Useful](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-finetune-round6-useful-12b.md)
+- [M-EXPLICIT-STATE: Make implicit state machines visible](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-explicit-state-machines.md)
+- [Fine-Tune Round 7: Mode-Consistent Language SFT & Same-Family Context Distillation for AILANG 12B](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-finetune-round7-ailang-12b.md)
 - [M-FORALL-PROPERTIES: Direct-Core Evaluation for `properties [forall(...) => ...]` Blocks](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-forall-properties-direct-core-eval.md)
 - [M-GAME-ENGINE-EFFECTS: the game engine as typed effects — Stapledon's Voyage revived as v1.1's flagship](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-game-engine-effects.md)
 - [M-ORACLE-ADEQUACY: Convergence Oracles and Evidence Bundles for the Eval Harness](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-oracle-adequacy.md)
 - [M-PERF4: Bytecode Interpreter (Stretch Goal)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-perf4-bytecode-interpreter.md)
+- [Persistent Semantic Store: SharedMem/SharedIndex SQLite Backends + std/ai.embed](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-persistent-semantic-store.md)
 - [M-PIPE-OPERATOR: Pipe operator and Option chaining](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-pipe-operator.md)
 - [M-PKG-INFLIGHT: Package-in-Flight Tracking for Registry Workflows](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-pkg-inflight.md)
 - [M-PLATFORM-SPLIT: put the Internal tier behind a boundary the build can see](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-platform-split.md)
@@ -53,7 +57,11 @@ v1.0.0 is gated on a promise, not on the features below: the [Stability Promise]
 - [M-TRACE-FEEDBACK: Execution-Trace Feedback Loop for Harness Diagnostics](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-trace-feedback.md)
 - [M-ZERO-LANGUAGE-LEARNINGS: Borrowed Ideas from Vercel Labs' Zero](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-zero-language-learnings.md)
 - [std/ai.callMediaResult — Image parts degrade to legacy vision input on vision-capable non-Gemini models (Ollama first)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/ollama-callmediaresult-image-gate.md)
+- [Sprint Plan: M-FINETUNE-ROUND7 — Mode-Consistent AILANG 12B Training Pipeline](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/sprint-plan-finetune-round7-ailang-12b.md)
+- [Sprint Plan: M-COUNTING-HOUSE-DISCIPLINE](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/sprint-plan-m-counting-house-discipline.md)
+- [Sprint Plan: M-EXPLICIT-STATE — make implicit state machines visible](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/sprint-plan-m-explicit-state-machines.md)
 - [Sprint plan for single-shot vision input on Ollama](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/sprint-plan-ollama-callmediaresult-image-gate.md)
+- [Sprint plan for M-PERSISTENT-SEMANTIC-STORE](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/sprint-plan-persistent-semantic-store.md)
 
 ## Planned for v1.0.0
 
@@ -134,7 +142,6 @@ v1.0.0 is gated on a promise, not on the features below: the [Stability Promise]
 - [M-DX-EFFECTFUL-CALLBACK-DIAGNOSTIC: effectful lambda passed to `std/list` `map` — diagnostic blames the import, not the effect](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v0_57_1/m-dx-effectful-callback-diagnostic.md)
 - [Deterministic Interface Digests for Exported Type Schemes (#2076)](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v0_57_1/m-iface-digest-alpha-normalization.md)
 - [M-IFC-RECURSIVE-LAMBDA-FOLD: finite summaries for lambdas that reach themselves through recursion](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v0_57_1/m-ifc-recursive-lambda-fold.md)
-- [Persistent Semantic Store: SharedMem/SharedIndex SQLite Backends + std/ai.embed](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v1_1_0/m-persistent-semantic-store.md)
 - [M-PROPERTY-OUT-OF-CONTRACT-VACUITY: honest discard counters and a non-green rule for properties that never ran an in-contract case](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v0_57_1/m-property-out-of-contract-vacuity.md)
 - [Sprint Plan: M-STD-JSONSCHEMA](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v0_57_1/m-std-jsonschema-sprint-plan.md)
 - [M-STD-JSONSCHEMA: validate a Json against a JSON Schema (Draft 2020-12) in the stdlib](https://github.com/sunholo-data/ailang/blob/dev/design_docs/planned/v0_57_1/m-std-jsonschema.md)
@@ -472,4 +479,4 @@ For the complete vision, see [Why AILANG](/docs/why-ailang) and [Vision](/docs/v
 
 ---
 
-*Generated at build time. 301 planned features across 48 upcoming versions.*
+*Generated at build time. 308 planned features across 48 upcoming versions.*

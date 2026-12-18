@@ -1,0 +1,31 @@
+MISSION-ROLE: executor
+
+You are the EXECUTOR for fleet mission iteration 176 in this worktree (repo sunholo-data/ailang, branch fleet/i176-idle-fp-target-set, base origin/dev 9828199bc).
+
+Implement the plan at `design_docs/fleet-mission-evidence/iteration176/plan.md` VERBATIM. Read it in full first, then read `tools/launchd/lib/idle-fingerprint.sh` and `tools/launchd/test_mission_idle_fingerprint.sh` in full.
+
+Files you may change or create (nothing else):
+1. `tools/launchd/lib/idle-fingerprint.sh` — plan "Helper" (the nightly issue jq line, the loop header + body staging, the comments jq program, and the comment above the nightly read).
+2. `tools/launchd/idle-fingerprint-nightly-392.json` — NEW fixture, produced by the plan's exact `jq -s` command from `/tmp/fleet_i176/c392.json` (real GitHub API output; never hand-type or edit a body). Verify afterwards that it has 5 objects with the 5 planned ids and that each body is byte-identical to the source (`jq` compare).
+3. `tools/launchd/test_mission_idle_fingerprint.sh` — plan "Fixture and observations" (the staging function, arms a, a-ordering, b, c-append, c-isolate, d, e, the extra observations, and `reset_stub` afterwards) and plan "Mutations" (the five new mutant branches appended to the mutation list).
+4. `.claude/skills/mission-control/resources/gate-5-retro.md` and `.agents/skills/mission-control/resources/gate-5-retro.md` — ONLY the one phrase replacement the plan names (around lines 32–33). Change nothing else in those files.
+5. `changelogs/unreleased/2026-12-06-idle-fingerprint-nightly-target-set.md` — plan "Prose and changelog".
+
+Rules:
+- NO git write operations at all (no add, commit, stash, checkout, reset, restore). The controller commits.
+- Bash 3.2 + BSD tools + jq. No new environment variables in the helper. Nothing may write to `$HOME/.ailang/state` or anywhere outside this worktree and the test's own temp fixture.
+- If something in the plan cannot work as written (a sed address that does not match the real line, a jq expression that errors, an arm whose fixture is not set where it runs, a mutant that dies at a different FAIL than planned, a mutant whose sed changes nothing), make the minimal correct adaptation that preserves the plan's intent and REPORT the deviation explicitly with the measurement. For every new mutant, confirm the sed actually changed the helper (`cmp` the mutated copy against the original must differ).
+- Existing behaviour must be preserved: all 29 existing mutants must still be KILLED with their existing expected messages, and the existing nightly arms must pass unchanged.
+
+Gates — run each and report the command, rc and the key output lines. Baseline at 9828199bc (controller, outside sandbox): plain rc 0 with three PASS lines; --mutations rc 0 with 29 KILLED (~150 s); shellcheck -x rc 0; make check-changelog rc 0.
+1. `/bin/bash tools/launchd/test_mission_idle_fingerprint.sh` — expect rc 0, three PASS lines.
+2. `/bin/bash tools/launchd/test_mission_idle_fingerprint.sh --mutations` — expect rc 0 and 34 KILLED. Quote the five new KILLED lines verbatim. It takes ~3 minutes; run it in the foreground or, if you background it, poll its output file inside a bounded `date +%s` loop.
+3. Sole-killer check for arm a: in a scratch COPY of the helper (under `$TMPDIR` or the test's own mechanism; never by editing tracked files back and forth), revert ONLY the target-set row to the comment-id row (the `nightly-targets-use-id` mutation) and confirm the plain test then FAILs with `FAIL repeated nightly target set moved hash`. Report how you did it.
+4. `shellcheck -x -s bash tools/launchd/lib/idle-fingerprint.sh tools/launchd/test_mission_idle_fingerprint.sh` — expect rc 0.
+5. `make check-changelog` — expect rc 0.
+6. `jq -e 'length == 5' tools/launchd/idle-fingerprint-nightly-392.json` — expect rc 0.
+Capture each exit status without a pipe (`cmd > file 2>&1; echo rc=$?`). If a gate fails on a sandbox permission or socket denial, label it UNINFORMATIVE UNDER SANDBOX rather than pass/fail. A gate you find red for a reason unrelated to your change is a finding to report, not something to work around.
+
+If you start any background command, poll its output file inside a bounded `date +%s` loop; a Monitor is not a wait, and nothing will re-invoke you, so never end your turn announcing that you are waiting.
+
+Final message: list the files changed (with +/- line counts from `git diff --stat` plus the new untracked files' line counts), every gate's rc, the five new KILLED lines, the sole-killer result, and any deviation from the plan.

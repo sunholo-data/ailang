@@ -80,11 +80,17 @@ func RowInput(row *TestCase) Expr {
 }
 
 // RowCallArgs is the argument list the function under test is applied to for
-// a row input: the elements of a tuple of two or more (so `((a, b), r)` and
-// `(((a, b)), r)` both call f(a, b)), else the input as the one argument.
-func RowCallArgs(input Expr) []Expr {
-	if t, ok := input.(*Tuple); ok && len(t.Elements) > 1 {
-		return t.Elements
+// a row input. For a 1-parameter function (paramCount == 1), the input is
+// passed as that single argument so a tuple parameter (`swap(p: (int, string))`
+// with `tests [((1, "a"), ("a", 1))]`) is not spread into multiple arguments.
+// Otherwise (multi-parameter functions, or paramCount == 0 when arity is
+// unknown), a tuple of two or more elements is spread across the parameters
+// (so `((a, b), r)` and `(((a, b)), r)` both call f(a, b)).
+func RowCallArgs(input Expr, paramCount int) []Expr {
+	if paramCount != 1 {
+		if t, ok := input.(*Tuple); ok && len(t.Elements) > 1 {
+			return t.Elements
+		}
 	}
 	return []Expr{input}
 }

@@ -1,7 +1,9 @@
 #!/bin/bash
 # Synthetic Git safety and isolated single-mutant controls. Bash 3.2 only.
 set -Eeuo pipefail
-HERE=$(cd "$(dirname "$0")" && pwd)
+HERE=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$HERE/lib/test-tmp.sh" || exit 1
 ROOT=$(cd "$HERE/../.." && pwd)
 ARMS='happy current not-dev ahead rebase merge am cherry revert sequencer bisect-log bisect-start modified staged outside untracked dirty-source dirty-destination incoming-source incoming-destination whitespace duplicate directory locked late-lock report disabled absent symlink non-git self missing-ref timeout missing-bounded changed invalid survival broken standalone linked-lock late-ref'
 # M2 coverage is unconditional: removing the production seam must turn the suite red.
@@ -44,7 +46,7 @@ case "${1:-}" in
 esac
 case " $ARMS " in *" $ARM "*) ;; *) echo "unknown arm: $ARM" >&2; exit 2;; esac
 case "$VARIANT" in pristine|mutant) ;; *) exit 2;; esac
-LAB=$(mktemp -d "${TMPDIR:-/tmp}/skill-sync-test.XXXXXX")
+LAB=$(mc_test_mktemp_d skill-sync) || exit 1
 trap 'rm -rf "$LAB"' EXIT
 TESTING=0
 trap 'if [ "$TESTING" = 0 ]; then echo "fixture setup failed: $ARM" >&2; exit 98; fi' ERR

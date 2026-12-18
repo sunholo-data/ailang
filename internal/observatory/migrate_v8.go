@@ -4,6 +4,7 @@ package observatory
 import (
 	"database/sql"
 	"fmt"
+	"os"
 )
 
 // migrateV8ToV15 runs migrations from v8 to v15.
@@ -244,7 +245,7 @@ func migrateV8ToV15(db *sql.DB, currentVersion int) (int, error) {
 		`)
 		if err != nil {
 			// Back-fill is best-effort; don't fail migration
-			fmt.Printf("Warning: trace_summaries back-fill failed (will populate incrementally): %v\n", err)
+			fmt.Fprintf(os.Stderr, "Warning: trace_summaries back-fill failed (will populate incrementally): %v\n", err)
 		}
 
 		_, err = db.Exec("INSERT INTO schema_version (version) VALUES (12)")
@@ -306,7 +307,7 @@ func migrateV8ToV15(db *sql.DB, currentVersion int) (int, error) {
 			WHERE workspace = '' OR workspace IS NULL
 		`)
 		if err != nil {
-			fmt.Printf("Warning: trace_summaries workspace back-fill failed (will populate incrementally): %v\n", err)
+			fmt.Fprintf(os.Stderr, "Warning: trace_summaries workspace back-fill failed (will populate incrementally): %v\n", err)
 		}
 
 		_, err = db.Exec("INSERT INTO schema_version (version) VALUES (14)")

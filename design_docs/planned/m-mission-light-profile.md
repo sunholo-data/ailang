@@ -223,8 +223,8 @@ What the build changed in the design, measured:
 - [x] The driver sources `lib/lane-probe.sh` and defines no probe itself (test)
 - [x] No gate reads a worktree whose add timed out or whose status is non-empty; it parks
       `worktree_incomplete` and the partial tree is removed (all profiles; Gate 3 via `mission-worktree.sh`)
-- [ ] `light` worktree is sparse
-- [ ] Record-only commits skip the CI wait; docs product commits wait for the deploy workflow only
+- [x] `light` worktree is sparse
+- [x] Record-only commits skip the CI wait; docs product commits wait for the deploy workflow only
 - [ ] Weekly doctor files one ticket per dead lane, de-duplicated by signature
 - [ ] A live docs fire reaches its first edit in ≤ 5 minutes
 - [ ] `make test-launchd-drivers` and `make test` green; changelog fragment

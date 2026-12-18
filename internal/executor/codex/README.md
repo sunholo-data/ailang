@@ -46,8 +46,26 @@ The executor invokes Codex in non-interactive mode, streaming NDJSON to stdout:
 | `exec`                                        | Non-interactive subcommand (one-shot run)     |
 | `--json`                                      | Emit NDJSON events on stdout                  |
 | `--skip-git-repo-check`                       | Allow running in non-git workspaces           |
-| `--dangerously-bypass-approvals-and-sandbox`  | Auto-approve tool calls (coordinator context) |
+| `--dangerously-bypass-approvals-and-sandbox`  | Full access: only when `Task.AllowedTools` is nil |
+| `--sandbox read-only` + `-c approval_policy="never"` | A read-only `Task.AllowedTools` (see below) |
+| `-c web_search="live"` / `"disabled"`         | Hosted web search on iff WebFetch/WebSearch is allowed |
 | `--model <name>`                              | Select model (default `gpt-5-codex`)          |
+
+### Tool policy (`Task.AllowedTools`)
+
+Codex has no per-tool allowlist, so `permissions.go` (`resolveCodexPermissions`)
+turns the allowlist into a sandbox, once, for both the exec argv and the daemon's
+`thread/start`:
+
+- `nil`: unchanged full access (bypass flag on exec, `danger-full-access` on the daemon).
+- every name read-only (Read, Grep, Glob, AilangRead, AilangCheck, BuiltinsSearch,
+  ExamplesSearch, plus WebFetch/WebSearch): `--sandbox read-only`, approval `never`,
+  no bypass. Web tools enable Codex's hosted `web_search` (it runs provider-side, so it
+  works under read-only; the shell still has no network).
+- anything else, or an empty list: refused, naming the tools. `workspace-write` is not
+  an exact match for Write/Edit/Bash, so it is never used.
+
+The effective setting is banked on `Result.ToolPolicy`.
 
 Example invocation:
 
@@ -210,9 +228,9 @@ last-activity clock.
   currently unused. Codex CLI does not expose a resume flag.
 - **No plugin/skill install flow**: unlike Claude Code, Codex has no plugin
   directory surface. `task.PluginDirs` and `task.Plugins` are ignored.
-- **`--dangerously-bypass-approvals-and-sandbox` is required** for autonomous
-  coordinator use. In a hardened environment this flag may need to be swapped
-  for a policy-based approval mechanism (out of scope for this sprint).
+- **`--dangerously-bypass-approvals-and-sandbox` is used only for an
+  unrestricted task** (`Task.AllowedTools` nil). Any restricted tool policy runs
+  read-only or is refused; see "Tool policy" above.
 - **Non-JSON stdout preamble** (e.g. `"Creating GCP exporters…"`) is tolerated:
   the parser skips lines that do not start with `{`.
 

@@ -77,7 +77,9 @@ func runCommand() {
 	aiStubFixturesFlag := fs.String("ai-stub-fixtures", "", "With --ai-stub: replay responses from this JSON fixture file keyed by sha256 of the request; a miss is an error")
 	aiNoADCFlag := fs.Bool("ai-no-adc", false, "Disable Google Application Default Credentials: a missing GOOGLE_API_KEY is a hard AuthFailed error (also AILANG_AI_NO_ADC=1)")
 	aiKeyFileFlag := fs.String("ai-key-file", "", "Read the --ai provider's API key from this file on the first AI effect; never echoed (also AILANG_AI_KEY_FILE)")
+	aiHostFlag := fs.String("ai-host", "", "Forward all AI effect ops over a Unix domain socket (unix://<path> or <path>) to an external host handler; no keys or provider calls inside the interpreter (also AILANG_AI_HOST)")
 	aiModelFlag := fs.String("ai", "", "Enable AI effect with model (e.g., claude-haiku-4-5, gpt5-mini, gemini-2-5-flash, anthropic/claude-sonnet-4.5 (OpenRouter))")
+	aiReasoningEffortFlag := fs.String("ai-reasoning-effort", "", "Default reasoning effort for AI calls (off|low|medium|high|xhigh|max)")
 	debugFlag := fs.Bool("debug", false, "Enable Debug effect with context (collects logs/assertions)")
 
 	// AI routing flags (M-AI-OPENROUTER follow-up). Shared with `ailang exec`
@@ -97,18 +99,21 @@ func runCommand() {
 	debugTypesNodeFlag := fs.Uint64("node", 0, "Filter --debug-types output to specific node ID")
 
 	// Net capability flags
+	// The destination flags (allowlists, timeout, body cap) are shared with
+	// serve-api through registerNetDestFlags so the two cannot drift.
+	netDest := registerNetDestFlags(fs)
+	netAllowDomainsFlag, netAllowPrivateCIDRsFlag, netAllowPrivateHostsFlag, netTimeoutFlag, netMaxBytesFlag := netDest.netAllowDomains, netDest.netAllowPrivateCIDRs, netDest.netAllowPrivateHosts, netDest.netTimeout, netDest.netMaxBytes
+	streamAllowDomainsFlag := netDest.streamAllowDomains
 	netAllowHTTPFlag := fs.Bool("net-allow-http", false, "Allow http:// URLs for Net effect (default: https only)")
-	netAllowDomainsFlag := fs.String("net-allow-domains", "", "Domain allowlist for Net requests (comma-separated)")
 	netAllowLocalhostFlag := fs.Bool("net-allow-localhost", false, "Allow localhost Net requests")
 	netAllowMetadataFlag := fs.Bool("net-allow-metadata", false, "Allow cloud metadata server (169.254.169.254) for GCP/AWS/Azure")
-	netTimeoutFlag := fs.String("net-timeout", "", "Per-request timeout for Net effect HTTP calls (e.g. 300s, 5m; default 30s)")
-	netMaxBytesFlag := fs.String("net-max-bytes", "", "Cap on each Net HTTP response body (e.g. 50MB); unset = AILANG_NET_MAX_BYTES, else 5MB. Buffered in memory; over the cap is BodyTooLarge. Needs --caps Net")
 
-	// Stream capability flags (M-STREAM-BIDI)
+	// Stream capability flags (M-STREAM-BIDI, M-STD-STREAM-PROCESS-LIFECYCLE)
 	streamAllowHTTPFlag := fs.Bool("stream-allow-http", false, "Allow insecure ws:// connections (default: wss:// only)")
-	streamAllowDomainsFlag := fs.String("stream-allow-domains", "", "Domain allowlist for Stream connections (comma-separated)")
 	streamAllowLocalhostFlag := fs.Bool("stream-allow-localhost", false, "Allow localhost WebSocket connections")
 	streamMaxMessageFlag := fs.String("stream-max-message", "", "Cap on one Stream (WebSocket) message, both directions (e.g. 256KB, 4MB; default 1MB)")
+	streamIdleTimeoutFlag := fs.String("stream-idle-timeout", "", "Idle timeout for Stream connections and selectEvents (positive Go duration, e.g. 10m, 1h; default 60s)")
+	streamMaxDurationFlag := fs.String("stream-max-duration", "", "Hard max duration for Stream connections and selectEvents (positive Go duration, e.g. 1h, 6h; default 5m)")
 
 	// Process capability flags (M-PROCESS)
 	processTimeoutFlag := fs.String("process-timeout", "30s", "Process execution timeout (e.g., 10s, 1m)")
@@ -238,6 +243,11 @@ func runCommand() {
 		}()
 	}
 
+	if err := (aiSetup{ReasoningEffort: *aiReasoningEffortFlag}).validateReasoningEffort(); err != nil {
+		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
+		exitRunLifetime(1)
+	}
+
 	// Set log level filter for Debug ghost effect output
 	if *logLevelFlag != "" {
 		debugLogLevel = parseLogLevel(*logLevelFlag)
@@ -314,11 +324,11 @@ func runCommand() {
 		}
 	}
 
-	semanticOpts, err := semanticFlags.resolve(fs, *policyFlag != "")
+	semanticOpts, err := semanticFlags.resolve(fs, *policyFlag != "", *capsFlag)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
 		exitRunLifetime(1)
 		return
 	}
-	runFile(filename, programArgs, *traceFlag, *seedFlag, *virtualTime, *jsonFlag, *compactFlag, *quietFlag, *binopShimFlag, *failOnShimFlag, *requireLoweringFlag, *trackInstantiationsFlag, *noMonoFlag, *debugCompileFlag, *strictSyntaxFlagRun, *entryFlag, *argsJSONFlag, *printFlag, *noPrintFlag, *batchFlag, *capsFlag, *maxRecursionDepthFlag, *stdlibPathFlag, *traceLoaderFlag, *strictVersionFlag, *allowEnvFlag, *allowEnvFileFlag, *envFlag, *envSnapshotFlag, *writeEnvSnapshotFlag, aiSetup{Stub: *aiStubFlag, StubFixtures: *aiStubFixturesFlag, Model: *aiModelFlag, NoADC: *aiNoADCFlag, KeyFile: *aiKeyFileFlag}, routingValues, *debugFlag, *relaxModulesFlag, *debugTypesFlag, *debugTypesNodeFlag, *noBudgetsFlag, *budgetReportFlag, *verifyContractsFlag, *emitTraceFlag, *traceTierFlag, *netAllowHTTPFlag, *netAllowDomainsFlag, *netAllowLocalhostFlag, *netAllowMetadataFlag, *netTimeoutFlag, *streamAllowHTTPFlag, *streamAllowDomainsFlag, *streamAllowLocalhostFlag, *streamMaxMessageFlag, *processTimeoutFlag, *processAllowlistFlag, *processMaxOutputFlag, *releaseFlag, *bytecodeFlag, *strictBytecodeFlag, *orRefererFlag, *orTitleFlag, *orCategoriesFlag, *fsMaxBytesFlag, *packageDirFlag, *netMaxBytesFlag, semanticOpts)
+	runFile(filename, programArgs, *traceFlag, *seedFlag, *virtualTime, *jsonFlag, *compactFlag, *quietFlag, *binopShimFlag, *failOnShimFlag, *requireLoweringFlag, *trackInstantiationsFlag, *noMonoFlag, *debugCompileFlag, *strictSyntaxFlagRun, *entryFlag, *argsJSONFlag, *printFlag, *noPrintFlag, *batchFlag, *capsFlag, *maxRecursionDepthFlag, *stdlibPathFlag, *traceLoaderFlag, *strictVersionFlag, *allowEnvFlag, *allowEnvFileFlag, *envFlag, *envSnapshotFlag, *writeEnvSnapshotFlag, aiSetup{Stub: *aiStubFlag, StubFixtures: *aiStubFixturesFlag, Model: *aiModelFlag, NoADC: *aiNoADCFlag, KeyFile: *aiKeyFileFlag, Host: *aiHostFlag, ReasoningEffort: *aiReasoningEffortFlag}, routingValues, *debugFlag, *relaxModulesFlag, *debugTypesFlag, *debugTypesNodeFlag, *noBudgetsFlag, *budgetReportFlag, *verifyContractsFlag, *emitTraceFlag, *traceTierFlag, *netAllowHTTPFlag, *netAllowDomainsFlag, *netAllowLocalhostFlag, *netAllowMetadataFlag, *netAllowPrivateCIDRsFlag, *netAllowPrivateHostsFlag, *netTimeoutFlag, *streamAllowHTTPFlag, *streamAllowDomainsFlag, *streamAllowLocalhostFlag, *streamMaxMessageFlag, *streamIdleTimeoutFlag, *streamMaxDurationFlag, *processTimeoutFlag, *processAllowlistFlag, *processMaxOutputFlag, *releaseFlag, *bytecodeFlag, *strictBytecodeFlag, *orRefererFlag, *orTitleFlag, *orCategoriesFlag, *fsMaxBytesFlag, *packageDirFlag, *netMaxBytesFlag, semanticOpts)
 }

@@ -1,0 +1,27 @@
+MISSION-ROLE: executor
+
+You are the EXECUTOR for fleet mission iteration 184 (repo sunholo-data/ailang). Your working directory is a mission slot worktree on branch `fleet/i184-weekly-opener`, based on origin/dev b79857dc7. Implement the attached plan exactly. The plan is at `/tmp/fleet_i184/ev/plan.md` (read it in full first; it is reproduced in summary below).
+
+## Hard rules
+
+- NO git write operations at all (no add, commit, stash, checkout, reset, restore). The controller builds the commit from your uncommitted worktree diff.
+- Edit ONLY these files: `.claude/skills/mission-control/resources/gate-5-retro.md` (the rotation step-2 snippet and properties (b) and (d), exactly as the plan's section 1 specifies), new `scripts/test_mission_weekly_opener.sh` (plan section 2; make it executable), `make/test.mk` (one line, plan section 2), new `changelogs/unreleased/2026-12-08-weekly-opener-per-mission-capability.md` (plan section 3). Do NOT edit `.agents/` (the controller syncs that mirror) or anything else.
+- Bash 3.2 compatible (the rig runs /bin/bash 3.2.57): no `declare -A`, no `${v,,}`, no `mapfile`/`readarray`, no `|&`. BSD sed/awk/grep. Python fixtures use `python3` only.
+- Every test assertion is an OBSERVATION inside the test's own disposable temp dir (allocated with `mc_test_mktemp_d` from `tools/launchd/lib/test-tmp.sh`). Nothing may write to or read from `$HOME/.ailang/state`, the real `/tmp/wk-*.md`, `~/.codex`, or any real checkout. The test must run the snippet under `env -i` with HOME/TMPDIR/PATH pointed into its temp dir, as the plan says.
+- The extraction must fail loudly (rc 1, a FAIL line on stderr) if the START/END markers are missing, duplicated, out of order, or bracket an empty block. An extraction that finds nothing must never pass.
+- Keep the snippet's fail-soft contract: it never exits non-zero and never aborts rotation; with `set -e -u -o pipefail` applied by the test harness it must still return 0 in every arm.
+- Where the plan and this directive disagree, this directive wins; where the plan is wrong in a way you can MEASURE, implement the smallest correct deviation and report it with the evidence. Do not silently change scope.
+
+## Gates you run (each was run on the pristine base by the controller: `make check-changelog` rc 0; `tools/launchd/test_agents_skills_sync.sh` rc 0 with 7 passed; shellcheck is at /opt/homebrew/bin/shellcheck)
+
+1. `/bin/bash scripts/test_mission_weekly_opener.sh` → rc 0, ends `8 passed, 0 failed`, and prints the `MUTANT RED b` line after `cmp` reports the mutant differs.
+2. `bash -n scripts/test_mission_weekly_opener.sh` → rc 0.
+3. `shellcheck -x scripts/test_mission_weekly_opener.sh` → rc 0 (if you accept a finding, name it and say why).
+4. `make check-changelog` → rc 0.
+5. `/bin/bash tools/launchd/test_agents_skills_sync.sh` → EXPECTED rc 1 (mission-control mirror drift) until the controller syncs `.agents`; report what it prints, do not fix it.
+6. Extract the snippet yourself and run `bash -n` on it, and run it once by hand under `/bin/bash` in a scratch dir inside the worktree with fixtures, to confirm it behaves under bash 3.2.
+A gate that is red at base, or red for a permission/socket denial, is a finding to REPORT (label sandbox denials `UNINFORMATIVE UNDER SANDBOX`), not an obstacle to work around.
+
+## Report
+
+Write `executor_report_iter184.md` at the worktree root: files changed, each gate with its command, rc and the last relevant output line, any deviation from the plan with evidence, and anything you could not verify. If you run a background command, poll its output file inside a bounded `date +%s` loop; a Monitor is not a wait and nothing will re-invoke you, so never end your turn announcing that you are waiting. Your final message should be a 5-line summary.

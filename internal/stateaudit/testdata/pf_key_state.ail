@@ -1,0 +1,22 @@
+-- pf_key_state.ail: the PfKeyState shape (ailang-parse pdf_furniture.ail).
+-- A space sets pendingSpace whatever inDigits is (copied from s), so all four
+-- (inDigits, pendingSpace) combinations are reachable: a legitimate 2x2
+-- state, no implied flag (TST-STATEM-09).
+module internal/stateaudit/testdata/pf_key_state
+
+type PfKeyState = { out: string, inDigits: bool, pendingSpace: bool }
+
+pure func pfIsDigit(c: string) -> bool = c == "0" || c == "1" || c == "2"
+
+pure func pfKeyStep(s: PfKeyState, c: string) -> PfKeyState =
+  if pfIsDigit(c) then if s.inDigits then { out: s.out, inDigits: true, pendingSpace: false } else { out: if s.pendingSpace then "${s.out} #" else "${s.out}#", inDigits: true, pendingSpace: false } else if c == " " then if s.pendingSpace then s else { out: s.out, inDigits: s.inDigits, pendingSpace: true } else { out: if s.pendingSpace then "${s.out} ${c}" else "${s.out}${c}", inDigits: false, pendingSpace: false }
+
+export pure func pfKey(cs: [string]) -> string {
+  let st = pfFold({ out: "", inDigits: false, pendingSpace: false }, cs)
+  if st.pendingSpace then "${st.out} " else st.out
+}
+
+pure func pfFold(st: PfKeyState, cs: [string]) -> PfKeyState = match cs {
+  [] => st,
+  c :: rest => pfFold(pfKeyStep(st, c), rest)
+}

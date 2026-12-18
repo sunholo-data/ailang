@@ -12,6 +12,23 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 171 | 2026-12-04 | D-FLEET-18 = A — RESOLVED `eval:motoko-connection-probe-orphaned` (kept, the fleet owns it; `b1942b7f9`): the ruling folded this ticket in and both... |
+| 170 | 2026-12-04 | D-FLEET-46 = A — RESOLVED `ci:modelreg-qwen-slug-pricing-mismatch` (`cb6bb75be`): the attended fix gives `or-qwen3-8-27b` the `pi-or-qwen3-8-27b` r... |
+| 169 | 2026-12-04 | D-FLEET-46 = A — RESOLVED `ci:agy-pin-test-home-isolation` (`cb6bb75be`): the attended fix swaps the hand-rolled HOME for `testutil.SetHomeDir`; th... |
+| 168 | 2026-12-03 | D-FLEET-46 = A — RESOLVED `ci:verify-gap-map-workflow-wiring` (`cb6bb75be`): the attended fix is the ticket's own option 2, a one-target documented... |
+| 167 | 2026-12-03 | D-FLEET-46 = A — RESOLVED `quorum:claude-p-ration-usage-429` (`0222baeb9`): after the fix 12 of 12 `@claude-p` quorum seats ran (6 stapledon) with ... |
+| 166 | 2026-12-03 | D-FLEET-46 = A — RESOLVED the `ad2148b23` pair (`executor:3h-timeout-from-queue-and-unsliced-sprints`, `executor:timeout-loses-work-and-may-never-s... |
+| 165 | 2026-12-03 | D-FLEET-46 = A re-check — none of the `509146d24` trio is resolvable: the 11-16 codex-lane fix is inert in prod (the cloud completion path never wr... |
+| 164 | 2026-12-02 | LANDED #2580 (carrying #2578) as `6b460bdfd` — D-FLEET-50's temp-path guard and D-FLEET-49's fleet idle fingerprint are on dev after dev's `checks`... |
+| 163 | 2026-12-02 | D-FLEET-46 = A bookkeeping — `quorum:gpt6-1-sol-openai-api-credits-exhausted` RESOLVED: with codex headroom back at 4.9pp, live 1-seat quorums seat... |
+| 162 | 2026-12-02 | D-FLEET-49 = A built — the fleet gets an idle fingerprint (tickets, ledger statuses, directives, inbox, dev's required-check verdicts) promoted onl... |
+| 161 | 2026-12-01 | D-FLEET-50 = A built — one guard (`tools/launchd/lib/test-tmp.sh`) for every launchd suite's temp paths, plus a lint; independent judge sonnet PASS... |
+| 160 | 2026-12-01 | pick NONE — 21 open tickets, identical to iteration 159's set (independent judge sonnet NONE 80%); the fleet escalated the sixth D-FLEET-50 hold to... |
+| 159 | 2026-12-01 | pick NONE — 21 open tickets, identical to iteration 158's set (independent judge sonnet NONE 72%); the judge's strongest objection is that D-FLEET-... |
+| 158 | 2026-12-01 | pick NONE — 21 open tickets, identical to iteration 157's set (independent judge sonnet NONE 88%, after a round-1 objection that asked for the writ... |
+| 157 | 2026-11-30 | pick NONE — 21 open tickets, identical to iteration 156's set (independent judge sonnet NONE 88%); dev HEAD `f3a55e2ff`, an attended push, fails th... |
+| 156 | 2026-11-30 | pick NONE — `disk-full:rig-data-volume` was fixed ATTENDED (worktree slots M3 `74c1768e5` and M4 `ecc81d3c4`; attended `go clean -cache` at 08:58),... |
+| 155 | 2026-11-30 | `driver:pin-fetch-ref-lock-race` LANDED + RESOLVED — #2502 → `eb013cc8f`, the driver pin retries its fetch once on a ref-lock race (independent jud... |
 | 154 | 2026-11-30 | bookkeeping — a second mission (stapledon 130) filed `skill:idle-record-barred-on-degraded-no-pick-fire` (14 → 15 slots), measured into D-FLEET-45 ... |
 | 153 | 2026-11-29 | pick NONE — 19 open tickets, identical to iteration 152's set on all 8 ticket fields (independent judge sonnet NONE 72%); no directive on #2445, no... |
 | 152 | 2026-11-29 | pick NONE — 19 open tickets, identical to iteration 151's set on all 8 ticket fields (independent judge sonnet NONE 85%); no directive on #2445, no... |

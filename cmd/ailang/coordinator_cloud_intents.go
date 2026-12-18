@@ -106,6 +106,14 @@ func autoMergeUnderIntent(ctx context.Context, token, owner, repo string, prNum 
 	head, _ := gitexec.CommandContext(ctx, "-C", workDir, "rev-parse", "HEAD").Output()
 	full := owner + "/" + repo
 	w := coordinator.MergePRIntent(taskID, full, prNum, strings.TrimSpace(string(head)))
+	// An armed auto-merge waits for CI (M10): the wait carries a deadline, and
+	// the coordinator's sweep settles it.
+	if cw, err := coordinator.WithCIAwait(w, time.Now()); err == nil {
+		w = cw
+	} else {
+		fmt.Fprintf(os.Stderr, "execute-job: no wait deadline for #%d (the intake refuses a wait without one): %v\n", prNum, err)
+		w.Await = policy.AwaitCIGreen
+	}
 	facts := func() policy.PRFacts { return livePRFacts(ctx, token, full, branch, workDir, base, patterns) }
 	rec, err := coordinator.GateJobIntent(w, tier, facts, func() (string, error) {
 		return maybeEnableAutoMerge(ctx, token, owner, repo, prNum, workDir, base), nil

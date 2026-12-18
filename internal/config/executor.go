@@ -22,8 +22,14 @@ const (
 	// M-COUNTING-HOUSE-DISCIPLINE M5 (D3): the read-only token a child gets in
 	// `read` mode. A separate secret, never GITHUB_TOKEN.
 	EnvChildGitReadToken = "AILANG_CHILD_GIT_READ_TOKEN"
+	// The read-only GitHub App that mints a per-task, per-repository
+	// contents:read token in `read` mode (preferred to the static token).
+	EnvChildGitAppID  = "AILANG_CHILD_GIT_APP_ID"
+	EnvChildGitAppKey = "AILANG_CHILD_GIT_APP_KEY"
 	// M-AGY-EXECUTOR: where the agy executor keeps one HOME per auth route.
 	EnvAgyHomeRoot = "AILANG_AGY_HOME_ROOT"
+	// The fine-tune harness's extra pi extensions (tools/finetune/run_g2c.sh).
+	EnvPiExtraExt = "AILANG_PI_EXTRA_EXT"
 )
 
 // Child git credential modes (AILANG_CHILD_GIT_CREDENTIALS).
@@ -49,8 +55,11 @@ var executorVars = []Var{
 	{EnvMotokoAgentSystemFile, "", AreaExecutor, "File whose content becomes motoko's system-role prompt for an A/B, keeping the teaching in the user message."},
 	{EnvExecutorEnvInherit, "", AreaExecutor, "Comma-separated variable names an agent child may inherit beyond its default-deny profile (M-EXECUTOR-ENV-HARDENING), credentials included; an operator grant, never read from a task. The rollback lever when a lane needs a variable the profile drops."},
 	{EnvAgyHomeRoot, "", AreaExecutor, "Directory holding the agy executor's isolated HOMEs, one per auth route (subscription/, apikey/); empty means ~/.ailang/state/agy. The subscription HOME is where `make agy-signin` signs the dedicated Google account in."},
-	{EnvChildGitCredentials, ChildGitCredentialsNone, AreaExecutor, "How a cloud job gives the agent child git credentials: none = nothing (the child cannot authenticate git; the wrapper's push is the only write path, M-COUNTING-HOUSE-DISCIPLINE D3); read = a per-task 0600 credential file, scoped by URL to the task's repository, holding AILANG_CHILD_GIT_READ_TOKEN (a read without that token refuses the dispatch, ineligible_child_credential); repo = the same file holding GITHUB_TOKEN, the rollback lever, deleted once read is rolled out. GITHUB_TOKEN never enters the child's environment in any mode."},
-	{EnvChildGitReadToken, "", AreaExecutor, "Read-only GitHub token (contents:read) a cloud job's agent child gets when AILANG_CHILD_GIT_CREDENTIALS=read; a separate secret from GITHUB_TOKEN, which is never used in its place."},
+	{EnvPiExtraExt, "", AreaExecutor, "Comma-separated pi extension paths added to every pi run as `-e <path>` after the standard extensions; empty adds none. Set by the fine-tune harness (tools/finetune/run_g2c.sh) to load its auto-check extension."},
+	{EnvChildGitCredentials, ChildGitCredentialsNone, AreaExecutor, "How a cloud job gives the agent child git credentials: none = nothing (the child cannot authenticate git; the wrapper's push is the only write path, M-COUNTING-HOUSE-DISCIPLINE D3); read = a per-task 0600 credential file, scoped by URL to the task's repository, holding a read-only token: minted per task by the GitHub App AILANG_CHILD_GIT_APP_ID when set, else AILANG_CHILD_GIT_READ_TOKEN (read with neither, or a failed mint, refuses the dispatch, ineligible_child_credential); repo = the same file holding GITHUB_TOKEN, the rollback lever, deleted once read is rolled out. GITHUB_TOKEN never enters the child's environment in any mode."},
+	{EnvChildGitReadToken, "", AreaExecutor, "Read-only GitHub token (contents:read) a cloud job's agent child gets when AILANG_CHILD_GIT_CREDENTIALS=read and no AILANG_CHILD_GIT_APP_ID is set; a separate secret from GITHUB_TOKEN, which is never used in its place."},
+	{EnvChildGitAppID, "", AreaExecutor, "App ID (or Client ID) of a GitHub App holding contents:read and nothing else. When set, AILANG_CHILD_GIT_CREDENTIALS=read mints the child a token per task, scoped to the task's repository and contents:read, expiring within the hour; a failed mint refuses the dispatch and never falls back to AILANG_CHILD_GIT_READ_TOKEN or GITHUB_TOKEN. Never the fleet's read/write app: the job holds its key."},
+	{EnvChildGitAppKey, "", AreaExecutor, "PEM private key of the AILANG_CHILD_GIT_APP_ID app (a Secret Manager secret). Credential-shaped, so the agent child never inherits it."},
 }
 
 // Executor returns AILANG_EXECUTOR, "" when unset.
@@ -89,6 +98,18 @@ func ExecutorEnvInherit() []string {
 // then uses ~/.ailang/state/agy).
 func AgyHomeRoot() string { return get(EnvAgyHomeRoot) }
 
+// PiExtraExt returns the extra pi extension paths from AILANG_PI_EXTRA_EXT,
+// trimmed, with empty entries dropped; nil when unset.
+func PiExtraExt() []string {
+	var out []string
+	for _, p := range strings.Split(get(EnvPiExtraExt), ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 // AgyHomeRootFor is the agy executor's HOME root for an operator home:
 // AILANG_AGY_HOME_ROOT, else <home>/.ailang/state/agy. The ONE definition the
 // executor (which runs agy there) and the quota observer (which reads the
@@ -123,3 +144,9 @@ func ChildGitCredentials() (string, error) {
 // ChildGitReadToken returns AILANG_CHILD_GIT_READ_TOKEN, trimmed (Secret
 // Manager values can carry a trailing newline); "" when unset.
 func ChildGitReadToken() string { return strings.TrimSpace(get(EnvChildGitReadToken)) }
+
+// ChildGitAppID returns AILANG_CHILD_GIT_APP_ID, trimmed; "" when unset.
+func ChildGitAppID() string { return strings.TrimSpace(get(EnvChildGitAppID)) }
+
+// ChildGitAppKey returns AILANG_CHILD_GIT_APP_KEY (PEM), "" when unset.
+func ChildGitAppKey() string { return get(EnvChildGitAppKey) }

@@ -2,9 +2,6 @@ package pkg
 
 import (
 	"fmt"
-	"os"
-
-	"github.com/sunholo-data/ailang/internal/config"
 )
 
 // RegistryContentError marks registry trust failures that must stop compilation.
@@ -21,14 +18,12 @@ func (lf *LockFile) validateRegistryContentHashes() error {
 		if p.Source != "registry" {
 			continue
 		}
-		dir, err := PackageDir(p.Name, p.Version)
+		// Shared with the loader (lockedRegistryDir), so the directory that is
+		// verified is the directory that is compiled. A missing package is a
+		// named error, not an lstat (FetchMissingRegistryPackages runs first).
+		dir, err := lockedRegistryDir(&p)
 		if err != nil {
-			return &RegistryContentError{fmt.Errorf("cannot resolve registry dependency %s: %w", p.Name, err)}
-		}
-		if config.PackageRoot() != "" {
-			if _, statErr := os.Stat(dir); os.IsNotExist(statErr) {
-				return &RegistryContentError{fmt.Errorf("registry package %s@%s is not provisioned in AILANG_PACKAGE_ROOT at %s; ask the operator to provision it", p.Name, p.Version, dir)}
-			}
+			return &RegistryContentError{err}
 		}
 		hash, err := ContentHash(dir)
 		if err != nil {

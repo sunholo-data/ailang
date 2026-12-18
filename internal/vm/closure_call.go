@@ -84,8 +84,14 @@ func (vm *VM) CallClosure(closure bytecode.Value, args []bytecode.Value) (byteco
 		frame.Regs[int(proto.NumParams)+i] = cap
 	}
 	vm.Stack = append(vm.Stack, frame)
-	result, err := vm.run(frame)
+	err := vm.enterFrameModes(frame)
+	var result bytecode.Value
+	if err == nil {
+		result, err = vm.run(frame)
+	}
 	if err != nil {
+		// Pop the dynamic frames the abandoned frames pushed (frame_mode.go).
+		vm.unwindFrameModes(base, err)
 		// A fault unwinds with its frames still pushed; drop them so the
 		// caller's stack depth is what it was before this call. They are
 		// not recycled (releaseFrame is only for frames RETURN popped).

@@ -1,0 +1,57 @@
+MISSION-ROLE: executor
+
+You are the EXECUTOR for fleet mission iteration 180, ROUND 2. Your worktree is the current directory, on branch `fleet/i180-late-kill-ff-attribution` at commit 37398143c (round 1, already committed by the controller). Round 1 added `_mc_record_written_this_fire` to `tools/launchd/mission-control.sh` (ticket `driver:late-kill-misreads-ff-pulled-record-as-landed`) and arms RA-a..RA-f to `tools/launchd/test_driver_notify.sh`. Read both now; the round-1 plan is at `/tmp/fleet_i180/plan_iter180.md` for context.
+
+## Why round 2
+
+An independent judge scored round 1 PASS 82 with no blocking finding, but 8 of its 20 hand mutants of the production function SURVIVED the full notice suite. The surviving ones sit on the fail-closed branches, which are the whole safety property of this fix (the ticket's defect is a failure read as "landed"). Measured by the judge at 37398143c, line numbers in `tools/launchd/mission-control.sh`:
+
+| id | line | mutation | result |
+|---|---|---|---|
+| M03a | ~410 | the `invalid blame header or heading` branch `return 1` -> `return 0` | SURVIVED |
+| M03c | ~391 | the `exact heading line unavailable` branch `return 1` -> `return 0` | SURVIVED |
+| M03e | ~417 | the `missing or invalid committer-time` branch `return 1` -> `return 0` | SURVIVED |
+| M04 | ~419 | the all-zero-sha test never matches | SURVIVED |
+| M06 | ~408 | drop the check that the blame output's last line is TAB + heading | SURVIVED |
+| M07 | ~413 | `committer-time` -> `author-time` in the awk | SURVIVED (fixtures set author date = committer date) |
+| M08 | ~407 | drop the `span != 1` check | SURVIVED |
+| M09 | ~407 | drop the `blamed_line != line` check | SURVIVED |
+| M13 | ~421 | drop the unusable-epoch guard | SURVIVED (unreachable in practice; leave it) |
+
+Killed in round 1 (must stay killed): drop the attribution call (RA-a, RA-d), invert `-ge` (RA-a, RA-b, RA-e), blame-failure branch `return 0` (RA-d), final `return 1` -> 0 (RA-a), `tail -1` -> `head -1` (RA-e), `-L 1,1` (E2/E5/E7b/RA-a), `record_landed=1` default, `!=` -> `==` snapshot compare, bound 5 -> 0, unsatisfiable sha regex, drop the diagnostic log.
+
+## What to add (tests only; do NOT change the production function's behaviour)
+
+In `tools/launchd/test_driver_notify.sh`, after the RA arms, add:
+
+1. **RA-g (rebased/cherry-picked record):** a real disposable git fixture, same isolation as RA-a..f, where the new heading is committed with `GIT_AUTHOR_DATE` BEFORE `START_EPOCH` and `GIT_COMMITTER_DATE` at or after it (what a rebase, cherry-pick or amend during the fire produces). Expect the late-kill (landed) notice. Must kill M07.
+2. **Direct unit arms on the extracted function** (it is already extracted into the lab; source it with `_mc_bounded` the same way the RA arms do). Call `_mc_record_written_this_fire <log> <heading> <start_epoch>` directly, capturing rc and stdout. Use a fixture `git` stub FIRST on `PATH` (a tiny script in the arm's own temp dir) that ignores its arguments and prints a canned `--porcelain` blame output to stdout and exits 0, so each arm controls exactly one field. Name them RU-1.. and assert BOTH the rc AND the exact reason text:
+   - malformed header line (e.g. not a 40/64-hex sha) -> rc 1, `invalid blame header or heading` (kills M03a)
+   - header `blamed_line` different from the grep line number -> rc 1, same reason (kills M09)
+   - header `span` = 2 -> rc 1, same reason (kills M08)
+   - last line is TAB + a DIFFERENT heading -> rc 1, same reason (kills M06)
+   - no `committer-time` line (or a non-numeric one) -> rc 1, `missing or invalid committer-time` (kills M03e)
+   - all-zero sha with a `committer-time` far BEFORE start_epoch -> rc 0 (uncommitted always counts; kills M04)
+   - heading absent from the log file -> rc 1, `exact heading line unavailable`; this one needs no stub (kills M03c)
+   - a well-formed stub output with committer-time >= start -> rc 0, and with committer-time < start -> rc 1 with the `pulled from existing history` text: positive controls proving the stub path is exercised at all.
+   The canned output must be shaped like real `git blame --porcelain -L n,n` output. GENERATE a real sample first inside a disposable fixture (`git blame --porcelain -L 2,2 -- mission-log.md`) and derive the stub's canned text from that captured shape (sha line, `author`, `author-mail`, `author-time`, `author-tz`, `committer`, `committer-mail`, `committer-time`, `committer-tz`, `summary`, `filename`, TAB+content); do not invent a shape. Note `_mc_bounded` merges stderr into stdout, so the stub must print nothing on stderr.
+3. If a single new arm cannot be made to kill its mutant, say so and why; do not weaken the production code to make it testable.
+
+Also, in `changelogs/unreleased/2026-12-07-late-kill-ff-pulled-record.md`, rewrite the body to say plainly: a log heading pulled in by a fast-forward (committed before the fire started) is no longer reported as a late kill, so the crash notice still goes out; attribution failures also send the crash notice. Keep the `### Fixed — …` heading and the final sentence naming the ticket.
+
+Files you may change: `tools/launchd/test_driver_notify.sh` and that changelog fragment. Nothing else.
+
+## Rules
+
+- Do NOT run any git write operation on THIS worktree. Git inside disposable fixtures is fine. The controller commits.
+- Nothing may write to `$HOME/.ailang/state`, `/tmp/ailang-mission-*.log`, or any checkout but this worktree and disposable fixtures. bash 3.2 only (`/bin/bash` is 3.2.57).
+- Sandbox-denied results are UNINFORMATIVE UNDER SANDBOX; label them. If you background anything, poll it in a bounded `date +%s` loop; never end your turn announcing a wait.
+
+## Gates (report exact rc and summary lines)
+
+1. `/bin/bash tools/launchd/test_driver_notify.sh` -> rc 0, `==== N passed, 0 failed ====` (state N; round 1 was 121).
+2. `/bin/bash -n tools/launchd/test_driver_notify.sh` rc 0; shellcheck multiset of that file vs base `109f11983` has no new finding (same comparison as round 1).
+3. Mutation table: apply EACH mutant M03a, M03c, M03e, M04, M06, M07, M08, M09, plus round 1's m1..m4, to `tools/launchd/mission-control.sh` IN PLACE in this worktree, one at a time, run the notice suite, then restore the file byte-identically from a copy you saved first (`cp` it to a temp dir before the first mutant; restore with `cp`; assert `cmp` equal after each restore). Never use git to restore. For each: the one-line change, rc, summary line, and the FAIL lines verbatim. Every one must be red. Finally assert the driver equals the saved copy.
+4. `make check-changelog` rc 0.
+
+Write `executor_report_iter180_r2.md` at the worktree root (not committed) and finish with a 5-line summary.

@@ -11,19 +11,20 @@ import (
 	"github.com/sunholo-data/ailang/internal/eval"
 	"github.com/sunholo-data/ailang/internal/loader"
 	"github.com/sunholo-data/ailang/internal/pipeline"
-	"github.com/sunholo-data/ailang/internal/runtime"
 )
 
 // Executor handles evaluation of test expressions through the AILANG pipeline.
 type Executor struct {
 	modulePath string
 	sourceFile *ast.File // Full source file for context
-	// ModeEval evaluates Core.Decls[0] through link.Resolver, which only gains a
-	// $builtin lookup when the caller supplies a GlobalResolver.
-	globalResolver eval.GlobalResolver
-	modules        map[string]*loader.LoadedModule // Cached modules from last pipeline run
-	rootModule     string                          // Key in modules of the module under test (see cacheModules)
-	lastMeta       map[string]*core.DeclMeta       // Cached Core.Meta from last pipeline run (lowered contracts)
+	// Every harness compile runs the pipeline in ModeCheck, as `ailang run`
+	// does for a module file: the pipeline only compiles, and the harness
+	// evaluates through newHarnessEvaluator. ModeEval also evaluated the root's
+	// first declaration on a second evaluator whose builtins had no resolver,
+	// and threw the value away (a value `let` there could hang the compile).
+	modules    map[string]*loader.LoadedModule // Cached modules from last pipeline run
+	rootModule string                          // Key in modules of the module under test (see cacheModules)
+	lastMeta   map[string]*core.DeclMeta       // Cached Core.Meta from last pipeline run (lowered contracts)
 	// maxRecursionDepth is TestConfig.MaxRecursionDepth; 0 = evaluator default.
 	maxRecursionDepth int
 	// bytecode / strictBytecode are TestConfig.Bytecode / StrictBytecode
@@ -82,14 +83,9 @@ func (e *Executor) newEvaluator() *eval.CoreEvaluator {
 
 // NewExecutor creates a new test executor.
 func NewExecutor(modulePath string) *Executor {
-	evaluator := eval.NewCoreEvaluator()
-	builtins := runtime.NewBuiltinRegistry(evaluator)
 	return &Executor{
-		modulePath:     modulePath,
-		sourceFile:     nil,
-		globalResolver: runtime.NewBuiltinOnlyResolver(builtins),
-		modules:        make(map[string]*loader.LoadedModule),
-		lastMeta:       nil,
+		modulePath: modulePath,
+		modules:    make(map[string]*loader.LoadedModule),
 	}
 }
 
@@ -139,7 +135,10 @@ func (e *Executor) evaluateEnsuresHarnessCore(harnessExpr core.CoreExpr) (eval.V
 		Decls: []core.CoreExpr{harnessExpr},
 	}
 
-	evaluator := e.newHarnessEvaluator()
+	evaluator, err := e.newHarnessEvaluator()
+	if err != nil {
+		return nil, fmt.Errorf("ensures harness evaluation failed: %w", err)
+	}
 
 	result, err := evaluator.EvalCoreProgram(coreProg)
 	if err != nil {
@@ -248,7 +247,10 @@ func (e *Executor) EvaluateNamedTestBodyExprs(bodyExprs []ast.Expr) (eval.Value,
 
 	// Evaluate all decls; EvalCoreProgram returns the last value.
 	// This ensures function bindings are in scope when the body expression is evaluated.
-	evaluator := e.newHarnessEvaluator()
+	evaluator, err := e.newHarnessEvaluator()
+	if err != nil {
+		return nil, fmt.Errorf("evaluation error: %w", err)
+	}
 
 	fn, ok := evaluator.Env().Get(e.rootModule + "." + namedTestEntry)
 	if !ok {
@@ -307,16 +309,15 @@ func (e *Executor) runNamedTestPipeline(combinedSource string, hasModule bool) (
 	// (not in the process CWD, which differs when running `go test`).
 	pkgDir := ""
 	if e.modulePath != "" {
-		pkgDir = filepath.Dir(e.modulePath)
+		pkgDir = namedTestLoaderDir(e.modulePath, e.sourceFile)
 	}
 
 	cfg := pipeline.Config{
 		SkipTestRowValidation: true,
-		Mode:                  pipeline.ModeEval,
+		Mode:                  pipeline.ModeCheck,
 		RelaxModules:          true,
 		PackageDir:            pkgDir,
 		TransientRoot:         true,
-		GlobalResolver:        e.globalResolver,
 	}
 	pipelineSrc := pipeline.Source{
 		Code:     combinedSource,
@@ -378,7 +379,7 @@ func decodeCheckSentinel(val eval.Value, checks []CheckInfo) (eval.Value, error)
 // This is the PREFERRED method for inline tests.
 func (e *Executor) EvaluateInlineTestsWithHarness(binding core.RecBinding, tests []TestCase) (*eval.TupleValue, error) {
 	// Build test harness using the harness builder
-	harnessExpr, err := BuildInlineTestHarness(binding, tests)
+	harnessExpr, err := buildInlineTestHarness(binding, tests, e.inlineRowImportRefs())
 	if err != nil {
 		return nil, err
 	}
@@ -389,7 +390,10 @@ func (e *Executor) EvaluateInlineTestsWithHarness(binding core.RecBinding, tests
 	}
 
 	// Evaluate the harness
-	evaluator := e.newHarnessEvaluator()
+	evaluator, err := e.newHarnessEvaluator()
+	if err != nil {
+		return nil, fmt.Errorf("harness evaluation failed: %w", err)
+	}
 
 	result, err := evaluator.EvalCoreProgram(coreProg)
 	if err != nil {
@@ -502,11 +506,15 @@ func (e *Executor) EvaluateExpectedExpr(expr ast.Expr) (eval.Value, error) {
 	if problem := ast.RowExprSupported(expr); problem != nil {
 		return nil, problem
 	}
-	c, err := astExprToCore(expr)
+	c, err := astExprToCoreWithImports(expr, e.inlineRowImportRefs())
 	if err != nil {
 		return nil, err
 	}
-	return e.newHarnessEvaluator().EvalCoreProgram(&core.Program{Decls: []core.CoreExpr{c}})
+	ev, err := e.newHarnessEvaluator()
+	if err != nil {
+		return nil, err
+	}
+	return ev.EvalCoreProgram(&core.Program{Decls: []core.CoreExpr{c}})
 }
 
 // CompareValues checks if two values are equal.
@@ -521,7 +529,7 @@ func (e *Executor) EvaluateInlineTestsWithCluster(
 	cluster *PureCluster,
 	tests []TestCase,
 ) (*eval.TupleValue, error) {
-	harnessExpr, err := BuildClusterTestHarness(cluster, tests)
+	harnessExpr, err := buildClusterTestHarness(cluster, tests, e.inlineRowImportRefs())
 	if err != nil {
 		return nil, err
 	}
@@ -529,7 +537,10 @@ func (e *Executor) EvaluateInlineTestsWithCluster(
 		Decls: []core.CoreExpr{harnessExpr},
 	}
 
-	evaluator := e.newHarnessEvaluator()
+	evaluator, err := e.newHarnessEvaluator()
+	if err != nil {
+		return nil, fmt.Errorf("cluster harness evaluation failed: %w", err)
+	}
 
 	result, err := evaluator.EvalCoreProgram(harnessProgram)
 	if err != nil {
@@ -557,8 +568,7 @@ func (e *Executor) ExtractPureClusterForFunction(functionName string) (*PureClus
 
 	cfg := pipeline.Config{
 		SkipTestRowValidation: true,
-		Mode:                  pipeline.ModeEval,
-		GlobalResolver:        e.globalResolver,
+		Mode:                  pipeline.ModeCheck,
 	}
 	src := pipeline.Source{
 		// With a filename, the module pipeline reloads source from disk

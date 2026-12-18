@@ -1,12 +1,15 @@
 #!/bin/bash
 # test_pi_ext_args.sh — lib/pi-ext-args.sh: each pi extension loads exactly once.
 set -u
-HERE=$(cd "$(dirname "$0")" && pwd)
+HERE=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$HERE/lib/test-tmp.sh" || exit 1
 . "$HERE/lib/pi-ext-args.sh"
 PASS=0; FAIL=0
 ok(){ PASS=$((PASS+1)); echo "  PASS: $1"; }
 bad(){ FAIL=$((FAIL+1)); echo "  FAIL: $1"; }
-T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+T=$(mc_test_mktemp_d pi-ext-args) || exit 1
+trap 'rm -rf "$T"' EXIT
 
 mkdir -p "$T/plain"
 [ -z "$(_mc_pi_ext_args "$T/plain")" ] && ok "no .pi/extensions -> no flags (discovery unchanged: world, stapledon)" \

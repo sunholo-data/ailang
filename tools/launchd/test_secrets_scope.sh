@@ -2,9 +2,11 @@
 # shellcheck shell=bash
 # Security fixtures always run with a fresh HOME, empty startup controls and fake values.
 set -u
-HERE=$(cd "$(dirname "$0")" && pwd)
+HERE=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$HERE/lib/test-tmp.sh" || exit 1
 ROOT=$(cd "$HERE/../.." && pwd)
-T=$(mktemp -d)
+T=$(mc_test_mktemp_d secrets-scope) || exit 1
 trap 'rm -rf "$T"' EXIT
 PASS=0; FAIL=0
 ok() { PASS=$((PASS+1)); printf '  PASS: %s\n' "$1"; }
@@ -211,7 +213,7 @@ no_disclosure() {
 
 run_arm() {
   local shell=$1 arm=$2 root=$3 host=$4 home output rc=0
-  home=$(mktemp -d "$T/home.XXXXXX")
+  home=$(mc_test_mktemp_d secrets-scope-home "$T") || return 1
   fixture "$home"
   output="$home/captured"
   mkdir -p "$home/no-lib/tools/launchd/lib"
@@ -292,7 +294,7 @@ else
   # Every control must pass before its mutant can be called killed.
   # Mutation construction checks exactly one changed/added physical line.
   for arm in $ARMS; do
-    scratch=$(mktemp -d "$T/mutant.XXXXXX")
+    scratch=$(mc_test_mktemp_d secrets-scope-mutant "$T") || exit 1
     mkdir -p "$scratch/tools/launchd/lib"
     cp "$ROOT/tools/launchd/lib/secrets-scope.sh" "$ROOT/tools/launchd/lib/secrets-scope-zshenv.sh" "$scratch/tools/launchd/lib/"
     cp "$T/host.sh" "$scratch/host.sh"

@@ -22,13 +22,17 @@ export function evidenceRows(latest) {
     const ratings = {};
     // Existing ELO fits are model+mode+language, not harness-specific. Refuse
     // to attach a pooled fit to multiple distinct harness rows of the same ID.
+    let efficiency = null;
     if (counts.get(`${r.mode}/${r.model}`) === 1) {
       for (const [lang, block] of Object.entries(latest.ratings?.[r.mode]?.byLang || {})) {
         const rating = block.models?.find(m => m.id === r.model);
         if (rating && finite(rating.elo)) ratings[lang] = rating.elo;
       }
+      efficiency = r.mode === 'agent'
+        ? (latest.models?.[r.model]?.efficiencyAgent || latest.agentModels?.[r.model]?.efficiencyAgent || null)
+        : (latest.models?.[r.model]?.efficiencyStandard || null);
     }
-    return { ...r, ratings, requiredCoreIds: required };
+    return { ...r, ratings, efficiency, requiredCoreIds: required };
   });
 }
 
@@ -48,6 +52,30 @@ export function capabilityGroup(row, lang) {
   return row.ratings[lang] != null ? 1 : 2;
 }
 
+// Standing on the current release. A rating or pass rate is only comparable
+// between models measured on the same release with enough runs; everything else
+// is shown, but apart. MIN_CURRENT_RUNS matches the recommendations block
+// (internal/eval_analysis/recommendations.go MinRuns).
+export const MIN_CURRENT_RUNS = 20;
+export const STANDINGS = ['current', 'thin', 'historical'];
+
+// The release of the most recently run row: what "current" means for a mode.
+export function currentVersion(rows, lang = 'ailang') {
+  let best = null;
+  for (const r of rows) {
+    const s = scopeStats(r, 'all', lang);
+    if (s?.latestVersion && s.lastRun && (!best || s.lastRun > best.lastRun)) best = s;
+  }
+  return best?.latestVersion || null;
+}
+
+export function standing(row, lang, current) {
+  const s = scopeStats(row, 'all', lang);
+  const onCurrent = (current && s?.versions?.[current]) || 0;
+  if (onCurrent >= MIN_CURRENT_RUNS) return 'current';
+  return onCurrent > 0 ? 'thin' : 'historical';
+}
+
 export function costMetric(stats) {
   const entries = Object.entries(stats?.costs || {});
   if (entries.length !== 1) return { value: null, kind: entries.length > 1 ? 'mixed' : 'unavailable' };
@@ -63,8 +91,10 @@ export function timingMetric(stats) {
   return { value: null, kind: 'unavailable' };
 }
 
-export function sortRows(rows, { sort = 'elo', lang = 'ailang', scope = 'all' } = {}) {
+export function sortRows(rows, { sort = 'rate', lang = 'ailang', scope = 'all', current = null } = {}) {
   return [...rows].sort((a, b) => {
+    const as = STANDINGS.indexOf(standing(a, lang, current)), bs = STANDINGS.indexOf(standing(b, lang, current));
+    if (as !== bs) return as - bs;
     if (sort === 'elo') {
       const ag = capabilityGroup(a, lang), bg = capabilityGroup(b, lang);
       if (ag !== bg) return ag - bg;
@@ -77,7 +107,11 @@ export function sortRows(rows, { sort = 'elo', lang = 'ailang', scope = 'all' } 
     }
     if (sort !== 'name') {
       const value = r => sort === 'cost' ? costMetric(scopeStats(r, scope, lang)).value
-        : sort === 'rate' ? scopeStats(r, scope, lang)?.rate : r.ratings[lang];
+        : sort === 'rate' ? scopeStats(r, scope, lang)?.rate
+        : sort === 'efficiency' ? (r.mode === 'agent'
+          ? (r.efficiency?.rel_turn_score || r.efficiency?.rel_speed_score || null)
+          : (r.efficiency?.rel_token_score || r.efficiency?.rel_speed_score || null))
+        : r.ratings[lang];
       const av = value(a), bv = value(b);
       if (av == null && bv != null) return 1;
       if (bv == null && av != null) return -1;

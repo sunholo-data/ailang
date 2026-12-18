@@ -213,7 +213,7 @@ func runPackageTests(dir string, formatStr string, colorEnabled bool, allowSkips
 	var testFiles []string
 	var sourceFiles []string
 	var debris []string
-	err = filepath.Walk(dir, func(p string, info os.FileInfo, err error) error {
+	err = filepath.Walk(dir, pkg.SkipVanished(dir, func(p string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
 		}
@@ -230,7 +230,7 @@ func runPackageTests(dir string, formatStr string, colorEnabled bool, allowSkips
 			sourceFiles = append(sourceFiles, p)
 		}
 		return nil
-	})
+	}))
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
 		os.Exit(1)

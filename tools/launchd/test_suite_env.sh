@@ -2,9 +2,12 @@
 # Regression checks for the environment boundary around launchd driver suites.
 set -u
 
-ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+suite_dir=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$suite_dir/lib/test-tmp.sh" || exit 1
+ROOT=$(cd "$suite_dir/../.." && pwd)
 LAUNCHER="$ROOT/tools/launchd/lib/suite-env.sh"
-T=$(mktemp -d) || exit 1
+T=$(mc_test_mktemp_d suite-env) || exit 1
 trap 'rm -rf "$T"' EXIT
 PASS=0
 FAIL=0
@@ -70,7 +73,7 @@ export MISSION_PLANNER_ANTHROPIC_FALLBACK=codex:gpt-6.1-sol
 export TMPDIR="$T"
 /bin/bash "$ROOT/tools/launchd/test_mission_routing.sh" > "$T/routing-direct.out" 2>&1
 direct_rc=$?
-if [ "$direct_rc" -ne 0 ] && grep -Fq 'FAIL: planner falls back to Codex Sol when Anthropic is unavailable' "$T/routing-direct.out"; then
+if [ "$direct_rc" -ne 0 ] && grep -Fq 'FAIL: planner falls back to Codex Astra when Anthropic is unavailable' "$T/routing-direct.out"; then
   ok "E direct poisoned control reproduces"
 else
   bad "E direct poisoned control reproduces" "control did not reproduce (rc=$direct_rc)"

@@ -78,6 +78,7 @@ func markEvalOnly(p *bytecode.FuncPrototype, reason string) {
 	p.NestedProtos = nil
 	p.NumRegs = 0
 	p.NumCaptures = 0
+	p.Frame = nil // the evaluator pushes the frame itself
 	p.EvalOnly = true
 	p.EvalReason = reason
 }

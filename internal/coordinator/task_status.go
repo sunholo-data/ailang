@@ -27,6 +27,14 @@ import (
 // something, and produced no diff and no branch.
 const TaskStatusNoChanges TaskStatus = "no_changes"
 
+// TaskStatusEscalated is terminal: the run stopped on a cap (output length,
+// steps, cost, the token ceiling) before it finished, and a human decides what
+// happens next (M-COUNTING-HOUSE-DISCIPLINE W6, reason code cap_reached). It
+// is not failed: running out of room is not a mistake, and a red row would
+// read as one. Like no_changes, a consumer that has never heard of it reads it
+// as not-success, which is the safe direction.
+const TaskStatusEscalated TaskStatus = "escalated"
+
 // AllTaskStatuses enumerates every declared status. Anything added to the
 // constant block belongs here, and the exhaustiveness test will say so.
 func AllTaskStatuses() []TaskStatus {
@@ -42,6 +50,7 @@ func AllTaskStatuses() []TaskStatus {
 		TaskStatusCancelled,
 		TaskStatusDuplicate,
 		TaskStatusBlocked,
+		TaskStatusEscalated,
 	}
 }
 
@@ -64,6 +73,9 @@ var terminalByStatus = map[TaskStatus]bool{
 	// Terminal for THIS attempt: re-running changes nothing until the
 	// precondition is fixed, and the fix is not something the agent can do.
 	TaskStatusBlocked: true,
+	// Terminal: the agent cannot continue a capped run; a human picks it up
+	// from the pushed branch and the handoff notes.
+	TaskStatusEscalated: true,
 }
 
 // observatoryByStatus maps each status onto the observatory's smaller vocabulary.
@@ -88,6 +100,9 @@ var observatoryByStatus = map[TaskStatus]observatory.TaskStatus{
 	// put a task nobody ran into the success column, which is the ambiguity
 	// TaskStatusNoChanges above was separated out to remove.
 	TaskStatusBlocked: observatory.TaskStatusFailed,
+	// The observatory has no escalated; not-success is the honest bucket, and
+	// the stage error says cap_reached.
+	TaskStatusEscalated: observatory.TaskStatusFailed,
 }
 
 // TerminalStatuses returns every status that means the task is over, derived

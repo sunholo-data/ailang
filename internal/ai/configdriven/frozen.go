@@ -9,14 +9,50 @@ import "github.com/sunholo-data/ailang/internal/config"
 func WithFrozenAuthEnvironment() Option {
 	return func(p *Provider) {
 		captured := make(map[string]string)
-		if name := p.spec.Auth.Env; name != "" {
-			captured[name] = config.Raw(name)
-		}
-		for _, header := range p.spec.AuthHeaders {
-			for _, match := range envInterpolationPattern.FindAllStringSubmatch(header, -1) {
-				captured[match[1]] = config.Raw(match[1])
+		capture := func(name string) {
+			if name != "" {
+				captured[name] = config.Raw(name)
 			}
 		}
+
+		capture(p.spec.Auth.Env)
+		for _, header := range p.spec.AuthHeaders {
+			for _, match := range envInterpolationPattern.FindAllStringSubmatch(header, -1) {
+				capture(match[1])
+			}
+		}
+
+		switch p.spec.Auth.Type {
+		case "aws-sigv4":
+			for _, name := range []string{
+				"AWS_ACCESS_KEY_ID",
+				"AWS_SECRET_ACCESS_KEY",
+				"AWS_SESSION_TOKEN",
+				"AWS_REGION",
+				"AWS_DEFAULT_REGION",
+				"AWS_CONTAINER_CREDENTIALS_RELATIVE_URI",
+				"AWS_CONTAINER_CREDENTIALS_FULL_URI",
+				"AWS_CONTAINER_AUTHORIZATION_TOKEN",
+				"AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE",
+			} {
+				capture(name)
+			}
+			capture(p.spec.Auth.RegionEnv)
+
+		case "token-source":
+			if p.spec.Auth.Source == "azure-imds" {
+				capture("IDENTITY_ENDPOINT")
+				capture("IDENTITY_HEADER")
+				capture("AZURE_CLIENT_ID")
+				capture(p.spec.Auth.ClientIDEnv)
+			}
+			for _, header := range p.spec.Auth.TokenHeaders {
+				for _, match := range envInterpolationPattern.FindAllStringSubmatch(header, -1) {
+					capture(match[1])
+				}
+			}
+		}
+
 		p.envLookup = func(name string) string { return captured[name] }
 	}
 }

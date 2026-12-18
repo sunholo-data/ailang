@@ -10,6 +10,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/core"
 	"github.com/sunholo-data/ailang/internal/elaborate"
 	"github.com/sunholo-data/ailang/internal/eval"
+	"github.com/sunholo-data/ailang/internal/iface"
 	"github.com/sunholo-data/ailang/internal/lexer"
 	"github.com/sunholo-data/ailang/internal/link"
 	"github.com/sunholo-data/ailang/internal/parser"
@@ -42,7 +43,15 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 	// #1134: imported exports' IFC contracts are in scope, exactly as in the CLI.
 	// The same walk reports the labelled call sites the trace must redact
 	// (M-TRACE-LABEL-AWARE); they are stamped on the lowered Core below.
-	ifcImports := mr.ifcImports(program.File)
+	// M-V1-NOMINAL-TYPE-IDENTITY: this loader resolves type names with the same
+	// rules as the CLI pipeline (registry_type_scope.go); the module's own types
+	// are declared in module `name`. The IFC gate reads imported types' labels
+	// through the same scope, so it is built first.
+	scope, err := mr.typeScope(name, program.File)
+	if err != nil {
+		return nil, err
+	}
+	ifcImports := mr.ifcImports(name, program.File, scope)
 	var traceSites map[ast.Pos]string
 	if program.File != nil {
 		var ifcErrs []*types.TypeCheckError
@@ -59,13 +68,6 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 	// Use ElaborateFile for modules (has module declaration) to get proper Meta map with IsExport flags
 	// Use Elaborate for REPL-style code (bare expressions)
 	elaborator := elaborate.NewElaborator()
-	// M-V1-NOMINAL-TYPE-IDENTITY: this loader resolves type names with the same
-	// rules as the CLI pipeline (registry_type_scope.go); the module's own types
-	// are declared in module `name`.
-	scope, err := mr.typeScope(name, program.File)
-	if err != nil {
-		return nil, err
-	}
 	elaborator.SetTypeScope(scope)
 	// CRITICAL: Add builtins to global environment so stdlib wrappers can reference them
 	// Without this, calls like _string_intToStr are elaborated as Var instead of VarGlobal,
@@ -551,6 +553,7 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 		TypeNames:   elaborate.LocalTypeNames(program.File),
 		Newtypes:    newtypes,
 		Script:      elaborate.ScriptExpr(program.File),
+		IFCTypes:    iface.PublishedIFCTypes(scope, program.File, ifcImports.Types),
 	}
 	registryDerivedEq.Store(derivedEqKey{mr, name}, elaborator.GetDerivedEqTypes())
 	// Cache constructors from this module for future import resolution

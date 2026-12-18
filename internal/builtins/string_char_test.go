@@ -336,6 +336,77 @@ func TestStrCharCodeEmpty(t *testing.T) {
 }
 
 // ============================================================================
+// _str_fromCharCode tests
+// ============================================================================
+
+func TestStrFromCharCode(t *testing.T) {
+	tests := []struct {
+		name  string
+		input int
+		want  string
+	}{
+		{"nul", 0, "\x00"},
+		{"ascii_A", 65, "A"},
+		{"ascii_a", 97, "a"},
+		{"ascii_max", 0x7F, "\x7f"},
+		{"utf8_2byte_min", 0x80, "\u0080"},
+		{"utf8_2byte_e_acute", 0xE9, "é"},
+		{"utf8_2byte_max", 0x7FF, "\u07ff"},
+		{"utf8_3byte_euro", 8364, "€"},
+		{"utf8_3byte_cjk", 0x65E5, "日"},
+		{"before_surrogate", 0xD7FF, "\ud7ff"},
+		{"after_surrogate", 0xE000, "\ue000"},
+		{"bmp_max", 0xFFFF, "\uffff"},
+		{"utf8_4byte_min", 0x10000, "\U00010000"},
+		{"utf8_4byte_emoji", 0x1F600, "😀"},
+		{"utf8_4byte_party", 127881, "🎉"},
+		{"unicode_max", 0x10FFFF, "\U0010ffff"},
+		// Invalid code points return ""
+		{"negative_1", -1, ""},
+		{"negative_large", -100000, ""},
+		{"surrogate_start", 0xD800, ""},
+		{"surrogate_mid", 0xDBFF, ""},
+		{"surrogate_low", 0xDC00, ""},
+		{"surrogate_end", 0xDFFF, ""},
+		{"above_max", 0x110000, ""},
+		{"overflow_32bit_wrap", (1 << 32) + 65, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			result, err := strFromCharCodeImpl(nil, []eval.Value{
+				&eval.IntValue{Value: tt.input},
+			})
+			if err != nil {
+				t.Fatalf("fromCharCode(%d): unexpected error: %v", tt.input, err)
+			}
+			got := result.(*eval.StringValue).Value
+			if got != tt.want {
+				t.Errorf("fromCharCode(%d) = %q, want %q", tt.input, got, tt.want)
+			}
+			if tt.want != "" {
+				// Round-trip: charCode(fromCharCode(n)) == n
+				rt, err := strCharCodeImpl(nil, []eval.Value{result})
+				if err != nil {
+					t.Fatalf("charCode(fromCharCode(%d)): unexpected error: %v", tt.input, err)
+				}
+				if rt.(*eval.IntValue).Value != tt.input {
+					t.Errorf("charCode(fromCharCode(%d)) = %d, want %d", tt.input, rt.(*eval.IntValue).Value, tt.input)
+				}
+			}
+		})
+	}
+}
+
+func TestStrFromCharCodeNonInt(t *testing.T) {
+	_, err := strFromCharCodeImpl(nil, []eval.Value{
+		&eval.StringValue{Value: "65"},
+	})
+	if err == nil {
+		t.Fatal("expected error for non-int argument")
+	}
+}
+
+// ============================================================================
 // Benchmarks
 // ============================================================================
 

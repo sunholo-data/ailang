@@ -1,0 +1,45 @@
+MISSION-ROLE: executor
+
+You are the EXECUTOR for fleet mission iteration 161, run B of two (repo sunholo-data/ailang). Your working directory is a worktree on branch `fleet/i161-mktemp-guard`. Run A's milestone M1 is COMMITTED there as `3730b16c3` (read `git show 3730b16c3` first): the guard `tools/launchd/lib/test-tmp.sh` (`mc_test_mktemp_d` / `mc_test_mktemp_f`), the suite `tools/launchd/test_mktemp_guard.sh` (7 arms, wired into `LAUNCHD_SUITES`), and the four priority suites migrated. The approved plan is `/tmp/fleet_i161_ev/plan.md`; its "Sites and changes" table is your work list. This run does M2 + M3.
+
+## Rules for this run
+- NO git write operations (add, commit, stash, checkout, reset, restore). The controller commits. Leave changes uncommitted.
+- Write only inside the worktree, plus scratch you allocate through the guard beneath `${TMPDIR:-/tmp}`. Never write to `$HOME`, `~/.ailang`, or any shared path.
+- Any gate result that fails for a sandbox reason (`operation not permitted`, `ps` denied, socket bind, a denied write) is `UNINFORMATIVE UNDER SANDBOX`, never pass or fail. Run A measured that `test_mission_worktree.sh`, `test_mission_slots.sh` and `test_mission_fire_env.sh` are sandbox-limited; the controller re-runs everything outside the sandbox. Controller's outside-sandbox measurements: base `make test-launchd-drivers` rc 0 (64 PASS, 0 FAIL); after `3730b16c3` the guard suite is `passed=7 failed=0` and the four priority suites match base counts exactly.
+- A gate already red at base is a finding to REPORT, not something to work around.
+- `/bin/bash` 3.2.57 only, no bash-4 features. Use only `grep`, `sed`, `awk`, `sort`, `find` and other base macOS tools in suite code (no `rg`, no `jq`, no Go): the CI job that runs these suites has no Go toolchain.
+- Poll any background work inside a bounded `date +%s` loop and read the result before you finish. Do not end your turn announcing a wait.
+- Do NOT edit out-of-scope files: `tools/ci/**`, `tools/eval/**`, `tools/attended/**`, `scripts/test_worktree_sweep.sh`, `scripts/check_*`, `make/code-health.mk`. The plan's REPORT rows stay report-only.
+
+## M2 — migrate every remaining in-scope row of the plan's table
+
+For each non-REPORT row not already done in `3730b16c3`: source the helper from the suite's own location (`BASH_SOURCE[0]`, `CDPATH=`, before any `cd`, trap or PATH change; for `scripts/` use `../tools/launchd/lib/test-tmp.sh`, for `scripts/hooks/` `../../tools/launchd/lib/test-tmp.sh`, for `.claude/skills/<s>/scripts/` `../../../../tools/launchd/lib/test-tmp.sh`), then replace each allocation with a checked assignment: `T=$(mc_test_mktemp_d <label> [parent]) || exit 1` at top level, `|| return 1` inside a function (and make the caller check it). Split `local d=$(…)` into `local d` + `d=$(…) || return 1`. Use `mc_test_mktemp_f` for single files. Keep each suite's existing parent directory, labels you choose should name the suite. Register any EXIT trap only after the assignment succeeds. Do not change any test's assertions or behaviour beyond the allocation. `test_driver_notify.sh` has ~40 sites and several multi-assignment lines (`a=$(mktemp); b=$(mktemp)`); split those so each assignment is checked. If a site is a child script executed from a copied location (the plan names `test_secrets_scope_dry_run.sh` and `test_secrets_scope_spawn.sh`), make sure the helper is reachable at the same relative path in that copy, or source it by an absolute path the parent exports — say which you chose.
+
+## M2 — the lint arms (CONTROLLER'S SIMPLIFICATION of the plan; follow this, not the plan's quote-tracking parser)
+
+Add to `tools/launchd/test_mktemp_guard.sh` a line-based lint, `lint_file <path>`, plus arms LINT-BAD, LINT-GOOD, LINT-LIST, LINT-LIVE:
+
+- **File list.** Parse `LAUNCHD_SUITES` and `LAUNCHD_SERIAL_SUITES` from the repo-root `make/test.mk`, union with `tools/launchd/test_*.sh`, drop out-of-scope prefixes (`tools/ci/`, `tools/eval/`, `tools/attended/`, `scripts/test_worktree_sweep.sh`, `scripts/check_`), dedupe, keep readable regular files. Refuse (FAIL) an empty Make parse, an empty in-scope subset or an empty final list.
+- **Rule, per physical line.** (1) If the line carries the annotation `# mktemp-guard: not-an-allocation` it is skipped. (2) A line whose first non-blank character is `#` is skipped. (3) Otherwise strip a trailing comment beginning at the first ` #` (space then hash) — approximate on purpose. (4) If what remains contains `mktemp` as a word (`(^|[^A-Za-z0-9_-])mktemp($|[^A-Za-z0-9_-])`), it is a violation UNLESS it is the one allowed raw form: optional leading space, `NAME=`, optional `"`, `$(mktemp` with arguments containing no `(`, `)` or `$(`, `)`, optional `"`, optional space, `||`, optional space, then `exit` or `return` followed by a literal 1-255 (a `{ …; exit N; }` block whose last command is `exit N`/`return N` is also acceptable if you can match it simply; otherwise keep it out). (5) Separately, any line containing `$(mc_test_mktemp_` must also contain `||` after that substitution, else violation. `local NAME=$(mc_test_mktemp_…` and `local NAME=$(mktemp…` are violations however guarded.
+- Print `file:line: <reason>` per violation. `lint_file` returns non-zero on any violation.
+- The helper `tools/launchd/lib/test-tmp.sh` is not a suite and is not linted. Non-allocation mentions in real suites (e.g. `tools/launchd/test_pin_root.sh:274`, a `for b in git mktemp date …` tool list) get the annotation on that line. Do NOT exclude `test_mktemp_guard.sh` itself from the live scan: build its fixtures so its own source does not trip the rule (e.g. assemble the word at runtime, `m=mk; m="${m}temp"`, and write fixtures with `printf`), and say how you did it.
+- **LINT-BAD**: fixture files under the suite's guarded lab containing, one per file, `T=$(mktemp -d)`, `T=$(cd "$(mktemp -d)" && pwd -P)`, `local d=$(mktemp -d) || return 1`, `T=$(cd "$(mktemp -d)" && pwd -P) || exit 1`, `T=$(mc_test_mktemp_d x)`, and a fake guard hidden in a comment `T=$(mktemp -d) # || exit 1`. Each must be reported at the right line.
+- **LINT-GOOD**: a fixture with `T=$(mktemp -d) || exit 1`, `T="$(mktemp -d "$P/x.XXXXXX")" || return 2`, `T=$(mc_test_mktemp_d x) || exit 1`, a comment-only line mentioning mktemp, and an annotated tool-list line; it must pass with zero violations.
+- **LINT-LIST**: the real file list includes `tools/launchd/test_mission_base.sh` and `scripts/hooks/test_pre_push.sh` and excludes `tools/ci/test_require_checks.sh`; and an empty list passed through the same code path is refused with a named diagnostic.
+- **LINT-LIVE**: `lint_file` over the real list reports zero violations and prints the count of files scanned (expect ~55-60).
+
+## Mutation drill (e), plus re-run (a)-(d)
+On a disposable copy (same relative layout, inside guarded scratch, never in place): (e) make the file-list function return nothing → LINT-LIST or LINT-LIVE must FAIL with the empty-list diagnostic; (f) revert ONE migrated site in a real suite copy (say `scripts/hooks/test_pre_push.sh`) to raw `T=$(mktemp -d)` → LINT-LIVE run against that copy must FAIL naming the file and line. Then re-run drills (a)-(d) from run A against the final candidate to show they still die. Report mutant rc/FAIL line and the unmutated pass for each.
+
+## M3 — changelog
+Add `changelogs/unreleased/2026-12-01-launchd-suites-mktemp-guard.md` whose first line is `### Fixed — launchd suites fail safely when temporary path creation fails`, then 3-6 plain sentences: what could happen before (a failed `mktemp` let `test_mission_base.sh` commit into the caller's checkout, and three suites would have `rm -rf`'d the caller's directory), the shared guard, the lint, and that the fix follows ruling D-FLEET-50. Read `changelogs/unreleased/README.md` first and follow it. Do not write `fix`/`fixes`/`closes` followed by `#<number>` anywhere.
+
+## Gates before you finish (command, rc, key line for each)
+1. `/bin/bash -n` on every changed or new shell file.
+2. `shellcheck -S error` on every changed file rc 0; `shellcheck -f gcc` multiset comparison against `433529cd1` for every changed file, as run A did, reporting any NEW finding by path and SC code (fix new ones without adding blanket disables).
+3. `/bin/bash tools/launchd/lib/suite-env.sh <suite>` for `tools/launchd/test_mktemp_guard.sh` and for EVERY suite file you changed, with its pass/fail line (label sandbox-limited ones).
+4. `make check-changelog` rc.
+5. A final `grep -n mktemp` inventory over the in-scope list showing every remaining raw hit is either the allowed guarded form or annotated.
+
+## Report (final message)
+Exhaustive changed-file list (`git status --porcelain`, `git diff --stat`), the lint rule as implemented, how the guard suite avoids tripping itself, the drill table, every gate with command/rc/key line, any site you could not migrate and why, deviations from this directive with reasons, and anything red at base.

@@ -2,9 +2,13 @@
 # test_rig_model_health.sh — fixture test for tools/rig-model-health.sh (dark-model alarm).
 # Run: bash tools/launchd/test_rig_model_health.sh   (HEALTH=path overrides the script under test)
 set -uo pipefail
-REPO="$(cd "$(dirname "$0")/../.." && pwd)"
+suite_dir=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$suite_dir/lib/test-tmp.sh" || exit 1
+REPO="$(cd "$suite_dir/../.." && pwd)"
 HEALTH="${HEALTH:-$REPO/tools/rig-model-health.sh}"
-T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+T=$(mc_test_mktemp_d rig-model-health) || exit 1
+trap 'rm -rf "$T"' EXIT
 fail=0
 row() { # row DIR MODEL N [invalid]
   mkdir -p "$1"; local valid=""; [ "${4:-}" = "invalid" ] && valid=', "validity": {"valid": false}'

@@ -22,7 +22,11 @@
 #                                        above, so a reply sat unread until some unrelated PR
 #                                        moved (Mark, 28 Oct 2026, answering by email). The
 #                                        loop's own digest comments are never an author's, so
-#                                        they still do not move the hash.
+#                                        they still do not move the hash. Also a comment by a
+#                                        relay account (MISSION_RELAY_AUTHORS) whose body opens
+#                                        with the ruling-relay marker — Mark's emailed answer,
+#                                        posted by Daneel (D-TRIAGE-4, 8 Dec 2026), on exactly
+#                                        mission_directives.sh's terms.
 #
 # Output (stdout, ONE line, last line): "<sha256> prs=N cards=N issues=N".
 # Any read that fails or returns something unparseable exits non-zero with the reason on
@@ -68,11 +72,14 @@ jq -r --arg bk "$bk" 'if type=="array" then .[] | select((.number|tostring) != $
 
 : >"$tmp/directives"
 if [ -n "$bk" ]; then
-  authors="${MISSION_DIRECTIVE_AUTHORS:-MarkEdmondson1234}"
+  authors="${MISSION_DIRECTIVE_AUTHORS:-MarkEdmondson1234}"; relays="${MISSION_RELAY_AUTHORS:-}"
   gh api --paginate "repos/$repo/issues/$bk/comments?per_page=100" \
     >"$tmp/comments.json" 2>"$tmp/err" || die "gh api comments on #$bk failed: $(tail -1 "$tmp/err")"
-  jq -rs --arg a "$authors" '($a | split(",") | map(gsub("^ +| +$"; ""))) as $who
-      | if all(type=="array") then add // [] | .[] | select(.user.login as $l | $who | index($l))
+  jq -rs --arg a "$authors" --arg r "$relays" '($a | split(",") | map(gsub("^ +| +$"; ""))) as $who
+      | ($r | split(",") | map(gsub("^ +| +$"; "")) | map(select(length > 0))) as $relay
+      | if all(type=="array") then add // [] | .[]
+      | select(.user.login as $l | ($who | index($l))
+               or (($relay | index($l)) and ((.body // "") | startswith("<!-- daneel-ruling-relay v1 "))))
       | "directive \(.id):\(.updated_at)" else error("not an array") end' \
     "$tmp/comments.json" >"$tmp/directives" 2>"$tmp/err" || die "comments on #$bk unparseable: $(tail -1 "$tmp/err")"
 fi

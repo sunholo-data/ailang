@@ -9,6 +9,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/messaging"
 	"github.com/sunholo-data/ailang/internal/mission/policy"
 	"github.com/sunholo-data/ailang/internal/observatory"
+	"github.com/sunholo-data/ailang/internal/pubsub"
 )
 
 // One finalisation path for both executors (M-COMPLETION-PATH-PARITY M1).
@@ -88,6 +89,11 @@ const (
 	// a success: terminal for this attempt, nothing to approve, nothing to hand
 	// off (M-TASK-STATUS-TRUTH S2).
 	OutcomeBlocked CompletionOutcome = "blocked"
+	// OutcomeEscalated: the run stopped on a cap before it finished
+	// (M-COUNTING-HOUSE-DISCIPLINE W6). Terminal, nothing to approve or hand
+	// off, not a failure: a human picks it up from the pushed branch and the
+	// handoff notes (FinalizeInput.Escalation).
+	OutcomeEscalated CompletionOutcome = "escalated"
 )
 
 // FinalizeDeps are the stores and collaborators finalisation writes through.
@@ -115,6 +121,9 @@ type FinalizeInput struct {
 	// SkipApproval mirrors the agent's configuration. It selects between the two
 	// success columns of the matrix.
 	SkipApproval bool
+	// Escalation says why an OutcomeEscalated run stopped, and carries its
+	// handoff notes. Nil for every other outcome.
+	Escalation *Escalation
 }
 
 // FinalizeReport is what happened, for the caller to log. Every effect appears,
@@ -157,11 +166,17 @@ func FinalizeTaskCompletion(ctx context.Context, deps *FinalizeDeps, in Finalize
 
 	// Intents the job decided itself (open_pr, auto-merge) join the ledger
 	// first, so the task's one record holds every outward effect (M4).
+	var jobIntents []pubsub.WriteIntentRecord
 	if src, ok := strategy.(intentRecordSource); ok {
-		ledger = ledger.MergeIntentRecords(src.IntentRecords())
+		jobIntents = src.IntentRecords()
+		ledger = ledger.MergeIntentRecords(jobIntents)
 	}
 
 	f := &finalizer{deps: deps, in: in, strategy: strategy, ledger: ledger, report: &FinalizeReport{}}
+	// The harm class first, so the shadow record below carries it (W4).
+	f.classifyHarm()
+	f.recordEscalation()
+	f.recordHeaderVersion()
 
 	// Order matters only for legibility; each effect stands alone.
 	f.run(EffectTaskStatus, true, f.applyTaskStatus)
@@ -170,12 +185,15 @@ func FinalizeTaskCompletion(ctx context.Context, deps *FinalizeDeps, in Finalize
 	f.run(EffectMetrics, in.Result != nil, f.applyMetrics)
 	// A blocked run's reason is the one thing the human needs, so it is recorded
 	// exactly as a failure's error is.
-	f.run(EffectStageError, (in.Outcome == OutcomeFailed || in.Outcome == OutcomeBlocked) && in.Task.StageID != "", f.applyStageError)
+	f.run(EffectStageError, (in.Outcome == OutcomeFailed || in.Outcome == OutcomeBlocked || in.Outcome == OutcomeEscalated) && in.Task.StageID != "", f.applyStageError)
 	f.run(EffectChainStatus, in.Task.ChainID != "", f.applyChainStatus)
 	f.run(EffectApproval, f.wantsApproval(), f.applyApproval)
 	f.run(EffectHandoff, f.wantsHandoff(), f.applyHandoff)
 	f.run(EffectShadowRecord, f.wantsShadowRecord(ctx), f.applyShadowRecord)
 	f.run(EffectEvaluation, f.wantsEvaluation(), f.applyEvaluation)
+
+	// The rows that decided the job's intents learn how they ended (M7).
+	recordIntentOutcomesOnLadder(ctx, deps, in.Task, jobIntents)
 
 	f.report.Ledger = f.ledger
 	if err := deps.TaskStore.SetTaskFinalization(ctx, in.Task.ID, f.ledger); err != nil {
@@ -254,6 +272,8 @@ func (f *finalizer) nextTaskStatus() TaskStatus {
 		return TaskStatusFailed
 	case OutcomeBlocked:
 		return TaskStatusBlocked
+	case OutcomeEscalated:
+		return TaskStatusEscalated
 	case OutcomeNoChanges:
 		// D5 (Mark, attended 2026-09-03): terminal, and nothing follows.
 		return TaskStatusNoChanges
@@ -284,7 +304,7 @@ func (f *finalizer) applyStageStatus(ctx context.Context) (FinalizationState, er
 	}
 	var status observatory.ChainStageStatus
 	switch f.in.Outcome {
-	case OutcomeFailed, OutcomeBlocked:
+	case OutcomeFailed, OutcomeBlocked, OutcomeEscalated:
 		// Blocked maps to failed in the observatory's smaller vocabulary
 		// (task_status.go observatoryByStatus): the work did not happen.
 		status = observatory.StageStatusFailed
@@ -348,6 +368,9 @@ func (f *finalizer) applyStageError(ctx context.Context) (FinalizationState, err
 	if f.in.Result != nil && f.in.Result.Error != "" {
 		msg = f.in.Result.Error
 	}
+	if f.in.Outcome == OutcomeEscalated {
+		msg = f.in.Escalation.StageMessage()
+	}
 	if err := f.deps.ObsBackend.SetStageError(ctx, f.in.Task.StageID, msg); err != nil {
 		return FinalizationPending, err
 	}
@@ -360,7 +383,7 @@ func (f *finalizer) applyChainStatus(ctx context.Context) (FinalizationState, er
 	}
 	var status observatory.ChainStatus
 	switch f.in.Outcome {
-	case OutcomeFailed, OutcomeBlocked:
+	case OutcomeFailed, OutcomeBlocked, OutcomeEscalated:
 		status = observatory.ChainStatusFailed
 	case OutcomeNoChanges:
 		// D5: terminal. A chain left active is the leak this work closes — 315 of

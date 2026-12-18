@@ -225,7 +225,8 @@ echo
 
 # Render the plist into a temp file so we can diff it against any existing
 # install and report idempotency cleanly.
-RENDERED="$(mktemp -t ailang-coord-plist.XXXXXX)"
+RENDERED="$(mktemp -t ailang-coord-plist.XXXXXX)" || err "mktemp failed for coordinator plist"
+[ -n "$RENDERED" ] && [ -f "$RENDERED" ] || err "mktemp did not return a regular file for coordinator plist"
 render_plist >"$RENDERED"
 
 # Idempotency check on the plist itself.

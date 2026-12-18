@@ -1,0 +1,11 @@
+[package]
+name = "chess/movegen"
+version = "0.1.0"
+edition = "1"
+[exports]
+modules = ["chess/movegen/movegen"]
+[dependencies]
+"chess/board" = { path = "../board", resolve = "checkpoint" }
+"chess/fen" = { path = "../fen", resolve = "checkpoint" }
+[effects]
+max = []

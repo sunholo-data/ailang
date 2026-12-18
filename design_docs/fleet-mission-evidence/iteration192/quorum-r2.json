@@ -1,0 +1,78 @@
+{
+  "doc": "design_docs/planned/v1_0_1/m-fleet-idle-precheck-cost.md",
+  "iso_ts": "2026-12-11T23:33:13Z",
+  "reviewers": [
+    {
+      "model": "oc-glm-5-4",
+      "cost_usd": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "present": false,
+      "absent_reason": "unreachable",
+      "error": "ollama error: 429 Too Many Requests: you (marked) have reached your weekly usage limit, upgrade for higher limits: https://ollama.com/upgrade or add usage credits: https://ollama.com/settings (ref: f5eb41ee-0b4b-4b0e-85d8-33a2f26834ec)",
+      "landed": null
+    },
+    {
+      "model": "oc-kimi-k3-1-pro",
+      "cost_usd": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "present": false,
+      "absent_reason": "unreachable",
+      "error": "ollama error: 429 Too Many Requests: you (marked) have reached your weekly usage limit, upgrade for higher limits: https://ollama.com/upgrade or add usage credits: https://ollama.com/settings (ref: 654ee1bf-508d-4c24-a589-b13a92bf6e15)",
+      "landed": null
+    },
+    {
+      "model": "codex:gpt-6.3-astra",
+      "cost_usd": 0,
+      "tokens_in": 23384,
+      "tokens_out": 412,
+      "present": true,
+      "result": {
+        "verdict": "reject",
+        "strongest_objection": "The authorization argument claims that pending stays a refusal, but the extended walk introduces a new silent skip. A pending docs-gate at commit 1, no matching runs at commits 2–8, and a completed green at commit 9 previously forced a full fire. The proposed helper can now match an existing green record and idle while the new run is pending.",
+        "catch": "V17 establishes the existing walk semantics, but neither pending test covers an older completed verdict beyond the original eight-commit boundary. The invariant that previously successful hashes remain unchanged does not establish that converting this refusal into an idle decision is authorized by D-FLEET-49.",
+        "proposed_fix": "Preserve the existing eight-commit pending behavior. For contexts unresolved after eight commits, refuse if a pending match has been seen or is encountered during the extended search. Permit deeper resolution only for contexts with no intervening pending match. Add a regression test with a pending tip, seven absent commits, a green ninth commit, and a matching green record. Assert refusal and a full fire. Alternatively, route the newly permitted pending-backed skips to Mark for an explicit ruling before implementation."
+      },
+      "landed": null
+    },
+    {
+      "model": "gemini-4-neon",
+      "cost_usd": 0.051677999999999995,
+      "tokens_in": 12296,
+      "tokens_out": 986,
+      "present": true,
+      "result": {
+        "verdict": "reject",
+        "strongest_objection": "Premise verification and silent-fallback failure on Cause 3's scope and anti-vacuity guard: for 12-06 14:22 (one of only three observed Cause 3 failures, where 5 of 6 required contexts — test, lint, build, docs-gate, checks — were unresolved while race-core resolved), the doc admits the cause was not measured and asserts without verification that ci.yml jobs are not path-filtered (neither .github/workflows/ci.yml nor the 12-06 14:22 commits appear in V1-V20). Worse, the proposed all-absent guard claims 'A renamed workflow or a protection-roster typo is not an idle state', yet it only refuses when every required context is absent: a renamed workflow, a single protection-roster typo, or a repeat of the 12-06 14:22 5-of-6 disappearance while race-core resolves bypasses all-absent and silently hashes missing required checks as stable 'absent' verdicts.",
+        "catch": "1) Verify .github/workflows/ci.yml triggers and the 12-06 14:22 commits before assuming absent only affects path-filtered docs-gate, and fix the false claim that all-absent catches a renamed workflow or roster typo. 2) Verify unverified load-bearing premises in the Verification Log: _mc_bounded=180s at mission-control.sh:1844 and :2595 (the bounded-wait proof for the 5x lookback increase), verbatim D-FLEET-49/HD-2a text at design_docs/fleet-mission.md:203 and :99, and the uninspected idle-fingerprint.sh lines (:88, :221-227, NR\u003e8 guard, multi-page gh api --paginate jq parsing for total_runs, :267-271, and the grep -c ',\"red\"]$' counter; V11 only grepped red=/required= and did not verify at= or --record). 3) Resolve two internal contradictions: Files says to replace test_mission_fleet_idle.sh:356-363 (inside read_refusals per V18) without naming the replacement while T10 claims read_refusals stays green with only the absent=0 suffix edit; and Conflict Surface claims the summary format change wakes the first post-build fire, contradicting V20 and 'Is absent within D-FLEET-49?' item 1.",
+        "proposed_fix": "Add verification-log rows: V21 inspecting .github/workflows/ci.yml triggers/paths and the 8 commits before 2026-12-06 14:22 (matching V6/V7) to establish whether 12-06 14:22 was pending runs or path-filtering/workflow omission; V22 checking mission-control.sh:1844, :2595, and _mc_bounded definition (confirming the 180s cap and per-call curl/gh timeout behavior); V23 reading design_docs/fleet-mission.md:99 and :203; and V24 inspecting idle-fingerprint.sh:80-95, :215-272, and :345-360 (confirming --paginate JSON shape when counting total_runs, NR\u003e8, and red/required counters). In Build scope item 4, replace the inaccurate 'renamed workflow or protection-roster typo' justification for all-absent with an explicit statement of what all-absent catches (total roster mismatch) vs what it cannot catch (single renamed context), and either bound absence to a configurable/explicit non-empty resolved threshold or log/fail if a non-path-filtered ci.yml context goes absent. In Files and T10, explicitly specify the replacement for test_mission_fleet_idle.sh:356-363 (e.g., assert dev history shorter than lookback on 8 empty tips) and remove read_refusals from T10's 'absent=0 suffix only' claim; in Conflict Surface, clarify that the first fire wakes only if a context hashes as absent, not because of the summary suffix."
+      },
+      "landed": null
+    }
+  ],
+  "controller_in_session": {
+    "verdict": "pass",
+    "note": "Round-1 defect measured by the controller and fixed: absent now requires zero matching runs of any status over the full 40-commit window; any pending sighting refuses (fail-open). Invariant: output byte-identical wherever today's helper produces one; absent only where today dies every fire."
+  },
+  "synthesis": {
+    "verdict": "blocked",
+    "blocking_objections": [
+      "codex:gpt-6.3-astra: The authorization argument claims that pending stays a refusal, but the extended walk introduces a new silent skip. A pending docs-gate at commit 1, no matching runs at commits 2–8, and a completed green at commit 9 previously forced a full fire. The proposed helper can now match an existing green record and idle while the new run is pending.",
+      "gemini-4-neon: Premise verification and silent-fallback failure on Cause 3's scope and anti-vacuity guard: for 12-06 14:22 (one of only three observed Cause 3 failures, where 5 of 6 required contexts — test, lint, build, docs-gate, checks — were unresolved while race-core resolved), the doc admits the cause was not measured and asserts without verification that ci.yml jobs are not path-filtered (neither .github/workflows/ci.yml nor the 12-06 14:22 commits appear in V1-V20). Worse, the proposed all-absent guard claims 'A renamed workflow or a protection-roster typo is not an idle state', yet it only refuses when every required context is absent: a renamed workflow, a single protection-roster typo, or a repeat of the 12-06 14:22 5-of-6 disappearance while race-core resolves bypasses all-absent and silently hashes missing required checks as stable 'absent' verdicts."
+    ],
+    "absent_reviewers": [
+      {
+        "model": "oc-glm-5-4",
+        "reason": "unreachable"
+      },
+      {
+        "model": "oc-kimi-k3-1-pro",
+        "reason": "unreachable"
+      }
+    ],
+    "total_cost_usd": 0.051677999999999995,
+    "total_tokens_in": 35680,
+    "total_tokens_out": 1398
+  }
+}

@@ -220,11 +220,6 @@ func (d *TypeDebugDumper) dumpCoreTI() {
 	fmt.Println()
 }
 
-// dim renders text in the terminal's dim attribute (cmd/ailang keeps its own copy).
-func dim(s string) string {
-	return "\033[2m" + s + "\033[0m"
-}
-
 // FormatTypeDebugOutput is a convenience function that creates a dumper
 // and prints the output.
 func FormatTypeDebugOutput(sink *types.VerboseDebugSink, tc *types.CoreTypeChecker, filterNode uint64) {

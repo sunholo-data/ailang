@@ -2,14 +2,16 @@
 # test_mission_slots.sh — reusable mission worktree slots (M-MISSION-WORKTREE-SLOTS).
 # Design: design_docs/planned/v0_64_2/m-mission-worktree-slots.md (TST-SLOT-* rows). bash 3.2.
 set -u
-HERE=$(cd "$(dirname "$0")" && pwd)
+HERE=$(CDPATH="" cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 1
+# shellcheck source=tools/launchd/lib/test-tmp.sh
+. "$HERE/lib/test-tmp.sh" || exit 1
 MW="${MISSION_WORKTREE_UNDER_TEST:-$HERE/mission-worktree.sh}"
 SWEEP="$HERE/../../scripts/worktree_sweep.sh"
 PASS=0; FAIL=0
 ok(){ PASS=$((PASS+1)); echo "  PASS: $1"; }
 bad(){ FAIL=$((FAIL+1)); echo "  FAIL: $1 — got: $2"; }
 
-T=$(cd "$(mktemp -d)" && pwd -P)
+T=$(mc_test_mktemp_d mission-slots) || exit 1
 KIDS=""
 TMPROOT="/tmp/ailang-slot-test.$$"   # must be under /tmp to test the refusal; removed if a bug creates it
 finish() { { for k in $KIDS; do kill "$k"; done; wait; } 2>/dev/null; rm -rf "${T:?}" "${TMPROOT:?}"; }
