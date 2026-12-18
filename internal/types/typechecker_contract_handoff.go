@@ -107,11 +107,11 @@ func (tc *CoreTypeChecker) fixContractExtras(sub Substitution) {
 
 func (tc *CoreTypeChecker) contractExtrasOf(typ Type, sub Substitution, work *unifyWork) *Row {
 	var extras *Row
-	// The referenced value is the callee's to supply: its parameters (and
-	// every position polarity makes the referencing function's) are where a
-	// wider argument meets a contract.
-	callerSuppliedArrows(typ, false, tc.effectAliasHead, work, func(arrow *TFunc2, _ bool) {
-		if !arrow.ConcreteEffectContract || arrow.EffectRow == nil {
+	chargeArrow := func(arrow *TFunc2, includeOpenTail bool) {
+		if arrow.EffectRow == nil {
+			return
+		}
+		if !arrow.ConcreteEffectContract && !arrow.ImplicitEffectContract && (!includeOpenTail || arrow.EffectRow.Tail == nil) {
 			return
 		}
 		contract := make(map[string]bool, len(arrow.ContractLabels))
@@ -131,7 +131,24 @@ func (tc *CoreTypeChecker) contractExtrasOf(typ Type, sub Substitution, work *un
 			}
 			extras.Labels[label] = value
 		}
+	}
+	// Pass 1 (pre-substitution type): sees arrows that originally carried open
+	// row tails (! {e}, ! {IO | ε}, annotation-less) without mistaking a closed
+	// function substituted into a polymorphic type variable (e.g. length([logIt])).
+	callerSuppliedArrows(typ, false, tc.effectAliasHead, work, func(arrow *TFunc2, _ bool) {
+		chargeArrow(arrow, true)
 	})
+	// Pass 2 (post-substitution type): sees contract/implicit arrows revealed
+	// when a pattern- or lambda-bound TVar2 resolves to a function value
+	// (e.g. Some(ff) => ff(leak, 1)).
+	if sub != nil {
+		resolved := ApplySubstitution(sub, typ)
+		if resolved != typ {
+			callerSuppliedArrows(resolved, false, tc.effectAliasHead, work, func(arrow *TFunc2, _ bool) {
+				chargeArrow(arrow, false)
+			})
+		}
+	}
 	return extras
 }
 

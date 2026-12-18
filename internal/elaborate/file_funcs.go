@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"strings"
 
 	"github.com/sunholo-data/ailang/internal/ast"
 	"github.com/sunholo-data/ailang/internal/core"
@@ -303,9 +304,23 @@ func (e *Elaborator) astTypeToInternalType(t ast.Type) types.Type {
 		case "bytes":
 			return types.TBytes
 		default:
-			// Expand function aliases so effect validation sees their latent row.
-			if alias, ok := e.typeAliases[typ.Name].(*types.TFunc2); ok {
-				return alias
+			// Expand function aliases (and non-newtype record aliases carrying
+			// synthetic effect-row tails, #2547) with fresh per-use tails so
+			// two uses of the same alias cannot share/pollute one tail variable.
+			if alias, ok := e.typeAliases[typ.Name]; ok && !e.newtypeADTs[typ.Name] && len(e.aliasParams[typ.Name]) == 0 {
+				if fn, isFn := alias.(*types.TFunc2); isFn {
+					return e.freshenAliasEffectTails(fn)
+				}
+				if rec, isRec := alias.(*types.TRecord); isRec && hasSyntheticEffectTail(rec) {
+					if freshed, ok := e.freshenAliasEffectTails(rec).(*types.TRecord); ok {
+						if freshed.TypeName == "" {
+							cp := *freshed
+							cp.TypeName = typ.Name
+							return &cp
+						}
+						return freshed
+					}
+				}
 			}
 			// Type constructor (e.g., user-defined ADT), qualified by the module
 			// that declares it (M-V1-NOMINAL-TYPE-IDENTITY §4.3).
@@ -393,7 +408,7 @@ func (e *Elaborator) astTypeToInternalType(t ast.Type) types.Type {
 			Params:                 params,
 			EffectRow:              openEffectRow,
 			ConcreteEffectContract: concreteContract,
-			ContractLabels:         concreteContractLabels(concreteContract, openEffectRow),
+			ContractLabels:         concreteContractLabels(typ.Effects != nil, openEffectRow),
 			ImplicitEffectContract: typ.Effects == nil,
 			Return:                 e.astTypeToInternalType(typ.Return),
 		}
@@ -420,11 +435,47 @@ func (e *Elaborator) astTypeToInternalType(t ast.Type) types.Type {
 	}
 }
 
-// concreteContractLabels is the contract a concrete callback annotation wrote
-// (nil for any other annotation), kept on the type through substitution (#2525).
-func concreteContractLabels(concrete bool, row *types.Row) []string {
-	if !concrete {
+// concreteContractLabels is the contract a callback annotation wrote
+// (nil for annotation-less arrows), kept on the type through substitution
+// (#2525, M-EFFECT-CALLBACK-TAIL-OWNERSHIP).
+func concreteContractLabels(explicit bool, row *types.Row) []string {
+	if !explicit {
 		return nil
 	}
 	return types.ContractLabelsOf(row)
+}
+
+func hasSyntheticEffectTail(t types.Type) bool {
+	for _, name := range types.FreeEffectRowVarNames(t) {
+		if strings.HasPrefix(name, "ε_annot") {
+			return true
+		}
+	}
+	return false
+}
+
+// freshenAliasEffectTails replaces every synthetic `ε_annot*` effect-row tail
+// in an alias body with a fresh per-use tail (#2547), so one use's binding
+// cannot pollute another use of the same alias.
+func (e *Elaborator) freshenAliasEffectTails(t types.Type) types.Type {
+	names := types.FreeEffectRowVarNames(t)
+	if len(names) == 0 {
+		return t
+	}
+	subs := make(map[string]types.Type, len(names))
+	for _, name := range names {
+		if !strings.HasPrefix(name, "ε_annot") {
+			continue
+		}
+		e.freshVarNum++
+		subs[name] = &types.Row{
+			Kind:   types.EffectRow,
+			Labels: make(map[string]types.Type),
+			Tail:   &types.RowVar{Name: fmt.Sprintf("ε_annot%d", e.freshVarNum), Kind: types.EffectRow},
+		}
+	}
+	if len(subs) == 0 {
+		return t
+	}
+	return t.Substitute(subs)
 }

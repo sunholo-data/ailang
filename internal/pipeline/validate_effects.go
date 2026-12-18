@@ -424,11 +424,22 @@ func (collector *effectCollector) collect(expr core.CoreExpr) *types.Row {
 		return nil
 
 	case *core.Lambda:
-		// Lambdas: the effects are in their type, and we need to check the body
-		debugLog("    Lambda -> checking body")
-		bodyEffects := collector.lambdaOwnTailDropped(e, collector.shadow(e.Params...).collect(e.Body))
-		debugLog("    Lambda body effects: %s", formatRow(bodyEffects))
-		return bodyEffects
+		// #2322 (D3 / D-TRIAGE-84): building or returning a closure does not
+		// perform its body's effects; they travel in the closure's effect row
+		// and are charged where it is invoked (or at a supplier-pays hand-off).
+		// Still walk the body so any nested invariant (e.g. TC_CALLBACK_ROW_001)
+		// is recorded and any reference-level ContractExtras inside the body
+		// (not carried in the lambda's EffectRow, e.g. review_p14_z03) are
+		// still charged to the enclosing scope.
+		debugLog("    Lambda -> checking body (latent, not charged to enclosing scope)")
+		var bodyExtras *types.Row
+		child := collector.shadow(e.Params...)
+		child.capturedExtras = &bodyExtras
+		_ = child.collect(e.Body)
+		if bodyExtras != nil && collector.capturedExtras != nil {
+			*collector.capturedExtras = collector.union(*collector.capturedExtras, bodyExtras)
+		}
+		return collector.union(collector.extras(e), bodyExtras)
 
 	case *core.App:
 		// Function application: the key case for effect checking!

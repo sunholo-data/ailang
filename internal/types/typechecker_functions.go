@@ -137,6 +137,8 @@ func (tc *CoreTypeChecker) inferLambda(ctx *InferenceContext, lam *core.Lambda) 
 	}
 	if !lambdaHasEffectAnnotation(tc, lam) {
 		funcEffectRow = ctx.openLambdaRow(ctx.resolveLambdaRow(funcEffectRow)) // #1958 F-B: open on use
+	} else {
+		ctx.maybeRecordLiteralEffectTail(tc.literalLambdas[lam.ID()], funcEffectRow, oldEnv, paramTypes) // #2324, #2544
 	}
 
 	funcType := &TFunc2{

@@ -39,48 +39,13 @@ func callIt2(f: ((int) -> int ! {IO}, int) -> int) -> int = f(noisy, 1)
 const cbRowHideLit = `  let hide = func(g: (int) -> int ! {e}, x: int) -> int { applyBoth((\y. y, g), x) };
 `
 
-// Every repro of #2324 and #2314 that used to report an internal invariant.
+// Residual irreducible cases that still report TC_CALLBACK_ROW_001 (never an
+// "internal invariant"): two distinct explicitly declared tails in one argument
+// (#616 fwdE), and a list-wrapped ! {e} literal handed to an unannotated applier.
 func TestCallbackRowDiagnostic(t *testing.T) {
 	io := "() ! {IO}"
 	cases := map[string]string{
-		"2324_as_filed": `module m
-import std/string (length)
-export func main() -> () ! {IO} {
-  let ap = \g. g(41);
-  println(show(ap(func(x: int) -> int ! {e} { x + 1 })))
-}
-`,
-		"2324_second_applier":  cbRowMain(io, "  let ap = \\g. g(41);\n  let ap2 = \\h. ap(h);\n  println(show(ap2("+cbRowLit+")))"),
 		"2324_literal_in_list": cbRowMain(io, "  let ap = \\gs. match gs { [] => 0, g :: rest => g(41) };\n  println(show(ap(["+cbRowLit+"])))"),
-		"2324_toplevel_poly_applier": "module m\nimport std/io (println)\nfunc ap[e](g: (int) -> int ! {e}) -> int ! {e} = g(41)\n" +
-			"export func main() -> () ! {IO} = println(show(ap(" + cbRowLit + ")))\n",
-		"2324_toplevel_unannotated_applier": "module m\nimport std/io (println)\nfunc ap(g: (int) -> int) -> int = g(41)\n" +
-			"export func main() -> () ! {IO} = println(show(ap(" + cbRowLit + ")))\n",
-		"2324_io_literal": cbRowMain(io, "  let ap = \\g. g(41);\n  println(show(ap(func(x: int) -> int ! {IO, e} { println(\"hi\"); x + 1 })))"),
-		// The review's a10: the literal's body also does Env; still this code.
-		"2324_a10_env_body": "module m\n" + cbRowHide + "export func main() -> () ! {IO} {\n  let ap = \\g. g(41);\n" +
-			"  println(show(ap(func(x: int) -> int ! {e} { println(getEnvOr(\"HOME\", \"u\")); x })))\n}\n",
-		// The review's n23: #2324 plus a hider in one declaration.
-		"2324_n23_with_hider": "module m\n" + cbRowHide + "export func main() -> () ! {IO} {\n  let ap = \\g. g(41);\n" +
-			"  println(show(ap(" + cbRowLit + ")));\n" + cbRowHideLit + "  println(show(callIt2(hide)))\n}\n",
-		"2314_as_filed": `module m
-type Lines = {lower:[float -> float],upper:[float -> float],empty:bool}
-pure func noLines() -> Lines = {lower:[],upper:[],empty:false}
-pure func withBand(acc:Lines,lo:float,c:float -> float) -> Lines = {acc|lower:acc.lower++[\v. lo-c(v)]}
-pure func total(ln:Lines,v:float) -> float = match ln.lower { [] => 0.0, f::rest => f(v) }
-pure func twice(rule:int -> float) -> float = rule(1)+rule(2)
-export pure func run(x:float) -> float {
- let found=\v. v+x;
- let ln=withBand(noLines(),1.0,found);
- twice(\n. total(ln,1.0))
-}
-`,
-		"2314_direct_call":    cbRowMain("float", "  let ln = withBand(noLines(), 1.0, \\v. v + 2.0);\n  total(ln, 1.0)"),
-		"2314_nested_lambda":  cbRowMain("float", "  let ln = withBand(noLines(), 1.0, \\v. v + 2.0);\n  twice(\\n. twice(\\m. total(ln, 1.0)))"),
-		"2314_second_applier": cbRowMain("float", "  let ln = withBand(noLines(), 1.0, \\v. v + 2.0);\n  let k = \\n. total(ln, 1.0);\n  twice(\\m. k(m))"),
-		"2314_related_inline": cbRowMain("float", "  let ln = withBand({lower: [], upper: [], empty: false}, 1.0, \\v. v + 2.0);\n  total(ln, 1.0)"),
-		"2314_io_closure":     cbRowMain("float ! {IO}", "  let ln = withBand(noLines(), 1.0, \\v. { println(\"io\"); v });\n  twice(\\n. total(ln, 1.0))"),
-		"2314_poly_callback":  "module m\nimport std/io (println)\n" + cbRowLines + "func run[e](cb: float -> float ! {e}) -> float ! {e} {\n  let ln = withBand(noLines(), 1.0, cb);\n  twice(\\n. total(ln, 1.0))\n}\n",
 		"616_two_declared_tails": "module m\nfunc applyBoth(p: ((int) -> int, (int) -> int), x: int) -> int = match p { (f, g) => f(g(x)) }\n" +
 			"func fwdE[e1, e2](f: (int) -> int ! {e1}, g: (int) -> int ! {e2}, x: int) -> int ! {e1} = applyBoth((f, g), x)\n",
 	}
@@ -148,12 +113,9 @@ export func main() -> float {
   mk(noisy)(1)
 }
 `,
-		// The #2324 Option/tuple forms (review r1/r2/r4): still rejected, a
-		// false rejection tracked with #2324.
-		"r1_option": "module m\nimport std/io (println)\nexport func main() -> () ! {IO} {\n" +
-			"  let ap = \\o. match o { Some(g) => g(41), None => 0 };\n  println(show(ap(Some(" + cbRowLit + "))))\n}\n",
-		"r2_tuple": "module m\nimport std/io (println)\nexport func main() -> () ! {IO} {\n" +
-			"  let ap = \\p. match p { (g, n) => g(n) };\n  println(show(ap((" + cbRowLit + ", 41))))\n}\n",
+		// The review's a10: the literal's body does Env without declaring it.
+		"2324_a10_env_body": "module m\n" + cbRowHide + "export func main() -> () ! {IO} {\n  let ap = \\g. g(41);\n" +
+			"  println(show(ap(func(x: int) -> int ! {e} { println(getEnvOr(\"HOME\", \"u\")); x })))\n}\n",
 	}
 	for name, src := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -187,6 +149,58 @@ export func main() -> int {
 `})
 			if err == nil || strings.Contains(err.Error(), "internal invariant") {
 				t.Fatalf("an imported hider must be rejected with a user-facing error, got: %v", err)
+			}
+		})
+	}
+}
+
+// M-EFFECT-CALLBACK-TAIL-OWNERSHIP (#2324, #2314, #2544): these previously
+// false-rejected callback hand-offs now resolve their tails cleanly and pass.
+func TestCallbackRowNowAccepted(t *testing.T) {
+	io := "() ! {IO}"
+	cases := map[string]string{
+		"2324_as_filed": `module m
+import std/string (length)
+export func main() -> () ! {IO} {
+  let ap = \g. g(41);
+  println(show(ap(func(x: int) -> int ! {e} { x + 1 })))
+}
+`,
+		"2324_second_applier": cbRowMain(io, "  let ap = \\g. g(41);\n  let ap2 = \\h. ap(h);\n  println(show(ap2("+cbRowLit+")))"),
+		"2324_toplevel_poly_applier": "module m\nimport std/io (println)\nfunc ap[e](g: (int) -> int ! {e}) -> int ! {e} = g(41)\n" +
+			"export func main() -> () ! {IO} = println(show(ap(" + cbRowLit + ")))\n",
+		"2324_toplevel_unannotated_applier": "module m\nimport std/io (println)\nfunc ap(g: (int) -> int) -> int = g(41)\n" +
+			"export func main() -> () ! {IO} = println(show(ap(" + cbRowLit + ")))\n",
+		"2324_io_literal": cbRowMain(io, "  let ap = \\g. g(41);\n  println(show(ap(func(x: int) -> int ! {IO, e} { println(\"hi\"); x + 1 })))"),
+		"2324_n23_with_hider_declared_io": "module m\n" + cbRowHide + "export func main() -> () ! {IO} {\n  let ap = \\g. g(41);\n" +
+			"  println(show(ap(" + cbRowLit + ")));\n" + cbRowHideLit + "  println(show(callIt2(hide)))\n}\n",
+		"2544_r1_option": "module m\nimport std/io (println)\nexport func main() -> () ! {IO} {\n" +
+			"  let ap = \\o. match o { Some(g) => g(41), None => 0 };\n  println(show(ap(Some(" + cbRowLit + "))))\n}\n",
+		"2544_r2_tuple": "module m\nimport std/io (println)\nexport func main() -> () ! {IO} {\n" +
+			"  let ap = \\p. match p { (g, n) => g(n) };\n  println(show(ap((" + cbRowLit + ", 41))))\n}\n",
+		"2314_as_filed": `module m
+type Lines = {lower:[float -> float],upper:[float -> float],empty:bool}
+pure func noLines() -> Lines = {lower:[],upper:[],empty:false}
+pure func withBand(acc:Lines,lo:float,c:float -> float) -> Lines = {acc|lower:acc.lower++[\v. lo-c(v)]}
+pure func total(ln:Lines,v:float) -> float = match ln.lower { [] => 0.0, f::rest => f(v) }
+pure func twice(rule:int -> float) -> float = rule(1)+rule(2)
+export pure func run(x:float) -> float {
+ let found=\v. v+x;
+ let ln=withBand(noLines(),1.0,found);
+ twice(\n. total(ln,1.0))
+}
+`,
+		"2314_direct_call":    cbRowMain("float", "  let ln = withBand(noLines(), 1.0, \\v. v + 2.0);\n  total(ln, 1.0)"),
+		"2314_nested_lambda":  cbRowMain("float", "  let ln = withBand(noLines(), 1.0, \\v. v + 2.0);\n  twice(\\n. twice(\\m. total(ln, 1.0)))"),
+		"2314_second_applier": cbRowMain("float", "  let ln = withBand(noLines(), 1.0, \\v. v + 2.0);\n  let k = \\n. total(ln, 1.0);\n  twice(\\m. k(m))"),
+		"2314_related_inline": cbRowMain("float", "  let ln = withBand({lower: [], upper: [], empty: false}, 1.0, \\v. v + 2.0);\n  total(ln, 1.0)"),
+		"2314_io_closure":     cbRowMain("float ! {IO}", "  let ln = withBand(noLines(), 1.0, \\v. { println(\"io\"); v });\n  twice(\\n. total(ln, 1.0))"),
+		"2314_poly_callback":  "module m\nimport std/io (println)\n" + cbRowLines + "func run[e](cb: float -> float ! {e}) -> float ! {e} {\n  let ln = withBand(noLines(), 1.0, cb);\n  twice(\\n. total(ln, 1.0))\n}\n",
+	}
+	for name, src := range cases {
+		t.Run(name, func(t *testing.T) {
+			if err := checkModuleSource(t, "m", src); err != nil {
+				t.Fatalf("must check clean: %v\n%s", err, src)
 			}
 		})
 	}

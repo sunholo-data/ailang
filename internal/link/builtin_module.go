@@ -41,8 +41,10 @@ func registerFromSpecRegistry(ml *ModuleLinker) {
 		// Build type scheme from spec
 		typ := spec.Type()
 		typeVars := extractTypeVars(typ)
+		rowVars := extractRowVars(typ)
 		typeScheme := &types.Scheme{
 			TypeVars:    typeVars,
+			RowVars:     rowVars,
 			Constraints: builtinEqConstraints(spec, typeVars),
 			Type:        typ,
 		}
@@ -91,6 +93,16 @@ func builtinEqConstraints(spec *builtins.BuiltinSpec, typeVars []string) []types
 // builtins left `a` (or `b`, `k`, `v`) free, shared by every use (#2305).
 func extractTypeVars(typ types.Type) []string {
 	result := types.FreeTypeVarNames(typ)
+	sort.Strings(result)
+	return result
+}
+
+// extractRowVars returns every effect-row variable of typ, sorted, so
+// effect-polymorphic builtins (`_list_flatMap`, `_list_sortBy`, etc.) quantify
+// their row variable instead of leaking an unquantified `e` into the global
+// TypeEnv (#2552, M-EFFECT-CALLBACK-TAIL-OWNERSHIP).
+func extractRowVars(typ types.Type) []string {
+	result := types.FreeEffectRowVarNames(typ)
 	sort.Strings(result)
 	return result
 }
