@@ -1,0 +1,34 @@
+# Done-gate dry runs, fleet iteration 201 (idle armed stapledon profile, MISSION_DRY_RUN=1, driver pinned to 81c1ee812)
+
+## healthy
+[2026-12-16 22:16:01] quorum artifact directory: /Users/voightkampff/.ailang/state/mission-quorum-repos/sunholo-data/stapledons-godot
+[2026-12-16 22:16:01] anthropic credential: CLAUDE_CODE_OAUTH_TOKEN (the loops' own token) for inference; the quota reader reads usage with the login credential first
+[2026-12-16 22:16:01] driver pin: running committed origin/dev @ 81c1ee8123694aac1930457047d8b1566e9153b6 with mission work repository /Users/voightkampff/dev/sunholo-data/stapledons-godot (source clone ? was ? behind); pinned target ? behind origin/dev (baseline ?)
+[2026-12-16 22:16:01] driver pin drift: unknown (?); notice suppressed
+[2026-12-16 22:16:01] driver pin age: unknown (?); notice suppressed
+[2026-12-16 22:16:06] Codex quota window: state=ok window=10080m used=17.0% allowed=38.6% start_margin=2.0pp observed=2026-12-16T21:16:01Z
+[2026-12-16 22:16:06] ration gate: blocked buckets (over ration or unknown quota):anthropic 
+[2026-12-16 22:16:06] anthropic:claude-opus-5-5 quota is UNREADABLE (not measured) — probing the lane instead of refusing it; an unreadable quota is not an exhausted one
+[2026-12-16 22:16:12] anthropic:sonnet quota is UNREADABLE (not measured) — probing the lane instead of refusing it; an unreadable quota is not an exhausted one
+[2026-12-16 22:16:45] DRY RUN transcript scan: a real legacy controller fire would create a per-fire marker and take a bounded 30-second metadata snapshot before spawning, then scan afterward with a 120-second limit
+[2026-12-16 22:16:45] DRY RUN secrets-scope: preview=skipped reason=no-env-pin
+[2026-12-16 22:16:45] DRY RUN ok: mission=stapledon repo-slug=sunholo-data/stapledons-godot doc=design_docs/stapledon-mission.md workdir=/Users/voightkampff/.ailang-slots/ailang/fleet/exec-1 pidfile=/Users/voightkampff/.ailang/state/mission-stapledon.pid prefs=claude-opus-5-5,codex:gpt-6.3-astra,agy:gemini-4-neon-high timeout=21600s | roles: designer=claude:claude-opus-5-5 planner=codex:gpt-6.3-astra executor=codex:gpt-6.2-sol evaluator=sonnet | lanes=ok | pin=pinned(? behind) | skill-sync=skip:dirty-range
+
+## degraded (MISSION_EXECUTOR_MODEL=codex:bogus MISSION_PROBE_TIMEOUT=10)
+[2026-12-16 22:16:45] quorum artifact directory: /Users/voightkampff/.ailang/state/mission-quorum-repos/sunholo-data/stapledons-godot
+[2026-12-16 22:16:45] anthropic credential: CLAUDE_CODE_OAUTH_TOKEN (the loops' own token) for inference; the quota reader reads usage with the login credential first
+[2026-12-16 22:16:45] driver pin: running committed origin/dev @ 81c1ee8123694aac1930457047d8b1566e9153b6 with mission work repository /Users/voightkampff/dev/sunholo-data/stapledons-godot (source clone ? was ? behind); pinned target ? behind origin/dev (baseline ?)
+[2026-12-16 22:16:45] driver pin drift: unknown (?); notice suppressed
+[2026-12-16 22:16:45] driver pin age: unknown (?); notice suppressed
+[2026-12-16 22:16:50] Codex quota window: state=ok window=10080m used=17.0% allowed=38.6% start_margin=2.0pp observed=2026-12-16T21:16:46Z
+[2026-12-16 22:16:50] ration gate: blocked buckets (over ration or unknown quota):anthropic 
+[2026-12-16 22:16:50] anthropic:claude-opus-5-5 quota is UNREADABLE (not measured) — probing the lane instead of refusing it; an unreadable quota is not an exhausted one
+[2026-12-16 22:16:56] anthropic:sonnet quota is UNREADABLE (not measured) — probing the lane instead of refusing it; an unreadable quota is not an exhausted one
+[2026-12-16 22:17:09] controller fallback codex:bogus probe failed (rc=1): executor-env: withheld from the codex child: AILANG_DASHBOARD_TOKEN, CLAUDE_CODE_OAUTH_TOKEN, GEMINI_AGENTS_API_KEY, GOOGLE_API_KEY, OLLAMA_API_KEY, OPENROUTER_API_KEY (grant with AILANG_EXECUTOR_ENV_INHERIT) [executor] NOT exporting AILANG_STDLIB_PATH=/Users/voightkampff/.ailang-slots/ailang/fleet/exec-1/std: it does not match the stdlib built into this binary (process.ail differs). Agents use the binary's own stdlib. Reinstall ailang from this tree if you meant to test these std/ edits. Error: Codex daemon turn failed: The 'bogus' model is not supported when using Codex with a ChatGPT account.
+[2026-12-16 22:17:09] codex model 'bogus' unusable: probe failed (rc=1)
+[2026-12-16 22:17:09] codex probe output: executor-env: withheld from the codex child: AILANG_DASHBOARD_TOKEN, CLAUDE_CODE_OAUTH_TOKEN, GEMINI_AGENTS_API_KEY, GOOGLE_API_KEY, OLLAMA_API_KEY, OPENROUTER_API_KEY (grant with AILANG_EXECUTOR_ENV_INHERIT) [executor] NOT exporting AILANG_STDLIB_PATH=/Users/voightkampff/.ailang-slots/ailang/fleet/exec-1/std: it does not match the stdlib built into this binary (process.ail differs). Agents use the binary's own stdlib. Reinstall ailang from this tree if you meant to test these std/ edits. Error: Codex daemon turn failed: The 'bogus' model is not supported when using Codex with a ChatGPT account.
+[2026-12-16 22:17:09] anthropic:claude-sonnet-5-5 quota is UNREADABLE (not measured) — probing the lane instead of refusing it; an unreadable quota is not an exhausted one
+[2026-12-16 22:17:15] codex executor lane -> falling back to 'claude:claude-sonnet-5-5' for this fire (model 'bogus')
+[2026-12-16 22:17:34] DRY RUN transcript scan: a real legacy controller fire would create a per-fire marker and take a bounded 30-second metadata snapshot before spawning, then scan afterward with a 120-second limit
+[2026-12-16 22:17:34] DRY RUN secrets-scope: preview=skipped reason=no-env-pin
+[2026-12-16 22:17:34] DRY RUN ok: mission=stapledon repo-slug=sunholo-data/stapledons-godot doc=design_docs/stapledon-mission.md workdir=/Users/voightkampff/.ailang-slots/ailang/fleet/exec-1 pidfile=/Users/voightkampff/.ailang/state/mission-stapledon.pid prefs=claude-opus-5-5,codex:gpt-6.3-astra,agy:gemini-4-neon-high timeout=21600s | roles: designer=claude:claude-opus-5-5 planner=codex:gpt-6.3-astra executor=claude:claude-sonnet-5-5 evaluator=sonnet | lanes=DEGRADED(1) - `executor`: **codex** lane `bogus` unusable (probe rc=`1`) → handed to `claude:claude-sonnet-5-5` | pin=pinned(? behind) | skill-sync=skip:dirty-range

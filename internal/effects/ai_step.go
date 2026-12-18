@@ -51,6 +51,7 @@ func init() {
 	RegisterOp("AI", "callJsonSimpleResult", aiCallJsonSimpleResult)
 	RegisterOp("AI", "step", aiStep)
 	RegisterOp("AI", "stepWithCache", aiStepWithCache)
+	RegisterOp("AI", "stepWithOptions", aiStepWithOptions)
 	RegisterOp("AI", "stepWithStream", aiStepWithStream)
 	RegisterOp("AI", "stepWithStreamRecorded", aiStepWithStreamRecorded)
 }
@@ -306,6 +307,81 @@ func aiStepWithCache(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 	}
 
 	ctx.RecordAIEffect("stepWithCache",
+		[]string{truncateForTrace(model.Value), fmt.Sprintf("messages:%d tools:%d cache:%d", len(messages), len(tools), len(breakpoints))},
+		fmt.Sprintf("text:%s tool_calls:%d finish:%s cache_read:%d cache_create:%d", truncateForTrace(resp.Text), len(resp.ToolCalls), resp.FinishReason, resp.CacheReadInputTokens, resp.CacheCreationInputTokens),
+		ctx.AI.LastRoutingMetadata(),
+	)
+	return makeOkStepResult(resp), nil
+}
+
+// ============================================================================
+// aiStepWithOptions — multi-turn / tool-aware with per-call JSON options
+// (M-AI-REASONING-EFFORT-LEVELS, v1.1.0)
+// ============================================================================
+
+// aiStepWithOptions implements AI.stepWithOptions(model, messages, tools,
+// cache_breakpoints, options) -> Result[StepResult, AIError].
+//
+// options is a JSON object string ("" or "{}" = handler defaults).
+// Supported keys: "reasoning_effort" ("off"|"low"|"medium"|"high"|"xhigh"|"max").
+// Unknown keys or invalid values fail loudly with Err(AIError{code: "SchemaValidation"}).
+func aiStepWithOptions(ctx *EffContext, args []eval.Value) (eval.Value, error) {
+	if len(args) < 5 {
+		return nil, fmt.Errorf("E_AI_TYPE_ERROR: stepWithOptions: expected 5 arguments, got %d", len(args))
+	}
+	model, ok := args[0].(*eval.StringValue)
+	if !ok {
+		return nil, fmt.Errorf("E_AI_TYPE_ERROR: stepWithOptions: expected string model, got %T", args[0])
+	}
+	messagesArg, ok := args[1].(*eval.ListValue)
+	if !ok {
+		return nil, fmt.Errorf("E_AI_TYPE_ERROR: stepWithOptions: expected list[Message] messages, got %T", args[1])
+	}
+	toolsArg, ok := args[2].(*eval.ListValue)
+	if !ok {
+		return nil, fmt.Errorf("E_AI_TYPE_ERROR: stepWithOptions: expected list[ToolSchema] tools, got %T", args[2])
+	}
+	breakpointsArg, ok := args[3].(*eval.ListValue)
+	if !ok {
+		return nil, fmt.Errorf("E_AI_TYPE_ERROR: stepWithOptions: expected list[CacheBreakpoint] cache_breakpoints, got %T", args[3])
+	}
+	optionsArg, ok := args[4].(*eval.StringValue)
+	if !ok {
+		return nil, fmt.Errorf("E_AI_TYPE_ERROR: stepWithOptions: expected string options, got %T", args[4])
+	}
+	if ctx.AI == nil {
+		return makeAIErrorResultRecord(ai.NewAIError(ai.CodeProviderNotFound, ErrNoAIHandler.Error(), false)), nil
+	}
+
+	messages, conversionErr := decodeMessages(messagesArg)
+	if conversionErr != nil {
+		return makeAIErrorResultRecord(ai.NewAIError(ai.CodeSchemaValidation, conversionErr.Error(), false)), nil
+	}
+	tools, conversionErr := decodeToolSchemas(toolsArg)
+	if conversionErr != nil {
+		return makeAIErrorResultRecord(ai.NewAIError(ai.CodeSchemaValidation, conversionErr.Error(), false)), nil
+	}
+	breakpoints, conversionErr := decodeCacheBreakpoints(breakpointsArg)
+	if conversionErr != nil {
+		return makeAIErrorResultRecord(ai.NewAIError(ai.CodeSchemaValidation, conversionErr.Error(), false)), nil
+	}
+	opts, optErr := ai.ParseStepOptions(optionsArg.Value)
+	if optErr != nil {
+		return makeAIErrorResultRecord(classifyOpError(optErr)), nil
+	}
+
+	resp, err := ctx.AI.StepWithOptions(model.Value, messages, tools, breakpoints, opts)
+	if err != nil {
+		aiErr := classifyOpError(err)
+		ctx.RecordAIEffect("stepWithOptions",
+			[]string{truncateForTrace(model.Value), fmt.Sprintf("messages:%d tools:%d cache:%d", len(messages), len(tools), len(breakpoints))},
+			fmt.Sprintf(errResultPrefix, aiErr.Code),
+			ctx.AI.LastRoutingMetadata(),
+		)
+		return makeAIErrorResultRecord(aiErr), nil
+	}
+
+	ctx.RecordAIEffect("stepWithOptions",
 		[]string{truncateForTrace(model.Value), fmt.Sprintf("messages:%d tools:%d cache:%d", len(messages), len(tools), len(breakpoints))},
 		fmt.Sprintf("text:%s tool_calls:%d finish:%s cache_read:%d cache_create:%d", truncateForTrace(resp.Text), len(resp.ToolCalls), resp.FinishReason, resp.CacheReadInputTokens, resp.CacheCreationInputTokens),
 		ctx.AI.LastRoutingMetadata(),

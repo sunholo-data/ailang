@@ -55,7 +55,11 @@ func (c *Client) generateChat(ctx context.Context, req *ai.Request, reasoning ai
 	// Chat's native top-level reasoning_effort field. ReasoningNone leaves it
 	// unset (omitempty) => byte-identical body.
 	if reasoning.Kind == ai.ReasoningEffortKind {
-		apiReq.ReasoningEffort = reasoning.Effort
+		if reasoning.Effort == ai.ReasoningEffortOff {
+			apiReq.ReasoningEffort = "none"
+		} else {
+			apiReq.ReasoningEffort = reasoning.Effort
+		}
 	}
 
 	// Add structured output configuration

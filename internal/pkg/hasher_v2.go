@@ -22,6 +22,11 @@ func InterfaceHashV2(ctx context.Context, packageDir string, m *PackageManifest,
 	}
 	sort.Strings(exports)
 
+	ifaces, err := BuildModuleIfaces(ctx, packageDir, exports, lim)
+	if err != nil {
+		return "", nil, err
+	}
+
 	h := sha256.New()
 	// Collected in encounter order behind a seen-set rather than by ranging a map:
 	// Go randomizes map iteration, so a map-built slice makes the RETURNED signature
@@ -30,13 +35,11 @@ func InterfaceHashV2(ctx context.Context, packageDir string, m *PackageManifest,
 	signatures := make([]string, 0)
 	seen := make(map[string]struct{})
 	for _, modulePath := range exports {
-		j, err := BuildModuleIface(ctx, packageDir, modulePath, lim)
-		if err != nil {
-			return "", nil, err
-		}
-		// BuildModuleIface returns a non-nil interface on success. The guard is
-		// unreachable normally, but keeps error-propagation mutation tests from
-		// being accidentally killed by HashProjection's independent nil check.
+		j := ifaces[modulePath]
+		// BuildModuleIfaces guarantees a non-nil interface for every requested
+		// module on success. The guard is unreachable normally, but keeps
+		// error-propagation mutation tests from being accidentally killed by
+		// HashProjection's independent nil check.
 		if j != nil {
 			projection, err := iface.HashProjection(j)
 			if err != nil {

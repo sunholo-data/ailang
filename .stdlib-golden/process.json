@@ -2,6 +2,16 @@
   "module": "std/process",
   "types": [
     {
+      "name": "ExecOptions",
+      "alias": "{args: list[string], clearEnv: bool, cmd: string, cwd: string, env: list[ProcessEnvVar], timeoutMs: int}",
+      "tier": "experimental"
+    },
+    {
+      "name": "ProcessEnvVar",
+      "alias": "{key: string, value: string}",
+      "tier": "experimental"
+    },
+    {
       "name": "ProcessError",
       "ctors": [
         "AbnormalExit(int, string)",
@@ -149,6 +159,41 @@
       },
       "name": "exec",
       "type": "(string,list[string])-\u003eResult[{exitCode: int, resolvedPath: string, stderr: bytes, stdout: bytes, truncated: bool},ProcessError]!{Process}",
+      "effects": [
+        "Process"
+      ],
+      "pure": false,
+      "tier": "experimental"
+    },
+    {
+      "ifc": {
+        "params": [
+          {
+            "name": "opts",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          }
+        ],
+        "return": {
+          "constants": [],
+          "variables": []
+        },
+        "has_return_label": false,
+        "intrinsic": {
+          "constants": [],
+          "variables": []
+        },
+        "declassify": []
+      },
+      "name": "execWith",
+      "type": "(ExecOptions)-\u003eResult[{exitCode: int, resolvedPath: string, stderr: bytes, stdout: bytes, truncated: bool},ProcessError]!{Process}",
       "effects": [
         "Process"
       ],

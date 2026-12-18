@@ -2725,3 +2725,13 @@ first live reading of the instrument this iteration shipped.
 - controller (in-session, not an API call) → **pass** — Author in-session: every load-bearing premise carries a verification-log row with a grep/read at HEAD 396f2bb9; the supersede rule encodes the attended D-FLEET-39 ruling verbatim (one-directional, completion-written failed only, no attempt field, maxRetries=0 rejected); the one new mechanism (ledger reopen) is audit-preserving and reuses the existing CAS/first-write-wins convergence properties.
 - Blocking objections (return to author before planning):
   - no reviewer produced a verdict (all absent) — refusing to proceed on zero signal
+
+#### Design-quorum review — `design_docs/planned/v1_1_0/m-net-request-timeout-sse-response.md` (2026-12-15T11:45:06Z)
+
+- **Synthesis: BLOCKED** (total $0.0000, 0 in / 0 out tok)
+- `codex:gpt-6.3-astra` → **ABSENT** (quota) — degraded to N-1, not a silent pass
+- `gemini-4-neon` → **ABSENT** (unreachable) — degraded to N-1, not a silent pass
+- `oc-kimi-k3-1-pro` → **ABSENT** (unreachable) — degraded to N-1, not a silent pass
+- controller (in-session, not an API call) → **pass** — Author/controller in-session verdict: premises were verified live against origin/dev @8414251d9 (17-row Verification Log incl. two live ailang check runs); rulings #2650/#2651 are honored with two explicitly flagged exceedances (D2 bytes twin, D3 httpStreamPost) left as unchecked Design Freeze boxes for the human approver; no frozen type or signature is touched; axiom net +6, no hard violations.
+- Blocking objections (return to author before planning):
+  - no reviewer produced a verdict (all absent) — refusing to proceed on zero signal

@@ -7,6 +7,7 @@ import (
 	"io"
 	"math"
 	"math/big"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -44,11 +45,26 @@ type AliasLookup func(con *types.TCon) (types.Type, bool)
 // lookup, `func main(a: Args)` failed with "unsupported type constructor: Args"
 // while the same record written inline decoded (stapledons_godot, 2026-10-01).
 func DecodeJSONWithAliases(jsonStr string, expectedType types.Type, aliases AliasLookup) (eval.Value, error) {
+	d := decoder{aliases: aliases}
+	if con, ok := d.expand(expectedType).(*types.TCon); ok && isStdJsonCon(con) {
+		val, err := eval.DecodeJSON[eval.Value](jsonStr, eval.TaggedJSONSink{})
+		if err != nil {
+			return nil, fmt.Errorf("invalid JSON: %w", err)
+		}
+		return val, nil
+	}
 	raw, err := unmarshalWithNumbers(jsonStr)
 	if err != nil {
 		return nil, err
 	}
-	return decoder{aliases: aliases}.value(raw, expectedType)
+	return d.value(raw, expectedType)
+}
+
+// isStdJsonCon reports whether con names std/json.Json (or an unqualified
+// "Json" in unit tests), rejecting user-defined `type Json = ...` in other
+// modules (nominal identity).
+func isStdJsonCon(con *types.TCon) bool {
+	return con.Name == "Json" && (con.Module == "" || con.Module == "std/json")
 }
 
 func unmarshalWithNumbers(jsonStr string) (interface{}, error) {
@@ -104,6 +120,9 @@ func (d decoder) value(raw interface{}, expectedType types.Type) (eval.Value, er
 				Reason:   "expected null for unit type",
 			}
 		}
+		if isStdJsonCon(typ) {
+			return decodeRawToJsonADT(raw)
+		}
 		// Handle other TCon cases
 		switch typ.Name {
 		case "Int", "int":
@@ -115,7 +134,7 @@ func (d decoder) value(raw interface{}, expectedType types.Type) (eval.Value, er
 		case "Bool", "bool":
 			return decodeBool(raw)
 		default:
-			return nil, fmt.Errorf("unsupported type constructor: %s (only scalars, list[T], records and record type aliases decode from JSON)", typ.Name)
+			return nil, fmt.Errorf("unsupported type constructor: %s (supported: scalars, Json, list[T], records and record type aliases — consider declaring a record type alias)", typ.Name)
 		}
 
 	case *types.TList:
@@ -284,6 +303,63 @@ func decodeBool(raw interface{}) (eval.Value, error) {
 			Got:      fmt.Sprintf("%v (%T)", raw, raw),
 			Reason:   "expected JSON boolean",
 		}
+	}
+}
+
+// decodeRawToJsonADT converts an already-unmarshaled JSON value (from
+// unmarshalWithNumbers) into a std/json.Json ADT using eval.TaggedJSONSink and
+// eval.JSONNumber. Object keys are sorted lexicographically for deterministic
+// evaluation.
+func decodeRawToJsonADT(raw interface{}) (eval.Value, error) {
+	sink := eval.TaggedJSONSink{}
+	switch v := raw.(type) {
+	case nil:
+		return sink.Null(), nil
+	case bool:
+		return sink.Bool(v), nil
+	case json.Number:
+		isInt, i, f, err := eval.JSONNumber(v)
+		if err != nil {
+			return nil, fmt.Errorf("invalid JSON: %w", err)
+		}
+		if isInt {
+			return sink.Int(i), nil
+		}
+		return sink.Float(f), nil
+	case float64:
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			return nil, fmt.Errorf("invalid JSON: non-finite number %v", v)
+		}
+		return sink.Float(v), nil
+	case string:
+		return sink.String(v), nil
+	case []interface{}:
+		elems := make([]eval.Value, len(v))
+		for i, elem := range v {
+			ev, err := decodeRawToJsonADT(elem)
+			if err != nil {
+				return nil, err
+			}
+			elems[i] = ev
+		}
+		return sink.Array(elems), nil
+	case map[string]interface{}:
+		keys := make([]string, 0, len(v))
+		for k := range v {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		vals := make([]eval.Value, len(keys))
+		for i, k := range keys {
+			ev, err := decodeRawToJsonADT(v[k])
+			if err != nil {
+				return nil, err
+			}
+			vals[i] = ev
+		}
+		return sink.Object(keys, vals), nil
+	default:
+		return nil, fmt.Errorf("unsupported JSON value of type %T", raw)
 	}
 }
 

@@ -1,0 +1,231 @@
+-- std/args - Pure CLI argument parser
+--
+-- Deterministic, single-pass argument parser over [string] (e.g. from std/env.getArgs()).
+-- Pure module (no effects required) so CLI parsing can be tested and verified without Env.
+
+module std/args
+
+import std/result (Result, Ok, Err)
+import std/option (Option, Some, None)
+import std/map (Map, empty, insert, lookup)
+import std/list (contains, reverse, concat, map)
+import std/string (length, substring, startsWith, find, join, stringToFloat, charAtOr)
+
+-- Flag specification:
+--   BoolFlag(name, short, help)      -- presence flag: --verbose / -v (never consumes next token)
+--   ValueFlag(name, short, help)     -- single value: --out file / --out=file / -o file (last wins)
+--   MultiFlag(name, short, help)     -- repeatable value: --tag a --tag b (preserves order)
+export type FlagSpec =
+  | BoolFlag(string, string, string)
+  | ValueFlag(string, string, string)
+  | MultiFlag(string, string, string)
+  deriving (Eq)
+
+-- Typed CLI parse error.
+export type ArgError =
+  | UnknownFlag(string)
+  | MissingValue(string)
+  | UnexpectedValue(string)
+  deriving (Eq)
+
+-- Result of parsing an argument vector.
+export type ParsedArgs = {
+  positional: [string],
+  values: Map[string, string],
+  multi: Map[string, [string]],
+  bools: [string]
+}
+
+pure func specLongName(spec: FlagSpec) -> string =
+  match spec {
+    BoolFlag(name, _, _) => name,
+    ValueFlag(name, _, _) => name,
+    MultiFlag(name, _, _) => name
+  }
+
+pure func specShortName(spec: FlagSpec) -> string =
+  match spec {
+    BoolFlag(_, short, _) => short,
+    ValueFlag(_, short, _) => short,
+    MultiFlag(_, short, _) => short
+  }
+
+pure func findByLong(name: string, specs: [FlagSpec]) -> Option[FlagSpec] =
+  match specs {
+    [] => None,
+    [spec, ...rest] =>
+      if specLongName(spec) == name then Some(spec)
+      else findByLong(name, rest)
+  }
+
+pure func findByShort(short: string, specs: [FlagSpec]) -> Option[FlagSpec] =
+  if short == "" then None
+  else match specs {
+    [] => None,
+    [spec, ...rest] =>
+      if specShortName(spec) == short then Some(spec)
+      else findByShort(short, rest)
+  }
+
+pure func addBool(bools: [string], name: string) -> [string] =
+  if contains(bools, name) then bools else name :: bools
+
+pure func addMulti(m: Map[string, [string]], name: string, val: string) -> Map[string, [string]] =
+  match lookup(m, name) {
+    Some(existing) => insert(m, name, concat(existing, [val])),
+    None => insert(m, name, [val])
+  }
+
+pure func isDigitOrDot(c: string) -> bool =
+  c == "0" || c == "1" || c == "2" || c == "3" || c == "4" ||
+  c == "5" || c == "6" || c == "7" || c == "8" || c == "9" || c == "."
+
+pure func isNegativeNumber(tok: string) -> bool =
+  if length(tok) < 2 || !startsWith(tok, "-") then false
+  else if !isDigitOrDot(charAtOr(tok, 1, "")) then false
+  else match stringToFloat(tok) {
+    Some(_) => true,
+    None => false
+  }
+
+pure func finishParse(
+  posRev: [string],
+  trailing: [string],
+  vals: Map[string, string],
+  multi: Map[string, [string]],
+  boolsRev: [string]
+) -> Result[ParsedArgs, ArgError] =
+  Ok({
+    positional: concat(reverse(posRev), trailing),
+    values: vals,
+    multi: multi,
+    bools: reverse(boolsRev)
+  })
+
+pure func parseLoop(
+  rest: [string],
+  specs: [FlagSpec],
+  posRev: [string],
+  vals: Map[string, string],
+  multi: Map[string, [string]],
+  boolsRev: [string]
+) -> Result[ParsedArgs, ArgError] =
+  match rest {
+    [] => finishParse(posRev, [], vals, multi, boolsRev),
+    [tok, ...tail] =>
+      if tok == "--" then
+        finishParse(posRev, tail, vals, multi, boolsRev)
+      else if startsWith(tok, "--") then
+        let raw = substring(tok, 2, length(tok)) in
+        let eqIdx = find(raw, "=") in
+        if eqIdx >= 0 then
+          let flagName = substring(raw, 0, eqIdx) in
+          let flagVal = substring(raw, eqIdx + 1, length(raw)) in
+          match findByLong(flagName, specs) {
+            None => Err(UnknownFlag("--${flagName}")),
+            Some(BoolFlag(_, _, _)) => Err(UnexpectedValue(tok)),
+            Some(ValueFlag(canonical, _, _)) =>
+              parseLoop(tail, specs, posRev, insert(vals, canonical, flagVal), multi, boolsRev),
+            Some(MultiFlag(canonical, _, _)) =>
+              parseLoop(tail, specs, posRev, vals, addMulti(multi, canonical, flagVal), boolsRev)
+          }
+        else
+          match findByLong(raw, specs) {
+            None => Err(UnknownFlag(tok)),
+            Some(BoolFlag(canonical, _, _)) =>
+              parseLoop(tail, specs, posRev, vals, multi, addBool(boolsRev, canonical)),
+            Some(ValueFlag(canonical, _, _)) =>
+              match tail {
+                [] => Err(MissingValue(tok)),
+                [v, ...tail2] =>
+                  parseLoop(tail2, specs, posRev, insert(vals, canonical, v), multi, boolsRev)
+              },
+            Some(MultiFlag(canonical, _, _)) =>
+              match tail {
+                [] => Err(MissingValue(tok)),
+                [v, ...tail2] =>
+                  parseLoop(tail2, specs, posRev, vals, addMulti(multi, canonical, v), boolsRev)
+              }
+          }
+      else if startsWith(tok, "-") && tok != "-" then
+        let shortKey = substring(tok, 1, length(tok)) in
+        match findByShort(shortKey, specs) {
+          Some(BoolFlag(canonical, _, _)) =>
+            parseLoop(tail, specs, posRev, vals, multi, addBool(boolsRev, canonical)),
+          Some(ValueFlag(canonical, _, _)) =>
+            match tail {
+              [] => Err(MissingValue(tok)),
+              [v, ...tail2] =>
+                parseLoop(tail2, specs, posRev, insert(vals, canonical, v), multi, boolsRev)
+            },
+          Some(MultiFlag(canonical, _, _)) =>
+            match tail {
+              [] => Err(MissingValue(tok)),
+              [v, ...tail2] =>
+                parseLoop(tail2, specs, posRev, vals, addMulti(multi, canonical, v), boolsRev)
+            },
+          None =>
+            if isNegativeNumber(tok) then
+              parseLoop(tail, specs, tok :: posRev, vals, multi, boolsRev)
+            else
+              Err(UnknownFlag(tok))
+        }
+      else
+        parseLoop(tail, specs, tok :: posRev, vals, multi, boolsRev)
+  }
+
+-- Core parser: pure, deterministic, single left-to-right pass over argv.
+-- Supports --name, --name=val, -x, -- terminator, bare "-" positional,
+-- and negative numbers (when no matching short flag is declared).
+export pure func parse(argv: [string], specs: [FlagSpec]) -> Result[ParsedArgs, ArgError] =
+  parseLoop(argv, specs, [], empty(), empty(), [])
+
+-- Check whether a boolean flag was set (by canonical long name).
+export pure func hasFlag(parsed: ParsedArgs, name: string) -> bool =
+  contains(parsed.bools, name)
+
+-- Look up a single-value flag (by canonical long name).
+export pure func getValue(parsed: ParsedArgs, name: string) -> Option[string] =
+  lookup(parsed.values, name)
+
+-- Look up a single-value flag, returning fallback if absent.
+export pure func getValueOr(parsed: ParsedArgs, name: string, fallback: string) -> string =
+  match lookup(parsed.values, name) {
+    Some(v) => v,
+    None => fallback
+  }
+
+-- Look up all values of a repeatable MultiFlag in argv order (empty list if absent).
+export pure func getValues(parsed: ParsedArgs, name: string) -> [string] =
+  match lookup(parsed.multi, name) {
+    Some(vs) => vs,
+    None => []
+  }
+
+pure func formatSpecLine(spec: FlagSpec) -> string =
+  match spec {
+    BoolFlag(name, short, help) =>
+      let head = if short != "" then "  -${short}, --${name}" else "  --${name}" in
+      if help != "" then "${head}  ${help}" else head,
+    ValueFlag(name, short, help) =>
+      let head = if short != "" then "  -${short}, --${name} <value>" else "  --${name} <value>" in
+      if help != "" then "${head}  ${help}" else head,
+    MultiFlag(name, short, help) =>
+      let head = if short != "" then "  -${short}, --${name} <value> (repeatable)" else "  --${name} <value> (repeatable)" in
+      if help != "" then "${head}  ${help}" else head
+  }
+
+-- Render deterministic usage/help text from the flag spec list.
+export pure func usage(progName: string, specs: [FlagSpec]) -> string =
+  match specs {
+    [] => "Usage: ${progName}",
+    _ => join("\n", ("Usage: ${progName} [options]") :: map(formatSpecLine, specs))
+  }
+
+-- Format an ArgError as a human-readable message.
+export pure func formatError(err: ArgError) -> string =
+  match err {
+    UnknownFlag(flag) => "unknown flag: ${flag}",
+    MissingValue(flag) => "flag requires a value: ${flag}",
+    UnexpectedValue(flag) => "flag does not take a value: ${flag}"
+  }

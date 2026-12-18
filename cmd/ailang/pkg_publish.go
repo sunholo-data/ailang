@@ -20,11 +20,31 @@ import (
 	"github.com/sunholo-data/ailang/internal/pubsub"
 )
 
+const defaultPublishTimeout = 10 * time.Minute
+
+func resolvePublishTimeout(flagVal string) (time.Duration, error) {
+	raw := strings.TrimSpace(flagVal)
+	source := "--timeout"
+	if raw == "" {
+		raw = strings.TrimSpace(config.PublishTimeout())
+		source = config.EnvPublishTimeout
+	}
+	if raw == "" {
+		return defaultPublishTimeout, nil
+	}
+	d, err := time.ParseDuration(raw)
+	if err != nil || d <= 0 {
+		return 0, fmt.Errorf("invalid %s %q: expected a positive Go duration such as 10m", source, raw)
+	}
+	return d, nil
+}
+
 func pkgPublishCommand(args []string) error {
 	flagSet := flag.NewFlagSet("publish", flag.ExitOnError)
 	helpFlag := flagSet.Bool("help", false, "Show help")
 	keyFileFlag := flagSet.String("key-file", "", "Read publisher key from an explicit protected file (macOS/Linux)")
 	dryRunFlag := flagSet.Bool("dry-run", false, "Create tarball but don't upload")
+	timeoutFlag := flagSet.String("timeout", "", "HTTP upload/validation timeout (e.g. 10m; overrides AILANG_PUBLISH_TIMEOUT, default 10m)")
 	allowDottedToolNames := flagSet.Bool("allow-dotted-tool-names", false,
 		"Migration grace: downgrade the M-EXT-AUTHOR-DX naming gate from error to warning. Removed in v0.21.0.")
 
@@ -33,7 +53,7 @@ func pkgPublishCommand(args []string) error {
 	}
 
 	if *helpFlag {
-		fmt.Println("Usage: ailang publish [--key-file PATH] [--dry-run] [--allow-dotted-tool-names]")
+		fmt.Println("Usage: ailang publish [--key-file PATH] [--dry-run] [--timeout DURATION] [--allow-dotted-tool-names]")
 		fmt.Println()
 		fmt.Println("Publish the current package to the AILANG registry.")
 		fmt.Println("Reads ailang.toml, creates a tarball, and uploads to the validation service.")
@@ -41,11 +61,17 @@ func pkgPublishCommand(args []string) error {
 		fmt.Println("Flags:")
 		fmt.Println("  --key-file PATH              Protected publisher key file (macOS/Linux, owner-only 0400/0600)")
 		fmt.Println("  --dry-run                    Create tarball and show what would be published, without uploading")
+		fmt.Println("  --timeout DURATION           Upload/validation timeout (default: 10m, or $AILANG_PUBLISH_TIMEOUT)")
 		fmt.Println("  --allow-dotted-tool-names    Downgrade naming-gate errors to warnings (Bedrock-incompatible names")
 		fmt.Println("                               like 'ctx.execute' rejected by default; one-cycle migration grace, removed in v0.21.0)")
 		fmt.Println()
 		fmt.Println("Registry: $AILANG_REGISTRY (default: https://storage.googleapis.com/ailang-registry)")
 		return nil
+	}
+
+	publishTimeout, err := resolvePublishTimeout(*timeoutFlag)
+	if err != nil {
+		return err
 	}
 
 	fileSelected := false
@@ -160,7 +186,7 @@ func pkgPublishCommand(args []string) error {
 
 	fmt.Printf("  Uploading to %s...\n", validatorURL)
 
-	if err := uploadTarball(validatorURL+"/publish", tarballData, *allowDottedToolNames, v2Hash, inputs.Attested, credential.key); err != nil {
+	if err := uploadTarballWithTimeout(validatorURL+"/publish", tarballData, *allowDottedToolNames, v2Hash, inputs.Attested, credential.key, publishTimeout); err != nil {
 		return err
 	}
 
@@ -202,7 +228,11 @@ func rewritePathDepsForPublish(dir string, _ *pkg.PackageManifest) (bool, error)
 	return len(rewrites) != 0, nil
 }
 
-func uploadTarball(url string, tarballData []byte, allowDottedToolNames bool, interfaceHashV2 string, attested *pkg.AttestedBlock, apiKey string) (resultErr error) {
+func uploadTarball(url string, tarballData []byte, allowDottedToolNames bool, interfaceHashV2 string, attested *pkg.AttestedBlock, apiKey string) error {
+	return uploadTarballWithTimeout(url, tarballData, allowDottedToolNames, interfaceHashV2, attested, apiKey, defaultPublishTimeout)
+}
+
+func uploadTarballWithTimeout(url string, tarballData []byte, allowDottedToolNames bool, interfaceHashV2 string, attested *pkg.AttestedBlock, apiKey string, timeout time.Duration) (resultErr error) {
 	defer func() { resultErr = redactPublishError(resultErr, apiKey) }()
 	if err := pkg.Require(pkg.AuthNetwork, "uploading to the registry", pkg.OperatorRemedy); err != nil {
 		return err
@@ -231,7 +261,10 @@ func uploadTarball(url string, tarballData []byte, allowDottedToolNames bool, in
 		return err
 	}
 
-	client := pkg.HTTPClient("uploading to the registry", 5*time.Minute)
+	if timeout <= 0 {
+		timeout = defaultPublishTimeout
+	}
+	client := pkg.HTTPClient("uploading to the registry", timeout)
 	req, err := http.NewRequest("POST", url, &buf)
 	if err != nil {
 		return fmt.Errorf("failed to create upload request: %w", err)

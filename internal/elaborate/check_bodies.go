@@ -173,8 +173,9 @@ func (e *Elaborator) addRowBody(fn *ast.FuncDecl, i int, row *ast.TestCase) erro
 	}
 	b := CheckBody{Kind: "test row", Name: fmt.Sprintf("%s row %d", fn.Name, i+1), Pos: row.Pos}
 	// The call the harness makes for this row (ast.RowInput + RowCallArgs):
-	// `((a, b), r)` and `(((a, b)), r)` both call fn(a, b).
-	args := ast.RowCallArgs(ast.RowInput(row))
+	// multi-param functions spread tuple inputs across parameters; a 1-param
+	// function keeps a tuple input as its single argument.
+	args := ast.RowCallArgs(ast.RowInput(row), len(fn.Params))
 	call := &ast.FuncCall{Func: &ast.Identifier{Name: fn.Name, Pos: row.Pos}, Args: args, Pos: row.Pos}
 	expr := &ast.If{
 		Condition: &ast.Literal{Kind: ast.BoolLit, Value: true, Pos: row.Pos},

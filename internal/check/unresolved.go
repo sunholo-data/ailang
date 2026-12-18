@@ -241,5 +241,12 @@ func isKnownBuiltin(name string) bool {
 	if strings.HasPrefix(name, "$dict_") || strings.HasPrefix(name, "$") {
 		return true
 	}
+	// The entry-module prelude (println): the type checker only lets it
+	// through where it is injected, and the runtime resolves it (#2587).
+	for _, b := range pipeline.PreludeSurface() {
+		if b.Name == name {
+			return true
+		}
+	}
 	return false
 }

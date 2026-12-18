@@ -14,6 +14,10 @@ const substrStartVar = "$ail_substr_start"
 // encodeApp handles function application.
 // After op_lowering, most operators appear as App(VarGlobal($builtin.XXX), args).
 func encodeApp(app *core.App) (string, error) {
+	// Direct unbounded sequence quantifier encoding for first-order all/any.
+	if call, ok := matchHOFCall(app); ok && isDirectListQuantifier(call) {
+		return encodeListQuantifier(call)
+	}
 	// Check for builtin operator pattern: App(VarGlobal($builtin.XXX), args)
 	if vg, ok := app.Func.(*core.VarGlobal); ok && vg.Ref.Module == "$builtin" {
 		if isBitwiseBuiltin(vg.Ref.Name) {

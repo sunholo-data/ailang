@@ -56,6 +56,124 @@ func hasSystemBreakpoint(breakpoints []ai.CacheBreakpoint) bool {
 	return hasBreakpoint(breakpoints, "system")
 }
 
+// hasMessageBreakpoint reports whether breakpoints declare an explicit
+// message-level breakpoint ("last_user" or "tool_result"). When true, explicit
+// block markers supersede Anthropic's automatic request-level CacheControl so
+// we do not consume an extra slot out of Anthropic's 4-breakpoint cap.
+func hasMessageBreakpoint(breakpoints []ai.CacheBreakpoint) bool {
+	return hasBreakpoint(breakpoints, "last_user") || hasBreakpoint(breakpoints, "tool_result")
+}
+
+// applyStepMessageBreakpoints attaches cache_control:{type:"ephemeral"} to
+// message content blocks for explicit "last_user" and "tool_result" breakpoints
+// (M-AI-ANTHROPIC-AGENT-CACHE-BREAKPOINTS, v1.1.0).
+//
+// Invariants:
+//   - Idempotent: if both "last_user" and "tool_result" resolve to the same
+//     block (Anthropic models tool results as role="user" messages), that block
+//     is stamped once.
+//   - Missing or empty targets (no matching message, or empty text) are clean
+//     no-ops; never emits an empty text block (which Anthropic rejects).
+//   - Duplicate entries of the same position collapse to a single marker.
+func applyStepMessageBreakpoints(apiReq *stepMessagesRequest, breakpoints []ai.CacheBreakpoint) error {
+	if !hasMessageBreakpoint(breakpoints) {
+		return nil
+	}
+	if hasBreakpoint(breakpoints, "last_user") {
+		for i := len(apiReq.Messages) - 1; i >= 0; i-- {
+			if apiReq.Messages[i].Role != "user" {
+				continue
+			}
+			if err := stampStepMessageLastBlock(&apiReq.Messages[i]); err != nil {
+				return err
+			}
+			break
+		}
+	}
+	if hasBreakpoint(breakpoints, "tool_result") {
+		if err := stampLastToolResultBlock(apiReq.Messages); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// stampStepMessageLastBlock attaches cache_control:{type:"ephemeral"} to the
+// last content block of msg. If msg.Content is a bare non-empty JSON string,
+// it is promoted to a single-element text block array. Empty strings, empty
+// arrays, and empty trailing text blocks are clean no-ops.
+func stampStepMessageLastBlock(msg *stepMessage) error {
+	if len(msg.Content) == 0 {
+		return nil
+	}
+	var text string
+	if err := json.Unmarshal(msg.Content, &text); err == nil {
+		if text == "" {
+			return nil
+		}
+		blocks := []stepContentBlock{
+			{
+				Type:         "text",
+				Text:         text,
+				CacheControl: &cacheControlBlock{Type: "ephemeral"},
+			},
+		}
+		raw, err := json.Marshal(blocks)
+		if err != nil {
+			return err
+		}
+		msg.Content = raw
+		return nil
+	}
+
+	var blocks []stepContentBlock
+	if err := json.Unmarshal(msg.Content, &blocks); err != nil || len(blocks) == 0 {
+		return nil
+	}
+	last := &blocks[len(blocks)-1]
+	if last.Type == "text" && last.Text == "" {
+		return nil
+	}
+	if last.CacheControl != nil {
+		return nil
+	}
+	last.CacheControl = &cacheControlBlock{Type: "ephemeral"}
+	raw, err := json.Marshal(blocks)
+	if err != nil {
+		return err
+	}
+	msg.Content = raw
+	return nil
+}
+
+// stampLastToolResultBlock scans messages backward for the last content block
+// with Type=="tool_result" and attaches cache_control:{type:"ephemeral"} to it.
+// Idempotent if the block is already stamped.
+func stampLastToolResultBlock(messages []stepMessage) error {
+	for i := len(messages) - 1; i >= 0; i-- {
+		var blocks []stepContentBlock
+		if err := json.Unmarshal(messages[i].Content, &blocks); err != nil || len(blocks) == 0 {
+			continue
+		}
+		for j := len(blocks) - 1; j >= 0; j-- {
+			if blocks[j].Type != "tool_result" {
+				continue
+			}
+			if blocks[j].CacheControl != nil {
+				return nil
+			}
+			blocks[j].CacheControl = &cacheControlBlock{Type: "ephemeral"}
+			raw, err := json.Marshal(blocks)
+			if err != nil {
+				return err
+			}
+			messages[i].Content = raw
+			return nil
+		}
+	}
+	return nil
+}
+
 // systemFieldFromPrompt builds the JSON for the Anthropic `system` field.
 // Returns one of:
 //
@@ -198,6 +316,75 @@ func cachePrefixTooSmall(model, prefix string) (minTokens int, tooSmall bool) {
 	return minTokens, approxTokens(prefix) < minTokens
 }
 
+// cumulativePrefixBytes returns the approximate byte length of the cumulative
+// Anthropic prompt prefix (system + tools + all messages up to and including
+// req.Messages[targetIdx]). System-role messages in req.Messages are skipped
+// because req.SystemText() already accounts for them.
+func cumulativePrefixBytes(req *ai.Request, targetIdx int) int {
+	total := len(req.SystemText())
+	for _, t := range req.Tools {
+		total += len(t.Name) + len(t.Description) + len(t.Parameters)
+	}
+	for i := 0; i <= targetIdx && i < len(req.Messages); i++ {
+		m := req.Messages[i]
+		if m.Role == "system" {
+			continue
+		}
+		total += len(m.Content) + len(m.ToolCallID)
+		for _, tc := range m.ToolCalls {
+			total += len(tc.ID) + len(tc.Name) + len(tc.Arguments)
+		}
+		for _, mp := range m.EffectiveMedia() {
+			total += len(mp.Source)
+		}
+	}
+	return total
+}
+
+// targetMessageIndexForBreakpoint finds the index in req.Messages targeted by
+// "last_user" or "tool_result", or -1 if no valid (non-empty) target exists.
+func targetMessageIndexForBreakpoint(req *ai.Request, position string) int {
+	switch position {
+	case "last_user":
+		for i := len(req.Messages) - 1; i >= 0; i-- {
+			m := req.Messages[i]
+			if m.Role == "tool" || (m.Role == "user" && m.ToolCallID != "") {
+				return i
+			}
+			if m.Role == "user" {
+				if m.Content == "" && len(m.EffectiveMedia()) == 0 {
+					return -1
+				}
+				return i
+			}
+		}
+	case "tool_result":
+		for i := len(req.Messages) - 1; i >= 0; i-- {
+			m := req.Messages[i]
+			if m.Role == "tool" || (m.Role == "user" && m.ToolCallID != "") {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+// cumulativeCachePrefixTooSmall evaluates whether a "last_user" or "tool_result"
+// breakpoint's cumulative prefix (system + tools + all messages up to and
+// including the marked block) falls below the model's minimum cacheable prefix.
+func cumulativeCachePrefixTooSmall(req *ai.Request, position string) (gotTokens, minTokens int, applicable, tooSmall bool) {
+	if !hasBreakpoint(req.CacheBreakpoints, position) {
+		return 0, 0, false, false
+	}
+	idx := targetMessageIndexForBreakpoint(req, position)
+	if idx < 0 {
+		return 0, 0, false, false
+	}
+	minTokens = minCacheablePrefixTokens(req.Model)
+	gotTokens = cumulativePrefixBytes(req, idx) / 4
+	return gotTokens, minTokens, true, gotTokens < minTokens
+}
+
 // warnIfCachePrefixTooSmall emits a one-shot warning when a request declares a
 // cache breakpoint whose target is too short for the model to cache. Purely
 // diagnostic — the request proceeds unchanged.
@@ -215,4 +402,10 @@ func warnIfCachePrefixTooSmall(req *ai.Request) {
 	}
 	check("system", req.SystemText())
 	check("user_prefix", req.CachedPrefix)
+
+	for _, pos := range []string{"last_user", "tool_result"} {
+		if gotTokens, minTokens, applicable, tooSmall := cumulativeCachePrefixTooSmall(req, pos); applicable && tooSmall {
+			ai.WarnOnceCachePrefixTooSmall(req.Model, pos, gotTokens, minTokens)
+		}
+	}
 }

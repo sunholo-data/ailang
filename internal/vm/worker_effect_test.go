@@ -12,7 +12,7 @@ import (
 )
 
 func TestWorkerEffectsCompileNatively(t *testing.T) {
-	for _, name := range []string{"__process_spawn_process", "__process_write_stdin", "__process_close_stdin", "__process_cancel", "__stream_async_exec_process", "__stream_cancel_process_source"} {
+	for _, name := range []string{"__process_spawn_process", "__process_write_stdin", "__process_close_stdin", "__process_cancel", "__stream_async_exec_process", "__stream_async_exec_process_lines", "__stream_async_exec_process_stream", "__stream_cancel_process_source"} {
 		t.Run(name, func(t *testing.T) {
 			img, err := compiler.Compile(&stmt.Program{FuncDecls: []stmt.FuncDecl{{Name: "worker", Return: stmt.BuiltinCall{Name: name, Args: []stmt.Expr{stmt.LitUnit{}}}}}})
 			if err != nil {
@@ -163,5 +163,21 @@ func TestWorkerNativeSpawnWriteCloseAndCancel(t *testing.T) {
 	}
 	if got := dispatch("__stream_cancel_process_source", source); got.AsADT().Fields[0].AsADT().Ctor != "WorkerHandleInvalid" {
 		t.Fatalf("released source retained: %v", got)
+	}
+
+	lineSource := dispatch("__stream_async_exec_process_lines", bytecode.NewString("sleep"), bytecode.NewList([]bytecode.Value{bytecode.NewString("60")}), bytecode.NewString("line-worker"), bytecode.NewInt(1))
+	if lineSource.AsADT().Ctor != "StreamSource" {
+		t.Fatalf("wrong line source handle %v", lineSource)
+	}
+	if got := dispatch("__stream_cancel_process_source", lineSource); got.AsADT().Ctor != "Ok" {
+		t.Fatalf("line source cancel: %v", got)
+	}
+
+	streamSource := dispatch("__stream_async_exec_process_stream", bytecode.NewString("sleep"), bytecode.NewList([]bytecode.Value{bytecode.NewString("60")}), bytecode.NewString("stream-worker"), bytecode.NewInt(1), bytecode.NewInt(4096))
+	if streamSource.AsADT().Ctor != "StreamSource" {
+		t.Fatalf("wrong stream source handle %v", streamSource)
+	}
+	if got := dispatch("__stream_cancel_process_source", streamSource); got.AsADT().Ctor != "Ok" {
+		t.Fatalf("stream source cancel: %v", got)
 	}
 }

@@ -95,8 +95,8 @@ func TestStreamStep_ParsesContentAndUsage(t *testing.T) {
 		t.Fatalf("Usage chunk count = %d, want 1", len(usageChunks))
 	}
 	gotUsage := usageChunks[0]
-	if gotUsage.InputTokens != 42 {
-		t.Errorf("Usage.InputTokens = %d, want 42", gotUsage.InputTokens)
+	if gotUsage.InputTokens != 57 {
+		t.Errorf("Usage.InputTokens = %d, want 57 (42 uncached + 10 cache read + 5 cache creation)", gotUsage.InputTokens)
 	}
 	if gotUsage.OutputTokens != 7 {
 		t.Errorf("Usage.OutputTokens = %d, want 7", gotUsage.OutputTokens)
@@ -109,8 +109,8 @@ func TestStreamStep_ParsesContentAndUsage(t *testing.T) {
 	}
 
 	// Final Response must carry the same token counts as the Usage chunk.
-	if resp.InputTokens != 42 || resp.OutputTokens != 7 {
-		t.Errorf("resp tokens = %d/%d, want 42/7", resp.InputTokens, resp.OutputTokens)
+	if resp.InputTokens != 57 || resp.OutputTokens != 7 {
+		t.Errorf("resp tokens = %d/%d, want 57/7", resp.InputTokens, resp.OutputTokens)
 	}
 	if resp.CacheReadInputTokens != 10 || resp.CacheCreationInputTokens != 5 {
 		t.Errorf("resp cache tokens = %d/%d, want 10/5", resp.CacheReadInputTokens, resp.CacheCreationInputTokens)

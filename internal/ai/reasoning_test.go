@@ -49,6 +49,10 @@ func TestResolveReasoning_TableDriven(t *testing.T) {
 			&Request{ReasoningEffort: "low"}, ReasoningNone, ErrUnsupportedReasoningEffort},
 		{"effort_high_gemini_unregistered", reasoningProviderGemini, "gemini-3",
 			&Request{ReasoningEffort: "high", MaxTokens: 20000}, ReasoningNone, ErrUnsupportedReasoningEffort},
+		{"effort_xhigh_unregistered", reasoningProviderOpenRouter, "deepseek/deepseek-v4.1-flash",
+			&Request{ReasoningEffort: "xhigh"}, ReasoningNone, ErrUnsupportedReasoningEffort},
+		{"effort_max_ollama_unregistered", reasoningProviderOllama, "deepseek-v4.1-flash:cloud",
+			&Request{ReasoningEffort: "max"}, ReasoningNone, ErrUnsupportedReasoningEffort},
 
 		// --- precedence: typed + legacy identical => OK path (still gated) ---
 		{"typed_legacy_identical_gated", reasoningProviderOpenAI, "gpt-5",
@@ -221,5 +225,95 @@ func TestResolveReasoning_CapabilityRegistered(t *testing.T) {
 	_, err = ResolveReasoning(&Request{ReasoningEffort: "medium", MaxTokens: 20000}, reasoningProviderGemini, "gemini-verified")
 	if !errors.Is(err, ErrUnsupportedReasoningEffort) {
 		t.Fatalf("registered gemini medium (not in set): want ErrUnsupportedReasoningEffort, got %v", err)
+	}
+}
+
+// TestResolveReasoning_XHighMax_And_AdaptiveAnthropicBypass verifies M1:
+// xhigh/max are accepted for qualitative providers (openrouter/ollama/openai)
+// and adaptive Anthropic models (bypassing effortToBudget and MaxTokens),
+// while legacy budget-style Anthropic models and Gemini reject xhigh/max.
+func TestResolveReasoning_XHighMax_And_AdaptiveAnthropicBypass(t *testing.T) {
+	restore := OverrideReasoningCapabilitiesForTest(map[string]map[string]map[string]bool{
+		reasoningProviderOpenRouter: {
+			"deepseek/deepseek-v4.1-flash": {
+				ReasoningEffortLow: true, ReasoningEffortMedium: true,
+				ReasoningEffortHigh: true, ReasoningEffortXHigh: true, ReasoningEffortMax: true,
+			},
+		},
+		reasoningProviderOllama: {
+			"deepseek-v4.1-flash:cloud": {
+				ReasoningEffortOff: true, ReasoningEffortLow: true,
+				ReasoningEffortHigh: true, ReasoningEffortXHigh: true, ReasoningEffortMax: true,
+			},
+		},
+		reasoningProviderAnthropic: {
+			"claude-opus-5": {
+				ReasoningEffortOff: true, ReasoningEffortLow: true,
+				ReasoningEffortMedium: true, ReasoningEffortHigh: true,
+				ReasoningEffortXHigh: true, ReasoningEffortMax: true,
+			},
+			"claude-sonnet-4-6": {
+				ReasoningEffortHigh: true, ReasoningEffortXHigh: true, ReasoningEffortMax: true,
+			},
+		},
+		reasoningProviderGemini: {
+			"gemini-3-pro": {
+				ReasoningEffortHigh: true, ReasoningEffortMax: true,
+			},
+		},
+	})
+	defer restore()
+
+	// OpenRouter & Ollama accept xhigh and max as qualitative decisions.
+	for _, tc := range []struct {
+		provider, model, effort string
+	}{
+		{reasoningProviderOpenRouter, "deepseek/deepseek-v4.1-flash", ReasoningEffortXHigh},
+		{reasoningProviderOpenRouter, "deepseek/deepseek-v4.1-flash", ReasoningEffortMax},
+		{reasoningProviderOllama, "deepseek-v4.1-flash:cloud", ReasoningEffortXHigh},
+		{reasoningProviderOllama, "deepseek-v4.1-flash:cloud", ReasoningEffortMax},
+		{reasoningProviderOllama, "deepseek-v4.1-flash:cloud", ReasoningEffortOff},
+	} {
+		dec, err := ResolveReasoning(&Request{ReasoningEffort: tc.effort}, tc.provider, tc.model)
+		if err != nil {
+			t.Fatalf("%s/%s/%s: unexpected error: %v", tc.provider, tc.model, tc.effort, err)
+		}
+		if dec.Kind != ReasoningEffortKind || dec.Effort != tc.effort || dec.BudgetSet {
+			t.Fatalf("%s/%s/%s: got %+v", tc.provider, tc.model, tc.effort, dec)
+		}
+	}
+
+	// Adaptive Anthropic bypasses effortToBudget + MaxTokens for xhigh, max, and high.
+	for _, effort := range []string{ReasoningEffortHigh, ReasoningEffortXHigh, ReasoningEffortMax} {
+		dec, err := ResolveReasoning(&Request{ReasoningEffort: effort, MaxTokens: 0}, reasoningProviderAnthropic, "claude-opus-5")
+		if err != nil {
+			t.Fatalf("adaptive anthropic %s (MaxTokens=0): unexpected error %v", effort, err)
+		}
+		if dec.Kind != ReasoningEffortKind || dec.Effort != effort || dec.BudgetSet {
+			t.Fatalf("adaptive anthropic %s: got %+v, want qualitative without BudgetSet", effort, dec)
+		}
+	}
+
+	// Adaptive Anthropic "off" still sets Budget=0, BudgetSet=true for thinkingConfigFor.
+	dec, err := ResolveReasoning(&Request{ReasoningEffort: ReasoningEffortOff}, reasoningProviderAnthropic, "claude-opus-5")
+	if err != nil {
+		t.Fatalf("adaptive anthropic off: unexpected error %v", err)
+	}
+	if dec.Kind != ReasoningEffortKind || dec.Effort != ReasoningEffortOff || !dec.BudgetSet || dec.Budget != 0 {
+		t.Fatalf("adaptive anthropic off: got %+v", dec)
+	}
+
+	// Legacy budget-style Anthropic rejects xhigh and max (no fixed-budget mapping).
+	for _, effort := range []string{ReasoningEffortXHigh, ReasoningEffortMax} {
+		_, err := ResolveReasoning(&Request{ReasoningEffort: effort, MaxTokens: 64000}, reasoningProviderAnthropic, "claude-sonnet-4-6")
+		if !errors.Is(err, ErrUnsupportedReasoningEffort) {
+			t.Fatalf("legacy anthropic %s: got %v, want ErrUnsupportedReasoningEffort", effort, err)
+		}
+	}
+
+	// Gemini rejects max (no fixed-budget mapping).
+	_, err = ResolveReasoning(&Request{ReasoningEffort: ReasoningEffortMax, MaxTokens: 64000}, reasoningProviderGemini, "gemini-3-pro")
+	if !errors.Is(err, ErrUnsupportedReasoningEffort) {
+		t.Fatalf("gemini max: got %v, want ErrUnsupportedReasoningEffort", err)
 	}
 }

@@ -80,7 +80,7 @@ func forwardMail(addr: string) -> () ! {FS, Net, Declassify} =
   sendEmail(addr, sanitize(fetchMail()))
 ```
 
-Labels are open identifiers (`<pii>`, `<sql>`, `<user_input>`, `<api_key>`), compose via lattice join (`<email> ⊔ <pii>`), and erase at compile time with zero runtime cost. See the [IFC Labels Guide](/docs/guides/ifc-labels) and Erik Meijer's [*Guardians of the Agents*](https://cacm.acm.org/practice/guardians-of-the-agents/) (CACM, 2026).
+Labels are open identifiers (`<pii>`, `<sql>`, `<user_input>`, `<api_key>`), compose by inferred lattice join (a value built from `<email>` and `<pii>` carries `<email> ⊔ <pii>`), and erase at compile time with zero runtime cost. See the [IFC Labels Guide](/docs/guides/ifc-labels) and Erik Meijer's [*Guardians of the Agents*](https://cacm.acm.org/practice/guardians-of-the-agents/) (CACM, 2026).
 
 ### 4. Where AILANG Fits Best
 

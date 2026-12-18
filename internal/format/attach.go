@@ -53,16 +53,30 @@ type Attachment struct {
 // (min-anchor .. end-of-subtree) plus line span. openByte is the parent's own
 // opening delimiter (the hard left wall), or -1 at the file level.
 type childList struct {
-	owner    any
-	children []childSpan
-	openByte int
+	owner             any
+	children          []childSpan
+	openByte          int
+	endByte           int
+	sortedByStartLine bool
 }
 
 type childSpan struct {
-	node      ast.Node
-	minByte   int // leftmost subtree anchor (post widening)
-	startLine int // 1-based line of minByte
-	endLine   int // 1-based line of the child's last content
+	node             ast.Node
+	minByte          int // leftmost subtree anchor (post widening)
+	startLine        int // 1-based line of minByte
+	endLine          int // 1-based line of the child's last content
+	prefixMaxEndLine int // max(children[0..k].endLine) for O(log K) interior check
+}
+
+type anchorSpan struct {
+	min, max int
+	ok       bool
+}
+
+type childRef struct {
+	listIdx  int
+	childIdx int
+	minByte  int
 }
 
 // attacher resolves comments to attachments over an envelope + AST.
@@ -73,12 +87,30 @@ type attacher struct {
 	// let-chain root, so they are not re-registered as their own (overlapping suffix)
 	// chain. Only maximal chains are registered (design Let-Chain Discovery).
 	chainConsumed map[*ast.Let]bool
+	// anchorCache memoizes (min, max) byte anchors per AST node so each subtree
+	// is walked at most once across addList, openBraceBefore, enclosingLetWall,
+	// and listEnd.
+	anchorCache map[ast.Node]anchorSpan
+	// commentLines maps 1-based line numbers occupied by at least one comment.
+	commentLines map[int]bool
+	// byEndLine indexes children by their 1-based endLine for O(1) Rule-1 trailing lookups.
+	byEndLine map[int][]childRef
+	// prepared is true once per-list metadata (endByte, sortedByStartLine,
+	// prefixMaxEndLine, byEndLine, commentLines) has been computed.
+	prepared bool
 }
 
 // AttachComments computes the total attachment set for a program. It returns an
 // error (fail-closed) if any comment cannot be attached to exactly one boundary.
 func AttachComments(env *Envelope, f *ast.File) ([]Attachment, error) {
-	a := &attacher{env: env, chainConsumed: map[*ast.Let]bool{}}
+	if len(env.Comments()) == 0 {
+		return nil, nil
+	}
+	a := &attacher{
+		env:           env,
+		chainConsumed: map[*ast.Let]bool{},
+		anchorCache:   map[ast.Node]anchorSpan{},
+	}
 	a.collectLists(f)
 	return a.resolve()
 }
@@ -126,16 +158,15 @@ func (a *attacher) addList(owner any, nodes []ast.Node, openByte int) {
 	if len(nodes) == 0 {
 		return
 	}
-	cl := childList{owner: owner, openByte: openByte}
+	cl := childList{owner: owner, openByte: openByte, children: make([]childSpan, 0, len(nodes))}
 	for _, n := range nodes {
-		min, err := a.env.MinAnchor(n)
-		if err != nil {
+		min, end, ok := a.nodeAnchors(n)
+		if !ok {
 			// A child with no convertible anchor cannot bound a boundary; skip the
 			// whole list defensively (its comments float to an enclosing list).
 			return
 		}
 		min = a.env.WidenLeft(min, openByte)
-		end := a.subtreeEnd(n)
 		cl.children = append(cl.children, childSpan{
 			node:      n,
 			minByte:   min,
@@ -146,11 +177,15 @@ func (a *attacher) addList(owner any, nodes []ast.Node, openByte int) {
 	a.lists = append(a.lists, cl)
 }
 
-// subtreeEnd returns the byte offset of the last content of a node's subtree
-// (the max anchor; a lower bound on the true end, sufficient for line-based
-// same-line trailing classification since the last token's line is its line).
-func (a *attacher) subtreeEnd(n ast.Node) int {
-	max := -1
+// nodeAnchors returns the (min, max) byte offsets of convertible anchors in n's
+// subtree in a single walk, memoized per node.
+func (a *attacher) nodeAnchors(n ast.Node) (int, int, bool) {
+	if a.anchorCache != nil {
+		if sp, ok := a.anchorCache[n]; ok {
+			return sp.min, sp.max, sp.ok
+		}
+	}
+	min, max := -1, -1
 	visitAnchors(n, func(p ast.Pos) {
 		if p.Line == 0 {
 			return
@@ -159,11 +194,26 @@ func (a *attacher) subtreeEnd(n ast.Node) int {
 		if err != nil {
 			return
 		}
+		if min == -1 || off < min {
+			min = off
+		}
 		if off > max {
 			max = off
 		}
 	})
-	if max == -1 {
+	sp := anchorSpan{min: min, max: max, ok: min != -1}
+	if a.anchorCache != nil {
+		a.anchorCache[n] = sp
+	}
+	return sp.min, sp.max, sp.ok
+}
+
+// subtreeEnd returns the byte offset of the last content of a node's subtree
+// (the max anchor; a lower bound on the true end, sufficient for line-based
+// same-line trailing classification since the last token's line is its line).
+func (a *attacher) subtreeEnd(n ast.Node) int {
+	_, max, ok := a.nodeAnchors(n)
+	if !ok {
 		return 0
 	}
 	return max
@@ -220,7 +270,7 @@ func (a *attacher) walkExpr(e ast.Expr) {
 				// before the arm/branch stay with the outer list while comments
 				// between statements attach to this block.
 				if len(v.Exprs) >= 2 {
-					if min, err := a.env.MinAnchor(nodes[0]); err == nil {
+					if min, _, ok := a.nodeAnchors(nodes[0]); ok {
 						a.addList(v, nodes, min-1)
 					}
 				}
@@ -374,12 +424,13 @@ func (a *attacher) registerLetChainAndRecurse(root *ast.Let, wall int) {
 // MinAnchor(root)-1 if none is found (the design's fallback: never claim comments
 // before the root let).
 func (a *attacher) enclosingLetWall(root *ast.Let) int {
-	min, err := a.env.MinAnchor(root)
-	if err != nil {
+	min, _, ok := a.nodeAnchors(root)
+	if !ok {
 		return -1
 	}
 	for j := min - 1; j >= 0; j-- {
-		if a.env.inStringSpan(j) {
+		if sp := a.env.nonCodeSpanContaining(j); sp != nil {
+			j = sp.start // loop j-- advances to sp.start - 1
 			continue
 		}
 		c := a.env.src[j]
@@ -398,8 +449,8 @@ func (a *attacher) enclosingLetWall(root *ast.Let) int {
 func (a *attacher) addLetChainList(lc letChain, openByte int) {
 	cl := childList{owner: lc.Root, openByte: openByte}
 	for _, b := range lc.Bindings {
-		min, err := a.env.MinAnchor(b)
-		if err != nil {
+		min, _, ok := a.nodeAnchors(b)
+		if !ok {
 			return // no anchor → cannot bound a boundary; skip (comments float outward)
 		}
 		min = a.env.WidenLeft(min, openByte)
@@ -418,12 +469,11 @@ func (a *attacher) addLetChainList(lc letChain, openByte int) {
 		})
 	}
 	if lc.Tail != nil {
-		min, err := a.env.MinAnchor(lc.Tail)
-		if err != nil {
+		min, end, ok := a.nodeAnchors(lc.Tail)
+		if !ok {
 			return
 		}
 		min = a.env.WidenLeft(min, openByte)
-		end := a.subtreeEnd(lc.Tail)
 		cl.children = append(cl.children, childSpan{
 			node:      lc.Tail,
 			minByte:   min,
@@ -444,13 +494,14 @@ func (a *attacher) openBraceBefore(nodes []ast.Node) int {
 	if len(nodes) == 0 {
 		return -1
 	}
-	min, err := a.env.MinAnchor(nodes[0])
-	if err != nil {
+	min, _, ok := a.nodeAnchors(nodes[0])
+	if !ok {
 		return -1
 	}
-	// Search left for the nearest '{' or '[' at code level.
+	// Search left for the nearest '{' or '[' at code level (skipping strings and comments).
 	for j := min - 1; j >= 0; j-- {
-		if a.env.inStringSpan(j) {
+		if sp := a.env.nonCodeSpanContaining(j); sp != nil {
+			j = sp.start // loop j-- advances to sp.start - 1
 			continue
 		}
 		c := a.env.src[j]
@@ -461,13 +512,95 @@ func (a *attacher) openBraceBefore(nodes []ast.Node) int {
 	return -1
 }
 
+// prepareIndex precomputes commentLines, per-list endByte, startLine ordering,
+// prefixMaxEndLine, and the endLine index once before attachment queries.
+func (a *attacher) prepareIndex() {
+	if a.prepared {
+		return
+	}
+	a.prepared = true
+	comments := a.env.Comments()
+	a.commentLines = make(map[int]bool, len(comments))
+	for _, cc := range comments {
+		a.commentLines[a.lineOf(cc.Start)] = true
+	}
+	a.byEndLine = make(map[int][]childRef)
+	for i := range a.lists {
+		cl := &a.lists[i]
+		cl.endByte = a.listEnd(cl)
+		sorted := true
+		maxEnd := 0
+		for k := range cl.children {
+			ch := &cl.children[k]
+			if k > 0 && ch.startLine < cl.children[k-1].startLine {
+				sorted = false
+			}
+			if ch.endLine > maxEnd {
+				maxEnd = ch.endLine
+			}
+			ch.prefixMaxEndLine = maxEnd
+			a.byEndLine[ch.endLine] = append(a.byEndLine[ch.endLine], childRef{
+				listIdx:  i,
+				childIdx: k,
+				minByte:  ch.minByte,
+			})
+		}
+		cl.sortedByStartLine = sorted
+	}
+}
+
 // resolve applies rules 1–5 to every comment, producing a total attachment set
 // or a fail-closed error.
 func (a *attacher) resolve() ([]Attachment, error) {
 	comments := a.env.Comments()
+	if len(comments) == 0 {
+		return nil, nil
+	}
+
+	a.prepareIndex()
+
+	// Sort list indices by (lo, originalIdx) for a single sweep-line pass over
+	// comments (which are already sorted ascending by c.Start).
+	order := make([]int, len(a.lists))
+	for i := range a.lists {
+		order[i] = i
+	}
+	sort.Slice(order, func(i, j int) bool {
+		li, lj := order[i], order[j]
+		loi, loj := a.lists[li].openByte+1, a.lists[lj].openByte+1
+		if loi != loj {
+			return loi < loj
+		}
+		return li < lj
+	})
+
 	out := make([]Attachment, 0, len(comments))
+	var active []int
+	orderIdx := 0
+
 	for _, c := range comments {
-		at, ok := a.attachOne(c)
+		// Advance sweep-line: activate all lists whose lo <= c.Start.
+		for orderIdx < len(order) {
+			idx := order[orderIdx]
+			if a.lists[idx].openByte+1 > c.Start {
+				break
+			}
+			if a.lists[idx].endByte >= c.Start {
+				active = append(active, idx)
+			}
+			orderIdx++
+		}
+		// Evict expired lists whose endByte < c.Start.
+		nActive := 0
+		for _, idx := range active {
+			if a.lists[idx].endByte >= c.Start {
+				active[nActive] = idx
+				nActive++
+			}
+		}
+		active = active[:nActive]
+
+		at, ok := a.attachOneWithActive(c, active)
 		if !ok {
 			return nil, envErr("comment-unattached",
 				"comment at byte %d (%q) could not be attached to any boundary", c.Start, c.Text)
@@ -479,10 +612,25 @@ func (a *attacher) resolve() ([]Attachment, error) {
 	return out, nil
 }
 
-// attachOne classifies a single comment per rules 1–5. It picks the SMALLEST
-// enclosing multi-line list (the one whose child span most tightly brackets the
-// comment) and resolves the boundary within it.
+// attachOne classifies a single comment per rules 1–5. Standalone callers (such
+// as corpus refusal classification) may invoke it directly without resolve().
 func (a *attacher) attachOne(c lexer.Comment) (Attachment, bool) {
+	a.prepareIndex()
+	var active []int
+	for i := range a.lists {
+		cl := &a.lists[i]
+		lo := cl.openByte + 1
+		if c.Start >= lo && c.Start <= cl.endByte {
+			active = append(active, i)
+		}
+	}
+	return a.attachOneWithActive(c, active)
+}
+
+// attachOneWithActive classifies a single comment per rules 1–5. It picks the
+// SMALLEST enclosing multi-line list from active (the lists whose [lo, hi]
+// brackets c.Start) and resolves the boundary within it.
+func (a *attacher) attachOneWithActive(c lexer.Comment, active []int) (Attachment, bool) {
 	cLine := a.lineOf(c.Start)
 
 	// Rule 1 FIRST (across all lists): a same-line trailing comment attaches to the
@@ -490,14 +638,11 @@ func (a *attacher) attachOne(c lexer.Comment) (Attachment, bool) {
 	// left. Checked before the enclosing-list range filter because a trailing
 	// comment sits just past its child's subtree-end anchor (outside the child's
 	// interval but on its line). Prefer the innermost (rightmost min-anchor) owner.
-	{
+	if refs := a.byEndLine[cLine]; len(refs) > 0 {
 		bestK, bestList, bestMin := -1, -1, -1
-		for i := range a.lists {
-			cl := &a.lists[i]
-			for k, ch := range cl.children {
-				if ch.endLine == cLine && ch.minByte < c.Start && ch.minByte > bestMin {
-					bestMin, bestK, bestList = ch.minByte, k, i
-				}
+		for _, r := range refs {
+			if r.minByte < c.Start && r.minByte > bestMin {
+				bestMin, bestK, bestList = r.minByte, r.childIdx, r.listIdx
 			}
 		}
 		if bestList >= 0 {
@@ -508,20 +653,14 @@ func (a *attacher) attachOne(c lexer.Comment) (Attachment, bool) {
 
 	best := -1
 	bestWidth := 1 << 62
-	for i := range a.lists {
-		cl := &a.lists[i]
-		// The list accepts comments from just past its opening delimiter (or byte 0
-		// at the file level) through its closing delimiter — so a comment BEFORE the
-		// first child (boundary 0) is inside the list, not orphaned.
+	for _, idx := range active {
+		cl := &a.lists[idx]
 		lo := cl.openByte + 1 // openByte -1 at file level → lo 0
-		hi := a.listEnd(cl)
-		if c.Start < lo || c.Start > hi {
-			continue
-		}
+		hi := cl.endByte
 		w := hi - lo
-		if w < bestWidth {
+		if w < bestWidth || (w == bestWidth && idx < best) {
 			bestWidth = w
-			best = i
+			best = idx
 		}
 	}
 	if best == -1 {
@@ -538,20 +677,36 @@ func (a *attacher) attachOne(c lexer.Comment) (Attachment, bool) {
 	// non-idempotently, so we refuse (fail-closed). A tighter enclosing list, when
 	// one exists, is chosen as `best` first, so reaching here means none does.
 	// (Rule 1 trailing is already resolved above; this only affects floating/leading.)
-	for _, ch := range cl.children {
-		if ch.startLine < cLine && cLine < ch.endLine {
+	if cl.sortedByStartLine {
+		strictBefore := sort.Search(len(cl.children), func(k int) bool {
+			return cl.children[k].startLine >= cLine
+		})
+		if strictBefore > 0 && cl.children[strictBefore-1].prefixMaxEndLine > cLine {
 			return Attachment{}, false
+		}
+	} else {
+		for _, ch := range cl.children {
+			if ch.startLine < cLine && cLine < ch.endLine {
+				return Attachment{}, false
+			}
 		}
 	}
 
 	// Find the boundary index: the first child whose min-anchor is on a line at or
 	// after the comment's line. Comments before the first child → boundary 0
 	// (rule 4 / hard left wall). After the last child → boundary len (rule 4 tail).
-	boundary := len(cl.children)
-	for k, ch := range cl.children {
-		if ch.startLine > cLine {
-			boundary = k
-			break
+	var boundary int
+	if cl.sortedByStartLine {
+		boundary = sort.Search(len(cl.children), func(k int) bool {
+			return cl.children[k].startLine > cLine
+		})
+	} else {
+		boundary = len(cl.children)
+		for k, ch := range cl.children {
+			if ch.startLine > cLine {
+				boundary = k
+				break
+			}
 		}
 	}
 
@@ -579,12 +734,8 @@ func (a *attacher) contiguousToChild(c lexer.Comment, cLine, childLine int) bool
 	}
 	// Every line strictly between cLine and childLine must be occupied by a comment
 	// (no blank line). cLine itself holds this comment.
-	occupied := map[int]bool{}
-	for _, cc := range a.env.Comments() {
-		occupied[a.lineOf(cc.Start)] = true
-	}
 	for ln := cLine + 1; ln < childLine; ln++ {
-		if !occupied[ln] {
+		if !a.commentLines[ln] {
 			return false // a blank (or non-comment) line breaks contiguity
 		}
 	}

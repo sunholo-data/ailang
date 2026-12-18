@@ -185,6 +185,55 @@ export func httpRequestBytes(
   _net_httpRequestBytes(method, url, headers, body)
 }
 
+-- HTTP request with per-request timeout options (v1.1.0+)
+--
+-- Identical to httpRequest, plus a closed options record `{timeoutMs: int}`
+-- bounding this individual request in milliseconds.
+--
+-- Timeout semantics:
+--   - `timeoutMs > 0` and `<= --net-timeout`: uses `timeoutMs` ms for this request.
+--   - `timeoutMs > --net-timeout`: clamped to the process-wide `--net-timeout` ceiling.
+--   - `timeoutMs <= 0`: returns `Err(Transport(...))` (no silent fallback).
+--
+-- Security features: Identical to httpRequest().
+--
+-- Example:
+--   match httpRequestWith("POST", url, [], payload, {timeoutMs: 2000}) {
+--     Ok(resp) => resp.body,
+--     Err(Transport(msg)) => "timeout/transport: ${msg}",
+--     Err(e) => show(e)
+--   }
+export func httpRequestWith(
+  method: string,
+  url: string,
+  headers: List[{name: string, value: string}],
+  body: string,
+  opts: { timeoutMs: int }
+) -> Result[HttpResponse, NetError] ! {Net} {
+  _net_httpRequestWith(method, url, headers, body, opts)
+}
+
+-- HTTP request with raw bytes body and per-request timeout options (v1.1.0+)
+--
+-- Identical to httpRequestBytes, plus a closed options record `{timeoutMs: int}`
+-- bounding this individual request in milliseconds.
+--
+-- Timeout semantics:
+--   - `timeoutMs > 0` and `<= --net-timeout`: uses `timeoutMs` ms for this request.
+--   - `timeoutMs > --net-timeout`: clamped to the process-wide `--net-timeout` ceiling.
+--   - `timeoutMs <= 0`: returns `Err(Transport(...))` (no silent fallback).
+--
+-- Security features: Identical to httpRequestBytes().
+export func httpRequestBytesWith(
+  method: string,
+  url: string,
+  headers: List[{name: string, value: string}],
+  body: bytes,
+  opts: { timeoutMs: int }
+) -> Result[HttpResponse, NetError] ! {Net} {
+  _net_httpRequestBytesWith(method, url, headers, body, opts)
+}
+
 -- Percent-encode a string for use in a URL (path, query, fragment, or form value).
 --
 -- Encodes per RFC 3986: space becomes %20, reserved chars (= & + / etc.) are

@@ -20,6 +20,8 @@ func init() {
 	registerAIStep()
 	// M-AI-PROMPT-CACHING (v0.18.4) — opt-in prompt-cache hints
 	registerAIStepWithCache()
+	// M-AI-REASONING-EFFORT-LEVELS (v1.1.0) — per-call step options
+	registerAIStepWithOptions()
 	// M-AI-STEP-STREAMING (v0.18.7) — typed-StepResult streaming variant
 	registerAIStepWithStream()
 	registerAIStepWithStreamRecorded()

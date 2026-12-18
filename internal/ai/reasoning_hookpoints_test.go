@@ -22,6 +22,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/ai"
 	"github.com/sunholo-data/ailang/internal/ai/anthropic"
 	"github.com/sunholo-data/ailang/internal/ai/gemini"
+	"github.com/sunholo-data/ailang/internal/ai/ollama"
 	"github.com/sunholo-data/ailang/internal/ai/openai"
 	"github.com/sunholo-data/ailang/internal/ai/openrouter"
 )
@@ -121,5 +122,24 @@ func TestAllRequestPathsInvokeResolver(t *testing.T) {
 		assertInvalidReasoning(t, "openrouter.Step", err)
 		_, err = c.StreamStep(ctx, invalidReq("x/y"), noChunk)
 		assertInvalidReasoning(t, "openrouter.StreamStep", err)
+	})
+
+	t.Run("ollama", func(t *testing.T) {
+		srv := failingServer(t)
+		defer srv.Close()
+		c, err := ollama.NewClient(ollama.WithFrozenEndpoint(srv.URL))
+		if err != nil {
+			t.Fatalf("ollama.NewClient: %v", err)
+		}
+		_, err = c.Generate(ctx, invalidReq("m"))
+		assertInvalidReasoning(t, "ollama.Generate", err)
+		_, err = c.Step(ctx, invalidReq("m"))
+		assertInvalidReasoning(t, "ollama.Step (native)", err)
+		reqTools := invalidReq("m")
+		reqTools.Tools = []ai.ToolSchema{{Name: "t", Description: "d", Parameters: `{"type":"object"}`}}
+		_, err = c.Step(ctx, reqTools)
+		assertInvalidReasoning(t, "ollama.Step (v1)", err)
+		_, err = c.StreamStep(ctx, reqTools, noChunk)
+		assertInvalidReasoning(t, "ollama.StreamStep", err)
 	})
 }

@@ -1,0 +1,25 @@
+# PR #2813 checks at head e318e488c, read at merge time 2026-12-16T21:57Z
+# Required (branch protection): test, lint, build, docs-gate, checks, race-core: all completed/success.
+pass	Analyze Go (go, autobuild)
+pass	Build ubuntu-latest
+pass	Build windows-latest
+pass	CodeQL
+pass	SonarCloud Code Analysis
+pass	build
+pass	changes
+pass	checks
+pass	docs-build
+pass	docs-changes
+pass	docs-gate
+pass	float determinism (arm64)
+pass	govulncheck (vuln gate)
+pass	launchd drivers (bash 3.2)
+pass	lint
+pass	race-core
+pass	test
+pending	Build macos-latest
+pending	test-windows
+skipping	dependency-submission
+skipping	deploy
+skipping	docs
+# Merged head-pinned (--match-head-commit e318e488c) as f7b2ef98c (parents 3e238d41b, e318e488c).

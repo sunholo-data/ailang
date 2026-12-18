@@ -30,7 +30,7 @@ AILANG includes **compile-time information-flow control (IFC) labels** (`T<label
 | `T{not LABEL}` | Parameter sink rejects `<LABEL>` inputs | `func sendEmail(to: string, body: string{not email}) -> () ! {Net}` |
 | `! {Declassify}` / `! {Declassify[label=ℓ]}` | Auditable sanitizer allowed to change/lower labels | `func sanitize(s: string<email>) -> string<sanitized> ! {Declassify}` |
 
-Labels are **open, lowercase snake_case identifiers** (`<email>`, `<user_input>`, `<pii>`, `<api_key>`, `<tenant_a>`) defined at point of use. Joins combine naturally (`<email ⊔ pii>`), and pure expressions propagate input labels automatically (`APP-PURE`).
+Labels are **open, lowercase snake_case identifiers** (`<email>`, `<user_input>`, `<pii>`, `<api_key>`, `<tenant_a>`) defined at point of use. An annotation names one label. Joins are inferred, never written: a value built from `<email>` and `<pii>` inputs carries `<email> ⊔ <pii>`, and diagnostics print it that way, but `string<email ⊔ pii>` does not parse. Pure expressions propagate input labels automatically (`APP-PURE`).
 
 ## Core Rules
 

@@ -26,10 +26,12 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"unicode"
 
+	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/pipeline"
 	"github.com/sunholo-data/ailang/internal/pkg"
 )
@@ -112,14 +114,24 @@ func resolvePkgSource(cwd string, t pkgModuleTarget) (*pkgModuleSource, error) {
 
 // highestCachedVersion picks the highest semver among cached versions — not the
 // last directory entry, which sorts 0.10.0 before 0.9.0.
+// Respects AILANG_PACKAGE_ROOT when configured.
 func highestCachedVersion(name string) (string, error) {
 	vendorName := strings.SplitN(name, "/", 2)
-	cache, err := pkg.RegistryCacheDir()
-	if err != nil {
-		return "", err
+	pkgRoot := config.PackageRoot()
+	cache := pkgRoot
+	var err error
+	if cache == "" {
+		cache, err = pkg.RegistryCacheDir()
+		if err != nil {
+			return "", err
+		}
 	}
-	entries, err := os.ReadDir(filepath.Join(cache, vendorName[0], vendorName[1]))
+	pkgDir := filepath.Join(cache, vendorName[0], vendorName[1])
+	entries, err := os.ReadDir(pkgDir)
 	if err != nil {
+		if pkgRoot != "" {
+			return "", fmt.Errorf("package %s is not provisioned in AILANG_PACKAGE_ROOT at %s; ask the operator to provision it", name, pkgDir)
+		}
 		return "", fmt.Errorf("%s is neither in this package's ailang.lock nor in the registry cache; run 'ailang pkg install %s'", name, name)
 	}
 	best, bestV := "", [3]int{-1, -1, -1}
@@ -159,19 +171,83 @@ type pkgIface struct {
 	} `json:"funcs"`
 }
 
+// moduleDocComments holds leading `--` summary comments extracted from a
+// module's .ail source file, keyed by exported type or function name.
+type moduleDocComments struct {
+	Types map[string]string
+	Funcs map[string]string
+}
+
+var (
+	pkgExportTypeRe = regexp.MustCompile(`^export\s+type\s+(\w+)`)
+	pkgExportFuncRe = regexp.MustCompile(`^export\s+(?:pure\s+)?func\s+(\w+)`)
+)
+
+// extractModuleDocComments reads the first meaningful `--` summary line from
+// the contiguous comment block immediately above each exported type/func in
+// filePath, matching the stdlib `ailang docs` convention.
+func extractModuleDocComments(filePath string) moduleDocComments {
+	out := moduleDocComments{}
+	data, err := os.ReadFile(filePath)
+	if err != nil {
+		return out
+	}
+	var currentDoc string
+	for _, line := range strings.Split(string(data), "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "--") {
+			comment := strings.TrimSpace(strings.TrimPrefix(trimmed, "--"))
+			if currentDoc == "" && isSummaryLine(comment) {
+				currentDoc = comment
+			}
+			continue
+		}
+		if strings.HasPrefix(trimmed, "@") {
+			continue
+		}
+		if trimmed == "" {
+			currentDoc = ""
+			continue
+		}
+		if match := pkgExportTypeRe.FindStringSubmatch(trimmed); match != nil {
+			if currentDoc != "" {
+				if out.Types == nil {
+					out.Types = make(map[string]string)
+				}
+				out.Types[match[1]] = currentDoc
+			}
+			currentDoc = ""
+			continue
+		}
+		if match := pkgExportFuncRe.FindStringSubmatch(trimmed); match != nil {
+			if currentDoc != "" {
+				if out.Funcs == nil {
+					out.Funcs = make(map[string]string)
+				}
+				out.Funcs[match[1]] = currentDoc
+			}
+			currentDoc = ""
+			continue
+		}
+		currentDoc = ""
+	}
+	return out
+}
+
 // loadedModule is one rendered-ready module interface.
 type loadedModule struct {
 	iface      *pkgIface
 	importPath string // canonical pkg/... path, from the module the file declares
+	docs       moduleDocComments
 }
 
 // loadModuleIface resolves one module and builds its interface.
-func loadModuleIface(src *pkgModuleSource, pkgName, module string) (*pkgIface, string, error) {
+func loadModuleIface(src *pkgModuleSource, pkgName, module string) (loadedModule, error) {
 	got, errs := loadModuleIfaces(src, pkgName, []string{module})
 	if err := errs[module]; err != nil {
-		return nil, "", err
+		return loadedModule{}, err
 	}
-	return got[module].iface, got[module].importPath, nil
+	return got[module], nil
 }
 
 // loadModuleIfaces builds the interfaces of several modules of one package.
@@ -248,7 +324,11 @@ func loadModuleIfaces(src *pkgModuleSource, pkgName string, modules []string) (m
 				importPath = "pkg/" + mapped
 			}
 		}
-		got[module] = loadedModule{iface: &iface, importPath: importPath}
+		got[module] = loadedModule{
+			iface:      &iface,
+			importPath: importPath,
+			docs:       extractModuleDocComments(files[module]),
+		}
 	}
 	return got, errs
 }
@@ -284,7 +364,8 @@ func funcLine(name, typ, replacedBy string) string {
 }
 
 // renderPkgModulePage writes the one-module page.
-func renderPkgModulePage(w io.Writer, pkgName string, src *pkgModuleSource, iface *pkgIface, importPath string) {
+func renderPkgModulePage(w io.Writer, pkgName string, src *pkgModuleSource, mod loadedModule) {
+	iface, importPath, docs := mod.iface, mod.importPath, mod.docs
 	fmt.Fprintf(w, "# %s\n", importPath)
 	fmt.Fprintf(w, "%s@%s, from %s\n\n", pkgName, src.Version, src.From)
 
@@ -323,6 +404,9 @@ func renderPkgModulePage(w io.Writer, pkgName string, src *pkgModuleSource, ifac
 			default:
 				fmt.Fprintf(w, "  type %s\n", t.Name)
 			}
+			if doc := docs.Types[t.Name]; doc != "" {
+				fmt.Fprintf(w, "    %s\n", doc)
+			}
 		}
 		fmt.Fprintln(w)
 	}
@@ -333,6 +417,9 @@ func renderPkgModulePage(w io.Writer, pkgName string, src *pkgModuleSource, ifac
 				continue
 			}
 			fmt.Fprintf(w, "  %s\n", funcLine(f.Name, f.Type, f.ReplacedBy))
+			if doc := docs.Funcs[f.Name]; doc != "" {
+				fmt.Fprintf(w, "    %s\n", doc)
+			}
 			for _, c := range f.Contracts {
 				fmt.Fprintf(w, "      %s\n", c)
 			}
@@ -417,10 +504,10 @@ func runPkgModuleDocs(w io.Writer, cwd, arg string, signatures bool) error {
 		}
 		return renderPkgSignatures(w, t.Pkg, src)
 	}
-	iface, importPath, err := loadModuleIface(src, t.Pkg, t.Module)
+	mod, err := loadModuleIface(src, t.Pkg, t.Module)
 	if err != nil {
 		return err
 	}
-	renderPkgModulePage(w, t.Pkg, src, iface, importPath)
+	renderPkgModulePage(w, t.Pkg, src, mod)
 	return nil
 }

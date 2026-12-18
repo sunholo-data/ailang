@@ -94,6 +94,20 @@ type FuncDecl struct {
 	// a LowerError stub whose real types were never computed. Consumers
 	// that reason about the signature must treat it as unknown.
 	StubSignature bool
+
+	// FrameMode is the dynamic frame the function's signature declares
+	// (@limit/@min budgets, a non-os Rand mode, Net[scope=public]); nil when
+	// it declares none. A backend must push it on entry and pop it on every
+	// exit — dropping it silently disables the budget or mode (#1545, #2797).
+	FrameMode *FrameMode
+}
+
+// FrameMode is a function's declared dynamic frame. See FuncDecl.FrameMode.
+type FrameMode struct {
+	Limits   map[string]int // @limit budgets, by effect
+	Mins     map[string]int // @min budgets, by effect
+	RandMode string         // "seeded" or "crypto"; "" = none
+	NetScope string         // "public"; "" = none
 }
 
 // Param is a function parameter.

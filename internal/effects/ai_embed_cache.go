@@ -52,6 +52,55 @@ func (e *cachedEmbedder) Embed(input string) ([]float32, error) {
 	return vector, nil
 }
 
+func (e *cachedEmbedder) EmbedBatch(inputs []string) ([][]float32, error) {
+	if len(inputs) == 0 {
+		return [][]float32{}, nil
+	}
+	nowMs := e.now().UnixMilli()
+	results := make([][]float32, len(inputs))
+	keys := make([]string, len(inputs))
+	var missIndices []int
+	var missInputs []string
+	for i, input := range inputs {
+		key := fmt.Sprintf("%s%x", EmbedCacheKeyPrefix, sha256.Sum256([]byte(fmt.Sprintf("%d:%s%s", len(e.model), e.model, input))))
+		keys[i] = key
+		vector, err := e.cache.GetCachedEmbedding(key, e.model, nowMs)
+		if err != nil {
+			return nil, err
+		}
+		if vector != nil {
+			results[i] = vector
+		} else {
+			missIndices = append(missIndices, i)
+			missInputs = append(missInputs, input)
+		}
+	}
+	if len(missInputs) == 0 {
+		return results, nil
+	}
+	vectors, err := e.Embedder.EmbedBatch(missInputs)
+	if err != nil {
+		return nil, err
+	}
+	if len(vectors) != len(missInputs) {
+		return nil, fmt.Errorf("embedding provider returned %d vectors for %d inputs", len(vectors), len(missInputs))
+	}
+	now := e.now()
+	nowUnix := now.UnixMilli()
+	expiresUnix := now.Add(e.ttl).UnixMilli()
+	for j, idx := range missIndices {
+		vector := vectors[j]
+		if len(vector) == 0 {
+			return nil, fmt.Errorf("embedding provider returned an empty vector")
+		}
+		if err := e.cache.PutCachedEmbedding(keys[idx], e.model, vector, nowUnix, expiresUnix); err != nil {
+			return nil, err
+		}
+		results[idx] = vector
+	}
+	return results, nil
+}
+
 func (ctx *EffContext) CheckSharedMemMutation(key string) error {
 	if _, enabled := ctx.Embedder.(*cachedEmbedder); enabled && strings.HasPrefix(key, EmbedCacheKeyPrefix) {
 		return fmt.Errorf("SharedMem key %q is reserved for the embedding cache", key)

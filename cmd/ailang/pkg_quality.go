@@ -129,7 +129,9 @@ func measurePackageQuality(dir string, opts qualityMeasureOptions) (*pkg.Package
 	// interface identity
 	in.InterfaceHashV1 = pkg.InterfaceHash(manifest)
 	if in.CompileOK {
-		hash, sigs, v2Err := pkg.InterfaceHashV2(context.Background(), absDir, manifest, pkg.DefaultPublishLimits())
+		v2Limits := pkg.DefaultPublishLimits()
+		v2Limits.Overall = 180 * time.Second
+		hash, sigs, v2Err := pkg.InterfaceHashV2(context.Background(), absDir, manifest, v2Limits)
 		if v2Err != nil {
 			in.InterfaceV2Err = v2Err.Error()
 		} else {

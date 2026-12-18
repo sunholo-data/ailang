@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"regexp"
 	"strings"
 )
@@ -274,6 +276,8 @@ func classify(err error) (*AIError, bool) {
 	}
 	msg := err.Error()
 	msgLower := strings.ToLower(msg)
+	var netErr net.Error
+	isNetErr := errors.As(err, &netErr)
 	switch {
 	case IsQuotaExhausted(msgLower):
 		// Checked BEFORE the 429 rule: exhaustion arrives as a 429.
@@ -284,12 +288,16 @@ func classify(err error) (*AIError, bool) {
 		return NewAIError(CodeRateLimit, msg, true), true
 	case errors.Is(err, context.DeadlineExceeded),
 		errors.Is(err, context.Canceled),
+		isNetErr && netErr.Timeout(),
 		strings.Contains(msgLower, "context deadline exceeded"),
 		strings.Contains(msgLower, "timeout"),
 		strings.Contains(msgLower, "timed out"),
 		strings.Contains(msgLower, "context canceled"):
 		return NewAIError(CodeTimeout, msg, true), true
-	case strings.Contains(msgLower, "connection"),
+	case isNetErr,
+		errors.Is(err, io.EOF),
+		errors.Is(err, io.ErrUnexpectedEOF),
+		strings.Contains(msgLower, "connection"),
 		strings.Contains(msgLower, "no such host"),
 		strings.Contains(msgLower, "network"),
 		strings.Contains(msgLower, "tls"),

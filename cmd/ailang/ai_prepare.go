@@ -21,6 +21,9 @@ import (
 // defers credential file reads, client creation and readiness until an AI effect.
 // Explicit setupAIHandler callers (including serve-api) retain eager setup.
 func prepareRunAIHandler(effCtx *effects.EffContext, cfg aiSetup, routing *ai.AIRoutingPolicy, attr *ai.Attribution) error {
+	if err := cfg.validateReasoningEffort(); err != nil {
+		return err
+	}
 	if cfg.resolvedHost() != "" || cfg.Stub || cfg.Model == "" || cfg.StubFixtures != "" {
 		if err := setupAIHandler(effCtx, cfg, routing, attr); err != nil {
 			return err
@@ -65,6 +68,9 @@ func prepareRunAIHandler(effCtx *effects.EffContext, cfg aiSetup, routing *ai.AI
 	}
 	if binding.modelMaxTokens != nil {
 		opts = append(opts, ai.WithModelMaxTokens(binding.modelMaxTokens))
+	}
+	if cfg.ReasoningEffort != "" {
+		opts = append(opts, ai.WithReasoningEffort(cfg.ReasoningEffort))
 	}
 	prepared := preparedRunAI{binding: binding, path: path, noADC: cfg.NoADC, frozen: frozen, opts: opts}
 	effCtx.AI = effects.NewLazyAIContext(prepared.initialize)

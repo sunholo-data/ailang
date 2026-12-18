@@ -121,7 +121,7 @@ func TestRuntimeLateStopJoinsBackpressuredInheritedOutput(t *testing.T) {
 		}
 	}()
 	proofChecked := make(chan struct{})
-	source, err := newProcessSource(t.Context(), exe, []string{"run", "--runtime-lifetime-helper", "late-output", marker}, "fixture", 0, 16, func(pid int) error {
+	source, err := newProcessSource(t.Context(), exe, []string{"run", "--runtime-lifetime-helper", "late-output", marker}, "fixture", 0, readFixedChunk, 16, func(pid int) error {
 		err := proctree.KillGroup(pid)
 		close(proofChecked)
 		return err

@@ -101,7 +101,7 @@ func encodeStringExtra(name string, args []core.CoreExpr) (string, bool, error) 
 	case strRepeat:
 		a[1] = ailangIntToSMTInt(a[1])
 	}
-	if err := useUninterpreted(uf.symbol, fmt.Sprintf("(declare-fun %s (%s) %s)", uf.symbol, uf.params, uf.result)); err != nil {
+	if err := useUninterpreted(uf.symbol, stringUFDecl(name, uf.symbol, uf.params, uf.result)); err != nil {
 		return "", true, err
 	}
 	var call string
@@ -134,9 +134,24 @@ func stringFacts(name, r string, a []string) []string {
 		return []string{
 			fmt.Sprintf("(str.contains %s %s)", s, r),
 			fmt.Sprintf("(<= (str.len %s) (str.len %s))", r, s),
+			fmt.Sprintf("(= ($str_trim %s) %s)", r, r),
 		}
-	case strLower, strUpper:
-		return []string{fmt.Sprintf("(= (str.len %s) (str.len %s))", r, s)}
+	case strLower:
+		raw := fmt.Sprintf("($str_lower_raw %s)", s)
+		return []string{
+			fmt.Sprintf("(= (str.len %s) (str.len %s))", raw, s),
+			fmt.Sprintf("(= ($str_lower_raw %s) %s)", raw, raw),
+			fmt.Sprintf("(not (and (= (str.len %[1]s) 1) (<= 65 (str.to_code %[1]s)) (<= (str.to_code %[1]s) 90)))", raw),
+			fmt.Sprintf("(forall (($str_idx Int)) (=> (and (<= 0 $str_idx) (< $str_idx (str.len %[1]s))) (= (str.at %[2]s $str_idx) ($str_lower (str.at %[1]s $str_idx)))))", s, raw),
+		}
+	case strUpper:
+		raw := fmt.Sprintf("($str_upper_raw %s)", s)
+		return []string{
+			fmt.Sprintf("(= (str.len %s) (str.len %s))", raw, s),
+			fmt.Sprintf("(= ($str_upper_raw %s) %s)", raw, raw),
+			fmt.Sprintf("(not (and (= (str.len %[1]s) 1) (<= 97 (str.to_code %[1]s)) (<= (str.to_code %[1]s) 122)))", raw),
+			fmt.Sprintf("(forall (($str_idx Int)) (=> (and (<= 0 $str_idx) (< $str_idx (str.len %[1]s))) (= (str.at %[2]s $str_idx) ($str_upper (str.at %[1]s $str_idx)))))", s, raw),
+		}
 	case strSplit:
 		d := a[1]
 		return []string{
@@ -145,7 +160,10 @@ func stringFacts(name, r string, a []string) []string {
 			fmt.Sprintf("(=> (not (= %s \"\")) (>= (seq.len %s) 1))", d, r),
 		}
 	case strChars:
-		return []string{fmt.Sprintf("(= (seq.len %s) (str.len %s))", r, s)}
+		return []string{
+			fmt.Sprintf("(= (seq.len %s) (str.len %s))", r, s),
+			fmt.Sprintf("(forall (($str_idx Int)) (=> (and (<= 0 $str_idx) (< $str_idx (str.len %[1]s))) (= (seq.nth %[2]s $str_idx) (str.at %[1]s $str_idx))))", s, r),
+		}
 	case strJoin:
 		xs := a[1]
 		return []string{
@@ -157,6 +175,7 @@ func stringFacts(name, r string, a []string) []string {
 		return []string{
 			fmt.Sprintf("(=> (and (not (= %[1]s \"\")) (not (str.contains %[2]s %[1]s))) (= %[3]s %[2]s))", old, s, r),
 			fmt.Sprintf("(=> (= %s %s) (= %s %s))", old, nw, r, s),
+			fmt.Sprintf("(=> (= %s \"\") (=> (not (= %s \"\")) (= %s \"\")))", s, old, r),
 		}
 	case strCharCode:
 		return []string{fmt.Sprintf("(=> (= (str.len %[1]s) 1) (and (<= 0 %[2]s) (<= %[2]s 1114111)))", s, r)}

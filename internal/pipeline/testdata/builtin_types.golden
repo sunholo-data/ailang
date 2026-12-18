@@ -20,8 +20,10 @@ _ai_call_result : string -> Result[string, {code: string, message: string, retry
 _ai_call_speech : (string, string, string, string) -> Result[bytes, {code: string, message: string, retryable: bool}] ! {AI}
 _ai_call_stream : (string, string, string) -> Result[string, {code: string, message: string, retryable: bool}] ! {AI, Net, Stream}
 _ai_embed : string -> Result[list[float], {code: string, message: string, retryable: bool}] ! {AI}
+_ai_embed_batch : list[string] -> Result[list[list[float]], {code: string, message: string, retryable: bool}] ! {AI}
 _ai_step : (string, list[{content: string, media: list[MediaPart], role: string, tool_call_id: string, tool_calls: list[{arguments: string, id: string, name: string}]}], list[{description: string, name: string, parameters: string}]) -> Result[{cache_creation_input_tokens: int, cache_read_input_tokens: int, finish_reason: string, input_tokens: int, message: {content: string, media: list[MediaPart], role: string, tool_call_id: string, tool_calls: list[{arguments: string, id: string, name: string}]}, output_tokens: int, tool_calls: list[{arguments: string, id: string, name: string}]}, {code: string, message: string, retryable: bool}] ! {AI}
 _ai_step_with_cache : (string, list[{content: string, media: list[MediaPart], role: string, tool_call_id: string, tool_calls: list[{arguments: string, id: string, name: string}]}], list[{description: string, name: string, parameters: string}], list[{position: string, ttl: string}]) -> Result[{cache_creation_input_tokens: int, cache_read_input_tokens: int, finish_reason: string, input_tokens: int, message: {content: string, media: list[MediaPart], role: string, tool_call_id: string, tool_calls: list[{arguments: string, id: string, name: string}]}, output_tokens: int, tool_calls: list[{arguments: string, id: string, name: string}]}, {code: string, message: string, retryable: bool}] ! {AI}
+_ai_step_with_options : (string, list[{content: string, media: list[MediaPart], role: string, tool_call_id: string, tool_calls: list[{arguments: string, id: string, name: string}]}], list[{description: string, name: string, parameters: string}], list[{position: string, ttl: string}], string) -> Result[{cache_creation_input_tokens: int, cache_read_input_tokens: int, finish_reason: string, input_tokens: int, message: {content: string, media: list[MediaPart], role: string, tool_call_id: string, tool_calls: list[{arguments: string, id: string, name: string}]}, output_tokens: int, tool_calls: list[{arguments: string, id: string, name: string}]}, {code: string, message: string, retryable: bool}] ! {AI}
 _ai_step_with_stream : (string, list[{content: string, media: list[MediaPart], role: string, tool_call_id: string, tool_calls: list[{arguments: string, id: string, name: string}]}], list[{description: string, name: string, parameters: string}], list[{position: string, ttl: string}], StreamChunk -> () ! {...e}) -> Result[{cache_creation_input_tokens: int, cache_read_input_tokens: int, finish_reason: string, input_tokens: int, message: {content: string, media: list[MediaPart], role: string, tool_call_id: string, tool_calls: list[{arguments: string, id: string, name: string}]}, output_tokens: int, tool_calls: list[{arguments: string, id: string, name: string}]}, {code: string, message: string, retryable: bool}] ! {AI, ...e}
 _ai_step_with_stream_recorded : (string, list[{content: string, media: list[MediaPart], role: string, tool_call_id: string, tool_calls: list[{arguments: string, id: string, name: string}]}], list[{description: string, name: string, parameters: string}], list[{position: string, ttl: string}], StreamChunk -> () ! {...e}) -> {chunks: list[StreamChunk], outcome: Result[{cache_creation_input_tokens: int, cache_read_input_tokens: int, finish_reason: string, input_tokens: int, message: {content: string, media: list[MediaPart], role: string, tool_call_id: string, tool_calls: list[{arguments: string, id: string, name: string}]}, output_tokens: int, tool_calls: list[{arguments: string, id: string, name: string}]}, {code: string, message: string, retryable: bool}]} ! {AI, ...e}
 _ai_stream_call : (string, string, string) -> Result[StreamConn, StreamErrorKind] ! {AI, Net, Stream}
@@ -69,6 +71,7 @@ _bytes_mime_type : bytes -> string
 _bytes_slice : (bytes, int, int) -> Option[bytes]
 _bytes_to_base64 : bytes -> string
 _bytes_to_base64url : bytes -> string
+_bytes_to_hex : bytes -> string
 _bytes_to_ints : bytes -> list[int]
 _bytes_to_string : bytes -> string
 _clock_now : () -> int ! {Clock}
@@ -76,9 +79,12 @@ _clock_sleep : int -> () ! {Clock}
 _cog_drain : int -> int ! {Cog}
 _crypto_constanttimeequal : (string, string) -> bool
 _crypto_hmacsha256 : (string, string) -> string
+_crypto_hmacsha256bytes : (bytes, bytes) -> bytes
+_crypto_rsa_verify_jwk : (bytes, bytes, string, string) -> Result[bool, string]
 _crypto_rsa_verify_pkcs1v15 : (bytes, bytes, string) -> Result[bool, string]
 _crypto_sha256bytes : bytes -> string
 _crypto_sha256hex : string -> string
+_crypto_sha256raw : bytes -> bytes
 _debug_check : (bool, string, string) -> () ! {Debug}
 _debug_log : (string, string) -> () ! {Debug}
 _deflate_deflate : (string, int) -> Result[string, string]
@@ -219,6 +225,8 @@ _msg_send_result : (string, string) -> Result[{budget_remaining: int, clock: int
 _msg_subscribe : (string, {clock: int, from: string, msg_id: string, payload: string, to: string} -> () ! {Cog, Msg}) -> () ! {Cog, Msg}
 _net_httpRequest : (string, string, list[{name: string, value: string}], string) -> Result[{body: string, bodyBytes: bytes, headers: list[{name: string, value: string}], ok: bool, status: int}, NetError] ! {Net}
 _net_httpRequestBytes : (string, string, list[{name: string, value: string}], bytes) -> Result[{body: string, bodyBytes: bytes, headers: list[{name: string, value: string}], ok: bool, status: int}, NetError] ! {Net}
+_net_httpRequestBytesWith : (string, string, list[{name: string, value: string}], bytes, {timeoutMs: int}) -> Result[{body: string, bodyBytes: bytes, headers: list[{name: string, value: string}], ok: bool, status: int}, NetError] ! {Net}
+_net_httpRequestWith : (string, string, list[{name: string, value: string}], string, {timeoutMs: int}) -> Result[{body: string, bodyBytes: bytes, headers: list[{name: string, value: string}], ok: bool, status: int}, NetError] ! {Net}
 _net_url_encode : string -> string
 _net_url_encode_form : list[{name: string, value: string}] -> string
 _net_url_parse : string -> Result[{fragment: string, host: string, path: string, port: string, query: string, scheme: string}, string]
@@ -229,6 +237,7 @@ _pkg_asset_path : (string, string) -> Result[string, string] ! {FS}
 _process_cancel : ProcessHandle -> Result[(), WorkerCancelError] ! {Process}
 _process_close_stdin : ProcessHandle -> () ! {Process}
 _process_exec : (string, list[string]) -> Result[{exitCode: int, resolvedPath: string, stderr: bytes, stdout: bytes, truncated: bool}, ProcessError] ! {Process}
+_process_exec_with : {args: list[string], clearEnv: bool, cmd: string, cwd: string, env: list[{key: string, value: string}], timeoutMs: int} -> Result[{exitCode: int, resolvedPath: string, stderr: bytes, stdout: bytes, truncated: bool}, ProcessError] ! {Process}
 _process_spawn_process : (string, list[string]) -> ProcessHandle ! {Process}
 _process_spawn_result : (string, list[string]) -> Result[ProcessHandle, ProcessError] ! {Process}
 _process_write_stdin : (ProcessHandle, bytes) -> Result[(), string] ! {Process}
@@ -268,6 +277,7 @@ _str_find : (string, string) -> int
 _str_foldChars : ((a, string) -> a, a, string) -> a
 _str_foldSlices : (string, string, a, (a, string) -> a) -> a
 _str_formatFixed : (float, int) -> string
+_str_fromCharCode : int -> string
 _str_join : (list[string], string) -> string
 _str_len : string -> int
 _str_lower : string -> string
@@ -284,17 +294,22 @@ _str_trim : string -> string
 _str_upper : string -> string
 _str_words : string -> list[string]
 _stream_async_exec_process : (string, list[string], string, int, int) -> StreamSource ! {Process, Stream}
+_stream_async_exec_process_lines : (string, list[string], string, int) -> StreamSource ! {Process, Stream}
+_stream_async_exec_process_stream : (string, list[string], string, int, int) -> StreamSource ! {Process, Stream}
 _stream_async_read_stdin_lines : (string, int) -> StreamSource ! {Stream}
 _stream_bridge : (StreamConn, StreamConn, s, (s, BridgeFrame) -> (s, Verdict)) -> (s, BridgeEnd) ! {Stream}
 _stream_cancel_process_source : StreamSource -> Result[(), WorkerCancelError] ! {Process, Stream}
 _stream_close : StreamConn -> () ! {Stream}
 _stream_connect : (string, {headers: list[{name: string, value: string}]}) -> Result[StreamConn, StreamErrorKind] ! {Stream}
+_stream_httpStreamPost : (string, string, {headers: list[{name: string, value: string}]}) -> Result[StreamConn, StreamErrorKind] ! {Stream}
 _stream_ndjson_post : (string, string, {headers: list[{name: string, value: string}]}) -> Result[StreamConn, StreamErrorKind] ! {Stream}
 _stream_onEvent : (StreamConn, StreamEvent -> bool ! {...e}) -> () ! {Stream, ...e}
 _stream_runEventLoop : StreamConn -> () ! {Stream}
 _stream_select_events : (list[StreamSource], StreamEvent -> bool ! {...e}) -> () ! {Stream, ...e}
+_stream_select_events_with : (list[StreamSource], {idleTimeoutMs: int, maxDurationMs: int}, StreamEvent -> bool ! {...e}) -> SelectStopReason ! {Stream, ...e}
 _stream_send : (StreamConn, string) -> Result[(), StreamErrorKind] ! {Stream}
 _stream_source_of_conn : (StreamConn, string, int) -> StreamSource ! {Stream}
+_stream_sseResponse : StreamConn -> Result[{headers: list[{name: string, value: string}], status: int}, StreamErrorKind] ! {Stream}
 _stream_sse_connect : (string, {headers: list[{name: string, value: string}]}) -> Result[StreamConn, StreamErrorKind] ! {Stream}
 _stream_sse_post : (string, string, {headers: list[{name: string, value: string}]}) -> Result[StreamConn, StreamErrorKind] ! {Stream}
 _stream_status : StreamConn -> StreamStatus ! {Stream}

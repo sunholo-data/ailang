@@ -68,7 +68,14 @@ func TestPersistentRunLayouts(t *testing.T) {
 type fixtureEmbedder struct{ effects.Embedder }
 
 func (fixtureEmbedder) Embed(string) ([]float32, error) { return []float32{0.25, 0.5}, nil }
-func (fixtureEmbedder) ModelName() string               { return "test-model" }
+func (fixtureEmbedder) EmbedBatch(texts []string) ([][]float32, error) {
+	out := make([][]float32, len(texts))
+	for i := range texts {
+		out[i] = []float32{float32(i) + 0.25, 0.5}
+	}
+	return out, nil
+}
+func (fixtureEmbedder) ModelName() string { return "test-model" }
 
 func checkPersistentFixture(t *testing.T, opts Options, name, want string) {
 	t.Helper()
@@ -111,6 +118,44 @@ export func main() -> () ! {AI, IO} =
 		check("ProviderNotFound")
 		opts.Embedder = fixtureEmbedder{}
 		check("[0.25, 0.5]")
+	}
+}
+
+func TestTypedEmbedBatchEngines(t *testing.T) {
+	t.Chdir(repoRootForM4Test(t))
+	path := filepath.Join(t.TempDir(), "embed_batch.ail")
+	src := `module embed_batch
+import std/ai (embedBatch)
+import std/io (println)
+export func main() -> () ! {AI, IO} = {
+  match embedBatch([]) {
+    Ok(vectors) => println(show(vectors)),
+    Err(error) => println(error.code)
+  };
+  match embedBatch(["hello", "world"]) {
+    Ok(vectors) => println(show(vectors)),
+    Err(error) => println(error.code)
+  }
+}
+`
+	if err := os.WriteFile(path, []byte(src), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, vm := range []bool{false, true} {
+		opts := Options{
+			Filename: path, Entry: "main", ArgsJSON: "null", Caps: "AI,IO", Quiet: true,
+			BytecodeMode: vm, StrictBytecode: vm,
+		}
+		check := func(want string) {
+			t.Helper()
+			code, out, stderr := captureRunStreams(t, func() int { return Run(t.Context(), opts) })
+			if code != 0 || strings.TrimSpace(out) != want {
+				t.Fatalf("strict VM=%t: exit %d, want %q, stdout %q, stderr %q", vm, code, want, out, stderr)
+			}
+		}
+		check("ProviderNotFound\nProviderNotFound")
+		opts.Embedder = fixtureEmbedder{}
+		check("[]\n[[0.25, 0.5], [1.25, 0.5]]")
 	}
 }
 
