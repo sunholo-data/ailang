@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/sunholo-data/ailang/internal/ai"
 	"github.com/sunholo-data/ailang/internal/ai/factory"
@@ -32,6 +33,28 @@ type aiSetup struct {
 	// ReasoningEffort is the --ai-reasoning-effort default effort level
 	// (""|off|low|medium|high|xhigh|max). Empty = unset (provider default).
 	ReasoningEffort string
+	// Timeout is the --ai-timeout HTTP deadline (positive Go duration like 30s,
+	// 2m, or integer seconds like 120); "" falls back to AILANG_AI_TIMEOUT,
+	// else the provider's built-in default (120s).
+	Timeout string
+}
+
+// resolveTimeout parses --ai-timeout, falling back to AILANG_AI_TIMEOUT when
+// unset. Returns (0, nil) when neither is set so each provider keeps its
+// built-in default timeout. Rejects invalid or non-positive values loudly.
+func (s aiSetup) resolveTimeout() (time.Duration, error) {
+	if raw := strings.TrimSpace(s.Timeout); raw != "" {
+		d, err := config.ParseAITimeout(raw)
+		if err != nil {
+			return 0, fmt.Errorf("--ai-timeout: %w", err)
+		}
+		return d, nil
+	}
+	d, err := config.AITimeout()
+	if err != nil {
+		return 0, fmt.Errorf("%s: %w", config.EnvAITimeout, err)
+	}
+	return d, nil
 }
 
 // validateReasoningEffort validates s.ReasoningEffort against the shared
@@ -111,7 +134,14 @@ func (s aiSetup) resolveAuth() (aiAuth, error) {
 	if err := s.validateReasoningEffort(); err != nil {
 		return aiAuth{}, err
 	}
+	timeout, err := s.resolveTimeout()
+	if err != nil {
+		return aiAuth{}, err
+	}
 	a := aiAuth{reasoningEffort: s.ReasoningEffort}
+	if timeout > 0 {
+		a.options = append(a.options, factory.WithHTTPTimeout(timeout))
+	}
 	if s.NoADC {
 		a.options = append(a.options, factory.WithNoADC(true))
 	}

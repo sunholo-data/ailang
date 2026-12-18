@@ -152,8 +152,9 @@ type responsesOutputItem struct {
 
 // responsesContent represents content within an output item.
 type responsesContent struct {
-	Type string `json:"type"` // "output_text", "refusal", etc.
-	Text string `json:"text"`
+	Type    string `json:"type"` // "output_text", "refusal", etc.
+	Text    string `json:"text"`
+	Refusal string `json:"refusal,omitempty"`
 }
 
 // responsesSummary represents a reasoning summary.

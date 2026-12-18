@@ -94,16 +94,30 @@ func (c *Client) generateResponses(ctx context.Context, req *ai.Request, reasoni
 	// Extract text from polymorphic output items
 	// Output can contain "message", "reasoning", "function_call" types
 	var textBuilder strings.Builder
+	var refusalParts []string
 	for _, item := range result.Output {
 		if item.Type == "message" && item.Role == "assistant" {
 			for _, content := range item.Content {
-				if content.Type == "output_text" {
+				switch content.Type {
+				case "output_text":
 					if textBuilder.Len() > 0 {
 						textBuilder.WriteString("\n")
 					}
 					textBuilder.WriteString(content.Text)
+				case "refusal":
+					r := content.Refusal
+					if r == "" {
+						r = content.Text
+					}
+					refusalParts = append(refusalParts, r)
 				}
 			}
+		}
+	}
+
+	if len(refusalParts) > 0 {
+		if e := ClassifyRefusal("openai", "refusal", strings.Join(refusalParts, "\n")); e != nil {
+			return nil, e
 		}
 	}
 
