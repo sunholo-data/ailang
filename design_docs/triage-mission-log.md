@@ -763,3 +763,17 @@ Append-only, one entry per iteration, newest at the bottom. Charter: [triage-mis
 **Retro** — Harness share 0/20 tagged. Iterations 97–99 each advanced clauses 1 and 3. Clause 2 required disclosure of the three clean older cards, clause 4 preserved, clause 5 driver-controlled. Latest independently concurred scorable main-repository predictions per subject over 14 days agreed on 26 of 46 settled outcomes. Twelve VERIFIED heads closed unmerged and eight NEEDS-FIX heads merged unchanged. Eleven pending. Keep diagnostic accuracy distinct from operator demand for a merge. No policy change.
 
 **Next** — Follow the two design referrals, Fleet row 94 and #2822. Refresh moved heads and expiring verdicts. [Record #2499](https://github.com/sunholo-data/ailang/pull/2499) remains open for attended disposition. [Bookkeeping](https://github.com/sunholo-data/ailang/issues/2800).
+
+## 100 — 2026-12-18 — Two design referrals read, no judge reachable, nothing actioned [ADMIN]
+
+**Picked** — 20 cards, 31 PRs, 125 issues. Selected PRs #2825 and #2826 (new design-only cards) and issue #1921 (changed). The rest were verified within 7 days or belong to other missions.
+
+**Reality check** — origin/dev 898853dc9, lint red on the two direct AILANG_FORCE_AB_MICRORAG reads (unchanged since 99).
+
+**Shipped** — [Digest](https://github.com/sunholo-data/ailang/issues/2800#issuecomment-7836258349). Three ledger rows with judge none. Zero attestations, closes, approvals, rejections or merges.
+
+**Judge** — Unavailable. Evaluator and executor both resolve to claude:claude-sonnet-5-5, so a non-Anthropic judge was required. pi:ollama/minimax-m3:cloud rc=19 provider_quota; pi:openrouter/minimax/minimax-m3 rc=18 tool_hang (bash gated by the session protocol, 616 s); codex:gpt-6.2-sol rc=1 expired refresh token. No same-vendor substitute. Capacity park, not a decision.
+
+**Decisions** — None new. Packet not due at 09:26 UTC.
+
+**Next** — Re-run the judge when a lane returns, then attest or label #2825, #2826 and #1921 together.
