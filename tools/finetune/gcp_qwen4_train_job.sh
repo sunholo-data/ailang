@@ -159,7 +159,14 @@ if [ -z "$PY" ]; then
   echo "FATAL: no CUDA-enabled PyTorch python found on Deep Learning VM"
   exit 1
 fi
-echo "[env] selected PY=$PY"
+echo "[env] selected base PY=$PY"
+export PIP_BREAK_SYSTEM_PACKAGES=1
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq && apt-get install -y -qq python3-venv python3-pip cmake build-essential >/dev/null || true
+if "$PY" -m venv --system-site-packages "$WORK_DIR/venv" 2>/dev/null; then
+  PY="$WORK_DIR/venv/bin/python"
+  echo "[env] activated system-site-packages venv PY=$PY"
+fi
 
 "$PY" -m pip install --upgrade --quiet \
   tiktoken hf_transfer huggingface_hub accelerate safetensors sentencepiece protobuf jinja2 pyyaml regex requests tqdm packaging gguf

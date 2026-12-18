@@ -635,12 +635,13 @@ def run_training(args: argparse.Namespace) -> dict[str, Any]:
         n_gpus = torch.cuda.device_count()
         max_mem: dict[Any, str] | None = None
         if n_gpus >= 1:
-            max_mem = {i: f"{max(8, int(torch.cuda.get_device_properties(i).total_memory / (1024**3)) - 4)}GiB" for i in range(n_gpus)}
-            max_mem["cpu"] = "240GiB"
+            max_mem = {i: f"{max(8, int(torch.cuda.get_device_properties(i).total_memory / (1024**3)) - 2)}GiB" for i in range(n_gpus)}
+            max_mem["cpu"] = "150GiB"
             print(f"[bf16-lora] sharding across {n_gpus} GPUs with max_memory={max_mem}", flush=True)
         raw_base_model = _load_hf_causal_or_vlm(
             args.base_model, dtype=torch.bfloat16, device_map="auto", max_memory=max_mem, trust_remote_code=True
         )
+        print(f"[bf16-lora] hf_device_map={getattr(raw_base_model, 'hf_device_map', None)}", flush=True)
         raw_base_model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
         if hasattr(raw_base_model, "enable_input_require_grads"):
             raw_base_model.enable_input_require_grads()
