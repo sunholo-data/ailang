@@ -80,6 +80,7 @@ func runCommand() {
 	aiHostFlag := fs.String("ai-host", "", "Forward all AI effect ops over a Unix domain socket (unix://<path> or <path>) to an external host handler; no keys or provider calls inside the interpreter (also AILANG_AI_HOST)")
 	aiMaxTokensFlag := fs.Int("ai-max-tokens", 0, "Cap per-call AI output tokens across providers (overrides models.yml max_output_tokens and provider floors; also AILANG_AI_MAX_TOKENS)")
 	aiModelFlag := fs.String("ai", "", "Enable AI effect with model (e.g., claude-haiku-4-5, gpt5-mini, gemini-2-5-flash, anthropic/claude-sonnet-4.5 (OpenRouter))")
+	aiReasoningEffortFlag := fs.String("ai-reasoning-effort", "", "Default reasoning effort for AI calls (off|low|medium|high|xhigh|max)")
 	debugFlag := fs.Bool("debug", false, "Enable Debug effect with context (collects logs/assertions)")
 
 	// AI routing flags (M-AI-OPENROUTER follow-up). Shared with `ailang exec`
@@ -102,16 +103,18 @@ func runCommand() {
 	// The destination flags (allowlists, timeout, body cap) are shared with
 	// serve-api through registerNetDestFlags so the two cannot drift.
 	netDest := registerNetDestFlags(fs)
-	netAllowDomainsFlag, netTimeoutFlag, netMaxBytesFlag := netDest.netAllowDomains, netDest.netTimeout, netDest.netMaxBytes
+	netAllowDomainsFlag, netAllowPrivateCIDRsFlag, netAllowPrivateHostsFlag, netTimeoutFlag, netMaxBytesFlag := netDest.netAllowDomains, netDest.netAllowPrivateCIDRs, netDest.netAllowPrivateHosts, netDest.netTimeout, netDest.netMaxBytes
 	streamAllowDomainsFlag := netDest.streamAllowDomains
 	netAllowHTTPFlag := fs.Bool("net-allow-http", false, "Allow http:// URLs for Net effect (default: https only)")
 	netAllowLocalhostFlag := fs.Bool("net-allow-localhost", false, "Allow localhost Net requests")
 	netAllowMetadataFlag := fs.Bool("net-allow-metadata", false, "Allow cloud metadata server (169.254.169.254) for GCP/AWS/Azure")
 
-	// Stream capability flags (M-STREAM-BIDI)
+	// Stream capability flags (M-STREAM-BIDI, M-STD-STREAM-PROCESS-LIFECYCLE)
 	streamAllowHTTPFlag := fs.Bool("stream-allow-http", false, "Allow insecure ws:// connections (default: wss:// only)")
 	streamAllowLocalhostFlag := fs.Bool("stream-allow-localhost", false, "Allow localhost WebSocket connections")
 	streamMaxMessageFlag := fs.String("stream-max-message", "", "Cap on one Stream (WebSocket) message, both directions (e.g. 256KB, 4MB; default 1MB)")
+	streamIdleTimeoutFlag := fs.String("stream-idle-timeout", "", "Idle timeout for Stream connections and selectEvents (positive Go duration, e.g. 10m, 1h; default 60s)")
+	streamMaxDurationFlag := fs.String("stream-max-duration", "", "Hard max duration for Stream connections and selectEvents (positive Go duration, e.g. 1h, 6h; default 5m)")
 
 	// Process capability flags (M-PROCESS)
 	processTimeoutFlag := fs.String("process-timeout", "30s", "Process execution timeout (e.g., 10s, 1m)")
@@ -241,6 +244,11 @@ func runCommand() {
 		}()
 	}
 
+	if err := (aiSetup{ReasoningEffort: *aiReasoningEffortFlag}).validateReasoningEffort(); err != nil {
+		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
+		exitRunLifetime(1)
+	}
+
 	// Set log level filter for Debug ghost effect output
 	if *logLevelFlag != "" {
 		debugLogLevel = parseLogLevel(*logLevelFlag)
@@ -317,11 +325,11 @@ func runCommand() {
 		}
 	}
 
-	semanticOpts, err := semanticFlags.resolve(fs, *policyFlag != "")
+	semanticOpts, err := semanticFlags.resolve(fs, *policyFlag != "", *capsFlag)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
 		exitRunLifetime(1)
 		return
 	}
-	runFile(filename, programArgs, *traceFlag, *seedFlag, *virtualTime, *jsonFlag, *compactFlag, *quietFlag, *binopShimFlag, *failOnShimFlag, *requireLoweringFlag, *trackInstantiationsFlag, *noMonoFlag, *debugCompileFlag, *strictSyntaxFlagRun, *entryFlag, *argsJSONFlag, *printFlag, *noPrintFlag, *batchFlag, *capsFlag, *maxRecursionDepthFlag, *stdlibPathFlag, *traceLoaderFlag, *strictVersionFlag, *allowEnvFlag, *allowEnvFileFlag, *envFlag, *envSnapshotFlag, *writeEnvSnapshotFlag, aiSetup{Stub: *aiStubFlag, StubFixtures: *aiStubFixturesFlag, Model: *aiModelFlag, NoADC: *aiNoADCFlag, KeyFile: *aiKeyFileFlag, Host: *aiHostFlag, MaxTokens: *aiMaxTokensFlag}, routingValues, *debugFlag, *relaxModulesFlag, *debugTypesFlag, *debugTypesNodeFlag, *noBudgetsFlag, *budgetReportFlag, *verifyContractsFlag, *emitTraceFlag, *traceTierFlag, *netAllowHTTPFlag, *netAllowDomainsFlag, *netAllowLocalhostFlag, *netAllowMetadataFlag, *netTimeoutFlag, *streamAllowHTTPFlag, *streamAllowDomainsFlag, *streamAllowLocalhostFlag, *streamMaxMessageFlag, *processTimeoutFlag, *processAllowlistFlag, *processMaxOutputFlag, *releaseFlag, *bytecodeFlag, *strictBytecodeFlag, *orRefererFlag, *orTitleFlag, *orCategoriesFlag, *fsMaxBytesFlag, *packageDirFlag, *netMaxBytesFlag, semanticOpts)
+	runFile(filename, programArgs, *traceFlag, *seedFlag, *virtualTime, *jsonFlag, *compactFlag, *quietFlag, *binopShimFlag, *failOnShimFlag, *requireLoweringFlag, *trackInstantiationsFlag, *noMonoFlag, *debugCompileFlag, *strictSyntaxFlagRun, *entryFlag, *argsJSONFlag, *printFlag, *noPrintFlag, *batchFlag, *capsFlag, *maxRecursionDepthFlag, *stdlibPathFlag, *traceLoaderFlag, *strictVersionFlag, *allowEnvFlag, *allowEnvFileFlag, *envFlag, *envSnapshotFlag, *writeEnvSnapshotFlag, aiSetup{Stub: *aiStubFlag, StubFixtures: *aiStubFixturesFlag, Model: *aiModelFlag, NoADC: *aiNoADCFlag, KeyFile: *aiKeyFileFlag, Host: *aiHostFlag, MaxTokens: *aiMaxTokensFlag, ReasoningEffort: *aiReasoningEffortFlag}, routingValues, *debugFlag, *relaxModulesFlag, *debugTypesFlag, *debugTypesNodeFlag, *noBudgetsFlag, *budgetReportFlag, *verifyContractsFlag, *emitTraceFlag, *traceTierFlag, *netAllowHTTPFlag, *netAllowDomainsFlag, *netAllowLocalhostFlag, *netAllowMetadataFlag, *netAllowPrivateCIDRsFlag, *netAllowPrivateHostsFlag, *netTimeoutFlag, *streamAllowHTTPFlag, *streamAllowDomainsFlag, *streamAllowLocalhostFlag, *streamMaxMessageFlag, *streamIdleTimeoutFlag, *streamMaxDurationFlag, *processTimeoutFlag, *processAllowlistFlag, *processMaxOutputFlag, *releaseFlag, *bytecodeFlag, *strictBytecodeFlag, *orRefererFlag, *orTitleFlag, *orCategoriesFlag, *fsMaxBytesFlag, *packageDirFlag, *netMaxBytesFlag, semanticOpts)
 }

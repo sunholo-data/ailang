@@ -33,5 +33,5 @@ func ContractsOnVMRefusal(opts Options) string {
 	}
 	return errors.CTR004 + ": --verify-contracts is not enforced on the bytecode VM yet (runtime contracts " +
 		"run only on the evaluator). Drop " + flag + " to check contracts, or drop --verify-contracts " +
-		"to run on the VM. Tracking: #1956."
+		"to run on the VM. Tracking: #2616 (design_docs/planned/m-runtime-contract-parity.md)."
 }

@@ -64,3 +64,15 @@ func checkCapability(provider, model, effort string) *AIError {
 	}
 	return nil
 }
+
+// OverrideReasoningCapabilitiesForTest temporarily replaces the capability
+// table for unit tests in sibling provider packages (e.g. ollama, openai)
+// without modifying the shipped live-verified table. Always defer the returned
+// restore function.
+func OverrideReasoningCapabilitiesForTest(caps map[string]map[string]map[string]bool) func() {
+	orig := reasoningCapabilities
+	reasoningCapabilities = caps
+	return func() {
+		reasoningCapabilities = orig
+	}
+}

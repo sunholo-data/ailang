@@ -1,7 +1,11 @@
 package ai
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"fmt"
+	"io"
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/trace"
@@ -19,6 +23,7 @@ type Handler struct {
 	systemPrompt      string
 	maxTokens         int
 	maxTokensExplicit bool
+	modelMaxTokens    func(model string) int
 
 	// routingPolicy is attached to every outgoing Request when non-nil. Set
 	// via WithRoutingPolicy. Only OpenRouter consumes it; other providers
@@ -28,6 +33,10 @@ type Handler struct {
 	// attribution carries per-request OpenRouter app-attribution overrides.
 	// Passed through to every Request. nil = use env vars / defaults.
 	attribution *Attribution
+
+	// reasoningEffort is the handler-wide default reasoning effort
+	// ("" = unset, preserving provider defaults). Set via WithReasoningEffort.
+	reasoningEffort string
 
 	// lastRoute caches routing metadata from the most recent successful
 	// Generate() call. nil when the response had no routing-distinct
@@ -46,6 +55,8 @@ func WithSystemPrompt(prompt string) HandlerOption {
 }
 
 // WithMaxTokens sets the maximum response tokens.
+// Passing 0 leaves the cap unset so providers with optional caps (Gemini,
+// OpenAI, OpenRouter) use the model's native output limit.
 func WithMaxTokens(tokens int) HandlerOption {
 	return func(h *Handler) {
 		h.maxTokens = tokens
@@ -58,6 +69,16 @@ func WithExplicitMaxTokens(tokens int) HandlerOption {
 	return func(h *Handler) {
 		h.maxTokens = tokens
 		h.maxTokensExplicit = tokens > 0
+	}
+}
+
+// WithModelMaxTokens supplies a per-call max_output_tokens lookup used by
+// Step / StepWithCache / StepWithStream when a call overrides the bound model.
+// Returning 0 leaves the cap unset for that call instead of inheriting the
+// bound --ai model's cap.
+func WithModelMaxTokens(fn func(model string) int) HandlerOption {
+	return func(h *Handler) {
+		h.modelMaxTokens = fn
 	}
 }
 
@@ -80,6 +101,47 @@ func WithAttribution(a *Attribution) HandlerOption {
 	}
 }
 
+// WithReasoningEffort sets the default reasoning effort for all requests
+// dispatched by this handler ("" = unset, preserving provider defaults).
+func WithReasoningEffort(effort string) HandlerOption {
+	return func(h *Handler) {
+		h.reasoningEffort = effort
+	}
+}
+
+// StepOptions is the parsed std/ai.stepWithOptions JSON options object.
+// Unknown keys are rejected with CodeSchemaValidation so misspelt options
+// never fail silently.
+type StepOptions struct {
+	ReasoningEffort string `json:"reasoning_effort,omitempty"`
+}
+
+// ParseStepOptions parses the stepWithOptions JSON string ("" and "{}" mean
+// handler defaults). Unknown keys or invalid reasoning_effort values fail
+// loudly with a non-retryable CodeSchemaValidation *AIError.
+func ParseStepOptions(s string) (StepOptions, error) {
+	var o StepOptions
+	if strings.TrimSpace(s) == "" {
+		return o, nil
+	}
+	dec := json.NewDecoder(bytes.NewReader([]byte(s)))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&o); err != nil {
+		return o, NewAIError(CodeSchemaValidation,
+			fmt.Sprintf("stepWithOptions options: %v (allowed keys: reasoning_effort)", err), false)
+	}
+	if err := dec.Decode(&struct{}{}); err != io.EOF {
+		return o, NewAIError(CodeSchemaValidation,
+			"stepWithOptions options: trailing data after JSON object", false)
+	}
+	if !IsValidReasoningEffort(o.ReasoningEffort) {
+		return o, reasoningError(ErrInvalidReasoningEffort,
+			"stepWithOptions options: reasoning_effort %q is not one of \"\"/off/low/medium/high/xhigh/max",
+			o.ReasoningEffort)
+	}
+	return o, nil
+}
+
 // NewHandler creates a new Handler that wraps a Provider.
 //
 // The Handler implements effects.AIHandler, allowing any Provider to be
@@ -97,7 +159,7 @@ func NewHandler(provider Provider, model string, opts ...HandlerOption) *Handler
 	h := &Handler{
 		provider:  provider,
 		model:     model,
-		maxTokens: 4096, // Default
+		maxTokens: 0, // Unset: let provider use its native limit or required default
 	}
 	for _, opt := range opts {
 		opt(h)
@@ -116,6 +178,7 @@ func (h *Handler) Call(input string) (string, error) {
 		MaxTokensExplicit: h.maxTokensExplicit,
 		Routing:           h.routingPolicy,
 		Attribution:       h.attribution,
+		ReasoningEffort:   h.reasoningEffort,
 	})
 	h.captureRoute(resp, err)
 	if err != nil {
@@ -187,9 +250,11 @@ const jsonMaxTokensMinimum = 8192
 // Trims whitespace from the response (some providers pad output to token boundary).
 func (h *Handler) CallJson(input string, schema string) (string, error) {
 	// JSON structured output needs more tokens than freeform text unless an
-	// explicit operator cap was set.
+	// explicit operator cap was set. Only raise a smaller non-explicit cap;
+	// leave 0 ("unset") as 0 so providers with optional caps use the model's
+	// full native output limit.
 	maxTokens := h.maxTokens
-	if !h.maxTokensExplicit && maxTokens < jsonMaxTokensMinimum {
+	if !h.maxTokensExplicit && maxTokens > 0 && maxTokens < jsonMaxTokensMinimum {
 		maxTokens = jsonMaxTokensMinimum
 	}
 
@@ -202,6 +267,7 @@ func (h *Handler) CallJson(input string, schema string) (string, error) {
 		ResponseFormat:    "json",
 		ResponseSchema:    schema,
 		Routing:           h.routingPolicy,
+		ReasoningEffort:   h.reasoningEffort,
 	})
 	h.captureRoute(resp, err)
 	if err != nil {
@@ -221,6 +287,7 @@ func (h *Handler) CallWithContext(ctx context.Context, input string) (string, er
 		MaxTokens:         h.maxTokens,
 		MaxTokensExplicit: h.maxTokensExplicit,
 		Routing:           h.routingPolicy,
+		ReasoningEffort:   h.reasoningEffort,
 	})
 	h.captureRoute(resp, err)
 	if err != nil {
@@ -239,6 +306,7 @@ func (h *Handler) GenerateWithDetails(ctx context.Context, input string) (*Respo
 		MaxTokens:         h.maxTokens,
 		MaxTokensExplicit: h.maxTokensExplicit,
 		Routing:           h.routingPolicy,
+		ReasoningEffort:   h.reasoningEffort,
 	})
 }
 
@@ -283,6 +351,16 @@ func (h *Handler) Step(model string, messages []Message, tools []ToolSchema) (*R
 //     tool path; otherwise the same synthetic chunks as the fallback below
 //   - configdriven: NO-OP fallback (call Step + fire one synthetic
 //     ContentDelta + Usage from the final response)
+func (h *Handler) maxTokensForStep(model string) int {
+	if h.maxTokensExplicit {
+		return h.maxTokens
+	}
+	if model != "" && model != h.model && h.modelMaxTokens != nil {
+		return h.modelMaxTokens(model)
+	}
+	return h.maxTokens
+}
+
 func (h *Handler) StepWithStream(model string, messages []Message, tools []ToolSchema, cacheBreakpoints []CacheBreakpoint, onChunk func(StreamChunk)) (*Response, error) {
 	chosenModel := model
 	if chosenModel == "" {
@@ -313,9 +391,10 @@ func (h *Handler) StepWithStream(model string, messages []Message, tools []ToolS
 	resp, err := streamingProvider.StreamStep(context.Background(), &Request{
 		Model:             chosenModel,
 		SystemPrompt:      h.systemPrompt,
-		MaxTokens:         h.maxTokens,
+		MaxTokens:         h.maxTokensForStep(chosenModel),
 		MaxTokensExplicit: h.maxTokensExplicit,
 		Routing:           h.routingPolicy,
+		ReasoningEffort:   h.reasoningEffort,
 		Messages:          messages,
 		Tools:             tools,
 		CacheBreakpoints:  cacheBreakpoints,
@@ -328,16 +407,29 @@ func (h *Handler) StepWithStream(model string, messages []Message, tools []ToolS
 }
 
 func (h *Handler) StepWithCache(model string, messages []Message, tools []ToolSchema, cacheBreakpoints []CacheBreakpoint) (*Response, error) {
+	return h.StepWithOptions(model, messages, tools, cacheBreakpoints, StepOptions{})
+}
+
+// StepWithOptions is the options-aware variant of StepWithCache
+// (M-AI-REASONING-EFFORT-LEVELS, v1.1.0). Non-empty per-call
+// opts.ReasoningEffort overrides the handler's default reasoningEffort;
+// empty inherits h.reasoningEffort.
+func (h *Handler) StepWithOptions(model string, messages []Message, tools []ToolSchema, cacheBreakpoints []CacheBreakpoint, opts StepOptions) (*Response, error) {
 	chosenModel := model
 	if chosenModel == "" {
 		chosenModel = h.model
 	}
+	effort := h.reasoningEffort
+	if opts.ReasoningEffort != "" {
+		effort = opts.ReasoningEffort
+	}
 	resp, err := h.provider.Step(context.Background(), &Request{
 		Model:             chosenModel,
 		SystemPrompt:      h.systemPrompt,
-		MaxTokens:         h.maxTokens,
+		MaxTokens:         h.maxTokensForStep(chosenModel),
 		MaxTokensExplicit: h.maxTokensExplicit,
 		Routing:           h.routingPolicy,
+		ReasoningEffort:   effort,
 		Messages:          messages,
 		Tools:             tools,
 		CacheBreakpoints:  cacheBreakpoints,

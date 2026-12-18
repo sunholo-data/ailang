@@ -163,3 +163,27 @@ func TestRTREC003WarnsListAccumulatorsAreQuadratic(t *testing.T) {
 		}
 	}
 }
+
+// TestRTREC003ChecksInfiniteRecursionFirstAndDisclaimsTailRecursiveAttr verifies
+// that RT_REC_003 directs callers to check for infinite non-shrinking recursion
+// BEFORE suggesting tail-call rewrites, and explicitly states that AILANG has
+// no @tail-recursive attribute.
+func TestRTREC003ChecksInfiniteRecursionFirstAndDisclaimsTailRecursiveAttr(t *testing.T) {
+	msg := (&RecursionLimitError{Limit: 10000}).Error()
+	lower := strings.ToLower(msg)
+
+	infIdx := strings.Index(lower, "infinite recursion")
+	if infIdx < 0 {
+		t.Fatalf("RT_REC_003 should tell the caller to check for infinite recursion first: %q", msg)
+	}
+	if !strings.Contains(lower, "shrink") {
+		t.Errorf("RT_REC_003 should advise checking that recursive calls shrink toward a base case: %q", msg)
+	}
+	tailIdx := strings.Index(lower, "tail call")
+	if tailIdx < 0 || infIdx > tailIdx {
+		t.Errorf("RT_REC_003 should mention infinite recursion (%d) before tail call (%d): %q", infIdx, tailIdx, msg)
+	}
+	if !strings.Contains(msg, "@tail-recursive") {
+		t.Errorf("RT_REC_003 should explicitly state that AILANG has no @tail-recursive attribute: %q", msg)
+	}
+}

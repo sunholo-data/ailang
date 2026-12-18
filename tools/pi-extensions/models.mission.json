@@ -36,6 +36,13 @@
           "contextWindow": 262144,
           "reasoning": true,
           "thinkingLevelMap": {"off": null, "minimal": null, "low": null, "medium": null, "high": null, "xhigh": null}
+        },
+        {
+          "id": "marked/ailang-gemma-4-12b:v1.1.0",
+          "maxTokens": 8192,
+          "contextWindow": 16384,
+          "reasoning": true,
+          "thinkingLevelMap": {"off": null, "minimal": null, "low": null, "medium": null, "high": null, "xhigh": null}
         }
       ]
     },
@@ -81,6 +88,20 @@
           "id": "qwen3.6:35b-a3b-mxfp8",
           "maxTokens": 32000,
           "contextWindow": 262144,
+          "reasoning": true,
+          "thinkingLevelMap": {
+            "off": null,
+            "minimal": null,
+            "low": null,
+            "medium": null,
+            "high": null,
+            "xhigh": null
+          }
+        },
+        {
+          "id": "marked/ailang-gemma-4-12b:v1.1.0",
+          "maxTokens": 8192,
+          "contextWindow": 16384,
           "reasoning": true,
           "thinkingLevelMap": {
             "off": null,

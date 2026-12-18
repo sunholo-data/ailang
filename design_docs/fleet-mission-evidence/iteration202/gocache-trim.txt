@@ -1,0 +1,2 @@
+[2026-12-17 00:44:32] mission GOCACHE trim: result=ok rc=0 reason=trimmed after_kib=31811240 after_gib=30.34 free_after_kib=174015692 elapsed_s=13 remaining=no
+[2026-12-17 00:44:32] mission GOCACHE trim: trigger=cap cap_kib=41943040 before_kib=73207672 before_gib=69.82 free_before_kib=132587652

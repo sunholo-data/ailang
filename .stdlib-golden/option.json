@@ -55,6 +55,7 @@
       },
       "name": "filter",
       "type": "((a)-\u003ebool,Option[a])-\u003eOption[a]",
+      "type_rows": "((a)-\u003ebool!{b},Option[a])-\u003eOption[a]!{b}",
       "effects": [],
       "pure": true,
       "tier": "stable"
@@ -100,6 +101,7 @@
       },
       "name": "flatMap",
       "type": "((a)-\u003eOption[b],Option[a])-\u003eOption[b]",
+      "type_rows": "((a)-\u003eOption[b]!{c},Option[a])-\u003eOption[b]!{c}",
       "effects": [],
       "pure": true,
       "tier": "stable"
@@ -256,6 +258,7 @@
       },
       "name": "map",
       "type": "((a)-\u003eb,Option[a])-\u003eOption[b]",
+      "type_rows": "((a)-\u003eb!{c},Option[a])-\u003eOption[b]!{c}",
       "effects": [],
       "pure": true,
       "tier": "stable"

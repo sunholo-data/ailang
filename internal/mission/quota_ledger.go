@@ -3,6 +3,7 @@ package mission
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -64,8 +65,28 @@ const weekdayHoursPerWeek = 5 * 24
 // A variable only so tests can pin it — CI runs in UTC, the rig does not.
 var paceLocation = time.Local
 
+// FLOOR: A WINDOW'S FIRST DAY ACCRUES LIKE A WEEKDAY (Mark, attended 2026-12-13). A window
+// that opens on a weekend used to sit at 0% until Monday, because no weekday hour had
+// elapsed. Codex anchors its weekly window at the first use after a reset, so a reset
+// credit spent on a Saturday (12-12, 07:08) moved every following window to a Saturday
+// start: each loop then lost the whole weekend, every week. That was the opposite of
+// "unused slack used up on weekends". Measured 2026-12-13: 17% used against 0% allowed,
+// and every Codex role in every mission fell back to Claude or Kimi from Saturday
+// morning until Monday evening.
+//
+// So the first 24 hours of a window accrue at the weekday rate whatever the calendar
+// says, reaching one weekday's share (20%), and the line never falls below that
+// accrual. It accrues hour by hour rather than as an up-front grant: an hour into any
+// window is still about 0.8%, so the measured bad day (50% of Codex spent in one go)
+// stays blocked. A window that starts on a weekday is unchanged, because its first 24
+// hours are weekday hours anyway. A weekend-start window spends Monday's share early:
+// the line holds at 20% until Monday's own pace passes it. The weekly total is
+// unchanged: 100% at the end of the last weekday.
+const firstDayHours = 24.0
+
 // WeekdayPacePercent is the weekly pace line at now for a window that started at
-// start: 100 x (weekday hours in [start, now]) / 120, clamped to [0, 100].
+// start: max(100 x weekday-hours-in-[start,now] / 120, 100 x min(hours-in-[start,now], 24) / 120),
+// clamped to [0, 100]; 0 before the window starts.
 func WeekdayPacePercent(start, now time.Time, loc *time.Location) float64 {
 	if !now.After(start) {
 		return 0
@@ -84,6 +105,9 @@ func WeekdayPacePercent(start, now time.Time, loc *time.Location) float64 {
 		t = next
 	}
 	pct := 100 * hours / weekdayHoursPerWeek
+	if floor := 100 * math.Min(now.Sub(start).Hours(), firstDayHours) / weekdayHoursPerWeek; pct < floor {
+		pct = floor
+	}
 	if pct > 100 {
 		pct = 100
 	}

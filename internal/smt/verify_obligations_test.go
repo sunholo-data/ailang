@@ -1,11 +1,30 @@
 package smt
 
 import (
+	"slices"
 	"testing"
 
+	"github.com/sunholo-data/ailang/internal/ast"
 	"github.com/sunholo-data/ailang/internal/core"
 	"github.com/sunholo-data/ailang/internal/verification"
 )
+
+func TestVerifyContractResultOrder(t *testing.T) {
+	prog := &core.Program{Meta: map[string]*core.DeclMeta{}}
+	for _, name := range []string{"zebra", "middle", "alpha"} {
+		prog.Meta[name] = &core.DeclMeta{Name: name, Contracts: []*core.Contract{{Kind: core.RequiresKind}}}
+	}
+	file := &ast.File{Funcs: []*ast.FuncDecl{{Name: "entry", IsExport: true}}}
+	want := []string{"alpha", "middle", "zebra", "entry"}
+	report := Verify(prog, file, nil, VerifyOptions{})
+	var got []string
+	for _, row := range report.Results {
+		got = append(got, row.Function)
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("report order = %v, want %v", got, want)
+	}
+}
 
 // TestCountObligations counts proof obligations without a solver — the number
 // that turns "Z3 missing" into the `unavailable` lane (M-V1-VERIFICATION-

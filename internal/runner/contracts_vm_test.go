@@ -30,7 +30,7 @@ func TestContractsOnVMRefusal(t *testing.T) {
 			if (msg != "") != tt.refused {
 				t.Fatalf("refused = %v (%q), want %v", msg != "", msg, tt.refused)
 			}
-			if tt.refused && (!strings.HasPrefix(msg, "CTR004: ") || !strings.Contains(msg, tt.mentions) || !strings.Contains(msg, "#1956")) {
+			if tt.refused && (!strings.HasPrefix(msg, "CTR004: ") || !strings.Contains(msg, tt.mentions) || !strings.Contains(msg, "#2616")) {
 				t.Fatalf("refusal %q must start with CTR004, name %q and the tracking issue", msg, tt.mentions)
 			}
 		})

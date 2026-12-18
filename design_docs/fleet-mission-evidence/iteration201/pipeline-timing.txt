@@ -1,0 +1,13 @@
+# Row 94 re-measure, fleet iteration 201: internal/pipeline in dev CI 'test' job logs (budget 660 s)
+# job-id  elapsed  share-of-budget (from the job's own headroom report)
+49816607153  github.com/sunholo-data/ailang/internal/pipeline 346.471s (52% of budget)
+49820168809  github.com/sunholo-data/ailang/internal/pipeline 581.541s (88% of budget)
+49875953299  github.com/sunholo-data/ailang/internal/pipeline 361.201s (55% of budget)
+49875969150  github.com/sunholo-data/ailang/internal/pipeline 466.290s (71% of budget)
+49883187435  github.com/sunholo-data/ailang/internal/pipeline 477.294s (72% of budget)
+49891080189  github.com/sunholo-data/ailang/internal/pipeline 586.402s (89% of budget)
+# Peak 586.402 s = 89% of budget; no timeout in these 6 runs.
+# Also: the non-required `Build macos-latest` job on PR #2813's head e318e488c (job 153823649197) failed with
+#   "panic: test timed out after 15m0s" / "FAIL github.com/sunholo-data/ailang/internal/pipeline 901.518s",
+#   running TestIfaceDeterminism_InProcess/std/sem. That PR touches only bash scripts and docs, so this is row 94's package on macOS.
+# Base 0113d79f8's macOS job (153751964663) failed differently: TestClockSleep_RealDelay (the flaky clock test, design doc #2812).

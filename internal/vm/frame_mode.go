@@ -1,0 +1,81 @@
+package vm
+
+import (
+	"fmt"
+
+	"github.com/sunholo-data/ailang/internal/bytecode"
+	"github.com/sunholo-data/ailang/internal/core"
+)
+
+// Dynamic frames on the VM (#2797).
+//
+// A function whose signature declares @limit/@min budgets, a Rand mode or a
+// Net scope carries it on its prototype (bytecode.FrameMode). The VM pushes
+// it onto vm.Effects — the same effect context the evaluator and the bridge
+// use — when a frame starts running the function, and pops it when that
+// frame leaves: on RETURN, and on an error, by unwinding the frames the error
+// abandons. This is the evaluator's applyFunctionValue discipline (push
+// budget, rand, net; pop in reverse, with the @min check only on a normal
+// exit), so the function and its callers stay on the VM.
+//
+// A framed function never emits TAIL_CALL (the compiler makes its tail calls
+// CALL + RETURN), so a frame holding modes is never replaced; a TAIL_CALL
+// INTO a framed function pushes its modes on the reused frame.
+
+// enterFrameModes pushes f.Proto's declared frame, if any, and records it on
+// f so leaveFrameModes pops exactly what was pushed.
+func (vm *VM) enterFrameModes(f *Frame) error {
+	m := f.Proto.Frame
+	if m == nil {
+		return nil
+	}
+	if vm.Effects == nil {
+		return fmt.Errorf("%s declares a %s frame but the VM has no effect context to push it on",
+			core.DisplayFuncName(f.Proto.Name), m)
+	}
+	if m.HasBudgets() {
+		vm.Effects.PushBudgetFrame(core.DisplayFuncName(f.Proto.Name), m.Limits, m.Mins)
+	}
+	vm.Effects.PushRandMode(m.RandMode)
+	vm.Effects.PushNetScope(m.NetScope)
+	f.modes = m
+	return nil
+}
+
+// leaveFrameModes pops the frame f pushed, if any. bodyErr is nil on a
+// normal exit, which runs the frame's @min check; the result is the @min
+// violation or nil. On an error exit the check is suppressed and bodyErr is
+// returned unchanged.
+func (vm *VM) leaveFrameModes(f *Frame, bodyErr error) error {
+	m := f.modes
+	if m == nil {
+		return bodyErr
+	}
+	f.modes = nil
+	vm.Effects.PopNetScope(m.NetScope)
+	vm.Effects.PopRandMode(m.RandMode)
+	if m.HasBudgets() {
+		return vm.Effects.PopBudgetFrame(core.DisplayFuncName(f.Proto.Name), bodyErr)
+	}
+	return bodyErr
+}
+
+// unwindFrameModes pops, innermost first, the frames still pushed by the
+// frames an error abandons: vm.Stack[base:].
+func (vm *VM) unwindFrameModes(base int, err error) {
+	for i := len(vm.Stack) - 1; i >= base; i-- {
+		vm.leaveFrameModes(vm.Stack[i], err)
+	}
+}
+
+// returnFrameModes is leaveFrameModes on RETURN: a @min violation becomes
+// the error the frame returns with.
+func (vm *VM) returnFrameModes(f *Frame, inst bytecode.Instruction) error {
+	if f.modes == nil {
+		return nil
+	}
+	if err := vm.leaveFrameModes(f, nil); err != nil {
+		return vm.errWrap(f, "", err, inst)
+	}
+	return nil
+}

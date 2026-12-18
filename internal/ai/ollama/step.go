@@ -352,6 +352,7 @@ func (c *Client) Step(ctx context.Context, req *ai.Request) (*ai.Response, error
 		v1 := openai.NewClient("ollama",
 			openai.WithBaseURL(strings.TrimRight(c.endpoint, "/")+"/v1"),
 			openai.WithHTTPClient(&http.Client{Timeout: ollamaV1Timeout()}),
+			openai.WithReasoningProvider("ollama"),
 		)
 		r2 := *req
 		r2.Model = bareModel(req.Model)
@@ -370,6 +371,11 @@ func (c *Client) Step(ctx context.Context, req *ai.Request) (*ai.Response, error
 			logOllamaResponse(resp)
 		}
 		return resp, err
+	}
+
+	think, rErr := resolveOllamaThink(req)
+	if rErr != nil {
+		return nil, rErr
 	}
 
 	// Translate req.Messages → wire.Message[], threading tool calls/results.
@@ -440,6 +446,7 @@ func (c *Client) Step(ctx context.Context, req *ai.Request) (*ai.Response, error
 	chatReq := &wire.ChatRequest{
 		Model:    bareModel(req.Model),
 		Messages: messages,
+		Think:    think,
 		Options:  options,
 	}
 	if req.ResponseFormat == "json" {

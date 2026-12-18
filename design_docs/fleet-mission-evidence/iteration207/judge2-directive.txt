@@ -1,0 +1,35 @@
+MISSION-ROLE: evaluator
+Complete this handshake in YOUR OWN pi session before judge work or report/mutation writes.
+1. Use the read tool to read CLAUDE.md completely in the evaluator worktree.
+2. Classify this task as independent evaluation under the supplied approved design and sprint plan. This is an unattended mission stage: do not run `ailang messages`.
+3. Call the session_protocol_ack tool with {} and verify its result reports acked=true.
+4. Only after that success, perform the supplied independent evaluation and write its report.
+Controller-provided triage is context, not evidence that this session completed the protocol.
+If a prerequisite or acknowledgement fails, report the exact missing step or tool error and stop this attempt. This is a role transport failure for the existing fallback route, never a judge verdict. Do not loop on denied writes, remove extensions, or bypass the guard.
+
+
+## Task-specific context (fleet mission iteration 207, ROUND 2)
+
+Evaluator worktree (your own isolated slot, detached at the reviewed commit): /Users/voightkampff/.ailang-slots/ailang/fleet/judge-2
+Reviewed commit: a01fe7a8d687e4cf89e26590d696944cd9f71b2b (branch fleet/i207-pi-run-batched-fingerprint). Its parent a25c7fc99 was judged PASS 88 in round 1; the round-1 report is `.iter207-round1-judge.md` in the worktree (context, not evidence). The whole change against dev is `git diff 898853dc9 HEAD`; the round-2 delta is `git show HEAD`.
+
+The round-2 delta was written by the CONTROLLER (Anthropic Opus) in response to round-1 finding NB-1: `fp_classify` in scripts/mission_pi_run.sh now tests `"$1$f"` (prefix + name, the path the batch actually reads) instead of `"$f"`, plus new arm TEST 9.11 and a changelog wording change. You are the independent judge of that delta, and of whether the whole change is still sound with it.
+
+## What to evaluate (sprint-evaluator rubric: score out of 100, 70 to pass)
+1. Does the delta close NB-1: a --workdir below the top level whose relative path contains a newline must still see an in-place edit of an untracked file? Reproduce it yourself on a scratch repo with the HEAD runner's helpers. Also check a prefix with a leading quote and one with a CR in it.
+2. Does the delta change anything for the ordinary case (empty prefix, or a benign subdirectory prefix)? With an empty prefix `"$1$f"` equals `"$f"`; with a benign prefix, could the guard now route a name differently than before? Is the per-entry route still handed the RELATIVE name (`fp_hash_entry "$f"`), which is correct from the workdir?
+3. Is TEST 9.11 non-vacuous? Run the HEAD suite against the round-1 runner (`git show a25c7fc99:scripts/mission_pi_run.sh` as a scratch copy; the suite finds the runner as `$HERE/mission_pi_run.sh` and the runner needs `tools/launchd/lib` and `tools/pi-extensions` beside its `scripts/` dir, inside a git worktree, so symlink those two dirs into a scratch tree under `.judge-scratch/` in YOUR worktree). Expected: TEST 9.11 fails there and passes at HEAD.
+4. Run the full suite at HEAD under a clean env: `cd /Users/voightkampff/.ailang-slots/ailang/fleet/judge-2 && env -i HOME="$HOME" PATH="$PATH" USER="$USER" TMPDIR="${TMPDIR:-/tmp}" /bin/bash scripts/test_mission_pi_run.sh` (a few minutes; write output to a file and poll it in a bounded loop if your tool limits command time). Report the summary line.
+5. At least 3 mutants of the delta (scratch copies only): e.g. revert to `"$f"`, guard only `"$1"`, drop the `*$'\n'*` pattern. For each: arms that failed, killed yes/no.
+6. shellcheck base (898853dc9) vs HEAD on scripts/mission_pi_run.sh: any new finding codes? Is the changelog fragment accurate?
+
+Do NOT run `make test-launchd-drivers`.
+
+## Scratch discipline
+Keep ALL scratch under `.judge-scratch/` in your worktree, keep it small (never a whole-repo copy), and delete it entirely before you finish, leaving only your report.
+
+## Waiting rule
+Prefer foreground commands. If anything runs in the background, poll its artifact inside a bounded `date +%s` loop and wait in-turn. A Monitor is an event stream, not a wait; nothing will re-invoke you when it fires, so never end your turn announcing a wait.
+
+## Report
+Write your report to `/Users/voightkampff/.ailang-slots/ailang/fleet/judge-2/iter207-judge2-report.md` and also print it as your final message: VERDICT (PASS or FAIL) and SCORE /100 on the first line; blocking findings; non-blocking findings; the suite summary line; the TEST 9.11 base-vs-HEAD result; your mutant table; shellcheck comparison; your single STRONGEST OBJECTION to landing this change.

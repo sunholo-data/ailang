@@ -74,9 +74,11 @@ func TestAnthropicEffortLevel(t *testing.T) {
 		{ReasoningEffortLow, "low", true},
 		{ReasoningEffortMedium, "medium", true},
 		{ReasoningEffortHigh, "high", true},
+		{ReasoningEffortXHigh, "xhigh", true},
+		{ReasoningEffortMax, "max", true},
 		{ReasoningEffortOff, "", false},
 		{"", "", false},
-		{"xhigh", "", false}, // not in this resolver's vocabulary
+		{"ultra", "", false}, // not in this resolver's vocabulary
 	} {
 		got, ok := AnthropicEffortLevel(tt.effort)
 		if got != tt.want || ok != tt.wantOK {

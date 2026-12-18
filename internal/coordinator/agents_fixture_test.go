@@ -51,7 +51,7 @@ var ratifiedRoleMigrations = map[string]string{
 
 // expectedRoleHead is what a role must resolve to today: the deleted table's
 // head, carried through any ratified migration.
-func expectedRoleHead(tableHead string) string {
+func expectedRoleHead(role, tableHead string) string {
 	// Follow the chain: each ratified upgrade is recorded as one hop from its predecessor.
 	for hops := 0; hops < len(ratifiedRoleMigrations); hops++ {
 		to, ok := ratifiedRoleMigrations[tableHead]
@@ -59,6 +59,10 @@ func expectedRoleHead(tableHead string) string {
 			break
 		}
 		tableHead = to
+	}
+	// Only the planner moved to Astra on 2026-12-11.
+	if role == "planner" && tableHead == "gpt-6.2-sol" {
+		return "gpt-6.3-astra"
 	}
 	return tableHead
 }
@@ -122,7 +126,7 @@ func TestCloudAgents_RegistryMatchesTheDeletedRoutingTable(t *testing.T) {
 			continue
 		}
 		checkedRoles++
-		if exp := expectedRoleHead(want[0]); got != exp {
+		if exp := expectedRoleHead(a.Role, want[0]); got != exp {
 			t.Errorf("agent %q role %q: registry says %q, the deleted table said %q "+
 				"(expected %q after ratified migrations) — M7 was supposed to be inert",
 				a.ID, a.Role, got, want[0], exp)
@@ -149,7 +153,7 @@ func TestCloudAgents_RegistryMatchesTheDeletedRoutingTable(t *testing.T) {
 				continue
 			}
 			checkedRoles++
-			if exp := expectedRoleHead(want[0]); got != exp {
+			if exp := expectedRoleHead(a.Role, want[0]); got != exp {
 				t.Errorf("agent %q role %q WITHOUT its pin: registry says %q, the deleted "+
 					"table said %q (expected %q after ratified migrations) — M7 is not "+
 					"inert on the role path", a.ID, a.Role, got, want[0], exp)

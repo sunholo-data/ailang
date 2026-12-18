@@ -94,6 +94,7 @@ func Compile(prog *stmt.Program) (*bytecode.BytecodeImage, error) {
 			NumParams: uint8(len(fd.Params)),
 			File:      fd.File,
 			Line:      fd.Line,
+			Frame:     frameModeOf(fd.FrameMode),
 		}
 		idx := img.AddPrototype(proto)
 		funcIdx[canonical] = idx
@@ -115,6 +116,7 @@ func Compile(prog *stmt.Program) (*bytecode.BytecodeImage, error) {
 		proto := img.Prototypes[funcIdx[canonicalFuncName(fd.Module, fd.Name)]]
 
 		if fd.LowerError != "" {
+			proto.Frame = nil
 			proto.EvalOnly = true
 			proto.EvalReason = fd.LowerError
 			continue
@@ -177,6 +179,7 @@ func Compile(prog *stmt.Program) (*bytecode.BytecodeImage, error) {
 			proto.NestedProtos = nil
 			proto.NumRegs = 0
 			proto.NumCaptures = 0
+			proto.Frame = nil // the evaluator pushes the frame itself
 			proto.EvalOnly = true
 			proto.EvalReason = compileErr.Error()
 		} else {

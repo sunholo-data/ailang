@@ -1,0 +1,54 @@
+MISSION-ROLE: planner
+
+You are the PLANNER for fleet mission iteration 184 (repo sunholo-data/ailang; this worktree is a detached checkout of origin/dev b79857dc7). Produce ONE file: `plan_iter184.md` at the worktree root. Do NOT edit any other file. Do NOT run any git write operation (add/commit/stash/checkout/reset). The controller owns all git operations.
+
+## The ticket (filed by the stapledon mission, iteration 153, 2026-12-07 22:40Z; signature `skill:weekly-report-lookup-picks-copy-without-mission`, 1 slot, blocking none)
+
+`.claude/skills/mission-control/resources/gate-5-retro.md`, rotation step 2 ("Open the new thread with last week in one screen", around lines 206-224), picks the FIRST `mission-weekly-report.py` whose `--help` output mentions `--mission`. Lookup order: `tools/mission-weekly-report.py` (repo-local; absent in stapledons-godot and ailang-world), then `$HOME/dev/sunholo-data/ailang-motoko/tools/mission-weekly-report.py`, then `$HOME/dev/sunholo-data/ailang/tools/mission-weekly-report.py`. The ailang-motoko copy is a stale checkout (last commit 2026-09-30): it passes the `--help` check but its mission list is hard-coded, so `--mission stapledon` exits 1 with "unknown mission 'stapledon'; expected one of ['v1', 'world', 'motoko']" and writes 0 bytes. The snippet's fail-soft arm then posts nothing and says only "generated but did not post", so the weekly opener is silently skipped for every mission that copy does not know.
+
+## Controller's first-party measurements (outside any sandbox, today, at b79857dc7)
+
+For each copy, `python3 <copy> --mission <m>`:
+- driver pin `$MISSION_DRIVER_ROOT/tools/mission-weekly-report.py`: `--help` mentions --mission; stapledon rc 0 2953 B; fleet rc 0 2083 B; v1 rc 0 2166 B.
+- `~/dev/sunholo-data/ailang-motoko/tools/...`: `--help` mentions --mission; stapledon rc 1 0 B; fleet rc 1 0 B; v1 rc 0 2128 B.
+- `~/dev/sunholo-data/ailang/tools/...`: same as the pin (rc 0, 2953 / 2083 / 2166 B).
+So the `--help` check passes all three copies and cannot tell them apart; only running the copy for the specific mission can.
+- `.agents/skills/mission-control/resources/gate-5-retro.md` is byte-identical to the `.claude/` copy (`cmp` silent), and `tools/launchd/test_agents_skills_sync.sh` enforces mirrors. The executor's sandbox may not be able to write under `.agents/`; the controller will copy the edited `.claude/` file over the mirror afterwards. Plan that as a controller step.
+- The snippet is untested today; nothing in `make test-launchd-drivers` (`make/test.mk`, `LAUNCHD_SUITES`) exercises it.
+
+## Required design (the controller's choice; the plan specifies it exactly)
+
+1. Keep the snippet inline in `gate-5-retro.md`, wrapped in marker comment lines `# --- WEEKLY OPENER START ---` and `# --- WEEKLY OPENER END ---` inside the fenced block, so a test can extract the exact text that missions execute.
+2. Lookup order: `"${MISSION_DRIVER_ROOT:+$MISSION_DRIVER_ROOT/tools/mission-weekly-report.py}"` first (the driver pin, which every mission on the rig runs at origin/dev), then `tools/mission-weekly-report.py`, then the ailang checkout, then the ailang-motoko copy last. An empty candidate (MISSION_DRIVER_ROOT unset) is skipped.
+3. Capability = GENERATION for this mission, not `--help`: for each existing candidate, `rm -f` the output file first, run `python3 "$c" --mission "$MISSION_NAME" > "$WK" 2>/dev/null`, and accept the candidate only when rc is 0 AND `$WK` is non-empty (`[ -s ]`). The first accepted candidate wins; its already-generated file is what gets posted (no second run).
+4. Output path `WK="${TMPDIR:-/tmp}/wk-$MISSION_NAME.md"` (so a test can redirect it with TMPDIR). Post with `gh issue comment "<new>" --repo "${MISSION_REPO:-sunholo-data/ailang}" --body-file "$WK"` exactly as today; keep the `"<new>"` placeholder text.
+5. Fail-soft is unchanged: no capable copy prints a loud line that names every candidate tried and its rc/bytes (so the reason is not swallowed) and continues; a post failure prints the existing "did not post (non-fatal)" line and continues. The snippet never exits non-zero and never aborts the rotation.
+6. Update property (d) prose ("CAPABILITY, NOT EXISTENCE") to say the check is now per-mission generation, with this ticket's measurement (the motoko copy passed `--help` and failed `--mission stapledon` rc 1 / 0 B; stapledon iteration 153) in one or two sentences, and why the pin is first. Keep (a), (b), (c) intact; adjust (b) only if it now misdescribes the lookup.
+7. Bash 3.2 + BSD tools (the rig shell is /bin/bash 3.2.57: no `declare -A`, no `${v,,}`, no `mapfile`). No new environment variables beyond reading MISSION_DRIVER_ROOT / MISSION_NAME / MISSION_REPO / TMPDIR / HOME, which the snippet already uses or which are standard.
+
+## New test `scripts/test_mission_weekly_opener.sh` (in fleet Authority as `scripts/test_mission_*`), wired into `LAUNCHD_SUITES` in `make/test.mk`
+
+It must extract the snippet from `.claude/skills/mission-control/resources/gate-5-retro.md` between the two markers (fail LOUDLY with rc 1 if either marker is missing or the extracted block is empty: an extraction that finds nothing must never pass) and run it under `/bin/bash` in a disposable temp dir with: HOME=<tmp>/home holding fake `dev/sunholo-data/ailang/tools/mission-weekly-report.py` and `dev/sunholo-data/ailang-motoko/tools/mission-weekly-report.py`; MISSION_DRIVER_ROOT=<tmp>/pin with its own fake copy; CWD = a temp "repo" directory with or without `tools/`; TMPDIR=<tmp>/t; a stub `gh` first on PATH that records its argv and the body-file contents into the temp dir and exits with a configurable rc. Fake copies are tiny python3 scripts that print a distinctive marker naming themselves (for example `REPORT-FROM-PIN`), or exit 1 with 0 bytes for unknown missions (the motoko shape, and its `--help` mentions --mission), or exit 0 with 0 bytes. Every assertion is an OBSERVATION of the stub's recorded argv/body or the snippet's stdout; nothing writes outside the test's own temp dir, and the test never touches `$HOME/.ailang/state`, the real `/tmp/wk-*.md`, or any real checkout. Arms, at minimum:
+ (a) Ticket repro: motoko-shaped copy present, pin copy good → the posted body is the pin's marker.
+ (b) Capability, not order: the FIRST candidate (pin) is the motoko shape (rc 1, 0 B, `--help` mentions --mission) and a later candidate is good → the later candidate's body is posted.
+ (c) A candidate that exits 0 with 0 bytes is skipped.
+ (d) MISSION_DRIVER_ROOT unset → the empty candidate is skipped and a later copy is used.
+ (e) No capable copy → `gh` is never invoked, the loud line names the candidates, the snippet's rc is 0.
+ (f) Stale artifact: pre-seed `$TMPDIR/wk-<mission>.md` with a STALE marker while every candidate fails → `gh` is never invoked (proves the `rm -f` before each attempt).
+ (g) `gh` stub exits 1 → the non-fatal line is printed and the snippet's rc is 0.
+ (h) Mutation (non-vacuity): apply a sed to an extracted copy that restores the old `--help`-grep capability check (or the old order), prove with `cmp` that the mutant differs from the original, and show arm (a) or (b) goes red under it. Say which arms the mutant reddens.
+State the expected pass count.
+
+## What the plan must specify
+
+1. The design in five sentences or fewer, plus any objection you can MEASURE from the code or prose (for example: does any other place — `docs/internal/harness-upgrade-runbook.md`, the driver, another resource file — describe this lookup and need the same update? grep `mission-weekly-report`). If you think a requirement is wrong, say why with evidence; do not silently change it.
+2. The exact replacement snippet for `gate-5-retro.md` (show the full fenced block, before and after) and the exact prose edits.
+3. The full test script (or its exact structure with every arm's setup and assertion), and the exact `make/test.mk` line.
+4. A changelog fragment `changelogs/unreleased/2026-12-08-weekly-opener-per-mission-capability.md` (see `changelogs/unreleased/README.md`; a `### Fixed — …` section; end with a plain sentence naming the ticket signature).
+5. The exact gate list for the executor with expected results: `/bin/bash scripts/test_mission_weekly_opener.sh` rc 0 with the pass count; the mutation arm red; `bash -n` on the new script; shellcheck on the new script with no findings (or name any you accept and why); `make check-changelog` rc 0; `/bin/bash tools/launchd/test_agents_skills_sync.sh` (expected to FAIL until the controller syncs the `.agents` mirror — say so). `make test-launchd-drivers` and the driver dry-runs are run by the controller outside the sandbox.
+
+Acceptance criteria must be observations, never writes outside the test's own disposable temp dir.
+
+## Sandbox notes
+
+You run in a write sandbox with no network. Any gate you run here that fails on a permission/socket denial is UNINFORMATIVE UNDER SANDBOX; label it that way. If you run a background command, poll its output file inside a bounded `date +%s` loop; a Monitor is not a wait and nothing will re-invoke you, so never end your turn announcing that you are waiting. Keep the plan concise (under ~200 lines). Your final message should be a 5-line summary of the plan.

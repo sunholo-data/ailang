@@ -1,0 +1,14 @@
+# Row 94 re-measure, fleet iteration 205 (2026-12-18). internal/pipeline per job log, ANSI stripped, fetched via gh api --allow-escape-sequences .../actions/jobs/<id>/logs
+# Log-shape controls: every CI test log 165-167 KB with 6 '--- PASS' lines; passing macOS logs 5.9-6.0 MB with 27,156 '--- PASS' lines; the failed macOS leg 5.76 MB with 26,460 (stopped at the timeout).
+# New rows only: the two dev heads merged after iteration 204's series. 898853dc9 is the merge of #2824 (fleet record, docs only) onto 6a0f1dbec, so both heads carry the same Go tree.
+
+## A. CI 'test' job (required), budget go test -timeout 660s (.github/workflows/ci.yml)
+50142198687 6a0f1dbec success job=154617230492 :: internal/pipeline 632.164s (96% of budget)
+50142731652 898853dc9 success job=154619118045 :: internal/pipeline 616.616s (93% of budget)   [the run is red on the required 'lint' job, not on 'test']
+
+## C. Build and Release, Build macos-latest (two legs per run), budget go test -timeout 900s (.github/workflows/build.yml)
+50142198512 6a0f1dbec success  job=154617230191 ok 804.887s (89.4%) | job=154617230276 ok 798.945s (88.8%)
+50142731573 898853dc9 FAILURE  job=154619116757 ok 753.579s (83.7%) | job=154619117331 FAIL 900.766s (100%, `panic: test timed out after 15m0s`; running test at the alarm: TestQualifiedTypes/std_json_qualified_simple_type, 0s, so not attributable to that test)
+# 1 of these 2 runs failed on the timeout, on a docs-only merge. Same Go tree, four Mac legs: 753.6 / 798.9 / 804.9 / 900.8 s.
+# Rolling: 3 of the last 13 dev Build and Release runs failed on this package (re-derived from the API at 2026-12-18 ~02:00Z: `gh run list --workflow 'Build and Release' --branch dev --limit 13`, judge-confirmed). 18 of 26 legs >= 89% is cumulative: iterations 203+204's 22-leg count (16) plus this file's 4 legs (2).
+# Linux: both heads >= 93% (632.2 s, 616.6 s). Same Go tree twice, 15.5 s apart.

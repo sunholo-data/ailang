@@ -67,12 +67,21 @@ func buildPiArgsWithSession(model string, task *executor.Task, directive, sessio
 	// text is the system turn the fine-tune is trained on (tools/finetune), so it is
 	// one constant, never assembled per run.
 	if task.MinimalHarnessContext {
-		args = append(args, "--system-prompt", LeanSystemPrompt, "--no-skills", "--no-prompt-templates")
-		if !task.IsolateFromAmbientContext {
-			args = append(args, "--no-context-files")
-		}
+		args = append(args, "--system-prompt", LeanSystemPrompt)
 		if !task.IsolateFromProjectExtensions {
 			args = append(args, "--no-extensions")
+		}
+	}
+
+	// No ambient discovery for the lean lane AND for every agent eval (#2154,
+	// D-TRIAGE-79 = A): the skills catalog (~3.6k tokens measured 2026-11-06),
+	// prompt templates and context files are whatever is installed on the machine,
+	// so an eval result must not depend on them. pi's system prompt and tool set
+	// stay as they are for an ordinary eval. Pi eval baseline boundary: 2026-12-15.
+	if task.MinimalHarnessContext || task.EvalRun {
+		args = append(args, "--no-skills", "--no-prompt-templates")
+		if !task.IsolateFromAmbientContext {
+			args = append(args, "--no-context-files")
 		}
 	}
 
@@ -97,6 +106,10 @@ func buildPiArgsWithSession(model string, task *executor.Task, directive, sessio
 		return nil, err
 	}
 	args = append(args, containmentArgs...)
+
+	for _, p := range config.PiExtraExt() {
+		args = append(args, "-e", p)
+	}
 
 	args = append(args, directive)
 	return args, nil

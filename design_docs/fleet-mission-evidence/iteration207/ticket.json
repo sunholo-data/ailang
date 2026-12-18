@@ -1,0 +1,21 @@
+{
+  "signature": "slow:pi-run-untracked-fingerprint:per-file-hash",
+  "slots_lost": 1,
+  "blocking": "none",
+  "missions": [
+    "world"
+  ],
+  "first_seen": "2026-12-18T14:05:36.775961Z",
+  "last_seen": "2026-12-18T14:05:36.775961Z",
+  "message_ids": [
+    "inbox_1797602736775_2006cd3c"
+  ],
+  "latest": {
+    "mission": "world",
+    "iteration": 558,
+    "signature": "slow:pi-run-untracked-fingerprint:per-file-hash",
+    "blocking": "none",
+    "evidence": "mission-world iteration 558 (2026-12-18), evaluator lane pi:openrouter/minimax/minimax-m3 via scripts/mission_pi_run.sh\n\nSymptom: the judge's pi session settled at 14:50 (ndjson last event `agent_settled`, stopReason stop, report on disk),\nbut the wrapper had not written its verdict 15+ minutes later.\n\nMechanism (read in the pinned driver): mission_pi_run.sh:294 fingerprints the worktree after the run with\n  git ls-files -o --exclude-standard -z | while IFS= read -r -d '' _f; do git hash-object -- \"$_f\" ...\ni.e. one `git hash-object` process per untracked file.\n\nMeasured: the judge followed its directive and made 12 disposable repo copies under .judge/ (git archive of the\ntracked tree, 8,061 files each) -> ~97k untracked files -> ~97k process spawns. `git ls-files -o` sat at 0% CPU\n(blocked on the pipe) for 14+ minutes while the loop hashed. Load average 8-15 (shared rig, controller fence legs).\n\nImpact: slot wall-time only; the verdict is unaffected. Iteration 557's judge (fewer copies) finished in 429 s total.\nWorkaround: none applied (harness path). Suggested direction, not applied: hash in one batched pass with a\nper-entry fallback only for the entries the batch rejects, or exclude the evaluator's own .judge/ scratch from the\nfingerprint, or fingerprint with `git status --porcelain --untracked-files=all` + mtimes.\n",
+    "workaround": "none"
+  }
+}

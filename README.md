@@ -22,7 +22,7 @@
 
 AILANG is a purely functional, effect-typed language designed as a **deterministic execution substrate** for AI-generated code. Every construct has deterministic semantics that can be reflected, verified, and serialized.
 
-**[Documentation](https://ailang.sunholo.com/)** | **[Examples](https://ailang.sunholo.com/docs/examples)** | **[Live Demos](https://www.sunholo.com/ailang-demos/)** | **[Vision](https://ailang.sunholo.com/docs/vision)** | **[Benchmarks](https://ailang.sunholo.com/docs/benchmarks/performance)**
+**[Documentation](https://ailang.sunholo.com/)** | **[Examples](https://ailang.sunholo.com/docs/examples)** | **[Live Demos](https://www.sunholo.com/ailang-demos/)** | **[Vision](https://ailang.sunholo.com/docs/vision)** | **[Benchmarks](https://ailang.sunholo.com/docs/benchmarks/performance)** | **[AILANG 12B Model](https://ailang.sunholo.com/docs/benchmarks/os-model-leaderboard#ailang-12b-v100-fine-tune-short-prompt--parallel-swarm-benchmark)**
 
 ---
 
@@ -74,6 +74,27 @@ Codex reads this repository's [`AGENTS.md`](AGENTS.md) automatically, whether or
 not the plugin is installed. The plugin adds the reusable AILANG skills and MCP
 tools; `AGENTS.md` supplies repository-specific workflows and guardrails.
 
+### With Local Open-Weight Models (AILANG 12B)
+
+**AILANG 12B** (`v1.0.0`, Apache 2.0) is an open-weight local model fine-tuned on compiler- and Z3-verified AILANG code, based on Gemma 4 12B (*Gemma is a trademark of Google LLC*). Internalizing AILANG's syntax, effect system, and contract conventions compresses the teaching prompt `13×` (`27,000 → 2,000` tokens via `ailang prompt --version ft-compact-v1`) while keeping native vision, audio, tool-calling, and thinking intact — reaching `1,686` Coding Agent ELO at `3.3×–4.7×` faster local wall-clock and scaling `3.23×` across `4` parallel `16k`-context streams in `29 GB` unified memory:
+
+```bash
+# 32 GB+ Mac / Linux GPU (>=16 GB VRAM) via Ollama (16k context & compact AILANG prompt preloaded)
+ollama run marked/ailang-gemma-4-12b "Write an AILANG module with a pure mergeSort(xs: [int]) -> [int] function and print mergeSort([38, 27, 43, 3, 9, 82, 10])."
+
+# 16–24 GB Apple Silicon laptop via mlx_lm.server (7.3 GiB 4-bit base + 525 MB BF16 LoRA = 7.4–8.9 GB peak RAM; enable_thinking=true required)
+HF_HUB_DISABLE_XET=1 hf download Sunholo/ailang-gemma-4-12b-mlx-4bit --include "lora/*" "ft-compact-v1.md" --local-dir ./ailang-12b-lora
+mlx_lm.server --model mlx-community/gemma-4-12b-it-4bit --adapter-path ./ailang-12b-lora/lora --chat-template-args '{"enable_thinking": true}' --port 8080
+
+# 64–128 GB Mac Studio: serve 4 parallel 16k-context streams for multi-package swarms (29 GB GPU)
+OLLAMA_NUM_PARALLEL=4 OLLAMA_CONTEXT_LENGTH=16384 OLLAMA_FLASH_ATTENTION=1 OLLAMA_KV_CACHE_TYPE=q8_0 ollama serve
+```
+
+- **Ollama Hub (`32 GB+` Macs / `>=16 GB` VRAM, `-q mxfp8`, `16k` ctx preloaded):** [`marked/ailang-gemma-4-12b`](https://ollama.com/marked/ailang-gemma-4-12b)
+- **Hugging Face (BF16 multimodal + LoRA + `Modelfile`):** [`Sunholo/ailang-gemma-4-12b`](https://huggingface.co/Sunholo/ailang-gemma-4-12b)
+- **Hugging Face (Apple Silicon MLX — `11.4 GiB` fused for `32 GB+` Macs + `lora/` for `7.3 GiB` on `16–24 GB` Macs):** [`Sunholo/ailang-gemma-4-12b-mlx-4bit`](https://huggingface.co/Sunholo/ailang-gemma-4-12b-mlx-4bit)
+- **Benchmarks & Swarm ELO Routing:** [Local Model Leaderboard](https://ailang.sunholo.com/docs/benchmarks/os-model-leaderboard) · [Parallel Throughput & Package Swarms](https://ailang.sunholo.com/docs/finetuning/parallel-swarms)
+
 ### What the Agent Package Provides
 
 - **CLI integration** - Skills and tools use the separately installed `ailang` executable
@@ -100,7 +121,7 @@ See [ailang_bootstrap](https://github.com/sunholo-data/ailang_bootstrap) for det
 The installer detects your OS and architecture automatically. To pin a release:
 
 ```bash
-curl -fsSL https://ailang.sunholo.com/install.sh | VERSION=v0.64.1 bash
+curl -fsSL https://ailang.sunholo.com/install.sh | VERSION=v1.0.0 bash
 ```
 
 <details>
@@ -173,7 +194,7 @@ Int -> Int
 - **Type inference** - Hindley-Milner with row polymorphism
 - **Effect system** - Capability-based security (IO, FS, Net, Clock, AI)
 - **Deterministic** - Replayable execution, structured traces
-- **AI-first** - Designed for machine reasoning, not human convenience
+- **AI-first** - Designed for machine reasoning, not human convenience, with Z3-checked `requires`/`ensures` contracts, inline `tests [...]`, and shared-checkout multi-agent package isolation (`ailang pkg claim`, `ailang pkg quality`, `ailang pkg checkpoint`)
 - **LSP** - `ailang lsp --stdio` ships in the binary: diagnostics, hover types, go-to-def, references, document symbols. One-command VS Code install: `ailang editor install vscode` ([guide](https://ailang.sunholo.com/docs/guides/lsp))
 
 Learn more: [Why AILANG?](https://ailang.sunholo.com/docs/vision) | [No Loops Design](https://ailang.sunholo.com/docs/reference/no-loops) | [Go Interop](https://ailang.sunholo.com/docs/guides/go-interop) | [Stability Promise (1.x)](https://ailang.sunholo.com/docs/reference/stability)

@@ -1,0 +1,26 @@
+MISSION-ROLE: executor
+
+You are the sprint-executor for fleet-mission iteration 196 (unattended; no human present). Do not run `ailang messages`.
+
+Working tree (an isolated mission slot; branch fleet/i196-evaluator-reroute-ration at 285f332a5): /Users/voightkampff/.ailang-slots/ailang/fleet/exec-1
+Work ONLY inside that directory. Do NOT run any git write operation (no commit, no add, no checkout, no stash, no reset, no push, no branch). The controller commits after reviewing your diff.
+
+## Task
+Implement EXACTLY the approved plan at /tmp/fleet_i196/plan.md (read it first, completely). Summary: fix `tools/launchd/resolve-role-spawn.sh` so the evaluator `generator-equals-judge` reroute walks `MISSION_EVALUATOR_FALLBACK` under the same eligibility rules as the anthropic-unavailable branch (trim, skip empty, skip over-ration, skip executor model/family), with claude:* and bare aliases eligible, falling back to the existing `refuse fail-closed:evaluator-collision-no-fallback`. Do it through ONE shared helper `_rs_first_eligible` used by both branches, as written in the plan. Add arms R39–R47 to `tools/launchd/test_mission_routing.sh` exactly as in the plan. Edit `.claude/skills/mission-control/resources/gate-3-route.md` per plan §4, then run `tools/launchd/sync-agents-skills.sh` so the `.agents/skills/...` mirror matches. Add the changelog fragment from plan §5.
+
+Constraints: bash 3.2 (the rig's /bin/bash is 3.2.57 — no associative arrays, no ${v,,}, no mapfile). Keep the resolver's contract: exactly one stdout line, exit 0. Do not change any file outside: tools/launchd/resolve-role-spawn.sh, tools/launchd/test_mission_routing.sh, .claude/skills/mission-control/resources/gate-3-route.md, .agents/skills/mission-control/resources/gate-3-route.md, changelogs/unreleased/2026-12-13-evaluator-reroute-ration-gate.md. If you believe the plan is wrong somewhere, implement the plan anyway and report the disagreement with evidence.
+
+## Verification you must run (ALL under a clean env — the parent shell exports MISSION_* variables that already break 3 unrelated arms):
+1. `/bin/bash -n tools/launchd/resolve-role-spawn.sh`
+2. `env -i HOME="$HOME" PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" /bin/bash tools/launchd/test_mission_routing.sh` — expect 155 passed, 0 failed. Paste the summary line.
+3. Prove the new arms bite: copy the ORIGINAL resolver (`git show HEAD:tools/launchd/resolve-role-spawn.sh > /tmp/fleet_i196/resolver_base.sh`), and run the new arms against it by pointing the suite at it on a scratch copy (do NOT use git checkout on any file). Report which of R39–R47 fail against the base (the plan predicts 7 fail; R40 and R46 pass).
+4. Mutation drills from plan §3 — each mutant on a SCRATCH COPY of the patched resolver under /tmp/fleet_i196/mut/<name>/ (never edit the real file for a mutant, never git checkout). For each mutant record: mutant, arms that failed, killed yes/no. If the suite hard-codes the resolver path, copy the needed tools/launchd files into a scratch dir so the suite runs the mutant.
+5. shellcheck, no NEW finding vs base for both shell files: `git show HEAD:<f> | shellcheck -s bash -f gcc -` vs `shellcheck -f gcc <f>`; compare code counts per file.
+6. `make check-changelog`
+Do NOT run `make test-launchd-drivers` (the controller runs it; it takes ~10 min).
+
+## Waiting rule
+If you start anything in the background, poll its artifact inside a bounded `date +%s` loop and wait in-turn. A Monitor is an event stream, not a wait; nothing will re-invoke you when it fires, so never end your turn announcing a wait. Prefer foreground commands.
+
+## Final report
+Write your report to /tmp/fleet_i196/executor-report.md AND print it as your final message: files changed (with `git diff --stat`), the full `git diff` of the resolver, verification outputs (exact summary lines), base-vs-patched arm table, mutant table, shellcheck counts, any deviation from the plan.

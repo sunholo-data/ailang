@@ -84,19 +84,23 @@ func (p *Parser) bareAssignmentError(varName string) *ParserError {
 
 // ParserError represents a structured parser error with fix suggestions
 type ParserError struct {
-	Code        string
-	Message     string
-	Pos         ast.Pos
-	NearToken   lexer.Token
-	Expected    []lexer.TokenType
-	Fix         string // Deprecated: use Suggestions instead
-	Suggestions []string
-	HelpURL     string
-	Confidence  float64
+	Code          string
+	Message       string
+	Pos           ast.Pos
+	NearToken     lexer.Token
+	Expected      []lexer.TokenType
+	Fix           string // Deprecated: use Suggestions instead
+	Suggestions   []string
+	HelpURL       string
+	Confidence    float64
+	SourceExcerpt string // Compact 3-line source window attached to primary error only
 }
 
 func (e *ParserError) Error() string {
 	msg := fmt.Sprintf("%s at %s: %s", e.Code, e.Pos, e.Message)
+	if e.SourceExcerpt != "" {
+		msg += "\n" + e.SourceExcerpt
+	}
 
 	// Add suggestions if available
 	if len(e.Suggestions) > 0 {
@@ -287,6 +291,8 @@ func (p *Parser) noPrefixParseFnError(t lexer.TokenType) {
 		}
 
 		fix += "\n\nSuggested workaround: Try simplifying nested constructs or using let bindings."
+	} else if t == lexer.COMMA || t == lexer.FARROW {
+		fix = `Unexpected "," or "=>" outside a match/call/list — check whether an extra "}" on the preceding line closed an outer match or block early.`
 	}
 
 	err := NewParserError(
@@ -300,8 +306,19 @@ func (p *Parser) noPrefixParseFnError(t lexer.TokenType) {
 	p.errors = append(p.errors, err)
 }
 
-// Errors returns parser errors
+// Errors returns parser errors, attaching a compact 3-line source excerpt to
+// the primary (first) ParserError when lexer source is available.
 func (p *Parser) Errors() []error {
+	if p.l != nil {
+		for _, err := range p.errors {
+			if pe, ok := err.(*ParserError); ok {
+				if pe.SourceExcerpt == "" && pe.Pos.Line > 0 {
+					pe.SourceExcerpt = p.l.FormatSourceWindow(pe.Pos.Line, pe.Pos.Column)
+				}
+				break
+			}
+		}
+	}
 	return p.errors
 }
 

@@ -14,6 +14,7 @@ import std/string (replace)
 -- List benchmark suites and runs, optionally filtered to a since_version cutoff.
 @route("POST", "/api/mcp/benchmarks_list")
 @mcp_name("benchmarks_list")
+@experimental
 @mcp_title("List benchmark runs")
 @mcp_hints("readOnly", "idempotent")
 export func benchmarksList(sinceVersion: string) -> Json ! {Env, FS} =
@@ -23,6 +24,7 @@ export func benchmarksList(sinceVersion: string) -> Json ! {Env, FS} =
 -- Output: {passes: [...], fails_by_category: {...}, total_cost}
 @route("POST", "/api/mcp/benchmarks_for_model")
 @mcp_name("benchmarks_for_model")
+@experimental
 @mcp_title("Benchmarks for a model")
 @mcp_hints("readOnly", "idempotent")
 export func benchmarksForModel(model: string, version: string) -> Json ! {Env, FS} =
@@ -36,6 +38,7 @@ export func benchmarksForModel(model: string, version: string) -> Json ! {Env, F
 -- cost and failures by category. Model names are as benchmarks_list gives them.
 @route("POST", "/api/mcp/benchmarks_compare")
 @mcp_name("benchmarks_compare")
+@experimental
 @mcp_title("Compare two models on benchmarks")
 @mcp_hints("readOnly", "idempotent")
 export func benchmarksCompare(modelA: string, modelB: string) -> Result[Json, string] ! {Env, FS} =

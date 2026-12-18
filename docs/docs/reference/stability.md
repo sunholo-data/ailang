@@ -45,10 +45,11 @@ This follows the same carve-outs as Rust 1.0 ("we reserve the right to fix compi
 
 | Area | Stable | Experimental | Internal | Source of truth |
 |------|-------:|-------------:|---------:|-----------------|
-| Stdlib modules | 17 | 31 | 3 | `std/STABILITY.toml` (module tiers) + `@experimental` (25 functions) → `.stdlib-golden/` |
-| CLI commands | 19 | 29 | 46 | `cmd/ailang` dispatch table → [CLI Reference](/docs/reference/cli) |
+| Stdlib modules | 17 | 32 | 3 | `std/STABILITY.toml` (module tiers) + `@experimental` (25 functions) → `.stdlib-golden/` |
+| CLI commands | 19 | 28 | 46 | `cmd/ailang` dispatch table → [CLI Reference](/docs/reference/cli) |
 | Package surface | 12 | 10 | 1 | `internal/pkg` manifest + lockfile code |
-| Hosted MCP tools | 24 | 5 | 0 | `mcp_tools/`, `executor_tools/`, `executor_oauth/`, built-in `submit_feedback` |
+| Hosted MCP tools | 24 | 4 | 0 | `mcp_tools/`, `executor_tools/`, `executor_oauth/`, built-in `submit_feedback` |
+| Error codes | 93 | 0 | 0 | `internal/errors` registry → [`error_codes.json`](#error-codes) |
 
 ## Syntax surface
 
@@ -61,9 +62,10 @@ Canonical syntax is defined by `ailang prompt` (`ailang prompt --version-active`
 
 ## Stdlib surface
 
-`make freeze-stdlib` writes `.stdlib-golden/` for top-level `std/*.ail` modules (`make verify-stdlib` checks `49` stdlib interfaces); `std/ai/streaming` and `std/stream/bridge` are subdirectory Experimental modules.
+`make freeze-stdlib` writes `.stdlib-golden/` for top-level `std/*.ail` modules (`make verify-stdlib` checks `50` stdlib interfaces); `std/ai/streaming` and `std/stream/bridge` are subdirectory Experimental modules.
 
-- **Stable contract:** export names, types, class constraints (`"constraints"`), literal-carrying numeric variables (`"literals"`), and effect rows.
+- **Stable contract:** export names, types, class constraints (`"constraints"`), literal-carrying numeric variables (`"literals"`), and effect rows, including the rows of callback parameters (`"type_rows"`, e.g. `mapE`'s `((a)->b!{c},list[a])->list[b]!{c}`).
+- **Enforced in CI:** `make check-stable-surface` compares every Stable export with the goldens at the last final release tag. Removing one, changing its type or effect row, adding a constructor to a Stable type, or lowering its tier fails the build; re-freezing the goldens does not get past it, because the baseline is read from the tag. New exports, new modules and Experimental → Stable pass. A break that is accepted anyway — a soundness fix, for instance — needs an entry in [`stability/overrides.yaml`](https://github.com/sunholo-data/ailang/blob/dev/stability/overrides.yaml) naming the export, the baseline, the reason, the issue and who approved it; the entry expires when the next final release becomes the baseline, and release notes list every entry. The gate itself is an AILANG program, [`tools/stable_surface/`](https://github.com/sunholo-data/ailang/tree/dev/tools/stable_surface): the rules are a pure module with a test per rule, run on every change by the binary being built.
 - **Tier metadata:** module tiers live in [`std/STABILITY.toml`](https://github.com/sunholo-data/ailang/blob/dev/std/STABILITY.toml) and per-function `@experimental` annotations surface in `ailang iface` and `ailang docs`.
 - **`show` guarantee:** `show` is total, deterministic across evaluator and VM, and injective per type without NaN or functions (top-level strings unquoted; nested strings escaped; functions print `<function>`). `std/string.showPreview` is Stable with `std/string` (`…(+N chars)`).
 
@@ -89,10 +91,11 @@ Canonical syntax is defined by `ailang prompt` (`ailang prompt --version-active`
 | `std/datetime` | Pure date and time operations | 4 examples |
 | `std/set` | Immutable sets with deterministic order | ⚠ close call — newer (3 examples, 1 benchmark), but its surface mirrors `std/map` |
 
-### Experimental stdlib (31)
+### Experimental stdlib (32)
 
 | Module | Purpose | Why Experimental |
 |--------|---------|------------------|
+| `std/args` | Pure CLI argument parser (`parse`, `usage`, `formatError`) | new in v1.1.0; surface may evolve before promoting to Stable |
 | `std/ai` | AI as a typed effect (`call`, `callJson`, `step`) | surface still changing along with the agent loop (20 examples) |
 | `std/ai/streaming` | Token streaming for configured AI providers | subdirectory module, outside the freeze gate; narrow usage |
 | `std/net` | HTTP client, plus pure `parseUrl` / `parseQuery` | ⚠ close call — widely used (17 examples), but security- and format-sensitive; the `Url` record shape may change |
@@ -171,11 +174,13 @@ User packages may still apply Experimental `@deprecated("replacement")` (`TC_DEP
 
 Command tiers match `cmd/ailang/commands.go` and [CLI Reference](/docs/reference/cli) (`make check-cli-docs`). Grouped top-level aliases and compatibility spellings (`ailang install` → `ailang pkg install`) inherit their canonical command's tier.
 
+- **Enforced in CI:** each command's tier lives in code (`cmd/ailang/command_tiers.go`, held equal to the tables below by a test), and `.surface-golden/cli.json` records every command with the spellings that reach it. `make check-stable-surface` fails when a Stable command disappears, loses a spelling (a group alias such as `ailang install`, or a `pkg` verb) or loses its tier, compared with the last final release. **Flags are not gated yet**: `--help` output is not uniform across commands, so a removed flag of a Stable command is caught only by review.
+
 ### Stable CLI (19)
 
 | Command | Listed in | Also accepted | What it does |
 |---------|-----------|---------------|--------------|
-| `check` | top | `ai-check` | Type-check a file or directory; `--verify` adds contract verification |
+| `check` | top | `ai-check` | Type-check every file or directory given; `--verify` adds contract verification |
 | `docs` | top | — | Stdlib module documentation |
 | `help` | top | — | Help for ailang, a group or a command |
 | `init` | top | — | Scaffold a package (`init package`) or web app. ⚠ close call — it writes the Stable manifest; the web-app template may change |
@@ -346,6 +351,8 @@ Served by `serve-api` over `mcp_tools/`, `executor_tools/`, `executor_oauth/`, a
 
 For **Stable** tools, the promise covers tool name, input schema, hints, and response envelope (`{served_for, data}` / `{ok, exit_code, stdout, stderr, truncated}` / `ailang_check`'s `verification` field).
 
+- **Enforced in CI:** `.surface-golden/mcp.json` records each tool as `tools/list` returns it from the three deployments (docs, IAM executor, OAuth executor): its parameters and their types, which are required, its hints, and which deployments list it. A tool is Experimental when its export carries `@experimental`. `make check-stable-surface` fails when a Stable tool disappears or leaves a deployment, loses or re-types a parameter, gains a required one, changes its hints or loses its tier. New tools, new optional parameters and relaxed requirements pass. Descriptions may change. The response envelope is covered by the tools' own tests, not by this gate.
+
 ### Stable MCP tools (24)
 
 | Tool | Source | What it does |
@@ -375,7 +382,7 @@ For **Stable** tools, the promise covers tool name, input schema, hints, and res
 | `roadmap` | `mcp_tools/design.ail` | ⚠ close call — as above |
 | `executor_whoami` | `executor_oauth/oauth.ail` | ⚠ close call — the signed-in account, served only on `/mcp/connect/` at `executor.ailang.sunholo.com` |
 
-### Experimental MCP tools (5)
+### Experimental MCP tools (4)
 
 | Tool | Source | Why Experimental |
 |------|--------|------------------|
@@ -383,6 +390,12 @@ For **Stable** tools, the promise covers tool name, input schema, hints, and res
 | `benchmarks_for_model` | `mcp_tools/benchmarks.ail` | ⚠ close call — as above |
 | `benchmarks_compare` | `mcp_tools/benchmarks.ail` | ⚠ close call — as above |
 | `submit_feedback` | built-in (`internal/apiserver/feedback_tool.go`) | ⚠ close call — the only write tool; rate-limited, and egress depends on deployment configuration |
+
+## Error codes
+
+Every code in the error registry (`internal/errors`, published as `error_codes.json` with each release) is Stable: in 1.x a code is never removed and never moves to another category, so a CI script or an agent that matches on `PAR001` or `IMP010` keeps working. New codes may be added. A code's summary, fix hint and message text are wording and may change.
+
+- **Enforced in CI:** `.surface-golden/error_codes.json` records every code with its category, and `make check-stable-surface` fails when one is removed or recategorised compared with the last final release.
 
 ## Support Window
 

@@ -807,6 +807,80 @@ Rows 196 and 224 cover minting. The allowance cap of 10 sessions a day per prese
 per stage, shared by the lead and its workers. It does not fit one session per agent: arm F used
 28 agents.
 
+## Chess run 9 (2026-12-11, interim): AILANG 12B as the package worker does not hold tier 0
+
+**Question.** Can AILANG 12B (`marked/ailang-gemma-4-12b:v1.1.0`, $0, local) replace Haiku as
+the swarm's tier-0 package worker? Arm F, chess requests 1–5, Opus lead, ladder
+`12B → Haiku → Opus`. Binary v1.0.0 `32083c8`, pinned outside the repo.
+
+**Set-up, so the runs are about the model and not the rig:**
+- The rig's ollama serves `OLLAMA_NUM_PARALLEL=1`. Parallel workers would queue on one decode
+  slot, which measures the queue, not the swarm. The 12B arms use a private ollama on
+  `127.0.0.1:11436` with 4 slots at 16k context (`PILOT_OLLAMA_URL`). The rig's own
+  configuration is unchanged.
+- Motoko worker lane (`motoko:<model>`, new): motoko_agent PR #13 (`ollama_12b` profile, the
+  profile the 12B's 75% held-out Core score was measured in), checked out at `7809c481` in its
+  own worktree `~/dev/mk-12b`. The rig's eval checkout is untouched. One local patch forwards
+  `OLLAMA_HOST` to motoko's runtime child (its environment allowlist drops it). The ft-compact-v1
+  teaching prompt goes in the system role, as eval-suite sends it.
+- Pi worker lane (`pi:<model>`, landed `50cb05e39`): the lean lane the 12B was trained on.
+- The pilot now posts a cooperative-yield request before waiting for the rig lock. The
+  background filler otherwise held the lock for hours, and a poller never won a gap.
+
+**The control replicates run 8.** Haiku workers (c9h): all 5 requests pass the hidden tests,
+21/21 packages done at tier 0, 1,436 s, $4.20 ($3.76 lead, $0.43 workers). Run 8 arm F:
+1,507 s, $4.65. The lead is ~90% of the swarm's cost, so a $0 worker can save at most ~10%.
+The 12B's case is local, private, $0 work, not a large cost cut.
+
+**12B through motoko: 0 of 4 attempts produced a green checkpoint (requests 1–2 so far).** The
+ladder escalated every one to Haiku, so every request still passed, at about 2.7× the
+stage-1 time (484 s vs 177 s). What the transcripts show:
+
+| Attempt | What the 12B did |
+|---|---|
+| v1 `cli` (workdir = package) | Printed a whole new `cli.ail` in chat and stopped after 1 step. Motoko's exit judge accepted it: it checks only that the workspace compiles, and todo bodies compile. |
+| v1 `san` (workdir = package) | Wrote `san/san.ail` relative to `san/` (a nested copy), then sent `WriteFile` with no `path`, then re-read the same file until the 300 s cap. |
+| v2 `cli` (workdir = repo root, package done-check judge) | Never read the existing `cli/cli.ail`. Wrote a new one from scratch with an invented module name (`module cli`) and invented imports (`chess/fen`, not `pkg/chess/fen/fen`). The inline check rightly said `module not found`. It then switched to `benchmark/solution.ail` (sandbox-denied) and read it 23 times until the cap. |
+| v2 `san` | Reasoned for 300 s (392 reasoning deltas, two stream idle-timeout retries) without one tool call. |
+
+**Can't we just tell the swarm to work in the package?** We do. Every worker prompt says which
+package it owns, its absolute path, that the lead has already written the interface with
+`unreachable("todo: …")` bodies, and to replace those bodies without changing signatures.
+Haiku follows that 21 times out of 21. Every chess package is a single existing file
+(17–427 lines), so this isn't multi-file work. The task is to **edit an existing file inside a
+repository of packages**. The 12B overrides the instruction with what it was trained on:
+- **Training distribution.** `mix-pilot7-g2d` has 958 examples. Every file path in them is under
+  `benchmark/` (1,202 path references), and 2 mention `ailang.toml`. EditFile appears in 447,
+  always on `benchmark/solution.ail`. The model never saw an episode that starts by reading a
+  file it didn't write, in a package with dependencies.
+- **The harness reinforces it.** The `ollama_12b` profile's PromptShaper header
+  (`agent_header`) names `benchmark/solution.ail` as the path in every tool example, and says to
+  prefer whole-file `WriteFile` for files under 120 lines.
+- **The exit judge was benchmark-shaped.** "Every `.ail` in the workspace type-checks" can't
+  tell a filled body from a todo. The pilot now gives each motoko attempt a profile copy whose
+  `verify_command` checks this package: no todo left, `ailang check --package .` passes, and
+  HEAD moved off the starting checkpoint.
+
+So far this is a fit problem (training data and harness steering), not a capability ceiling:
+nothing above shows the 12B failing at code it understood. Routing, per PROGRAM.md:
+- **motoko extension:** a task-neutral header (paths from the task, not
+  `benchmark/solution.ail`); a "read before overwrite" rule for files the agent didn't create;
+  the package done-check as an opt-in SolverJudge mode.
+- **training:** package-shaped episodes for the next mix. Open an existing package file with
+  todo bodies, read the neighbours' signatures, `EditFile` the bodies in place, and run
+  `ailang pkg checkpoint`. The pilot's own transcripts (Haiku's 21 successes) are a source.
+- **no AILANG change:** `ailang check <file>` from the repo root resolves package imports
+  correctly. The error the 12B got was true.
+
+**Blog implication.** AILANG 12B is a strong local single-file AILANG solver. It is not yet a
+swarm worker on an existing package repository. With the escalation gate, a 12B-first swarm
+keeps full quality, but it loses time on every package it can't do.
+
+**Still running (results to be appended):** the motoko arm through request 5; the pi-lane arm
+(`c9p`, no motoko header); a same-binary solo baseline (`c9a`). The next arm turns off
+`agent_header` and adds an explicit read-first, edit-in-place instruction, to separate the
+harness's share of the failure from the model's.
+
 ## Roadmap: run swarms under AILANG World (decided 2026-12-06)
 
 Mark's ruling: **test the swarm as designed today, outside World; the long-term home is AILANG

@@ -44,9 +44,13 @@ type destinationPolicy struct {
 	// turn loopback on (redirect hops, Net[scope=public]) — see forTarget.
 	noLoopbackGrant bool
 	// blockPrivate: RFC1918/ULA/link-local/multicast/unspecified are refused.
-	// Net has no override; Stream exposes BlockPrivateIPs (default true).
-	blockPrivate   bool
-	allowedDomains []string
+	// Net has no override for link-local/metadata/loopback; operator-supplied
+	// allowedPrivateCIDRs / allowedPrivateHosts may relax RFC1918/ULA/CGNAT.
+	blockPrivate             bool
+	allowedDomains           []string
+	allowedPrivateCIDRs      []*net.IPNet
+	allowedPrivateHosts      []string
+	targetPrivateHostAllowed bool
 	// refuseProxy (restricted mode, M3): a configured proxy is a named
 	// refusal, never a direct fallback.
 	refuseProxy bool
@@ -77,23 +81,25 @@ func netPolicy(ctx *EffContext) destinationPolicy {
 	// whatever the process setting (serve-api turns both on).
 	public := ctx.NetScopePublic()
 	return destinationPolicy{
-		kind:             "NET",
-		secureSchemes:    []string{"https"},
-		insecureSchemes:  []string{"http"},
-		allowHTTP:        n.AllowHTTP,
-		allowLocalhost:   n.AllowLocalhost && !public,
-		allowMetadata:    n.AllowMetadata && !public,
-		lockedBy:         publicLock(public),
-		noLoopbackGrant:  public,
-		blockPrivate:     true,
-		allowedDomains:   n.AllowedDomains,
-		refuseProxy:      n.RefuseProxy,
-		sensitiveHeaders: append(append([]string{}, defaultSensitiveHeaders...), n.SensitiveHeaders...),
-		maxRedirects:     n.MaxRedirects,
-		lookupIP:         n.lookupIP,
-		dialContext:      n.dialContext,
-		proxySelector:    n.proxySelector,
-		tlsClientConfig:  n.tlsClientConfig,
+		kind:                "NET",
+		secureSchemes:       []string{"https"},
+		insecureSchemes:     []string{"http"},
+		allowHTTP:           n.AllowHTTP,
+		allowLocalhost:      n.AllowLocalhost && !public,
+		allowMetadata:       n.AllowMetadata && !public,
+		lockedBy:            publicLock(public),
+		noLoopbackGrant:     public,
+		blockPrivate:        true,
+		allowedDomains:      n.AllowedDomains,
+		allowedPrivateCIDRs: parsePrivateCIDRs(n.AllowedPrivateCIDRs),
+		allowedPrivateHosts: parsePrivateHosts(n.AllowedPrivateHosts),
+		refuseProxy:         n.RefuseProxy,
+		sensitiveHeaders:    append(append([]string{}, defaultSensitiveHeaders...), n.SensitiveHeaders...),
+		maxRedirects:        n.MaxRedirects,
+		lookupIP:            n.lookupIP,
+		dialContext:         n.dialContext,
+		proxySelector:       n.proxySelector,
+		tlsClientConfig:     n.tlsClientConfig,
 	}
 }
 
@@ -237,19 +243,34 @@ func (p destinationPolicy) validateIP(ip net.IP) error {
 	if !p.blockPrivate {
 		return nil
 	}
+	// Cloud metadata endpoints (169.254.169.254 and AWS IPv6 fd00:ec2::254)
+	// are checked BEFORE private CIDR/host allowlists so an operator CIDR
+	// such as fd00::/8 or 169.254.0.0/16 can NEVER admit metadata.
+	if IsCloudMetadata(ip) {
+		if p.allowMetadata {
+			return nil
+		}
+		if ip.IsLinkLocalUnicast() {
+			return p.errf(code, "link-local IP blocked: %s (%s)", ip, p.overrideHint("use --net-allow-metadata for cloud metadata server"))
+		}
+		return p.errf(code, "cloud metadata IP blocked: %s (%s)", ip, p.overrideHint("use --net-allow-metadata for cloud metadata server"))
+	}
 	if ip.IsPrivate() {
-		return p.errf(code, "private IP blocked: %s (no override available)", ip)
+		if p.isPrivateIPAllowed(ip) {
+			return nil
+		}
+		return p.errf(code, "private IP blocked: %s (use --net-allow-private-cidrs or --net-allow-private-hosts to enable)", ip)
 	}
 	if IsSharedAddressSpace(ip) {
-		return p.errf(code, "shared-address-space IP blocked (100.64.0.0/10, CGNAT/Tailscale): %s (no override available)", ip)
+		if p.isPrivateIPAllowed(ip) {
+			return nil
+		}
+		return p.errf(code, "shared-address-space IP blocked (100.64.0.0/10, CGNAT/Tailscale): %s (use --net-allow-private-cidrs or --net-allow-private-hosts to enable)", ip)
 	}
 	if IsThisNetwork(ip) {
 		return p.errf(code, "this-network IP blocked (0.0.0.0/8): %s", ip)
 	}
 	if ip.IsLinkLocalUnicast() {
-		if p.allowMetadata && ip.Equal(net.IPv4(169, 254, 169, 254)) {
-			return nil
-		}
 		return p.errf(code, "link-local IP blocked: %s (%s)", ip, p.overrideHint("use --net-allow-metadata for cloud metadata server"))
 	}
 	if ip.IsUnspecified() {
@@ -352,10 +373,27 @@ func (p destinationPolicy) forRedirectHop() destinationPolicy {
 	p.allowMetadata = false
 	p.blockPrivate = true
 	p.noLoopbackGrant = true
+	p.targetPrivateHostAllowed = false
 	if p.lockedBy == "" {
 		p.lockedBy = "redirect hops never reach loopback, link-local or private addresses"
 	}
 	return p
+}
+
+// isPrivateIPAllowed reports whether an RFC 1918 / ULA / CGNAT address is
+// explicitly permitted by the operator's private-host or private-CIDR
+// allowlist. Cloud metadata, loopback, and link-local are rejected before
+// this is ever consulted.
+func (p destinationPolicy) isPrivateIPAllowed(ip net.IP) bool {
+	if p.targetPrivateHostAllowed {
+		return true
+	}
+	for _, cidr := range p.allowedPrivateCIDRs {
+		if cidr.Contains(ip) {
+			return true
+		}
+	}
+	return false
 }
 
 // publicLock is the lockedBy reason for a Net[scope=public] frame.

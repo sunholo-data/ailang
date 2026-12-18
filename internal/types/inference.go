@@ -51,10 +51,11 @@ type InferenceContext struct {
 	// module-level binding (`func` → LetRec, top-level `let` → Let), which
 	// keeps full generalization; see literalWithhold.
 	declRoot core.CoreExpr
-	// unionFrames and selfTypes resolve effect-union operands inside a lambda
-	// (#1958 F-A1/F-A2); see typechecker_effect_union.go.
+	// unionFrames, selfTypes, and selfLambdas resolve effect-union operands
+	// inside a lambda (#1958 F-A1/F-A2); see typechecker_effect_union.go.
 	unionFrames []*unionFrame
 	selfTypes   []Type
+	selfLambdas map[uint64]int
 	// singleValues: let-bound bindings kept at one numeric type for all their
 	// uses (numeric_diagnostics.go, #2378).
 	singleValues []singleValueNote
@@ -80,6 +81,17 @@ type InferenceContext struct {
 	// derivedEqs are the indices in constraints of equalities a resolved
 	// choice added (a diagnostic dry run re-derives them).
 	derivedEqs []int
+	// M-TYPECHECK-ANNOTATED-SCC-BUDGET: incremental SolveConstraints cache.
+	// constraints is append-only, so equalities and decided deferred constraints
+	// in constraints[:solvedIdx] are folded into solvedSub once and extended
+	// incrementally on subsequent SolveConstraints calls.
+	solvedSub     Substitution
+	solvedIdx     int
+	solvedPending []*fieldAccess
+	// extraSub holds disjoint substitutions produced by isolated child contexts
+	// (e.g., split fully-annotated LetRec bindings) so the enclosing declaration
+	// applies them to CoreTI and applicationEffects once at finalization.
+	extraSub Substitution
 }
 
 // TypeConstraint represents a constraint to be solved (TypeEq, RowEq,

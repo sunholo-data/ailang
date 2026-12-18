@@ -299,6 +299,32 @@ func TestClient_NewHandler(t *testing.T) {
 	}
 }
 
+func TestHandler_Step_UnsetMaxTokensOmitsCap(t *testing.T) {
+	var received generateRequest
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&received); err != nil {
+			t.Errorf("decode request: %v", err)
+		}
+		resp := generateResponse{
+			Candidates: []candidate{{
+				Content:      content{Parts: []part{{Text: "ok"}}},
+				FinishReason: "STOP",
+			}},
+		}
+		json.NewEncoder(w).Encode(resp)
+	}))
+	defer server.Close()
+
+	client := NewClient("test-key", WithBaseURL(server.URL))
+	handler := ai.NewHandler(client, "gemini-99-unregistered")
+	if _, err := handler.Step("", []ai.Message{{Role: "user", Content: "Write 900 words"}}, nil); err != nil {
+		t.Fatalf("Step() error = %v", err)
+	}
+	if received.GenerationConfig != nil && received.GenerationConfig.MaxOutputTokens != 0 {
+		t.Errorf("MaxOutputTokens = %d, want 0 (omitted so thinking model uses native limit)", received.GenerationConfig.MaxOutputTokens)
+	}
+}
+
 func TestClient_BuildURL_APIKey(t *testing.T) {
 	client := NewClient("test-key")
 	url, err := client.buildURL("gemini-2.5-flash")

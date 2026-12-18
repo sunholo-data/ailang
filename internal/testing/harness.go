@@ -28,6 +28,10 @@ import (
 //
 // Output: Core expression that evaluates all tests and returns tuple of actuals
 func BuildInlineTestHarness(binding core.RecBinding, tests []TestCase) (core.CoreExpr, error) {
+	return buildInlineTestHarness(binding, tests, nil)
+}
+
+func buildInlineTestHarness(binding core.RecBinding, tests []TestCase, imports map[string]core.GlobalRef) (core.CoreExpr, error) {
 	if len(tests) == 0 {
 		// No tests - return unit
 		return &core.Lit{
@@ -85,8 +89,9 @@ func BuildInlineTestHarness(binding core.RecBinding, tests []TestCase) (core.Cor
 		inputExpr := tupleExpr.Elements[0]
 
 		// Build function call: functionName(input)
-		// For multi-arg functions, input will be a tuple we need to pass as multiple args
-		functionCall, err := buildFunctionCall(binding.Name, inputExpr)
+		// For multi-arg functions, input will be a tuple we need to pass as multiple args;
+		// for 1-param functions, keep a tuple input as the single argument.
+		functionCall, err := buildFunctionCall(binding.Name, inputExpr, testCase.ParamCount, imports)
 		if err != nil {
 			return nil, err
 		}
@@ -118,7 +123,7 @@ func BuildInlineTestHarness(binding core.RecBinding, tests []TestCase) (core.Cor
 // Handles both single-arg and multi-arg function calls.
 // IMPORTANT: Core Lambda can have multiple params, so App should pass all args at once,
 // not as curried applications.
-func buildFunctionCall(functionName string, inputExpr ast.Expr) (core.CoreExpr, error) {
+func buildFunctionCall(functionName string, inputExpr ast.Expr, paramCount int, imports map[string]core.GlobalRef) (core.CoreExpr, error) {
 	funcVar := &core.Var{
 		CoreNode: core.CoreNode{
 			NodeID: nextNodeID(),
@@ -126,14 +131,14 @@ func buildFunctionCall(functionName string, inputExpr ast.Expr) (core.CoreExpr, 
 		Name: functionName,
 	}
 
-	// The arguments: a tuple of two or more is a multi-argument call,
-	// f(a, b, c) = App(f, [a, b, c]); anything else is the one argument
+	// The arguments: multi-param functions spread tuple inputs across parameters;
+	// 1-param functions keep a tuple input as the single argument
 	// (ast.RowCallArgs, shared with the compiler's row check, #2232).
-	inputs := ast.RowCallArgs(inputExpr)
+	inputs := ast.RowCallArgs(inputExpr, paramCount)
 	args := make([]core.CoreExpr, len(inputs))
 	for i, elem := range inputs {
 		var err error
-		args[i], err = astExprToCore(elem)
+		args[i], err = astExprToCoreWithImports(elem, imports)
 		if err != nil {
 			return nil, err
 		}
@@ -312,6 +317,10 @@ func BuildRequiresPropertyHarnessFromCore(params []EnsuresParam, predicateCore c
 //
 // All cluster bindings are in scope via the shared LetRec.
 func BuildClusterTestHarness(cluster *PureCluster, tests []TestCase) (core.CoreExpr, error) {
+	return buildClusterTestHarness(cluster, tests, nil)
+}
+
+func buildClusterTestHarness(cluster *PureCluster, tests []TestCase, imports map[string]core.GlobalRef) (core.CoreExpr, error) {
 	if len(tests) == 0 {
 		// No tests - return unit
 		return &core.Lit{
@@ -364,7 +373,7 @@ func BuildClusterTestHarness(cluster *PureCluster, tests []TestCase) (core.CoreE
 		inputExpr := tupleExpr.Elements[0]
 
 		// Call the function under test (not dependencies)
-		functionCall, err := buildFunctionCall(cluster.FuncName, inputExpr)
+		functionCall, err := buildFunctionCall(cluster.FuncName, inputExpr, testCase.ParamCount, imports)
 		if err != nil {
 			return nil, err
 		}

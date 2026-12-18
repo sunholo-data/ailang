@@ -72,3 +72,34 @@ func TestValidate_ReportsAllProblemsNotJustTheFirst(t *testing.T) {
 		}
 	}
 }
+
+// TST-12B-01
+func TestValidate_DefaultMicroragAndFineTuneFields(t *testing.T) {
+	good := &ModelsConfig{Models: map[string]ModelConfig{
+		"ft-ok": {
+			APIName:               "marked/ailang-gemma-4-12b:v1.1.0",
+			Provider:              "ollama",
+			DefaultPromptVersion:  "ft-compact-v1",
+			DefaultMicrorag:       "off",
+			MinimalHarnessContext: true,
+		},
+	}}
+	if err := good.Validate(); err != nil {
+		t.Fatalf("valid fine-tune defaults rejected: %v", err)
+	}
+
+	bad := &ModelsConfig{Models: map[string]ModelConfig{
+		"ft-bad": {
+			APIName:         "marked/ailang-gemma-4-12b:v1.1.0",
+			Provider:        "ollama",
+			DefaultMicrorag: "maybe",
+		},
+	}}
+	err := bad.Validate()
+	if err == nil {
+		t.Fatal("expected Validate to reject default_microrag=\"maybe\"")
+	}
+	if !strings.Contains(err.Error(), "default_microrag") {
+		t.Errorf("expected error mentioning default_microrag; got %v", err)
+	}
+}

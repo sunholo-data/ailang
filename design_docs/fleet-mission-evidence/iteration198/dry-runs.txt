@@ -1,0 +1,28 @@
+dry_healthy.log:[2026-12-13 21:01:12] codex model 'gpt-6.3-astra' unusable: quota-limited
+dry_healthy.log:[2026-12-13 21:01:12] codex planner lane -> falling back to 'pi:ollama/kimi-k3.1-pro:cloud' for this fire (model 'gpt-6.3-astra')
+dry_healthy.log:[2026-12-13 21:01:12] codex model 'gpt-6.2-sol' unusable: quota-limited
+dry_healthy.log:[2026-12-13 21:01:18] codex executor lane -> falling back to 'claude:claude-sonnet-5-5' for this fire (model 'gpt-6.2-sol')
+dry_healthy.log:[2026-12-13 21:01:35] pi:ollama/kimi-k3.1-pro:cloud probe: pi exited 0 but the provider refused — lane unusable (rc=2): 429: {"message":"you (<account>) have reached your weekly usage limit, upgrade for higher limits: <url> or add usage c
+dry_healthy.log:[2026-12-13 21:01:35] pi model 'ollama/kimi-k3.1-pro:cloud' unusable: probe failed (rc=2)
+dry_healthy.log:[2026-12-13 21:01:35] pi probe output: {"type":"auto_retry_end","success":false,"attempt":3,"finalError":"429: {\"message\":\"you (<account>) have reached your weekly usage limit, upgrade for higher limits: <url> or add usage credits: <url>
+dry_healthy.log:[2026-12-13 21:01:35] pi planner lane 'ollama/kimi-k3.1-pro:cloud' unusable -> advancing to 'pi:openrouter/moonshotai/kimi-k3.1-pro'
+dry_healthy.log:[2026-12-13 21:01:35] pi:openrouter/moonshotai/kimi-k3.1-pro quota admission blocked; skipping inference probe
+dry_healthy.log:[2026-12-13 21:01:35] pi model 'openrouter/moonshotai/kimi-k3.1-pro' unusable: probe failed (rc=75)
+dry_healthy.log:[2026-12-13 21:01:35] pi probe output: Pi quota admission blocked (over ration or observation unavailable)
+dry_healthy.log:[2026-12-13 21:01:35] pi planner lane -> falling back to opus for this fire (model 'openrouter/moonshotai/kimi-k3.1-pro')
+dry_healthy.log:[2026-12-13 21:01:41] DRY RUN ok: mission=stapledon repo-slug=sunholo-data/stapledons-godot doc=design_docs/stapledon-mission.md workdir=/Users/voightkampff/.ailang-slots/ailang/fleet/exec-1 pidfile=/Users/voightkampff/.ailang/state/mission
+dry_healthy.log:rc=0
+dry_degraded.log:[2026-12-13 21:02:11] codex model 'gpt-6.3-astra' unusable: quota-limited
+dry_degraded.log:[2026-12-13 21:02:11] codex planner lane -> falling back to 'pi:ollama/kimi-k3.1-pro:cloud' for this fire (model 'gpt-6.3-astra')
+dry_degraded.log:[2026-12-13 21:02:11] codex model 'bogus' unusable: quota-limited
+dry_degraded.log:[2026-12-13 21:02:17] codex executor lane -> falling back to 'claude:claude-sonnet-5-5' for this fire (model 'bogus')
+dry_degraded.log:[2026-12-13 21:02:35] pi:ollama/kimi-k3.1-pro:cloud probe: pi exited 0 but the provider refused — lane unusable (rc=2): 429: {"message":"you (<account>) have reached your weekly usage limit, upgrade for higher limits: <url> or add usage c
+dry_degraded.log:[2026-12-13 21:02:35] pi model 'ollama/kimi-k3.1-pro:cloud' unusable: probe failed (rc=2)
+dry_degraded.log:[2026-12-13 21:02:35] pi probe output: {"type":"auto_retry_end","success":false,"attempt":3,"finalError":"429: {\"message\":\"you (<account>) have reached your weekly usage limit, upgrade for higher limits: <url> or add usage credits: <url>
+dry_degraded.log:[2026-12-13 21:02:35] pi planner lane 'ollama/kimi-k3.1-pro:cloud' unusable -> advancing to 'pi:openrouter/moonshotai/kimi-k3.1-pro'
+dry_degraded.log:[2026-12-13 21:02:35] pi:openrouter/moonshotai/kimi-k3.1-pro quota admission blocked; skipping inference probe
+dry_degraded.log:[2026-12-13 21:02:35] pi model 'openrouter/moonshotai/kimi-k3.1-pro' unusable: probe failed (rc=75)
+dry_degraded.log:[2026-12-13 21:02:35] pi probe output: Pi quota admission blocked (over ration or observation unavailable)
+dry_degraded.log:[2026-12-13 21:02:35] pi planner lane -> falling back to opus for this fire (model 'openrouter/moonshotai/kimi-k3.1-pro')
+dry_degraded.log:[2026-12-13 21:02:40] DRY RUN ok: mission=stapledon repo-slug=sunholo-data/stapledons-godot doc=design_docs/stapledon-mission.md workdir=/Users/voightkampff/.ailang-slots/ailang/fleet/exec-1 pidfile=/Users/voightkampff/.ailang/state/mission
+dry_degraded.log:rc=0

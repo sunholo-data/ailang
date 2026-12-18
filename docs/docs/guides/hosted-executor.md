@@ -13,8 +13,9 @@ agent, run on our infrastructure inside a locked-down sandbox, plus the AILANG d
 https://executor.ailang.sunholo.com/mcp/connect/
 ```
 
-Sign in with any Google account whose email address is verified. The executor keeps your Firebase
-user ID, the OAuth client you signed in through, and digests (not copies) of the tokens it issued
+Sign in with Google or GitHub, through Sunholo Auth (`ailang.auth.sunholo.com`); the email
+address on the account must be verified. The executor keeps your Sunholo Auth user ID, the OAuth
+client you signed in through, and digests (not copies) of the tokens it issued
 you, each until it expires.
 
 It is also the reference example of an AILANG service published as a connector: everything on this
@@ -75,7 +76,8 @@ Verified 2026-11-11.
 
    ![Add custom connector: Sign in when needed, and Claude's published identity](/img/connectors/claude-ai-02-connector-auth-settings.png)
 
-3. The first tool call opens the executor's sign-in page: sign in with Google and **Allow**. Every
+3. The first tool call opens the executor's page: choose **Sign in and allow**, then sign in with
+   Google or GitHub on the Sunholo sign-in page. Every
    tool is read-only, so **Always allow** under Tool permissions is safe.
 
    ![Tool permissions for the executor connector: 28 read-only tools](/img/connectors/claude-ai-04-tool-permissions.png)
@@ -105,8 +107,8 @@ ordinary chat.
 
    ![Connect the plugin](/img/connectors/chatgpt-web-02-connect-plugin.png)
 
-3. The executor's own page asks you to sign in with Google and allow chatgpt.com. It shows which
-   app is asking and where the code goes.
+3. The executor's own page shows which app is asking (chatgpt.com) and where the code goes. Choose
+   **Sign in and allow**, then sign in with Google or GitHub on the Sunholo sign-in page.
 
    ![The executor's consent page: chatgpt.com wants to run AILANG code in the hosted sandbox](/img/connectors/chatgpt-web-03-oauth-allow.png)
 
@@ -160,15 +162,16 @@ how long; the [terms of use](../legal/terms.md) cover using them.
 | What you see | Why, and what to do |
 |---|---|
 | The sign-in page says the request has expired or was already used | Each sign-in link works once, for 10 minutes. Start the connection again from the assistant. |
-| "This account's email address is not verified" | The executor accepts only verified email addresses. Use another Google account. |
-| Sign-in with Google does nothing | The page signs in through a pop-up. Allow pop-ups for `executor.ailang.sunholo.com` and try again. |
+| "This account's email address is not verified" | The executor accepts only verified email addresses. With GitHub, verify the address in GitHub's email settings, or sign in with Google. |
+| "Sign in and allow" does nothing inside the assistant | The sign-in cannot run in an embedded frame. Open the connection link in a full browser tab. |
 | A tool answers "Authentication required: sign in to use this tool." | The assistant has no valid token: reconnect the connector. |
 | HTTP 429, or the assistant reports a rate limit | More than 30 calls a minute from one account. Wait for the `Retry-After` time. |
 | A run ends with a policy refusal | The program asked for a capability the sandbox does not grant (anything but `IO`). Print results instead of writing files or calling the network. |
 | A run is killed after 60 seconds | The sandbox time limit. Make the program smaller or faster. |
 
-**Email sign-in.** The sign-in page also has a "Sign in with email" option. It is only for
-accounts we create by hand (for example, for a directory reviewer): there is no sign-up.
+**Email and password sign-in.** The Sunholo sign-in page also accepts an email and password. It
+is only for accounts we invite by hand (for example, a directory reviewer's): there is no
+password sign-up.
 
 ## Check it yourself
 

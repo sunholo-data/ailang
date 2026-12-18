@@ -97,6 +97,9 @@ func builtinStrSlice(args []bytecode.Value) (bytecode.Value, error) {
 		if start < 0 {
 			start = 0
 		}
+		if end < 0 { // else start = end below goes negative and panics (#2745)
+			end = 0
+		}
 		if end > length {
 			end = length
 		}
@@ -111,6 +114,9 @@ func builtinStrSlice(args []bytecode.Value) (bytecode.Value, error) {
 	length := len(runes)
 	if start < 0 {
 		start = 0
+	}
+	if end < 0 { // else start = end below goes negative and panics (#2745)
+		end = 0
 	}
 	if end > length {
 		end = length
@@ -365,6 +371,20 @@ func builtinStrCharCode(args []bytecode.Value) (bytecode.Value, error) {
 		return bytecode.Value{}, fmt.Errorf("__str_charCode: expected single-character string, got %d characters", utf8.RuneCountInString(str))
 	}
 	return bytecode.NewInt(int64(r)), nil
+}
+
+func builtinStrFromCharCode(args []bytecode.Value) (bytecode.Value, error) {
+	if len(args) != 1 {
+		return bytecode.Value{}, fmt.Errorf("__str_fromCharCode: expected 1 arg, got %d", len(args))
+	}
+	if args[0].Tag != bytecode.TagInt {
+		return bytecode.Value{}, fmt.Errorf("__str_fromCharCode: expected int")
+	}
+	n := args[0].Int
+	if n < 0 || n > utf8.MaxRune || !utf8.ValidRune(rune(n)) {
+		return bytecode.NewString(""), nil
+	}
+	return bytecode.NewString(string(rune(n))), nil
 }
 
 // --- String encoding ---------------------------------------------------------

@@ -107,7 +107,7 @@ jobs:
     - name: Set up Go
       uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
-        go-version: '1.26.11'
+        go-version: '1.26.12'
         cache: true
 
     # uv pins the Python runtime for eval-harness tests (and the weekly eval
@@ -116,7 +116,7 @@ jobs:
     # Python is installed. Update PinnedPythonVersion in
     # internal/eval_harness/python.go if the target moves.
     - name: Set up uv
-      uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
     # Prepare the eval runner's pin before tests poison network access.
     # Keep this request in sync with PinnedPythonVersion in python.go.
@@ -143,6 +143,13 @@ jobs:
 
     - name: Build binaries
       run: make install
+
+    # Same reason, for AILANG registry packages: executor_oauth/ (the OAuth
+    # executor's tool dir) pins registry packages in its ailang.lock, and
+    # TestMCPSurfaceGolden loads it under the poisoned step below. Checking it
+    # here fetches them into ~/.ailang/cache/registry, which that step reads.
+    - name: Prefetch registry packages for executor_oauth/
+      run: '"$(go env GOPATH)/bin/ailang" check executor_oauth/oauth.ail'
 
     # Without z3, every SMT/contract-verification integration test
     # (internal/smt TestSolve_*_Z3, internal/bestof TestZ3VerifyEndToEnd, …)
@@ -304,7 +311,7 @@ jobs:
     - name: Set up Go
       uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
-        go-version: '1.26.11'
+        go-version: '1.26.12'
         cache: true
 
     # uv pins the Python runtime for eval-harness tests (and the weekly eval
@@ -313,7 +320,7 @@ jobs:
     # Python is installed. Update PinnedPythonVersion in
     # internal/eval_harness/python.go if the target moves.
     - name: Set up uv
-      uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
     # Prepare the eval runner's pin before tests poison network access.
     # Keep this request in sync with PinnedPythonVersion in python.go.
@@ -430,6 +437,17 @@ jobs:
 
     - name: Stdlib interface gate self-test
       run: make verify-stdlib-selftest
+
+    # The 1.x promise (m-v1-release-gates §4): verify-stdlib proves the goldens
+    # equal the code; this compares them with the goldens at the last final tag,
+    # so a re-freeze cannot get a removed or re-typed Stable export past CI.
+    # The gate is an AILANG program (tools/stable_surface/) run on the binary
+    # verify-stdlib built. Needs this job's fetch-depth: 0 for the tag.
+    - name: Check the Stable stdlib surface against the last release
+      run: make check-stable-surface STABLE_SURFACE_ARGS=--github
+
+    - name: Stable-surface gate self-test
+      run: make test-check-stable-surface
 
     - name: Examples gate self-test
       run: make verify-examples-gate-selftest
@@ -720,11 +738,11 @@ jobs:
     - name: Set up Go
       uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
-        go-version: '1.26.11'
+        go-version: '1.26.12'
         cache: true
 
     - name: Set up uv (provides Python for eval-harness Python runner tests)
-      uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
     # Prepare the eval runner's pin before tests poison network access.
     # Keep this request in sync with PinnedPythonVersion in python.go.
@@ -841,7 +859,7 @@ jobs:
     - name: Set up Go
       uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
-        go-version: '1.26.11'
+        go-version: '1.26.12'
         cache: true
 
     - name: Build binary
@@ -887,7 +905,7 @@ jobs:
     - name: Set up Go
       uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
-        go-version: '1.26.11'
+        go-version: '1.26.12'
         cache: true
 
     - name: Check code formatting
@@ -976,12 +994,48 @@ jobs:
     - name: Set up Go
       uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
-        go-version: '1.26.11'
+        go-version: '1.26.12'
         cache: true
     - name: Golden-bit and portable-math tests
       run: |
         go test -count=1 -v ./internal/mathx/
         go test -count=1 -run 'TestStdMath|TestFloatKernelsDoNotFuse|TestVMStdMath' ./internal/builtins/ ./internal/vm/
+
+  # The language core and the bytecode VM under the Go race detector
+  # (m-v1-release-gates M7), a required check on dev. About 2 minutes of tests. internal/pipeline and
+  # internal/format are left to the nightly race job (.github/workflows/race.yml),
+  # which runs the whole tree: under -race they take 16 and 9 minutes.
+  race-core:
+    name: race-core
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version: '1.26.12'
+        cache: true
+    - name: Install dependencies
+      run: make deps
+    - name: Download all Go modules (including test dependencies)
+      run: go mod download all
+    - name: Build binaries
+      run: make install
+    - name: Install z3 (SMT solver for contract-verification tests)
+      timeout-minutes: 5
+      run: tools/ci/install_z3.sh
+    - name: Race control (a deliberate race must be reported)
+      run: make race-control
+    - name: go test -race (core)
+      env:
+        HTTP_PROXY: http://127.0.0.1:9
+        HTTPS_PROXY: http://127.0.0.1:9
+        NO_PROXY: localhost,127.0.0.1
+        GOPROXY: 'off'
+      run: make race-core
 
   govulncheck:
     name: govulncheck (vuln gate)
@@ -998,7 +1052,7 @@ jobs:
     - name: Set up Go
       uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
-        go-version: '1.26.11'
+        go-version: '1.26.12'
 
     - name: Install govulncheck
       # Pinned (was @latest): govulncheck v1.4.0 started crashing on `./...`
@@ -1038,7 +1092,7 @@ jobs:
     - name: Set up Go
       uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
-        go-version: '1.26.11'
+        go-version: '1.26.12'
 
     - name: Submit Go dependency snapshot
       env:

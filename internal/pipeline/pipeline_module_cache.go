@@ -34,7 +34,7 @@ func (st *modulePipelineState) prepareCacheLookup(mod *loader.LoadedModule, modI
 	// M-EFFECT-CEILING-REACHABLE: an own-package module's cached verdict was
 	// reached under ONE [effects].max; narrowing the manifest must miss.
 	// ("$" cannot begin a module ID, so this key cannot collide with a dep.)
-	if digest, ok := ceilingCacheDigest(modID); ok {
+	if digest, ok := ceilingCacheDigest(st.cfg.pkg, modID); ok {
 		depDigests["$effects.max"] = digest
 	}
 	// The compiled Core differs by pipeline mode — --release erases Debug

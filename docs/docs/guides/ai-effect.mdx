@@ -156,7 +156,7 @@ ailang run --caps IO,AI --ai <model> --entry main file.ail
   {NPCDialogueExample}
 </CodeBlock>
 
-For deterministic offline testing with `--ai-stub --ai-stub-fixtures fixtures.json`, requests are matched by `sha256` of canonical request bytes (`text` prompt, last `step` message content, or compact sorted JSON for `speech`), with `version: 1` entries (`text`, `image`, `speech`, `tool_calls`, or `error`).
+For deterministic offline testing with `--ai-stub --ai-stub-fixtures fixtures.json`, requests are matched by `sha256` of canonical request bytes (`text` prompt, last `step` message content, or compact sorted JSON for `speech`), with `version: 1` entries (`text`, `image`, `speech`, `media`, `tool_calls`, or `error`). Non-error `text` fixtures also accept optional `finish_reason` (`"stop" | "tool_calls" | "length" | "error"`) and token counts (`input_tokens`, `output_tokens`, `cache_read_input_tokens`, `cache_creation_input_tokens`), replayed through `Step` and `StepWithStream`.
 
 ## Choosing the Right Surface
 

@@ -8,7 +8,7 @@ emit() {
       if [ "${MISSION_ANTHROPIC_AVAILABLE:-1}" = "0" ]; then
         reason=${result#opus }
         printf '%s anthropic-fallback:%s\n' \
-          "${MISSION_PLANNER_ANTHROPIC_FALLBACK:-codex:gpt-5.6-sol}" "$reason"
+          "${MISSION_PLANNER_ANTHROPIC_FALLBACK:-codex:gpt-6.3-astra}" "$reason"
         exit 0
       fi
       ;;

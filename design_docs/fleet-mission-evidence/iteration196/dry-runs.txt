@@ -1,0 +1,9 @@
+dry_healthy.log:[2026-12-13 04:25:54] codex model 'gpt-6.2-sol' unusable: quota-limited
+dry_healthy.log:[2026-12-13 04:25:54] codex planner lane -> falling back to 'pi:ollama/kimi-k3.1-pro:cloud' for this fire (model 'gpt-6.2-sol')
+dry_healthy.log:[2026-12-13 04:26:00] codex executor lane -> falling back to 'claude:claude-sonnet-5-5' for this fire (model 'gpt-6.2-sol')
+dry_healthy.log:[2026-12-13 04:26:25] DRY RUN ok: mission=stapledon repo-slug=sunholo-data/stapledons-godot doc=design_docs/stapledon-mission.md workdir=/Users/voightkampff/.ailang-slots/ailang/fleet/exec-1 pidfile=/Users/voightkampff/.ailang/state/mission-sta
+dry_degraded.log:[2026-12-13 04:26:43] codex model 'gpt-6.2-sol' unusable: quota-limited
+dry_degraded.log:[2026-12-13 04:26:43] codex planner lane -> falling back to 'pi:ollama/kimi-k3.1-pro:cloud' for this fire (model 'gpt-6.2-sol')
+dry_degraded.log:[2026-12-13 04:26:43] codex model 'bogus' unusable: quota-limited
+dry_degraded.log:[2026-12-13 04:26:49] codex executor lane -> falling back to 'claude:claude-sonnet-5-5' for this fire (model 'bogus')
+dry_degraded.log:[2026-12-13 04:27:12] DRY RUN ok: mission=stapledon repo-slug=sunholo-data/stapledons-godot doc=design_docs/stapledon-mission.md workdir=/Users/voightkampff/.ailang-slots/ailang/fleet/exec-1 pidfile=/Users/voightkampff/.ailang/state/mission-st

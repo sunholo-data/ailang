@@ -95,6 +95,16 @@ details.email-signin summary { cursor: pointer; }
       </details>
     </div>
 
+    <!-- OAUTH_LOGIN=realm: the Sunholo sign-in page signs the user in, then
+         returns them straight to the app. -->
+    <div id="realm-prompt" style="display:none">
+      <div class="actions">
+        <button id="realm-btn" class="btn primary" type="button">Sign in and allow</button>
+        <button id="realm-cancel-btn" class="btn" type="button">Cancel</button>
+      </div>
+      <div class="switch">You sign in on the Sunholo sign-in page, with Google, GitHub or a password.</div>
+    </div>
+
     <div id="approve-form" style="display:none">
       <div class="signed-in-as" id="signed-in-as"></div>
       <div class="actions">
@@ -108,8 +118,8 @@ details.email-signin summary { cursor: pointer; }
 
     <div class="info">
       OAuth 2.1 with PKCE. The app gets a token that can only run AILANG code in the sandbox: it has no
-      file, network or environment access, and every run is time-limited. Your Google account and
-      password are never shared with the app. The token lasts an hour and the app renews it while you
+      file, network or environment access, and every run is time-limited. Your sign-in and password
+      are never shared with the app. The token lasts an hour and the app renews it while you
       stay connected; remove the connector in the app to disconnect.
     </div>
     <div class="legal">

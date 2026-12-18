@@ -27,7 +27,7 @@ var (
 )
 
 var (
-	moduleRe = regexp.MustCompile(`^module\s+(std/\w+)`)
+	moduleRe = regexp.MustCompile(`^module\s+(std/\w+(?:/\w+)*)`)
 	exportRe = regexp.MustCompile(`^export\s+(?:pure\s+)?func\s+(\w+)`)
 	typeRe   = regexp.MustCompile(`^export\s+type\s+([A-Z]\w*)`)
 )
@@ -44,20 +44,24 @@ func build() {
 	if err != nil {
 		return // a bad explicit override; the loader reports it loudly
 	}
-	entries, err := fs.ReadDir(root.FS, ".")
-	if err != nil {
-		return
-	}
-	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".ail") {
-			continue
-		}
-		data, err := fs.ReadFile(root.FS, e.Name())
+	_ = fs.WalkDir(root.FS, ".", func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
-			continue
+			return nil
 		}
-		indexFile(data)
-	}
+		if entry.IsDir() {
+			if path != "." && strings.HasPrefix(entry.Name(), ".") {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if strings.HasSuffix(path, ".ail") {
+			data, err := fs.ReadFile(root.FS, path)
+			if err == nil {
+				indexFile(data)
+			}
+		}
+		return nil
+	})
 }
 
 func indexFile(data []byte) {

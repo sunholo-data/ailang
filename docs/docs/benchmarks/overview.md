@@ -16,6 +16,8 @@ This page is the map. Each view answers a different question.
 | Your question | Start here |
 |---|---|
 | Which models are best at AILANG right now? | [Model Leaderboard](/docs/benchmarks/performance) |
+| How does AILANG perform on external academic benchmarks vs Python? | [Third-Party Benchmarks](/docs/benchmarks/third-party) |
+| Does AILANG beat Python on multi-hour, multi-deliverable engineering tasks? | [PLE-Bench Long-Horizon Case Study](/docs/benchmarks/ple) |
 | How hard is a given benchmark, and which models beat it? | [ELO &amp; Difficulty](/docs/benchmarks/elo) |
 | Does wrapping a model in an agent loop actually help? | [Agent Harness Explorer](/docs/benchmarks/explorer) |
 | Which model is the best *value* — cost vs quality vs speed? | [Value Score](/docs/benchmarks/value) |

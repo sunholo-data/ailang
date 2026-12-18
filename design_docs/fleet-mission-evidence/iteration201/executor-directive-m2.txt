@@ -1,0 +1,62 @@
+MISSION-ROLE: executor
+
+You are the sprint EXECUTOR for fleet mission iteration 201, milestone **M2**. Work in this worktree
+(`/Users/voightkampff/.ailang-slots/ailang/fleet/exec-1`, branch `fleet/i201-gocache-trim`). M1 is
+already COMMITTED at `c20013eb8` (by the controller): the full trim pass in
+`tools/launchd/mission-control.sh` plus arms `cap_equal`, `below_low_space`, `empty_buckets`,
+`bad_cap`, `bad_du` in `tools/launchd/test_mission_fire_env.sh`. The controller re-ran the suite
+OUTSIDE the sandbox: **58 passed, 0 failed** (your in-sandbox failures were the `/bin/ps` denial in
+the legacy slot arms, unrelated to this work).
+
+The approved plan is `.fleet-plan/plan.md` (untracked; do not edit it). Implement its **M2 section**:
+"M2 · Day 2 · Prove containment, failure recovery and contention" — the timeout seam, contention,
+daily notices, the M2 acceptance and mutation matrix (arms `warm_refresh`, `bsd_boundary`,
+`bucket_scope`, `root_refusal`, `hung_find`, `fd_closed`, `two_missions`, `lock_error`,
+`pass_errors`, `daily_hot`), and the Documentation paragraph (design doc updated in place +
+changelog fragment `changelogs/unreleased/2026-12-16-fleet-mission-gocache-trim.md`, which must start
+with a `### Added`/`### Changed`/`### Fixed` heading — see `changelogs/unreleased/README.md`).
+
+M2 is tests and docs. Change production code (`mission-control.sh`) ONLY if an M2 arm exposes a real
+defect in the M1 pass; if so, keep the fix minimal and name it in your final message as a defect found.
+
+Files you may change: `tools/launchd/test_mission_fire_env.sh`, `tools/launchd/mission-control.sh`
+(defect fixes only), `design_docs/planned/v1_0_1/m-fleet-mission-gocache-bound.md`, the changelog
+fragment. Nothing else.
+
+## Non-negotiables (same as M1)
+
+1. **NO git write operations.** When done, snapshot every file you created or modified since
+   `c20013eb8` into `.snap/M2/` (full content, same relative paths; replace any older `.snap/M2`).
+2. **Never touch the real cache `~/.cache/ailang-mission-go` or the real `~/.ailang/state`.** Every
+   fixture, lock file, fake executable and link target lives under the suite's scratch tree. Keep the
+   stand-in's existing physical-HOME guard and the `_mc_bounded` stub's vetting; the hung-find seam
+   must call the real watchdog with a scratch stub executable, never real `find` on a non-fixture path.
+   The controller re-runs the suite outside any sandbox, so an escaped path deletes real cache
+   entries for every mission on this machine.
+3. Bash 3.2.57 only. Every added wait has a `date +%s` deadline; reap only PIDs you started.
+4. Production keeps `/usr/bin/find` literal; no env/PATH override of the find binary in production.
+5. Sandbox denials (e.g. `/bin/ps`, socket binds, writes outside the worktree) are
+   `UNINFORMATIVE UNDER SANDBOX`, never pass/fail. The 4 legacy slot-arm failures from `/bin/ps` are
+   known; do not try to fix or skip them.
+6. Do not edit `design_docs/fleet-mission.md`, the ledger, skills, `make/` or shared libraries.
+7. Mark the design doc's Success Criteria boxes only for what you actually observed; the dry runs,
+   the full `make test-launchd-drivers` and the concurrent Go build smoke are the CONTROLLER's — leave
+   those unchecked and say "controller gate, pending".
+
+## Gates
+
+```bash
+/bin/bash -n tools/launchd/mission-control.sh
+/bin/bash -n tools/launchd/test_mission_fire_env.sh
+/bin/bash tools/launchd/test_mission_fire_env.sh
+shellcheck -f gcc tools/launchd/mission-control.sh tools/launchd/test_mission_fire_env.sh   # base 82 lines; no NEW codes/messages
+```
+
+Mutation drill for every M2 matrix row, exactly as in M1: one change per COPY of the driver under
+`.snap/mut2/`, `MISSION_CONTROL_UNDER_TEST=<copy> /bin/bash tools/launchd/test_mission_fire_env.sh`,
+record mutation → red arm(s) → suite rc. A mutant every arm survives means a vacuous arm: fix the arm.
+
+## Final message (≤45 lines)
+
+Files changed (+/-); each gate's rc and counts; the M2 mutation table; production defects found (or
+"none"); UNINFORMATIVE UNDER SANDBOX items; deviations from the plan; confirmation `.snap/M2/` matches.

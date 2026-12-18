@@ -216,3 +216,106 @@ func TestPrepareRunAIHandler_ConfigDrivenAuthFrozen(t *testing.T) {
 		})
 	}
 }
+
+func TestPrepareRunAIBinding_FallbackPathsAttachModelResolver(t *testing.T) {
+	oldModels := modelreg.GlobalModelsConfig
+	t.Cleanup(func() { modelreg.GlobalModelsConfig = oldModels })
+
+	modelsPath := filepath.Join(t.TempDir(), "models.yml")
+	if err := os.WriteFile(modelsPath, []byte(`models:
+  gemini-3-8-flash:
+    provider: google
+    api_name: gemini-3.8-flash
+    max_output_tokens: 65536
+  other-openai:
+    provider: openai
+    api_name: gpt-4o
+`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(modelreg.ModelsPathEnv, modelsPath)
+
+	for _, aiFlag := range []string{"gemini-99-unregistered", "gemini-3.8-flash"} {
+		t.Run(aiFlag, func(t *testing.T) {
+			binding, err := prepareRunAIBinding(aiFlag)
+			if err != nil {
+				t.Fatalf("prepareRunAIBinding(%q): %v", aiFlag, err)
+			}
+			if binding.provider != "google" {
+				t.Fatalf("provider = %q, want google", binding.provider)
+			}
+			if binding.resolver == nil {
+				t.Fatalf("resolver is nil for --ai %q; per-call AI.step friendly names will not resolve", aiFlag)
+			}
+			got, err := binding.resolver("gemini-3-8-flash")
+			if err != nil || got != "gemini-3.8-flash" {
+				t.Fatalf("resolver(gemini-3-8-flash) = (%q, %v), want (gemini-3.8-flash, nil)", got, err)
+			}
+			got, err = binding.resolver("gemini-raw-unknown")
+			if err != nil || got != "gemini-raw-unknown" {
+				t.Fatalf("resolver(gemini-raw-unknown) = (%q, %v), want passthrough", got, err)
+			}
+			_, err = binding.resolver("other-openai")
+			var typed *ai.AIError
+			if !errors.As(err, &typed) || typed.Code != ai.CodeModelNotAllowed {
+				t.Fatalf("cross-provider err = %v, want CodeModelNotAllowed", err)
+			}
+			if binding.modelMaxTokens == nil {
+				t.Fatalf("modelMaxTokens is nil for --ai %q", aiFlag)
+			}
+			if got := binding.modelMaxTokens("gemini-3.8-flash"); got != 65536 {
+				t.Fatalf("modelMaxTokens(gemini-3.8-flash) = %d, want 65536", got)
+			}
+			if got := binding.modelMaxTokens("gemini-3-8-flash"); got != 65536 {
+				t.Fatalf("modelMaxTokens(gemini-3-8-flash) = %d, want 65536", got)
+			}
+			if got := binding.modelMaxTokens("gemini-raw-unknown"); got != 0 {
+				t.Fatalf("modelMaxTokens(gemini-raw-unknown) = %d, want 0", got)
+			}
+		})
+	}
+}
+
+func TestSetupAIHandlerDirect_AttachesModelResolver(t *testing.T) {
+	oldRegistry, oldModels := ai.GlobalProviderRegistry, modelreg.GlobalModelsConfig
+	t.Cleanup(func() { ai.GlobalProviderRegistry = oldRegistry; modelreg.GlobalModelsConfig = oldModels })
+
+	modelsPath := filepath.Join(t.TempDir(), "models.yml")
+	if err := os.WriteFile(modelsPath, []byte(`models:
+  direct-friendly:
+    provider: direct-fixture
+    api_name: raw-model
+  other-openai:
+    provider: openai
+    api_name: gpt-4o
+`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(modelreg.ModelsPathEnv, modelsPath)
+	if err := modelreg.InitModelsConfig(); err != nil {
+		t.Fatal(err)
+	}
+
+	ai.GlobalProviderRegistry = ai.NewProviderRegistry()
+	spec := &pkg.AIProviderSpec{
+		Name:         "direct-fixture",
+		Endpoint:     "http://127.0.0.1:1",
+		RequestShape: "simple_completion",
+		ResponsePath: "$.text",
+		Auth:         pkg.AIProviderAuth{Type: "none"},
+		Models:       pkg.AIProviderModels{Allowed: []string{"raw-model"}},
+	}
+	if err := ai.GlobalProviderRegistry.Register(spec.Name, configdriven.New(spec), "test fixture"); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx := effects.NewEffContext(nil)
+	if err := setupAIHandlerDirect(ctx, "direct-fixture/raw-model", nil, nil, 0); err != nil {
+		t.Fatalf("setupAIHandlerDirect: %v", err)
+	}
+	_, err := ctx.AI.Step("other-openai", nil, nil)
+	var typed *ai.AIError
+	if !errors.As(err, &typed) || typed.Code != ai.CodeModelNotAllowed {
+		t.Fatalf("cross-provider Step on setupAIHandlerDirect = %v, want CodeModelNotAllowed", err)
+	}
+}

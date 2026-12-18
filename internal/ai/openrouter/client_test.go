@@ -396,7 +396,7 @@ func TestClient_Generate_JSONObjectFormat(t *testing.T) {
 }
 
 // TestClient_Generate_DefaultMaxTokens verifies that omitting MaxTokens
-// results in the 4096 default being sent upstream.
+// omits max_tokens on the wire so the upstream model uses its native limit.
 func TestClient_Generate_DefaultMaxTokens(t *testing.T) {
 	var receivedMaxTokens int
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -414,8 +414,8 @@ func TestClient_Generate_DefaultMaxTokens(t *testing.T) {
 		Model:      "openai/gpt-5",
 		UserPrompt: "test",
 	})
-	if receivedMaxTokens != 4096 {
-		t.Errorf("default MaxTokens = %d, want 4096", receivedMaxTokens)
+	if receivedMaxTokens != 0 {
+		t.Errorf("default MaxTokens = %d, want 0 (omitted)", receivedMaxTokens)
 	}
 }
 

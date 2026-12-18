@@ -31,6 +31,11 @@ func feedbackRateLimitBurst() int { return config.RateLimitBurst() }
 // + Pub/Sub clients on first call. If AILANG_STORAGE != "gcp" or the project
 // isn't configured, the FIRST call returns a structured error envelope.
 // Subsequent calls reuse the same singleton.
+// feedbackToolExperimental: submit_feedback is in the Experimental tier of the
+// 1.x promise (stability.md: the only write tool; egress depends on how the
+// server is deployed). Recorded in .surface-golden/mcp.json.
+const feedbackToolExperimental = true
+
 func (ms *MCPServer) registerFeedbackTool() {
 	// Sends a message to a human-reviewed queue: additive, never destructive,
 	// and reaches outside the server (Pub/Sub). Declared so MCP directories,

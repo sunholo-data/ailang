@@ -276,6 +276,7 @@ func extractMCPToolMetaAnnotations(modInfo *ModuleInfo, file *ast.File) {
 				modInfo.Exports[i].MCPSecret = stringLitArgs(secret)
 			}
 			modInfo.Exports[i].IsAgentOnly = fn.GetAnnotation("mcp_agent_only") != nil
+			modInfo.Exports[i].IsExperimental = fn.IsExperimental()
 			if fn.GetAnnotation("mcp_token_verifier") != nil {
 				e := &modInfo.Exports[i]
 				e.IsTokenVerifier = true

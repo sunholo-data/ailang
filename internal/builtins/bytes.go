@@ -2,6 +2,7 @@ package builtins
 
 import (
 	"encoding/base64"
+	"encoding/hex"
 	"fmt"
 
 	"github.com/sunholo-data/ailang/internal/effects"
@@ -29,6 +30,7 @@ func init() {
 	registerBytesMimeType()
 	registerBytesFromBase64URL()
 	registerBytesToBase64URL()
+	registerBytesToHex()
 }
 
 // ============================================================================
@@ -689,4 +691,48 @@ func registerBytesMimeType() {
 	if err != nil {
 		panic(fmt.Sprintf("failed to register _bytes_mime_type: %v", err))
 	}
+}
+
+// registerBytesToHex registers the _bytes_to_hex builtin: bytes -> string
+func registerBytesToHex() {
+	err := RegisterEffectBuiltin(BuiltinSpec{
+		Module:  "std/bytes",
+		Name:    "_bytes_to_hex",
+		NumArgs: 1,
+		IsPure:  true,
+		Effect:  "",
+		Type: func() types.Type {
+			T := types.NewBuilder()
+			return T.Func(T.Bytes()).Returns(T.String()).Build()
+		},
+		Impl: bytesToHexImpl,
+		Metadata: &BuiltinMetadata{
+			Description: "Encode bytes as a lowercase hexadecimal string",
+			LongDesc:    "Encodes each byte as two lowercase hexadecimal characters (0-9, a-f). Returns an empty string for empty bytes.",
+			Params: []ParamDoc{
+				{Name: "b", Description: "The bytes to encode as lowercase hex"},
+			},
+			Returns: "Lowercase hex string (2 characters per byte)",
+			Examples: []Example{
+				{Code: `_bytes_to_hex(_bytes_from_string("AB"))`, Description: `Returns "4142"`},
+				{Code: `_bytes_to_hex(_bytes_from_ints([0, 15, 255]))`, Description: `Returns "000fff"`},
+			},
+			SeeAlso:   []string{"_bytes_to_base64", "_bytes_to_base64url", "_crypto_hmacsha256bytes"},
+			Since:     "v1.1.0",
+			Stability: StabilityStable,
+			Tags:      []string{"bytes", "hex", "encoding"},
+			Category:  "bytes",
+		},
+	})
+	if err != nil {
+		panic(fmt.Sprintf("failed to register _bytes_to_hex: %v", err))
+	}
+}
+
+func bytesToHexImpl(_ *effects.EffContext, args []eval.Value) (eval.Value, error) {
+	bytesVal, ok := args[0].(*eval.BytesValue)
+	if !ok {
+		return nil, fmt.Errorf("_bytes_to_hex: expected Bytes, got %T", args[0])
+	}
+	return &eval.StringValue{Value: hex.EncodeToString(bytesVal.Value)}, nil
 }

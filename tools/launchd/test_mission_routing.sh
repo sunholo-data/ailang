@@ -17,7 +17,7 @@ out=$(MISSION_PLANNER_MODEL=codex:gpt-5.6-sol MISSION_ANTHROPIC_AVAILABLE=1 "$DE
 want "planner remains fail-closed to Opus while Anthropic is available" "$out" "opus fail-closed:unparsable-path-entry"
 
 out=$(MISSION_PLANNER_MODEL=codex:gpt-5.6-sol MISSION_ANTHROPIC_AVAILABLE=0 "$DERIVE" "$FIXTURE" 2>/dev/null)
-want "planner falls back to Codex Sol when Anthropic is unavailable" "$out" "codex:gpt-5.6-sol anthropic-fallback:fail-closed:unparsable-path-entry"
+want "planner falls back to Codex Astra when Anthropic is unavailable" "$out" "codex:gpt-6.3-astra anthropic-fallback:fail-closed:unparsable-path-entry"
 
 out=$(MISSION_PLANNER_MODEL=codex:gpt-5.6-sol MISSION_ANTHROPIC_AVAILABLE=0 \
   MISSION_PLANNER_ANTHROPIC_FALLBACK=codex:test-sol "$DERIVE" "$FIXTURE" 2>/dev/null)
@@ -27,14 +27,11 @@ driver="$ROOT/tools/launchd/mission-control.sh"
 # FLEET (Mark 2026-08-26, attended): codex KEEPS both primary roles; the Ollama
 # Cloud lanes sit at the FIRST FALLBACK. Asserting the primaries explicitly so a
 # future promotion has to be deliberate rather than accidental.
-# RE-AFFIRMED 2026-09-05 (Mark, attended): astra goes IN THE CHAIN and does NOT
-# take a primary. These two arms were briefly flipped to astra earlier the same
-# day and are restored — sol keeps both primaries on months of in-role track
-# record, against astra's single fizzbuzz round-trip and an rc=0 probe.
+# Astra plans, Sol executes routine tasks.
 grep -q 'MISSION_EXECUTOR_MODEL:-codex:gpt-6.2-sol' "$driver" \
   && ok "executor primary is Codex Sol 6.2 (since 2026-11-17)" || bad "executor primary is Codex Sol 6.2 (since 2026-11-17)" "missing default"
-grep -q 'MISSION_PLANNER_MODEL:-codex:gpt-6.2-sol' "$driver" \
-  && ok "planner primary is Codex Sol 6.2 (since 2026-11-17)" || bad "planner primary is Codex Sol 6.2 (since 2026-11-17)" "missing default"
+grep -q 'MISSION_PLANNER_MODEL:-codex:gpt-6.3-astra' "$driver" \
+  && ok "planner primary is Codex Astra 6.3" || bad "planner primary is Codex Astra 6.3" "missing default"
 # The fallback chains must stay `pi:*`-headed. A `codex:*` value here would run
 # UNPROBED — the codex loop hands off to a value that only the *pi* loop probes —
 # which is the "pin running unprobed on World" defect ailang#611 fixed. This is the
@@ -319,9 +316,9 @@ grep -qE 'MISSION_(MODEL_PREFS|CONTROLLER_FALLBACK):-[^}]*gpt-6-astra' "$driver"
 # It also bought almost nothing under an account-wide Anthropic limit (see the 08-16 note
 # below), and dropping it restores Mark's 2026-07-16 rule that Fable is for high-cognition
 # ROLES. The ladder is now monotonically cheaper with one bucket per rung.
-grep -q 'MISSION_MODEL_PREFS:-claude-opus-5-5,codex:gpt-6.2-sol,agy:gemini-4-neon-high}' "$driver" \
-  && ok "controller ladder is opus-5-5 -> gpt-6.2-sol -> agy:gemini-4-neon-high" \
-  || bad "controller ladder is opus-5-5 -> gpt-6.2-sol -> agy:gemini-4-neon-high" "wrong ladder"
+grep -q 'MISSION_MODEL_PREFS:-claude-opus-5-5,codex:gpt-6.3-astra,agy:gemini-4-neon-high}' "$driver" \
+  && ok "controller ladder is opus-5-5 -> gpt-6.3-astra -> agy:gemini-4-neon-high" \
+  || bad "controller ladder is opus-5-5 -> gpt-6.3-astra -> agy:gemini-4-neon-high" "wrong ladder"
 # The reorder-to-Anthropic-first arm is deliberately NOT reinstated. Anthropic's limit is
 # account-wide, not per-model — the 08-16 drought quota-limited opus-5, opus-4-8 AND fable-5
 # together — so "opus spent but fable healthy" is not a state this account reaches, and the
@@ -628,6 +625,55 @@ out=$(MISSION_ANTHROPIC_AVAILABLE=0 MISSION_OVER_RATION= MISSION_EXECUTOR_MODEL=
   MISSION_EXECUTOR_FALLBACK=pi:ollama/a:cloud,pi:openrouter/b/c "$RESOLVE" executor)
 want "R38 generator collision filtering only applies to evaluator" "$out" "reroute pi:ollama/a:cloud anthropic-unavailable"
 
+# R39-R47: the generator-equals-judge reroute walks MISSION_EVALUATOR_FALLBACK with the
+# same eligibility as the anthropic-unavailable walk (World iter-524 ticket
+# resolver:evaluator-reroute-ignores-over-ration), except that claude:* entries and bare
+# aliases stay eligible because Anthropic is available on this branch.
+out=$(MISSION_ANTHROPIC_AVAILABLE=1 MISSION_OVER_RATION="codex openrouter google" \
+  MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-5 \
+  MISSION_EVALUATOR_FALLBACK=pi:openrouter/minimax/minimax-m3,claude:claude-sonnet-5-5,opus "$RESOLVE" evaluator)
+want "R39 collision reroute skips an over-ration head (World iter-524 repro)" "$out" "reroute opus generator-equals-judge"
+
+out=$(MISSION_ANTHROPIC_AVAILABLE=1 MISSION_OVER_RATION="codex google" \
+  MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-5 \
+  MISSION_EVALUATOR_FALLBACK=pi:openrouter/minimax/minimax-m3,claude:claude-sonnet-5-5,opus "$RESOLVE" evaluator)
+want "R40 in-budget head is still the collision reroute" "$out" "reroute pi:openrouter/minimax/minimax-m3 generator-equals-judge"
+
+out=$(MISSION_ANTHROPIC_AVAILABLE=1 MISSION_OVER_RATION='' \
+  MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-5 \
+  MISSION_EVALUATOR_FALLBACK=claude:claude-sonnet-5-5,opus "$RESOLVE" evaluator)
+want "R41 collision reroute skips the executor's own model" "$out" "reroute opus generator-equals-judge"
+
+out=$(MISSION_ANTHROPIC_AVAILABLE=1 MISSION_OVER_RATION='' \
+  MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-5 \
+  MISSION_EVALUATOR_FALLBACK=claude:claude-sonnet-4-6,sonnet,opus "$RESOLVE" evaluator)
+want "R42 collision reroute skips the executor's family in any spelling" "$out" "reroute opus generator-equals-judge"
+
+out=$(MISSION_ANTHROPIC_AVAILABLE=1 MISSION_OVER_RATION='' \
+  MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-5 \
+  MISSION_EVALUATOR_FALLBACK="  opus  ,pi:ollama/z:cloud" "$RESOLVE" evaluator)
+want "R43 collision reroute trims surrounding whitespace" "$out" "reroute opus generator-equals-judge"
+
+out=$(MISSION_ANTHROPIC_AVAILABLE=1 MISSION_OVER_RATION='' \
+  MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-5 \
+  MISSION_EVALUATOR_FALLBACK=",, ,pi:ollama/z:cloud" "$RESOLVE" evaluator)
+want "R44 collision reroute ignores empty and whitespace-only entries" "$out" "reroute pi:ollama/z:cloud generator-equals-judge"
+
+out=$(MISSION_ANTHROPIC_AVAILABLE=1 MISSION_OVER_RATION=openrouter \
+  MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-5 \
+  MISSION_EVALUATOR_FALLBACK="pi:openrouter/x/y,claude:claude-sonnet-5-5,sonnet, ," "$RESOLVE" evaluator)
+want "R45 no eligible collision reroute fails closed" "$out" "refuse fail-closed:evaluator-collision-no-fallback"
+
+out=$(MISSION_ANTHROPIC_AVAILABLE=1 MISSION_OVER_RATION='' \
+  MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-5 \
+  MISSION_EVALUATOR_FALLBACK=opus,pi:ollama/z:cloud "$RESOLVE" evaluator)
+want "R46 bare alias is an eligible collision reroute while Anthropic is available" "$out" "reroute opus generator-equals-judge"
+
+out=$(MISSION_ANTHROPIC_AVAILABLE=1 MISSION_OVER_RATION=anthropic \
+  MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-5 \
+  MISSION_EVALUATOR_FALLBACK=opus,claude:claude-opus-5-5,pi:ollama/z:cloud "$RESOLVE" evaluator)
+want "R47 anthropic over ration skips bare-alias and claude: collision reroutes" "$out" "reroute pi:ollama/z:cloud generator-equals-judge"
+
 # --- M2 SPAWN-PIN HOOK WIRING (M-SPAWN-PIN-ENFORCEMENT, 2026-09-03) -----------
 # Arm W: the spawn-pin hook suite must be wired into make/test.mk, or a suite
 # that exists but is never invoked is green forever while enforcing nothing —
@@ -651,10 +697,29 @@ fi
 # D2: exercise the real Layer-3 block across a child-process boundary. As in
 # the #696 arm, unset ambient values and carry a known-positive export control
 # through the SAME /usr/bin/env call so a broken instrument cannot look green.
+#
+# The Layer-3 range encloses the slot fire-env block (slot acquisition, iteration-state prune,
+# Go-cache trim) and the idle snapshot block, which write under $HOME/.ailang/state. Fleet
+# iteration 201 measured this arm creating the REAL ~/.ailang/state/mission-gocache.lock
+# (make passes the real HOME through suite-env). Those blocks have their own suites
+# (test_mission_fire_env.sh, test_mission_idle_fingerprint.sh), so strip them here and run
+# the rest under a scratch HOME with no mission name.
 lab=$(mc_test_mktemp_d mission-routing) || exit 1
-awk '/^# Layer 3 \(M-SPAWN-PIN-ENFORCEMENT\):/,/^unset _role _mv _rv$/' "$driver" > "$lab/layer3.sh"
-out=$(/bin/bash -c '
+awk '/^# Layer 3 \(M-SPAWN-PIN-ENFORCEMENT\):/ { on = 1 }
+     on && /^# --- MISSION (SLOT FIRE ENV|IDLE SNAPSHOT) START ---$/ { skip = 1 }
+     on && !skip { print }
+     on && /^# --- MISSION (SLOT FIRE ENV|IDLE SNAPSHOT) END ---$/ { skip = 0 }
+     on && /^unset _role _mv _rv$/ { exit }' "$driver" > "$lab/layer3.sh"
+if grep -q 'for _role in DESIGNER PLANNER EXECUTOR EVALUATOR' "$lab/layer3.sh" \
+   && ! grep -qE 'mission-gocache\.lock|_mc_prune_iter_state|idle-fingerprint|mission-worktree\.sh' "$lab/layer3.sh"; then
+  ok "D2 extraction keeps the export loop and drops the fire-env and idle-snapshot blocks"
+else
+  bad "D2 extraction keeps the export loop and drops the fire-env and idle-snapshot blocks" "$(grep -cE 'mission-gocache\.lock|_mc_prune_iter_state|idle-fingerprint|mission-worktree\.sh' "$lab/layer3.sh") side-effect lines"
+fi
+mkdir -p "$lab/home"
+out=$(HOME="$lab/home" /bin/bash -c '
   set -uo pipefail
+  unset MISSION_NAME STATE_DIR
   unset MISSION_DESIGNER_MODEL MISSION_PLANNER_MODEL MISSION_EXECUTOR_MODEL MISSION_EVALUATOR_MODEL
   unset MISSION_DESIGNER_RESOLVED MISSION_PLANNER_RESOLVED MISSION_EXECUTOR_RESOLVED MISSION_EVALUATOR_RESOLVED
   unset MISSION_DESIGNER_PATH MISSION_PLANNER_PATH MISSION_EXECUTOR_PATH MISSION_EVALUATOR_PATH
@@ -666,6 +731,8 @@ out=$(/bin/bash -c '
 ' _ "$lab/layer3.sh")
 want "D2 resolved role plan is exported to child processes" "$out" \
   "MC_EXPORT_CONTROL=sentinel|MISSION_EVALUATOR_PATH=agent-tool|MISSION_EVALUATOR_RESOLVED=sonnet|MISSION_EXECUTOR_PATH=recipe|MISSION_EXECUTOR_RESOLVED=codex:x|"
+_d2_writes=$(cd "$lab/home" && /usr/bin/find . -mindepth 1 | head -5 | tr '\n' ' ')
+want "D2 writes nothing under its scratch HOME" "$_d2_writes" ""
 rm -rf "$lab"
 
 # Arm 12: the versioned docs allowlist admits top-level scripts/* while the

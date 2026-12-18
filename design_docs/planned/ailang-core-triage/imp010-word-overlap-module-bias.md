@@ -1,0 +1,13 @@
+# IMP010 word-overlap hint misleads: module-name echo bias + asymmetric prefix match
+
+- **Date**: 2026-09-15
+- **Class**: bug
+- **Recommend**: design-doc
+- **Searched**: `importhint`, `IMP010`, `closestByWordOverlap`, `word overlap`, `did you mean`, `stringToFloat` across `design_docs/` — no doc rules on the hint *algorithm*; `m-agent-diagnostics-ergonomics.md` (implemented) built the feature, `m-v1-stdlib-surface-polish.md` (`:240`) only covers the normalised-name ranking tier, not word-overlap
+- **Verified**: repro 1 re-run live on the repo working tree — `import std/string (stringLength)` → `did you mean 'stringToFloat'?` (also `stringLengthExtra` → `stringToFloat`); `internal/importhint/importhint.go` (`closestByWordOverlap`) matches both described root causes line-for-line
+
+The word-overlap fallback in `internal/importhint/importhint.go` (`closestByWordOverlap`) has two confirmed defects. (1) **Module-name echo bias**: for `stringLength` in `std/string`, the token `string` — echoed from the module name itself — scores `len("string")*2 = 12` on `stringToFloat`, tying the genuinely-relevant `length` (12), and the `lenDiff` tie-break then picks `stringToFloat` (diff 1 vs 6). The hint tells the agent to import a float parser when it wanted string length — actively counterproductive for exactly the cold-start agents this hint exists to rescue. (2) **Asymmetric prefix match**: `len(ww) >= 4` is checked but not `len(ew) >= 4`, so a 5-char want-token (`strip`) prefix-matches a 3-char export token (`str` in `floatToStr`) — reproducible in the old-stdlib `stripPrefix` → `floatToStr` case and still latent for any miss whose tokens end in a ≥4-char prefix of a short export token.
+
+**Why design-doc, not direct-fix:** the report itself offers two materially different remedies for the bias (down-weight tokens matching the bare module name vs. prefer 100% export-word coverage) — a choice someone could disagree with (row 3). The fix also touches the ranking contract of a shared diagnostic surface: `closestExport`/`closestByWordOverlap` would need `modID` threaded through, and `closestExport` is shared with the typechecker's unknown-constructor diagnostic (`Closest`, TC_MATCH_001), so the signature change and any new scoring rule alter existing test expectations in `importhint_test.go` and `renames_test.go`. Well over the 2-line/1-file direct-fix ceiling.
+
+Note on repro 2: `stripPrefix` exists in the current tree (`std/string.ail:248`), so that exact repro only fires against the older stdlib the eval ran on — but defect (2) is structural in the current code and defect (1) reproduces today, so the report is actionable as written.

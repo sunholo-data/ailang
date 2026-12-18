@@ -7,9 +7,10 @@ package openrouter
 // (anthropic/, openai/, google/, mistralai/, etc.). For prompt caching:
 //
 //   - "anthropic/..." → OpenRouter forwards Anthropic-style cache_control
-//     markers on the system message. We stamp them after the OpenAI-shape
-//     body is built, mutating the system message's Content from a bare
-//     JSON string to a content array with cache_control set.
+//     markers on message content blocks ("system", "last_user", "tool_result").
+//     We stamp them after the OpenAI-shape body is built, promoting bare JSON
+//     string Content to a content array or stamping the last block of an
+//     existing content array.
 //
 //   - "openai/..." → OpenAI auto-caches transparently; cache_control would
 //     be invalid on an OpenAI request. NO-OP + once-per-session warning.
@@ -51,8 +52,8 @@ func providerKeyForRoute(model string) string {
 // the OpenAI-shape message array directly.
 //
 // For Anthropic-routed calls, this stamps cache_control:{type:"ephemeral"}
-// on the system message's content array (per OpenRouter's pass-through
-// convention for Anthropic models).
+// on the targeted message content blocks ("system", "last_user", "tool_result")
+// per OpenRouter's pass-through convention for Anthropic models.
 func applyCacheHintsForRoute(apiReq *openai.ChatStepRequest, model string, breakpoints []ai.CacheBreakpoint) error {
 	if len(breakpoints) == 0 {
 		return nil
@@ -88,47 +89,35 @@ type anthropicCacheControl struct {
 	Type string `json:"type"`
 }
 
-// hasSystemBreakpoint mirrors the helper in internal/ai/anthropic/cache.go.
-// Duplicated here to avoid the circular import problem; both are tiny.
-func hasSystemBreakpoint(breakpoints []ai.CacheBreakpoint) bool {
+// hasBreakpoint reports whether any breakpoint targets the given position.
+func hasBreakpoint(breakpoints []ai.CacheBreakpoint, position string) bool {
 	for _, bp := range breakpoints {
-		if bp.Position == "system" {
+		if bp.Position == position {
 			return true
 		}
 	}
 	return false
 }
 
-// stampAnthropicCacheControl finds the system-role message in apiReq.Messages
-// and replaces its Content (currently a JSON-quoted string) with a content
-// array containing one text block with cache_control:{type:"ephemeral"}.
-//
-// If no system message is present, nothing happens (nothing to cache).
-// If breakpoints don't include a "system" entry, also no-op (Phase 1
-// supports system-only placement; tool_result and last_user are deferred
-// per the design doc Non-Goals).
-func stampAnthropicCacheControl(apiReq *openai.ChatStepRequest, breakpoints []ai.CacheBreakpoint) error {
-	if !hasSystemBreakpoint(breakpoints) {
+// stampMessageLastBlock attaches cache_control:{type:"ephemeral"} to the last
+// content block of msg. Handles both bare JSON-string Content (promoting non-
+// empty text to a single-element text array) and JSON-array Content (stamping
+// the last block in place while preserving multimodal blocks such as image_url).
+// Empty strings, null, empty arrays, and empty trailing text blocks are clean
+// no-ops.
+func stampMessageLastBlock(msg *openai.ChatStepMessage) error {
+	if len(msg.Content) == 0 || string(msg.Content) == "null" {
 		return nil
 	}
-	for i, msg := range apiReq.Messages {
-		if msg.Role != "system" {
-			continue
-		}
-		// Decode the existing Content (a JSON-quoted string) back to plain text.
-		var systemText string
-		if err := json.Unmarshal(msg.Content, &systemText); err != nil {
-			// Already a content array? Don't double-wrap; bail without error.
-			return nil
-		}
-		if systemText == "" {
-			// Nothing to cache.
+	var text string
+	if err := json.Unmarshal(msg.Content, &text); err == nil {
+		if text == "" {
 			return nil
 		}
 		blocks := []anthropicSystemTextBlock{
 			{
 				Type:         "text",
-				Text:         systemText,
+				Text:         text,
 				CacheControl: &anthropicCacheControl{Type: "ephemeral"},
 			},
 		}
@@ -136,9 +125,73 @@ func stampAnthropicCacheControl(apiReq *openai.ChatStepRequest, breakpoints []ai
 		if err != nil {
 			return err
 		}
-		apiReq.Messages[i].Content = raw
+		msg.Content = raw
 		return nil
 	}
-	// No system message — nothing to cache.
+
+	var blocks []map[string]any
+	if err := json.Unmarshal(msg.Content, &blocks); err != nil || len(blocks) == 0 {
+		return nil
+	}
+	last := blocks[len(blocks)-1]
+	if last["type"] == "text" {
+		if t, ok := last["text"].(string); ok && t == "" {
+			return nil
+		}
+	}
+	last["cache_control"] = map[string]string{"type": "ephemeral"}
+	raw, err := json.Marshal(blocks)
+	if err != nil {
+		return err
+	}
+	msg.Content = raw
+	return nil
+}
+
+// stampAnthropicCacheControl applies Anthropic-style cache_control markers to
+// apiReq.Messages for "system", "last_user", and "tool_result" breakpoints
+// (M-AI-ANTHROPIC-AGENT-CACHE-BREAKPOINTS, v1.1.0).
+//
+// Placement rules:
+//   - "system": first message with Role == "system"
+//   - "last_user": last message with Role == "user"
+//   - "tool_result": last message with Role == "tool"
+//
+// Missing or empty targets are clean no-ops. Duplicate positions collapse to a
+// single marker per target message.
+func stampAnthropicCacheControl(apiReq *openai.ChatStepRequest, breakpoints []ai.CacheBreakpoint) error {
+	if hasBreakpoint(breakpoints, "system") {
+		for i := range apiReq.Messages {
+			if apiReq.Messages[i].Role != "system" {
+				continue
+			}
+			if err := stampMessageLastBlock(&apiReq.Messages[i]); err != nil {
+				return err
+			}
+			break
+		}
+	}
+	if hasBreakpoint(breakpoints, "last_user") {
+		for i := len(apiReq.Messages) - 1; i >= 0; i-- {
+			if apiReq.Messages[i].Role != "user" {
+				continue
+			}
+			if err := stampMessageLastBlock(&apiReq.Messages[i]); err != nil {
+				return err
+			}
+			break
+		}
+	}
+	if hasBreakpoint(breakpoints, "tool_result") {
+		for i := len(apiReq.Messages) - 1; i >= 0; i-- {
+			if apiReq.Messages[i].Role != "tool" {
+				continue
+			}
+			if err := stampMessageLastBlock(&apiReq.Messages[i]); err != nil {
+				return err
+			}
+			break
+		}
+	}
 	return nil
 }

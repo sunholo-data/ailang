@@ -185,30 +185,26 @@ func TestCeilingWalker_DescribeAndLabels(t *testing.T) {
 }
 
 func TestCeilingCacheDigest(t *testing.T) {
-	saved := currentPackageManifest
-	t.Cleanup(func() { currentPackageManifest = saved })
-
-	currentPackageManifest = nil
-	if _, ok := ceilingCacheDigest("m"); ok {
+	if _, ok := ceilingCacheDigest(nil, "m"); ok {
 		t.Fatal("no manifest: no digest")
 	}
-	setTestCeiling("Stream", "IO")
-	d1, ok := ceilingCacheDigest("m")
+	pc := setTestCeiling("Stream", "IO")
+	d1, ok := ceilingCacheDigest(pc, "m")
 	if !ok || d1 != "t/a:[IO,Stream]" {
 		t.Fatalf("own module digest = %q, %v", d1, ok)
 	}
-	if _, ok := ceilingCacheDigest("std/stream"); ok {
+	if _, ok := ceilingCacheDigest(pc, "std/stream"); ok {
 		t.Fatal("std modules carry no ceiling digest")
 	}
-	setTestCeiling("Stream")
-	if d2, _ := ceilingCacheDigest("m"); d2 == d1 {
+	if d2, _ := ceilingCacheDigest(setTestCeiling("Stream"), "m"); d2 == d1 {
 		t.Fatal("narrowing max must change the digest")
 	}
 }
 
-func setTestCeiling(maxEffects ...string) {
+// setTestCeiling is package t/a with [effects].max = maxEffects.
+func setTestCeiling(maxEffects ...string) *packageContext {
 	m := &pkg.PackageManifest{}
 	m.Package.Name = "t/a"
 	m.Effects.Max = maxEffects
-	currentPackageManifest = m
+	return newPackageContext(m)
 }

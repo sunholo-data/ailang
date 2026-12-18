@@ -77,7 +77,64 @@ func (ctx *InferenceContext) unifyFailure(eq TypeEq, sub Substitution, err error
 	if cause := ctx.explainCtorFailure(eq, sub, failure); cause != nil {
 		return cause
 	}
+	if hinted := plainPatternUnifyHint(eq, sub, failure); hinted != nil {
+		return hinted
+	}
 	return failure
+}
+
+// plainPatternUnifyHint enriches pattern-match unification failures with actionable
+// AILANG hints (M-DIAG-12B-ROUND7):
+//   - list pattern (c :: rest) matched against string -> suggest std/string (chars)
+//   - Option/Result constructor pattern (Some/Ok/...) matched against a plain non-ADT
+//     scrutinee (e.g. readLine() -> string, find() -> int) -> tell the caller the
+//     expression is already unwrapped.
+func plainPatternUnifyHint(eq TypeEq, sub Substitution, failure error) error {
+	left := ApplySubstitution(sub, eq.Left)
+	right := ApplySubstitution(sub, eq.Right)
+
+	for _, seg := range eq.Path {
+		if seg == "list pattern" {
+			if (isStringCon(left) && isListType(right)) || (isStringCon(right) && isListType(left)) {
+				return fmt.Errorf("%w — strings are not lists; convert with `import std/string (chars)` and match `chars(s) { ... }` (or use `charAt` / `substring`)", failure)
+			}
+		}
+		if strings.HasPrefix(seg, "constructor pattern ") &&
+			(strings.HasSuffix(seg, "(ADT type Option)") || strings.HasSuffix(seg, "(ADT type Result)")) {
+			if isPlainNonADTType(left) {
+				return fmt.Errorf("%w — the matched expression already has plain type %s (not Option or Result); bind or use the value directly without Ok(...)/Some(...) wrapping", failure, displayType(left))
+			}
+		}
+	}
+	return nil
+}
+
+func isStringCon(t Type) bool {
+	con, ok := t.(*TCon)
+	return ok && con.Name == "string"
+}
+
+func isListType(t Type) bool {
+	_, ok := AsList(t)
+	return ok
+}
+
+func isPlainNonADTType(t Type) bool {
+	switch tt := t.(type) {
+	case *TCon:
+		switch tt.Name {
+		case "string", "int", "float", "bool", "bytes", "unit", "()":
+			return true
+		}
+		return false
+	case *TList, *TRecord, *TRecord2, *TTuple, *TArray, *TMap:
+		return true
+	case *TApp:
+		_, isList := AsList(tt)
+		return isList
+	default:
+		return false
+	}
 }
 
 // explainCtorFailure returns TC_AMBIGUOUS_CTOR_001 explaining failure (the

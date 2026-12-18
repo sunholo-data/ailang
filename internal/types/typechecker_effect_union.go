@@ -1,5 +1,7 @@
 package types
 
+import "github.com/sunholo-data/ailang/internal/core"
+
 // Effect-row union with operand resolution (#1958 re-land, F-A1 and F-A2).
 //
 // Effect rows of sibling sub-expressions are combined bottom-up while their
@@ -22,13 +24,14 @@ package types
 // cached and extended with only the constraints added since the last union,
 // so a body with n unions costs one pass over its constraints, not n.
 type unionFrame struct {
-	checkpoint int             // first constraint added inside the lambda
-	env        *TypeEnv        // the lambda's environment at entry (persistent)
-	outer      map[string]bool // its type/row vars, computed on first use
-	solvedTo   int             // constraints [checkpoint, solvedTo) are folded into sub
-	sub        Substitution    // equalities solved so far (nil until first use)
-	local      Substitution    // sub without the outer bindings
-	failed     bool            // a local equality failed; SolveConstraints reports it
+	checkpoint          int             // first constraint added inside the lambda
+	env                 *TypeEnv        // the lambda's environment at entry (persistent)
+	outer               map[string]bool // its type/row vars, computed on first use
+	solvedTo            int             // constraints [checkpoint, solvedTo) are folded into sub
+	sub                 Substitution    // equalities solved so far (nil until first use)
+	local               Substitution    // sub without the outer bindings
+	failed              bool            // a local equality failed; SolveConstraints reports it
+	allowSelfAbsorption bool            // true only for let-rec binding lambdas (and their curried spine)
 }
 
 // solve extends the frame's cached solve to the current constraints.
@@ -61,19 +64,44 @@ func (f *unionFrame) solve(ctx *InferenceContext) bool {
 }
 
 // pushUnionFrame opens a lambda's resolution scope; call the result to close it.
+// allowSelfAbsorption must be true ONLY for lambdas on the direct spine of a
+// let-rec binding being inferred (never for nested callback lambdas, whose own
+// effect row is not a fixpoint of the enclosing let-rec group).
 // Walking the environment is deferred to the frame's first distinct-tail union:
 // most lambdas never have one, and the walk dominated the type-check profile.
-func (ctx *InferenceContext) pushUnionFrame() func() {
-	ctx.unionFrames = append(ctx.unionFrames, &unionFrame{checkpoint: len(ctx.constraints), env: ctx.env})
+func (ctx *InferenceContext) pushUnionFrame(allowSelfAbsorption bool) func() {
+	ctx.unionFrames = append(ctx.unionFrames, &unionFrame{
+		checkpoint:          len(ctx.constraints),
+		env:                 ctx.env,
+		allowSelfAbsorption: allowSelfAbsorption,
+	})
 	depth := len(ctx.unionFrames) - 1
 	return func() { ctx.unionFrames = ctx.unionFrames[:depth] }
 }
 
-// pushSelfTypes records the binding types of a let-rec group being inferred.
-func (ctx *InferenceContext) pushSelfTypes(types []Type) func() {
+// pushSelfTypes records the binding types and binding-spine lambda NodeIDs of
+// a let-rec group being inferred.
+func (ctx *InferenceContext) pushSelfTypes(types []Type, lambdaIDs []uint64) func() {
 	depth := len(ctx.selfTypes)
 	ctx.selfTypes = append(ctx.selfTypes, types...)
-	return func() { ctx.selfTypes = ctx.selfTypes[:depth] }
+	if len(lambdaIDs) > 0 {
+		if ctx.selfLambdas == nil {
+			ctx.selfLambdas = make(map[uint64]int, len(lambdaIDs))
+		}
+		for _, id := range lambdaIDs {
+			ctx.selfLambdas[id]++
+		}
+	}
+	return func() {
+		ctx.selfTypes = ctx.selfTypes[:depth]
+		for _, id := range lambdaIDs {
+			if ctx.selfLambdas[id] <= 1 {
+				delete(ctx.selfLambdas, id)
+			} else {
+				ctx.selfLambdas[id]--
+			}
+		}
+	}
 }
 
 // unionEffectList combines effect rows left to right with unionEffects.
@@ -98,20 +126,38 @@ func (ctx *InferenceContext) unionEffects(e1, e2 *Row) *Row {
 		// The enclosing SolveConstraints reports the error with its full path.
 		return combineEffects(e1, e2)
 	}
-	return combineEffects(ctx.resolveUnionOperand(frame.sub, frame.local, e1), ctx.resolveUnionOperand(frame.sub, frame.local, e2))
+	r1 := ctx.resolveUnionOperand(frame, e1)
+	r2 := ctx.resolveUnionOperand(frame, e2)
+	if hasDistinctEffectTails(r1, r2) {
+		// If both operands resolve via local equalities to the SAME open tail
+		// (e.g. calling the same let-rec binding twice inside a callback lambda),
+		// substitute so combineEffects preserves that tail instead of closing to {}.
+		l1 := resolveEffectRow(frame.local, r1)
+		l2 := resolveEffectRow(frame.local, r2)
+		if t := effectTailName(l1); t != "" && t == effectTailName(l2) {
+			r1, r2 = l1, l2
+		}
+	}
+	return combineEffects(r1, r2)
 }
 
 // absorbSingleSelfTail handles a union with at most one open tail, which
 // combineEffects keeps as is. When that tail is a let-rec binding's own row
-// (its recursive call), it is absorbed like a distinct tail would be: otherwise
-// `{ println(x); loop(n - 1) }` publishes {IO | ρ} for the row ρ it is the call
-// of, and the binding's ρ ~ {IO | ρ} fails with "same row variable with
-// different extensions" (#2074). Any other single tail is left alone.
+// (its recursive call) AND we are directly inside a let-rec binding lambda, it
+// is absorbed like a distinct tail would be: otherwise `{ println(x); loop(n - 1) }`
+// publishes {IO | ρ} for the row ρ it is the call of, and the binding's ρ ~ {IO | ρ}
+// fails with "same row variable with different extensions" (#2074). Inside a nested
+// callback lambda (allowSelfAbsorption == false), the self tail is NEVER absorbed:
+// the callback's row is not a fixpoint of the enclosing let-rec binding, so dropping
+// it would make an effectful recursive callback look pure.
 func (ctx *InferenceContext) absorbSingleSelfTail(e1, e2 *Row) *Row {
 	if len(ctx.selfTypes) == 0 || effectTailName(e1) == effectTailName(e2) {
 		return combineEffects(e1, e2) // no let-rec in scope, or no tail / one shared tail
 	}
 	frame := ctx.unionFrames[len(ctx.unionFrames)-1]
+	if !frame.allowSelfAbsorption {
+		return combineEffects(e1, e2)
+	}
 	if !frame.solve(ctx) {
 		return combineEffects(e1, e2)
 	}
@@ -153,18 +199,21 @@ func hasDistinctEffectTails(e1, e2 *Row) bool {
 }
 
 // resolveUnionOperand applies fixpoint absorption against the full local
-// solution, then closeIfResolved against the solution without outer bindings.
-func (ctx *InferenceContext) resolveUnionOperand(full, local Substitution, row *Row) *Row {
+// solution (when inside a let-rec binding lambda), then closeIfResolved
+// against the solution without outer bindings.
+func (ctx *InferenceContext) resolveUnionOperand(frame *unionFrame, row *Row) *Row {
 	if row == nil || row.Tail == nil {
 		return row
 	}
-	resolved := resolveEffectRow(full, row)
-	if resolved != nil && resolved.Tail != nil && ctx.isSelfEffectTail(full, resolved.Tail.Name) {
-		absorbed := *resolved
-		absorbed.Tail = nil
-		return &absorbed
+	if frame.allowSelfAbsorption {
+		resolved := resolveEffectRow(frame.sub, row)
+		if resolved != nil && resolved.Tail != nil && ctx.isSelfEffectTail(frame.sub, resolved.Tail.Name) {
+			absorbed := *resolved
+			absorbed.Tail = nil
+			return &absorbed
+		}
 	}
-	return closeIfResolved(row, resolveEffectRow(local, row))
+	return closeIfResolved(row, resolveEffectRow(frame.local, row))
 }
 
 // isSelfEffectTail reports whether tail is the (resolved) effect-row tail of a
@@ -216,4 +265,61 @@ func resolveEffectRow(sub Substitution, row *Row) *Row {
 		return row
 	}
 	return zonkApplicationRow(sub, row)
+}
+
+// initialLetRecBindingType returns the initial type bound for a let-rec member
+// while its SCC is being inferred. When the binding is a lambda with an explicit
+// closed effect annotation (e.g. `! {FS}` or `! {}`), seeding a TFunc2 with
+// fresh param/return TVars and that declared effect row lets calls to a
+// mutually-recursive sibling inside a callback (e.g. `map(\p. b(p), ps)`)
+// immediately observe the sibling's effects and report callback-purity errors
+// at the call site. Unannotated or row-polymorphic bindings keep a fresh TVar.
+func (tc *CoreTypeChecker) initialLetRecBindingType(ctx *InferenceContext, val core.CoreExpr) Type {
+	lam, ok := val.(*core.Lambda)
+	if !ok {
+		return ctx.freshTypeVar()
+	}
+	var declaredRow *Row
+	if effectAnnots, explicit := tc.effectAnnotsFull[lam.ID()]; explicit {
+		row, err := declaredEffectRow(effectAnnots)
+		if err != nil {
+			return ctx.freshTypeVar()
+		}
+		declaredRow = row
+	} else if effectNames := tc.effectAnnots[lam.ID()]; len(effectNames) > 0 {
+		row, err := ElaborateEffectRow(effectNames)
+		if err != nil {
+			return ctx.freshTypeVar()
+		}
+		declaredRow = row
+	}
+	if declaredRow == nil || declaredRow.Tail != nil {
+		return ctx.freshTypeVar()
+	}
+	params := make([]Type, len(lam.Params))
+	for i := range params {
+		params[i] = ctx.freshTypeVar()
+	}
+	return &TFunc2{
+		Params:    params,
+		EffectRow: declaredRow,
+		Return:    ctx.freshTypeVar(),
+	}
+}
+
+// collectLetRecLambdaIDs collects the NodeIDs of all lambdas on the direct
+// curried spine of letrec's bindings.
+func collectLetRecLambdaIDs(bindings []core.RecBinding) []uint64 {
+	var ids []uint64
+	for _, binding := range bindings {
+		for cur := binding.Value; cur != nil; {
+			lam, ok := cur.(*core.Lambda)
+			if !ok {
+				break
+			}
+			ids = append(ids, lam.ID())
+			cur = lam.Body
+		}
+	}
+	return ids
 }

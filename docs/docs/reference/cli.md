@@ -70,7 +70,7 @@ The visible top level: what `ailang --help` lists.
 
 | Command | Also accepted | What it does |
 |---|---|---|
-| `ailang check` | `ailang ai-check` | Type-check a file or directory (--verify adds contract verification) |
+| `ailang check` | `ailang ai-check` | Type-check files or directories (--verify adds contract verification) |
 | `ailang docs` | — | Show stdlib module documentation (--list to enumerate) |
 | `ailang eval` | — | Benchmarks: run one, or a subcommand (suite, report, elo, ...) |
 | `ailang examples` | — | Search and explore working code examples |
@@ -106,7 +106,7 @@ Reachable as `ailang dev <command>` and, unchanged, as `ailang <command>`.
 | `ailang dev editor` | `ailang editor` | Install editor syntax highlighting (vscode, vim, neovim) |
 | `ailang dev export-training` | `ailang export-training` | Export traces as AI training data |
 | `ailang dev generate-extension-registry` | `ailang generate-extension-registry` | Emit the static extension dispatch file from [extensions] |
-| `ailang dev inspect` | `ailang inspect` | Semantic module X-ray (types, signatures, effects, contracts, calls) |
+| `ailang dev inspect` | `ailang inspect` | Semantic module X-ray (types, signatures, effects, contracts, calls; --state: implicit state machines) |
 | `ailang dev micro-rag` | `ailang micro-rag`, `ailang microrag`, `ailang urag` | Micro-RAG index and retrieval operations |
 | `ailang dev pi` | `ailang pi` | Manage pi extensions (install, uninstall, status) |
 | `ailang dev policy-check` | `ailang policy-check` | Evaluate a policy program against its cases |

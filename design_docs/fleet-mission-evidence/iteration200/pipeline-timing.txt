@@ -1,0 +1,28 @@
+# internal/pipeline and cmd/ailang package times from the headroom report in each dev CI 'test' job log (budget 660s, .github/workflows/ci.yml)
+# Source: gh api --allow-escape-sequences repos/sunholo-data/ailang/actions/jobs/<id>/logs, ANSI-stripped; every log 167-179 KB; last 25 dev CI runs, newest first
+# The test= column is blank because the jq printed only the id; the conclusion is in ci-runs.txt (b202dd7de is the one test FAIL)
+9b24e42bc 2026-12-16T10:54:00Z test= pipeline=[333.364s (51% of budget)] cmd/ailang=[285.756s (43%] bytes=  167808
+77a408cd4 2026-12-16T10:44:08Z test= pipeline=[555.694s (84% of budget)] cmd/ailang=[451.117s (68%] bytes=  169999
+204b801f4 2026-12-16T10:16:35Z test= pipeline=[569.577s (86% of budget)] cmd/ailang=[446.147s (68%] bytes=  169965
+32b8bce71 2026-12-16T09:46:41Z test= pipeline=[538.215s (82% of budget)] cmd/ailang=[441.778s (67%] bytes=  169893
+420faf56c 2026-12-16T09:35:05Z test= pipeline=[562.127s (85% of budget)] cmd/ailang=[448.209s (68%] bytes=  169967
+7cf2762bd 2026-12-16T09:26:33Z test= pipeline=[459.923s (70% of budget)] cmd/ailang=[388.236s (59%] bytes=  169289
+1d0a9b214 2026-12-16T09:10:58Z test= pipeline=[367.709s (56% of budget)] cmd/ailang=[299.846s (45%] bytes=  168193
+7123e9fdb 2026-12-16T09:03:11Z test= pipeline=[535.969s (81% of budget)] cmd/ailang=[355.218s (54%] bytes=  168871
+e01c92293 2026-12-16T08:54:19Z test= pipeline=[489.117s (74% of budget)] cmd/ailang=[318.378s (48%] bytes=  168600
+ecaa1c789 2026-12-16T08:23:40Z test= pipeline=[517.418s (78% of budget)] cmd/ailang=[358.514s (54%] bytes=  168971
+30e3d25dc 2026-12-16T07:57:25Z test= pipeline=[615.411s (93% of budget)] cmd/ailang=[443.759s (67%] bytes=  170036
+4a1236144 2026-12-16T07:51:12Z test= pipeline=[387.182s (59% of budget)] cmd/ailang=[285.011s (43%] bytes=  168114
+b202dd7de 2026-12-15T12:01:35Z test= pipeline=[660.070s (100% of budget)] cmd/ailang=[465.617s (71%] bytes=  178609
+02f0bdca5 2026-12-15T12:01:16Z test= pipeline=[379.371s (57% of budget)] cmd/ailang=[288.311s (44%] bytes=  168225
+f57aa1357 2026-12-15T11:55:24Z test= pipeline=[378.567s (57% of budget)] cmd/ailang=[281.812s (43%] bytes=  168356
+66a7ee604 2026-12-15T11:54:16Z test= pipeline=[545.079s (83% of budget)] cmd/ailang=[361.119s (55%] bytes=  168911
+dcefb303d 2026-12-15T11:53:55Z test= pipeline=[429.621s (65% of budget)] cmd/ailang=[290.715s (44%] bytes=  168424
+788b8aca7 2026-12-15T11:48:27Z test= pipeline=[438.975s (67% of budget)] cmd/ailang=[303.441s (46%] bytes=  168528
+8414251d9 2026-12-15T11:14:48Z test= pipeline=[551.095s (83% of budget)] cmd/ailang=[361.329s (55%] bytes=  168255
+396f2bb90 2026-12-15T11:11:19Z test= pipeline=[391.235s (59% of budget)] cmd/ailang=[309.021s (47%] bytes=  168473
+0ec9ccfb5 2026-12-15T11:05:24Z test= pipeline=[483.466s (73% of budget)] cmd/ailang=[302.973s (46%] bytes=  167492
+4bd488805 2026-12-15T10:48:50Z test= pipeline=[604.111s (92% of budget)] cmd/ailang=[446.002s (68%] bytes=  169900
+772d97f3f 2026-12-15T10:45:17Z test= pipeline=[635.951s (96% of budget)] cmd/ailang=[450.878s (68%] bytes=  170064
+a60beeb2d 2026-12-15T10:43:31Z test= pipeline=[375.266s (57% of budget)] cmd/ailang=[284.883s (43%] bytes=  168201
+4d6882837 2026-12-15T10:40:48Z test= pipeline=[464.610s (70% of budget)] cmd/ailang=[306.291s (46%] bytes=  168166

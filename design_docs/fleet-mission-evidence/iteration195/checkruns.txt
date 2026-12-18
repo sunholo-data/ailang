@@ -1,0 +1,20 @@
+Build macos-latest	success
+Build macos-latest	success
+Build ubuntu-latest	success
+Build windows-latest	success
+Create Release Bundle	success
+SonarCloud Code Analysis	success
+ailang-core-dev (ailang-multivac-deploy)	success
+build	success
+changes	success
+checks	success
+dependency-submission	success
+docs	success
+float determinism (arm64)	success
+govulncheck (vuln gate)	success
+launchd drivers (bash 3.2)	success
+lint	success
+race	success
+race-core	success
+test	success
+test-windows	success

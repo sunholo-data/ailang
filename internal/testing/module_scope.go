@@ -325,20 +325,79 @@ func (e *Executor) bindPreludeAndImportedCtors(env *eval.Environment) {
 	}
 }
 
+// findLoadedModule locates the loaded module (and its key in e.modules) for an
+// import path from e.sourceFile, matching exact keys as well as relative (./m)
+// or prefixed spellings via the module's interface identity.
+func (e *Executor) findLoadedModule(importPath string) (string, *loader.LoadedModule) {
+	if mod, ok := e.modules[importPath]; ok && mod != nil {
+		return importPath, mod
+	}
+	suffix := "/" + strings.TrimPrefix(importPath, "./")
+	for path, m := range e.modules {
+		if m != nil && m.Iface != nil && (m.Iface.Module == importPath || strings.HasSuffix(path, suffix)) {
+			return path, m
+		}
+	}
+	return "", nil
+}
+
+// inlineRowImportRefs maps each imported value/function symbol (or its alias)
+// in e.sourceFile to its module-qualified GlobalRef in e.modules, excluding
+// locally defined names and constructors (which bindPreludeAndImportedCtors
+// binds directly). Used by astExprToCoreWithImports so inline test inputs and
+// expected values resolve imported stdlib and sibling functions identically to
+// elaborated module bodies without polluting the shared evaluator environment.
+func (e *Executor) inlineRowImportRefs() map[string]core.GlobalRef {
+	if e.sourceFile == nil || len(e.sourceFile.Imports) == 0 || len(e.modules) == 0 {
+		return nil
+	}
+	local := make(map[string]bool)
+	for _, fn := range e.sourceFile.Funcs {
+		if fn != nil {
+			local[fn.Name] = true
+		}
+	}
+	for _, decl := range e.sourceFile.Decls {
+		switch d := decl.(type) {
+		case *ast.FuncDecl:
+			local[d.Name] = true
+		case *ast.Let:
+			local[d.Name] = true
+		}
+	}
+	var refs map[string]core.GlobalRef
+	for _, imp := range e.sourceFile.Imports {
+		modKey, mod := e.findLoadedModule(imp.Path)
+		if mod == nil || mod.Iface == nil {
+			continue
+		}
+		for _, sym := range imp.Symbols {
+			if mod.Iface.Constructors != nil && mod.Iface.Constructors[sym] != nil {
+				continue
+			}
+			if mod.Iface.Exports == nil || mod.Iface.Exports[sym] == nil {
+				continue
+			}
+			bindName := sym
+			if alias, ok := imp.SymbolAliases[sym]; ok && alias != "" {
+				bindName = alias
+			}
+			if local[bindName] {
+				continue
+			}
+			if refs == nil {
+				refs = make(map[string]core.GlobalRef)
+			}
+			refs[bindName] = core.GlobalRef{Module: modKey, Name: sym}
+		}
+	}
+	return refs
+}
+
 // bindModuleCtor binds constructor ctor of the loaded module importPath as
 // bindName, if that module's interface exports such a constructor.
 func (e *Executor) bindModuleCtor(env *eval.Environment, importPath, ctor, bindName string) {
-	mod := e.modules[importPath]
-	if mod == nil {
-		// Relative (./m) or prefixed spellings: match the module's identity.
-		suffix := "/" + strings.TrimPrefix(importPath, "./")
-		for path, m := range e.modules {
-			if m != nil && m.Iface != nil && (m.Iface.Module == importPath || strings.HasSuffix(path, suffix)) {
-				mod = m
-				break
-			}
-		}
-	}
+	_, mod := e.findLoadedModule(importPath)
 	if mod == nil || mod.Iface == nil {
 		return
 	}

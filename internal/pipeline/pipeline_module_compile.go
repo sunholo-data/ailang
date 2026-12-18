@@ -122,7 +122,8 @@ func typeCheckAndLowerModule(
 	typeChecker.SetAmbiguousConstructors(imports.AmbiguousCtors)
 	typeChecker.SetADTTypeParams(adtTypeParams) // M-TAPP-FIX
 	// M-V1-MATCH-EXHAUSTIVENESS: every visible ADT's full constructor list.
-	typeChecker.SetMatchUniverse(moduleMatchUniverse(imports.MatchUniverse, modID, unit.Constructors))
+	unit.MatchUniverse = moduleMatchUniverse(imports.MatchUniverse, modID, unit.Constructors)
+	typeChecker.SetMatchUniverse(unit.MatchUniverse)
 
 	// M-MATCH-XCHECK-ERROR-QUALITY: diagnostic-only registry of ALL transitively-
 	// loaded constructors, so foreign-constructor errors can enumerate an ADT's
@@ -356,7 +357,7 @@ func runPostTypeCheckPhases(
 	// the inferred types of every expression in the package's own modules, so
 	// it does not depend on how the effect checker attributes a closure's
 	// effects, and an authority breach is reported as one.
-	if err := validateEffectCeiling(unit.Surface, unit.Core, typeChecker.CoreTI, modID); err != nil {
+	if err := validateEffectCeiling(cfg.pkg, unit.Surface, unit.Core, typeChecker.CoreTI, modID); err != nil {
 		return err
 	}
 

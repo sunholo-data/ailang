@@ -3,6 +3,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
@@ -23,7 +24,7 @@ func (f *semanticStoreFlags) register(fs *flag.FlagSet) {
 	fs.StringVar(&f.ttl, "embed-cache-ttl", "", "Positive Go duration for cached embeddings (e.g. 720h)")
 }
 
-func (f semanticStoreFlags) resolve(fs *flag.FlagSet, policy bool) (runner.Options, error) {
+func (f semanticStoreFlags) resolve(fs *flag.FlagSet, policy bool, caps string) (runner.Options, error) {
 	var opts runner.Options
 	if policy {
 		return opts, nil
@@ -50,6 +51,9 @@ func (f semanticStoreFlags) resolve(fs *flag.FlagSet, policy bool) (runner.Optio
 		}
 		opts.EmbedCacheTTL = ttl
 	}
+	if !needsEmbedderConfig(caps, set) {
+		return opts, nil
+	}
 	var provider, model *string
 	if set["embed-provider"] {
 		provider = &f.provider
@@ -59,4 +63,26 @@ func (f semanticStoreFlags) resolve(fs *flag.FlagSet, policy bool) (runner.Optio
 	}
 	err := runner.ConfigureEmbedder(&opts, provider, model)
 	return opts, err
+}
+
+// needsEmbedderConfig returns true iff the run may use embeddings (caps includes
+// AI, SharedIndex, or auto) or the caller explicitly passed any --embed-* flag.
+// When false, ConfigureEmbedder is skipped so pure IO/FS/Process runs never stat
+// ~/.ailang/config.yaml inside tight OS sandboxes.
+func needsEmbedderConfig(caps string, set map[string]bool) bool {
+	for name := range set {
+		if strings.HasPrefix(name, "embed-") {
+			return true
+		}
+	}
+	for _, raw := range strings.Split(caps, ",") {
+		c := strings.TrimSpace(raw)
+		if i := strings.IndexAny(c, "@["); i >= 0 {
+			c = c[:i]
+		}
+		if c == "AI" || c == "SharedIndex" || strings.EqualFold(c, "auto") {
+			return true
+		}
+	}
+	return false
 }

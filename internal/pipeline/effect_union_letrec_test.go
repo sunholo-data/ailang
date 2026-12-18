@@ -70,3 +70,89 @@ export func main() -> () ! {IO} = println(show(readRows(2)))`, false},
 		})
 	}
 }
+
+// TestEffectUnionResolve_RecursiveCallbackToPureHOFRejected verifies that an
+// effectful function in a recursive or mutually-recursive group cannot be
+// smuggled into a pure HOF callback (e.g. std/list.map) via a wrapper lambda.
+func TestEffectUnionResolve_RecursiveCallbackToPureHOFRejected(t *testing.T) {
+	const header = "module mutrec_cb\nimport std/list (map, mapE)\nimport std/fs (fileExists)\n"
+	for _, tt := range []struct {
+		name, src string
+		reject    bool
+	}{
+		{
+			name: "mutually recursive effectful callee in map callback is rejected",
+			src: `func a(ps: [string], depth: int) -> [int] ! {FS} =
+  if depth > 1 then [] else map(\p. b(p, depth), ps)
+func b(p: string, depth: int) -> int ! {FS} =
+  if fileExists(p) then 1 + listSum(a([p], depth + 1)) else 0
+pure func listSum(xs: [int]) -> int = match xs { [] => 0, x :: r => x + listSum(r) }
+export func main() -> () ! {IO, FS} = println(show(a(["/tmp"], 0)))`,
+			reject: true,
+		},
+		{
+			name: "directly recursive effectful callee in map callback is rejected",
+			src: `func a(ps: [string], depth: int) -> [int] ! {FS} =
+  if depth > 1 then []
+  else if fileExists("/tmp") then map(\p. listSum(a([p], depth + 1)), ps)
+  else []
+pure func listSum(xs: [int]) -> int = match xs { [] => 0, x :: r => x + listSum(r) }
+export func main() -> () ! {IO, FS} = println(show(a(["/tmp"], 0)))`,
+			reject: true,
+		},
+		{
+			name: "mutually recursive callee called twice in map callback is rejected",
+			src: `func a(ps: [string], depth: int) -> [int] ! {FS} =
+  if depth > 1 then [] else map(\p. b(p, depth) + b(p, depth), ps)
+func b(p: string, depth: int) -> int ! {FS} =
+  if fileExists(p) then 1 + listSum(a([p], depth + 1)) else 0
+pure func listSum(xs: [int]) -> int = match xs { [] => 0, x :: r => x + listSum(r) }
+export func main() -> () ! {IO, FS} = println(show(a(["/tmp"], 0)))`,
+			reject: true,
+		},
+		{
+			name: "both mutually recursive callees in map callback are rejected",
+			src: `func a(ps: [string], depth: int) -> [int] ! {FS} =
+  if depth > 1 then [] else map(\p. b(p, depth) + listSum(a([p], depth + 1)), ps)
+func b(p: string, depth: int) -> int ! {FS} =
+  if fileExists(p) then 1 + listSum(a([p], depth + 1)) else 0
+pure func listSum(xs: [int]) -> int = match xs { [] => 0, x :: r => x + listSum(r) }
+export func main() -> () ! {IO, FS} = println(show(a(["/tmp"], 0)))`,
+			reject: true,
+		},
+		{
+			name: "local unannotated recursive effectful callee in map callback is rejected",
+			src: `export func main() -> () ! {IO, FS} {
+  letrec go = \p. if fileExists(p) then 1 else 0;
+  println(show(map(\p. go(p), ["/tmp"])))
+}`,
+			reject: true,
+		},
+		{
+			name: "mutually recursive effectful callee in mapE callback is accepted",
+			src: `func a(ps: [string], depth: int) -> [int] ! {FS} =
+  if depth > 1 then [] else mapE(\p. b(p, depth), ps)
+func b(p: string, depth: int) -> int ! {FS} =
+  if fileExists(p) then 1 + listSum(a([p], depth + 1)) else 0
+pure func listSum(xs: [int]) -> int = match xs { [] => 0, x :: r => x + listSum(r) }
+export func main() -> () ! {IO, FS} = println(show(a(["/tmp"], 0)))`,
+			reject: false,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			err := checkModuleSource(t, "mutrec_cb", header+tt.src+"\n")
+			if !tt.reject {
+				if err != nil {
+					t.Fatalf("expected valid program to pass, got: %v", err)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatalf("expected effect error for FS callback passed to pure map, got nil")
+			}
+			if !strings.Contains(err.Error(), "FS") {
+				t.Fatalf("expected error mentioning FS effect, got: %v", err)
+			}
+		})
+	}
+}

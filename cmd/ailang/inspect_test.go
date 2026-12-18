@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/sunholo-data/ailang/internal/testutil"
 	"os"
 	"path/filepath"
 	"strings"
@@ -182,6 +183,7 @@ func TestInspect_DirectoryDeterministicOrder(t *testing.T) {
 // TestInspect_StdStringLatency verifies TST-IN-02: single-module inspection on std/string.ail
 // completes quickly (<100ms steady-state; 250ms generous CI ceiling) and emits expected exports.
 func TestInspect_StdStringLatency(t *testing.T) {
+	testutil.SkipUnderRace(t, "asserts inspect std/string.ail takes under 250ms")
 	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatalf("resolve repo root: %v", err)

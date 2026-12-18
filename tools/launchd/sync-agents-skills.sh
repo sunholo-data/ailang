@@ -25,7 +25,7 @@ set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 SKILLS="mission-control mission-brief mission-loop-change sprint-planner sprint-executor sprint-evaluator release-manager"
 SKILLS="$SKILLS benchmark-runner builtin-developer cloud-cascade-debug collaboration-hub coordinator-helper eval-analyzer eval-gap-finder gemini-cli-helper"
-SKILLS="$SKILLS github-issue-triage local-model-onboarding local-ollama-eval parser-developer pr-monitor prompt-manager trace-debugger use-ailang"
+SKILLS="$SKILLS github-issue-triage local-model-onboarding local-ollama-eval parser-developer pr-monitor prompt-manager trace-debugger use-ailang ailang-pkg-swarm"
 rc=0
 for s in $SKILLS; do
   src="$ROOT/.claude/skills/$s"; dst="$ROOT/.agents/skills/$s"

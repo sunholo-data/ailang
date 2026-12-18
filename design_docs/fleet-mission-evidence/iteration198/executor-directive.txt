@@ -1,0 +1,32 @@
+MISSION-ROLE: executor
+
+You are the sprint-executor for fleet-mission iteration 198 (unattended; no human present). Do not run `ailang messages`.
+
+Working tree (an isolated mission slot; branch fleet/i198-pi-probe-provider-refusal at 5f934fb1b): /Users/voightkampff/.ailang-slots/ailang/fleet/exec-1
+Work ONLY inside that directory. Do NOT run any git write operation (no commit, no add, no checkout, no stash, no reset, no push, no branch). The controller commits after reviewing your diff.
+
+## Task
+Implement EXACTLY the approved plan at /tmp/fleet_i198/plan.md (read it first, completely). The plan's exact patch is /tmp/fleet_i198/full.patch (prototyped by the planner; `git apply --check` is clean on this tree). Summary: `_mc_probe_pi` (tools/launchd/lib/lane-probe.sh) returns pi's rc only, so a provider refusal that pi reports with rc 0 (final assistant message_end stopReason "error", e.g. Ollama Cloud 429 weekly usage limit) probes as usable. The fix moves the runner's inline pi-NDJSON provider-error reader into a shared lib tools/launchd/lib/pi-provider-error.sh, sources it from both scripts/mission_pi_run.sh and lane-probe.sh, and makes the probe return 2 on an rc-0 refusal (75 stays reserved for the ration gate), with the evidence line, log line, anti-vacuity and WARNING behaviour in the plan. Adds tools/launchd/test_pi_probe_provider_error.sh, a new arm in tools/launchd/test_ollama_quota_admission.sh, the suite line in make/test.mk, the gate-3-route.md skill text edit (+ .agents mirror) and the changelog fragment.
+
+Steps:
+1. `git apply /tmp/fleet_i198/full.patch` (from the slot root). Confirm `git status --porcelain` lists exactly the 9 files in plan §3 and that tools/launchd/test_pi_probe_provider_error.sh is mode 100755 (`ls -l`; chmod +x if not).
+2. Confirm the .agents mirror matches: `diff -q .claude/skills/mission-control/resources/gate-3-route.md .agents/skills/mission-control/resources/gate-3-route.md` must be silent. If `tools/launchd/sync-agents-skills.sh` exists, run it and confirm it changes nothing else (`git status --porcelain` unchanged).
+3. Review the applied code yourself for bash 3.2 compatibility (no associative arrays, no ${v,,}, no mapfile) and for any defect. If you believe the plan is wrong somewhere, implement the plan anyway and report the disagreement with evidence.
+
+Constraints: do not change any file outside the 9 listed in plan §3.
+
+## Verification you must run (ALL under a clean env: `env -i HOME="$HOME" PATH="$PATH" USER="$USER" TMPDIR="${TMPDIR:-/tmp}" /bin/bash …`)
+1. `/bin/bash -n` on every changed/new .sh file.
+2. `env -i … /bin/bash tools/launchd/lib/suite-env.sh tools/launchd/test_pi_probe_provider_error.sh` → expect rc 0, 23/23. Paste the summary.
+3. Same for tools/launchd/test_ollama_quota_admission.sh (expect the new `PASS rc-0 Ollama Cloud 429 advances …` line), tools/launchd/test_mission_pi_run_provider_quota.sh (29/29), scripts/test_mission_pi_run.sh, tools/launchd/test_pi_ext_args.sh, tools/launchd/test_agy_lane.sh, tools/launchd/test_controller_chain.sh. Report rc and summary line for each. (If suite-env.sh does not accept a given path, run the suite directly with /bin/bash under env -i and say so.)
+4. Prove the new arms bite: copy the slot to a scratch dir under /tmp/fleet_i198/base_check/ (cp -R of tools/launchd and scripts is enough if the suite only needs those; otherwise copy what it needs), put the ORIGINAL lane-probe.sh there (`git show HEAD:tools/launchd/lib/lane-probe.sh > …`), and run test_pi_probe_provider_error.sh against it. Expected: rc 1 with 10 FAILs (P1×3, P2, P3, P4, P7, P8, P9b, P10-WARNING). Never use git checkout/restore on any file.
+5. Mutation drills (scratch copies under /tmp/fleet_i198/mut/<name>/, never the real file): at least M1 (drop `[ "$rc" -eq 0 ] || return "$rc"`), M2 (disable the `.final_error` branch), M3 (treat any error rather than the final one as a refusal), M4 (drop the anti-vacuity elif), M7 (`return 75` instead of `return 2`), M9 (lane-probe.sh does not source the lib). For each: arms that failed, killed yes/no.
+6. shellcheck: no NEW finding codes vs base for lane-probe.sh and mission_pi_run.sh (`git show HEAD:<f> | shellcheck -s bash -f gcc -` vs `shellcheck -f gcc <f>`), and list findings on the two new files.
+7. `env -i … make check-changelog check-skills check-context-docs check-referenced-paths check-file-sizes check-tmpfile-hygiene` — run UNPIPED, report the exit code of each (run them as separate make invocations if one fails, to attribute it).
+Do NOT run `make test-launchd-drivers` (the controller runs it).
+
+## Waiting rule
+If you start anything in the background, poll its artifact inside a bounded `date +%s` loop and wait in-turn. A Monitor is an event stream, not a wait; nothing will re-invoke you when it fires, so never end your turn announcing a wait. Prefer foreground commands.
+
+## Final report
+Write your report to /tmp/fleet_i198/executor-report.md AND print it as your final message: files changed (`git diff --stat` plus untracked files), verification outputs (exact summary lines and rcs), base-vs-patched arm table, mutant table, shellcheck counts, check-* exit codes, any deviation from the plan. Never print environment variable values or secrets.

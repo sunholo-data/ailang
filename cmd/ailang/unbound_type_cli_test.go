@@ -23,7 +23,7 @@ func TestCLI_UnknownTypeSuggestsStdImport(t *testing.T) {
 	if exit == 0 {
 		t.Fatalf("check accepted an unknown type:\n%s", out)
 	}
-	for _, want := range []string{"TC_UNBOUND_TYPE_001", "unknown type 'AIError'", "add `import std/ai (AIError)`"} {
+	for _, want := range []string{"TC_UNBOUND_TYPE_001", "unknown type 'AIError'", "std/ai, std/ai/streaming export a type 'AIError'", "`import std/ai (AIError)`"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output must contain %q:\n%s", want, out)
 		}

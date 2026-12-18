@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/sunholo-data/ailang/internal/ai"
 	"github.com/sunholo-data/ailang/internal/ai/factory"
 	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/effects"
@@ -32,6 +33,9 @@ type aiSetup struct {
 	// MaxTokens is the --ai-max-tokens per-call output-token cap; 0 falls back
 	// to AILANG_AI_MAX_TOKENS, else the model registry's max_output_tokens.
 	MaxTokens int
+	// ReasoningEffort is the --ai-reasoning-effort default effort level
+	// (""|off|low|medium|high|xhigh|max). Empty = unset (provider default).
+	ReasoningEffort string
 }
 
 // resolvedMaxTokens validates and resolves the explicit per-call output-token
@@ -51,6 +55,15 @@ func (s aiSetup) resolvedMaxTokens() (int, error) {
 		return n, nil
 	}
 	return 0, nil
+}
+
+// validateReasoningEffort validates s.ReasoningEffort against the shared
+// reasoning effort vocabulary. Empty is valid (unset).
+func (s aiSetup) validateReasoningEffort() error {
+	if !ai.IsValidReasoningEffort(s.ReasoningEffort) {
+		return fmt.Errorf("--ai-reasoning-effort: invalid value %q (expected one of: off, low, medium, high, xhigh, max)", s.ReasoningEffort)
+	}
+	return nil
 }
 
 // resolvedHost returns the trimmed --ai-host flag, falling back to
@@ -108,11 +121,13 @@ func (s aiSetup) stubHandler() (effects.AIHandler, error) {
 	return effects.NewFixtureAIHandler(f), nil
 }
 
-// aiAuth is the resolved #1499 credential policy handed to the factory.
+// aiAuth is the resolved #1499 credential policy handed to the factory, plus
+// handler-level reasoning defaults resolved from aiSetup.
 type aiAuth struct {
 	options           []factory.Option
 	fromKeyFile       bool
 	explicitMaxTokens int
+	reasoningEffort   string
 }
 
 // resolveAuth reads the key file (flag, else AILANG_AI_KEY_FILE) once and
@@ -120,12 +135,17 @@ type aiAuth struct {
 // option closure: it is never logged, put in an error or exported to the
 // environment, and the file is read before the program's first instruction.
 func (s aiSetup) resolveAuth() (aiAuth, error) {
-	var a aiAuth
+	if err := s.validateReasoningEffort(); err != nil {
+		return aiAuth{}, err
+	}
 	maxTok, err := s.resolvedMaxTokens()
 	if err != nil {
 		return aiAuth{}, err
 	}
-	a.explicitMaxTokens = maxTok
+	a := aiAuth{
+		explicitMaxTokens: maxTok,
+		reasoningEffort:   s.ReasoningEffort,
+	}
 	if s.NoADC {
 		a.options = append(a.options, factory.WithNoADC(true))
 	}

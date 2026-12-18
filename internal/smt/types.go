@@ -351,7 +351,7 @@ var StringBuiltinSpecial = map[string]StringBuiltinSpec{
 	"_str_startsWith": {Op: "str.prefixof", FlipArgs: true},
 	// _str_endsWith(s,x) → (str.suffixof x s) — flipped operands
 	"_str_endsWith": {Op: "str.suffixof", FlipArgs: true},
-	// _str_slice(s,start,end) → (str.substr s start (- end start)) — ternary with length calc
+	// _str_slice(s,start,end) → (str.substr s start' (- end start')), start' = max(start, 0): the runtime clamp (#2741)
 	"_str_slice": {Op: "str.substr", SubstrMode: true},
 	// _str_contains(s,sub) → (str.contains s sub)
 	"_str_contains": {Op: "str.contains"},

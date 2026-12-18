@@ -1,0 +1,9 @@
+{
+  "verdict": "ok",
+  "rc": 0,
+  "model": "openrouter/minimax/minimax-m3",
+  "elapsed_seconds": 226,
+  "worktree_changed_files": 5,
+  "tool_executions": 94,
+  "provider_errors": 0
+}

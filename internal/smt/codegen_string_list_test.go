@@ -110,8 +110,8 @@ func TestEncodeStringBuiltin_StrSlice_SubstrMode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	// _str_slice(s, start, end) → (str.substr s start (- end start))
-	want := "(str.substr s start (- end start))"
+	// _str_slice(s, start, end) → (str.substr s max(start,0) (- end max(start,0))), the runtime clamp (#2741)
+	want := "(let (($ail_substr_start (ite (< start 0) 0 start))) (str.substr s $ail_substr_start (- end $ail_substr_start)))"
 	if got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
@@ -356,7 +356,7 @@ func TestEncodeStdlib_StringFind(t *testing.T) {
 }
 
 func TestEncodeStdlib_StringSubstring(t *testing.T) {
-	// std/string.substring(s, start, end) → (str.substr s start (- end start))
+	// std/string.substring(s, start, end) → (str.substr s max(start,0) (- end max(start,0))), the runtime clamp (#2741)
 	expr := &core.App{
 		Func: &core.VarGlobal{Ref: core.GlobalRef{Module: "std/string", Name: "substring"}},
 		Args: []core.CoreExpr{
@@ -369,7 +369,7 @@ func TestEncodeStdlib_StringSubstring(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	want := "(str.substr s start (- end start))"
+	want := "(let (($ail_substr_start (ite (< start 0) 0 start))) (str.substr s $ail_substr_start (- end $ail_substr_start)))"
 	if got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
@@ -476,7 +476,7 @@ func TestEncodeStdlib_CurriedStringSubstring(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	want := "(str.substr s start (- end start))"
+	want := "(let (($ail_substr_start (ite (< start 0) 0 start))) (str.substr s $ail_substr_start (- end $ail_substr_start)))"
 	if got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}

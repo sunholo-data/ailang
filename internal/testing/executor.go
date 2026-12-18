@@ -309,7 +309,7 @@ func (e *Executor) runNamedTestPipeline(combinedSource string, hasModule bool) (
 	// (not in the process CWD, which differs when running `go test`).
 	pkgDir := ""
 	if e.modulePath != "" {
-		pkgDir = filepath.Dir(e.modulePath)
+		pkgDir = namedTestLoaderDir(e.modulePath, e.sourceFile)
 	}
 
 	cfg := pipeline.Config{
@@ -379,7 +379,7 @@ func decodeCheckSentinel(val eval.Value, checks []CheckInfo) (eval.Value, error)
 // This is the PREFERRED method for inline tests.
 func (e *Executor) EvaluateInlineTestsWithHarness(binding core.RecBinding, tests []TestCase) (*eval.TupleValue, error) {
 	// Build test harness using the harness builder
-	harnessExpr, err := BuildInlineTestHarness(binding, tests)
+	harnessExpr, err := buildInlineTestHarness(binding, tests, e.inlineRowImportRefs())
 	if err != nil {
 		return nil, err
 	}
@@ -506,7 +506,7 @@ func (e *Executor) EvaluateExpectedExpr(expr ast.Expr) (eval.Value, error) {
 	if problem := ast.RowExprSupported(expr); problem != nil {
 		return nil, problem
 	}
-	c, err := astExprToCore(expr)
+	c, err := astExprToCoreWithImports(expr, e.inlineRowImportRefs())
 	if err != nil {
 		return nil, err
 	}
@@ -529,7 +529,7 @@ func (e *Executor) EvaluateInlineTestsWithCluster(
 	cluster *PureCluster,
 	tests []TestCase,
 ) (*eval.TupleValue, error) {
-	harnessExpr, err := BuildClusterTestHarness(cluster, tests)
+	harnessExpr, err := buildClusterTestHarness(cluster, tests, e.inlineRowImportRefs())
 	if err != nil {
 		return nil, err
 	}

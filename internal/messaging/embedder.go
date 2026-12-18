@@ -60,7 +60,7 @@ func DefaultEmbedConfig() EmbedConfig {
 		Provider: "ollama",
 		Ollama: OllamaConfig{
 			Model:     "nomic-embed-text", // Good balance of speed/quality
-			Endpoint:  "http://localhost:11434",
+			Endpoint:  "http://127.0.0.1:11434",
 			Dimension: 768, // nomic-embed-text dimension
 			Timeout:   30 * time.Second,
 			BatchSize: 10,
@@ -142,6 +142,9 @@ func mergeEmbedConfig(yamlCfg *EmbeddingsYAMLConfig) EmbedConfig {
 	if endpoint := config.EmbedOllamaEndpoint(); endpoint != "" {
 		cfg.Ollama.Endpoint = endpoint
 	}
+	if config.OllamaHost() != "" {
+		cfg.Ollama.Endpoint = wire.HostFromEnvironment().String()
+	}
 
 	// OpenAI env var defaults. The MODEL is deliberately left empty here:
 	// NewEmbedderFromConfig resolves it (env var, else the deprecated default
@@ -216,15 +219,8 @@ var embedDimensionWarning sync.Once
 // NewEmbedderFromConfig creates the appropriate Embedder based on config.
 // Returns (nil, nil) if provider is "none" — callers should check for nil.
 func NewEmbedderFromConfig(cfg EmbedConfig) (Embedder, error) {
-	return newEmbedderFromConfig(cfg, false)
-}
-
-func newEmbedderFromConfig(cfg EmbedConfig, runtime bool) (Embedder, error) {
 	switch cfg.Provider {
 	case "ollama":
-		if runtime {
-			return newOllamaEmbedder(cfg.Ollama)
-		}
 		return NewOllamaEmbedder(cfg.Ollama)
 	case "openai":
 		if cfg.OpenAI.APIKey == "" {
@@ -261,21 +257,12 @@ type OllamaEmbedder struct {
 	timeout   time.Duration
 }
 
-// NewOllamaEmbedder creates a new Ollama-based embedder
+// NewOllamaEmbedder creates a new Ollama-based embedder.
+// Endpoint resolution follows the shared wire.ResolveHost contract:
+// OLLAMA_HOST wins over cfg.Endpoint when set, and the process environment is
+// never mutated.
 func NewOllamaEmbedder(cfg OllamaConfig) (*OllamaEmbedder, error) {
-	// Preserve the environment behavior of the messaging and brain constructor.
-	if cfg.Endpoint != "" {
-		os.Setenv(config.EnvOllamaHost, cfg.Endpoint)
-		cfg.Endpoint = ""
-	}
-	return newOllamaEmbedder(cfg)
-}
-
-func newOllamaEmbedder(cfg OllamaConfig) (*OllamaEmbedder, error) {
-	host := wire.HostFromEnvironment()
-	if cfg.Endpoint != "" {
-		host = wire.ParseHost(cfg.Endpoint)
-	}
+	host := wire.ResolveHost(cfg.Endpoint)
 	client, err := wire.NewClient(host, http.DefaultClient)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create Ollama client: %w", err)
@@ -459,19 +446,83 @@ func averageEmbeddings(embeddings [][]float32) []float32 {
 	return result
 }
 
-// EmbedBatch generates embeddings for multiple texts
-func (e *OllamaEmbedder) EmbedBatch(texts []string) ([][]float32, error) {
-	results := make([][]float32, len(texts))
+const ollamaEmbedBatchSize = 64
 
+// embedBatchWithChunking splits any input longer than MaxChunkSize into chunks,
+// sends all chunks in provider-sized batches via embedChunk, and averages
+// chunk embeddings back so output order and length match texts 1:1.
+func embedBatchWithChunking(texts []string, batchSize int, embedChunk func([]string) ([][]float32, error)) ([][]float32, error) {
+	if len(texts) == 0 {
+		return [][]float32{}, nil
+	}
+	type textSpan struct {
+		start int
+		count int
+	}
+	spans := make([]textSpan, len(texts))
+	flat := make([]string, 0, len(texts))
 	for i, text := range texts {
-		embedding, err := e.Embed(text)
-		if err != nil {
-			return nil, fmt.Errorf("failed to embed text %d: %w", i, err)
+		if len(text) <= MaxChunkSize {
+			spans[i] = textSpan{start: len(flat), count: 1}
+			flat = append(flat, text)
+			continue
 		}
-		results[i] = embedding
+		chunks := chunkText(text, MaxChunkSize)
+		if len(chunks) == 0 {
+			return nil, fmt.Errorf("failed to embed text %d: no chunks generated from text", i)
+		}
+		spans[i] = textSpan{start: len(flat), count: len(chunks)}
+		flat = append(flat, chunks...)
 	}
 
+	flatEmbeddings := make([][]float32, 0, len(flat))
+	for start := 0; start < len(flat); start += batchSize {
+		end := start + batchSize
+		if end > len(flat) {
+			end = len(flat)
+		}
+		batchVecs, err := embedChunk(flat[start:end])
+		if err != nil {
+			return nil, err
+		}
+		if len(batchVecs) != end-start {
+			return nil, fmt.Errorf("embed batch count mismatch: got %d embeddings for %d inputs", len(batchVecs), end-start)
+		}
+		flatEmbeddings = append(flatEmbeddings, batchVecs...)
+	}
+
+	results := make([][]float32, len(texts))
+	for i, span := range spans {
+		if span.count == 1 {
+			results[i] = flatEmbeddings[span.start]
+		} else {
+			results[i] = averageEmbeddings(flatEmbeddings[span.start : span.start+span.count])
+		}
+	}
 	return results, nil
+}
+
+// embedBatchChunk sends a single batch /api/embed request to Ollama.
+func (e *OllamaEmbedder) embedBatchChunk(batch []string) ([][]float32, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), e.timeout)
+	defer cancel()
+
+	resp, err := e.client.Embed(ctx, &wire.EmbedRequest{
+		Model: e.model,
+		Input: batch,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("ollama embed batch failed: %w", err)
+	}
+	if len(resp.Embeddings) != len(batch) {
+		return nil, fmt.Errorf("ollama embed batch count mismatch: got %d embeddings for %d inputs", len(resp.Embeddings), len(batch))
+	}
+	return resp.Embeddings, nil
+}
+
+// EmbedBatch generates embeddings for multiple texts using batched /api/embed requests.
+func (e *OllamaEmbedder) EmbedBatch(texts []string) ([][]float32, error) {
+	return embedBatchWithChunking(texts, ollamaEmbedBatchSize, e.embedBatchChunk)
 }
 
 // Dimension returns the embedding dimension

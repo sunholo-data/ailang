@@ -21,6 +21,9 @@ import (
 // defers credential file reads, client creation and readiness until an AI effect.
 // Explicit setupAIHandler callers (including serve-api) retain eager setup.
 func prepareRunAIHandler(effCtx *effects.EffContext, cfg aiSetup, routing *ai.AIRoutingPolicy, attr *ai.Attribution) error {
+	if err := cfg.validateReasoningEffort(); err != nil {
+		return err
+	}
 	if cfg.resolvedHost() != "" || cfg.Stub || cfg.Model == "" || cfg.StubFixtures != "" {
 		if err := setupAIHandler(effCtx, cfg, routing, attr); err != nil {
 			return err
@@ -68,6 +71,12 @@ func prepareRunAIHandler(effCtx *effects.EffContext, cfg aiSetup, routing *ai.AI
 		opts = append(opts, ai.WithExplicitMaxTokens(explicitMax))
 	} else if binding.maxTokens > 0 {
 		opts = append(opts, ai.WithMaxTokens(binding.maxTokens))
+	}
+	if binding.modelMaxTokens != nil {
+		opts = append(opts, ai.WithModelMaxTokens(binding.modelMaxTokens))
+	}
+	if cfg.ReasoningEffort != "" {
+		opts = append(opts, ai.WithReasoningEffort(cfg.ReasoningEffort))
 	}
 	prepared := preparedRunAI{binding: binding, path: path, noADC: cfg.NoADC, frozen: frozen, opts: opts}
 	effCtx.AI = effects.NewLazyAIContext(prepared.initialize)
@@ -122,6 +131,7 @@ type runAIBinding struct {
 	provider, model, keyEnv string
 	maxTokens               int
 	resolver                effects.ModelResolver
+	modelMaxTokens          func(string) int
 	configDriven            ai.Provider
 }
 
@@ -169,6 +179,13 @@ func prepareRunAIBinding(modelName string) (runAIBinding, error) {
 			}
 		}
 	}
+	// Always attach the per-call model resolver whenever models.yml loaded,
+	// even if --ai used a raw api_name or an unregistered model name resolved
+	// via GuessProvider / config-driven prefix. Otherwise AI.step("friendly-name", ...)
+	// sends the literal friendly name to the provider and fails with ModelNotFound.
+	if resolver == nil && models != nil {
+		resolver = frozenModelResolver(models, provider)
+	}
 	cd := snapshotConfigDriven(LookupConfigDrivenProvider(provider))
 	typ := ai.ProviderFromString(provider)
 	if typ == ai.ProviderCodex {
@@ -178,7 +195,27 @@ func prepareRunAIBinding(modelName string) (runAIBinding, error) {
 		return runAIBinding{}, fmt.Errorf("unsupported AI provider: %q", provider)
 	}
 
-	return runAIBinding{provider: provider, model: model, maxTokens: maxTokens, keyEnv: keyEnv, resolver: resolver, configDriven: cd}, nil
+	return runAIBinding{
+		provider:       provider,
+		model:          model,
+		maxTokens:      maxTokens,
+		keyEnv:         keyEnv,
+		resolver:       resolver,
+		modelMaxTokens: frozenModelMaxTokens(models),
+		configDriven:   cd,
+	}, nil
+}
+
+func frozenModelMaxTokens(models *modelreg.ModelsConfig) func(string) int {
+	if models == nil {
+		return nil
+	}
+	return func(name string) int {
+		if _, row, err := models.Resolve(name); err == nil && row != nil {
+			return row.MaxOutputTokens
+		}
+		return 0
+	}
 }
 
 func frozenModelResolver(models *modelreg.ModelsConfig, bound string) effects.ModelResolver {

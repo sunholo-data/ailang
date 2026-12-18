@@ -2,6 +2,7 @@ package pipeline
 
 import (
 	"fmt"
+	"github.com/sunholo-data/ailang/internal/testutil"
 	"strings"
 	"testing"
 )
@@ -64,6 +65,7 @@ func TestCheckBlowup_SmallTypeDiagnosticsUnchanged(t *testing.T) {
 // different arguments at every level stops the IFC bound walk at the same
 // budget.
 func TestCheckBlowup_ExponentialArgumentsHitTheBudget(t *testing.T) {
+	testutil.SkipUnderRace(t, "asserts the check finishes within 20s")
 	chain := func(x, body, base, params string, n int) string {
 		var b strings.Builder
 		fmt.Fprintf(&b, "type %s0%s = %s\n", x, params, base)

@@ -137,12 +137,12 @@ func stripSnapshotSuffix(model string) string {
 // AnthropicEffortLevel maps this resolver's canonical qualitative effort to the
 // Anthropic output_config.effort value.
 //
-// Anthropic's vocabulary is low/medium/high/xhigh/max; the three values this
-// resolver can produce map 1:1. "off" has no effort value — it is expressed as
-// disabled thinking — so ok is false for it.
+// Anthropic's vocabulary is low/medium/high/xhigh/max; all five non-off values
+// map 1:1. "off" has no effort value — it is expressed as disabled thinking —
+// so ok is false for it.
 func AnthropicEffortLevel(effort string) (string, bool) {
 	switch effort {
-	case ReasoningEffortLow, ReasoningEffortMedium, ReasoningEffortHigh:
+	case ReasoningEffortLow, ReasoningEffortMedium, ReasoningEffortHigh, ReasoningEffortXHigh, ReasoningEffortMax:
 		return effort, true
 	}
 	return "", false

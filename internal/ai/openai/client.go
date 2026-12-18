@@ -25,10 +25,11 @@ const (
 // Client implements ai.Provider for OpenAI's APIs.
 // It supports both Chat Completions and Responses APIs.
 type Client struct {
-	apiKey     string
-	baseURL    string
-	httpClient *http.Client
-	apiType    APIType // Override API type (empty = auto-detect)
+	apiKey            string
+	baseURL           string
+	httpClient        *http.Client
+	apiType           APIType // Override API type (empty = auto-detect)
+	reasoningProvider string  // Override provider name for ai.ResolveReasoning (empty = "openai")
 }
 
 // ClientOption configures a Client.
@@ -53,6 +54,22 @@ func WithAPIType(apiType APIType) ClientOption {
 	return func(c *Client) {
 		c.apiType = apiType
 	}
+}
+
+// WithReasoningProvider overrides the provider name passed to
+// ai.ResolveReasoning (default "openai"). Used by Ollama's /v1 delegation so
+// capability checks validate against "ollama".
+func WithReasoningProvider(name string) ClientOption {
+	return func(c *Client) {
+		c.reasoningProvider = name
+	}
+}
+
+func (c *Client) effectiveReasoningProvider() string {
+	if c.reasoningProvider != "" {
+		return c.reasoningProvider
+	}
+	return "openai"
 }
 
 // NewClient creates a new OpenAI client.
@@ -89,7 +106,7 @@ func (c *Client) Generate(ctx context.Context, req *ai.Request) (*ai.Response, e
 
 	// M-AI-REASONING-EFFORT: resolve reasoning controls BEFORE marshaling or
 	// dispatch. Fail loud on any invalid/unsupported/conflicting control.
-	reasoning, rErr := ai.ResolveReasoning(req, "openai", req.Model)
+	reasoning, rErr := ai.ResolveReasoning(req, c.effectiveReasoningProvider(), req.Model)
 	if rErr != nil {
 		return nil, rErr
 	}
