@@ -22,7 +22,7 @@ import (
 func runEvalTrendSaturation() {
 	fs := flag.NewFlagSet("eval-trend tier-saturation", flag.ExitOnError)
 	dbPath := fs.String("db", "", "Ratings DB path (default: ~/.ailang/state/observatory.db)")
-	if err := fs.Parse(flag.Args()[2:]); err != nil {
+	if err := parseNormalizedFlags(fs, flag.Args()[2:]); err != nil {
 		os.Exit(1)
 	}
 	path := *dbPath

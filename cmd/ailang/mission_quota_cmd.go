@@ -39,7 +39,7 @@ func missionQuotaWithPaths(args []string, paths mission.Paths, now time.Time) er
 	fs.DurationVar(&ov.duration, "for", 0, "With --allow: how long the override lasts (at most 24h), e.g. 1h")
 	fs.StringVar(&ov.reason, "reason", "", "With --allow: why; logged by every job the override admits")
 	fs.StringVar(&ov.project, "project", "", "With --allow/--revoke: the cloud plane's GCP project (ailang-multivac = prod, ailang-multivac-dev = dev)")
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		return err
 	}
 	if ov.wanted() {

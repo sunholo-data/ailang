@@ -84,7 +84,7 @@ func runEvalTrendCandidates() {
 		"Skip tuples whose pass_rate is >= this value (already mostly-passing benchmarks aren't candidates).")
 	jsonOut := fs.Bool("json", false, "Emit candidates as JSON instead of a text table.")
 
-	if err := fs.Parse(flag.Args()[2:]); err != nil {
+	if err := parseNormalizedFlags(fs, flag.Args()[2:]); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}

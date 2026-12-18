@@ -43,7 +43,7 @@ func coordinatorCancel(args []string) error {
 		ids = append(ids, args[0])
 		args = args[1:]
 	}
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
 		}

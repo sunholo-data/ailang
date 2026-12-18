@@ -44,7 +44,7 @@ func chainsLiveCommand() {
 	interval := fs.Int("interval", 3, "Refresh interval in seconds")
 	once := fs.Bool("once", false, "Render once and exit (for snapshot testing)")
 	remote := fs.String("remote", "", "Read from this observatory storage mode (gcp). Default: the plane's observatory store ($AILANG_STORAGE_OBSERVATORY, else $AILANG_STORAGE)")
-	if err := fs.Parse(flag.Args()[2:]); err != nil {
+	if err := parseNormalizedFlags(fs, flag.Args()[2:]); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}

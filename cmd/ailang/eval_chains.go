@@ -61,7 +61,7 @@ func evalChainsListCommand() {
 	fs := flag.NewFlagSet("eval-chains list", flag.ExitOnError)
 	limit := fs.Int("limit", 10, "Maximum number of chains to show")
 	jsonOutput := fs.Bool("json", false, "Output as JSON")
-	fs.Parse(flag.Args()[2:])
+	parseNormalizedFlags(fs, flag.Args()[2:])
 
 	store, err := observatory.OpenDefaultStore()
 	if err != nil {
@@ -107,7 +107,7 @@ func evalChainsListCommand() {
 func evalChainsViewCommand() {
 	fs := flag.NewFlagSet("eval-chains view", flag.ExitOnError)
 	jsonOutput := fs.Bool("json", false, "Output as JSON")
-	fs.Parse(flag.Args()[2:])
+	parseNormalizedFlags(fs, flag.Args()[2:])
 
 	if fs.NArg() < 1 {
 		fmt.Println("Usage: ailang eval-chains view <chain-id>")
@@ -204,7 +204,7 @@ func evalChainsViewCommand() {
 func evalChainsFailuresCommand() {
 	fs := flag.NewFlagSet("eval-chains failures", flag.ExitOnError)
 	jsonOutput := fs.Bool("json", false, "Output as JSON")
-	fs.Parse(flag.Args()[2:])
+	parseNormalizedFlags(fs, flag.Args()[2:])
 
 	if fs.NArg() < 1 {
 		fmt.Println("Usage: ailang eval-chains failures <chain-id>")
@@ -290,7 +290,7 @@ func evalChainsFailuresCommand() {
 func evalChainsStatsCommand() {
 	fs := flag.NewFlagSet("eval-chains stats", flag.ExitOnError)
 	jsonOutput := fs.Bool("json", false, "Output as JSON")
-	fs.Parse(flag.Args()[2:])
+	parseNormalizedFlags(fs, flag.Args()[2:])
 
 	if fs.NArg() < 1 {
 		fmt.Println("Usage: ailang eval-chains stats <chain-id>")

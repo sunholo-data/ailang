@@ -27,7 +27,7 @@ func observatoryRepairIDsCommand() {
 	apply := fs.Bool("apply", false, "Actually write the repairs. WITHOUT this flag the command only reports what it would do.")
 	project := fs.String("project", "", "GCP project holding the observatory (default: AILANG_CLOUD_PROJECT)")
 
-	if err := fs.Parse(os.Args[3:]); err != nil {
+	if err := parseNormalizedFlags(fs, os.Args[3:]); err != nil {
 		fmt.Fprintf(os.Stderr, "Error parsing flags: %v\n", err)
 		os.Exit(1)
 	}

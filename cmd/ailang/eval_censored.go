@@ -47,7 +47,7 @@ func evalCensoredPairs(onDir, offDir string) (eval_analysis.CensoredPairResult, 
 func runEvalCensoredPairs() {
 	fs := flag.NewFlagSet("eval-censored-pairs", flag.ExitOnError)
 	indent := registerJSONOnlyOutputFlags(fs)
-	if err := fs.Parse(os.Args[2:]); err != nil {
+	if err := parseNormalizedFlags(fs, os.Args[2:]); err != nil {
 		os.Exit(1)
 	}
 

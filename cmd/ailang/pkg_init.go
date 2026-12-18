@@ -27,7 +27,7 @@ func initPackageCommand(args []string) error {
 	var deps depSlice
 	flagSet.Var(&deps, "dep", "Add dependency (vendor/name format, repeatable)")
 
-	if err := flagSet.Parse(args); err != nil {
+	if err := parseNormalizedFlags(flagSet, args); err != nil {
 		return err
 	}
 

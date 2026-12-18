@@ -90,7 +90,7 @@ func runCoordinatorCredits(args []string, in io.Reader, out io.Writer, client *h
 	operatorSA := fs.String("impersonate-service-account", "", "mint the operator ID token through an allowlisted service account; requires scoped Token Creator")
 	yes := fs.Bool("yes", false, "confirm the explicit grant or audited mutation")
 	jsonOut := fs.Bool("json", false, "print full canonical JSON status")
-	if err := fs.Parse(args[1:]); err != nil {
+	if err := parseNormalizedFlags(fs, args[1:]); err != nil {
 		return err
 	}
 	if fs.NArg() != 0 {

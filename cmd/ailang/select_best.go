@@ -29,7 +29,7 @@ func runSelectBest() {
 	verifyZ3 := fs.Bool("verify-z3", false, "Also run `ailang verify` (Z3 SMT): statically PROVES contracts for ALL inputs; ranked above runtime contracts (needs z3 installed)")
 	contractSpec := fs.String("contract-spec", "", "Path to a contract spec (requires/ensures clauses) INJECTED into each candidate before verifying (R1 moat). Implies --verify-contracts.")
 	contractFunc := fs.String("contract-func", "", "Function name to inject --contract-spec into (required with --contract-spec)")
-	_ = fs.Parse(flag.Args()[1:])
+	_ = parseNormalizedFlags(fs, flag.Args()[1:])
 
 	files := fs.Args()
 	if len(files) == 0 {
