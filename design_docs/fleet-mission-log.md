@@ -1585,7 +1585,7 @@ A human answer to a parked item makes that item the pick. Rows 87 and 90 tie on 
 
 **Validation**: darwin/arm64. Before the record commit: `mission_decisions.sh --check` (56 rows valid), the STATUS rotation assertions (charter 518 → 516 lines with 3 stamps kept; archive gained `ITERATION 203`, control `ITERATION 202` present), and the secret scan on every staged file.
 
-**Landing**: stacked on PR #2827 (`fleet/i205-record`). It inherits dev's required `lint` red, so it cannot merge in-turn. No auto-merge armed. Once a `lint` fix lands on dev, the next fire rebases this branch onto it and merges on a fresh green check set.
+**Landing**: stacked on PR #2827 (`fleet/i205-record`, retitled for 205–206). Observed, not predicted: on head `e6a54584f` the required `lint` failed at 08:19Z on the same two forbidigo lines (`agent_runner_multi_helpers.go:81`, `agent_task.go:123`; job log 54,816 B), while `build` and `docs-gate` passed. So it cannot merge in-turn. No auto-merge armed. Once a `lint` fix lands on dev, the next fire rebases this branch onto it and merges on a fresh green check set.
 
 **Next**:
 1. Land the 205 + 206 records once dev's `lint` is fixed.
