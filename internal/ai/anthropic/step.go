@@ -85,10 +85,11 @@ func (c *Client) Step(ctx context.Context, req *ai.Request) (*ai.Response, error
 		return nil, e
 	}
 
+	inputTotal := result.Usage.totalInputTokens()
 	out := &ai.Response{
-		InputTokens:              result.Usage.InputTokens,
+		InputTokens:              inputTotal,
 		OutputTokens:             result.Usage.answerTokens(),
-		TotalTokens:              result.Usage.InputTokens + result.Usage.OutputTokens,
+		TotalTokens:              inputTotal + result.Usage.OutputTokens,
 		CacheReadInputTokens:     result.Usage.CacheReadInputTokens,
 		CacheCreationInputTokens: result.Usage.CacheCreationInputTokens,
 		// Thinking/answer split, same source as Generate. Disjoint from
@@ -187,6 +188,10 @@ type stepContentBlock struct {
 	// It is a pointer with omitempty so text/tool_use/tool_result blocks — which
 	// never set it — marshal byte-for-byte as before.
 	Source *stepImageSource `json:"source,omitempty"`
+	// CacheControl carries Anthropic's per-block cache marker
+	// (M-AI-ANTHROPIC-AGENT-CACHE-BREAKPOINTS, v1.1.0). Nil (omitempty) keeps
+	// uncached blocks byte-identical to prior versions.
+	CacheControl *cacheControlBlock `json:"cache_control,omitempty"`
 }
 
 // stepImageSource is the Anthropic wire shape for an image block's source.
@@ -229,7 +234,7 @@ func buildStepRequest(req *ai.Request, reasoning ai.ReasoningDecision) (*stepMes
 	// uncached input tokens on one task where pi (which marks the latest
 	// message) sent 66. The automatic marker costs a 1.25x write on new tokens
 	// and reads at 0.1x, so it wins from the second turn on.
-	if len(req.Tools) > 0 {
+	if len(req.Tools) > 0 && !hasMessageBreakpoint(req.CacheBreakpoints) {
 		apiReq.CacheControl = &cacheControlBlock{Type: "ephemeral"}
 	}
 	if req.Temperature > 0 {
@@ -383,6 +388,13 @@ func buildStepRequest(req *ai.Request, reasoning ai.ReasoningDecision) (*stepMes
 			InputSchema: schema,
 		})
 	}
+
+	if err := applyStepMessageBreakpoints(apiReq, req.CacheBreakpoints); err != nil {
+		return nil, ai.NewAIError(ai.CodeInternal,
+			fmt.Sprintf("anthropic: failed to apply message cache breakpoints: %v", err), false)
+	}
+
+	warnIfCachePrefixTooSmall(req)
 
 	return apiReq, nil
 }

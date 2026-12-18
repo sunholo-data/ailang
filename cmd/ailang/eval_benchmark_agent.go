@@ -346,8 +346,8 @@ func runSingleBenchmarkAgent(ctx context.Context, benchSpan trace.Span, spec *ev
 		AgentToolCalls:     result.ToolCallCount,
 		AgentToolHistogram: result.ToolCalls,
 		AgentTranscript:    result.SessionLog,
-		EvalMode:           eval_harness.EvalModeAgent,                    // Mark as agent evaluation
-		MicroragState:      eval_harness.MicroragModeAuto.ResolvedState(), // M-BRAIN-MICRORAG
+		EvalMode:           eval_harness.EvalModeAgent,                         // Mark as agent evaluation
+		MicroragState:      eval_harness.EffectiveMicroragStateForModel(model), // M-BRAIN-MICRORAG (respects per-model default_microrag)
 		// Fmt-hook A/B (M-EVAL-FMT-WEAKMODEL-AB): resolved arm + hook reality,
 		// banked for the config-diff review and M3's treatment-delivery metric.
 		ResolvedProfile:    result.ResolvedProfile,

@@ -147,8 +147,10 @@ func RunAgentBenchmarkWithExecutor(spec *BenchmarkSpec, config MultiExecutorConf
 		return nil, err
 	}
 
-	// Generate prompts
-	systemPrompt, taskPrompt, promptVersion, err := GenerateAgentPromptsWithSystemPrompt(spec, config.AgentBenchmarkConfig, language, config.AgentBenchmarkConfig.PromptVersion, solutionPath)
+	// Generate prompts (applying per-model default_prompt_version when CLI --prompt-version is unset)
+	lookupKey := evalModelLookupKey(&config)
+	effectivePromptVersion := ResolveModelPromptVersion(lookupKey, language, config.AgentBenchmarkConfig.PromptVersion)
+	systemPrompt, taskPrompt, promptVersion, err := GenerateAgentPromptsWithSystemPrompt(spec, config.AgentBenchmarkConfig, language, effectivePromptVersion, solutionPath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate prompts: %w", err)
 	}
@@ -163,8 +165,7 @@ func RunAgentBenchmarkWithExecutor(spec *BenchmarkSpec, config MultiExecutorConf
 		systemPrompt += managedAgentsBridgeInstruction
 	}
 
-	lookupKey := evalModelLookupKey(&config)
-	task, err := BuildEvalExecutorTask(spec, &config, modelName, workspace, systemPrompt, maybePrependTrapsCard(taskPrompt))
+	task, err := BuildEvalExecutorTask(spec, &config, modelName, workspace, systemPrompt, maybePrependTrapsCardForModel(lookupKey, taskPrompt))
 	if err != nil {
 		return nil, err
 	}

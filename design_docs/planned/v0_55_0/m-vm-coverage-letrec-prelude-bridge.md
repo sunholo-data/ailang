@@ -252,6 +252,13 @@ shows why name lookup by constructor is unsafe. With that identity, `bytecodeToE
 a closure (still unsupported) or an ADT the bridge cannot name, the compiler marks the *caller*
 evaluator-only, transitively, so the fallback happens before `main` runs.
 
+> **Evidence note 2026-12-16 (#2797).** A measured ~20x cascade came through this safety net: an
+> `@limit` function (then evaluator-only) took an ADT, so its callers up to the entry ran on the
+> evaluator. That cause is gone (`77a408cd4`: the VM pushes the frames, so budgeted functions are
+> native). The cascade can still happen when a function that is evaluator-only *for another reason*
+> (a failed compile, an unwired builtin in its own signature) takes a user ADT. 2c is the general
+> fix. Re-prioritise only with a fresh measured case. See PROGRAM.md §5c.
+
 ### Phase 3: Make VM coverage a gated metric (~1 day)
 
 - Extend `scripts/verify_bytecode_parity.go` with a strict pass. Each file gets

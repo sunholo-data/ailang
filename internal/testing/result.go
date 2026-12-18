@@ -18,6 +18,9 @@ const (
 	SkipKindNoGenerator   = "no_generator"
 	SkipKindUnsupported   = "unsupported"
 	SkipKindOutOfContract = "out_of_contract"
+	// SkipKindEffectful: a contract property on a function that needs a
+	// capability. Test properties run pure, so it could never pass (#2588).
+	SkipKindEffectful = "effectful"
 )
 
 // TestResult represents the outcome of a single test execution.

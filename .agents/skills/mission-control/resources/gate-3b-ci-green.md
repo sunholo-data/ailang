@@ -21,7 +21,11 @@ there is no GNU `timeout` on the rig):
 Record the full-SHA poll target and its read time from the same shared-ref read. The comparison and
 missing-evidence protocol are explained in [`resources/ref-drift.md`](ref-drift.md).
 
-The Bash foreground ceiling is **600 s**; retain the poll's **3600 s** cap (iteration 13's **4 h** wedge).
+The Bash foreground ceiling is **600 s** only when the call passes `timeout: 600000`; **without a `timeout` argument the tool
+moves the call to the background at its 120 s default**, and the call's notification then arrives as a background task.
+Fleet iterations 198, 199 and 200 each lost an in-turn poll this way (an 85 s window plus a `sleep` crosses 120 s).
+So: give every foreground poll an explicit `timeout`, or keep the whole call under ~100 s. Retain the poll's **3600 s**
+cap (iteration 13's **4 h** wedge).
 Follow [`gate-3-route.md`](gate-3-route.md) codex recipe step 2 and [`SKILL.md`](../SKILL.md) standing rule 7.
 
 Bash poll call: run_in_background: true, timeout: 3800000 (ms).

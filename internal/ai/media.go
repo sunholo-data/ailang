@@ -533,6 +533,48 @@ func ExtractLegacyImages(provider string, m Message) ([]ImagePart, *AIError) {
 	return out, nil
 }
 
+// ExtractLegacyInputMedia validates single-shot req.InputMedia for providers
+// that degrade default-resolution Image parts to legacy inline/base64 vision
+// input (D1/D3/D4, M-OLLAMA-CALLMEDIARESULT-IMAGE-GATE).
+//
+// Behaviour:
+//   - Nil req or empty req.InputMedia returns (nil, nil) without calling
+//     visionCapable.
+//   - The entire InputMedia slice is validated BEFORE calling visionCapable:
+//     any File part (with or without slicing), explicit Resolution, slicing
+//     options, or non-image kind fails closed with the legacy single-shot
+//     CapabilityNotSupported error from RejectUnsupportedInputMedia and
+//     bypasses probing.
+//   - Once every part is a default-resolution Image, visionCapable is invoked
+//     lazily: a lookup error is propagated as-is; a negative verdict returns a
+//     non-retryable CodeModelNoVision AIError; a positive verdict returns the
+//     ordered ImageParts preserving Source and Mime metadata.
+func ExtractLegacyInputMedia(provider string, req *Request, visionCapable func() (bool, error)) ([]ImagePart, error) {
+	if req == nil || len(req.InputMedia) == 0 {
+		return nil, nil
+	}
+	out := make([]ImagePart, 0, len(req.InputMedia))
+	for _, mp := range req.InputMedia {
+		if mp.Kind != MediaKindImage || mp.Resolution != "" || mp.HasSlicingOptions() {
+			return nil, RejectUnsupportedInputMedia(provider, req)
+		}
+		out = append(out, ImagePart{Source: mp.Source, Mime: mp.Mime})
+	}
+	if visionCapable == nil {
+		return nil, NewAIError(CodeModelNoVision,
+			fmt.Sprintf("%s: model %q does not support vision input", provider, req.Model), false)
+	}
+	ok, err := visionCapable()
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, NewAIError(CodeModelNoVision,
+			fmt.Sprintf("%s: model %q does not support vision input", provider, req.Model), false)
+	}
+	return out, nil
+}
+
 // RejectUnsupportedInputMedia returns a non-retryable CapabilityNotSupported
 // AIError if req.InputMedia is non-empty. Used by providers that do not
 // implement single-shot typed media/slicing calls.

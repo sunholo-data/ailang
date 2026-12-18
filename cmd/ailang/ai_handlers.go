@@ -30,6 +30,9 @@ import (
 // passed a non-nil routingPolicy, we treat that as a configuration mistake
 // and warn — there is no handler to attach the policy to.
 func setupAIHandler(effCtx *effects.EffContext, cfg aiSetup, routingPolicy *ai.AIRoutingPolicy, attr *ai.Attribution) error {
+	if err := cfg.validateReasoningEffort(); err != nil {
+		return err
+	}
 	aiStub, aiModel := cfg.Stub, cfg.Model
 	// M-AI-PROVIDER-CONFIG: harvest [[ai_provider]] blocks from the project's
 	// ailang.toml + dependency manifests before consulting the registry in
@@ -131,6 +134,9 @@ func setupAIHandlerFromConfig(effCtx *effects.EffContext, model *eval_harness.Mo
 	}
 	if attr != nil {
 		opts = append(opts, ai.WithAttribution(attr))
+	}
+	if a.reasoningEffort != "" {
+		opts = append(opts, ai.WithReasoningEffort(a.reasoningEffort))
 	}
 
 	// One factory resolves the credential (from the model's env_var), the
@@ -259,6 +265,9 @@ func setupAIHandlerDirect(effCtx *effects.EffContext, modelName string, routingP
 	}
 	if attr != nil {
 		opts = append(opts, ai.WithAttribution(attr))
+	}
+	if a.reasoningEffort != "" {
+		opts = append(opts, ai.WithReasoningEffort(a.reasoningEffort))
 	}
 
 	if provider == "" {

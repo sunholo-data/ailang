@@ -12,6 +12,10 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 203 | 2026-12-17 | ADMIN: row 94 re-measured and D-FLEET-57 amended — the macOS `Build and Release` legs time `internal/pipeline` out at their own 900 s budget on dev... |
+| 202 | 2026-12-17 | ADMIN: row 94 `ci:pipeline-package-timeout` escalated to Mark as D-FLEET-57 (`internal/pipeline` at 655.4 s = 99% of the required `test` job's 660 ... |
+| 201 | 2026-12-16 | LANDED row 91, D-FLEET-55 = A: the shared mission Go cache is age-trimmed at its 40 GiB cap (#2813 → `f7b2ef98c`); also fixed `test_mission_routing... |
+| 200 | 2026-12-16 | RESOLVED `ci:process-descendants-limitation-probe` under D-FLEET-46 = A (`ecaa1c789`, fixed outside the fleet; the probe step green on all 10 dev h... |
 | 199 | 2026-12-15 | `prune:iter-state-deletes-live-plan-scratch` LANDED + RESOLVED: #2758 → `742e731f3` makes the driver's per-iteration state prune honour a `.mission... |
 | 198 | 2026-12-13 | `probe-false-green:pi-ollama-429-rc0` LANDED + RESOLVED: #2731 → `5c12e906f` makes the pi lane probe read pi's NDJSON through the runner's own prov... |
 | 197 | 2026-12-13 | `fleet:idle-precheck-woken-by-expiry-and-unrelated-ci` LANDED + RESOLVED: #2729 → `a3f3d261d` builds D-FLEET-54 = A (7-day fleet idle expiry, dev r... |

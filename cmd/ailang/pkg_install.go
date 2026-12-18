@@ -191,7 +191,7 @@ func lockInstalledDependency(dir string, manifest *pkg.PackageManifest, name, ve
 		return fmt.Errorf("resolve dependencies for %s: %w", name, err)
 	}
 	lock.AILANGVersion = Version
-	preserveLockGeneration(previous, lock)
+	preserveLockGeneration(previous, lock, Version)
 
 	updated, _, _ := upsertDependencyLine(string(before), name, fmt.Sprintf("%q = %q", name, version))
 	current, err := os.ReadFile(path)

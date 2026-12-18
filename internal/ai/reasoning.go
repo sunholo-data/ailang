@@ -26,10 +26,12 @@ const (
 	ReasoningEffortLow    = "low"
 	ReasoningEffortMedium = "medium"
 	ReasoningEffortHigh   = "high"
+	ReasoningEffortXHigh  = "xhigh"
+	ReasoningEffortMax    = "max"
 )
 
 // Provider name strings used by the reasoning resolver's capability table.
-// These match Provider.Name() for the four in-scope providers (the resolver is
+// These match Provider.Name() for the in-scope providers (the resolver is
 // keyed by the string each client passes, NOT the ProviderType enum in
 // config.go — note gemini's Name() is "gemini", distinct from ProviderGoogle).
 const (
@@ -37,6 +39,7 @@ const (
 	reasoningProviderGemini     = "gemini"
 	reasoningProviderAnthropic  = "anthropic"
 	reasoningProviderOpenRouter = "openrouter"
+	reasoningProviderOllama     = "ollama"
 )
 
 // Typed sentinel errors for reasoning-control validation.
@@ -46,8 +49,8 @@ const (
 // non-retryable *AIError with Code == CodeSchemaValidation (see reasoningError).
 var (
 	// ErrInvalidReasoningEffort — a present effort is not one of "", "off",
-	// "low", "medium", "high", or the legacy reasoning_effort option is not a
-	// string.
+	// "low", "medium", "high", "xhigh", "max", or the legacy reasoning_effort
+	// option is not a string.
 	ErrInvalidReasoningEffort = errors.New("invalid reasoning effort")
 
 	// ErrUnsupportedReasoningEffort — the selected provider/model cannot honor
@@ -146,11 +149,18 @@ func effortToBudget(effort string) (int, bool) {
 	return 0, false
 }
 
-// isValidEffort reports whether s is one of the five valid effort values
+// IsValidReasoningEffort reports whether s is one of the valid effort values
+// ("", "off", "low", "medium", "high", "xhigh", "max"). "" counts as valid
+// because it means "unset".
+func IsValidReasoningEffort(s string) bool {
+	return isValidEffort(s)
+}
+
+// isValidEffort reports whether s is one of the seven valid effort values
 // ("" counts as valid — it means "unset").
 func isValidEffort(s string) bool {
 	switch s {
-	case "", ReasoningEffortOff, ReasoningEffortLow, ReasoningEffortMedium, ReasoningEffortHigh:
+	case "", ReasoningEffortOff, ReasoningEffortLow, ReasoningEffortMedium, ReasoningEffortHigh, ReasoningEffortXHigh, ReasoningEffortMax:
 		return true
 	}
 	return false
@@ -217,11 +227,11 @@ func ResolveReasoning(req *Request, provider, model string) (ReasoningDecision, 
 	// --- Step 1: validate every present effort input independently --------
 	if !isValidEffort(typedEffort) {
 		return none, reasoningError(ErrInvalidReasoningEffort,
-			"%s: Request.ReasoningEffort %q is not one of \"\"/off/low/medium/high", provider, typedEffort)
+			"%s: Request.ReasoningEffort %q is not one of \"\"/off/low/medium/high/xhigh/max", provider, typedEffort)
 	}
 	if optEffortSet && !isValidEffort(optEffort) {
 		return none, reasoningError(ErrInvalidReasoningEffort,
-			"%s: Options[\"reasoning_effort\"] %q is not one of off/low/medium/high", provider, optEffort)
+			"%s: Options[\"reasoning_effort\"] %q is not one of off/low/medium/high/xhigh/max", provider, optEffort)
 	}
 
 	// --- Cross-cutting: both numeric-budget option names present is ALWAYS a
@@ -329,11 +339,29 @@ func ResolveReasoning(req *Request, provider, model string) (ReasoningDecision, 
 	}
 
 	// For absolute-budget providers, map the effort and validate MaxTokens.
+	// Adaptive Anthropic models (Opus 4.7+) do not use fixed token budgets, and
+	// xhigh/max have no fixed-budget integer equivalent, so adaptive models
+	// bypass effortToBudget and validateBudgetVsMaxTokens for non-"off" efforts.
 	switch provider {
-	case reasoningProviderGemini, reasoningProviderAnthropic:
+	case reasoningProviderAnthropic:
+		if resolvedEffort != ReasoningEffortOff {
+			if style, known := AnthropicThinkingStyleFor(model); known && style.Adaptive {
+				return ReasoningDecision{Kind: ReasoningEffortKind, Effort: resolvedEffort}, nil
+			}
+		}
 		budget, ok := effortToBudget(resolvedEffort)
 		if !ok {
-			return none, reasoningError(ErrInvalidReasoningEffort,
+			return none, reasoningError(ErrUnsupportedReasoningEffort,
+				"%s: effort %q has no fixed-budget mapping for model %q", provider, resolvedEffort, model)
+		}
+		if err := validateBudgetVsMaxTokens(provider, budget, req.MaxTokens); err != nil {
+			return none, err
+		}
+		return ReasoningDecision{Kind: ReasoningEffortKind, Effort: resolvedEffort, Budget: budget, BudgetSet: true}, nil
+	case reasoningProviderGemini:
+		budget, ok := effortToBudget(resolvedEffort)
+		if !ok {
+			return none, reasoningError(ErrUnsupportedReasoningEffort,
 				"%s: effort %q has no budget mapping", provider, resolvedEffort)
 		}
 		if err := validateBudgetVsMaxTokens(provider, budget, req.MaxTokens); err != nil {
@@ -341,7 +369,7 @@ func ResolveReasoning(req *Request, provider, model string) (ReasoningDecision, 
 		}
 		return ReasoningDecision{Kind: ReasoningEffortKind, Effort: resolvedEffort, Budget: budget, BudgetSet: true}, nil
 	default:
-		// OpenAI / OpenRouter: qualitative, no absolute-budget MaxTokens check.
+		// OpenAI / OpenRouter / Ollama: qualitative, no absolute-budget MaxTokens check.
 		return ReasoningDecision{Kind: ReasoningEffortKind, Effort: resolvedEffort}, nil
 	}
 }

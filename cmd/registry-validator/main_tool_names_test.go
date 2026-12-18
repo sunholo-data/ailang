@@ -224,7 +224,8 @@ let headers = [
 let tools = [
   {
     name: "bad-name",
-    description: "still a tool"
+    description: "still a tool",
+    parameters: "{}"
   }
 ]
 `
@@ -234,5 +235,96 @@ let tools = [
 	_, badName, reason := validateToolNames(dir)
 	if badName != "bad-name" {
 		t.Fatalf("bad tool name must still be rejected, got bad=%q reason=%q", badName, reason)
+	}
+}
+
+// Regression test for ailang_parse publish failure (inbox_1796475846555_88):
+// arbitrary record literals with a `name:` field (zip entries, ODF styles,
+// spreadsheet sheets, test fixtures, Authority titles) are NOT advertised AI
+// tool names and must not block publish.
+func TestValidateToolNames_IgnoresNonToolNameRecords(t *testing.T) {
+	dir := t.TempDir()
+	src := `module sunholo/ailang_parse/docx_writer
+
+-- Comment mentioning { name: "not a tool", description: "x", parameters: "{}" }
+
+export pure func buildParts(idx: int) -> [{ name: string, content: string }] {
+  [
+    { name: "[Content_Types].xml", content: "<Types/>" },
+    { name: "_rels/.rels", content: "<Relationships/>" },
+    { name: "word/document.xml", content: "<w:document/>" },
+    { name: "xl/worksheets/sheet${show(idx)}.xml", content: "<worksheet/>" }
+  ]
+}
+
+export pure func sampleFixtures() -> ({ name: string, slides: int }, { name: string, description: string }) {
+  (
+    { name: "Slide N", slides: 3 },
+    { name: "Holosun ApS", description: "Organization fixture" }
+  )
+}
+`
+	if err := os.WriteFile(filepath.Join(dir, "docx_writer.ail"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	allNames, badName, reason := validateToolNames(dir)
+	if badName != "" {
+		t.Fatalf("non-tool records must not block publish: bad=%q reason=%q allNames=%v", badName, reason, allNames)
+	}
+	if len(allNames) != 0 {
+		t.Fatalf("expected 0 scanned tool names for non-tool package, got %v", allNames)
+	}
+}
+
+// Bad tool names inside real ToolSchema records (including nested JSON schema
+// strings with braces) and inside on_describe_tools must still be rejected.
+func TestValidateToolNames_RejectsBadToolSchemaWithNestedBraces(t *testing.T) {
+	dir := t.TempDir()
+	src := `module sunholo/ext/tools
+
+func describe_tools() -> [ToolSchema] {
+  [
+    {
+      name: "ctx.execute",
+      description: "Run code",
+      parameters: "{\"type\":\"object\",\"required\":[],\"properties\":{}}"
+    }
+  ]
+}
+`
+	if err := os.WriteFile(filepath.Join(dir, "tools.ail"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	_, badName, reason := validateToolNames(dir)
+	if badName != "ctx.execute" {
+		t.Fatalf("expected bad ToolSchema name 'ctx.execute' to be rejected, got bad=%q reason=%q", badName, reason)
+	}
+}
+
+// Bad tool names inside on_describe_tools must be rejected even if the record
+// omits parameters.
+func TestValidateToolNames_RejectsBadNameInOnDescribeTools(t *testing.T) {
+	dir := t.TempDir()
+	src := `module sunholo/ext/register
+
+export func make_hooks() -> ExtensionHooks {
+  {
+    id: "ext",
+    provided_tools: ["good_tool"],
+    on_describe_tools: \_ . [
+      { name: "bad.tool", description: "oops" }
+    ]
+  }
+}
+`
+	if err := os.WriteFile(filepath.Join(dir, "register.ail"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	_, badName, reason := validateToolNames(dir)
+	if badName != "bad.tool" {
+		t.Fatalf("expected bad name in on_describe_tools to be rejected, got bad=%q reason=%q", badName, reason)
 	}
 }

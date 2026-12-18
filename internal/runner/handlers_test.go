@@ -3,6 +3,7 @@ package runner
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sunholo-data/ailang/internal/effects"
 )
@@ -135,5 +136,54 @@ func TestSetupStreamHandler_MaxMessageNeedsStreamCap(t *testing.T) {
 	}
 	if err := SetupStreamHandler(streamCtx("IO"), StreamOptions{}); err != nil {
 		t.Errorf("no Stream cap, no flag: %v", err)
+	}
+}
+
+func TestSetupStreamHandler_Timeouts(t *testing.T) {
+	cases := []struct {
+		idle    string
+		maxDur  string
+		wantI   time.Duration
+		wantM   time.Duration
+		wantErr string
+	}{
+		{"", "", 60 * time.Second, 5 * time.Minute, ""},
+		{"10m", "2h", 10 * time.Minute, 2 * time.Hour, ""},
+		{"500ms", "", 500 * time.Millisecond, 5 * time.Minute, ""},
+		{"", "90s", 60 * time.Second, 90 * time.Second, ""},
+		{"0s", "", 0, 0, "--stream-idle-timeout must be positive"},
+		{"-5s", "", 0, 0, "--stream-idle-timeout must be positive"},
+		{"bogus", "", 0, 0, "--stream-idle-timeout"},
+		{"", "0", 0, 0, "--stream-max-duration must be positive"},
+		{"", "-1m", 0, 0, "--stream-max-duration must be positive"},
+		{"", "forever", 0, 0, "--stream-max-duration"},
+	}
+	for _, c := range cases {
+		ctx := streamCtx("Stream")
+		err := SetupStreamHandler(ctx, StreamOptions{IdleTimeout: c.idle, MaxDuration: c.maxDur})
+		if c.wantErr != "" {
+			if err == nil || !strings.Contains(err.Error(), c.wantErr) {
+				t.Errorf("idle=%q max=%q: err = %v, want containing %q", c.idle, c.maxDur, err, c.wantErr)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatalf("idle=%q max=%q: %v", c.idle, c.maxDur, err)
+		}
+		if ctx.Stream.IdleTimeout != c.wantI {
+			t.Errorf("idle=%q: IdleTimeout = %v, want %v", c.idle, ctx.Stream.IdleTimeout, c.wantI)
+		}
+		if ctx.Stream.MaxDuration != c.wantM {
+			t.Errorf("max=%q: MaxDuration = %v, want %v", c.maxDur, ctx.Stream.MaxDuration, c.wantM)
+		}
+	}
+}
+
+func TestSetupStreamHandler_TimeoutsNeedStreamCap(t *testing.T) {
+	if err := SetupStreamHandler(streamCtx("IO"), StreamOptions{IdleTimeout: "10m"}); err == nil || !strings.Contains(err.Error(), "--stream-idle-timeout needs --caps Stream") {
+		t.Errorf("idle without Stream cap: err = %v", err)
+	}
+	if err := SetupStreamHandler(streamCtx("IO"), StreamOptions{MaxDuration: "1h"}); err == nil || !strings.Contains(err.Error(), "--stream-max-duration needs --caps Stream") {
+		t.Errorf("maxDuration without Stream cap: err = %v", err)
 	}
 }

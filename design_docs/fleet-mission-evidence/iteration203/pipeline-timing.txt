@@ -1,0 +1,28 @@
+# Row 94 re-measure, fleet iteration 203 (2026-12-17). internal/pipeline per job log, ANSI stripped, fetched via gh api --allow-escape-sequences .../actions/jobs/<id>/logs
+# Control: f5c0dcb4f and f7b2ef98c re-derived identically to iteration 202 (428.252 s, 655.367 s). Every successful CI test log 164-167 KB with 6 `--- PASS` lines (the failed PR #2815 attempt-1 log is 181 KB with 0, a non-verbose failed run, settled by its `panic: test timed out after 11m0s` line); every macOS log 5.8-6.0 MB with 26,751-27,151 '--- PASS' lines.
+
+## A. CI 'test' job (required), budget go test -timeout 660s (.github/workflows/ci.yml:202)
+# run-id head conclusion created :: line
+50024098136 d80232125 success 2026-12-17T09:46:48Z job=154204730574 :: internal/pipeline 474.720s (72% of budget)
+50021241384 e87e0c8b5 success 2026-12-17T09:30:54Z job=154194985816 :: internal/pipeline 531.359s (81% of budget)
+50019701543 06cbf753c success 2026-12-17T09:22:13Z job=154189723996 :: internal/pipeline 396.411s (60% of budget)
+50017060361 72e8dd86a success 2026-12-17T09:07:28Z job=154180753206 :: internal/pipeline 578.406s (88% of budget)
+49984930812 fb15eacf2 success 2026-12-17T05:35:45Z job=154074617616 :: internal/pipeline 607.095s (92% of budget)
+49923441516 f5c0dcb4f success 2026-12-16T22:41:23Z job=153867888252 :: internal/pipeline 428.252s (65% of budget)   [control, = iteration 202]
+49914894069 f7b2ef98c success 2026-12-16T21:56:57Z job=153837810593 :: internal/pipeline 655.367s (99% of budget)   [control, = iteration 202]
+49902991044 3e238d41b success 2026-12-16T20:57:04Z job=153794971866 :: internal/pipeline 610.442s (92% of budget)
+
+## B. PR #2815 (iteration 202's docs-only record PR, fleet/i202-record), CI run 49978913872
+attempt 1 job=154054999389 failure :: internal/pipeline 660.093s (100% of budget) [go test FAIL]
+attempt 2 job=154067849981 success :: internal/pipeline 469.272s (71% of budget)
+
+## C. Build and Release, Build macos-latest (two legs per run: amd64 + arm64), budget go test -timeout 900s (.github/workflows/build.yml:102). create-release-bundle needs: build; release.yml's gate reads each OS's Build job.
+50024098007 d80232125 success  job=154204729933 ok   871.686s (97%) | job=154204730057 ok   843.874s (94%)
+50021241418 e87e0c8b5 success  job=154194985162 ok   854.720s (95%) | job=154194986034 ok   858.791s (95%)
+50019700971 06cbf753c success  job=154189720602 ok   801.700s (89%) | job=154189721415 ok   873.821s (97%)
+50017060329 72e8dd86a FAILURE  job=154180752803 FAIL 903.742s (timeout) | job=154180753374 ok   826.406s (92%)
+49984930831 fb15eacf2 FAILURE  job=154074617472 FAIL 900.663s (timeout) | job=154074617918 ok   809.502s (90%)
+49923441350 f5c0dcb4f success  job=153867887809 ok   721.320s (80%) | job=153867888183 ok   602.409s (67%)
+49914894362 f7b2ef98c success  job=153837811391 ok   826.727s (92%) | job=153837811510 ok   828.961s (92%)
+49902990870 3e238d41b success  job=153794971747 ok   803.319s (89%) | job=153794971858 ok   730.495s (81%)
+# 2 of the last 8 dev Build and Release runs FAILED on an internal/pipeline timeout (fb15eacf2 = iteration 202's record merge, and 72e8dd86a). 13 of 16 macOS legs >= 89% of 900 s. Both failures were on dev, not a PR head. Triage 98 reported fb15eacf2 and two earlier record-PR jobs (153774461980 901.095 s, 152465377575 902.920 s).

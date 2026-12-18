@@ -162,6 +162,30 @@ func TestWireParity_Generate(t *testing.T) {
 		{name: "err_stall_deadline", env: map[string]string{config.EnvOllamaHTTPTimeoutSec: stallBudget}, replies: []wiregolden.Reply{{Lines: []string{genChunk1}, Stall: true}}, call: generate(genReq(nil))},
 		{name: "no_trailing_newline", replies: []wiregolden.Reply{{Body: genChunk1 + "\n" + genDone}}, call: generate(genReq(nil))},
 		{name: "crlf_framing", replies: []wiregolden.Reply{{Body: genChunk1 + "\r\n" + genDone + "\r\n"}}, call: generate(genReq(nil))},
+		{
+			name: "vision_images",
+			replies: []wiregolden.Reply{
+				{Body: `{"models":[{"name":"qwen3:8b","model":"qwen3:8b","modified_at":"2026-11-01T00:00:00Z","size":5,"digest":"abc","capabilities":["completion","vision"]}]}`},
+				{Lines: []string{genChunk1, genChunk2, genDone}},
+			},
+			call: generate(genReq(func(r *ai.Request) {
+				r.InputMedia = []ai.MediaPart{
+					{Kind: ai.MediaKindImage, Source: "UE5HLUJZVEVT", Mime: "image/png"},
+					{Kind: ai.MediaKindImage, Source: "data:image/jpeg;base64,SlBFRy1CWVRFUw==", Mime: "image/jpeg"},
+				}
+			})),
+		},
+		{
+			name: "vision_text_only_refusal",
+			replies: []wiregolden.Reply{
+				{Body: `{"models":[{"name":"qwen3:8b","model":"qwen3:8b","modified_at":"2026-11-01T00:00:00Z","size":5,"digest":"abc","capabilities":["completion","tools"]}]}`},
+			},
+			call: generate(genReq(func(r *ai.Request) {
+				r.InputMedia = []ai.MediaPart{
+					{Kind: ai.MediaKindImage, Source: "UE5HLUJZVEVT", Mime: "image/png"},
+				}
+			})),
+		},
 	}
 	runParity(t, "testdata/wire/generate.json", cases)
 }

@@ -317,21 +317,6 @@ func bindingToFuncDecl(
 		}
 	}
 
-	// M-NET-SCOPE-PUBLIC (D-C), #1545: the VM has no moded-frame hook, so a
-	// function declaring Net[scope=public], Rand[mode=seeded|crypto] or an
-	// @limit/@min budget runs on the evaluator, which enforces it (see
-	// frame_modes.go).
-	if reason := lambdaFrameModeReason(lam, cti); reason != "" {
-		stub := makeStub(name, lam, reason)
-		stub.Exported = exported
-		// The lambda lowered fine up to here, so its real signature is
-		// known: callers can still be checked against the VM bridge.
-		stub.Params = lowerParams(lam, cti)
-		stub.ReturnType = resolveReturnType(lam, cti)
-		stub.StubSignature = false
-		return &stub
-	}
-
 	params := lowerParams(lam, cti)
 	retType := resolveReturnType(lam, cti)
 	body, retExpr := FlattenBlock(lam.Body, cti)
@@ -346,6 +331,9 @@ func bindingToFuncDecl(
 		Exported:   exported,
 		File:       file,
 		Line:       line,
+		// Net[scope=public], Rand[mode=seeded|crypto], @limit/@min: the VM
+		// pushes the frame on entry (frame_modes.go, #1545, #2797).
+		FrameMode: lambdaFrameMode(lam, cti),
 	}
 }
 

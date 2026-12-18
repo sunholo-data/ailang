@@ -57,6 +57,7 @@ const (
 var (
 	_ AIHandler              = (*HostAIHandler)(nil)
 	_ AIHandlerWithImageRefs = (*HostAIHandler)(nil)
+	_ AIHandlerWithOptions   = (*HostAIHandler)(nil)
 	_ AIMediaHandler         = (*HostAIHandler)(nil)
 	_ AISpeechHandler        = (*HostAIHandler)(nil)
 )
@@ -437,12 +438,25 @@ func (h *HostAIHandler) CallSpeech(text, voice, style, options string) ([]byte, 
 
 // Step forwards AI.step.
 func (h *HostAIHandler) Step(model string, messages []ai.Message, tools []ai.ToolSchema) (*ai.Response, error) {
-	return h.stepOp("step", model, messages, tools, nil, nil)
+	return h.stepOp("step", model, messages, tools, nil, "", nil)
 }
 
 // StepWithCache forwards AI.stepWithCache.
 func (h *HostAIHandler) StepWithCache(model string, messages []ai.Message, tools []ai.ToolSchema, cacheBreakpoints []ai.CacheBreakpoint) (*ai.Response, error) {
-	return h.stepOp("step_with_cache", model, messages, tools, cacheBreakpoints, nil)
+	return h.stepOp("step_with_cache", model, messages, tools, cacheBreakpoints, "", nil)
+}
+
+// StepWithOptions forwards AI.stepWithOptions.
+func (h *HostAIHandler) StepWithOptions(model string, messages []ai.Message, tools []ai.ToolSchema, cacheBreakpoints []ai.CacheBreakpoint, opts ai.StepOptions) (*ai.Response, error) {
+	optionsJSON := ""
+	if opts != (ai.StepOptions{}) {
+		b, err := json.Marshal(opts)
+		if err != nil {
+			return nil, ai.NewAIError(ai.CodeInternal, fmt.Sprintf("ai-host step_with_options: marshal options: %v", err), false)
+		}
+		optionsJSON = string(b)
+	}
+	return h.stepOp("step_with_options", model, messages, tools, cacheBreakpoints, optionsJSON, nil)
 }
 
 // StepWithStream forwards AI.stepWithStream / AI.stepWithStreamRecorded.
@@ -450,10 +464,10 @@ func (h *HostAIHandler) StepWithCache(model string, messages []ai.Message, tools
 // if the host returns only the final response line, one synthetic ContentDelta
 // (when Text != "") plus StreamUsage is delivered to onChunk.
 func (h *HostAIHandler) StepWithStream(model string, messages []ai.Message, tools []ai.ToolSchema, cacheBreakpoints []ai.CacheBreakpoint, onChunk func(ai.StreamChunk)) (*ai.Response, error) {
-	return h.stepOp("step_with_stream", model, messages, tools, cacheBreakpoints, onChunk)
+	return h.stepOp("step_with_stream", model, messages, tools, cacheBreakpoints, "", onChunk)
 }
 
-func (h *HostAIHandler) stepOp(op, model string, messages []ai.Message, tools []ai.ToolSchema, breakpoints []ai.CacheBreakpoint, onChunk func(ai.StreamChunk)) (*ai.Response, error) {
+func (h *HostAIHandler) stepOp(op, model string, messages []ai.Message, tools []ai.ToolSchema, breakpoints []ai.CacheBreakpoint, options string, onChunk func(ai.StreamChunk)) (*ai.Response, error) {
 	effModel := model
 	if effModel == "" {
 		effModel = h.defaultModel
@@ -470,6 +484,7 @@ func (h *HostAIHandler) stepOp(op, model string, messages []ai.Message, tools []
 		Version:          AIHostProtocolVersion,
 		Op:               op,
 		Model:            effModel,
+		Options:          options,
 		Messages:         encodeHostMessages(messages),
 		Tools:            encodeHostTools(tools),
 		CacheBreakpoints: encodeHostBreakpoints(breakpoints),

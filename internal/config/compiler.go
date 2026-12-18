@@ -9,32 +9,34 @@ import (
 // Compiler and runtime knobs (M-V1-SIMPLIFY-S4 M2). The DEBUG_* switches
 // stay where they are by rule; these are the operator-facing ones.
 const (
-	EnvIFCCorpus         = "AILANG_IFC_CORPUS"
-	EnvNoPrelude         = "AILANG_NO_PRELUDE"
-	EnvRecordsV2         = "AILANG_RECORDS_V2"
-	EnvDTree             = "AILANG_DTREE"
-	EnvNoCache           = "AILANG_NO_CACHE"
-	EnvRelaxModules      = "AILANG_RELAX_MODULES"
-	EnvSeed              = "AILANG_SEED"
-	EnvTZ                = "TZ"
-	EnvLang              = "LANG"
-	EnvFSSandbox         = "AILANG_FS_SANDBOX"
-	EnvFSSandboxDebug    = "AILANG_FS_SANDBOX_DEBUG"
-	EnvFSMaxBytes        = "AILANG_FS_MAX_BYTES"
-	EnvNetMaxBytes       = "AILANG_NET_MAX_BYTES"
-	EnvRedactEnv         = "AILANG_REDACT_ENV"
-	EnvMetrics           = "AILANG_METRICS"
-	EnvMetricsDebug      = "AILANG_METRICS_DEBUG"
-	EnvMetricsVerbose    = "AILANG_METRICS_VERBOSE"
-	EnvHubURL            = "AILANG_HUB_URL"
-	EnvDumpSMT           = "AILANG_DUMP_SMT"
-	EnvNoVersionWarnings = "AILANG_NO_VERSION_WARNINGS"
-	EnvQuietWarnings     = "AILANG_QUIET_WARNINGS"
-	EnvGOGC              = "GOGC"
-	EnvMemLimit          = "AILANG_MEMLIMIT"
-	EnvGOMEMLIMIT        = "GOMEMLIMIT"
-	EnvNoColor           = "NO_COLOR"
-	EnvTerm              = "TERM"
+	EnvIFCCorpus            = "AILANG_IFC_CORPUS"
+	EnvNoPrelude            = "AILANG_NO_PRELUDE"
+	EnvRecordsV2            = "AILANG_RECORDS_V2"
+	EnvDTree                = "AILANG_DTREE"
+	EnvNoCache              = "AILANG_NO_CACHE"
+	EnvRelaxModules         = "AILANG_RELAX_MODULES"
+	EnvSeed                 = "AILANG_SEED"
+	EnvTZ                   = "TZ"
+	EnvLang                 = "LANG"
+	EnvFSSandbox            = "AILANG_FS_SANDBOX"
+	EnvFSSandboxDebug       = "AILANG_FS_SANDBOX_DEBUG"
+	EnvFSMaxBytes           = "AILANG_FS_MAX_BYTES"
+	EnvNetMaxBytes          = "AILANG_NET_MAX_BYTES"
+	EnvNetAllowPrivateCIDRs = "AILANG_NET_ALLOW_PRIVATE_CIDRS"
+	EnvNetAllowPrivateHosts = "AILANG_NET_ALLOW_PRIVATE_HOSTS"
+	EnvRedactEnv            = "AILANG_REDACT_ENV"
+	EnvMetrics              = "AILANG_METRICS"
+	EnvMetricsDebug         = "AILANG_METRICS_DEBUG"
+	EnvMetricsVerbose       = "AILANG_METRICS_VERBOSE"
+	EnvHubURL               = "AILANG_HUB_URL"
+	EnvDumpSMT              = "AILANG_DUMP_SMT"
+	EnvNoVersionWarnings    = "AILANG_NO_VERSION_WARNINGS"
+	EnvQuietWarnings        = "AILANG_QUIET_WARNINGS"
+	EnvGOGC                 = "GOGC"
+	EnvMemLimit             = "AILANG_MEMLIMIT"
+	EnvGOMEMLIMIT           = "GOMEMLIMIT"
+	EnvNoColor              = "NO_COLOR"
+	EnvTerm                 = "TERM"
 )
 
 var compilerVars = []Var{
@@ -51,6 +53,8 @@ var compilerVars = []Var{
 	{EnvFSSandboxDebug, "0", AreaCompiler, "1 logs every sandbox rejection to stderr."},
 	{EnvFSMaxBytes, "", AreaCompiler, "Cap on every FS read (a byte count or K/M/G/T-suffixed size); unset or 0 is unbounded, --fs-max-bytes overrides it, and a malformed value is an error. serve-api uses its upload cap instead."},
 	{EnvNetMaxBytes, "", AreaCompiler, "Cap on each Net (std/net, std/web) HTTP response body, for run and serve-api (a positive byte count or K/M/G/T-suffixed size); unset keeps the 5 MB default, --net-max-bytes overrides it, and zero or a malformed value is an error. Over the cap fails with BodyTooLarge(<cap>) (httpRequest*) or E_NET_BODY_TOO_LARGE (httpGet/httpPost). The body is buffered whole in memory, so budget at least twice the cap per in-flight response."},
+	{EnvNetAllowPrivateCIDRs, "", AreaCompiler, "Comma-separated private CIDRs or bare IPs (e.g. 10.20.0.0/16,fd12:3456::/32) permitted for Net requests including Net[scope=public]; --net-allow-private-cidrs overrides it. Never admits cloud metadata (169.254.169.254, fd00:ec2::254), loopback, or link-local."},
+	{EnvNetAllowPrivateHosts, "", AreaCompiler, "Comma-separated hostnames or *.suffix wildcards (e.g. *.privatelink.blob.core.windows.net) permitted to resolve to private IPs for Net requests including Net[scope=public]; --net-allow-private-hosts overrides it. Never admits cloud metadata, loopback, or link-local."},
 	{EnvRedactEnv, "on", AreaCompiler, "off disables redaction of sensitive environment values in traces and errors."},
 	{EnvMetrics, "0", AreaCompiler, "1 collects pipeline phase timings and memory for each compile."},
 	{EnvMetricsDebug, "0", AreaCompiler, "1 prints the raw phase-timing map to stderr."},
@@ -142,6 +146,12 @@ func NetMaxBytes() (int64, bool, error) {
 	}
 	return n, true, nil
 }
+
+// NetAllowPrivateCIDRs returns the raw AILANG_NET_ALLOW_PRIVATE_CIDRS value.
+func NetAllowPrivateCIDRs() string { return strings.TrimSpace(get(EnvNetAllowPrivateCIDRs)) }
+
+// NetAllowPrivateHosts returns the raw AILANG_NET_ALLOW_PRIVATE_HOSTS value.
+func NetAllowPrivateHosts() string { return strings.TrimSpace(get(EnvNetAllowPrivateHosts)) }
 
 // FSSandboxDebug reports AILANG_FS_SANDBOX_DEBUG=1.
 func FSSandboxDebug() bool { return getOr(EnvFSSandboxDebug) == "1" }

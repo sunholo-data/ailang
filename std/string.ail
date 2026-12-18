@@ -191,6 +191,12 @@ export pure func charAtOr(s: string, i: int, default: string) -> string =
 -- Example: charCode("a") = 97, charCode("🎉") = 127881
 export pure func charCode(c: string) -> int = _str_charCode(c)
 
+-- Convert a Unicode code point to a single-character UTF-8 string.
+-- Inverse of charCode for all valid Unicode scalar values (0..0xD7FF, 0xE000..0x10FFFF).
+-- Returns "" for invalid code points (< 0, surrogates 0xD800..0xDFFF, or > 0x10FFFF).
+-- Example: fromCharCode(65) = "A", fromCharCode(8364) = "€", fromCharCode(128512) = "😀"
+export pure func fromCharCode(n: int) -> string = _str_fromCharCode(n)
+
 -- ============================================================================
 -- Encoding (v0.11.0 / M-STD-STRING-PERF)
 -- ============================================================================

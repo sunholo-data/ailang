@@ -110,9 +110,17 @@ func (vm *VM) Run(proto *bytecode.FuncPrototype, args []bytecode.Value) (bytecod
 	}
 	frame := vm.acquireFrame(proto, 0, nil)
 	copy(frame.Regs, args)
+	base := len(vm.Stack)
 	vm.Stack = append(vm.Stack, frame)
 	defer func() { clear(vm.Stack); vm.Stack = vm.Stack[:0] }()
-	return vm.run(frame)
+	if err := vm.enterFrameModes(frame); err != nil {
+		return bytecode.Value{}, &VMError{Msg: err.Error(), Func: proto.Name}
+	}
+	result, err := vm.run(frame)
+	if err != nil {
+		vm.unwindFrameModes(base, err)
+	}
+	return result, err
 }
 
 // run is the dispatch loop. It executes from the given frame until a
@@ -360,6 +368,11 @@ func (vm *VM) run(frame *Frame) (bytecode.Value, error) {
 			}
 			vm.Stack = append(vm.Stack, newF)
 			frame = newF
+			if calleeProto.Frame != nil {
+				if err := vm.enterFrameModes(frame); err != nil {
+					return bytecode.Value{}, vm.errWrap(frame, "CALL: ", err, inst)
+				}
+			}
 
 		case bytecode.OpTailCall:
 			callee := frame.Regs[inst.A()]
@@ -423,13 +436,28 @@ func (vm *VM) run(frame *Frame) (bytecode.Value, error) {
 				frame = caller
 				continue
 			}
+			// A framed function compiles its tail calls as CALL + RETURN, so
+			// a frame holding modes never reaches here (frame_mode.go).
+			if frame.modes != nil {
+				return bytecode.Value{}, vm.errAt(frame, "TAIL_CALL from a frame holding a pushed "+frame.modes.String()+" frame (compiler bug)", inst)
+			}
 			// The arguments live in this frame's registers; resetForTailCall
 			// moves them to the front and zeroes the rest (frame.go).
 			frame.resetForTailCall(calleeProto, int(inst.A())+1, argCount, closure.Captures)
 			// Frame stack depth does NOT grow — that's the whole point.
+			if calleeProto.Frame != nil {
+				if err := vm.enterFrameModes(frame); err != nil {
+					return bytecode.Value{}, vm.errWrap(frame, "TAIL_CALL: ", err, inst)
+				}
+			}
 
 		case bytecode.OpReturn:
 			retVal := frame.Regs[inst.A()]
+			if frame.modes != nil {
+				if err := vm.returnFrameModes(frame, inst); err != nil {
+					return bytecode.Value{}, err
+				}
+			}
 			// Pop the current frame and recycle it: nothing references a
 			// returned frame (closures capture values, not registers).
 			vm.Stack = vm.Stack[:len(vm.Stack)-1]

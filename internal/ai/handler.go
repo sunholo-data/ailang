@@ -1,7 +1,11 @@
 package ai
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"fmt"
+	"io"
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/trace"
@@ -28,6 +32,10 @@ type Handler struct {
 	// attribution carries per-request OpenRouter app-attribution overrides.
 	// Passed through to every Request. nil = use env vars / defaults.
 	attribution *Attribution
+
+	// reasoningEffort is the handler-wide default reasoning effort
+	// ("" = unset, preserving provider defaults). Set via WithReasoningEffort.
+	reasoningEffort string
 
 	// lastRoute caches routing metadata from the most recent successful
 	// Generate() call. nil when the response had no routing-distinct
@@ -83,6 +91,47 @@ func WithAttribution(a *Attribution) HandlerOption {
 	}
 }
 
+// WithReasoningEffort sets the default reasoning effort for all requests
+// dispatched by this handler ("" = unset, preserving provider defaults).
+func WithReasoningEffort(effort string) HandlerOption {
+	return func(h *Handler) {
+		h.reasoningEffort = effort
+	}
+}
+
+// StepOptions is the parsed std/ai.stepWithOptions JSON options object.
+// Unknown keys are rejected with CodeSchemaValidation so misspelt options
+// never fail silently.
+type StepOptions struct {
+	ReasoningEffort string `json:"reasoning_effort,omitempty"`
+}
+
+// ParseStepOptions parses the stepWithOptions JSON string ("" and "{}" mean
+// handler defaults). Unknown keys or invalid reasoning_effort values fail
+// loudly with a non-retryable CodeSchemaValidation *AIError.
+func ParseStepOptions(s string) (StepOptions, error) {
+	var o StepOptions
+	if strings.TrimSpace(s) == "" {
+		return o, nil
+	}
+	dec := json.NewDecoder(bytes.NewReader([]byte(s)))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&o); err != nil {
+		return o, NewAIError(CodeSchemaValidation,
+			fmt.Sprintf("stepWithOptions options: %v (allowed keys: reasoning_effort)", err), false)
+	}
+	if err := dec.Decode(&struct{}{}); err != io.EOF {
+		return o, NewAIError(CodeSchemaValidation,
+			"stepWithOptions options: trailing data after JSON object", false)
+	}
+	if !IsValidReasoningEffort(o.ReasoningEffort) {
+		return o, reasoningError(ErrInvalidReasoningEffort,
+			"stepWithOptions options: reasoning_effort %q is not one of \"\"/off/low/medium/high/xhigh/max",
+			o.ReasoningEffort)
+	}
+	return o, nil
+}
+
 // NewHandler creates a new Handler that wraps a Provider.
 //
 // The Handler implements effects.AIHandler, allowing any Provider to be
@@ -112,12 +161,13 @@ func NewHandler(provider Provider, model string, opts ...HandlerOption) *Handler
 // It sends the input to the provider and returns the generated text.
 func (h *Handler) Call(input string) (string, error) {
 	resp, err := h.provider.Generate(context.Background(), &Request{
-		Model:        h.model,
-		SystemPrompt: h.systemPrompt,
-		UserPrompt:   input,
-		MaxTokens:    h.maxTokens,
-		Routing:      h.routingPolicy,
-		Attribution:  h.attribution,
+		Model:           h.model,
+		SystemPrompt:    h.systemPrompt,
+		UserPrompt:      input,
+		MaxTokens:       h.maxTokens,
+		Routing:         h.routingPolicy,
+		Attribution:     h.attribution,
+		ReasoningEffort: h.reasoningEffort,
 	})
 	h.captureRoute(resp, err)
 	if err != nil {
@@ -197,13 +247,14 @@ func (h *Handler) CallJson(input string, schema string) (string, error) {
 	}
 
 	resp, err := h.provider.Generate(context.Background(), &Request{
-		Model:          h.model,
-		SystemPrompt:   h.systemPrompt,
-		UserPrompt:     input,
-		MaxTokens:      maxTokens,
-		ResponseFormat: "json",
-		ResponseSchema: schema,
-		Routing:        h.routingPolicy,
+		Model:           h.model,
+		SystemPrompt:    h.systemPrompt,
+		UserPrompt:      input,
+		MaxTokens:       maxTokens,
+		ResponseFormat:  "json",
+		ResponseSchema:  schema,
+		Routing:         h.routingPolicy,
+		ReasoningEffort: h.reasoningEffort,
 	})
 	h.captureRoute(resp, err)
 	if err != nil {
@@ -217,11 +268,12 @@ func (h *Handler) CallJson(input string, schema string) (string, error) {
 // CallWithContext is like Call but accepts a context for cancellation/timeout.
 func (h *Handler) CallWithContext(ctx context.Context, input string) (string, error) {
 	resp, err := h.provider.Generate(ctx, &Request{
-		Model:        h.model,
-		SystemPrompt: h.systemPrompt,
-		UserPrompt:   input,
-		MaxTokens:    h.maxTokens,
-		Routing:      h.routingPolicy,
+		Model:           h.model,
+		SystemPrompt:    h.systemPrompt,
+		UserPrompt:      input,
+		MaxTokens:       h.maxTokens,
+		Routing:         h.routingPolicy,
+		ReasoningEffort: h.reasoningEffort,
 	})
 	h.captureRoute(resp, err)
 	if err != nil {
@@ -234,11 +286,12 @@ func (h *Handler) CallWithContext(ctx context.Context, input string) (string, er
 // This is useful for eval harness and cost tracking.
 func (h *Handler) GenerateWithDetails(ctx context.Context, input string) (*Response, error) {
 	return h.provider.Generate(ctx, &Request{
-		Model:        h.model,
-		SystemPrompt: h.systemPrompt,
-		UserPrompt:   input,
-		MaxTokens:    h.maxTokens,
-		Routing:      h.routingPolicy,
+		Model:           h.model,
+		SystemPrompt:    h.systemPrompt,
+		UserPrompt:      input,
+		MaxTokens:       h.maxTokens,
+		Routing:         h.routingPolicy,
+		ReasoningEffort: h.reasoningEffort,
 	})
 }
 
@@ -322,6 +375,7 @@ func (h *Handler) StepWithStream(model string, messages []Message, tools []ToolS
 		SystemPrompt:     h.systemPrompt,
 		MaxTokens:        h.maxTokensForStep(chosenModel),
 		Routing:          h.routingPolicy,
+		ReasoningEffort:  h.reasoningEffort,
 		Messages:         messages,
 		Tools:            tools,
 		CacheBreakpoints: cacheBreakpoints,
@@ -334,15 +388,28 @@ func (h *Handler) StepWithStream(model string, messages []Message, tools []ToolS
 }
 
 func (h *Handler) StepWithCache(model string, messages []Message, tools []ToolSchema, cacheBreakpoints []CacheBreakpoint) (*Response, error) {
+	return h.StepWithOptions(model, messages, tools, cacheBreakpoints, StepOptions{})
+}
+
+// StepWithOptions is the options-aware variant of StepWithCache
+// (M-AI-REASONING-EFFORT-LEVELS, v1.1.0). Non-empty per-call
+// opts.ReasoningEffort overrides the handler's default reasoningEffort;
+// empty inherits h.reasoningEffort.
+func (h *Handler) StepWithOptions(model string, messages []Message, tools []ToolSchema, cacheBreakpoints []CacheBreakpoint, opts StepOptions) (*Response, error) {
 	chosenModel := model
 	if chosenModel == "" {
 		chosenModel = h.model
+	}
+	effort := h.reasoningEffort
+	if opts.ReasoningEffort != "" {
+		effort = opts.ReasoningEffort
 	}
 	resp, err := h.provider.Step(context.Background(), &Request{
 		Model:            chosenModel,
 		SystemPrompt:     h.systemPrompt,
 		MaxTokens:        h.maxTokensForStep(chosenModel),
 		Routing:          h.routingPolicy,
+		ReasoningEffort:  effort,
 		Messages:         messages,
 		Tools:            tools,
 		CacheBreakpoints: cacheBreakpoints,

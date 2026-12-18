@@ -24,6 +24,8 @@ Building the Stapledon's Voyage loop-lab TUI on AILANG v1.0.0 with `sunholo/term
 
 **One core-side mechanism, recorded for routing (not fixed here):** F1 is not a package bug alone. A function whose type carries an `@limit`/`@min` budget is a *frame mode* the bytecode VM cannot push (`internal/gen/lower/program.go:322–324`, `frame_modes.go:40–45`), so it lowers to an EvalOnly stub and is rejected as BC001 under `--strict-bytecode`. That tension between A9 cost-visibility annotations and VM runnability is a **core** question (VM moded frames) that deserves its own design doc; this doc routes F1 through the package lane (D1 below) and cross-tracks the core lane as Future Work. The audit found **no `std/` module uses `@limit`** (grep over `std/*.ail`: zero hits), so the tension is today package-side only.
 
+> **Update 2026-12-16 — the core lane landed (#2797).** The VM now pushes `@limit`/`@min`/`Rand[mode]`/`Net[scope]` frames for top-level functions, so they compile natively, their ADT-passing callers stay on the VM, and `--strict-bytecode` accepts them (budget semantics verified identical on both engines). On a binary carrying that fix, F1 needs no package change and D1's budget-removal trade is no longer needed. D1 remains a human decision: keep the budgets, or drop them for compatibility with older binaries.
+
 ## Goals
 
 **Primary Goal:** Make `sunholo/terminal_ui` 0.4.0 the complete rendering/input layer for the loop-lab TUI — strict-bytecode-clean, replay-exact, key-sovereign and width-true — so the downstream local replacements (`sim/loop/draw.ail`, `sim/loop/tui.ail`) retire.

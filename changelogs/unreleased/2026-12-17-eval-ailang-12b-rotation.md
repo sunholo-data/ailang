@@ -1,0 +1,3 @@
+### Added — Onboard AILANG 12B (`v1.1.0`) into Version Eval Loops and Unified Leaderboards (2026-12-17)
+
+Registered `motoko-ailang-12b`, `pi-ailang-12b`, and `ollama-ailang-12b` (`marked/ailang-gemma-4-12b:v1.1.0`) in `models.yml` with declarative 16k fine-tune defaults (`default_prompt_version: "ft-compact-v1"`, `default_microrag: "off"`, `minimal_harness_context: true`), wired `motoko-ailang-12b,pi-ailang-12b` into `os-rotation-filler.sh`'s AILANG-only per-version rotation with co-resident VRAM (`OLLAMA_MAX_LOADED_MODELS=3`), and mirrored `marked/ailang-gemma-4-12b:v1.1.0` in `tools/pi-extensions/models.mission.json`. ([M-EVAL-AILANG-12B-ROTATION](design_docs/planned/v1_0_3/m-eval-ailang-12b-rotation.md))

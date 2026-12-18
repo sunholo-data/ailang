@@ -58,12 +58,18 @@ func (p *Parser) parseRecordLiteralContent(startPos ast.Pos) ast.Expr {
 }
 
 // parseRecordUpdateContent parses a record update after the { has been consumed.
-// Called when we detect {IDENT PIPE ...} pattern in parseBlockOrExpression.
+// Called when we detect {IDENT PIPE ...} pattern in parseBlockOrExpression or parseRecordLiteral.
 // Cursor is at the first IDENT token (the base expression identifier).
 func (p *Parser) parseRecordUpdateContent(startPos ast.Pos) ast.Expr {
 	// Parse the base expression (the IDENT we're at)
 	base := p.parseExpression(LOWEST)
+	return p.parseRecordUpdateFields(startPos, base)
+}
 
+// parseRecordUpdateFields parses the `| field: value, ... }` tail of a record
+// update after `base` has already been parsed. Cursor is on the last token of
+// `base`, and peekToken is expected to be PIPE.
+func (p *Parser) parseRecordUpdateFields(startPos ast.Pos, base ast.Expr) ast.Expr {
 	if !p.expectPeek(lexer.PIPE) {
 		return nil
 	}
@@ -80,7 +86,7 @@ func (p *Parser) parseRecordUpdateContent(startPos ast.Pos) ast.Expr {
 			Pos: p.curPos(),
 		}
 
-		if !p.curTokenIs(lexer.IDENT) {
+		if !p.curIsFieldName() {
 			p.errors = append(p.errors, fmt.Errorf("expected field name in record update, got %s", p.curToken.Type))
 			return nil
 		}
@@ -112,4 +118,19 @@ func (p *Parser) parseRecordUpdateContent(startPos ast.Pos) ast.Expr {
 	}
 
 	return update
+}
+
+// isBlockLetStatement reports whether expr is a block-form `let` binding
+// (without an `in` body), which cannot serve as the base of a record update.
+func isBlockLetStatement(expr ast.Expr) bool {
+	switch e := expr.(type) {
+	case *ast.Let:
+		return e.Body == nil
+	case *ast.LetPattern:
+		return e.Body == nil
+	case *ast.LetRec:
+		return e.Body == nil
+	default:
+		return false
+	}
 }

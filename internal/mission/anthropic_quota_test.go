@@ -3,7 +3,6 @@ package mission
 import (
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -239,14 +238,9 @@ func TestWeeklyPace_AnthropicAndCodexShareTheWeekdayRule(t *testing.T) {
 	}
 }
 
-func TestAnthropicQuotaCache_AndRetryAfter(t *testing.T) {
-	origPath := anthropicQuotaCachePath
-	cacheFile := filepath.Join(t.TempDir(), "anthropic-quota-cache.json")
-	anthropicQuotaCachePath = func() string { return cacheFile }
-	t.Cleanup(func() { anthropicQuotaCachePath = origPath })
-
+func TestObserveAnthropicQuota_429CarriesRetryAfterToTheCaller(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Retry-After", "120")
+		w.Header().Set("Retry-After", "3600")
 		w.WriteHeader(http.StatusTooManyRequests)
 	}))
 	defer srv.Close()
@@ -255,14 +249,17 @@ func TestAnthropicQuotaCache_AndRetryAfter(t *testing.T) {
 
 	now := anthropicNow()
 	o := observeAnthropicQuota("test-token", now, client)
-	if o.State != "unknown" || !strings.Contains(o.Reason, "Retry-After 120s") {
-		t.Fatalf("got state=%q reason=%q, want unknown with Retry-After 120s", o.State, o.Reason)
+	if o.State != "unknown" || !strings.Contains(o.Reason, "Retry-After 3600s") {
+		t.Fatalf("got state=%q reason=%q, want unknown with Retry-After 3600s", o.State, o.Reason)
 	}
-	cached, ok := readAnthropicQuotaCache(now.Add(60 * time.Second))
-	if !ok || !strings.Contains(cached.Reason, "Retry-After 120s") {
-		t.Fatalf("cache miss within Retry-After window: ok=%v cached=%+v", ok, cached)
+	if !o.rateLimited || o.retryAfter != time.Hour {
+		t.Fatalf("rateLimited=%v retryAfter=%s, want true / 1h", o.rateLimited, o.retryAfter)
 	}
-	if _, ok := readAnthropicQuotaCache(now.Add(121 * time.Second)); ok {
-		t.Fatal("cache hit after Retry-After expired")
+	if got := anthropicQuotaCacheUntil(o, now); !got.Equal(now.Add(time.Hour)) {
+		t.Errorf("cache until %s, want now+1h (the Retry-After outlasts the TTL)", got)
+	}
+	o.retryAfter = 2 * time.Minute
+	if got := anthropicQuotaCacheUntil(o, now); !got.Equal(now.Add(anthropicQuotaCacheTTL)) {
+		t.Errorf("cache until %s, want now+TTL when Retry-After is shorter", got)
 	}
 }

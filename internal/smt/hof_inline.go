@@ -16,6 +16,7 @@ const (
 	HOFFilter                   // filter(lambda, list)
 	HOFFoldl                    // foldl(lambda, init, list)
 	HOFAny                      // any(lambda, list)
+	HOFAll                      // all(lambda, list)
 	HOFFlatMap                  // flatMap(lambda, list)
 	HOFFindIndex                // findIndex(lambda, list), hof_find_index.go
 )
@@ -70,6 +71,7 @@ var knownHOFStdlib = map[string]HOFKind{
 	"filter":    HOFFilter,
 	"foldl":     HOFFoldl,
 	"any":       HOFAny,
+	"all":       HOFAll,
 	"flatMap":   HOFFlatMap,
 	"findIndex": HOFFindIndex,
 }
@@ -90,6 +92,13 @@ func walkForInlinableHOF(expr core.CoreExpr, calls *[]InlinableHOFCall) {
 	switch e := expr.(type) {
 	case *core.App:
 		if call, ok := matchHOFCall(e); ok {
+			if isDirectListQuantifier(call) {
+				// Direct all/any quantifiers are encoded unboundedly in encodeApp;
+				// still walk the list argument so inner map/filter/foldl calls
+				// (e.g. all(\x. x > 0, map(...))) are specialized.
+				walkForInlinableHOF(call.ListArg, calls)
+				return
+			}
 			*calls = append(*calls, call)
 			return
 		}
@@ -174,7 +183,7 @@ func matchHOFCall(app *core.App) (InlinableHOFCall, bool) {
 
 	// Now check that the function argument (first arg) is a literal Lambda
 	switch hofKind {
-	case HOFMap, HOFFilter, HOFAny, HOFFlatMap, HOFFindIndex:
+	case HOFMap, HOFFilter, HOFAny, HOFAll, HOFFlatMap, HOFFindIndex:
 		// Expected: App(hof, [lambda, list])
 		if len(app.Args) < 2 {
 			return InlinableHOFCall{}, false
@@ -375,6 +384,10 @@ func InlineHOFCalls(funcName string, body core.CoreExpr, depth int) *InlineResul
 			specBody, specName = SpecializeAny(specOwner, call.Lambda, listParamName)
 			params = []FunctionParam{{Name: listParamName, Type: listType}}
 
+		case HOFAll:
+			specBody, specName = SpecializeAll(specOwner, call.Lambda, listParamName)
+			params = []FunctionParam{{Name: listParamName, Type: listType}}
+
 		case HOFFlatMap:
 			specBody, specName = SpecializeFlatMap(specOwner, call.Lambda, listParamName)
 			params = []FunctionParam{{Name: listParamName, Type: listType}}
@@ -445,7 +458,7 @@ func InlineHOFCalls(funcName string, body core.CoreExpr, depth int) *InlineResul
 			captureArgs[i] = c.Node // encoded in the caller's scope, with its renames
 		}
 		switch call.Kind {
-		case HOFMap, HOFFilter, HOFAny, HOFFlatMap:
+		case HOFMap, HOFFilter, HOFAny, HOFAll, HOFFlatMap:
 			replacementCall = &core.App{
 				Func: &core.Var{Name: unrollResult.TopLevelName},
 				Args: append([]core.CoreExpr{call.ListArg}, captureArgs...),
@@ -650,6 +663,8 @@ func (k HOFKind) String() string {
 		return "foldl"
 	case HOFAny:
 		return "any"
+	case HOFAll:
+		return "all"
 	case HOFFlatMap:
 		return "flatMap"
 	case HOFFindIndex:

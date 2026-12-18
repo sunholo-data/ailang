@@ -456,8 +456,12 @@ func (p *Parser) parseBlockOrExpression() ast.Expr {
 
 	// Parse expressions separated by semicolons (block expression)
 	defer p.enterBlockContext()()
-	exprs := []ast.Expr{}
-	exprs = append(exprs, p.parseBlockStatement())
+	first := p.parseBlockStatement()
+	if first != nil && !isBlockLetStatement(first) && p.peekTokenIs(lexer.PIPE) {
+		p.traceDelimiterClose(delimCtxBlock)
+		return p.parseRecordUpdateFields(startPos, first)
+	}
+	exprs := []ast.Expr{first}
 
 	// Keep parsing while statements are separated by `;` OR (R2) by a newline
 	// before a statement-starter (peekStartsNewlineBlockStatement, parser_func.go).
