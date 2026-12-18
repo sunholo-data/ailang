@@ -105,6 +105,7 @@ jobs:
       env:
         GOOS: ${{ matrix.goos }}
         GOARCH: ${{ matrix.goarch }}
+        GOAMD64: v1
       run: |
         go build -v -o bin/${{ matrix.binary_name }} ./cmd/ailang
 
