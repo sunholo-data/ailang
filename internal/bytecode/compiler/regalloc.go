@@ -199,6 +199,31 @@ func (s *scopeStack) bindScoped(name string, reg uint8) {
 	f.pinnedRegs = append(f.pinnedRegs, reg)
 }
 
+// topReg returns the register bound to name in the innermost scope frame.
+func (s *scopeStack) topReg(name string) (uint8, bool) {
+	f := &s.frames[len(s.frames)-1]
+	r, ok := f.names[name]
+	return r, ok
+}
+
+// releaseScoped unbinds a dead local in the innermost scope (only if still
+// mapped to reg, so a later shadowing binding of the same name is preserved),
+// removes reg from pinnedRegs so pop() will not double-free it, and returns
+// reg to the allocator's free list.
+func (s *scopeStack) releaseScoped(name string, reg uint8) {
+	f := &s.frames[len(s.frames)-1]
+	if cur, ok := f.names[name]; ok && cur == reg {
+		delete(f.names, name)
+	}
+	for i := len(f.pinnedRegs) - 1; i >= 0; i-- {
+		if f.pinnedRegs[i] == reg {
+			f.pinnedRegs = append(f.pinnedRegs[:i], f.pinnedRegs[i+1:]...)
+			s.alloc.freeTemp(reg)
+			return
+		}
+	}
+}
+
 // lookup walks scopes from innermost to outermost, returning the register
 // bound to name, or (0, false) if not found.
 func (s *scopeStack) lookup(name string) (uint8, bool) {

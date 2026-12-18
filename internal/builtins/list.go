@@ -78,13 +78,12 @@ func makeListConsType() types.Type {
 }
 
 // listConsImpl is the implementation for :: (cons)
-// Prepends an element to a list by creating a new list.
+// Prepends an element to a list in O(1) amortized time using persistent
+// backward-growing buffers on ListValue.
 //
-// IMPORTANT: This function does NOT mutate the input list. It creates a new
-// list with the element prepended. The input list remains unchanged,
-// preserving referential transparency and enabling safe reuse.
+// IMPORTANT: This function does NOT mutate the input list. The input list
+// remains unchanged, preserving referential transparency and enabling safe reuse.
 func listConsImpl(ctx *effects.EffContext, args []eval.Value) (eval.Value, error) {
-	// Extract arguments: head element and tail list
 	head := args[0]
 
 	tail, ok := args[1].(*eval.ListValue)
@@ -92,16 +91,7 @@ func listConsImpl(ctx *effects.EffContext, args []eval.Value) (eval.Value, error
 		return nil, fmt.Errorf(":: expected List for second argument, got %T", args[1])
 	}
 
-	// Create result list with pre-allocated capacity to avoid extra allocations
-	// Capacity = 1 + len(tail) ensures single allocation
-	result := make([]eval.Value, 0, 1+len(tail.Elements))
-
-	// Prepend head, then append tail elements (shallow copy of element references)
-	// Input list is NOT modified
-	result = append(result, head)
-	result = append(result, tail.Elements...)
-
-	return &eval.ListValue{Elements: result}, nil
+	return tail.Cons(head), nil
 }
 
 // registerListConcat registers the concat_List builtin

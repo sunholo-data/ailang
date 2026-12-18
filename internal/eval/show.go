@@ -409,15 +409,11 @@ func inspectShow(x Value) ShowNode[Value] {
 		return ShowNode[Value]{Kind: ShowTuple, Items: val.Elements}
 	case *MapValue:
 		// Encoded-key order: the order M.toList and M.keys use.
-		keys := make([]string, 0, len(val.Entries))
-		for key := range val.Entries {
-			keys = append(keys, key)
-		}
-		sort.Strings(keys)
-		items := make([]Value, 0, 2*len(keys))
-		for _, key := range keys {
-			items = append(items, val.Entries[key].Key, val.Entries[key].Value)
-		}
+		items := make([]Value, 0, 2*val.Size())
+		val.ForEach(func(_ string, entry *MapEntry) bool {
+			items = append(items, entry.Key, entry.Value)
+			return true
+		})
 		return ShowNode[Value]{Kind: ShowMap, Items: items}
 	case *RecordValue:
 		names := make([]string, 0, len(val.Fields))

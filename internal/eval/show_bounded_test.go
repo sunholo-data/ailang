@@ -30,11 +30,10 @@ func boundedFixtures() map[string]Value {
 		"ok":    &BoolValue{Value: true},
 		"f":     &FloatValue{Value: 2.5},
 	}}
-	m := &MapValue{Entries: map[string]*MapEntry{}}
+	m := NewMap()
 	for i := 0; i < 30; i++ {
 		k := &StringValue{Value: fmt.Sprintf("key%02d", i)}
-		mk, _ := MapKey(k)
-		m.Entries[mk] = &MapEntry{Key: k, Value: &TupleValue{Elements: []Value{&IntValue{Value: i}, rec}}}
+		m, _ = m.Insert(k, &TupleValue{Elements: []Value{&IntValue{Value: i}, rec}})
 	}
 	cell := &RefCell{Val: rec, Init: true}
 	return map[string]Value{
@@ -55,7 +54,7 @@ func boundedFixtures() map[string]Value {
 		"fn":        &FunctionValue{},
 		"unit":      &UnitValue{},
 		"emptylist": &ListValue{},
-		"emptymap":  &MapValue{Entries: map[string]*MapEntry{}},
+		"emptymap":  NewMap(),
 	}
 }
 

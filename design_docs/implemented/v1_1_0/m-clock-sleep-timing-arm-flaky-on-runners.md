@@ -1,6 +1,6 @@
 # M-Clock-Sleep-Timing-Arm-Flaky-On-Runners: A Real-Sleep Test That Separates Runtime Delay Regressions From Runner Scheduling
 
-**Status**: Planned
+**Status**: Implemented
 **Target**: v1.1.0
 **Priority**: P1 — Medium (`Build macos-latest` is a required release-gate context; every red is a human decision or a silent re-run)
 **Estimated**: ~0.5 day (one test file, mutation drill, CI evidence window)

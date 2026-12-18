@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/eval"
@@ -90,9 +91,10 @@ func plural(n int) string {
 
 // fsReadFile implements FS.readFile(path: String) -> String
 //
-// Reads the entire contents of a file and returns it as a string. With a
-// sandbox the read goes through the confined root: `readFile("data.txt")`
-// reads "<sandbox>/data.txt", and any path that leaves the root fails.
+// Reads the entire contents of a file and returns it as a valid UTF-8 string
+// (invalid UTF-8 byte sequences are replaced with U+FFFD). With a sandbox the
+// read goes through the confined root: `readFile("data.txt")` reads
+// "<sandbox>/data.txt", and any path that leaves the root fails.
 //
 // Example AILANG code:
 //
@@ -110,7 +112,7 @@ func fsReadFile(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 	if err != nil {
 		return nil, fmt.Errorf("readFile: %w", err)
 	}
-	return &eval.StringValue{Value: string(content)}, nil
+	return &eval.StringValue{Value: strings.ToValidUTF8(string(content), "\uFFFD")}, nil
 }
 
 // fsExists implements FS.exists(path: String) -> Bool
@@ -211,6 +213,8 @@ func fsListDir(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 //
 // M-AILANG-FS-RESULT (v0.16.0): wraps syscall failures as Err(message) instead
 // of returning a Go error, so agent runtimes can recover without crashing.
+// Invalid UTF-8 byte sequences are replaced with U+FFFD so every returned
+// string is valid UTF-8.
 func fsReadFileResult(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 	path, err := fsPathArg("readFileResult", args, 0, 1)
 	if err != nil {
@@ -224,5 +228,5 @@ func fsReadFileResult(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 	if err != nil {
 		return fsMakeErr(fmt.Sprintf("cannot read file: %v", err)), nil
 	}
-	return fsMakeOk(&eval.StringValue{Value: string(content)}), nil
+	return fsMakeOk(&eval.StringValue{Value: strings.ToValidUTF8(string(content), "\uFFFD")}), nil
 }

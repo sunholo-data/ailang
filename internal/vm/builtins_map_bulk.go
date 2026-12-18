@@ -38,10 +38,11 @@ func mapProjection(name string, args []bytecode.Value, project func(bytecode.Map
 	if err != nil {
 		return bytecode.Value{}, err
 	}
-	values := make([]bytecode.Value, 0, len(m.Entries))
-	for _, k := range m.SortedKeys() {
-		values = append(values, project(m.Entries[k]))
-	}
+	values := make([]bytecode.Value, 0, m.Len())
+	m.ForEach(func(_ string, e bytecode.MapEntry) bool {
+		values = append(values, project(e))
+		return true
+	})
 	return bytecode.NewList(values), nil
 }
 

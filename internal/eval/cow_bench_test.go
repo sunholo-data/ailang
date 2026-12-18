@@ -18,7 +18,7 @@ func BenchmarkMapInsert5K(b *testing.B) {
 	}
 	b.ReportAllocs()
 	for n := 0; n < b.N; n++ {
-		m := &MapValue{Entries: map[string]*MapEntry{}}
+		m := NewMap()
 		for i, k := range keys {
 			var err error
 			if m, err = m.Insert(k, &IntValue{Value: i}); err != nil {

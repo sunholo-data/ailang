@@ -2,7 +2,6 @@ package bytecode
 
 import (
 	"fmt"
-	"sort"
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/pcoll"
@@ -11,12 +10,12 @@ import (
 // MapEntry retains the original key alongside its canonical index.
 type MapEntry struct{ Key, Value Value }
 
-// MapObj is immutable after publication. Updates copy its entry table.
-type MapObj struct{ Entries map[string]MapEntry }
+// MapObj is an immutable persistent ordered map backed by pcoll.Map.
+type MapObj struct{ tree pcoll.Map[MapEntry] }
 
-// NewMap retains entries; callers must not mutate them after construction.
+// NewMap builds a balanced persistent MapObj from a Go map keyed by canonical keys.
 func NewMap(entries map[string]MapEntry) Value {
-	return Value{Tag: TagMap, Obj: &MapObj{Entries: entries}}
+	return Value{Tag: TagMap, Obj: &MapObj{tree: pcoll.FromGoMap(entries)}}
 }
 
 func (v Value) AsMap() *MapObj {
@@ -77,13 +76,25 @@ func writeMapKey(w *pcoll.KeyWriter, v Value) {
 	}
 }
 
+// Len returns the number of entries in O(1) time.
+func (m *MapObj) Len() int {
+	return m.tree.Len()
+}
+
+// SortedKeys returns all canonical keys in ascending order in O(n) time.
 func (m *MapObj) SortedKeys() []string {
-	keys := make([]string, 0, len(m.Entries))
-	for k := range m.Entries {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
+	return m.tree.Keys()
+}
+
+// ForEach visits every entry in ascending canonical key order.
+// Iteration stops early if fn returns false.
+func (m *MapObj) ForEach(fn func(canonKey string, entry MapEntry) bool) {
+	m.tree.ForEach(fn)
+}
+
+// GetCanonical looks up an entry by its canonical key string. O(log n).
+func (m *MapObj) GetCanonical(canonKey string) (MapEntry, bool) {
+	return m.tree.Get(canonKey)
 }
 
 // Lookup returns the value for key. An unencodable key is an error, never a
@@ -93,7 +104,7 @@ func (m *MapObj) Lookup(key Value) (Value, bool, error) {
 	if err != nil {
 		return Value{}, false, err
 	}
-	entry, ok := m.Entries[k]
+	entry, ok := m.tree.Get(k)
 	return entry.Value, ok, nil
 }
 
@@ -102,12 +113,7 @@ func (m *MapObj) Insert(key, val Value) (Value, error) {
 	if err != nil {
 		return Value{}, err
 	}
-	entries := make(map[string]MapEntry, len(m.Entries)+1)
-	for k, v := range m.Entries {
-		entries[k] = v
-	}
-	entries[k] = MapEntry{Key: key, Value: val}
-	return NewMap(entries), nil
+	return Value{Tag: TagMap, Obj: &MapObj{tree: m.tree.Set(k, MapEntry{Key: key, Value: val})}}, nil
 }
 
 func (m *MapObj) Remove(key Value) (Value, error) {
@@ -115,36 +121,24 @@ func (m *MapObj) Remove(key Value) (Value, error) {
 	if err != nil {
 		return Value{}, err
 	}
-	if _, ok := m.Entries[k]; !ok {
+	next, removed := m.tree.Delete(k)
+	if !removed {
 		return Value{Tag: TagMap, Obj: m}, nil
 	}
-	entries := make(map[string]MapEntry, len(m.Entries)-1)
-	for old, v := range m.Entries {
-		if old != k {
-			entries[old] = v
-		}
-	}
-	return NewMap(entries), nil
+	return Value{Tag: TagMap, Obj: &MapObj{tree: next}}, nil
 }
 
 func (m *MapObj) Equal(other *MapObj, equal func(Value, Value) bool) bool {
-	if len(m.Entries) != len(other.Entries) {
-		return false
-	}
-	for k, v := range m.Entries {
-		o, ok := other.Entries[k]
-		if !ok || !equal(v.Value, o.Value) {
-			return false
-		}
-	}
-	return true
+	return m.tree.Equal(other.tree, func(a, b MapEntry) bool {
+		return equal(a.Value, b.Value)
+	})
 }
 
 func (m *MapObj) String() string {
-	parts := make([]string, 0, len(m.Entries))
-	for _, k := range m.SortedKeys() {
-		e := m.Entries[k]
+	parts := make([]string, 0, m.tree.Len())
+	m.tree.ForEach(func(_ string, e MapEntry) bool {
 		parts = append(parts, e.Key.String()+": "+e.Value.String())
-	}
+		return true
+	})
 	return "Map{" + strings.Join(parts, ", ") + "}"
 }

@@ -12,7 +12,7 @@ func TestMapValueIdentityAndPersistence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(m.AsMap().Entries) != 0 || len(a.AsMap().Entries) != 1 || len(b.AsMap().Entries) != 2 {
+	if m.AsMap().Len() != 0 || a.AsMap().Len() != 1 || b.AsMap().Len() != 2 {
 		t.Fatal("mutated original")
 	}
 	if b.String() != `Map{1: "one", "1": "string"}` {
