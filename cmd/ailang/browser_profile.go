@@ -162,7 +162,7 @@ func browserProfileBootstrap(args []string) error {
 	allowTakeover := fs.Bool("allow-human-takeover", false, "Permit human takeover of sessions using this profile")
 	egressAck := fs.Bool("egress-ack", false, "Acknowledge that no egress boundary is enforced yet (required to run)")
 	expires := fs.String("expires", "", "RFC3339 expiry, after which the profile fails closed")
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		return err
 	}
 	if alias == "" {
@@ -245,7 +245,7 @@ func browserProfileInspect(args []string) error {
 	only, args := splitPositional(args)
 	fs := flag.NewFlagSet("inspect", flag.ExitOnError)
 	asJSON := fs.Bool("json", false, "Emit JSON")
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		return err
 	}
 	env, err := openBrowserProfileEnv()
@@ -309,7 +309,7 @@ func browserProfileRevoke(args []string) error {
 	target, args := splitPositional(args)
 	fs := flag.NewFlagSet("revoke", flag.ExitOnError)
 	reason := fs.String("reason", "", "Why the version is being revoked (recorded in the audit trail)")
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		return err
 	}
 	if target == "" {
@@ -342,7 +342,7 @@ func browserProfileRevoke(args []string) error {
 func browserProfilePurge(args []string) error {
 	target, args := splitPositional(args)
 	fs := flag.NewFlagSet("purge", flag.ExitOnError)
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		return err
 	}
 	if target == "" {
@@ -367,7 +367,7 @@ func browserProfileAudit(args []string) error {
 	fs := flag.NewFlagSet("audit", flag.ExitOnError)
 	limit := fs.Int("limit", 50, "Show at most this many of the most recent events")
 	asJSON := fs.Bool("json", false, "Emit JSON")
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		return err
 	}
 	env, err := openBrowserProfileEnv()
@@ -406,7 +406,7 @@ func browserProfileAudit(args []string) error {
 func browserProfileGC(args []string) error {
 	fs := flag.NewFlagSet("gc", flag.ExitOnError)
 	maxAge := fs.Duration("max-age", time.Hour, "Remove materializations older than this")
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		return err
 	}
 	env, err := openBrowserProfileEnv()
@@ -442,7 +442,7 @@ func browserProfileRefresh(args []string) error {
 	fs := flag.NewFlagSet("refresh", flag.ExitOnError)
 	publishVersion := fs.String("publish-version", "", "Version to publish after a successful login (required)")
 	reason := fs.String("reason", "", "Why the profile is being refreshed")
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		return err
 	}
 	if target == "" {

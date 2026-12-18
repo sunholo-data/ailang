@@ -18,7 +18,7 @@ func runDevtoolsPrompt() {
 	compactFlag := fs.Bool("compact", false, "Use token-efficient compact version (~8KB vs ~27KB)")
 	helpFlag := fs.Bool("help", false, "Show help for devtools-prompt command")
 
-	_ = fs.Parse(flag.Args()[1:])
+	_ = parseNormalizedFlags(fs, flag.Args()[1:])
 
 	if *helpFlag {
 		printDevtoolsPromptHelp()

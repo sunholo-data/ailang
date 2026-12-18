@@ -204,7 +204,7 @@ func binCommand(args []string) error {
 	flagSet := flag.NewFlagSet("bin", flag.ExitOnError)
 	helpFlag := flagSet.Bool("help", false, "Show help")
 	binDirFlag := flagSet.String("bin-dir", "", "Shim directory (default: ~/.ailang/bin)")
-	if err := flagSet.Parse(args); err != nil {
+	if err := parseNormalizedFlags(flagSet, args); err != nil {
 		return err
 	}
 	usage := func() {
@@ -217,12 +217,6 @@ func binCommand(args []string) error {
 	if *helpFlag || flagSet.NArg() < 1 {
 		usage()
 		return nil
-	}
-	// Flags may follow the subcommand (`bin uninstall x --bin-dir X`): the
-	// flag package stops at the first positional, so hoist flags to the front
-	// and parse once more.
-	if err := flagSet.Parse(hoistFlagsWith(flagSet.Args(), map[string]bool{"--bin-dir": true, "-bin-dir": true})); err != nil {
-		return err
 	}
 	sub := flagSet.Arg(0)
 	binDir, err := resolveBinDir(*binDirFlag)

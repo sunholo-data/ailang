@@ -22,7 +22,7 @@ func runMessagesTriage(args []string) {
 	threshold := fs.Float64("threshold", 0.50, "Minimum similarity for clustering (0.0-1.0)")
 	jsonOut := fs.Bool("json", false, "Output as JSON")
 
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
 		os.Exit(1)
 	}

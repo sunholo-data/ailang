@@ -40,7 +40,7 @@ func docsSearchCommand(args []string) {
 	cleanupFlag := searchFlags.Bool("cleanup", false, "Remove orphaned cache entries")
 	rebuildFlag := searchFlags.Bool("rebuild", false, "Force rebuild of all embeddings")
 
-	if err := searchFlags.Parse(args); err != nil {
+	if err := parseNormalizedFlags(searchFlags, args); err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
 		os.Exit(1)
 	}
@@ -471,7 +471,7 @@ func docsEmbedWarmupCommand(args []string) {
 	quietFlag := warmupFlags.Bool("quiet", false, "Suppress progress output")
 	timeoutFlag := warmupFlags.Duration("timeout", 5*time.Minute, "Overall warmup timeout (default: 5m)")
 
-	if err := warmupFlags.Parse(args); err != nil {
+	if err := parseNormalizedFlags(warmupFlags, args); err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
 		os.Exit(1)
 	}

@@ -72,7 +72,7 @@ type mcpStatusReport struct {
 func runMCPStatus(rawArgs []string) {
 	fs := flag.NewFlagSet("mcp status", flag.ExitOnError)
 	jsonOut := fs.Bool("json", false, "Emit machine-parseable JSON instead of human text")
-	_ = fs.Parse(rawArgs)
+	_ = parseNormalizedFlags(fs, rawArgs)
 
 	report := mcpStatusReport{
 		CLIVersion:  versionpkg.Version,

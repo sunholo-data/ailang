@@ -3,6 +3,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"os"
 	"strings"
 )
 
@@ -109,4 +110,40 @@ func normalizeArgsForFlags(args []string, fs *flag.FlagSet) ([]string, error) {
 		flags = append(flags, "--")
 	}
 	return append(flags, positional...), nil
+}
+
+// parseNormalizedFlags reorders args so flags after positional arguments are
+// recognized by Go's flag package, then calls fs.Parse.
+//
+// Flag names and boolean-vs-value arity are discovered dynamically from fs via
+// normalizeArgsForFlags (fs.VisitAll + IsBoolFlag), so there is no separate
+// flag list to drift. The "--" separator terminates flag scanning.
+//
+// If normalization detects an error (such as a trailing value flag missing its
+// argument), parseNormalizedFlags honors fs.ErrorHandling() just like
+// flag.FlagSet.Parse: ContinueOnError returns the error, ExitOnError exits 2,
+// and PanicOnError panics.
+func parseNormalizedFlags(fs *flag.FlagSet, args []string) error {
+	if fs == nil {
+		return nil
+	}
+	normalized, err := normalizeArgsForFlags(args, fs)
+	if err != nil {
+		fmt.Fprintln(fs.Output(), err)
+		if fs.Usage != nil {
+			fs.Usage()
+		} else {
+			fs.PrintDefaults()
+		}
+		switch fs.ErrorHandling() {
+		case flag.ContinueOnError:
+			return err
+		case flag.ExitOnError:
+			os.Exit(2)
+		case flag.PanicOnError:
+			panic(err)
+		}
+		return err
+	}
+	return fs.Parse(normalized)
 }

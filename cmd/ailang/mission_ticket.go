@@ -95,7 +95,7 @@ func ticketFile(args []string, store ticketStore, out io.Writer) error {
 	fs.StringVar(&t.Evidence, "evidence", "", "Measured evidence (bounded to 2 KB)")
 	evidenceFile := fs.String("evidence-file", "", "Read evidence from this file instead")
 	fs.StringVar(&t.Workaround, "workaround", "", "The one reversible local workaround applied, or none")
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		return err
 	}
 	if *evidenceFile != "" {
@@ -167,7 +167,7 @@ func ticketOpen(args []string, store ticketStore, out io.Writer) error {
 	fs := flag.NewFlagSet("mission ticket open", flag.ContinueOnError)
 	count := fs.Bool("count", false, "Print only the number of open signatures")
 	asJSON := fs.Bool("json", false, "Emit open signatures as JSON")
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		return err
 	}
 	occ, err := openTickets(store)
@@ -203,7 +203,7 @@ func ticketResolve(args []string, store ticketStore, out io.Writer) error {
 	fs := flag.NewFlagSet("mission ticket resolve", flag.ContinueOnError)
 	resolution := fs.String("resolution", "", "What was done (required)")
 	sha := fs.String("sha", "", "Commit that carries the fix")
-	if err := fs.Parse(args[1:]); err != nil {
+	if err := parseNormalizedFlags(fs, args[1:]); err != nil {
 		return err
 	}
 	if strings.TrimSpace(*resolution) == "" {

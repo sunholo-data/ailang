@@ -117,7 +117,7 @@ func (c *ifcChecker) importedFn(local string, s *ImportedIFCSig) *ifcFn {
 	f := &ifcFn{kind: fnOpaque, name: name, imported: s}
 	for _, p := range s.Params {
 		d := ifcDemand{param: p.Name, forbid: append([]string(nil), p.Forbidden...)}
-		if l := p.Label.Decode(); !LabelEqual(l, LabelBottom()) {
+		if l := p.Label.Decode(); !LabelEqual(l, LabelBottom()) || p.StrictBottom {
 			d.covers = []Label{l}
 		}
 		f.params = append(f.params, canonicalDemand(d))

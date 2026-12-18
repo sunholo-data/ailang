@@ -43,10 +43,11 @@ func (l IFCLabel) Decode() Label {
 }
 
 type IFCParam struct {
-	Name      string   `json:"name"`
-	Label     IFCLabel `json:"label"`
-	Forbidden []string `json:"forbidden"`
-	Applied   IFCLabel `json:"applied"` // reserved for future applied-label export semantics
+	Name         string   `json:"name"`
+	Label        IFCLabel `json:"label"`
+	Forbidden    []string `json:"forbidden"`
+	Applied      IFCLabel `json:"applied"`                 // concrete labels applied to this function-typed parameter (#2187)
+	StrictBottom bool     `json:"strict_bottom,omitempty"` // true when positive covers intersect to ⊥ (only ⊥ passes)
 }
 
 // ImportedIFCSig is types-owned so the checker need not import iface.
@@ -75,7 +76,7 @@ func (s *ImportedIFCSig) IsUnlabelled() bool {
 		return false
 	}
 	for _, p := range s.Params {
-		if len(p.Forbidden) > 0 || !p.Label.isBottom() || !p.Applied.isBottom() {
+		if len(p.Forbidden) > 0 || !p.Label.isBottom() || !p.Applied.isBottom() || p.StrictBottom {
 			return false
 		}
 	}
@@ -112,6 +113,9 @@ func (s *ImportedIFCSig) Validate() error {
 		}
 		if err := p.Label.validate(); err != nil {
 			return err
+		}
+		if p.StrictBottom && !p.Label.isBottom() {
+			return fmt.Errorf("IFC strict_bottom set with non-bottom parameter label")
 		}
 	}
 	if len(s.Declassify) == 1 && s.Declassify[0] == "*" {
@@ -176,9 +180,12 @@ func AnalyzeModuleIFCWithImports(file *ast.File, all IFCImports) (out map[string
 		}
 	}
 	c := newIFCCheckerWithTypes(file, all.Types)
-	c.imports = imports
+	c.useImports(all)
 	c.exportSummaries = true
 	c.convergeExportIntrinsics(file)
+	if c.needsSummaries(file) {
+		c.summariseModule(file)
+	}
 
 	for _, fn := range file.Funcs {
 		if fn == nil {
@@ -187,16 +194,7 @@ func AnalyzeModuleIFCWithImports(file *ast.File, all IFCImports) (out map[string
 		c.where = fn.Name
 		sig := c.sigs[fn.Name]
 		s := EmptyIFCSummary()
-		for _, p := range sig.params {
-			// The exported Label is the parameter's Check C bound (its cover, top
-			// level and nested), and Forbidden every refinement in its data
-			// positions: importers enforce exactly the demand local callers do.
-			cover := LabelBottom()
-			if p.bound.has {
-				cover = p.bound.cover
-			}
-			s.Params = append(s.Params, IFCParam{Name: p.name, Label: EncodeIFCLabel(cover), Forbidden: p.bound.forbidden(), Applied: EncodeIFCLabel(LabelBottom())})
-		}
+		s.Params = c.exportParams(sig, c.summaries[fn.Name])
 		s.Return = EncodeIFCLabel(sig.returnLabel)
 		s.HasReturnLabel = sig.hasReturnLabel
 		// Local calls also add deepLabel(return type) through labelOf.
@@ -216,6 +214,132 @@ func AnalyzeModuleIFCWithImports(file *ast.File, all IFCImports) (out map[string
 		out[fn.Name] = s
 	}
 	return out, nil
+}
+
+// needsSummaries reports whether building per-module callable summaries can
+// discover inferred parameter demands or applied-at labels (#2187).
+func (c *ifcChecker) needsSummaries(file *ast.File) bool {
+	if moduleHasIFCRequirements(file) || c.importDemands {
+		return true
+	}
+	for _, fn := range file.Funcs {
+		if fn == nil {
+			continue
+		}
+		if l := c.effLabel[fn.Name]; l != nil && !LabelEqual(l, LabelBottom()) {
+			return true
+		}
+		if sig := c.sigs[fn.Name]; sig != nil {
+			for _, p := range sig.params {
+				if p.bound.has || len(p.bound.forbid) > 0 || c.types.fromFuncType(p.typ, p.name) != nil {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// exportParams combines each parameter's declared structural bound with any
+// demands and applied-at labels inferred by summariseModule (#2187).
+func (c *ifcChecker) exportParams(sig *ifcSig, sum *ifcSummary) []IFCParam {
+	n := len(sig.params)
+	hasCover := make([]bool, n)
+	cover := make([]Label, n)
+	forbid := make([]map[string]bool, n)
+	applied := make([]Label, n)
+	for i, p := range sig.params {
+		cover[i] = LabelBottom()
+		applied[i] = LabelBottom()
+		if p.bound.has {
+			hasCover[i] = true
+			cover[i] = p.bound.cover
+		}
+		if len(p.bound.forbid) > 0 {
+			forbid[i] = make(map[string]bool, len(p.bound.forbid))
+			for f := range p.bound.forbid {
+				forbid[i][f] = true
+			}
+		}
+	}
+	if sum != nil {
+		ownerKey := "f:" + sig.decl.Name
+		for _, d := range sum.deferred {
+			if d.target == nil {
+				continue
+			}
+			for _, alt := range d.target.alts {
+				if alt.kind == fnProbe && alt.owner == ownerKey {
+					if alt.idx >= 0 && alt.idx < n {
+						for _, arg := range d.args {
+							applied[alt.idx] = LabelJoin(applied[alt.idx], eraseRho(arg.label))
+						}
+					}
+					continue
+				}
+				for k, dm := range alt.params {
+					if k >= len(d.args) || dm.empty() {
+						continue
+					}
+					for _, part := range normalisedParts(d.args[k].label) {
+						v, ok := part.(labelVar)
+						if !ok {
+							continue
+						}
+						r, ok := c.rhos[v.name]
+						if !ok || r.owner != ownerKey || r.idx < 0 || r.idx >= n {
+							continue
+						}
+						for _, f := range dm.forbid {
+							if forbid[r.idx] == nil {
+								forbid[r.idx] = map[string]bool{}
+							}
+							forbid[r.idx][f] = true
+						}
+						for _, cv := range dm.covers {
+							if !hasCover[r.idx] {
+								hasCover[r.idx] = true
+								cover[r.idx] = cv
+							} else {
+								cover[r.idx] = labelMeet(cover[r.idx], cv)
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	out := make([]IFCParam, 0, n)
+	for i, p := range sig.params {
+		fs := make([]string, 0, len(forbid[i]))
+		for f := range forbid[i] {
+			fs = append(fs, f)
+		}
+		sort.Strings(fs)
+		strictBottom := hasCover[i] && LabelEqual(cover[i], LabelBottom())
+		out = append(out, IFCParam{
+			Name:         p.name,
+			Label:        EncodeIFCLabel(cover[i]),
+			Forbidden:    fs,
+			Applied:      EncodeIFCLabel(applied[i]),
+			StrictBottom: strictBottom,
+		})
+	}
+	return out
+}
+
+// labelMeet returns the lattice meet (intersection of constituents) of a and b.
+func labelMeet(a, b Label) Label {
+	out := LabelBottom()
+	for _, p := range normalisedParts(a) {
+		if _, isBot := p.(labelBottom); isBot {
+			continue
+		}
+		if LabelSubsumes(b, p) {
+			out = LabelJoin(out, p)
+		}
+	}
+	return out
 }
 
 func importedIFCResult(s *ImportedIFCSig, args []Label) Label {

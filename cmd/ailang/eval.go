@@ -32,7 +32,7 @@ func runEval() {
 	orTitle := fs.String("openrouter-title", "", "Override X-OpenRouter-Title for OpenRouter app attribution")
 	orCategories := fs.String("openrouter-categories", "", "Override X-OpenRouter-Categories for OpenRouter app attribution (e.g., cli-agent,programming-app)")
 
-	if err := fs.Parse(os.Args[2:]); err != nil {
+	if err := parseNormalizedFlags(fs, os.Args[2:]); err != nil {
 		fmt.Fprintf(os.Stderr, "Error parsing flags: %v\n", err)
 		os.Exit(1)
 	}

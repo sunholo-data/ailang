@@ -103,7 +103,7 @@ func parseInitMotokoExtensionFlags(args []string) (*motokoExtensionFlags, error)
 	fs.StringVar(&mef.outputDir, "output-dir", "", "Override output directory (default: packages/motoko-ext-<short>)")
 	fs.BoolVar(&mef.help, "help", false, "Show help")
 
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		return nil, err
 	}
 

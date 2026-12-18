@@ -54,15 +54,7 @@ func runMessagesSend(args []string) {
 	// v0.22.0.
 	requires := fs.String("requires", "", "Comma-separated worker tags this message requires (e.g., agent:motoko,ollama:gemma4). Routes via HTTP /api/messages → Pub/Sub.")
 
-	// Normalize args: move flags before positional arguments
-	// Go's flag package requires flags to come first, but users often put them at the end
-	args, normErr := normalizeArgsForFlags(args, fs)
-	if normErr != nil {
-		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), normErr)
-		os.Exit(1)
-	}
-
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
 		os.Exit(1)
 	}
@@ -371,7 +363,7 @@ func runMessagesReply(args []string) {
 	repo := fs.String("repo", "", "GitHub repo (owner/repo) - overrides message's repo")
 	githubUser := fs.String("github-user", "", "Override expected GitHub user (bypass config.expected_user)")
 
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
 		os.Exit(1)
 	}

@@ -132,7 +132,7 @@ func runEvalSuite() {
 	queueInbox := fs.String("queue-inbox", "eval-runner", "Inbox for queue mode benchmark jobs")
 	queueWait := fs.Bool("queue-wait", true, "Wait for all queued benchmarks to complete (queue mode only)")
 
-	if err := fs.Parse(os.Args[2:]); err != nil {
+	if err := parseNormalizedFlags(fs, os.Args[2:]); err != nil {
 		fmt.Fprintf(os.Stderr, "Error parsing flags: %v\n", err)
 		os.Exit(1)
 	}

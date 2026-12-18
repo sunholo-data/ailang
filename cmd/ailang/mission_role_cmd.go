@@ -31,7 +31,7 @@ func runMissionRole(ctx context.Context, args []string, out io.Writer, models *m
 	receiptPath := fs.String("receipt", "", "new exclusive JSONL receipt path (required for execution)")
 	stateDB := fs.String("state-db", "", "opt-in durable attempt fencing in an explicit coordinator SQLite DB")
 	dryRun := fs.Bool("dry-run", false, "resolve models without probing or executing providers")
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
 		}

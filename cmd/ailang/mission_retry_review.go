@@ -47,7 +47,7 @@ func runMissionRetryReview(ctx context.Context, args []string, out io.Writer, de
 			seen[key] = true
 		}
 	}
-	if err := fs.Parse(args[1:]); err != nil {
+	if err := parseNormalizedFlags(fs, args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
 		}

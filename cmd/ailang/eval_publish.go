@@ -67,7 +67,7 @@ func runEvalPublish() {
 			flagArgs = append(flagArgs, a)
 		}
 	}
-	if err := fs.Parse(flagArgs); err != nil {
+	if err := parseNormalizedFlags(fs, flagArgs); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}

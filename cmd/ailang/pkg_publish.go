@@ -48,7 +48,7 @@ func pkgPublishCommand(args []string) error {
 	allowDottedToolNames := flagSet.Bool("allow-dotted-tool-names", false,
 		"Migration grace: downgrade the M-EXT-AUTHOR-DX naming gate from error to warning. Removed in v0.21.0.")
 
-	if err := flagSet.Parse(args); err != nil {
+	if err := parseNormalizedFlags(flagSet, args); err != nil {
 		return err
 	}
 

@@ -20,7 +20,7 @@ func runPromptFreeze(args []string) {
 	migrate := fs.Bool("migrate", false, "migrate all existing prompt versions")
 	check := fs.Bool("check", false, "check prompt freeze invariants")
 	repo := fs.String("repo", "", "repository root")
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		os.Exit(2)
 	}
 	if *repo == "" {

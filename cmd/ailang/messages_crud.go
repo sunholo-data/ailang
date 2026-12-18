@@ -26,7 +26,7 @@ func runMessagesList(args []string) {
 	duplicatesOf := fs.String("duplicates-of", "", "Show only duplicates of this message ID")
 	threshold := fs.Float64("threshold", 0.70, "Similarity threshold for --similar-to (0.0-1.0)")
 
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
 		os.Exit(1)
 	}
@@ -145,7 +145,7 @@ func runMessagesAck(args []string) {
 	all := fs.Bool("all", false, "Acknowledge all unread messages (spans every inbox; scope with --inbox)")
 	inbox := fs.String("inbox", "", "Scope --all to a single inbox (default: every inbox)")
 
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
 		os.Exit(1)
 	}
@@ -229,7 +229,7 @@ func runMessagesAck(args []string) {
 func runMessagesUnack(args []string) {
 	fs := flag.NewFlagSet("messages unack", flag.ExitOnError)
 
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
 		os.Exit(1)
 	}
@@ -267,7 +267,7 @@ func runMessagesRead(args []string) {
 	allUnread := fs.Bool("all-unread", false, "Read all unread messages (no ID needed)")
 	latest := fs.Bool("latest", false, "Read the most recent unread message (no ID needed)")
 
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
 		os.Exit(1)
 	}
@@ -384,7 +384,7 @@ func runMessagesForward(args []string) {
 	reason := fs.String("reason", "", "Reason for forwarding (logged)")
 	force := fs.Bool("force", false, "Forward even to an inbox no agent serves (e.g. a deliberate probe)")
 
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
 		os.Exit(1)
 	}

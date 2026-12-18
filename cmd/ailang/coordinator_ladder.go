@@ -155,7 +155,7 @@ func ladderList(ctx context.Context, store coordinator.IntentLadderStore, asJSON
 func parseInterleaved(fs *flag.FlagSet, args []string) ([]string, error) {
 	var pos []string
 	for {
-		if err := fs.Parse(args); err != nil {
+		if err := parseNormalizedFlags(fs, args); err != nil {
 			return nil, err
 		}
 		if fs.NArg() == 0 {

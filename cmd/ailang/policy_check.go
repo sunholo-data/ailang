@@ -40,7 +40,7 @@ func policyCheckCommand() {
 	fs := flag.NewFlagSet("policy-check", flag.ExitOnError)
 	policyPath := fs.String("policy", "", "Path to agent-policy.toml (required)")
 
-	if err := fs.Parse(os.Args[2:]); err != nil {
+	if err := parseNormalizedFlags(fs, os.Args[2:]); err != nil {
 		fmt.Fprintf(os.Stderr, "Error parsing flags: %v\n", err)
 		os.Exit(1)
 	}

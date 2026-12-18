@@ -56,7 +56,7 @@ func runMicroragContext(args []string) {
 	content := fs.String("content", "", "File content (Edit/Write); pass via @path to read from file")
 	configPath := fs.String("config", "", "Path to microrag.yaml (default: ~/.ailang/microrag.yaml)")
 	binary := fs.String("ailang-binary", "", "Path to ailang binary for cache search shell-out (default: ailang)")
-	_ = fs.Parse(args)
+	_ = parseNormalizedFlags(fs, args)
 
 	if *file == "" {
 		fmt.Fprintln(os.Stderr, `{"microrag_state":"on","reason":"missing_file"}`)
@@ -125,7 +125,7 @@ func runMicroragUserPrompt(args []string) {
 	namespacesCSV := fs.String("namespaces", "", "Comma-list of brain namespaces to query (default: ailang-syntax,ailang-builtins)")
 	configPath := fs.String("config", "", "Path to microrag.yaml (default: ~/.ailang/microrag.yaml)")
 	binary := fs.String("ailang-binary", "", "Path to ailang binary for cache search shell-out (default: ailang)")
-	_ = fs.Parse(args)
+	_ = parseNormalizedFlags(fs, args)
 
 	promptText := readContentArg(*prompt)
 	if promptText == "" {
@@ -182,7 +182,7 @@ func runMicroragLintBuiltin(args []string) {
 	binary := fs.String("ailang-binary", "", "Path to ailang binary for builtins lookup (default: ailang)")
 	maxNudges := fs.Int("max-nudges", 0, "Max nudges per call (default 2)")
 	maxTokens := fs.Int("max-tokens", 0, "Per-nudge token cap (default 80)")
-	_ = fs.Parse(args)
+	_ = parseNormalizedFlags(fs, args)
 
 	codeText := readContentArg(*code)
 	if codeText == "" {
@@ -312,7 +312,7 @@ func runMicroragBootstrap(args []string) {
 	reset := fs.Bool("reset", false, "Drop ailang-syntax + ailang-builtins namespaces before indexing")
 	noEmbed := fs.Bool("no-embed", false, "Skip Ollama embedding (SimHash + FTS only)")
 	jsonOut := fs.Bool("json", false, "Emit machine-readable JSON result")
-	_ = fs.Parse(args)
+	_ = parseNormalizedFlags(fs, args)
 
 	start := time.Now()
 
