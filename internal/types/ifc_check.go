@@ -140,6 +140,7 @@ type ifcVar struct {
 	label Label
 	typ   ast.Type
 	fn    *ifcCallable // what applying this value requires (ifc_callable.go)
+	shape *ifcShape    // per-position composite shape (#2196)
 }
 
 // ifcEnv maps a bound name to its flow label, static type and callable.
@@ -281,17 +282,9 @@ func (c *ifcChecker) flowValOf(expr ast.Expr, env ifcEnv) ifcVal {
 		}
 		return result
 	case *ast.Record:
-		result := bottom
-		for _, f := range e.Fields {
-			result = joinVals(result, c.valueOf(f.Value, env))
-		}
-		return result
+		return c.recordVal(e, env)
 	case *ast.RecordUpdate:
-		result := c.valueOf(e.Base, env)
-		for _, f := range e.Fields {
-			result = joinVals(result, c.valueOf(f.Value, env))
-		}
-		return result
+		return c.recordUpdateVal(e, env)
 	case *ast.RecordAccess:
 		// Field-precise when the field's declared type is known: the field gets
 		// the record's FLOW label here, and labelOf adds deepLabel(field type)
@@ -310,11 +303,11 @@ func (c *ifcChecker) flowValOf(expr ast.Expr, env ifcEnv) ifcVal {
 		}
 		return c.valueOf(e.Record, env)
 	case *ast.List:
-		return c.joinElems(e.Elements, env)
+		return c.joinListElems(e.Elements, env)
 	case *ast.Array:
-		return c.joinElems(e.Elements, env)
+		return c.joinListElems(e.Elements, env)
 	case *ast.Tuple:
-		return c.joinElems(e.Elements, env)
+		return c.joinTupleElems(e.Elements, env)
 	case *ast.Lambda:
 		// A closure carries the label of what it RETURNS.
 		//
@@ -347,14 +340,12 @@ func (c *ifcChecker) flowValOf(expr ast.Expr, env ifcEnv) ifcVal {
 // otherwise an imported or unknown function (opaque).
 func (c *ifcChecker) identVal(name string, env ifcEnv) ifcVal {
 	if v, ok := env[name]; ok {
-		return ifcVal{label: v.label, fn: v.fn}
+		return ifcVal{label: v.label, fn: v.fn, shape: v.shape}
 	}
 	if sig, ok := c.sigs[name]; ok {
-		label := LabelBottom()
-		if c.exportSummaries {
-			// Match an eta closure's existing conservative result label.
-			label = LabelJoin(c.calleeResultLabel(sig, nil, nil), c.types.deepLabel(sig.decl.ReturnType))
-		}
+		// Carry the function's result label so function-typed parameter return
+		// bounds and indirect calls check named references just like lambdas (#2196).
+		label := LabelJoin(c.calleeResultLabel(sig, nil, nil), c.types.deepLabel(sig.decl.ReturnType))
 		return ifcVal{label: label, fn: fromSig(sig)}
 	}
 	if _, ok := c.types.ctor(name); ok {
@@ -363,13 +354,11 @@ func (c *ifcChecker) identVal(name string, env ifcEnv) ifcVal {
 	if imported := c.imports[name]; imported != nil {
 		return ifcVal{label: importedIFCResult(imported, nil), fn: single(c.importedFn(name, imported))}
 	}
-	if c.exportSummaries {
-		if source, ok := ifcBuiltinSourceLabels[name]; ok {
-			// The same trusted string-source facts used by direct calls. Reuse
-			// synthetic declared-return metadata; no new producer kind or codec.
-			fact := IFCSummaryFromScheme(&Scheme{Type: &TFunc2{Params: []Type{TString}, Return: WithLabel(TString, LabelConst(source))}})
-			return ifcVal{label: fact.Return.Decode(), fn: single(&ifcFn{kind: fnOpaque, name: name, imported: fact})}
-		}
+	if source, ok := ifcBuiltinSourceLabels[name]; ok {
+		// The same trusted string-source facts used by direct calls. Reuse
+		// synthetic declared-return metadata; no new producer kind or codec.
+		fact := IFCSummaryFromScheme(&Scheme{Type: &TFunc2{Params: []Type{TString}, Return: WithLabel(TString, LabelConst(source))}})
+		return ifcVal{label: fact.Return.Decode(), fn: single(&ifcFn{kind: fnOpaque, name: name, imported: fact})}
 	}
 	// Imported names have no constructor evidence in this surface-only pass.
 	// Capitalized functions are legal, so every unknown name takes F2 fallback.
@@ -413,7 +402,7 @@ func (c *ifcChecker) bindValue(value ast.Expr, annot ast.Type, env ifcEnv) ifcVa
 		t = c.staticType(value, env)
 	}
 	v := c.handOffVal(value, t, env)
-	return ifcVar{label: v.label, typ: t, fn: joinCallable(v.fn, c.types.fromFuncType(t, describeExpr(value)))}
+	return ifcVar{label: v.label, typ: t, fn: joinCallable(v.fn, c.types.fromFuncType(t, describeExpr(value))), shape: v.shape}
 }
 
 // describeExpr names an expression for a diagnostic's via trail.
@@ -454,8 +443,15 @@ func (c *ifcChecker) handOffVal(e ast.Expr, t ast.Type, env ifcEnv) ifcVal {
 	case *ast.Record:
 		if c.types.recordTypeOf(t) != nil {
 			result := ifcVal{label: LabelBottom()}
+			fields := make(map[string]ifcVal, len(x.Fields))
 			for _, f := range x.Fields {
-				result = joinVals(result, c.handOffVal(f.Value, c.types.fieldType(t, f.Name), env))
+				fv := c.handOffVal(f.Value, c.types.fieldType(t, f.Name), env)
+				fields[f.Name] = fv
+				result.label = LabelJoin(result.label, fv.label)
+				result.fn = joinCallable(result.fn, fv.fn)
+			}
+			if len(fields) > 0 {
+				result.shape = &ifcShape{fields: fields}
 			}
 			return result
 		}
@@ -473,14 +469,6 @@ func (c *ifcChecker) handOffVal(e ast.Expr, t ast.Type, env ifcEnv) ifcVal {
 		return c.flowVal(e, env)
 	}
 	return c.valueOf(e, env)
-}
-
-func (c *ifcChecker) joinElems(elems []ast.Expr, env ifcEnv) ifcVal {
-	result := ifcVal{label: LabelBottom()}
-	for _, el := range elems {
-		result = joinVals(result, c.valueOf(el, env))
-	}
-	return result
 }
 
 // callVal computes a call's result label and callable, and runs Checks A/C
@@ -519,7 +507,7 @@ func (c *ifcChecker) callVal(call *ast.FuncCall, env ifcEnv) (out ifcVal) {
 		if isLocal && i < len(sig.params) && sameType(st, sig.params[i].typ) {
 			passed[i] = v.label
 		}
-		args[i] = ifcVal{label: argLabels[i], fn: v.fn}
+		args[i] = ifcVal{label: argLabels[i], fn: v.fn, shape: v.shape}
 	}
 	if c.traceSites != nil {
 		// M-TRACE-LABEL-AWARE: a call is a redaction site if a label enters
@@ -553,16 +541,11 @@ func (c *ifcChecker) callVal(call *ast.FuncCall, env ifcEnv) (out ifcVal) {
 	if src, ok := ifcBuiltinSourceLabels[name]; ok && (!c.exportSummaries || (!bound && !constructor)) {
 		return ifcVal{label: LabelConst(src), fn: fn}
 	}
-	// Unknown or imported callee: transparent — propagate the join of the args
-	// AND of the callee expression itself.
-	//
-	// The callee's own label is what makes a local closure safe. `f` in
-	// `let f = \u. s in f(0)` has no entry in c.sigs (it is a binding, not a
-	// declaration), so this fallback is the path it takes; joining only the
-	// argument labels discarded the captured <secret> entirely and made the
-	// guarantee bypassable in three tokens. The callee's label was read out of
-	// env, where the Let case put it.
-	return ifcVal{label: LabelJoin(callee.label, joinLabels(argLabels)), fn: fn}
+	var ctorShape *ifcShape
+	if !bound && (constructor || name == "Some" || name == "None" || name == "Ok" || name == "Err") {
+		ctorShape = &ifcShape{ctor: name, elems: args}
+	}
+	return ifcVal{label: LabelJoin(callee.label, joinLabels(argLabels)), fn: fn, shape: ctorShape}
 }
 
 // calleeResultLabel computes the label produced by calling a known local function.
