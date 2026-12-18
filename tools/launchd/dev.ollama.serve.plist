@@ -24,7 +24,7 @@
 		<key>OLLAMA_KV_CACHE_TYPE</key>
 		<string>q8_0</string>
 		<key>OLLAMA_MAX_LOADED_MODELS</key>
-		<string>2</string>
+		<string>3</string>
 		<key>OLLAMA_MAX_QUEUE</key>
 		<string>256</string>
 		<key>OLLAMA_NUM_PARALLEL</key>

@@ -237,6 +237,7 @@ func (v *validator) handlePublish(w http.ResponseWriter, r *http.Request) {
 
 	name := manifest.Package.Name
 	version := manifest.Package.Version
+	publishStart := time.Now()
 	log.Printf("Validating %s@%s", name, version)
 
 	parts := strings.SplitN(name, "/", 2)
@@ -291,9 +292,11 @@ func (v *validator) handlePublish(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Step 6: Compile check
+	checkStart := time.Now()
 	compileOk, compileErr, budgetErr := runAilangCheck(tempDir)
+	checkDur := time.Since(checkStart)
 	if budgetErr != nil {
-		log.Printf("check over budget for %s@%s: %v", name, version, budgetErr)
+		log.Printf("check over budget for %s@%s (check=%s): %v", name, version, checkDur.Round(time.Millisecond), budgetErr)
 		jsonError(w, http.StatusUnprocessableEntity, "%v", budgetErr)
 		return
 	}
@@ -308,10 +311,12 @@ func (v *validator) handlePublish(w http.ResponseWriter, r *http.Request) {
 	// Step 8: Contract verification — package-level, decoded from the shared
 	// report; a failed RUN is banked as contracts_error, never as zero.
 	validation := pkg.ValidationResult{Compiles: true, EffectsValid: true, AILANGVersion: getAilangVersion()}
+	verifyStart := time.Now()
 	verifyReport, verr := runAilangVerify(tempDir)
+	verifyDur := time.Since(verifyStart)
 	if verr != nil {
 		validation.ContractsError = verr.Error()
-		log.Printf("verify --package failed for %s@%s: %v", name, version, verr)
+		log.Printf("verify --package failed for %s@%s (verify=%s): %v", name, version, verifyDur.Round(time.Millisecond), verr)
 	} else {
 		validation.ContractsVerified = verifyReport.Verified
 		validation.ContractsTotal = verifyReport.Total
@@ -327,11 +332,25 @@ func (v *validator) handlePublish(w http.ResponseWriter, r *http.Request) {
 	contentHash, _ := pkg.ContentHash(tempDir)
 	interfaceHash := pkg.InterfaceHash(manifest)
 	tarballHash := pkg.TarballHash(tarballData)
-	v2Hash, v2Sigs, v2Err := pkg.InterfaceHashV2(ctx, tempDir, manifest, pkg.DefaultPublishLimits())
+	v2Start := time.Now()
+	v2Limits := pkg.DefaultPublishLimits()
+	v2Limits.Overall = 180 * time.Second
+	v2Hash, v2Sigs, v2Err := pkg.InterfaceHashV2(ctx, tempDir, manifest, v2Limits)
+	v2Dur := time.Since(v2Start)
 	if v2Err != nil {
-		log.Printf("quality: pkg=%s@%s v2=fail reason=%q", name, version, v2Err.Error())
+		log.Printf("quality: pkg=%s@%s v2=fail reason=%q (check=%s verify=%s v2=%s total=%s)",
+			name, version, v2Err.Error(),
+			checkDur.Round(time.Millisecond), verifyDur.Round(time.Millisecond),
+			v2Dur.Round(time.Millisecond), time.Since(publishStart).Round(time.Millisecond))
+		if ctx.Err() != nil {
+			// Client disconnected or Cloud Run request deadline fired — bail
+			// before Step 9.5/11 so we never do wasted work on a dead request.
+			return
+		}
 	} else {
-		log.Printf("quality: pkg=%s@%s v2=ok signatures=%d contracts=%d/%d", name, version, len(v2Sigs), validation.ContractsVerified, validation.ContractsTotal)
+		log.Printf("quality: pkg=%s@%s v2=ok signatures=%d contracts=%d/%d (check=%s verify=%s v2=%s)",
+			name, version, len(v2Sigs), validation.ContractsVerified, validation.ContractsTotal,
+			checkDur.Round(time.Millisecond), verifyDur.Round(time.Millisecond), v2Dur.Round(time.Millisecond))
 		if claimed := r.Header.Get("X-Interface-Hash-V2"); claimed != "" && claimed != v2Hash {
 			jsonError(w, http.StatusBadRequest, "%s",
 				interfaceSkewMessage(claimed, v2Hash, r.Header.Get(pkg.PublisherVersionHeader), getAilangVersion()))
@@ -417,6 +436,7 @@ func (v *validator) handlePublish(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Step 11: Upload to GCS (skip if no bucket configured — dry-run/test mode)
+	gcsStart := time.Now()
 	if v.bucket != nil {
 		tarballGCSPath := fmt.Sprintf("packages/%s/%s/%s/package.tar.gz", parts[0], parts[1], version)
 
@@ -453,7 +473,12 @@ func (v *validator) handlePublish(w http.ResponseWriter, r *http.Request) {
 		log.Printf("No GCS bucket configured — validation-only mode (no upload)")
 	}
 
-	log.Printf("Published %s@%s (%d bytes, %d/%d contracts verified)", name, version, len(tarballData), validation.ContractsVerified, validation.ContractsTotal)
+	gcsDur := time.Since(gcsStart)
+	log.Printf("Published %s@%s (%d bytes, %d/%d contracts verified, check=%s verify=%s v2=%s gcs=%s total=%s)",
+		name, version, len(tarballData), validation.ContractsVerified, validation.ContractsTotal,
+		checkDur.Round(time.Millisecond), verifyDur.Round(time.Millisecond),
+		v2Dur.Round(time.Millisecond), gcsDur.Round(time.Millisecond),
+		time.Since(publishStart).Round(time.Millisecond))
 
 	// Invalidate API cache so fresh data is served immediately
 	if v.cache != nil {

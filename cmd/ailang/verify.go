@@ -26,6 +26,7 @@ func verifyCommand() {
 	recursiveDepthFlag := fs.Int("verify-recursive-depth", 2, "Bounded recursion unrolling depth (1-10, 0 to disable)")
 	relaxModulesFlag := fs.Bool("relax-modules", false, "Relax MOD010 validation (allow module path mismatches with warning)")
 	packageFlag := fs.String("package", "", "Verify every exported module of the package at this directory (M-PKG-QUALITY-LADDER)")
+	mutantsFlag := fs.String("mutants", "", "Run contract mutation gate against one or more JSON manifest files (M-VERIFY-MUTATION-GATE)")
 	wallCapFlag := fs.Duration("wall-cap", 0, "With --package: whole-package time cap (0 = unbounded)")
 	intModelFlag := fs.String("int-model", verification.IntModelUnbounded, intModelFlagHelp)
 
@@ -33,6 +34,19 @@ func verifyCommand() {
 	policy := verification.ExitPolicy{Strict: *strictFlag, AllowInconclusive: *allowInconclusiveFlag}
 	refuseContradictoryPolicy(policy)
 	intModel := validIntModel(*intModelFlag)
+
+	if *mutantsFlag != "" {
+		manifests := append([]string{*mutantsFlag}, fs.Args()...)
+		verifyMutantsCommand(manifests, verifyMutantsOptions{
+			Timeout:        *timeoutFlag,
+			RecursiveDepth: *recursiveDepthFlag,
+			Verbose:        *verboseFlag,
+			IntModel:       intModel,
+			Strict:         policy.Strict,
+			RelaxModules:   *relaxModulesFlag || config.RelaxModules(),
+		}, *jsonFlag)
+		return
+	}
 
 	if *packageFlag != "" {
 		verifyPackageCommand(*packageFlag, verifyPackageOptions{
@@ -59,6 +73,7 @@ func verifyCommand() {
 		fmt.Println("  --timeout         Per-function Z3 timeout; hard backstop adds 2s grace (default: 5s)")
 		fmt.Println("  --relax-modules   Relax MOD010 validation (allow module path mismatches)")
 		fmt.Println("  --package <dir>   Verify every exported module of a package (flat or canonical layout)")
+		fmt.Println("  --mutants <file>  Run contract mutation gate against manifest JSON file(s)")
 		fmt.Println("  --wall-cap        With --package: whole-package time cap (default: unbounded)")
 		fmt.Println("  --int-model       " + intModelFlagHelp)
 		fmt.Println()

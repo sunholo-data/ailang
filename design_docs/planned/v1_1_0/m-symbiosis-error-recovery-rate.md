@@ -1,9 +1,9 @@
 # M-SYMBIOSIS-ERROR-RECOVERY-RATE: Per-Error-Code Recovery Measurement (Clause 3)
 
-**Status**: Planned (measurement spec landed 2026-12-15; no recovery numbers measured yet — awaiting host transcript access / preset decision `D-5`)
+**Status**: Tool implemented & all 3 attended-review faults fixed (2026-12-17, `tools/finetune/error_recovery_rate.py` + `tools/finetune/test_error_recovery_rate.py` + `tools/finetune/testdata/`, 13/13 passing); no recovery numbers measured in confined World loop (`D-5`) — awaiting `[ATTENDED-RUN]` on host transcripts and `[GPU-NEEDED]` fresh Held-Out Core motoko run with durable session logs
 **Target**: v1.1.0
 **Mission**: [Symbiosis Mission](../../symbiosis-mission.md) — Clause 3, Queue item 1
-**Dependencies**: Existing 12B and Opus eval transcripts on the host (`eval_results/finetune-pilot5/`, `~/.claude/projects/*/*.jsonl`, `~/.pi/agent/sessions/*/*.jsonl`, `~/dev/mk-*/.motoko/logfile/*.jsonl`, `~/.ailang/state/observatory.db`). **No GPU required.**
+**Dependencies**: Existing 12B and Opus eval transcripts on the host (`eval_results/finetune-pilot5/`, `~/models/finetune/pilot7d/`, `~/.claude/projects/*/*.jsonl`, `~/.pi/agent/sessions/*/*.jsonl`, `~/dev/mk-*/.motoko/logfile/*.jsonl`, `~/.ailang/state/observatory.db`). Host analyzer run requires **no GPU**; fresh Held-Out Core run with durable motoko logs is `[GPU-NEEDED]`.
 
 ## Goal
 
@@ -94,13 +94,14 @@ Within a single task episode (delimited by user task start or session boundary):
   - multi-code turn where code A clears and code B persists (`A: 1`, `B: 0`, `passed_next: 0`);
   - Wilson 95% CI and `n >= 5` routing cutoff.
 
-### Exact host command (no GPU)
+### Exact host command (`[ATTENDED-RUN]`, no GPU)
 
 ```bash
-python3 -m unittest tools/finetune/test_error_recovery_rate.py
+python3 -m unittest -v tools/finetune/test_error_recovery_rate.py
 
 python3 tools/finetune/error_recovery_rate.py \
   --eval-dir eval_results/finetune-pilot5 \
+  --eval-dir "$HOME/models/finetune/pilot7d" \
   --motoko-glob "$HOME/dev/mk-*/.motoko/logfile/*.jsonl" \
   --pi-glob "$HOME/.pi/agent/sessions/*/*.jsonl" \
   --claude-glob "$HOME/.claude/projects/*/*.jsonl" \
@@ -108,6 +109,8 @@ python3 tools/finetune/error_recovery_rate.py \
   --out-md design_docs/planned/v1_1_0/m-symbiosis-error-recovery-baseline-2026-12.md \
   --out-json .ailang/state/symbiosis/error_recovery_baseline.json
 ```
+
+Note: Keep `m-symbiosis-error-recovery-baseline-2026-12.md` and `error_recovery_baseline.json` off git until private Claude Code session excerpts have been reviewed. `~/models/finetune/pilot7d` rows lack banked tool results and are reported separately under `call_only_eval` (`verify_outcomes_banked: false`), never fabricating error-recovery denominators.
 
 ### Expected output
 

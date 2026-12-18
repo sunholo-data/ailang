@@ -45,7 +45,7 @@ This follows the same carve-outs as Rust 1.0 ("we reserve the right to fix compi
 
 | Area | Stable | Experimental | Internal | Source of truth |
 |------|-------:|-------------:|---------:|-----------------|
-| Stdlib modules | 17 | 31 | 3 | `std/STABILITY.toml` (module tiers) + `@experimental` (25 functions) → `.stdlib-golden/` |
+| Stdlib modules | 17 | 32 | 3 | `std/STABILITY.toml` (module tiers) + `@experimental` (25 functions) → `.stdlib-golden/` |
 | CLI commands | 19 | 28 | 46 | `cmd/ailang` dispatch table → [CLI Reference](/docs/reference/cli) |
 | Package surface | 12 | 10 | 1 | `internal/pkg` manifest + lockfile code |
 | Hosted MCP tools | 24 | 4 | 0 | `mcp_tools/`, `executor_tools/`, `executor_oauth/`, built-in `submit_feedback` |
@@ -62,7 +62,7 @@ Canonical syntax is defined by `ailang prompt` (`ailang prompt --version-active`
 
 ## Stdlib surface
 
-`make freeze-stdlib` writes `.stdlib-golden/` for top-level `std/*.ail` modules (`make verify-stdlib` checks `49` stdlib interfaces); `std/ai/streaming` and `std/stream/bridge` are subdirectory Experimental modules.
+`make freeze-stdlib` writes `.stdlib-golden/` for top-level `std/*.ail` modules (`make verify-stdlib` checks `50` stdlib interfaces); `std/ai/streaming` and `std/stream/bridge` are subdirectory Experimental modules.
 
 - **Stable contract:** export names, types, class constraints (`"constraints"`), literal-carrying numeric variables (`"literals"`), and effect rows, including the rows of callback parameters (`"type_rows"`, e.g. `mapE`'s `((a)->b!{c},list[a])->list[b]!{c}`).
 - **Enforced in CI:** `make check-stable-surface` compares every Stable export with the goldens at the last final release tag. Removing one, changing its type or effect row, adding a constructor to a Stable type, or lowering its tier fails the build; re-freezing the goldens does not get past it, because the baseline is read from the tag. New exports, new modules and Experimental → Stable pass. A break that is accepted anyway — a soundness fix, for instance — needs an entry in [`stability/overrides.yaml`](https://github.com/sunholo-data/ailang/blob/dev/stability/overrides.yaml) naming the export, the baseline, the reason, the issue and who approved it; the entry expires when the next final release becomes the baseline, and release notes list every entry. The gate itself is an AILANG program, [`tools/stable_surface/`](https://github.com/sunholo-data/ailang/tree/dev/tools/stable_surface): the rules are a pure module with a test per rule, run on every change by the binary being built.
@@ -91,10 +91,11 @@ Canonical syntax is defined by `ailang prompt` (`ailang prompt --version-active`
 | `std/datetime` | Pure date and time operations | 4 examples |
 | `std/set` | Immutable sets with deterministic order | ⚠ close call — newer (3 examples, 1 benchmark), but its surface mirrors `std/map` |
 
-### Experimental stdlib (31)
+### Experimental stdlib (32)
 
 | Module | Purpose | Why Experimental |
 |--------|---------|------------------|
+| `std/args` | Pure CLI argument parser (`parse`, `usage`, `formatError`) | new in v1.1.0; surface may evolve before promoting to Stable |
 | `std/ai` | AI as a typed effect (`call`, `callJson`, `step`) | surface still changing along with the agent loop (20 examples) |
 | `std/ai/streaming` | Token streaming for configured AI providers | subdirectory module, outside the freeze gate; narrow usage |
 | `std/net` | HTTP client, plus pure `parseUrl` / `parseQuery` | ⚠ close call — widely used (17 examples), but security- and format-sensitive; the `Url` record shape may change |
@@ -179,7 +180,7 @@ Command tiers match `cmd/ailang/commands.go` and [CLI Reference](/docs/reference
 
 | Command | Listed in | Also accepted | What it does |
 |---------|-----------|---------------|--------------|
-| `check` | top | `ai-check` | Type-check a file or directory; `--verify` adds contract verification |
+| `check` | top | `ai-check` | Type-check every file or directory given; `--verify` adds contract verification |
 | `docs` | top | — | Stdlib module documentation |
 | `help` | top | — | Help for ailang, a group or a command |
 | `init` | top | — | Scaffold a package (`init package`) or web app. ⚠ close call — it writes the Stable manifest; the web-app template may change |

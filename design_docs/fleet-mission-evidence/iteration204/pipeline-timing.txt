@@ -1,0 +1,23 @@
+# Row 94 re-measure, fleet iteration 204 (2026-12-17). internal/pipeline per job log, ANSI stripped, fetched via gh api --allow-escape-sequences .../actions/jobs/<id>/logs
+# Control: d80232125 CI test job re-derived = 474.720s, identical to iteration 203. Every successful CI test log 164-166 KB with 6 '--- PASS' lines; every macOS log 5.9-6.0 MB with 27,151 '--- PASS' lines.
+# New rows only: the three dev heads merged after iteration 203's series (d988cc1d8, b2b31dab9, 110ca8211).
+
+## A. CI 'test' job (required), budget go test -timeout 660s (.github/workflows/ci.yml)
+# run-id head :: line
+50115968102 110ca8211 attempt 1 failure job=154525088159 :: internal/pipeline 614.630s (93% of budget)  [job failed on internal/smt, see smt-red.md; CI headroom step warned >=90%]
+50115968102 110ca8211 attempt 2 failure job=154578737656 :: no tests ran (go mod download: proxy.golang.org stream error INTERNAL_ERROR)
+50115968102 110ca8211 attempt 3 success job=154580126153 :: internal/pipeline 413.817s (63% of budget)
+50060810084 b2b31dab9 success job=154330818278 :: internal/pipeline 446.160s (68% of budget)
+50052379934 d988cc1d8 success job=154301835348 :: internal/pipeline 512.307s (78% of budget)
+50024098136 d80232125 success :: internal/pipeline 474.720s (72%)  [control, = iteration 203]
+
+## C. Build and Release, Build macos-latest (two legs per run), budget go test -timeout 900s (.github/workflows/build.yml)
+50115968207 110ca8211 success  job=154525087103 ok 866.520s (96%) | job=154525087751 ok 790.996s (88%)
+50060810045 b2b31dab9 success  job=154330818290 ok 731.048s (81%) | job=154330818315 ok 875.168s (97%)
+50052379700 d988cc1d8 success  job=154301833271 ok 848.578s (94%) | job=154301834003 ok 479.574s (53%)
+# 0 of these 3 runs failed on the timeout; 3 of 6 legs >= 94% of 900 s. Rolling with iteration 203's 8 runs: 2 of the last 11 dev runs failed, 16 of 22 legs >= 89%.
+# Linux: the same 110ca8211 tree ran internal/pipeline at 614.6 s and 413.8 s across two attempts, a 1.49x spread on identical code.
+
+## B. Post-judge reading: this fire's own record PR #2824 (docs only, base 110ca8211), CI run 50135698355
+attempt 1 job=154594529628 failure :: `panic: test timed out after 11m0s`, internal/pipeline FAIL 660.097s (100% of budget); internal/smt FAIL 54.922s (same string-axiom test, see smt-red.md). Log 195 KB.
+# Third Linux `test` timeout on a docs-only change (after PR #2815 attempt 1 at 660.093 s). Same code tree as dev 110ca8211, which ran 614.6 s and 413.8 s.

@@ -22,12 +22,19 @@ func loadPreviousLock(dir string) (*pkg.LockFile, error) {
 }
 
 // preserveLockGeneration retains the original provenance only when resolution
-// is unchanged. Resolution must still run to populate caches and detect drift.
-func preserveLockGeneration(previous, expected *pkg.LockFile) {
+// is unchanged AND there is no decidable toolchain skew against binVersion.
+// On toolchain skew (the exact condition under which VER001 fires), the freshly
+// stamped header on expected is kept and refreshedSkew returns true so `ailang lock`
+// actually clears VER001. Resolution must still run to populate caches and detect drift.
+func preserveLockGeneration(previous, expected *pkg.LockFile, binVersion string) (refreshedSkew bool) {
 	if previous == nil || len(pkg.LockDrift(previous, expected)) != 0 {
-		return
+		return false
+	}
+	if _, _, skewed := hasToolchainSkew(previous.AILANGVersion, binVersion); skewed {
+		return true
 	}
 	expected.GeneratedAt = previous.GeneratedAt
 	expected.Generator = previous.Generator
 	expected.AILANGVersion = previous.AILANGVersion
+	return false
 }

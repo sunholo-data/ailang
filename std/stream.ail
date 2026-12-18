@@ -50,7 +50,14 @@ export type StreamSource = StreamSource(int) deriving (Eq)
 
 -- Stream event union — received by event handlers
 -- M-ASYNC-IO adds SourceText and SourceBytes for multi-source events
-export type StreamEvent = Message(string) | Binary(string) | Opened(string) | Closed(int, string) | StreamError(StreamErrorKind) | Ping(string) | SSEData(string, string) | SourceText(string, string) | SourceBytes(string, bytes)
+-- M-STD-STREAM-PROCESS-LIFECYCLE appends ProcessExited(sourceName, exitCode)
+export type StreamEvent = Message(string) | Binary(string) | Opened(string) | Closed(int, string) | StreamError(StreamErrorKind) | Ping(string) | SSEData(string, string) | SourceText(string, string) | SourceBytes(string, bytes) | ProcessExited(string, int)
+
+-- Reason why selectEventsWith returned
+export type SelectStopReason = AllSourcesClosed | HandlerStopped | IdleTimedOut | MaxDurationReached | HandlerError(string) deriving (Eq)
+
+-- Per-call timeout overrides for selectEventsWith (0 = inherit StreamContext default; < 0 = error)
+export type SelectOptions = { idleTimeoutMs: int, maxDurationMs: int }
 
 -- Stream error variants
 export type StreamErrorKind = ConnectionFailed(string) | Timeout(string) | BudgetExhausted(string) | ProtocolError(string) | MessageTooLarge(string) deriving (Eq)
@@ -66,6 +73,9 @@ export type StreamHeader = { name: string, value: string }
 
 -- Configuration for stream connections
 export type StreamConfig = { headers: [StreamHeader] }
+
+-- The HTTP response head of a stream connection, as received at connect time.
+export type StreamResponse = { status: int, headers: List[StreamHeader] }
 
 -- ============================================================================
 -- Stream Effect Wrappers
@@ -147,6 +157,12 @@ export func selectEvents(sources: [StreamSource], handler: StreamEvent -> bool !
   _stream_select_events(sources, handler)
 }
 
+-- Run the deterministic multi-source event loop with per-call timeout overrides
+-- and an explicit SelectStopReason return value.
+export func selectEventsWith(sources: [StreamSource], opts: SelectOptions, handler: StreamEvent -> bool ! {e}) -> SelectStopReason ! {Stream, e} {
+  _stream_select_events_with(sources, opts, handler)
+}
+
 -- Spawn a subprocess and deliver its stdout as SourceBytes events.
 -- Reads stdout in fixed-size chunks (chunkSize bytes per event).
 -- The subprocess is owned by its execution and stopped on host shutdown.
@@ -159,6 +175,20 @@ export func selectEvents(sources: [StreamSource], handler: StreamEvent -> bool !
 -- chunkSize: Bytes per SourceBytes event (e.g. 4096 for audio, 65536 for video)
 export func asyncExecProcess(cmd: string, args: [string], name: string, priority: int, chunkSize: int) -> StreamSource ! {Stream, Process} {
   _stream_async_exec_process(cmd, args, name, priority, chunkSize)
+}
+
+-- Line-buffered subprocess stdout: emits SourceText(name, line) immediately
+-- on each '\n' (trailing '\r\n' or '\n' stripped, matching asyncReadStdinLines),
+-- capped at StreamContext.MaxMessageSize per line (default 1MB), then ProcessExited.
+export func asyncExecProcessLines(cmd: string, args: [string], name: string, priority: int) -> StreamSource ! {Stream, Process} {
+  _stream_async_exec_process_lines(cmd, args, name, priority)
+}
+
+-- Unbuffered subprocess stdout: delivers bytes as soon as the OS pipe returns
+-- (single Read up to maxChunkSize), emitting SourceBytes(name, data) without
+-- waiting to fill maxChunkSize, then ProcessExited.
+export func asyncExecProcessStream(cmd: string, args: [string], name: string, priority: int, maxChunkSize: int) -> StreamSource ! {Stream, Process} {
+  _stream_async_exec_process_stream(cmd, args, name, priority, maxChunkSize)
 }
 
 -- Stop an owned subprocess group and join its child and reader (two-second limit).
@@ -235,6 +265,24 @@ export func ssePost(url: string, body: string, config: { headers: [{ name: strin
 -- Returns Ok(StreamConn(id)) or Err(StreamErrorKind).
 export func ndjsonPost(url: string, body: string, config: { headers: [{ name: string, value: string }] }) -> Result[StreamConn, StreamErrorKind] ! {Stream} {
   _stream_ndjson_post(url, body, config)
+}
+
+-- Read the HTTP status and response headers of a live HTTP-backed stream connection.
+-- Works for connections opened by sseConnect, ssePost, ndjsonPost, or httpStreamPost.
+-- Returns Err(ProtocolError(...)) for WebSocket connections or closed/unknown handles.
+-- Charges no Stream budget unit (mirrors status).
+export func sseResponse(conn: StreamConn) -> Result[StreamResponse, StreamErrorKind] ! {Stream} {
+  _stream_sseResponse(conn)
+}
+
+-- Streaming HTTP POST with no response gate: any HTTP status, any Content-Type.
+-- Default request Accept header is "text/event-stream, application/json" (overridable
+-- via config.headers). Inspect status and response headers via sseResponse(conn).
+-- SSE framing is used when the server answers Content-Type: text/event-stream*;
+-- otherwise each non-empty body line is delivered as one SSEData("message", line) event.
+-- Choosing this function is the caller's explicit opt-in (ndjsonPost precedent).
+export func httpStreamPost(url: string, body: string, config: { headers: [{ name: string, value: string }] }) -> Result[StreamConn, StreamErrorKind] ! {Stream} {
+  _stream_httpStreamPost(url, body, config)
 }
 
 -- High-level SSE lifecycle: connect, register handler, run event loop, disconnect.

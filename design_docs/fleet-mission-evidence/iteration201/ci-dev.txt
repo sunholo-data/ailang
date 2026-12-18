@@ -1,0 +1,15 @@
+# Gate 3b: dev CI on merge f7b2ef98c (workflow CI)
+run 49914894069 head=f7b2ef98cea6841fa9a5b6654197b152350fa7a0 completed/success
+success	checks
+success	dependency-submission
+success	lint
+success	changes
+success	docs
+success	test
+success	build
+success	float determinism (arm64)
+success	race-core
+success	launchd drivers (bash 3.2)
+success	test-windows
+success	govulncheck (vuln gate)
+# All check-runs on f7b2ef98c at read time: 20 success, 2 in progress (Build macos-latest x2, non-required).

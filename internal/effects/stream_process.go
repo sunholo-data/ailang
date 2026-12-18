@@ -3,6 +3,7 @@
 package effects
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -10,10 +11,27 @@ import (
 	"os"
 	"os/exec"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/proctree"
 	"github.com/sunholo-data/ailang/internal/runlife"
+)
+
+// processReadMode selects how processSource reads subprocess stdout.
+type processReadMode int
+
+const (
+	// readFixedChunk uses io.ReadFull to emit deterministic chunkSize-byte
+	// SourceBytes frames (used by asyncExecProcess for binary/PCM streams).
+	readFixedChunk processReadMode = iota
+	// readAvailable delivers bytes immediately on each OS pipe Read up to
+	// maxChunkSize without waiting to fill the buffer (asyncExecProcessStream).
+	readAvailable
+	// readLines uses bufio.Scanner to emit one SourceText event per newline-
+	// terminated line (trailing \r\n or \n stripped), capped at maxLineBytes
+	// (asyncExecProcessLines).
+	readLines
 )
 
 // processSource owns its child process group, stdout pipe and reader. Selection
@@ -41,10 +59,24 @@ type processSource struct {
 // NewProcessSource starts one owned process group and one Wait goroutine.
 // A private pipe keeps Wait from closing stdout before its final bytes drain.
 func NewProcessSource(parentCtx context.Context, cmdPath string, args []string, name string, priority int, chunkSize int) (EventSource, error) {
-	return newProcessSource(parentCtx, cmdPath, args, name, priority, chunkSize, proctree.KillGroup)
+	return newProcessSource(parentCtx, cmdPath, args, name, priority, readFixedChunk, chunkSize, proctree.KillGroup)
 }
 
-func newProcessSource(parentCtx context.Context, cmdPath string, args []string, name string, priority int, chunkSize int, killGroup func(int) error) (EventSource, error) {
+// NewProcessLineSource starts an owned process group whose stdout is delivered
+// line-by-line as SourceText events (capped at maxLineBytes per line), followed
+// by ProcessExited.
+func NewProcessLineSource(parentCtx context.Context, cmdPath string, args []string, name string, priority int, maxLineBytes int) (EventSource, error) {
+	return newProcessSource(parentCtx, cmdPath, args, name, priority, readLines, maxLineBytes, proctree.KillGroup)
+}
+
+// NewProcessStreamSource starts an owned process group whose stdout is
+// delivered immediately as OS pipe reads return (up to maxChunkSize bytes per
+// SourceBytes event), followed by ProcessExited.
+func NewProcessStreamSource(parentCtx context.Context, cmdPath string, args []string, name string, priority int, maxChunkSize int) (EventSource, error) {
+	return newProcessSource(parentCtx, cmdPath, args, name, priority, readAvailable, maxChunkSize, proctree.KillGroup)
+}
+
+func newProcessSource(parentCtx context.Context, cmdPath string, args []string, name string, priority int, mode processReadMode, chunkSize int, killGroup func(int) error) (EventSource, error) {
 	if chunkSize <= 0 {
 		return nil, fmt.Errorf("chunkSize must be positive, got %d", chunkSize)
 	}
@@ -87,7 +119,7 @@ func newProcessSource(parentCtx context.Context, cmdPath string, args []string, 
 		lifetime.AfterStart()
 	}
 	_ = childStdout.Close() // only child writers now keep the reader open
-	go ps.readLoop(chunkSize)
+	go ps.readLoop(mode, chunkSize)
 	go ps.waitLoop()
 	return ps, nil
 }
@@ -199,6 +231,18 @@ func (ps *processSource) waitLoop() {
 	} else {
 		<-ps.readerDone
 	}
+	// Emit ProcessExited strictly after all stdout events have been enqueued
+	// by readLoop, unless cancelled via RequestStop/shutdown, then close ps.ch.
+	select {
+	case <-ps.done:
+	default:
+		evt := streamEvent{kind: "process_exited", sourceName: ps.name, code: processExitCode(err)}
+		select {
+		case ps.ch <- evt:
+		case <-ps.done:
+		}
+	}
+	close(ps.ch)
 	ps.cancel()
 	if ps.lifetime != nil {
 		ps.lifetime.Abort()
@@ -206,10 +250,29 @@ func (ps *processSource) waitLoop() {
 	close(ps.completed)
 }
 
-func (ps *processSource) readLoop(chunkSize int) {
+// processExitCode extracts the exit status from exec.Cmd.Wait:
+// 0 on nil, exit code (>= 0) on normal exit, -int(sig) (< 0) on POSIX signal.
+func processExitCode(err error) int {
+	if err == nil {
+		return 0
+	}
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) {
+		if ws, ok := exitErr.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+			return -int(ws.Signal())
+		}
+		return exitErr.ExitCode()
+	}
+	return -1
+}
+
+func (ps *processSource) readLoop(mode processReadMode, chunkSize int) {
 	defer close(ps.readerDone)
-	defer close(ps.ch)
 	defer ps.stdout.Close()
+	if mode == readLines {
+		ps.readLinesLoop(chunkSize)
+		return
+	}
 	buf := make([]byte, chunkSize)
 	draining := false
 	for {
@@ -221,7 +284,13 @@ func (ps *processSource) readLoop(chunkSize int) {
 			draining = true
 		default:
 		}
-		n, err := io.ReadFull(ps.stdout, buf)
+		var n int
+		var err error
+		if mode == readAvailable {
+			n, err = ps.stdout.Read(buf)
+		} else {
+			n, err = io.ReadFull(ps.stdout, buf)
+		}
 		if n > 0 && !draining {
 			chunk := append([]byte(nil), buf[:n]...)
 			evt := streamEvent{kind: "source_bytes", sourceName: ps.name, data: chunk}
@@ -245,6 +314,48 @@ func (ps *processSource) readLoop(chunkSize int) {
 				}
 			}
 			return
+		}
+	}
+}
+
+func (ps *processSource) readLinesLoop(maxLineBytes int) {
+	scanner := bufio.NewScanner(ps.stdout)
+	initCap := 64 * 1024
+	if maxLineBytes < initCap {
+		initCap = maxLineBytes
+	}
+	scanner.Buffer(make([]byte, 0, initCap), maxLineBytes)
+	draining := false
+	for scanner.Scan() {
+		if !draining {
+			select {
+			case <-ps.done:
+				if ps.lifetime == nil {
+					return
+				}
+				draining = true
+			default:
+			}
+		}
+		if !draining {
+			evt := streamEvent{kind: "source_text", sourceName: ps.name, text: scanner.Text()}
+			select {
+			case ps.ch <- evt:
+			case <-ps.done:
+				if ps.lifetime == nil {
+					return
+				}
+				draining = true
+			}
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		select {
+		case <-ps.done:
+		default:
+			ps.mu.Lock()
+			ps.joinErr = errors.Join(ps.joinErr, fmt.Errorf("worker stdout read: %w", err))
+			ps.mu.Unlock()
 		}
 	}
 }

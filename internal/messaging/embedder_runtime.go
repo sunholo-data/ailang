@@ -15,6 +15,12 @@ import (
 // LoadRuntimeEmbedConfig resolves the opt-in run configuration. Older
 // messaging and brain callers retain their default Ollama configuration.
 func LoadRuntimeEmbedConfig(provider, model *string) (EmbedConfig, error) {
+	if (provider != nil && *provider == "none") || (provider == nil && config.EmbedProvider() == "none") {
+		if model != nil {
+			return EmbedConfig{}, fmt.Errorf("--embed-model needs an embedding provider")
+		}
+		return EmbedConfig{Provider: "none"}, nil
+	}
 	file, err := config.Load()
 	if err != nil && !errors.Is(err, config.ErrConfigNotFound) {
 		return EmbedConfig{}, err
@@ -91,7 +97,7 @@ func LoadRuntimeEmbedConfig(provider, model *string) (EmbedConfig, error) {
 // NewRuntimeEmbedder uses the shared provider factory and requires every chunk
 // to succeed before the runtime can persist an embedding.
 func NewRuntimeEmbedder(cfg EmbedConfig) (Embedder, error) {
-	embedder, err := newEmbedderFromConfig(cfg, true)
+	embedder, err := NewEmbedderFromConfig(cfg)
 	if err != nil || embedder == nil {
 		return embedder, err
 	}
@@ -132,6 +138,19 @@ func (e runtimeEmbedder) Embed(text string) ([]float32, error) {
 		return vectors[0], nil
 	}
 	return averageEmbeddings(vectors), nil
+}
+
+func (e runtimeEmbedder) EmbedBatch(texts []string) ([][]float32, error) {
+	vectors, err := e.Embedder.EmbedBatch(texts)
+	if err != nil {
+		return nil, classifyOllamaEmbedError(err)
+	}
+	for i, v := range vectors {
+		if len(v) == 0 || (i > 0 && len(v) != len(vectors[0])) {
+			return nil, fmt.Errorf("embedding provider returned an invalid vector dimension")
+		}
+	}
+	return vectors, nil
 }
 
 func validateEmbedEndpoint(endpoint string) error {

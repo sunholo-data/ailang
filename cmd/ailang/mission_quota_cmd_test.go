@@ -30,8 +30,8 @@ func TestMissionQuotaCorruptLedgerCannotBypassCodex(t *testing.T) {
 	t.Setenv("OLLAMA_API_KEY", "")
 	t.Setenv("CLAUDE_CODE_OAUTH_TOKEN", "")
 	t.Setenv("OPENROUTER_API_KEY", "")
-	// PATH too: with no token, Anthropic falls back to the real `claude -p /usage`, and
-	// Codex asks the real `codex app-server`. On the rig both answer with LIVE quota, so the
+	// PATH too: Codex asks the real `codex app-server` (and Anthropic once fell back to the
+	// real `claude -p /usage`, removed 2026-12-16). On the rig both answer with LIVE quota, so the
 	// test passed only while Anthropic happened to be over ration (it went red the day the
 	// Anthropic ration moved to 13% and the live reading became ok, 2026-09-24).
 	t.Setenv("PATH", t.TempDir())

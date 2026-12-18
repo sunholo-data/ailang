@@ -252,9 +252,14 @@ export func getArray(obj: Json, key: string) -> Option[[Json]] {
   }
 }
 
--- getObject: Get nested object from JSON object by key (returns Json)
+-- getObject: Get nested object from JSON object by key (returns Json).
+-- Returns Some(JObject(kvs)) only when the value is a JSON object;
+-- returns None for missing keys, JSON null, or any non-object value.
 export func getObject(obj: Json, key: string) -> Option[Json] {
-  get(obj, key)
+  match get(obj, key) {
+    Some(JObject(kvs)) => Some(JObject(kvs)),
+    _ => None
+  }
 }
 
 -- ============================================================================

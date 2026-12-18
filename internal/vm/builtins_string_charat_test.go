@@ -86,6 +86,52 @@ func TestVMCharCodeMatchesRuneSliceSemantics(t *testing.T) {
 	}
 }
 
+func TestVMFromCharCode(t *testing.T) {
+	tests := []struct {
+		code int64
+		want string
+	}{
+		{0, "\x00"},
+		{65, "A"},
+		{97, "a"},
+		{0xE9, "é"},
+		{8364, "€"},
+		{0xD7FF, "\ud7ff"},
+		{0xE000, "\ue000"},
+		{0x1F600, "😀"},
+		{0x10FFFF, "\U0010ffff"},
+		{-1, ""},
+		{0xD800, ""},
+		{0xDFFF, ""},
+		{0x110000, ""},
+		{(1 << 32) + 65, ""},
+	}
+	for _, tt := range tests {
+		got, err := builtinStrFromCharCode([]bytecode.Value{bytecode.NewInt(tt.code)})
+		if err != nil {
+			t.Fatalf("fromCharCode(%d): unexpected error: %v", tt.code, err)
+		}
+		if got.AsString() != tt.want {
+			t.Errorf("fromCharCode(%d) = %q, want %q", tt.code, got.AsString(), tt.want)
+		}
+		if tt.want != "" {
+			rt, err := builtinStrCharCode([]bytecode.Value{got})
+			if err != nil {
+				t.Fatalf("charCode(fromCharCode(%d)): unexpected error: %v", tt.code, err)
+			}
+			if rt.Int != tt.code {
+				t.Errorf("charCode(fromCharCode(%d)) = %d, want %d", tt.code, rt.Int, tt.code)
+			}
+		}
+	}
+	if _, err := builtinStrFromCharCode([]bytecode.Value{bytecode.NewString("65")}); err == nil {
+		t.Error("expected error for non-int arg")
+	}
+	if _, err := builtinStrFromCharCode(nil); err == nil {
+		t.Error("expected error for 0 args")
+	}
+}
+
 // See the internal/builtins twin for why this measures allocated BYTES and not
 // alloc count: the pre-fix body's count was flat at 3 while its byte volume was
 // 4*len(s)+16, so only bytes discriminate the defect.

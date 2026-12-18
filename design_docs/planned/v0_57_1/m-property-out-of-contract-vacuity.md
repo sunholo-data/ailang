@@ -1,6 +1,6 @@
 # M-PROPERTY-OUT-OF-CONTRACT-VACUITY: honest discard counters and a non-green rule for properties that never ran an in-contract case
 
-**Status**: Planned (awaiting human design approval — freeze items D3/D4 below carry open decision **D-TRIAGE-25**; this document does not resolve it. No implementation, sprint planning, release or deployment is authorized by this document.)
+**Status**: Planned — design frozen. D-TRIAGE-25 ruled **B-refined** and D4 accepted (Mark Edmondson, attended 2026-12-15; this supersedes the 2026-11-09 ruling A). Ready for sprint planning.
 **Target**: v0.57.1
 **Priority**: P0 (data integrity of the `ailang test` green signal — a suite can today test nothing and read `success: true`)
 **Estimated**: ~2 days (M1 + M2 + tests/docs; ≈90 LOC in `internal/testing`, ≈60 LOC of test updates, one CLI e2e fixture)
@@ -172,14 +172,12 @@ Before implementation begins, these must be resolved (checked = frozen). D3/D4
 are the open human ruling **D-TRIAGE-25** (issue #1921); until it is recorded,
 current (C) semantics stand and no implementation is dispatched:
 
-- [ ] **D3 ratified (D-TRIAGE-25):** choose the vacuity threshold —
-      **B-refined (recommended)**: vacuous ⇔ skip with `tests_run == 0`, all
-      skip kinds; **A-strict (ledger's recommendation, alternative)**: every
-      `out_of_contract` skip is non-green (threshold = `requiredAccepted`,
-      i.e. a skip can never be forgiven); or **C**: retain current behavior
-      (the hole stays, documented). See [Options](#d-triage-25-options)
-      below for the trade-off analysis.
-- [ ] **D4 ratified:** the exit-code flip for suites containing
+- [x] **D3 ratified (D-TRIAGE-25): B-refined** — a skip is vacuous (non-green)
+      iff it executed zero in-contract cases (`tests_run == 0`), for all skip
+      kinds including `out_of_contract`; skips that executed ≥ 1 case stay
+      forgiven and visible. Ruled by Mark Edmondson, attended 2026-12-15,
+      superseding the 2026-11-09 ruling A.
+- [x] **D4 ratified (2026-12-15):** the exit-code flip for suites containing
       never-executed properties (AC3 fixture `requires_unreachable.ail`
       expected exit changes 0 → 1 under B-refined; under A-strict every
       out-of-contract skip flips) and the `--allow-skips` escape hatch are

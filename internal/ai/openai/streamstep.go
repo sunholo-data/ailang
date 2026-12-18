@@ -60,7 +60,7 @@ func (c *Client) StreamStep(ctx context.Context, req *ai.Request, onChunk func(a
 	defer span.End()
 
 	// M-AI-REASONING-EFFORT: resolve reasoning controls BEFORE building/marshaling.
-	reasoning, rErr := ai.ResolveReasoning(req, "openai", req.Model)
+	reasoning, rErr := ai.ResolveReasoning(req, c.effectiveReasoningProvider(), req.Model)
 	if rErr != nil {
 		ai.RecordSpanError(span, rErr)
 		return nil, rErr

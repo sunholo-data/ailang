@@ -1,0 +1,4 @@
+# Owner of row 94 (V1, mission-control) — liveness, measured fleet iteration 202 (2026-12-17 ~05:50 CET)
+kill switch: ~/.ailang/state/mission-control.disabled, mtime 2026-09-14 11:51 (present)
+'kill switch present ... skip' lines in /tmp/ailang-mission-control.log: 15 (log tail = 2026-12-17 05:43:35 skip)
+row 94's hand-off (iteration 200) went to the mission-v1 inbox (inbox_1797429169606_683d567b); a disabled loop never reads it.

@@ -16,6 +16,8 @@ import (
 func init() {
 	registerNetHTTPRequest()
 	registerNetHTTPRequestBytes()
+	registerNetHTTPRequestWith()
+	registerNetHTTPRequestBytesWith()
 	registerNetURLEncode()
 	registerNetURLEncodeForm()
 	registerNetURLParse()
@@ -161,6 +163,140 @@ func makeHTTPRequestBytesType() types.Type {
 	).Returns(
 		T.App("Result", httpResponseType(T), T.Con("NetError")),
 	).Effects("Net")
+}
+
+// registerNetHTTPRequestWith registers the _net_httpRequestWith builtin.
+// Same as _net_httpRequest plus an options record {timeoutMs: int} that sets a
+// per-request deadline clamped to the process-wide --net-timeout ceiling.
+func registerNetHTTPRequestWith() {
+	err := RegisterEffectBuiltin(BuiltinSpec{
+		Module:  "std/net",
+		Name:    "_net_httpRequestWith",
+		NumArgs: 5,
+		IsPure:  false,
+		Effect:  "Net",
+		Type:    makeHTTPRequestWithType,
+		Impl:    effects.NetHTTPRequestWith,
+
+		Metadata: &BuiltinMetadata{
+			Description: "Make an HTTP request with custom headers, body, and per-request timeout",
+			LongDesc: `Performs an HTTP request to the specified URL with the given method,
+headers, request body, and per-request options ({timeoutMs: int}).
+
+The per-request timeout is clamped to the process-wide --net-timeout ceiling:
+timeoutMs values greater than --net-timeout silently clamp to --net-timeout.
+Non-positive timeoutMs (<= 0) returns Err(Transport(...)) with no silent fallback.
+
+All security checks (allowlist, IP blocking, redirect re-authorization, header
+validation, body size limit) are identical to _net_httpRequest.`,
+			Params: []ParamDoc{
+				{Name: "method", Description: "HTTP method (GET, POST, PUT, PATCH, DELETE, HEAD)"},
+				{Name: "url", Description: "Target URL (must start with http:// or https://)"},
+				{Name: "headers", Description: "List of {name: string, value: string} header records"},
+				{Name: "body", Description: "Request body as a string"},
+				{Name: "opts", Description: "Request options record: {timeoutMs: int}"},
+			},
+			Returns: "Result[HttpResponse, NetError]",
+			Examples: []Example{
+				{
+					Code:        `_net_httpRequestWith("POST", url, [], payload, {timeoutMs: 2000})`,
+					Description: "POST request with a 2-second per-request timeout",
+				},
+			},
+			SeeAlso:   []string{"_net_httpRequest", "_net_httpRequestBytesWith"},
+			Since:     "v1.1.0",
+			Stability: StabilityStable,
+			Tags:      []string{"http", "network", "request", "timeout", "api"},
+			Category:  "network",
+		},
+	})
+	if err != nil {
+		panic(fmt.Sprintf("failed to register _net_httpRequestWith: %v", err))
+	}
+}
+
+// makeHTTPRequestWithType builds the type signature for _net_httpRequestWith.
+func makeHTTPRequestWithType() types.Type {
+	T := types.NewBuilder()
+	return T.Func(
+		T.String(),                // method
+		T.String(),                // url
+		T.List(httpHeaderType(T)), // headers
+		T.String(),                // body
+		httpRequestOptsType(T),    // opts: {timeoutMs: int}
+	).Returns(
+		T.App("Result", httpResponseType(T), T.Con("NetError")),
+	).Effects("Net")
+}
+
+// registerNetHTTPRequestBytesWith registers the _net_httpRequestBytesWith builtin.
+// Same as _net_httpRequestBytes plus an options record {timeoutMs: int} clamped
+// to the process-wide --net-timeout ceiling.
+func registerNetHTTPRequestBytesWith() {
+	err := RegisterEffectBuiltin(BuiltinSpec{
+		Module:  "std/net",
+		Name:    "_net_httpRequestBytesWith",
+		NumArgs: 5,
+		IsPure:  false,
+		Effect:  "Net",
+		Type:    makeHTTPRequestBytesWithType,
+		Impl:    effects.NetHTTPRequestBytesWith,
+
+		Metadata: &BuiltinMetadata{
+			Description: "Make an HTTP request with a raw bytes body and per-request timeout",
+			LongDesc: `Performs an HTTP request to the specified URL with a raw bytes request
+body and per-request options ({timeoutMs: int}).
+
+The per-request timeout is clamped to the process-wide --net-timeout ceiling.
+Non-positive timeoutMs (<= 0) returns Err(Transport(...)) with no silent fallback.
+
+Defaults Content-Type to "application/octet-stream" if omitted and sets explicit
+Content-Length, identical to _net_httpRequestBytes.`,
+			Params: []ParamDoc{
+				{Name: "method", Description: "HTTP method (GET, POST, PUT, PATCH, DELETE, HEAD)"},
+				{Name: "url", Description: "Target URL (must start with http:// or https://)"},
+				{Name: "headers", Description: "List of {name: string, value: string} header records"},
+				{Name: "body", Description: "Request body as raw bytes"},
+				{Name: "opts", Description: "Request options record: {timeoutMs: int}"},
+			},
+			Returns: "Result[HttpResponse, NetError]",
+			Examples: []Example{
+				{
+					Code:        `_net_httpRequestBytesWith("PUT", uploadUrl, [], payload, {timeoutMs: 5000})`,
+					Description: "Binary PUT upload with a 5-second per-request timeout",
+				},
+			},
+			SeeAlso:   []string{"_net_httpRequestBytes", "_net_httpRequestWith"},
+			Since:     "v1.1.0",
+			Stability: StabilityStable,
+			Tags:      []string{"http", "network", "request", "timeout", "binary", "upload"},
+			Category:  "network",
+		},
+	})
+	if err != nil {
+		panic(fmt.Sprintf("failed to register _net_httpRequestBytesWith: %v", err))
+	}
+}
+
+// makeHTTPRequestBytesWithType builds the type signature for _net_httpRequestBytesWith.
+func makeHTTPRequestBytesWithType() types.Type {
+	T := types.NewBuilder()
+	return T.Func(
+		T.String(),                // method
+		T.String(),                // url
+		T.List(httpHeaderType(T)), // headers
+		T.Bytes(),                 // body
+		httpRequestOptsType(T),    // opts: {timeoutMs: int}
+	).Returns(
+		T.App("Result", httpResponseType(T), T.Con("NetError")),
+	).Effects("Net")
+}
+
+// httpRequestOptsType returns the {timeoutMs: int} closed options record type.
+func httpRequestOptsType(T *types.Builder) types.Type {
+	return T.Record(
+		types.Field("timeoutMs", T.Int()),
+	)
 }
 
 // httpHeaderType returns the {name: String, value: String} record type.

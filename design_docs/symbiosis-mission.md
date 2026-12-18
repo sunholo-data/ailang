@@ -18,7 +18,7 @@ and model" section is the thesis this mission tests.
 **Skill**: [.claude/skills/mission-control/SKILL.md](../.claude/skills/mission-control/SKILL.md),
 the same unforked skill every mission uses.
 **Scheduling**: World schedule `symbiosis-mission` (`ailang-worldd schedule list`):
-- preset `ailang-docs-agy` (agy / Gemini 4 Neon on the Google AI Ultra subscription; D-4), run every 12 hours, at most 2 runs a day and 10 a week;
+- preset `ailang-symbiosis-agy` (agy / Gemini 4 Neon on the Google AI Ultra subscription; D-4, D-5), run every 12 hours, at most 2 runs a day and 10 a week;
 - delivery `auto_draft_pr`, so each iteration arrives as a draft PR for Mark to review;
 - pause with `ailang-worldd schedule pause symbiosis-mission`.
 
@@ -36,6 +36,48 @@ This mission owns the **joins between the layers**. It does not own any single l
 | Fine-tune rounds | [m-finetune-round9-pkg-swarm-worker.md](planned/v1_1_0/m-finetune-round9-pkg-swarm-worker.md) and earlier rounds | Consumes each round as it lands. It adds the measurements *between* rounds, such as staleness, recovery and the self-training loop. |
 | Language | v1 mission and `ailang-core-triage` | Sends AILANG fixes into the normal backlog, with the model-side evidence attached. |
 | Package swarm | [m-pkg-swarm-escalation-experiment.md](planned/v0_63_0/m-pkg-swarm-escalation-experiment.md) | Clause 4 is the next swarm experiment. Run 9 is its baseline. |
+| Governance and swarm runtime | AILANG World (`sunholo-data/ailang-world`, its own [world-mission](https://github.com/sunholo-data/ailang-world/blob/dev/design_docs/world-mission.md)) | This mission runs on World's scheduler (D-2) and uses World's swarm runner and episode records (see "World integration"). It never edits World: World needs go to the `mission-world` inbox. |
+
+## World integration (added 2026-12-16, Mark attended)
+
+AILANG World sits above the other three layers. They produce work; World decides what is accepted,
+and it records how. State checked 2026-12-16 against `ailang-world` origin/dev `011f0973`:
+
+- **World's 1.0 bar is met** (clauses 1–7; release `v1.0.0-rc.1`; v1.0.0 waits on World rows 150/151).
+  Its non-inferiority floor (World clause 4) was MET on 2026-10-15: no task lost against the plain
+  shell for either reference agent, and World was faster (Claude −17.9 %, Codex −5.7 %), 414/414
+  cells passing.
+- **Swarms are built.** `host/swarm` (PR #949, 2026-12-10) takes a declarative spec: each worker has
+  a disjoint `package:<dir>` write scope (D-WORLD-145 = A) in one shared worktree, a narrowed child
+  session, and a World-brokered append-only message board. Workers are any ACP harness. Default
+  commands exist for `agy` and `claude`; any other needs an explicit command.
+- **Transcripts are uniform.** ACP workers stream `session/update` events that World writes as one
+  JSONL format for every harness (`<sessions>/<episode>.transcript.jsonl`).
+- **Episodes can be checkpointed, restored, diffed and summarised** over MCP (PR #1024, 2026-12-16).
+- **Every log entry pins the interpreter**, and every effect result is recorded as replay input.
+
+What each join gains:
+
+| Join | Gain | Clause |
+|---|---|---|
+| World → model | Episode records are labelled training data: proposal, checker verdict, error code, receipts. They come from a confined store under a World grant, not from Mark's host transcripts, so the loop can read them without breaking D-5. Volume is still small next to the transcripts. | 2, 3 |
+| World → harness | One transcript format for every ACP harness replaces a parser per harness in the clause 3 analyzer. | 3 |
+| World → swarm | Disjoint write scopes plus verify-before-commit make weak, cheap workers safe: a bad 12B attempt costs time, never the tree. Not yet shown: chess run 9 was 0/4. | 4 |
+| World → experiments | A recorded swarm plan (task split, scopes, merge order) can be replayed with a different worker model, giving a paired A/B test without re-planning. | 4, 5 |
+| World → staleness | World already pins the interpreter per entry. Adding model, prompt and harness versions gives clause 1 its record. | 1 |
+| Language → World | Cached proof replay (#2772) cuts Z3 cost at swarm scale. Test-time effect substitutes (#2771) let replays run without real effects. | — |
+| World → language | Rejections counted per error code measure the same thing as clause 3's recovery rate, from governed data. | 3 |
+
+Constraints found while checking:
+
+- **The 12B has no ACP harness yet.** motoko has no ACP (an upstream motoko_agent integration is
+  planned, not built) and pi has none. `opencode acp` exists and can serve an ollama model, so it is
+  the route available today. Whether motoko should get ACP is a motoko-mission question.
+- **The running World daemon is behind.** It is at `1f4868b3` (PR #1018). The credentials-lock wait
+  that fixes this mission's 2026-12-16 overnight failure (PR #1023) and the PR #1024 tools are merged
+  but not installed. Reinstalling the daemon is attended.
+- D-4 governs who does 12B work (agy or Claude). The 12B as a worker under test is the subject of an
+  experiment, not a worker of this mission, so a 12B swarm worker does not breach D-4.
 
 ## Repo Profile
 
@@ -48,9 +90,11 @@ This mission owns the **joins between the layers**. It does not own any single l
 
 ---
 
-## STATUS 2026-12-15 — Iteration 1: Clause 3 measurement spec landed (`m-symbiosis-error-recovery-rate.md`); recovery rates UNMEASURED — blocked on `ailang-docs-agy` preset confinement (`D-5` OPEN). Next: resolve `D-5` or run host command for queue item 1.
+## STATUS 2026-12-17 — Iteration 3: Fixed all 3 Clause 3 analyzer faults (`marked/ailang-*` tag stratification, motoko v2 `ext_tool`/`ailang_check`/`BashExec {cmd,args}` verification + `WriteFile` refusal exclusion, and `pilot7d` call-only eval row accounting; 13/13 unit tests passing via `py-test-file`). Recovery rates UNMEASURED in World (`D-5`) — awaiting `[ATTENDED-RUN]` on host transcripts and `[GPU-NEEDED]` fresh Held-Out Core run with durable motoko logs. Next: queue item 3 (`[NEXT]` — clause 1 staleness gate + durable log banking).
 
-## STATUS 2026-12-15 — RATIFIED (D-1); scheduled on AILANG World (D-2). Next: queue item 1 (clause 3)
+## STATUS 2026-12-15 — Iteration 2: Clause 3 tool (`tools/finetune/error_recovery_rate.py`) + 9 unit tests landed and passing (`py-test-file`). Recovery rates UNMEASURED — awaiting `[ATTENDED-RUN]` on host transcripts (D-5). Next: queue item 2 (clause 1 staleness gate).
+
+## STATUS 2026-12-15 — Iteration 1: Clause 3 measurement spec landed (`m-symbiosis-error-recovery-rate.md`); recovery rates UNMEASURED — blocked on `ailang-docs-agy` preset confinement (`D-5` OPEN). Next: resolve `D-5` or run host command for queue item 1.
 
 ## Background: what has been measured (2026-12-15)
 
@@ -136,6 +180,12 @@ That is +25 percentage points paired against v1.0.0, with no regressions. Throug
 - **No host transcript access in the loop (D-5).** The loop builds and tests tools on in-repo fixtures
   only. Running them over host transcripts (`~/.claude/projects`, pi/motoko session logs, the
   observatory DB) is attended: write the exact command into the charter and flag `[ATTENDED-RUN]`.
+- **Tools are written in AILANG (D-6).** New data and analysis tools for this mission (transcript
+  parsing, filtering, deduplication, mix building, statistics) are AILANG programs run with the
+  narrowest caps (`--caps FS`, `AILANG_FS_SANDBOX`). Python only where AILANG cannot reach: MLX
+  training and inference, Hugging Face tokenizers, chat templates. Each friction found while porting
+  is filed to the AILANG-fix lane with the porting evidence. That feedback is part of the job, not a
+  side effect.
 - **GPU work holds the rig lock.** Check holder = this mission before the run and again during it.
   Never run alongside another mission's eval.
 - **Agent evals use subscription or flat-rate access only.** No API credits.
@@ -144,6 +194,16 @@ That is +25 percentage points paired against v1.0.0, with no regressions. Throug
   the fallback is manual: if agy breaks the circuit, switch the schedule to the `ailang-docs` (Claude)
   preset.
 - **Naming rule D-FT-23.** Never put "Gemma" in a model's display name. Include the trademark notice.
+- **Naming for a new base (D-7, draft until the first base switch).** Applies only once a candidate
+  wins under D-3. (1) Display name keeps the "AILANG <size>" form: dense models by total size
+  ("AILANG 12B", "AILANG 24B"), MoE or looped models in total-A-active form (an Inkling 2 Mini base
+  would be "AILANG 26B-A3B"). (2) The base appears only in the repo/ollama slug and the model card's
+  `base_model` (e.g. `ailang-inkling-2-mini-26b-a3b`). The base's own brand stays out of the display
+  name, exactly as D-FT-23 does for Gemma, and the card carries that vendor's trademark notice.
+  (3) Versions run per line: the first release on a new base is v1.0.0 of that line, not the next
+  AILANG 12B version. Precedent: Nous Hermes and Dolphin kept their brand across Llama, Mistral and
+  Qwen bases with the base in the repo name; Qwen's `30B-A3B` form for MoE sizes. Mark re-confirms
+  the concrete name when the switch happens.
 - **Never conclude "the model can't".** Zero-pass results have so far been harness or data fit (run 9
   included). Prove a capability limit with chains before saying so.
 
@@ -158,35 +218,236 @@ Inherits the shared mission-control routing. Overrides, if any, are decided at a
 |---|---|---|---|
 | D-1 | RESOLVED | Ratify the drafted bar (clauses 1–5), guardrails and queue. Recommendation: ratify, with clause 3 first because it uses data we already have.  **ANSWERED — RATIFIED by Mark (attended 2026-12-15): bar clauses 1-5, guardrails and queue as drafted; clause 3 (per-error-code recovery) first.** (Mark Edmondson, attended 2026-12-15, recorded directly in this ledger.)| Charter drafted 2026-12-15.  **Attended ruling 2026-12-15** — recorded in-session under the ATTENDED LEDGER EDITS contract, not via the bookkeeping issue. Provenance is the ATTENDED SESSION, not the commit author: this script stamps a fixed attended identity for EVERY caller (ATT_NAME/ATT_EMAIL are defaults, not derived from the invoker), and nothing in scripts/mission_decisions.sh or the mission-control skill reads the commit author of a ledger resolution (verified 2026-09-04, positive-controlled). The control is the charter rule that the UNATTENDED loop may not resolve a row on its own behalf.|
 | D-2 | RESOLVED | Arm as a scheduled launchd loop, or run attended for the first 2–3 items? Recommendation: attended first. Clauses 2, 4 and 5 need GPU time on a rig shared with about 9 mission jobs. Arm once the gate (clause 1) and the recovery metric (clause 3) exist to measure the loop's own progress.  **ANSWERED — RESOLVED by Mark (attended 2026-12-15): run as a scheduled loop on the AILANG World scheduler (ailang-worldd schedule id symbiosis-mission, preset ailang-docs-codex, every 12h, delivery auto_draft_pr). GPU items are NOT run by the loop: it flags them [GPU-NEEDED] for an attended rig slot.** (Mark Edmondson, attended 2026-12-15, recorded directly in this ledger.)| `~/Library/LaunchAgents` lists 9 `mission-*` plists.  **Attended ruling 2026-12-15** — recorded in-session under the ATTENDED LEDGER EDITS contract, not via the bookkeeping issue. Provenance is the ATTENDED SESSION, not the commit author: this script stamps a fixed attended identity for EVERY caller (ATT_NAME/ATT_EMAIL are defaults, not derived from the invoker), and nothing in scripts/mission_decisions.sh or the mission-control skill reads the commit author of a ledger resolution (verified 2026-09-04, positive-controlled). The control is the charter rule that the UNATTENDED loop may not resolve a row on its own behalf.|
-| D-3 | OPEN | Is the fine-tune base open to change (clause 5), or is Gemma 4 12B fixed through v1.x? | Inkling 2 Mini released 2026-11-20. Gemma 5 not announced. |
+| D-3 | RESOLVED | Is the fine-tune base open to change (clause 5), or is Gemma 4 12B fixed through v1.x?  **ANSWERED — RESOLVED by Mark (attended 2026-12-16): the fine-tune base is OPEN to change during v1.x. A switch needs a measured reason: the candidate, placed untrained on the anchored ELO scale through motoko, beats untrained Gemma 4 12B clearly, and runs under ollama or MLX on our hardware. A base switch may bring a naming change (precedent and options under discussion, 2026-12-16).** (Mark Edmondson, attended 2026-12-16, recorded directly in this ledger.)| Inkling 2 Mini released 2026-11-20. Gemma 5 not announced.  **Attended ruling 2026-12-16** — recorded in-session under the ATTENDED LEDGER EDITS contract, not via the bookkeeping issue. Provenance is the ATTENDED SESSION, not the commit author: this script stamps a fixed attended identity for EVERY caller (ATT_NAME/ATT_EMAIL are defaults, not derived from the invoker), and nothing in scripts/mission_decisions.sh or the mission-control skill reads the commit author of a ledger resolution (verified 2026-09-04, positive-controlled). The control is the charter rule that the UNATTENDED loop may not resolve a row on its own behalf.|
 | D-4 | RESOLVED | Which agents may do AILANG 12B work in this mission?  **ANSWERED — RESOLVED by Mark (attended 2026-12-15): AILANG 12B work is agy / Claude only — no Codex/GPT, no OpenRouter. World schedule symbiosis-mission switched to preset ailang-docs-agy; manual fallback = ailang-docs (Claude) preset.** (Mark Edmondson, attended 2026-12-15, recorded directly in this ledger.)| Mark, attended 2026-12-15.  **Attended ruling 2026-12-15** — recorded in-session under the ATTENDED LEDGER EDITS contract, not via the bookkeeping issue. Provenance is the ATTENDED SESSION, not the commit author: this script stamps a fixed attended identity for EVERY caller (ATT_NAME/ATT_EMAIL are defaults, not derived from the invoker), and nothing in scripts/mission_decisions.sh or the mission-control skill reads the commit author of a ledger resolution (verified 2026-09-04, positive-controlled). The control is the charter rule that the UNATTENDED loop may not resolve a row on its own behalf.|
 | D-5 | RESOLVED | How should `symbiosis-mission` run non-GPU measurement and tooling steps (clauses 1 and 3)? Preset `ailang-docs-agy` has `read_fence: true`, `network: none`, and only 6 docs exec commands (`docs-sync`, `docs-test-benchmarks`, `docusaurus-build`, `grep`, `ls`, `verify-examples`), so it cannot run `python3`/`go test` or read existing host eval transcripts (`eval_results/finetune-pilot5/`, `~/.claude/projects/`, `~/.pi/agent/sessions/`, `~/dev/mk-*/.motoko/logfile/`, `~/.ailang/state/observatory.db`). Recommendation: **(A)** add a `symbiosis-agy` World preset (based on `go-compiler` + `python3 -m unittest` + a read-only profiled transcript-stats command or host-exported summary); alternative **(B)** keep `ailang-docs-agy` for charter/spec iterations and run transcript/code steps attended on the host.  **ANSWERED — RESOLVED by Mark (attended 2026-12-15): narrower variant of (A). New World exec profile ailang-symbiosis (go-test/go-vet/gofmt-l, py-test-file, py-test-finetune, ls, grep; pinned ailang v1.0.0) and presets ailang-symbiosis-agy (primary) / ailang-symbiosis (Claude fallback). The loop writes and unit-tests tools against in-repo fixtures; it gets NO read access to host transcripts (~/.claude/projects holds every Claude Code session, not just evals). Running a tool over host transcripts is an attended step: the loop writes the exact command into the charter and flags [ATTENDED-RUN].** (Mark Edmondson, attended 2026-12-15, recorded directly in this ledger.)| Verified in World episode `sched-20261215t110458z-7dc6a25e` (2026-12-15): `ailang-cli` refuses `op: "chains"`, `.gitignore` excludes raw `eval_results/` (newest committed baseline is `v0.13.0`), and `workspace-exec` admits only the 6 `ailang-docs` commands.  **Attended ruling 2026-12-15** — recorded in-session under the ATTENDED LEDGER EDITS contract, not via the bookkeeping issue. Provenance is the ATTENDED SESSION, not the commit author: this script stamps a fixed attended identity for EVERY caller (ATT_NAME/ATT_EMAIL are defaults, not derived from the invoker), and nothing in scripts/mission_decisions.sh or the mission-control skill reads the commit author of a ledger resolution (verified 2026-09-04, positive-controlled). The control is the charter rule that the UNATTENDED loop may not resolve a row on its own behalf.|
+| D-6 | RESOLVED | Which language are this mission's data and analysis tools written in?  **ANSWERED — RESOLVED by Mark (attended 2026-12-15): 'this is part of the job'. Mission data/analysis tools are written in AILANG; Python only for MLX training/inference, Hugging Face tokenizers and chat templates. Port each Python tool with its Python output as the reference oracle, and file every porting friction to the AILANG-fix lane.** (Mark Edmondson, attended 2026-12-15, recorded directly in this ledger.)| Mark, attended 2026-12-15: "this is part of the job".  **Attended ruling 2026-12-15** — recorded in-session under the ATTENDED LEDGER EDITS contract, not via the bookkeeping issue. Provenance is the ATTENDED SESSION, not the commit author: this script stamps a fixed attended identity for EVERY caller (ATT_NAME/ATT_EMAIL are defaults, not derived from the invoker), and nothing in scripts/mission_decisions.sh or the mission-control skill reads the commit author of a ledger resolution (verified 2026-09-04, positive-controlled). The control is the charter rule that the UNATTENDED loop may not resolve a row on its own behalf.|
+| D-7 | RESOLVED | Adopt the naming rule for a model on a new base (Guardrails, "Naming for a new base")? Recommendation: adopt it as the draft rule now; it takes effect only when a base switch is approved under D-3, and the concrete name is re-confirmed then.  **ANSWERED — ADOPTED as the draft rule (Mark, attended 2026-12-16: 'yes add that recommendation'). Display name stays AILANG <size>, total-A-active for MoE or looped bases; the base brand only in slug and base_model, with its trademark notice; versions per line. Takes effect at the first base switch approved under D-3; Mark re-confirms the concrete name then.** (Mark Edmondson, attended 2026-12-16, recorded directly in this ledger.)| Mark asked 2026-12-16 whether there is precedent for a naming switch. Internal precedent D-FT-23 (display name vs slug split). External: Nous Hermes / Dolphin cross-base lines, Qwen total-A-active MoE naming. Mark's post publicly promises "AILANG 24B and AILANG 70B", which favours size names over tier names.  **Attended ruling 2026-12-16** — recorded in-session under the ATTENDED LEDGER EDITS contract, not via the bookkeeping issue. Provenance is the ATTENDED SESSION, not the commit author: this script stamps a fixed attended identity for EVERY caller (ATT_NAME/ATT_EMAIL are defaults, not derived from the invoker), and nothing in scripts/mission_decisions.sh or the mission-control skill reads the commit author of a ledger resolution (verified 2026-09-04, positive-controlled). The control is the charter rule that the UNATTENDED loop may not resolve a row on its own behalf.|
 <!-- decision-ledger:end -->
 
 ## Queue (top = next)
 
-1. [NEXT] **Recovery rate for each error code**: clause 3, small. Measure it from existing 12B and
+1. `[ATTENDED-RUN]` `[GPU-NEEDED]` **Recovery rate for each error code**: clause 3, small. Measure it from existing 12B and
    Opus eval transcripts (`ailang chains`, motoko session JSONL). Output: a ranked table, and the
    5 lowest codes routed to the AILANG-fix lane.
    - *2026-12-15 (Iteration 1)*: Measurement spec landed in
      [m-symbiosis-error-recovery-rate.md](planned/v1_1_0/m-symbiosis-error-recovery-rate.md)
      (full 14-prefix + `UNCODED` taxonomy from `internal/errors/codes.go`, anti-survivorship-bias
-     event definitions, Wilson 95% CI, `n >= 5` routing floor). **No numbers measured yet** —
-     blocked on `D-5` (no GPU needed; needs `python3` + read access to host transcripts).
-     Next step once `D-5` resolves (or attended): implement and test
-     `tools/finetune/error_recovery_rate.py`, then run:
-     `python3 tools/finetune/error_recovery_rate.py --eval-dir eval_results/finetune-pilot5 --motoko-glob "$HOME/dev/mk-*/.motoko/logfile/*.jsonl" --pi-glob "$HOME/.pi/agent/sessions/*/*.jsonl" --claude-glob "$HOME/.claude/projects/*/*.jsonl" --min-exposures 5 --out-md design_docs/planned/v1_1_0/m-symbiosis-error-recovery-baseline-2026-12.md --out-json .ailang/state/symbiosis/error_recovery_baseline.json`
-     Expected output: ranked per-model recovery table (`ailang-12b-v1.1.0` vs `claude-opus`) and
-     5 triage dossiers in `design_docs/planned/ailang-core-triage/`.
-2. **Staleness gate across the three versions**: clause 1, small to medium. Record the three versions
-   in the model card, and add a path-filtered gate that runs the held-out eval and reports the paired
-   delta.
-3. **Place Inkling 2 Mini untrained**: clause 5, small. Use the local-model-onboarding skill's
+     event definitions, Wilson 95% CI, `n >= 5` routing floor).
+   - *2026-12-15 (Iteration 2)*: Zero-dependency analyzer implemented and unit-tested
+     (`tools/finetune/error_recovery_rate.py`, `tools/finetune/test_error_recovery_rate.py`,
+     9/9 passing under `workspace-exec py-test-file`, including automated taxonomy sync check against
+     `internal/errors/codes.go`). **No recovery numbers measured yet** (no host transcript access
+     in confined loop per `D-5`; no GPU needed).
+   - *2026-12-15 attended run (Claude, reviewing iteration 2)*: the 9 tests pass, and a mutation
+     (abandoned counted as recovered) is caught. Run over host transcripts it finished in 70 s. Results:
+     Opus 545 exposures, Haiku 703, Qwen 3.8 570, GLM 5.3 Flash 1,690. **AILANG 12B: none.** The
+     baseline is NOT banked, because it lacks the model this clause is about. Three faults, fix them
+     before re-running:
+     1. **Mislabel.** `normalize_stratum` maps the trained tag `ollama/marked/ailang-gemma-4-12b:v1.1.0`
+        (and `:v1.0.0`, `:latest`, `:nvfp4`) to `base-12b-untrained`. It must key on `marked/ailang-`
+        plus the version tag. Add a test that uses the real tag strings.
+     2. **Verification inside motoko is not seen.** All 48 `~/dev/mk-12b/.motoko/logfile` sessions
+        (chess run 9) parse to 0 episodes and 0 verify calls: a verify event is counted only from a
+        bash command matching `VERIFY_RE`. Count motoko's check paths too (`ailang_check` and `ext_tool`
+        results; `WriteFile` refusals are not verifies). Add a fixture in the current motoko v2 event
+        format (`native_tool_calls`/`native_tool_results`).
+     3. **The 12B's held-out runs are not on disk where the tool looks.** No file under `eval_results/`
+        names the 12B. The v1.1.0 motoko 18/24 run's transcripts must be located (observatory chains?
+        a temporary motoko workspace?). If they were not kept, say so: banking them is then a clause 1
+        prerequisite.
+     The excerpts in the report come from Mark's private Claude Code sessions, so the baseline
+     Markdown and JSON stay off git until they have been reviewed.
+   - *2026-12-16 attended search (Claude) — fault 3 answered:* the v1.1.0 held-out runs exist outside
+     the repo, under `~/models/finetune/pilot7d/`: `eval_g2d_motoko_ollama12b` (24 rows, the 18/24),
+     `eval_g2d_motoko_nvfp4` (12), `eval_g2d_pi_core` (24) and `eval_g2d_standard_core` (24). Each row
+     has pass/fail and `agent_transcript`, but that field holds **tool calls only**, with file contents
+     cut. The **tool results were not kept**: `run_g2d_motoko.sh` ran motoko from
+     `/tmp/mk-ollama-12b` (since wiped), and no pi session from 2026-12-11 is on disk. The 54
+     `~/dev/mk-12b` logs from 2026-12-11 are the chess swarm (`c9m`), not the held-out run. So
+     verify outcomes for the 12B's held-out run cannot be recovered. Consequences: (a) the analyzer
+     should read the `pilot7d` rows for call-level counts only; (b) **banking tool results is a
+     clause 1 prerequisite**: the run scripts must put the motoko workspace in a durable directory
+     under the run's output (not `/tmp`) and import each session with `ailang chains import-motoko`;
+     (c) a fresh held-out run of `marked/ailang-gemma-4-12b:v1.1.0` with logs kept is `[GPU-NEEDED]`.
+   - *2026-12-17 (Iteration 3)*: Fixed all three faults in `tools/finetune/error_recovery_rate.py` +
+     `tools/finetune/test_error_recovery_rate.py` (13/13 unit tests passing via `workspace-exec py-test-file`,
+     including committed fixtures `tools/finetune/testdata/session_motoko_v2_12b_pkg.jsonl` and
+     `tools/finetune/testdata/pilot7d_motoko_call_only_row.json` plus live check against
+     `internal/executor/motoko/testdata/session_motoko_main_success.jsonl`). Specifically: (1) `normalize_stratum`
+     keys on `marked/ailang-*` and `sunholo/ailang-*` + version/quant tags (`:v1.1.0`, `:latest`, `:v1.0.0`,
+     `:nvfp4`, `:v1.1.0-nvfp4`, `motoko-g2d-*`, `pi-g2d-*`, `p5g2e`) obeying `D-FT-23`; (2) motoko v2 check
+     paths are counted (`ext_tool` inline `ailang check:` verdicts and `payload.typecheck` on `.ail`
+     `WriteFile`/`EditFile`/`EditDecl`, structured JSON `ailang_check`, `BashExec {cmd, args}` including
+     `ailang pkg checkpoint`, and `dp7_verifier_rejected`), while `WriteFile` read-before-overwrite refusals,
+     drifted `EditFile` match failures, and `denied_by_policy` refusals are excluded from both verify counts
+     and applied-edit markers; (3) `--eval-dir` accepts multiple paths and reports call-only `RunMetrics`
+     rows (`pilot7d`) under `call_only_eval` (`verify_outcomes_banked: false`) without fabricating recovery
+     denominators. **Recovery rates on host transcripts remain UNMEASURED in this confined World episode (`D-5`).**
+   - **Exact host command (`[ATTENDED-RUN]`, no GPU)**:
+     ```bash
+     python3 tools/finetune/error_recovery_rate.py \
+       --eval-dir eval_results/finetune-pilot5 \
+       --eval-dir "$HOME/models/finetune/pilot7d" \
+       --motoko-glob "$HOME/dev/mk-*/.motoko/logfile/*.jsonl" \
+       --pi-glob "$HOME/.pi/agent/sessions/*/*.jsonl" \
+       --claude-glob "$HOME/.claude/projects/*/*.jsonl" \
+       --min-exposures 5 \
+       --out-md design_docs/planned/v1_1_0/m-symbiosis-error-recovery-baseline-2026-12.md \
+       --out-json .ailang/state/symbiosis/error_recovery_baseline.json
+     ```
+     Expected output: ranked per-model recovery table (`ailang-12b-v1.1.0` from `mk-12b` package-swarm
+     sessions vs `claude-opus`, plus `ailang-12b-g2e` stratified separately and `pilot7d` 84 rows summarized
+     under `call_only_eval` with `verify_outcomes_banked: false`) in
+     `design_docs/planned/v1_1_0/m-symbiosis-error-recovery-baseline-2026-12.md` and
+     `.ailang/state/symbiosis/error_recovery_baseline.json` (keep both off git until private Claude Code
+     excerpts are reviewed), plus the 5 lowest-recovery codes (`n >= 5`) ready to route to
+     `design_docs/planned/ailang-core-triage/`.
+   - **Exact rig command (`[GPU-NEEDED]`, fresh `2 × 12` Held-Out Core run with durable motoko logs banked)**:
+     ```bash
+     OUT_DIR="$HOME/models/finetune/pilot7d/eval_v1_1_0_motoko_core_banked_$(date -u +%Y%m%d)"
+     MK_REPO="${MOTOKO_REPO:-$HOME/dev/mk-12b}"
+     mkdir -p "$OUT_DIR/motoko_sessions"
+     STAMP="$OUT_DIR/.session_stamp" && touch "$STAMP"
+     HELD_CORE=$(python3 -I -c "import json; print(','.join(json.load(open('tools/finetune/heldout.json'))['core']))")
+     python3 -I - internal/modelreg/models.yml "$OUT_DIR/models.v1_1_0.yml" <<'PYEOF'
+     import sys
+     src, out = sys.argv[1:3]
+     s = open(src, encoding="utf-8").read()
+     entry = """
+       motoko-ailang-12b-v1-1-0:
+         api_name: "marked/ailang-gemma-4-12b:v1.1.0"
+         provider: "ollama"
+         default_thinking: "always_on"
+         description: "AILANG 12B v1.1.0 (mxfp8) via motoko ollama_12b profile"
+         env_var: ""
+         agent_cli: "motoko"
+         motoko_profile: "ollama_12b"
+         agent_model_name: "ollama/marked/ailang-gemma-4-12b:v1.1.0"
+         model_family: "gemma-4"
+         max_output_tokens: 8192
+         pricing: { input_per_1k: 0.0, output_per_1k: 0.0 }
+         budgets: { hard_timeout_secs: 480 }
+     """
+     k = s.index("\nmodels:\n") + len("\nmodels:\n")
+     open(out, "w", encoding="utf-8").write(s[:k] + entry + s[k:])
+     PYEOF
+     MOTOKO_REPO="$MK_REPO" AILANG_MODELS_PATH="$OUT_DIR/models.v1_1_0.yml" AILANG_EVAL_TRAPS_CARD=off \
+       ailang eval-suite --agent --no-canary --models motoko-ailang-12b-v1-1-0 \
+       --benchmarks "$HELD_CORE" --langs ailang --trials 2 --parallel 1 \
+       --prompt-version ft-compact-v1 --output "$OUT_DIR"
+     for f in $(find "$MK_REPO/.motoko/logfile" -name 'session_*.jsonl' -newer "$STAMP" | sort); do
+       cp "$f" "$OUT_DIR/motoko_sessions/"
+       ailang chains import-motoko "$OUT_DIR/motoko_sessions/$(basename "$f")"
+     done
+     python3 tools/finetune/error_recovery_rate.py \
+       --eval-dir "$OUT_DIR" \
+       --min-exposures 5 \
+       --out-md "$OUT_DIR/error_recovery_heldout_core.md" \
+       --out-json "$OUT_DIR/error_recovery_heldout_core.json"
+     ```
+     Expected output: 24 Held-Out Core `RunMetrics` rows (`~18/24 = 75%` expected baseline) plus 24 full
+     `session_*.jsonl` files (including `native_tool_results`) durably archived in `$OUT_DIR/motoko_sessions/`
+     and imported into `~/.ailang/state/observatory.db` via `ailang chains import-motoko`, yielding a measured
+     Held-Out Core per-error-code recovery report for `ailang-12b-v1.1.0` in `$OUT_DIR/error_recovery_heldout_core.md`.
+2. `[BLOCKED: item 1 Python baseline]` **Port the clause 3 analyzer to AILANG (D-6)**: medium. Starts after item 1's three faults are
+   fixed and a Python baseline is banked.
+   - The Python `tools/finetune/error_recovery_rate.py` is the **reference**. The AILANG port must
+     produce byte-identical JSON on the committed fixtures, and the same JSON (after sorting) on one
+     attended host run.
+   - Type it `! {FS}` only, with contracts where they fit (rates in [0,1]; the Wilson bounds order
+     lower ≤ rate ≤ upper).
+   - Expected first AILANG friction: `readFile`/`readLines` load whole files (some session logs are
+     400 MB), and `std/stream` has no line streaming for files. File each friction as an AILANG-fix
+     backlog item with the measured case. Also record the wall-clock time against Python
+     (about 70 s for 5.8 GB).
+   - Then port the other data scripts (`extract_traj.py`, `build_mix*.py`, `check_mix.py`,
+     `neardup.py`, `ft_clean.py`) one per iteration, each checked against its Python output.
+3. [NEXT] **Staleness gate across the three versions**: clause 1, small to medium. Record the three versions
+   in the model card, enforce durable motoko session archival (`<out>/motoko_sessions/`, never `/tmp`) +
+   `ailang chains import-motoko` in the held-out eval runner (per item 1 fault 3b), and add a path-filtered
+   gate that runs the held-out eval and reports the paired delta.
+4. **Place Inkling 2 Mini untrained**: clause 5, small. An earlier A/B exists at
+   `eval_results/ab_inkling2mini_2026_11_24`; read it before planning a new run. Use the local-model-onboarding skill's
    checks first: does ollama or MLX support it, and does it fit in memory?
-4. **Contract-sliced chess run**: clause 4, medium. Start after round 9 lands; the run 9 harness is
-   the baseline.
-5. **One compiler-graded self-training round**: clause 2, large. Generate tasks, sample the 12B on
+   - *2026-12-16 attended read (Claude):* that A/B does not separate the models. Through pi on
+     OpenRouter, Inkling 2 Mini and Qwen 3.8 27B each passed 80/81 trials over 27 benchmarks (both
+     failed only `cp_60166`, 2/3). Inkling used fewer turns (median 5 vs 8) and fewer tokens (268k vs
+     391k). The on-device verdict of 2026-11-25 (`internal/modelreg/models.yml`) says: it runs on the
+     rig through ollama, decodes 1.8x faster than Qwen 3.8, but ollama 0.40.17's MLX prefix cache
+     missed on 23/32 turns, so long agent runs are slow; it also thinks to the 32k cap on hard
+     tasks. **No comparison with untrained Gemma 4 12B exists**, and that is what D-3 asks for. The
+     next step is an anchored ELO placement of the untrained model on the held-out Core set through
+     motoko, run alone (rolling-ELO rule), after the prefix-cache issue is re-checked on the current
+     ollama. Whether MLX can LoRA-train a looped MoE base is not yet checked.
+5. **Contract-sliced & `iface`-inlined chess run**: clause 4, medium, `[GPU-NEEDED]`.
+   - *2026-12-16 attended Round 9 (`g2e`, Field Note 37) update*: Round 9 tested three rungs on
+     `task-chess` Arm F (`4`-slot `:11436`). Task-neutralizing `motoko_agent_header()` (`motoko_agent#13`
+     @ `43fd3536`) + `PILOT_LOCAL_CONCURRENCY=4` eliminated `100%` of `stream: idle timeout`s (`8+ → 0`)
+     and `benchmark/solution.ail` hallucinations (`0/48`), and SFT `g2e` lifted Step-0 `ReadFile`
+     compliance from `43% → 100%` (`20/20`). However, `g2e` regressed single-file Core (`18/24 → 16/24`)
+     and hit a cross-package API unification wall (`0/7` green checkpoints even on `:nvfp4` @ `180 s` with
+     `<pkg>/<pkg>.ail` pre-inlined), so `g2e` was rejected under `D-FT-27` and **`AILANG 12B v1.1.0`
+     remains frozen**.
+   - *Measured ELO capability thresholds & `Best-of-N` routing rule (2026-12-17)*:
+     - **`≤ 1,675` ELO (self-contained 1-file tasks, or package files with upstream `ailang iface --compact`
+       signatures pre-injected by the harness + Z3/test selector)**: `AILANG 12B v1.1.0` (`~1,861` Agent ELO
+       in Motoko `ollama_12b`) reaches `50–85%` single-try and **`94–99%` under `Best-of-4` parallel** at `$0`.
+     - **`2,200 – 2,400` Agent ELO (unassisted multi-package swarm worker reading sibling `pkg/` imports)**:
+       already cleared on the `128 GB` rig by `Qwen 3.8 27B` (`2,260–2,278` Agent ELO) and `Qwen 3.6 35B-A3B`
+       (`2,191` Agent ELO); next-gen `12B` bases (Clause 5) target this bar on `16–24 GB` laptops.
+     - **`≥ 2,600 – 2,800` Agent ELO (autonomous multi-package lead)**: `gpt6-luna` (`2,634`), `claude-haiku-5-5`
+       (`2,815`).
+   - *Next experiment for this item*: test deterministic harness pre-injection of `ailang iface --compact <deps>`
+     + lead-written Z3 `requires`/`ensures` contracts + `Best-of-2/4` on leaf packages (`≤ 1,650` ELO) to measure
+     how much cross-package work collapses into verified single-file synthesis without weight changes.
+6. **One compiler-graded self-training round**: clause 2, large. Generate tasks, sample the 12B on
    the rig at no cost, filter with the compiler, retrain, and run a paired eval.
+7. **World episodes as a labelled data source**: clauses 2 and 3, small design first. Specify what one
+   episode record gives a training or recovery row (proposal, verdict, error code, receipts, the
+   PR #1024 episode summary, the ACP transcript), and which World grant lets the loop read it.
+   Episodes can hold Mark's work too: excerpts stay off git until reviewed, the same rule as item 1.
+   Extend the clause 3 analyzer to read the ACP transcript format.
+8. **12B package swarm on World `host/swarm`**: clause 4, medium, `[GPU-NEEDED]`. Run the existing
+   pkg-swarm 12B pilot as a `world/swarm/v1` spec: agy or Claude for the hard packages, AILANG 12B
+   through `opencode acp` on ollama for packages under about 1,350 ELO. Record model, prompt and
+   harness versions with each result (clause 1). Then replay the same plan with a second worker model
+   for a paired comparison. Starting the swarm on the live daemon is attended, and needs the daemon
+   reinstalled (PR #1023).
+9. **Compiler- & Z3-refereed semantic contract linter (`ai_contract_linter`)**: clauses 2 and 4,
+   medium. `AILANG 12B` (`marked/ailang-gemma-4-12b:nvfp4`, `Best-of-2`) proposes `requires`/`ensures`
+   contracts and boundary `tests [...]` for uncontracted exported pure functions; `ailang check --verify`
+   (Z3), `ailang test`, and a Z3 body-mutation non-vacuity check filter proposals to `0%` false-positive
+   noise.
+   - *2026-12-17 attended PoC & reference oracle (`06cbf753`)*: `tools/finetune/ai_contract_linter.py` (+
+     `test_ai_contract_linter.py`) landed. On 12 live uncontracted `export pure func` declarations
+     across `ailang-packages` (`auth`, `gcs-storage`, `deontic`, `testing-utils`, `gemini-live`) and
+     `stapledons-godot/sim`, `Best-of-2` `:nvfp4` yielded **7/12 (`58.3%`) non-vacuous verified specs**
+     (`8/12` raw; `6` Z3-proved `ensures` contracts, `4` passing boundary `tests [...]`, `0` false
+     positives, `10.6–36 s`/fn co-resident alongside `qwen3.8:27b`).
+   - *Deployment ruling & investigation roadmap (Mark, attended 2026-12-17)*:
+     - **No Cloud Run GPUs by default (cost discipline)**: keep `registry-validator` Cloud Run
+       (`cmd/registry-validator/main.go`, `POST /publish`) 100% deterministic, CPU-only, and `<2 s`
+       (never put LLM inference in the synchronous `/publish` path, and do not provision Cloud Run GPUs
+       without an approved cost/volume case).
+     - **(a) Port `ai_contract_linter.py` to AILANG (`D-6`)**: `! {FS, Process, Net}`, verified against
+       the Python reference JSON on committed fixtures.
+     - **(b) Measure bigger-model eval uplift (`motoko-ext-ailang-lint`)**: wire as an opt-in
+       `SolverJudge` / post-edit pass so larger coding models (Haiku, Sonnet, Opus, `Qwen 3.8 27B`) get
+       fast local `12B :nvfp4` Z3 contract + adversarial boundary-test synthesis before finishing, and
+       measure paired eval uplift (`ailang eval-paired`) on `logic_error` benchmarks — plus downstream
+       uplift when imported packages expose proved `requires`/`ensures` in `ailang iface` / `ailang pkg docs`
+       (activating `uncontracted_requires_violations` in `ai_check.go`).
+     - **(c) Async post-publish Studio Executor worker (`$0`, `0 s` cold start)**: design & trial an
+       executor job consuming Pub/Sub `ailang-cascade` events after `ailang publish`, running `4×`
+       parallel co-resident `12B :nvfp4` (`8.5 GB` Metal RAM) on the Mac Studio (`~10–18 s`/package) to
+       attach verified contract/test PRs or registry quality cards at zero cloud GPU spend.
+     - **(d) Cloud Run GPU vs. Executor paper cost/latency audit (design-only, `$0`)**: document the
+       exact break-even external traffic, scale-to-zero cold-start (`~18–25 s` on `1× L4` + GCS volume
+       mount vs `~3–5 s` warm batched vLLM), and per-package cost (`~$0.002`/pkg) so we know precisely
+       when (if ever) an external `ailang-ai-linter` cloud service is justified over Studio executors.
+     - **(e) Clause 2 self-training flywheel**: bank every non-vacuous Z3-proved `(function, contract, tests)`
+       triple into the compiler-graded self-training pool for future `12B` and `27B` rounds.
 
 ---
 **Document created**: 2026-12-15 (attended draft). Iteration 0 ratifies it with Mark before any

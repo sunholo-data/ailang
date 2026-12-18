@@ -39,6 +39,7 @@ type Provider struct {
 	spec       *pkg.AIProviderSpec
 	httpClient *http.Client
 	envLookup  func(string) string
+	authCache  *authCache
 }
 
 // Option configures a Provider at construction time.
@@ -50,12 +51,25 @@ func WithHTTPClient(c *http.Client) Option {
 	return func(p *Provider) { p.httpClient = c }
 }
 
+func withClock(now func() time.Time) Option {
+	return func(p *Provider) { p.authCache.now = now }
+}
+
+func withAzureIMDSURL(u string) Option {
+	return func(p *Provider) { p.authCache.azureIMDSURL = u }
+}
+
+func withAWSIMDSBaseURL(u string) Option {
+	return func(p *Provider) { p.authCache.awsIMDSBaseURL = u }
+}
+
 // New creates a Provider for the given [[ai_provider]] spec. The spec is
 // retained by reference; callers must not mutate it after construction.
 func New(spec *pkg.AIProviderSpec, opts ...Option) *Provider {
 	p := &Provider{
 		spec:       spec,
 		httpClient: &http.Client{Timeout: 60 * time.Second},
+		authCache:  newAuthCache(),
 	}
 	for _, opt := range opts {
 		opt(p)
@@ -155,36 +169,18 @@ func (p *Provider) Generate(ctx context.Context, req *ai.Request) (*ai.Response,
 		return nil, ai.NewProviderError(p.spec.Name, 0, err.Error(), err)
 	}
 
-	// Auth may add headers OR rewrite the URL (query-param shape), so it is
-	// applied to a template request whose URL and headers the call then uses.
-	authReq, err := http.NewRequest(http.MethodPost, p.spec.Endpoint, nil)
-	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
-		return nil, ai.NewProviderError(p.spec.Name, 0, "build HTTP request: "+err.Error(), err)
-	}
-	authReq.Header.Set("Accept", "application/json")
-	if err := applyAuth(authReq, p.spec, p.envLookup); err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
-		return nil, ai.NewProviderError(p.spec.Name, 0, err.Error(), err)
-	}
+	endpoint := resolveEndpoint(p.spec.Endpoint, req.Model)
 
-	// Non-2xx: the error message comes from error_path if declared, else a
-	// truncated body; ai.DoJSON classifies it (5xx and a transient 429 are
-	// retryable, a spent quota is not) so the ProviderError this returns
-	// carries the same classification every built-in provider produces.
+	// Build and send the authenticated JSON request. For token-source auth,
+	// a single 401 invalidates the cached token and retries once with a fresh
+	// token (never infinite-loop).
 	var parsed any
-	res, err := ai.DoJSON(ctx, ai.JSONCall{
-		Provider: p.spec.Name,
-		Client:   p.httpClient,
-		URL:      authReq.URL.String(),
-		Headers:  authReq.Header,
-		Body:     body,
-		ErrorMessage: func(body []byte) string {
-			return extractErrorMessage(body, p.spec.ErrorPath)
-		},
-	}, &parsed)
+	res, err := p.doAuthenticatedJSON(ctx, endpoint, body, &parsed)
+	if err != nil && p.spec.Auth.Type == "token-source" && res != nil && res.StatusCode == http.StatusUnauthorized {
+		p.authCache.invalidateToken()
+		parsed = nil
+		res, err = p.doAuthenticatedJSON(ctx, endpoint, body, &parsed)
+	}
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())
@@ -226,6 +222,32 @@ func (p *Provider) Generate(ctx context.Context, req *ai.Request) (*ai.Response,
 		attribute.String("ai.response_preview", strutil.Truncate(resp.Text, 100)),
 	)
 	return resp, nil
+}
+
+// doAuthenticatedJSON constructs an authenticated HTTP request template,
+// applies the configured auth (including SigV4 body signing or token-source
+// fetching), and sends the JSON POST via ai.DoJSON.
+func (p *Provider) doAuthenticatedJSON(ctx context.Context, endpoint string, body []byte, out any) (*ai.JSONResult, error) {
+	authReq, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, nil)
+	if err != nil {
+		return nil, ai.NewProviderError(p.spec.Name, 0, "build HTTP request: "+err.Error(), err)
+	}
+	authReq.Header.Set("Accept", "application/json")
+	authReq.Header.Set("Content-Type", "application/json")
+	if err := applyAuth(ctx, authReq, body, p.spec, p.authCache, p.envLookup); err != nil {
+		return nil, ai.NewProviderError(p.spec.Name, 0, err.Error(), err)
+	}
+
+	return ai.DoJSON(ctx, ai.JSONCall{
+		Provider: p.spec.Name,
+		Client:   p.httpClient,
+		URL:      authReq.URL.String(),
+		Headers:  authReq.Header,
+		Body:     body,
+		ErrorMessage: func(respBody []byte) string {
+			return extractErrorMessage(respBody, p.spec.ErrorPath)
+		},
+	}, out)
 }
 
 // extractUsage tries OpenAI-style and Anthropic-style usage paths in turn,

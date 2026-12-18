@@ -13,4 +13,5 @@ root|HTTP proxies & loopback|policy-confinement boundary; needs a proxy env and 
 root|`std/ai` HTTP client|policy-confinement boundary; needs a live provider
 root|Hard links / `/proc` / artifacts|policy-confinement boundary; needs a pre-seeded task root
 root|Windows / WASM|platform boundary; needs a Windows or WASM host
-site|Policy confinement residuals (`--policy`)|summary of the five root policy rows above
+root|Descendants that leave the process group|policy-confinement boundary (setsid/setpgid escape); needs an OS subprocess leaving its process group, not a compiler behaviour
+site|Policy confinement residuals (`--policy`)|summary of the six root policy rows above

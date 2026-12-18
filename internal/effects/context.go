@@ -232,7 +232,14 @@ type NetContext struct {
 	AllowLocalhost bool          // Allow localhost/127.x/::1 (default: false)
 	AllowMetadata  bool          // Allow cloud metadata server at 169.254.169.254 (default: false)
 	AllowedDomains []string      // Domain allowlist (empty = all allowed)
-	UserAgent      string        // User-Agent header
+	// AllowedPrivateCIDRs and AllowedPrivateHosts are operator-controlled
+	// allowlists permitting specific private CIDRs/IPs (e.g. "10.20.0.0/16")
+	// or private hostnames (e.g. "*.privatelink.blob.core.windows.net") even
+	// under Net[scope=public]. Off by default; never admit cloud metadata
+	// (169.254.169.254, fd00:ec2::254), loopback, or link-local addresses.
+	AllowedPrivateCIDRs []string
+	AllowedPrivateHosts []string
+	UserAgent           string // User-Agent header
 	// RefuseProxy (restricted policy mode, M-EXECUTOR-POLICY-HARDENING): a
 	// proxy selected for a request is a named refusal, never a direct
 	// fallback — the destination address cannot be pinned behind a proxy.

@@ -163,13 +163,20 @@ func targetPort(u *url.URL) string {
 
 // forTarget is the policy for a request to u: when loopback is otherwise off
 // and a port-qualified loopback entry names u's host and port, loopback is
-// on for this target only. Redirect hops and Net[scope=public] never get it.
+// on for this target only (redirect hops and Net[scope=public] never get it).
+// When u's hostname matches allowedPrivateHosts, private IPs are permitted
+// for this hop only (never loopback, link-local, or cloud metadata).
 func (p destinationPolicy) forTarget(u *url.URL) destinationPolicy {
-	if p.allowLocalhost || p.noLoopbackGrant || u == nil {
+	if u == nil {
 		return p
 	}
-	if loopbackPortGranted(u.Hostname(), targetPort(u), p.allowedDomains) {
-		p.allowLocalhost = true
+	if !p.allowLocalhost && !p.noLoopbackGrant {
+		if loopbackPortGranted(u.Hostname(), targetPort(u), p.allowedDomains) {
+			p.allowLocalhost = true
+		}
+	}
+	if isAllowedPrivateHost(u.Hostname(), p.allowedPrivateHosts) {
+		p.targetPrivateHostAllowed = true
 	}
 	return p
 }

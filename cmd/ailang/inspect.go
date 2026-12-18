@@ -15,6 +15,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/core"
 	"github.com/sunholo-data/ailang/internal/pipeline"
 	"github.com/sunholo-data/ailang/internal/pkg"
+	"github.com/sunholo-data/ailang/internal/stateaudit"
 	"github.com/sunholo-data/ailang/internal/types"
 )
 
@@ -23,6 +24,7 @@ type inspectOptions struct {
 	Format       string // "agent" (default) or "json"
 	ExportsOnly  bool
 	RelaxModules bool
+	State        bool // --state: add the implicit-state-machine report (stateaudit)
 }
 
 // inspectReport is the top-level JSON schema for `ailang inspect --json`.
@@ -32,10 +34,11 @@ type inspectReport struct {
 
 // inspectFileReport describes one inspected `.ail` module file.
 type inspectFileReport struct {
-	File    string              `json:"file"`
-	Module  string              `json:"module"`
-	Types   []inspectTypeInfo   `json:"types"`
-	Symbols []inspectSymbolInfo `json:"symbols"`
+	File    string                `json:"file"`
+	Module  string                `json:"module"`
+	Types   []inspectTypeInfo     `json:"types"`
+	Symbols []inspectSymbolInfo   `json:"symbols"`
+	State   *[]stateaudit.Finding `json:"state,omitempty"` // only under --state
 }
 
 // inspectTypeInfo describes a declared type (record, ADT, or alias).
@@ -86,6 +89,7 @@ func runInspectCommandTo(args []string, out io.Writer) error {
 	exportsOnly := fs.Bool("exports-only", false, "Show only exported types and symbols")
 	exportedOnly := fs.Bool("exported-only", false, "Alias for --exports-only")
 	relaxModules := fs.Bool("relax-modules", false, "Relax MOD010 module path validation")
+	stateFlag := fs.Bool("state", false, "Report implicit state machines (string modes, implied flags, hidden pairs)")
 	helpFlag := fs.Bool("help", false, "Show help for inspect command")
 	shortHelpFlag := fs.Bool("h", false, "Show help for inspect command")
 
@@ -98,7 +102,7 @@ func runInspectCommandTo(args []string, out io.Writer) error {
 		return nil
 	}
 	if len(paths) == 0 {
-		return fmt.Errorf("missing file or directory argument\nUsage: ailang inspect <file-or-dir> [--json | --format=agent | --exports-only | --relax-modules]")
+		return fmt.Errorf("missing file or directory argument\nUsage: ailang inspect <file-or-dir> [--json | --format=agent | --exports-only | --relax-modules | --state]")
 	}
 
 	format := strings.ToLower(strings.TrimSpace(*formatFlag))
@@ -113,6 +117,7 @@ func runInspectCommandTo(args []string, out io.Writer) error {
 		Format:       format,
 		ExportsOnly:  *exportsOnly || *exportedOnly,
 		RelaxModules: *relaxModules || config.RelaxModules(),
+		State:        *stateFlag,
 	}
 
 	files, err := collectInspectFiles(paths)
@@ -162,6 +167,7 @@ func printInspectHelp(out io.Writer) {
 	fmt.Fprintln(out, "  --json              Shorthand for --format=json")
 	fmt.Fprintln(out, "  --exports-only      Show only exported types and functions (alias: --exported-only)")
 	fmt.Fprintln(out, "  --relax-modules     Relax MOD010 module path validation")
+	fmt.Fprintln(out, "  --state             Add the implicit-state-machine report (type-checked)")
 	fmt.Fprintln(out, "  --help, -h          Show this help message")
 }
 
@@ -273,6 +279,12 @@ func inspectFile(filename string, opts inspectOptions) (*inspectFileReport, erro
 		report.Module = astFile.Module.Path
 	} else if res.Interface != nil {
 		report.Module = res.Interface.Module
+	}
+
+	if opts.State {
+		if report.State, err = inspectState(res, cfg, src); err != nil {
+			return nil, err
+		}
 	}
 
 	if astFile == nil {
@@ -766,6 +778,7 @@ func renderInspectAgent(report inspectReport) string {
 			b.WriteString(strings.Join(parts, " "))
 			b.WriteByte('\n')
 		}
+		b.WriteString(renderInspectState(f.State))
 	}
 	return b.String()
 }

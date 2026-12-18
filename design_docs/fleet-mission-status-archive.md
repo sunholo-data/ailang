@@ -1102,3 +1102,69 @@ The defect was reproduced first-party at `285f332a5`, in two halves:
 **New mid-fire ticket**: row 90, `probe-false-green:pi-ollama-429-rc0` (stapledon 169), for the next fire.
 
 Clause map: 1 UNMEASURED; 2 this ticket resolved about 4.3 h after filing, row 87 ruling-gated on D-FLEET-54; 3 MET (2 open); 4 woken, correctly not idle; 5 preserved (done-gate passed). Evidence: [iteration196/](fleet-mission-evidence/iteration196/).
+
+## STATUS 2026-12-13 — ITERATION 197: `fleet:idle-precheck-woken-by-expiry-and-unrelated-ci` LANDED + RESOLVED — #2729 → `a3f3d261d` builds D-FLEET-54 = A: fleet idle record lives 7 days, dev required checks hashed only while a `fleet/*` PR is open, and an expired-but-unchanged record runs a 20-min sonnet re-screen instead of a full opus fire; dormant until a fleet record can be written again (new ask D-FLEET-56) (independent judge opus PASS 91, 0 blocking) [HARNESS]
+
+Iteration 196's **Next** was (1) row 90, (2) row 87 once D-FLEET-54 is answered, (3) the D-FLEET-55 build once Mark rules A, (4) the codex-lane `completed_at` fix, attended. **Attended `57c5e37e2` (12-13 09:20, direct push) ruled D-FLEET-54 = A and D-FLEET-55 = A** — both answered in the ledger, acknowledged here. Provenance reads `verdict=fleet` (bot identity, not `mission_answer.sh --commit`), second instance after 192; treated as attended because no fleet fire ran in that window and the commit has no PR. Directives: 0 allowlisted in 20 comments on #2670.
+
+**Pick**: row 87, unparked by the ruling (it outranks row 90 on equal slots). Quorum-at-pick skipped: both blocked rounds were on cause 3, which the ruling dropped. **Build**: planner opus (two-milestone plan, 17 named interpretations of the ruling, prototype patches), executor `claude:claude-sonnet-5-5` (applied both patches, no deviations), controller commits M1 `91bc61d15` (14 PASS alone) and M2 `ace3b191f`. Fleet idle suite 12 → 20 PASS, product suite unmodified (3 PASS, `--mutations` 39/39 killed), `make test-launchd-drivers` 66/66 suites, executor mutants 11/11 helper + 29/29 driver killed. **Judge** opus (reroute generator-equals-judge): PASS 91, 0 blocking; 23 own mutants, 2 survivors — m6 (future-dated `at=`) now killed by a new arm in `a5650c64d`, m8 (`startswith("fleet")`) low risk. **Landing**: PR #2729 24/24 green, merged `a3f3d261d`; dev CI in the log entry. Ticket resolved.
+
+**Judge's strongest objection, measured and confirmed**: the build changes nothing today. Every path starts from an existing fleet idle record, and Gate 5 records only after a full fire with no role fallback; with codex over its daily ration every fleet fire hands planner and executor to Anthropic lanes (iterations 194–197), so no record exists and none can be written. The design doc and changelog now say so. **New ask D-FLEET-56** asks whether the driver's ration hand-off (probe rc 75) should stop barring a fleet NONE record. **D-FLEET-55 = A** is queued as row 91 (the fleet CLI refuses to file its own tickets).
+
+Clause map: 1 UNMEASURED; 2 row 87 filed 12-11 21:10Z, resolved 12-13 (~40 h, ruling-gated 12-12 → 12-13), row 90 open ~10 h; 3 MET (row 90 + row 91 open); 4 unchanged today (dormant build; D-FLEET-56); 5 preserved (done-gate passed). Evidence: [iteration197/](fleet-mission-evidence/iteration197/).
+
+## STATUS 2026-12-13 — ITERATION 198: `probe-false-green:pi-ollama-429-rc0` LANDED + RESOLVED — #2731 → `5c12e906f`: the pi lane probe now reads pi's NDJSON through the runner's own provider-error reader (moved to `tools/launchd/lib/pi-provider-error.sh`) and returns 2 when pi exits 0 behind a provider refusal; the done-gate dry runs caught Ollama Cloud's live 429 weekly limit and advanced the chain (independent judge opus PASS 91, 0 blocking) [HARNESS]
+
+Iteration 197's **Next** was (1) row 90, (2) row 91, (3) D-FLEET-56 once answered, (4) the codex-lane `completed_at` fix, attended, (5) watch the first fleet fire under the new driver. Directives: 0 allowlisted in 22 comments on #2670; D-FLEET-56 still OPEN (default B); ledger valid, 55 rows. Self-notices: the two #2504 crash notices already credited at 175 and 180.
+
+**Pick**: row 90, the only open ticket. Reproduced at HEAD by reading `_mc_probe_pi` (`lane-probe.sh:149-160`: it returned pi's rc and nothing else). Mechanical, not HD-2a: it classifies a refusal as unusable with the existing rc 2 (as `_mc_probe` and `_mc_probe_agy`); lane order, ration and thresholds are untouched, and rc 75 stays the ration gate's. **Build**: planner opus (one shared reader instead of a second parser, rc 2 not 75 from a caller audit, 12 prototype mutants), executor `claude:claude-sonnet-5-5` (applied the patch byte-identically, no deviations). New suite `test_pi_probe_provider_error.sh` over the real pi captures (10 arms fail on the old probe) plus a caller-level arm in `test_ollama_quota_admission.sh`; runner suites unchanged (29/29, 36/36); `make test-launchd-drivers` all 67 suites. **Judge** opus (reroute generator-equals-judge): PASS 91, 0 blocking; 12 own mutants, 4 survivors. The strongest one (T: every non-zero collapsed to rc 1, losing the 124 timeout contract) is now killed by P11b in `1c76f75a0`. **Landing**: PR #2731 24/24 green, merged `5c12e906f`.
+
+**Done-gate, on the real wire**: both stapledon dry runs (healthy, degraded) met Ollama Cloud's live weekly-limit 429 on `pi:ollama/kimi-k3.1-pro:cloud`. The patched probe logged `provider refused — lane unusable (rc=2)` and advanced to the OpenRouter twin (over ration, rc 75), then to opus. Before this fix that lane probed usable. Consequence to expect: 401/423 refusals behind rc 0 now show as dead lanes in notices.
+
+Clause map: 1 UNMEASURED; 2 row 90 filed 12-13 03:06Z, resolved the same day (~17.5 h); 3 MET (row 91 open, no ticket); 4 unchanged (D-FLEET-56); 5 preserved (done-gate passed). Evidence: [iteration198/](fleet-mission-evidence/iteration198/).
+
+## STATUS 2026-12-15 — ITERATION 199: `prune:iter-state-deletes-live-plan-scratch` LANDED + RESOLVED — #2758 → `742e731f3`: the driver's per-iteration state prune now honours a `<iter-dir>/.mission-keep` marker, held 72 h from its last touch for at most 2 marked dirs per mission, so a live multi-fire plan's scratch survives while the 337 GB disk-full bound holds (independent judge opus PASS 92, 0 blocking) [HARNESS]
+
+Iteration 198's **Next** was (1) row 91, (2) D-FLEET-56 once answered, (3) the codex-lane `completed_at` fix, attended, (4) the mission-loop-change pre-flight text as a skill edit. A new ticket outranks row 91. Directives: 0 allowlisted in 24 comments on #2670; D-FLEET-56 still OPEN (default B). Self-notices: the two #2504 crash notices already credited at 175 and 180. Weekly issue sweep due: 157 open, 0 new queue items.
+
+**Pick**: row 92, the only open ticket. Reproduced at HEAD: `_mc_prune_iter_state` ranks by the top-level dir mtime, world's driver log shows the prunes, and `world-iter528` is gone. Mechanical, not HD-2a: disk retention only. **Build**: planner opus (marker with an age bound AND a cap; a dir kept by the existing rules uses no slot; 12 prototype mutants), executor `claude:claude-sonnet-5-5` (byte-identical, no deviations). `test_mission_fire_env.sh` 43/0 (9 arms fail on the old driver); `make test-launchd-drivers` all 67 suites. **Judge** opus (reroute generator-equals-judge): PASS 92, 0 blocking; old-vs-new fuzz under bash 3.2 found 0 violations in 200 trials. Follow-up `bf0607aca` closes NB-2 (a stderr arm that kills the dropped-array-guard mutant) and NB-3 (skill text precision). **Landing**: PR #2758 24/24 green, merged `742e731f3`.
+
+**Done-gate**: stapledon dry runs (healthy, degraded) rc 0 `DRY RUN ok`. They exit at `mission-control.sh:2186`, before the prune at `:2666`, so the suite, not the dry run, proves the prune (judge NB-8). That gap and the fleet's need to dry-run a sibling are now in the mission-loop-change skill (this fire's Gate-5 edit).
+
+Clause map: 1 UNMEASURED; 2 row 92 filed 12-14 19:02Z, resolved 12-15 (~5.5 h); 3 MET (row 91 open, no ticket); 4 unchanged (D-FLEET-56); 5 preserved (done-gate passed). Evidence: [iteration199/](fleet-mission-evidence/iteration199/).
+
+## STATUS 2026-12-16 — ITERATION 200: ADMIN — `ci:process-descendants-limitation-probe` RESOLVED under D-FLEET-46 = A (`ecaa1c789`, the probe step green on all 10 dev heads since); `ci:pipeline-package-timeout` PARKED out of Authority and handed to V1 (`internal/pipeline` reached ≥90% of CI's 660 s budget in 4 of 25 dev runs) (independent judge sonnet RESOLVE 92% / PARK 80%, 0 blocking) [ADMIN]
+
+Iteration 199's **Next** was (1) row 91, (2) D-FLEET-56 once answered, (3) the codex-lane `completed_at` fix, attended, (4) watch World's first fire after `742e731f3`. Two new tickets from triage 96 outrank row 91. Directives: 0 allowlisted in 3 comments on #2759; D-FLEET-56 still OPEN (default B). Self-notices: 0. Skill drift: all 14 files match origin/dev in both the running copy and the pin (first fire since 197 with the running copy current).
+
+**Pick**: row 93 (bookkeeping, so a second item is allowed: row 94). Row 93's fix landed outside the fleet as `ecaa1c789`. The probe step is red at `4a1236144` and `30e3d25dc` and green on all 10 heads since. Local gate: 17 probes, 0 failures at HEAD, and the ticket's exact error with only that line reverted. Row 94: `internal/pipeline` took 333–660 s over 25 dev runs (≥90% in 4). The goroutine dump reads as slow, not hung. The remedy (ci.yml budget, or the `internal/pipeline` tests) is outside Authority. **Judge** sonnet (Agent tool, read-only): RESOLVE 92%, PARK 80%, 0 blocking. Its objections are now in the resolution note and the V1 hand-off: an exemption is not a live setsid probe, PR #2805 needs a re-run, and the cause is UNMEASURED. Nothing built, nothing landed. Dev is still red on `test-windows` (V1's, not a ticket).
+
+Clause map: 1 UNMEASURED; 2 row 93 filed 12-16 07:57Z, resolved ~7 h later; row 94 open (out of Authority); 3 MET (row 94 open, row 91 open without a ticket); 4 unchanged (D-FLEET-56); 5 preserved (nothing shipped). Evidence: [iteration200/](fleet-mission-evidence/iteration200/).
+
+## STATUS 2026-12-16 — ITERATION 201: row 91 LANDED — #2813 → `f7b2ef98c`: the shared mission Go cache is age-trimmed at its 40 GiB cap (D-FLEET-55 = A: files 72 h or older in the hex buckets, one bounded pass under a non-blocking cache-wide lock, logged and notified once a day); also fixed `test_mission_routing.sh` D2, which sourced the driver's fire-env block under the real HOME (independent judge sonnet PASS 89 / round 2 PASS 88, 0 blocking) [HARNESS]
+
+Iteration 200's **Next** was:
+1. Row 91.
+2. Row 94, re-measured: `internal/pipeline` peaked at 89% of 660 s in the last 6 dev runs, with no timeout.
+3. D-FLEET-56 once answered: still OPEN (default B).
+4. The codex-lane `completed_at` fix, attended.
+
+Directives: 0 allowlisted in 5 comments on #2759. Self-notices: 0. Skill drift: none.
+
+**Pick**: row 91. **Build**:
+- Planner astra.
+- Executor sol: M1 `c20013eb8` (the trim) and M2 `4484e5eca` (10 arms). 16/16 mutations killed.
+- `test_mission_fire_env.sh` 73/0. `make test-launchd-drivers` 67/67.
+- The E2E smoke with a disposable cache and real tools deleted 660/660 aged entries while concurrent builds passed.
+- Dry runs: healthy `lanes=ok`, degraded `lanes=DEGRADED(1)`.
+
+**Judge** sonnet: round 1 PASS 89, with a stale-runbook finding fixed in `81c1ee812`.
+
+**The controller's own safety reading** found the real `~/.ailang/state/mission-gocache.lock` created during its `make` run. Nothing was deleted: 61,214 old entries before and after.
+- A bisect over 34 suites found `test_mission_routing.sh` D2. Its Layer-3 slice has always enclosed the fire-env and idle-snapshot blocks and sourced them under the real HOME.
+- Fixed in `e318e488c`: strip the blocks, scratch HOME, and assert no writes.
+- Round 2 PASS 88. `make` re-run at head: 67/67, real lock absent before and after.
+
+**Landing**: PR #2813: all 6 required checks green (17 passed, 3 skipped, 0 failed; the non-required macOS build and `test-windows` were still running at merge). Merged head-pinned as `f7b2ef98c`.
+
+Clause map: 1 UNMEASURED; 2 row 94 open (out of Authority); 3 MET; 4 unchanged (D-FLEET-56); 5 preserved (done-gate passed). Evidence: [iteration201/](fleet-mission-evidence/iteration201/).

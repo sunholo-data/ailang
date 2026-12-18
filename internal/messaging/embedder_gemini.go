@@ -17,6 +17,7 @@ type GeminiEmbedder struct {
 	dimension int
 	timeout   time.Duration
 	client    *http.Client
+	baseURL   string // defaults to https://generativelanguage.googleapis.com/v1beta when empty
 }
 
 // NewGeminiEmbedder creates a new Gemini-based embedder.
@@ -79,6 +80,19 @@ type geminiEmbedValues struct {
 	Values []float32 `json:"values"`
 }
 
+type geminiBatchEmbedRequest struct {
+	Requests []geminiEmbedRequest `json:"requests"`
+}
+
+type geminiBatchEmbedResponse struct {
+	Embeddings []geminiEmbedValues `json:"embeddings"`
+	Error      *struct {
+		Code    int    `json:"code"`
+		Message string `json:"message"`
+		Status  string `json:"status"`
+	} `json:"error"`
+}
+
 // Embed generates an embedding for a single text.
 // For long texts, it chunks and averages the embeddings.
 func (e *GeminiEmbedder) Embed(text string) ([]float32, error) {
@@ -120,8 +134,11 @@ func (e *GeminiEmbedder) embedSingle(text string) ([]float32, error) {
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
 
-	url := fmt.Sprintf("https://generativelanguage.googleapis.com/v1beta/models/%s:embedContent?key=%s",
-		e.model, e.apiKey)
+	base := e.baseURL
+	if base == "" {
+		base = "https://generativelanguage.googleapis.com/v1beta"
+	}
+	url := fmt.Sprintf("%s/models/%s:embedContent?key=%s", base, e.model, e.apiKey)
 
 	ctx, cancel := context.WithTimeout(context.Background(), e.timeout)
 	defer cancel()
@@ -163,17 +180,81 @@ func (e *GeminiEmbedder) embedSingle(text string) ([]float32, error) {
 	return embedResp.Embedding.Values, nil
 }
 
-// EmbedBatch generates embeddings for multiple texts.
-func (e *GeminiEmbedder) EmbedBatch(texts []string) ([][]float32, error) {
-	results := make([][]float32, len(texts))
-	for i, text := range texts {
-		emb, err := e.Embed(text)
-		if err != nil {
-			return nil, fmt.Errorf("failed to embed text %d: %w", i, err)
+const geminiEmbedBatchSize = 100
+
+func (e *GeminiEmbedder) embedBatchChunk(batch []string) ([][]float32, error) {
+	reqs := make([]geminiEmbedRequest, len(batch))
+	modelName := "models/" + e.model
+	for i, text := range batch {
+		reqs[i] = geminiEmbedRequest{
+			Model: modelName,
+			Content: geminiEmbedContent{
+				Parts: []geminiEmbedPart{{Text: text}},
+			},
 		}
-		results[i] = emb
+	}
+
+	body, err := json.Marshal(geminiBatchEmbedRequest{Requests: reqs})
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal request: %w", err)
+	}
+
+	base := e.baseURL
+	if base == "" {
+		base = "https://generativelanguage.googleapis.com/v1beta"
+	}
+	url := fmt.Sprintf("%s/models/%s:batchEmbedContents?key=%s", base, e.model, e.apiKey)
+
+	ctx, cancel := context.WithTimeout(context.Background(), e.timeout)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(ctx, "POST", url, bytes.NewReader(body))
+	if err != nil {
+		return nil, fmt.Errorf("failed to create request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := e.client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("gemini embed batch request failed: %w", err)
+	}
+	defer resp.Body.Close()
+
+	respBody, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read response: %w", err)
+	}
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, embedHTTPError{provider: "gemini", status: resp.StatusCode, body: string(respBody)}
+	}
+
+	var embedResp geminiBatchEmbedResponse
+	if err := json.Unmarshal(respBody, &embedResp); err != nil {
+		return nil, fmt.Errorf("failed to parse response: %w", err)
+	}
+
+	if embedResp.Error != nil {
+		return nil, fmt.Errorf("gemini embed error: %s", embedResp.Error.Message)
+	}
+
+	if len(embedResp.Embeddings) != len(batch) {
+		return nil, fmt.Errorf("gemini embed batch count mismatch: got %d embeddings for %d inputs", len(embedResp.Embeddings), len(batch))
+	}
+
+	results := make([][]float32, len(batch))
+	for i, emb := range embedResp.Embeddings {
+		if len(emb.Values) == 0 {
+			return nil, fmt.Errorf("no embedding values returned for input %d", i)
+		}
+		results[i] = emb.Values
 	}
 	return results, nil
+}
+
+// EmbedBatch generates embeddings for multiple texts using batched :batchEmbedContents requests.
+func (e *GeminiEmbedder) EmbedBatch(texts []string) ([][]float32, error) {
+	return embedBatchWithChunking(texts, geminiEmbedBatchSize, e.embedBatchChunk)
 }
 
 // Dimension returns the embedding dimension.

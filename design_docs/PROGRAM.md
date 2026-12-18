@@ -80,6 +80,21 @@ crash, never overflow"; everything smart is above it.
   step time. Measure what each section earns before trimming. And `ParseChatStepResponse`
   (`internal/ai/openai/step.go`) reads `usage.prompt_tokens_details.cached_tokens` with no test
   pinning it (`cache_usage_test.go` covers `Generate`, a different path) — add the arm and a mutant.
+- **Open (VM coverage, after #2797, 2026-12-16):** #2797 landed (`77a408cd4`, `69a7fe144`): the VM now
+  pushes `@limit`/`@min`/`Rand[mode]`/`Net[scope]` frames for top-level functions. The rejected
+  M-VM-FRAME-MODES doc (task-48f6f96a, PR #2804) left four follow-ups, none with a consumer yet:
+  1. **Nested lambdas declaring a frame mode** still stub their enclosing function
+     (`lower/expr.go` `frameModePanic`). The VM side already handles any prototype; what's missing is a
+     `FrameMode` on `stmt.Lambda` copied in `compileLambda`. Do it when a real program hits it.
+  2. **User-ADT bridge identity** ([M-VM-COVERAGE 2c](planned/v0_55_0/m-vm-coverage-letrec-prelude-bridge.md)).
+     The #2797 cascade no longer reaches it. What remains: a caller falls back only when it passes an
+     ADT straight to a function that is evaluator-only for another reason. The priority raise the
+     rejected doc proposed is now a human call, and needs a fresh measured case.
+  3. **Eval→VM callback** (pure callees of an evaluator-only body run on the VM). Deferred until a
+     measured cascade survives both the frame fix and 2c.
+  4. **Quadratic VM list build**: building and mapping a 200k-element list with tail-recursive cons
+     (100k: 11 s, 200k: 39 s; the evaluator is 2x faster). This is a separate engine bug. We asked the
+     reporter (stapledons_godot) for the repro on 2026-12-16. File it as its own issue when it arrives.
 
 ## 6. Health metrics (is the flywheel turning?)
 - **Core change-rate** → 0 (commits to `mk-ast/src/core/` excluding the frozen floor).

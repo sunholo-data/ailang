@@ -2,6 +2,7 @@ package ai
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -313,5 +314,202 @@ func TestExtractLegacyImages_FailClosed(t *testing.T) {
 		InputMedia: []MediaPart{{Kind: MediaKindImage, Source: "a", Mime: "image/png"}},
 	}); err == nil {
 		t.Error("expected error from RejectUnsupportedInputMedia")
+	}
+}
+
+func TestExtractLegacyInputMedia(t *testing.T) {
+	legacyMsg := "ollama: callMediaResult / typed media input is not supported (use Gemini)"
+	probeBoom := NewAIError(CodeInternal, "ollama: failed to probe /api/tags: connection refused", false)
+
+	cases := []struct {
+		name           string
+		req            *Request
+		probeOK        bool
+		probeErr       error
+		nilProbe       bool
+		wantProbed     bool
+		wantImgs       []ImagePart
+		wantErrCode    string
+		wantErrMsg     string
+		wantRetryable  bool
+		wantExactProbe bool
+	}{
+		{
+			name:       "nil request bypasses probe",
+			req:        nil,
+			wantProbed: false,
+		},
+		{
+			name:       "empty input media bypasses probe",
+			req:        &Request{Model: "ollama/gemma4:e4b"},
+			wantProbed: false,
+		},
+		{
+			name: "ordered default-resolution images pass when vision capable",
+			req: &Request{
+				Model: "ollama/gemma4:e4b",
+				InputMedia: []MediaPart{
+					{Kind: MediaKindImage, Source: "UE5HLTE=", Mime: "image/png"},
+					{Kind: MediaKindImage, Source: "data:image/jpeg;base64,SlBFRy0y", Mime: "image/jpeg"},
+				},
+			},
+			probeOK:    true,
+			wantProbed: true,
+			wantImgs: []ImagePart{
+				{Source: "UE5HLTE=", Mime: "image/png"},
+				{Source: "data:image/jpeg;base64,SlBFRy0y", Mime: "image/jpeg"},
+			},
+		},
+		{
+			name: "file part without slicing fails with legacy CapabilityNotSupported and bypasses probe",
+			req: &Request{
+				Model: "ollama/gemma4:e4b",
+				InputMedia: []MediaPart{
+					{Kind: MediaKindFile, Source: "gs://eu-bucket/report.pdf", Mime: "application/pdf"},
+				},
+			},
+			probeOK:     true,
+			wantProbed:  false,
+			wantErrCode: CodeCapabilityNotSupported,
+			wantErrMsg:  legacyMsg,
+		},
+		{
+			name: "file part with slicing fails with legacy CapabilityNotSupported and bypasses probe",
+			req: &Request{
+				Model: "ollama/gemma4:e4b",
+				InputMedia: []MediaPart{
+					{
+						Kind:    MediaKindFile,
+						Source:  "https://example.com/x.xlsx",
+						Mime:    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+						Options: `{"sheet_index":0}`,
+					},
+				},
+			},
+			probeOK:     true,
+			wantProbed:  false,
+			wantErrCode: CodeCapabilityNotSupported,
+			wantErrMsg:  legacyMsg,
+		},
+		{
+			name: "image with explicit resolution fails with legacy CapabilityNotSupported and bypasses probe",
+			req: &Request{
+				Model: "ollama/gemma4:e4b",
+				InputMedia: []MediaPart{
+					{Kind: MediaKindImage, Source: "aGVsbG8=", Mime: "image/png", Resolution: "high"},
+				},
+			},
+			probeOK:     true,
+			wantProbed:  false,
+			wantErrCode: CodeCapabilityNotSupported,
+			wantErrMsg:  legacyMsg,
+		},
+		{
+			name: "mixed image and file validates full slice before probing",
+			req: &Request{
+				Model: "ollama/gemma4:e4b",
+				InputMedia: []MediaPart{
+					{Kind: MediaKindImage, Source: "aGVsbG8=", Mime: "image/png"},
+					{Kind: MediaKindFile, Source: "gs://eu-bucket/report.pdf", Mime: "application/pdf"},
+				},
+			},
+			probeOK:     true,
+			wantProbed:  false,
+			wantErrCode: CodeCapabilityNotSupported,
+			wantErrMsg:  legacyMsg,
+		},
+		{
+			name: "negative vision verdict returns non-retryable ModelNoVision",
+			req: &Request{
+				Model: "ollama/qwen3:8b",
+				InputMedia: []MediaPart{
+					{Kind: MediaKindImage, Source: "aGVsbG8=", Mime: "image/png"},
+				},
+			},
+			probeOK:     false,
+			wantProbed:  true,
+			wantErrCode: CodeModelNoVision,
+		},
+		{
+			name: "nil vision callback fails closed with non-retryable ModelNoVision",
+			req: &Request{
+				Model: "ollama/qwen3:8b",
+				InputMedia: []MediaPart{
+					{Kind: MediaKindImage, Source: "aGVsbG8=", Mime: "image/png"},
+				},
+			},
+			nilProbe:    true,
+			wantProbed:  false,
+			wantErrCode: CodeModelNoVision,
+		},
+		{
+			name: "probe error propagates directly",
+			req: &Request{
+				Model: "ollama/gemma4:e4b",
+				InputMedia: []MediaPart{
+					{Kind: MediaKindImage, Source: "aGVsbG8=", Mime: "image/png"},
+				},
+			},
+			probeErr:       probeBoom,
+			wantProbed:     true,
+			wantErrCode:    CodeInternal,
+			wantExactProbe: true,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			probed := false
+			var probeFn func() (bool, error)
+			if !tc.nilProbe {
+				probeFn = func() (bool, error) {
+					probed = true
+					return tc.probeOK, tc.probeErr
+				}
+			}
+
+			imgs, err := ExtractLegacyInputMedia("ollama", tc.req, probeFn)
+			if probed != tc.wantProbed {
+				t.Errorf("probed = %v, want %v", probed, tc.wantProbed)
+			}
+
+			if tc.wantErrCode != "" {
+				if err == nil {
+					t.Fatalf("expected error %q, got nil", tc.wantErrCode)
+				}
+				if tc.wantExactProbe && !errors.Is(err, tc.probeErr) {
+					t.Errorf("error = %v, want exact probe error %v", err, tc.probeErr)
+				}
+				var aiErr *AIError
+				if !errors.As(err, &aiErr) {
+					t.Fatalf("expected *AIError, got %T: %v", err, err)
+				}
+				if aiErr.Code != tc.wantErrCode {
+					t.Errorf("Code = %q, want %q", aiErr.Code, tc.wantErrCode)
+				}
+				if aiErr.Retryable != tc.wantRetryable {
+					t.Errorf("Retryable = %v, want %v", aiErr.Retryable, tc.wantRetryable)
+				}
+				if tc.wantErrMsg != "" && aiErr.Message != tc.wantErrMsg {
+					t.Errorf("Message = %q, want %q", aiErr.Message, tc.wantErrMsg)
+				}
+				if imgs != nil {
+					t.Errorf("expected nil images on error, got %+v", imgs)
+				}
+				return
+			}
+
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if len(imgs) != len(tc.wantImgs) {
+				t.Fatalf("len(imgs) = %d, want %d (%+v)", len(imgs), len(tc.wantImgs), imgs)
+			}
+			for i := range imgs {
+				if imgs[i] != tc.wantImgs[i] {
+					t.Errorf("imgs[%d] = %+v, want %+v", i, imgs[i], tc.wantImgs[i])
+				}
+			}
+		})
 	}
 }

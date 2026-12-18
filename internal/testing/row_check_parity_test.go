@@ -74,10 +74,15 @@ func TestRowCheckParity_Shapes(t *testing.T) {
 		{"three_args", "module m\nexport pure func add3(a: int, b: int, c: int) -> int\n  tests [((1, 2, 3), 6)]\n{ a + b + c }\n", true},
 		{"three_args_extra_parens", "module m\nexport pure func add3(a: int, b: int, c: int) -> int\n  tests [(((1, 2, 3)), 6)]\n{ a + b + c }\n", true},
 		{"one_arg", "module m\nexport pure func inc(a: int) -> int\n  tests [(1, 2), ((4), 5)]\n{ a + 1 }\n", true},
-		// The harness spreads a tuple input over the parameters, so a single
-		// tuple parameter cannot be called from a row: both paths fail it.
-		{"tuple_param", "module m\nexport pure func psum(p: (int, int)) -> int\n  tests [((1, 2), 3)]\n{ match p { (a, b) => a + b } }\n", false},
-		{"tuple_param_extra_parens", "module m\nexport pure func psum(p: (int, int)) -> int\n  tests [(((1, 2)), 3)]\n{ match p { (a, b) => a + b } }\n", false},
+		// A 1-parameter function taking a tuple keeps its tuple input as one
+		// argument rather than spreading it across parameters (inbox_1797325199273_b8).
+		{"tuple_param", "module m\nexport pure func psum(p: (int, int)) -> int\n  tests [((1, 2), 3)]\n{ match p { (a, b) => a + b } }\n", true},
+		{"tuple_param_extra_parens", "module m\nexport pure func psum(p: (int, int)) -> int\n  tests [(((1, 2)), 3)]\n{ match p { (a, b) => a + b } }\n", true},
+		{"tuple_param_swap", "module m\nexport pure func swap(p: (int, string)) -> (string, int)\n  tests [((1, \"a\"), (\"a\", 1))]\n{ let (n, s) = p\n  (s, n) }\n", true},
+		{"tuple3_param", "module m\nexport pure func sum3(p: (int, int, int)) -> int\n  tests [((1, 2, 3), 6)]\n{ match p { (a, b, c) => a + b + c } }\n", true},
+		{"multi_arg_with_tuple_param", "module m\nexport pure func addPair(p: (int, int), c: int) -> int\n  tests [(((1, 2), 3), 6)]\n{ match p { (a, b) => a + b + c } }\n", true},
+		{"one_arg_wrong_tuple_type", "module m\nexport pure func inc(a: int) -> int\n  tests [((1, 2), 3)]\n{ a + 1 }\n", false},
+		{"two_args_wrong_arity", "module m\nexport pure func add2(a: int, b: int) -> int\n  tests [((1, 2, 3), 6)]\n{ a + b }\n", false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

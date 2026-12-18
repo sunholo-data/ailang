@@ -30,15 +30,12 @@ var checkTracer = otel.Tracer("ailang.check")
 // checkAgentFormat flag, and the outputCheckJSON/outputCheckAgent/distillAgentLine/
 // errorToCheckJSONError functions) live in check_output.go.
 
-func checkFile(filename string, strictSyntax bool, relaxModules bool, timeout string, debugCompile bool, jsonFlag bool, quietFlag bool) {
-	// Initialize telemetry (traces exported if OTLP_GOOGLE_CLOUD_PROJECT or OTEL_EXPORTER_OTLP_ENDPOINT set)
+// startCheckSpan initializes telemetry and starts the root span for a check
+// invocation (single-target or multi-target). The returned cleanup closes the
+// span and flushes telemetry.
+func startCheckSpan(targetLabel string, targetCount int, timeout string) (context.Context, trace.Span, func()) {
 	ctx := context.Background()
 	shutdownTelemetry, err := otelplatform.Init(ctx, "ailang-check")
-	if err != nil {
-		// Non-fatal: continue without telemetry
-	} else {
-		defer shutdownTelemetry(ctx)
-	}
 
 	// Extract parent trace context from environment (if running as subprocess)
 	// This enables distributed tracing when ailang is spawned by coordinator/executors
@@ -66,21 +63,23 @@ func checkFile(filename string, strictSyntax bool, relaxModules bool, timeout st
 	// Parse timeout for span attribute
 	var timeoutMs int64
 	if timeout != "" {
-		if d, err := time.ParseDuration(timeout); err == nil {
+		if d, parseErr := time.ParseDuration(timeout); parseErr == nil {
 			timeoutMs = d.Milliseconds()
 		}
 	}
 
+	attrs := []attribute.KeyValue{
+		attribute.String("file.path", targetLabel),
+		attribute.Int64("timeout_ms", timeoutMs),
+		attribute.String("exec.task_id", checkTaskID),
+		attribute.String("exec.parent_task_id", parentTaskID),
+	}
+	if targetCount > 1 {
+		attrs = append(attrs, attribute.Int("targets.count", targetCount))
+	}
+
 	// Start root span for check operation
-	ctx, span := checkTracer.Start(ctx, "ailang.check",
-		trace.WithAttributes(
-			attribute.String("file.path", filename),
-			attribute.Int64("timeout_ms", timeoutMs),
-			attribute.String("exec.task_id", checkTaskID),
-			attribute.String("exec.parent_task_id", parentTaskID),
-		),
-	)
-	defer span.End()
+	ctx, span := checkTracer.Start(ctx, "ailang.check", trace.WithAttributes(attrs...))
 
 	// Add correlation IDs as span attributes (if present)
 	if corrTaskID != "" {
@@ -89,6 +88,19 @@ func checkFile(filename string, strictSyntax bool, relaxModules bool, timeout st
 	if sessionID != "" {
 		span.SetAttributes(attribute.String("ailang.session_id", sessionID))
 	}
+
+	cleanup := func() {
+		span.End()
+		if err == nil {
+			shutdownTelemetry(ctx)
+		}
+	}
+	return ctx, span, cleanup
+}
+
+func checkFile(filename string, strictSyntax bool, relaxModules bool, timeout string, debugCompile bool, jsonFlag bool, quietFlag bool) {
+	ctx, span, cleanup := startCheckSpan(filename, 1, timeout)
+	defer cleanup()
 
 	// Check if path is a directory
 	info, err := os.Stat(filename)
@@ -105,7 +117,7 @@ func checkFile(filename string, strictSyntax bool, relaxModules bool, timeout st
 			os.Exit(1)
 		}
 		span.SetAttributes(attribute.Bool("is_directory", true))
-		checkDirectoryWithContext(ctx, filename, strictSyntax, relaxModules, timeout, debugCompile, jsonFlag, quietFlag)
+		checkPathsWithContext(ctx, []string{filename}, strictSyntax, relaxModules, timeout, debugCompile, jsonFlag, quietFlag)
 		return
 	}
 
@@ -500,48 +512,105 @@ func printCompactInterface(jsonBytes []byte) {
 
 // exportTraining is defined in export_training.go
 
-// checkDirectoryWithContext recursively checks all .ail files with telemetry
-func checkDirectoryWithContext(ctx context.Context, dir string, strictSyntax bool, relaxModules bool, timeout string, debugCompile bool, jsonFlag bool, quietFlag bool) {
-	var files, debris []string
+// checkPaths checks multiple file or directory roots in one aggregate run.
+func checkPaths(roots []string, strictSyntax bool, relaxModules bool, timeout string, debugCompile bool, jsonFlag bool, quietFlag bool) {
+	ctx, _, cleanup := startCheckSpan(strings.Join(roots, " "), len(roots), timeout)
+	defer cleanup()
+	checkPathsWithContext(ctx, roots, strictSyntax, relaxModules, timeout, debugCompile, jsonFlag, quietFlag)
+}
 
-	// Walk directory to find all .ail files
-	walkErr := filepath.Walk(dir, pkg.SkipVanished(dir, func(path string, info os.FileInfo, err error) error {
-		if err != nil {
-			return err
+// collectCheckFiles expands each root (file or directory) into a deduplicated,
+// deterministic list of files to check. Argument order is preserved across
+// roots; files within each directory root are sorted lexically. Leftover
+// named-test body files (#1502) in directories are skipped and returned in
+// debris for warning.
+func collectCheckFiles(roots []string) (files []string, debris []string, err error) {
+	seen := make(map[string]bool)
+	seenDebris := make(map[string]bool)
+	for _, root := range roots {
+		info, statErr := os.Stat(root)
+		if statErr != nil {
+			return nil, debris, fmt.Errorf("cannot access '%s': %w", root, statErr)
 		}
-		if !info.IsDir() && strings.HasSuffix(path, ".ail") {
-			// Leftover `ailang test` body copies (#1502) duplicate a test module.
-			if pkg.IsNamedTestBodyFile(info.Name()) {
-				debris = append(debris, path)
-				return nil
+		if !info.IsDir() {
+			key := filepath.Clean(root)
+			if !seen[key] {
+				seen[key] = true
+				files = append(files, root)
 			}
-			files = append(files, path)
+			continue
 		}
-		return nil
-	}))
-	warnNamedTestDebris(debris)
+		var dirFiles []string
+		walkErr := filepath.Walk(root, pkg.SkipVanished(root, func(path string, fi os.FileInfo, werr error) error {
+			if werr != nil {
+				return werr
+			}
+			if !fi.IsDir() && strings.HasSuffix(path, ".ail") {
+				// Leftover `ailang test` body copies (#1502) duplicate a test module.
+				if pkg.IsNamedTestBodyFile(fi.Name()) {
+					dkey := filepath.Clean(path)
+					if !seenDebris[dkey] {
+						seenDebris[dkey] = true
+						debris = append(debris, path)
+					}
+					return nil
+				}
+				dirFiles = append(dirFiles, path)
+			}
+			return nil
+		}))
+		if walkErr != nil {
+			return nil, debris, fmt.Errorf("cannot walk directory '%s': %w", root, walkErr)
+		}
+		sort.Strings(dirFiles)
+		for _, p := range dirFiles {
+			key := filepath.Clean(p)
+			if !seen[key] {
+				seen[key] = true
+				files = append(files, p)
+			}
+		}
+	}
+	return files, debris, nil
+}
 
-	if walkErr != nil {
-		fmt.Fprintf(os.Stderr, "%s: cannot walk directory '%s': %v\n", red("Error"), dir, walkErr)
+// checkPathsWithContext checks all .ail files across one or more file/directory
+// roots with telemetry. Single-directory invocations keep their exact v1.0.0
+// banner and JSON `file` value.
+func checkPathsWithContext(ctx context.Context, roots []string, strictSyntax bool, relaxModules bool, timeout string, debugCompile bool, jsonFlag bool, quietFlag bool) {
+	files, debris, collectErr := collectCheckFiles(roots)
+	warnNamedTestDebris(debris)
+	if collectErr != nil {
+		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), collectErr)
 		os.Exit(1)
 	}
 
-	// Handle empty directory
+	// Suppress warnings in JSON/quiet mode so they don't pollute output
+	if jsonFlag || quietFlag {
+		os.Setenv("AILANG_QUIET_WARNINGS", "1")
+	}
+
+	// Handle empty target set
 	if len(files) == 0 {
 		if !jsonFlag && !quietFlag {
-			fmt.Printf("%s No .ail files found in %s\n", yellow("⚠"), dir)
+			if len(roots) == 1 {
+				fmt.Printf("%s No .ail files found in %s\n", yellow("⚠"), roots[0])
+			} else {
+				fmt.Printf("%s No .ail files found across %d targets\n", yellow("⚠"), len(roots))
+			}
 		}
 		return
 	}
 
-	// Sort files for deterministic ordering
-	sort.Strings(files)
-
 	if !jsonFlag && !quietFlag {
-		fmt.Printf("%s Checking %d .ail files in %s...\n\n", cyan("→"), len(files), dir)
-		// Once per directory check: warn if this project's lock was cut by a
+		if len(roots) == 1 {
+			fmt.Printf("%s Checking %d .ail files in %s...\n\n", cyan("→"), len(files), roots[0])
+		} else {
+			fmt.Printf("%s Checking %d .ail files across %d targets...\n\n", cyan("→"), len(files), len(roots))
+		}
+		// Once per aggregate check: warn if this project's lock was cut by a
 		// different ailang release than the running binary (toolchain skew).
-		warnToolchainSkew(dir)
+		warnToolchainSkew(roots[0])
 	}
 
 	// Track results
@@ -581,6 +650,16 @@ func checkDirectoryWithContext(ctx context.Context, dir string, strictSyntax boo
 			RelaxModules:     relaxModulesEffective,
 			DebugCompile:     debugCompile,
 		}
+		if checkFixMode {
+			if applied, fixErr := runCheckFix(file, cfg); fixErr == nil && applied > 0 {
+				if !jsonFlag && !quietFlag {
+					fmt.Printf("  %s Applied %d mechanical fix(es) to %s\n", green("✓"), applied, file)
+				}
+				if refreshed, readErr := os.ReadFile(file); readErr == nil {
+					content = refreshed
+				}
+			}
+		}
 		src := pipeline.Source{
 			Code:     string(content),
 			Filename: file,
@@ -604,6 +683,9 @@ func checkDirectoryWithContext(ctx context.Context, dir string, strictSyntax boo
 			case <-time.After(timeoutDuration):
 				errors = append(errors, fmt.Sprintf("%s: timed out after %s", file, timeout))
 				failed++
+				if !jsonFlag && !quietFlag {
+					fmt.Printf("  %s %s\n", red("✗"), file)
+				}
 				continue
 			}
 		} else {
@@ -614,6 +696,9 @@ func checkDirectoryWithContext(ctx context.Context, dir string, strictSyntax boo
 			errors = append(errors, fmt.Sprintf("%s: %v", file, checkErr))
 			causes[len(errors)-1] = checkErr
 			failed++
+			if !jsonFlag && !quietFlag {
+				fmt.Printf("  %s %s\n", red("✗"), file)
+			}
 			continue
 		}
 
@@ -635,13 +720,17 @@ func checkDirectoryWithContext(ctx context.Context, dir string, strictSyntax boo
 
 	// Print summary
 	if jsonFlag {
-		// JSON output for directory check
+		// JSON output for directory / multi-path check
 		jsonErrors := make([]checkJSONError, 0, len(errors))
 		for i, e := range errors {
 			jsonErrors = append(jsonErrors, errorEntryFor(e, causes[i]))
 		}
+		targetLabel := roots[0]
+		if len(roots) > 1 {
+			targetLabel = strings.Join(roots, " ")
+		}
 		outputCheckJSON(checkJSONOutput{
-			File:       dir,
+			File:       targetLabel,
 			Passed:     failed == 0,
 			ErrorCount: len(errors),
 			Errors:     jsonErrors,

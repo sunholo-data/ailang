@@ -2,6 +2,7 @@ package format
 
 import (
 	"fmt"
+	"sort"
 	"unicode/utf8"
 
 	"github.com/sunholo-data/ailang/internal/ast"
@@ -41,13 +42,22 @@ func envErr(kind, format string, args ...any) *EnvelopeError {
 	return &EnvelopeError{Kind: kind, Msg: fmt.Sprintf(format, args...)}
 }
 
+// byteSpan is a half-open byte range [start, end) in normalized source.
+type byteSpan struct {
+	start, end int
+}
+
 // Envelope holds the per-file structural index derived from the normalized
 // source bytes.
 type Envelope struct {
-	src       string                // normalized source
-	lineStart []int                 // byte offset of the first byte of each 1-based line (lineStart[0] unused)
-	comments  []lexer.Comment       // every real comment, ascending
-	regions   []lexer.LiteralRegion // literal regions, ascending, non-overlapping
+	src          string                // normalized source
+	lineStart    []int                 // byte offset of the first byte of each 1-based line (lineStart[0] unused)
+	comments     []lexer.Comment       // every real comment, ascending
+	regions      []lexer.LiteralRegion // literal regions, ascending, non-overlapping
+	holes        []byteSpan            // interpolation-hole interiors, ascending, non-overlapping
+	strSpans     []byteSpan            // merged string/quasiquote spans (regions + holes), ascending, non-overlapping
+	nonCode      []byteSpan            // merged strSpans + comments, ascending, non-overlapping
+	bracketMatch map[int]int           // lazily built O(N) map: opening bracket byte -> matching closing bracket byte
 }
 
 // NewEnvelope builds the envelope for source. The source is normalized here (the
@@ -63,9 +73,12 @@ func NewEnvelope(source []byte) (*Envelope, error) {
 		regions:  regions,
 	}
 	e.buildLineStarts()
+	e.holes = e.computeInterpolationHoles()
 	if err := e.checkInterpolationCarveOut(); err != nil {
 		return nil, err
 	}
+	e.strSpans = e.computeStringSpans()
+	e.nonCode = e.computeNonCodeSpans()
 	return e, nil
 }
 
@@ -126,17 +139,32 @@ func (e *Envelope) AnchorOf(p ast.Pos) (int, error) {
 }
 
 // regionContaining returns the literal region whose half-open range contains
-// off, or nil. Regions are ascending and non-overlapping, so a linear scan is
-// correct; callers convert few anchors per file so this is not hot.
+// off, or nil. Regions are ascending and non-overlapping, so binary search is
+// exact and O(log R).
 func (e *Envelope) regionContaining(off int) *lexer.LiteralRegion {
-	for i := range e.regions {
-		r := &e.regions[i]
-		if off >= r.Start && off < r.End {
-			return r
-		}
-		if r.Start > off {
-			break
-		}
+	i := sort.Search(len(e.regions), func(i int) bool { return e.regions[i].End > off })
+	if i < len(e.regions) && off >= e.regions[i].Start {
+		return &e.regions[i]
+	}
+	return nil
+}
+
+// commentContaining returns the comment whose half-open range contains off, or
+// nil. Comments are ascending and non-overlapping, so binary search is O(log C).
+func (e *Envelope) commentContaining(off int) *lexer.Comment {
+	i := sort.Search(len(e.comments), func(i int) bool { return e.comments[i].End > off })
+	if i < len(e.comments) && off >= e.comments[i].Start {
+		return &e.comments[i]
+	}
+	return nil
+}
+
+// spanContaining returns the span in a sorted, non-overlapping slice whose
+// half-open range [start, end) contains off, or nil. O(log N).
+func spanContaining(spans []byteSpan, off int) *byteSpan {
+	i := sort.Search(len(spans), func(i int) bool { return spans[i].end > off })
+	if i < len(spans) && off >= spans[i].start {
+		return &spans[i]
 	}
 	return nil
 }
@@ -151,46 +179,70 @@ func (e *Envelope) regionContaining(off int) *lexer.LiteralRegion {
 // can never occur inside a string span except in an interpolation hole, which is
 // refused fail-closed (checkInterpolationCarveOut), so opacity here is safe.
 func (e *Envelope) inStringSpan(off int) bool {
-	for _, sp := range e.stringSpans() {
-		if off >= sp.start && off < sp.end {
-			return true
-		}
-	}
-	return false
+	return spanContaining(e.strSpans, off) != nil
 }
 
-// stringSpans merges the literal-region map plus interpolation holes into the
-// full outer byte span of each string/quasiquote literal. Adjacent regions
+// inNonCodeSpan reports whether byte offset off lies inside any string/quasiquote
+// literal span OR any comment span.
+func (e *Envelope) inNonCodeSpan(off int) bool {
+	return spanContaining(e.nonCode, off) != nil
+}
+
+// nonCodeSpanContaining returns the merged non-code span (string literal or
+// comment) containing off, or nil if off is a code byte.
+func (e *Envelope) nonCodeSpanContaining(off int) *byteSpan {
+	return spanContaining(e.nonCode, off)
+}
+
+// computeStringSpans merges the literal-region map plus interpolation holes into
+// the full outer byte span of each string/quasiquote literal. Adjacent regions
 // separated only by an interpolation hole (a region End that abuts a `${` and the
 // hole running to the next region Start) belong to the SAME string and merge into
-// one span.
-func (e *Envelope) stringSpans() []interpHole {
-	holes := e.interpolationHoles()
-	// Collect all region + hole intervals, then merge touching/overlapping ones.
-	intervals := make([]interpHole, 0, len(e.regions)+len(holes))
+// one span. Called once in NewEnvelope.
+func (e *Envelope) computeStringSpans() []byteSpan {
+	intervals := make([]byteSpan, 0, len(e.regions)+len(e.holes))
 	for _, r := range e.regions {
-		intervals = append(intervals, interpHole{start: r.Start, end: r.End})
+		intervals = append(intervals, byteSpan{start: r.Start, end: r.End})
 	}
-	for _, h := range holes {
+	for _, h := range e.holes {
 		// A hole's `${` and `}` delimiters bracket it; extend the hole interval to
 		// include them so it touches the adjacent regions and merges.
 		start := h.start - 2 // include `${`
 		if start < 0 {
 			start = 0
 		}
-		intervals = append(intervals, interpHole{start: start, end: h.end + 1}) // include `}`
+		intervals = append(intervals, byteSpan{start: start, end: h.end + 1}) // include `}`
 	}
+	return mergeSpans(intervals)
+}
+
+// computeNonCodeSpans merges strSpans and comments into a single sorted,
+// non-overlapping slice of non-code byte spans. Called once in NewEnvelope.
+func (e *Envelope) computeNonCodeSpans() []byteSpan {
+	if len(e.strSpans) == 0 && len(e.comments) == 0 {
+		return nil
+	}
+	intervals := make([]byteSpan, 0, len(e.strSpans)+len(e.comments))
+	intervals = append(intervals, e.strSpans...)
+	for _, c := range e.comments {
+		intervals = append(intervals, byteSpan{start: c.Start, end: c.End})
+	}
+	return mergeSpans(intervals)
+}
+
+// mergeSpans sorts intervals by start and merges any overlapping or touching
+// intervals into a minimal ascending non-overlapping slice.
+func mergeSpans(intervals []byteSpan) []byteSpan {
 	if len(intervals) == 0 {
 		return nil
 	}
-	// Sort by start (regions are already ascending; holes interleave). Simple
-	// insertion is fine for the small counts involved.
-	for i := 1; i < len(intervals); i++ {
-		for j := i; j > 0 && intervals[j].start < intervals[j-1].start; j-- {
-			intervals[j], intervals[j-1] = intervals[j-1], intervals[j]
+	sort.Slice(intervals, func(i, j int) bool {
+		if intervals[i].start != intervals[j].start {
+			return intervals[i].start < intervals[j].start
 		}
-	}
-	merged := []interpHole{intervals[0]}
+		return intervals[i].end < intervals[j].end
+	})
+	merged := []byteSpan{intervals[0]}
 	for _, iv := range intervals[1:] {
 		last := &merged[len(merged)-1]
 		if iv.start <= last.end {
@@ -206,50 +258,37 @@ func (e *Envelope) stringSpans() []interpHole {
 
 // checkInterpolationCarveOut enforces BINDING CONSTRAINT 2: if any comment falls
 // inside a `${...}` interpolation hole, the whole file is refused fail-closed.
-// The collector reports interior comments as real comments whose spans lie
-// OUTSIDE every literal region but INSIDE the byte span of an enclosing string
-// literal (between its opening and closing quote). We detect that condition by
-// checking whether a code-level comment sits between a literal region that ends
-// with an open interpolation and the region that resumes after it — operationally,
-// a comment whose Start lies strictly between the first and last literal-region
-// boundaries of a single string that contains a hole.
-//
-// Simpler and exact: a comment is "interior to an interpolation" iff it is NOT
-// inside a literal region (it is code) BUT it is bracketed by literal regions on
-// BOTH sides that belong to the same string literal — i.e. there is a region
-// ending at or before the comment AND a region starting at or after the comment,
-// with no newline-delimited top-level code between... which is fragile. Instead
-// we reconstruct interpolation spans directly from the region map.
+// Both e.comments and e.holes are sorted ascending and non-overlapping, so a
+// linear two-pointer scan is exact and O(C + H).
 func (e *Envelope) checkInterpolationCarveOut() error {
-	holes := e.interpolationHoles()
+	hi := 0
 	for _, c := range e.comments {
-		for _, h := range holes {
-			if c.Start >= h.start && c.Start < h.end {
-				return envErr("interp-comment",
-					"comment inside string interpolation ${...} at byte %d is not supported by ailang fmt", c.Start)
-			}
+		for hi < len(e.holes) && e.holes[hi].end <= c.Start {
+			hi++
+		}
+		if hi < len(e.holes) && c.Start >= e.holes[hi].start && c.Start < e.holes[hi].end {
+			return envErr("interp-comment",
+				"comment inside string interpolation ${...} at byte %d is not supported by ailang fmt", c.Start)
 		}
 	}
 	return nil
 }
 
-// interpHole is the byte range strictly between a literal segment that abuts a
-// `${` and the literal segment that resumes at the matching `}`.
-type interpHole struct {
-	start, end int
-}
-
-// interpolationHoles reconstructs, from the source and region map, the byte
-// ranges of interpolation-hole interiors. A hole exists wherever a literal
+// computeInterpolationHoles reconstructs, from the source and region map, the
+// byte ranges of interpolation-hole interiors. A hole exists wherever a literal
 // region is immediately followed (at its End byte) by a `{` in the source (the
 // collector's pushRegion includes the `$` but stops before the `{`), running to
 // the byte where the next literal region of the same string resumes.
 //
 // Rather than pair regions heuristically, we scan the source: every `${` at a
 // byte position that is the End of a literal region opens a hole; the matching
-// `}` (brace-depth aware, skipping nested literals via the region map) closes it.
-func (e *Envelope) interpolationHoles() []interpHole {
-	var holes []interpHole
+// `}` (brace-depth aware, skipping nested literals via the region map and
+// comments via the comment map) closes it.
+func (e *Envelope) computeInterpolationHoles() []byteSpan {
+	if len(e.regions) == 0 {
+		return nil
+	}
+	var holes []byteSpan
 	// Set of region-end offsets for O(1) "does a region end here?" checks.
 	regionEnd := make(map[int]bool, len(e.regions))
 	for _, r := range e.regions {
@@ -261,7 +300,7 @@ func (e *Envelope) interpolationHoles() []interpHole {
 			// Hole opens after the `{`.
 			holeStart := i + 2
 			end := e.matchInterpClose(holeStart)
-			holes = append(holes, interpHole{start: holeStart, end: end})
+			holes = append(holes, byteSpan{start: holeStart, end: end})
 			i = end
 			continue
 		}
@@ -322,7 +361,7 @@ func (e *Envelope) WidenLeft(minAnchor, parentOpen int) int {
 			break
 		}
 		// Never widen into a literal region or comment.
-		if e.inStringSpan(j) {
+		if e.inNonCodeSpan(j) {
 			break
 		}
 		c := e.src[j]
@@ -351,52 +390,70 @@ func (e *Envelope) WidenLeft(minAnchor, parentOpen int) int {
 }
 
 // matchBracket returns the byte offset of the closing bracket matching an opening
-// bracket at open, doing byte-level matching over CODE bytes only (literal-region
-// and interpolation-hole interiors are skipped via stringSpans). Returns -1 if
-// unbalanced.
+// bracket at open, doing byte-level matching over CODE bytes only (literal-region,
+// interpolation-hole, and comment interiors are skipped via nonCode). Returns -1
+// if unbalanced or if open is not a code-level opening bracket.
 func (e *Envelope) matchBracket(open int) int {
-	var close byte
+	if open < 0 || open >= len(e.src) {
+		return -1
+	}
 	switch e.src[open] {
-	case '[':
-		close = ']'
-	case '(':
-		close = ')'
-	case '{':
-		close = '}'
+	case '[', '(', '{':
 	default:
 		return -1
 	}
-	depth := 0
-	i := open
-	for i < len(e.src) {
-		if e.inStringSpan(i) {
-			// Jump past the string span.
-			i = e.skipStringSpanFrom(i)
-			continue
-		}
-		c := e.src[i]
-		if c == e.src[open] {
-			depth++
-		} else if c == close {
-			depth--
-			if depth == 0 {
-				return i
-			}
-		}
-		i++
+	if e.bracketMatch == nil {
+		e.buildBracketMatch()
+	}
+	if closeIdx, ok := e.bracketMatch[open]; ok {
+		return closeIdx
 	}
 	return -1
 }
 
-// skipStringSpanFrom returns the byte offset just past the string span containing
-// off, or off+1 if off is not in a span.
-func (e *Envelope) skipStringSpanFrom(off int) int {
-	for _, sp := range e.stringSpans() {
-		if off >= sp.start && off < sp.end {
-			return sp.end
+// buildBracketMatch computes matching closing offsets for all code-level opening
+// brackets in a single O(N) pass, skipping all non-code spans (strings and
+// comments). Separate per-delimiter stacks preserve exact per-bracket-type
+// matching semantics.
+func (e *Envelope) buildBracketMatch() {
+	e.bracketMatch = make(map[int]int)
+	var parens, brackets, braces []int
+	ncIdx := 0
+	n := len(e.src)
+	for i := 0; i < n; {
+		for ncIdx < len(e.nonCode) && e.nonCode[ncIdx].end <= i {
+			ncIdx++
 		}
+		if ncIdx < len(e.nonCode) && i >= e.nonCode[ncIdx].start {
+			i = e.nonCode[ncIdx].end
+			ncIdx++
+			continue
+		}
+		switch e.src[i] {
+		case '(':
+			parens = append(parens, i)
+		case ')':
+			if k := len(parens); k > 0 {
+				e.bracketMatch[parens[k-1]] = i
+				parens = parens[:k-1]
+			}
+		case '[':
+			brackets = append(brackets, i)
+		case ']':
+			if k := len(brackets); k > 0 {
+				e.bracketMatch[brackets[k-1]] = i
+				brackets = brackets[:k-1]
+			}
+		case '{':
+			braces = append(braces, i)
+		case '}':
+			if k := len(braces); k > 0 {
+				e.bracketMatch[braces[k-1]] = i
+				braces = braces[:k-1]
+			}
+		}
+		i++
 	}
-	return off + 1
 }
 
 // wordEndingAt returns the identifier/keyword word ending exclusively at `end`
@@ -438,13 +495,18 @@ func isModifierKeyword(kw string) bool {
 
 // matchInterpClose returns the byte offset of the matching `}` for a hole opened
 // at holeStart (one past `${`), tracking brace depth and skipping literal regions
-// (nested strings) so a `}` inside a nested string does not close the hole.
+// (nested strings) and comments so a `}` inside a nested string or comment does
+// not close the hole prematurely.
 func (e *Envelope) matchInterpClose(holeStart int) int {
 	depth := 1
 	i := holeStart
 	for i < len(e.src) {
 		if r := e.regionContaining(i); r != nil {
 			i = r.End
+			continue
+		}
+		if c := e.commentContaining(i); c != nil {
+			i = c.End
 			continue
 		}
 		switch e.src[i] {

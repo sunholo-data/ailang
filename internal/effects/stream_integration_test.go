@@ -20,7 +20,7 @@ func TestIntegration_StdinWithSelectEvents(t *testing.T) {
 	handler := &testHandler{stopAfter: 0} // Don't stop; let EOF close
 	fnCaller := mockFnCaller(handler)
 
-	err := selectEventsLoop(
+	reason, err := selectEventsLoop(
 		[]EventSource{stdinSrc},
 		&eval.UnitValue{},
 		fnCaller,
@@ -29,6 +29,9 @@ func TestIntegration_StdinWithSelectEvents(t *testing.T) {
 	)
 	if err != nil {
 		t.Fatalf("selectEventsLoop error: %v", err)
+	}
+	if reason.kind != "AllSourcesClosed" {
+		t.Errorf("reason = %q, want AllSourcesClosed", reason.kind)
 	}
 
 	expected := []string{
@@ -61,7 +64,7 @@ func TestIntegration_StdinPriorityOverMock(t *testing.T) {
 	handler := &testHandler{stopAfter: 2}
 	fnCaller := mockFnCaller(handler)
 
-	err := selectEventsLoop(
+	_, err := selectEventsLoop(
 		[]EventSource{mockSrc, stdinSrc},
 		&eval.UnitValue{},
 		fnCaller,
@@ -95,7 +98,7 @@ func TestIntegration_HandlerStopsOnFalse(t *testing.T) {
 	handler := &testHandler{stopAfter: 1} // Stop after first event
 	fnCaller := mockFnCaller(handler)
 
-	err := selectEventsLoop(
+	reason, err := selectEventsLoop(
 		[]EventSource{src},
 		&eval.UnitValue{},
 		fnCaller,
@@ -104,6 +107,9 @@ func TestIntegration_HandlerStopsOnFalse(t *testing.T) {
 	)
 	if err != nil {
 		t.Fatalf("selectEventsLoop error: %v", err)
+	}
+	if reason.kind != "HandlerStopped" {
+		t.Errorf("reason = %q, want HandlerStopped", reason.kind)
 	}
 
 	if len(handler.events) != 1 {

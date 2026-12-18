@@ -18,7 +18,7 @@ func TestSelectEventsClosedSourceDoesNotConsumeOtherSourceOutput(t *testing.T) {
 		}
 	}()
 	handler := &testHandler{}
-	if err := selectEventsLoop([]EventSource{closed, active}, &eval.UnitValue{}, mockFnCaller(handler), time.Second, 3*time.Second); err != nil {
+	if _, err := selectEventsLoop([]EventSource{closed, active}, &eval.UnitValue{}, mockFnCaller(handler), time.Second, 3*time.Second); err != nil {
 		t.Fatal(err)
 	}
 	if handler.count != messages {
