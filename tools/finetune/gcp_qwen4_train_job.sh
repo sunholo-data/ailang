@@ -8,8 +8,8 @@ WORK_DIR="${WORK_DIR:-/var/lib/ailang-finetune}"
 mkdir -p "$WORK_DIR/logs" "$WORK_DIR/tmp" "$WORK_DIR/hf_cache"
 export HF_HOME="$WORK_DIR/hf_cache"
 export TMPDIR="$WORK_DIR/tmp"
-export HF_HUB_ENABLE_HF_TRANSFER=1
-export PYTORCH_CUDA_ALLOC_CONF="expandable_segments:True"
+export HF_XET_HIGH_PERFORMANCE=1
+export PYTORCH_ALLOC_CONF="expandable_segments:True"
 export TOKENIZERS_PARALLELISM="false"
 
 JOB_LOG="$WORK_DIR/logs/job.log"
@@ -169,7 +169,7 @@ if "$PY" -m venv --system-site-packages "$WORK_DIR/venv" 2>/dev/null; then
 fi
 
 "$PY" -m pip install --upgrade --quiet \
-  tiktoken hf_transfer huggingface_hub accelerate safetensors sentencepiece protobuf jinja2 pyyaml regex requests tqdm packaging gguf
+  tiktoken xgrammar pillow huggingface_hub accelerate safetensors sentencepiece protobuf jinja2 pyyaml regex requests tqdm packaging gguf
 "$PY" -m pip install --upgrade --quiet \
   "git+https://github.com/huggingface/transformers.git" \
   "git+https://github.com/huggingface/peft.git"

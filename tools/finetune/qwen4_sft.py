@@ -610,12 +610,22 @@ def _load_hf_causal_or_vlm(model_id: str, **kwargs: Any) -> Any:
     return AutoModelForCausalLM.from_pretrained(model_id, **kwargs)
 
 
+def _ensure_optional_tokenizer_deps() -> None:
+    """Stub SGLang-only xgrammar hook if wheel absent so HF check_imports() never aborts."""
+    import importlib.util, types
+    if importlib.util.find_spec("xgrammar") is None and "xgrammar" not in sys.modules:
+        mod = types.ModuleType("xgrammar")
+        mod.TokenizerInfo = object  # type: ignore[attr-defined]
+        sys.modules["xgrammar"] = mod
+
+
 def run_training(args: argparse.Namespace) -> dict[str, Any]:
     """Run cloud QLoRA or multi-GPU BF16 LoRA training with 3D expert target_parameters & step-1 grad guard."""
     import torch
     from peft import LoraConfig, PeftModel, get_peft_model, prepare_model_for_kbit_training
     from transformers import AutoProcessor, AutoTokenizer, BitsAndBytesConfig, Trainer, TrainingArguments
 
+    _ensure_optional_tokenizer_deps()
     tok = ensure_qwen4_thinking_template(AutoTokenizer.from_pretrained(args.base_model, trust_remote_code=True))
     tok.pad_token_id = tok.eos_token_id if tok.pad_token_id is None else tok.pad_token_id
     os.makedirs(args.output_dir, exist_ok=True)
