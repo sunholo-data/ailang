@@ -16,6 +16,7 @@ package factory
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/sunholo-data/ailang/internal/ai"
 	"github.com/sunholo-data/ailang/internal/ai/anthropic"
@@ -56,6 +57,7 @@ type options struct {
 	gcpProject   string
 	gcpLocation  string
 	noADC        bool
+	httpTimeout  time.Duration
 	configDriven func(name string) ai.Provider
 	frozen       *frozenConfiguration
 }
@@ -93,6 +95,16 @@ func WithGCPLocation(l string) Option {
 // never silently bill the developer's gcloud project.
 func WithNoADC(disable bool) Option { return func(o *options) { o.noADC = o.noADC || disable } }
 
+// WithHTTPTimeout overrides the HTTP client timeout for constructed providers.
+// Non-positive values are ignored (AILANG_AI_TIMEOUT or the provider's default applies).
+func WithHTTPTimeout(d time.Duration) Option {
+	return func(o *options) {
+		if d > 0 {
+			o.httpTimeout = d
+		}
+	}
+}
+
 // WithConfigDriven supplies the registry lookup for names that are not
 // built-in (M-AI-PROVIDER-CONFIG [[ai_provider]] blocks). Built-ins win on a
 // name collision (D4). Without it an unknown name is an error.
@@ -118,6 +130,10 @@ func New(name string, opts ...Option) (*Client, error) {
 	for _, opt := range opts {
 		opt(&o)
 	}
+	timeout, err := o.resolvedHTTPTimeout()
+	if err != nil {
+		return nil, err
+	}
 	typ := ai.ProviderFromString(name)
 
 	switch typ {
@@ -136,6 +152,9 @@ func New(name string, opts ...Option) (*Client, error) {
 		var copts []openai.ClientOption
 		if baseURL != "" {
 			copts = append(copts, openai.WithBaseURL(baseURL))
+		}
+		if timeout > 0 {
+			copts = append(copts, openai.WithHTTPTimeout(timeout))
 		}
 		lane := LaneAPIKey
 		if key == "" {
@@ -165,6 +184,9 @@ func New(name string, opts ...Option) (*Client, error) {
 		if o.baseURL != "" {
 			copts = append(copts, chatgpt.WithBaseURL(o.baseURL))
 		}
+		if timeout > 0 {
+			copts = append(copts, chatgpt.WithTimeout(timeout))
+		}
 		return &Client{Provider: chatgpt.NewClient(copts...), Type: typ, Lane: LaneOAuth}, nil
 
 	case ai.ProviderLyceum, ai.ProviderZAI:
@@ -182,7 +204,11 @@ func New(name string, opts ...Option) (*Client, error) {
 				baseURL = o.endpoint(config.EnvZAIBaseURL, config.DefaultZAIBaseURL)
 			}
 		}
-		return &Client{Provider: openai.NewClient(key, openai.WithBaseURL(baseURL)), Type: typ, Lane: LaneAPIKey}, nil
+		copts := []openai.ClientOption{openai.WithBaseURL(baseURL)}
+		if timeout > 0 {
+			copts = append(copts, openai.WithHTTPTimeout(timeout))
+		}
+		return &Client{Provider: openai.NewClient(key, copts...), Type: typ, Lane: LaneAPIKey}, nil
 
 	case ai.ProviderAnthropic:
 		// The credential's lane decides the header shape: an OAuth token in
@@ -190,7 +216,7 @@ func New(name string, opts ...Option) (*Client, error) {
 		// is the single source of truth, so this cannot disagree with the
 		// cost classifier (ai.AnthropicLaneIsOAuth).
 		if key := o.key(typ); key != "" {
-			return &Client{Provider: anthropic.NewClient(key, o.anthropicOpts()...), Type: typ, Lane: LaneAPIKey}, nil
+			return &Client{Provider: anthropic.NewClient(key, o.anthropicOpts(timeout)...), Type: typ, Lane: LaneAPIKey}, nil
 		}
 		if o.apiKeyEnv != "" {
 			return nil, fmt.Errorf("%s environment variable required", o.apiKeyEnv)
@@ -203,7 +229,7 @@ func New(name string, opts ...Option) (*Client, error) {
 		if err != nil {
 			return nil, err
 		}
-		copts := o.anthropicOpts()
+		copts := o.anthropicOpts(timeout)
 		lane := LaneAPIKey
 		if cred.OAuth {
 			copts = append(copts, anthropic.WithOAuth())
@@ -221,7 +247,7 @@ func New(name string, opts ...Option) (*Client, error) {
 		// AILANG_AI_NO_ADC=1 skips the ADC lane entirely, so a missing key is
 		// a hard AuthFailed error, not a silent bill to the gcloud project.
 		if o.apiKey != "" {
-			return &Client{Provider: gemini.NewClient(o.apiKey, o.geminiOpts()...), Type: typ, Lane: LaneAPIKey}, nil
+			return &Client{Provider: gemini.NewClient(o.apiKey, o.geminiOpts(timeout)...), Type: typ, Lane: LaneAPIKey}, nil
 		}
 		noADC := o.noADC || o.envTrim(config.EnvAINoADC) == "1"
 		if noADC && o.gcpProject != "" {
@@ -230,7 +256,7 @@ func New(name string, opts ...Option) (*Client, error) {
 		var adcErr error
 		if !noADC {
 			var client *gemini.Client
-			client, adcErr = gemini.NewVertexAIClient(o.gcpProject, o.geminiOpts()...)
+			client, adcErr = gemini.NewVertexAIClient(o.gcpProject, o.geminiOpts(timeout)...)
 			if adcErr == nil {
 				return &Client{Provider: client, Type: typ, Lane: LaneADC}, nil
 			}
@@ -243,7 +269,7 @@ func New(name string, opts ...Option) (*Client, error) {
 			key = o.env(config.EnvGeminiAPIKey)
 		}
 		if key != "" {
-			return &Client{Provider: gemini.NewClient(key, o.geminiOpts()...), Type: typ, Lane: LaneAPIKey}, nil
+			return &Client{Provider: gemini.NewClient(key, o.geminiOpts(timeout)...), Type: typ, Lane: LaneAPIKey}, nil
 		}
 		if noADC {
 			return nil, ai.NewAIError(ai.CodeAuthFailed, fmt.Sprintf(
@@ -272,6 +298,9 @@ func New(name string, opts ...Option) (*Client, error) {
 		} else if o.baseURL != "" {
 			copts = append(copts, ollama.WithEndpoint(o.baseURL))
 		}
+		if timeout > 0 {
+			copts = append(copts, ollama.WithHTTPTimeout(timeout))
+		}
 		client, err := ollama.NewClient(copts...)
 		if err != nil {
 			return nil, fmt.Errorf("failed to create Ollama client: %w", err)
@@ -286,6 +315,9 @@ func New(name string, opts ...Option) (*Client, error) {
 		var copts []openrouter.ClientOption
 		if o.baseURL != "" {
 			copts = append(copts, openrouter.WithBaseURL(o.baseURL))
+		}
+		if timeout > 0 {
+			copts = append(copts, openrouter.WithHTTPTimeout(timeout))
 		}
 		return &Client{Provider: openrouter.NewClient(key, copts...), Type: typ, Lane: LaneAPIKey}, nil
 	}
@@ -325,14 +357,33 @@ func (o *options) requireKey(typ ai.ProviderType) (string, error) {
 	return "", fmt.Errorf("%s environment variable required", o.keyEnv(typ))
 }
 
-func (o *options) anthropicOpts() []anthropic.ClientOption {
-	if o.baseURL != "" {
-		return []anthropic.ClientOption{anthropic.WithBaseURL(o.baseURL)}
+func (o *options) resolvedHTTPTimeout() (time.Duration, error) {
+	if o.httpTimeout > 0 {
+		return o.httpTimeout, nil
 	}
-	return nil
+	raw := o.envTrim(config.EnvAITimeout)
+	if raw == "" {
+		return 0, nil
+	}
+	d, err := config.ParseAITimeout(raw)
+	if err != nil {
+		return 0, fmt.Errorf("%s: %w", config.EnvAITimeout, err)
+	}
+	return d, nil
 }
 
-func (o *options) geminiOpts() []gemini.ClientOption {
+func (o *options) anthropicOpts(timeout time.Duration) []anthropic.ClientOption {
+	var opts []anthropic.ClientOption
+	if o.baseURL != "" {
+		opts = append(opts, anthropic.WithBaseURL(o.baseURL))
+	}
+	if timeout > 0 {
+		opts = append(opts, anthropic.WithHTTPTimeout(timeout))
+	}
+	return opts
+}
+
+func (o *options) geminiOpts(timeout time.Duration) []gemini.ClientOption {
 	var opts []gemini.ClientOption
 	if o.baseURL != "" {
 		opts = append(opts, gemini.WithBaseURL(o.baseURL))
@@ -342,6 +393,9 @@ func (o *options) geminiOpts() []gemini.ClientOption {
 	}
 	if o.gcpLocation != "" {
 		opts = append(opts, gemini.WithLocation(o.gcpLocation))
+	}
+	if timeout > 0 {
+		opts = append(opts, gemini.WithHTTPTimeout(timeout))
 	}
 	return opts
 }

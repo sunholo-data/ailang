@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"sync"
+	"time"
 
 	"github.com/sunholo-data/ailang/internal/ai"
 	"github.com/sunholo-data/ailang/internal/config"
@@ -154,12 +155,31 @@ func WithHTTPClient(client *http.Client) ClientOption {
 	}
 }
 
+// WithHTTPTimeout overrides the HTTP client timeout. Non-positive values are ignored.
+func WithHTTPTimeout(d time.Duration) ClientOption {
+	return func(c *Client) {
+		if d > 0 {
+			cp := *c.httpClient
+			cp.Timeout = d
+			c.httpClient = &cp
+		}
+	}
+}
+
+// HTTPTimeout returns the timeout configured on the underlying HTTP client.
+func (c *Client) HTTPTimeout() time.Duration {
+	if c.httpClient == nil {
+		return 0
+	}
+	return c.httpClient.Timeout
+}
+
 // NewClient creates a new OpenRouter client.
 func NewClient(apiKey string, opts ...ClientOption) *Client {
 	c := &Client{
 		apiKey:     apiKey,
 		baseURL:    defaultBaseURL,
-		httpClient: http.DefaultClient,
+		httpClient: ai.NewDefaultHTTPClient(),
 	}
 	for _, opt := range opts {
 		opt(c)
