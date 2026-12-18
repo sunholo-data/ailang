@@ -90,11 +90,11 @@ Constraints found while checking:
 
 ---
 
+## STATUS 2026-12-18 — Iteration 5: Landed Clause 5 untrained base-model watch manifest (`symbiosis_base_candidates.json`), controlled Motoko/standard untrained registry lanes (`motoko-local-inkling-2-mini`, `ollama-inkling-2-mini`, `motoko-local-gemma4-12b` in `models.yml`), pure-AILANG 4-gate entry & `anchor_v1` anchored-ELO analyzer (`tools/symbiosis_base_watch/*.ail`, `D-6`; matches Go `FitFromTrialsAnchored` within `< 0.1` ELO, closing `eval-elo`'s unanchored `--agent` gap), and durable rig runner (`base_model_entry_gate.sh`, `4/4` Python + Go tests passing). Hardware fit/shape verified from banked specs (`GREEN`: `~22 GB <= 50 GB`, `3.4B <= 8B` active); live Ollama prefix-cache re-probe, MLX looped-MoE LoRA check, and solo Motoko Held-Out Core ELO delta UNMEASURED in World — awaiting `[GPU-NEEDED]` rig run. Next: queue item 7 (`[NEXT]` — World episodes as a labelled data source + ACP transcript parser).
+
 ## STATUS 2026-12-18 — Iteration 4: Landed Clause 1 three-version release manifest (`ailang_12b_releases.json` + `build_model_card.py` + `publish_ailang_12b.sh`), durable non-`/tmp` motoko session archival + `chains import-motoko` (`staleness_gate.sh`, `run_g2d_motoko.sh`), and AILANG path-filtered staleness gate (`tools/symbiosis_staleness/*.ail`, `D-6`; Go + 8 new Python tests passing; `internal/embed` base-path bug filed to `ailang-core-triage`). Paired staleness delta UNMEASURED in World — awaiting `[GPU-NEEDED]` rig run on `v1.0.0...origin/dev`. Next: queue item 4 (`[NEXT]` — clause 5 Inkling 2 Mini untrained entry check).
 
 ## STATUS 2026-12-17 — Iteration 3: Fixed all 3 Clause 3 analyzer faults (`marked/ailang-*` tag stratification, motoko v2 `ext_tool`/`ailang_check`/`BashExec {cmd,args}` verification + `WriteFile` refusal exclusion, and `pilot7d` call-only eval row accounting; 13/13 unit tests passing via `py-test-file`). Recovery rates UNMEASURED in World (`D-5`) — awaiting `[ATTENDED-RUN]` on host transcripts and `[GPU-NEEDED]` fresh Held-Out Core run with durable motoko logs. Next: queue item 3 (`[NEXT]` — clause 1 staleness gate + durable log banking).
-
-## STATUS 2026-12-15 — Iteration 2: Clause 3 tool (`tools/finetune/error_recovery_rate.py`) + 9 unit tests landed and passing (`py-test-file`). Recovery rates UNMEASURED — awaiting `[ATTENDED-RUN]` on host transcripts (D-5). Next: queue item 2 (clause 1 staleness gate).
 
 ## Background: what has been measured (2026-12-15)
 
@@ -386,7 +386,7 @@ Inherits the shared mission-control routing. Overrides, if any, are decided at a
        --bank-json .ailang/state/symbiosis/staleness_v1_0_0_to_dev.json
      ```
      Expected output: Step 1 archives 24 Held-Out Core `RunMetrics` rows (`~18/24 = 75%` expected) + 24 durable `motoko_sessions/session_*.jsonl` logs (with `manifest.json` + `ailang chains import-motoko`) + `error_recovery_heldout_core.{md,json}` under `$HOME/models/finetune/baselines/ailang-12b-v1.1.0-heldout-core/`; Step 2 detects `syntax` + `stdlib` surface changes in `v1.0.0...origin/dev`, runs `2 × 12` Held-Out Core at `HEAD` under `rig.lock`, computes `ailang eval-paired --wire=false --json`, exits `0` (report-only), and banks the Clause 1 paired-delta report in `design_docs/planned/v1_1_0/m-symbiosis-staleness-report-v1_0_2.md` (fulfilling Clause 1's *Done when*).
-4. [NEXT] **Place Inkling 2 Mini untrained**: clause 5, small. An earlier A/B exists at
+4. `[GPU-NEEDED]` **Place Inkling 2 Mini untrained**: clause 5, small. An earlier A/B exists at
    `eval_results/ab_inkling2mini_2026_11_24`; read it before planning a new run. Use the local-model-onboarding skill's
    checks first: does ollama or MLX support it, and does it fit in memory?
    - *2026-12-16 attended read (Claude):* that A/B does not separate the models. Through pi on
@@ -399,7 +399,64 @@ Inherits the shared mission-control routing. Overrides, if any, are decided at a
      next step is an anchored ELO placement of the untrained model on the held-out Core set through
      motoko, run alone (rolling-ELO rule), after the prefix-cache issue is re-checked on the current
      ollama. Whether MLX can LoRA-train a looped MoE base is not yet checked.
-5. **Contract-sliced & `iface`-inlined chess run**: clause 4, medium, `[GPU-NEEDED]`.
+   - *2026-12-18 (Iteration 5)*: Audited repo measurement code & registry (`internal/modelreg/models.yml`,
+     `cmd/ailang/eval_elo.go`, `tools/eval-elo/main.go`, `internal/eval_harness/anchor_v1.json`,
+     `.claude/skills/local-model-onboarding/SKILL.md`) and landed full Clause 5 entry-test & anchored-ELO
+     placement tooling (no GPU/Ollama calls run in World):
+     1. **Hardware fit/shape gate (measured from banked `models.yml:4486` spec)**: Inkling 2 Mini
+        (`26.4B` total / `3.4B` active looped MoE, NVFP4+MXFP8 `~20 GB` disk / `~22 GB` resident) scores
+        **`GREEN`** (`22.0 GB <= 50.0 GB` green ceiling, `74.0 GB` safe ceiling on the `128 GB` M4 Max)
+        and **`good_shape`** (`3.4B <= 8.0B` active bandwidth rule).
+     2. **Three measurement gaps closed before spending GPU hours**:
+        - *Missing Motoko untrained lanes*: `models.yml` previously had `opencode-` and `pi-inkling-2-mini`
+          (`ollama-rig/...`, which Motoko's `ai.GuessProvider` rejects!) and `pi-gemma4-12b`, with **zero**
+          Motoko lane for either untrained base (`motoko-ailang-12b` is the fine-tuned `v1.1.0` `16k`
+          `ft-compact-v1` profile, under which untrained 12B collapses to `13.9%`). Registered
+          `motoko-local-inkling-2-mini`, `ollama-inkling-2-mini`, and `motoko-local-gemma4-12b` in
+          `internal/modelreg/models.yml` (`motoko_profile: "ollama"`, `agent_model_name: "ollama/..."`,
+          `max_output_tokens: 32768`, `3.0M` work gate) so the untrained base model is the sole variable.
+        - *`eval-elo` leaves `--agent` unanchored*: `cmd/ailang/eval_elo.go:171` and `tools/eval-elo/main.go:170`
+          apply `FitFromTrialsAnchored(..., AnchorPanelV1, nil)` **only** to `mode == "standard"`, leaving
+          `--agent` on unanchored `FitFromTrials` (a solo 1-model `--agent` fit has no fixed scale!). Built
+          `tools/symbiosis_base_watch/{rules,rules_test,main}.ail` (`--caps IO,FS,Env`, `D-6`, using
+          `std/map` + `std/array`; verified in `tools/symbiosis_base_watch/watch_test.go` to match Go's
+          400-epoch `eval_harness.FitFromTrialsAnchored` on the `10/12` `anchor_v1.json` Held-Out Core
+          benchmarks within `< 0.1` ELO) plus paired `ailang eval-paired` discordant-win synthesis,
+          `D-7` brand/slug validation (`AILANG 26B-A3B` / `ailang-inkling-2-mini-26b-a3b`), 3-turn Ollama
+          prefix-cache classification, and MLX looped-MoE LoRA trainability classification.
+        - *Turnkey rig runner*: `tools/finetune/base_model_entry_gate.sh` + `tools/finetune/symbiosis_base_candidates.json`
+          (`4/4` offline tests passing in `tools/finetune/test_base_model_entry_gate.py`) runs the `.venv`
+          `mlx_lm.models` + `LoRASwitchLinear` + 3-pass shared-weight autograd check, runs a 3-turn
+          `~2.4k`-token shared-prefix Ollama probe, executes sequential solo `--parallel 1` Held-Out Core
+          Motoko arms (`motoko-local-gemma4-12b` reusable baseline + `motoko-local-inkling-2-mini`) under
+          `rig.lock`, archives `motoko_sessions/session_*.jsonl` + `ailang chains import-motoko`, and banks
+          the Clause 5 verdict. **Live Ollama prefix-cache status, rig `.venv` MLX `inkling*` architecture
+          support, and untrained Motoko ELO delta remain UNMEASURED in World.**
+   - **Exact rig command (`[GPU-NEEDED]`, runs 30s MLX + prefix-cache preflight, then sequential solo `--parallel 1` Held-Out Core Motoko placement & banks Clause 5 report)**:
+     ```bash
+     # Optional 30-second preflight first (checks .venv mlx_lm looped-MoE LoRA support + current Ollama 3-turn MLX prefix cache & resident VRAM):
+     tools/finetune/base_model_entry_gate.sh \
+       --candidate inkling-2-mini \
+       --probes-only
+
+     # Full Clause 5 untrained Motoko placement (solo --parallel 1 under rig.lock: motoko-local-gemma4-12b control -> motoko-local-inkling-2-mini candidate):
+     MOTOKO_REPO="${MOTOKO_REPO:-$HOME/dev/mk-12b}" \
+       tools/finetune/base_model_entry_gate.sh \
+       --candidate inkling-2-mini \
+       --bank-md design_docs/planned/v1_1_0/m-symbiosis-clause5-inkling2mini-placement.md \
+       --bank-json .ailang/state/symbiosis/clause5_inkling2mini.json
+     ```
+     Expected output: writes `probe_mlx_lora.json` (recording whether rig `.venv` `mlx_lm` includes an
+     `inkling*` architecture module + `LoRASwitchLinear` + 3-pass shared-weight gradients) and
+     `probe_prefix_cache.json` (recording current `ollama` version, real VRAM GB, and Turn 2/3 shared-prefix
+     re-eval ratio vs `0.40.17`'s `23/32` miss); runs `2 × 12 = 24` Held-Out Core trials solo (`--parallel 1`)
+     on `motoko-local-gemma4-12b` (banked reusably under `$HOME/models/finetune/baselines/gemma4-12b-untrained-motoko-core/`
+     with `24` `motoko_sessions/session_*.jsonl` logs imported to `chains`) followed solo by
+     `motoko-local-inkling-2-mini`; fits 400-epoch `anchor_v1` anchored ELO + `ailang eval-paired`; and banks
+     the Clause 5 report + `D-3` decision (`recommend_finetune_trial`, `placed_beats_incumbent_blocked_by_tooling`,
+     `placed_keep_incumbent`, or `blocked_prefix_cache_or_runtime` with written reason) in
+     `design_docs/planned/v1_1_0/m-symbiosis-clause5-inkling2mini-placement.md` (fulfilling Clause 5's *Done when*).
+5. `[GPU-NEEDED]` **Contract-sliced & `iface`-inlined chess run**: clause 4, medium.
    - *2026-12-16 attended Round 9 (`g2e`, Field Note 37) update*: Round 9 tested three rungs on
      `task-chess` Arm F (`4`-slot `:11436`). Task-neutralizing `motoko_agent_header()` (`motoko_agent#13`
      @ `43fd3536`) + `PILOT_LOCAL_CONCURRENCY=4` eliminated `100%` of `stream: idle timeout`s (`8+ → 0`)
@@ -420,9 +477,9 @@ Inherits the shared mission-control routing. Overrides, if any, are decided at a
    - *Next experiment for this item*: test deterministic harness pre-injection of `ailang iface --compact <deps>`
      + lead-written Z3 `requires`/`ensures` contracts + `Best-of-2/4` on leaf packages (`≤ 1,650` ELO) to measure
      how much cross-package work collapses into verified single-file synthesis without weight changes.
-6. **One compiler-graded self-training round**: clause 2, large. Generate tasks, sample the 12B on
+6. `[GPU-NEEDED]` **One compiler-graded self-training round**: clause 2, large. Generate tasks, sample the 12B on
    the rig at no cost, filter with the compiler, retrain, and run a paired eval.
-7. **World episodes as a labelled data source**: clauses 2 and 3, small design first. Specify what one
+7. [NEXT] **World episodes as a labelled data source**: clauses 2 and 3, small design first. Specify what one
    episode record gives a training or recovery row (proposal, verdict, error code, receipts, the
    PR #1024 episode summary, the ACP transcript), and which World grant lets the loop read it.
    Episodes can hold Mark's work too: excerpts stay off git until reviewed, the same rule as item 1.

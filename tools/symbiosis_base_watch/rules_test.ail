@@ -1,0 +1,139 @@
+-- Positive and negative unit tests for Symbiosis Clause 5 Base-Model Watch Rules
+
+module tools/symbiosis_base_watch/rules_test
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/string (contains)
+import tools/symbiosis_base_watch/rules (
+  isTempPath,
+  validateDurablePath,
+  evaluateHardwareFit,
+  isValidD7DisplayName,
+  validateD7Naming,
+  parseCandidateSpec,
+  parsePrefixProbeJson,
+  parseMlxProbeJson,
+  parseAnchorPanelJson,
+  parseTrialsJson,
+  fitAnchoredModelPlacement,
+  fitAnchoredPairPlacements,
+  parsePairedDeltaJson,
+  evaluateClause5Candidate,
+  renderClause5Json,
+  renderClause5Markdown
+)
+
+-- 1. Durable path checks (Fault 3b)
+export pure func checkDurablePaths() -> bool
+  tests [((), true)] {
+  isTempPath("/tmp/clause5") &&
+  isTempPath("/private/tmp/x") &&
+  isTempPath("/var/folders/ab/cd/T/y") &&
+  (isTempPath("/Users/mark/models/finetune/clause5") == false) &&
+  (match validateDurablePath("OUT_DIR", "/tmp/bad") { Err(_) => true, Ok(_) => false }) &&
+  (match validateDurablePath("OUT_DIR", "/Users/mark/models/finetune/ok") { Ok(_) => true, Err(_) => false })
+}
+
+-- 2. Hardware fit & active-param shape checks
+export pure func checkHardwareFit() -> bool
+  tests [((), true)] {
+  let ink = evaluateHardwareFit(22.0, 3.4)
+  let tightDense = evaluateHardwareFit(62.0, 27.0)
+  let over = evaluateHardwareFit(80.0, 12.0)
+  ink.tier == "GREEN" && ink.fits && ink.goodShape &&
+  tightDense.tier == "YELLOW" && tightDense.fits && (tightDense.goodShape == false) &&
+  over.tier == "RED" && (over.fits == false)
+}
+
+-- 3. D-7 cross-base naming guardrails
+export pure func checkD7Naming() -> bool
+  tests [((), true)] {
+  let good = validateD7Naming({
+    displayName: "AILANG 26B-A3B",
+    repoSlug: "ailang-inkling-2-mini-26b-a3b",
+    ollamaSlug: "marked/ailang-inkling-2-mini-26b-a3b:v1.0.0",
+    firstVersion: "v1.0.0",
+    trademarkNotice: "Inkling is a trademark of Thinking Machines Lab."
+  })
+  let leakBrand = validateD7Naming({
+    displayName: "AILANG Inkling 26B-A3B",
+    repoSlug: "ailang-inkling-2-mini-26b-a3b",
+    ollamaSlug: "marked/ailang-inkling-2-mini-26b-a3b:v1.0.0",
+    firstVersion: "v1.0.0",
+    trademarkNotice: "Inkling is a trademark of Thinking Machines Lab."
+  })
+  let wrongVer = validateD7Naming({
+    displayName: "AILANG 26B-A3B",
+    repoSlug: "ailang-inkling-2-mini-26b-a3b",
+    ollamaSlug: "marked/ailang-inkling-2-mini-26b-a3b:v1.0.0",
+    firstVersion: "v1.2.0",
+    trademarkNotice: "Inkling is a trademark of Thinking Machines Lab."
+  })
+  isValidD7DisplayName("AILANG 26B-A3B") &&
+  (match good { Ok(_) => true, Err(_) => false }) &&
+  (match leakBrand { Err(e) => contains(e, "D-7"), Ok(_) => false }) &&
+  (match wrongVer { Err(e) => contains(e, "v1.0.0"), Ok(_) => false })
+}
+
+-- 4. Prefix-cache probe classification (healthy vs 0.40.17 miss)
+export pure func checkPrefixCacheClassification() -> bool
+  tests [((), true)] {
+  let hitJson = "{\"ollama_version\":\"0.42.1\",\"turn1_prompt_eval_count\":2400,\"turn2_prompt_eval_count\":120,\"turn3_prompt_eval_count\":140,\"turn1_prompt_eval_ms\":1800.0,\"turn2_prompt_eval_ms\":110.0,\"turn3_prompt_eval_ms\":125.0,\"decode_tps\":60.8,\"hit_thinking_cap\":false}"
+  let missJson = "{\"ollama_version\":\"0.40.17\",\"turn1_prompt_eval_count\":2400,\"turn2_prompt_eval_count\":2520,\"turn3_prompt_eval_count\":2640,\"turn1_prompt_eval_ms\":1800.0,\"turn2_prompt_eval_ms\":1890.0,\"turn3_prompt_eval_ms\":1980.0,\"decode_tps\":59.5,\"hit_thinking_cap\":false}"
+  match (parsePrefixProbeJson(hitJson, 0.25, 2.5), parsePrefixProbeJson(missJson, 0.25, 2.5)) {
+    (Ok(h), Ok(m)) => h.healthy && h.status == "prefix_cache_healthy" && (m.healthy == false) && m.status == "prefix_cache_miss",
+    _ => false
+  }
+}
+
+-- 5. Anchored ELO monotone ordering on fixed anchor panel
+export pure func checkAnchoredEloOrdering() -> bool
+  tests [((), true)] {
+  let anchorRaw = "{\"version\":\"anchor_v1\",\"benchmarks\":{\"api_call_json\":1378.5,\"prompt_injection\":1657.7}}"
+  let trialsRaw = "{\"trials\":[{\"model\":\"cand\",\"id\":\"api_call_json\",\"pass\":true},{\"model\":\"cand\",\"id\":\"prompt_injection\",\"pass\":true},{\"model\":\"inc\",\"id\":\"api_call_json\",\"pass\":true},{\"model\":\"inc\",\"id\":\"prompt_injection\",\"pass\":false}]}"
+  match (parseAnchorPanelJson(anchorRaw), parseTrialsJson(trialsRaw)) {
+    (Ok(panel), Ok(ts)) => match (fitAnchoredModelPlacement(ts, panel, "cand"), fitAnchoredModelPlacement(ts, panel, "inc")) {
+      (Some(cPl), Some(iPl)) => cPl.anchoredElo > iPl.anchoredElo && cPl.anchoredBenchmarks == 2 && cPl.degenerateBoundary && (iPl.degenerateBoundary == false),
+      _ => false
+    },
+    _ => false
+  }
+}
+
+-- 6. End-to-end pure scenario runner for Go equivalence & negative-control verification
+export pure func runScenario(
+  manifestRaw: string,
+  anchorRaw: string,
+  trialsRaw: string,
+  pairedRaw: string,
+  prefixRaw: string,
+  mlxRaw: string
+) -> string =
+  match parseCandidateSpec(manifestRaw, "inkling-2-mini") {
+    Err(e) => "ERR:${e}",
+    Ok(spec) => {
+      let fit = evaluateHardwareFit(spec.residentGb, spec.activeParamsB)
+      match parsePrefixProbeJson(prefixRaw, spec.maxPrefixReevalRatio, spec.minPrefixSpeedupRatio) {
+        Err(e) => "ERR:${e}",
+        Ok(pv) => match parseMlxProbeJson(mlxRaw) {
+          Err(e) => "ERR:${e}",
+          Ok(tv) => match parseAnchorPanelJson(anchorRaw) {
+            Err(e) => "ERR:${e}",
+            Ok(panel) => match parseTrialsJson(trialsRaw) {
+              Err(e) => "ERR:${e}",
+              Ok(trials) => match parsePairedDeltaJson(pairedRaw) {
+                Err(e) => "ERR:${e}",
+                Ok(pd) => {
+                  let (cOpt, iOpt) = fitAnchoredPairPlacements(trials, panel, spec.motokoModelId, spec.incumbentMotokoModelId)
+                  let verdict = evaluateClause5Candidate(spec, fit, Some(pv), Some(tv), cOpt, iOpt, Some(pd))
+                  let md = renderClause5Markdown(spec, fit, Some(pv), Some(tv), cOpt, iOpt, Some(pd), verdict, 12, 12)
+                  if md == "" then "ERR:empty_md"
+                  else renderClause5Json(spec, fit, Some(pv), Some(tv), cOpt, iOpt, Some(pd), verdict, 12, 12)
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }

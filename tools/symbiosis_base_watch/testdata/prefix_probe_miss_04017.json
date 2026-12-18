@@ -1,0 +1,11 @@
+{
+  "ollama_version": "0.40.17",
+  "turn1_prompt_eval_count": 2480,
+  "turn2_prompt_eval_count": 2592,
+  "turn3_prompt_eval_count": 2720,
+  "turn1_prompt_eval_ms": 1750.0,
+  "turn2_prompt_eval_ms": 1840.0,
+  "turn3_prompt_eval_ms": 1930.0,
+  "decode_tps": 59.8,
+  "hit_thinking_cap": false
+}
