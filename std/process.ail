@@ -50,7 +50,7 @@ export type ProcessError =
   | Timeout(int, bytes, bytes)
   | OutputLimitExceeded(int, bytes, bytes)
   | SpawnFailed(string)
-  | AbnormalExit(int, string, bytes, bytes) deriving (Eq)
+  | AbnormalExit(int, string, bytes, bytes)
 
 -- Process output record
 -- All completed processes return this (even non-zero exit code)
