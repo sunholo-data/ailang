@@ -293,11 +293,12 @@ fp_hash_entry() {
 # prefixed with $1 (that batch reads paths relative to the top level), newline-separated. Builtins
 # only, no process per entry. The batch C-unquotes a leading `"` and drops a trailing CR, so those
 # names, newline names, and anything not a readable non-symlink regular file go to fp_hash_entry,
-# whose output goes to fd 5.
+# whose output goes to fd 5. The guard tests the path the batch would READ ($1$f): a newline in
+# the prefix would otherwise split every batch line, and the fallback re-reads that same list.
 fp_classify() {
   local f
   while IFS= read -r -d '' f; do
-    case "$f" in
+    case "$1$f" in
       *$'\n'*|\"*|*$'\r') fp_hash_entry "$f" >&5 ;;
       *) if [ -f "$f" ] && [ ! -L "$f" ] && [ -r "$f" ]; then printf '%s%s\n' "$1" "$f"
          else fp_hash_entry "$f" >&5; fi ;;

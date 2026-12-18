@@ -343,6 +343,12 @@ if [ "$N" -le 3 ]; then ok "subdirectory: $N hash-object processes"; else bad "s
 moves "subdirectory edit moves" "$TMP/fp9/sub" f9.txt
 same_as_ref "subdirectory, batch answers short" "$TMP/fp9/sub" short
 
+echo "TEST 9.11: a --workdir whose path below the top level has a newline still sees in-place edits"
+# The batch reads prefix+name, so a newline in the PREFIX splits every line; the judge of iteration
+# 207 measured an in-place edit going unseen there while the per-file code saw it.
+mkrepo "$TMP/fp11" clean; NLD="$TMP/fp11/$(printf 'sub\ndir')"; mkdir "$NLD"; manyfiles "$NLD" 3
+moves "edit under a newline-named subdirectory moves" "$NLD" f2.txt
+
 echo "TEST 9.10: end to end, a no-op run over 200 untracked files spawns a bounded number of hashes"
 mkstub ':'
 mkrepo "$TMP/fp10" clean; manyfiles "$TMP/fp10" 200; echo d > "$TMP/dfp10.txt"; : > "$TMP/fp.count"
