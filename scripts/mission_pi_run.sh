@@ -273,11 +273,45 @@ tool_open() {
   [ "${s:-0}" -gt "${e:-0}" ]
 }
 
+# One untracked entry on its own. A batched `xargs git hash-object` aborts at the first entry git
+# cannot hash (dangling symlink, nested repo shown as `dir/`, unreadable file) and hides every later
+# one, so an unhashable entry gets a stand-in that moves when it does: name, symlink target, a
+# nested repo's HEAD + porcelain. A hashable one prints exactly what the batch below prints for it.
+fp_hash_entry() {
+  git hash-object -- "$1" 2>/dev/null || {
+    printf 'unhashable %s ' "$1"
+    if [ -L "$1" ]; then readlink "$1"
+    elif [ -d "$1" ]; then
+      git -C "$1" rev-parse -q HEAD 2>/dev/null
+      git -C "$1" status --porcelain=v1 --untracked-files=all 2>/dev/null
+    fi
+    echo
+  }
+}
+
+# NUL-separated untracked paths in; out: each path ONE `git hash-object --stdin-paths` can take,
+# prefixed with $1 (that batch reads paths relative to the top level), newline-separated. Builtins
+# only, no process per entry. The batch C-unquotes a leading `"` and drops a trailing CR, so those
+# names, newline names, and anything not a readable non-symlink regular file go to fp_hash_entry,
+# whose output goes to fd 5. The guard tests the path the batch would READ ($1$f): a newline in
+# the prefix would otherwise split every batch line, and the fallback re-reads that same list.
+fp_classify() {
+  local f
+  while IFS= read -r -d '' f; do
+    case "$1$f" in
+      *$'\n'*|\"*|*$'\r') fp_hash_entry "$f" >&5 ;;
+      *) if [ -f "$f" ] && [ ! -L "$f" ] && [ -r "$f" ]; then printf '%s%s\n' "$1" "$f"
+         else fp_hash_entry "$f" >&5; fi ;;
+    esac
+  done
+}
+
 # Content fingerprint of the worktree relative to its CURRENT HEAD: what porcelain lists,
 # the bytes of every tracked change, and the bytes of every untracked file. rc!=0 = no git.
 worktree_fingerprint() {
   ( cd "$1" || exit 1
     git rev-parse --git-dir >/dev/null 2>&1 || exit 1
+    _pfx=$(git rev-parse --show-prefix 2>/dev/null) || _pfx=""
     { git status --porcelain=v1 -z --untracked-files=all
       printf '\0--diff--\0'
       if git rev-parse -q --verify HEAD >/dev/null; then
@@ -287,21 +321,22 @@ worktree_fingerprint() {
         git diff --binary --no-ext-diff --no-textconv
       fi
       printf '\0--untracked--\0'
-      # One entry at a time: a batched `xargs git hash-object` aborts at the first entry git cannot
-      # hash (dangling symlink, nested repo shown as `dir/`, unreadable file) and hides every later
-      # one. An unhashable entry gets a stand-in that moves when it does: name, symlink target,
-      # a nested repo's HEAD + porcelain.
-      git ls-files -o --exclude-standard -z | while IFS= read -r -d '' _f; do
-        git hash-object -- "$_f" 2>/dev/null || {
-          printf 'unhashable %s ' "$_f"
-          if [ -L "$_f" ]; then readlink "$_f"
-          elif [ -d "$_f" ]; then
-            git -C "$_f" rev-parse -q HEAD 2>/dev/null
-            git -C "$_f" status --porcelain=v1 --untracked-files=all 2>/dev/null
+      # A process per untracked file ran 15+ min over an evaluator's 97k scratch copies, so plain
+      # files are hashed in ONE batch (fp_classify picks them; the rest print on fd 5 meanwhile).
+      # A batch that fails or answers short (an entry vanished or went unreadable after it was
+      # classified) is redone entry by entry, which prints the same lines when every entry hashes:
+      # the fallback alone moves nothing, and nothing after a bad entry is hidden.
+      { _batch=$(git ls-files -o --exclude-standard -z | fp_classify "$_pfx")
+        if [ -n "$_batch" ]; then
+          _want=$(printf '%s\n' "$_batch" | wc -l)
+          if _sums=$(printf '%s\n' "$_batch" | git hash-object --stdin-paths 2>/dev/null) &&
+             [ -n "$_sums" ] && [ "$(printf '%s\n' "$_sums" | wc -l)" -eq "$_want" ]; then
+            printf '%s\n' "$_sums"
+          else
+            printf '%s\n' "$_batch" | while IFS= read -r _f; do fp_hash_entry "${_f#"$_pfx"}"; done
           fi
-          echo
-        }
-      done
+        fi
+      } 5>&1
     } | git hash-object --stdin )
 }
 
