@@ -84,6 +84,12 @@ func isLowerPassDictFallback(name string) bool {
 // effectful/unsupported builtin — these will be wired through the
 // evaluator in Phase 2E).
 func (fc *funcCompiler) compileBuiltinCall(e stmt.BuiltinCall) (uint8, error) {
+	// Flatten nested _concat_String / OpConcat chains into a single
+	// accumulator register using OpConcat so N-part string interpolation
+	// or concat trees use O(1) temporary registers instead of O(N) (#2315).
+	if e.Name == "_concat_String" && len(e.Args) == 2 {
+		return fc.compileStringConcatChain(e)
+	}
 	idx, isPure := builtinIndex[e.Name]
 	if !isPure && isLowerPassDictFallback(e.Name) {
 		return 0, fmt.Errorf(
