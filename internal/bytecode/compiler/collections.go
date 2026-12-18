@@ -65,16 +65,6 @@ func resolveRecordAliases(recordTypes map[string]recordTypeInfo, aliases map[str
 	}
 }
 
-// fieldIndex returns the index of name in the sorted field list, or -1.
-func (r recordTypeInfo) fieldIndex(name string) int {
-	for i, f := range r.sortedFields {
-		if f == name {
-			return i
-		}
-	}
-	return -1
-}
-
 // adtTypeInfo stores per-ADT metadata: the source-order tag → integer ordinal
 // mapping. Tag ordinals are stable per type and shared between constructors
 // and switch cases.
