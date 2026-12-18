@@ -338,6 +338,40 @@ class TestQwen4TemplateMask(unittest.TestCase):
                 rc_bad = qwen4_sft.main(["--mode", "verify-only", "--dataset", td])
             self.assertEqual(rc_bad, 1)
 
+    def test_qwen4_vlm_shared_expert_and_visual_freeze(self):
+        modules = [
+            ("model.language_model.layers.0.self_attn.q_proj", object()),
+            ("model.language_model.layers.0.linear_attn.in_proj_qkv", object()),
+            ("model.language_model.layers.0.mlp.shared_expert.gate_proj", object()),
+            ("model.language_model.layers.0.mlp.shared_expert.up_proj", object()),
+            ("model.language_model.layers.0.mlp.shared_expert.down_proj", object()),
+            ("model.visual.blocks.0.attn.qkv", object()),
+        ]
+        params = [
+            ("model.visual.blocks.0.attn.qkv.weight", _MockParam((3456, 1152), requires_grad=True)),
+            ("model.language_model.layers.2.ple.ple_embedding.ngram_embedding.weight", _MockParam((1000, 128), requires_grad=True)),
+            ("model.language_model.layers.0.mlp.shared_expert_gate.weight", _MockParam((1, 2048), requires_grad=True)),
+            ("model.language_model.layers.0.mlp.experts.gate_up_proj", _MockParam((256, 1024, 2048), requires_grad=False)),
+            ("model.language_model.layers.0.mlp.experts.down_proj", _MockParam((256, 2048, 512), requires_grad=False)),
+        ]
+        cfg = qwen4_sft.configure_qwen_peft_targets(modules, params)
+        self.assertTrue(cfg["is_moe"])
+        self.assertIn("gate_proj", cfg["target_modules"])
+        self.assertIn("up_proj", cfg["target_modules"])
+        self.assertIn("down_proj", cfg["target_modules"])
+        pdict = dict(params)
+        self.assertFalse(pdict["model.visual.blocks.0.attn.qkv.weight"].requires_grad)
+        self.assertFalse(pdict["model.language_model.layers.0.mlp.shared_expert_gate.weight"].requires_grad)
+
+        # Shared expert grad alone must NOT mask a broken 3D routed expert
+        only_shared = [
+            ("model.language_model.layers.0.self_attn.q_proj.lora_A.default.weight", _MockParam((16, 2048), requires_grad=True, grad=0.4)),
+            ("model.language_model.layers.0.mlp.shared_expert.gate_proj.lora_A.default.weight", _MockParam((16, 2048), requires_grad=True, grad=0.5)),
+            ("model.language_model.layers.0.mlp.experts.lora_A.default.weight", _MockParam((4096, 2048), requires_grad=True, grad=0.0)),
+        ]
+        with self.assertRaisesRegex(RuntimeError, "3D expert LoRA gradient"):
+            qwen4_sft.check_step1_gradients(only_shared, require_experts=True)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -42,6 +42,10 @@ class Qwen4FallbackTokenizer:
             ids.append(tid); offsets.append((m.start(), m.end()))
         return ids, offsets
 
+    def tokenize_segment(self, text: str, *, allow_special: bool = False) -> list[int]:
+        del allow_special
+        return self.encode_with_offsets(text)[0]
+
     def encode(self, text: str, add_special_tokens: bool = False) -> list[int]:
         del add_special_tokens
         return self.encode_with_offsets(text)[0]
@@ -161,6 +165,7 @@ def _decode_ids(tok: Any, ids: Sequence[int]) -> str:
 
 def assert_mask_parity(
     example: dict[str, Any], input_ids: Sequence[int], labels: Sequence[int], decode_fn: Callable[[Sequence[int]], str],
+    prefilled_think: bool = False,
 ) -> None:
     """Field Note 18 parity check: verify 100% weight=1 think/action decode & 0 leaks."""
     if not input_ids or len(input_ids) != len(labels):
@@ -186,20 +191,33 @@ def assert_mask_parity(
 
     w1_parts: list[str] = []
     for (turn_idx, msg), chunk in zip(w1_turns, chunks):
-        if THINK_START not in chunk or THINK_END not in chunk:
+        if THINK_END not in chunk or (not prefilled_think and THINK_START not in chunk):
             raise ValueError(f"weight=1 assistant turn {turn_idx} missing {THINK_START}...{THINK_END} in decoded labels")
+        if prefilled_think and chunk.lstrip().startswith(THINK_START):
+            raise ValueError(f"weight=1 assistant turn {turn_idx} leaked prefilled {THINK_START} into unmasked labels")
         reasoning = _extract_reasoning(msg).strip()
         if reasoning and reasoning not in chunk:
             raise ValueError(f"weight=1 assistant turn {turn_idx} reasoning dropped from decoded labels")
         w1_parts.extend([_extract_reasoning(msg), msg.get("content") or ""])
         for tc in msg.get("tool_calls") or []:
-            fn_name = (tc.get("function") or {}).get("name", "")
+            fn_obj = tc.get("function") if isinstance(tc.get("function"), dict) else tc
+            fn_name = (fn_obj or {}).get("name", "")
             if TOOL_CALL_START not in chunk or TOOL_CALL_END not in chunk or (fn_name and fn_name not in chunk):
                 raise ValueError(f"weight=1 turn {turn_idx} missing {TOOL_CALL_START} or tool name {fn_name!r}")
-            w1_parts.extend([_format_tool_call_json(tc), str((tc.get("function") or {}).get("arguments", ""))])
+            raw_a = (fn_obj or {}).get("arguments", "")
+            w1_parts.extend([_format_tool_call_json(tc), str(raw_a)])
+            if isinstance(raw_a, str):
+                try:
+                    parsed_a = json.loads(raw_a)
+                    if isinstance(parsed_a, dict):
+                        w1_parts.extend(str(v) for v in parsed_a.values())
+                except Exception:
+                    pass
+            elif isinstance(raw_a, dict):
+                w1_parts.extend(str(v) for v in raw_a.values())
 
     unmasked_all, w1_corpus = "\n".join(chunks), "\n".join(w1_parts)
-    for tag in (f"{IM_START}system", f"{IM_START}user", f"{IM_START}assistant", TOOL_RESP_START, TOOL_RESP_END):
+    for tag in (f"{IM_START}system", f"{IM_START}user", f"{IM_START}assistant", f"{IM_START}tool", TOOL_RESP_START, TOOL_RESP_END):
         if tag in unmasked_all:
             raise ValueError(f"forbidden prompt/tool tag leaked into unmasked labels: {tag!r}")
 
@@ -215,20 +233,65 @@ def assert_mask_parity(
                 raise ValueError(f"weight=0 turn {idx} reasoning leaked into unmasked labels")
             for tc in m.get("tool_calls") or []:
                 tc_json = _format_tool_call_json(tc)
-                raw_args = str((tc.get("function") or {}).get("arguments", "")).strip()
-                if (tc_json not in w1_corpus and tc_json in unmasked_all) or (
+                fn0 = tc.get("function") if isinstance(tc.get("function"), dict) else tc
+                raw_args = str((fn0 or {}).get("arguments", "")).strip()
+                leaked_val = False
+                try:
+                    pa = json.loads(raw_args) if isinstance((fn0 or {}).get("arguments"), str) else (fn0 or {}).get("arguments")
+                    if isinstance(pa, dict):
+                        leaked_val = any(len(str(v).strip()) >= 6 and str(v).strip() not in w1_corpus and str(v).strip() in unmasked_all for v in pa.values())
+                except Exception:
+                    pass
+                if leaked_val or (tc_json not in w1_corpus and tc_json in unmasked_all) or (
                     len(raw_args) >= 6 and raw_args not in w1_corpus and raw_args in unmasked_all
                 ):
                     raise ValueError(f"weight=0 turn {idx} tool_call leaked into unmasked labels")
+
+
+def _resolve_qwen4_chat_encoder(tok: Any) -> Any:
+    if tok is None or not hasattr(tok, "tokenize_segment"):
+        return None
+    cls = getattr(tok, "_qwen4_chat_encoder_cls", None)
+    if cls is not None:
+        return cls
+    mod = sys.modules.get(tok.__class__.__module__)
+    return getattr(mod, "Qwen4ChatEncoder", None) if mod is not None else None
 
 
 def render_and_mask_episode(
     example: dict[str, Any], tokenizer: Any = None, max_seq_length: int | None = None,
     require_reasoning: bool = True, verify_parity: bool = True,
 ) -> dict[str, Any]:
-    """Render an episode to Qwen4 ChatML and compute exact -100 masked target labels."""
+    """Render an episode to Qwen4 native protocol (or ChatML fallback) & compute -100 masked labels."""
     tok = tokenizer if tokenizer is not None else Qwen4FallbackTokenizer()
     msgs, tools = example.get("messages") or [], example.get("tools")
+
+    qwen4_enc_cls = _resolve_qwen4_chat_encoder(tok)
+    if qwen4_enc_cls is not None:
+        for k, msg in enumerate(msgs):
+            if msg.get("role") == "assistant" and msg.get("weight", 1) != 0 and require_reasoning and not _extract_reasoning(msg).strip():
+                raise ValueError(f"assistant turn {k} has empty reasoning_content while enable_thinking=True")
+        asst_weights = [m.get("weight", 1) for m in msgs if m.get("role") == "assistant"]
+        enc = qwen4_enc_cls(tok)
+        segs = enc.encode(list(msgs), tools=tools, add_generation_prompt=False, enable_thinking=True, preserve_thinking=True)
+        asst_idx, cur_w = -1, 1
+        for seg in segs:
+            if getattr(seg, "tag", "") == "asst/role" and str(getattr(seg, "text", "")).startswith(f"{IM_START}assistant"):
+                asst_idx += 1
+                cur_w = asst_weights[asst_idx] if asst_idx < len(asst_weights) else 1
+            if cur_w == 0:
+                seg.trainable = False
+        if asst_idx + 1 != len(asst_weights):
+            raise ValueError(f"Qwen4ChatEncoder assistant turn count mismatch: {asst_idx + 1} vs {len(asst_weights)}")
+        input_ids, labels = enc.to_tokens_and_labels(segs)
+        full_text = "".join(s.text for s in segs)
+        if verify_parity:
+            assert_mask_parity(example, input_ids, labels, lambda ids: _decode_ids(tok, ids), prefilled_think=True)
+        untruncated_len = len(input_ids)
+        if max_seq_length is not None and len(input_ids) > max_seq_length:
+            input_ids, labels = input_ids[:max_seq_length], labels[:max_seq_length]
+        return {"input_ids": input_ids, "attention_mask": [1] * len(input_ids),
+                "labels": labels, "untruncated_len": untruncated_len, "full_text": full_text}
     full_text = _render_text(tok, msgs, tools, False, require_reasoning)
 
     char_spans: list[tuple[int, int]] = []
@@ -295,7 +358,8 @@ def _is_router_gate_name(name: str) -> bool:
 
 def _is_frozen_param_name(name: str) -> bool:
     low = name.lower()
-    return bool(_PLE_SEGMENT_RE.search(low)) or "embed_tokens" in low or "lm_head" in low or _is_router_gate_name(name)
+    is_visual = low.startswith("visual.") or ".visual." in low or low.startswith("model.visual.")
+    return bool(_PLE_SEGMENT_RE.search(low)) or is_visual or "embed_tokens" in low or "lm_head" in low or _is_router_gate_name(name)
 
 def freeze_qwen4_non_lora_params(named_parameters: Iterable[tuple[str, Any]] | dict[str, Any]) -> dict[str, Any]:
     """Explicitly freeze PLE/ngram/engram, embed_tokens, lm_head, and MoE router gate weights."""
@@ -337,7 +401,7 @@ def configure_qwen_peft_targets(
                 if canon not in target_parameters: target_parameters.append(canon)
 
     is_moe = len(target_parameters) > 0
-    target_modules = (seen_attn + seen_deltanet) if is_moe else (seen_attn + seen_deltanet + seen_dense)
+    target_modules = seen_attn + seen_deltanet + seen_dense
     if not target_modules:
         target_modules = list(QWEN4_ATTN_MODULES) + ([] if is_moe else list(DENSE_MLP_MODULES))
     return {"is_moe": is_moe, "has_deltanet": len(seen_deltanet) > 0, "target_modules": target_modules,
@@ -362,7 +426,7 @@ def check_step1_gradients(
     named_parameters: Iterable[tuple[str, Any]] | dict[str, Any], require_experts: bool = True, require_deltanet: bool = False,
 ) -> dict[str, Any]:
     """Assert non-zero finite step-1 LoRA gradients (experts + attn) & 0 frozen PLE/gate grads."""
-    sq_norms, counts, frozen_max = {"attn": 0.0, "experts": 0.0, "deltanet": 0.0}, {"attn": 0, "experts": 0, "deltanet": 0}, 0.0
+    sq_norms, counts, frozen_max = {"attn": 0.0, "experts": 0.0, "deltanet": 0.0, "shared_expert": 0.0}, {"attn": 0, "experts": 0, "deltanet": 0, "shared_expert": 0}, 0.0
     for name, param in _iter_pairs(named_parameters):
         low, gnorm = name.lower(), _grad_l2_norm(getattr(param, "grad", None))
         if _is_frozen_param_name(name):
@@ -373,10 +437,12 @@ def check_step1_gradients(
             continue
         if "lora_" not in low or not getattr(param, "requires_grad", True) or gnorm is None: continue
         if math.isnan(gnorm) or math.isinf(gnorm): raise RuntimeError(f"step-1 LoRA gradient is non-finite ({gnorm}) on {name!r}")
-        grp = ("experts" if ("experts" in low or "gate_up_proj" in low) else
+        is_routed_expert = ("mlp.experts" in low or ("experts" in low and "shared_expert" not in low) or "gate_up_proj" in low)
+        grp = ("experts" if is_routed_expert else
+               "shared_expert" if ("shared_expert" in low or any(m in low for m in DENSE_MLP_MODULES)) else
                "attn" if ("self_attn" in low or any(m in low for m in QWEN4_ATTN_MODULES)) else
                "deltanet" if ("linear_attn" in low or any(m in low for m in QWEN4_DELTANET_MODULES)) else None)
-        if grp: counts[grp] += 1; sq_norms[grp] += gnorm * gnorm
+        if grp and grp in counts: counts[grp] += 1; sq_norms[grp] += gnorm * gnorm
     norms = {k: math.sqrt(v) for k, v in sq_norms.items()}
     if counts["attn"] == 0 or norms["attn"] <= 0.0: raise RuntimeError(f"step-1 attention LoRA gradient check failed: count={counts['attn']} norm={norms['attn']}")
     if require_experts and (counts["experts"] == 0 or norms["experts"] <= 0.0): raise RuntimeError(f"step-1 3D expert LoRA gradient check failed: count={counts['experts']} norm={norms['experts']}")
@@ -442,11 +508,113 @@ def verify_dataset(dataset_dir: str, report_out: str | None = None, tokenizer: A
     with open(out_path, "w", encoding="utf-8") as fh: json.dump(report, fh, indent=2)
     return report
 
+def compute_chunked_masked_ce_loss(hidden_states: Any, labels: Any, lm_head: Callable[[Any], Any], chunk_size: int = 1024) -> Any:
+    """Exact causal LM cross-entropy over active (label != -100) tokens in bounded-VRAM chunks."""
+    import torch
+    import torch.nn.functional as F
+    from torch.utils.checkpoint import checkpoint
+
+    shift_h = hidden_states[..., :-1, :].reshape(-1, hidden_states.size(-1))
+    shift_y = labels[..., 1:].reshape(-1).to(shift_h.device)
+    active = shift_y != IGNORE_INDEX
+    n_act = int(active.sum().item())
+    if n_act == 0:
+        z_logits = lm_head(shift_h[:1])
+        return z_logits.sum() * 0.0
+    act_h, act_y = shift_h[active], shift_y[active]
+
+    def _chunk_sum(c_h: Any, c_y: Any) -> Any:
+        c_logits = lm_head(c_h)
+        return F.cross_entropy(c_logits.float(), c_y.to(c_logits.device), reduction="sum")
+
+    total_loss = None
+    use_ckpt = bool(torch.is_grad_enabled() and act_h.requires_grad)
+    for start in range(0, n_act, chunk_size):
+        c_h, c_y = act_h[start : start + chunk_size], act_y[start : start + chunk_size]
+        part = checkpoint(_chunk_sum, c_h, c_y, use_reentrant=False) if use_ckpt else _chunk_sum(c_h, c_y)
+        total_loss = part if total_loss is None else (total_loss + part.to(total_loss.device))
+    assert total_loss is not None
+    return total_loss / float(n_act)
+
+
+def _install_chunked_masked_lm_loss(raw_model: Any, chunk_size: int = 1024) -> None:
+    """Avoid materializing [B, 26375, 248320] FP32 logits (48 GiB) during training/eval."""
+    if not (hasattr(raw_model, "model") and hasattr(raw_model, "lm_head")) or hasattr(raw_model, "_orig_unpatched_forward"):
+        return
+    orig_forward = raw_model.forward
+    raw_model._orig_unpatched_forward = orig_forward
+    backbone_sig = set(inspect.signature(raw_model.model.forward).parameters.keys())
+    has_var_kw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in inspect.signature(raw_model.model.forward).parameters.values())
+
+    def _patched_forward(*args: Any, **kwargs: Any) -> Any:
+        labels = kwargs.get("labels")
+        if labels is None or args:
+            return orig_forward(*args, **kwargs)
+        call_kw = {k: v for k, v in kwargs.items() if k not in ("labels", "logits_to_keep", "num_items_in_batch") and (has_var_kw or k in backbone_sig)}
+        outputs = raw_model.model(**call_kw)
+        hidden_states = outputs[0] if isinstance(outputs, tuple) else getattr(outputs, "last_hidden_state", outputs[0])
+        loss = compute_chunked_masked_ce_loss(hidden_states, labels, raw_model.lm_head, chunk_size=chunk_size)
+        router_logits = getattr(outputs, "router_logits", None)
+        if router_logits is not None:
+            tcfg = getattr(raw_model.config, "text_config", raw_model.config)
+            coef = float(getattr(tcfg, "router_aux_loss_coef", 0.0) or 0.0)
+            if coef > 0.0:
+                try:
+                    from transformers.models.qwen4_moe.modeling_qwen4_moe import load_balancing_loss_func
+                    aux = load_balancing_loss_func(router_logits, tcfg.num_experts, tcfg.num_experts_per_tok, kwargs.get("attention_mask"))
+                    loss = loss + coef * aux.to(loss.device)
+                except Exception:
+                    pass
+        return {"loss": loss}
+
+    raw_model.forward = _patched_forward
+
+
+def _uninstall_chunked_masked_lm_loss(raw_model: Any) -> None:
+    if hasattr(raw_model, "_orig_unpatched_forward"):
+        raw_model.forward = raw_model._orig_unpatched_forward
+        delattr(raw_model, "_orig_unpatched_forward")
+
+
+def _copy_missing_repo_assets(base_model: str, dest_dir: str) -> None:
+    """Copy custom Qwen4 tokenizer/processor assets (encoding_qwen4.py, tiktoken.model, tokenizer-compat/)."""
+    import shutil
+    src_dir = base_model if os.path.isdir(base_model) else None
+    if src_dir is None:
+        try:
+            from huggingface_hub import snapshot_download
+            src_dir = snapshot_download(base_model, local_files_only=True)
+        except Exception:
+            return
+    if not src_dir or not os.path.isdir(src_dir):
+        return
+    for entry in os.listdir(src_dir):
+        if entry.startswith(".") or entry.endswith(".safetensors") or entry == "model.safetensors.index.json":
+            continue
+        s_path, d_path = os.path.join(src_dir, entry), os.path.join(dest_dir, entry)
+        if os.path.exists(d_path):
+            continue
+        if os.path.isdir(s_path):
+            shutil.copytree(s_path, d_path)
+        elif os.path.isfile(s_path):
+            shutil.copy2(s_path, d_path)
+
+
+def _load_hf_causal_or_vlm(model_id: str, **kwargs: Any) -> Any:
+    import transformers
+    from transformers import AutoConfig, AutoModelForCausalLM
+    cfg = AutoConfig.from_pretrained(model_id, trust_remote_code=True)
+    archs = getattr(cfg, "architectures", None) or []
+    if any(str(a).endswith("ForConditionalGeneration") for a in archs) and hasattr(transformers, "AutoModelForImageTextToText"):
+        return transformers.AutoModelForImageTextToText.from_pretrained(model_id, **kwargs)
+    return AutoModelForCausalLM.from_pretrained(model_id, **kwargs)
+
+
 def run_training(args: argparse.Namespace) -> dict[str, Any]:
-    """Run cloud 1x80GB QLoRA training with 3D expert target_parameters & step-1 grad guard."""
+    """Run cloud QLoRA or multi-GPU BF16 LoRA training with 3D expert target_parameters & step-1 grad guard."""
     import torch
     from peft import LoraConfig, PeftModel, get_peft_model, prepare_model_for_kbit_training
-    from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig, Trainer, TrainingArguments
+    from transformers import AutoProcessor, AutoTokenizer, BitsAndBytesConfig, Trainer, TrainingArguments
 
     tok = ensure_qwen4_thinking_template(AutoTokenizer.from_pretrained(args.base_model, trust_remote_code=True))
     tok.pad_token_id = tok.eos_token_id if tok.pad_token_id is None else tok.pad_token_id
@@ -457,16 +625,34 @@ def run_training(args: argparse.Namespace) -> dict[str, Any]:
     valid_path = os.path.join(args.dataset, "valid.jsonl")
     valid_enc = [render_and_mask_episode(r, tok, args.max_seq_length, verify_parity=False) for r in _load_jsonl(valid_path)] if os.path.exists(valid_path) else []
 
+    raw_base_model = None
     if args.use_unsloth:
         from unsloth import FastLanguageModel
-        kw: dict[str, Any] = {"model_name": args.base_model, "max_seq_length": args.max_seq_length, "dtype": torch.bfloat16, "load_in_4bit": True}
+        kw: dict[str, Any] = {"model_name": args.base_model, "max_seq_length": args.max_seq_length, "dtype": torch.bfloat16, "load_in_4bit": not args.bf16_lora}
         if "gguf_packed" in inspect.signature(FastLanguageModel.from_pretrained).parameters: kw["gguf_packed"] = True
         model, tok = FastLanguageModel.from_pretrained(**kw); ensure_qwen4_thinking_template(tok)
+    elif args.bf16_lora:
+        n_gpus = torch.cuda.device_count()
+        max_mem: dict[Any, str] | None = None
+        if n_gpus >= 1:
+            max_mem = {i: f"{max(8, int(torch.cuda.get_device_properties(i).total_memory / (1024**3)) - 4)}GiB" for i in range(n_gpus)}
+            max_mem["cpu"] = "240GiB"
+            print(f"[bf16-lora] sharding across {n_gpus} GPUs with max_memory={max_mem}", flush=True)
+        raw_base_model = _load_hf_causal_or_vlm(
+            args.base_model, dtype=torch.bfloat16, device_map="auto", max_memory=max_mem, trust_remote_code=True
+        )
+        raw_base_model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+        if hasattr(raw_base_model, "enable_input_require_grads"):
+            raw_base_model.enable_input_require_grads()
+        _install_chunked_masked_lm_loss(raw_base_model, chunk_size=1024)
+        model = raw_base_model
     else:
         bnb = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=torch.bfloat16, bnb_4bit_use_double_quant=True)
-        model = prepare_model_for_kbit_training(
-            AutoModelForCausalLM.from_pretrained(args.base_model, quantization_config=bnb, torch_dtype=torch.bfloat16, device_map="auto", trust_remote_code=True),
-            use_gradient_checkpointing=True)
+        raw_base_model = _load_hf_causal_or_vlm(
+            args.base_model, quantization_config=bnb, dtype=torch.bfloat16, device_map="auto", trust_remote_code=True
+        )
+        model = prepare_model_for_kbit_training(raw_base_model, use_gradient_checkpointing=True)
+        _install_chunked_masked_lm_loss(raw_base_model, chunk_size=1024)
 
     peft_cfg = configure_qwen_peft_targets(model.named_modules(), model.named_parameters())
     print(f"[arch] is_moe={peft_cfg['is_moe']} frozen_ple_params={peft_cfg['frozen_ple_param_count']:,} total_params={peft_cfg['total_param_count']:,} "
@@ -483,6 +669,10 @@ def run_training(args: argparse.Namespace) -> dict[str, Any]:
     else:
         model = get_peft_model(model, LoraConfig(**lora_kw))
 
+    if getattr(model, "hf_device_map", None) or (raw_base_model is not None and getattr(raw_base_model, "hf_device_map", None)):
+        model.is_parallelizable = True
+        model.model_parallel = True
+
     post_freeze = freeze_qwen4_non_lora_params(model.named_parameters())
     print(f"[peft] trainable_params={post_freeze['trainable_param_count']:,} frozen_ple_params={post_freeze['frozen_ple_param_count']:,}", flush=True)
     pad_id = int(tok.pad_token_id if tok.pad_token_id is not None else 0)
@@ -495,14 +685,17 @@ def run_training(args: argparse.Namespace) -> dict[str, Any]:
     grad_cb = _make_grad_check_callback(peft_cfg["is_moe"], peft_cfg["has_deltanet"], os.path.join(args.output_dir, "loss_log.jsonl"))
     effective_max_steps = -1 if args.num_train_epochs and args.num_train_epochs > 0 else args.max_steps
     effective_save_steps = args.save_steps if args.save_steps and args.save_steps > 0 else max(25, args.max_steps if args.max_steps > 0 else 100)
+    warmup_n = min(25, max(1, (effective_max_steps // 10) if effective_max_steps > 0 else 25))
     t_args = TrainingArguments(
         output_dir=args.output_dir, max_steps=effective_max_steps,
         num_train_epochs=args.num_train_epochs if args.num_train_epochs and args.num_train_epochs > 0 else 1.0,
         per_device_train_batch_size=args.per_device_train_batch_size,
-        gradient_accumulation_steps=args.gradient_accumulation_steps, learning_rate=args.learning_rate, bf16=True,
-        gradient_checkpointing=True, logging_steps=1, save_steps=effective_save_steps,
+        gradient_accumulation_steps=args.gradient_accumulation_steps, learning_rate=args.learning_rate,
+        lr_scheduler_type="cosine", warmup_steps=warmup_n, max_grad_norm=1.0, bf16=True,
+        gradient_checkpointing=True, gradient_checkpointing_kwargs={"use_reentrant": False},
+        prediction_loss_only=True, logging_steps=1, save_steps=effective_save_steps, save_total_limit=3,
         eval_strategy="steps" if valid_enc else "no", eval_steps=effective_save_steps if valid_enc else None,
-        remove_unused_columns=False, report_to=[])
+        remove_unused_columns=False, ddp_find_unused_parameters=False, report_to=[])
     resume_ckpt = None
     if args.resume_if_exists and os.path.isdir(args.output_dir):
         ckpts = sorted([d for d in os.listdir(args.output_dir) if d.startswith("checkpoint-")], key=lambda s: int(s.split("-")[-1]) if s.split("-")[-1].isdigit() else 0)
@@ -510,13 +703,26 @@ def run_training(args: argparse.Namespace) -> dict[str, Any]:
             resume_ckpt = os.path.join(args.output_dir, ckpts[-1])
     res = Trainer(model=model, args=t_args, train_dataset=train_enc, eval_dataset=valid_enc or None, data_collator=collate_fn, callbacks=[grad_cb]).train(resume_from_checkpoint=resume_ckpt)
     adapter_dir = os.path.join(args.output_dir, "adapter"); model.save_pretrained(adapter_dir); tok.save_pretrained(adapter_dir)
+    _copy_missing_repo_assets(args.base_model, adapter_dir)
     if args.export_merged_dir:
         os.makedirs(args.export_merged_dir, exist_ok=True)
+        if raw_base_model is not None:
+            _uninstall_chunked_masked_lm_loss(raw_base_model)
         if args.use_unsloth and hasattr(model, "save_pretrained_merged"):
             model.save_pretrained_merged(args.export_merged_dir, tok, save_method="merged_16bit")
+        elif args.bf16_lora:
+            merged = model.merge_and_unload(safe_merge=True)
+            merged.save_pretrained(args.export_merged_dir, safe_serialization=True, max_shard_size="5GB")
+            tok.save_pretrained(args.export_merged_dir)
         else:
-            base_bf16 = AutoModelForCausalLM.from_pretrained(args.base_model, torch_dtype=torch.bfloat16, device_map="cpu", trust_remote_code=True)
-            PeftModel.from_pretrained(base_bf16, adapter_dir).merge_and_unload().save_pretrained(args.export_merged_dir); tok.save_pretrained(args.export_merged_dir)
+            base_bf16 = _load_hf_causal_or_vlm(args.base_model, dtype=torch.bfloat16, device_map="cpu", trust_remote_code=True)
+            PeftModel.from_pretrained(base_bf16, adapter_dir).merge_and_unload().save_pretrained(args.export_merged_dir, safe_serialization=True, max_shard_size="5GB")
+            tok.save_pretrained(args.export_merged_dir)
+        try:
+            AutoProcessor.from_pretrained(args.base_model, trust_remote_code=True).save_pretrained(args.export_merged_dir)
+        except Exception:
+            pass
+        _copy_missing_repo_assets(args.base_model, args.export_merged_dir)
     summary = {"base_model": args.base_model, "adapter_dir": adapter_dir, "export_merged_dir": args.export_merged_dir,
                "train_loss": float(res.training_loss), "step1_gradients": grad_cb.last_report,
                "trainable_params": post_freeze["trainable_param_count"], "frozen_ple_params": post_freeze["frozen_ple_param_count"]}
@@ -535,6 +741,7 @@ def build_parser() -> argparse.ArgumentParser:
         ("--lora-alpha", dict(type=int, default=64)), ("--lora-dropout", dict(type=float, default=0.0)),
         ("--learning-rate", dict(type=float, default=2e-5)), ("--per-device-train-batch-size", dict(type=int, default=1)),
         ("--gradient-accumulation-steps", dict(type=int, default=8)), ("--use-unsloth", dict(action="store_true")),
+        ("--bf16-lora", dict(action="store_true")),
         ("--export-merged-dir", dict(default=None))]:
         ap.add_argument(flag, **kw)
     return ap
