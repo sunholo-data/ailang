@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/pkg"
+	"github.com/sunholo-data/ailang/internal/stdlibhistory"
 )
 
 // semverCoreRe matches the vMAJOR.MINOR.PATCH release prefix of a version string,
@@ -114,6 +115,76 @@ func skewWarning(target, binVersion string) string {
 // it never fails the check. Callers gate on non-quiet/non-JSON output.
 func warnToolchainSkew(target string) {
 	if msg := skewWarning(target, Version); msg != "" {
+		fmt.Fprint(os.Stderr, msg)
+	}
+}
+
+// findManifestDir walks up from start looking for the nearest directory
+// containing ailang.toml, returning "" if none is found.
+func findManifestDir(start string) string {
+	dir := start
+	for {
+		candidate := filepath.Join(dir, pkg.ManifestFile)
+		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return ""
+		}
+		dir = parent
+	}
+}
+
+// floorWarning returns a non-fatal VER002 warning when target belongs to a
+// package whose declared [package] ailang floor is violated by stdlib imports
+// in target (M-PKG-VERSION-FLOOR-CONTRACT, #2685). Pure helper for unit tests.
+func floorWarning(target string) string {
+	abs, err := filepath.Abs(target)
+	if err != nil {
+		return ""
+	}
+	info, statErr := os.Stat(abs)
+	if statErr != nil {
+		return ""
+	}
+	searchDir := abs
+	if !info.IsDir() {
+		searchDir = filepath.Dir(abs)
+	}
+	pkgDir := findManifestDir(searchDir)
+	if pkgDir == "" {
+		return ""
+	}
+	manifest, err := pkg.LoadManifest(pkgDir)
+	if err != nil || manifest.Package.AILANG == "" {
+		return ""
+	}
+	var viols []stdlibhistory.Violation
+	if info.IsDir() {
+		viols, err = pkg.AuditStdlibFloor(pkgDir, manifest.Package.AILANG)
+	} else if strings.HasSuffix(abs, ".ail") {
+		viols, err = pkg.AuditStdlibFloorFiles(pkgDir, manifest.Package.AILANG, []string{abs})
+	}
+	if err != nil || len(viols) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "WARNING VER002 (stdlib-floor): %s declares ailang = %q, but %d stdlib import(s) exceed that floor:\n",
+		manifest.Package.Name, manifest.Package.AILANG, len(viols))
+	for _, v := range viols {
+		fmt.Fprintf(&b, "  - %s\n", stdlibhistory.FormatViolation(v))
+	}
+	if suggested := stdlibhistory.MaxSuggestedFloor(viols); suggested != "" {
+		fmt.Fprintf(&b, "  Fix: raise [package] ailang to %q in ailang.toml.\n", suggested)
+	}
+	return b.String()
+}
+
+// warnStdlibFloor prints a non-fatal VER002 advisory warning to stderr when
+// target has stdlib imports above its package's declared ailang floor.
+func warnStdlibFloor(target string) {
+	if msg := floorWarning(target); msg != "" {
 		fmt.Fprint(os.Stderr, msg)
 	}
 }

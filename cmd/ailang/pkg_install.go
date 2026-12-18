@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -96,7 +97,8 @@ func pkgInstallCommand(args []string) error {
 		return fmt.Errorf("failed to fetch package metadata: %w", err)
 	}
 
-	// Check AILANG version compatibility
+	// Check AILANG version compatibility (pre-download fast-fail from registry metadata).
+	// The tarball's own ailang.toml is authoritative and is enforced after extract (D1).
 	if meta.Manifest.AILANG != "" {
 		ok, checkErr := pkg.SatisfiesAILANGVersion(meta.Manifest.AILANG, Version)
 		if checkErr != nil {
@@ -107,6 +109,8 @@ func pkgInstallCommand(args []string) error {
 		} else {
 			fmt.Printf("  AILANG compatibility: %s (you have %s) %s\n", meta.Manifest.AILANG, Version, green("✓"))
 		}
+	} else {
+		fmt.Printf("  %s registry metadata lacks the ailang floor; deferring to the package's ailang.toml\n", yellow("⚠"))
 	}
 
 	// Download tarball
@@ -136,6 +140,14 @@ func pkgInstallCommand(args []string) error {
 
 	if err := pkg.ExtractTarball(tarballData, cachePath); err != nil {
 		return fmt.Errorf("failed to extract package: %w", err)
+	}
+
+	// Authoritative post-extract floor check against the tarball's own ailang.toml (D1).
+	if extractedManifest, mErr := pkg.LoadManifest(cachePath); mErr == nil {
+		if err := enforceInstallFloor(os.Stdout, os.Stderr, name, version, meta.Manifest.AILANG, extractedManifest.Package.AILANG, Version); err != nil {
+			_ = os.RemoveAll(cachePath)
+			return err
+		}
 	}
 
 	fmt.Printf("%s Downloaded %s@%s (%d bytes)\n", green("✓"), name, version, len(tarballData))
@@ -220,6 +232,33 @@ func lockInstalledDependency(dir string, manifest *pkg.PackageManifest, name, ve
 		return err
 	}
 	fmt.Printf("%s Locked %s@%s in %s\n", green("✓"), name, version, pkg.LockFileName)
+	return nil
+}
+
+// enforceInstallFloor enforces the tarball's own [package] ailang floor as the
+// authoritative source at install time (M-PKG-VERSION-FLOOR-CONTRACT D1).
+// When registry metadata carried a different floor, it warns loudly and
+// enforces the tarball's value.
+func enforceInstallFloor(out, errOut io.Writer, name, version, metaFloor, tarballFloor, binVersion string) error {
+	if metaFloor != "" && tarballFloor != metaFloor {
+		fmt.Fprintf(errOut, "%s registry metadata ailang floor (%q) disagrees with package ailang.toml (%q); enforcing ailang.toml\n",
+			yellow("⚠"), metaFloor, tarballFloor)
+	}
+	if tarballFloor == "" {
+		return nil
+	}
+	ok, checkErr := pkg.SatisfiesAILANGVersion(tarballFloor, binVersion)
+	if checkErr != nil {
+		fmt.Fprintf(errOut, "%s version check: %v\n", yellow("⚠"), checkErr)
+		return nil
+	}
+	if !ok {
+		return fmt.Errorf("%s@%s requires AILANG %s (you have %s)\n\n  Options:\n    1. Upgrade AILANG:  go install github.com/sunholo-data/ailang@latest\n    2. Use older version: ailang install %s@<older-version>",
+			name, version, tarballFloor, binVersion, name)
+	}
+	if metaFloor == "" || metaFloor != tarballFloor {
+		fmt.Fprintf(out, "  AILANG compatibility: %s (you have %s) %s\n", tarballFloor, binVersion, green("✓"))
+	}
 	return nil
 }
 

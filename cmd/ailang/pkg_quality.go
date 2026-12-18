@@ -108,6 +108,17 @@ func measurePackageQuality(dir string, opts qualityMeasureOptions) (*pkg.Package
 	if err != nil {
 		return nil, in, fmt.Errorf("discover package sources: %w", err)
 	}
+	// PUB027: validate stdlib imports against the declared [package] ailang
+	// floor (#2685). Pure AST scan — runs even when compile fails so a removed
+	// pre-1.0 stdlib name surfaces its removal release and replacement here too.
+	if manifest.Package.AILANG != "" {
+		viols, fErr := pkg.AuditStdlibFloorFiles(absDir, manifest.Package.AILANG, sourceFiles)
+		if fErr != nil {
+			in.StdlibFloorErr = fErr.Error()
+		} else {
+			in.StdlibFloorViolations = viols
+		}
+	}
 	cr := check.CheckPackageFiles(absDir, manifest, sourceFiles, check.PackageOptions{Timeout: 60 * time.Second})
 	in.CompileOK = cr.Failed == 0
 	in.CompileFiles = cr.Passed + cr.Failed
