@@ -213,12 +213,16 @@ func frozenModelMaxTokens(models *modelreg.ModelsConfig) func(string) int {
 }
 
 func frozenModelResolver(models *modelreg.ModelsConfig, bound string) effects.ModelResolver {
+	passthrough := allowsCustomBaseURLPassthrough(bound)
 	return func(name string) (string, error) {
 		row, err := models.GetModel(name)
 		if err != nil {
 			return name, nil
 		}
 		if !strings.EqualFold(row.Provider, bound) {
+			if passthrough {
+				return name, nil
+			}
 			return "", ai.NewAIError(ai.CodeModelNotAllowed, fmt.Sprintf("per-call model %q resolves to provider %q, but the bound --ai handler is %q; per-call routing stays within the bound provider (use --ai %s to switch providers)", name, row.Provider, bound, name), false)
 		}
 		return row.APIName, nil
