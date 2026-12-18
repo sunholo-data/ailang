@@ -36,10 +36,16 @@ func registerProcessExec() {
 			Description: "Execute an external command synchronously",
 			LongDesc: `Executes an external command with the given arguments. Returns a Result
 type containing either ProcessOutput (stdout, stderr, exitCode, truncated,
-resolvedPath) or a ProcessError if the command could not be spawned.
+resolvedPath) or a ProcessError.
 
-Completion semantics: Ok for ALL completed processes (even non-zero exit).
-Err only for infrastructure failures (NotFound, NotAllowed, Timeout, etc.).
+Completion semantics:
+- Ok(ProcessOutput) for all processes that exited (0 or non-zero), setting
+  truncated=true when output exceeded --process-max-output or when a background
+  child held an I/O pipe open past WaitDelay after clean exit.
+- Err pre-start arms (NotAllowed, NotFound, PermissionDenied, SpawnFailed)
+  guarantee the target program never executed.
+- Err post-start arms (Timeout, OutputLimitExceeded, AbnormalExit) carry
+  partial stdout and stderr captured up to the output cap.
 
 The Process capability must be granted to use this function.`,
 

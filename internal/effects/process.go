@@ -8,15 +8,18 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/eval"
 	"github.com/sunholo-data/ailang/internal/proctree"
+	"github.com/sunholo-data/ailang/internal/runlife"
 )
 
 // ResolveAllowlist resolves command names to absolute paths via exec.LookPath.
@@ -157,7 +160,7 @@ func processExec(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 		}
 	}
 
-	return runExecCommand(pc, cmdName, resolvedPath, cmdArgs, confinedEnvironment, ctx.Env.Sandbox, pc.Timeout)
+	return runExecCommand(ctx, pc, cmdName, resolvedPath, cmdArgs, confinedEnvironment, ctx.Env.Sandbox, pc.Timeout)
 }
 
 type execEnvEntry struct {
@@ -273,7 +276,7 @@ func processExecWith(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 		return makeProcessResultErr(denial.Ctor, denial.Detail), nil
 	}
 
-	return runExecCommand(pc, cmdName, resolvedPath, cmdArgs, cmdEnv, cmdDir, timeout)
+	return runExecCommand(ctx, pc, cmdName, resolvedPath, cmdArgs, cmdEnv, cmdDir, timeout)
 }
 
 // buildExecEnv validates env entries and constructs the child environment slice.
@@ -385,6 +388,7 @@ func evalPathWithExistingAncestor(p string) string {
 
 // runExecCommand executes an already-authorized command with the given env, dir, and timeout.
 func runExecCommand(
+	ctx *EffContext,
 	pc *ProcessContext,
 	cmdName string,
 	resolvedPath string,
@@ -393,8 +397,15 @@ func runExecCommand(
 	cmdDir string,
 	timeout time.Duration,
 ) (eval.Value, error) {
-	// Step 2: Set up command with timeout
-	execCtx, cancel := context.WithTimeout(context.Background(), timeout)
+	// Step 2: Admit the synchronous exec into the execution WorkerOwner so host
+	// shutdown (SIGTERM/SIGINT or inherited owner stop) terminates and joins the
+	// child instead of orphaning it (#2034).
+	admission, err := ctx.BeginWorker()
+	if err != nil {
+		return makeProcessResultErr("SpawnFailed", err.Error()), nil
+	}
+
+	execCtx, cancel := context.WithTimeout(admission.Context(), timeout)
 	defer cancel()
 
 	cmd := exec.CommandContext(execCtx, resolvedPath, cmdArgs...)
@@ -411,10 +422,10 @@ func runExecCommand(
 	// Under a --policy owner it stays in the owner's group (ConfigureContained).
 	proctree.ConfigureContained(cmd)
 
-	// WaitDelay bounds how long cmd.Run() blocks on the I/O pipes after the process exits or the
+	// WaitDelay bounds how long cmd.Wait() blocks on the I/O pipes after the process exits or the
 	// context fires. Without it, a descendant that escaped the group (setsid, a daemon) keeps the
-	// stdout pipe open and cmd.Run() hangs FOREVER despite the timeout — the 2026-06-22 motoko
-	// BashExec 7h hang. After WaitDelay, Go force-closes the pipes (cmd.Run returns Timeout).
+	// stdout pipe open and cmd.Wait() hangs FOREVER despite the timeout — the 2026-06-22 motoko
+	// BashExec 7h hang. After WaitDelay, Go force-closes the pipes.
 	// Kept at 5 s rather than proctree's default: motoko reports the bound to the model as
 	// "timeout after 35005ms" (30 s process timeout + this).
 	cmd.WaitDelay = 5 * time.Second
@@ -424,85 +435,148 @@ func runExecCommand(
 		cmd.Dir = cmdDir
 	}
 
-	// Step 3: Capture stdout/stderr with output limits
+	// Attach inherited runtime lifetime transport for same-binary `ailang run`
+	// children (no-op for arbitrary commands).
+	lifetime, err := runlife.Prepare(cmd, nil)
+	if err != nil {
+		admission.Abort()
+		return makeProcessResultErr("SpawnFailed", fmt.Sprintf("prepare runtime lifetime: %v", err)), nil
+	}
+
+	// Step 3: Capture stdout/stderr with a shared total output budget.
 	var stdoutBuf, stderrBuf bytes.Buffer
-	stdoutLimited := &limitedWriter{w: &stdoutBuf, max: pc.MaxOutput}
-	stderrLimited := &limitedWriter{w: &stderrBuf, max: pc.MaxOutput - int64(stdoutBuf.Len())}
+	budget := &limitedBudget{remaining: pc.MaxOutput}
+	stdoutLimited := &limitedWriter{w: &stdoutBuf, max: pc.MaxOutput, budget: budget}
+	stderrLimited := &limitedWriter{w: &stderrBuf, max: pc.MaxOutput, budget: budget}
 
 	cmd.Stdout = stdoutLimited
 	cmd.Stderr = stderrLimited
 
-	// Step 4: Execute.
+	// Step 4: Execute using explicit Start + Wait split so pre-start arms
+	// (NotFound, PermissionDenied, SpawnFailed) are classified strictly from
+	// Start errors and can never be produced after the target program started.
 	//
 	// DEBUG_PROCESS=1 emits stderr trace lines so hangs / timeouts in
 	// child processes are attributable to the exact (cmd, args) tuple.
-	// The motoko BashExec hang on 2026-05-09 (find . | head -20 in a
-	// directory with deep node_modules) cost ~30 min to triage because
-	// exec was a black hole — no telemetry until cmd.Run() returned.
 	debugProcess := os.Getenv("DEBUG_PROCESS") == "1"
 	if debugProcess {
 		fmt.Fprintf(os.Stderr, "[process] start cmd=%s args=%v timeout=%s\n",
 			resolvedPath, cmdArgs, timeout)
 	}
 	startTime := time.Now()
-	err := cmd.Run()
+	if err := cmd.Start(); err != nil {
+		if lifetime != nil {
+			lifetime.Abort()
+		}
+		admission.Abort()
+		if debugProcess {
+			fmt.Fprintf(os.Stderr, "[process] start-failed cmd=%s err=%v\n", resolvedPath, err)
+		}
+		if errors.Is(err, exec.ErrNotFound) {
+			return makeProcessResultErr("NotFound", cmdName), nil
+		}
+		if errors.Is(err, fs.ErrPermission) {
+			return makeProcessResultErr("PermissionDenied", cmdName), nil
+		}
+		return makeProcessResultErr("SpawnFailed", err.Error()), nil
+	}
+	if lifetime != nil {
+		lifetime.AfterStart()
+	}
+
+	worker := newSyncExecWorker(cmd, cancel, lifetime)
+	go worker.waitLoop()
+	if err := admission.Complete(worker); err != nil {
+		if debugProcess {
+			fmt.Fprintf(os.Stderr, "[process] admission-failed cmd=%s err=%v\n", resolvedPath, err)
+		}
+		return makeProcessResultErr("SpawnFailed", err.Error()), nil
+	}
+
+	<-worker.Done()
+	admission.ReleaseWorker(worker)
+
+	err = worker.WaitErr()
 	durationMs := time.Since(startTime).Milliseconds()
 	if debugProcess {
 		fmt.Fprintf(os.Stderr, "[process] done cmd=%s duration=%dms err=%v stdout=%dB stderr=%dB\n",
 			resolvedPath, durationMs, err, stdoutBuf.Len(), stderrBuf.Len())
 	}
 
-	// Step 5: Check for output limit exceeded
-	if stdoutLimited.exceeded || stderrLimited.exceeded {
-		totalBytes := stdoutBuf.Len() + stderrBuf.Len()
-		return makeProcessResultErrInt("OutputLimitExceeded", int64(totalBytes)), nil
-	}
+	stdoutBytes := stdoutBuf.Bytes()
+	stderrBytes := stderrBuf.Bytes()
+	truncated := budget.isExceeded() || stdoutLimited.exceeded || stderrLimited.exceeded
 
-	// Step 6: Handle errors
+	// Step 5 & 6: Classify post-start outcomes.
+	// Once cmd.Start() succeeded, no path here may return NotFound,
+	// PermissionDenied, or SpawnFailed (#1878, #1879, #1880).
 	if err != nil {
-		// Timeout?
+		// Timeout? Preserve captured partial stdout/stderr (#1878).
 		if execCtx.Err() == context.DeadlineExceeded {
-			return makeProcessResultErrInt("Timeout", durationMs), nil
+			return makeProcessResultErrTimeout(durationMs, stdoutBytes, stderrBytes), nil
 		}
 
-		// Exit error with signal (abnormal termination)?
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) {
-			// Check for signal kill
-			if status, ok := exitErr.Sys().(syscall.WaitStatus); ok && status.Signaled() {
-				sig := status.Signal()
-				return makeProcessResultErrSignal(int(sig), sig.String()), nil
+		// Clean exit whose background descendant held an I/O pipe open past
+		// WaitDelay (#1879): Go only returns exec.ErrWaitDelay when the process
+		// itself exited cleanly, so report Ok with truncated=true.
+		if errors.Is(err, exec.ErrWaitDelay) {
+			exitCode := 0
+			if cmd.ProcessState != nil && cmd.ProcessState.ExitCode() >= 0 {
+				exitCode = cmd.ProcessState.ExitCode()
 			}
-			// Non-zero exit — this is Ok (completion semantics)
 			return makeProcessResultOk(
-				stdoutBuf.Bytes(),
-				stderrBuf.Bytes(),
-				exitErr.ExitCode(),
-				false,
+				stdoutBytes,
+				stderrBytes,
+				exitCode,
+				true,
 				resolvedPath,
 			), nil
 		}
 
-		// Permission denied?
-		if errors.Is(err, exec.ErrNotFound) {
-			return makeProcessResultErr("NotFound", cmdName), nil
-		}
-		if strings.Contains(err.Error(), "permission denied") {
-			return makeProcessResultErr("PermissionDenied", cmdName), nil
+		// Exit error: signal kill (AbnormalExit with partial output) or
+		// non-zero exit code (Ok with honest truncated flag).
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			if status, ok := exitErr.Sys().(syscall.WaitStatus); ok && status.Signaled() {
+				sig := status.Signal()
+				return makeProcessResultErrSignal(int(sig), sig.String(), stdoutBytes, stderrBytes), nil
+			}
+			return makeProcessResultOk(
+				stdoutBytes,
+				stderrBytes,
+				exitErr.ExitCode(),
+				truncated,
+				resolvedPath,
+			), nil
 		}
 
-		// Other spawn failure
-		return makeProcessResultErr("SpawnFailed", err.Error()), nil
+		// Any other post-start wait failure (e.g. host shutdown cancellation)
+		// must stay a post-start arm and preserve partial output.
+		return makeProcessResultErrSignal(-1, err.Error(), stdoutBytes, stderrBytes), nil
 	}
 
-	// Step 7: Success — process completed with exit code 0
+	// Step 7: Process completed with exit code 0 (truncated=true if output cap hit, #1878).
 	return makeProcessResultOk(
-		stdoutBuf.Bytes(),
-		stderrBuf.Bytes(),
+		stdoutBytes,
+		stderrBytes,
 		0,
-		false,
+		truncated,
 		resolvedPath,
 	), nil
+}
+
+// limitedBudget coordinates a shared byte cap across concurrent stdout and
+// stderr writers so stdout+stderr never exceeds ProcessContext.MaxOutput.
+type limitedBudget struct {
+	mu        sync.Mutex
+	remaining int64
+	exceeded  bool
+}
+
+func (b *limitedBudget) isExceeded() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.exceeded
 }
 
 // limitedWriter wraps a writer with a byte limit.
@@ -512,9 +586,34 @@ type limitedWriter struct {
 	max      int64
 	written  int64
 	exceeded bool
+	budget   *limitedBudget
 }
 
 func (lw *limitedWriter) Write(p []byte) (int, error) {
+	if lw.budget != nil {
+		lw.budget.mu.Lock()
+		defer lw.budget.mu.Unlock()
+		if lw.budget.exceeded {
+			lw.exceeded = true
+			return len(p), nil
+		}
+		if int64(len(p)) > lw.budget.remaining {
+			lw.budget.exceeded = true
+			lw.exceeded = true
+			if lw.budget.remaining > 0 {
+				if _, err := lw.w.Write(p[:lw.budget.remaining]); err != nil {
+					return 0, err
+				}
+				lw.written += lw.budget.remaining
+				lw.budget.remaining = 0
+			}
+			return len(p), nil
+		}
+		n, err := lw.w.Write(p)
+		lw.written += int64(n)
+		lw.budget.remaining -= int64(n)
+		return n, err
+	}
 	if lw.exceeded {
 		return len(p), nil // Discard but don't error
 	}
@@ -576,9 +675,13 @@ func makeProcessResultErr(ctorName, message string) eval.Value {
 	}
 }
 
-// makeProcessResultErrInt wraps a ProcessError(int) in Result's Err constructor
-func makeProcessResultErrInt(ctorName string, value int64) eval.Value {
-	procErr := makeProcessError(ctorName, []eval.Value{&eval.IntValue{Value: int(value)}})
+// makeProcessResultErrTimeout wraps Timeout(durationMs, stdout, stderr) in Result's Err constructor
+func makeProcessResultErrTimeout(durationMs int64, stdout, stderr []byte) eval.Value {
+	procErr := makeProcessError("Timeout", []eval.Value{
+		&eval.IntValue{Value: int(durationMs)},
+		&eval.BytesValue{Value: stdout},
+		&eval.BytesValue{Value: stderr},
+	})
 	return &eval.TaggedValue{
 		ModulePath: "std/result",
 		TypeName:   "Result",
@@ -587,11 +690,13 @@ func makeProcessResultErrInt(ctorName string, value int64) eval.Value {
 	}
 }
 
-// makeProcessResultErrSignal wraps AbnormalExit(int, string) in Result's Err constructor
-func makeProcessResultErrSignal(sigNum int, sigName string) eval.Value {
+// makeProcessResultErrSignal wraps AbnormalExit(sigNum, sigName, stdout, stderr) in Result's Err constructor
+func makeProcessResultErrSignal(sigNum int, sigName string, stdout, stderr []byte) eval.Value {
 	procErr := makeProcessError("AbnormalExit", []eval.Value{
 		&eval.IntValue{Value: sigNum},
 		&eval.StringValue{Value: sigName},
+		&eval.BytesValue{Value: stdout},
+		&eval.BytesValue{Value: stderr},
 	})
 	return &eval.TaggedValue{
 		ModulePath: "std/result",

@@ -54,6 +54,12 @@ var ownerGroup atomic.Bool
 // group on timeout and when the owner dies. Only ConfigureContained reads it.
 func StayInOwnerGroup() { ownerGroup.Store(true) }
 
+// InOwnerGroup reports whether this process's group is owned by a supervisor
+// (StayInOwnerGroup was called). Shutdown paths use this to select
+// single-process kill instead of group kill so the owner's group is never
+// signaled from inside the runtime.
+func InOwnerGroup() bool { return ownerGroup.Load() }
+
 // ConfigureContained is Configure for a plain program subprocess (std/process
 // exec). Normally the child leads its own group so a cancel kills its
 // descendants. Under an owned group it stays in that group instead: a child
