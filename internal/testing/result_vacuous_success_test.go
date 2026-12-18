@@ -34,6 +34,29 @@ func TestSuiteResult_Success_MixedOutOfContractPropertyPasses(t *testing.T) {
 	}
 }
 
+func TestSuiteResult_Success_MixedZeroExecutedOutOfContractFails(t *testing.T) {
+	result := NewSuiteResult("test.ail")
+	result.AddTestResult(TestResult{Name: "sibling", Status: StatusPass})
+	result.AddPropertyResult(PropertyResult{
+		Name:            "unreachable",
+		Status:          StatusSkip,
+		SkipKind:        SkipKindOutOfContract,
+		TestsRun:        0,
+		GeneratedInputs: maxAttempts,
+		DiscardedInputs: maxAttempts,
+	})
+
+	if result.VacuousSkips != 1 {
+		t.Fatalf("expected 1 vacuous skip, got %d", result.VacuousSkips)
+	}
+	if result.Success() {
+		t.Fatal("mixed suite with a zero-executed out-of-contract skip must not succeed")
+	}
+	if !result.SuccessAllowingSkips() {
+		t.Fatal("--allow-skips semantics must forgive zero-executed out-of-contract skips")
+	}
+}
+
 func TestSuiteResult_Success_AllSkippedOutOfContractFails(t *testing.T) {
 	result := NewSuiteResult("test.ail")
 	result.AddPropertyResult(PropertyResult{

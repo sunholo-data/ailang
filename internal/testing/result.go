@@ -23,6 +23,12 @@ const (
 	SkipKindEffectful = "effectful"
 )
 
+// Contract property draw-discard-retry bounds shared by requires and ensures paths.
+const (
+	requiredAccepted = 100
+	maxAttempts      = 1000
+)
+
 // TestResult represents the outcome of a single test execution.
 type TestResult struct {
 	Name     string        // Test name
@@ -122,7 +128,10 @@ func (sr *SuiteResult) AddPropertyResult(result PropertyResult) {
 		sr.FailedTests++
 	case StatusSkip:
 		sr.SkippedTests++
-		if result.SkipKind != SkipKindOutOfContract {
+		// A skip that executed zero in-contract cases tested nothing, whatever
+		// its skip_kind (no generator, unsupported contract, effectful, or an
+		// unreachable requires domain). D-TRIAGE-25 ruling: B-refined.
+		if result.TestsRun == 0 {
 			sr.VacuousSkips++
 		}
 	}
