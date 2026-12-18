@@ -31,10 +31,12 @@ var validRequestShapes = map[string]bool{
 // validAuthTypes enumerates the v1 auth-shape catalog.
 // auth_headers escape hatch covers anything else.
 var validAuthTypes = map[string]bool{
-	"bearer":      true, // Authorization: Bearer ${env}
-	"x-api-key":   true, // x-api-key: ${env}
-	"query-param": true, // ?<name>=${env}
-	"none":        true, // no auth (local endpoints)
+	"bearer":       true, // Authorization: Bearer ${env}
+	"x-api-key":    true, // x-api-key: ${env}
+	"query-param":  true, // ?<name>=${env}
+	"none":         true, // no auth (local endpoints)
+	"aws-sigv4":    true, // AWS Signature Version 4 (Bedrock, etc.)
+	"token-source": true, // short-lived bearer token from Azure IMDS or HTTP endpoint
 }
 
 // envInterpolationPattern restricts ${VAR} syntax to uppercase-snake-case
@@ -68,9 +70,28 @@ type AIProviderSpec struct {
 // (named shape) or top-level AuthHeaders on the parent spec (escape hatch);
 // not both.
 type AIProviderAuth struct {
-	Type string `toml:"type"`           // bearer | x-api-key | query-param | none
+	Type string `toml:"type"`           // bearer | x-api-key | query-param | none | aws-sigv4 | token-source
 	Env  string `toml:"env"`            // env var name holding the secret (uppercase-snake-case)
 	Name string `toml:"name,omitempty"` // for query-param: query string parameter name
+
+	// aws-sigv4 fields (Bedrock & AWS-signed endpoints)
+	Service     string `toml:"service,omitempty"`     // required for aws-sigv4; SigV4 service name (e.g. "bedrock")
+	Region      string `toml:"region,omitempty"`      // optional if AWS_REGION / AWS_DEFAULT_REGION is set
+	RegionEnv   string `toml:"region_env,omitempty"`  // optional; default "AWS_REGION" (falls back to AWS_DEFAULT_REGION)
+	Credentials string `toml:"credentials,omitempty"` // "default" (default) | "env" | "imds"
+
+	// token-source fields (Azure Managed Identity, GCP WI & generic HTTP token endpoints)
+	Source        string            `toml:"source,omitempty"`          // "azure-imds" | "http"
+	Resource      string            `toml:"resource,omitempty"`        // required for source = "azure-imds"
+	ClientIDEnv   string            `toml:"client_id_env,omitempty"`   // optional env var holding user-assigned managed identity client_id
+	TokenURL      string            `toml:"token_url,omitempty"`       // required for source = "http"
+	TokenMethod   string            `toml:"token_method,omitempty"`    // optional for source = "http": "GET" (default) | "POST"
+	TokenHeaders  map[string]string `toml:"token_headers,omitempty"`   // optional for source = "http"; supports ${ENV} interpolation
+	TokenPath     string            `toml:"token_path,omitempty"`      // optional JSONPath (default "$.access_token")
+	ExpiresInPath string            `toml:"expires_in_path,omitempty"` // optional JSONPath for TTL seconds
+	ExpiresOnPath string            `toml:"expires_on_path,omitempty"` // optional JSONPath for Unix epoch seconds or RFC3339
+	Header        string            `toml:"header,omitempty"`          // optional target header (default "Authorization")
+	Prefix        string            `toml:"prefix,omitempty"`          // optional header value prefix (default "Bearer ")
 }
 
 // AIProviderCost declares per-token and/or per-call pricing for the budget
@@ -203,28 +224,16 @@ func validateAIProviders(providers []AIProviderSpec) error {
 		hasNamedAuth := p.Auth.Type != ""
 		hasAuthHeaders := len(p.AuthHeaders) > 0
 		if !hasNamedAuth && !hasAuthHeaders {
-			return fmt.Errorf("[[ai_provider]] #%d (%q): must declare auth.type (bearer|x-api-key|query-param|none) or auth_headers", idx, p.Name)
+			return fmt.Errorf("[[ai_provider]] #%d (%q): must declare auth.type (bearer|x-api-key|query-param|none|aws-sigv4|token-source) or auth_headers", idx, p.Name)
 		}
 
 		if hasNamedAuth {
 			if !validAuthTypes[p.Auth.Type] {
-				return fmt.Errorf("[[ai_provider]] #%d (%q): unknown auth.type %q — valid: bearer, x-api-key, query-param, none",
+				return fmt.Errorf("[[ai_provider]] #%d (%q): unknown auth.type %q — valid: bearer, x-api-key, query-param, none, aws-sigv4, token-source",
 					idx, p.Name, p.Auth.Type)
 			}
-			// bearer/x-api-key/query-param need an env var pointing at the secret
-			if p.Auth.Type != "none" && p.Auth.Env == "" {
-				return fmt.Errorf("[[ai_provider]] #%d (%q): auth.type=%q requires auth.env (the env var holding the secret)",
-					idx, p.Name, p.Auth.Type)
-			}
-			// query-param needs a parameter name
-			if p.Auth.Type == "query-param" && p.Auth.Name == "" {
-				return fmt.Errorf("[[ai_provider]] #%d (%q): auth.type=\"query-param\" requires auth.name (the query string parameter name)",
-					idx, p.Name)
-			}
-			// env var name must follow the same pattern we accept for ${...} interpolation
-			if p.Auth.Env != "" && !envInterpolationPattern.MatchString("${"+p.Auth.Env+"}") {
-				return fmt.Errorf("[[ai_provider]] #%d (%q): auth.env %q must match [A-Z_][A-Z0-9_]*",
-					idx, p.Name, p.Auth.Env)
+			if err := validateAIProviderAuth(idx, p.Name, p.Auth); err != nil {
+				return err
 			}
 		}
 
@@ -257,6 +266,92 @@ func validateAIProviders(providers []AIProviderSpec) error {
 		}
 	}
 
+	return nil
+}
+
+// validateAIProviderAuth validates the fields of a named [ai_provider.auth] block.
+func validateAIProviderAuth(idx int, name string, auth AIProviderAuth) error {
+	switch auth.Type {
+	case "none":
+		return nil
+	case "bearer", "x-api-key", "query-param":
+		if auth.Env == "" {
+			return fmt.Errorf("[[ai_provider]] #%d (%q): auth.type=%q requires auth.env (the env var holding the secret)",
+				idx, name, auth.Type)
+		}
+		if auth.Type == "query-param" && auth.Name == "" {
+			return fmt.Errorf("[[ai_provider]] #%d (%q): auth.type=\"query-param\" requires auth.name (the query string parameter name)",
+				idx, name)
+		}
+		if !envInterpolationPattern.MatchString("${" + auth.Env + "}") {
+			return fmt.Errorf("[[ai_provider]] #%d (%q): auth.env %q must match [A-Z_][A-Z0-9_]*",
+				idx, name, auth.Env)
+		}
+	case "aws-sigv4":
+		if auth.Service == "" {
+			return fmt.Errorf("[[ai_provider]] #%d (%q): auth.type=\"aws-sigv4\" requires auth.service (e.g. \"bedrock\")",
+				idx, name)
+		}
+		if auth.Credentials != "" && auth.Credentials != "default" && auth.Credentials != "env" && auth.Credentials != "imds" {
+			return fmt.Errorf("[[ai_provider]] #%d (%q): unknown auth.credentials %q — valid: default, env, imds",
+				idx, name, auth.Credentials)
+		}
+		if auth.RegionEnv != "" && !envInterpolationPattern.MatchString("${"+auth.RegionEnv+"}") {
+			return fmt.Errorf("[[ai_provider]] #%d (%q): auth.region_env %q must match [A-Z_][A-Z0-9_]*",
+				idx, name, auth.RegionEnv)
+		}
+	case "token-source":
+		switch auth.Source {
+		case "azure-imds":
+			if auth.Resource == "" {
+				return fmt.Errorf("[[ai_provider]] #%d (%q): auth.source=\"azure-imds\" requires auth.resource",
+					idx, name)
+			}
+			if auth.ClientIDEnv != "" && !envInterpolationPattern.MatchString("${"+auth.ClientIDEnv+"}") {
+				return fmt.Errorf("[[ai_provider]] #%d (%q): auth.client_id_env %q must match [A-Z_][A-Z0-9_]*",
+					idx, name, auth.ClientIDEnv)
+			}
+		case "http":
+			if auth.TokenURL == "" {
+				return fmt.Errorf("[[ai_provider]] #%d (%q): auth.source=\"http\" requires auth.token_url",
+					idx, name)
+			}
+			if !strings.HasPrefix(auth.TokenURL, "http://") && !strings.HasPrefix(auth.TokenURL, "https://") {
+				return fmt.Errorf("[[ai_provider]] #%d (%q): auth.token_url must be an http:// or https:// URL, got %q",
+					idx, name, auth.TokenURL)
+			}
+			if auth.TokenMethod != "" && auth.TokenMethod != "GET" && auth.TokenMethod != "POST" {
+				return fmt.Errorf("[[ai_provider]] #%d (%q): auth.token_method must be GET or POST, got %q",
+					idx, name, auth.TokenMethod)
+			}
+			for k, v := range auth.TokenHeaders {
+				if k == "" {
+					return fmt.Errorf("[[ai_provider]] #%d (%q): auth.token_headers contains empty header name", idx, name)
+				}
+				if err := validateInterpolation(v); err != nil {
+					return fmt.Errorf("[[ai_provider]] #%d (%q): auth.token_headers[%q]: %w", idx, name, k, err)
+				}
+			}
+			if auth.TokenPath != "" && !strings.HasPrefix(auth.TokenPath, "$") {
+				return fmt.Errorf("[[ai_provider]] #%d (%q): auth.token_path must start with $, got %q",
+					idx, name, auth.TokenPath)
+			}
+			if auth.ExpiresInPath != "" && !strings.HasPrefix(auth.ExpiresInPath, "$") {
+				return fmt.Errorf("[[ai_provider]] #%d (%q): auth.expires_in_path must start with $, got %q",
+					idx, name, auth.ExpiresInPath)
+			}
+			if auth.ExpiresOnPath != "" && !strings.HasPrefix(auth.ExpiresOnPath, "$") {
+				return fmt.Errorf("[[ai_provider]] #%d (%q): auth.expires_on_path must start with $, got %q",
+					idx, name, auth.ExpiresOnPath)
+			}
+		case "":
+			return fmt.Errorf("[[ai_provider]] #%d (%q): auth.type=\"token-source\" requires auth.source (azure-imds|http)",
+				idx, name)
+		default:
+			return fmt.Errorf("[[ai_provider]] #%d (%q): unknown auth.source %q — valid: azure-imds, http",
+				idx, name, auth.Source)
+		}
+	}
 	return nil
 }
 

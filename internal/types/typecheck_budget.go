@@ -173,6 +173,22 @@ func LastWasmTypeCheckStats() (steps uint64, elapsed time.Duration) {
 	return wasmBudget.lastSteps, wasmBudget.lastElapsed
 }
 
+// CountTypeCheckSteps runs fn with the deterministic type-check step counter
+// armed (wall-clock limit disabled) and returns the exact step count recorded
+// during fn. Safe on native builds where BeginWasmTypeCheck is a no-op.
+func CountTypeCheckSteps(module string, fn func()) uint64 {
+	origLimit := wasmBudget.limit
+	wasmBudget.limit = 0
+	wasmBudget.begin(module)
+	defer func() {
+		wasmBudget.end()
+		wasmBudget.limit = origLimit
+	}()
+	fn()
+	wasmBudget.end()
+	return wasmBudget.lastSteps
+}
+
 // ParseBudgetMillis converts an embedder-supplied millisecond value into a
 // duration, rejecting the shapes a JS host can hand us that a time.Duration
 // cannot represent meaningfully.

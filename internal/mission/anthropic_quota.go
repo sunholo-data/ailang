@@ -32,68 +32,6 @@ import (
 	"github.com/sunholo-data/ailang/internal/config"
 )
 
-const (
-	// anthropicQuotaCacheTTL avoids hammering /api/oauth/usage across concurrent
-	// mission probes and lane checks (Cloudflare enforces a ~1h Retry-After 429).
-	anthropicQuotaCacheTTL = 5 * time.Minute
-	anthropicMaxRetryAfter = 1 * time.Hour
-)
-
-// anthropicQuotaCachePath is a var so tests can redirect it into t.TempDir().
-var anthropicQuotaCachePath = func() string {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(home, ".ailang", "state", "anthropic-quota-cache.json")
-}
-
-type anthropicQuotaCache struct {
-	Observation AnthropicQuotaObservation `json:"observation"`
-	CachedAt    time.Time                 `json:"cached_at"`
-	ValidUntil  time.Time                 `json:"valid_until"`
-}
-
-func readAnthropicQuotaCache(now time.Time) (AnthropicQuotaObservation, bool) {
-	p := anthropicQuotaCachePath()
-	if p == "" {
-		return AnthropicQuotaObservation{}, false
-	}
-	data, err := os.ReadFile(p)
-	if err != nil {
-		return AnthropicQuotaObservation{}, false
-	}
-	var c anthropicQuotaCache
-	if json.Unmarshal(data, &c) != nil || !now.Before(c.ValidUntil) {
-		return AnthropicQuotaObservation{}, false
-	}
-	// Re-evaluate enforcement in case AILANG_ANTHROPIC_RATION changed for this process.
-	c.Observation.Enforced = AnthropicRationEnabled()
-	return c.Observation, true
-}
-
-func writeAnthropicQuotaCache(o AnthropicQuotaObservation, now, validUntil time.Time) {
-	p := anthropicQuotaCachePath()
-	if p == "" || !validUntil.After(now) {
-		return
-	}
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-		return
-	}
-	data, err := json.Marshal(anthropicQuotaCache{
-		Observation: o,
-		CachedAt:    now,
-		ValidUntil:  validUntil,
-	})
-	if err != nil {
-		return
-	}
-	tmp := p + ".tmp"
-	if os.WriteFile(tmp, data, 0o600) == nil {
-		_ = os.Rename(tmp, p)
-	}
-}
-
 // anthropicUsageURL is the endpoint behind the UI's usage display.
 const anthropicUsageURL = "https://api.anthropic.com/api/oauth/usage"
 
@@ -116,6 +54,11 @@ type AnthropicQuotaObservation struct {
 	Source     string             `json:"source,omitempty"`
 	Enforced   bool               `json:"enforced"`
 	Windows    []CodexQuotaWindow `json:"windows,omitempty"`
+
+	// rateLimited marks an HTTP 429, and retryAfter is the endpoint's Retry-After (0 when
+	// absent). Neither is serialised: the cache's valid_until already carries the window.
+	rateLimited bool
+	retryAfter  time.Duration
 }
 
 // Blocked reports whether new Anthropic routing should be refused.
@@ -196,6 +139,7 @@ func anthropicOAuthTokens(ctx context.Context) []string {
 	// keychain's expiresAt was seven days old). Reading the file as well and taking the
 	// later expiry is what fixed that (2026-10-01).
 	lastKeychainExpiry = expiry
+	lastLoginCredentialMissing = login == ""
 	return orderAnthropicTokens(login, env)
 }
 
@@ -260,6 +204,14 @@ func freshestClaudeCredential(blobs ...[]byte) (string, int64) {
 // because a clock skew must not be able to suppress a reading that would work.
 var lastKeychainExpiry int64
 
+// lastLoginCredentialMissing is true when the most recent anthropicOAuthTokens found no
+// login credential — the keychain read was denied or blank AND ~/.claude/.credentials.json
+// held no access token. Like lastKeychainExpiry it only names a failure; it never decides.
+// Measured 2026-12-16: the file's accessToken and refreshToken were both empty strings
+// (expiresAt 0) and the keychain read was denied (rc=36), so the "login first" ordering
+// had nothing to try and only the loops' setup-token reached the endpoint.
+var lastLoginCredentialMissing bool
+
 // keychainTokenStaleness returns a human clause when the stored token has
 // expired, and "" otherwise.
 func keychainTokenStaleness(now time.Time) string {
@@ -276,52 +228,71 @@ func keychainTokenStaleness(now time.Time) string {
 		exp.UTC().Format("2006-01-02"), now.Sub(exp).Round(time.Hour))
 }
 
-// ObserveAnthropicQuota makes one bounded usage-only call. It never makes an inference call.
-// Successful readings are cached locally for anthropicQuotaCacheTTL, and HTTP 429 responses
-// honor Retry-After so concurrent probes do not keep tripping Cloudflare's 1h rate limit.
+// ObserveAnthropicQuota makes at most one bounded usage-only read per cache window for the
+// whole fleet. It never makes an inference call.
+//
+// Every outcome is cached (anthropic_quota_cache.go): a reading for anthropicQuotaCacheTTL,
+// a failure for that TTL or the endpoint's Retry-After, whichever is longer. Concurrent
+// processes serialise on a lock and take the holder's answer instead of asking again.
 func ObserveAnthropicQuota(now time.Time) AnthropicQuotaObservation {
 	if cached, ok := readAnthropicQuotaCache(now); ok {
 		return cached
 	}
+	release, cached, hit := lockAnthropicQuotaRead(now)
+	if hit {
+		return cached
+	}
+	if release == nil {
+		return AnthropicQuotaObservation{
+			State:      "unknown",
+			ObservedAt: now,
+			Source:     anthropicUsageURL,
+			Enforced:   AnthropicRationEnabled(),
+			Reason: fmt.Sprintf("another process held the Anthropic usage read for over %s and wrote no reading; "+
+				"this process did not call the endpoint (one reader per cache window)", anthropicQuotaLockWait),
+		}
+	}
+	defer release()
+	o := anthropicQuotaRead(now)
+	writeAnthropicQuotaCache(o, now, anthropicQuotaCacheUntil(o, now))
+	return o
+}
+
+// anthropicQuotaRead is the uncached read; a var so tests can count calls to it.
+var anthropicQuotaRead = observeAnthropicQuotaUncached
+
+// observeAnthropicQuotaUncached is the read itself: the endpoint only (no CLI fallback).
+func observeAnthropicQuotaUncached(now time.Time) AnthropicQuotaObservation {
 	client := &http.Client{
 		Timeout:       5 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	o := observeAnthropicQuotaWith(anthropicOAuthTokens(context.Background()), now, client)
+	tokens := anthropicOAuthTokens(context.Background())
+	o := observeAnthropicQuotaWith(tokens, now, client)
 	if o.State != "unknown" {
-		writeAnthropicQuotaCache(o, now, now.Add(anthropicQuotaCacheTTL))
 		return o
 	}
-	// FALL BACK TO THE CLI when the endpoint could not be read.
-	//
-	// Every credential route to the HTTP endpoint has failed in a different way
-	// (see anthropic_usage_cli.go for the measurements), and the consequence was a
-	// week of routing away from the fleet's largest allocation. `claude -p /usage`
-	// carries its own live credential — the same one that makes `claude -p` work for
-	// inference — so it answers when the endpoint cannot.
-	//
-	// Second, not first, only because it is slower: the endpoint returns in ~5s and
-	// the CLI takes tens of seconds, and this runs on every mission fire. When the
-	// endpoint works, nothing changes.
-	windows, err := anthropicCLIUsage(context.Background(), now)
-	if err != nil {
-		o.Reason += fmt.Sprintf("; CLI fallback also failed (%v)", err)
-		return o
+	if lastLoginCredentialMissing && len(tokens) > 0 {
+		o.Reason += "; no login credential was readable (keychain denied or blank, ~/.claude/.credentials.json " +
+			"has no access token), so only CLAUDE_CODE_OAUTH_TOKEN was tried — re-run `claude /login` on this machine"
 	}
-	o.Windows = windows
-	o.Source = "claude -p /usage"
-	o.State = "ok"
-	o.Reason = "subscription usage read from `claude -p /usage` (the HTTP endpoint was unreadable)"
-	evaluateAnthropicQuota(&o, now)
-	writeAnthropicQuotaCache(o, now, now.Add(anthropicQuotaCacheTTL))
+	// NO CLI FALLBACK, BY RULE (Mark, attended 2026-12-16). Until that day this fell back to
+	// `claude -p /usage` with CLAUDE_CODE_OAUTH_TOKEN stripped (added 2026-12-08, 4a0668a1e),
+	// so every mission fire whose endpoint read failed ran the Claude CLI on Mark's PERSONAL
+	// login from launchd. A CLI run may refresh that login, which rotates the refresh token his
+	// interactive sessions share: the 2026-10-07 and 2026-09-06 outages, and very likely the
+	// blanked ~/.claude/.credentials.json found 2026-12-16. Subscription usage stays "unknown"
+	// rather than borrowed from the personal login. TestNoMissionCodeRunsClaudeOnTheLogin
+	// (credential_separation_test.go) fails the build if this comes back.
 	return o
 }
 
 // ObserveAnthropicQuotaWithToken reads the usage endpoint with ONE token: no login
-// keychain and no `claude -p /usage` fallback. It is the cloud job's reader, where the
-// env token is the only credential there is and the CLI fallback would cost ~30s per
-// job for nothing (measured 2026-11-25: under a setup-token the CLI prints only its
-// session-cost summary, and the endpoint answers a setup-token with HTTP 403).
+// keychain, no `claude -p /usage` fallback and no shared cache. It is the cloud job's
+// reader, where the env token is the only credential there is, each job is its own
+// container, and the CLI fallback would cost ~30s per job for nothing (measured
+// 2026-11-25: under a setup-token the CLI prints only its session-cost summary, and
+// the endpoint answers a setup-token with HTTP 403).
 func ObserveAnthropicQuotaWithToken(token string, now time.Time) AnthropicQuotaObservation {
 	client := &http.Client{
 		Timeout:       5 * time.Second,
@@ -333,6 +304,12 @@ func ObserveAnthropicQuotaWithToken(token string, now time.Time) AnthropicQuotaO
 // observeAnthropicQuotaWith tries each token in order and returns the first reading that is
 // not "unknown". When every token fails, the reasons are joined so the log names both the
 // login failure (say, a stale 401) and the env-token one (say, a setup-token's 403).
+//
+// A 429 STOPS the walk. The endpoint is telling the caller to go away for Retry-After;
+// asking again with the next token is one more request inside the penalty window. On
+// 2026-12-16 a probe from a second session, fourteen minutes later, landed in the SAME
+// window (Retry-After counted down to the same instant, 10:03:06Z), so another credential
+// cannot be assumed to escape it.
 func observeAnthropicQuotaWith(tokens []string, now time.Time, client *http.Client) AnthropicQuotaObservation {
 	if len(tokens) == 0 {
 		return observeAnthropicQuota("", now, client)
@@ -348,9 +325,33 @@ func observeAnthropicQuotaWith(tokens []string, now time.Time, client *http.Clie
 			first = o
 		}
 		reasons = append(reasons, o.Reason)
+		if o.rateLimited {
+			first.rateLimited, first.retryAfter = true, o.retryAfter
+			if i < len(tokens)-1 {
+				reasons[len(reasons)-1] += " — not retried with the next credential inside the penalty window"
+			}
+			break
+		}
 	}
 	first.Reason = strings.Join(reasons, "; then with CLAUDE_CODE_OAUTH_TOKEN: ")
 	return first
+}
+
+// parseRetryAfter reads a Retry-After header as delta-seconds or an HTTP-date, returning
+// whole seconds from now. A missing, unparsable or non-positive value is not a window.
+func parseRetryAfter(v string, now time.Time) (int, bool) {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return 0, false
+	}
+	if secs, err := strconv.Atoi(v); err == nil {
+		return secs, secs > 0
+	}
+	if t, err := http.ParseTime(v); err == nil {
+		secs := int(t.Sub(now).Seconds())
+		return secs, secs > 0
+	}
+	return 0, false
 }
 
 func observeAnthropicQuota(token string, now time.Time, client *http.Client) AnthropicQuotaObservation {
@@ -382,16 +383,14 @@ func observeAnthropicQuota(token string, now time.Time, client *http.Client) Ant
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		if resp.StatusCode == http.StatusTooManyRequests {
-			if ra := resp.Header.Get("Retry-After"); ra != "" {
-				if secs, perr := strconv.Atoi(strings.TrimSpace(ra)); perr == nil && secs > 0 {
-					wait := time.Duration(secs) * time.Second
-					if wait > anthropicMaxRetryAfter {
-						wait = anthropicMaxRetryAfter
-					}
-					o.Reason = fmt.Sprintf("Anthropic usage endpoint returned HTTP 429 (Retry-After %ds)%s", secs, keychainTokenStaleness(now))
-					writeAnthropicQuotaCache(o, now, now.Add(wait))
-					return o
-				}
+			// The CALLER (ObserveAnthropicQuota) caches this for the Retry-After window;
+			// writing it here as well used to let the cloud reader drop a cache file
+			// nobody reads, and hid the CLI fallback's outcome from the shared copy.
+			o.rateLimited = true
+			if secs, ok := parseRetryAfter(resp.Header.Get("Retry-After"), now); ok {
+				o.retryAfter = min(time.Duration(secs)*time.Second, anthropicMaxRetryAfter)
+				o.Reason = fmt.Sprintf("Anthropic usage endpoint returned HTTP 429 (Retry-After %ds)%s", secs, keychainTokenStaleness(now))
+				return o
 			}
 		}
 		o.Reason = fmt.Sprintf("Anthropic usage endpoint returned HTTP %d%s", resp.StatusCode,

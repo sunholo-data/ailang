@@ -32,6 +32,10 @@ type Frame struct {
 
 	// Caller links to the parent frame, or nil for the entry frame.
 	Caller *Frame
+
+	// modes is the dynamic frame this activation pushed on the effect
+	// context (frame_mode.go), or nil. Set on entry, cleared when popped.
+	modes *bytecode.FrameMode
 }
 
 // acquireFrame returns a frame for proto, recycling one from the VM's free
@@ -78,6 +82,7 @@ func (vm *VM) releaseFrame(f *Frame) {
 	clear(f.Regs[:cap(f.Regs)])
 	f.Proto = nil
 	f.Caller = nil
+	f.modes = nil
 	if len(vm.framePool) < vm.MaxStack {
 		vm.framePool = append(vm.framePool, f)
 	}

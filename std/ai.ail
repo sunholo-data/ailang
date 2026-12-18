@@ -246,6 +246,14 @@ export func step(model: string, messages: [Message], tools: [ToolSchema]) -> Res
 export func stepWithCache(model: string, messages: [Message], tools: [ToolSchema], cache_breakpoints: [CacheBreakpoint]) -> Result[StepResult, AIError] ! {AI} =
   _ai_step_with_cache(model, messages, tools, cache_breakpoints)
 
+-- stepWithOptions: options-aware variant of stepWithCache (M-AI-REASONING-EFFORT-LEVELS, v1.1.0).
+--
+-- options: JSON string, "" or "{}" = handler defaults.
+-- Supported keys: "reasoning_effort" ("off"|"low"|"medium"|"high"|"xhigh"|"max").
+-- Unknown keys fail loudly with Err(AIError{code: "SchemaValidation", retryable: false}).
+export func stepWithOptions(model: string, messages: [Message], tools: [ToolSchema], cache_breakpoints: [CacheBreakpoint], options: string) -> Result[StepResult, AIError] ! {AI} =
+  _ai_step_with_options(model, messages, tools, cache_breakpoints, options)
+
 -- ============================================================================
 -- Streaming variant (M-AI-STEP-STREAMING, v0.18.7)
 -- ============================================================================
@@ -466,3 +474,8 @@ export func callImageBase64WithRefs(prompt: string, refs: [ImagePart], options: 
 -- Embed text with the operator-configured provider.
 -- @requires AI capability and a configured embedding provider for Ok.
 export func embed(text: string) -> Result[[float], AIError] ! {AI} = _ai_embed(text)
+
+-- Embed multiple texts in order with the operator-configured provider.
+-- Returns one embedding vector per input text (all-or-nothing on error).
+-- @requires AI capability and a configured embedding provider for Ok.
+export func embedBatch(texts: [string]) -> Result[[[float]], AIError] ! {AI} = _ai_embed_batch(texts)

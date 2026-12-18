@@ -261,6 +261,8 @@ func printHelp() {
 	fmt.Println("  --process-allowlist <list>   Process effect: only these binaries may be exec'd (path-pinned at startup); cmd:sub narrows to a subcommand chain (git:status,gh:pr:list)")
 	fmt.Println("  --net-timeout <duration>     Net effect: per-request timeout (default 30s; e.g. 5m for a slow local model)")
 	fmt.Println("  --net-max-bytes <size>       Net effect: cap on each response body (default 5MB; buffered in memory; over it is BodyTooLarge)")
+	fmt.Println("  --stream-idle-timeout <dur>  Stream effect: idle timeout for connections and selectEvents (default 60s; e.g. 10m, 1h)")
+	fmt.Println("  --stream-max-duration <dur>  Stream effect: hard max duration for connections and selectEvents (default 5m; e.g. 1h, 6h)")
 	fmt.Println("  --max-memory <size|cgroup>   Go soft memory limit (256MB, 1GB, or cgroup = container limit x0.9); best-effort GC tuning, not a hard bound")
 	fmt.Println("  --fs-max-bytes <size>        Cap every FS read; oversize is E_FS_FILE_TOO_LARGE (default unbounded; serve-api uses its upload cap)")
 	fmt.Println("  --ai <model>         Enable AI effect with model (e.g., gemini-2-5-flash, anthropic/claude-sonnet-4.5 (OpenRouter))")

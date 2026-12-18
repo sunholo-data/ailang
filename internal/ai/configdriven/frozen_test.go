@@ -63,3 +63,99 @@ func TestFrozenAuthEnvironment_StreamRequestUsesSameSnapshot(t *testing.T) {
 		t.Fatalf("frozen=%q eager=%q", find(frozen), find(eager))
 	}
 }
+
+func TestFrozenAuthEnvironment_AWSSigV4_CapturesAWSEnv(t *testing.T) {
+	t.Setenv("AWS_ACCESS_KEY_ID", "AKIAFROZEN")
+	t.Setenv("AWS_SECRET_ACCESS_KEY", "secret-frozen")
+	t.Setenv("AWS_REGION", "us-east-1")
+
+	var gotAuth string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuth = r.Header.Get("Authorization")
+		_, _ = w.Write([]byte(`{"text":"ok"}`))
+	}))
+	defer server.Close()
+
+	spec := &pkg.AIProviderSpec{
+		SchemaVersion: 1,
+		Name:          "bedrock-frozen",
+		Endpoint:      server.URL,
+		RequestShape:  "simple_completion",
+		ResponsePath:  "$.text",
+		Auth: pkg.AIProviderAuth{
+			Type:        "aws-sigv4",
+			Service:     "bedrock",
+			Credentials: "env",
+		},
+	}
+
+	p := New(spec, WithFrozenAuthEnvironment())
+
+	// Mutate env after freeze; frozen provider must keep AKIAFROZEN / us-east-1.
+	t.Setenv("AWS_ACCESS_KEY_ID", "AKIALATE")
+	t.Setenv("AWS_SECRET_ACCESS_KEY", "secret-late")
+	t.Setenv("AWS_REGION", "eu-west-1")
+
+	if _, err := p.Generate(context.Background(), &ai.Request{Model: "m", UserPrompt: "hi"}); err != nil {
+		t.Fatalf("frozen Generate failed: %v", err)
+	}
+	if !containsAll(gotAuth, "Credential=AKIAFROZEN/", "/us-east-1/bedrock/aws4_request") {
+		t.Fatalf("frozen provider did not use frozen AWS env: %q", gotAuth)
+	}
+}
+
+func TestFrozenAuthEnvironment_TokenSource_CapturesAzureAndTokenHeaders(t *testing.T) {
+	var gotIdentityHdr string
+	idServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotIdentityHdr = r.Header.Get("X-IDENTITY-HEADER")
+		_, _ = w.Write([]byte(`{"access_token":"frozen-tok","expires_in":"3600"}`))
+	}))
+	defer idServer.Close()
+
+	t.Setenv("IDENTITY_ENDPOINT", idServer.URL)
+	t.Setenv("IDENTITY_HEADER", "frozen-msi-hdr")
+
+	aiServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"text":"ok"}`))
+	}))
+	defer aiServer.Close()
+
+	spec := &pkg.AIProviderSpec{
+		SchemaVersion: 1,
+		Name:          "azure-frozen",
+		Endpoint:      aiServer.URL,
+		RequestShape:  "simple_completion",
+		ResponsePath:  "$.text",
+		Auth: pkg.AIProviderAuth{
+			Type:     "token-source",
+			Source:   "azure-imds",
+			Resource: "https://cognitiveservices.azure.com/",
+		},
+	}
+
+	p := New(spec, WithFrozenAuthEnvironment())
+	t.Setenv("IDENTITY_HEADER", "late-msi-hdr")
+
+	if _, err := p.Generate(context.Background(), &ai.Request{Model: "m", UserPrompt: "hi"}); err != nil {
+		t.Fatalf("frozen Generate failed: %v", err)
+	}
+	if gotIdentityHdr != "frozen-msi-hdr" {
+		t.Fatalf("IDENTITY_HEADER = %q, want frozen-msi-hdr", gotIdentityHdr)
+	}
+}
+
+func containsAll(s string, subs ...string) bool {
+	for _, sub := range subs {
+		found := false
+		for i := 0; i+len(sub) <= len(s); i++ {
+			if s[i:i+len(sub)] == sub {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
+}

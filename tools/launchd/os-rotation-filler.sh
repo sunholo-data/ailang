@@ -85,6 +85,12 @@ log() { printf '[%s] %s\n' "$(date '+%F %H:%M:%S')" "$*" >> "$LOG"; }
 # ailang >= v0.48.0: older clients do not send the rig lease and every motoko call
 # is refused (423).
 MODELS="${OS_FILLER_MODELS:-${OS_FILLER_MODEL:-opencode-qwen3-8-27b,pi-qwen3-8-27b,motoko-local-qwen3-8-27b-microrag}}"
+# First-party AILANG-specialized local models (M-EVAL-AILANG-12B-ROTATION, 2026-12-17):
+# rotated in the primary AILANG-only pass (`core,stretch,frontier`) alongside $MODELS,
+# excluded from the secondary 4-language (python/javascript/go) pass. Co-resident with
+# qwen3.8:27b + embeddinggemma under OLLAMA_MAX_LOADED_MODELS=3 (~41 GB / 128 GB).
+AILANG_ONLY_MODELS="${OS_FILLER_AILANG_ONLY_MODELS:-motoko-ailang-12b,pi-ailang-12b}"
+AILANG_PASS_MODELS="${MODELS}${AILANG_ONLY_MODELS:+,$AILANG_ONLY_MODELS}"
 LANGS="${OS_FILLER_LANGS:-ailang,python,javascript,go}"
 CHUNK="${OS_FILLER_CHUNK:-3}"                  # benchmarks per cycle
 CHUNK_TIMEOUT="${OS_FILLER_TIMEOUT:-1500s}"    # ~25-min wall budget per chunk
@@ -442,7 +448,7 @@ else
     log "elo-priority(ailang-full): $(( ${#BENCHES_FULL[@]} - nsat )) signal first, $nsat saturated tail (source: $RATINGS_JSON)"
   fi
   if [ "$SIGNAL_ONLY" = "1" ] && [ ${#BENCHES_FULL[@]} -gt 0 ]; then
-    _lsat="$(bash tools/eval-park-set.sh --mode saturated --roll "$ROLL" --models "$MODELS" 2>/dev/null)" || _lsat=""
+    _lsat="$(bash tools/eval-park-set.sh --mode saturated --roll "$ROLL" --models "$AILANG_PASS_MODELS" 2>/dev/null)" || _lsat=""
     _lsat_set=",$(printf '%s' "$_lsat" | tr '\n' ','),"
     _kept=()
     for b in "${BENCHES_FULL[@]}"; do case "$_lsat_set" in *",$b,"*) ;; *) _kept+=( "$b" );; esac; done
@@ -455,7 +461,7 @@ else
   # release) but leave the coverage set, so coverage can complete without them.
   COV_BENCHES=( ${BENCHES_FULL[@]+"${BENCHES_FULL[@]}"} )
   if [ "$PARK" = "1" ] && [ "$FULL_TOTAL" -gt 0 ]; then
-    _park_ids="$(bash tools/eval-park-set.sh --roll "$ROLL" --models "$MODELS" 2>>"$LOG")" || _park_ids=""
+    _park_ids="$(bash tools/eval-park-set.sh --roll "$ROLL" --models "$AILANG_PASS_MODELS" 2>>"$LOG")" || _park_ids=""
     if [ -n "$_park_ids" ]; then
       PARK_SET="$(printf ',%s,\n' "$(printf '%s' "$_park_ids" | tr '\n' ',')" | sed 's/,,/,/g')"
       COV_BENCHES=()
@@ -490,7 +496,7 @@ else
     # (benchmark, model) tuples that had never actually been measured and could
     # never be retried. Same bug class as the aggregator fix in c8c841e24: a
     # non-measurement being read as a measurement, here in the coverage gate.
-    MIN_COV=$(python3 - "$VDIR" "$(IFS=,; printf '%s' "${COV_BENCHES[*]:-}")" "$MODELS" <<'PYEOF'
+    MIN_COV=$(python3 - "$VDIR" "$(IFS=,; printf '%s' "${COV_BENCHES[*]:-}")" "$AILANG_PASS_MODELS" <<'PYEOF'
 import glob, json, os, sys
 vdir, benches, models = sys.argv[1], sys.argv[2], sys.argv[3]
 want = {b for b in benches.split(",") if b}
@@ -553,8 +559,8 @@ PYEOF
       # Saturated picks (boundary/tail chunks) run at $SAT_TRIALS — one failing
       # re-confirmation trial is enough to move the fit and un-saturate them.
       split_pick "$F_PICK"
-      run_chunk "ailang-full" "$PICK_SIG" ailang 3
-      run_chunk "ailang-full(saturated)" "$PICK_SAT" ailang "$SAT_TRIALS"
+      run_chunk "ailang-full" "$PICK_SIG" ailang 3 "$AILANG_PASS_MODELS"
+      run_chunk "ailang-full(saturated)" "$PICK_SAT" ailang "$SAT_TRIALS" "$AILANG_PASS_MODELS"
       # Parked: one probe trial on one model. --skip-existing keeps it once per release.
       run_chunk "ailang-full(parked-probe)" "$PICK_PARK" ailang 1 "$PROBE_MODEL" "$PROBE_TIMEOUT"
     fi
@@ -832,7 +838,7 @@ fi
 #     re-alerts when the set changes, and says so when it clears.
 DARK_STATE="$HOME/.ailang/state/rig-model-dark"
 DARK_STAMP="$DARK_STATE/${VERSION:-unknown}"
-HEALTH_OUT="$(bash tools/rig-model-health.sh --vdir "$VDIR" --models "$MODELS" 2>&1)"; HEALTH_RC=$?
+HEALTH_OUT="$(bash tools/rig-model-health.sh --vdir "$VDIR" --models "$AILANG_PASS_MODELS" 2>&1)"; HEALTH_RC=$?
 send_user_alert() { # TITLE BODY
   AILANG_STORAGE_MESSAGING=gcp AILANG_MESSAGES_PROJECT=ailang-multivac \
     ailang messages send user "$2" --title "$1" --from os-rotation-filler --force >>"$LOG" 2>&1 \

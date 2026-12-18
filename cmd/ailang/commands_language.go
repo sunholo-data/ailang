@@ -83,7 +83,7 @@ func languageCommands() []Command {
 			// code, same ai_check_exit_test.go contract.
 			Aliases:  []string{"ai-check"},
 			Language: true,
-			Summary:  "Type-check a file or directory (--verify adds contract verification)",
+			Summary:  "Type-check files or directories (--verify adds contract verification)",
 			Run: func(args []string) error {
 				if invokedAs == "ai-check" {
 					aiCheckCommand()
@@ -111,7 +111,7 @@ func languageCommands() []Command {
 			Name:     "inspect",
 			Group:    groupDev,
 			Language: true,
-			Summary:  "Semantic module X-ray (types, signatures, effects, contracts, calls)",
+			Summary:  "Semantic module X-ray (types, signatures, effects, contracts, calls; --state: implicit state machines)",
 			Run:      runInspectCommand,
 		},
 		{
@@ -425,9 +425,7 @@ func runCheckCommand(args []string) error {
 	allowInconclusiveCheck := checkFS.Bool("allow-inconclusive", false, "With --verify: "+allowInconclusiveFlagHelp)
 	fixCheck := checkFS.Bool("fix", false, "Apply compiler-verified mechanical quick-fixes in place before checking")
 
-	// Flags may follow the file (`check f.ail --verify`): they used to be read
-	// as further positionals and dropped. A second file still only checks the
-	// first outside --verify (pre-existing; refused under --verify below).
+	// Flags may follow the paths (`check f.ail --verify`, `check a.ail b.ail --json`).
 	parseInterspersed(checkFS, args)
 	if (*verifyStrictCheck || *allowInconclusiveCheck) && !*verifyCheck {
 		fmt.Fprintf(os.Stderr, "%s: --strict and --allow-inconclusive apply to contract verification; add --verify\n", red("Error"))
@@ -470,6 +468,15 @@ func runCheckCommand(args []string) error {
 
 	// --package mode: check a package directory using ailang.toml
 	if *packageCheck {
+		if checkFS.NArg() > 1 {
+			fmt.Fprintf(os.Stderr, "%s: check --package checks one directory at a time; %q would not be checked (only %q would be).\n",
+				red("Error"), checkFS.Arg(1), checkFS.Arg(0))
+			os.Exit(2)
+		}
+		if checkFixMode {
+			fmt.Fprintf(os.Stderr, "%s: --fix is not supported with --package (run 'ailang check --fix <dir>' instead)\n", red("Error"))
+			os.Exit(2)
+		}
 		dir := "."
 		if checkFS.NArg() >= 1 {
 			dir = checkFS.Arg(0)
@@ -480,7 +487,7 @@ func runCheckCommand(args []string) error {
 
 	if checkFS.NArg() < 1 {
 		fmt.Fprintf(os.Stderr, "%s: missing file or directory argument\n", red("Error"))
-		fmt.Println("Usage: ailang check [options] <file.ail|directory>")
+		fmt.Println("Usage: ailang check [options] <file.ail|directory> [file.ail|directory ...]")
 		fmt.Println()
 		fmt.Println("Options:")
 		fmt.Println("  --strict-syntax    Disable syntactic sugar (require canonical syntax)")
@@ -494,10 +501,19 @@ func runCheckCommand(args []string) error {
 		fmt.Println("  --strict-bytecode  Also compile to bytecode; BC001 for each evaluator-only function")
 		fmt.Println("  --fix              Apply compiler-verified mechanical quick-fixes in place before checking")
 		fmt.Println()
-		fmt.Println("If a directory is given, all .ail files are checked recursively.")
+		fmt.Println("Every path given is checked; directories are walked recursively for .ail files.")
 		os.Exit(1)
 	}
-	checkFile(checkFS.Arg(0), *strictSyntaxCheck, *relaxModulesCheck, *timeoutCheck, *debugCompileCheck, machineFormat, *quietCheck)
+	if checkStrictBytecode && checkFS.NArg() > 1 {
+		fmt.Fprintf(os.Stderr, "%s: check --strict-bytecode checks one file at a time; %q would not be checked (only %q would be). Run it once per file.\n",
+			red("Error"), checkFS.Arg(1), checkFS.Arg(0))
+		os.Exit(2)
+	}
+	if checkFS.NArg() == 1 {
+		checkFile(checkFS.Arg(0), *strictSyntaxCheck, *relaxModulesCheck, *timeoutCheck, *debugCompileCheck, machineFormat, *quietCheck)
+	} else {
+		checkPaths(checkFS.Args(), *strictSyntaxCheck, *relaxModulesCheck, *timeoutCheck, *debugCompileCheck, machineFormat, *quietCheck)
+	}
 	return nil
 }
 

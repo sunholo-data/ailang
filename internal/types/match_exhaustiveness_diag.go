@@ -115,7 +115,12 @@ func newNonExhaustiveError(pos ast.Pos, typeName string, missing []exhaust.Patte
 		for i, r := range rendered {
 			arms[i] = r + " => ..."
 		}
-		suggestion = "add the missing arms: " + strings.Join(arms, ", ") + " (or end with _ => ...)"
+		// M-EXPLICIT-STATE D5: the explicit arms first, then unreachable for
+		// a case that cannot happen, and the catch-all last — `_` also hides
+		// every constructor added later, so it is not the first advice.
+		suggestion = "add the missing arms: " + strings.Join(arms, ", ") +
+			"; for a case that cannot happen, " + rendered[0] + " => unreachable(\"<why>\")" +
+			"; a final _ => ... also compiles but hides any case added later"
 	}
 	notes := []string{fmt.Sprintf("If this case cannot happen, say so: %s => unreachable(\"<why it cannot happen>\")", rendered[0])}
 	if guarded {

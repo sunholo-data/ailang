@@ -119,6 +119,8 @@ Read-only HTTP streaming for consuming APIs.
 |----------|------|-------------|
 | `sseConnect` | `(string, StreamConfig) -> Result[StreamConn, StreamErrorKind] ! {Stream}` | Open SSE via HTTP GET |
 | `ssePost` | `(string, string, StreamConfig) -> Result[StreamConn, StreamErrorKind] ! {Stream}` | Open SSE via HTTP POST (AI APIs) |
+| `httpStreamPost` | `(string, string, StreamConfig) -> Result[StreamConn, StreamErrorKind] ! {Stream}` | Ungated HTTP POST stream (any status/Content-Type; SSE or line-delimited) |
+| `sseResponse` | `(StreamConn) -> Result[StreamResponse, StreamErrorKind] ! {Stream}` | Read HTTP status and response headers from a live HTTP stream |
 | `withSSE` | `(string, (StreamEvent) -> bool) -> Result[StreamConn, StreamErrorKind] ! {Stream}` | Connect + run + disconnect |
 
 ### SSE Events

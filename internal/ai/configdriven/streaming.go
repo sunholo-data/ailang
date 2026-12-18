@@ -1,8 +1,11 @@
 package configdriven
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"sort"
 
 	"github.com/sunholo-data/ailang/internal/ai"
 	"github.com/sunholo-data/ailang/internal/pkg"
@@ -35,16 +38,17 @@ type StreamRequest struct {
 // streaming dispatch goes through here so the budget/cap/span machinery
 // applies uniformly.
 func BuildStreamRequest(spec *pkg.AIProviderSpec, model string, messagesJSON string) (*StreamRequest, *ai.ProviderError) {
-	return buildStreamRequest(spec, model, messagesJSON, nil)
+	return buildStreamRequest(context.Background(), spec, model, messagesJSON, nil, nil)
 }
 
-// BuildStreamRequest honors this provider's prepared auth environment, while
-// the package function retains the existing eager/dynamic contract.
+// BuildStreamRequest honors this provider's prepared auth environment and
+// token/credential cache, while the package function retains the existing
+// eager/dynamic contract.
 func (p *Provider) BuildStreamRequest(model, messagesJSON string) (*StreamRequest, *ai.ProviderError) {
-	return buildStreamRequest(p.spec, model, messagesJSON, p.envLookup)
+	return buildStreamRequest(context.Background(), p.spec, model, messagesJSON, p.authCache, p.envLookup)
 }
 
-func buildStreamRequest(spec *pkg.AIProviderSpec, model, messagesJSON string, lookup func(string) string) (*StreamRequest, *ai.ProviderError) {
+func buildStreamRequest(ctx context.Context, spec *pkg.AIProviderSpec, model, messagesJSON string, cache *authCache, lookup func(string) string) (*StreamRequest, *ai.ProviderError) {
 	// Error messages here flow up through aiStreamCall in cmd/ailang and
 	// get wrapped as Err(ProtocolError("...message...")). To preserve
 	// machine-readable error categorisation through that wrapping, we
@@ -110,15 +114,27 @@ func buildStreamRequest(spec *pkg.AIProviderSpec, model, messagesJSON string, lo
 		}
 	}
 
-	// Build headers from the auth shape and any custom auth_headers.
-	headers, hdrErr := buildStreamHeaders(spec, lookup)
-	if hdrErr != nil {
-		return nil, ai.NewProviderError(spec.Name, 0, hdrErr.Error(), hdrErr)
+	// Streaming variant: query-param auth is not supported in v1.
+	if spec.HasNamedAuth() && spec.Auth.Type == "query-param" {
+		return nil, ai.NewProviderError(spec.Name, 0,
+			fmt.Sprintf("auth type %q is not supported for streaming in v1; use bearer, x-api-key, aws-sigv4, token-source, or auth_headers", spec.Auth.Type), nil)
 	}
 
-	url := spec.EffectiveStreamingEndpoint()
+	endpoint := resolveEndpoint(spec.EffectiveStreamingEndpoint(), model)
+	authReq, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, nil)
+	if err != nil {
+		return nil, ai.NewProviderError(spec.Name, 0, "build HTTP request: "+err.Error(), err)
+	}
+	if spec.HasNamedAuth() && spec.Auth.Type == "aws-sigv4" {
+		authReq.Header.Set("Content-Type", "application/json")
+	}
+	if err := applyAuth(ctx, authReq, bodyBytes, spec, cache, lookup); err != nil {
+		return nil, ai.NewProviderError(spec.Name, 0, err.Error(), err)
+	}
+
+	headers := headersToPairs(authReq.Header, spec)
 	return &StreamRequest{
-		URL:     url,
+		URL:     authReq.URL.String(),
 		Body:    string(bodyBytes),
 		Headers: headers,
 	}, nil
@@ -174,47 +190,36 @@ func injectStreamFlag(body []byte) ([]byte, error) {
 	return json.Marshal(obj)
 }
 
-// buildStreamHeaders produces the headers list that StreamSSEPost expects.
-// Mirrors applyAuth's logic but emits a slice of HeaderPair rather than
-// mutating an *http.Request. Uses the captured lookup when supplied.
-func buildStreamHeaders(spec *pkg.AIProviderSpec, env ...func(string) string) ([]HeaderPair, error) {
-	out := []HeaderPair{}
-
-	if spec.HasNamedAuth() {
-		switch spec.Auth.Type {
-		case "none":
-			// no-op
-		case "bearer":
-			secret, err := requireEnv(spec.Auth.Env, env...)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, HeaderPair{Name: "Authorization", Value: "Bearer " + secret})
-		case "x-api-key":
-			secret, err := requireEnv(spec.Auth.Env, env...)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, HeaderPair{Name: "x-api-key", Value: secret})
-		case "query-param":
-			// Streaming variant: query-param auth is not threaded through here
-			// because StreamSSEPost takes a URL string and we'd have to mutate
-			// it. For v1 we error — most LLM providers use bearer or x-api-key
-			// for streaming anyway. If demand emerges, extend StreamRequest.URL
-			// to include the param via url.Values.Encode at construction time.
-			return nil, fmt.Errorf("auth type %q is not supported for streaming in v1; use bearer, x-api-key, or auth_headers", spec.Auth.Type)
-		default:
-			return nil, fmt.Errorf("unknown auth.type %q", spec.Auth.Type)
+// headersToPairs converts an http.Header map into a deterministically ordered
+// slice of HeaderPair entries for StreamSSEPost, preserving configured header
+// casing (e.g. "x-api-key", "anthropic-version") over Go's canonicalized keys.
+func headersToPairs(h http.Header, spec *pkg.AIProviderSpec) []HeaderPair {
+	preferred := map[string]string{
+		http.CanonicalHeaderKey("x-api-key"): "x-api-key",
+	}
+	if spec != nil {
+		if spec.Auth.Header != "" {
+			preferred[http.CanonicalHeaderKey(spec.Auth.Header)] = spec.Auth.Header
+		}
+		for name := range spec.AuthHeaders {
+			preferred[http.CanonicalHeaderKey(name)] = name
 		}
 	}
 
-	for headerName, headerVal := range spec.AuthHeaders {
-		resolved, err := interpolateEnv(headerVal, env...)
-		if err != nil {
-			return nil, fmt.Errorf("auth_headers[%q]: %w", headerName, err)
-		}
-		out = append(out, HeaderPair{Name: headerName, Value: resolved})
+	names := make([]string, 0, len(h))
+	for name := range h {
+		names = append(names, name)
 	}
-
-	return out, nil
+	sort.Strings(names)
+	out := make([]HeaderPair, 0, len(names))
+	for _, name := range names {
+		displayName := name
+		if pref, ok := preferred[name]; ok {
+			displayName = pref
+		}
+		for _, val := range h[name] {
+			out = append(out, HeaderPair{Name: displayName, Value: val})
+		}
+	}
+	return out
 }

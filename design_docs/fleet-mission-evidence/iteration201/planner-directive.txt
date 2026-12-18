@@ -1,0 +1,104 @@
+MISSION-ROLE: planner
+
+You are the sprint PLANNER for fleet mission iteration 201 (ailang repo, harness lane). You write ONE
+file: `.fleet-plan/plan.md` in this worktree (create the directory). You do NOT edit any other file,
+and you run NO git write operations (no add/commit/stash/checkout/reset). The controller copies your
+plan out and routes it to a separate executor.
+
+## The work order
+
+Build option A of the ruled decision D-FLEET-55 (Mark, attended 2026-12-13, "the recommended option as
+written"): the mission driver age-trims its shared mission-only Go build cache.
+
+Read these first, in full:
+- `design_docs/planned/v1_0_1/m-fleet-mission-gocache-bound.md` — the design (quorum-reviewed twice;
+  its "Solution Design if A is ruled", "Concurrency and limits", Testing Strategy TST-GOCACHE-01..10
+  and Success Criteria are the contract). Note its Verification Log line numbers were taken at an
+  older commit; re-locate everything at THIS commit.
+- `design_docs/fleet-mission.md` row `| D-FLEET-55 |` (the ruling text) and the Authority section.
+- `tools/launchd/mission-control.sh` lines ~2538-2667: the `# --- MISSION SLOT FIRE ENV START/END ---`
+  block. The current GOCACHE code (export, `_mc_bounded 120 du -sk`, GB log line, 40 GiB notice via
+  `_mc_notify ... "mission-gocache"`) is in there. `_mc_notify` is at ~line 282; `_mc_bounded` is in
+  `tools/launchd/lib/lane-probe.sh`.
+- `tools/launchd/test_mission_fire_env.sh` — the existing suite that extracts that block with awk,
+  stubs `_mc_bounded`/`_mc_notify`/`log`, and runs it under a scratch `HOME`. It is green at this
+  commit: 43 passed, 0 failed, ~39 s (measured by the controller outside any sandbox).
+- `make/test.mk` (LAUNCHD_SUITES / `test-launchd-drivers`) and `tools/launchd/githooks/pre-push`
+  (scope guard: fleet may change `tools/launchd/**`, `design_docs/**`, `changelogs/**`, mission skills).
+
+Measured by the controller this fire (2026-12-16 ~20:40Z): the real mission cache
+`~/.cache/ailang-mission-go` is 73,158,356 KiB (69.8 GiB), far over the 40 GiB cap; driver logs read
+60-67 GB on every fire today. The trim is not implemented anywhere at HEAD.
+
+## Hard constraints the plan must carry to the executor
+
+1. The driver is **bash 3.2.57** (`/bin/bash` on macOS): no `declare -A`, no `${v,,}`, no `mapfile`.
+2. Use **`/usr/bin/find`** by absolute path (the rig has an interactive bfs shadow) with
+   `-P`, `-xdev`, maxdepth 1 within each real hex bucket `00`..`ff`, `-type f`, name matching Go entry
+   files (`*-a` or `*-d`), `-mmin +4320`, and `-delete` in the same process. Never touch the cache root,
+   `trim.txt`, `README`, non-hex dirs, symlinked buckets, or a symlinked cache root. Require the
+   physical cache root to equal `<physical $HOME>/.cache/ailang-mission-go`.
+3. Trigger is the cap ONLY: compare the raw `du -sk` KiB against `MISSION_GOCACHE_NOTICE_GB` (default
+   40) * 1048576. Invalid/non-integer threshold, failed or non-numeric `du` → log the reason, delete
+   nothing. No free-space trigger. `df -k` is logged before/after for the record only (bounded).
+4. One pass per fire, under an exclusive non-waiting cache-wide lock: a single lock file in
+   `$HOME/.ailang/state/` independent of mission name, macOS `/usr/bin/lockf -t 0` in descriptor mode
+   inside a subshell; the loser logs a busy skip and continues. The lock fd must be CLOSED for the
+   bounded child (`9>&-` or equivalent) so the watchdog never holds it. Results come back on
+   stdout/status file, not subshell variables.
+5. The deletion runs through `_mc_bounded 60 /usr/bin/find ...` directly (no pipeline, no `-exec rm`).
+   rc 124 = timeout → log "possibly partial", one bounded after-measurement.
+6. Log trigger, before/after cache KiB/GiB and free space, elapsed seconds, failure/skip reason,
+   remaining breach. Send the remaining-breach / failure notice through the existing `_mc_notify`
+   path AFTER releasing the lock (it date-stamps titles, so at most one per title per day). Replace
+   the old notice body's "It is never auto-cleaned" wording, which becomes false.
+7. Placement: inside the existing FIRE ENV block where the GOCACHE code already is (after the mission
+   overlap guard, before the controller starts), so the existing awk-extraction test harness keeps
+   working. Update the block's comment (D3 amended by D-FLEET-55 = A).
+8. **Tests must never touch the real cache or the real `~/.ailang/state`.** The suite already exports a
+   scratch `HOME`; every new arm must build its fixture cache under that scratch HOME, age files with
+   `touch -t` (UTC, as in the design's V13 fixture), and assert outcomes by OBSERVATION (file present /
+   absent, log lines, notice lines). Never specify a guard as a seeded write into a real path.
+   State explicitly in the plan that the controller will re-run the suite outside the sandbox, so any
+   path that escapes the scratch HOME would delete real cache entries.
+9. Every TST-GOCACHE-01..10 row becomes at least one named arm; each arm must be shown non-vacuous by
+   a named mutation of the production code that turns it red (give a mutation matrix: mutation →
+   arms that must fail). Include at least: trigger off-by-one (`-ge` vs `-gt`), drop `-mmin`, widen
+   maxdepth, drop the symlink-bucket skip, drop the lock, keep the lock fd open in the bounded child,
+   remove `-xdev`/root-path check, ignore `_mc_bounded` rc 124.
+10. TST-GOCACHE-07 (hung deletion) must use the REAL `_mc_bounded` from `lib/lane-probe.sh` with a
+    short budget and a stub `find` (e.g. PATH-shimmed or a variable that names the find binary for
+    tests only — if you add such a seam, say how production stays pinned to `/usr/bin/find`).
+11. Keep the change in fleet scope: expected files `tools/launchd/mission-control.sh`,
+    `tools/launchd/test_mission_fire_env.sh` (or a new `tools/launchd/test_mission_gocache_trim.sh`
+    registered in `make/test.mk` LAUNCHD_SUITES — choose and justify; check file-size limits),
+    the design doc (status → implemented sections), a changelog fragment
+    `changelogs/unreleased/2026-12-16-fleet-mission-gocache-trim.md`, and the mission-loop-change
+    skill or debugging guide only if the existing text claims the cache is never cleaned (grep for it:
+    `grep -rn 'never auto-cleaned\|never cleaned\|Never cleaned' tools/launchd docs .claude/skills`).
+
+## What plan.md must contain
+
+- Root cause / current state with file:line references at THIS commit (re-measured, not copied).
+- Decisions on each open choice (test file placement, find seam, lock path name, log line formats,
+  exact notice titles) with one-line rationale and rejected alternatives.
+- Milestones (1–2 at most; each ≤ ~250 LOC), each with: files, exact behaviour, named test arms,
+  mutation matrix, and the gate commands:
+  `/bin/bash tools/launchd/test_mission_fire_env.sh` (and the new suite if any),
+  `bash -n tools/launchd/mission-control.sh`, `shellcheck` if present on PATH (report if absent),
+  `make test-launchd-drivers` (controller runs the full one outside the sandbox).
+- The done-gate dry runs the CONTROLLER will do (you only describe them): the driver's
+  `MISSION_DRY_RUN=1` exits before this block, so say how the trim is exercised end to end
+  (fixture-only; the real cache must not be trimmed by any dry run).
+- Risks and non-goals (copy the design's non-goals).
+
+## Process rules
+
+- If a command you need is denied by the sandbox (sockets, writes outside the worktree), label its
+  result `UNINFORMATIVE UNDER SANDBOX`; never report it as pass or fail.
+- Do NOT run anything against the real `~/.cache/ailang-mission-go` other than read-only `du`/`ls`/
+  `find` without `-delete`.
+- Every wait you start must be bounded by a `date +%s` deadline; do not end your turn announcing a
+  wait. Finish with plan.md written and a final message summarising it in ≤15 lines.
+- A claim of the form "the code currently does X" needs the command you ran and its output in the
+  plan; an empty grep needs a known-positive control in the same command.

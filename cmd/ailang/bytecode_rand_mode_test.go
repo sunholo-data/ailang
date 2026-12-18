@@ -135,13 +135,18 @@ func TestBytecodeRandMode_CryptoDrawsFromCrypto(t *testing.T) {
 	}
 }
 
-func TestBytecodeRandMode_StrictFailsLoudly(t *testing.T) {
+// #2797: the VM pushes a Rand[mode=...] frame itself, so the moded function
+// is no longer evaluator-only and --strict-bytecode must not name it as a
+// blocker. (std/rand.randInt still may be, until __rand_int is wired; the
+// seeded draw then runs on the evaluator under the mode the VM pushed, which
+// TestBytecodeRandMode_SeededHonoured checks.)
+func TestBytecodeRandMode_StrictKeepsModedFunctionOnVM(t *testing.T) {
 	bin := buildAilang(t)
 	probe := writeProbe(t, "modeprobe.ail", seededProbeSrc)
 	out, errOut, code := runWithSeed(t, bin, "42", "run", "--bytecode", "--strict-bytecode", "--caps", "IO,Rand",
 		"--entry", "main", "--quiet", probe)
-	if code == 0 || !strings.Contains(errOut, "Rand[mode=seeded]") {
-		t.Errorf("--strict-bytecode must refuse a Rand[mode=seeded] function naming the mode, got exit %d\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
+	if strings.Contains(errOut, "seededOuter") || strings.Contains(errOut, "frame needs the evaluator") {
+		t.Errorf("a Rand[mode=seeded] function must run on the VM, not be refused as evaluator-only (exit %d)\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
 	}
 }
 
@@ -156,5 +161,36 @@ func TestBytecodeBudget_LimitEnforced(t *testing.T) {
 	}
 	if strings.Contains(out, "Call 3") {
 		t.Errorf("the third IO call ran past @limit=2:\n%s", out)
+	}
+}
+
+const bridgedBudgetSrc = `module bridgedbudget
+import std/rand (randInt)
+import std/io (println)
+
+func twoDraws() -> int ! {Rand @limit=1} = randInt(0, 9) + randInt(0, 9)
+
+export func main() -> () ! {IO, Rand} {
+  println("start");
+  println(show(twoDraws()))
+}
+`
+
+// #2797: twoDraws runs on the VM, which pushes its Rand @limit=1 frame;
+// randInt is still evaluator-only (__rand_int is unwired), so each draw
+// crosses the bridge. Those bridged draws must charge the frame the VM
+// pushed, exactly as on the evaluator: the second draw trips the budget.
+func TestBytecodeBudget_BridgedCalleeChargesVMFrame(t *testing.T) {
+	bin := buildAilang(t)
+	probe := writeProbe(t, "bridgedbudget.ail", bridgedBudgetSrc)
+	for _, engine := range [][]string{nil, {"--bytecode"}} {
+		args := append(append([]string{"run"}, engine...), "--caps", "IO,Rand", "--entry", "main", "--quiet", probe)
+		out, errOut, code := runWithSeed(t, bin, "3", args...)
+		if code == 0 || !strings.Contains(errOut, "'Rand' budget exhausted: semantic limit=1") {
+			t.Errorf("%v: the second draw must trip twoDraws' Rand @limit=1 (exit %d)\nstdout:\n%s\nstderr:\n%s", engine, code, out, errOut)
+		}
+		if strings.Contains(errOut, "twoDraws: Rand @limit=1 frame") {
+			t.Errorf("%v: twoDraws must run on the VM, not as an evaluator-only stub:\n%s", engine, errOut)
+		}
 	}
 }

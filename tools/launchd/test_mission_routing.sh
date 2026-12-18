@@ -697,10 +697,29 @@ fi
 # D2: exercise the real Layer-3 block across a child-process boundary. As in
 # the #696 arm, unset ambient values and carry a known-positive export control
 # through the SAME /usr/bin/env call so a broken instrument cannot look green.
+#
+# The Layer-3 range encloses the slot fire-env block (slot acquisition, iteration-state prune,
+# Go-cache trim) and the idle snapshot block, which write under $HOME/.ailang/state. Fleet
+# iteration 201 measured this arm creating the REAL ~/.ailang/state/mission-gocache.lock
+# (make passes the real HOME through suite-env). Those blocks have their own suites
+# (test_mission_fire_env.sh, test_mission_idle_fingerprint.sh), so strip them here and run
+# the rest under a scratch HOME with no mission name.
 lab=$(mc_test_mktemp_d mission-routing) || exit 1
-awk '/^# Layer 3 \(M-SPAWN-PIN-ENFORCEMENT\):/,/^unset _role _mv _rv$/' "$driver" > "$lab/layer3.sh"
-out=$(/bin/bash -c '
+awk '/^# Layer 3 \(M-SPAWN-PIN-ENFORCEMENT\):/ { on = 1 }
+     on && /^# --- MISSION (SLOT FIRE ENV|IDLE SNAPSHOT) START ---$/ { skip = 1 }
+     on && !skip { print }
+     on && /^# --- MISSION (SLOT FIRE ENV|IDLE SNAPSHOT) END ---$/ { skip = 0 }
+     on && /^unset _role _mv _rv$/ { exit }' "$driver" > "$lab/layer3.sh"
+if grep -q 'for _role in DESIGNER PLANNER EXECUTOR EVALUATOR' "$lab/layer3.sh" \
+   && ! grep -qE 'mission-gocache\.lock|_mc_prune_iter_state|idle-fingerprint|mission-worktree\.sh' "$lab/layer3.sh"; then
+  ok "D2 extraction keeps the export loop and drops the fire-env and idle-snapshot blocks"
+else
+  bad "D2 extraction keeps the export loop and drops the fire-env and idle-snapshot blocks" "$(grep -cE 'mission-gocache\.lock|_mc_prune_iter_state|idle-fingerprint|mission-worktree\.sh' "$lab/layer3.sh") side-effect lines"
+fi
+mkdir -p "$lab/home"
+out=$(HOME="$lab/home" /bin/bash -c '
   set -uo pipefail
+  unset MISSION_NAME STATE_DIR
   unset MISSION_DESIGNER_MODEL MISSION_PLANNER_MODEL MISSION_EXECUTOR_MODEL MISSION_EVALUATOR_MODEL
   unset MISSION_DESIGNER_RESOLVED MISSION_PLANNER_RESOLVED MISSION_EXECUTOR_RESOLVED MISSION_EVALUATOR_RESOLVED
   unset MISSION_DESIGNER_PATH MISSION_PLANNER_PATH MISSION_EXECUTOR_PATH MISSION_EVALUATOR_PATH
@@ -712,6 +731,8 @@ out=$(/bin/bash -c '
 ' _ "$lab/layer3.sh")
 want "D2 resolved role plan is exported to child processes" "$out" \
   "MC_EXPORT_CONTROL=sentinel|MISSION_EVALUATOR_PATH=agent-tool|MISSION_EVALUATOR_RESOLVED=sonnet|MISSION_EXECUTOR_PATH=recipe|MISSION_EXECUTOR_RESOLVED=codex:x|"
+_d2_writes=$(cd "$lab/home" && /usr/bin/find . -mindepth 1 | head -5 | tr '\n' ' ')
+want "D2 writes nothing under its scratch HOME" "$_d2_writes" ""
 rm -rf "$lab"
 
 # Arm 12: the versioned docs allowlist admits top-level scripts/* while the

@@ -50,6 +50,11 @@ func (c *ModelsConfig) Validate() error {
 				"model %q has negative pricing (input %g, output %g) — cost accounting reads this",
 				name, m.Pricing.InputPer1K, m.Pricing.OutputPer1K))
 		}
+		if dm := strings.ToLower(strings.TrimSpace(m.DefaultMicrorag)); dm != "" && dm != "on" && dm != "off" {
+			problems = append(problems, fmt.Sprintf(
+				"model %q has invalid default_microrag %q (want \"on\", \"off\", or empty)",
+				name, m.DefaultMicrorag))
+		}
 	}
 
 	problems = append(problems, c.validateAliases()...)

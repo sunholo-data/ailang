@@ -4,6 +4,7 @@ package ollama
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -143,7 +144,18 @@ func (c *Client) Generate(ctx context.Context, req *ai.Request) (*ai.Response, e
 	if ai.RequestsImage(req) {
 		return nil, ai.NewProviderError("ollama", 0, "image generation not supported by provider \"ollama\" (model: "+req.Model+")", nil)
 	}
-	if err := ai.RejectUnsupportedInputMedia("ollama", req); err != nil {
+	think, rErr := resolveOllamaThink(req)
+	if rErr != nil {
+		return nil, rErr
+	}
+	legacyImages, err := ai.ExtractLegacyInputMedia("ollama", req, func() (bool, error) {
+		return c.supportsVision(ctx, req.Model)
+	})
+	if err != nil {
+		return nil, err
+	}
+	ollamaImages, err := toOllamaImagesStrict(legacyImages)
+	if err != nil {
 		return nil, err
 	}
 	// Start OTEL span
@@ -187,8 +199,9 @@ func (c *Client) Generate(ctx context.Context, req *ai.Request) (*ai.Response, e
 		Model:   bareModel(req.Model),
 		Prompt:  req.FullUserPrompt(),
 		System:  req.SystemPrompt,
-		Think:   resolveOllamaThink(req),
+		Think:   think,
 		Options: options,
+		Images:  ollamaImages,
 	}
 
 	// Add JSON format if structured output requested
@@ -208,7 +221,7 @@ func (c *Client) Generate(ctx context.Context, req *ai.Request) (*ai.Response, e
 	start := time.Now()
 	var ttft time.Duration
 	firstChunk := true
-	err := c.client.Generate(ctx, genReq, func(resp wire.GenerateResponse) error {
+	err = c.client.Generate(ctx, genReq, func(resp wire.GenerateResponse) error {
 		if firstChunk {
 			ttft = time.Since(start)
 			firstChunk = false
@@ -266,31 +279,63 @@ func (c *Client) Generate(ctx context.Context, req *ai.Request) (*ai.Response, e
 	return out, nil
 }
 
-// resolveOllamaThink returns the explicit top-level "think" toggle for Ollama
-// requests when disabled via ReasoningEffort ("off"/"none") or Options["think"].
-// Returns nil when unset so default wire payloads remain byte-identical.
-func resolveOllamaThink(req *ai.Request) *bool {
+// resolveOllamaThink resolves reasoning controls via ai.ResolveReasoning against
+// provider "ollama" and maps the decision to Ollama's native wire.ThinkValue.
+// Returns (nil, nil) when unset so default wire payloads remain byte-identical.
+func resolveOllamaThink(req *ai.Request) (*wire.ThinkValue, error) {
 	if req == nil {
-		return nil
+		return nil, nil
 	}
-	if req.Options != nil {
-		if b, ok := req.Options["think"].(bool); ok {
-			return &b
+	dec, err := ai.ResolveReasoning(req, "ollama", bareModel(req.Model))
+	if err != nil {
+		return nil, err
+	}
+	return thinkValueFromDecision(req, dec), nil
+}
+
+func thinkValueFromDecision(req *ai.Request, dec ai.ReasoningDecision) *wire.ThinkValue {
+	switch dec.Kind {
+	case ai.ReasoningEffortKind:
+		if dec.Effort == ai.ReasoningEffortOff {
+			return wire.ThinkBool(false)
 		}
-		if s, ok := req.Options["reasoning_effort"].(string); ok {
-			switch strings.ToLower(strings.TrimSpace(s)) {
-			case ai.ReasoningEffortOff, "none":
-				f := false
-				return &f
+		return wire.ThinkLevel(dec.Effort)
+	case ai.ReasoningNone:
+		if req != nil && req.Options != nil {
+			if b, ok := req.Options["think"].(bool); ok {
+				return wire.ThinkBool(b)
 			}
 		}
+		return nil
+	default:
+		return nil
 	}
-	switch strings.ToLower(strings.TrimSpace(req.ReasoningEffort)) {
-	case ai.ReasoningEffortOff, "none":
-		f := false
-		return &f
+}
+
+// toOllamaImagesStrict converts validated single-shot image parts into Ollama
+// wire ImageData, decoding each normalized base64 payload so encoding/json
+// writes it exactly once on the wire. Unlike step's toOllamaImages (which skips
+// undecodable entries), any malformed or empty image aborts the whole batch
+// with a non-retryable SchemaValidation AIError before /api/generate is called.
+func toOllamaImagesStrict(imgs []ai.ImagePart) ([]wire.ImageData, error) {
+	if len(imgs) == 0 {
+		return nil, nil
 	}
-	return nil
+	out := make([]wire.ImageData, 0, len(imgs))
+	for i, img := range imgs {
+		b64 := strings.TrimSpace(rawBase64(img.Source))
+		if b64 == "" {
+			return nil, ai.NewAIError(ai.CodeSchemaValidation,
+				fmt.Sprintf("ollama: media[%d]: empty image payload", i), false)
+		}
+		raw, err := base64.StdEncoding.DecodeString(b64)
+		if err != nil {
+			return nil, ai.NewAIError(ai.CodeSchemaValidation,
+				fmt.Sprintf("ollama: media[%d]: invalid base64 image payload: %v", i, err), false)
+		}
+		out = append(out, wire.ImageData(raw))
+	}
+	return out, nil
 }
 
 // Name implements ai.Provider.

@@ -446,19 +446,83 @@ func averageEmbeddings(embeddings [][]float32) []float32 {
 	return result
 }
 
-// EmbedBatch generates embeddings for multiple texts
-func (e *OllamaEmbedder) EmbedBatch(texts []string) ([][]float32, error) {
-	results := make([][]float32, len(texts))
+const ollamaEmbedBatchSize = 64
 
+// embedBatchWithChunking splits any input longer than MaxChunkSize into chunks,
+// sends all chunks in provider-sized batches via embedChunk, and averages
+// chunk embeddings back so output order and length match texts 1:1.
+func embedBatchWithChunking(texts []string, batchSize int, embedChunk func([]string) ([][]float32, error)) ([][]float32, error) {
+	if len(texts) == 0 {
+		return [][]float32{}, nil
+	}
+	type textSpan struct {
+		start int
+		count int
+	}
+	spans := make([]textSpan, len(texts))
+	flat := make([]string, 0, len(texts))
 	for i, text := range texts {
-		embedding, err := e.Embed(text)
-		if err != nil {
-			return nil, fmt.Errorf("failed to embed text %d: %w", i, err)
+		if len(text) <= MaxChunkSize {
+			spans[i] = textSpan{start: len(flat), count: 1}
+			flat = append(flat, text)
+			continue
 		}
-		results[i] = embedding
+		chunks := chunkText(text, MaxChunkSize)
+		if len(chunks) == 0 {
+			return nil, fmt.Errorf("failed to embed text %d: no chunks generated from text", i)
+		}
+		spans[i] = textSpan{start: len(flat), count: len(chunks)}
+		flat = append(flat, chunks...)
 	}
 
+	flatEmbeddings := make([][]float32, 0, len(flat))
+	for start := 0; start < len(flat); start += batchSize {
+		end := start + batchSize
+		if end > len(flat) {
+			end = len(flat)
+		}
+		batchVecs, err := embedChunk(flat[start:end])
+		if err != nil {
+			return nil, err
+		}
+		if len(batchVecs) != end-start {
+			return nil, fmt.Errorf("embed batch count mismatch: got %d embeddings for %d inputs", len(batchVecs), end-start)
+		}
+		flatEmbeddings = append(flatEmbeddings, batchVecs...)
+	}
+
+	results := make([][]float32, len(texts))
+	for i, span := range spans {
+		if span.count == 1 {
+			results[i] = flatEmbeddings[span.start]
+		} else {
+			results[i] = averageEmbeddings(flatEmbeddings[span.start : span.start+span.count])
+		}
+	}
 	return results, nil
+}
+
+// embedBatchChunk sends a single batch /api/embed request to Ollama.
+func (e *OllamaEmbedder) embedBatchChunk(batch []string) ([][]float32, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), e.timeout)
+	defer cancel()
+
+	resp, err := e.client.Embed(ctx, &wire.EmbedRequest{
+		Model: e.model,
+		Input: batch,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("ollama embed batch failed: %w", err)
+	}
+	if len(resp.Embeddings) != len(batch) {
+		return nil, fmt.Errorf("ollama embed batch count mismatch: got %d embeddings for %d inputs", len(resp.Embeddings), len(batch))
+	}
+	return resp.Embeddings, nil
+}
+
+// EmbedBatch generates embeddings for multiple texts using batched /api/embed requests.
+func (e *OllamaEmbedder) EmbedBatch(texts []string) ([][]float32, error) {
+	return embedBatchWithChunking(texts, ollamaEmbedBatchSize, e.embedBatchChunk)
 }
 
 // Dimension returns the embedding dimension

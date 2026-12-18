@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/sunholo-data/ailang/internal/eval"
 )
@@ -19,6 +21,8 @@ func init() {
 	RegisterOp("Net", "httpPost", netHTTPPost)
 	RegisterOp("Net", "httpRequest", NetHTTPRequest)
 	RegisterOp("Net", "httpRequestBytes", NetHTTPRequestBytes)
+	RegisterOp("Net", "httpRequestWith", NetHTTPRequestWith)
+	RegisterOp("Net", "httpRequestBytesWith", NetHTTPRequestBytesWith)
 }
 
 // netHttpGet implements Net.httpGet(url: String) -> String
@@ -355,6 +359,149 @@ func NetHTTPRequestBytes(ctx *EffContext, args []eval.Value) (eval.Value, error)
 	}
 	// Set explicit Content-Length to suppress chunked encoding —
 	// many binary-upload servers (S3, LinkedIn images, etc.) require a fixed length.
+	req.ContentLength = int64(len(bodyVal.Value))
+
+	return executeAndBuildResponse(ctx, client, req)
+}
+
+// resolveRequestTimeout extracts opts.timeoutMs and clamps it to the
+// process-wide ceiling (ctx.Net.Timeout / --net-timeout).
+//
+// Returns (deadline, errVal, ok). When ok is false, the caller must return
+// errVal directly (a Result.Err(Transport(...))).
+func resolveRequestTimeout(ctx *EffContext, opName string, optsVal eval.Value) (time.Duration, eval.Value, bool) {
+	optsRec, ok := optsVal.(*eval.RecordValue)
+	if !ok {
+		return 0, makeResultErr("Transport", fmt.Sprintf("%s: opts must be a record with timeoutMs, got %T", opName, optsVal)), false
+	}
+	rawTimeout, exists := optsRec.Fields["timeoutMs"]
+	if !exists {
+		return 0, makeResultErr("Transport", fmt.Sprintf("%s: opts missing required field 'timeoutMs'", opName)), false
+	}
+	timeoutInt, ok := rawTimeout.(*eval.IntValue)
+	if !ok {
+		return 0, makeResultErr("Transport", fmt.Sprintf("%s: timeoutMs must be an int, got %T", opName, rawTimeout)), false
+	}
+	if timeoutInt.Value <= 0 {
+		return 0, makeResultErr("Transport", fmt.Sprintf("%s: timeoutMs must be a positive number of milliseconds, got %d", opName, timeoutInt.Value)), false
+	}
+
+	const maxMs = int64(math.MaxInt64 / time.Millisecond)
+	var reqTimeout time.Duration
+	if int64(timeoutInt.Value) > maxMs {
+		reqTimeout = time.Duration(math.MaxInt64)
+	} else {
+		reqTimeout = time.Duration(timeoutInt.Value) * time.Millisecond
+	}
+
+	// Clamp to the process-wide capability ceiling (--net-timeout / ctx.Net.Timeout).
+	if ctx.Net != nil && ctx.Net.Timeout > 0 && reqTimeout > ctx.Net.Timeout {
+		reqTimeout = ctx.Net.Timeout
+	}
+
+	return reqTimeout, nil, true
+}
+
+// NetHTTPRequestWith implements Net.httpRequestWith(method, url, headers, body, opts)
+// -> Result[HttpResponse, NetError].
+//
+// Identical to NetHTTPRequest except it applies a per-request timeout from
+// opts.timeoutMs, clamped to the process-wide ceiling (--net-timeout / ctx.Net.Timeout).
+func NetHTTPRequestWith(ctx *EffContext, args []eval.Value) (eval.Value, error) {
+	if !ctx.HasCap("Net") {
+		return nil, ctx.MissingCap("Net")
+	}
+
+	if len(args) != 5 {
+		return nil, fmt.Errorf("E_NET_TYPE_ERROR: httpRequestWith: expected 5 arguments (method, url, headers, body, opts), got %d", len(args))
+	}
+
+	methodVal, ok := args[0].(*eval.StringValue)
+	if !ok {
+		return nil, fmt.Errorf("E_NET_TYPE_ERROR: httpRequestWith: method must be String, got %T", args[0])
+	}
+	urlVal, ok := args[1].(*eval.StringValue)
+	if !ok {
+		return nil, fmt.Errorf("E_NET_TYPE_ERROR: httpRequestWith: url must be String, got %T", args[1])
+	}
+	headersList, ok := args[2].(*eval.ListValue)
+	if !ok {
+		return nil, fmt.Errorf("E_NET_TYPE_ERROR: httpRequestWith: headers must be List, got %T", args[2])
+	}
+	bodyVal, ok := args[3].(*eval.StringValue)
+	if !ok {
+		return nil, fmt.Errorf("E_NET_TYPE_ERROR: httpRequestWith: body must be String, got %T", args[3])
+	}
+
+	timeout, errVal, ok := resolveRequestTimeout(ctx, "httpRequestWith", args[4])
+	if !ok {
+		return errVal, nil
+	}
+
+	var reqBody io.Reader
+	if bodyVal.Value != "" {
+		reqBody = strings.NewReader(bodyVal.Value)
+	}
+
+	client, req, errVal := buildSecureRequest(ctx, methodVal.Value, urlVal.Value, headersList, reqBody)
+	if errVal != nil {
+		return errVal, nil
+	}
+	client.Timeout = timeout
+
+	return executeAndBuildResponse(ctx, client, req)
+}
+
+// NetHTTPRequestBytesWith implements Net.httpRequestBytesWith(method, url, headers, body, opts)
+// -> Result[HttpResponse, NetError].
+//
+// Identical to NetHTTPRequestBytes except it applies a per-request timeout from
+// opts.timeoutMs, clamped to the process-wide ceiling (--net-timeout / ctx.Net.Timeout).
+func NetHTTPRequestBytesWith(ctx *EffContext, args []eval.Value) (eval.Value, error) {
+	if !ctx.HasCap("Net") {
+		return nil, ctx.MissingCap("Net")
+	}
+
+	if len(args) != 5 {
+		return nil, fmt.Errorf("E_NET_TYPE_ERROR: httpRequestBytesWith: expected 5 arguments (method, url, headers, body, opts), got %d", len(args))
+	}
+
+	methodVal, ok := args[0].(*eval.StringValue)
+	if !ok {
+		return nil, fmt.Errorf("E_NET_TYPE_ERROR: httpRequestBytesWith: method must be String, got %T", args[0])
+	}
+	urlVal, ok := args[1].(*eval.StringValue)
+	if !ok {
+		return nil, fmt.Errorf("E_NET_TYPE_ERROR: httpRequestBytesWith: url must be String, got %T", args[1])
+	}
+	headersList, ok := args[2].(*eval.ListValue)
+	if !ok {
+		return nil, fmt.Errorf("E_NET_TYPE_ERROR: httpRequestBytesWith: headers must be List, got %T", args[2])
+	}
+	bodyVal, ok := args[3].(*eval.BytesValue)
+	if !ok {
+		return nil, fmt.Errorf("E_NET_TYPE_ERROR: httpRequestBytesWith: body must be Bytes, got %T", args[3])
+	}
+
+	timeout, errVal, ok := resolveRequestTimeout(ctx, "httpRequestBytesWith", args[4])
+	if !ok {
+		return errVal, nil
+	}
+
+	var reqBody io.Reader
+	if len(bodyVal.Value) > 0 {
+		reqBody = bytes.NewReader(bodyVal.Value)
+	}
+
+	client, req, errVal := buildSecureRequest(ctx, methodVal.Value, urlVal.Value, headersList, reqBody)
+	if errVal != nil {
+		return errVal, nil
+	}
+	client.Timeout = timeout
+
+	if req.Header.Get(headerContentType) == "" {
+		req.Header.Set(headerContentType, "application/octet-stream")
+	}
 	req.ContentLength = int64(len(bodyVal.Value))
 
 	return executeAndBuildResponse(ctx, client, req)

@@ -5,14 +5,16 @@ import (
 	"testing"
 
 	"github.com/sunholo-data/ailang/internal/core"
+	"github.com/sunholo-data/ailang/internal/gen/stmt"
 	"github.com/sunholo-data/ailang/internal/types"
 )
 
-// #1545: a function whose type declares a dynamic frame mode the VM cannot
-// push (Rand[mode=seeded|crypto], @limit/@min budgets, Net[scope=public]) must
-// lower as an EvalOnly stub so the call runs on the evaluator, which pushes
-// the frame. Lowering it normally silently drops the mode: crypto draws come
-// from math/rand and budgets are not enforced.
+// #1545, #2797: a function whose type declares a dynamic frame mode
+// (Rand[mode=seeded|crypto], @limit/@min budgets, Net[scope=public]) must
+// carry it in FuncDecl.FrameMode so the VM pushes the frame. Lowering it
+// without the mode silently drops it: crypto draws come from math/rand and
+// budgets are not enforced. A NESTED lambda with a mode still sends the
+// enclosing function to the evaluator.
 
 func intFn(row *types.Row) *types.TFunc2 {
 	return &types.TFunc2{Params: []types.Type{types.TInt}, Return: types.TInt, EffectRow: row}
@@ -45,7 +47,7 @@ func singleFnProgram(fnType types.Type) (*core.Program, types.CoreTypeInfo) {
 	return prog, cti
 }
 
-func lowerOne(t *testing.T, prog *core.Program, cti types.CoreTypeInfo) string {
+func lowerOne(t *testing.T, prog *core.Program, cti types.CoreTypeInfo) stmt.FuncDecl {
 	t.Helper()
 	out, err := LowerProgram(prog, cti, nil, "main")
 	if err != nil {
@@ -57,29 +59,42 @@ func lowerOne(t *testing.T, prog *core.Program, cti types.CoreTypeInfo) string {
 	if len(out.FuncDecls[0].Params) != 1 {
 		t.Fatalf("stub/function must keep arity 1, got %d", len(out.FuncDecls[0].Params))
 	}
-	return out.FuncDecls[0].LowerError
+	return out.FuncDecls[0]
 }
 
-func TestFrameMode_RandModesLowerEvalOnly(t *testing.T) {
+// frameOf lowers prog and requires a normal (non-stub) function, returning
+// the rendering of its frame ("" for none).
+func frameOf(t *testing.T, prog *core.Program, cti types.CoreTypeInfo) string {
+	t.Helper()
+	fd := lowerOne(t, prog, cti)
+	if fd.LowerError != "" {
+		t.Fatalf("a top-level moded function must lower normally, LowerError=%q", fd.LowerError)
+	}
+	if fd.FrameMode == nil {
+		return ""
+	}
+	return frameModeString(fd.FrameMode)
+}
+
+func TestFrameMode_RandModesCarried(t *testing.T) {
 	for _, mode := range []string{"seeded", "crypto"} {
 		prog, cti := singleFnProgram(intFn(randRow(mode)))
-		reason := lowerOne(t, prog, cti)
-		if !strings.Contains(reason, "Rand[mode="+mode+"]") {
-			t.Errorf("Rand[mode=%s] function must lower EvalOnly naming the mode, LowerError=%q", mode, reason)
+		if got, want := frameOf(t, prog, cti), "Rand[mode="+mode+"]"; got != want {
+			t.Errorf("Rand[mode=%s]: frame = %q, want %q", mode, got, want)
 		}
 	}
 }
 
-func TestFrameMode_OsRandLowersNormally(t *testing.T) {
+func TestFrameMode_OsRandHasNoFrame(t *testing.T) {
 	for _, mode := range []string{"", "os"} {
 		prog, cti := singleFnProgram(intFn(randRow(mode)))
-		if reason := lowerOne(t, prog, cti); reason != "" {
-			t.Errorf("Rand (mode %q) must lower normally, got LowerError=%q", mode, reason)
+		if got := frameOf(t, prog, cti); got != "" {
+			t.Errorf("Rand (mode %q) must carry no frame, got %q", mode, got)
 		}
 	}
 }
 
-func TestFrameMode_BudgetsLowerEvalOnly(t *testing.T) {
+func TestFrameMode_BudgetsCarried(t *testing.T) {
 	two, one := 2, 1
 	cases := map[string]*types.Row{
 		"IO @limit=2": {Kind: types.EffectRow, Labels: map[string]types.Type{"IO": types.Unit()}, Budgets: map[string]*int{"IO": &two}},
@@ -87,8 +102,8 @@ func TestFrameMode_BudgetsLowerEvalOnly(t *testing.T) {
 	}
 	for want, row := range cases {
 		prog, cti := singleFnProgram(intFn(row))
-		if reason := lowerOne(t, prog, cti); !strings.Contains(reason, want) {
-			t.Errorf("%s function must lower EvalOnly naming the budget, LowerError=%q", want, reason)
+		if got := frameOf(t, prog, cti); got != want {
+			t.Errorf("frame = %q, want %q", got, want)
 		}
 	}
 }
@@ -117,7 +132,7 @@ func TestFrameMode_NestedModedLambdaStubsEnclosing(t *testing.T) {
 		}},
 		Meta: map[string]*core.DeclMeta{"mk": {Name: "mk", IsExport: true}},
 	}
-	if reason := lowerOne(t, prog, cti); !strings.Contains(reason, "Rand[mode=crypto]") {
+	if reason := lowerOne(t, prog, cti).LowerError; !strings.Contains(reason, "Rand[mode=crypto]") {
 		t.Fatalf("a function holding a Rand[mode=crypto] lambda must lower EvalOnly, LowerError=%q", reason)
 	}
 }

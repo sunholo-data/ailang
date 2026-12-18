@@ -2,6 +2,22 @@
   "module": "std/stream",
   "types": [
     {
+      "name": "SelectOptions",
+      "alias": "{idleTimeoutMs: int, maxDurationMs: int}",
+      "tier": "experimental"
+    },
+    {
+      "name": "SelectStopReason",
+      "ctors": [
+        "AllSourcesClosed",
+        "HandlerError(string)",
+        "HandlerStopped",
+        "IdleTimedOut",
+        "MaxDurationReached"
+      ],
+      "tier": "experimental"
+    },
+    {
       "name": "StreamConfig",
       "alias": "{headers: list[StreamHeader]}",
       "tier": "experimental"
@@ -32,6 +48,7 @@
         "Message(string)",
         "Opened(string)",
         "Ping(string)",
+        "ProcessExited(string, int)",
         "SSEData(string, string)",
         "SourceBytes(string, bytes)",
         "SourceText(string, string)",
@@ -50,6 +67,11 @@
         "Bin(string)",
         "Text(string)"
       ],
+      "tier": "experimental"
+    },
+    {
+      "name": "StreamResponse",
+      "alias": "{headers: list[StreamHeader], status: int}",
       "tier": "experimental"
     },
     {
@@ -147,6 +169,162 @@
         "declassify": []
       },
       "name": "asyncExecProcess",
+      "type": "(string,list[string],string,int,int)-\u003eStreamSource!{Process,Stream}",
+      "effects": [
+        "Process",
+        "Stream"
+      ],
+      "pure": false,
+      "tier": "experimental"
+    },
+    {
+      "ifc": {
+        "params": [
+          {
+            "name": "cmd",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          },
+          {
+            "name": "args",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          },
+          {
+            "name": "name",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          },
+          {
+            "name": "priority",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          }
+        ],
+        "return": {
+          "constants": [],
+          "variables": []
+        },
+        "has_return_label": false,
+        "intrinsic": {
+          "constants": [],
+          "variables": []
+        },
+        "declassify": []
+      },
+      "name": "asyncExecProcessLines",
+      "type": "(string,list[string],string,int)-\u003eStreamSource!{Process,Stream}",
+      "effects": [
+        "Process",
+        "Stream"
+      ],
+      "pure": false,
+      "tier": "experimental"
+    },
+    {
+      "ifc": {
+        "params": [
+          {
+            "name": "cmd",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          },
+          {
+            "name": "args",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          },
+          {
+            "name": "name",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          },
+          {
+            "name": "priority",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          },
+          {
+            "name": "maxChunkSize",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          }
+        ],
+        "return": {
+          "constants": [],
+          "variables": []
+        },
+        "has_return_label": false,
+        "intrinsic": {
+          "constants": [],
+          "variables": []
+        },
+        "declassify": []
+      },
+      "name": "asyncExecProcessStream",
       "type": "(string,list[string],string,int,int)-\u003eStreamSource!{Process,Stream}",
       "effects": [
         "Process",
@@ -404,6 +582,65 @@
         },
         "declassify": []
       },
+      "name": "httpStreamPost",
+      "type": "(string,string,{headers: list[{name: string, value: string}]})-\u003eResult[StreamConn,StreamErrorKind]!{Stream}",
+      "effects": [
+        "Stream"
+      ],
+      "pure": false,
+      "tier": "experimental"
+    },
+    {
+      "ifc": {
+        "params": [
+          {
+            "name": "url",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          },
+          {
+            "name": "body",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          },
+          {
+            "name": "config",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          }
+        ],
+        "return": {
+          "constants": [],
+          "variables": []
+        },
+        "has_return_label": false,
+        "intrinsic": {
+          "constants": [],
+          "variables": []
+        },
+        "declassify": []
+      },
       "name": "ndjsonPost",
       "type": "(string,string,{headers: list[{name: string, value: string}]})-\u003eResult[StreamConn,StreamErrorKind]!{Stream}",
       "effects": [
@@ -537,6 +774,66 @@
       "name": "selectEvents",
       "type": "(list[StreamSource],(StreamEvent)-\u003ebool)-\u003e()!{Stream}",
       "type_rows": "(list[StreamSource],(StreamEvent)-\u003ebool!{a})-\u003e()!{Stream|a}",
+      "effects": [
+        "Stream"
+      ],
+      "pure": false,
+      "tier": "experimental"
+    },
+    {
+      "ifc": {
+        "params": [
+          {
+            "name": "sources",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          },
+          {
+            "name": "opts",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          },
+          {
+            "name": "handler",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          }
+        ],
+        "return": {
+          "constants": [],
+          "variables": []
+        },
+        "has_return_label": false,
+        "intrinsic": {
+          "constants": [],
+          "variables": []
+        },
+        "declassify": []
+      },
+      "name": "selectEventsWith",
+      "type": "(list[StreamSource],SelectOptions,(StreamEvent)-\u003ebool)-\u003eSelectStopReason!{Stream}",
+      "type_rows": "(list[StreamSource],SelectOptions,(StreamEvent)-\u003ebool!{a})-\u003eSelectStopReason!{Stream|a}",
       "effects": [
         "Stream"
       ],
@@ -702,6 +999,41 @@
       },
       "name": "ssePost",
       "type": "(string,string,{headers: list[{name: string, value: string}]})-\u003eResult[StreamConn,StreamErrorKind]!{Stream}",
+      "effects": [
+        "Stream"
+      ],
+      "pure": false,
+      "tier": "experimental"
+    },
+    {
+      "ifc": {
+        "params": [
+          {
+            "name": "conn",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          }
+        ],
+        "return": {
+          "constants": [],
+          "variables": []
+        },
+        "has_return_label": false,
+        "intrinsic": {
+          "constants": [],
+          "variables": []
+        },
+        "declassify": []
+      },
+      "name": "sseResponse",
+      "type": "(StreamConn)-\u003eResult[{headers: list[{name: string, value: string}], status: int},StreamErrorKind]!{Stream}",
       "effects": [
         "Stream"
       ],

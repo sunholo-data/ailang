@@ -21,6 +21,8 @@ var (
 	thisNetwork        = mustCIDR("0.0.0.0/8")
 	nat64WellKnown     = mustCIDR("64:ff9b::/96")
 	nat64LocalUse      = mustCIDR("64:ff9b:1::/48")
+	metadataIPv4       = net.IPv4(169, 254, 169, 254).To4()
+	metadataAWSIPv6    = net.ParseIP("fd00:ec2::254")
 )
 
 func mustCIDR(s string) *net.IPNet {
@@ -77,4 +79,13 @@ func IsSharedAddressSpace(ip net.IP) bool {
 // connect to 0.0.0.0 reaches the local host on Linux.
 func IsThisNetwork(ip net.IP) bool {
 	return thisNetwork.Contains(ip)
+}
+
+// IsCloudMetadata reports cloud instance metadata server addresses:
+// 169.254.169.254 (GCP/AWS/Azure IPv4 IMDS) and fd00:ec2::254 (AWS IPv6 IMDSv2).
+// EffectiveIP is applied first so IPv4-mapped, NAT64, and IPv4-compatible
+// wrappings of 169.254.169.254 are also recognised.
+func IsCloudMetadata(ip net.IP) bool {
+	eff := EffectiveIP(ip)
+	return eff.Equal(metadataIPv4) || eff.Equal(metadataAWSIPv6)
 }

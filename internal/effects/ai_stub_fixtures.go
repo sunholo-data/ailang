@@ -83,10 +83,13 @@ type fixtureEntry struct {
 	Request *SpeechFixtureRequest `json:"request,omitempty"`
 
 	// text / media
-	Response     *string           `json:"response,omitempty"`
-	ToolCalls    []fixtureToolCall `json:"tool_calls,omitempty"`
-	InputTokens  int               `json:"input_tokens,omitempty"`
-	OutputTokens int               `json:"output_tokens,omitempty"`
+	Response                 *string           `json:"response,omitempty"`
+	ToolCalls                []fixtureToolCall `json:"tool_calls,omitempty"`
+	FinishReason             string            `json:"finish_reason,omitempty"`
+	InputTokens              int               `json:"input_tokens,omitempty"`
+	OutputTokens             int               `json:"output_tokens,omitempty"`
+	CacheReadInputTokens     int               `json:"cache_read_input_tokens,omitempty"`
+	CacheCreationInputTokens int               `json:"cache_creation_input_tokens,omitempty"`
 	// image
 	Base64   string `json:"base64,omitempty"`
 	MimeType string `json:"mime_type,omitempty"`
@@ -169,11 +172,16 @@ func (sf *StubFixtures) validate(e *fixtureEntry) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if e.InputTokens < 0 || e.OutputTokens < 0 || e.CacheReadInputTokens < 0 || e.CacheCreationInputTokens < 0 {
+		return "", fmt.Errorf("token counts must be >= 0")
+	}
+	hasTokens := e.InputTokens != 0 || e.OutputTokens != 0 || e.CacheReadInputTokens != 0 || e.CacheCreationInputTokens != 0
+	hasCacheTokens := e.CacheReadInputTokens != 0 || e.CacheCreationInputTokens != 0
 	if e.Error != nil {
 		if strings.TrimSpace(e.Error.Code) == "" {
 			return "", fmt.Errorf("\"error\" needs a non-empty \"code\"")
 		}
-		if e.Response != nil || len(e.ToolCalls) > 0 || e.Base64 != "" || e.MimeType != "" || e.PCMBase64 != "" {
+		if e.Response != nil || len(e.ToolCalls) > 0 || e.FinishReason != "" || hasTokens || e.Base64 != "" || e.MimeType != "" || e.PCMBase64 != "" {
 			return "", fmt.Errorf("an \"error\" fixture carries no response payload")
 		}
 		return key, nil
@@ -186,12 +194,17 @@ func (sf *StubFixtures) validate(e *fixtureEntry) (string, error) {
 		if e.Base64 != "" || e.MimeType != "" || e.PCMBase64 != "" {
 			return "", fmt.Errorf("text fixture cannot carry \"base64\"/\"mime_type\"/\"pcm_base64\"")
 		}
+		switch e.FinishReason {
+		case "", "stop", "tool_calls", "length", "error":
+		default:
+			return "", fmt.Errorf("invalid \"finish_reason\" %q (want \"\", \"stop\", \"tool_calls\", \"length\", or \"error\")", e.FinishReason)
+		}
 	case fixtureKindImage:
 		if e.Base64 == "" || e.MimeType == "" {
 			return "", fmt.Errorf("image fixture needs \"base64\" and \"mime_type\" (or \"error\")")
 		}
-		if e.Response != nil || len(e.ToolCalls) > 0 || e.PCMBase64 != "" {
-			return "", fmt.Errorf("image fixture cannot carry \"response\"/\"tool_calls\"/\"pcm_base64\"")
+		if e.Response != nil || len(e.ToolCalls) > 0 || e.FinishReason != "" || hasTokens || e.PCMBase64 != "" {
+			return "", fmt.Errorf("image fixture cannot carry \"response\"/\"tool_calls\"/\"finish_reason\"/token counts/\"pcm_base64\"")
 		}
 		b, err := base64.StdEncoding.DecodeString(e.Base64)
 		if err != nil {
@@ -202,7 +215,7 @@ func (sf *StubFixtures) validate(e *fixtureEntry) (string, error) {
 		if e.PCMBase64 == "" {
 			return "", fmt.Errorf("speech fixture needs \"pcm_base64\" (or \"error\")")
 		}
-		if e.Response != nil || len(e.ToolCalls) > 0 || e.Base64 != "" || e.MimeType != "" {
+		if e.Response != nil || len(e.ToolCalls) > 0 || e.FinishReason != "" || hasTokens || e.Base64 != "" || e.MimeType != "" {
 			return "", fmt.Errorf("speech fixture carries only \"pcm_base64\"")
 		}
 		b, err := base64.StdEncoding.DecodeString(e.PCMBase64)
@@ -217,8 +230,8 @@ func (sf *StubFixtures) validate(e *fixtureEntry) (string, error) {
 		if e.Response == nil {
 			return "", fmt.Errorf("media fixture needs \"response\" (or \"error\")")
 		}
-		if e.Base64 != "" || e.MimeType != "" || e.PCMBase64 != "" || len(e.ToolCalls) > 0 {
-			return "", fmt.Errorf("media fixture carries only \"response\" and optional token counts")
+		if e.Base64 != "" || e.MimeType != "" || e.PCMBase64 != "" || len(e.ToolCalls) > 0 || e.FinishReason != "" || hasCacheTokens {
+			return "", fmt.Errorf("media fixture carries only \"response\" and optional \"input_tokens\"/\"output_tokens\"")
 		}
 	default:
 		return "", fmt.Errorf("unknown \"kind\" %q (want text, image, speech or media)", e.Kind)
@@ -348,12 +361,25 @@ func (h *FixtureAIHandler) Step(model string, messages []ai.Message, _ []ai.Tool
 	if err != nil {
 		return nil, err
 	}
-	resp := &ai.Response{Text: *e.Response, FinishReason: "stop", Model: model}
+	finishReason := "stop"
+	if len(e.ToolCalls) > 0 {
+		finishReason = "tool_calls"
+	}
+	if e.FinishReason != "" {
+		finishReason = e.FinishReason
+	}
+	resp := &ai.Response{
+		Text:                     *e.Response,
+		FinishReason:             finishReason,
+		Model:                    model,
+		InputTokens:              e.InputTokens,
+		OutputTokens:             e.OutputTokens,
+		TotalTokens:              e.InputTokens + e.OutputTokens,
+		CacheReadInputTokens:     e.CacheReadInputTokens,
+		CacheCreationInputTokens: e.CacheCreationInputTokens,
+	}
 	for _, tc := range e.ToolCalls {
 		resp.ToolCalls = append(resp.ToolCalls, ai.ToolCall{ID: tc.ID, Name: tc.Name, Arguments: tc.Arguments})
-	}
-	if len(resp.ToolCalls) > 0 {
-		resp.FinishReason = "tool_calls"
 	}
 	return resp, nil
 }
@@ -433,6 +459,12 @@ func (h *FixtureAIHandler) StepWithCache(model string, messages []ai.Message, to
 	return h.Step(model, messages, tools)
 }
 
+// StepWithOptions ignores per-call options when replaying text fixtures, as
+// the default stub does.
+func (h *FixtureAIHandler) StepWithOptions(model string, messages []ai.Message, tools []ai.ToolSchema, _ []ai.CacheBreakpoint, _ ai.StepOptions) (*ai.Response, error) {
+	return h.Step(model, messages, tools)
+}
+
 // StepWithStream replays Step and fires one ContentDelta + Usage.
 func (h *FixtureAIHandler) StepWithStream(model string, messages []ai.Message, tools []ai.ToolSchema, _ []ai.CacheBreakpoint, onChunk func(ai.StreamChunk)) (*ai.Response, error) {
 	resp, err := h.Step(model, messages, tools)
@@ -443,7 +475,12 @@ func (h *FixtureAIHandler) StepWithStream(model string, messages []ai.Message, t
 		if resp.Text != "" {
 			onChunk(ai.StreamContentDelta{Text: resp.Text})
 		}
-		onChunk(ai.StreamUsage{})
+		onChunk(ai.StreamUsage{
+			InputTokens:              resp.InputTokens,
+			OutputTokens:             resp.OutputTokens,
+			CacheReadInputTokens:     resp.CacheReadInputTokens,
+			CacheCreationInputTokens: resp.CacheCreationInputTokens,
+		})
 	}
 	return resp, nil
 }

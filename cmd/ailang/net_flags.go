@@ -19,19 +19,23 @@ import (
 // applies on top of either — with it set, localhost and the metadata server
 // are reachable only if listed too.
 type netDestFlags struct {
-	netAllowDomains    *string
-	netTimeout         *string
-	netMaxBytes        *string
-	streamAllowDomains *string
+	netAllowDomains      *string
+	netAllowPrivateCIDRs *string
+	netAllowPrivateHosts *string
+	netTimeout           *string
+	netMaxBytes          *string
+	streamAllowDomains   *string
 }
 
 // registerNetDestFlags registers the shared flags on fs.
 func registerNetDestFlags(fs *flag.FlagSet) *netDestFlags {
 	return &netDestFlags{
-		netAllowDomains:    fs.String("net-allow-domains", "", "Domain allowlist for Net requests (comma-separated host or host:PORT, *.example.com wildcards); unset = any public host"),
-		netTimeout:         fs.String("net-timeout", "", "Per-request timeout for Net effect HTTP calls (e.g. 300s, 5m; default 30s)"),
-		netMaxBytes:        fs.String("net-max-bytes", "", "Cap on each Net HTTP response body (e.g. 50MB); unset = AILANG_NET_MAX_BYTES, else 5MB. Buffered in memory; over the cap is BodyTooLarge. Needs --caps Net"),
-		streamAllowDomains: fs.String("stream-allow-domains", "", "Domain allowlist for Stream connections (comma-separated host or host:PORT)"),
+		netAllowDomains:      fs.String("net-allow-domains", "", "Domain allowlist for Net requests (comma-separated host or host:PORT, *.example.com wildcards); unset = any public host"),
+		netAllowPrivateCIDRs: fs.String("net-allow-private-cidrs", "", "Operator allowlist of private CIDRs/IPs (e.g. 10.20.0.0/16) permitted for Net including Net[scope=public]; unset = AILANG_NET_ALLOW_PRIVATE_CIDRS (never admits cloud metadata or loopback)"),
+		netAllowPrivateHosts: fs.String("net-allow-private-hosts", "", "Operator allowlist of hostnames or *.suffix wildcards (e.g. *.privatelink.blob.core.windows.net) permitted to resolve to private IPs including Net[scope=public]; unset = AILANG_NET_ALLOW_PRIVATE_HOSTS"),
+		netTimeout:           fs.String("net-timeout", "", "Per-request timeout for Net effect HTTP calls (e.g. 300s, 5m; default 30s)"),
+		netMaxBytes:          fs.String("net-max-bytes", "", "Cap on each Net HTTP response body (e.g. 50MB); unset = AILANG_NET_MAX_BYTES, else 5MB. Buffered in memory; over the cap is BodyTooLarge. Needs --caps Net"),
+		streamAllowDomains:   fs.String("stream-allow-domains", "", "Domain allowlist for Stream connections (comma-separated host or host:PORT)"),
 	}
 }
 
@@ -39,11 +43,13 @@ func registerNetDestFlags(fs *flag.FlagSet) *netDestFlags {
 // command's own scheme/loopback/metadata switches.
 func (f *netDestFlags) netOptions(allowHTTP, allowLocalhost, allowMetadata bool) runner.NetOptions {
 	return runner.NetOptions{
-		AllowHTTP:      allowHTTP,
-		AllowDomains:   *f.netAllowDomains,
-		AllowLocalhost: allowLocalhost,
-		AllowMetadata:  allowMetadata,
-		Timeout:        *f.netTimeout,
-		MaxBytes:       *f.netMaxBytes,
+		AllowHTTP:         allowHTTP,
+		AllowDomains:      *f.netAllowDomains,
+		AllowLocalhost:    allowLocalhost,
+		AllowMetadata:     allowMetadata,
+		AllowPrivateCIDRs: *f.netAllowPrivateCIDRs,
+		AllowPrivateHosts: *f.netAllowPrivateHosts,
+		Timeout:           *f.netTimeout,
+		MaxBytes:          *f.netMaxBytes,
 	}
 }

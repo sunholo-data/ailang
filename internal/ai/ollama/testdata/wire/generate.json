@@ -357,5 +357,56 @@
       "output_tokens": 7,
       "total_tokens": 49
     }
+  },
+  "vision_images": {
+    "requests": [
+      {
+        "method": "GET",
+        "path": "/api/tags",
+        "header": {
+          "Accept": "application/json",
+          "Accept-Encoding": "gzip",
+          "Content-Type": "application/json",
+          "User-Agent": "ollama/0.0.0 (GOARCH GOOS) Go/GOVERSION"
+        },
+        "body": ""
+      },
+      {
+        "method": "POST",
+        "path": "/api/generate",
+        "header": {
+          "Accept": "application/x-ndjson",
+          "Accept-Encoding": "gzip",
+          "Content-Length": "244",
+          "Content-Type": "application/json",
+          "User-Agent": "ollama/0.0.0 (GOARCH GOOS) Go/GOVERSION"
+        },
+        "body": "{\"model\":\"qwen3:8b\",\"prompt\":\"Say hello \\u2028 \\\"quoted\\\" \\\\ tab\\t\",\"suffix\":\"\",\"system\":\"You are terse. \\u003cb\\u003e\\u0026amp;\\u003c/b\\u003e\",\"template\":\"\",\"options\":{\"num_predict\":4096,\"seed\":42},\"images\":[\"UE5HLUJZVEVT\",\"SlBFRy1CWVRFUw==\"]}"
+      }
+    ],
+    "result": {
+      "text": "Hello \u003c\u0026\u003e é",
+      "model": "ollama:qwen3:8b",
+      "input_tokens": 42,
+      "output_tokens": 7,
+      "total_tokens": 49
+    }
+  },
+  "vision_text_only_refusal": {
+    "requests": [
+      {
+        "method": "GET",
+        "path": "/api/tags",
+        "header": {
+          "Accept": "application/json",
+          "Accept-Encoding": "gzip",
+          "Content-Type": "application/json",
+          "User-Agent": "ollama/0.0.0 (GOARCH GOOS) Go/GOVERSION"
+        },
+        "body": ""
+      }
+    ],
+    "error": "[ModelNoVision] ollama: model \"ollama:qwen3:8b\" does not support vision input",
+    "error_code": "ModelNoVision"
   }
 }

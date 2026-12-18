@@ -2,6 +2,7 @@ package effects
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/sunholo-data/ailang/internal/eval"
 )
@@ -102,24 +103,9 @@ func StreamSelectEvents(ctx *EffContext, args []eval.Value) (eval.Value, error) 
 		return nil, fmt.Errorf("_stream_select_events: FnCaller not set on EffContext (evaluator not wired)")
 	}
 
-	// Extract source list
-	listVal, ok := args[0].(*eval.ListValue)
-	if !ok {
-		return nil, fmt.Errorf("_stream_select_events: expected list of StreamSource for sources, got %T", args[0])
-	}
-
-	sources := make([]EventSource, 0, len(listVal.Elements))
-	for i, elem := range listVal.Elements {
-		sourceID, err := extractSourceID(elem)
-		if err != nil {
-			return nil, fmt.Errorf("_stream_select_events: source[%d]: %w", i, err)
-		}
-
-		source, ok := ctx.Stream.GetSource(sourceID)
-		if !ok {
-			return nil, fmt.Errorf("_stream_select_events: source[%d]: source %d not found", i, sourceID)
-		}
-		sources = append(sources, source)
+	sources, err := extractStreamSources(ctx, "_stream_select_events", args[0])
+	if err != nil {
+		return nil, err
 	}
 
 	handler := args[1]
@@ -128,12 +114,105 @@ func StreamSelectEvents(ctx *EffContext, args []eval.Value) (eval.Value, error) 
 	idleTimeout := ctx.Stream.IdleTimeout
 	maxDuration := ctx.Stream.MaxDuration
 
-	err := selectEventsLoop(sources, handler, ctx.FnCaller, idleTimeout, maxDuration)
+	_, err = selectEventsLoop(sources, handler, ctx.FnCaller, idleTimeout, maxDuration)
 	if err != nil {
 		return nil, fmt.Errorf("_stream_select_events: %w", err)
 	}
 
 	return &eval.UnitValue{}, nil
+}
+
+// StreamSelectEventsWith runs the deterministic multi-source event loop with
+// per-call timeout overrides and returns the explicit SelectStopReason ADT.
+//
+// Args: [sources: [StreamSource], opts: {idleTimeoutMs: int, maxDurationMs: int}, handler: StreamEvent -> bool]
+// Returns: SelectStopReason
+func StreamSelectEventsWith(ctx *EffContext, args []eval.Value) (eval.Value, error) {
+	if len(args) != 3 {
+		return nil, fmt.Errorf("_stream_select_events_with: expected 3 arguments (sources, opts, handler), got %d", len(args))
+	}
+
+	if ctx.Stream == nil {
+		return nil, fmt.Errorf("E_STREAM_NO_CONTEXT: Stream effect not configured (missing --caps Stream)")
+	}
+
+	if ctx.FnCaller == nil {
+		return nil, fmt.Errorf("_stream_select_events_with: FnCaller not set on EffContext (evaluator not wired)")
+	}
+
+	sources, err := extractStreamSources(ctx, "_stream_select_events_with", args[0])
+	if err != nil {
+		return nil, err
+	}
+
+	optsRec, ok := args[1].(*eval.RecordValue)
+	if !ok {
+		return nil, fmt.Errorf("_stream_select_events_with: expected SelectOptions record for opts, got %T", args[1])
+	}
+
+	idleTimeout := ctx.Stream.IdleTimeout
+	maxDuration := ctx.Stream.MaxDuration
+
+	idleRaw, ok := optsRec.Fields["idleTimeoutMs"]
+	if !ok {
+		return nil, fmt.Errorf("_stream_select_events_with: opts missing required field idleTimeoutMs")
+	}
+	idleMs, ok := idleRaw.(*eval.IntValue)
+	if !ok {
+		return nil, fmt.Errorf("_stream_select_events_with: opts.idleTimeoutMs expected int, got %T", idleRaw)
+	}
+	if idleMs.Value < 0 {
+		return nil, fmt.Errorf("_stream_select_events_with: opts.idleTimeoutMs must be >= 0, got %d", idleMs.Value)
+	}
+	if idleMs.Value > 0 {
+		idleTimeout = time.Duration(idleMs.Value) * time.Millisecond
+	}
+
+	maxRaw, ok := optsRec.Fields["maxDurationMs"]
+	if !ok {
+		return nil, fmt.Errorf("_stream_select_events_with: opts missing required field maxDurationMs")
+	}
+	maxMs, ok := maxRaw.(*eval.IntValue)
+	if !ok {
+		return nil, fmt.Errorf("_stream_select_events_with: opts.maxDurationMs expected int, got %T", maxRaw)
+	}
+	if maxMs.Value < 0 {
+		return nil, fmt.Errorf("_stream_select_events_with: opts.maxDurationMs must be >= 0, got %d", maxMs.Value)
+	}
+	if maxMs.Value > 0 {
+		maxDuration = time.Duration(maxMs.Value) * time.Millisecond
+	}
+
+	handler := args[2]
+
+	reason, err := selectEventsLoop(sources, handler, ctx.FnCaller, idleTimeout, maxDuration)
+	if err != nil {
+		return nil, fmt.Errorf("_stream_select_events_with: %w", err)
+	}
+
+	return reason.toADT(), nil
+}
+
+func extractStreamSources(ctx *EffContext, opName string, arg eval.Value) ([]EventSource, error) {
+	listVal, ok := arg.(*eval.ListValue)
+	if !ok {
+		return nil, fmt.Errorf("%s: expected list of StreamSource for sources, got %T", opName, arg)
+	}
+
+	sources := make([]EventSource, 0, len(listVal.Elements))
+	for i, elem := range listVal.Elements {
+		sourceID, err := extractSourceID(elem)
+		if err != nil {
+			return nil, fmt.Errorf("%s: source[%d]: %w", opName, i, err)
+		}
+
+		source, ok := ctx.Stream.GetSource(sourceID)
+		if !ok {
+			return nil, fmt.Errorf("%s: source[%d]: source %d not found", opName, i, sourceID)
+		}
+		sources = append(sources, source)
+	}
+	return sources, nil
 }
 
 // --- Helper functions ---

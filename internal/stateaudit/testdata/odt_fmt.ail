@@ -1,0 +1,20 @@
+-- odt_fmt.ail: the OdtFmt shape (ailang-parse odt_parser.ail).
+-- Independent formatting flags read from style properties: every flag is
+-- computed, and the style-inherit step sets each without the others.
+-- Nothing is reported.
+module internal/stateaudit/testdata/odt_fmt
+
+type OdtFmt = { bold: bool, italic: bool, underline: bool, vertAlign: string }
+
+pure func odtNoFmt() -> OdtFmt = { bold: false, italic: false, underline: false, vertAlign: "" }
+
+pure func odtFmtFromProps(weight: string, style: string, under: string) -> OdtFmt =
+  { bold: weight == "bold", italic: style == "italic", underline: under != "none", vertAlign: "" }
+
+pure func odtInherit(parent: OdtFmt, own: OdtFmt) -> OdtFmt =
+  { parent | bold: parent.bold || own.bold, italic: parent.italic || own.italic, underline: parent.underline || own.underline }
+
+export pure func odtFmt(ws: [string]) -> OdtFmt = match ws {
+  [] => odtNoFmt(),
+  w :: rest => odtInherit(odtFmt(rest), odtFmtFromProps(w, w, w))
+}

@@ -143,6 +143,7 @@ func fetchJson(url: string) -> Result[Json, string] ! {Net} =
 |---|---|
 | `httpGet` / `httpPost` | `string -> string ! {Net}` / `(string, string) -> string ! {Net}` |
 | `httpRequest` / `httpRequestBytes` | Full HTTP with headers, status codes, `Result[HttpResponse, NetError]` |
+| `httpRequestWith` / `httpRequestBytesWith` | Per-request timeout via `{timeoutMs: int}` (clamped to `--net-timeout`) |
 | `--net-allow-domains <list>` | Domain allowlist |
 | `--net-allow-http` / `--net-allow-localhost` / `--net-allow-metadata` | Relax HTTPS-only, loopback (local Ollama), or cloud metadata restrictions |
 | `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY` | Honoured per request (no pinned-IP guarantee for hostnames behind a proxy; `--policy` refuses proxies with `E_NET_PROXY_REFUSED`) |
@@ -194,7 +195,7 @@ func runCommand(cmd: string, args: [string]) -> () ! {IO, Process} {
 
 ### Stream Effect (`std/stream`)
 
-Bidirectional WebSocket, SSE (`sseConnect`, `ssePost`), and multi-source multiplexing (`asyncReadStdinLines`, `asyncExecProcess`, `selectEvents`):
+Bidirectional WebSocket, SSE (`sseConnect`, `ssePost`, `httpStreamPost`, `sseResponse`), and multi-source multiplexing (`asyncReadStdinLines`, `asyncExecProcess`, `selectEvents`):
 
 ```ailang
 module docs/stream_demo
@@ -322,6 +323,8 @@ flowchart TD
 
 - **Per-invocation isolation:** Each call pushes a fresh frame; a caller's prior ops do not shrink a callee's `@limit`.
 - **Bubbling charge:** Every op charges the innermost frame **and** all active ancestor frames for that effect (unannotated helpers still spend their caller's budget).
+- **Both engines:** the evaluator and the bytecode VM (`--bytecode`, including `--strict-bytecode`) push the same frame on the same effect context, so a budgeted function runs natively and its errors are identical on either engine. The same holds for `Rand[mode=seeded|crypto]` and `Net[scope=public]` frames.
+- **No tail-call reuse:** a call in tail position from a budgeted (or moded) function keeps the function's frame active, so it is an ordinary nested call. Deep recursion through a budgeted function is therefore bounded by the recursion limit on both engines; keep the budget on a non-recursive wrapper.
 - **Bypass for debugging:** `ailang run --caps IO --no-budgets program.ail`. See [Capability Budgets](/docs/reference/capability-budgets).
 
 ## Effect Patterns & Testing

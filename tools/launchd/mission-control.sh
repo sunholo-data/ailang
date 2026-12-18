@@ -2551,22 +2551,165 @@ _mc_release_slots() {
   log "slots: $(/bin/bash "$MC_DRIVER_ROOT/tools/launchd/mission-worktree.sh" release-fire "$MISSION_FIRE_ID" 2>&1 | tail -1)"
 }
 trap _mc_release_slots EXIT
-# (2) Mission Go builds use their own cache (D3). Measured 2026-11-30: per-fire worktree paths
-# had grown the shared ~/Library/Caches/go-build to 225 GB at ~65 GB/day and left the disk 6 h
-# from full. Separating it keeps attended builds' cache warm, and the size line plus the notice
-# make mission growth visible instead of silent. Never cleaned here: Go's own 5-day trim applies,
-# and a wipe makes every following build cold.
+# (2) Mission Go builds use their own cache (D3, amended by D-FLEET-55 A).
+# At the size cap, one guarded pass expires entries older than 72 hours.
+: "${HOME=}"
 export GOCACHE="$HOME/.cache/ailang-mission-go"
-mkdir -p "$GOCACHE" 2>/dev/null || true
-_mc_bounded 120 du -sk "$GOCACHE"
-_mc_gocache_gb=$(printf '%s\n' "${MC_BOUNDED_OUT:-}" | awk 'NR==1 && $1 ~ /^[0-9]+$/ {printf "%d", $1/1048576; ok=1} END {if (!ok) print "?"}')
-log "mission GOCACHE: $GOCACHE = ${_mc_gocache_gb} GB"
-if [ "$_mc_gocache_gb" != "?" ] && [ "$_mc_gocache_gb" -ge "${MISSION_GOCACHE_NOTICE_GB:-40}" ]; then
-  # _mc_notify date-stamps the title, so this arrives once per mission per day, not per fire.
-  _mc_notify "Mission ${MISSION_NAME}: mission Go cache is ${_mc_gocache_gb} GB" \
-    "GOCACHE=$GOCACHE is ${_mc_gocache_gb} GB (notice at ${MISSION_GOCACHE_NOTICE_GB:-40} GB). It is never auto-cleaned. If the disk is short, run 'GOCACHE=$GOCACHE go clean -cache' when no mission is building; the next builds are cold. Steady growth means builds are not reusing slots (m-mission-worktree-slots)." \
-    "mission-gocache"
-fi
+_mc_gocache_decimal() {
+  local value="$1" max="$2"
+  case "$value" in ''|*[!0-9]*) return 1 ;; esac
+  value="${value#"${value%%[!0]*}"}"; value="${value:-0}"
+  if [ "${#value}" -gt "${#max}" ] ||
+     { [ "${#value}" -eq "${#max}" ] && [[ "$value" > "$max" ]]; }; then return 1; fi
+  printf '%s\n' "$value"
+}
+_mc_gocache_path() {
+  local parent="$HOME/.cache" expected="${1%/}/.cache" physical
+  if [ -L "$GOCACHE" ]; then echo root-link; return 1; fi
+  if [ "$2" = create ] && [ ! -e "$parent" ] && [ ! -L "$parent" ]; then
+    mkdir -p "$parent" 2>/dev/null || { echo cache-parent-error; return 1; }
+  fi
+  if ! physical=$(CDPATH="" cd -P -- "$parent" 2>/dev/null && pwd -P) ||
+     [ "$physical" != "$expected" ]; then echo unsafe-cache-parent; return 1; fi
+  if [ "$2" = create ] && [ ! -e "$GOCACHE" ]; then
+    mkdir -p "$GOCACHE" 2>/dev/null || { echo cache-root-error; return 1; }
+  fi
+  if ! physical=$(CDPATH="" cd -P -- "$GOCACHE" 2>/dev/null && pwd -P) ||
+     [ "$physical" != "$expected/ailang-mission-go" ]; then echo unsafe-cache-root; return 1; fi
+}
+_mc_gocache_measure() {
+  # Update the owning pass's measurement and error together.
+  local cmd="$1" rc value=""
+  local du_row='^([0-9]+)[[:blank:]]+.+$'
+  kib='?'; probe_error=""
+  if [ "$cmd" = du ]; then
+    _mc_bounded 120 du -sk "$GOCACHE" 9>&-; rc=$?
+    if [ "$rc" -eq 0 ] && [[ "$MC_BOUNDED_OUT" != *$'\n'* && "$MC_BOUNDED_OUT" =~ $du_row ]]; then
+      value="${BASH_REMATCH[1]}"
+    fi
+  else
+    _mc_bounded 5 df -k "$GOCACHE" 9>&-; rc=$?
+    if [ "$rc" -eq 0 ]; then
+      value=$(printf '%s\n' "$MC_BOUNDED_OUT" | awk 'NR == 2 && NF >= 6 {v=$4} END {if (NR == 2) print v}')
+    fi
+  fi
+  if [ "$rc" -ne 0 ]; then probe_error="$cmd-failed rc=$rc"
+  elif ! kib=$(_mc_gocache_decimal "$value" 9223372036854775807); then kib='?'; probe_error="$cmd-invalid"; fi
+}
+_mc_gocache_gib() {
+  if [ "$1" = '?' ]; then printf '?'; return; fi
+  local hundredths=$(( ($1 / 1048576) * 100 + (($1 % 1048576) * 100 + 524288) / 1048576 ))
+  printf '%d.%02d' "$((hundredths / 100))" "$((hundredths % 100))"
+}
+_mc_gocache_pass() {
+  export LC_ALL=C
+  local physical_home reason rc cap before legacy started trigger root_dev bucket_dev bucket
+  local kib='?' probe_error="" MC_BOUNDED_OUT="" after free_after remaining result=ok find_rc=- detail=""
+  local -a buckets=()
+  case "$HOME" in /*) ;; *) echo 'skip|?|-|reason=invalid-home'; return ;; esac
+  if ! physical_home=$(CDPATH="" cd -P -- "$HOME" 2>/dev/null && pwd -P) || [ -z "$physical_home" ]; then
+    echo 'skip|?|-|reason=invalid-home'; return
+  fi
+  if ! reason=$(_mc_gocache_path "$physical_home" create); then echo "skip|?|-|reason=$reason"; return; fi
+  mkdir -p "$HOME/.ailang/state" 2>/dev/null; rc=$?
+  if [ "$rc" -eq 0 ]; then { exec 9>>"$HOME/.ailang/state/mission-gocache.lock"; } 2>/dev/null; rc=$?; fi
+  if [ "$rc" -eq 0 ]; then
+    /usr/bin/lockf -t 0 9 2>/dev/null; rc=$?
+    if [ "$rc" -eq 75 ]; then echo 'skip|?|-|reason=busy'; return; fi
+  fi
+  if [ "$rc" -ne 0 ]; then echo "skip|?|-|reason=lock-error rc=$rc"; return; fi
+
+  if ! cap=$(_mc_gocache_decimal "${MISSION_GOCACHE_NOTICE_GB-40}" 8796093022207); then
+    echo 'skip|?|-|reason=invalid-cap'; return
+  fi
+  cap=$((cap * 1048576))
+  _mc_gocache_measure du
+  if [ -n "$probe_error" ]; then echo "skip|?|-|reason=$probe_error"; return; fi
+  before=$kib; legacy=$((before / 1048576))
+  if [ "$before" -ge "$cap" ]; then
+    started=$(date +%s)
+  else
+    echo "under|$legacy|-|-"; return
+  fi
+  _mc_gocache_measure df
+  trigger="trigger=cap cap_kib=$cap before_kib=$before before_gib=$(_mc_gocache_gib "$before") free_before_kib=$kib"
+  if [ -n "$probe_error" ]; then trigger="$trigger free_before_reason=$probe_error"; fi
+  after=$before; free_after=$kib; remaining=yes; reason=trimmed
+  if ! root_dev=$(/usr/bin/stat -f %d "$GOCACHE" 2>/dev/null) || [[ ! "$root_dev" =~ ^[0-9]+$ ]]; then
+    result=failed; reason="stat-failed"; detail="cache-root"
+  else
+    for bucket in "$GOCACHE"/[0123456789abcdef][0123456789abcdef]; do
+      [ -d "$bucket" ] && [ ! -L "$bucket" ] || continue
+      if ! bucket_dev=$(/usr/bin/stat -f %d "$bucket" 2>/dev/null) || [[ ! "$bucket_dev" =~ ^[0-9]+$ ]]; then
+        result=failed; reason="stat-failed"; detail="bucket=${bucket##*/}"; break
+      fi
+      if [ "$bucket_dev" = "$root_dev" ]; then buckets+=("$bucket"); fi
+    done
+  fi
+  if [ "$result" = ok ]; then
+    if [ "${#buckets[@]}" -eq 0 ]; then
+      result=noop; reason=no-real-buckets; detail="no rescan"
+    elif ! reason=$(_mc_gocache_path "$physical_home" check); then
+      result=failed; detail="no rescan"
+    else
+      reason=trimmed
+      _mc_bounded 60 /usr/bin/find -P "${buckets[@]}" -xdev -maxdepth 1 -type f \
+        \( -name '*-a' -o -name '*-d' \) -mmin +4320 -delete 9>&-
+      find_rc=$?; detail=$MC_BOUNDED_OUT
+      detail=$(printf '%s' "${detail:0:240}" | tr '[:cntrl:]|' ' ')
+      if [ "$find_rc" -eq 124 ]; then
+        result=failed; reason=timeout; detail="possibly partial${detail:+ $detail}"
+      elif [ "$find_rc" -ne 0 ]; then result=failed; reason=find-failed
+      elif [ -n "$detail" ]; then result=failed; reason=find-diagnostic; fi
+      _mc_gocache_measure du
+      after=$kib
+      if [ -n "$probe_error" ]; then
+        if [ "$result" = ok ]; then reason="post-${probe_error%% *}"; fi
+        result=failed; remaining=unknown; detail="${detail:+$detail; }post-$probe_error"
+      elif [ "$after" -lt "$cap" ]; then remaining=no; fi
+      _mc_gocache_measure df
+      free_after=$kib
+      if [ -n "$probe_error" ]; then detail="${detail:+$detail; }free-after-$probe_error"; fi
+    fi
+  fi
+  printf 'pass|%s|%s|result=%s rc=%s reason=%s after_kib=%s after_gib=%s free_after_kib=%s elapsed_s=%s remaining=%s%s\n' \
+    "$legacy" "$trigger" "$result" "$find_rc" "$reason" "$after" "$(_mc_gocache_gib "$after")" "$free_after" \
+    "$(( $(date +%s) - started ))" "$remaining" "${detail:+ detail=$detail}"
+}
+_mc_gocache_report() {
+  local record rc class legacy trigger outcome title=""
+  local shape='^[^|]+[|]([0-9]+|\?)[|][^|]+[|][^|]+$'
+  # This command substitution owns fd 9. Logs and notices happen after it closes.
+  record=$(_mc_gocache_pass); rc=$?
+  if [ "$rc" -eq 0 ] && [[ "$record" != *$'\n'* && "$record" =~ $shape ]]; then
+    IFS='|' read -r class legacy trigger outcome <<< "$record"
+    case "$class:$trigger:$outcome" in
+      under:-:-|skip:-:reason=*|pass:trigger=cap\ *:result=*) ;;
+      *) class=invalid; legacy='?' ;;
+    esac
+  else
+    class=invalid; legacy='?'
+  fi
+  log "mission GOCACHE: $GOCACHE = $legacy GB"
+  case "$class" in
+    under) ;;
+    skip) log "mission GOCACHE trim: skip $outcome" ;;
+    pass)
+      log "mission GOCACHE trim: $trigger"
+      log "mission GOCACHE trim: $outcome"
+      case "$outcome" in
+        'result=failed '*) title="trim failed" ;;
+        *' remaining=yes'|*' remaining=yes detail='*) title="still at or above cap" ;;
+      esac
+      if [ -n "$title" ]; then
+        _mc_notify "Mission ${MISSION_NAME}: mission Go cache $title" \
+          "GOCACHE=$GOCACHE, retention window 72 hours. $trigger. $outcome. Inspect the driver log and the Go build working set if pressure persists." \
+          "mission-gocache" messages
+      fi ;;
+    *) log "mission GOCACHE trim: skip reason=invalid-result rc=$rc" ;;
+  esac
+}
+_mc_gocache_report
 # (3) Prune finished per-iteration state scratch dirs ($STATE_DIR/${MISSION_NAME}-iter*).
 # Measured 2026-12-04: 74 unpruned world-iterN dirs (private go-cache + plan-scratch copies)
 # grew ~/.ailang/state to 337 GB (97% disk full). Runs here — after the mission overlap lock

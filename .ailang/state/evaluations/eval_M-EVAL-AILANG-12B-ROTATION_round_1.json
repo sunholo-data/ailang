@@ -1,0 +1,22 @@
+{
+  "sprint_id": "M-EVAL-AILANG-12B-ROTATION",
+  "evaluation_round": 1,
+  "timestamp": "2026-12-17T19:45:00Z",
+  "design_doc": "design_docs/implemented/v1_0_3/m-eval-ailang-12b-rotation.md",
+  "sprint_plan": "design_docs/implemented/v1_0_3/m-eval-ailang-12b-rotation-sprint-plan.md",
+  "gate_source": "local",
+  "total_score": 98,
+  "pass_threshold": 70,
+  "result": "pass",
+  "score_breakdown": {
+    "tests_pass": 20,
+    "lint_clean": 10,
+    "acceptance_criteria": 29,
+    "code_quality": 15,
+    "documentation": 15,
+    "design_fidelity": 9
+  },
+  "hard_fails": [],
+  "feedback": [],
+  "notes": "All 3 milestones implemented and verified live on the Studio rig. Declarative per-model fine-tune defaults (default_prompt_version=ft-compact-v1, default_microrag=off, minimal_harness_context=true) verified by TST-12B-01..04; rotation wiring verified by TST-12B-05 and live placement banking 12 v1.0.2 agent rows (motoko-ailang-12b 80% Core / 1559.5 unified ELO; pi-ailang-12b 40% Core / 1244.6 ELO) and 25 Core standard rows (ollama-ailang-12b 60% Core / 1496.0 unified ELO), published to docs/static/benchmarks/{latest.json,os/latest.json,os/history.json} and gs://ailang-multivac-dev-benchmarks. (-1 acceptance_criteria: standard placement used --tier core [25 benchmarks] rather than --tier core,frontier; -1 design_fidelity: Ollama 0.40.19 MLX runner reserves 85.3 GB under global OLLAMA_CONTEXT_LENGTH=131072, so contiguous per-family pass ordering rather than simultaneous residency avoids thrashing)."
+}
