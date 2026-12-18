@@ -129,6 +129,41 @@ non-cascade upgrade-available can never produce an auto-merge-eligible task).
 - Unit: task-creation sites drop/flag envelope-less pkg messages;
   autonomy router never escalates autonomy on `Source != "cascade"`.
 
+## Addendum — triage of a later occurrence (task-532f0263, 2026-12)
+
+A further report in the same cluster arrived: **task-a75267c8** (sunholo/docparse,
+same blank envelope, same `sunholo/ailang_parse = 0.39.4` pin state, same
+correct refusal, nothing committed). It is recorded here rather than in a new
+doc because it changes no conclusion — it strengthens the case for fix (1).
+
+Two things have changed since this doc was written:
+
+- **The receive-side half of fix (2) has shipped** (2026-11-09,
+  `design_docs/implemented/v0_57_5/m-cascade-envelope-hydration.md`): the Pub/Sub
+  adapter acks envelope-less cascade deliveries, the backstop sweep withholds
+  cascade-shaped rows, the cloud dispatch gate refuses cascade-shaped tasks with
+  `Source != "cascade"` before any job is created, and the SQLite task store reads
+  the envelope columns back. Under the current tree, a dispatch of task-a75267c8's
+  shape should be impossible: the legacy row's payload is envelope-shaped JSON, so
+  `cascadeShaped` matches it at every gate.
+- **This occurrence is therefore not yet explained.** Three candidate
+  explanations, in order of likelihood: (a) the report is a queued pre-fix report
+  replayed after the deploy — the v0.57.5 doc explicitly anticipated ~180 queued
+  duplicate reports being re-delivered; (b) the prod coordinator binary predates
+  v0.57.5 (the stale-binary trap this repo has been bitten by before); (c) a leak
+  route not covered by the guards — none found in the current tree during this
+  triage. **Distinguishing (a)/(b) from (c) needs prod access this sandbox did not
+  have**: compare task-a75267c8's creation timestamp against the v0.57.5 deploy
+  date (observatory or coordinator task store), and check the coordinator's
+  deployed binary version. If (c), reopen this doc with the route.
+
+One latent asymmetry found while re-walking the routes (not causal here, recorded
+so it is not lost): `executeTaskQueue` (local dispatch path,
+`internal/coordinator/daemon_tasks_exec.go`) does not call
+`cascadeDispatchRefusal`; only `dispatchTasksCloud` does. Local daemons do not
+serve `pkg:*` agents today (cloud-lane), so it is unreachable, but the dispatch
+gate is a one-line addition there if local package agents ever arrive.
+
 ## Cost of doing nothing
 
 Every dependent notification of every publish fires a wasted Cloud Run job
