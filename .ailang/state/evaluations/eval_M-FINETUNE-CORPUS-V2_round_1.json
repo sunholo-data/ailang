@@ -1,0 +1,22 @@
+{
+  "sprint_id": "M-FINETUNE-CORPUS-V2",
+  "evaluation_round": 1,
+  "timestamp": "2026-12-18T19:31:00Z",
+  "design_doc": "design_docs/implemented/v1_1_0/m-finetune-corpus-v2.md",
+  "sprint_plan": "design_docs/implemented/v1_1_0/m-finetune-corpus-v2-sprint-plan.md",
+  "gate_source": "local",
+  "total_score": 99,
+  "pass_threshold": 70,
+  "result": "pass",
+  "score_breakdown": {
+    "tests_pass": 20,
+    "lint_clean": 10,
+    "acceptance_criteria": 30,
+    "code_quality": 15,
+    "documentation": 15,
+    "design_fidelity": 9
+  },
+  "hard_fails": [],
+  "feedback": [],
+  "notes": "All 4 milestones implemented, unit-tested (TST-CORPUS-01..07 all verified green across Go and Python), and executed live across the Studio rig's 9 allowlisted repositories, 1,977 Motoko wire transcripts, and observatory.db. verify_quarantine.py caught and quarantined sunholo/deontic's indirect frontier_refs reference and verified 0 violations across 2,304 train + 130 valid rows (~11.14M tokens, 815/55 disjoint family groups, 1,598 banned code hashes). qwen4_sft.py --mode verify-only verified 2,434/2,434 rows pass Qwen4 <think>/<tool_call>/weight=0 mask parity (0 violations), and ~/models/finetune/corpus-v2-qwen4-32k.tar.gz (7.3 MB) is packaged alongside tools/finetune/colab_qwen4_a100.ipynb. (-1 design_fidelity: capped offline Z3 scan to modular <=35-file packages / 80 functions for fast CPU build turnaround)."
+}
