@@ -4781,6 +4781,90 @@ models:
       input_per_1k: 0.0
       output_per_1k: 0.0
 
+  # ── AILANG 12B v1.1.0 (Production First-Party Fine-Tune, M-EVAL-AILANG-12B-ROTATION) ──
+  # Published on Ollama as marked/ailang-gemma-4-12b:v1.1.0 (mxfp8, ~12 GB) and on HF as
+  # Sunholo/ailang-gemma-4-12b-v1.1. Trained at 16,384 context with ft-compact-v1 (~1.8k
+  # tokens) and thinking ON by default (<|think|>). Declarative default_prompt_version,
+  # default_microrag, and minimal_harness_context ensure mixed-cohort rotation runs stay
+  # inside the 16k trained envelope without special CLI flags.
+  motoko-ailang-12b:
+    api_name: "marked/ailang-gemma-4-12b:v1.1.0"
+    provider: "ollama"
+    model_vendor: "sunholo"
+    default_thinking: "on"
+    description: "AILANG 12B v1.1.0 (Gemma 4 12B fine-tune, mxfp8) via Motoko ollama_12b 16k profile — zero-cost local AILANG specialist (75.0% Held-Out Core)"
+    env_var: ""
+    agent_cli: "motoko"
+    motoko_profile: "ollama_12b"
+    agent_model_name: "ollama/marked/ailang-gemma-4-12b:v1.1.0"
+    model_family: "ailang-gemma-4-12b"
+    max_output_tokens: 8192
+    default_prompt_version: "ft-compact-v1"
+    default_microrag: "off"
+    minimal_harness_context: true
+    budgets:
+      max_tokens_per_bench: 1000000
+      hard_timeout_secs: 600
+    pricing:
+      input_per_1k: 0.0
+      output_per_1k: 0.0
+    notes: |
+      Added 2026-12-17 (M-EVAL-AILANG-12B-ROTATION). Production AILANG 12B v1.1.0 on Motoko's
+      16k-context `ollama_12b` profile (compaction_ai @ 55%, keep_recent: 4, microrag: false,
+      agent_header: true, verify_ailang: true, bash_compat: true — upstream PR #362).
+      Cross-harness sibling: pi-ailang-12b; standard-mode sibling: ollama-ailang-12b.
+      opencode is intentionally omitted (its ~100k framework prompt overflows 16k).
+
+  pi-ailang-12b:
+    api_name: "marked/ailang-gemma-4-12b:v1.1.0"
+    provider: "ollama-rig"
+    model_vendor: "sunholo"
+    default_thinking: "on"
+    description: "AILANG 12B v1.1.0 (Gemma 4 12B fine-tune, mxfp8) via pi+Ollama lean 16k lane — cross-harness sibling of motoko-ailang-12b"
+    env_var: ""
+    agent_cli: "pi"
+    agent_model_name: "ollama-rig/marked/ailang-gemma-4-12b:v1.1.0"
+    model_family: "ailang-gemma-4-12b"
+    max_output_tokens: 8192
+    ttft_timeout: 600
+    generation_timeout: 600
+    default_prompt_version: "ft-compact-v1"
+    default_microrag: "off"
+    minimal_harness_context: true
+    budgets:
+      max_tokens_per_bench: 1000000
+      hard_timeout_secs: 600
+    pricing:
+      input_per_1k: 0.0
+      output_per_1k: 0.0
+    notes: |
+      Added 2026-12-17 (M-EVAL-AILANG-12B-ROTATION). Uses leased `ollama-rig` provider and
+      `minimal_harness_context: true` so pi injects `LeanSystemPrompt` (~70 tokens, matching
+      training mix) with `ft-compact-v1` and `microrag: off`. Mirrored in
+      tools/pi-extensions/models.mission.json (maxTokens: 8192, contextWindow: 16384).
+
+  ollama-ailang-12b:
+    api_name: "marked/ailang-gemma-4-12b:v1.1.0"
+    provider: "ollama"
+    model_vendor: "sunholo"
+    default_thinking: "on"
+    description: "AILANG 12B v1.1.0 (Gemma 4 12B fine-tune, mxfp8) via direct Ollama (standard 0-shot + self-repair)"
+    env_var: ""
+    model_family: "ailang-gemma-4-12b"
+    max_output_tokens: 8192
+    ttft_timeout: 600
+    generation_timeout: 600
+    default_prompt_version: "ft-compact-v1"
+    budgets:
+      max_tokens_per_bench: 1000000
+      hard_timeout_secs: 600
+    pricing:
+      input_per_1k: 0.0
+      output_per_1k: 0.0
+    notes: |
+      Added 2026-12-17 (M-EVAL-AILANG-12B-ROTATION). Direct Ollama standard-mode entry for
+      anchored core+frontier ELO placement (`tools/eval-elo --mode standard`).
+
   # FINE-TUNE PHASE 0 cloud rungs (2026-11-05): open-weight models only (the
   # first-party-via-OpenRouter rule allows gemma). Reference = or-qwen3-8-27b,
   # Gemma 26B MoE = or-gemma-4-26b (both pre-existing).

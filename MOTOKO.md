@@ -1,7 +1,7 @@
 # motoko_agent on this machine — the map
 
-**Rig answer (since 2026-12-10):** evals run `/Users/voightkampff/dev/mk-20261027`, branch
-`sunholo/main-dst-20261027` @ `abe9c116` (§20, fast-forwarded 2026-12-10 from `597a6fbf` to match the Docker pin on AILANG v1.0.0: `Message.media` + pre-1.0 stdlib alias migrations). From 2026-11-10..12-10 it ran `597a6fbf` (§17). 2026-11-04..11-10 it ran `083ef437` (§16). Before 11-04 the rig ran
+**Rig answer (since 2026-12-17):** evals run `/Users/voightkampff/dev/mk-20261217`, branch
+`sunholo/main-dst-20261217` @ `d9ca0448` (§21, rebased onto upstream `main` `16b06dc7` + PR #362 `ollama_12b` + carried eval profiles/lane + PR #287 cost-cap). From 2026-12-10..12-17 it ran `mk-20261027` @ `abe9c116` / `5bade94d` (§20, now the 1-line rollback). From 2026-11-10..12-10 it ran `597a6fbf` (§17). 2026-11-04..11-10 it ran `083ef437` (§16). Before 11-04 the rig ran
 `835c738b` (§13), which the v0.57.0 compiler rejects. 2026-10-19..10-27: `mk-20261019` / `sunholo/main-dst-20261019` @ `907dd78e` (§12), now
 the rollback. 2026-10-15..10-19: `mk-20261015` / `sunholo/main-dst-20261015` @
 `965f2ec5` (§11). 2026-10-08..10-15: `mk-20261002` (§10). Before that (2026-09-28..10-07):
@@ -497,3 +497,32 @@ motoko run live) is left to the motoko owner.
 - `ailang check src/core/supervisor.ail`: `✓ No errors found!`
 - `gmake verify_extensions`: `9 booted, 0 failed` (`orchestrator.ail`: `90/90` tests passed).
 - `~/go/bin/motoko --version`: `git_rev=abe9c116`.
+
+## 21. Canonical since 2026-12-17: `sunholo/main-dst-20261217` (rig on `d9ca0448`)
+
+Worktree `~/dev/mk-20261217`, fork branch `sunholo/main-dst-20261217`: rebased onto upstream `main`
+`16b06dc7` (2026-12-16). Upstream `main` already absorbed our earlier PRs (`#234` portable path guard,
+`#266` `AILANG_OLLAMA_*` streaming env, `#345` AILANG v1.0.0 migration, `#350` `AILANG_RIG_LEASE` +
+`OPENROUTER_SESSION_ID`), while adding `#360` (compaction tool-call counting + active-summary preservation
++ `empty_stop_guard` streak reset), `#358` (`finish_reason: "error"` provider retry), and `#357` (follow-up
+turn artifacts).
+
+Carried commits on top of `16b06dc7` (`8` commits, `16b06dc7..d9ca0448`):
+- `ac6f2294` — upstream PR [#362](https://github.com/arniwesth/motoko_agent/pull/362): `ollama_12b` 16k
+  profile (`microrag: false`, `agent_header: true`, `verify_ailang: true`, `bash_compat: true`), opt-in
+  `motoko-ext-ailang-tools` guards (`require_read_before_overwrite`, static `register_with_config` per 031
+  ADR-001 D2(a)), `OLLAMA_HOST` forwarding in `buildChildEnv`, and `16,384` / `262,144` catalog entries for
+  `marked/ailang-gemma-4-12b*` and `qwen3.8:27b-mxfp8`.
+- `5e30b0a1` — carried rig/cloud eval profiles (`cloud`, `ollama_microrag`, `ailang_only`, `ailang_only_12b`,
+  `strict: true` + `context_limit: 262144` on `ollama`) and `packages/motoko-ext-ailang-policy`.
+- `75f78368..d9ca0448` — upstream PR [#287](https://github.com/arniwesth/motoko_agent/pull/287) rebased onto
+  `16b06dc7`: prompt-cache token pricing in `CostRates` + regenerated `contracts.register`.
+
+**Verified on AILANG `v1.0.2` (2026-12-17):**
+- `make check_core`: `61/61` core files passed, `0` failed (`582` `.ail` files, `0` breaches).
+- `make verify_extensions`: `9/9` booted, `0` failed; `motoko-ext-ailang-policy/register.ail` typechecks clean.
+- `make verify_profile_dir_agreement`: `14/14` layouts agreed.
+- Live `AILANG 12B v1.1.0` Held-Out Core eval smoke on `ac6f2294`: `3/3` (`100%`) passed (`higher_order_functions`, `contract_bst_validate`, `merge_sort`).
+- `~/go/bin/motoko --version`: `git_rev=d9ca0448`.
+
+**Rollback (rig):** repoint `~/go/bin/motoko`'s exec line back to `/Users/voightkampff/dev/mk-20261027/scripts/run-agent.sh` (`5bade94d`, fork PR #13 merged onto `abe9c116`, untouched on disk).

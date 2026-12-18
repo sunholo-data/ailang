@@ -18,6 +18,7 @@ const (
 	EnvMoonHome            = "MOON_HOME"
 	EnvObservatoryEndpoint = "OBSERVATORY_ENDPOINT"
 	EnvEvalRun             = "AILANG_EVAL_RUN"
+	EnvForceABMicroRAG     = "AILANG_FORCE_AB_MICRORAG"
 )
 
 // DefaultObservatoryEndpoint is the local observatory the eval suite files
@@ -37,6 +38,7 @@ var evalVars = []Var{
 	{EnvMoonHome, "", AreaEval, "MoonBit home searched for moon when it is not on PATH; unset means ~/.moon."},
 	{EnvObservatoryEndpoint, DefaultObservatoryEndpoint, AreaEval, "Observatory API the eval suite creates and completes its task in."},
 	{EnvEvalRun, "", AreaEval, "Set to 1 by the eval harness on every agent-eval subprocess (never by an operator). Dev-session guards disarm on it: the pi session-protocol gate does not block an eval's write/edit/bash, because the benchmark, not the attended-session protocol, is the task."},
+	{EnvForceABMicroRAG, "", AreaEval, "When set to exactly 1, disables per-model default_microrag overrides so an explicit microRAG A/B arm governs the eval run."},
 }
 
 // AILANGBin returns the trimmed AILANG_BIN, "" when unset.
@@ -81,3 +83,6 @@ func MoonHome() string { return strings.TrimSpace(get(EnvMoonHome)) }
 
 // ObservatoryEndpoint returns OBSERVATORY_ENDPOINT, default the local observatory.
 func ObservatoryEndpoint() string { return getOr(EnvObservatoryEndpoint) }
+
+// ForceABMicroRAG reports whether AILANG_FORCE_AB_MICRORAG is set to exactly "1".
+func ForceABMicroRAG() bool { return get(EnvForceABMicroRAG) == "1" }
