@@ -78,7 +78,7 @@ func maybePrependTrapsCardForModel(lookupKey, directive string) string {
 // is not forcing an A/B arm, that per-model setting governs the child process via
 // Task.ExtraEnv and is recorded in RunMetrics.MicroragState.
 func EffectiveMicroragStateForModel(lookupKey string) string {
-	if os.Getenv("AILANG_FORCE_AB_MICRORAG") != "1" && modelreg.GlobalModelsConfig != nil {
+	if !config.ForceABMicroRAG() && modelreg.GlobalModelsConfig != nil {
 		if cfg, ok := modelreg.GlobalModelsConfig.Models[lookupKey]; ok {
 			switch strings.ToLower(strings.TrimSpace(cfg.DefaultMicrorag)) {
 			case "off":
