@@ -1542,3 +1542,60 @@ A human answer to a parked item makes that item the pick. Rows 87 and 90 tie on 
 - Evaluator `sonnet` via the Agent tool, resolver `agent-tool sonnet declared:alias-pin`, `MISSION-ROLE: evaluator`, foreground, read-only: 61,140 tok, 9 tool calls, ~54 s.
 - Judge independence: a different model from the controller (sonnet vs opus); there was no generator this fire.
 - Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran on its resolver lane. Designer, planner and executor had no work, so they were not spawned; no role was unspawnable and no fallback was used. metered=$0.00.
+
+## 206 — 2026-12-18 — ADMIN: dev unchanged since iteration 205 (`898853dc9`, 0 new heads, 0 new filings); recorded for the first time that open PR #2822 already carries D-FLEET-57 option A (`ci.yml` 660 → 900 s) plus an unlisted `build.yml` 900 → 1200 s bump and is red on its own pinned-literal hygiene test; D-FLEET-57 left OPEN (independent judge sonnet ADMIN-EVIDENCE-ONLY 55%, 0 blocking) [ADMIN]
+
+**Pick**: no buildable item. Iteration 205's **Next** was re-measured first:
+1. Land the 205 record: dev's required `lint` is still red at `898853dc9`, so PR #2827 stays BLOCKED. This record stacks on `fleet/i205-record` (Gate 1's blocked-PR rule).
+2. D-FLEET-57: still OPEN. No new dev head, so no new row-94 dev reading.
+3. D-FLEET-56: still OPEN (default B).
+4. Follow-up candidates: not tickets.
+
+**Preflight / observe**:
+- Armed (`mission-fleet.disabled` absent); gh `sunholo-voight-kampff`; billing CLEAN.
+- Skill drift: none. All 14 files byte-match origin/dev in both the resolved symlink copy and the pin copy.
+- Directives: 0 allowlisted in 11 comments on #2759 (watermark file absent, whole-issue read). Self-notices: 0 crash, 0 transcript (control 852:10 ok).
+- Open tickets: 1, `ci:pipeline-package-timeout` (row 94), `last_seen` 2026-12-17T21:05:56Z (triage 99, already recorded by 205).
+- Dev at `898853dc9` (19 check-runs): not green `lint`, `Build macos-latest`, SonarCloud. Same set as 205.
+- No orphaned work: the only open `fleet/` PR is #2827 (205's record); slot worktrees hold old landed branches.
+
+**Did**:
+- Found that triage 99's ticket evidence names PR #2822 and the fleet record never had (`#2822` count 0 in the 205 charter and log). Read it ([PR #2822](fleet-mission-evidence/iteration206/pr2822-row94.md)): open, shared fleet account, branch `fix/v1.1.0-wave5-bugfixes`, head `d3cb77e14` (no commit since 12-17 10:17Z). Its `ci.yml` hunk is D-FLEET-57 option A as written (660 → 900 s, comment cites D-FLEET-57); its `build.yml` hunk raises every `Build <os>` leg 900 → 1200 s, which is not among A/B/C but does address the Mac half iteration 203 flagged.
+- Read its failing jobs from the job logs (raw bodies 54 KB–6.7 MB). All six test-running jobs fail `internal/cihygiene` `TestGoTestTimeoutIsDerived` ("has no step running `go test -timeout 660s ./...`"), so the PR changed the budget without its hygiene pin. `test-windows` also fails `internal/riglock`; `lint` fails on the PR's own unused func. `internal/pipeline` passed on every leg under the PR's budgets (499.8 s to 823.8 s). These are PR-head readings and stay out of row 94's dev series.
+- Independent judge (sonnet, read-only, foreground) ([judge](fleet-mission-evidence/iteration206/judge.md)): 11 readings re-derived, all MATCH. ADMIN-EVIDENCE-ONLY 55%, ADMIN-AMEND 30%, NONE 7%, NEW-DECISION 6%, BUILDABLE 2%. 0 blocking. Seven non-blocking wording points, all applied.
+- Row 94 gained an iteration-206 note. D-FLEET-57's row is unchanged.
+
+**Ruled out**:
+- Amending D-FLEET-57 with the PR (judge 30%). Not taken: the PR is not a ruling, and an evidence line inside the decision row reads as a step toward resolving it from related code, which the recording contract forbids. The finding goes to Mark in the report instead, as a one-line ask.
+- Touching #2822 (fixing its hygiene pin, rebasing, commenting): `ci.yml`, `build.yml` and `internal/cihygiene/**` are outside Authority, and the PR is someone else's attended work.
+- Picking dev's `lint` red: unchanged from 205 (no ticket, out of Authority, D-FLEET-17 = A).
+- Re-reading row 94 timing off non-dev PR runs to keep the series moving: PR heads carry different trees and budgets.
+
+**Retro lane**:
+- Friction (instance 1): a lever for an OPEN decision sat in an open PR for ~20 h, named in the ticket's own evidence, and the fleet record never mentioned it. 205 read the ticket's `latest.evidence` for the Mac reading and not for the PR. One instance, so no skill edit; if it recurs the fix is a Gate-1 step: grep open PRs' changed files for each OPEN decision's lever files.
+- Friction (third consecutive fire): dev's required `lint` red blocks the fleet's own record PR. Mark already ruled the class at D-FLEET-17 (attended fix). Reported, not re-asked.
+
+**Progress**:
+- Clause 1 UNMEASURED.
+- Clause 2: row 94 open, out of Authority (D-FLEET-57).
+- Clause 3 MET.
+- Clause 4 unchanged (D-FLEET-56).
+- Clause 5 preserved (nothing built).
+- Goal unmoved (ADMIN).
+
+**Validation**: darwin/arm64. Before the record commit: `mission_decisions.sh --check` (56 rows valid), the STATUS rotation assertions (charter 518 → 516 lines with 3 stamps kept; archive gained `ITERATION 203`, control `ITERATION 202` present), and the secret scan on every staged file.
+
+**Landing**: stacked on PR #2827 (`fleet/i205-record`). It inherits dev's required `lint` red, so it cannot merge in-turn. No auto-merge armed. Once a `lint` fix lands on dev, the next fire rebases this branch onto it and merges on a fresh green check set.
+
+**Next**:
+1. Land the 205 + 206 records once dev's `lint` is fixed.
+2. D-FLEET-57 once answered (or once #2822 or another fix lands on `origin/dev`: then resolve row 94 under D-FLEET-46 = A only when both the Linux `test` and the Mac legs have headroom). Until then, re-measure both on each new dev head.
+3. D-FLEET-56 once answered.
+4. Follow-up candidates (not tickets): judge survivors m13, m19, m26; a `suite-env.sh` canary; an owner kill-switch check before an out-of-Authority hand-off; an open-PR lever check for OPEN decisions.
+
+**Routing evidence**: base=`898853dc94477a657b6712d80dd0add049f5ac16`@2026-12-18T08:08:09Z (Gate 1).
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer, planner, executor: not spawned, because nothing was built. Resolver answers, for the record: designer `recipe claude:claude-opus-5-5 declared:provider-pin`, planner `agent-tool opus fail-closed:env-pin`, executor `recipe claude:claude-sonnet-5-5 declared:provider-pin` (driver hand-off: codex `gpt-6.2-sol` probe rc 75, quota observation stale). Rotation pointer unchanged.
+- Evaluator `sonnet` via the Agent tool, `MISSION-ROLE: evaluator`, foreground, read-only: 59,421 tok, 4 tool calls, ~55 s. The resolver answered `reroute pi:openrouter/minimax/minimax-m3 generator-equals-judge` because the handed-off executor lane is a Claude Sonnet model; no executor ran this fire, so there was no generator to collide with and the reroute (a metered lane) was not taken.
+- Judge independence: a different model from the controller (sonnet vs opus); there was no generator this fire.
+- Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator ran. Designer, planner and executor had no work, so they were not spawned; no role was unspawnable. metered=$0.00.

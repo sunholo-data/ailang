@@ -1187,3 +1187,22 @@ Directives: 0 allowlisted in 6 comments on #2759. Self-notices: 0. Skill drift: 
 **Filed** D-FLEET-57: A (recommended) is an attended re-derivation of the budget by the documented formula (655 s × 1.34 → `-timeout 900s`); B is cutting the package's time and keeping 660 s; C is no change. Default C.
 
 Clause map: 1 UNMEASURED; 2 row 94 open (out of Authority, now D-FLEET-57); 3 MET; 4 unchanged (D-FLEET-56); 5 preserved (nothing built). No idle record: an ADMIN fire is not a NONE. Evidence: [iteration202/](fleet-mission-evidence/iteration202/).
+
+## STATUS 2026-12-17 — ITERATION 203: ADMIN — row 94 re-measured and D-FLEET-57 amended: the macOS `Build and Release` legs time `internal/pipeline` out at their own 900 s budget on dev (`fb15eacf2` 900.7 s, `72e8dd86a` 903.7 s; 13 of the last 16 legs ≥89%), and `Build macos-latest` is a required release check, so option A (raise Linux to 900 s) cannot fix that half; recommendation revised to B for both, A only as a Linux stopgap (independent judge sonnet ADMIN-AMEND 55%, 0 blocking) [ADMIN]
+
+Iteration 202's **Next** was:
+1. D-FLEET-57 once answered: still OPEN. Re-measured row 94 instead (below).
+2. D-FLEET-56: still OPEN (default B).
+3. Follow-up candidates (judge survivors, a `suite-env.sh` canary, an owner kill-switch check): not tickets, so not admissible.
+4. The codex-lane `completed_at` fix: attended, no taker.
+Also carried: 202's report named two readings that arrived after its record was committed. Both verified: PR #2815's CI `test` attempt 1 FAILED at 660.093 s (`panic: test timed out after 11m0s`), and the dev merge `fb15eacf2` took 607.095 s.
+
+Directives: 0 allowlisted in 7 comments on #2759. Self-notices: 0. Skill drift: none (14/14 files). Dev CI at `d80232125`: CI, Build and Release and Docs-Deploy success; 23 check-runs, only `SonarCloud Code Analysis` not green (not a fleet path).
+
+**Pick**: no ticket is buildable. Row 94 gained a triage-98 filing (Mac `Build and Release` on dev `fb15eacf2` at 900.663 s). Its levers (`.github/workflows/ci.yml`, `build.yml`, `internal/pipeline/**`) are all outside Authority.
+
+**Measured** ([timing](fleet-mission-evidence/iteration203/pipeline-timing.txt)): Linux `test` over the last 8 dev heads 396–655 s (newest `d80232125` 474.7 s). macOS, two legs per run, 602–904 s against 900 s: 2 of the last 8 dev runs FAILED on the timeout, and 13 of 16 legs were ≥89%. `tools/ci/release_required_checks.txt:25` lists `Build macos-latest`, so each Mac timeout blocks a release until a re-run; it does not block merges.
+
+**Judge** sonnet (read-only, foreground): ADMIN-AMEND 55%, evidence-only 25%, new decision 12%, NONE 3%. It re-derived 6 rows. Strongest objection: amending a posted ask. Answered by keeping A/B/C and the default as filed and adding a dated, labelled evidence update.
+
+Clause map: 1 UNMEASURED; 2 row 94 open (out of Authority, D-FLEET-57 amended); 3 MET; 4 unchanged (D-FLEET-56); 5 preserved (nothing built). Evidence: [iteration203/](fleet-mission-evidence/iteration203/).
