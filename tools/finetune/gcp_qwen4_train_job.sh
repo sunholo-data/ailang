@@ -22,6 +22,8 @@ meta_get() {
 VM_NAME="${VM_NAME:-$(meta_get instance/name)}"
 VM_ZONE_RAW="$(meta_get instance/zone)"
 VM_ZONE="${VM_ZONE:-${VM_ZONE_RAW##*/}}"
+VM_MTYPE_RAW="$(meta_get instance/machine-type)"
+VM_MACHINE_TYPE="${VM_MACHINE_TYPE:-${VM_MTYPE_RAW##*/}}"
 VM_PROJECT="${VM_PROJECT:-$(meta_get project/project-id)}"
 GCS_BUCKET="${GCS_BUCKET:-$(meta_get instance/attributes/gcs_bucket)}"
 RUN_ID="${RUN_ID:-$(meta_get instance/attributes/run_id)}"
@@ -30,13 +32,14 @@ BASE_MODEL="${BASE_MODEL:-$(meta_get instance/attributes/base_model)}"
 LORA_RANK="${LORA_RANK:-$(meta_get instance/attributes/lora_rank)}"
 LORA_ALPHA="${LORA_ALPHA:-$(meta_get instance/attributes/lora_alpha)}"
 NUM_EPOCHS="${NUM_EPOCHS:-$(meta_get instance/attributes/num_epochs)}"
-SPOT_HOURLY_USD="${SPOT_HOURLY_USD:-5.21}"
+SPOT_HOURLY_USD="${SPOT_HOURLY_USD:-$(meta_get instance/attributes/spot_hourly_usd)}"
 
 BASE_MODEL="${BASE_MODEL:-Qwen/Qwen4-35B-A3B}"
 LORA_RANK="${LORA_RANK:-16}"
 LORA_ALPHA="${LORA_ALPHA:-32}"
 NUM_EPOCHS="${NUM_EPOCHS:-2.0}"
 RUN_ID="${RUN_ID:-qwen4-35b-a3b-v1}"
+SPOT_HOURLY_USD="${SPOT_HOURLY_USD:-5.21}"
 GCS_RUN_URI="gs://${GCS_BUCKET}/${RUN_ID}"
 
 START_EPOCH="$(date +%s)"
@@ -51,9 +54,9 @@ write_billing_meter() {
   now_ep="$(date +%s)"
   now_utc="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
   elapsed=$(( now_ep - START_EPOCH ))
-  python3 - "$WORK_DIR/logs/billing_meter.json" "$VM_NAME" "$VM_ZONE" "$VM_PROJECT" "$START_UTC" "$now_utc" "$elapsed" "$SPOT_HOURLY_USD" "$phase" "$rc" <<'PYEOF'
+  python3 - "$WORK_DIR/logs/billing_meter.json" "$VM_NAME" "$VM_ZONE" "$VM_PROJECT" "${VM_MACHINE_TYPE:-unknown}" "$START_UTC" "$now_utc" "$elapsed" "$SPOT_HOURLY_USD" "$phase" "$rc" <<'PYEOF'
 import json, sys
-path, vm, zone, proj, s_utc, e_utc, el_s, rate_s, phase, rc_s = sys.argv[1:11]
+path, vm, zone, proj, mtype, s_utc, e_utc, el_s, rate_s, phase, rc_s = sys.argv[1:12]
 el = int(el_s)
 hrs = el / 3600.0
 rate = float(rate_s)
@@ -61,7 +64,7 @@ doc = {
     "vm_name": vm,
     "zone": zone,
     "project": proj,
-    "machine_type": "a2-highgpu-4g (4x NVIDIA A100 40GB Spot + 600GB pd-ssd)",
+    "machine_type": f"{mtype} (Spot + 600GB pd-ssd)",
     "start_utc": s_utc,
     "updated_utc": e_utc,
     "elapsed_seconds": el,
