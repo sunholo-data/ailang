@@ -1,0 +1,28 @@
+{
+  "pairs": [
+    {"id": "api_call_json", "lang": "ailang", "trial": 1, "on_pass": true, "off_pass": true},
+    {"id": "api_call_json", "lang": "ailang", "trial": 2, "on_pass": true, "off_pass": true},
+    {"id": "config_file_parser", "lang": "ailang", "trial": 1, "on_pass": false, "off_pass": true},
+    {"id": "config_file_parser", "lang": "ailang", "trial": 2, "on_pass": true, "off_pass": true},
+    {"id": "merge_sort", "lang": "ailang", "trial": 1, "on_pass": true, "off_pass": true},
+    {"id": "merge_sort", "lang": "ailang", "trial": 2, "on_pass": true, "off_pass": true},
+    {"id": "pipeline", "lang": "ailang", "trial": 1, "on_pass": false, "off_pass": true},
+    {"id": "pipeline", "lang": "ailang", "trial": 2, "on_pass": false, "off_pass": false}
+  ],
+  "on_pass": 16,
+  "on_total": 24,
+  "off_pass": 18,
+  "off_total": 24,
+  "delta_pp": -8.333333,
+  "only_on_passed": 0,
+  "only_off_passed": 2,
+  "unpaired": 0,
+  "mcnemar": {
+    "reportable": false,
+    "note": "2 discordant pairs (<10 floor)"
+  },
+  "headroom": {
+    "warn": false,
+    "message": ""
+  }
+}

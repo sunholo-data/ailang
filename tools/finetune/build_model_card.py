@@ -1,17 +1,120 @@
 #!/usr/bin/env python3
 """Generate Apache-2.0 + Google Gemma variant-guideline compliant Model Cards (D-FT-23)
 for Sunholo/ailang-gemma-4-12b and Sunholo/ailang-gemma-4-12b-mlx-4bit, reading the
-latest measured ELO, Core release bar, and 16k parallel throughput JSONs.
+latest measured ELO, Core release bar, 16k parallel throughput JSONs, and the Symbiosis
+Clause 1 three-version release manifest (language version, teaching-prompt version,
+and harness profile).
 """
 import argparse
 import json
 import os
+from typing import Any, Dict, Optional
+
+DEFAULT_MANIFEST_PATH = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "ailang_12b_releases.json"
+)
 
 
-def build_card(variant: str, diag7_summary: str, par16k_path: str) -> str:
+def load_release_entry(
+    manifest_path: str = DEFAULT_MANIFEST_PATH, release_version: str = ""
+) -> Dict[str, Any]:
+    with open(manifest_path, encoding="utf-8") as f:
+        manifest = json.load(f)
+    if manifest.get("schema") != "ailang.symbiosis.release_manifest/v1":
+        raise ValueError(
+            f"unexpected manifest schema in {manifest_path}: {manifest.get('schema')!r}"
+        )
+    target = release_version or manifest.get("current_release", "")
+    if not target:
+        raise ValueError(f"no target release specified and current_release empty in {manifest_path}")
+    for entry in manifest.get("releases", []):
+        if entry.get("model_version") == target:
+            validate_release_entry(entry)
+            return entry
+    raise ValueError(f"release {target!r} not found in {manifest_path}")
+
+
+def validate_release_entry(entry: Dict[str, Any]) -> None:
+    display_name = str(entry.get("display_name", "")).strip()
+    if not display_name:
+        raise ValueError("release entry missing display_name")
+    if "gemma" in display_name.lower():
+        raise ValueError(
+            f"D-FT-23 violation: display_name {display_name!r} must not contain 'Gemma'"
+        )
+    trademark = str(entry.get("trademark_notice", "")).strip()
+    if "trademark" not in trademark.lower():
+        raise ValueError("D-FT-23 violation: release entry missing vendor trademark_notice")
+    tv = entry.get("three_versions")
+    if not isinstance(tv, dict):
+        raise ValueError("Clause 1 violation: release entry missing three_versions object")
+    for key in ("language_version", "prompt_version", "prompt_sha256", "harness_profile"):
+        val = str(tv.get(key, "")).strip()
+        if not val:
+            raise ValueError(f"Clause 1 violation: three_versions.{key} must be non-empty")
+    sha = str(tv["prompt_sha256"]).strip().lower()
+    if len(sha) != 64 or any(c not in "0123456789abcdef" for c in sha):
+        raise ValueError(
+            f"Clause 1 violation: three_versions.prompt_sha256 must be 64-char hex, got {tv['prompt_sha256']!r}"
+        )
+
+
+def build_version_pin(entry: Dict[str, Any], variant: str) -> Dict[str, Any]:
+    validate_release_entry(entry)
+    is_mlx = variant == "mlx-4bit"
+    repo_slug = (
+        "Sunholo/ailang-gemma-4-12b-mlx-4bit"
+        if is_mlx
+        else "Sunholo/ailang-gemma-4-12b"
+    )
+    tv = entry["three_versions"]
+    return {
+        "schema": "ailang.symbiosis.version_pin/v1",
+        "display_name": entry["display_name"],
+        "model_version": entry["model_version"],
+        "variant": variant,
+        "repository": repo_slug,
+        "base_model": entry["base_model"],
+        "eval_model_id": entry.get("eval_model_id", ""),
+        "three_versions": {
+            "language_version": tv["language_version"],
+            "prompt_version": tv["prompt_version"],
+            "prompt_file": tv.get("prompt_file", ""),
+            "prompt_sha256": tv["prompt_sha256"],
+            "harness_profile": tv["harness_profile"],
+            "harness_settings": tv.get("harness_settings", {}),
+            "secondary_harness_profiles": tv.get("secondary_harness_profiles", []),
+        },
+        "heldout_baseline": entry.get("heldout_baseline", {}),
+    }
+
+
+def build_card(
+    variant: str,
+    diag7_summary: str,
+    par16k_path: str,
+    release_entry: Optional[Dict[str, Any]] = None,
+) -> str:
+    entry = release_entry if release_entry is not None else load_release_entry()
+    validate_release_entry(entry)
+    tv = entry["three_versions"]
+    hs = tv.get("harness_settings", {})
+    secondary = tv.get("secondary_harness_profiles", [])
+    secondary_note = (
+        f" (secondary: {', '.join(f'`{s}`' for s in secondary)})" if secondary else ""
+    )
+    ctx_len = hs.get("context_length", 16384)
+    microrag = hs.get("microrag", "off")
+    prompt_sha_short = tv["prompt_sha256"][:16]
+    model_ver = entry["model_version"]
+    display_name = entry["display_name"]
+    base_model = entry["base_model"]
+    trademark_notice = entry["trademark_notice"]
+
     par_section = ""
     if par16k_path and os.path.exists(par16k_path):
-        p = json.load(open(par16k_path))
+        with open(par16k_path, encoding="utf-8") as pf:
+            p = json.load(pf)
         tp = p.get("throughput", {})
         bo2 = p.get("parallel2_core12_verified", {})
         rows = []
@@ -51,7 +154,7 @@ def build_card(variant: str, diag7_summary: str, par16k_path: str) -> str:
 
     return f"""---
 license: apache-2.0
-base_model: google/gemma-4-12b-it
+base_model: {base_model}
 language:
 - en
 library_name: {lib_name}
@@ -63,21 +166,35 @@ tags:
 - formal-verification
 - z3
 - agent{extra_tag}
+ailang_version: {tv['language_version']}
+ailang_prompt_version: {tv['prompt_version']}
+ailang_prompt_sha256: {tv['prompt_sha256']}
+ailang_harness_profile: {tv['harness_profile']}
 ---
 
-# AILANG 12B (`v1.1.0`)
+# {display_name} (`{model_ver}`)
 
-**AILANG 12B is a model fine-tuned on [AILANG](https://ailang.sunholo.com) code, based on Gemma 4 12B.**
+**{display_name} is a model fine-tuned on [AILANG](https://ailang.sunholo.com) code, based on Gemma 4 12B.**
 
-> *Gemma is a trademark of Google LLC.*
+> *{trademark_notice}*
 
-- **Release:** `v1.1.0` (Round 8 `g2d` dual-harness `Motoko` + `pi` + 4-bit `nvfp4` speed release; `v1.0.0` remains permanently pinned at tag `v1.0.0`)
+- **Release:** `{model_ver}` (Round 8 `g2d` dual-harness `Motoko` + `pi` + 4-bit `nvfp4` speed release; `v1.0.0` remains permanently pinned at tag `v1.0.0`)
 - **Repository:** `{repo_slug}` ({format_note})
 - **Ollama Hub:**
   - [`ollama run marked/ailang-gemma-4-12b`](https://ollama.com/marked/ailang-gemma-4-12b) (`:latest` / `:v1.1.0`, `12 GB` `-q mxfp8` quality default — **`75.0%` Held-Out Core**)
   - [`ollama run marked/ailang-gemma-4-12b:nvfp4`](https://ollama.com/marked/ailang-gemma-4-12b) (`:nvfp4` / `:v1.1.0-nvfp4`, **`8.0 GB` `-q nvfp4` 4-bit** — **`+45.7%` faster decode (`48.9 tok/s`)**, fits `16–24 GB` Macs)
   - `marked/ailang-gemma-4-12b:v1.0.0` (immutable `v1.0.0` archive)
 - **License:** Apache License 2.0
+
+## Trained Version Pin (Symbiosis Clause 1)
+
+Every `{display_name}` release pins the three coupled layers it was trained and verified against so language, stdlib, or prompt changes can be measured for model staleness (`tools/finetune/staleness_gate.sh`):
+
+| Layer | Pinned Version | Verification Envelope |
+|---|---|---|
+| **AILANG Language & Stdlib** | `{tv['language_version']}` | Compiler syntax, type/effect checker, and `.stdlib-golden/` exports at `{tv['language_version']}` |
+| **Teaching Prompt** | `{tv['prompt_version']}` | `{tv.get('prompt_file', 'prompts/ft-compact-v1.md')}` (`sha256:{prompt_sha_short}...`) |
+| **Harness Profile** | `{tv['harness_profile']}` | `{ctx_len}` ctx, `microrag: {microrag}`, inline `ailang check` verification{secondary_note} |
 
 ---
 
@@ -212,10 +329,11 @@ Because short-context (`16k`) decoding scales **`2.77x` at 4 concurrent streams 
 
 ## Training & Attribution
 
-- **Base model:** [`google/gemma-4-12b-it`](https://huggingface.co/google/gemma-4-12b-it) (quantized 4-bit QLoRA training base via MLX, rank-32 LoRA across all linear layers, `131.1M` trainable parameters, fused with `preserve_multimodal.py` so vision and audio towers remain intact).
+- **Base model:** [`{base_model}`](https://huggingface.co/{base_model}) (quantized 4-bit QLoRA training base via MLX, rank-32 LoRA across all linear layers, `131.1M` trainable parameters, fused with `preserve_multimodal.py` so vision and audio towers remain intact).
+- **Trained version envelope (Symbiosis Clause 1):** AILANG `{tv['language_version']}` · Prompt `{tv['prompt_version']}` (`sha256:{prompt_sha_short}...`) · Harness `{tv['harness_profile']}`{secondary_note}.
 - **Training recipe:** Round 7.1 (`g2b`: `8,510` verified items, `30.48M` tokens, `100%` unified `<|channel>thought` + `<|tool_call>` rendering, same-family Gemma 4 context distillation, Z3 `ailang ai-check` counterexample repairs) → Round 7.2 (`v1.0.0` `g2c`: `1,037` on-policy `ft-compact-v1` RFT passes + whole-file `write` recovery) → Round 8 (`v1.1.0` `g2d`: `836` dual-harness `Motoko ollama_12b` + `ailang_only` + `pi` lean + Z3/language replay items warm-started from `g2b`; `val_loss` `0.368` best, `0.00%` dropped tool calls across `282` Held-Out Core agent turns).
 - **Full engineering log, negative results, and field notes:** [ailang.sunholo.com/docs/finetuning](https://ailang.sunholo.com/docs/finetuning)
-- **Attribution:** AILANG 12B is a model fine-tuned on AILANG code, based on Gemma 4 12B. Gemma is a trademark of Google LLC.
+- **Attribution:** {display_name} is a model fine-tuned on AILANG code, based on Gemma 4 12B. {trademark_notice}
 """
 
 
@@ -224,6 +342,9 @@ def main():
     ap.add_argument("--variant", choices=["bf16", "mlx-4bit"], required=True)
     ap.add_argument("--diag7-dir", default="")
     ap.add_argument("--par16k-json", default="")
+    ap.add_argument("--release-manifest", default=DEFAULT_MANIFEST_PATH)
+    ap.add_argument("--release", default="")
+    ap.add_argument("--pin-out", default="")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
 
@@ -232,14 +353,23 @@ def main():
         import glob
         fs = sorted(glob.glob(os.path.join(args.diag7_dir, "agent", "*.json")))
         if len(fs) == 24:
-            ok = sum(1 for f in fs if json.load(open(f)).get("stdout_ok"))
+            ok = sum(1 for f in fs if json.load(open(f, encoding="utf-8")).get("stdout_ok"))
             diag7_summary = f" (`{ok}/24` on `v1.0.0` `M-DIAG-12B-ROUND7`)"
 
-    card = build_card(args.variant, diag7_summary, args.par16k_json)
+    entry = load_release_entry(args.release_manifest, args.release)
+    card = build_card(args.variant, diag7_summary, args.par16k_json, release_entry=entry)
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
-    with open(args.out, "w") as f:
+    with open(args.out, "w", encoding="utf-8") as f:
         f.write(card)
     print(f"Wrote {args.out} ({len(card)} bytes)")
+
+    if args.pin_out:
+        pin = build_version_pin(entry, args.variant)
+        os.makedirs(os.path.dirname(os.path.abspath(args.pin_out)), exist_ok=True)
+        with open(args.pin_out, "w", encoding="utf-8") as pf:
+            json.dump(pin, pf, indent=2)
+            pf.write("\n")
+        print(f"Wrote {args.pin_out}")
 
 
 if __name__ == "__main__":

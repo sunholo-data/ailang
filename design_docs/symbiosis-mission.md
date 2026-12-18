@@ -90,11 +90,11 @@ Constraints found while checking:
 
 ---
 
+## STATUS 2026-12-18 — Iteration 4: Landed Clause 1 three-version release manifest (`ailang_12b_releases.json` + `build_model_card.py` + `publish_ailang_12b.sh`), durable non-`/tmp` motoko session archival + `chains import-motoko` (`staleness_gate.sh`, `run_g2d_motoko.sh`), and AILANG path-filtered staleness gate (`tools/symbiosis_staleness/*.ail`, `D-6`; Go + 8 new Python tests passing; `internal/embed` base-path bug filed to `ailang-core-triage`). Paired staleness delta UNMEASURED in World — awaiting `[GPU-NEEDED]` rig run on `v1.0.0...origin/dev`. Next: queue item 4 (`[NEXT]` — clause 5 Inkling 2 Mini untrained entry check).
+
 ## STATUS 2026-12-17 — Iteration 3: Fixed all 3 Clause 3 analyzer faults (`marked/ailang-*` tag stratification, motoko v2 `ext_tool`/`ailang_check`/`BashExec {cmd,args}` verification + `WriteFile` refusal exclusion, and `pilot7d` call-only eval row accounting; 13/13 unit tests passing via `py-test-file`). Recovery rates UNMEASURED in World (`D-5`) — awaiting `[ATTENDED-RUN]` on host transcripts and `[GPU-NEEDED]` fresh Held-Out Core run with durable motoko logs. Next: queue item 3 (`[NEXT]` — clause 1 staleness gate + durable log banking).
 
 ## STATUS 2026-12-15 — Iteration 2: Clause 3 tool (`tools/finetune/error_recovery_rate.py`) + 9 unit tests landed and passing (`py-test-file`). Recovery rates UNMEASURED — awaiting `[ATTENDED-RUN]` on host transcripts (D-5). Next: queue item 2 (clause 1 staleness gate).
-
-## STATUS 2026-12-15 — Iteration 1: Clause 3 measurement spec landed (`m-symbiosis-error-recovery-rate.md`); recovery rates UNMEASURED — blocked on `ailang-docs-agy` preset confinement (`D-5` OPEN). Next: resolve `D-5` or run host command for queue item 1.
 
 ## Background: what has been measured (2026-12-15)
 
@@ -363,11 +363,30 @@ Inherits the shared mission-control routing. Overrides, if any, are decided at a
      (about 70 s for 5.8 GB).
    - Then port the other data scripts (`extract_traj.py`, `build_mix*.py`, `check_mix.py`,
      `neardup.py`, `ft_clean.py`) one per iteration, each checked against its Python output.
-3. [NEXT] **Staleness gate across the three versions**: clause 1, small to medium. Record the three versions
+3. `[GPU-NEEDED]` **Staleness gate across the three versions**: clause 1, small to medium. Record the three versions
    in the model card, enforce durable motoko session archival (`<out>/motoko_sessions/`, never `/tmp`) +
    `ailang chains import-motoko` in the held-out eval runner (per item 1 fault 3b), and add a path-filtered
    gate that runs the held-out eval and reports the paired delta.
-4. **Place Inkling 2 Mini untrained**: clause 5, small. An earlier A/B exists at
+   - *2026-12-18 (Iteration 4)*: All Clause 1 tooling landed and unit-tested in repo (no GPU run executed in World):
+     1. **Three-version release pin & model card**: `tools/finetune/ailang_12b_releases.json` pins `v1.1.0` (`language_version: "v1.0.0"`, `prompt_version: "ft-compact-v1"` @ `sha256:8452d11df9ee263e...`, `harness_profile: "motoko:ollama_12b"`, `eval_model_id: "motoko-ailang-12b"`) and `v1.0.0`; `tools/finetune/build_model_card.py` + `tools/finetune/publish_ailang_12b.sh` emit the three versions into YAML frontmatter, the `Trained Version Pin (Symbiosis Clause 1)` table in `README.md`, and `ailang_12b_version_pin.json` (`3/3` tests passing in `tools/finetune/test_build_model_card.py`, including live SHA-256 sync with `prompts/ft-compact-v1.md` and `prompts/versions.json`).
+     2. **Durable motoko session archival + `chains import-motoko` (Fault 3b)**: `tools/finetune/run_g2d_motoko.sh` eliminates all `/tmp/mk-ollama-12b*` paths, refuses ephemeral `/tmp`/`/private/tmp`/`/var/folders`/`$TMPDIR` targets, copies every newly produced `session_*.jsonl` into `<out>/motoko_sessions/` with SHA-256 `manifest.json`, and imports each session via `ailang chains import-motoko`.
+     3. **AILANG path-filtered staleness gate (`D-6`)**: `tools/symbiosis_staleness/{rules,rules_test,main}.ail` (`--caps IO,FS,Env`, tested via `tools/symbiosis_staleness/gate_test.go` + `tools/finetune/test_staleness_gate.py`, `5/5` runner tests passing) classifies `syntax`/`stdlib`/`prompt` diffs, skips GPU lock acquisition when no language-surface files changed, parses `ailang eval-paired` JSON, and renders report-only Markdown/JSON (`exitCode == 0` enforced by `ensures` contract even on `stale_warning`). Filed `D-6` porting bug [embed-compile-module-ignores-basepath.md](planned/ailang-core-triage/embed-compile-module-ignores-basepath.md). Also added `tools/ci/symbiosis_staleness_advisory.sh` for cloud CI `::notice::` + `$GITHUB_STEP_SUMMARY` advisories (`.github/**` is `fs_deny_write` under World policy; wire attended in `.github/workflows/ci.yml` as `- run: tools/ci/symbiosis_staleness_advisory.sh`). *World operator note*: `ailang-symbiosis` World profile still pins `ailang v1.0.0` while `dev` `std/string.ail` uses `v1.0.2` builtin `_str_fromCharCode`; bump the profile's pinned `ailang` binary to `>= v1.0.2` so World's `ailang-check`/`ailang-cli` match `go test`.
+   - **Exact rig command (`[GPU-NEEDED]`, banks the durable `v1.1.0` Held-Out Core baseline + runs Clause 1 gate on real language surface changes `v1.0.0...origin/dev`)**:
+     ```bash
+     # Step 1 (one-time, also satisfies Queue Item 1 fresh Held-Out Core log banking + error_recovery_heldout_core.{md,json}):
+     MOTOKO_REPO="${MOTOKO_REPO:-$HOME/dev/mk-12b}" \
+       tools/finetune/staleness_gate.sh --init-baseline
+
+     # Step 2 (runs Clause 1 path-filtered gate across real post-v1.0.0 stdlib/compiler changes and banks the report):
+     MOTOKO_REPO="${MOTOKO_REPO:-$HOME/dev/mk-12b}" \
+       tools/finetune/staleness_gate.sh \
+       --base v1.0.0 \
+       --head origin/dev \
+       --bank-md design_docs/planned/v1_1_0/m-symbiosis-staleness-report-v1_0_2.md \
+       --bank-json .ailang/state/symbiosis/staleness_v1_0_0_to_dev.json
+     ```
+     Expected output: Step 1 archives 24 Held-Out Core `RunMetrics` rows (`~18/24 = 75%` expected) + 24 durable `motoko_sessions/session_*.jsonl` logs (with `manifest.json` + `ailang chains import-motoko`) + `error_recovery_heldout_core.{md,json}` under `$HOME/models/finetune/baselines/ailang-12b-v1.1.0-heldout-core/`; Step 2 detects `syntax` + `stdlib` surface changes in `v1.0.0...origin/dev`, runs `2 × 12` Held-Out Core at `HEAD` under `rig.lock`, computes `ailang eval-paired --wire=false --json`, exits `0` (report-only), and banks the Clause 1 paired-delta report in `design_docs/planned/v1_1_0/m-symbiosis-staleness-report-v1_0_2.md` (fulfilling Clause 1's *Done when*).
+4. [NEXT] **Place Inkling 2 Mini untrained**: clause 5, small. An earlier A/B exists at
    `eval_results/ab_inkling2mini_2026_11_24`; read it before planning a new run. Use the local-model-onboarding skill's
    checks first: does ollama or MLX support it, and does it fit in memory?
    - *2026-12-16 attended read (Claude):* that A/B does not separate the models. Through pi on

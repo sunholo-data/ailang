@@ -1,0 +1,185 @@
+-- Controls for Symbiosis Clause 1 staleness gate rules (tools/symbiosis_staleness/rules.ail).
+--
+-- Run: ailang test tools/symbiosis_staleness/rules.ail tools/symbiosis_staleness/rules_test.ail
+-- (and tested in Go CI via go test ./tools/symbiosis_staleness/...).
+
+module tools/symbiosis_staleness/rules_test
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/string (contains)
+import tools/symbiosis_staleness/rules (
+  ReleasePin,
+  classifyPath,
+  classifyDiff,
+  isTempPath,
+  validateDurablePath,
+  parseCurrentRelease,
+  parsePairedJson,
+  evaluateStaleness,
+  renderReportMarkdown,
+  renderCiAdvisoryMarkdown
+)
+
+pure func sampleManifestJson() -> string =
+  "{\"schema\":\"ailang.symbiosis.release_manifest/v1\",\"current_release\":\"v1.1.0\",\"releases\":[{\"model_version\":\"v1.1.0\",\"display_name\":\"AILANG 12B\",\"base_model\":\"google/gemma-4-12b-it\",\"trademark_notice\":\"Gemma is a trademark of Google LLC.\",\"eval_model_id\":\"motoko-ailang-12b\",\"three_versions\":{\"language_version\":\"v1.0.0\",\"prompt_version\":\"ft-compact-v1\",\"prompt_file\":\"prompts/ft-compact-v1.md\",\"prompt_sha256\":\"8452d11df9ee263effa20dce37d75cb6c77caf9faac1ea1958004c20c21dc87b\",\"harness_profile\":\"motoko:ollama_12b\"},\"heldout_baseline\":{\"total_runs\":24,\"pass_runs\":18,\"pass_rate_pct\":75.0}}]}"
+
+pure func samplePin() -> ReleasePin = {
+  modelVersion: "v1.1.0",
+  displayName: "AILANG 12B",
+  baseModel: "google/gemma-4-12b-it",
+  evalModelId: "motoko-ailang-12b",
+  languageVersion: "v1.0.0",
+  promptVersion: "ft-compact-v1",
+  promptFile: "prompts/ft-compact-v1.md",
+  promptSha256: "8452d11df9ee263effa20dce37d75cb6c77caf9faac1ea1958004c20c21dc87b",
+  harnessProfile: "motoko:ollama_12b",
+  baselineTotal: 24,
+  baselinePass: 18,
+  baselinePassPct: 75.0
+}
+
+pure func samplePairedRegressionJson() -> string =
+  "{\"pairs\":[{\"id\":\"merge_sort\",\"lang\":\"ailang\",\"trial\":1,\"on_pass\":true,\"off_pass\":true},{\"id\":\"config_file_parser\",\"lang\":\"ailang\",\"trial\":1,\"on_pass\":false,\"off_pass\":true},{\"id\":\"pipeline\",\"lang\":\"ailang\",\"trial\":2,\"on_pass\":false,\"off_pass\":true}],\"on_pass\":16,\"on_total\":24,\"off_pass\":18,\"off_total\":24,\"delta_pp\":-8.333333,\"only_on_passed\":0,\"only_off_passed\":2,\"unpaired\":0,\"mcnemar\":{\"reportable\":false,\"note\":\"2 discordant pairs (<10 floor)\"}}"
+
+pure func samplePairedCleanJson() -> string =
+  "{\"pairs\":[{\"id\":\"merge_sort\",\"lang\":\"ailang\",\"trial\":1,\"on_pass\":true,\"off_pass\":true}],\"on_pass\":18,\"on_total\":24,\"off_pass\":18,\"off_total\":24,\"delta_pp\":0.0,\"only_on_passed\":0,\"only_off_passed\":0,\"unpaired\":0,\"mcnemar\":{\"reportable\":false,\"note\":\"0 discordant pairs\"}}"
+
+test "docs and non-language tool changes do not trigger the staleness gate" {
+  let d = classifyDiff([
+    "design_docs/symbiosis-mission.md",
+    "tools/finetune/error_recovery_rate.py",
+    "internal/parser/parser_test.go",
+    "std/list_test.ail",
+    "README.md"
+  ])
+  d.shouldRun == false && d.surfacesTouched == []
+}
+
+test "syntax, stdlib, and prompt changes trigger with exact surface tags" {
+  let d = classifyDiff([
+    "internal/types/unify.go",
+    "std/string.ail",
+    ".stdlib-golden/string.json",
+    "prompts/ft-compact-v1.md",
+    "design_docs/notes.md"
+  ])
+  d.shouldRun == true &&
+  d.surfacesTouched == ["syntax", "stdlib", "prompt"] &&
+  d.syntaxFiles == ["internal/types/unify.go"] &&
+  d.stdlibFiles == ["std/string.ail", ".stdlib-golden/string.json"] &&
+  d.promptFiles == ["prompts/ft-compact-v1.md"]
+}
+
+test "durable path check refuses /tmp and /private/tmp and accepts durable dirs" {
+  let bad1 = match validateDurablePath("MOTOKO_REPO", "/tmp/mk-ollama-12b") { Err(_) => true, Ok(_) => false }
+  let bad2 = match validateDurablePath("OUT_DIR", "/private/tmp/run1") { Err(_) => true, Ok(_) => false }
+  let good = match validateDurablePath("OUT_DIR", "/Users/mark/models/finetune/staleness_20261218") { Ok(_) => true, Err(_) => false }
+  bad1 && bad2 && good
+}
+
+test "release manifest parser extracts all three versions and enforces D-FT-23" {
+  let okParsed = match parseCurrentRelease(sampleManifestJson(), "") {
+    Ok(p) => p.languageVersion == "v1.0.0" && p.promptVersion == "ft-compact-v1" && p.harnessProfile == "motoko:ollama_12b",
+    Err(_) => false
+  }
+  let badBrand = "{\"schema\":\"ailang.symbiosis.release_manifest/v1\",\"current_release\":\"v1.1.0\",\"releases\":[{\"model_version\":\"v1.1.0\",\"display_name\":\"AILANG Gemma 12B\",\"trademark_notice\":\"Gemma is a trademark of Google LLC.\",\"three_versions\":{\"language_version\":\"v1.0.0\",\"prompt_version\":\"ft-compact-v1\",\"prompt_sha256\":\"8452d11df9ee263effa20dce37d75cb6c77caf9faac1ea1958004c20c21dc87b\",\"harness_profile\":\"motoko:ollama_12b\"}}]}"
+  let rejectedBrand = match parseCurrentRelease(badBrand, "") {
+    Err(e) => contains(e, "D-FT-23"),
+    Ok(_) => false
+  }
+  okParsed && rejectedBrand
+}
+
+test "stale regression produces stale_warning with discordant benchmarks and report-only exitCode 0" {
+  let diff = classifyDiff(["std/string.ail"])
+  match parsePairedJson(samplePairedRegressionJson()) {
+    Err(_) => false,
+    Ok(pr) => {
+      let v = evaluateStaleness(samplePin(), diff, Some(pr), samplePin().promptSha256, 24)
+      let md = renderReportMarkdown(samplePin(), diff, Some(pr), v, "v1.0.0", "HEAD", samplePin().promptSha256, 24, 24)
+      v.status == "stale_warning" &&
+      v.exitCode == 0 &&
+      v.promptDrifted == false &&
+      pr.regressedBenchmarks == ["config_file_parser#t1", "pipeline#t2"] &&
+      contains(md, "config_file_parser#t1") &&
+      contains(md, "report-only, non-blocking")
+    }
+  }
+}
+
+test "clean paired run with 0 motoko sessions archived flags incomplete_run (fault 3b guard)" {
+  let diff = classifyDiff(["internal/lexer/lexer.go"])
+  match parsePairedJson(samplePairedCleanJson()) {
+    Err(_) => false,
+    Ok(pr) => {
+      let vMissingLogs = evaluateStaleness(samplePin(), diff, Some(pr), samplePin().promptSha256, 0)
+      let vWithLogs = evaluateStaleness(samplePin(), diff, Some(pr), samplePin().promptSha256, 24)
+      vMissingLogs.status == "incomplete_run" &&
+      vMissingLogs.exitCode == 0 &&
+      vWithLogs.status == "clean" &&
+      vWithLogs.exitCode == 0
+    }
+  }
+}
+
+test "prompt drift is flagged in verdict and CI advisory markdown" {
+  let diff = classifyDiff(["prompts/ft-compact-v1.md"])
+  let newSha = "0000000000000000000000000000000000000000000000000000000000000000"
+  match parsePairedJson(samplePairedCleanJson()) {
+    Err(_) => false,
+    Ok(pr) => {
+      let v = evaluateStaleness(samplePin(), diff, Some(pr), newSha, 24)
+      let adv = renderCiAdvisoryMarkdown(samplePin(), diff, "origin/dev", "HEAD", newSha)
+      v.promptDrifted == true &&
+      v.exitCode == 0 &&
+      contains(adv, "Prompt Pin Drift Detected") &&
+      contains(adv, "tools/finetune/staleness_gate.sh")
+    }
+  }
+}
+
+-- Exported aggregate control entrypoint so `go test ./tools/symbiosis_staleness/...`
+-- executes every control in one compiled module pass (<1s) against both synthetic
+-- cases and live committed repo fixtures.
+export pure func allControlsPass(
+  liveManifestRaw: string,
+  livePromptSha: string,
+  staleFixtureRaw: string,
+  cleanFixtureRaw: string
+) -> bool {
+  let dNone = classifyDiff(["design_docs/symbiosis-mission.md", "internal/parser/parser_test.go", "std/list_test.ail"])
+  let dAll = classifyDiff(["internal/types/unify.go", "std/string.ail", ".stdlib-golden/string.json", "prompts/ft-compact-v1.md"])
+  let cPaths = dNone.shouldRun == false && dAll.shouldRun == true && dAll.surfacesTouched == ["syntax", "stdlib", "prompt"]
+
+  let cTmp = isTempPath("/tmp/mk") && isTempPath("/private/tmp/x") && (isTempPath("/Users/mark/models/out") == false)
+
+  let badBrand = "{\"schema\":\"ailang.symbiosis.release_manifest/v1\",\"current_release\":\"v1.1.0\",\"releases\":[{\"model_version\":\"v1.1.0\",\"display_name\":\"AILANG Gemma 12B\",\"trademark_notice\":\"Gemma is a trademark of Google LLC.\",\"three_versions\":{\"language_version\":\"v1.0.0\",\"prompt_version\":\"ft-compact-v1\",\"prompt_sha256\":\"8452d11df9ee263effa20dce37d75cb6c77caf9faac1ea1958004c20c21dc87b\",\"harness_profile\":\"motoko:ollama_12b\"}}]}"
+  let cBrand = match parseCurrentRelease(badBrand, "") { Err(e) => contains(e, "D-FT-23"), Ok(_) => false }
+
+  let cLive = match parseCurrentRelease(liveManifestRaw, "") {
+    Err(_) => false,
+    Ok(pin) => match parsePairedJson(staleFixtureRaw) {
+      Err(_) => false,
+      Ok(prStale) => match parsePairedJson(cleanFixtureRaw) {
+        Err(_) => false,
+        Ok(prClean) => {
+          let vSkip = evaluateStaleness(pin, dNone, None, livePromptSha, 0)
+          let vStale = evaluateStaleness(pin, dAll, Some(prStale), livePromptSha, 24)
+          let vNoLogs = evaluateStaleness(pin, dAll, Some(prClean), livePromptSha, 0)
+          let vClean = evaluateStaleness(pin, dAll, Some(prClean), livePromptSha, 24)
+          let vDrift = evaluateStaleness(pin, dAll, Some(prClean), "1111111111111111111111111111111111111111111111111111111111111111", 24)
+          let mdStale = renderReportMarkdown(pin, dAll, Some(prStale), vStale, "v1.0.0", "HEAD", livePromptSha, 24, 24)
+          pin.promptSha256 == livePromptSha &&
+          vSkip.status == "skipped_no_surface_change" && vSkip.exitCode == 0 &&
+          vStale.status == "stale_warning" && vStale.exitCode == 0 &&
+          prStale.regressedBenchmarks == ["config_file_parser#t1", "pipeline#t1"] &&
+          contains(mdStale, "config_file_parser#t1") &&
+          vNoLogs.status == "incomplete_run" && vNoLogs.exitCode == 0 &&
+          vClean.status == "clean" && vClean.exitCode == 0 && vClean.promptDrifted == false &&
+          vDrift.promptDrifted == true && vDrift.exitCode == 0
+        }
+      }
+    }
+  }
+  cPaths && cTmp && cBrand && cLive
+}
