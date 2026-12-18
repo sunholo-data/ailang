@@ -1,7 +1,7 @@
 # OpenAI-Step Refusal / content_filter Classification (issue #2123)
 
-**Status**: Planned (design only — not sprint authorization)
-**Target**: v0.57.2 (planning folder only — no ancestry claim about any released version, see "Baseline Distinction")
+**Status**: Implemented
+**Target**: v1.1.0
 **Priority**: P1
 **Estimated**: 2–3 days
 **Dependencies**: None. Must compose with (not duplicate) the in-band SSE error-envelope work done on unmerged source `2063f4ceb` — see "Baseline Distinction".

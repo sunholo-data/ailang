@@ -43,6 +43,11 @@ const (
 	// message carries image parts but the selected model/provider cannot accept
 	// vision input — a clear typed error rather than silently dropping the image.
 	CodeModelNoVision = "ModelNoVision"
+
+	// CodeContentFilter (issue #2123) is returned when a provider blocks a
+	// response in-band via finish_reason="content_filter" or a refusal payload.
+	// Deterministic per prompt — non-retryable.
+	CodeContentFilter = "ContentFilter"
 )
 
 // AIError is the canonical typed error returned by Provider.Step (and consumed
@@ -116,7 +121,8 @@ func IsRetryable(code string) bool {
 		CodeSchemaValidation,
 		CodeToolsNotSupported,
 		CodeModelNotFound,
-		CodeModelNoVision:
+		CodeModelNoVision,
+		CodeContentFilter:
 		return false
 	}
 	// Unknown code — default to retryable so adapters that emit a custom
@@ -282,6 +288,13 @@ func classify(err error) (*AIError, bool) {
 	case IsQuotaExhausted(msgLower):
 		// Checked BEFORE the 429 rule: exhaustion arrives as a 429.
 		return NewAIError(CodeBudgetExhausted, msg, false), true
+	case strings.Contains(msgLower, "model refused"),
+		strings.Contains(msgLower, "content_filter"),
+		strings.Contains(msgLower, "stop_reason=refusal"):
+		// Checked BEFORE the generic CodeInternal catch-all so status-0
+		// refusal errors (e.g. Anthropic Generate) classify explicitly as
+		// non-retryable CodeContentFilter rather than accidental unknown.
+		return NewAIError(CodeContentFilter, msg, false), true
 	case hasStatusWord(msgLower, "429"),
 		strings.Contains(msgLower, "rate limit"),
 		strings.Contains(msgLower, "too many requests"):
