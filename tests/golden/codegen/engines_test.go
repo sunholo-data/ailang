@@ -45,7 +45,7 @@ var engineCases = []engineCase{
 	{dir: "engines", entry: "std_helper_zipWith.ail", want: "[11, 22]"},  // #2259
 	{dir: "engines", entry: "string_length.ail", want: "5"},              // #2261
 	{dir: "engines", entry: "zip_tuples.ail", want: "[(1, 3), (2, 4)]"},  // #2263
-	{dir: "engines/nominal_same_name", entry: "app.ail", want: "1,x"}, // #2260
+	{dir: "engines/nominal_same_name", entry: "app.ail", want: "1,x"},    // #2260
 	// First-class wavHeaderChecked/pcm16ToFloats, packed Array set/get, and
 	// user top-level `sin`/`trim` that must not be replaced by builtins.
 	{dir: "engines", entry: "audio_probe.ail", want: "0.0 0.5 true true 15 true 46"},
