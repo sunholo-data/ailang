@@ -74,6 +74,13 @@ type PackageLayoutResolver interface {
 	PackageLayout(pkgName string) (dir, prefix string, deps []string, ok bool)
 }
 
+// InternalPackageResolver is optionally implemented by package resolvers that
+// can resolve an intra-package (./...) sibling module without requiring it to
+// appear in the package's public [exports] list.
+type InternalPackageResolver interface {
+	ResolveInternalImport(importPath string) (string, error)
+}
+
 // canonicalImportPathFor canonicalises a spelling written by a module of
 // package owner ("" = no package context).
 func (ml *ModuleLoader) canonicalImportPathFor(owner, path string) (string, error) {
@@ -253,9 +260,21 @@ func (ml *ModuleLoader) canonicalizeImportDecl(owner string, imp *ast.ImportDecl
 	if imp.IsRelative {
 		written = "./" + imp.RelativePath
 	}
-	canon, err := ml.canonicalImportPathFor(owner, imp.Path)
-	if err != nil {
-		return err
+	var canon string
+	var err error
+	if res, rerr := ml.resolveInternalRelative(owner, imp); rerr != nil {
+		return rerr
+	} else if res != nil {
+		canon = ml.packageModuleID(res.pkg, res.rest)
+		if ml.resolvedByID == nil {
+			ml.resolvedByID = make(map[string]resolvedModule)
+		}
+		ml.resolvedByID[CanonicalModuleID(canon)] = resolvedModule{pkg: res.pkg, file: res.file}
+	} else {
+		canon, err = ml.canonicalImportPathFor(owner, imp.Path)
+		if err != nil {
+			return err
+		}
 	}
 	if canon == imp.Path {
 		return nil
@@ -273,6 +292,36 @@ func (ml *ModuleLoader) canonicalizeImportDecl(owner string, imp *ast.ImportDecl
 		}
 	}
 	return nil
+}
+
+// resolveInternalRelative resolves a relative (./...) import inside owner's
+// own package without requiring the target module to be listed in [exports].
+// Returns (nil, nil) when the resolver doesn't support internal lookup or the
+// import doesn't belong to owner, so normal canonical resolution proceeds.
+func (ml *ModuleLoader) resolveInternalRelative(owner string, imp *ast.ImportDecl) (*scopedModule, error) {
+	if !imp.IsRelative || owner == "" {
+		return nil, nil
+	}
+	ir, ok := ml.pkgLoader.(InternalPackageResolver)
+	if !ok {
+		return nil, nil
+	}
+	bare := strings.TrimPrefix(canonicalizeModulePath(imp.Path), "pkg/")
+	var target, rest string
+	if pathMatchesPackagePrefix(bare, owner) {
+		target = bare
+		rest = strings.TrimPrefix(bare, owner)
+	} else if prefix := ml.prefixOf(owner); prefix != "" && pathMatchesPackagePrefix(bare, prefix) {
+		rest = strings.TrimPrefix(bare, prefix)
+		target = owner + rest
+	} else {
+		return nil, nil
+	}
+	f, err := ir.ResolveInternalImport(target)
+	if err != nil {
+		return nil, nil
+	}
+	return ml.finishScoped(owner, rest, f, "./"+imp.RelativePath)
 }
 
 // recordIdentity notes that module id was read from file. A file read under

@@ -103,3 +103,58 @@ func TestOutputInterface_StdlibNoGoTypeNames(t *testing.T) {
 		}
 	}
 }
+
+// #2615: `ailang check` and `ailang inspect` must accept an absolute path to a
+// correctly named module relative to its repository root (.git), while still
+// rejecting a genuine mismatch with MOD010. Uses UserCacheDir so the fixture
+// is outside temp dirs even when the checkout itself lives under /tmp.
+func TestMOD010_AbsolutePathCheckAndInspect(t *testing.T) {
+	t.Setenv("AILANG_NO_CACHE", "1")
+	t.Setenv("AILANG_RELAX_MODULES", "")
+	cacheDir, err := os.UserCacheDir()
+	if err != nil {
+		t.Skipf("no user cache dir: %v", err)
+	}
+	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	repoDir, err := os.MkdirTemp(cacheDir, "ailang-mod010-cli-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(repoDir) })
+	if loader.IsTempPath(repoDir) {
+		t.Skipf("user cache dir %s is under a temp root here", repoDir)
+	}
+	if err := os.MkdirAll(filepath.Join(repoDir, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	exDir := filepath.Join(repoDir, "examples", "runnable")
+	if err := os.MkdirAll(exDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	good := filepath.Join(exDir, "hello.ail")
+	if err := os.WriteFile(good, []byte("module examples/runnable/hello\nexport pure func hi() -> int = 1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bad := filepath.Join(exDir, "mismatch.ail")
+	if err := os.WriteFile(bad, []byte("module some/other_name\nexport pure func hi() -> int = 1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	bin := buildAilang(t)
+	for _, cwd := range []string{repoDir, os.TempDir()} {
+		for _, args := range [][]string{{"check", good}, {"inspect", "--format=agent", good}} {
+			stdout, stderr, code := testutil.RunBounded(t, cwd, 60*time.Second, bin, args...)
+			if code != 0 || strings.Contains(stderr, "MOD010") {
+				t.Errorf("cwd=%s %v: exit %d, want 0 without MOD010\nstdout: %s\nstderr: %s", cwd, args, code, stdout, stderr)
+			}
+		}
+		for _, args := range [][]string{{"check", bad}, {"inspect", "--format=agent", bad}} {
+			_, stderr, code := testutil.RunBounded(t, cwd, 60*time.Second, bin, args...)
+			if code == 0 || !strings.Contains(stderr, "MOD010") {
+				t.Errorf("cwd=%s %v: exit %d, want non-zero with MOD010\nstderr: %s", cwd, args, code, stderr)
+			}
+		}
+	}
+}

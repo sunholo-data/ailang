@@ -7,9 +7,12 @@ package pipeline
 import (
 	"fmt"
 	"os"
+	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/sunholo-data/ailang/internal/loader"
+	"github.com/sunholo-data/ailang/internal/pkg"
 )
 
 // mod010WarnedOnce dedups relaxed-MOD010 warnings at process level: each named-test
@@ -61,5 +64,66 @@ func warnMOD010Relaxed(declaredPath, canonicalPath, reason string) {
 	default:
 		fmt.Fprintf(os.Stderr, "WARNING MOD010: module '%s' does not match canonical path '%s'\n",
 			declaredPath, canonicalPath)
+	}
+}
+
+// declaredModuleMatchesRoot reports whether an absolute or outside-cwd module
+// path declares a module matching its path relative to the nearest upward
+// ailang.toml, the nearest upward repository root (.git), or cwd.
+//
+// This allows `ailang check /abs/path/to/repo/examples/foo.ail` and
+// `ailang inspect /abs/path/to/repo/examples/foo.ail` to pass when foo.ail
+// declares `module examples/foo` (#2615), while still rejecting genuine
+// mismatches (e.g. `module some/other_name`).
+func declaredModuleMatchesRoot(declaredPath, modID, filePath string) bool {
+	srcPath := filePath
+	if srcPath == "" {
+		srcPath = modID
+	}
+	if srcPath == "" {
+		return false
+	}
+	isAbs := filepath.IsAbs(srcPath)
+	isOutsideCwd := strings.HasPrefix(filepath.ToSlash(filepath.Clean(srcPath)), "../")
+	if !isAbs && !isOutsideCwd {
+		return false
+	}
+	absFile := canonicalFilePath(srcPath)
+	startDir := filepath.Dir(absFile)
+	var roots []string
+	if dir := pkg.FindManifest(startDir); dir != "" {
+		roots = append(roots, dir)
+	}
+	if dir := findGitRoot(startDir); dir != "" {
+		roots = append(roots, dir)
+	}
+	if cwd, err := os.Getwd(); err == nil && cwd != "" {
+		roots = append(roots, cwd)
+	}
+	for _, root := range roots {
+		rel, err := filepath.Rel(canonicalFilePath(root), absFile)
+		if err != nil || strings.HasPrefix(rel, "..") {
+			continue
+		}
+		if strings.TrimSuffix(filepath.ToSlash(rel), ".ail") == declaredPath {
+			return true
+		}
+	}
+	return false
+}
+
+// findGitRoot walks up from dir looking for a .git directory or file (worktree).
+// Returns the directory containing .git, or empty string if not found.
+func findGitRoot(dir string) string {
+	dir, _ = filepath.Abs(dir)
+	for {
+		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return ""
+		}
+		dir = parent
 	}
 }
