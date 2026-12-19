@@ -8,7 +8,24 @@ import (
 	"io"
 	"net/http"
 	"time"
+
+	"github.com/sunholo-data/ailang/internal/config"
 )
+
+// DefaultHTTPTimeout is the default HTTP deadline for AI provider calls when
+// no explicit timeout or custom *http.Client is configured (#1259).
+const DefaultHTTPTimeout = config.DefaultAITimeout
+
+// defaultHTTPClient backs DoJSON when JSONCall.Client is nil.
+var defaultHTTPClient = NewDefaultHTTPClient()
+
+// NewDefaultHTTPClient returns a fresh *http.Client configured with
+// DefaultHTTPTimeout. Returning a distinct struct ensures provider options
+// never mutate shared state (such as http.DefaultClient), while leaving
+// Transport nil so connection pooling still uses http.DefaultTransport.
+func NewDefaultHTTPClient() *http.Client {
+	return &http.Client{Timeout: DefaultHTTPTimeout}
+}
 
 // JSONCall is one JSON-over-HTTP round trip to a provider endpoint. Every
 // non-streaming client (anthropic, openai, openrouter, gemini, configdriven)
@@ -18,7 +35,7 @@ import (
 type JSONCall struct {
 	// Provider names the client in errors ("anthropic", "openai", a config-driven spec name).
 	Provider string
-	// Client is the *http.Client to use; nil means http.DefaultClient.
+	// Client is the *http.Client to use; nil uses a default client with DefaultHTTPTimeout.
 	Client *http.Client
 	// URL is the endpoint; the method is always POST.
 	URL string
@@ -68,7 +85,7 @@ func DoJSON(ctx context.Context, call JSONCall, out any) (*JSONResult, error) {
 	}
 	client := call.Client
 	if client == nil {
-		client = http.DefaultClient
+		client = defaultHTTPClient
 	}
 
 	start := time.Now()

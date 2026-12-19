@@ -19,7 +19,7 @@ func replayCommand() {
 	capsOverride := fs.String("caps", "", "Override capabilities (default: from trace)")
 	entryOverride := fs.String("entry", "", "Override entry function (default: main)")
 	quiet := fs.Bool("quiet", false, "Suppress progress messages")
-	_ = fs.Parse(os.Args[2:])
+	_ = parseNormalizedFlags(fs, os.Args[2:])
 
 	if fs.NArg() < 1 {
 		fmt.Fprintln(os.Stderr, "Usage: ailang replay [flags] <trace.jsonl>")

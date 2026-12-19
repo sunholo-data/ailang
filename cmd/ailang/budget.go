@@ -72,7 +72,7 @@ func budgetCommand() {
 	taskMaxCost := fs.Float64("task-max", 25.0, "Maximum single task cost (USD)")
 	warningThreshold := fs.Float64("warning-threshold", 0.8, "Warning threshold (0-1)")
 
-	_ = fs.Parse(remaining)
+	_ = parseNormalizedFlags(fs, remaining)
 
 	if *helpFlag || subcommand == "help" {
 		printBudgetHelp()

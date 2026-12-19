@@ -18,11 +18,12 @@ import (
 // updated after every call and read immediately afterwards by the AI
 // effect ops via LastRoutingMetadata().
 type Handler struct {
-	provider       Provider
-	model          string
-	systemPrompt   string
-	maxTokens      int
-	modelMaxTokens func(model string) int
+	provider          Provider
+	model             string
+	systemPrompt      string
+	maxTokens         int
+	maxTokensExplicit bool
+	modelMaxTokens    func(model string) int
 
 	// routingPolicy is attached to every outgoing Request when non-nil. Set
 	// via WithRoutingPolicy. Only OpenRouter consumes it; other providers
@@ -59,6 +60,15 @@ func WithSystemPrompt(prompt string) HandlerOption {
 func WithMaxTokens(tokens int) HandlerOption {
 	return func(h *Handler) {
 		h.maxTokens = tokens
+	}
+}
+
+// WithExplicitMaxTokens sets an operator-specified maximum response-token cap
+// (--ai-max-tokens / AILANG_AI_MAX_TOKENS) that overrides provider floors.
+func WithExplicitMaxTokens(tokens int) HandlerOption {
+	return func(h *Handler) {
+		h.maxTokens = tokens
+		h.maxTokensExplicit = tokens > 0
 	}
 }
 
@@ -161,13 +171,14 @@ func NewHandler(provider Provider, model string, opts ...HandlerOption) *Handler
 // It sends the input to the provider and returns the generated text.
 func (h *Handler) Call(input string) (string, error) {
 	resp, err := h.provider.Generate(context.Background(), &Request{
-		Model:           h.model,
-		SystemPrompt:    h.systemPrompt,
-		UserPrompt:      input,
-		MaxTokens:       h.maxTokens,
-		Routing:         h.routingPolicy,
-		Attribution:     h.attribution,
-		ReasoningEffort: h.reasoningEffort,
+		Model:             h.model,
+		SystemPrompt:      h.systemPrompt,
+		UserPrompt:        input,
+		MaxTokens:         h.maxTokens,
+		MaxTokensExplicit: h.maxTokensExplicit,
+		Routing:           h.routingPolicy,
+		Attribution:       h.attribution,
+		ReasoningEffort:   h.reasoningEffort,
 	})
 	h.captureRoute(resp, err)
 	if err != nil {
@@ -238,23 +249,25 @@ const jsonMaxTokensMinimum = 8192
 // Uses at least 8192 max tokens (JSON responses need more room than freeform text).
 // Trims whitespace from the response (some providers pad output to token boundary).
 func (h *Handler) CallJson(input string, schema string) (string, error) {
-	// JSON structured output needs more tokens than freeform text.
-	// Only raise a smaller explicit cap; leave 0 ("unset") as 0 so providers
-	// with optional caps use the model's full native output limit.
+	// JSON structured output needs more tokens than freeform text unless an
+	// explicit operator cap was set. Only raise a smaller non-explicit cap;
+	// leave 0 ("unset") as 0 so providers with optional caps use the model's
+	// full native output limit.
 	maxTokens := h.maxTokens
-	if maxTokens > 0 && maxTokens < jsonMaxTokensMinimum {
+	if !h.maxTokensExplicit && maxTokens > 0 && maxTokens < jsonMaxTokensMinimum {
 		maxTokens = jsonMaxTokensMinimum
 	}
 
 	resp, err := h.provider.Generate(context.Background(), &Request{
-		Model:           h.model,
-		SystemPrompt:    h.systemPrompt,
-		UserPrompt:      input,
-		MaxTokens:       maxTokens,
-		ResponseFormat:  "json",
-		ResponseSchema:  schema,
-		Routing:         h.routingPolicy,
-		ReasoningEffort: h.reasoningEffort,
+		Model:             h.model,
+		SystemPrompt:      h.systemPrompt,
+		UserPrompt:        input,
+		MaxTokens:         maxTokens,
+		MaxTokensExplicit: h.maxTokensExplicit,
+		ResponseFormat:    "json",
+		ResponseSchema:    schema,
+		Routing:           h.routingPolicy,
+		ReasoningEffort:   h.reasoningEffort,
 	})
 	h.captureRoute(resp, err)
 	if err != nil {
@@ -268,12 +281,13 @@ func (h *Handler) CallJson(input string, schema string) (string, error) {
 // CallWithContext is like Call but accepts a context for cancellation/timeout.
 func (h *Handler) CallWithContext(ctx context.Context, input string) (string, error) {
 	resp, err := h.provider.Generate(ctx, &Request{
-		Model:           h.model,
-		SystemPrompt:    h.systemPrompt,
-		UserPrompt:      input,
-		MaxTokens:       h.maxTokens,
-		Routing:         h.routingPolicy,
-		ReasoningEffort: h.reasoningEffort,
+		Model:             h.model,
+		SystemPrompt:      h.systemPrompt,
+		UserPrompt:        input,
+		MaxTokens:         h.maxTokens,
+		MaxTokensExplicit: h.maxTokensExplicit,
+		Routing:           h.routingPolicy,
+		ReasoningEffort:   h.reasoningEffort,
 	})
 	h.captureRoute(resp, err)
 	if err != nil {
@@ -286,12 +300,13 @@ func (h *Handler) CallWithContext(ctx context.Context, input string) (string, er
 // This is useful for eval harness and cost tracking.
 func (h *Handler) GenerateWithDetails(ctx context.Context, input string) (*Response, error) {
 	return h.provider.Generate(ctx, &Request{
-		Model:           h.model,
-		SystemPrompt:    h.systemPrompt,
-		UserPrompt:      input,
-		MaxTokens:       h.maxTokens,
-		Routing:         h.routingPolicy,
-		ReasoningEffort: h.reasoningEffort,
+		Model:             h.model,
+		SystemPrompt:      h.systemPrompt,
+		UserPrompt:        input,
+		MaxTokens:         h.maxTokens,
+		MaxTokensExplicit: h.maxTokensExplicit,
+		Routing:           h.routingPolicy,
+		ReasoningEffort:   h.reasoningEffort,
 	})
 }
 
@@ -337,6 +352,9 @@ func (h *Handler) Step(model string, messages []Message, tools []ToolSchema) (*R
 //   - configdriven: NO-OP fallback (call Step + fire one synthetic
 //     ContentDelta + Usage from the final response)
 func (h *Handler) maxTokensForStep(model string) int {
+	if h.maxTokensExplicit {
+		return h.maxTokens
+	}
 	if model != "" && model != h.model && h.modelMaxTokens != nil {
 		return h.modelMaxTokens(model)
 	}
@@ -371,14 +389,15 @@ func (h *Handler) StepWithStream(model string, messages []Message, tools []ToolS
 		return resp, nil
 	}
 	resp, err := streamingProvider.StreamStep(context.Background(), &Request{
-		Model:            chosenModel,
-		SystemPrompt:     h.systemPrompt,
-		MaxTokens:        h.maxTokensForStep(chosenModel),
-		Routing:          h.routingPolicy,
-		ReasoningEffort:  h.reasoningEffort,
-		Messages:         messages,
-		Tools:            tools,
-		CacheBreakpoints: cacheBreakpoints,
+		Model:             chosenModel,
+		SystemPrompt:      h.systemPrompt,
+		MaxTokens:         h.maxTokensForStep(chosenModel),
+		MaxTokensExplicit: h.maxTokensExplicit,
+		Routing:           h.routingPolicy,
+		ReasoningEffort:   h.reasoningEffort,
+		Messages:          messages,
+		Tools:             tools,
+		CacheBreakpoints:  cacheBreakpoints,
 	}, onChunk)
 	h.captureRoute(resp, err)
 	if err != nil {
@@ -405,14 +424,15 @@ func (h *Handler) StepWithOptions(model string, messages []Message, tools []Tool
 		effort = opts.ReasoningEffort
 	}
 	resp, err := h.provider.Step(context.Background(), &Request{
-		Model:            chosenModel,
-		SystemPrompt:     h.systemPrompt,
-		MaxTokens:        h.maxTokensForStep(chosenModel),
-		Routing:          h.routingPolicy,
-		ReasoningEffort:  effort,
-		Messages:         messages,
-		Tools:            tools,
-		CacheBreakpoints: cacheBreakpoints,
+		Model:             chosenModel,
+		SystemPrompt:      h.systemPrompt,
+		MaxTokens:         h.maxTokensForStep(chosenModel),
+		MaxTokensExplicit: h.maxTokensExplicit,
+		Routing:           h.routingPolicy,
+		ReasoningEffort:   effort,
+		Messages:          messages,
+		Tools:             tools,
+		CacheBreakpoints:  cacheBreakpoints,
 	})
 	h.captureRoute(resp, err)
 	if err != nil {

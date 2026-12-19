@@ -1677,3 +1677,82 @@ A human answer to a parked item makes that item the pick. Rows 87 and 90 tie on 
 - Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. Planner on the Agent tool, executor and evaluator on their provider recipes, as the resolver directs. The designer was not needed. No role was unspawnable and no fallback was used.
 - Driver routing note verbatim: lanes degraded: ; `planner`: **codex** lane `gpt-6.3-astra` unusable (probe rc=`75` — quota observation STALE) → handed to `opus`; `executor`: **codex** lane `gpt-6.2-sol` unusable (probe rc=`75` — quota observation STALE) → handed to `claude:claude-sonnet-5-5`
 - Cost: metered $1.79 of the $5 fire budget (OpenRouter, both judge rounds); Anthropic subscription otherwise.
+
+## 208 — 2026-12-18 — `slow:pi-run-untracked-fingerprint:per-file-hash` LANDED and resolved: PR #2829 rebased for a fresh check set, 6/6 required green, auto-merged as `6c999c282`, done-gate dry runs rc 0; `ci:pipeline-package-timeout` resolved as bookkeeping under D-FLEET-46 = A after #2822 (`566298a73`) raised the budgets; 0 open tickets (independent judge opus PASS 86, 0 blocking) [HARNESS]
+
+**Pick**: row 95 (Next 1), the only buildable ticket. Bookkeeping second: row 94 under D-FLEET-46 = A, because a fix it did not build landed on origin/dev. Iteration 207's **Next** was re-measured:
+1. Dev's `lint` was green at `d3cf6637d` (forbidigo fixed upstream), so #2829 could land.
+2. The 205–207 records were already on origin/dev (the log's last entry there was 207).
+3. D-FLEET-57: still OPEN. #2822 merged 19:37Z, carrying A plus a `build.yml` 1200 s bump.
+4. D-FLEET-56: still OPEN (default B).
+
+**Preflight / observe**:
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN.
+- Skill drift: none. All 14 files byte-match origin/dev in both the resolved symlink copy and the pin.
+- Directives: 0 allowlisted in 13 comments on #2759 (no watermark file, so the whole issue was read). Self-notices: 0 crash, 0 transcript (control 852:10 ok).
+- Open tickets: 2, row 94 (3 slots) and row 95 (1 slot).
+- Dev at `d3cf6637d` (22 check-runs): not green `test-windows`, `Build windows-latest` and SonarCloud, none of them required. `launchd drivers` and the macOS legs were queued behind a macOS runner backlog (the oldest from 19:37Z).
+- Routing note: the planner and executor codex lanes had probe rc 75 (quota observation stale). `MISSION_OVER_RATION` = `codex openrouter`.
+- PR #2829 had been changed outside any fleet fire:
+  - A GitHub update-branch merge `42d2cbe37` landed at 19:14Z, and the shared account armed auto-squash at 19:29:18Z. Iteration 207 armed none.
+  - The `test` job on `42d2cbe37` failed three times: `internal/pipeline` at 660.083 s (the old budget, base `99f02c011`), `internal/smt` `TestStringAxioms_AlgebraicAndPointwiseVerify` (Z3 timeout), and `tools/downstream` `TestIsolationEnvAndWriteAudit` ("child env lacks HOME").
+  - No Go file references `mission_pi_run`, while the positive control (21 script hits) fired. So none of the three could come from the PR.
+
+**Did**:
+- Designer, planner and executor were not spawned: nothing new was built. The landing was Gate 3b rule (b), a rebase and force-push for a fresh check set.
+- Rebase: sparse worktree, `git rebase --onto origin/dev 99f02c011` onto `d93246eac`. The new head `05561a244` has an empty diff against `42d2cbe37` and against the judged `a01fe7a8d` on all 3 PR files.
+  - `scripts/test_mission_pi_run.sh`: 56/0.
+  - Force-pushed with a lease on `42d2cbe37` at 21:43:40Z.
+- `make test-launchd-drivers` at `05561a244` (full worktree): rc 0, `all 67 suites passed`, 0 FAIL lines.
+- Gate 3b poll, pinned to `05561a244` with completeness asserted (6 of 6 required, per branch protection): GREEN at 22:06Z. The armed auto-merge squash-merged it at 22:05:43Z as `6c999c282`, which equals the PR files byte-for-byte.
+- Done-gate dry runs, under the idle armed triage profile (kill switch absent, no pidfile; stapledon, world and fleet were all mid-fire), checkout and `AILANG_DRIVER_PINNED` both at `6c999c282`, under `env -i` ([dry-runs](fleet-mission-evidence/iteration208/dry-runs.txt)):
+  - Both arms rc 0 `DRY RUN ok`, and no triage pidfile afterwards.
+  - The unperturbed arm read `lanes=DEGRADED(5)` from real lane state: codex rc 75, and the kimi pi probes failed rc 2 / 75 / 124.
+  - The `codex:bogus` arm was refused at quota admission and handed to `claude:claude-sonnet-5-5`, so it is not a distinct degradation path.
+- Row 94 re-check at HEAD ([re-check](fleet-mission-evidence/iteration208/row94-recheck.md)): `internal/pipeline` Linux 371–618 s over 7 post-fix dev heads (41–69% of 900 s), macOS 609 s and 639 s (51–53% of 1200 s).
+- Evaluator (opus, Agent tool, foreground, read-only; [report](fleet-mission-evidence/iteration208/judge.md)): PASS 86, 0 blocking.
+  - Row 95: RESOLVE 92%. It re-ran the suite in a scratch copy of `6c999c282` (56/0) and swapped in the pre-fix runner (4 arms fail; the end-to-end arm spawned 402 hash processes, where at most 6 are allowed).
+  - Row 94: RESOLVE 78%, D-FLEET-57 stays OPEN. Its must-fix was that my macOS "unmeasured" was stale (two readings existed by then). I corrected the evidence before resolving.
+  - Its strongest objection: row 94 closes on a budget increase whose cause is unmeasured, and a 1.49x same-tree spread projects about 921 s. Accepted only with that caveat in the resolution and D-FLEET-57 left open.
+- Resolved: `slow:pi-run-untracked-fingerprint:per-file-hash --sha 6c999c282` (1 occurrence, replied to world) and `ci:pipeline-package-timeout --sha 566298a73` (3 occurrences, replied to triage). `ticket open --count` = 0.
+- D-FLEET-57: evidence update appended, still OPEN, and now a one-word ask ("A done" / "B").
+
+**Ruled out**:
+- Waiting on the armed auto-merge without a rebase: its `test` red was pinned to `42d2cbe37` (Gate 3b auto-merge rule).
+- Re-running the failed job on `42d2cbe37`: that keeps the pre-#2822 660 s budget on a merge base the rebase supersedes.
+- Resolving D-FLEET-57 because #2822 did A: the loop may not resolve a ledger row itself, and B is undone.
+
+**Retro lane**:
+- Friction (instance 1): auto-merge was armed on a fleet PR outside any fleet fire, so my force-push decided the merge. The done-gate dry runs ran about 4 minutes after the fix reached every loop (judge NB-3). Noted only.
+- Friction (instance 1): the degraded dry run cannot degrade a codex lane while codex quota admission is already blocked. A drought-sim on a non-codex role would exercise a distinct path (judge NB-2). Noted.
+- Friction (instance 1, fixed in-turn): a sparse worktree without `tools/launchd/` and `tools/pi-extensions/` failed the pi-run suite, at 20/36 then rc 15 `sandbox_unavailable`. That was an instrument failure, not a verdict.
+- No skill edit: no gap has two recorded frictions.
+
+**Progress**:
+- Clause 1 UNMEASURED.
+- Clause 2: row 95 filed 12-18 14:05Z and resolved 22:25Z (8.3 h). Row 94 (policy-parked, D-FLEET-57) took 62.5 h. 0 open tickets.
+- Clause 3 MET.
+- Clause 4 unchanged (D-FLEET-56).
+- Clause 5: row 95 passed the done-gate; row 94 shipped no fleet code.
+- Goal unmoved (harness work by charter).
+
+**Validation**: darwin/arm64, /bin/bash 3.2.57. Before the record commit: `mission_decisions.sh --check` (56 rows), `go test ./internal/mission/ -run Canonical`, the stamp regex, and the STATUS rotation assertions (charter 3 stamps kept; the archive gained `ITERATION 205`, control `ITERATION 204` present; queue rows 90, 94 and 95 present). Also the routing-models check on this entry and the secret scan on every staged file.
+
+**Landing**: build PR [#2829](https://github.com/sunholo-data/ailang/pull/2829) → `6c999c282` ([ci](fleet-mission-evidence/iteration208/ci-pr2829.md)). This record goes on `fleet/i208-record`.
+
+**Next**:
+1. No open tickets. The next fire's idle exit applies unless a ticket, directive or ruling arrives.
+2. D-FLEET-57 once answered ("A done" or "B").
+3. D-FLEET-56 once answered.
+4. If `ci:pipeline-package-timeout` is refiled, re-measure against the new budgets before anything else.
+
+**Routing evidence**: base=`d3cf6637d70f9e2fba7f15724dc8d92cc8795fe4`@2026-12-18T21:39:57Z (Gate 1); record gate4 base=`e1362edd3c37876d56bf94fad607187e87335b9f`@2026-12-18T22:25:23Z.
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer: resolver `recipe claude:claude-opus-5-5 declared:provider-pin`. **Not spawned**: no design was needed (a landing). Rotation pointer unchanged.
+- Planner: resolver `agent-tool opus fail-closed:env-pin`. **Not spawned**: there was nothing to plan, because the change was built and judged in iteration 207.
+- Executor: resolver `recipe claude:claude-sonnet-5-5 declared:provider-pin`. **Not spawned**: the controller did the rebase and push (Gate 3b rule (b)); no code was authored.
+- Evaluator: resolver `reroute opus generator-equals-judge`. The executor of record (207) is sonnet-family, and `pi:openrouter/minimax/minimax-m3` is skipped while openrouter is over ration. Agent tool `model=opus`, `MISSION-ROLE: evaluator`, foreground, read-only: 1 spawn, 113,958 tok, 51 tool calls, 838 s.
+- Judge independence: a separate session that was not given the controller's verdict. Same model family as the controller (opus), which is what the resolver allowed; the code itself was judged by MiniMax in 207.
+- Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator was spawned as the resolver directed. The designer, planner and executor had no work, and none was unspawnable.
+- Driver routing note verbatim: lanes degraded: ; `planner`: **codex** lane `gpt-6.3-astra` unusable (probe rc=`75` — quota observation STALE) → handed to `opus`; `executor`: **codex** lane `gpt-6.2-sol` unusable (probe rc=`75` — quota observation STALE) → handed to `claude:claude-sonnet-5-5`
+- Cost: metered $0 (no OpenRouter or pi run); Anthropic subscription only (controller and opus judge).

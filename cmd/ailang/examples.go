@@ -78,7 +78,7 @@ func examplesListCommand(args []string) {
 	statusFlag := listFlags.String("status", "working", "Filter by status: working, broken, all")
 	jsonFlag := listFlags.Bool("json", false, "Output as JSON")
 
-	if err := listFlags.Parse(args); err != nil {
+	if err := parseNormalizedFlags(listFlags, args); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}
@@ -142,7 +142,7 @@ func examplesSearchCommand(args []string) {
 	limitFlag := searchFlags.Int("limit", 10, "Maximum results to return")
 	jsonFlag := searchFlags.Bool("json", false, "Output as JSON")
 
-	if err := searchFlags.Parse(args); err != nil {
+	if err := parseNormalizedFlags(searchFlags, args); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}
@@ -223,7 +223,7 @@ func examplesShowCommand(args []string) {
 	runFlag := showFlags.Bool("run", false, "Run the example after showing")
 	expectedFlag := showFlags.Bool("expected", false, "Show expected output only")
 
-	if err := showFlags.Parse(args); err != nil {
+	if err := parseNormalizedFlags(showFlags, args); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}
@@ -350,7 +350,7 @@ func examplesDownloadCommand(args []string) {
 	dlFlags := flag.NewFlagSet("examples download", flag.ExitOnError)
 	versionFlag := dlFlags.String("version", "", "Version to download (default: current binary version)")
 
-	if err := dlFlags.Parse(args); err != nil {
+	if err := parseNormalizedFlags(dlFlags, args); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}

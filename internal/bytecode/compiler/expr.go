@@ -257,6 +257,11 @@ func (fc *funcCompiler) compileBinOp(e stmt.BinOp) (uint8, error) {
 	if e.Op == stmt.OpAnd || e.Op == stmt.OpOr {
 		return fc.compileShortCircuit(e)
 	}
+	// Flatten string concatenation chains into a single accumulator register
+	// so nested OpConcat / _concat_String trees use O(1) temps (#2315).
+	if e.Op == stmt.OpConcat {
+		return fc.compileStringConcatChain(e)
+	}
 	// Comparisons may need operand swapping (Gt/Gte) or NOT wrapping (Neq).
 	if isCmpOp(e.Op) {
 		return fc.compileCmp(e)
@@ -419,4 +424,72 @@ func (fc *funcCompiler) compileUnOp(e stmt.UnOp) (uint8, error) {
 	}
 	fc.emit(bytecode.EncodeABC(op, dst, src, 0))
 	return dst, nil
+}
+
+// isStringConcatExpr reports whether e is a binary string concatenation
+// (stmt.OpConcat or a 2-arg _concat_String builtin call) and returns its
+// left and right operands.
+func isStringConcatExpr(e stmt.Expr) (stmt.Expr, stmt.Expr, bool) {
+	switch x := e.(type) {
+	case stmt.BinOp:
+		if x.Op == stmt.OpConcat {
+			return x.Left, x.Right, true
+		}
+	case stmt.BuiltinCall:
+		if x.Name == "_concat_String" && len(x.Args) == 2 {
+			return x.Args[0], x.Args[1], true
+		}
+	}
+	return nil, nil, false
+}
+
+// flattenStringConcat collects all leaves of a nested OpConcat /
+// _concat_String tree in strictly left-to-right evaluation order.
+func flattenStringConcat(e stmt.Expr, out *[]stmt.Expr) {
+	if l, r, ok := isStringConcatExpr(e); ok {
+		flattenStringConcat(l, out)
+		flattenStringConcat(r, out)
+		return
+	}
+	*out = append(*out, e)
+}
+
+// compileStringConcatChain compiles a (possibly deeply nested, left- or
+// right-associated) string concatenation tree into a single accumulator
+// register using OpConcat in O(1) temporary registers (#2315).
+func (fc *funcCompiler) compileStringConcatChain(e stmt.Expr) (uint8, error) {
+	var parts []stmt.Expr
+	flattenStringConcat(e, &parts)
+
+	lhs, err := fc.compileExpr(parts[0])
+	if err != nil {
+		return 0, err
+	}
+	rhs, err := fc.compileExpr(parts[1])
+	if err != nil {
+		return 0, err
+	}
+	if !fc.isPinned(rhs) {
+		fc.regs.freeTemp(rhs)
+	}
+	if !fc.isPinned(lhs) {
+		fc.regs.freeTemp(lhs)
+	}
+	acc, err := fc.regs.allocTemp()
+	if err != nil {
+		return 0, err
+	}
+	fc.emit(bytecode.EncodeABC(bytecode.OpConcat, acc, lhs, rhs))
+
+	for _, p := range parts[2:] {
+		next, err := fc.compileExpr(p)
+		if err != nil {
+			return 0, err
+		}
+		fc.emit(bytecode.EncodeABC(bytecode.OpConcat, acc, acc, next))
+		if !fc.isPinned(next) {
+			fc.regs.freeTemp(next)
+		}
+	}
+	return acc, nil
 }

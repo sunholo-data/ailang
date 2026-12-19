@@ -33,7 +33,7 @@ func runEvalPaired() {
 	wire := fs.Bool("wire", true, "Compare what each arm actually sent, from OpenRouter Broadcast traces (OpenRouter arms only)")
 	requireWire := fs.Bool("require-wire-parity", false, "Exit 3 unless the wire check finds both arms sent the same request parameters")
 	spansURL := fs.String("spans-url", "https://dashboard.ailang.sunholo.com", "Observatory holding the Broadcast traces (prod)")
-	if err := fs.Parse(os.Args[2:]); err != nil {
+	if err := parseNormalizedFlags(fs, os.Args[2:]); err != nil {
 		os.Exit(1)
 	}
 

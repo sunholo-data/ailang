@@ -32,7 +32,7 @@ func coordinatorApprovalsCommand(args []string) error {
 	asJSON := fs.Bool("json", false, "emit the queue as JSON (for hooks and agents)")
 	refreshCards := fs.Bool("refresh-cards", false, "check every pending card against its branch and report disagreements")
 	apply := fs.Bool("apply", false, "with --refresh-cards, rewrite the stale cards from their branches")
-	_ = fs.Parse(args)
+	_ = parseNormalizedFlags(fs, args)
 
 	ctx := context.Background()
 	bundle, err := openCoordinatorStore(ctx, *remote, *stateDir)
@@ -193,7 +193,7 @@ func coordinatorResolveRemote(args []string, action string) error {
 	by := fs.String("by", "", "who is approving (defaults to $USER)")
 	feedback := fs.String("feedback", "", "feedback text (rejections)")
 	yes := fs.Bool("yes", false, "skip the confirmation prompt")
-	_ = fs.Parse(args[1:])
+	_ = parseNormalizedFlags(fs, args[1:])
 
 	ctx := context.Background()
 	bundle, err := openCoordinatorStore(ctx, *remote, *stateDir)

@@ -522,7 +522,7 @@ func runIfaceCommand(args []string) error {
 	ifaceFS := flag.NewFlagSet("iface", flag.ExitOnError)
 	ifaceCompact := ifaceFS.Bool("compact", false, "Compact one-line-per-export signatures (dense typed-interface view for agent context)")
 	relaxModulesIface := ifaceFS.Bool("relax-modules", false, "Relax MOD010 validation (allow module path mismatches with warning)")
-	_ = ifaceFS.Parse(args)
+	_ = parseNormalizedFlags(ifaceFS, args)
 	if ifaceFS.NArg() < 1 {
 		fmt.Fprintf(os.Stderr, "%s: missing module argument\n", red("Error"))
 		fmt.Println("Usage: ailang iface [--compact] [--relax-modules] <module>")
@@ -566,7 +566,7 @@ func runDumpIfaceBatch(args []string) error {
 	fs := flag.NewFlagSet("internal-dump-iface --batch", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	perModuleStr := fs.String("per-module", "", "Optional per-module compile timeout (e.g. 10s)")
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		os.Exit(1)
 	}
 	pos := fs.Args()

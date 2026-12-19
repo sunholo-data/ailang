@@ -28,7 +28,7 @@ func runEvalAnalyze() {
 	mergeThreshold := fs.Float64("merge-threshold", 0.75, "Similarity threshold for merging (0.0-1.0)")
 	skipWellDocumented := fs.Bool("skip-documented", false, "Skip generation if issue is already well-documented")
 
-	if err := fs.Parse(os.Args[2:]); err != nil {
+	if err := parseNormalizedFlags(fs, os.Args[2:]); err != nil {
 		fmt.Fprintf(os.Stderr, "Error parsing flags: %v\n", err)
 		os.Exit(1)
 	}

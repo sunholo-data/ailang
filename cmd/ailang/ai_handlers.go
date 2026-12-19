@@ -16,6 +16,7 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/ai"
 	"github.com/sunholo-data/ailang/internal/ai/factory"
+	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/effects"
 	"github.com/sunholo-data/ailang/internal/eval_harness"
 )
@@ -57,6 +58,9 @@ func setupAIHandler(effCtx *effects.EffContext, cfg aiSetup, routingPolicy *ai.A
 		}
 		effCtx.AI = effects.NewAIContext(h)
 		return nil
+	}
+	if _, err := cfg.resolvedMaxTokens(); err != nil {
+		return err
 	}
 
 	if cfg.StubFixtures != "" && !aiStub {
@@ -126,7 +130,9 @@ func setupAIHandlerFromConfig(effCtx *effects.EffContext, model *eval_harness.Mo
 	a := firstAuth(auth)
 	// Build handler options from model config
 	opts := []ai.HandlerOption{ai.WithModelMaxTokens(declaredMaxOutputTokens)}
-	if model.MaxOutputTokens > 0 {
+	if a.explicitMaxTokens > 0 {
+		opts = append(opts, ai.WithExplicitMaxTokens(a.explicitMaxTokens))
+	} else if model.MaxOutputTokens > 0 {
 		opts = append(opts, ai.WithMaxTokens(model.MaxOutputTokens))
 	}
 	if routingPolicy != nil {
@@ -193,14 +199,27 @@ func readyForCalls(client *factory.Client, fromKeyFile bool) error {
 	return nil
 }
 
+// allowsCustomBaseURLPassthrough reports whether boundProvider is backed by a
+// caller-configured OpenAI-compatible gateway (OPENAI_BASE_URL). When set, the
+// custom endpoint owns its own model namespace (e.g. LiteLLM routing gemini-*
+// or claude-* behind an OpenAI-compatible URL), so per-call model names that
+// happen to appear in models.yml under another provider are passed through
+// verbatim instead of being refused (#2655).
+func allowsCustomBaseURLPassthrough(boundProvider string) bool {
+	return ai.ProviderFromString(boundProvider) == ai.ProviderOpenAI && config.OpenAIBaseURL() != ""
+}
+
 // makeModelResolver builds the per-call model resolver injected into the
 // AIContext. It lets step()/stepWithCache()/stepWithStream() accept models.yml
 // FRIENDLY names (e.g. "gemini-2-5-flash") the same way the --ai flag does,
 // instead of forcing hand-written api_names ("gemini-2.5-flash").
 //
 // boundProvider is the provider of the --ai-selected handler; per-call routing
-// stays within it. See effects.ModelResolver for the full contract.
+// stays within it, except when the caller explicitly configured an
+// OpenAI-compatible gateway via OPENAI_BASE_URL. See effects.ModelResolver for
+// the full contract.
 func makeModelResolver(boundProvider string) effects.ModelResolver {
+	passthrough := allowsCustomBaseURLPassthrough(boundProvider)
 	return func(model string) (string, error) {
 		apiName, provider, err := eval_harness.ResolveModelName(model)
 		if err != nil {
@@ -210,6 +229,12 @@ func makeModelResolver(boundProvider string) effects.ModelResolver {
 			return model, nil
 		}
 		if !strings.EqualFold(provider, boundProvider) {
+			if passthrough {
+				// Caller explicitly configured OPENAI_BASE_URL (e.g. a LiteLLM
+				// or OpenAI-compatible proxy). Pass the requested model name
+				// through verbatim and let the gateway be the final authority.
+				return model, nil
+			}
 			// Cross-vendor per-call is not supported: the handler is bound to
 			// one provider. Return a typed, non-retryable AIError with a hint.
 			return "", ai.NewAIError(ai.CodeModelNotAllowed, fmt.Sprintf(
@@ -257,7 +282,9 @@ func setupAIHandlerDirect(effCtx *effects.EffContext, modelName string, routingP
 
 	// Build handler options once; reused across providers.
 	opts := []ai.HandlerOption{ai.WithModelMaxTokens(declaredMaxOutputTokens)}
-	if maxTokens > 0 {
+	if a.explicitMaxTokens > 0 {
+		opts = append(opts, ai.WithExplicitMaxTokens(a.explicitMaxTokens))
+	} else if maxTokens > 0 {
 		opts = append(opts, ai.WithMaxTokens(maxTokens))
 	}
 	if routingPolicy != nil {

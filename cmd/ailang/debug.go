@@ -37,12 +37,16 @@ func runDebug() {
 
 	switch subcommand {
 	case "ast":
-		if debugCmd.NArg() < 2 {
+		if err := parseNormalizedFlags(debugCmd, debugCmd.Args()[1:]); err != nil {
+			fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
+			os.Exit(1)
+		}
+		if debugCmd.NArg() < 1 {
 			fmt.Fprintf(os.Stderr, "%s: missing file argument\n", red("Error"))
 			fmt.Println("Usage: ailang debug ast [flags] <file.ail>")
 			os.Exit(1)
 		}
-		runDebugAST(debugCmd.Arg(1), *showTypesFlag, *compactFlag)
+		runDebugAST(debugCmd.Arg(0), *showTypesFlag, *compactFlag)
 
 	case "hash":
 		if debugCmd.NArg() < 2 {
@@ -56,7 +60,7 @@ func runDebug() {
 		// Parse cycles-specific flags
 		cyclesCmd := flag.NewFlagSet("cycles", flag.ExitOnError)
 		jsonFlag := cyclesCmd.Bool("json", false, "Output in JSON format")
-		if err := cyclesCmd.Parse(debugCmd.Args()[1:]); err != nil {
+		if err := parseNormalizedFlags(cyclesCmd, debugCmd.Args()[1:]); err != nil {
 			fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
 			os.Exit(1)
 		}

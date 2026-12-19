@@ -89,6 +89,9 @@ func (fc *funcCompiler) compileListLit(e stmt.ListLit) (uint8, error) {
 		return dst, nil
 	}
 	if n > listLitChunk {
+		if fc.allPureListElems(e.Elems) {
+			return fc.compileConsListLit(e)
+		}
 		return fc.compileChunkedListLit(e)
 	}
 	base, err := fc.regs.allocContig(n)
@@ -112,10 +115,51 @@ func (fc *funcCompiler) compileListLit(e stmt.ListLit) (uint8, error) {
 
 // listLitChunk bounds the contiguous register block one MAKE_LIST needs. A
 // literal of n elements used to need n contiguous registers, so anything near
-// 256 (or smaller, with live registers around it) made its whole function
-// evaluator-only, which --strict-bytecode reports only at run time (#1736,
-// M-BYTECODE-STRICT-256-REG-CEILING Phase B1).
-const listLitChunk = 64
+// 256 (or smaller, with live registers or fragmented call temps around it)
+// made its whole function evaluator-only, which --strict-bytecode reports
+// only at run time (#1736, #2310, M-BYTECODE-STRICT-256-REG-CEILING Phase B1).
+const listLitChunk = 16
+
+// allPureListElems reports whether every element in elems is a side-effect-free
+// constant or local variable reference whose evaluation order is unobservable.
+func (fc *funcCompiler) allPureListElems(elems []stmt.Expr) bool {
+	for _, el := range elems {
+		switch x := el.(type) {
+		case stmt.LitInt, stmt.LitFloat, stmt.LitBool, stmt.LitString, stmt.LitUnit:
+			continue
+		case stmt.VarRef:
+			if _, ok := fc.locals.lookup(x.Name); ok {
+				continue
+			}
+			return false
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// compileConsListLit builds a list literal of pure/atomic elements from right
+// to left using O(1) persistent OpCons. It needs only O(1) registers (no
+// contiguous block) and O(N) time (#2310).
+func (fc *funcCompiler) compileConsListLit(e stmt.ListLit) (uint8, error) {
+	acc, err := fc.regs.allocTemp()
+	if err != nil {
+		return 0, err
+	}
+	fc.emit(bytecode.EncodeABC(bytecode.OpMakeList, acc, 0, 0))
+	for i := len(e.Elems) - 1; i >= 0; i-- {
+		el, err := fc.compileExpr(e.Elems[i])
+		if err != nil {
+			return 0, err
+		}
+		fc.emit(bytecode.EncodeABC(bytecode.OpCons, acc, el, acc))
+		if !fc.isPinned(el) {
+			fc.regs.freeTemp(el)
+		}
+	}
+	return acc, nil
+}
 
 // compileChunkedListLit builds a long list literal as listLitChunk-element
 // MAKE_LISTs joined left to right with _concat_List. Element evaluation order

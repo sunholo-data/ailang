@@ -34,7 +34,7 @@ func pkgQualityCommand(args []string) error {
 	noRun := fs.Bool("no-run", false, "Skip executing tests and _smoke.ail (server-side view only)")
 	timeout := fs.Duration("timeout", 5*time.Second, "Per-function Z3 timeout")
 	help := fs.Bool("help", false, "Show help")
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		return err
 	}
 	if *help {

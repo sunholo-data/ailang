@@ -34,7 +34,7 @@ func rigGateCommand(args []string) error {
 		fmt.Fprintln(os.Stderr, "with 423 at once. Short calls (embed, tags) always pass.")
 		fs.PrintDefaults()
 	}
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		return err
 	}
 

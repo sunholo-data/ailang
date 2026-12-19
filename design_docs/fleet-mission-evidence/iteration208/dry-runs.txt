@@ -1,0 +1,67 @@
+# Done-gate dry runs, fleet iteration 208 (idle armed triage profile, MISSION_DRY_RUN=1, driver pinned to 6c999c282, checkout /tmp/fleet208-full at that SHA)
+
+## healthy
+[2026-12-18 23:09:10] quorum artifact directory: /Users/voightkampff/.ailang/state/mission-quorum
+[2026-12-18 23:09:10] anthropic credential: CLAUDE_CODE_OAUTH_TOKEN (the loops' own token) for inference; the quota reader reads usage with the login credential first
+[2026-12-18 23:09:10] driver pin: running committed origin/dev @ 6c999c28294be87d513ab2175ce2976062381764 with mission work repository /Users/voightkampff/dev/sunholo-data/ailang-triage (source clone ? was ? behind); pinned target ? behind origin/dev (baseline ?)
+[2026-12-18 23:09:10] driver pin drift: unknown (?); notice suppressed
+[2026-12-18 23:09:10] driver pin age: unknown (?); notice suppressed
+[2026-12-18 23:09:14] triage: queue changed since the last digest (prs=9 cards=8 issues=114; last: 61324993eebf91ea7fcc0b14bae385b0eb25a2d1dbc6fb0a8ea661e44e8319c2 prs=8 cards=8 issues=114) — proceeding
+[2026-12-18 23:09:18] Codex quota window: state=stale window=10080m used=25.0% allowed=79.3% start_margin=2.0pp observed=2026-12-18T07:47:18Z
+[2026-12-18 23:09:18] ration gate: blocked buckets (over ration or unknown quota):codex anthropic openrouter 
+[2026-12-18 23:09:18] anthropic:claude-sonnet-5-5 quota is UNREADABLE (not measured) — probing the lane instead of refusing it; an unreadable quota is not an exhausted one
+[2026-12-18 23:09:27] codex:gpt-6.2-sol quota admission blocked; skipping inference probe
+[2026-12-18 23:09:27] codex model 'gpt-6.2-sol' unusable: quota-limited
+[2026-12-18 23:09:27] codex probe output: Codex quota admission blocked (over ration or observation unavailable)
+[2026-12-18 23:09:27] codex designer lane -> falling back to 'codex:gpt-6.2-sol' for this fire (model 'gpt-6.2-sol')
+[2026-12-18 23:09:27] codex:gpt-6.3-astra quota admission blocked; skipping inference probe
+[2026-12-18 23:09:27] codex model 'gpt-6.3-astra' unusable: quota-limited
+[2026-12-18 23:09:27] codex probe output: Codex quota admission blocked (over ration or observation unavailable)
+[2026-12-18 23:09:27] codex planner lane -> falling back to 'pi:ollama/kimi-k3.1-pro:cloud' for this fire (model 'gpt-6.3-astra')
+[2026-12-18 23:09:27] codex executor lane -> falling back to 'claude:claude-sonnet-5-5' for this fire (model 'gpt-6.2-sol')
+[2026-12-18 23:09:46] pi:ollama/kimi-k3.1-pro:cloud probe: pi exited 0 but the provider refused — lane unusable (rc=2): 429: {"message":"you (marked) have reached your weekly usage limit, upgrade for higher limits: https://ollama.com/upgrade or add usage credits: https://ollama.com/settings (ref: f2d6c6aa-9e9d-4414-90b
+[2026-12-18 23:09:46] pi model 'ollama/kimi-k3.1-pro:cloud' unusable: probe failed (rc=2)
+[2026-12-18 23:09:46] pi probe output: {"type":"auto_retry_end","success":false,"attempt":3,"finalError":"429: {\"message\":\"you (marked) have reached your weekly usage limit, upgrade for higher limits: https://ollama.com/upgrade or add usage credits: https://ollama.com/settings (ref: f2d6c6aa-9e9d-4414-90b7-3724fc9b16fd)\",\"type\":\"api_error\",\"param\":null,\"code\":null}"} {"type":"agent_settled"} pi probe: rc 0 but the final assistant message is a provider error: 429: {"message":"you (marked) have reached your weekly usage limit, upgrade for higher limits: https://ollama.com/upgrade or add usage credits: https://ollama.com/settings (ref: f2d6c6aa-9e9d-4414-90b
+[2026-12-18 23:09:46] pi planner lane 'ollama/kimi-k3.1-pro:cloud' unusable -> advancing to 'pi:openrouter/moonshotai/kimi-k3.1-pro'
+[2026-12-18 23:09:46] pi:openrouter/moonshotai/kimi-k3.1-pro quota admission blocked; skipping inference probe
+[2026-12-18 23:09:46] pi model 'openrouter/moonshotai/kimi-k3.1-pro' unusable: probe failed (rc=75)
+[2026-12-18 23:09:46] pi probe output: Pi quota admission blocked (over ration or observation unavailable)
+[2026-12-18 23:09:46] pi planner lane -> falling back to opus for this fire (model 'openrouter/moonshotai/kimi-k3.1-pro')
+[2026-12-18 23:09:52] DRY RUN transcript scan: a real legacy controller fire would create a per-fire marker and take a bounded 30-second metadata snapshot before spawning, then scan afterward with a 120-second limit
+[2026-12-18 23:09:52] DRY RUN secrets-scope: preview=skipped reason=no-env-pin
+[2026-12-18 23:09:52] DRY RUN ok: mission=triage repo-slug=sunholo-data/ailang doc=design_docs/triage-mission.md workdir=/private/tmp/fleet208-full pidfile=/Users/voightkampff/.ailang/state/mission-triage.pid prefs=codex:gpt-6.3-astra,claude-sonnet-5-5 timeout=21600s | roles: designer=codex:gpt-6.2-sol planner=opus executor=claude:claude-sonnet-5-5 evaluator=claude:claude-sonnet-5-5 | lanes=DEGRADED(5) - `designer`: **codex** lane `gpt-6.2-sol` unusable (probe rc=`75` — quota observation STALE) → handed to `codex:gpt-6.2-sol` - `planner`: **codex** lane `gpt-6.3-astra` unusable (probe rc=`75` — quota observation STALE) → handed to `pi:ollama/kimi-k3.1-pro:cloud` - `executor`: **codex** lane `gpt-6.2-sol` unusable (probe rc=`75` — quota observation STALE) → handed to `claude:claude-sonnet-5-5` - `planner`: **pi** lane `ollama/kimi-k3.1-pro:cloud` unusable (probe rc=`2`) → advanced to `pi:openrouter/moonshotai/kimi-k3.1-pro` - `planner`: **pi** lane `openrouter/moonshotai/kimi-k3.1-pro` unusable (probe rc=`75`) → handed to `opus` (end of chain) | pin=pinned(? behind) | skill-sync=skip:ahead
+rc=0
+
+## degraded (MISSION_EXECUTOR_MODEL=codex:bogus MISSION_PROBE_TIMEOUT=10)
+[2026-12-18 23:09:52] quorum artifact directory: /Users/voightkampff/.ailang/state/mission-quorum
+[2026-12-18 23:09:52] anthropic credential: CLAUDE_CODE_OAUTH_TOKEN (the loops' own token) for inference; the quota reader reads usage with the login credential first
+[2026-12-18 23:09:52] driver pin: running committed origin/dev @ 6c999c28294be87d513ab2175ce2976062381764 with mission work repository /Users/voightkampff/dev/sunholo-data/ailang-triage (source clone ? was ? behind); pinned target ? behind origin/dev (baseline ?)
+[2026-12-18 23:09:52] driver pin drift: unknown (?); notice suppressed
+[2026-12-18 23:09:52] driver pin age: unknown (?); notice suppressed
+[2026-12-18 23:09:57] triage: queue changed since the last digest (prs=9 cards=8 issues=114; last: 61324993eebf91ea7fcc0b14bae385b0eb25a2d1dbc6fb0a8ea661e44e8319c2 prs=8 cards=8 issues=114) — proceeding
+[2026-12-18 23:10:01] Codex quota window: state=stale window=10080m used=25.0% allowed=79.3% start_margin=2.0pp observed=2026-12-18T07:47:18Z
+[2026-12-18 23:10:01] ration gate: blocked buckets (over ration or unknown quota):codex anthropic openrouter 
+[2026-12-18 23:10:01] anthropic:claude-sonnet-5-5 quota is UNREADABLE (not measured) — probing the lane instead of refusing it; an unreadable quota is not an exhausted one
+[2026-12-18 23:10:10] codex:gpt-6.2-sol quota admission blocked; skipping inference probe
+[2026-12-18 23:10:10] codex model 'gpt-6.2-sol' unusable: quota-limited
+[2026-12-18 23:10:10] codex probe output: Codex quota admission blocked (over ration or observation unavailable)
+[2026-12-18 23:10:10] codex designer lane -> falling back to 'codex:gpt-6.2-sol' for this fire (model 'gpt-6.2-sol')
+[2026-12-18 23:10:10] codex:gpt-6.3-astra quota admission blocked; skipping inference probe
+[2026-12-18 23:10:10] codex model 'gpt-6.3-astra' unusable: quota-limited
+[2026-12-18 23:10:10] codex probe output: Codex quota admission blocked (over ration or observation unavailable)
+[2026-12-18 23:10:10] codex planner lane -> falling back to 'pi:ollama/kimi-k3.1-pro:cloud' for this fire (model 'gpt-6.3-astra')
+[2026-12-18 23:10:10] codex:bogus quota admission blocked; skipping inference probe
+[2026-12-18 23:10:10] codex model 'bogus' unusable: quota-limited
+[2026-12-18 23:10:10] codex probe output: Codex quota admission blocked (over ration or observation unavailable)
+[2026-12-18 23:10:10] codex executor lane -> falling back to 'claude:claude-sonnet-5-5' for this fire (model 'bogus')
+[2026-12-18 23:10:23] pi model 'ollama/kimi-k3.1-pro:cloud' unusable: probe timed out after 10s
+[2026-12-18 23:10:23] pi probe output: {"type":"turn_end","message":{"role":"assistant","content":[],"api":"openai-completions","provider":"ollama","model":"kimi-k3.1-pro:cloud","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"error","timestamp":1797631819181,"errorMessage":"429: {\"message\":\"you (marked) have reached your weekly usage limit, upgrade for higher limits: https://ollama.com/upgrade or add usage credits: https://ollama.com/settings (ref: 1483b47d-ed3e-4b06-b2e0-17a16c8d7597)\",\"type\":\"api_error\",\"param\":null,\"code\":null}"},"toolResults":[]} {"type":"agent_end","messages":[{"role":"assistant","content":[],"api":"openai-completions","provider":"ollama","model":"kimi-k3.1-pro:cloud","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"error","timestamp":1797631819181,"errorMessage":"429: {\"message\":\"you (marked) have reached your weekly usage limit, upgrade for higher limits: https://ollama.com/upgrade or add usage credits: https://ollama.com/settings (ref: 1483b47d-ed3e-4b06-b2e0-17a16c8d7597)\",\"type\":\"api_error\",\"param\":null,\"code\":null}"}],"willRetry":true} {"type":"auto_retry_start","attempt":3,"maxAttempts":3,"delayMs":8000,"errorMessage":"429: {\"message\":\"you (marked) have reached your weekly usage limit, upgrade for higher limits: https://ollama.com/upgrade or add usage credits: https://ollama.com/settings (ref: 1483b47d-ed3e-4b06-b2e0-17a16c8d7597)\",\"type\":\"api_error\",\"param\":null,\"code\":null}"}
+[2026-12-18 23:10:23] pi planner lane 'ollama/kimi-k3.1-pro:cloud' unusable -> advancing to 'pi:openrouter/moonshotai/kimi-k3.1-pro'
+[2026-12-18 23:10:23] pi:openrouter/moonshotai/kimi-k3.1-pro quota admission blocked; skipping inference probe
+[2026-12-18 23:10:23] pi model 'openrouter/moonshotai/kimi-k3.1-pro' unusable: probe failed (rc=75)
+[2026-12-18 23:10:23] pi probe output: Pi quota admission blocked (over ration or observation unavailable)
+[2026-12-18 23:10:23] pi planner lane -> falling back to opus for this fire (model 'openrouter/moonshotai/kimi-k3.1-pro')
+[2026-12-18 23:10:29] DRY RUN transcript scan: a real legacy controller fire would create a per-fire marker and take a bounded 30-second metadata snapshot before spawning, then scan afterward with a 120-second limit
+[2026-12-18 23:10:29] DRY RUN secrets-scope: preview=skipped reason=no-env-pin
+[2026-12-18 23:10:29] DRY RUN ok: mission=triage repo-slug=sunholo-data/ailang doc=design_docs/triage-mission.md workdir=/private/tmp/fleet208-full pidfile=/Users/voightkampff/.ailang/state/mission-triage.pid prefs=codex:gpt-6.3-astra,claude-sonnet-5-5 timeout=21600s | roles: designer=codex:gpt-6.2-sol planner=opus executor=claude:claude-sonnet-5-5 evaluator=claude:claude-sonnet-5-5 | lanes=DEGRADED(5) - `designer`: **codex** lane `gpt-6.2-sol` unusable (probe rc=`75` — quota observation STALE) → handed to `codex:gpt-6.2-sol` - `planner`: **codex** lane `gpt-6.3-astra` unusable (probe rc=`75` — quota observation STALE) → handed to `pi:ollama/kimi-k3.1-pro:cloud` - `executor`: **codex** lane `bogus` unusable (probe rc=`75` — quota observation STALE) → handed to `claude:claude-sonnet-5-5` - `planner`: **pi** lane `ollama/kimi-k3.1-pro:cloud` unusable (probe rc=`124` — TIMEOUT after 10s) → advanced to `pi:openrouter/moonshotai/kimi-k3.1-pro` - `planner`: **pi** lane `openrouter/moonshotai/kimi-k3.1-pro` unusable (probe rc=`75`) → handed to `opus` (end of chain) | pin=pinned(? behind) | skill-sync=skip:ahead
+rc=0

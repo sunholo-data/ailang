@@ -21,7 +21,7 @@ func pkgNotifyUpgradeCommand(args []string) error {
 	dryRun := fs.Bool("dry-run", false, "Print message without sending")
 	help := fs.Bool("help", false, "Show help")
 
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		return err
 	}
 
@@ -191,7 +191,7 @@ func pkgAffectedByCommand(args []string) error {
 	help := fs.Bool("help", false, "Show help")
 	jsonOut := fs.Bool("json", false, "Output as JSON")
 
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		return err
 	}
 

@@ -493,7 +493,7 @@ func isAICodeRetryable(code string) bool {
 	switch code {
 	case "Timeout", "ConnectionFailed":
 		return true
-	case "BudgetExhausted", "AuthFailed", "ProviderNotFound", "CapabilityNotSupported", "ModelNotAllowed":
+	case "BudgetExhausted", "AuthFailed", "ProviderNotFound", "CapabilityNotSupported", "ModelNotAllowed", "ContentFilter":
 		return false
 	}
 	// Default: assume retryable for unknown codes (caller can override).

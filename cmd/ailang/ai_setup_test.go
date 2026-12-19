@@ -4,7 +4,10 @@ import (
 	"bufio"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -210,6 +213,7 @@ func TestSetupAIHandler_AIHost(t *testing.T) {
 		{name: "stub-fixtures", cfg: aiSetup{Host: sock, StubFixtures: "fx.json"}, want: "--ai-stub-fixtures"},
 		{name: "key-file", cfg: aiSetup{Host: sock, KeyFile: "k.txt"}, want: "--ai-key-file"},
 		{name: "no-adc", cfg: aiSetup{Host: sock, NoADC: true}, want: "--ai-no-adc"},
+		{name: "max-tokens", cfg: aiSetup{Host: sock, MaxTokens: 4096}, want: "--ai-max-tokens"},
 		{name: "bad-scheme", cfg: aiSetup{Host: "http://127.0.0.1:9999"}, want: "unsupported scheme"},
 	}
 	for _, tc := range conflicts {
@@ -219,5 +223,70 @@ func TestSetupAIHandler_AIHost(t *testing.T) {
 				t.Fatalf("conflict %s: want error containing %q, got %v", tc.name, tc.want, err)
 			}
 		})
+	}
+}
+
+func TestPrepareRunAIHandler_OllamaCloudStreamsAndCapsMaxTokens(t *testing.T) {
+	os.Unsetenv("AILANG_OLLAMA_V1_STREAM")
+	os.Unsetenv("AILANG_OLLAMA_MAX_TOKENS")
+	t.Setenv("AILANG_AI_MAX_TOKENS", "")
+
+	var capturedBody string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/tags" {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{"models":[]}`)
+			return
+		}
+		b, _ := io.ReadAll(r.Body)
+		capturedBody = string(b)
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, "data: {\"id\":\"c1\",\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3-flash:cloud\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ok\"}}]}\n\n")
+		_, _ = io.WriteString(w, "data: {\"id\":\"c1\",\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3-flash:cloud\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":2,\"total_tokens\":12}}\n\n")
+		_, _ = io.WriteString(w, "data: [DONE]\n\n")
+	}))
+	defer srv.Close()
+	t.Setenv("OLLAMA_HOST", srv.URL)
+
+	// 1. --ai-max-tokens overrides both oc-glm-5-3-flash's 65536 registry budget and Ollama's 16384 floor,
+	// and oc-glm-5-3-flash streams automatically over /v1 without AILANG_OLLAMA_V1_STREAM=1.
+	t.Setenv("AILANG_AI_MAX_TOKENS", "9000")
+	ctx := effects.NewEffContext(nil)
+	if err := prepareRunAIHandler(ctx, aiSetup{Model: "oc-glm-5-3-flash", MaxTokens: 12288}, nil, nil); err != nil {
+		t.Fatalf("prepareRunAIHandler: %v", err)
+	}
+	resp, err := ctx.AI.Step("", []ai.Message{{Role: "user", Content: "hi"}}, []ai.ToolSchema{{Name: "noop", Description: "n", Parameters: `{"type":"object"}`}})
+	if err != nil || resp.Text != "ok" {
+		t.Fatalf("Step: resp=%+v err=%v", resp, err)
+	}
+	if !strings.Contains(capturedBody, `"stream":true`) {
+		t.Fatalf("expected automatic cloud streaming; body=%s", capturedBody)
+	}
+	if !strings.Contains(capturedBody, `"max_tokens":12288`) {
+		t.Fatalf("expected --ai-max-tokens 12288 on wire; body=%s", capturedBody)
+	}
+
+	// 2. Env fallback AILANG_AI_MAX_TOKENS applies when --ai-max-tokens is 0.
+	ctxEnv := effects.NewEffContext(nil)
+	if err := prepareRunAIHandler(ctxEnv, aiSetup{Model: "oc-glm-5-3-flash"}, nil, nil); err != nil {
+		t.Fatalf("prepareRunAIHandler(env): %v", err)
+	}
+	if _, err := ctxEnv.AI.Step("", []ai.Message{{Role: "user", Content: "hi"}}, []ai.ToolSchema{{Name: "noop", Description: "n", Parameters: `{"type":"object"}`}}); err != nil {
+		t.Fatalf("Step(env): %v", err)
+	}
+	if !strings.Contains(capturedBody, `"max_tokens":9000`) {
+		t.Fatalf("expected AILANG_AI_MAX_TOKENS=9000 on wire; body=%s", capturedBody)
+	}
+
+	// 3. Invalid flag or env values fail loudly before running.
+	t.Setenv("AILANG_AI_MAX_TOKENS", "")
+	if err := prepareRunAIHandler(effects.NewEffContext(nil), aiSetup{Model: "oc-glm-5-3-flash", MaxTokens: -5}, nil, nil); err == nil {
+		t.Fatal("negative --ai-max-tokens must fail")
+	}
+	for _, bad := range []string{"0", "-1", "abc"} {
+		t.Setenv("AILANG_AI_MAX_TOKENS", bad)
+		if err := prepareRunAIHandler(effects.NewEffContext(nil), aiSetup{Model: "oc-glm-5-3-flash"}, nil, nil); err == nil {
+			t.Fatalf("AILANG_AI_MAX_TOKENS=%q must fail", bad)
+		}
 	}
 }

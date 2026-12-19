@@ -1,0 +1,6 @@
+module internal/testing/testdata/contracts/requires_tight
+export pure func nonNeg(x: int) -> int ! {}
+requires { x >= 0 }
+{ x }
+test "sibling" { true }
+export func main() -> int ! {} { 0 }

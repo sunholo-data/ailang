@@ -8,8 +8,10 @@ WORK_DIR="${WORK_DIR:-/var/lib/ailang-finetune}"
 mkdir -p "$WORK_DIR/logs" "$WORK_DIR/tmp" "$WORK_DIR/hf_cache"
 export HF_HOME="$WORK_DIR/hf_cache"
 export TMPDIR="$WORK_DIR/tmp"
-export HF_HUB_ENABLE_HF_TRANSFER=1
+export HF_XET_HIGH_PERFORMANCE=1
+export USE_HUB_KERNELS=OFF
 export PYTORCH_CUDA_ALLOC_CONF="expandable_segments:True"
+export PYTORCH_ALLOC_CONF="expandable_segments:True"
 export TOKENIZERS_PARALLELISM="false"
 
 JOB_LOG="$WORK_DIR/logs/job.log"
@@ -35,8 +37,8 @@ NUM_EPOCHS="${NUM_EPOCHS:-$(meta_get instance/attributes/num_epochs)}"
 SPOT_HOURLY_USD="${SPOT_HOURLY_USD:-$(meta_get instance/attributes/spot_hourly_usd)}"
 
 BASE_MODEL="${BASE_MODEL:-Qwen/Qwen4-35B-A3B}"
-LORA_RANK="${LORA_RANK:-16}"
-LORA_ALPHA="${LORA_ALPHA:-32}"
+LORA_RANK="${LORA_RANK:-8}"
+LORA_ALPHA="${LORA_ALPHA:-16}"
 NUM_EPOCHS="${NUM_EPOCHS:-2.0}"
 RUN_ID="${RUN_ID:-qwen4-35b-a3b-v1}"
 SPOT_HOURLY_USD="${SPOT_HOURLY_USD:-5.21}"
@@ -159,10 +161,16 @@ if [ -z "$PY" ]; then
   echo "FATAL: no CUDA-enabled PyTorch python found on Deep Learning VM"
   exit 1
 fi
-echo "[env] selected PY=$PY"
+echo "[env] selected base PY=$PY"
+export DEBIAN_FRONTEND=noninteractive
+apt-get -o DPkg::Lock::Timeout=180 update -qq && apt-get -o DPkg::Lock::Timeout=180 install -y -qq python3-dev python3.12-dev build-essential cmake >/dev/null
+test -f /usr/include/python3.12/Python.h || { echo "FATAL: missing Python.h for Triton JIT"; exit 1; }
+"$PY" -m venv --without-pip --system-site-packages "$WORK_DIR/venv"
+PY="$WORK_DIR/venv/bin/python"
+echo "[env] activated zero-apt system-site-packages venv PY=$PY (Python.h verified)"
 
 "$PY" -m pip install --upgrade --quiet \
-  tiktoken hf_transfer huggingface_hub accelerate safetensors sentencepiece protobuf jinja2 pyyaml regex requests tqdm packaging gguf
+  tiktoken xgrammar pillow bitsandbytes flash-linear-attention huggingface_hub accelerate safetensors sentencepiece protobuf jinja2 pyyaml regex requests tqdm packaging gguf
 "$PY" -m pip install --upgrade --quiet \
   "git+https://github.com/huggingface/transformers.git" \
   "git+https://github.com/huggingface/peft.git"
@@ -193,7 +201,7 @@ sync_once
   --output-dir "$OUT_DIR" \
   --num-train-epochs "$NUM_EPOCHS" \
   --save-steps 50 \
-  --max-seq-length 32768 \
+  --max-seq-length 16384 \
   --lora-rank "$LORA_RANK" \
   --lora-alpha "$LORA_ALPHA" \
   --lora-dropout 0.0 \
@@ -212,7 +220,9 @@ echo "EXPORT_GGUF_Q4_K_M" > "$WORK_DIR/.phase"
 write_billing_meter "EXPORT_GGUF_Q4_K_M" 0
 if (
   set -euo pipefail
-  sudo apt-get update -qq && sudo apt-get install -y -qq cmake build-essential >/dev/null
+  if ! command -v cmake >/dev/null 2>&1 || ! command -v g++ >/dev/null 2>&1; then
+    apt-get -o DPkg::Lock::Timeout=180 update -qq && apt-get -o DPkg::Lock::Timeout=180 install -y -qq cmake build-essential >/dev/null
+  fi
   git clone --depth 1 https://github.com/ggml-org/llama.cpp.git "$WORK_DIR/llama.cpp"
   cmake -S "$WORK_DIR/llama.cpp" -B "$WORK_DIR/llama.cpp/build" -DGGML_CUDA=OFF -DLLAMA_CURL=OFF >/dev/null
   cmake --build "$WORK_DIR/llama.cpp/build" --config Release --target llama-quantize -j "$(nproc)" >/dev/null

@@ -146,8 +146,15 @@ func (c *Client) Step(ctx context.Context, req *ai.Request) (*ai.Response, error
 		return nil, e
 	}
 
-	out, parseErr := ParseChatStepResponse(res.Body, req.Model)
+	out, refMeta, parseErr := parseChatStepResponse(res.Body, req.Model)
 	if parseErr != nil {
+		if parseErr.Code == ai.CodeContentFilter {
+			span.SetAttributes(
+				attribute.String("ai.finish_reason", refMeta.finishReason),
+				attribute.Int("ai.tokens_in", refMeta.inputTokens),
+				attribute.Int("ai.tokens_out", refMeta.outputTokens),
+			)
+		}
 		ai.RecordSpanError(span, parseErr)
 		return nil, parseErr
 	}
@@ -298,6 +305,7 @@ type ChatStepChoice struct {
 type ChatStepRespMessage struct {
 	Role             string             `json:"role"`
 	Content          json.RawMessage    `json:"content"`
+	Refusal          string             `json:"refusal,omitempty"`
 	ToolCalls        []ChatStepToolCall `json:"tool_calls,omitempty"`
 	Reasoning        string             `json:"reasoning,omitempty"`
 	ReasoningContent string             `json:"reasoning_content,omitempty"`
@@ -536,21 +544,48 @@ func BuildChatStepRequest(req *ai.Request, reasoning ai.ReasoningDecision) (*Cha
 	return out, nil
 }
 
+// refusalTelemetry carries blocked-call usage and finish reason from the
+// internal parsers up to Step/StreamStep so span attributes preserve them
+// even though the blocked path returns a nil *ai.Response.
+type refusalTelemetry struct {
+	finishReason string
+	inputTokens  int
+	outputTokens int
+}
+
 // ParseChatStepResponse decodes a successful Chat Completions response body
 // into an ai.Response. requestedModel is used as a fallback when the response
 // model field is empty (rare but defensive).
 func ParseChatStepResponse(body []byte, requestedModel string) (*ai.Response, *ai.AIError) {
+	out, _, err := parseChatStepResponse(body, requestedModel)
+	return out, err
+}
+
+func parseChatStepResponse(body []byte, requestedModel string) (*ai.Response, refusalTelemetry, *ai.AIError) {
 	var raw ChatStepResponse
 	if err := json.Unmarshal(body, &raw); err != nil {
-		return nil, ai.NewAIError(ai.CodeProtocolError,
+		return nil, refusalTelemetry{}, ai.NewAIError(ai.CodeProtocolError,
 			fmt.Sprintf("openai: failed to parse response: %v", err), false)
 	}
 	if len(raw.Choices) == 0 {
-		return nil, ai.NewAIError(ai.CodeProtocolError,
+		return nil, refusalTelemetry{}, ai.NewAIError(ai.CodeProtocolError,
 			"openai: response contained no choices", false)
 	}
 
 	choice := raw.Choices[0]
+
+	usage := ChatStepUsage{}
+	if raw.Usage != nil {
+		usage = *raw.Usage
+	}
+
+	if e := ClassifyRefusal("openai", choice.FinishReason, choice.Message.Refusal); e != nil {
+		return nil, refusalTelemetry{
+			finishReason: choice.FinishReason,
+			inputTokens:  usage.PromptTokens,
+			outputTokens: usage.CompletionTokens,
+		}, e
+	}
 
 	// Decode message.content — may be JSON null (assistant w/ tool calls) or a string.
 	text := ""
@@ -606,10 +641,6 @@ func ParseChatStepResponse(body []byte, requestedModel string) (*ai.Response, *a
 		model = requestedModel
 	}
 
-	usage := ChatStepUsage{}
-	if raw.Usage != nil {
-		usage = *raw.Usage
-	}
 	cacheRead := 0
 	if usage.PromptTokensDetails != nil {
 		cacheRead = usage.PromptTokensDetails.CachedTokens
@@ -624,7 +655,7 @@ func ParseChatStepResponse(body []byte, requestedModel string) (*ai.Response, *a
 		Model:                model,
 		ToolCalls:            toolCalls,
 		FinishReason:         finish,
-	}, nil
+	}, refusalTelemetry{}, nil
 }
 
 // hermesToolCallRe matches Hermes-style tool calls, e.g.
@@ -669,6 +700,29 @@ func ExtractHermesToolCalls(s string) []ai.ToolCall {
 		})
 	}
 	return out
+}
+
+// ClassifyRefusal returns a typed, non-retryable error when the response
+// was blocked in-band (Case B): refusal text and/or finish_reason
+// "content_filter" (or "refusal") with no error envelope. Returns nil when
+// neither signal is present so ordinary stop/length/tool_calls pass through
+// untouched.
+func ClassifyRefusal(provider, finishReason, refusalText string) *ai.AIError {
+	hasRefusal := strings.TrimSpace(refusalText) != ""
+	isFilterFinish := finishReason == "content_filter" || finishReason == "refusal"
+	if !hasRefusal && !isFilterFinish {
+		return nil
+	}
+	var msg string
+	switch {
+	case finishReason != "" && hasRefusal:
+		msg = fmt.Sprintf("%s: model refused (finish_reason=%s, refusal=%q)", provider, finishReason, refusalText)
+	case finishReason != "":
+		msg = fmt.Sprintf("%s: model refused (finish_reason=%s)", provider, finishReason)
+	default:
+		msg = fmt.Sprintf("%s: model refused (refusal=%q)", provider, refusalText)
+	}
+	return ai.NewAIError(ai.CodeContentFilter, msg, false)
 }
 
 // MapChatFinishReason converts the OpenAI Chat Completions finish_reason

@@ -39,7 +39,7 @@ func runAccessApprovals(args []string, stdin io.Reader, stdout io.Writer) error 
 	flags.SetOutput(io.Discard)
 	dir := flags.String("state-dir", "", "explicit absolute private local state directory")
 	source := flags.String("source", "", "explicit daneel-local authority")
-	if err := flags.Parse(args); err != nil {
+	if err := parseNormalizedFlags(flags, args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			_, err := fmt.Fprintln(stdout, "Usage: ailang access-approvals --state-dir ABS_PATH --source daneel-local COMMAND\n\nJSON commands: request, get, list, decide, claim, execute, receipt, cancel, reconcile.\nOnly dummy/canary is configured. See docs/internal/access-approvals.md.")
 			return err

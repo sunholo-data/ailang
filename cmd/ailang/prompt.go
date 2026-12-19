@@ -31,7 +31,7 @@ func runPrompt() {
 	sourceFlag := promptFS.String("source", "embedded", "Where to load the prompt from: auto|mcp|embedded (default embedded — current via build, reproducible). auto/mcp fetch the remote MCP copy, which can lag the embedded active version.")
 	helpFlag := promptFS.Bool("help", false, "Show help for prompt command")
 
-	_ = promptFS.Parse(flag.Args()[1:])
+	_ = parseNormalizedFlags(promptFS, flag.Args()[1:])
 
 	if *helpFlag {
 		printPromptHelp()

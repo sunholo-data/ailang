@@ -22,7 +22,7 @@ func pkgAddCommand(args []string) error {
 	subdirFlag := flagSet.String("subdir", "", "Subdirectory within git repo")
 	helpFlag := flagSet.Bool("help", false, "Show help")
 
-	if err := flagSet.Parse(args); err != nil {
+	if err := parseNormalizedFlags(flagSet, args); err != nil {
 		return err
 	}
 
@@ -466,7 +466,7 @@ func pkgLockCommand(args []string) error {
 	dryRunFlag := flagSet.Bool("dry-run", false, "With --refresh-checkpoints: report each dependency's change class and signature diff; write nothing")
 	jsonFlag := flagSet.Bool("json", false, "With --refresh-checkpoints --dry-run: print the report as JSON")
 
-	if err := flagSet.Parse(args); err != nil {
+	if err := parseNormalizedFlags(flagSet, args); err != nil {
 		return err
 	}
 
@@ -623,7 +623,7 @@ func pkgTreeCommand(args []string) error {
 	flagSet := flag.NewFlagSet("tree", flag.ExitOnError)
 	helpFlag := flagSet.Bool("help", false, "Show help")
 
-	if err := flagSet.Parse(args); err != nil {
+	if err := parseNormalizedFlags(flagSet, args); err != nil {
 		return err
 	}
 

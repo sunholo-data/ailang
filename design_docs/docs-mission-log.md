@@ -1799,3 +1799,220 @@ Limited50-issue inventory banked separately with per-issue four-corpus counts; n
 repository sweep or triage claim. No doc request identified in its title filter other than bookkeeping.
 Last3 landings:16 none for restored website bar (compiler grading),15 none (CLI search),8 clause5
 (taxonomy consolidation); not3 consecutive none, so no new regroom ask.
+
+## 18 — 2026-12-11 — docs-16 cloud messaging guide (World, pending verification)
+
+The checkout already contains the Three Camps consolidation, prompt redirects and simplified
+navigation. Shortened the cloud messaging guide by 300 lines. Checked the REST and WebSocket
+authentication rules against daemon_http.go and read_auth.go. Replaced task ID guessing with
+completion correlation using pubsub_completion_handler.go. Checked local heading links.
+
+docs-sync passed on retry and docs-test-benchmarks passed 29/29. The short-only profile stopped
+both Docusaurus builds at nine seconds. The example harness could not create temporary files.
+Direct World checks covered the 39 selected examples (33 ran successfully, six typechecked only).
+The profile lacks Git. No commit or remote CI result. Keep the queue item open.
+
+## 19 — 2026-12-12 — docs-16 website builder integration (World, pending verification)
+
+Replaced the portal example that referenced undefined sitePath and showError with a
+sidecar route table linked to the existing send, poll and streaming instructions.
+Checked correlation and payload fields in pubsub_completion_handler.go and dashboard
+authentication in read_auth.go. Local anchors resolve. Guide 1,044 → 936 lines (−108).
+Navigation unchanged at six navbar items and five sidebar sections, 15 categories,
+145 entries and depth three without generated vendor pages.
+
+World refused long starts for all four commands. In short runs docs-test-benchmarks
+passed 29/29. docs-sync and docusaurus-build timed out at nine seconds on retries.
+verify-examples could not create temporary files. Of its 39 selected programs,
+33 ran successfully through World and six passed type checking only. The profile
+exposes no Git command. No commit or remote CI result. Keep docs-16 open.
+
+## 20 — 2026-12-12 — docs-16 Pub/Sub client setup (World, pending verification)
+
+Replaced the invalid Terraform dynamic filter block with a subscription matching the
+Python consumer. Checked the inbox attribute and ordering key in internal/pubsub/topics.go
+and publisher.go. Explained retention from publication and removed duplicate setup and
+fixed deployment assumptions. Cloud messaging guide 936 → 821 lines (−115). All 22
+local links resolve. Navigation unchanged at six navbar items, five sidebar sections,
+15 categories, 145 entries and depth three excluding generated vendor pages.
+
+World allowed only short runs. docs-sync passed and docs-test-benchmarks passed 29/29.
+Both builds timed out at nine seconds. verify-examples failed at mktemp. Direct runs
+passed for 33 of 39 selected examples. Six passed type checking only (five unavailable
+effects and one missing exported main). The commands reported changes to
+docs/docs/roadmap/index.md and tests/results/summary.txt. Git and Terraform were
+unavailable in this profile. No commit or deploy verification. Keep docs-16 open.
+
+## 21 — 2026-12-12 — docs-16 Pub/Sub push notifications (World, pending verification)
+
+Corrected the truncated Base64 payload in the cloud messaging guide and distinguished
+the Firestore document ID from the Pub/Sub notification ID. Checked the inbox ordering
+key against internal/pubsub/publisher.go and the attributes against topics.go.
+Removed fixed retry and dead-letter assumptions. The guide shrank from 821 to 807
+lines. The decoded JSON matches the curl example and all 22 local links match headings.
+
+World classified all four checks as short-only. docs-sync passed and all 29 benchmark
+tests passed. The build timed out twice at nine seconds. verify-examples failed at
+mktemp and changed tests/results/summary.txt. Direct runs passed for 33 of 39 programs.
+The six others passed type checking only. No Git command was available. Keep docs-16 open.
+
+## 22 — 2026-12-12 — docs-16 cloud inbox routing (World, pending verification)
+
+Replaced a fixed agent roster with registry lookup and linked the coordinator's
+approval policy. Scoped the feedback example to the messaging store and project
+and added --peek. Checked coordinator_agents_list.go, messages.go, messages_crud.go
+and agent_registry_intents.go. The guide shrank from 807 to 708 lines. All 25
+local links match headings.
+
+The profile only allowed short runs. All 29 benchmark tests passed. docs-sync
+and the production build timed out at nine seconds. Reconstructed the interrupted
+design index from source headings and filenames. Restored the test summary after
+mktemp failed in verify-examples. Direct runs passed for 33 of 39 programs and
+the remaining six passed type checking. Git unavailable. Keep docs-16 open.
+
+## 23 — 2026-12-13 — docs-16 direct Firestore publishing (World, pending verification)
+
+Replaced four inconsistent send examples with one Python walkthrough. The
+coordinator reads `inbox_messages` by document ID. The example uses that key
+for both stored IDs and the notification, writes a native timestamp and enables
+publisher ordering. Checked the Firestore mapping and lookup in
+`internal/storage/firestore` and the notification in `internal/pubsub`.
+The guide shrank from 708 to 620 lines. All 23 local links match headings.
+Navigation is unchanged (6 navbar items, 15 static sidebar categories,
+145 static entries, depth 3). The cloud example was not run against GCP.
+
+World allowed only short runs. All 29 benchmark tests passed. Both attempts
+at docs-sync and the production build timed out. The example verifier failed
+at mktemp. Direct runs passed for 33 of 39 programs and the other six passed
+type checking only. Restored and compared the design index and test summary
+with their original contents. Git unavailable. Keep docs-16 open.
+
+## 24 — 2026-12-13 — docs-16 Firestore unread messages (World, pending verification)
+
+Replaced duplicate listeners with a web example that renders the current unread
+list, including existing matches on the first snapshot. Distinguished browser
+Security Rules from server IAM. Checked the collection, inbox and status against
+internal/storage/firestore. The cloud guide shrank from 620 to 588 lines.
+All 24 local links match headings. Navigation unchanged (6 navbar items,
+15 static sidebar categories, 145 static entries, depth 3). No live Firebase test.
+
+World allowed only short runs. docs-sync and 29 benchmark tests passed. Two
+production builds reached the nine-second timeout. verify-examples failed at
+mktemp. Direct runs passed for 33 of 39 programs and six passed type checking
+only. Restored and compared the roadmap index and test summary. Git unavailable.
+Keep docs-16 open.
+
+## 25 — 2026-12-13 — docs-16 Pub/Sub pull listeners (World, pending verification)
+
+Reused one blocking Python listener for message notifications and task events.
+The event example now waits for deliveries and explains how to run both streams.
+Checked the payload and attributes against internal/pubsub and the coordinator
+broadcaster. No live GCP test. The guide shrank from 588 to 565 lines. All 24
+local links resolve. Navigation unchanged (6 navbar items, 15 static sidebar
+categories, 145 static entries, depth 3).
+
+World only allowed short runs. All 29 benchmark tests passed. docs-sync and
+the production build timed out after nine seconds on repeated attempts.
+verify-examples failed at mktemp. Direct runs succeeded for 33 of 39 programs.
+The other six exited 2 and passed type checking. Restored and compared the
+design index and test summary. Git unavailable. Keep docs-16 open.
+
+## 26 — 2026-12-13 — docs-16 dashboard WebSocket events (World, pending verification)
+
+Shortened the cloud messaging guide from 565 to 550 lines. Checked the timestamp,
+event envelope and seven stream types against internal/websocket and the Pub/Sub
+bridge against internal/server/pubsub_events.go. Documented best-effort delivery
+and the difference between WebSocket and Pub/Sub payloads. All 25 local links
+resolve. Navigation unchanged (6 navbar items, 15 static sidebar categories,
+145 static entries, depth 3). No live dashboard test.
+
+World rejected long runs for all four commands. All 29 benchmark tests passed.
+Sync and build timed out at nine seconds on retries. The verifier failed at
+mktemp. Direct IO-only runs passed for 28 programs and the remaining 11
+passed type checking. Sync truncated docs/docs/design-docs.md. Reconstructed
+the index from the generated prefix and source titles and verified the saved
+copy (1,471 documents). Compare that file and tests/results/summary.txt with
+HEAD before committing. No Git access in the profile. Keep docs-16 open.
+
+## 27 — 2026-12-13 — docs-16 Pub/Sub topic prefixes (World, pending verification)
+
+Aligned the cloud messaging guide's Python publisher and both pull listeners
+with AILANG_TOPIC_PREFIX in internal/config/pubsub.go and the naming rules in
+internal/pubsub/{client,topics}.go. Checked the default and ailang-dev names
+against the Terraform example and verified all 26 local links. The guide
+went from 550 to 548 lines. No live cloud test.
+
+World allowed only short runs. Sync passed on retry and 29 benchmark tests
+passed. The build timed out twice during compilation. The example verifier
+could not create temporary files and individual checks hit host timeouts.
+The design index and example summary match their pre-check copies. Git is
+unavailable in this profile. Keep docs-16 open.
+
+## 28 — 2026-12-13 — docs-16 Python client setup (World, pending verification)
+
+The publisher and pull listener now read PROJECT_ID from the same environment.
+Consolidated package, topic prefix and Application Default Credentials guidance
+for local development and Cloud Run. The cloud messaging guide went from 548
+to 539 lines. All 27 local links resolve. No live cloud test.
+
+World only allowed short runs. All 29 benchmark tests passed. Sync timed out
+after generating the design index and the build timed out during compilation
+on both attempts. The verifier could not create temporary files. The design
+index and example summary match their pre-check copies. Git unavailable.
+Keep docs-16 open.
+
+## 29 — 2026-12-14 — 1.0 release accuracy (World, pending verification)
+
+Corrected the release date and installer pin on What AILANG 1.0 Means
+against the v1.0.0 changelog and docs/static/install.sh. Condensed the
+candidate history and replaced the stale baseline forecast with a leaderboard
+link. The page shrank by five lines. Navigation stayed at six navbar items,
+15 static sidebar categories, 145 static entries and depth three.
+
+World allowed only short runs. Docs sync and all 29 benchmark tests passed.
+Both builds timed out during compilation. The example verifier could not
+create temporary files. Of 39 attempted examples, 33 ran directly and six
+passed type checking only (AI, Clock, Rand or a non-main entry point).
+Git was unavailable. Restore tests/results/summary.txt from HEAD before
+committing the page and log.
+
+## 30 — 2026-12-14 — docs-16 messaging search examples (World, pending verification)
+
+Corrected flag order in Agent Messaging and Semantic Caching vs Vector DB.
+The search handler in cmd/ailang/messages_search.go parses flags before
+reading the first positional argument. Trailing flags silently left searches
+at their defaults. Linked Semantic Search to the corrected examples and
+removed the duplicate setup. All three remaining search commands put flags
+first. Net change across the guides was −30 lines. Navigation stayed at six
+navbar items, 15 static sidebar categories, 145 entries and depth three.
+
+World allowed only short runs. All 29 benchmark tests passed. Docs sync
+and the production build timed out. The verifier could not create temporary
+files. Of 39 attempted examples, 33 ran directly and six passed type checking
+only. Git was unavailable. Restore tests/results/summary.txt from HEAD and
+review sync outputs before committing the three guides and this log.
+
+## 31 — 2026-12-15 — docs-16 package notification preview (World, pending verification)
+
+Updated Agent Messaging to put flags before the package name and preview
+the summary and recipients before sending. Checked the example against
+cmd/ailang/pkg_msg.go and pkg_notify_upgrade_test.go. The CLI help still
+shows a trailing flag. A trailing `--dry-run` can send a real notice.
+
+World restricted all four checks to short runs. All 29 benchmark tests
+passed. Docs sync and both production build attempts timed out. The example
+verifier could not create temporary files. Of 39 attempted examples, 33 ran
+directly and six passed type checking only. Restored the design-doc index
+and verifier summary to their pre-run contents. Git was unavailable.
+
+## 32 — 2026-12-15 — docs-16 envelope search and triage (World, pending verification)
+
+Replaced mixed send/search flags and a shell pipe in Agent Messaging with
+single-field commands. Checked the five fields, the 200-message limit and
+the flat-list fallback against cmd/ailang and internal/messaging.
+
+The profile rejected all four long runs. In short runs, 29 benchmark tests
+passed. Docs sync and both builds timed out. The verifier could not create
+temporary files. Of 39 attempted examples, 33 ran directly and six passed
+type checking only. Restored the design index and verifier summary. Git
+was unavailable. Keep docs-16 open.

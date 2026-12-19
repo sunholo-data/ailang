@@ -74,7 +74,7 @@ func axiomsCommand() {
 	compactFlag := fs.Bool("compact", false, "Compact output (no details)")
 	helpFlag := fs.Bool("help", false, "Show help")
 
-	_ = fs.Parse(flag.Args()[1:])
+	_ = parseNormalizedFlags(fs, flag.Args()[1:])
 
 	if *helpFlag {
 		printAxiomsHelp()

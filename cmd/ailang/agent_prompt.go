@@ -17,7 +17,7 @@ func runAgentPrompt() {
 	infoFlag := fs.Bool("info", false, "Show metadata for specified version")
 	helpFlag := fs.Bool("help", false, "Show help for agent-prompt command")
 
-	_ = fs.Parse(flag.Args()[1:])
+	_ = parseNormalizedFlags(fs, flag.Args()[1:])
 
 	if *helpFlag {
 		printAgentPromptHelp()

@@ -508,7 +508,7 @@ def verify_dataset(dataset_dir: str, report_out: str | None = None, tokenizer: A
     with open(out_path, "w", encoding="utf-8") as fh: json.dump(report, fh, indent=2)
     return report
 
-def compute_chunked_masked_ce_loss(hidden_states: Any, labels: Any, lm_head: Callable[[Any], Any], chunk_size: int = 1024) -> Any:
+def compute_chunked_masked_ce_loss(hidden_states: Any, labels: Any, lm_head: Callable[[Any], Any], chunk_size: int = 256) -> Any:
     """Exact causal LM cross-entropy over active (label != -100) tokens in bounded-VRAM chunks."""
     import torch
     import torch.nn.functional as F
@@ -537,7 +537,7 @@ def compute_chunked_masked_ce_loss(hidden_states: Any, labels: Any, lm_head: Cal
     return total_loss / float(n_act)
 
 
-def _install_chunked_masked_lm_loss(raw_model: Any, chunk_size: int = 1024) -> None:
+def _install_chunked_masked_lm_loss(raw_model: Any, chunk_size: int = 256) -> None:
     """Avoid materializing [B, 26375, 248320] FP32 logits (48 GiB) during training/eval."""
     if not (hasattr(raw_model, "model") and hasattr(raw_model, "lm_head")) or hasattr(raw_model, "_orig_unpatched_forward"):
         return
@@ -600,14 +600,149 @@ def _copy_missing_repo_assets(base_model: str, dest_dir: str) -> None:
             shutil.copy2(s_path, d_path)
 
 
-def _load_hf_causal_or_vlm(model_id: str, **kwargs: Any) -> Any:
+def build_qwen4_gpu_device_map(skel: Any, n_gpus: int) -> dict[str, Any]:
+    """Build balanced multi-GPU device_map keeping all 40 layers on CUDA and PLE ngram_embedding + unused visual on CPU."""
+    dmap: dict[str, Any] = {}
+    mod_dict = dict(skel.named_modules())
+
+    if "model.visual" in mod_dict:
+        dmap["model.visual"] = "cpu"
+    lm_prefix = "model.language_model" if "model.language_model" in mod_dict else ("model" if "model" in mod_dict else "")
+    lm_mod = mod_dict.get(lm_prefix)
+    if lm_mod is not None:
+        layers_mod = dict(lm_mod.named_children()).get("layers")
+        num_layers = len(layers_mod) if layers_mod is not None and hasattr(layers_mod, "__len__") else 0
+        # Give GPU 0 one extra decoder layer when n_gpus >= 2 to balance lm_head + CE loss on the last GPU.
+        first_gpu_extra = 1 if (n_gpus == 2 and num_layers >= 8) else 0
+        split_0 = (num_layers // 2) + first_gpu_extra
+        for child_name, child_mod in lm_mod.named_children():
+            full_child = f"{lm_prefix}.{child_name}" if lm_prefix else child_name
+            if child_name != "layers":
+                dev = 0 if child_name in ("embed_tokens", "rotary_emb") else max(0, n_gpus - 1)
+                dmap[full_child] = dev
+                continue
+            for idx, layer_mod in enumerate(child_mod):
+                dev = (0 if idx < split_0 else 1) if (n_gpus == 2 and num_layers >= 8) else ((idx * n_gpus) // max(1, num_layers))
+                layer_path = f"{full_child}.{idx}"
+                layer_children = dict(layer_mod.named_children())
+                if "ple" not in layer_children:
+                    dmap[layer_path] = dev
+                    continue
+                for l_cname, l_cmod in layer_children.items():
+                    if l_cname != "ple":
+                        dmap[f"{layer_path}.{l_cname}"] = dev
+                        continue
+                    for ple_cname, ple_cmod in l_cmod.named_children():
+                        ple_cpath = f"{layer_path}.ple.{ple_cname}"
+                        if ple_cname != "ple_embedding":
+                            dmap[ple_cpath] = dev
+                        else:
+                            for emb_cname, _ in ple_cmod.named_children():
+                                dmap[f"{ple_cpath}.{emb_cname}"] = "cpu" if emb_cname == "ngram_embedding" else dev
+                            for buf_name, _ in ple_cmod.named_buffers(recurse=False):
+                                dmap[f"{ple_cpath}.{buf_name}"] = dev
+    for top_name, _ in skel.named_children():
+        if top_name != "model" and top_name not in dmap:
+            dmap[top_name] = max(0, n_gpus - 1)
+    return dmap
+
+
+def _materialize_offloaded_module_on_cpu(root_mod: Any) -> int:
+    """Materialize any meta tensors from accelerate's cpu weights_map onto real CPU RAM and strip AlignDevicesHook."""
+    import torch
+    from accelerate.hooks import remove_hook_from_module
+
+    count = 0
+    for sub in root_mod.modules():
+        hook = getattr(sub, "_hf_hook", None)
+        w_map = getattr(hook, "weights_map", None) if hook is not None else None
+        if w_map is not None:
+            for p_key, p_val in list(sub._parameters.items()):
+                if p_val is not None and p_val.device.type == "meta" and p_key in w_map:
+                    sub._parameters[p_key] = torch.nn.Parameter(w_map[p_key].detach().to("cpu"), requires_grad=False)
+            for b_key, b_val in list(sub._buffers.items()):
+                if b_val is not None and b_val.device.type == "meta" and b_key in w_map:
+                    sub._buffers[b_key] = w_map[b_key].detach().to("cpu")
+        remove_hook_from_module(sub, recurse=False)
+        for p_key, p_val in list(sub._parameters.items()):
+            if p_val is not None:
+                if p_val.device.type == "meta":
+                    raise RuntimeError(f"offloaded parameter {p_key} remained on meta device")
+                if p_val.device.type != "cpu":
+                    sub._parameters[p_key] = torch.nn.Parameter(p_val.detach().to("cpu"), requires_grad=False)
+                else:
+                    p_val.requires_grad_(False)
+                count += int(sub._parameters[p_key].numel())
+        for b_key, b_val in list(sub._buffers.items()):
+            if b_val is not None and b_val.device.type not in ("cpu", "meta"):
+                sub._buffers[b_key] = b_val.detach().to("cpu")
+    return count
+
+
+def _pin_ple_embeddings_to_cpu_without_onload(raw_model: Any) -> int:
+    """Materialize PLE ngram_embedding & frozen visual tower in CPU RAM & strip AlignDevicesHook."""
+    import torch
+    from accelerate.hooks import remove_hook_from_module
+
+    pinned = 0
+    mod_dict = dict(raw_model.named_modules())
+    vis_mod = mod_dict.get("model.visual")
+    if vis_mod is not None:
+        pinned += _materialize_offloaded_module_on_cpu(vis_mod)
+
+    for mod_name, mod in list(mod_dict.items()):
+        if not mod_name.endswith(".ple_embedding"):
+            continue
+        parent_ple = mod_dict.get(mod_name.rsplit(".", 1)[0])
+        layer_dev = None
+        if parent_ple is not None:
+            for p in parent_ple.parameters(recurse=True):
+                if p.device.type == "cuda":
+                    layer_dev = p.device
+                    break
+        if layer_dev is None and torch.cuda.is_available():
+            layer_dev = torch.device("cuda:0")
+
+        ngram_emb = getattr(mod, "ngram_embedding", None)
+        if ngram_emb is not None:
+            pinned += _materialize_offloaded_module_on_cpu(ngram_emb)
+
+        remove_hook_from_module(mod, recurse=False)
+        if layer_dev is not None:
+            for b_key, b_val in list(mod._buffers.items()):
+                if b_val is not None and b_val.device != layer_dev:
+                    mod._buffers[b_key] = b_val.to(layer_dev)
+    for p_name, p_val in raw_model.named_parameters():
+        if p_val.device.type == "meta":
+            raise RuntimeError(f"parameter {p_name} unexpectedly remained on meta device after load")
+    return pinned
+
+
+def _resolve_hf_model_cls(model_id: str) -> tuple[Any, Any]:
     import transformers
     from transformers import AutoConfig, AutoModelForCausalLM
     cfg = AutoConfig.from_pretrained(model_id, trust_remote_code=True)
     archs = getattr(cfg, "architectures", None) or []
     if any(str(a).endswith("ForConditionalGeneration") for a in archs) and hasattr(transformers, "AutoModelForImageTextToText"):
-        return transformers.AutoModelForImageTextToText.from_pretrained(model_id, **kwargs)
-    return AutoModelForCausalLM.from_pretrained(model_id, **kwargs)
+        return cfg, transformers.AutoModelForImageTextToText
+    return cfg, AutoModelForCausalLM
+
+
+def _load_hf_causal_or_vlm(model_id: str, **kwargs: Any) -> Any:
+    from transformers import PreTrainedModel
+    if "use_kernels" in inspect.signature(PreTrainedModel.from_pretrained).parameters:
+        kwargs.setdefault("use_kernels", False)
+    _, auto_cls = _resolve_hf_model_cls(model_id)
+    return auto_cls.from_pretrained(model_id, **kwargs)
+
+
+def _ensure_optional_tokenizer_deps() -> None:
+    """Stub SGLang-only xgrammar hook if wheel absent so HF check_imports() never aborts."""
+    import importlib.util, types
+    if importlib.util.find_spec("xgrammar") is None and "xgrammar" not in sys.modules:
+        mod = types.ModuleType("xgrammar")
+        mod.TokenizerInfo = object  # type: ignore[attr-defined]
+        sys.modules["xgrammar"] = mod
 
 
 def run_training(args: argparse.Namespace) -> dict[str, Any]:
@@ -616,14 +751,15 @@ def run_training(args: argparse.Namespace) -> dict[str, Any]:
     from peft import LoraConfig, PeftModel, get_peft_model, prepare_model_for_kbit_training
     from transformers import AutoProcessor, AutoTokenizer, BitsAndBytesConfig, Trainer, TrainingArguments
 
+    _ensure_optional_tokenizer_deps()
     tok = ensure_qwen4_thinking_template(AutoTokenizer.from_pretrained(args.base_model, trust_remote_code=True))
     tok.pad_token_id = tok.eos_token_id if tok.pad_token_id is None else tok.pad_token_id
     os.makedirs(args.output_dir, exist_ok=True)
     if verify_dataset(args.dataset, os.path.join(args.output_dir, "mask_audit_report.json"), tok, args.max_seq_length)["violation_count"]:
         raise RuntimeError("mask parity audit failed before GPU training")
-    train_enc = [render_and_mask_episode(r, tok, args.max_seq_length, verify_parity=False) for r in _load_jsonl(os.path.join(args.dataset, "train.jsonl"))]
+    train_enc = [e for e in (render_and_mask_episode(r, tok, args.max_seq_length, verify_parity=False) for r in _load_jsonl(os.path.join(args.dataset, "train.jsonl"))) if any(l != IGNORE_INDEX for l in e["labels"])]
     valid_path = os.path.join(args.dataset, "valid.jsonl")
-    valid_enc = [render_and_mask_episode(r, tok, args.max_seq_length, verify_parity=False) for r in _load_jsonl(valid_path)] if os.path.exists(valid_path) else []
+    valid_enc = [e for e in (render_and_mask_episode(r, tok, args.max_seq_length, verify_parity=False) for r in _load_jsonl(valid_path)) if any(l != IGNORE_INDEX for l in e["labels"])] if os.path.exists(valid_path) else []
 
     raw_base_model = None
     if args.use_unsloth:
@@ -632,19 +768,28 @@ def run_training(args: argparse.Namespace) -> dict[str, Any]:
         if "gguf_packed" in inspect.signature(FastLanguageModel.from_pretrained).parameters: kw["gguf_packed"] = True
         model, tok = FastLanguageModel.from_pretrained(**kw); ensure_qwen4_thinking_template(tok)
     elif args.bf16_lora:
+        from accelerate import init_empty_weights
         n_gpus = torch.cuda.device_count()
-        max_mem: dict[Any, str] | None = None
+        dmap: Any = "auto"
         if n_gpus >= 1:
-            max_mem = {i: f"{max(8, int(torch.cuda.get_device_properties(i).total_memory / (1024**3)) - 4)}GiB" for i in range(n_gpus)}
-            max_mem["cpu"] = "240GiB"
-            print(f"[bf16-lora] sharding across {n_gpus} GPUs with max_memory={max_mem}", flush=True)
+            cfg_obj, auto_cls = _resolve_hf_model_cls(args.base_model)
+            with init_empty_weights():
+                skel = auto_cls.from_config(cfg_obj, trust_remote_code=True)
+            dmap = build_qwen4_gpu_device_map(skel, n_gpus)
+            del skel
+            print(f"[bf16-lora] explicit {n_gpus}-GPU device_map entries={len(dmap)} cpu_keys={[k for k, v in dmap.items() if v == 'cpu']}", flush=True)
         raw_base_model = _load_hf_causal_or_vlm(
-            args.base_model, dtype=torch.bfloat16, device_map="auto", max_memory=max_mem, trust_remote_code=True
+            args.base_model, dtype=torch.bfloat16, device_map=dmap, trust_remote_code=True
         )
+        pinned_ple = _pin_ple_embeddings_to_cpu_without_onload(raw_base_model)
+        print(f"[bf16-lora] pinned_cpu_ple_params={pinned_ple:,} hf_device_map={getattr(raw_base_model, 'hf_device_map', None)}", flush=True)
+        for p_name, p_obj in raw_base_model.named_parameters():
+            if ".mlp.experts." in p_name and p_obj.device.type != "cuda":
+                raise RuntimeError(f"MoE expert tensor {p_name} was placed on {p_obj.device} instead of CUDA")
         raw_base_model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
         if hasattr(raw_base_model, "enable_input_require_grads"):
             raw_base_model.enable_input_require_grads()
-        _install_chunked_masked_lm_loss(raw_base_model, chunk_size=1024)
+        _install_chunked_masked_lm_loss(raw_base_model, chunk_size=256)
         model = raw_base_model
     else:
         bnb = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=torch.bfloat16, bnb_4bit_use_double_quant=True)
@@ -652,7 +797,7 @@ def run_training(args: argparse.Namespace) -> dict[str, Any]:
             args.base_model, quantization_config=bnb, dtype=torch.bfloat16, device_map="auto", trust_remote_code=True
         )
         model = prepare_model_for_kbit_training(raw_base_model, use_gradient_checkpointing=True)
-        _install_chunked_masked_lm_loss(raw_base_model, chunk_size=1024)
+        _install_chunked_masked_lm_loss(raw_base_model, chunk_size=256)
 
     peft_cfg = configure_qwen_peft_targets(model.named_modules(), model.named_parameters())
     print(f"[arch] is_moe={peft_cfg['is_moe']} frozen_ple_params={peft_cfg['frozen_ple_param_count']:,} total_params={peft_cfg['total_param_count']:,} "
@@ -685,13 +830,16 @@ def run_training(args: argparse.Namespace) -> dict[str, Any]:
     grad_cb = _make_grad_check_callback(peft_cfg["is_moe"], peft_cfg["has_deltanet"], os.path.join(args.output_dir, "loss_log.jsonl"))
     effective_max_steps = -1 if args.num_train_epochs and args.num_train_epochs > 0 else args.max_steps
     effective_save_steps = args.save_steps if args.save_steps and args.save_steps > 0 else max(25, args.max_steps if args.max_steps > 0 else 100)
+    import importlib.util
+    optim_name = "paged_adamw_8bit" if importlib.util.find_spec("bitsandbytes") is not None else "adamw_torch"
+    print(f"[optim] selected optimizer={optim_name}", flush=True)
     warmup_n = min(25, max(1, (effective_max_steps // 10) if effective_max_steps > 0 else 25))
     t_args = TrainingArguments(
         output_dir=args.output_dir, max_steps=effective_max_steps,
         num_train_epochs=args.num_train_epochs if args.num_train_epochs and args.num_train_epochs > 0 else 1.0,
         per_device_train_batch_size=args.per_device_train_batch_size,
         gradient_accumulation_steps=args.gradient_accumulation_steps, learning_rate=args.learning_rate,
-        lr_scheduler_type="cosine", warmup_steps=warmup_n, max_grad_norm=1.0, bf16=True,
+        optim=optim_name, lr_scheduler_type="cosine", warmup_steps=warmup_n, max_grad_norm=1.0, bf16=True,
         gradient_checkpointing=True, gradient_checkpointing_kwargs={"use_reentrant": False},
         prediction_loss_only=True, logging_steps=1, save_steps=effective_save_steps, save_total_limit=3,
         eval_strategy="steps" if valid_enc else "no", eval_steps=effective_save_steps if valid_enc else None,

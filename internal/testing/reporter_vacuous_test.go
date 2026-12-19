@@ -46,7 +46,7 @@ func TestReporter_VacuousPropertyDetails(t *testing.T) {
 	if !strings.Contains(human, "no generator for parameter p: Point") {
 		t.Fatalf("missing skip reason in human report:\n%s", human)
 	}
-	if !strings.Contains(human, "1 properties never ran") {
+	if !strings.Contains(human, "1 properties never ran an in-contract case") {
 		t.Fatalf("missing vacuous summary in human report:\n%s", human)
 	}
 	if strings.Contains(human, "All tests passed!") {

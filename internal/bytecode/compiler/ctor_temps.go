@@ -114,41 +114,77 @@ func absorbTemps(run []stmt.Stmt, s stmt.Stmt) (stmt.Stmt, bool) {
 	return out, true
 }
 
+// maxCtorInlineCallDepth bounds how many nested call/op layers inside a
+// constructor element inlineCtorTemps will inline. Keeping it small lets
+// large list/record/ADT literals of nested calls (e.g. wrap(add2(a, b), ...))
+// inline all element temps into O(1) registers (#2310) without turning a
+// 100-deep call chain into a 200-register call-frame stack.
+const maxCtorInlineCallDepth = 6
+
 // ctorSubst replaces temp reads in constructor positions. used records the
 // substituted temps in evaluation-completion order (a temp nested inside
 // another temp's value completes first, as it did when declared first). Any
-// temp read outside a constructor position marks the substitution bad.
+// temp read outside a supported position, or moved across an opaque
+// non-atomic expression, marks the substitution bad.
 type ctorSubst struct {
-	vals map[string]stmt.Expr
-	used []string
-	bad  bool
+	vals          map[string]stmt.Expr
+	used          []string
+	bad           bool
+	inCtor        bool
+	callDepth     int
+	sawSideEffect bool
 }
 
-// expr walks the constructor spine of e. Leaves that are not constructors
-// are kept as written; they must not read a temp of the run.
+// expr walks the constructor spine of e (and bounded call/op trees inside a
+// constructor element). Leaves that are not supported are kept as written;
+// they must not read a temp of the run.
 func (c *ctorSubst) expr(e stmt.Expr) stmt.Expr {
+	return c.exprWithOrigin(e, false)
+}
+
+func (c *ctorSubst) exprWithOrigin(e stmt.Expr, fromSubst bool) stmt.Expr {
 	switch x := e.(type) {
 	case stmt.VarRef:
 		if val, ok := c.vals[x.Name]; ok {
+			if c.sawSideEffect {
+				c.bad = true
+				return x
+			}
 			delete(c.vals, x.Name)
-			inner := c.expr(val)
+			inner := c.exprWithOrigin(val, true)
 			c.used = append(c.used, x.Name)
 			return inner
 		}
 		return x
+	case stmt.LitInt, stmt.LitFloat, stmt.LitBool, stmt.LitString, stmt.LitUnit, stmt.GlobalRef:
+		return x
 	case stmt.ListLit:
+		prev := c.inCtor
+		c.inCtor = true
 		x.Elems = c.exprs(x.Elems)
+		c.inCtor = prev
 		return x
 	case stmt.ArrayLit:
+		prev := c.inCtor
+		c.inCtor = true
 		x.Elems = c.exprs(x.Elems)
+		c.inCtor = prev
 		return x
 	case stmt.TupleLit:
+		prev := c.inCtor
+		c.inCtor = true
 		x.Elems = c.exprs(x.Elems)
+		c.inCtor = prev
 		return x
 	case stmt.ADTConstructor:
+		prev := c.inCtor
+		c.inCtor = true
 		x.Args = c.exprs(x.Args)
+		c.inCtor = prev
 		return x
 	case stmt.RecordLit:
+		prev := c.inCtor
+		c.inCtor = true
 		// compileRecordLit evaluates fields in sorted name order.
 		idx := make([]int, len(x.Fields))
 		for i := range idx {
@@ -160,7 +196,77 @@ func (c *ctorSubst) expr(e stmt.Expr) stmt.Expr {
 			fields[i].Value = c.expr(fields[i].Value)
 		}
 		x.Fields = fields
+		c.inCtor = prev
 		return x
+	case stmt.Call:
+		if c.inCtor && c.callDepth < maxCtorInlineCallDepth {
+			c.callDepth++
+			x.Func = c.expr(x.Func)
+			x.Args = c.exprs(x.Args)
+			c.callDepth--
+			if !fromSubst {
+				c.sawSideEffect = true
+			}
+			return x
+		}
+	case stmt.BuiltinCall:
+		if c.inCtor && c.callDepth < maxCtorInlineCallDepth {
+			c.callDepth++
+			x.Args = c.exprs(x.Args)
+			c.callDepth--
+			if !fromSubst {
+				c.sawSideEffect = true
+			}
+			return x
+		}
+	case stmt.BinOp:
+		// Short-circuit ops skip Right; OpGt/OpGte swap operands in compileCmp.
+		if c.inCtor && c.callDepth < maxCtorInlineCallDepth &&
+			x.Op != stmt.OpAnd && x.Op != stmt.OpOr &&
+			x.Op != stmt.OpGt && x.Op != stmt.OpGte {
+			c.callDepth++
+			x.Left = c.expr(x.Left)
+			x.Right = c.expr(x.Right)
+			c.callDepth--
+			if !fromSubst {
+				c.sawSideEffect = true
+			}
+			return x
+		}
+	case stmt.UnOp:
+		if c.inCtor && c.callDepth < maxCtorInlineCallDepth {
+			c.callDepth++
+			x.Operand = c.expr(x.Operand)
+			c.callDepth--
+			if !fromSubst {
+				c.sawSideEffect = true
+			}
+			return x
+		}
+	case stmt.FieldAccess:
+		if c.inCtor && c.callDepth < maxCtorInlineCallDepth {
+			c.callDepth++
+			x.Record = c.expr(x.Record)
+			c.callDepth--
+			if !fromSubst {
+				c.sawSideEffect = true
+			}
+			return x
+		}
+	case stmt.Cons:
+		if c.inCtor && c.callDepth < maxCtorInlineCallDepth {
+			c.callDepth++
+			x.Head = c.expr(x.Head)
+			x.Tail = c.expr(x.Tail)
+			c.callDepth--
+			if !fromSubst {
+				c.sawSideEffect = true
+			}
+			return x
+		}
+	}
+	if !fromSubst {
+		c.sawSideEffect = true
 	}
 	if c.readsRun(e) {
 		c.bad = true

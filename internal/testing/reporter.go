@@ -252,7 +252,7 @@ func (r *Reporter) reportSummaryHuman(result *SuiteResult) {
 		fmt.Fprintf(r.writer, "%s %s\n",
 			r.color(colorRed, "✗"),
 			r.color(colorBold, fmt.Sprintf(
-				"%d properties never ran (no generator) — use --allow-skips to permit",
+				"%d properties never ran an in-contract case (no generator or unreachable contract) — use --allow-skips to permit",
 				result.VacuousSkips)))
 	case result.Success():
 		// ran>0 && failed==0 (may include skips)

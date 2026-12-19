@@ -40,7 +40,7 @@ func runMessagesImportGitHub(args []string) {
 	githubUser := fs.String("github-user", "", "Override expected GitHub user (bypass config.expected_user)")
 	routeByLabel := fs.Bool("route-by-label", true, "Route issues with coordinator:* labels to coordinator inbox")
 
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())
 		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
@@ -309,7 +309,7 @@ func runMessagesGitHubSync(args []string) {
 	repo := fs.String("repo", "", "GitHub repo (owner/repo) - overrides message's repo")
 	githubUser := fs.String("github-user", "", "Override expected GitHub user (bypass config.expected_user)")
 
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
 		os.Exit(1)
 	}

@@ -182,11 +182,11 @@ export func main() -> int ! {} { 0 }
 	}
 }
 
-// TestRunRequiresProperty_OutOfContractReportsSkip (M-DX26 Phase 5.2) — a
-// `requires` that random inputs frequently violate (e.g. `x >= 0`) should report
-// Skip with the offending input, not Fail (the function isn't being called and
-// the inputs are simply out-of-contract).
-func TestRunRequiresProperty_OutOfContractReportsSkip(t *testing.T) {
+// TestRunRequiresProperty_ReachableDomainRetriesAndPasses (#1921) — a `requires`
+// clause that rejects some generated inputs (e.g. `x >= 0`, ~50% acceptance)
+// discards out-of-contract draws and keeps generating until 100 in-contract
+// cases pass, recording honest TestsRun / DiscardedInputs / GeneratedInputs.
+func TestRunRequiresProperty_ReachableDomainRetriesAndPasses(t *testing.T) {
 	src := `module ensures_test
 
 export pure func absolute(x: int) -> int
@@ -203,14 +203,62 @@ export func main() -> int ! {} { 0 }
 	}
 
 	pr := result.Properties[0]
-	if pr.Status != StatusSkip {
-		t.Errorf("Expected StatusSkip for unsatisfiable `requires { x >= 0 }`, got %v (error: %s)", pr.Status, pr.Error)
+	if pr.Status != StatusPass {
+		t.Fatalf("Expected StatusPass for reachable `requires { x >= 0 }`, got %v (error: %s)", pr.Status, pr.Error)
 	}
-	if !strings.Contains(pr.Error, "requires not satisfied") {
-		t.Errorf("Expected 'requires not satisfied' in error, got: %s", pr.Error)
+	if pr.TestsRun != requiredAccepted {
+		t.Errorf("Expected TestsRun=%d, got %d", requiredAccepted, pr.TestsRun)
 	}
-	if !strings.Contains(pr.Error, "x=") {
-		t.Errorf("Expected counterexample to include 'x=', got: %s", pr.Error)
+	if pr.DiscardedInputs <= 0 {
+		t.Errorf("Expected DiscardedInputs > 0 for `requires { x >= 0 }`, got %d", pr.DiscardedInputs)
+	}
+	if pr.GeneratedInputs != pr.TestsRun+pr.DiscardedInputs {
+		t.Errorf("Expected GeneratedInputs (%d) == TestsRun (%d) + DiscardedInputs (%d)",
+			pr.GeneratedInputs, pr.TestsRun, pr.DiscardedInputs)
+	}
+	if result.VacuousSkips != 0 {
+		t.Errorf("Expected VacuousSkips=0, got %d", result.VacuousSkips)
+	}
+}
+
+// TestRunRequiresProperty_UnreachableDomainSkipsVacuously (#1921) — an
+// unsatisfiable `requires` clause exhausts maxAttempts with 0 accepted cases,
+// reports StatusSkip/SkipKindOutOfContract with honest counters, increments
+// VacuousSkips, and makes a mixed suite (with a passing sibling test) non-green.
+func TestRunRequiresProperty_UnreachableDomainSkipsVacuously(t *testing.T) {
+	src := `module ensures_test
+
+export pure func impossible(x: int) -> int
+  requires { x > 1000 && x < -1000 }
+{
+  x
+}
+
+test "sibling" { true }
+
+export func main() -> int ! {} { 0 }
+`
+	result := runEnsuresFromSource(t, src)
+	if len(result.Properties) == 0 {
+		t.Fatalf("Expected at least one property result, got 0")
+	}
+
+	pr := result.Properties[0]
+	if pr.Status != StatusSkip || pr.SkipKind != SkipKindOutOfContract {
+		t.Fatalf("Expected skip/%s, got %s/%q (error: %s)", SkipKindOutOfContract, pr.Status, pr.SkipKind, pr.Error)
+	}
+	if pr.TestsRun != 0 || pr.GeneratedInputs != maxAttempts || pr.DiscardedInputs != maxAttempts {
+		t.Errorf("counters = tests_run:%d generated:%d discarded:%d, want 0/%d/%d",
+			pr.TestsRun, pr.GeneratedInputs, pr.DiscardedInputs, maxAttempts, maxAttempts)
+	}
+	if !strings.HasPrefix(pr.Error, "unverified:") {
+		t.Errorf("Expected 'unverified:' prefix in error, got: %s", pr.Error)
+	}
+	if result.VacuousSkips != 1 {
+		t.Errorf("Expected VacuousSkips=1, got %d", result.VacuousSkips)
+	}
+	if result.Success() {
+		t.Errorf("Expected suite with zero-executed requires skip to have Success()=false")
 	}
 }
 

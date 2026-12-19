@@ -58,7 +58,7 @@ func chainsStatsCommand() {
 	costPerVerifiedSuccess := fs.Bool("cost-per-verified-success", false, "Compute the frozen-cohort cost-per-verified-success KPI (M-COST-PER-SUCCESS-KPI)")
 	baseline := fs.String("baseline", "", "Frozen cohort baseline id/source_ref prefix for --cost-per-verified-success (e.g. 'v1.0')")
 	remote := fs.String("remote", "", "Read from this observatory storage mode (gcp). Default: the plane's observatory store ($AILANG_STORAGE_OBSERVATORY, else $AILANG_STORAGE)")
-	fs.Parse(flag.Args()[2:])
+	parseNormalizedFlags(fs, flag.Args()[2:])
 
 	// M-COST-PER-SUCCESS-KPI: the headline KPI is its own strict surface. It
 	// reuses the observatory rollup (never recomputes cost) and emits the exact

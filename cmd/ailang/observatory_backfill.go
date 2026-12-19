@@ -19,7 +19,7 @@ func observatoryBackfillCommand() {
 	verbose := fs.Bool("verbose", false, "Show detailed output for each span linked")
 
 	// Skip "ailang observatory backfill" args
-	if err := fs.Parse(os.Args[3:]); err != nil {
+	if err := parseNormalizedFlags(fs, os.Args[3:]); err != nil {
 		fmt.Fprintf(os.Stderr, "Error parsing flags: %v\n", err)
 		os.Exit(1)
 	}
@@ -83,7 +83,7 @@ func observatoryCleanupCommand() {
 	verbose := fs.Bool("verbose", false, "Show detailed output for each category")
 
 	// Skip "ailang observatory cleanup" args
-	if err := fs.Parse(os.Args[3:]); err != nil {
+	if err := parseNormalizedFlags(fs, os.Args[3:]); err != nil {
 		fmt.Fprintf(os.Stderr, "Error parsing flags: %v\n", err)
 		os.Exit(1)
 	}
