@@ -129,7 +129,6 @@ func (p *Parser) parseBasePattern() ast.Pattern {
 		)
 		return &ast.WildcardPattern{Pos: p.curPos()}
 	}
-	return nil
 }
 
 // parseConstructorPattern parses `name(args)` with the cursor at `(`; pos is
