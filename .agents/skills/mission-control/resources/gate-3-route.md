@@ -55,20 +55,28 @@ because it is a routing-policy change on a shared file. Mission-independent: eve
 reads the same rotation list and the same reviewer defaults. The tell: you are about to abandon or
 force-pass a doc whose reviewers gave you a concrete fix, and the only reason is a budget line.
 
-**Spawn pattern (heavy roles) — run the resolver, follow its output VERBATIM.** For each role run
-`tools/launchd/resolve-role-spawn.sh <role> [<design-doc>]`. Its output is exactly one line,
-`<path> <value> <reason-token>`; do not second-guess it. `agent-tool <alias>` → spawn
-`Agent(subagent_type="general-purpose", model="<alias>", …)`. `recipe <provider:model>` → the
-Agent tool is NOT a valid path for that role; use the cross-provider recipe below.
-`reroute <alias> generator-equals-judge` → spawn the named re-route target and say so in the
-Gate-4 row. The target is the first entry of `$MISSION_EVALUATOR_FALLBACK` that is in ration and
-not the executor's model family (bare aliases and `claude:` entries count, since Anthropic is up);
-with none, the resolver emits `refuse fail-closed:evaluator-collision-no-fallback`.
-`reroute <provider:model> anthropic-unavailable` (D-FLEET-24 A; only when the driver set
-`MISSION_ANTHROPIC_AVAILABLE=0`, i.e. a codex or pi controller, and the role is a bare alias) → the
-first entry of `$MISSION_<ROLE>_FALLBACK` that is provider-pinned, not `claude:`, in ration, and
-(evaluator only) not the executor's model family; run it under its own lane recipe, not the Agent
-tool, and name the reroute in the Gate-4 row. `refuse fail-closed:anthropic-unavailable-no-fallback`
+**Spawn pattern (heavy roles) — run the resolver, follow its output VERBATIM.** Run
+`tools/launchd/resolve-role-spawn.sh <role>`, appending `<design-doc>` only for the planner.
+The evaluator defaults to judging the executor. When judging another role's work, pass
+`--generator <role>` for that one author (`planner`, `designer` or `executor`). For a plan,
+including a planner-only fire, run `tools/launchd/resolve-role-spawn.sh evaluator --generator planner`.
+If the spawn hook denies that judge (`deny:generator-equals-judge`: the hook compares the evaluator
+pin to the executor by exact string and cannot see `--generator`), record the denial in Gate 4
+and spawn the first PROVIDER-PINNED (`provider:model`) entry of `$MISSION_EVALUATOR_FALLBACK` that
+is in ration and outside the author's family, under its own lane recipe. Skip bare aliases there:
+the hook keys on the pin, not on the requested model, so it denies every Agent-tool evaluator
+spawn in that state. Never override the hook, and never land without a judge.
+Follow the single output line verbatim. `agent-tool <alias>` → spawn
+`Agent(subagent_type="general-purpose", model="<alias>", …)`. For `recipe <provider:model>`,
+use the cross-provider recipe below.
+`reroute <target> generator-equals-judge` → spawn the named target and record it in Gate 4.
+It is the first in-ration entry of `$MISSION_EVALUATOR_FALLBACK` outside the author's model
+family, including bare aliases and `claude:` entries while Anthropic is up. With none, expect
+`refuse fail-closed:evaluator-collision-no-fallback`.
+`reroute <provider:model> anthropic-unavailable` (D-FLEET-24 A, bare alias with
+`MISSION_ANTHROPIC_AVAILABLE=0`) → use the named provider's recipe and record it in Gate 4.
+This is the first in-ration provider pin outside `claude:` in `$MISSION_<ROLE>_FALLBACK`,
+excluding the author's family for evaluators. `refuse fail-closed:anthropic-unavailable-no-fallback`
 is an ordinary `refuse`. `refuse …` → that role is a routing **FAILURE**, not a FLAG: record the reason token
 VERBATIM and continue the iteration without the role rather than spending un-budgeted opus.
 `recipe <provider:model> over-ration-reroute:<bucket>` → the lane the table names is over its daily

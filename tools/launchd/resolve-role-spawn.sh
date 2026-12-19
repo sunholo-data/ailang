@@ -79,10 +79,9 @@ family() {
 # list head blind and rerouted onto an over-ration bucket or back onto the executor's
 # own model). Eligible: non-empty after trimming; with allow-anthropic=0, provider-
 # pinned and not claude:*; not on an over-ration bucket (a bare alias is bucket
-# anthropic via _rs_bucket); for the evaluator, not the executor's model or family.
+# anthropic via _rs_bucket); for the evaluator, skip the selected generator's model and family.
 _rs_first_eligible() {
-  local remaining="$1" allow_anthropic="$2" candidate exec_resolved
-  exec_resolved="${MISSION_EXECUTOR_RESOLVED:-${MISSION_EXECUTOR_MODEL:-}}"
+  local remaining="$1" allow_anthropic="$2" candidate
   while [ -n "$remaining" ]; do
     candidate=${remaining%%,*}
     case "$remaining" in
@@ -102,8 +101,8 @@ _rs_first_eligible() {
       continue
     fi
     if [ "$ROLE" = "evaluator" ]; then
-      if [ "$candidate" = "$exec_resolved" ] || \
-         [ "$(family "$candidate")" = "$(family "$exec_resolved")" ]; then
+      if [ "$candidate" = "$GENERATOR_LANE" ] || \
+         [ "$(family "$candidate")" = "$(family "$GENERATOR_LANE")" ]; then
         continue
       fi
     fi
@@ -150,6 +149,33 @@ if [ "$ROLE" = "planner" ]; then
   esac
 fi
 
+# evaluator [--generator designer|planner|executor] names one artifact's author.
+# Resolve it once for the alias check and both fallback walks. Keep the unflagged
+# executor lookup permissive even when no executor lane was exported.
+if [ "$ROLE" = "evaluator" ]; then
+  generator_uc=EXECUTOR
+  if [ "$#" -gt 1 ]; then
+    if [ "$#" -eq 2 ] && [[ "$2" != -* ]]; then
+      : # Ignore the legacy design-doc argument.
+    elif [ "$2" != "--generator" ] || [ "$#" -ne 3 ] || [ "$3" = "--generator" ]; then
+      emit "refuse fail-closed:generator-arguments"
+    else
+      case "$3" in
+        designer) generator_uc=DESIGNER ;;
+        planner)  generator_uc=PLANNER ;;
+        executor) generator_uc=EXECUTOR ;;
+        *) emit "refuse fail-closed:generator-unknown" ;;
+      esac
+    fi
+  fi
+  _gr="MISSION_${generator_uc}_RESOLVED"
+  _gm="MISSION_${generator_uc}_MODEL"
+  GENERATOR_LANE="${!_gr:-${!_gm:-}}"
+  if [ "${2:-}" = "--generator" ] && [ -z "$GENERATOR_LANE" ]; then
+    emit "refuse fail-closed:generator-lane-missing"
+  fi
+fi
+
 # Non-planner roles: read the role's model pin (bash-3.2 indirect form).
 _v="MISSION_${ROLE_UC}_MODEL"
 PIN="${!_v:-}"
@@ -172,8 +198,7 @@ case "$PIN" in
     fi
     # Bare alias. Evaluator collision check: generator != judge.
     if [ "$ROLE" = "evaluator" ]; then
-      EXEC_RESOLVED="${MISSION_EXECUTOR_RESOLVED:-${MISSION_EXECUTOR_MODEL:-}}"
-      if [ "$(family "$PIN")" = "$(family "$EXEC_RESOLVED")" ]; then
+      if [ "$(family "$PIN")" = "$(family "$GENERATOR_LANE")" ]; then
         # Anthropic is available here, so claude:* and bare aliases are eligible.
         if candidate=$(_rs_first_eligible "${MISSION_EVALUATOR_FALLBACK:-}" 1); then
           emit "reroute $candidate generator-equals-judge"
