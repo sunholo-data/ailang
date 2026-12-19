@@ -739,23 +739,35 @@ def _load_hf_causal_or_vlm(model_id: str, **kwargs: Any) -> Any:
 
 
 def _install_cuda_device_sync_hooks(raw_model: Any) -> int:
-    """Keep torch.cuda.current_device() aligned with pipeline-parallel layer devices across GPUs."""
+    """Keep torch.cuda.current_device() aligned with each layer's OWN target GPU (not previous layer's input)."""
     import torch
     if not torch.cuda.is_available() or torch.cuda.device_count() <= 1:
         return 0
 
-    def _sync_dev_hook(_mod: Any, inputs: tuple[Any, ...]) -> None:
-        for item in inputs:
-            dev = getattr(item, "device", None)
-            if dev is not None and getattr(dev, "type", None) == "cuda" and dev.index is not None:
-                if torch.cuda.current_device() != dev.index:
-                    torch.cuda.set_device(dev.index)
-                return
+    def _resolve_target_gpu(mod: Any) -> int | None:
+        hook = getattr(mod, "_hf_hook", None)
+        edev = getattr(hook, "execution_device", None) if hook is not None else None
+        if isinstance(edev, int):
+            return edev
+        if isinstance(edev, torch.device) and edev.type == "cuda" and edev.index is not None:
+            return edev.index
+        for p in mod.parameters(recurse=True):
+            if p.device.type == "cuda" and p.device.index is not None:
+                return p.device.index
+        return None
 
     hooked = 0
     for name, mod in raw_model.named_modules():
         if name == "lm_head" or (".layers." in name and name.rsplit(".", 1)[-1].isdigit()):
-            mod.register_forward_pre_hook(_sync_dev_hook)
+            target_gpu = _resolve_target_gpu(mod)
+            if target_gpu is None:
+                continue
+            def _make_hook(dev_idx: int):
+                def _sync_dev_hook(_m: Any, _inputs: tuple[Any, ...]) -> None:
+                    if torch.cuda.current_device() != dev_idx:
+                        torch.cuda.set_device(dev_idx)
+                return _sync_dev_hook
+            mod.register_forward_pre_hook(_make_hook(target_gpu))
             hooked += 1
     return hooked
 

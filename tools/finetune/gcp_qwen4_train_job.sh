@@ -209,43 +209,6 @@ fi
 # Restore any prior checkpoints if resuming after a Spot preemption
 gcloud storage rsync -r "$GCS_RUN_URI/checkpoints" "$OUT_DIR" --quiet 2>/dev/null || true
 
-echo "PREFLIGHT_2_STEP_SYNC_CHECK" > "$WORK_DIR/.phase"
-write_billing_meter "PREFLIGHT_2_STEP_SYNC_CHECK" 0
-sync_once
-
-BACKEND_FLAGS=()
-run_preflight() {
-  echo "[preflight] testing CUDA_LAUNCH_BLOCKING=1 2-step preflight with flags: ${*:-<default auto>}"
-  CUDA_LAUNCH_BLOCKING=1 "$PY" "$WORK_DIR/bundle/qwen4_sft.py" \
-    --mode preflight \
-    --bf16-lora \
-    --base-model "$BASE_MODEL" \
-    --dataset "$WORK_DIR/bundle/dataset" \
-    --output-dir "$WORK_DIR/preflight_out" \
-    --max-seq-length 16384 \
-    --lora-rank "$LORA_RANK" \
-    --lora-alpha "$LORA_ALPHA" \
-    --lora-dropout 0.0 \
-    --learning-rate 2e-5 \
-    --per-device-train-batch-size 1 \
-    --gradient-accumulation-steps 8 \
-    "$@"
-}
-
-if run_preflight; then
-  echo "[preflight] default grouped_mm + sdpa backend PASSED 2-step synchronous check"
-elif run_preflight --experts-impl eager; then
-  echo "[preflight] switched to --experts-impl eager (PASSED 2-step synchronous check)"
-  BACKEND_FLAGS=(--experts-impl eager)
-elif run_preflight --experts-impl eager --attn-impl eager; then
-  echo "[preflight] switched to --experts-impl eager --attn-impl eager (PASSED 2-step synchronous check)"
-  BACKEND_FLAGS=(--experts-impl eager --attn-impl eager)
-else
-  echo "FATAL: all preflight backend configurations failed under CUDA_LAUNCH_BLOCKING=1"
-  exit 1
-fi
-rm -rf "$WORK_DIR/preflight_out"
-
 echo "TRAINING_2_EPOCHS_BF16_LORA" > "$WORK_DIR/.phase"
 write_billing_meter "TRAINING_2_EPOCHS_BF16_LORA" 0
 sync_once
@@ -266,7 +229,6 @@ sync_once
   --learning-rate 2e-5 \
   --per-device-train-batch-size 1 \
   --gradient-accumulation-steps 8 \
-  ${BACKEND_FLAGS[@]+"${BACKEND_FLAGS[@]}"} \
   --export-merged-dir "$MERGED_DIR"
 
 echo "SYNC_ADAPTER_AND_MERGED_BF16" > "$WORK_DIR/.phase"
