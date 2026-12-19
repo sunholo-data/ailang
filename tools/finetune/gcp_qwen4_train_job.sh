@@ -10,6 +10,7 @@ export HF_HOME="$WORK_DIR/hf_cache"
 export TMPDIR="$WORK_DIR/tmp"
 export HF_XET_HIGH_PERFORMANCE=1
 export USE_HUB_KERNELS=OFF
+export PYTORCH_CUDA_ALLOC_CONF="expandable_segments:True"
 export PYTORCH_ALLOC_CONF="expandable_segments:True"
 export TOKENIZERS_PARALLELISM="false"
 
@@ -200,7 +201,7 @@ sync_once
   --output-dir "$OUT_DIR" \
   --num-train-epochs "$NUM_EPOCHS" \
   --save-steps 50 \
-  --max-seq-length 32768 \
+  --max-seq-length 16384 \
   --lora-rank "$LORA_RANK" \
   --lora-alpha "$LORA_ALPHA" \
   --lora-dropout 0.0 \

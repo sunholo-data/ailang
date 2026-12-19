@@ -508,7 +508,7 @@ def verify_dataset(dataset_dir: str, report_out: str | None = None, tokenizer: A
     with open(out_path, "w", encoding="utf-8") as fh: json.dump(report, fh, indent=2)
     return report
 
-def compute_chunked_masked_ce_loss(hidden_states: Any, labels: Any, lm_head: Callable[[Any], Any], chunk_size: int = 1024) -> Any:
+def compute_chunked_masked_ce_loss(hidden_states: Any, labels: Any, lm_head: Callable[[Any], Any], chunk_size: int = 256) -> Any:
     """Exact causal LM cross-entropy over active (label != -100) tokens in bounded-VRAM chunks."""
     import torch
     import torch.nn.functional as F
@@ -537,7 +537,7 @@ def compute_chunked_masked_ce_loss(hidden_states: Any, labels: Any, lm_head: Cal
     return total_loss / float(n_act)
 
 
-def _install_chunked_masked_lm_loss(raw_model: Any, chunk_size: int = 1024) -> None:
+def _install_chunked_masked_lm_loss(raw_model: Any, chunk_size: int = 256) -> None:
     """Avoid materializing [B, 26375, 248320] FP32 logits (48 GiB) during training/eval."""
     if not (hasattr(raw_model, "model") and hasattr(raw_model, "lm_head")) or hasattr(raw_model, "_orig_unpatched_forward"):
         return
@@ -601,17 +601,20 @@ def _copy_missing_repo_assets(base_model: str, dest_dir: str) -> None:
 
 
 def build_qwen4_gpu_device_map(skel: Any, n_gpus: int) -> dict[str, Any]:
-    """Build deterministic multi-GPU device_map keeping all 40 layers on CUDA and only 38 GiB ngram_embedding on CPU."""
+    """Build balanced multi-GPU device_map keeping all 40 layers on CUDA and PLE ngram_embedding + unused visual on CPU."""
     dmap: dict[str, Any] = {}
     mod_dict = dict(skel.named_modules())
 
     if "model.visual" in mod_dict:
-        dmap["model.visual"] = 0
+        dmap["model.visual"] = "cpu"
     lm_prefix = "model.language_model" if "model.language_model" in mod_dict else ("model" if "model" in mod_dict else "")
     lm_mod = mod_dict.get(lm_prefix)
     if lm_mod is not None:
         layers_mod = dict(lm_mod.named_children()).get("layers")
         num_layers = len(layers_mod) if layers_mod is not None and hasattr(layers_mod, "__len__") else 0
+        # Give GPU 0 one extra decoder layer when n_gpus >= 2 to balance lm_head + CE loss on the last GPU.
+        first_gpu_extra = 1 if (n_gpus == 2 and num_layers >= 8) else 0
+        split_0 = (num_layers // 2) + first_gpu_extra
         for child_name, child_mod in lm_mod.named_children():
             full_child = f"{lm_prefix}.{child_name}" if lm_prefix else child_name
             if child_name != "layers":
@@ -619,7 +622,7 @@ def build_qwen4_gpu_device_map(skel: Any, n_gpus: int) -> dict[str, Any]:
                 dmap[full_child] = dev
                 continue
             for idx, layer_mod in enumerate(child_mod):
-                dev = (idx * n_gpus) // max(1, num_layers)
+                dev = (0 if idx < split_0 else 1) if (n_gpus == 2 and num_layers >= 8) else ((idx * n_gpus) // max(1, num_layers))
                 layer_path = f"{full_child}.{idx}"
                 layer_children = dict(layer_mod.named_children())
                 if "ple" not in layer_children:
@@ -644,13 +647,49 @@ def build_qwen4_gpu_device_map(skel: Any, n_gpus: int) -> dict[str, Any]:
     return dmap
 
 
+def _materialize_offloaded_module_on_cpu(root_mod: Any) -> int:
+    """Materialize any meta tensors from accelerate's cpu weights_map onto real CPU RAM and strip AlignDevicesHook."""
+    import torch
+    from accelerate.hooks import remove_hook_from_module
+
+    count = 0
+    for sub in root_mod.modules():
+        hook = getattr(sub, "_hf_hook", None)
+        w_map = getattr(hook, "weights_map", None) if hook is not None else None
+        if w_map is not None:
+            for p_key, p_val in list(sub._parameters.items()):
+                if p_val is not None and p_val.device.type == "meta" and p_key in w_map:
+                    sub._parameters[p_key] = torch.nn.Parameter(w_map[p_key].detach().to("cpu"), requires_grad=False)
+            for b_key, b_val in list(sub._buffers.items()):
+                if b_val is not None and b_val.device.type == "meta" and b_key in w_map:
+                    sub._buffers[b_key] = w_map[b_key].detach().to("cpu")
+        remove_hook_from_module(sub, recurse=False)
+        for p_key, p_val in list(sub._parameters.items()):
+            if p_val is not None:
+                if p_val.device.type == "meta":
+                    raise RuntimeError(f"offloaded parameter {p_key} remained on meta device")
+                if p_val.device.type != "cpu":
+                    sub._parameters[p_key] = torch.nn.Parameter(p_val.detach().to("cpu"), requires_grad=False)
+                else:
+                    p_val.requires_grad_(False)
+                count += int(sub._parameters[p_key].numel())
+        for b_key, b_val in list(sub._buffers.items()):
+            if b_val is not None and b_val.device.type not in ("cpu", "meta"):
+                sub._buffers[b_key] = b_val.detach().to("cpu")
+    return count
+
+
 def _pin_ple_embeddings_to_cpu_without_onload(raw_model: Any) -> int:
-    """Materialize PLE ngram_embedding in CPU RAM & strip AlignDevicesHook so accelerate never onloads 38 GiB to GPU."""
+    """Materialize PLE ngram_embedding & frozen visual tower in CPU RAM & strip AlignDevicesHook."""
     import torch
     from accelerate.hooks import remove_hook_from_module
 
     pinned = 0
     mod_dict = dict(raw_model.named_modules())
+    vis_mod = mod_dict.get("model.visual")
+    if vis_mod is not None:
+        pinned += _materialize_offloaded_module_on_cpu(vis_mod)
+
     for mod_name, mod in list(mod_dict.items()):
         if not mod_name.endswith(".ple_embedding"):
             continue
@@ -666,26 +705,16 @@ def _pin_ple_embeddings_to_cpu_without_onload(raw_model: Any) -> int:
 
         ngram_emb = getattr(mod, "ngram_embedding", None)
         if ngram_emb is not None:
-            hook = getattr(ngram_emb, "_hf_hook", None)
-            w_map = getattr(hook, "weights_map", None) if hook is not None else None
-            if w_map is not None and "weight" in w_map:
-                cpu_w = w_map["weight"].detach().to("cpu")
-                remove_hook_from_module(ngram_emb, recurse=True)
-                ngram_emb._parameters["weight"] = torch.nn.Parameter(cpu_w, requires_grad=False)
-            else:
-                remove_hook_from_module(ngram_emb, recurse=True)
-                if hasattr(ngram_emb, "weight") and ngram_emb.weight is not None:
-                    if ngram_emb.weight.device.type == "meta":
-                        raise RuntimeError(f"{mod_name}.ngram_embedding.weight remained on meta device")
-                    ngram_emb.weight.data = ngram_emb.weight.data.to("cpu")
-                    ngram_emb.weight.requires_grad_(False)
-            pinned += int(ngram_emb.weight.numel())
+            pinned += _materialize_offloaded_module_on_cpu(ngram_emb)
 
         remove_hook_from_module(mod, recurse=False)
         if layer_dev is not None:
             for b_key, b_val in list(mod._buffers.items()):
                 if b_val is not None and b_val.device != layer_dev:
                     mod._buffers[b_key] = b_val.to(layer_dev)
+    for p_name, p_val in raw_model.named_parameters():
+        if p_val.device.type == "meta":
+            raise RuntimeError(f"parameter {p_name} unexpectedly remained on meta device after load")
     return pinned
 
 
@@ -728,9 +757,9 @@ def run_training(args: argparse.Namespace) -> dict[str, Any]:
     os.makedirs(args.output_dir, exist_ok=True)
     if verify_dataset(args.dataset, os.path.join(args.output_dir, "mask_audit_report.json"), tok, args.max_seq_length)["violation_count"]:
         raise RuntimeError("mask parity audit failed before GPU training")
-    train_enc = [render_and_mask_episode(r, tok, args.max_seq_length, verify_parity=False) for r in _load_jsonl(os.path.join(args.dataset, "train.jsonl"))]
+    train_enc = [e for e in (render_and_mask_episode(r, tok, args.max_seq_length, verify_parity=False) for r in _load_jsonl(os.path.join(args.dataset, "train.jsonl"))) if any(l != IGNORE_INDEX for l in e["labels"])]
     valid_path = os.path.join(args.dataset, "valid.jsonl")
-    valid_enc = [render_and_mask_episode(r, tok, args.max_seq_length, verify_parity=False) for r in _load_jsonl(valid_path)] if os.path.exists(valid_path) else []
+    valid_enc = [e for e in (render_and_mask_episode(r, tok, args.max_seq_length, verify_parity=False) for r in _load_jsonl(valid_path)) if any(l != IGNORE_INDEX for l in e["labels"])] if os.path.exists(valid_path) else []
 
     raw_base_model = None
     if args.use_unsloth:
@@ -760,7 +789,7 @@ def run_training(args: argparse.Namespace) -> dict[str, Any]:
         raw_base_model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
         if hasattr(raw_base_model, "enable_input_require_grads"):
             raw_base_model.enable_input_require_grads()
-        _install_chunked_masked_lm_loss(raw_base_model, chunk_size=1024)
+        _install_chunked_masked_lm_loss(raw_base_model, chunk_size=256)
         model = raw_base_model
     else:
         bnb = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=torch.bfloat16, bnb_4bit_use_double_quant=True)
@@ -768,7 +797,7 @@ def run_training(args: argparse.Namespace) -> dict[str, Any]:
             args.base_model, quantization_config=bnb, dtype=torch.bfloat16, device_map="auto", trust_remote_code=True
         )
         model = prepare_model_for_kbit_training(raw_base_model, use_gradient_checkpointing=True)
-        _install_chunked_masked_lm_loss(raw_base_model, chunk_size=1024)
+        _install_chunked_masked_lm_loss(raw_base_model, chunk_size=256)
 
     peft_cfg = configure_qwen_peft_targets(model.named_modules(), model.named_parameters())
     print(f"[arch] is_moe={peft_cfg['is_moe']} frozen_ple_params={peft_cfg['frozen_ple_param_count']:,} total_params={peft_cfg['total_param_count']:,} "

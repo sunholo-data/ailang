@@ -408,7 +408,7 @@ class TestQwen4TemplateMask(unittest.TestCase):
         skel = _FakeMod({"model": _FakeMod({"visual": _FakeMod(), "language_model": lm}), "lm_head": _FakeMod()})
 
         dmap = qwen4_sft.build_qwen4_gpu_device_map(skel, n_gpus=2)
-        self.assertEqual(dmap["model.visual"], 0)
+        self.assertEqual(dmap["model.visual"], "cpu")
         self.assertEqual(dmap["model.language_model.layers.0"], 0)
         self.assertEqual(dmap["model.language_model.layers.1.mlp"], 0)
         self.assertEqual(dmap["model.language_model.layers.1.ple.key_proj"], 0)
@@ -417,7 +417,7 @@ class TestQwen4TemplateMask(unittest.TestCase):
         self.assertEqual(dmap["model.language_model.layers.2"], 1)
         self.assertEqual(dmap["model.language_model.layers.3"], 1)
         self.assertEqual(dmap["lm_head"], 1)
-        self.assertEqual([k for k, v in dmap.items() if v == "cpu"], ["model.language_model.layers.1.ple.ple_embedding.ngram_embedding"])
+        self.assertEqual(sorted([k for k, v in dmap.items() if v == "cpu"]), ["model.language_model.layers.1.ple.ple_embedding.ngram_embedding", "model.visual"])
 
 
 if __name__ == "__main__":
