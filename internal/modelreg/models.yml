@@ -1976,7 +1976,7 @@ models:
     api_name: "gemini-4-hydrogen"
     provider: "google"
     default_thinking: "on"
-    description: "Gemini 4 Hydrogen - Nov 2026 fast/efficient Gemini 4 model; $1.50/$7.50, no intro schedule"
+    description: "Gemini 4 Hydrogen - Nov 2026 fast/efficient Gemini 4 model; $1.50/$7.50, no intro schedule. SUPERSEDED 2026-12-19 by gemini-helium (same price, 83/83 ELO 2966 vs 76/81 ELO 2179)"
     env_var: ""  # Eval harness uses Vertex AI ADC (gcloud auth application-default login).
     gcp_project: "ailang-dev"
     gcp_location: "global"
@@ -2076,6 +2076,66 @@ models:
       ELO 2179 at ~$0.094/run, Carbon 81/81 ELO 2969 at $0.241/run uncached.
       N=1: 2735 vs Argon's 2778 floor is a one-benchmark gap, not a ranking.
       Opt-in, in NO suite: promotion is a separate call.
+
+  # Google Gemini Helium (API-callable 2026-12-19) — successor to Gemini 4 Hydrogen.
+  # Google dropped the "4" from the id: the model is `gemini-helium`; `gemini-4-helium` 404s.
+  gemini-helium:
+    api_name: "gemini-helium"
+    provider: "google"
+    default_thinking: "on"
+    description: "Gemini Helium - Dec 2026 Hydrogen successor, high-volume / parallel-subagent tier; $1.50/$7.50, no intro schedule"
+    env_var: ""  # Eval harness uses Vertex AI ADC (gcloud auth application-default login).
+    gcp_project: "ailang-dev"
+    gcp_location: "global"
+    # 65536 = the model page's "65,536 (default per request)". Longer outputs need the
+    # Interactions API with background=true, which our non-streaming generateContent does
+    # not use. Vertex silently clamps: maxOutputTokens 131072 -> 200 STOP (probed
+    # 2026-12-19), so the API cannot confirm a ceiling. Check finish_reason=length.
+    max_output_tokens: 65536
+    model_family: "gemini-4"
+    pricing:
+      input_per_1k: 0.0015         # $1.50 per 1M
+      output_per_1k: 0.0075        # $7.50 per 1M (incl. thinking)
+      cache_read_per_1k: 0.000075  # $0.075 per 1M (implicit caching only)
+    notes: |
+      Access VERIFIED 2026-12-19: Vertex global ailang-dev generateContent -> 200,
+      modelVersion "gemini-helium"; control gemini-4-hydrogen -> 200;
+      gemini-helium-zzz / gemini-4-helium / gemini-helium-medium -> 404.
+
+      Pricing from aistudio.google.com/docs/pricing and /docs/models/gemini-helium
+      (fetched 2026-12-19), Standard paid tier: input $1.50, output incl. thinking $7.50,
+      cached input $0.075 per 1M. Identical to Hydrogen. No introductory schedule; no
+      >200k tier; implicit caching only (4,096+ tokens); Batch/Flex half
+      ($0.75/$3.75/$0.0375); Priority $2.70/$13.50/$0.135. On the free tier too.
+      The pricing page warns that from 2027-01-12 cache writes on "all Gemini 4 models"
+      cost 1.25x input; Helium is listed under "All Gemini 4 models", so re-check then.
+      Google: "Best-in-class intelligence with speed and efficiency for high-volume
+      workloads, parallel subagents". 1,048,576-token window shared by input, thinking
+      and output.
+
+      ⚠️  THINKING — ON BY DEFAULT, default level HIGH (Google: "defaults to `high`
+      rather than `medium`"). Levels minimal/low/medium/high/xhigh. thinkingBudget -> 400
+      ("Use thinking level instead"). Unlike Hydrogen and Neon, thinkingLevel MINIMAL is
+      ACCEPTED (0 thoughts). DO NOT set reasoning_effort / reasoning_max_tokens on this
+      row. Probes 2026-12-19, no reasoning params:
+        "prove infinitely many primes" -> 962 thoughts / 442 out, STOP
+        CSV-parser coding prompt       -> 3897 thoughts / 3017 out, STOP
+      That is ~1.3-1.5x Hydrogen's thinking on the same prompts (626 / 2928).
+
+      PLACEMENT 2026-12-19 (standard, candidate ALONE, --trials 1, parallel 4,
+      --tier smoke,core,frontier,stretch,long-frontier, 83 benchmarks, scratch HEAD binary
+      first on PATH): 83/83, anchored ELO 2966.1 (banked). Smoke, core and every hard
+      benchmark clean; 83/83 finish=stop, 83/83 thought. A perfect run, so 2966.1 is a
+      FLOOR (like Carbon's 81/81 -> 2969.0), not a ranking between the two.
+      First pass was 81/83: cp_60159 and gauntlet_10 hit the default 120s HTTP timeout
+      (Client.Timeout awaiting headers, api_error) while thinking. Re-run alone with
+      AILANG_AI_TIMEOUT=900s both PASSED, finish=stop (24.7K / 16.3K thoughts). Run
+      placement with AILANG_AI_TIMEOUT>=600s: a row cannot raise the standard-mode
+      HTTP timeout (generation_timeout is agent-only).
+      Cost $6.98 at list = $0.084/run (avg 38.9K in, 4.6K out+think); no implicit-cache
+      hits recorded. Compare Hydrogen 76/81 ELO 2179 at ~$0.094/run, Neon 80/81 ELO 2735
+      at $0.216/run, Carbon 81/81 ELO 2969 at $0.241/run: Carbon's floor at ~1/3 the cost.
+      Opt-in, in NO suite: promotion (Flash seat / Hydrogen replacement) is a separate call.
 
   # Google Gemini 3.5 Flash (released May 19, 2026 at Google I/O 2026)
   # ⚠️  EXCLUDED FROM STANDARD EVAL ROTATION (v0.22.0, 2026-05-20).
@@ -2575,7 +2635,7 @@ models:
     api_name: "gemini-4-hydrogen"
     provider: "google"
     default_thinking: "on"
-    description: "Gemini 4 Hydrogen via agy on the Google AI subscription (flat rate) — local workspace edits. The mid-band Gemini's agent-mode route. REGISTERED ONLY: agent smoke PENDING."
+    description: "Gemini 4 Hydrogen via agy on the Google AI subscription (flat rate) — local workspace edits. SUPERSEDED 2026-12-19 by agy-gemini-helium as the Routine-band Gemini agent route."
     env_var: ""  # subscription OAuth cached by agy under its isolated HOME (make agy-signin)
     agent_cli: "agy"
     agent_model_name: "gemini-4-hydrogen-high"   # same effort tier as agy-gemini-4-neon
@@ -2596,6 +2656,34 @@ models:
       but NO Flash or Flash-Lite model, so the weak-band Gemini (gemini-3-5-flash-lite) has
       no subscription agent route. Same sign-in, sandbox and quota bucket as
       agy-gemini-4-neon. Agent smoke (23) must pass before any verdict. In no suite.
+
+  agy-gemini-helium:
+    api_name: "gemini-helium"
+    provider: "google"
+    default_thinking: "on"
+    description: "Gemini Helium via agy on the Google AI subscription (flat rate) — local workspace edits. Replaces agy-gemini-4-hydrogen as the Routine-band Gemini agent route (2026-12-19)."
+    env_var: ""  # subscription OAuth cached by agy under its isolated HOME (make agy-signin)
+    agent_cli: "agy"
+    agent_model_name: "gemini-helium-high"   # same effort tier as agy-gemini-4-hydrogen / -neon
+    max_output_tokens: 65536
+    model_family: "gemini-4"
+    pricing:
+      # gemini-helium list rates, IMPUTED on this route (list-price-equivalent).
+      input_per_1k: 0.0015
+      output_per_1k: 0.0075
+      cache_read_per_1k: 0.000075
+    budgets:
+      max_cost_usd: 4.00
+      hard_timeout_secs: 1800
+    notes: |
+      Added 2026-12-19 (Mark: "this will become the new hydrogen replacement").
+      `agy models` (agy 1.6.1, subscription, 2026-12-19) lists gemini-helium-low / -medium /
+      -high / -xhigh next to the Hydrogen, Neon and Carbon tiers. Same sign-in, sandbox and
+      quota bucket as agy-gemini-4-hydrogen. Standard-mode placement: gemini-helium 83/83,
+      anchored ELO 2966.1 vs Hydrogen 76/81, 2178.9.
+      AGENT SMOKE 2026-12-19 (canonical smoke tier, 23 benchmarks, parallel 2, scratch HEAD
+      binary): 23/23 PASS, avg 16s/run, $0.00 billed ($3.07 list-price-equivalent).
+      Gate PASSED. In no suite; it is the sprint-planner Routine band's agy route.
 
   agy-gemini-4-carbon:
     api_name: "gemini-4-carbon"
