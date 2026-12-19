@@ -3,6 +3,7 @@ package cihygiene
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -109,7 +110,7 @@ func TestReleaseLinuxAMD64Baseline(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expected %s to exist: %v", scriptPath, err)
 	}
-	if info.Mode()&0o111 == 0 {
+	if runtime.GOOS != "windows" && info.Mode()&0o111 == 0 {
 		t.Errorf("%s must be executable (mode %o)", scriptPath, info.Mode())
 	}
 
