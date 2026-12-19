@@ -372,6 +372,53 @@ class TestQwen4TemplateMask(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "3D expert LoRA gradient"):
             qwen4_sft.check_step1_gradients(only_shared, require_experts=True)
 
+    def test_build_qwen4_gpu_device_map_pins_only_ngram_embedding_to_cpu(self):
+        class _FakeMod:
+            def __init__(self, children=None, buffers=None):
+                self._c = children or {}
+                self._b = buffers or {}
+
+            def named_children(self):
+                return list(self._c.items())
+
+            def named_buffers(self, recurse=False):
+                del recurse
+                return list(self._b.items())
+
+            def __iter__(self):
+                return iter(self._c.values())
+
+            def __len__(self):
+                return len(self._c)
+
+            def named_modules(self, prefix=""):
+                yield prefix, self
+                for k, v in self._c.items():
+                    sub = f"{prefix}.{k}" if prefix else k
+                    yield from v.named_modules(sub)
+
+        ple_emb = _FakeMod({"ngram_embedding": _FakeMod()}, buffers={"layer_multipliers": 1, "ngram_heads_vocab_sizes": 1, "ngram_heads_offsets": 1})
+        ple = _FakeMod({"ple_embedding": ple_emb, "key_proj": _FakeMod(), "value_proj": _FakeMod(), "conv1d": _FakeMod()})
+        l0 = _FakeMod({"linear_attn": _FakeMod(), "mlp": _FakeMod()})
+        l1 = _FakeMod({"linear_attn": _FakeMod(), "mlp": _FakeMod(), "ple": ple})
+        l2 = _FakeMod({"linear_attn": _FakeMod(), "mlp": _FakeMod()})
+        l3 = _FakeMod({"self_attn": _FakeMod(), "mlp": _FakeMod()})
+        layers = _FakeMod({"0": l0, "1": l1, "2": l2, "3": l3})
+        lm = _FakeMod({"embed_tokens": _FakeMod(), "layers": layers, "rotary_emb": _FakeMod(), "hyper_connection_mixer": _FakeMod()})
+        skel = _FakeMod({"model": _FakeMod({"visual": _FakeMod(), "language_model": lm}), "lm_head": _FakeMod()})
+
+        dmap = qwen4_sft.build_qwen4_gpu_device_map(skel, n_gpus=2)
+        self.assertEqual(dmap["model.visual"], 0)
+        self.assertEqual(dmap["model.language_model.layers.0"], 0)
+        self.assertEqual(dmap["model.language_model.layers.1.mlp"], 0)
+        self.assertEqual(dmap["model.language_model.layers.1.ple.key_proj"], 0)
+        self.assertEqual(dmap["model.language_model.layers.1.ple.ple_embedding.layer_multipliers"], 0)
+        self.assertEqual(dmap["model.language_model.layers.1.ple.ple_embedding.ngram_embedding"], "cpu")
+        self.assertEqual(dmap["model.language_model.layers.2"], 1)
+        self.assertEqual(dmap["model.language_model.layers.3"], 1)
+        self.assertEqual(dmap["lm_head"], 1)
+        self.assertEqual([k for k, v in dmap.items() if v == "cpu"], ["model.language_model.layers.1.ple.ple_embedding.ngram_embedding"])
+
 
 if __name__ == "__main__":
     unittest.main()

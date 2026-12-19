@@ -36,8 +36,8 @@ NUM_EPOCHS="${NUM_EPOCHS:-$(meta_get instance/attributes/num_epochs)}"
 SPOT_HOURLY_USD="${SPOT_HOURLY_USD:-$(meta_get instance/attributes/spot_hourly_usd)}"
 
 BASE_MODEL="${BASE_MODEL:-Qwen/Qwen4-35B-A3B}"
-LORA_RANK="${LORA_RANK:-16}"
-LORA_ALPHA="${LORA_ALPHA:-32}"
+LORA_RANK="${LORA_RANK:-8}"
+LORA_ALPHA="${LORA_ALPHA:-16}"
 NUM_EPOCHS="${NUM_EPOCHS:-2.0}"
 RUN_ID="${RUN_ID:-qwen4-35b-a3b-v1}"
 SPOT_HOURLY_USD="${SPOT_HOURLY_USD:-5.21}"
@@ -167,7 +167,7 @@ PY="$WORK_DIR/venv/bin/python"
 echo "[env] activated zero-apt system-site-packages venv PY=$PY"
 
 "$PY" -m pip install --upgrade --quiet \
-  tiktoken xgrammar pillow huggingface_hub accelerate safetensors sentencepiece protobuf jinja2 pyyaml regex requests tqdm packaging gguf
+  tiktoken xgrammar pillow bitsandbytes flash-linear-attention huggingface_hub accelerate safetensors sentencepiece protobuf jinja2 pyyaml regex requests tqdm packaging gguf
 "$PY" -m pip install --upgrade --quiet \
   "git+https://github.com/huggingface/transformers.git" \
   "git+https://github.com/huggingface/peft.git"
