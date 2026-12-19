@@ -567,6 +567,12 @@ def _install_chunked_masked_lm_loss(raw_model: Any, chunk_size: int = 256) -> No
                     loss = loss + coef * aux.to(loss.device)
                 except Exception:
                     pass
+        if hasattr(labels, "device") and loss.device != labels.device:
+            loss = loss.to(labels.device)
+        if getattr(labels, "is_cuda", False) and getattr(labels.device, "index", None) is not None:
+            import torch
+            if torch.cuda.current_device() != labels.device.index:
+                torch.cuda.set_device(labels.device.index)
         return {"loss": loss}
 
     raw_model.forward = _patched_forward
@@ -945,6 +951,7 @@ def run_training(args: argparse.Namespace) -> dict[str, Any]:
         output_dir=args.output_dir, max_steps=effective_max_steps,
         num_train_epochs=args.num_train_epochs if (not is_preflight and args.num_train_epochs and args.num_train_epochs > 0) else 1.0,
         per_device_train_batch_size=args.per_device_train_batch_size,
+        per_device_eval_batch_size=1,
         gradient_accumulation_steps=args.gradient_accumulation_steps, learning_rate=args.learning_rate,
         optim=optim_name, lr_scheduler_type="cosine", warmup_steps=warmup_n, max_grad_norm=1.0, bf16=True,
         gradient_checkpointing=True, gradient_checkpointing_kwargs={"use_reentrant": False},
@@ -952,7 +959,7 @@ def run_training(args: argparse.Namespace) -> dict[str, Any]:
         save_strategy="no" if is_preflight else "steps",
         save_steps=effective_save_steps, save_total_limit=3,
         eval_strategy="steps" if (valid_enc and not is_preflight) else "no",
-        eval_steps=effective_save_steps if (valid_enc and not is_preflight) else None,
+        eval_steps=max(100, effective_save_steps * 2) if (valid_enc and not is_preflight) else None,
         remove_unused_columns=False, ddp_find_unused_parameters=False, report_to=[])
     resume_ckpt = None
     if not is_preflight and args.resume_if_exists and os.path.isdir(args.output_dir):
