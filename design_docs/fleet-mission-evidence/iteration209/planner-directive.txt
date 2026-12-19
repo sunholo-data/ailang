@@ -1,0 +1,54 @@
+MISSION-ROLE: planner
+
+You are the sprint-planner for fleet-mission iteration 209 (unattended; no human present). Do NOT run `ailang messages` and do NOT run any git write operation (no add, commit, checkout, stash, reset, push, branch). You are read-only on the repo EXCEPT for the plan file you write (below) and scratch prototypes under `.fleet_i209/` inside your working directory.
+
+Working directory (a detached mission slot at origin/dev ff093335f): the directory you were started in (`-C`). Work only inside it.
+
+## The ticket (fleet queue, the only open ticket)
+
+Signature: `resolver:evaluator-collision-assumes-executor-generator` (filed by mission world, iteration 569, 1 slot, blocking none). Evidence verbatim:
+
+```
+World iteration 569 (plan-only fire: planner + plan judge, no executor).
+Driver env: MISSION_PLANNER_RESOLVED=opus, MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-5, MISSION_EVALUATOR_MODEL=sonnet.
+`resolve-role-spawn.sh evaluator` -> `reroute opus generator-equals-judge`.
+The collision check (resolve-role-spawn.sh, the bare-alias evaluator arm and _rs_first_eligible) compares the judge only against MISSION_EXECUTOR_RESOLVED. In a planner-only fire the generator is the planner (opus), so following the resolver puts an opus judge on an opus plan, which is exactly the generator==judge case the reroute exists to prevent.
+Control: `MISSION_EXECUTOR_RESOLVED=opus resolve-role-spawn.sh evaluator` -> `agent-tool sonnet declared:alias-pin`.
+Proposed fix: let the caller name the generator role (e.g. `resolve-role-spawn.sh evaluator --generator planner`, or env MISSION_GENERATOR_RESOLVED), defaulting to the executor.
+Workaround: re-ran resolver with MISSION_EXECUTOR_RESOLVED=opus (the planner lane) for the plan judge
+```
+
+The controller reproduced it at HEAD (ff093335f): with `MISSION_PLANNER_RESOLVED=opus MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-5 MISSION_EVALUATOR_MODEL=sonnet MISSION_EVALUATOR_FALLBACK=pi:openrouter/minimax/minimax-m3,claude:claude-sonnet-5-5,opus MISSION_OVER_RATION=openrouter MISSION_ANTHROPIC_AVAILABLE=1`, `tools/launchd/resolve-role-spawn.sh evaluator` prints `reroute opus generator-equals-judge`. Control with `MISSION_EXECUTOR_RESOLVED=opus` prints `agent-tool sonnet declared:alias-pin`.
+
+## Your deliverable
+
+ONE file: `.fleet_i209/plan.md` in your working directory. It must be concrete enough that an executor on a different model can implement it without judgement calls: exact code (bash 3.2) for every hunk, exact new test arms, exact doc text, the gate commands, and the mutation proofs. Precedent of the right shape and size: `design_docs/fleet-mission-evidence/iteration196/plan.md` (the previous resolver fix; read it).
+
+## Files in scope (fleet Authority; nothing else may change)
+
+- `tools/launchd/resolve-role-spawn.sh` (the resolver; contract: exactly ONE stdout line, always exit 0, bash 3.2.57 — no associative arrays, no `${v,,}`, no mapfile).
+- `tools/launchd/test_mission_routing.sh` (resolver arms R1..; find the current highest arm number and continue from it).
+- `tools/launchd/spawn-pin-hook.sh` and `tools/launchd/test_spawn_pin_hook.sh` ONLY IF your analysis (below, point 5) concludes a hook change is required.
+- `.claude/skills/mission-control/resources/gate-3-route.md` (the "Spawn pattern (heavy roles)" paragraph, around line 58-86, which documents the resolver's evaluator reroute) — then `tools/launchd/sync-agents-skills.sh` regenerates the `.agents/skills/...` mirror; `tools/launchd/test_agents_skills_sync.sh` checks it. Edit the `.claude` source, never the mirror by hand.
+- `changelogs/unreleased/2026-12-19-evaluator-generator-role.md` (fragment; see `changelogs/unreleased/README.md` for the format: `### Fixed — ...`).
+
+## Design questions you must answer in the plan, each with a measured reason
+
+1. Interface. The ticket proposes `--generator <role>` (flag) or an env var. Recommend one. Note the resolver's second positional argument is the design doc for the planner role only. Default must stay the executor so every existing caller and every existing arm is unchanged. An unknown generator role must fail closed with a stable reason token (propose the token).
+2. Which generator lane value is compared: `MISSION_<G>_RESOLVED` falling back to `MISSION_<G>_MODEL`, mirroring the existing executor read. Should more than one generator be allowed (e.g. a fire where planner and executor are both generators)? Decide and justify; if you allow a list, both the bare-alias collision guard and the evaluator branch of `_rs_first_eligible` must exclude every listed generator's model and family.
+3. Both evaluator code paths must use the chosen generator(s): the bare-alias collision guard AND `_rs_first_eligible` (which is also used by the D-FLEET-24 anthropic-unavailable reroute, where the evaluator must also avoid the generator's family). Show the exact code.
+4. This must NOT change routing policy: no fallback chain order, no lane order, no ration threshold. Confirm with the existing arms (all must stay green unchanged) and say so explicitly.
+5. The seam: `tools/launchd/spawn-pin-hook.sh` step 10 has its own generator-equals-judge deny, comparing the evaluator PIN by exact string against `MISSION_EXECUTOR_RESOLVED`/`MISSION_EXECUTOR_MODEL`. A hook cannot receive a flag. Measure (with concrete env values) whether, after your fix, the hook would DENY the judge the fixed resolver names in a plan-only fire, for the realistic values above AND for an executor resolved to a bare alias. Then decide: hook change in scope, or documented residual. Either way, justify with the measurement.
+6. Tests: new arms in `test_mission_routing.sh`, at minimum: (a) the ticket's exact case with `--generator planner` gives a non-opus judge (state the exact expected line); (b) the same env WITHOUT the flag is unchanged from today (default = executor); (c) unknown generator role fails closed; (d) the anthropic-unavailable reroute honours the generator; (e) a false-positive control where the named generator does not collide. For each new arm, name the mutation of the resolver that it kills (e.g. ignore the flag; always read the executor in `_rs_first_eligible`), and specify how the executor must prove it: run the new arms against a mutated copy of the resolver and show they fail, then against the fixed one and show they pass.
+7. Doc text for gate-3-route.md: when the controller judges a plan (a planner-only fire or any judge whose subject was authored by a role other than the executor), it passes `--generator <role>`. Keep it to a few sentences; give the exact replacement text.
+8. Gate commands, each run in a clean environment because the parent shell exports MISSION_* variables that break unrelated arms: `env -i HOME="$HOME" PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" /bin/bash tools/launchd/test_mission_routing.sh` (controller-measured at base: `==== 157 passed, 0 failed ====`), `env -i HOME="$HOME" PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" /bin/bash tools/launchd/test_agents_skills_sync.sh` (base: 7 passed, 0 failed), `/bin/bash -n` on every edited script, and `test_spawn_pin_hook.sh` the same way if you touch the hook. State the expected pass counts after the change.
+
+## Rules
+
+- Every sentence in the plan claiming the codebase currently does X carries the command you ran and its output. An empty grep is a claim, not a fact: pair it with a known-positive control in the same call.
+- You may prototype on a copy under `.fleet_i209/` and run the test file against the copy (point `RESOLVE` at it) to check your arms; do not edit the real files.
+- Any acceptance check of the form "X is unchanged" must be an observation (hash/compare), never a seeded write outside your working directory.
+- Do not end your turn announcing a wait. If you run anything in the background, poll its output file inside a bounded `date +%s` loop; nothing will re-invoke you.
+- If you think the ticket's premise is wrong, say so with evidence in the plan; still write the best plan you can.
+
+Finish by printing the plan's path and a 5-line summary.

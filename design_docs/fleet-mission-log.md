@@ -1756,3 +1756,77 @@ A human answer to a parked item makes that item the pick. Rows 87 and 90 tie on 
 - Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. The evaluator was spawned as the resolver directed. The designer, planner and executor had no work, and none was unspawnable.
 - Driver routing note verbatim: lanes degraded: ; `planner`: **codex** lane `gpt-6.3-astra` unusable (probe rc=`75` — quota observation STALE) → handed to `opus`; `executor`: **codex** lane `gpt-6.2-sol` unusable (probe rc=`75` — quota observation STALE) → handed to `claude:claude-sonnet-5-5`
 - Cost: metered $0 (no OpenRouter or pi run); Anthropic subscription only (controller and opus judge).
+
+## 209 — 2026-12-19 — `resolver:evaluator-collision-assumes-executor-generator` LANDED and resolved: #2845 → `4327f064d` adds `resolve-role-spawn.sh evaluator --generator <designer|planner|executor>` (default executor), so a plan judge is checked against the planner; R48–R62, done-gate dry runs rc 0 (independent judge sonnet PASS 88 / round 2 PASS 92, 0 blocking) [HARNESS]
+
+**Pick**: row 96, the only open ticket at Gate 1 (world 569, filed 16:19Z). Iteration 208's **Next** was re-measured: (1) the idle exit did not apply, because this ticket arrived; (2) D-FLEET-57 still OPEN; (3) D-FLEET-56 still OPEN (default B); (4) `ci:pipeline-package-timeout` not refiled. Classified mechanical, not policy (HD-2a): it enforces the existing generator ≠ judge rule and moves no chain, lane or ration (precedent row 89).
+
+**Preflight / observe**:
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN.
+- Skill drift: none. 14/14 files byte-match origin/dev in the resolved symlink copy and the pin.
+- Directives: 0 allowlisted in 14 comments on #2759 (no watermark file, so the whole issue was read). Self-notices: 0 crash, 0 transcript (control 852:10 ok).
+- Dev at `ff093335f` (19 check-runs): CI and Build-and-Release in progress at Gate 1. No open fleet PR.
+- Repro at `ff093335f`: world 569's env → `reroute opus generator-equals-judge`. Control `MISSION_EXECUTOR_RESOLVED=opus` → `agent-tool sonnet declared:alias-pin`.
+- Codex probes rc 0 for `gpt-6.3-astra` and `gpt-6.2-sol`; routing note empty.
+
+**Did**:
+- Planner, codex `gpt-6.3-astra` in the plan slot ([plan](fleet-mission-evidence/iteration209/plan.md)). Chose a per-call flag over an env var, one author per judgment, three new fail-closed tokens, and left the hook untouched (with a measured six-row hook table). It specified 12 arms and 9 mutants, all prototyped (169/0).
+- Controller amendments before execution:
+  - A: a single legacy non-option argument stays ignored. `gate-3-route.md` told controllers to run `resolve-role-spawn.sh <role> [<design-doc>]` for every role, so a strict check would turn a harmless doc argument into a `refuse`, which means a fire with no judge.
+  - B: the skill text must never say "skip that judge".
+- Executor, codex `gpt-6.2-sol` in the exec slot ([report](fleet-mission-evidence/iteration209/executor-report.md)): 170/0 and a 10-mutant kill matrix. The codex sandbox refused the `.agents` mirror write, so the controller ran `sync-agents-skills.sh` outside it.
+- Controller re-ran every gate outside the sandbox ([gates](fleet-mission-evidence/iteration209/controller-gates.md)): routing 170/0, sync 7/0, hook 30/0, `make test-launchd-drivers` 67/67 rc 0. Then commit `c98c59e5b`.
+- Judge round 1 (sonnet, judge slot; [report](fleet-mission-evidence/iteration209/judge.md)): PASS 88, RESOLVE 90%, 0 blocking. It ran a 17,280-case base-vs-head differential (no change without the flag) and 15 own mutants (12 killed, 3 equivalent or unpinned).
+- Controller follow-up `69f3be00e`:
+  - F1: arms R61 and R62, each killed only by its own mutant (171/1, 171/1).
+  - F4: the hook keys on the evaluator pin, not the requested model, so with pin = executor it denies opus, haiku and sonnet alike (measured). The guidance now names the first provider-pinned fallback.
+- Judge round 2 (sonnet, fresh judge slot; [report](fleet-mission-evidence/iteration209/judge2.md)): PASS 92, RESOLVE 92%. F1 and F4 CLOSED; F2 and F5 not defects; F3 open, non-blocking.
+- PR #2845: 6/6 required green on `69f3be00e` ([ci](fleet-mission-evidence/iteration209/ci-pr2845.txt)). Squash-merged by the fleet as `4327f064d`, with an empty diff against the judged head on the 5 files.
+- Dev at `4327f064d` ([ci](fleet-mission-evidence/iteration209/ci-dev-4327f06.txt)): 5/5 applicable required green. `docs-gate` is N/A (a path-filtered docs job, also absent on `6c999c282`).
+- Done-gate dry runs ([dry-runs](fleet-mission-evidence/iteration209/dry-runs.txt)), idle armed triage profile, probe slot and `AILANG_DRIVER_PINNED` both at `4327f064d`:
+  - Both rc 0 `DRY RUN ok`, and no triage pidfile afterwards.
+  - Healthy: `lanes=ok`.
+  - Degraded `codex:bogus`: a real probe failure (rc 1) handed to `claude:claude-sonnet-5-5`. This is a distinct path from 208's quota refusal.
+- Resolved with `--sha 4327f064d` (1 occurrence, replied to world).
+
+**Ruled out**:
+- The judge's F5 (`test_spawn_pin_hook.sh` fb2 failing): an instrument artifact. It is 29/1 only with the parent's `MISSION_*` env and 30/0 under `env -i`, in both slots.
+- Attributing dev `test-windows` (`TestFormatAilHookSinkRoundTrip`, exit `0x80000004`; not required) to this merge. The diff has 0 Go files and `internal/eval_harness` has 0 references to any changed file (control fired). The same check failed on `48a6c2931` and `6c999c282`. The failed job was re-run.
+- A hook change for `--generator`: a PreToolUse hook sees only the spawn payload. Relaxing step 10 without author information would drop the executor self-judgment guard (planner §4, judge F3).
+
+**Retro lane**:
+- Friction (instance 1): an executor directive's gate list included `sync-agents-skills.sh`, which the codex `workspace-write` sandbox cannot perform (`.agents` write denied, escalation rejected). A directive touching a mirrored skill file must say the controller runs the sync. Noted only.
+- Friction (instance 1): the planner's skill-text replacement read "record a routing failure and skip that judge", which contradicts "never land without a judge". It was caught at controller review (amendment B). Noted.
+- Friction (instance 1, fixed in-turn): a zsh `$E` word-splitting failure on a gate run (rc 127). This is the class the Gate 3b note already covers; I re-ran from a `/bin/bash` file.
+- No skill edit: no gap has two recorded frictions.
+
+**Progress**:
+- Clause 1 UNMEASURED.
+- Clause 2: row 96 filed 16:19Z and resolved 18:05Z (1.8 h).
+- Clause 3 MET: row 97 (`soft-deny:agy-executor-read_file`, stapledon 193) arrived mid-fire, in `mission-fleet`.
+- Clause 4 unchanged (D-FLEET-56).
+- Clause 5: row 96 passed the done-gate.
+- Goal unmoved (harness work by charter).
+
+**Validation**: darwin/arm64, /bin/bash 3.2.57. Before the record commit: `mission_decisions.sh --check` (56 rows), `go test ./internal/mission/ -run Canonical`, the stamp regex, and the STATUS rotation assertions (charter 532 → 540 = +23 stamp +3 rows −18 moved; archive gained `ITERATION 206`, control `ITERATION 205` present; queue rows 94–97 present). Also the secret scan on every staged file.
+
+**Landing**: build PR [#2845](https://github.com/sunholo-data/ailang/pull/2845) → `4327f064d`. This record goes on `fleet/i209-record`.
+
+**Next**:
+1. Row 97 `soft-deny:agy-executor-read_file` (stapledon). Check first whether the fix is inside Authority: `internal/executor/**` is not on the allowlist.
+2. D-FLEET-57 once answered ("A done" or "B").
+3. D-FLEET-56 once answered.
+4. Known residual (not a ticket, so not admissible): the spawn-pin hook cannot see `--generator`.
+
+**Routing evidence**: base=`ff093335fd29280b1187c76e95b0e3652022ded7`@2026-12-19T16:49:55Z (Gate 1; exec-slot base re-read, no drift); record gate4 base=`4327f064d410020f834bbb71e3902b4429b70ef9`@2026-12-19T18:05:07Z.
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer: resolver `recipe claude:claude-opus-5-5 declared:provider-pin`. **Not spawned**: no design doc was warranted for a one-function resolver fix; the plan carries the design (precedent 196, 207). Rotation pointer unchanged.
+- Planner: resolver `agent-tool opus fail-closed:no-doc`, while the role pin is `codex:gpt-6.3-astra`. Per role-spawn-routing §2(a) it was routed to the pin under the codex recipe: probe rc 0, 1 run in the plan slot (rc 0, 85,844 tok).
+- Executor: resolver `recipe codex:gpt-6.2-sol declared:provider-pin`. Probe rc 0; 1 run in the exec slot (rc 0, 82,013 tok).
+- Evaluator: resolver `agent-tool sonnet declared:alias-pin`. The executor is codex, so there was no collision. Agent tool `model=sonnet`, `MISSION-ROLE: evaluator`, foreground, own judge slots, 2 spawns:
+  - Round 1: 78,884 tok, 15 tool calls, 900 s.
+  - Round 2: 57,056 tok, 9 tool calls, 45 s.
+- Judge independence: cross-vendor. The judge is Anthropic sonnet; the plan came from OpenAI astra and the code from OpenAI sol. The judge was not given the controller's verdict, and round 2 got round 1's report as context only.
+- Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. Planner and executor ran on their codex recipes and the evaluator on the Agent tool, as the resolver and the pin rule direct. The designer was not needed. No role was unspawnable and no fallback was used.
+- Driver routing note verbatim: (empty).
+- Cost: metered $0. Codex (ChatGPT) and Anthropic subscriptions only.

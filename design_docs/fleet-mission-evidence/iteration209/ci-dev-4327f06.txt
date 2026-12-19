@@ -1,0 +1,24 @@
+17:43:22Z total=11 test=pending lint=pending build=absent docs-gate=absent checks=pending race-core=absent
+17:44:23Z total=17 test=pending lint=pending build=pending docs-gate=absent checks=pending race-core=pending
+17:45:23Z total=17 test=pending lint=pending build=pending docs-gate=absent checks=pending race-core=pending
+17:46:24Z total=17 test=pending lint=pending build=success docs-gate=absent checks=pending race-core=pending
+17:47:25Z total=17 test=pending lint=pending build=success docs-gate=absent checks=pending race-core=pending
+17:48:25Z total=17 test=pending lint=pending build=success docs-gate=absent checks=pending race-core=pending
+17:49:26Z total=17 test=pending lint=success build=success docs-gate=absent checks=pending race-core=pending
+17:50:27Z total=17 test=pending lint=success build=success docs-gate=absent checks=pending race-core=pending
+17:51:27Z total=17 test=pending lint=success build=success docs-gate=absent checks=pending race-core=success
+17:52:28Z total=17 test=pending lint=success build=success docs-gate=absent checks=pending race-core=success
+17:53:29Z total=17 test=pending lint=success build=success docs-gate=absent checks=pending race-core=success
+17:54:30Z total=17 test=pending lint=success build=success docs-gate=absent checks=success race-core=success
+17:55:30Z total=17 test=pending lint=success build=success docs-gate=absent checks=success race-core=success
+17:56:31Z total=17 test=pending lint=success build=success docs-gate=absent checks=success race-core=success
+17:57:32Z total=17 test=pending lint=success build=success docs-gate=absent checks=success race-core=success
+17:58:32Z total=17 test=pending lint=success build=success docs-gate=absent checks=success race-core=success
+17:59:33Z total=17 test=pending lint=success build=success docs-gate=absent checks=success race-core=success
+18:00:34Z total=17 test=pending lint=success build=success docs-gate=absent checks=success race-core=success
+18:01:35Z total=17 test=pending lint=success build=success docs-gate=absent checks=success race-core=success
+18:02:35Z total=17 test=pending lint=success build=success docs-gate=absent checks=success race-core=success
+18:03:36Z total=19 test=success lint=success build=success docs-gate=absent checks=success race-core=success
+VERDICT GREEN 5/5 applicable for 4327f064d410020f834bbb71e3902b4429b70ef9 (docs-gate N/A: path-filtered docusaurus-deploy job, absent on the prior fleet merge 6c999c282 too); poller stopped by controller
+checks=19
+  NOT-GREEN test-windows: failure
