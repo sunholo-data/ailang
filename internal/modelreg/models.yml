@@ -2684,6 +2684,19 @@ models:
       AGENT SMOKE 2026-12-19 (canonical smoke tier, 23 benchmarks, parallel 2, scratch HEAD
       binary): 23/23 PASS, avg 16s/run, $0.00 billed ($3.07 list-price-equivalent).
       Gate PASSED. In no suite; it is the sprint-planner Routine band's agy route.
+      AGENT PANEL 2026-12-19: the 62 ailang benchmarks of the v1.0.0 agent baseline
+      (eval_results/baselines/v1.0.0/agent), parallel 2, scratch HEAD binary, pinned agy 1.5.15
+      on the subscription. First pass 61/62 (98.4%). The miss was cp_60149, idle-killed after
+      "agy produced no output for 11m26s" (the 10m idle watchdog; Helium thinks silently).
+      Re-run alone: PASS in 74s, 10 turns. Against the same 62 at v1.0.0, first pass:
+        Haiku 5.5    61/62  median 14.6s  5.0 turns  $0.82 list
+        Helium       61/62  median 27.1s  8.2 turns  $11.93 list-equiv ($0.00 billed)
+        Luna         60/62  median 26.8s  5.6 turns  $2.04 list
+        Hydrogen     59/62  median 38.3s  9.3 turns  $14.06 list-equiv (3 api_error)
+      The panel is saturated (M-EVAL-FRONTIER-DISCRIMINATION), so pass rate does not rank
+      these. Helium is ~30% faster than Hydrogen at median, with fewer turns. Agent mode
+      has no anchor, so it is not banked as a rating. The baselines ran on the v1.0.0
+      binary, so timing is indicative only.
 
   agy-gemini-4-carbon:
     api_name: "gemini-4-carbon"
