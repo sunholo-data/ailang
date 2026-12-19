@@ -180,7 +180,7 @@ func runCommand(cmd: string, args: [string]) -> () ! {IO, Process} {
     },
     Err(NotFound(cmd))  => println("not found: ${cmd}"),
     Err(NotAllowed(cmd)) => println("blocked: ${cmd}"),
-    Err(Timeout(ms))    => println("timed out after ${show(ms)}ms"),
+    Err(Timeout(ms, _, _)) => println("timed out after ${show(ms)}ms"),
     Err(_)              => println("other error")
   }
 }
