@@ -614,9 +614,8 @@ def build_qwen4_gpu_device_map(skel: Any, n_gpus: int) -> dict[str, Any]:
     if lm_mod is not None:
         layers_mod = dict(lm_mod.named_children()).get("layers")
         num_layers = len(layers_mod) if layers_mod is not None and hasattr(layers_mod, "__len__") else 0
-        # Give GPU 0 one extra decoder layer when n_gpus >= 2 to balance lm_head + CE loss on the last GPU.
-        first_gpu_extra = 1 if (n_gpus == 2 and num_layers >= 8) else 0
-        split_0 = (num_layers // 2) + first_gpu_extra
+        # Balanced 20/20 split on 2 GPUs (GPU 0 holds embed_tokens + PLE proj; GPU 1 holds lm_head + 256-tok CE chunks).
+        split_0 = num_layers // 2
         for child_name, child_mod in lm_mod.named_children():
             full_child = f"{lm_prefix}.{child_name}" if lm_prefix else child_name
             if child_name != "layers":
@@ -807,6 +806,32 @@ def _validate_encoded_token_bounds(splits: Sequence[tuple[str, Sequence[dict[str
     return {"min_token_id": int(min_id or 0), "max_token_id": int(max_id), "checked_tokens": count}
 
 
+def _patch_triton_autotuner_oom_guard() -> bool:
+    """Skip Triton autotune candidates that trigger CUDA OOM (e.g. high-register FLA configs) instead of aborting."""
+    try:
+        import torch
+        from triton.runtime.autotuner import Autotuner
+    except Exception:
+        return False
+    if getattr(Autotuner._bench, "_ailang_oom_guarded", False):
+        return True
+    orig_bench = Autotuner._bench
+
+    def _safe_bench(self: Any, *args: Any, **kwargs: Any) -> Any:
+        try:
+            return orig_bench(self, *args, **kwargs)
+        except Exception as exc:
+            if "out of memory" in str(exc).lower():
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
+                return [float("inf"), float("inf"), float("inf")]
+            raise
+
+    _safe_bench._ailang_oom_guarded = True  # type: ignore[attr-defined]
+    Autotuner._bench = _safe_bench  # type: ignore[method-assign]
+    return True
+
+
 def _ensure_optional_tokenizer_deps() -> None:
     """Stub SGLang-only xgrammar hook if wheel absent so HF check_imports() never aborts."""
     import importlib.util, types
@@ -823,6 +848,7 @@ def run_training(args: argparse.Namespace) -> dict[str, Any]:
     from transformers import AutoProcessor, AutoTokenizer, BitsAndBytesConfig, Trainer, TrainingArguments
 
     _ensure_optional_tokenizer_deps()
+    _patch_triton_autotuner_oom_guard()
     tok = ensure_qwen4_thinking_template(AutoTokenizer.from_pretrained(args.base_model, trust_remote_code=True))
     tok.pad_token_id = tok.eos_token_id if tok.pad_token_id is None else tok.pad_token_id
     os.makedirs(args.output_dir, exist_ok=True)

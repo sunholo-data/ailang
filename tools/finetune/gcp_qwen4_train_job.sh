@@ -10,6 +10,7 @@ export HF_HOME="$WORK_DIR/hf_cache"
 export TMPDIR="$WORK_DIR/tmp"
 export HF_XET_HIGH_PERFORMANCE=1
 export USE_HUB_KERNELS=OFF
+export FLA_CACHE_MODE=full
 export TOKENIZERS_PARALLELISM="false"
 
 JOB_LOG="$WORK_DIR/logs/job.log"
