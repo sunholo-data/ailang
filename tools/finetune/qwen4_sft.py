@@ -588,6 +588,10 @@ def _uninstall_chunked_masked_lm_loss(raw_model: Any) -> None:
     if hasattr(raw_model, "_orig_unpatched_forward"):
         raw_model.forward = raw_model._orig_unpatched_forward
         delattr(raw_model, "_orig_unpatched_forward")
+    for sub in raw_model.modules():
+        if hasattr(sub, "_orig_cpu_embed_forward"):
+            sub.forward = sub._orig_cpu_embed_forward
+            delattr(sub, "_orig_cpu_embed_forward")
 
 
 def _copy_missing_repo_assets(base_model: str, dest_dir: str) -> None:
@@ -626,12 +630,12 @@ def build_qwen4_gpu_device_map(skel: Any, n_gpus: int) -> dict[str, Any]:
     if lm_mod is not None:
         layers_mod = dict(lm_mod.named_children()).get("layers")
         num_layers = len(layers_mod) if layers_mod is not None and hasattr(layers_mod, "__len__") else 0
-        # Balanced 20/20 split on 2 GPUs (GPU 0 holds embed_tokens + PLE proj; GPU 1 holds lm_head + 256-tok CE chunks).
+        # Balanced 20/20 split on 2 GPUs; both frozen vocab tables (embed_tokens & lm_head, ~0.97 GiB each) stay on CPU.
         split_0 = num_layers // 2
         for child_name, child_mod in lm_mod.named_children():
             full_child = f"{lm_prefix}.{child_name}" if lm_prefix else child_name
             if child_name != "layers":
-                dev = 0 if child_name in ("embed_tokens", "rotary_emb") else max(0, n_gpus - 1)
+                dev: Any = "cpu" if (n_gpus == 2 and child_name == "embed_tokens") else (0 if child_name in ("embed_tokens", "rotary_emb") else max(0, n_gpus - 1))
                 dmap[full_child] = dev
                 continue
             for idx, layer_mod in enumerate(child_mod):
@@ -707,6 +711,21 @@ def _pin_ple_embeddings_to_cpu_without_onload(raw_model: Any) -> int:
     dmap = getattr(raw_model, "hf_device_map", None) or {}
     if dmap.get("lm_head") == "cpu" and "lm_head" in mod_dict:
         pinned += _materialize_offloaded_module_on_cpu(mod_dict["lm_head"])
+    for emb_key, emb_dev in dmap.items():
+        if emb_dev == "cpu" and (emb_key == "embed_tokens" or emb_key.endswith(".embed_tokens")) and emb_key in mod_dict:
+            emb_mod = mod_dict[emb_key]
+            pinned += _materialize_offloaded_module_on_cpu(emb_mod)
+            if not hasattr(emb_mod, "_orig_cpu_embed_forward"):
+                orig_emb_forward = emb_mod.forward
+                def _make_cpu_embed_forward(fn: Callable[..., Any]) -> Callable[..., Any]:
+                    def _cpu_embed_forward(input_ids: Any, *args: Any, **kwargs: Any) -> Any:
+                        out_dev = torch.device("cuda:0") if torch.cuda.is_available() else (input_ids.device if hasattr(input_ids, "device") else torch.device("cpu"))
+                        ids_cpu = input_ids.to("cpu") if hasattr(input_ids, "to") else input_ids
+                        out = fn(ids_cpu, *args, **kwargs)
+                        return out.to(out_dev, non_blocking=True) if hasattr(out, "to") and out.device != out_dev else out
+                    return _cpu_embed_forward
+                emb_mod._orig_cpu_embed_forward = orig_emb_forward
+                emb_mod.forward = _make_cpu_embed_forward(orig_emb_forward)
 
     for mod_name, mod in list(mod_dict.items()):
         if not mod_name.endswith(".ple_embedding"):
