@@ -422,16 +422,18 @@ export func main() -> int ! {IO} {
 		if err := os.MkdirAll("s1", 0o755); err != nil {
 			t.Fatal(err)
 		}
-		// Use an actual compile-ineligible body (non-tail match + unbridgeable
-		// ADT parameter) — previously this subtest relied on s1/opt.Option
-		// colliding with std/option.Option, which #2260 fixed.
+		// Use an actual compile-ineligible body (ArrayLit, unsupported by the
+		// bytecode compiler, with an unbridgeable ADT parameter) — previously
+		// this subtest relied on s1/opt.Option colliding with std/option.Option,
+		// which #2260 fixed.
 		modOpt := `module s1/opt
+import std/array (get)
 
 export type Option = Algo(int)
 
-export pure func unwrapAlgo(o: Option) -> int = 0 + (match o {
-  Algo(n) => n
-})
+export pure func unwrapAlgo(o: Option) -> int = match o {
+  Algo(n) => get(#[n], 0)
+}
 `
 		modMain := `module s1/main
 import std/io (println)
