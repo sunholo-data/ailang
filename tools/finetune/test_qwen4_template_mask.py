@@ -416,8 +416,8 @@ class TestQwen4TemplateMask(unittest.TestCase):
         self.assertEqual(dmap["model.language_model.layers.1.ple.ple_embedding.ngram_embedding"], "cpu")
         self.assertEqual(dmap["model.language_model.layers.2"], 1)
         self.assertEqual(dmap["model.language_model.layers.3"], 1)
-        self.assertEqual(dmap["lm_head"], 1)
-        self.assertEqual(sorted([k for k, v in dmap.items() if v == "cpu"]), ["model.language_model.layers.1.ple.ple_embedding.ngram_embedding", "model.visual"])
+        self.assertEqual(dmap["lm_head"], "cpu")
+        self.assertEqual(sorted([k for k, v in dmap.items() if v == "cpu"]), ["lm_head", "model.language_model.layers.1.ple.ple_embedding.ngram_embedding", "model.visual"])
 
     def test_token_bounds_and_backend_overrides(self) -> None:
         stats = qwen4_sft._validate_encoded_token_bounds(

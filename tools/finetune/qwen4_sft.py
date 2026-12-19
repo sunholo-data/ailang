@@ -520,13 +520,14 @@ def compute_chunked_masked_ce_loss(hidden_states: Any, labels: Any, lm_head: Cal
         shift_y = labels[..., 1:].reshape(-1).to(shift_h.device)
         active = shift_y != IGNORE_INDEX
         n_act = int(active.sum().item())
+        lm_dev = lm_head.weight.device if hasattr(lm_head, "weight") else shift_h.device
         if n_act == 0:
-            z_logits = lm_head(shift_h[:1])
+            z_logits = lm_head(shift_h[:1].to(lm_dev))
             return z_logits.sum() * 0.0
         act_h, act_y = shift_h[active], shift_y[active]
 
         def _chunk_sum(c_h: Any, c_y: Any) -> Any:
-            c_logits = lm_head(c_h)
+            c_logits = lm_head(c_h.to(lm_dev))
             return F.cross_entropy(c_logits.float(), c_y.to(c_logits.device), reduction="sum")
 
         total_loss = None
@@ -650,7 +651,9 @@ def build_qwen4_gpu_device_map(skel: Any, n_gpus: int) -> dict[str, Any]:
                                 dmap[f"{ple_cpath}.{buf_name}"] = dev
     for top_name, _ in skel.named_children():
         if top_name != "model" and top_name not in dmap:
-            dmap[top_name] = max(0, n_gpus - 1)
+            # On 2x40GB GPUs, keep frozen lm_head (0.95 GiB + FP32 logit workspace) in CPU RAM;
+            # compute_chunked_masked_ce_loss only evaluates it on the ~14.5% active target tokens.
+            dmap[top_name] = "cpu" if (n_gpus == 2 and top_name == "lm_head") else max(0, n_gpus - 1)
     return dmap
 
 
@@ -696,6 +699,9 @@ def _pin_ple_embeddings_to_cpu_without_onload(raw_model: Any) -> int:
     vis_mod = mod_dict.get("model.visual")
     if vis_mod is not None:
         pinned += _materialize_offloaded_module_on_cpu(vis_mod)
+    dmap = getattr(raw_model, "hf_device_map", None) or {}
+    if dmap.get("lm_head") == "cpu" and "lm_head" in mod_dict:
+        pinned += _materialize_offloaded_module_on_cpu(mod_dict["lm_head"])
 
     for mod_name, mod in list(mod_dict.items()):
         if not mod_name.endswith(".ple_embedding"):

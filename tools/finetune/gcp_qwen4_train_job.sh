@@ -35,10 +35,12 @@ LORA_ALPHA="${LORA_ALPHA:-$(meta_get instance/attributes/lora_alpha)}"
 NUM_EPOCHS="${NUM_EPOCHS:-$(meta_get instance/attributes/num_epochs)}"
 SPOT_HOURLY_USD="${SPOT_HOURLY_USD:-$(meta_get instance/attributes/spot_hourly_usd)}"
 
+MAX_SEQ_LEN="${MAX_SEQ_LEN:-$(meta_get instance/attributes/max_seq_len)}"
 BASE_MODEL="${BASE_MODEL:-Qwen/Qwen4-35B-A3B}"
-LORA_RANK="${LORA_RANK:-8}"
-LORA_ALPHA="${LORA_ALPHA:-16}"
-NUM_EPOCHS="${NUM_EPOCHS:-2.0}"
+LORA_RANK="${LORA_RANK:-4}"
+LORA_ALPHA="${LORA_ALPHA:-8}"
+NUM_EPOCHS="${NUM_EPOCHS:-1.0}"
+MAX_SEQ_LEN="${MAX_SEQ_LEN:-8192}"
 RUN_ID="${RUN_ID:-qwen4-35b-a3b-v1}"
 SPOT_HOURLY_USD="${SPOT_HOURLY_USD:-5.21}"
 GCS_RUN_URI="gs://${GCS_BUCKET}/${RUN_ID}"
@@ -223,7 +225,7 @@ sync_once
   --output-dir "$OUT_DIR" \
   --num-train-epochs "$NUM_EPOCHS" \
   --save-steps 50 \
-  --max-seq-length 16384 \
+  --max-seq-length "$MAX_SEQ_LEN" \
   --lora-rank "$LORA_RANK" \
   --lora-alpha "$LORA_ALPHA" \
   --lora-dropout 0.0 \
