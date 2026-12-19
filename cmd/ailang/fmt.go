@@ -7,8 +7,6 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/google/go-cmp/cmp"
-	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/sunholo-data/ailang/internal/ast"
 	"github.com/sunholo-data/ailang/internal/format"
 	"github.com/sunholo-data/ailang/internal/lexer"
@@ -45,10 +43,6 @@ type fmtParseError struct{ err error }
 
 func (e *fmtParseError) Error() string { return e.err.Error() }
 func (e *fmtParseError) Unwrap() error { return e.err }
-
-// fmtIgnorePos ignores positional metadata so the round-trip AST comparison is
-// purely structural, matching the parser's own equivalence tests.
-var fmtIgnorePos = cmpopts.IgnoreTypes(ast.Pos{}, ast.Span{})
 
 // runFmtCommand is the entry point dispatched from main's `case "fmt"`. It parses
 // the subcommand's own flags from the remaining args and exits with the
@@ -140,7 +134,7 @@ func formatOne(path string) (orig []byte, canonical []byte, err error) {
 	if reprog == nil {
 		return nil, nil, fmt.Errorf("%s: formatted output failed to re-parse (formatter defect)", path)
 	}
-	if diff := cmp.Diff(prog.File, reprog.File, fmtIgnorePos); diff != "" {
+	if !format.ASTEqualIgnoringPos(prog.File, reprog.File) {
 		return nil, nil, fmt.Errorf("%s: round-trip verification failed (formatter defect); AST changed", path)
 	}
 

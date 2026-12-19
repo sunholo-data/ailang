@@ -4,20 +4,25 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"io"
+	"sort"
+	"strings"
 
 	"github.com/sunholo-data/ailang/internal/types"
 )
 
 // ifcTypeDeclJSON is the cached form of one IFCTypeDecl.
 type ifcTypeDeclJSON struct {
-	Params []string          `json:"params,omitempty"`
-	Body   json.RawMessage   `json:"body,omitempty"`
-	Ctors  []ifcTypeCtorJSON `json:"ctors,omitempty"`
+	Params      []string            `json:"params,omitempty"`
+	Body        json.RawMessage     `json:"body,omitempty"`
+	Refinements map[string][]string `json:"refinements,omitempty"`
+	Ctors       []ifcTypeCtorJSON   `json:"ctors,omitempty"`
 }
 
 type ifcTypeCtorJSON struct {
-	Name   string            `json:"name"`
-	Fields []json.RawMessage `json:"fields,omitempty"`
+	Name        string              `json:"name"`
+	Fields      []json.RawMessage   `json:"fields,omitempty"`
+	Refinements map[string][]string `json:"refinements,omitempty"`
 }
 
 // MarshalIFCTypes encodes an interface's IFCTypes for the compile cache (nil
@@ -32,7 +37,10 @@ func MarshalIFCTypes(decls map[string]*IFCTypeDecl) (json.RawMessage, error) {
 		if d == nil {
 			continue
 		}
-		j := &ifcTypeDeclJSON{Params: d.Params}
+		j := &ifcTypeDeclJSON{
+			Params:      d.Params,
+			Refinements: normalizeIFCRefinements(d.Refinements),
+		}
 		if d.Body != nil {
 			raw, err := json.Marshal(d.Body)
 			if err != nil {
@@ -41,7 +49,10 @@ func MarshalIFCTypes(decls map[string]*IFCTypeDecl) (json.RawMessage, error) {
 			j.Body = raw
 		}
 		for _, c := range d.Ctors {
-			cj := ifcTypeCtorJSON{Name: c.Name}
+			cj := ifcTypeCtorJSON{
+				Name:        c.Name,
+				Refinements: normalizeIFCRefinements(c.Refinements),
+			}
 			for _, f := range c.Fields {
 				raw, err := json.Marshal(f)
 				if err != nil {
@@ -70,7 +81,10 @@ func UnmarshalIFCTypes(raw json.RawMessage) (map[string]*IFCTypeDecl, error) {
 		if j == nil {
 			return nil, fmt.Errorf("unmarshal IFC types: %s is empty", name)
 		}
-		d := &IFCTypeDecl{Params: j.Params}
+		d := &IFCTypeDecl{
+			Params:      j.Params,
+			Refinements: normalizeIFCRefinements(j.Refinements),
+		}
 		if len(j.Body) > 0 {
 			t, err := types.UnmarshalType(j.Body)
 			if err != nil {
@@ -79,7 +93,10 @@ func UnmarshalIFCTypes(raw json.RawMessage) (map[string]*IFCTypeDecl, error) {
 			d.Body = t
 		}
 		for _, cj := range j.Ctors {
-			c := IFCTypeCtor{Name: cj.Name}
+			c := IFCTypeCtor{
+				Name:        cj.Name,
+				Refinements: normalizeIFCRefinements(cj.Refinements),
+			}
 			for _, raw := range cj.Fields {
 				t, err := types.UnmarshalType(raw)
 				if err != nil {
@@ -113,14 +130,33 @@ func IFCTypesDigest(ifc *Iface) string {
 		if d.Body != nil {
 			fmt.Fprint(h, d.Body.String())
 		}
+		writeIFCRefinements(h, d.Refinements)
 		for _, c := range d.Ctors {
 			fmt.Fprintf(h, "|%s(", c.Name)
 			for _, f := range c.Fields {
 				fmt.Fprintf(h, "%s;", f.String())
 			}
+			writeIFCRefinements(h, c.Refinements)
 			fmt.Fprint(h, ")")
 		}
 		fmt.Fprintln(h)
 	}
 	return fmt.Sprintf("%x", h.Sum(nil))
+}
+
+func writeIFCRefinements(h io.Writer, refs map[string][]string) {
+	norm := normalizeIFCRefinements(refs)
+	if len(norm) == 0 {
+		return
+	}
+	keys := make([]string, 0, len(norm))
+	for k := range norm {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	fmt.Fprint(h, "{ref:")
+	for _, k := range keys {
+		fmt.Fprintf(h, "%s=%s;", k, strings.Join(norm[k], ","))
+	}
+	fmt.Fprint(h, "}")
 }

@@ -29,6 +29,7 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	firebase "firebase.google.com/go/v4"
@@ -77,8 +78,12 @@ type Server struct {
 	taskEventStore CoordinatorTaskEventStore
 
 	// Observatory for telemetry, traces, and metrics visualization
-	obsBackend observatory.Backend
-	obsAPI     *observatory.API
+	obsBackend       observatory.Backend
+	obsAPI           *observatory.API
+	obsMaintInterval time.Duration
+	obsMaintMu       sync.Mutex
+	obsMaintCancel   context.CancelFunc
+	obsMaintDone     chan struct{}
 
 	// Response cache for expensive polling endpoints (prevents 400% CPU from dashboard polls)
 	pollingCache   *responseCache
@@ -118,11 +123,12 @@ type Server struct {
 // If a messaging store was set via WithMessagingStore, dbPath is only used for display.
 func NewServer(dbPath string, httpAddr string, opts ...ServerOption) (*Server, error) {
 	s := &Server{
-		httpAddr:       httpAddr,
-		dbPath:         dbPath,
-		version:        "dev",                               // Default version
-		pollingCache:   newResponseCache(30 * time.Second),  // 30s TTL for dashboard polling endpoints (M-COST2: was 5s)
-		breakdownCache: newResponseCache(300 * time.Second), // 300s TTL for expensive breakdown queries (M-COST2: was 60s)
+		httpAddr:         httpAddr,
+		dbPath:           dbPath,
+		version:          "dev",                               // Default version
+		pollingCache:     newResponseCache(30 * time.Second),  // 30s TTL for dashboard polling endpoints (M-COST2: was 5s)
+		breakdownCache:   newResponseCache(300 * time.Second), // 300s TTL for expensive breakdown queries (M-COST2: was 60s)
+		obsMaintInterval: observatory.DefaultMaintenanceInterval,
 	}
 
 	// Apply options (may set s.store and s.obsBackend via WithBackends)
@@ -247,6 +253,52 @@ func WithObservatoryDB(dbPath string) ServerOption {
 	}
 }
 
+// WithObservatoryMaintenanceInterval overrides how often the server runs
+// background observatory WAL checkpointing and retention pruning. A non-positive
+// duration disables the background loop.
+func WithObservatoryMaintenanceInterval(interval time.Duration) ServerOption {
+	return func(s *Server) {
+		s.obsMaintInterval = interval
+	}
+}
+
+func (s *Server) startObservatoryMaintenance() {
+	sb, ok := s.obsBackend.(*observatory.SQLiteBackend)
+	if !ok || sb == nil || sb.Store() == nil || s.obsMaintInterval <= 0 {
+		return
+	}
+	s.obsMaintMu.Lock()
+	defer s.obsMaintMu.Unlock()
+	if s.obsMaintCancel != nil {
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	s.obsMaintCancel = cancel
+	s.obsMaintDone = done
+	store := sb.Store()
+	interval := s.obsMaintInterval
+	go func() {
+		defer close(done)
+		store.RunMaintenanceLoop(ctx, interval)
+	}()
+}
+
+func (s *Server) stopObservatoryMaintenance() {
+	s.obsMaintMu.Lock()
+	cancel := s.obsMaintCancel
+	done := s.obsMaintDone
+	s.obsMaintCancel = nil
+	s.obsMaintDone = nil
+	s.obsMaintMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	if done != nil {
+		<-done
+	}
+}
+
 // WithFirebaseAuth initializes Firebase authentication and Firestore-based access control.
 // The projectID should match your Firebase/GCP project (e.g., "ailang-dev").
 // Requires GOOGLE_APPLICATION_CREDENTIALS environment variable to be set with service account key.
@@ -316,6 +368,10 @@ func (s *Server) Start() error {
 	// Start WebSocket event loop in background
 	go s.wsServer.Run()
 
+	// Periodically prune expired rows and checkpoint observatory.db WAL so a
+	// long-running server does not let the DB/WAL grow unbounded (#2686).
+	s.startObservatoryMaintenance()
+
 	// Start Pub/Sub event subscriber if configured (cloud mode).
 	// Bridges ailang-events topic → WebSocket broadcast.
 	if s.pubsubEventSub != nil {
@@ -356,6 +412,8 @@ func (s *Server) Start() error {
 
 // Close closes the server and releases resources
 func (s *Server) Close() error {
+	s.stopObservatoryMaintenance()
+
 	if s.pubsubEventSub != nil {
 		s.pubsubEventSub.Stop()
 	}

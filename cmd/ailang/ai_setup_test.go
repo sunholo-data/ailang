@@ -87,6 +87,68 @@ func TestSetupAIHandler_GoogleKeyFileAndNoADC(t *testing.T) {
 	}
 }
 
+// #2604: when ambient ADC is available (GOOGLE_CLOUD_PROJECT set), an explicit
+// GOOGLE_API_KEY or GEMINI_API_KEY wins by default and announces the exact
+// auth source; unsetting both falls back to Vertex AI (ADC).
+func TestSetupAIHandler_GoogleAPIKeyBeatsAmbientADC(t *testing.T) {
+	for _, v := range []string{"GOOGLE_API_KEY", "GEMINI_API_KEY", "AILANG_AI_KEY_FILE", "AILANG_AI_NO_ADC"} {
+		t.Setenv(v, "")
+	}
+	t.Setenv("GOOGLE_CLOUD_PROJECT", "dev-project")
+	t.Setenv("GOOGLE_CLOUD_LOCATION", "global")
+	model := &eval_harness.ModelConfig{Provider: "google", APIName: "gemini-2.5-flash"}
+
+	capture := func(t *testing.T, fn func() error) string {
+		t.Helper()
+		orig := os.Stderr
+		r, w, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		os.Stderr = w
+		callErr := fn()
+		_ = w.Close()
+		os.Stderr = orig
+		out, readErr := io.ReadAll(r)
+		_ = r.Close()
+		if callErr != nil {
+			t.Fatalf("setupAIHandlerFromConfig: %v", callErr)
+		}
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		return string(out)
+	}
+
+	// GOOGLE_API_KEY wins over ambient ADC.
+	t.Setenv("GOOGLE_API_KEY", "goog-secret-2604")
+	got := capture(t, func() error {
+		return setupAIHandlerFromConfig(effects.NewEffContext(nil), model, "gemini-2-5-flash", nil, nil, aiAuth{})
+	})
+	if !strings.Contains(got, "AI: Using Google AI Studio (GOOGLE_API_KEY)") {
+		t.Fatalf("GOOGLE_API_KEY set: stderr = %q, want AI Studio (GOOGLE_API_KEY)", got)
+	}
+
+	// GEMINI_API_KEY wins over ambient ADC when GOOGLE_API_KEY is unset.
+	t.Setenv("GOOGLE_API_KEY", "")
+	t.Setenv("GEMINI_API_KEY", "gem-secret-2604")
+	got = capture(t, func() error {
+		return setupAIHandlerFromConfig(effects.NewEffContext(nil), model, "gemini-2-5-flash", nil, nil, aiAuth{})
+	})
+	if !strings.Contains(got, "AI: Using Google AI Studio (GEMINI_API_KEY)") {
+		t.Fatalf("GEMINI_API_KEY set: stderr = %q, want AI Studio (GEMINI_API_KEY)", got)
+	}
+
+	// Neither key set: falls back to Vertex AI (ADC).
+	t.Setenv("GEMINI_API_KEY", "")
+	got = capture(t, func() error {
+		return setupAIHandlerFromConfig(effects.NewEffContext(nil), model, "gemini-2-5-flash", nil, nil, aiAuth{})
+	})
+	if !strings.Contains(got, "AI: Using Vertex AI (ADC)") {
+		t.Fatalf("no key set: stderr = %q, want Vertex AI (ADC)", got)
+	}
+}
+
 // A key file for a lane that takes no key is refused, not silently ignored.
 func TestSetupAIHandler_KeyFileRefusedForKeylessLane(t *testing.T) {
 	t.Setenv("AILANG_AI_KEY_FILE", "")

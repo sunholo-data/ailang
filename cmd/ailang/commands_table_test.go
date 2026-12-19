@@ -205,6 +205,23 @@ func TestProbes_LanguageCommandsRunNone(t *testing.T) {
 	if obs, stale := count([]string{"definitely-not-a-command"}); obs != 1 || stale != 1 {
 		t.Errorf("unknown command ran probes: observatory=%d stale=%d, want 1/1", obs, stale)
 	}
+
+	// Machine-readable --json invocations skip the observatory health probe so
+	// warnings never contaminate JSON output (#2686).
+	for _, args := range [][]string{
+		{"messages", "list", "--json"},
+		{"coordinator", "status", "-json"},
+		{"chains", "stats", "--format=json"},
+	} {
+		obs, _ := count(args)
+		if obs != 0 {
+			t.Errorf("json command %v ran observatory probe: got %d, want 0", args, obs)
+		}
+	}
+	// A --json token after "--" is a positional argument, not a flag.
+	if obs, _ := count([]string{"messages", "send", "--", "--json"}); obs != 1 {
+		t.Errorf("post--- --json suppressed observatory probe: got %d, want 1", obs)
+	}
 }
 
 func TestSuggestCommand(t *testing.T) {

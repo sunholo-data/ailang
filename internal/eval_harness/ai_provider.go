@@ -47,8 +47,10 @@ const defaultMaxTokens = 4096
 // place every caller shares (M-V1-SIMPLIFY-S3 M4). For Anthropic that means
 // ai.ResolveAnthropicCredential decides between a metered key and an OAuth
 // subscription token, so this cannot disagree with the cost classifier
-// (metrics.go, ai.AnthropicLaneIsOAuth); Google is Vertex ADC first. A
-// missing credential fails HERE, before any benchmark is spent.
+// (metrics.go, ai.AnthropicLaneIsOAuth); Google checks an explicit API key
+// (GOOGLE_API_KEY / GEMINI_API_KEY) first, falling back to ambient Vertex ADC
+// unless gcp_project is pinned. A missing credential fails HERE, before any
+// benchmark is spent.
 //
 // Do NOT generalize a "credential not set" error from this STANDARD-mode
 // (direct HTTP) path to agent mode: the agent-mode Claude executor

@@ -84,6 +84,9 @@ func (ml *ModuleLoader) resolveScoped(owner, canonPath string, rootPaths bool) (
 		name := parts[0] + "/" + parts[1]
 		f, err := ml.pkgLoader.ResolveImport(bare)
 		if err != nil {
+			if _, cached := ml.resolvedByID[CanonicalModuleID(canonPath)]; cached {
+				return nil, fmt.Errorf("failed to resolve package import %q: %w", canonPath, err)
+			}
 			return nil, nil // Load reports the resolver's error, as before
 		}
 		if !declared[name] {

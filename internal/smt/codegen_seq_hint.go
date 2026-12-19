@@ -35,6 +35,21 @@ func seqElemSort(sort string) (string, bool) {
 	return elem, true
 }
 
+// optionElemSort returns the payload sort of an SMT-LIB Option sort:
+// "(Option Int)" → "Int", "(Option (Seq Json))" → "(Seq Json)".
+// The second result is false when sort is not an Option sort.
+func optionElemSort(sort string) (string, bool) {
+	s := strings.TrimSpace(sort)
+	if !strings.HasPrefix(s, "(Option ") || !strings.HasSuffix(s, ")") {
+		return "", false
+	}
+	elem := strings.TrimSpace(s[len("(Option ") : len(s)-1])
+	if elem == "" {
+		return "", false
+	}
+	return elem, true
+}
+
 // encodeExprWithSortHint encodes expr exactly as EncodeExpr does, except that
 // empty list literals reachable from expr are given expectedSort's element sort
 // instead of the Int default. The hint propagates through the constructs that
@@ -228,6 +243,10 @@ func emptyListSortFromUse(name string, body core.CoreExpr) string {
 				return
 			}
 			if s := constructorArgSeqSort(e, name); s != "" {
+				found = s
+				return
+			}
+			if s := getOrElseArgSeqSort(e, name); s != "" {
 				found = s
 				return
 			}
@@ -467,4 +486,32 @@ func constructorArgSeqSort(app *core.App, name string) string {
 		}
 	}
 	return ""
+}
+
+// getOrElseArgSeqSort is the sequence sort of the default argument (arg 1) of
+// std/option.getOrElse(opt, default), taken from opt's Option payload sort
+// (or the call's own checked list sort). When ANF hoists `[]` out of
+// `getOrElse(getArray(doc, "k"), [])`, the two-operand rule cannot match
+// because arg 0 is `(Option (Seq Json))`, not `(Seq Json)`.
+func getOrElseArgSeqSort(app *core.App, name string) string {
+	if len(app.Args) != 2 {
+		return ""
+	}
+	vg, ok := app.Func.(*core.VarGlobal)
+	if !ok {
+		return ""
+	}
+	if builtin, mapped := ResolveStdlibToBuiltin(vg.Ref.Module, vg.Ref.Name); !mapped || builtin != optGetOrElse {
+		return ""
+	}
+	v, isVar := app.Args[1].(*core.Var)
+	if !isVar || v.Name != name {
+		return ""
+	}
+	if elem, ok := optionElemSort(checkedSort(app.Args[0])); ok {
+		if _, isSeq := seqElemSort(elem); isSeq {
+			return elem
+		}
+	}
+	return seqSortOf(app)
 }

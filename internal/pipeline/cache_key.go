@@ -90,7 +90,12 @@ import (
 // interface digests cover labelled type declarations. A v17 entry for an
 // unannotated wrapper over a sink would decode with empty demands and pass an
 // importer's leak; v17 entries must miss.
-const cacheKeyVersion = "v18"
+// v18 -> v19 (#2628): cached ifc_types now persist {not ℓ} refinements on
+// type declarations (IFCTypeDecl.Refinements / IFCTypeCtor.Refinements) and
+// include them in IFCTypesDigest. A v18 entry for a type carrying only {not ℓ}
+// refinements has no ifc_types (or drops its refinements on decode), so an
+// importer would accept a value carrying ℓ; v18 entries must miss.
+const cacheKeyVersion = "v19"
 
 // CacheFormatVersion is cacheKeyVersion, for code outside the package that
 // writes or reads a compile-cache manifest (tests seeding one), so a bump

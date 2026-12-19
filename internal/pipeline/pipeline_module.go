@@ -277,6 +277,12 @@ func validateModulePath(mod *loader.LoadedModule, modID string, cfg *Config) err
 			return nil
 		}
 	}
+	// When given an absolute path (or a path outside cwd), compare the declared
+	// module path relative to the nearest upward ailang.toml, repository root
+	// (.git), or cwd (#2615).
+	if declaredModuleMatchesRoot(mod.File.Module.Path, modID, mod.File.Path) {
+		return nil
+	}
 
 	// Check if relaxation applies
 	isTempPath := isTempModuleFile(mod, modID)
