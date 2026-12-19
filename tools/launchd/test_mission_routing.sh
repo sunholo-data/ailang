@@ -674,6 +674,67 @@ out=$(MISSION_ANTHROPIC_AVAILABLE=1 MISSION_OVER_RATION=anthropic \
   MISSION_EVALUATOR_FALLBACK=opus,claude:claude-opus-5-5,pi:ollama/z:cloud "$RESOLVE" evaluator)
 want "R47 anthropic over ration skips bare-alias and claude: collision reroutes" "$out" "reroute pi:ollama/z:cloud generator-equals-judge"
 
+# R48-R60: one author per evaluation (World 569). Compare both reroute paths.
+out=$(MISSION_PLANNER_RESOLVED=opus MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-5 \
+  MISSION_EVALUATOR_MODEL=sonnet MISSION_EVALUATOR_FALLBACK=pi:openrouter/minimax/minimax-m3,claude:claude-sonnet-5-5,opus \
+  MISSION_OVER_RATION=openrouter MISSION_ANTHROPIC_AVAILABLE=1 "$RESOLVE" evaluator --generator planner)
+want "R48 plan judge keeps sonnet for an opus plan" "$out" "agent-tool sonnet declared:alias-pin"
+
+out=$(MISSION_PLANNER_RESOLVED=opus MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-5 \
+  MISSION_EVALUATOR_MODEL=sonnet MISSION_EVALUATOR_FALLBACK=pi:openrouter/minimax/minimax-m3,claude:claude-sonnet-5-5,opus \
+  MISSION_OVER_RATION=openrouter MISSION_ANTHROPIC_AVAILABLE=1 "$RESOLVE" evaluator)
+want "R49 default still judges the executor" "$out" "reroute opus generator-equals-judge"
+
+out=$(MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_RESOLVED=opus "$RESOLVE" evaluator --generator typo)
+want "R50 unknown generator fails closed" "$out" "refuse fail-closed:generator-unknown"
+
+out=$(MISSION_ANTHROPIC_AVAILABLE=0 MISSION_OVER_RATION='' MISSION_EVALUATOR_MODEL=sonnet \
+  MISSION_PLANNER_RESOLVED=pi:ollama/a:cloud MISSION_PLANNER_MODEL=codex:b MISSION_EXECUTOR_RESOLVED=codex:b \
+  MISSION_EVALUATOR_FALLBACK=pi:ollama/a:cloud,codex:b,agy:c "$RESOLVE" evaluator --generator planner)
+want "R51 unavailable skips planner and permits idle executor" "$out" "reroute codex:b anthropic-unavailable"
+
+out=$(MISSION_ANTHROPIC_AVAILABLE=1 MISSION_OVER_RATION='' MISSION_EVALUATOR_MODEL=sonnet \
+  MISSION_DESIGNER_RESOLVED=haiku MISSION_DESIGNER_MODEL=sonnet MISSION_EXECUTOR_RESOLVED=sonnet \
+  MISSION_EVALUATOR_FALLBACK=opus "$RESOLVE" evaluator --generator designer)
+want "R52 distinct resolved designer keeps alias despite raw and executor matches" "$out" "agent-tool sonnet declared:alias-pin"
+
+out=$(MISSION_ANTHROPIC_AVAILABLE=1 MISSION_OVER_RATION='' MISSION_EVALUATOR_MODEL=sonnet \
+  MISSION_PLANNER_RESOLVED=claude:claude-sonnet-5-5 MISSION_PLANNER_MODEL=haiku MISSION_EXECUTOR_RESOLVED=opus \
+  MISSION_EVALUATOR_FALLBACK=claude:claude-sonnet-4-6,sonnet,opus "$RESOLVE" evaluator --generator planner)
+want "R53 collision walk skips planner family and allows executor" "$out" "reroute opus generator-equals-judge"
+
+out=$(MISSION_ANTHROPIC_AVAILABLE=1 MISSION_OVER_RATION='' MISSION_EVALUATOR_MODEL=opus \
+  MISSION_PLANNER_RESOLVED='' MISSION_PLANNER_MODEL=opus MISSION_EXECUTOR_RESOLVED=sonnet \
+  MISSION_EVALUATOR_FALLBACK=opus,haiku "$RESOLVE" evaluator --generator planner)
+want "R54 empty resolved planner uses raw model" "$out" "reroute haiku generator-equals-judge"
+
+out=$(MISSION_EVALUATOR_MODEL=sonnet "$RESOLVE" evaluator --generator)
+want "R55 missing flag argument fails closed" "$out" "refuse fail-closed:generator-arguments"
+
+out=$(MISSION_EVALUATOR_MODEL=sonnet MISSION_PLANNER_RESOLVED='' MISSION_PLANNER_MODEL='' \
+  MISSION_EXECUTOR_RESOLVED=opus "$RESOLVE" evaluator --generator planner)
+want "R56 explicit generator needs a lane" "$out" "refuse fail-closed:generator-lane-missing"
+
+out=$(MISSION_EVALUATOR_MODEL=sonnet MISSION_PLANNER_RESOLVED=opus \
+  "$RESOLVE" evaluator --generator planner --generator executor)
+want "R57 repeated generator fails closed" "$out" "refuse fail-closed:generator-arguments"
+
+out=$(MISSION_ANTHROPIC_AVAILABLE=1 MISSION_OVER_RATION='' MISSION_EVALUATOR_MODEL=sonnet \
+  MISSION_EXECUTOR_RESOLVED=sonnet MISSION_PLANNER_RESOLVED=opus MISSION_EVALUATOR_FALLBACK=opus \
+  "$RESOLVE" evaluator --generator executor)
+want "R58 explicit executor still checks the executor" "$out" "reroute opus generator-equals-judge"
+
+# As in R35, a synthetic claude: prefix separates family from literal equality.
+out=$(MISSION_ANTHROPIC_AVAILABLE=0 MISSION_OVER_RATION='' MISSION_EVALUATOR_MODEL=sonnet \
+  MISSION_PLANNER_RESOLVED=claude:pi:ollama/a:cloud MISSION_EXECUTOR_RESOLVED=agy:c \
+  MISSION_EVALUATOR_FALLBACK=pi:ollama/a:cloud,codex:b "$RESOLVE" evaluator --generator planner)
+want "R59 unavailable skips family-equivalent planner" "$out" "reroute codex:b anthropic-unavailable"
+
+out=$(MISSION_PLANNER_RESOLVED=opus MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-5 \
+  MISSION_EVALUATOR_MODEL=sonnet MISSION_EVALUATOR_FALLBACK=pi:openrouter/minimax/minimax-m3,claude:claude-sonnet-5-5,opus \
+  MISSION_OVER_RATION=openrouter MISSION_ANTHROPIC_AVAILABLE=1 "$RESOLVE" evaluator design_docs/fleet-mission.md)
+want "R60 legacy doc argument is ignored for the evaluator" "$out" "reroute opus generator-equals-judge"
+
 # --- M2 SPAWN-PIN HOOK WIRING (M-SPAWN-PIN-ENFORCEMENT, 2026-09-03) -----------
 # Arm W: the spawn-pin hook suite must be wired into make/test.mk, or a suite
 # that exists but is never invoked is green forever while enforcing nothing —
