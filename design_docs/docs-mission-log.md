@@ -1800,7 +1800,7 @@ repository sweep or triage claim. No doc request identified in its title filter 
 Last3 landings:16 none for restored website bar (compiler grading),15 none (CLI search),8 clause5
 (taxonomy consolidation); not3 consecutive none, so no new regroom ask.
 
-## 2026-12-11 — docs-16 cloud messaging guide (World, pending verification)
+## 18 — 2026-12-11 — docs-16 cloud messaging guide (World, pending verification)
 
 The checkout already contains the Three Camps consolidation, prompt redirects and simplified
 navigation. Shortened the cloud messaging guide by 300 lines. Checked the REST and WebSocket
@@ -1812,7 +1812,7 @@ both Docusaurus builds at nine seconds. The example harness could not create tem
 Direct World checks covered the 39 selected examples (33 ran successfully, six typechecked only).
 The profile lacks Git. No commit or remote CI result. Keep the queue item open.
 
-## 2026-12-12 — docs-16 website builder integration (World, pending verification)
+## 19 — 2026-12-12 — docs-16 website builder integration (World, pending verification)
 
 Replaced the portal example that referenced undefined sitePath and showError with a
 sidecar route table linked to the existing send, poll and streaming instructions.
@@ -1827,7 +1827,7 @@ verify-examples could not create temporary files. Of its 39 selected programs,
 33 ran successfully through World and six passed type checking only. The profile
 exposes no Git command. No commit or remote CI result. Keep docs-16 open.
 
-## 2026-12-12 — docs-16 Pub/Sub client setup (World, pending verification)
+## 20 — 2026-12-12 — docs-16 Pub/Sub client setup (World, pending verification)
 
 Replaced the invalid Terraform dynamic filter block with a subscription matching the
 Python consumer. Checked the inbox attribute and ordering key in internal/pubsub/topics.go
@@ -1843,7 +1843,7 @@ effects and one missing exported main). The commands reported changes to
 docs/docs/roadmap/index.md and tests/results/summary.txt. Git and Terraform were
 unavailable in this profile. No commit or deploy verification. Keep docs-16 open.
 
-## 2026-12-12 — docs-16 Pub/Sub push notifications (World, pending verification)
+## 21 — 2026-12-12 — docs-16 Pub/Sub push notifications (World, pending verification)
 
 Corrected the truncated Base64 payload in the cloud messaging guide and distinguished
 the Firestore document ID from the Pub/Sub notification ID. Checked the inbox ordering
@@ -1856,7 +1856,7 @@ tests passed. The build timed out twice at nine seconds. verify-examples failed 
 mktemp and changed tests/results/summary.txt. Direct runs passed for 33 of 39 programs.
 The six others passed type checking only. No Git command was available. Keep docs-16 open.
 
-## 2026-12-12 — docs-16 cloud inbox routing (World, pending verification)
+## 22 — 2026-12-12 — docs-16 cloud inbox routing (World, pending verification)
 
 Replaced a fixed agent roster with registry lookup and linked the coordinator's
 approval policy. Scoped the feedback example to the messaging store and project
@@ -1870,7 +1870,7 @@ design index from source headings and filenames. Restored the test summary after
 mktemp failed in verify-examples. Direct runs passed for 33 of 39 programs and
 the remaining six passed type checking. Git unavailable. Keep docs-16 open.
 
-## 2026-12-13 — docs-16 direct Firestore publishing (World, pending verification)
+## 23 — 2026-12-13 — docs-16 direct Firestore publishing (World, pending verification)
 
 Replaced four inconsistent send examples with one Python walkthrough. The
 coordinator reads `inbox_messages` by document ID. The example uses that key
@@ -1887,7 +1887,7 @@ at mktemp. Direct runs passed for 33 of 39 programs and the other six passed
 type checking only. Restored and compared the design index and test summary
 with their original contents. Git unavailable. Keep docs-16 open.
 
-## 2026-12-13 — docs-16 Firestore unread messages (World, pending verification)
+## 24 — 2026-12-13 — docs-16 Firestore unread messages (World, pending verification)
 
 Replaced duplicate listeners with a web example that renders the current unread
 list, including existing matches on the first snapshot. Distinguished browser
@@ -1902,7 +1902,7 @@ mktemp. Direct runs passed for 33 of 39 programs and six passed type checking
 only. Restored and compared the roadmap index and test summary. Git unavailable.
 Keep docs-16 open.
 
-## 2026-12-13 — docs-16 Pub/Sub pull listeners (World, pending verification)
+## 25 — 2026-12-13 — docs-16 Pub/Sub pull listeners (World, pending verification)
 
 Reused one blocking Python listener for message notifications and task events.
 The event example now waits for deliveries and explains how to run both streams.
@@ -1917,7 +1917,7 @@ verify-examples failed at mktemp. Direct runs succeeded for 33 of 39 programs.
 The other six exited 2 and passed type checking. Restored and compared the
 design index and test summary. Git unavailable. Keep docs-16 open.
 
-## 2026-12-13 — docs-16 dashboard WebSocket events (World, pending verification)
+## 26 — 2026-12-13 — docs-16 dashboard WebSocket events (World, pending verification)
 
 Shortened the cloud messaging guide from 565 to 550 lines. Checked the timestamp,
 event envelope and seven stream types against internal/websocket and the Pub/Sub
@@ -1934,7 +1934,7 @@ the index from the generated prefix and source titles and verified the saved
 copy (1,471 documents). Compare that file and tests/results/summary.txt with
 HEAD before committing. No Git access in the profile. Keep docs-16 open.
 
-## 2026-12-13 — docs-16 Pub/Sub topic prefixes (World, pending verification)
+## 27 — 2026-12-13 — docs-16 Pub/Sub topic prefixes (World, pending verification)
 
 Aligned the cloud messaging guide's Python publisher and both pull listeners
 with AILANG_TOPIC_PREFIX in internal/config/pubsub.go and the naming rules in
@@ -1948,7 +1948,7 @@ could not create temporary files and individual checks hit host timeouts.
 The design index and example summary match their pre-check copies. Git is
 unavailable in this profile. Keep docs-16 open.
 
-## 2026-12-13 — docs-16 Python client setup (World, pending verification)
+## 28 — 2026-12-13 — docs-16 Python client setup (World, pending verification)
 
 The publisher and pull listener now read PROJECT_ID from the same environment.
 Consolidated package, topic prefix and Application Default Credentials guidance
@@ -1961,7 +1961,7 @@ on both attempts. The verifier could not create temporary files. The design
 index and example summary match their pre-check copies. Git unavailable.
 Keep docs-16 open.
 
-## 2026-12-14 — 1.0 release accuracy (World, pending verification)
+## 29 — 2026-12-14 — 1.0 release accuracy (World, pending verification)
 
 Corrected the release date and installer pin on What AILANG 1.0 Means
 against the v1.0.0 changelog and docs/static/install.sh. Condensed the
@@ -1976,7 +1976,7 @@ passed type checking only (AI, Clock, Rand or a non-main entry point).
 Git was unavailable. Restore tests/results/summary.txt from HEAD before
 committing the page and log.
 
-## 2026-12-14 — docs-16 messaging search examples (World, pending verification)
+## 30 — 2026-12-14 — docs-16 messaging search examples (World, pending verification)
 
 Corrected flag order in Agent Messaging and Semantic Caching vs Vector DB.
 The search handler in cmd/ailang/messages_search.go parses flags before
@@ -1992,7 +1992,7 @@ files. Of 39 attempted examples, 33 ran directly and six passed type checking
 only. Git was unavailable. Restore tests/results/summary.txt from HEAD and
 review sync outputs before committing the three guides and this log.
 
-## 2026-12-15 — docs-16 package notification preview (World, pending verification)
+## 31 — 2026-12-15 — docs-16 package notification preview (World, pending verification)
 
 Updated Agent Messaging to put flags before the package name and preview
 the summary and recipients before sending. Checked the example against
@@ -2005,7 +2005,7 @@ verifier could not create temporary files. Of 39 attempted examples, 33 ran
 directly and six passed type checking only. Restored the design-doc index
 and verifier summary to their pre-run contents. Git was unavailable.
 
-## 2026-12-15 — docs-16 envelope search and triage (World, pending verification)
+## 32 — 2026-12-15 — docs-16 envelope search and triage (World, pending verification)
 
 Replaced mixed send/search flags and a shell pipe in Agent Messaging with
 single-field commands. Checked the five fields, the 200-message limit and
