@@ -162,9 +162,11 @@ if [ -z "$PY" ]; then
 fi
 echo "[env] selected base PY=$PY"
 export DEBIAN_FRONTEND=noninteractive
+apt-get -o DPkg::Lock::Timeout=180 update -qq && apt-get -o DPkg::Lock::Timeout=180 install -y -qq python3-dev python3.12-dev build-essential cmake >/dev/null
+test -f /usr/include/python3.12/Python.h || { echo "FATAL: missing Python.h for Triton JIT"; exit 1; }
 "$PY" -m venv --without-pip --system-site-packages "$WORK_DIR/venv"
 PY="$WORK_DIR/venv/bin/python"
-echo "[env] activated zero-apt system-site-packages venv PY=$PY"
+echo "[env] activated zero-apt system-site-packages venv PY=$PY (Python.h verified)"
 
 "$PY" -m pip install --upgrade --quiet \
   tiktoken xgrammar pillow bitsandbytes flash-linear-attention huggingface_hub accelerate safetensors sentencepiece protobuf jinja2 pyyaml regex requests tqdm packaging gguf
