@@ -188,15 +188,11 @@ func (env *TypeEnv) effectRowsAbove(base *TypeEnv) map[string]bool {
 		return env.FreeEffectRowVars()
 	}
 	free := make(map[string]bool)
-	frames, ok := env.framesAbove(base)
-	if !ok {
-		return free
-	}
-	for _, f := range frames {
+	env.forEachNonEmptyAbove(base, func(f *TypeEnv) {
 		for v := range f.ownSets().effectRows {
 			free[v] = true
 		}
-	}
+	})
 	return free
 }
 

@@ -31,6 +31,7 @@ type envVarSets struct {
 	rows       map[string]bool
 	effectRows map[string]bool
 	stamp      uint64          // unique per built set; children record the parent's
+	origin     *TypeEnv        // nearest frame (<= this chain) with non-empty own sets; nil if none
 	merged     map[string]bool // types ∪ rows ∪ effectRows, built on first all()
 }
 
@@ -97,6 +98,9 @@ func (env *TypeEnv) chainSets() *envVarSets {
 	}
 	own := env.ownSets()
 	if env.parent == nil {
+		if !own.empty() {
+			own.origin = env
+		}
 		env.chain, env.chainEpoch = own, epoch
 		return own
 	}
@@ -112,6 +116,7 @@ func (env *TypeEnv) chainSets() *envVarSets {
 			rows:       unionVarSets(parent.rows, own.rows),
 			effectRows: unionVarSets(parent.effectRows, own.effectRows),
 			stamp:      envStamp.Add(1),
+			origin:     env,
 		}
 	}
 	env.chain, env.chainParent, env.chainEpoch = chain, parent.stamp, epoch
@@ -126,19 +131,6 @@ func (env *TypeEnv) ownedVars() *envVarSets {
 		env.crossCheckVarSets(sets)
 	}
 	return sets
-}
-
-// framesAbove returns the frames from env (inclusive) up to base (exclusive),
-// and false when base is not an ancestor of env.
-func (env *TypeEnv) framesAbove(base *TypeEnv) ([]*TypeEnv, bool) {
-	var frames []*TypeEnv
-	for e := env; e != base; e = e.parent {
-		if e == nil {
-			return nil, false
-		}
-		frames = append(frames, e)
-	}
-	return frames, true
 }
 
 func unionVarSets(a, b map[string]bool) map[string]bool {
@@ -198,6 +190,46 @@ func (env *TypeEnv) depth() int {
 	return n
 }
 
+// forEachNonEmptyAbove invokes fn for each frame between env (inclusive) and
+// base (exclusive) whose own free-variable sets are non-empty. Closed frames
+// share their parent's chain pointer, so deep chains of closed Let bindings
+// finish in O(1) without allocating a slice (#2595).
+func (env *TypeEnv) forEachNonEmptyAbove(base *TypeEnv, fn func(*TypeEnv)) bool {
+	if env == nil || base == nil {
+		return false
+	}
+	baseChain := base.chainSets()
+	if env.chainSets() == baseChain {
+		return true
+	}
+	var frames []*TypeEnv
+	for e := env; e != base; {
+		if e == nil {
+			return false
+		}
+		c := e.chainSets()
+		if c == baseChain {
+			// Verify base is actually an ancestor of e (handles sibling
+			// branches whose empty chains merge at a shared ancestor).
+			for p := e; p != base; p = p.parent {
+				if p == nil {
+					return false
+				}
+			}
+			break
+		}
+		if c.origin == nil {
+			return false
+		}
+		frames = append(frames, c.origin)
+		e = c.origin.parent
+	}
+	for _, f := range frames {
+		fn(f)
+	}
+	return true
+}
+
 // recordRowsToWithhold returns the row variables that generalisation must not
 // quantify as record rows, by the rules generalizeWithConstraints applies to
 // type variables: every row free in a frame env pushed above base (an
@@ -210,19 +242,22 @@ func (env *TypeEnv) recordRowsToWithhold(base *TypeEnv) map[string]bool {
 	if base == nil {
 		return env.ownedVars().rows
 	}
+	envChain := env.chainSets()
+	baseChain := base.chainSets()
+	if envChain == baseChain {
+		return nil
+	}
 	out := make(map[string]bool)
-	baseRows := base.ownedVars().rows
-	for v := range env.ownedVars().rows {
+	baseRows := baseChain.rows
+	for v := range envChain.rows {
 		if !baseRows[v] {
 			out[v] = true
 		}
 	}
-	if frames, ok := env.framesAbove(base); ok {
-		for _, f := range frames {
-			for v := range f.ownSets().rows {
-				out[v] = true
-			}
+	env.forEachNonEmptyAbove(base, func(f *TypeEnv) {
+		for v := range f.ownSets().rows {
+			out[v] = true
 		}
-	}
+	})
 	return out
 }

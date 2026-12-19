@@ -28,7 +28,7 @@ func TestTerminalCLIPTYLifecycle(t *testing.T) {
 	}
 	binary, root := ailangCLIBinary(t)
 	for _, backend := range []string{"eval", "strict", "host"} {
-		for _, scenario := range []string{"normal", "exit", "error", "sigint", "sigterm", "budget", "panic"} {
+		for _, scenario := range []string{"normal", "exit", "error", "sigint", "sigint_double", "sigterm", "budget", "panic"} {
 			if (backend == "host") != (scenario == "panic") {
 				continue
 			}
@@ -53,12 +53,13 @@ action = {
  'error': 'let ev = readEvent(session, -1); println(show(1 / 0))',
  'panic': '()',
  'budget': 'let ev = readEvent(session, -1); println("OVER_BUDGET")',
- 'sigint': 'let ev = readEvent(session, -1); ()',
+ 'sigint': 'let ev = readEvent(session, -1); match ev { Ok(Interrupted) => println("GOT_INTERRUPTED"), _ => println("OTHER") }; ()',
+ 'sigint_double': 'let ev = readEvent(session, -1); match ev { Ok(Interrupted) => { println("GOT_INTERRUPTED"); let ev2 = readEvent(session, -1); () }, _ => () }',
  'sigterm': 'let ev = readEvent(session, -1); ()',
 }[scenario]
 ending = 'match result { Ok(Completed(7)) => println("DONE"), _ => println("ERROR") }' if scenario == 'normal' else 'match result { Ok(_) => println("DONE"), Err(_) => println("ERROR") }'
 effects = '{IO @limit=3}' if scenario == 'budget' else '{IO}'
-source = 'module terminal_probe\nimport std/terminal (withTerminal, readEvent, Key, Up, Resize)\nimport std/result (Ok, Err)\nimport std/io (println, exit)\ntype Outcome = Completed(int)\nexport func main() -> () ! ' + effects + ' = { let result = withTerminal({alternate_screen: true, hide_cursor: true}, \\session. { println("READY"); ' + action + ' }); ' + ending + ' }\n'
+source = 'module terminal_probe\nimport std/terminal (withTerminal, readEvent, Key, Up, Resize, Interrupted)\nimport std/result (Ok, Err)\nimport std/io (println, exit)\ntype Outcome = Completed(int)\nexport func main() -> () ! ' + effects + ' = { let result = withTerminal({alternate_screen: true, hide_cursor: true}, \\session. { println("READY"); ' + action + ' }); ' + ending + ' }\n'
 with tempfile.TemporaryDirectory() as work:
  file = os.path.join(work, 'terminal_probe.ail')
  with open(file, 'w') as f: f.write(source)
@@ -89,12 +90,17 @@ with tempfile.TemporaryDirectory() as work:
   if scenario == 'normal':
    os.write(master, b'\x1b[A'); until(b'UP')
    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 8, 20, 0, 0)); until(b'RESIZE')
-  elif scenario in ('sigint', 'sigterm'):
-   os.kill(process.pid, signal.SIGINT if scenario == 'sigint' else signal.SIGTERM)
+  elif scenario == 'sigint':
+   os.kill(process.pid, signal.SIGINT); until(b'GOT_INTERRUPTED')
+  elif scenario == 'sigint_double':
+   os.kill(process.pid, signal.SIGINT); until(b'GOT_INTERRUPTED')
+   os.kill(process.pid, signal.SIGINT)
+  elif scenario == 'sigterm':
+   os.kill(process.pid, signal.SIGTERM)
   else: os.write(master, b'x')
   process.wait(timeout=12)
   while select.select([master], [], [], .05)[0]: output += os.read(master, 65536)
-  expected = {'normal': 0, 'exit': 7, 'error': 1, 'sigint': 130, 'sigterm': 143, 'panic': '()',
+  expected = {'normal': 0, 'exit': 7, 'error': 1, 'sigint': 0, 'sigint_double': 130, 'sigterm': 143, 'panic': '()',
  'budget': 1, 'panic': 0}[scenario]
   assert process.returncode == expected, (process.returncode, expected, output, process.stderr.read())
   if scenario == 'normal': assert b'DONE' in output, output

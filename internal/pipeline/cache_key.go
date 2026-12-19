@@ -95,7 +95,10 @@ import (
 // include them in IFCTypesDigest. A v18 entry for a type carrying only {not ℓ}
 // refinements has no ifc_types (or drops its refinements on decode), so an
 // importer would accept a value carrying ℓ; v18 entries must miss.
-const cacheKeyVersion = "v19"
+// v19 -> v20 (#2595): core.gob is encoded as flat node tables
+// (cache_core_flat.go) instead of nested gob structs, avoiding O(D^2)
+// encBuffer copies on deep ANF Let chains. v19 blobs must miss.
+const cacheKeyVersion = "v20"
 
 // CacheFormatVersion is cacheKeyVersion, for code outside the package that
 // writes or reads a compile-cache manifest (tests seeding one), so a bump
