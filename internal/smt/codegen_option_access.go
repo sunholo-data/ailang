@@ -34,6 +34,23 @@ func encodeOptionAccess(name string, app *core.App) (string, bool, error) {
 	if len(app.Args) != arity {
 		return "", true, fmt.Errorf("%w: %s expects %d args, got %d", ErrUnsupportedConstruct, name, arity, len(app.Args))
 	}
+	if name == optGetOrElse {
+		optEnc, err := EncodeExpr(app.Args[0])
+		if err != nil {
+			return "", true, err
+		}
+		defaultHint := ""
+		if elem, ok := optionElemSort(checkedSort(app.Args[0])); ok {
+			defaultHint = elem
+		} else if s := checkedSort(app); s != "" {
+			defaultHint = s
+		}
+		defEnc, err := encodeExprWithSortHint(app.Args[1], defaultHint)
+		if err != nil {
+			return "", true, err
+		}
+		return fmt.Sprintf("(match %s (((Some $opt_v) $opt_v) (None %s)))", optEnc, defEnc), true, nil
+	}
 	enc := make([]string, arity)
 	for i, a := range app.Args {
 		e, err := EncodeExpr(a)
@@ -43,8 +60,6 @@ func encodeOptionAccess(name string, app *core.App) (string, bool, error) {
 		enc[i] = e
 	}
 	switch name {
-	case optGetOrElse:
-		return fmt.Sprintf("(match %s (((Some $opt_v) $opt_v) (None %s)))", enc[0], enc[1]), true, nil
 	case optIsSome:
 		return fmt.Sprintf("((_ is Some) %s)", enc[0]), true, nil
 	case optIsNone:

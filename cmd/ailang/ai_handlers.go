@@ -182,7 +182,10 @@ func readyForCalls(client *factory.Client, fromKeyFile bool) error {
 		fmt.Fprintf(os.Stderr, "AI: Using Vertex AI (ADC)\n")
 	case factory.LaneAPIKey:
 		if client.Type == ai.ProviderGoogle {
-			source := "GOOGLE_API_KEY"
+			source := client.KeySource
+			if source == "" {
+				source = "GOOGLE_API_KEY"
+			}
 			if fromKeyFile {
 				source = "--ai-key-file"
 			}

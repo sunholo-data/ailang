@@ -42,9 +42,10 @@ const (
 
 // Client is a constructed provider plus how it was built.
 type Client struct {
-	Provider ai.Provider
-	Type     ai.ProviderType
-	Lane     Lane
+	Provider  ai.Provider
+	Type      ai.ProviderType
+	Lane      Lane
+	KeySource string // optional non-secret credential source name (e.g. "GOOGLE_API_KEY")
 }
 
 // Option configures construction.
@@ -78,8 +79,8 @@ func WithEndpoint(u string) Option { return func(o *options) { o.baseURL = u } }
 // WithGCPProject pins the Vertex AI project for Google's ADC lane and makes
 // that lane the ONLY one tried — a caller that names a project has chosen
 // Vertex, and falling back to an AI Studio key would change which project
-// is billed (mission/quorum reviewers). Empty means ADC with the gcloud
-// default project, then the key from the environment.
+// is billed (mission/quorum reviewers). Empty means no pinned project: an
+// explicit API key (GOOGLE_API_KEY / GEMINI_API_KEY) wins over ambient ADC.
 func WithGCPProject(p string) Option { return func(o *options) { o.gcpProject = p } }
 
 // WithGCPLocation pins the Vertex AI location for Google's ADC lane (a models.yml
@@ -238,44 +239,48 @@ func New(name string, opts ...Option) (*Client, error) {
 		return &Client{Provider: anthropic.NewClient(cred.Value, copts...), Type: typ, Lane: lane}, nil
 
 	case ai.ProviderGoogle:
-		// An explicit key means AI Studio. Otherwise ADC first — many machines
-		// carry a GOOGLE_API_KEY for other tools but run Vertex on ADC — then
-		// the key from the environment: the models.yml env_var if given, else
-		// GOOGLE_API_KEY, else GEMINI_API_KEY (Google's SDKs accept either
-		// name; `ailang exec --provider gemini` read only the latter before).
-		// A pinned project is Vertex-only, see WithGCPProject. WithNoADC /
-		// AILANG_AI_NO_ADC=1 skips the ADC lane entirely, so a missing key is
-		// a hard AuthFailed error, not a silent bill to the gcloud project.
+		// Precedence:
+		// 1. Explicit key from WithAPIKey (e.g. --ai-key-file) -> AI Studio.
+		// 2. Pinned Vertex project (WithGCPProject) -> Vertex AI (ADC) only;
+		//    do not fall back to an API key so the intended project is billed
+		//    (mission/quorum reviewers, models.yml gcp_project).
+		// 3. Explicit key from environment: the models.yml env_var if given,
+		//    else GOOGLE_API_KEY, else GEMINI_API_KEY (Google's SDKs accept
+		//    either name) -> AI Studio.
+		// 4. Ambient Application Default Credentials (ADC) -> Vertex AI
+		//    fallback, unless WithNoADC / AILANG_AI_NO_ADC=1 disables it.
 		if o.apiKey != "" {
 			return &Client{Provider: gemini.NewClient(o.apiKey, o.geminiOpts(timeout)...), Type: typ, Lane: LaneAPIKey}, nil
 		}
 		noADC := o.noADC || o.envTrim(config.EnvAINoADC) == "1"
-		if noADC && o.gcpProject != "" {
-			return nil, fmt.Errorf("Gemini: gcp_project=%q pins Vertex ADC, but ADC is disabled (--ai-no-adc / %s=1)", o.gcpProject, config.EnvAINoADC)
-		}
-		var adcErr error
-		if !noADC {
-			var client *gemini.Client
-			client, adcErr = gemini.NewVertexAIClient(o.gcpProject, o.geminiOpts(timeout)...)
-			if adcErr == nil {
-				return &Client{Provider: client, Type: typ, Lane: LaneADC}, nil
+		if o.gcpProject != "" {
+			if noADC {
+				return nil, fmt.Errorf("Gemini: gcp_project=%q pins Vertex ADC, but ADC is disabled (--ai-no-adc / %s=1)", o.gcpProject, config.EnvAINoADC)
 			}
-			if o.gcpProject != "" {
+			client, adcErr := gemini.NewVertexAIClient(o.gcpProject, o.geminiOpts(timeout)...)
+			if adcErr != nil {
 				return nil, fmt.Errorf("Vertex ADC (gcp_project=%q) unavailable: %w", o.gcpProject, adcErr)
 			}
+			return &Client{Provider: client, Type: typ, Lane: LaneADC}, nil
 		}
-		key := o.key(typ)
+		keySource := o.keyEnv(typ)
+		key := strings.TrimSpace(o.key(typ))
 		if key == "" && o.apiKeyEnv == "" {
-			key = o.env(config.EnvGeminiAPIKey)
+			keySource = config.EnvGeminiAPIKey
+			key = strings.TrimSpace(o.env(config.EnvGeminiAPIKey))
 		}
 		if key != "" {
-			return &Client{Provider: gemini.NewClient(key, o.geminiOpts(timeout)...), Type: typ, Lane: LaneAPIKey}, nil
+			return &Client{Provider: gemini.NewClient(key, o.geminiOpts(timeout)...), Type: typ, Lane: LaneAPIKey, KeySource: keySource}, nil
 		}
 		if noADC {
 			return nil, ai.NewAIError(ai.CodeAuthFailed, fmt.Sprintf(
 				"Gemini auth failed: %s is not set and Application Default Credentials (ADC) are disabled "+
 					"(--ai-no-adc / %s=1); set %s or pass --ai-key-file",
 				o.keyEnv(typ), config.EnvAINoADC, o.keyEnv(typ)), false)
+		}
+		client, adcErr := gemini.NewVertexAIClient("", o.geminiOpts(timeout)...)
+		if adcErr == nil {
+			return &Client{Provider: client, Type: typ, Lane: LaneADC}, nil
 		}
 		return nil, fmt.Errorf("Gemini auth failed: Application Default Credentials (ADC) not configured, and %s is not set.\n"+
 			"  Option 1: gcloud auth application-default login  (recommended, for Vertex AI)\n"+
