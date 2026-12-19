@@ -1,7 +1,7 @@
 ---
 sidebar_position: 2
 title: What 1.0 Means
-description: What the AILANG 1.0 stability promise guarantees and what it does not, how it was checked, where the release stands, the honest limits, and what comes in 1.0.x and 1.x.
+description: What the AILANG 1.0 stability promise guarantees and what it does not, how it was checked, how to install 1.0.0, the honest limits, and what comes in 1.0.x and 1.x.
 reviewed: 2026-11-26
 reviewBy: 2027-02-26
 ---
@@ -9,11 +9,11 @@ reviewBy: 2027-02-26
 # What AILANG 1.0 Means
 
 :::info Release status
-**`v1.0.0-rc.4` is out (2026-12-02).** The final `1.0.0` is planned for about **2026-12-09**, after
-a 7-day soak in which no breaking change may land. Try the release candidate:
+**AILANG `v1.0.0` shipped on December 9, 2026.** It uses the same code as `rc.5`, which passed
+48 hours of testing with downstream projects. To install this exact release, run
 
 ```bash
-curl -fsSL https://ailang.sunholo.com/install.sh | VERSION=v1.0.0-rc.4 bash
+curl -fsSL https://ailang.sunholo.com/install.sh | VERSION=v1.0.0 bash
 ```
 
 Report anything that breaks on [GitHub](https://github.com/sunholo-data/ailang/issues) or through the
@@ -107,16 +107,12 @@ Rust 1.0 and Go 1 made the same reservation. The rule is in the
 - **Ergonomics:** pipe operator (`|>`) with an `_` argument placeholder, typed holes (`_?` / `?name`),
   `deriving (Json)`, `let x = expr?` propagation, destructuring in `let` and lambdas, re-exports
   (`export import`), `ailang inspect`, and `ailang check --fix` with LSP code actions.
-- **In the release candidates (`rc.1`–`rc.3`):** soundness fixes only, each with an error code and a
-  migration: a module may not contain top-level expressions (`MOD017`) or import a script
-  (`MOD018`); unknown type names are errors (`TC_UNBOUND_TYPE_001`); module-level and `letrec`
-  annotations are checked; contracts must be pure (`TC_CONTRACT_002`); a callback's declared effect
-  contract is charged where it is used; and `ailang test` fails on a false check at any depth. The
-  REPL and the browser playground now apply the same checks as the CLI. `ailang verify` gained
-  induction for list and countdown recursion.
-- **In `rc.4`:** one more soundness fix. An information-flow label on a field of an *imported*
-  type is now enforced, as it already was for a type declared in the same module, so a labelled
-  field reaching a sink that forbids the label is refused (`information-flow violation`).
+- **Release candidates:** the checker now rejects top-level expressions in modules (`MOD017`),
+  imports of scripts (`MOD018`), unknown types (`TC_UNBOUND_TYPE_001`) and impure contracts
+  (`TC_CONTRACT_002`). It also enforces information-flow labels on imported fields.
+- **Testing and verification:** `ailang test` preserves local type annotations and fails on nested
+  false checks. `ailang verify` supports induction for list and countdown recursion, and
+  `ailang verify --package` shows counterexamples.
 
 [Upgrading from 0.x to 1.0](/docs/guides/upgrading-to-1-0) lists every breaking change with its
 diagnostic and mechanical fix.
@@ -161,13 +157,12 @@ See [Known Limitations](/docs/reference/limitations) for the full, probe-checked
 - **Internal tooling moves out:** during `1.x` the Internal commands are intended to move behind a
   separate module or binary. That is not a breaking change: every Stable and Experimental command
   stays in `ailang`.
-- **Benchmarks:** the 1.0 benchmark baseline has not been run yet. Results will be on the
-  [benchmarks page](/docs/benchmarks/overview) once it has.
 - **Support window:** the latest `1.x` minor receives bug and security fixes. The final `0.x` line
   (`v0.64.x`) receives critical and high security fixes for 90 days after `1.0.0`.
 
 ---
 
-**Related:** [Stability Promise](/docs/reference/stability) (the full contract) ·
+**Related:** [Benchmark leaderboard](/docs/benchmarks/performance) ·
+[Stability Promise](/docs/reference/stability) (the full contract) ·
 [Upgrading from 0.x to 1.0](/docs/guides/upgrading-to-1-0) · [Why AILANG](/docs/why-ailang) ·
 [Vision](/docs/vision).

@@ -35,27 +35,15 @@ flowchart TB
 
 ## Agent Configuration (`~/.ailang/config.yaml`)
 
+Follow [Coordinator Setup](./coordinator-setup.md) for a working agent configuration and optional GitHub polling. Use the fields below to extend it. For example, to chain a planner after the design agent, add these fields to the design agent once `sprint-planner` is registered.
+
 ```yaml
-coordinator:
-  default_provider: claude  # claude | codex | motoko | opencode | pi | managed_agents
-  agents:
-    - id: design-doc-creator
-      inbox: design-doc-creator
-      workspace: /path/to/project
-      capabilities: [research, docs]
-      provider: claude
-      invoke:
-        type: skill
-        name: design-doc-creator
-      output_markers: ["DESIGN_DOC_PATH:"]
-      approval:
-        needs_label: needs-design-approval
-        approved_label: design-approved
-      trigger_on_complete: [sprint-planner]
-      auto_approve_handoffs: false
-      auto_merge: false
-      session_continuity: true
-      max_concurrent_tasks: 1
+output_markers: ["DESIGN_DOC_PATH:"]
+approval:
+  needs_label: needs-design-approval
+  approved_label: design-approved
+trigger_on_complete: [sprint-planner]
+auto_approve_handoffs: false
 ```
 
 | Field | Type | Description |
