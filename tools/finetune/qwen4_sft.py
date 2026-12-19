@@ -602,7 +602,9 @@ def _copy_missing_repo_assets(base_model: str, dest_dir: str) -> None:
 
 def _load_hf_causal_or_vlm(model_id: str, **kwargs: Any) -> Any:
     import transformers
-    from transformers import AutoConfig, AutoModelForCausalLM
+    from transformers import AutoConfig, AutoModelForCausalLM, PreTrainedModel
+    if "use_kernels" in inspect.signature(PreTrainedModel.from_pretrained).parameters:
+        kwargs.setdefault("use_kernels", False)
     cfg = AutoConfig.from_pretrained(model_id, trust_remote_code=True)
     archs = getattr(cfg, "architectures", None) or []
     if any(str(a).endswith("ForConditionalGeneration") for a in archs) and hasattr(transformers, "AutoModelForImageTextToText"):

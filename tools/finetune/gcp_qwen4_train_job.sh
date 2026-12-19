@@ -9,6 +9,7 @@ mkdir -p "$WORK_DIR/logs" "$WORK_DIR/tmp" "$WORK_DIR/hf_cache"
 export HF_HOME="$WORK_DIR/hf_cache"
 export TMPDIR="$WORK_DIR/tmp"
 export HF_XET_HIGH_PERFORMANCE=1
+export USE_HUB_KERNELS=OFF
 export PYTORCH_ALLOC_CONF="expandable_segments:True"
 export TOKENIZERS_PARALLELISM="false"
 
