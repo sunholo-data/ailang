@@ -10,8 +10,6 @@ export HF_HOME="$WORK_DIR/hf_cache"
 export TMPDIR="$WORK_DIR/tmp"
 export HF_XET_HIGH_PERFORMANCE=1
 export USE_HUB_KERNELS=OFF
-export PYTORCH_CUDA_ALLOC_CONF="expandable_segments:True"
-export PYTORCH_ALLOC_CONF="expandable_segments:True"
 export TOKENIZERS_PARALLELISM="false"
 
 JOB_LOG="$WORK_DIR/logs/job.log"
@@ -178,15 +176,75 @@ echo "[env] activated zero-apt system-site-packages venv PY=$PY (Python.h verifi
 "$PY" -m pip install --only-binary=:all: --quiet causal-conv1d 2>/dev/null || true
 
 "$PY" -c "import torch, transformers, peft, tiktoken; print('torch=', torch.__version__, 'gpus=', torch.cuda.device_count(), 'transformers=', transformers.__version__, 'peft=', peft.__version__)"
+GPU_COUNT="$("$PY" -c "import torch; print(torch.cuda.device_count())")"
+if [ "${GPU_COUNT:-0}" -le 2 ]; then
+  export PYTORCH_CUDA_ALLOC_CONF="expandable_segments:True"
+  export PYTORCH_ALLOC_CONF="expandable_segments:True"
+  echo "[env] enabled expandable_segments for ${GPU_COUNT}-GPU tight VRAM layout"
+else
+  unset PYTORCH_CUDA_ALLOC_CONF PYTORCH_ALLOC_CONF || true
+  echo "[env] using standard CUDA caching allocator on ${GPU_COUNT} GPUs"
+fi
 
 echo "STAGE_DATASET" > "$WORK_DIR/.phase"
-mkdir -p "$WORK_DIR/bundle"
+mkdir -p "$WORK_DIR/bundle" "$HF_HOME/hub"
 gcloud storage cp "$BUNDLE_GCS" "$WORK_DIR/corpus.tar.gz"
 tar -xzf "$WORK_DIR/corpus.tar.gz" -C "$WORK_DIR/bundle"
 ls -la "$WORK_DIR/bundle" "$WORK_DIR/bundle/dataset"
 
+echo "STAGE_BASE_MODEL" > "$WORK_DIR/.phase"
+write_billing_meter "STAGE_BASE_MODEL" 0
+if [ -n "$GCS_BUCKET" ] && gcloud storage ls "gs://${GCS_BUCKET}/hf_cache/.qwen4_ready" >/dev/null 2>&1; then
+  echo "[hf-cache] pulling warm Qwen4 shards from regional gs://${GCS_BUCKET}/hf_cache/hub ..."
+  gcloud storage rsync -r "gs://${GCS_BUCKET}/hf_cache/hub" "$HF_HOME/hub" --quiet
+else
+  echo "[hf-cache] downloading $BASE_MODEL from HuggingFace and seeding regional gs://${GCS_BUCKET}/hf_cache/hub ..."
+  "$PY" -c "from huggingface_hub import snapshot_download; p = snapshot_download('$BASE_MODEL'); print('[hf-cache] downloaded to', p)"
+  if [ -n "$GCS_BUCKET" ]; then
+    gcloud storage rsync -r "$HF_HOME/hub" "gs://${GCS_BUCKET}/hf_cache/hub" --quiet && \
+      printf '%s\n' "$START_UTC" | gcloud storage cp - "gs://${GCS_BUCKET}/hf_cache/.qwen4_ready" --quiet || true
+  fi
+fi
+
 # Restore any prior checkpoints if resuming after a Spot preemption
 gcloud storage rsync -r "$GCS_RUN_URI/checkpoints" "$OUT_DIR" --quiet 2>/dev/null || true
+
+echo "PREFLIGHT_2_STEP_SYNC_CHECK" > "$WORK_DIR/.phase"
+write_billing_meter "PREFLIGHT_2_STEP_SYNC_CHECK" 0
+sync_once
+
+BACKEND_FLAGS=()
+run_preflight() {
+  echo "[preflight] testing CUDA_LAUNCH_BLOCKING=1 2-step preflight with flags: ${*:-<default auto>}"
+  CUDA_LAUNCH_BLOCKING=1 "$PY" "$WORK_DIR/bundle/qwen4_sft.py" \
+    --mode preflight \
+    --bf16-lora \
+    --base-model "$BASE_MODEL" \
+    --dataset "$WORK_DIR/bundle/dataset" \
+    --output-dir "$WORK_DIR/preflight_out" \
+    --max-seq-length 16384 \
+    --lora-rank "$LORA_RANK" \
+    --lora-alpha "$LORA_ALPHA" \
+    --lora-dropout 0.0 \
+    --learning-rate 2e-5 \
+    --per-device-train-batch-size 1 \
+    --gradient-accumulation-steps 8 \
+    "$@"
+}
+
+if run_preflight; then
+  echo "[preflight] default grouped_mm + sdpa backend PASSED 2-step synchronous check"
+elif run_preflight --experts-impl eager; then
+  echo "[preflight] switched to --experts-impl eager (PASSED 2-step synchronous check)"
+  BACKEND_FLAGS=(--experts-impl eager)
+elif run_preflight --experts-impl eager --attn-impl eager; then
+  echo "[preflight] switched to --experts-impl eager --attn-impl eager (PASSED 2-step synchronous check)"
+  BACKEND_FLAGS=(--experts-impl eager --attn-impl eager)
+else
+  echo "FATAL: all preflight backend configurations failed under CUDA_LAUNCH_BLOCKING=1"
+  exit 1
+fi
+rm -rf "$WORK_DIR/preflight_out"
 
 echo "TRAINING_2_EPOCHS_BF16_LORA" > "$WORK_DIR/.phase"
 write_billing_meter "TRAINING_2_EPOCHS_BF16_LORA" 0
@@ -208,6 +266,7 @@ sync_once
   --learning-rate 2e-5 \
   --per-device-train-batch-size 1 \
   --gradient-accumulation-steps 8 \
+  ${BACKEND_FLAGS[@]+"${BACKEND_FLAGS[@]}"} \
   --export-merged-dir "$MERGED_DIR"
 
 echo "SYNC_ADAPTER_AND_MERGED_BF16" > "$WORK_DIR/.phase"

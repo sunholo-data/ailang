@@ -419,6 +419,40 @@ class TestQwen4TemplateMask(unittest.TestCase):
         self.assertEqual(dmap["lm_head"], 1)
         self.assertEqual(sorted([k for k, v in dmap.items() if v == "cpu"]), ["model.language_model.layers.1.ple.ple_embedding.ngram_embedding", "model.visual"])
 
+    def test_token_bounds_and_backend_overrides(self) -> None:
+        stats = qwen4_sft._validate_encoded_token_bounds(
+            [("train", [{"input_ids": [0, 42, 248319]}]), ("valid", [{"input_ids": [1, 100]}])],
+            vocab_limit=248320,
+        )
+        self.assertEqual(stats["min_token_id"], 0)
+        self.assertEqual(stats["max_token_id"], 248319)
+        self.assertEqual(stats["checked_tokens"], 5)
+        with self.assertRaises(RuntimeError):
+            qwen4_sft._validate_encoded_token_bounds([("train", [{"input_ids": [0, 248320]}])], vocab_limit=248320)
+
+        class _DummyCfg:
+            _experts_implementation = "auto"
+            _attn_implementation = "sdpa"
+
+        class _DummySub:
+            def __init__(self, cfg):
+                self.config = cfg
+
+        class _DummyRoot:
+            def __init__(self):
+                self.config = _DummyCfg()
+                self.config.text_config = _DummyCfg()
+                self.sub = _DummySub(_DummyCfg())
+
+            def modules(self):
+                return [self, self.sub]
+
+        root = _DummyRoot()
+        qwen4_sft._apply_backend_overrides(root, experts_impl="eager", attn_impl="eager")
+        self.assertEqual(root.config.text_config._experts_implementation, "eager")
+        self.assertEqual(root.sub.config._experts_implementation, "eager")
+        self.assertEqual(root.sub.config._attn_implementation, "eager")
+
 
 if __name__ == "__main__":
     unittest.main()

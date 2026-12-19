@@ -2,7 +2,7 @@
 """Qwen4-35B-A3B / Qwen3.8-27B ChatML token-mask verifier & cloud 1x80GB QLoRA trainer."""
 from __future__ import annotations
 
-import argparse, inspect, json, math, os, re, sys
+import argparse, contextlib, inspect, json, math, os, re, sys
 from typing import Any, Callable, Iterable, Sequence
 
 IGNORE_INDEX, DEFAULT_BASE_MODEL = -100, "Qwen/Qwen4-35B-A3B"
@@ -515,26 +515,28 @@ def compute_chunked_masked_ce_loss(hidden_states: Any, labels: Any, lm_head: Cal
     from torch.utils.checkpoint import checkpoint
 
     shift_h = hidden_states[..., :-1, :].reshape(-1, hidden_states.size(-1))
-    shift_y = labels[..., 1:].reshape(-1).to(shift_h.device)
-    active = shift_y != IGNORE_INDEX
-    n_act = int(active.sum().item())
-    if n_act == 0:
-        z_logits = lm_head(shift_h[:1])
-        return z_logits.sum() * 0.0
-    act_h, act_y = shift_h[active], shift_y[active]
+    ctx = torch.cuda.device(shift_h.device) if getattr(shift_h, "is_cuda", False) else contextlib.nullcontext()
+    with ctx:
+        shift_y = labels[..., 1:].reshape(-1).to(shift_h.device)
+        active = shift_y != IGNORE_INDEX
+        n_act = int(active.sum().item())
+        if n_act == 0:
+            z_logits = lm_head(shift_h[:1])
+            return z_logits.sum() * 0.0
+        act_h, act_y = shift_h[active], shift_y[active]
 
-    def _chunk_sum(c_h: Any, c_y: Any) -> Any:
-        c_logits = lm_head(c_h)
-        return F.cross_entropy(c_logits.float(), c_y.to(c_logits.device), reduction="sum")
+        def _chunk_sum(c_h: Any, c_y: Any) -> Any:
+            c_logits = lm_head(c_h)
+            return F.cross_entropy(c_logits.float(), c_y.to(c_logits.device), reduction="sum")
 
-    total_loss = None
-    use_ckpt = bool(torch.is_grad_enabled() and act_h.requires_grad)
-    for start in range(0, n_act, chunk_size):
-        c_h, c_y = act_h[start : start + chunk_size], act_y[start : start + chunk_size]
-        part = checkpoint(_chunk_sum, c_h, c_y, use_reentrant=False) if use_ckpt else _chunk_sum(c_h, c_y)
-        total_loss = part if total_loss is None else (total_loss + part.to(total_loss.device))
-    assert total_loss is not None
-    return total_loss / float(n_act)
+        total_loss = None
+        use_ckpt = bool(torch.is_grad_enabled() and act_h.requires_grad)
+        for start in range(0, n_act, chunk_size):
+            c_h, c_y = act_h[start : start + chunk_size], act_y[start : start + chunk_size]
+            part = checkpoint(_chunk_sum, c_h, c_y, use_reentrant=False) if use_ckpt else _chunk_sum(c_h, c_y)
+            total_loss = part if total_loss is None else (total_loss + part.to(total_loss.device))
+        assert total_loss is not None
+        return total_loss / float(n_act)
 
 
 def _install_chunked_masked_lm_loss(raw_model: Any, chunk_size: int = 256) -> None:
@@ -736,6 +738,63 @@ def _load_hf_causal_or_vlm(model_id: str, **kwargs: Any) -> Any:
     return auto_cls.from_pretrained(model_id, **kwargs)
 
 
+def _install_cuda_device_sync_hooks(raw_model: Any) -> int:
+    """Keep torch.cuda.current_device() aligned with pipeline-parallel layer devices across GPUs."""
+    import torch
+    if not torch.cuda.is_available() or torch.cuda.device_count() <= 1:
+        return 0
+
+    def _sync_dev_hook(_mod: Any, inputs: tuple[Any, ...]) -> None:
+        for item in inputs:
+            dev = getattr(item, "device", None)
+            if dev is not None and getattr(dev, "type", None) == "cuda" and dev.index is not None:
+                if torch.cuda.current_device() != dev.index:
+                    torch.cuda.set_device(dev.index)
+                return
+
+    hooked = 0
+    for name, mod in raw_model.named_modules():
+        if name == "lm_head" or (".layers." in name and name.rsplit(".", 1)[-1].isdigit()):
+            mod.register_forward_pre_hook(_sync_dev_hook)
+            hooked += 1
+    return hooked
+
+
+def _apply_backend_overrides(raw_model: Any, experts_impl: str | None, attn_impl: str | None) -> None:
+    for cfg in (getattr(raw_model, "config", None), getattr(getattr(raw_model, "config", None), "text_config", None)):
+        if cfg is None:
+            continue
+        if experts_impl:
+            cfg._experts_implementation = experts_impl
+            cfg.experts_implementation = experts_impl
+        if attn_impl:
+            cfg._attn_implementation = attn_impl
+    if experts_impl or attn_impl:
+        for mod in raw_model.modules():
+            mcfg = getattr(mod, "config", None)
+            if mcfg is not None:
+                if experts_impl:
+                    mcfg._experts_implementation = experts_impl
+                if attn_impl:
+                    mcfg._attn_implementation = attn_impl
+
+
+def _validate_encoded_token_bounds(splits: Sequence[tuple[str, Sequence[dict[str, Any]]]], vocab_limit: int) -> dict[str, int]:
+    min_id, max_id, count = None, -1, 0
+    for split_name, rows in splits:
+        for idx, row in enumerate(rows):
+            ids = row["input_ids"]
+            if not ids:
+                raise RuntimeError(f"empty input_ids at {split_name}[{idx}]")
+            lo, hi = min(ids), max(ids)
+            if lo < 0 or (vocab_limit > 0 and hi >= vocab_limit):
+                raise RuntimeError(f"out-of-bounds token id in {split_name}[{idx}]: min={lo} max={hi} vocab_limit={vocab_limit}")
+            min_id = lo if min_id is None else min(min_id, lo)
+            max_id = max(max_id, hi)
+            count += len(ids)
+    return {"min_token_id": int(min_id or 0), "max_token_id": int(max_id), "checked_tokens": count}
+
+
 def _ensure_optional_tokenizer_deps() -> None:
     """Stub SGLang-only xgrammar hook if wheel absent so HF check_imports() never aborts."""
     import importlib.util, types
@@ -760,6 +819,11 @@ def run_training(args: argparse.Namespace) -> dict[str, Any]:
     train_enc = [e for e in (render_and_mask_episode(r, tok, args.max_seq_length, verify_parity=False) for r in _load_jsonl(os.path.join(args.dataset, "train.jsonl"))) if any(l != IGNORE_INDEX for l in e["labels"])]
     valid_path = os.path.join(args.dataset, "valid.jsonl")
     valid_enc = [e for e in (render_and_mask_episode(r, tok, args.max_seq_length, verify_parity=False) for r in _load_jsonl(valid_path)) if any(l != IGNORE_INDEX for l in e["labels"])] if os.path.exists(valid_path) else []
+    cfg_probe, _ = _resolve_hf_model_cls(args.base_model)
+    tcfg_probe = getattr(cfg_probe, "text_config", cfg_probe)
+    vocab_limit = int(getattr(tcfg_probe, "vocab_size", 0) or 0)
+    tok_bounds = _validate_encoded_token_bounds([("train", train_enc), ("valid", valid_enc)], vocab_limit)
+    print(f"[dataset] train_rows={len(train_enc)} valid_rows={len(valid_enc)} vocab_limit={vocab_limit} bounds={tok_bounds}", flush=True)
 
     raw_base_model = None
     if args.use_unsloth:
@@ -778,11 +842,14 @@ def run_training(args: argparse.Namespace) -> dict[str, Any]:
             dmap = build_qwen4_gpu_device_map(skel, n_gpus)
             del skel
             print(f"[bf16-lora] explicit {n_gpus}-GPU device_map entries={len(dmap)} cpu_keys={[k for k, v in dmap.items() if v == 'cpu']}", flush=True)
-        raw_base_model = _load_hf_causal_or_vlm(
-            args.base_model, dtype=torch.bfloat16, device_map=dmap, trust_remote_code=True
-        )
+        load_kw: dict[str, Any] = {"dtype": torch.bfloat16, "device_map": dmap, "trust_remote_code": True}
+        if getattr(args, "attn_impl", None):
+            load_kw["attn_implementation"] = args.attn_impl
+        raw_base_model = _load_hf_causal_or_vlm(args.base_model, **load_kw)
+        _apply_backend_overrides(raw_base_model, getattr(args, "experts_impl", None), getattr(args, "attn_impl", None))
         pinned_ple = _pin_ple_embeddings_to_cpu_without_onload(raw_base_model)
-        print(f"[bf16-lora] pinned_cpu_ple_params={pinned_ple:,} hf_device_map={getattr(raw_base_model, 'hf_device_map', None)}", flush=True)
+        hooked_devs = _install_cuda_device_sync_hooks(raw_base_model)
+        print(f"[bf16-lora] pinned_cpu_ple_params={pinned_ple:,} cuda_sync_hooks={hooked_devs} experts_impl={getattr(args, 'experts_impl', None) or 'auto'} attn_impl={getattr(args, 'attn_impl', None) or 'default'} hf_device_map={getattr(raw_base_model, 'hf_device_map', None)}", flush=True)
         for p_name, p_obj in raw_base_model.named_parameters():
             if ".mlp.experts." in p_name and p_obj.device.type != "cuda":
                 raise RuntimeError(f"MoE expert tensor {p_name} was placed on {p_obj.device} instead of CUDA")
@@ -827,29 +894,41 @@ def run_training(args: argparse.Namespace) -> dict[str, Any]:
                 "attention_mask": torch.tensor([f["attention_mask"] + [0] * (ml - len(f["input_ids"])) for f in features], dtype=torch.long),
                 "labels": torch.tensor([f["labels"] + [IGNORE_INDEX] * (ml - len(f["input_ids"])) for f in features], dtype=torch.long)}
 
-    grad_cb = _make_grad_check_callback(peft_cfg["is_moe"], peft_cfg["has_deltanet"], os.path.join(args.output_dir, "loss_log.jsonl"))
-    effective_max_steps = -1 if args.num_train_epochs and args.num_train_epochs > 0 else args.max_steps
+    is_preflight = getattr(args, "mode", "train") == "preflight"
+    grad_log_path = None if is_preflight else os.path.join(args.output_dir, "loss_log.jsonl")
+    grad_cb = _make_grad_check_callback(peft_cfg["is_moe"], peft_cfg["has_deltanet"], grad_log_path)
+    effective_max_steps = 2 if is_preflight else (-1 if args.num_train_epochs and args.num_train_epochs > 0 else args.max_steps)
     effective_save_steps = args.save_steps if args.save_steps and args.save_steps > 0 else max(25, args.max_steps if args.max_steps > 0 else 100)
     import importlib.util
     optim_name = "paged_adamw_8bit" if importlib.util.find_spec("bitsandbytes") is not None else "adamw_torch"
-    print(f"[optim] selected optimizer={optim_name}", flush=True)
-    warmup_n = min(25, max(1, (effective_max_steps // 10) if effective_max_steps > 0 else 25))
+    print(f"[optim] selected optimizer={optim_name} mode={args.mode}", flush=True)
+    warmup_n = 1 if is_preflight else min(25, max(1, (effective_max_steps // 10) if effective_max_steps > 0 else 25))
     t_args = TrainingArguments(
         output_dir=args.output_dir, max_steps=effective_max_steps,
-        num_train_epochs=args.num_train_epochs if args.num_train_epochs and args.num_train_epochs > 0 else 1.0,
+        num_train_epochs=args.num_train_epochs if (not is_preflight and args.num_train_epochs and args.num_train_epochs > 0) else 1.0,
         per_device_train_batch_size=args.per_device_train_batch_size,
         gradient_accumulation_steps=args.gradient_accumulation_steps, learning_rate=args.learning_rate,
         optim=optim_name, lr_scheduler_type="cosine", warmup_steps=warmup_n, max_grad_norm=1.0, bf16=True,
         gradient_checkpointing=True, gradient_checkpointing_kwargs={"use_reentrant": False},
-        prediction_loss_only=True, logging_steps=1, save_steps=effective_save_steps, save_total_limit=3,
-        eval_strategy="steps" if valid_enc else "no", eval_steps=effective_save_steps if valid_enc else None,
+        prediction_loss_only=True, logging_steps=1,
+        save_strategy="no" if is_preflight else "steps",
+        save_steps=effective_save_steps, save_total_limit=3,
+        eval_strategy="steps" if (valid_enc and not is_preflight) else "no",
+        eval_steps=effective_save_steps if (valid_enc and not is_preflight) else None,
         remove_unused_columns=False, ddp_find_unused_parameters=False, report_to=[])
     resume_ckpt = None
-    if args.resume_if_exists and os.path.isdir(args.output_dir):
+    if not is_preflight and args.resume_if_exists and os.path.isdir(args.output_dir):
         ckpts = sorted([d for d in os.listdir(args.output_dir) if d.startswith("checkpoint-")], key=lambda s: int(s.split("-")[-1]) if s.split("-")[-1].isdigit() else 0)
         if ckpts:
             resume_ckpt = os.path.join(args.output_dir, ckpts[-1])
-    res = Trainer(model=model, args=t_args, train_dataset=train_enc, eval_dataset=valid_enc or None, data_collator=collate_fn, callbacks=[grad_cb]).train(resume_from_checkpoint=resume_ckpt)
+    res = Trainer(model=model, args=t_args, train_dataset=train_enc, eval_dataset=(valid_enc if not is_preflight else None) or None, data_collator=collate_fn, callbacks=[grad_cb]).train(resume_from_checkpoint=resume_ckpt)
+    if is_preflight:
+        torch.cuda.synchronize()
+        pf_summary = {"status": "PREFLIGHT_PASS", "experts_impl": getattr(args, "experts_impl", None) or "auto",
+                      "attn_impl": getattr(args, "attn_impl", None) or "default", "train_loss": float(res.training_loss),
+                      "step1_gradients": grad_cb.last_report}
+        print(f"[preflight PASS] {json.dumps(pf_summary)}", flush=True)
+        return pf_summary
     adapter_dir = os.path.join(args.output_dir, "adapter"); model.save_pretrained(adapter_dir); tok.save_pretrained(adapter_dir)
     _copy_missing_repo_assets(args.base_model, adapter_dir)
     if args.export_merged_dir:
@@ -880,7 +959,7 @@ def run_training(args: argparse.Namespace) -> dict[str, Any]:
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description="Qwen4-35B-A3B / Qwen3.8-27B ChatML masker & QLoRA trainer")
     for flag, kw in [
-        ("--mode", dict(choices=("verify-only", "train"), default="verify-only")), ("--dataset", dict(required=True)),
+        ("--mode", dict(choices=("verify-only", "preflight", "train"), default="verify-only")), ("--dataset", dict(required=True)),
         ("--base-model", dict(default=DEFAULT_BASE_MODEL)), ("--output-dir", dict(default="./qwen4_sft_out")),
         ("--report-out", dict(default=None)), ("--max-steps", dict(type=int, default=100)),
         ("--num-train-epochs", dict(type=float, default=0.0)), ("--save-steps", dict(type=int, default=0)),
@@ -890,6 +969,8 @@ def build_parser() -> argparse.ArgumentParser:
         ("--learning-rate", dict(type=float, default=2e-5)), ("--per-device-train-batch-size", dict(type=int, default=1)),
         ("--gradient-accumulation-steps", dict(type=int, default=8)), ("--use-unsloth", dict(action="store_true")),
         ("--bf16-lora", dict(action="store_true")),
+        ("--experts-impl", dict(default=None)),
+        ("--attn-impl", dict(default=None)),
         ("--export-merged-dir", dict(default=None))]:
         ap.add_argument(flag, **kw)
     return ap
