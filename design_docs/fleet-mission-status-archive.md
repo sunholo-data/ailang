@@ -1242,3 +1242,21 @@ Directives: 0 allowlisted in 10 comments on #2759. Self-notices: 0. Skill drift:
 **Judge** sonnet (read-only, foreground): ADMIN-EVIDENCE-ONLY 58%, BUILDABLE (D-FLEET-56 A) 30%, ADMIN-AMEND 8%, pick-the-red 2%, NONE 2%. Re-derived 13 readings, all MATCH. Four non-blocking points, all applied.
 
 Clause map: 1 UNMEASURED; 2 row 94 open (out of Authority, D-FLEET-57); 3 MET; 4 unchanged (D-FLEET-56); 5 preserved (nothing built). Evidence: [iteration205/](fleet-mission-evidence/iteration205/).
+
+## STATUS 2026-12-18 — ITERATION 206: ADMIN — dev unchanged since iteration 205 (`898853dc9`, 0 new heads, 0 new filings), so no new row-94 dev reading; recorded for the first time that open PR #2822 (shared fleet account, `fix/v1.1.0-wave5-bugfixes`) already carries D-FLEET-57 option A (`ci.yml` 660 → 900 s) plus an unlisted `build.yml` 900 → 1200 s bump, and is red on its own pinned-literal hygiene test `TestGoTestTimeoutIsDerived`; D-FLEET-57 left OPEN and untouched (independent judge sonnet ADMIN-EVIDENCE-ONLY 55%, 0 blocking) [ADMIN]
+
+Iteration 205's **Next** was:
+1. Land the iteration 205 record once dev's `lint` is fixed: dev's `lint` is still red at `898853dc9`, so PR #2827 is still BLOCKED. This record stacks on the same branch.
+2. D-FLEET-57: still OPEN. Nothing to re-measure on dev (same head as 205).
+3. D-FLEET-56: still OPEN (default B).
+4. Follow-up candidates: not tickets, so not admissible.
+
+Directives: 0 allowlisted in 11 comments on #2759. Self-notices: 0. Skill drift: none (14/14 files, running = pin = origin/dev). Dev CI at `898853dc9`: 19 check-runs; not green `lint`, `Build macos-latest`, SonarCloud (unchanged).
+
+**Pick**: no ticket is buildable. Row 94's levers stay outside Authority, and so does `internal/cihygiene/**`. The new fact is an open PR, not a ruling: the recording contract forbids inferring D-FLEET-57's answer from related code.
+
+**Measured** ([PR #2822 and row 94](fleet-mission-evidence/iteration206/pr2822-row94.md)): #2822 head `d3cb77e14`, no commit since 2026-12-17T10:17Z. All six test-running jobs fail `internal/cihygiene` `TestGoTestTimeoutIsDerived` (it pins `go test -timeout 660s`); `test-windows` also fails `internal/riglock`; `lint` fails on the PR's own unused func. `internal/pipeline` passed on every leg under the PR's budgets (CI `test` 499.8 s; Build ubuntu 666.5 s, macOS 823.8/807.0 s, windows 698.4 s). PR-head readings are kept out of row 94's dev series.
+
+**Judge** sonnet (read-only, foreground): ADMIN-EVIDENCE-ONLY 55%, ADMIN-AMEND 30%, NONE 7%, NEW-DECISION 6%, BUILDABLE 2%. Re-derived 11 readings, all MATCH. Seven non-blocking wording points, all applied.
+
+Clause map: 1 UNMEASURED; 2 row 94 open (out of Authority, D-FLEET-57); 3 MET; 4 unchanged (D-FLEET-56); 5 preserved (nothing built). Evidence: [iteration206/](fleet-mission-evidence/iteration206/).

@@ -1,0 +1,34 @@
+# Done-gate dry runs, fleet iteration 209 (idle armed triage profile, MISSION_DRY_RUN=1, driver pinned to 4327f064d410020f834bbb71e3902b4429b70ef9, checkout = fleet probe slot at that SHA)
+
+## healthy
+[2026-12-19 18:43:37] quorum artifact directory: /Users/voightkampff/.ailang/state/mission-quorum
+[2026-12-19 18:43:37] anthropic credential: CLAUDE_CODE_OAUTH_TOKEN (the loops' own token) for inference; the quota reader reads usage with the login credential first
+[2026-12-19 18:43:37] driver pin: running committed origin/dev @ 4327f064d410020f834bbb71e3902b4429b70ef9 with mission work repository /Users/voightkampff/dev/sunholo-data/ailang-triage (source clone ? was ? behind); pinned target ? behind origin/dev (baseline ?)
+[2026-12-19 18:43:37] driver pin drift: unknown (?); notice suppressed
+[2026-12-19 18:43:37] driver pin age: unknown (?); notice suppressed
+[2026-12-19 18:43:42] triage: queue changed since the last digest (prs=1 cards=7 issues=80; last: 886a353c7fd25b099176289b7499d2b9d94e195e3dcf8146d34ed56e6108842e prs=4 cards=7 issues=110) — proceeding
+[2026-12-19 18:43:48] Codex quota window: state=ok window=10080m used=26.0% allowed=80.0% start_margin=2.0pp observed=2026-12-19T17:43:42Z
+[2026-12-19 18:43:48] ration gate: blocked buckets (over ration or unknown quota):openrouter 
+[2026-12-19 18:44:11] DRY RUN transcript scan: a real legacy controller fire would create a per-fire marker and take a bounded 30-second metadata snapshot before spawning, then scan afterward with a 120-second limit
+[2026-12-19 18:44:11] DRY RUN secrets-scope: preview=skipped reason=no-env-pin
+[2026-12-19 18:44:11] DRY RUN ok: mission=triage repo-slug=sunholo-data/ailang doc=design_docs/triage-mission.md workdir=/Users/voightkampff/.ailang-slots/ailang/fleet/probe-1 pidfile=/Users/voightkampff/.ailang/state/mission-triage.pid prefs=codex:gpt-6.3-astra,claude-sonnet-5-5 timeout=21600s | roles: designer=codex:gpt-6.2-sol planner=codex:gpt-6.3-astra executor=codex:gpt-6.2-sol evaluator=claude:claude-sonnet-5-5 | lanes=ok | pin=pinned(? behind) | skill-sync=skip:ahead
+rc=0
+
+## degraded (MISSION_EXECUTOR_MODEL=codex:bogus MISSION_PROBE_TIMEOUT=10)
+[2026-12-19 18:44:11] quorum artifact directory: /Users/voightkampff/.ailang/state/mission-quorum
+[2026-12-19 18:44:11] anthropic credential: CLAUDE_CODE_OAUTH_TOKEN (the loops' own token) for inference; the quota reader reads usage with the login credential first
+[2026-12-19 18:44:11] driver pin: running committed origin/dev @ 4327f064d410020f834bbb71e3902b4429b70ef9 with mission work repository /Users/voightkampff/dev/sunholo-data/ailang-triage (source clone ? was ? behind); pinned target ? behind origin/dev (baseline ?)
+[2026-12-19 18:44:11] driver pin drift: unknown (?); notice suppressed
+[2026-12-19 18:44:11] driver pin age: unknown (?); notice suppressed
+[2026-12-19 18:44:13] triage: queue changed since the last digest (prs=1 cards=7 issues=80; last: 886a353c7fd25b099176289b7499d2b9d94e195e3dcf8146d34ed56e6108842e prs=4 cards=7 issues=110) — proceeding
+[2026-12-19 18:44:18] Codex quota window: state=ok window=10080m used=26.0% allowed=80.0% start_margin=2.0pp observed=2026-12-19T17:44:13Z
+[2026-12-19 18:44:18] ration gate: blocked buckets (over ration or unknown quota):openrouter 
+[2026-12-19 18:44:35] controller fallback codex:bogus probe failed (rc=1): executor-env: withheld from the codex child: AILANG_DASHBOARD_TOKEN, CLAUDE_CODE_OAUTH_TOKEN, GEMINI_AGENTS_API_KEY, GOOGLE_API_KEY, OLLAMA_API_KEY, OPENROUTER_API_KEY (grant with AILANG_EXECUTOR_ENV_INHERIT) [executor] NOT exporting AILANG_STDLIB_PATH=/Users/voightkampff/.ailang-slots/ailang/fleet/probe-1/std: it does not match the stdlib built into this binary (xml.ail differs). Agents use the binary's own stdlib. Reinstall ailang from this tree if you meant to test these std/ edits. Error: Codex daemon turn failed: The 'bogus' model is not supported when using Codex with a ChatGPT account.
+[2026-12-19 18:44:35] codex model 'bogus' unusable: probe failed (rc=1)
+[2026-12-19 18:44:35] codex probe output: executor-env: withheld from the codex child: AILANG_DASHBOARD_TOKEN, CLAUDE_CODE_OAUTH_TOKEN, GEMINI_AGENTS_API_KEY, GOOGLE_API_KEY, OLLAMA_API_KEY, OPENROUTER_API_KEY (grant with AILANG_EXECUTOR_ENV_INHERIT) [executor] NOT exporting AILANG_STDLIB_PATH=/Users/voightkampff/.ailang-slots/ailang/fleet/probe-1/std: it does not match the stdlib built into this binary (xml.ail differs). Agents use the binary's own stdlib. Reinstall ailang from this tree if you meant to test these std/ edits. Error: Codex daemon turn failed: The 'bogus' model is not supported when using Codex with a ChatGPT account.
+[2026-12-19 18:44:35] codex executor lane -> falling back to 'claude:claude-sonnet-5-5' for this fire (model 'bogus')
+[2026-12-19 18:44:40] DRY RUN transcript scan: a real legacy controller fire would create a per-fire marker and take a bounded 30-second metadata snapshot before spawning, then scan afterward with a 120-second limit
+[2026-12-19 18:44:40] DRY RUN secrets-scope: preview=skipped reason=no-env-pin
+[2026-12-19 18:44:40] DRY RUN ok: mission=triage repo-slug=sunholo-data/ailang doc=design_docs/triage-mission.md workdir=/Users/voightkampff/.ailang-slots/ailang/fleet/probe-1 pidfile=/Users/voightkampff/.ailang/state/mission-triage.pid prefs=codex:gpt-6.3-astra,claude-sonnet-5-5 timeout=21600s | roles: designer=codex:gpt-6.2-sol planner=codex:gpt-6.3-astra executor=claude:claude-sonnet-5-5 evaluator=claude:claude-sonnet-5-5 | lanes=DEGRADED(1) - `executor`: **codex** lane `bogus` unusable (probe rc=`1`) → handed to `claude:claude-sonnet-5-5` | pin=pinned(? behind) | skill-sync=skip:ahead
+rc=0
+no triage pidfile after
