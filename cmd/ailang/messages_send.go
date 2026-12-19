@@ -54,15 +54,7 @@ func runMessagesSend(args []string) {
 	// v0.22.0.
 	requires := fs.String("requires", "", "Comma-separated worker tags this message requires (e.g., agent:motoko,ollama:gemma4). Routes via HTTP /api/messages → Pub/Sub.")
 
-	// Normalize args: move flags before positional arguments
-	// Go's flag package requires flags to come first, but users often put them at the end
-	args, normErr := normalizeArgsForFlags(args, fs)
-	if normErr != nil {
-		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), normErr)
-		os.Exit(1)
-	}
-
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
 		os.Exit(1)
 	}
@@ -371,7 +363,7 @@ func runMessagesReply(args []string) {
 	repo := fs.String("repo", "", "GitHub repo (owner/repo) - overrides message's repo")
 	githubUser := fs.String("github-user", "", "Override expected GitHub user (bypass config.expected_user)")
 
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
 		os.Exit(1)
 	}
@@ -460,102 +452,6 @@ func runMessagesReply(args []string) {
 	}
 
 	fmt.Printf("%s Reply added to GitHub issue #%d in %s\n", green("✓"), *msg.GitHubIssue, targetRepo)
-}
-
-// normalizeArgsForFlags moves flags to the front of args so Go's flag package
-// can parse them. Go stops parsing at the first non-flag argument, but users
-// naturally write `send inbox message --title foo` rather than
-// `send --title foo inbox message`.
-//
-// The flag set is read from fs itself rather than a hand-maintained list of
-// names. The old signature took []string, which meant every caller repeated the
-// names — and a list that must be kept in step with a FlagSet is a list that
-// drifts. It also could not distinguish a boolean flag from one taking a value,
-// which was the second half of the bug below.
-//
-// M-COORDINATOR-EXECUTION-TRUST M5 (design doc V29). The previous version
-// decided whether the NEXT token was a value with `!strings.HasPrefix(next, "-")`.
-// The intent was to avoid swallowing a following flag; the effect was to reject
-// any legitimate value that begins with a dash, drop it into the positional
-// list, and shift every later token. Measured 2026-09-02:
-//
-//	ailang messages send diag-argparse "body" \
-//	  --title "--help is inconsistent" --from "diag-sender"
-//
-// delivered the message to inbox "diag-sender", set from_agent to the "cli"
-// default, set the title to the literal string "--from" — and printed
-// "✓ Message sent". A misrouted message that reports success is exactly the
-// failure class this milestone exists to remove, one layer earlier than the rest.
-//
-// Two rules now:
-//
-//  1. Whether the next token is this flag's value is decided by the FLAG, not by
-//     the token's first character. A value flag always takes the next token; a
-//     boolean flag never does. Dash-leading values therefore survive, and a bool
-//     flag no longer swallows the positional after it.
-//  2. A value flag with nothing left to consume is an ERROR. Silently shifting is
-//     how routing became a side effect of a parse that half-failed.
-func normalizeArgsForFlags(args []string, fs *flag.FlagSet) ([]string, error) {
-	if fs == nil {
-		return args, nil
-	}
-
-	// takesValue[name] reports whether that flag consumes the following token.
-	// Booleans are identified the way the flag package itself does it.
-	takesValue := make(map[string]bool)
-	fs.VisitAll(func(f *flag.Flag) {
-		isBool := false
-		if bv, ok := f.Value.(interface{ IsBoolFlag() bool }); ok && bv.IsBoolFlag() {
-			isBool = true
-		}
-		takesValue[f.Name] = !isBool
-	})
-
-	// flagNameOf returns the bare flag name for "-x"/"--x", and whether it is one
-	// this set knows.
-	flagNameOf := func(arg string) (string, bool) {
-		if !strings.HasPrefix(arg, "-") {
-			return "", false
-		}
-		name := strings.TrimLeft(arg, "-")
-		if name == "" {
-			return "", false
-		}
-		_, known := takesValue[name]
-		return name, known
-	}
-
-	var flags, positional []string
-
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-
-		// "--name=value" carries its own value; nothing to consume.
-		if eq := strings.IndexByte(arg, '='); eq > 0 {
-			if _, known := flagNameOf(arg[:eq]); known {
-				flags = append(flags, arg)
-				continue
-			}
-		}
-
-		name, known := flagNameOf(arg)
-		if !known {
-			positional = append(positional, arg)
-			continue
-		}
-
-		flags = append(flags, arg)
-		if !takesValue[name] {
-			continue // boolean: must not eat the next token
-		}
-		if i+1 >= len(args) {
-			return nil, fmt.Errorf("flag --%s needs a value", name)
-		}
-		i++
-		flags = append(flags, args[i])
-	}
-
-	return append(flags, positional...), nil
 }
 
 // resolveEnvelopeCodeFiles determines which files to use for the code envelope slot.

@@ -43,8 +43,15 @@ pure func p(x: (Pass[Every[string]], Pass[Every[string]])) -> int { 0 }
 	if again := w.canonical(ifcTypeArg{}); first != again {
 		t.Error("the unapplied argument numbered twice")
 	}
-	if w.canonical(ifcTypeArg{t: &ast.FuncType{}}) != w.canonical(ifcTypeArg{t: &ast.FuncType{Return: &ast.SimpleType{Name: "int"}}}) {
-		t.Error("two function types (both leaves to the bound) numbered apart")
+	// Function types ignore contravariant parameters in the bound walk, but
+	// distinguish covariant return types (#2196).
+	if w.canonical(ifcTypeArg{t: &ast.FuncType{Params: []ast.Type{&ast.SimpleType{Name: "string"}}, Return: &ast.SimpleType{Name: "int"}}}) !=
+		w.canonical(ifcTypeArg{t: &ast.FuncType{Params: []ast.Type{&ast.SimpleType{Name: "bool"}}, Return: &ast.SimpleType{Name: "int"}}}) {
+		t.Error("two function types with the same return numbered apart")
+	}
+	if w.canonical(ifcTypeArg{t: &ast.FuncType{Return: &ast.LabelledType{Base: &ast.SimpleType{Name: "string"}, Label: &ast.LabelExpr{Name: "sqlsafe"}}}}) ==
+		w.canonical(ifcTypeArg{t: &ast.FuncType{Return: &ast.LabelledType{Base: &ast.SimpleType{Name: "string"}, Label: &ast.LabelExpr{Name: "email"}}}}) {
+		t.Error("two function types with different return labels numbered alike")
 	}
 	w.limit = 1
 	defer func() {

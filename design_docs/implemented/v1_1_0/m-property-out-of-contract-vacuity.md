@@ -1,6 +1,6 @@
 # M-PROPERTY-OUT-OF-CONTRACT-VACUITY: honest discard counters and a non-green rule for properties that never ran an in-contract case
 
-**Status**: Planned — design frozen. D-TRIAGE-25 ruled **B-refined** and D4 accepted (Mark Edmondson, attended 2026-12-15; this supersedes the 2026-11-09 ruling A). Ready for sprint planning.
+**Status**: Implemented (v1.1.0, #1921 — D-TRIAGE-25 ruled **B-refined** and D4 accepted by Mark Edmondson, 2026-12-15)
 **Target**: v0.57.1
 **Priority**: P0 (data integrity of the `ailang test` green signal — a suite can today test nothing and read `success: true`)
 **Estimated**: ~2 days (M1 + M2 + tests/docs; ≈90 LOC in `internal/testing`, ≈60 LOC of test updates, one CLI e2e fixture)

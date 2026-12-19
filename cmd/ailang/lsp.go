@@ -19,7 +19,7 @@ func lspCommand(args []string) error {
 	fs := flag.NewFlagSet("lsp", flag.ExitOnError)
 	stdio := fs.Bool("stdio", true, "Communicate over stdin/stdout (LSP standard)")
 	verbose := fs.Bool("verbose", false, "Log to stderr (off by default — many LSP clients capture stderr too)")
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		return err
 	}
 

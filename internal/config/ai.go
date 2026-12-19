@@ -1,6 +1,11 @@
 package config
 
-import "strings"
+import (
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+)
 
 // The in-process AI clients (internal/ai): endpoint overrides for the
 // OpenAI-compatible providers, OpenRouter's attribution headers and the raw
@@ -23,7 +28,12 @@ const (
 	EnvAIKeyFile          = "AILANG_AI_KEY_FILE"
 	EnvAIHost             = "AILANG_AI_HOST"
 	EnvAIMaxTokens        = "AILANG_AI_MAX_TOKENS"
+	EnvAITimeout          = "AILANG_AI_TIMEOUT"
 )
+
+// DefaultAITimeout is the default HTTP timeout for in-process AI provider
+// calls when neither --ai-timeout nor AILANG_AI_TIMEOUT is set (#1259).
+const DefaultAITimeout = 120 * time.Second
 
 // DefaultLyceumBaseURL is the EU-hosted Lyceum OpenAI-compatible endpoint
 // (M-LYCEUM-PROVIDER D2: constant + env override, not a models.yml field).
@@ -50,6 +60,7 @@ var aiVars = []Var{
 	{EnvAIKeyFile, "", AreaAI, "Path to a file holding the API key for the --ai model's provider, read once on the first AI effect in run (eagerly for service setup) and never echoed (same as ailang run --ai-key-file, which wins); the file's contents replace the provider's key variable."},
 	{EnvAIHost, "", AreaAI, "Unix domain socket path (or unix://<path>) of an external AI host handler that owns all AI effect calls, provider keys, network I/O, recording, and replay (same as ailang run --ai-host, which wins)."},
 	{EnvAIMaxTokens, "", AreaAI, "Positive integer capping the per-call output-token budget of the in-process AI handler across every provider (same as ailang run --ai-max-tokens, which wins over both this variable and the model registry's max_output_tokens); non-positive or malformed values fail handler setup."},
+	{EnvAITimeout, "120s", AreaAI, "HTTP deadline for AI provider calls as a positive Go duration (e.g. 30s, 2m) or integer seconds (e.g. 120); same as ailang run --ai-timeout, which wins."},
 }
 
 // OpenAIBaseURL returns the trimmed OPENAI_BASE_URL, "" when unset.
@@ -100,6 +111,36 @@ func AIHost() string { return strings.TrimSpace(get(EnvAIHost)) }
 
 // AIMaxTokens returns the trimmed AILANG_AI_MAX_TOKENS value, "" when unset.
 func AIMaxTokens() string { return strings.TrimSpace(get(EnvAIMaxTokens)) }
+
+// ParseAITimeout parses an AI HTTP timeout value: a positive Go duration
+// (e.g. "30s", "2m", "1m30s") or a positive integer count of seconds (e.g. "120").
+// An empty or whitespace-only string returns (0, nil) to signal "unset".
+// Zero, negative, or malformed values return an error.
+func ParseAITimeout(raw string) (time.Duration, error) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return 0, nil
+	}
+	if d, err := time.ParseDuration(s); err == nil {
+		if d <= 0 {
+			return 0, fmt.Errorf("invalid AI timeout %q: must be a positive duration (e.g. 30s, 2m, or 120)", raw)
+		}
+		return d, nil
+	}
+	if secs, err := strconv.Atoi(s); err == nil {
+		if secs <= 0 {
+			return 0, fmt.Errorf("invalid AI timeout %q: must be a positive duration (e.g. 30s, 2m, or 120)", raw)
+		}
+		return time.Duration(secs) * time.Second, nil
+	}
+	return 0, fmt.Errorf("invalid AI timeout %q: expected a positive Go duration (e.g. 30s, 2m) or integer seconds", raw)
+}
+
+// AITimeout returns the parsed AILANG_AI_TIMEOUT duration, or (0, nil) when
+// unset so callers can apply their built-in default (DefaultAITimeout).
+func AITimeout() (time.Duration, error) {
+	return ParseAITimeout(get(EnvAITimeout))
+}
 
 // OpenRouterSessionID returns the trimmed OPENROUTER_SESSION_ID, "" when unset.
 func OpenRouterSessionID() string { return strings.TrimSpace(get(EnvOpenRouterSession)) }

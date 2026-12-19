@@ -108,8 +108,15 @@ func (c *Client) StreamStep(ctx context.Context, req *ai.Request, onChunk func(a
 		return nil, e
 	}
 
-	out, parseErr := ParseChatStepSSEStream(httpResp.Body, req.Model, onChunk)
+	out, refMeta, parseErr := parseChatStepSSEStream(httpResp.Body, req.Model, onChunk)
 	if parseErr != nil {
+		if parseErr.Code == ai.CodeContentFilter {
+			span.SetAttributes(
+				attribute.String("ai.finish_reason", refMeta.finishReason),
+				attribute.Int("ai.tokens_in", refMeta.inputTokens),
+				attribute.Int("ai.tokens_out", refMeta.outputTokens),
+			)
+		}
 		ai.RecordSpanError(span, parseErr)
 		return nil, parseErr
 	}
@@ -170,6 +177,7 @@ type ChatStepStreamChoice struct {
 type ChatStepStreamDelta struct {
 	Role             string                       `json:"role,omitempty"`
 	Content          string                       `json:"content,omitempty"`
+	Refusal          string                       `json:"refusal,omitempty"`
 	ReasoningContent string                       `json:"reasoning_content,omitempty"`
 	Reasoning        string                       `json:"reasoning,omitempty"`
 	ToolCalls        []ChatStepStreamToolCallFrag `json:"tool_calls,omitempty"`
@@ -216,11 +224,17 @@ type toolCallAccumulator struct {
 //
 // Errors are wrapped as *ai.AIError so callers don't need to translate.
 func ParseChatStepSSEStream(body io.Reader, requestedModel string, onChunk func(ai.StreamChunk)) (*ai.Response, *ai.AIError) {
+	out, _, err := parseChatStepSSEStream(body, requestedModel, onChunk)
+	return out, err
+}
+
+func parseChatStepSSEStream(body io.Reader, requestedModel string, onChunk func(ai.StreamChunk)) (*ai.Response, refusalTelemetry, *ai.AIError) {
 	scanner := bufio.NewScanner(body)
 	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 
 	out := &ai.Response{Model: requestedModel}
 	var contentParts []string
+	var refusalParts []string
 	toolCalls := make(map[int]*toolCallAccumulator)
 	finishReason := ""
 
@@ -236,12 +250,12 @@ func ParseChatStepSSEStream(body io.Reader, requestedModel string, onChunk func(
 
 		var chunk ChatStepStreamChunk
 		if err := json.Unmarshal([]byte(data), &chunk); err != nil {
-			return nil, ai.NewAIError(ai.CodeProtocolError,
+			return nil, refusalTelemetry{}, ai.NewAIError(ai.CodeProtocolError,
 				fmt.Sprintf("openai: failed to parse stream chunk: %v", err), false)
 		}
 
 		if len(chunk.Error) > 0 && string(chunk.Error) != "null" {
-			return nil, classifyStreamError(chunk.Error)
+			return nil, refusalTelemetry{}, classifyStreamError(chunk.Error)
 		}
 
 		if chunk.Model != "" {
@@ -273,6 +287,11 @@ func ParseChatStepSSEStream(body io.Reader, requestedModel string, onChunk func(
 				if onChunk != nil {
 					onChunk(ai.StreamContentDelta{Text: choice.Delta.Content})
 				}
+			}
+			// Refusal deltas accumulate silently (no onChunk callback — not content)
+			// and are classified at end-of-stream alongside finish_reason.
+			if choice.Delta.Refusal != "" {
+				refusalParts = append(refusalParts, choice.Delta.Refusal)
 			}
 			// Reasoning content fragment.
 			//   v0.18.8: delta.reasoning_content (OpenAI o1/o3 direct).
@@ -311,7 +330,15 @@ func ParseChatStepSSEStream(body io.Reader, requestedModel string, onChunk func(
 	}
 
 	if err := scanner.Err(); err != nil {
-		return nil, ai.ClassifyError(err)
+		return nil, refusalTelemetry{}, ai.ClassifyError(err)
+	}
+
+	if e := ClassifyRefusal("openai", finishReason, strings.Join(refusalParts, "")); e != nil {
+		return nil, refusalTelemetry{
+			finishReason: finishReason,
+			inputTokens:  out.InputTokens,
+			outputTokens: out.OutputTokens,
+		}, e
 	}
 
 	out.Text = strings.Join(contentParts, "")
@@ -345,7 +372,7 @@ func ParseChatStepSSEStream(body io.Reader, requestedModel string, onChunk func(
 		}
 	}
 
-	return out, nil
+	return out, refusalTelemetry{}, nil
 }
 
 // classifyStreamError handles provider failures sent after HTTP 200. Preserve

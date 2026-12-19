@@ -177,7 +177,7 @@ func runCacheList(args []string) {
 	ns := fs.String("namespace", "", "Filter by namespace")
 	limit := fs.Int("limit", 10, "Maximum results")
 	scope := fs.String("scope", "both", "Brain tier: both, user, project")
-	fs.Parse(args)
+	parseNormalizedFlags(fs, args)
 
 	store, err := openBrainStore()
 	if err != nil {
@@ -318,7 +318,7 @@ func runCacheGC(args []string) {
 	var olderThan humanDuration
 	fs.Var(&olderThan, "older-than", "Remove frames older than duration (e.g., 30d, 90d)")
 	ns := fs.String("namespace", "", "Only GC in this namespace")
-	fs.Parse(args)
+	parseNormalizedFlags(fs, args)
 
 	store, err := openBrainStore()
 	if err != nil {
@@ -369,7 +369,7 @@ func runCacheDeleteNamespace(args []string) {
 	ns := fs.String("namespace", "", "Namespace to drop (required)")
 	scope := fs.String("scope", "both", "Scope: user, project, both")
 	confirm := fs.Bool("yes", false, "Skip the confirmation prompt")
-	_ = fs.Parse(args)
+	_ = parseNormalizedFlags(fs, args)
 
 	if *ns == "" {
 		fmt.Fprintln(os.Stderr, "Error: --namespace is required")

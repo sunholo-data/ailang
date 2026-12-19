@@ -91,7 +91,7 @@ func runMessagesActivity(args []string) {
 	fs := flag.NewFlagSet("messages activity", flag.ExitOnError)
 	hours := fs.Float64("hours", 24, "Window to summarize, in hours")
 	asJSON := fs.Bool("json", false, "Emit the summary as JSON")
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		return
 	}
 

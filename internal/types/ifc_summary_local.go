@@ -180,7 +180,7 @@ func (c *ifcChecker) recordDeferred(target *ifcCallable, args []ifcVal, via []st
 		if keepConcrete {
 			l = LabelJoin(l, eraseRho(a.label))
 		}
-		trimmed[i] = ifcVal{label: l, fn: a.fn}
+		trimmed[i] = ifcVal{label: l, fn: a.fn, shape: c.trimShape(a.shape, keepConcrete, 0)}
 	}
 	c.owners[len(c.owners)-1].record(ifcDeferred{target: target, args: trimmed, via: append([]string(nil), via...)})
 }
@@ -200,7 +200,7 @@ func (c *ifcChecker) applyCallable(fn *ifcCallable, args []ifcVal, at *ast.FuncC
 		panic(ifcAnalysisLimit{reason: "callable summary nesting", where: c.where})
 	}
 	if fn == nil {
-		return c.applyOpaque(args, at, calleeLabel, via, depth)
+		return c.applyOpaque(nil, args, at, calleeLabel, via, depth)
 	}
 	var result *ifcCallable
 	for _, a := range fn.alts {
@@ -225,12 +225,13 @@ func (c *ifcChecker) applyCallable(fn *ifcCallable, args []ifcVal, at *ast.FuncC
 			result = joinCallable(result, probe(a.owner, a.idx, a.res+1))
 		case fnOpaque:
 			if a.imported != nil {
-				// An imported function's exported demands (#1134): Checks A/C
-				// exactly as for a local callee. Its body stays invisible, so
-				// callable arguments still take the conservative fallback.
+				// An imported function's exported demands (#1134, #2187): Checks
+				// A/C exactly as for a local callee. Callable arguments also
+				// receive any concrete labels the library applies them to
+				// (IFCParam.Applied) alongside the conservative arg-join fallback.
 				c.checkDemands(a, args, at, via)
 			}
-			result = joinCallable(result, c.applyOpaque(args, at, calleeLabel, via, depth))
+			result = joinCallable(result, c.applyOpaque(a.imported, args, at, calleeLabel, via, depth))
 		case fnCtor:
 			for _, arg := range args {
 				result = joinCallable(result, arg.fn)
@@ -250,6 +251,9 @@ func (c *ifcChecker) checkDemands(a *ifcFn, args []ifcVal, at *ast.FuncCall, via
 		if i >= len(args) || d.empty() {
 			continue
 		}
+		if c.checkArgDemand(at, a.name, d, args[i], via) {
+			continue
+		}
 		if !c.silent {
 			c.addErrs(demandErrors(at, a.name, d, eraseRho(args[i].label), via))
 		}
@@ -264,8 +268,9 @@ func (c *ifcChecker) checkDemands(a *ifcFn, args []ifcVal, at *ast.FuncCall, via
 
 // applyOpaque is the conservative fallback for a callee with no summary
 // (imported, unknown): every callable argument is assumed applied to the join
-// of the other arguments' labels and the callee's own label (design F2).
-func (c *ifcChecker) applyOpaque(args []ifcVal, at *ast.FuncCall, calleeLabel Label, via []string, depth int) *ifcCallable {
+// of the other arguments' labels, the callee's own label, and (for an imported
+// function) any concrete labels exported in IFCParam.Applied (#2187).
+func (c *ifcChecker) applyOpaque(imported *ImportedIFCSig, args []ifcVal, at *ast.FuncCall, calleeLabel Label, via []string, depth int) *ifcCallable {
 	result := single(&ifcFn{kind: fnOpaque})
 	for j, a := range args {
 		if a.fn == nil {
@@ -273,6 +278,9 @@ func (c *ifcChecker) applyOpaque(args []ifcVal, at *ast.FuncCall, calleeLabel La
 		}
 		result = joinCallable(result, a.fn)
 		other := calleeLabel
+		if imported != nil && j < len(imported.Params) {
+			other = LabelJoin(other, imported.Params[j].Applied.Decode())
+		}
 		for k, b := range args {
 			if k != j {
 				other = LabelJoin(other, b.label)
@@ -311,7 +319,7 @@ func (c *ifcChecker) replay(owner string, deferred []ifcDeferred, args []ifcVal,
 		target := c.substCallable(d.target, owner, args)
 		dargs := make([]ifcVal, len(d.args))
 		for i, a := range d.args {
-			dargs[i] = ifcVal{label: c.substLabel(a.label, owner, args), fn: c.substCallable(a.fn, owner, args)}
+			dargs[i] = ifcVal{label: c.substLabel(a.label, owner, args), fn: c.substCallable(a.fn, owner, args), shape: c.substShape(a, owner, args, 0)}
 		}
 		if target == nil {
 			continue // a probe bound to a function with no requirements
@@ -342,7 +350,7 @@ func (c *ifcChecker) substCallable(fn *ifcCallable, owner string, args []ifcVal)
 					continue
 				}
 				for _, x := range d.args {
-					nd.args = append(nd.args, ifcVal{label: c.substLabel(x.label, owner, args), fn: c.substCallable(x.fn, owner, args)})
+					nd.args = append(nd.args, ifcVal{label: c.substLabel(x.label, owner, args), fn: c.substCallable(x.fn, owner, args), shape: c.substShape(x, owner, args, 0)})
 				}
 				n.deferred = append(n.deferred, nd)
 			}

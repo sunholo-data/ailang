@@ -13,7 +13,7 @@ func pkgSearchCommand(args []string) error {
 	tagFlag := flagSet.String("tag", "", "Filter by tag")
 	helpFlag := flagSet.Bool("help", false, "Show help")
 
-	if err := flagSet.Parse(args); err != nil {
+	if err := parseNormalizedFlags(flagSet, args); err != nil {
 		return err
 	}
 

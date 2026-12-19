@@ -65,7 +65,7 @@ func runMissionReport(args []string) int {
 	mission := fs.String("mission", "", "mission name (v1|world|docs|motoko)")
 	bodyFile := fs.String("body-file", "", `file holding the report body ("-" for stdin)`)
 	dryRun := fs.Bool("dry-run", false, "print what would be posted; make no network call")
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}

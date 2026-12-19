@@ -1,11 +1,11 @@
 package effects
 
 import (
-	"os"
 	"testing"
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/eval"
+	"github.com/sunholo-data/ailang/internal/testutil"
 )
 
 // TestClockNow_RealTime verifies that now() returns a reasonable timestamp
@@ -65,26 +65,69 @@ func TestClockNow_Monotonic(t *testing.T) {
 	}
 }
 
-// TestClockSleep_RealDelay verifies that sleep() actually blocks for the specified duration
+// TestClockSleep_RealDelay verifies that sleep() actually blocks for the specified duration.
+//
+// Uses four arms to separate runtime delay regressions from runner scheduling noise
+// (see design_docs/implemented/v1_1_0/m-clock-sleep-timing-arm-flaky-on-runners.md):
+//   - Arm 1 (lower bound): every sample must be >= request (strict Go "at least d" contract).
+//   - Arm 2 (upper bound): min(samples) <= request * 3/2 (one-sided scheduling noise is discarded by min).
+//   - Arm 3 (hang guard): each sample bounded by HangGuardContext so catastrophic unit regressions (ms→s) fail in ~2s.
+//   - Arm 4 (instrument guard): ctx.Env.Seed == 0 so a leaked AILANG_SEED fails loudly instead of flipping to virtual mode.
+//
+// Do NOT add t.Parallel() to this file: AILANG_SEED is process-global.
 func TestClockSleep_RealDelay(t *testing.T) {
 	ctx := NewEffContext([]string{})
 	ctx.Grant(NewCapability("Clock"))
 
-	start := time.Now()
-	_, err := clockSleep(ctx, []eval.Value{&eval.IntValue{Value: 100}})
-	elapsed := time.Since(start).Milliseconds()
-
-	if err != nil {
-		t.Fatalf("clockSleep failed: %v", err)
+	// Arm 4: this is the PRODUCTION-mode arm. A leaked AILANG_SEED would silently
+	// switch clockSleep to virtual time and every assertion below would misreport.
+	// Fail loudly instead.
+	if ctx.Env.Seed != 0 {
+		t.Fatalf("instrument failure: AILANG_SEED is set (%d): the real-delay arm requires production mode", ctx.Env.Seed)
 	}
 
-	if elapsed < 100 {
-		t.Errorf("clockSleep returned too early: %dms", elapsed)
+	const (
+		request  = 100 * time.Millisecond
+		samples  = 10
+		minCeil  = request * 3 / 2 // 150ms — the historical bound, expressed as a ratio
+		watchdog = max(10*request, 2*time.Second)
+	)
+
+	minElapsed := time.Duration(1 << 62)
+	for i := 0; i < samples; i++ {
+		// Arm 3: EACH sample gets its own house hang guard, so a unit regression
+		// (ms→s) fails loudly in ≈2s instead of consuming the package budget.
+		// The stray sleeping goroutine outlives the guard fire by design: it holds
+		// no shared state and the test binary does not wait for it.
+		guard, cancel := testutil.HangGuardContext(t, watchdog)
+		start := time.Now()
+		errCh := make(chan error, 1)
+		go func() {
+			_, err := clockSleep(ctx, []eval.Value{&eval.IntValue{Value: int(request / time.Millisecond)}})
+			errCh <- err
+		}()
+
+		select {
+		case err := <-errCh:
+			cancel()
+			if err != nil {
+				t.Fatalf("clockSleep failed (sample %d): %v", i, err)
+			}
+			elapsed := time.Since(start)
+			if elapsed < request { // Arm 1: per-sample, STRICT (no tolerance, no .Milliseconds() truncation)
+				t.Errorf("clockSleep returned early: %v < %v (sample %d) — documented Go contract is 'at least d'", elapsed, request, i)
+			}
+			if elapsed < minElapsed {
+				minElapsed = elapsed
+			}
+		case <-guard.Done(): // Arm 3
+			cancel()
+			t.Fatalf("clockSleep sample %d exceeded the %v hang guard — likely unit regression (ms→s) or hang", i, watchdog)
+		}
 	}
 
-	// Allow 50ms variance for OS scheduling
-	if elapsed > 150 {
-		t.Errorf("clockSleep took too long: %dms", elapsed)
+	if minElapsed > minCeil { // Arm 2: min-of-N ratio upper bound
+		t.Errorf("clockSleep consistently delayed: min over %d samples %v > %v — all samples overshot, this is not scheduling noise", samples, minElapsed, minCeil)
 	}
 }
 
@@ -94,11 +137,14 @@ func TestClockSleep_RealDelay(t *testing.T) {
 // that every run produces identical results. This ensures reproducibility for
 // benchmarks and AI training data generation.
 func TestClockVirtualTime_Deterministic(t *testing.T) {
+	// Set AILANG_SEED via t.Setenv so it is always restored even on t.Fatalf/Goexit,
+	// preventing seed leaks into later production-mode tests in this package.
+	t.Setenv("AILANG_SEED", "42")
+
+	const virtualRequest = 500 * time.Millisecond
+
 	// Run 100 times to catch any flakiness
 	for run := 0; run < 100; run++ {
-		// Set AILANG_SEED to enable virtual time
-		os.Setenv("AILANG_SEED", "42")
-
 		ctx := NewEffContext([]string{})
 		ctx.Grant(NewCapability("Clock"))
 
@@ -115,16 +161,19 @@ func TestClockVirtualTime_Deterministic(t *testing.T) {
 
 		// Virtual sleep 500ms (no actual delay)
 		start := time.Now()
-		_, err = clockSleep(ctx, []eval.Value{&eval.IntValue{Value: 500}})
-		elapsed := time.Since(start).Milliseconds()
+		_, err = clockSleep(ctx, []eval.Value{&eval.IntValue{Value: int(virtualRequest / time.Millisecond)}})
+		elapsed := time.Since(start)
 
 		if err != nil {
 			t.Fatalf("run %d: clockSleep failed: %v", run, err)
 		}
 
-		// Verify no real time elapsed (virtual sleep is instant)
-		if elapsed > 10 {
-			t.Errorf("run %d: virtual sleep took real time: %dms", run, elapsed)
+		// Verify no real time elapsed (virtual sleep is instant). The bound is
+		// derived from the stimulus: a REAL 500ms sleep would take ~500ms, so
+		// half the request separates virtual from real on any machine by
+		// construction. Never an absolute constant (rule 3m).
+		if elapsed >= virtualRequest/2 {
+			t.Errorf("run %d: virtual sleep took real time: %v (limit %v)", run, elapsed, virtualRequest/2)
 		}
 
 		// Virtual now (should be 500)
@@ -137,9 +186,6 @@ func TestClockVirtualTime_Deterministic(t *testing.T) {
 		if intVal.Value != 500 {
 			t.Errorf("run %d: time not advanced to 500, got %d", run, intVal.Value)
 		}
-
-		// Clean up env var
-		os.Unsetenv("AILANG_SEED")
 	}
 }
 

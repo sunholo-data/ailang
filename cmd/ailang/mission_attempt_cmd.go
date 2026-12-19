@@ -33,7 +33,7 @@ func runMissionAttempt(ctx context.Context, args []string, out io.Writer) error 
 	work := fs.String("work-item", "", "work item ID")
 	stage := fs.String("stage", "", "stage ID")
 	version := fs.Int64("version", 0, "observed state version required for cancel")
-	if err := fs.Parse(args[1:]); err != nil {
+	if err := parseNormalizedFlags(fs, args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
 		}

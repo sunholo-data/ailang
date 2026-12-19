@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/sunholo-data/ailang/internal/ai"
 	"github.com/sunholo-data/ailang/internal/ai/configdriven"
@@ -22,6 +23,10 @@ import (
 // Explicit setupAIHandler callers (including serve-api) retain eager setup.
 func prepareRunAIHandler(effCtx *effects.EffContext, cfg aiSetup, routing *ai.AIRoutingPolicy, attr *ai.Attribution) error {
 	if err := cfg.validateReasoningEffort(); err != nil {
+		return err
+	}
+	httpTimeout, err := cfg.resolveTimeout()
+	if err != nil {
 		return err
 	}
 	if cfg.resolvedHost() != "" || cfg.Stub || cfg.Model == "" || cfg.StubFixtures != "" {
@@ -78,18 +83,19 @@ func prepareRunAIHandler(effCtx *effects.EffContext, cfg aiSetup, routing *ai.AI
 	if cfg.ReasoningEffort != "" {
 		opts = append(opts, ai.WithReasoningEffort(cfg.ReasoningEffort))
 	}
-	prepared := preparedRunAI{binding: binding, path: path, noADC: cfg.NoADC, frozen: frozen, opts: opts}
+	prepared := preparedRunAI{binding: binding, path: path, noADC: cfg.NoADC, httpTimeout: httpTimeout, frozen: frozen, opts: opts}
 	effCtx.AI = effects.NewLazyAIContext(prepared.initialize)
 	effCtx.WithProviderLookup(snapshotNamedProviders())
 	return nil
 }
 
 type preparedRunAI struct {
-	binding runAIBinding
-	path    string
-	noADC   bool
-	frozen  factory.Option
-	opts    []ai.HandlerOption
+	binding     runAIBinding
+	path        string
+	noADC       bool
+	httpTimeout time.Duration
+	frozen      factory.Option
+	opts        []ai.HandlerOption
 }
 
 func (p preparedRunAI) initialize() (*effects.AIContext, error) {
@@ -99,6 +105,9 @@ func (p preparedRunAI) initialize() (*effects.AIContext, error) {
 		}
 		return nil
 	})}
+	if p.httpTimeout > 0 {
+		fopts = append(fopts, factory.WithHTTPTimeout(p.httpTimeout))
+	}
 	if p.path != "" {
 		key, err := factory.ReadKeyFile(p.path)
 		if err != nil {
@@ -219,12 +228,16 @@ func frozenModelMaxTokens(models *modelreg.ModelsConfig) func(string) int {
 }
 
 func frozenModelResolver(models *modelreg.ModelsConfig, bound string) effects.ModelResolver {
+	passthrough := allowsCustomBaseURLPassthrough(bound)
 	return func(name string) (string, error) {
 		row, err := models.GetModel(name)
 		if err != nil {
 			return name, nil
 		}
 		if !strings.EqualFold(row.Provider, bound) {
+			if passthrough {
+				return name, nil
+			}
 			return "", ai.NewAIError(ai.CodeModelNotAllowed, fmt.Sprintf("per-call model %q resolves to provider %q, but the bound --ai handler is %q; per-call routing stays within the bound provider (use --ai %s to switch providers)", name, row.Provider, bound, name), false)
 		}
 		return row.APIName, nil

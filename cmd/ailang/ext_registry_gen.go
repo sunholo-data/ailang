@@ -151,7 +151,7 @@ func extRegistryGenCommand(args []string) error {
 	configFile := fs.String("config", "ailang.toml", "Path to ailang.toml")
 	outputFile := fs.String("output", "", "Override output file path (default: from ailang.toml or registry_generated.ail)")
 	dryRun := fs.Bool("dry-run", false, "Print generated file to stdout instead of writing")
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		if err == flag.ErrHelp {
 			return nil
 		}

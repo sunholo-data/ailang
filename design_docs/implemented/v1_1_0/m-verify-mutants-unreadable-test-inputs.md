@@ -1,6 +1,6 @@
 # M-VERIFY-MUTANTS-UNREADABLE-TEST-INPUTS: `verify --mutants` must fail loudly on unreadable test inputs — never credit a kill
 
-**Status**: Planned
+**Status**: Implemented
 **Target**: v1.1.0 (mutation-gate wave; the gate landed on `dev` in [#2811](https://github.com/sunholo-data/ailang/pull/2811), head `fb15eacf2c290c04a023591e5fb689ba0a7d596c`)
 **Priority**: P1 (High — a trust gate that can pass vacuously on a typo'd path)
 **Estimated**: ~4 hours (single sprint)

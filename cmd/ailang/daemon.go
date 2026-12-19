@@ -87,7 +87,7 @@ func daemonRun(args []string) error {
 	// subscription, which work-steals: each sees only some messages, and
 	// messages appear to vanish. The operator's intent was not expressible.
 	messagesSub := fs.String("messages-sub", "", "Subscription for the PRIMARY env's inbox messages (default messages-laptop). Give each device its own — two daemons on one subscription work-steal and each sees only part of the traffic.")
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		return err
 	}
 
@@ -244,7 +244,7 @@ func daemonInstall(args []string) error {
 	force := fs.Bool("force", false, "Overwrite existing plist.")
 	messagesSub := fs.String("messages-sub", daemon.DefaultMessagesSub,
 		"Subscription this device pulls for the PRIMARY env's inbox messages. Give each device its own (e.g. messages-rig) — two daemons on one subscription work-steal and each sees only part of the traffic.")
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		return err
 	}
 	bin := *binPath

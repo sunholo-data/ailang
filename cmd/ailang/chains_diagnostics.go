@@ -19,7 +19,7 @@ func chainsDiagnoseCommand() {
 	fs := flag.NewFlagSet("chains diagnose", flag.ExitOnError)
 	jsonOutput := fs.Bool("json", false, "Output as JSON")
 	remote := fs.String("remote", "", "Read from this observatory storage mode (gcp). Default: the plane's observatory store ($AILANG_STORAGE_OBSERVATORY, else $AILANG_STORAGE)")
-	fs.Parse(flag.Args()[2:])
+	parseNormalizedFlags(fs, flag.Args()[2:])
 
 	if fs.NArg() < 1 {
 		fmt.Println("Usage: ailang chains diagnose <chain-id>")
@@ -287,7 +287,7 @@ func chainsHealthCommand() {
 	hours := fs.Int("hours", 24, "Time window in hours")
 	jsonOutput := fs.Bool("json", false, "Output as JSON")
 	remote := fs.String("remote", "", "Read from this observatory storage mode (gcp). Default: the plane's observatory store ($AILANG_STORAGE_OBSERVATORY, else $AILANG_STORAGE)")
-	fs.Parse(flag.Args()[2:])
+	parseNormalizedFlags(fs, flag.Args()[2:])
 
 	// Connect to observatory database
 	backend, closeBackend, err := openChainsReadBackend(context.Background(), *remote)

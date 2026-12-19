@@ -31,7 +31,7 @@ func coordinatorShadow(args []string) error {
 	sinceFlag := fs.String("since", "7d", "window: Nd (days) or all")
 	asJSON := fs.Bool("json", false, "emit the report as JSON")
 	post := fs.Bool("post", false, "send the report to the user inbox")
-	if err := fs.Parse(args[1:]); err != nil {
+	if err := parseNormalizedFlags(fs, args[1:]); err != nil {
 		return err
 	}
 	now := time.Now().UTC()

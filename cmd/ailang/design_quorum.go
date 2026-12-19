@@ -48,7 +48,7 @@ func runDesignQuorum() {
 	ctrlNote := fs.String("controller-note", "", "the controller's in-session note (required if --controller-verdict set)")
 	asJSON := fs.Bool("json", false, "print the full quorum result JSON to stdout")
 	fs.Usage = func() { fmt.Fprint(os.Stderr, designQuorumHelp) }
-	_ = fs.Parse(hoistFlags(os.Args[2:]))
+	_ = parseNormalizedFlags(fs, os.Args[2:])
 
 	docPath, docBody, err := readDoc(fs.Args())
 	if err != nil {

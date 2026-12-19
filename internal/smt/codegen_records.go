@@ -307,7 +307,7 @@ func encodeRecordAccess(ra *core.RecordAccess) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("record access: %w", err)
 	}
-	return fmt.Sprintf("(%s %s)", ra.Field, record), nil
+	return fmt.Sprintf("(%s %s)", smtRecordAccessor(ra.Field), record), nil
 }
 
 // encodeRecordUpdate encodes a functional record update.
@@ -334,7 +334,7 @@ func encodeRecordUpdate(ru *core.RecordUpdate) (string, error) {
 			args = append(args, encoded)
 		} else {
 			// Use accessor on base: (fieldName base)
-			args = append(args, fmt.Sprintf("(%s %s)", fieldName, base))
+			args = append(args, fmt.Sprintf("(%s %s)", smtRecordAccessor(fieldName), base))
 		}
 	}
 

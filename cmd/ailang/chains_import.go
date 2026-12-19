@@ -15,7 +15,7 @@ import (
 // motoko run becomes a first-class chain (ailang chains view/chat/tree/diagnose).
 func chainsImportMotokoCommand() {
 	fs := flag.NewFlagSet("chains import-motoko", flag.ExitOnError)
-	fs.Parse(flag.Args()[2:])
+	parseNormalizedFlags(fs, flag.Args()[2:])
 
 	arg := fs.Arg(0)
 	if arg == "" {

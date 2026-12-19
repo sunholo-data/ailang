@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync/atomic"
+
+	"github.com/sunholo-data/ailang/internal/pcoll"
 )
 
 // Value represents a runtime value in AILANG
@@ -80,9 +83,62 @@ type UnitValue struct{}
 func (u *UnitValue) Type() string   { return "unit" }
 func (u *UnitValue) String() string { return "()" }
 
-// ListValue represents a list of values
+// listPrependBuf is a shared backing array that grows backwards toward index 0,
+// enabling O(1) amortized persistent Cons without mutating any existing list.
+//
+// Each ListValue pointing into buf exposes Elements = buf[prepIdx:len(buf):len(buf)]
+// (cap == len so appends always reallocate). head tracks the lowest claimed
+// index atomically; a Cons on a ListValue claims slot prepIdx-1 via CAS. If the
+// CAS succeeds, this branch owns slot prepIdx-1 exclusively; if another branch
+// already claimed it (or the buffer is full), Cons allocates a fresh doubled
+// buffer and preserves full immutability.
+type listPrependBuf struct {
+	buf  []Value
+	head atomic.Int64
+}
+
+// ListValue represents an immutable list of values
 type ListValue struct {
 	Elements []Value
+	prep     *listPrependBuf
+	prepIdx  int
+}
+
+// Cons returns a new ListValue with head prepended to l in O(1) amortized time.
+// Never mutates l or any sibling branch sharing l's backing buffer.
+func (l *ListValue) Cons(head Value) *ListValue {
+	if l != nil && l.prep != nil && l.prepIdx > 0 {
+		nextIdx := l.prepIdx - 1
+		if l.prep.head.CompareAndSwap(int64(l.prepIdx), int64(nextIdx)) {
+			buf := l.prep.buf
+			buf[nextIdx] = head
+			return &ListValue{
+				Elements: buf[nextIdx:len(buf):len(buf)],
+				prep:     l.prep,
+				prepIdx:  nextIdx,
+			}
+		}
+	}
+	var old []Value
+	if l != nil {
+		old = l.Elements
+	}
+	newLen := len(old) + 1
+	newCap := newLen * 2
+	if newCap < 8 {
+		newCap = 8
+	}
+	buf := make([]Value, newCap)
+	start := newCap - newLen
+	buf[start] = head
+	copy(buf[start+1:], old)
+	pb := &listPrependBuf{buf: buf}
+	pb.head.Store(int64(start))
+	return &ListValue{
+		Elements: buf[start:newCap:newCap],
+		prep:     pb,
+		prepIdx:  start,
+	}
 }
 
 func (l *ListValue) Type() string { return "list" }
@@ -229,9 +285,11 @@ func (a *ArrayValue) Set(i int64, v Value) (*ArrayValue, bool) {
 	return NewArray(newElements), true
 }
 
-// MapValue represents an immutable hash map with O(1) lookup (copy-on-write)
+// MapValue represents an immutable persistent ordered map with O(log n) lookup,
+// insert, and remove, and O(n) deterministic sorted iteration (Axiom A1).
+// The zero value is a valid empty map.
 type MapValue struct {
-	Entries map[string]*MapEntry // canonical key -> entry
+	tree pcoll.Map[*MapEntry]
 }
 
 // MapEntry stores the original key and value for a map entry
@@ -240,83 +298,95 @@ type MapEntry struct {
 	Value Value
 }
 
+// NewMap returns an empty MapValue.
+func NewMap() *MapValue {
+	return &MapValue{}
+}
+
+// NewMapFromGoMap builds a balanced persistent MapValue from a Go map keyed by
+// canonical keys.
+func NewMapFromGoMap(entries map[string]*MapEntry) *MapValue {
+	return &MapValue{tree: pcoll.FromGoMap(entries)}
+}
+
 func (m *MapValue) Type() string { return "map" }
 
 func (m *MapValue) String() string {
-	if len(m.Entries) == 0 {
+	if m.tree.Len() == 0 {
 		return "Map{}"
 	}
-	// Deterministic sorted output (Axiom A1)
-	keys := make([]string, 0, len(m.Entries))
-	for k := range m.Entries {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-
 	var b strings.Builder
 	b.WriteString("Map{")
-	for i, k := range keys {
-		if i > 0 {
+	first := true
+	m.tree.ForEach(func(_ string, entry *MapEntry) bool {
+		if !first {
 			b.WriteString(", ")
 		}
-		entry := m.Entries[k]
+		first = false
 		b.WriteString(entry.Key.String())
 		b.WriteString(": ")
 		b.WriteString(entry.Value.String())
-	}
+		return true
+	})
 	b.WriteByte('}')
 	return b.String()
 }
 
-// Lookup returns the value for a key. O(1). A key that cannot be encoded (a
+// ForEach calls fn for every entry in ascending canonical key order.
+// Stops early if fn returns false.
+func (m *MapValue) ForEach(fn func(canonKey string, entry *MapEntry) bool) {
+	m.tree.ForEach(fn)
+}
+
+// GetCanonical looks up an entry by its canonical key string. O(log n).
+func (m *MapValue) GetCanonical(canonKey string) (*MapEntry, bool) {
+	return m.tree.Get(canonKey)
+}
+
+// SortedKeys returns all canonical keys in ascending sorted order. O(n).
+func (m *MapValue) SortedKeys() []string {
+	return m.tree.Keys()
+}
+
+// Lookup returns the value for a key. O(log n). A key that cannot be encoded (a
 // function, say) is an error, never a silent miss (CLAUDE.md §2).
 func (m *MapValue) Lookup(key Value) (Value, bool, error) {
 	k, err := MapKey(key)
 	if err != nil {
 		return nil, false, err
 	}
-	entry, ok := m.Entries[k]
+	entry, ok := m.tree.Get(k)
 	if !ok {
 		return nil, false, nil
 	}
 	return entry.Value, true, nil
 }
 
-// Insert returns a new map with the key-value pair added/updated. O(n) copy-on-write.
+// Insert returns a new map with the key-value pair added/updated. O(log n) persistent.
 func (m *MapValue) Insert(key, val Value) (*MapValue, error) {
 	k, err := MapKey(key)
 	if err != nil {
 		return nil, err
 	}
-	newEntries := make(map[string]*MapEntry, len(m.Entries)+1)
-	for ek, ev := range m.Entries {
-		newEntries[ek] = ev
-	}
-	newEntries[k] = &MapEntry{Key: key, Value: val}
-	return &MapValue{Entries: newEntries}, nil
+	return &MapValue{tree: m.tree.Set(k, &MapEntry{Key: key, Value: val})}, nil
 }
 
-// Remove returns a new map without the given key. O(n) copy-on-write.
+// Remove returns a new map without the given key. O(log n) persistent.
 func (m *MapValue) Remove(key Value) (*MapValue, error) {
 	k, err := MapKey(key)
 	if err != nil {
 		return nil, err
 	}
-	if _, ok := m.Entries[k]; !ok {
+	next, removed := m.tree.Delete(k)
+	if !removed {
 		return m, nil // key not present, return unchanged
 	}
-	newEntries := make(map[string]*MapEntry, len(m.Entries))
-	for ek, ev := range m.Entries {
-		if ek != k {
-			newEntries[ek] = ev
-		}
-	}
-	return &MapValue{Entries: newEntries}, nil
+	return &MapValue{tree: next}, nil
 }
 
 // Size returns the number of entries. O(1).
 func (m *MapValue) Size() int {
-	return len(m.Entries)
+	return m.tree.Len()
 }
 
 // TupleValue represents a tuple of values

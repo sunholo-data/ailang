@@ -131,7 +131,7 @@ func runBuiltinsList() {
 	jsonOut := listFlags.Bool("json", false, "Emit machine-readable JSON list")
 	module := listFlags.String("module", "", "Only builtins of this module (e.g. std/fs)")
 	query := listFlags.String("query", "", "Only builtins whose name, module or description contains this text (case-insensitive)")
-	_ = listFlags.Parse(flag.Args()[2:]) // ExitOnError means this never returns an error we can handle
+	_ = parseNormalizedFlags(listFlags, flag.Args()[2:]) // ExitOnError means this never returns an error we can handle
 
 	// Get all specs from new registry (M-DX1 complete in v0.3.10)
 	specs := filterBuiltinSpecs(builtins.AllSpecs(), *module, *query)

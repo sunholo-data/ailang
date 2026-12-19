@@ -32,11 +32,20 @@ import sys
 import tempfile
 from collections import Counter
 
-import yaml
+try:
+    import yaml
+except ModuleNotFoundError:
+    yaml = None
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+if SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, SCRIPT_DIR)
+
+import quarantine  # noqa: E402
 
 AILANG = os.path.expanduser("~/go/bin/ailang")
 SKIP = ("node_modules", "/.ailang/cache", "/eval_results", "/.git/", "/target/", "/dist/")
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = SCRIPT_DIR
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 
 
@@ -66,8 +75,10 @@ def copy_priority(path: str) -> tuple:
     `ailang check` (wrong git top, missing sibling modules) while the canonical one
     passes. Pilot-1 lost ~370 of ~397 passing examples/ files that way (2026-11-06).
     """
-    in_repo = path.startswith(REPO + os.sep)
-    return (not in_repo, any(m in path for m in WORKTREE_MARKERS), path)
+    norm_p = path.replace("\\", "/")
+    norm_repo = REPO.replace("\\", "/").rstrip("/") + "/"
+    in_repo = norm_p.startswith(norm_repo)
+    return (not in_repo, any(m in norm_p for m in WORKTREE_MARKERS), norm_p)
 
 
 def check_first_passing(paths: list) -> tuple:
@@ -105,16 +116,119 @@ def check_eval_program(code: str) -> tuple[bool, str]:
 
 
 def load_heldout():
-    h = json.load(open(os.path.join(HERE, "heldout.json")))
+    with open(os.path.join(HERE, "heldout.json"), encoding="utf-8") as f:
+        h = json.load(f)
     return set(h["core"] + h["stretch"] + h.get("retired_excluded", []))
 
 
+def load_quarantine() -> quarantine.QuarantineSpec:
+    q_path = os.path.join(HERE, "quarantine.json")
+    if not os.path.exists(q_path):
+        q_path = os.path.join(SCRIPT_DIR, "quarantine.json")
+    h_path = os.path.join(HERE, "heldout.json")
+    return quarantine.QuarantineSpec.load(
+        path=q_path,
+        heldout_path=h_path if os.path.exists(h_path) else None,
+    )
+
+
 def task_prompt(bid: str) -> str:
+    if yaml is None:
+        raise RuntimeError("PyYAML is required to load benchmark YAML task prompts")
     try:
-        b = yaml.safe_load(open(os.path.join(REPO, "benchmarks", f"{bid}.yml")))
+        with open(os.path.join(REPO, "benchmarks", f"{bid}.yml"), encoding="utf-8") as f:
+            b = yaml.safe_load(f)
     except OSError:
         return ""
     return (b.get("task_prompt") or b.get("prompt") or "").replace("<LANG>", "AILANG")
+
+
+def _scan_eval_results(
+    eval_dir: str, heldout: set[str], spec: quarantine.QuarantineSpec
+) -> tuple[set[str], list[tuple], Counter]:
+    held_hashes, eval_cands, seen = set(), [], set()
+    ec = Counter()
+    for root, _, files in os.walk(eval_dir):
+        for fn in sorted(files):
+            if not fn.endswith(".json") or fn == "summary.json":
+                continue
+            try:
+                with open(os.path.join(root, fn), encoding="utf-8") as f:
+                    d = json.load(f)
+            except (OSError, ValueError):
+                continue
+            if not isinstance(d, dict) or d.get("lang") != "ailang" or not d.get("code"):
+                continue
+            code = d["code"].strip()
+            nh256 = quarantine.norm_sha256(code)
+            bid = str(d.get("id") or "")
+            if bid in heldout or spec.is_banned_benchmark_id(bid)[0]:
+                held_hashes.add(nh256)
+                ec["heldout_benchmark_program"] += 1
+                continue
+            if spec.is_banned_text(code)[0]:
+                ec["quarantined_text"] += 1
+                continue
+            if not (d.get("compile_ok") and d.get("runtime_ok") and d.get("stdout_ok")):
+                ec["not_passing"] += 1
+                continue
+            if nh256 in seen:
+                ec["duplicate"] += 1
+                continue
+            seen.add(nh256)
+            eval_cands.append((bid, d.get("model"), d.get("ailang_version"), code, nh256))
+    ec["candidates"] = len(eval_cands)
+    return held_hashes, eval_cands, ec
+
+
+def _scan_repo_roots(
+    roots: list[str], spec: quarantine.QuarantineSpec
+) -> tuple[list[list], Counter]:
+    repo_cands, rseen = [], {}
+    rc = Counter()
+    for r in roots:
+        root_exp = os.path.expanduser(r)
+        for dp, dirnames, fns in os.walk(root_exp):
+            norm_dp = dp.replace("\\", "/")
+            if any(s in norm_dp + "/" for s in SKIP) or spec.is_banned_path(norm_dp)[0]:
+                rc["quarantined_dirs"] += 1
+                dirnames[:] = []
+                continue
+            kept_dirs = []
+            for d in sorted(dirnames):
+                sub_dp = os.path.join(dp, d)
+                norm_sub = sub_dp.replace("\\", "/")
+                if any(s in norm_sub + "/" for s in SKIP) or spec.is_banned_path(norm_sub)[0]:
+                    rc["quarantined_dirs"] += 1
+                else:
+                    kept_dirs.append(d)
+            dirnames[:] = kept_dirs
+            for fn in sorted(fns):
+                if not fn.endswith(".ail"):
+                    continue
+                p = os.path.join(dp, fn)
+                if spec.is_banned_path(p)[0]:
+                    rc["quarantined_paths"] += 1
+                    continue
+                try:
+                    with open(p, encoding="utf-8") as f:
+                        code = f.read()
+                except (OSError, UnicodeDecodeError):
+                    rc["unreadable"] += 1
+                    continue
+                rc["scanned"] += 1
+                if spec.is_banned_text(code)[0]:
+                    rc["quarantined_text"] += 1
+                    continue
+                h = hashlib.sha256(code.encode("utf-8")).hexdigest()
+                if h in rseen:
+                    rc["duplicate"] += 1
+                    repo_cands[rseen[h]][0].append(p)
+                    continue
+                rseen[h] = len(repo_cands)
+                repo_cands.append(([p], code, quarantine.norm_sha256(code)))
+    rc["candidates"] = len(repo_cands)
+    return repo_cands, rc
 
 
 def main():
@@ -125,68 +239,26 @@ def main():
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     heldout = load_heldout()
-    report = {"compiler": subprocess.run([AILANG, "--version"], capture_output=True, text=True).stdout.strip().splitlines()[0]}
+    spec = load_quarantine()
+    compiler_ver = subprocess.run([AILANG, "--version"], capture_output=True, text=True).stdout.strip().splitlines()[0]
+    report = {"compiler": compiler_ver, "quarantine_schema": spec.schema_version}
 
     # ---- eval results: split into held-out (contamination reference) and training candidates
-    held_hashes, eval_cands, seen = set(), [], set()
-    ec = Counter()
-    for root, _, files in os.walk(os.path.join(REPO, "eval_results")):
-        for fn in files:
-            if not fn.endswith(".json") or fn == "summary.json":
-                continue
-            try:
-                d = json.load(open(os.path.join(root, fn)))
-            except (OSError, ValueError):
-                continue
-            if not isinstance(d, dict) or d.get("lang") != "ailang" or not d.get("code"):
-                continue
-            code = d["code"].strip()
-            nh = norm_hash(code)
-            if d.get("id") in heldout:
-                held_hashes.add(nh)
-                ec["heldout_benchmark_program"] += 1
-                continue
-            if not (d.get("compile_ok") and d.get("runtime_ok") and d.get("stdout_ok")):
-                ec["not_passing"] += 1
-                continue
-            if nh in seen:
-                ec["duplicate"] += 1
-                continue
-            seen.add(nh)
-            eval_cands.append((d["id"], d.get("model"), d.get("ailang_version"), code, nh))
-    ec["candidates"] = len(eval_cands)
+    eval_dir = os.path.join(REPO, "eval_results")
+    held_hashes, eval_cands, ec = _scan_eval_results(eval_dir, heldout, spec)
+    banned_hashes = spec.collect_quarantined_code_hashes(
+        [REPO] + list(a.roots), eval_results_dir=eval_dir
+    )
+    all_banned_hashes = held_hashes | set(banned_hashes.keys())
 
     # ---- repo corpus
-    repo_cands, rseen = [], {}   # rseen: content hash -> index into repo_cands
-    rc = Counter()
-    for r in a.roots:
-        for dp, _, fns in os.walk(os.path.expanduser(r)):
-            if any(s in dp + "/" for s in SKIP):
-                continue
-            for fn in fns:
-                if not fn.endswith(".ail"):
-                    continue
-                p = os.path.join(dp, fn)
-                try:
-                    code = open(p, encoding="utf-8").read()
-                except (OSError, UnicodeDecodeError):
-                    rc["unreadable"] += 1
-                    continue
-                rc["scanned"] += 1
-                h = hashlib.sha1(code.encode()).hexdigest()
-                if h in rseen:
-                    rc["duplicate"] += 1
-                    repo_cands[rseen[h]][0].append(p)   # keep every copy; the check picks one
-                    continue
-                rseen[h] = len(repo_cands)
-                repo_cands.append(([p], code, norm_hash(code)))
-    rc["candidates"] = len(repo_cands)
+    repo_cands, rc = _scan_repo_roots(list(a.roots), spec)
 
     # ---- contamination guard (both sources)
-    ec["contaminated"] = sum(1 for c in eval_cands if c[4] in held_hashes)
-    rc["contaminated"] = sum(1 for c in repo_cands if c[2] in held_hashes)
-    eval_cands = [c for c in eval_cands if c[4] not in held_hashes]
-    repo_cands = [c for c in repo_cands if c[2] not in held_hashes]
+    ec["contaminated"] = sum(1 for c in eval_cands if c[4] in all_banned_hashes)
+    rc["contaminated"] = sum(1 for c in repo_cands if c[2] in all_banned_hashes)
+    eval_cands = [c for c in eval_cands if c[4] not in all_banned_hashes]
+    repo_cands = [c for c in repo_cands if c[2] not in all_banned_hashes]
 
     # ---- re-grade with the current compiler
     with cf.ThreadPoolExecutor(a.workers) as ex:
@@ -194,7 +266,7 @@ def main():
         rres = list(ex.map(lambda c: check_first_passing(c[0]), repo_cands))
 
     reasons_e, reasons_r = Counter(), Counter()
-    with open(os.path.join(a.out, "eval.jsonl"), "w") as f:
+    with open(os.path.join(a.out, "eval.jsonl"), "w", encoding="utf-8") as f:
         for (bid, model, ver, code, _), (ok, why) in zip(eval_cands, eres):
             if not ok:
                 reasons_e[why] += 1
@@ -202,7 +274,7 @@ def main():
             f.write(json.dumps({"source": "eval", "benchmark": bid, "model": model, "banked_version": ver,
                                 "task": task_prompt(bid), "code": code}) + "\n")
             ec["kept"] += 1
-    with open(os.path.join(a.out, "repo.jsonl"), "w") as f:
+    with open(os.path.join(a.out, "repo.jsonl"), "w", encoding="utf-8") as f:
         for (_, code, _), (p, ok, why) in zip(repo_cands, rres):
             if not ok:
                 reasons_r[why] += 1
@@ -214,7 +286,8 @@ def main():
     report["eval"] = dict(ec, top_reject_reasons=reasons_e.most_common(8),
                           training_benchmarks=len({c[0] for c in eval_cands}))
     report["repo"] = dict(rc, top_reject_reasons=reasons_r.most_common(8))
-    json.dump(report, open(os.path.join(a.out, "report.json"), "w"), indent=1)
+    with open(os.path.join(a.out, "report.json"), "w", encoding="utf-8") as rf:
+        json.dump(report, rf, indent=1)
     print(json.dumps(report, indent=1))
 
 

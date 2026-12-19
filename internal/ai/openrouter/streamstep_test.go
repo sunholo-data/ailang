@@ -191,3 +191,57 @@ func TestStreamStepInBandError(t *testing.T) {
 		t.Fatalf("response=%+v error=%+v", resp, err)
 	}
 }
+
+func TestOpenRouter_RefusalInheritance(t *testing.T) {
+	t.Run("Step", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprintln(w, `{"id":"or-1","object":"chat.completion","model":"openai/gpt-5","choices":[{"index":0,"message":{"role":"assistant","content":"","refusal":"blocked via openrouter"},"finish_reason":"content_filter"}],"usage":{"prompt_tokens":2,"completion_tokens":0,"total_tokens":2}}`)
+		}))
+		defer srv.Close()
+
+		client := NewClient("k", WithBaseURL(srv.URL), WithHTTPClient(srv.Client()))
+		resp, err := client.Step(context.Background(), &ai.Request{
+			Model:    "openai/gpt-5",
+			Messages: []ai.Message{{Role: "user", Content: "x"}},
+		})
+		typed, ok := err.(*ai.AIError)
+		if resp != nil || !ok || typed == nil || typed.Code != ai.CodeContentFilter || typed.Retryable {
+			t.Fatalf("response=%+v error=%+v", resp, err)
+		}
+		if !strings.Contains(typed.Message, "blocked via openrouter") || !strings.Contains(typed.Message, "content_filter") {
+			t.Errorf("Message = %q, want refusal text and finish_reason", typed.Message)
+		}
+		if ai.ShouldRetry(err) {
+			t.Error("ai.ShouldRetry(err) = true, want false")
+		}
+	})
+
+	t.Run("StreamStep", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/event-stream")
+			fmt.Fprintln(w, `data: {"choices":[{"index":0,"delta":{"role":"assistant","refusal":"blocked "}}]}`)
+			fmt.Fprintln(w, `data: {"choices":[{"index":0,"delta":{"refusal":"stream"}}]}`)
+			fmt.Fprintln(w, `data: {"choices":[{"index":0,"delta":{},"finish_reason":"content_filter"}]}`)
+			fmt.Fprintln(w, `data: {"choices":[],"usage":{"prompt_tokens":2,"completion_tokens":0,"total_tokens":2}}`)
+			fmt.Fprintln(w, "data: [DONE]")
+		}))
+		defer srv.Close()
+
+		client := NewClient("k", WithBaseURL(srv.URL), WithHTTPClient(srv.Client()))
+		resp, err := client.StreamStep(context.Background(), &ai.Request{
+			Model:    "openai/gpt-5",
+			Messages: []ai.Message{{Role: "user", Content: "x"}},
+		}, nil)
+		typed, ok := err.(*ai.AIError)
+		if resp != nil || !ok || typed == nil || typed.Code != ai.CodeContentFilter || typed.Retryable {
+			t.Fatalf("response=%+v error=%+v", resp, err)
+		}
+		if !strings.Contains(typed.Message, "blocked stream") || !strings.Contains(typed.Message, "content_filter") {
+			t.Errorf("Message = %q, want reassembled refusal text and finish_reason", typed.Message)
+		}
+		if ai.ShouldRetry(err) {
+			t.Error("ai.ShouldRetry(err) = true, want false")
+		}
+	})
+}

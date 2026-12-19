@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/sunholo-data/ailang/internal/ai"
 	gcpauth "github.com/sunholo-data/ailang/internal/auth/gcp"
@@ -86,6 +87,25 @@ func WithHTTPClient(client *http.Client) ClientOption {
 	}
 }
 
+// WithHTTPTimeout overrides the HTTP client timeout. Non-positive values are ignored.
+func WithHTTPTimeout(d time.Duration) ClientOption {
+	return func(c *Client) {
+		if d > 0 {
+			cp := *c.httpClient
+			cp.Timeout = d
+			c.httpClient = &cp
+		}
+	}
+}
+
+// HTTPTimeout returns the timeout configured on the underlying HTTP client.
+func (c *Client) HTTPTimeout() time.Duration {
+	if c.httpClient == nil {
+		return 0
+	}
+	return c.httpClient.Timeout
+}
+
 // WithLocation sets the GCP location for Vertex AI.
 func WithLocation(location string) ClientOption {
 	return func(c *Client) {
@@ -116,7 +136,7 @@ func NewClient(apiKey string, opts ...ClientOption) *Client {
 	c := &Client{
 		apiKey:     apiKey,
 		authType:   AuthAPIKey,
-		httpClient: http.DefaultClient,
+		httpClient: ai.NewDefaultHTTPClient(),
 	}
 	for _, opt := range opts {
 		opt(c)
@@ -141,7 +161,7 @@ func NewVertexAIClient(projectID string, opts ...ClientOption) (*Client, error) 
 	c := &Client{
 		projectID:  projectID,
 		authType:   AuthADC,
-		httpClient: http.DefaultClient,
+		httpClient: ai.NewDefaultHTTPClient(),
 	}
 	for _, opt := range opts {
 		opt(c)

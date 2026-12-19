@@ -27,6 +27,7 @@ func TestIsRetryable_Codes(t *testing.T) {
 		{CodeToolsNotSupported, false},
 		{CodeModelNotFound, false},
 		{CodeInternal, true},
+		{CodeContentFilter, false},
 
 		// Unknown code — conservative default
 		{"SomeFutureCode", true},
@@ -237,6 +238,26 @@ func TestClassifyError_PassesThroughAIError(t *testing.T) {
 func TestClassifyError_Nil(t *testing.T) {
 	if got := ClassifyError(nil); got != nil {
 		t.Errorf("ClassifyError(nil) = %v, want nil", got)
+	}
+}
+
+func TestClassifyError_RefusalAndContentFilter(t *testing.T) {
+	cases := []error{
+		NewAIError(CodeContentFilter, `openai: model refused (finish_reason=content_filter, refusal="blocked")`, false),
+		NewProviderError("anthropic", 0, "model refused to answer (stop_reason=refusal)", nil),
+		errors.New("upstream returned finish_reason=content_filter"),
+	}
+	for _, err := range cases {
+		got := ClassifyError(err)
+		if got.Code != CodeContentFilter {
+			t.Errorf("ClassifyError(%v).Code = %q, want %q", err, got.Code, CodeContentFilter)
+		}
+		if got.Retryable {
+			t.Errorf("ClassifyError(%v).Retryable = true, want false", err)
+		}
+		if ShouldRetry(err) {
+			t.Errorf("ShouldRetry(%v) = true, want false", err)
+		}
 	}
 }
 

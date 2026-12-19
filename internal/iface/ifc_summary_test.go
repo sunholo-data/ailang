@@ -123,3 +123,85 @@ func TestIFCCompactRejectsMissingMetadata(t *testing.T) {
 		t.Fatal("missing summary published")
 	}
 }
+
+// #2627: labels on fields of a type declaration change the interface digest,
+// while an interface with no labelled types keeps its digest unchanged.
+func TestIFCTypesChangeDigest(t *testing.T) {
+	b := NewBuilder("test/types", nil)
+	plain := NewIface("test/types")
+	plain.AddExport("id", &types.Scheme{Type: types.TInt}, true)
+	dPlain, err := b.computeDigest(plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	pii := NewIface("test/types")
+	pii.AddExport("id", &types.Scheme{Type: types.TInt}, true)
+	pii.IFCTypes = map[string]*IFCTypeDecl{
+		"Doc": {Body: &types.TRecord{Fields: map[string]types.Type{
+			"body":  types.WithLabel(types.TString, types.LabelConst("pii")),
+			"title": types.TString,
+		}}},
+	}
+	dPII, err := b.computeDigest(pii)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dPII == dPlain {
+		t.Fatal("adding <pii> label to type declaration did not change interface digest")
+	}
+
+	secret := NewIface("test/types")
+	secret.AddExport("id", &types.Scheme{Type: types.TInt}, true)
+	secret.IFCTypes = map[string]*IFCTypeDecl{
+		"Doc": {Body: &types.TRecord{Fields: map[string]types.Type{
+			"body":  types.WithLabel(types.TString, types.LabelConst("secret")),
+			"title": types.TString,
+		}}},
+	}
+	dSecret, err := b.computeDigest(secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dSecret == dPII {
+		t.Fatal("changing field label from <pii> to <secret> did not change interface digest")
+	}
+}
+
+// #2187: StrictBottom is covered by digest, IsUnlabelled, and Validate.
+func TestIFCStrictBottomDigestAndValidation(t *testing.T) {
+	s := types.EmptyIFCSummary()
+	s.Params = []types.IFCParam{{
+		Name:         "x",
+		Label:        types.EncodeIFCLabel(types.LabelBottom()),
+		Forbidden:    []string{},
+		Applied:      types.EncodeIFCLabel(types.LabelBottom()),
+		StrictBottom: true,
+	}}
+	if s.IsUnlabelled() {
+		t.Fatal("StrictBottom summary reported unlabelled")
+	}
+	if err := s.Validate(); err != nil {
+		t.Fatalf("valid StrictBottom rejected: %v", err)
+	}
+	base := NewIface("test/sb")
+	base.AddExport("f", &types.Scheme{Type: &types.TFunc2{Params: []types.Type{types.TString}, Return: types.TString}}, true)
+	b := NewBuilder(base.Module, nil)
+	dBase, err := b.computeDigest(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base.Exports["f"].IFC = s
+	dSB, err := b.computeDigest(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dSB == dBase {
+		t.Fatal("StrictBottom did not change interface digest")
+	}
+	// Non-bottom Label with StrictBottom is noncanonical and rejected.
+	s.Params[0].Label = types.EncodeIFCLabel(types.LabelConst("sqlsafe"))
+	if err := s.Validate(); err == nil {
+		t.Fatal("StrictBottom with non-bottom label accepted")
+	}
+}

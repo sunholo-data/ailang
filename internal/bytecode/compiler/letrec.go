@@ -25,19 +25,53 @@ import (
 // in tail position is therefore an OpTailCall on a closure, which reuses the
 // frame like any other tail call.
 
-// compileStmts compiles a statement list. It is the only loop over
-// compileStmt, because a letrec group spans several consecutive VarDecls and
-// must be compiled as a unit.
+// compileStmts compiles a statement list with no trailing return expression.
 func (fc *funcCompiler) compileStmts(stmts []stmt.Stmt) error {
+	return fc.compileStmtsWithRet(stmts, nil)
+}
+
+// compileStmtsWithRet compiles a statement list followed by an optional
+// trailing return expression, releasing dead local VarDecl registers back to
+// the allocator's free list once their last use in stmts has been compiled.
+func (fc *funcCompiler) compileStmtsWithRet(stmts []stmt.Stmt, ret stmt.Expr) error {
+	deadAfter := computeDeadAfter(stmts, ret)
+	var declRegs []uint8
+	var declValid []bool
+	if deadAfter != nil {
+		declRegs = make([]uint8, len(stmts))
+		declValid = make([]bool, len(stmts))
+	}
+
+	releaseAt := func(idx int) {
+		if deadAfter == nil {
+			return
+		}
+		for _, declIdx := range deadAfter[idx] {
+			if declValid[declIdx] {
+				name := stmts[declIdx].(stmt.VarDecl).Name
+				fc.locals.releaseScoped(name, declRegs[declIdx])
+				declValid[declIdx] = false
+			}
+		}
+	}
+
 	for i := 0; i < len(stmts); i++ {
 		d, ok := stmts[i].(stmt.VarDecl)
 		if !ok || len(d.RecGroup) == 0 {
 			if err := fc.compileStmt(stmts[i]); err != nil {
 				return err
 			}
+			if ok && deadAfter != nil {
+				if reg, found := fc.locals.topReg(d.Name); found {
+					declRegs[i] = reg
+					declValid[i] = true
+				}
+			}
+			releaseAt(i)
 			continue
 		}
 		// Collect the run of VarDecls that belong to this group.
+		startIdx := i
 		group := []stmt.VarDecl{d}
 		for i+1 < len(stmts) {
 			next, ok := stmts[i+1].(stmt.VarDecl)
@@ -52,6 +86,9 @@ func (fc *funcCompiler) compileStmts(stmts []stmt.Stmt) error {
 		}
 		if err := fc.compileRecGroup(group); err != nil {
 			return err
+		}
+		for idx := startIdx; idx <= i; idx++ {
+			releaseAt(idx)
 		}
 	}
 	return nil
@@ -172,7 +209,7 @@ func (fc *funcCompiler) compileRecMember(proto *bytecode.FuncPrototype, lam stmt
 		inner.recCapRegs = append(inner.recCapRegs, r)
 	}
 	body, ret := inlineBodyCtorTemps(lam.Body, lam.Return)
-	if err := inner.compileStmts(body); err != nil {
+	if err := inner.compileStmtsWithRet(body, ret); err != nil {
 		return err
 	}
 	if ret != nil {

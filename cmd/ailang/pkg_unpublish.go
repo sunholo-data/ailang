@@ -20,7 +20,7 @@ func pkgUnpublishCommand(args []string) error {
 	helpFlag := flagSet.Bool("help", false, "Show help")
 	forceFlag := flagSet.Bool("force", false, "Skip confirmation prompt")
 
-	if err := flagSet.Parse(args); err != nil {
+	if err := parseNormalizedFlags(flagSet, args); err != nil {
 		return err
 	}
 

@@ -1224,3 +1224,21 @@ Directives: 0 allowlisted in 8 comments on #2759. Self-notices: 0. Skill drift: 
 **Judge** sonnet (read-only, foreground): ADMIN-EVIDENCE-ONLY 62%, ADMIN-AMEND 30%, buildable 5%, pick-the-red 2%, NONE 1%. Re-derived 10 readings, all MATCH. Two overstatements in the first smt draft were reworded.
 
 Clause map: 1 UNMEASURED; 2 row 94 open (out of Authority, D-FLEET-57); 3 MET; 4 unchanged (D-FLEET-56); 5 preserved (nothing built). Evidence: [iteration204/](fleet-mission-evidence/iteration204/).
+
+## STATUS 2026-12-18 — ITERATION 205: ADMIN — row 94 re-measured on the two dev heads since iteration 204, one Go tree: Linux `test` 632.2 s (96%) and 616.6 s (93%); macOS legs 753.6–804.9 s plus one real timeout, `FAIL 900.766 s` on `898853dc9` (rolling 3 of the last 13 Mac runs). Dev's required `lint` has been red since `6a0f1dbec` (two forbidigo `os.Getenv` reads from `c7141d2cf`, out of Authority, triage design PR #2825 open), so this record PR inherits it (independent judge sonnet ADMIN-EVIDENCE-ONLY 58%, 0 blocking) [ADMIN]
+
+Iteration 204's **Next** was:
+1. D-FLEET-57 once answered: still OPEN. Re-measured row 94 on both legs (below).
+2. D-FLEET-56: still OPEN (default B). Screened this fire against the ruling-gated draft-PR guardrail: not taken (see the log's Ruled out).
+3. The `internal/smt` string-axiom test: green on both new heads' `test` jobs.
+4. Follow-up candidates: not tickets, so not admissible.
+
+Directives: 0 allowlisted in 10 comments on #2759. Self-notices: 0. Skill drift: none (14/14 files, running = pin = origin/dev). Dev CI at `898853dc9`: `CI` red on the required `lint` only (`test` passed); `Build and Release` red on one `Build macos-latest` leg (the `internal/pipeline` timeout); SonarCloud red; 19 check-runs.
+
+**Pick**: no ticket is buildable. Row 94's levers stay outside Authority; its third filing (triage 99) is this fire's Mac reading. The `lint` red is not a pick: no ticket, `internal/eval_harness/**` is outside Authority, and D-FLEET-17 = A routes dev reds to an attended fix.
+
+**Measured** ([timing](fleet-mission-evidence/iteration205/pipeline-timing.txt), [lint red](fleet-mission-evidence/iteration205/lint-red.md)): `898853dc9` is a docs-only merge onto `6a0f1dbec`, so both heads carry one Go tree. Linux `test` 632.2 s and 616.6 s. Mac legs 804.9/798.9 s, then 753.6 s and 900.8 s (timeout): one tree spans 753.6–900.8 s on macOS. The required `lint` red blocks every PR merge to dev until a code fix lands.
+
+**Judge** sonnet (read-only, foreground): ADMIN-EVIDENCE-ONLY 58%, BUILDABLE (D-FLEET-56 A) 30%, ADMIN-AMEND 8%, pick-the-red 2%, NONE 2%. Re-derived 13 readings, all MATCH. Four non-blocking points, all applied.
+
+Clause map: 1 UNMEASURED; 2 row 94 open (out of Authority, D-FLEET-57); 3 MET; 4 unchanged (D-FLEET-56); 5 preserved (nothing built). Evidence: [iteration205/](fleet-mission-evidence/iteration205/).

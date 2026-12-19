@@ -54,7 +54,7 @@ func serveAPICommand(args []string) error {
 	netDest := registerNetDestFlags(fs) // --net-allow-domains, --net-timeout, --net-max-bytes, --stream-allow-domains: shared with run
 	ws := registerServeAPIWSFlags(fs)
 
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		return err
 	}
 
