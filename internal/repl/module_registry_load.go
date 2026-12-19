@@ -31,6 +31,9 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 	if len(p.Errors()) > 0 {
 		return nil, fmt.Errorf("parse error: %s", p.Errors()[0])
 	}
+	// Resolve relative imports (./foo, ../bar) against this module's canonical
+	// path before any import-consuming pass runs (#2597).
+	mr.resolveRelativeImports(name, program.File)
 	// MOD018 (#2548 review): a loaded script is not importable.
 	if err := mr.checkScriptImports(name, program.File); err != nil {
 		return nil, err

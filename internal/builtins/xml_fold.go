@@ -189,6 +189,10 @@ func xmlParseFoldStepImpl(ctx *effects.EffContext, args []eval.Value) (eval.Valu
 // returns a FoldStep tagged value. If Stop(acc') is returned, scanning halts
 // immediately and the bool flag propagates up so outer recursion also halts.
 func scanForElementsFoldStepInner(decoder *xml.Decoder, tagName string, acc eval.Value, handler func(node eval.Value, acc eval.Value) (eval.Value, error)) (eval.Value, bool, error) {
+	return scanForElementsFoldStepRec(decoder, parseXmlTagQuery(tagName), nil, acc, handler)
+}
+
+func scanForElementsFoldStepRec(decoder *xml.Decoder, q xmlTagQuery, pm *prefixMap, acc eval.Value, handler func(node eval.Value, acc eval.Value) (eval.Value, error)) (eval.Value, bool, error) {
 	for {
 		tok, err := decoder.Token()
 		if err != nil {
@@ -200,16 +204,15 @@ func scanForElementsFoldStepInner(decoder *xml.Decoder, tagName string, acc eval
 
 		switch t := tok.(type) {
 		case xml.StartElement:
-			resolvedName := resolveTagName(t.Name, nil)
-			if resolvedName == tagName {
-				localPM := extractPrefixMap(t, nil)
+			localPM := extractPrefixMap(t, pm)
+			resolvedName := resolveTagName(t.Name, localPM)
+			if q.matches(resolvedName, localPM) {
 				attrs := buildAttrs(t, localPM)
 				childNodes, parseErr := parseXmlChildren(decoder, 1, localPM, spaceMode(t, false))
 				if parseErr != nil {
 					return acc, false, parseErr
 				}
-				finalTag := resolveTagName(t.Name, localPM)
-				node := makeXmlElement(finalTag, attrs, childNodes)
+				node := makeXmlElement(resolvedName, attrs, childNodes)
 
 				stepVal, handlerErr := handler(node, acc)
 				if handlerErr != nil {
@@ -231,7 +234,7 @@ func scanForElementsFoldStepInner(decoder *xml.Decoder, tagName string, acc eval
 			} else {
 				var descErr error
 				var stop bool
-				acc, stop, descErr = scanForElementsFoldStepInner(decoder, tagName, acc, handler)
+				acc, stop, descErr = scanForElementsFoldStepRec(decoder, q, localPM, acc, handler)
 				if descErr != nil {
 					return acc, false, descErr
 				}
@@ -259,6 +262,10 @@ func scanForElementsFold(decoder *xml.Decoder, tagName string, acc eval.Value, h
 }
 
 func scanForElementsFoldInner(decoder *xml.Decoder, tagName string, acc eval.Value, handler func(node eval.Value, acc eval.Value) (eval.Value, error)) (eval.Value, error) {
+	return scanForElementsFoldRec(decoder, parseXmlTagQuery(tagName), nil, acc, handler)
+}
+
+func scanForElementsFoldRec(decoder *xml.Decoder, q xmlTagQuery, pm *prefixMap, acc eval.Value, handler func(node eval.Value, acc eval.Value) (eval.Value, error)) (eval.Value, error) {
 	for {
 		tok, err := decoder.Token()
 		if err != nil {
@@ -270,17 +277,16 @@ func scanForElementsFoldInner(decoder *xml.Decoder, tagName string, acc eval.Val
 
 		switch t := tok.(type) {
 		case xml.StartElement:
-			resolvedName := resolveTagName(t.Name, nil)
-			if resolvedName == tagName {
+			localPM := extractPrefixMap(t, pm)
+			resolvedName := resolveTagName(t.Name, localPM)
+			if q.matches(resolvedName, localPM) {
 				// Build subtree for this matched element
-				localPM := extractPrefixMap(t, nil)
 				attrs := buildAttrs(t, localPM)
 				childNodes, parseErr := parseXmlChildren(decoder, 1, localPM, spaceMode(t, false))
 				if parseErr != nil {
 					return acc, parseErr
 				}
-				finalTag := resolveTagName(t.Name, localPM)
-				node := makeXmlElement(finalTag, attrs, childNodes)
+				node := makeXmlElement(resolvedName, attrs, childNodes)
 
 				// Call handler with current accumulator
 				newAcc, handlerErr := handler(node, acc)
@@ -291,7 +297,7 @@ func scanForElementsFoldInner(decoder *xml.Decoder, tagName string, acc eval.Val
 			} else {
 				// Descend into non-matching element
 				var descErr error
-				acc, descErr = scanForElementsFoldInner(decoder, tagName, acc, handler)
+				acc, descErr = scanForElementsFoldRec(decoder, q, localPM, acc, handler)
 				if descErr != nil {
 					return acc, descErr
 				}

@@ -210,8 +210,15 @@ func (p *Parser) parseImportDecl() *ast.ImportDecl {
 		// segment = IDENT | "." | ".."
 		path := ""
 
-		// Handle leading dots for relative paths
-		if p.curTokenIs(lexer.DOT) {
+		// Handle leading dots for relative paths (./ and ../)
+		if p.curTokenIs(lexer.DOTDOT) {
+			path = ".."
+			if p.peekTokenIs(lexer.SLASH) {
+				p.nextToken() // consume slash
+				path += "/"
+				p.nextToken() // move to next segment
+			}
+		} else if p.curTokenIs(lexer.DOT) {
 			path = "."
 			// Check for ./ or ../
 			if p.peekTokenIs(lexer.DOT) {
@@ -238,6 +245,8 @@ func (p *Parser) parseImportDecl() *ast.ImportDecl {
 
 				if p.curTokenIs(lexer.IDENT) {
 					path += "/" + p.curToken.Literal
+				} else if p.curTokenIs(lexer.DOTDOT) {
+					path += "/.."
 				} else if p.curTokenIs(lexer.DOT) {
 					// Handle .. in middle of path
 					if p.peekTokenIs(lexer.DOT) {
