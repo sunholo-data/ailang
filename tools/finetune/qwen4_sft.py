@@ -378,6 +378,7 @@ def freeze_qwen4_non_lora_params(named_parameters: Iterable[tuple[str, Any]] | d
 
 def configure_qwen_peft_targets(
     named_modules: Iterable[tuple[str, Any]] | dict[str, Any], named_parameters: Iterable[tuple[str, Any]] | dict[str, Any],
+    include_routed_experts: bool = True,
 ) -> dict[str, Any]:
     """Detect Qwen4 MoE 3D experts / DeltaNet / dense MLP targets and freeze PLE + router."""
     params_list = _iter_pairs(named_parameters)
@@ -390,17 +391,20 @@ def configure_qwen_peft_targets(
         elif leaf in DENSE_MLP_MODULES and leaf not in seen_dense: seen_dense.append(leaf)
 
     target_parameters: list[str] = []
+    has_3d_experts = False
     for p_name, param in params_list:
         low = p_name.lower(); clean = low[:-7] if low.endswith(".weight") else low
         if "experts" in low and "lora_" not in low and (clean.endswith("gate_up_proj") or clean.endswith("down_proj")):
             ndim = getattr(param, "ndim", len(param.shape) if getattr(param, "shape", None) is not None else None)
             if ndim is None or ndim == 3:
-                raw = p_name[:-7] if p_name.endswith(".weight") else p_name
-                canon = ("mlp.experts." + raw.split(".mlp.experts.", 1)[1]) if ".mlp.experts." in raw else (
-                    raw if raw.startswith("mlp.experts.") else ("experts." + raw.split(".experts.", 1)[1] if ".experts." in raw else raw))
-                if canon not in target_parameters: target_parameters.append(canon)
+                has_3d_experts = True
+                if include_routed_experts:
+                    raw = p_name[:-7] if p_name.endswith(".weight") else p_name
+                    canon = ("mlp.experts." + raw.split(".mlp.experts.", 1)[1]) if ".mlp.experts." in raw else (
+                        raw if raw.startswith("mlp.experts.") else ("experts." + raw.split(".experts.", 1)[1] if ".experts." in raw else raw))
+                    if canon not in target_parameters: target_parameters.append(canon)
 
-    is_moe = len(target_parameters) > 0
+    is_moe = has_3d_experts
     target_modules = seen_attn + seen_deltanet + seen_dense
     if not target_modules:
         target_modules = list(QWEN4_ATTN_MODULES) + ([] if is_moe else list(DENSE_MLP_MODULES))
@@ -447,8 +451,9 @@ def check_step1_gradients(
     if counts["attn"] == 0 or norms["attn"] <= 0.0: raise RuntimeError(f"step-1 attention LoRA gradient check failed: count={counts['attn']} norm={norms['attn']}")
     if require_experts and (counts["experts"] == 0 or norms["experts"] <= 0.0): raise RuntimeError(f"step-1 3D expert LoRA gradient check failed: count={counts['experts']} norm={norms['experts']}")
     if require_deltanet and (counts["deltanet"] == 0 or norms["deltanet"] <= 0.0): raise RuntimeError(f"step-1 DeltaNet LoRA gradient check failed: count={counts['deltanet']} norm={norms['deltanet']}")
-    return {"attn_grad_norm": norms["attn"], "expert_grad_norm": norms["experts"], "deltanet_grad_norm": norms["deltanet"],
-            "frozen_max_grad_norm": frozen_max, "attn_lora_tensors": counts["attn"], "expert_lora_tensors": counts["experts"], "deltanet_lora_tensors": counts["deltanet"]}
+    return {"attn_grad_norm": norms["attn"], "expert_grad_norm": norms["experts"], "shared_expert_grad_norm": norms["shared_expert"],
+            "deltanet_grad_norm": norms["deltanet"], "frozen_max_grad_norm": frozen_max, "attn_lora_tensors": counts["attn"],
+            "expert_lora_tensors": counts["experts"], "shared_expert_lora_tensors": counts["shared_expert"], "deltanet_lora_tensors": counts["deltanet"]}
 
 def _make_grad_check_callback(require_experts: bool, require_deltanet: bool, log_path: str | None):
     try: from transformers import TrainerCallback
@@ -916,7 +921,10 @@ def run_training(args: argparse.Namespace) -> dict[str, Any]:
         model = prepare_model_for_kbit_training(raw_base_model, use_gradient_checkpointing=True)
         _install_chunked_masked_lm_loss(raw_base_model, chunk_size=256)
 
-    peft_cfg = configure_qwen_peft_targets(model.named_modules(), model.named_parameters())
+    peft_cfg = configure_qwen_peft_targets(
+        model.named_modules(), model.named_parameters(),
+        include_routed_experts=not getattr(args, "no_routed_expert_lora", False),
+    )
     print(f"[arch] is_moe={peft_cfg['is_moe']} frozen_ple_params={peft_cfg['frozen_ple_param_count']:,} total_params={peft_cfg['total_param_count']:,} "
           f"targets={peft_cfg['target_modules']} target_parameters={peft_cfg['target_parameters']}", flush=True)
     lora_kw: dict[str, Any] = {"r": args.lora_rank, "lora_alpha": args.lora_alpha, "lora_dropout": args.lora_dropout,
@@ -946,7 +954,7 @@ def run_training(args: argparse.Namespace) -> dict[str, Any]:
 
     is_preflight = getattr(args, "mode", "train") == "preflight"
     grad_log_path = None if is_preflight else os.path.join(args.output_dir, "loss_log.jsonl")
-    grad_cb = _make_grad_check_callback(peft_cfg["is_moe"], peft_cfg["has_deltanet"], grad_log_path)
+    grad_cb = _make_grad_check_callback(bool(peft_cfg["target_parameters"]), peft_cfg["has_deltanet"], grad_log_path)
     effective_max_steps = 2 if is_preflight else (-1 if args.num_train_epochs and args.num_train_epochs > 0 else args.max_steps)
     effective_save_steps = args.save_steps if args.save_steps and args.save_steps > 0 else max(25, args.max_steps if args.max_steps > 0 else 100)
     import importlib.util
@@ -1020,6 +1028,7 @@ def build_parser() -> argparse.ArgumentParser:
         ("--learning-rate", dict(type=float, default=2e-5)), ("--per-device-train-batch-size", dict(type=int, default=1)),
         ("--gradient-accumulation-steps", dict(type=int, default=8)), ("--use-unsloth", dict(action="store_true")),
         ("--bf16-lora", dict(action="store_true")),
+        ("--no-routed-expert-lora", dict(action="store_true")),
         ("--experts-impl", dict(default=None)),
         ("--attn-impl", dict(default=None)),
         ("--export-merged-dir", dict(default=None))]:

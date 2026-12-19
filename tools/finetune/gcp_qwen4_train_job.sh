@@ -37,8 +37,8 @@ SPOT_HOURLY_USD="${SPOT_HOURLY_USD:-$(meta_get instance/attributes/spot_hourly_u
 
 MAX_SEQ_LEN="${MAX_SEQ_LEN:-$(meta_get instance/attributes/max_seq_len)}"
 BASE_MODEL="${BASE_MODEL:-Qwen/Qwen4-35B-A3B}"
-LORA_RANK="${LORA_RANK:-4}"
-LORA_ALPHA="${LORA_ALPHA:-8}"
+LORA_RANK="${LORA_RANK:-32}"
+LORA_ALPHA="${LORA_ALPHA:-64}"
 NUM_EPOCHS="${NUM_EPOCHS:-1.0}"
 MAX_SEQ_LEN="${MAX_SEQ_LEN:-8192}"
 RUN_ID="${RUN_ID:-qwen4-35b-a3b-v1}"
@@ -219,6 +219,7 @@ sync_once
 "$PY" "$WORK_DIR/bundle/qwen4_sft.py" \
   --mode train \
   --bf16-lora \
+  --no-routed-expert-lora \
   --resume-if-exists \
   --base-model "$BASE_MODEL" \
   --dataset "$WORK_DIR/bundle/dataset" \
