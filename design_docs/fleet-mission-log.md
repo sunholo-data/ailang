@@ -1795,11 +1795,11 @@ A human answer to a parked item makes that item the pick. Rows 87 and 90 tie on 
 - A hook change for `--generator`: a PreToolUse hook sees only the spawn payload. Relaxing step 10 without author information would drop the executor self-judgment guard (planner §4, judge F3).
 
 **Retro lane**:
-- Friction (instance 1): an executor directive's gate list included `sync-agents-skills.sh`, which the codex `workspace-write` sandbox cannot perform (`.agents` write denied, escalation rejected). A directive touching a mirrored skill file must say the controller runs the sync. Noted only.
+- Friction (instance 5; earlier at iterations 35, 36, 38 and 43 in the log archive): an executor directive's gate list included `sync-agents-skills.sh`, which the codex `workspace-write` sandbox cannot perform (`.agents` write denied, escalation rejected). **Skill fix** (Gate 5, the one edit this iteration): `gate-3-route.md`'s codex recipe now names the mirror sync and its test as controller steps, [#2848](https://github.com/sunholo-data/ailang/pull/2848).
 - Friction (instance 1): the planner's skill-text replacement read "record a routing failure and skip that judge", which contradicts "never land without a judge". It was caught at controller review (amendment B). Noted.
 - Friction (instance 1): the record PR's first `test` run failed `TestTerminalCLIPTYLifecycle/eval/sigint` (`internal/runner`) on a docs-only diff, while the same base `4327f064d` was green. Re-run via a fresh head. Noted.
 - Friction (instance 1, fixed in-turn): a zsh `$E` word-splitting failure on a gate run (rc 127). This is the class the Gate 3b note already covers; I re-ran from a `/bin/bash` file.
-- No skill edit: no gap has two recorded frictions.
+- No other skill edit: no other gap has two recorded frictions.
 
 **Progress**:
 - Clause 1 UNMEASURED.
