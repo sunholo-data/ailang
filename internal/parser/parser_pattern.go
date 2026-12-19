@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"fmt"
 	"strconv"
 
 	"github.com/sunholo-data/ailang/internal/ast"
@@ -113,6 +114,20 @@ func (p *Parser) parseBasePattern() ast.Pattern {
 			p.errors = append(p.errors, reservedKeywordError(p.curToken, "PAR_RESERVED_KEYWORD"))
 			return &ast.WildcardPattern{Pos: p.curPos()}
 		}
+		// Non-pattern token (#2794): report a positioned parse error and recover as
+		// a wildcard so enclosing tuple/list/constructor/match-arm parsers never
+		// insert a nil pattern (which previously reached elaboration as <nil>) or
+		// emit a cascading shape error.
+		tok := p.curToken.Type.String()
+		if p.curToken.Literal != "" && p.curToken.Literal != tok {
+			tok = fmt.Sprintf("%s %q", tok, p.curToken.Literal)
+		}
+		p.report(
+			"PAR_UNEXPECTED_TOKEN",
+			fmt.Sprintf("unexpected token '%s' in pattern; expected a pattern", tok),
+			"Use a variable, '_', literal, constructor, list, record, or tuple pattern",
+		)
+		return &ast.WildcardPattern{Pos: p.curPos()}
 	}
 	return nil
 }
@@ -137,6 +152,15 @@ func (p *Parser) parseConstructorPattern(name string, pos ast.Pos) ast.Pattern {
 
 	for p.peekTokenIs(lexer.COMMA) {
 		p.nextToken() // consume comma
+		if p.peekTokenIs(lexer.RPAREN) {
+			p.nextToken() // move to ')'
+			p.report(
+				"PAR_UNEXPECTED_TOKEN",
+				"unexpected token ')' in pattern; expected a pattern",
+				"Remove the trailing comma or add another argument pattern",
+			)
+			return constructor
+		}
 		p.nextToken() // move to next argument
 		constructor.Patterns = append(constructor.Patterns, p.parsePattern())
 	}
