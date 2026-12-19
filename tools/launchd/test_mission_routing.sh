@@ -735,6 +735,17 @@ out=$(MISSION_PLANNER_RESOLVED=opus MISSION_EXECUTOR_RESOLVED=claude:claude-sonn
   MISSION_OVER_RATION=openrouter MISSION_ANTHROPIC_AVAILABLE=1 "$RESOLVE" evaluator design_docs/fleet-mission.md)
 want "R60 legacy doc argument is ignored for the evaluator" "$out" "reroute opus generator-equals-judge"
 
+# R61-R62 (iteration 209 judge F1): a legacy argument plus anything else is not the
+# legacy shape and fails closed; the unflagged default stays permissive when no
+# executor lane is exported at all (base behaviour, only --generator demands a lane).
+out=$(MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_RESOLVED=opus \
+  "$RESOLVE" evaluator design_docs/fleet-mission.md extra)
+want "R61 legacy argument plus an extra fails closed" "$out" "refuse fail-closed:generator-arguments"
+
+out=$(env -u MISSION_EXECUTOR_RESOLVED -u MISSION_EXECUTOR_MODEL -u MISSION_EVALUATOR_FALLBACK \
+  MISSION_ANTHROPIC_AVAILABLE=1 MISSION_OVER_RATION='' MISSION_EVALUATOR_MODEL=sonnet "$RESOLVE" evaluator)
+want "R62 unflagged default needs no executor lane" "$out" "agent-tool sonnet declared:alias-pin"
+
 # --- M2 SPAWN-PIN HOOK WIRING (M-SPAWN-PIN-ENFORCEMENT, 2026-09-03) -----------
 # Arm W: the spawn-pin hook suite must be wired into make/test.mk, or a suite
 # that exists but is never invoked is green forever while enforcing nothing —

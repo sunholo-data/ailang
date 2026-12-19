@@ -62,8 +62,10 @@ The evaluator defaults to judging the executor. When judging another role's work
 including a planner-only fire, run `tools/launchd/resolve-role-spawn.sh evaluator --generator planner`.
 If the spawn hook denies that judge (`deny:generator-equals-judge`: the hook compares the evaluator
 pin to the executor by exact string and cannot see `--generator`), record the denial in Gate 4
-and spawn the first entry of `$MISSION_EVALUATOR_FALLBACK` that is in ration and outside the author's
-family, under its own lane recipe. Never override the hook, and never land without a judge.
+and spawn the first PROVIDER-PINNED (`provider:model`) entry of `$MISSION_EVALUATOR_FALLBACK` that
+is in ration and outside the author's family, under its own lane recipe. Skip bare aliases there:
+the hook keys on the pin, not on the requested model, so it denies every Agent-tool evaluator
+spawn in that state. Never override the hook, and never land without a judge.
 Follow the single output line verbatim. `agent-tool <alias>` → spawn
 `Agent(subagent_type="general-purpose", model="<alias>", …)`. For `recipe <provider:model>`,
 use the cross-provider recipe below.

@@ -5,4 +5,4 @@ Opus plan back to Opus for review. Controllers can now run
 `tools/launchd/resolve-role-spawn.sh evaluator --generator planner` to check the plan's author
 when selecting an alias or walking either fallback path. The default author remains the executor.
 A single legacy non-option design-doc argument is ignored and keeps the executor default.
-Ticket `resolver:evaluator-collision-assumes-executor-generator` (R48–R60).
+Ticket `resolver:evaluator-collision-assumes-executor-generator` (R48–R62).
