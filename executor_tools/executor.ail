@@ -53,10 +53,10 @@ pure func processErrorText(e: ProcessError) -> string = match e {
   NotAllowed(c) => "not allowed: ${c}",
   NotFound(c) => "ailang binary not found: ${c}",
   PermissionDenied(c) => "permission denied: ${c}",
-  Timeout(ms) => "timed out after ${show(ms)}ms",
-  OutputLimitExceeded(n) => "output exceeded ${show(n)} bytes",
+  Timeout(ms, _, _) => "timed out after ${show(ms)}ms",
+  OutputLimitExceeded(n, _, _) => "output exceeded ${show(n)} bytes",
   SpawnFailed(m) => "spawn failed: ${m}",
-  AbnormalExit(_, name) => "killed by signal ${name}"
+  AbnormalExit(_, name, _, _) => "killed by signal ${name}"
 }
 
 -- The result shape every exec-backed tool returns.

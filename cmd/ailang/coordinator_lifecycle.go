@@ -46,7 +46,11 @@ func coordinatorStart(args []string) error {
 				if err != nil {
 					return fmt.Errorf("invalid max-worktrees: %w", err)
 				}
+				if n < 1 {
+					return fmt.Errorf("invalid max-worktrees: must be >= 1, got %d", n)
+				}
 				cfg.MaxWorktrees = n
+				cfg.MaxWorktreesFromFlag = true
 				i++
 			}
 		case "--state-dir":
@@ -184,12 +188,21 @@ func coordinatorStart(args []string) error {
 		}
 	}
 
+	// Resolve max worktrees for startup summary (flag > yaml > default 3).
+	var coordCfg *coordinator.CoordinatorConfig
+	if !cfg.MaxWorktreesFromFlag {
+		if loaded, loadErr := coordinator.LoadCoordinatorConfig(); loadErr == nil {
+			coordCfg = loaded
+		}
+	}
+	maxWT, maxWTSource := coordinator.ResolveMaxWorktrees(cfg, coordCfg)
+
 	// Start daemon
 	fmt.Println(cyan("→"), "Starting coordinator daemon...")
 	fmt.Printf("  PID file: %s\n", cfg.PIDFile)
 	fmt.Printf("  Log file: %s\n", cfg.LogFile)
 	fmt.Printf("  Poll interval: %s\n", cfg.PollInterval)
-	fmt.Printf("  Max worktrees: %d\n", cfg.MaxWorktrees)
+	fmt.Printf("  Max worktrees: %d (%s)\n", maxWT, maxWTSource)
 
 	if err := daemon.Start(); err != nil {
 		return fmt.Errorf("failed to start daemon: %w", err)
@@ -480,7 +493,7 @@ func printCoordinatorStartHelp() {
 	fmt.Println("")
 	fmt.Println("Options:")
 	fmt.Println("  --poll-interval DURATION   How often to check for new messages (default: 30s)")
-	fmt.Println("  --max-worktrees N          Maximum concurrent worktrees (default: 3)")
+	fmt.Println("  --max-worktrees N          Maximum concurrent worktrees for local agents (overrides coordinator.max_worktrees in config.yaml; default: 3)")
 	fmt.Println("  --state-dir DIR            State directory (default: ~/.ailang/state)")
 	fmt.Println("  --log-file PATH            Log file path (default: ~/.ailang/logs/coordinator.log)")
 	fmt.Println("  --help, -h                 Show this help message")

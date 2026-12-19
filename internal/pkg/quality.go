@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/sunholo-data/ailang/internal/stdlibhistory"
 	"github.com/sunholo-data/ailang/internal/verification"
 )
 
@@ -96,6 +97,11 @@ type QualityInputs struct {
 	// interrupted `ailang test` of an older binary left in the package
 	// (#1502), relative to the package dir (FindNamedTestBodyFiles). Any → PUB024.
 	NamedTestBodyFiles []string
+
+	// StdlibFloorViolations are stdlib imports incompatible with the package's
+	// declared [package] ailang floor (AuditStdlibFloor, #2685). Any → PUB027.
+	StdlibFloorViolations []stdlibhistory.Violation
+	StdlibFloorErr        string
 }
 
 // AttestedBlock is what the publisher executed and vouches for.
@@ -107,22 +113,23 @@ type AttestedBlock struct {
 
 // QualityReport is the assembled document.
 type QualityReport struct {
-	Schema    string           `json:"schema"`
-	Package   string           `json:"package"`
-	Version   string           `json:"version"`
-	Stability string           `json:"stability"`
-	Mode      string           `json:"mode"`
-	Compile   CompileSection   `json:"compile"`
-	Contracts ContractsSection `json:"contracts"`
-	Tests     *TestsSection    `json:"tests,omitempty"`
-	Smoke     *SmokeSection    `json:"smoke,omitempty"`
-	Interface InterfaceSection `json:"interface"`
-	Effects   EffectsSection   `json:"effects"`
-	Release   ReleaseSection   `json:"release"`
-	Docs      DocsSection      `json:"docs"`
-	Style     StyleSection     `json:"style"`
-	Gates     []Finding        `json:"gates"`
-	Badges    []Finding        `json:"badges"`
+	Schema      string              `json:"schema"`
+	Package     string              `json:"package"`
+	Version     string              `json:"version"`
+	Stability   string              `json:"stability"`
+	Mode        string              `json:"mode"`
+	Compile     CompileSection      `json:"compile"`
+	Contracts   ContractsSection    `json:"contracts"`
+	Tests       *TestsSection       `json:"tests,omitempty"`
+	Smoke       *SmokeSection       `json:"smoke,omitempty"`
+	Interface   InterfaceSection    `json:"interface"`
+	Effects     EffectsSection      `json:"effects"`
+	Release     ReleaseSection      `json:"release"`
+	Docs        DocsSection         `json:"docs"`
+	Style       StyleSection        `json:"style"`
+	StdlibFloor *StdlibFloorSection `json:"stdlib_floor,omitempty"`
+	Gates       []Finding           `json:"gates"`
+	Badges      []Finding           `json:"badges"`
 }
 
 // Finding is one PUBnnn observation.
@@ -219,6 +226,16 @@ type StyleSection struct {
 	PureRatio     float64 `json:"pure_ratio"`
 }
 
+// StdlibFloorSection records the result of validating stdlib imports against
+// the package's declared [package] ailang floor (M-PKG-VERSION-FLOOR-CONTRACT).
+type StdlibFloorSection struct {
+	Source         string                    `json:"source"`
+	DeclaredFloor  string                    `json:"declared_floor,omitempty"`
+	SuggestedFloor string                    `json:"suggested_floor,omitempty"`
+	Violations     []stdlibhistory.Violation `json:"violations,omitempty"`
+	Error          string                    `json:"error,omitempty"`
+}
+
 // EffectPrivilegeRank orders effects by the authority they confer (design D4,
 // ratified 2026-09-17): a widening TOWARD a higher-ranked effect is an
 // escalation. Declassify is a taint sink, not a capability, and is always
@@ -281,6 +298,28 @@ func BuildQualityReport(m *PackageManifest, mode QualityMode, in QualityInputs, 
 	if len(in.NamedTestBodyFiles) > 0 {
 		r.gate("PUB024", fmt.Sprintf("%d stale named-test body file(s) left by an interrupted `ailang test` of an older binary: %s — delete them (they are not package source) and add `%s` to .gitignore",
 			len(in.NamedTestBodyFiles), strings.Join(in.NamedTestBodyFiles, ", "), NamedTestBodyGitignore))
+	}
+
+	// stdlib floor (server, #2685): every stdlib import must exist across the
+	// entire release range admitted by [package] ailang.
+	if m.Package.AILANG != "" || len(in.StdlibFloorViolations) > 0 || in.StdlibFloorErr != "" {
+		r.StdlibFloor = &StdlibFloorSection{
+			Source:         SourceServer,
+			DeclaredFloor:  m.Package.AILANG,
+			SuggestedFloor: stdlibhistory.MaxSuggestedFloor(in.StdlibFloorViolations),
+			Violations:     in.StdlibFloorViolations,
+			Error:          in.StdlibFloorErr,
+		}
+	}
+	if in.StdlibFloorErr != "" {
+		r.gate("PUB027", "stdlib floor audit failed: "+firstLine(in.StdlibFloorErr))
+	} else if len(in.StdlibFloorViolations) > 0 {
+		var lines []string
+		for _, v := range in.StdlibFloorViolations {
+			lines = append(lines, stdlibhistory.FormatViolation(v))
+		}
+		r.gate("PUB027", fmt.Sprintf("stdlib import below declared floor (%d violation(s)):\n    %s",
+			len(in.StdlibFloorViolations), strings.Join(lines, "\n    ")))
 	}
 
 	// contracts (server)

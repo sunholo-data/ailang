@@ -23,13 +23,10 @@ func TestRegistryCallbackRowVerdicts(t *testing.T) {
 		"pure func total(ln: Lines, v: float) -> float = match ln.lower { [] => 0.0, f :: rest => f(v) }\n" +
 		"pure func twice(rule: int -> float) -> float = rule(1) + rule(2)\n"
 
-	// TC_CALLBACK_ROW_001: the issues' repros.
+	// TC_CALLBACK_ROW_001: residual irreducible multi-tail conflict (#616).
 	diagnosed := map[string]string{
-		"m/r2324": "module m/r2324\nexport func main() -> () ! {IO} {\n  let ap = \\g. g(41);\n  println(show(ap(" + lit + ")))\n}\n",
-		"m/r2314": "module m/r2314\n" + lines + "export pure func run(x: float) -> float {\n  let found = \\v. v + x;\n" +
-			"  let ln = withBand(noLines(), 1.0, found);\n  twice(\\n. total(ln, 1.0))\n}\n",
-		"m/n23": "module m/n23\n" + hidePre + "export func main() -> () ! {IO} {\n  let ap = \\g. g(41);\n  println(show(ap(" + lit + ")));\n" +
-			hide + "  println(show(callIt2(hide)))\n}\n",
+		"m/fwdE": "module m/fwdE\nfunc applyBoth(p: ((int) -> int, (int) -> int), x: int) -> int = match p { (f, g) => f(g(x)) }\n" +
+			"func fwdE[e1, e2](f: (int) -> int ! {e1}, g: (int) -> int ! {e2}, x: int) -> int ! {e1} = applyBoth((f, g), x)\n",
 	}
 	// Rejected (any user-facing error): the review's hiders.
 	rejected := map[string]string{
@@ -46,16 +43,21 @@ func TestRegistryCallbackRowVerdicts(t *testing.T) {
 		"h/n01": "module h/n01\n" + hidePre + "export func main() -> int {\n" +
 			"  let hide = func(g: (int) -> int ! {e}, x: int) -> int {\n    let inner = func(y: int) -> int ! {e} { g(y) };\n" +
 			"    applyBoth((\\y. y, inner), x)\n  };\n  callIt2(hide)\n}\n",
-		"h/r2": "module h/r2\nexport func main() -> () ! {IO} {\n  let ap = \\p. match p { (g, n) => g(n) };\n  println(show(ap((" + lit + ", 41))))\n}\n",
 		// The let annotations travel with the effect rows (the CLI rejects this).
 		"m/letann": "module m/letann\nexport func main() -> int {\n  let xs: [string] = [42];\n  0\n}\n",
 		"lib/hider": "module lib/hider\nfunc applyBoth(p: ((int) -> int, (int) -> int), x: int) -> int = match p { (f, g) => f(g(x)) }\n" +
 			"export func mkHide() -> ((int) -> int ! {IO}, int) -> int {\n" + hide + "  hide\n}\n",
 	}
-	// Accepted: a fix the diagnostic suggests.
+	// Accepted: #2324/#2314/#2544 now check clean under M-EFFECT-CALLBACK-TAIL-OWNERSHIP.
 	accepted := map[string]string{
 		"m/closed": "module m/closed\nexport func main() -> () ! {IO} {\n  let ap = \\g. g(41);\n" +
 			"  println(show(ap(func(x: int) -> int ! {} { x + 1 })))\n}\n",
+		"m/r2324": "module m/r2324\nexport func main() -> () ! {IO} {\n  let ap = \\g. g(41);\n  println(show(ap(" + lit + ")))\n}\n",
+		"m/r2314": "module m/r2314\n" + lines + "export pure func run(x: float) -> float {\n  let found = \\v. v + x;\n" +
+			"  let ln = withBand(noLines(), 1.0, found);\n  twice(\\n. total(ln, 1.0))\n}\n",
+		"m/n23": "module m/n23\n" + hidePre + "export func main() -> () ! {IO} {\n  let ap = \\g. g(41);\n  println(show(ap(" + lit + ")));\n" +
+			hide + "  println(show(callIt2(hide)))\n}\n",
+		"m/r2": "module m/r2\nexport func main() -> () ! {IO} {\n  let ap = \\p. match p { (g, n) => g(n) };\n  println(show(ap((" + lit + ", 41))))\n}\n",
 	}
 	for name, code := range diagnosed {
 		_, err := NewModuleRegistry().LoadModule(name, code)

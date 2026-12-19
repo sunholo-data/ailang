@@ -31,23 +31,6 @@ func loadSection(key string, out any) (bool, error) {
 	return present, nil
 }
 
-// loadSectionFrom is loadSection for an explicit path (tests and
-// `coordinator agent check --repo-config`).
-func loadSectionFrom(path, key string, out any) (bool, error) {
-	f, err := config.LoadFrom(path)
-	if err != nil {
-		if errors.Is(err, config.ErrConfigNotFound) {
-			return false, nil
-		}
-		return false, fmt.Errorf("failed to read config file: %w", err)
-	}
-	present, err := f.Section(key, out)
-	if err != nil {
-		return present, fmt.Errorf("failed to parse config file: %w", err)
-	}
-	return present, nil
-}
-
 // CoordinatorConfig is the coordinator section of the global config file.
 type CoordinatorConfig struct {
 	Agents []*AgentConfig `yaml:"agents" json:"agents"`
@@ -83,10 +66,12 @@ type CoordinatorConfig struct {
 	// needs its own deploy. Proven inert before removal: zero of the 34 cloud
 	// agents change resolution without it.
 
-	DefaultProvider string            `yaml:"default_provider" json:"default_provider"`
-	ClaudePath      string            `yaml:"claude_path" json:"claude_path,omitempty"` // Explicit path to Claude CLI binary (empty = auto-detect: native > PATH > NVM)
-	MergeBranch     string            `yaml:"merge_branch" json:"merge_branch"`         // Target branch for approvals (default: "dev")
-	GitHubSync      *GitHubSyncConfig `yaml:"github_sync" json:"github_sync"`
+	DefaultProvider    string            `yaml:"default_provider" json:"default_provider"`
+	ClaudePath         string            `yaml:"claude_path" json:"claude_path,omitempty"` // Explicit path to Claude CLI binary (empty = auto-detect: native > PATH > NVM)
+	MergeBranch        string            `yaml:"merge_branch" json:"merge_branch"`         // Target branch for approvals (default: "dev")
+	MaxWorktrees       int               `yaml:"max_worktrees" json:"max_worktrees,omitempty"`
+	CloudDispatchBatch int               `yaml:"cloud_dispatch_batch" json:"cloud_dispatch_batch,omitempty"`
+	GitHubSync         *GitHubSyncConfig `yaml:"github_sync" json:"github_sync"`
 
 	// PluginRepo is a git URL for a shared skills plugin (M-CLOUD-PLUGIN-SKILLS, v0.9.1).
 	// In cloud mode, this repo is cloned and passed as --plugin-dir to Claude CLI.
@@ -270,13 +255,15 @@ func LoadFirebaseConfig() *FirebaseConfig {
 // DefaultCoordinatorConfig returns a minimal default configuration.
 func DefaultCoordinatorConfig() *CoordinatorConfig {
 	return &CoordinatorConfig{
-		DefaultProvider: "claude",
+		DefaultProvider:    "claude",
+		CloudDispatchBatch: DefaultCloudDispatchBatch,
 		Agents: []*AgentConfig{
 			{
 				ID:                "coordinator",
 				Label:             "Coordinator Agent",
 				Inbox:             "coordinator",
 				Workspace:         ".",
+				ExecutionLane:     LaneLocal,
 				Capabilities:      []string{"code", "test", "docs"},
 				Provider:          "claude",
 				SessionContinuity: true,
@@ -290,18 +277,54 @@ func DefaultCoordinatorConfig() *CoordinatorConfig {
 	}
 }
 
+// validateCoordinatorLimits checks explicit YAML values for positive-integer
+// coordinator limits so that <= 0 is a loud load error naming file and key,
+// never a silent fallback to the default (M-CLOUD-RETRY-AND-LANE-LIMITS D2/D3).
+func validateCoordinatorLimits(f *config.File) error {
+	var raw struct {
+		MaxWorktrees       *int `yaml:"max_worktrees"`
+		CloudDispatchBatch *int `yaml:"cloud_dispatch_batch"`
+	}
+	if _, err := f.Section("coordinator", &raw); err != nil {
+		return err
+	}
+	path := f.Path
+	if path == "" {
+		path = "config.yaml"
+	}
+	if raw.MaxWorktrees != nil && *raw.MaxWorktrees < 1 {
+		return fmt.Errorf("%w: %s: coordinator.max_worktrees must be >= 1, got %d",
+			config.ErrConfigInvalid, path, *raw.MaxWorktrees)
+	}
+	if raw.CloudDispatchBatch != nil && *raw.CloudDispatchBatch < 1 {
+		return fmt.Errorf("%w: %s: coordinator.cloud_dispatch_batch must be >= 1, got %d",
+			config.ErrConfigInvalid, path, *raw.CloudDispatchBatch)
+	}
+	return nil
+}
+
 // LoadCoordinatorConfig loads the coordinator section of the config file
 // (AILANG_CONFIG, else ~/.ailang/config.yaml). No file or no coordinator
-// section returns the default configuration; a file that does not parse is
-// an error.
+// section returns the default configuration; a file that does not parse or
+// contains invalid limit values is an error.
 func LoadCoordinatorConfig() (*CoordinatorConfig, error) {
-	cfg := &CoordinatorConfig{}
-	present, err := loadSection("coordinator", cfg)
+	f, err := config.Load()
 	if err != nil {
-		return nil, err
+		if errors.Is(err, config.ErrConfigNotFound) {
+			return DefaultCoordinatorConfig(), nil
+		}
+		return nil, fmt.Errorf("failed to read config file: %w", err)
+	}
+	cfg := &CoordinatorConfig{}
+	present, err := f.Section("coordinator", cfg)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse config file: %w", err)
 	}
 	if !present {
 		return DefaultCoordinatorConfig(), nil
+	}
+	if err := validateCoordinatorLimits(f); err != nil {
+		return nil, err
 	}
 	return applyCoordinatorDefaults(cfg), nil
 }
@@ -322,13 +345,23 @@ func LoadCoordinatorConfigFrom(configPath string) (*CoordinatorConfig, error) {
 // shows that as "the registry" is presenting a built-in stub as a deployment.
 // See LoadAgentRegistryFromDeclared.
 func loadCoordinatorConfigDeclared(configPath string) (*CoordinatorConfig, bool, error) {
-	cfg := &CoordinatorConfig{}
-	present, err := loadSectionFrom(configPath, "coordinator", cfg)
+	f, err := config.LoadFrom(configPath)
 	if err != nil {
-		return nil, false, err
+		if errors.Is(err, config.ErrConfigNotFound) {
+			return DefaultCoordinatorConfig(), false, nil
+		}
+		return nil, false, fmt.Errorf("failed to read config file: %w", err)
+	}
+	cfg := &CoordinatorConfig{}
+	present, err := f.Section("coordinator", cfg)
+	if err != nil {
+		return nil, present, fmt.Errorf("failed to parse config file: %w", err)
 	}
 	if !present {
 		return DefaultCoordinatorConfig(), false, nil
+	}
+	if err := validateCoordinatorLimits(f); err != nil {
+		return nil, true, err
 	}
 	return applyCoordinatorDefaults(cfg), true, nil
 }
@@ -343,6 +376,9 @@ func applyCoordinatorDefaults(cfg *CoordinatorConfig) *CoordinatorConfig {
 	// Apply global merge branch default first (so agents can inherit it)
 	if cfg.MergeBranch == "" {
 		cfg.MergeBranch = "dev"
+	}
+	if cfg.CloudDispatchBatch == 0 {
+		cfg.CloudDispatchBatch = DefaultCloudDispatchBatch
 	}
 
 	// Apply defaults to agents

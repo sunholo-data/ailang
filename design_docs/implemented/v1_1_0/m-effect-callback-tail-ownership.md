@@ -1,7 +1,7 @@
 # M-EFFECT-CALLBACK-TAIL-OWNERSHIP — effect-row tails of callback parameters and returned lambdas travel in the arrow's latent row
 
-**Status**: Planned
-**Target**: v1.0.2
+**Status**: Implemented
+**Target**: v1.1.0
 **Priority**: P1 (High) — two of the eight faces (plus the #2707 sibling) are **unsound acceptances** (`ailang check`
 prints "No errors found" for programs whose callbacks perform IO/Env under empty caps; only the
 runtime capability gate refuses them), and the sweep ruled those outrank the false rejections.

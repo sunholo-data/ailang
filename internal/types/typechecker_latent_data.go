@@ -215,15 +215,23 @@ func latentRow(fn *TFunc2) *Row {
 // row. Two remaining distinct tails are an irreducible #616 conflict: the result
 // is nil (never first-wins), so a masked argument trips the validator's
 // fail-loud missing-callback-row invariant. No arrows also yields nil.
-func nestedLatentRow(arrows []*TFunc2, zonk func(*Row) *Row, implicitOwned map[string]bool) *Row {
+func nestedLatentRow(arrows []*TFunc2, zonk func(*Row) *Row, implicitOwned, owned map[string]bool) *Row {
 	var acc *Row
 	for _, fn := range arrows {
 		row := latentRow(fn)
 		if zonk != nil {
 			row = zonk(row)
 		}
-		if row.Tail != nil && implicitOwned[row.Tail.Name] {
-			row.Tail = nil
+		if row.Tail != nil {
+			if implicitOwned[row.Tail.Name] {
+				row.Tail = nil
+			} else if owned != nil && fn.ImplicitEffectContract && !fn.ConcreteEffectContract && !owned[row.Tail.Name] {
+				// M-EFFECT-CALLBACK-TAIL-OWNERSHIP / #2314: after the
+				// declaration's solve, an implicit-contract arrow tail that
+				// nothing constrained and no enclosing scope owns resolves to {}.
+				// Any labels already unified into row.Labels are preserved.
+				row.Tail = nil
+			}
 		}
 		union, err := CheckedUnionEffectRows(acc, row)
 		if err != nil {

@@ -14,13 +14,13 @@
     {
       "name": "ProcessError",
       "ctors": [
-        "AbnormalExit(int, string)",
+        "AbnormalExit(int, string, bytes, bytes)",
         "NotAllowed(string)",
         "NotFound(string)",
-        "OutputLimitExceeded(int)",
+        "OutputLimitExceeded(int, bytes, bytes)",
         "PermissionDenied(string)",
         "SpawnFailed(string)",
-        "Timeout(int)"
+        "Timeout(int, bytes, bytes)"
       ],
       "tier": "experimental"
     },

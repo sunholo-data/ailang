@@ -61,10 +61,11 @@ var completionArrivalByStatus = map[TaskStatus]bool{
 	// finished by its redelivery ONLY if that redelivery is let through; the
 	// status CAS then records itself superseded and the ledger skips what ran.
 	TaskStatusPendingApproval: true,
-	// Terminal: the handler skips these as duplicates (idempotent redelivery,
-	// a retried job reporting after the first attempt, or a late report after
-	// the stale detector failed the task). Let through here so the skip stays
-	// the quiet idempotent path rather than a loud rejection.
+	// Terminal: passed to the handler's three-way decision (idempotent skip for
+	// duplicates/detector-imposed failures/human resolutions, or supersede when
+	// a retried job's success replaces a completion-written failed state per
+	// M-CLOUD-RETRY-AND-LANE-LIMITS D1). Let through here so neither skip nor
+	// supersede becomes a loud binding rejection.
 	TaskStatusCompleted: true,
 	TaskStatusNoChanges: true,
 	TaskStatusFailed:    true,

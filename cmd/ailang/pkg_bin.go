@@ -51,6 +51,9 @@ func installLocalBinsWithGrant(dir, binDirFlag string, grantNewCaps bool) error 
 	if err != nil {
 		return fmt.Errorf("--path %s: %w", dir, err)
 	}
+	if err := enforceInstallFloor(os.Stdout, os.Stderr, manifest.Package.Name, manifest.Package.Version, "", manifest.Package.AILANG, Version); err != nil {
+		return err
+	}
 	if len(manifest.Bin) == 0 {
 		return fmt.Errorf("%s@%s declares no [bin] commands in %s — nothing to install", manifest.Package.Name, manifest.Package.Version, filepath.Join(pkgDir, pkg.ManifestFile))
 	}
