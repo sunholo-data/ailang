@@ -218,6 +218,12 @@ value matches `^([a-z_]+):(.+)$`, DO NOT use the Agent tool. Split it (`PROVIDER
      `git -C "$WT" diff` / `git -C "$WT" status` (NOT `git log` — there's no commit yet), verify it,
      then the CONTROLLER finalizes the commit on the branch, crediting the codex executor in the
      message (`Co-Authored-By: codex <model>`). Everything else reuses the existing worktree-read.
+     **Nor can it write `.agents/**`**, the generated mirror of `.claude/skills/**`: the sandbox
+     refuses it (`Operation not permitted`; an escalation request is rejected), so a directive that
+     edits a mirrored skill file must name `tools/launchd/sync-agents-skills.sh` and
+     `tools/launchd/test_agents_skills_sync.sh` as CONTROLLER steps after the run, never as executor
+     gates. Otherwise the executor reports its own acceptance list unmet and every mirror-dependent
+     row reads UNINFORMATIVE. Recorded at fleet iterations 35, 36, 38, 43 and 209.
      **MULTI-MILESTONE RUNS: the directive must SAY commits are the controller's job, and demand
      per-milestone SNAPSHOTS** (added 2026-08-03 iteration 135; two frictions in one iteration).
      The paragraph above is single-commit-shaped, and a directive written from the sprint plan's
