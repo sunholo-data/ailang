@@ -234,10 +234,11 @@ func Verify(coreProg *core.Program, surfaceAST *ast.File, modules map[string]Ver
 	adtRecordDecls, recordAliases := vt.recordDecls, vt.aliases
 	tupleShadowed := addTupleDatatypes(adtTypes, adtParams)
 
-	// Build Surface AST function lookup for param extraction
+	// Build Surface AST function lookup for param extraction (with nullary
+	// type alias chains resolved so `type Q = P` maps to P's SMT sort).
 	surfaceFuncs := make(map[string]*ast.FuncDecl)
 	for _, f := range surfaceAST.Funcs {
-		surfaceFuncs[f.Name] = f
+		surfaceFuncs[f.Name] = resolveFuncDeclAliases(f, vt.astAliases)
 	}
 
 	// Solver configuration
@@ -280,7 +281,7 @@ func Verify(coreProg *core.Program, surfaceAST *ast.File, modules map[string]Ver
 			if mod.File != nil {
 				for _, fd := range mod.File.Funcs {
 					if meta := mod.Core.Meta[fd.Name]; meta != nil {
-						declarations[meta] = fd
+						declarations[meta] = resolveFuncDeclAliases(fd, vt.astAliases)
 					}
 				}
 			}
@@ -292,9 +293,10 @@ func Verify(coreProg *core.Program, surfaceAST *ast.File, modules map[string]Ver
 				if _, exists := allSurfaceParams[fd.Name]; exists {
 					continue // current module takes priority
 				}
-				allSurfaceParams[fd.Name] = SurfaceFunctionParams(fd)
-				if fd.ReturnType != nil {
-					allSurfaceReturnSorts[fd.Name] = ASTTypeToSMTSort(fd.ReturnType)
+				resolvedFD := resolveFuncDeclAliases(fd, vt.astAliases)
+				allSurfaceParams[fd.Name] = SurfaceFunctionParams(resolvedFD)
+				if resolvedFD.ReturnType != nil {
+					allSurfaceReturnSorts[fd.Name] = ASTTypeToSMTSort(resolvedFD.ReturnType)
 				}
 			}
 		}
@@ -339,7 +341,7 @@ func Verify(coreProg *core.Program, surfaceAST *ast.File, modules map[string]Ver
 		allTypeFiles = append(allTypeFiles, mod.File)
 		for _, fd := range mod.File.Funcs {
 			if _, exists := calleeASTFuncs[fd.Name]; !exists {
-				calleeASTFuncs[fd.Name] = fd
+				calleeASTFuncs[fd.Name] = resolveFuncDeclAliases(fd, vt.astAliases)
 			}
 		}
 	}

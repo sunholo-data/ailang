@@ -172,8 +172,7 @@ func (e *Elaborator) MergeGlobalEnv(env map[string]core.GlobalRef) {
 // any scope the elaborator sees. Each top-level input is the body of the
 // session's earlier lets, so a session binding shadows a builtin of the same
 // name as a local `let` does inside one expression (and as the prompt did
-// before it bound builtins). This is NOT what a file's top-level declaration
-// does: there, a top-level `func show` currently loses to the builtin.
+// before it bound builtins).
 func (e *Elaborator) ShadowGlobal(name string) {
 	delete(e.globalEnv, name)
 }

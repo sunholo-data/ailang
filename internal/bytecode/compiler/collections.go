@@ -71,6 +71,7 @@ func resolveRecordAliases(recordTypes map[string]recordTypeInfo, aliases map[str
 type adtTypeInfo struct {
 	tagOrdinal map[string]int // tag name → ordinal
 	tagFields  map[string]int // tag name → field arity
+	ambiguous  bool           // true when multiple modules declare this bare name
 }
 
 // --- ListLit / TupleLit / Cons ----------------------------------------------
@@ -459,13 +460,13 @@ func (fc *funcCompiler) compileRecordUpdate(e stmt.RecordUpdate) (uint8, error) 
 // --- ADT constructor --------------------------------------------------------
 
 func (fc *funcCompiler) compileADTConstructor(e stmt.ADTConstructor) (uint8, error) {
-	info, ok := fc.adtTypes[e.TypeName]
-	if !ok {
-		return 0, fmt.Errorf("compiler: unknown ADT type %q", e.TypeName)
+	info, err := fc.adtInfo(e.TypeModule, e.TypeName, "constructor "+e.Tag)
+	if err != nil {
+		return 0, err
 	}
 	tag, ok := info.tagOrdinal[e.Tag]
 	if !ok {
-		return 0, fmt.Errorf("compiler: unknown ADT tag %s.%s", e.TypeName, e.Tag)
+		return 0, fmt.Errorf("compiler: unknown ADT tag %s.%s", adtKey(e.TypeModule, e.TypeName), e.Tag)
 	}
 	if tag > 255 {
 		return 0, fmt.Errorf("compiler: ADT tag ordinal %d exceeds 255", tag)

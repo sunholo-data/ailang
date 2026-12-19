@@ -35,6 +35,10 @@ type ADTExtraction struct {
 //  2. ADTs (type Block = TextBlock(...) | ...) → ADTTypes
 //  3. Inline record types in ADT constructor fields → RecordDecls
 func ExtractADTTypesWithRecords(file *ast.File) ADTExtraction {
+	return extractADTTypesWithAliases(file, collectASTTypeAliases(file))
+}
+
+func extractADTTypesWithAliases(file *ast.File, aliases map[string]ast.Type) ADTExtraction {
 	result := ADTExtraction{
 		TypeParams:    make(map[string][]string),
 		ADTTypes:      make(map[string][]ADTVariant),
@@ -51,7 +55,7 @@ func ExtractADTTypesWithRecords(file *ast.File) ADTExtraction {
 
 		// Case 1: Record type alias (type TableCell = {text: string, colSpan: int, ...})
 		if recType, ok := typeDecl.Definition.(*ast.RecordType); ok {
-			collectNamedRecordAlias(typeDecl.Name, recType, &result, recordsSeen)
+			collectNamedRecordAlias(typeDecl.Name, recType, aliases, &result, recordsSeen)
 			continue
 		}
 
@@ -65,7 +69,8 @@ func ExtractADTTypesWithRecords(file *ast.File) ADTExtraction {
 		for _, ctor := range algType.Constructors {
 			variant := ADTVariant{Name: ctor.Name}
 			for _, field := range ctor.Fields {
-				sortName := ASTTypeToSMTSort(field.Type)
+				fieldType := resolveASTTypeAliases(field.Type, aliases)
+				sortName := ASTTypeToSMTSort(fieldType)
 				fieldName := field.Name
 				if fieldName == "" {
 					// Prefix with constructor name to ensure uniqueness across
@@ -78,7 +83,7 @@ func ExtractADTTypesWithRecords(file *ast.File) ADTExtraction {
 				})
 				// Declare every inline record type in the field, including one
 				// nested in a list or type argument (Json's [{key, value}]).
-				collectNestedRecordDecls(field.Type, &result, recordsSeen)
+				collectNestedRecordDecls(fieldType, &result, recordsSeen)
 			}
 			variants = append(variants, variant)
 		}
@@ -92,7 +97,7 @@ func ExtractADTTypesWithRecords(file *ast.File) ADTExtraction {
 // collectNamedRecordAlias registers a named record type alias for Z3 encoding.
 // For example: type TableCell = {text: string, colSpan: int, rowSpan: int, merged: bool}
 // becomes: (declare-datatype TableCell ((mk_TableCell (colSpan Int) (merged Bool) (rowSpan Int) (text String))))
-func collectNamedRecordAlias(name string, recType *ast.RecordType, result *ADTExtraction, seen map[string]bool) {
+func collectNamedRecordAlias(name string, recType *ast.RecordType, aliases map[string]ast.Type, result *ADTExtraction, seen map[string]bool) {
 	if seen[name] {
 		return
 	}
@@ -103,9 +108,12 @@ func collectNamedRecordAlias(name string, recType *ast.RecordType, result *ADTEx
 	// in that field as equal (MdParseState's itemIndents: [(int, int)] was
 	// dropped, and Z3 rejected every literal that named it).
 	typeFields := make(map[string]types.Type, len(recType.Fields))
+	resolvedFieldTypes := make([]ast.Type, 0, len(recType.Fields))
 	complete := true
 	for _, f := range recType.Fields {
-		ft := ConvertASTTypeToType(f.Type)
+		resolvedType := resolveASTTypeAliases(f.Type, aliases)
+		resolvedFieldTypes = append(resolvedFieldTypes, resolvedType)
+		ft := ConvertASTTypeToType(resolvedType)
 		if ft == nil {
 			complete = false
 			break
@@ -120,8 +128,8 @@ func collectNamedRecordAlias(name string, recType *ast.RecordType, result *ADTEx
 	}
 
 	// Also declare inline record types inside its fields, at any depth.
-	for _, f := range recType.Fields {
-		collectNestedRecordDecls(f.Type, result, seen)
+	for _, f := range resolvedFieldTypes {
+		collectNestedRecordDecls(f, result, seen)
 	}
 }
 

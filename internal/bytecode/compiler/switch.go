@@ -24,9 +24,9 @@ func (fc *funcCompiler) compileSwitch(s stmt.SwitchStmt) error {
 	scrutIsTemp := !fc.isPinned(scrutReg)
 
 	// Get the ADT info to translate tag names to ordinals. The ADT is the
-	// one the type checker stamped on the case patterns (lower.patternADTName);
-	// a missing or unknown one is refused, never inferred from the tags (#2303).
-	info, err := fc.adtInfo(s.ADTName, "switch")
+	// one the type checker stamped on the case patterns (lower.patternADT);
+	// a missing or unknown one is refused, never inferred from the tags (#2303, #2260).
+	info, err := fc.adtInfo(s.ADTModule, s.ADTName, "switch")
 	if err != nil {
 		return err
 	}
@@ -45,7 +45,7 @@ func (fc *funcCompiler) compileSwitch(s stmt.SwitchStmt) error {
 	for _, c := range s.Cases {
 		ordinal, ok := info.tagOrdinal[c.Tag]
 		if !ok {
-			return fmt.Errorf("compiler: unknown tag %s.%s in switch case", s.ADTName, c.Tag)
+			return fmt.Errorf("compiler: unknown tag %s.%s in switch case", adtKey(s.ADTModule, s.ADTName), c.Tag)
 		}
 		// Compare tag against ordinal.
 		ordConstIdx, err := fc.addLocalConst(bytecode.NewInt(int64(ordinal)))

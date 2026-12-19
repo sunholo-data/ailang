@@ -33,11 +33,11 @@ func lowerExpr(e core.CoreExpr, cti types.CoreTypeInfo) stmt.Expr {
 		// ordinal (see internal/bytecode/compiler/collections.go:compileADTConstructor).
 		// See M-BYTECODE-MULTIMODULE M3.
 		if e.Ref.Module == "$adt" {
-			if typ, tag, ok := parseADTFactoryName(e.Ref.Name); ok {
+			if mod, typ, tag, ok := parseADTFactoryName(e.Ref.Name); ok {
 				if ft, isFn := cti[e.ID()].(*types.TFunc2); isFn && len(ft.Params) > 0 {
-					return ctorAsFunction(typ, tag, ft)
+					return ctorAsFunction(mod, typ, tag, ft)
 				}
-				return stmt.ADTConstructor{TypeName: typ, Tag: tag}
+				return stmt.ADTConstructor{TypeModule: mod, TypeName: typ, Tag: tag}
 			}
 		}
 		return stmt.GlobalRef{Module: e.Ref.Module, Name: e.Ref.Name}
@@ -171,7 +171,7 @@ func lowerLit(e *core.Lit) stmt.Expr {
 // where the evaluator held a function: `show(Some)` printed `Some` on the VM
 // and `<function>` on the evaluator, and calling it failed with "CallClosure:
 // expected closure, got ADT" (M-V1-SHOW-TOTAL review).
-func ctorAsFunction(typeName, tag string, ft *types.TFunc2) stmt.Expr {
+func ctorAsFunction(typeModule, typeName, tag string, ft *types.TFunc2) stmt.Expr {
 	params := make([]stmt.Param, len(ft.Params))
 	args := make([]stmt.Expr, len(ft.Params))
 	for i, pt := range ft.Params {
@@ -181,7 +181,7 @@ func ctorAsFunction(typeName, tag string, ft *types.TFunc2) stmt.Expr {
 	}
 	return stmt.Lambda{
 		Params: params,
-		Return: stmt.ADTConstructor{TypeName: typeName, Tag: tag, Args: args},
+		Return: stmt.ADTConstructor{TypeModule: typeModule, TypeName: typeName, Tag: tag, Args: args},
 	}
 }
 
@@ -238,15 +238,15 @@ func lowerApp(e *core.App, cti types.CoreTypeInfo) stmt.Expr {
 		}
 	}
 
-	// Saturated ADT constructor calls: $adt.make_Type_Tag(args...) →
-	// stmt.ADTConstructor{TypeName, Tag, Args}. M-BYTECODE-MULTIMODULE M3.
+	// Saturated ADT constructor calls: $adt.make_Type_Tag[@module](args...) →
+	// stmt.ADTConstructor{TypeModule, TypeName, Tag, Args}. M-BYTECODE-MULTIMODULE M3.
 	if vg, ok := e.Func.(*core.VarGlobal); ok && vg.Ref.Module == "$adt" {
-		if typ, tag, ok := parseADTFactoryName(vg.Ref.Name); ok {
+		if mod, typ, tag, ok := parseADTFactoryName(vg.Ref.Name); ok {
 			args := make([]stmt.Expr, len(e.Args))
 			for i, a := range e.Args {
 				args[i] = lowerExpr(a, cti)
 			}
-			return stmt.ADTConstructor{TypeName: typ, Tag: tag, Args: args}
+			return stmt.ADTConstructor{TypeModule: mod, TypeName: typ, Tag: tag, Args: args}
 		}
 	}
 
@@ -333,26 +333,24 @@ func recordTypeName(cti types.CoreTypeInfo, e core.CoreExpr) string {
 	return ""
 }
 
-// parseADTFactoryName splits a `$adt.make_Type_Tag` factory name into its
-// (TypeName, CtorName) components. The elaborator builds these names with
-// `fmt.Sprintf("make_%s_%s", TypeName, CtorName)` in
-// internal/elaborate/expr_calls.go, so they always start with "make_" and
-// contain exactly one underscore as a separator when both names are plain
-// identifiers. We split on the LAST underscore because type names may
-// themselves contain underscores (user-defined ADTs), while constructor
-// names are single identifiers by the parser's rules.
+// parseADTFactoryName splits a `$adt.make_Type_Tag[@module]` factory name into
+// its (module, typeName, ctorName) components. The elaborator builds these names
+// with `core.ADTFactoryName(module, typeName, ctorName)` in
+// internal/elaborate/expr_calls.go. We split on the LAST underscore of the base
+// name because type names may themselves contain underscores (user-defined
+// ADTs), while constructor names are single identifiers by the parser's rules.
 //
-// Returns (typeName, ctorName, ok). If the string doesn't match the
-// expected shape, returns ok=false and callers fall through to the
-// generic GlobalRef path (which will fail loudly in the compiler — the
-// correct behavior, since an unrecognized $adt ref is a bug upstream).
-func parseADTFactoryName(name string) (string, string, bool) {
-	// M-V1-NOMINAL-TYPE-IDENTITY: drop the "@<module>" qualifier; the bytecode
-	// ADT tables are still keyed by bare name (M4).
-	name, _ = core.SplitADTFactoryModule(name)
+// Returns (module, typeName, ctorName, ok). If the string doesn't match the
+// expected shape, returns ok=false and callers fall through to the generic
+// GlobalRef path (which will fail loudly in the compiler — the correct behavior,
+// since an unrecognized $adt ref is a bug upstream).
+func parseADTFactoryName(name string) (string, string, string, bool) {
+	// M-V1-NOMINAL-TYPE-IDENTITY (#2260): preserve the "@<module>" qualifier so
+	// two modules declaring same-named ADTs stay distinct in the bytecode compiler.
+	name, mod := core.SplitADTFactoryModule(name)
 	const prefix = "make_"
 	if len(name) <= len(prefix) || name[:len(prefix)] != prefix {
-		return "", "", false
+		return "", "", "", false
 	}
 	rest := name[len(prefix):]
 	// Find the LAST underscore so multi-word type names still round-trip.
@@ -364,9 +362,9 @@ func parseADTFactoryName(name string) (string, string, bool) {
 		}
 	}
 	if lastUS <= 0 || lastUS == len(rest)-1 {
-		return "", "", false
+		return "", "", "", false
 	}
-	return rest[:lastUS], rest[lastUS+1:], true
+	return mod, rest[:lastUS], rest[lastUS+1:], true
 }
 
 func lowerBinOp(e *core.BinOp, cti types.CoreTypeInfo) stmt.Expr {
@@ -504,11 +502,18 @@ func lowerRecord(e *core.Record, cti types.CoreTypeInfo) stmt.Expr {
 		}
 	}
 
-	fields := make([]stmt.FieldInit, 0, len(e.Fields))
-	for name, val := range e.Fields {
+	// Sorted so the lowered IR (and any bytecode/Go emitted from it) does not
+	// depend on Go map iteration order (#2354).
+	names := make([]string, 0, len(e.Fields))
+	for name := range e.Fields {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	fields := make([]stmt.FieldInit, 0, len(names))
+	for _, name := range names {
 		fields = append(fields, stmt.FieldInit{
 			Name:  name,
-			Value: lowerExpr(val, cti),
+			Value: lowerExpr(e.Fields[name], cti),
 		})
 	}
 

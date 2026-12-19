@@ -20,6 +20,7 @@ type Program struct {
 
 // TypeDecl declares a named type.
 type TypeDecl struct {
+	Module   string // Defining module ("" for single-module / unqualified IR)
 	Name     string
 	Kind     TypeDeclKind
 	Exported bool
@@ -161,6 +162,7 @@ func (IfStmt) stmt() {}
 // SwitchStmt dispatches on a value (used for ADT tag matching).
 type SwitchStmt struct {
 	Scrutinee Expr
+	ADTModule string // Defining module of ADTName ("" for unqualified)
 	ADTName   string // The ADT type name (e.g., "Color") — helps emitters generate typed constants
 	Cases     []SwitchCase
 	Default   []Stmt // may be empty; if non-empty, must end in panic or return
@@ -413,9 +415,10 @@ func (ArrayLit) expr() {}
 
 // ADTConstructor constructs an ADT variant.
 type ADTConstructor struct {
-	TypeName string // The ADT type name (e.g., "Option")
-	Tag      string // The variant tag (e.g., "Some")
-	Args     []Expr // Constructor arguments
+	TypeModule string // Defining module of TypeName ("" for unqualified)
+	TypeName   string // The ADT type name (e.g., "Option")
+	Tag        string // The variant tag (e.g., "Some")
+	Args       []Expr // Constructor arguments
 }
 
 func (ADTConstructor) expr() {}
@@ -466,9 +469,10 @@ func (BuiltinCall) expr() {}
 // be spelled as FieldAccess{Field: "Tag"}, which the bytecode compiler can
 // only realize as a by-name record lookup that rejects ADT values (#1503).
 type ADTTagEq struct {
-	Value    Expr
-	TypeName string
-	Tag      string
+	Value      Expr
+	TypeModule string
+	TypeName   string
+	Tag        string
 }
 
 func (ADTTagEq) expr() {}
