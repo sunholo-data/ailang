@@ -114,9 +114,6 @@ func placeRegistryPackage(data []byte, dir, wantHash string) error {
 		return fmt.Errorf("failed to create staging dir: %w", err)
 	}
 	defer os.RemoveAll(staging) // no-op once renamed into place
-	if err := os.Chmod(staging, 0755); err != nil {
-		return err
-	}
 	if err := ExtractTarball(data, staging); err != nil {
 		return fmt.Errorf("failed to extract: %w", err)
 	}
