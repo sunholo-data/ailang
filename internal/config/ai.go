@@ -27,6 +27,7 @@ const (
 	EnvAINoADC            = "AILANG_AI_NO_ADC"
 	EnvAIKeyFile          = "AILANG_AI_KEY_FILE"
 	EnvAIHost             = "AILANG_AI_HOST"
+	EnvAIMaxTokens        = "AILANG_AI_MAX_TOKENS"
 	EnvAITimeout          = "AILANG_AI_TIMEOUT"
 )
 
@@ -58,6 +59,7 @@ var aiVars = []Var{
 	{EnvAINoADC, "", AreaAI, "Set to 1 to disable the Google provider's Application Default Credentials lane: a missing GOOGLE_API_KEY/GEMINI_API_KEY becomes a hard AuthFailed error instead of silently billing the gcloud project (same as ailang run --ai-no-adc)."},
 	{EnvAIKeyFile, "", AreaAI, "Path to a file holding the API key for the --ai model's provider, read once on the first AI effect in run (eagerly for service setup) and never echoed (same as ailang run --ai-key-file, which wins); the file's contents replace the provider's key variable."},
 	{EnvAIHost, "", AreaAI, "Unix domain socket path (or unix://<path>) of an external AI host handler that owns all AI effect calls, provider keys, network I/O, recording, and replay (same as ailang run --ai-host, which wins)."},
+	{EnvAIMaxTokens, "", AreaAI, "Positive integer capping the per-call output-token budget of the in-process AI handler across every provider (same as ailang run --ai-max-tokens, which wins over both this variable and the model registry's max_output_tokens); non-positive or malformed values fail handler setup."},
 	{EnvAITimeout, "120s", AreaAI, "HTTP deadline for AI provider calls as a positive Go duration (e.g. 30s, 2m) or integer seconds (e.g. 120); same as ailang run --ai-timeout, which wins."},
 }
 
@@ -106,6 +108,9 @@ func AIKeyFile() string { return strings.TrimSpace(get(EnvAIKeyFile)) }
 
 // AIHost returns the trimmed AILANG_AI_HOST socket address, "" when unset.
 func AIHost() string { return strings.TrimSpace(get(EnvAIHost)) }
+
+// AIMaxTokens returns the trimmed AILANG_AI_MAX_TOKENS value, "" when unset.
+func AIMaxTokens() string { return strings.TrimSpace(get(EnvAIMaxTokens)) }
 
 // ParseAITimeout parses an AI HTTP timeout value: a positive Go duration
 // (e.g. "30s", "2m", "1m30s") or a positive integer count of seconds (e.g. "120").

@@ -64,6 +64,7 @@ var refusedWithPolicy = []struct{ name, why string }{
 	{"ai", "the model comes from the policy's ai_provider"},
 	{"ai-stub", "set ai_provider = \"stub\" in the policy instead"},
 	{"ai-host", "AI handler routing is not a policy field"},
+	{"ai-max-tokens", "AI token budgets are not the caller's to set"},
 	{"allow-routing", "dynamic provider selection is not a policy field"},
 	{"routing-fallback", "dynamic provider selection is not a policy field"},
 	{"routing-require", "dynamic provider selection is not a policy field"},

@@ -36,6 +36,10 @@ func prepareRunAIHandler(effCtx *effects.EffContext, cfg aiSetup, routing *ai.AI
 		effCtx.WithProviderLookup(snapshotNamedProviders())
 		return nil
 	}
+	explicitMax, err := cfg.resolvedMaxTokens()
+	if err != nil {
+		return err
+	}
 	cwd, _ := os.Getwd()
 	if err := HarvestAndRegisterFromDir(cwd); err != nil {
 		return fmt.Errorf("AI provider registration failed: %w", err)
@@ -68,7 +72,9 @@ func prepareRunAIHandler(effCtx *effects.EffContext, cfg aiSetup, routing *ai.AI
 		copy.Require = append([]ai.AICapability(nil), routing.Require...)
 		opts = append(opts, ai.WithRoutingPolicy(&copy))
 	}
-	if binding.maxTokens > 0 {
+	if explicitMax > 0 {
+		opts = append(opts, ai.WithExplicitMaxTokens(explicitMax))
+	} else if binding.maxTokens > 0 {
 		opts = append(opts, ai.WithMaxTokens(binding.maxTokens))
 	}
 	if binding.modelMaxTokens != nil {

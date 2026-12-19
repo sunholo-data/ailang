@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -30,6 +31,9 @@ type aiSetup struct {
 	// AILANG_AI_HOST. When non-empty, all AI ops forward to the external host
 	// over NDJSON and no in-process provider, API key, or ADC is used.
 	Host string
+	// MaxTokens is the --ai-max-tokens per-call output-token cap; 0 falls back
+	// to AILANG_AI_MAX_TOKENS, else the model registry's max_output_tokens.
+	MaxTokens int
 	// ReasoningEffort is the --ai-reasoning-effort default effort level
 	// (""|off|low|medium|high|xhigh|max). Empty = unset (provider default).
 	ReasoningEffort string
@@ -55,6 +59,25 @@ func (s aiSetup) resolveTimeout() (time.Duration, error) {
 		return 0, fmt.Errorf("%s: %w", config.EnvAITimeout, err)
 	}
 	return d, nil
+}
+
+// resolvedMaxTokens validates and resolves the explicit per-call output-token
+// cap (--ai-max-tokens wins over AILANG_AI_MAX_TOKENS; 0 means unset).
+func (s aiSetup) resolvedMaxTokens() (int, error) {
+	if s.MaxTokens < 0 {
+		return 0, fmt.Errorf("--ai-max-tokens must be >= 0 (got %d)", s.MaxTokens)
+	}
+	if s.MaxTokens > 0 {
+		return s.MaxTokens, nil
+	}
+	if raw := config.AIMaxTokens(); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n <= 0 {
+			return 0, fmt.Errorf("%s=%q must be a positive integer", config.EnvAIMaxTokens, raw)
+		}
+		return n, nil
+	}
+	return 0, nil
 }
 
 // validateReasoningEffort validates s.ReasoningEffort against the shared
@@ -94,6 +117,9 @@ func (s aiSetup) hostHandler() (effects.AIHandler, error) {
 	if s.NoADC {
 		return nil, fmt.Errorf("--ai-host cannot be combined with --ai-no-adc (the host owns provider credentials)")
 	}
+	if s.MaxTokens != 0 {
+		return nil, fmt.Errorf("--ai-host cannot be combined with --ai-max-tokens (the host owns request parameters)")
+	}
 	var opts []effects.HostAIOption
 	if m := strings.TrimSpace(s.Model); m != "" {
 		opts = append(opts, effects.WithHostAIDefaultModel(m))
@@ -121,9 +147,10 @@ func (s aiSetup) stubHandler() (effects.AIHandler, error) {
 // aiAuth is the resolved #1499 credential policy handed to the factory, plus
 // handler-level reasoning defaults resolved from aiSetup.
 type aiAuth struct {
-	options         []factory.Option
-	fromKeyFile     bool
-	reasoningEffort string
+	options           []factory.Option
+	fromKeyFile       bool
+	explicitMaxTokens int
+	reasoningEffort   string
 }
 
 // resolveAuth reads the key file (flag, else AILANG_AI_KEY_FILE) once and
@@ -134,11 +161,18 @@ func (s aiSetup) resolveAuth() (aiAuth, error) {
 	if err := s.validateReasoningEffort(); err != nil {
 		return aiAuth{}, err
 	}
+	maxTok, err := s.resolvedMaxTokens()
+	if err != nil {
+		return aiAuth{}, err
+	}
 	timeout, err := s.resolveTimeout()
 	if err != nil {
 		return aiAuth{}, err
 	}
-	a := aiAuth{reasoningEffort: s.ReasoningEffort}
+	a := aiAuth{
+		explicitMaxTokens: maxTok,
+		reasoningEffort:   s.ReasoningEffort,
+	}
 	if timeout > 0 {
 		a.options = append(a.options, factory.WithHTTPTimeout(timeout))
 	}
