@@ -1,7 +1,7 @@
 # M-PKG-VERSION-FLOOR-CONTRACT: The package version contract is checked against authoritative sources
 
-**Status**: Planned
-**Target**: v1.0.2
+**Status**: Implemented
+**Target**: v1.1.0
 **Priority**: P1 (High) — packages publish clean and then fail for every consumer on a floor-admitted release
 **Estimated**: 2 weeks (~9h/day raw incl. tests × buffer; the historical backfill is the long pole)
 **Dependencies**: None for Phases A–D. The #2687 decision item (D-R) is **blocked** by [m-pkg-path-dep-precedence.md](../v0_60_7/m-pkg-path-dep-precedence.md) landing first (see Design Freeze).

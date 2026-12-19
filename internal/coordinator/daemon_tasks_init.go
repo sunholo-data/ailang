@@ -61,6 +61,12 @@ func (d *Daemon) initTaskProcessing() error {
 	}
 	d.coordConfig = coordConfig
 
+	// Resolve effective local worktree limit: --max-worktrees flag > YAML > default 3
+	// (M-CLOUD-RETRY-AND-LANE-LIMITS D2).
+	maxWT, maxWTSource := ResolveMaxWorktrees(d.config, coordConfig)
+	d.config.MaxWorktrees = maxWT
+	d.logger.Printf("MaxWorktrees: %d (%s)", maxWT, maxWTSource)
+
 	// Propagate dev mode from YAML config to daemon config. (M-COST1)
 	if coordConfig.DevMode {
 		d.config.DevMode = true
@@ -231,10 +237,15 @@ func (d *Daemon) initTaskProcessing() error {
 		}
 	}
 
-	// Create worktree managers — skip in cloud mode (no git on coordinator image).
-	// Agents run in separate Cloud Run Jobs that have git installed.
+	// Create worktree managers — skip in cloud mode (no git on coordinator image),
+	// and in local mode only construct managers for LaneLocal agents
+	// (M-CLOUD-RETRY-AND-LANE-LIMITS D2).
 	if mode != CoordinatorModeCloud {
 		for _, agent := range coordConfig.Agents {
+			if agent.ResolveLane() != LaneLocal {
+				d.logger.Printf("agent %q is execution_lane=%s; no local worktree manager", agent.ID, agent.ResolveLane())
+				continue
+			}
 			workspace := agent.Workspace
 			if workspace == "" || workspace == "." {
 				workspace, _ = os.Getwd()

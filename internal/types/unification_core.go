@@ -2,7 +2,58 @@ package types
 
 import (
 	"fmt"
+	"strings"
+	"sync"
+	"sync/atomic"
 )
+
+var (
+	aliasTailFreshCounter atomic.Uint64
+	tconAliasScope        sync.Map // map[*TCon]uint64 — stable per-occurrence scope for synthetic ε_annot* tails (#2547)
+)
+
+// freshenSyntheticEffectTails replaces every synthetic `ε_annot*` effect-row
+// tail in an expanded record alias with a scope-stable tail keyed by the
+// originating *TCon occurrence (#2547). Two distinct annotation sites (e.g.
+// `let w1: W` and `let w2: W`) get distinct *TCon pointers and therefore
+// distinct tails, while repeated expansions of the same *TCon (during binding
+// and field projection) produce the exact same tail variable.
+func freshenSyntheticEffectTails(con *TCon, t Type) Type {
+	names := FreeEffectRowVarNames(t)
+	if len(names) == 0 {
+		return t
+	}
+	var hasSynth bool
+	for _, name := range names {
+		if strings.HasPrefix(name, "ε_annot") {
+			hasSynth = true
+			break
+		}
+	}
+	if !hasSynth {
+		return t
+	}
+	var scope uint64
+	if v, ok := tconAliasScope.Load(con); ok {
+		scope = v.(uint64)
+	} else {
+		candidate := aliasTailFreshCounter.Add(1)
+		actual, _ := tconAliasScope.LoadOrStore(con, candidate)
+		scope = actual.(uint64)
+	}
+	subs := make(map[string]Type, len(names))
+	for _, name := range names {
+		if !strings.HasPrefix(name, "ε_annot") {
+			continue
+		}
+		subs[name] = &Row{
+			Kind:   EffectRow,
+			Labels: make(map[string]Type),
+			Tail:   &RowVar{Name: fmt.Sprintf("%s_s%d", name, scope), Kind: EffectRow},
+		}
+	}
+	return t.Substitute(subs)
+}
 
 // Substitution maps variable names to types
 type Substitution map[string]Type
@@ -236,21 +287,25 @@ func (u *Unifier) expandAlias(t Type) Type {
 		// M-CROSS-MODULE / SOUND-1: If target is a TRecord, stamp (TypeModule, TypeName)
 		// so nominal type identity is preserved through unification. A record is
 		// terminal — no further alias to chase.
-		if rec, ok := target.(*TRecord); ok && (rec.TypeName == "" || (rec.TypeName == con.Name && rec.TypeModule == "" && con.Module != "")) {
+		if rec, ok := target.(*TRecord); ok {
 			typeName := rec.TypeName
 			if typeName == "" {
 				typeName = con.Name
 			}
 			typeModule := rec.TypeModule
-			if typeModule == "" {
+			if typeModule == "" && (rec.TypeName == "" || rec.TypeName == con.Name) {
 				typeModule = con.Module
 			}
-			return &TRecord{
+			out := &TRecord{
 				Fields:     rec.Fields,
 				Row:        rec.Row,
 				TypeName:   typeName,
 				TypeModule: typeModule,
 			}
+			if freshed, ok := freshenSyntheticEffectTails(con, out).(*TRecord); ok {
+				return freshed
+			}
+			return out
 		}
 		t = target // keep expanding if target is itself an alias TCon
 	}

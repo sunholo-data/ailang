@@ -1,7 +1,7 @@
 # M-CLOUD-RETRY-AND-LANE-LIMITS: the cloud lane's truth is its last completion, and its limits are its own config
 
-**Status**: PLANNED 2026-12-15 (unattended design-doc-creator, task-10813554, issue sweep cluster #2720)
-**Target**: v1.0.2
+**Status**: Implemented
+**Target**: v1.1.0
 **Priority**: P1 (sweep verdict 2026-12-15: KEEP-ORPHAN, high)
 **Estimated**: 2–3 days
 **Dependencies**: none blocking. Builds on [m-task-status-truth.md](m-task-status-truth.md) (M1–M3 implemented; its D4 *explicitly deferred this design*: "Accepting a late completion over a detector-imposed `failed` … — its own design") and on the attended ruling D-FLEET-39 (fleet-mission.md, answered 2026-11-16, widened to "any cloud task").

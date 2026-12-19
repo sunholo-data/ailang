@@ -22,15 +22,40 @@ import (
 	traceAttribute "go.opentelemetry.io/otel/attribute"
 )
 
+// DefaultMaxWorktrees is the default per-agent local worktree slot cap when
+// neither --max-worktrees nor coordinator.max_worktrees in config.yaml is set.
+const DefaultMaxWorktrees = 3
+
+// DefaultCloudDispatchBatch is the default number of pending tasks fetched per
+// cloud dispatch tick when coordinator.cloud_dispatch_batch is not set.
+const DefaultCloudDispatchBatch = 5
+
 // Config holds daemon configuration
 type Config struct {
 	PollInterval         time.Duration // How often to check for new messages
 	MaxWorktrees         int           // Maximum concurrent worktrees
+	MaxWorktreesFromFlag bool          // True when --max-worktrees was explicitly set on CLI
 	LogFile              string        // Path to log file
 	PIDFile              string        // Path to PID file
 	StateDir             string        // Directory for state files
 	ApprovalPollInterval time.Duration // How often to poll GitHub for approval labels (M-COORD-GITHUB-AUTO-ROUTING)
 	DevMode              bool          // Skip stale detector + approval watcher, increase poll interval
+}
+
+// ResolveMaxWorktrees resolves the effective local worktree limit and its
+// provenance ("flag", "yaml", or "default") with precedence:
+// --max-worktrees flag > coordinator.max_worktrees YAML > DefaultMaxWorktrees.
+func ResolveMaxWorktrees(cfg *Config, coordCfg *CoordinatorConfig) (int, string) {
+	if cfg != nil && cfg.MaxWorktreesFromFlag && cfg.MaxWorktrees > 0 {
+		return cfg.MaxWorktrees, "flag"
+	}
+	if coordCfg != nil && coordCfg.MaxWorktrees > 0 {
+		return coordCfg.MaxWorktrees, "yaml"
+	}
+	if cfg != nil && cfg.MaxWorktrees > 0 && cfg.MaxWorktrees != DefaultMaxWorktrees {
+		return cfg.MaxWorktrees, "flag"
+	}
+	return DefaultMaxWorktrees, "default"
 }
 
 // DefaultConfig returns sensible defaults. StateDir comes from statedir.Dir()
@@ -44,14 +69,14 @@ func DefaultConfig() *Config {
 	if err != nil {
 		return &Config{
 			PollInterval: 30 * time.Second,
-			MaxWorktrees: 3,
+			MaxWorktrees: DefaultMaxWorktrees,
 			LogFile:      filepath.Join(logsDir, "coordinator.log"),
 		}
 	}
 
 	return &Config{
 		PollInterval: 30 * time.Second,
-		MaxWorktrees: 3,
+		MaxWorktrees: DefaultMaxWorktrees,
 		LogFile:      filepath.Join(logsDir, "coordinator.log"),
 		PIDFile:      filepath.Join(stateDir, "coordinator.pid"),
 		StateDir:     stateDir,

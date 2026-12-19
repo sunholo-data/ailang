@@ -104,25 +104,33 @@ func TestLatentRow_ClosesOnlyConcreteTails(t *testing.T) {
 
 func TestNestedLatentRow_UnionOwnershipAndConflict(t *testing.T) {
 	io, fs := latentArrow("", "IO"), latentArrow("", "FS")
-	if row := nestedLatentRow([]*TFunc2{io, fs}, nil, nil); row == nil || row.Labels["IO"] == nil || row.Labels["FS"] == nil {
+	if row := nestedLatentRow([]*TFunc2{io, fs}, nil, nil, nil); row == nil || row.Labels["IO"] == nil || row.Labels["FS"] == nil {
 		t.Fatalf("union must keep every label (not first-wins): %v", row)
 	}
-	pure := nestedLatentRow([]*TFunc2{latentArrow(""), latentArrow("")}, nil, nil)
+	pure := nestedLatentRow([]*TFunc2{latentArrow(""), latentArrow("")}, nil, nil, nil)
 	if pure == nil || len(pure.Labels) != 0 || pure.Tail != nil {
 		t.Fatalf("pure callbacks must publish an empty (non-nil) row: %v", pure)
 	}
-	if row := nestedLatentRow(nil, nil, nil); row != nil {
+	if row := nestedLatentRow(nil, nil, nil, nil); row != nil {
 		t.Fatalf("no arrows must publish no row: %v", row)
 	}
 	two := []*TFunc2{latentArrow("e1"), latentArrow("e2")}
-	if row := nestedLatentRow(two, nil, nil); row != nil {
+	if row := nestedLatentRow(two, nil, nil, nil); row != nil {
 		t.Fatalf("distinct unowned tails must be an explicit conflict, got %v", row)
 	}
-	if row := nestedLatentRow(two, nil, map[string]bool{"e1": true, "e2": true}); row == nil || row.Tail != nil {
+	if row := nestedLatentRow(two, nil, map[string]bool{"e1": true, "e2": true}, nil); row == nil || row.Tail != nil {
 		t.Fatalf("implicitly owned tails are the caller's caller's: %v", row)
 	}
-	if row := nestedLatentRow(two, nil, map[string]bool{"e1": true}); row == nil || row.Tail == nil || row.Tail.Name != "e2" {
+	if row := nestedLatentRow(two, nil, map[string]bool{"e1": true}, nil); row == nil || row.Tail == nil || row.Tail.Name != "e2" {
 		t.Fatalf("only the owned tail is dropped: %v", row)
+	}
+	// At finalize (owned != nil), unowned implicit-contract tails close to {},
+	// while owned tails stay intact (explicit/owned conflict still returns nil).
+	if row := nestedLatentRow(two, nil, nil, map[string]bool{}); row == nil || row.Tail != nil {
+		t.Fatalf("unowned implicit tails close at finalize: %v", row)
+	}
+	if row := nestedLatentRow(two, nil, nil, map[string]bool{"e1": true, "e2": true}); row != nil {
+		t.Fatalf("owned distinct tails must still conflict at finalize, got %v", row)
 	}
 	zonk := func(r *Row) *Row {
 		r = cloneApplicationRow(r)
@@ -130,7 +138,7 @@ func TestNestedLatentRow_UnionOwnershipAndConflict(t *testing.T) {
 		r.Labels["Net"] = TUnit
 		return r
 	}
-	if row := nestedLatentRow(two, zonk, nil); row == nil || row.Labels["Net"] == nil {
+	if row := nestedLatentRow(two, zonk, nil, nil); row == nil || row.Labels["Net"] == nil {
 		t.Fatalf("rows must pass through zonk before union: %v", row)
 	}
 }

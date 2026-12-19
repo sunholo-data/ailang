@@ -85,7 +85,7 @@ func (tc *CoreTypeChecker) substituteApplicationRows(sub Substitution) {
 				} else if !ok {
 					// Nested rows are usually unresolved at publish time: recompute.
 					zonk := func(r *Row) *Row { return zonkApplicationRow(safe, r) }
-					row = nestedLatentRow(tc.dataArrows(argType), zonk, record.implicitOwned)
+					row = nestedLatentRow(tc.dataArrows(argType), zonk, record.implicitOwned, record.owned)
 				}
 			}
 			record.CallbackRows[i] = zonkApplicationRow(safe, row)
@@ -102,8 +102,12 @@ func (tc *CoreTypeChecker) substituteApplicationRows(sub Substitution) {
 
 func (tc *CoreTypeChecker) applyApplicationSubstitution(sub Substitution) {
 	tc.closeGeneric(sub) // #2378: the numeric-variant snapshot of the generic body too
-	tc.CoreTI.ApplySubstitution(sub)
+	// fixContractExtras runs BEFORE CoreTI.ApplySubstitution(sub) so it can see
+	// which arrows originally carried open row tails (! {e}, ! {IO | ε}) versus
+	// monomorphic closed functions substituted into a polymorphic type variable
+	// like length([logIt]) (#2551, #2557).
 	tc.fixContractExtras(sub)
+	tc.CoreTI.ApplySubstitution(sub)
 	tc.substituteApplicationRows(sub)
 	tc.substituteCtorPatternTypes(sub)
 	for id, record := range tc.applicationEffects {
@@ -226,7 +230,7 @@ func (tc *CoreTypeChecker) publishApplicationWithCallee(id uint64, mask []bool, 
 			record.CallbackRows[i] = latentRow(fn)
 			record.ImplicitCallbacks[i] = fn.EffectRow != nil && fn.EffectRow.Tail != nil && record.implicitOwned[fn.EffectRow.Tail.Name]
 		} else {
-			record.CallbackRows[i] = nestedLatentRow(tc.dataArrows(argType), nil, record.implicitOwned)
+			record.CallbackRows[i] = nestedLatentRow(tc.dataArrows(argType), nil, record.implicitOwned, nil)
 		}
 	}
 	tc.applicationEffects[id] = record
@@ -371,6 +375,19 @@ func (record *ApplicationEffects) resolveOwnedTypes(sub Substitution) {
 		_, inferred := typ.(*TVar2)
 		if fn, ok := resolved.(*TFunc2); ok && fn.ImplicitEffectContract {
 			inferred = true
+		}
+		// #2314: a record/list/tuple/Option binder whose data-position arrows
+		// carry ImplicitEffectContract tails owns those tails implicitly too,
+		// matching implicitRowsAbove after substitution resolves aliases/TVars.
+		for _, fn := range dataArrowsWith(resolved, nil, nil) {
+			if fn.ImplicitEffectContract && !fn.ConcreteEffectContract && fn.EffectRow != nil && fn.EffectRow.Tail != nil {
+				if row := zonkApplicationRow(sub, &Row{Kind: EffectRow, Labels: map[string]Type{}, Tail: fn.EffectRow.Tail}); row != nil && row.Tail != nil {
+					record.owned[row.Tail.Name] = true
+					if !written[row.Tail.Name] {
+						record.implicitOwned[row.Tail.Name] = true
+					}
+				}
+			}
 		}
 		// Curried callback binders own the latent rows in their return functions too.
 		for name := range freeEffectRowVarsInType(resolved) {

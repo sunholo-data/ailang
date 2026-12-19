@@ -145,11 +145,12 @@ export pure func k(x: int) -> int = x
 test "t" { let unreachable = \s. (); if true then { k(1) == 2; true } else false }
 `, "may not bind `unreachable`"},
 		// An effectful function literal is not lowered: its discarded
-		// expressions are effects, and the purity error is the clear one.
+		// expressions are effects, and invoking it produces the purity error
+		// (under #2322 building a closure alone is pure; calling it charges IO).
 		"effectful_lambda_keeps_purity_error": {`module m
 import std/io (println)
 export pure func k(x: int) -> int = x
-test "t" { let f = func(x: int) -> int ! {IO} { println("x"); x }; k(1) == 1 }
+test "t" { let f = func(x: int) -> int ! {IO} { println("x"); x }; f(1) == 1 }
 `, "checked pure"},
 		"nested_nonbool_discarded_depth2": {`module m
 export pure func k(x: int) -> int = x

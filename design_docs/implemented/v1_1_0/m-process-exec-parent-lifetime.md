@@ -1,7 +1,7 @@
 # M-PROCESS-EXEC-PARENT-LIFETIME: host shutdown reaches the synchronous `Process.exec` child
 
-**Status**: Planned (awaiting human design approval — no implementation, sprint planning, release or deployment is authorized by this document)
-**Target**: v0.56.2
+**Status**: Implemented
+**Target**: v1.1.0
 **Priority**: P1 (issue #2034, labeled `priority:P1 area:effects`)
 **Estimated**: ~2–3 days (≈120 LOC + tests in `internal/effects`, one probe in `internal/proctree`)
 **Dependencies**: None (runlife and WorkerOwner machinery already shipped in v0.54.5 / earlier)

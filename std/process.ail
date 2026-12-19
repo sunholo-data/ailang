@@ -12,8 +12,14 @@
 --   - Output size limits (--process-max-output, default: 10MB)
 --
 -- Completion semantics:
---   - Ok for ALL completed processes (even non-zero exit)
---   - Err only for infrastructure/spawn failures
+--   - Ok(ProcessOutput) for all processes that exited (0 or non-zero), including
+--     output-capped runs (truncated = true) and clean exits whose background child
+--     held an I/O pipe past WaitDelay (truncated = true)
+--   - Err(ProcessError):
+--       Pre-start (guaranteed program never executed):
+--         NotAllowed, NotFound, PermissionDenied, SpawnFailed
+--       Post-start (program started; carries partial stdout/stderr up to cap):
+--         Timeout, OutputLimitExceeded, AbnormalExit
 --
 -- This module runs OTHER programs. To set THIS program's own exit code
 -- (a CLI that must fail non-zero), use std/io:
@@ -26,14 +32,25 @@ import std/result (Result, Ok, Err)
 import std/bytes (toString)
 
 -- Process error types
+--
+-- Pre-start vs post-start guarantee:
+--   Pre-start (program NEVER executed; effects = none):
+--     NotAllowed(string)          -- Refused by allowlist, confinement, or sandbox
+--     NotFound(string)            -- Executable not found in PATH or allowlist
+--     PermissionDenied(string)    -- OS permission denied when starting executable
+--     SpawnFailed(string)         -- Other startup/admission failure before execution
+--   Post-start (program started; carries partial stdout/stderr captured up to cap):
+--     Timeout(int, bytes, bytes)                -- Timed out (duration_ms, stdout, stderr)
+--     OutputLimitExceeded(int, bytes, bytes)    -- Output cap exceeded (total_bytes, stdout, stderr)
+--     AbnormalExit(int, string, bytes, bytes)   -- Killed by signal (signal_num, signal_name, stdout, stderr)
 export type ProcessError =
-  | NotAllowed(string)          -- Command not in allowlist
-  | NotFound(string)            -- Command not found in PATH
-  | PermissionDenied(string)    -- OS permission denied
-  | Timeout(int)                -- Execution timeout (duration_ms)
-  | OutputLimitExceeded(int)    -- stdout+stderr exceeded limit (bytes)
-  | SpawnFailed(string)         -- Other spawn/exec failure
-  | AbnormalExit(int, string) deriving (Eq)   -- Signal kill (signal_num, signal_name)
+  | NotAllowed(string)
+  | NotFound(string)
+  | PermissionDenied(string)
+  | Timeout(int, bytes, bytes)
+  | OutputLimitExceeded(int, bytes, bytes)
+  | SpawnFailed(string)
+  | AbnormalExit(int, string, bytes, bytes)
 
 -- Process output record
 -- All completed processes return this (even non-zero exit code)
@@ -71,7 +88,7 @@ export type ExecOptions = {
 --   match exec("echo", ["hello", "world"]) {
 --     Ok(out) => println(toString(out.stdout)),
 --     Err(NotFound(cmd)) => println("not found: " ++ cmd),
---     Err(Timeout(ms)) => println("timed out"),
+--     Err(Timeout(ms, _, _)) => println("timed out"),
 --     Err(_) => println("error")
 --   }
 export func exec(

@@ -98,13 +98,12 @@ func assertEraseWithinCharge(t *testing.T, tc *CoreTypeChecker, name string, par
 			}
 		}
 	}
-	// #2525: a concrete contract's tail is charged at every reference to the
-	// callee, mask or not: bind it to {Env} and ContractExtras must see Env.
-	// Every concrete arrow anywhere in the parameter is tried (allArrows does
-	// not share callerSuppliedArrows' walk), so a position the charge side
-	// misses shows up below as an erased, uncharged tail.
+	// #2525 / M-EFFECT-CALLBACK-TAIL-OWNERSHIP (#2551, #2557): every arrow with
+	// a concrete contract, implicit contract, or open tail is charged at every
+	// reference to the callee, mask or not: bind it to {Env} and ContractExtras
+	// must see Env.
 	for _, fn := range allArrows(param, tc.effectAliasHead) {
-		if !fn.ConcreteEffectContract || fn.EffectRow == nil || fn.EffectRow.Tail == nil {
+		if fn.EffectRow == nil || fn.EffectRow.Tail == nil {
 			continue
 		}
 		tail := fn.EffectRow.Tail.Name
@@ -119,13 +118,6 @@ func assertEraseWithinCharge(t *testing.T, tc *CoreTypeChecker, name string, par
 	base := NewTypeEnv()
 	for _, b := range bodyBinders(param, tc.effectAliasHead) {
 		for tail := range base.Extend("b", b.typ).implicitRowsAbove(base, tc.effectAliasHead, nil) {
-			// An implicit row reached through a callback's RESULT (an ANF
-			// temporary of `mk()`) is erased but not charged: the pre-existing
-			// unannotated-callback gap tracked separately (review of #2542,
-			// i03). Concrete contracts are held to erase within charge everywhere.
-			if b.result && !concreteTail(b.typ, tail, tc.effectAliasHead) {
-				continue
-			}
 			if !charged[tail] {
 				t.Errorf("%s: callee body erases tail %s (binder %s) that no call site charges (mask=%v)", name, tail, b.typ, mask)
 			}
@@ -188,15 +180,6 @@ func allArrows(t Type, expand func(Type) Type) []*TFunc2 {
 	}
 	walk(t, 0)
 	return out
-}
-
-func concreteTail(t Type, tail string, expand func(Type) Type) bool {
-	for _, fn := range allArrows(t, expand) {
-		if fn.ConcreteEffectContract && fn.EffectRow != nil && fn.EffectRow.Tail != nil && fn.EffectRow.Tail.Name == tail {
-			return true
-		}
-	}
-	return false
 }
 
 // taking is an unannotated callback `(t) -> int`.

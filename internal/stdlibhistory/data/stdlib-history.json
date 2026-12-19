@@ -1,0 +1,4648 @@
+{
+  "schema": "ailang.stdlib-history/v1",
+  "generated_from": "v1.0.2",
+  "tag_count": 244,
+  "rows": [
+    {
+      "module": "std/ai",
+      "name": "AIError",
+      "kind": "type",
+      "introduced": "v0.15.2"
+    },
+    {
+      "module": "std/ai",
+      "name": "CacheBreakpoint",
+      "kind": "type",
+      "introduced": "v0.18.4"
+    },
+    {
+      "module": "std/ai",
+      "name": "ContentDelta",
+      "kind": "ctor",
+      "introduced": "v0.18.7"
+    },
+    {
+      "module": "std/ai",
+      "name": "File",
+      "kind": "ctor",
+      "introduced": "v0.61.0"
+    },
+    {
+      "module": "std/ai",
+      "name": "Image",
+      "kind": "ctor",
+      "introduced": "v0.61.0"
+    },
+    {
+      "module": "std/ai",
+      "name": "ImagePart",
+      "kind": "type",
+      "introduced": "v0.30.0"
+    },
+    {
+      "module": "std/ai",
+      "name": "MediaCallResult",
+      "kind": "type",
+      "introduced": "v0.61.0"
+    },
+    {
+      "module": "std/ai",
+      "name": "MediaPart",
+      "kind": "type",
+      "introduced": "v0.61.0"
+    },
+    {
+      "module": "std/ai",
+      "name": "Message",
+      "kind": "type",
+      "introduced": "v0.15.2"
+    },
+    {
+      "module": "std/ai",
+      "name": "RecordedStream",
+      "kind": "type",
+      "introduced": "v0.33.0"
+    },
+    {
+      "module": "std/ai",
+      "name": "StepResult",
+      "kind": "type",
+      "introduced": "v0.15.2"
+    },
+    {
+      "module": "std/ai",
+      "name": "StreamChunk",
+      "kind": "type",
+      "introduced": "v0.18.7"
+    },
+    {
+      "module": "std/ai",
+      "name": "ThinkingDelta",
+      "kind": "ctor",
+      "introduced": "v0.18.8"
+    },
+    {
+      "module": "std/ai",
+      "name": "ToolCall",
+      "kind": "type",
+      "introduced": "v0.15.2"
+    },
+    {
+      "module": "std/ai",
+      "name": "ToolSchema",
+      "kind": "type",
+      "introduced": "v0.15.2"
+    },
+    {
+      "module": "std/ai",
+      "name": "Usage",
+      "kind": "ctor",
+      "introduced": "v0.18.7"
+    },
+    {
+      "module": "std/ai",
+      "name": "call",
+      "kind": "func",
+      "introduced": "v0.5.0"
+    },
+    {
+      "module": "std/ai",
+      "name": "callImage",
+      "kind": "func",
+      "introduced": "v0.10.0"
+    },
+    {
+      "module": "std/ai",
+      "name": "callImageBase64",
+      "kind": "func",
+      "introduced": "v0.10.0"
+    },
+    {
+      "module": "std/ai",
+      "name": "callImageBase64WithRefs",
+      "kind": "func",
+      "introduced": "v0.51.1"
+    },
+    {
+      "module": "std/ai",
+      "name": "callImageWithRefs",
+      "kind": "func",
+      "introduced": "v0.51.1"
+    },
+    {
+      "module": "std/ai",
+      "name": "callJson",
+      "kind": "func",
+      "introduced": "v0.7.3"
+    },
+    {
+      "module": "std/ai",
+      "name": "callJsonResult",
+      "kind": "func",
+      "introduced": "v0.15.2"
+    },
+    {
+      "module": "std/ai",
+      "name": "callJsonSimple",
+      "kind": "func",
+      "introduced": "v0.7.3"
+    },
+    {
+      "module": "std/ai",
+      "name": "callJsonSimpleResult",
+      "kind": "func",
+      "introduced": "v0.23.0"
+    },
+    {
+      "module": "std/ai",
+      "name": "callMediaResult",
+      "kind": "func",
+      "introduced": "v0.61.0"
+    },
+    {
+      "module": "std/ai",
+      "name": "callResult",
+      "kind": "func",
+      "introduced": "v0.15.2"
+    },
+    {
+      "module": "std/ai",
+      "name": "callSpeech",
+      "kind": "func",
+      "introduced": "v0.51.1"
+    },
+    {
+      "module": "std/ai",
+      "name": "embed",
+      "kind": "func",
+      "introduced": "v1.0.0"
+    },
+    {
+      "module": "std/ai",
+      "name": "embedBatch",
+      "kind": "func",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/ai",
+      "name": "runTools",
+      "kind": "func",
+      "introduced": "v0.15.2"
+    },
+    {
+      "module": "std/ai",
+      "name": "speechSampleRate",
+      "kind": "pure",
+      "introduced": "v0.51.1"
+    },
+    {
+      "module": "std/ai",
+      "name": "step",
+      "kind": "func",
+      "introduced": "v0.15.2"
+    },
+    {
+      "module": "std/ai",
+      "name": "stepWithCache",
+      "kind": "func",
+      "introduced": "v0.18.4"
+    },
+    {
+      "module": "std/ai",
+      "name": "stepWithOptions",
+      "kind": "func",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/ai",
+      "name": "stepWithStream",
+      "kind": "func",
+      "introduced": "v0.18.7"
+    },
+    {
+      "module": "std/ai",
+      "name": "stepWithStreamRecorded",
+      "kind": "func",
+      "introduced": "v0.33.0"
+    },
+    {
+      "module": "std/ai/streaming",
+      "name": "AIError",
+      "kind": "type",
+      "introduced": "v0.15.0"
+    },
+    {
+      "module": "std/ai/streaming",
+      "name": "TokenDelta",
+      "kind": "type",
+      "introduced": "v0.15.0"
+    },
+    {
+      "module": "std/ai/streaming",
+      "name": "anthropicStream",
+      "kind": "func",
+      "introduced": "v0.15.0"
+    },
+    {
+      "module": "std/ai/streaming",
+      "name": "callStream",
+      "kind": "func",
+      "introduced": "v0.15.1"
+    },
+    {
+      "module": "std/ai/streaming",
+      "name": "disconnect",
+      "kind": "func",
+      "introduced": "v0.15.0"
+    },
+    {
+      "module": "std/ai/streaming",
+      "name": "onEvent",
+      "kind": "func",
+      "introduced": "v0.15.0"
+    },
+    {
+      "module": "std/ai/streaming",
+      "name": "openaiCompatStream",
+      "kind": "func",
+      "introduced": "v0.15.0"
+    },
+    {
+      "module": "std/ai/streaming",
+      "name": "runEventLoop",
+      "kind": "func",
+      "introduced": "v0.15.0"
+    },
+    {
+      "module": "std/args",
+      "name": "ArgError",
+      "kind": "type",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/args",
+      "name": "BoolFlag",
+      "kind": "ctor",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/args",
+      "name": "FlagSpec",
+      "kind": "type",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/args",
+      "name": "MissingValue",
+      "kind": "ctor",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/args",
+      "name": "MultiFlag",
+      "kind": "ctor",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/args",
+      "name": "ParsedArgs",
+      "kind": "type",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/args",
+      "name": "UnexpectedValue",
+      "kind": "ctor",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/args",
+      "name": "UnknownFlag",
+      "kind": "ctor",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/args",
+      "name": "ValueFlag",
+      "kind": "ctor",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/args",
+      "name": "formatError",
+      "kind": "pure",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/args",
+      "name": "getValue",
+      "kind": "pure",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/args",
+      "name": "getValueOr",
+      "kind": "pure",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/args",
+      "name": "getValues",
+      "kind": "pure",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/args",
+      "name": "hasFlag",
+      "kind": "pure",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/args",
+      "name": "parse",
+      "kind": "pure",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/args",
+      "name": "usage",
+      "kind": "pure",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/array",
+      "name": "accumulate",
+      "kind": "pure",
+      "introduced": "v0.55.0"
+    },
+    {
+      "module": "std/array",
+      "name": "add",
+      "kind": "pure",
+      "introduced": "v0.47.0"
+    },
+    {
+      "module": "std/array",
+      "name": "append",
+      "kind": "pure",
+      "introduced": "v0.10.1"
+    },
+    {
+      "module": "std/array",
+      "name": "argmax",
+      "kind": "pure",
+      "introduced": "v0.47.0"
+    },
+    {
+      "module": "std/array",
+      "name": "axpy",
+      "kind": "pure",
+      "introduced": "v0.47.0"
+    },
+    {
+      "module": "std/array",
+      "name": "decodeF32LE",
+      "kind": "pure",
+      "introduced": "v0.47.0"
+    },
+    {
+      "module": "std/array",
+      "name": "decodeF64LE",
+      "kind": "pure",
+      "introduced": "v0.47.0"
+    },
+    {
+      "module": "std/array",
+      "name": "dot",
+      "kind": "pure",
+      "introduced": "v0.47.0"
+    },
+    {
+      "module": "std/array",
+      "name": "empty",
+      "kind": "pure",
+      "introduced": "v0.10.1"
+    },
+    {
+      "module": "std/array",
+      "name": "encodeF32LE",
+      "kind": "pure",
+      "introduced": "v0.47.0"
+    },
+    {
+      "module": "std/array",
+      "name": "encodeF64LE",
+      "kind": "pure",
+      "introduced": "v0.47.0"
+    },
+    {
+      "module": "std/array",
+      "name": "fromList",
+      "kind": "pure",
+      "introduced": "v0.4.10"
+    },
+    {
+      "module": "std/array",
+      "name": "get",
+      "kind": "pure",
+      "introduced": "v0.4.10"
+    },
+    {
+      "module": "std/array",
+      "name": "getOpt",
+      "kind": "pure",
+      "introduced": "v0.4.10"
+    },
+    {
+      "module": "std/array",
+      "name": "length",
+      "kind": "pure",
+      "introduced": "v0.4.10"
+    },
+    {
+      "module": "std/array",
+      "name": "make",
+      "kind": "pure",
+      "introduced": "v0.4.10"
+    },
+    {
+      "module": "std/array",
+      "name": "mul",
+      "kind": "pure",
+      "introduced": "v0.47.0"
+    },
+    {
+      "module": "std/array",
+      "name": "scale",
+      "kind": "pure",
+      "introduced": "v0.47.0"
+    },
+    {
+      "module": "std/array",
+      "name": "scatterAdd",
+      "kind": "pure",
+      "introduced": "v0.47.0"
+    },
+    {
+      "module": "std/array",
+      "name": "set",
+      "kind": "pure",
+      "introduced": "v0.4.10"
+    },
+    {
+      "module": "std/array",
+      "name": "sub",
+      "kind": "pure",
+      "introduced": "v0.47.0"
+    },
+    {
+      "module": "std/array",
+      "name": "sum",
+      "kind": "pure",
+      "introduced": "v0.47.0"
+    },
+    {
+      "module": "std/array",
+      "name": "toList",
+      "kind": "pure",
+      "introduced": "v0.4.10"
+    },
+    {
+      "module": "std/array",
+      "name": "unsafeGet",
+      "kind": "pure",
+      "introduced": "v0.4.10",
+      "removed": "v0.64.0",
+      "replacement": "get"
+    },
+    {
+      "module": "std/array",
+      "name": "updateMany",
+      "kind": "pure",
+      "introduced": "v0.47.0"
+    },
+    {
+      "module": "std/audio",
+      "name": "ClipOutOfRange",
+      "kind": "ctor",
+      "introduced": "v0.54.18"
+    },
+    {
+      "module": "std/audio",
+      "name": "Codec",
+      "kind": "type",
+      "introduced": "v0.44.0"
+    },
+    {
+      "module": "std/audio",
+      "name": "IntegerPcm",
+      "kind": "ctor",
+      "introduced": "v0.54.18"
+    },
+    {
+      "module": "std/audio",
+      "name": "Interleaved",
+      "kind": "ctor",
+      "introduced": "v0.54.18"
+    },
+    {
+      "module": "std/audio",
+      "name": "OggOpus",
+      "kind": "ctor",
+      "introduced": "v0.44.0"
+    },
+    {
+      "module": "std/audio",
+      "name": "Pcm16Quantization",
+      "kind": "type",
+      "introduced": "v0.54.18"
+    },
+    {
+      "module": "std/audio",
+      "name": "PcmLayout",
+      "kind": "type",
+      "introduced": "v0.54.18"
+    },
+    {
+      "module": "std/audio",
+      "name": "RejectOutOfRange",
+      "kind": "ctor",
+      "introduced": "v0.54.18"
+    },
+    {
+      "module": "std/audio",
+      "name": "WavEncoding",
+      "kind": "type",
+      "introduced": "v0.54.18"
+    },
+    {
+      "module": "std/audio",
+      "name": "WavInfo",
+      "kind": "type",
+      "introduced": "v0.54.18"
+    },
+    {
+      "module": "std/audio",
+      "name": "durationMs",
+      "kind": "pure",
+      "introduced": "v0.44.0"
+    },
+    {
+      "module": "std/audio",
+      "name": "encode",
+      "kind": "pure",
+      "introduced": "v0.44.0"
+    },
+    {
+      "module": "std/audio",
+      "name": "floatsToPcm16",
+      "kind": "pure",
+      "introduced": "v0.54.18"
+    },
+    {
+      "module": "std/audio",
+      "name": "pcm16ToFloats",
+      "kind": "pure",
+      "introduced": "v0.54.18"
+    },
+    {
+      "module": "std/audio",
+      "name": "wavFromPcm",
+      "kind": "pure",
+      "introduced": "v0.44.0"
+    },
+    {
+      "module": "std/audio",
+      "name": "wavFromPcmChecked",
+      "kind": "pure",
+      "introduced": "v0.54.18"
+    },
+    {
+      "module": "std/audio",
+      "name": "wavHeader",
+      "kind": "pure",
+      "introduced": "v0.44.0"
+    },
+    {
+      "module": "std/audio",
+      "name": "wavHeaderChecked",
+      "kind": "pure",
+      "introduced": "v0.54.18"
+    },
+    {
+      "module": "std/audio",
+      "name": "wavInfo",
+      "kind": "pure",
+      "introduced": "v0.54.18"
+    },
+    {
+      "module": "std/bytes",
+      "name": "byteAt",
+      "kind": "pure",
+      "introduced": "v0.21.0"
+    },
+    {
+      "module": "std/bytes",
+      "name": "concat",
+      "kind": "pure",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/bytes",
+      "name": "concatList",
+      "kind": "pure",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/bytes",
+      "name": "fromBase64",
+      "kind": "pure",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/bytes",
+      "name": "fromBase64URL",
+      "kind": "pure",
+      "introduced": "v0.10.0"
+    },
+    {
+      "module": "std/bytes",
+      "name": "fromInts",
+      "kind": "pure",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/bytes",
+      "name": "fromString",
+      "kind": "pure",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/bytes",
+      "name": "length",
+      "kind": "pure",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/bytes",
+      "name": "slice",
+      "kind": "pure",
+      "introduced": "v0.8.1",
+      "removed": "v0.64.0",
+      "replacement": "sliceLen"
+    },
+    {
+      "module": "std/bytes",
+      "name": "sliceLen",
+      "kind": "pure",
+      "introduced": "v0.60.3"
+    },
+    {
+      "module": "std/bytes",
+      "name": "toBase64",
+      "kind": "pure",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/bytes",
+      "name": "toBase64URL",
+      "kind": "pure",
+      "introduced": "v0.35.4"
+    },
+    {
+      "module": "std/bytes",
+      "name": "toHex",
+      "kind": "pure",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/bytes",
+      "name": "toInts",
+      "kind": "pure",
+      "introduced": "v0.33.1"
+    },
+    {
+      "module": "std/bytes",
+      "name": "toString",
+      "kind": "pure",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/clock",
+      "name": "now",
+      "kind": "func",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/clock",
+      "name": "sleep",
+      "kind": "func",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/cognition",
+      "name": "drain",
+      "kind": "func",
+      "introduced": "v0.21.0"
+    },
+    {
+      "module": "std/cognition",
+      "name": "recvMsg",
+      "kind": "func",
+      "introduced": "v0.21.0"
+    },
+    {
+      "module": "std/cognition",
+      "name": "recvMsgResult",
+      "kind": "func",
+      "introduced": "v0.21.0"
+    },
+    {
+      "module": "std/cognition",
+      "name": "sendMsg",
+      "kind": "func",
+      "introduced": "v0.21.0"
+    },
+    {
+      "module": "std/cognition",
+      "name": "sendMsgResult",
+      "kind": "func",
+      "introduced": "v0.21.0"
+    },
+    {
+      "module": "std/cognition",
+      "name": "subscribeMsg",
+      "kind": "func",
+      "introduced": "v0.21.0"
+    },
+    {
+      "module": "std/crypto",
+      "name": "constantTimeEqual",
+      "kind": "pure",
+      "introduced": "v0.10.0"
+    },
+    {
+      "module": "std/crypto",
+      "name": "hmacSha256",
+      "kind": "pure",
+      "introduced": "v0.10.0"
+    },
+    {
+      "module": "std/crypto",
+      "name": "hmacSha256Bytes",
+      "kind": "pure",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/crypto",
+      "name": "rsaVerifyPKCS1v15",
+      "kind": "pure",
+      "introduced": "v0.10.0"
+    },
+    {
+      "module": "std/crypto",
+      "name": "rsaVerifyPKCS1v15JWK",
+      "kind": "pure",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/crypto",
+      "name": "sha256Bytes",
+      "kind": "pure",
+      "introduced": "v0.10.0"
+    },
+    {
+      "module": "std/crypto",
+      "name": "sha256Hex",
+      "kind": "pure",
+      "introduced": "v0.10.0"
+    },
+    {
+      "module": "std/crypto",
+      "name": "sha256Raw",
+      "kind": "pure",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/datetime",
+      "name": "addDays",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/datetime",
+      "name": "addMonths",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/datetime",
+      "name": "addYears",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/datetime",
+      "name": "day",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/datetime",
+      "name": "diffDays",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/datetime",
+      "name": "formatISODate",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/datetime",
+      "name": "formatMonthShort",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/datetime",
+      "name": "formatRFC3339",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/datetime",
+      "name": "formatWeekdayFull",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/datetime",
+      "name": "hour",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/datetime",
+      "name": "makeDate",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/datetime",
+      "name": "makeDateTime",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/datetime",
+      "name": "minute",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/datetime",
+      "name": "month",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/datetime",
+      "name": "parseISODate",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/datetime",
+      "name": "parseRFC3339",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/datetime",
+      "name": "second",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/datetime",
+      "name": "startOfDay",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/datetime",
+      "name": "startOfMonth",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/datetime",
+      "name": "startOfWeek",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/datetime",
+      "name": "weekday",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/datetime",
+      "name": "year",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/debug",
+      "name": "check",
+      "kind": "func",
+      "introduced": "v0.5.0"
+    },
+    {
+      "module": "std/debug",
+      "name": "log",
+      "kind": "func",
+      "introduced": "v0.5.0"
+    },
+    {
+      "module": "std/deflate",
+      "name": "deflate",
+      "kind": "pure",
+      "introduced": "v0.16.0"
+    },
+    {
+      "module": "std/deflate",
+      "name": "deflateZlib",
+      "kind": "pure",
+      "introduced": "v0.16.0"
+    },
+    {
+      "module": "std/deflate",
+      "name": "inflate",
+      "kind": "pure",
+      "introduced": "v0.16.0"
+    },
+    {
+      "module": "std/deflate",
+      "name": "inflateZlib",
+      "kind": "pure",
+      "introduced": "v0.16.0"
+    },
+    {
+      "module": "std/dom",
+      "name": "AddPanel",
+      "kind": "ctor",
+      "introduced": "v0.21.0"
+    },
+    {
+      "module": "std/dom",
+      "name": "AddTimeline",
+      "kind": "ctor",
+      "introduced": "v0.21.0"
+    },
+    {
+      "module": "std/dom",
+      "name": "DOMPatch",
+      "kind": "type",
+      "introduced": "v0.21.0"
+    },
+    {
+      "module": "std/dom",
+      "name": "RemoveNode",
+      "kind": "ctor",
+      "introduced": "v0.21.0"
+    },
+    {
+      "module": "std/dom",
+      "name": "UpdateNode",
+      "kind": "ctor",
+      "introduced": "v0.21.0"
+    },
+    {
+      "module": "std/dom",
+      "name": "applyBatch",
+      "kind": "func",
+      "introduced": "v0.21.0"
+    },
+    {
+      "module": "std/dom",
+      "name": "applyBatchResult",
+      "kind": "func",
+      "introduced": "v0.21.0"
+    },
+    {
+      "module": "std/dom",
+      "name": "applyPatch",
+      "kind": "func",
+      "introduced": "v0.21.0"
+    },
+    {
+      "module": "std/dom",
+      "name": "applyPatchResult",
+      "kind": "func",
+      "introduced": "v0.21.0"
+    },
+    {
+      "module": "std/dom",
+      "name": "subscribe",
+      "kind": "func",
+      "introduced": "v0.21.0"
+    },
+    {
+      "module": "std/embedding",
+      "name": "add_vectors",
+      "kind": "pure",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/embedding",
+      "name": "axpy",
+      "kind": "pure",
+      "introduced": "v0.45.0"
+    },
+    {
+      "module": "std/embedding",
+      "name": "cosine",
+      "kind": "pure",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/embedding",
+      "name": "cosine_encoded",
+      "kind": "pure",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/embedding",
+      "name": "decodeF32LE",
+      "kind": "pure",
+      "introduced": "v0.47.0"
+    },
+    {
+      "module": "std/embedding",
+      "name": "decodeF64LE",
+      "kind": "pure",
+      "introduced": "v0.47.0"
+    },
+    {
+      "module": "std/embedding",
+      "name": "dot",
+      "kind": "pure",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/embedding",
+      "name": "encodeF32LE",
+      "kind": "pure",
+      "introduced": "v0.47.0"
+    },
+    {
+      "module": "std/embedding",
+      "name": "encodeF64LE",
+      "kind": "pure",
+      "introduced": "v0.47.0"
+    },
+    {
+      "module": "std/embedding",
+      "name": "euclidean_distance",
+      "kind": "pure",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/embedding",
+      "name": "magnitude",
+      "kind": "pure",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/embedding",
+      "name": "normalize",
+      "kind": "pure",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/embedding",
+      "name": "scale",
+      "kind": "pure",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/env",
+      "name": "EnvError",
+      "kind": "type",
+      "introduced": "v0.4.0"
+    },
+    {
+      "module": "std/env",
+      "name": "NotAllowed",
+      "kind": "ctor",
+      "introduced": "v0.4.0"
+    },
+    {
+      "module": "std/env",
+      "name": "NotFound",
+      "kind": "ctor",
+      "introduced": "v0.4.0"
+    },
+    {
+      "module": "std/env",
+      "name": "getArgs",
+      "kind": "func",
+      "introduced": "v0.4.6"
+    },
+    {
+      "module": "std/env",
+      "name": "getEnv",
+      "kind": "func",
+      "introduced": "v0.4.0"
+    },
+    {
+      "module": "std/env",
+      "name": "getEnvOr",
+      "kind": "func",
+      "introduced": "v0.4.0"
+    },
+    {
+      "module": "std/env",
+      "name": "getPid",
+      "kind": "func",
+      "introduced": "v0.38.0"
+    },
+    {
+      "module": "std/env",
+      "name": "hasEnv",
+      "kind": "func",
+      "introduced": "v0.4.0"
+    },
+    {
+      "module": "std/extension",
+      "name": "requireWorkdirFile",
+      "kind": "func",
+      "introduced": "v0.18.11"
+    },
+    {
+      "module": "std/fs",
+      "name": "appendFile",
+      "kind": "func",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/fs",
+      "name": "appendFileBytes",
+      "kind": "func",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/fs",
+      "name": "appendFileResult",
+      "kind": "func",
+      "introduced": "v0.16.0"
+    },
+    {
+      "module": "std/fs",
+      "name": "exists",
+      "kind": "func",
+      "introduced": "v0.3.20",
+      "removed": "v0.4.0"
+    },
+    {
+      "module": "std/fs",
+      "name": "fileExists",
+      "kind": "func",
+      "introduced": "v0.4.0"
+    },
+    {
+      "module": "std/fs",
+      "name": "glob",
+      "kind": "func",
+      "introduced": "v0.39.0",
+      "removed": "v0.64.0",
+      "replacement": "walkWithSuffix"
+    },
+    {
+      "module": "std/fs",
+      "name": "isDir",
+      "kind": "func",
+      "introduced": "v0.10.0"
+    },
+    {
+      "module": "std/fs",
+      "name": "isFile",
+      "kind": "func",
+      "introduced": "v0.10.0"
+    },
+    {
+      "module": "std/fs",
+      "name": "listDir",
+      "kind": "func",
+      "introduced": "v0.9.2"
+    },
+    {
+      "module": "std/fs",
+      "name": "mkdir",
+      "kind": "func",
+      "introduced": "v0.10.0"
+    },
+    {
+      "module": "std/fs",
+      "name": "mkdirAll",
+      "kind": "func",
+      "introduced": "v0.10.0"
+    },
+    {
+      "module": "std/fs",
+      "name": "mkdirAllResult",
+      "kind": "func",
+      "introduced": "v0.16.0"
+    },
+    {
+      "module": "std/fs",
+      "name": "mkdirResult",
+      "kind": "func",
+      "introduced": "v0.38.0"
+    },
+    {
+      "module": "std/fs",
+      "name": "readFile",
+      "kind": "func",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/fs",
+      "name": "readFileBase64",
+      "kind": "func",
+      "introduced": "v0.60.3"
+    },
+    {
+      "module": "std/fs",
+      "name": "readFileBytes",
+      "kind": "func",
+      "introduced": "v0.7.3",
+      "removed": "v0.64.0",
+      "replacement": "readFileBase64"
+    },
+    {
+      "module": "std/fs",
+      "name": "readFileRaw",
+      "kind": "func",
+      "introduced": "v0.51.1"
+    },
+    {
+      "module": "std/fs",
+      "name": "readFileResult",
+      "kind": "func",
+      "introduced": "v0.16.0"
+    },
+    {
+      "module": "std/fs",
+      "name": "readLines",
+      "kind": "func",
+      "introduced": "v0.63.0"
+    },
+    {
+      "module": "std/fs",
+      "name": "readLinesResult",
+      "kind": "func",
+      "introduced": "v0.63.0"
+    },
+    {
+      "module": "std/fs",
+      "name": "removeDirResult",
+      "kind": "func",
+      "introduced": "v0.38.0"
+    },
+    {
+      "module": "std/fs",
+      "name": "removeFile",
+      "kind": "func",
+      "introduced": "v0.10.0"
+    },
+    {
+      "module": "std/fs",
+      "name": "removeFileResult",
+      "kind": "func",
+      "introduced": "v0.16.0"
+    },
+    {
+      "module": "std/fs",
+      "name": "renameFile",
+      "kind": "func",
+      "introduced": "v0.35.0"
+    },
+    {
+      "module": "std/fs",
+      "name": "renameFileResult",
+      "kind": "func",
+      "introduced": "v0.35.0"
+    },
+    {
+      "module": "std/fs",
+      "name": "walk",
+      "kind": "func",
+      "introduced": "v0.39.0"
+    },
+    {
+      "module": "std/fs",
+      "name": "walkWithSuffix",
+      "kind": "func",
+      "introduced": "v0.60.3"
+    },
+    {
+      "module": "std/fs",
+      "name": "writeFile",
+      "kind": "func",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/fs",
+      "name": "writeFileBytes",
+      "kind": "func",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/fs",
+      "name": "writeFileBytesResult",
+      "kind": "func",
+      "introduced": "v0.51.1"
+    },
+    {
+      "module": "std/fs",
+      "name": "writeFileResult",
+      "kind": "func",
+      "introduced": "v0.16.0"
+    },
+    {
+      "module": "std/fs",
+      "name": "writeLines",
+      "kind": "func",
+      "introduced": "v0.63.0"
+    },
+    {
+      "module": "std/fs",
+      "name": "writeLinesResult",
+      "kind": "func",
+      "introduced": "v0.63.0"
+    },
+    {
+      "module": "std/game",
+      "name": "delta_time",
+      "kind": "func",
+      "introduced": "v0.5.0"
+    },
+    {
+      "module": "std/game",
+      "name": "frame_count",
+      "kind": "func",
+      "introduced": "v0.5.0"
+    },
+    {
+      "module": "std/game",
+      "name": "total_time",
+      "kind": "func",
+      "introduced": "v0.5.0"
+    },
+    {
+      "module": "std/gzip",
+      "name": "compress",
+      "kind": "pure",
+      "introduced": "v0.12.0"
+    },
+    {
+      "module": "std/gzip",
+      "name": "decompress",
+      "kind": "pure",
+      "introduced": "v0.12.0"
+    },
+    {
+      "module": "std/gzip",
+      "name": "decompressFile",
+      "kind": "func",
+      "introduced": "v0.12.0"
+    },
+    {
+      "module": "std/html",
+      "name": "parse",
+      "kind": "pure",
+      "introduced": "v0.19.1"
+    },
+    {
+      "module": "std/html",
+      "name": "parseFragment",
+      "kind": "pure",
+      "introduced": "v0.19.1"
+    },
+    {
+      "module": "std/io",
+      "name": "eprint",
+      "kind": "func",
+      "introduced": "v0.60.3"
+    },
+    {
+      "module": "std/io",
+      "name": "eprintln",
+      "kind": "func",
+      "introduced": "v0.27.0"
+    },
+    {
+      "module": "std/io",
+      "name": "exit",
+      "kind": "func",
+      "introduced": "v0.10.1"
+    },
+    {
+      "module": "std/io",
+      "name": "flush",
+      "kind": "func",
+      "introduced": "v0.27.0"
+    },
+    {
+      "module": "std/io",
+      "name": "print",
+      "kind": "func",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/io",
+      "name": "printErr",
+      "kind": "func",
+      "introduced": "v0.27.0",
+      "removed": "v0.64.0",
+      "replacement": "eprint"
+    },
+    {
+      "module": "std/io",
+      "name": "println",
+      "kind": "func",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/io",
+      "name": "readLine",
+      "kind": "func",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/io",
+      "name": "readLineOpt",
+      "kind": "func",
+      "introduced": "v0.54.0"
+    },
+    {
+      "module": "std/io",
+      "name": "writeBytes",
+      "kind": "func",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/iter",
+      "name": "Continue",
+      "kind": "ctor",
+      "introduced": "v0.11.4"
+    },
+    {
+      "module": "std/iter",
+      "name": "FoldStep",
+      "kind": "type",
+      "introduced": "v0.11.4"
+    },
+    {
+      "module": "std/iter",
+      "name": "Stop",
+      "kind": "ctor",
+      "introduced": "v0.11.4"
+    },
+    {
+      "module": "std/iter",
+      "name": "fromFoldStep",
+      "kind": "pure",
+      "introduced": "v0.11.4"
+    },
+    {
+      "module": "std/iter",
+      "name": "isStop",
+      "kind": "pure",
+      "introduced": "v0.11.4"
+    },
+    {
+      "module": "std/json",
+      "name": "JArray",
+      "kind": "ctor",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/json",
+      "name": "JBool",
+      "kind": "ctor",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/json",
+      "name": "JInt",
+      "kind": "ctor",
+      "introduced": "v0.60.0"
+    },
+    {
+      "module": "std/json",
+      "name": "JNull",
+      "kind": "ctor",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/json",
+      "name": "JNumber",
+      "kind": "ctor",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/json",
+      "name": "JObject",
+      "kind": "ctor",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/json",
+      "name": "JString",
+      "kind": "ctor",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/json",
+      "name": "Json",
+      "kind": "type",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/json",
+      "name": "allNumbers",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/json",
+      "name": "allStrings",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/json",
+      "name": "asArray",
+      "kind": "func",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/json",
+      "name": "asBool",
+      "kind": "func",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/json",
+      "name": "asBoolLoose",
+      "kind": "func",
+      "introduced": "v0.30.0"
+    },
+    {
+      "module": "std/json",
+      "name": "asNumber",
+      "kind": "func",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/json",
+      "name": "asObject",
+      "kind": "func",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/json",
+      "name": "asString",
+      "kind": "func",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/json",
+      "name": "decode",
+      "kind": "func",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/json",
+      "name": "decodeFloatArray",
+      "kind": "pure",
+      "introduced": "v0.47.0"
+    },
+    {
+      "module": "std/json",
+      "name": "encode",
+      "kind": "func",
+      "introduced": "v0.3.22"
+    },
+    {
+      "module": "std/json",
+      "name": "filterNumbers",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/json",
+      "name": "filterStrings",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/json",
+      "name": "get",
+      "kind": "func",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/json",
+      "name": "getArray",
+      "kind": "func",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/json",
+      "name": "getBool",
+      "kind": "func",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/json",
+      "name": "getInt",
+      "kind": "func",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/json",
+      "name": "getNumber",
+      "kind": "func",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/json",
+      "name": "getNumberArray",
+      "kind": "func",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/json",
+      "name": "getNumberArrayOrEmpty",
+      "kind": "func",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/json",
+      "name": "getNumberArrayStrict",
+      "kind": "func",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/json",
+      "name": "getObject",
+      "kind": "func",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/json",
+      "name": "getOr",
+      "kind": "func",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/json",
+      "name": "getString",
+      "kind": "func",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/json",
+      "name": "getStringArray",
+      "kind": "func",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/json",
+      "name": "getStringArrayOrEmpty",
+      "kind": "func",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/json",
+      "name": "getStringArrayStrict",
+      "kind": "func",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/json",
+      "name": "has",
+      "kind": "func",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/json",
+      "name": "ja",
+      "kind": "func",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/json",
+      "name": "jb",
+      "kind": "func",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/json",
+      "name": "jint",
+      "kind": "pure",
+      "introduced": "v0.31.0"
+    },
+    {
+      "module": "std/json",
+      "name": "jn",
+      "kind": "func",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/json",
+      "name": "jnum",
+      "kind": "func",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/json",
+      "name": "jo",
+      "kind": "func",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/json",
+      "name": "js",
+      "kind": "func",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/json",
+      "name": "keys",
+      "kind": "func",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/json",
+      "name": "kv",
+      "kind": "func",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/json",
+      "name": "repair",
+      "kind": "func",
+      "introduced": "v0.7.3"
+    },
+    {
+      "module": "std/json",
+      "name": "values",
+      "kind": "func",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/jwt",
+      "name": "checkAudience",
+      "kind": "pure",
+      "introduced": "v0.10.0"
+    },
+    {
+      "module": "std/jwt",
+      "name": "checkIssuer",
+      "kind": "pure",
+      "introduced": "v0.10.0"
+    },
+    {
+      "module": "std/jwt",
+      "name": "decodeJWT",
+      "kind": "pure",
+      "introduced": "v0.10.0"
+    },
+    {
+      "module": "std/jwt",
+      "name": "isExpired",
+      "kind": "pure",
+      "introduced": "v0.10.0"
+    },
+    {
+      "module": "std/jwt",
+      "name": "verifyRS256",
+      "kind": "pure",
+      "introduced": "v0.10.0"
+    },
+    {
+      "module": "std/jwt",
+      "name": "verifyWithJWKS",
+      "kind": "pure",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/jwt",
+      "name": "verifyWithKid",
+      "kind": "pure",
+      "introduced": "v0.10.0"
+    },
+    {
+      "module": "std/list",
+      "name": "all",
+      "kind": "pure",
+      "introduced": "v0.62.0"
+    },
+    {
+      "module": "std/list",
+      "name": "any",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/list",
+      "name": "chunk",
+      "kind": "pure",
+      "introduced": "v0.62.3"
+    },
+    {
+      "module": "std/list",
+      "name": "concat",
+      "kind": "pure",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/list",
+      "name": "contains",
+      "kind": "pure",
+      "introduced": "v0.38.0"
+    },
+    {
+      "module": "std/list",
+      "name": "dedup",
+      "kind": "pure",
+      "introduced": "v0.9.2"
+    },
+    {
+      "module": "std/list",
+      "name": "difference",
+      "kind": "pure",
+      "introduced": "v0.9.2"
+    },
+    {
+      "module": "std/list",
+      "name": "drop",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/list",
+      "name": "dropWhile",
+      "kind": "pure",
+      "introduced": "v0.61.0"
+    },
+    {
+      "module": "std/list",
+      "name": "enumerate",
+      "kind": "pure",
+      "introduced": "v0.62.0"
+    },
+    {
+      "module": "std/list",
+      "name": "filter",
+      "kind": "pure",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/list",
+      "name": "filterE",
+      "kind": "func",
+      "introduced": "v0.7.3"
+    },
+    {
+      "module": "std/list",
+      "name": "filterMap",
+      "kind": "pure",
+      "introduced": "v0.62.0"
+    },
+    {
+      "module": "std/list",
+      "name": "find",
+      "kind": "pure",
+      "introduced": "v0.62.0"
+    },
+    {
+      "module": "std/list",
+      "name": "findIndex",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/list",
+      "name": "flatMap",
+      "kind": "pure",
+      "introduced": "v0.7.3"
+    },
+    {
+      "module": "std/list",
+      "name": "flatMapE",
+      "kind": "func",
+      "introduced": "v0.7.3"
+    },
+    {
+      "module": "std/list",
+      "name": "foldl",
+      "kind": "pure",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/list",
+      "name": "foldlE",
+      "kind": "func",
+      "introduced": "v0.7.3"
+    },
+    {
+      "module": "std/list",
+      "name": "foldr",
+      "kind": "pure",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/list",
+      "name": "forEachE",
+      "kind": "func",
+      "introduced": "v0.7.3"
+    },
+    {
+      "module": "std/list",
+      "name": "groupBy",
+      "kind": "pure",
+      "introduced": "v0.62.3"
+    },
+    {
+      "module": "std/list",
+      "name": "head",
+      "kind": "pure",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/list",
+      "name": "headOr",
+      "kind": "pure",
+      "introduced": "v0.60.3"
+    },
+    {
+      "module": "std/list",
+      "name": "head_or",
+      "kind": "pure",
+      "introduced": "v0.27.0",
+      "removed": "v0.64.0",
+      "replacement": "headOr"
+    },
+    {
+      "module": "std/list",
+      "name": "intersect",
+      "kind": "pure",
+      "introduced": "v0.9.2"
+    },
+    {
+      "module": "std/list",
+      "name": "last",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/list",
+      "name": "lastOr",
+      "kind": "pure",
+      "introduced": "v0.60.3"
+    },
+    {
+      "module": "std/list",
+      "name": "last_or",
+      "kind": "pure",
+      "introduced": "v0.27.0",
+      "removed": "v0.64.0",
+      "replacement": "lastOr"
+    },
+    {
+      "module": "std/list",
+      "name": "length",
+      "kind": "pure",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/list",
+      "name": "map",
+      "kind": "pure",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/list",
+      "name": "mapAccumL",
+      "kind": "pure",
+      "introduced": "v0.51.1"
+    },
+    {
+      "module": "std/list",
+      "name": "mapE",
+      "kind": "func",
+      "introduced": "v0.7.3"
+    },
+    {
+      "module": "std/list",
+      "name": "maximumFloat",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/list",
+      "name": "maximumInt",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/list",
+      "name": "maximumString",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/list",
+      "name": "member",
+      "kind": "pure",
+      "introduced": "v0.9.2",
+      "removed": "v0.64.0",
+      "replacement": "contains"
+    },
+    {
+      "module": "std/list",
+      "name": "minimumFloat",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/list",
+      "name": "minimumInt",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/list",
+      "name": "minimumString",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/list",
+      "name": "nth",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/list",
+      "name": "nthOr",
+      "kind": "pure",
+      "introduced": "v0.60.3"
+    },
+    {
+      "module": "std/list",
+      "name": "nth_or",
+      "kind": "pure",
+      "introduced": "v0.27.0",
+      "removed": "v0.64.0",
+      "replacement": "nthOr"
+    },
+    {
+      "module": "std/list",
+      "name": "partition",
+      "kind": "pure",
+      "introduced": "v0.62.0"
+    },
+    {
+      "module": "std/list",
+      "name": "range",
+      "kind": "pure",
+      "introduced": "v0.45.0"
+    },
+    {
+      "module": "std/list",
+      "name": "reverse",
+      "kind": "pure",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/list",
+      "name": "sortBy",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/list",
+      "name": "span",
+      "kind": "pure",
+      "introduced": "v0.62.3"
+    },
+    {
+      "module": "std/list",
+      "name": "tail",
+      "kind": "pure",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/list",
+      "name": "take",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/list",
+      "name": "takeFlatMap",
+      "kind": "pure",
+      "introduced": "v0.33.1"
+    },
+    {
+      "module": "std/list",
+      "name": "takeMap",
+      "kind": "pure",
+      "introduced": "v0.33.1"
+    },
+    {
+      "module": "std/list",
+      "name": "takeWhile",
+      "kind": "pure",
+      "introduced": "v0.61.0"
+    },
+    {
+      "module": "std/list",
+      "name": "union",
+      "kind": "pure",
+      "introduced": "v0.9.2"
+    },
+    {
+      "module": "std/list",
+      "name": "zip",
+      "kind": "pure",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/list",
+      "name": "zipWith",
+      "kind": "pure",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/map",
+      "name": "empty",
+      "kind": "pure",
+      "introduced": "v0.10.1"
+    },
+    {
+      "module": "std/map",
+      "name": "filter",
+      "kind": "pure",
+      "introduced": "v0.62.3"
+    },
+    {
+      "module": "std/map",
+      "name": "fromList",
+      "kind": "pure",
+      "introduced": "v0.10.1"
+    },
+    {
+      "module": "std/map",
+      "name": "getOrElse",
+      "kind": "pure",
+      "introduced": "v0.62.0"
+    },
+    {
+      "module": "std/map",
+      "name": "insert",
+      "kind": "pure",
+      "introduced": "v0.10.1"
+    },
+    {
+      "module": "std/map",
+      "name": "keys",
+      "kind": "pure",
+      "introduced": "v0.10.1"
+    },
+    {
+      "module": "std/map",
+      "name": "lookup",
+      "kind": "pure",
+      "introduced": "v0.10.1"
+    },
+    {
+      "module": "std/map",
+      "name": "mapValues",
+      "kind": "pure",
+      "introduced": "v0.62.3"
+    },
+    {
+      "module": "std/map",
+      "name": "member",
+      "kind": "pure",
+      "introduced": "v0.10.1"
+    },
+    {
+      "module": "std/map",
+      "name": "remove",
+      "kind": "pure",
+      "introduced": "v0.10.1"
+    },
+    {
+      "module": "std/map",
+      "name": "size",
+      "kind": "pure",
+      "introduced": "v0.10.1"
+    },
+    {
+      "module": "std/map",
+      "name": "toList",
+      "kind": "pure",
+      "introduced": "v0.10.1"
+    },
+    {
+      "module": "std/map",
+      "name": "update",
+      "kind": "pure",
+      "introduced": "v0.62.3"
+    },
+    {
+      "module": "std/map",
+      "name": "values",
+      "kind": "pure",
+      "introduced": "v0.10.1"
+    },
+    {
+      "module": "std/math",
+      "name": "E",
+      "kind": "pure",
+      "introduced": "v0.5.9"
+    },
+    {
+      "module": "std/math",
+      "name": "PI",
+      "kind": "pure",
+      "introduced": "v0.5.9"
+    },
+    {
+      "module": "std/math",
+      "name": "absFloat",
+      "kind": "pure",
+      "introduced": "v0.60.3"
+    },
+    {
+      "module": "std/math",
+      "name": "absInt",
+      "kind": "pure",
+      "introduced": "v0.60.3"
+    },
+    {
+      "module": "std/math",
+      "name": "abs_Float",
+      "kind": "pure",
+      "introduced": "v0.5.9",
+      "removed": "v0.64.0",
+      "replacement": "absFloat"
+    },
+    {
+      "module": "std/math",
+      "name": "abs_Int",
+      "kind": "pure",
+      "introduced": "v0.5.9",
+      "removed": "v0.64.0",
+      "replacement": "absInt"
+    },
+    {
+      "module": "std/math",
+      "name": "acos",
+      "kind": "pure",
+      "introduced": "v0.5.9"
+    },
+    {
+      "module": "std/math",
+      "name": "asin",
+      "kind": "pure",
+      "introduced": "v0.5.9"
+    },
+    {
+      "module": "std/math",
+      "name": "atan",
+      "kind": "pure",
+      "introduced": "v0.5.9"
+    },
+    {
+      "module": "std/math",
+      "name": "atan2",
+      "kind": "pure",
+      "introduced": "v0.5.9"
+    },
+    {
+      "module": "std/math",
+      "name": "bitwiseOr",
+      "kind": "pure",
+      "introduced": "v0.33.1"
+    },
+    {
+      "module": "std/math",
+      "name": "ceil",
+      "kind": "pure",
+      "introduced": "v0.5.9"
+    },
+    {
+      "module": "std/math",
+      "name": "clampInt",
+      "kind": "pure",
+      "introduced": "v1.0.0"
+    },
+    {
+      "module": "std/math",
+      "name": "cos",
+      "kind": "pure",
+      "introduced": "v0.5.9"
+    },
+    {
+      "module": "std/math",
+      "name": "exp",
+      "kind": "pure",
+      "introduced": "v0.5.9"
+    },
+    {
+      "module": "std/math",
+      "name": "floatToInt",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/math",
+      "name": "floor",
+      "kind": "pure",
+      "introduced": "v0.5.9"
+    },
+    {
+      "module": "std/math",
+      "name": "intToFloat",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/math",
+      "name": "isNaN",
+      "kind": "pure",
+      "introduced": "v0.44.0"
+    },
+    {
+      "module": "std/math",
+      "name": "log",
+      "kind": "pure",
+      "introduced": "v0.5.9"
+    },
+    {
+      "module": "std/math",
+      "name": "log10",
+      "kind": "pure",
+      "introduced": "v0.5.9"
+    },
+    {
+      "module": "std/math",
+      "name": "maxInt",
+      "kind": "pure",
+      "introduced": "v1.0.0"
+    },
+    {
+      "module": "std/math",
+      "name": "minInt",
+      "kind": "pure",
+      "introduced": "v1.0.0"
+    },
+    {
+      "module": "std/math",
+      "name": "pow",
+      "kind": "pure",
+      "introduced": "v0.5.9"
+    },
+    {
+      "module": "std/math",
+      "name": "round",
+      "kind": "pure",
+      "introduced": "v0.5.9"
+    },
+    {
+      "module": "std/math",
+      "name": "shiftRightLogical",
+      "kind": "pure",
+      "introduced": "v0.51.1"
+    },
+    {
+      "module": "std/math",
+      "name": "sin",
+      "kind": "pure",
+      "introduced": "v0.5.9"
+    },
+    {
+      "module": "std/math",
+      "name": "sqrt",
+      "kind": "pure",
+      "introduced": "v0.5.9"
+    },
+    {
+      "module": "std/math",
+      "name": "tan",
+      "kind": "pure",
+      "introduced": "v0.5.9"
+    },
+    {
+      "module": "std/net",
+      "name": "BodyTooLarge",
+      "kind": "ctor",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/net",
+      "name": "DisallowedHost",
+      "kind": "ctor",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/net",
+      "name": "HttpResponse",
+      "kind": "type",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/net",
+      "name": "InvalidHeader",
+      "kind": "ctor",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/net",
+      "name": "NetError",
+      "kind": "type",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/net",
+      "name": "Transport",
+      "kind": "ctor",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/net",
+      "name": "Url",
+      "kind": "type",
+      "introduced": "v0.30.0"
+    },
+    {
+      "module": "std/net",
+      "name": "httpGet",
+      "kind": "func",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/net",
+      "name": "httpPost",
+      "kind": "func",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/net",
+      "name": "httpRequest",
+      "kind": "func",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/net",
+      "name": "httpRequestBytes",
+      "kind": "func",
+      "introduced": "v0.19.0"
+    },
+    {
+      "module": "std/net",
+      "name": "httpRequestBytesWith",
+      "kind": "func",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/net",
+      "name": "httpRequestWith",
+      "kind": "func",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/net",
+      "name": "parseQuery",
+      "kind": "func",
+      "introduced": "v0.30.0"
+    },
+    {
+      "module": "std/net",
+      "name": "parseUrl",
+      "kind": "func",
+      "introduced": "v0.30.0"
+    },
+    {
+      "module": "std/net",
+      "name": "urlEncode",
+      "kind": "func",
+      "introduced": "v0.19.2"
+    },
+    {
+      "module": "std/net",
+      "name": "urlEncodeForm",
+      "kind": "func",
+      "introduced": "v0.19.2"
+    },
+    {
+      "module": "std/option",
+      "name": "None",
+      "kind": "ctor",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/option",
+      "name": "Option",
+      "kind": "type",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/option",
+      "name": "Some",
+      "kind": "ctor",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/option",
+      "name": "filter",
+      "kind": "pure",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/option",
+      "name": "flatMap",
+      "kind": "pure",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/option",
+      "name": "getOrElse",
+      "kind": "pure",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/option",
+      "name": "isNone",
+      "kind": "pure",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/option",
+      "name": "isSome",
+      "kind": "pure",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/option",
+      "name": "map",
+      "kind": "pure",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/package",
+      "name": "assetPath",
+      "kind": "func",
+      "introduced": "v0.18.11"
+    },
+    {
+      "module": "std/process",
+      "name": "AbnormalExit",
+      "kind": "ctor",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/process",
+      "name": "ExecOptions",
+      "kind": "type",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/process",
+      "name": "NotAllowed",
+      "kind": "ctor",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/process",
+      "name": "NotFound",
+      "kind": "ctor",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/process",
+      "name": "OutputLimitExceeded",
+      "kind": "ctor",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/process",
+      "name": "PermissionDenied",
+      "kind": "ctor",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/process",
+      "name": "ProcessEnvVar",
+      "kind": "type",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/process",
+      "name": "ProcessError",
+      "kind": "type",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/process",
+      "name": "ProcessHandle",
+      "kind": "type",
+      "introduced": "v0.9.0"
+    },
+    {
+      "module": "std/process",
+      "name": "ProcessOutput",
+      "kind": "type",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/process",
+      "name": "SpawnFailed",
+      "kind": "ctor",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/process",
+      "name": "Timeout",
+      "kind": "ctor",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/process",
+      "name": "WorkerCancelError",
+      "kind": "type",
+      "introduced": "v0.54.4"
+    },
+    {
+      "module": "std/process",
+      "name": "WorkerCancelFailed",
+      "kind": "ctor",
+      "introduced": "v0.54.4"
+    },
+    {
+      "module": "std/process",
+      "name": "WorkerCancelTimedOut",
+      "kind": "ctor",
+      "introduced": "v0.54.4"
+    },
+    {
+      "module": "std/process",
+      "name": "WorkerCancelUnsupported",
+      "kind": "ctor",
+      "introduced": "v0.54.4"
+    },
+    {
+      "module": "std/process",
+      "name": "WorkerHandleInvalid",
+      "kind": "ctor",
+      "introduced": "v0.54.4"
+    },
+    {
+      "module": "std/process",
+      "name": "cancelProcess",
+      "kind": "func",
+      "introduced": "v0.54.4"
+    },
+    {
+      "module": "std/process",
+      "name": "closeProcessStdin",
+      "kind": "func",
+      "introduced": "v0.9.0"
+    },
+    {
+      "module": "std/process",
+      "name": "exec",
+      "kind": "func",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/process",
+      "name": "execWith",
+      "kind": "func",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/process",
+      "name": "spawnProcess",
+      "kind": "func",
+      "introduced": "v0.9.0"
+    },
+    {
+      "module": "std/process",
+      "name": "spawnProcessResult",
+      "kind": "func",
+      "introduced": "v0.54.10"
+    },
+    {
+      "module": "std/process",
+      "name": "writeProcessStdin",
+      "kind": "func",
+      "introduced": "v0.9.0"
+    },
+    {
+      "module": "std/rand",
+      "name": "randBool",
+      "kind": "func",
+      "introduced": "v0.60.3"
+    },
+    {
+      "module": "std/rand",
+      "name": "randFloat",
+      "kind": "func",
+      "introduced": "v0.60.3"
+    },
+    {
+      "module": "std/rand",
+      "name": "randInt",
+      "kind": "func",
+      "introduced": "v0.60.3"
+    },
+    {
+      "module": "std/rand",
+      "name": "randSeed",
+      "kind": "func",
+      "introduced": "v0.60.3"
+    },
+    {
+      "module": "std/rand",
+      "name": "rand_bool",
+      "kind": "func",
+      "introduced": "v0.5.0",
+      "removed": "v0.64.0",
+      "replacement": "randBool"
+    },
+    {
+      "module": "std/rand",
+      "name": "rand_float",
+      "kind": "func",
+      "introduced": "v0.5.0",
+      "removed": "v0.64.0",
+      "replacement": "randFloat"
+    },
+    {
+      "module": "std/rand",
+      "name": "rand_int",
+      "kind": "func",
+      "introduced": "v0.5.0",
+      "removed": "v0.64.0",
+      "replacement": "randInt"
+    },
+    {
+      "module": "std/rand",
+      "name": "rand_seed",
+      "kind": "func",
+      "introduced": "v0.5.0",
+      "removed": "v0.64.0",
+      "replacement": "randSeed"
+    },
+    {
+      "module": "std/rand",
+      "name": "uuid4",
+      "kind": "func",
+      "introduced": "v0.10.0"
+    },
+    {
+      "module": "std/regex",
+      "name": "Regex",
+      "kind": "type",
+      "introduced": "v0.30.0"
+    },
+    {
+      "module": "std/regex",
+      "name": "RegexMatch",
+      "kind": "type",
+      "introduced": "v0.30.0"
+    },
+    {
+      "module": "std/regex",
+      "name": "compile",
+      "kind": "pure",
+      "introduced": "v0.30.0"
+    },
+    {
+      "module": "std/regex",
+      "name": "findAll",
+      "kind": "pure",
+      "introduced": "v0.30.0"
+    },
+    {
+      "module": "std/regex",
+      "name": "findFirst",
+      "kind": "pure",
+      "introduced": "v0.30.0"
+    },
+    {
+      "module": "std/regex",
+      "name": "isMatch",
+      "kind": "pure",
+      "introduced": "v0.30.0"
+    },
+    {
+      "module": "std/regex",
+      "name": "replaceAll",
+      "kind": "pure",
+      "introduced": "v0.30.0"
+    },
+    {
+      "module": "std/regex",
+      "name": "split",
+      "kind": "pure",
+      "introduced": "v0.30.0"
+    },
+    {
+      "module": "std/result",
+      "name": "Err",
+      "kind": "ctor",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/result",
+      "name": "Ok",
+      "kind": "ctor",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/result",
+      "name": "Result",
+      "kind": "type",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/result",
+      "name": "collect",
+      "kind": "pure",
+      "introduced": "v1.0.0"
+    },
+    {
+      "module": "std/result",
+      "name": "flatMap",
+      "kind": "pure",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/result",
+      "name": "fromOption",
+      "kind": "pure",
+      "introduced": "v0.62.0"
+    },
+    {
+      "module": "std/result",
+      "name": "getOrElse",
+      "kind": "pure",
+      "introduced": "v0.62.0"
+    },
+    {
+      "module": "std/result",
+      "name": "isErr",
+      "kind": "pure",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/result",
+      "name": "isOk",
+      "kind": "pure",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/result",
+      "name": "map",
+      "kind": "pure",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/result",
+      "name": "mapErr",
+      "kind": "pure",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/result",
+      "name": "mapResult",
+      "kind": "pure",
+      "introduced": "v1.0.0"
+    },
+    {
+      "module": "std/result",
+      "name": "toOption",
+      "kind": "pure",
+      "introduced": "v0.62.0"
+    },
+    {
+      "module": "std/result",
+      "name": "unwrap",
+      "kind": "pure",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/secret",
+      "name": "secret",
+      "kind": "func",
+      "introduced": "v0.26.0"
+    },
+    {
+      "module": "std/sem",
+      "name": "CASConflict",
+      "kind": "ctor",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/sem",
+      "name": "CASSuccess",
+      "kind": "ctor",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/sem",
+      "name": "UpdateResult",
+      "kind": "type",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/sem",
+      "name": "bump_version",
+      "kind": "pure",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/sem",
+      "name": "count_frames",
+      "kind": "func",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/sem",
+      "name": "create_or_update_frame",
+      "kind": "func",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/sem",
+      "name": "decode_frame",
+      "kind": "pure",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/sem",
+      "name": "delete_frame_ns",
+      "kind": "func",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/sem",
+      "name": "encode_frame",
+      "kind": "pure",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/sem",
+      "name": "find_similar",
+      "kind": "func",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/sem",
+      "name": "find_similar_bounded",
+      "kind": "func",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/sem",
+      "name": "get_simhash",
+      "kind": "pure",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/sem",
+      "name": "has_embedding",
+      "kind": "pure",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/sem",
+      "name": "is_newer",
+      "kind": "pure",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/sem",
+      "name": "is_similar",
+      "kind": "pure",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/sem",
+      "name": "list_namespaces",
+      "kind": "func",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/sem",
+      "name": "load_frame",
+      "kind": "func",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/sem",
+      "name": "make_frame",
+      "kind": "func",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/sem",
+      "name": "make_frame_at",
+      "kind": "pure",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/sem",
+      "name": "resolve_best_match",
+      "kind": "func",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/sem",
+      "name": "resolve_best_match_threshold",
+      "kind": "func",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/sem",
+      "name": "store_frame",
+      "kind": "func",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/sem",
+      "name": "store_frame_ns",
+      "kind": "func",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/sem",
+      "name": "update_frame",
+      "kind": "func",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/sem",
+      "name": "validate_namespace",
+      "kind": "pure",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/sem",
+      "name": "with_embedding",
+      "kind": "pure",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/set",
+      "name": "Set",
+      "kind": "type",
+      "introduced": "v0.55.0"
+    },
+    {
+      "module": "std/set",
+      "name": "difference",
+      "kind": "pure",
+      "introduced": "v0.55.0"
+    },
+    {
+      "module": "std/set",
+      "name": "empty",
+      "kind": "pure",
+      "introduced": "v0.55.0"
+    },
+    {
+      "module": "std/set",
+      "name": "fromList",
+      "kind": "pure",
+      "introduced": "v0.55.0"
+    },
+    {
+      "module": "std/set",
+      "name": "insert",
+      "kind": "pure",
+      "introduced": "v0.55.0"
+    },
+    {
+      "module": "std/set",
+      "name": "intersect",
+      "kind": "pure",
+      "introduced": "v0.55.0"
+    },
+    {
+      "module": "std/set",
+      "name": "member",
+      "kind": "pure",
+      "introduced": "v0.55.0"
+    },
+    {
+      "module": "std/set",
+      "name": "remove",
+      "kind": "pure",
+      "introduced": "v0.55.0"
+    },
+    {
+      "module": "std/set",
+      "name": "size",
+      "kind": "pure",
+      "introduced": "v0.55.0"
+    },
+    {
+      "module": "std/set",
+      "name": "toList",
+      "kind": "pure",
+      "introduced": "v0.55.0"
+    },
+    {
+      "module": "std/set",
+      "name": "union",
+      "kind": "pure",
+      "introduced": "v0.55.0"
+    },
+    {
+      "module": "std/sharedindex",
+      "name": "delete",
+      "kind": "func",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/sharedindex",
+      "name": "entryCount",
+      "kind": "func",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/sharedindex",
+      "name": "findByEmbedding",
+      "kind": "func",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/sharedindex",
+      "name": "findSimhash",
+      "kind": "func",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/sharedindex",
+      "name": "namespaces",
+      "kind": "func",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/sharedindex",
+      "name": "upsert",
+      "kind": "func",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/sharedindex",
+      "name": "upsertWithEmbedding",
+      "kind": "func",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/sharedmem",
+      "name": "cas",
+      "kind": "func",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/sharedmem",
+      "name": "delete",
+      "kind": "func",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/sharedmem",
+      "name": "get",
+      "kind": "func",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/sharedmem",
+      "name": "get_or",
+      "kind": "func",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/sharedmem",
+      "name": "has_key",
+      "kind": "func",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/sharedmem",
+      "name": "keys",
+      "kind": "func",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/sharedmem",
+      "name": "put",
+      "kind": "func",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/sharedmem",
+      "name": "put_if_absent",
+      "kind": "func",
+      "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/simhash",
+      "name": "hammingDistance",
+      "kind": "pure",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/simhash",
+      "name": "simhash",
+      "kind": "pure",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/smoke",
+      "name": "dispatchAllTools",
+      "kind": "func",
+      "introduced": "v0.18.11"
+    },
+    {
+      "module": "std/smoke",
+      "name": "dispatchTool",
+      "kind": "func",
+      "introduced": "v0.18.11"
+    },
+    {
+      "module": "std/smoke",
+      "name": "okSuite",
+      "kind": "func",
+      "introduced": "v0.18.11"
+    },
+    {
+      "module": "std/stream",
+      "name": "AllSourcesClosed",
+      "kind": "ctor",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/stream",
+      "name": "Bin",
+      "kind": "ctor",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/stream",
+      "name": "Binary",
+      "kind": "ctor",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/stream",
+      "name": "BudgetExhausted",
+      "kind": "ctor",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/stream",
+      "name": "Closed",
+      "kind": "ctor",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/stream",
+      "name": "Closing",
+      "kind": "ctor",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/stream",
+      "name": "Connecting",
+      "kind": "ctor",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/stream",
+      "name": "ConnectionFailed",
+      "kind": "ctor",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/stream",
+      "name": "HandlerError",
+      "kind": "ctor",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/stream",
+      "name": "HandlerStopped",
+      "kind": "ctor",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/stream",
+      "name": "IdleTimedOut",
+      "kind": "ctor",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/stream",
+      "name": "MaxDurationReached",
+      "kind": "ctor",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/stream",
+      "name": "Message",
+      "kind": "ctor",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/stream",
+      "name": "MessageTooLarge",
+      "kind": "ctor",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/stream",
+      "name": "Open",
+      "kind": "ctor",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/stream",
+      "name": "Opened",
+      "kind": "ctor",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/stream",
+      "name": "Ping",
+      "kind": "ctor",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/stream",
+      "name": "ProcessExited",
+      "kind": "ctor",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/stream",
+      "name": "ProtocolError",
+      "kind": "ctor",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/stream",
+      "name": "SSEData",
+      "kind": "ctor",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/stream",
+      "name": "SelectOptions",
+      "kind": "type",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/stream",
+      "name": "SelectStopReason",
+      "kind": "type",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/stream",
+      "name": "SourceBytes",
+      "kind": "ctor",
+      "introduced": "v0.9.0"
+    },
+    {
+      "module": "std/stream",
+      "name": "SourceText",
+      "kind": "ctor",
+      "introduced": "v0.9.0"
+    },
+    {
+      "module": "std/stream",
+      "name": "StreamClosed",
+      "kind": "ctor",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/stream",
+      "name": "StreamConfig",
+      "kind": "type",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/stream",
+      "name": "StreamConn",
+      "kind": "type",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/stream",
+      "name": "StreamError",
+      "kind": "ctor",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/stream",
+      "name": "StreamErrorKind",
+      "kind": "type",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/stream",
+      "name": "StreamEvent",
+      "kind": "type",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/stream",
+      "name": "StreamHeader",
+      "kind": "type",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/stream",
+      "name": "StreamMessage",
+      "kind": "type",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/stream",
+      "name": "StreamResponse",
+      "kind": "type",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/stream",
+      "name": "StreamSource",
+      "kind": "type",
+      "introduced": "v0.9.0"
+    },
+    {
+      "module": "std/stream",
+      "name": "StreamStatus",
+      "kind": "type",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/stream",
+      "name": "Text",
+      "kind": "ctor",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/stream",
+      "name": "Timeout",
+      "kind": "ctor",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/stream",
+      "name": "asyncExecProcess",
+      "kind": "func",
+      "introduced": "v0.9.0"
+    },
+    {
+      "module": "std/stream",
+      "name": "asyncExecProcessLines",
+      "kind": "func",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/stream",
+      "name": "asyncExecProcessStream",
+      "kind": "func",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/stream",
+      "name": "asyncReadStdinLines",
+      "kind": "func",
+      "introduced": "v0.9.0"
+    },
+    {
+      "module": "std/stream",
+      "name": "cancelProcessSource",
+      "kind": "func",
+      "introduced": "v0.54.4"
+    },
+    {
+      "module": "std/stream",
+      "name": "connect",
+      "kind": "func",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/stream",
+      "name": "defaultConfig",
+      "kind": "pure",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/stream",
+      "name": "disconnect",
+      "kind": "func",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/stream",
+      "name": "httpStreamPost",
+      "kind": "func",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/stream",
+      "name": "ndjsonPost",
+      "kind": "func",
+      "introduced": "v0.22.0"
+    },
+    {
+      "module": "std/stream",
+      "name": "onEvent",
+      "kind": "func",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/stream",
+      "name": "runEventLoop",
+      "kind": "func",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/stream",
+      "name": "selectEvents",
+      "kind": "func",
+      "introduced": "v0.9.0"
+    },
+    {
+      "module": "std/stream",
+      "name": "selectEventsWith",
+      "kind": "func",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/stream",
+      "name": "sourceOfConn",
+      "kind": "func",
+      "introduced": "v0.9.0"
+    },
+    {
+      "module": "std/stream",
+      "name": "sseConnect",
+      "kind": "func",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/stream",
+      "name": "ssePost",
+      "kind": "func",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/stream",
+      "name": "sseResponse",
+      "kind": "func",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/stream",
+      "name": "status",
+      "kind": "func",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/stream",
+      "name": "transmit",
+      "kind": "func",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/stream",
+      "name": "transmitBinary",
+      "kind": "func",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/stream",
+      "name": "withSSE",
+      "kind": "func",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/stream",
+      "name": "withStream",
+      "kind": "func",
+      "introduced": "v0.8.1"
+    },
+    {
+      "module": "std/stream/bridge",
+      "name": "BridgeEnd",
+      "kind": "type",
+      "introduced": "v0.44.0"
+    },
+    {
+      "module": "std/stream/bridge",
+      "name": "BridgeFrame",
+      "kind": "type",
+      "introduced": "v0.44.0"
+    },
+    {
+      "module": "std/stream/bridge",
+      "name": "ClientBin",
+      "kind": "ctor",
+      "introduced": "v0.44.0"
+    },
+    {
+      "module": "std/stream/bridge",
+      "name": "ClientClosed",
+      "kind": "ctor",
+      "introduced": "v0.44.0"
+    },
+    {
+      "module": "std/stream/bridge",
+      "name": "ClientText",
+      "kind": "ctor",
+      "introduced": "v0.44.0"
+    },
+    {
+      "module": "std/stream/bridge",
+      "name": "CloseBridge",
+      "kind": "ctor",
+      "introduced": "v0.44.0"
+    },
+    {
+      "module": "std/stream/bridge",
+      "name": "ClosedByVerdict",
+      "kind": "ctor",
+      "introduced": "v0.44.0"
+    },
+    {
+      "module": "std/stream/bridge",
+      "name": "Drop",
+      "kind": "ctor",
+      "introduced": "v0.44.0"
+    },
+    {
+      "module": "std/stream/bridge",
+      "name": "Forward",
+      "kind": "ctor",
+      "introduced": "v0.44.0"
+    },
+    {
+      "module": "std/stream/bridge",
+      "name": "ReplaceBin",
+      "kind": "ctor",
+      "introduced": "v0.44.0"
+    },
+    {
+      "module": "std/stream/bridge",
+      "name": "ReplaceText",
+      "kind": "ctor",
+      "introduced": "v0.44.0"
+    },
+    {
+      "module": "std/stream/bridge",
+      "name": "StepFailed",
+      "kind": "ctor",
+      "introduced": "v0.44.0"
+    },
+    {
+      "module": "std/stream/bridge",
+      "name": "TimedOut",
+      "kind": "ctor",
+      "introduced": "v0.44.0"
+    },
+    {
+      "module": "std/stream/bridge",
+      "name": "UpBin",
+      "kind": "ctor",
+      "introduced": "v0.44.0"
+    },
+    {
+      "module": "std/stream/bridge",
+      "name": "UpText",
+      "kind": "ctor",
+      "introduced": "v0.44.0"
+    },
+    {
+      "module": "std/stream/bridge",
+      "name": "UpstreamClosed",
+      "kind": "ctor",
+      "introduced": "v0.44.0"
+    },
+    {
+      "module": "std/stream/bridge",
+      "name": "Verdict",
+      "kind": "type",
+      "introduced": "v0.44.0"
+    },
+    {
+      "module": "std/stream/bridge",
+      "name": "bridge",
+      "kind": "func",
+      "introduced": "v0.44.0"
+    },
+    {
+      "module": "std/string",
+      "name": "charAt",
+      "kind": "pure",
+      "introduced": "v0.9.2"
+    },
+    {
+      "module": "std/string",
+      "name": "charAtOpt",
+      "kind": "pure",
+      "introduced": "v0.35.0"
+    },
+    {
+      "module": "std/string",
+      "name": "charAtOr",
+      "kind": "pure",
+      "introduced": "v0.60.3"
+    },
+    {
+      "module": "std/string",
+      "name": "charAt_or",
+      "kind": "pure",
+      "introduced": "v0.35.0",
+      "removed": "v0.64.0",
+      "replacement": "charAtOr"
+    },
+    {
+      "module": "std/string",
+      "name": "charCode",
+      "kind": "pure",
+      "introduced": "v0.10.1"
+    },
+    {
+      "module": "std/string",
+      "name": "chars",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/string",
+      "name": "compare",
+      "kind": "pure",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/string",
+      "name": "concat",
+      "kind": "pure",
+      "introduced": "v0.13.0"
+    },
+    {
+      "module": "std/string",
+      "name": "contains",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/string",
+      "name": "decodeQuotedPrintable",
+      "kind": "pure",
+      "introduced": "v0.10.4"
+    },
+    {
+      "module": "std/string",
+      "name": "endsWith",
+      "kind": "pure",
+      "introduced": "v0.7.1"
+    },
+    {
+      "module": "std/string",
+      "name": "find",
+      "kind": "pure",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/string",
+      "name": "floatToStr",
+      "kind": "pure",
+      "introduced": "v0.5.10"
+    },
+    {
+      "module": "std/string",
+      "name": "foldChars",
+      "kind": "pure",
+      "introduced": "v0.9.2"
+    },
+    {
+      "module": "std/string",
+      "name": "foldSlices",
+      "kind": "pure",
+      "introduced": "v0.10.4"
+    },
+    {
+      "module": "std/string",
+      "name": "formatFixed",
+      "kind": "pure",
+      "introduced": "v0.54.18"
+    },
+    {
+      "module": "std/string",
+      "name": "fromCharCode",
+      "kind": "pure",
+      "introduced": "v1.0.2"
+    },
+    {
+      "module": "std/string",
+      "name": "indexOf",
+      "kind": "pure",
+      "introduced": "v0.63.0"
+    },
+    {
+      "module": "std/string",
+      "name": "intToStr",
+      "kind": "pure",
+      "introduced": "v0.5.10"
+    },
+    {
+      "module": "std/string",
+      "name": "join",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/string",
+      "name": "length",
+      "kind": "pure",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/string",
+      "name": "lines",
+      "kind": "pure",
+      "introduced": "v0.63.0"
+    },
+    {
+      "module": "std/string",
+      "name": "mapSlicesJoin",
+      "kind": "pure",
+      "introduced": "v0.10.4"
+    },
+    {
+      "module": "std/string",
+      "name": "padLeft",
+      "kind": "pure",
+      "introduced": "v0.63.0"
+    },
+    {
+      "module": "std/string",
+      "name": "padRight",
+      "kind": "pure",
+      "introduced": "v0.63.0"
+    },
+    {
+      "module": "std/string",
+      "name": "repeat",
+      "kind": "pure",
+      "introduced": "v0.7.0"
+    },
+    {
+      "module": "std/string",
+      "name": "replace",
+      "kind": "pure",
+      "introduced": "v0.10.0"
+    },
+    {
+      "module": "std/string",
+      "name": "replaceMany",
+      "kind": "pure",
+      "introduced": "v0.10.4"
+    },
+    {
+      "module": "std/string",
+      "name": "showPreview",
+      "kind": "pure",
+      "introduced": "v0.60.3"
+    },
+    {
+      "module": "std/string",
+      "name": "split",
+      "kind": "pure",
+      "introduced": "v0.4.7"
+    },
+    {
+      "module": "std/string",
+      "name": "splitAny",
+      "kind": "pure",
+      "introduced": "v0.9.2"
+    },
+    {
+      "module": "std/string",
+      "name": "startsWith",
+      "kind": "pure",
+      "introduced": "v0.7.1"
+    },
+    {
+      "module": "std/string",
+      "name": "startsWithIgnoreCase",
+      "kind": "pure",
+      "introduced": "v0.10.4"
+    },
+    {
+      "module": "std/string",
+      "name": "stringToFloat",
+      "kind": "pure",
+      "introduced": "v0.4.3"
+    },
+    {
+      "module": "std/string",
+      "name": "stringToInt",
+      "kind": "pure",
+      "introduced": "v0.4.3"
+    },
+    {
+      "module": "std/string",
+      "name": "stripPrefix",
+      "kind": "pure",
+      "introduced": "v0.63.0"
+    },
+    {
+      "module": "std/string",
+      "name": "stripSuffix",
+      "kind": "pure",
+      "introduced": "v0.63.0"
+    },
+    {
+      "module": "std/string",
+      "name": "substring",
+      "kind": "pure",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/string",
+      "name": "toLower",
+      "kind": "pure",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/string",
+      "name": "toUpper",
+      "kind": "pure",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/string",
+      "name": "trim",
+      "kind": "pure",
+      "introduced": "v0.3.20"
+    },
+    {
+      "module": "std/string",
+      "name": "unlines",
+      "kind": "pure",
+      "introduced": "v0.63.0"
+    },
+    {
+      "module": "std/string",
+      "name": "words",
+      "kind": "pure",
+      "introduced": "v0.9.2"
+    },
+    {
+      "module": "std/tar",
+      "name": "TarEntry",
+      "kind": "type",
+      "introduced": "v0.12.0"
+    },
+    {
+      "module": "std/tar",
+      "name": "extractAll",
+      "kind": "func",
+      "introduced": "v0.12.0"
+    },
+    {
+      "module": "std/tar",
+      "name": "listEntries",
+      "kind": "func",
+      "introduced": "v0.12.0"
+    },
+    {
+      "module": "std/tar",
+      "name": "readEntry",
+      "kind": "func",
+      "introduced": "v0.12.0"
+    },
+    {
+      "module": "std/tar",
+      "name": "readEntryBytes",
+      "kind": "func",
+      "introduced": "v0.12.0"
+    },
+    {
+      "module": "std/tar",
+      "name": "readFromGzip",
+      "kind": "func",
+      "introduced": "v0.12.0"
+    },
+    {
+      "module": "std/tar",
+      "name": "readFromGzipBytes",
+      "kind": "func",
+      "introduced": "v0.12.0"
+    },
+    {
+      "module": "std/terminal",
+      "name": "Backspace",
+      "kind": "ctor",
+      "introduced": "v0.54.0"
+    },
+    {
+      "module": "std/terminal",
+      "name": "Busy",
+      "kind": "ctor",
+      "introduced": "v0.54.0"
+    },
+    {
+      "module": "std/terminal",
+      "name": "CleanupFailure",
+      "kind": "ctor",
+      "introduced": "v0.54.0"
+    },
+    {
+      "module": "std/terminal",
+      "name": "Delete",
+      "kind": "ctor",
+      "introduced": "v0.54.0"
+    },
+    {
+      "module": "std/terminal",
+      "name": "Down",
+      "kind": "ctor",
+      "introduced": "v0.54.0"
+    },
+    {
+      "module": "std/terminal",
+      "name": "End",
+      "kind": "ctor",
+      "introduced": "v0.54.0"
+    },
+    {
+      "module": "std/terminal",
+      "name": "EndOfInput",
+      "kind": "ctor",
+      "introduced": "v0.54.0"
+    },
+    {
+      "module": "std/terminal",
+      "name": "Enter",
+      "kind": "ctor",
+      "introduced": "v0.54.0"
+    },
+    {
+      "module": "std/terminal",
+      "name": "Escape",
+      "kind": "ctor",
+      "introduced": "v0.54.0"
+    },
+    {
+      "module": "std/terminal",
+      "name": "Home",
+      "kind": "ctor",
+      "introduced": "v0.54.0"
+    },
+    {
+      "module": "std/terminal",
+      "name": "Idle",
+      "kind": "ctor",
+      "introduced": "v0.54.0"
+    },
+    {
+      "module": "std/terminal",
+      "name": "InputFailure",
+      "kind": "ctor",
+      "introduced": "v0.54.0"
+    },
+    {
+      "module": "std/terminal",
+      "name": "Interrupted",
+      "kind": "ctor",
+      "introduced": "v0.54.0"
+    },
+    {
+      "module": "std/terminal",
+      "name": "InvalidSession",
+      "kind": "ctor",
+      "introduced": "v0.54.0"
+    },
+    {
+      "module": "std/terminal",
+      "name": "InvalidTimeout",
+      "kind": "ctor",
+      "introduced": "v0.54.0"
+    },
+    {
+      "module": "std/terminal",
+      "name": "Key",
+      "kind": "ctor",
+      "introduced": "v0.54.0"
+    },
+    {
+      "module": "std/terminal",
+      "name": "Left",
+      "kind": "ctor",
+      "introduced": "v0.54.0"
+    },
+    {
+      "module": "std/terminal",
+      "name": "NotTTY",
+      "kind": "ctor",
+      "introduced": "v0.54.0"
+    },
+    {
+      "module": "std/terminal",
+      "name": "PageDown",
+      "kind": "ctor",
+      "introduced": "v0.54.0"
+    },
+    {
+      "module": "std/terminal",
+      "name": "PageUp",
+      "kind": "ctor",
+      "introduced": "v0.54.0"
+    },
+    {
+      "module": "std/terminal",
+      "name": "QueryFailure",
+      "kind": "ctor",
+      "introduced": "v0.54.0"
+    },
+    {
+      "module": "std/terminal",
+      "name": "Resize",
+      "kind": "ctor",
+      "introduced": "v0.54.0"
+    },
+    {
+      "module": "std/terminal",
+      "name": "Right",
+      "kind": "ctor",
+      "introduced": "v0.54.0"
+    },
+    {
+      "module": "std/terminal",
+      "name": "Tab",
+      "kind": "ctor",
+      "introduced": "v0.54.0"
+    },
+    {
+      "module": "std/terminal",
+      "name": "TerminalError",
+      "kind": "type",
+      "introduced": "v0.54.0"
+    },
+    {
+      "module": "std/terminal",
+      "name": "TerminalEvent",
+      "kind": "type",
+      "introduced": "v0.54.0"
+    },
+    {
+      "module": "std/terminal",
+      "name": "TerminalInfo",
+      "kind": "type",
+      "introduced": "v0.54.0"
+    },
+    {
+      "module": "std/terminal",
+      "name": "TerminalKey",
+      "kind": "type",
+      "introduced": "v0.54.0"
+    },
+    {
+      "module": "std/terminal",
+      "name": "TerminalOptions",
+      "kind": "type",
+      "introduced": "v0.54.0"
+    },
+    {
+      "module": "std/terminal",
+      "name": "TerminalSession",
+      "kind": "type",
+      "introduced": "v0.54.0"
+    },
+    {
+      "module": "std/terminal",
+      "name": "TerminalSize",
+      "kind": "type",
+      "introduced": "v0.54.0"
+    },
+    {
+      "module": "std/terminal",
+      "name": "Text",
+      "kind": "ctor",
+      "introduced": "v0.54.0"
+    },
+    {
+      "module": "std/terminal",
+      "name": "Unsupported",
+      "kind": "ctor",
+      "introduced": "v0.54.0"
+    },
+    {
+      "module": "std/terminal",
+      "name": "Up",
+      "kind": "ctor",
+      "introduced": "v0.54.0"
+    },
+    {
+      "module": "std/terminal",
+      "name": "info",
+      "kind": "func",
+      "introduced": "v0.54.0"
+    },
+    {
+      "module": "std/terminal",
+      "name": "readEvent",
+      "kind": "func",
+      "introduced": "v0.54.0"
+    },
+    {
+      "module": "std/terminal",
+      "name": "withTerminal",
+      "kind": "func",
+      "introduced": "v0.54.0"
+    },
+    {
+      "module": "std/trace",
+      "name": "event",
+      "kind": "func",
+      "introduced": "v0.11.1"
+    },
+    {
+      "module": "std/trace",
+      "name": "spanEnd",
+      "kind": "func",
+      "introduced": "v0.11.1"
+    },
+    {
+      "module": "std/trace",
+      "name": "spanStart",
+      "kind": "func",
+      "introduced": "v0.11.1"
+    },
+    {
+      "module": "std/trace_test",
+      "name": "assert_trace_exists",
+      "kind": "pure",
+      "introduced": "v0.10.0"
+    },
+    {
+      "module": "std/trace_test",
+      "name": "assert_trace_not_exists",
+      "kind": "pure",
+      "introduced": "v0.10.0"
+    },
+    {
+      "module": "std/trace_test",
+      "name": "test_compile_traces",
+      "kind": "pure",
+      "introduced": "v0.10.0"
+    },
+    {
+      "module": "std/web",
+      "name": "FetchResult",
+      "kind": "type",
+      "introduced": "v0.39.2"
+    },
+    {
+      "module": "std/web",
+      "name": "SearchResult",
+      "kind": "type",
+      "introduced": "v0.39.2"
+    },
+    {
+      "module": "std/web",
+      "name": "webFetch",
+      "kind": "func",
+      "introduced": "v0.39.2"
+    },
+    {
+      "module": "std/web",
+      "name": "webSearch",
+      "kind": "func",
+      "introduced": "v0.39.2"
+    },
+    {
+      "module": "std/xml",
+      "name": "Comment",
+      "kind": "ctor",
+      "introduced": "v0.10.0"
+    },
+    {
+      "module": "std/xml",
+      "name": "Element",
+      "kind": "ctor",
+      "introduced": "v0.10.0"
+    },
+    {
+      "module": "std/xml",
+      "name": "KindComment",
+      "kind": "ctor",
+      "introduced": "v0.19.2"
+    },
+    {
+      "module": "std/xml",
+      "name": "KindElement",
+      "kind": "ctor",
+      "introduced": "v0.19.2"
+    },
+    {
+      "module": "std/xml",
+      "name": "KindText",
+      "kind": "ctor",
+      "introduced": "v0.19.2"
+    },
+    {
+      "module": "std/xml",
+      "name": "NodeKind",
+      "kind": "type",
+      "introduced": "v0.19.2"
+    },
+    {
+      "module": "std/xml",
+      "name": "Text",
+      "kind": "ctor",
+      "introduced": "v0.10.0"
+    },
+    {
+      "module": "std/xml",
+      "name": "XmlNode",
+      "kind": "type",
+      "introduced": "v0.10.0"
+    },
+    {
+      "module": "std/xml",
+      "name": "escapeXml",
+      "kind": "pure",
+      "introduced": "v0.10.0"
+    },
+    {
+      "module": "std/xml",
+      "name": "findAll",
+      "kind": "pure",
+      "introduced": "v0.7.3"
+    },
+    {
+      "module": "std/xml",
+      "name": "findAllAttrs",
+      "kind": "pure",
+      "introduced": "v0.9.2"
+    },
+    {
+      "module": "std/xml",
+      "name": "findAllTexts",
+      "kind": "pure",
+      "introduced": "v0.9.2"
+    },
+    {
+      "module": "std/xml",
+      "name": "findFirst",
+      "kind": "pure",
+      "introduced": "v0.7.3"
+    },
+    {
+      "module": "std/xml",
+      "name": "flatMapChildren",
+      "kind": "pure",
+      "introduced": "v0.19.2"
+    },
+    {
+      "module": "std/xml",
+      "name": "foldChildren",
+      "kind": "pure",
+      "introduced": "v0.19.2"
+    },
+    {
+      "module": "std/xml",
+      "name": "foldChildrenStep",
+      "kind": "pure",
+      "introduced": "v0.19.2"
+    },
+    {
+      "module": "std/xml",
+      "name": "getAttr",
+      "kind": "pure",
+      "introduced": "v0.7.3"
+    },
+    {
+      "module": "std/xml",
+      "name": "getAttrMap",
+      "kind": "pure",
+      "introduced": "v0.19.2"
+    },
+    {
+      "module": "std/xml",
+      "name": "getChildren",
+      "kind": "pure",
+      "introduced": "v0.7.3"
+    },
+    {
+      "module": "std/xml",
+      "name": "getTag",
+      "kind": "pure",
+      "introduced": "v0.7.3"
+    },
+    {
+      "module": "std/xml",
+      "name": "getText",
+      "kind": "pure",
+      "introduced": "v0.7.3"
+    },
+    {
+      "module": "std/xml",
+      "name": "mapChildren",
+      "kind": "pure",
+      "introduced": "v0.19.2"
+    },
+    {
+      "module": "std/xml",
+      "name": "nodeKind",
+      "kind": "pure",
+      "introduced": "v0.19.2"
+    },
+    {
+      "module": "std/xml",
+      "name": "parse",
+      "kind": "pure",
+      "introduced": "v0.7.3"
+    },
+    {
+      "module": "std/xml",
+      "name": "parseElements",
+      "kind": "pure",
+      "introduced": "v0.9.2"
+    },
+    {
+      "module": "std/xml",
+      "name": "parseFold",
+      "kind": "pure",
+      "introduced": "v0.10.1"
+    },
+    {
+      "module": "std/xml",
+      "name": "parseFoldStep",
+      "kind": "pure",
+      "introduced": "v0.11.4"
+    },
+    {
+      "module": "std/xml",
+      "name": "parseLenient",
+      "kind": "pure",
+      "introduced": "v0.24.0"
+    },
+    {
+      "module": "std/xml",
+      "name": "parseWithLimit",
+      "kind": "pure",
+      "introduced": "v0.9.2"
+    },
+    {
+      "module": "std/xml",
+      "name": "sanitizeXml",
+      "kind": "pure",
+      "introduced": "v0.24.0"
+    },
+    {
+      "module": "std/xml",
+      "name": "serialize",
+      "kind": "pure",
+      "introduced": "v0.9.2"
+    },
+    {
+      "module": "std/xml",
+      "name": "serializeWithDecl",
+      "kind": "pure",
+      "introduced": "v0.9.2"
+    },
+    {
+      "module": "std/xml",
+      "name": "xmlComment",
+      "kind": "pure",
+      "introduced": "v0.10.0"
+    },
+    {
+      "module": "std/xml",
+      "name": "xmlElement",
+      "kind": "pure",
+      "introduced": "v0.10.0"
+    },
+    {
+      "module": "std/xml",
+      "name": "xmlText",
+      "kind": "pure",
+      "introduced": "v0.10.0"
+    },
+    {
+      "module": "std/yaml",
+      "name": "decode",
+      "kind": "func",
+      "introduced": "v0.30.0"
+    },
+    {
+      "module": "std/yaml",
+      "name": "encode",
+      "kind": "func",
+      "introduced": "v0.53.1"
+    },
+    {
+      "module": "std/yaml",
+      "name": "encodePlain",
+      "kind": "func",
+      "introduced": "v1.0.0"
+    },
+    {
+      "module": "std/yaml",
+      "name": "yamlToJson",
+      "kind": "func",
+      "introduced": "v0.30.0"
+    },
+    {
+      "module": "std/zip",
+      "name": "buildArchive",
+      "kind": "pure",
+      "introduced": "v0.33.2"
+    },
+    {
+      "module": "std/zip",
+      "name": "buildArchiveWithBytes",
+      "kind": "pure",
+      "introduced": "v0.33.2"
+    },
+    {
+      "module": "std/zip",
+      "name": "createArchive",
+      "kind": "func",
+      "introduced": "v0.9.2"
+    },
+    {
+      "module": "std/zip",
+      "name": "createArchiveWithBytes",
+      "kind": "func",
+      "introduced": "v0.10.0"
+    },
+    {
+      "module": "std/zip",
+      "name": "listEntries",
+      "kind": "func",
+      "introduced": "v0.7.3"
+    },
+    {
+      "module": "std/zip",
+      "name": "readEntry",
+      "kind": "func",
+      "introduced": "v0.7.3"
+    },
+    {
+      "module": "std/zip",
+      "name": "readEntryBytes",
+      "kind": "func",
+      "introduced": "v0.7.3"
+    },
+    {
+      "module": "std/zip",
+      "name": "scanFold",
+      "kind": "func",
+      "introduced": "v0.10.1"
+    },
+    {
+      "module": "std/zip",
+      "name": "scanFoldStep",
+      "kind": "func",
+      "introduced": "v0.11.4"
+    }
+  ]
+}

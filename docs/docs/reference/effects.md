@@ -180,7 +180,7 @@ func runCommand(cmd: string, args: [string]) -> () ! {IO, Process} {
     },
     Err(NotFound(cmd))  => println("not found: ${cmd}"),
     Err(NotAllowed(cmd)) => println("blocked: ${cmd}"),
-    Err(Timeout(ms))    => println("timed out after ${show(ms)}ms"),
+    Err(Timeout(ms, _, _)) => println("timed out after ${show(ms)}ms"),
     Err(_)              => println("other error")
   }
 }
@@ -190,8 +190,8 @@ func runCommand(cmd: string, args: [string]) -> () ! {IO, Process} {
 |---|---|
 | `--process-allowlist <bins>` | Exact binary allowlist resolved once via `PATH` at startup; supports subcommand narrowing (`git:status,git:log,gh:pr:list`) |
 | `--process-timeout <dur>` / `--process-max-output <bytes>` | Per-exec wall-clock cap (default `30s`) and output cap (default `10MB`) |
-| `Ok(out)` vs `Err(...)` | `Ok` = process exited (check `out.exitCode`); `Err` = launch failure (`NotFound`, `NotAllowed`, `Timeout`, `OutputLimitExceeded`, `SpawnFailed`) |
-| Worker lifetime | CLI/REPL/engine owners reap child process groups on exit or `cancelProcess` (`ProcessHandle` is owner-scoped). A descendant that calls `setsid` or daemonizes leaves the group and is not reaped; that is out of scope (see LIMITATIONS, #2037) |
+| `Ok(out)` vs `Err(...)` | `Ok` = process exited (check `out.exitCode`; `out.truncated` is `true` if capped by `--process-max-output` or pipe force-closed after `WaitDelay`); `Err` pre-start arms (`NotFound`, `NotAllowed`, `PermissionDenied`, `SpawnFailed`) guarantee the program never executed; post-start arms (`Timeout`, `OutputLimitExceeded`, `AbnormalExit`) carry partial captured `stdout`/`stderr` |
+| Worker lifetime | CLI/REPL/engine owners reap child process groups on exit, SIGTERM/SIGINT, or `cancelProcess` for both `exec`/`execWith` and managed workers (`ProcessHandle` is owner-scoped). SIGKILL/crash/power-loss cleanup is not guaranteed for ordinary runs (only policy-owned groups and registered nested runtimes have containment). A descendant that calls `setsid` or daemonizes leaves the group and is not reaped; that is out of scope (see LIMITATIONS, #2037) |
 
 ### Stream Effect (`std/stream`)
 

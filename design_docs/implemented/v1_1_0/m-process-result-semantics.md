@@ -7,8 +7,8 @@
 - **Searched** (duplicate gate): `create_planned_doc.sh` doc search on "process result semantics" → **no matches** (SimHash + neural, implemented and planned). Manual: `ErrWaitDelay|OutputLimitExceeded|partial output|process result semantics` over `design_docs/` and `docs/` → hits only in docs that *describe the current behaviour* (`docs/docs/reference/effects.md`, `design_docs/implemented/v0_8_1/m-process-exec.md`), not in any doc that *fixes* it; `grep -rln "1878\|1879\|1880" design_docs/ docs/` → all hits are SHA substrings / line numbers, false positives. Nearest neighbours, read and confirmed distinct: `design_docs/implemented/v0_8_1/m-process-exec.md` (the original Process effect — this doc's *premise*), `design_docs/planned/v0_54_7/spawn-process-result.md` (the `spawnProcess`/`spawnProcessResult` call, a different surface), `design_docs/planned/v1_1_0/m-process-modes.md` (replay-contract `[mode=...]` modes, orthogonal), `design_docs/implemented/v0_54_4/m-background-worker-lifecycle.md` (worker lifecycle), `process-subcmd-allowlist-already-shipped.md` (shipped v0.38.0). No coordinator duplicate: `ailang coordinator pending` is unavailable in this sandbox (CGO-stub binary), so the repo's design-doc backlog was searched directly instead.
 - **Evidence**: defects verified on origin/dev `0384450a6b5cb2d852df7e7b04fdb754772a6f25` (= release v0.54.15, 2026-10-17) by read-only codex:gpt-6-luna verification and independent openrouter:minimax/minimax-m3 judge (10 CONCUR / 0 DISSENT) — [triage iteration 6 evidence comment](https://github.com/sunholo-data/ailang/issues/1835#issuecomment-6240929372). All code citations below were re-read at that SHA in this session.
 
-**Status**: Planned
-**Target**: next minor after v0.54.x (breaking ADT change — see HD-2; must NOT ship as a silent patch)
+**Status**: Implemented
+**Target**: v1.1.0
 **Priority**: P1 (driven by #1878/#1879; #1880 is the P2 documentation half of the same semantics)
 **Estimated**: 3–4 days (~10h implementation + 6h tests + 3h docs + buffer)
 **Dependencies**: none (self-contained in `internal/effects/process.go` + `std/process.ail` + `internal/builtins/process.go`)

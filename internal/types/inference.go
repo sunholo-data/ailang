@@ -65,6 +65,9 @@ type InferenceContext struct {
 	// openedLambdaTails are fresh tails given to unannotated closed lambda rows
 	// (#1958 F-B); see typechecker_lambda_open.go.
 	openedLambdaTails map[string]bool
+	// literalEffectTails are unowned, non-parameter effect-row tails declared on
+	// inline function literals (#2324, #2544, M-EFFECT-CALLBACK-TAIL-OWNERSHIP).
+	literalEffectTails map[string]bool
 	// pendingCtorVars: variables an open constructor choice depends on, as of
 	// the last SolveConstraints; withheld from let-generalisation (ambiguous_ctor.go).
 	pendingCtorVars map[string]bool
