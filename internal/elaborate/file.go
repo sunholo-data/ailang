@@ -308,6 +308,14 @@ func (e *Elaborator) ElaborateFile(file *ast.File) (prog *core.Program, err erro
 		}
 	}
 
+	// Shadow any $builtin entry in globalEnv that this module declares itself
+	// (func or module-level let), so the module's own declaration wins over the
+	// builtin (#2538). Desugar-synthesized references set ResolveAsBuiltin and
+	// bypass globalEnv, so "${x}" interpolation and deriving (Json) keep calling
+	// $builtin. Restored on return in case the Elaborator is reused.
+	shadowed := e.shadowLocalBuiltins(funcs, moduleLets)
+	defer e.restoreGlobalEnv(shadowed)
+
 	// M-MODULE-LET-FUNC-RESOLUTION (#366): module-level lets are first-class
 	// call-graph nodes, not a wrapping special case. Build a name->let lookup so
 	// the SCC emitter can tell funcs from lets and emit each in dependency order.
@@ -542,6 +550,36 @@ func isSelfRecursive(name string, symbols map[string]*FuncSig, lets map[string]*
 		}
 	}
 	return false
+}
+
+// shadowLocalBuiltins removes any $builtin entry from globalEnv whose name is
+// declared by this module (as a func or module-level let) so the module's own
+// declaration shadows the builtin (#2538). Returns the removed entries for
+// restoreGlobalEnv.
+func (e *Elaborator) shadowLocalBuiltins(funcs []*FuncSig, lets []*ModuleLet) map[string]core.GlobalRef {
+	var saved map[string]core.GlobalRef
+	shadow := func(name string) {
+		if ref, ok := e.globalEnv[name]; ok && ref.Module == "$builtin" {
+			if saved == nil {
+				saved = make(map[string]core.GlobalRef)
+			}
+			saved[name] = ref
+			delete(e.globalEnv, name)
+		}
+	}
+	for _, f := range funcs {
+		shadow(f.Name)
+	}
+	for _, ml := range lets {
+		shadow(ml.Name)
+	}
+	return saved
+}
+
+func (e *Elaborator) restoreGlobalEnv(saved map[string]core.GlobalRef) {
+	for name, ref := range saved {
+		e.globalEnv[name] = ref
+	}
 }
 
 // makeNodeFromFunc creates CoreNode from FuncSig
