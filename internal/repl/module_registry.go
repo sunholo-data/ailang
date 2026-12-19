@@ -161,10 +161,11 @@ func (r *RegistryResolver) resolveAdtFactory(ref core.GlobalRef) (eval.Value, er
 
 // RegisteredModule represents a compiled and evaluated AILANG module.
 type RegisteredModule struct {
-	Name        string                // Module name (e.g., "invoice_processor")
-	Source      string                // Original source code
-	Exports     map[string]*Export    // Exported functions and values
-	TypeAliases map[string]types.Type // Type aliases declared in this module (for cross-module signature resolution)
+	Name            string                // Module name (e.g., "invoice_processor")
+	Source          string                // Original source code
+	Exports         map[string]*Export    // Exported functions and values
+	TypeAliases     map[string]types.Type // Type aliases declared in this module (for cross-module signature resolution)
+	TypeAliasParams map[string][]string   // Parameter names for parameterized type aliases declared in this module
 	// TypeNames: the types this module declares, so importers resolve a bare
 	// name to this module (M-V1-NOMINAL-TYPE-IDENTITY).
 	TypeNames []string
@@ -179,6 +180,8 @@ type RegisteredModule struct {
 	// importers' IFC pass reads (TypeAliases and the constructor cache are
 	// label-free: they feed type checking).
 	IFCTypes map[string]*iface.IFCTypeDecl
+	// Reexports: entries this facade module re-exports via `export import`.
+	Reexports *RegistryReexports
 }
 
 // Export represents a single exported function or value from a module.

@@ -24,17 +24,12 @@ func (mr *ModuleRegistry) typeScope(name string, file *ast.File) (*types.TypeSco
 	}
 	mr.mu.RLock()
 	defer mr.mu.RUnlock()
-	declares := func(modName, typeName string) bool {
+	declares := func(modName, typeName string) (types.TypeRef, bool) {
 		mod, ok := mr.modules[modName]
 		if !ok {
-			return false
+			return types.TypeRef{}, false
 		}
-		for _, t := range mod.TypeNames {
-			if t == typeName {
-				return true
-			}
-		}
-		return false
+		return mod.lookupTypeRef(typeName)
 	}
 	direct := map[string]bool{}
 	sites := map[string]elaborate.ImportSite{}
@@ -42,7 +37,8 @@ func (mr *ModuleRegistry) typeScope(name string, file *ast.File) (*types.TypeSco
 		for _, imp := range file.Imports {
 			direct[imp.Path] = true
 			for _, sym := range imp.Symbols {
-				if !declares(imp.Path, sym) {
+				ref, ok := declares(imp.Path, sym)
+				if !ok {
 					continue
 				}
 				bind := sym
@@ -58,7 +54,7 @@ func (mr *ModuleRegistry) typeScope(name string, file *ast.File) (*types.TypeSco
 					return nil, elaborate.ImportImportCollision(file, "type", bind, first, second)
 				}
 				sites[bind] = site
-				s.BindExplicit(bind, types.TypeRef{Module: imp.Path, Name: sym})
+				s.BindExplicit(bind, ref)
 			}
 		}
 	}
@@ -72,6 +68,15 @@ func (mr *ModuleRegistry) typeScope(name string, file *ast.File) (*types.TypeSco
 				s.AddDirect(ref)
 			} else {
 				s.AddClosure(ref)
+			}
+		}
+		if mod.Reexports != nil {
+			for aliasName, ref := range mod.Reexports.Types {
+				if direct[modName] {
+					s.AddDirectVia(aliasName, ref, modName)
+				} else {
+					s.AddClosureVia(aliasName, ref, modName)
+				}
 			}
 		}
 	}
@@ -102,8 +107,16 @@ func (mr *ModuleRegistry) constructorsInScope(name string, file *ast.File) (chos
 	if file != nil {
 		for _, imp := range file.Imports {
 			direct[imp.Path] = true
+			mod := mr.modules[imp.Path]
 			for _, sym := range imp.Symbols {
-				if c, ok := mr.constructors[ctorKey(imp.Path, sym)]; ok {
+				c := mr.constructors[ctorKey(imp.Path, sym)]
+				if c == nil && mod != nil && mod.Reexports != nil {
+					c = mod.Reexports.Ctors[sym]
+					if ref, ok := mod.Reexports.Types[sym]; ok {
+						direct[ref.Module] = true
+					}
+				}
+				if c != nil {
 					bind := sym
 					if alias, ok := imp.SymbolAliases[sym]; ok {
 						bind = alias
@@ -118,6 +131,13 @@ func (mr *ModuleRegistry) constructorsInScope(name string, file *ast.File) (chos
 					}
 					sites[bind] = site
 					explicit[bind] = c
+				}
+			}
+			if imp.ModuleAlias != "" && mod != nil && mod.Reexports != nil {
+				for _, c := range mod.Reexports.Ctors {
+					if c != nil {
+						direct[c.Module] = true
+					}
 				}
 			}
 		}

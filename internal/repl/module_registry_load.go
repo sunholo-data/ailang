@@ -113,10 +113,7 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 					// Add all exports with qualified names (cache.get, cache.put, etc.)
 					for exportName := range mod.Exports {
 						qualifiedName := fmt.Sprintf("%s.%s", imp.ModuleAlias, exportName)
-						globalRefs[qualifiedName] = core.GlobalRef{
-							Module: imp.Path,
-							Name:   exportName,
-						}
+						globalRefs[qualifiedName] = mr.resolveExportRef(imp.Path, exportName)
 					}
 				}
 			}
@@ -133,10 +130,7 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 						bindName = alias
 					}
 				}
-				globalRefs[bindName] = core.GlobalRef{
-					Module: imp.Path,
-					Name:   symName,
-				}
+				globalRefs[bindName] = mr.resolveExportRef(imp.Path, symName)
 			}
 		}
 	}
@@ -159,373 +153,383 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 		return nil, fmt.Errorf("elaboration error: %w", err)
 	}
 
-	if len(coreProg.Decls) == 0 {
+	if len(coreProg.Decls) == 0 && !hasReexports(program.File) {
 		return nil, fmt.Errorf("module %s has no declarations", name)
 	}
 
-	// Step 3: Type check
-	typeEnv := types.NewTypeEnvWithBuiltins()
-	typeEnv = pipeline.InjectPrelude(typeEnv)
-
-	// Use NewCoreTypeChecker's instance set (Num/Fractional defaults, builtin
-	// instances) plus every `deriving (Eq)` instance in the registry (#2410).
-	instEnv := mr.instanceEnvFor(name, elaborator)
-	typeChecker := types.NewCoreTypeCheckerWithInstances(instEnv)
-
-	// CRITICAL: Populate globalTypes with builtin type schemes
-	// Without this, VarGlobal references to builtins (e.g., $builtin._str_len)
-	// fail with "undefined global variable" during type checking.
-	// The same step as the CLI pipeline and the REPL prompt (#2409).
-	pipeline.RegisterBuiltinGlobalTypes(typeChecker)
-
-	// CRITICAL: Register global types for module alias exports
-	// Without this, VarGlobal references to aliased imports (e.g., cache.get -> std/sharedmem.get)
-	// fail with "undefined global variable" during type checking.
-	// This pairs with the globalRefs registration above for the elaborator.
-	for _, ref := range globalRefs {
-		key := fmt.Sprintf("%s.%s", ref.Module, ref.Name)
-		mr.mu.RLock()
-		mod, ok := mr.modules[ref.Module]
-		mr.mu.RUnlock()
-		if ok {
-			if export, exists := mod.Exports[ref.Name]; exists && export.Scheme != nil {
-				typeChecker.SetGlobalType(key, export.Scheme)
-			}
-		}
-	}
-
-	// CRITICAL: Register ADT constructor factory types ($adt.make_X_Y)
-	// Without this, VarGlobal references to constructors fail with "undefined global variable".
-	// This mirrors the pattern in pipeline_module.go lines 407-504.
 	elabCtors := elaborator.GetConstructors()
-	ctorTypes := make(map[string]string)
-	ctorModules := make(map[string]string)
-	adtTypeParams := make(map[string]int)
-
-	// Helper function to build and register $adt factory type for a constructor
-	registerAdtFactory := func(module string, ctorName string, typeName string, arity int, typeParamCount int, typeParamNames []string, fieldTypes []types.Type) {
-		if adtKey := types.NominalKey(module, typeName); true {
-			if _, exists := adtTypeParams[adtKey]; !exists {
-				adtTypeParams[adtKey] = typeParamCount
-			}
-		}
-
-		// Build $adt.make_TypeName_CtorName@module factory type
-		factoryKey := core.ADTFactoryKey(module, typeName, ctorName)
-
-		// M-POLY-ADT / M-TAPP-FIX / M-TYPE-LIST-SOUND round 3: build the factory
-		// scheme via the shared helper, which remaps declared param vars to the
-		// ADT's result-type vars (t0, t1, ...) across the ENTIRE field type so
-		// compound fields ([a], (a,a), Option[a]) stay tied to the result type.
-		typeChecker.SetGlobalType(factoryKey, types.BuildConstructorFactoryScheme(
-			module,
-			typeName,
-			arity,
-			typeParamCount,
-			typeParamNames,
-			fieldTypes,
-		))
-	}
-
-	// Register $adt factory types for IMPORTED constructors (from previously loaded modules)
-	// Every loaded module's factories are in scope under their own
-	// module-qualified keys; the bare-name tables below hold only the
-	// constructor each name means in this module.
-	mr.mu.RLock()
-	for _, ctor := range mr.constructors {
-		registerAdtFactory(ctor.Module, ctor.CtorName, ctor.TypeName, ctor.Arity, ctor.TypeParamCount, ctor.TypeParamNames, ctor.FieldTypes)
-	}
-	mr.mu.RUnlock()
-	for bind, ctor := range chosenCtors {
-		if _, amb := ambiguousCtors[bind]; !amb && bind == ctor.CtorName {
-			ctorTypes[bind], ctorModules[bind] = ctor.TypeName, ctor.Module
-		}
-	}
-
-	// Register $adt factory types for LOCAL constructors (from this module)
-	for ctorName, ctorInfo := range elabCtors {
-		registerAdtFactory(ctorInfo.Module, ctorName, ctorInfo.TypeName, ctorInfo.Arity, ctorInfo.TypeParamCount, ctorInfo.TypeParamNames, ctorInfo.FieldTypes)
-		ctorTypes[ctorName], ctorModules[ctorName] = ctorInfo.TypeName, ctorInfo.Module
-	}
-
-	// Set constructor types and ADT type params for pattern matching
-	typeChecker.SetConstructorTypes(ctorTypes)
-	typeChecker.SetConstructorModules(ctorModules)
-	typeChecker.SetAmbiguousConstructors(ambiguousCtors)
-	typeChecker.SetADTTypeParams(adtTypeParams)
-	typeChecker.SetMatchUniverse(mr.matchUniverse(name, elabCtors)) // #2410: TC_MATCH_002
-
-	// CRITICAL: Register type aliases for unification
-	// Without this, record type aliases like "type Invoice = {...}" fail with
-	// "cannot unify type constructor Invoice with *types.TRecordOpen"
-	// This mirrors the pattern in pipeline_module.go lines 558-563.
-	aliasBodies := make(map[string]types.Type) // the alias env deriving (Eq) fields are checked in
 	elabAliases := elaborator.GetTypeAliases()
-	for aliasName, target := range elabAliases {
-		typeChecker.RegisterTypeAlias(types.NominalKey(name, aliasName), target)
-		aliasBodies[types.NominalKey(name, aliasName)] = target
-	}
-	for aliasName := range elaborator.GetNewtypeADTs() {
-		typeChecker.RegisterNewtypeADT(types.NominalKey(name, aliasName))
-	}
-	// M-WASM-TYPECHECK-FLOAT-DIVERGENCE: Also register type aliases from
-	// previously loaded modules on the type-checker. The elaborator received
-	// them above (so signatures resolve in the AST); the type-checker needs
-	// them too so unification can expand the alias when comparing types.
-	// Mirrors pipeline_module_compile.go lines 201-205 (CLI path).
-	// M-V1-NOMINAL-TYPE-IDENTITY: keyed by defining module, so a local alias
-	// and a loaded module's same-named alias are two entries.
-	mr.mu.RLock()
-	for modName, mod := range mr.modules {
-		if modName == name {
-			continue // reloading this module: its own aliases are registered above
-		}
-		for aliasName, target := range mod.TypeAliases {
-			typeChecker.RegisterTypeAlias(types.NominalKey(modName, aliasName), target)
-			aliasBodies[types.NominalKey(modName, aliasName)] = target
-		}
-		for aliasName := range mod.Newtypes {
-			typeChecker.RegisterNewtypeADT(types.NominalKey(modName, aliasName))
-		}
-	}
-	mr.mu.RUnlock()
-	if err := checkDerivedEqFields(instEnv, elaborator, aliasBodies); err != nil {
-		return nil, fmt.Errorf("type error in %s: %w", name, err)
-	}
+	elabAliasParams := elaborator.GetTypeAliasParams()
+	exports := make(map[string]*Export)
 
-	// M-WASM-TYPECHECK-FLOAT-DIVERGENCE: Propagate parameter and return type
-	// annotations from the elaborator so declared signatures like
-	// `func f(x: Point) -> float` actually constrain inference. Without this,
-	// the type-checker infers parameter types from usage and produces overly
-	// polymorphic schemes whose free type variables leak across modules.
-	// Mirrors pipeline_module_compile.go lines 207-219 (CLI path).
-	if paramAnnots := elaborator.GetParamTypeAnnotations(); len(paramAnnots) > 0 {
-		typeChecker.SetParamTypeAnnotations(paramAnnots)
-	}
-	typeChecker.SetLiteralLambdas(elaborator.GetLiteralLambdas()) // #2238
-	// #2325: the declared-lambda rows ValidateEffects enforces come from the
-	// elaborator's effect annotations, as on the CLI (pipeline_module_compile.go).
-	typeChecker.SetEffectAnnotationsFull(elaborator.GetEffectAnnotationsFull())
-	// M-V1-RIGID-SIGNATURES (#2273): signature type variables are rigid.
-	typeChecker.SetRigidSignatures(elaborator.GetRigidSignatures())
-	if returnAnnots := elaborator.GetReturnTypeAnnotations(); len(returnAnnots) > 0 {
-		typeChecker.SetReturnTypeAnnotations(returnAnnots)
-	}
-	// M-TYPE-LIST-ELEMENT-SOUNDNESS: let annotations constrain inference here
-	// as on the CLI path (pipeline_module_compile.go); without them a module
-	// the CLI rejects for `let xs: [string] = [42]` loaded in the registry.
-	if letAnnots := elaborator.GetLetTypeAnnotations(); len(letAnnots) > 0 {
-		typeChecker.SetLetTypeAnnotations(letAnnots)
-	}
+	if len(coreProg.Decls) > 0 {
+		// Step 3: Type check
+		typeEnv := types.NewTypeEnvWithBuiltins()
+		typeEnv = pipeline.InjectPrelude(typeEnv)
 
-	// CRITICAL: Add exported function types from previously loaded modules
-	// Without this, function imports like "import std/list (map)" fail because
-	// the type checker doesn't know the type of `map` when type checking std/json.
-	mr.mu.RLock()
-	for _, mod := range mr.modules {
-		for exportName, export := range mod.Exports {
-			if export.Scheme != nil {
-				// Add to type environment for import resolution
-				typeEnv = typeEnv.ExtendScheme(exportName, export.Scheme)
-			}
-		}
-	}
-	mr.mu.RUnlock()
+		// Use NewCoreTypeChecker's instance set (Num/Fractional defaults, builtin
+		// instances) plus every `deriving (Eq)` instance in the registry (#2410).
+		instEnv := mr.instanceEnvFor(name, elaborator)
+		typeChecker := types.NewCoreTypeCheckerWithInstances(instEnv)
 
-	// Type check each declaration and collect types
-	// Handle both Let and LetRec declarations
-	declTypes := make(map[string]*types.Scheme)
-	typeChecker.SetModuleDeclarationMode(true) // M-SOUND-NUMERIC-LITERALS: see types.literalWithhold
-	for _, decl := range coreProg.Decls {
-		var declName string
-		var names []string
+		// CRITICAL: Populate globalTypes with builtin type schemes
+		// Without this, VarGlobal references to builtins (e.g., $builtin._str_len)
+		// fail with "undefined global variable" during type checking.
+		// The same step as the CLI pipeline and the REPL prompt (#2409).
+		pipeline.RegisterBuiltinGlobalTypes(typeChecker)
 
-		switch d := decl.(type) {
-		case *core.Let:
-			declName = d.Name
-			names = []string{d.Name}
-		case *core.LetRec:
-			if len(d.Bindings) > 0 {
-				declName = d.Bindings[0].Name
-			}
-			for _, b := range d.Bindings {
-				names = append(names, b.Name)
-			}
-		default:
-			continue
-		}
-
-		_, updatedEnv, _, _, err := typeChecker.InferWithConstraints(decl, typeEnv)
-		if err != nil {
-			return nil, fmt.Errorf("type error in %s: %w", declName, err)
-		}
-		typeEnv = updatedEnv
-
-		// Extract the scheme for each binding
-		for _, name := range names {
-			if result, err := typeEnv.Lookup(name); err == nil {
-				if scheme, ok := result.(*types.Scheme); ok {
-					declTypes[name] = scheme
+		// CRITICAL: Register global types for module alias exports
+		// Without this, VarGlobal references to aliased imports (e.g., cache.get -> std/sharedmem.get)
+		// fail with "undefined global variable" during type checking.
+		// This pairs with the globalRefs registration above for the elaborator.
+		for _, ref := range globalRefs {
+			key := fmt.Sprintf("%s.%s", ref.Module, ref.Name)
+			mr.mu.RLock()
+			mod, ok := mr.modules[ref.Module]
+			mr.mu.RUnlock()
+			if ok {
+				if export, exists := mod.Exports[ref.Name]; exists && export.Scheme != nil {
+					typeChecker.SetGlobalType(key, export.Scheme)
 				}
 			}
 		}
-	}
-	typeChecker.FinalizeSubstitutions()
-	// #2410: the CLI's post-inference checks (pipeline_module_compile.go).
-	if err := verifyRegistryModule(name, program.File, coreProg, typeChecker, typeEnv); err != nil {
-		return nil, err
-	}
 
-	// Step 4: Dictionary elaboration
-	resolved := typeChecker.GetResolvedConstraints()
-	elaboratedProg, err := elaborate.ElaborateWithDictionaries(coreProg, resolved)
-	if err != nil {
-		return nil, fmt.Errorf("dictionary elaboration error: %w", err)
-	}
+		// CRITICAL: Register ADT constructor factory types ($adt.make_X_Y)
+		// Without this, VarGlobal references to constructors fail with "undefined global variable".
+		// This mirrors the pattern in pipeline_module.go lines 407-504.
+		ctorTypes := make(map[string]string)
+		ctorModules := make(map[string]string)
+		adtTypeParams := make(map[string]int)
 
-	// Step 4.5: Monomorphization (matches native pipeline Phase 3.5)
-	// Without this, polymorphic functions remain unspecialized and operator
-	// lowering can't determine concrete types for dictionary dispatch.
-	// This fixes: import shadowing (Bug 1) and eq_Int dispatch in helper lambdas (Bug 2).
-	// Local names unique per declaration first, as in the native pipelines
-	// (#2401): monomorphisation copies let-bound lambda bodies to their call
-	// sites and resolves aliases by name, which is only capture-free when no
-	// binder shadows another. Without it, a module loaded here (the wasm
-	// playground's ailangLoadModule, the REPL's :import) kept the capture.
-	elaboratedProg = core.UniqueProgramLocals(elaboratedProg)
-	specializer := pipeline.NewSpecializer(&typeChecker.CoreTI)
-	specializedProg, err := specializer.Specialize(elaboratedProg)
-	if err != nil {
-		return nil, fmt.Errorf("monomorphization error: %w", err)
-	}
+		// Helper function to build and register $adt factory type for a constructor
+		registerAdtFactory := func(module string, ctorName string, typeName string, arity int, typeParamCount int, typeParamNames []string, fieldTypes []types.Type) {
+			if adtKey := types.NominalKey(module, typeName); true {
+				if _, exists := adtTypeParams[adtKey]; !exists {
+					adtTypeParams[adtKey] = typeParamCount
+				}
+			}
 
-	// Step 4.6: Var Type Resolution (matches native pipeline Phase 3.5.5)
-	// Resolves remaining type variables in Var nodes after monomorphization.
-	varResolver := pipeline.NewVarResolver(typeChecker.CoreTI)
-	varResolver.Resolve(specializedProg)
+			// Build $adt.make_TypeName_CtorName@module factory type
+			factoryKey := core.ADTFactoryKey(module, typeName, ctorName)
 
-	// Step 5: Op lowering
-	lowerer := pipeline.NewOpLowerer(typeEnv, typeChecker.CoreTI)
-	// Pass resolved constraints so the lowerer knows concrete types for == , <, etc.
-	// Without this, the lowerer defaults to eq_Int for all equality operations.
-	lowerer.SetResolvedConstraints(typeChecker.GetResolvedConstraints())
-	loweredProg, err := lowerer.Lower(specializedProg)
-	if err != nil {
-		return nil, fmt.Errorf("op lowering error: %w", err)
-	}
-	core.MarkTraceRedactions(loweredProg, traceSites)
+			// M-POLY-ADT / M-TAPP-FIX / M-TYPE-LIST-SOUND round 3: build the factory
+			// scheme via the shared helper, which remaps declared param vars to the
+			// ADT's result-type vars (t0, t1, ...) across the ENTIRE field type so
+			// compound fields ([a], (a,a), Option[a]) stay tied to the result type.
+			typeChecker.SetGlobalType(factoryKey, types.BuildConstructorFactoryScheme(
+				module,
+				typeName,
+				arity,
+				typeParamCount,
+				typeParamNames,
+				fieldTypes,
+			))
+		}
 
-	// Step 6: Link dictionaries
-	linker := link.NewLinker()
-	registerPreludeInstances(linker) // Register standard instances
+		// Register $adt factory types for IMPORTED constructors (from previously loaded modules)
+		// Every loaded module's factories are in scope under their own
+		// module-qualified keys; the bare-name tables below hold only the
+		// constructor each name means in this module.
+		mr.mu.RLock()
+		for _, ctor := range mr.constructors {
+			registerAdtFactory(ctor.Module, ctor.CtorName, ctor.TypeName, ctor.Arity, ctor.TypeParamCount, ctor.TypeParamNames, ctor.FieldTypes)
+		}
+		mr.mu.RUnlock()
+		for bind, ctor := range chosenCtors {
+			if _, amb := ambiguousCtors[bind]; !amb && bind == ctor.CtorName {
+				ctorTypes[bind], ctorModules[bind] = ctor.TypeName, ctor.Module
+			}
+		}
 
-	linkedDecls := make([]core.CoreExpr, 0, len(loweredProg.Decls))
-	for _, decl := range loweredProg.Decls {
-		linked, err := linker.Link(decl)
+		// Register $adt factory types for LOCAL constructors (from this module)
+		for ctorName, ctorInfo := range elabCtors {
+			registerAdtFactory(ctorInfo.Module, ctorName, ctorInfo.TypeName, ctorInfo.Arity, ctorInfo.TypeParamCount, ctorInfo.TypeParamNames, ctorInfo.FieldTypes)
+			ctorTypes[ctorName], ctorModules[ctorName] = ctorInfo.TypeName, ctorInfo.Module
+		}
+
+		// Set constructor types and ADT type params for pattern matching
+		typeChecker.SetConstructorTypes(ctorTypes)
+		typeChecker.SetConstructorModules(ctorModules)
+		typeChecker.SetAmbiguousConstructors(ambiguousCtors)
+		typeChecker.SetADTTypeParams(adtTypeParams)
+		typeChecker.SetMatchUniverse(mr.matchUniverse(name, elabCtors)) // #2410: TC_MATCH_002
+
+		// CRITICAL: Register type aliases for unification
+		// Without this, record type aliases like "type Invoice = {...}" fail with
+		// "cannot unify type constructor Invoice with *types.TRecordOpen"
+		// This mirrors the pattern in pipeline_module.go lines 558-563.
+		aliasBodies := make(map[string]types.Type) // the alias env deriving (Eq) fields are checked in
+		for aliasName, target := range elabAliases {
+			typeChecker.RegisterTypeAlias(types.NominalKey(name, aliasName), target)
+			aliasBodies[types.NominalKey(name, aliasName)] = target
+		}
+		for aliasName, params := range elabAliasParams {
+			typeChecker.RegisterTypeAliasParams(types.NominalKey(name, aliasName), params)
+		}
+		for aliasName := range elaborator.GetNewtypeADTs() {
+			typeChecker.RegisterNewtypeADT(types.NominalKey(name, aliasName))
+		}
+		// M-WASM-TYPECHECK-FLOAT-DIVERGENCE: Also register type aliases from
+		// previously loaded modules on the type-checker. The elaborator received
+		// them above (so signatures resolve in the AST); the type-checker needs
+		// them too so unification can expand the alias when comparing types.
+		// Mirrors pipeline_module_compile.go lines 201-205 (CLI path).
+		// M-V1-NOMINAL-TYPE-IDENTITY: keyed by defining module, so a local alias
+		// and a loaded module's same-named alias are two entries.
+		mr.mu.RLock()
+		for modName, mod := range mr.modules {
+			if modName == name {
+				continue // reloading this module: its own aliases are registered above
+			}
+			for aliasName, target := range mod.TypeAliases {
+				typeChecker.RegisterTypeAlias(types.NominalKey(modName, aliasName), target)
+				aliasBodies[types.NominalKey(modName, aliasName)] = target
+			}
+			for aliasName, params := range mod.TypeAliasParams {
+				typeChecker.RegisterTypeAliasParams(types.NominalKey(modName, aliasName), params)
+			}
+			for aliasName := range mod.Newtypes {
+				typeChecker.RegisterNewtypeADT(types.NominalKey(modName, aliasName))
+			}
+		}
+		mr.mu.RUnlock()
+		if err := checkDerivedEqFields(instEnv, elaborator, aliasBodies); err != nil {
+			return nil, fmt.Errorf("type error in %s: %w", name, err)
+		}
+
+		// M-WASM-TYPECHECK-FLOAT-DIVERGENCE: Propagate parameter and return type
+		// annotations from the elaborator so declared signatures like
+		// `func f(x: Point) -> float` actually constrain inference. Without this,
+		// the type-checker infers parameter types from usage and produces overly
+		// polymorphic schemes whose free type variables leak across modules.
+		// Mirrors pipeline_module_compile.go lines 207-219 (CLI path).
+		if paramAnnots := elaborator.GetParamTypeAnnotations(); len(paramAnnots) > 0 {
+			typeChecker.SetParamTypeAnnotations(paramAnnots)
+		}
+		typeChecker.SetLiteralLambdas(elaborator.GetLiteralLambdas()) // #2238
+		// #2325: the declared-lambda rows ValidateEffects enforces come from the
+		// elaborator's effect annotations, as on the CLI (pipeline_module_compile.go).
+		typeChecker.SetEffectAnnotationsFull(elaborator.GetEffectAnnotationsFull())
+		// M-V1-RIGID-SIGNATURES (#2273): signature type variables are rigid.
+		typeChecker.SetRigidSignatures(elaborator.GetRigidSignatures())
+		if returnAnnots := elaborator.GetReturnTypeAnnotations(); len(returnAnnots) > 0 {
+			typeChecker.SetReturnTypeAnnotations(returnAnnots)
+		}
+		// M-TYPE-LIST-ELEMENT-SOUNDNESS: let annotations constrain inference here
+		// as on the CLI path (pipeline_module_compile.go); without them a module
+		// the CLI rejects for `let xs: [string] = [42]` loaded in the registry.
+		if letAnnots := elaborator.GetLetTypeAnnotations(); len(letAnnots) > 0 {
+			typeChecker.SetLetTypeAnnotations(letAnnots)
+		}
+
+		// CRITICAL: Add exported function types from previously loaded modules
+		// Without this, function imports like "import std/list (map)" fail because
+		// the type checker doesn't know the type of `map` when type checking std/json.
+		mr.mu.RLock()
+		for _, mod := range mr.modules {
+			for exportName, export := range mod.Exports {
+				if export.Scheme != nil {
+					// Add to type environment for import resolution
+					typeEnv = typeEnv.ExtendScheme(exportName, export.Scheme)
+				}
+			}
+		}
+		mr.mu.RUnlock()
+
+		// Type check each declaration and collect types
+		// Handle both Let and LetRec declarations
+		declTypes := make(map[string]*types.Scheme)
+		typeChecker.SetModuleDeclarationMode(true) // M-SOUND-NUMERIC-LITERALS: see types.literalWithhold
+		for _, decl := range coreProg.Decls {
+			var declName string
+			var names []string
+
+			switch d := decl.(type) {
+			case *core.Let:
+				declName = d.Name
+				names = []string{d.Name}
+			case *core.LetRec:
+				if len(d.Bindings) > 0 {
+					declName = d.Bindings[0].Name
+				}
+				for _, b := range d.Bindings {
+					names = append(names, b.Name)
+				}
+			default:
+				continue
+			}
+
+			_, updatedEnv, _, _, err := typeChecker.InferWithConstraints(decl, typeEnv)
+			if err != nil {
+				return nil, fmt.Errorf("type error in %s: %w", declName, err)
+			}
+			typeEnv = updatedEnv
+
+			// Extract the scheme for each binding
+			for _, name := range names {
+				if result, err := typeEnv.Lookup(name); err == nil {
+					if scheme, ok := result.(*types.Scheme); ok {
+						declTypes[name] = scheme
+					}
+				}
+			}
+		}
+		typeChecker.FinalizeSubstitutions()
+		// #2410: the CLI's post-inference checks (pipeline_module_compile.go).
+		if err := verifyRegistryModule(name, program.File, coreProg, typeChecker, typeEnv); err != nil {
+			return nil, err
+		}
+
+		// Step 4: Dictionary elaboration
+		resolved := typeChecker.GetResolvedConstraints()
+		elaboratedProg, err := elaborate.ElaborateWithDictionaries(coreProg, resolved)
 		if err != nil {
-			return nil, fmt.Errorf("linking error: %w", err)
+			return nil, fmt.Errorf("dictionary elaboration error: %w", err)
 		}
-		linkedDecls = append(linkedDecls, linked)
-	}
 
-	// Step 7: Evaluate to get values
-	evaluator := eval.NewCoreEvaluator()
-	builtinRegistry := runtime.NewBuiltinRegistry(evaluator)
-	// Use RegistryResolver to resolve imports from previously loaded modules
-	// This enables cross-module imports like "import std/json (js, encode)"
-	registryResolver := NewRegistryResolver(mr, builtinRegistry)
-	evaluator.SetGlobalResolver(registryResolver)
-	// Enable binop shim so comparison ops deferred by op lowering (unknown type)
-	// can dispatch based on runtime operand types (M-WASM-DICTIONARY-DISPATCH)
-	evaluator.SetExperimentalBinopShim(true)
-
-	// First, check if there are any explicit exports in the module
-	hasExplicitExports := false
-	for _, meta := range coreProg.Meta {
-		if meta != nil && meta.IsExport {
-			hasExplicitExports = true
-			break
+		// Step 4.5: Monomorphization (matches native pipeline Phase 3.5)
+		// Without this, polymorphic functions remain unspecialized and operator
+		// lowering can't determine concrete types for dictionary dispatch.
+		// This fixes: import shadowing (Bug 1) and eq_Int dispatch in helper lambdas (Bug 2).
+		// Local names unique per declaration first, as in the native pipelines
+		// (#2401): monomorphisation copies let-bound lambda bodies to their call
+		// sites and resolves aliases by name, which is only capture-free when no
+		// binder shadows another. Without it, a module loaded here (the wasm
+		// playground's ailangLoadModule, the REPL's :import) kept the capture.
+		elaboratedProg = core.UniqueProgramLocals(elaboratedProg)
+		specializer := pipeline.NewSpecializer(&typeChecker.CoreTI)
+		specializedProg, err := specializer.Specialize(elaboratedProg)
+		if err != nil {
+			return nil, fmt.Errorf("monomorphization error: %w", err)
 		}
-	}
 
-	// A script's top-level expressions are evaluated but bind and export
-	// nothing; only its module bindings do (bindingDecls, #2548 review).
-	binding, err := bindingDecls(program.File, coreProg.Decls)
-	if err != nil {
-		return nil, err
-	}
-	exports := make(map[string]*Export)
-	for i, decl := range linkedDecls {
-		if binding != nil && !binding[i] {
-			if _, err := evaluator.Eval(decl); err != nil {
+		// Step 4.6: Var Type Resolution (matches native pipeline Phase 3.5.5)
+		// Resolves remaining type variables in Var nodes after monomorphization.
+		varResolver := pipeline.NewVarResolver(typeChecker.CoreTI)
+		varResolver.Resolve(specializedProg)
+
+		// Step 5: Op lowering
+		lowerer := pipeline.NewOpLowerer(typeEnv, typeChecker.CoreTI)
+		// Pass resolved constraints so the lowerer knows concrete types for == , <, etc.
+		// Without this, the lowerer defaults to eq_Int for all equality operations.
+		lowerer.SetResolvedConstraints(typeChecker.GetResolvedConstraints())
+		loweredProg, err := lowerer.Lower(specializedProg)
+		if err != nil {
+			return nil, fmt.Errorf("op lowering error: %w", err)
+		}
+		core.MarkTraceRedactions(loweredProg, traceSites)
+
+		// Step 6: Link dictionaries
+		linker := link.NewLinker()
+		registerPreludeInstances(linker) // Register standard instances
+
+		linkedDecls := make([]core.CoreExpr, 0, len(loweredProg.Decls))
+		for _, decl := range loweredProg.Decls {
+			linked, err := linker.Link(decl)
+			if err != nil {
+				return nil, fmt.Errorf("linking error: %w", err)
+			}
+			linkedDecls = append(linkedDecls, linked)
+		}
+
+		// Step 7: Evaluate to get values
+		evaluator := eval.NewCoreEvaluator()
+		builtinRegistry := runtime.NewBuiltinRegistry(evaluator)
+		// Use RegistryResolver to resolve imports from previously loaded modules
+		// This enables cross-module imports like "import std/json (js, encode)"
+		registryResolver := NewRegistryResolver(mr, builtinRegistry)
+		evaluator.SetGlobalResolver(registryResolver)
+		// Enable binop shim so comparison ops deferred by op lowering (unknown type)
+		// can dispatch based on runtime operand types (M-WASM-DICTIONARY-DISPATCH)
+		evaluator.SetExperimentalBinopShim(true)
+
+		// First, check if there are any explicit exports in the module
+		hasExplicitExports := false
+		for _, meta := range coreProg.Meta {
+			if meta != nil && meta.IsExport {
+				hasExplicitExports = true
+				break
+			}
+		}
+
+		// A script's top-level expressions are evaluated but bind and export
+		// nothing; only its module bindings do (bindingDecls, #2548 review).
+		binding, err := bindingDecls(program.File, coreProg.Decls)
+		if err != nil {
+			return nil, err
+		}
+		for i, decl := range linkedDecls {
+			if binding != nil && !binding[i] {
+				if _, err := evaluator.Eval(decl); err != nil {
+					return nil, fmt.Errorf("eval error: %w", err)
+				}
+				continue
+			}
+			// Extract names and evaluate based on declaration type
+			var names []string
+
+			switch d := coreProg.Decls[i].(type) {
+			case *core.Let:
+				names = []string{d.Name}
+			case *core.LetRec:
+				for _, binding := range d.Bindings {
+					names = append(names, binding.Name)
+				}
+			default:
+				// Unknown declaration type, skip
+				continue
+			}
+
+			// Evaluate the declaration (a statement `let x = v` of a file without
+			// declarations elaborates to `let x = v in ()`: its value is v's).
+			val, err := evaluator.Eval(bindingExpr(decl))
+			if err != nil {
 				return nil, fmt.Errorf("eval error: %w", err)
 			}
-			continue
-		}
-		// Extract names and evaluate based on declaration type
-		var names []string
 
-		switch d := coreProg.Decls[i].(type) {
-		case *core.Let:
-			names = []string{d.Name}
-		case *core.LetRec:
-			for _, binding := range d.Bindings {
-				names = append(names, binding.Name)
-			}
-		default:
-			// Unknown declaration type, skip
-			continue
-		}
-
-		// Evaluate the declaration (a statement `let x = v` of a file without
-		// declarations elaborates to `let x = v in ()`: its value is v's).
-		val, err := evaluator.Eval(bindingExpr(decl))
-		if err != nil {
-			return nil, fmt.Errorf("eval error: %w", err)
-		}
-
-		// For Let nodes, store the value directly in the environment
-		// Note: LetRec bindings are now propagated to parent env in evalCoreLetRec (Phase 2.5)
-		if _, ok := coreProg.Decls[i].(*core.Let); ok && len(names) == 1 {
-			evaluator.Env().Set(names[0], val)
-		}
-
-		// Process each declared name
-		for _, declName := range names {
-			// Get the actual value for this binding
-			var bindingVal eval.Value
-
-			// For Let with single binding, use the direct evaluation result
-			// For LetRec (any size), get from environment (set by Phase 2.5 in evalCoreLetRec)
+			// For Let nodes, store the value directly in the environment
+			// Note: LetRec bindings are now propagated to parent env in evalCoreLetRec (Phase 2.5)
 			if _, ok := coreProg.Decls[i].(*core.Let); ok && len(names) == 1 {
-				bindingVal = val
-			} else {
-				// LetRec: get the value from the evaluator's environment
-				var found bool
-				bindingVal, found = evaluator.Env().Get(declName)
-				if !found {
-					return nil, fmt.Errorf("binding %s not found after evaluation", declName)
+				evaluator.Env().Set(names[0], val)
+			}
+
+			// Process each declared name
+			for _, declName := range names {
+				// Get the actual value for this binding
+				var bindingVal eval.Value
+
+				// For Let with single binding, use the direct evaluation result
+				// For LetRec (any size), get from environment (set by Phase 2.5 in evalCoreLetRec)
+				if _, ok := coreProg.Decls[i].(*core.Let); ok && len(names) == 1 {
+					bindingVal = val
+				} else {
+					// LetRec: get the value from the evaluator's environment
+					var found bool
+					bindingVal, found = evaluator.Env().Get(declName)
+					if !found {
+						return nil, fmt.Errorf("binding %s not found after evaluation", declName)
+					}
 				}
-			}
 
-			// Determine if this should be exported:
-			// - If module has explicit exports, only export those marked with IsExport
-			// - If no explicit exports, export all top-level bindings (REPL/backwards compat)
-			meta := coreProg.Meta[declName]
-			shouldExport := false
-			if hasExplicitExports {
-				shouldExport = meta != nil && meta.IsExport
-			} else {
-				// No explicit exports - export everything
-				shouldExport = true
-			}
+				// Determine if this should be exported:
+				// - If module has explicit exports, only export those marked with IsExport
+				// - If no explicit exports, export all top-level bindings (REPL/backwards compat)
+				meta := coreProg.Meta[declName]
+				shouldExport := false
+				if hasExplicitExports {
+					shouldExport = meta != nil && meta.IsExport
+				} else {
+					// No explicit exports - export everything
+					shouldExport = true
+				}
 
-			if shouldExport {
-				exports[declName] = &Export{
-					Name:   declName,
-					Value:  bindingVal,
-					Scheme: declTypes[declName],
-					IFC:    exportIFC(ifcSummaries, declName, declTypes[declName]),
+				if shouldExport {
+					exports[declName] = &Export{
+						Name:   declName,
+						Value:  bindingVal,
+						Scheme: declTypes[declName],
+						IFC:    exportIFC(ifcSummaries, declName, declTypes[declName]),
+					}
 				}
 			}
 		}
@@ -533,6 +537,11 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 
 	// Register module and cache its constructors for future imports
 	mr.mu.Lock()
+	reexports, err := mr.buildRegistryReexportsLocked(name, program.File, exports, elabCtors)
+	if err != nil {
+		mr.mu.Unlock()
+		return nil, err
+	}
 	// M-WASM-TYPECHECK-FLOAT-DIVERGENCE: snapshot the elaborator's local type
 	// aliases so future modules importing from this one can resolve declared
 	// signatures (e.g. `st: CommonsState`). Without this snapshot the alias
@@ -541,19 +550,25 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 	for k, v := range elabAliases {
 		localAliases[k] = v
 	}
+	localAliasParams := make(map[string][]string, len(elabAliasParams))
+	for k, v := range elabAliasParams {
+		localAliasParams[k] = append([]string(nil), v...)
+	}
 	newtypes := make(map[string]bool)
 	for n := range elaborator.GetNewtypeADTs() {
 		newtypes[n] = true
 	}
 	mr.modules[name] = &RegisteredModule{
-		Name:        name,
-		Source:      sourceCode,
-		Exports:     exports,
-		TypeAliases: localAliases,
-		TypeNames:   elaborate.LocalTypeNames(program.File),
-		Newtypes:    newtypes,
-		Script:      elaborate.ScriptExpr(program.File),
-		IFCTypes:    iface.PublishedIFCTypes(scope, program.File, ifcImports.Types),
+		Name:            name,
+		Source:          sourceCode,
+		Exports:         exports,
+		TypeAliases:     localAliases,
+		TypeAliasParams: localAliasParams,
+		TypeNames:       elaborate.LocalTypeNames(program.File),
+		Newtypes:        newtypes,
+		Script:          elaborate.ScriptExpr(program.File),
+		IFCTypes:        iface.PublishedIFCTypes(scope, program.File, ifcImports.Types),
+		Reexports:       reexports,
 	}
 	registryDerivedEq.Store(derivedEqKey{mr, name}, elaborator.GetDerivedEqTypes())
 	// Cache constructors from this module for future import resolution
