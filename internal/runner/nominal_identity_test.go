@@ -22,8 +22,8 @@ func TestNominalIdentity_RunsOnBothEngines(t *testing.T) {
 		files map[string]string
 		entry string
 		want  string
-		// strict: the strict VM can run it (h7-shaped programs with two
-		// same-named ADTs of DIFFERENT constructors are M4: BC001 today).
+		// strict: the strict VM runs it (including h7-shaped programs with two
+		// same-named ADTs of DIFFERENT constructors, #2260).
 		strict bool
 	}{
 		{
@@ -46,11 +46,19 @@ func TestNominalIdentity_RunsOnBothEngines(t *testing.T) {
 			},
 		},
 		{
-			name: "h7 different constructors, evaluator", entry: "h7/main.ail", want: "a 1\nb x\n",
+			name: "h7 different constructors", entry: "h7/main.ail", want: "a 1\nb x\n", strict: true,
 			files: map[string]string{
 				"h7/a.ail":    "module h7/a\nexport type T = A(int)\nexport pure func mk() -> T = A(1)\nexport pure func desc(t: T) -> string = match t { A(n) => \"a ${show(n)}\" }\n",
 				"h7/b.ail":    "module h7/b\nexport type T = B(string)\nexport pure func mk() -> T = B(\"x\")\nexport pure func desc(t: T) -> string = match t { B(s) => \"b ${s}\" }\n",
 				"h7/main.ail": "module h7/main\nimport std/io (println)\nimport h7/a as Ma (mk, desc)\nimport h7/b as Mb (mk, desc)\nexport func main() -> () ! {IO} { println(Ma.desc(Ma.mk())); println(Mb.desc(Mb.mk())) }\n",
+			},
+		},
+		{
+			name: "issue2260 nested tag eq across colliding adts", entry: "q/main.ail", want: "1,x,2\n", strict: true,
+			files: map[string]string{
+				"q/a.ail":    "module q/a\nexport type T = A(int)\nexport pure func mk() -> T = A(1)\nexport pure func mkN(n: int) -> T = A(n)\nexport pure func get(t: T) -> int = match t { A(n) => n }\nexport pure func getNested(xs: [T]) -> int = match xs { [A(n)] => n, _ => 0 }\n",
+				"q/b.ail":    "module q/b\nexport type T = B(string)\nexport pure func mk() -> T = B(\"x\")\nexport pure func get(t: T) -> string = match t { B(s) => s }\n",
+				"q/main.ail": "module q/main\nimport std/io (println)\nimport q/a as A\nimport q/b as B\nexport func main() -> () ! {IO} = println(\"${show(A.get(A.mk()))},${B.get(B.mk())},${show(A.getNested([A.mkN(2)]))}\")\n",
 			},
 		},
 	}

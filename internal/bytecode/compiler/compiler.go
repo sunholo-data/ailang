@@ -42,10 +42,14 @@ func Compile(prog *stmt.Program) (*bytecode.BytecodeImage, error) {
 
 	img := bytecode.NewImage()
 
-	// Phase 0: register type declarations. ADT tags get source-order ordinals.
-	// Record types record their alphabetically-sorted field list.
+	// Phase 0: register type declarations. ADT tags get source-order ordinals
+	// keyed by (module, name) so two modules declaring same-named ADTs never
+	// overwrite each other (#2260). Record types record their
+	// alphabetically-sorted field list.
 	recordTypes := make(map[string]recordTypeInfo)
 	adtTypes := make(map[string]adtTypeInfo)
+	adtBare := make(map[string]adtTypeInfo)
+	adtHasQualified := make(map[string]bool)
 	aliases := map[string]string{} // alias name → named target type
 	for _, td := range prog.TypeDecls {
 		switch k := td.Kind.(type) {
@@ -58,7 +62,15 @@ func Compile(prog *stmt.Program) (*bytecode.BytecodeImage, error) {
 				info.tagOrdinal[v.Tag] = i
 				info.tagFields[v.Tag] = len(v.Fields)
 			}
-			adtTypes[td.Name] = info
+			adtTypes[adtKey(td.Module, td.Name)] = info
+			if td.Module != "" {
+				adtHasQualified[td.Name] = true
+			}
+			if _, exists := adtBare[td.Name]; exists {
+				adtBare[td.Name] = adtTypeInfo{ambiguous: true}
+			} else {
+				adtBare[td.Name] = info
+			}
 		case stmt.RecordDecl:
 			names := make([]string, len(k.Fields))
 			for i, f := range k.Fields {
@@ -131,6 +143,8 @@ func Compile(prog *stmt.Program) (*bytecode.BytecodeImage, error) {
 		fc.currentModule = fd.Module
 		fc.recordTypes = recordTypes
 		fc.adtTypes = adtTypes
+		fc.adtBare = adtBare
+		fc.adtHasQualified = adtHasQualified
 		fc.decls = decls
 		fc.edges = map[int]bool{}
 		compileErr := fc.compile(fd)
@@ -190,7 +204,7 @@ func Compile(prog *stmt.Program) (*bytecode.BytecodeImage, error) {
 
 	// Phase 2b: a native function must not reach an evaluator-only one with
 	// a value the bridge cannot carry (bridge_safety.go).
-	markBridgeUnsafeCallers(img, prog, funcIdx, edges, adtTypes)
+	markBridgeUnsafeCallers(img, prog, funcIdx, edges, adtBare)
 
 	// Phase 3: pick an entry point. Prefer the first exported function; fall
 	// back to the first function. Tests that don't care can ignore EntryPoint.
@@ -234,13 +248,15 @@ func dropFuncIdxFrom(funcIdx map[string]int, dropped []*bytecode.FuncPrototype, 
 
 // funcCompiler holds per-function state during a single function's lowering.
 type funcCompiler struct {
-	img         *bytecode.BytecodeImage
-	proto       *bytecode.FuncPrototype
-	funcIdx     map[string]int // canonical function name → image prototype index
-	regs        *regAlloc
-	locals      *scopeStack // named local → register
-	recordTypes map[string]recordTypeInfo
-	adtTypes    map[string]adtTypeInfo
+	img             *bytecode.BytecodeImage
+	proto           *bytecode.FuncPrototype
+	funcIdx         map[string]int // canonical function name → image prototype index
+	regs            *regAlloc
+	locals          *scopeStack // named local → register
+	recordTypes     map[string]recordTypeInfo
+	adtTypes        map[string]adtTypeInfo
+	adtBare         map[string]adtTypeInfo
+	adtHasQualified map[string]bool
 
 	// currentModule is the module name of the function currently being
 	// compiled. Used to canonicalize bare VarRef lookups in funcIdx so that
@@ -278,6 +294,8 @@ func (fc *funcCompiler) child(proto *bytecode.FuncPrototype) *funcCompiler {
 	inner := newFuncCompiler(fc.img, proto, fc.funcIdx)
 	inner.recordTypes = fc.recordTypes
 	inner.adtTypes = fc.adtTypes
+	inner.adtBare = fc.adtBare
+	inner.adtHasQualified = fc.adtHasQualified
 	inner.currentModule = fc.currentModule
 	inner.currentLine = fc.currentLine
 	inner.decls = fc.decls
