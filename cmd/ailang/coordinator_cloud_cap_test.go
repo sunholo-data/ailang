@@ -120,6 +120,9 @@ func TestJobCompletionStatus(t *testing.T) {
 	if s, m := jobCompletionStatus("t", errors.New("boom"), gitEvidence{}, nil); s != "failed" || m != "boom" {
 		t.Fatalf("error: %s %q", s, m)
 	}
+	if s, m := jobCompletionStatus("t", nil, gitEvidence{}, &executor.Result{Error: "registry cache missing"}); s != "failed" || m != "registry cache missing" {
+		t.Fatalf("zero-diff executor error: %s %q", s, m)
+	}
 	if s, _ := jobCompletionStatus("t", nil, gitEvidence{ChangedFiles: []string{"a"}}, nil); s != "completed" {
 		t.Fatalf("clean run: %s", s)
 	}

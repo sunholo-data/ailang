@@ -146,12 +146,14 @@ func (h *CompletionHandler) handleCompletion(ctx context.Context, completion pub
 	}
 
 	// Build ExecuteResult from completion metrics so they're stored in Firestore.
+	// Include ErrorMsg and Summary so pre-flight/environment failures with no
+	// session or turns still preserve their error message on the stage (#2598).
 	var execResult *ExecuteResult
-	if completion.SessionID != "" || completion.NumTurns > 0 || completion.ToolCallCount > 0 || completion.ArtifactGCSPath != "" {
+	if completion.SessionID != "" || completion.NumTurns > 0 || completion.ToolCallCount > 0 || completion.ArtifactGCSPath != "" || completion.ErrorMsg != "" || completion.Summary != "" {
 		execResult = &ExecuteResult{
-			// A no_changes run is not a success — that distinction is the whole
-			// point of the status (M-COORDINATOR-EXECUTION-TRUST M2).
-			Success:         TaskStatus(completion.Status) == TaskStatusCompleted,
+			// A no_changes or failed run is not a success — that distinction is
+			// the whole point of the status (M-COORDINATOR-EXECUTION-TRUST M2, #2598).
+			Success:         outcome == OutcomeCompleted,
 			SessionID:       completion.SessionID,
 			NumTurns:        completion.NumTurns,
 			ToolCallCount:   completion.ToolCallCount,
@@ -221,7 +223,11 @@ func (h *CompletionHandler) handleCompletion(ctx context.Context, completion pub
 	// completion notice in the agent's inbox would announce work nobody asked for.
 	// Not when a supersede lost the CAS race (e.g. human rejected in the window).
 	if task.ShadowOf == "" && !(supersedes && report.Ledger[EffectTaskStatus].State == FinalizationSuperseded) {
-		h.postCompletionNotification(ctx, task, completion)
+		notify := completion
+		if outcome == OutcomeFailed && TaskStatus(notify.Status) == TaskStatusNoChanges {
+			notify.Status = string(TaskStatusFailed)
+		}
+		h.postCompletionNotification(ctx, task, notify)
 	}
 
 	return nil
