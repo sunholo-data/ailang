@@ -1,0 +1,10 @@
+{
+  "mlx_lm_version": "0.26.1",
+  "model_type_supported": false,
+  "matched_arch_module": "",
+  "lora_switch_linear_present": true,
+  "loop_shared_weight_grad_ok": false,
+  "ollama_create_arch_supported": false,
+  "mlx_server_supported": false,
+  "notes": "No inkling* module in mlx_lm/models/"
+}

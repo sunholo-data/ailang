@@ -1,0 +1,135 @@
+{
+  "schema": "ailang.symbiosis.base_candidates/v1",
+  "clause": "Clause 5 — base models are watched with a measured entry test (D-3, D-7)",
+  "updated": "2026-12-18",
+  "rig_envelope": {
+    "hardware": "Mac Studio M4 Max (128 GB unified, 40-core GPU, ~546 GB/s memory bandwidth)",
+    "total_unified_gb": 128.0,
+    "metal_usable_gb": 96.0,
+    "system_reserve_gb": 22.0,
+    "safe_resident_ceiling_gb": 74.0,
+    "green_resident_ceiling_gb": 50.0,
+    "recommended_max_active_params_b": 8.0,
+    "parallelism_rule": 1
+  },
+  "decision_thresholds": {
+    "d3_rule": "Candidate placed untrained on the anchor_v1 ELO scale through motoko (lean 'ollama' profile, solo --parallel 1 under rig.lock) must clearly beat untrained Gemma 4 12B on Held-Out Core (2 x 12 = 24 trials) and run/train cleanly under Ollama or MLX on rig hardware.",
+    "min_anchored_elo_advantage": 50.0,
+    "min_paired_net_wins": 2,
+    "prefix_cache_max_reeval_ratio": 0.25,
+    "prefix_cache_min_speedup_ratio": 2.5
+  },
+  "incumbent_base": {
+    "candidate_id": "gemma4-12b-untrained",
+    "display_name": "Gemma 4 12B (Untrained Base)",
+    "vendor": "Google",
+    "architecture": "dense",
+    "loop_passes": 1,
+    "total_params_b": 12.2,
+    "active_params_b": 12.2,
+    "disk_gb": 13.0,
+    "resident_gb": 15.0,
+    "ollama_tag": "gemma4:12b-mxfp8",
+    "motoko_model_id": "motoko-local-gemma4-12b",
+    "motoko_profile": "ollama",
+    "standard_model_id": "ollama-gemma4-12b",
+    "mlx_model_type": "gemma4",
+    "banked_measurements": {
+      "standard_heldout23_full_prompt_elo": 1564.0,
+      "standard_phase0_50_full_prompt_elo": 1517.0,
+      "pi_heldout_core_full_prompt_pass": 18,
+      "pi_heldout_core_full_prompt_total": 24,
+      "pi_heldout_core_website_agent_elo": 1861.0,
+      "motoko_heldout_core_measured": false
+    }
+  },
+  "candidates": [
+    {
+      "candidate_id": "inkling-2-mini",
+      "display_name": "Inkling 2 Mini",
+      "vendor": "Thinking Machines Lab",
+      "release_date": "2026-11-20",
+      "license": "Apache-2.0",
+      "status": "entry_test_ready",
+      "architecture": "looped_moe",
+      "loop_passes": 3,
+      "total_params_b": 26.4,
+      "active_params_b": 3.4,
+      "effective_params_b": 5.4,
+      "disk_gb": 20.0,
+      "resident_gb": 22.0,
+      "ollama_tag": "inkling-2-mini:26b-a5b",
+      "motoko_model_id": "motoko-local-inkling-2-mini",
+      "motoko_profile": "ollama",
+      "standard_model_id": "ollama-inkling-2-mini",
+      "mlx_expected_model_types": [
+        "inkling2",
+        "inkling_2",
+        "inkling"
+      ],
+      "prior_evidence": {
+        "openrouter_pi_screen_2026_11_24": {
+          "eval_dir": "eval_results/ab_inkling2mini_2026_11_24",
+          "inkling_passes": 80,
+          "qwen38_27b_passes": 80,
+          "total_trials": 81,
+          "benchmarks": 27,
+          "median_turns_inkling_vs_qwen38": [5, 8],
+          "total_tokens_inkling_vs_qwen38": [268000, 391000],
+          "conclusion": "Ceiling saturated at 80/81 (both failed only cp_60166 2/3); 31% fewer tokens and fewer turns than Qwen 3.8 27B, no comparison against untrained Gemma 4 12B."
+        },
+        "on_device_ollama_2026_11_25": {
+          "ollama_version_tested": "0.40.17",
+          "decode_tok_per_s": 60.5,
+          "qwen38_decode_tok_per_s": 33.5,
+          "decode_speedup_vs_qwen38": 1.8,
+          "mlx_prefix_cache_misses": "23/32 turns on docx_reimplement (cached=0 at 80-96k shared prefix; 2.5-9 min re-prefill/turn)",
+          "thinking_cap_pathology": "Thinks to 32,000-token wire cap on hard tasks without emitting a tool call (cp_60166: two 32k turns, finish=length)."
+        },
+        "oversight_caveats": [
+          "STARS (arXiv:2605.26733): test-time loop depth increases can collapse.",
+          "Latent reasoning (arXiv:2610.02741): hidden-state looping is unmonitorable via CoT, reinforcing AILANG --caps, effect signatures, and Z3 contracts as output-level referees."
+        ]
+      },
+      "d7_draft_naming": {
+        "display_name": "AILANG 26B-A3B",
+        "repo_slug": "ailang-inkling-2-mini-26b-a3b",
+        "ollama_slug": "marked/ailang-inkling-2-mini-26b-a3b:v1.0.0",
+        "first_version": "v1.0.0",
+        "trademark_notice": "Inkling is a trademark of Thinking Machines Lab. AILANG 26B-A3B is an independent fine-tune and is not affiliated with or endorsed by Thinking Machines Lab."
+      }
+    },
+    {
+      "candidate_id": "gemma-5",
+      "display_name": "Gemma 5 (Watch Placeholder)",
+      "vendor": "Google",
+      "release_date": "",
+      "license": "",
+      "status": "unreleased_watch",
+      "architecture": "unknown",
+      "loop_passes": 1,
+      "total_params_b": 0.0,
+      "active_params_b": 0.0,
+      "effective_params_b": 0.0,
+      "disk_gb": 0.0,
+      "resident_gb": 0.0,
+      "ollama_tag": "",
+      "motoko_model_id": "",
+      "motoko_profile": "ollama",
+      "standard_model_id": "",
+      "mlx_expected_model_types": [
+        "gemma5"
+      ],
+      "prior_evidence": {
+        "watch_note_2026_12": "December 2026 releases are domain-specialised Gemma 4 models (CellGemma, MedGemma 2); general-purpose Gemma 5 has not been announced."
+      },
+      "d7_draft_naming": {
+        "display_name": "AILANG 12B",
+        "repo_slug": "ailang-gemma-5-12b",
+        "ollama_slug": "marked/ailang-gemma-5-12b:v1.0.0",
+        "first_version": "v1.0.0",
+        "trademark_notice": "Gemma is provided under and subject to the Gemma Terms of Use found at ai.google.dev/gemma/terms."
+      }
+    }
+  ]
+}

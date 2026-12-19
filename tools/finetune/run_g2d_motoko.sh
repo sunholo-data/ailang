@@ -13,7 +13,8 @@ P7D=${P7D:-$FT/pilot7d}
 PY=${PY:-$FT/.venv/bin/python}
 BASE=${BASE:-$HOME/models/gemma-4-12B-it-4bit}
 EVALROOT=${EVALROOT:-$FT/evalroot}
-MOTOKO_SHIM_DIR=${MOTOKO_SHIM_DIR:-/tmp/mk-ollama-12b-bin}
+MOTOKO_REPO=${MOTOKO_REPO:-$HOME/dev/mk-12b}
+MOTOKO_SHIM_DIR=${MOTOKO_SHIM_DIR:-}
 
 RUN_ID=${RUN_ID:-g2d}
 SRC_ADAPTER=${SRC_ADAPTER:-$FT/pilot5/g2b/adapters/adapters.safetensors}
@@ -261,11 +262,86 @@ if os.path.exists(p):
 PYEOF
 }
 
+assert_durable_path(){
+  local label=$1
+  local target=$2
+  if [ "${SYMBIOSIS_ALLOW_EPHEMERAL_TEST_DIR:-0}" = "1" ]; then
+    return 0
+  fi
+  if [ -z "$target" ]; then
+    die "$label must be non-empty"
+  fi
+  case "$target" in
+    /tmp|/tmp/*|/private/tmp|/private/tmp/*|/var/folders/*|/private/var/folders/*)
+      die "$label ($target) is under an ephemeral temp directory; Symbiosis Clause 1 requires durable storage so motoko session_*.jsonl tool results survive reboot"
+      ;;
+  esac
+  if [ -n "${TMPDIR:-}" ]; then
+    local clean_tmp="${TMPDIR%/}"
+    case "$target" in
+      "$clean_tmp"|"$clean_tmp"/*)
+        die "$label ($target) is inside TMPDIR ($clean_tmp); use a durable directory outside TMPDIR"
+        ;;
+    esac
+  fi
+}
+
+archive_and_import_motoko_sessions(){
+  local out_dir=$1
+  local stamp_file=$2
+  assert_durable_path "MOTOKO_REPO" "$MOTOKO_REPO"
+  assert_durable_path "eval out_dir" "$out_dir"
+  local log_dir="$MOTOKO_REPO/.motoko/logfile"
+  [ -d "$log_dir" ] || die "missing motoko logfile dir: $log_dir"
+  local dest_dir="$out_dir/motoko_sessions"
+  mkdir -p "$dest_dir"
+  local archived=0
+  local imported=0
+  while IFS= read -r -d '' f; do
+    local base
+    base=$(basename "$f")
+    cp "$f" "$dest_dir/$base" || die "failed archiving $f -> $dest_dir/$base"
+    archived=$((archived + 1))
+    if ailang chains import-motoko "$dest_dir/$base" >> "$LOG" 2>&1; then
+      imported=$((imported + 1))
+    else
+      log "warn: ailang chains import-motoko returned non-zero for $dest_dir/$base"
+    fi
+  done < <(find "$log_dir" -maxdepth 1 -name 'session_*.jsonl' -newer "$stamp_file" -print0 | sort -z)
+  python3 -I - "$dest_dir" "$archived" "$imported" <<'PYEOF'
+import glob, hashlib, json, os, sys
+dest, arch_n, imp_n = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+files = []
+for p in sorted(glob.glob(os.path.join(dest, "session_*.jsonl"))):
+    with open(p, "rb") as fh:
+        b = fh.read()
+    files.append({
+        "file": os.path.basename(p),
+        "bytes": len(b),
+        "sha256": hashlib.sha256(b).hexdigest(),
+    })
+manifest = {
+    "schema": "ailang.symbiosis.motoko_sessions_manifest/v1",
+    "new_sessions_archived": arch_n,
+    "chains_imported": imp_n,
+    "total_sessions_in_dir": len(files),
+    "sessions": files,
+}
+with open(os.path.join(dest, "manifest.json"), "w", encoding="utf-8") as out:
+    json.dump(manifest, out, indent=2)
+    out.write("\n")
+PYEOF
+  log "banked $archived new motoko session(s) -> $dest_dir ($imported imported into chains)"
+  [ "$archived" -gt 0 ] || die "0 motoko session_*.jsonl logs were archived into $dest_dir (fault 3b guard)"
+}
+
 ensure_motoko_catalog(){
   local active_model=${1:-$NAME_MXFP8}
-  python3 -I - "/tmp/mk-ollama-12b/.motoko/model-catalog.json" "$NAME_MXFP8" "$NAME_NVFP4" "$active_model" <<'PYEOF'
+  assert_durable_path "MOTOKO_REPO" "$MOTOKO_REPO"
+  python3 -I - "$MOTOKO_REPO" "$NAME_MXFP8" "$NAME_NVFP4" "$active_model" <<'PYEOF'
 import json, os, sys
-p, m8, m4, act = sys.argv[1:5]
+mk_repo, m8, m4, act = sys.argv[1:5]
+p = os.path.join(mk_repo, ".motoko", "model-catalog.json")
 if os.path.exists(p):
     d = json.load(open(p, encoding="utf-8"))
     cl = d.setdefault("context_limits", {})
@@ -273,7 +349,7 @@ if os.path.exists(p):
         cl[f"ollama/{m}"] = 16384
     json.dump(d, open(p, "w", encoding="utf-8"), indent=2)
 for prof in ("ollama_12b", "ailang_only_12b"):
-    cp = f"/tmp/mk-ollama-12b/.motoko/config/{prof}/compaction_ai.json"
+    cp = os.path.join(mk_repo, ".motoko", "config", prof, "compaction_ai.json")
     if os.path.exists(cp):
         cd = json.load(open(cp, encoding="utf-8"))
         cd["model"] = f"ollama/{act}"
@@ -284,30 +360,48 @@ PYEOF
 }
 
 stage_eval_motoko_core(){
+  assert_durable_path "MOTOKO_REPO" "$MOTOKO_REPO"
+  if [ -n "$MOTOKO_SHIM_DIR" ]; then
+    assert_durable_path "MOTOKO_SHIM_DIR" "$MOTOKO_SHIM_DIR"
+  fi
   write_eval_models_yml "$P7D/models.g2d.yml"
   ensure_motoko_catalog "$NAME_MXFP8"
   local held_core
   held_core=$(python3 -I -c "import json; print(','.join(json.load(open('tools/finetune/heldout.json'))['core']))")
   local out_dir="$P7D/eval_g2d_motoko_ollama12b"
-  log "running 2x12 Held-Out Core in Motoko (ollama_12b) -> $out_dir"
-  env PATH="$MOTOKO_SHIM_DIR:$PATH" \
+  assert_durable_path "eval out_dir" "$out_dir"
+  mkdir -p "$out_dir/motoko_sessions"
+  local stamp="$out_dir/.session_stamp"
+  touch "$stamp"
+  local run_path="$PATH"
+  [ -n "$MOTOKO_SHIM_DIR" ] && run_path="$MOTOKO_SHIM_DIR:$PATH"
+  log "running 2x12 Held-Out Core in Motoko (ollama_12b, MOTOKO_REPO=$MOTOKO_REPO) -> $out_dir"
+  env PATH="$run_path" \
+      MOTOKO_REPO="$MOTOKO_REPO" \
       AILANG_MODELS_PATH="$P7D/models.g2d.yml" \
       AILANG_EVAL_TRAPS_CARD=off \
       ailang eval-suite --agent --no-canary --models motoko-g2d-mxfp8 \
       --benchmarks "$held_core" --langs ailang --trials 2 --parallel 1 --skip-existing \
       --prompt-version ft-compact-v1 --output "$out_dir" >> "$LOG" 2>&1 || die "eval_motoko_core failed"
+  archive_and_import_motoko_sessions "$out_dir" "$stamp"
 
   # If nvfp4 passed the loop check cleanly, also run 1x12 Held-Out Core on nvfp4 to measure end-to-end agent speedup!
   if python3 -I -c "import json,sys; d=json.load(open('$P7D/ollama_quant_bench.json')); sys.exit(0 if not any(r['has_loop'] for r in d['nvfp4']) and any(r['has_module'] for r in d['nvfp4']) else 1)" 2>/dev/null; then
     ensure_motoko_catalog "$NAME_NVFP4"
     local out_nv="$P7D/eval_g2d_motoko_nvfp4"
+    assert_durable_path "eval out_nv" "$out_nv"
+    mkdir -p "$out_nv/motoko_sessions"
+    local stamp_nv="$out_nv/.session_stamp"
+    touch "$stamp_nv"
     log "nvfp4 verified clean; running 1x12 Held-Out Core speed arm -> $out_nv"
-    env PATH="$MOTOKO_SHIM_DIR:$PATH" \
+    env PATH="$run_path" \
+        MOTOKO_REPO="$MOTOKO_REPO" \
         AILANG_MODELS_PATH="$P7D/models.g2d.yml" \
         AILANG_EVAL_TRAPS_CARD=off \
         ailang eval-suite --agent --no-canary --models motoko-g2d-nvfp4 \
         --benchmarks "$held_core" --langs ailang --trials 1 --parallel 1 --skip-existing \
         --prompt-version ft-compact-v1 --output "$out_nv" >> "$LOG" 2>&1 || log "warn: nvfp4 speed arm exited non-zero"
+    archive_and_import_motoko_sessions "$out_nv" "$stamp_nv"
     ensure_motoko_catalog "$NAME_MXFP8"
   fi
 }

@@ -1,0 +1,625 @@
+-- Symbiosis Clause 1: Three-Version Tracking & Staleness Gate Rules
+--
+-- Pure decision and reporting logic for Clause 1 of design_docs/symbiosis-mission.md:
+--   1. Every AILANG 12B release records three versions: language_version,
+--      prompt_version (+ prompt_sha256), and harness_profile.
+--   2. A path-filtered gate triggers whenever a change touches the AILANG
+--      language surface (syntax/compiler, stdlib exports, or teaching prompts).
+--   3. Durable storage invariant (item 1 fault 3b): eval outputs and MOTOKO_REPO
+--      must never live under /tmp or ephemeral temp directories so motoko
+--      session_*.jsonl tool results survive for archival and chains import.
+--   4. The gate parses `ailang eval-paired` JSON and reports the paired delta
+--      against the last release. Per Clause 1, it reports only; it never blocks
+--      (verdict exitCode is always 0).
+
+module tools/symbiosis_staleness/rules
+import std/json (Json, decode, encode, get, getString, getInt, getNumber, getBool, getArray, getObject, jo, ja, js, jb, jint, jnum, kv)
+import std/list (map, filter, filterMap, foldl, any, contains, length)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/string (startsWith, endsWith, contains as strContains, toLower, trim, join, lines)
+
+-- ============================================================================
+-- Types
+-- ============================================================================
+
+export type ReleasePin = {
+  modelVersion: string,
+  displayName: string,
+  baseModel: string,
+  evalModelId: string,
+  languageVersion: string,
+  promptVersion: string,
+  promptFile: string,
+  promptSha256: string,
+  harnessProfile: string,
+  baselineTotal: int,
+  baselinePass: int,
+  baselinePassPct: float
+}
+
+export type DiffSummary = {
+  shouldRun: bool,
+  surfacesTouched: [string],
+  syntaxFiles: [string],
+  stdlibFiles: [string],
+  promptFiles: [string]
+}
+
+export type PairedSummary = {
+  onPass: int,
+  onTotal: int,
+  offPass: int,
+  offTotal: int,
+  deltaPp: float,
+  onlyOnPassed: int,
+  onlyOffPassed: int,
+  unpaired: int,
+  mcnemarReportable: bool,
+  mcnemarNote: string,
+  regressedBenchmarks: [string],
+  gainedBenchmarks: [string]
+}
+
+export type StalenessVerdict = {
+  status: string,
+  exitCode: int,
+  promptDrifted: bool,
+  headline: string
+}
+
+-- ============================================================================
+-- Durable Path Invariant (Fault 3b: never /tmp)
+-- ============================================================================
+
+export pure func isTempPath(path: string) -> bool
+  tests [
+    ("/tmp/mk-ollama-12b", true),
+    ("/tmp", true),
+    ("/private/tmp/eval_out", true),
+    ("/var/folders/xx/yy/T/mk", true),
+    ("/private/var/folders/xx/yy/T/mk", true),
+    ("", true),
+    ("/Users/mark/models/finetune/staleness_run", false),
+    ("/Users/mark/dev/mk-12b", false),
+    (".ailang/state/symbiosis/staleness", false)
+  ] {
+  let p = trim(path)
+  p == "" ||
+  p == "/tmp" ||
+  p == "/private/tmp" ||
+  startsWith(p, "/tmp/") ||
+  startsWith(p, "/private/tmp/") ||
+  startsWith(p, "/var/folders/") ||
+  startsWith(p, "/private/var/folders/")
+}
+
+export pure func validateDurablePath(label: string, path: string) -> Result[string, string] =
+  if isTempPath(path)
+  then Err("${label} (${path}) points to an ephemeral temp directory; Symbiosis Clause 1 requires a durable path so motoko session_*.jsonl tool results survive reboot")
+  else Ok(trim(path))
+
+-- ============================================================================
+-- Language Surface Path Filter (syntax, stdlib exports, teaching prompt)
+-- ============================================================================
+
+pure func isExcludedTestOrFixture(p: string) -> bool =
+  endsWith(p, "_test.go") ||
+  endsWith(p, "_test.ail") ||
+  strContains(p, "/testdata/") ||
+  startsWith(p, "testdata/")
+
+pure func isStdlibSurface(p: string) -> bool =
+  (startsWith(p, "std/") && endsWith(p, ".ail")) ||
+  (startsWith(p, ".stdlib-golden/") && (endsWith(p, ".json") || endsWith(p, ".sha256")))
+
+pure func isPromptSurface(p: string) -> bool =
+  p == "prompts/versions.json" ||
+  p == "prompts/ft-compact-v1.md" ||
+  p == "prompts/ft-mid-v1.md" ||
+  p == "prompts/ft-slim-v1.md" ||
+  startsWith(p, "prompts/agent/") ||
+  (startsWith(p, "prompts/v") && endsWith(p, ".md"))
+
+pure func hasAnyPrefix(p: string, prefixes: [string]) -> bool =
+  any(\pre. startsWith(p, pre), prefixes)
+
+pure func syntaxSurfacePrefixes() -> [string] = [
+  "internal/lexer/",
+  "internal/parser/",
+  "internal/ast/",
+  "internal/elaborate/",
+  "internal/types/",
+  "internal/effects/",
+  "internal/core/",
+  "internal/typedast/",
+  "internal/pipeline/",
+  "internal/builtins/",
+  "internal/eval/",
+  "internal/vm/",
+  "internal/bytecode/",
+  "internal/smt/",
+  "internal/errors/",
+  "internal/format/",
+  "internal/iface/",
+  "internal/link/"
+]
+
+pure func isSyntaxSurface(p: string) -> bool =
+  endsWith(p, ".go") && hasAnyPrefix(p, syntaxSurfacePrefixes())
+
+-- Classify one repo-relative path into "syntax", "stdlib", "prompt", or "none".
+export pure func classifyPath(rawPath: string) -> string
+  tests [
+    ("std/list.ail", "stdlib"),
+    (".stdlib-golden/string.json", "stdlib"),
+    ("std/list_test.ail", "none"),
+    ("prompts/ft-compact-v1.md", "prompt"),
+    ("prompts/versions.json", "prompt"),
+    ("prompts/v0.16.21.md", "prompt"),
+    ("prompts/python.md", "none"),
+    ("internal/parser/parser.go", "syntax"),
+    ("internal/errors/codes.go", "syntax"),
+    ("internal/parser/parser_test.go", "none"),
+    ("internal/parser/testdata/foo.go", "none"),
+    ("design_docs/symbiosis-mission.md", "none"),
+    ("tools/finetune/error_recovery_rate.py", "none")
+  ] {
+  let p = trim(rawPath)
+  if p == "" || isExcludedTestOrFixture(p) then "none"
+  else if isStdlibSurface(p) then "stdlib"
+  else if isPromptSurface(p) then "prompt"
+  else if isSyntaxSurface(p) then "syntax"
+  else "none"
+}
+
+export pure func classifyDiff(rawPaths: [string]) -> DiffSummary
+  ensures { result.shouldRun == (length(result.surfacesTouched) > 0) }
+{
+  let cleanPaths = filter(\p. p != "", map(trim, rawPaths))
+  let syn = filter(\p. classifyPath(p) == "syntax", cleanPaths)
+  let std = filter(\p. classifyPath(p) == "stdlib", cleanPaths)
+  let prm = filter(\p. classifyPath(p) == "prompt", cleanPaths)
+  let s1 = if length(syn) > 0 then ["syntax"] else []
+  let s2 = if length(std) > 0 then ["stdlib"] else []
+  let s3 = if length(prm) > 0 then ["prompt"] else []
+  let touched = s1 ++ s2 ++ s3
+  {
+    shouldRun: length(touched) > 0,
+    surfacesTouched: touched,
+    syntaxFiles: syn,
+    stdlibFiles: std,
+    promptFiles: prm
+  }
+}
+
+export pure func classifyDiffText(content: string) -> DiffSummary =
+  classifyDiff(lines(content))
+
+-- ============================================================================
+-- Three-Version Release Manifest Parser
+-- ============================================================================
+
+pure func requireStr(obj: Json, key: string, ctx: string) -> Result[string, string] =
+  match getString(obj, key) {
+    Some(s) => if trim(s) == "" then Err("${ctx}: ${key} must be non-empty") else Ok(trim(s)),
+    None => Err("${ctx}: missing string field ${key}")
+  }
+
+pure func optStr(obj: Json, key: string, fallback: string) -> string =
+  match getString(obj, key) {
+    Some(s) => s,
+    None => fallback
+  }
+
+pure func optInt(obj: Json, key: string, fallback: int) -> int =
+  match getInt(obj, key) {
+    Some(i) => i,
+    None => fallback
+  }
+
+pure func optFloat(obj: Json, key: string, fallback: float) -> float =
+  match getNumber(obj, key) {
+    Some(n) => n,
+    None => fallback
+  }
+
+pure func optBool(obj: Json, key: string, fallback: bool) -> bool =
+  match getBool(obj, key) {
+    Some(b) => b,
+    None => fallback
+  }
+
+pure func findReleaseJson(xs: [Json], ver: string) -> Option[Json] = match xs {
+  [] => None,
+  x :: rest => match getString(x, "model_version") {
+    Some(v) => if v == ver then Some(x) else findReleaseJson(rest, ver),
+    None => findReleaseJson(rest, ver)
+  }
+}
+
+pure func decodeReleaseObject(entry: Json) -> Result[ReleasePin, string] =
+  match requireStr(entry, "model_version", "release") {
+    Err(e) => Err(e),
+    Ok(mv) => match requireStr(entry, "display_name", "release") {
+      Err(e) => Err(e),
+      Ok(dn) =>
+        if strContains(toLower(dn), "gemma")
+        then Err("D-FT-23 violation: display_name '${dn}' must not contain 'Gemma'")
+        else match requireStr(entry, "trademark_notice", "release") {
+          Err(e) => Err(e),
+          Ok(tm) =>
+            if strContains(toLower(tm), "trademark") == false
+            then Err("D-FT-23 violation: trademark_notice must contain vendor trademark attribution")
+            else match getObject(entry, "three_versions") {
+              None => Err("Clause 1 violation: release ${mv} missing three_versions object"),
+              Some(tv) => match requireStr(tv, "language_version", "three_versions") {
+                Err(e) => Err(e),
+                Ok(lv) => match requireStr(tv, "prompt_version", "three_versions") {
+                  Err(e) => Err(e),
+                  Ok(pv) => match requireStr(tv, "prompt_sha256", "three_versions") {
+                    Err(e) => Err(e),
+                    Ok(psha) => match requireStr(tv, "harness_profile", "three_versions") {
+                      Err(e) => Err(e),
+                      Ok(hp) => {
+                        let hb = match getObject(entry, "heldout_baseline") {
+                          Some(o) => o,
+                          None => jo([])
+                        }
+                        Ok({
+                          modelVersion: mv,
+                          displayName: dn,
+                          baseModel: optStr(entry, "base_model", ""),
+                          evalModelId: optStr(entry, "eval_model_id", "motoko-ailang-12b"),
+                          languageVersion: lv,
+                          promptVersion: pv,
+                          promptFile: optStr(tv, "prompt_file", "prompts/ft-compact-v1.md"),
+                          promptSha256: psha,
+                          harnessProfile: hp,
+                          baselineTotal: optInt(hb, "total_runs", 24),
+                          baselinePass: optInt(hb, "pass_runs", 18),
+                          baselinePassPct: optFloat(hb, "pass_rate_pct", 75.0)
+                        })
+                      }
+                    }
+                  }
+                }
+              }
+            }
+        }
+    }
+  }
+
+export pure func parseCurrentRelease(manifestRaw: string, overrideVersion: string) -> Result[ReleasePin, string] =
+  match decode(manifestRaw) {
+    Err(e) => Err("invalid release manifest JSON: ${e}"),
+    Ok(root) => match requireStr(root, "schema", "manifest") {
+      Err(e) => Err(e),
+      Ok(schema) =>
+        if schema != "ailang.symbiosis.release_manifest/v1"
+        then Err("unexpected release manifest schema: ${schema}")
+        else {
+          let targetRes = if trim(overrideVersion) != "" then Ok(trim(overrideVersion)) else requireStr(root, "current_release", "manifest")
+          match targetRes {
+            Err(e) => Err(e),
+            Ok(target) => match getArray(root, "releases") {
+              None => Err("manifest missing releases array"),
+              Some(rels) => match findReleaseJson(rels, target) {
+                None => Err("release ${target} not found in manifest"),
+                Some(entry) => decodeReleaseObject(entry)
+              }
+            }
+          }
+        }
+    }
+  }
+
+-- ============================================================================
+-- Paired Eval Parser (`ailang eval-paired` JSON)
+-- ============================================================================
+
+pure func pairLabel(p: Json) -> string {
+  let id = optStr(p, "id", "unknown")
+  let trial = optInt(p, "trial", 1)
+  "${id}#t${show(trial)}"
+}
+
+pure func extractDiscordant(pairs: [Json], wantRegression: bool) -> [string] =
+  filterMap(\p. {
+    let onP = optBool(p, "on_pass", false)
+    let offP = optBool(p, "off_pass", false)
+    if wantRegression then (if offP && onP == false then Some(pairLabel(p)) else None)
+    else (if onP && offP == false then Some(pairLabel(p)) else None)
+  }, pairs)
+
+export pure func parsePairedJson(pairedRaw: string) -> Result[PairedSummary, string] =
+  match decode(pairedRaw) {
+    Err(e) => Err("invalid eval-paired JSON: ${e}"),
+    Ok(root) => match getInt(root, "on_total") {
+      None => Err("eval-paired JSON missing integer on_total"),
+      Some(onTot) => match getInt(root, "off_total") {
+        None => Err("eval-paired JSON missing integer off_total"),
+        Some(offTot) => {
+          let pairs = match getArray(root, "pairs") {
+            Some(ps) => ps,
+            None => []
+          }
+          let mc = match getObject(root, "mcnemar") {
+            Some(m) => m,
+            None => jo([])
+          }
+          Ok({
+            onPass: optInt(root, "on_pass", 0),
+            onTotal: onTot,
+            offPass: optInt(root, "off_pass", 0),
+            offTotal: offTot,
+            deltaPp: optFloat(root, "delta_pp", 0.0),
+            onlyOnPassed: optInt(root, "only_on_passed", 0),
+            onlyOffPassed: optInt(root, "only_off_passed", 0),
+            unpaired: optInt(root, "unpaired", 0),
+            mcnemarReportable: optBool(mc, "reportable", false),
+            mcnemarNote: optStr(mc, "note", ""),
+            regressedBenchmarks: extractDiscordant(pairs, true),
+            gainedBenchmarks: extractDiscordant(pairs, false)
+          })
+        }
+      }
+    }
+  }
+
+-- ============================================================================
+-- Staleness Verdict & Report Rendering (Report-Only: exitCode == 0)
+-- ============================================================================
+
+export pure func evaluateStaleness(
+  pin: ReleasePin,
+  diff: DiffSummary,
+  pairedOpt: Option[PairedSummary],
+  headPromptSha256: string,
+  motokoSessionsCount: int
+) -> StalenessVerdict
+  ensures { result.exitCode == 0 }
+{
+  let drifted = trim(headPromptSha256) != "" && trim(headPromptSha256) != pin.promptSha256
+  if diff.shouldRun == false && match pairedOpt { None => true, Some(_) => false }
+  then {
+    status: "skipped_no_surface_change",
+    exitCode: 0,
+    promptDrifted: drifted,
+    headline: "SKIPPED: no language-surface files (syntax, stdlib exports, or teaching prompts) touched."
+  }
+  else match pairedOpt {
+    None => {
+      let touchedStr = join(", ", diff.surfacesTouched)
+      {
+        status: "incomplete_run",
+        exitCode: 0,
+        promptDrifted: drifted,
+        headline: "INCOMPLETE: language surface touched (${touchedStr}), but no eval-paired result was provided."
+      }
+    },
+    Some(pr) =>
+      if pr.onTotal == 0 || pr.unpaired > 0 || motokoSessionsCount <= 0
+      then {
+        status: "incomplete_run",
+        exitCode: 0,
+        promptDrifted: drifted,
+        headline: "INCOMPLETE (report-only): on_total=${show(pr.onTotal)}, unpaired=${show(pr.unpaired)}, archived_motoko_sessions=${show(motokoSessionsCount)}."
+      }
+      else if pr.deltaPp < 0.0 || pr.onlyOffPassed > pr.onlyOnPassed
+      then {
+        status: "stale_warning",
+        exitCode: 0,
+        promptDrifted: drifted,
+        headline: "STALENESS WARNING (report-only, non-blocking): ${pin.displayName} ${pin.modelVersion} moved ${show(pr.offPass)}/${show(pr.offTotal)} -> ${show(pr.onPass)}/${show(pr.onTotal)} (delta_pp=${show(pr.deltaPp)}, regressions=${show(pr.onlyOffPassed)}, gains=${show(pr.onlyOnPassed)})."
+      }
+      else if pr.deltaPp > 0.0 || pr.onlyOnPassed > pr.onlyOffPassed
+      then {
+        status: "improved",
+        exitCode: 0,
+        promptDrifted: drifted,
+        headline: "IMPROVED (report-only): ${pin.displayName} ${pin.modelVersion} moved ${show(pr.offPass)}/${show(pr.offTotal)} -> ${show(pr.onPass)}/${show(pr.onTotal)} (delta_pp=+${show(pr.deltaPp)}, gains=${show(pr.onlyOnPassed)}, regressions=${show(pr.onlyOffPassed)})."
+      }
+      else {
+        status: "clean",
+        exitCode: 0,
+        promptDrifted: drifted,
+        headline: "CLEAN (report-only): ${pin.displayName} ${pin.modelVersion} held ${show(pr.onPass)}/${show(pr.onTotal)} vs ${show(pr.offPass)}/${show(pr.offTotal)} baseline (delta_pp=0.0, regressions=${show(pr.onlyOffPassed)}, gains=${show(pr.onlyOnPassed)})."
+      }
+  }
+}
+
+export pure func renderDiffJson(pin: ReleasePin, diff: DiffSummary, headPromptSha256: string) -> string {
+  let drifted = trim(headPromptSha256) != "" && trim(headPromptSha256) != pin.promptSha256
+  encode(jo([
+    kv("schema", js("ailang.symbiosis.staleness_classify/v1")),
+    kv("should_run", jb(diff.shouldRun)),
+    kv("surfaces_touched", ja(map(js, diff.surfacesTouched))),
+    kv("syntax_files", ja(map(js, diff.syntaxFiles))),
+    kv("stdlib_files", ja(map(js, diff.stdlibFiles))),
+    kv("prompt_files", ja(map(js, diff.promptFiles))),
+    kv("prompt_sha256_drifted", jb(drifted)),
+    kv("pinned_release", jo([
+      kv("display_name", js(pin.displayName)),
+      kv("model_version", js(pin.modelVersion)),
+      kv("eval_model_id", js(pin.evalModelId)),
+      kv("language_version", js(pin.languageVersion)),
+      kv("prompt_version", js(pin.promptVersion)),
+      kv("prompt_sha256", js(pin.promptSha256)),
+      kv("harness_profile", js(pin.harnessProfile))
+    ]))
+  ]))
+}
+
+export pure func renderReportJson(
+  pin: ReleasePin,
+  diff: DiffSummary,
+  pairedOpt: Option[PairedSummary],
+  verdict: StalenessVerdict,
+  baseRef: string,
+  headRef: string,
+  headPromptSha256: string,
+  motokoSessionsCount: int,
+  chainsImportedCount: int
+) -> string {
+  let pairedJson = match pairedOpt {
+    None => jo([kv("available", jb(false))]),
+    Some(pr) => jo([
+      kv("available", jb(true)),
+      kv("on_pass", jint(pr.onPass)),
+      kv("on_total", jint(pr.onTotal)),
+      kv("off_pass", jint(pr.offPass)),
+      kv("off_total", jint(pr.offTotal)),
+      kv("delta_pp", jnum(pr.deltaPp)),
+      kv("only_on_passed", jint(pr.onlyOnPassed)),
+      kv("only_off_passed", jint(pr.onlyOffPassed)),
+      kv("unpaired", jint(pr.unpaired)),
+      kv("mcnemar_reportable", jb(pr.mcnemarReportable)),
+      kv("mcnemar_note", js(pr.mcnemarNote)),
+      kv("regressed_benchmarks", ja(map(js, pr.regressedBenchmarks))),
+      kv("gained_benchmarks", ja(map(js, pr.gainedBenchmarks)))
+    ])
+  }
+  encode(jo([
+    kv("schema", js("ailang.symbiosis.staleness_report/v1")),
+    kv("status", js(verdict.status)),
+    kv("report_only", jb(true)),
+    kv("blocking", jb(false)),
+    kv("headline", js(verdict.headline)),
+    kv("base_ref", js(baseRef)),
+    kv("head_ref", js(headRef)),
+    kv("pinned_three_versions", jo([
+      kv("display_name", js(pin.displayName)),
+      kv("model_version", js(pin.modelVersion)),
+      kv("eval_model_id", js(pin.evalModelId)),
+      kv("language_version", js(pin.languageVersion)),
+      kv("prompt_version", js(pin.promptVersion)),
+      kv("prompt_sha256", js(pin.promptSha256)),
+      kv("head_prompt_sha256", js(headPromptSha256)),
+      kv("prompt_sha256_drifted", jb(verdict.promptDrifted)),
+      kv("harness_profile", js(pin.harnessProfile))
+    ])),
+    kv("surface_filter", jo([
+      kv("should_run", jb(diff.shouldRun)),
+      kv("surfaces_touched", ja(map(js, diff.surfacesTouched))),
+      kv("syntax_files", ja(map(js, diff.syntaxFiles))),
+      kv("stdlib_files", ja(map(js, diff.stdlibFiles))),
+      kv("prompt_files", ja(map(js, diff.promptFiles)))
+    ])),
+    kv("durable_archival", jo([
+      kv("motoko_sessions_archived", jint(motokoSessionsCount)),
+      kv("chains_imported", jint(chainsImportedCount))
+    ])),
+    kv("paired_eval", pairedJson)
+  ]))
+}
+
+pure func listOrNone(xs: [string]) -> string =
+  if length(xs) == 0 then "(none)" else join(", ", xs)
+
+export pure func renderReportMarkdown(
+  pin: ReleasePin,
+  diff: DiffSummary,
+  pairedOpt: Option[PairedSummary],
+  verdict: StalenessVerdict,
+  baseRef: string,
+  headRef: string,
+  headPromptSha256: string,
+  motokoSessionsCount: int,
+  chainsImportedCount: int
+) -> string {
+  let driftText = if verdict.promptDrifted then "YES (prompt SHA-256 changed since training pin)" else "no"
+  let headShaText = if headPromptSha256 == "" then "(not provided)" else headPromptSha256
+  let pairedLines = match pairedOpt {
+    None => [
+      "## Paired Held-Out Core Eval",
+      "",
+      "- Not executed (`status: ${verdict.status}`).",
+      ""
+    ],
+    Some(pr) => {
+      let mcText = if pr.mcnemarNote == "" then "reportable=${show(pr.mcnemarReportable)}" else pr.mcnemarNote
+      let gainedStr = listOrNone(pr.gainedBenchmarks)
+      let regStr = listOrNone(pr.regressedBenchmarks)
+      [
+        "## Paired Held-Out Core Eval (`ailang eval-paired`)",
+        "",
+        "| Metric | Candidate (`${headRef}`) | Release Baseline (`${pin.modelVersion}`) |",
+        "|---|---|---|",
+        "| **Passes / Total** | `${show(pr.onPass)} / ${show(pr.onTotal)}` | `${show(pr.offPass)} / ${show(pr.offTotal)}` |",
+        "| **Paired Delta (`delta_pp`)** | `${show(pr.deltaPp)} pp` | - |",
+        "| **Discordant Gains (`only_on_passed`)** | `${show(pr.onlyOnPassed)}` (`${gainedStr}`) | - |",
+        "| **Discordant Regressions (`only_off_passed`)** | `${show(pr.onlyOffPassed)}` (`${regStr}`) | - |",
+        "| **Unpaired Rows** | `${show(pr.unpaired)}` | - |",
+        "| **McNemar Note** | `${mcText}` | - |",
+        ""
+      ]
+    }
+  }
+  let touchedStr = listOrNone(diff.surfacesTouched)
+  let synStr = listOrNone(diff.syntaxFiles)
+  let stdStr = listOrNone(diff.stdlibFiles)
+  let prmStr = listOrNone(diff.promptFiles)
+  let headerLines = [
+    "# Symbiosis Clause 1 Staleness Report - ${pin.displayName} (`${pin.modelVersion}`)",
+    "",
+    "- **Verdict:** `${verdict.status}` *(report-only, non-blocking)*",
+    "- **Summary:** ${verdict.headline}",
+    "- **Diff Range:** `${baseRef}...${headRef}`",
+    "- **Surfaces Touched:** `${touchedStr}`",
+    "  - Syntax/compiler files (`${show(length(diff.syntaxFiles))}`): `${synStr}`",
+    "  - Stdlib files (`${show(length(diff.stdlibFiles))}`): `${stdStr}`",
+    "  - Prompt files (`${show(length(diff.promptFiles))}`): `${prmStr}`",
+    "",
+    "## Pinned Three-Version Envelope",
+    "",
+    "| Layer | Release Pin (`${pin.modelVersion}`) | Candidate (`${headRef}`) |",
+    "|---|---|---|",
+    "| **AILANG Language Version** | `${pin.languageVersion}` | `${headRef}` |",
+    "| **Teaching Prompt** | `${pin.promptVersion}` (`${pin.promptSha256}`) | `${headShaText}` (drifted: ${driftText}) |",
+    "| **Harness Profile** | `${pin.harnessProfile}` (`${pin.evalModelId}`) | `${pin.harnessProfile}` |",
+    "",
+    "## Durable Motoko Log Banking (Fault 3b)",
+    "",
+    "- **Archived `motoko_sessions/*.jsonl`:** `${show(motokoSessionsCount)}`",
+    "- **Imported via `ailang chains import-motoko`:** `${show(chainsImportedCount)}`",
+    ""
+  ]
+  join("\n", headerLines ++ pairedLines)
+}
+
+export pure func renderCiAdvisoryMarkdown(
+  pin: ReleasePin,
+  diff: DiffSummary,
+  baseRef: string,
+  headRef: string,
+  headPromptSha256: string
+) -> string {
+  let drifted = trim(headPromptSha256) != "" && trim(headPromptSha256) != pin.promptSha256
+  let driftLines = if drifted then [
+    "",
+    "> **Prompt Pin Drift Detected:** `${pin.promptFile}` differs from `${pin.displayName} ${pin.modelVersion}`'s trained SHA-256 (`${pin.promptSha256}`).",
+    ""
+  ] else [""]
+  let touchedStr = join(", ", diff.surfacesTouched)
+  let synStr = listOrNone(diff.syntaxFiles)
+  let stdStr = listOrNone(diff.stdlibFiles)
+  let prmStr = listOrNone(diff.promptFiles)
+  let topLines = [
+    "### Symbiosis Clause 1 Advisory - Language Surface Touched (Report-Only)",
+    "",
+    "This change touches the AILANG language surface (`${touchedStr}`) relative to `${pin.displayName} ${pin.modelVersion}` (pinned to language `${pin.languageVersion}`, prompt `${pin.promptVersion}`, harness `${pin.harnessProfile}`)."
+  ]
+  let bottomLines = [
+    "- **Syntax/compiler (`${show(length(diff.syntaxFiles))}`):** `${synStr}`",
+    "- **Stdlib (`${show(length(diff.stdlibFiles))}`):** `${stdStr}`",
+    "- **Teaching prompt (`${show(length(diff.promptFiles))}`):** `${prmStr}`",
+    "",
+    "**Run on Mac Studio rig (under `rig.lock`, reports paired delta without blocking):**",
+    "```bash",
+    "tools/finetune/staleness_gate.sh --base ${baseRef} --head ${headRef}",
+    "```",
+    ""
+  ]
+  join("\n", topLines ++ driftLines ++ bottomLines)
+}
