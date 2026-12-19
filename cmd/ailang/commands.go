@@ -133,8 +133,24 @@ func platformStartup(args []string) (runStaleProbe func()) {
 	if len(args) == 0 || invocationIsLanguage(args) || isAccessApprovalsInvocation(args) {
 		return func() {}
 	}
-	probeObservatoryHealth()
+	if !argsHasJSONFlag(args) {
+		probeObservatoryHealth()
+	}
 	return probeStaleBinary
+}
+
+// argsHasJSONFlag reports whether args requests machine-readable JSON output
+// before a "--" terminator, so startup warnings do not pollute --json calls.
+func argsHasJSONFlag(args []string) bool {
+	for _, a := range args {
+		if a == "--" {
+			return false
+		}
+		if a == "--json" || a == "-json" || a == "--json=true" || a == "-json=true" || a == "--format=json" || a == "-format=json" {
+			return true
+		}
+	}
+	return false
 }
 
 // invocationIsLanguage reports whether this argv reaches a language command,
