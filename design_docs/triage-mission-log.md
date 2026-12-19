@@ -621,3 +621,31 @@ No VERIFIED, no ⚖ action, no comments/labels/closes on items, no approve/rejec
 **Decisions** — #2491 ready for Mark to approve. #2493 needs a re-verify on a current base. Eight orphan cards (135–619h old) have no PR in any state.
 
 **Next** — Re-verify #2493 against the current dev tip; keep the aged and orphan holds visible.
+
+## 103 — 2026-12-19 — Windows stream timing failure and nine operator choices [ADMIN]
+
+**Picked** — At selection, 72 open core issues, one core PR and nine global approval cards. Excluded bookkeeping #2800 and symbiosis PR #2828. Selected five changes (one issue, two new cards and two recovered joins), zero held actionable verdicts, 19 stale issues and five additional card checks. Skipped 51 recent issues. All cards linked to sibling PRs, report only.
+
+**Reality check** — The previous Windows failure was TestReleaseLinuxAMD64Baseline, addressed in PR 2838. The new [failure](https://github.com/sunholo-data/ailang/actions/runs/50533235099/job/155924413794) at d9919b388 was TestProcessStreamSource_LowLatencyAndExit. The parent passed. No changes to internal/effects. Timing began before launching the shell. The first chunk arrived in 209.6978 ms against a 200 ms threshold. The cause remains open.
+
+**Shipped** — [Evidence, disagreements and outcomes](https://github.com/sunholo-data/ailang/issues/2800#issuecomment-7875448821). Sent design-only request inbox_1797717502409_288fa031 after independent concurrence. Added needs-decision to #2376. No approvals, rejections, merges, closures, sibling writes or attestations. This run requires an attended record merge.
+
+**Progress**: Goal unmoved. Refreshed 19 stale issues and reviewed all nine cards. 26/29 queue judgments agreed. No card is ready.
+
+**Dev health** — 22 of 23 checks passed. Windows failed at step 12, skipping the binary integration assertion and two post steps. V1 was paused.
+
+**Routing evidence** — Gate 1 base=d9919b3884c2a3838169399326a64355aea3a36e@2026-12-19T21:50:56Z. Gate 4 base=d9919b3884c2a3838169399326a64355aea3a36e@2026-12-19T21:59:58Z. Controller codex:gpt-6.3-astra (tok: not reported). Driver reported controller claude:claude-sonnet-5-5 → codex:gpt-6.3-astra (probe ok). Agent transports ran the declared provider recipes. Read-only executor role codex:gpt-6.2-sol (issues 119,774 tokens, cards 87,185, follow-up 41,047). Independent evaluator claude:claude-sonnet-5-5 (70,166 tokens and 39,170 for the Firestore follow-up, probe 37,671 including cache). All runs rc 0. No role fallback. Metered $0. No inner loop.
+
+**Ruled out** — A clean merge state with zero checks does not prove readiness. Path dependencies alone do not establish that the Firestore lock hash is current. The judge disputed supersession of packages PR 215 and the two proposed P1 changes. No watch labels were added.
+
+**Shadow** — Appended 29 verdicts and 78 terminal observations, preserving the original 2,768 rows. Latest comparable independently concurred prediction per joined item over 14 days agreed in 36/59 cases. The evidence table lists all 23 disagreements. No card action inferred from a PR outcome.
+
+**Orphans and stalls** — Six diff-bearing cards exceeded 48 hours. None had affirmative green checks. Packages PRs 215, 216 and 245 were mergeable without checks. One separate orphaned approval record remains. Landed dry run found zero eligible and skipped already approved task-d86f403b. No handoffs.
+
+**Decisions** — Origin had 85 rows and none open. The closed, unmerged record #2499 carried IDs through 125. Preserved D-TRIAGE-125 verbatim for the still-live PR 245 and reserved all earlier IDs. Eight new single questions follow. No prior ruling inferred. D-TRIAGE-82 provenance is squash-indeterminate (flip c804841ba, creation 402379e12), with both subjects terminal. D-TRIAGE-84 has a fleet-authored flip 34b256358 (creation 9882de48e) and a separate, already processed [human relay](https://github.com/sunholo-data/ailang/issues/2675#issuecomment-7679813241) supporting A. No rerouting. No new directives, crash notices or transcript notices. Only the predecessor had a watermark.
+
+**Retro** — Sibling branch joins recovered packages PRs 245 and 251. Recheck sibling main manifests before classifying cascades. The resolved global route file lagged the pin. The pinned skill and all resources matched origin. Main checkout edits remained untouched. The dev log ends at 64 because #2499 closed unmerged. Iterations 101 and 102 are documented on #2800. No replay of the unmerged record.
+
+**Harness share** — 1/20 tagged log entries, iteration 55 was escalation. Recent reviews 101, 102 and 103 advanced coverage. This run refreshed outcome scoring.
+
+**Next** — Check the design response and current Windows CI, recheck changed and stale items, and process allowlisted replies. Keep the record pending for attended review.
