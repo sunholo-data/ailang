@@ -22,10 +22,13 @@ func TestRejectUnknownCoordinatorFlags_RemoteOnALocalOnlySubcommand(t *testing.T
 	}
 }
 
-// list IS remote-aware, so the flag must pass through untouched.
+// list and logs ARE remote-aware, so the flag must pass through untouched.
 func TestRejectUnknownCoordinatorFlags_RemoteOnListIsAccepted(t *testing.T) {
 	if err := rejectUnknownCoordinatorFlags("list", []string{"--remote", "gcp", "--limit", "5"}); err != nil {
 		t.Errorf("list understands --remote: %v", err)
+	}
+	if err := rejectUnknownCoordinatorFlags("logs", []string{"task-abc", "--remote", "gcp", "--limit", "10"}); err != nil {
+		t.Errorf("logs understands --remote: %v", err)
 	}
 }
 

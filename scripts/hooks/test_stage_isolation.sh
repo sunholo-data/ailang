@@ -27,20 +27,20 @@ check() { # $1 = script, $2 = stdin, $3.. = env pinned for BOTH arms of the cont
   local name="$1"; local s="$HERE/$1"; shift
   local input="$1"; shift
   local on off marker
-  # The control arm unsets both markers: run inside a coordinator task, an inherited
-  # AILANG_TASK_ID would silence the control and the gate would prove nothing.
-  off=$(printf '%s' "$input" | env -u AILANG_MISSION_STAGE -u AILANG_TASK_ID "$@" bash "$s" 2>/dev/null | wc -c | tr -d ' ')
+  # The control arm unsets all isolation markers: run inside a coordinator task or eval,
+  # an inherited marker would silence the control and the gate would prove nothing.
+  off=$(printf '%s' "$input" | env -u AILANG_MISSION_STAGE -u AILANG_TASK_ID -u AILANG_EVAL_RUN "$@" bash "$s" 2>/dev/null | wc -c | tr -d ' ')
   if [ "$off" -eq 0 ]; then
     echo "INSTRUMENT BROKEN: $name is silent WITHOUT the marker — control failed, gate proves nothing"; fail=1; return
   fi
-  # Mission stages are frozen; coordinator tasks (AILANG_TASK_ID) are unattended — both get nothing.
-  for marker in AILANG_MISSION_STAGE=1 AILANG_TASK_ID=task-isolation-test; do
-    on=$(printf '%s' "$input" | env -u AILANG_MISSION_STAGE -u AILANG_TASK_ID "$@" "$marker" bash "$s" 2>/dev/null | wc -c | tr -d ' ')
+  # Mission stages are frozen, coordinator tasks are unattended, eval runs are isolated (#2151) — all get nothing.
+  for marker in AILANG_MISSION_STAGE=1 AILANG_TASK_ID=task-isolation-test AILANG_EVAL_RUN=1; do
+    on=$(printf '%s' "$input" | env -u AILANG_MISSION_STAGE -u AILANG_TASK_ID -u AILANG_EVAL_RUN "$@" "$marker" bash "$s" 2>/dev/null | wc -c | tr -d ' ')
     if [ "$on" -ne 0 ]; then
       echo "FAIL: $name emitted $on bytes with ${marker%%=*} set"; fail=1; return
     fi
   done
-  echo "PASS: $name — $off bytes normally, 0 inside a mission stage or a coordinator task"
+  echo "PASS: $name — $off bytes normally, 0 inside a mission stage, coordinator task, or eval run"
 }
 
 # brain_on_prompt.sh cannot emit at ANY threshold without an indexed brain corpus, which a fresh

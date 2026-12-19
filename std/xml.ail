@@ -49,8 +49,8 @@ export type NodeKind = KindElement | KindText | KindComment deriving (Eq)
 -- Namespaces: prefixes declared with xmlns are preserved on both tags and
 -- attributes (`w:p`, `w:val`). The `xml` prefix is bound by definition and is
 -- never declared, so it is recognised structurally: `xml:space`, `xml:lang`,
--- `xml:id` and `xml:base` keep their prefix. A prefix that is neither declared
--- nor `xml` is dropped to its local name. Namespace declarations themselves
+-- `xml:id` and `xml:base` keep their prefix. Undeclared prefixes are also kept
+-- verbatim (e.g., `q:sldId`). Namespace declarations themselves
 -- appear in an Element's attrs as `xmlns` and `xmlns:<prefix>`, in document
 -- order, so `serialize(parse(x))` keeps them (#2715).
 export pure func parse(xml: string) -> Result[XmlNode, string] = _xml_parse(xml)
@@ -68,12 +68,15 @@ export pure func sanitizeXml(xml: string) -> string = _xml_sanitize(xml)
 -- '&'. Returns Ok(XmlNode) or Err(message).
 export pure func parseLenient(xml: string) -> Result[XmlNode, string] = parse(sanitizeXml(xml))
 
--- Find all descendant elements matching tag name
--- Searches recursively through the tree
+-- Find all descendant elements matching tag name.
+-- Supports local names ("sldId", matches regardless of prefix), qualified names
+-- ("p:sldId", exact match), and Clark notation ("{urn:pml}sldId", resolves xmlns).
+-- Searches recursively through the tree.
 export pure func findAll(node: XmlNode, tag: string) -> [XmlNode] = _xml_findAll(node, tag)
 
--- Find first descendant element matching tag name
--- Returns Some(node) or None
+-- Find first descendant element matching tag name.
+-- Supports local names, prefix-qualified names, and Clark notation ("{uri}local").
+-- Returns Some(node) or None.
 export pure func findFirst(node: XmlNode, tag: string) -> Option[XmlNode] = _xml_findFirst(node, tag)
 
 -- Extract text content from a node

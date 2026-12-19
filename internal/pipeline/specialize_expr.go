@@ -20,17 +20,13 @@ func (s *Specializer) specializeExpr(expr core.CoreExpr, env map[string]types.Ty
 			return nil, err
 		}
 
-		// Add binding to environment and bindings map
-		newEnv := copyEnv(env)
-		if typ, ok := s.CoreTI.Get(e.Value.ID()); ok {
-			newEnv[e.Name] = typ
-		}
-
-		newBindings := copyBindings(bindings)
-		newBindings[e.Name] = newValue // Map variable to its value for resolution
+		// Add binding to environment and bindings map in O(1) via save/restore (#2595).
+		typ, hasType := s.CoreTI.Get(e.Value.ID())
+		saved := pushScopeEntry(env, bindings, e.Name, typ, hasType, newValue, true)
 
 		// Specialize the body
-		newBody, err := s.specializeExpr(e.Body, newEnv, newBindings)
+		newBody, err := s.specializeExpr(e.Body, env, bindings)
+		restoreScopeEntry(env, bindings, saved)
 		if err != nil {
 			return nil, err
 		}
@@ -53,9 +49,9 @@ func (s *Specializer) specializeExpr(expr core.CoreExpr, env map[string]types.Ty
 
 			// Still need to specialize the body, but skip the bindings. The
 			// group's names shadow outer ones there.
-			bodyEnv, bodyBindings := copyEnv(env), copyBindings(bindings)
-			shadowNames(bodyEnv, bodyBindings, recNames(e.Bindings))
-			newBody, err := s.specializeExpr(e.Body, bodyEnv, bodyBindings)
+			saved := shadowScope(env, bindings, recNames(e.Bindings))
+			newBody, err := s.specializeExpr(e.Body, env, bindings)
+			restoreScope(env, bindings, saved)
 			if err != nil {
 				return nil, err
 			}
@@ -69,8 +65,8 @@ func (s *Specializer) specializeExpr(expr core.CoreExpr, env map[string]types.Ty
 
 		// For non-recursive letrec, specialize each binding
 		newBindings := make([]core.RecBinding, len(e.Bindings))
-		newEnv := copyEnv(env)
-		newBindingsMap := copyBindings(bindings)
+		saved := make([]envSaveEntry, 0, len(e.Bindings))
+		deferRestore := func() { restoreScope(env, bindings, saved) }
 
 		for i, binding := range e.Bindings {
 			// Check if binding is self-recursive
@@ -82,8 +78,9 @@ func (s *Specializer) specializeExpr(expr core.CoreExpr, env map[string]types.Ty
 				})
 				newBindings[i] = binding // Keep original
 			} else {
-				specialized, err := s.specializeExpr(binding.Value, newEnv, newBindingsMap)
+				specialized, err := s.specializeExpr(binding.Value, env, bindings)
 				if err != nil {
+					deferRestore()
 					return nil, err
 				}
 				newBindings[i] = core.RecBinding{
@@ -93,13 +90,12 @@ func (s *Specializer) specializeExpr(expr core.CoreExpr, env map[string]types.Ty
 			}
 
 			// Add to environment and bindings map for subsequent bindings
-			if typ, ok := s.CoreTI.Get(binding.Value.ID()); ok {
-				newEnv[binding.Name] = typ
-			}
-			newBindingsMap[binding.Name] = binding.Value
+			typ, hasType := s.CoreTI.Get(binding.Value.ID())
+			saved = append(saved, pushScopeEntry(env, bindings, binding.Name, typ, hasType, binding.Value, true))
 		}
 
-		newBody, err := s.specializeExpr(e.Body, newEnv, newBindingsMap)
+		newBody, err := s.specializeExpr(e.Body, env, bindings)
+		deferRestore()
 		if err != nil {
 			return nil, err
 		}
@@ -112,16 +108,15 @@ func (s *Specializer) specializeExpr(expr core.CoreExpr, env map[string]types.Ty
 
 	case *core.Lambda:
 		// Specialize lambda body
-		newEnv := copyEnv(env)
-		newBindings := copyBindings(bindings)
 		// The parameters shadow outer names: a call of parameter f must not
 		// resolve to an enclosing `let f = \x. ...` and be rewritten into a
 		// call of that lambda (silent wrong answer on every engine).
-		shadowNames(newEnv, newBindings, e.Params)
+		saved := shadowScope(env, bindings, e.Params)
 		// Note: We don't know parameter types here without more context
 		// Lambda specialization happens when applied
 
-		newBody, err := s.specializeExpr(e.Body, newEnv, newBindings)
+		newBody, err := s.specializeExpr(e.Body, env, bindings)
+		restoreScope(env, bindings, saved)
 		if err != nil {
 			return nil, err
 		}
@@ -256,12 +251,9 @@ func (s *Specializer) specializeExpr(expr core.CoreExpr, env map[string]types.Ty
 		newArms := make([]core.MatchArm, len(e.Arms))
 		for i, arm := range e.Arms {
 			// Pattern variables shadow outer names in the arm (see Lambda).
-			armEnv, armBindings := env, bindings
-			if vars := patternBoundVars(arm.Pattern); len(vars) > 0 {
-				armEnv, armBindings = copyEnv(env), copyBindings(bindings)
-				shadowNames(armEnv, armBindings, vars)
-			}
-			newBody, err := s.specializeExpr(arm.Body, armEnv, armBindings)
+			saved := shadowScope(env, bindings, patternBoundVars(arm.Pattern))
+			newBody, err := s.specializeExpr(arm.Body, env, bindings)
+			restoreScope(env, bindings, saved)
 			if err != nil {
 				return nil, err
 			}

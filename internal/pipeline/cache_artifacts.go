@@ -1,9 +1,7 @@
 package pipeline
 
 import (
-	"bytes"
 	"crypto/sha256"
-	"encoding/gob"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -117,20 +115,12 @@ type cacheArtifactCodec struct {
 
 func productionCacheArtifactCodec() cacheArtifactCodec {
 	return cacheArtifactCodec{
-		encodeCore: func(program *core.Program) ([]byte, error) {
-			var buf bytes.Buffer
-			err := gob.NewEncoder(&buf).Encode(program)
-			return buf.Bytes(), err
-		},
+		encodeCore:         encodeCoreFlat,
 		encodeCoreTI:       encodeCoreTIDAG,
 		encodeIface:        marshalIfaceFull,
 		encodeConstructors: marshalConstructors,
 		encodeMatchWarns:   marshalMatchWarnings,
-		decodeCore: func(data []byte) (*core.Program, error) {
-			var program core.Program
-			err := gob.NewDecoder(bytes.NewReader(data)).Decode(&program)
-			return &program, err
-		},
+		decodeCore:         decodeCoreFlat,
 		decodeCoreTI:       decodeCoreTIDAG,
 		decodeIface:        unmarshalIfaceFull,
 		decodeConstructors: unmarshalConstructors,

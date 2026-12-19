@@ -42,6 +42,9 @@ type terminalSession struct {
 	stop              chan struct{}
 	signals           chan os.Signal
 	signalDone        chan struct{}
+	interrupted       atomic.Bool  // set by SIGINT offer path, consumed once by TerminalReadEvent
+	interruptOffered  atomic.Bool  // ensures a second SIGINT on the same session escalates to 130
+	readEventInFlight atomic.Int32 // number of TerminalReadEvent calls currently polling this session
 }
 
 var terminalSessionID atomic.Int64
@@ -223,13 +226,20 @@ func (s *terminalSession) watchSignals() {
 	s.signalDone = make(chan struct{})
 	go func() {
 		defer close(s.signalDone)
-		select {
-		case sig := <-s.signals:
-			s.terminateSignal(sig)
-		case <-s.stop:
-			// close called signal.Stop before closing stop. Stop guarantees no further
-			// delivery; drain a signal already diverted into our queue before returning.
-			s.terminatePendingSignal()
+		for {
+			select {
+			case sig := <-s.signals:
+				if sig != syscall.SIGTERM && offerInterruptToActiveSessions() {
+					continue
+				}
+				s.terminateSignal(sig)
+				return
+			case <-s.stop:
+				// close called signal.Stop before closing stop. Stop guarantees no further
+				// delivery; drain a signal already diverted into our queue before returning.
+				s.terminatePendingSignal()
+				return
+			}
 		}
 	}()
 }
@@ -311,12 +321,18 @@ func TerminalReadEvent(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 	if session == nil || session.id != id.Value {
 		return terminalErr("InvalidSession", "session is stale or belongs to another context"), nil
 	}
+	session.readEventInFlight.Add(1)
+	defer session.readEventInFlight.Add(-1)
 	deadline := time.Now().Add(time.Duration(timeout.Value) * time.Millisecond)
 	for {
 		session.mu.Lock()
 		if session.closed {
 			session.mu.Unlock()
 			return terminalErr("InvalidSession", "session is closed"), nil
+		}
+		if session.interrupted.Swap(false) {
+			session.mu.Unlock()
+			return terminalOk(terminalTag("Interrupted")), nil
 		}
 		event, readErr := session.nextEvent(deadline, int(timeout.Value))
 		session.mu.Unlock()

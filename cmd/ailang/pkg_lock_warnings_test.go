@@ -64,9 +64,15 @@ func TestPkgLockShadowWarning_RealCLI(t *testing.T) {
 			if drift := pkg.LockDrift(got, expected); len(drift) != 0 {
 				t.Fatalf("warning changed resolution: %v", drift)
 			}
-			warned := strings.Contains(result.stderr, "test/b") && strings.Contains(result.stderr, "registry") && strings.Contains(result.stderr, "NOT in this lock")
-			if warned != shadow {
-				t.Fatalf("shadow=%v wrong stderr: %s", shadow, result.stderr)
+			// Direct root path dependencies are now authoritative (#2442), so test/b
+			// must always resolve from source="path" and never emit the shadow warning.
+			for _, p := range got.Packages {
+				if p.Name == "test/b" && p.Source != "path" {
+					t.Fatalf("shadow=%v: test/b resolved from %q, want \"path\"", shadow, p.Source)
+				}
+			}
+			if strings.Contains(result.stderr, "NOT in this lock") {
+				t.Fatalf("shadow=%v unexpected shadow warning on stderr: %s", shadow, result.stderr)
 			}
 			if !shadow {
 				return

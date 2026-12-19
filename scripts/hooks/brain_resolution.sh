@@ -18,8 +18,8 @@
 
 set -euo pipefail
 
-# Check if brain hooks are disabled
-if [ "${AILANG_BRAIN_HOOKS:-1}" = "0" ]; then
+# Check if brain hooks are disabled or running inside an isolated eval run
+if [ "${AILANG_BRAIN_HOOKS:-1}" = "0" ] || [ "${AILANG_EVAL_RUN:-}" = "1" ]; then
     exit 0
 fi
 

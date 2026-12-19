@@ -7,6 +7,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/coordinator"
 	"os"
 	"os/signal"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -312,6 +313,11 @@ func jobCompletionStatus(taskID string, execErr error, evidence gitEvidence, exe
 	}
 	if evidence.CapSignal != "" {
 		return "failed", coordinator.ReasonCapReached + ": " + evidence.CapSignal
+	}
+	// An execution that produced zero diff while reporting an error string is a
+	// failure, never a benign no_changes completion (#2598).
+	if len(evidence.ChangedFiles) == 0 && execResult != nil && strings.TrimSpace(execResult.Error) != "" {
+		return "failed", execResult.Error
 	}
 	// M-COORDINATOR-EXECUTION-TRUST M2: "the executor exited 0" is not
 	// "work landed". A run that was expected to produce a diff and produced

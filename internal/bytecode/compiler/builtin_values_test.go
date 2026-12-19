@@ -187,7 +187,7 @@ func TestBuiltinGlobalRef_UnknownAndUnwiredMarkEvalOnly(t *testing.T) {
 			},
 			{
 				Name:   "unwired",
-				Return: stmt.GlobalRef{Module: "$builtin", Name: "_fs_readFile"},
+				Return: stmt.GlobalRef{Module: "$builtin", Name: "_net_httpRequest"},
 			},
 		},
 	}
