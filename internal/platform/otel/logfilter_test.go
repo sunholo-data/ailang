@@ -2,6 +2,7 @@ package otelplatform
 
 import (
 	"bytes"
+	"context"
 	"log"
 	"strings"
 	"sync"
@@ -33,5 +34,25 @@ func TestSilenceCloudTraceDeprecation_WrapsGlobalLoggerOnce(t *testing.T) {
 	}
 	if d, ok := log.Writer().(*dropLines); !ok || d.w != &buf {
 		t.Fatalf("global writer should be one dropLines around the original, got %T", log.Writer())
+	}
+}
+
+func TestInitWithStatus_GoogleCloudProjectNoDeprecationLog(t *testing.T) {
+	isolateExporters(t)
+	orig := log.Writer()
+	defer log.SetOutput(orig)
+	var buf bytes.Buffer
+	log.SetOutput(&buf)
+	t.Setenv("GOOGLE_CLOUD_PROJECT", "x")
+	shutdown, status, err := InitWithStatus(context.Background(), "cli-noise-test")
+	if err != nil {
+		t.Fatalf("InitWithStatus failed: %v", err)
+	}
+	defer func() { _ = shutdown(context.Background()) }()
+	if status.CloudTrace != ExporterDisabled {
+		t.Fatalf("GOOGLE_CLOUD_PROJECT alone enabled Cloud Trace: %+v", status)
+	}
+	if strings.Contains(buf.String(), "Google Cloud OpenTelemetry Trace exporter for Go is deprecated") {
+		t.Fatalf("deprecation notice leaked to log output: %q", buf.String())
 	}
 }
