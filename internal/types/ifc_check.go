@@ -104,7 +104,7 @@ func newIFCCheckerWithTypes(file *ast.File, imported *IFCTypeEnv) *ifcChecker {
 func (c *ifcChecker) run(file *ast.File) []*TypeCheckError {
 	// Summaries first (silent), so every application below sees what each
 	// module function does with the function values and labels it receives.
-	if moduleHasIFCRequirements(file) || c.importDemands {
+	if moduleHasIFCRequirements(file) || c.importDemands || c.hasSigDemands() {
 		c.summariseModule(file)
 	}
 	// Walk function bodies in source order for deterministic diagnostics.
@@ -115,6 +115,23 @@ func (c *ifcChecker) run(file *ast.File) []*TypeCheckError {
 		}
 	}
 	return c.errs
+}
+
+// hasSigDemands reports whether any local signature carries a bound or callable
+// demand (for example via an imported type carrying <label> or {not ℓ}) even
+// when this module's own surface AST contains no LabelledType nodes.
+func (c *ifcChecker) hasSigDemands() bool {
+	for _, sig := range c.sigs {
+		if sig == nil {
+			continue
+		}
+		for _, p := range sig.params {
+			if p.bound.has || len(p.bound.forbid) > 0 || c.types.fromFuncType(p.typ, p.name) != nil {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // ifcSig is the IFC-relevant projection of a local function's signature.

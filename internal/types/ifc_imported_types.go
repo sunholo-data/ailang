@@ -35,10 +35,12 @@ type IFCTypeEnv struct {
 }
 
 // ifcRawDecl is a declaration in interface types: an alias/record body, or
-// the constructors of an ADT.
+// the constructors of an ADT, together with any {not ℓ} refinements carried
+// alongside the label-aware types.
 type ifcRawDecl struct {
 	params []string
 	body   Type
+	refs   map[string][]string // path -> sorted forbidden labels ({not ℓ}) in body
 	ctors  []ifcRawCtor
 	adt    bool
 }
@@ -46,6 +48,7 @@ type ifcRawDecl struct {
 type ifcRawCtor struct {
 	name   string
 	fields []Type
+	refs   map[string][]string // path -> sorted forbidden labels ({not ℓ}) in fields
 }
 
 // NewIFCTypeEnv returns an empty environment resolving bare names with scope.
@@ -63,11 +66,21 @@ func NewIFCTypeEnv(scope *TypeScope) *IFCTypeEnv {
 // labelled declarations a module publishes for this pass before its alias
 // bodies (which type checking reads, and which carry no labels).
 func (e *IFCTypeEnv) AddAlias(module, name string, params []string, body Type) {
+	e.AddAliasWithRefinements(module, name, params, body, nil)
+}
+
+// AddAliasWithRefinements is AddAlias together with path-keyed {not ℓ}
+// refinements written inside body.
+func (e *IFCTypeEnv) AddAliasWithRefinements(module, name string, params []string, body Type, refs map[string][]string) {
 	key := NominalKey(module, name)
 	if e == nil || body == nil || e.raw[key] != nil {
 		return
 	}
-	e.raw[key] = &ifcRawDecl{params: append([]string(nil), params...), body: body}
+	e.raw[key] = &ifcRawDecl{
+		params: append([]string(nil), params...),
+		body:   body,
+		refs:   cloneIFCRefinements(refs),
+	}
 }
 
 // AddConstructor records constructor ctor of ADT typeName declared by module,
@@ -76,6 +89,12 @@ func (e *IFCTypeEnv) AddAlias(module, name string, params []string, body Type) {
 // alias stays one (record constructors first: a single-constructor ADT
 // wrapping a record also has a field-access alias, and it is still an ADT).
 func (e *IFCTypeEnv) AddConstructor(module, typeName string, params []string, ctor string, fields []Type) {
+	e.AddConstructorWithRefinements(module, typeName, params, ctor, fields, nil)
+}
+
+// AddConstructorWithRefinements is AddConstructor together with path-keyed
+// {not ℓ} refinements written inside fields (rooted at "i:<fieldIndex>").
+func (e *IFCTypeEnv) AddConstructorWithRefinements(module, typeName string, params []string, ctor string, fields []Type, refs map[string][]string) {
 	if e == nil {
 		return
 	}
@@ -93,8 +112,27 @@ func (e *IFCTypeEnv) AddConstructor(module, typeName string, params []string, ct
 			return
 		}
 	}
-	d.ctors = append(d.ctors, ifcRawCtor{name: ctor, fields: fields})
+	d.ctors = append(d.ctors, ifcRawCtor{name: ctor, fields: fields, refs: cloneIFCRefinements(refs)})
 	sort.Slice(d.ctors, func(i, j int) bool { return d.ctors[i].name < d.ctors[j].name })
+}
+
+func cloneIFCRefinements(in map[string][]string) map[string][]string {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make(map[string][]string, len(in))
+	for k, vs := range in {
+		if len(vs) == 0 {
+			continue
+		}
+		cp := append([]string(nil), vs...)
+		sort.Strings(cp)
+		out[k] = cp
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 // BindConstructor records that this module calls the constructor of module's
@@ -153,18 +191,18 @@ func (e *IFCTypeEnv) build(key string) (*ast.TypeDecl, bool) {
 		alg := &ast.AlgebraicType{}
 		for _, c := range d.ctors {
 			ctor := &ast.Constructor{Name: c.name}
-			for _, f := range c.fields {
-				ctor.Fields = append(ctor.Fields, &ast.ConstructorField{Type: e.astType(f)})
+			for i, f := range c.fields {
+				ctor.Fields = append(ctor.Fields, &ast.ConstructorField{Type: e.astTypeAt(f, fmt.Sprintf("i:%d", i), c.refs)})
 			}
 			alg.Constructors = append(alg.Constructors, ctor)
 		}
 		td.Definition = alg
-	} else if r, ok := d.body.(*TRecord); ok {
+	} else if r, ok := d.body.(*TRecord); ok && len(d.refs[""]) == 0 {
 		// The root record is this declaration's own body, whatever name the
 		// closed interface stamped on it.
-		td.Definition = e.astRecord(r.Fields)
+		td.Definition = e.astRecordAt(r.Fields, "", d.refs)
 	} else {
-		td.Definition = &ast.TypeAlias{Target: e.astType(d.body)}
+		td.Definition = &ast.TypeAlias{Target: e.astTypeAt(d.body, "", d.refs)}
 	}
 	e.decls[key] = td
 	return td, true
@@ -190,26 +228,52 @@ func (e *IFCTypeEnv) writtenSize() int {
 	return n
 }
 
-// astType renders an interface type as the surface type the IFC pass reads.
+// astTypeAt renders an interface type as the surface type the IFC pass reads,
+// restoring any {not ℓ} refinements recorded at path or beneath it.
 // A named type becomes its NominalKey, so a rebuilt declaration's references
 // resolve to the declarations of their own defining modules, never to a name
 // the importing module happens to bind. (A closed, label-free body is read
-// only for a module none of whose types reaches a label: one that does
-// publishes its unexpanded declarations, which are recorded first.)
+// only for a module none of whose types reaches a label or refinement: one that
+// does publishes its unexpanded declarations, which are recorded first.)
 // Labels become LabelledType wrappers (one per constant of a join); a label
 // variable carries no constant, and the surface pass has none.
-func (e *IFCTypeEnv) astType(t Type) ast.Type {
+func (e *IFCTypeEnv) astTypeAt(t Type, path string, refs map[string][]string) ast.Type {
+	var out ast.Type
+	if _, isLabelled := t.(*TLabelled); isLabelled {
+		// TLabelled is transparent to the refinement path: unwrap first,
+		// attach positive labels, then attach refinements once at this path.
+		var labels []string
+		cur := t
+		for {
+			lt, ok := cur.(*TLabelled)
+			if !ok {
+				break
+			}
+			parts := normalisedParts(lt.L)
+			for i := len(parts) - 1; i >= 0; i-- {
+				if c, ok := parts[i].(labelConst); ok {
+					labels = append(labels, c.name)
+				}
+			}
+			cur = lt.Inner
+		}
+		out = e.astTypeBaseAt(cur, path, refs)
+		for i := len(labels) - 1; i >= 0; i-- {
+			out = &ast.LabelledType{Base: out, Label: &ast.LabelExpr{Name: labels[i]}}
+		}
+	} else {
+		out = e.astTypeBaseAt(t, path, refs)
+	}
+	for _, notLabel := range refs[path] {
+		out = &ast.LabelledType{Base: out, Refinement: &ast.RefinementExpr{NotLabel: notLabel}}
+	}
+	return out
+}
+
+func (e *IFCTypeEnv) astTypeBaseAt(t Type, path string, refs map[string][]string) ast.Type {
 	switch tt := t.(type) {
 	case nil:
 		return nil
-	case *TLabelled:
-		out := e.astType(tt.Inner)
-		for _, part := range normalisedParts(tt.L) {
-			if c, ok := part.(labelConst); ok {
-				out = &ast.LabelledType{Base: out, Label: &ast.LabelExpr{Name: c.name}}
-			}
-		}
-		return out
 	case *TCon:
 		return &ast.SimpleType{Name: tt.KeyOf()}
 	case *TVar:
@@ -217,26 +281,29 @@ func (e *IFCTypeEnv) astType(t Type) ast.Type {
 	case *TVar2:
 		return &ast.TypeVar{Name: tt.Name}
 	case *TList:
-		return &ast.ListType{Element: e.astType(tt.Element)}
+		return &ast.ListType{Element: e.astTypeAt(tt.Element, path+"/[]", refs)}
 	case *TArray:
-		return &ast.ArrayType{Element: e.astType(tt.Element)}
+		return &ast.ArrayType{Element: e.astTypeAt(tt.Element, path+"/A[]", refs)}
 	case *TMap:
-		return &ast.TypeApp{Constructor: "Map", Args: []ast.Type{e.astType(tt.Key), e.astType(tt.Value)}}
+		return &ast.TypeApp{Constructor: "Map", Args: []ast.Type{
+			e.astTypeAt(tt.Key, path+"/a:0", refs),
+			e.astTypeAt(tt.Value, path+"/a:1", refs),
+		}}
 	case *TTuple:
 		out := &ast.TupleType{}
-		for _, el := range tt.Elements {
-			out.Elements = append(out.Elements, e.astType(el))
+		for i, el := range tt.Elements {
+			out.Elements = append(out.Elements, e.astTypeAt(el, fmt.Sprintf("%s/t:%d", path, i), refs))
 		}
 		return out
 	case *TRecord:
-		return e.astRecord(tt.Fields)
+		return e.astRecordAt(tt.Fields, path, refs)
 	case *TRecordOpen:
-		return e.astRecord(tt.Fields)
+		return e.astRecordAt(tt.Fields, path, refs)
 	case *TRecord2:
 		if tt.Row == nil {
 			return &ast.RecordType{}
 		}
-		return e.astRecord(tt.Row.Labels)
+		return e.astRecordAt(tt.Row.Labels, path, refs)
 	case *TApp:
 		out := &ast.TypeApp{}
 		switch con := tt.Constructor.(type) {
@@ -247,14 +314,14 @@ func (e *IFCTypeEnv) astType(t Type) ast.Type {
 			// still covariant data positions.
 			out.Constructor = fmt.Sprint(con)
 		}
-		for _, a := range tt.Args {
-			out.Args = append(out.Args, e.astType(a))
+		for i, a := range tt.Args {
+			out.Args = append(out.Args, e.astTypeAt(a, fmt.Sprintf("%s/a:%d", path, i), refs))
 		}
 		return out
 	case *TFunc2:
-		out := &ast.FuncType{Return: e.astType(tt.Return)}
-		for _, p := range tt.Params {
-			out.Params = append(out.Params, e.astType(p))
+		out := &ast.FuncType{Return: e.astTypeAt(tt.Return, path+"/r", refs)}
+		for i, p := range tt.Params {
+			out.Params = append(out.Params, e.astTypeAt(p, fmt.Sprintf("%s/p:%d", path, i), refs))
 		}
 		return out
 	default:
@@ -264,8 +331,8 @@ func (e *IFCTypeEnv) astType(t Type) ast.Type {
 	}
 }
 
-// astRecord renders record fields in name order (deterministic).
-func (e *IFCTypeEnv) astRecord(fields map[string]Type) *ast.RecordType {
+// astRecordAt renders record fields in name order (deterministic).
+func (e *IFCTypeEnv) astRecordAt(fields map[string]Type, path string, refs map[string][]string) *ast.RecordType {
 	names := make([]string, 0, len(fields))
 	for name := range fields {
 		names = append(names, name)
@@ -273,20 +340,23 @@ func (e *IFCTypeEnv) astRecord(fields map[string]Type) *ast.RecordType {
 	sort.Strings(names)
 	out := &ast.RecordType{}
 	for _, name := range names {
-		out.Fields = append(out.Fields, &ast.RecordField{Name: name, Type: e.astType(fields[name])})
+		out.Fields = append(out.Fields, &ast.RecordField{
+			Name: name,
+			Type: e.astTypeAt(fields[name], path+"/f:"+name, refs),
+		})
 	}
 	return out
 }
 
 // IFCTypesCarryLabels reports whether any type file declares carries an IFC
-// label ANYWHERE — a field, an alias body, a constructor field, and a
-// function type's parameters as well as its return (a parameter label is a
-// demand on the argument, ifc_param_bound.go) — written in it or in a type it
-// names (imported ones read through imported). Such a module publishes its
-// labelled declarations for importers' IFC pass; one whose types carry none
-// publishes nothing, so its interface is unchanged. (deepLabel is the wrong
-// question here: it is the label a VALUE of the type carries, which excludes
-// function parameters.)
+// label or {not ℓ} refinement ANYWHERE — a field, an alias body, a constructor
+// field, and a function type's parameters as well as its return (a parameter
+// label or refinement is a demand on the argument, ifc_param_bound.go) —
+// written in it or in a type it names (imported ones read through imported).
+// Such a module publishes its labelled declarations for importers' IFC pass;
+// one whose types carry none publishes nothing, so its interface is unchanged.
+// (deepLabel is the wrong question here: it is the label a VALUE of the type
+// carries, which excludes refinements and function parameters.)
 func IFCTypesCarryLabels(file *ast.File, imported *IFCTypeEnv) bool {
 	if file == nil {
 		return false
@@ -317,14 +387,14 @@ func IFCTypesCarryLabels(file *ast.File, imported *IFCTypeEnv) bool {
 	return false
 }
 
-// writesLabel reports whether a <label> is written anywhere in t, reporting
-// every type name t refers to through onName.
+// writesLabel reports whether a <label> or {not ℓ} refinement is written
+// anywhere in t, reporting every type name t refers to through onName.
 func writesLabel(t ast.Type, onName func(string)) bool {
 	switch tt := t.(type) {
 	case nil:
 		return false
 	case *ast.LabelledType:
-		return tt.Label != nil || writesLabel(tt.Base, onName)
+		return tt.Label != nil || tt.Refinement != nil || writesLabel(tt.Base, onName)
 	case *ast.SimpleType:
 		onName(tt.Name)
 		return false
