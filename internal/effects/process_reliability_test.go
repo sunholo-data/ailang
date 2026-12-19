@@ -4,6 +4,7 @@ package effects
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -320,7 +321,11 @@ func TestProcessExec_HostShutdownKillsInFlightChildGroup(t *testing.T) {
 	// Grandchild must be dead and late_marker must never be written.
 	killDeadline := time.Now().Add(2 * time.Second)
 	for {
-		if syscall.Kill(pid, 0) == syscall.ESRCH {
+		p, findErr := os.FindProcess(pid)
+		if findErr != nil {
+			break
+		}
+		if sigErr := p.Signal(syscall.Signal(0)); errors.Is(sigErr, syscall.ESRCH) || errors.Is(sigErr, os.ErrProcessDone) {
 			break
 		}
 		if time.Now().After(killDeadline) {
