@@ -63,7 +63,7 @@ Directives: 0 allowlisted in 14 comments on #2759. Self-notices: 0 crash, 0 tran
 
 **Judge** sonnet, Agent tool, own slots. Round 1 ([report](fleet-mission-evidence/iteration209/judge.md)): PASS 88, RESOLVE 90%, 0 blocking, including a 17,280-case base-vs-head differential (no unflagged change). Round 2, on follow-up `69f3be00e` ([report](fleet-mission-evidence/iteration209/judge2.md)): PASS 92, RESOLVE 92%. F1 and F4 closed; F2 and F5 not defects (F5 = ambient `MISSION_*` env, 30/0 under `env -i`); F3 (the hook cannot see `--generator`) open, non-blocking, documented.
 
-**Dev `test-windows`** (not required) red on the merge: `TestFormatAilHookSinkRoundTrip` exit `0x80000004`. Not attributed: 0 Go files in the diff, 0 `internal/eval_harness` references to any changed file (control: 6 refs to `settings.json`), and the same check failed on `48a6c2931` and `6c999c282`. That job was re-run.
+**Dev `test-windows`** (not required) red on the merge: `TestFormatAilHookSinkRoundTrip` exit `0x80000004`. Not attributed: 0 Go files in the diff, 0 `internal/eval_harness` references to any changed file (control: 6 refs to `settings.json`), and the same check failed on `48a6c2931` and `6c999c282`. That job was re-run and passed, so it was a flake.
 
 **Row 97** (new, stapledon 193, filed 17:51Z mid-fire): `soft-deny:agy-executor-read_file`. Not triaged this fire (one item per fire); it wakes the next.
 

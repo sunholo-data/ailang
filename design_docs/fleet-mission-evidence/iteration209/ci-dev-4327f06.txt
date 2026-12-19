@@ -22,3 +22,5 @@
 VERDICT GREEN 5/5 applicable for 4327f064d410020f834bbb71e3902b4429b70ef9 (docs-gate N/A: path-filtered docusaurus-deploy job, absent on the prior fleet merge 6c999c282 too); poller stopped by controller
 checks=19
   NOT-GREEN test-windows: failure
+checks=19
+(re-read after the test-windows re-run)

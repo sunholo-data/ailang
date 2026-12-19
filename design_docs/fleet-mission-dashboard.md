@@ -8,7 +8,7 @@ Updated 2026-12-19; scheduled unattended. Bookkeeping issue: see `~/.ailang/stat
   - Routing suite 157 → 172 passed. Done-gate dry runs rc 0 (idle triage profile, pinned to the merge). Independent judge sonnet PASS 88, then PASS 92 after the follow-up.
   - Residual: the spawn-pin hook cannot see `--generator`, so it still compares the evaluator pin with the executor. The skill says what to do when it denies.
 - **Open:** 1 ticket. Row 97 `soft-deny:agy-executor-read_file` (stapledon) arrived mid-fire and wakes the next fire. Its error names `internal/executor/agy/route.go`, which is outside fleet Authority.
-- **Dev CI:** `4327f064d` is green on all 5 applicable required checks. `test-windows` (not required) failed on `TestFormatAilHookSinkRoundTrip`, as on earlier heads (not attributable to this diff). That job was re-run.
+- **Dev CI:** `4327f064d` is green on all 5 applicable required checks. `test-windows` (not required) failed on `TestFormatAilHookSinkRoundTrip`, as on earlier heads (not attributable to this diff). The re-run passed, so it was a flake.
 - **Skill drift:** none. The running mission-control skill matches origin/dev on all 14 files.
 - **Latest release:** v1.1.0.
 - **Routing:** planner codex `gpt-6.3-astra`, executor codex `gpt-6.2-sol`, evaluator sonnet (Agent tool). Designer not needed. All codex probes rc 0.

@@ -1791,12 +1791,13 @@ A human answer to a parked item makes that item the pick. Rows 87 and 90 tie on 
 
 **Ruled out**:
 - The judge's F5 (`test_spawn_pin_hook.sh` fb2 failing): an instrument artifact. It is 29/1 only with the parent's `MISSION_*` env and 30/0 under `env -i`, in both slots.
-- Attributing dev `test-windows` (`TestFormatAilHookSinkRoundTrip`, exit `0x80000004`; not required) to this merge. The diff has 0 Go files and `internal/eval_harness` has 0 references to any changed file (control fired). The same check failed on `48a6c2931` and `6c999c282`. The failed job was re-run.
+- Attributing dev `test-windows` (`TestFormatAilHookSinkRoundTrip`, exit `0x80000004`; not required) to this merge. The diff has 0 Go files and `internal/eval_harness` has 0 references to any changed file (control fired). The same check failed on `48a6c2931` and `6c999c282`. The failed job was re-run and passed (`completed success`), so it was a flake.
 - A hook change for `--generator`: a PreToolUse hook sees only the spawn payload. Relaxing step 10 without author information would drop the executor self-judgment guard (planner §4, judge F3).
 
 **Retro lane**:
 - Friction (instance 1): an executor directive's gate list included `sync-agents-skills.sh`, which the codex `workspace-write` sandbox cannot perform (`.agents` write denied, escalation rejected). A directive touching a mirrored skill file must say the controller runs the sync. Noted only.
 - Friction (instance 1): the planner's skill-text replacement read "record a routing failure and skip that judge", which contradicts "never land without a judge". It was caught at controller review (amendment B). Noted.
+- Friction (instance 1): the record PR's first `test` run failed `TestTerminalCLIPTYLifecycle/eval/sigint` (`internal/runner`) on a docs-only diff, while the same base `4327f064d` was green. Re-run via a fresh head. Noted.
 - Friction (instance 1, fixed in-turn): a zsh `$E` word-splitting failure on a gate run (rc 127). This is the class the Gate 3b note already covers; I re-ran from a `/bin/bash` file.
 - No skill edit: no gap has two recorded frictions.
 
