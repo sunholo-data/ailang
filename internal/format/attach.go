@@ -63,6 +63,7 @@ type childList struct {
 type childSpan struct {
 	node             ast.Node
 	minByte          int // leftmost subtree anchor (post widening)
+	endByte          int // rightmost subtree anchor
 	startLine        int // 1-based line of minByte
 	endLine          int // 1-based line of the child's last content
 	prefixMaxEndLine int // max(children[0..k].endLine) for O(log K) interior check
@@ -170,6 +171,7 @@ func (a *attacher) addList(owner any, nodes []ast.Node, openByte int) {
 		cl.children = append(cl.children, childSpan{
 			node:      n,
 			minByte:   min,
+			endByte:   end,
 			startLine: a.lineOf(min),
 			endLine:   a.lineOf(end),
 		})
@@ -236,6 +238,10 @@ func (a *attacher) walkNode(n ast.Node) {
 		// let). Register it as a chain owner, using the decl's own left wall (-1: the
 		// file/top-level has no brace).
 		a.registerLetChainAndRecurse(v, -1)
+	case *ast.TypeDecl:
+		if v.Definition != nil {
+			a.walkTypeDef(v.Definition)
+		}
 	case ast.Expr:
 		a.walkExpr(v)
 	}
@@ -464,6 +470,7 @@ func (a *attacher) addLetChainList(lc letChain, openByte int) {
 		cl.children = append(cl.children, childSpan{
 			node:      b,
 			minByte:   min,
+			endByte:   end,
 			startLine: a.lineOf(min),
 			endLine:   a.lineOf(end),
 		})
@@ -477,6 +484,7 @@ func (a *attacher) addLetChainList(lc letChain, openByte int) {
 		cl.children = append(cl.children, childSpan{
 			node:      lc.Tail,
 			minByte:   min,
+			endByte:   end,
 			startLine: a.lineOf(min),
 			endLine:   a.lineOf(end),
 		})
@@ -751,7 +759,13 @@ func (a *attacher) listEnd(cl *childList) int {
 			return close
 		}
 	}
-	// File level (or unmatched): end at the last child's subtree end.
+	if _, isFile := cl.owner.(*ast.File); isFile {
+		return len(a.env.src)
+	}
+	// Unmatched non-file list: end at the last child's subtree end.
 	last := cl.children[len(cl.children)-1]
+	if last.node == nil {
+		return last.endByte
+	}
 	return a.subtreeEnd(last.node)
 }

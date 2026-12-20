@@ -209,14 +209,10 @@ func TestInlineInterior_UnmodelledBindingValueInterior_StillRefuses(t *testing.T
 	}
 }
 
-// inlineInteriorFooterCarriers are target files whose let-chain comment attaches, but
-// which carry an ADDITIONAL comment in a still-deferred class (e.g. a top-level footer
-// comment after the last expression). They legitimately remain refused after M1/M2 —
-// their residual refusal is NOT let-chain-interior class (M3 verifies the sub-class is
-// 0). records.ail has a trailing `-- Output: 25` footer after `distance(point)`.
-var inlineInteriorFooterCarriers = map[string]string{
-	"examples/runnable/records.ail": "footer comment `-- Output: 25` after the last top-level expression (no-enclosing-list/footer class, deferred)",
-}
+// inlineInteriorFooterCarriers previously tracked records.ail before file-level
+// footer comments attached to the *ast.File boundary len(children). Kept empty now
+// that footer comments format losslessly (issue #2541).
+var inlineInteriorFooterCarriers = map[string]string{}
 
 func TestInlineInterior_AllTargetsAttach(t *testing.T) {
 	// M1 acceptance METRIC: the M0-verified N=28 let-chain files no longer return
@@ -410,12 +406,12 @@ func TestInlineInterior_DeferredFilesStillRefuse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("repo root: %v", err)
 	}
-	// Enumerated deferred refusals across distinct classes: a non-let equation body, an
-	// inline tests list, and a footer/no-enclosing-list case.
+	// Enumerated deferred refusals across distinct classes: a non-let equation body and
+	// an inline tests list. (Footer comments such as cli_args_demo.ail now attach cleanly
+	// to the file-level tail boundary — issue #2541.)
 	deferred := []string{
 		"examples/docs/records_person.ail",     // non-let single-expression equation body
 		"examples/inline_tests_arithmetic.ail", // inline tests[...] list
-		"examples/runnable/cli_args_demo.ail",  // footer / no-enclosing-list
 	}
 	for _, rel := range deferred {
 		data, err := os.ReadFile(filepath.Join(root, rel))

@@ -409,15 +409,22 @@ func (p *printer) typeDecl(d *ast.TypeDecl) error {
 		p.w.write("[" + strings.Join(d.TypeParams, ", ") + "]")
 	}
 	p.w.write(" = ")
-	if err := p.typeDef(d.Definition); err != nil {
-		return err
-	}
+	deriving := ""
 	if len(d.Deriving) > 0 {
 		names := make([]string, 0, len(d.Deriving))
 		for _, dk := range d.Deriving {
 			names = append(names, dk.String())
 		}
-		p.w.write(" deriving (" + strings.Join(names, ", ") + ")")
+		deriving = " deriving (" + strings.Join(names, ", ") + ")"
+	}
+	if at, ok := d.Definition.(*ast.AlgebraicType); ok && p.hasAnyAttachment(at) {
+		return p.algebraicTypeMultiline(at, deriving)
+	}
+	if err := p.typeDef(d.Definition); err != nil {
+		return err
+	}
+	if deriving != "" {
+		p.w.write(deriving)
 	}
 	return nil
 }
@@ -428,6 +435,9 @@ func (p *printer) typeDef(def ast.TypeDef) error {
 	case *ast.AlgebraicType:
 		return p.algebraicType(t)
 	case *ast.RecordType:
+		if p.hasAnyAttachment(t) {
+			return p.recordTypeMultiline(t)
+		}
 		s, err := p.recordTypeString(t)
 		if err != nil {
 			return err
@@ -461,6 +471,93 @@ func (p *printer) algebraicType(t *ast.AlgebraicType) error {
 		parts[i] = s
 	}
 	p.w.write(strings.Join(parts, " | "))
+	return nil
+}
+
+func (p *printer) algebraicTypeMultiline(t *ast.AlgebraicType, deriving string) error {
+	p.w.hardline()
+	var err error
+	p.w.indented(func() {
+		for i, c := range t.Constructors {
+			if err != nil {
+				return
+			}
+			p.emitLeading(t, i)
+			if p.hasFloating(t, i) {
+				p.emitFloating(t, i)
+				p.w.hardline()
+			}
+			s, cerr := p.constructor(c)
+			if cerr != nil {
+				err = cerr
+				return
+			}
+			p.w.write("| " + s)
+			if i == len(t.Constructors)-1 && deriving != "" {
+				p.w.write(deriving)
+			}
+			p.emitTrailing(t, i)
+			if i < len(t.Constructors)-1 {
+				p.w.hardline()
+			}
+		}
+		tail := len(t.Constructors)
+		if p.hasFloating(t, tail) {
+			p.w.hardline()
+			p.emitFloating(t, tail)
+		}
+		if p.att != nil {
+			for _, c := range p.att.leading[attKey{owner: t, index: tail}] {
+				p.w.hardline()
+				p.w.write(commentText(c))
+			}
+		}
+	})
+	return err
+}
+
+func (p *printer) recordTypeMultiline(t *ast.RecordType) error {
+	p.w.write("{")
+	p.w.hardline()
+	var err error
+	p.w.indented(func() {
+		for i, f := range t.Fields {
+			if err != nil {
+				return
+			}
+			p.emitLeading(t, i)
+			if p.hasFloating(t, i) {
+				p.emitFloating(t, i)
+				p.w.hardline()
+			}
+			ft, ferr := p.typeString(f.Type)
+			if ferr != nil {
+				err = ferr
+				return
+			}
+			p.w.write(f.Name + ": " + ft)
+			if i < len(t.Fields)-1 {
+				p.w.write(",")
+			} else if t.Row != nil {
+				if generatedRowVar(t.Row.Name) {
+					p.w.write(", ...")
+				} else {
+					p.w.write(" | " + t.Row.Name)
+				}
+			}
+			p.emitTrailing(t, i)
+			p.w.hardline()
+		}
+		if p.hasFloating(t, len(t.Fields)) {
+			p.emitFloating(t, len(t.Fields))
+			p.w.hardline()
+		}
+		p.emitLeading(t, len(t.Fields))
+	})
+	if err != nil {
+		return err
+	}
+	p.w.write("}")
 	return nil
 }
 
