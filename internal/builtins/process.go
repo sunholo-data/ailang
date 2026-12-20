@@ -14,6 +14,7 @@ import (
 func init() {
 	registerProcessExec()
 	registerProcessExecWith()
+	registerProcessTimeoutNs()
 	registerProcessSpawn()
 	registerProcessWriteStdin()
 	registerProcessCloseStdin()
@@ -116,6 +117,47 @@ Process mode (--policy restricted mode).`,
 	})
 	if err != nil {
 		panic(fmt.Sprintf("failed to register _process_exec_with: %v", err))
+	}
+}
+
+// registerProcessTimeoutNs registers the _process_timeout_ns builtin (#2036).
+func registerProcessTimeoutNs() {
+	err := RegisterEffectBuiltin(BuiltinSpec{
+		Module:  "std/process",
+		Name:    "_process_timeout_ns",
+		NumArgs: 1, // Unit-argument model: expects one argument (unit)
+		IsPure:  false,
+		Effect:  "Process",
+		Type: func() types.Type {
+			T := types.NewBuilder()
+			return T.Func(T.Unit()).Returns(T.Int()).Effects("Process")
+		},
+		Impl: func(ctx *effects.EffContext, args []eval.Value) (eval.Value, error) {
+			return effects.Call(ctx, "Process", "timeoutNs", args)
+		},
+
+		Metadata: &BuiltinMetadata{
+			Description: "Return the configured --process-timeout limit in nanoseconds",
+			LongDesc: `Returns the configured Process execution timeout (--process-timeout) in
+nanoseconds before any process starts. Preserves sub-millisecond precision
+(e.g. 1500us returns 1500000) and represents 0 and negative values faithfully.`,
+			Params:  []ParamDoc{},
+			Returns: "Configured process timeout in nanoseconds",
+			Examples: []Example{
+				{
+					Code:        `let limitNs = _process_timeout_ns()`,
+					Description: "Read configured --process-timeout limit in nanoseconds",
+				},
+			},
+			Since:     "v1.2.0",
+			Stability: StabilityExperimental,
+			Tags:      []string{"process", "timeout", "config", "system"},
+			Category:  "process",
+			SeeAlso:   []string{"_process_exec", "_process_exec_with"},
+		},
+	})
+	if err != nil {
+		panic(fmt.Sprintf("failed to register _process_timeout_ns: %v", err))
 	}
 }
 

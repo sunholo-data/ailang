@@ -419,9 +419,45 @@
     },
     {
       "module": "std/array",
+      "name": "decodeF32LEStrided",
+      "kind": "pure",
+      "introduced": "v1.1.0"
+    },
+    {
+      "module": "std/array",
       "name": "decodeF64LE",
       "kind": "pure",
       "introduced": "v0.47.0"
+    },
+    {
+      "module": "std/array",
+      "name": "decodeF64LEStrided",
+      "kind": "pure",
+      "introduced": "v1.1.0"
+    },
+    {
+      "module": "std/array",
+      "name": "decodeI64LE",
+      "kind": "pure",
+      "introduced": "v1.1.0"
+    },
+    {
+      "module": "std/array",
+      "name": "decodeI64LEStrided",
+      "kind": "pure",
+      "introduced": "v1.1.0"
+    },
+    {
+      "module": "std/array",
+      "name": "decodeU32LE",
+      "kind": "pure",
+      "introduced": "v1.1.0"
+    },
+    {
+      "module": "std/array",
+      "name": "decodeU32LEStrided",
+      "kind": "pure",
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/array",
@@ -2815,6 +2851,12 @@
       "name": "spawnProcessResult",
       "kind": "func",
       "introduced": "v0.54.10"
+    },
+    {
+      "module": "std/process",
+      "name": "timeoutNs",
+      "kind": "func",
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/process",

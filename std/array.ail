@@ -177,3 +177,30 @@ export pure func encodeF32LE(v: Array[float]) -> bytes = _array_encode_f32le(v)
 -- Inverse of encodeF32LE.
 @experimental
 export pure func decodeF32LE(b: bytes) -> Result[Array[float], string] = _array_decode_f32le(b)
+
+-- ============================================================================
+-- Binary decoders for Array[int] and strided layouts (little-endian)
+-- ============================================================================
+-- decodeI64LE interprets each 8-byte element as a signed two's-complement int64.
+-- decodeU32LE interprets each 4-byte element as an unsigned uint32 (0..4294967295).
+-- Strided variants read count elements starting at byte offset, advancing by
+-- stride bytes per element; negative offset/count, stride < element width, or
+-- out-of-bounds ranges return Err without panicking.
+
+-- Unpack packed little-endian signed 64-bit integers. Err if byte length is not a multiple of 8.
+export pure func decodeI64LE(b: bytes) -> Result[Array[int], string] = _array_decode_i64le(b)
+
+-- Unpack packed little-endian unsigned 32-bit integers. Err if byte length is not a multiple of 4.
+export pure func decodeU32LE(b: bytes) -> Result[Array[int], string] = _array_decode_u32le(b)
+
+-- Unpack count little-endian float64 values starting at offset with byte stride.
+export pure func decodeF64LEStrided(b: bytes, offset: int, stride: int, count: int) -> Result[Array[float], string] = _array_decode_f64le_strided(b, offset, stride, count)
+
+-- Unpack count little-endian float32 values starting at offset with byte stride (LOSSY).
+export pure func decodeF32LEStrided(b: bytes, offset: int, stride: int, count: int) -> Result[Array[float], string] = _array_decode_f32le_strided(b, offset, stride, count)
+
+-- Unpack count little-endian signed 64-bit integers starting at offset with byte stride.
+export pure func decodeI64LEStrided(b: bytes, offset: int, stride: int, count: int) -> Result[Array[int], string] = _array_decode_i64le_strided(b, offset, stride, count)
+
+-- Unpack count little-endian unsigned 32-bit integers starting at offset with byte stride.
+export pure func decodeU32LEStrided(b: bytes, offset: int, stride: int, count: int) -> Result[Array[int], string] = _array_decode_u32le_strided(b, offset, stride, count)
