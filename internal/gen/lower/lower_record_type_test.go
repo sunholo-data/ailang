@@ -1,6 +1,7 @@
 package lower
 
 import (
+	"fmt"
 	"reflect"
 	"testing"
 
@@ -79,5 +80,91 @@ func TestLowerRecordUpdate_CarriesBaseTypeAndSortsFields(t *testing.T) {
 	}, makeCTI(map[uint64]types.Type{21: &types.TCon{Name: "V"}})).(stmt.RecordUpdate)
 	if named.RecordType != "V" || named.KnownFields != nil {
 		t.Errorf("named base: RecordType=%q KnownFields=%v, want V / nil", named.RecordType, named.KnownFields)
+	}
+}
+
+// ailang#2354: lowering a multi-field record literal must not depend on Go map
+// iteration order. Lower the same record 50 times and assert sorted fields and
+// byte-for-byte identical IR every time.
+func TestLowerRecord_DeterministicOrder(t *testing.T) {
+	rec := &core.Record{
+		CoreNode: core.CoreNode{NodeID: 30},
+		Fields: map[string]core.CoreExpr{
+			"zeta":  litInt(31, 6),
+			"alpha": litInt(32, 1),
+			"gamma": litInt(33, 3),
+			"beta":  litInt(34, 2),
+			"eps":   litInt(35, 5),
+			"delta": litInt(36, 4),
+		},
+	}
+	wantNames := []string{"alpha", "beta", "delta", "eps", "gamma", "zeta"}
+	cti := makeCTI(nil)
+
+	var first string
+	for i := 0; i < 50; i++ {
+		got := LowerExpr(rec, cti)
+		rl, ok := got.(stmt.RecordLit)
+		if !ok {
+			t.Fatalf("iter %d: expected RecordLit, got %T", i, got)
+		}
+		names := make([]string, len(rl.Fields))
+		for j, f := range rl.Fields {
+			names[j] = f.Name
+		}
+		if !reflect.DeepEqual(names, wantNames) {
+			t.Fatalf("iter %d: field order = %v, want %v", i, names, wantNames)
+		}
+		rendered := fmt.Sprintf("%#v", rl)
+		if i == 0 {
+			first = rendered
+		} else if rendered != first {
+			t.Fatalf("iter %d: lowered IR drifted:\nfirst: %s\ngot:   %s", i, first, rendered)
+		}
+	}
+}
+
+// TestLowerMultiModule_DeterministicOrder ensures LowerMultiModule iterates
+// modules and collects imports in sorted order across repeated calls.
+func TestLowerMultiModule_DeterministicOrder(t *testing.T) {
+	mkMod := func(name string) *ModuleInput {
+		return &ModuleInput{
+			Core: &core.Program{
+				Decls: []core.CoreExpr{
+					&core.Let{
+						Name: name,
+						Value: &core.Lambda{
+							Params: []string{"x"},
+							Body: &core.App{
+								Func: &core.VarGlobal{Ref: core.GlobalRef{Module: "$builtin", Name: "show"}},
+								Args: []core.CoreExpr{coreVar(1, "x")},
+							},
+						},
+						Body: &core.Lit{Kind: core.UnitLit},
+					},
+				},
+			},
+			CTI: makeCTI(nil),
+		}
+	}
+	mods := map[string]*ModuleInput{
+		"m/zeta":  mkMod("f"),
+		"m/alpha": mkMod("f"),
+		"m/gamma": mkMod("f"),
+		"m/beta":  mkMod("f"),
+	}
+
+	var first string
+	for i := 0; i < 50; i++ {
+		prog, err := LowerMultiModule(mods, "pkg")
+		if err != nil {
+			t.Fatalf("iter %d: LowerMultiModule failed: %v", i, err)
+		}
+		rendered := fmt.Sprintf("%#v", prog)
+		if i == 0 {
+			first = rendered
+		} else if rendered != first {
+			t.Fatalf("iter %d: LowerMultiModule IR drifted:\nfirst: %s\ngot:   %s", i, first, rendered)
+		}
 	}
 }

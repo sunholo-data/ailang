@@ -346,3 +346,58 @@ func TestDefaulting_LiteralUnderOpenRowExportShape(t *testing.T) {
 		t.Errorf("twice (no literal) must be generic with Num[b]: got %q, want %q", got["twice"], want)
 	}
 }
+
+// #2377 Gap 1: a let-bound alias of an imported function reports the missing
+// instance at the call site (line 5), while still carrying TC_CONSTRAINT_001
+// and naming the imported function and its defining module.
+func TestExportedConstraints_LetBoundAliasDiagnostic(t *testing.T) {
+	cases := []struct {
+		name     string
+		body     string
+		wantLine string
+	}{
+		{
+			name: "direct_alias",
+			body: "{\n  let f = add;\n  println(f(\"s\", \"t\"))\n}",
+			// line 3: export func main... = {  line 4: let f = add;  line 5: println(f("s", "t"))
+			wantLine: ":5:",
+		},
+		{
+			name: "chained_alias",
+			body: "{\n  let f = add;\n  let g = f;\n  println(g(\"s\", \"t\"))\n}",
+			// line 6: println(g("s", "t"))
+			wantLine: ":6:",
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			err := checkXcon(t, "add", c.body)
+			wantCode(t, err, types.TC_CONSTRAINT_001, "No instance for Num[string]")
+			msg := err.Error()
+			if !strings.Contains(msg, c.wantLine) {
+				t.Errorf("expected call-site line %q in diagnostic, got: %s", c.wantLine, msg)
+			}
+			if !strings.Contains(msg, "`add` from q/lib requires Num") {
+				t.Errorf("expected origin `add` from q/lib, got: %s", msg)
+			}
+		})
+	}
+}
+
+// #2377 Gap 2: uninstantiated inference variables (`α3`) must not leak into
+// missing-instance diagnostics for `(\u. u) == (\u. u)`.
+func TestMissingInstance_NoLeakedAlphaVar(t *testing.T) {
+	_, err := writeAndCheck(t, map[string]string{
+		"x31.ail": "module x31\nexport func main() -> () ! {IO} = println(show((\\u. u) == (\\u. u)))\n",
+	}, "x31.ail")
+	if err == nil {
+		t.Fatal("expected missing Eq instance error")
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, "No instance for Eq[a -> a]") {
+		t.Errorf("want canonical Eq[a -> a], got: %s", msg)
+	}
+	if strings.Contains(msg, "α") {
+		t.Errorf("internal inference variable leaked into diagnostic: %s", msg)
+	}
+}

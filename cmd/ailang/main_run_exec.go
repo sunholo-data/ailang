@@ -13,6 +13,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/effects"
 	"github.com/sunholo-data/ailang/internal/iface"
+	"github.com/sunholo-data/ailang/internal/pkg"
 	otelplatform "github.com/sunholo-data/ailang/internal/platform/otel"
 	"github.com/sunholo-data/ailang/internal/runner"
 	"github.com/sunholo-data/ailang/internal/telemetry"
@@ -183,7 +184,36 @@ func runFile(filename string, programArgs []string, trace bool, seed int, virtua
 		Policy:       activeRunPolicy,
 	}
 
+	// M-PKG-VERSION-FLOOR-CONTRACT (Phase 4): refuse with VER003 before running
+	// package code when --package-dir (including [bin] shims) declares a floor
+	// higher than this binary, so version mismatches never surface as IMP010.
+	if packageDir != "" {
+		if floorErr := checkPackageDirFloor(packageDir, Version); floorErr != nil {
+			fmt.Fprintln(os.Stderr, floorErr)
+			os.Exit(1)
+		}
+	}
+
 	if code := runner.Run(ctx, opts); code != 0 {
 		os.Exit(code)
 	}
+}
+
+// checkPackageDirFloor verifies that binVersion satisfies the [package] ailang
+// floor of the manifest in packageDir, returning a structured VER003 error on
+// mismatch.
+func checkPackageDirFloor(packageDir, binVersion string) error {
+	manifest, err := pkg.LoadManifest(packageDir)
+	if err != nil || manifest.Package.AILANG == "" {
+		return nil
+	}
+	ok, checkErr := pkg.SatisfiesAILANGVersion(manifest.Package.AILANG, binVersion)
+	if checkErr != nil || ok {
+		return nil
+	}
+	return fmt.Errorf(
+		"VER003 (package-floor): %s@%s requires AILANG %s (this binary is %s).\n"+
+			"  The \"symbol not exported\" failure this run would otherwise hit is a version mismatch, not a stdlib bug.\n"+
+			"  Fix: run with a newer ailang, or `ailang install %s@<older>` matching this toolchain.",
+		manifest.Package.Name, manifest.Package.Version, manifest.Package.AILANG, binVersion, manifest.Package.Name)
 }

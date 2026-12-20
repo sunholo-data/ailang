@@ -128,7 +128,7 @@ export pure func nextLight(l: Light) -> Light =
 - **Code that must build on both an older 0.x and 1.0:**
   - *Json numbers:* `getNumber`, `getInt` and `asNumber` exist in every release since `v0.56.1` and handle `JInt` in 1.0 (`getNumber` on a decoded `42` is `Some(42.0)` in both). Use them instead of matching `JNumber`, and the same code runs on both sides.
   - *Renamed functions:* no single name works across the cut. The 1.0 names (`nthOr`, …) arrived in `v0.60.3`, and the old names (`nth_or`, …) are gone from `v0.64.0`. A release older than `v0.60.3` knows only the old name, and 1.0 knows only the new one. So either raise the package's `ailang` floor to `">=0.60.3"` and use the new names, or define a small local helper in place of the stdlib function.
-  - *Publishing:* `ailang publish` does not yet check that a package's stdlib imports exist in the oldest release its `ailang` floor admits. A package that declares `ailang = ">=0.54.18"` but imports `nthOr` publishes cleanly and then fails for every consumer on 0.56–0.60. Raise the floor in the same change that adopts a 1.0 name.
+  - *Publishing:* `ailang publish` and `ailang pkg quality` validate stdlib imports against `[package] ailang` (`PUB027`) using the embedded stdlib release ledger (and the registry validator enforces the same check server-side). A package declaring `ailang = ">=0.54.18"` while importing `nthOr` is refused before upload with the earliest release exporting it (`>=0.60.3`). Raise the floor in the same change that adopts a 1.0 name.
 
 ### 10. Verification exit codes & bytecode contract refusal
 
@@ -185,7 +185,7 @@ The 1.x promise covers the Stable language syntax, the 17 Stable stdlib modules,
 
 ## Checklist for Package Authors
 
-1. Update `ailang` minimum constraint in `ailang.toml` (e.g. `ailang = ">=0.64.0"` or `">=1.0.0"` once `1.0.0` is tagged). The floor must be at least the release that introduced every stdlib name the package imports ([section 9](#9-stdlib-renames-removed-json-jint-and-stdai-messagemedia)); publish does not check this yet.
+1. Update `ailang` minimum constraint in `ailang.toml` (e.g. `ailang = ">=0.64.0"` or `">=1.0.0"` once `1.0.0` is tagged). The floor must be at least the release that introduced every stdlib name the package imports ([section 9](#9-stdlib-renames-removed-json-jint-and-stdai-messagemedia)); `ailang publish` enforces this via `PUB027`.
 2. Run `ailang check --package .`, `ailang test --package .`, and `ailang verify --package .` (if using contracts).
 3. Run `ailang lock` and `ailang lock --check`.
 4. Add a `## <version>` section to your package `CHANGELOG.md` and set `[release].kind` accurately (`PUB025` checks `[release].kind` against measured interface changes).

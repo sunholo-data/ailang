@@ -32,13 +32,27 @@ func (u *Unifier) nominalHead(t Type) *TCon {
 	return h
 }
 
+// scrutineeADTHead returns the nominal head of a constructor pattern's
+// scrutinee after expanding aliases, plus any alias-arity error latched during
+// expansion (#2301).
+func (tc *CoreTypeChecker) scrutineeADTHead(t Type) (*TCon, error) {
+	u := tc.aliasUnifier()
+	h := u.nominalHead(t)
+	if u.aliasArityErr != nil {
+		err := u.aliasArityErr
+		u.aliasArityErr = nil
+		return nil, err
+	}
+	return h, nil
+}
+
 // scrutineeADTName returns the name of the ADT a constructor pattern's
 // scrutinee concretely has, aliases expanded — "" when its type is not yet a
 // named ADT (a type variable, a primitive, a record...), so callers defer to
 // unification exactly as before.
 func (tc *CoreTypeChecker) scrutineeADTName(t Type) string {
-	h := tc.aliasUnifier().nominalHead(t)
-	if h == nil {
+	h, err := tc.scrutineeADTHead(t)
+	if err != nil || h == nil {
 		return ""
 	}
 	return extractADTName(h)

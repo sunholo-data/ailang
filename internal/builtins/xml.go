@@ -264,7 +264,7 @@ func xmlParseElementsImpl(_ *effects.EffContext, args []eval.Value) (eval.Value,
 
 	decoder := xml.NewDecoder(strings.NewReader(input))
 	var results []eval.Value
-	scanForElements(decoder, tagName, limit, &results)
+	scanForElements(decoder, parseXmlTagQuery(tagName), nil, limit, &results)
 
 	return xmlMakeOk(&eval.ListValue{Elements: results}), nil
 }
@@ -272,7 +272,7 @@ func xmlParseElementsImpl(_ *effects.EffContext, args []eval.Value) (eval.Value,
 // scanForElements walks the XML token stream, building subtrees only for matching
 // elements and descending (without allocation) into non-matching elements.
 // Returns true if the limit was reached.
-func scanForElements(decoder *xml.Decoder, tagName string, limit int, results *[]eval.Value) bool {
+func scanForElements(decoder *xml.Decoder, q xmlTagQuery, pm *prefixMap, limit int, results *[]eval.Value) bool {
 	for {
 		tok, err := decoder.Token()
 		if err != nil {
@@ -281,23 +281,22 @@ func scanForElements(decoder *xml.Decoder, tagName string, limit int, results *[
 
 		switch t := tok.(type) {
 		case xml.StartElement:
-			resolvedName := resolveTagName(t.Name, nil)
-			if resolvedName == tagName {
+			localPM := extractPrefixMap(t, pm)
+			resolvedName := resolveTagName(t.Name, localPM)
+			if q.matches(resolvedName, localPM) {
 				// Build subtree for this matched element
-				localPM := extractPrefixMap(t, nil)
 				attrs := buildAttrs(t, localPM)
 				childNodes, err := parseXmlChildren(decoder, 1, localPM, spaceMode(t, false))
 				if err != nil {
 					return false
 				}
-				finalTag := resolveTagName(t.Name, localPM)
-				*results = append(*results, makeXmlElement(finalTag, attrs, childNodes))
+				*results = append(*results, makeXmlElement(resolvedName, attrs, childNodes))
 				if len(*results) >= limit {
 					return true
 				}
 			} else {
-				// Descend into non-matching element (no allocation, just keep scanning)
-				if scanForElements(decoder, tagName, limit, results) {
+				// Descend into non-matching element (just keep scanning)
+				if scanForElements(decoder, q, localPM, limit, results) {
 					return true
 				}
 			}
@@ -308,15 +307,25 @@ func scanForElements(decoder *xml.Decoder, tagName string, limit int, results *[
 	}
 }
 
-// extractPrefixMap builds a prefixMap from a StartElement's xmlns attributes
+// extractPrefixMap builds a prefixMap from a StartElement's xmlns attributes.
+// Returns parent unchanged when no xmlns declarations are present.
 func extractPrefixMap(start xml.StartElement, parent *prefixMap) *prefixMap {
-	pm := &prefixMap{parent: parent, entries: make(map[string]string)}
+	var pm *prefixMap
 	for _, a := range start.Attr {
 		if a.Name.Space == "xmlns" {
+			if pm == nil {
+				pm = &prefixMap{parent: parent, entries: make(map[string]string)}
+			}
 			pm.entries[a.Name.Local] = a.Value
 		} else if a.Name.Local == "xmlns" && a.Name.Space == "" {
+			if pm == nil {
+				pm = &prefixMap{parent: parent, entries: make(map[string]string)}
+			}
 			pm.entries[""] = a.Value
 		}
+	}
+	if pm == nil {
+		return parent
 	}
 	return pm
 }
@@ -487,18 +496,80 @@ type prefixMap struct {
 	entries map[string]string // prefix → URI
 }
 
-func (pm *prefixMap) lookupPrefix(uri string) string {
+func (pm *prefixMap) lookupPrefix(uri string) (string, bool) {
+	sawDefault := false
 	for p := pm; p != nil; p = p.parent {
-		if u, ok := p.entries[""]; ok && u == uri {
-			return ""
+		if !sawDefault {
+			if u, ok := p.entries[""]; ok {
+				sawDefault = true
+				if u == uri {
+					return "", true
+				}
+			}
 		}
+		best := ""
 		for prefix, u := range p.entries {
 			if prefix != "" && u == uri {
-				return prefix
+				if best == "" || prefix < best {
+					best = prefix
+				}
 			}
+		}
+		if best != "" {
+			return best, true
+		}
+	}
+	return "", false
+}
+
+func (pm *prefixMap) lookupURI(prefix string) string {
+	for p := pm; p != nil; p = p.parent {
+		if u, ok := p.entries[prefix]; ok {
+			return u
 		}
 	}
 	return ""
+}
+
+// extractPrefixMapFromValue extends parent with xmlns / xmlns:<prefix>
+// declarations stored in an Element node's attribute list.
+// Returns parent unchanged when no declarations are present.
+func extractPrefixMapFromValue(tv *eval.TaggedValue, parent *prefixMap) *prefixMap {
+	attrList, ok := tv.Fields[1].(*eval.ListValue)
+	if !ok {
+		return parent
+	}
+	var pm *prefixMap
+	for _, attr := range attrList.Elements {
+		rec, ok := attr.(*eval.RecordValue)
+		if !ok {
+			continue
+		}
+		nameVal, ok := rec.Fields["name"].(*eval.StringValue)
+		if !ok {
+			continue
+		}
+		name := nameVal.Value
+		if name != "xmlns" && !strings.HasPrefix(name, "xmlns:") {
+			continue
+		}
+		valVal, ok := rec.Fields["value"].(*eval.StringValue)
+		if !ok {
+			continue
+		}
+		if pm == nil {
+			pm = &prefixMap{parent: parent, entries: make(map[string]string)}
+		}
+		if name == "xmlns" {
+			pm.entries[""] = valVal.Value
+		} else {
+			pm.entries[strings.TrimPrefix(name, "xmlns:")] = valVal.Value
+		}
+	}
+	if pm == nil {
+		return parent
+	}
+	return pm
 }
 
 func resolveTagName(name xml.Name, pm *prefixMap) string {
@@ -513,11 +584,82 @@ func resolveTagName(name xml.Name, pm *prefixMap) string {
 		return "xml:" + name.Local
 	}
 	if pm != nil {
-		if prefix := pm.lookupPrefix(name.Space); prefix != "" {
+		if prefix, ok := pm.lookupPrefix(name.Space); ok {
+			if prefix == "" {
+				return name.Local
+			}
 			return prefix + ":" + name.Local
 		}
 	}
-	return name.Local
+	// Undeclared prefix: Go's encoding/xml leaves the raw prefix string in
+	// name.Space when no xmlns declaration binds it. Keep it intact so
+	// declared and undeclared prefixes behave consistently instead of
+	// silently dropping the prefix (#2608).
+	return name.Space + ":" + name.Local
+}
+
+// xmlTagQuery parses a tag query for findAll/findFirst/findAllTexts/findAllAttrs
+// and streaming scanners (#2608):
+//   - "{namespaceURI}localName" (Clark notation) matches by resolved URI + local name
+//   - "prefix:localName" matches the exact qualified tag name (backward compatible)
+//   - "localName" matches by local name regardless of prefix or namespace
+type xmlTagQuery struct {
+	raw       string
+	uri       string
+	local     string
+	clark     bool
+	hasPrefix bool
+}
+
+func parseXmlTagQuery(tagName string) xmlTagQuery {
+	if strings.HasPrefix(tagName, "{") {
+		if idx := strings.IndexByte(tagName, '}'); idx > 0 {
+			return xmlTagQuery{
+				raw:   tagName,
+				uri:   tagName[1:idx],
+				local: tagName[idx+1:],
+				clark: true,
+			}
+		}
+	}
+	return xmlTagQuery{
+		raw:       tagName,
+		hasPrefix: strings.IndexByte(tagName, ':') >= 0,
+	}
+}
+
+func (q xmlTagQuery) matches(tag string, pm *prefixMap) bool {
+	if q.clark {
+		prefix, local := splitXmlQName(tag)
+		if local != q.local {
+			return false
+		}
+		var elemURI string
+		if prefix == "xml" {
+			elemURI = xmlNamespaceURI
+		} else if pm != nil {
+			elemURI = pm.lookupURI(prefix)
+		}
+		return elemURI == q.uri
+	}
+	if q.hasPrefix {
+		return tag == q.raw
+	}
+	return xmlLocalName(tag) == q.raw
+}
+
+func xmlLocalName(tag string) string {
+	if i := strings.IndexByte(tag, ':'); i >= 0 {
+		return tag[i+1:]
+	}
+	return tag
+}
+
+func splitXmlQName(tag string) (prefix, local string) {
+	if i := strings.IndexByte(tag, ':'); i >= 0 {
+		return tag[:i], tag[i+1:]
+	}
+	return "", tag
 }
 
 // spaceMode reports whether whitespace inside start's content is significant.

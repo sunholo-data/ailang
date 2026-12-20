@@ -24,8 +24,11 @@ func RecordSpanError(span trace.Span, err error) {
 	}
 	e := ClassifyError(err)
 	category := "api_error"
-	if e.Code == CodeTimeout {
+	switch e.Code {
+	case CodeTimeout:
 		category = "timeout"
+	case CodeContentFilter:
+		category = "refused"
 	}
 	attrs := []attribute.KeyValue{
 		attribute.String("error.code", e.Code),

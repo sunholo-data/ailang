@@ -59,24 +59,71 @@ func (ctx *InferenceContext) openLambdaRow(row *Row) *Row {
 	return open
 }
 
-// closeOpenedLambdaTails extends sub so that every opened lambda tail still
-// unbound after solving is closed to {}. It mutates and returns sub.
+// maybeRecordLiteralEffectTail tracks an unowned, non-parameter effect-row tail
+// declared on an inline function literal (#2324, #2544). If nothing in the
+// enclosing declaration constrains it, closeOpenedLambdaTails closes it to {}.
+func (ctx *InferenceContext) maybeRecordLiteralEffectTail(isLiteral bool, row *Row, outerEnv *TypeEnv, params []Type) {
+	if !isLiteral || row == nil || row.Tail == nil {
+		return
+	}
+	name := row.Tail.Name
+	if outerEnv.effectRowsAbove(ctx.baseEnv)[name] || paramTypesMentionRowVar(params, name) {
+		return
+	}
+	if ctx.literalEffectTails == nil {
+		ctx.literalEffectTails = make(map[string]bool)
+	}
+	ctx.literalEffectTails[name] = true
+}
+
+func paramTypesMentionRowVar(params []Type, name string) bool {
+	for _, p := range params {
+		if freeEffectRowVarsInType(p)[name] {
+			return true
+		}
+	}
+	return false
+}
+
+// closeOpenedLambdaTails extends sub so that every opened lambda tail (and
+// every unowned inline-literal effect tail) still unbound after solving is
+// closed to {}. It mutates and returns sub.
 func (ctx *InferenceContext) closeOpenedLambdaTails(sub Substitution) Substitution {
-	if len(ctx.openedLambdaTails) == 0 {
+	if len(ctx.openedLambdaTails) == 0 && len(ctx.literalEffectTails) == 0 {
 		return sub
 	}
 	if sub == nil {
 		sub = make(Substitution)
 	}
-	for _, name := range sortedKeys(ctx.openedLambdaTails) {
-		terminal := zonkApplicationRow(sub, &Row{Kind: EffectRow, Labels: map[string]Type{}, Tail: &RowVar{Name: name, Kind: EffectRow}})
-		if terminal == nil || terminal.Tail == nil {
-			continue
-		}
-		if _, bound := sub[terminal.Tail.Name]; !bound {
-			sub[terminal.Tail.Name] = &Row{Kind: EffectRow, Labels: map[string]Type{}}
+	var protected map[string]bool
+	if len(ctx.writtenRowOwners) > 0 {
+		protected = make(map[string]bool, len(ctx.writtenRowOwners))
+		for _, name := range sortedKeys(ctx.writtenRowOwners) {
+			if ctx.literalEffectTails[name] {
+				continue
+			}
+			terminal := zonkApplicationRow(sub, &Row{Kind: EffectRow, Labels: map[string]Type{}, Tail: &RowVar{Name: name, Kind: EffectRow}})
+			if terminal != nil && terminal.Tail != nil {
+				protected[terminal.Tail.Name] = true
+			}
 		}
 	}
+	closeSet := func(names map[string]bool) {
+		for _, name := range sortedKeys(names) {
+			terminal := zonkApplicationRow(sub, &Row{Kind: EffectRow, Labels: map[string]Type{}, Tail: &RowVar{Name: name, Kind: EffectRow}})
+			if terminal == nil || terminal.Tail == nil {
+				continue
+			}
+			if protected[terminal.Tail.Name] {
+				continue
+			}
+			if _, bound := sub[terminal.Tail.Name]; !bound {
+				sub[terminal.Tail.Name] = &Row{Kind: EffectRow, Labels: map[string]Type{}}
+			}
+		}
+	}
+	closeSet(ctx.openedLambdaTails)
+	closeSet(ctx.literalEffectTails)
 	return sub
 }
 

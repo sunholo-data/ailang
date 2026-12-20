@@ -216,17 +216,12 @@ func encodeStringLiteral(s string) string {
 	return b.String()
 }
 
-// stripConstructorPrefix removes the Core "make_TypeName_" prefix from constructor names.
-// Core represents ADT constructors as "make_Season_LOW_SEASON" but SMT-LIB uses "LOW_SEASON".
+// stripConstructorPrefix removes the Core "make_<TypeName>::" prefix (and any
+// "@<module>" qualifier) from constructor factory names.
+// Core represents ADT constructors as "make_Season::LOW_SEASON" but SMT-LIB uses "LOW_SEASON".
 func stripConstructorPrefix(name string) string {
-	name, _ = core.SplitADTFactoryModule(name) // M-V1-NOMINAL-TYPE-IDENTITY
-	if strings.HasPrefix(name, "make_") {
-		// Format: make_TypeName_ConstructorName
-		// Find second underscore to extract constructor name
-		rest := name[5:] // Remove "make_"
-		if idx := strings.Index(rest, "_"); idx >= 0 {
-			return rest[idx+1:]
-		}
+	if _, _, ctor, ok := core.ParseADTFactoryName(name); ok {
+		return ctor
 	}
 	return name
 }

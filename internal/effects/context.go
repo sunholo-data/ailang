@@ -435,11 +435,13 @@ func (ctx *EffContext) RequireCapWithBudget(name, position string) error {
 
 	// M-BUDGET-SCOPING-BUG: enforcement lives in the per-invocation frame stack.
 	// The LIMIT check is applied against every active frame via the bubbling
-	// charge rule. Physical usage stays tracked on ctx.Budget for --emit-trace
-	// budget deltas and the observability report.
-	frameScoped := !ctx.DisableBudgets && ctx.BudgetFrames != nil && ctx.BudgetFrames.HasActiveLimit(name)
+	// charge rule, and @min-only frames also count matching ops toward their
+	// normal-exit CheckMin. Physical usage stays tracked on ctx.Budget for
+	// --emit-trace budget deltas and the observability report.
+	hasFrameLimit := !ctx.DisableBudgets && ctx.BudgetFrames != nil && ctx.BudgetFrames.HasActiveLimit(name)
+	hasFrameConstraint := hasFrameLimit || (!ctx.DisableBudgets && ctx.BudgetFrames != nil && ctx.BudgetFrames.HasActiveConstraint(name))
 
-	if frameScoped {
+	if hasFrameLimit {
 		// Track physical only (never enforces) so trace/report totals stay
 		// accurate; enforcement is done by the frame stack below.
 		if ctx.Budget != nil {
@@ -449,10 +451,21 @@ func (ctx *EffContext) RequireCapWithBudget(name, position string) error {
 			return err
 		}
 	} else if !ctx.DisableBudgets && ctx.Budget != nil {
-		// Legacy / direct-budget path (no active frame): CheckAndConsume tracks
-		// physical AND enforces on the per-context budget. Used by SetBudget-driven
-		// callers and unit tests.
+		// Legacy / direct-budget path (no active @limit frame): CheckAndConsume
+		// tracks physical AND enforces on the per-context budget. Used by
+		// SetBudget-driven callers and unit tests.
 		if err := ctx.Budget.CheckAndConsume(name, position); err != nil {
+			return err
+		}
+		if hasFrameConstraint {
+			// Active @min-only frame(s) still count this op for exit CheckMin.
+			if err := ctx.BudgetFrames.Charge(name, position); err != nil {
+				return err
+			}
+		}
+	} else if hasFrameConstraint {
+		// Active @min-only frame(s) with no legacy ctx.Budget.
+		if err := ctx.BudgetFrames.Charge(name, position); err != nil {
 			return err
 		}
 	} else if ctx.Budget != nil {
@@ -565,7 +578,7 @@ func (ctx *EffContext) PopBudgetFrame(fnName string, bodyErr error) error {
 		// Error exit: suppress @min, propagate the original error unchanged.
 		return bodyErr
 	}
-	if frame == nil {
+	if frame == nil || ctx.DisableBudgets {
 		return nil
 	}
 	return frame.CheckMin("")

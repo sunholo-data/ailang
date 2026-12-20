@@ -65,22 +65,13 @@ func resolveRecordAliases(recordTypes map[string]recordTypeInfo, aliases map[str
 	}
 }
 
-// fieldIndex returns the index of name in the sorted field list, or -1.
-func (r recordTypeInfo) fieldIndex(name string) int {
-	for i, f := range r.sortedFields {
-		if f == name {
-			return i
-		}
-	}
-	return -1
-}
-
 // adtTypeInfo stores per-ADT metadata: the source-order tag → integer ordinal
 // mapping. Tag ordinals are stable per type and shared between constructors
 // and switch cases.
 type adtTypeInfo struct {
 	tagOrdinal map[string]int // tag name → ordinal
 	tagFields  map[string]int // tag name → field arity
+	ambiguous  bool           // true when multiple modules declare this bare name
 }
 
 // --- ListLit / TupleLit / Cons ----------------------------------------------
@@ -99,6 +90,9 @@ func (fc *funcCompiler) compileListLit(e stmt.ListLit) (uint8, error) {
 		return dst, nil
 	}
 	if n > listLitChunk {
+		if fc.allPureListElems(e.Elems) {
+			return fc.compileConsListLit(e)
+		}
 		return fc.compileChunkedListLit(e)
 	}
 	base, err := fc.regs.allocContig(n)
@@ -122,10 +116,51 @@ func (fc *funcCompiler) compileListLit(e stmt.ListLit) (uint8, error) {
 
 // listLitChunk bounds the contiguous register block one MAKE_LIST needs. A
 // literal of n elements used to need n contiguous registers, so anything near
-// 256 (or smaller, with live registers around it) made its whole function
-// evaluator-only, which --strict-bytecode reports only at run time (#1736,
-// M-BYTECODE-STRICT-256-REG-CEILING Phase B1).
-const listLitChunk = 64
+// 256 (or smaller, with live registers or fragmented call temps around it)
+// made its whole function evaluator-only, which --strict-bytecode reports
+// only at run time (#1736, #2310, M-BYTECODE-STRICT-256-REG-CEILING Phase B1).
+const listLitChunk = 16
+
+// allPureListElems reports whether every element in elems is a side-effect-free
+// constant or local variable reference whose evaluation order is unobservable.
+func (fc *funcCompiler) allPureListElems(elems []stmt.Expr) bool {
+	for _, el := range elems {
+		switch x := el.(type) {
+		case stmt.LitInt, stmt.LitFloat, stmt.LitBool, stmt.LitString, stmt.LitUnit:
+			continue
+		case stmt.VarRef:
+			if _, ok := fc.locals.lookup(x.Name); ok {
+				continue
+			}
+			return false
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// compileConsListLit builds a list literal of pure/atomic elements from right
+// to left using O(1) persistent OpCons. It needs only O(1) registers (no
+// contiguous block) and O(N) time (#2310).
+func (fc *funcCompiler) compileConsListLit(e stmt.ListLit) (uint8, error) {
+	acc, err := fc.regs.allocTemp()
+	if err != nil {
+		return 0, err
+	}
+	fc.emit(bytecode.EncodeABC(bytecode.OpMakeList, acc, 0, 0))
+	for i := len(e.Elems) - 1; i >= 0; i-- {
+		el, err := fc.compileExpr(e.Elems[i])
+		if err != nil {
+			return 0, err
+		}
+		fc.emit(bytecode.EncodeABC(bytecode.OpCons, acc, el, acc))
+		if !fc.isPinned(el) {
+			fc.regs.freeTemp(el)
+		}
+	}
+	return acc, nil
+}
 
 // compileChunkedListLit builds a long list literal as listLitChunk-element
 // MAKE_LISTs joined left to right with _concat_List. Element evaluation order
@@ -160,7 +195,7 @@ func (fc *funcCompiler) compileChunkedListLit(e stmt.ListLit) (uint8, error) {
 		fc.emit(bytecode.EncodeABC(bytecode.OpMove, block+2, part, 0))
 		fc.regs.freeTemp(acc)
 		fc.regs.freeTemp(part)
-		fc.emit(bytecode.EncodeABC(bytecode.OpBuiltinCall, block, concatIdx, 2))
+		fc.emit(bytecode.EncodeABC(bytecode.OpBuiltinCall, block, uint8(concatIdx), 2))
 		fc.regs.freeContig(block+1, 2)
 		acc = block
 	}
@@ -335,7 +370,7 @@ func (fc *funcCompiler) compileFieldAccessByName(recReg uint8, field string) (ui
 	}
 	fc.emit(bytecode.EncodeABx(bytecode.OpLoadConst, block+2, nameIdx))
 	// BUILTIN_CALL dst=block, idx=_record_get, argc=2.
-	fc.emit(bytecode.EncodeABC(bytecode.OpBuiltinCall, block, builtinIdx, 2))
+	fc.emit(bytecode.EncodeABC(bytecode.OpBuiltinCall, block, uint8(builtinIdx), 2))
 	// Free the two arg slots; result lives in `block`.
 	fc.regs.freeContig(block+1, 2)
 	return block, nil
@@ -414,85 +449,24 @@ func (fc *funcCompiler) lookupFieldIndex(name string, knownFields []string, reco
 }
 
 func (fc *funcCompiler) compileRecordUpdate(e stmt.RecordUpdate) (uint8, error) {
-	// Strategy: build a fresh record from the base's fields, overriding the
-	// supplied ones. We do this by:
-	//   1. Evaluating the base record into baseReg.
-	//   2. For each field in the type's sorted order: if it's in the update
-	//      set, evaluate the new value; otherwise emit GET_FIELD baseReg.
-	//   3. MAKE_RECORD with all values in a contiguous block.
-	//
-	// When the base's type is not statically known, update by name at
-	// runtime instead (compileRecordUpdateByName).
-	info := recordTypeInfo{sortedFields: fc.resolveRecordFields(e.KnownFields, e.RecordType)}
-	if len(info.sortedFields) == 0 {
-		return fc.compileRecordUpdateByName(e)
-	}
-	for _, f := range e.Fields {
-		if info.fieldIndex(f.Name) < 0 {
-			// The update adds a field the static type lacks; only the
-			// by-name path builds that record the way the evaluator does.
-			return fc.compileRecordUpdateByName(e)
-		}
-	}
-
-	overrides := make(map[string]stmt.Expr, len(e.Fields))
-	for _, f := range e.Fields {
-		overrides[f.Name] = f.Value
-	}
-
-	baseReg, err := fc.compileExpr(e.Base)
-	if err != nil {
-		return 0, err
-	}
-
-	n := len(info.sortedFields)
-	base, err := fc.regs.allocContig(n)
-	if err != nil {
-		return 0, err
-	}
-	for i, name := range info.sortedFields {
-		if val, ok := overrides[name]; ok {
-			if err := fc.compileExprIntoSlot(val, base+uint8(i)); err != nil {
-				return 0, err
-			}
-		} else {
-			fc.emit(bytecode.EncodeABC(bytecode.OpGetField, base+uint8(i), baseReg, uint8(i)))
-		}
-	}
-	if !fc.isPinned(baseReg) {
-		fc.regs.freeTemp(baseReg)
-	}
-
-	nameConstIdx := make([]uint16, n)
-	for i, name := range info.sortedFields {
-		idx, err := fc.addLocalConst(bytecode.NewString(name))
-		if err != nil {
-			return 0, err
-		}
-		nameConstIdx[i] = idx
-	}
-	fc.regs.freeContig(base, n)
-	dst, err := fc.regs.allocTemp()
-	if err != nil {
-		return 0, err
-	}
-	fc.emit(bytecode.EncodeABC(bytecode.OpMakeRecord, dst, base, uint8(n)))
-	for _, ci := range nameConstIdx {
-		fc.emit(bytecode.EncodeABx(bytecode.OpLoadConst, 0, ci))
-	}
-	return dst, nil
+	// Always lower record updates to OpUpdateRecord, which clones the base
+	// record at runtime and patches only the updated fields. This allocates
+	// len(e.Fields)+1 contiguous registers instead of len(recordType), so
+	// updating 1–2 fields of a wide (e.g. 38-field) record no longer needs a
+	// 38-register contiguous block and preserves immutability of the base.
+	return fc.compileRecordUpdateByName(e)
 }
 
 // --- ADT constructor --------------------------------------------------------
 
 func (fc *funcCompiler) compileADTConstructor(e stmt.ADTConstructor) (uint8, error) {
-	info, ok := fc.adtTypes[e.TypeName]
-	if !ok {
-		return 0, fmt.Errorf("compiler: unknown ADT type %q", e.TypeName)
+	info, err := fc.adtInfo(e.TypeModule, e.TypeName, "constructor "+e.Tag)
+	if err != nil {
+		return 0, err
 	}
 	tag, ok := info.tagOrdinal[e.Tag]
 	if !ok {
-		return 0, fmt.Errorf("compiler: unknown ADT tag %s.%s", e.TypeName, e.Tag)
+		return 0, fmt.Errorf("compiler: unknown ADT tag %s.%s", adtKey(e.TypeModule, e.TypeName), e.Tag)
 	}
 	if tag > 255 {
 		return 0, fmt.Errorf("compiler: ADT tag ordinal %d exceeds 255", tag)

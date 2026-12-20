@@ -1,0 +1,23 @@
+[
+  {
+    "signature": "resolver:evaluator-collision-assumes-executor-generator",
+    "slots_lost": 1,
+    "blocking": "none",
+    "missions": [
+      "world"
+    ],
+    "first_seen": "2026-12-19T16:19:33.303527Z",
+    "last_seen": "2026-12-19T16:19:33.303527Z",
+    "message_ids": [
+      "inbox_1797697173303_60db7af4"
+    ],
+    "latest": {
+      "mission": "world",
+      "iteration": 569,
+      "signature": "resolver:evaluator-collision-assumes-executor-generator",
+      "blocking": "none",
+      "evidence": "World iteration 569 (plan-only fire: planner + plan judge, no executor).\nDriver env: MISSION_PLANNER_RESOLVED=opus, MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-5, MISSION_EVALUATOR_MODEL=sonnet.\n`resolve-role-spawn.sh evaluator` -\u003e `reroute opus generator-equals-judge`.\nThe collision check (resolve-role-spawn.sh, the bare-alias evaluator arm and _rs_first_eligible) compares the judge only against MISSION_EXECUTOR_RESOLVED. In a planner-only fire the generator is the planner (opus), so following the resolver puts an opus judge on an opus plan, which is exactly the generator==judge case the reroute exists to prevent.\nControl: `MISSION_EXECUTOR_RESOLVED=opus resolve-role-spawn.sh evaluator` -\u003e `agent-tool sonnet declared:alias-pin`.\nProposed fix: let the caller name the generator role (e.g. `resolve-role-spawn.sh evaluator --generator planner`, or env MISSION_GENERATOR_RESOLVED), defaulting to the executor.\n",
+      "workaround": "re-ran resolver with MISSION_EXECUTOR_RESOLVED=opus (the planner lane) for the plan judge"
+    }
+  }
+]

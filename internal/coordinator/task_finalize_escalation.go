@@ -47,11 +47,17 @@ func (e *Escalation) StageMessage() string {
 }
 
 // CompletionOutcomeOf maps a completion onto the finalisation outcome: the
-// reported status, except that a failed run that stopped on a cap is escalated.
+// reported status, except that:
+//   - a failed run that stopped on a cap is escalated;
+//   - a no_changes run carrying an error message is failed (an environment or
+//     tooling failure with zero diff is never a benign no_changes outcome, #2598).
 func CompletionOutcomeOf(c pubsub.TaskCompletion) (CompletionOutcome, *Escalation, bool) {
 	outcome, ok := completionOutcome(c.Status)
 	if !ok {
 		return "", nil, false
+	}
+	if outcome == OutcomeNoChanges && strings.TrimSpace(c.ErrorMsg) != "" {
+		return OutcomeFailed, nil, true
 	}
 	if outcome == OutcomeFailed && c.CapSignal != "" {
 		notes := strings.TrimSpace(c.HandoffNotes)

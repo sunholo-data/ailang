@@ -40,8 +40,9 @@ type CachedConstructor struct {
 // 2. ADT constructor factories ($adt module)
 // 3. Exports from previously loaded modules
 type RegistryResolver struct {
-	registry *ModuleRegistry
-	builtins *runtime.BuiltinRegistry
+	registry   *ModuleRegistry
+	builtins   *runtime.BuiltinRegistry
+	localCtors map[string]*CachedConstructor // Module's own constructors during Step 7 eval (#2559)
 }
 
 // NewRegistryResolver creates a resolver that can access the module registry
@@ -87,6 +88,11 @@ func (r *RegistryResolver) ResolveValue(ref core.GlobalRef) (eval.Value, error) 
 					return export.Value.(eval.Value), nil
 				}
 			}
+			// #2530: numeric variants (e.g. inc$numF) are stored separately so
+			// mod.Exports and LoadModule's return list contain only declared exports.
+			if val, exists := mod.InternalValues[ref.Name]; exists && val != nil {
+				return val, nil
+			}
 		}
 		if debug {
 			fmt.Printf("RegistryResolver: %s.%s -> NOT FOUND (module loaded: %v)\n", ref.Module, ref.Name, ok)
@@ -109,24 +115,34 @@ func (r *RegistryResolver) resolveAdtFactory(ref core.GlobalRef) (eval.Value, er
 		return nil, fmt.Errorf("invalid $adt factory name: %s", name)
 	}
 
-	// Look up constructor in registry cache
+	// Look up constructor in the in-flight module's local constructors first
+	// (#2559), then in the registry cache.
 	// The table is keyed by (module, constructor) (M-V1-NOMINAL-TYPE-IDENTITY);
 	// a factory name always carries its module here, so the lookup is exact.
-	r.registry.mu.RLock()
-	ctor, ok := r.registry.constructors[ctorKey(module, ctorName)]
-	if !ok && module == "" {
-		// Hand-built Core without a module: accept only an unambiguous name.
-		var hits []*CachedConstructor
-		for _, c := range r.registry.constructors {
-			if c.CtorName == ctorName && c.TypeName == typeName {
-				hits = append(hits, c)
+	key := ctorKey(module, ctorName)
+	var ctor *CachedConstructor
+	if r.localCtors != nil {
+		ctor, ok = r.localCtors[key]
+	} else {
+		ok = false
+	}
+	if !ok {
+		r.registry.mu.RLock()
+		ctor, ok = r.registry.constructors[key]
+		if !ok && module == "" {
+			// Hand-built Core without a module: accept only an unambiguous name.
+			var hits []*CachedConstructor
+			for _, c := range r.registry.constructors {
+				if c.CtorName == ctorName && c.TypeName == typeName {
+					hits = append(hits, c)
+				}
+			}
+			if len(hits) == 1 {
+				ctor, ok = hits[0], true
 			}
 		}
-		if len(hits) == 1 {
-			ctor, ok = hits[0], true
-		}
+		r.registry.mu.RUnlock()
 	}
-	r.registry.mu.RUnlock()
 
 	if !ok || ctor.TypeName != typeName {
 		return nil, fmt.Errorf("constructor %s.%s not found", typeName, ctorName)
@@ -161,10 +177,11 @@ func (r *RegistryResolver) resolveAdtFactory(ref core.GlobalRef) (eval.Value, er
 
 // RegisteredModule represents a compiled and evaluated AILANG module.
 type RegisteredModule struct {
-	Name        string                // Module name (e.g., "invoice_processor")
-	Source      string                // Original source code
-	Exports     map[string]*Export    // Exported functions and values
-	TypeAliases map[string]types.Type // Type aliases declared in this module (for cross-module signature resolution)
+	Name            string                // Module name (e.g., "invoice_processor")
+	Source          string                // Original source code
+	Exports         map[string]*Export    // Exported functions and values
+	TypeAliases     map[string]types.Type // Type aliases declared in this module (for cross-module signature resolution)
+	TypeAliasParams map[string][]string   // Parameter names for parameterized type aliases declared in this module
 	// TypeNames: the types this module declares, so importers resolve a bare
 	// name to this module (M-V1-NOMINAL-TYPE-IDENTITY).
 	TypeNames []string
@@ -179,6 +196,14 @@ type RegisteredModule struct {
 	// importers' IFC pass reads (TypeAliases and the constructor cache are
 	// label-free: they feed type checking).
 	IFCTypes map[string]*iface.IFCTypeDecl
+	// Reexports: entries this facade module re-exports via `export import`.
+	Reexports *RegistryReexports
+	// InternalValues holds compiled numeric variants (e.g. inc$numF) keyed by
+	// variant name for cross-module calls without polluting Exports (#2530).
+	InternalValues map[string]eval.Value
+	// NumVariantMissing records exported variants that could not be compiled
+	// and why, matching core.Program.NumVariantMissing (#2378, #2530).
+	NumVariantMissing map[string]string
 }
 
 // Export represents a single exported function or value from a module.

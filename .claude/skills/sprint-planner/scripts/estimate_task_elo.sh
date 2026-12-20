@@ -55,7 +55,7 @@ BANDS = (
     (2800, "Deep Frontier", ["gemini-4-carbon-high", "claude-opus-5-5-high"]),
     (2650, "Frontier SWE", ["gemini-4-neon-high", "gemini-4-argon-high"]),
     (2400, "Core SWE", ["gemini-4-neon-medium", "claude-sonnet-5-5-medium"]),
-    (0, "Routine", ["gemini-4-hydrogen-medium", "gemini-4-hydrogen-high"]),
+    (0, "Routine", ["gemini-helium-medium", "gemini-helium-high"]),
 )
 
 SKIP_DIRS = {
@@ -297,7 +297,7 @@ def map_elo_to_band(total_elo: int) -> tuple[str, list[str]]:
     for threshold, band, models in BANDS:
         if total_elo >= threshold:
             return band, models
-    return "Routine", ["gemini-4-hydrogen-medium", "gemini-4-hydrogen-high"]
+    return "Routine", ["gemini-helium-medium", "gemini-helium-high"]
 
 
 def main() -> int:

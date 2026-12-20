@@ -2,6 +2,7 @@ package lower
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/ast"
@@ -63,10 +64,19 @@ func LowerMultiModule(
 		Package: pkgName,
 	}
 
-	for modName, mod := range modules {
+	modNames := make([]string, 0, len(modules))
+	for modName := range modules {
+		modNames = append(modNames, modName)
+	}
+	sort.Strings(modNames)
+	for _, modName := range modNames {
+		mod := modules[modName]
 		// Lower type declarations.
 		if mod.AST != nil {
 			typeDecls := lowerTypeDecls(mod.AST)
+			for i := range typeDecls {
+				typeDecls[i].Module = modName
+			}
 			prog.TypeDecls = append(prog.TypeDecls, typeDecls...)
 		}
 
@@ -415,8 +425,13 @@ func collectImports(prog *stmt.Program) []stmt.ImportSpec {
 		})
 	}
 
-	var imports []stmt.ImportSpec
+	paths := make([]string, 0, len(needs))
 	for path := range needs {
+		paths = append(paths, path)
+	}
+	sort.Strings(paths)
+	imports := make([]stmt.ImportSpec, 0, len(paths))
+	for _, path := range paths {
 		imports = append(imports, stmt.ImportSpec{Path: path})
 	}
 	return imports

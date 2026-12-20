@@ -88,6 +88,8 @@ func (p *Parser) ParseFile() (file *ast.File) {
 
 	// Top-level declarations
 	for !p.curTokenIs(lexer.EOF) {
+		startWasDecl := isTopLevelDeclStart(p.curToken.Type)
+		errCountBefore := len(p.errors)
 		if decl := p.parseTopLevelDecl(); decl != nil {
 			// M-SYNTAX-ERGONOMICS-V2 E6: allow an optional trailing ';' after
 			// top-level `let` bindings (e.g. `let MOD = 1000000007;`).
@@ -105,6 +107,8 @@ func (p *Parser) ParseFile() (file *ast.File) {
 			}
 			// Keep in Decls for backward compatibility
 			file.Decls = append(file.Decls, decl)
+		} else if startWasDecl && len(p.errors) > errCountBefore {
+			p.synchronizeTopLevel()
 		}
 		if !p.curTokenIs(lexer.EOF) {
 			p.nextToken()
@@ -113,6 +117,31 @@ func (p *Parser) ParseFile() (file *ast.File) {
 
 	file.LowerTypeNames = p.lowerRefs
 	return file
+}
+
+// isTopLevelDeclStart reports whether t can begin a top-level declaration.
+// Used by synchronizeTopLevel to skip cascading debris after a failed decl.
+func isTopLevelDeclStart(t lexer.TokenType) bool {
+	switch t {
+	case lexer.EXPORT, lexer.FUNC, lexer.PURE, lexer.TYPE,
+		lexer.CLASS, lexer.INSTANCE, lexer.TEST, lexer.PROPERTY,
+		lexer.EXTERN, lexer.IMPORT, lexer.MODULE, lexer.LET, lexer.LETREC:
+		return true
+	default:
+		return false
+	}
+}
+
+// synchronizeTopLevel advances until peekToken starts the next top-level
+// declaration (or EOF), so the ParseFile loop's nextToken() lands directly on
+// it instead of reporting cascading errors on every token in a broken decl.
+func (p *Parser) synchronizeTopLevel() {
+	for !p.curTokenIs(lexer.EOF) && !p.peekTokenIs(lexer.EOF) {
+		if isTopLevelDeclStart(p.peekToken.Type) {
+			return
+		}
+		p.nextToken()
+	}
 }
 
 // parseModuleDecl parses a module declaration
@@ -210,8 +239,15 @@ func (p *Parser) parseImportDecl() *ast.ImportDecl {
 		// segment = IDENT | "." | ".."
 		path := ""
 
-		// Handle leading dots for relative paths
-		if p.curTokenIs(lexer.DOT) {
+		// Handle leading dots for relative paths (./ and ../)
+		if p.curTokenIs(lexer.DOTDOT) {
+			path = ".."
+			if p.peekTokenIs(lexer.SLASH) {
+				p.nextToken() // consume slash
+				path += "/"
+				p.nextToken() // move to next segment
+			}
+		} else if p.curTokenIs(lexer.DOT) {
 			path = "."
 			// Check for ./ or ../
 			if p.peekTokenIs(lexer.DOT) {
@@ -238,6 +274,8 @@ func (p *Parser) parseImportDecl() *ast.ImportDecl {
 
 				if p.curTokenIs(lexer.IDENT) {
 					path += "/" + p.curToken.Literal
+				} else if p.curTokenIs(lexer.DOTDOT) {
+					path += "/.."
 				} else if p.curTokenIs(lexer.DOT) {
 					// Handle .. in middle of path
 					if p.peekTokenIs(lexer.DOT) {

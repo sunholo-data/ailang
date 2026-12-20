@@ -1,0 +1,48 @@
+MISSION-ROLE: executor
+
+You are the sprint-executor for fleet-mission iteration 209 (unattended; no human present). Do NOT run `ailang messages`.
+
+Working tree (an isolated mission slot; branch fleet/i209-evaluator-generator-role at ff093335f): /Users/voightkampff/.ailang-slots/ailang/fleet/exec-1
+Work ONLY inside that directory. Do NOT run any git write operation (no add, commit, checkout, stash, reset, push, branch). The controller commits after reviewing your diff. Keep every scratch file under `.fleet_i209/` in the worktree (it is NOT committed).
+
+## Task
+
+Implement the approved plan at `.fleet_i209/plan.md` (in the worktree; read it completely first), WITH THE TWO CONTROLLER AMENDMENTS BELOW, which override the plan where they conflict. Ticket: `resolver:evaluator-collision-assumes-executor-generator` — the evaluator's generator-equals-judge check in `tools/launchd/resolve-role-spawn.sh` only ever compares against the executor; add `evaluator --generator <designer|planner|executor>` (default executor) so a plan judge is checked against the planner.
+
+### Amendment A — keep the legacy single positional argument harmless
+
+The skill text controllers follow today says to run `tools/launchd/resolve-role-spawn.sh <role> [<design-doc>]` for EVERY role, so some controller may call `resolve-role-spawn.sh evaluator path/to/doc.md`. Today that second argument is ignored. The plan's strict check would turn it into `refuse fail-closed:generator-arguments`, and a `refuse` means the iteration runs WITHOUT a judge — a regression worse than the bug. So the evaluator argument rule becomes:
+- no extra args → default executor (unchanged);
+- `$2` is exactly `--generator` → require exactly 3 args and a known role, as in the plan;
+- exactly 2 args and `$2` does not begin with `-` → legacy design-doc argument: IGNORE it, default executor (identical output to the unflagged call);
+- anything else (an unknown option starting with `-`, extra args, `--generator` with a missing or repeated value) → `refuse fail-closed:generator-arguments` as in the plan.
+Add one arm after R59: `R60 legacy doc argument is ignored for the evaluator`, using the R49 environment and calling `"$RESOLVE" evaluator design_docs/fleet-mission.md`, expecting exactly the R49 output `reroute opus generator-equals-judge`. Add a mutant `legacy` to the §7 mutation proof that makes a 2-arg non-flag call refuse (e.g. drop the legacy branch) and show it kills R60 (adjust the probe's expected total from 12 to 13 new arms, and the routing total from 169 to 170).
+
+### Amendment B — never "skip the judge" in the skill text
+
+In the plan's §5 replacement text for gate-3-route.md, replace the two sentences
+"If the spawn hook denies a judge because the evaluator pin exactly matches the executor alias, record a routing failure and skip that judge. Never override the hook."
+with:
+"If the spawn hook denies that judge (`deny:generator-equals-judge`: the hook compares the evaluator pin to the executor by exact string and cannot see `--generator`), record the denial in Gate 4 and spawn the first entry of `$MISSION_EVALUATOR_FALLBACK` that is in ration and outside the author's family, under its own lane recipe. Never override the hook, and never land without a judge."
+Leave the hook files untouched, as the plan says.
+
+Also: the plan's §5 says to replace lines 58-71 "inclusive"; verify the exact line span against the file before editing so that the continuation `is an ordinary `refuse`...` sentence still reads correctly, and show the before/after of that paragraph in your report.
+
+## Constraints
+
+- bash 3.2.57 (the rig's /bin/bash): no associative arrays, no `${v,,}`, no mapfile, no `printf -v` arrays. The resolver must keep its contract: exactly ONE stdout line, exit 0, in every branch.
+- Files you may change: `tools/launchd/resolve-role-spawn.sh`, `tools/launchd/test_mission_routing.sh`, `.claude/skills/mission-control/resources/gate-3-route.md`, `.agents/skills/mission-control/resources/gate-3-route.md` (ONLY via `tools/launchd/sync-agents-skills.sh`, never by hand), and the new `changelogs/unreleased/2026-12-19-evaluator-generator-role.md` (mention R48–R60 and the legacy-argument rule). Nothing else.
+- If you believe the plan or an amendment is wrong somewhere, implement it anyway and report the disagreement with evidence.
+- Any gate that fails at base is a finding to REPORT, not an obstacle to route around.
+- Every command that writes outside the worktree is forbidden; the plan's gates already point HOME and TMPDIR at `.fleet_i209/`. Keep it that way.
+- Do not end your turn announcing a wait. If you background anything, poll its output file in a bounded `date +%s` loop; nothing will re-invoke you.
+
+## Verification you must run and paste (the plan's §6 and §7, adjusted for Amendment A)
+
+1. `/bin/bash -n` on both edited scripts.
+2. §6 gates: routing `==== 170 passed, 0 failed ====`, sync `==== 7 passed, 0 failed ====`, the old-PASS-rows comparison (filter R48–R60), the old-test-text comparison, both hook files byte-identical, mirror `cmp` clean.
+3. §7 mutation proof with all mutants including `legacy`: each kills exactly its named arms; the `fixed` copy passes all 13.
+4. The §4 hook probe table (it should match the plan's measured table).
+5. `git -C <worktree> status --porcelain` and `git -C <worktree> diff --stat` at the end.
+
+Finish with a report: what you changed per file, every gate's literal summary line, the kill matrix, and any disagreement with the plan.

@@ -222,8 +222,27 @@ All `test "…"` blocks in a file share one compile, then each runs on a fresh e
 
 | Exit code | Meaning |
 |---|---|
-| `0` | All tests passed |
-| `1` | At least one test failed, or every test was skipped (pass `--allow-skips` to exit `0` when all skip) |
+| `0` | All tests passed (no failures, no vacuous skips, and at least one test ran) |
+| `1` | At least one test failed, at least one property had a vacuous skip (`vacuous_skips > 0`), or every test was skipped (pass `--allow-skips` to exit `0` when skips occur without failures) |
+
+### Skips, Discards, and Vacuity
+
+Contract properties (`requires` and `ensures`) draw up to `1000` generated input tuples looking for `100` in-contract cases:
+
+- `generated_inputs` — total input tuples drawn by the generator.
+- `discarded_inputs` — tuples rejected by the function's `requires` predicate(s) and redrawn.
+- `tests_run` — in-contract cases actually executed (never counts discarded draws).
+
+When a property cannot reach `100` accepted cases or cannot run at all, it finishes with `status: "skip"` and a machine-readable `skip_kind`:
+
+| `skip_kind` | Meaning |
+|---|---|
+| `out_of_contract` | Exhausted the 1000-attempt discard budget before reaching 100 in-contract cases (`unverified: requires filter accepted …`) |
+| `no_generator` | No automatic generator exists for one of the parameter types |
+| `unsupported` | Property shape is not supported in this test context |
+| `effectful` | Contract belongs to an effectful function (properties run pure; verify statically with `ailang verify`) |
+
+**Vacuity rule:** any skipped property that executed **zero** in-contract cases (`tests_run == 0`) — regardless of `skip_kind`, including `out_of_contract` — increments `vacuous_skips`, sets `success: false`, and causes `ailang test` to exit `1`. An `out_of_contract` skip that executed at least one in-contract case (`1 <= tests_run < 100`) stays visible in the JSON and human reports without failing the suite. Pass `--allow-skips` to permit skips (including vacuous skips) when no tests failed.
 
 ---
 

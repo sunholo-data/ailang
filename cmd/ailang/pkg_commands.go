@@ -4,6 +4,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,7 +22,7 @@ func pkgAddCommand(args []string) error {
 	subdirFlag := flagSet.String("subdir", "", "Subdirectory within git repo")
 	helpFlag := flagSet.Bool("help", false, "Show help")
 
-	if err := flagSet.Parse(args); err != nil {
+	if err := parseNormalizedFlags(flagSet, args); err != nil {
 		return err
 	}
 
@@ -465,7 +466,7 @@ func pkgLockCommand(args []string) error {
 	dryRunFlag := flagSet.Bool("dry-run", false, "With --refresh-checkpoints: report each dependency's change class and signature diff; write nothing")
 	jsonFlag := flagSet.Bool("json", false, "With --refresh-checkpoints --dry-run: print the report as JSON")
 
-	if err := flagSet.Parse(args); err != nil {
+	if err := parseNormalizedFlags(flagSet, args); err != nil {
 		return err
 	}
 
@@ -558,6 +559,7 @@ func pkgLockCommand(args []string) error {
 	}
 
 	warnShadowedPathDeps(os.Stderr, manifest, resolved)
+	warnLockPackageFloors(os.Stderr, lf.Packages, Version)
 
 	// Warn when a path dep's version changed without a corresponding
 	// upgrade-available message — this is the "silent ratchet" failure mode.
@@ -594,15 +596,34 @@ func pkgLockCheck(dir string) error {
 	if len(drift) > 0 {
 		return fmt.Errorf("%s is out of date:\n  %s\nRun 'ailang lock' to update it", pkg.LockFileName, strings.Join(drift, "\n  "))
 	}
+	if lf, lfErr := pkg.LoadLockFile(dir); lfErr == nil && lf != nil {
+		warnLockPackageFloors(os.Stderr, lf.Packages, Version)
+	}
 	fmt.Printf("%s %s is current\n", green("✓"), pkg.LockFileName)
 	return nil
+}
+
+// warnLockPackageFloors emits advisory VER002 warnings when any locked package
+// records an ailang floor higher than binVersion (M-PKG-VERSION-FLOOR-CONTRACT).
+func warnLockPackageFloors(w io.Writer, pkgs []pkg.LockedPackage, binVersion string) {
+	for _, lp := range pkgs {
+		if lp.AILANG == "" {
+			continue
+		}
+		ok, err := pkg.SatisfiesAILANGVersion(lp.AILANG, binVersion)
+		if err != nil || ok {
+			continue
+		}
+		fmt.Fprintf(w, "WARNING VER002 (package-floor): locked package %s@%s requires AILANG %s (this binary is %s)\n",
+			lp.Name, lp.Version, lp.AILANG, binVersion)
+	}
 }
 
 func pkgTreeCommand(args []string) error {
 	flagSet := flag.NewFlagSet("tree", flag.ExitOnError)
 	helpFlag := flagSet.Bool("help", false, "Show help")
 
-	if err := flagSet.Parse(args); err != nil {
+	if err := parseNormalizedFlags(flagSet, args); err != nil {
 		return err
 	}
 

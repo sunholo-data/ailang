@@ -125,10 +125,10 @@ func lowerConstructorMatch(m *core.Match, cti types.CoreTypeInfo) stmt.Stmt {
 
 	// switchEligible guarantees a constructor arm; the type checker that
 	// every constructor arm names the scrutinee's ADT.
-	adtName := ""
+	adtMod, adtName := "", ""
 	for _, arm := range m.Arms {
 		if p, ok := arm.Pattern.(*core.ConstructorPattern); ok {
-			adtName = patternADTName(p)
+			adtMod, adtName = patternADT(p)
 			break
 		}
 	}
@@ -174,6 +174,7 @@ func lowerConstructorMatch(m *core.Match, cti types.CoreTypeInfo) stmt.Stmt {
 
 	return stmt.SwitchStmt{
 		Scrutinee: scrutinee,
+		ADTModule: adtMod,
 		ADTName:   adtName,
 		Cases:     cases,
 		Default:   defaultBody,
@@ -189,16 +190,16 @@ func armBodyStmts(arm core.MatchArm, cti types.CoreTypeInfo) []stmt.Stmt {
 	return body
 }
 
-// patternADTName names the ADT a constructor pattern tests: its stamp — the
-// ADT the elaborator resolved the constructor to, or, for a constructor
-// matched by name (#323), the one the type checker's match check resolved it
-// to (types.VerifyMatchExhaustiveness, which rejects a pattern it cannot
-// resolve: TC_MATCH_007). Never the value's written type, which may be an
+// patternADT returns the (module, name) of the ADT a constructor pattern tests:
+// its stamp — the ADT the elaborator resolved the constructor to, or, for a
+// constructor matched by name (#323), the one the type checker's match check
+// resolved it to (types.VerifyMatchExhaustiveness, which rejects a pattern it
+// cannot resolve: TC_MATCH_007). Never the value's written type, which may be an
 // alias (`type Hue = Color`, #2244), and never a guess from the constructor
-// name: two ADTs may declare it with different ordinals (#2303). An
+// name: two ADTs may declare it with different ordinals (#2303, #2260). An
 // unstamped pattern lowers with no ADT and the bytecode compiler refuses it.
-func patternADTName(p *core.ConstructorPattern) string {
-	return p.TypeName
+func patternADT(p *core.ConstructorPattern) (string, string) {
+	return p.TypeModule, p.TypeName
 }
 
 func lowerLitPatternCond(scrutinee stmt.Expr, p *core.LitPattern) stmt.Expr {

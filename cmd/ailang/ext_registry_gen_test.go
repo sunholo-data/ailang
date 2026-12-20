@@ -275,7 +275,7 @@ output          = "src/core/ext/registry_generated.ail"
 	}
 	out := string(got)
 
-	const wantRow = "! {IO, Env, AI, Net, FS, Process, Clock}"
+	const wantRow = "! {AI, Clock, Env, FS, IO, Net, Process}"
 	// All three generated dispatch functions call into register_with_config
 	// (directly or transitively), so all three must carry the row.
 	for _, fn := range []string{"resolve", "parse_tokens", "parse_core_ext_order"} {
@@ -304,7 +304,114 @@ func TestExtRegistryGen_EffectRowDefaultsWhenNoEffectsSection(t *testing.T) {
 	if got := effectRowFromManifest(nil); got != defaultExtRegistryEffectRow {
 		t.Errorf("empty max: got %q, want %q", got, defaultExtRegistryEffectRow)
 	}
-	if got := effectRowFromManifest([]string{"IO", "FS"}); got != "IO, FS" {
-		t.Errorf("got %q, want %q", got, "IO, FS")
+	if got := effectRowFromManifest([]string{"IO", "FS"}); got != "FS, IO" {
+		t.Errorf("got %q, want %q", got, "FS, IO")
+	}
+}
+
+// TestExtRegistryGen_EffectRowUsesExtensionEffectsNotUnusedMax verifies #800:
+// an unused effect in the host manifest's [effects] max (e.g. SharedIndex) must
+// NOT be stamped onto the generated dispatch functions, and the emitted row is
+// deterministically sorted regardless of manifest or lockfile order.
+func TestExtRegistryGen_EffectRowUsesExtensionEffectsNotUnusedMax(t *testing.T) {
+	lockJSON := `{
+  "schema": "ailang.lock/v1",
+  "schema_version": "1.0.0",
+  "generated_at": "2026-01-01T00:00:00Z",
+  "generator": "test",
+  "packages": [
+    {
+      "name": "motoko-ext-compaction",
+      "version": "0.2.0",
+      "content_hash": "sha256:abc123",
+      "source": "registry",
+      "effects": ["FS", "Env"],
+      "exports": ["motoko-ext-compaction/register"]
+    },
+    {
+      "name": "motoko-ext-exa-search",
+      "version": "0.4.1",
+      "content_hash": "sha256:def456",
+      "source": "registry",
+      "effects": ["IO", "FS"],
+      "exports": ["motoko-ext-exa-search/register"]
+    }
+  ]
+}`
+	tomlA := minimalManifestTOML(`
+[effects]
+max = ["SharedIndex", "IO", "FS", "Env", "Clock"]
+
+[extensions]
+packages        = ["motoko-ext-compaction@0.2.0", "motoko-ext-exa-search@0.4.1"]
+config_import   = "src/core/config.RuntimeConfig"
+hooks_import    = "src/core/ext/types.ExtensionHooks"
+registry_import = "src/core/ext/types.ExtRegistry"
+output          = "src/core/ext/registry_generated.ail"
+`)
+	tomlB := minimalManifestTOML(`
+[effects]
+max = ["Clock", "Env", "SharedIndex", "FS", "IO"]
+
+[extensions]
+packages        = ["motoko-ext-compaction@0.2.0", "motoko-ext-exa-search@0.4.1"]
+config_import   = "src/core/config.RuntimeConfig"
+hooks_import    = "src/core/ext/types.ExtensionHooks"
+registry_import = "src/core/ext/types.ExtRegistry"
+output          = "src/core/ext/registry_generated.ail"
+`)
+
+	gen := func(toml string) string {
+		dir := writeFixture(t, toml, lockJSON)
+		outPath := filepath.Join(dir, "registry_generated.ail")
+		if err := extRegistryGenCommand([]string{
+			"-config", filepath.Join(dir, "ailang.toml"),
+			"-output", outPath,
+		}); err != nil {
+			t.Fatalf("extRegistryGenCommand: %v", err)
+		}
+		got, err := os.ReadFile(outPath)
+		if err != nil {
+			t.Fatalf("read output: %v", err)
+		}
+		return string(got)
+	}
+
+	outA := gen(tomlA)
+	outB := gen(tomlB)
+	if outA != outB {
+		t.Fatalf("generated output depends on [effects].max order:\n--- A ---\n%s\n--- B ---\n%s", outA, outB)
+	}
+	if strings.Contains(outA, "SharedIndex") || strings.Contains(outA, "Clock") {
+		t.Errorf("unused host effects leaked onto dispatch row:\n%s", outA)
+	}
+	const wantRow = "! {Env, FS, IO}"
+	for _, fn := range []string{"resolve", "parse_tokens", "parse_core_ext_order"} {
+		idx := strings.Index(outA, "func "+fn+"(")
+		if idx < 0 {
+			t.Fatalf("generated file has no %q function:\n%s", fn, outA)
+		}
+		line := outA[idx:]
+		if nl := strings.IndexByte(line, '\n'); nl >= 0 {
+			line = line[:nl]
+		}
+		if !strings.Contains(line, wantRow) {
+			t.Errorf("%s: want effect row %q, got line:\n  %s", fn, wantRow, line)
+		}
+	}
+}
+
+func TestEffectRowForExtensions(t *testing.T) {
+	// Intersected with manifest max when both are non-empty and overlap.
+	if got := effectRowForExtensions([]string{"Net", "FS", "Env"}, []string{"SharedIndex", "Env", "FS"}); got != "Env, FS" {
+		t.Errorf("intersection: got %q, want %q", got, "Env, FS")
+	}
+	// Falls back to sorted union if host max is empty.
+	if got := effectRowForExtensions([]string{"IO", "Env", "FS", "Env"}, nil); got != "Env, FS, IO" {
+		t.Errorf("no max: got %q, want %q", got, "Env, FS, IO")
+	}
+	// Keeps union if disjoint (avoids silently emitting pure row `! {}`).
+	if got := effectRowForExtensions([]string{"FS", "Env"}, []string{"SharedIndex"}); got != "Env, FS" {
+		t.Errorf("disjoint: got %q, want %q", got, "Env, FS")
 	}
 }

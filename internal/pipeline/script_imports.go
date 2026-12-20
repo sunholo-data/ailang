@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"path/filepath"
 	"sort"
 
 	"github.com/sunholo-data/ailang/internal/elaborate"
@@ -45,10 +46,18 @@ func detectScriptImports(modules map[string]*loader.LoadedModule) error {
 	return nil
 }
 
-// scriptPath names an imported script by its file, as the author sees it.
+// scriptPath names an imported script cleanly: prefer a relative file path
+// (as the author sees it), otherwise the module ID when the file path is
+// absolute (e.g. package imports loaded from a cache or temp directory).
 func scriptPath(m *loader.LoadedModule) string {
-	if m.File != nil && m.File.Path != "" {
+	if m.File != nil && m.File.Path != "" && !filepath.IsAbs(m.File.Path) {
 		return m.File.Path
 	}
-	return m.Path
+	if m.Path != "" {
+		return m.Path
+	}
+	if m.File != nil {
+		return m.File.Path
+	}
+	return ""
 }

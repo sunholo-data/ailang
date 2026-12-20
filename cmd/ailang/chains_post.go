@@ -93,7 +93,7 @@ func chainsPostIterationCommand() {
 	spoolPath := fs.String("spool", "", "Override the spool path (default: ~/.ailang/state/chains-iteration-spool.jsonl)")
 	flushOnly := fs.Bool("flush-only", false, "Only flush any buffered spool; do not read a new post")
 	cloud := fs.String("cloud", "", "Also write to a remote observatory in this storage mode (gcp). Default: gcp when $AILANG_STORAGE_OBSERVATORY (or $AILANG_STORAGE) is gcp")
-	fs.Parse(flag.Args()[2:])
+	parseNormalizedFlags(fs, flag.Args()[2:])
 
 	spPath := *spoolPath
 	if spPath == "" {

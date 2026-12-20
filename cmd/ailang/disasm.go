@@ -24,7 +24,7 @@ func disasmCommand() {
 	helpFlag := fs.Bool("help", false, "Show help for disasm command")
 	fs.BoolVar(helpFlag, "h", false, "Show help for disasm command")
 
-	if err := fs.Parse(os.Args[2:]); err != nil {
+	if err := parseNormalizedFlags(fs, os.Args[2:]); err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
 		os.Exit(1)
 	}

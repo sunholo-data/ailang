@@ -205,7 +205,7 @@ func FoldTestBodyRendered(exprs []Expr, render func(Expr) string) (Expr, []Folde
 			// A bare non-final expression is a check (#604): the same
 			// short-circuit as an assert. Its check has IsAssert false, so a
 			// failure quotes what the user wrote.
-			result = &If{Condition: e, Then: result, Else: intLit(ordinals[i], e.Position()), Pos: e.Position()}
+			result = &If{Condition: e, Then: result, Else: intLit(ordinals[i], e.Position()), Pos: e.Position(), TestCheck: true}
 		}
 	}
 

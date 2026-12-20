@@ -72,21 +72,25 @@ func xmlFindAllImpl(_ *effects.EffContext, args []eval.Value) (eval.Value, error
 	}
 
 	var results []eval.Value
-	findAllRecursive(node, tagVal.Value, &results)
+	findAllRecursive(node, parseXmlTagQuery(tagVal.Value), nil, &results)
 	return &eval.ListValue{Elements: results}, nil
 }
 
-func findAllRecursive(node eval.Value, tagName string, results *[]eval.Value) {
+func findAllRecursive(node eval.Value, q xmlTagQuery, pm *prefixMap, results *[]eval.Value) {
 	tv, ok := node.(*eval.TaggedValue)
 	if !ok || tv.CtorName != "Element" {
 		return
 	}
-	if sv, ok := tv.Fields[0].(*eval.StringValue); ok && sv.Value == tagName {
+	localPM := pm
+	if q.clark {
+		localPM = extractPrefixMapFromValue(tv, pm)
+	}
+	if sv, ok := tv.Fields[0].(*eval.StringValue); ok && q.matches(sv.Value, localPM) {
 		*results = append(*results, node)
 	}
 	if lv, ok := tv.Fields[2].(*eval.ListValue); ok {
 		for _, child := range lv.Elements {
-			findAllRecursive(child, tagName, results)
+			findAllRecursive(child, q, localPM, results)
 		}
 	}
 }
@@ -137,23 +141,27 @@ func xmlFindFirstImpl(_ *effects.EffContext, args []eval.Value) (eval.Value, err
 		return nil, fmt.Errorf("_xml_findFirst: expected String for tagName, got %T", args[1])
 	}
 
-	if found := findFirstRecursive(node, tagVal.Value); found != nil {
+	if found := findFirstRecursive(node, parseXmlTagQuery(tagVal.Value), nil); found != nil {
 		return xmlMakeSome(found), nil
 	}
 	return xmlMakeNone(), nil
 }
 
-func findFirstRecursive(node eval.Value, tagName string) eval.Value {
+func findFirstRecursive(node eval.Value, q xmlTagQuery, pm *prefixMap) eval.Value {
 	tv, ok := node.(*eval.TaggedValue)
 	if !ok || tv.CtorName != "Element" {
 		return nil
 	}
-	if sv, ok := tv.Fields[0].(*eval.StringValue); ok && sv.Value == tagName {
+	localPM := pm
+	if q.clark {
+		localPM = extractPrefixMapFromValue(tv, pm)
+	}
+	if sv, ok := tv.Fields[0].(*eval.StringValue); ok && q.matches(sv.Value, localPM) {
 		return node
 	}
 	if lv, ok := tv.Fields[2].(*eval.ListValue); ok {
 		for _, child := range lv.Elements {
-			if found := findFirstRecursive(child, tagName); found != nil {
+			if found := findFirstRecursive(child, q, localPM); found != nil {
 				return found
 			}
 		}
@@ -208,23 +216,27 @@ func xmlFindAllTextsImpl(_ *effects.EffContext, args []eval.Value) (eval.Value, 
 	}
 
 	var results []eval.Value
-	findAllTextsRecursive(node, tagVal.Value, &results)
+	findAllTextsRecursive(node, parseXmlTagQuery(tagVal.Value), nil, &results)
 	return &eval.ListValue{Elements: results}, nil
 }
 
-func findAllTextsRecursive(node eval.Value, tagName string, results *[]eval.Value) {
+func findAllTextsRecursive(node eval.Value, q xmlTagQuery, pm *prefixMap, results *[]eval.Value) {
 	tv, ok := node.(*eval.TaggedValue)
 	if !ok || tv.CtorName != "Element" {
 		return
 	}
-	if sv, ok := tv.Fields[0].(*eval.StringValue); ok && sv.Value == tagName {
+	localPM := pm
+	if q.clark {
+		localPM = extractPrefixMapFromValue(tv, pm)
+	}
+	if sv, ok := tv.Fields[0].(*eval.StringValue); ok && q.matches(sv.Value, localPM) {
 		var buf strings.Builder
 		collectText(node, &buf)
 		*results = append(*results, &eval.StringValue{Value: buf.String()})
 	}
 	if lv, ok := tv.Fields[2].(*eval.ListValue); ok {
 		for _, child := range lv.Elements {
-			findAllTextsRecursive(child, tagName, results)
+			findAllTextsRecursive(child, q, localPM, results)
 		}
 	}
 }
@@ -281,16 +293,20 @@ func xmlFindAllAttrsImpl(_ *effects.EffContext, args []eval.Value) (eval.Value, 
 	}
 
 	var results []eval.Value
-	findAllAttrsRecursive(node, tagVal.Value, attrVal.Value, &results)
+	findAllAttrsRecursive(node, parseXmlTagQuery(tagVal.Value), nil, attrVal.Value, &results)
 	return &eval.ListValue{Elements: results}, nil
 }
 
-func findAllAttrsRecursive(node eval.Value, tagName, attrName string, results *[]eval.Value) {
+func findAllAttrsRecursive(node eval.Value, q xmlTagQuery, pm *prefixMap, attrName string, results *[]eval.Value) {
 	tv, ok := node.(*eval.TaggedValue)
 	if !ok || tv.CtorName != "Element" {
 		return
 	}
-	if sv, ok := tv.Fields[0].(*eval.StringValue); ok && sv.Value == tagName {
+	localPM := pm
+	if q.clark {
+		localPM = extractPrefixMapFromValue(tv, pm)
+	}
+	if sv, ok := tv.Fields[0].(*eval.StringValue); ok && q.matches(sv.Value, localPM) {
 		if attrList, ok := tv.Fields[1].(*eval.ListValue); ok {
 			for _, attr := range attrList.Elements {
 				rec, ok := attr.(*eval.RecordValue)
@@ -309,7 +325,7 @@ func findAllAttrsRecursive(node eval.Value, tagName, attrName string, results *[
 	}
 	if lv, ok := tv.Fields[2].(*eval.ListValue); ok {
 		for _, child := range lv.Elements {
-			findAllAttrsRecursive(child, tagName, attrName, results)
+			findAllAttrsRecursive(child, q, localPM, attrName, results)
 		}
 	}
 }
@@ -503,7 +519,7 @@ func makeXmlGetAttrMapType() types.Type {
 }
 
 func xmlGetAttrMapImpl(_ *effects.EffContext, args []eval.Value) (eval.Value, error) {
-	empty := &eval.MapValue{Entries: make(map[string]*eval.MapEntry)}
+	empty := eval.NewMap()
 	tv, ok := args[0].(*eval.TaggedValue)
 	if !ok || tv.CtorName != "Element" {
 		return empty, nil
@@ -534,7 +550,7 @@ func xmlGetAttrMapImpl(_ *effects.EffContext, args []eval.Value) (eval.Value, er
 		// Last write wins on duplicate names (overwrites prior entry).
 		entries[canonKey] = &eval.MapEntry{Key: keyVal, Value: &eval.StringValue{Value: valVal.Value}}
 	}
-	return &eval.MapValue{Entries: entries}, nil
+	return eval.NewMapFromGoMap(entries), nil
 }
 
 // ============================================================================

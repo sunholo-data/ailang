@@ -67,8 +67,15 @@ func (tc *CoreTypeChecker) substituteApplicationRows(sub Substitution) {
 		if record.finalized {
 			continue
 		}
+		var originalOwned map[string]bool
+		if len(record.owned) > 0 {
+			originalOwned = make(map[string]bool, len(record.owned))
+			for k := range record.owned {
+				originalOwned[k] = true
+			}
+		}
 		record.resolveOwnedTypes(sub)
-		safe := publicationSubstitution(sub, record.owned)
+		safe := publicationSubstitution(sub, record.owned, originalOwned)
 		for name, closed := range record.closingRows {
 			resolved := zonkApplicationRow(sub, &Row{Kind: EffectRow, Labels: map[string]Type{}, Tail: &RowVar{Name: name, Kind: EffectRow}})
 			if resolved != nil && resolved.Tail != nil {
@@ -85,7 +92,7 @@ func (tc *CoreTypeChecker) substituteApplicationRows(sub Substitution) {
 				} else if !ok {
 					// Nested rows are usually unresolved at publish time: recompute.
 					zonk := func(r *Row) *Row { return zonkApplicationRow(safe, r) }
-					row = nestedLatentRow(tc.dataArrows(argType), zonk, record.implicitOwned)
+					row = nestedLatentRow(tc.dataArrows(argType), zonk, record.implicitOwned, record.owned)
 				}
 			}
 			record.CallbackRows[i] = zonkApplicationRow(safe, row)
@@ -102,8 +109,12 @@ func (tc *CoreTypeChecker) substituteApplicationRows(sub Substitution) {
 
 func (tc *CoreTypeChecker) applyApplicationSubstitution(sub Substitution) {
 	tc.closeGeneric(sub) // #2378: the numeric-variant snapshot of the generic body too
-	tc.CoreTI.ApplySubstitution(sub)
+	// fixContractExtras runs BEFORE CoreTI.ApplySubstitution(sub) so it can see
+	// which arrows originally carried open row tails (! {e}, ! {IO | ε}) versus
+	// monomorphic closed functions substituted into a polymorphic type variable
+	// like length([logIt]) (#2551, #2557).
 	tc.fixContractExtras(sub)
+	tc.CoreTI.ApplySubstitution(sub)
 	tc.substituteApplicationRows(sub)
 	tc.substituteCtorPatternTypes(sub)
 	for id, record := range tc.applicationEffects {
@@ -183,16 +194,17 @@ func (env *TypeEnv) effectRowsAbove(base *TypeEnv) map[string]bool {
 	if base == nil {
 		return env.FreeEffectRowVars()
 	}
-	free := make(map[string]bool)
-	frames, ok := env.framesAbove(base)
-	if !ok {
-		return free
+	if len(env.chainSets().effectRows) == 0 {
+		// Must return a non-nil empty map, not nil: nestedLatentRow uses
+		// owned == nil to distinguish publish time from post-solve (#2314).
+		return make(map[string]bool)
 	}
-	for _, f := range frames {
+	free := make(map[string]bool)
+	env.forEachNonEmptyAbove(base, func(f *TypeEnv) {
 		for v := range f.ownSets().effectRows {
 			free[v] = true
 		}
-	}
+	})
 	return free
 }
 
@@ -203,6 +215,9 @@ func (tc *CoreTypeChecker) publishApplicationWithCallee(id uint64, mask []bool, 
 	// arrows still belong to the enclosing binder, including during solver
 	// renaming: publication must re-anchor every tail we can erase.
 	for name := range implicitOwned {
+		if owned == nil {
+			owned = make(map[string]bool, len(implicitOwned))
+		}
 		owned[name] = true
 	}
 	tc.publishApplication(id, mask, row, owned)
@@ -226,7 +241,7 @@ func (tc *CoreTypeChecker) publishApplicationWithCallee(id uint64, mask []bool, 
 			record.CallbackRows[i] = latentRow(fn)
 			record.ImplicitCallbacks[i] = fn.EffectRow != nil && fn.EffectRow.Tail != nil && record.implicitOwned[fn.EffectRow.Tail.Name]
 		} else {
-			record.CallbackRows[i] = nestedLatentRow(tc.dataArrows(argType), nil, record.implicitOwned)
+			record.CallbackRows[i] = nestedLatentRow(tc.dataArrows(argType), nil, record.implicitOwned, nil)
 		}
 	}
 	tc.applicationEffects[id] = record
@@ -240,6 +255,7 @@ func (tc *CoreTypeChecker) publishApplicationWithCallee(id uint64, mask []bool, 
 
 func (env *TypeEnv) implicitRowsAbove(base *TypeEnv, expand func(Type) Type, work *unifyWork) map[string]bool {
 	rows := make(map[string]bool)
+	var written map[string]bool
 	for e := env; e != nil && e != base; e = e.parent {
 		for _, binding := range e.bindings {
 			envScanBindings.Add(1)
@@ -263,9 +279,20 @@ func (env *TypeEnv) implicitRowsAbove(base *TypeEnv, expand func(Type) Type, wor
 				}
 				if fn.ConcreteEffectContract || fn.ImplicitEffectContract && !nested {
 					rows[fn.EffectRow.Tail.Name] = true
+				} else if !fn.ImplicitEffectContract && !fn.ConcreteEffectContract {
+					// #2521/#2404: an explicitly written `! {e}` tail stays
+					// explicit even when an inferred alias (`let k = if ...`)
+					// shares `e` with ImplicitEffectContract: true.
+					if written == nil {
+						written = make(map[string]bool)
+					}
+					written[fn.EffectRow.Tail.Name] = true
 				}
 			})
 		}
+	}
+	for name := range written {
+		delete(rows, name)
 	}
 	return rows
 }
@@ -281,7 +308,7 @@ func cloneCallbackRows(rows []*Row) []*Row {
 // Row unification can orient an owned row alias toward a fresh solver variable.
 // Re-anchor that alias to its binder; never publish the local solver's temporary
 // identity or let a later unrelated instantiation bind the generic declaration.
-func publicationSubstitution(sub Substitution, owned map[string]bool) Substitution {
+func publicationSubstitution(sub Substitution, owned, originalOwned map[string]bool) Substitution {
 	safe := make(Substitution, len(sub))
 	for name, value := range sub {
 		if !owned[name] {
@@ -296,10 +323,17 @@ func publicationSubstitution(sub Substitution, owned map[string]bool) Substituti
 	for _, name := range names {
 		row := &Row{Kind: EffectRow, Labels: map[string]Type{}, Tail: &RowVar{Name: name, Kind: EffectRow}}
 		resolved := zonkApplicationRow(sub, row)
-		if resolved != nil && len(resolved.Labels) == 0 && resolved.Tail != nil && resolved.Tail.Name != name {
-			if owned[resolved.Tail.Name] && resolved.Tail.Name < name {
-				safe[name] = &Row{Kind: EffectRow, Labels: map[string]Type{}, Tail: resolved.Tail}
-			} else {
+		if resolved != nil && resolved.Tail != nil && resolved.Tail.Name != name {
+			if len(resolved.Labels) == 0 {
+				if owned[resolved.Tail.Name] && resolved.Tail.Name < name {
+					safe[name] = &Row{Kind: EffectRow, Labels: map[string]Type{}, Tail: resolved.Tail}
+				} else {
+					safe[resolved.Tail.Name] = row
+				}
+			} else if originalOwned[name] && !originalOwned[resolved.Tail.Name] {
+				// Re-anchor a solver-fresh residual tail (e.g. ρu4 from
+				// e ↦ {IO, ...ρu4}) back to the original owned row variable so
+				// sibling calls in the same body keep a single shared tail.
 				safe[resolved.Tail.Name] = row
 			}
 		}
@@ -355,7 +389,7 @@ func (record *ApplicationEffects) resolveOwnedTypes(sub Substitution) {
 	// keep the 1.0 rule exactly (#2521 is the body change, for 1.1).
 	written := make(map[string]bool)
 	for _, typ := range record.ownedTypes {
-		if _, inferred := typ.(*TVar2); inferred || !record.inClause {
+		if _, inferred := typ.(*TVar2); inferred {
 			continue
 		}
 		for _, fn := range dataArrowsWith(ApplySubstitution(sub, typ), nil, nil) {
@@ -372,12 +406,37 @@ func (record *ApplicationEffects) resolveOwnedTypes(sub Substitution) {
 		if fn, ok := resolved.(*TFunc2); ok && fn.ImplicitEffectContract {
 			inferred = true
 		}
+		// #2314: a record/list/tuple/Option binder whose data-position arrows
+		// carry ImplicitEffectContract tails owns those tails implicitly too,
+		// matching implicitRowsAbove after substitution resolves aliases/TVars.
+		for _, fn := range dataArrowsWith(resolved, nil, nil) {
+			if fn.ImplicitEffectContract && !fn.ConcreteEffectContract && fn.EffectRow != nil && fn.EffectRow.Tail != nil {
+				if row := zonkApplicationRow(sub, &Row{Kind: EffectRow, Labels: map[string]Type{}, Tail: fn.EffectRow.Tail}); row != nil && row.Tail != nil {
+					if record.owned == nil {
+						record.owned = make(map[string]bool)
+					}
+					record.owned[row.Tail.Name] = true
+					if !written[row.Tail.Name] {
+						if record.implicitOwned == nil {
+							record.implicitOwned = make(map[string]bool)
+						}
+						record.implicitOwned[row.Tail.Name] = true
+					}
+				}
+			}
+		}
 		// Curried callback binders own the latent rows in their return functions too.
 		for name := range freeEffectRowVarsInType(resolved) {
 			row := zonkApplicationRow(sub, &Row{Kind: EffectRow, Labels: map[string]Type{}, Tail: &RowVar{Name: name, Kind: EffectRow}})
 			if row != nil && row.Tail != nil {
+				if record.owned == nil {
+					record.owned = make(map[string]bool)
+				}
 				record.owned[row.Tail.Name] = true
 				if inferred && !written[row.Tail.Name] {
+					if record.implicitOwned == nil {
+						record.implicitOwned = make(map[string]bool)
+					}
 					record.implicitOwned[row.Tail.Name] = true
 				}
 			}

@@ -25,6 +25,9 @@ type Executor struct {
 	modules    map[string]*loader.LoadedModule // Cached modules from last pipeline run
 	rootModule string                          // Key in modules of the module under test (see cacheModules)
 	lastMeta   map[string]*core.DeclMeta       // Cached Core.Meta from last pipeline run (lowered contracts)
+	// lastRowVariants maps inline test names ("<func>_test_<n>") to the
+	// numeric variant binding each row instantiates (#2392).
+	lastRowVariants map[string]string
 	// maxRecursionDepth is TestConfig.MaxRecursionDepth; 0 = evaluator default.
 	maxRecursionDepth int
 	// bytecode / strictBytecode are TestConfig.Bytecode / StrictBytecode
@@ -411,17 +414,34 @@ func (e *Executor) EvaluateInlineTestsWithHarness(binding core.RecBinding, tests
 
 // ExtractFunctionBinding extracts a Core LetRec binding for a function from source code.
 func (e *Executor) ExtractFunctionBinding(functionName string, sourceFile *ast.File) (*core.RecBinding, error) {
+	return e.extractFunctionBinding(functionName, functionName, sourceFile)
+}
+
+// inlineRowVariant returns the numeric variant binding name for inline test
+// testName (e.g. "inc_test_2" -> "inc$numF"), or "" when the row calls the
+// base function (#2392).
+func (e *Executor) inlineRowVariant(testName string) string {
+	if e.lastRowVariants == nil {
+		return ""
+	}
+	return e.lastRowVariants[testName]
+}
+
+// extractFunctionBinding extracts targetFunc's Core binding from the compiled
+// module containing sourceFunc (which may differ when targetFunc is a numeric
+// variant such as "inc$numF", #2392).
+func (e *Executor) extractFunctionBinding(sourceFunc, targetFunc string, sourceFile *ast.File) (*core.RecBinding, error) {
 	// Find the function declaration in the AST
 	var funcDecl *ast.FuncDecl
 	for _, f := range sourceFile.Funcs {
-		if f.Name == functionName {
+		if f.Name == sourceFunc {
 			funcDecl = f
 			break
 		}
 	}
 
 	if funcDecl == nil {
-		return nil, fmt.Errorf("function '%s' not found in source file", functionName)
+		return nil, fmt.Errorf("function '%s' not found in source file", sourceFunc)
 	}
 
 	// Read original source file to get actual source code
@@ -433,12 +453,12 @@ func (e *Executor) ExtractFunctionBinding(functionName string, sourceFile *ast.F
 	// Strip out non-pure functions. Only the module-less branch below compiles
 	// this text: with a module file the pipeline reloads source from disk, so
 	// every function of a module file shares one compile (memo key "binding").
-	strippedSource := e.stripNonPureFunctions(string(sourceCode), sourceFile, functionName)
+	strippedSource := e.stripNonPureFunctions(string(sourceCode), sourceFile, sourceFunc)
 
 	pipelineFilename := e.modulePath
 	memoKey := "binding"
 	if sourceFile.Module == nil {
-		memoKey = "binding:" + functionName
+		memoKey = "binding:" + sourceFunc
 		// Write temp file with synthetic module so the module pipeline can load it
 		tmpDir, tmpErr := os.MkdirTemp("", "ailang-test-*")
 		if tmpErr != nil {
@@ -476,19 +496,20 @@ func (e *Executor) ExtractFunctionBinding(functionName string, sourceFile *ast.F
 	// M-DX26 Phase 5.1: Cache the elaborated + lowered Meta so runEnsuresProperty
 	// can pull the already-lowered ensures predicate (arithmetic ops resolved).
 	e.lastMeta = result.Artifacts.Core.Meta
+	e.lastRowVariants = result.Artifacts.Core.InlineRowVariants
 
 	// Search for the function binding in Core.Decls
 	for _, decl := range result.Artifacts.Core.Decls {
 		if letRec, ok := decl.(*core.LetRec); ok {
 			for _, binding := range letRec.Bindings {
-				if binding.Name == functionName {
+				if binding.Name == targetFunc {
 					return &binding, nil
 				}
 			}
 		}
 
 		if let, ok := decl.(*core.Let); ok {
-			if let.Name == functionName {
+			if let.Name == targetFunc {
 				binding := core.RecBinding{
 					Name:  let.Name,
 					Value: let.Value,
@@ -498,7 +519,7 @@ func (e *Executor) ExtractFunctionBinding(functionName string, sourceFile *ast.F
 		}
 	}
 
-	return nil, fmt.Errorf("function '%s' not found in Core program", functionName)
+	return nil, fmt.Errorf("function '%s' not found in Core program", targetFunc)
 }
 
 // EvaluateExpectedExpr shares conversion and the module-scoped evaluator with inputs.

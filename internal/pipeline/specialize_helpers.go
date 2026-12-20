@@ -152,22 +152,66 @@ func isMutuallyRecursive(bindings []core.RecBinding) bool {
 	return false
 }
 
-// copyEnv creates a shallow copy of an environment map
-func copyEnv(env map[string]types.Type) map[string]types.Type {
-	newEnv := make(map[string]types.Type, len(env))
-	for k, v := range env {
-		newEnv[k] = v
-	}
-	return newEnv
+// envSaveEntry records the previous state of a key in env/bindings so
+// specializeExpr can scope updates in O(1) instead of copying whole maps (#2595).
+type envSaveEntry struct {
+	name       string
+	hadType    bool
+	prevType   types.Type
+	hadBinding bool
+	prevBind   core.CoreExpr
 }
 
-// copyBindings creates a shallow copy of a bindings map
-func copyBindings(bindings map[string]core.CoreExpr) map[string]core.CoreExpr {
-	newBindings := make(map[string]core.CoreExpr, len(bindings))
-	for k, v := range bindings {
-		newBindings[k] = v
+func pushScopeEntry(env map[string]types.Type, bindings map[string]core.CoreExpr, name string, typ types.Type, hasType bool, bind core.CoreExpr, hasBind bool) envSaveEntry {
+	prevType, hadType := env[name]
+	prevBind, hadBind := bindings[name]
+	if hasType {
+		env[name] = typ
+	} else {
+		delete(env, name)
 	}
-	return newBindings
+	if hasBind {
+		bindings[name] = bind
+	} else {
+		delete(bindings, name)
+	}
+	return envSaveEntry{
+		name:       name,
+		hadType:    hadType,
+		prevType:   prevType,
+		hadBinding: hadBind,
+		prevBind:   prevBind,
+	}
+}
+
+func restoreScopeEntry(env map[string]types.Type, bindings map[string]core.CoreExpr, saved envSaveEntry) {
+	if saved.hadType {
+		env[saved.name] = saved.prevType
+	} else {
+		delete(env, saved.name)
+	}
+	if saved.hadBinding {
+		bindings[saved.name] = saved.prevBind
+	} else {
+		delete(bindings, saved.name)
+	}
+}
+
+func shadowScope(env map[string]types.Type, bindings map[string]core.CoreExpr, names []string) []envSaveEntry {
+	if len(names) == 0 {
+		return nil
+	}
+	saved := make([]envSaveEntry, len(names))
+	for i, n := range names {
+		saved[i] = pushScopeEntry(env, bindings, n, nil, false, nil, false)
+	}
+	return saved
+}
+
+func restoreScope(env map[string]types.Type, bindings map[string]core.CoreExpr, saved []envSaveEntry) {
+	for i := len(saved) - 1; i >= 0; i-- {
+		restoreScopeEntry(env, bindings, saved[i])
+	}
 }
 
 // shadowNames removes names from (already copied) env and bindings: a binder

@@ -114,20 +114,46 @@ func (h *CompletionHandler) handleCompletion(ctx context.Context, completion pub
 		return nil
 	}
 
-	// Idempotency: skip if task is already in a terminal state.
-	if IsTerminalStatus(task.Status) {
-		h.logger.Printf("CompletionHandler: task %s already in terminal state %q, skipping",
-			completion.TaskID, task.Status)
+	// Determine the incoming completion's outcome before the terminal decision,
+	// since supersede eligibility depends on whether the incoming completion is
+	// success-column (M-CLOUD-RETRY-AND-LANE-LIMITS D1).
+	outcome, escalation, ok := CompletionOutcomeOf(completion)
+	if !ok {
+		h.logger.Printf("CompletionHandler: unknown completion status %q for task %s", completion.Status, completion.TaskID)
 		return nil
 	}
 
+	// Three-way terminal decision (M-CLOUD-RETRY-AND-LANE-LIMITS D1, D-FLEET-39 A):
+	//  - non-terminal: normal finalisation (Supersedes: false).
+	//  - terminal + eligible (completion-written failed + incoming success-column):
+	//    supersede via FinalizeTaskCompletion with Supersedes: true.
+	//  - terminal + ineligible: skip with an explicit reason for alerting.
+	supersedes := false
+	if IsTerminalStatus(task.Status) {
+		ledger, lErr := h.taskStore.GetTaskFinalization(ctx, task.ID)
+		if lErr != nil {
+			return fmt.Errorf("get task finalization %s: %w", completion.TaskID, lErr)
+		}
+		eligible, skipReason := evaluateTerminalCompletion(task.Status, ledger, outcome)
+		if !eligible {
+			h.logger.Printf("CompletionHandler: task %s already in terminal state %q, skipping (%s)",
+				completion.TaskID, task.Status, skipReason)
+			return nil
+		}
+		supersedes = true
+		h.logger.Printf("CompletionHandler: task %s terminal %s (completion-written); incoming %s — SUPERSEDE",
+			completion.TaskID, task.Status, outcome)
+	}
+
 	// Build ExecuteResult from completion metrics so they're stored in Firestore.
+	// Include ErrorMsg and Summary so pre-flight/environment failures with no
+	// session or turns still preserve their error message on the stage (#2598).
 	var execResult *ExecuteResult
-	if completion.SessionID != "" || completion.NumTurns > 0 || completion.ToolCallCount > 0 || completion.ArtifactGCSPath != "" {
+	if completion.SessionID != "" || completion.NumTurns > 0 || completion.ToolCallCount > 0 || completion.ArtifactGCSPath != "" || completion.ErrorMsg != "" || completion.Summary != "" {
 		execResult = &ExecuteResult{
-			// A no_changes run is not a success — that distinction is the whole
-			// point of the status (M-COORDINATOR-EXECUTION-TRUST M2).
-			Success:         TaskStatus(completion.Status) == TaskStatusCompleted,
+			// A no_changes or failed run is not a success — that distinction is
+			// the whole point of the status (M-COORDINATOR-EXECUTION-TRUST M2, #2598).
+			Success:         outcome == OutcomeCompleted,
 			SessionID:       completion.SessionID,
 			NumTurns:        completion.NumTurns,
 			ToolCallCount:   completion.ToolCallCount,
@@ -153,12 +179,6 @@ func (h *CompletionHandler) handleCompletion(ctx context.Context, completion pub
 	// depend on it, and all chain and stage progression. The configured pipeline
 	// design-doc-creator -> sprint-planner -> ... has therefore never advanced
 	// past its first stage.
-	outcome, escalation, ok := CompletionOutcomeOf(completion)
-	if !ok {
-		h.logger.Printf("CompletionHandler: unknown completion status %q for task %s", completion.Status, completion.TaskID)
-		return nil
-	}
-
 	skipApproval := false
 	if h.agentRegistry != nil {
 		if agent := h.agentRegistry.GetAgentByID(completion.AgentID); agent != nil {
@@ -181,24 +201,65 @@ func (h *CompletionHandler) handleCompletion(ctx context.Context, completion pub
 		BranchName:   completion.BranchName,
 		SkipApproval: skipApproval,
 		Escalation:   escalation,
+		Supersedes:   supersedes,
 	}, &CloudStrategy{Completion: completion})
 	if err != nil {
 		return fmt.Errorf("finalize task %s: %w", completion.TaskID, err)
 	}
-	h.logger.Printf("CompletionHandler: task %s -> %s (branch=%s, turns=%d, tools=%d) applied=%v skipped=%v",
-		completion.TaskID, outcome, completion.BranchName, completion.NumTurns, completion.ToolCallCount,
-		report.Applied, report.Skipped)
+	if supersedes {
+		h.logger.Printf("CompletionHandler: task %s -> %s (branch=%s, turns=%d, tools=%d) applied=%v skipped=%v superseded_rounds=%d",
+			completion.TaskID, outcome, completion.BranchName, completion.NumTurns, completion.ToolCallCount,
+			report.Applied, report.Skipped, report.Ledger.SupersededRounds())
+	} else {
+		h.logger.Printf("CompletionHandler: task %s -> %s (branch=%s, turns=%d, tools=%d) applied=%v skipped=%v",
+			completion.TaskID, outcome, completion.BranchName, completion.NumTurns, completion.ToolCallCount,
+			report.Applied, report.Skipped)
+	}
 
 	// The agent's own inbox notice stays: the portal and sidecar poll for it.
 	// Note this is NOT a reply to whoever sent the original request — completions
 	// land in the agent's inbox and correlate home only via correlation_id.
 	// Not for a shadow: its result lives in the shadow comparison, and a
 	// completion notice in the agent's inbox would announce work nobody asked for.
-	if task.ShadowOf == "" {
-		h.postCompletionNotification(ctx, task, completion)
+	// Not when a supersede lost the CAS race (e.g. human rejected in the window).
+	if task.ShadowOf == "" && !(supersedes && report.Ledger[EffectTaskStatus].State == FinalizationSuperseded) {
+		notify := completion
+		if outcome == OutcomeFailed && TaskStatus(notify.Status) == TaskStatusNoChanges {
+			notify.Status = string(TaskStatusFailed)
+		}
+		h.postCompletionNotification(ctx, task, notify)
 	}
 
 	return nil
+}
+
+// evaluateTerminalCompletion decides whether a completion arriving for a task
+// already in a terminal state should supersede the prior terminal record or be
+// skipped (M-CLOUD-RETRY-AND-LANE-LIMITS D1, attended ruling D-FLEET-39 A).
+//
+// Eligible iff ALL three guards hold:
+//  1. status is TaskStatusFailed (never success-column or human resolutions).
+//  2. ledger.IsDone(EffectTaskStatus) is true (completion-written, not imposed
+//     by the stale detector, which calls MarkTaskFailed without a ledger).
+//  3. incoming is success-column (OutcomeCompleted or OutcomeNoChanges).
+func evaluateTerminalCompletion(status TaskStatus, ledger FinalizationLedger, incoming CompletionOutcome) (bool, string) {
+	if status != TaskStatusFailed {
+		switch status {
+		case TaskStatusCompleted, TaskStatusNoChanges:
+			return false, fmt.Sprintf("terminal state %s is success-column", status)
+		case TaskStatusRejected, TaskStatusCancelled:
+			return false, fmt.Sprintf("terminal state %s is human-authoritative", status)
+		default:
+			return false, fmt.Sprintf("terminal state %s is not supersede-eligible", status)
+		}
+	}
+	if !ledger.IsDone(EffectTaskStatus) {
+		return false, "written by the stale detector, not a completion"
+	}
+	if incoming != OutcomeCompleted && incoming != OutcomeNoChanges {
+		return false, fmt.Sprintf("incoming outcome %s is not success-column", incoming)
+	}
+	return true, ""
 }
 
 // postCompletionNotification sends a message to the agent's inbox with the

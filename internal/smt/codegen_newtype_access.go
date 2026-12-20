@@ -41,8 +41,9 @@ func newtypeRecordAccessors(adtNames []string, adtTypes map[string][]ADTVariant,
 		for _, name := range rec.FieldNames {
 			// The parameter is not named x: a field called x would be shadowed
 			// by it inside the body.
+			qName := smtRecordAccessor(name)
 			decls = append(decls, fmt.Sprintf("(define-fun %s ((%s %s)) %s (%s (%s %s)))",
-				name, newtypeAccessorParam, typeName, rec.FieldSorts[name], name, field.Name, newtypeAccessorParam))
+				qName, newtypeAccessorParam, typeName, rec.FieldSorts[name], qName, field.Name, newtypeAccessorParam))
 		}
 	}
 	return decls

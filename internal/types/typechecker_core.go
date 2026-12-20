@@ -60,20 +60,23 @@ import (
 
 // CoreTypeChecker type checks Core AST and produces TypedAST
 type CoreTypeChecker struct {
-	instanceEnv         *InstanceEnv      // Type class instances
-	defaultingConfig    *DefaultingConfig // Numeric defaulting configuration
-	debugMode           bool              // Enable debug output
-	useRecordsV2        bool              // Emit TRecord2 instead of TRecord (AILANG_RECORDS_V2)
-	errors              []error
-	resolvedConstraints map[uint64]*ResolvedConstraint    // NodeID → resolved constraint
-	globalTypes         map[string]*Scheme                // Global types for imports (module.name -> Scheme)
-	instantiations      []Instantiation                   // Track polymorphic instantiations for debugging
-	trackInstantiations bool                              // Whether to track instantiations
-	varCounter          int                               // Counter for generating fresh variable names
-	inferFreshCounter   int                               // M-TVAR-COLLISION-FIX: Persistent counter for InferenceContext freshCounter (prevents TVar name collisions across InferWithConstraints calls)
-	effectAnnots        map[uint64][]string               // Effect annotations from elaboration (NodeID → effects)
-	effectAnnotsFull    map[uint64][]ast.EffectAnnotation // M-CAPABILITY-BUDGETS: Full effect annotations with budgets
-	contractRefs        contractRefState                  // ContractExtras of references, fixed when their declaration is solved (#2525)
+	instanceEnv              *InstanceEnv      // Type class instances
+	defaultingConfig         *DefaultingConfig // Numeric defaulting configuration
+	debugMode                bool              // Enable debug output
+	useRecordsV2             bool              // Emit TRecord2 instead of TRecord (AILANG_RECORDS_V2)
+	errors                   []error
+	resolvedConstraints      map[uint64]*ResolvedConstraint    // NodeID → resolved constraint
+	globalTypes              map[string]*Scheme                // Global types for imports (module.name -> Scheme)
+	instantiations           []Instantiation                   // Track polymorphic instantiations for debugging
+	trackInstantiations      bool                              // Whether to track instantiations
+	varCounter               int                               // Counter for generating fresh variable names
+	inferFreshCounter        int                               // M-TVAR-COLLISION-FIX: Persistent counter for InferenceContext freshCounter (prevents TVar name collisions across InferWithConstraints calls)
+	inferRowCounters         rowCounters                       // #2334: Persistent counters for Unifier row vars (ρ_empty_N, ρuN)
+	effectAnnots             map[uint64][]string               // Effect annotations from elaboration (NodeID → effects)
+	effectAnnotsFull         map[uint64][]ast.EffectAnnotation // M-CAPABILITY-BUDGETS: Full effect annotations with budgets
+	contractRefs             contractRefState                  // ContractExtras of references, fixed when their declaration is solved (#2525)
+	collectClauseConstraints bool                              // true during InferClauseConstraints (#2337)
+	clauseConstraints        []Constraint                      // pre-defaulting residual constraints from a contract clause (#2337)
 	// declaredLambdaEffects: each annotated lambda's source-declared effect row (by
 	// NodeID), kept before inference overwrites the CoreTI row; the validator checks
 	// the lambda's body against it. M-EFFECT-ROW-SHOW-INTERP (#386), open rows #2325.
@@ -346,36 +349,6 @@ func (tc *CoreTypeChecker) RegisterConstructorType(ctorName, typeName string) {
 	tc.constructorTypes[ctorName] = typeName
 }
 
-// lookupADTConstructors returns the list of constructor names registered
-// for the given ADT type name. Reverses the constructorTypes map. Returns
-// nil if the ADT name isn't known.
-//
-// M-MATCH-ADT-XCHECK (v0.18.10): used by NewMatchForeignConstructorError
-// to enumerate the valid constructors of both the scrutinee's ADT and the
-// foreign constructor's ADT in the error message.
-func (tc *CoreTypeChecker) lookupADTConstructors(adtName string) []string {
-	var out []string
-	for ctor, adt := range tc.constructorTypes {
-		if adt == adtName {
-			out = append(out, ctor)
-		}
-	}
-	// M-MATCH-XCHECK-ERROR-QUALITY: the primary map only holds directly-imported
-	// + local constructors. When the scrutinee's ADT is known only transitively
-	// (e.g. std/json returns Option but the user imported only std/result), fall
-	// back to the diagnostic registry so the suggestion list isn't empty. Only
-	// used when the primary scan found nothing for this ADT — direct/local
-	// constructors always win.
-	if len(out) == 0 {
-		for ctor, adt := range tc.diagnosticCtorTypes {
-			if adt == adtName {
-				out = append(out, ctor)
-			}
-		}
-	}
-	return out
-}
-
 // SetADTTypeParams sets ADT NominalKey(module, name) → number of type parameters.
 // M-TAPP-FIX: Used to generate proper TApp types in pattern matching.
 func (tc *CoreTypeChecker) SetADTTypeParams(params map[string]int) {
@@ -455,7 +428,6 @@ func (tc *CoreTypeChecker) inferWithConstraints(expr core.CoreExpr, env *TypeEnv
 		env:                  env,
 		unifier:              unifier,
 		constraints:          []TypeConstraint{},
-		freshCounter:         tc.inferFreshCounter, // M-TVAR-COLLISION-FIX: Use persistent counter to avoid TVar name collisions across declarations
 		path:                 []string{},
 		qualifiedConstraints: []ClassConstraint{},
 		debugSink:            tc.DebugSink, // M-DX11: Wire provenance tracking
@@ -467,6 +439,7 @@ func (tc *CoreTypeChecker) inferWithConstraints(expr core.CoreExpr, env *TypeEnv
 	}
 	// M-DX11-PHASE2: Wire debugSink to Unifier for OnSubstitute events
 	unifier.SetDebugSink(tc.DebugSink)
+	tc.restoreFreshCounters(ctx)
 	unifier.work = tc.newDeclWork(expr.Span()) // #2329: work bounded by size
 	// M-TYPECHECK-NO-AUTO-UNWRAP-RESULT (v0.20.0): wire the constructor →
 	// ADT-name registry so the unifier can produce the prescriptive
@@ -476,6 +449,7 @@ func (tc *CoreTypeChecker) inferWithConstraints(expr core.CoreExpr, env *TypeEnv
 	if !tc.allowUnsafeFieldAccess {
 		unifier.SetConstructorTypes(tc.constructorTypes)
 	}
+	unifier.SetADTTypeParams(tc.adtTypeParams)
 
 	// Infer type (returns updated env); a predicate root must type as bool (#2248)
 	typedNode, updatedEnv, err := tc.inferCore(ctx, expr)
@@ -497,6 +471,17 @@ func (tc *CoreTypeChecker) inferWithConstraints(expr core.CoreExpr, env *TypeEnv
 	if err != nil {
 		return nil, nil, nil, nil, tc.explainNumericFailure(ctx, err) // #2378
 	}
+	if tc.collectClauseConstraints {
+		// Capture non-ground constraints BEFORE top-level defaulting so
+		// Num/Fractional on a rigid parameter (e.g. `requires { x + y == x }`)
+		// is preserved for propagation to the function's scheme (#2337).
+		if _, ng, rerr := tc.partitionAndReduce(unsolved); rerr == nil {
+			tc.clauseConstraints = make([]Constraint, len(ng))
+			for i, cc := range ng {
+				tc.clauseConstraints[i] = Constraint{Class: cc.Class, Type: cc.Type}
+			}
+		}
+	}
 
 	// Apply defaulting to unsolved constraints
 	defaultingSub, defaultedType, defaultedConstraints, err := tc.defaultAmbiguitiesTopLevel(finalType, unsolved)
@@ -510,8 +495,8 @@ func (tc *CoreTypeChecker) inferWithConstraints(expr core.CoreExpr, env *TypeEnv
 		unsolved = defaultedConstraints
 	}
 
-	// M-TVAR-COLLISION-FIX: the next declaration starts from a unique counter (no TVar name collisions).
-	tc.inferFreshCounter = ctx.freshCounter
+	// M-TVAR-COLLISION-FIX / #2334: next declaration/clause starts from unique counters.
+	tc.saveFreshCounters(ctx)
 
 	// M-DX4 FIX: Apply FULL substitution (unification + defaulting) to CoreTypeInfo
 	// This ensures CoreTI has concrete types (Int, Float, etc.) instead of type variables.
@@ -591,8 +576,8 @@ func (tc *CoreTypeChecker) CheckCoreProgram(prog *core.Program) (*typedast.Typed
 func (tc *CoreTypeChecker) checkCoreExpr(expr core.CoreExpr, env *TypeEnv) (typedast.TypedNode, *TypeEnv, error) {
 	ctx := NewInferenceContext()
 	ctx.env = env
-	ctx.freshCounter = tc.inferFreshCounter // M-TVAR-COLLISION-FIX: Use persistent counter
-	ctx.SetDebugSink(tc.DebugSink)          // M-DX11: Wire provenance tracking
+	tc.restoreFreshCounters(ctx)   // M-TVAR-COLLISION-FIX / #2334: persistent counters
+	ctx.SetDebugSink(tc.DebugSink) // M-DX11: Wire provenance tracking
 	// M-TYPE-LIST-SOUND round 3: see InferWithConstraints for rationale.
 	ctx.baseEnvFreeVars = env.ownedVars().types // memoised, never modified
 	ctx.baseEnv = env
@@ -656,8 +641,8 @@ func (tc *CoreTypeChecker) checkCoreExpr(expr core.CoreExpr, env *TypeEnv) (type
 		fmt.Println("[debug] No defaulting applied")
 	}
 
-	// M-TVAR-COLLISION-FIX: Save freshCounter back for CheckCoreExpr path
-	tc.inferFreshCounter = ctx.freshCounter
+	// M-TVAR-COLLISION-FIX / #2334: Save fresh counters back for CheckCoreExpr path
+	tc.saveFreshCounters(ctx)
 
 	// M-DX4 FIX V2: Apply FULL substitution (unification + defaulting) to CoreTypeInfo
 	// Must be AFTER composition so we have the complete substitution with chains resolved

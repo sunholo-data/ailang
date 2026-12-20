@@ -2,7 +2,7 @@
 # CODE HEALTH & ORGANIZATION TARGETS
 # =============================================================================
 
-.PHONY: worktree-sweep worktree-sweep-apply check-file-sizes report-file-sizes codebase-health largest-files check-pi-wire-budget check-prompt-freeze check-prompt-commands check-referenced-paths check-architecture-closure gen-architecture-closure simplicity-metrics simplicity-metrics-fast simplicity-audit simplicity-audit-fast verify-gap-map perf-sweep perf-sweep-quick perf-sweep-control docs-cli check-cli-docs
+.PHONY: worktree-sweep worktree-sweep-apply check-file-sizes test-check-file-sizes report-file-sizes codebase-health largest-files check-pi-wire-budget check-prompt-freeze check-prompt-commands check-referenced-paths check-architecture-closure gen-architecture-closure simplicity-metrics simplicity-metrics-fast simplicity-audit simplicity-audit-fast verify-gap-map perf-sweep perf-sweep-quick perf-sweep-control docs-cli check-cli-docs
 .PHONY: fmt fmt-check fmt-check-ail shellcheck-autopush vet lint install-lint install-hooks
 
 check-referenced-paths: ## Check that referenced tools/scripts paths exist and are tracked
@@ -160,26 +160,21 @@ check-no-zero-arg-workarounds: ## Forbid surface-local zero-arg unit-injection w
 		echo "$(GREEN)$(CHECKMARK) No surface-local zero-arg workarounds found$(RESET)"; \
 	fi
 
-# File size checks (AI-friendly codebase)
+# File size checks (AI-friendly codebase; widened across all first-party Go dirs, #584)
 check-file-sizes: ## Check for files >800 lines (CI gate)
 	@echo "Checking for files >800 lines..."
-	@FOUND=0; \
-	for file in $$(find internal cmd -name "*.go" -not -path "internal/third_party/*"); do \
-		SIZE=$$(wc -l < "$$file"); \
-		if [ $$SIZE -gt 800 ]; then \
-			echo "$(RED)$(CROSS) $$file: $$SIZE lines (exceeds 800)$(RESET)"; \
-			FOUND=1; \
-		fi; \
-	done; \
-	if [ $$FOUND -eq 1 ]; then \
-		echo "$(YELLOW)$(WARNING) Files exceed 800 line limit. Split for AI maintainability.$(RESET)"; \
-		exit 1; \
-	else \
-		echo "$(GREEN)$(CHECKMARK) All files within 800 line limit$(RESET)"; \
-	fi
+	@bash scripts/check_file_sizes.sh
+
+test-check-file-sizes: ## Run the file-size gate's own self-test (bash 3.2)
+	@/bin/bash scripts/test_check_file_sizes.sh
+	@/bin/bash -n scripts/check_file_sizes.sh
 
 check-boundaries: ## Check architecture layer boundaries (CI gate)
 	@bash scripts/check_boundaries.sh
+
+test-check-boundaries: ## Run the boundary gate's own self-test (bash 3.2)
+	@/bin/bash scripts/test_check_boundaries.sh
+	@/bin/bash -n scripts/check_boundaries.sh
 
 check-no-fma: ## Refuse fused multiply-add in runtime float code — cross-arch determinism (CI gate, #1465)
 	@bash scripts/check_no_fma.sh
@@ -283,45 +278,39 @@ check-pi-wire-budget: ## Assert the output budget pi ACTUALLY sends (real API ca
 report-file-sizes: ## Report all files >500 lines
 	@echo "$(BOLD)=== File Size Report ===$(RESET)"
 	@echo ""
-	@echo "$(BOLD)CRITICAL (>800 lines):$(RESET)"
-	@CRITICAL=0; \
-	find internal cmd -name "*.go" -exec wc -l {} \; | sort -rn | while read SIZE FILE; do \
-		if [ $$SIZE -gt 800 ]; then \
-			echo "$(RED)$(WARNING) $$FILE: $$SIZE lines$(RESET)"; \
-		fi; \
-	done
-	@echo ""
-	@echo "$(BOLD)WARNING (500-800 lines):$(RESET)"
-	@find internal cmd -name "*.go" -exec wc -l {} \; | sort -rn | while read SIZE FILE; do \
-		if [ $$SIZE -gt 500 ] && [ $$SIZE -le 800 ]; then \
-			echo "$(YELLOW)$(WARNING) $$FILE: $$SIZE lines$(RESET)"; \
-		fi; \
-	done
-	@echo ""
-	@CRITICAL=$$(find internal cmd -name "*.go" -exec wc -l {} \; | awk '$$1 > 800 {count++} END {print count+0}'); \
-	WARNING=$$(find internal cmd -name "*.go" -exec wc -l {} \; | awk '$$1 > 500 && $$1 <= 800 {count++} END {print count+0}'); \
+	@FILES=$$(bash scripts/check_file_sizes.sh --print-files); \
+	SIZES=$$(printf '%s\n' "$$FILES" | tr '\n' '\0' | xargs -0 wc -l | awk '$$2 != "total" { print $$1, $$2 }' | sort -rn); \
+	echo "$(BOLD)CRITICAL (>800 lines):$(RESET)"; \
+	printf '%s\n' "$$SIZES" | awk '$$1 > 800 { printf "$(RED)$(WARNING) %s: %d lines$(RESET)\n", $$2, $$1 }'; \
+	echo ""; \
+	echo "$(BOLD)WARNING (500-800 lines):$(RESET)"; \
+	printf '%s\n' "$$SIZES" | awk '$$1 > 500 && $$1 <= 800 { printf "$(YELLOW)$(WARNING) %s: %d lines$(RESET)\n", $$2, $$1 }'; \
+	echo ""; \
+	CRITICAL=$$(printf '%s\n' "$$SIZES" | awk '$$1 > 800 { count++ } END { print count+0 }'); \
+	WARNING=$$(printf '%s\n' "$$SIZES" | awk '$$1 > 500 && $$1 <= 800 { count++ } END { print count+0 }'); \
 	echo "Summary: $$CRITICAL files >800 lines, $$WARNING files 500-800 lines"
 
 codebase-health: ## Full codebase health metrics
 	@echo "$(BOLD)=== Codebase Health Report ===$(RESET)"
 	@echo ""
-	@echo "$(BOLD)File Size Metrics:$(RESET)"
-	@TOTAL=$$(find internal cmd -name "*.go" | wc -l | tr -d ' '); \
-	SUM=$$(find internal cmd -name "*.go" -exec wc -l {} \; | awk '{sum += $$1} END {print sum}'); \
+	@FILES=$$(bash scripts/check_file_sizes.sh --print-files); \
+	SIZES=$$(printf '%s\n' "$$FILES" | tr '\n' '\0' | xargs -0 wc -l | awk '$$2 != "total" { print $$1, $$2 }'); \
+	TOTAL=$$(printf '%s\n' "$$SIZES" | wc -l | tr -d ' '); \
+	SUM=$$(printf '%s\n' "$$SIZES" | awk '{ sum += $$1 } END { print sum+0 }'); \
 	AVG=$$(echo "$$SUM / $$TOTAL" | bc); \
+	echo "$(BOLD)File Size Metrics:$(RESET)"; \
 	echo "  Total files: $$TOTAL"; \
 	echo "  Total lines: $$SUM"; \
-	echo "  Average size: $$AVG lines/file"
-	@echo ""
-	@echo "$(BOLD)Distribution:$(RESET)"
-	@SMALL=$$(find internal cmd -name "*.go" -exec wc -l {} \; | awk '$$1 <= 500 {count++} END {print count+0}'); \
-	MEDIUM=$$(find internal cmd -name "*.go" -exec wc -l {} \; | awk '$$1 > 500 && $$1 <= 800 {count++} END {print count+0}'); \
-	LARGE=$$(find internal cmd -name "*.go" -exec wc -l {} \; | awk '$$1 > 800 {count++} END {print count+0}'); \
+	echo "  Average size: $$AVG lines/file"; \
+	echo ""; \
+	echo "$(BOLD)Distribution:$(RESET)"; \
+	SMALL=$$(printf '%s\n' "$$SIZES" | awk '$$1 <= 500 { count++ } END { print count+0 }'); \
+	MEDIUM=$$(printf '%s\n' "$$SIZES" | awk '$$1 > 500 && $$1 <= 800 { count++ } END { print count+0 }'); \
+	LARGE=$$(printf '%s\n' "$$SIZES" | awk '$$1 > 800 { count++ } END { print count+0 }'); \
 	echo "  $(GREEN)<=500 lines (good):$(RESET) $$SMALL files"; \
 	echo "  $(YELLOW)500-800 lines:$(RESET) $$MEDIUM files"; \
-	echo "  $(RED)>800 lines (split):$(RESET) $$LARGE files"
-	@echo ""
-	@LARGE=$$(find internal cmd -name "*.go" -exec wc -l {} \; | awk '$$1 > 800 {count++} END {print count+0}'); \
+	echo "  $(RED)>800 lines (split):$(RESET) $$LARGE files"; \
+	echo ""; \
 	if [ $$LARGE -eq 0 ]; then \
 		echo "$(GREEN)$(CHECKMARK) Codebase is AI-friendly$(RESET)"; \
 	else \
@@ -330,7 +319,8 @@ codebase-health: ## Full codebase health metrics
 
 largest-files: ## Show 20 largest files
 	@echo "$(BOLD)=== 20 Largest Files ===$(RESET)"
-	@find internal cmd -name "*.go" -exec wc -l {} \; | sort -rn | head -20 | \
+	@bash scripts/check_file_sizes.sh --print-files | tr '\n' '\0' | xargs -0 wc -l | \
+		awk '$$2 != "total"' | sort -rn | head -20 | \
 		awk '{printf "%4d lines: %s\n", $$1, $$2}'
 
 # M-V1-SIMPLIFY-S1: count-and-duplication metrics the 800-line gate cannot see.

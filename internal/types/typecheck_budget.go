@@ -36,34 +36,45 @@ import (
 // be chosen from measurements on real module corpora rather than guessed. See
 // the queue row m-wasm-deterministic-typecheck-budget.
 
-// DefaultWasmTypeCheckBudget is the wall-clock limit applied when an embedder
-// has not chosen one. Kept at the pre-ailang#662 value so behaviour is
-// unchanged for hosts that never call SetWasmTypeCheckBudget.
+// DefaultWasmTypeCheckBudget is the opt-in wall-clock limit applied when an
+// embedder has not chosen one. Since ailang#662 this defaults to 0 (disabled)
+// so module loading is deterministic and hardware-independent — the default
+// WASM guard is DefaultWasmTypeCheckStepBudget instead. Hosts that still want
+// a wall-clock backstop may enable one via SetWasmTypeCheckBudget /
+// ailangSetTypeCheckBudget(ms).
+const DefaultWasmTypeCheckBudget time.Duration = 0
+
+// DefaultWasmTypeCheckStepBudget is the deterministic step-count limit applied
+// when BeginWasmTypeCheck arms the guard (ailang#662).
 //
-// Chosen empirically in v0.22.x by probing citizen.ail: 100ms false-fires on a
-// legitimate 7.5 KB module, 500ms and 2000ms both pass it. 2000ms shipped for
-// the headroom. ailang#662 is the report that the headroom is illusory on
-// slower hardware.
-const DefaultWasmTypeCheckBudget = 2 * time.Second
+// Each entry to inferCore or Unify counts as one step, so identical source
+// produces the exact same count on every CPU, browser engine, and throttling
+// level. Chosen at 500,000 steps from real module corpora: the largest known
+// ailang-parse module (eml_parser.ail) takes ~89k steps and step_ifc_parser.ail
+// takes ~91k steps after splitting (241k pre-split), giving >5x headroom while
+// still aborting genuinely pathological loops cleanly.
+const DefaultWasmTypeCheckStepBudget uint64 = 500_000
 
 // typeCheckBudget is the guard's state. Package-level rather than plumbed
 // through every recursive type-checker call because WASM Go is single-threaded
 // (the same reason the pre-#662 implementation used package-level vars).
 //
-// The clock is injectable so tests can drive the deadline deterministically
-// instead of sleeping — the defect ailang#662 reports IS a timing dependence,
-// so a test that measures it by sleeping would inherit the flakiness it is
-// meant to pin.
+// The clock is injectable so tests can drive the optional wall-clock backstop
+// deterministically instead of sleeping — the defect ailang#662 reports IS a
+// timing dependence, so a test that measures it by sleeping would inherit the
+// flakiness it is meant to pin.
 type typeCheckBudget struct {
-	now   func() time.Time
-	limit time.Duration // 0 == no wall-clock limit
+	now       func() time.Time
+	limit     time.Duration // 0 == no wall-clock limit (default)
+	stepLimit uint64        // 0 == no step limit
 
-	active   bool
-	tripped  bool
-	deadline time.Time
-	started  time.Time
-	module   string
-	steps    uint64
+	active      bool
+	tripped     bool
+	trippedStep bool // true when stepLimit tripped, false when wall-clock tripped
+	deadline    time.Time
+	started     time.Time
+	module      string
+	steps       uint64
 
 	// Retained after end() so the bridge can report consumption for the
 	// check that just finished, on success as well as on failure.
@@ -72,14 +83,16 @@ type typeCheckBudget struct {
 }
 
 var wasmBudget = &typeCheckBudget{
-	now:   time.Now,
-	limit: DefaultWasmTypeCheckBudget,
+	now:       time.Now,
+	limit:     DefaultWasmTypeCheckBudget,
+	stepLimit: DefaultWasmTypeCheckStepBudget,
 }
 
 // begin arms the guard for one type-check and resets per-check state.
 func (b *typeCheckBudget) begin(module string) {
 	b.active = true
 	b.tripped = false
+	b.trippedStep = false
 	b.module = module
 	b.steps = 0
 	b.started = b.now()
@@ -98,13 +111,14 @@ func (b *typeCheckBudget) end() {
 	}
 	b.active = false
 	b.tripped = false
+	b.trippedStep = false
 	b.module = ""
 	b.deadline = time.Time{}
 }
 
 // check is called from the instrumented type-checker entry points (inferCore
-// and Unify). It counts one step and reports whether the wall-clock limit has
-// been passed.
+// and Unify). It counts one step and checks the deterministic step budget
+// (plus the optional wall-clock backstop if the host enabled one).
 //
 // Sticky: once tripped, every later call returns the same error until end().
 // Without this the type-checker's own error-recovery loop keeps trying
@@ -118,13 +132,16 @@ func (b *typeCheckBudget) check() error {
 	if b.tripped {
 		return b.err()
 	}
-	// deadline is zero exactly when limit <= 0, i.e. the embedder disabled
-	// the wall-clock guard. Steps are still counted.
-	if b.deadline.IsZero() {
-		return nil
-	}
-	if b.now().After(b.deadline) {
+	if b.stepLimit > 0 && b.steps > b.stepLimit {
 		b.tripped = true
+		b.trippedStep = true
+		return b.err()
+	}
+	// deadline is zero when limit <= 0 (default since ailang#662: wall-clock
+	// disabled so correctness is hardware-independent).
+	if !b.deadline.IsZero() && b.now().After(b.deadline) {
+		b.tripped = true
+		b.trippedStep = false
 		return b.err()
 	}
 	return nil
@@ -132,22 +149,20 @@ func (b *typeCheckBudget) check() error {
 
 func (b *typeCheckBudget) err() WasmTypeCheckerBudgetExceededError {
 	return WasmTypeCheckerBudgetExceededError{
-		Budget: b.limit,
-		Module: b.module,
-		Steps:  b.steps,
+		Budget:     b.limit,
+		StepBudget: b.stepLimit,
+		Module:     b.module,
+		Steps:      b.steps,
+		ByStep:     b.trippedStep,
 	}
 }
 
-// SetWasmTypeCheckBudget sets the wall-clock limit for subsequent
-// type-checks. A duration of 0 disables the wall-clock guard entirely (steps
-// are still counted and reported). A negative duration is rejected and leaves
-// the current limit unchanged.
+// SetWasmTypeCheckBudget sets the optional wall-clock backstop for subsequent
+// type-checks. A duration of 0 disables the wall-clock guard (the default). A
+// negative duration is rejected and leaves the current limit unchanged.
 //
-// ailang#662: embedders know their own tolerance — a host that has already
-// downloaded a 40 MB WASM binary may well prefer a slow load to a refused one,
-// and a host targeting slow hardware needs a bigger number than a CI runner
-// does. Takes effect at the next BeginWasmTypeCheck; an in-flight check keeps
-// the deadline it was armed with.
+// Takes effect at the next BeginWasmTypeCheck; an in-flight check keeps the
+// deadline it was armed with.
 func SetWasmTypeCheckBudget(d time.Duration) error {
 	if d < 0 {
 		return fmt.Errorf("type-check budget must be >= 0 (0 disables the wall-clock limit), got %s", d)
@@ -156,10 +171,42 @@ func SetWasmTypeCheckBudget(d time.Duration) error {
 	return nil
 }
 
-// WasmTypeCheckBudget reports the configured wall-clock limit; 0 means the
-// wall-clock guard is disabled.
+// WasmTypeCheckBudget reports the configured optional wall-clock limit; 0 means
+// the wall-clock guard is disabled (the default).
 func WasmTypeCheckBudget() time.Duration {
 	return wasmBudget.limit
+}
+
+// SetWasmTypeCheckStepBudget sets the deterministic step-count limit for
+// subsequent type-checks. A value of 0 disables the step guard entirely (steps
+// are still counted and reported).
+func SetWasmTypeCheckStepBudget(steps uint64) {
+	wasmBudget.stepLimit = steps
+}
+
+// WasmTypeCheckStepBudget reports the configured deterministic step-count
+// limit; 0 means the step guard is disabled.
+func WasmTypeCheckStepBudget() uint64 {
+	return wasmBudget.stepLimit
+}
+
+// ParseBudgetSteps converts an embedder-supplied step-count value into uint64,
+// rejecting NaN, negative, non-finite, or absurdly large values.
+func ParseBudgetSteps(raw float64) (uint64, error) {
+	if math.IsNaN(raw) || math.IsInf(raw, 0) {
+		return 0, fmt.Errorf("type-check step budget must be a finite number, got %v", raw)
+	}
+	if raw < 0 {
+		return 0, fmt.Errorf("type-check step budget must be >= 0 (0 disables the step limit), got %v", raw)
+	}
+	const maxBudgetSteps = float64(1 << 50) // well inside float64 exact integer range (2^53)
+	if raw > maxBudgetSteps {
+		return 0, fmt.Errorf("type-check step budget must be <= %.0f, got %v", maxBudgetSteps, raw)
+	}
+	if math.Trunc(raw) != raw {
+		return 0, fmt.Errorf("type-check step budget must be an integer, got %v", raw)
+	}
+	return uint64(raw), nil
 }
 
 // LastWasmTypeCheckStats reports consumption for the most recently completed
@@ -174,19 +221,36 @@ func LastWasmTypeCheckStats() (steps uint64, elapsed time.Duration) {
 }
 
 // CountTypeCheckSteps runs fn with the deterministic type-check step counter
-// armed (wall-clock limit disabled) and returns the exact step count recorded
-// during fn. Safe on native builds where BeginWasmTypeCheck is a no-op.
+// armed (both wall-clock and step limits disabled) and returns the exact step
+// count recorded during fn. Safe on native builds where BeginWasmTypeCheck is
+// a no-op.
 func CountTypeCheckSteps(module string, fn func()) uint64 {
 	origLimit := wasmBudget.limit
+	origStepLimit := wasmBudget.stepLimit
 	wasmBudget.limit = 0
+	wasmBudget.stepLimit = 0
 	wasmBudget.begin(module)
 	defer func() {
 		wasmBudget.end()
 		wasmBudget.limit = origLimit
+		wasmBudget.stepLimit = origStepLimit
 	}()
 	fn()
 	wasmBudget.end()
 	return wasmBudget.lastSteps
+}
+
+// WithWasmTypeCheckGuard runs fn with the configured WASM type-check budget
+// (step limit and optional wall-clock backstop) armed, disarming it on return.
+// On native builds BeginWasmTypeCheck is a no-op, so callers (such as tests
+// in other packages or CI checks) can use this helper to exercise the exact
+// guard configuration.
+func WithWasmTypeCheckGuard(module string, fn func()) (steps uint64, elapsed time.Duration) {
+	wasmBudget.begin(module)
+	defer wasmBudget.end()
+	fn()
+	wasmBudget.end()
+	return wasmBudget.lastSteps, wasmBudget.lastElapsed
 }
 
 // ParseBudgetMillis converts an embedder-supplied millisecond value into a
@@ -211,23 +275,54 @@ func ParseBudgetMillis(ms float64) (time.Duration, error) {
 }
 
 // WasmTypeCheckerBudgetExceededError is returned when type-checking exceeds
-// the wall-clock budget. The message lists common triggers and workarounds so
-// the user can act without reading AILANG internals, and — since ailang#662 —
-// names the budget that was actually in force plus how to change it, because
-// the previous message described a fixed limit that is in fact a host setting.
+// the deterministic step budget (default since ailang#662) or an opt-in
+// wall-clock budget. The message lists common triggers and workarounds so the
+// user can act without reading AILANG internals, and names the budget that was
+// actually in force plus how to change it.
 type WasmTypeCheckerBudgetExceededError struct {
-	Budget time.Duration
-	Module string
+	Budget     time.Duration
+	StepBudget uint64
+	Module     string
 	// Steps is the deterministic work count reached when the budget blew.
 	// Reproducible across machines for identical source, so it is the number
 	// worth quoting in a bug report.
 	Steps uint64
+	// ByStep is true when the deterministic step budget tripped; false when an
+	// opt-in wall-clock backstop tripped.
+	ByStep bool
 }
 
 func (e WasmTypeCheckerBudgetExceededError) Error() string {
 	mod := e.Module
 	if mod == "" {
 		mod = "(module name unavailable)"
+	}
+	if e.ByStep || (e.StepBudget > 0 && e.Budget == 0) {
+		return fmt.Sprintf(
+			"WASM type-checker step budget exceeded (%d / %d type-checker steps) while checking module %q.\n\n"+
+				"This limit is DETERMINISTIC (independent of CPU speed and wall clock): the\n"+
+				"same source produces the exact same step count on every machine.\n\n"+
+				"If the module is simply large (rather than pathological), raise the limit from\n"+
+				"the host and reload:\n"+
+				"    ailangSetTypeCheckStepBudget(1000000);   // steps; 0 disables the limit\n"+
+				"ailangLoadModule() reports typeCheckSteps / budgetSteps on success, so you can\n"+
+				"watch headroom instead of discovering this in production.\n\n"+
+				"Common triggers for genuinely pathological checking:\n"+
+				"  - Triple-nested match patterns (match inside match inside match)\n"+
+				"  - Multiple back-to-back matches on the same tagged-union value\n"+
+				"      (e.g. Ok(s) => s.x, then Ok(s) => s.y, then Ok(s) => s.z)\n"+
+				"  - Long chains of intra-package imports with destructured constructors\n"+
+				"  - Deeply-extended record rows used inside match arms\n\n"+
+				"Workarounds (in order of simplicity):\n"+
+				"  1. Flatten nested matches into sequential let-bindings:\n"+
+				"       let x = match foo { Ok(s) => s.x, Err(_) => 0.0 };\n"+
+				"  2. Extract a helper function that does one match and returns a record:\n"+
+				"       pure func unpack(r: Result[T, E]) -> { ok: bool, x: T } = match r { ... }\n"+
+				"  3. Split the function into smaller top-level functions.\n\n"+
+				"See: https://ailang.sunholo.com/docs/reference/limitations#wasm-type-checker-depth-limit-by-design-wasm-only\n"+
+				"Headless smoke harness: demos/scripts/wasm-loadmodule-harness.js (exit code 4 = this error)",
+			e.Steps, e.StepBudget, mod,
+		)
 	}
 	return fmt.Sprintf(
 		"WASM type-checker budget exceeded (%s, %d type-checker steps) while checking module %q.\n\n"+

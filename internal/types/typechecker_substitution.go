@@ -314,9 +314,20 @@ func composeSubstitutions(s1, s2 Substitution) Substitution {
 
 // applySubstitutionToTyped applies substitution to typed nodes
 func (tc *CoreTypeChecker) applySubstitutionToTyped(sub Substitution, node typedast.TypedNode) typedast.TypedNode {
+	if len(sub) == 0 || node == nil {
+		return node
+	}
+	// Share one visited map across the entire TypedNode tree so deep nested
+	// types referenced by consecutive ANF bindings are substituted once (#2361).
+	visited := getTypeTypeMap()
+	defer putTypeTypeMap(visited)
+	return tc.applySubstitutionToTypedVisited(sub, node, visited)
+}
+
+func (tc *CoreTypeChecker) applySubstitutionToTypedVisited(sub Substitution, node typedast.TypedNode, visited map[Type]Type) typedast.TypedNode {
 	// Apply substitution to the type in the node
 	if typ, ok := node.GetType().(Type); ok {
-		substitutedType := ApplySubstitution(sub, typ)
+		substitutedType := safeSubstitute(typ, sub, visited)
 
 		// We need to update the type in the node
 		// Since TypedNode is an interface, we need to handle each concrete type
@@ -330,24 +341,24 @@ func (tc *CoreTypeChecker) applySubstitutionToTyped(sub Substitution, node typed
 		case *typedast.TypedLambda:
 			n.Type = substitutedType
 			// Recursively apply to body
-			n.Body = tc.applySubstitutionToTyped(sub, n.Body)
+			n.Body = tc.applySubstitutionToTypedVisited(sub, n.Body, visited)
 			return n
 		case *typedast.TypedLet:
 			n.Type = substitutedType
 			// Recursively apply to value and body
-			n.Value = tc.applySubstitutionToTyped(sub, n.Value)
-			n.Body = tc.applySubstitutionToTyped(sub, n.Body)
+			n.Value = tc.applySubstitutionToTypedVisited(sub, n.Value, visited)
+			n.Body = tc.applySubstitutionToTypedVisited(sub, n.Body, visited)
 			return n
 		case *typedast.TypedBinOp:
 			n.Type = substitutedType
-			n.Left = tc.applySubstitutionToTyped(sub, n.Left)
-			n.Right = tc.applySubstitutionToTyped(sub, n.Right)
+			n.Left = tc.applySubstitutionToTypedVisited(sub, n.Left, visited)
+			n.Right = tc.applySubstitutionToTypedVisited(sub, n.Right, visited)
 			return n
 		case *typedast.TypedApp:
 			n.Type = substitutedType
-			n.Func = tc.applySubstitutionToTyped(sub, n.Func)
+			n.Func = tc.applySubstitutionToTypedVisited(sub, n.Func, visited)
 			for i, arg := range n.Args {
-				n.Args[i] = tc.applySubstitutionToTyped(sub, arg)
+				n.Args[i] = tc.applySubstitutionToTypedVisited(sub, arg, visited)
 			}
 			return n
 		// Add more cases as needed
@@ -532,10 +543,27 @@ func (tc *CoreTypeChecker) resolveGroundConstraints(constraints []ClassConstrain
 		if err != nil {
 			// No instance found - return error with hint
 			if missingErr, ok := err.(*MissingInstanceError); ok {
-				return fmt.Errorf("at %s: %v", c.Path[0], missingErr)
+				if isLiteralNumericConstraint(c) {
+					// If an operator constraint also fails on the same class and type (e.g.
+					// `"a" + 1` emits both a literal Num[string] and an operator Num[string]),
+					// prefer the operator's arithmetic diagnostic (#2302).
+					for _, other := range constraints {
+						if !isLiteralNumericConstraint(other) && other.Class == c.Class && SafeEquals(other.Type, c.Type) {
+							if _, oerr := tc.instanceEnv.Lookup(other.Class, other.Type); oerr != nil {
+								if mErr, ok := oerr.(*MissingInstanceError); ok {
+									return fmt.Errorf("at %s: %v", constraintPath(other), mErr)
+								}
+							}
+						}
+					}
+					if litErr := literalMismatchError(c, c.Type); litErr != nil {
+						return litErr
+					}
+				}
+				return fmt.Errorf("at %s: %v", constraintPath(c), missingErr)
 			}
 			if depthErr, ok := err.(*EqSynthDepthError); ok {
-				return fmt.Errorf("at %s: %v", c.Path[0], depthErr)
+				return fmt.Errorf("at %s: %v", constraintPath(c), depthErr)
 			}
 			return err
 		}
@@ -578,4 +606,46 @@ func (tc *CoreTypeChecker) resolveGroundConstraints(constraints []ClassConstrain
 		}
 	}
 	return nil
+}
+
+func constraintPath(c ClassConstraint) string {
+	if len(c.Path) > 0 {
+		return c.Path[0]
+	}
+	return "<unknown>"
+}
+
+// isLiteralNumericConstraint reports whether c originated directly from an
+// integer or float literal (#2302).
+func isLiteralNumericConstraint(c ClassConstraint) bool {
+	if c.Class == "Num" {
+		return c.IntLiteral || (len(c.Path) > 0 && strings.HasPrefix(c.Path[0], "literal at "))
+	}
+	if c.Class == "Fractional" {
+		return len(c.Path) > 0 && strings.HasPrefix(c.Path[0], "literal at ")
+	}
+	return false
+}
+
+// literalMismatchError turns a missing Num/Fractional instance caused by a
+// numeric literal into a type-mismatch diagnostic instead of blaming
+// arithmetic operators (+, -, *, /) (#2302).
+// Returns nil for numeric types (int, float), where MissingInstanceError still
+// applies (e.g. missing prelude instance, or Fractional[int] diagnostics).
+func literalMismatchError(c ClassConstraint, typ Type) error {
+	ts := displayType(typ)
+	if ts == "int" || ts == "float" {
+		return nil
+	}
+	litKind := "numeric literal"
+	switch c.Class {
+	case "Num":
+		litKind = "int literal"
+	case "Fractional":
+		litKind = "float literal"
+	}
+	if ts == "string" {
+		return fmt.Errorf("at %s: type mismatch: expected %s, got %s (to convert a number to a string use show(n))", constraintPath(c), ts, litKind)
+	}
+	return fmt.Errorf("at %s: type mismatch: expected %s, got %s", constraintPath(c), ts, litKind)
 }

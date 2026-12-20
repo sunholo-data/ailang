@@ -140,6 +140,15 @@ var BuiltinNames = []string{
 	"__show_preview",
 	"_unreachable",       // M-V1-MATCH-EXHAUSTIVENESS: RT010, never returns
 	"__str_fromCharCode", // #2768: std/string.fromCharCode
+	// #2613: hyperbolic and numerically stable exp/log math builtins
+	"__math_sinh",
+	"__math_cosh",
+	"__math_tanh",
+	"__math_asinh",
+	"__math_acosh",
+	"__math_atanh",
+	"__math_expm1",
+	"__math_log1p",
 }
 
 // HOFBuiltinNames lists builtins that take closure arguments. These are

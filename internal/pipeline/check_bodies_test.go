@@ -72,6 +72,16 @@ export func pick(n: int) -> C ! {}
 ensures { result == R }
 { R }
 `, "No instance for Eq"},
+		"open_record_wrong_field_type": {`module m
+export func apr(p: {n: int | r}) -> int
+requires { p.n == "x" }
+{ p.n }
+`, "cannot unify"},
+		"closed_record_missing_field": {`module m
+export func closed(p: {n: int}) -> int
+requires { p.z >= 0 }
+{ p.n }
+`, "TC_REC_001"},
 	}
 	for name, tc := range bad {
 		t.Run(name, func(t *testing.T) {
@@ -104,6 +114,27 @@ export func pick(n: int) -> C ! {}
 ensures { result == R || result == G }
 { R }
 `,
+		// #2334: open-record parameter contracts must not collide with ρ_empty_N
+		// minted while checking the function's own body.
+		"open_record_contract_2334": `module k7
+export func apr(p: {n: int | r}, f: (int) -> int ! {e}) -> int ! {e}
+  requires { p.n >= 0 }
+  ensures { result >= 0 || true }
+{ f(p.n) }
+export func main() -> () ! {IO} = println(show(apr({n: 3, z: "q"}, \k. k + 1)))
+`,
+		"open_record_both_clauses": `module m
+export func apr(p: {n: int | r}) -> int
+  requires { p.n >= 0 }
+  ensures { p.n >= 0 && result >= p.n }
+{ p.n + 1 }
+`,
+		"two_open_records_contract": `module m
+export func both(p: {n: int | r}, q: {m: int | s}) -> int
+  requires { p.n >= 0 && q.m >= 0 }
+  ensures { result == p.n + q.m }
+{ p.n + q.m }
+`,
 	}
 	for name, src := range good {
 		t.Run(name, func(t *testing.T) {
@@ -132,29 +163,77 @@ test "t" { assert length([1]) == 1 }
 		"bare_nonbool_nonfinal": {`module m
 export pure func k(x: int) -> int = x
 test "t" { k(1); true }
-`, "if condition"},
+`, "non-final expression in test body"},
 		// #614: the same rule inside a nested block, at any depth.
 		"nested_nonbool_discarded": {`module m
 export pure func k(x: int) -> int = x
 test "t" { if true then { k(1); true } else false }
-`, "if condition"},
+`, "non-final expression in test body"},
+		// #2562 item 1: discarded Debug.log in a ! {Debug} literal gives a
+		// unit-discard hint instead of mentioning an `if` the user never wrote.
+		"discarded_debug_log_hint": {`module m
+import std/debug (log)
+test "t" {
+  let f = func(n: int) -> bool ! {Debug} {
+    log("hi");
+    true
+  }
+  f(1)
+}
+`, "let _ = ..."},
 		// #614 review: a local binder would capture the nested check once
 		// `ailang test` re-parses the body, so check refuses it too.
 		"nested_check_under_local_unreachable": {`module m
 export pure func k(x: int) -> int = x
 test "t" { let unreachable = \s. (); if true then { k(1) == 2; true } else false }
 `, "may not bind `unreachable`"},
+		// #2562 item 2: check agrees with test on refusing unreadable
+		// interpolation holes when `show` or `concat_String` is in scope.
+		"unreadable_interp_under_local_show": {`module m
+test "t" {
+  let show = \x. "1";
+  let r = "abc";
+  "x${show("a${concat_String(r, "\x7d")}b")}y" == "xaabc}by"
+}
+`, "`show` (bound at"},
+		"unreadable_interp_under_local_concat": {`module m
+test "t" {
+  let concat_String = func(a: string, b: string) -> string { "X" };
+  let r = "abc";
+  "x${show("a${concat_String(r, "\x7d")}b")}y" == "xaabc}by"
+}
+`, "`concat_String` (bound at"},
+		"unreadable_interp_under_match_arm_show": {`module m
+test "t" {
+  let r = "abc";
+  let s = match Some("1") {
+    Some(show) => "x${show("a${concat_String(r, "\x7d")}b")}y",
+    None => ""
+  };
+  s == "xaabc}by"
+}
+`, "`show` (bound at"},
+		"unreadable_interp_under_letrec_show": {`module m
+test "t" {
+  let r = "abc";
+  letrec show = func(s: string) -> string {
+    if false then "x${show("a${concat_String(r, "\x7d")}b")}y" else s
+  };
+  show("ok") == "ok"
+}
+`, "`show` (bound at"},
 		// An effectful function literal is not lowered: its discarded
-		// expressions are effects, and the purity error is the clear one.
+		// expressions are effects, and invoking it produces the purity error
+		// (under #2322 building a closure alone is pure; calling it charges IO).
 		"effectful_lambda_keeps_purity_error": {`module m
 import std/io (println)
 export pure func k(x: int) -> int = x
-test "t" { let f = func(x: int) -> int ! {IO} { println("x"); x }; k(1) == 1 }
+test "t" { let f = func(x: int) -> int ! {IO} { println("x"); x }; f(1) == 1 }
 `, "checked pure"},
 		"nested_nonbool_discarded_depth2": {`module m
 export pure func k(x: int) -> int = x
 test "t" { if true then { k(1) == 1; match Some(1) { Some(n) => { k(n); true }, None => false } } else false }
-`, "if condition"},
+`, "non-final expression in test body"},
 		"effectful_test": {`module m
 import std/io (println)
 export func say() -> () ! {IO} = println("hi")
@@ -228,11 +307,77 @@ import std/debug (log)
 export pure func k(x: int) -> int = x
 test "t" { let u = log("x"); k(1) == 1 }
 `,
+		// #2562 item 3: unrelated binders named show / concat_String must not
+		// be refused when they are not in scope at an unreadable interpolation.
+		"unreadable_interp_unrelated_show_lambda": `module m
+test "t" {
+  let g = \show. 1;
+  let r = "abc";
+  "x${show("a${concat_String(r, "\x7d")}b")}y" == "xaabc}by"
+}
+`,
+		"unreadable_interp_unrelated_concat_lambda": `module m
+test "t" {
+  let g = \concat_String. 1;
+  let r = "abc";
+  "x${show("a${concat_String(r, "\x7d")}b")}y" == "xaabc}by"
+}
+`,
+		"unreadable_interp_show_bound_after": `module m
+test "t" {
+  let r = "abc";
+  let ok = "x${show("a${concat_String(r, "\x7d")}b")}y" == "xaabc}by";
+  let show = \x. "1";
+  ok
+}
+`,
+		"unreadable_interp_show_in_other_match_arm": `module m
+test "t" {
+  let r = "abc";
+  let _unused = match Some(1) { Some(show) => show, None => 0 };
+  "x${show("a${concat_String(r, "\x7d")}b")}y" == "xaabc}by"
+}
+`,
 	}
 	for name, src := range good {
 		t.Run(name, func(t *testing.T) {
 			if err := checkBodySource(t, "m", src); err != nil {
 				t.Fatalf("a well-typed test body must check: %v", err)
+			}
+		})
+	}
+}
+
+// #2562 item 1: a discarded Debug.log in a ! {Debug} literal must report
+// TC_TEST_001 with a unit-discard hint and must NOT mention an `if` the user
+// never wrote.
+func TestDiscardedDebugLogHintHasNoIf(t *testing.T) {
+	cases := map[string]string{
+		"in_debug_lambda": `module m
+import std/debug (log)
+test "t" {
+  let f = func(n: int) -> bool ! {Debug} {
+    log("hi");
+    true
+  }
+  f(1)
+}
+`,
+		"at_top_level": `module m
+import std/debug (log)
+test "t" {
+  log("hi");
+  true
+}
+`,
+	}
+	for name, src := range cases {
+		t.Run(name, func(t *testing.T) {
+			err := checkBodySource(t, "m", src)
+			wantReport(t, err, elaborate.CodeTestBody, "let _ = ...")
+			rep, _ := ailerrors.AsReport(err)
+			if strings.Contains(rep.Message, "if condition") || strings.Contains(rep.Message, "if ") {
+				t.Fatalf("diagnostic must not mention an `if` the user never wrote: %s", rep.Message)
 			}
 		})
 	}

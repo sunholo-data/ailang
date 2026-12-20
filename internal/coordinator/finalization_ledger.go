@@ -2,6 +2,8 @@ package coordinator
 
 import (
 	"encoding/json"
+	"fmt"
+	"strings"
 	"time"
 )
 
@@ -74,6 +76,29 @@ const (
 	EffectShadowRecord    = "shadow_record" // M-AILANG-LANE-EXECUTOR-SHADOW M4
 	EffectEvaluation      = "evaluation"
 )
+
+// supersededLedgerPrefix namespaces archived effect entries from prior
+// superseded finalisation rounds (M-CLOUD-RETRY-AND-LANE-LIMITS D1).
+const supersededLedgerPrefix = "superseded:"
+
+// liveEffectKeys is the explicit set of effect keys moved by reopenForSupersede.
+// Non-effect ledger entries (intent:*, harm_class, escalation, shift_facts, and
+// prior superseded:* audit rows) are deliberately excluded so they stay intact.
+var liveEffectKeys = []string{
+	EffectTaskStatus,
+	EffectCompletionMsg,
+	EffectApproval,
+	EffectHandoff,
+	EffectStageStatus,
+	EffectChainStatus,
+	EffectMetrics,
+	EffectStageSession,
+	EffectStageError,
+	EffectGitHubStage,
+	EffectWorktreeCleanup,
+	EffectShadowRecord,
+	EffectEvaluation,
+}
 
 // FinalizationEntry is one effect's ledger row.
 type FinalizationEntry struct {
@@ -167,6 +192,60 @@ func (l FinalizationLedger) IsStale(effect string, now time.Time) bool {
 		return false
 	}
 	return now.Sub(e.At) > StaleFinalizationClaim
+}
+
+// reopenForSupersede archives every live effect key from a prior completion
+// round under "superseded:<effect>" (or "superseded:<n>:<effect>" if an earlier
+// supersede already archived that effect) and clears the live keys so a
+// superseding completion can re-run finalisation on clean keys while keeping
+// the failed round readable on the task record.
+//
+// No-op on a nil or empty ledger. Existing superseded:* audit rows and
+// non-effect entries (intent:*, harm_class, escalation, shift_facts) survive
+// untouched across any number of reopens.
+func (l FinalizationLedger) reopenForSupersede() FinalizationLedger {
+	if len(l) == 0 {
+		return l
+	}
+	next := make(FinalizationLedger, len(l))
+	for k, v := range l {
+		next[k] = v
+	}
+	for _, effect := range liveEffectKeys {
+		entry, ok := next[effect]
+		if !ok {
+			continue
+		}
+		delete(next, effect)
+		auditKey := supersededLedgerPrefix + effect
+		if _, exists := next[auditKey]; exists {
+			for n := 2; ; n++ {
+				candidate := fmt.Sprintf("%s%d:%s", supersededLedgerPrefix, n, effect)
+				if _, taken := next[candidate]; !taken {
+					auditKey = candidate
+					break
+				}
+			}
+		}
+		next[auditKey] = entry
+	}
+	return next
+}
+
+// SupersededRounds returns how many prior finalisation rounds have been
+// archived by reopenForSupersede, counted by archived task_status rows.
+func (l FinalizationLedger) SupersededRounds() int {
+	count := 0
+	for k := range l {
+		if k == supersededLedgerPrefix+EffectTaskStatus {
+			count++
+			continue
+		}
+		if strings.HasPrefix(k, supersededLedgerPrefix) && strings.HasSuffix(k, ":"+EffectTaskStatus) {
+			count++
+		}
+	}
+	return count
 }
 
 // MarshalLedger serialises the ledger for storage. An empty ledger stores as the

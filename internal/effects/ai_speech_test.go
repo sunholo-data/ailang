@@ -170,3 +170,100 @@ func TestFixtureAIHandler_Speech(t *testing.T) {
 		}
 	}
 }
+
+type speechUsageTestHandler struct {
+	textOnlyHandler
+	res *ai.SpeechResult
+}
+
+func (h speechUsageTestHandler) CallSpeechWithUsage(text, voice, style, options string) (*ai.SpeechResult, error) {
+	return h.res, nil
+}
+
+type speechOnlyTestHandler struct {
+	textOnlyHandler
+	pcm []byte
+}
+
+func (h speechOnlyTestHandler) CallSpeech(text, voice, style, options string) ([]byte, error) {
+	return h.pcm, nil
+}
+
+func okSpeechUsage(t *testing.T, v eval.Value) (pcm []byte, inTok, outTok int, model, voice string) {
+	t.Helper()
+	tv, ok := v.(*eval.TaggedValue)
+	if !ok || tv.CtorName != "Ok" {
+		t.Fatalf("want Ok(SpeechCallResult), got %v", v)
+	}
+	rec, ok := tv.Fields[0].(*eval.RecordValue)
+	if !ok {
+		t.Fatalf("want RecordValue, got %T", tv.Fields[0])
+	}
+	return rec.Fields["pcm"].(*eval.BytesValue).Value,
+		rec.Fields["input_tokens"].(*eval.IntValue).Value,
+		rec.Fields["output_tokens"].(*eval.IntValue).Value,
+		rec.Fields["model"].(*eval.StringValue).Value,
+		rec.Fields["voice"].(*eval.StringValue).Value
+}
+
+// #2603: callSpeechWithUsage returns PCM + token counts + model + voice,
+// falls back cleanly on AISpeechHandler-only handlers, and preserves error codes.
+func TestAICallSpeechWithUsage(t *testing.T) {
+	// Stub handler: deterministic PCM, 0/0 tokens, echoed model/voice.
+	ctx := NewEffContext(nil)
+	ctx.AI = NewAIContext(NewStubAIHandler())
+	v, err := aiCallSpeechWithUsage(ctx, speechArgs("Well met.", "Kore", "Say gruffly", `{"model":"gemini-2.5-flash-tts"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pcm, inTok, outTok, model, voice := okSpeechUsage(t, v)
+	if string(pcm) != string(StubSpeechPCM()) || inTok != 0 || outTok != 0 || model != "gemini-2.5-flash-tts" || voice != "Kore" {
+		t.Fatalf("stub result: len=%d tok=%d/%d model=%q voice=%q", len(pcm), inTok, outTok, model, voice)
+	}
+
+	// Strict options validation.
+	v, _ = aiCallSpeechWithUsage(ctx, speechArgs("x", "Kore", "", `{"rate":16000}`))
+	if code := errCode(t, v); code != ai.CodeSchemaValidation {
+		t.Fatalf("bad options: %s", code)
+	}
+
+	// No handler / unsupported handler / arity error.
+	noHandlerCtx := NewEffContext(nil)
+	v, err = aiCallSpeechWithUsage(noHandlerCtx, speechArgs("x", "", "", ""))
+	if err != nil || errCode(t, v) != ai.CodeProviderNotFound {
+		t.Fatalf("no handler: %v %v", v, err)
+	}
+	ctx.AI = NewAIContext(textOnlyHandler{NewStubAIHandler()})
+	v, err = aiCallSpeechWithUsage(ctx, speechArgs("x", "", "", ""))
+	if err != nil || errCode(t, v) != ai.CodeCapabilityNotSupported {
+		t.Fatalf("unsupported: %v %v", v, err)
+	}
+	if _, err := aiCallSpeechWithUsage(ctx, speechArgs("x", "", "", "")[:3]); err == nil {
+		t.Fatal("arity error expected")
+	}
+
+	// Legacy AISpeechHandler-only fallback: 0 tokens, echoed model/voice.
+	ctx.AI = NewAIContext(speechOnlyTestHandler{textOnlyHandler{NewStubAIHandler()}, []byte{5, 0, 6, 0}})
+	v, err = aiCallSpeechWithUsage(ctx, speechArgs("hi", "Puck", "", `{"model":"tts-m"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pcm, inTok, outTok, model, voice = okSpeechUsage(t, v)
+	if string(pcm) != string([]byte{5, 0, 6, 0}) || inTok != 0 || outTok != 0 || model != "tts-m" || voice != "Puck" {
+		t.Fatalf("fallback result: pcm=%v tok=%d/%d model=%q voice=%q", pcm, inTok, outTok, model, voice)
+	}
+
+	// Handler with usage metadata.
+	ctx.AI = NewAIContext(speechUsageTestHandler{
+		textOnlyHandler: textOnlyHandler{NewStubAIHandler()},
+		res:             &ai.SpeechResult{PCM: []byte{7, 0, 8, 0}, InputTokens: 21, OutputTokens: 350, Model: "gemini-2.5-flash-preview-tts"},
+	})
+	v, err = aiCallSpeechWithUsage(ctx, speechArgs("hi", "Kore", "", ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pcm, inTok, outTok, model, voice = okSpeechUsage(t, v)
+	if string(pcm) != string([]byte{7, 0, 8, 0}) || inTok != 21 || outTok != 350 || model != "gemini-2.5-flash-preview-tts" || voice != "Kore" {
+		t.Fatalf("usage result: pcm=%v tok=%d/%d model=%q voice=%q", pcm, inTok, outTok, model, voice)
+	}
+}

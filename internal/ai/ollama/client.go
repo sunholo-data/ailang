@@ -43,6 +43,7 @@ type Client struct {
 	client         *wire.Client
 	endpoint       string
 	frozenEndpoint bool
+	httpTimeout    time.Duration
 }
 
 // ClientOption configures a Client.
@@ -64,6 +65,22 @@ func WithFrozenEndpoint(endpoint string) ClientOption {
 			c.endpoint = endpoint
 		}
 	}
+}
+
+// WithHTTPTimeout sets an explicit HTTP client timeout on the underlying
+// Ollama wire client. Non-positive values leave Ollama's per-call deadline
+// (AILANG_OLLAMA_HTTP_TIMEOUT_SEC, default 300s) in charge.
+func WithHTTPTimeout(d time.Duration) ClientOption {
+	return func(c *Client) {
+		if d > 0 {
+			c.httpTimeout = d
+		}
+	}
+}
+
+// HTTPTimeout returns any explicit HTTP client timeout configured via WithHTTPTimeout.
+func (c *Client) HTTPTimeout() time.Duration {
+	return c.httpTimeout
 }
 
 // NewClient creates a new Ollama client. The endpoint is decided HERE and
@@ -96,7 +113,11 @@ func NewClient(opts ...ClientOption) (*Client, error) {
 	// M-V1-SIMPLIFY-S4 M4 it was exported as OLLAMA_HOST for the whole
 	// process and read back through the SDK's ClientFromEnvironment — a
 	// process-wide side effect of constructing one client.
-	wc, err := wire.NewClient(host, riglock.WithLease(http.DefaultClient))
+	hc := http.DefaultClient
+	if c.httpTimeout > 0 {
+		hc = &http.Client{Timeout: c.httpTimeout}
+	}
+	wc, err := wire.NewClient(host, riglock.WithLease(hc))
 	if err != nil {
 		return nil, err
 	}

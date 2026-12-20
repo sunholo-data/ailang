@@ -60,7 +60,7 @@ jobs:
     # `uv run --python <PinnedPythonVersion>` and fails loudly if uv is missing
     # (see internal/eval_harness/python.go). Must match ci.yml.
     - name: Set up uv
-      uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
     # Prepare the eval runner's pin before tests poison network access.
     # Keep this request in sync with PinnedPythonVersion in python.go.
@@ -93,18 +93,19 @@ jobs:
         [[ "$HTTPS_PROXY" == "http://127.0.0.1:9" ]] || { echo "::error::HTTPS_PROXY poison is not configured"; exit 1; }
         [[ "$NO_PROXY" == "localhost,127.0.0.1" ]] || { echo "::error::NO_PROXY loopback bypass is not configured"; exit 1; }
         [[ "$GOPROXY" == "off" ]] || { echo "::error::GOPROXY is not disabled"; exit 1; }
-        # -timeout 900s: the same DERIVED PROVISIONAL budget as ci.yml's test-windows job
-        # (derivation in the comment on its "Run Go test suite" step). This step used Go's
-        # default 600s, which cmd/ailang outgrew on windows-latest: it measured 451s and
-        # 485s on dev, then 600s and 590s on one PR (2026-11-10) whose own new tests take
-        # about 2s — the hang guard refused the package's last tests both times. The two
-        # workflows had drifted; keep them in step. The durable fix is a faster cmd/ailang.
-        go test -v -timeout 900s $(go list ./... | grep -v /scripts | grep -v /examples/agents)
+        # -timeout 1200s: DERIVED PROVISIONAL budget across OS legs. Previously 900s
+        # (matching ci.yml's test-windows job after cmd/ailang outgrew Go's default 600s
+        # on windows-latest). D-FLEET-57: internal/pipeline subsequently hit the 900s
+        # package timeout on macos-latest; bumped to 1200s (~900s x 1.34 ≈ 1206s) for
+        # macOS internal/pipeline headroom. The durable fix is faster cmd/ailang and
+        # internal/pipeline suites.
+        go test -v -timeout 1200s $(go list ./... | grep -v /scripts | grep -v /examples/agents)
 
     - name: Build binary
       env:
         GOOS: ${{ matrix.goos }}
         GOARCH: ${{ matrix.goarch }}
+        GOAMD64: v1
       run: |
         go build -v -o bin/${{ matrix.binary_name }} ./cmd/ailang
 

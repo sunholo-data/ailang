@@ -31,7 +31,7 @@ func runPrompt() {
 	sourceFlag := promptFS.String("source", "embedded", "Where to load the prompt from: auto|mcp|embedded (default embedded — current via build, reproducible). auto/mcp fetch the remote MCP copy, which can lag the embedded active version.")
 	helpFlag := promptFS.Bool("help", false, "Show help for prompt command")
 
-	_ = promptFS.Parse(flag.Args()[1:])
+	_ = parseNormalizedFlags(promptFS, flag.Args()[1:])
 
 	if *helpFlag {
 		printPromptHelp()
@@ -111,7 +111,71 @@ func runPrompt() {
 	}
 
 	// Write to stdout (pipe-friendly)
-	fmt.Print(res.Content)
+	content := res.Content
+	if isActivePromptVersion(res.Version) {
+		content = stampPromptHeader(content, res.Version, versionpkg.Version)
+	}
+	fmt.Print(content)
+}
+
+// isActivePromptVersion reports whether resolvedVersion names the active
+// teaching prompt (or its -compact sibling). Historical --version requests
+// keep their original headings unchanged.
+func isActivePromptVersion(resolvedVersion string) bool {
+	if resolvedVersion == "" || resolvedVersion == "latest" {
+		return true
+	}
+	active, err := prompt.GetActiveVersion()
+	if err != nil || active == "" {
+		return false
+	}
+	return resolvedVersion == active || resolvedVersion == active+"-compact"
+}
+
+// stampPromptHeader renders compilerVersion in the first-line "# AILANG ..."
+// heading while keeping the prompt revision visible (issue #2617). It runs
+// strictly at display time so prompts/versions.json SHA-256 checks stay intact.
+func stampPromptHeader(content, promptVersion, compilerVersion string) string {
+	if compilerVersion == "" {
+		return content
+	}
+	first, rest, hasNL := strings.Cut(content, "\n")
+	if !strings.HasPrefix(first, "# AILANG ") || strings.Contains(first, "(prompt rev ") {
+		return content
+	}
+	afterPrefix := strings.TrimPrefix(first, "# AILANG ")
+	rev := promptVersion
+	suffix := " - " + afterPrefix
+
+	if tok, tail, ok := splitLeadingVersionToken(afterPrefix); ok {
+		if rev == "" || rev == "latest" {
+			rev = tok
+		}
+		suffix = tail
+	}
+	if rev == compilerVersion {
+		return content
+	}
+	header := "# AILANG " + compilerVersion
+	if rev != "" && rev != "latest" {
+		header += " (prompt rev " + rev + ")"
+	}
+	header += suffix
+	if hasNL {
+		return header + "\n" + rest
+	}
+	return header
+}
+
+// splitLeadingVersionToken splits a leading "v<digits>..." token from s.
+func splitLeadingVersionToken(s string) (token, rest string, ok bool) {
+	if len(s) < 2 || s[0] != 'v' || s[1] < '0' || s[1] > '9' {
+		return "", s, false
+	}
+	if i := strings.IndexByte(s, ' '); i >= 0 {
+		return s[:i], s[i:], true
+	}
+	return s, "", true
 }
 
 // resolveCompactPromptVersion resolves --compact against available prompt

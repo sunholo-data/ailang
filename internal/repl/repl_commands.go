@@ -3,6 +3,7 @@ package repl
 import (
 	"fmt"
 	"io"
+	"sort"
 	"strings"
 	"time"
 
@@ -43,11 +44,17 @@ func (r *REPL) HandleCommand(cmd string, out io.Writer) {
 		r.showType(input, out)
 
 	case ":import", ":i":
-		if len(parts) < 2 {
-			fmt.Fprintln(out, "Usage: :import <module>")
+		rest := strings.TrimSpace(strings.TrimPrefix(cmd, parts[0]))
+		if rest == "" {
+			fmt.Fprintln(out, "Usage: :import <module> [(sym1, sym2, ...)]")
 			return
 		}
-		r.importModule(parts[1], out)
+		module, symbols, hasSymbols := parseImportCommand(rest)
+		if module == "" {
+			fmt.Fprintln(out, "Usage: :import <module> [(sym1, sym2, ...)]")
+			return
+		}
+		r.importModuleSymbols(module, symbols, hasSymbols, out)
 
 	case ":dump-core":
 		r.config.ShowCore = !r.config.ShowCore
@@ -115,6 +122,7 @@ func (r *REPL) HandleCommand(cmd string, out io.Writer) {
 		r.env = r.baseEnv.NewChildEnvironment()
 		r.evaluator.SetEnv(r.env)
 		r.sessionNames = nil
+		r.importedFrom = nil
 		// Builtins and the prelude, as a new REPL starts with them (println
 		// was undefined after a reset).
 		r.typeEnv = pipeline.InjectPrelude(types.NewTypeEnvWithBuiltins())
@@ -257,12 +265,39 @@ func (r *REPL) showType(input string, out io.Writer) {
 	}
 }
 
-// importModule loads type class instances from a module
+// parseImportCommand parses "<module>" or "<module> (sym1, sym2, ...)".
+func parseImportCommand(rest string) (module string, symbols []string, hasSymbols bool) {
+	if idx := strings.IndexByte(rest, '('); idx >= 0 {
+		module = strings.TrimSpace(rest[:idx])
+		end := strings.LastIndexByte(rest, ')')
+		if end > idx {
+			hasSymbols = true
+			for _, part := range strings.Split(rest[idx+1:end], ",") {
+				sym := strings.TrimSpace(part)
+				if sym != "" {
+					symbols = append(symbols, sym)
+				}
+			}
+		}
+		return module, symbols, hasSymbols
+	}
+	fields := strings.Fields(rest)
+	if len(fields) == 0 {
+		return "", nil, false
+	}
+	return fields[0], nil, false
+}
+
+// importModule loads type class instances or exports from a module
 func (r *REPL) importModule(module string, out io.Writer) {
-	// Check registry first for user-loaded modules (WASM browser demos)
+	r.importModuleSymbols(module, nil, false, out)
+}
+
+func (r *REPL) importModuleSymbols(module string, symbols []string, hasSymbols bool, out io.Writer) {
+	// Check registry first for already-loaded modules (WASM or previously imported stdlib)
 	if r.registry != nil {
 		if regModule, ok := r.registry.GetModule(module); ok {
-			r.importFromRegistry(regModule, out)
+			r.importFromRegistrySymbols(regModule, symbols, hasSymbols, out)
 			return
 		}
 	}
@@ -323,7 +358,18 @@ func (r *REPL) importModule(module string, out io.Writer) {
 		fmt.Fprintf(out, "%s Imported %s\n", green("✓"), module)
 
 	default:
-		// Check if module is in registry (but not found earlier - shouldn't happen)
+		// Native REPL (and WASM if a std/* module wasn't preloaded): load from embedded stdlib.
+		if strings.HasPrefix(module, "std/") {
+			reg := r.ensureRegistry()
+			regModule, err := LoadEmbeddedStdlibModule(reg, module)
+			if err != nil {
+				fmt.Fprintf(out, "%s: %v\n", red("Error"), err)
+				return
+			}
+			r.importFromRegistrySymbols(regModule, symbols, hasSymbols, out)
+			return
+		}
+		// Non-stdlib module not in registry
 		if r.registry != nil {
 			fmt.Fprintf(out, "%s: module %s not loaded (use ailangLoadModule first)\n", red("Error"), module)
 		} else {
@@ -332,17 +378,48 @@ func (r *REPL) importModule(module string, out io.Writer) {
 	}
 }
 
-// importFromRegistry imports exports from a registered module into the REPL environment
-func (r *REPL) importFromRegistry(regModule *RegisteredModule, out io.Writer) {
+func (r *REPL) importFromRegistrySymbols(regModule *RegisteredModule, symbols []string, hasSymbols bool, out io.Writer) {
 	fmt.Fprintf(out, "Importing %s from registry...\n", regModule.Name)
 
+	if r.importedFrom == nil {
+		r.importedFrom = make(map[string]string)
+	}
+
+	var names []string
+	if hasSymbols {
+		names = symbols
+	} else {
+		names = make([]string, 0, len(regModule.Exports))
+		for name := range regModule.Exports {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+	}
+
 	importedCount := 0
-	for name, export := range regModule.Exports {
+	var skipped []string
+	for _, name := range names {
+		export, ok := regModule.Exports[name]
+		if !ok {
+			fmt.Fprintf(out, "%s: symbol %s not exported by %s\n", red("Error"), name, regModule.Name)
+			continue
+		}
+		// Whole-module import must not silently clobber names already imported
+		// from a different module (e.g., std/option overwriting std/list's map/filter/flatMap).
+		// Explicit selective imports (:import std/option (map)) override intentionally.
+		if !hasSymbols {
+			if prevMod, exists := r.importedFrom[name]; exists && prevMod != regModule.Name {
+				skipped = append(skipped, fmt.Sprintf("%s (kept from %s)", name, prevMod))
+				continue
+			}
+		}
+
 		// Add value to evaluator environment
 		if r.env != nil && export.Value != nil {
 			r.env.Set(name, export.Value.(eval.Value))
 		}
 		r.bindSessionName(name)
+		r.importedFrom[name] = regModule.Name
 
 		// Add type to type environment
 		if r.typeEnv != nil && export.Scheme != nil {
@@ -354,6 +431,10 @@ func (r *REPL) importFromRegistry(regModule *RegisteredModule, out io.Writer) {
 
 	r.config.ImportedModules = append(r.config.ImportedModules, regModule.Name)
 	fmt.Fprintf(out, "%s Imported %d export(s) from %s\n", green("✓"), importedCount, regModule.Name)
+	if len(skipped) > 0 {
+		fmt.Fprintf(out, "%s Kept existing binding(s): %s (use :import %s (<name>) to override)\n",
+			yellow("note:"), strings.Join(skipped, ", "), regModule.Name)
+	}
 }
 
 // showInstances displays available type class instances

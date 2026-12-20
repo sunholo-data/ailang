@@ -97,8 +97,54 @@ func TestClient_Speech_RejectsWrongFormat(t *testing.T) {
 	}
 }
 
-// The gemini client satisfies the optional speech capability.
+// The gemini client satisfies the optional speech capabilities.
 var _ ai.SpeechProvider = (*Client)(nil)
+var _ ai.SpeechUsageProvider = (*Client)(nil)
+
+// #2603: SpeechWithUsage extracts promptTokenCount/candidatesTokenCount from
+// usageMetadata and echoes the resolved TTS model and requested voice.
+func TestClient_SpeechWithUsage(t *testing.T) {
+	pcm := []byte{0x01, 0x00, 0x02, 0x00}
+	makeSrv := func(usageJSON string) *httptest.Server {
+		return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"candidates":[{"content":{"parts":[{"inlineData":{"mimeType":"audio/L16;codec=pcm;rate=24000","data":"` +
+				base64.StdEncoding.EncodeToString(pcm) + `"}}]},"finishReason":"STOP"}]` + usageJSON + `}`))
+		}))
+	}
+
+	srv := makeSrv(`,"usageMetadata":{"promptTokenCount":18,"candidatesTokenCount":245,"totalTokenCount":263}`)
+	defer srv.Close()
+
+	res, err := NewClient("k", WithBaseURL(srv.URL)).SpeechWithUsage(context.Background(), &ai.SpeechRequest{
+		Model: "gemini-2.5-flash", Text: "Well met.", Voice: "Kore",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(res.PCM) != string(pcm) {
+		t.Fatalf("pcm = %v, want %v", res.PCM, pcm)
+	}
+	if res.InputTokens != 18 || res.OutputTokens != 245 {
+		t.Fatalf("tokens = %d/%d, want 18/245", res.InputTokens, res.OutputTokens)
+	}
+	if res.Model != "gemini-2.5-flash-preview-tts" || res.Voice != "Kore" {
+		t.Fatalf("model/voice = %q/%q, want gemini-2.5-flash-preview-tts/Kore", res.Model, res.Voice)
+	}
+
+	// Missing usageMetadata yields 0/0 rather than erroring.
+	srvNoUsage := makeSrv("")
+	defer srvNoUsage.Close()
+	res, err = NewClient("k", WithBaseURL(srvNoUsage.URL)).SpeechWithUsage(context.Background(), &ai.SpeechRequest{
+		Model: "gemini-2.5-pro-preview-tts", Text: "Hi", Voice: "Puck",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.InputTokens != 0 || res.OutputTokens != 0 || res.Model != "gemini-2.5-pro-preview-tts" || res.Voice != "Puck" {
+		t.Fatalf("no-usage result = %+v", res)
+	}
+}
 
 // #1949: defaults name a model served by the selected endpoint, while a caller's
 // explicit TTS choice remains unchanged. No credentials or live API are needed.

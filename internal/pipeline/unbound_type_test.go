@@ -263,13 +263,13 @@ func unboundTypeCases() []tnCase {
 			"module u/main\nlet x: int = \"s\"\nexport pure func main() -> int = 1\n"), "let annotation x"),
 		c("2372: letrec annotation in a body", with(
 			"module u/main\nexport pure func main() -> int {\n  letrec f: (int) -> string = \\n. if n == 0 then 0 else f(n - 1) in 1\n}\n"),
-			"Num[string]"),
+			"expected string, got int literal"),
 		c("2372: statement letrec annotation in a block", with(
 			"module u/main\nexport pure func main() -> int {\n  letrec f: (int) -> string = \\n. if n == 0 then 0 else f(n - 1);\n  1\n}\n"),
-			"Num[string]"),
+			"expected string, got int literal"),
 		c("2372: module-level letrec annotation", with(
 			"module u/main\nletrec f: (int) -> string = \\n. if n == 0 then 0 else f(n - 1)\nexport pure func main() -> int = 1\n"),
-			"Num[string]"),
+			"expected string, got int literal"),
 		c("2372 ok: correct module-level and letrec annotations", with(
 			"module u/main\nimport u/lib (mk)\nlet x: int = 3\nlet xs: [string] = [\"a\"]\n"+
 				"letrec g: (int) -> int = \\n. if n == 0 then 0 else g(n - 1)\n"+

@@ -4,7 +4,7 @@
 
 - Concise routing index: https://ailang.sunholo.com/llms.txt
 - Active prompt: v0.16.21
-- Last updated: 2026-12-01T07:36:01Z
+- Last updated: 2026-12-20T21:15:04Z
 
 ---
 
@@ -35,7 +35,7 @@
 
 AILANG is a purely functional, effect-typed language designed as a **deterministic execution substrate** for AI-generated code. Every construct has deterministic semantics that can be reflected, verified, and serialized.
 
-**[Documentation](https://ailang.sunholo.com/)** | **[Examples](https://ailang.sunholo.com/docs/examples)** | **[Live Demos](https://www.sunholo.com/ailang-demos/)** | **[Vision](https://ailang.sunholo.com/docs/vision)** | **[Benchmarks](https://ailang.sunholo.com/docs/benchmarks/performance)**
+**[Documentation](https://ailang.sunholo.com/)** | **[Examples](https://ailang.sunholo.com/docs/examples)** | **[Live Demos](https://www.sunholo.com/ailang-demos/)** | **[Vision](https://ailang.sunholo.com/docs/vision)** | **[Benchmarks](https://ailang.sunholo.com/docs/benchmarks/performance)** | **[AILANG 12B Model](https://ailang.sunholo.com/docs/benchmarks/os-model-leaderboard#ailang-12b-v100-fine-tune-short-prompt--parallel-swarm-benchmark)**
 
 ---
 
@@ -87,6 +87,27 @@ Codex reads this repository's [`AGENTS.md`](AGENTS.md) automatically, whether or
 not the plugin is installed. The plugin adds the reusable AILANG skills and MCP
 tools; `AGENTS.md` supplies repository-specific workflows and guardrails.
 
+### With Local Open-Weight Models (AILANG 12B)
+
+**AILANG 12B** (`v1.0.0`, Apache 2.0) is an open-weight local model fine-tuned on compiler- and Z3-verified AILANG code, based on Gemma 4 12B (*Gemma is a trademark of Google LLC*). Internalizing AILANG's syntax, effect system, and contract conventions compresses the teaching prompt `13×` (`27,000 → 2,000` tokens via `ailang prompt --version ft-compact-v1`) while keeping native vision, audio, tool-calling, and thinking intact — reaching `1,686` Coding Agent ELO at `3.3×–4.7×` faster local wall-clock and scaling `3.23×` across `4` parallel `16k`-context streams in `29 GB` unified memory:
+
+```bash
+# 32 GB+ Mac / Linux GPU (>=16 GB VRAM) via Ollama (16k context & compact AILANG prompt preloaded)
+ollama run marked/ailang-gemma-4-12b "Write an AILANG module with a pure mergeSort(xs: [int]) -> [int] function and print mergeSort([38, 27, 43, 3, 9, 82, 10])."
+
+# 16–24 GB Apple Silicon laptop via mlx_lm.server (7.3 GiB 4-bit base + 525 MB BF16 LoRA = 7.4–8.9 GB peak RAM; enable_thinking=true required)
+HF_HUB_DISABLE_XET=1 hf download Sunholo/ailang-gemma-4-12b-mlx-4bit --include "lora/*" "ft-compact-v1.md" --local-dir ./ailang-12b-lora
+mlx_lm.server --model mlx-community/gemma-4-12b-it-4bit --adapter-path ./ailang-12b-lora/lora --chat-template-args '{"enable_thinking": true}' --port 8080
+
+# 64–128 GB Mac Studio: serve 4 parallel 16k-context streams for multi-package swarms (29 GB GPU)
+OLLAMA_NUM_PARALLEL=4 OLLAMA_CONTEXT_LENGTH=16384 OLLAMA_FLASH_ATTENTION=1 OLLAMA_KV_CACHE_TYPE=q8_0 ollama serve
+```
+
+- **Ollama Hub (`32 GB+` Macs / `>=16 GB` VRAM, `-q mxfp8`, `16k` ctx preloaded):** [`marked/ailang-gemma-4-12b`](https://ollama.com/marked/ailang-gemma-4-12b)
+- **Hugging Face (BF16 multimodal + LoRA + `Modelfile`):** [`Sunholo/ailang-gemma-4-12b`](https://huggingface.co/Sunholo/ailang-gemma-4-12b)
+- **Hugging Face (Apple Silicon MLX — `11.4 GiB` fused for `32 GB+` Macs + `lora/` for `7.3 GiB` on `16–24 GB` Macs):** [`Sunholo/ailang-gemma-4-12b-mlx-4bit`](https://huggingface.co/Sunholo/ailang-gemma-4-12b-mlx-4bit)
+- **Benchmarks & Swarm ELO Routing:** [Local Model Leaderboard](https://ailang.sunholo.com/docs/benchmarks/os-model-leaderboard) · [Parallel Throughput & Package Swarms](https://ailang.sunholo.com/docs/finetuning/parallel-swarms)
+
 ### What the Agent Package Provides
 
 - **CLI integration** - Skills and tools use the separately installed `ailang` executable
@@ -113,7 +134,7 @@ See [ailang_bootstrap](https://github.com/sunholo-data/ailang_bootstrap) for det
 The installer detects your OS and architecture automatically. To pin a release:
 
 ```bash
-curl -fsSL https://ailang.sunholo.com/install.sh | VERSION=v0.64.1 bash
+curl -fsSL https://ailang.sunholo.com/install.sh | VERSION=v1.0.0 bash
 ```
 
 <details>
@@ -186,7 +207,7 @@ Int -> Int
 - **Type inference** - Hindley-Milner with row polymorphism
 - **Effect system** - Capability-based security (IO, FS, Net, Clock, AI)
 - **Deterministic** - Replayable execution, structured traces
-- **AI-first** - Designed for machine reasoning, not human convenience
+- **AI-first** - Designed for machine reasoning, not human convenience, with Z3-checked `requires`/`ensures` contracts, inline `tests [...]`, and shared-checkout multi-agent package isolation (`ailang pkg claim`, `ailang pkg quality`, `ailang pkg checkpoint`)
 - **LSP** - `ailang lsp --stdio` ships in the binary: diagnostics, hover types, go-to-def, references, document symbols. One-command VS Code install: `ailang editor install vscode` ([guide](https://ailang.sunholo.com/docs/guides/lsp))
 
 Learn more: [Why AILANG?](https://ailang.sunholo.com/docs/vision) | [No Loops Design](https://ailang.sunholo.com/docs/reference/no-loops) | [Go Interop](https://ailang.sunholo.com/docs/guides/go-interop) | [Stability Promise (1.x)](https://ailang.sunholo.com/docs/reference/stability)
@@ -240,68 +261,33 @@ AILANG draws inspiration from Haskell, OCaml, Rust, and Idris/Agda.
 # Start Here: For AI Agents
 
 ---
-title: I'm an AI agent (or configuring one)
-description: Zero-fluff Agent Command & MCP Routing Hub for AI coding agents and the humans configuring them
-sidebar_label: AI agents
-reviewed: 2026-11-26
-reviewBy: 2027-02-26
+title: AI agents
+description: Choose a teaching prompt, connect an agent to AILANG tools, or call a model from AILANG.
+reviewed: 2026-12-14
+reviewBy: 2027-03-14
 ---
 
-import Icon from '@site/src/components/Icon';
-import { ACTIVE_PROMPT } from '@site/src/constants/version';
+# AI agents
 
-# I'm an AI agent (or configuring one)
+## Write AILANG with a coding agent
 
-AILANG is built for autonomous AI synthesis and mechanical verification. Never write AILANG from memory: load the canonical prompt first, X-ray existing modules with `ailang inspect`, and run `ailang check --fix` in a tight loop.
+Start with `ailang prompt` for the syntax supported by your installed compiler.
+The [agent integration guide](/docs/guides/agent-integration) walks through a working example,
+maps tasks to CLI and MCP tools, and shows how to repair a failed check.
 
-![Agent Knowledge Stack](/img/diagrams/agent-knowledge-stack.svg)
+- **Without a local compiler**, read the [current teaching prompt](/docs/prompts/current) or connect the [hosted docs MCP server](/docs/guides/agent-mcp).
+- **For retrieval**, use [llms.txt](https://ailang.sunholo.com/llms.txt) as an index or [llms-full.txt](https://ailang.sunholo.com/llms-full.txt) for the full reference.
 
-## Agent Task Routing Table
+## Configure an agent
 
-| Agent Task | Local CLI Command | Hosted MCP Tool (`mcp.ailang.sunholo.com/mcp/`) | Reference / Example |
-|---|---|---|---|
-| **1. Load current syntax before coding** | `ailang prompt` | `prompt_get(part="core")` + `prompt_get(part="reference")` | [Current Prompt](/docs/prompts/current) |
-| **2. X-ray an existing `.ail` file/dir (`<100ms`)** | `ailang inspect --format=agent <path>` | — (local CLI) | [Debugging Guide](/docs/guides/debugging) |
-| **3. Type + effect check (compact agent output)** | `ailang check --format=agent <file.ail>` | `ailang_check` (executor MCP) | [Language Syntax](/docs/reference/language-syntax) |
-| **4. Auto-repair missing `! {Effects}`, `++`, `TC_MATCH_002`** | `ailang check --fix <file.ail>` | — (local CLI / `ailang lsp`) | [LSP & Quick-Fix](/docs/guides/lsp) |
-| **5. Query expected type & bindings at expression** | Put `_?` or `?goal` in code → `ailang check --format=agent` | `ailang_check` | [LSP Typed Holes](/docs/guides/lsp) |
-| **6. Prove `requires`/`ensures` contracts via Z3** | `ailang verify --json <file.ail>` (add `--int-model=int64` for overflow) | — (local CLI) | [Contracts & Z3](/docs/guides/contracts) |
-| **7. Run inline `tests [...]` & property checks** | `ailang test <file.ail>` (or `--package`) | — (local CLI) | [Testing Guide](/docs/guides/testing) |
-| **8. Execute deterministically (interpreter or VM)** | `ailang run --caps IO,FS --bytecode <file.ail>` | `ailang_run` (sandboxed) | [Effects Reference](/docs/reference/effects) |
-| **9. Look up stdlib module exports & signatures** | `ailang docs --list` / `ailang docs std/json` | `stdlib_modules`, `stdlib_module` | [Stdlib Reference](/docs/reference/stdlib) |
-| **10. Find working runnable `.ail` examples** | `ailang examples search "<query>"` | `example_for_concept`, `example_get` | [Examples](/docs/examples) |
-| **11. Inspect JSON module interface & lock packages** | `ailang iface <mod>` / `ailang pkg docs <pkg>` | `docs_search` | [Packages Guide](/docs/guides/packages) |
-| **12. Capture JSONL execution trace for repair** | `ailang run --emit-trace jsonl --quiet --caps IO <file.ail>` | — (local CLI) | [Execution Traces](/docs/guides/traces) |
+- [Claude Code integration](/docs/guides/claude-code-integration) and [hooks](/docs/guides/hooks-setup) cover inbox handoffs and telemetry.
+- [Agent tool policy](/docs/guides/agent-tool-policy) explains how to restrict file access and capabilities in an `ailang_only` harness.
+- [Brain Cache](/docs/guides/brain-cache) and [μRAG](/docs/guides/microrag) help agents retrieve relevant context.
 
-## Agent Repair Loop
+## Call a model from AILANG
 
-```mermaid
-flowchart LR
-    P["1. prompt\nailang prompt"] --> I["2. inspect\nailang inspect --format=agent"]
-    I --> W["3. write\nmodule + types + ! {Effects}"]
-    W --> C["4. check --fix\nailang check --fix / --format=agent"]
-    C -->|"TC_HOLE / fix applied"| W
-    C -->|"0 type/effect errors"| V["5. verify\nailang verify --json"]
-    V -->|"counterexample"| W
-    V -->|"verified"| T["6. test & run\nailang test && ailang run --bytecode"]
-```
-
-## I'm a human configuring an agent
-
-Set up Claude Code, Cursor, Codex, or a confined `ailang_only` harness:
-
-- <Icon name="bot" inline /> **[AILANG vs Agent Frameworks](/docs/guides/ailang-vs-agents)** — why AILANG sits *below* agents as a deterministic semantic substrate.
-- <Icon name="rocket" inline /> **[Agent Integration Guide](/docs/guides/agent-integration)** — 4-step quick start + pre-flight checklist.
-- <Icon name="shield" inline /> **[Agent Tool Policy (`ailang_only`)](/docs/guides/agent-tool-policy)** — no-shell sandbox, `os.Root` confinement, and capability ceilings.
-- <Icon name="wrench" inline /> **[Hooks Setup](/docs/guides/hooks-setup)** & **[Claude Code Integration](/docs/guides/claude-code-integration)** — HTTP telemetry hooks and inbox handoffs.
-- <Icon name="zap" inline /> **[Hosted Docs MCP](/docs/guides/agent-mcp)** — attach `https://mcp.ailang.sunholo.com/mcp/` for version-pinned docs, stdlib, and benchmarks.
-
-## I'm an AI agent reading this directly
-
-- <Icon name="book" inline /> **[Current Teaching Prompt](/docs/prompts/current)** (`{ACTIVE_PROMPT}`) — canonical syntax and idioms.
-- <Icon name="code" inline /> **[`llms.txt`](https://ailang.sunholo.com/llms.txt)** & **[`llms-full.txt`](https://ailang.sunholo.com/llms-full.txt)** — lightweight routing index and full reference corpus.
-- <Icon name="play" inline /> **[The `ai` Effect (`std/ai`)](/docs/guides/ai-effect)** — typed `callJsonResult`, `step`, and `runTools` loops inside AILANG.
-- <Icon name="brain" inline /> **[Brain Cache](/docs/guides/brain-cache)** & **[μRAG](/docs/guides/microrag)** — persistent semantic memory and just-in-time syntax injection.
+See [AILANG and agent frameworks](/docs/guides/ailang-vs-agents) to decide where to put orchestration logic.
+Use the [AI effect](/docs/guides/ai-effect) for typed model calls and tool loops.
 
 ---
 
@@ -427,7 +413,7 @@ Manual MCP config (`streamable-http`):
 }
 ```
 
-See the [Agent MCP guide](/docs/guides/agent-mcp) and [For AI Agents](/docs/start-here/for-ai-agents) for the full tool catalog and task routing table.
+See the [Agent MCP guide](/docs/guides/agent-mcp) and [Agent Integration](/docs/guides/agent-integration#agent-task-routing-table) for the full tool catalog and task routing table.
 
 ---
 
@@ -1539,6 +1525,7 @@ func fetchJson(url: string) -> Result[Json, string] ! {Net} =
 |---|---|
 | `httpGet` / `httpPost` | `string -> string ! {Net}` / `(string, string) -> string ! {Net}` |
 | `httpRequest` / `httpRequestBytes` | Full HTTP with headers, status codes, `Result[HttpResponse, NetError]` |
+| `httpRequestWith` / `httpRequestBytesWith` | Per-request timeout via `{timeoutMs: int}` (clamped to `--net-timeout`) |
 | `--net-allow-domains <list>` | Domain allowlist |
 | `--net-allow-http` / `--net-allow-localhost` / `--net-allow-metadata` | Relax HTTPS-only, loopback (local Ollama), or cloud metadata restrictions |
 | `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY` | Honoured per request (no pinned-IP guarantee for hostnames behind a proxy; `--policy` refuses proxies with `E_NET_PROXY_REFUSED`) |
@@ -1575,7 +1562,7 @@ func runCommand(cmd: string, args: [string]) -> () ! {IO, Process} {
     },
     Err(NotFound(cmd))  => println("not found: ${cmd}"),
     Err(NotAllowed(cmd)) => println("blocked: ${cmd}"),
-    Err(Timeout(ms))    => println("timed out after ${show(ms)}ms"),
+    Err(Timeout(ms, _, _)) => println("timed out after ${show(ms)}ms"),
     Err(_)              => println("other error")
   }
 }
@@ -1585,12 +1572,12 @@ func runCommand(cmd: string, args: [string]) -> () ! {IO, Process} {
 |---|---|
 | `--process-allowlist <bins>` | Exact binary allowlist resolved once via `PATH` at startup; supports subcommand narrowing (`git:status,git:log,gh:pr:list`) |
 | `--process-timeout <dur>` / `--process-max-output <bytes>` | Per-exec wall-clock cap (default `30s`) and output cap (default `10MB`) |
-| `Ok(out)` vs `Err(...)` | `Ok` = process exited (check `out.exitCode`); `Err` = launch failure (`NotFound`, `NotAllowed`, `Timeout`, `OutputLimitExceeded`, `SpawnFailed`) |
-| Worker lifetime | CLI/REPL/engine owners reap child process groups on exit or `cancelProcess` (`ProcessHandle` is owner-scoped) |
+| `Ok(out)` vs `Err(...)` | `Ok` = process exited (check `out.exitCode`; `out.truncated` is `true` if capped by `--process-max-output` or pipe force-closed after `WaitDelay`); `Err` pre-start arms (`NotFound`, `NotAllowed`, `PermissionDenied`, `SpawnFailed`) guarantee the program never executed; post-start arms (`Timeout`, `OutputLimitExceeded`, `AbnormalExit`) carry partial captured `stdout`/`stderr` |
+| Worker lifetime | CLI/REPL/engine owners reap child process groups on exit, SIGTERM/SIGINT, or `cancelProcess` for both `exec`/`execWith` and managed workers (`ProcessHandle` is owner-scoped). SIGKILL/crash/power-loss cleanup is not guaranteed for ordinary runs (only policy-owned groups and registered nested runtimes have containment). A descendant that calls `setsid` or daemonizes leaves the group and is not reaped; that is out of scope (see LIMITATIONS, #2037) |
 
 ### Stream Effect (`std/stream`)
 
-Bidirectional WebSocket, SSE (`sseConnect`, `ssePost`), and multi-source multiplexing (`asyncReadStdinLines`, `asyncExecProcess`, `selectEvents`):
+Bidirectional WebSocket, SSE (`sseConnect`, `ssePost`, `httpStreamPost`, `sseResponse`), and multi-source multiplexing (`asyncReadStdinLines`, `asyncExecProcess`, `selectEvents`):
 
 ```ailang
 module docs/stream_demo
@@ -1718,6 +1705,8 @@ flowchart TD
 
 - **Per-invocation isolation:** Each call pushes a fresh frame; a caller's prior ops do not shrink a callee's `@limit`.
 - **Bubbling charge:** Every op charges the innermost frame **and** all active ancestor frames for that effect (unannotated helpers still spend their caller's budget).
+- **Both engines:** the evaluator and the bytecode VM (`--bytecode`, including `--strict-bytecode`) push the same frame on the same effect context, so a budgeted function runs natively and its errors are identical on either engine. The same holds for `Rand[mode=seeded|crypto]` and `Net[scope=public]` frames.
+- **No tail-call reuse:** a call in tail position from a budgeted (or moded) function keeps the function's frame active, so it is an ordinary nested call. Deep recursion through a budgeted function is therefore bounded by the recursion limit on both engines; keep the budget on a non-recursive wrapper.
 - **Bypass for debugging:** `ailang run --caps IO --no-budgets program.ail`. See [Capability Budgets](/docs/reference/capability-budgets).
 
 ## Effect Patterns & Testing
@@ -2499,10 +2488,11 @@ This follows the same carve-outs as Rust 1.0 ("we reserve the right to fix compi
 
 | Area | Stable | Experimental | Internal | Source of truth |
 |------|-------:|-------------:|---------:|-----------------|
-| Stdlib modules | 17 | 31 | 3 | `std/STABILITY.toml` (module tiers) + `@experimental` (25 functions) → `.stdlib-golden/` |
-| CLI commands | 19 | 23 | 46 | `cmd/ailang` dispatch table → [CLI Reference](/docs/reference/cli) |
-| Package surface | 12 | 9 | 1 | `internal/pkg` manifest + lockfile code |
-| Hosted MCP tools | 24 | 5 | 0 | `mcp_tools/`, `executor_tools/`, `executor_oauth/`, built-in `submit_feedback` |
+| Stdlib modules | 17 | 32 | 3 | `std/STABILITY.toml` (module tiers) + `@experimental` (25 functions) → `.stdlib-golden/` |
+| CLI commands | 19 | 28 | 46 | `cmd/ailang` dispatch table → [CLI Reference](/docs/reference/cli) |
+| Package surface | 12 | 10 | 1 | `internal/pkg` manifest + lockfile code |
+| Hosted MCP tools | 24 | 4 | 0 | `mcp_tools/`, `executor_tools/`, `executor_oauth/`, built-in `submit_feedback` |
+| Error codes | 93 | 0 | 0 | `internal/errors` registry → [`error_codes.json`](#error-codes) |
 
 ## Syntax surface
 
@@ -2515,9 +2505,10 @@ Canonical syntax is defined by `ailang prompt` (`ailang prompt --version-active`
 
 ## Stdlib surface
 
-`make freeze-stdlib` writes `.stdlib-golden/` for top-level `std/*.ail` modules (`make verify-stdlib` checks `49` stdlib interfaces); `std/ai/streaming` and `std/stream/bridge` are subdirectory Experimental modules.
+`make freeze-stdlib` writes `.stdlib-golden/` for top-level `std/*.ail` modules (`make verify-stdlib` checks `50` stdlib interfaces); `std/ai/streaming` and `std/stream/bridge` are subdirectory Experimental modules.
 
-- **Stable contract:** export names, types, class constraints (`"constraints"`), literal-carrying numeric variables (`"literals"`), and effect rows.
+- **Stable contract:** export names, types, class constraints (`"constraints"`), literal-carrying numeric variables (`"literals"`), and effect rows, including the rows of callback parameters (`"type_rows"`, e.g. `mapE`'s `((a)->b!{c},list[a])->list[b]!{c}`).
+- **Enforced in CI:** `make check-stable-surface` compares every Stable export with the goldens at the last final release tag. Removing one, changing its type or effect row, adding a constructor to a Stable type, or lowering its tier fails the build; re-freezing the goldens does not get past it, because the baseline is read from the tag. New exports, new modules and Experimental → Stable pass. A break that is accepted anyway — a soundness fix, for instance — needs an entry in [`stability/overrides.yaml`](https://github.com/sunholo-data/ailang/blob/dev/stability/overrides.yaml) naming the export, the baseline, the reason, the issue and who approved it; the entry expires when the next final release becomes the baseline, and release notes list every entry. The gate itself is an AILANG program, [`tools/stable_surface/`](https://github.com/sunholo-data/ailang/tree/dev/tools/stable_surface): the rules are a pure module with a test per rule, run on every change by the binary being built.
 - **Tier metadata:** module tiers live in [`std/STABILITY.toml`](https://github.com/sunholo-data/ailang/blob/dev/std/STABILITY.toml) and per-function `@experimental` annotations surface in `ailang iface` and `ailang docs`.
 - **`show` guarantee:** `show` is total, deterministic across evaluator and VM, and injective per type without NaN or functions (top-level strings unquoted; nested strings escaped; functions print `<function>`). `std/string.showPreview` is Stable with `std/string` (`…(+N chars)`).
 
@@ -2543,10 +2534,11 @@ Canonical syntax is defined by `ailang prompt` (`ailang prompt --version-active`
 | `std/datetime` | Pure date and time operations | 4 examples |
 | `std/set` | Immutable sets with deterministic order | ⚠ close call — newer (3 examples, 1 benchmark), but its surface mirrors `std/map` |
 
-### Experimental stdlib (31)
+### Experimental stdlib (32)
 
 | Module | Purpose | Why Experimental |
 |--------|---------|------------------|
+| `std/args` | Pure CLI argument parser (`parse`, `usage`, `formatError`) | new in v1.1.0; surface may evolve before promoting to Stable |
 | `std/ai` | AI as a typed effect (`call`, `callJson`, `step`) | surface still changing along with the agent loop (20 examples) |
 | `std/ai/streaming` | Token streaming for configured AI providers | subdirectory module, outside the freeze gate; narrow usage |
 | `std/net` | HTTP client, plus pure `parseUrl` / `parseQuery` | ⚠ close call — widely used (17 examples), but security- and format-sensitive; the `Url` record shape may change |
@@ -2625,11 +2617,13 @@ User packages may still apply Experimental `@deprecated("replacement")` (`TC_DEP
 
 Command tiers match `cmd/ailang/commands.go` and [CLI Reference](/docs/reference/cli) (`make check-cli-docs`). Grouped top-level aliases and compatibility spellings (`ailang install` → `ailang pkg install`) inherit their canonical command's tier.
 
+- **Enforced in CI:** each command's tier lives in code (`cmd/ailang/command_tiers.go`, held equal to the tables below by a test), and `.surface-golden/cli.json` records every command with the spellings that reach it. `make check-stable-surface` fails when a Stable command disappears, loses a spelling (a group alias such as `ailang install`, or a `pkg` verb) or loses its tier, compared with the last final release. **Flags are not gated yet**: `--help` output is not uniform across commands, so a removed flag of a Stable command is caught only by review.
+
 ### Stable CLI (19)
 
 | Command | Listed in | Also accepted | What it does |
 |---------|-----------|---------------|--------------|
-| `check` | top | `ai-check` | Type-check a file or directory; `--verify` adds contract verification |
+| `check` | top | `ai-check` | Type-check every file or directory given; `--verify` adds contract verification |
 | `docs` | top | — | Stdlib module documentation |
 | `help` | top | — | Help for ailang, a group or a command |
 | `init` | top | — | Scaffold a package (`init package`) or web app. ⚠ close call — it writes the Stable manifest; the web-app template may change |
@@ -2652,7 +2646,7 @@ Command tiers match `cmd/ailang/commands.go` and [CLI Reference](/docs/reference
 - **Experimental flags on Stable commands:** `run --bytecode`, `run --policy`, `--ai*` / `--routing-*` / `--allow-routing`, `--budget-report`, resource caps (`--max-memory`, `--net-*`, `--fs-max-bytes`, `--process-allowlist`), `check --format agent`, and `ai-check` JSON report schema (`--no-verify`).
 - **Stable contract behaviour:** `check --verify` exit codes follow [Contracts Guide](/docs/guides/contracts#exit-codes); `ailang run` checks contracts only with `--verify-contracts` (evaluator only; refused with `CTR004` on `--bytecode`).
 
-### Experimental CLI (22)
+### Experimental CLI (28)
 
 | Command | Listed in | Also accepted | Why Experimental |
 |---------|-----------|---------------|------------------|
@@ -2668,6 +2662,12 @@ Command tiers match `cmd/ailang/commands.go` and [CLI Reference](/docs/reference
 | `pkg affected-by` | pkg | — | package coordination over the message plane (which is Experimental) |
 | `pkg notify-upgrade` | pkg | — | package coordination over the message plane |
 | `pkg cascade` | pkg | — | the autonomous upgrade cascade |
+| `pkg checkpoint` | pkg | — | checkpoints for agents sharing one checkout are new (M-PKG-PARALLEL-AGENTS) |
+| `pkg checkpoints` | pkg | — | checkpoint history; new with `pkg checkpoint` |
+| `pkg claim` | pkg | — | advisory package leases are new (M-PKG-PARALLEL-AGENTS) |
+| `pkg release` | pkg | — | advisory package leases are new |
+| `pkg claims` | pkg | — | advisory package leases are new |
+| `pkg commit` | pkg | — | the lease-aware, nested-package-safe commit is new |
 | `messages` | ops | `msg` | Heavily used, still changing |
 | `serve-api` | ops | — | ⚠ close call — the Stable MCP tools are served by it, and published packages deploy with it, but the flags and annotations are still growing (v0.51–v0.55) |
 | `mcp` | ops | — | `ailang mcp check` connector readiness |
@@ -2742,7 +2742,7 @@ The 1.x promise covers manifest and lockfile **format and resolution semantics**
 | Import form | `import pkg/vendor/name/module (…)` resolves strictly via `ailang.lock` |
 | Registry resolution | Default `https://storage.googleapis.com/ailang-registry` (`AILANG_REGISTRY` overrides); published versions are immutable |
 
-### Experimental package surface (9)
+### Experimental package surface (10)
 
 | Surface | Why Experimental |
 |---------|------------------|
@@ -2755,6 +2755,7 @@ The 1.x promise covers manifest and lockfile **format and resolution semantics**
 | `[ai_provider]`, `[extensions]`, `[assets]`, `[smoke]` | extension/provider wiring still changing |
 | `[cascade]` and `pkg cascade` / `notify-upgrade` / `affected-by` | runs over Experimental message plane |
 | `[metadata]` | free-form; no schema promised |
+| `resolve = "checkpoint"`, `[workspace-resolution]`, `ailang.lock/v2`, the checkpoint and lease stores | new for agents sharing one checkout (M-PKG-PARALLEL-AGENTS); store layout may change |
 
 ### Internal package surface (1)
 
@@ -2793,6 +2794,8 @@ Served by `serve-api` over `mcp_tools/`, `executor_tools/`, `executor_oauth/`, a
 
 For **Stable** tools, the promise covers tool name, input schema, hints, and response envelope (`{served_for, data}` / `{ok, exit_code, stdout, stderr, truncated}` / `ailang_check`'s `verification` field).
 
+- **Enforced in CI:** `.surface-golden/mcp.json` records each tool as `tools/list` returns it from the three deployments (docs, IAM executor, OAuth executor): its parameters and their types, which are required, its hints, and which deployments list it. A tool is Experimental when its export carries `@experimental`. `make check-stable-surface` fails when a Stable tool disappears or leaves a deployment, loses or re-types a parameter, gains a required one, changes its hints or loses its tier. New tools, new optional parameters and relaxed requirements pass. Descriptions may change. The response envelope is covered by the tools' own tests, not by this gate.
+
 ### Stable MCP tools (24)
 
 | Tool | Source | What it does |
@@ -2822,7 +2825,7 @@ For **Stable** tools, the promise covers tool name, input schema, hints, and res
 | `roadmap` | `mcp_tools/design.ail` | ⚠ close call — as above |
 | `executor_whoami` | `executor_oauth/oauth.ail` | ⚠ close call — the signed-in account, served only on `/mcp/connect/` at `executor.ailang.sunholo.com` |
 
-### Experimental MCP tools (5)
+### Experimental MCP tools (4)
 
 | Tool | Source | Why Experimental |
 |------|--------|------------------|
@@ -2830,6 +2833,12 @@ For **Stable** tools, the promise covers tool name, input schema, hints, and res
 | `benchmarks_for_model` | `mcp_tools/benchmarks.ail` | ⚠ close call — as above |
 | `benchmarks_compare` | `mcp_tools/benchmarks.ail` | ⚠ close call — as above |
 | `submit_feedback` | built-in (`internal/apiserver/feedback_tool.go`) | ⚠ close call — the only write tool; rate-limited, and egress depends on deployment configuration |
+
+## Error codes
+
+Every code in the error registry (`internal/errors`, published as `error_codes.json` with each release) is Stable: in 1.x a code is never removed and never moves to another category, so a CI script or an agent that matches on `PAR001` or `IMP010` keeps working. New codes may be added. A code's summary, fix hint and message text are wording and may change.
+
+- **Enforced in CI:** `.surface-golden/error_codes.json` records every code with its category, and `make check-stable-surface` fails when one is removed or recategorised compared with the last final release.
 
 ## Support Window
 
@@ -2920,7 +2929,7 @@ The visible top level: what `ailang --help` lists.
 
 | Command | Also accepted | What it does |
 |---|---|---|
-| `ailang check` | `ailang ai-check` | Type-check a file or directory (--verify adds contract verification) |
+| `ailang check` | `ailang ai-check` | Type-check files or directories (--verify adds contract verification) |
 | `ailang docs` | — | Show stdlib module documentation (--list to enumerate) |
 | `ailang eval` | — | Benchmarks: run one, or a subcommand (suite, report, elo, ...) |
 | `ailang examples` | — | Search and explore working code examples |
@@ -2956,7 +2965,7 @@ Reachable as `ailang dev <command>` and, unchanged, as `ailang <command>`.
 | `ailang dev editor` | `ailang editor` | Install editor syntax highlighting (vscode, vim, neovim) |
 | `ailang dev export-training` | `ailang export-training` | Export traces as AI training data |
 | `ailang dev generate-extension-registry` | `ailang generate-extension-registry` | Emit the static extension dispatch file from [extensions] |
-| `ailang dev inspect` | `ailang inspect` | Semantic module X-ray (types, signatures, effects, contracts, calls) |
+| `ailang dev inspect` | `ailang inspect` | Semantic module X-ray (types, signatures, effects, contracts, calls; --state: implicit state machines) |
 | `ailang dev micro-rag` | `ailang micro-rag`, `ailang microrag`, `ailang urag` | Micro-RAG index and retrieval operations |
 | `ailang dev pi` | `ailang pi` | Manage pi extensions (install, uninstall, status) |
 | `ailang dev policy-check` | `ailang policy-check` | Evaluate a policy program against its cases |
@@ -3193,7 +3202,7 @@ reviewBy: 2027-05-26
 
 ## Capability & Cliff Matrix
 
-| Area / Construct | Measured Behavior (`v0.64.1`) | Workaround / Guard |
+| Area / Construct | Measured Behavior (`v1.0`) | Workaround / Guard |
 |---|---|---|
 | **`int` wrap vs `verify --int-model=int64`** | Runtime `int` wraps at signed 64-bit (`9223372036854775807 + 1 == -9223372036854775808`). `ailang verify` defaults to unbounded Z3 `Int` (emitting an `int_overflow` caveat note); `--int-model=int64` promotes overflow to `VIOLATION`. | Pass `ailang verify --int-model=int64` or bound inputs in `requires`. |
 | **Non-tail recursion (~5 KB/frame) & depth cap** | `ailang run` caps recursion at `10,000` levels/frames by default (`RT_REC_003` on evaluator, `stack overflow` on VM). Non-tail recursion allocates ~5 KB/frame (evaluator hops goroutines every `131,072` levels). | Use tail recursion (constant depth) or `std/list` (`map`, `foldl`, `takeMap`), or pass `--max-recursion-depth N`. |
@@ -3205,9 +3214,8 @@ reviewBy: 2027-05-26
 | **No ad-hoc user typeclasses** | Built-in classes (`Num`, `Eq`, `Ord`, `Show`, `Fractional`) and `deriving (Eq, Json)` work; user `class`/`instance` definitions, explicit constraints (`Num a => ...`), and higher-kinded type params (`m[int]`, `PAR_TYPE_PARAM_APPLIED`) are unsupported. | Pass explicit record-of-functions dictionaries or use ADTs. |
 | **Type size & WASM checker budgets** | `check` rejects types >`65,536` nodes / `1,000` depth (`TC_TYPE_SIZE_001`) or excessive alias expansion work (`TC_TYPE_WORK_001`). Browser WASM adds a `2 s` wall-clock type-check budget (`ailangSetTypeCheckBudget` adjusts; CLI unaffected). | Extract helper functions or nominal ADTs for huge record/match chains; flatten nested matches. |
 | **Syntax & stdlib constraints** | Multi-statement `if`/`else` branches require `{ ... }`; `let x = expr?` works on `let` bindings along a `Result`/`Option` return spine (`PAR_TRY_LET_ONLY` elsewhere); no Y-combinator/infinite types (`TC004`); no typed quasiquotes or CSP channels; `std/regex` uses RE2 (no backreferences/lookaround); `std/json` integers outside int64 decode as `JNumber(float)`; `std/terminal` native keys are macOS/Linux only. | Wrap multi-statement `else` in `{ ... }`; use `"${expr}"` interpolation; keep >53-bit JSON IDs as strings. |
-| **Z3 `requires` at callers with no `ensures`** | `ailang verify` checks a callee's `requires` at every call, including calls in helpers, and reports a break as `requires_violation`. In a caller with no `ensures` (an uncontracted export, or a `requires`-only function) the break is an advisory `requires_violation` note on that function's row: the exit status is unchanged unless you pass `--strict`, which makes it a violation. Effectful or otherwise unencodable callers are still an unchecked boundary (`requires_callees` without `requires_checked` in `--json`). | Add a `requires` that implies the callee's, run with `--strict`, or run `ailang run --verify-contracts` (evaluator only) to check the boundary at runtime. |
-| **Undeterminable callback effects (`TC_CALLBACK_ROW_001`)** | Two effect-correct shapes are rejected with `TC_CALLBACK_ROW_001` ("cannot determine the effects of the call"): a function literal written with an effect variable (`func(x: int) -> int ! {e} { x + 1 }`) handed to a function that calls it (#2324), and a record, list or tuple of closures whose arrow types carry no written effect row (`{lower: [float -> float]}`) handed to a function (#2314). The checker cannot yet tell that such a row is unconstrained, and guessing `{}` was measured to hide effects, so it rejects instead. #2542 carried contract tails in an arrow's latent row; carrying parameter tails there too would lift this (#2324, #2314). | Give the literal a closed row (`! {}`, or the effects it performs such as `! {IO}`) or leave its effects unannotated; write the row on the stored arrow types (`[float -> float ! {}]`), declaring any effects on the functions that call them. |
-| **Static effect checking of forwarded callbacks** | `ailang check` can accept a function whose callback performs effects the function does not declare, when the callback is forwarded instead of called. Two shapes are known: a function literal that passes its own `! {e}` callback parameter on inside a list or record (#2551), and an unannotated callback parameter that returns a function the caller supplies (`mk: () -> (int -> int)`, #2557). Concrete contracts (`! {IO}`) are charged at every caller-supplied position since #2542; these two shapes use an effect variable or no row at all. The runtime capability gate still refuses the undeclared effect, so the program fails under `--caps` rather than performing it. | Write a concrete effect row on the callback type (`g: int -> int ! {IO}`, `mk: () -> (int -> int ! {IO})`) so the checker charges it, and run with the narrowest `--caps` the program needs. |
+| **Z3 `requires` at callers with no `ensures`** | `ailang verify` checks a callee's `requires` at every call, including calls in helpers, and reports a break as `requires_violation`. In a caller with no `ensures` (an uncontracted export, or a `requires`-only function) the break is an advisory `requires_violation` note on that function's row: the exit status is unchanged unless you pass `--strict`, which makes it a violation. Effectful or otherwise unencodable callers (including one that mixes a record with bitwise operators, outside the scalar-only 64-bit mode) are still an unchecked boundary, but `verify` names each one as `CALLS NOT CHECKED` with the reason (a `requires_unchecked` note; `uncontracted_requires_unchecked` in `check --verify`). | Add a `requires` that implies the callee's, run with `--strict`, or run `ailang run --verify-contracts` (evaluator only) to check the boundary at runtime. |
+| **Undeterminable callback effects (`TC_CALLBACK_ROW_001`)** | Combining two distinct explicitly declared effect-row variables in a single unannotated callback argument (e.g. passing `(f, g)` with `! {e1}` and `! {e2}` into a single tuple parameter) is rejected with `TC_CALLBACK_ROW_001` ("cannot determine the effects of the call") rather than guessing `{}` (#616). | Give the callee an explicit effect-row parameter or unify the callbacks under one effect variable. |
 | **Nominal record `Eq` (`rc.1`)** | `==` on a record type needs that type's own `deriving (Eq)`; an imported type with the same bare name no longer lends its `Eq` (`SOUND-1`), so a record holding a function field is rejected at check time (`No instance for Eq`) instead of crashing at runtime. | Add `deriving (Eq)` when every field supports `Eq`; compare the relevant fields otherwise. |
 | **Pipe `_` placeholder (`rc.1`)** | `x \|> f` still feeds a unary `f` and `5 \|> makeAdder(1)` still calls the curried result; `xs \|> filter(p, _)` puts the left side at one explicit `_` argument. Two or more `_` in one stage fail with `TC_PIPE_001`; `_?` stays a typed hole. | Wrap extra uses in a lambda: `xs \|> (\ys. zipWith(f, ys, ys))`. |
 | **Policy confinement residuals (`--policy`)** | Confined execution covers mediated effects (`IO`, `FS`, `Net`, `Clock`, `Rand`, `Stream`). CPU/RAM limits require containers/cgroups; HTTP proxies (`E_NET_PROXY_REFUSED`) and loopback/metadata are refused in restricted mode; `std/ai` HTTP bypasses `Net` pinning (spend capped by `[budgets] AI`); Windows/WASM lack restricted process teardown. | Run untrusted workers in a container/cgroup (`AILANG_EVAL_MAX_RSS`), use `trusted_host` for local Ollama, and set `fs_deny_write` on supply-chain files. |
@@ -5752,8 +5760,9 @@ export func main() -> () ! {IO} {
   println(show(A.get(g2, 0)));  -- 1: the later write to index 0 wins
   let byName = M.fromList(map(\i. ("k${show(i)}", i), range(0, 100)));
   println(show(M.lookup(byName, "k42")));  -- Some(42)
-  match mapAccumL(\s x. (s + x, s + x), 0, [1, 2, 3]) {
-    (prefix, total) => println("${show(prefix)} ${show(total)}")  -- [1, 3, 6] 6
+  -- f(state, x) returns (output, newState)
+  match mapAccumL(\s x. (s, s + x), 0, [1, 2, 3]) {
+    (priorSums, total) => println("${show(priorSums)} ${show(total)}")  -- [0, 1, 3] 6
   }
 }
 ```

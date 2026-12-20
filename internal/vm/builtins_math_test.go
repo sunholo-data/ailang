@@ -38,10 +38,14 @@ func TestVMStdMathUsesPortableBits(t *testing.T) {
 		want func(float64) float64
 	}{
 		{"exp", builtinMathExp, mathx.Exp}, {"log", builtinMathLog, mathx.Log},
-		{"log10", builtinMathLog10, mathx.Log10}, {"sin", builtinMathSin, mathx.Sin},
-		{"cos", builtinMathCos, mathx.Cos}, {"tan", builtinMathTan, mathx.Tan},
-		{"asin", builtinMathAsin, mathx.Asin}, {"acos", builtinMathAcos, mathx.Acos},
-		{"atan", builtinMathAtan, mathx.Atan},
+		{"log10", builtinMathLog10, mathx.Log10},
+		{"expm1", builtinMathExpm1, mathx.Expm1}, {"log1p", builtinMathLog1p, mathx.Log1p},
+		{"sin", builtinMathSin, mathx.Sin}, {"cos", builtinMathCos, mathx.Cos},
+		{"tan", builtinMathTan, mathx.Tan}, {"asin", builtinMathAsin, mathx.Asin},
+		{"acos", builtinMathAcos, mathx.Acos}, {"atan", builtinMathAtan, mathx.Atan},
+		{"sinh", builtinMathSinh, mathx.Sinh}, {"cosh", builtinMathCosh, mathx.Cosh},
+		{"tanh", builtinMathTanh, mathx.Tanh}, {"asinh", builtinMathAsinh, mathx.Asinh},
+		{"acosh", builtinMathAcosh, mathx.Acosh}, {"atanh", builtinMathAtanh, mathx.Atanh},
 	}
 	in := vmMathInputs(4000)
 	for _, f := range unary {

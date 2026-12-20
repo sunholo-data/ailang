@@ -1,11 +1,10 @@
-# Triage mission dashboard — 2026-11-28
+# Triage dashboard · 20 December 2026
 
-- Level 1. Iteration 63. Queue-change cadence. Release `v1.0.0-rc.1`.
-- 10 pending cards, 5 open PRs, 84 open issues. Selected 84 of 92 eligible groups.
-- [CI passed on a07d8b695](https://github.com/sunholo-data/ailang/actions/runs/46165831380). [SonarCloud failed](https://github.com/sunholo-data/ailang/runs/141047790554) at 11.8% new-code coverage against 80%. First observed red was 79.5% on `2e583399d`, after a green `66c9a86aa`. SonarCloud is outside the five required checks. CI and coverage owners need the pinned analysis’s coverage inputs and per-file breakdown before attributing the drop.
-- 9 of 84 queue reports independently adjudicated (3 dissents). 35/35 comparable, independently concurred historical predictions agreed over 14 days. No disagreements. Nineteen terminal outcomes were newly observed. Active cards without a matching terminal event were outside this score.
-- D-TRIAGE-82 remains open for publication of the previously reported attended option A. PR #2429 closed unmerged. #1862 is closed and #2097 remains on hold for separate execution authorization. #2491 remains held for conflicting acceptance evidence (Position 3 perft depth 2, 191 vs 264, and unchecked design criteria).
-- D-TRIAGE-83 is moot after Mark merged #2485. The plan card is no longer pending.
-- Closed [the Sprint 4 planning issue](https://github.com/sunholo-data/ailang/issues/2484#issuecomment-7244275012) after independent concurrence and a fresh T2 check. Added needs-decision to #2322 after independent concurrence. Zero approvals, rejections, merges, implementation dispatches or attestations. The landed-card dry run returned zero candidates.
-- Eight pending cards lack an open PR in this repository. One orphaned approval record.
-- [Bookkeeping issue](https://github.com/sunholo-data/ailang/issues/2453). $0.03590994 metered across the independent lanes.
+Level 1 · iteration 104 · release v1.1.0 · [Current thread](https://github.com/sunholo-data/ailang/issues/2800) · [Review evidence](https://github.com/sunholo-data/ailang/issues/2800#issuecomment-7884817766)
+
+- [Windows CI failed](https://github.com/sunholo-data/ailang/actions/runs/50578380099/job/156065904937) at 9fad89efd. The stream test measured 716.4 ms against 200 ms. The [existing design](planned/v1_1_0/m-windows-first-chunk-latency-flake.md) covers the failure. Implementation is pending.
+- Of 72 core issues, 71 have verdicts under seven days old and one is our thread. Both core PRs are mission records or sibling work. All nine pending cards have sibling PRs. Six exceed 48 hours and none has green checks. One separate approval record is missing.
+- Nine decisions await Mark in [record PR 2849](https://github.com/sunholo-data/ailang/pull/2849). Keep Packages 215 for validation. Its proposed Firestore hash matches current source. For Parse 232 prefer D-TRIAGE-131 B because the version constraint remains absent on main.
+- The independent judge concurred on ten queue items. Predictions matched 36 of 59 settled outcomes in 14 days. No approvals, rejections, merges or attestations.
+- Next, check Windows CI, replies, changed heads and aging issues. Hold fleet acknowledgements until this record reaches dev.
+- The driver checks every 12 hours. Codex verified and Sonnet judged on subscription lanes. Metered spend was $0.

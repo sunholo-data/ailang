@@ -65,6 +65,15 @@ type InferenceContext struct {
 	// openedLambdaTails are fresh tails given to unannotated closed lambda rows
 	// (#1958 F-B); see typechecker_lambda_open.go.
 	openedLambdaTails map[string]bool
+	// openedSchemeRows maps a local scheme to its quantified RowVars that came
+	// from openedLambdaTails so each instantiation tracks its fresh tail (#2404).
+	openedSchemeRows map[*Scheme]map[string]bool
+	// writtenRowOwners tracks effect-row variables written in lambda parameter
+	// annotations so closeOpenedLambdaTails never silently closes them (#2404, #2521).
+	writtenRowOwners map[string]bool
+	// literalEffectTails are unowned, non-parameter effect-row tails declared on
+	// inline function literals (#2324, #2544, M-EFFECT-CALLBACK-TAIL-OWNERSHIP).
+	literalEffectTails map[string]bool
 	// pendingCtorVars: variables an open constructor choice depends on, as of
 	// the last SolveConstraints; withheld from let-generalisation (ambiguous_ctor.go).
 	pendingCtorVars map[string]bool
@@ -85,9 +94,12 @@ type InferenceContext struct {
 	// constraints is append-only, so equalities and decided deferred constraints
 	// in constraints[:solvedIdx] are folded into solvedSub once and extended
 	// incrementally on subsequent SolveConstraints calls.
-	solvedSub     Substitution
-	solvedIdx     int
-	solvedPending []*fieldAccess
+	solvedSub        Substitution
+	solvedIdx        int
+	solvedPending    []*fieldAccess
+	classIndices     []int             // indices into constraints that are ClassConstraint
+	classScanIdx     int               // next constraints index to scan for classIndices
+	unsolvedClassBuf []ClassConstraint // scratch buffer reused across SolveConstraints calls (#2361)
 	// extraSub holds disjoint substitutions produced by isolated child contexts
 	// (e.g., split fully-annotated LetRec bindings) so the enclosing declaration
 	// applies them to CoreTI and applicationEffects once at finalization.

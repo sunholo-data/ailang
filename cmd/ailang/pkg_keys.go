@@ -59,7 +59,7 @@ func pkgKeyCreate(args []string) error {
 	note := fs.String("note", "", "free-text note")
 	var scopes multiFlag
 	fs.Var(&scopes, "scope", "package glob this key may write (repeatable)")
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		return err
 	}
 	if *owner == "" || len(scopes) == 0 {

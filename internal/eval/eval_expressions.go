@@ -161,6 +161,9 @@ func (e *CoreEvaluator) evalCoreDispatch(expr core.CoreExpr, tail bool) (Value, 
 	case *core.Intrinsic:
 		return e.evalIntrinsic(n)
 
+	case *core.Forall:
+		return e.evalCoreForall(n)
+
 	default:
 		return nil, fmt.Errorf("core evaluation not implemented for %T", expr)
 	}
@@ -601,4 +604,71 @@ func (e *CoreEvaluator) evalCoreIf(ifExpr *core.If, tail bool) (Value, error) {
 		return e.evalCoreT(ifExpr.Then, tail)
 	}
 	return e.evalCoreT(ifExpr.Else, tail)
+}
+
+// maxForallIterations guards runtime evaluation of bounded forall quantifiers
+// against non-terminating or OOM-inducing ranges (e.g. 0..1000000000).
+const maxForallIterations = 100000
+
+// evalCoreForall evaluates a bounded universal quantifier:
+//
+//	forall i: lo..hi => body
+//
+// Matches the SMT-LIB encoding in internal/smt/codegen_quantifier.go:
+// half-open integer range [lo, hi), bounds evaluated in the outer lexical
+// environment, short-circuiting false on the first counterexample.
+// Vacuous ranges (lo >= hi) evaluate to true.
+func (e *CoreEvaluator) evalCoreForall(fa *core.Forall) (Value, error) {
+	loVal, err := e.evalCore(fa.Lo)
+	if err != nil {
+		return nil, err
+	}
+	loInt, ok := loVal.(*IntValue)
+	if !ok {
+		return nil, fmt.Errorf("forall lower bound must be int, got %T", loVal)
+	}
+
+	hiVal, err := e.evalCore(fa.Hi)
+	if err != nil {
+		return nil, err
+	}
+	hiInt, ok := hiVal.(*IntValue)
+	if !ok {
+		return nil, fmt.Errorf("forall upper bound must be int, got %T", hiVal)
+	}
+
+	lo, hi := loInt.Value, hiInt.Value
+	if lo >= hi {
+		return &BoolValue{Value: true}, nil
+	}
+
+	// Compute span via unsigned subtraction to avoid signed overflow when
+	// lo < 0 and hi > 0 (e.g. math.MinInt..math.MaxInt).
+	span := uint64(hi) - uint64(lo)
+	if span > maxForallIterations {
+		return nil, fmt.Errorf("forall range %d..%d (%d iterations) exceeds runtime limit of %d", lo, hi, span, maxForallIterations)
+	}
+
+	oldEnv := e.env
+	defer func() { e.env = oldEnv }()
+
+	for i := lo; i < hi; i++ {
+		childEnv := oldEnv.NewChildEnvironment()
+		childEnv.Set(fa.Var, &IntValue{Value: i})
+		e.env = childEnv
+
+		bodyVal, err := e.evalCore(fa.Body)
+		if err != nil {
+			return nil, err
+		}
+		boolVal, ok := bodyVal.(*BoolValue)
+		if !ok {
+			return nil, fmt.Errorf("forall body must evaluate to bool, got %T", bodyVal)
+		}
+		if !boolVal.Value {
+			return &BoolValue{Value: false}, nil
+		}
+	}
+
+	return &BoolValue{Value: true}, nil
 }

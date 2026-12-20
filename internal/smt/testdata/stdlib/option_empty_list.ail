@@ -1,0 +1,34 @@
+module option_empty_list
+import std/json (Json, JNumber, getArray)
+import std/list (map, length)
+import std/option (getOrElse)
+
+pure func asInt(j: Json) -> int = match j {
+  JNumber(_) => 1,
+  _ => 0
+}
+
+export pure func firstLen(doc: Json) -> int
+ensures { result >= 0 } {
+  let xs = map(asInt, getOrElse(getArray(doc, "k"), [])) in
+  0
+}
+
+export pure func mappedLen(doc: Json) -> int
+ensures { result >= 0 } {
+  let xs = map(asInt, getOrElse(getArray(doc, "k"), [])) in
+  length(xs)
+}
+
+export pure func mappedLenLetEmpty(doc: Json, b: bool) -> int
+ensures { result >= 0 } {
+  let empty = [] in
+  let xs = if b then getOrElse(getArray(doc, "k"), empty) else [] in
+  length(map(asInt, xs))
+}
+
+export pure func mappedLenBad(doc: Json) -> int
+ensures { result > 0 } {
+  let xs = map(asInt, getOrElse(getArray(doc, "k"), [])) in
+  length(xs)
+}

@@ -48,6 +48,12 @@ type Request struct {
 	// MaxTokens is the maximum number of response tokens (0 = provider default)
 	MaxTokens int
 
+	// MaxTokensExplicit records that MaxTokens came from an explicit caller or
+	// operator cap (--ai-max-tokens, AILANG_AI_MAX_TOKENS, WithExplicitMaxTokens)
+	// rather than a handler or model-registry default, so provider floors (such
+	// as Ollama's 16384 thinking floor) honor it verbatim even below the floor.
+	MaxTokensExplicit bool
+
 	// ReasoningEffort controls per-call reasoning/thinking-token spend
 	// (M-AI-REASONING-EFFORT, v0.31.0). Valid values are "", "off", "low",
 	// "medium", and "high". Empty preserves the provider's current request body
@@ -455,6 +461,9 @@ type Response struct {
 	//   "tool_calls"  — model emitted tool calls; loop driver should dispatch
 	//   "length"      — truncated by max_tokens
 	//   "error"       — provider-side error after partial response
+	// Provider refusals and content_filter blocks are NOT returned as a
+	// Response with FinishReason="error"; Step/StreamStep surface them as a
+	// typed, non-retryable *AIError with Code=CodeContentFilter.
 	// Empty on legacy Generate responses (back-compat).
 	FinishReason string
 

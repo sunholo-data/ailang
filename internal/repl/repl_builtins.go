@@ -24,8 +24,7 @@ func (r *REPL) newElaborator() *elaborate.Elaborator {
 	elaborator := elaborate.NewElaborator()
 	elaborator.AddBuiltinsToGlobalEnv()
 	// A name the session bound shadows a builtin of the same name, as a
-	// local `let` does (see Elaborator.ShadowGlobal; a file's top-level func
-	// does not, currently).
+	// local `let` or a file's top-level declaration does.
 	for name := range r.sessionNames {
 		elaborator.ShadowGlobal(name)
 	}

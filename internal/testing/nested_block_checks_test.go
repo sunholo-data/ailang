@@ -166,21 +166,54 @@ func TestHarnessPrintsInterpolationsHygienically(t *testing.T) {
 
 // TestNestedChecks_UnreadableHoleUnderLocalShow: a hole the lexer cannot read
 // back (a brace or quote spelled as an escape two holes deep) is printed in
-// call form. That runs correctly when nothing can capture the call, and is
-// refused with one clear error when the body binds `show` or `concat_String`.
+// call form. That runs correctly when nothing in scope can capture the call,
+// and is refused with one clear error when `show` or `concat_String` is in
+// scope at the interpolation (including R6 for local `concat_String`).
 func TestNestedChecks_UnreadableHoleUnderLocalShow(t *testing.T) {
 	body := "  let r = \"abc\";\n  \"x${show(\"a${concat_String(r, \"\\x7d\")}b\")}y\" == \"xaabc}by\"\n"
 	plain := "module m\n\ntest \"t\" {\n" + body + "}\n"
-	bound := "module m\n\ntest \"t\" {\n  let show = \\x. \"1\";\n" + body + "}\n"
+	boundShow := "module m\n\ntest \"t\" {\n  let show = \\x. \"1\";\n" + body + "}\n"
+	boundConcat := "module m\n\ntest \"t\" {\n  let concat_String = func(a: string, b: string) -> string { \"X\" };\n" + body + "}\n"
+	boundInMatchArm := "module m\n\ntest \"t\" {\n  let r = \"abc\";\n  let res = match Some(\"1\") {\n    Some(show) => \"x${show(\"a${concat_String(r, \"\\x7d\")}b\")}y\",\n    None => \"\"\n  };\n  res == \"xaabc}by\"\n}\n"
 	for _, bytecode := range []bool{false, true} {
 		if res := runEngine(t, writeEngineSource(t, "m.ail", plain), bytecode, false, 0); res.PassedTests != 1 {
 			t.Fatalf("bytecode=%v: an unreadable hole with no local show must run and pass: %s", bytecode, firstFailureError(res))
 		}
-		res := runEngine(t, writeEngineSource(t, "m.ail", bound), bytecode, false, 0)
-		errText := firstFailureError(res)
-		if res.FailedTests != 1 || !strings.HasPrefix(errText, "the test harness cannot run this body: the interpolation hole") ||
-			!strings.Contains(errText, "`show` (bound at") {
-			t.Fatalf("bytecode=%v: want one clear harness error, got: %s", bytecode, errText)
+		for name, tc := range map[string]struct{ src, want string }{
+			"local show":          {boundShow, "`show` (bound at"},
+			"local concat_String": {boundConcat, "`concat_String` (bound at"},
+			"match arm show":      {boundInMatchArm, "`show` (bound at"},
+		} {
+			res := runEngine(t, writeEngineSource(t, "m.ail", tc.src), bytecode, false, 0)
+			errText := firstFailureError(res)
+			if res.FailedTests != 1 || !strings.HasPrefix(errText, "the test harness cannot run this body: the interpolation hole") ||
+				!strings.Contains(errText, tc.want) {
+				t.Fatalf("%s, bytecode=%v: want one clear harness error mentioning %s, got: %s", name, bytecode, tc.want, errText)
+			}
+		}
+	}
+}
+
+// TestNestedChecks_UnrelatedShowOrConcatNotRefused: an unrelated binder named
+// `show` or `concat_String` that is NOT in scope at an unreadable interpolation
+// hole must not cause the test body to be refused (#2562 item 3).
+func TestNestedChecks_UnrelatedShowOrConcatNotRefused(t *testing.T) {
+	body := "  let r = \"abc\";\n  \"x${show(\"a${concat_String(r, \"\\x7d\")}b\")}y\" == \"xaabc}by\"\n"
+	cases := map[string]string{
+		"unrelated show lambda":          "module m\n\ntest \"t\" {\n  let g = \\show. 1;\n" + body + "}\n",
+		"unrelated concat_String lambda": "module m\n\ntest \"t\" {\n  let g = \\concat_String. 1;\n" + body + "}\n",
+		"show bound after interpolation": "module m\n\ntest \"t\" {\n  let r = \"abc\";\n  let ok = \"x${show(\"a${concat_String(r, \"\\x7d\")}b\")}y\" == \"xaabc}by\";\n  let show = \\x. \"1\";\n  ok\n}\n",
+		"other match arm binds show":     "module m\n\ntest \"t\" {\n  let r = \"abc\";\n  let _unused = match Some(1) { Some(show) => show, None => 0 };\n  \"x${show(\"a${concat_String(r, \"\\x7d\")}b\")}y\" == \"xaabc}by\"\n}\n",
+	}
+	for name, src := range cases {
+		for _, bytecode := range []bool{false, true} {
+			t.Run(name, func(t *testing.T) {
+				res := runEngine(t, writeEngineSource(t, "m.ail", src), bytecode, false, 0)
+				if res.PassedTests != 1 || res.FailedTests != 0 {
+					t.Fatalf("bytecode=%v: unrelated binder must not refuse unreadable hole: %d passed, %d failed: %s",
+						bytecode, res.PassedTests, res.FailedTests, firstFailureError(res))
+				}
+			})
 		}
 	}
 }

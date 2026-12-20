@@ -31,7 +31,7 @@ func chainsReconcileCommand() {
 	apply := fs.Bool("apply", false, "actually write; without it this is a dry run")
 	reason := fs.String("reason", observatory.AbandonReasonPreFix, "reason recorded on each abandoned chain")
 	limit := fs.Int("limit", 0, "stop after N chains (0 = no limit)")
-	_ = fs.Parse(os.Args[3:])
+	_ = parseNormalizedFlags(fs, os.Args[3:])
 
 	ctx := context.Background()
 	backend, closeBackend, err := openChainsReadBackend(ctx, *remote)

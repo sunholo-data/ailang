@@ -67,6 +67,34 @@ func ttsPrompt(text, style string) string {
 
 // Speech implements ai.SpeechProvider.
 func (c *Client) Speech(ctx context.Context, req *ai.SpeechRequest) ([]byte, error) {
+	result, _, err := c.callSpeech(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return extractPCM(result)
+}
+
+// SpeechWithUsage implements ai.SpeechUsageProvider, returning PCM alongside
+// Gemini's usageMetadata token counts and the resolved TTS model (#2603).
+func (c *Client) SpeechWithUsage(ctx context.Context, req *ai.SpeechRequest) (*ai.SpeechResult, error) {
+	result, resolvedModel, err := c.callSpeech(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	pcm, err := extractPCM(result)
+	if err != nil {
+		return nil, err
+	}
+	return &ai.SpeechResult{
+		PCM:          pcm,
+		InputTokens:  result.UsageMetadata.PromptTokenCount,
+		OutputTokens: result.UsageMetadata.CandidatesTokenCount,
+		Model:        resolvedModel,
+		Voice:        req.Voice,
+	}, nil
+}
+
+func (c *Client) callSpeech(ctx context.Context, req *ai.SpeechRequest) (*generateResponse, string, error) {
 	body := ttsRequest{
 		Contents: []content{{Role: "user", Parts: []part{{Text: ttsPrompt(req.Text, req.Style)}}}},
 		GenerationConfig: ttsGenerationConfig{
@@ -79,15 +107,16 @@ func (c *Client) Speech(ctx context.Context, req *ai.SpeechRequest) ([]byte, err
 	}
 	jsonBody, err := json.Marshal(body)
 	if err != nil {
-		return nil, ai.NewProviderError("gemini", 0, "failed to marshal speech request", err)
+		return nil, "", ai.NewProviderError("gemini", 0, "failed to marshal speech request", err)
 	}
-	url, err := c.buildURL(c.speechModel(req.Model))
+	resolvedModel := c.speechModel(req.Model)
+	url, err := c.buildURL(resolvedModel)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	headers, err := c.authHeaders()
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	var result generateResponse
 	if _, err := ai.DoJSON(ctx, ai.JSONCall{
@@ -97,9 +126,9 @@ func (c *Client) Speech(ctx context.Context, req *ai.SpeechRequest) ([]byte, err
 		Headers:  headers,
 		Body:     jsonBody,
 	}, &result); err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	return extractPCM(&result)
+	return &result, resolvedModel, nil
 }
 
 // extractPCM returns the concatenated audio parts, refusing anything that is

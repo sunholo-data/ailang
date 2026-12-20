@@ -3,6 +3,8 @@
 package effects
 
 import (
+	"errors"
+	"io/fs"
 	"os/exec"
 	"strings"
 )
@@ -38,6 +40,9 @@ func (pc *ProcessContext) Authorize(cmdName string, args []string) (string, *Pro
 	if !pc.HasAllowlist {
 		resolved, err := exec.LookPath(cmdName)
 		if err != nil {
+			if errors.Is(err, fs.ErrPermission) {
+				return "", &ProcessDenial{Ctor: "PermissionDenied", Detail: cmdName}
+			}
 			return "", &ProcessDenial{Ctor: "NotFound", Detail: cmdName}
 		}
 		return resolved, nil
@@ -82,10 +87,14 @@ func triedWords(args []string, longest int) []string {
 
 // Error renders the denial the way the Go-error exec paths report it.
 func (d *ProcessDenial) Error() string {
-	if d.Ctor == "NotFound" {
+	switch d.Ctor {
+	case "NotFound":
 		return "command not found: " + d.Detail
+	case "PermissionDenied":
+		return "permission denied: " + d.Detail
+	default:
+		return "command not allowed: " + d.Detail
 	}
-	return "command not allowed: " + d.Detail
 }
 
 func hasPrefix(args, chain []string) bool {

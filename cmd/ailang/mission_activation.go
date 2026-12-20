@@ -79,7 +79,7 @@ func parseActivationOptions(args []string, out io.Writer) (o activationOptions, 
 			seen[key] = true
 		}
 	}
-	if err = fs.Parse(args[2:]); err != nil {
+	if err = parseNormalizedFlags(fs, args[2:]); err != nil {
 		return o, err
 	}
 	if fs.NArg() != 0 || !activationID.MatchString(o.operation) || o.verb == "run" && (o.work == "" || o.binding == "") {

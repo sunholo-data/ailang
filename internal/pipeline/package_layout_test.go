@@ -130,3 +130,89 @@ func TestValidateModulePath_SingleFileInsidePackage(t *testing.T) {
 		}
 	}
 }
+
+// TestValidateModulePath_AbsolutePathMatchesRoot pins #2615: an absolute (or
+// outside-cwd) path to a correctly named module must match relative to the
+// nearest upward ailang.toml, repository root (.git), or cwd, while genuine
+// mismatches still fail MOD010.
+func TestValidateModulePath_AbsolutePathMatchesRoot(t *testing.T) {
+	cacheDir, err := os.UserCacheDir()
+	if err != nil {
+		t.Skipf("no user cache dir: %v", err)
+	}
+	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.MkdirTemp(cacheDir, "ailang-mod010-abs-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(root) })
+	if loader.IsTempPath(root) {
+		t.Skipf("user cache dir %s is under a temp root here", root)
+	}
+
+	// Fake git repo root with examples/runnable/hello.ail
+	repoDir := filepath.Join(root, "repo")
+	helloDir := filepath.Join(repoDir, "examples", "runnable")
+	if err := os.MkdirAll(filepath.Join(repoDir, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(helloDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	helloFile := filepath.Join(helloDir, "hello.ail")
+	if err := os.WriteFile(helloFile, []byte("module examples/runnable/hello\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Separate project with ailang.toml (no .git)
+	projDir := filepath.Join(root, "proj")
+	subDir := filepath.Join(projDir, "src")
+	if err := os.MkdirAll(subDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(projDir, "ailang.toml"), []byte("[package]\nname = \"acme/proj\"\nversion = \"0.1.0\"\nedition = \"1\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	projFile := filepath.Join(subDir, "helper.ail")
+	if err := os.WriteFile(projFile, []byte("module src/helper\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	elsewhere := t.TempDir()
+	cwd, _ := os.Getwd()
+	defer os.Chdir(cwd)
+
+	cases := []struct {
+		name     string
+		cwd      string
+		file     string
+		declared string
+		ok       bool
+	}{
+		{"git root abs from repo", repoDir, helloFile, "examples/runnable/hello", true},
+		{"git root abs from subdir", helloDir, helloFile, "examples/runnable/hello", true},
+		{"git root abs from elsewhere", elsewhere, helloFile, "examples/runnable/hello", true},
+		{"git root outside-cwd rel", helloDir, "../../examples/runnable/hello.ail", "examples/runnable/hello", true},
+		{"git root mismatch abs", elsewhere, helloFile, "some/other_name", false},
+		{"git root partial path mismatch", repoDir, helloFile, "runnable/hello", false},
+		{"manifest root abs from elsewhere", elsewhere, projFile, "src/helper", true},
+		{"manifest root mismatch abs", elsewhere, projFile, "wrong/helper", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if err := os.Chdir(c.cwd); err != nil {
+				t.Fatal(err)
+			}
+			if loader.IsTempPath(c.file) {
+				t.Fatalf("premise: %q counts as a temp path, so MOD010 would be relaxed", c.file)
+			}
+			mod := &loader.LoadedModule{File: &ast.File{Path: c.file, Module: &ast.ModuleDecl{Path: c.declared}}}
+			err := validateModulePath(mod, loader.CanonicalModuleID(c.file), &Config{})
+			if got := err == nil; got != c.ok {
+				t.Errorf("cwd=%s file=%s module=%s: ok=%v, want %v (err=%v)", c.cwd, c.file, c.declared, got, c.ok, err)
+			}
+		})
+	}
+}

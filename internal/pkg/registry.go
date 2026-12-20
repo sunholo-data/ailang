@@ -213,8 +213,10 @@ func (rc *RegistryClient) SearchPackages(query string, tagFilter string) ([]Inde
 	return results, nil
 }
 
-// RegistryCacheDir returns the local cache directory for registry packages.
-// It is pure: nothing is created (EnsureRegistryCacheDir is the gated writer).
+// RegistryCacheDir returns the local cache directory for registry packages
+// ($AILANG_HOME/cache/registry when AILANG_HOME is set, else
+// ~/.ailang/cache/registry). It is pure: nothing is created
+// (EnsureRegistryCacheDir is the gated writer).
 func RegistryCacheDir() (string, error) { return UserDir("cache/registry") }
 
 // CachedPackagePath returns the cache path for a specific package version.

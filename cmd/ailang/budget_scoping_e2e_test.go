@@ -463,3 +463,65 @@ export func main() -> () ! {IO} {
 		t.Errorf("stdout = %q, want \"asked\\n6766\\n\"", stdout)
 	}
 }
+
+// @min-only (no @limit) must count ops directly and through unannotated helpers
+// on both the evaluator and the strict bytecode VM.
+func TestBudgetFrame_MinOnlyWithoutLimit(t *testing.T) {
+	// Direct @min=1 satisfied by 1 print.
+	directOk := `module minonly_direct_ok
+import std/io (println)
+
+export func main() -> () ! {IO @min=1} {
+  println("hello")
+}
+`
+	stdout, stderr, exit := runBudget(t, "minonly_direct_ok", directOk)
+	if exit != 0 {
+		t.Fatalf("direct @min=1 with 1 print must succeed, exit=%d\nstdout:\n%s\nstderr:\n%s", exit, stdout, stderr)
+	}
+	if stdout != "hello\n" {
+		t.Errorf("stdout = %q, want \"hello\\n\"", stdout)
+	}
+
+	// Helper with @min=1 called from unannotated main, plus bubbling from an
+	// unannotated leaf helper into a @min=2 caller.
+	helperOk := `module minonly_helper_ok
+import std/io (println)
+
+func leaf() -> () ! {IO} {
+  println("leaf")
+}
+
+func emit() -> () ! {IO @min=2} {
+  println("own");
+  leaf()
+}
+
+export func main() -> () ! {IO} {
+  emit()
+}
+`
+	stdout, stderr, exit = runBudget(t, "minonly_helper_ok", helperOk)
+	if exit != 0 {
+		t.Fatalf("helper @min=2 (1 own + 1 leaf) must succeed, exit=%d\nstdout:\n%s\nstderr:\n%s", exit, stdout, stderr)
+	}
+	if stdout != "own\nleaf\n" {
+		t.Errorf("stdout = %q, want \"own\\nleaf\\n\"", stdout)
+	}
+
+	// Unmet @min=2 with 1 print must fail reporting min=2 and actual=1 (not 0).
+	shortSrc := `module minonly_short
+import std/io (println)
+
+export func main() -> () ! {IO @min=2} {
+  println("only-one")
+}
+`
+	stdout, stderr, exit = runBudget(t, "minonly_short", shortSrc)
+	if exit == 0 {
+		t.Fatalf("@min=2 with 1 print must fail, got success\nstdout:\n%s", stdout)
+	}
+	if !strings.Contains(stderr, "min=2") || !strings.Contains(stderr, "actual=1") {
+		t.Errorf("expected min=2, actual=1 in stderr, got:\n%s", stderr)
+	}
+}

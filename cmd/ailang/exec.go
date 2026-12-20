@@ -97,18 +97,7 @@ func runExec() {
 
 	// Parse arguments (normalize flags first)
 	args := flag.Args()[1:] // Skip "exec" command
-	// The flag names come from fs itself (M-COORDINATOR-EXECUTION-TRUST M5).
-	// This used to be a hand-maintained list plus routingFlagNames(); a list that
-	// must track a FlagSet drifts, and it could not say which flags take a value —
-	// so a bool flag swallowed the following positional and a dash-leading value
-	// shifted every later token.
-	args, normErr := normalizeArgsForFlags(args, fs)
-	if normErr != nil {
-		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), normErr)
-		os.Exit(1)
-	}
-
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
 		os.Exit(1)
 	}

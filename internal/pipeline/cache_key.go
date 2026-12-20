@@ -84,7 +84,25 @@ import (
 // declarations, read by importers' IFC pass). A v16 entry decodes with none, so
 // an importer of a labelled type would pass an information-flow check its
 // fresh compile refuses; v16 entries must miss.
-const cacheKeyVersion = "v17"
+//
+// v17 -> v18 (#2187, #2196, #2627): exported IFC summaries now carry inferred
+// parameter demands and applied-at labels across module boundaries, and
+// interface digests cover labelled type declarations. A v17 entry for an
+// unannotated wrapper over a sink would decode with empty demands and pass an
+// importer's leak; v17 entries must miss.
+// v18 -> v19 (#2628): cached ifc_types now persist {not ℓ} refinements on
+// type declarations (IFCTypeDecl.Refinements / IFCTypeCtor.Refinements) and
+// include them in IFCTypesDigest. A v18 entry for a type carrying only {not ℓ}
+// refinements has no ifc_types (or drops its refinements on decode), so an
+// importer would accept a value carrying ℓ; v18 entries must miss.
+// v19 -> v20 (#2595): core.gob is encoded as flat node tables
+// (cache_core_flat.go) instead of nested gob structs, avoiding O(D^2)
+// encBuffer copies on deep ANF Let chains. v19 blobs must miss.
+// v20 -> v21 (#2379): ADT constructor factory names changed from
+// make_<T>_<C>[@<module>] to make_<T>::<C>[@<module>] so underscores in type
+// and constructor names cannot collide or mis-split. v20 core.gob entries hold
+// old factory names and must miss.
+const cacheKeyVersion = "v21"
 
 // CacheFormatVersion is cacheKeyVersion, for code outside the package that
 // writes or reads a compile-cache manifest (tests seeding one), so a bump

@@ -43,6 +43,25 @@ func restoreActiveTerminals() error {
 	return errors.Join(failures...)
 }
 
+// offerInterruptToActiveSessions delivers SIGINT as an Interrupted event to any
+// active native terminal session with a readEvent call currently in flight
+// (#2734). It is lock-free with respect to session.mu so the signal goroutine
+// never blocks behind a poll slice. At most one SIGINT is offered per session;
+// a second SIGINT (or a SIGINT with no in-flight reader) returns false so the
+// caller escalates to restore + exit 130.
+func offerInterruptToActiveSessions() bool {
+	activeTerminalSessions.Lock()
+	var offered bool
+	for session := range activeTerminalSessions.sessions {
+		if session.readEventInFlight.Load() > 0 && session.interruptOffered.CompareAndSwap(false, true) {
+			session.interrupted.Store(true)
+			offered = true
+		}
+	}
+	activeTerminalSessions.Unlock()
+	return offered
+}
+
 // HandleWorkerSignal restores native terminals before bounded owned-worker
 // shutdown. It never waits for the application evaluator to return.
 func (ctx *EffContext) HandleWorkerSignal(code int) {
@@ -72,21 +91,27 @@ func (ctx *EffContext) InstallWorkerSignalHandler(exit func(int)) func() {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		var received os.Signal
-		select {
-		case received = <-signals:
-		case <-stop:
+		for {
+			var received os.Signal
 			select {
 			case received = <-signals:
-			default:
-				return
+			case <-stop:
+				select {
+				case received = <-signals:
+				default:
+					return
+				}
 			}
+			if received != syscall.SIGTERM && offerInterruptToActiveSessions() {
+				continue
+			}
+			code := 130
+			if received == syscall.SIGTERM {
+				code = 143
+			}
+			ctx.HandleWorkerSignal(code)
+			return
 		}
-		code := 130
-		if received == syscall.SIGTERM {
-			code = 143
-		}
-		ctx.HandleWorkerSignal(code)
 	}()
 	var once sync.Once
 	return func() { once.Do(func() { signal.Stop(signals); close(stop); <-done }) }

@@ -18,7 +18,7 @@ func exportTraining() {
 	scoreOnly := fs.Bool("score", false, "Only score traces, don't export")
 	jsonOutput := fs.Bool("json", false, "Output scores as JSON (with --score)")
 	quiet := fs.Bool("quiet", false, "Suppress progress messages")
-	_ = fs.Parse(os.Args[2:])
+	_ = parseNormalizedFlags(fs, os.Args[2:])
 
 	if fs.NArg() < 1 {
 		fmt.Fprintln(os.Stderr, "Usage: ailang export-training [flags] <traces...>")

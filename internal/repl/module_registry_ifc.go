@@ -42,7 +42,8 @@ func (mr *ModuleRegistry) ifcImports(name string, file *ast.File, scope *types.T
 		}
 		if imp.ModuleAlias != "" {
 			for exportName, export := range mod.Exports {
-				out.Add(imp.ModuleAlias+"."+exportName, imp.Path+"."+exportName, export.IFC)
+				ref := mr.resolveExportRefLocked(imp.Path, exportName)
+				out.Add(imp.ModuleAlias+"."+exportName, ref.Module+"."+ref.Name, export.IFC)
 			}
 		}
 		for _, sym := range imp.Symbols {
@@ -54,7 +55,8 @@ func (mr *ModuleRegistry) ifcImports(name string, file *ast.File, scope *types.T
 			if alias, ok := imp.SymbolAliases[sym]; ok {
 				bindName = alias
 			}
-			out.Add(bindName, imp.Path+"."+sym, export.IFC)
+			ref := mr.resolveExportRefLocked(imp.Path, sym)
+			out.Add(bindName, ref.Module+"."+ref.Name, export.IFC)
 		}
 	}
 	return out
@@ -87,6 +89,7 @@ func (mr *ModuleRegistry) ifcTypeView(modName string) *iface.Iface {
 		Module:       modName,
 		IFCTypes:     mod.IFCTypes,
 		TypeAliases:  mod.TypeAliases,
+		AliasParams:  mod.TypeAliasParams,
 		Constructors: map[string]*iface.ConstructorScheme{},
 	}
 	for _, c := range mr.constructors {

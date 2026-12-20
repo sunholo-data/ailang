@@ -1,11 +1,17 @@
 package main
 
 import (
+	"crypto/sha256"
 	"os"
 
 	"github.com/sunholo-data/ailang/internal/pipeline"
 	"github.com/sunholo-data/ailang/internal/quickfix"
 )
+
+// maxCheckFixPasses bounds iterative quick-fix convergence so a file with many
+// mechanical diagnostics converges in one `ailang check --fix` invocation
+// without risking unbounded loops.
+const maxCheckFixPasses = 128
 
 // checkFixMode is `ailang check --fix`: applies compiler-verified mechanical
 // edits (D2=a of M-AI-PREFERRED-LANGUAGE M2) in place before the final check.
@@ -52,16 +58,11 @@ func applyCheckEdits(src string, edits []checkTextEdit) (string, int) {
 	return quickfix.ApplyEdits(src, edits)
 }
 
-// runCheckFix iteratively applies mechanical quick-fixes to filename (up to 4
-// passes) until either check passes or no further mechanical fixes apply.
+// runCheckFix iteratively applies mechanical quick-fixes to filename (up to
+// maxCheckFixPasses passes) until check passes, no further mechanical fixes
+// apply, or a previously visited source state repeats (oscillation guard).
 func runCheckFix(filename string, cfg pipeline.Config) (int, error) {
-	totalApplied := 0
-	for pass := 0; pass < 4; pass++ {
-		raw, err := os.ReadFile(filename)
-		if err != nil {
-			return totalApplied, err
-		}
-		src := string(raw)
+	return runFixLoop(filename, maxCheckFixPasses, func(src string) ([]checkTextEdit, error) {
 		res, runErr := pipeline.Run(cfg, pipeline.Source{
 			Code:     src,
 			Filename: filename,
@@ -75,11 +76,43 @@ func runCheckFix(filename string, cfg pipeline.Config) (int, error) {
 				entries = append(entries, errorToCheckJSONError(e, filename))
 			}
 		} else {
-			break // clean!
+			return nil, nil // clean!
 		}
 		var edits []checkTextEdit
+		hasHashComment := false
 		for _, entry := range entries {
+			if entry.Code == "PAR_HASH_COMMENT" {
+				hasHashComment = true
+			}
 			edits = append(edits, computeCheckEdits(entry, filename, src)...)
+		}
+		// Batch all safe whole-line `#` comments in the same pass when the
+		// parser surfaces PAR_HASH_COMMENT so large files converge in O(1)
+		// passes instead of re-running the full pipeline once per line.
+		if hasHashComment {
+			edits = append(edits, quickfix.BatchHashCommentEdits(filename, src)...)
+		}
+		return edits, nil
+	})
+}
+
+// runFixLoop applies edits returned by computePass until no edits remain,
+// edits make no change, a previously visited source hash repeats (oscillation
+// guard), or maxPasses is reached.
+func runFixLoop(filename string, maxPasses int, computePass func(src string) ([]checkTextEdit, error)) (int, error) {
+	totalApplied := 0
+	visited := make(map[[sha256.Size]byte]bool)
+	for pass := 0; pass < maxPasses; pass++ {
+		raw, err := os.ReadFile(filename)
+		if err != nil {
+			return totalApplied, err
+		}
+		src := string(raw)
+		visited[sha256.Sum256(raw)] = true
+
+		edits, err := computePass(src)
+		if err != nil {
+			return totalApplied, err
 		}
 		if len(edits) == 0 {
 			break
@@ -88,6 +121,11 @@ func runCheckFix(filename string, cfg pipeline.Config) (int, error) {
 		if n == 0 || updated == src {
 			break
 		}
+		updatedHash := sha256.Sum256([]byte(updated))
+		if visited[updatedHash] {
+			break // oscillation guard: do not revisit a previously seen state
+		}
+		visited[updatedHash] = true
 		if err := os.WriteFile(filename, []byte(updated), 0o644); err != nil {
 			return totalApplied, err
 		}

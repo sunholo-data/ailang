@@ -113,8 +113,7 @@ func CompileBytecodeFromResult(res pipeline.Result, pkgName string) (*bytecode.B
 				}
 				seenTypes[canonicalType] = true
 				lowered := lower.LowerTypeDecl(td)
-				// Preserve the bare name for in-module lookups; M3 will add
-				// module-tagged lookups on top of this.
+				lowered.Module = modID
 				prog.TypeDecls = append(prog.TypeDecls, lowered)
 			}
 

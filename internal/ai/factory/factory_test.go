@@ -186,6 +186,50 @@ func TestNew_ConfigDrivenAndUnknown(t *testing.T) {
 	}
 }
 
+// #2604: an explicit API key (GOOGLE_API_KEY / GEMINI_API_KEY / models.yml
+// env_var) beats ambient gcloud ADC by default. Unsetting the key falls back
+// to ADC, and WithGCPProject still pins Vertex ADC exclusively.
+func TestNew_GoogleAPIKeyPrecedenceOverAmbientADC(t *testing.T) {
+	isolate(t)
+	t.Setenv("GOOGLE_CLOUD_PROJECT", "dev-project") // ambient ADC would resolve
+	t.Setenv("GOOGLE_CLOUD_LOCATION", "global")
+
+	// No key set: falls back to ambient Vertex ADC.
+	if c, err := New("google"); err != nil || c.Lane != LaneADC {
+		t.Fatalf("no key (ADC fallback): %+v %v", c, err)
+	}
+
+	// Whitespace-only GOOGLE_API_KEY is treated as unset: falls back to ADC.
+	t.Setenv("GOOGLE_API_KEY", "   ")
+	if c, err := New("google"); err != nil || c.Lane != LaneADC {
+		t.Fatalf("whitespace GOOGLE_API_KEY (ADC fallback): %+v %v", c, err)
+	}
+
+	// GEMINI_API_KEY beats ambient ADC when GOOGLE_API_KEY is unset.
+	t.Setenv("GOOGLE_API_KEY", "")
+	t.Setenv("GEMINI_API_KEY", "gem-key")
+	if c, err := New("gemini"); err != nil || c.Lane != LaneAPIKey || c.KeySource != "GEMINI_API_KEY" {
+		t.Fatalf("GEMINI_API_KEY vs ambient ADC: %+v %v", c, err)
+	}
+
+	// GOOGLE_API_KEY beats both GEMINI_API_KEY and ambient ADC.
+	t.Setenv("GOOGLE_API_KEY", "goog-key")
+	if c, err := New("gemini"); err != nil || c.Lane != LaneAPIKey || c.KeySource != "GOOGLE_API_KEY" {
+		t.Fatalf("GOOGLE_API_KEY vs ambient ADC: %+v %v", c, err)
+	}
+
+	// Explicit WithGCPProject still pins Vertex ADC even when GOOGLE_API_KEY is set.
+	if c, err := New("google", WithGCPProject("pinned-proj")); err != nil || c.Lane != LaneADC {
+		t.Fatalf("WithGCPProject with GOOGLE_API_KEY: %+v %v", c, err)
+	}
+
+	// Custom models.yml env_var beats ambient ADC and reports its own KeySource.
+	t.Setenv("GOOGLE_STUDIO_KEY", "studio-key")
+	if c, err := New("google", WithAPIKeyEnv("GOOGLE_STUDIO_KEY")); err != nil || c.Lane != LaneAPIKey || c.KeySource != "GOOGLE_STUDIO_KEY" {
+		t.Fatalf("custom env_var vs ambient ADC: %+v %v", c, err)
+	}
+}
+
 // #1499: with ADC disabled (WithNoADC or AILANG_AI_NO_ADC=1) a missing Google
 // key is a hard AuthFailed error even when a Vertex project IS resolvable —
 // the case where the old fallback silently billed the developer's project.

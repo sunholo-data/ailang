@@ -96,10 +96,6 @@ func (r *Runner) runEnsuresProperty(propCase PropertyCase) PropertyResult {
 		generators[i] = gen
 	}
 
-	const (
-		requiredAccepted = 100
-		maxAttempts      = 1000
-	)
 	rng := newRNG(r.propertySeed(propCase.Name))
 	requires := r.findAllLoweredContractPredicates(propCase, core.RequiresKind)
 

@@ -122,4 +122,13 @@ func TestSelfOnlyPackageLoader_RespectsExportsList(t *testing.T) {
 	if _, err := loader.ResolveImport("sunholo/linkedin/internal_helper"); err == nil {
 		t.Error("non-exported self-import should error to match consumer-side behavior")
 	}
+
+	// Internal relative imports (./...) resolve without requiring [exports].
+	got, err := loader.ResolveInternalImport("sunholo/linkedin/internal_helper")
+	if err != nil {
+		t.Fatalf("ResolveInternalImport should resolve unexported sibling: %v", err)
+	}
+	if !strings.HasSuffix(got, "internal_helper.ail") {
+		t.Errorf("ResolveInternalImport = %q, want suffix internal_helper.ail", got)
+	}
 }

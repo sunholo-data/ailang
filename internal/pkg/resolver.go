@@ -91,9 +91,17 @@ func ResolveDependenciesOpts(manifest *PackageManifest, rootDir string, prev *Lo
 
 	// Collect root direct dependency versions (authoritative)
 	directDeps := make(map[string]string) // name → version
+	// Direct root path dependencies are also authoritative over transitive
+	// registry/git pins (and legacy path deps inside registry packages) so a
+	// transitive dependency processed earlier in sorted order can never shadow
+	// a user's local path dependency with a registry tarball or git clone (#2442).
+	rootPathDeps := make(map[string]Dependency)
 	for depName, dep := range manifest.Dependencies {
 		if dep.Version != "" {
 			directDeps[depName] = dep.Version
+		}
+		if dep.Path != "" {
+			rootPathDeps[depName] = dep
 		}
 	}
 
@@ -141,9 +149,23 @@ func ResolveDependenciesOpts(manifest *PackageManifest, rootDir string, prev *Lo
 
 		for _, depName := range depNames {
 			dep := m.Dependencies[depName]
+			depBaseDir := dir
+			depResolveMode := m.DependencyResolve(depName)
+			shadowedByRootPath := false
+			requestedVersion := ""
+			if len(path) > 0 && (dep.Path == "" || fromRegistry) {
+				if rootDep, ok := rootPathDeps[depName]; ok {
+					requestedVersion = dep.Version
+					dep = rootDep
+					depBaseDir = rootDir
+					depResolveMode = manifest.DependencyResolve(depName)
+					shadowedByRootPath = true
+				}
+			}
+
 			// When inside a registry package, path deps can't be resolved locally.
 			// Convert them to registry lookups using the registry index.
-			if fromRegistry && dep.Path != "" {
+			if !shadowedByRootPath && fromRegistry && dep.Path != "" {
 				if registryClient == nil {
 					registryClient = NewRegistryClient()
 				}
@@ -168,19 +190,29 @@ func ResolveDependenciesOpts(manifest *PackageManifest, rootDir string, prev *Lo
 
 			if dep.Path != "" {
 				// Path dependency — resolve relative to current package dir
+				// (or rootDir when overridden by a direct root path dependency).
 				depDir := dep.Path
 				if !filepath.IsAbs(depDir) {
-					depDir = filepath.Join(dir, depDir)
+					depDir = filepath.Join(depBaseDir, depDir)
 				}
 				depDir, err := filepath.Abs(depDir)
 				if err != nil {
 					return fmt.Errorf("failed to resolve path for %s: %w", depName, err)
 				}
 
-				if m.DependencyResolve(depName) == ResolveCheckpoint {
+				if depResolveMode == ResolveCheckpoint {
 					cr, cErr := resolveCheckpointDep(depName, depDir, rootDir, prev, refreshCheckpoints)
 					if cErr != nil {
 						return cErr
+					}
+					if shadowedByRootPath && requestedVersion != "" && cr.direct.Version != requestedVersion {
+						return &VersionConflictError{
+							Package:          depName,
+							DirectVersion:    cr.direct.Version,
+							ExistingVersion:  cr.direct.Version,
+							RequestedVersion: requestedVersion,
+							RequestedBy:      name,
+						}
 					}
 					for _, rp := range cr.transitive {
 						if err := addPinned(rp, depName+"'s checkpoint"); err != nil {
@@ -204,6 +236,16 @@ func ResolveDependenciesOpts(manifest *PackageManifest, rootDir string, prev *Lo
 						depName, depDir, depManifest.Package.Name)
 				}
 
+				if shadowedByRootPath && requestedVersion != "" && depManifest.Package.Version != requestedVersion {
+					return &VersionConflictError{
+						Package:          depName,
+						DirectVersion:    depManifest.Package.Version,
+						ExistingVersion:  depManifest.Package.Version,
+						RequestedVersion: requestedVersion,
+						RequestedBy:      name,
+					}
+				}
+
 				// Recursively resolve transitive deps
 				if err := resolve(depManifest, depDir, false, append(path, name)); err != nil {
 					return err
@@ -214,6 +256,15 @@ func ResolveDependenciesOpts(manifest *PackageManifest, rootDir string, prev *Lo
 					for _, have := range resolved {
 						if have.Name == depName && have.CheckpointDigest != "" {
 							return fmt.Errorf("dependency conflict: %s is resolved from checkpoint %s but %s needs it live; declare it resolve = %q there too", depName, have.CheckpointDigest, name, ResolveCheckpoint)
+						}
+					}
+					if shadowedByRootPath && requestedVersion != "" && existingVer != requestedVersion {
+						return &VersionConflictError{
+							Package:          depName,
+							DirectVersion:    existingVer,
+							ExistingVersion:  existingVer,
+							RequestedVersion: requestedVersion,
+							RequestedBy:      name,
 						}
 					}
 					if existingVer != depManifest.Package.Version {

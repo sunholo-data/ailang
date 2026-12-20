@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/sunholo-data/ailang/internal/ai"
 	"github.com/sunholo-data/ailang/internal/strutil"
@@ -50,6 +51,25 @@ func WithHTTPClient(client *http.Client) ClientOption {
 	}
 }
 
+// WithHTTPTimeout overrides the HTTP client timeout. Non-positive values are ignored.
+func WithHTTPTimeout(d time.Duration) ClientOption {
+	return func(c *Client) {
+		if d > 0 {
+			cp := *c.httpClient
+			cp.Timeout = d
+			c.httpClient = &cp
+		}
+	}
+}
+
+// HTTPTimeout returns the timeout configured on the underlying HTTP client.
+func (c *Client) HTTPTimeout() time.Duration {
+	if c.httpClient == nil {
+		return 0
+	}
+	return c.httpClient.Timeout
+}
+
 // WithAPIVersion sets the Anthropic API version.
 func WithAPIVersion(version string) ClientOption {
 	return func(c *Client) {
@@ -63,7 +83,7 @@ func NewClient(apiKey string, opts ...ClientOption) *Client {
 		apiKey:     apiKey,
 		baseURL:    defaultBaseURL,
 		apiVersion: defaultAPIVersion,
-		httpClient: http.DefaultClient,
+		httpClient: ai.NewDefaultHTTPClient(),
 	}
 	for _, opt := range opts {
 		opt(c)

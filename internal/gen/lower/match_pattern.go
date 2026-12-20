@@ -37,7 +37,7 @@ import (
 
 // patternCond returns the boolean "scrutinee s matches pat" expression, or
 // nil when the pattern always matches. A constructor test names the
-// pattern's own ADT (patternADTName), at every depth.
+// pattern's own ADT (patternADT), at every depth.
 func patternCond(s stmt.Expr, pat core.CorePattern) stmt.Expr {
 	switch p := pat.(type) {
 	case *core.VarPattern, *core.WildcardPattern:
@@ -47,7 +47,8 @@ func patternCond(s stmt.Expr, pat core.CorePattern) stmt.Expr {
 		return lowerLitPatternCond(s, p)
 
 	case *core.ConstructorPattern:
-		cond := stmt.Expr(stmt.ADTTagEq{Value: s, TypeName: patternADTName(p), Tag: p.Name})
+		adtMod, adtName := patternADT(p)
+		cond := stmt.Expr(stmt.ADTTagEq{Value: s, TypeModule: adtMod, TypeName: adtName, Tag: p.Name})
 		for j, arg := range p.Args {
 			cond = andCond(cond, patternCond(ctorField(s, j), arg))
 		}

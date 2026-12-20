@@ -123,15 +123,11 @@ func (env *TypeEnv) FreeTypeVarsAbove(base *TypeEnv) map[string]bool {
 	if base == nil {
 		return free
 	}
-	frames, ok := env.framesAbove(base)
-	if !ok {
-		return free // base is not an ancestor
-	}
-	for _, f := range frames {
+	env.forEachNonEmptyAbove(base, func(f *TypeEnv) {
 		for v := range f.ownSets().types {
 			free[v] = true
 		}
-	}
+	})
 	return free
 }
 

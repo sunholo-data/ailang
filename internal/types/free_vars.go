@@ -277,17 +277,298 @@ func generalizableVars(t Type) (typeVars, recordRows []string) {
 // varsUnderSubstitution returns the variables an environment owns once sub is
 // applied to it: each variable of the given owned sets, plus every variable of
 // what sub maps it to. Generalisation withholds these. Nil sets are skipped.
+//
+// Walks sub bindings directly with shared visited/visiting sets instead of
+// allocating substituted types and occurrence slices per variable (#2361).
+// The returned map may alias a single non-empty owned set when sub introduces
+// no additional variables; callers must treat it as read-only.
 func varsUnderSubstitution(sub Substitution, owned ...map[string]bool) map[string]bool {
-	out := make(map[string]bool)
+	// Identify if there is a single non-empty input set (the common case).
+	var single map[string]bool
+	nonEmpty := 0
+	for _, set := range owned {
+		if len(set) > 0 {
+			single = set
+			nonEmpty++
+		}
+	}
+	if nonEmpty == 0 {
+		return nil
+	}
+	if len(sub) == 0 && nonEmpty == 1 {
+		return single
+	}
+	// Fast path for a single owned set: check whether sub introduces any new
+	// variable beyond single before allocating out/visited/active (#2361).
+	if nonEmpty == 1 && !subAddsVarOutside(sub, single) {
+		return single
+	}
+	out := make(map[string]bool, len(single))
+	var visited, active map[Type]bool
 	for _, set := range owned {
 		for v := range set {
 			out[v] = true
 			if t, ok := sub[v]; ok {
-				for _, o := range typeVarOccurrences(ApplySubstitution(sub, t)) {
-					out[o.name] = true
+				if isLeafOrNil(t) {
+					if x := followVarChain(t, sub); x != nil {
+						if name := freeLeafVarName(x); name != "" {
+							out[name] = true
+							continue
+						}
+						if _, isCon := x.(*TCon); isCon {
+							continue
+						}
+						t = x
+					} else {
+						continue
+					}
 				}
+				if visited == nil {
+					visited = make(map[Type]bool)
+					active = make(map[Type]bool)
+				}
+				collectVarsUnderSub(t, sub, out, visited, active)
 			}
 		}
 	}
 	return out
+}
+
+func isLeafOrNil(t Type) bool {
+	switch t.(type) {
+	case nil, *TCon, *TVar, *TVar2:
+		return true
+	}
+	return false
+}
+
+func freeLeafVarName(t Type) string {
+	switch v := t.(type) {
+	case *TVar:
+		return v.Name
+	case *TVar2:
+		return v.Name
+	}
+	return ""
+}
+
+// subAddsVarOutside reports whether following sub on any variable in base
+// could introduce a variable not already present in base (conservatively
+// returns true for complex compound types or cycles).
+func subAddsVarOutside(sub Substitution, base map[string]bool) bool {
+	for v := range base {
+		t, ok := sub[v]
+		if !ok {
+			continue
+		}
+		if typeAddsVarOutside(t, sub, base, 0) {
+			return true
+		}
+	}
+	return false
+}
+
+func typeAddsVarOutside(t Type, sub Substitution, base map[string]bool, depth int) bool {
+	if depth > 16 {
+		return true
+	}
+	switch x := t.(type) {
+	case nil, *TCon:
+		return false
+	case *TList:
+		return typeAddsVarOutside(x.Element, sub, base, depth+1)
+	case *TArray:
+		return typeAddsVarOutside(x.Element, sub, base, depth+1)
+	case *TVar, *TVar2:
+		cur := t
+		steps := 0
+		for {
+			name := freeLeafVarName(cur)
+			if name == "" {
+				return typeAddsVarOutside(cur, sub, base, depth+1)
+			}
+			next, has := sub[name]
+			if !has {
+				return !base[name]
+			}
+			steps++
+			if steps > len(sub) {
+				return true
+			}
+			cur = next
+		}
+	default:
+		return true
+	}
+}
+
+// collectVarsUnderSub records into out every variable name that remains free in
+// safeSubstitute(t, sub), without allocating intermediate substituted types.
+func collectVarsUnderSub(t Type, sub Substitution, out map[string]bool, visited, active map[Type]bool) {
+	if t == nil || visited[t] {
+		return
+	}
+	if active[t] {
+		// Cycle break matches safeSubstitute returning t unchanged.
+		switch v := t.(type) {
+		case *TVar:
+			if v.Name != "" {
+				out[v.Name] = true
+			}
+		case *TVar2:
+			if v.Name != "" {
+				out[v.Name] = true
+			}
+		case *RowVar:
+			if v.Name != "" {
+				out[v.Name] = true
+			}
+		}
+		return
+	}
+	switch x := t.(type) {
+	case *TCon:
+		return
+	case *TVar:
+		if next, ok := sub[x.Name]; ok {
+			active[t] = true
+			collectVarsUnderSub(next, sub, out, visited, active)
+			delete(active, t)
+			return
+		}
+		if x.Name != "" {
+			out[x.Name] = true
+		}
+		return
+	case *TVar2:
+		if next, ok := sub[x.Name]; ok {
+			active[t] = true
+			collectVarsUnderSub(next, sub, out, visited, active)
+			delete(active, t)
+			return
+		}
+		if x.Name != "" {
+			out[x.Name] = true
+		}
+		return
+	case *RowVar:
+		if next, ok := sub[x.Name]; ok {
+			active[t] = true
+			collectVarsUnderSub(next, sub, out, visited, active)
+			delete(active, t)
+			return
+		}
+		if x.Name != "" {
+			out[x.Name] = true
+		}
+		return
+	}
+	active[t] = true
+	switch x := t.(type) {
+	case *TList:
+		collectVarsUnderSub(x.Element, sub, out, visited, active)
+	case *TArray:
+		collectVarsUnderSub(x.Element, sub, out, visited, active)
+	case *TMap:
+		collectVarsUnderSub(x.Key, sub, out, visited, active)
+		collectVarsUnderSub(x.Value, sub, out, visited, active)
+	case *TTuple:
+		for _, e := range x.Elements {
+			collectVarsUnderSub(e, sub, out, visited, active)
+		}
+	case *TFunc2:
+		for _, p := range x.Params {
+			collectVarsUnderSub(p, sub, out, visited, active)
+		}
+		collectVarsUnderSub(x.Return, sub, out, visited, active)
+		if x.EffectRow != nil {
+			collectVarsUnderSub(x.EffectRow, sub, out, visited, active)
+		}
+	case *TRecord:
+		for _, ft := range x.Fields {
+			collectVarsUnderSub(ft, sub, out, visited, active)
+		}
+		if x.Row != nil {
+			collectVarsUnderSub(x.Row, sub, out, visited, active)
+		}
+	case *TRecordOpen:
+		for _, ft := range x.Fields {
+			collectVarsUnderSub(ft, sub, out, visited, active)
+		}
+		if x.Row != nil {
+			collectVarsUnderSub(x.Row, sub, out, visited, active)
+		}
+	case *TRecord2:
+		if x.Row != nil {
+			collectVarsUnderSub(x.Row, sub, out, visited, active)
+		}
+	case *Row:
+		for _, ft := range x.Labels {
+			collectVarsUnderSub(ft, sub, out, visited, active)
+		}
+		if x.Tail != nil {
+			if x.Kind.Equals(RecordRow) {
+				seen := map[string]bool{}
+				tail := x.Tail
+				for tail != nil && !seen[tail.Name] {
+					seen[tail.Name] = true
+					next, ok := sub[tail.Name]
+					if !ok {
+						if tail.Name != "" {
+							out[tail.Name] = true
+						}
+						break
+					}
+					switch n := next.(type) {
+					case *Row:
+						for k, v := range n.Labels {
+							if _, has := x.Labels[k]; !has {
+								collectVarsUnderSub(v, sub, out, visited, active)
+							}
+						}
+						tail = n.Tail
+					case *RowVar:
+						tail = n
+					case *TVar2:
+						tail = &RowVar{Name: n.Name, Kind: RecordRow}
+					default:
+						if tail.Name != "" {
+							out[tail.Name] = true
+						}
+						tail = nil
+					}
+				}
+			} else if tailSub, ok := sub[x.Tail.Name]; ok {
+				// Effect rows keep one-hop resolution (matching safeSubstitute).
+				switch sr := tailSub.(type) {
+				case *Row:
+					for _, v := range sr.Labels {
+						collectVarsUnderSub(v, sub, out, visited, active)
+					}
+					if sr.Tail != nil && sr.Tail.Name != "" {
+						out[sr.Tail.Name] = true
+					}
+				case *RowVar:
+					if sr.Name != "" {
+						out[sr.Name] = true
+					}
+				}
+			} else if x.Tail.Name != "" {
+				out[x.Tail.Name] = true
+			}
+		}
+	case *TApp:
+		collectVarsUnderSub(x.Constructor, sub, out, visited, active)
+		for _, a := range x.Args {
+			collectVarsUnderSub(a, sub, out, visited, active)
+		}
+	default:
+		for _, o := range typeVarOccurrences(ApplySubstitution(sub, t)) {
+			out[o.name] = true
+		}
+	}
+	delete(active, t)
+	if len(active) == 0 {
+		visited[t] = true
+	}
 }

@@ -25,7 +25,7 @@ func runMessagesSearch(args []string) {
 	space := fs.String("space", "", "Search a specific envelope space (intent, code, context, skill, resolution)")
 	jsonOut := fs.Bool("json", false, "Output as JSON")
 
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
 		os.Exit(1)
 	}
@@ -116,7 +116,7 @@ func runMessagesDedupe(args []string) {
 	apply := fs.Bool("apply", false, "Actually mark duplicates (default: report only)")
 	jsonOut := fs.Bool("json", false, "Output as JSON")
 
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
 		os.Exit(1)
 	}

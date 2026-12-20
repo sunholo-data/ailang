@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -130,29 +131,36 @@ func coordinatorLogs(args []string) error {
 			fmt.Println("Options:")
 			fmt.Println("  --limit N        Show last N events (default: 50)")
 			fmt.Println("  --json           Output as JSON")
+			fmt.Println("  --remote MODE    Read from a remote coordinator (e.g. gcp)")
 			fmt.Println("  --state-dir DIR  Use custom state directory")
 			return nil
 		}
 	}
 
-	if len(args) == 0 {
-		return fmt.Errorf("usage: ailang coordinator logs <task-id>")
-	}
-
-	taskID := args[0]
+	taskID := ""
 	stateDir := ""
+	remote := ""
 	limit := 50
 	jsonOutput := false
 
-	// Parse flags
-	for i := 1; i < len(args); i++ {
-		switch args[i] {
-		case "--state-dir":
+	// Parse flags (allow flags before or after <task-id>)
+	for i := 0; i < len(args); i++ {
+		switch {
+		case args[i] == "--remote":
+			if i+1 < len(args) {
+				remote = args[i+1]
+				i++
+			}
+		case strings.HasPrefix(args[i], "--remote="):
+			remote = strings.TrimPrefix(args[i], "--remote=")
+		case args[i] == "--state-dir":
 			if i+1 < len(args) {
 				stateDir = args[i+1]
 				i++
 			}
-		case "--limit":
+		case strings.HasPrefix(args[i], "--state-dir="):
+			stateDir = strings.TrimPrefix(args[i], "--state-dir=")
+		case args[i] == "--limit":
 			if i+1 < len(args) {
 				n, err := strconv.Atoi(args[i+1])
 				if err == nil && n > 0 {
@@ -160,29 +168,36 @@ func coordinatorLogs(args []string) error {
 				}
 				i++
 			}
-		case "--json":
+		case strings.HasPrefix(args[i], "--limit="):
+			n, err := strconv.Atoi(strings.TrimPrefix(args[i], "--limit="))
+			if err == nil && n > 0 {
+				limit = n
+			}
+		case args[i] == "--json":
 			jsonOutput = true
+		case !strings.HasPrefix(args[i], "-") && taskID == "":
+			taskID = args[i]
 		}
 	}
 
-	cfg := coordinator.DefaultConfig()
-	if stateDir != "" {
-		cfg.StateDir = stateDir
+	if taskID == "" {
+		return fmt.Errorf("usage: ailang coordinator logs <task-id>")
 	}
-
-	// Open the coordinator database
-	dbPath := filepath.Join(cfg.StateDir, "coordinator.db")
-	store, err := coordinator.NewSQLiteStore(dbPath)
-	if err != nil {
-		return fmt.Errorf("failed to open coordinator database: %w", err)
-	}
-	defer store.Close()
 
 	ctx := context.Background()
+	bundle, err := openCoordinatorStore(ctx, remote, stateDir)
+	if err != nil {
+		return err
+	}
+	defer bundle.Close()
+	store := bundle.Store
 
 	// Get task info first
 	task, err := store.GetTask(ctx, taskID)
 	if err != nil {
+		if errors.Is(err, coordinator.ErrTaskNotFound) && remote == "" && strings.HasPrefix(bundle.Mode, "local") {
+			return fmt.Errorf("task %s not found in %s (if this is a cloud task, pass --remote gcp): %w", taskID, bundle.Mode, err)
+		}
 		return fmt.Errorf("failed to get task: %w", err)
 	}
 
@@ -203,11 +218,15 @@ func coordinatorLogs(args []string) error {
 	}
 
 	// Display task info
+	fmt.Printf("store: %s\n", bundle.Mode)
 	fmt.Printf("%s %s\n", bold("Task:"), task.ID)
 	fmt.Printf("%s %s\n", bold("Title:"), task.Title)
 	fmt.Printf("%s %s\n", bold("Status:"), string(task.Status))
 	if task.Provider != "" {
 		fmt.Printf("%s %s\n", bold("Provider:"), task.Provider)
+	}
+	if task.Error != "" {
+		fmt.Printf("%s %s\n", bold("Error:"), red(task.Error))
 	}
 	fmt.Println()
 

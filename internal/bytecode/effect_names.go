@@ -17,4 +17,15 @@ var EffectBuiltinNames = []string{
 	"__process_exec",
 	"__process_exec_with",
 	"__stream_async_exec_process_lines", "__stream_async_exec_process_stream",
+	// std/fs family (#2734): append-only, indices 26..49.
+	"__fs_readFile", "__fs_writeFile",
+	"__fs_readFileBytes", "__fs_readFileRaw",
+	"__fs_writeFileBytes", "__fs_writeFileBytesResult",
+	"__fs_appendFile", "__fs_appendFileBytes", "__fs_appendFileResult",
+	"__fs_exists", "__fs_listDir",
+	"__fs_mkdir", "__fs_mkdirAll", "__fs_mkdirAllResult", "__fs_mkdirResult",
+	"__fs_isDir", "__fs_isFile",
+	"__fs_removeFile", "__fs_removeFileResult", "__fs_removeDirResult",
+	"__fs_rename", "__fs_renameResult",
+	"__fs_readFileResult", "__fs_writeFileResult",
 }

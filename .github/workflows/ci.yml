@@ -116,7 +116,7 @@ jobs:
     # Python is installed. Update PinnedPythonVersion in
     # internal/eval_harness/python.go if the target moves.
     - name: Set up uv
-      uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
     # Prepare the eval runner's pin before tests poison network access.
     # Keep this request in sync with PinnedPythonVersion in python.go.
@@ -170,13 +170,16 @@ jobs:
     - name: Build headroom instrument
       run: go build -o "$RUNNER_TEMP/headroom" ./tools/ci/headroom
 
-    # -timeout 660s is a DERIVED, PROVISIONAL operational budget (right-censored
+    # -timeout 900s is a DERIVED, PROVISIONAL operational budget (right-censored
     # input — see design_docs/implemented/v0_35_3/m-coordinator-windows-package-timeout-headroom.md):
     #   Original Linux derivation: 172.5s x 1.80x x 1.34x = 416s.
     #   By v0.63.0, cmd/ailang grew to 383-409s on ubuntu-latest and repeatedly
     #   tripped verify_exit_contract_test.go's deadline hang guard before finishing.
     #   Updated budget = 409s observed x 1.34x safety factor = 548s, rounded up to
     #   660s (~38% headroom over observed peak) for right-censoring and runner variance.
+    #   D-FLEET-57: internal/pipeline subsequently hit the 660s package timeout on
+    #   ubuntu-latest (655s observed, right-censored). Updated budget = 655s x 1.34
+    #   ≈ 880s, rounded up to 900s.
     # Still catches genuine hangs (M-DX11's intent); DRIFT is caught by the headroom
     # instrument (tools/ci/headroom), not by this value.
     # The same pass writes the coverage profile (the gate below reads it, so the
@@ -199,9 +202,9 @@ jobs:
         go_rc=0
         hr_rc=0
         mkdir -p coverage
-        go test -timeout 660s ./... -coverprofile=coverage/raw.out -covermode=set > go_test_headroom.log 2>&1 || go_rc=$?
+        go test -timeout 900s ./... -coverprofile=coverage/raw.out -covermode=set > go_test_headroom.log 2>&1 || go_rc=$?
         cat go_test_headroom.log                      # panic and FAIL/ok lines stay visible
-        "$RUNNER_TEMP/headroom" go_test_headroom.log 660 || hr_rc=$?
+        "$RUNNER_TEMP/headroom" go_test_headroom.log 900 || hr_rc=$?
         if [ $go_rc -ne 0 ]; then exit $go_rc; fi     # a failing suite still fails the job
         exit $hr_rc
 
@@ -320,7 +323,7 @@ jobs:
     # Python is installed. Update PinnedPythonVersion in
     # internal/eval_harness/python.go if the target moves.
     - name: Set up uv
-      uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
     # Prepare the eval runner's pin before tests poison network access.
     # Keep this request in sync with PinnedPythonVersion in python.go.
@@ -422,6 +425,12 @@ jobs:
 
     - name: Git exec gate self-test
       run: make test-check-git-exec
+
+    - name: File size gate self-test
+      run: make test-check-file-sizes
+
+    - name: Boundary gate self-test
+      run: make test-check-boundaries
 
     - name: Verify install guide consistency
       run: make verify-install-guide
@@ -742,7 +751,7 @@ jobs:
         cache: true
 
     - name: Set up uv (provides Python for eval-harness Python runner tests)
-      uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
     # Prepare the eval runner's pin before tests poison network access.
     # Keep this request in sync with PinnedPythonVersion in python.go.

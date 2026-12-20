@@ -292,7 +292,7 @@ func (p *printer) letPatternIn(n *ast.LetPattern) error {
 		return err
 	}
 	if n.Body != nil {
-		p.w.write(" in ")
+		p.writeInKeyword(true)
 		return p.expr(n.Body, precLowest)
 	}
 	return nil
@@ -334,7 +334,7 @@ func (p *printer) letInInline(n *ast.Let) error {
 	if err := p.letValue(n.Value, n.IsTry); err != nil {
 		return err
 	}
-	p.w.write(" in ")
+	p.writeInKeyword(true)
 	return p.expr(n.Body, precLambda)
 }
 
@@ -376,7 +376,7 @@ func (p *printer) letChainMultiline(root *ast.Let) error {
 			return err
 		}
 		// Write `in` BEFORE any trailing comment so the comment cannot swallow it.
-		p.w.write(" in")
+		p.writeInKeyword(false)
 		p.emitTrailing(root, i)
 		p.w.hardline()
 		// Boundary i+1: comments before the next binding (or the tail).
@@ -427,7 +427,7 @@ func (p *printer) letRecIn(n *ast.LetRec) error {
 	if err := p.expr(n.Value, precLowest); err != nil {
 		return err
 	}
-	p.w.write(" in ")
+	p.writeInKeyword(true)
 	return p.expr(n.Body, precLambda)
 }
 
@@ -442,6 +442,21 @@ func (p *printer) ifExpr(n *ast.If) error {
 	}
 	p.w.write(" else ")
 	return p.expr(n.Else, precLambda)
+}
+
+// writeInKeyword emits " in" (plus optional trailing space), inserting a
+// hardline first when a preceding trailing `--` comment occupies the current
+// line so `in` is never swallowed into the comment.
+func (p *printer) writeInKeyword(trailingSpace bool) {
+	if p.w.lineHasComment {
+		p.w.hardline()
+		p.w.write("in")
+	} else {
+		p.w.write(" in")
+	}
+	if trailingSpace {
+		p.w.write(" ")
+	}
 }
 
 func (p *printer) match(n *ast.Match) error {

@@ -123,7 +123,7 @@ func traceListCommand() {
 	showAll := fs.Bool("all", false, "Show all traces including internal OTEL exporter traces")
 
 	// Skip "ailang trace list" args
-	if err := fs.Parse(os.Args[3:]); err != nil {
+	if err := parseNormalizedFlags(fs, os.Args[3:]); err != nil {
 		fmt.Fprintf(os.Stderr, "Error parsing flags: %v\n", err)
 		os.Exit(1)
 	}

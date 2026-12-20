@@ -21,11 +21,11 @@ func TestLowerExpr_ConstructorAsValue(t *testing.T) {
 		2: pair,
 	})
 
-	if got, ok := LowerExpr(ref(1, "make_Option_None"), cti).(stmt.ADTConstructor); !ok || got.Tag != "None" || len(got.Args) != 0 {
-		t.Fatalf("nullary constructor: got %#v", LowerExpr(ref(1, "make_Option_None"), cti))
+	if got, ok := LowerExpr(ref(1, "make_Option::None"), cti).(stmt.ADTConstructor); !ok || got.Tag != "None" || len(got.Args) != 0 {
+		t.Fatalf("nullary constructor: got %#v", LowerExpr(ref(1, "make_Option::None"), cti))
 	}
 
-	lam, ok := LowerExpr(ref(2, "make_Pair_MkPair"), cti).(stmt.Lambda)
+	lam, ok := LowerExpr(ref(2, "make_Pair::MkPair"), cti).(stmt.Lambda)
 	if !ok {
 		t.Fatalf("binary constructor as a value: got %T, want a lambda", LowerExpr(ref(2, "make_Pair_MkPair"), cti))
 	}
@@ -43,5 +43,59 @@ func TestLowerExpr_ConstructorAsValue(t *testing.T) {
 	}
 	if lam.Params[0].Name == lam.Params[1].Name {
 		t.Fatal("parameters must be distinct")
+	}
+}
+
+// ailang#2260: module qualifiers on $adt factories and constructor patterns
+// must survive lowering so two modules declaring same-named ADTs stay distinct.
+func TestLower_PreservesADTModuleQualifier(t *testing.T) {
+	cti := makeCTI(map[uint64]types.Type{
+		1: &types.TCon{Module: "q/a", Name: "T"},
+		2: &types.TFunc2{Params: []types.Type{types.TInt}, Return: &types.TCon{Module: "q/a", Name: "T"}},
+	})
+	nullary, ok := LowerExpr(&core.VarGlobal{
+		CoreNode: core.CoreNode{NodeID: 1},
+		Ref:      core.GlobalRef{Module: "$adt", Name: "make_T::None@q/a"},
+	}, cti).(stmt.ADTConstructor)
+	if !ok || nullary.TypeModule != "q/a" || nullary.TypeName != "T" || nullary.Tag != "None" {
+		t.Fatalf("nullary qualified ctor: got %#v", nullary)
+	}
+
+	lam, ok := LowerExpr(&core.VarGlobal{
+		CoreNode: core.CoreNode{NodeID: 2},
+		Ref:      core.GlobalRef{Module: "$adt", Name: "make_T::A@q/a"},
+	}, cti).(stmt.Lambda)
+	if !ok {
+		t.Fatalf("qualified ctor as value: got %T, want Lambda", lam)
+	}
+	body, ok := lam.Return.(stmt.ADTConstructor)
+	if !ok || body.TypeModule != "q/a" || body.TypeName != "T" || body.Tag != "A" {
+		t.Fatalf("qualified ctor value body: got %#v", lam.Return)
+	}
+
+	sat, ok := LowerExpr(&core.App{
+		Func: &core.VarGlobal{Ref: core.GlobalRef{Module: "$adt", Name: "make_T::B@q/b"}},
+		Args: []core.CoreExpr{&core.Lit{Kind: core.StringLit, Value: "x"}},
+	}, cti).(stmt.ADTConstructor)
+	if !ok || sat.TypeModule != "q/b" || sat.TypeName != "T" || sat.Tag != "B" {
+		t.Fatalf("saturated qualified ctor: got %#v", sat)
+	}
+
+	sw, ok := LowerMatchStmt(&core.Match{
+		Scrutinee: coreVar(10, "t"),
+		Arms: []core.MatchArm{{
+			Pattern: &core.ConstructorPattern{Name: "A", TypeName: "T", TypeModule: "q/a", Args: []core.CorePattern{&core.VarPattern{Name: "n"}}},
+			Body:    coreVar(11, "n"),
+		}},
+	}, cti).(stmt.SwitchStmt)
+	if !ok || sw.ADTModule != "q/a" || sw.ADTName != "T" {
+		t.Fatalf("switch ADT qualifier: got %#v", sw)
+	}
+
+	eq, ok := patternCond(stmt.VarRef{Name: "t"}, &core.ConstructorPattern{
+		Name: "B", TypeName: "T", TypeModule: "q/b",
+	}).(stmt.ADTTagEq)
+	if !ok || eq.TypeModule != "q/b" || eq.TypeName != "T" || eq.Tag != "B" {
+		t.Fatalf("ADTTagEq qualifier: got %#v", eq)
 	}
 }

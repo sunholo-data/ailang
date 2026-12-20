@@ -141,10 +141,23 @@ func (r *Runner) runTest(testCase TestCase) TestResult {
 			return result
 		}
 
+		// #2392: if this row instantiates a non-default numeric variant
+		// (e.g. inc$numF for a float row of `pure func inc(x) = x + 1`),
+		// invoke that compiled variant in both harnesses. Re-extracting
+		// hits the memoized compile so no extra pipeline run happens.
+		targetFunc := testCase.FunctionCtx
+		if variant := r.executor.inlineRowVariant(testCase.Name); variant != "" {
+			if vbinding, verr := r.executor.extractFunctionBinding(testCase.FunctionCtx, variant, r.executor.sourceFile); verr == nil {
+				binding = vbinding
+				targetFunc = variant
+				testCase.VariantName = variant
+			}
+		}
+
 		// Check if function has cross-function dependencies
 		// If so, use cluster evaluation to include all dependencies
 		var actualsTuple *eval.TupleValue
-		cluster, clusterErr := r.executor.ExtractPureClusterForFunction(testCase.FunctionCtx)
+		cluster, clusterErr := r.executor.ExtractPureClusterForFunction(targetFunc)
 		var purityErr *PurityError
 		if errors.As(clusterErr, &purityErr) {
 			// The function under test is effectful. Inline tests run
@@ -402,16 +415,14 @@ func (r *Runner) runProperty(propCase PropertyCase) PropertyResult {
 // runRequiresProperty executes a requires-clause property test.
 //
 // Unlike `ensures`, `requires` runs *before* the function would be called and
-// references parameters only (no `result`). For each iteration we generate
-// parameter values and evaluate the lowered predicate.
+// references parameters only (no `result`). We draw up to maxAttempts generated
+// parameter tuples looking for requiredAccepted in-contract cases, discarding
+// inputs that violate the predicate (matching runEnsuresProperty). If fewer
+// than requiredAccepted in-contract inputs are found, the property skips as
+// SkipKindOutOfContract with honest accepted/discarded/generated counts. The
+// function being verified is never called from this path.
 //
-// A `requires` clause that evaluates to false on a generated input is **not** a
-// function bug — the test is "out of contract" and would normally be discarded
-// by a property tester. For now we report it as a Skip with the offending input
-// so users can refine their generators. The function being verified is never
-// called from this path.
-//
-// M-DX26 Phase 5.2.
+// M-DX26 Phase 5.2; M-PROPERTY-OUT-OF-CONTRACT-VACUITY (#1921).
 func (r *Runner) runRequiresProperty(propCase PropertyCase) PropertyResult {
 	start := time.Now()
 
@@ -469,21 +480,17 @@ func (r *Runner) runRequiresProperty(propCase PropertyCase) PropertyResult {
 		generators[i] = gen
 	}
 
-	const numTests = 100
 	rng := newRNG(r.propertySeed(propCase.Name))
 
-	for testNum := 0; testNum < numTests; testNum++ {
-		result.GeneratedInputs = testNum + 1
-		generatedValues := make([]eval.Value, len(generators))
+	for result.TestsRun < requiredAccepted && result.GeneratedInputs < maxAttempts {
+		result.GeneratedInputs++
 		harnessParams := make([]EnsuresParam, len(generators))
 		for i, gen := range generators {
 			v := gen.Generate(rng)
-			generatedValues[i] = v
 			lit, err := r.valueToLiteral(v)
 			if err != nil {
 				result.Status = StatusFail
-				result.Error = fmt.Sprintf("test %d: %v", testNum, err)
-				result.TestsRun = testNum + 1
+				result.Error = fmt.Sprintf("test %d: %v", result.GeneratedInputs-1, err)
 				result.Duration = time.Since(start)
 				return result
 			}
@@ -503,8 +510,7 @@ func (r *Runner) runRequiresProperty(propCase PropertyCase) PropertyResult {
 		boolValueRaw, err := r.executor.EvaluateRequiresHarnessFromCore(harnessParams, loweredPredicate)
 		if err != nil {
 			result.Status = StatusFail
-			result.Error = fmt.Sprintf("test %d: %v", testNum, err)
-			result.TestsRun = testNum + 1
+			result.Error = fmt.Sprintf("test %d: %v", result.GeneratedInputs-1, err)
 			result.Duration = time.Since(start)
 			return result
 		}
@@ -512,25 +518,27 @@ func (r *Runner) runRequiresProperty(propCase PropertyCase) PropertyResult {
 		boolVal, ok := boolValueRaw.(*eval.BoolValue)
 		if !ok {
 			result.Status = StatusFail
-			result.Error = fmt.Sprintf("test %d: requires predicate must return bool, got %T", testNum, boolValueRaw)
-			result.TestsRun = testNum + 1
+			result.Error = fmt.Sprintf("test %d: requires predicate must return bool, got %T", result.GeneratedInputs-1, boolValueRaw)
 			result.Duration = time.Since(start)
 			return result
 		}
 
 		if !boolVal.Value {
-			// Out-of-contract input — surface it so users can refine generators.
-			// We mark the property Skipped (not Fail) because random inputs that
-			// violate `requires` aren't a function bug.
-			result.Status = StatusSkip
-			result.SkipKind = SkipKindOutOfContract
-			result.Error = fmt.Sprintf("requires not satisfied by random input (consider tighter generators): %s", formatEnsuresInputs(params, generatedValues))
-			result.TestsRun = testNum + 1
-			result.Duration = time.Since(start)
-			return result
+			result.DiscardedInputs++
+			continue
 		}
 
 		result.TestsRun++
+	}
+
+	if result.TestsRun < requiredAccepted {
+		result.Status = StatusSkip
+		result.SkipKind = SkipKindOutOfContract
+		result.Error = fmt.Sprintf(
+			"unverified: requires filter accepted %d of %d generated inputs; need %d (%d discarded)",
+			result.TestsRun, result.GeneratedInputs, requiredAccepted, result.DiscardedInputs)
+		result.Duration = time.Since(start)
+		return result
 	}
 
 	result.Status = StatusPass

@@ -49,7 +49,7 @@ type paramUnifyError struct {
 }
 
 func (e *paramUnifyError) Error() string {
-	return fmt.Sprintf("failed to unify parameter %d: %v", e.index, e.err)
+	return fmt.Sprintf("failed to unify parameter %d: %v", e.index+1, e.err)
 }
 
 func (e *paramUnifyError) Unwrap() error { return e.err }

@@ -27,12 +27,22 @@ export pure func qRec(r: { q: string<sqlsafe> }) -> int { 0 }
 export pure func qNamed(r: Q) -> int { 0 }
 export pure func qTup(t: (string<sqlsafe>, int)) -> int { 0 }
 export pure func gateList(xs: [string{not email}]) -> int { 0 }
+-- #2187: unannotated wrappers and HOFs whose parameter rules are inferred.
+export pure func wrapGate(x: string) -> string { gate(x) }
+export pure func wrapQ(x: string) -> string { q(x) }
+pure func qClean(s: string<clean>) -> string { s }
+export pure func wrapBoth(x: string) -> string { let _ = q(x); qClean(x) }
+export pure func feedEmail(f: (string) -> string) -> string { f(fromInbox("e")) }
+-- #2196: function-typed parameter return bounds exported across modules.
+export pure func takeSafeFn(f: (string) -> string<sqlsafe>) -> int { 0 }
+export pure func takeNoEmailFn(f: (string) -> string{not email}) -> int { 0 }
 `
 
-// mid re-exports lib's taint through an unannotated wrapper.
+// mid re-exports lib's taint and inferred sink demands through unannotated wrappers.
 const ifcXMid = `module mid
-import lib (fetch)
+import lib (fetch, wrapGate)
 export func get(ref: string) -> string ! {Secret} { fetch(ref) }
+export pure func forwardGate(x: string) -> string { wrapGate(x) }
 `
 
 type ifcXRow struct {
@@ -88,7 +98,34 @@ export func main() -> int { qNamed({ q: fromInbox("evil"), note: "" }) }`, "does
 export func main() -> int { qTup((fromInbox("evil"), 1)) }`, "does not cover it"},
 	{"imported list element sink", `import lib (gateList, fromInbox)
 export func main() -> int { gateList([fromInbox("evil")]) }`, "forbids it (string{not email})"},
+	// #2187: inferred parameter rules cross module boundaries.
+	{"inferred sink across module boundary (#2187)", `import lib (wrapGate, fromInbox)
+export func main() -> string { wrapGate(fromInbox("evil")) }`, `parameter "x" of imported function lib.wrapGate`},
+	{"transitive inferred sink across two modules (#2187)", `import mid (forwardGate)
+import lib (fromInbox)
+export func main() -> string { forwardGate(fromInbox("evil")) }`, `parameter "x" of imported function mid.forwardGate`},
+	{"inferred positive cover across module boundary (#2187)", `import lib (wrapQ, fromInbox)
+export func main() -> string { wrapQ(fromInbox("evil")) }`, "does not cover it"},
+	{"inferred contradictory covers across module boundary (#2187)", `import lib (wrapBoth, safe)
+export func main() -> string { wrapBoth(safe("x")) }`, "does not cover it"},
+	{"inferred HOF applied-at label across module boundary (#2187)", `import lib (feedEmail)
+pure func localSink(body: string{not email}) -> string { body }
+export func main() -> string { feedEmail(localSink) }`, "forbids it (string{not email})"},
+	// #2196: function-typed parameter return bounds across module boundaries.
+	{"imported func-param return cover (#2196)", `import lib (takeSafeFn, fromInbox)
+export func main() -> int { takeSafeFn(fromInbox) }`, "does not cover it"},
+	{"imported func-param return refinement (#2196)", `import lib (takeNoEmailFn, fromInbox)
+export func main() -> int { takeNoEmailFn(fromInbox) }`, "forbids it (string{not email})"},
 
+	{"clean literal into imported inferred wrapper (#2187)", `import lib (wrapGate)
+export func main() -> string { wrapGate("hello") }`, ""},
+	{"clean literal into imported contradictory wrapper (#2187)", `import lib (wrapBoth)
+export func main() -> string { wrapBoth("hello") }`, ""},
+	{"clean callback into imported HOF (#2187)", `import lib (feedEmail)
+pure func localClean(s: string) -> string { s }
+export func main() -> string { feedEmail(localClean) }`, ""},
+	{"covered func into imported func-param return cover (#2196)", `import lib (takeSafeFn, safe)
+export func main() -> int { takeSafeFn(safe) }`, ""},
 	{"clean literal into imported sink", `import lib (gate)
 export func main() -> string { gate("hello") }`, ""},
 	{"literal into imported positive label", `import lib (q)

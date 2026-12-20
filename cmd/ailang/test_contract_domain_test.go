@@ -121,35 +121,58 @@ func TestContractDomain_AC2_GenuineViolationStillFails(t *testing.T) {
 // TestContractDomain_AC3_UnreachableDomainIsUnverified — requires_unreachable.ail:
 // exhausting 1000 attempts before 100 acceptances is a bounded out_of_contract
 // skip carrying the `unverified:` text with exact counts — never pass or fail.
+// Under D-TRIAGE-25 (B-refined, #1921), both zero-executed properties count in
+// vacuous_skips, so the suite exits 1 (even though sibling `ok` passes) unless
+// --allow-skips is passed.
 func TestContractDomain_AC3_UnreachableDomainIsUnverified(t *testing.T) {
 	bin := buildAilang(t)
-	props := runContractFixture(t, bin, "internal/testing/testdata/contracts/requires_unreachable.ail", 0)
-	// Both impossible_property_{1,2} are out_of_contract skips; select the
-	// cap-exhausted ensures one (generated_inputs == 1000), not the requires
-	// one that exits after 1 generated input.
-	var impossible map[string]interface{}
-	for _, p := range props {
-		if strings.Contains(propName(p), "impossible") && propNum(p, "generated_inputs") == 1000 {
-			impossible = p
+	props := runContractFixture(t, bin, "internal/testing/testdata/contracts/requires_unreachable.ail", 1)
+	// Disambiguate by exact name — both requires (_1) and ensures (_2) now
+	// exhaust all 1000 attempts with 0 accepted and 1000 discarded.
+	for _, name := range []string{"impossible_property_1", "impossible_property_2"} {
+		impossible := propByName(t, props, name)
+		if got := propStatus(impossible); got != "skip" {
+			t.Errorf("%s status = %q, want skip", name, got)
+		}
+		if got := propNum(impossible, "tests_run"); got != 0 {
+			t.Errorf("%s tests_run = %d, want 0", name, got)
+		}
+		if got := propNum(impossible, "generated_inputs"); got != 1000 {
+			t.Errorf("%s generated_inputs = %d, want 1000", name, got)
+		}
+		if got := propNum(impossible, "discarded_inputs"); got != 1000 {
+			t.Errorf("%s discarded_inputs = %d, want 1000", name, got)
+		}
+		if errText := propErr(impossible); !strings.HasPrefix(errText, "unverified:") {
+			t.Errorf("%s error does not start with %q: %q", name, "unverified:", errText)
 		}
 	}
-	if impossible == nil {
-		t.Fatalf("no cap-exhausted impossible property (generated_inputs=1000) in %d properties", len(props))
+
+	// Verify --allow-skips remains the explicit opt-out.
+	_, stderr, exit := runAilangBin(t, bin, "test", "--allow-skips", "--seed", "42", "--format", "json", "--no-color", "internal/testing/testdata/contracts/requires_unreachable.ail")
+	if exit != 0 {
+		t.Fatalf("requires_unreachable.ail with --allow-skips: exit = %d, want 0\nstderr:\n%s", exit, stderr)
 	}
-	if got := propStatus(impossible); got != "skip" {
-		t.Errorf("impossible contract status = %q, want skip", got)
+}
+
+// TestContractDomain_RequiresTightPassesWithDiscards — requires_tight.ail (#1921):
+// a reachable requires-clause domain (~50% acceptance) discards out-of-contract
+// draws and passes with 100 accepted cases and discarded_inputs > 0.
+func TestContractDomain_RequiresTightPassesWithDiscards(t *testing.T) {
+	bin := buildAilang(t)
+	props := runContractFixture(t, bin, "internal/testing/testdata/contracts/requires_tight.ail", 0)
+	nonNeg := propByName(t, props, "nonNeg_property_1")
+	if got := propStatus(nonNeg); got != "pass" {
+		t.Errorf("nonNeg_property_1 status = %q, want pass", got)
 	}
-	if got := propNum(impossible, "tests_run"); got != 0 {
-		t.Errorf("impossible contract tests_run = %d, want 0", got)
+	if got := propNum(nonNeg, "tests_run"); got != 100 {
+		t.Errorf("nonNeg_property_1 tests_run = %d, want 100", got)
 	}
-	if got := propNum(impossible, "generated_inputs"); got != 1000 {
-		t.Errorf("impossible contract generated_inputs = %d, want 1000", got)
+	if got := propNum(nonNeg, "discarded_inputs"); got <= 0 {
+		t.Errorf("nonNeg_property_1 discarded_inputs = %d, want > 0", got)
 	}
-	if got := propNum(impossible, "discarded_inputs"); got != 1000 {
-		t.Errorf("impossible contract discarded_inputs = %d, want 1000", got)
-	}
-	if errText := propErr(impossible); !strings.HasPrefix(errText, "unverified:") {
-		t.Errorf("impossible contract error does not start with %q: %q", "unverified:", errText)
+	if got, want := propNum(nonNeg, "generated_inputs"), 100+propNum(nonNeg, "discarded_inputs"); got != want {
+		t.Errorf("nonNeg_property_1 generated_inputs = %d, want %d", got, want)
 	}
 }
 

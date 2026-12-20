@@ -292,20 +292,20 @@ func TestEffectPolymorphicBodiesAreUnchanged(t *testing.T) {
 			}
 		})
 	}
-	// PINNED 1.0 behaviour, not a desired one (#2521, open for 1.1): a pure
-	// body may still call an `! {e}` callback through a let or letrec alias.
-	// The 1.1 fix flips these to rejections — update this test with it.
-	pinned := map[string]string{
+	// #2521: a pure body must reject calling an `! {e}` callback through a
+	// let or letrec alias (same rule as direct `g(x)`).
+	rejected := map[string]string{
 		"pure_let_alias":    "export pure func f[e](g: (int) -> int ! {e}, x: int) -> int { let h = g; h(x) }",
 		"pure_letrec_alias": "export pure func f[e](g: (int) -> int ! {e}, x: int) -> int { letrec h = g in h(x) }",
 		// h's row also occurs in its parameter, so #1091 leaves it open and
-		// only the letrec ownership rule decides (the clause-only rule).
+		// only the letrec ownership rule decides.
 		"pure_letrec_alias_shared_row": "export pure func f[e](g: ((int) -> int ! {e}) -> int ! {e}, k: (int) -> int ! {e}) -> int { letrec h = g in h(k) }",
 	}
-	for name, decl := range pinned {
+	for name, decl := range rejected {
 		t.Run(name, func(t *testing.T) {
-			if err := checkBodySource(t, "m", "module m\n"+decl+"\n"); err != nil {
-				t.Fatalf("bodies keep their 1.0 behaviour until #2521: %v", err)
+			err := checkBodySource(t, "m", "module m\n"+decl+"\n")
+			if err == nil || !strings.Contains(err.Error(), "Unresolved effect tail: e") {
+				t.Fatalf("expected Unresolved effect tail: e for #2521, got: %v", err)
 			}
 		})
 	}

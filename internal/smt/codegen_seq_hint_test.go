@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/sunholo-data/ailang/internal/core"
+	"github.com/sunholo-data/ailang/internal/types"
 )
 
 func TestSeqElemSort(t *testing.T) {
@@ -130,4 +131,56 @@ func TestInlineEmptyListBindings(t *testing.T) {
 			t.Fatalf("got %T, want the expression returned as-is", out)
 		}
 	})
+}
+
+func TestOptionElemSort(t *testing.T) {
+	tests := []struct {
+		in       string
+		wantElem string
+		wantOK   bool
+	}{
+		{"(Option Int)", "Int", true},
+		{"(Option (Seq Json))", "(Seq Json)", true},
+		{"(Option (Seq (Option String)))", "(Seq (Option String))", true},
+		{"(Seq Json)", "", false},
+		{"Int", "", false},
+		{"", "", false},
+		{"(Option )", "", false},
+	}
+	for _, tc := range tests {
+		gotElem, gotOK := optionElemSort(tc.in)
+		if gotOK != tc.wantOK || gotElem != tc.wantElem {
+			t.Errorf("optionElemSort(%q) = (%q, %v), want (%q, %v)",
+				tc.in, gotElem, gotOK, tc.wantElem, tc.wantOK)
+		}
+	}
+}
+
+func TestEmptyListSortFromUse_GetOrElse(t *testing.T) {
+	optArg := &core.Var{CoreNode: core.CoreNode{NodeID: 10}, Name: "opt"}
+	emptyVar := &core.Var{CoreNode: core.CoreNode{NodeID: 11}, Name: "$empty"}
+	getOrElseApp := &core.App{
+		CoreNode: core.CoreNode{NodeID: 12},
+		Func:     &core.VarGlobal{Ref: core.GlobalRef{Module: "std/option", Name: "getOrElse"}},
+		Args:     []core.CoreExpr{optArg, emptyVar},
+	}
+	prev := activeADTContext
+	activeADTContext = &parametricContext{
+		ti: types.CoreTypeInfo{
+			10: &types.TApp{
+				Constructor: &types.TCon{Name: "Option"},
+				Args:        []types.Type{&types.TList{Element: &types.TCon{Name: "Json"}}},
+			},
+			12: &types.TList{Element: &types.TCon{Name: "Json"}},
+		},
+	}
+	defer func() { activeADTContext = prev }()
+
+	got := emptyListSortFromUse("$empty", getOrElseApp)
+	if got != "(Seq Json)" {
+		t.Fatalf("emptyListSortFromUse($empty, getOrElse(opt, $empty)) = %q, want %q", got, "(Seq Json)")
+	}
+	if other := emptyListSortFromUse("$other", getOrElseApp); other != "" {
+		t.Fatalf("unrelated var got %q, want empty", other)
+	}
 }

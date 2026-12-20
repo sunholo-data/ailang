@@ -41,8 +41,10 @@ func registerFromSpecRegistry(ml *ModuleLinker) {
 		// Build type scheme from spec
 		typ := spec.Type()
 		typeVars := extractTypeVars(typ)
+		rowVars := extractRowVars(typ)
 		typeScheme := &types.Scheme{
 			TypeVars:    typeVars,
+			RowVars:     rowVars,
 			Constraints: builtinEqConstraints(spec, typeVars),
 			Type:        typ,
 		}
@@ -95,6 +97,16 @@ func extractTypeVars(typ types.Type) []string {
 	return result
 }
 
+// extractRowVars returns every effect-row variable of typ, sorted, so
+// effect-polymorphic builtins (`_list_flatMap`, `_list_sortBy`, etc.) quantify
+// their row variable instead of leaking an unquantified `e` into the global
+// TypeEnv (#2552, M-EFFECT-CALLBACK-TAIL-OWNERSHIP).
+func extractRowVars(typ types.Type) []string {
+	result := types.FreeEffectRowVarNames(typ)
+	sort.Strings(result)
+	return result
+}
+
 // computeBuiltinDigest computes a deterministic digest for the $builtin module
 func computeBuiltinDigest(iface *iface.Iface) string {
 	// For the $builtin module, digest depends on registered builtins
@@ -140,7 +152,7 @@ func RegisterAdtModule(ml *ModuleLinker) {
 
 	// Register factory function for each constructor
 	for _, ctor := range allConstructors {
-		factoryName := fmt.Sprintf("make_%s_%s", ctor.TypeName, ctor.CtorName)
+		factoryName := core.ADTFactoryName("", ctor.TypeName, ctor.CtorName)
 
 		// Build function type: Field1 -> Field2 -> ... -> TypeName
 		var typeScheme *types.Scheme

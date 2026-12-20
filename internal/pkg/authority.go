@@ -175,10 +175,14 @@ func Git(dir string, args ...string) ([]byte, error) {
 	return cmd.Output()
 }
 
-// --- home-write: ~/.ailang ---------------------------------------------------
+// --- home-write: ~/.ailang (or $AILANG_HOME) ----------------------------------
 
-// UserDir computes ~/.ailang/<sub> without creating anything.
+// UserDir computes $AILANG_HOME/<sub> when AILANG_HOME is set, else
+// ~/.ailang/<sub>, without creating anything.
 func UserDir(sub string) (string, error) {
+	if root := config.AilangHome(); root != "" {
+		return filepath.Join(filepath.Clean(root), filepath.FromSlash(sub)), nil
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", fmt.Errorf("failed to get home directory: %w", err)
@@ -186,7 +190,7 @@ func UserDir(sub string) (string, error) {
 	return filepath.Join(home, ".ailang", filepath.FromSlash(sub)), nil
 }
 
-// EnsureUserDir requires AuthHomeWrite, then creates ~/.ailang/<sub>.
+// EnsureUserDir requires AuthHomeWrite, then creates UserDir(sub).
 func EnsureUserDir(sub string) (string, error) {
 	if err := Require(AuthHomeWrite, "writing ~/.ailang/"+sub, ""); err != nil {
 		return "", err
@@ -210,6 +214,9 @@ func underUserDir(dir string) bool {
 	root, err := UserDir("")
 	if err != nil {
 		return true // cannot prove it is outside: treat as inside
+	}
+	if absRoot, err := filepath.Abs(root); err == nil {
+		root = absRoot
 	}
 	abs, err := filepath.Abs(dir)
 	if err != nil {

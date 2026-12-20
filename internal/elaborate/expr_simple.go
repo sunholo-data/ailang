@@ -246,13 +246,13 @@ func (e *Elaborator) normalizeBinaryOp(binop *ast.BinaryOp) (core.CoreExpr, erro
 		return e.normalizePipe(binop)
 	}
 
-	// Normalize operands to atomic values
-	left, leftBinds, err := e.normalizeToAtomic(binop.Left)
+	// Normalize operands to atomic values (zero-slice chain for deep op chains, #2361)
+	left, lh, lt, err := e.normalizeToAtomicChain(binop.Left)
 	if err != nil {
 		return nil, err
 	}
 
-	right, rightBinds, err := e.normalizeToAtomic(binop.Right)
+	right, rh, rt, err := e.normalizeToAtomicChain(binop.Right)
 	if err != nil {
 		return nil, err
 	}
@@ -300,7 +300,7 @@ func (e *Elaborator) normalizeBinaryOp(binop *ast.BinaryOp) (core.CoreExpr, erro
 			Left:     left,
 			Right:    right,
 		}
-		return e.wrapWithBindings(result, append(leftBinds, rightBinds...)), nil
+		return appendLetChains(lh, lt, rh, rt, result), nil
 	}
 
 	// Create intrinsic operation
@@ -311,7 +311,7 @@ func (e *Elaborator) normalizeBinaryOp(binop *ast.BinaryOp) (core.CoreExpr, erro
 	}
 
 	// Wrap with let bindings from normalization
-	return e.wrapWithBindings(result, append(leftBinds, rightBinds...)), nil
+	return appendLetChains(lh, lt, rh, rt, result), nil
 }
 
 // isPipePlaceholder reports whether expr is a bare `_` identifier argument

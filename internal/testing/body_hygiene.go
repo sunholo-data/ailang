@@ -2,8 +2,6 @@ package testing
 
 import (
 	"errors"
-	"fmt"
-	"sort"
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/ast"
@@ -28,9 +26,6 @@ import (
 //     nested checks that binds `unreachable` is refused (bodyHygieneError);
 //   - a nested check that halts is a test FAILURE on either engine, not a VM
 //     fallback (nestedCheckFailure).
-
-// interpolationBuiltins are the names the interpolation desugar calls.
-var interpolationBuiltins = []string{"show", "concat_String"}
 
 // escapeStringContent escapes s for use between the quotes of a string
 // literal (or as interpolation text): the inverse of the lexer's escapes.
@@ -106,49 +101,12 @@ func printInterpolationCalls(parts []ast.Expr) string {
 }
 
 // bodyHygieneError refuses a named test body the harness cannot print
-// without a capture (see the file comment). folded is the body after
-// FoldTestBody, which is what is printed.
-func bodyHygieneError(body []ast.Expr, folded ast.Expr) error {
+// without a capture (see the file comment).
+func bodyHygieneError(body []ast.Expr, _ ast.Expr) error {
 	if pos, bad := ast.ReservedBinderInTestBody(body); bad {
 		return errors.New(ast.ReservedBinderMessage(pos))
 	}
-	bound := ast.TestBodyBinders(body, interpolationBuiltins...)
-	if len(bound) == 0 || folded == nil {
-		return nil
-	}
-	var unreadable string
-	var at ast.Pos
-	ast.TestBodyInspect([]ast.Expr{folded}, func(e ast.Expr) {
-		call, isCall := e.(*ast.FuncCall)
-		if !isCall || unreadable != "" {
-			return
-		}
-		parts, ok := ast.InterpolationParts(call)
-		if !ok {
-			return
-		}
-		for _, p := range parts {
-			if _, isLit := p.(*ast.Literal); isLit {
-				continue
-			}
-			if hole, ok := printHole(p); !ok {
-				unreadable, at = hole, p.Position()
-				return
-			}
-		}
-	})
-	if unreadable == "" {
-		return nil
-	}
-	names := make([]string, 0, len(bound))
-	for n := range bound {
-		names = append(names, fmt.Sprintf("`%s` (bound at %s)", n, bound[n]))
-	}
-	sort.Strings(names)
-	return fmt.Errorf("the test harness cannot run this body: the interpolation hole `%s` (at %s) holds a brace or "+
-		"quote spelled as an escape inside a string two holes deep, which can only be re-spelled as a call to the "+
-		"builtin `show`/`concat_String`, and this body binds %s, which would capture that call. "+
-		"Rename the binding, or bind the inner string with `let`", unreadable, at, strings.Join(names, " and "))
+	return ast.InterpolationHygieneError(body, printHole)
 }
 
 // nestedCheckFailure returns the test failure for err when err is the halt of

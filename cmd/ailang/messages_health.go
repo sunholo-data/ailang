@@ -60,7 +60,7 @@ func runMessagesHealth(args []string) {
 	strict := fs.Bool("strict", false, "Exit non-zero when the verdict is not HEALTHY (for CI / the morning report)")
 	since := fs.String("since", "24h", "Window the verdict judges: 24h, 7d, 90m, or 0 for all time")
 	asJSON := fs.Bool("json", false, "Emit the summary as JSON (for hooks and agents)")
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		return
 	}
 	window, werr := parseHealthWindow(*since)

@@ -44,6 +44,30 @@ func builtinMathLog(args []bytecode.Value) (bytecode.Value, error) {
 func builtinMathLog10(args []bytecode.Value) (bytecode.Value, error) {
 	return unaryFloat("__math_log10", mathx.Log10, args)
 }
+func builtinMathSinh(args []bytecode.Value) (bytecode.Value, error) {
+	return unaryFloat("__math_sinh", mathx.Sinh, args)
+}
+func builtinMathCosh(args []bytecode.Value) (bytecode.Value, error) {
+	return unaryFloat("__math_cosh", mathx.Cosh, args)
+}
+func builtinMathTanh(args []bytecode.Value) (bytecode.Value, error) {
+	return unaryFloat("__math_tanh", mathx.Tanh, args)
+}
+func builtinMathAsinh(args []bytecode.Value) (bytecode.Value, error) {
+	return unaryFloat("__math_asinh", mathx.Asinh, args)
+}
+func builtinMathAcosh(args []bytecode.Value) (bytecode.Value, error) {
+	return unaryFloat("__math_acosh", mathx.Acosh, args)
+}
+func builtinMathAtanh(args []bytecode.Value) (bytecode.Value, error) {
+	return unaryFloat("__math_atanh", mathx.Atanh, args)
+}
+func builtinMathExpm1(args []bytecode.Value) (bytecode.Value, error) {
+	return unaryFloat("__math_expm1", mathx.Expm1, args)
+}
+func builtinMathLog1p(args []bytecode.Value) (bytecode.Value, error) {
+	return unaryFloat("__math_log1p", mathx.Log1p, args)
+}
 func builtinMathFloor(args []bytecode.Value) (bytecode.Value, error) {
 	return unaryFloat("__math_floor", math.Floor, args)
 }

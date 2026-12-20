@@ -22,7 +22,7 @@ func dashboardHierarchyCommand() {
 	includeMessages := fs.Bool("messages", true, "Group by triggering messages (4-level hierarchy)")
 	jsonOutput := fs.Bool("json", false, "Output as JSON")
 
-	if err := fs.Parse(os.Args[3:]); err != nil {
+	if err := parseNormalizedFlags(fs, os.Args[3:]); err != nil {
 		fmt.Fprintf(os.Stderr, "Error parsing flags: %v\n", err)
 		os.Exit(1)
 	}
@@ -238,7 +238,7 @@ func dashboardStatsCommand() {
 	sourceType := fs.String("source", "", "Filter by source type (github, eval, coordinator, user_session, messaging, cli, direct_api)")
 	jsonOutput := fs.Bool("json", false, "Output as JSON")
 
-	if err := fs.Parse(os.Args[3:]); err != nil {
+	if err := parseNormalizedFlags(fs, os.Args[3:]); err != nil {
 		fmt.Fprintf(os.Stderr, "Error parsing flags: %v\n", err)
 		os.Exit(1)
 	}
@@ -355,7 +355,7 @@ func dashboardHealthCommand() {
 	server := fs.String("server", "", "Dashboard server URL")
 	jsonOutput := fs.Bool("json", false, "Output as JSON")
 
-	if err := fs.Parse(os.Args[3:]); err != nil {
+	if err := parseNormalizedFlags(fs, os.Args[3:]); err != nil {
 		fmt.Fprintf(os.Stderr, "Error parsing flags: %v\n", err)
 		os.Exit(1)
 	}
@@ -439,7 +439,7 @@ func dashboardSessionsCommand() {
 	limit := fs.Int("limit", 20, "Maximum results")
 	jsonOutput := fs.Bool("json", false, "Output as JSON")
 
-	if err := fs.Parse(os.Args[3:]); err != nil {
+	if err := parseNormalizedFlags(fs, os.Args[3:]); err != nil {
 		fmt.Fprintf(os.Stderr, "Error parsing flags: %v\n", err)
 		os.Exit(1)
 	}
@@ -517,7 +517,7 @@ func dashboardToolsCommand() {
 	jsonOutput := fs.Bool("json", false, "Output as JSON")
 	workspace := fs.String("workspace", "", "Filter by workspace path")
 
-	if err := fs.Parse(os.Args[3:]); err != nil {
+	if err := parseNormalizedFlags(fs, os.Args[3:]); err != nil {
 		fmt.Fprintf(os.Stderr, "Error parsing flags: %v\n", err)
 		os.Exit(1)
 	}

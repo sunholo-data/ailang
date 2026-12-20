@@ -40,7 +40,7 @@ var handParsedCoordinatorFlags = map[string]map[string]bool{
 	},
 	"pending":  {"--state-dir": true, "--json": false, "--help": false, "-h": false},
 	"diff":     {"--state-dir": true, "--stat": false, "--help": false, "-h": false},
-	"logs":     {"--state-dir": true, "--follow": false, "--json": false, "--limit": true, "--help": false, "-h": false},
+	"logs":     {"--state-dir": true, "--follow": false, "--json": false, "--limit": true, "--remote": true, "--help": false, "-h": false},
 	"worktree": {"--state-dir": true, "--open": false, "--help": false, "-h": false},
 	"retry":    {"--state-dir": true, "--all": false, "--yes": false, "--help": false, "-h": false},
 	"reopen":   {"--state-dir": true, "--yes": false, "--remote": true, "--help": false, "-h": false},
@@ -61,7 +61,7 @@ var flagSetCoordinatorSubcommands = map[string]bool{
 
 // remoteAwareSubcommands actually read the plane named by --remote. Everything
 // else only knows the flag well enough to refuse it honestly.
-var remoteAwareSubcommands = []string{"approve", "approvals", "cancel", "ladder", "list", "prs", "reject", "reopen", "shadow"}
+var remoteAwareSubcommands = []string{"approve", "approvals", "cancel", "ladder", "list", "logs", "prs", "reject", "reopen", "shadow"}
 
 func rejectUnknownCoordinatorFlags(sub string, args []string) error {
 	known, ok := handParsedCoordinatorFlags[sub]

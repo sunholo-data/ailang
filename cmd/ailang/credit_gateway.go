@@ -36,7 +36,7 @@ func creditGatewayCommand(args []string) error {
 	operators := flags.String("operators", "", "Comma-separated operator identity emails")
 	coordinators := flags.String("coordinators", "", "Comma-separated coordinator-email=job-email pairs")
 	listen := flags.String("listen", ":8080", "HTTP listen address behind authenticated Cloud Run")
-	if err := flags.Parse(args[1:]); err != nil {
+	if err := parseNormalizedFlags(flags, args[1:]); err != nil {
 		return err
 	}
 	if flags.NArg() != 0 {

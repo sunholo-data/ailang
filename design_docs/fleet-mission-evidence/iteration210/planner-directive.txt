@@ -1,0 +1,63 @@
+MISSION-ROLE: planner
+
+You are the sprint-planner for fleet-mission iteration 210 (unattended; no human present). Do NOT run `ailang messages` and do NOT run any git write operation (no add, commit, checkout, stash, reset, push, branch). You are read-only on the repo EXCEPT for the plan file you write (below) and scratch prototypes under `.fleet_i210/` inside your working directory.
+
+Working directory: the detached mission slot you were started in (`-C`), at origin/dev 80447e000. Work only inside it.
+
+## The tickets (fleet queue; two open, one root cause — treat as ONE item)
+
+1. `soft-deny:agy-executor-read_file` (stapledon iteration 193, 1 slot, blocking none). Stapledon's executor on lane `agy:gemini-4-neon-high` (Google Antigravity CLI via `ailang exec agy`, executor package `internal/executor/agy`) ran 60 turns ($2.61 list-price-equivalent) then died `success:false`: `agy soft-denied 1 tool permission(s) [read_file(ReadFile)]`. The controller read agy's own transcript: the refused call was `read_file` on `/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/cache/registry/sunholo/worlds/0.6.0/history.ail` — a file in the MAIN stapledon clone, outside the run's workspace `/Users/voightkampff/dev/sunholo-data/stapledons-godot-iter193`. The directive had told it to use that clone's `runtime/bin` on PATH.
+2. `soft-deny:agy-executor-write_file` (stapledon iteration 194, 1 slot). Same lane, 32 turns, `success:false`: `soft-denied ... [write_file(Edit)]`. The refused call was `write_file` to `/private/tmp/i194-ll21/A/checkpoint.md`. The stapledon directive (copy at the path below) literally said "Stay inside the workspace and /tmp (scratch names containing i194)". The run's actual slice work was complete and snapshotted before the denial, but the run was banked as a failure and the slot fell back.
+
+In `-p` (print) mode agy SOFT-DENIES any tool call that would need confirmation: it cancels the whole cascade, exits 0, and `internal/executor/agy` banks `success:false`. ONE out-of-bounds tool call therefore loses the whole run. The fix in `internal/executor/agy/route.go` (granting more paths) is OUTSIDE fleet Authority — do not plan any change under `internal/`.
+
+## Controller measurements (first-party, this iteration; files listed under "Evidence" below)
+
+Five tiny agy probe runs, each in a fresh workspace (a `mktemp -d` dir), same lane and same `ailang exec agy` entry point as the mission recipe:
+- A (shell only): `echo > "$TMPDIR/x" && cat` → rc 0; `head -1 ~/.ailang/cache/registry/sunholo/a2ui/0.1.0/components.ail` → rc 1 `Operation not permitted`; `echo $TMPDIR` → `/Users/voightkampff/.ailang/state/agy/subscription/tmp/`. success:true.
+- B: file WRITE tool to `$TMPDIR/fleet210_b.txt` → ok. success:true.
+- C: file READ tool on a file in `$TMPDIR` → ok. success:true.
+- D (control): file READ tool on `~/.ailang/cache/registry/.../components.ail` → soft-denied, success:false, rc 1.
+- E (shell only): `ls /Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/` → `Operation not permitted`.
+So: inside agy, BOTH the shell sandbox and the file tools refuse reads outside {workspace, agy's `$TMPDIR`, the Go build/module caches}. The shell is NOT a workaround. Executing a binary by absolute path outside the workspace did work in stapledon's real runs (its `ailang` gates passed), so "execute" and "read/list" differ. Historical denial survey across every agy transcript on this machine (counts): write_file to `/private/tmp/...` (4), read_file `/private/tmp/...` (1), read_file under a package registry cache (2), write_file into agy's own `brain/<id>/scratch` dir (1), requests for unsandboxed shell (5), plus some shell `rm -rf` (deny-listed). Read `internal/executor/agy/route.go` (permission posture comments, `permissionRules`, `toolchain.writable`, TMPDIR at route.go ~250-285) to confirm the TMPDIR derivation: `<AILANG_AGY_HOME_ROOT or ~/.ailang/state/agy>/<subscription|apikey>/tmp`, route = apikey iff the model starts with `api/`.
+
+## Your deliverable
+
+ONE file: `.fleet_i210/plan.md` in your working directory, concrete enough that an executor on a different model implements it without judgement calls: exact code (bash 3.2.57: no associative arrays, no `${v,,}`, no mapfile) for every hunk, exact new test arms, exact doc text, gate commands with expected counts, and mutation proofs. Precedent of the right shape: `design_docs/fleet-mission-evidence/iteration209/plan.md` and `iteration196/plan.md`.
+
+## The intended fix (the controller's proposal — challenge it with evidence if wrong)
+
+(a) A new helper `tools/launchd/lib/agy-directive.sh` (sourceable AND runnable as a CLI; follow the conventions of sibling helpers in `tools/launchd/lib/`) with two operations:
+  - `preamble --workspace <WS> --model <agy-model>`: prints a fixed boundary block to PREPEND to every agy directive. It must state, as measured facts: one refused tool call ends the whole run as a failure; read and write only inside the workspace and `$TMPDIR` (print its absolute value, derived exactly as route.go does) plus the Go caches; that the SHELL is sandboxed the same way (so never try a shell read of an outside path); put scratch/checkpoint files under `$TMPDIR` or inside the workspace, never `/tmp` or `/private/tmp`, never agy's own brain/scratch dir; executing a binary by absolute path is fine but do not read or list outside paths; never request unsandboxed execution; if a needed input is outside these roots, stop and report it in the final message instead of trying.
+  - `lint --workspace <WS> --model <agy-model> <directive-file>`: lists every absolute path token in the directive that is not under the workspace, the agy TMPDIR, or the Go caches (`go env GOCACHE`/`GOMODCACHE` when go exists; else the env vars), one per line with a stable prefix, and exits non-zero (pick a code distinct from usage errors) when any is found, 0 when clean. Decide and justify how to treat `/tmp/` vs `/private/tmp/` (macOS symlink), trailing punctuation, `$HOME`/`~` forms, and paths the directive only EXECUTES (e.g. a `PATH=` export of a bin dir): the controller must be able to acknowledge an execute-only path without disabling the lint, e.g. `--allow-exec <path>` (or a better design you justify).
+(b) The agy recipe in `.claude/skills/mission-control/resources/gate-3-route.md` (the `PROVIDER=agy` bullet, around lines 364-389): step 2 runs the lint, then builds the prompt as preamble + directive; correct the stale diagnosis ("agy refused a shell command its allowlist lacks") to the measured one (a tool call outside the workspace/TMPDIR, file tool OR shell); say a soft-denied run may still have completed its slice — read the worktree diff/snapshot before falling back, never re-prompt in place; tell the controller to stage any input the run must READ that lies outside the workspace (e.g. copy it under `$TMPDIR` or a gitignored workspace dir) before the run; and fix the stale "wired, not in any chain yet" (agy now heads the executor FALLBACK in `tools/launchd/mission-env/mission-stapledon.env` and `mission-world.env` — verify and cite). Keep edits minimal and in the existing voice; give exact replacement text. The `.agents/skills/...` mirror is regenerated by the CONTROLLER with `tools/launchd/sync-agents-skills.sh` after the executor run (the executor's sandbox cannot write `.agents/**`); do not make the mirror an executor gate.
+(c) A new test suite `tools/launchd/test_agy_directive.sh` (bash 3.2, hermetic, no network, no agy call) registered so `make test-launchd-drivers` runs it — read `make/test.mk` (target at ~line 145) and `tools/launchd/lib/run-suites.sh` to find how suites are discovered/listed, and say exactly what to edit. Arms must cover at least: the two real stapledon directives (copies below) are flagged with the exact paths; a clean directive passes; workspace/TMPDIR/Go-cache paths pass; `/tmp` and `/private/tmp` flagged; the `api/` model routes TMPDIR to `apikey`; `AILANG_AGY_HOME_ROOT` override honoured; preamble contains the TMPDIR and the key sentences; allow-exec acknowledgement works and does not suppress other paths. For each arm name the helper mutation it kills, and specify how the executor proves it (run the suite against a mutated copy under `.fleet_i210/`, show the failure; then against the real one, show the pass). Fixtures: copy the two stapledon directives into a fixtures location you choose under `tools/launchd/` (follow existing fixture conventions there).
+(d) `changelogs/unreleased/2026-12-20-agy-directive-boundary.md` (format: `changelogs/unreleased/README.md`).
+(e) `tools/launchd/test_agy_lane.sh` exists (120 lines, static checks on the driver/recipe): decide whether it needs an arm asserting the recipe uses the helper; if yes, give it.
+
+Files in scope (fleet Authority; NOTHING else may change): `tools/launchd/**`, `make/test.mk`, `.claude/skills/mission-control/**`, `changelogs/unreleased/**`. No change under `internal/`, `cmd/`, `.agents/` (controller syncs), CI workflows.
+
+## Design questions you must answer in the plan, each with a measured reason
+1. Is a lint + preamble the right shape, or does the evidence point elsewhere? Could a preamble alone suffice? (The iter-194 directive contradicted the boundary; the iter-193 one invited an outside path.)
+2. Exit-code contract and output format of `lint`; how the recipe consumes it (refuse to launch until clean or acknowledged).
+3. Path-token extraction: a precise, testable rule (regex) and its known false positives/negatives; show it against both real directives with the output.
+4. Does anything else in the repo already invoke `ailang exec agy` with a directive (grep `tools/launchd`, `scripts/`, skills; pair with a positive control) that should use the helper? List them; only fleet-Authority ones may change.
+5. Is this policy class (routing, lane order, quota/ration thresholds, billing guard)? It must not be; say why.
+
+## Gates (the executor runs them; you state the expected results)
+`env -i HOME="$HOME" PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" /bin/bash tools/launchd/test_agy_directive.sh`; `env -i ... /bin/bash tools/launchd/test_agy_lane.sh`; `/bin/bash -n` on every edited/new script; `make test-launchd-drivers` (controller measured at base: run it yourself at base and record the suite count line). Measure baselines yourself before writing expected numbers.
+
+## Evidence (read these)
+- `/Users/voightkampff/.ailang/state/fleet-iter210/agy_directive_iter193_runA.txt` and `agy_directive_iter194_runA.txt` (the real directives)
+- `/Users/voightkampff/.ailang/state/fleet-iter210/agy_run_iter193_runA.json`, `agy_run_iter194_runA.json` (the banked results)
+- `/Users/voightkampff/.ailang/state/fleet-iter210/agy-boundary-probes.md` (the five probes above, verbatim)
+- `/Users/voightkampff/.ailang/state/fleet-iter210/agy-iter193-transcript.jsonl`, `agy-iter194-transcript.jsonl` (last lines carry the refused calls)
+If your sandbox cannot read these, say so in the plan and rely on the quotes above.
+
+## Rules
+- Every sentence claiming the codebase currently does X carries the command you ran and its output. An empty grep is a claim, not a fact: pair it with a known-positive control in the same call.
+- Prototype on copies under `.fleet_i210/` only; do not edit the real files.
+- Do not end your turn announcing a wait. If you background anything, poll its output file inside a bounded `date +%s` loop; nothing will re-invoke you.
+- If the premise is wrong, say so with evidence; still write the best plan you can.
+
+Finish by printing the plan's path and a 5-line summary.

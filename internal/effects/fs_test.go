@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/sunholo-data/ailang/internal/eval"
 )
@@ -527,4 +528,79 @@ func TestFSRenameFileResult_OkAndErr(t *testing.T) {
 		t.Fatalf("Result variant must not escape errors, got: %v", err)
 	}
 	assertResultErrContains(t, result, "cannot rename file")
+}
+
+func TestFSReadFile_NormalizesInvalidUTF8(t *testing.T) {
+	ctx := NewEffContext([]string{})
+	ctx.Grant(NewCapability("FS"))
+
+	dir := t.TempDir()
+
+	// Exact latin1.txt repro: [0x41, 0xB0, 0x42, 0x0A] ("A", invalid 0xB0, "B", "\n")
+	latin1Path := filepath.Join(dir, "latin1.txt")
+	if err := os.WriteFile(latin1Path, []byte{0x41, 0xB0, 0x42, 0x0A}, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	wantLatin1 := "A\uFFFDB\n"
+
+	checkNormalized := func(label, got string) {
+		t.Helper()
+		if !utf8.ValidString(got) {
+			t.Errorf("%s: returned invalid UTF-8: %x", label, []byte(got))
+		}
+		if got != wantLatin1 {
+			t.Errorf("%s: got %q (%x), want %q (%x)", label, got, []byte(got), wantLatin1, []byte(wantLatin1))
+		}
+		if !strings.Contains(got, "\uFFFD") {
+			t.Errorf("%s: strings.Contains(s, U+FFFD) = false, want true", label)
+		}
+		if strings.ToUpper(got) != wantLatin1 {
+			t.Errorf("%s: strings.ToUpper(s) = %q, want %q", label, strings.ToUpper(got), wantLatin1)
+		}
+		gotRunes := []rune(got)
+		wantRunes := []rune{'A', 0xFFFD, 'B', '\n'}
+		if len(gotRunes) != len(wantRunes) {
+			t.Fatalf("%s: rune count = %d, want %d", label, len(gotRunes), len(wantRunes))
+		}
+		for i := range wantRunes {
+			if gotRunes[i] != wantRunes[i] {
+				t.Errorf("%s: rune[%d] = %d, want %d", label, i, gotRunes[i], wantRunes[i])
+			}
+		}
+	}
+
+	res, err := Call(ctx, "FS", "readFile", []eval.Value{&eval.StringValue{Value: latin1Path}})
+	if err != nil {
+		t.Fatalf("readFile error: %v", err)
+	}
+	checkNormalized("readFile", res.(*eval.StringValue).Value)
+
+	resResult, err := Call(ctx, "FS", "readFileResult", []eval.Value{&eval.StringValue{Value: latin1Path}})
+	if err != nil {
+		t.Fatalf("readFileResult error: %v", err)
+	}
+	checkNormalized("readFileResult", assertResultOk(t, resResult).(*eval.StringValue).Value)
+
+	// Valid UTF-8 (including multi-byte Unicode) must be completely unchanged.
+	validPath := filepath.Join(dir, "utf8.txt")
+	validContent := "héllo 🌍 — café\n"
+	if err := os.WriteFile(validPath, []byte(validContent), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err = Call(ctx, "FS", "readFile", []eval.Value{&eval.StringValue{Value: validPath}})
+	if err != nil {
+		t.Fatalf("readFile(utf8) error: %v", err)
+	}
+	if got := res.(*eval.StringValue).Value; got != validContent {
+		t.Errorf("readFile(utf8) = %q, want %q", got, validContent)
+	}
+
+	resResult, err = Call(ctx, "FS", "readFileResult", []eval.Value{&eval.StringValue{Value: validPath}})
+	if err != nil {
+		t.Fatalf("readFileResult(utf8) error: %v", err)
+	}
+	if got := assertResultOk(t, resResult).(*eval.StringValue).Value; got != validContent {
+		t.Errorf("readFileResult(utf8) = %q, want %q", got, validContent)
+	}
 }

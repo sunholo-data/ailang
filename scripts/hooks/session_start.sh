@@ -51,6 +51,7 @@
 # for a user who does not exist (task-53f2673c, task-cb51ed78).
 [ -n "${AILANG_MISSION_STAGE:-}" ] && exit 0
 [ -n "${AILANG_TASK_ID:-}" ] && exit 0
+[ "${AILANG_EVAL_RUN:-}" = "1" ] && exit 0
 
 set -euo pipefail
 

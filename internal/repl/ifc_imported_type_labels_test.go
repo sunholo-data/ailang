@@ -59,3 +59,41 @@ func TestLoadModule_IFCImportedTypeLabels(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadModule_IFCImportedTypeRefinements(t *testing.T) {
+	lib := `module rlib
+export type Req = {body: string{not Secret}, title: string}
+export type Wrap = Safe(string{not Secret}) | Raw(string)
+export func title(r: Req) -> string ! {} { r.title }
+`
+	helpers := "func sec(s: string) -> string<Secret> ! {} { s }\nfunc pub(s: string) -> string<Public> ! {} { s }\n"
+	for _, tc := range []struct {
+		name, app, want string
+	}{
+		{"record field rejects Secret", "import rlib (Req)\n" + helpers + `func take(r: Req) -> string ! {} { r.body }
+export func main() -> string ! {} { take({body: sec("x"), title: "t"}) }`, "not Secret"},
+		{"record field accepts Public", "import rlib (Req)\n" + helpers + `func take(r: Req) -> string ! {} { r.body }
+export func main() -> string ! {} { take({body: pub("x"), title: "t"}) }`, ""},
+		{"ADT refined ctor rejects Secret", "import rlib (Wrap, Safe, Raw)\n" + helpers + `func take(w: Wrap) -> int ! {} { 0 }
+export func main() -> int ! {} { take(Safe(sec("x"))) }`, "not Secret"},
+		{"ADT unrefined ctor accepts Secret", "import rlib (Wrap, Safe, Raw)\n" + helpers + `func take(w: Wrap) -> int ! {} { 0 }
+export func main() -> int ! {} { take(Raw(sec("x"))) }`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reg := NewModuleRegistry()
+			if _, err := reg.LoadModule("rlib", lib); err != nil {
+				t.Fatalf("load rlib: %v", err)
+			}
+			_, err := reg.LoadModule("app", "module app\n"+tc.app+"\n")
+			if tc.want == "" {
+				if err != nil {
+					t.Fatalf("clean importer rejected: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), "information-flow violation") || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("want information-flow error containing %q, got %v", tc.want, err)
+			}
+		})
+	}
+}

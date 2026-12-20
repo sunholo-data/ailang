@@ -197,6 +197,15 @@ var BuiltinTable = []BuiltinFunc{
 	builtinShowPreview,     // __show_preview (std/string._show_preview, M-V1-SHOW-TOTAL M3)
 	builtinUnreachable,     // _unreachable
 	builtinStrFromCharCode, // __str_fromCharCode (#2768)
+	// #2613: hyperbolic and numerically stable exp/log math builtins
+	builtinMathSinh,  // __math_sinh
+	builtinMathCosh,  // __math_cosh
+	builtinMathTanh,  // __math_tanh
+	builtinMathAsinh, // __math_asinh
+	builtinMathAcosh, // __math_acosh
+	builtinMathAtanh, // __math_atanh
+	builtinMathExpm1, // __math_expm1
+	builtinMathLog1p, // __math_log1p
 }
 
 // builtinUnreachable is `unreachable(msg)`: RT010 with the evaluator's error
@@ -219,14 +228,23 @@ func builtinRecordGet(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 2 {
 		return bytecode.Value{}, fmt.Errorf("_record_get: expected 2 args, got %d", len(args))
 	}
-	if args[0].Tag != bytecode.TagRecord {
+	target := args[0]
+	// M-STREAM-DX/M4 (#2294): Auto-unwrap single-field ADT wrapping a record
+	// (newtype pattern), matching evalCoreRecordAccess in internal/eval.
+	if target.Tag == bytecode.TagADT {
+		fields := target.AsADT().Fields
+		if len(fields) == 1 && fields[0].Tag == bytecode.TagRecord {
+			target = fields[0]
+		}
+	}
+	if target.Tag != bytecode.TagRecord {
 		return bytecode.Value{}, fmt.Errorf("_record_get: arg 0 must be record, got %s", args[0].Tag)
 	}
 	if args[1].Tag != bytecode.TagString {
 		return bytecode.Value{}, fmt.Errorf("_record_get: arg 1 must be string, got %s", args[1].Tag)
 	}
 	name := args[1].AsString()
-	for _, f := range args[0].AsRecord() {
+	for _, f := range target.AsRecord() {
 		if f.Name == name {
 			return f.Value, nil
 		}
@@ -342,11 +360,11 @@ func inspectVMShow(v bytecode.Value) vmShowNode {
 		return vmShowNode{Kind: eval.ShowRecord, Names: names, Items: items}
 	case bytecode.TagMap:
 		m := v.AsMap()
-		items := make([]bytecode.Value, 0, len(m.Entries)*2)
-		for _, k := range m.SortedKeys() {
-			e := m.Entries[k]
+		items := make([]bytecode.Value, 0, m.Len()*2)
+		m.ForEach(func(_ string, e bytecode.MapEntry) bool {
 			items = append(items, e.Key, e.Value)
-		}
+			return true
+		})
 		return vmShowNode{Kind: eval.ShowMap, Items: items}
 	case bytecode.TagBytes:
 		return vmShowNode{Kind: eval.ShowBytes, Bytes: v.AsBytes().B}

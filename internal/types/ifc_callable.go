@@ -28,6 +28,7 @@ import (
 type ifcVal struct {
 	label Label
 	fn    *ifcCallable // nil: no requirement known for applying this value
+	shape *ifcShape    // nil: flat/unstructured value; non-nil: per-position composite shape (#2196)
 }
 
 // ifcCallable is a set of alternatives: the value may be any one of them. The
@@ -166,9 +167,17 @@ func joinCallable(a, b *ifcCallable) *ifcCallable {
 
 func joinVals(vals ...ifcVal) ifcVal {
 	out := ifcVal{label: LabelBottom()}
-	for _, v := range vals {
+	hasShape := false
+	for i, v := range vals {
 		out.label = LabelJoin(out.label, v.label)
 		out.fn = joinCallable(out.fn, v.fn)
+		if i == 0 {
+			out.shape = v.shape
+			hasShape = v.shape != nil
+		} else if hasShape {
+			out.shape = joinShape(out.shape, v.shape)
+			hasShape = out.shape != nil
+		}
 	}
 	return out
 }
@@ -232,7 +241,11 @@ func callableKey(c *ifcCallable) string {
 func deferredKey(d ifcDeferred) string {
 	parts := make([]string, len(d.args))
 	for i, a := range d.args {
-		parts[i] = a.label.String() + "&" + callableKey(a.fn)
+		k := a.label.String() + "&" + callableKey(a.fn)
+		if sk := shapeKey(a.shape); sk != "" {
+			k += "#" + sk
+		}
+		parts[i] = k
 	}
 	return callableKey(d.target) + "(" + strings.Join(parts, ",") + ")"
 }

@@ -31,6 +31,7 @@ import (
 	"cloud.google.com/go/storage"
 	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/pkg"
+	"github.com/sunholo-data/ailang/internal/stdlibhistory"
 	"github.com/sunholo-data/ailang/internal/strutil"
 )
 
@@ -291,6 +292,27 @@ func (v *validator) handlePublish(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// Step 5.6: Stdlib floor validation (M-PKG-VERSION-FLOOR-CONTRACT, #2685).
+	// Enforced server-side before compile/Z3 so older publisher binaries without
+	// the embedded ledger cannot publish packages with stale [package] ailang floors.
+	if manifest.Package.AILANG != "" {
+		viols, fErr := pkg.AuditStdlibFloor(tempDir, manifest.Package.AILANG)
+		if fErr != nil {
+			jsonError(w, http.StatusUnprocessableEntity, "PUB027 stdlib floor audit failed: %v", fErr)
+			return
+		}
+		if len(viols) > 0 {
+			var lines []string
+			for _, viol := range viols {
+				lines = append(lines, stdlibhistory.FormatViolation(viol))
+			}
+			jsonError(w, http.StatusUnprocessableEntity,
+				"PUB027 stdlib import below declared floor (%d violation(s)):\n  %s",
+				len(viols), strings.Join(lines, "\n  "))
+			return
+		}
+	}
+
 	// Step 6: Compile check
 	checkStart := time.Now()
 	compileOk, compileErr, budgetErr := runAilangCheck(tempDir)
@@ -418,6 +440,7 @@ func (v *validator) handlePublish(w http.ResponseWriter, r *http.Request) {
 		Quality:             report,
 		Manifest: pkg.MetadataManifest{
 			Edition:     manifest.Package.Edition,
+			AILANG:      manifest.Package.AILANG,
 			EffectsMax:  manifest.Effects.Max,
 			Exports:     manifest.Exports.Modules,
 			Stability:   manifest.Stability.Level,

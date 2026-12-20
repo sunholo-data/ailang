@@ -34,7 +34,7 @@ func pkgQualityCommand(args []string) error {
 	noRun := fs.Bool("no-run", false, "Skip executing tests and _smoke.ail (server-side view only)")
 	timeout := fs.Duration("timeout", 5*time.Second, "Per-function Z3 timeout")
 	help := fs.Bool("help", false, "Show help")
-	if err := fs.Parse(args); err != nil {
+	if err := parseNormalizedFlags(fs, args); err != nil {
 		return err
 	}
 	if *help {
@@ -107,6 +107,17 @@ func measurePackageQuality(dir string, opts qualityMeasureOptions) (*pkg.Package
 	sourceFiles, _, err := check.DiscoverPackageSources(absDir)
 	if err != nil {
 		return nil, in, fmt.Errorf("discover package sources: %w", err)
+	}
+	// PUB027: validate stdlib imports against the declared [package] ailang
+	// floor (#2685). Pure AST scan — runs even when compile fails so a removed
+	// pre-1.0 stdlib name surfaces its removal release and replacement here too.
+	if manifest.Package.AILANG != "" {
+		viols, fErr := pkg.AuditStdlibFloorFiles(absDir, manifest.Package.AILANG, sourceFiles)
+		if fErr != nil {
+			in.StdlibFloorErr = fErr.Error()
+		} else {
+			in.StdlibFloorViolations = viols
+		}
 	}
 	cr := check.CheckPackageFiles(absDir, manifest, sourceFiles, check.PackageOptions{Timeout: 60 * time.Second})
 	in.CompileOK = cr.Failed == 0

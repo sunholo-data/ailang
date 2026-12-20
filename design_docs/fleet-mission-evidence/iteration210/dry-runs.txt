@@ -1,0 +1,18 @@
+# Done-gate dry runs, fleet iteration 210 (MISSION_PROFILE=fleet under a synthetic HOME per the charter; triage idle-exited at its digest check and symbiosis has no profile; MISSION_DRY_RUN=1, driver pinned to 546751490f8bd2b6b3047cfd9fae2ba427dd4c88, probe slot at that SHA)
+
+## healthy
+rc=0
+[2026-12-20 04:17:47] codex executor lane -> falling back to 'claude:claude-sonnet-5-5' for this fire (model 'gpt-6.2-sol')
+[2026-12-20 04:17:53] DRY RUN transcript scan: a real legacy controller fire would create a per-fire marker and take a bounded 30-second metadata snapshot before spawning, then scan afterward with a 120-second limit
+[2026-12-20 04:17:53] DRY RUN secrets-scope: preview=skipped reason=no-env-pin
+[2026-12-20 04:17:53] DRY RUN ok: mission=fleet repo-slug=sunholo-data/ailang doc=design_docs/fleet-mission.md workdir=/Users/voightkampff/.ailang-slots/ailang/fleet/probe-1 pidfile=/Users/voightkampff/.ailang/state/fleet-iter210/synth-home/.ailang/state/mission-fleet.pid prefs=claude-opus-5-5,codex:gpt-6.3-astra,agy:gemini-4-neon-high timeout=21600s | roles: designer=claude:claude-opus-5-5 planner=opus executor=clau
+
+## degraded (MISSION_EXECUTOR_MODEL=codex:bogus MISSION_PROBE_TIMEOUT=10)
+rc=0
+[2026-12-20 04:18:23] codex planner lane -> falling back to 'opus' for this fire (model 'gpt-6.3-astra')
+[2026-12-20 04:18:23] codex:bogus quota admission blocked; skipping inference probe
+[2026-12-20 04:18:23] codex model 'bogus' unusable: quota-limited
+[2026-12-20 04:18:34] codex executor lane -> falling back to 'claude:claude-sonnet-5-5' for this fire (model 'bogus')
+[2026-12-20 04:18:40] DRY RUN ok: mission=fleet repo-slug=sunholo-data/ailang doc=design_docs/fleet-mission.md workdir=/Users/voightkampff/.ailang-slots/ailang/fleet/probe-1 pidfile=/Users/voightkampff/.ailang/state/fleet-iter210/synth-home/.ailang/state/mission-fleet.pid prefs=claude-opus-5-5,codex
+[2026-12-20 04:18:40] DRY RUN secrets-scope: preview=skipped reason=no-env-pin
+[2026-12-20 04:18:40] DRY RUN ok: mission=fleet repo-slug=sunholo-data/ailang doc=design_docs/fleet-mission.md workdir=/Users/voightkampff/.ailang-slots/ailang/fleet/probe-1 pidfile=/Users/voightkampff/.ailang/state/fleet-iter210/synth-home/.ailang/state/mission-fleet.pid prefs=claude-opus-5-5,codex:gpt-6.3-astra,agy:gemini-4-neon-high timeout=21600s | roles: designer=claude:claude-opus-5-5 planner=opus executor=clau

@@ -162,9 +162,6 @@ func (tc *CoreTypeChecker) closeDeclaredEffectRowForBinding(nodeID uint64, typ T
 // before. Extending it to bodies is #2521 (1.1): measured, it rejected valid
 // effect-polymorphic bodies with an annotated alias (`let h: (int) -> int = g`).
 func (tc *CoreTypeChecker) writtenRowsAbove(env, base *TypeEnv) map[string]bool {
-	if !tc.inClause() {
-		return nil
-	}
 	owned := env.effectRowsAbove(base)
 	if len(owned) == 0 {
 		return owned

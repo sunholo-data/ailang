@@ -306,11 +306,63 @@ func (p *Parser) noPrefixParseFnError(t lexer.TokenType) {
 	p.errors = append(p.errors, err)
 }
 
-// Errors returns parser errors, attaching a compact 3-line source excerpt to
-// the primary (first) ParserError when lexer source is available.
+// DefaultMaxErrors caps the number of real parse errors returned by Errors().
+// Additional errors are collapsed into a single summary entry so the primary
+// error is never drowned in a cascade.
+const DefaultMaxErrors = 10
+
+// compactErrors deduplicates repeated errors at the same source position
+// (keeping the first root-cause error) and caps the slice at max real errors
+// plus a concise summary entry when more were suppressed.
+func compactErrors(raw []error, max int) []error {
+	if len(raw) == 0 {
+		return raw
+	}
+	type posKey struct {
+		file string
+		line int
+		col  int
+	}
+	seenPos := make(map[posKey]bool, len(raw))
+	deduped := make([]error, 0, len(raw))
+	lastUnpos := ""
+	for _, err := range raw {
+		if err == nil {
+			continue
+		}
+		if pe, ok := err.(*ParserError); ok && pe.Pos.Line > 0 {
+			k := posKey{file: pe.Pos.File, line: pe.Pos.Line, col: pe.Pos.Column}
+			if seenPos[k] {
+				continue
+			}
+			seenPos[k] = true
+			lastUnpos = ""
+			deduped = append(deduped, err)
+			continue
+		}
+		msg := err.Error()
+		if msg != "" && msg == lastUnpos {
+			continue
+		}
+		lastUnpos = msg
+		deduped = append(deduped, err)
+	}
+	if max > 0 && len(deduped) > max {
+		suppressed := len(deduped) - max
+		out := make([]error, max+1)
+		copy(out, deduped[:max])
+		out[max] = fmt.Errorf("... and %d more parse error(s) suppressed", suppressed)
+		return out
+	}
+	return deduped
+}
+
+// Errors returns deduplicated, capped parser errors, attaching a compact 3-line
+// source excerpt to the primary (first) ParserError when lexer source is available.
 func (p *Parser) Errors() []error {
+	out := compactErrors(p.errors, DefaultMaxErrors)
 	if p.l != nil {
-		for _, err := range p.errors {
+		for _, err := range out {
 			if pe, ok := err.(*ParserError); ok {
 				if pe.SourceExcerpt == "" && pe.Pos.Line > 0 {
 					pe.SourceExcerpt = p.l.FormatSourceWindow(pe.Pos.Line, pe.Pos.Column)
@@ -319,7 +371,7 @@ func (p *Parser) Errors() []error {
 			}
 		}
 	}
-	return p.errors
+	return out
 }
 
 // reservedKeywordError shares cause, alternatives and position across name sites.

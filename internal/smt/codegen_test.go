@@ -299,9 +299,9 @@ func TestEncodeExpr_Nil(t *testing.T) {
 }
 
 func TestEncodeExpr_ConstructorApp(t *testing.T) {
-	// Constructor application: make_Season_LOW_SEASON → LOW_SEASON
+	// Constructor application: make_Season::LOW_SEASON → LOW_SEASON
 	expr := &core.App{
-		Func: &core.VarGlobal{Ref: core.GlobalRef{Module: "$adt", Name: "make_Season_LOW_SEASON"}},
+		Func: &core.VarGlobal{Ref: core.GlobalRef{Module: "$adt", Name: "make_Season::LOW_SEASON"}},
 		Args: []core.CoreExpr{},
 	}
 	got, err := EncodeExpr(expr)

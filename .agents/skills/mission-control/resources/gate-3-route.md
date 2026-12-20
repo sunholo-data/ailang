@@ -55,20 +55,28 @@ because it is a routing-policy change on a shared file. Mission-independent: eve
 reads the same rotation list and the same reviewer defaults. The tell: you are about to abandon or
 force-pass a doc whose reviewers gave you a concrete fix, and the only reason is a budget line.
 
-**Spawn pattern (heavy roles) — run the resolver, follow its output VERBATIM.** For each role run
-`tools/launchd/resolve-role-spawn.sh <role> [<design-doc>]`. Its output is exactly one line,
-`<path> <value> <reason-token>`; do not second-guess it. `agent-tool <alias>` → spawn
-`Agent(subagent_type="general-purpose", model="<alias>", …)`. `recipe <provider:model>` → the
-Agent tool is NOT a valid path for that role; use the cross-provider recipe below.
-`reroute <alias> generator-equals-judge` → spawn the named re-route target and say so in the
-Gate-4 row. The target is the first entry of `$MISSION_EVALUATOR_FALLBACK` that is in ration and
-not the executor's model family (bare aliases and `claude:` entries count, since Anthropic is up);
-with none, the resolver emits `refuse fail-closed:evaluator-collision-no-fallback`.
-`reroute <provider:model> anthropic-unavailable` (D-FLEET-24 A; only when the driver set
-`MISSION_ANTHROPIC_AVAILABLE=0`, i.e. a codex or pi controller, and the role is a bare alias) → the
-first entry of `$MISSION_<ROLE>_FALLBACK` that is provider-pinned, not `claude:`, in ration, and
-(evaluator only) not the executor's model family; run it under its own lane recipe, not the Agent
-tool, and name the reroute in the Gate-4 row. `refuse fail-closed:anthropic-unavailable-no-fallback`
+**Spawn pattern (heavy roles) — run the resolver, follow its output VERBATIM.** Run
+`tools/launchd/resolve-role-spawn.sh <role>`, appending `<design-doc>` only for the planner.
+The evaluator defaults to judging the executor. When judging another role's work, pass
+`--generator <role>` for that one author (`planner`, `designer` or `executor`). For a plan,
+including a planner-only fire, run `tools/launchd/resolve-role-spawn.sh evaluator --generator planner`.
+If the spawn hook denies that judge (`deny:generator-equals-judge`: the hook compares the evaluator
+pin to the executor by exact string and cannot see `--generator`), record the denial in Gate 4
+and spawn the first PROVIDER-PINNED (`provider:model`) entry of `$MISSION_EVALUATOR_FALLBACK` that
+is in ration and outside the author's family, under its own lane recipe. Skip bare aliases there:
+the hook keys on the pin, not on the requested model, so it denies every Agent-tool evaluator
+spawn in that state. Never override the hook, and never land without a judge.
+Follow the single output line verbatim. `agent-tool <alias>` → spawn
+`Agent(subagent_type="general-purpose", model="<alias>", …)`. For `recipe <provider:model>`,
+use the cross-provider recipe below.
+`reroute <target> generator-equals-judge` → spawn the named target and record it in Gate 4.
+It is the first in-ration entry of `$MISSION_EVALUATOR_FALLBACK` outside the author's model
+family, including bare aliases and `claude:` entries while Anthropic is up. With none, expect
+`refuse fail-closed:evaluator-collision-no-fallback`.
+`reroute <provider:model> anthropic-unavailable` (D-FLEET-24 A, bare alias with
+`MISSION_ANTHROPIC_AVAILABLE=0`) → use the named provider's recipe and record it in Gate 4.
+This is the first in-ration provider pin outside `claude:` in `$MISSION_<ROLE>_FALLBACK`,
+excluding the author's family for evaluators. `refuse fail-closed:anthropic-unavailable-no-fallback`
 is an ordinary `refuse`. `refuse …` → that role is a routing **FAILURE**, not a FLAG: record the reason token
 VERBATIM and continue the iteration without the role rather than spending un-budgeted opus.
 `recipe <provider:model> over-ration-reroute:<bucket>` → the lane the table names is over its daily
@@ -210,6 +218,12 @@ value matches `^([a-z_]+):(.+)$`, DO NOT use the Agent tool. Split it (`PROVIDER
      `git -C "$WT" diff` / `git -C "$WT" status` (NOT `git log` — there's no commit yet), verify it,
      then the CONTROLLER finalizes the commit on the branch, crediting the codex executor in the
      message (`Co-Authored-By: codex <model>`). Everything else reuses the existing worktree-read.
+     **Nor can it write `.agents/**`**, the generated mirror of `.claude/skills/**`: the sandbox
+     refuses it (`Operation not permitted`; an escalation request is rejected), so a directive that
+     edits a mirrored skill file must name `tools/launchd/sync-agents-skills.sh` and
+     `tools/launchd/test_agents_skills_sync.sh` as CONTROLLER steps after the run, never as executor
+     gates. Otherwise the executor reports its own acceptance list unmet and every mirror-dependent
+     row reads UNINFORMATIVE. Recorded at fleet iterations 35, 36, 38, 43 and 209.
      **MULTI-MILESTONE RUNS: the directive must SAY commits are the controller's job, and demand
      per-milestone SNAPSHOTS** (added 2026-08-03 iteration 135; two frictions in one iteration).
      The paragraph above is single-commit-shaped, and a directive written from the sprint plan's
@@ -347,8 +361,8 @@ value matches `^([a-z_]+):(.+)$`, DO NOT use the Agent tool. Split it (`PROVIDER
     the text response). Do NOT pin `MISSION_EXECUTOR_MODEL=gemini:…` expecting worktree edits — that
     is a follow-up (bridge work), not this lane. generator≠judge: gemini (Google) is a distinct
     provider from any Anthropic/OpenAI executor, so it is a valid independent evaluator/reviewer.
-- **`PROVIDER=agy`** (added 2026-11-23, attended; **wired, not in any chain yet** — placing it is
-  Mark's D6 call after the agent smoke gate). Google's Antigravity CLI through the AILANG executor
+- **`PROVIDER=agy`** heads the default executor FALLBACK in `tools/launchd/mission-env/mission-stapledon.env`
+  and `tools/launchd/mission-env/mission-world.env`. Google's Antigravity CLI through the AILANG executor
   `internal/executor/agy`, reached ONLY via `ailang exec agy` — never bare `agy` (the executor owns
   the isolated HOME, the permission rules, and the exit-0 soft-denial verdict). Pin forms:
   `agy:gemini-4-neon-high` = Google AI **subscription** (flat rate, bucket `google`);
@@ -360,19 +374,56 @@ value matches `^([a-z_]+):(.+)$`, DO NOT use the Agent tool. Split it (`PROVIDER
      `unknown provider "agy"` = the installed `ailang` predates the executor (reinstall, not a lane fault).
      `make agy-signin` in the error = the subscription is not signed in on this machine (attended fix).
   2. **Real run — reuse the codex recipe's guards BY REFERENCE** (per-iteration directive file,
-     `< /dev/null`, backgrounded bounded `date +%s` cap, NO git write operations in the directive):
-     `/bin/bash "$MISSION_DRIVER_ROOT/scripts/mission_scoped_run.sh" agy-role -- ailang exec agy --model "$M" --workspace "$WT" --timeout 30m --json "$(cat /tmp/agy_directive_iter<N>.txt)" > /tmp/agy_run_iter<N>.json`.
+     size check, NO git write operations in the directive, stdin closed, bounded background run).
+     In a Bash launch script set `$N` to the iteration. Use the model after `agy:` as `$M` and
+     the absolute workspace `$WT`. Stage every outside input the role must READ before launch.
+     Copy it into a gitignored directory under `$WT` or the route's `$TMPDIR` printed by
+     `preamble` and rewrite the directive. Keep role scratch there. The `/tmp` files below are
+     controller-only. Lint the raw directive. Paths starting with `../` are resolved physically
+     from `$WT` and checked against the allowed roots. **Launch only on 0.** On 3 fix each
+     `agy-outside:` line and re-lint. For a pinned binary or PATH directory used ONLY to execute,
+     check every occurrence and add `--allow-exec "$bin"` before `"$DIRECTIVE"` (exact path,
+     repeatable). This grants no read/list access. Stop on any other error.
+     ```bash
+     DIRECTIVE="/tmp/agy_directive_iter${N}.txt"
+     helper="$MISSION_DRIVER_ROOT/tools/launchd/lib/agy-directive.sh"
+     [ -f "$DIRECTIVE" ] && [ "$(wc -c < "$DIRECTIVE")" -ge 200 ] || exit 64
+     /bin/bash "$helper" lint --workspace "$WT" --model "$M" "$DIRECTIVE" || exit $?
+     boundary=$(/bin/bash "$helper" preamble --workspace "$WT" --model "$M") || exit $?
+     body=$(cat "$DIRECTIVE") || exit $?
+     [ -n "$boundary" ] && [ -n "$body" ] || exit 64
+     PROMPT="$boundary"$'\n\n'"$body"
+     deadline=$(( $(date +%s) + 1800 ))
+     ( exec /bin/bash "$MISSION_DRIVER_ROOT/scripts/mission_scoped_run.sh" agy-role -- ailang exec agy \
+         --model "$M" --workspace "$WT" --timeout 30m --json "$PROMPT" < /dev/null ) > "/tmp/agy_run_iter${N}.json" &
+     pid=$!
+     while kill -0 "$pid" 2>/dev/null; do
+       if [ "$(date +%s)" -ge "$deadline" ]; then
+         kill "$pid" 2>/dev/null || :
+         sleep 2
+         kill -9 "$pid" 2>/dev/null || :
+         echo "agy 30-min cap — FLAG" >&2
+         break
+       fi
+       sleep 15
+     done
+     rc=0; wait "$pid" || rc=$?
+     echo "agy rc=$rc"
+     ```
      Read `.success`, `.error`, `.finish_reason`, `.cost_usd`, `.cost_provenance`. **`success:false`
-     with "soft-denied" is a lane failure** (agy refused a shell command its allowlist lacks —
-     `internal/executor/agy/route.go`); fall back and FLAG, never re-prompt in place.
+     with "soft-denied" is a lane failure.** One refused tool request can end the run. Check for
+     paths outside the workspace, route TMPDIR and Go caches (file tools OR shell). A sandboxed
+     shell may just print `Operation not permitted` and keep going. Inspect the worktree diff and
+     snapshot before fallback. The slice may already be complete. FLAG the failure and fall back
+     for remaining work. Never re-prompt in place.
   3. **Ration:** bucket `google` = `ailang mission quota --bucket google` (reads `agy -p /quota`,
      no model call): Gemini weekly paced at `AILANG_GOOGLE_DAILY_PACE` (15) %/calendar day, 2pp
      margin, unreadable = blocked. Attended agy use on the same account counts against it.
      **Ledger:** `cost_provenance: list-price-equivalent` (subscription) is NOT metered spend;
      `metered` (`api/`) IS — post it to the Gate-3 metered ledger like an OpenRouter run.
   4. **Not an evaluator yet:** `test_evaluator_skill_lane.sh` admits only `claude:*`/`pi:*` judges
-     (measured skill support); agy's skill loading is unmeasured. Not a controller either — the
-     driver skips `agy:` controller entries by name.
+     (measured skill support). The separate `agy:` controller launch is in
+     `tools/launchd/mission-control.sh`.
 - **`PROVIDER=pi`** (executor role — added 2026-08-06, Mark: codex-quota offload after the codex
   bucket dried; gate trial = agent smoke 23/23 + the #590 mission replay, 12/13 held-out landed
   tests at $0.076/12.6 min — memory `project_pi_deepseek_flash_mission_trial`). pi CLI at

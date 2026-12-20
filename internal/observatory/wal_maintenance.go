@@ -14,12 +14,19 @@
 package observatory
 
 import (
+	"context"
 	"log"
 	"os"
+	"strings"
+	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/sqliteopen"
 )
+
+// DefaultMaintenanceInterval is how often long-running processes such as
+// `ailang serve` run periodic WAL checkpointing and retention maintenance.
+const DefaultMaintenanceInterval = 15 * time.Minute
 
 // DefaultWALCheckpointThresholdMB is the WAL size at which auto-checkpoint
 // triggers. Tuned for the eval rig: well below the 2GB total-DB warning
@@ -87,4 +94,83 @@ func MaybeCheckpointWAL(dbPath string) (sizeBeforeMB, sizeAfterMB int64, didChec
 	}
 
 	return sizeBeforeMB, sizeAfterMB, true
+}
+
+// CheckpointWAL runs PRAGMA wal_checkpoint on the store's connection.
+// When truncate is false it runs PASSIVE (non-blocking); when truncate is true
+// it runs TRUNCATE to shrink the WAL file back to zero when no reader pins it.
+func (s *Store) CheckpointWAL(ctx context.Context, truncate bool) (busy, logFrames, checkpointed int, err error) {
+	if s == nil || s.db == nil {
+		return 0, 0, 0, nil
+	}
+	pragma := "PRAGMA wal_checkpoint(PASSIVE)"
+	if truncate {
+		pragma = "PRAGMA wal_checkpoint(TRUNCATE)"
+	}
+	if err := s.db.QueryRowContext(ctx, pragma).Scan(&busy, &logFrames, &checkpointed); err != nil {
+		return 0, 0, 0, err
+	}
+	return busy, logFrames, checkpointed, nil
+}
+
+// RunMaintenance executes one non-destructive maintenance pass on the store:
+// runs retention pruning if no fresh retention stamp exists (or the DB has no
+// on-disk stamp path), then checkpoints the WAL (PASSIVE normally, TRUNCATE if
+// the WAL exceeds walCheckpointThresholdMB).
+func (s *Store) RunMaintenance(ctx context.Context) (RetentionStats, error) {
+	var stats RetentionStats
+	if s == nil || s.db == nil {
+		return stats, nil
+	}
+
+	ranRetention := false
+	if s.dbPath == "" || strings.HasPrefix(s.dbPath, ":memory:") || !RetentionRanWithin(s.dbPath, RetentionFreshFor) {
+		var err error
+		stats, err = s.RunRetention(ctx)
+		if err != nil {
+			log.Printf("Observatory maintenance: retention errors: %v", err)
+			return stats, err
+		}
+		ranRetention = true
+		if stats.Total() > 0 {
+			log.Printf("Observatory maintenance: deleted %s", stats)
+		}
+	}
+
+	shouldTruncate := s.dbPath != "" && !strings.HasPrefix(s.dbPath, ":memory:") && WALSizeMB(s.dbPath) >= walCheckpointThresholdMB()
+	if !ranRetention || shouldTruncate {
+		busy, logFrames, checkpointed, err := s.CheckpointWAL(ctx, shouldTruncate)
+		if err != nil {
+			log.Printf("Observatory maintenance: WAL checkpoint failed: %v", err)
+			return stats, err
+		}
+		if shouldTruncate || busy != 0 {
+			log.Printf("Observatory maintenance: WAL checkpoint (truncate=%v busy=%d log_frames=%d checkpointed=%d)",
+				shouldTruncate, busy, logFrames, checkpointed)
+		}
+	}
+
+	return stats, nil
+}
+
+// RunMaintenanceLoop runs RunMaintenance on every tick of interval until ctx is
+// cancelled. Returns immediately if s is nil or interval <= 0.
+func (s *Store) RunMaintenanceLoop(ctx context.Context, interval time.Duration) {
+	if s == nil || s.db == nil || interval <= 0 {
+		return
+	}
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if ctx.Err() != nil {
+				return
+			}
+			_, _ = s.RunMaintenance(ctx)
+		}
+	}
 }

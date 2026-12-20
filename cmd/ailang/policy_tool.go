@@ -27,7 +27,7 @@ func policyToolCommand() {
 	fs := flag.NewFlagSet("policy-tool", flag.ExitOnError)
 	policyPath := fs.String("policy", "", "Path to the operator policy (default: $AILANG_AGENT_POLICY)")
 	requestFile := fs.String("request-file", "", "Read the JSON request from this file instead of stdin (for callers that cannot pipe stdin)")
-	if err := fs.Parse(os.Args[2:]); err != nil {
+	if err := parseNormalizedFlags(fs, os.Args[2:]); err != nil {
 		fmt.Fprintf(os.Stderr, "Error parsing flags: %v\n", err)
 		os.Exit(1)
 	}

@@ -156,6 +156,7 @@ func checkFile(filename string, strictSyntax bool, relaxModules bool, timeout st
 		// Surface toolchain/lockfile skew before the pipeline runs, so a resulting
 		// type error (e.g. string vs NetError) sits directly below its likely cause.
 		warnToolchainSkew(filename)
+		warnStdlibFloor(filename)
 	}
 
 	// Check AILANG_RELAX_MODULES environment variable
@@ -218,7 +219,7 @@ func runCheckWithContext(ctx context.Context, cfg pipeline.Config, src pipeline.
 				Errors:     errs,
 			})
 		} else {
-			fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
+			fmt.Fprintf(os.Stderr, "%s: %s\n", red("Error"), formatErrorWithSourceExcerpt(err, filename, src.Code))
 		}
 		os.Exit(1)
 	}
@@ -244,7 +245,7 @@ func runCheckWithContext(ctx context.Context, cfg pipeline.Config, src pipeline.
 			})
 		} else {
 			for _, e := range result.Errors {
-				fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), e)
+				fmt.Fprintf(os.Stderr, "%s: %s\n", red("Error"), formatErrorWithSourceExcerpt(e, filename, src.Code))
 			}
 		}
 		os.Exit(1)
@@ -611,6 +612,7 @@ func checkPathsWithContext(ctx context.Context, roots []string, strictSyntax boo
 		// Once per aggregate check: warn if this project's lock was cut by a
 		// different ailang release than the running binary (toolchain skew).
 		warnToolchainSkew(roots[0])
+		warnStdlibFloor(roots[0])
 	}
 
 	// Track results

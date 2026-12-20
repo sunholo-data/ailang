@@ -1,6 +1,7 @@
 package testing
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/sunholo-data/ailang/internal/ast"
@@ -96,5 +97,14 @@ export func main() -> int ! {} { 0 }
 		if prop.SkipKind != want[i] {
 			t.Fatalf("property %d: expected skip kind %q, got %q", i, want[i], prop.SkipKind)
 		}
+	}
+
+	outProp := result.Properties[2]
+	if outProp.TestsRun != 0 || outProp.GeneratedInputs != maxAttempts || outProp.DiscardedInputs != maxAttempts {
+		t.Fatalf("outOfContract counters = tests_run:%d generated:%d discarded:%d, want 0/%d/%d",
+			outProp.TestsRun, outProp.GeneratedInputs, outProp.DiscardedInputs, maxAttempts, maxAttempts)
+	}
+	if !strings.HasPrefix(outProp.Error, "unverified:") {
+		t.Fatalf("outOfContract error = %q, want unverified: prefix", outProp.Error)
 	}
 }

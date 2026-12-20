@@ -1,6 +1,7 @@
 package iface
 
 import (
+	"fmt"
 	"sort"
 
 	"github.com/sunholo-data/ailang/internal/ast"
@@ -16,17 +17,20 @@ func (b *Builder) WithIFCImports(imports types.IFCImports) *Builder {
 }
 
 // IFCTypeDecl is one of a module's own type declarations as importers' IFC
-// pass reads it: labels kept, names by defining module, nothing expanded.
+// pass reads it: labels and {not ℓ} refinements kept, names by defining module,
+// nothing expanded.
 type IFCTypeDecl struct {
-	Params []string
-	Body   types.Type    // record or alias body; nil for an ADT
-	Ctors  []IFCTypeCtor // ADT constructors, sorted by name
+	Params      []string
+	Body        types.Type          // record or alias body; nil for an ADT
+	Refinements map[string][]string // path -> sorted forbidden labels ({not ℓ}) in Body
+	Ctors       []IFCTypeCtor       // ADT constructors, sorted by name
 }
 
 // IFCTypeCtor is one ADT constructor and its field types.
 type IFCTypeCtor struct {
-	Name   string
-	Fields []types.Type
+	Name        string
+	Fields      []types.Type
+	Refinements map[string][]string // path -> sorted forbidden labels ({not ℓ}) in Fields (rooted at "i:<idx>")
 }
 
 // PublishedIFCTypes is THE decision of what a module publishes for its
@@ -58,22 +62,29 @@ func ownIFCTypes(scope *types.TypeScope, file *ast.File) map[string]*IFCTypeDecl
 		switch def := td.Definition.(type) {
 		case *ast.RecordType:
 			decl.Body = astTypeToInternalType(scope, def)
+			decl.Refinements = collectIFCRefinements(def)
 		case *ast.TypeAlias:
 			if def.Target == nil {
 				continue
 			}
 			decl.Body = astTypeToInternalType(scope, def.Target)
+			decl.Refinements = collectIFCRefinements(def.Target)
 		case *ast.AlgebraicType:
 			for _, c := range def.Constructors {
 				if c == nil {
 					continue
 				}
 				ctor := IFCTypeCtor{Name: c.Name}
+				var ctorRefs map[string][]string
+				fieldIdx := 0
 				for _, f := range c.Fields {
 					if f != nil {
 						ctor.Fields = append(ctor.Fields, astTypeToInternalType(scope, f.Type))
+						collectIFCRefinementsAt(f.Type, fmt.Sprintf("i:%d", fieldIdx), &ctorRefs)
+						fieldIdx++
 					}
 				}
+				ctor.Refinements = normalizeIFCRefinements(ctorRefs)
 				decl.Ctors = append(decl.Ctors, ctor)
 			}
 			sort.Slice(decl.Ctors, func(i, j int) bool { return decl.Ctors[i].Name < decl.Ctors[j].Name })
@@ -119,11 +130,11 @@ func AddIFCTypes(env *types.IFCTypeEnv, ifc *Iface, embedded bool) {
 			continue
 		}
 		if d.Body != nil {
-			env.AddAlias(ifc.Module, name, d.Params, d.Body)
+			env.AddAliasWithRefinements(ifc.Module, name, d.Params, d.Body, d.Refinements)
 			continue
 		}
 		for _, c := range d.Ctors {
-			env.AddConstructor(ifc.Module, name, d.Params, c.Name, c.Fields)
+			env.AddConstructorWithRefinements(ifc.Module, name, d.Params, c.Name, c.Fields, c.Refinements)
 		}
 	}
 	for _, name := range sortedKeys(ifc.Constructors) {
@@ -166,6 +177,80 @@ func ctorTypeParams(result types.Type) []string {
 		params = append(params, v.Name)
 	}
 	return params
+}
+
+func collectIFCRefinements(t ast.Type) map[string][]string {
+	var refs map[string][]string
+	collectIFCRefinementsAt(t, "", &refs)
+	return normalizeIFCRefinements(refs)
+}
+
+func collectIFCRefinementsAt(t ast.Type, path string, refs *map[string][]string) {
+	switch tt := t.(type) {
+	case nil, *ast.SimpleType, *ast.TypeVar:
+	case *ast.LabelledType:
+		if tt.Refinement != nil && tt.Refinement.NotLabel != "" {
+			if *refs == nil {
+				*refs = map[string][]string{}
+			}
+			(*refs)[path] = append((*refs)[path], tt.Refinement.NotLabel)
+		}
+		collectIFCRefinementsAt(tt.Base, path, refs)
+	case *ast.RecordType:
+		for _, f := range tt.Fields {
+			if f != nil {
+				collectIFCRefinementsAt(f.Type, path+"/f:"+f.Name, refs)
+			}
+		}
+	case *ast.ListType:
+		collectIFCRefinementsAt(tt.Element, path+"/[]", refs)
+	case *ast.ArrayType:
+		collectIFCRefinementsAt(tt.Element, path+"/A[]", refs)
+	case *ast.TupleType:
+		for i, el := range tt.Elements {
+			collectIFCRefinementsAt(el, fmt.Sprintf("%s/t:%d", path, i), refs)
+		}
+	case *ast.TypeApp:
+		for i, arg := range tt.Args {
+			collectIFCRefinementsAt(arg, fmt.Sprintf("%s/a:%d", path, i), refs)
+		}
+	case *ast.FuncType:
+		for i, p := range tt.Params {
+			collectIFCRefinementsAt(p, fmt.Sprintf("%s/p:%d", path, i), refs)
+		}
+		collectIFCRefinementsAt(tt.Return, path+"/r", refs)
+	default:
+		panic(fmt.Sprintf("collectIFCRefinementsAt: unhandled ast.Type %T", t))
+	}
+}
+
+func normalizeIFCRefinements(in map[string][]string) map[string][]string {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make(map[string][]string, len(in))
+	for k, vs := range in {
+		if len(vs) == 0 {
+			continue
+		}
+		seen := make(map[string]bool, len(vs))
+		var uniq []string
+		for _, v := range vs {
+			if v != "" && !seen[v] {
+				seen[v] = true
+				uniq = append(uniq, v)
+			}
+		}
+		if len(uniq) == 0 {
+			continue
+		}
+		sort.Strings(uniq)
+		out[k] = uniq
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 func sortedKeys[V any](m map[string]V) []string {

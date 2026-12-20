@@ -38,6 +38,7 @@
 # for a user who does not exist (task-53f2673c, task-cb51ed78).
 [ -n "${AILANG_MISSION_STAGE:-}" ] && exit 0
 [ -n "${AILANG_TASK_ID:-}" ] && exit 0
+[ "${AILANG_EVAL_RUN:-}" = "1" ] && exit 0
 
 set +e
 
@@ -71,6 +72,12 @@ RESULT=$("${TIMEOUT[@]}" ailang cache search -json -limit "$LIMIT" -scope both "
 INJECTION=$(echo "$RESULT" | jq -r --arg min "$MIN_SCORE" '
   (.results // [])
   | map(select((.score // 0) >= ($min | tonumber)))
+  | reduce .[] as $r ([];
+      (($r.content // "") | gsub("\\s+"; " ") | gsub("^ +| +$"; "")) as $norm |
+      if $norm != "" and any(.[]; ((.content // "") | gsub("\\s+"; " ") | gsub("^ +| +$"; "")) == $norm)
+      then .
+      else . + [$r]
+      end)
   | if length == 0 then "" else
       "🧠 BRAIN (prompt-matched):\n" +
       ([.[] | "  • [" + (.namespace // "?") + "] " + (.key // "?")

@@ -26,21 +26,17 @@ sequenceDiagram
 ## Quick Reference
 
 ```bash
-ailang messages list --unread                         # All unread messages
+ailang messages list --unread --json                  # Full IDs and bodies across inboxes
 ailang messages list --inbox pkg:sunholo/ailang-parse # Filter by inbox
-ailang messages read MSG_ID --peek                    # Read without marking read
+ailang messages read --peek MSG_ID                    # Read without marking read
 ailang messages ack MSG_ID                            # Mark read (or --all)
 ailang messages send user "Msg" --title "T" --github  # Send + open GitHub issue
-ailang messages search "parser error" --neural        # Semantic search (SimHash or Ollama)
 ailang messages dedupe --apply                        # Collapse duplicate messages
 ```
 
 ## Storage Backends (Local SQLite vs Canonical Cloud)
 
-| Store | Selected By | Holds |
-|---|---|---|
-| **Canonical cloud** (prod Firestore, `ailang-multivac`) | `AILANG_STORAGE_MESSAGING=gcp` + `AILANG_MESSAGES_PROJECT=ailang-multivac` | Public/package feedback, coordinator completions, cross-machine traffic |
-| **Local SQLite** (`~/.ailang/state/collaboration.db`) | Default (`AILANG_STORAGE_MESSAGING=local`) | Local agent inboxes and sprint state |
+By default, messages live in local SQLite (`~/.ailang/state/collaboration.db`). To use the production Firestore inboxes for this shell while leaving coordinator and observatory storage unchanged, run
 
 ```bash
 export AILANG_STORAGE_MESSAGING=gcp
@@ -48,10 +44,7 @@ export AILANG_MESSAGES_PROJECT=ailang-multivac
 ailang storage status   # Verify active store per plane (messaging/coordinator/observatory)
 ```
 
-**Cloud triage rules:**
-- `AILANG_STORAGE_MESSAGING` moves messaging alone without switching coordinator/observatory (`AILANG_MESSAGES_STORE` is removed and errors loudly).
-- Cross-inbox `ailang messages list --unread` catches `public-feedback` and `pkg:<vendor>/<name>` inboxes in one pass; use `--json` for full IDs (default table truncates IDs) and `--peek` or `--json` to inspect without marking read.
-- Non-local listings print `store: gcp (Firestore, project ...)` in the header; test stale binaries with `AILANG_STORAGE_MESSAGING=not-a-real-store ailang messages list --unread` (must error).
+`ailang messages list --unread --json` returns up to 20 unread messages by default without marking them read. Use `--limit` to request more. For a single message, put `--peek` before the ID as shown above. `read --json` alone still marks it read.
 
 ## Cloud Task Inputs & Tag Routing
 
@@ -60,27 +53,38 @@ ailang storage status   # Verify active store per plane (messaging/coordinator/o
 
 ## GitHub Integration & Semantic Search
 
-Configure `github.expected_user` (must match `gh auth status`), `default_repo`, and `auto_import: true` in `~/.ailang/config.yaml`:
+Set `github.expected_user` to the active `gh` login and `github.default_repo` to `owner/repo` in `~/.ailang/config.yaml`.
 
-- **Outbound (`--github`)**: `bug` and `feature` messages create GitHub issues (`[from] Title`); `ailang messages reply MSG_ID "..."` comments on the linked thread.
-- **Inbound (`ailang messages import-github`)**: Imports issues into the configured inbox (`--labels`, `--dry-run`).
+- **Send** with `--github` to open an issue. Both `--type bug` and `--type feature` imply `--github`. Use `ailang messages reply MSG_ID "..."` to comment on a linked issue.
+- **Preview an import** with `ailang messages import-github --labels bug --dry-run`. Remove `--dry-run` to import new issues. For continuous polling, see [Coordinator Setup](./coordinator-setup.md#import-github-issues-optional).
+
+The CLI imports into `user` unless you specify `--inbox`. A `coordinator:*` label overrides that choice for trusted authors and routes the issue to `coordinator`. Pass `--route-by-label=false` to keep the selected inbox. Trust comes from `github.trusted_authors`, which defaults to `expected_user` alone. Other authors’ issues arrive without a category or label-based routing.
+
+Put search flags before the query. The CLI stops parsing flags at the first positional argument.
 
 | Search / Triage Feature | Command | Notes |
 |---|---|---|
-| **SimHash** (default, free) | `ailang messages search "query" --threshold 0.7` | 64-bit locality-sensitive fingerprint |
-| **Neural embeddings** | `ailang messages search "query" --neural` | Uses Ollama (`nomic-embed-text`), OpenAI, or Gemini (`~/.ailang/config.yaml` `embeddings:`) |
-| **Semantic envelope** | `--envelope-code <files>` / `--envelope-context "..."` + `--space intent\|code\|context\|resolution` | Multi-space search across 5 envelope slots (`resolution` auto-populated on task completion) |
-| **Triage clustering** | `ailang messages triage --cluster-by intent\|code --top 5` | Groups unread messages by similarity |
+| **SimHash** (default, free) | `ailang messages search --threshold 0.7 "parser error"` | 64-bit locality-sensitive fingerprint |
+| **Neural embeddings** | `ailang messages search --neural "parser error"` | Run Ollama with the model set in `~/.ailang/config.yaml` under `embeddings.ollama.model` |
+| **Envelope search** | `ailang messages search --space code "parser error"` | Compares the query with stored code embeddings. Requires an embedding provider. |
+| **Triage** | `ailang messages triage --cluster-by intent --top 5` | Shows the five largest groups of unread messages with similar intent. |
+
+Choose one field for `--space` or `--cluster-by` (`intent`, `code`, `context`, `skill`, or `resolution`). Use `--envelope-code` and `--envelope-context` with `messages send` to supply file paths and context.
+
+Triage checks up to 200 unread messages. If fewer than two have the chosen field, it lists the messages without grouping them. Otherwise, messages missing that field appear in an extra **Uncategorized** group.
 
 ## Package Coordination Messages (`ailang.package-message/v1`)
 
-`ailang publish` automatically emits typed notices (`upgrade-available`, `interface-change-notice`, `effect-widening-warning`) to `pkg:<vendor>/<name>`, `workspace:<name>`, and `team:<name>` inboxes and marks older notices `superseded`:
+After a successful publish, `ailang publish` tries to send upgrade notices to the package inbox, plus warnings about interface changes or wider effects when applicable. Delivery can fail without blocking publication.
+
+To preview a manual `upgrade-available` notice, run these commands from a directory containing `ailang.toml`. Put all flags **before** the package name. A trailing `--dry-run` is ignored and can send a real message.
 
 ```bash
-ailang pkg notify-upgrade sunholo/auth@0.2.0 --summary "Tightened validation"
 ailang pkg affected-by sunholo/auth
-ailang messages list --inbox pkg:sunholo/auth --unread
+ailang pkg notify-upgrade --dry-run --summary "Tightened validation" sunholo/auth@0.2.0
 ```
+
+Check `to` and `summary` in the JSON before removing `--dry-run` to send. Both commands check only the current workspace’s lockfile for dependencies. If it lists `sunholo/auth`, the notice goes to the workspace inbox. Otherwise it goes to `pkg:sunholo/auth`.
 
 State lifecycle: `open` → `acknowledged` → `in_progress` → `completed` (or `blocked` / `rejected` / `superseded`).
 

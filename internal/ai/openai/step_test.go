@@ -3,6 +3,7 @@ package openai
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -420,11 +421,24 @@ func TestStep_FinishReason_ContentFilter(t *testing.T) {
 		Model:    "gpt-5",
 		Messages: []ai.Message{{Role: "user", Content: "x"}},
 	})
-	if err != nil {
-		t.Fatalf("Step() error = %v", err)
+	if resp != nil {
+		t.Fatalf("resp = %+v, want nil on content_filter", resp)
 	}
-	if resp.FinishReason != "error" {
-		t.Errorf("FinishReason = %q, want error", resp.FinishReason)
+	var aiErr *ai.AIError
+	if !errors.As(err, &aiErr) {
+		t.Fatalf("Step() error = %T (%v), want *ai.AIError", err, err)
+	}
+	if aiErr.Code != ai.CodeContentFilter {
+		t.Errorf("Code = %q, want %q", aiErr.Code, ai.CodeContentFilter)
+	}
+	if aiErr.Retryable {
+		t.Error("Retryable = true, want false")
+	}
+	if !strings.Contains(aiErr.Message, "content_filter") {
+		t.Errorf("Message = %q, want to contain content_filter", aiErr.Message)
+	}
+	if ai.ShouldRetry(err) {
+		t.Error("ai.ShouldRetry(err) = true, want false")
 	}
 }
 

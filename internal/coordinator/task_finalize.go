@@ -124,6 +124,12 @@ type FinalizeInput struct {
 	// Escalation says why an OutcomeEscalated run stopped, and carries its
 	// handoff notes. Nil for every other outcome.
 	Escalation *Escalation
+	// Supersedes is true when a later success-column completion replaces a
+	// completion-written failed terminal state (M-CLOUD-RETRY-AND-LANE-LIMITS D1).
+	// Under this flag the ledger's live effect keys are archived to
+	// superseded:<effect>, applyTaskStatus CASes from [Task.Status], and
+	// applyStageStatus clears any stage error from the failed round.
+	Supersedes bool
 }
 
 // FinalizeReport is what happened, for the caller to log. Every effect appears,
@@ -164,6 +170,10 @@ func FinalizeTaskCompletion(ctx context.Context, deps *FinalizeDeps, in Finalize
 		return nil, fmt.Errorf("cannot finalize %s without its ledger: %w", in.Task.ID, err)
 	}
 
+	if in.Supersedes {
+		ledger = ledger.reopenForSupersede()
+	}
+
 	// Intents the job decided itself (open_pr, auto-merge) join the ledger
 	// first, so the task's one record holds every outward effect (M4).
 	var jobIntents []pubsub.WriteIntentRecord
@@ -180,6 +190,13 @@ func FinalizeTaskCompletion(ctx context.Context, deps *FinalizeDeps, in Finalize
 
 	// Order matters only for legibility; each effect stands alone.
 	f.run(EffectTaskStatus, true, f.applyTaskStatus)
+	if in.Supersedes && f.ledger[EffectTaskStatus].State == FinalizationSuperseded {
+		// The supersede lost the CAS race (e.g. a human rejected the task or
+		// another instance already superseded it). Do not run downstream
+		// effects or overwrite the winner's ledger.
+		f.report.Ledger = f.ledger
+		return f.report, nil
+	}
 	f.run(EffectStageStatus, in.Task.StageID != "", f.applyStageStatus)
 	f.run(EffectStageSession, in.Task.StageID != "" && in.Result != nil && in.Result.SessionID != "", f.applyStageSession)
 	f.run(EffectMetrics, in.Result != nil, f.applyMetrics)
@@ -288,7 +305,11 @@ func (f *finalizer) nextTaskStatus() TaskStatus {
 }
 
 func (f *finalizer) applyTaskStatus(ctx context.Context) (FinalizationState, error) {
-	applied, err := f.deps.TaskStore.CompareAndSetTaskStatus(ctx, f.in.Task.ID, FinalizableFrom(), f.nextTaskStatus())
+	expected := FinalizableFrom()
+	if f.in.Supersedes {
+		expected = []TaskStatus{f.in.Task.Status}
+	}
+	applied, err := f.deps.TaskStore.CompareAndSetTaskStatus(ctx, f.in.Task.ID, expected, f.nextTaskStatus())
 	if err != nil {
 		return FinalizationPending, err
 	}
@@ -319,6 +340,11 @@ func (f *finalizer) applyStageStatus(ctx context.Context) (FinalizationState, er
 	}
 	if err := f.deps.ObsBackend.SetStageStatus(ctx, f.in.Task.StageID, status); err != nil {
 		return FinalizationPending, err
+	}
+	if f.in.Supersedes {
+		if err := f.deps.ObsBackend.SetStageError(ctx, f.in.Task.StageID, ""); err != nil {
+			return FinalizationPending, err
+		}
 	}
 	return FinalizationDone, nil
 }

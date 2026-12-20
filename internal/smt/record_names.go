@@ -50,7 +50,8 @@ type verifyTypes struct {
 	ambiguous   map[string]bool // ADTs and constructors two modules declare
 	recordDecls []string
 	aliases     map[string]*types.TRecord
-	conflicts   map[string]bool // record sorts still naming two bodies
+	astAliases  map[string]ast.Type // nullary `type Q = P` aliases across root + imports
+	conflicts   map[string]bool     // record sorts still naming two bodies
 }
 
 // extractVerifyTypes builds the type tables. When two records share a
@@ -69,13 +70,31 @@ func extractVerifyTypes(surfaceAST *ast.File, modules map[string]VerifyModule) v
 }
 
 func extractVerifyTypesOnce(surfaceAST *ast.File, modules map[string]VerifyModule) (verifyTypes, map[string]bool) {
-	root := ExtractADTTypesWithRecords(surfaceAST)
+	// Collect nullary type aliases across root + sorted imports first so
+	// fields referencing an alias (including cross-module chains) resolve to
+	// the underlying sort in one pass.
+	paths := make([]string, 0, len(modules))
+	for path := range modules {
+		paths = append(paths, path)
+	}
+	sort.Strings(paths)
+	files := make([]*ast.File, 0, 1+len(paths))
+	files = append(files, surfaceAST)
+	for _, path := range paths {
+		if modules[path].File != nil {
+			files = append(files, modules[path].File)
+		}
+	}
+	astAliases := collectASTTypeAliases(files...)
+
+	root := extractADTTypesWithAliases(surfaceAST, astAliases)
 	vt := verifyTypes{
 		adts:        root.ADTTypes,
 		params:      root.TypeParams,
 		ambiguous:   make(map[string]bool),
 		recordDecls: root.RecordDecls,
 		aliases:     root.RecordAliases,
+		astAliases:  astAliases,
 	}
 	recordConflicts := append([]string(nil), root.RecordConflicts...)
 	typeOwner := make(map[string]string)
@@ -88,17 +107,12 @@ func extractVerifyTypesOnce(surfaceAST *ast.File, modules map[string]VerifyModul
 	}
 	// Imported modules too, so cross-module types (Block, XmlNode,
 	// TableCell) are declared. In path order: the tables are first-wins.
-	paths := make([]string, 0, len(modules))
-	for path := range modules {
-		paths = append(paths, path)
-	}
-	sort.Strings(paths)
 	for _, path := range paths {
 		mod := modules[path]
 		if mod.File == nil {
 			continue
 		}
-		modResult := ExtractADTTypesWithRecords(mod.File)
+		modResult := extractADTTypesWithAliases(mod.File, astAliases)
 		modOwner := mod.File.Path
 		if mod.File.Module != nil {
 			modOwner = mod.File.Module.Path

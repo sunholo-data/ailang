@@ -42,6 +42,9 @@ func (env *InstanceEnv) ReduceConstraints(constraints []ClassConstraint) ([]Clas
 	for _, c := range constraints {
 		residual, err := env.reduceConstraint(c.Class, c.Type)
 		if err != nil {
+			if missing, ok := err.(*MissingInstanceError); ok {
+				err = env.canonicalizeMissing(missing)
+			}
 			if len(c.Path) > 0 {
 				return nil, fmt.Errorf("at %s: %w", c.Path[0], err)
 			}

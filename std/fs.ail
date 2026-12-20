@@ -14,7 +14,8 @@ import std/string (compare, endsWith, lines, unlines)
 -- export effect FS  -- Will be added when effect declarations are supported
 
 -- File reading
--- Reads entire file contents as a string
+-- Reads entire file contents as a valid UTF-8 string (invalid UTF-8 byte
+-- sequences are replaced with U+FFFD). Use readFileRaw for raw non-UTF-8 bytes.
 -- @requires FS capability
 -- @sandbox Respects AILANG_FS_SANDBOX
 export func readFile(path: string) -> string ! {FS} = _fs_readFile(path)
@@ -120,7 +121,9 @@ export func renameFile(oldPath: string, newPath: string) -> () ! {FS} = _fs_rena
 -- runtime panic. Use these in agent runtimes or anywhere a fs operation may
 -- fail in user-supplied paths and the caller wants to recover gracefully.
 
--- Read file contents as a UTF-8 string, returning Result instead of panicking
+-- Read file contents as a valid UTF-8 string (invalid UTF-8 byte sequences are
+-- replaced with U+FFFD), returning Result instead of panicking. Use readFileRaw
+-- for raw non-UTF-8 bytes.
 -- @example match readFileResult("config.yaml") { Ok(c) => c, Err(_) => "" }
 -- @requires FS capability
 -- @sandbox Respects AILANG_FS_SANDBOX

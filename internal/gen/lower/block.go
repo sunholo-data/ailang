@@ -331,6 +331,7 @@ func rewriteReturnsToAssign(s stmt.Stmt, tempName string) stmt.Stmt {
 		}
 		return stmt.SwitchStmt{
 			Scrutinee: s.Scrutinee,
+			ADTModule: s.ADTModule,
 			ADTName:   s.ADTName,
 			Cases:     cases,
 			Default:   rewriteReturnsToAssignList(s.Default, tempName),

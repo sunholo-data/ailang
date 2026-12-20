@@ -3,55 +3,86 @@
 # check_boundaries.sh — Architecture boundary gate for AILANG.
 #
 # Enforces the LOGICAL layering documented in ARCHITECTURE.md over the
-# CURRENT physical internal/ tree (no core//apps/ dirs exist yet — that is
-# the deferred Phase 4 restructure). See design_docs/planned/v0_7_0/
-# m-arch-boundaries.md.
-#
-# Layers (mapped to real internal/ packages):
+# CURRENT physical repository tree (#584, ruled 2026-12-15):
 #   CORE      = the compiler/runtime: parser, types, eval, core, elaborate,
 #               effects, builtins, lexer, ast, pipeline, runtime, link, iface
 #   DASHBOARD = the apps/services: server, coordinator, observatory, messaging
-#   BRIDGE    = internal/embed (+ internal/runtime) — the ONLY sanctioned path
-#               for the dashboard to reach the compiler.
+#   BRIDGE    = internal/embed — the ONLY sanctioned path for the dashboard to
+#               reach the compiler.
+#   HOST      = composition roots: cmd, internal/apiserver, serveapi — may
+#               import the compiler directly (like cmd/), must never be
+#               imported by CORE.
+#   SHARED    = classified internal/ helper/tooling/platform packages not in
+#               CORE/DASHBOARD/BRIDGE/HOST (third_party is vendored, exempt).
+#   TOOLING   = top-level non-layer-policed Go dirs: scripts, tools, tests,
+#               examples, std.
 #
 # Rules enforced:
-#   Rule 1: no CORE package imports any DASHBOARD package.
-#   Rule 2: no DASHBOARD package imports the compiler front/middle end
-#           (parser/types/eval/core/elaborate/pipeline) DIRECTLY — it must go
-#           through internal/embed.
+#   Rule 1: no CORE package imports any DASHBOARD or HOST package.
+#   Rule 2: no DASHBOARD package imports the compiler surface
+#           (parser/types/core/elaborate/pipeline) DIRECTLY — it must go
+#           through internal/embed. HOST is exempt from Rule 2 by ruling.
+#   Rule 3: completeness census — every non-third_party dir in internal/ must
+#           appear in exactly one layer array; every top-level dir containing
+#           .go files must be classified as HOST, INTERNAL, or TOOLING; every
+#           policed dir must exist (prevents silent drift on package rename).
 #
 # Matching is anchored on quoted Go import paths of the form
-#   "github.com/sunholo-data/ailang/internal/<pkg>"
+#   "github.com/sunholo-data/ailang/..."
 # (NOT a naive un-anchored grep, which never matches real import lines).
 #
+# Environment overrides (used by scripts/test_check_boundaries.sh):
+#   AILANG_BOUNDARIES_ROOT  Repo root to check (default: parent of scripts/).
+#
 # Exit 0 = clean. Exit 1 = at least one BOUNDARY VIOLATION (offending
-# file:line printed). Exit 2 = usage/setup error.
+# file:line printed). Exit 2 = usage/setup/census error.
 
 set -euo pipefail
 
-# Go module path (from go.mod). Do NOT hardcode a guess — this is the anchor
-# for every import match, so a wrong value silently makes the gate pass on
-# everything (a false pass). Kept as a literal but validated against go.mod below.
+# Go module path (from go.mod). Validated against go.mod below so drift fails loudly.
 MODULE="github.com/sunholo-data/ailang"
 
-# Resolve repo root (script lives in <root>/scripts/).
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+DEFAULT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+ROOT_DIR="${AILANG_BOUNDARIES_ROOT:-$DEFAULT_ROOT}"
+
+if [ ! -d "$ROOT_DIR" ]; then
+  echo "SETUP ERROR: root directory does not exist: $ROOT_DIR" >&2
+  exit 2
+fi
 cd "$ROOT_DIR"
 
-# Layer package sets (real internal/ dirs only).
+# Layer package sets.
 CORE_PKGS=(parser types eval core elaborate effects builtins lexer ast pipeline runtime link iface)
 DASHBOARD_PKGS=(server coordinator observatory messaging)
+BRIDGE_PKGS=(embed)
+HOST_INTERNAL_PKGS=(apiserver)
+HOST_TOP_DIRS=(cmd serveapi)
+# Combined HOST paths relative to repo root (for existence + documentation clarity).
+HOST_PKGS=(cmd internal/apiserver serveapi)
+TOOLING_TOP_DIRS=(scripts tools tests examples std)
+
+# Remaining non-third_party internal/ packages (explicitly classified so new
+# packages cannot enter unpoliced without a recorded layer decision).
+SHARED_PKGS=(
+  accessapproval ai approvaltoken astedit auth bestof browser bytecode check
+  cihygiene claudegateway claudehistory config credentiallease creditbudget
+  daemon dashboard_transforms diag dispatch display docsearch dtree embedprefix
+  errors eval_analysis eval_analyzer eval_harness executor feedback
+  feedbackgate fileguard format fsyncdir gen gitexec gitutil httpjson
+  importhint linked loader lsp manifest mapval mathx mcp_client mcpcheck
+  microrag mission modelreg notify pcoll pkg planning platform policy
+  policytool proctree projecteval prompt pubsub quickfix repl replay repo
+  riggate riglock runlife runner schema secrets sid simhash smt sqliteopen
+  stateaudit statedir stdlib stdlibhistory stdlibindex stdlibroot storage
+  strutil telemetry test testing testutil trace typedast verification version
+  vm websocket
+)
+
 # The compiler surface a dashboard package must NOT import directly (must go
-# through internal/embed). Deliberately narrower than CORE_PKGS:
-#   - runtime/link/iface/etc. are lower-level and not the point of the embed
-#     bridge, so they are not policed here.
-#   - `eval` is INTENTIONALLY EXCLUDED: internal/embed's OWN public API takes
-#     and returns eval.Value (e.g. `embed.ToGo(v eval.Value)`), so a dashboard
-#     caller of the sanctioned bridge is forced to name eval.Value. That is the
-#     bridge value type, not a behavioral dependency on the evaluator. This is
-#     documented in ARCHITECTURE.md > "Architecture boundaries". If embed ever
-#     re-exports its own Value alias, add `eval` back here.
+# through internal/embed). `eval` is intentionally excluded because
+# internal/embed's own public API takes/returns eval.Value (documented in
+# ARCHITECTURE.md > "Architecture boundaries").
 CORE_SURFACE_PKGS=(parser types core elaborate pipeline)
 
 # Guard against module-path drift (a wrong MODULE => every match silently
@@ -65,23 +96,103 @@ if [ -f go.mod ]; then
   fi
 fi
 
-VIOLATIONS=0
-
-# join_alt a b c -> a|b|c  (for an alternation inside an anchored regex)
+# join_alt a b c -> a|b|c
 join_alt() {
   local IFS='|'
   echo "$*"
 }
 
-# search_imports <src-dir> <alternation-of-pkgs> — print matching file:line
-# import lines. Anchors on the quoted module import path so only real Go
-# import statements match. Empty output = no matches.
-search_imports() {
+# in_list needle elem1 elem2 ...
+in_list() {
+  local needle="$1"
+  shift
+  local item
+  for item in "$@"; do
+    if [ "$item" = "$needle" ]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+# Rule 3a: every policed directory must exist (catches renames like runtime/ -> internal/runtime).
+for pkg in "${CORE_PKGS[@]}"; do
+  if [ ! -d "internal/${pkg}" ]; then
+    echo "SETUP ERROR: policed CORE package 'internal/${pkg}' does not exist — update scripts/check_boundaries.sh" >&2
+    exit 2
+  fi
+done
+for pkg in "${DASHBOARD_PKGS[@]}"; do
+  if [ ! -d "internal/${pkg}" ]; then
+    echo "SETUP ERROR: policed DASHBOARD package 'internal/${pkg}' does not exist — update scripts/check_boundaries.sh" >&2
+    exit 2
+  fi
+done
+for pkg in "${BRIDGE_PKGS[@]}"; do
+  if [ ! -d "internal/${pkg}" ]; then
+    echo "SETUP ERROR: policed BRIDGE package 'internal/${pkg}' does not exist — update scripts/check_boundaries.sh" >&2
+    exit 2
+  fi
+done
+for path in "${HOST_PKGS[@]}"; do
+  if [ ! -d "$path" ]; then
+    echo "SETUP ERROR: policed HOST directory '${path}' does not exist — update scripts/check_boundaries.sh" >&2
+    exit 2
+  fi
+done
+
+# Rule 3b: no duplicate classifications across internal/ layer arrays.
+ALL_INTERNAL_CLASSIFIED=("${CORE_PKGS[@]}" "${DASHBOARD_PKGS[@]}" "${BRIDGE_PKGS[@]}" "${HOST_INTERNAL_PKGS[@]}" "${SHARED_PKGS[@]}")
+DUPES="$(printf '%s\n' "${ALL_INTERNAL_CLASSIFIED[@]}" | sort | uniq -d)"
+if [ -n "$DUPES" ]; then
+  echo "SETUP ERROR: internal/ package(s) classified in multiple layer arrays:" >&2
+  printf '%s\n' "$DUPES" | sed 's/^/  /' >&2
+  exit 2
+fi
+
+# Rule 3c: every non-third_party directory in internal/ must be classified.
+UNCLASSIFIED_INTERNAL=""
+for entry in internal/*; do
+  [ -d "$entry" ] || continue
+  pkg="$(basename "$entry")"
+  [ "$pkg" = "third_party" ] && continue
+  if ! in_list "$pkg" "${ALL_INTERNAL_CLASSIFIED[@]}"; then
+    UNCLASSIFIED_INTERNAL="${UNCLASSIFIED_INTERNAL}internal/${pkg}\n"
+  fi
+done
+if [ -n "$UNCLASSIFIED_INTERNAL" ]; then
+  echo "SETUP ERROR: unclassified internal/ package(s) — classify in scripts/check_boundaries.sh (or add to SHARED_PKGS):" >&2
+  printf '%b' "$UNCLASSIFIED_INTERNAL" | sed 's/^/  /' >&2
+  exit 2
+fi
+
+# Rule 3d: every top-level directory containing .go files must be classified as HOST, INTERNAL, or TOOLING.
+ALLOWED_TOP_DIRS=("internal" "${HOST_TOP_DIRS[@]}" "${TOOLING_TOP_DIRS[@]}")
+UNCLASSIFIED_TOP=""
+for top in $(find . -mindepth 2 -name '*.go' \
+  -not -path './.git/*' \
+  -not -path '*/third_party/*' \
+  -not -path '*/vendor/*' \
+  -not -path '*/node_modules/*' \
+  -not -path '*/.claude/worktrees/*' \
+  -not -path './eval_results/*' \
+  | cut -d/ -f2 | sort -u); do
+  if ! in_list "$top" "${ALLOWED_TOP_DIRS[@]}"; then
+    UNCLASSIFIED_TOP="${UNCLASSIFIED_TOP}${top}/\n"
+  fi
+done
+if [ -n "$UNCLASSIFIED_TOP" ]; then
+  echo "SETUP ERROR: unclassified top-level Go directory(ies) — classify in scripts/check_boundaries.sh (HOST_TOP_DIRS or TOOLING_TOP_DIRS):" >&2
+  printf '%b' "$UNCLASSIFIED_TOP" | sed 's/^/  /' >&2
+  exit 2
+fi
+
+VIOLATIONS=0
+
+# search_imports_regex <src-dir> <regex> — print matching file:line import lines.
+search_imports_regex() {
   local src_dir="$1"
-  local alt="$2"
-  # Regex: a quoted "github.com/sunholo-data/ailang/internal/(pkg1|pkg2|...)"
-  # The trailing (/[^"]*)?" allows sub-packages (none today, but future-proof).
-  local pattern="\"${MODULE}/internal/(${alt})(/[^\"]*)?\""
+  local pattern="$2"
   if command -v rg >/dev/null 2>&1; then
     rg --no-heading --line-number --glob '*.go' -e "$pattern" "$src_dir" 2>/dev/null || true
   else
@@ -100,24 +211,26 @@ report_rule() {
   fi
 }
 
-echo "Checking architecture boundaries (logical layers over internal/)..."
+echo "Checking architecture boundaries (CORE / DASHBOARD / BRIDGE / HOST + census)..."
 
-# Rule 1: CORE must not import DASHBOARD.
-dashboard_alt="$(join_alt "${DASHBOARD_PKGS[@]}")"
+# Rule 1: CORE must not import DASHBOARD or HOST (internal or top-level).
+denied_internal_alt="$(join_alt "${DASHBOARD_PKGS[@]}" "${HOST_INTERNAL_PKGS[@]}")"
+denied_top_alt="$(join_alt "${HOST_TOP_DIRS[@]}")"
+rule1_pattern="\"${MODULE}/(internal/(${denied_internal_alt})|(${denied_top_alt}))(/[^\"]*)?\""
 for pkg in "${CORE_PKGS[@]}"; do
   dir="internal/${pkg}"
-  [ -d "$dir" ] || continue
-  out="$(search_imports "$dir" "$dashboard_alt")"
-  report_rule "core package 'internal/${pkg}' imports a dashboard package (core must never depend on apps)" "$out"
+  out="$(search_imports_regex "$dir" "$rule1_pattern")"
+  report_rule "core package '${dir}' imports a dashboard or host package (core must never depend on apps/hosts)" "$out"
 done
 
-# Rule 2: DASHBOARD must not import the compiler surface directly (go via embed).
+# Rule 2: DASHBOARD must not import the compiler surface directly (go via internal/embed).
+# HOST (cmd, internal/apiserver, serveapi) is intentionally exempt per #584 ruling.
 surface_alt="$(join_alt "${CORE_SURFACE_PKGS[@]}")"
+rule2_pattern="\"${MODULE}/internal/(${surface_alt})(/[^\"]*)?\""
 for pkg in "${DASHBOARD_PKGS[@]}"; do
   dir="internal/${pkg}"
-  [ -d "$dir" ] || continue
-  out="$(search_imports "$dir" "$surface_alt")"
-  report_rule "dashboard package 'internal/${pkg}' imports the compiler directly (must go through internal/embed)" "$out"
+  out="$(search_imports_regex "$dir" "$rule2_pattern")"
+  report_rule "dashboard package '${dir}' imports the compiler directly (must go through internal/embed)" "$out"
 done
 
 echo ""
@@ -127,5 +240,5 @@ if [ "$VIOLATIONS" -ne 0 ]; then
   exit 1
 fi
 
-echo "OK: no architecture boundary violations."
+echo "OK: no architecture boundary violations (all internal/ and top-level Go dirs classified)."
 exit 0

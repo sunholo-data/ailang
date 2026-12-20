@@ -4,6 +4,8 @@ import (
 	"context"
 	"log"
 	"os"
+	"strings"
+	"time"
 )
 
 // HealthAction describes what action to take based on DB size.
@@ -15,6 +17,58 @@ const (
 	HealthCleanup HealthAction = "cleanup"
 	HealthDanger  HealthAction = "danger"
 )
+
+// SizeWarnStampSuffix names the file touched next to the DB when a size
+// warning is emitted, so CheckHealth rate-limits repeat warnings per DB path
+// instead of spamming stderr on every CLI call (#2686).
+const SizeWarnStampSuffix = ".size_warn_ts"
+
+// SizeWarnInterval is how long repeat size warnings are suppressed for the
+// same DB path.
+const SizeWarnInterval = 24 * time.Hour
+
+const (
+	sizeWarnKindWarn   = "warn"
+	sizeWarnKindDanger = ""
+)
+
+// sizeWarnSuppressed reports whether a size warning at the given severity was
+// already emitted for dbPath within interval. An empty stamp file (e.g. a
+// danger stamp or an mtime-only stamp touched by os.Chtimes) suppresses both
+// warn and danger messages; a "warn" stamp only suppresses repeat 200MB
+// warnings so an escalation past 2GB still fires immediately.
+func sizeWarnSuppressed(dbPath string, interval time.Duration, danger bool) bool {
+	stamp := dbPath + SizeWarnStampSuffix
+	info, err := os.Stat(stamp)
+	if err != nil {
+		return false
+	}
+	if time.Since(info.ModTime()) >= interval {
+		return false
+	}
+	if !danger {
+		return true
+	}
+	data, err := os.ReadFile(stamp)
+	if err != nil {
+		return true
+	}
+	return strings.TrimSpace(string(data)) != sizeWarnKindWarn
+}
+
+// stampSizeWarn records that a size warning was emitted for dbPath. Best
+// effort: empty or in-memory DB paths have no sidecar file to stamp.
+func stampSizeWarn(dbPath, kind string) {
+	if dbPath == "" || strings.HasPrefix(dbPath, ":memory:") {
+		return
+	}
+	stamp := dbPath + SizeWarnStampSuffix
+	if err := os.WriteFile(stamp, []byte(kind), 0o644); err != nil {
+		return
+	}
+	now := time.Now()
+	_ = os.Chtimes(stamp, now, now)
+}
 
 // CheckHealth examines the observatory DB size and takes action.
 // Fast path: just os.Stat (no DB open). Only opens the DB if cleanup is needed.
@@ -49,8 +103,6 @@ func CheckHealth(dbPath string) {
 		walMB = walInfo.Size() / (1024 * 1024)
 	}
 
-	totalMB := sizeMB + walMB
-
 	// M-EVAL-OS-LONGITUDINAL M0: opportunistic WAL checkpoint before the
 	// existing size-based branches. Non-destructive — merges committed WAL
 	// pages into the main DB. If the WAL alone is bloated (the failure mode
@@ -64,11 +116,20 @@ func CheckHealth(dbPath string) {
 		if info2, err := os.Stat(dbPath); err == nil {
 			sizeMB = info2.Size() / (1024 * 1024)
 		}
-		totalMB = sizeMB + walMB
 	}
+
+	checkHealthWithSizes(dbPath, sizeMB, walMB)
+}
+
+func checkHealthWithSizes(dbPath string, sizeMB, walMB int64) {
+	totalMB := sizeMB + walMB
 
 	switch {
 	case totalMB > 2048:
+		if sizeWarnSuppressed(dbPath, SizeWarnInterval, true) {
+			return
+		}
+		stampSizeWarn(dbPath, sizeWarnKindDanger)
 		log.Printf("Observatory: %dMB (DB=%dMB WAL=%dMB) — DB exceeds 2GB threshold.",
 			totalMB, sizeMB, walMB)
 		log.Printf("Observatory: NOT auto-deleting. To reclaim space manually:")
@@ -109,6 +170,10 @@ func CheckHealth(dbPath string) {
 			stats, totalMB, newMB)
 
 	case totalMB > 200:
+		if sizeWarnSuppressed(dbPath, SizeWarnInterval, false) {
+			return
+		}
+		stampSizeWarn(dbPath, sizeWarnKindWarn)
 		log.Printf("Observatory: %dMB (warn threshold: 200MB)", totalMB)
 
 	default:

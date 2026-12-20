@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/sunholo-data/ailang/internal/ast"
 )
 
 // PackageLoader resolves package imports against a lock file.
@@ -45,6 +47,18 @@ func NewSelfOnlyPackageLoader(rootDir string) (*PackageLoader, error) {
 // importPath is the path without the pkg/ prefix: "vendor/name/module"
 // Returns the absolute path to the .ail source file.
 func (pl *PackageLoader) ResolveImport(importPath string) (string, error) {
+	return pl.resolveImport(importPath, true)
+}
+
+// ResolveInternalImport resolves an intra-package import path (without the
+// pkg/ prefix) to a source file path without enforcing [exports] visibility.
+// Callers must only invoke this for relative (./...) imports within the same
+// package; external imports must go through ResolveImport.
+func (pl *PackageLoader) ResolveInternalImport(importPath string) (string, error) {
+	return pl.resolveImport(importPath, false)
+}
+
+func (pl *PackageLoader) resolveImport(importPath string, checkExports bool) (string, error) {
 	// Extract package name (first two segments)
 	parts := strings.SplitN(importPath, "/", 3)
 	if len(parts) < 2 {
@@ -73,8 +87,10 @@ func (pl *PackageLoader) ResolveImport(importPath string) (string, error) {
 	}
 
 	// Check export visibility
-	if err := pl.checkExportVisibility(pkgName, importPath, pkgDir); err != nil {
-		return "", err
+	if checkExports {
+		if err := pl.checkExportVisibility(pkgName, importPath, pkgDir); err != nil {
+			return "", err
+		}
 	}
 
 	// Map import path to file path
@@ -254,8 +270,9 @@ func (pl *PackageLoader) EffectCeiling(pkgName string) []string {
 
 // IsGhostEffect returns true if the named effect is a ghost effect.
 // Ghost effects are invisible to callers and don't need ceiling declarations.
+// Delegates to ast.IsGhostEffect as the single source of truth.
 func IsGhostEffect(name string) bool {
-	return name == "Debug"
+	return ast.IsGhostEffect(name)
 }
 
 // CheckEffectCeiling validates that the given effects do not exceed a package's

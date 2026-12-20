@@ -30,7 +30,7 @@ func runAstEdit() {
 	decl := fs.String("decl", "", "name of the top-level declaration to replace")
 	newFile := fs.String("new", "", "file containing the replacement decl text (default: read stdin)")
 	inPlace := fs.Bool("in-place", false, "overwrite the file instead of printing the result to stdout")
-	_ = fs.Parse(args[2:])
+	_ = parseNormalizedFlags(fs, args[2:])
 
 	if *file == "" || *decl == "" {
 		fmt.Fprintf(os.Stderr, "%s: --file and --decl are required\n", red("Error"))

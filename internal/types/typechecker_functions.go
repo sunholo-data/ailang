@@ -50,6 +50,7 @@ func (tc *CoreTypeChecker) inferLambda(ctx *InferenceContext, lam *core.Lambda) 
 
 	// Save old env and use new one for body
 	oldEnv := ctx.env
+	tc.recordWrittenRowOwners(ctx, newEnv, oldEnv)
 	newEnv, ownerErr := tc.lambdaRowOwnerEnv(newEnv, lam.ID())
 	if ownerErr != nil {
 		return nil, oldEnv, ownerErr
@@ -137,6 +138,8 @@ func (tc *CoreTypeChecker) inferLambda(ctx *InferenceContext, lam *core.Lambda) 
 	}
 	if !lambdaHasEffectAnnotation(tc, lam) {
 		funcEffectRow = ctx.openLambdaRow(ctx.resolveLambdaRow(funcEffectRow)) // #1958 F-B: open on use
+	} else {
+		ctx.maybeRecordLiteralEffectTail(tc.literalLambdas[lam.ID()], funcEffectRow, oldEnv, paramTypes) // #2324, #2544
 	}
 
 	funcType := &TFunc2{
@@ -190,13 +193,16 @@ func (tc *CoreTypeChecker) inferLet(ctx *InferenceContext, let *core.Let) (*type
 		return nil, ctx.env, err
 	}
 	if len(sub) > 0 {
-		valueType = ApplySubstitution(sub, valueType)
-		valueNode = tc.applySubstitutionToTyped(sub, valueNode)
+		valueType, valueNode = tc.applyLetSub(ctx, sub, valueType, valueNode, ctx.env)
 	}
 	guardTypeSize(valueType, letBindingWhat(let.Name), let.Span())
 
 	// Apply defaulting at this generalization boundary
-	defaultingSub, defaultedType, defaultedConstraints, err := tc.defaultAmbiguitiesKeeping(valueType, unsolvedConstraints, ctx.envOwnedVars(sub, ctx.env), tc.declResultOnlyVars(ctx, let, sub, unsolvedConstraints, valueType))
+	var keep map[string]bool
+	if tc.defaultingConfig.Enabled && hasConstraintVars(unsolvedConstraints) {
+		keep = ctx.envOwnedVars(sub, ctx.env)
+	}
+	defaultingSub, defaultedType, defaultedConstraints, err := tc.defaultAmbiguitiesKeeping(valueType, unsolvedConstraints, keep, tc.declResultOnlyVars(ctx, let, sub, unsolvedConstraints, valueType))
 	if err != nil {
 		return nil, ctx.env, fmt.Errorf("defaulting failed for let binding %s: %w", let.Name, err)
 	}
@@ -210,8 +216,10 @@ func (tc *CoreTypeChecker) inferLet(ctx *InferenceContext, let *core.Let) (*type
 	// Generalize if value is syntactic value (value restriction)
 	var binding interface{}
 	if isCoreValue(let.Value) {
-		// After defaulting, only non-ground constraints should remain for generalization
-		nonGroundConstraints := []ClassConstraint{}
+		// After defaulting, only non-ground constraints should remain for generalization.
+		// Reuse defaultedConstraints' backing array (fresh per SolveConstraints call)
+		// to avoid O(N^2) append-doubling allocations on deep chains (#2361).
+		nonGroundConstraints := defaultedConstraints[:0]
 		for _, c := range defaultedConstraints {
 			if !constraintIsGround(c) {
 				nonGroundConstraints = append(nonGroundConstraints, c)
@@ -221,13 +229,13 @@ func (tc *CoreTypeChecker) inferLet(ctx *InferenceContext, let *core.Let) (*type
 		// path. A non-recursive binding usually resolves its own row, so this is
 		// normally a no-op; it is applied here too so the rule does not depend on
 		// which binding form a function happens to elaborate into.
-		defaultedType = tc.closeDeclaredEffectRowForBinding(let.Value.ID(), defaultedType, varsUnderSubstitution(sub, tc.writtenRowsAbove(ctx.env, ctx.baseEnv)))
-		defaultedType = ctx.closeOpenedTailsForGeneralization(sub, defaultedType, ctx.env, ctx.baseEnv) // #1958
+		defaultedType = tc.prepareBindingEffectRows(ctx, let, let.Value, defaultedType, sub, ctx.env) // #1091, #1958, #2404, #2521
 
 		scheme := tc.generalizeCarrying(ctx, defaultingSub, defaultedType, valueEffects, nonGroundConstraints, sub, ctx.env, ctx.baseEnvFreeVars, ctx.baseEnv, tc.literalWithhold(ctx, let, nonGroundConstraints, defaultedType, sub)) // #2239; rigidScheme: #2273
 		if binding, err = tc.rigidScheme(ctx, let.Value, scheme, nonGroundConstraints, sub, defaultingSub); err != nil {
 			return nil, ctx.env, err
 		}
+		tc.recordLocalLambdaSchemeRows(ctx, let, let.Value, binding)
 		tc.noteNumericDecl(ctx, let, let.Name, binding) // #2378
 	} else {
 		binding = tc.singleValue(ctx, let, sub, defaultedType) // #2378: an expansive value is one value
@@ -237,6 +245,7 @@ func (tc *CoreTypeChecker) inferLet(ctx *InferenceContext, let *core.Let) (*type
 	var newEnv *TypeEnv
 	var scheme *Scheme
 	if s, ok := binding.(*Scheme); ok {
+		s.origin = aliasOriginOf(let.Value, ctx.env)
 		scheme = s
 		newEnv = ctx.env.ExtendScheme(let.Name, s)
 	} else {
@@ -336,10 +345,7 @@ func (tc *CoreTypeChecker) inferLetRec(ctx *InferenceContext, letrec *core.LetRe
 		return nil, oldEnv, err
 	}
 	if len(sub) > 0 {
-		for i := range letrec.Bindings {
-			allValueTypes[i] = ApplySubstitution(sub, allValueTypes[i])
-			allValueNodes[i] = tc.applySubstitutionToTyped(sub, allValueNodes[i])
-		}
+		tc.applyLetRecSubs(ctx, sub, allValueTypes, allValueNodes, oldEnv)
 	}
 
 	// Apply defaulting to the entire mutual block (once per SCC). Each binding's
@@ -395,8 +401,7 @@ func (tc *CoreTypeChecker) inferLetRec(ctx *InferenceContext, letrec *core.LetRe
 		// path, and recursion is exactly what leaves the row open: the self-call
 		// shares the enclosing row variable without binding it, so a `pure` function
 		// has nothing to close against and would otherwise export `! {...ρN}`.
-		valueType = tc.closeDeclaredEffectRowForBinding(binding.Value.ID(), valueType, varsUnderSubstitution(reSub, tc.writtenRowsAbove(oldEnv, ctx.baseEnv)))
-		valueType = ctx.closeOpenedTailsForGeneralization(reSub, valueType, oldEnv, ctx.baseEnv) // #1958
+		valueType = tc.prepareBindingEffectRows(ctx, letrec, binding.Value, valueType, reSub, oldEnv) // #1091, #1958, #2404, #2521
 
 		// Generalize for recursion with the *outer* env (oldEnv) as currentEnv:
 		// the bindings' own fresh vars live only in newEnv, so they remain
@@ -405,6 +410,7 @@ func (tc *CoreTypeChecker) inferLetRec(ctx *InferenceContext, letrec *core.LetRe
 		if err != nil {
 			return nil, oldEnv, err
 		}
+		tc.recordLocalLambdaSchemeRows(ctx, letrec, binding.Value, scheme)
 		tc.noteNumericDecl(ctx, letrec, binding.Name, scheme) // #2378
 		typedBindings[i] = typedast.TypedRecBinding{
 			Name:   binding.Name,
@@ -483,21 +489,15 @@ func (tc *CoreTypeChecker) generalizeWithConstraints(typ Type, effects *Row, con
 	// Instantiate a different order every run, #2076). The environment side below
 	// is built from the same traversal (free_vars.go).
 	typeFreeVars, typeFreeRecordRows := generalizableVars(typ)
+	typeFreeEffectRows := freeEffectRowVarsInType(typ)
+	if len(typeFreeVars) == 0 && len(typeFreeRecordRows) == 0 && len(typeFreeEffectRows) == 0 {
+		// Nothing to generalize: skip environment free-var scans and substitution (#2361).
+		return &Scheme{TypeVars: []string{}, RowVars: []string{}, Constraints: schemeConstraintsFor(constraints, nil), Type: typ}
+	}
 
 	// Compute the vars introduced by binders inside this declaration:
 	// free in the current env but NOT in the declaration's base env.
-	var withhold map[string]bool
-	if baseEnvFreeVars != nil && currentEnv != nil {
-		withhold = make(map[string]bool)
-		for v := range currentEnv.ownedVars().types {
-			if !baseEnvFreeVars[v] {
-				withhold[v] = true
-			}
-		}
-		for v := range currentEnv.FreeTypeVarsAbove(baseEnv) {
-			withhold[v] = true
-		}
-	}
+	withhold := withholdTypeVars(currentEnv, baseEnv, baseEnvFreeVars)
 
 	// M-EFFECT-ROW-SHOW-INTERP (#386) Section B: generalize every free EffectRow
 	// variable of the WHOLE type (outer + nested callback effect rows, rows
@@ -538,7 +538,7 @@ func (tc *CoreTypeChecker) generalizeWithConstraints(typ Type, effects *Row, con
 	}
 
 	generalizedRowVars := []string{}
-	for v := range freeEffectRowVarsInType(typ) {
+	for v := range typeFreeEffectRows {
 		if envFreeRowVars[v] || ownedUnderSub[v] {
 			// Free in the environment (owned by an enclosing binder) — withhold.
 			continue
@@ -726,10 +726,14 @@ func (tc *CoreTypeChecker) inferIf(ctx *InferenceContext, ifExpr *core.If) (*typ
 	}
 
 	// Condition must be bool
+	condPath := "if condition at " + ifExpr.Span().String()
+	if ifExpr.TestCheck {
+		condPath = "non-final expression in test body at " + ifExpr.Span().String()
+	}
 	ctx.addConstraint(TypeEq{
 		Left:  getType(condNode),
 		Right: TBool,
-		Path:  []string{"if condition at " + ifExpr.Span().String()},
+		Path:  []string{condPath},
 	})
 
 	// Infer branch types

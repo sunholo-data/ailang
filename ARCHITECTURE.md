@@ -113,6 +113,11 @@ scope to, and so contributors and AI agents know which subsystem they are in.
 | **dashboard / apps** (services; the dashboard is a headless API) | `internal/{server,coordinator,observatory,messaging}` |
 | **tools** | `internal/{eval_harness,eval_analysis}` (`internal/ai` is core: the AI effect is a language feature — measured 2026-09-15) |
 | **bridge / sdk** | `internal/embed` (+ `internal/runtime`, `internal/schema`) |
+| **host** (composition roots; may import the compiler, like `cmd/`) | `cmd/`, `internal/apiserver`, `serveapi/` |
+
+Every first-party package must be classified in `scripts/check_boundaries.sh`;
+unclassified `internal/` packages (other than vendored `internal/third_party`) or
+new top-level Go directories fail the boundary gate (`exit 2`).
 
 ### Enforced import directions
 
@@ -144,11 +149,15 @@ make check-boundaries        # or: bash scripts/check_boundaries.sh
 ```
 
 It matches quoted Go import paths, so it catches real `import` statements
-rather than incidental string mentions. Two rules are enforced:
+rather than incidental string mentions. Three rules are enforced:
 
-1. No **core** package imports any **dashboard** package.
+1. No **core** package imports any **dashboard** or **host** package.
 2. No **dashboard** package imports the compiler surface
-   (`parser`/`types`/`core`/`elaborate`/`pipeline`) directly.
+   (`parser`/`types`/`core`/`elaborate`/`pipeline`) directly (**host** is exempt
+   by ruling #584).
+3. Completeness census: every non-vendored `internal/` package and every
+   top-level Go directory must be classified, and every policed directory must
+   exist (`exit 2` otherwise).
 
 **One deliberate exception:** `internal/eval` is *not* on rule 2's deny-list.
 `internal/embed`'s own public API takes and returns `eval.Value`
@@ -158,18 +167,18 @@ behavioral dependency on the evaluator. If `embed` ever re-exports its own
 `Value` alias, `eval` should be added back to the deny-list.
 
 <!-- BEGIN GENERATED: language closure (scripts/gen_architecture_closure.sh) -->
-### Language closure (generated 2026-12-16 @ 99d9f1ec5)
+### Language closure (generated 2026-12-18 @ 479afa0b9)
 
 What `ailang run / check / fmt / prompt / repl` link, measured with `go list -deps`
-over the language roots. **64** of the internal packages are in the closure; the
-full binary links **152**. The gate is `internal/diag/closure_test.go`; the numbers
+over the language roots. **65** of the internal packages are in the closure; the
+full binary links **153**. The gate is `internal/diag/closure_test.go`; the numbers
 are banked by `make simplicity-metrics`. Regenerate this section with
 `scripts/gen_architecture_closure.sh` (CI runs it with `--check`).
 
 **Language roots** (`tools/simplicity_metrics.sh` LANGUAGE_ROOTS):
 `internal/pipeline` `internal/eval` `internal/effects` `internal/builtins` `internal/format` `internal/repl` `internal/prompt` `internal/loader` `internal/link` `internal/lsp` `internal/vm` `internal/smt` 
 
-**In the closure** (64 packages):
+**In the closure** (65 packages):
 
 - `internal/ai`
 - `internal/ai/ollama/wire`
@@ -213,6 +222,7 @@ are banked by `make simplicity-metrics`. Regenerate this section with
 - `internal/simhash`
 - `internal/smt`
 - `internal/statedir`
+- `internal/stdlibhistory`
 - `internal/stdlibindex`
 - `internal/stdlibroot`
 - `internal/strutil`

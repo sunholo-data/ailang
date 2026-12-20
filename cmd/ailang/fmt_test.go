@@ -4,7 +4,9 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
+	"time"
 )
 
 // fmt_test.go covers the fmt command's non-exit logic: the in-memory format +
@@ -295,5 +297,91 @@ func TestFormatOne_MultiSpaceInCallParens(t *testing.T) {
 	want := "module t/a\n\nexport func main2() -> int {\n  7\n}\n"
 	if string(canonical) != want {
 		t.Errorf("canonical mismatch:\n got %q\nwant %q", canonical, want)
+	}
+}
+
+// TestFormatOne_LongConsChain is the regression test for #2594: formatOne used
+// cmp.Diff(prog.File, reprog.File, fmtIgnorePos), whose diff.Difference slice
+// matcher ran in exponential time O(2^n) on nested FuncCall.Args (16 terms took
+// 2.58s, 24 terms timed out after 2 minutes). With format.ASTEqualIgnoringPos,
+// a 50-term right-associated cons chain formats and round-trips in milliseconds.
+func TestFormatOne_LongConsChain(t *testing.T) {
+	dir := t.TempDir()
+	parts := make([]string, 51)
+	for i := 0; i < 50; i++ {
+		parts[i] = "x"
+	}
+	parts[50] = "xs"
+	src := "module cons\npure func f(x: float, xs: [float]) -> [float] = " + strings.Join(parts, " :: ") + "\n"
+	path := writeTemp(t, dir, "cons.ail", src)
+
+	start := time.Now()
+	_, canonical, err := formatOne(path)
+	elapsed := time.Since(start)
+	if err != nil {
+		t.Fatalf("formatOne: %v", err)
+	}
+	if elapsed > 500*time.Millisecond {
+		t.Fatalf("formatOne took %v on 50-term cons chain, want < 500ms", elapsed)
+	}
+	// Verify idempotency.
+	path2 := writeTemp(t, dir, "cons2.ail", string(canonical))
+	_, canonical2, err := formatOne(path2)
+	if err != nil {
+		t.Fatalf("second formatOne: %v", err)
+	}
+	if string(canonical) != string(canonical2) {
+		t.Fatalf("formatting not idempotent:\nfirst:  %q\nsecond: %q", canonical, canonical2)
+	}
+}
+
+// TestFormatOne_ManyInterpolationHoles is the regression test for #2550:
+// strings with many ${...} interpolation holes desugar to nested concat_String
+// calls whose FuncCall.Args previously triggered exponential time in go-cmp.
+// Verify both the 12-hole arith.ail fixture and a 20-hole synthetic string
+// format, round-trip, and re-format idempotently well under 500ms.
+func TestFormatOne_ManyInterpolationHoles(t *testing.T) {
+	dir := t.TempDir()
+
+	var b strings.Builder
+	b.WriteString("module interp20\n\nexport pure func summary(x: int) -> string = \"")
+	for i := 0; i < 20; i++ {
+		b.WriteString("k")
+		b.WriteString(string(rune('a' + (i % 26))))
+		b.WriteString("=${show(x)}\\n")
+	}
+	b.WriteString("\"\n")
+	synthPath := writeTemp(t, dir, "interp20.ail", b.String())
+
+	cases := []struct {
+		name string
+		path string
+	}{
+		{name: "arith_12_holes", path: filepath.Join("testdata", "generic_matrix", "mx", "arith.ail")},
+		{name: "synthetic_20_holes", path: synthPath},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			start := time.Now()
+			_, canonical, err := formatOne(tc.path)
+			elapsed := time.Since(start)
+			if err != nil {
+				t.Fatalf("formatOne: %v", err)
+			}
+			t.Logf("%s formatOne: %v", tc.name, elapsed)
+			if elapsed > 500*time.Millisecond {
+				t.Fatalf("formatOne took %v on %s, want < 500ms", elapsed, tc.name)
+			}
+
+			path2 := writeTemp(t, dir, tc.name+"_idem.ail", string(canonical))
+			_, canonical2, err := formatOne(path2)
+			if err != nil {
+				t.Fatalf("second formatOne: %v", err)
+			}
+			if string(canonical) != string(canonical2) {
+				t.Fatalf("formatting not idempotent:\nfirst:  %q\nsecond: %q", canonical, canonical2)
+			}
+		})
 	}
 }

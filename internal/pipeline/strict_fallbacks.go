@@ -240,10 +240,10 @@ func isZeroNumber(v interface{}) bool {
 }
 
 // isADTFactory reports whether a GlobalRef is a $adt constructor factory
-// (make_<Type>_<Ctor>), excluding the Result factories which the caller keys on
+// (make_<Type>::<Ctor>[@<module>]), excluding the Result factories which the caller keys on
 // separately.
 func isADTFactory(ref core.GlobalRef) bool {
-	return ref.Module == "$adt" && len(ref.Name) > len("make_") && ref.Name[:len("make_")] == "make_"
+	return core.IsADTFactory(ref)
 }
 
 // StrictFallbackWarning is a non-blocking warning that a Result-returning

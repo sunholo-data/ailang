@@ -21,6 +21,104 @@ func skipIfBinaryNotAvailable(t *testing.T) {
 	testutil.RequireAilangOnPath(t)
 }
 
+// TestStampPromptHeader verifies issue #2617: rendering the active prompt
+// displays the compiler version in the heading while preserving the prompt
+// revision and leaving the underlying prompt bytes/hashes untouched.
+func TestStampPromptHeader(t *testing.T) {
+	tests := []struct {
+		name            string
+		content         string
+		promptVersion   string
+		compilerVersion string
+		want            string
+	}{
+		{
+			name:            "full active prompt stamps compiler version and prompt rev",
+			content:         "# AILANG v0.16.21 - AI Teaching Prompt (with IFC Labels + Output Discipline)\n\nbody\n",
+			promptVersion:   "v0.16.21",
+			compilerVersion: "v1.1.0",
+			want:            "# AILANG v1.1.0 (prompt rev v0.16.21) - AI Teaching Prompt (with IFC Labels + Output Discipline)\n\nbody\n",
+		},
+		{
+			name:            "compact active prompt stamps compiler version and compact rev",
+			content:         "# AILANG v0.16.21 compact syntax sheet\n\nbody\n",
+			promptVersion:   "v0.16.21-compact",
+			compilerVersion: "v1.1.0",
+			want:            "# AILANG v1.1.0 (prompt rev v0.16.21-compact) compact syntax sheet\n\nbody\n",
+		},
+		{
+			name:            "latest fallback uses heading token for prompt rev",
+			content:         "# AILANG v0.16.21 - AI Teaching Prompt\n",
+			promptVersion:   "latest",
+			compilerVersion: "v1.2.0",
+			want:            "# AILANG v1.2.0 (prompt rev v0.16.21) - AI Teaching Prompt\n",
+		},
+		{
+			name:            "dev binary version is shown honestly",
+			content:         "# AILANG v0.16.21 - AI Teaching Prompt\n",
+			promptVersion:   "v0.16.21",
+			compilerVersion: "dev",
+			want:            "# AILANG dev (prompt rev v0.16.21) - AI Teaching Prompt\n",
+		},
+		{
+			name:            "matching compiler and prompt version unchanged",
+			content:         "# AILANG v0.16.21 - AI Teaching Prompt\n",
+			promptVersion:   "v0.16.21",
+			compilerVersion: "v0.16.21",
+			want:            "# AILANG v0.16.21 - AI Teaching Prompt\n",
+		},
+		{
+			name:            "already stamped header is idempotent",
+			content:         "# AILANG v1.1.0 (prompt rev v0.16.21) - AI Teaching Prompt\n",
+			promptVersion:   "v0.16.21",
+			compilerVersion: "v1.1.0",
+			want:            "# AILANG v1.1.0 (prompt rev v0.16.21) - AI Teaching Prompt\n",
+		},
+		{
+			name:            "heading without leading version token preserves text",
+			content:         "# AILANG AI Teaching Prompt\nbody\n",
+			promptVersion:   "v0.16.21",
+			compilerVersion: "v1.1.0",
+			want:            "# AILANG v1.1.0 (prompt rev v0.16.21) - AI Teaching Prompt\nbody\n",
+		},
+		{
+			name:            "non-AILANG heading untouched",
+			content:         "# Python Reference\nbody\n",
+			promptVersion:   "python",
+			compilerVersion: "v1.1.0",
+			want:            "# Python Reference\nbody\n",
+		},
+		{
+			name:            "empty compiler version untouched",
+			content:         "# AILANG v0.16.21 - AI Teaching Prompt\n",
+			promptVersion:   "v0.16.21",
+			compilerVersion: "",
+			want:            "# AILANG v0.16.21 - AI Teaching Prompt\n",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := stampPromptHeader(tt.content, tt.promptVersion, tt.compilerVersion); got != tt.want {
+				t.Errorf("stampPromptHeader() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestIsActivePromptVersion verifies that only the active prompt (and its
+// compact sibling) receive the stamped compiler-version heading.
+func TestIsActivePromptVersion(t *testing.T) {
+	if !isActivePromptVersion("") || !isActivePromptVersion("latest") {
+		t.Fatal("empty and latest should be treated as active")
+	}
+	if !isActivePromptVersion("v0.16.21") || !isActivePromptVersion("v0.16.21-compact") {
+		t.Fatal("active prompt and its compact sibling should be treated as active")
+	}
+	if isActivePromptVersion("v0.3.24") {
+		t.Fatal("historical prompt v0.3.24 must not be stamped as active")
+	}
+}
+
 // TestResolveCompactPromptVersion verifies that --compact resolves default/latest
 // to an available *-compact version instead of failing on "<active>-compact",
 // while still honouring explicit --version requests.

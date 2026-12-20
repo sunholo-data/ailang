@@ -418,9 +418,9 @@ func (st *modulePipelineState) compileFreshModule(mod *loader.LoadedModule, modI
 
 	elaborator := elaborate.NewElaboratorWithPath(modID)
 	elaborator.SetTypeScope(scope)
-	elaborator.SetGlobalEnv(imports.GlobalRefs)
 	elaborator.SetModuleLoader(st.modLoader)
 	elaborator.AddBuiltinsToGlobalEnv()
+	elaborator.MergeGlobalEnv(imports.GlobalRefs)
 	for ctorName, info := range imports.ImportedCtorInfos {
 		elaborator.RegisterImportedConstructorAs(ctorName, info.CanonicalName, info.Module, info.TypeName, info.Arity, info.TypeParamCount)
 	}

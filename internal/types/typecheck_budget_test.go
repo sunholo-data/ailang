@@ -427,3 +427,205 @@ func TestBudgetErrorWithoutAModuleName(t *testing.T) {
 		t.Fatalf("step count missing from the unnamed-module message:\n%s", msg)
 	}
 }
+
+// --- Deterministic step-count budget tests (ailang#662) ---
+
+func newTestStepBudget(stepLimit uint64) (*typeCheckBudget, *fakeClock) {
+	clk := &fakeClock{t: time.Date(2026, 8, 18, 12, 0, 0, 0, time.UTC)}
+	return &typeCheckBudget{now: clk.now, limit: DefaultWasmTypeCheckBudget, stepLimit: stepLimit}, clk
+}
+
+func TestDefaultBudgetIsDeterministicStepLimit(t *testing.T) {
+	if DefaultWasmTypeCheckBudget != 0 {
+		t.Fatalf("DefaultWasmTypeCheckBudget = %s; want 0 (wall-clock disabled by default)", DefaultWasmTypeCheckBudget)
+	}
+	if DefaultWasmTypeCheckStepBudget == 0 {
+		t.Fatal("DefaultWasmTypeCheckStepBudget = 0; want positive deterministic step ceiling")
+	}
+	if WasmTypeCheckStepBudget() != DefaultWasmTypeCheckStepBudget {
+		t.Fatalf("WasmTypeCheckStepBudget() = %d; want %d", WasmTypeCheckStepBudget(), DefaultWasmTypeCheckStepBudget)
+	}
+}
+
+func TestStepBudgetIndependentOfWallClock(t *testing.T) {
+	b, clk := newTestStepBudget(100)
+	b.begin("slow_machine_module")
+	for i := 0; i < 100; i++ {
+		// Simulate an arbitrarily slow CPU / 24h per step.
+		clk.advance(24 * time.Hour)
+		if err := b.check(); err != nil {
+			t.Fatalf("step %d tripped despite being within 100-step budget: %v", i+1, err)
+		}
+	}
+	b.end()
+	if b.lastSteps != 100 {
+		t.Fatalf("lastSteps = %d; want 100", b.lastSteps)
+	}
+}
+
+func TestStepBudgetFiresAtLimitPlusOneAndIsSticky(t *testing.T) {
+	b, _ := newTestStepBudget(5)
+	b.begin("runaway_module")
+	for i := 0; i < 5; i++ {
+		if err := b.check(); err != nil {
+			t.Fatalf("step %d failed prematurely on 5-step budget: %v", i+1, err)
+		}
+	}
+	err := b.check()
+	if err == nil {
+		t.Fatal("step 6 did not trip 5-step budget")
+	}
+	e := asBudgetErr(t, err)
+	if !e.ByStep {
+		t.Fatal("expected ByStep=true when step limit trips")
+	}
+	if e.StepBudget != 5 || e.Steps != 6 {
+		t.Fatalf("got Steps=%d StepBudget=%d; want 6 and 5", e.Steps, e.StepBudget)
+	}
+	if e.Module != "runaway_module" {
+		t.Fatalf("got Module=%q; want %q", e.Module, "runaway_module")
+	}
+	// Stickiness: subsequent calls continue returning the budget error.
+	if err2 := b.check(); err2 == nil || !asBudgetErr(t, err2).ByStep {
+		t.Fatalf("step budget lost stickiness on step 7: %v", err2)
+	}
+	// begin() resets sticky state cleanly.
+	b.begin("next_module")
+	if err3 := b.check(); err3 != nil {
+		t.Fatalf("next check inherited prior step budget failure: %v", err3)
+	}
+}
+
+func TestStepBudgetErrorMessageCarriesStepBudgetAndModule(t *testing.T) {
+	b, _ := newTestStepBudget(3)
+	b.begin("docparse/services/eml_parser")
+	for i := 0; i < 3; i++ {
+		_ = b.check()
+	}
+	msg := asBudgetErr(t, b.check()).Error()
+	for _, want := range []string{
+		"step budget exceeded",
+		"4 / 3 type-checker steps",
+		"DETERMINISTIC",
+		"docparse/services/eml_parser",
+		"ailangSetTypeCheckStepBudget",
+		"typeCheckSteps / budgetSteps",
+	} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("step budget error message missing %q\n---\n%s", want, msg)
+		}
+	}
+	if strings.Contains(msg, "WALL-CLOCK") {
+		t.Errorf("step budget error should not describe itself as WALL-CLOCK:\n%s", msg)
+	}
+}
+
+func TestSetWasmTypeCheckStepBudget(t *testing.T) {
+	orig := WasmTypeCheckStepBudget()
+	t.Cleanup(func() { SetWasmTypeCheckStepBudget(orig) })
+
+	SetWasmTypeCheckStepBudget(12345)
+	if got := WasmTypeCheckStepBudget(); got != 12345 {
+		t.Fatalf("WasmTypeCheckStepBudget() = %d; want 12345", got)
+	}
+	SetWasmTypeCheckStepBudget(0)
+	if got := WasmTypeCheckStepBudget(); got != 0 {
+		t.Fatalf("WasmTypeCheckStepBudget() = %d; want 0 (disabled)", got)
+	}
+}
+
+func TestParseBudgetSteps(t *testing.T) {
+	tests := []struct {
+		name    string
+		raw     float64
+		want    uint64
+		wantErr string
+	}{
+		{name: "typical", raw: 500000, want: 500000},
+		{name: "zero disables", raw: 0, want: 0},
+		{name: "negative", raw: -1, wantErr: ">= 0"},
+		{name: "fractional", raw: 10.5, wantErr: "integer"},
+		{name: "NaN", raw: math.NaN(), wantErr: "finite"},
+		{name: "infinity", raw: math.Inf(1), wantErr: "finite"},
+		{name: "too large", raw: 1e18, wantErr: "<="},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := ParseBudgetSteps(tt.raw)
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("ParseBudgetSteps(%v) = (%d, %v), want error containing %q", tt.raw, got, err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("ParseBudgetSteps(%v) errored: %v", tt.raw, err)
+			}
+			if got != tt.want {
+				t.Fatalf("ParseBudgetSteps(%v) = %d; want %d", tt.raw, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestCountTypeCheckStepsIgnoresDefaultStepBudget(t *testing.T) {
+	origSteps := WasmTypeCheckStepBudget()
+	t.Cleanup(func() { SetWasmTypeCheckStepBudget(origSteps) })
+
+	SetWasmTypeCheckStepBudget(2)
+	var errs int
+	counted := CountTypeCheckSteps("m", func() {
+		for i := 0; i < 10; i++ {
+			if err := checkWasmBudget(); err != nil {
+				errs++
+			}
+		}
+	})
+	if errs != 0 {
+		t.Fatalf("CountTypeCheckSteps allowed step budget to trip %d times", errs)
+	}
+	if counted != 10 {
+		t.Fatalf("CountTypeCheckSteps = %d; want 10", counted)
+	}
+	if got := WasmTypeCheckStepBudget(); got != 2 {
+		t.Fatalf("CountTypeCheckSteps did not restore step limit: got %d, want 2", got)
+	}
+}
+
+func TestConfiguredStepBudgetChangesTheOutcome(t *testing.T) {
+	orig := WasmTypeCheckStepBudget()
+	t.Cleanup(func() { SetWasmTypeCheckStepBudget(orig) })
+
+	tc := &CoreTypeChecker{}
+	SetWasmTypeCheckStepBudget(3)
+	var tightErr error
+	WithWasmTypeCheckGuard("m", func() {
+		for i := 0; i < 5; i++ {
+			if err := tc.wasmDepthEnter(nil); err != nil && tightErr == nil {
+				tightErr = err
+			}
+		}
+	})
+	if tightErr == nil {
+		t.Fatal("5 steps passed a 3-step budget")
+	}
+	if !asBudgetErr(t, tightErr).ByStep {
+		t.Fatalf("expected step budget error, got %v", tightErr)
+	}
+
+	SetWasmTypeCheckStepBudget(10)
+	var roomyErr error
+	steps, _ := WithWasmTypeCheckGuard("m", func() {
+		for i := 0; i < 5; i++ {
+			if err := tc.wasmDepthEnter(nil); err != nil && roomyErr == nil {
+				roomyErr = err
+			}
+		}
+	})
+	if roomyErr != nil {
+		t.Fatalf("5 steps failed a 10-step budget: %v", roomyErr)
+	}
+	if steps != 5 {
+		t.Fatalf("steps = %d; want 5", steps)
+	}
+}

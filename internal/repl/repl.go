@@ -78,6 +78,11 @@ type REPL struct {
 	// sessionNames are the names the session bound at the top level (a
 	// `let`, an imported export); they shadow builtins (repl_builtins.go).
 	sessionNames map[string]bool
+
+	// importedFrom tracks which module originally supplied each imported
+	// top-level binding so a later whole-module :import does not silently
+	// clobber an earlier module's names (issue #2535: std/option after std/list).
+	importedFrom map[string]string
 }
 
 // New creates a new REPL instance
@@ -156,13 +161,33 @@ func (r *REPL) SetStrictSyntaxMode(strict bool) {
 	r.config.StrictSyntaxMode = strict
 }
 
-// SetRegistry sets the module registry for import resolution (used by WASM)
+// SetRegistry sets the module registry for import resolution (used by WASM).
+// It also wires the evaluator's global resolver to the registry so imported
+// functions can resolve cross-module references and ADT constructor factories
+// at runtime (issue #2535).
 func (r *REPL) SetRegistry(reg *ModuleRegistry) {
 	r.registry = reg
+	if reg != nil {
+		r.evaluator.SetGlobalResolver(NewRegistryResolver(reg, r.builtinRegistry))
+	} else {
+		r.evaluator.SetGlobalResolver(runtime.NewBuiltinOnlyResolver(r.builtinRegistry))
+	}
 }
 
 // GetRegistry returns the module registry (nil if not set)
 func (r *REPL) GetRegistry() *ModuleRegistry {
+	return r.registry
+}
+
+// ensureRegistry initializes a module registry on demand for native REPL
+// stdlib imports and wires the evaluator's global resolver to it so loaded
+// module exports and ADT constructors resolve at runtime.
+func (r *REPL) ensureRegistry() *ModuleRegistry {
+	if r.registry == nil {
+		r.registry = NewModuleRegistry()
+		r.registry.SetEffContext(r.effContext)
+		r.evaluator.SetGlobalResolver(NewRegistryResolver(r.registry, r.builtinRegistry))
+	}
 	return r.registry
 }
 

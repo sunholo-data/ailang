@@ -56,6 +56,9 @@ func (tc *CoreTypeChecker) defaultAmbiguitiesKeeping(
 	for _, c := range constraints {
 		collectConstraintVars(c.Type, constraintVars)
 	}
+	if len(constraintVars) == 0 {
+		return make(Substitution), monotype, constraints, nil
+	}
 
 	monotypeVars := make(map[string]bool)
 	collectFreeTypeVars(monotype, monotypeVars)
@@ -300,6 +303,76 @@ func (tc *CoreTypeChecker) pickDefault(classes map[string]bool) (Type, error) {
 		// This maintains spec compliance: only default within a single family
 		return nil, fmt.Errorf("mixed constraints require type annotation")
 	}
+}
+
+// hasConstraintVars reports whether any constraint contains a type variable,
+// without allocating a set (#2361).
+func hasConstraintVars(constraints []ClassConstraint) bool {
+	for _, c := range constraints {
+		if hasConstraintVar(c.Type) {
+			return true
+		}
+	}
+	return false
+}
+
+func hasConstraintVar(t Type) bool {
+	switch typ := t.(type) {
+	case *TVar, *TVar2, *RowVar, *TRecordOpen:
+		return true
+	case *TList:
+		return hasConstraintVar(typ.Element)
+	case *TArray:
+		return hasConstraintVar(typ.Element)
+	case *TMap:
+		return hasConstraintVar(typ.Key) || hasConstraintVar(typ.Value)
+	case *TTuple:
+		for _, e := range typ.Elements {
+			if hasConstraintVar(e) {
+				return true
+			}
+		}
+	case *TApp:
+		if hasConstraintVar(typ.Constructor) {
+			return true
+		}
+		for _, arg := range typ.Args {
+			if hasConstraintVar(arg) {
+				return true
+			}
+		}
+	case *TFunc2:
+		for _, p := range typ.Params {
+			if hasConstraintVar(p) {
+				return true
+			}
+		}
+		if hasConstraintVar(typ.Return) {
+			return true
+		}
+		return typ.EffectRow != nil && hasConstraintVar(typ.EffectRow)
+	case *TRecord:
+		for _, fieldType := range typ.Fields {
+			if hasConstraintVar(fieldType) {
+				return true
+			}
+		}
+		return typ.Row != nil && hasConstraintVar(typ.Row)
+	case *TRecord2:
+		return typ.Row != nil && hasConstraintVar(typ.Row)
+	case *Row:
+		if typ.Tail != nil {
+			return true
+		}
+		for _, fieldType := range typ.Labels {
+			if hasConstraintVar(fieldType) {
+				return true
+			}
+		}
+	case *TLabelled:
+		return hasConstraintVar(typ.Inner)
+	}
+	return false
 }
 
 // Helper functions for defaulting

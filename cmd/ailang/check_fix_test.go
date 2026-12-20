@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -204,6 +205,176 @@ export func loadInfo(p: string) -> { path: string, body: string } ! {IO @limit=5
 		res, err := pipeline.Run(cfg, pipeline.Source{Code: fixed, Filename: path})
 		if err != nil || len(res.Errors) > 0 {
 			t.Fatalf("fixed file still fails check: err=%v res.Errors=%v\nfile:\n%s", err, res.Errors, fixed)
+		}
+	})
+}
+
+func TestRunCheckFix_ManyHashComments(t *testing.T) {
+	t.Run("twelve_hash_comments_fixed_and_check_clean", func(t *testing.T) {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "many_hash.ail")
+		var b strings.Builder
+		b.WriteString("module many_hash\n")
+		for i := 1; i <= 12; i++ {
+			fmt.Fprintf(&b, "# Python comment %d\n", i)
+		}
+		b.WriteString("export pure func answer() -> int = 42\n")
+		if err := os.WriteFile(path, []byte(b.String()), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		cfg := pipeline.Config{DryLink: true, RelaxModules: true}
+		applied, err := runCheckFix(path, cfg)
+		if err != nil {
+			t.Fatalf("runCheckFix error: %v", err)
+		}
+		if applied != 12 {
+			t.Fatalf("expected 12 fixes applied, got %d", applied)
+		}
+		fixedBytes, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fixed := string(fixedBytes)
+		if strings.Contains(fixed, "# Python comment") {
+			t.Fatalf("unfixed hash comment remains:\n%s", fixed)
+		}
+		res, err := pipeline.Run(cfg, pipeline.Source{Code: fixed, Filename: path})
+		if err != nil || len(res.Errors) > 0 {
+			t.Fatalf("fixed file still fails check: err=%v res.Errors=%v\nfile:\n%s", err, res.Errors, fixed)
+		}
+	})
+
+	t.Run("hash_inside_string_literal_untouched", func(t *testing.T) {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "hash_str.ail")
+		src := `module hash_str
+import std/io (println)
+# real comment 1
+# real comment 2
+# real comment 3
+# real comment 4
+# real comment 5
+export func main() -> () ! {IO} {
+  println("# not a comment")
+}
+`
+		if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		cfg := pipeline.Config{DryLink: true, RelaxModules: true}
+		applied, err := runCheckFix(path, cfg)
+		if err != nil {
+			t.Fatalf("runCheckFix error: %v", err)
+		}
+		if applied != 5 {
+			t.Fatalf("expected 5 fixes applied, got %d", applied)
+		}
+		fixedBytes, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fixed := string(fixedBytes)
+		if !strings.Contains(fixed, `println("# not a comment")`) {
+			t.Fatalf("string literal containing '#' was corrupted:\n%s", fixed)
+		}
+		res, err := pipeline.Run(cfg, pipeline.Source{Code: fixed, Filename: path})
+		if err != nil || len(res.Errors) > 0 {
+			t.Fatalf("fixed file still fails check: err=%v res.Errors=%v\nfile:\n%s", err, res.Errors, fixed)
+		}
+	})
+
+	t.Run("hash_comments_with_unrelated_type_error_terminate_cleanly", func(t *testing.T) {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "hash_and_typeerr.ail")
+		src := `module hash_and_typeerr
+# comment 1
+# comment 2
+export pure func bad() -> int = "oops"
+`
+		if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		cfg := pipeline.Config{DryLink: true, RelaxModules: true}
+		applied, err := runCheckFix(path, cfg)
+		if err != nil {
+			t.Fatalf("runCheckFix error: %v", err)
+		}
+		if applied != 2 {
+			t.Fatalf("expected 2 fixes applied, got %d", applied)
+		}
+		fixedBytes, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fixed := string(fixedBytes)
+		if !strings.Contains(fixed, "-- comment 1\n-- comment 2\n") {
+			t.Fatalf("expected both comments converted to '--':\n%s", fixed)
+		}
+		if !strings.Contains(fixed, `export pure func bad() -> int = "oops"`) {
+			t.Fatalf("unrelated code was unexpectedly modified:\n%s", fixed)
+		}
+	})
+
+	t.Run("oscillation_guard_and_pass_cap", func(t *testing.T) {
+		dir := t.TempDir()
+		oscPath := filepath.Join(dir, "osc.ail")
+		if err := os.WriteFile(oscPath, []byte("A"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		oscCalls := 0
+		applied, err := runFixLoop(oscPath, 10, func(src string) ([]checkTextEdit, error) {
+			oscCalls++
+			next := "B"
+			if src == "B" {
+				next = "A"
+			}
+			return []checkTextEdit{{
+				File:      oscPath,
+				StartLine: 1,
+				StartCol:  1,
+				EndLine:   1,
+				EndCol:    2,
+				NewText:   next,
+			}}, nil
+		})
+		if err != nil {
+			t.Fatalf("oscillation runFixLoop error: %v", err)
+		}
+		if oscCalls != 2 || applied != 1 {
+			t.Fatalf("expected oscillation guard to stop after 2 calls and 1 write (A->B, reject B->A), got calls=%d applied=%d", oscCalls, applied)
+		}
+		gotOsc, err := os.ReadFile(oscPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(gotOsc) != "B" {
+			t.Fatalf("expected file left at B (no revert write), got %q", string(gotOsc))
+		}
+
+		capPath := filepath.Join(dir, "cap.ail")
+		if err := os.WriteFile(capPath, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		capCalls := 0
+		applied, err = runFixLoop(capPath, 5, func(src string) ([]checkTextEdit, error) {
+			capCalls++
+			return []checkTextEdit{{
+				File:      capPath,
+				StartLine: 1,
+				StartCol:  1,
+				EndLine:   1,
+				EndCol:    1,
+				NewText:   "x",
+			}}, nil
+		})
+		if err != nil {
+			t.Fatalf("cap runFixLoop error: %v", err)
+		}
+		if capCalls != 5 || applied != 5 {
+			t.Fatalf("expected cap to stop at 5 passes and 5 edits, got calls=%d applied=%d", capCalls, applied)
 		}
 	})
 }
