@@ -225,7 +225,7 @@ sync_once
   --dataset "$WORK_DIR/bundle/dataset" \
   --output-dir "$OUT_DIR" \
   --num-train-epochs "$NUM_EPOCHS" \
-  --save-steps 50 \
+  --save-steps 25 \
   --max-seq-length "$MAX_SEQ_LEN" \
   --lora-rank "$LORA_RANK" \
   --lora-alpha "$LORA_ALPHA" \
