@@ -173,9 +173,16 @@ func (tc *CoreTypeChecker) contractExtrasOf(typ Type, sub Substitution, work *un
 //     tail: () -> Stream[a] }` repeats Stream[a] forever);
 //   - an alias application that GROWS an earlier one on the same path (its
 //     arguments contain the earlier arguments: `type Grow[a] = { next: () ->
-//     Grow[[a]] }`) is not expanded again: only its arguments are walked.
-//     Its body's arrows, and their tails, were visited at the earlier
-//     application; what is new can only be in the arguments.
+//     Grow[[a]] }`) at the same polarity is not expanded again: only its
+//     arguments are walked. Its body's arrows, and their tails, were visited
+//     at the earlier application; what is new can only be in the arguments.
+//     Limitation (#2563): callerSuppliedArrows only has expand, not each
+//     alias's parameter variance, so growth arguments are walked at the
+//     application's polarity rather than each parameter's body-use polarity.
+//     That is exact for covariant parameters; for a contravariant parameter
+//     such as `type ContraGrow[a] = { f: a -> int, next: () -> ContraGrow[a -> int] }`,
+//     walking at the application polarity can over-approximate the argument
+//     itself and miss a doubly-flipped sub-arrow inside it.
 //
 // The depth is bounded like dataArrowsWith's.
 func callerSuppliedArrows(t Type, callerSupplies bool, expand func(Type) Type, work *unifyWork, visit func(fn *TFunc2, nested bool)) {
@@ -184,8 +191,9 @@ func callerSuppliedArrows(t Type, callerSupplies bool, expand func(Type) Type, w
 		supplies bool
 	}
 	type application struct {
-		head string
-		args []Type
+		head     string
+		args     []Type
+		supplies bool
 	}
 	walkedNodes := make(map[polarKey]bool)
 	walkedApps := make(map[string]bool)
@@ -214,14 +222,16 @@ func callerSuppliedArrows(t Type, callerSupplies bool, expand func(Type) Type, w
 				if con, ok := app.Constructor.(*TCon); ok {
 					_, args := decomposeApp(app)
 					for _, earlier := range path {
-						if earlier.head == con.KeyOf() && grows(args, earlier.args, canon) {
+						if earlier.supplies == supplies && earlier.head == con.KeyOf() && grows(args, earlier.args, canon) {
+							// Walk growth arguments at the application's polarity
+							// (see body-use polarity limitation note above, #2563).
 							for _, arg := range args {
 								walk(arg, supplies, true, path, depth+1)
 							}
 							return
 						}
 					}
-					path = append(path[:len(path):len(path)], application{con.KeyOf(), args})
+					path = append(path[:len(path):len(path)], application{con.KeyOf(), args, supplies})
 				}
 			}
 		}

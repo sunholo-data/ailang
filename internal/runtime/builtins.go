@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"sort"
 	"sync"
 	"sync/atomic"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/effects"
 	"github.com/sunholo-data/ailang/internal/eval"
 	"github.com/sunholo-data/ailang/internal/replay"
+	"github.com/sunholo-data/ailang/internal/types"
 )
 
 // randTraceOps maps Rand draw builtins to their trace op name. _rand_seed and
@@ -111,14 +113,47 @@ func (br *BuiltinRegistry) Get(name string) (eval.Value, bool) {
 	return val, ok
 }
 
+// builtinEnforcedEffects returns every effect capability a builtin must hold
+// at runtime: its declared type row labels unioned with spec.Effect (issue #2519).
+// spec.Effect (when non-empty) is placed first so primary capability errors stay
+// unchanged; any remaining labels follow in sorted order for determinism.
+func builtinEnforcedEffects(spec *builtins.BuiltinSpec) []string {
+	set := make(map[string]bool)
+	if spec.Type != nil {
+		if fn, ok := spec.Type().(*types.TFunc2); ok && fn.EffectRow != nil {
+			for label := range fn.EffectRow.Labels {
+				set[label] = true
+			}
+		}
+	}
+	if spec.Effect != "" {
+		set[spec.Effect] = true
+	}
+	if len(set) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(set))
+	if spec.Effect != "" {
+		out = append(out, spec.Effect)
+		delete(set, spec.Effect)
+	}
+	rest := make([]string, 0, len(set))
+	for label := range set {
+		rest = append(rest, label)
+	}
+	sort.Strings(rest)
+	return append(out, rest...)
+}
+
 // registerFromSpecRegistry registers builtins from the new spec-based registry
 // This is the new centralized registration path (enabled with AILANG_BUILTINS_REGISTRY=1)
 func (br *BuiltinRegistry) registerFromSpecRegistry() {
 	specs := builtins.AllSpecs()
 
 	for name, spec := range specs {
-		// Capture spec for closure
+		// Capture spec and its full declared effect set for closure
 		builtinSpec := spec
+		enforcedEffects := builtinEnforcedEffects(spec)
 
 		br.builtins[name] = &eval.BuiltinFunction{
 			Name: name,
@@ -131,10 +166,19 @@ func (br *BuiltinRegistry) registerFromSpecRegistry() {
 					return nil, fmt.Errorf("%s: no effect context available", builtinSpec.Name)
 				}
 
-				// M-CAPABILITY-BUDGETS: Check capability and consume budget before calling effect builtin
-				if ctx != nil && builtinSpec.Effect != "" {
-					if err := ctx.RequireCapWithBudget(builtinSpec.Effect, ""); err != nil {
-						return nil, err
+				// M-CAPABILITY-BUDGETS / #2519: Check every declared capability before
+				// charging any budget so a missing secondary capability cannot consume
+				// the primary effect's budget, then charge each declared effect once.
+				if ctx != nil && len(enforcedEffects) > 0 {
+					for _, eff := range enforcedEffects {
+						if err := ctx.RequireCap(eff); err != nil {
+							return nil, err
+						}
+					}
+					for _, eff := range enforcedEffects {
+						if err := ctx.RequireCapWithBudget(eff, ""); err != nil {
+							return nil, err
+						}
 					}
 					// M-BUDGET-SCOPING-BUG: the wrapper is the single budget-charge
 					// point. Open a charge scope so any nested RequireCapWithBudget
