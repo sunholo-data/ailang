@@ -198,7 +198,7 @@ func (e *Elaborator) ElaborateFile(file *ast.File) (prog *core.Program, err erro
 			}
 		}
 		if fileHasDerivingJson(file) {
-			if err := e.synthesizeDerivedJsonDecls(file); err != nil {
+			if _, err := e.synthesizeDerivedJsonDecls(file); err != nil {
 				return nil, err
 			}
 		}
@@ -238,7 +238,8 @@ func (e *Elaborator) ElaborateFile(file *ast.File) (prog *core.Program, err erro
 
 	// M-AI-GO-TO-LANGUAGE: Synthesize encode<Type>/decode<Type> for deriving (Json)
 	// before collecting module function signatures and building the SCC call graph.
-	if err := e.synthesizeDerivedJsonDecls(file); err != nil {
+	derivedCodecRefs, err := e.synthesizeDerivedJsonDecls(file)
+	if err != nil {
 		return nil, err
 	}
 
@@ -306,6 +307,12 @@ func (e *Elaborator) ElaborateFile(file *ast.File) (prog *core.Program, err erro
 		if err := checkImportCollisions(file, binds, moduleLets, funcs); err != nil {
 			return nil, err
 		}
+	}
+
+	// Validate that every type referenced by deriving (Json) has encode<T>/decode<T>
+	// in scope (derived, manually defined, or imported) before SCC elaboration (#2534).
+	if err := e.checkDerivedJsonCodecRefs(file, derivedCodecRefs, symbols, moduleLets); err != nil {
+		return nil, err
 	}
 
 	// Shadow any $builtin entry in globalEnv that this module declares itself

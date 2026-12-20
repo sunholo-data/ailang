@@ -39,5 +39,5 @@ func ImportScriptError(importer string, imp *ast.ImportDecl, target string, expr
 	return fmt.Errorf("Error %s at %s:%d:%d: import %s: %s is a script, not a module: its top level evaluates the expression `%s` (at %d:%d), "+
 		"and a script cannot be imported — an importer would bind or evaluate that expression at module level.\n"+
 		"  Fix: in %s, move the expression into a func (or delete it), so that its top level only declares (`let x = …`, `func`, `type`)",
-		errors.MOD018, at.File, at.Line, at.Column, path, target, topLevelExprText(expr), ep.Line, ep.Column, target)
+		errors.MOD018, at.File, at.Line, at.Column, path, target, TopLevelExprText(expr), ep.Line, ep.Column, target)
 }

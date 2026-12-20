@@ -166,3 +166,96 @@ pure func encodeItem(v: Item) -> Json = JNull
 	assert.Contains(t, err.Error(), "MOD007")
 	assert.Contains(t, err.Error(), "encodeItem")
 }
+
+// TestDerivingJson_MissingFieldCodecDiagnostic verifies #2534:
+// deriving (Json) on a type referencing a type without a Json codec gives a
+// clear TC_DERIVE_JSON_MISSING_CODEC diagnostic naming the missing type and
+// suggesting deriving (Json) or defining encode<T>/decode<T>.
+func TestDerivingJson_MissingFieldCodecDiagnostic(t *testing.T) {
+	cases := []struct {
+		name        string
+		src         string
+		wantMissing string
+	}{
+		{
+			name: "record field without Json codec",
+			src: `module test/derive
+import std/json (Json)
+type P = { x: int }
+type R = { p: P } deriving (Json)
+`,
+			wantMissing: "missing encodeP, decodeP",
+		},
+		{
+			name: "type alias without Json codec",
+			src: `module test/derive
+import std/json (Json)
+type P = { x: int }
+type Q = P deriving (Json)
+`,
+			wantMissing: "missing encodeP, decodeP",
+		},
+		{
+			name: "nested container element without Json codec",
+			src: `module test/derive
+import std/json (Json)
+type P = { x: int }
+type R = { items: [P] } deriving (Json)
+`,
+			wantMissing: "missing encodeP, decodeP",
+		},
+		{
+			name: "partial manual codec (only encodeP defined)",
+			src: `module test/derive
+import std/json (Json, JNull)
+type P = { x: int }
+pure func encodeP(v: P) -> Json = JNull
+type R = { p: P } deriving (Json)
+`,
+			wantMissing: "missing decodeP",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := elaborateSource(t, tc.src)
+			require.Error(t, err)
+			msg := err.Error()
+			assert.Contains(t, msg, "TC_DERIVE_JSON_MISSING_CODEC")
+			assert.Contains(t, msg, "type 'P' has no Json codec")
+			assert.Contains(t, msg, tc.wantMissing)
+			assert.Contains(t, msg, "deriving (Json)")
+			assert.Contains(t, msg, "encodeP")
+			assert.Contains(t, msg, "decodeP")
+			assert.NotContains(t, msg, "undefined variable")
+		})
+	}
+}
+
+func TestDerivingJson_ManualCodecAccepted(t *testing.T) {
+	src := `module test/derive
+import std/json (Json, JNull)
+import std/result (Result, Ok)
+
+type P = { x: int }
+pure func encodeP(v: P) -> Json = JNull
+pure func decodeP(j: Json) -> Result[P, string] = Ok({ x: 0 })
+
+type R = { p: P } deriving (Json)
+type Q = P deriving (Json)
+`
+	p := parser.New(lexer.New(src, "test/derive.ail"))
+	file := p.ParseFile()
+	require.Empty(t, p.Errors())
+
+	elab := elaborate.NewElaboratorWithPath("test/derive")
+	elab.AddBuiltinsToGlobalEnv()
+	elab.RegisterConstructor("Json", "JNull", 0, true, 0)
+	elab.RegisterConstructor("Option", "None", 0, true, 1)
+	elab.RegisterConstructor("Option", "Some", 1, true, 1)
+	elab.RegisterConstructor("Result", "Ok", 1, true, 2)
+	elab.RegisterConstructor("Result", "Err", 1, true, 2)
+
+	_, err := elab.ElaborateFile(file)
+	require.NoError(t, err)
+}
