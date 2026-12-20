@@ -376,7 +376,13 @@ value matches `^([a-z_]+):(.+)$`, DO NOT use the Agent tool. Split it (`PROVIDER
   2. **Real run — reuse the codex recipe's guards BY REFERENCE** (per-iteration directive file,
      size check, NO git write operations in the directive, stdin closed, bounded background run).
      In a Bash launch script set `$N` to the iteration. Use the model after `agy:` as `$M` and
-     the absolute workspace `$WT`. Stage every outside input the role must READ before launch.
+     the absolute workspace `$WT`.
+     Keep each shell call under 7 minutes, including chained commands. Leave any gate that
+     may take 7 minutes or more out of the agy directive. The controller runs it after
+     the role returns, along with any gates the role reports skipping. About 10 minutes
+     without agy stream output can fail the run even with `--timeout 30m`. Shell heartbeats
+     do not reset the watchdog.
+     Stage every outside input the role must READ before launch.
      Copy it into a gitignored directory under `$WT` or the route's `$TMPDIR` printed by
      `preamble` and rewrite the directive. Keep role scratch there. The `/tmp` files below are
      controller-only. Lint the raw directive. Paths starting with `../` are resolved physically
@@ -410,12 +416,18 @@ value matches `^([a-z_]+):(.+)$`, DO NOT use the Agent tool. Split it (`PROVIDER
      rc=0; wait "$pid" || rc=$?
      echo "agy rc=$rc"
      ```
-     Read `.success`, `.error`, `.finish_reason`, `.cost_usd`, `.cost_provenance`. **`success:false`
+     Read `.success`, `.error` and `.cost_usd`, plus `.finish_reason` and `.cost_provenance` when present. **`success:false`
      with "soft-denied" is a lane failure.** One refused tool request can end the run. Check for
      paths outside the workspace, route TMPDIR and Go caches (file tools OR shell). A sandboxed
      shell may just print `Operation not permitted` and keep going. Inspect the worktree diff and
      snapshot before fallback. The slice may already be complete. FLAG the failure and fall back
      for remaining work. Never re-prompt in place.
+
+     On `success:false` with `agy produced no output for …` in `.error` or
+     `finish_reason: idle_killed`, FLAG the idle kill. During gates, suspect one long tool
+     call before assuming the model hung. Inspect the worktree diff and snapshot first.
+     The slice may already be complete. The controller runs the long gate and falls back
+     only for remaining work. Never re-prompt in place.
   3. **Ration:** bucket `google` = `ailang mission quota --bucket google` (reads `agy -p /quota`,
      no model call): Gemini weekly paced at `AILANG_GOOGLE_DAILY_PACE` (15) %/calendar day, 2pp
      margin, unreadable = blocked. Attended agy use on the same account counts against it.
