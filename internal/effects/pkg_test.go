@@ -195,3 +195,31 @@ func TestSemverLess(t *testing.T) {
 		}
 	}
 }
+
+func TestPkgAssetPath_AilangHome(t *testing.T) {
+	home := t.TempDir()
+	ailangHome := filepath.Join(t.TempDir(), "custom-ailang-home")
+	testutil.SetHomeDir(t, home)
+	t.Setenv("AILANG_PACKAGE_ROOT", "")
+	t.Setenv("AILANG_HOME", ailangHome)
+
+	dir := filepath.Join(ailangHome, "cache", "registry", "test", "pkg", "0.2.0", AssetsDir)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatalf("MkdirAll: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("ok"), 0o644); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+
+	got, err := pkgAssetPath(NewEffContext(nil), []eval.Value{
+		&eval.StringValue{Value: "test/pkg"},
+		&eval.StringValue{Value: "a.txt"},
+	})
+	if err != nil {
+		t.Fatalf("pkgAssetPath: %v", err)
+	}
+	gotPath := got.(*eval.TaggedValue).Fields[0].(*eval.StringValue).Value
+	if want := filepath.Join(dir, "a.txt"); gotPath != want {
+		t.Fatalf("pkgAssetPath = %q, want %q", gotPath, want)
+	}
+}

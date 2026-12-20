@@ -112,11 +112,15 @@ func resolvePkgAssetBase(ctx *EffContext, pkgName string, parts []string) (strin
 	}
 	root := config.PackageRoot()
 	if root == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", "", nil, fmt.Errorf("pkgAssetPath: cannot resolve user home dir: %w", err)
+		if ailangHome := config.AilangHome(); ailangHome != "" {
+			root = filepath.Join(filepath.Clean(ailangHome), "cache", "registry")
+		} else {
+			home, err := os.UserHomeDir()
+			if err != nil {
+				return "", "", nil, fmt.Errorf("pkgAssetPath: cannot resolve user home dir: %w", err)
+			}
+			root = filepath.Join(home, ".ailang", "cache", "registry")
 		}
-		root = filepath.Join(home, ".ailang", "cache", "registry")
 	}
 	pkgDir := filepath.Join(root, parts[0], parts[1])
 	versions, err := listInstalledVersions(pkgDir)
