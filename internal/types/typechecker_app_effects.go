@@ -188,7 +188,9 @@ func (env *TypeEnv) effectRowsAbove(base *TypeEnv) map[string]bool {
 		return env.FreeEffectRowVars()
 	}
 	if len(env.chainSets().effectRows) == 0 {
-		return nil
+		// Must return a non-nil empty map, not nil: nestedLatentRow uses
+		// owned == nil to distinguish publish time from post-solve (#2314).
+		return make(map[string]bool)
 	}
 	free := make(map[string]bool)
 	env.forEachNonEmptyAbove(base, func(f *TypeEnv) {

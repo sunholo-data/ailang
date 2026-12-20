@@ -318,8 +318,20 @@ func hasConstraintVars(constraints []ClassConstraint) bool {
 
 func hasConstraintVar(t Type) bool {
 	switch typ := t.(type) {
-	case *TVar, *TVar2:
+	case *TVar, *TVar2, *RowVar, *TRecordOpen:
 		return true
+	case *TList:
+		return hasConstraintVar(typ.Element)
+	case *TArray:
+		return hasConstraintVar(typ.Element)
+	case *TMap:
+		return hasConstraintVar(typ.Key) || hasConstraintVar(typ.Value)
+	case *TTuple:
+		for _, e := range typ.Elements {
+			if hasConstraintVar(e) {
+				return true
+			}
+		}
 	case *TApp:
 		if hasConstraintVar(typ.Constructor) {
 			return true
@@ -335,13 +347,30 @@ func hasConstraintVar(t Type) bool {
 				return true
 			}
 		}
-		return hasConstraintVar(typ.Return)
+		if hasConstraintVar(typ.Return) {
+			return true
+		}
+		return typ.EffectRow != nil && hasConstraintVar(typ.EffectRow)
 	case *TRecord:
 		for _, fieldType := range typ.Fields {
 			if hasConstraintVar(fieldType) {
 				return true
 			}
 		}
+		return typ.Row != nil && hasConstraintVar(typ.Row)
+	case *TRecord2:
+		return typ.Row != nil && hasConstraintVar(typ.Row)
+	case *Row:
+		if typ.Tail != nil {
+			return true
+		}
+		for _, fieldType := range typ.Labels {
+			if hasConstraintVar(fieldType) {
+				return true
+			}
+		}
+	case *TLabelled:
+		return hasConstraintVar(typ.Inner)
 	}
 	return false
 }
