@@ -396,6 +396,24 @@ func (h *FixtureAIHandler) CallSpeech(text, voice, style, options string) ([]byt
 	return append([]byte(nil), e.decoded...), nil
 }
 
+// CallSpeechWithUsage replays the speech fixture with zero token counts and
+// echoed model/voice metadata (#2603).
+func (h *FixtureAIHandler) CallSpeechWithUsage(text, voice, style, options string) (*ai.SpeechResult, error) {
+	opts, err := ai.ParseSpeechOptions(options)
+	if err != nil {
+		return nil, err
+	}
+	e, err := h.fixtures.lookup(fixtureKindSpeech, SpeechFixtureCanonical(text, voice, style))
+	if err != nil {
+		return nil, err
+	}
+	return &ai.SpeechResult{
+		PCM:   append([]byte(nil), e.decoded...),
+		Model: opts.Model,
+		Voice: voice,
+	}, nil
+}
+
 // MediaFixtureCanonical returns the canonical request key string for a
 // callMediaResult call: compact JSON combining prompt and ordered media parts.
 func MediaFixtureCanonical(prompt string, media []ai.MediaPart) string {

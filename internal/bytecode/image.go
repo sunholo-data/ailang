@@ -425,7 +425,7 @@ func (img *BytecodeImage) validateInstruction(p *FuncPrototype, protoIdx, ip int
 			return fmt.Errorf("bytecode: %s: match position constant is %s, not String", loc(), pos.Tag)
 		}
 		return nil
-	case OpBuiltinCall, OpBuiltinTrap, OpEffectTrap:
+	case OpBuiltinCall, OpBuiltinCallExt, OpBuiltinTrap, OpEffectTrap:
 		// Builtin/effect indices live in a runtime-side table; we can't
 		// validate them statically beyond bounds-checking the dest register.
 		return checkReg(inst.A(), "dest")

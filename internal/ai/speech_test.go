@@ -52,3 +52,52 @@ func TestHandler_CallSpeech(t *testing.T) {
 		t.Errorf("empty text: want SchemaValidation, got %v", err)
 	}
 }
+
+type speechUsageMock struct {
+	speechMock
+	res *SpeechResult
+}
+
+func (s *speechUsageMock) SpeechWithUsage(_ context.Context, req *SpeechRequest) (*SpeechResult, error) {
+	s.last = req
+	return s.res, nil
+}
+
+// #2603: CallSpeechWithUsage uses SpeechUsageProvider when available, falls
+// back to plain SpeechProvider with zero token counts, and rejects providers
+// without speech support.
+func TestHandler_CallSpeechWithUsage(t *testing.T) {
+	var aiErr *AIError
+	plain := NewHandler(&mockProvider{name: "anthropic"}, "claude-x")
+	if _, err := plain.CallSpeechWithUsage("hi", "Kore", "", ""); !errors.As(err, &aiErr) || aiErr.Code != CodeCapabilityNotSupported {
+		t.Fatalf("non-speech provider: want CapabilityNotSupported, got %v", err)
+	}
+
+	// Fallback: provider only implements SpeechProvider -> 0 tokens, echoed model/voice
+	sp := &speechMock{mockProvider: mockProvider{name: "gemini"}}
+	h := NewHandler(sp, "gemini-2.5-flash")
+	res, err := h.CallSpeechWithUsage("Hello", "Kore", "Say warmly", "")
+	if err != nil {
+		t.Fatalf("fallback CallSpeechWithUsage: %v", err)
+	}
+	if len(res.PCM) != 4 || res.InputTokens != 0 || res.OutputTokens != 0 || res.Model != "gemini-2.5-flash" || res.Voice != "Kore" {
+		t.Fatalf("fallback result = %+v", res)
+	}
+
+	// Native usage provider -> token counts and resolved model propagated
+	sup := &speechUsageMock{
+		speechMock: speechMock{mockProvider: mockProvider{name: "gemini"}},
+		res:        &SpeechResult{PCM: []byte{3, 0, 4, 0}, InputTokens: 12, OutputTokens: 340, Model: "gemini-2.5-flash-preview-tts"},
+	}
+	h2 := NewHandler(sup, "gemini-2.5-flash")
+	res, err = h2.CallSpeechWithUsage("Hello", "Puck", "", `{"model":"gemini-2.5-pro-preview-tts"}`)
+	if err != nil {
+		t.Fatalf("usage CallSpeechWithUsage: %v", err)
+	}
+	if sup.last.Model != "gemini-2.5-pro-preview-tts" {
+		t.Fatalf("request model = %q", sup.last.Model)
+	}
+	if len(res.PCM) != 4 || res.InputTokens != 12 || res.OutputTokens != 340 || res.Model != "gemini-2.5-flash-preview-tts" || res.Voice != "Puck" {
+		t.Fatalf("usage result = %+v", res)
+	}
+}

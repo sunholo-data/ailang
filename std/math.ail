@@ -51,6 +51,34 @@ export pure func log(x: float) -> float = _math_log(x)
 -- log10: Compute base-10 logarithm
 export pure func log10(x: float) -> float = _math_log10(x)
 
+-- expm1: Compute e^x - 1 accurately for x near zero
+export pure func expm1(x: float) -> float = _math_expm1(x)
+
+-- log1p: Compute natural logarithm of 1 + x accurately for x near zero
+export pure func log1p(x: float) -> float = _math_log1p(x)
+
+-- ============================================================================
+-- Hyperbolic Functions
+-- ============================================================================
+
+-- sinh: Compute hyperbolic sine
+export pure func sinh(x: float) -> float = _math_sinh(x)
+
+-- cosh: Compute hyperbolic cosine
+export pure func cosh(x: float) -> float = _math_cosh(x)
+
+-- tanh: Compute hyperbolic tangent
+export pure func tanh(x: float) -> float = _math_tanh(x)
+
+-- asinh: Compute inverse hyperbolic sine
+export pure func asinh(x: float) -> float = _math_asinh(x)
+
+-- acosh: Compute inverse hyperbolic cosine (NaN if x < 1)
+export pure func acosh(x: float) -> float = _math_acosh(x)
+
+-- atanh: Compute inverse hyperbolic tangent (±Inf at ±1, NaN outside [-1, 1])
+export pure func atanh(x: float) -> float = _math_atanh(x)
+
 -- ============================================================================
 -- Rounding Functions
 -- ============================================================================

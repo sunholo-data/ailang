@@ -60,6 +60,7 @@ var (
 	_ AIHandlerWithOptions   = (*HostAIHandler)(nil)
 	_ AIMediaHandler         = (*HostAIHandler)(nil)
 	_ AISpeechHandler        = (*HostAIHandler)(nil)
+	_ AISpeechUsageHandler   = (*HostAIHandler)(nil)
 )
 
 // HostAIRequest is the version 1 NDJSON request sent from AILANG to the host.
@@ -407,7 +408,18 @@ func (h *HostAIHandler) resolveImageModel(options string) string {
 
 // CallSpeech forwards AI.callSpeech after validating speech options locally.
 func (h *HostAIHandler) CallSpeech(text, voice, style, options string) ([]byte, error) {
-	if _, err := ai.ParseSpeechOptions(options); err != nil {
+	res, err := h.CallSpeechWithUsage(text, voice, style, options)
+	if err != nil {
+		return nil, err
+	}
+	return res.PCM, nil
+}
+
+// CallSpeechWithUsage forwards AI.callSpeech and returns PCM with token usage
+// and model/voice metadata from the host response (#2603).
+func (h *HostAIHandler) CallSpeechWithUsage(text, voice, style, options string) (*ai.SpeechResult, error) {
+	opts, err := ai.ParseSpeechOptions(options)
+	if err != nil {
 		return nil, err
 	}
 	resp, err := h.roundTrip(HostAIRequest{
@@ -433,7 +445,20 @@ func (h *HostAIHandler) CallSpeech(text, voice, style, options string) ([]byte, 
 	if err != nil {
 		return nil, ai.NewAIError(ai.CodeProtocolError, fmt.Sprintf("ai-host call_speech: invalid base64 PCM payload: %v", err), false)
 	}
-	return pcm, nil
+	model := resp.Model
+	if model == "" {
+		model = opts.Model
+	}
+	if model == "" {
+		model = h.defaultModel
+	}
+	return &ai.SpeechResult{
+		PCM:          pcm,
+		InputTokens:  resp.TokensIn,
+		OutputTokens: resp.TokensOut,
+		Model:        model,
+		Voice:        voice,
+	}, nil
 }
 
 // Step forwards AI.step.
