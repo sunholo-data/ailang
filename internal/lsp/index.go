@@ -201,9 +201,8 @@ func (px *PositionIndex) sort() {
 	})
 }
 
-// indexCache stores the most recent PositionIndex per URI so hover/
+// indexCache stores the most recent PositionIndex per file path so hover/
 // definition/references handlers don't re-parse the file every request.
-// Server holds one of these via sync.Map.
 type indexCache struct {
 	mu sync.RWMutex
 	by map[string]*PositionIndex
@@ -223,4 +222,12 @@ func (c *indexCache) get(path string) *PositionIndex {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return c.by[path]
+}
+
+// delete removes the cached PositionIndex for path so subsequent requests
+// re-parse the current document text and closed documents do not linger.
+func (c *indexCache) delete(path string) {
+	c.mu.Lock()
+	delete(c.by, path)
+	c.mu.Unlock()
 }
