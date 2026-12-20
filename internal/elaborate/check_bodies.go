@@ -6,6 +6,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/ast"
 	"github.com/sunholo-data/ailang/internal/core"
 	"github.com/sunholo-data/ailang/internal/errors"
+	"github.com/sunholo-data/ailang/internal/lexer"
 	"github.com/sunholo-data/ailang/internal/types"
 )
 
@@ -112,10 +113,15 @@ func (e *Elaborator) addTestBody(d *ast.TestDecl) error {
 	}
 	b := CheckBody{Kind: "test", Name: d.Name, Pos: d.Pos, Pure: true}
 	// The AST below is hygienic, but `ailang test` re-parses the body, where a
-	// local `unreachable` would capture a nested check (#614 review): refuse
-	// it here too, so check and test agree.
+	// local `unreachable` would capture a nested check (#614 review), and a
+	// local `show`/`concat_String` in scope at an unreadable interpolation hole
+	// would capture its fallback call form (#2562): refuse both here so
+	// `ailang check` and `ailang test` agree.
 	if pos, bad := ast.ReservedBinderInTestBody(d.Body); bad {
 		return TestBodyError(b, fmt.Errorf("%s", ast.ReservedBinderMessage(pos)))
+	}
+	if err := ast.InterpolationHygieneError(d.Body, checkInterpolationHole); err != nil {
+		return TestBodyError(b, err)
 	}
 	body, err := e.elaborateExpr(folded)
 	if err != nil {
@@ -190,4 +196,14 @@ func (e *Elaborator) addRowBody(fn *ast.FuncDecl, i int, row *ast.TestCase) erro
 	b.Expr = body
 	e.checkBodies = append(e.checkBodies, b)
 	return nil
+}
+
+// checkInterpolationHole checks an interpolation hole for `ailang check` using
+// ast.UnreadableInterpolationHole plus NFC normalization parity with the lexer.
+func checkInterpolationHole(part ast.Expr) (string, bool) {
+	return ast.UnreadableInterpolationHole(part, func(s string) bool {
+		// Prefix with "x" so only NFC normalization is tested, not leading-BOM
+		// stripping (which only runs at byte 0 of a full hole, never inside quotes).
+		return string(lexer.Normalize([]byte("x"+s))) != "x"+s
+	})
 }

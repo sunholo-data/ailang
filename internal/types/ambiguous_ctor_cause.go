@@ -80,7 +80,31 @@ func (ctx *InferenceContext) unifyFailure(eq TypeEq, sub Substitution, err error
 	if hinted := plainPatternUnifyHint(eq, sub, failure); hinted != nil {
 		return hinted
 	}
+	if hinted := testCheckUnifyHint(eq, sub, failure); hinted != nil {
+		return hinted
+	}
 	return failure
+}
+
+const testCheckPathPrefix = "non-final expression in test body at "
+
+// testCheckUnifyHint explains a type failure on a bare non-final expression in
+// a named test body (#604/#614) without referring to the synthesized `if`.
+func testCheckUnifyHint(eq TypeEq, sub Substitution, failure error) error {
+	if len(eq.Path) == 0 || !strings.HasPrefix(eq.Path[0], testCheckPathPrefix) {
+		return nil
+	}
+	left := ApplySubstitution(sub, eq.Left)
+	right := ApplySubstitution(sub, eq.Right)
+	if isUnitCon(left) || isUnitCon(right) {
+		return fmt.Errorf("%w — a non-final expression in a test body is treated as a bool check; discard a unit value with `let _ = ...`", failure)
+	}
+	return fmt.Errorf("%w — a non-final expression in a test body is treated as a bool check; bind a value with `let _ = ...` or compare it to produce a bool", failure)
+}
+
+func isUnitCon(t Type) bool {
+	con, ok := t.(*TCon)
+	return ok && (con.Name == "()" || con.Name == "unit")
 }
 
 // plainPatternUnifyHint enriches pattern-match unification failures with actionable

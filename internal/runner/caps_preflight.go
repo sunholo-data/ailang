@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/sunholo-data/ailang/internal/ast"
 	"github.com/sunholo-data/ailang/internal/iface"
 	"github.com/sunholo-data/ailang/internal/types"
 )
@@ -88,7 +89,7 @@ func entryCapsGap(moduleIface *iface.Iface, entry, caps string) (capsGap, bool) 
 	}
 	sort.Strings(gap.granted)
 	for _, eff := range declared {
-		if eff == "Debug" {
+		if ast.IsGhostEffect(eff) {
 			continue // ghost effect: always granted in NewEffContext / erased in --release
 		}
 		gap.required = append(gap.required, eff)
@@ -125,7 +126,7 @@ func PreflightEntryCaps(moduleIface *iface.Iface, entry, caps string, usedAuto, 
 	}
 	granted := make([]string, 0, len(gap.granted))
 	for _, c := range gap.granted {
-		if c != "Debug" { // always granted; required omits it too
+		if !ast.IsGhostEffect(c) { // always granted; required omits it too
 			granted = append(granted, c)
 		}
 	}
@@ -149,7 +150,7 @@ func grantChosenExplicitly(caps string, usedAuto, unchosenGrant bool) bool {
 // An unknown name counts as a grant: GrantCapabilities reports the typo.
 func grantsAnything(caps string) bool {
 	for _, tok := range strings.Split(caps, ",") {
-		if name := strings.TrimSpace(tok); name != "" && name != "Debug" {
+		if name := strings.TrimSpace(tok); name != "" && !ast.IsGhostEffect(name) {
 			return true
 		}
 	}

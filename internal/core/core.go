@@ -160,6 +160,10 @@ type If struct {
 	Cond CoreExpr // Must be atomic in ANF
 	Then CoreExpr
 	Else CoreExpr
+	// TestCheck marks an `if` synthesized from a bare non-final expression in a
+	// test body (#604/#614), so diagnostics describe it accurately instead of
+	// blaming an `if` the user never wrote.
+	TestCheck bool
 }
 
 func (i *If) coreExpr() {}

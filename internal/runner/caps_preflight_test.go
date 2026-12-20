@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sunholo-data/ailang/internal/ast"
 	"github.com/sunholo-data/ailang/internal/iface"
 	"github.com/sunholo-data/ailang/internal/types"
 )
@@ -195,6 +196,24 @@ func TestCapsHygiene_CheckMissingEntryCaps(t *testing.T) {
 	// Ghost Debug effect is auto-granted and must NOT trigger E_CAPS_MISSING.
 	if err := CheckMissingEntryCaps(makeIface("IO", "Debug"), "main", "IO"); err != nil {
 		t.Fatalf("Debug ghost effect must not trigger E_CAPS_MISSING: %v", err)
+	}
+
+	// #2562 item 4: every ghost effect from ast.GhostEffectNames is treated as
+	// always granted in preflight and does not count as an explicit grant.
+	for _, ghost := range ast.GhostEffectNames() {
+		if grantsAnything(ghost) {
+			t.Fatalf("grantsAnything(%q) = true, want false for ghost effect", ghost)
+		}
+		if err := CheckMissingEntryCaps(makeIface("IO", ghost), "main", "IO"); err != nil {
+			t.Fatalf("ghost effect %q must not trigger E_CAPS_MISSING: %v", ghost, err)
+		}
+		note, err := PreflightEntryCaps(makeIface("IO", "FS"), "main", "IO,"+ghost, false, false)
+		if err != nil {
+			t.Fatalf("explicit narrow grant with ghost %q returned err: %v", ghost, err)
+		}
+		if !strings.Contains(note, "granted IO)") {
+			t.Fatalf("expected ghost effect %q omitted from granted list in note %q", ghost, note)
+		}
 	}
 
 	// Pure entrypoint never triggers E_CAPS_MISSING.

@@ -726,10 +726,14 @@ func (tc *CoreTypeChecker) inferIf(ctx *InferenceContext, ifExpr *core.If) (*typ
 	}
 
 	// Condition must be bool
+	condPath := "if condition at " + ifExpr.Span().String()
+	if ifExpr.TestCheck {
+		condPath = "non-final expression in test body at " + ifExpr.Span().String()
+	}
 	ctx.addConstraint(TypeEq{
 		Left:  getType(condNode),
 		Right: TBool,
-		Path:  []string{"if condition at " + ifExpr.Span().String()},
+		Path:  []string{condPath},
 	})
 
 	// Infer branch types

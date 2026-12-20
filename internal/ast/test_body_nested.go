@@ -158,38 +158,45 @@ func (l *checkLowerer) params(ps []*Param) {
 
 // pattern records every variable a pattern binds.
 func (l *checkLowerer) pattern(p Pattern) {
+	walkPatternBinders(p, l.binds)
+}
+
+// walkPatternBinders calls bind for every variable pattern p introduces.
+// Shared by checkLowerer and InterpolationHygieneError so no new pattern node
+// can hide a capturing binder.
+func walkPatternBinders(p Pattern, bind func(string, Pos)) {
 	switch n := p.(type) {
 	case nil:
 	case *Identifier:
-		l.binds(n.Name, n.Pos)
+		bind(n.Name, n.Pos)
 	case *ConsPattern:
-		l.pattern(n.Head)
-		l.pattern(n.Tail)
+		walkPatternBinders(n.Head, bind)
+		walkPatternBinders(n.Tail, bind)
 	case *ListPattern:
 		for _, e := range n.Elements {
-			l.pattern(e)
+			walkPatternBinders(e, bind)
 		}
-		l.pattern(n.Rest)
+		walkPatternBinders(n.Rest, bind)
 	case *TuplePattern:
 		for _, e := range n.Elements {
-			l.pattern(e)
+			walkPatternBinders(e, bind)
 		}
 	case *RecordPattern:
 		for _, f := range n.Fields {
 			// A pun `{ name }` parses to an Identifier pattern of that name
 			// (parser_pattern.go), so it is recorded by the Identifier case.
-			l.pattern(f.Pattern)
+			walkPatternBinders(f.Pattern, bind)
 		}
 	case *ConstructorPattern:
 		for _, e := range n.Patterns {
-			l.pattern(e)
+			walkPatternBinders(e, bind)
 		}
 	case *WildcardPattern, *Literal:
 		// binds nothing
 	default:
 		// A new binding pattern must be added above, or a capturing binder
 		// would go unseen (see # Hygiene).
-		panic(fmt.Sprintf("checkLowerer.pattern: unhandled pattern node %T", p))
+		panic(fmt.Sprintf("walkPatternBinders: unhandled pattern node %T", p))
 	}
 }
 
@@ -423,6 +430,7 @@ func isBinding(e Expr) bool {
 // haltingCheck lowers a discarded expression (or a nested `assert`) to
 // `if cond then () else unreachable("test check failed: ...")`.
 func (l *checkLowerer) haltingCheck(e Expr) Expr {
+	_, isAssert := e.(*AssertStmt)
 	cond := checkCondition(e)
 	pos := e.Position()
 	text := cond.String()
@@ -439,7 +447,8 @@ func (l *checkLowerer) haltingCheck(e Expr) Expr {
 			Args: []Expr{&Literal{Kind: StringLit, Value: msg, Pos: pos}},
 			Pos:  pos,
 		},
-		Pos: pos,
+		Pos:       pos,
+		TestCheck: !isAssert,
 	}
 }
 

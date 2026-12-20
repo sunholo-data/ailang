@@ -388,6 +388,10 @@ type If struct {
 	Then      Expr
 	Else      Expr
 	Pos       Pos
+	// TestCheck marks an `if` synthesized by test-body folding (#604/#614) for a
+	// bare non-final expression (not a user `if` or `assert`), so diagnostics
+	// name it as a discarded expression instead of blaming an `if`.
+	TestCheck bool
 }
 
 func (i *If) String() string {
