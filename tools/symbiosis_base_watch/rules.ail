@@ -1,0 +1,1104 @@
+-- Symbiosis Clause 5: Untrained Base-Model Watch, Entry Gates & Anchored ELO Placement
+--
+-- Pure decision, verification, and reporting logic for Clause 5 (D-3, D-6, D-7)
+-- of design_docs/symbiosis-mission.md:
+--   1. Hardware Fit & Active-Param Shape Gate (mirrors local-model-onboarding
+--      check_model_fit.sh for the 128 GB M4 Max rig: <=50 GB GREEN, <=74 GB YELLOW,
+--      >74 GB RED; active <=8.0B good shape for memory-bandwidth-bound decoding).
+--   2. Durable Path Invariant (Fault 3b): eval outputs and MOTOKO_REPO must never
+--      live under /tmp or ephemeral directories so motoko session_*.jsonl logs persist.
+--   3. D-7 Cross-Base Naming Guardrail: display names keep "AILANG <size>" form
+--      (total-A-active for looped/MoE bases, e.g. "AILANG 26B-A3B"), exclude base
+--      vendor brands ("Gemma", "Inkling", "Thinking Machines"), carry vendor
+--      trademark attribution, and start each new base line at v1.0.0.
+--   4. Ollama MLX Prefix-Cache Health Classifier: evaluates a 3-turn shared-prefix
+--      probe to detect whether the 2026-11-25 ollama 0.40.17 23/32 prefix-cache miss
+--      is resolved or still active on the rig's current Ollama build.
+--   5. MLX LoRA Fine-Tunability Classifier: evaluates whether mlx_lm supports the
+--      looped-MoE model_type, SwitchLinear LoRA adapters, shared-weight loop
+--      gradients, and post-fuse serving (`ollama create` or `mlx_lm.server`).
+--   6. Deterministic anchor_v1 Anchored ELO Placement + Paired Motoko Comparison:
+--      implements the exact 400-epoch FitFromTrialsAnchored algorithm from
+--      internal/eval_harness/ratings.go against internal/eval_harness/anchor_v1.json
+--      (closing the gap where `ailang eval-elo` leaves `--agent` unanchored) and
+--      applies D-3's base-switch decision threshold against untrained Gemma 4 12B.
+
+module tools/symbiosis_base_watch/rules
+import std/array (Array, make as makeArray, get as arrayGet, set as arraySet)
+import std/json (Json, decode, encode, getString, getInt, getNumber, getBool, getArray, getObject, asObject, asNumber, jo, ja, js, jb, jint, jnum, kv)
+import std/list (map, filter, filterMap, foldl, any, length)
+import std/map (Map, fromList as mapFromList, lookup as mapLookup, member as mapMember)
+import std/math (pow, exp, round, intToFloat)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/string (startsWith, endsWith, contains as strContains, toLower, trim, join, compare)
+
+-- ============================================================================
+-- Types
+-- ============================================================================
+
+export type FitVerdict = {
+  residentGb: float,
+  activeParamsB: float,
+  tier: string,
+  fits: bool,
+  goodShape: bool,
+  note: string
+}
+
+export type D7NamingSpec = {
+  displayName: string,
+  repoSlug: string,
+  ollamaSlug: string,
+  firstVersion: string,
+  trademarkNotice: string
+}
+
+export type CandidateSpec = {
+  candidateId: string,
+  displayName: string,
+  vendor: string,
+  status: string,
+  architecture: string,
+  loopPasses: int,
+  totalParamsB: float,
+  activeParamsB: float,
+  residentGb: float,
+  ollamaTag: string,
+  motokoModelId: string,
+  motokoProfile: string,
+  standardModelId: string,
+  incumbentId: string,
+  incumbentDisplayName: string,
+  incumbentMotokoModelId: string,
+  minEloAdvantage: float,
+  minPairedNetWins: int,
+  maxPrefixReevalRatio: float,
+  minPrefixSpeedupRatio: float,
+  naming: D7NamingSpec
+}
+
+export type PrefixCacheVerdict = {
+  ollamaVersion: string,
+  status: string,
+  healthy: bool,
+  turn1Tokens: int,
+  turn2Tokens: int,
+  turn3Tokens: int,
+  turn1Ms: float,
+  turn2Ms: float,
+  turn3Ms: float,
+  reevalRatio: float,
+  speedupRatio: float,
+  decodeTps: float,
+  hitThinkingCap: bool,
+  reason: string
+}
+
+export type TrainabilityVerdict = {
+  mlxLmVersion: string,
+  status: string,
+  canFinetune: bool,
+  canServeTrained: bool,
+  matchedArchModule: string,
+  loraSwitchLinear: bool,
+  loopSharedGradOk: bool,
+  ollamaCreateSupported: bool,
+  mlxServerSupported: bool,
+  reason: string
+}
+
+export type EloTrial = {
+  model: string,
+  bench: string,
+  pass: bool,
+  outputTokens: int,
+  hitLengthCap: bool
+}
+
+export type ModelPlacement = {
+  model: string,
+  anchoredElo: float,
+  band: string,
+  passes: int,
+  trials: int,
+  passPct: float,
+  distinctBenchmarks: int,
+  anchoredBenchmarks: int,
+  lengthCapHits: int,
+  degenerateBoundary: bool
+}
+
+export type PairedDelta = {
+  candPass: int,
+  candTotal: int,
+  incPass: int,
+  incTotal: int,
+  deltaPp: float,
+  onlyCandPassed: int,
+  onlyIncPassed: int,
+  netWins: int,
+  gainedBenchmarks: [string],
+  lostBenchmarks: [string]
+}
+
+export type Clause5Decision = {
+  decision: string,
+  clause5Done: bool,
+  recommendsBaseSwitchTrial: bool,
+  eloDelta: float,
+  headline: string,
+  writtenReason: string
+}
+
+type AnchorMap = Map[string, float]
+
+type PreppedTrial = {
+  modelIdx: int,
+  freeBenchIdx: int,
+  fixedBenchRating: float,
+  actual: float
+}
+
+-- ============================================================================
+-- Durable Path Invariant (Fault 3b: never /tmp)
+-- ============================================================================
+
+export pure func isTempPath(path: string) -> bool
+  tests [
+    ("/tmp/clause5_inkling", true),
+    ("/tmp", true),
+    ("/private/tmp/eval_out", true),
+    ("/var/folders/xx/yy/T/mk", true),
+    ("/private/var/folders/xx/yy/T/mk", true),
+    ("", true),
+    ("/Users/mark/models/finetune/clause5_inkling2mini", false),
+    ("/Users/mark/dev/mk-12b", false),
+    (".ailang/state/symbiosis/clause5", false)
+  ] {
+  let p = trim(path)
+  p == "" ||
+  p == "/tmp" ||
+  p == "/private/tmp" ||
+  startsWith(p, "/tmp/") ||
+  startsWith(p, "/private/tmp/") ||
+  startsWith(p, "/var/folders/") ||
+  startsWith(p, "/private/var/folders/")
+}
+
+export pure func validateDurablePath(label: string, path: string) -> Result[string, string] =
+  if isTempPath(path)
+  then Err("${label} (${path}) points to an ephemeral temp directory; Symbiosis requires a durable path so motoko session_*.jsonl logs and placement artifacts survive reboot")
+  else Ok(trim(path))
+
+-- ============================================================================
+-- Gate 1: Hardware Fit & Shape Verdict (128 GB M4 Max Rig Envelope)
+-- ============================================================================
+
+export pure func evaluateHardwareFit(residentGb: float, activeParamsB: float) -> FitVerdict
+  requires { residentGb >= 0.0 && activeParamsB >= 0.0 }
+  ensures {
+    (result.tier == "GREEN" && result.fits == true) ||
+    (result.tier == "YELLOW" && result.fits == true) ||
+    (result.tier == "RED" && result.fits == false)
+  }
+{
+  let shapeOk = activeParamsB > 0.0 && activeParamsB <= 8.0
+  let shapeMsg =
+    if activeParamsB <= 0.0 then "active params unspecified"
+    else if shapeOk then "active ${show(activeParamsB)}B <= 8B good bandwidth-bound MoE/looped shape"
+    else "active ${show(activeParamsB)}B > 8B dense/heavy per-token bandwidth cost"
+  if residentGb <= 50.0 then {
+    residentGb: residentGb,
+    activeParamsB: activeParamsB,
+    tier: "GREEN",
+    fits: true,
+    goodShape: shapeOk,
+    note: "fits comfortably at p=1 (${show(residentGb)} GB <= 50 GB green ceiling; ${shapeMsg})"
+  } else if residentGb <= 74.0 then {
+    residentGb: residentGb,
+    activeParamsB: activeParamsB,
+    tier: "YELLOW",
+    fits: true,
+    goodShape: shapeOk,
+    note: "fits at p=1 with tight KV margin (${show(residentGb)} GB <= 74 GB safe ceiling; ${shapeMsg})"
+  } else {
+    residentGb: residentGb,
+    activeParamsB: activeParamsB,
+    tier: "RED",
+    fits: false,
+    goodShape: shapeOk,
+    note: "exceeds 74 GB single-stream Metal ceiling (${show(residentGb)} GB > 74 GB; ${shapeMsg})"
+  }
+}
+
+-- ============================================================================
+-- D-7 Naming Rule Validator (Cross-Base Fine-Tune Line Naming)
+-- ============================================================================
+
+pure func containsForbiddenBaseBrand(displayName: string) -> bool {
+  let low = toLower(displayName)
+  strContains(low, "gemma") ||
+  strContains(low, "inkling") ||
+  strContains(low, "thinking machines") ||
+  strContains(low, "qwen") ||
+  strContains(low, "llama") ||
+  strContains(low, "mistral")
+}
+
+export pure func isValidD7DisplayName(displayName: string) -> bool
+  tests [
+    ("AILANG 26B-A3B", true),
+    ("AILANG 12B", true),
+    ("AILANG 24B", true),
+    ("AILANG Inkling 26B-A3B", false),
+    ("AILANG Gemma 12B", false),
+    ("Inkling 2 Mini", false),
+    ("", false)
+  ] {
+  let d = trim(displayName)
+  startsWith(d, "AILANG ") &&
+  d != "AILANG" &&
+  containsForbiddenBaseBrand(d) == false
+}
+
+export pure func validateD7Naming(spec: D7NamingSpec) -> Result[D7NamingSpec, string] =
+  if isValidD7DisplayName(spec.displayName) == false
+  then Err("D-7/D-FT-23 violation: display_name '${spec.displayName}' must start with 'AILANG ' and exclude base vendor brand names")
+  else if trim(spec.repoSlug) == "" || startsWith(trim(spec.repoSlug), "ailang-") == false
+  then Err("D-7 violation: repo_slug '${spec.repoSlug}' must start with 'ailang-' and carry the base identifier")
+  else if trim(spec.firstVersion) != "v1.0.0"
+  then Err("D-7 violation: first_version on a new base line must be 'v1.0.0', got '${spec.firstVersion}'")
+  else if strContains(toLower(spec.trademarkNotice), "trademark") == false && strContains(toLower(spec.trademarkNotice), "terms of use") == false
+  then Err("D-7/D-FT-23 violation: trademark_notice must carry vendor trademark or terms-of-use attribution")
+  else Ok(spec)
+
+-- ============================================================================
+-- JSON Helpers & Manifest Parser
+-- ============================================================================
+
+pure func requireStr(obj: Json, key: string, ctx: string) -> Result[string, string] =
+  match getString(obj, key) {
+    Some(s) => if trim(s) == "" then Err("${ctx}: ${key} must be non-empty") else Ok(trim(s)),
+    None => Err("${ctx}: missing string field ${key}")
+  }
+
+pure func optStr(obj: Json, key: string, fallback: string) -> string =
+  match getString(obj, key) {
+    Some(s) => s,
+    None => fallback
+  }
+
+pure func optInt(obj: Json, key: string, fallback: int) -> int =
+  match getInt(obj, key) {
+    Some(i) => i,
+    None => fallback
+  }
+
+pure func optFloat(obj: Json, key: string, fallback: float) -> float =
+  match getNumber(obj, key) {
+    Some(n) => n,
+    None => fallback
+  }
+
+pure func optBool(obj: Json, key: string, fallback: bool) -> bool =
+  match getBool(obj, key) {
+    Some(b) => b,
+    None => fallback
+  }
+
+pure func findCandidateJson(xs: [Json], cid: string) -> Option[Json] = match xs {
+  [] => None,
+  x :: rest => match getString(x, "candidate_id") {
+    Some(id) => if id == cid then Some(x) else findCandidateJson(rest, cid),
+    None => findCandidateJson(rest, cid)
+  }
+}
+
+export pure func parseCandidateSpec(manifestRaw: string, candidateId: string) -> Result[CandidateSpec, string] =
+  match decode(manifestRaw) {
+    Err(e) => Err("invalid base-candidates manifest JSON: ${e}"),
+    Ok(root) => match requireStr(root, "schema", "manifest") {
+      Err(e) => Err(e),
+      Ok(schema) =>
+        if schema != "ailang.symbiosis.base_candidates/v1"
+        then Err("unexpected base-candidates schema: ${schema}")
+        else {
+          let thresh = match getObject(root, "decision_thresholds") {
+            Some(t) => t,
+            None => jo([])
+          }
+          let inc = match getObject(root, "incumbent_base") {
+            Some(i) => i,
+            None => jo([])
+          }
+          match getArray(root, "candidates") {
+            None => Err("manifest missing candidates array"),
+            Some(cands) => match findCandidateJson(cands, trim(candidateId)) {
+              None => Err("candidate '${candidateId}' not found in manifest"),
+              Some(cObj) => {
+                let d7Obj = match getObject(cObj, "d7_draft_naming") {
+                  Some(o) => o,
+                  None => jo([])
+                }
+                let rawNaming = {
+                  displayName: optStr(d7Obj, "display_name", ""),
+                  repoSlug: optStr(d7Obj, "repo_slug", ""),
+                  ollamaSlug: optStr(d7Obj, "ollama_slug", ""),
+                  firstVersion: optStr(d7Obj, "first_version", ""),
+                  trademarkNotice: optStr(d7Obj, "trademark_notice", "")
+                }
+                match validateD7Naming(rawNaming) {
+                  Err(ne) => Err(ne),
+                  Ok(validNaming) => Ok({
+                    candidateId: optStr(cObj, "candidate_id", trim(candidateId)),
+                    displayName: optStr(cObj, "display_name", trim(candidateId)),
+                    vendor: optStr(cObj, "vendor", ""),
+                    status: optStr(cObj, "status", "unknown"),
+                    architecture: optStr(cObj, "architecture", "unknown"),
+                    loopPasses: optInt(cObj, "loop_passes", 1),
+                    totalParamsB: optFloat(cObj, "total_params_b", 0.0),
+                    activeParamsB: optFloat(cObj, "active_params_b", 0.0),
+                    residentGb: optFloat(cObj, "resident_gb", 0.0),
+                    ollamaTag: optStr(cObj, "ollama_tag", ""),
+                    motokoModelId: optStr(cObj, "motoko_model_id", ""),
+                    motokoProfile: optStr(cObj, "motoko_profile", "ollama"),
+                    standardModelId: optStr(cObj, "standard_model_id", ""),
+                    incumbentId: optStr(inc, "candidate_id", "gemma4-12b-untrained"),
+                    incumbentDisplayName: optStr(inc, "display_name", "Gemma 4 12B (Untrained Base)"),
+                    incumbentMotokoModelId: optStr(inc, "motoko_model_id", "motoko-local-gemma4-12b"),
+                    minEloAdvantage: optFloat(thresh, "min_anchored_elo_advantage", 50.0),
+                    minPairedNetWins: optInt(thresh, "min_paired_net_wins", 2),
+                    maxPrefixReevalRatio: optFloat(thresh, "prefix_cache_max_reeval_ratio", 0.25),
+                    minPrefixSpeedupRatio: optFloat(thresh, "prefix_cache_min_speedup_ratio", 2.5),
+                    naming: validNaming
+                  })
+                }
+              }
+            }
+          }
+        }
+    }
+  }
+
+-- ============================================================================
+-- Gate 2: Ollama MLX Prefix-Cache Health Probe Classifier
+-- ============================================================================
+
+pure func maxFloat(a: float, b: float) -> float = if a >= b then a else b
+
+export pure func parsePrefixProbeJson(raw: string, maxReevalRatio: float, minSpeedupRatio: float) -> Result[PrefixCacheVerdict, string] =
+  match decode(raw) {
+    Err(e) => Err("invalid prefix-cache probe JSON: ${e}"),
+    Ok(root) => {
+      let ver = optStr(root, "ollama_version", "unknown")
+      let t1Tok = optInt(root, "turn1_prompt_eval_count", 0)
+      let t2Tok = optInt(root, "turn2_prompt_eval_count", 0)
+      let t3Tok = optInt(root, "turn3_prompt_eval_count", 0)
+      let t1Ms = optFloat(root, "turn1_prompt_eval_ms", 0.0)
+      let t2Ms = optFloat(root, "turn2_prompt_eval_ms", 0.0)
+      let t3Ms = optFloat(root, "turn3_prompt_eval_ms", 0.0)
+      let decTps = optFloat(root, "decode_tps", 0.0)
+      let hitCap = optBool(root, "hit_thinking_cap", false)
+      let probeErr = trim(optStr(root, "error", ""))
+      if probeErr != "" then Ok({
+        ollamaVersion: ver,
+        status: "probe_error",
+        healthy: false,
+        turn1Tokens: t1Tok,
+        turn2Tokens: t2Tok,
+        turn3Tokens: t3Tok,
+        turn1Ms: t1Ms,
+        turn2Ms: t2Ms,
+        turn3Ms: t3Ms,
+        reevalRatio: 1.0,
+        speedupRatio: 0.0,
+        decodeTps: decTps,
+        hitThinkingCap: hitCap,
+        reason: "Ollama prefix probe failed: ${probeErr}"
+      }) else if t1Tok <= 0 then Err("prefix-cache probe turn1_prompt_eval_count must be > 0")
+      else {
+        let worstFollowTok = if t2Tok >= t3Tok then t2Tok else t3Tok
+        let reeval = intToFloat(worstFollowTok) / intToFloat(t1Tok)
+        let worstFollowMs = maxFloat(t2Ms, t3Ms)
+        let speedup = if worstFollowMs > 0.0 then t1Ms / worstFollowMs else 0.0
+        -- Prefix cache is healthy if Ollama either evaluates <= maxReevalRatio of
+        -- Turn 1's shared prefix tokens on Turns 2-3 OR prefill latency drops by
+        -- >= minSpeedupRatio (covering Ollama builds that report total prompt tokens
+        -- even on KV cache hits).
+        let cacheHit = (reeval <= maxReevalRatio) || (speedup >= minSpeedupRatio)
+        let ok = cacheHit && (hitCap == false)
+        let st =
+          if hitCap then "thinking_cap_exhausted"
+          else if cacheHit then "prefix_cache_healthy"
+          else "prefix_cache_miss"
+        let msg =
+          if hitCap then "Model hit max_output_tokens thinking cap without completing turn on Ollama ${ver}"
+          else if cacheHit then "MLX prefix cache HIT on Ollama ${ver} (follow-up token ratio=${show(round1(reeval * 100.0))}%, prefill speedup=${show(round1(speedup))}x, decode=${show(round1(decTps))} tok/s)"
+          else "MLX prefix cache MISS persists on Ollama ${ver} (follow-up turns re-evaluated ${show(round1(reeval * 100.0))}% of Turn 1 prefix at ${show(round1(speedup))}x prefill speed, reproducing 2026-11-25 0.40.17 regression)"
+        Ok({
+          ollamaVersion: ver,
+          status: st,
+          healthy: ok,
+          turn1Tokens: t1Tok,
+          turn2Tokens: t2Tok,
+          turn3Tokens: t3Tok,
+          turn1Ms: t1Ms,
+          turn2Ms: t2Ms,
+          turn3Ms: t3Ms,
+          reevalRatio: round3(reeval),
+          speedupRatio: round2(speedup),
+          decodeTps: round1(decTps),
+          hitThinkingCap: hitCap,
+          reason: msg
+        })
+      }
+    }
+  }
+
+-- ============================================================================
+-- Gate 3: MLX LoRA Looped-MoE Fine-Tunability Probe Classifier
+-- ============================================================================
+
+export pure func parseMlxProbeJson(raw: string) -> Result[TrainabilityVerdict, string] =
+  match decode(raw) {
+    Err(e) => Err("invalid MLX LoRA probe JSON: ${e}"),
+    Ok(root) => {
+      let ver = optStr(root, "mlx_lm_version", "unknown")
+      let archSupported = optBool(root, "model_type_supported", false)
+      let archMod = optStr(root, "matched_arch_module", "")
+      let swLora = optBool(root, "lora_switch_linear_present", false)
+      let loopGrad = optBool(root, "loop_shared_weight_grad_ok", false)
+      let ollamaCreate = optBool(root, "ollama_create_arch_supported", false)
+      let mlxServer = optBool(root, "mlx_server_supported", archSupported)
+      let notes = trim(optStr(root, "notes", ""))
+      let canTrain = archSupported && swLora && loopGrad
+      let canServe = ollamaCreate || mlxServer
+      let st =
+        if canTrain && ollamaCreate then "trainable_and_ollama_importable"
+        else if canTrain && mlxServer then "trainable_mlx_server_only"
+        else if archSupported == false then "untrainable_missing_mlx_arch"
+        else "untrainable_looped_moe_lora_gap"
+      let baseReason =
+        if canTrain && ollamaCreate then "mlx_lm ${ver} (${archMod}) supports looped-MoE SwitchLinear LoRA + shared-loop gradients, and ollama create supports fused import"
+        else if canTrain && mlxServer then "mlx_lm ${ver} (${archMod}) supports looped-MoE LoRA training + mlx_lm.server serving, but ollama create cannot import raw fused safetensors yet"
+        else if archSupported == false then "mlx_lm ${ver} has no model architecture module for Inkling 2 Mini (looped MoE cannot be loaded by mlx_lm.lora yet)"
+        else "mlx_lm ${ver} (${archMod}) lacks SwitchLinear LoRA or shared-loop gradient unrolling support"
+      let fullReason = if notes == "" then baseReason else "${baseReason} (${notes})"
+      Ok({
+        mlxLmVersion: ver,
+        status: st,
+        canFinetune: canTrain,
+        canServeTrained: canTrain && canServe,
+        matchedArchModule: archMod,
+        loraSwitchLinear: swLora,
+        loopSharedGradOk: loopGrad,
+        ollamaCreateSupported: ollamaCreate,
+        mlxServerSupported: mlxServer,
+        reason: fullReason
+      })
+    }
+  }
+
+-- ============================================================================
+-- Gate 4: Exact 400-Epoch anchor_v1 Anchored ELO Fit (matches ratings.go)
+-- ============================================================================
+
+pure func round1(x: float) -> float = round(x * 10.0) / 10.0
+pure func round2(x: float) -> float = round(x * 100.0) / 100.0
+pure func round3(x: float) -> float = round(x * 1000.0) / 1000.0
+
+export pure func eloBand(rating: float) -> string
+  tests [
+    (1250.0, "Trivial"),
+    (1450.0, "Easy"),
+    (1600.0, "Moderate"),
+    (1800.0, "Hard"),
+    (1950.0, "Very hard")
+  ] {
+  if rating < 1300.0 then "Trivial"
+  else if rating < 1500.0 then "Easy"
+  else if rating < 1700.0 then "Moderate"
+  else if rating < 1900.0 then "Hard"
+  else "Very hard"
+}
+
+export pure func parseAnchorPanelJson(raw: string) -> Result[AnchorMap, string] =
+  match decode(raw) {
+    Err(e) => Err("invalid anchor_v1 JSON: ${e}"),
+    Ok(root) => match getObject(root, "benchmarks") {
+      None => Err("anchor JSON missing benchmarks object"),
+      Some(bObj) => match asObject(bObj) {
+        None => Err("anchor benchmarks is not a JSON object"),
+        Some(kvs) => {
+          let pairs = filterMap(\pair. match asNumber(pair.value) {
+            Some(r) => Some((pair.key, r)),
+            None => None
+          }, kvs)
+          if length(pairs) == 0
+          then Err("anchor benchmarks object is empty")
+          else Ok(mapFromList(pairs))
+        }
+      }
+    }
+  }
+
+export pure func parseTrialsJson(raw: string) -> Result[[EloTrial], string] =
+  match decode(raw) {
+    Err(e) => Err("invalid trials JSON: ${e}"),
+    Ok(root) => {
+      let arrOpt = match getArray(root, "trials") {
+        Some(xs) => Some(xs),
+        None => None
+      }
+      match arrOpt {
+        None => Err("trials JSON missing trials array"),
+        Some(xs) => {
+          let parsed = filterMap(\item. {
+            let valid = match getObject(item, "validity") {
+              Some(vObj) => optBool(vObj, "valid", true),
+              None => true
+            }
+            let model = trim(optStr(item, "model", ""))
+            let bench = trim(optStr(item, "id", optStr(item, "benchmark", "")))
+            let hasPassField = match getBool(item, "pass") {
+              Some(_) => true,
+              None => false
+            }
+            let passVal =
+              if hasPassField then optBool(item, "pass", false)
+              else optBool(item, "compile_ok", false) && optBool(item, "runtime_ok", false) && optBool(item, "stdout_ok", false)
+            if valid == false || model == "" || bench == "" then None
+            else Some({
+              model: model,
+              bench: bench,
+              pass: passVal,
+              outputTokens: optInt(item, "output_tokens", 0),
+              hitLengthCap: optBool(item, "hit_length_cap", false)
+            })
+          }, xs)
+          if length(parsed) == 0
+          then Err("no valid trial rows found in trials JSON")
+          else Ok(parsed)
+        }
+      }
+    }
+  }
+
+-- Sort trials deterministically by (bench, model), preserving input order on ties
+-- so multi-trial benchmarks match Go's deterministic ordering cleanly.
+pure func trialComesBeforeOrEqual(a: EloTrial, b: EloTrial) -> bool {
+  let cBench = compare(a.bench, b.bench)
+  if cBench < 0 then true
+  else if cBench > 0 then false
+  else compare(a.model, b.model) <= 0
+}
+
+pure func insertTrialSorted(t: EloTrial, sorted: [EloTrial]) -> [EloTrial] = match sorted {
+  [] => [t],
+  h :: rest =>
+    if trialComesBeforeOrEqual(h, t)
+    then h :: insertTrialSorted(t, rest)
+    else t :: h :: rest
+}
+
+pure func sortTrials(ts: [EloTrial]) -> [EloTrial] =
+  foldl(\acc t. insertTrialSorted(t, acc), [], ts)
+
+pure func addUniqueStr(xs: [string], s: string) -> [string] =
+  if any(\x. x == s, xs) then xs else xs ++ [s]
+
+pure func indexStringsLoop(xs: [string], idx: int) -> [(string, int)] = match xs {
+  [] => [],
+  h :: rest => (h, idx) :: indexStringsLoop(rest, idx + 1)
+}
+
+pure func lookupIdx(m: Map[string, int], key: string) -> int =
+  match mapLookup(m, key) {
+    Some(i) => i,
+    None => -1
+  }
+
+pure func updatePreppedTrial(
+  state: { models: Array[float], freeBenches: Array[float] },
+  pt: PreppedTrial,
+  k: float
+) -> { models: Array[float], freeBenches: Array[float] } {
+  let mr = arrayGet(state.models, pt.modelIdx)
+  let br = if pt.freeBenchIdx < 0 then pt.fixedBenchRating else arrayGet(state.freeBenches, pt.freeBenchIdx)
+  let expected = 1.0 / (1.0 + pow(10.0, (br - mr) / 400.0))
+  let delta = k * (pt.actual - expected)
+  let nextModels = arraySet(state.models, pt.modelIdx, mr + delta)
+  let nextFree =
+    if pt.freeBenchIdx < 0 then state.freeBenches
+    else arraySet(state.freeBenches, pt.freeBenchIdx, br - delta)
+  { models: nextModels, freeBenches: nextFree }
+}
+
+pure func runEpochs(
+  epoch: int,
+  maxEpochs: int,
+  prepped: [PreppedTrial],
+  state: { models: Array[float], freeBenches: Array[float] }
+) -> { models: Array[float], freeBenches: Array[float] } =
+  if epoch >= maxEpochs then state
+  else {
+    let k = 4.0 + 28.0 * exp((0.0 - intToFloat(epoch)) / 80.0)
+    let nextState = foldl(\st pt. updatePreppedTrial(st, pt, k), state, prepped)
+    runEpochs(epoch + 1, maxEpochs, prepped, nextState)
+  }
+
+pure func buildPlacementForModel(
+  trials: [EloTrial],
+  anchorPanel: AnchorMap,
+  modelIndexMap: Map[string, int],
+  fittedModels: Array[float],
+  targetModel: string
+) -> Option[ModelPlacement] {
+  let modelTrials = filter(\t. t.model == targetModel, trials)
+  let mIdx = lookupIdx(modelIndexMap, targetModel)
+  if length(modelTrials) == 0 || mIdx < 0 then None
+  else {
+    let elo = arrayGet(fittedModels, mIdx)
+    let total = length(modelTrials)
+    let wins = length(filter(\t. t.pass, modelTrials))
+    let capHits = length(filter(\t. t.hitLengthCap, modelTrials))
+    let distinctB = foldl(\acc t. addUniqueStr(acc, t.bench), [], modelTrials)
+    let anchoredB = filter(\b. mapMember(anchorPanel, b), distinctB)
+    let pct = (intToFloat(wins) * 100.0) / intToFloat(total)
+    Some({
+      model: targetModel,
+      anchoredElo: round1(elo),
+      band: eloBand(elo),
+      passes: wins,
+      trials: total,
+      passPct: round1(pct),
+      distinctBenchmarks: length(distinctB),
+      anchoredBenchmarks: length(anchoredB),
+      lengthCapHits: capHits,
+      degenerateBoundary: wins == 0 || wins == total
+    })
+  }
+}
+
+export pure func fitAnchoredPairPlacements(
+  trials: [EloTrial],
+  anchorPanel: AnchorMap,
+  candidateModel: string,
+  incumbentModel: string
+) -> (Option[ModelPlacement], Option[ModelPlacement]) {
+  if length(trials) == 0 then (None, None)
+  else {
+    let uniqModels = foldl(\acc t. addUniqueStr(acc, t.model), [], trials)
+    let uniqFreeBenches = foldl(\acc t. if mapMember(anchorPanel, t.bench) then acc else addUniqueStr(acc, t.bench), [], trials)
+    let modelIdxMap = mapFromList(indexStringsLoop(uniqModels, 0))
+    let freeBenchIdxMap = mapFromList(indexStringsLoop(uniqFreeBenches, 0))
+    let ordered = sortTrials(trials)
+    let prepped = map(\t. {
+      let mIdx = lookupIdx(modelIdxMap, t.model)
+      match mapLookup(anchorPanel, t.bench) {
+        Some(fixedR) => {
+          modelIdx: mIdx,
+          freeBenchIdx: -1,
+          fixedBenchRating: fixedR,
+          actual: if t.pass then 1.0 else 0.0
+        },
+        None => {
+          modelIdx: mIdx,
+          freeBenchIdx: lookupIdx(freeBenchIdxMap, t.bench),
+          fixedBenchRating: 1500.0,
+          actual: if t.pass then 1.0 else 0.0
+        }
+      }
+    }, ordered)
+    let initModels = makeArray(length(uniqModels), 1500.0)
+    let initFreeBenches = makeArray(length(uniqFreeBenches), 1500.0)
+    let fitted = runEpochs(0, 400, prepped, { models: initModels, freeBenches: initFreeBenches })
+    let cOpt = buildPlacementForModel(trials, anchorPanel, modelIdxMap, fitted.models, candidateModel)
+    let iOpt = buildPlacementForModel(trials, anchorPanel, modelIdxMap, fitted.models, incumbentModel)
+    (cOpt, iOpt)
+  }
+}
+
+export pure func fitAnchoredModelPlacement(
+  trials: [EloTrial],
+  anchorPanel: AnchorMap,
+  targetModel: string
+) -> Option[ModelPlacement] {
+  let (pOpt, _) = fitAnchoredPairPlacements(trials, anchorPanel, targetModel, "")
+  pOpt
+}
+
+-- ============================================================================
+-- Paired Eval Parser (`ailang eval-paired` JSON)
+-- ============================================================================
+
+pure func pairLabel(p: Json) -> string {
+  let id = optStr(p, "id", "unknown")
+  let trial = optInt(p, "trial", 1)
+  "${id}#t${show(trial)}"
+}
+
+pure func extractDiscordant(pairs: [Json], wantCandidateWin: bool) -> [string] =
+  filterMap(\p. {
+    let onP = optBool(p, "on_pass", false)
+    let offP = optBool(p, "off_pass", false)
+    if wantCandidateWin then
+      if onP && (offP == false) then Some(pairLabel(p)) else None
+    else
+      if (onP == false) && offP then Some(pairLabel(p)) else None
+  }, pairs)
+
+export pure func parsePairedDeltaJson(raw: string) -> Result[PairedDelta, string] =
+  match decode(raw) {
+    Err(e) => Err("invalid eval-paired JSON: ${e}"),
+    Ok(root) => {
+      let candTotal = optInt(root, "on_total", 0)
+      let incTotal = optInt(root, "off_total", 0)
+      if candTotal <= 0 || incTotal <= 0
+      then Err("eval-paired JSON has zero trials (on_total=${show(candTotal)}, off_total=${show(incTotal)})")
+      else {
+        let pairs = match getArray(root, "pairs") {
+          Some(xs) => xs,
+          None => []
+        }
+        let onlyCand = optInt(root, "only_on_passed", 0)
+        let onlyInc = optInt(root, "only_off_passed", 0)
+        Ok({
+          candPass: optInt(root, "on_pass", 0),
+          candTotal: candTotal,
+          incPass: optInt(root, "off_pass", 0),
+          incTotal: incTotal,
+          deltaPp: optFloat(root, "delta_pp", 0.0),
+          onlyCandPassed: onlyCand,
+          onlyIncPassed: onlyInc,
+          netWins: onlyCand - onlyInc,
+          gainedBenchmarks: extractDiscordant(pairs, true),
+          lostBenchmarks: extractDiscordant(pairs, false)
+        })
+      }
+    }
+  }
+
+-- ============================================================================
+-- Clause 5 Decision Rule (D-3 & D-7)
+-- ============================================================================
+
+export pure func evaluateClause5Candidate(
+  spec: CandidateSpec,
+  fit: FitVerdict,
+  prefixOpt: Option[PrefixCacheVerdict],
+  trainOpt: Option[TrainabilityVerdict],
+  candEloOpt: Option[ModelPlacement],
+  incEloOpt: Option[ModelPlacement],
+  pairedOpt: Option[PairedDelta]
+) -> Clause5Decision
+  ensures {
+    (result.recommendsBaseSwitchTrial == false) ||
+    (fit.fits == true && result.clause5Done == true && result.eloDelta >= spec.minEloAdvantage)
+  }
+{
+  if fit.fits == false then {
+    decision: "rejected_hardware_fit",
+    clause5Done: true,
+    recommendsBaseSwitchTrial: false,
+    eloDelta: 0.0,
+    headline: "${spec.displayName} exceeds the 74 GB single-stream Metal ceiling (${show(fit.residentGb)} GB resident); keeping ${spec.incumbentDisplayName}.",
+    writtenReason: fit.note
+  } else match (candEloOpt, incEloOpt, pairedOpt) {
+    (Some(candPl), Some(incPl), Some(paired)) => {
+      let eloDiff = round1(candPl.anchoredElo - incPl.anchoredElo)
+      let beatsClearly = (eloDiff >= spec.minEloAdvantage) && (paired.netWins >= spec.minPairedNetWins)
+      let prefixBlocked = match prefixOpt {
+        Some(pv) => pv.healthy == false,
+        None => false
+      }
+      let trainBlocked = match trainOpt {
+        Some(tv) => tv.canServeTrained == false,
+        None => true
+      }
+      let prefixReason = match prefixOpt {
+        Some(pv) => pv.reason,
+        None => "Ollama prefix-cache probe not supplied"
+      }
+      let trainReason = match trainOpt {
+        Some(tv) => tv.reason,
+        None => "MLX LoRA trainability probe not supplied (required before fine-tuning)"
+      }
+      if beatsClearly && (prefixBlocked == false) && (trainBlocked == false) then {
+        decision: "recommend_finetune_trial",
+        clause5Done: true,
+        recommendsBaseSwitchTrial: true,
+        eloDelta: eloDiff,
+        headline: "${spec.displayName} placed at ${show(candPl.anchoredElo)} anchored ELO vs ${spec.incumbentDisplayName} ${show(incPl.anchoredElo)} (+${show(eloDiff)} ELO, net +${show(paired.netWins)} paired Held-Out Core wins) with healthy Ollama prefix cache and MLX LoRA support.",
+        writtenReason: "Clears D-3 untrained Motoko ELO bar (+${show(eloDiff)} >= +${show(spec.minEloAdvantage)} ELO, net +${show(paired.netWins)} >= +${show(spec.minPairedNetWins)} wins). Draft D-7 target line: ${spec.naming.displayName} (${spec.naming.repoSlug} ${spec.naming.firstVersion}, subject to Mark confirmation)."
+      } else if beatsClearly then {
+        decision: "placed_beats_incumbent_blocked_by_tooling",
+        clause5Done: true,
+        recommendsBaseSwitchTrial: false,
+        eloDelta: eloDiff,
+        headline: "${spec.displayName} placed ahead of ${spec.incumbentDisplayName} (+${show(eloDiff)} anchored ELO), but fine-tune adoption is blocked by runtime/MLX LoRA readiness.",
+        writtenReason: "${prefixReason}; ${trainReason}"
+      } else {
+        decision: "placed_keep_incumbent",
+        clause5Done: true,
+        recommendsBaseSwitchTrial: false,
+        eloDelta: eloDiff,
+        headline: "${spec.displayName} placed at ${show(candPl.anchoredElo)} anchored ELO (${show(candPl.passes)}/${show(candPl.trials)}) vs ${spec.incumbentDisplayName} ${show(incPl.anchoredElo)} (${show(incPl.passes)}/${show(incPl.trials)}, delta ${show(eloDiff)} ELO, net wins ${show(paired.netWins)}); does not clear D-3 switch bar (+${show(spec.minEloAdvantage)} ELO & +${show(spec.minPairedNetWins)} net wins).",
+        writtenReason: "Untrained Motoko placement completed; ${spec.incumbentDisplayName} retained under D-3. Runtime/training notes: ${prefixReason}; ${trainReason}"
+      }
+    },
+    _ => {
+      let prefixBrokenReason = match prefixOpt {
+        Some(pv) => if pv.healthy == false then pv.reason else "",
+        None => ""
+      }
+      let trainBrokenReason = match trainOpt {
+        Some(tv) => if tv.canServeTrained == false then tv.reason else "",
+        None => ""
+      }
+      if prefixBrokenReason != "" then {
+        let combinedBroken = if trainBrokenReason != "" then "${prefixBrokenReason}; ${trainBrokenReason}" else prefixBrokenReason
+        {
+          decision: "blocked_prefix_cache_or_runtime",
+          clause5Done: true,
+          recommendsBaseSwitchTrial: false,
+          eloDelta: 0.0,
+          headline: "${spec.displayName} cannot be placed cleanly through Motoko on current Ollama due to runtime/prefix-cache failure.",
+          writtenReason: combinedBroken
+        }
+      } else {
+        decision: "awaiting_gpu_motoko_placement",
+        clause5Done: false,
+        recommendsBaseSwitchTrial: false,
+        eloDelta: 0.0,
+        headline: "${spec.displayName} passes the 128 GB M4 Max hardware fit/shape gate (${fit.tier}, ${show(fit.residentGb)} GB resident, ${show(spec.activeParamsB)}B active); awaiting [GPU-NEEDED] solo Motoko Held-Out Core placement vs ${spec.incumbentDisplayName}.",
+        writtenReason: "No GPU/Ollama probes executed yet in confined World episode."
+      }
+    }
+  }
+}
+
+-- ============================================================================
+-- JSON & Markdown Report Renderers
+-- ============================================================================
+
+pure func listOrNone(xs: [string]) -> string =
+  if length(xs) == 0 then "(none)" else join(", ", xs)
+
+pure func placementToJson(plOpt: Option[ModelPlacement]) -> Json = match plOpt {
+  None => jo([kv("measured", jb(false))]),
+  Some(pl) => jo([
+    kv("measured", jb(true)),
+    kv("model", js(pl.model)),
+    kv("anchored_elo", jnum(pl.anchoredElo)),
+    kv("band", js(pl.band)),
+    kv("passes", jint(pl.passes)),
+    kv("trials", jint(pl.trials)),
+    kv("pass_pct", jnum(pl.passPct)),
+    kv("distinct_benchmarks", jint(pl.distinctBenchmarks)),
+    kv("anchored_benchmarks", jint(pl.anchoredBenchmarks)),
+    kv("length_cap_hits", jint(pl.lengthCapHits)),
+    kv("degenerate_boundary", jb(pl.degenerateBoundary))
+  ])
+}
+
+export pure func renderClause5Json(
+  spec: CandidateSpec,
+  fit: FitVerdict,
+  prefixOpt: Option[PrefixCacheVerdict],
+  trainOpt: Option[TrainabilityVerdict],
+  candEloOpt: Option[ModelPlacement],
+  incEloOpt: Option[ModelPlacement],
+  pairedOpt: Option[PairedDelta],
+  verdict: Clause5Decision,
+  candSessionsArchived: int,
+  incSessionsArchived: int
+) -> string {
+  let prefixJson = match prefixOpt {
+    None => jo([kv("probed", jb(false))]),
+    Some(pv) => jo([
+      kv("probed", jb(true)),
+      kv("ollama_version", js(pv.ollamaVersion)),
+      kv("status", js(pv.status)),
+      kv("healthy", jb(pv.healthy)),
+      kv("turn1_prompt_tokens", jint(pv.turn1Tokens)),
+      kv("turn2_prompt_tokens", jint(pv.turn2Tokens)),
+      kv("turn3_prompt_tokens", jint(pv.turn3Tokens)),
+      kv("reeval_ratio", jnum(pv.reevalRatio)),
+      kv("speedup_ratio", jnum(pv.speedupRatio)),
+      kv("decode_tps", jnum(pv.decodeTps)),
+      kv("hit_thinking_cap", jb(pv.hitThinkingCap)),
+      kv("reason", js(pv.reason))
+    ])
+  }
+  let trainJson = match trainOpt {
+    None => jo([kv("probed", jb(false))]),
+    Some(tv) => jo([
+      kv("probed", jb(true)),
+      kv("mlx_lm_version", js(tv.mlxLmVersion)),
+      kv("status", js(tv.status)),
+      kv("can_finetune", jb(tv.canFinetune)),
+      kv("can_serve_trained", jb(tv.canServeTrained)),
+      kv("matched_arch_module", js(tv.matchedArchModule)),
+      kv("lora_switch_linear", jb(tv.loraSwitchLinear)),
+      kv("loop_shared_grad_ok", jb(tv.loopSharedGradOk)),
+      kv("ollama_create_supported", jb(tv.ollamaCreateSupported)),
+      kv("mlx_server_supported", jb(tv.mlxServerSupported)),
+      kv("reason", js(tv.reason))
+    ])
+  }
+  let pairedJson = match pairedOpt {
+    None => jo([kv("executed", jb(false))]),
+    Some(pd) => jo([
+      kv("executed", jb(true)),
+      kv("candidate_pass", jint(pd.candPass)),
+      kv("candidate_total", jint(pd.candTotal)),
+      kv("incumbent_pass", jint(pd.incPass)),
+      kv("incumbent_total", jint(pd.incTotal)),
+      kv("delta_pp", jnum(pd.deltaPp)),
+      kv("only_candidate_passed", jint(pd.onlyCandPassed)),
+      kv("only_incumbent_passed", jint(pd.onlyIncPassed)),
+      kv("net_wins", jint(pd.netWins)),
+      kv("gained_benchmarks", ja(map(js, pd.gainedBenchmarks))),
+      kv("lost_benchmarks", ja(map(js, pd.lostBenchmarks)))
+    ])
+  }
+  encode(jo([
+    kv("schema", js("ailang.symbiosis.clause5_entry_report/v1")),
+    kv("candidate_id", js(spec.candidateId)),
+    kv("candidate_display_name", js(spec.displayName)),
+    kv("incumbent_id", js(spec.incumbentId)),
+    kv("decision", js(verdict.decision)),
+    kv("clause5_done", jb(verdict.clause5Done)),
+    kv("recommends_base_switch_trial", jb(verdict.recommendsBaseSwitchTrial)),
+    kv("anchored_elo_delta", jnum(verdict.eloDelta)),
+    kv("headline", js(verdict.headline)),
+    kv("written_reason", js(verdict.writtenReason)),
+    kv("hardware_fit", jo([
+      kv("tier", js(fit.tier)),
+      kv("fits", jb(fit.fits)),
+      kv("good_shape", jb(fit.goodShape)),
+      kv("resident_gb", jnum(fit.residentGb)),
+      kv("active_params_b", jnum(fit.activeParamsB)),
+      kv("note", js(fit.note))
+    ])),
+    kv("prefix_cache_probe", prefixJson),
+    kv("mlx_lora_probe", trainJson),
+    kv("candidate_placement", placementToJson(candEloOpt)),
+    kv("incumbent_placement", placementToJson(incEloOpt)),
+    kv("paired_motoko_core", pairedJson),
+    kv("motoko_sessions_archived", jo([
+      kv("candidate", jint(candSessionsArchived)),
+      kv("incumbent", jint(incSessionsArchived))
+    ])),
+    kv("d7_draft_naming", jo([
+      kv("display_name", js(spec.naming.displayName)),
+      kv("repo_slug", js(spec.naming.repoSlug)),
+      kv("ollama_slug", js(spec.naming.ollamaSlug)),
+      kv("first_version", js(spec.naming.firstVersion)),
+      kv("trademark_notice", js(spec.naming.trademarkNotice))
+    ]))
+  ]))
+}
+
+export pure func renderClause5Markdown(
+  spec: CandidateSpec,
+  fit: FitVerdict,
+  prefixOpt: Option[PrefixCacheVerdict],
+  trainOpt: Option[TrainabilityVerdict],
+  candEloOpt: Option[ModelPlacement],
+  incEloOpt: Option[ModelPlacement],
+  pairedOpt: Option[PairedDelta],
+  verdict: Clause5Decision,
+  candSessionsArchived: int,
+  incSessionsArchived: int
+) -> string {
+  let prefixSection = match prefixOpt {
+    None => [
+      "## Gate 2: Ollama MLX Prefix-Cache Probe",
+      "",
+      "- **Status:** `UNMEASURED` (awaiting rig probe)",
+      ""
+    ],
+    Some(pv) => [
+      "## Gate 2: Ollama MLX Prefix-Cache Probe",
+      "",
+      "- **Ollama Version:** `${pv.ollamaVersion}`",
+      "- **Status:** `${pv.status}` (healthy: `${show(pv.healthy)}`)",
+      "- **Prompt Eval Tokens (Turn 1 / Turn 2 / Turn 3):** `${show(pv.turn1Tokens)}` / `${show(pv.turn2Tokens)}` / `${show(pv.turn3Tokens)}` (re-eval ratio `${show(pv.reevalRatio)}`)",
+      "- **Prefill Speedup & Decode Throughput:** `${show(pv.speedupRatio)}x` prefill speedup · `${show(pv.decodeTps)} tok/s` decode · hit thinking cap: `${show(pv.hitThinkingCap)}`",
+      "- **Finding:** ${pv.reason}",
+      ""
+    ]
+  }
+  let trainSection = match trainOpt {
+    None => [
+      "## Gate 3: MLX LoRA Looped-MoE Trainability & Serving Check",
+      "",
+      "- **Status:** `UNMEASURED` (awaiting rig `.venv` MLX probe)",
+      ""
+    ],
+    Some(tv) => {
+      let archModLabel = if tv.matchedArchModule == "" then "(none)" else tv.matchedArchModule
+      [
+        "## Gate 3: MLX LoRA Looped-MoE Trainability & Serving Check",
+        "",
+        "- **MLX-LM Version:** `${tv.mlxLmVersion}` (matched arch module: `${archModLabel}`)",
+        "- **Status:** `${tv.status}` (can fine-tune: `${show(tv.canFinetune)}`, can serve trained: `${show(tv.canServeTrained)}`)",
+        "- **Capabilities:** `LoRASwitchLinear=${show(tv.loraSwitchLinear)}` · `loop_shared_grad=${show(tv.loopSharedGradOk)}` · `ollama_create=${show(tv.ollamaCreateSupported)}` · `mlx_lm.server=${show(tv.mlxServerSupported)}`",
+        "- **Finding:** ${tv.reason}",
+        ""
+      ]
+    }
+  }
+  let placementSection = match (candEloOpt, incEloOpt, pairedOpt) {
+    (Some(cPl), Some(iPl), Some(pd)) => {
+      let gainedStr = listOrNone(pd.gainedBenchmarks)
+      let lostStr = listOrNone(pd.lostBenchmarks)
+      [
+        "## Gate 4: Untrained Held-Out Core Placement Through Motoko (`anchor_v1` Scale, `D-3`)",
+        "",
+        "> **Methodology note:** `ailang eval-elo` leaves `--agent` unanchored (`cmd/ailang/eval_elo.go:171`). Both models were run solo (`--parallel 1`, `motoko_profile: ${spec.motokoProfile}`) on Held-Out Core (`2 x 12 = 24` trials) and fitted deterministically (400 epochs) with the 10 `anchor_v1.json` Held-Out Core benchmark difficulties held fixed.",
+        "",
+        "| Metric | Candidate: `${spec.displayName}` (`${spec.motokoModelId}`) | Incumbent: `${spec.incumbentDisplayName}` (`${spec.incumbentMotokoModelId}`) | Delta |",
+        "|---|---|---|---|",
+        "| **`anchor_v1` Anchored ELO** | `${show(cPl.anchoredElo)}` (`${cPl.band}`) | `${show(iPl.anchoredElo)}` (`${iPl.band}`) | `${show(verdict.eloDelta)}` ELO (D-3 bar: `>= +${show(spec.minEloAdvantage)}`) |",
+        "| **Held-Out Core Passes** | `${show(cPl.passes)} / ${show(cPl.trials)}` (`${show(cPl.passPct)}%`) | `${show(iPl.passes)} / ${show(iPl.trials)}` (`${show(iPl.passPct)}%`) | `${show(pd.deltaPp)} pp` |",
+        "| **Discordant Wins / Losses** | `${show(pd.onlyCandPassed)}` (`${gainedStr}`) | `${show(pd.onlyIncPassed)}` (`${lostStr}`) | net `${show(pd.netWins)}` (D-3 bar: `>= +${show(spec.minPairedNetWins)}`) |",
+        "| **32k Output-Cap Truncations** | `${show(cPl.lengthCapHits)}` | `${show(iPl.lengthCapHits)}` | - |",
+        "| **Durable `motoko_sessions/*.jsonl` Banked** | `${show(candSessionsArchived)}` | `${show(incSessionsArchived)}` | - |",
+        ""
+      ]
+    },
+    _ => [
+      "## Gate 4: Untrained Held-Out Core Placement Through Motoko (`anchor_v1` Scale, `D-3`)",
+      "",
+      "- **Status:** `UNMEASURED` (`decision: ${verdict.decision}`)",
+      ""
+    ]
+  }
+  let topLines = [
+    "# Symbiosis Clause 5 Base-Model Entry Report - ${spec.displayName}",
+    "",
+    "- **Decision:** `${verdict.decision}` (Clause 5 bar satisfied: `${show(verdict.clause5Done)}`, recommend fine-tune trial: `${show(verdict.recommendsBaseSwitchTrial)}`)",
+    "- **Headline:** ${verdict.headline}",
+    "- **Written Reason:** ${verdict.writtenReason}",
+    "",
+    "## Gate 1: Hardware Memory & Bandwidth-Shape Envelope (`128 GB` M4 Max)",
+    "",
+    "- **Architecture:** `${spec.architecture}` (`${show(spec.totalParamsB)}B` total / `${show(spec.activeParamsB)}B` active, `${show(spec.loopPasses)}` loop passes)",
+    "- **Fit Verdict:** `${fit.tier}` (fits: `${show(fit.fits)}`, good bandwidth shape: `${show(fit.goodShape)}`)",
+    "- **Detail:** ${fit.note}",
+    ""
+  ]
+  let d7Lines = [
+    "## Draft `D-7` Naming Envelope (Applies Only If Approved Under `D-3`)",
+    "",
+    "- **Display Name:** `${spec.naming.displayName}`",
+    "- **Repo / Ollama Slug:** `${spec.naming.repoSlug}` / `${spec.naming.ollamaSlug}` (first release: `${spec.naming.firstVersion}`)",
+    "- **Attribution:** ${spec.naming.trademarkNotice}",
+    ""
+  ]
+  join("\n", topLines ++ prefixSection ++ trainSection ++ placementSection ++ d7Lines)
+}

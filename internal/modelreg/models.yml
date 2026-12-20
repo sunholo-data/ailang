@@ -4632,6 +4632,49 @@ models:
       eval_results/onboard_inkling2mini_pi_2026_11_25 and
       onboard_inkling2mini_local_2026_11_24. Not in OS_FILLER_MODELS.
 
+  motoko-local-inkling-2-mini:
+    api_name: "inkling-2-mini:26b-a5b"
+    provider: "ollama"
+    default_thinking: "unknown"  # NOT VERIFIED — reasoning cannot be fully disabled (model card)
+    description: "Inkling 2 Mini 26.4B/3.4B-active looped MoE (NVFP4, ~22GB resident) via motoko_agent on local Ollama — Symbiosis Clause 5 untrained base entry test vs motoko-local-gemma4-12b"
+    env_var: ""
+    agent_cli: "motoko"
+    motoko_profile: "ollama"     # Lean local profile [compaction_ai, context_mode]; identical to motoko-local-gemma4-12b so base model is the only variable
+    agent_model_name: "ollama/inkling-2-mini:26b-a5b"
+    model_family: "inkling-2"
+    max_output_tokens: 32768     # = opencode-inkling-2-mini / pi-inkling-2-mini / motoko-local-gemma4-12b
+    pricing:
+      input_per_1k: 0.0
+      output_per_1k: 0.0
+    budgets:
+      max_tokens_per_bench: 3000000
+      hard_timeout_secs: 3600
+    notes: |
+      Added 2026-12-18 for Symbiosis Mission Clause 5 (D-3 untrained base placement
+      through motoko). Run solo at --parallel 1 under rig.lock via
+      tools/finetune/base_model_entry_gate.sh after re-probing Ollama MLX prefix
+      caching. Attended only — NOT in OS_FILLER_MODELS.
+
+  ollama-inkling-2-mini:
+    api_name: "inkling-2-mini:26b-a5b"
+    provider: "ollama"
+    default_thinking: "unknown"  # NOT VERIFIED — reasoning cannot be fully disabled (model card)
+    description: "Inkling 2 Mini 26.4B/3.4B-active looped MoE (NVFP4) via direct Ollama — Symbiosis Clause 5 standard-mode anchor_v1 sibling"
+    env_var: ""
+    model_family: "inkling-2"
+    max_output_tokens: 32768     # = opencode-inkling-2-mini / pi-inkling-2-mini / motoko-local-inkling-2-mini
+    ttft_timeout: 1800
+    generation_timeout: 1800
+    budgets:
+      max_tokens_per_bench: 3000000
+      hard_timeout_secs: 3600
+    pricing:
+      input_per_1k: 0.0
+      output_per_1k: 0.0
+    notes: |
+      Added 2026-12-18 as the standard-mode anchor_v1 sibling of motoko-local-inkling-2-mini
+      (pairs with ollama-gemma4-12b). Attended only — NOT in OS_FILLER_MODELS.
+
   # ---------------------------------------------------------------------------
   # FINE-TUNE PHASE 0 SIZE LADDER (2026-11-05, m-eval-finetuning-data-pipeline §Phase 0).
   # Primary ladder = Gemma 4 (Mark's default family): E4B -> 12B dense, all MXFP8 on
@@ -4747,6 +4790,29 @@ models:
     pricing:
       input_per_1k: 0.0
       output_per_1k: 0.0
+
+  motoko-local-gemma4-12b:
+    api_name: "gemma4:12b-mxfp8"
+    provider: "ollama"
+    default_thinking: "unknown"  # NOT VERIFIED — do not read this row's token counts as efficiency data
+    description: "Gemma 4 12B dense MXFP8 (untrained base) via motoko_agent on local Ollama — Symbiosis Clause 5 untrained base control vs motoko-local-inkling-2-mini"
+    env_var: ""
+    agent_cli: "motoko"
+    motoko_profile: "ollama"     # Lean local profile [compaction_ai, context_mode]; identical to motoko-local-inkling-2-mini so base model is the only variable
+    agent_model_name: "ollama/gemma4:12b-mxfp8"
+    model_family: "gemma-4"
+    max_output_tokens: 32768     # = motoko-local-inkling-2-mini / motoko-local-qwen3-8-27b
+    budgets:
+      max_tokens_per_bench: 3000000
+      hard_timeout_secs: 3600
+    pricing:
+      input_per_1k: 0.0
+      output_per_1k: 0.0
+    notes: |
+      Added 2026-12-18 as the untrained Gemma 4 12B control arm for Symbiosis
+      Clause 5 (D-3). Uses Motoko's full-context `ollama` profile (NOT `ollama_12b`,
+      which is 16k-only for fine-tuned `ft-compact-v1` models). Attended only —
+      NOT in OS_FILLER_MODELS.
 
   pi-qwen3-5-9b:
     api_name: "qwen3.5:9b-mxfp8"

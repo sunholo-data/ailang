@@ -63,8 +63,10 @@ limitations under the License.
 EOF
   python3 -I tools/finetune/build_model_card.py \
     --variant "$variant" \
+    --release "$VERSION" \
     --diag7-dir "$DIAG7_DIR" \
     --par16k-json "$PAR16K_JSON" \
+    --pin-out "$dir/ailang_12b_version_pin.json" \
     --out "$dir/README.md" >> "$LOG" 2>&1 || die "build_model_card ($variant) failed"
 }
 

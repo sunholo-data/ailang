@@ -1,0 +1,14 @@
+{
+  "pairs": [
+    {"id": "pipeline", "lang": "ailang", "trial": 1, "on_pass": true, "off_pass": false},
+    {"id": "prompt_injection", "lang": "ailang", "trial": 1, "on_pass": false, "off_pass": true}
+  ],
+  "on_pass": 9,
+  "on_total": 12,
+  "off_pass": 9,
+  "off_total": 12,
+  "delta_pp": 0.0,
+  "only_on_passed": 1,
+  "only_off_passed": 1,
+  "unpaired": 0
+}
