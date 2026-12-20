@@ -72,6 +72,16 @@ export func pick(n: int) -> C ! {}
 ensures { result == R }
 { R }
 `, "No instance for Eq"},
+		"open_record_wrong_field_type": {`module m
+export func apr(p: {n: int | r}) -> int
+requires { p.n == "x" }
+{ p.n }
+`, "cannot unify"},
+		"closed_record_missing_field": {`module m
+export func closed(p: {n: int}) -> int
+requires { p.z >= 0 }
+{ p.n }
+`, "TC_REC_001"},
 	}
 	for name, tc := range bad {
 		t.Run(name, func(t *testing.T) {
@@ -103,6 +113,27 @@ type C = R | G deriving (Eq)
 export func pick(n: int) -> C ! {}
 ensures { result == R || result == G }
 { R }
+`,
+		// #2334: open-record parameter contracts must not collide with ρ_empty_N
+		// minted while checking the function's own body.
+		"open_record_contract_2334": `module k7
+export func apr(p: {n: int | r}, f: (int) -> int ! {e}) -> int ! {e}
+  requires { p.n >= 0 }
+  ensures { result >= 0 || true }
+{ f(p.n) }
+export func main() -> () ! {IO} = println(show(apr({n: 3, z: "q"}, \k. k + 1)))
+`,
+		"open_record_both_clauses": `module m
+export func apr(p: {n: int | r}) -> int
+  requires { p.n >= 0 }
+  ensures { p.n >= 0 && result >= p.n }
+{ p.n + 1 }
+`,
+		"two_open_records_contract": `module m
+export func both(p: {n: int | r}, q: {m: int | s}) -> int
+  requires { p.n >= 0 && q.m >= 0 }
+  ensures { result == p.n + q.m }
+{ p.n + q.m }
 `,
 	}
 	for name, src := range good {
