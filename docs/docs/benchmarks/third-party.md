@@ -108,6 +108,8 @@ scoring `2.49×` higher while running `4.4×` cheaper (`$0.68` vs `$3.01`) and `
 We are grateful to both teams for publishing their problems, tests and code. Any error in converting
 them is ours; we would welcome corrections. Please [open an issue](https://github.com/sunholo-data/ailang/issues).
 
+For independent talks, third-party comparisons mentioning AILANG (such as FP Matsuri 2026 and VeraBench), and peer AI-native languages, see [Third-Party Mentions & Related Languages](../references/external-mentions.md).
+
 ## Reproducing
 
 The converter, the check against PyLang's reference solutions, the no-prompt probe and the summariser

@@ -283,6 +283,7 @@ const sidebars = {
             'architecture/adding-operators',
             'architecture/debug-tools',
             'references/index',
+            'references/external-mentions',
             'references/axioms',
             'references/design-lineage',
             'references/philosophical-foundations',
