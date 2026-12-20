@@ -205,12 +205,19 @@ func typeCheckAndLowerModule(
 	// integer-literal restriction (M-SOUND-NUMERIC-LITERALS).
 	typeChecker.SetModuleDeclarationMode(true)
 	typeChecker.SetNumericVariants(true) // #2378: planNumericVariants below
+	var contractParams map[string][]string
+	if len(contractFuncNames(unit.Core)) > 0 {
+		contractParams = extractFuncParams(unit.Core)
+	}
 	for i, decl := range unit.Core.Decls {
 		// InferWithConstraints returns the updated env with new bindings
 		var err error
 		_, moduleTypeEnv, _, _, err = typeChecker.InferWithConstraints(decl, moduleTypeEnv)
 		if err != nil {
 			return nil, fmt.Errorf("type error in %s (decl %d): %w", loader.DeclaredModuleDisplay(modID, unit.Surface), i, err)
+		}
+		if contractParams != nil {
+			propagateDeclContractConstraints(decl, unit.Core, typeChecker, moduleTypeEnv, contractParams)
 		}
 	}
 

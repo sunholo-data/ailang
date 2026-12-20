@@ -458,6 +458,9 @@ type Scheme struct {
 	// settles its accesses before generalising, so exported and cached
 	// schemes never do (unexported, so no codec sees it).
 	fieldAccesses []*fieldAccess
+	// origin: imported module/function aliased by a local let binding (#2377).
+	// Unexported, so no codec or interface sees it.
+	origin *importedOrigin
 }
 
 func (s *Scheme) String() string {

@@ -66,7 +66,11 @@ func (env *InstanceEnv) Add(inst *ClassInstance) error {
 // Lookup finds an instance, including superclass derivation and Eq synthesis
 // for containers (see instances_eq_synth.go)
 func (env *InstanceEnv) Lookup(class string, typ Type) (*ClassInstance, error) {
-	return env.lookup(class, typ, 0)
+	inst, err := env.lookup(class, typ, 0)
+	if missing, ok := err.(*MissingInstanceError); ok {
+		return nil, env.canonicalizeMissing(missing)
+	}
+	return inst, err
 }
 
 // lookup is Lookup at a synthesis depth; depth only grows through synthesizeEq.
@@ -112,6 +116,101 @@ func withoutFreeEffectTails(t Type) Type {
 		sub[name] = &Row{Kind: EffectRow, Labels: map[string]Type{}}
 	}
 	return ApplySubstitution(sub, t)
+}
+
+// isInferVarName reports whether name is a fresh internal inference variable
+// (`α1`, `α3`, ...) minted by InferenceContext.freshTypeVar / freshType.
+func isInferVarName(name string) bool {
+	rest, ok := strings.CutPrefix(name, "α")
+	if !ok || len(rest) == 0 {
+		return false
+	}
+	for i := 0; i < len(rest); i++ {
+		if rest[i] < '0' || rest[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func inferVarDisplayName(i int) string {
+	if i < 26 {
+		return string(rune('a' + i))
+	}
+	return fmt.Sprintf("t%d", i-25)
+}
+
+// inferVarRenameSub builds a substitution renaming every internal inference
+// variable (`α3`, `α4`, ...) in t to clean canonical names (`a`, `b`, ...),
+// preserving author-written type variable names and avoiding collisions with
+// them (#2377). Returns nil when t contains no internal inference variables.
+func inferVarRenameSub(t Type) Substitution {
+	if t == nil {
+		return nil
+	}
+	tvs, _ := generalizableVars(t)
+	if len(tvs) == 0 {
+		return nil
+	}
+	used := make(map[string]bool, len(tvs))
+	hasInfer := false
+	for _, name := range tvs {
+		if isInferVarName(name) {
+			hasInfer = true
+		} else {
+			used[WrittenTypeVarNames(name)] = true
+		}
+	}
+	if !hasInfer {
+		return nil
+	}
+	sub := make(Substitution)
+	next := 0
+	for _, name := range tvs {
+		if !isInferVarName(name) {
+			continue
+		}
+		for {
+			cand := inferVarDisplayName(next)
+			next++
+			if !used[cand] {
+				used[cand] = true
+				sub[name] = &TVar2{Name: cand, Kind: Star}
+				break
+			}
+		}
+	}
+	return sub
+}
+
+// canonicalizeMissing rewrites internal inference variable names (`α3`, `α4`)
+// in a MissingInstanceError and its hint to clean canonical names (`a`, `b`)
+// consistently across both the outer type and any synthesized Eq leaf (#2377).
+func (env *InstanceEnv) canonicalizeMissing(m *MissingInstanceError) *MissingInstanceError {
+	if m == nil {
+		return nil
+	}
+	sub := inferVarRenameSub(m.Type)
+	if len(sub) == 0 {
+		return m
+	}
+	typ := ApplySubstitution(sub, m.Type)
+	if m.leaf == nil {
+		return &MissingInstanceError{
+			Class: m.Class,
+			Type:  typ,
+			Hint:  env.instanceHint(m.Class, typ),
+		}
+	}
+	leaf := ApplySubstitution(sub, m.leaf)
+	leafHint := env.instanceHint("Eq", leaf)
+	return &MissingInstanceError{
+		Class:    m.Class,
+		Type:     typ,
+		Hint:     fmt.Sprintf("Equality on %s needs == on %s, which has none. %s", typ, leaf, leafHint),
+		leaf:     leaf,
+		leafHint: leafHint,
+	}
 }
 
 // actionableInstanceHint returns an AILANG-specific, fix-oriented hint for a missing

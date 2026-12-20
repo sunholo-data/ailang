@@ -60,21 +60,23 @@ import (
 
 // CoreTypeChecker type checks Core AST and produces TypedAST
 type CoreTypeChecker struct {
-	instanceEnv         *InstanceEnv      // Type class instances
-	defaultingConfig    *DefaultingConfig // Numeric defaulting configuration
-	debugMode           bool              // Enable debug output
-	useRecordsV2        bool              // Emit TRecord2 instead of TRecord (AILANG_RECORDS_V2)
-	errors              []error
-	resolvedConstraints map[uint64]*ResolvedConstraint    // NodeID → resolved constraint
-	globalTypes         map[string]*Scheme                // Global types for imports (module.name -> Scheme)
-	instantiations      []Instantiation                   // Track polymorphic instantiations for debugging
-	trackInstantiations bool                              // Whether to track instantiations
-	varCounter          int                               // Counter for generating fresh variable names
-	inferFreshCounter   int                               // M-TVAR-COLLISION-FIX: Persistent counter for InferenceContext freshCounter (prevents TVar name collisions across InferWithConstraints calls)
-	inferRowCounters    rowCounters                       // #2334: Persistent counters for Unifier row vars (ρ_empty_N, ρuN)
-	effectAnnots        map[uint64][]string               // Effect annotations from elaboration (NodeID → effects)
-	effectAnnotsFull    map[uint64][]ast.EffectAnnotation // M-CAPABILITY-BUDGETS: Full effect annotations with budgets
-	contractRefs        contractRefState                  // ContractExtras of references, fixed when their declaration is solved (#2525)
+	instanceEnv              *InstanceEnv      // Type class instances
+	defaultingConfig         *DefaultingConfig // Numeric defaulting configuration
+	debugMode                bool              // Enable debug output
+	useRecordsV2             bool              // Emit TRecord2 instead of TRecord (AILANG_RECORDS_V2)
+	errors                   []error
+	resolvedConstraints      map[uint64]*ResolvedConstraint    // NodeID → resolved constraint
+	globalTypes              map[string]*Scheme                // Global types for imports (module.name -> Scheme)
+	instantiations           []Instantiation                   // Track polymorphic instantiations for debugging
+	trackInstantiations      bool                              // Whether to track instantiations
+	varCounter               int                               // Counter for generating fresh variable names
+	inferFreshCounter        int                               // M-TVAR-COLLISION-FIX: Persistent counter for InferenceContext freshCounter (prevents TVar name collisions across InferWithConstraints calls)
+	inferRowCounters         rowCounters                       // #2334: Persistent counters for Unifier row vars (ρ_empty_N, ρuN)
+	effectAnnots             map[uint64][]string               // Effect annotations from elaboration (NodeID → effects)
+	effectAnnotsFull         map[uint64][]ast.EffectAnnotation // M-CAPABILITY-BUDGETS: Full effect annotations with budgets
+	contractRefs             contractRefState                  // ContractExtras of references, fixed when their declaration is solved (#2525)
+	collectClauseConstraints bool                              // true during InferClauseConstraints (#2337)
+	clauseConstraints        []Constraint                      // pre-defaulting residual constraints from a contract clause (#2337)
 	// declaredLambdaEffects: each annotated lambda's source-declared effect row (by
 	// NodeID), kept before inference overwrites the CoreTI row; the validator checks
 	// the lambda's body against it. M-EFFECT-ROW-SHOW-INTERP (#386), open rows #2325.
@@ -468,6 +470,17 @@ func (tc *CoreTypeChecker) inferWithConstraints(expr core.CoreExpr, env *TypeEnv
 	sub, unsolved, err := tc.solveDeclConstraintsRigid(ctx) // solve (+ #2273's InferWithRigid check), then default
 	if err != nil {
 		return nil, nil, nil, nil, tc.explainNumericFailure(ctx, err) // #2378
+	}
+	if tc.collectClauseConstraints {
+		// Capture non-ground constraints BEFORE top-level defaulting so
+		// Num/Fractional on a rigid parameter (e.g. `requires { x + y == x }`)
+		// is preserved for propagation to the function's scheme (#2337).
+		if _, ng, rerr := tc.partitionAndReduce(unsolved); rerr == nil {
+			tc.clauseConstraints = make([]Constraint, len(ng))
+			for i, cc := range ng {
+				tc.clauseConstraints[i] = Constraint{Class: cc.Class, Type: cc.Type}
+			}
+		}
 	}
 
 	// Apply defaulting to unsolved constraints

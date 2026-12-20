@@ -197,10 +197,14 @@ func (tc *CoreTypeChecker) inferVar(ctx *InferenceContext, v *core.Var) (*typeda
 		tc.noteNumericRef(v.ID(), "", v.Name, v.Span(), scheme)
 		tc.recordForcedUse(scheme)
 		for i, c := range instConstraints {
+			path := fmt.Sprintf("use of %s at %v", v.Name, v.Span())
+			if scheme.origin != nil {
+				path = globalUsePathAt(v.Span(), scheme.origin.module, scheme.origin.name, c.Class)
+			}
 			ctx.addConstraint(ClassConstraint{
 				Class:       c.Class,
 				Type:        c.Type,
-				Path:        []string{fmt.Sprintf("use of %s at %v", v.Name, v.Span())},
+				Path:        []string{path},
 				NodeID:      v.ID(),
 				PolyNumeric: c.Class == "Num" && scheme.Constraints[i].Literal,
 			})

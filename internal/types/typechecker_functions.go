@@ -245,6 +245,7 @@ func (tc *CoreTypeChecker) inferLet(ctx *InferenceContext, let *core.Let) (*type
 	var newEnv *TypeEnv
 	var scheme *Scheme
 	if s, ok := binding.(*Scheme); ok {
+		s.origin = aliasOriginOf(let.Value, ctx.env)
 		scheme = s
 		newEnv = ctx.env.ExtendScheme(let.Name, s)
 	} else {
