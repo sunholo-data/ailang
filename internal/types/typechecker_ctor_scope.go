@@ -37,12 +37,22 @@ func (tc *CoreTypeChecker) checkCtorPatternScope(p *core.ConstructorPattern, scr
 	}
 	path := []string{fmt.Sprintf("constructor pattern %s", name)}
 	if adt, ok := tc.diagnosticCtorTypes[name]; ok {
+		scrutHead, err := tc.scrutineeADTHead(scrutType)
+		if err != nil {
+			return err
+		}
+		scrutADT := ""
+		scrutMod := ""
+		if scrutHead != nil {
+			scrutADT = extractADTName(scrutHead)
+			scrutMod = scrutHead.Module
+		}
 		// adt == "" marks a name defined by two different ADTs across loaded
 		// modules; which one is meant is unknowable here, so accept.
-		if scrutADT := tc.scrutineeADTName(scrutType); adt != "" && scrutADT != "" && scrutADT != adt {
+		if adt != "" && scrutADT != "" && scrutADT != adt {
 			return NewMatchForeignConstructorError(
 				name, adt, scrutADT, writtenAlias(scrutType, scrutADT),
-				tc.lookupADTConstructors(adt), tc.lookupADTConstructors(scrutADT),
+				tc.lookupADTConstructors("", adt), tc.lookupADTConstructors(scrutMod, scrutADT),
 				path,
 			)
 		}
@@ -72,13 +82,16 @@ func (tc *CoreTypeChecker) patternADT(p *core.ConstructorPattern) (TypeRef, bool
 // otherwise the closest known constructor name.
 func (tc *CoreTypeChecker) newUnknownConstructorError(name string, scrutType Type, path []string) *TypeCheckError {
 	var suggestion string
-	if scrutADT := tc.scrutineeADTName(scrutType); scrutADT != "" {
-		if ctors := tc.lookupADTConstructors(scrutADT); len(ctors) > 0 {
-			sort.Strings(ctors)
-			if best := importhint.Closest(name, ctors); best != "" {
-				suggestion = fmt.Sprintf("did you mean '%s'? %s's constructors are: %s", best, scrutADT, strings.Join(ctors, ", "))
-			} else {
-				suggestion = fmt.Sprintf("%s's constructors are: %s", scrutADT, strings.Join(ctors, ", "))
+	if scrutHead, err := tc.scrutineeADTHead(scrutType); err == nil && scrutHead != nil {
+		scrutADT := extractADTName(scrutHead)
+		if scrutADT != "" {
+			if ctors := tc.lookupADTConstructors(scrutHead.Module, scrutADT); len(ctors) > 0 {
+				sort.Strings(ctors)
+				if best := importhint.Closest(name, ctors); best != "" {
+					suggestion = fmt.Sprintf("did you mean '%s'? %s's constructors are: %s", best, scrutADT, strings.Join(ctors, ", "))
+				} else {
+					suggestion = fmt.Sprintf("%s's constructors are: %s", scrutADT, strings.Join(ctors, ", "))
+				}
 			}
 		}
 	}

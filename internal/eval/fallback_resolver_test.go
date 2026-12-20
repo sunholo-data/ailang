@@ -43,11 +43,11 @@ func TestFallbackResolver_PrimarySucceeds(t *testing.T) {
 func TestFallbackResolver_PrimaryFails_SecondarySucceeds(t *testing.T) {
 	primary := &mockResolver{values: map[string]Value{}}
 	secondary := &mockResolver{values: map[string]Value{
-		"$adt.make_Option_Some": &StringValue{Value: "some_factory"},
+		"$adt.make_Option::Some": &StringValue{Value: "some_factory"},
 	}}
 
 	resolver := &FallbackResolver{Primary: primary, Secondary: secondary}
-	val, err := resolver.ResolveValue(core.GlobalRef{Module: "$adt", Name: "make_Option_Some"})
+	val, err := resolver.ResolveValue(core.GlobalRef{Module: "$adt", Name: "make_Option::Some"})
 
 	if err != nil {
 		t.Fatalf("expected fallback success, got: %v", err)
@@ -77,8 +77,8 @@ func TestFallbackResolver_BuiltinsFromPrimary_ConstructorsFromSecondary(t *testi
 		"$builtin._ai_call": &StringValue{Value: "ai_builtin"},
 	}}
 	secondary := &mockResolver{values: map[string]Value{
-		"$adt.make_Option_Some": &StringValue{Value: "some_ctor"},
-		"$adt.make_Option_None": &StringValue{Value: "none_ctor"},
+		"$adt.make_Option::Some": &StringValue{Value: "some_ctor"},
+		"$adt.make_Option::None": &StringValue{Value: "none_ctor"},
 	}}
 
 	resolver := &FallbackResolver{Primary: primary, Secondary: secondary}
@@ -93,7 +93,7 @@ func TestFallbackResolver_BuiltinsFromPrimary_ConstructorsFromSecondary(t *testi
 	}
 
 	// Constructor should fall through to secondary
-	val, err = resolver.ResolveValue(core.GlobalRef{Module: "$adt", Name: "make_Option_Some"})
+	val, err = resolver.ResolveValue(core.GlobalRef{Module: "$adt", Name: "make_Option::Some"})
 	if err != nil {
 		t.Fatalf("constructor lookup failed: %v", err)
 	}

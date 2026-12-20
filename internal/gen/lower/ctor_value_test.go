@@ -21,11 +21,11 @@ func TestLowerExpr_ConstructorAsValue(t *testing.T) {
 		2: pair,
 	})
 
-	if got, ok := LowerExpr(ref(1, "make_Option_None"), cti).(stmt.ADTConstructor); !ok || got.Tag != "None" || len(got.Args) != 0 {
-		t.Fatalf("nullary constructor: got %#v", LowerExpr(ref(1, "make_Option_None"), cti))
+	if got, ok := LowerExpr(ref(1, "make_Option::None"), cti).(stmt.ADTConstructor); !ok || got.Tag != "None" || len(got.Args) != 0 {
+		t.Fatalf("nullary constructor: got %#v", LowerExpr(ref(1, "make_Option::None"), cti))
 	}
 
-	lam, ok := LowerExpr(ref(2, "make_Pair_MkPair"), cti).(stmt.Lambda)
+	lam, ok := LowerExpr(ref(2, "make_Pair::MkPair"), cti).(stmt.Lambda)
 	if !ok {
 		t.Fatalf("binary constructor as a value: got %T, want a lambda", LowerExpr(ref(2, "make_Pair_MkPair"), cti))
 	}
@@ -55,7 +55,7 @@ func TestLower_PreservesADTModuleQualifier(t *testing.T) {
 	})
 	nullary, ok := LowerExpr(&core.VarGlobal{
 		CoreNode: core.CoreNode{NodeID: 1},
-		Ref:      core.GlobalRef{Module: "$adt", Name: "make_T_None@q/a"},
+		Ref:      core.GlobalRef{Module: "$adt", Name: "make_T::None@q/a"},
 	}, cti).(stmt.ADTConstructor)
 	if !ok || nullary.TypeModule != "q/a" || nullary.TypeName != "T" || nullary.Tag != "None" {
 		t.Fatalf("nullary qualified ctor: got %#v", nullary)
@@ -63,7 +63,7 @@ func TestLower_PreservesADTModuleQualifier(t *testing.T) {
 
 	lam, ok := LowerExpr(&core.VarGlobal{
 		CoreNode: core.CoreNode{NodeID: 2},
-		Ref:      core.GlobalRef{Module: "$adt", Name: "make_T_A@q/a"},
+		Ref:      core.GlobalRef{Module: "$adt", Name: "make_T::A@q/a"},
 	}, cti).(stmt.Lambda)
 	if !ok {
 		t.Fatalf("qualified ctor as value: got %T, want Lambda", lam)
@@ -74,7 +74,7 @@ func TestLower_PreservesADTModuleQualifier(t *testing.T) {
 	}
 
 	sat, ok := LowerExpr(&core.App{
-		Func: &core.VarGlobal{Ref: core.GlobalRef{Module: "$adt", Name: "make_T_B@q/b"}},
+		Func: &core.VarGlobal{Ref: core.GlobalRef{Module: "$adt", Name: "make_T::B@q/b"}},
 		Args: []core.CoreExpr{&core.Lit{Kind: core.StringLit, Value: "x"}},
 	}, cti).(stmt.ADTConstructor)
 	if !ok || sat.TypeModule != "q/b" || sat.TypeName != "T" || sat.Tag != "B" {

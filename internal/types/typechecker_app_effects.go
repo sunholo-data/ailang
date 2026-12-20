@@ -187,6 +187,11 @@ func (env *TypeEnv) effectRowsAbove(base *TypeEnv) map[string]bool {
 	if base == nil {
 		return env.FreeEffectRowVars()
 	}
+	if len(env.chainSets().effectRows) == 0 {
+		// Must return a non-nil empty map, not nil: nestedLatentRow uses
+		// owned == nil to distinguish publish time from post-solve (#2314).
+		return make(map[string]bool)
+	}
 	free := make(map[string]bool)
 	env.forEachNonEmptyAbove(base, func(f *TypeEnv) {
 		for v := range f.ownSets().effectRows {
@@ -203,6 +208,9 @@ func (tc *CoreTypeChecker) publishApplicationWithCallee(id uint64, mask []bool, 
 	// arrows still belong to the enclosing binder, including during solver
 	// renaming: publication must re-anchor every tail we can erase.
 	for name := range implicitOwned {
+		if owned == nil {
+			owned = make(map[string]bool, len(implicitOwned))
+		}
 		owned[name] = true
 	}
 	tc.publishApplication(id, mask, row, owned)
@@ -378,8 +386,14 @@ func (record *ApplicationEffects) resolveOwnedTypes(sub Substitution) {
 		for _, fn := range dataArrowsWith(resolved, nil, nil) {
 			if fn.ImplicitEffectContract && !fn.ConcreteEffectContract && fn.EffectRow != nil && fn.EffectRow.Tail != nil {
 				if row := zonkApplicationRow(sub, &Row{Kind: EffectRow, Labels: map[string]Type{}, Tail: fn.EffectRow.Tail}); row != nil && row.Tail != nil {
+					if record.owned == nil {
+						record.owned = make(map[string]bool)
+					}
 					record.owned[row.Tail.Name] = true
 					if !written[row.Tail.Name] {
+						if record.implicitOwned == nil {
+							record.implicitOwned = make(map[string]bool)
+						}
 						record.implicitOwned[row.Tail.Name] = true
 					}
 				}
@@ -389,8 +403,14 @@ func (record *ApplicationEffects) resolveOwnedTypes(sub Substitution) {
 		for name := range freeEffectRowVarsInType(resolved) {
 			row := zonkApplicationRow(sub, &Row{Kind: EffectRow, Labels: map[string]Type{}, Tail: &RowVar{Name: name, Kind: EffectRow}})
 			if row != nil && row.Tail != nil {
+				if record.owned == nil {
+					record.owned = make(map[string]bool)
+				}
 				record.owned[row.Tail.Name] = true
 				if inferred && !written[row.Tail.Name] {
+					if record.implicitOwned == nil {
+						record.implicitOwned = make(map[string]bool)
+					}
 					record.implicitOwned[row.Tail.Name] = true
 				}
 			}

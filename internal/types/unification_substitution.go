@@ -388,6 +388,75 @@ func followVarChain(t Type, sub Substitution) Type {
 	}
 }
 
+// compressVarChains flattens TVar/TVar2 indirection chains in sub in place
+// (α1 -> α2 -> ... -> αk -> T becomes αi -> T for every i along the chain).
+// Effect/record RowVar entries are left untouched because effect-row
+// substitution relies on one-hop resolution. Cycle-safe: a var cycle stops
+// without rewriting the cycle into a self-loop.
+func compressVarChains(sub Substitution) {
+	if len(sub) < 2 {
+		return
+	}
+	var chain []string
+	var seen map[string]bool
+	for k, v := range sub {
+		nextName := varNameOf(v)
+		if nextName == "" {
+			continue
+		}
+		// Only allocate/walk when the target itself is bound in sub (length >= 2).
+		next, ok := sub[nextName]
+		if !ok {
+			continue
+		}
+		chain = chain[:0]
+		chain = append(chain, k, nextName)
+		if seen == nil {
+			seen = map[string]bool{}
+		} else {
+			clear(seen)
+		}
+		seen[k] = true
+		seen[nextName] = true
+		final := next
+		cyclic := false
+		for {
+			nn := varNameOf(final)
+			if nn == "" {
+				break
+			}
+			t, ok := sub[nn]
+			if !ok {
+				break
+			}
+			if seen[nn] {
+				cyclic = true
+				break
+			}
+			seen[nn] = true
+			chain = append(chain, nn)
+			final = t
+		}
+		if cyclic {
+			continue
+		}
+		// Rewrite every intermediate link except the last (which already points to final).
+		for i := 0; i < len(chain)-1; i++ {
+			sub[chain[i]] = final
+		}
+	}
+}
+
+func varNameOf(t Type) string {
+	switch tv := t.(type) {
+	case *TVar:
+		return tv.Name
+	case *TVar2:
+		return tv.Name
+	}
+	return ""
+}
+
 // isLeafType returns true for types that don't contain subtypes needing recursive substitution.
 func isLeafType(t Type) bool {
 	switch t.(type) {

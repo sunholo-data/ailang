@@ -45,9 +45,9 @@ func TestModuleRegistry_UnboundTypeAndTopLevelChecks(t *testing.T) {
 		{"2372 module-level let annotation", "module u/main\nimport u/lib (mk)\nlet x: int = \"s\"\nexport pure func main() -> int = 1\n",
 			[]string{"let annotation x"}},
 		{"2372 let annotation in a body", "module u/main\nexport pure func main() -> int {\n  let xs: [string] = [42];\n  1\n}\n",
-			[]string{"Num[string]"}},
+			[]string{"expected string, got int literal"}},
 		{"2372 letrec annotation", "module u/main\nexport pure func main() -> int {\n  letrec f: (int) -> string = \\n. if n == 0 then 0 else f(n - 1);\n  1\n}\n",
-			[]string{"Num[string]"}},
+			[]string{"expected string, got int literal"}},
 		{"ok: imported, renamed, step-5, later, builtin and variables",
 			"module u/main\nimport u/lib (Row as R, mk)\n" +
 				"export pure func f(r: R) -> float = r.b\n" +

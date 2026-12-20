@@ -193,20 +193,27 @@ func (tc *CoreTypeChecker) checkPattern(pat core.CorePattern, scrutType Type, ct
 				//
 				// #2244: the scrutinee's ADT is read after alias expansion
 				// (nominal_head.go) — `type Hue = Color` is Color.
-				if scrutADT := tc.scrutineeADTName(scrutType); scrutADT != "" && scrutADT != adtTypeName {
-					ctorList := tc.lookupADTConstructors(adtTypeName)
-					scrutList := tc.lookupADTConstructors(scrutADT)
-					err := NewMatchForeignConstructorError(
-						p.Name, adtTypeName, scrutADT, writtenAlias(scrutType, scrutADT),
-						ctorList, scrutList,
-						[]string{fmt.Sprintf("constructor pattern %s", p.Name)},
-					)
-					// #2371: the scrutinee's own type declares the name too
-					// (a library's unimported Maybe.None vs the prelude's).
-					if hint := tc.foreignCtorHint(p.Name, adtTypeName, scrutADT); hint != "" {
-						err.Suggestion = hint
-					}
+				scrutHead, err := tc.scrutineeADTHead(scrutType)
+				if err != nil {
 					return nil, nil, err
+				}
+				if scrutHead != nil {
+					scrutADT := extractADTName(scrutHead)
+					if scrutADT != "" && scrutADT != adtTypeName {
+						ctorList := tc.lookupADTConstructors(adtRef.Module, adtTypeName)
+						scrutList := tc.lookupADTConstructors(scrutHead.Module, scrutADT)
+						err := NewMatchForeignConstructorError(
+							p.Name, adtTypeName, scrutADT, writtenAlias(scrutType, scrutADT),
+							ctorList, scrutList,
+							[]string{fmt.Sprintf("constructor pattern %s", p.Name)},
+						)
+						// #2371: the scrutinee's own type declares the name too
+						// (a library's unimported Maybe.None vs the prelude's).
+						if hint := tc.foreignCtorHint(p.Name, adtTypeName, scrutADT); hint != "" {
+							err.Suggestion = hint
+						}
+						return nil, nil, err
+					}
 				}
 				// M-TAPP-FIX: Check if ADT has type parameters
 				// If so, create TApp with fresh type vars, not just TCon

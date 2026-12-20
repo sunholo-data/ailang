@@ -14,11 +14,12 @@ import (
 
 // writer accumulates formatted output with indentation tracking.
 type writer struct {
-	buf    strings.Builder
-	indent string // the per-level indentation unit (e.g. "  ")
-	depth  int    // current indentation depth
-	atBOL  bool   // true when the cursor is at the beginning of a line
-	col    int    // current column, counted in runes
+	buf            strings.Builder
+	indent         string // the per-level indentation unit (e.g. "  ")
+	depth          int    // current indentation depth
+	atBOL          bool   // true when the cursor is at the beginning of a line
+	col            int    // current column, counted in runes
+	lineHasComment bool   // true once a line comment has been written on the current line
 }
 
 // newWriter creates a writer using the given indentation unit.
@@ -50,6 +51,7 @@ func (w *writer) hardline() {
 	w.buf.WriteByte('\n')
 	w.atBOL = true
 	w.col = 0
+	w.lineHasComment = false
 }
 
 // effectiveCol reports the column the next written rune will occupy. hardline

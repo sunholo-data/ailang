@@ -152,7 +152,7 @@ func RegisterAdtModule(ml *ModuleLinker) {
 
 	// Register factory function for each constructor
 	for _, ctor := range allConstructors {
-		factoryName := fmt.Sprintf("make_%s_%s", ctor.TypeName, ctor.CtorName)
+		factoryName := core.ADTFactoryName("", ctor.TypeName, ctor.CtorName)
 
 		// Build function type: Field1 -> Field2 -> ... -> TypeName
 		var typeScheme *types.Scheme

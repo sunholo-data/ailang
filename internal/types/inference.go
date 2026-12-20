@@ -88,9 +88,12 @@ type InferenceContext struct {
 	// constraints is append-only, so equalities and decided deferred constraints
 	// in constraints[:solvedIdx] are folded into solvedSub once and extended
 	// incrementally on subsequent SolveConstraints calls.
-	solvedSub     Substitution
-	solvedIdx     int
-	solvedPending []*fieldAccess
+	solvedSub        Substitution
+	solvedIdx        int
+	solvedPending    []*fieldAccess
+	classIndices     []int             // indices into constraints that are ClassConstraint
+	classScanIdx     int               // next constraints index to scan for classIndices
+	unsolvedClassBuf []ClassConstraint // scratch buffer reused across SolveConstraints calls (#2361)
 	// extraSub holds disjoint substitutions produced by isolated child contexts
 	// (e.g., split fully-annotated LetRec bindings) so the enclosing declaration
 	// applies them to CoreTI and applicationEffects once at finalization.

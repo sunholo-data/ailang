@@ -209,14 +209,18 @@ func TestStripConstructorPrefix(t *testing.T) {
 		input string
 		want  string
 	}{
-		{"make_Season_LOW_SEASON", "LOW_SEASON"},
-		{"make_AgeClass_CHILD", "CHILD"},
-		{"make_AdmissionDecision_ADMIT", "ADMIT"},
+		{"make_Season::LOW_SEASON", "LOW_SEASON"},
+		{"make_AgeClass::CHILD", "CHILD"},
+		{"make_AdmissionDecision::ADMIT", "ADMIT"},
+		{"make_A_B::C@lib/k", "C"},
+		{"make_A::B_C@lib/k", "B_C"},
+		{"make_T0_0::Ka@probe", "Ka"},
 		{"LOW_SEASON", "LOW_SEASON"},     // Already plain
 		{"admissionFee", "admissionFee"}, // Not a constructor
 		{"make_", "make_"},               // Degenerate
-		{"make_X", "make_X"},             // No second underscore
-		{"make_X_Y", "Y"},                // Minimal valid
+		{"make_X", "make_X"},             // No separator
+		{"make_X::Y", "Y"},               // Minimal valid
+		{"make_X_Y", "make_X_Y"},         // Legacy underscore format rejected
 	}
 	for _, tt := range tests {
 		t.Run(tt.input, func(t *testing.T) {

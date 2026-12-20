@@ -226,6 +226,7 @@ func (p *printer) emitTrailing(owner any, child int) {
 	}
 	for _, c := range p.att.trailing[attKey{owner: owner, index: child}] {
 		p.w.write("  " + commentText(c))
+		p.w.lineHasComment = true
 	}
 }
 
