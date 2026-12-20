@@ -3,17 +3,24 @@ package core
 import "strings"
 
 // ADTModule is the pseudo-module of constructor factories: a constructor use
-// `A(x)` elaborates to App{VarGlobal{$adt.make_T_A}, [x]}.
+// `A(x)` elaborates to App{VarGlobal{$adt.make_T::A@mod}, [x]}.
 const ADTModule = "$adt"
 
+// ADTFactorySeparator separates <Type> and <Ctor> inside a factory name.
+// Neither type names nor constructor names may contain "::", so `A_B.C` and
+// `A.B_C` never collide and types with underscores like `T0_0.Ka` split
+// unambiguously (#2379).
+const ADTFactorySeparator = "::"
+
 // ADTFactoryName names the $adt factory of constructor ctor of the ADT typeName
-// declared in module (M-V1-NOMINAL-TYPE-IDENTITY): "make_<T>_<C>@<module>".
+// declared in module (M-V1-NOMINAL-TYPE-IDENTITY, #2379):
+// "make_<T>::<C>@<module>".
 // Two modules that each declare `type T = A(...)` used to share the factory key
 // make_T_A, so a later import overwrote the earlier one's scheme and the
 // evaluator reported an ambiguous constructor for a correct program. An empty
-// module gives the legacy unqualified "make_<T>_<C>" (hand-built Core in tests).
+// module gives the unqualified "make_<T>::<C>" (hand-built Core in tests).
 func ADTFactoryName(module, typeName, ctor string) string {
-	name := "make_" + typeName + "_" + ctor
+	name := "make_" + typeName + ADTFactorySeparator + ctor
 	if module != "" {
 		name += "@" + module
 	}
@@ -27,9 +34,8 @@ func ADTFactoryKey(module, typeName, ctor string) string {
 }
 
 // SplitADTFactoryModule splits the "@<module>" qualifier off a factory name:
-// "make_T_C@q/a" -> ("make_T_C", "q/a"). A name without one is returned
-// unchanged with module "". Back ends that only need the ADT and constructor
-// names (bytecode lowering, SMT) strip it and keep their own split.
+// "make_T::C@q/a" -> ("make_T::C", "q/a"). A name without one is returned
+// unchanged with module "".
 func SplitADTFactoryModule(name string) (base, module string) {
 	if i := strings.Index(name, "@"); i >= 0 {
 		return name[:i], name[i+1:]
@@ -39,18 +45,18 @@ func SplitADTFactoryModule(name string) (base, module string) {
 
 // ParseADTFactoryName splits a factory name into its declaring module (""
 // when unqualified), ADT name and constructor name. ok is false when name is
-// not of the form make_<T>_<C>[@<module>].
+// not of the form make_<T>::<C>[@<module>].
 func ParseADTFactoryName(name string) (module, typeName, ctor string, ok bool) {
 	if !strings.HasPrefix(name, "make_") {
 		return "", "", "", false
 	}
 	base, module := SplitADTFactoryModule(name)
 	rest := base[len("make_"):]
-	parts := strings.SplitN(rest, "_", 2)
-	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+	typeName, ctor, found := strings.Cut(rest, ADTFactorySeparator)
+	if !found || typeName == "" || ctor == "" || strings.Contains(ctor, ADTFactorySeparator) {
 		return "", "", "", false
 	}
-	return module, parts[0], parts[1], true
+	return module, typeName, ctor, true
 }
 
 // IsADTFactory reports whether ref names a constructor factory.
@@ -63,7 +69,7 @@ func IsADTFactory(ref GlobalRef) bool {
 }
 
 // ADTFactoryDisplayName is a factory name without its module qualifier, for
-// diagnostics and runtime function names: "make_T_C@q/a" -> "make_T_C".
+// diagnostics and runtime function names: "make_T::C@q/a" -> "make_T::C".
 func ADTFactoryDisplayName(name string) string {
 	base, _ := SplitADTFactoryModule(name)
 	return base

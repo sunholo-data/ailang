@@ -98,7 +98,11 @@ import (
 // v19 -> v20 (#2595): core.gob is encoded as flat node tables
 // (cache_core_flat.go) instead of nested gob structs, avoiding O(D^2)
 // encBuffer copies on deep ANF Let chains. v19 blobs must miss.
-const cacheKeyVersion = "v20"
+// v20 -> v21 (#2379): ADT constructor factory names changed from
+// make_<T>_<C>[@<module>] to make_<T>::<C>[@<module>] so underscores in type
+// and constructor names cannot collide or mis-split. v20 core.gob entries hold
+// old factory names and must miss.
+const cacheKeyVersion = "v21"
 
 // CacheFormatVersion is cacheKeyVersion, for code outside the package that
 // writes or reads a compile-cache manifest (tests seeding one), so a bump

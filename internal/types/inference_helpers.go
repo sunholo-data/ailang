@@ -260,16 +260,20 @@ func (ctx *InferenceContext) SolveConstraints() (Substitution, []ClassConstraint
 		ctx.solvedSub = make(Substitution)
 		ctx.solvedIdx = 0
 		ctx.solvedPending = nil
+		ctx.classIndices = ctx.classIndices[:0]
+		ctx.classScanIdx = 0
 	}
 
 	var sub Substitution
 	needWork := ctx.solvedIdx < len(ctx.constraints) || (ctx.settleFieldAccesses && len(ctx.solvedPending) > 0)
 	if !needWork {
-		sub = cloneSubstitution(ctx.solvedSub)
+		sub = ctx.solvedSub
 		ctx.pendingAccesses = ctx.solvedPending
 	} else {
-		// Work on a copy so a unification error never corrupts cached state.
-		sub = cloneSubstitution(ctx.solvedSub)
+		// Extend solvedSub in place on the happy path to avoid O(N^2) map cloning
+		// on deep let chains (#2361). Any error or fresh row-variable mint resets
+		// the cache so a subsequent retry never observes partially mutated state.
+		sub = ctx.solvedSub
 
 		// Track whether RowUnifier mints any fresh ρu variables during this
 		// solve. Fresh ρu names can escape into generalized let-binding types;
@@ -281,6 +285,14 @@ func (ctx *InferenceContext) SolveConstraints() (Substitution, []ClassConstraint
 			beforeRowFresh = ctx.unifier.rowUnifier.freshCounter
 		}
 
+		resetCache := func() {
+			ctx.solvedSub = nil
+			ctx.solvedIdx = 0
+			ctx.solvedPending = nil
+			ctx.classIndices = ctx.classIndices[:0]
+			ctx.classScanIdx = 0
+		}
+
 		// Phase 1: Solve only the newly appended equality constraints and field
 		// accesses since the last successful solve.
 		var newPending []*fieldAccess
@@ -288,6 +300,7 @@ func (ctx *InferenceContext) SolveConstraints() (Substitution, []ClassConstraint
 		if ctx.solvedIdx < len(ctx.constraints) {
 			sub, newPending, err = ctx.solveEqualitiesPending(sub, ctx.constraints[ctx.solvedIdx:])
 			if err != nil {
+				resetCache()
 				return nil, nil, err
 			}
 		}
@@ -301,6 +314,7 @@ func (ctx *InferenceContext) SolveConstraints() (Substitution, []ClassConstraint
 			if len(ctx.solvedPending) > 0 && ctx.solvedIdx < len(ctx.constraints) {
 				sub, pending, err = ctx.retryFieldAccesses(sub, pending)
 				if err != nil {
+					resetCache()
 					return nil, nil, err
 				}
 			}
@@ -311,8 +325,13 @@ func (ctx *InferenceContext) SolveConstraints() (Substitution, []ClassConstraint
 		// (ambiguous_ctor.go, field_access_deferred.go).
 		sub, err = ctx.solveDeferred(sub, pending)
 		if err != nil {
+			resetCache()
 			return nil, nil, err
 		}
+
+		// Path-compress TVar/TVar2 chains so subsequent followVarChain and
+		// safeSubstitute lookups run in O(1) instead of O(depth) (#2361).
+		compressVarChains(sub)
 
 		afterRowFresh := 0
 		if ctx.unifier != nil && ctx.unifier.rowUnifier != nil {
@@ -324,31 +343,42 @@ func (ctx *InferenceContext) SolveConstraints() (Substitution, []ClassConstraint
 		// resolveCtorChoices were already unified into sub, so advancing
 		// solvedIdx to len(ctx.constraints) skips re-unifying them.
 		if afterRowFresh == beforeRowFresh {
-			ctx.solvedSub = cloneSubstitution(sub)
+			ctx.solvedSub = sub
 			ctx.solvedIdx = len(ctx.constraints)
 			ctx.solvedPending = ctx.pendingAccesses
+		} else {
+			resetCache()
 		}
 	}
 
 	// Merge disjoint child-context substitutions (from split annotated LetRecs)
-	// into the returned substitution without polluting solvedSub.
+	// into a copy so solvedSub is never mutated.
 	if len(ctx.extraSub) > 0 {
+		merged := cloneSubstitution(sub)
 		for k, v := range ctx.extraSub {
-			if _, exists := sub[k]; !exists {
-				sub[k] = v
+			if _, exists := merged[k]; !exists {
+				merged[k] = v
 			}
 		}
+		sub = merged
 	}
 
-	// Phase 2: Apply final substitution to all class constraints
-	unsolvedClass := []ClassConstraint{}
-	for _, c := range ctx.constraints {
-		if constraint, ok := c.(ClassConstraint); ok {
-			// Apply the complete substitution from Phase 1
-			constraint.Type = ApplySubstitution(sub, constraint.Type)
-			unsolvedClass = append(unsolvedClass, constraint)
+	// Phase 2: Apply final substitution to all class constraints.
+	for i := ctx.classScanIdx; i < len(ctx.constraints); i++ {
+		if _, ok := ctx.constraints[i].(ClassConstraint); ok {
+			ctx.classIndices = append(ctx.classIndices, i)
 		}
 	}
+	ctx.classScanIdx = len(ctx.constraints)
+	unsolvedClass := ctx.unsolvedClassBuf[:0]
+	for _, idx := range ctx.classIndices {
+		constraint := ctx.constraints[idx].(ClassConstraint)
+		if hasConstraintVar(constraint.Type) {
+			constraint.Type = ApplySubstitution(sub, constraint.Type)
+		}
+		unsolvedClass = append(unsolvedClass, constraint)
+	}
+	ctx.unsolvedClassBuf = unsolvedClass
 
 	return sub, unsolvedClass, nil
 }

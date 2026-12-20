@@ -394,6 +394,7 @@ func (e *Elaborator) GetSurfaceSpan(nodeID uint64) (ast.Pos, bool) {
 type binding struct {
 	Name  string
 	Value core.CoreExpr
+	node  *core.Let // existing unshared $tmp Let node to relink in wrapWithBindings
 }
 
 // makeNode creates a new CoreNode with unique ID
@@ -453,12 +454,78 @@ func (e *Elaborator) normalizeToAtomic(expr ast.Expr) (core.CoreExpr, []binding,
 	return varRef, allBindings, nil
 }
 
+// normalizeToAtomicChain is the zero-slice counterpart to normalizeToAtomic for
+// binary operators: it returns an atomic expression plus the head and tail of
+// any unshared elaborator-temporary Let chain that must wrap it (#2361).
+func (e *Elaborator) normalizeToAtomicChain(expr ast.Expr) (core.CoreExpr, *core.Let, *core.Let, error) {
+	normalized, err := e.normalize(expr)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if core.IsAtomic(normalized) {
+		return normalized, nil, nil, nil
+	}
+	head, tail, flattenedValue := extractLetChain(normalized)
+	freshName := e.freshVar()
+	last := &core.Let{
+		CoreNode: e.makeNode(flattenedValue.Span()),
+		Name:     freshName,
+		Value:    flattenedValue,
+	}
+	if head == nil {
+		head, tail = last, last
+	} else {
+		tail.Body = last
+		tail = last
+	}
+	varRef := &core.Var{
+		CoreNode: e.makeNode(expr.Position()),
+		Name:     freshName,
+	}
+	return varRef, head, tail, nil
+}
+
+// extractLetChain detaches the leading elaborator-temporary Let chain without
+// allocating a slice (#2361). Returns (head, tail, rest); head/tail are nil
+// when expr does not start with an elaborator temporary Let.
+func extractLetChain(expr core.CoreExpr) (head, tail *core.Let, rest core.CoreExpr) {
+	current := expr
+	for {
+		letExpr, ok := current.(*core.Let)
+		if !ok || !isElaboratorTemp(letExpr.Name) {
+			return head, tail, current
+		}
+		if head == nil {
+			head = letExpr
+		}
+		tail = letExpr
+		current = letExpr.Body
+	}
+}
+
+func appendLetChains(h1, t1, h2, t2 *core.Let, body core.CoreExpr) core.CoreExpr {
+	if h2 != nil {
+		t2.Body = body
+		body = h2
+	}
+	if h1 != nil {
+		t1.Body = body
+		body = h1
+	}
+	return body
+}
+
 // wrapWithBindings wraps expression with let bindings
 func (e *Elaborator) wrapWithBindings(expr core.CoreExpr, bindings []binding) core.CoreExpr {
 	result := expr
 	// Apply bindings in reverse order (innermost first)
 	for i := len(bindings) - 1; i >= 0; i-- {
 		bind := bindings[i]
+		if bind.node != nil {
+			bind.node.Body = result
+			result = bind.node
+			continue
+		}
 		result = &core.Let{
 			CoreNode: e.makeNode(bind.Value.Span()),
 			Name:     bind.Name,
@@ -501,6 +568,7 @@ func extractLetBindings(expr core.CoreExpr) ([]binding, core.CoreExpr) {
 		bindings = append(bindings, binding{
 			Name:  letExpr.Name,
 			Value: letExpr.Value,
+			node:  letExpr,
 		})
 
 		// Continue with the body

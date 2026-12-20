@@ -56,6 +56,9 @@ func (tc *CoreTypeChecker) defaultAmbiguitiesKeeping(
 	for _, c := range constraints {
 		collectConstraintVars(c.Type, constraintVars)
 	}
+	if len(constraintVars) == 0 {
+		return make(Substitution), monotype, constraints, nil
+	}
 
 	monotypeVars := make(map[string]bool)
 	collectFreeTypeVars(monotype, monotypeVars)
@@ -300,6 +303,47 @@ func (tc *CoreTypeChecker) pickDefault(classes map[string]bool) (Type, error) {
 		// This maintains spec compliance: only default within a single family
 		return nil, fmt.Errorf("mixed constraints require type annotation")
 	}
+}
+
+// hasConstraintVars reports whether any constraint contains a type variable,
+// without allocating a set (#2361).
+func hasConstraintVars(constraints []ClassConstraint) bool {
+	for _, c := range constraints {
+		if hasConstraintVar(c.Type) {
+			return true
+		}
+	}
+	return false
+}
+
+func hasConstraintVar(t Type) bool {
+	switch typ := t.(type) {
+	case *TVar, *TVar2:
+		return true
+	case *TApp:
+		if hasConstraintVar(typ.Constructor) {
+			return true
+		}
+		for _, arg := range typ.Args {
+			if hasConstraintVar(arg) {
+				return true
+			}
+		}
+	case *TFunc2:
+		for _, p := range typ.Params {
+			if hasConstraintVar(p) {
+				return true
+			}
+		}
+		return hasConstraintVar(typ.Return)
+	case *TRecord:
+		for _, fieldType := range typ.Fields {
+			if hasConstraintVar(fieldType) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // Helper functions for defaulting

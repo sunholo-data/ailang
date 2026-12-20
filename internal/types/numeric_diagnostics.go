@@ -99,14 +99,35 @@ func (tc *CoreTypeChecker) singleValue(ctx *InferenceContext, let *core.Let, sub
 // numericVarsOf returns the variables of t that a Num-class constraint of ctx
 // ranges over (an expansive let's numeric variables).
 func numericVarsOf(ctx *InferenceContext, sub Substitution, t Type) map[string]bool {
+	if len(ctx.qualifiedConstraints) == 0 {
+		return nil
+	}
 	inType := freeTypeVars(t)
-	out := map[string]bool{}
+	if len(inType) == 0 {
+		return nil
+	}
+	var out map[string]bool
+	var visited, active map[Type]bool
 	for _, c := range ctx.qualifiedConstraints {
 		if c.Class != "Num" && c.Class != "Fractional" {
 			continue
 		}
-		for v := range freeTypeVars(ApplySubstitution(sub, c.Type)) {
+		if visited == nil {
+			visited = make(map[Type]bool)
+			active = make(map[Type]bool)
+		}
+		var vars map[string]bool
+		if len(sub) == 0 {
+			vars = freeTypeVars(c.Type)
+		} else {
+			vars = make(map[string]bool)
+			collectVarsUnderSub(c.Type, sub, vars, visited, active)
+		}
+		for v := range vars {
 			if inType[v] {
+				if out == nil {
+					out = map[string]bool{}
+				}
 				out[v] = true
 			}
 		}

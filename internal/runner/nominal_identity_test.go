@@ -61,6 +61,33 @@ func TestNominalIdentity_RunsOnBothEngines(t *testing.T) {
 				"q/main.ail": "module q/main\nimport std/io (println)\nimport q/a as A\nimport q/b as B\nexport func main() -> () ! {IO} = println(\"${show(A.get(A.mk()))},${B.get(B.mk())},${show(A.getNested([A.mkN(2)]))}\")\n",
 			},
 		},
+		{
+			name: "issue2379 underscore boundary collision A_B.C vs A.B_C", entry: "lib/main.ail", want: "3:p4\n", strict: true,
+			files: map[string]string{
+				"lib/k.ail": "module lib/k\n" +
+					"export type A_B = C({x: int, y: int}) | Z1\n" +
+					"export type A = B_C({p: string}) | Z2\n" +
+					"export pure func mk1(i: int) -> A_B = C({x: i, y: i + 1})\n" +
+					"export pure func mk2(i: int) -> A = B_C({p: \"p${show(i)}\"})\n" +
+					"export pure func d1(v: A_B) -> int = match v { C(r) => r.x + r.y, Z1 => 0 }\n" +
+					"export pure func d2(v: A) -> string = match v { B_C(r) => r.p, Z2 => \"z\" }\n",
+				"lib/main.ail": "module lib/main\n" +
+					"import std/io (println)\n" +
+					"import lib/k (mk1, mk2, d1, d2)\n" +
+					"export func main() -> () ! {IO} = println(\"${show(d1(mk1(1)))}:${d2(mk2(4))}\")\n",
+			},
+		},
+		{
+			name: "issue2379 underscore in type name T0_0", entry: "probe.ail", want: "[4, 0]\n", strict: true,
+			files: map[string]string{
+				"probe.ail": "module probe\n" +
+					"import std/io (println)\n" +
+					"type T0_0 = Ka(int) | Kb\n" +
+					"pure func f(t: T0_0) -> int = match t { Ka(n) => n, Kb => 0 }\n" +
+					"export pure func summary() -> string = show([f(Ka(4)), f(Kb)])\n" +
+					"export func main() -> () ! {IO} = println(summary())\n",
+			},
+		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

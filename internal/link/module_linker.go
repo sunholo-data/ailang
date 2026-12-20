@@ -97,7 +97,7 @@ func (ml *ModuleLinker) BuildGlobalEnv(imports []*ast.ImportDecl) (GlobalEnv, *L
 							env[sym] = &ImportedSym{
 								Ref: core.GlobalRef{
 									Module: "$adt",
-									Name:   fmt.Sprintf("make_%s_%s", ctor.TypeName, ctor.CtorName),
+									Name:   core.ADTFactoryName("", ctor.TypeName, ctor.CtorName),
 								},
 								Type:   nil, // Constructor types are handled specially
 								Purity: true,

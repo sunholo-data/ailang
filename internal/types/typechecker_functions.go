@@ -198,7 +198,11 @@ func (tc *CoreTypeChecker) inferLet(ctx *InferenceContext, let *core.Let) (*type
 	guardTypeSize(valueType, letBindingWhat(let.Name), let.Span())
 
 	// Apply defaulting at this generalization boundary
-	defaultingSub, defaultedType, defaultedConstraints, err := tc.defaultAmbiguitiesKeeping(valueType, unsolvedConstraints, ctx.envOwnedVars(sub, ctx.env), tc.declResultOnlyVars(ctx, let, sub, unsolvedConstraints, valueType))
+	var keep map[string]bool
+	if tc.defaultingConfig.Enabled && hasConstraintVars(unsolvedConstraints) {
+		keep = ctx.envOwnedVars(sub, ctx.env)
+	}
+	defaultingSub, defaultedType, defaultedConstraints, err := tc.defaultAmbiguitiesKeeping(valueType, unsolvedConstraints, keep, tc.declResultOnlyVars(ctx, let, sub, unsolvedConstraints, valueType))
 	if err != nil {
 		return nil, ctx.env, fmt.Errorf("defaulting failed for let binding %s: %w", let.Name, err)
 	}
@@ -212,8 +216,10 @@ func (tc *CoreTypeChecker) inferLet(ctx *InferenceContext, let *core.Let) (*type
 	// Generalize if value is syntactic value (value restriction)
 	var binding interface{}
 	if isCoreValue(let.Value) {
-		// After defaulting, only non-ground constraints should remain for generalization
-		nonGroundConstraints := []ClassConstraint{}
+		// After defaulting, only non-ground constraints should remain for generalization.
+		// Reuse defaultedConstraints' backing array (fresh per SolveConstraints call)
+		// to avoid O(N^2) append-doubling allocations on deep chains (#2361).
+		nonGroundConstraints := defaultedConstraints[:0]
 		for _, c := range defaultedConstraints {
 			if !constraintIsGround(c) {
 				nonGroundConstraints = append(nonGroundConstraints, c)
@@ -485,21 +491,15 @@ func (tc *CoreTypeChecker) generalizeWithConstraints(typ Type, effects *Row, con
 	// Instantiate a different order every run, #2076). The environment side below
 	// is built from the same traversal (free_vars.go).
 	typeFreeVars, typeFreeRecordRows := generalizableVars(typ)
+	typeFreeEffectRows := freeEffectRowVarsInType(typ)
+	if len(typeFreeVars) == 0 && len(typeFreeRecordRows) == 0 && len(typeFreeEffectRows) == 0 {
+		// Nothing to generalize: skip environment free-var scans and substitution (#2361).
+		return &Scheme{TypeVars: []string{}, RowVars: []string{}, Constraints: schemeConstraintsFor(constraints, nil), Type: typ}
+	}
 
 	// Compute the vars introduced by binders inside this declaration:
 	// free in the current env but NOT in the declaration's base env.
-	var withhold map[string]bool
-	if baseEnvFreeVars != nil && currentEnv != nil {
-		withhold = make(map[string]bool)
-		for v := range currentEnv.ownedVars().types {
-			if !baseEnvFreeVars[v] {
-				withhold[v] = true
-			}
-		}
-		for v := range currentEnv.FreeTypeVarsAbove(baseEnv) {
-			withhold[v] = true
-		}
-	}
+	withhold := withholdTypeVars(currentEnv, baseEnv, baseEnvFreeVars)
 
 	// M-EFFECT-ROW-SHOW-INTERP (#386) Section B: generalize every free EffectRow
 	// variable of the WHOLE type (outer + nested callback effect rows, rows
@@ -540,7 +540,7 @@ func (tc *CoreTypeChecker) generalizeWithConstraints(typ Type, effects *Row, con
 	}
 
 	generalizedRowVars := []string{}
-	for v := range freeEffectRowVarsInType(typ) {
+	for v := range typeFreeEffectRows {
 		if envFreeRowVars[v] || ownedUnderSub[v] {
 			// Free in the environment (owned by an enclosing binder) — withhold.
 			continue

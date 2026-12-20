@@ -314,9 +314,20 @@ func composeSubstitutions(s1, s2 Substitution) Substitution {
 
 // applySubstitutionToTyped applies substitution to typed nodes
 func (tc *CoreTypeChecker) applySubstitutionToTyped(sub Substitution, node typedast.TypedNode) typedast.TypedNode {
+	if len(sub) == 0 || node == nil {
+		return node
+	}
+	// Share one visited map across the entire TypedNode tree so deep nested
+	// types referenced by consecutive ANF bindings are substituted once (#2361).
+	visited := getTypeTypeMap()
+	defer putTypeTypeMap(visited)
+	return tc.applySubstitutionToTypedVisited(sub, node, visited)
+}
+
+func (tc *CoreTypeChecker) applySubstitutionToTypedVisited(sub Substitution, node typedast.TypedNode, visited map[Type]Type) typedast.TypedNode {
 	// Apply substitution to the type in the node
 	if typ, ok := node.GetType().(Type); ok {
-		substitutedType := ApplySubstitution(sub, typ)
+		substitutedType := safeSubstitute(typ, sub, visited)
 
 		// We need to update the type in the node
 		// Since TypedNode is an interface, we need to handle each concrete type
@@ -330,24 +341,24 @@ func (tc *CoreTypeChecker) applySubstitutionToTyped(sub Substitution, node typed
 		case *typedast.TypedLambda:
 			n.Type = substitutedType
 			// Recursively apply to body
-			n.Body = tc.applySubstitutionToTyped(sub, n.Body)
+			n.Body = tc.applySubstitutionToTypedVisited(sub, n.Body, visited)
 			return n
 		case *typedast.TypedLet:
 			n.Type = substitutedType
 			// Recursively apply to value and body
-			n.Value = tc.applySubstitutionToTyped(sub, n.Value)
-			n.Body = tc.applySubstitutionToTyped(sub, n.Body)
+			n.Value = tc.applySubstitutionToTypedVisited(sub, n.Value, visited)
+			n.Body = tc.applySubstitutionToTypedVisited(sub, n.Body, visited)
 			return n
 		case *typedast.TypedBinOp:
 			n.Type = substitutedType
-			n.Left = tc.applySubstitutionToTyped(sub, n.Left)
-			n.Right = tc.applySubstitutionToTyped(sub, n.Right)
+			n.Left = tc.applySubstitutionToTypedVisited(sub, n.Left, visited)
+			n.Right = tc.applySubstitutionToTypedVisited(sub, n.Right, visited)
 			return n
 		case *typedast.TypedApp:
 			n.Type = substitutedType
-			n.Func = tc.applySubstitutionToTyped(sub, n.Func)
+			n.Func = tc.applySubstitutionToTypedVisited(sub, n.Func, visited)
 			for i, arg := range n.Args {
-				n.Args[i] = tc.applySubstitutionToTyped(sub, arg)
+				n.Args[i] = tc.applySubstitutionToTypedVisited(sub, arg, visited)
 			}
 			return n
 		// Add more cases as needed

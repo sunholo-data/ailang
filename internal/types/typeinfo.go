@@ -99,18 +99,40 @@ func NewCoreTypeInfo() CoreTypeInfo {
 // Note: Substitutions may form chains (e.g., α37 → α38 → float).
 // We repeatedly apply the substitution until we reach a fixed point to fully resolve chains.
 func (cti CoreTypeInfo) ApplySubstitution(sub Substitution) {
+	if len(sub) == 0 || len(cti) == 0 {
+		return
+	}
+	// Share a single visited map across all entries so shared nested types
+	// (e.g. deep records or list chains) are walked and copied once instead
+	// of O(depth^2) times (#2361).
+	visited := getTypeTypeMap()
+	defer putTypeTypeMap(visited)
+	var changed []uint64
 	for nodeID, typ := range cti {
-		// Apply substitution repeatedly until no more changes (resolve chains)
-		prev := typ
-		for {
-			next := ApplySubstitution(sub, prev)
-			// Check if we reached a fixed point
-			if typesIdentical(next, prev) {
-				break
-			}
-			prev = next
+		next := safeSubstitute(typ, sub, visited)
+		if next != typ {
+			cti[nodeID] = next
+			changed = append(changed, nodeID)
 		}
-		cti[nodeID] = prev
+	}
+	// Resolve any remaining multi-hop effect rows (the only case a single
+	// safeSubstitute pass can leave un-resolved) using a shared check map.
+	if len(changed) == 0 {
+		return
+	}
+	for len(changed) > 0 {
+		check := getTypeTypeMap()
+		stillChanged := changed[:0]
+		for _, nodeID := range changed {
+			prev := cti[nodeID]
+			next := safeSubstitute(prev, sub, check)
+			if next != prev && !typesIdentical(next, prev) {
+				cti[nodeID] = next
+				stillChanged = append(stillChanged, nodeID)
+			}
+		}
+		putTypeTypeMap(check)
+		changed = stillChanged
 	}
 }
 

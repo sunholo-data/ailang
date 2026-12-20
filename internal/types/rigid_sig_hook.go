@@ -136,19 +136,38 @@ func (ctx *InferenceContext) pushRigidGroup(letrec *core.LetRec) func() {
 // base environment own, under sub: exactly the variables generalization
 // withholds (generalizeWithConstraints), so defaulting at an inner `let` leaves
 // them to the enclosing binding. Empty for a top-level binding (env is the base).
-func (ctx *InferenceContext) envOwnedVars(sub Substitution, env *TypeEnv) map[string]bool {
-	if env == nil || ctx.baseEnvFreeVars == nil {
+// withholdTypeVars returns the type variables owned by env above baseEnv (and
+// not already free in baseEnv). May return env's cached map directly when
+// baseEnvFreeVars is empty; callers must treat the result as read-only.
+func withholdTypeVars(env, baseEnv *TypeEnv, baseEnvFreeVars map[string]bool) map[string]bool {
+	if env == nil || baseEnvFreeVars == nil {
 		return nil
 	}
+	if baseEnv != nil && env.chainSets() == baseEnv.chainSets() {
+		return nil
+	}
+	envTypes := env.ownedVars().types
+	if len(baseEnvFreeVars) == 0 {
+		if len(envTypes) == 0 {
+			return nil
+		}
+		return envTypes
+	}
 	owned := make(map[string]bool)
-	for v := range env.ownedVars().types {
-		if !ctx.baseEnvFreeVars[v] {
+	for v := range envTypes {
+		if !baseEnvFreeVars[v] {
 			owned[v] = true
 		}
 	}
-	for v := range env.FreeTypeVarsAbove(ctx.baseEnv) {
-		owned[v] = true
+	env.collectFreeTypeVarsAbove(baseEnv, owned)
+	if len(owned) == 0 {
+		return nil
 	}
+	return owned
+}
+
+func (ctx *InferenceContext) envOwnedVars(sub Substitution, env *TypeEnv) map[string]bool {
+	owned := withholdTypeVars(env, ctx.baseEnv, ctx.baseEnvFreeVars)
 	if len(owned) == 0 {
 		return nil
 	}

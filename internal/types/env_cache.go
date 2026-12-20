@@ -111,10 +111,22 @@ func (env *TypeEnv) chainSets() *envVarSets {
 	}
 	chain := parent // a frame of closed schemes adds nothing: share the parent's sets
 	if !own.empty() {
+		types := parent.types
+		if len(own.types) > 0 {
+			types = unionVarSets(parent.types, own.types)
+		}
+		rows := parent.rows
+		if len(own.rows) > 0 {
+			rows = unionVarSets(parent.rows, own.rows)
+		}
+		effectRows := parent.effectRows
+		if len(own.effectRows) > 0 {
+			effectRows = unionVarSets(parent.effectRows, own.effectRows)
+		}
 		chain = &envVarSets{
-			types:      unionVarSets(parent.types, own.types),
-			rows:       unionVarSets(parent.rows, own.rows),
-			effectRows: unionVarSets(parent.effectRows, own.effectRows),
+			types:      types,
+			rows:       rows,
+			effectRows: effectRows,
 			stamp:      envStamp.Add(1),
 			origin:     env,
 		}
@@ -230,6 +242,41 @@ func (env *TypeEnv) forEachNonEmptyAbove(base *TypeEnv, fn func(*TypeEnv)) bool 
 	return true
 }
 
+// collectFreeTypeVarsAbove adds the type vars free in frames between env
+// (inclusive) and base (exclusive) directly into out without allocating an
+// intermediate slice or map (#2361).
+func (env *TypeEnv) collectFreeTypeVarsAbove(base *TypeEnv, out map[string]bool) {
+	if env == nil || base == nil {
+		return
+	}
+	baseChain := base.chainSets()
+	if env.chainSets() == baseChain {
+		return
+	}
+	for e := env; e != base; {
+		if e == nil {
+			return
+		}
+		c := e.chainSets()
+		if c == baseChain {
+			// Verify base is actually an ancestor of e before accepting.
+			for p := e; p != base; p = p.parent {
+				if p == nil {
+					return
+				}
+			}
+			break
+		}
+		if c.origin == nil {
+			return
+		}
+		for v := range c.origin.ownSets().types {
+			out[v] = true
+		}
+		e = c.origin.parent
+	}
+}
+
 // recordRowsToWithhold returns the row variables that generalisation must not
 // quantify as record rows, by the rules generalizeWithConstraints applies to
 // type variables: every row free in a frame env pushed above base (an
@@ -244,7 +291,7 @@ func (env *TypeEnv) recordRowsToWithhold(base *TypeEnv) map[string]bool {
 	}
 	envChain := env.chainSets()
 	baseChain := base.chainSets()
-	if envChain == baseChain {
+	if envChain == baseChain || (len(envChain.rows) == 0 && len(baseChain.rows) == 0) {
 		return nil
 	}
 	out := make(map[string]bool)

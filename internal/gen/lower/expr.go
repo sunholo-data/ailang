@@ -33,7 +33,7 @@ func lowerExpr(e core.CoreExpr, cti types.CoreTypeInfo) stmt.Expr {
 		// ordinal (see internal/bytecode/compiler/collections.go:compileADTConstructor).
 		// See M-BYTECODE-MULTIMODULE M3.
 		if e.Ref.Module == "$adt" {
-			if mod, typ, tag, ok := parseADTFactoryName(e.Ref.Name); ok {
+			if mod, typ, tag, ok := core.ParseADTFactoryName(e.Ref.Name); ok {
 				if ft, isFn := cti[e.ID()].(*types.TFunc2); isFn && len(ft.Params) > 0 {
 					return ctorAsFunction(mod, typ, tag, ft)
 				}
@@ -238,10 +238,10 @@ func lowerApp(e *core.App, cti types.CoreTypeInfo) stmt.Expr {
 		}
 	}
 
-	// Saturated ADT constructor calls: $adt.make_Type_Tag[@module](args...) →
+	// Saturated ADT constructor calls: $adt.make_<Type>::<Tag>[@module](args...) →
 	// stmt.ADTConstructor{TypeModule, TypeName, Tag, Args}. M-BYTECODE-MULTIMODULE M3.
 	if vg, ok := e.Func.(*core.VarGlobal); ok && vg.Ref.Module == "$adt" {
-		if mod, typ, tag, ok := parseADTFactoryName(vg.Ref.Name); ok {
+		if mod, typ, tag, ok := core.ParseADTFactoryName(vg.Ref.Name); ok {
 			args := make([]stmt.Expr, len(e.Args))
 			for i, a := range e.Args {
 				args[i] = lowerExpr(a, cti)
@@ -331,40 +331,6 @@ func recordTypeName(cti types.CoreTypeInfo, e core.CoreExpr) string {
 		return con.Name
 	}
 	return ""
-}
-
-// parseADTFactoryName splits a `$adt.make_Type_Tag[@module]` factory name into
-// its (module, typeName, ctorName) components. The elaborator builds these names
-// with `core.ADTFactoryName(module, typeName, ctorName)` in
-// internal/elaborate/expr_calls.go. We split on the LAST underscore of the base
-// name because type names may themselves contain underscores (user-defined
-// ADTs), while constructor names are single identifiers by the parser's rules.
-//
-// Returns (module, typeName, ctorName, ok). If the string doesn't match the
-// expected shape, returns ok=false and callers fall through to the generic
-// GlobalRef path (which will fail loudly in the compiler — the correct behavior,
-// since an unrecognized $adt ref is a bug upstream).
-func parseADTFactoryName(name string) (string, string, string, bool) {
-	// M-V1-NOMINAL-TYPE-IDENTITY (#2260): preserve the "@<module>" qualifier so
-	// two modules declaring same-named ADTs stay distinct in the bytecode compiler.
-	name, mod := core.SplitADTFactoryModule(name)
-	const prefix = "make_"
-	if len(name) <= len(prefix) || name[:len(prefix)] != prefix {
-		return "", "", "", false
-	}
-	rest := name[len(prefix):]
-	// Find the LAST underscore so multi-word type names still round-trip.
-	lastUS := -1
-	for i := len(rest) - 1; i >= 0; i-- {
-		if rest[i] == '_' {
-			lastUS = i
-			break
-		}
-	}
-	if lastUS <= 0 || lastUS == len(rest)-1 {
-		return "", "", "", false
-	}
-	return mod, rest[:lastUS], rest[lastUS+1:], true
 }
 
 func lowerBinOp(e *core.BinOp, cti types.CoreTypeInfo) stmt.Expr {
