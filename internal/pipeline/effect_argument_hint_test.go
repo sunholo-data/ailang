@@ -45,7 +45,7 @@ export func main() -> () ! {IO} {
 		{"a pure function into an IO parameter is not blamed on the argument", `pure func inc(x: int) -> int = x + 1
 func run(f: int -> int ! {IO}, x: int) -> int ! {IO} = f(x)
 export func main() -> () ! {IO} = println(show(run(inc, 1)))`,
-			[]string{"failed to unify parameter 0"}, []string{"takes a pure function", "performs {IO}"}},
+			[]string{"failed to unify parameter 1"}, []string{"takes a pure function", "performs {IO}"}},
 		{"a non-effect failure keeps the collision note", `import std/list (map)
 export func main() -> () ! {IO} = println(show(map(\x. x + 1, "abc")))`,
 			[]string{"also exported by"}, []string{"takes a pure function"}},

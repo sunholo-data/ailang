@@ -219,7 +219,7 @@ func runCheckWithContext(ctx context.Context, cfg pipeline.Config, src pipeline.
 				Errors:     errs,
 			})
 		} else {
-			fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
+			fmt.Fprintf(os.Stderr, "%s: %s\n", red("Error"), formatErrorWithSourceExcerpt(err, filename, src.Code))
 		}
 		os.Exit(1)
 	}
@@ -245,7 +245,7 @@ func runCheckWithContext(ctx context.Context, cfg pipeline.Config, src pipeline.
 			})
 		} else {
 			for _, e := range result.Errors {
-				fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), e)
+				fmt.Fprintf(os.Stderr, "%s: %s\n", red("Error"), formatErrorWithSourceExcerpt(e, filename, src.Code))
 			}
 		}
 		os.Exit(1)

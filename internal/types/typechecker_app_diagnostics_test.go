@@ -27,7 +27,7 @@ func TestApplicationDiagnosticNames(t *testing.T) {
 			if err == nil {
 				t.Fatal("swapped arguments accepted")
 			}
-			for _, want := range []string{"application of lookup", "swapped.ail:6:3", "failed to unify parameter 0"} {
+			for _, want := range []string{"application of lookup", "swapped.ail:6:3", "failed to unify parameter 1"} {
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("diagnostic %q missing %q", err, want)
 				}
@@ -75,5 +75,30 @@ func TestApplicationDiagnosticCollisionHint(t *testing.T) {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("diagnostic %q missing %q", err, want)
 		}
+	}
+}
+
+func TestApplicationDiagnosticOneBasedParam(t *testing.T) {
+	tc := NewCoreTypeChecker()
+	ctx := NewInferenceContext()
+	addFn := &TFunc2{Params: []Type{TInt, TInt}, Return: TInt, EffectRow: EmptyEffectRow()}
+	ctx.env.BindType("add", addFn)
+	app := &core.App{
+		CoreNode: core.CoreNode{CoreSpan: ast.Pos{File: "bad2.ail", Line: 4, Column: 19}},
+		Func:     &core.Var{Name: "add"},
+		Args:     []core.CoreExpr{&core.Lit{Kind: core.IntLit, Value: int64(1)}, &core.Lit{Kind: core.StringLit, Value: "two"}},
+	}
+	_, _, err := tc.inferApp(ctx, app)
+	if err == nil {
+		t.Fatal("expected unification error for add(1, \"two\")")
+	}
+	msg := err.Error()
+	for _, want := range []string{"application of add", "bad2.ail:4:19", "failed to unify parameter 2", "cannot unify type constructors"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("diagnostic %q missing %q", msg, want)
+		}
+	}
+	if strings.Contains(msg, "parameter 1") {
+		t.Errorf("diagnostic %q still uses zero-based parameter numbering", msg)
 	}
 }

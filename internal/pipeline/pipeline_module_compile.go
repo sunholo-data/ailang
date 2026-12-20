@@ -214,7 +214,7 @@ func typeCheckAndLowerModule(
 		var err error
 		_, moduleTypeEnv, _, _, err = typeChecker.InferWithConstraints(decl, moduleTypeEnv)
 		if err != nil {
-			return nil, fmt.Errorf("type error in %s (decl %d): %w", loader.DeclaredModuleDisplay(modID, unit.Surface), i, err)
+			return nil, fmt.Errorf("type error in %s (%s): %w", loader.DeclaredModuleDisplay(modID, unit.Surface), declErrorLabel(decl, i), err)
 		}
 		if contractParams != nil {
 			propagateDeclContractConstraints(decl, unit.Core, typeChecker, moduleTypeEnv, contractParams)

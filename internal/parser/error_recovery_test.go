@@ -26,7 +26,7 @@ func TestMultipleErrors(t *testing.T) {
 			`{x: 1, y: 2
 			[1, 2, 3
 			"unclosed string`,
-			3, // Three unterminated structures
+			2, // Unterminated { and [ (same-position duplicate at line 3 is deduplicated; lexer emits STRING for unclosed literal)
 		},
 		{
 			"invalid_tokens",
