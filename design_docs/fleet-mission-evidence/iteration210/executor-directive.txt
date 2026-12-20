@@ -1,0 +1,29 @@
+MISSION-ROLE: executor
+
+You are the sprint-executor for fleet-mission iteration 210 (unattended; no human present). Do NOT run `ailang messages`. NO git write operations at all (no add, commit, stash, checkout, reset, restore, branch, push, rebase, rm via git). The controller commits.
+
+Working directory: the mission exec slot you were started in (`-C`), branch `fleet/i210-agy-directive-boundary` at origin/dev 80447e000.
+
+## Your job
+Implement the plan at `/Users/voightkampff/.ailang/state/fleet-iter210/plan.md` (a copy is also at `.fleet_i210_plan.md` in your working directory — do NOT include that copy in the change; delete it at the end with plain `rm`). The plan is binding: its file list, exact code, test arms, recipe text, fragment, gates, and mutation proofs. Work test-first as the plan orders it (M1: fixtures + `tools/launchd/test_agy_directive.sh` → witness red → `tools/launchd/lib/agy-directive.sh` → green; M2: `make/test.mk` registration, `tools/launchd/test_agy_lane.sh` arm 6 witnessed red before the recipe edit, then the `.claude/skills/mission-control/resources/gate-3-route.md` edit, then `changelogs/unreleased/2026-12-20-agy-directive-boundary.md`).
+
+The tickets: `soft-deny:agy-executor-read_file` and `soft-deny:agy-executor-write_file` (stapledon iterations 193/194): agy (Google Antigravity CLI via `ailang exec agy`) soft-denies any tool call outside {workspace, its route `$TMPDIR`, Go caches} and that one refusal ends the whole run as a failure; the two stapledon directives invited exactly such paths. The plan adds a lint + boundary preamble and wires the recipe to them.
+
+## Scope (nothing else may change)
+`tools/launchd/lib/agy-directive.sh` (new), `tools/launchd/test_agy_directive.sh` (new), the fixture files the plan names under `tools/launchd/`, `tools/launchd/test_agy_lane.sh`, `make/test.mk`, `.claude/skills/mission-control/resources/gate-3-route.md`, `changelogs/unreleased/2026-12-20-agy-directive-boundary.md`. Never edit `.agents/**` (your sandbox cannot write it; the CONTROLLER runs `tools/launchd/sync-agents-skills.sh` afterwards — `test_agents_skills_sync.sh` reporting drift in your run is EXPECTED and is not yours to fix). No changes under `internal/`, `cmd/`, `.github/`, mission env files, or the driver `tools/launchd/mission-control.sh`.
+
+## If the plan is wrong
+Where a plan hunk does not apply or a stated expected result differs from what you measure, a different number is a FINDING to report, not a pin to edit. Fix within scope only when the plan's intent is clear, and list every deviation with its reason.
+
+## Gates (run each exactly; record command, rc, pass counts, wall time)
+1. `/bin/bash -n` on every new/edited script.
+2. `env -i HOME="$HOME" PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" /bin/bash tools/launchd/test_agy_directive.sh` (plan expects 19 passed, 0 failed).
+3. `env -i HOME="$HOME" PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" /bin/bash tools/launchd/test_agy_lane.sh` (plan expects 7 PASS + ALL PASS).
+4. The plan's fixture replay and offline recipe proof sections.
+5. Every mutation in the plan's "Mutation proofs" section: run each against a mutated COPY under `.fleet_i210/` (never mutate the real file in place), confirm the named arm FAILS, and report killed/survived per mutation.
+6. `make test-launchd-drivers > .fleet_i210/after.log 2>&1; echo rc=$?` then report every FAIL suite by name with its diagnostic. In-sandbox results are UNINFORMATIVE for socket/network-touching suites; report them as such, do not "fix" them. The controller re-runs this gate outside the sandbox.
+
+Keep all scratch under `.fleet_i210/` (the controller excludes it). Do not end your turn announcing a wait: if you background anything, poll its output file inside a bounded `date +%s` loop; nothing will re-invoke you.
+
+## Final message
+Files changed (with line counts), arms added, each gate's command/rc/counts/wall time, mutations killed/survived, deviations from the plan with reasons, and any finding.

@@ -1831,3 +1831,73 @@ A human answer to a parked item makes that item the pick. Rows 87 and 90 tie on 
 - Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. Planner and executor ran on their codex recipes and the evaluator on the Agent tool, as the resolver and the pin rule direct. The designer was not needed. No role was unspawnable and no fallback was used.
 - Driver routing note verbatim: (empty).
 - Cost: metered $0. Codex (ChatGPT) and Anthropic subscriptions only.
+
+## 210 — 2026-12-20 — `soft-deny:agy-executor-read_file` + `soft-deny:agy-executor-write_file` LANDED and resolved: #2850 → `546751490` adds `tools/launchd/lib/agy-directive.sh` (`lint` / `preamble`) and wires it into the Gate-3 agy recipe, so a directive can no longer send agy outside its workspace, route `$TMPDIR` and Go caches unnoticed; D01–D23, done-gate dry runs rc 0 (independent judge sonnet PASS 86 / round 2 PASS 88, 0 blocking) [HARNESS]
+
+**Pick**: rows 97 and 98, the only open tickets at Gate 1 (stapledon 193 and 194, same lane, same cause), taken as one item. Iteration 209's **Next** was re-measured: (1) row 97 open, plus row 98 filed 21:26Z; (2) D-FLEET-57 still OPEN; (3) D-FLEET-56 still OPEN (default B); (4) the hook residual is not a ticket. Classified mechanical, not policy (HD-2a): it validates directives after lane selection and moves no chain, lane, ration or billing guard.
+
+**Preflight / observe**:
+- Armed; gh `sunholo-voight-kampff`; billing CLEAN.
+- Skill drift: `resources/gate-3-route.md` differs between the resolved symlink target (main checkout `~/dev/sunholo-data/ailang`, 86 behind) and origin/dev. The pin copy equals origin, so this fire followed origin (rule (c)); the other 13 files match.
+- Directives: 0 allowlisted in 15 comments on #2759 (no watermark file, whole issue read). Self-notices: 0 crash, 0 transcript (control 852:10 ok).
+- Dev at `80447e000` (19 check-runs, none red; CI and Build-and-Release success). No open fleet PR.
+- Codex probes rc 0 for `gpt-6.3-astra` and `gpt-6.2-sol`; google bucket 40% of a 71.7% pace line; routing note empty.
+
+**Did**:
+- Diagnosis from agy's own transcripts ([gates](fleet-mission-evidence/iteration210/controller-gates.md)): 193 refused `read_file` on the MAIN clone's `runtime/cache/registry/.../history.ail` (workspace `-iter193`); 194 refused `write_file` on `/private/tmp/i194-ll21/A/checkpoint.md`, which its directive had allowed.
+- Five probes on the live lane ([verbatim](fleet-mission-evidence/iteration210/agy-boundary-probes.md), $0.26 subscription): a shell read of `~/.ailang/cache/registry` and a shell `ls` of the stapledon `runtime/bin` both fail `Operation not permitted`; file write and read in `$TMPDIR` both work; a file read of the registry cache is soft-denied (control). So the shell is no workaround.
+- Planner, codex `gpt-6.3-astra` in the plan slot ([plan](fleet-mission-evidence/iteration210/plan.md)): lint + preamble, an exit-code contract (0/3/2), `--allow-exec` for exact execute-only spellings, recipe text, 19 arms, 20 mutants. Its "7 base failures" were sandbox artifacts: outside the sandbox the base was 67/67.
+- Executor, codex `gpt-6.2-sol` in the exec slot ([report](fleet-mission-evidence/iteration210/executor-report.md)): test-first witnesses (0/19 → 19/19; lane arm 6 red before the recipe edit), 20/20 mutants killed. The sandbox refused the `.agents` write, so the controller synced the mirror.
+- Controller gates outside the sandbox: suites 19/0 and 7/7, sync 7/0, `make test-launchd-drivers` 67/68. The one failure, `test_mission_kill_tree.sh`, is a deadline arm: 3/3 alone. Lint replay on both real directives: rc 3 with the exact offending paths. Commit `c1ce6e963`, PR #2850.
+- Judge round 1 (sonnet, judge slot; [report](fleet-mission-evidence/iteration210/judge.md)): PASS 86, RESOLVE 60%, 0 blocking. Of 18 mutants of its own, M9 and M12 survived. F1 (`../` escapes) and F5 (`go env` download noise) also raised.
+- Follow-up, codex `gpt-6.2-sol` ([report](fleet-mission-evidence/iteration210/executor-report-2.md)): D20 (M12), D21 (M9), D22/D23 (`../` resolved from the workspace) and `GOTOOLCHAIN=local`. Each new arm was mutation-proven. Commit `46f91e973`; suites 23/0.
+- Judge round 2 (sonnet, fresh judge slot; [report](fleet-mission-evidence/iteration210/judge2.md)): PASS 88, RESOLVE 78%. F1, F3 and F5 CLOSED; F2, F4 and F6 open-acceptable; new N-A–N-D non-blocking.
+- PR #2850: 6/6 required green on `46f91e973` ([ci](fleet-mission-evidence/iteration210/ci-pr2850.txt)); CI `launchd drivers (bash 3.2)` green. Squash-merged as `546751490`, with an empty diff against the judged head.
+- Done-gate dry runs ([dry-runs](fleet-mission-evidence/iteration210/dry-runs.txt)): both rc 0 `DRY RUN ok`, under `MISSION_PROFILE=fleet` with a synthetic HOME, pinned to `546751490`. Degraded `codex:bogus` → `claude:claude-sonnet-5-5`.
+- Resolved both tickets with `--sha 546751490` (1 occurrence each, reply to stapledon).
+- Dev at `546751490` ([ci](fleet-mission-evidence/iteration210/ci-dev-5467514.txt)): 6/6 green (test, lint, build, checks, race-core, launchd drivers bash 3.2).
+
+**Ruled out**:
+- "Use the shell for outside reads", the controller's first draft of the preamble: probes A and E refute it, so the preamble says the shell is sandboxed too.
+- The planner's "7 inherited base failures": all were sandbox artifacts; outside the sandbox the base was `run-suites: all 67 suites passed`.
+- Attributing `test_mission_kill_tree.sh` (both full runs) and `test_motoko_connection_probe.sh` (second run) to this change. No changed file touches either. kill_tree passed 5/5 alone, and the motoko probe reports itself "host too slow … instrument failure, not a verdict" under load. CI's launchd job ran all 68 suites green.
+- Triage and symbiosis as dry-run profiles this fire: triage idle-exited at its digest check before the dry-run point, and symbiosis has no profile (it fell to V1's kill switch). The charter's synthetic-HOME fleet form was used instead.
+
+**Retro lane**:
+- Friction (instance 1): the agy recipe's soft-deny diagnosis ("refused a shell command its allowlist lacks") was wrong, and stale since the D3 posture change. It is fixed in this landing, not as a separate skill edit.
+- Friction (instance 2; instance 1 was iteration 209's codex `.agents` refusal): a codex role's in-sandbox `make test-launchd-drivers` reports socket/ps-dependent suites as failures. The planner turned that into "7 base failures" and wrote an expectation from it. The directive already says in-sandbox gate verdicts are not evidence; the cost was a wrong number in the plan, caught by the controller's out-of-sandbox base run. Noted; no skill gap (the rule exists).
+- Friction (instance 1): no idle armed sibling had a usable dry-run path (triage idle-exit, symbiosis unprofiled), so the synthetic-HOME fallback ran. It is documented in the charter. Noted.
+- Friction (instance 1): `mission_routing_models_check.sh --entry 210` flagged the word "ChatGPT" in the cost line as an unlisted OpenAI model. It is a substring false positive, and entry 209 trips it identically. I reworded the line; noted, no fix this fire.
+- No skill edit this iteration: no other gap has two recorded frictions.
+
+**Progress**:
+- Clause 1 UNMEASURED.
+- Clause 2: row 97 filed 12-19 17:51Z and resolved 12-20 03:18Z (9.5 h); row 98 filed 21:26Z (5.9 h).
+- Clause 3 MET.
+- Clause 4 unchanged (D-FLEET-56).
+- Clause 5: both passed the done-gate.
+- Goal unmoved (harness work by charter).
+
+**Validation**: darwin/arm64, /bin/bash 3.2.57. Before the record commit: `mission_decisions.sh --check` (56 rows), `go test ./internal/mission/ -run Canonical`, the stamp regex, and the STATUS rotation assertions (charter 540 → 537 = +22 stamp +1 row −26 moved; archive gained `ITERATION 207`, control `ITERATION 206` present; queue rows 95–98 present). Also the secret scan on every staged file.
+
+**Landing**: build PR [#2850](https://github.com/sunholo-data/ailang/pull/2850) → `546751490`. This record goes on `fleet/i210-record`.
+
+**Next**:
+1. 0 open tickets. With no new filing, the next fire exits idle.
+2. D-FLEET-57 once answered ("A done" or "B").
+3. D-FLEET-56 once answered.
+4. Known residuals (not tickets, so not admissible): the agy lint is a recipe step, not a driver gate, and the executor-side read grant is outside Authority. The spawn-pin hook cannot see `--generator` (from 209).
+
+**Routing evidence**: base=`80447e0003ab98f0b0ca08c92b6c7e94e7245746`@2026-12-20T01:59:11Z (Gate 1; exec-slot base re-read, no drift); record gate4 base=`546751490f8bd2b6b3047cfd9fae2ba427dd4c88`@2026-12-20T03:20:28Z.
+- Controller `claude:claude-opus-5-5` (session; tok: not reported).
+- Designer: resolver `recipe claude:claude-opus-5-5 declared:provider-pin`. **Not spawned**: no design doc was warranted for a recipe + helper fix, and the plan carries the design (precedent 196, 207, 209). Rotation pointer unchanged.
+- Planner: resolver `agent-tool opus fail-closed:no-doc`, while the role pin is `codex:gpt-6.3-astra`. Per role-spawn-routing §2(a) it was routed to the pin under the codex recipe: probe rc 0, 1 run in the plan slot (rc 0, 143,031 tok).
+- Executor: resolver `recipe codex:gpt-6.2-sol declared:provider-pin`. Probe rc 0; 2 runs in the exec slot (rc 0, 100,081 tok; follow-up rc 0, 46,934 tok).
+- Evaluator: resolver `agent-tool sonnet declared:alias-pin`. The executor is codex, so there was no collision. Agent tool `model=sonnet`, `MISSION-ROLE: evaluator`, foreground, own judge slots, 2 spawns:
+  - Round 1: 71,326 tok, 10 tool calls, 146 s.
+  - Round 2: 54,524 tok, 5 tool calls, 93 s.
+- Measurement probes: `agy:gemini-4-neon-high`, 5 runs, $0.26 list-price-equivalent (google subscription bucket). These are not a role.
+- Judge independence: cross-vendor. The judge is Anthropic sonnet; the plan came from OpenAI astra and the code from OpenAI sol. The judge was not given the controller's verdict, and round 2 got round 1's report as context only.
+- Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. Planner and executor ran on their codex recipes and the evaluator on the Agent tool, as the resolver and the pin rule direct. The designer was not needed. No role was unspawnable and no fallback was used.
+- Driver routing note verbatim: (empty).
+- Cost: metered $0. Codex (OpenAI subscription), Anthropic and Google subscriptions only.
