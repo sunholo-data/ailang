@@ -217,10 +217,10 @@ func indexSymbolsByName(syms []protocol.DocumentSymbol) map[string]protocol.Docu
 	return out
 }
 
-// TestDocumentSymbolADTConstructorRanges is the SEMAPRAX Review XII
-// regression test: `type Choice = Ready | Done` previously reported Ready
-// at columns [20, 25) ("| Don") because the parser anchors the first
-// nullary variant's Pos on the following `|`.
+// TestDocumentSymbolADTConstructorRanges verifies that
+// `type Choice = Ready | Done` reports exact constructor ranges (previously
+// Ready was reported at columns [20, 25) ("| Don") because the parser anchors
+// the first nullary variant's Pos on the following `|`).
 func TestDocumentSymbolADTConstructorRanges(t *testing.T) {
 	t.Parallel()
 	const src = "type Choice = Ready | Done\n"

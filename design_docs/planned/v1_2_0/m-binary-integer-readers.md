@@ -5,7 +5,7 @@
 **Priority**: P3 (the issue-sweep triage of #2592 says KEEP-ORPHAN (P3); a measured stdlib gap, nothing is broken without it)
 **Estimated**: 2–3 days (5 h Go implementation + unit tests, 4 h std wrappers + parity tests + runnable example, 4 h gates and docs; doubled from the first guess, per house convention)
 **Dependencies**: None hard. Follows the D4 conventions of [M-NUMERICS-VEC-ARRAY-INGEST](../implemented/v0_47_0/m-numerics-vec-array-ingest.md) (implemented): width-in-the-name, `Result` for bulk decode, Err naming byte counts.
-**Source**: issue [#2592](https://github.com/sunholo-data/ailang/issues/2592) (stapledons_godot, also compared in SEMAPRAX Review VII; tracker: [ai-language-landscape.md](../ai-language-landscape.md), entry "Packed and strided integer binary readers", 2026-12-20). Triage: `design_docs/planned/issue-sweep/2026-12-15.md` row 2592 — "No planned doc for int/strided decode" (verified, V2).
+**Source**: issue [#2592](https://github.com/sunholo-data/ailang/issues/2592) (stapledons_godot; tracker: [ai-language-landscape.md](../ai-language-landscape.md), entry "Packed and strided integer binary readers", 2026-12-20). Triage: `design_docs/planned/issue-sweep/2026-12-15.md` row 2592 — "No planned doc for int/strided decode" (verified, V2).
 **Quorum**: trigger 1 does not fire — all Design Freeze items below are resolved in this doc. `ailang design-quorum` is optional per the design-doc-creator skill; the sprint-planner may run it cheaply before planning.
 
 ## Problem Statement
@@ -398,7 +398,7 @@ The auto-search (SimHash + neural) returned no genuinely related doc — its top
 - [M-NUMERICS-VEC-ARRAY-INGEST](../implemented/v0_47_0/m-numerics-vec-array-ingest.md) (implemented v0.47.0) — the float codecs this doc extends; D4 "width in the name" and the `Result`-with-count error convention
 - [M-BYTES-TOINTS-BYTEAT](../implemented/v0_21_0/m-bytes-toints-byteAt.md) (implemented v0.21.x) — `byteAt`'s `Option[int]` bounds convention, which the scalar readers inherit
 - [M-FIRST-CLASS-BITWISE-OPS](../implemented/v1_1_0/m-first-class-bitwise-ops.md) (implemented v1.1.0) — the adapted-builtin cost analysis and the measure-then-port-native precedent; also the doc that mentions the same consumer (stapledons_godot)
-- [ai-language-landscape.md](../ai-language-landscape.md) — the tracker entry (2026-12-20) that routed this doc from SEMAPRAX Review VII / the gap audit
+- [ai-language-landscape.md](../ai-language-landscape.md) — the tracker entry (2026-12-20) that routed this doc from the open-issue gap audit
 - [issue-sweep 2026-12-15](issue-sweep/2026-12-15.md) row 2592 — the triage that held #2592 as KEEP-ORPHAN pending exactly this doc
 
 ## References
