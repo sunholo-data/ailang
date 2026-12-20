@@ -155,6 +155,87 @@ func registerTrigonometry() {
 		},
 		[]string{"math", "log10", "logarithm"})
 
+	// Hyperbolic and numerically stable exponential/log functions (#2613)
+	registerTrigFuncSince("_math_sinh", mathx.Sinh, "v1.2.0",
+		"Compute hyperbolic sine",
+		[]ParamDoc{{Name: "x", Description: "Float value"}},
+		"Hyperbolic sine of x",
+		[]Example{
+			{Code: "sinh(0.0)", Description: "Returns 0.0"},
+			{Code: "sinh(1.0)", Description: "Returns ~1.1752"},
+		},
+		[]string{"math", "hyperbolic", "sinh"})
+
+	registerTrigFuncSince("_math_cosh", mathx.Cosh, "v1.2.0",
+		"Compute hyperbolic cosine",
+		[]ParamDoc{{Name: "x", Description: "Float value"}},
+		"Hyperbolic cosine of x",
+		[]Example{
+			{Code: "cosh(0.0)", Description: "Returns 1.0"},
+			{Code: "cosh(1.0)", Description: "Returns ~1.5431"},
+		},
+		[]string{"math", "hyperbolic", "cosh"})
+
+	registerTrigFuncSince("_math_tanh", mathx.Tanh, "v1.2.0",
+		"Compute hyperbolic tangent",
+		[]ParamDoc{{Name: "x", Description: "Float value"}},
+		"Hyperbolic tangent of x in range [-1, 1]",
+		[]Example{
+			{Code: "tanh(0.0)", Description: "Returns 0.0"},
+			{Code: "tanh(1.0)", Description: "Returns ~0.7616"},
+		},
+		[]string{"math", "hyperbolic", "tanh"})
+
+	registerTrigFuncSince("_math_asinh", mathx.Asinh, "v1.2.0",
+		"Compute inverse hyperbolic sine",
+		[]ParamDoc{{Name: "x", Description: "Any float value"}},
+		"Inverse hyperbolic sine of x",
+		[]Example{
+			{Code: "asinh(0.0)", Description: "Returns 0.0"},
+			{Code: "asinh(sinh(1.0))", Description: "Returns 1.0"},
+		},
+		[]string{"math", "hyperbolic", "asinh", "inverse"})
+
+	registerTrigFuncSince("_math_acosh", mathx.Acosh, "v1.2.0",
+		"Compute inverse hyperbolic cosine",
+		[]ParamDoc{{Name: "x", Description: "Float value >= 1.0"}},
+		"Inverse hyperbolic cosine of x (NaN if x < 1)",
+		[]Example{
+			{Code: "acosh(1.0)", Description: "Returns 0.0"},
+			{Code: "acosh(cosh(1.0))", Description: "Returns 1.0"},
+		},
+		[]string{"math", "hyperbolic", "acosh", "inverse"})
+
+	registerTrigFuncSince("_math_atanh", mathx.Atanh, "v1.2.0",
+		"Compute inverse hyperbolic tangent",
+		[]ParamDoc{{Name: "x", Description: "Float value in range (-1, 1)"}},
+		"Inverse hyperbolic tangent of x (±Inf at ±1, NaN outside [-1, 1])",
+		[]Example{
+			{Code: "atanh(0.0)", Description: "Returns 0.0"},
+			{Code: "atanh(tanh(0.5))", Description: "Returns 0.5"},
+		},
+		[]string{"math", "hyperbolic", "atanh", "inverse"})
+
+	registerTrigFuncSince("_math_expm1", mathx.Expm1, "v1.2.0",
+		"Compute e^x - 1 accurately for x near zero",
+		[]ParamDoc{{Name: "x", Description: "Exponent value"}},
+		"e^x - 1",
+		[]Example{
+			{Code: "expm1(0.0)", Description: "Returns 0.0"},
+			{Code: "expm1(1e-10)", Description: "Returns ~1e-10 without catastrophic cancellation"},
+		},
+		[]string{"math", "exp", "expm1", "exponential"})
+
+	registerTrigFuncSince("_math_log1p", mathx.Log1p, "v1.2.0",
+		"Compute natural logarithm of 1 + x accurately for x near zero",
+		[]ParamDoc{{Name: "x", Description: "Float value > -1.0"}},
+		"ln(1 + x) (-Inf at -1, NaN if x < -1)",
+		[]Example{
+			{Code: "log1p(0.0)", Description: "Returns 0.0"},
+			{Code: "log1p(1e-10)", Description: "Returns ~1e-10 without catastrophic cancellation"},
+		},
+		[]string{"math", "log", "log1p", "logarithm"})
+
 	// floor: float -> float
 	registerTrigFunc("_math_floor", math.Floor,
 		"Round down to nearest integer",
@@ -307,8 +388,13 @@ func registerTrigonometry() {
 	}
 }
 
-// registerTrigFunc registers a unary float->float math function
+// registerTrigFunc registers a unary float->float math function (Since v0.5.10).
 func registerTrigFunc(name string, fn func(float64) float64, desc string, params []ParamDoc, returns string, examples []Example, tags []string) {
+	registerTrigFuncSince(name, fn, "v0.5.10", desc, params, returns, examples, tags)
+}
+
+// registerTrigFuncSince registers a unary float->float math function with an explicit Since version.
+func registerTrigFuncSince(name string, fn func(float64) float64, since, desc string, params []ParamDoc, returns string, examples []Example, tags []string) {
 	impl := func(ctx *effects.EffContext, args []eval.Value) (eval.Value, error) {
 		a, ok := args[0].(*eval.FloatValue)
 		if !ok {
@@ -332,7 +418,7 @@ func registerTrigFunc(name string, fn func(float64) float64, desc string, params
 			Params:      params,
 			Returns:     returns,
 			Examples:    examples,
-			Since:       "v0.5.10",
+			Since:       since,
 			Stability:   StabilityStable,
 			Tags:        tags,
 			Category:    "math",

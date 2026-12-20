@@ -14,6 +14,7 @@ import (
 
 func init() {
 	registerAICallSpeech()
+	registerAICallSpeechWithUsage()
 }
 
 func registerAICallSpeech() {
@@ -75,4 +76,62 @@ func aiCallSpeechImpl(ctx *effects.EffContext, args []eval.Value) (eval.Value, e
 		return nil, err
 	}
 	return effects.Call(ctx, "AI", "callSpeech", args)
+}
+
+func speechCallResultRecordType(T *types.Builder) types.Type {
+	return T.Record(
+		types.Field("pcm", T.Bytes()),
+		types.Field("input_tokens", T.Int()),
+		types.Field("output_tokens", T.Int()),
+		types.Field("model", T.String()),
+		types.Field("voice", T.String()),
+	)
+}
+
+func registerAICallSpeechWithUsage() {
+	err := RegisterEffectBuiltin(BuiltinSpec{
+		Module:  "std/ai",
+		Name:    "_ai_call_speech_with_usage",
+		NumArgs: 4, // text, voice, style, options
+		Effect:  "AI",
+		Type:    makeAICallSpeechWithUsageType,
+		Impl:    aiCallSpeechWithUsageImpl,
+		Metadata: &BuiltinMetadata{
+			Description: "Text-to-speech returning Result[SpeechCallResult, AIError] with PCM audio, token usage, model, and voice",
+			LongDesc: `Same audio format, options, and error semantics as _ai_call_speech, but returns
+Ok({ pcm, input_tokens, output_tokens, model, voice }) so callers can meter TTS
+token usage and record which model/voice synthesized the audio. Providers or
+fixtures without usage metadata report 0 for input_tokens and output_tokens.`,
+			Params: []ParamDoc{
+				{Name: "text", Description: "What to say"},
+				{Name: "voice", Description: "Provider voice name, or \"\" for the default"},
+				{Name: "style", Description: "Delivery instruction, or \"\""},
+				{Name: "options", Description: "JSON: {\"model\": ..., \"language_code\": ...}, or \"\""},
+			},
+			Returns:   "Result[SpeechCallResult, AIError]",
+			SeeAlso:   []string{"std/ai.callSpeechWithUsage", "std/ai.callSpeech", "std/audio.wavFromPcm", "std/audio.encode"},
+			Since:     "v1.2.0",
+			Stability: StabilityExperimental,
+			Tags:      []string{"ai", "result", "typed-errors", "speech", "tts", "audio", "usage"},
+			Category:  "ai",
+		},
+	})
+	if err != nil {
+		panic("failed to register _ai_call_speech_with_usage builtin: " + err.Error())
+	}
+}
+
+func makeAICallSpeechWithUsageType() types.Type {
+	T := types.NewBuilder()
+	// (text, voice, style, options: string) -> Result[SpeechCallResult, AIError] ! {AI}
+	return T.Func(T.String(), T.String(), T.String(), T.String()).
+		Returns(T.App("Result", speechCallResultRecordType(T), aiErrorRecordType(T))).
+		Effects("AI")
+}
+
+func aiCallSpeechWithUsageImpl(ctx *effects.EffContext, args []eval.Value) (eval.Value, error) {
+	if err := ctx.RequireCapWithBudget("AI", ""); err != nil {
+		return nil, err
+	}
+	return effects.Call(ctx, "AI", "callSpeechWithUsage", args)
 }

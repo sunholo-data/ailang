@@ -657,8 +657,11 @@ func (vm *VM) run(frame *Frame) (bytecode.Value, error) {
 
 		// --- Builtins / Effects (Phase 2C/2E stubs) ----------------------
 
-		case bytecode.OpBuiltinCall:
+		case bytecode.OpBuiltinCall, bytecode.OpBuiltinCallExt:
 			builtinIdx := int(inst.B())
+			if inst.Op() == bytecode.OpBuiltinCallExt {
+				builtinIdx += 256
+			}
 			argc := int(inst.C())
 			if builtinIdx >= len(BuiltinTable) {
 				return bytecode.Value{}, vm.errAt(frame, fmt.Sprintf("BUILTIN_CALL: unknown builtin index %d", builtinIdx), inst)

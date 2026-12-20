@@ -13,6 +13,7 @@ import (
 	"database/sql"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/effects"
@@ -286,6 +287,73 @@ func (c *SQLiteSharedCache) PutFrame(f effects.BrainFrame) error {
 	// value column is NOT NULL; use content as canonical blob when value is empty.
 	if len(f.Value) == 0 && f.Content != "" {
 		f.Value = []byte(f.Content)
+	}
+
+	// Dedupe identical-content frames within the same namespace (issue #2600).
+	// Timestamp-keyed writes (e.g. `cache put-resolution`) would otherwise
+	// accumulate duplicate rows in SQLite. Explicit key overwrites still take
+	// the ON CONFLICT(key) path below; vector-only frames (empty content) are
+	// never deduplicated. Checked before auto-embedding so duplicate writes do
+	// not trigger redundant embedder calls when an embedding already exists.
+	if normContent := strings.TrimSpace(f.Content); normContent != "" {
+		var keyExists int
+		err := c.db.QueryRow(`SELECT 1 FROM brain_frames WHERE key = ?`, f.Key).Scan(&keyExists)
+		if err == sql.ErrNoRows {
+			var existingKey string
+			var existingEmbDim int
+			var existingUpdatedAt int64
+			err = c.db.QueryRow(
+				`SELECT key, COALESCE(embedding_dim, 0), updated_at
+				 FROM brain_frames
+				 WHERE namespace = ? AND content IS NOT NULL AND TRIM(content) = ?
+				 ORDER BY updated_at DESC
+				 LIMIT 1`,
+				f.Namespace, normContent,
+			).Scan(&existingKey, &existingEmbDim, &existingUpdatedAt)
+			if err != nil && err != sql.ErrNoRows {
+				return err
+			}
+			if err == nil {
+				updatedAt := f.UpdatedAt
+				if existingUpdatedAt > updatedAt {
+					updatedAt = existingUpdatedAt
+				}
+				// Auto-embed only if we still need an embedding for the existing frame.
+				if c.embedder != nil && existingEmbDim == 0 && len(f.Embedding) == 0 {
+					if emb, embErr := embedprefix.EmbedWithRole(c.embedder, embedprefix.RoleDocument, f.Content); embErr == nil && len(emb) > 0 {
+						f.Embedding = emb
+						f.EmbeddingDim = len(emb)
+						f.EmbedModel = c.embedder.ModelName()
+					}
+				}
+				if len(f.Embedding) > 0 {
+					embBlob := effects.EncodeEmbedding(f.Embedding)
+					f.EmbeddingDim = len(f.Embedding)
+					_, err = c.db.Exec(
+						`UPDATE brain_frames
+						 SET updated_at = ?,
+						     source = CASE WHEN ? != '' THEN ? ELSE source END,
+						     expires_at = COALESCE(?, expires_at),
+						     embedding = ?, embedding_dim = ?, embed_model = ?
+						 WHERE key = ?`,
+						updatedAt, f.Source, f.Source, f.ExpiresAt,
+						embBlob, f.EmbeddingDim, f.EmbedModel, existingKey,
+					)
+				} else {
+					_, err = c.db.Exec(
+						`UPDATE brain_frames
+						 SET updated_at = ?,
+						     source = CASE WHEN ? != '' THEN ? ELSE source END,
+						     expires_at = COALESCE(?, expires_at)
+						 WHERE key = ?`,
+						updatedAt, f.Source, f.Source, f.ExpiresAt, existingKey,
+					)
+				}
+				return err
+			}
+		} else if err != nil {
+			return err
+		}
 	}
 
 	// Auto-embed: if we have an embedder, content, and no existing embedding.

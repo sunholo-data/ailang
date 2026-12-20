@@ -195,7 +195,7 @@ func (fc *funcCompiler) compileChunkedListLit(e stmt.ListLit) (uint8, error) {
 		fc.emit(bytecode.EncodeABC(bytecode.OpMove, block+2, part, 0))
 		fc.regs.freeTemp(acc)
 		fc.regs.freeTemp(part)
-		fc.emit(bytecode.EncodeABC(bytecode.OpBuiltinCall, block, concatIdx, 2))
+		fc.emit(bytecode.EncodeABC(bytecode.OpBuiltinCall, block, uint8(concatIdx), 2))
 		fc.regs.freeContig(block+1, 2)
 		acc = block
 	}
@@ -370,7 +370,7 @@ func (fc *funcCompiler) compileFieldAccessByName(recReg uint8, field string) (ui
 	}
 	fc.emit(bytecode.EncodeABx(bytecode.OpLoadConst, block+2, nameIdx))
 	// BUILTIN_CALL dst=block, idx=_record_get, argc=2.
-	fc.emit(bytecode.EncodeABC(bytecode.OpBuiltinCall, block, builtinIdx, 2))
+	fc.emit(bytecode.EncodeABC(bytecode.OpBuiltinCall, block, uint8(builtinIdx), 2))
 	// Free the two arg slots; result lives in `block`.
 	fc.regs.freeContig(block+1, 2)
 	return block, nil

@@ -328,8 +328,8 @@ func TestSQLiteSharedCache_Stats(t *testing.T) {
 	cache := newTestSQLiteCache(t)
 
 	frames := []effects.BrainFrame{
-		{Key: "f1", Namespace: "resolutions", Value: []byte("v1"), Content: "fix"},
-		{Key: "f2", Namespace: "resolutions", Value: []byte("v2"), Content: "fix"},
+		{Key: "f1", Namespace: "resolutions", Value: []byte("v1"), Content: "fix 1"},
+		{Key: "f2", Namespace: "resolutions", Value: []byte("v2"), Content: "fix 2"},
 		{Key: "f3", Namespace: "code-context", Value: []byte("v3"), Content: "ctx"},
 	}
 	for _, f := range frames {
@@ -429,5 +429,140 @@ func TestSQLiteSharedCache_EmptyDB(t *testing.T) {
 	removed, err := cache.GarbageCollect()
 	if err != nil || removed != 0 {
 		t.Error("GC on empty should be no-op")
+	}
+}
+
+func TestSQLiteSharedCache_PutFrame_DedupeIdenticalContent(t *testing.T) {
+	mock := &mockEmbedder{dim: 4, model: "test-model"}
+	dir := t.TempDir()
+	cache, err := NewSQLiteSharedCache(filepath.Join(dir, "dedup.db"), effects.WithEmbedder(mock))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cache.Close()
+
+	// First insert creates the frame and computes its embedding once.
+	if err := cache.PutFrame(effects.BrainFrame{
+		Key: "resolution_1", Namespace: "resolutions",
+		Content: "fix parser crash on nested records", Source: "hook:v1",
+		CreatedAt: 1000, UpdatedAt: 1000,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if mock.callCount != 1 {
+		t.Fatalf("expected 1 embed call on initial insert, got %d", mock.callCount)
+	}
+
+	// Second insert with a new timestamp key and identical (whitespace-padded) content
+	// must update the existing row instead of duplicating it, and skip re-embedding.
+	newExp := int64(9999999)
+	if err := cache.PutFrame(effects.BrainFrame{
+		Key: "resolution_2", Namespace: "resolutions",
+		Content: "  fix parser crash on nested records\n", Source: "hook:v2",
+		UpdatedAt: 5000, ExpiresAt: &newExp,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if cache.Len() != 1 {
+		t.Fatalf("expected 1 frame after duplicate PutFrame, got %d", cache.Len())
+	}
+	if mock.callCount != 1 {
+		t.Errorf("expected embedder not called on duplicate with existing embedding, got %d calls", mock.callCount)
+	}
+	got, ok := cache.GetFrame("resolution_1")
+	if !ok {
+		t.Fatal("original frame key resolution_1 should be retained")
+	}
+	if got.UpdatedAt != 5000 {
+		t.Errorf("UpdatedAt = %d, want 5000", got.UpdatedAt)
+	}
+	if got.Source != "hook:v2" {
+		t.Errorf("Source = %q, want hook:v2", got.Source)
+	}
+	if got.ExpiresAt == nil || *got.ExpiresAt != newExp {
+		t.Errorf("ExpiresAt = %v, want %d", got.ExpiresAt, newExp)
+	}
+	if got.EmbeddingDim != 4 {
+		t.Errorf("existing embedding should be preserved, got dim=%d", got.EmbeddingDim)
+	}
+
+	// Same content in a DIFFERENT namespace must NOT be deduplicated.
+	if err := cache.PutFrame(effects.BrainFrame{
+		Key: "learning_1", Namespace: "learnings",
+		Content: "fix parser crash on nested records", Source: "cli",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if cache.Len() != 2 {
+		t.Errorf("expected 2 frames across different namespaces, got %d", cache.Len())
+	}
+
+	// Explicit overwrite of an EXISTING key still updates that key's content.
+	if err := cache.PutFrame(effects.BrainFrame{
+		Key: "resolution_1", Namespace: "resolutions",
+		Content: "updated resolution text", Source: "hook:v3",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	updated, ok := cache.GetFrame("resolution_1")
+	if !ok || updated.Content != "updated resolution text" {
+		t.Errorf("explicit key overwrite failed: got %+v (ok=%v)", updated, ok)
+	}
+
+	// Empty-content vector frames must NOT be deduplicated against each other.
+	if err := cache.PutVector("vec_1", "vectors", []float32{1, 0}, "m", []byte("a")); err != nil {
+		t.Fatal(err)
+	}
+	if err := cache.PutVector("vec_2", "vectors", []float32{0, 1}, "m", []byte("b")); err != nil {
+		t.Fatal(err)
+	}
+	if cache.Len() != 4 {
+		t.Errorf("expected 4 frames (vector frames not deduped), got %d", cache.Len())
+	}
+}
+
+func TestSQLiteSharedCache_PutFrame_DedupeBackfillsMissingEmbedding(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "backfill_dedup.db")
+
+	// First write without embedder.
+	c1, err := NewSQLiteSharedCache(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c1.PutFrame(effects.BrainFrame{
+		Key: "res_1", Namespace: "resolutions", Content: "resolve import cycle",
+		CreatedAt: 1000, UpdatedAt: 1000,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	c1.Close()
+
+	// Second write with embedder and duplicate content under a new key should backfill the embedding on res_1.
+	mock := &mockEmbedder{dim: 4, model: "backfill-model"}
+	c2, err := NewSQLiteSharedCache(dbPath, effects.WithEmbedder(mock))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c2.Close()
+
+	if err := c2.PutFrame(effects.BrainFrame{
+		Key: "res_2", Namespace: "resolutions", Content: "resolve import cycle",
+		UpdatedAt: 2000,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if c2.Len() != 1 {
+		t.Fatalf("expected 1 frame after dedup backfill, got %d", c2.Len())
+	}
+	if mock.callCount != 1 {
+		t.Errorf("expected 1 embed call to backfill missing embedding, got %d", mock.callCount)
+	}
+	got, ok := c2.GetFrame("res_1")
+	if !ok {
+		t.Fatal("expected res_1 to exist")
+	}
+	if got.EmbeddingDim != 4 || got.EmbedModel != "backfill-model" {
+		t.Errorf("expected backfilled 4-dim backfill-model embedding, got dim=%d model=%q", got.EmbeddingDim, got.EmbedModel)
 	}
 }

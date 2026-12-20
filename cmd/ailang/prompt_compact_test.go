@@ -90,6 +90,13 @@ func TestPromptV01621FixesAuditedContradictions(t *testing.T) {
 	if !strings.Contains(body, "Library modules") {
 		t.Errorf("v0.16.21 must explain that library modules import Option/Result explicitly")
 	}
+	// Issue #2593: mapAccumL example must distinguish (output, newState) slots.
+	if strings.Contains(body, `mapAccumL(\s x. (s + x, s + x)`) {
+		t.Errorf("v0.16.21 mapAccumL example hides (output, newState) slot order")
+	}
+	if !strings.Contains(body, `mapAccumL(\s x. (s, s + x), 0, [1, 2, 3])`) {
+		t.Errorf("v0.16.21 mapAccumL example must distinguish output and state slots")
+	}
 }
 
 // TST-RC1-20

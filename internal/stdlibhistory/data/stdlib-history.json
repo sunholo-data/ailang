@@ -1,7 +1,7 @@
 {
   "schema": "ailang.stdlib-history/v1",
-  "generated_from": "v1.0.2",
-  "tag_count": 244,
+  "generated_from": "v1.1.0",
+  "tag_count": 245,
   "rows": [
     {
       "module": "std/ai",
@@ -62,6 +62,12 @@
       "name": "RecordedStream",
       "kind": "type",
       "introduced": "v0.33.0"
+    },
+    {
+      "module": "std/ai",
+      "name": "SpeechCallResult",
+      "kind": "type",
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/ai",
@@ -173,6 +179,12 @@
     },
     {
       "module": "std/ai",
+      "name": "callSpeechWithUsage",
+      "kind": "func",
+      "introduced": "v1.1.0"
+    },
+    {
+      "module": "std/ai",
       "name": "embed",
       "kind": "func",
       "introduced": "v1.0.0"
@@ -181,7 +193,7 @@
       "module": "std/ai",
       "name": "embedBatch",
       "kind": "func",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/ai",
@@ -211,7 +223,7 @@
       "module": "std/ai",
       "name": "stepWithOptions",
       "kind": "func",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/ai",
@@ -277,97 +289,97 @@
       "module": "std/args",
       "name": "ArgError",
       "kind": "type",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/args",
       "name": "BoolFlag",
       "kind": "ctor",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/args",
       "name": "FlagSpec",
       "kind": "type",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/args",
       "name": "MissingValue",
       "kind": "ctor",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/args",
       "name": "MultiFlag",
       "kind": "ctor",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/args",
       "name": "ParsedArgs",
       "kind": "type",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/args",
       "name": "UnexpectedValue",
       "kind": "ctor",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/args",
       "name": "UnknownFlag",
       "kind": "ctor",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/args",
       "name": "ValueFlag",
       "kind": "ctor",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/args",
       "name": "formatError",
       "kind": "pure",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/args",
       "name": "getValue",
       "kind": "pure",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/args",
       "name": "getValueOr",
       "kind": "pure",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/args",
       "name": "getValues",
       "kind": "pure",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/args",
       "name": "hasFlag",
       "kind": "pure",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/args",
       "name": "parse",
       "kind": "pure",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/args",
       "name": "usage",
       "kind": "pure",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/array",
@@ -713,7 +725,7 @@
       "module": "std/bytes",
       "name": "toHex",
       "kind": "pure",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/bytes",
@@ -791,7 +803,7 @@
       "module": "std/crypto",
       "name": "hmacSha256Bytes",
       "kind": "pure",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/crypto",
@@ -803,7 +815,7 @@
       "module": "std/crypto",
       "name": "rsaVerifyPKCS1v15JWK",
       "kind": "pure",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/crypto",
@@ -821,7 +833,7 @@
       "module": "std/crypto",
       "name": "sha256Raw",
       "kind": "pure",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/datetime",
@@ -1842,7 +1854,7 @@
       "module": "std/jwt",
       "name": "verifyWithJWKS",
       "kind": "pure",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/jwt",
@@ -2326,9 +2338,21 @@
     },
     {
       "module": "std/math",
+      "name": "acosh",
+      "kind": "pure",
+      "introduced": "v1.1.0"
+    },
+    {
+      "module": "std/math",
       "name": "asin",
       "kind": "pure",
       "introduced": "v0.5.9"
+    },
+    {
+      "module": "std/math",
+      "name": "asinh",
+      "kind": "pure",
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/math",
@@ -2341,6 +2365,12 @@
       "name": "atan2",
       "kind": "pure",
       "introduced": "v0.5.9"
+    },
+    {
+      "module": "std/math",
+      "name": "atanh",
+      "kind": "pure",
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/math",
@@ -2368,9 +2398,21 @@
     },
     {
       "module": "std/math",
+      "name": "cosh",
+      "kind": "pure",
+      "introduced": "v1.1.0"
+    },
+    {
+      "module": "std/math",
       "name": "exp",
       "kind": "pure",
       "introduced": "v0.5.9"
+    },
+    {
+      "module": "std/math",
+      "name": "expm1",
+      "kind": "pure",
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/math",
@@ -2410,6 +2452,12 @@
     },
     {
       "module": "std/math",
+      "name": "log1p",
+      "kind": "pure",
+      "introduced": "v1.1.0"
+    },
+    {
+      "module": "std/math",
       "name": "maxInt",
       "kind": "pure",
       "introduced": "v1.0.0"
@@ -2446,6 +2494,12 @@
     },
     {
       "module": "std/math",
+      "name": "sinh",
+      "kind": "pure",
+      "introduced": "v1.1.0"
+    },
+    {
+      "module": "std/math",
       "name": "sqrt",
       "kind": "pure",
       "introduced": "v0.5.9"
@@ -2455,6 +2509,12 @@
       "name": "tan",
       "kind": "pure",
       "introduced": "v0.5.9"
+    },
+    {
+      "module": "std/math",
+      "name": "tanh",
+      "kind": "pure",
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/net",
@@ -2526,13 +2586,13 @@
       "module": "std/net",
       "name": "httpRequestBytesWith",
       "kind": "func",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/net",
       "name": "httpRequestWith",
       "kind": "func",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/net",
@@ -2628,7 +2688,7 @@
       "module": "std/process",
       "name": "ExecOptions",
       "kind": "type",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/process",
@@ -2658,7 +2718,7 @@
       "module": "std/process",
       "name": "ProcessEnvVar",
       "kind": "type",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/process",
@@ -2742,7 +2802,7 @@
       "module": "std/process",
       "name": "execWith",
       "kind": "func",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/process",
@@ -3308,7 +3368,7 @@
       "module": "std/stream",
       "name": "AllSourcesClosed",
       "kind": "ctor",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/stream",
@@ -3356,25 +3416,25 @@
       "module": "std/stream",
       "name": "HandlerError",
       "kind": "ctor",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/stream",
       "name": "HandlerStopped",
       "kind": "ctor",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/stream",
       "name": "IdleTimedOut",
       "kind": "ctor",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/stream",
       "name": "MaxDurationReached",
       "kind": "ctor",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/stream",
@@ -3410,7 +3470,7 @@
       "module": "std/stream",
       "name": "ProcessExited",
       "kind": "ctor",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/stream",
@@ -3428,13 +3488,13 @@
       "module": "std/stream",
       "name": "SelectOptions",
       "kind": "type",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/stream",
       "name": "SelectStopReason",
       "kind": "type",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/stream",
@@ -3500,7 +3560,7 @@
       "module": "std/stream",
       "name": "StreamResponse",
       "kind": "type",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/stream",
@@ -3536,13 +3596,13 @@
       "module": "std/stream",
       "name": "asyncExecProcessLines",
       "kind": "func",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/stream",
       "name": "asyncExecProcessStream",
       "kind": "func",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/stream",
@@ -3578,7 +3638,7 @@
       "module": "std/stream",
       "name": "httpStreamPost",
       "kind": "func",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/stream",
@@ -3608,7 +3668,7 @@
       "module": "std/stream",
       "name": "selectEventsWith",
       "kind": "func",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/stream",
@@ -3632,7 +3692,7 @@
       "module": "std/stream",
       "name": "sseResponse",
       "kind": "func",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/stream",
@@ -3874,7 +3934,7 @@
       "module": "std/string",
       "name": "fromCharCode",
       "kind": "pure",
-      "introduced": "v1.0.2"
+      "introduced": "v1.1.0"
     },
     {
       "module": "std/string",

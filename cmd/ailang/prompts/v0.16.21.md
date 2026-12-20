@@ -2435,8 +2435,9 @@ export func main() -> () ! {IO} {
   println(show(A.get(g2, 0)));  -- 1: the later write to index 0 wins
   let byName = M.fromList(map(\i. ("k${show(i)}", i), range(0, 100)));
   println(show(M.lookup(byName, "k42")));  -- Some(42)
-  match mapAccumL(\s x. (s + x, s + x), 0, [1, 2, 3]) {
-    (prefix, total) => println("${show(prefix)} ${show(total)}")  -- [1, 3, 6] 6
+  -- f(state, x) returns (output, newState)
+  match mapAccumL(\s x. (s, s + x), 0, [1, 2, 3]) {
+    (priorSums, total) => println("${show(priorSums)} ${show(total)}")  -- [0, 1, 3] 6
   }
 }
 ```

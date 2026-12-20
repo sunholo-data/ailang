@@ -39,6 +39,22 @@ type SpeechProvider interface {
 	Speech(ctx context.Context, req *SpeechRequest) ([]byte, error)
 }
 
+// SpeechResult pairs synthesized s16le mono 24 kHz PCM with provider-reported
+// token usage and resolved metadata (#2603).
+type SpeechResult struct {
+	PCM          []byte
+	InputTokens  int
+	OutputTokens int
+	Model        string
+	Voice        string
+}
+
+// SpeechUsageProvider is optionally implemented by SpeechProviders that report
+// token usage metadata alongside the synthesized PCM (#2603).
+type SpeechUsageProvider interface {
+	SpeechWithUsage(ctx context.Context, req *SpeechRequest) (*SpeechResult, error)
+}
+
 // SpeechOptions is the parsed callSpeech options JSON. Unknown keys are an
 // error so a misspelt option cannot be silently ignored.
 type SpeechOptions struct {
@@ -87,4 +103,58 @@ func (h *Handler) CallSpeech(text, voice, style, options string) ([]byte, error)
 		Style:        style,
 		LanguageCode: opts.LanguageCode,
 	})
+}
+
+// CallSpeechWithUsage implements the effects speech-with-usage handler (#2603).
+// Providers implementing SpeechUsageProvider return their reported token counts
+// and resolved model; plain SpeechProviders fall back to 0 token counts.
+func (h *Handler) CallSpeechWithUsage(text, voice, style, options string) (*SpeechResult, error) {
+	opts, err := ParseSpeechOptions(options)
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(text) == "" {
+		return nil, NewAIError(CodeSchemaValidation, "callSpeechWithUsage: text is empty", false)
+	}
+	model := opts.Model
+	if model == "" {
+		model = h.model
+	}
+	req := &SpeechRequest{
+		Model:        model,
+		Text:         text,
+		Voice:        voice,
+		Style:        style,
+		LanguageCode: opts.LanguageCode,
+	}
+	if sup, ok := h.provider.(SpeechUsageProvider); ok {
+		res, err := sup.SpeechWithUsage(context.Background(), req)
+		if err != nil {
+			return nil, err
+		}
+		if res == nil {
+			return nil, NewAIError(CodeProtocolError, "callSpeechWithUsage: provider returned nil result", false)
+		}
+		if res.Model == "" {
+			res.Model = model
+		}
+		if res.Voice == "" {
+			res.Voice = voice
+		}
+		return res, nil
+	}
+	sp, ok := h.provider.(SpeechProvider)
+	if !ok {
+		return nil, NewAIError(CodeCapabilityNotSupported, fmt.Sprintf(
+			"callSpeechWithUsage: text-to-speech is not supported by provider %q (supported: gemini)", h.provider.Name()), false)
+	}
+	pcm, err := sp.Speech(context.Background(), req)
+	if err != nil {
+		return nil, err
+	}
+	return &SpeechResult{
+		PCM:   pcm,
+		Model: model,
+		Voice: voice,
+	}, nil
 }

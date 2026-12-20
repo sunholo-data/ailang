@@ -201,9 +201,9 @@ func TestBrainStore_Stats(t *testing.T) {
 	}
 	defer store.Close()
 
-	store.Put(effects.BrainFrame{Key: "u1", Namespace: "patterns", Value: []byte("v"), Content: "c"}, effects.ScopeUser)
-	store.Put(effects.BrainFrame{Key: "p1", Namespace: "resolutions", Value: []byte("v"), Content: "c"}, effects.ScopeProject)
-	store.Put(effects.BrainFrame{Key: "p2", Namespace: "resolutions", Value: []byte("v"), Content: "c"}, effects.ScopeProject)
+	store.Put(effects.BrainFrame{Key: "u1", Namespace: "patterns", Value: []byte("v"), Content: "u1 content"}, effects.ScopeUser)
+	store.Put(effects.BrainFrame{Key: "p1", Namespace: "resolutions", Value: []byte("v"), Content: "p1 content"}, effects.ScopeProject)
+	store.Put(effects.BrainFrame{Key: "p2", Namespace: "resolutions", Value: []byte("v"), Content: "p2 content"}, effects.ScopeProject)
 
 	stats := store.Stats()
 	if stats["user"].TotalFrames != 1 {
@@ -482,5 +482,166 @@ func TestEncodeDecodeEmbedding(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestBrainStore_ShortFramePenalty_And_LongFrameIntact(t *testing.T) {
+	useSQLiteBackend(t)
+	dir := t.TempDir()
+	store, err := effects.NewBrainStore(
+		filepath.Join(dir, "user.db"),
+		filepath.Join(dir, "project.db"),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	// Vector crafted to have raw cosine = 0.65 with query [1, 0].
+	hubVec := []float32{0.65, float32(math.Sqrt(1 - 0.65*0.65))}
+	query := []float32{1, 0}
+
+	shortContent := "fixed parser bug"                                     // 16 runes
+	midContent := strings.Repeat("short note about compiler fixes ", 3)    // 96 runes
+	longContent := strings.Repeat("detailed resolution of parser bug ", 8) // 264 runes (>= 200)
+
+	if err := store.Put(effects.BrainFrame{
+		Key: "short_hub", Namespace: "resolutions", Content: shortContent,
+		Embedding: hubVec, EmbedModel: "test",
+	}, effects.ScopeProject); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Put(effects.BrainFrame{
+		Key: "mid_note", Namespace: "resolutions", Content: midContent,
+		Embedding: hubVec, EmbedModel: "test",
+	}, effects.ScopeProject); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Put(effects.BrainFrame{
+		Key: "long_doc", Namespace: "resolutions", Content: longContent,
+		Embedding: hubVec, EmbedModel: "test",
+	}, effects.ScopeProject); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Put(effects.BrainFrame{
+		Key: "vec_only", Namespace: "vectors", Value: []byte("p"), Content: "",
+		Embedding: hubVec, EmbedModel: "test",
+	}, effects.ScopeUser); err != nil {
+		t.Fatal(err)
+	}
+
+	// SearchByEmbedding: long >= mid > short; long keeps raw 0.65 + 0.05 projectBoost = 0.70.
+	embResults := store.SearchByEmbedding(query, "", 10, effects.ScopeBoth)
+	scores := make(map[string]float64, len(embResults))
+	for _, r := range embResults {
+		scores[r.Frame.Key] = r.Score
+	}
+
+	if math.Abs(scores["long_doc"]-0.70) > 1e-4 {
+		t.Errorf("long_doc score = %.4f, want 0.7000 (unpenalized)", scores["long_doc"])
+	}
+	if math.Abs(scores["vec_only"]-0.65) > 1e-4 {
+		t.Errorf("vec_only (empty content) score = %.4f, want 0.6500 (unpenalized)", scores["vec_only"])
+	}
+	if !(scores["long_doc"] > scores["mid_note"] && scores["mid_note"] > scores["short_hub"]) {
+		t.Errorf("expected monotonic scores long > mid > short, got long=%.4f mid=%.4f short=%.4f",
+			scores["long_doc"], scores["mid_note"], scores["short_hub"])
+	}
+	if scores["short_hub"] >= 0.55 {
+		t.Errorf("short_hub embedding score = %.4f, expected substantial penalty (< 0.55)", scores["short_hub"])
+	}
+
+	// SearchThreeTier: even with +0.10 cosine boost, a short hub with raw cosine 0.65
+	// stays below the 0.70 brain_on_prompt.sh injection floor.
+	threeTier := store.SearchThreeTier("unrelated query", 0, query, "", 10, effects.ScopeBoth)
+	ttScores := make(map[string]float64, len(threeTier))
+	for _, r := range threeTier {
+		ttScores[r.Frame.Key] = r.Score
+	}
+	if ttScores["short_hub"] >= 0.70 {
+		t.Errorf("short_hub three-tier score = %.4f, must stay below 0.70 injection floor", ttScores["short_hub"])
+	}
+	if math.Abs(ttScores["long_doc"]-0.80) > 1e-4 {
+		t.Errorf("long_doc three-tier score = %.4f, want 0.8000 (0.65 + 0.05 + 0.10)", ttScores["long_doc"])
+	}
+}
+
+func TestBrainStore_NegativeCosineNotPenalized(t *testing.T) {
+	useSQLiteBackend(t)
+	dir := t.TempDir()
+	store, err := effects.NewBrainStore("", filepath.Join(dir, "project.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	store.Put(effects.BrainFrame{
+		Key: "opp", Namespace: "resolutions", Content: "short",
+		Embedding: []float32{-1, 0}, EmbedModel: "test",
+	}, effects.ScopeProject)
+
+	results := store.SearchByEmbedding([]float32{1, 0}, "resolutions", 10, effects.ScopeProject)
+	if len(results) != 1 {
+		t.Fatalf("expected 1 result, got %d", len(results))
+	}
+	// -1.0 + 0.05 projectBoost = -0.95 (must NOT be scaled toward zero to -0.63).
+	if math.Abs(results[0].Score-(-0.95)) > 1e-4 {
+		t.Errorf("negative cosine score = %.4f, want -0.9500", results[0].Score)
+	}
+}
+
+func TestBrainStore_SearchDedupesIdenticalContent(t *testing.T) {
+	useSQLiteBackend(t)
+	dir := t.TempDir()
+	store, err := effects.NewBrainStore(
+		filepath.Join(dir, "user.db"),
+		filepath.Join(dir, "project.db"),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	dupContent := strings.Repeat("duplicate resolution note across tiers ", 7)
+	otherContent := strings.Repeat("distinct relevant architecture note ", 7)
+
+	// Same content present in BOTH project and user tiers, plus a different key in another namespace.
+	store.Put(effects.BrainFrame{
+		Key: "proj_dup", Namespace: "resolutions", Content: dupContent,
+		Embedding: []float32{1, 0}, EmbedModel: "test",
+	}, effects.ScopeProject)
+	store.Put(effects.BrainFrame{
+		Key: "user_dup", Namespace: "resolutions", Content: dupContent,
+		Embedding: []float32{1, 0}, EmbedModel: "test",
+	}, effects.ScopeUser)
+	store.Put(effects.BrainFrame{
+		Key: "proj_dup_ns2", Namespace: "learnings", Content: "  " + dupContent + "\n",
+		Embedding: []float32{0.99, 0.1}, EmbedModel: "test",
+	}, effects.ScopeProject)
+	store.Put(effects.BrainFrame{
+		Key: "real_hit", Namespace: "design-docs", Content: otherContent,
+		Embedding: []float32{0.8, 0.6}, EmbedModel: "test",
+	}, effects.ScopeProject)
+
+	// limit=2 must return 1 copy of dupContent (project tier) AND real_hit —
+	// duplicates must not crowd out distinct hits.
+	results := store.SearchByEmbedding([]float32{1, 0}, "", 2, effects.ScopeBoth)
+	if len(results) != 2 {
+		t.Fatalf("expected 2 unique results, got %d", len(results))
+	}
+	if results[0].Frame.Key != "proj_dup" || results[0].Tier != "project" {
+		t.Errorf("first result = %s (%s), want proj_dup (project)", results[0].Frame.Key, results[0].Tier)
+	}
+	if results[1].Frame.Key != "real_hit" {
+		t.Errorf("second result = %s, want real_hit (not crowded out by duplicates)", results[1].Frame.Key)
+	}
+
+	// Same guarantee in SearchThreeTier.
+	tt := store.SearchThreeTier("unrelated", 0, []float32{1, 0}, "", 2, effects.ScopeBoth)
+	if len(tt) != 2 {
+		t.Fatalf("three-tier expected 2 unique results, got %d", len(tt))
+	}
+	if tt[0].Frame.Key != "proj_dup" || tt[1].Frame.Key != "real_hit" {
+		t.Errorf("three-tier got [%s, %s], want [proj_dup, real_hit]", tt[0].Frame.Key, tt[1].Frame.Key)
 	}
 }

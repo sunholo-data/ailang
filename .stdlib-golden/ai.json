@@ -40,6 +40,11 @@
       "tier": "experimental"
     },
     {
+      "name": "SpeechCallResult",
+      "alias": "{input_tokens: int, model: string, output_tokens: int, pcm: bytes, voice: string}",
+      "tier": "experimental"
+    },
+    {
       "name": "StepResult",
       "alias": "{cache_creation_input_tokens: int, cache_read_input_tokens: int, finish_reason: string, input_tokens: int, message: Message, output_tokens: int, tool_calls: list[ToolCall]}",
       "tier": "experimental"
@@ -661,6 +666,77 @@
       },
       "name": "callSpeech",
       "type": "(string,string,string,string)-\u003eResult[bytes,{code: string, message: string, retryable: bool}]!{AI}",
+      "effects": [
+        "AI"
+      ],
+      "pure": false,
+      "tier": "experimental"
+    },
+    {
+      "ifc": {
+        "params": [
+          {
+            "name": "text",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          },
+          {
+            "name": "voice",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          },
+          {
+            "name": "style",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          },
+          {
+            "name": "options",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          }
+        ],
+        "return": {
+          "constants": [],
+          "variables": []
+        },
+        "has_return_label": false,
+        "intrinsic": {
+          "constants": [],
+          "variables": []
+        },
+        "declassify": []
+      },
+      "name": "callSpeechWithUsage",
+      "type": "(string,string,string,string)-\u003eResult[{input_tokens: int, model: string, output_tokens: int, pcm: bytes, voice: string},{code: string, message: string, retryable: bool}]!{AI}",
       "effects": [
         "AI"
       ],

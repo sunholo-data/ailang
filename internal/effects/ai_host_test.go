@@ -246,6 +246,9 @@ func TestHostAIHandler_ImageAndSpeechOps(t *testing.T) {
 			writeJSONLine(t, conn, HostAIResponse{
 				OK:        true,
 				PCMBase64: wantPCMB64,
+				TokensIn:  15,
+				TokensOut: 210,
+				Model:     "gemini-2.5-flash-preview-tts",
 			})
 		}
 	})
@@ -289,6 +292,14 @@ func TestHostAIHandler_ImageAndSpeechOps(t *testing.T) {
 	}
 	if string(pcm) != string(wantPCM) {
 		t.Fatalf("CallSpeech PCM = %v, want %v", pcm, wantPCM)
+	}
+
+	sres, err := ctx.CallSpeechWithUsage("hello", "Kore", "calm", `{}`)
+	if err != nil {
+		t.Fatalf("CallSpeechWithUsage: %v", err)
+	}
+	if string(sres.PCM) != string(wantPCM) || sres.InputTokens != 15 || sres.OutputTokens != 210 || sres.Model != "gemini-2.5-flash-preview-tts" || sres.Voice != "Kore" {
+		t.Fatalf("CallSpeechWithUsage = %+v", sres)
 	}
 }
 

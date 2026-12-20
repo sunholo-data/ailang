@@ -5,7 +5,63 @@ package effects
 import (
 	"encoding/base64"
 	"sort"
+	"strings"
 )
+
+// Short-frame length penalty parameters (issue #2600).
+// Short generic notes act as embedding hubs (high cosine similarity to
+// unrelated prompts, measured 0.62-0.70 on ollama:embeddinggemma). Frames with
+// non-empty trimmed content shorter than ShortFramePenaltyThreshold runes are
+// smoothly scaled into [shortFrameMinFactor, 1.0]. Vector-only frames (empty
+// content) and frames at or above the threshold are unaffected.
+const (
+	ShortFramePenaltyThreshold = 200
+	shortFrameMinFactor        = 0.65
+)
+
+func shortFrameLengthFactor(content string) float64 {
+	trimmed := strings.TrimSpace(content)
+	n := len([]rune(trimmed))
+	if n == 0 || n >= ShortFramePenaltyThreshold {
+		return 1.0
+	}
+	return shortFrameMinFactor + (1.0-shortFrameMinFactor)*float64(n)/float64(ShortFramePenaltyThreshold)
+}
+
+func applyShortFramePenalty(score float64, content string) float64 {
+	if score <= 0 {
+		return score
+	}
+	return score * shortFrameLengthFactor(content)
+}
+
+// dedupeSearchResults preserves order (caller must sort first) while dropping
+// duplicate keys and duplicate trimmed non-empty content, then applies limit.
+func dedupeSearchResults(results []BrainSearchResult, limit int) []BrainSearchResult {
+	if len(results) == 0 {
+		return results
+	}
+	seenKeys := make(map[string]bool, len(results))
+	seenContent := make(map[string]bool, len(results))
+	out := make([]BrainSearchResult, 0, len(results))
+	for _, r := range results {
+		if seenKeys[r.Frame.Key] {
+			continue
+		}
+		if norm := strings.TrimSpace(r.Frame.Content); norm != "" {
+			if seenContent[norm] {
+				continue
+			}
+			seenContent[norm] = true
+		}
+		seenKeys[r.Frame.Key] = true
+		out = append(out, r)
+		if limit > 0 && len(out) >= limit {
+			break
+		}
+	}
+	return out
+}
 
 // BrainStore wraps two BrainCache tiers: user-level (global) and
 // project-level (repo-scoped), each opened through the registered persistent
@@ -129,6 +185,7 @@ func (b *BrainStore) SearchByEmbedding(query []float32, namespace string, limit 
 			if projectResults[i].Score > 1.0 {
 				projectResults[i].Score = 1.0
 			}
+			projectResults[i].Score = applyShortFramePenalty(projectResults[i].Score, projectResults[i].Frame.Content)
 		}
 		results = append(results, projectResults...)
 	}
@@ -137,6 +194,7 @@ func (b *BrainStore) SearchByEmbedding(query []float32, namespace string, limit 
 		userResults := b.User.SearchByEmbedding(query, namespace, 0)
 		for i := range userResults {
 			userResults[i].Tier = "user"
+			userResults[i].Score = applyShortFramePenalty(userResults[i].Score, userResults[i].Frame.Content)
 		}
 		results = append(results, userResults...)
 	}
@@ -151,10 +209,7 @@ func (b *BrainStore) SearchByEmbedding(query []float32, namespace string, limit 
 		return results[i].Frame.Key < results[j].Frame.Key
 	})
 
-	if limit > 0 && len(results) > limit {
-		results = results[:limit]
-	}
-	return results
+	return dedupeSearchResults(results, limit)
 }
 
 // SearchThreeTier performs a three-tier search: cosine > SimHash > text.
@@ -184,6 +239,7 @@ func (b *BrainStore) SearchThreeTier(query string, queryHash int64, queryEmbeddi
 	for _, r := range simResults {
 		if !seen[r.Frame.Key] {
 			seen[r.Frame.Key] = true
+			r.Score = applyShortFramePenalty(r.Score, r.Frame.Content)
 			merged = append(merged, r)
 		}
 	}
@@ -193,6 +249,7 @@ func (b *BrainStore) SearchThreeTier(query string, queryHash int64, queryEmbeddi
 	for _, r := range textResults {
 		if !seen[r.Frame.Key] {
 			seen[r.Frame.Key] = true
+			r.Score = applyShortFramePenalty(r.Score, r.Frame.Content)
 			merged = append(merged, r)
 		}
 	}
@@ -208,10 +265,7 @@ func (b *BrainStore) SearchThreeTier(query string, queryHash int64, queryEmbeddi
 		return merged[i].Frame.Key < merged[j].Frame.Key
 	})
 
-	if limit > 0 && len(merged) > limit {
-		merged = merged[:limit]
-	}
-	return merged
+	return dedupeSearchResults(merged, limit)
 }
 
 // EmbeddingStats returns embedding coverage for both tiers.

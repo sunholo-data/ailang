@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/sunholo-data/ailang/internal/ast"
 )
 
 // PackageLoader resolves package imports against a lock file.
@@ -268,8 +270,9 @@ func (pl *PackageLoader) EffectCeiling(pkgName string) []string {
 
 // IsGhostEffect returns true if the named effect is a ghost effect.
 // Ghost effects are invisible to callers and don't need ceiling declarations.
+// Delegates to ast.IsGhostEffect as the single source of truth.
 func IsGhostEffect(name string) bool {
-	return name == "Debug"
+	return ast.IsGhostEffect(name)
 }
 
 // CheckEffectCeiling validates that the given effects do not exceed a package's

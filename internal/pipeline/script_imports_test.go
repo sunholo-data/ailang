@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"path/filepath"
 	"testing"
 
 	"github.com/sunholo-data/ailang/internal/ast"
@@ -8,6 +9,7 @@ import (
 )
 
 func TestScriptPathPrefersRelativeOrModuleID(t *testing.T) {
+	absPath := filepath.Join(t.TempDir(), "cache", "pkg", "foo", "scr.ail")
 	tests := []struct {
 		name string
 		mod  *loader.LoadedModule
@@ -20,7 +22,7 @@ func TestScriptPathPrefersRelativeOrModuleID(t *testing.T) {
 		},
 		{
 			name: "absolute file path replaced by module path",
-			mod:  &loader.LoadedModule{Path: "pkg/foo/scr", File: &ast.File{Path: "/tmp/cache/pkg/foo/scr.ail"}},
+			mod:  &loader.LoadedModule{Path: "pkg/foo/scr", File: &ast.File{Path: absPath}},
 			want: "pkg/foo/scr",
 		},
 		{

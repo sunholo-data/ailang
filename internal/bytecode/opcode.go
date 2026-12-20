@@ -112,6 +112,10 @@ const (
 	OpShr  // R[A] = R[B] >> R[C], sign-filling (ABC)
 	OpUshr // R[A] = R[B] >> R[C], zero-filling (ABC)
 
+	// Extended builtin index space (256..511) for OpBuiltinCall. Append new
+	// opcodes to keep existing IDs stable.
+	OpBuiltinCallExt // R[A] = BuiltinTable[256+B](R[A+1..A+C])              (ABC)
+
 	// Sentinel — bound the opcode space for tests and disassemblers.
 	opCount
 )
@@ -196,6 +200,8 @@ func (op OpCode) String() string {
 		return "GET_TAG"
 	case OpBuiltinCall:
 		return "BUILTIN_CALL"
+	case OpBuiltinCallExt:
+		return "BUILTIN_CALL_EXT"
 	case OpBuiltinCallHOF:
 		return "BUILTIN_CALL_HOF"
 	case OpBuiltinTrap:
