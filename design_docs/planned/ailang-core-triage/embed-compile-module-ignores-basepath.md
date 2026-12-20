@@ -2,7 +2,7 @@
 
 - **Date**: 2026-12-18
 - **Class**: bug
-- **Recommend**: direct-fix
+- **Recommend**: design-doc
 - **Searched**: `compileModule`, `RelaxModules`, `NewForModule`, `namedTestLoaderDir` across `internal/embed/`, `internal/pipeline/`, `internal/loader/`, and `internal/testing/`
 - **Estimate**: ~15–25 lines across `internal/embed/embed.go` + regression test in `internal/embed/root_test.go`
 
