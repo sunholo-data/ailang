@@ -1,0 +1,46 @@
+[
+  {
+    "signature": "soft-deny:agy-executor-read_file",
+    "slots_lost": 1,
+    "blocking": "none",
+    "missions": [
+      "stapledon"
+    ],
+    "first_seen": "2026-12-19T17:51:10.360784Z",
+    "last_seen": "2026-12-19T17:51:10.360784Z",
+    "message_ids": [
+      "inbox_1797702670360_1015a0d6"
+    ],
+    "latest": {
+      "mission": "stapledon",
+      "iteration": 193,
+      "signature": "soft-deny:agy-executor-read_file",
+      "slot_verdict": "2026-12-19T13:03:13Z verdict=COMPLETED rc=0 attempt=1/3 elapsed_s=16750 stamps=9 controller=claude:claude-opus-5-5",
+      "blocking": "none",
+      "evidence": "{\"success\":false,\"error\":\"agy soft-denied 1 tool permission(s) [read_file(ReadFile)] — refused: \\\"read_file\\\"; the run did not get to do what it asked (permission posture: internal/executor/agy/route.go)\",\"cost_usd\":2.60632575,\"num_turns\":60,\"duration_ms\":793402}\nfire=stapledon-1797692692-76062 lane=agy:gemini-4-neon-high workspace=../stapledons-godot-iter193 directive=/tmp/agy_directive_iter193_runA.txt; slice D1a finished and snapshotted before the refusal; fallback chain: pi:ollama/deepseek-v4.1-flash:cloud probe rc 2, pi:openrouter over ration, codex over ration -> opus Agent tool\n",
+      "workaround": "none"
+    }
+  },
+  {
+    "signature": "soft-deny:agy-executor-write_file",
+    "slots_lost": 1,
+    "blocking": "none",
+    "missions": [
+      "stapledon"
+    ],
+    "first_seen": "2026-12-19T21:26:10.69787Z",
+    "last_seen": "2026-12-19T21:26:10.69787Z",
+    "message_ids": [
+      "inbox_1797715570697_707ba26e"
+    ],
+    "latest": {
+      "mission": "stapledon",
+      "iteration": 194,
+      "signature": "soft-deny:agy-executor-write_file",
+      "slot_verdict": "executor run A died success:false (write_file soft-deny) after completing S0",
+      "blocking": "none",
+      "evidence": "{\"success\":false,\"error\":\"agy soft-denied 1 tool permission(s) [write_file(Edit)] — refused: \\\"write_file\\\"; the run did not get to do what it asked (permission posture: internal/executor/agy/route.go)\",\"cost_usd\":1.65,\"num_turns\":32,\"duration_ms\":684759}\nfire=stapledon-1797712062-36727 lane=agy:gemini-4-neon-high workspace=../stapledons-godot-iter194 directive=/tmp/agy_directive_iter194_runA.txt\nThe slice's work (S0) was complete and snapshotted before the denial (its output's last line: \"Running the final green make loop-canon-golden check after reverting both mutations.\").\nPrevious fire (iteration 193) died the same way on read_file (ticket soft-deny:agy-executor-read_file). Two consecutive fires, two different tools: the executor lane cannot finish a run.\nFallback: codex:gpt-6.2-sol (next in MISSION_EXECUTOR_FALLBACK, in ration).\n",
+      "workaround": "none"
+    }
+  }
+]

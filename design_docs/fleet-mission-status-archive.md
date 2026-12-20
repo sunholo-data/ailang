@@ -1260,3 +1260,29 @@ Directives: 0 allowlisted in 11 comments on #2759. Self-notices: 0. Skill drift:
 **Judge** sonnet (read-only, foreground): ADMIN-EVIDENCE-ONLY 55%, ADMIN-AMEND 30%, NONE 7%, NEW-DECISION 6%, BUILDABLE 2%. Re-derived 11 readings, all MATCH. Seven non-blocking wording points, all applied.
 
 Clause map: 1 UNMEASURED; 2 row 94 open (out of Authority, D-FLEET-57); 3 MET; 4 unchanged (D-FLEET-56); 5 preserved (nothing built). Evidence: [iteration206/](fleet-mission-evidence/iteration206/).
+
+## STATUS 2026-12-18 — ITERATION 207: row 95 `slow:pi-run-untracked-fingerprint:per-file-hash` BUILT and judged, not yet merged — PR #2829 (`a25c7fc99` + judge follow-up `a01fe7a8d`) hashes the pi runner's untracked files in one `git hash-object --stdin-paths` batch instead of one process per file (20,000 files: 124 s → 1.3 s); dev's required `lint` red (inherited, out of Authority) blocks the merge, so the ticket stays open (independent judge pi minimax-m3 PASS 88 / round 2 PASS 95, 0 blocking) [HARNESS]
+
+Iteration 206's **Next** was:
+1. Land the 205 + 206 records once dev's `lint` is fixed: still red at `898853dc9`, so PR #2827 is still BLOCKED. This record stacks on the same branch.
+2. D-FLEET-57: still OPEN. No new dev head, so no new row-94 reading.
+3. D-FLEET-56: still OPEN (default B).
+4. Follow-up candidates: not tickets.
+
+Directives: 0 allowlisted in 12 comments on #2759. Self-notices: 0. Skill drift: none (14/14 files, running = pin = origin/dev). Dev CI at `898853dc9`: 24 check-runs; not green `lint`, `Build macos-latest`, SonarCloud (unchanged).
+
+**Pick**: new ticket row 95 (world 558, 12-18 14:05Z, 1 slot, blocking none), the only buildable one. `scripts/mission_*` is in Authority, and the fix is mechanical, not HD-2a. Reality check at HEAD: `scripts/mission_pi_run.sh:294` ran one `git hash-object` per untracked file.
+
+**Built** ([plan](fleet-mission-evidence/iteration207/plan.md), [controller gates](fleet-mission-evidence/iteration207/controller-gates.md)):
+- Readable non-symlink regular files are classified with shell builtins and hashed in ONE `--stdin-paths` call. Everything else keeps the old per-entry stand-in, as do names the batch misreads: a newline, a leading `"`, or a trailing CR.
+- A batch that fails or answers short is redone entry by entry, printing the same lines. No path is excluded, so what counts as work is unchanged.
+- The new suite on the base runner is 51 pass / 4 fail; patched it is 56/0 with TEST 9.11. The planner killed 14 mutants, the executor 5. `make test-launchd-drivers` rc 0, 0 FAIL lines.
+
+**Judge** pi minimax-m3 (resolver reroute generator-equals-judge), own slot:
+- Round 1 ([report](fleet-mission-evidence/iteration207/judge.md)): PASS 88, 0 blocking, 13/13 mutants killed. Its NB-1: a workdir below the top level whose path has a newline split every batch line, and an in-place edit went unseen.
+- Fixed in `a01fe7a8d` by testing `"$1$f"`. TEST 9.11 fails on `a25c7fc99` (55/1) and passes at HEAD (56/0).
+- Round 2 ([report](fleet-mission-evidence/iteration207/judge2.md)): PASS 95, 0 blocking, 3/3 mutants killed. Its sandbox could not run the full suite (git commit signing denied), so the controller's 56/0 covers that.
+
+**Landing**: PR #2829, head `a01fe7a8d`. `lint` FAILURE on the same two inherited forbidigo lines (`internal/eval_harness`); docs-gate, build, race-core, test and checks SUCCESS (every other required check green). Not merged, no auto-merge. The ticket is NOT resolved; resolution needs a SHA on origin/dev plus the done-gate dry runs.
+
+Clause map: 1 UNMEASURED; 2 row 95 built 1.2 h after filing (final commit 15:19Z), merge blocked by dev `lint`, and row 94 open (out of Authority, D-FLEET-57); 3 MET; 4 unchanged (D-FLEET-56); 5 preserved (not merged, done-gate not yet run). Evidence: [iteration207/](fleet-mission-evidence/iteration207/).

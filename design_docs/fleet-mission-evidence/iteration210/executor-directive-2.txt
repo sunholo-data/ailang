@@ -1,0 +1,18 @@
+MISSION-ROLE: executor
+
+Fleet-mission iteration 210, judge follow-up (unattended; no human present). Do NOT run `ailang messages`. NO git write operations at all (no add, commit, stash, checkout, reset, restore, branch, push). The controller commits.
+
+Working directory: the exec slot you were started in (`-C`), branch `fleet/i210-agy-directive-boundary` at commit `c1ce6e963` (your previous run's work, committed by the controller). Files in scope: ONLY `tools/launchd/lib/agy-directive.sh` and `tools/launchd/test_agy_directive.sh` (and, if the doc text needs one sentence for F1, the agy bullet in `.claude/skills/mission-control/resources/gate-3-route.md` — the controller re-syncs `.agents/`; do not touch `.agents/**`). Scratch under `.fleet_i210b/` only.
+
+An independent judge scored the change PASS 86 with these non-blocking findings. Fix exactly these, test-first (add the arm, witness it FAIL against the current helper, then fix, witness PASS):
+
+1. F3 / mutant M12 survives: dropping the `:` alternative from the token regex's leading delimiter group (the `:(?!//)` branch) is not caught by any arm. Add arm D20: a directive line `export PATH=/opt/x/bin:/etc/agyprobe/bin:$PATH` (or similar with a non-first colon-separated absolute entry that lies outside the roots) must print exactly the expected `agy-outside:` lines and rc 3. Confirm by mutation that removing `:(?!//)|` from the regex makes D20 fail.
+2. F3 / mutant M9 survives: an `--allow-exec` entry is honoured even when the path has a `..` component (`if path in allowed and ".." not in path.split("/")` — verify which branch the judge meant by mutating: remove the `".." not in path.split("/")` condition on the acknowledgement check). Add arm D21: `--allow-exec /ws/../etc/x` with a directive containing exactly `/ws/../etc/x` (use the suite's real temp workspace variable) must still be flagged, rc 3. Confirm by mutation.
+3. F1: a RELATIVE token that escapes the workspace (e.g. `../stapledons-godot/runtime/cache/x.ail`, `cat ../../etc/passwd`) currently exits 0. agy's terminal starts in the workspace (see the comments in `internal/executor/agy/route.go`), so resolve tokens that START with `../` (after a delimiter, same delimiter rules as absolute tokens) against the workspace, physically, and flag them when they resolve outside every root; print the ORIGINAL spelling. Do not try to parse other relative forms (`./x`, bare names stay unflagged — they are inside the workspace). Add arm D22 (a `../` escape is flagged, rc 3) and arm D23 (a `../` token that resolves back INSIDE the workspace, e.g. `../<ws-basename>/file`, is NOT flagged, rc 0). Mutation-prove both.
+4. F5: `go env GOCACHE`/`go env GOMODCACHE` can print `go: downloading go1.x` on a fresh HOME. Run them with `GOTOOLCHAIN=local` in their environment. No arm needed, but keep D13/D14 green.
+
+Keep everything bash 3.2.57-compatible and keep the helper's exit-code contract (0 clean, 3 findings, 2 usage). Do not change any other arm's expectations; if one must change, report why.
+
+Gates (record command, rc, counts): `/bin/bash -n` both files; `env -i HOME="$HOME" PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" /bin/bash tools/launchd/test_agy_directive.sh` (expect 23 passed, 0 failed); the same for `tools/launchd/test_agy_lane.sh`; re-run the lint on both real fixtures `tools/launchd/testdata/agy-directive/*.txt` with the same arguments the suite uses and confirm their expected outputs are unchanged. Mutation proofs on COPIES under `.fleet_i210b/` only.
+
+Do not end your turn announcing a wait; poll any background artifact inside a bounded `date +%s` loop. Final message: diff summary, each new arm and the mutation it kills, gate results, deviations.
