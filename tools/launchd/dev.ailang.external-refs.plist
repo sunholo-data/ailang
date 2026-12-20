@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  dev.ailang.external-refs.plist — daily tracker for external GitHub references
+  to sunholo-data/ailang (cross-reference timeline events, external issues/PRs,
+  and new external repos).
+
+  Sends a concise digest to the canonical `user` inbox (prod Firestore) only
+  when genuinely new external references appear.
+
+  First-time setup:
+    python3 tools/track_external_refs.py --seed
+    cp tools/launchd/dev.ailang.external-refs.plist ~/Library/LaunchAgents/
+    launchctl load ~/Library/LaunchAgents/dev.ailang.external-refs.plist
+
+  Manual dry-run:
+    python3 tools/track_external_refs.py --dry-run
+
+  Logs: /tmp/ailang-external-refs.stdout / /tmp/ailang-external-refs.stderr
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>dev.ailang.external-refs</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/opt/homebrew/bin/python3</string>
+        <string>/Users/voightkampff/dev/sunholo-data/ailang/tools/track_external_refs.py</string>
+        <string>--notify-inbox</string>
+        <string>user</string>
+    </array>
+
+    <!-- Run daily at 08:30 local time -->
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Hour</key>
+        <integer>8</integer>
+        <key>Minute</key>
+        <integer>30</integer>
+    </dict>
+
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>/Users/voightkampff/go/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+        <key>HOME</key>
+        <string>/Users/voightkampff</string>
+        <key>AILANG_STORAGE_MESSAGING</key>
+        <string>gcp</string>
+        <key>AILANG_MESSAGES_PROJECT</key>
+        <string>ailang-multivac</string>
+    </dict>
+
+    <key>WorkingDirectory</key>
+    <string>/Users/voightkampff/dev/sunholo-data/ailang</string>
+
+    <key>StandardOutPath</key>
+    <string>/tmp/ailang-external-refs.stdout</string>
+
+    <key>StandardErrorPath</key>
+    <string>/tmp/ailang-external-refs.stderr</string>
+
+    <key>RunAtLoad</key>
+    <false/>
+</dict>
+</plist>
