@@ -103,13 +103,17 @@ func TestCloneGivesEachRequestItsOwnDebugContext(t *testing.T) {
 	if got := len(clone.Debug.Collect().Logs); got != 0 {
 		t.Fatalf("the clone streamed its line AND retained %d", got)
 	}
-	// Without a sink, the clone still gets its own accumulator.
+	// Without a sink, the clone shares the parent accumulator so Debug.log lines
+	// emitted via runtime.CallEntrypoint are not silently dropped (#2355).
 	plain := NewEffContext(nil)
 	plain.Debug = NewDebugContext()
 	pc := plain.Clone().(*EffContext)
-	pc.Debug.Log("only in clone", "t.ail:1")
-	if len(plain.Debug.Collect().Logs) != 0 || len(pc.Debug.Collect().Logs) != 1 {
-		t.Fatalf("clone accumulator not isolated")
+	if pc.Debug != plain.Debug {
+		t.Fatalf("clone without sink created a detached DebugContext (%p != %p)", pc.Debug, plain.Debug)
+	}
+	pc.Debug.Log("from clone without sink", "t.ail:1")
+	if got := len(plain.Debug.Collect().Logs); got != 1 {
+		t.Fatalf("expected parent accumulator to retain 1 line, got %d", got)
 	}
 }
 

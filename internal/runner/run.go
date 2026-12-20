@@ -388,6 +388,10 @@ func runBatch(ctx context.Context, result pipeline.Result, opts Options) int {
 		fmt.Fprintln(os.Stderr, "Usage: ailang run --batch <file.ail> input1 input2 ...")
 		return 1
 	}
+	if err := checkBatchEntrypoint(result.Interface, opts.Entry); err != nil {
+		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
+		return 1
+	}
 	if !quiet {
 		fmt.Fprintf(os.Stderr, "%s Batch mode: %d inputs, compiled once\n", cyan("→"), len(programArgs))
 	}

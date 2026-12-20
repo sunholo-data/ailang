@@ -8,10 +8,48 @@ import (
 	"github.com/sunholo-data/ailang/internal/ai"
 	"github.com/sunholo-data/ailang/internal/effects"
 	"github.com/sunholo-data/ailang/internal/eval"
+	"github.com/sunholo-data/ailang/internal/iface"
 	"github.com/sunholo-data/ailang/internal/pipeline"
 	"github.com/sunholo-data/ailang/internal/runlife"
 	"github.com/sunholo-data/ailang/internal/runtime"
+	"github.com/sunholo-data/ailang/internal/types"
 )
+
+func isUnitParamType(t types.Type) bool {
+	con, ok := t.(*types.TCon)
+	if !ok {
+		return false
+	}
+	return con.Name == "Unit" || con.Name == "unit" || con.Name == "()"
+}
+
+// checkBatchEntrypoint verifies the target entry function takes no parameters.
+// --batch passes each input via std/env.getArgs(), so a parameterised entry
+// cannot receive batch inputs and would otherwise fail later inside argdecode
+// with a confusing ARG_DECODE_MISMATCH error (#2518).
+// Note: in TFunc2, a surface 0-arg function `func main() -> ...` is represented
+// with a single unit parameter (`()`, `unit`, or `Unit`).
+func checkBatchEntrypoint(programIface *iface.Iface, entry string) error {
+	if programIface == nil || programIface.Exports == nil {
+		return nil
+	}
+	if entry == "" {
+		entry = "main"
+	}
+	fnExport, exists := programIface.Exports[entry]
+	if !exists || fnExport.Type == nil {
+		return nil
+	}
+	fnType, isFn := fnExport.Type.Type.(*types.TFunc2)
+	if !isFn || len(fnType.Params) == 0 {
+		return nil
+	}
+	if len(fnType.Params) == 1 && isUnitParamType(fnType.Params[0]) {
+		return nil
+	}
+	return fmt.Errorf("--batch passes each input via getArgs(); entry '%s' must take no parameters (found %d). Remove the parameter and call std/env.getArgs() instead",
+		entry, len(fnType.Params))
+}
 
 // ExecuteBatchItem runs one batch input with a fresh runtime and effect context.
 // The pipeline result (compilation) is reused — only the execution is per-input.
@@ -105,6 +143,10 @@ func ExecuteBatchItem(ctx context.Context, result pipeline.Result, input string,
 	}
 	if result.DictReg != nil {
 		rt.GetEvaluator().SetDictionaryRegistry(result.DictReg)
+	}
+
+	if err := checkBatchEntrypoint(result.Interface, opts.Entry); err != nil {
+		return err
 	}
 
 	// Execute module entrypoint

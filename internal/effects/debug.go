@@ -133,8 +133,14 @@ func (d *DebugContext) Check(cond bool, msg, location string) {
 
 // Fresh returns an empty context that writes to the same sink at the same
 // level, with the same logical timestamp. EffContext.Clone uses it so each
-// serve-api request logs into its own context instead of the server's.
+// serve-api request logs into its own sink-backed context instead of the
+// server's. When no sink is attached, it returns d itself so Debug.log lines
+// emitted inside a cloned EffContext (e.g. via runtime.CallEntrypoint) still
+// reach the parent accumulator (#2355).
 func (d *DebugContext) Fresh() *DebugContext {
+	if d.sink == nil {
+		return d
+	}
 	f := NewDebugContext()
 	f.timestamp = d.timestamp
 	f.sink = d.sink
