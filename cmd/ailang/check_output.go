@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -80,6 +81,46 @@ func outputCheckAgent(out checkJSONOutput) {
 	for _, w := range out.Warnings {
 		fmt.Println(agentWarnLine(w, out.File))
 	}
+}
+
+// diagLocRe extracts "at <file>:<line>:<col>" from type/elaboration error text.
+// Supports Unix paths and Windows drive-letter paths (e.g. C:\dir\file.ail:4:19).
+var diagLocRe = regexp.MustCompile(`\bat ([A-Za-z]:\\[^\s:\[\]]+|[^\s:\[\]]+):(\d+):(\d+)\b`)
+
+// formatErrorWithSourceExcerpt appends a 1-line source excerpt and caret under
+// the reported column for non-parser diagnostics whose message embeds a
+// location matching filename. ParserError already carries its own 3-line source
+// window, so parse errors are returned unchanged.
+func formatErrorWithSourceExcerpt(err error, filename, src string) string {
+	msg := err.Error()
+	if src == "" || msg == "" {
+		return msg
+	}
+	var pes *loader.ParseErrors
+	var pe *parser.ParserError
+	if errors.As(err, &pes) || errors.As(err, &pe) {
+		return msg
+	}
+	m := diagLocRe.FindStringSubmatch(msg)
+	if m == nil {
+		return msg
+	}
+	locFile := m[1]
+	if filename != "" && locFile != filename && filepath.Base(locFile) != filepath.Base(filename) {
+		return msg
+	}
+	line, errL := strconv.Atoi(m[2])
+	col, errC := strconv.Atoi(m[3])
+	if errL != nil || errC != nil || line <= 0 || col <= 0 {
+		return msg
+	}
+	lines := strings.Split(src, "\n")
+	if line > len(lines) {
+		return msg
+	}
+	srcLine := lines[line-1]
+	width := len(strconv.Itoa(line))
+	return fmt.Sprintf("%s\n  %*d | %s\n  %*s | %s^", msg, width, line, srcLine, width, "", strings.Repeat(" ", col-1))
 }
 
 // agentLocRe extracts an embedded "at <file>:<line>:<col>: <rest>" location that

@@ -6,6 +6,8 @@ import (
 	"github.com/sunholo-data/ailang/internal/ast"
 	"github.com/sunholo-data/ailang/internal/core"
 	"github.com/sunholo-data/ailang/internal/elaborate"
+	"github.com/sunholo-data/ailang/internal/importhint"
+	"github.com/sunholo-data/ailang/internal/types"
 )
 
 // checkScriptImports is MOD018 in the registry, as in the CLI pipeline
@@ -26,6 +28,106 @@ func (mr *ModuleRegistry) checkScriptImports(name string, file *ast.File) error 
 		}
 	}
 	return nil
+}
+
+// checkImportedSymbols reports IMP010 when a module imports a named symbol
+// from a loaded module that does not export it as a value, type, or constructor
+// (#2559). Without this check, missing or unexported symbols fell through to
+// type checking and surfaced as "undefined global variable".
+func (mr *ModuleRegistry) checkImportedSymbols(file *ast.File) error {
+	if file == nil {
+		return nil
+	}
+	mr.mu.RLock()
+	defer mr.mu.RUnlock()
+	for _, imp := range file.Imports {
+		if imp == nil || imp.Implicit {
+			continue
+		}
+		mod, ok := mr.modules[imp.Path]
+		if !ok {
+			continue
+		}
+		for _, sym := range imp.Symbols {
+			if _, exists := mod.Exports[sym]; exists {
+				continue
+			}
+			if _, hasType := mod.lookupTypeRef(sym); hasType || types.IsStructuralTypeOf(sym, imp.Path) {
+				continue
+			}
+			if mr.lookupModuleCtorLocked(mod, sym) != nil {
+				continue
+			}
+			return fmt.Errorf("IMP010: symbol '%s' not exported by '%s'%s", sym, imp.Path, importhint.IMP010(sym, imp.Path))
+		}
+	}
+	return nil
+}
+
+// normalizeModuleBindingDecls rewrites headerless module `let x = v` bindings
+// (elaborated via Elaborate as `let x = v in ()`) to `let x = v in x`, matching
+// ElaborateFile. Without this, core.IsModuleDecl returns false, so literal-only
+// module constants like `let k = 5` fail to default and export an unconstrained
+// type variable αN (#2559). Non-binding script expressions are left untouched.
+func normalizeModuleBindingDecls(decls []core.CoreExpr, binding []bool) {
+	for i, decl := range decls {
+		if binding != nil && !binding[i] {
+			continue
+		}
+		l, ok := decl.(*core.Let)
+		if !ok {
+			continue
+		}
+		lit, isLit := l.Body.(*core.Lit)
+		if !isLit || lit.Kind != core.UnitLit {
+			continue
+		}
+		l.Body = &core.Var{
+			CoreNode: lit.CoreNode,
+			Name:     l.Name,
+		}
+	}
+}
+
+// extractDeclScheme reads a declaration's inferred scheme from typeEnv.
+// Non-value lets (e.g., `let k = 1 + 2`) are stored as bare types.Type rather
+// than *types.Scheme (value restriction); wrap them as a monomorphic Scheme so
+// exports never carry a nil scheme (#2559).
+func extractDeclScheme(typeEnv *types.TypeEnv, name string) *types.Scheme {
+	result, err := typeEnv.Lookup(name)
+	if err != nil {
+		return nil
+	}
+	switch v := result.(type) {
+	case *types.Scheme:
+		return v
+	case types.Type:
+		return &types.Scheme{Type: v}
+	default:
+		return nil
+	}
+}
+
+// buildCachedCtors converts elaborated local constructor metadata into the
+// registry's module-qualified cache format so both Step 7 evaluation and
+// post-load registration share the exact same table (#2559).
+func buildCachedCtors(elabCtors map[string]*elaborate.ConstructorInfo) map[string]*CachedConstructor {
+	if len(elabCtors) == 0 {
+		return nil
+	}
+	out := make(map[string]*CachedConstructor, len(elabCtors))
+	for ctorName, ctorInfo := range elabCtors {
+		out[ctorKey(ctorInfo.Module, ctorName)] = &CachedConstructor{
+			TypeName:       ctorInfo.TypeName,
+			Module:         ctorInfo.Module,
+			CtorName:       ctorInfo.CtorName,
+			Arity:          ctorInfo.Arity,
+			TypeParamCount: ctorInfo.TypeParamCount,
+			TypeParamNames: ctorInfo.TypeParamNames,
+			FieldTypes:     ctorInfo.FieldTypes,
+		}
+	}
+	return out
 }
 
 // bindingDecls reports, for each top-level Core declaration of a script,

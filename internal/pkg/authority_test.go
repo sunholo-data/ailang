@@ -189,3 +189,95 @@ func TestUserDirPurityAndEnsure(t *testing.T) {
 		t.Fatalf("unconfined EnsureUserDir did not create %s: %v", got, err)
 	}
 }
+
+func TestAilangHomeRedirectsRegistryCache(t *testing.T) {
+	home := t.TempDir()
+	testutil.SetHomeDir(t, home)
+	ailangHome := filepath.Join(t.TempDir(), "custom-ailang-home")
+
+	// Unset AILANG_HOME falls back to $HOME/.ailang.
+	t.Setenv(config.EnvAilangHome, "")
+	t.Setenv(config.EnvAgentPolicy, "")
+	regDir, err := RegistryCacheDir()
+	if err != nil {
+		t.Fatalf("RegistryCacheDir (unset): %v", err)
+	}
+	if want := filepath.Join(home, ".ailang", "cache", "registry"); regDir != want {
+		t.Fatalf("RegistryCacheDir (unset) = %s, want %s", regDir, want)
+	}
+
+	// Set AILANG_HOME redirects UserDir, RegistryCacheDir, CachedPackagePath,
+	// and EnsureRegistryCacheDir without touching $HOME.
+	t.Setenv(config.EnvAilangHome, ailangHome)
+	rootDir, err := UserDir("")
+	if err != nil {
+		t.Fatalf("UserDir(\"\"): %v", err)
+	}
+	if rootDir != filepath.Clean(ailangHome) {
+		t.Fatalf("UserDir(\"\") = %s, want %s", rootDir, filepath.Clean(ailangHome))
+	}
+	regDir, err = RegistryCacheDir()
+	if err != nil {
+		t.Fatalf("RegistryCacheDir: %v", err)
+	}
+	wantReg := filepath.Join(ailangHome, "cache", "registry")
+	if regDir != wantReg {
+		t.Fatalf("RegistryCacheDir = %s, want %s", regDir, wantReg)
+	}
+	pkgPath, err := CachedPackagePath("sunholo/auth", "0.1.0")
+	if err != nil {
+		t.Fatalf("CachedPackagePath: %v", err)
+	}
+	if wantPkg := filepath.Join(wantReg, "sunholo", "auth", "0.1.0"); pkgPath != wantPkg {
+		t.Fatalf("CachedPackagePath = %s, want %s", pkgPath, wantPkg)
+	}
+
+	// Pure lookups must not create anything.
+	assertHomeUntouched(t, home)
+	if _, err := os.Stat(ailangHome); !os.IsNotExist(err) {
+		t.Fatalf("pure RegistryCacheDir/CachedPackagePath created %s: %v", ailangHome, err)
+	}
+
+	// Confinement still refuses writes under AILANG_HOME.
+	t.Setenv(config.EnvAgentPolicy, "policy.toml")
+	if _, err := EnsureRegistryCacheDir(); !IsConfinedError(err) {
+		t.Fatalf("confined EnsureRegistryCacheDir not refused: %v", err)
+	}
+	assertHomeUntouched(t, home)
+	if _, err := os.Stat(ailangHome); !os.IsNotExist(err) {
+		t.Fatalf("confined EnsureRegistryCacheDir created %s: %v", ailangHome, err)
+	}
+
+	// Unconfined EnsureRegistryCacheDir creates under AILANG_HOME, never $HOME.
+	t.Setenv(config.EnvAgentPolicy, "")
+	created, err := EnsureRegistryCacheDir()
+	if err != nil {
+		t.Fatalf("EnsureRegistryCacheDir: %v", err)
+	}
+	if created != wantReg {
+		t.Fatalf("EnsureRegistryCacheDir = %s, want %s", created, wantReg)
+	}
+	if st, err := os.Stat(created); err != nil || !st.IsDir() {
+		t.Fatalf("EnsureRegistryCacheDir did not create %s: %v", created, err)
+	}
+	assertHomeUntouched(t, home)
+
+	// Relative AILANG_HOME is still recognized as inside the user dir.
+	relBase := t.TempDir()
+	origWD, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(relBase); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(origWD) })
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(config.EnvAilangHome, "rel-ailang")
+	if !underUserDir(filepath.Join(wd, "rel-ailang", "cache", "registry")) {
+		t.Fatal("underUserDir did not match relative AILANG_HOME")
+	}
+}

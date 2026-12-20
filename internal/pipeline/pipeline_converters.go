@@ -1,10 +1,26 @@
 package pipeline
 
 import (
+	"fmt"
+	"strings"
+
+	"github.com/sunholo-data/ailang/internal/core"
 	"github.com/sunholo-data/ailang/internal/elaborate"
 	"github.com/sunholo-data/ailang/internal/iface"
 	"github.com/sunholo-data/ailang/internal/types"
 )
+
+// declErrorLabel returns a human-readable label for a top-level Core declaration
+// in type error messages, falling back to "decl N" for unnamed/synthetic decls.
+func declErrorLabel(decl core.CoreExpr, idx int) string {
+	if names := declBoundNames(decl); len(names) > 0 && names[0] != "" && !strings.HasPrefix(names[0], "$") {
+		if len(names) == 1 {
+			return names[0]
+		}
+		return strings.Join(names, ", ")
+	}
+	return fmt.Sprintf("decl %d", idx)
+}
 
 // Converter functions for pipeline data structures
 

@@ -284,14 +284,15 @@ func loadModule(this js.Value, args []js.Value) interface{} {
 		}
 	}
 
-	// M-WASM-TYPECHECK-LIMITS: bound the type-check by wall-clock. WASM hosts
-	// cap the call stack at ~10-15K frames, and AILANG's recursive
+	// M-WASM-TYPECHECK-LIMITS / ailang#662: bound the type-check by a
+	// deterministic step-count budget (independent of CPU speed / wall clock).
+	// WASM hosts cap the call stack at ~10-15K frames, and AILANG's recursive
 	// type-checker / unifier can hang the main thread for 80+ seconds on
 	// pathological module shapes (first observed in cognitive_commons'
-	// citizen.ail, May 2026). The budget set here is checked at each Unify()
-	// recursive call; on breach, we return a structured error pointing the
-	// user at workarounds instead of letting the JS engine eventually throw
-	// "Maximum call stack size exceeded" 80s later.
+	// citizen.ail, May 2026). The step budget is checked at each inferCore /
+	// Unify call; on breach, we return a structured error pointing the user at
+	// workarounds instead of letting the JS engine eventually throw "Maximum
+	// call stack size exceeded" 80s later.
 	types.BeginWasmTypeCheck(name)
 	exports, err := replInstance.LoadModule(name, code)
 	types.EndWasmTypeCheck()
@@ -305,6 +306,7 @@ func loadModule(this js.Value, args []js.Value) interface{} {
 		"typeCheckMs":    float64(elapsed.Nanoseconds()) / float64(time.Millisecond),
 		"typeCheckSteps": float64(steps),
 		"budgetMs":       float64(types.WasmTypeCheckBudget().Nanoseconds()) / float64(time.Millisecond),
+		"budgetSteps":    float64(types.WasmTypeCheckStepBudget()),
 	}
 
 	if err != nil {
@@ -324,17 +326,13 @@ func loadModule(this js.Value, args []js.Value) interface{} {
 	return result
 }
 
-// setTypeCheckBudget lets the host choose its own type-check wall-clock limit.
+// setTypeCheckBudget lets the host configure an optional wall-clock backstop.
 // JavaScript: ailangSetTypeCheckBudget(ms) -> {success: bool, budgetMs: number, error?: string}
 //
-// ailang#662: the limit was a hardcoded 2s, which makes shipped correctness
-// hardware-dependent — the same bytes load on a fast desktop and fail on a
-// slower laptop or a slower browser engine, and CI on fast runners cannot see
-// it. Embedders know their own tolerance; a host that has already downloaded a
-// 40 MB WASM binary may well prefer a slow load to a refused one.
-//
-// 0 disables the wall-clock limit entirely (steps are still counted and
-// reported). Takes effect at the next ailangLoadModule.
+// Since ailang#662 the default limit is deterministic step-count
+// (ailangSetTypeCheckStepBudget) and the wall-clock limit defaults to 0
+// (disabled) so module loading is hardware-independent. Takes effect at the
+// next ailangLoadModule.
 func setTypeCheckBudget(this js.Value, args []js.Value) interface{} {
 	if len(args) < 1 {
 		return map[string]interface{}{
@@ -367,6 +365,42 @@ func setTypeCheckBudget(this js.Value, args []js.Value) interface{} {
 	return map[string]interface{}{
 		"success":  true,
 		"budgetMs": budgetMillis(),
+	}
+}
+
+// setTypeCheckStepBudget lets the host choose its deterministic step-count limit.
+// JavaScript: ailangSetTypeCheckStepBudget(steps) -> {success: bool, budgetSteps: number, error?: string}
+//
+// 0 disables the step limit entirely (steps are still counted and reported).
+// Takes effect at the next ailangLoadModule.
+func setTypeCheckStepBudget(this js.Value, args []js.Value) interface{} {
+	if len(args) < 1 {
+		return map[string]interface{}{
+			"success":     false,
+			"budgetSteps": float64(types.WasmTypeCheckStepBudget()),
+			"error":       "ailangSetTypeCheckStepBudget requires 1 argument: the budget in steps (0 disables the limit)",
+		}
+	}
+	if args[0].Type() != js.TypeNumber {
+		return map[string]interface{}{
+			"success":     false,
+			"budgetSteps": float64(types.WasmTypeCheckStepBudget()),
+			"error":       fmt.Sprintf("ailangSetTypeCheckStepBudget expects a number of steps, got %s", args[0].Type()),
+		}
+	}
+
+	steps, err := types.ParseBudgetSteps(args[0].Float())
+	if err != nil {
+		return map[string]interface{}{
+			"success":     false,
+			"budgetSteps": float64(types.WasmTypeCheckStepBudget()),
+			"error":       err.Error(),
+		}
+	}
+	types.SetWasmTypeCheckStepBudget(steps)
+	return map[string]interface{}{
+		"success":     true,
+		"budgetSteps": float64(types.WasmTypeCheckStepBudget()),
 	}
 }
 
@@ -617,9 +651,10 @@ func main() {
 	js.Global().Set("ailangStdlibStatus", js.FuncOf(stdlibStatus))
 	js.Global().Set("ailangCall", js.FuncOf(callExport))
 
-	// Type-check budget control (ailang#662) — the wall-clock limit is a host
-	// setting, not a property of the source.
+	// Type-check budget control (ailang#662) — deterministic step limit by
+	// default, optional wall-clock backstop for hosts that want one.
 	js.Global().Set("ailangSetTypeCheckBudget", js.FuncOf(setTypeCheckBudget))
+	js.Global().Set("ailangSetTypeCheckStepBudget", js.FuncOf(setTypeCheckStepBudget))
 
 	// Register effect handler functions (M-WASM-EFFECTS)
 	js.Global().Set("ailangSetEffectHandler", js.FuncOf(setEffectHandler))

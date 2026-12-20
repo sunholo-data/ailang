@@ -38,6 +38,10 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 	if err := mr.checkScriptImports(name, program.File); err != nil {
 		return nil, err
 	}
+	// IMP010 (#2559): reject imports of symbols not exported by a loaded module.
+	if err := mr.checkImportedSymbols(program.File); err != nil {
+		return nil, err
+	}
 
 	// #1114: enforce the same IFC gate the CLI enforces — the CLI runs it on
 	// every compile (pipeline_module_compile.go), but this path historically
@@ -163,9 +167,15 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 	elabCtors := elaborator.GetConstructors()
 	elabAliases := elaborator.GetTypeAliases()
 	elabAliasParams := elaborator.GetTypeAliasParams()
+	localCtors := buildCachedCtors(elabCtors)
 	exports := make(map[string]*Export)
 	internalValues := make(map[string]eval.Value)
 	var numVariantMissing map[string]string
+	binding, err := bindingDecls(program.File, coreProg.Decls)
+	if err != nil {
+		return nil, err
+	}
+	normalizeModuleBindingDecls(coreProg.Decls, binding)
 
 	if len(coreProg.Decls) > 0 {
 		// Step 3: Type check
@@ -351,10 +361,9 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 		declTypes := make(map[string]*types.Scheme)
 		typeChecker.SetModuleDeclarationMode(true) // M-SOUND-NUMERIC-LITERALS: see types.literalWithhold
 		typeChecker.SetNumericVariants(true)       // #2530 / #2378: PlanNumericVariants below
-		for _, decl := range coreProg.Decls {
+		for i, decl := range coreProg.Decls {
 			var declName string
 			var names []string
-
 			switch d := decl.(type) {
 			case *core.Let:
 				declName = d.Name
@@ -374,14 +383,16 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 			if err != nil {
 				return nil, fmt.Errorf("type error in %s: %w", declName, err)
 			}
+			// Non-binding script expressions (e.g. `{ let k = 99; 0 }`) are
+			// type-checked but must not overwrite module bindings' schemes (#2559).
+			if binding != nil && !binding[i] {
+				continue
+			}
 			typeEnv = updatedEnv
 
-			// Extract the scheme for each binding
-			for _, name := range names {
-				if result, err := typeEnv.Lookup(name); err == nil {
-					if scheme, ok := result.(*types.Scheme); ok {
-						declTypes[name] = scheme
-					}
+			for _, bname := range names {
+				if scheme := extractDeclScheme(typeEnv, bname); scheme != nil {
+					declTypes[bname] = scheme
 				}
 			}
 		}
@@ -461,6 +472,7 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 		// Use RegistryResolver to resolve imports from previously loaded modules
 		// This enables cross-module imports like "import std/json (js, encode)"
 		registryResolver := NewRegistryResolver(mr, builtinRegistry)
+		registryResolver.localCtors = localCtors
 		evaluator.SetGlobalResolver(registryResolver)
 		// Enable binop shim so comparison ops deferred by op lowering (unknown type)
 		// can dispatch based on runtime operand types (M-WASM-DICTIONARY-DISPATCH)
@@ -478,10 +490,6 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 
 		// A script's top-level expressions are evaluated but bind and export
 		// nothing; only its module bindings do (bindingDecls, #2548 review).
-		binding, err := bindingDecls(program.File, coreProg.Decls)
-		if err != nil {
-			return nil, err
-		}
 		bindingIdx := 0
 		for _, decl := range linkedDecls {
 			names := declBindingNames(decl)
@@ -584,16 +592,8 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 	}
 	registryDerivedEq.Store(derivedEqKey{mr, name}, elaborator.GetDerivedEqTypes())
 	// Cache constructors from this module for future import resolution
-	for ctorName, ctorInfo := range elabCtors {
-		mr.constructors[ctorKey(ctorInfo.Module, ctorName)] = &CachedConstructor{
-			TypeName:       ctorInfo.TypeName,
-			Module:         ctorInfo.Module,
-			CtorName:       ctorInfo.CtorName,
-			Arity:          ctorInfo.Arity,
-			TypeParamCount: ctorInfo.TypeParamCount,
-			TypeParamNames: ctorInfo.TypeParamNames,
-			FieldTypes:     ctorInfo.FieldTypes,
-		}
+	for key, ctor := range localCtors {
+		mr.constructors[key] = ctor
 	}
 	mr.mu.Unlock()
 

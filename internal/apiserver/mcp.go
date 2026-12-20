@@ -395,6 +395,33 @@ func (ms *MCPServer) makeToolHandler(modulePath string, export ExportInfo) mcp.T
 			}
 		}
 
+		// Legacy positional {"args": [...]} with fewer elements than
+		// declared params: pad trailing server-bound (_headers, _auth), unit,
+		// and @optional params identically to the named/REST paths, while
+		// still rejecting genuinely missing required params.
+		if len(args) > 0 && len(args) < len(paramNames) {
+			padded := make([]any, len(paramNames))
+			copy(padded, args)
+			var missing []string
+			for i := len(args); i < len(paramNames); i++ {
+				name := paramNames[i]
+				if name == headersParam || name == authParam || isUnitParamType(paramTypeAt(export, i)) {
+					continue // bound below / nil = Unit
+				}
+				if optional[name] {
+					padded[i] = paramZero(export.ParamTypes, export.ParamZeros, i)
+					continue
+				}
+				missing = append(missing, name)
+			}
+			if len(missing) > 0 {
+				return mcpError(fmt.Sprintf(
+					"missing required parameter(s): %s", strings.Join(missing, ", "),
+				)), nil
+			}
+			args = padded
+		}
+
 		// If no "args" key and we have param names, resolve named params.
 		//
 		// M-MCP-UNIT-PARAM-BINDING: a declared param the client omits
