@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/sunholo-data/ailang/internal/ast"
 	"github.com/sunholo-data/ailang/internal/lexer"
 	"github.com/sunholo-data/ailang/internal/parser"
 	"github.com/sunholo-data/ailang/internal/pkg"
@@ -197,9 +198,44 @@ func runTestFile(filename string, cfg ailangTesting.TestConfig) *ailangTesting.S
 	return result
 }
 
-// runPackageTests discovers and runs *_test.ail files in a package directory.
-// It reads ailang.toml for package metadata, finds test files by convention,
-// and runs them using the existing test framework.
+// fileHasInlineTests reports whether a package source file contains inline
+// tests: top-level `test "..." { ... }`, `property "..." { ... }`, or
+// function-attached `tests [...]` / `properties [...]` blocks.
+// Contract clauses (`requires`/`ensures`) are intentionally excluded here so
+// `ailang test --package` does not unexpectedly run property generators on
+// contract-only library modules that are verified with `ailang verify`.
+func fileHasInlineTests(filename string) bool {
+	source, err := os.ReadFile(filename)
+	if err != nil {
+		return false
+	}
+	lex := lexer.New(string(source), filename)
+	p := parser.New(lex)
+	file := p.ParseFile()
+	if len(p.Errors()) > 0 || file == nil {
+		return false
+	}
+	for _, decl := range file.Decls {
+		switch d := decl.(type) {
+		case *ast.TestDecl, *ast.PropertyDecl:
+			return true
+		case *ast.FuncDecl:
+			if len(d.Tests) > 0 {
+				return true
+			}
+			for _, prop := range d.Properties {
+				if prop != nil && prop.Kind == ast.PropertyKind {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// runPackageTests discovers and runs *_test.ail files and source modules with
+// inline tests in a package directory. It reads ailang.toml for package metadata
+// and runs discovered tests using the existing test framework.
 func runPackageTests(dir string, formatStr string, colorEnabled bool, allowSkips bool, cfg ailangTesting.TestConfig) {
 	// Load package manifest
 	manifest, err := pkg.LoadManifest(dir)
@@ -238,18 +274,52 @@ func runPackageTests(dir string, formatStr string, colorEnabled bool, allowSkips
 
 	warnNamedTestDebris(debris)
 
+	// Also discover non-*_test.ail source modules that contain inline tests
+	// (test "...", tests [...], property "...", properties [...]) (#959).
+	var inlineTestFiles []string
+	for _, sf := range sourceFiles {
+		if fileHasInlineTests(sf) {
+			inlineTestFiles = append(inlineTestFiles, sf)
+		}
+	}
+
+	// Combine testFiles and inlineTestFiles without duplicates.
+	filesToRun := make([]string, 0, len(testFiles)+len(inlineTestFiles))
+	seen := make(map[string]bool, len(testFiles)+len(inlineTestFiles))
+	for _, f := range testFiles {
+		key := filepath.Clean(f)
+		if !seen[key] {
+			seen[key] = true
+			filesToRun = append(filesToRun, f)
+		}
+	}
+	for _, f := range inlineTestFiles {
+		key := filepath.Clean(f)
+		if !seen[key] {
+			seen[key] = true
+			filesToRun = append(filesToRun, f)
+		}
+	}
+
 	// Print package info
 	preambleWriter := os.Stdout
 	if formatStr == "json" {
 		preambleWriter = os.Stderr
 	}
 	fmt.Fprintf(preambleWriter, "%s Package %s\n", cyan("→"), bold(manifest.Package.Name))
-	fmt.Fprintf(preambleWriter, "  %s source modules, %s test files\n",
-		cyan(fmt.Sprintf("%d", len(sourceFiles))),
-		cyan(fmt.Sprintf("%d", len(testFiles))))
+	if len(inlineTestFiles) > 0 {
+		fmt.Fprintf(preambleWriter, "  %s source modules (%s with inline tests), %s test files\n",
+			cyan(fmt.Sprintf("%d", len(sourceFiles))),
+			cyan(fmt.Sprintf("%d", len(inlineTestFiles))),
+			cyan(fmt.Sprintf("%d", len(testFiles))))
+	} else {
+		fmt.Fprintf(preambleWriter, "  %s source modules, %s test files\n",
+			cyan(fmt.Sprintf("%d", len(sourceFiles))),
+			cyan(fmt.Sprintf("%d", len(testFiles))))
+	}
 
-	if len(testFiles) == 0 {
-		fmt.Printf("%s No *_test.ail files found in package %s\n", yellow("⚠"), manifest.Package.Name)
+	if len(filesToRun) == 0 {
+		fmt.Printf("%s No *_test.ail files or inline tests found in package %s\n", yellow("⚠"), manifest.Package.Name)
 		os.Exit(0)
 	}
 
@@ -259,7 +329,7 @@ func runPackageTests(dir string, formatStr string, colorEnabled bool, allowSkips
 	aggregateResults := ailangTesting.NewSuiteResult(manifest.Package.Name)
 	aggregateResults.SetSeedMetadata(cfg)
 
-	for _, file := range testFiles {
+	for _, file := range filesToRun {
 		fileResult := runTestFile(file, cfg)
 		if fileResult != nil {
 			aggregateResults.Tests = append(aggregateResults.Tests, fileResult.Tests...)
@@ -333,7 +403,7 @@ func printTestHelp() {
 	fmt.Println("  --json             Machine-readable JSON output")
 	fmt.Println("  --format <format>  Output format: human (default), json (legacy spelling of --json)")
 	fmt.Println("  --no-color         Disable colored output")
-	fmt.Println("  --package          Package mode: discover *_test.ail files via ailang.toml")
+	fmt.Println("  --package          Package mode: discover *_test.ail files and inline tests via ailang.toml")
 	fmt.Println("  --allow-skips      Exit 0 even if all tests were skipped (default: exit 1)")
 	fmt.Println("  --seed N           Master seed for property generation (signed int64; replayable)")
 	fmt.Println("  --random-seed      Read one master seed from crypto/rand and report it for replay")
@@ -348,7 +418,7 @@ func printTestHelp() {
 	fmt.Println("  ailang test file.ail           # Run tests in specific file")
 	fmt.Println("  ailang test a.ail b.ail        # Run tests in several files (one summary)")
 	fmt.Println("  ailang test --json .           # JSON output for CI")
-	fmt.Println("  ailang test --package .        # Run all *_test.ail in package")
+	fmt.Println("  ailang test --package .        # Run all *_test.ail and inline tests in package")
 	fmt.Println("  ailang test --package ../lib   # Run tests in another package")
 	fmt.Println()
 	fmt.Println("Test Syntax:")
