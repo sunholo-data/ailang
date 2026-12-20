@@ -58,7 +58,12 @@ func CheckContractEffects(surface *ast.File, prog *core.Program, tc *types.CoreT
 			}
 			required := eraseGhostEffects(collector.collect(contract.Expr))
 			if *collector.invariant != nil {
-				return fmt.Errorf("%s clause of %s at %s: %w", contract.Kind, funcName, contract.Location, *collector.invariant)
+				prefix := fmt.Sprintf("%s clause of %s at %s: ", contract.Kind, funcName, contract.Location)
+				data := map[string]any{"function": funcName, "kind": contract.Kind.String(), "clause": contract.Location}
+				if prefixed := prefixCallbackRowError(prefix, data, *collector.invariant); prefixed != nil {
+					return prefixed
+				}
+				return fmt.Errorf("%s%w", prefix, *collector.invariant)
 			}
 			if !types.SubsumeEffectRows(required, nil) {
 				shown := writtenRow(renameInternalTail(required, writtenRowVarsRead(surface, funcName, contract.Expr)))

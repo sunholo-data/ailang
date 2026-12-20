@@ -65,15 +65,25 @@ func callbackRowReport(app *core.App, message, fix string) error {
 	})
 }
 
+// prefixCallbackRowError preserves a TC_CALLBACK_ROW_001 report's code, span,
+// and fix while prepending context (function, contract clause, or test body)
+// to its message so text and --json output carry the same attribution.
+func prefixCallbackRowError(prefix string, data map[string]any, err error) error {
+	if rep, ok := ailerrors.AsReport(err); ok && rep.Code == CodeCallbackRow {
+		named := *rep
+		named.Message = prefix + rep.Message
+		named.Data = data
+		return ailerrors.WrapReport(&named)
+	}
+	return nil
+}
+
 // functionError attributes a collector failure to the function being checked.
 // A TC_CALLBACK_ROW_001 report keeps its code and span, with the function
 // named in its message (`function main: cannot determine …`).
 func functionError(name string, err error) error {
-	if rep, ok := ailerrors.AsReport(err); ok && rep.Code == CodeCallbackRow {
-		named := *rep
-		named.Message = "function " + name + ": " + rep.Message
-		named.Data = map[string]any{"function": name}
-		return ailerrors.WrapReport(&named)
+	if prefixed := prefixCallbackRowError("function "+name+": ", map[string]any{"function": name}, err); prefixed != nil {
+		return prefixed
 	}
 	return fmt.Errorf("function %s: %w", name, err)
 }

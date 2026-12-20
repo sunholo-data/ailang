@@ -250,6 +250,11 @@ func checkTestBodyEffects(surface *ast.File, bodies []elaborate.CheckBody, tc *t
 		}
 		required := eraseGhostEffects(collector.collectDeclared(b.Expr, true))
 		if *collector.invariant != nil {
+			prefix := fmt.Sprintf("%s %q at %s does not type-check: ", b.Kind, b.Name, b.Pos)
+			data := map[string]any{"kind": b.Kind, "name": b.Name}
+			if prefixed := prefixCallbackRowError(prefix, data, *collector.invariant); prefixed != nil {
+				return prefixed
+			}
 			return elaborate.TestBodyError(b, *collector.invariant)
 		}
 		if !types.SubsumeEffectRows(required, nil) {

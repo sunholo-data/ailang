@@ -346,7 +346,13 @@ func validateDecl(decl core.CoreExpr, declaredEffects map[string]*types.Row, typ
 		return validateDecl(let.Body, declaredEffects, typeInfo, collector)
 	}
 
-	// For other declarations (shouldn't happen in normal flow)
+	// Bare expressions (e.g. REPL input with no top-level Let/LetRec wrapper):
+	// there is no declared signature to compare against, but still collect so
+	// nested invariants (e.g. TC_CALLBACK_ROW_001) are enforced.
+	_ = collector.collect(decl)
+	if *collector.invariant != nil {
+		return *collector.invariant
+	}
 	return nil
 }
 
@@ -719,7 +725,11 @@ func formatLambdaEffectError(span string, required, declared *types.Row) error {
 
 func writeEffectDiff(msg *strings.Builder, diff types.EffectRowDiff) {
 	if diff.UnresolvedTail != "" {
-		fmt.Fprintf(msg, "  Unresolved effect tail: %s; propagate the shared row in the function signature\n", diff.UnresolvedTail)
+		if strings.HasPrefix(diff.UnresolvedTail, "ε_annot") {
+			msg.WriteString("  Unresolved effect tail from a callback annotation; propagate the callback's effect row in the function signature\n")
+		} else {
+			fmt.Fprintf(msg, "  Unresolved effect tail: %s; propagate the shared row in the function signature\n", diff.UnresolvedTail)
+		}
 	}
 	if len(diff.Missing) > 0 {
 		fmt.Fprintf(msg, "  Missing effects: %s\n", strings.Join(diff.Missing, ", "))
