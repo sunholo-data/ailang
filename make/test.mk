@@ -103,6 +103,7 @@ LAUNCHD_SUITES := \
 	tools/launchd/test_pi_ext_args.sh \
 	tools/launchd/test_pi_probe_provider_error.sh \
 	tools/launchd/test_agy_lane.sh \
+	tools/launchd/test_agy_directive.sh \
 	tools/launchd/test_pi_controller_note.sh \
 	.claude/skills/sprint-evaluator/scripts/test_ci_gate.sh \
 	.claude/skills/sprint-evaluator/scripts/test_check_acceptance_criteria.sh \

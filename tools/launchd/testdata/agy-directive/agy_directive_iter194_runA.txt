@@ -1,0 +1,31 @@
+MISSION-ROLE: executor
+
+You are the SPRINT EXECUTOR for Stapledon's Voyage mission iteration 194 (unattended; no human present). Work test-first.
+
+Workspace: /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter194 (branch mission/stapledon-iter194-ll21). Read CLAUDE.md first.
+Design: design_docs/planned/r3/loop-one-rule-set.md (checks OR-1..OR-17; its §4a, §4b and the Quorum verification log bind).
+Plan: design_docs/planned/r3/loop-one-rule-set-sprint.md (the "Eight executor runs" table, the Test protocol, your run's section, Plan-time verification and Questions for the controller are binding) and .ailang/state/sprints/sprint_R3-LOOP-ONE-RULE-SET.json (`runs[]` lists each run's gates).
+
+THIS RUN: run A (S0: parent fixtures, OR-10 canon golden, the old-kernel prefix capture) — exactly as the plan's section for run A specifies (files, checks, order, gates). Already in the tree: the design and plan commits only (no code yet). Do not start any later run's work.
+
+Steps:
+1. Write the run's named checks first where the plan says so (they must fail or not compile), then the code.
+2. Run the run's gate commands from the sprint JSON `runs[]` entry for A, exactly, with the pinned runtime
+   (`export PATH=/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin:$PATH`; `ailang --version` must say v1.0.0),
+   each under its perl alarm, and wrap any gate longer than a minute in the plan's `gate194` heartbeat so you are never silent
+   for 10 minutes. Also always run `make loop-firewall` (1 s).
+3. For each new named check this run adds, run its mutation once by hand (edit, run, confirm it FAILS, revert exactly) and
+   record killed/survived.
+4. Save a snapshot at the end (read-only git):
+   `mkdir -p .godot/tmp/snap && git diff HEAD > .godot/tmp/snap/runA.patch && git status --porcelain > .godot/tmp/snap/runA.status && git ls-files --others --exclude-standard > .godot/tmp/snap/runA.untracked`
+
+Hard rules:
+- NO git write operations at all: no add, commit, stash, checkout, reset, restore, branch, push, rebase, rm. Delete files with plain `rm`. The controller commits.
+- Never run `make loop-test`, `make loop-parity`, `make loop-chart-parity`, `make loop-real-chart`, `make test`, `make golden`, or anything with LONG=1.
+- D-224 binds: current games stay byte-identical except the version line (AC-3). Never edit a golden or fixture to make a check pass unless the plan's step for this run says to re-record it, and then only with the command the plan gives. Never weaken a test or delete a control except a check the design's §7 says to delete. A number that differs from the design or plan is a FINDING to report, not a pin to edit.
+- Keep the kernel pure; only sim/loop/truth.ail reads histories (D-68). Do not touch files outside the plan's list for this run.
+- AILANG: string concatenation is "${a}${b}" or concat/join; `++` is for lists.
+- If a gate fails and you cannot fix it within the run, stop and report precisely (command, output tail). A result that looks like a sandbox or permission denial is UNINFORMATIVE, not a pass or fail.
+- Stay inside the workspace and /tmp (scratch names containing i194). Read files only inside the workspace or /tmp; the runtime path above is for executing `ailang` only.
+
+Final message: files changed, checks added, each gate's command and result (with counts and wall time), mutations run and killed/survived, deviations from the plan with reasons, and any finding.
