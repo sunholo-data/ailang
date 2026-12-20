@@ -93,7 +93,7 @@ func (s *BudgetFrameStack) Depth() int {
 // (innermost-to-outermost) if the op would exceed any active limit; in that case
 // NO frame is mutated and the caller must not perform the operation. Otherwise it
 // atomically increments used by 1 on every active frame that constrains the
-// effect and returns nil.
+// effect (via @limit or @min) and returns nil.
 func (s *BudgetFrameStack) Charge(effect, position string) error {
 	const cost = 1
 
@@ -113,12 +113,23 @@ func (s *BudgetFrameStack) Charge(effect, position string) error {
 	}
 
 	// Pass 2: no violation — atomically increment every matching active frame.
+	// Both @limit and @min frames must count usage for the effect so CheckMin
+	// observes real calls even when no @limit is declared on the same frame.
 	for _, f := range s.frames {
-		if _, hasLimit := f.limits[effect]; hasLimit {
+		if f.constrains(effect) {
 			f.used[effect] += cost
 		}
 	}
 	return nil
+}
+
+// constrains reports whether f declares an @limit or @min for effect.
+func (f *BudgetFrame) constrains(effect string) bool {
+	if _, ok := f.limits[effect]; ok {
+		return true
+	}
+	_, ok := f.mins[effect]
+	return ok
 }
 
 // HasActiveLimit reports whether any active frame constrains the given effect
@@ -126,6 +137,17 @@ func (s *BudgetFrameStack) Charge(effect, position string) error {
 func (s *BudgetFrameStack) HasActiveLimit(effect string) bool {
 	for _, f := range s.frames {
 		if _, ok := f.limits[effect]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+// HasActiveConstraint reports whether any active frame constrains the given
+// effect with either an @limit or an @min.
+func (s *BudgetFrameStack) HasActiveConstraint(effect string) bool {
+	for _, f := range s.frames {
+		if f.constrains(effect) {
 			return true
 		}
 	}

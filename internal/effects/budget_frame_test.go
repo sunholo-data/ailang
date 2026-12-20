@@ -172,3 +172,95 @@ func TestBudgetFrame_HasAnnotations(t *testing.T) {
 		t.Error("@min must count as an annotation")
 	}
 }
+
+// TestEffContext_MinOnlyFrameCountsOps verifies that a @min-only frame (with no
+// @limit) increments its semantic usage counter on matching ops and passes
+// CheckMin once the minimum is reached, and fails with BudgetUnderrunError when
+// below the minimum.
+func TestEffContext_MinOnlyFrameCountsOps(t *testing.T) {
+	ctx := NewEffContext(nil)
+	ctx.Grant(NewCapability("IO"))
+
+	// Satisfied @min=1 with no @limit.
+	ctx.PushBudgetFrame("minOnlyOk", nil, map[string]int{"IO": 1})
+	if err := ctx.RequireCapWithBudget("IO", ""); err != nil {
+		t.Fatalf("op under @min-only frame should succeed: %v", err)
+	}
+	if err := ctx.PopBudgetFrame("minOnlyOk", nil); err != nil {
+		t.Fatalf("@min=1 satisfied with 1 op must pass, got: %v", err)
+	}
+
+	// Unmet @min=2 with 1 op (no @limit) must report actual=1, not 0.
+	ctx.PushBudgetFrame("minOnlyShort", nil, map[string]int{"IO": 2})
+	if err := ctx.RequireCapWithBudget("IO", ""); err != nil {
+		t.Fatalf("op under @min-only frame should succeed: %v", err)
+	}
+	err := ctx.PopBudgetFrame("minOnlyShort", nil)
+	var underrun *BudgetUnderrunError
+	if !errors.As(err, &underrun) {
+		t.Fatalf("expected *BudgetUnderrunError, got %T (%v)", err, err)
+	}
+	if underrun.Min != 2 || underrun.Actual != 1 {
+		t.Errorf("expected min=2 actual=1, got min=%d actual=%d", underrun.Min, underrun.Actual)
+	}
+}
+
+// TestBudgetFrameStack_ChargeBubblesIntoMinOnlyFrame verifies bubbling across
+// mixed @limit and @min-only frames (in both nesting orders), and that a
+// pre-op @limit violation does not mutate a @min-only ancestor frame.
+func TestBudgetFrameStack_ChargeBubblesIntoMinOnlyFrame(t *testing.T) {
+	s := NewBudgetFrameStack()
+	s.Push("outerMinOnly", nil, map[string]int{"IO": 2})
+	s.Push("innerLimitOnly", map[string]int{"IO": 1}, nil)
+
+	if err := s.Charge("IO", ""); err != nil {
+		t.Fatalf("first charge should succeed: %v", err)
+	}
+	if got := s.frames[0].used["IO"]; got != 1 {
+		t.Errorf("outer @min-only frame used = %d, want 1", got)
+	}
+	if got := s.frames[1].used["IO"]; got != 1 {
+		t.Errorf("inner @limit-only frame used = %d, want 1", got)
+	}
+
+	// Second op violates inner @limit=1; neither frame may be mutated.
+	if err := s.Charge("IO", ""); err == nil {
+		t.Fatal("second charge must violate inner @limit=1")
+	}
+	if got := s.frames[0].used["IO"]; got != 1 {
+		t.Errorf("outer @min-only frame mutated on violation: used = %d, want 1", got)
+	}
+}
+
+// TestEffContext_MinOnlyFrameWithLegacyBudget verifies that a @min-only frame
+// still respects a legacy SetBudget upper limit and only counts accepted ops.
+func TestEffContext_MinOnlyFrameWithLegacyBudget(t *testing.T) {
+	ctx := NewEffContext(nil)
+	ctx.Grant(NewCapability("IO"))
+	limit := 1
+	ctx.SetBudget(NewBudgetContext(map[string]*int{"IO": &limit}))
+
+	ctx.PushBudgetFrame("minOnly", nil, map[string]int{"IO": 1})
+	if err := ctx.RequireCapWithBudget("IO", ""); err != nil {
+		t.Fatalf("first op should succeed: %v", err)
+	}
+	if err := ctx.RequireCapWithBudget("IO", ""); err == nil {
+		t.Fatal("second op must still be rejected by legacy ctx.Budget limit=1")
+	}
+	if err := ctx.PopBudgetFrame("minOnly", nil); err != nil {
+		t.Fatalf("@min=1 should be satisfied by the first op: %v", err)
+	}
+}
+
+// TestEffContext_DisableBudgetsSkipsMinCheck verifies --no-budgets disables
+// @min enforcement as well as @limit enforcement.
+func TestEffContext_DisableBudgetsSkipsMinCheck(t *testing.T) {
+	ctx := NewEffContext(nil)
+	ctx.Grant(NewCapability("IO"))
+	ctx.DisableBudgets = true
+
+	ctx.PushBudgetFrame("minOnly", nil, map[string]int{"IO": 2})
+	if err := ctx.PopBudgetFrame("minOnly", nil); err != nil {
+		t.Fatalf("DisableBudgets must skip @min check, got: %v", err)
+	}
+}
