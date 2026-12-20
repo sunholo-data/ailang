@@ -28,4 +28,5 @@ var EffectBuiltinNames = []string{
 	"__fs_removeFile", "__fs_removeFileResult", "__fs_removeDirResult",
 	"__fs_rename", "__fs_renameResult",
 	"__fs_readFileResult", "__fs_writeFileResult",
+	"__process_timeout_ns",
 }

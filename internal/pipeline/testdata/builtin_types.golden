@@ -31,7 +31,13 @@ _ai_stream_call : (string, string, string) -> Result[StreamConn, StreamErrorKind
 _array_accumulate : (Array[a], list[(int, a)], (a, a) -> a) -> Array[a]
 _array_append : (Array[a], a) -> Array[a]
 _array_decode_f32le : bytes -> Result[Array[float], string]
+_array_decode_f32le_strided : (bytes, int, int, int) -> Result[Array[float], string]
 _array_decode_f64le : bytes -> Result[Array[float], string]
+_array_decode_f64le_strided : (bytes, int, int, int) -> Result[Array[float], string]
+_array_decode_i64le : bytes -> Result[Array[int], string]
+_array_decode_i64le_strided : (bytes, int, int, int) -> Result[Array[int], string]
+_array_decode_u32le : bytes -> Result[Array[int], string]
+_array_decode_u32le_strided : (bytes, int, int, int) -> Result[Array[int], string]
 _array_empty : () -> Array[a]
 _array_encode_f32le : Array[float] -> bytes
 _array_encode_f64le : Array[float] -> bytes
@@ -249,6 +255,7 @@ _process_exec : (string, list[string]) -> Result[{exitCode: int, resolvedPath: s
 _process_exec_with : {args: list[string], clearEnv: bool, cmd: string, cwd: string, env: list[{key: string, value: string}], timeoutMs: int} -> Result[{exitCode: int, resolvedPath: string, stderr: bytes, stdout: bytes, truncated: bool}, ProcessError] ! {Process}
 _process_spawn_process : (string, list[string]) -> ProcessHandle ! {Process}
 _process_spawn_result : (string, list[string]) -> Result[ProcessHandle, ProcessError] ! {Process}
+_process_timeout_ns : () -> int ! {Process}
 _process_write_stdin : (ProcessHandle, bytes) -> Result[(), string] ! {Process}
 _rand_bool : () -> bool ! {Rand}
 _rand_float : (float, float) -> float ! {Rand}
