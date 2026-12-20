@@ -197,13 +197,22 @@ ls -la "$WORK_DIR/bundle" "$WORK_DIR/bundle/dataset"
 
 echo "STAGE_BASE_MODEL" > "$WORK_DIR/.phase"
 write_billing_meter "STAGE_BASE_MODEL" 0
-if [ -n "$GCS_BUCKET" ] && gcloud storage ls "gs://${GCS_BUCKET}/hf_cache/.qwen4_ready" >/dev/null 2>&1; then
-  echo "[hf-cache] pulling warm Qwen4 shards from regional gs://${GCS_BUCKET}/hf_cache/hub ..."
+VM_REGION="${VM_ZONE%-*}"
+BUCKET_LOC="$(gcloud storage buckets describe "gs://${GCS_BUCKET}" --format='value(location)' 2>/dev/null | tr '[:upper:]' '[:lower:]' || true)"
+SAME_REGION_CACHE=0
+if [ -n "$GCS_BUCKET" ] && [ -n "$BUCKET_LOC" ] && [ "$BUCKET_LOC" = "$VM_REGION" ]; then
+  SAME_REGION_CACHE=1
+else
+  echo "[hf-cache] WARN: bucket gs://${GCS_BUCKET} (location=${BUCKET_LOC:-unknown}) != VM region (${VM_REGION}); skipping GCS hf_cache to avoid inter-region egress!"
+fi
+if [ "$SAME_REGION_CACHE" -eq 1 ] && gcloud storage ls "gs://${GCS_BUCKET}/hf_cache/.qwen4_ready" >/dev/null 2>&1; then
+  echo "[hf-cache] pulling warm Qwen4 shards from same-region gs://${GCS_BUCKET}/hf_cache/hub ($BUCKET_LOC) ..."
   gcloud storage rsync -r "gs://${GCS_BUCKET}/hf_cache/hub" "$HF_HOME/hub" --quiet
 else
-  echo "[hf-cache] downloading $BASE_MODEL from HuggingFace and seeding regional gs://${GCS_BUCKET}/hf_cache/hub ..."
+  echo "[hf-cache] downloading $BASE_MODEL from HuggingFace (free internet ingress) ..."
   "$PY" -c "from huggingface_hub import snapshot_download; p = snapshot_download('$BASE_MODEL'); print('[hf-cache] downloaded to', p)"
-  if [ -n "$GCS_BUCKET" ]; then
+  if [ "$SAME_REGION_CACHE" -eq 1 ]; then
+    echo "[hf-cache] seeding same-region gs://${GCS_BUCKET}/hf_cache/hub ($BUCKET_LOC) ..."
     gcloud storage rsync -r "$HF_HOME/hub" "gs://${GCS_BUCKET}/hf_cache/hub" --quiet && \
       printf '%s\n' "$START_UTC" | gcloud storage cp - "gs://${GCS_BUCKET}/hf_cache/.qwen4_ready" --quiet || true
   fi
