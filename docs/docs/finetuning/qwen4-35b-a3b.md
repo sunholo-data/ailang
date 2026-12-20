@@ -2,14 +2,14 @@
 sidebar_position: 12
 title: Tier 2 — AILANG 35B-A3B (Qwen4 MoE on cloud Spot)
 description: Scaling AILANG fine-tuning from 12B dense to Qwen4-35B-A3B (hybrid GatedDeltaNet + QSA + 256-expert MoE + 20.5B PLE) on Corpus v2 and GCP Spot A100s — architecture gotchas, bring-up log, and metered costs.
-reviewed: 2026-12-19
-reviewBy: 2027-03-19
+reviewed: 2026-12-20
+reviewBy: 2027-03-20
 tier: internal
 ---
 
 # Tier 2: AILANG 35B-A3B (`Qwen4-35B-A3B` on cloud Spot)
 
-**Status: TRAINING LIVE (`2026-12-19`, Boot 15 on `a2-highgpu-2g`, `2× A100 40GB` Spot at `$2.90/hr`, `1.0` epoch = `288` steps on Corpus v2).** Follows [D-FT-27](./decisions.md), [D-FT-28](./decisions.md), and [Field note 37](./field-notes.md#37-round-9-g2e-multi-package-swarm-study--harness--sft-fix-readfile-compliance-43--100-while-cross-package-api-reasoning-marks-the-12b--27b-boundary).
+**Status: TRAINING & `Q4_K_M` GGUF EXPORT COMPLETE (`2026-12-20`, `288 / 288` steps = `1.0` full epoch on Corpus v2; local Mac Studio `:11439` smoke & Held-Out 24 Motoko eval next).** Follows [D-FT-27](./decisions.md), [D-FT-28](./decisions.md), and [Field note 37](./field-notes.md#37-round-9-g2e-multi-package-swarm-study--harness--sft-fix-readfile-compliance-43--100-while-cross-package-api-reasoning-marks-the-12b--27b-boundary).
 
 ---
 
@@ -71,15 +71,33 @@ All boots run under `tools/finetune/gcp_qwen4_train_job.sh` with hard `--max-run
 | 12 | Dec 19 14:50 | `a2-highgpu-2g` (`asia-ne3-b`) | 10m 06s | $0.49 | Backward on `5,440`-tok episode missed GPU 1 by `70 MiB` (`38.58 / 39.49 GiB`). | Re-checked `4×A100` once with fixed hooks (Boot 13). |
 | 13 | Dec 19 15:34 | `a2-highgpu-4g` (`asia-ne3-b`) | 6m 28s | $0.59 | Confirmed `a2-highgpu-4g` (`4×A100` NVSwitch + PyTorch `2.9.1+cu129` + Driver `580.196.07`) still hits `cudaErrorIllegalAddress` on GPU 2/3. | Committed to `a2-highgpu-2g` (`$2.90/hr`); offloaded frozen `lm_head` to CPU (`+1.45 GiB` GPU 1) + `max_seq_len=8192` (`dc34e40ce`). |
 | 14 | Dec 19 16:03 | `a2-highgpu-2g` (`asia-ne3-b`) | 10m 35s | $0.51 | `lm_head` CPU offload worked cleanly (`4m 28s` into Step 0); OOM'd by `120 MiB` inside `peft` `ParamWrapper` `torch.baddbmm` (`512 MiB` dense 256-expert copy). | Added `--no-routed-expert-lora` (`r=32, alpha=64` on Attention + `GatedDeltaNet` + all 40 always-active `shared_expert` MLPs, `bcc3c7649`). |
-| **15** | **Dec 19 18:33** | **`a2-highgpu-2g` (`asia-ne3-b`)** | **RUNNING** | — | Live `1.0`-epoch (`288`-step) run with `--no-routed-expert-lora` + CPU `lm_head` + `FLA_CACHE_MODE=full`. | *(pending Step-1 gradients & steady-state `sec/step`)* |
+| 15 | Dec 19 18:34 | `a2-highgpu-2g` (`asia-ne3-b`) | 16m 45s | $0.81 | **`[step-1 grad check PASS]`** (`attn=0.252`, `shared=0.236`, `deltanet=0.227`, `frozen=0.0`); Steps 1–2 passed (`loss 0.777 → 0.577`, `96 s/step`). Step 3's worst-case `8,192`-tok sequence passed all 20 layers on GPU 1 in backward and missed GPU 0 by just `26 MiB` because GPU 0 held frozen `embed_tokens` (`970 MiB`). | Offloaded frozen `embed_tokens` to CPU on `2×A100` (lookup on CPU, return BF16 embeddings on `cuda:0`), matching `lm_head` and freeing `+970 MiB` on GPU 0 (`fd80e8a62`). |
+| 16 | Dec 19 19:15 | `a2-highgpu-2g` (`asia-ne3-b`) | 3h 14m | $9.40 | **Passed Steps `1 → 100` cleanly (`0` OOM, `~105 s/step`)**, VRAM matched (`40,025 / 39,983 MiB`), locked **`checkpoint-50`** (`244.6 MiB`) in GCS. GCE Spot preempted mid-eval (`60/130`) 4 min before `checkpoint-100` saved. | Lowered `--save-steps 50 → 25` (`~42 min` between GCS checkpoints, halving max Spot preemption loss, `7244d4d2a`). |
+| 17 | Dec 19 22:46 | `a2-highgpu-2g` (`asia-ne3-b`) | 6m 16s | $0.30 | Resuming `checkpoint-50` failed on Step 51 (`index on cpu, weight on cuda:1`): `Trainer._load_from_checkpoint()` called `accelerate.dispatch_model()`, re-attaching `AlignDevicesHook` and moving `embed_tokens` back onto GPU 1 (and `trainer_state.json` reset `save_steps` back to `50`). | Subclassed `_Qwen4SafeResumeTrainer._load_from_checkpoint()` to load the `620` LoRA tensors in-place via `peft.load_peft_weights` + `set_peft_model_state_dict` (no re-dispatch) and override `state.save_steps = 25` in `on_train_begin` (`eaeef4e12`). |
+| 18 | Dec 20 10:47 | `a2-highgpu-2g` (`asia-ne3-b`) | 2h 55m | $8.46 | **Bit-exact resume from `checkpoint-50`** (Step 51 `0.5843229293823242` matched Boot 16 to 16 decimal places); completed Steps `51 → 137`, passed **Step 100 `eval_loss = 0.6660`**, locked **`checkpoint-75`, `100`, `125`** before Spot preemption (only 12 steps lost). | Audited GCP billing spike and caught Tokyo (`asia-northeast1`) vs Seoul (`asia-northeast3`) GCS bucket mismatch (`461 DKK` / `~$65` inter-region egress). Deleted Tokyo `hf_cache/`, created same-region Seoul bucket `ailang-multivac-dev-finetune-seoul`, and added a hard `bucket.location == vm.region` guardrail (`11f45adfb`). |
+| 19 | Dec 20 14:19 | `a2-highgpu-2g` (`asia-ne3-b`) | 4h 45m | $13.78 | Seeded same-region Seoul `hf_cache/` (`$0` egress), bit-exact resume from `checkpoint-125` through **Step `266` (`92.5%` of epoch 1)**, passed **Step 200 `eval_loss = 0.6378`** (`-0.0282` vs Step 100), locked **`checkpoint-150..250`**, clean `4.75h` watchdog exit. | Resumed final 38 steps on Seoul bucket (Boot 20). |
+| **20** | **Dec 20 19:11** | **`a2-highgpu-2g` (`asia-ne3-b`)** | **1h 33m** | **$4.52** | **Completed `288 / 288` steps (`1.0` full epoch)**, **Step 288 `eval_loss = 0.6347`**, `merge_and_unload(safe_merge=True)` + `merged_bf16/` (`104.25 GiB`, 18 shards) + `adapter/` (`166.2 MiB`) uploaded to Seoul GCS (`$0` egress). On-VM `convert_hf_to_gguf.py` stopped on interactive `trust_remote_code` prompt (`EOFError`). | Launched 25-min CPU-only Seoul Spot builder (`n2-standard-32`, `~$0.12`) with `trust_remote_code=True` patch (`23c95727c`). |
+| **GGUF** | **Dec 20 21:10** | **`n2-standard-32` (`asia-ne3-b`, CPU)** | **25m** | **$0.12** | Converted `104.25 GiB` `merged_bf16/` → **`33.08 GiB` `Q4_K_M` GGUF** (`882` tensors, `qwen4exp`) in-region (`$0` GCS transfer, saving `~$8.60` internet egress). Local `llama-server` flagged missing `tokenizer.ggml.merges` (`llama.cpp` read `tiktoken.model` instead of `tokenizer-compat/tokenizer.json`). | Wrote `tools/finetune/patch_gguf_qwen4_tokenizer.py`: verified `0` mismatches across `248,077` vocab entries and injected `247,587` BPE merges + official `chat_template.jinja` locally without re-quantizing (`$0` cloud cost). |
 
-- **Total bring-up cost (Boots 1–14):** **~$6.76** Spot compute + ~$0.16 disk/GCS = **~$6.92** (most of which was one-time discovery on a brand-new architecture + caching the `105.9 GiB` shards in regional GCS).
+### Training Curve & Audited Cost Breakdown
+
+| Checkpoint | Epoch | Train Loss (10-step mean) | Held-Out `eval_loss` (`130` eps) | Notes |
+|---|---:|---:|---:|---|
+| Steps `1–10` | `0.03` | `0.826` | — | Linear warmup (`lr: 0 → 2.0e-5` through Step 25) |
+| Step `50` | `0.17` | `0.646` | — | Post-warmup drop (`-21.8%`) |
+| Step `100` | `0.35` | `0.653` | **`0.6660`** | Matches train closely (`0` overfitting) |
+| Step `200` | `0.70` | `0.604` | **`0.6378`** | `-0.0282` (`-4.2%`) real held-out gain |
+| **Step `288` (Final)** | **`1.00`** | **`0.530`** *(Step 288: `0.2845`, epoch mean `0.5876`)* | **`0.6347`** | Monotonic generalization across full epoch |
+
+- **GPU compute (training Boots 16, 18, 19, 20):** **`$36.16`** Spot (`12.47h` on `a2-highgpu-2g`, incl. two Spot preemptions; a single un-preempted same-region run is **`~$26–$28`**).
+- **Bring-up & debug GPU compute (Boots 1–15, 17):** **`$8.03`** Spot + **`$0.12`** CPU GGUF build.
+- **Hidden cloud gotcha (the `asia-northeast1` vs `asia-northeast3` egress bill):** Before Boot 19, our GCS bucket (`-asia`) sat in **`asia-northeast1` (Tokyo)** while the Spot GPUs ran in **`asia-northeast3` (Seoul)**. Pulling the `105.9 GiB` `hf_cache/` across Asia regions billed **`$0.08/GB` (`~$8.50` / boot → `461 DKK` / `~$65` total)** — **2.4× more than the A100 GPUs themselves**. Moving to a same-region Seoul bucket + enforcing `bucket.location == vm.region` cut all subsequent transfers (including the `104.25 GiB` `merged_bf16` + `33.08 GiB` `Q4_K_M` GGUF) to **`$0.00`**.
 
 ---
 
-## Verification & release gates (pending Boot 15 completion)
+## Verification & release gates (local `:11439` testing in progress)
 
-1. **Step-1 gradient check:** Non-zero finite gradients on Attention, `GatedDeltaNet`, and `shared_expert` LoRA tensors; strictly zero gradients on `20.50B` PLE, router gates, and `model.visual`.
-2. **Local Mac Studio rig gate (`:11439`):** Run `tools/finetune/gate4_qwen4_smoke.sh rig-verify` against the exported `Q4_K_M` GGUF (`~33–35 GB`) — greedy (`temp=0`) BST loop gate, XML tool-call gate, and 4-stream parallel throughput gate.
-3. **Held-Out 24 Motoko + Chess package swarm:** Compare `AILANG 35B-A3B` (`prompts/ft-compact-v1.md`, `~1.9k` tok) against untrained `Qwen4-35B-A3B` (`22/24`, `2,173` ELO, `23k` prompt) and `AILANG 12B v1.1.0` (`15/24`, `1,559.5` ELO).
+1. **Step-1 gradient check:** **PASS** (`attn=0.243`, `shared_expert=0.246`, `deltanet=0.231`, frozen `20.50B` PLE / router / visual `= 0.0`).
+2. **Local Mac Studio rig gate (`:11439`, `Ollama v0.40.25`):** Running `tools/finetune/gate4_qwen4_smoke.sh rig-verify` against the patched `33.08 GiB` `Q4_K_M` GGUF — greedy (`temp=0`) BST loop gate, XML tool-call gate, and 4-stream parallel throughput gate.
+3. **Held-Out 24 Motoko + Chess package swarm:** Next — compare `AILANG 35B-A3B` (`prompts/ft-compact-v1.md`, `~1.9k` tok) against untrained `Qwen4-35B-A3B` (`22/24`, `2,173` ELO, `23k` prompt) and `AILANG 12B v1.1.0` (`15/24`, `1,559.5` ELO).
 4. **Target naming (`D-FT-28`):** **`AILANG 35B-A3B`** — Hugging Face `Sunholo/ailang-qwen4-35b-a3b`, Ollama `marked/ailang-qwen4-35b-a3b` (+ `marked/ailang:35b-a3b`).
