@@ -460,6 +460,37 @@ class TestQwen4TemplateMask(unittest.TestCase):
         self.assertEqual(root.sub.config._experts_implementation, "eager")
         self.assertEqual(root.sub.config._attn_implementation, "eager")
 
+    def test_in_place_peft_resume_and_save_steps_override(self) -> None:
+        class _Dev:
+            def __init__(self, t: str) -> None:
+                self.type = t
+
+        class _P:
+            def __init__(self, t: str) -> None:
+                self.device = _Dev(t)
+
+        class _M:
+            def named_parameters(self):
+                return [("model.embed_tokens.weight", _P("cpu")), ("model.layers.0.lora_A.weight", _P("cuda"))]
+
+        loaded = {}
+        def _fake_load(path, device="cpu"):
+            loaded["path"], loaded["device"] = path, device
+            return {"lora_A": 1, "lora_B": 2}
+        def _fake_set(model, weights):
+            loaded["model"], loaded["weights"] = model, weights
+            return type("R", (), {"unexpected_keys": []})()
+
+        n = qwen4_sft._load_peft_checkpoint_in_place(_M(), "/tmp/checkpoint-50", load_fn=_fake_load, set_fn=_fake_set)
+        self.assertEqual(n, 2)
+        self.assertEqual(loaded["device"], "cpu")
+
+        cb = qwen4_sft._make_grad_check_callback(False, True, None)
+        args = type("A", (), {"save_steps": 25})()
+        state = type("S", (), {"save_steps": 50})()
+        cb.on_train_begin(args, state, None)
+        self.assertEqual(state.save_steps, 25)
+
 
 if __name__ == "__main__":
     unittest.main()

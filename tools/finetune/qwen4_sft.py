@@ -461,6 +461,11 @@ def _make_grad_check_callback(require_experts: bool, require_deltanet: bool, log
     class ExpertGradCheckCallback(TrainerCallback):
         def __init__(self) -> None:
             self.require_experts, self.require_deltanet, self.log_path, self.checked, self.last_report = require_experts, require_deltanet, log_path, False, None
+        def on_train_begin(self, args, state, control, **kwargs):
+            del control, kwargs
+            if getattr(args, "save_steps", None) and getattr(state, "save_steps", None) != args.save_steps:
+                print(f"[resume] overriding checkpoint save_steps {state.save_steps} -> {args.save_steps}", flush=True)
+                state.save_steps = args.save_steps
         def on_pre_optimizer_step(self, args, state, control, model=None, **kwargs):
             del args, control, kwargs
             if not self.checked and model is not None:
@@ -868,6 +873,35 @@ def _patch_triton_autotuner_oom_guard() -> bool:
     return True
 
 
+def _load_peft_checkpoint_in_place(target_model: Any, resume_from_checkpoint: str, *, load_fn: Any = None, set_fn: Any = None) -> int:
+    """Load PEFT LoRA weights directly into an already-dispatched multi-GPU model without calling accelerate.dispatch_model()."""
+    if load_fn is None or set_fn is None:
+        from peft import load_peft_weights, set_peft_model_state_dict
+        load_fn = load_fn or load_peft_weights
+        set_fn = set_fn or set_peft_model_state_dict
+    adapter_weights = load_fn(resume_from_checkpoint, device="cpu")
+    res = set_fn(target_model, adapter_weights)
+    unexpected = getattr(res, "unexpected_keys", None) or []
+    if unexpected:
+        raise RuntimeError(f"unexpected keys loading PEFT checkpoint {resume_from_checkpoint}: {unexpected[:10]}")
+    for p_name, p_val in target_model.named_parameters():
+        if getattr(p_val, "device", None) is not None and getattr(p_val.device, "type", None) == "meta":
+            raise RuntimeError(f"parameter {p_name} unexpectedly moved to meta device during checkpoint resume")
+    print(f"[resume] loaded {len(adapter_weights)} LoRA tensors in-place from {resume_from_checkpoint} (no accelerate re-dispatch)", flush=True)
+    return len(adapter_weights)
+
+
+def _make_safe_resume_trainer_cls(base_trainer_cls: type) -> type:
+    class _Qwen4SafeResumeTrainer(base_trainer_cls):
+        def _load_from_checkpoint(self, resume_from_checkpoint: str, model: Any = None) -> None:
+            target_model = self.model if model is None else model
+            if os.path.isfile(os.path.join(resume_from_checkpoint, "adapter_config.json")):
+                _load_peft_checkpoint_in_place(target_model, resume_from_checkpoint)
+                return
+            super()._load_from_checkpoint(resume_from_checkpoint, model=model)
+    return _Qwen4SafeResumeTrainer
+
+
 def _ensure_optional_tokenizer_deps() -> None:
     """Stub SGLang-only xgrammar hook if wheel absent so HF check_imports() never aborts."""
     import importlib.util, types
@@ -999,7 +1033,8 @@ def run_training(args: argparse.Namespace) -> dict[str, Any]:
         ckpts = sorted([d for d in os.listdir(args.output_dir) if d.startswith("checkpoint-")], key=lambda s: int(s.split("-")[-1]) if s.split("-")[-1].isdigit() else 0)
         if ckpts:
             resume_ckpt = os.path.join(args.output_dir, ckpts[-1])
-    res = Trainer(model=model, args=t_args, train_dataset=train_enc, eval_dataset=(valid_enc if not is_preflight else None) or None, data_collator=collate_fn, callbacks=[grad_cb]).train(resume_from_checkpoint=resume_ckpt)
+    trainer_cls = _make_safe_resume_trainer_cls(Trainer)
+    res = trainer_cls(model=model, args=t_args, train_dataset=train_enc, eval_dataset=(valid_enc if not is_preflight else None) or None, data_collator=collate_fn, callbacks=[grad_cb]).train(resume_from_checkpoint=resume_ckpt)
     if is_preflight:
         torch.cuda.synchronize()
         pf_summary = {"status": "PREFLIGHT_PASS", "experts_impl": getattr(args, "experts_impl", None) or "auto",
