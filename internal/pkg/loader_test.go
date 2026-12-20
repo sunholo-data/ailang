@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/sunholo-data/ailang/internal/ast"
 )
 
 func setupTestPackage(t *testing.T, root, name string, exports []string, files map[string]string) string {
@@ -285,6 +287,16 @@ func TestCheckEffectCeiling_GhostEffectBypass(t *testing.T) {
 	err = CheckEffectCeiling("test/pkg", []string{"IO", "Debug"}, []string{"Debug"})
 	if err == nil {
 		t.Error("non-ghost effect IO should still be caught by ceiling check")
+	}
+
+	// #2562 item 4: pkg.IsGhostEffect delegates to ast.IsGhostEffect.
+	for _, ghost := range ast.GhostEffectNames() {
+		if !IsGhostEffect(ghost) {
+			t.Errorf("pkg.IsGhostEffect(%q) = false, want true (ast.GhostEffectNames)", ghost)
+		}
+	}
+	if IsGhostEffect("IO") || IsGhostEffect("FS") {
+		t.Errorf("non-ghost effects must not be reported as ghost effects")
 	}
 }
 

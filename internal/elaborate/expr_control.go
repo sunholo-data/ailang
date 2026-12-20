@@ -39,10 +39,11 @@ func (e *Elaborator) normalizeIf(ifExpr *ast.If) (core.CoreExpr, error) {
 	}
 
 	result := &core.If{
-		CoreNode: e.makeNode(ifExpr.Position()),
-		Cond:     cond,
-		Then:     thenBranch,
-		Else:     elseBranch,
+		CoreNode:  e.makeNode(ifExpr.Position()),
+		Cond:      cond,
+		Then:      thenBranch,
+		Else:      elseBranch,
+		TestCheck: ifExpr.TestCheck,
 	}
 
 	return e.wrapWithBindings(result, condBinds), nil

@@ -49,22 +49,76 @@ func TestPrintAILANGSource_InterpolationRoundTrips(t *testing.T) {
 // TestPrintAILANGSource_UnreadableHoleUsesCallForm: a brace or quote spelled
 // as an escape in a string two holes deep prints as a bare character the hole
 // scanner cannot read back. The printer falls back to the desugared call form
-// — which re-parses, so the test still runs — and bodyHygieneError refuses the
-// body only when a local binder could capture that call
+// — which re-parses, so the test still runs — wrapping each hole in show(...)
+// (verified with a non-string hole, R14). bodyHygieneError refuses the body
+// only when a local binder is in scope at the call
 // (TestNestedChecks_UnreadableHoleUnderLocalShow).
 func TestPrintAILANGSource_UnreadableHoleUsesCallForm(t *testing.T) {
 	for _, src := range []string{
-		`"x${show("a${concat_String(r, "\x7d")}b")}y"`,
-		`"x${show("a${concat_String(r, "\x22")}b")}y"`,
+		// Non-string (bool) holes so dropping the show(...) wrapper would fail to type-check.
+		`"x${("a${concat_String(r, "\x7d")}b" == "z")}y"`,
+		`"x${("a${concat_String(r, "\x22")}b" == "z")}y"`,
+		`"x${("a${concat_String(r, "\x7b")}b" == "z")}y"`,
 	} {
-		printed := PrintAILANGSource(parseTestBodyExpr(t, src))
-		if strings.Contains(printed, "<printer-error") || !strings.HasPrefix(printed, "concat_String(") {
-			t.Fatalf("want the call form, got %s", printed)
+		expr := parseTestBodyExpr(t, src)
+		printed := PrintAILANGSource(expr)
+		wantCall := "concat_String(concat_String(\"x\", show("
+		if strings.Contains(printed, "<printer-error") || !strings.HasPrefix(printed, wantCall) {
+			t.Fatalf("src %s: want call form starting with %q, got %s", src, wantCall, printed)
 		}
 		again := PrintAILANGSource(parseTestBodyExpr(t, printed))
 		if strings.Contains(again, "<printer-error") {
-			t.Fatalf("the call form does not re-print: %s", again)
+			t.Fatalf("src %s: the call form does not re-print: %s", src, again)
 		}
+	}
+}
+
+// TestUnreadableInterpolationHole_MatchesPrintHole verifies that the AST-only
+// predicate used by `ailang check` agrees with the test harness's
+// PrintAILANGSource + lexer.InterpolationHoleRoundTrips predicate on both
+// unreadable and safe interpolation shapes.
+func TestUnreadableInterpolationHole_MatchesPrintHole(t *testing.T) {
+	cases := []struct {
+		src        string
+		unreadable bool
+	}{
+		{`"x${show("a${concat_String(r, "\x7d")}b")}y"`, true},
+		{`"x${show("a${concat_String(r, "\x22")}b")}y"`, true},
+		{`"x${show("a${concat_String(r, "\x7b")}b")}y"`, true},
+		{`"x${("a${concat_String(r, "\x7d")}b" == "z")}y"`, true},
+		{`"x${(1, "a${concat_String(r, "\x7d")}b")}y"`, true},
+		{`"x${show("a${r}b")}y"`, false},
+		{`"x${"}"}y"`, false},
+		{`"x${show("a${show("hi")}b")}y"`, false},
+		{`"x${show("a${show(42)}b")}y"`, false},
+		{`"x${show("a${concat_String(r, "q\n")}b")}y"`, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.src, func(t *testing.T) {
+			call := parseTestBodyExpr(t, tc.src).(*ast.FuncCall)
+			parts, ok := ast.InterpolationParts(call)
+			if !ok {
+				t.Fatalf("expected interpolation parts for %s", tc.src)
+			}
+			var harnessBad, astBad bool
+			for _, p := range parts {
+				if _, isLit := p.(*ast.Literal); isLit {
+					continue
+				}
+				if _, ok := printHole(p); !ok {
+					harnessBad = true
+				}
+				if _, ok := ast.UnreadableInterpolationHole(p, nil); !ok {
+					astBad = true
+				}
+			}
+			if harnessBad != tc.unreadable {
+				t.Fatalf("printHole unreadable=%v, want %v", harnessBad, tc.unreadable)
+			}
+			if astBad != tc.unreadable {
+				t.Fatalf("ast.UnreadableInterpolationHole unreadable=%v, want %v", astBad, tc.unreadable)
+			}
+		})
 	}
 }
 
