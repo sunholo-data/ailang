@@ -23,10 +23,11 @@ func (tc *CoreTypeChecker) applyLetRecSubs(ctx *InferenceContext, sub Substituti
 }
 
 // reanchorWrittenSub prevents an intermediate let/letrec solve from renaming an
-// enclosing parameter's written effect-row variable (e.g. `e` -> `ρu1`) when
-// RowUnifier links it to an annotation's implicit tail (#2521).
+// enclosing environment's effect-row variable (e.g. `e` -> `ρu1` or a concrete
+// contract's `ε_annot14` -> `ρu51`) when RowUnifier links it to an annotation's
+// implicit tail (#2521, #2404).
 //
-// When `sub` maps a written row variable `e` to a bare open tail `{...ρu1}`
+// When `sub` maps an owned row variable `e` to a bare open tail `{...ρu1}`
 // (no added labels), keeping `e` and pointing `ρu1` back to `e` ensures the
 // binding's type and its calls retain `e`'s identity even if a later full solve
 // re-runs RowUnifier and mints a different `ρu2`. When `sub` adds concrete
@@ -36,13 +37,14 @@ func (tc *CoreTypeChecker) reanchorWrittenSub(ctx *InferenceContext, sub Substit
 	if len(sub) == 0 {
 		return sub
 	}
-	written := tc.writtenRowsAbove(env, ctx.baseEnv)
-	if len(written) == 0 {
+	owned := env.effectRowsAbove(ctx.baseEnv)
+	if len(owned) == 0 {
 		return sub
 	}
+	written := tc.writtenRowsAbove(env, ctx.baseEnv)
 	var safe Substitution
 	rewrites := make(map[string]*Row)
-	for _, name := range sortedKeys(written) {
+	for _, name := range sortedKeys(owned) {
 		row := &Row{Kind: EffectRow, Labels: map[string]Type{}, Tail: &RowVar{Name: name, Kind: EffectRow}}
 		resolved := zonkApplicationRow(sub, row)
 		if resolved == nil || len(resolved.Labels) != 0 || resolved.Tail == nil || resolved.Tail.Name == name {
@@ -52,11 +54,20 @@ func (tc *CoreTypeChecker) reanchorWrittenSub(ctx *InferenceContext, sub Substit
 			safe = cloneSubstitution(sub)
 		}
 		delete(safe, name)
-		if written[resolved.Tail.Name] && resolved.Tail.Name < name {
+		target := resolved.Tail.Name
+		preferTarget := false
+		if owned[target] {
+			if written[target] && !written[name] {
+				preferTarget = true
+			} else if written[target] == written[name] && target < name {
+				preferTarget = true
+			}
+		}
+		if preferTarget {
 			safe[name] = &Row{Kind: EffectRow, Labels: map[string]Type{}, Tail: resolved.Tail}
 		} else {
-			safe[resolved.Tail.Name] = row
-			rewrites[resolved.Tail.Name] = row
+			safe[target] = row
+			rewrites[target] = row
 		}
 	}
 	if safe == nil {
@@ -163,11 +174,14 @@ func (ctx *InferenceContext) recordOpenedSchemeRows(scheme *Scheme) {
 }
 
 // recordWrittenRowOwners remembers non-implicit effect-row variables written in
-// a lambda's parameter environment (called before lambdaRowOwnerEnv adds any
-// literal's own effect-row owner) so closeOpenedLambdaTails never closes them
-// when an opened local lambda tail unifies with them (#2404, #2521).
-func (tc *CoreTypeChecker) recordWrittenRowOwners(ctx *InferenceContext, paramEnv *TypeEnv) {
-	written := tc.writtenRowsAbove(paramEnv, ctx.baseEnv)
+// a lambda's own parameter frame (between outerEnv and paramEnv, called before
+// lambdaRowOwnerEnv adds any literal's own effect-row owner) so
+// closeOpenedLambdaTails never closes them when an opened local lambda tail
+// unifies with them (#2404, #2521). Checking only the lambda's own parameters
+// avoids mistaking inferred nested row variables from enclosing let bindings
+// (such as `let $tmp = compose(addOne)`) for written `! {e}` annotations.
+func (tc *CoreTypeChecker) recordWrittenRowOwners(ctx *InferenceContext, paramEnv, outerEnv *TypeEnv) {
+	written := tc.writtenRowsAbove(paramEnv, outerEnv)
 	if len(written) == 0 {
 		return
 	}

@@ -179,14 +179,14 @@ func TestValueRestrictionExpansiveStaysMonomorphic(t *testing.T) {
 
 // The review's finding 2: a dummy let inside a tuple element of an if branch.
 // The let-bound temporary is generalised, and generalisation closes a
-// lambda's effect row to {}, which then cannot meet the other branch's {IO}:
-// the same error as dev, and as binding the lambda with a let yourself. The
-// version with no binding at all checks. This pins those verdicts.
+// block-bound lambda's effect row to {}, which then cannot meet the other
+// branch's {IO}. Since #2404, a directly let-bound unannotated lambda stays
+// effect-polymorphic (∀a ε. a -{ε}-> a) and checks clean like no_binding.
 func TestEffectRowVerdictDummyLet(t *testing.T) {
 	const head = "module m\nimport std/io (println)\nfunc p(t: string, v: int) -> int ! {IO} { println(t); v }\nfunc ap(f: (int) -> int, x: int) -> int ! {IO} = f(x)\nexport func main() -> () ! {IO} {\n"
 	cases := []struct{ name, body, want string }{
 		{"dummy_let", `  let g = if true then (match (1, { let a = "d"; (\x. x) }) { (u, w) => w }) else (\y. p("t", y));`, "failed to unify effect rows"},
-		{"let_bound", "  let h = \\x. x;\n  let g = if true then h else (\\y. p(\"t\", y));", "failed to unify effect rows"},
+		{"let_bound", "  let h = \\x. x;\n  let g = if true then h else (\\y. p(\"t\", y));", ""},
 		{"no_binding", `  let g = if true then (match (1, (\x. x)) { (u, w) => w }) else (\y. p("t", y));`, ""},
 	}
 	for _, c := range cases {

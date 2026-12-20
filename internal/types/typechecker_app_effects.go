@@ -67,8 +67,15 @@ func (tc *CoreTypeChecker) substituteApplicationRows(sub Substitution) {
 		if record.finalized {
 			continue
 		}
+		var originalOwned map[string]bool
+		if len(record.owned) > 0 {
+			originalOwned = make(map[string]bool, len(record.owned))
+			for k := range record.owned {
+				originalOwned[k] = true
+			}
+		}
 		record.resolveOwnedTypes(sub)
-		safe := publicationSubstitution(sub, record.owned)
+		safe := publicationSubstitution(sub, record.owned, originalOwned)
 		for name, closed := range record.closingRows {
 			resolved := zonkApplicationRow(sub, &Row{Kind: EffectRow, Labels: map[string]Type{}, Tail: &RowVar{Name: name, Kind: EffectRow}})
 			if resolved != nil && resolved.Tail != nil {
@@ -301,7 +308,7 @@ func cloneCallbackRows(rows []*Row) []*Row {
 // Row unification can orient an owned row alias toward a fresh solver variable.
 // Re-anchor that alias to its binder; never publish the local solver's temporary
 // identity or let a later unrelated instantiation bind the generic declaration.
-func publicationSubstitution(sub Substitution, owned map[string]bool) Substitution {
+func publicationSubstitution(sub Substitution, owned, originalOwned map[string]bool) Substitution {
 	safe := make(Substitution, len(sub))
 	for name, value := range sub {
 		if !owned[name] {
@@ -316,10 +323,17 @@ func publicationSubstitution(sub Substitution, owned map[string]bool) Substituti
 	for _, name := range names {
 		row := &Row{Kind: EffectRow, Labels: map[string]Type{}, Tail: &RowVar{Name: name, Kind: EffectRow}}
 		resolved := zonkApplicationRow(sub, row)
-		if resolved != nil && len(resolved.Labels) == 0 && resolved.Tail != nil && resolved.Tail.Name != name {
-			if owned[resolved.Tail.Name] && resolved.Tail.Name < name {
-				safe[name] = &Row{Kind: EffectRow, Labels: map[string]Type{}, Tail: resolved.Tail}
-			} else {
+		if resolved != nil && resolved.Tail != nil && resolved.Tail.Name != name {
+			if len(resolved.Labels) == 0 {
+				if owned[resolved.Tail.Name] && resolved.Tail.Name < name {
+					safe[name] = &Row{Kind: EffectRow, Labels: map[string]Type{}, Tail: resolved.Tail}
+				} else {
+					safe[resolved.Tail.Name] = row
+				}
+			} else if originalOwned[name] && !originalOwned[resolved.Tail.Name] {
+				// Re-anchor a solver-fresh residual tail (e.g. ρu4 from
+				// e ↦ {IO, ...ρu4}) back to the original owned row variable so
+				// sibling calls in the same body keep a single shared tail.
 				safe[resolved.Tail.Name] = row
 			}
 		}

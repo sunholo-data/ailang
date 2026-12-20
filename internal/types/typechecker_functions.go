@@ -50,7 +50,7 @@ func (tc *CoreTypeChecker) inferLambda(ctx *InferenceContext, lam *core.Lambda) 
 
 	// Save old env and use new one for body
 	oldEnv := ctx.env
-	tc.recordWrittenRowOwners(ctx, newEnv)
+	tc.recordWrittenRowOwners(ctx, newEnv, oldEnv)
 	newEnv, ownerErr := tc.lambdaRowOwnerEnv(newEnv, lam.ID())
 	if ownerErr != nil {
 		return nil, oldEnv, ownerErr
