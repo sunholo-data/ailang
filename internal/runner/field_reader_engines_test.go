@@ -13,9 +13,9 @@ import (
 
 // Review of #2284 (probes r01–r14, d03, d09c, q01): let-bound field readers
 // over records stay polymorphic — also when the field's type is not in the
-// reader's own type — and print what dev printed. Record-only rows run on the
-// evaluator and the strict VM; rows touching a newtype-record ADT run on the
-// evaluator only (the strict VM cannot read a newtype's field, pre-existing).
+// reader's own type — and print what dev printed. Every row — including rows
+// touching a newtype-record ADT (#2294) — runs on both the evaluator and the
+// strict VM.
 func TestFieldReaders_OutputEqualsBase(t *testing.T) {
 	for _, c := range []struct {
 		name, body, want string
@@ -31,11 +31,11 @@ func TestFieldReaders_OutputEqualsBase(t *testing.T) {
 		{"r09", "let same = \\p. p.a == p.b;\n  println(\"${show(same({ a: 1, b: 1 }))} ${show(same({ a: \"x\", b: \"y\" }))}\")", "true false\n", true},
 		{"r14", "letrec describe = \\p. \\n. if n <= 0 then show(p.x) else describe(p)(n - 1);\n  println(\"${describe({ x: 1 })(2)} ${describe({ x: \"s\" })(1)}\")", "1 s\n", true},
 		{"d09c", "let same = \\r. r.a == r.b;\n  let lt = \\r. r.a < r.b;\n  println(\"${show(same({ a: 3, b: 3 }))} ${show(same({ a: \"p\", b: \"q\" }))} ${show(lt({ a: 1, b: 2 }))} ${show(lt({ a: \"b\", b: \"a\" }))}\")", "true false true false\n", true},
-		{"d03", "let f = \\r. r.a.b.c;\n  let rr = { a: { b: { c: 1 } } };\n  let rw = { a: M({ b: I({ c: 2 }) }) };\n  let mixed = { a: { b: I({ c: 3 }) } };\n  println(\"${show(f(rr))} ${show(f(rw))} ${show(f(mixed))} ${show(rw.a.b.c)}\")", "1 2 3 2\n", false},
-		{"q01", "let f = \\t. t.x;\n  let v: V = W({ x: 2 });\n  println(\"${show(getv(W({ x: 1 })))} ${show(f(v))}\")", "1001 2\n", false},
+		{"d03", "let f = \\r. r.a.b.c;\n  let rr = { a: { b: { c: 1 } } };\n  let rw = { a: M({ b: I({ c: 2 }) }) };\n  let mixed = { a: { b: I({ c: 3 }) } };\n  println(\"${show(f(rr))} ${show(f(rw))} ${show(f(mixed))} ${show(rw.a.b.c)}\")", "1 2 3 2\n", true},
+		{"q01", "let f = \\t. t.x;\n  let v: V = W({ x: 2 });\n  println(\"${show(getv(W({ x: 1 })))} ${show(f(v))}\")", "1001 2\n", true},
 		// Second review of #2284 (n12): settling `s.g` decides that `t` is a W.
-		{"n12", "let f = \\s. { let t = s.g; getv(s.g) + t.x };\n  println(show(f({ g: W({ x: 7 }) })))", "1014\n", false},
-		{"n12-reordered", "let f = \\s. { let t = s.g; let v = t.x; v + getv(s.g) };\n  println(show(f({ g: W({ x: 7 }) })))", "1014\n", false},
+		{"n12", "let f = \\s. { let t = s.g; getv(s.g) + t.x };\n  println(show(f({ g: W({ x: 7 }) })))", "1014\n", true},
+		{"n12-reordered", "let f = \\s. { let t = s.g; let v = t.x; v + getv(s.g) };\n  println(show(f({ g: W({ x: 7 }) })))", "1014\n", true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			root := t.TempDir()
@@ -57,6 +57,43 @@ func TestFieldReaders_OutputEqualsBase(t *testing.T) {
 			runMainOutput(t, filepath.Join(root, "m", "main.ail"), c.want, engines)
 		})
 	}
+}
+
+// #2294: newtype-record ADT field access (w.x, w.y, nested) runs identically
+// on evaluator and --bytecode --strict-bytecode with zero evaluator-only bridge entries.
+func TestNewtypeRecordADT_StrictBytecodeParity(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	src := `module nt
+import std/io (println)
+type W = W({ x: int, y: string })
+type Outer = Outer({ inner: W })
+export pure func getX(w: W) -> int = w.x
+export pure func getY(w: W) -> string = w.y
+export pure func getNestedX(o: Outer) -> int = o.inner.x
+export pure func summary() -> string {
+  let w = W({ x: 42, y: "ok" })
+  let o = Outer({ inner: w })
+  "${show(getX(w))}:${getY(w)}:${show(getNestedX(o))}"
+}
+export func main() -> () ! {IO} = println(summary())
+`
+	entry := filepath.Join(root, "nt.ail")
+	if err := os.WriteFile(entry, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res, err := pipeline.Run(pipeline.Config{Mode: pipeline.ModeCheck, NoCache: true}, pipeline.Source{Filename: entry})
+	if err != nil || len(res.Errors) > 0 {
+		t.Fatalf("compile: %v %v", err, res.Errors)
+	}
+	evalOnly, err := StrictBytecodeReport(res)
+	if err != nil {
+		t.Fatalf("StrictBytecodeReport: %v", err)
+	}
+	if len(evalOnly) > 0 {
+		t.Fatalf("expected zero evaluator-only entries, got %+v", evalOnly)
+	}
+	runMainOutput(t, entry, "42:ok:42\n", []string{"eval", "strict-bytecode"})
 }
 
 // runMainOutput compiles entry and runs its main on each engine, requiring

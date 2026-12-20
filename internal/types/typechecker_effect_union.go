@@ -135,6 +135,28 @@ func (ctx *InferenceContext) unionEffects(e1, e2 *Row) *Row {
 		l1 := resolveEffectRow(frame.local, r1)
 		l2 := resolveEffectRow(frame.local, r2)
 		if t := effectTailName(l1); t != "" && t == effectTailName(l2) {
+			// frame.local runs a speculative RowUnifier pass that may mint a
+			// fresh ρuN tail absent from the final SolveConstraints(). Leaving
+			// that phantom tail in the combined row disconnects it from r1/r2
+			// (e.g. opened local lambda tails), causing TC_CALLBACK_ROW_001.
+			t1, t2 := effectTailName(r1), effectTailName(r2)
+			if t != t1 && t != t2 {
+				if sameEffectLabels(l1, r1) {
+					l1 = cloneApplicationRow(l1)
+					l2 = cloneApplicationRow(l2)
+					l1.Tail, l2.Tail = r1.Tail, r1.Tail
+				} else if sameEffectLabels(l2, r2) {
+					l1 = cloneApplicationRow(l1)
+					l2 = cloneApplicationRow(l2)
+					l1.Tail, l2.Tail = r2.Tail, r2.Tail
+				} else {
+					ctx.addConstraint(TypeEq{
+						Left:  r1,
+						Right: l1,
+						Path:  []string{"effect union tail link"},
+					})
+				}
+			}
 			r1, r2 = l1, l2
 		}
 	}
@@ -322,4 +344,19 @@ func collectLetRecLambdaIDs(bindings []core.RecBinding) []uint64 {
 		}
 	}
 	return ids
+}
+
+func sameEffectLabels(a, b *Row) bool {
+	if a == nil || b == nil {
+		return (a == nil || len(a.Labels) == 0) && (b == nil || len(b.Labels) == 0)
+	}
+	if len(a.Labels) != len(b.Labels) {
+		return false
+	}
+	for k := range a.Labels {
+		if _, ok := b.Labels[k]; !ok {
+			return false
+		}
+	}
+	return true
 }

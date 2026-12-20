@@ -41,3 +41,56 @@ func (tc *CoreTypeChecker) InferClause(expr core.CoreExpr, env, base *TypeEnv, s
 	defer func() { tc.clauseBase = prev }()
 	return tc.InferPredicateRigid(expr, env, sig)
 }
+
+// InferClauseConstraints probes a contract clause on an isolated clone of tc
+// and returns the non-ground class constraints introduced before top-level
+// defaulting (#2337), so callers can propagate required Eq/Ord/Num/Fractional/
+// Show bounds onto the function's scheme without mutating tc's CoreTI,
+// applicationEffects, resolvedConstraints, or diagnostic state.
+func (tc *CoreTypeChecker) InferClauseConstraints(expr core.CoreExpr, env, base *TypeEnv, sig *RigidSig) (Type, []Constraint, error) {
+	probe := tc.cloneForClauseProbe()
+	probe.clauseBase = clauseBase{root: expr, env: base}
+	probe.collectClauseConstraints = true
+	typ, err := probe.InferPredicateRigid(expr, env, sig)
+	if err != nil {
+		return nil, nil, err
+	}
+	return typ, probe.clauseConstraints, nil
+}
+
+// cloneForClauseProbe copies tc's read-only environments and configuration with
+// fresh per-inference mutable maps so probing a contract clause leaves tc
+// untouched.
+func (tc *CoreTypeChecker) cloneForClauseProbe() *CoreTypeChecker {
+	return &CoreTypeChecker{
+		instanceEnv:            tc.instanceEnv,
+		defaultingConfig:       tc.defaultingConfig,
+		debugMode:              tc.debugMode,
+		useRecordsV2:           tc.useRecordsV2,
+		globalTypes:            tc.globalTypes,
+		varCounter:             tc.varCounter,
+		inferFreshCounter:      tc.inferFreshCounter,
+		inferRowCounters:       tc.inferRowCounters,
+		effectAnnots:           tc.effectAnnots,
+		effectAnnotsFull:       tc.effectAnnotsFull,
+		returnTypeAnnots:       tc.returnTypeAnnots,
+		CoreTI:                 NewCoreTypeInfo(),
+		resolvedConstraints:    make(map[uint64]*ResolvedConstraint),
+		constructorTypes:       tc.constructorTypes,
+		diagnosticCtorTypes:    tc.diagnosticCtorTypes,
+		adtTypeParams:          tc.adtTypeParams,
+		ctorADTModule:          tc.ctorADTModule,
+		newtypes:               tc.newtypes,
+		ambiguousCtors:         tc.ambiguousCtors,
+		aliasEnv:               tc.aliasEnv,
+		aliasParams:            tc.aliasParams,
+		aliasCaptures:          tc.aliasCaptures,
+		paramTypeAnnots:        tc.paramTypeAnnots,
+		literalLambdas:         tc.literalLambdas,
+		letTypeAnnots:          tc.letTypeAnnots,
+		rigidState:             rigidState{rigidSigs: tc.rigidSigs},
+		DebugSink:              NoOpDebugSink{},
+		allowUnsafeFieldAccess: tc.allowUnsafeFieldAccess,
+		moduleFuncNames:        tc.moduleFuncNames,
+	}
+}

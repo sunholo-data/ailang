@@ -35,11 +35,12 @@ const numVariantIDBase uint64 = 1 << 40
 // holding a let-bound lambda copied per use), all still unelaborated, and the
 // renames of the original program's uses.
 type numericVariants struct {
-	after   map[int][]core.CoreExpr // index in Decls → variant declarations
-	replace map[int]core.CoreExpr   // index in Decls → its copy
-	meta    map[string]*core.DeclMeta
-	renames map[uint64]string // use node id → variant name
-	missing map[string]string // exported variants not compiled → why
+	after      map[int][]core.CoreExpr // index in Decls → variant declarations
+	replace    map[int]core.CoreExpr   // index in Decls → its copy
+	meta       map[string]*core.DeclMeta
+	renames    map[uint64]string // use node id → variant name
+	missing    map[string]string // exported variants not compiled → why
+	failedRows map[string]bool   // inline row demands that failed to generate (#2392)
 }
 
 // importedBinding reports whether module (another one) defines a binding
@@ -59,9 +60,9 @@ type importedBinding func(module, name string) (has, known bool, why string)
 // that does not exist) is an error only at a use in this program that needs
 // it, located there (TC_NUMVAR_001); generating it eagerly never fails the
 // module, and an importer that needs it is told at its own use.
-func planNumericVariants(prog *core.Program, tc *types.CoreTypeChecker, imported importedBinding) (*numericVariants, error) {
+func planNumericVariants(prog *core.Program, tc *types.CoreTypeChecker, imported importedBinding, rowDemands ...rowVariantDemand) (*numericVariants, error) {
 	decls, refs := tc.NumericDecls(), tc.NumericRefs()
-	if len(decls) == 0 && len(refs) == 0 {
+	if len(decls) == 0 && len(refs) == 0 && len(rowDemands) == 0 {
 		return nil, nil
 	}
 	p := &variantPlanner{
@@ -119,6 +120,24 @@ func planNumericVariants(prog *core.Program, tc *types.CoreTypeChecker, imported
 		}
 		if name != ref.Name {
 			p.plan.renames[id] = name
+		}
+	}
+	for _, d := range rowDemands {
+		name, err := p.use(types.NumericRef{Name: d.funcName}, d.floats)
+		if err != nil {
+			// A row variant that cannot be built is left out rather than
+			// failing other tests in the module (#2392).
+			if p.plan.failedRows == nil {
+				p.plan.failedRows = map[string]bool{}
+			}
+			p.plan.failedRows[d.testName] = true
+			continue
+		}
+		if name != d.variantName && d.testName != "" {
+			if p.plan.failedRows == nil {
+				p.plan.failedRows = map[string]bool{}
+			}
+			p.plan.failedRows[d.testName] = true
 		}
 	}
 	// A declaration holding a let-bound lambda copied per use is replaced by
@@ -580,4 +599,43 @@ func isLetOrLetRec(e core.CoreExpr) bool {
 		return true
 	}
 	return false
+}
+
+// NumericVariants is the exported handle for a module's numeric-variant plan,
+// reused by the REPL/WASM module registry (#2530) so it runs the exact same
+// variant compilation pass as the CLI pipeline.
+type NumericVariants struct {
+	plan *numericVariants
+}
+
+// PlanNumericVariants builds the numeric variants of prog's bindings and
+// records their types and resolved constraints in tc. imported reports whether
+// a previously compiled module defines a binding (and why a missing variant
+// could not be compiled).
+func PlanNumericVariants(prog *core.Program, tc *types.CoreTypeChecker, imported func(module, name string) (has, known bool, why string)) (*NumericVariants, error) {
+	p, err := planNumericVariants(prog, tc, imported)
+	if err != nil {
+		return nil, err
+	}
+	if p == nil {
+		return nil, nil
+	}
+	return &NumericVariants{plan: p}, nil
+}
+
+// Install elaborates planned variants into prog and renames uses at float.
+// Must run after ElaborateWithDictionaries and before core.UniqueProgramLocals.
+func (v *NumericVariants) Install(prog *core.Program, tc *types.CoreTypeChecker) (*core.Program, error) {
+	if v == nil || v.plan == nil {
+		return prog, nil
+	}
+	return v.plan.install(prog, tc)
+}
+
+// Missing returns the exported numeric variants that could not be compiled and why.
+func (v *NumericVariants) Missing() map[string]string {
+	if v == nil || v.plan == nil || len(v.plan.missing) == 0 {
+		return nil
+	}
+	return v.plan.missing
 }

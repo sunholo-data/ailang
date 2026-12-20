@@ -67,8 +67,15 @@ func (tc *CoreTypeChecker) substituteApplicationRows(sub Substitution) {
 		if record.finalized {
 			continue
 		}
+		var originalOwned map[string]bool
+		if len(record.owned) > 0 {
+			originalOwned = make(map[string]bool, len(record.owned))
+			for k := range record.owned {
+				originalOwned[k] = true
+			}
+		}
 		record.resolveOwnedTypes(sub)
-		safe := publicationSubstitution(sub, record.owned)
+		safe := publicationSubstitution(sub, record.owned, originalOwned)
 		for name, closed := range record.closingRows {
 			resolved := zonkApplicationRow(sub, &Row{Kind: EffectRow, Labels: map[string]Type{}, Tail: &RowVar{Name: name, Kind: EffectRow}})
 			if resolved != nil && resolved.Tail != nil {
@@ -248,6 +255,7 @@ func (tc *CoreTypeChecker) publishApplicationWithCallee(id uint64, mask []bool, 
 
 func (env *TypeEnv) implicitRowsAbove(base *TypeEnv, expand func(Type) Type, work *unifyWork) map[string]bool {
 	rows := make(map[string]bool)
+	var written map[string]bool
 	for e := env; e != nil && e != base; e = e.parent {
 		for _, binding := range e.bindings {
 			envScanBindings.Add(1)
@@ -271,9 +279,20 @@ func (env *TypeEnv) implicitRowsAbove(base *TypeEnv, expand func(Type) Type, wor
 				}
 				if fn.ConcreteEffectContract || fn.ImplicitEffectContract && !nested {
 					rows[fn.EffectRow.Tail.Name] = true
+				} else if !fn.ImplicitEffectContract && !fn.ConcreteEffectContract {
+					// #2521/#2404: an explicitly written `! {e}` tail stays
+					// explicit even when an inferred alias (`let k = if ...`)
+					// shares `e` with ImplicitEffectContract: true.
+					if written == nil {
+						written = make(map[string]bool)
+					}
+					written[fn.EffectRow.Tail.Name] = true
 				}
 			})
 		}
+	}
+	for name := range written {
+		delete(rows, name)
 	}
 	return rows
 }
@@ -289,7 +308,7 @@ func cloneCallbackRows(rows []*Row) []*Row {
 // Row unification can orient an owned row alias toward a fresh solver variable.
 // Re-anchor that alias to its binder; never publish the local solver's temporary
 // identity or let a later unrelated instantiation bind the generic declaration.
-func publicationSubstitution(sub Substitution, owned map[string]bool) Substitution {
+func publicationSubstitution(sub Substitution, owned, originalOwned map[string]bool) Substitution {
 	safe := make(Substitution, len(sub))
 	for name, value := range sub {
 		if !owned[name] {
@@ -304,10 +323,17 @@ func publicationSubstitution(sub Substitution, owned map[string]bool) Substituti
 	for _, name := range names {
 		row := &Row{Kind: EffectRow, Labels: map[string]Type{}, Tail: &RowVar{Name: name, Kind: EffectRow}}
 		resolved := zonkApplicationRow(sub, row)
-		if resolved != nil && len(resolved.Labels) == 0 && resolved.Tail != nil && resolved.Tail.Name != name {
-			if owned[resolved.Tail.Name] && resolved.Tail.Name < name {
-				safe[name] = &Row{Kind: EffectRow, Labels: map[string]Type{}, Tail: resolved.Tail}
-			} else {
+		if resolved != nil && resolved.Tail != nil && resolved.Tail.Name != name {
+			if len(resolved.Labels) == 0 {
+				if owned[resolved.Tail.Name] && resolved.Tail.Name < name {
+					safe[name] = &Row{Kind: EffectRow, Labels: map[string]Type{}, Tail: resolved.Tail}
+				} else {
+					safe[resolved.Tail.Name] = row
+				}
+			} else if originalOwned[name] && !originalOwned[resolved.Tail.Name] {
+				// Re-anchor a solver-fresh residual tail (e.g. ρu4 from
+				// e ↦ {IO, ...ρu4}) back to the original owned row variable so
+				// sibling calls in the same body keep a single shared tail.
 				safe[resolved.Tail.Name] = row
 			}
 		}
@@ -363,7 +389,7 @@ func (record *ApplicationEffects) resolveOwnedTypes(sub Substitution) {
 	// keep the 1.0 rule exactly (#2521 is the body change, for 1.1).
 	written := make(map[string]bool)
 	for _, typ := range record.ownedTypes {
-		if _, inferred := typ.(*TVar2); inferred || !record.inClause {
+		if _, inferred := typ.(*TVar2); inferred {
 			continue
 		}
 		for _, fn := range dataArrowsWith(ApplySubstitution(sub, typ), nil, nil) {

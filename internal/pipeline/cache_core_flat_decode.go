@@ -27,6 +27,7 @@ func decodeCoreFlat(data []byte) (*core.Program, error) {
 	prog := &core.Program{
 		Flags:             blob.Flags,
 		NumVariantMissing: blob.NumVariantMissing,
+		InlineRowVariants: blob.InlineRowVariants,
 	}
 	if blob.Decls != nil {
 		prog.Decls = make([]core.CoreExpr, len(blob.Decls))

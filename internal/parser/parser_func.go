@@ -413,10 +413,17 @@ func (p *Parser) parseBlockStatement() ast.Expr {
 	if p.blockStatementLoopPrefix() {
 		return p.foreignLoopError(p.curToken.Literal, pos, p.curToken)
 	}
+	// PAR023 (parser_dialect.go): `return { ... }` and `case (c) {` / `switch (c) {`.
+	if p.blockStatementDialectReturn() {
+		return p.dialectReturnError(pos, p.curToken)
+	}
 	startTok := p.curToken
 	expr := p.parseExpression(LOWEST)
 	if word, wordPos, ok := p.isLoopCallStatement(expr); ok {
 		return p.foreignLoopError(word, wordPos, startTok)
+	}
+	if word, wordPos, ok := p.isDialectSwitchCallStatement(expr); ok {
+		return p.dialectSwitchError(word, wordPos, startTok)
 	}
 	return expr
 }

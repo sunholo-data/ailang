@@ -16,6 +16,7 @@ type TestCase struct {
 	IsInline    bool       // true for tests[...], false for test "name" {}
 	FunctionCtx string     // Function name if this is an inline test
 	ParamCount  int        // Surface parameter count for inline tests (0 if unknown / non-inline)
+	VariantName string     // Numeric variant binding name to invoke for inline rows (#2392); empty = function name
 }
 
 // PropertyCase represents a property-based test extracted from the AST.

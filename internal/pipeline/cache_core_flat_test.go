@@ -21,6 +21,7 @@ func TestCoreFlatRoundTripMatchesGob(t *testing.T) {
 	orig := &core.Program{
 		Flags:             core.ProgramFlags{Lowered: true, Linked: true, LocalsUnique: true},
 		NumVariantMissing: map[string]string{"foo": "unsupported"},
+		InlineRowVariants: map[string]string{"inc_test_2": "inc$numF"},
 		Decls: []core.CoreExpr{
 			&core.Let{
 				CoreNode: core.CoreNode{NodeID: 1, CoreSpan: ast.Pos{File: "a.ail", Line: 1, Column: 1}},

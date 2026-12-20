@@ -1,6 +1,7 @@
 package vm
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/sunholo-data/ailang/internal/bytecode"
@@ -54,6 +55,37 @@ func TestBuiltinRecordSet_RejectsBadArgs(t *testing.T) {
 	} {
 		if _, err := builtinRecordSet(args); err == nil {
 			t.Errorf("%s: expected an error", name)
+		}
+	}
+}
+
+// #2294: _record_get auto-unwraps a single-field ADT wrapping a record
+// (newtype pattern), matching evalCoreRecordAccess in internal/eval.
+func TestBuiltinRecordGet_NewtypeRecordADT(t *testing.T) {
+	wrapped := bytecode.NewADT(0, "W", []bytecode.Value{recXY(42, 7)})
+	got, err := builtinRecordGet([]bytecode.Value{wrapped, bytecode.NewString("x")})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got.Tag != bytecode.TagInt || got.Int != 42 {
+		t.Fatalf("got %+v, want Int(42)", got)
+	}
+
+	// Missing field on wrapped record reports field-not-found.
+	if _, err := builtinRecordGet([]bytecode.Value{wrapped, bytecode.NewString("z")}); err == nil || !strings.Contains(err.Error(), `field "z" not found`) {
+		t.Fatalf("expected field-not-found error, got %v", err)
+	}
+
+	// Non-newtype ADTs must NOT unwrap: multi-field, non-record payload,
+	// nullary, and double-wrapped ADTs all fail just like the evaluator.
+	for name, val := range map[string]bytecode.Value{
+		"multi-field":    bytecode.NewADT(0, "Pair", []bytecode.Value{recXY(1, 2), bytecode.NewInt(3)}),
+		"non-record":     bytecode.NewADT(0, "Some", []bytecode.Value{bytecode.NewInt(1)}),
+		"nullary":        bytecode.NewADT(0, "None", nil),
+		"double-wrapped": bytecode.NewADT(0, "W2", []bytecode.Value{wrapped}),
+	} {
+		if _, err := builtinRecordGet([]bytecode.Value{val, bytecode.NewString("x")}); err == nil {
+			t.Errorf("%s: expected error, got nil", name)
 		}
 	}
 }

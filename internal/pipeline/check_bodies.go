@@ -56,6 +56,113 @@ func typeCheckContracts(prog *core.Program, tc *types.CoreTypeChecker, moduleTyp
 	return checked, nil
 }
 
+// propagateDeclContractConstraints harvests class constraints (Eq, Ord, Num,
+// Fractional, Show) that a declaration's requires/ensures clauses impose on its
+// quantified type variables and merges them into the function's scheme in
+// moduleTypeEnv before subsequent declarations are type-checked (#2337).
+//
+// Errors are intentionally ignored here (e.g. a forward reference to a helper
+// declared later); typeCheckContracts runs after all declarations and reports
+// the authoritative TC_CONTRACT_001 error.
+func propagateDeclContractConstraints(decl core.CoreExpr, prog *core.Program, tc *types.CoreTypeChecker, moduleTypeEnv *types.TypeEnv, funcParams map[string][]string) {
+	for _, funcName := range declBoundNames(decl) {
+		meta := prog.Meta[funcName]
+		if meta == nil || len(meta.Contracts) == 0 {
+			continue
+		}
+		binding, err := moduleTypeEnv.Lookup(funcName)
+		if err != nil {
+			continue
+		}
+		scheme, ok := binding.(*types.Scheme)
+		if !ok || len(scheme.TypeVars) == 0 {
+			continue
+		}
+		sig := tc.RigidSignatureOf(funcName)
+		for _, contract := range meta.Contracts {
+			if contract.Expr == nil {
+				continue
+			}
+			contractEnv := contractEnvFor(funcName, funcParams, moduleTypeEnv, contract.Kind == core.EnsuresKind, sig)
+			_, cs, err := tc.InferClauseConstraints(contract.Expr, contractEnv, moduleTypeEnv, sig)
+			if err != nil {
+				continue
+			}
+			mergeContractConstraints(moduleTypeEnv, funcName, sig, cs)
+		}
+	}
+}
+
+func declBoundNames(decl core.CoreExpr) []string {
+	switch d := decl.(type) {
+	case *core.Let:
+		return []string{d.Name}
+	case *core.LetRec:
+		names := make([]string, len(d.Bindings))
+		for i, b := range d.Bindings {
+			names[i] = b.Name
+		}
+		return names
+	}
+	return nil
+}
+
+func mergeContractConstraints(moduleTypeEnv *types.TypeEnv, funcName string, sig *types.RigidSig, clauseConstraints []types.Constraint) {
+	if len(clauseConstraints) == 0 {
+		return
+	}
+	binding, err := moduleTypeEnv.Lookup(funcName)
+	if err != nil {
+		return
+	}
+	scheme, ok := binding.(*types.Scheme)
+	if !ok || len(scheme.TypeVars) == 0 {
+		return
+	}
+	quantified := make(map[string]bool, len(scheme.TypeVars))
+	for _, v := range scheme.TypeVars {
+		quantified[v] = true
+	}
+	rigidToDisplay := map[string]string{}
+	if sig != nil {
+		for _, v := range sig.Vars {
+			if !v.Row {
+				rigidToDisplay[v.Name] = v.Display
+			}
+		}
+	}
+	existing := make(map[string]bool, len(scheme.Constraints))
+	for _, c := range scheme.Constraints {
+		existing[c.Class+"\x00"+c.Type.String()] = true
+	}
+	for _, c := range clauseConstraints {
+		var name string
+		switch tv := c.Type.(type) {
+		case *types.TVar2:
+			name = tv.Name
+		case *types.TVar:
+			name = tv.Name
+		default:
+			continue
+		}
+		if disp, ok := rigidToDisplay[name]; ok {
+			name = disp
+		}
+		if !quantified[name] {
+			continue
+		}
+		key := c.Class + "\x00" + name
+		if existing[key] {
+			continue
+		}
+		existing[key] = true
+		scheme.Constraints = append(scheme.Constraints, types.Constraint{
+			Class: c.Class,
+			Type:  &types.TVar2{Name: name, Kind: types.Star},
+		})
+	}
+}
+
 // contractEnvFor is the module env plus the function's parameters (names from
 // its Core lambda, types from its inferred signature) and, for an ensures
 // clause only, `result`: a precondition is checked before there is one.
