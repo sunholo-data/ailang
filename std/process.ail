@@ -109,6 +109,13 @@ export func execWith(
   _process_exec_with(opts)
 }
 
+-- Return the configured --process-timeout limit in nanoseconds before any
+-- process starts. Preserves sub-millisecond precision (e.g. 1500us -> 1500000)
+-- and represents 0 and negative values faithfully.
+export func timeoutNs() -> int ! {Process} {
+  _process_timeout_ns()
+}
+
 -- TODO: execText convenience wrapper (requires constructor call resolution fix)
 -- execText(cmd, args) decodes stdout/stderr as UTF-8 strings
 -- For now, use exec() and convert with std/bytes.toString manually

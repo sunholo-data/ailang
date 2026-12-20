@@ -44,6 +44,68 @@ func TestCheckJSON_BodyCheckCodes(t *testing.T) {
 	}
 }
 
+// #2558(b): TC_CALLBACK_ROW_001 inside a contract clause preserves the
+// "requires/ensures clause of f at L:C" prefix in --json messages, and inside a
+// test block keeps code TC_CALLBACK_ROW_001 instead of masking it as TC_TEST_001.
+func TestCheckJSON_CallbackRowContextAndCode(t *testing.T) {
+	cases := []struct {
+		name       string
+		src        string
+		wantPrefix string
+	}{
+		{
+			name: "requires_clause",
+			src: "module m\n" +
+				"func applyBoth(p: ((int) -> int, (int) -> int), x: int) -> int = match p { (f, g) => f(g(x)) }\n" +
+				"export pure func foo(f: (int) -> int ! {e1}, g: (int) -> int ! {e2}, x: int) -> int\n" +
+				"  requires { applyBoth((f, g), x) > 0 }\n" +
+				"{ x }\n",
+			wantPrefix: "requires clause of foo at m.ail:4:14: ",
+		},
+		{
+			name: "ensures_clause",
+			src: "module m\n" +
+				"func applyBoth(p: ((int) -> int, (int) -> int), x: int) -> int = match p { (f, g) => f(g(x)) }\n" +
+				"export pure func foo(f: (int) -> int ! {e1}, g: (int) -> int ! {e2}, x: int) -> int\n" +
+				"  ensures { applyBoth((f, g), result) > 0 }\n" +
+				"{ x }\n",
+			wantPrefix: "ensures clause of foo at m.ail:4:13: ",
+		},
+		{
+			name: "test_block",
+			src: "module m\n" +
+				"func applyBoth(p: ((int) -> int, (int) -> int), x: int) -> int = match p { (f, g) => f(g(x)) }\n" +
+				"test \"t\" {\n" +
+				"  let h = func(f: (int) -> int ! {e1}, g: (int) -> int ! {e2}, x: int) -> int ! {e1} { applyBoth((f, g), x) };\n" +
+				"  assert h(\\x. x, \\x. x, 1) == 1\n" +
+				"}\n",
+			wantPrefix: "test \"t\" at m.ail:3:1 does not type-check: ",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			if err := os.WriteFile("m.ail", []byte(tc.src), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			_, err := pipeline.Run(pipeline.Config{Mode: pipeline.ModeCheck, NoCache: true}, pipeline.Source{Filename: "m.ail"})
+			if err == nil {
+				t.Fatalf("expected %s", pipeline.CodeCallbackRow)
+			}
+			got := errorToCheckJSONError(err, "m.ail")
+			if got.Code != pipeline.CodeCallbackRow || got.Line == 0 {
+				t.Fatalf("--json = %+v, want code %s with a line (error: %v)", got, pipeline.CodeCallbackRow, err)
+			}
+			if !strings.HasPrefix(got.Message, tc.wantPrefix) {
+				t.Fatalf("--json message = %q, want prefix %q", got.Message, tc.wantPrefix)
+			}
+			if dir := jsonErrorCode(err.Error()); dir != pipeline.CodeCallbackRow {
+				t.Fatalf("directory --json code = %q, want %q (err: %v)", dir, pipeline.CodeCallbackRow, err)
+			}
+		})
+	}
+}
+
 // The missing-Eq message names the declaration the user must edit (with
 // forward slashes on every OS, whether the file is the root or was loaded), through
 // the real pipeline: the declaration sites are recorded per loaded module

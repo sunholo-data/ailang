@@ -78,9 +78,11 @@ func checkDerivingJsonPoly(file *ast.File, decl *ast.TypeDecl) error {
 // synthesizeDerivedJsonDecls synthesizes pure encode<Type> and decode<Type>
 // AST function declarations for every monomorphic TypeDecl with deriving (Json),
 // appending them to file.Funcs and file.Decls prior to SCC call-graph construction.
-func (e *Elaborator) synthesizeDerivedJsonDecls(file *ast.File) error {
+// It returns every external/user codec reference emitted so callers can report
+// missing codecs after imports are loaded (#2534).
+func (e *Elaborator) synthesizeDerivedJsonDecls(file *ast.File) ([]deriveJsonCodecRef, error) {
 	if file == nil {
-		return nil
+		return nil, nil
 	}
 	var targets []*ast.TypeDecl
 	seen := make(map[string]bool)
@@ -92,30 +94,32 @@ func (e *Elaborator) synthesizeDerivedJsonDecls(file *ast.File) error {
 			}
 			seen[td.Name] = true
 			if err := checkDerivingJsonPoly(file, td); err != nil {
-				return err
+				return nil, err
 			}
 			targets = append(targets, td)
 		}
 	}
 	if len(targets) == 0 {
-		return nil
+		return nil, nil
 	}
 
 	jsonTypeName, err := e.prepareDerivedJsonEnv(file, targets[0])
 	if err != nil {
-		return err
+		return nil, err
 	}
 
+	var refs []deriveJsonCodecRef
 	for _, decl := range targets {
-		gen := &deriveJsonGen{elab: e, file: file, pos: decl.Pos, jsonTypeName: jsonTypeName}
+		gen := &deriveJsonGen{elab: e, file: file, pos: decl.Pos, jsonTypeName: jsonTypeName, ownerType: decl.Name}
 		encodeFn, err := gen.buildEncodeFunc(decl)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		decodeFn, err := gen.buildDecodeFunc(decl)
 		if err != nil {
-			return err
+			return nil, err
 		}
+		refs = append(refs, gen.codecRefs...)
 		file.Funcs = append(file.Funcs, encodeFn, decodeFn)
 		file.Decls = append(file.Decls, encodeFn, decodeFn)
 
@@ -129,7 +133,7 @@ func (e *Elaborator) synthesizeDerivedJsonDecls(file *ast.File) error {
 			}
 		}
 	}
-	return nil
+	return refs, nil
 }
 
 func (e *Elaborator) prepareDerivedJsonEnv(file *ast.File, firstDecl *ast.TypeDecl) (string, error) {
@@ -227,12 +231,21 @@ func containsTypeDecl(file *ast.File, name string) bool {
 	return false
 }
 
+type deriveJsonCodecRef struct {
+	ownerType string
+	refType   string
+	pos       ast.Pos
+}
+
 type deriveJsonGen struct {
 	elab         *Elaborator
 	file         *ast.File
 	pos          ast.Pos
 	jsonTypeName string
+	ownerType    string
 	varSeq       int
+	codecRefs    []deriveJsonCodecRef
+	seenRefs     map[string]bool
 }
 
 func (g *deriveJsonGen) fresh(prefix string) string {
@@ -611,8 +624,83 @@ func (g *deriveJsonGen) encodeList(ownerType string, elemType ast.Type, listExpr
 }
 
 func (g *deriveJsonGen) callUserCodec(prefix, typeName string, arg ast.Expr) ast.Expr {
+	if g.seenRefs == nil {
+		g.seenRefs = make(map[string]bool)
+	}
+	if !g.seenRefs[typeName] {
+		g.seenRefs[typeName] = true
+		g.codecRefs = append(g.codecRefs, deriveJsonCodecRef{
+			ownerType: g.ownerType,
+			refType:   typeName,
+			pos:       g.pos,
+		})
+	}
 	if dot := strings.Index(typeName, "."); dot >= 0 {
 		return g.call(&ast.RecordAccess{Record: g.ident(typeName[:dot]), Field: prefix + typeName[dot+1:], Pos: g.pos}, arg)
 	}
 	return g.call(g.ident(prefix+typeName), arg)
+}
+
+// checkDerivedJsonCodecRefs validates that every non-primitive type referenced
+// by a `deriving (Json)` declaration has both encode<T> and decode<T> in scope
+// (either derived, user-defined, or imported). Without this check, elaboration
+// fails later with a cryptic "undefined variable: encodeP" (#2534).
+func (e *Elaborator) checkDerivedJsonCodecRefs(
+	file *ast.File,
+	refs []deriveJsonCodecRef,
+	symbols map[string]*FuncSig,
+	moduleLets []*ModuleLet,
+) error {
+	if len(refs) == 0 {
+		return nil
+	}
+	letNames := make(map[string]bool, len(moduleLets))
+	for _, ml := range moduleLets {
+		letNames[ml.Name] = true
+	}
+	importsByAlias := make(map[string]*ast.ImportDecl)
+	for _, imp := range file.Imports {
+		if imp.ModuleAlias != "" {
+			importsByAlias[imp.ModuleAlias] = imp
+		}
+	}
+	for _, ref := range refs {
+		var missing []string
+		if dot := strings.Index(ref.refType, "."); dot >= 0 {
+			alias, base := ref.refType[:dot], ref.refType[dot+1:]
+			imp, ok := importsByAlias[alias]
+			if !ok || e.moduleLoader == nil {
+				continue
+			}
+			for _, prefix := range []string{"encode", "decode"} {
+				name := prefix + base
+				decl, err := e.moduleLoader.GetImportExport(imp, name)
+				if err != nil || decl == nil {
+					missing = append(missing, name)
+				}
+			}
+			if len(missing) > 0 {
+				return fmt.Errorf(
+					"TC_DERIVE_JSON_MISSING_CODEC at %s: cannot derive Json for type '%s': type '%s' has no Json codec (missing %s).\n"+
+						"  Fix: add 'deriving (Json)' to type '%s' in module '%s', or export encode%s and decode%s from '%s'",
+					sitePos(file, ref.pos), ref.ownerType, ref.refType, strings.Join(missing, ", "),
+					base, imp.Path, base, base, imp.Path)
+			}
+			continue
+		}
+		for _, prefix := range []string{"encode", "decode"} {
+			name := prefix + ref.refType
+			if symbols[name] == nil && !letNames[name] {
+				missing = append(missing, name)
+			}
+		}
+		if len(missing) > 0 {
+			return fmt.Errorf(
+				"TC_DERIVE_JSON_MISSING_CODEC at %s: cannot derive Json for type '%s': type '%s' has no Json codec (missing %s).\n"+
+					"  Fix: add 'deriving (Json)' to type '%s', or define/import encode%s and decode%s",
+				sitePos(file, ref.pos), ref.ownerType, ref.refType, strings.Join(missing, ", "),
+				ref.refType, ref.refType, ref.refType)
+		}
+	}
+	return nil
 }

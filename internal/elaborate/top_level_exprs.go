@@ -136,7 +136,7 @@ func topLevelExprError(file *ast.File, expr ast.Expr, decl string, declPos ast.P
 	if pos.File == "" {
 		pos.File = file.Path
 	}
-	shown := topLevelExprText(expr)
+	shown := TopLevelExprText(expr)
 	fix := "move it into a func (e.g. `export func main() -> … { … }`), or delete it"
 	switch e := expr.(type) {
 	case *ast.Let:
@@ -156,10 +156,10 @@ func topLevelExprError(file *ast.File, expr ast.Expr, decl string, declPos ast.P
 		errors.MOD017, pos.File, pos.Line, pos.Column, shown, where, decl, declPos.Line, declPos.Column, fix)
 }
 
-// topLevelExprText is a short rendering of a top-level expression for the
-// MOD017 message: its head for a block, a conditional, a match or a let, the
+// TopLevelExprText is a short rendering of a top-level expression for
+// diagnostics: its head for a block, a conditional, a match or a let, the
 // expression itself (shortened) otherwise.
-func topLevelExprText(expr ast.Expr) string {
+func TopLevelExprText(expr ast.Expr) string {
 	switch e := expr.(type) {
 	case *ast.Block:
 		return "{ … }"

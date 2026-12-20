@@ -33,3 +33,37 @@ func TestRunUnexportedEntryIsAnError(t *testing.T) {
 		t.Errorf("export-less module: exit=%d stderr=%q; want exit 1 and an 'exports no functions' error naming 'ailang check'", code, stderr)
 	}
 }
+
+// #2531: `ailang run` on a module containing a top-level expression (without
+// declarations) used to say "module exports no functions". It must explain that
+// top-level expressions in a module are not entrypoints and show how to wrap
+// them in `export func main() -> ...` (or drop the `module` header). A module
+// with an import and a top-level expression already fails with MOD017.
+func TestRunTopLevelExprModuleDiagnostic(t *testing.T) {
+	bin := buildAilang(t)
+	dir := t.TempDir()
+
+	letIn := filepath.Join(dir, "letin.ail")
+	writeFile(t, letIn, "module letin\nlet x = 1 in x + 2\n")
+	_, stderr, code := runWithStdin(t, bin, "", "run", "--relax-modules", letIn)
+	if code == 0 || !strings.Contains(stderr, "top-level expression") || !strings.Contains(stderr, "export func main()") {
+		t.Errorf("let..in module: exit=%d stderr=%q; want exit 1 with top-level expression guidance", code, stderr)
+	}
+	if strings.Contains(stderr, "exports no functions") {
+		t.Errorf("let..in module should not claim 'exports no functions': %q", stderr)
+	}
+
+	bare := filepath.Join(dir, "bare.ail")
+	writeFile(t, bare, "module bare\n42\n")
+	_, stderr, code = runWithStdin(t, bin, "", "run", "--relax-modules", bare)
+	if code == 0 || !strings.Contains(stderr, "top-level expression") || !strings.Contains(stderr, "export func main()") {
+		t.Errorf("bare expr module: exit=%d stderr=%q; want exit 1 with top-level expression guidance", code, stderr)
+	}
+
+	withImport := filepath.Join(dir, "withimp.ail")
+	writeFile(t, withImport, "module withimp\nimport std/list (length)\nlet x = length([1, 2]) in x\n")
+	_, stderr, code = runWithStdin(t, bin, "", "run", "--relax-modules", withImport)
+	if code == 0 || !strings.Contains(stderr, "MOD017") {
+		t.Errorf("let..in module with import: exit=%d stderr=%q; want exit 1 with MOD017", code, stderr)
+	}
+}
