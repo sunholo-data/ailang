@@ -2,6 +2,7 @@ package lsp
 
 import (
 	"context"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -431,6 +432,172 @@ export pure func use_add() -> int = add(1, 2)
 	}
 	if _, ok := srv.docs.Load(docURI); ok {
 		t.Fatalf("expected DidClose to delete doc buffer for %s", docURI)
+	}
+}
+
+func TestReferencesFromDeclarationSite(t *testing.T) {
+	t.Parallel()
+	_, cli, _, cleanup := startTestServer(t)
+	defer cleanup()
+
+	const before = `module fixture
+
+export pure func add(x: int, y: int) -> int = x + y
+
+export pure func use_add() -> int = add(1, 2)
+`
+	const after = `module fixture
+
+export pure func sumInts(x: int, y: int) -> int = x + y
+
+
+export pure func use_add() -> int = sumInts(1, 2)
+`
+	docURI, _ := fileURI(t, before)
+	ctx := context.Background()
+
+	if err := cli.Notify(ctx, "textDocument/didOpen", &protocol.DidOpenTextDocumentParams{
+		TextDocument: protocol.TextDocumentItem{URI: docURI, LanguageID: "ailang", Version: 1, Text: before},
+	}); err != nil {
+		t.Fatalf("didOpen: %v", err)
+	}
+
+	callCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	// Cursor on `add` declaration name at L2:C17..20.
+	declPos := protocol.Position{Line: 2, Character: 18}
+
+	var refsIncl []protocol.Location
+	if _, err := cli.Call(callCtx, "textDocument/references", &protocol.ReferenceParams{
+		TextDocumentPositionParams: protocol.TextDocumentPositionParams{
+			TextDocument: protocol.TextDocumentIdentifier{URI: docURI},
+			Position:     declPos,
+		},
+		Context: protocol.ReferenceContext{IncludeDeclaration: true},
+	}, &refsIncl); err != nil {
+		t.Fatalf("references from decl (include=true): %v", err)
+	}
+	assertHasLocation(t, refsIncl, docURI, 2, 17, 20)
+	assertHasLocation(t, refsIncl, docURI, 4, 36, 39)
+
+	var refsExcl []protocol.Location
+	if _, err := cli.Call(callCtx, "textDocument/references", &protocol.ReferenceParams{
+		TextDocumentPositionParams: protocol.TextDocumentPositionParams{
+			TextDocument: protocol.TextDocumentIdentifier{URI: docURI},
+			Position:     declPos,
+		},
+		Context: protocol.ReferenceContext{IncludeDeclaration: false},
+	}, &refsExcl); err != nil {
+		t.Fatalf("references from decl (include=false): %v", err)
+	}
+	assertNoLocation(t, refsExcl, docURI, 2, 17, 20)
+	assertHasLocation(t, refsExcl, docURI, 4, 36, 39)
+
+	// Rename & shift positions; declaration-origin references must track the edit.
+	if err := cli.Notify(ctx, "textDocument/didChange", &protocol.DidChangeTextDocumentParams{
+		TextDocument: protocol.VersionedTextDocumentIdentifier{
+			TextDocumentIdentifier: protocol.TextDocumentIdentifier{URI: docURI},
+			Version:                2,
+		},
+		ContentChanges: []protocol.TextDocumentContentChangeEvent{{Text: after}},
+	}); err != nil {
+		t.Fatalf("didChange: %v", err)
+	}
+
+	var refsAfter []protocol.Location
+	if _, err := cli.Call(callCtx, "textDocument/references", &protocol.ReferenceParams{
+		TextDocumentPositionParams: protocol.TextDocumentPositionParams{
+			TextDocument: protocol.TextDocumentIdentifier{URI: docURI},
+			Position:     protocol.Position{Line: 2, Character: 20},
+		},
+		Context: protocol.ReferenceContext{IncludeDeclaration: true},
+	}, &refsAfter); err != nil {
+		t.Fatalf("references from decl after didChange: %v", err)
+	}
+	assertHasLocation(t, refsAfter, docURI, 2, 17, 24)
+	assertHasLocation(t, refsAfter, docURI, 5, 36, 43)
+	assertNoLocation(t, refsAfter, docURI, 2, 17, 20)
+	assertNoLocation(t, refsAfter, docURI, 4, 36, 39)
+}
+
+func TestPublishDiagnosticsIncludesDocumentVersion(t *testing.T) {
+	t.Parallel()
+	_, cli, sink, cleanup := startTestServer(t)
+	defer cleanup()
+
+	docURI, path := fileURI(t, wellTypedAilang)
+	ctx := context.Background()
+
+	if err := cli.Notify(ctx, "textDocument/didOpen", &protocol.DidOpenTextDocumentParams{
+		TextDocument: protocol.TextDocumentItem{
+			URI:        docURI,
+			LanguageID: "ailang",
+			Version:    3,
+			Text:       wellTypedAilang,
+		},
+	}); err != nil {
+		t.Fatalf("didOpen: %v", err)
+	}
+	first, ok := sink.wait(docURI, diagWaitTimeout())
+	if !ok {
+		t.Fatal("no publishDiagnostics arrived after didOpen")
+	}
+	if first.Version != 3 {
+		t.Fatalf("didOpen publishDiagnostics Version: got %d, want 3", first.Version)
+	}
+
+	// Clear prior publish before triggering didChange + didSave.
+	sink.mu.Lock()
+	delete(sink.byURI, docURI)
+	sink.mu.Unlock()
+
+	// Per LSP contract (and because pipeline.LoadAll reads st.src.Filename from
+	// disk when present), flush the updated content to disk before didSave.
+	if err := os.WriteFile(path, []byte(typeErrorAilang), 0o644); err != nil {
+		t.Fatalf("rewrite fixture: %v", err)
+	}
+	if err := cli.Notify(ctx, "textDocument/didChange", &protocol.DidChangeTextDocumentParams{
+		TextDocument: protocol.VersionedTextDocumentIdentifier{
+			TextDocumentIdentifier: protocol.TextDocumentIdentifier{URI: docURI},
+			Version:                7,
+		},
+		ContentChanges: []protocol.TextDocumentContentChangeEvent{{Text: typeErrorAilang}},
+	}); err != nil {
+		t.Fatalf("didChange: %v", err)
+	}
+	if err := cli.Notify(ctx, "textDocument/didSave", &protocol.DidSaveTextDocumentParams{
+		TextDocument: protocol.TextDocumentIdentifier{URI: docURI},
+	}); err != nil {
+		t.Fatalf("didSave: %v", err)
+	}
+	second, ok := sink.wait(docURI, diagWaitTimeout())
+	if !ok {
+		t.Fatal("no publishDiagnostics arrived after didSave")
+	}
+	if second.Version != 7 {
+		t.Fatalf("didSave publishDiagnostics Version: got %d, want 7", second.Version)
+	}
+	if len(second.Diagnostics) == 0 {
+		t.Fatalf("expected diagnostics for updated type-error buffer after didSave")
+	}
+
+	// Closing must delete the tracked version so subsequent checks don't retain it.
+	sink.mu.Lock()
+	delete(sink.byURI, docURI)
+	sink.mu.Unlock()
+
+	if err := cli.Notify(ctx, "textDocument/didClose", &protocol.DidCloseTextDocumentParams{
+		TextDocument: protocol.TextDocumentIdentifier{URI: docURI},
+	}); err != nil {
+		t.Fatalf("didClose: %v", err)
+	}
+	closed, ok := sink.wait(docURI, diagWaitTimeout())
+	if !ok {
+		t.Fatal("no publishDiagnostics clear arrived after didClose")
+	}
+	if closed.Version != 0 {
+		t.Fatalf("didClose clearing publishDiagnostics Version: got %d, want 0", closed.Version)
 	}
 }
 

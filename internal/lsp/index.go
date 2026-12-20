@@ -29,12 +29,14 @@ type indexEntry struct {
 	line     int // 1-indexed
 	startCol int // 1-indexed
 	endCol   int // 1-indexed, exclusive
+	isDecl   bool
 	ident    *ast.Identifier
 }
 
 // BuildPositionIndex parses src and returns an index of every identifier
-// in the file. Returns nil if parsing fails outright (the file might still
-// have a partial AST; we surface diagnostics through the M2 path instead).
+// (including function declaration names) in the file. Returns nil if
+// parsing fails outright (the file might still have a partial AST; we
+// surface diagnostics through the M2 path instead).
 func BuildPositionIndex(filename string, src string) *PositionIndex {
 	l := lexer.New(src, filename)
 	p := parser.New(l)
@@ -42,14 +44,21 @@ func BuildPositionIndex(filename string, src string) *PositionIndex {
 	if file == nil {
 		return nil
 	}
-	return BuildPositionIndexFromFile(file)
+	return buildPositionIndexFromFile(file, src)
 }
 
 // BuildPositionIndexFromFile builds the index from an already-parsed file.
 // Used by tests and by the server when it already has the AST in hand.
+// Because FuncDecl.Pos anchors on the introducing keyword rather than the
+// name, callers with the source text should prefer BuildPositionIndex so
+// declaration names are indexed at their exact name columns.
 func BuildPositionIndexFromFile(file *ast.File) *PositionIndex {
+	return buildPositionIndexFromFile(file, "")
+}
+
+func buildPositionIndexFromFile(file *ast.File, src string) *PositionIndex {
 	idx := &PositionIndex{}
-	idx.collect(file)
+	idx.collect(file, src)
 	idx.sort()
 	return idx
 }
@@ -79,21 +88,24 @@ func (px *PositionIndex) Lookup(line, col int) *ast.Identifier {
 	return nil
 }
 
-// AllIdents returns every indexed identifier in source-order. Used by M4
-// references walks; declared-and-exported here so M4 doesn't have to
-// re-walk the AST.
+// AllIdents returns every indexed use-site identifier in source-order.
+// Function declaration names are excluded so references requests with
+// IncludeDeclaration=false do not report declarations.
 func (px *PositionIndex) AllIdents() []*ast.Identifier {
 	if px == nil {
 		return nil
 	}
 	out := make([]*ast.Identifier, 0, len(px.entries))
 	for _, e := range px.entries {
+		if e.isDecl {
+			continue
+		}
 		out = append(out, e.ident)
 	}
 	return out
 }
 
-func (px *PositionIndex) collect(file *ast.File) {
+func (px *PositionIndex) collect(file *ast.File, src string) {
 	if file == nil {
 		return
 	}
@@ -102,6 +114,14 @@ func (px *PositionIndex) collect(file *ast.File) {
 	// double-counting.
 	for _, fd := range file.Funcs {
 		if fd != nil {
+			if src != "" && fd.Name != "" && fd.Pos.Line > 0 && fd.Pos.Column > 0 {
+				if line, col, ok := findIdentAfter(src, fd.Pos.Line, fd.Pos.Column, fd.Name); ok {
+					px.addDecl(&ast.Identifier{
+						Name: fd.Name,
+						Pos:  ast.Pos{Line: line, Column: col, File: fd.Pos.File},
+					})
+				}
+			}
 			px.walkExpr(fd.Body)
 		}
 	}
@@ -176,6 +196,14 @@ func (px *PositionIndex) walkExpr(e ast.Expr) {
 }
 
 func (px *PositionIndex) add(id *ast.Identifier) {
+	px.addEntry(id, false)
+}
+
+func (px *PositionIndex) addDecl(id *ast.Identifier) {
+	px.addEntry(id, true)
+}
+
+func (px *PositionIndex) addEntry(id *ast.Identifier, isDecl bool) {
 	if id == nil || id.Pos.Line <= 0 || id.Pos.Column <= 0 {
 		return
 	}
@@ -188,6 +216,7 @@ func (px *PositionIndex) add(id *ast.Identifier) {
 		line:     id.Pos.Line,
 		startCol: startCol,
 		endCol:   endCol,
+		isDecl:   isDecl,
 		ident:    id,
 	})
 }

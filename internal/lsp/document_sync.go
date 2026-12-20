@@ -15,6 +15,7 @@ func (s *Server) DidOpen(ctx context.Context, params *protocol.DidOpenTextDocume
 	}
 	uri := params.TextDocument.URI
 	s.docs.Store(uri, params.TextDocument.Text)
+	s.versions.Store(uri, params.TextDocument.Version)
 	s.indexes.delete(uriToPath(uri))
 	s.publishDiagnosticsFor(ctx, uri, params.TextDocument.Text)
 	return nil
@@ -32,6 +33,7 @@ func (s *Server) DidChange(_ context.Context, params *protocol.DidChangeTextDocu
 	uri := params.TextDocument.URI
 	last := params.ContentChanges[len(params.ContentChanges)-1]
 	s.docs.Store(uri, last.Text)
+	s.versions.Store(uri, params.TextDocument.Version)
 	s.indexes.delete(uriToPath(uri))
 	return nil
 }
@@ -67,6 +69,7 @@ func (s *Server) DidClose(ctx context.Context, params *protocol.DidCloseTextDocu
 	}
 	uri := params.TextDocument.URI
 	s.docs.Delete(uri)
+	s.versions.Delete(uri)
 	s.indexes.delete(uriToPath(uri))
 	if client := s.clientNow(); client != nil {
 		_ = client.PublishDiagnostics(ctx, &protocol.PublishDiagnosticsParams{
@@ -90,8 +93,15 @@ func (s *Server) publishDiagnosticsFor(ctx context.Context, uri protocol.Documen
 	if diags == nil {
 		diags = []protocol.Diagnostic{}
 	}
+	var version uint32
+	if v, ok := s.versions.Load(uri); ok {
+		if iv, ok := v.(int32); ok && iv >= 0 {
+			version = uint32(iv)
+		}
+	}
 	if err := client.PublishDiagnostics(ctx, &protocol.PublishDiagnosticsParams{
 		URI:         uri,
+		Version:     version,
 		Diagnostics: diags,
 	}); err != nil {
 		s.logger.Warn("publishDiagnostics failed", zap.Error(err))

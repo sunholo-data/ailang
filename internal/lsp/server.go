@@ -42,6 +42,11 @@ type Server struct {
 	// pipeline with the in-memory buffer rather than re-reading the file.
 	docs sync.Map // map[protocol.DocumentURI]string
 
+	// versions holds the latest document version per open URI. Populated by
+	// DidOpen and updated by DidChange, deleted by DidClose, and attached to
+	// publishDiagnostics notifications.
+	versions sync.Map // map[protocol.DocumentURI]int32
+
 	// indexes caches the most recent PositionIndex per file path so hover/
 	// definition/references handlers don't re-parse the file every request.
 	indexes *indexCache
