@@ -248,6 +248,7 @@ func (tc *CoreTypeChecker) publishApplicationWithCallee(id uint64, mask []bool, 
 
 func (env *TypeEnv) implicitRowsAbove(base *TypeEnv, expand func(Type) Type, work *unifyWork) map[string]bool {
 	rows := make(map[string]bool)
+	var written map[string]bool
 	for e := env; e != nil && e != base; e = e.parent {
 		for _, binding := range e.bindings {
 			envScanBindings.Add(1)
@@ -271,9 +272,20 @@ func (env *TypeEnv) implicitRowsAbove(base *TypeEnv, expand func(Type) Type, wor
 				}
 				if fn.ConcreteEffectContract || fn.ImplicitEffectContract && !nested {
 					rows[fn.EffectRow.Tail.Name] = true
+				} else if !fn.ImplicitEffectContract && !fn.ConcreteEffectContract {
+					// #2521/#2404: an explicitly written `! {e}` tail stays
+					// explicit even when an inferred alias (`let k = if ...`)
+					// shares `e` with ImplicitEffectContract: true.
+					if written == nil {
+						written = make(map[string]bool)
+					}
+					written[fn.EffectRow.Tail.Name] = true
 				}
 			})
 		}
+	}
+	for name := range written {
+		delete(rows, name)
 	}
 	return rows
 }
@@ -363,7 +375,7 @@ func (record *ApplicationEffects) resolveOwnedTypes(sub Substitution) {
 	// keep the 1.0 rule exactly (#2521 is the body change, for 1.1).
 	written := make(map[string]bool)
 	for _, typ := range record.ownedTypes {
-		if _, inferred := typ.(*TVar2); inferred || !record.inClause {
+		if _, inferred := typ.(*TVar2); inferred {
 			continue
 		}
 		for _, fn := range dataArrowsWith(ApplySubstitution(sub, typ), nil, nil) {

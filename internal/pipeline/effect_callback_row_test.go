@@ -39,13 +39,11 @@ func callIt2(f: ((int) -> int ! {IO}, int) -> int) -> int = f(noisy, 1)
 const cbRowHideLit = `  let hide = func(g: (int) -> int ! {e}, x: int) -> int { applyBoth((\y. y, g), x) };
 `
 
-// Residual irreducible cases that still report TC_CALLBACK_ROW_001 (never an
+// Residual irreducible case that still reports TC_CALLBACK_ROW_001 (never an
 // "internal invariant"): two distinct explicitly declared tails in one argument
-// (#616 fwdE), and a list-wrapped ! {e} literal handed to an unannotated applier.
+// (#616 fwdE).
 func TestCallbackRowDiagnostic(t *testing.T) {
-	io := "() ! {IO}"
 	cases := map[string]string{
-		"2324_literal_in_list": cbRowMain(io, "  let ap = \\gs. match gs { [] => 0, g :: rest => g(41) };\n  println(show(ap(["+cbRowLit+"])))"),
 		"616_two_declared_tails": "module m\nfunc applyBoth(p: ((int) -> int, (int) -> int), x: int) -> int = match p { (f, g) => f(g(x)) }\n" +
 			"func fwdE[e1, e2](f: (int) -> int ! {e1}, g: (int) -> int ! {e2}, x: int) -> int ! {e1} = applyBoth((f, g), x)\n",
 	}
@@ -178,6 +176,10 @@ export func main() -> () ! {IO} {
 			"  let ap = \\o. match o { Some(g) => g(41), None => 0 };\n  println(show(ap(Some(" + cbRowLit + "))))\n}\n",
 		"2544_r2_tuple": "module m\nimport std/io (println)\nexport func main() -> () ! {IO} {\n" +
 			"  let ap = \\p. match p { (g, n) => g(n) };\n  println(show(ap((" + cbRowLit + ", 41))))\n}\n",
+		// #2404: keeping local unannotated let-bound lambdas effect-polymorphic
+		// resolves the list-wrapped ! {e} literal cleanly (effectful variants
+		// remain rejected with Missing effects: IO).
+		"2324_literal_in_list": cbRowMain(io, "  let ap = \\gs. match gs { [] => 0, g :: rest => g(41) };\n  println(show(ap(["+cbRowLit+"])))"),
 		"2314_as_filed": `module m
 type Lines = {lower:[float -> float],upper:[float -> float],empty:bool}
 pure func noLines() -> Lines = {lower:[],upper:[],empty:false}

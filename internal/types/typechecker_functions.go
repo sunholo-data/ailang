@@ -50,6 +50,7 @@ func (tc *CoreTypeChecker) inferLambda(ctx *InferenceContext, lam *core.Lambda) 
 
 	// Save old env and use new one for body
 	oldEnv := ctx.env
+	tc.recordWrittenRowOwners(ctx, newEnv)
 	newEnv, ownerErr := tc.lambdaRowOwnerEnv(newEnv, lam.ID())
 	if ownerErr != nil {
 		return nil, oldEnv, ownerErr
@@ -192,8 +193,7 @@ func (tc *CoreTypeChecker) inferLet(ctx *InferenceContext, let *core.Let) (*type
 		return nil, ctx.env, err
 	}
 	if len(sub) > 0 {
-		valueType = ApplySubstitution(sub, valueType)
-		valueNode = tc.applySubstitutionToTyped(sub, valueNode)
+		valueType, valueNode = tc.applyLetSub(ctx, sub, valueType, valueNode, ctx.env)
 	}
 	guardTypeSize(valueType, letBindingWhat(let.Name), let.Span())
 
@@ -229,13 +229,13 @@ func (tc *CoreTypeChecker) inferLet(ctx *InferenceContext, let *core.Let) (*type
 		// path. A non-recursive binding usually resolves its own row, so this is
 		// normally a no-op; it is applied here too so the rule does not depend on
 		// which binding form a function happens to elaborate into.
-		defaultedType = tc.closeDeclaredEffectRowForBinding(let.Value.ID(), defaultedType, varsUnderSubstitution(sub, tc.writtenRowsAbove(ctx.env, ctx.baseEnv)))
-		defaultedType = ctx.closeOpenedTailsForGeneralization(sub, defaultedType, ctx.env, ctx.baseEnv) // #1958
+		defaultedType = tc.prepareBindingEffectRows(ctx, let, let.Value, defaultedType, sub, ctx.env) // #1091, #1958, #2404, #2521
 
 		scheme := tc.generalizeCarrying(ctx, defaultingSub, defaultedType, valueEffects, nonGroundConstraints, sub, ctx.env, ctx.baseEnvFreeVars, ctx.baseEnv, tc.literalWithhold(ctx, let, nonGroundConstraints, defaultedType, sub)) // #2239; rigidScheme: #2273
 		if binding, err = tc.rigidScheme(ctx, let.Value, scheme, nonGroundConstraints, sub, defaultingSub); err != nil {
 			return nil, ctx.env, err
 		}
+		tc.recordLocalLambdaSchemeRows(ctx, let, let.Value, binding)
 		tc.noteNumericDecl(ctx, let, let.Name, binding) // #2378
 	} else {
 		binding = tc.singleValue(ctx, let, sub, defaultedType) // #2378: an expansive value is one value
@@ -344,10 +344,7 @@ func (tc *CoreTypeChecker) inferLetRec(ctx *InferenceContext, letrec *core.LetRe
 		return nil, oldEnv, err
 	}
 	if len(sub) > 0 {
-		for i := range letrec.Bindings {
-			allValueTypes[i] = ApplySubstitution(sub, allValueTypes[i])
-			allValueNodes[i] = tc.applySubstitutionToTyped(sub, allValueNodes[i])
-		}
+		tc.applyLetRecSubs(ctx, sub, allValueTypes, allValueNodes, oldEnv)
 	}
 
 	// Apply defaulting to the entire mutual block (once per SCC). Each binding's
@@ -403,8 +400,7 @@ func (tc *CoreTypeChecker) inferLetRec(ctx *InferenceContext, letrec *core.LetRe
 		// path, and recursion is exactly what leaves the row open: the self-call
 		// shares the enclosing row variable without binding it, so a `pure` function
 		// has nothing to close against and would otherwise export `! {...ρN}`.
-		valueType = tc.closeDeclaredEffectRowForBinding(binding.Value.ID(), valueType, varsUnderSubstitution(reSub, tc.writtenRowsAbove(oldEnv, ctx.baseEnv)))
-		valueType = ctx.closeOpenedTailsForGeneralization(reSub, valueType, oldEnv, ctx.baseEnv) // #1958
+		valueType = tc.prepareBindingEffectRows(ctx, letrec, binding.Value, valueType, reSub, oldEnv) // #1091, #1958, #2404, #2521
 
 		// Generalize for recursion with the *outer* env (oldEnv) as currentEnv:
 		// the bindings' own fresh vars live only in newEnv, so they remain
@@ -413,6 +409,7 @@ func (tc *CoreTypeChecker) inferLetRec(ctx *InferenceContext, letrec *core.LetRe
 		if err != nil {
 			return nil, oldEnv, err
 		}
+		tc.recordLocalLambdaSchemeRows(ctx, letrec, binding.Value, scheme)
 		tc.noteNumericDecl(ctx, letrec, binding.Name, scheme) // #2378
 		typedBindings[i] = typedast.TypedRecBinding{
 			Name:   binding.Name,

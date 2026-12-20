@@ -555,6 +555,11 @@ func (s *Scheme) InstantiateWithConstraints(fresh func(Kind) Type) (Type, []Cons
 // undecided field accesses under the same fresh variables (#2239); use is
 // appended to their diagnostic path.
 func (s *Scheme) instantiate(fresh func(Kind) Type, use []string) (Type, []Constraint, []*fieldAccess) {
+	typ, cs, accesses, _ := s.instantiateWithSubs(fresh, use)
+	return typ, cs, accesses
+}
+
+func (s *Scheme) instantiateWithSubs(fresh func(Kind) Type, use []string) (Type, []Constraint, []*fieldAccess, map[string]Type) {
 	subs := make(map[string]Type)
 
 	// Fresh type variables
@@ -582,7 +587,7 @@ func (s *Scheme) instantiate(fresh func(Kind) Type, use []string) (Type, []Const
 
 	accesses := s.instantiateFieldAccesses(subs, use)
 	if len(s.Constraints) == 0 {
-		return s.Type.Substitute(subs), nil, accesses
+		return s.Type.Substitute(subs), nil, accesses, subs
 	}
 
 	instConstraints := make([]Constraint, len(s.Constraints))
@@ -593,7 +598,7 @@ func (s *Scheme) instantiate(fresh func(Kind) Type, use []string) (Type, []Const
 			Literal: c.Literal,
 		}
 	}
-	return s.Type.Substitute(subs), instConstraints, accesses
+	return s.Type.Substitute(subs), instConstraints, accesses, subs
 }
 
 // Helper functions

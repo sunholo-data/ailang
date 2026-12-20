@@ -94,15 +94,18 @@ pure func via(h: Hook, xs: [int]) -> [int] = map(h.run, xs)`,
 // these to must-accept.
 func TestEffectRowOpenClosedPhase2bDeferred(t *testing.T) {
 	head := "func loud(s: string) -> () ! {IO} = println(s)\nfunc runWide(f: (string) -> () ! {IO, FS}, s: string) -> () ! {IO, FS} = f(s)\n"
-	for name, src := range map[string]string{
-		"named":            `func via() -> () ! {IO, FS} = runWide(loud, "x")`,
-		"let-bound lambda": `func via() -> () ! {IO, FS} = { let f = \s. println(s); runWide(f, "x") }`,
-	} {
-		t.Run(name, func(t *testing.T) {
-			full := "module row_guard\nimport std/io (println)\n" + head + src + "\n"
-			if err := checkModuleSource(t, "row_guard", full); err == nil || !strings.Contains(err.Error(), "FS") {
-				t.Fatalf("Phase 2b is deferred: a closed {IO} value must not yet fit {IO, FS}: %v", err)
-			}
-		})
-	}
+	t.Run("named", func(t *testing.T) {
+		full := "module row_guard\nimport std/io (println)\n" + head + "func via() -> () ! {IO, FS} = runWide(loud, \"x\")\n"
+		if err := checkModuleSource(t, "row_guard", full); err == nil || !strings.Contains(err.Error(), "FS") {
+			t.Fatalf("Phase 2b is deferred for named bindings: a closed {IO} value must not yet fit {IO, FS}: %v", err)
+		}
+	})
+	// #2404: a local unannotated let-bound lambda stays effect-polymorphic
+	// (`∀ε. string -> () ! {IO, ...ε}`), so it now fits the wider `{IO, FS}` slot.
+	t.Run("let-bound lambda", func(t *testing.T) {
+		full := "module row_guard\nimport std/io (println)\n" + head + "func via() -> () ! {IO, FS} = { let f = \\s. println(s); runWide(f, \"x\") }\n"
+		if err := checkModuleSource(t, "row_guard", full); err != nil {
+			t.Fatalf("local unannotated let-bound lambda must fit wider {IO, FS} slot (#2404): %v", err)
+		}
+	})
 }

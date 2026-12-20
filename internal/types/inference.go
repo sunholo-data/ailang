@@ -65,6 +65,12 @@ type InferenceContext struct {
 	// openedLambdaTails are fresh tails given to unannotated closed lambda rows
 	// (#1958 F-B); see typechecker_lambda_open.go.
 	openedLambdaTails map[string]bool
+	// openedSchemeRows maps a local scheme to its quantified RowVars that came
+	// from openedLambdaTails so each instantiation tracks its fresh tail (#2404).
+	openedSchemeRows map[*Scheme]map[string]bool
+	// writtenRowOwners tracks effect-row variables written in lambda parameter
+	// annotations so closeOpenedLambdaTails never silently closes them (#2404, #2521).
+	writtenRowOwners map[string]bool
 	// literalEffectTails are unowned, non-parameter effect-row tails declared on
 	// inline function literals (#2324, #2544, M-EFFECT-CALLBACK-TAIL-OWNERSHIP).
 	literalEffectTails map[string]bool

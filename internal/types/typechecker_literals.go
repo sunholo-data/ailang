@@ -177,7 +177,9 @@ func (tc *CoreTypeChecker) inferVar(ctx *InferenceContext, v *core.Var) (*typeda
 
 		var instConstraints []Constraint
 		var accesses []*fieldAccess
-		monotype, instConstraints, accesses = scheme.instantiate(ctx.freshType, []string{fmt.Sprintf("use of %s at %v", v.Name, v.Span())})
+		var instSubs map[string]Type
+		monotype, instConstraints, accesses, instSubs = scheme.instantiateWithSubs(ctx.freshType, []string{fmt.Sprintf("use of %s at %v", v.Name, v.Span())})
+		ctx.trackOpenedInstantiation(scheme, instSubs)
 		// #2239: a let-bound function whose field accesses were undecided when
 		// it was generalised decides them afresh at every use.
 		for _, fa := range accesses {

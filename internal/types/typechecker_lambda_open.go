@@ -95,10 +95,26 @@ func (ctx *InferenceContext) closeOpenedLambdaTails(sub Substitution) Substituti
 	if sub == nil {
 		sub = make(Substitution)
 	}
+	var protected map[string]bool
+	if len(ctx.writtenRowOwners) > 0 {
+		protected = make(map[string]bool, len(ctx.writtenRowOwners))
+		for _, name := range sortedKeys(ctx.writtenRowOwners) {
+			if ctx.literalEffectTails[name] {
+				continue
+			}
+			terminal := zonkApplicationRow(sub, &Row{Kind: EffectRow, Labels: map[string]Type{}, Tail: &RowVar{Name: name, Kind: EffectRow}})
+			if terminal != nil && terminal.Tail != nil {
+				protected[terminal.Tail.Name] = true
+			}
+		}
+	}
 	closeSet := func(names map[string]bool) {
 		for _, name := range sortedKeys(names) {
 			terminal := zonkApplicationRow(sub, &Row{Kind: EffectRow, Labels: map[string]Type{}, Tail: &RowVar{Name: name, Kind: EffectRow}})
 			if terminal == nil || terminal.Tail == nil {
+				continue
+			}
+			if protected[terminal.Tail.Name] {
 				continue
 			}
 			if _, bound := sub[terminal.Tail.Name]; !bound {
