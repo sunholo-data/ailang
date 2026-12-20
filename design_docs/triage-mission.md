@@ -43,11 +43,11 @@ the `user` inbox, and **Daneel** via `daneel-reports`. See "Communication".
 
 Newest **3** STATUS stamps live here; older ones move to `triage-mission-status-archive.md`.
 
+## STATUS 2026-12-20 — ITERATION 104: Windows stream failure recurs and two package holds gain evidence [ADMIN]
+
 ## STATUS 2026-12-19 — ITERATION 103: Windows stream timing failure and nine operator choices [ADMIN]
 
 ## STATUS 2026-11-28 — ITERATION 63: cross-vendor queue review, Sprint 4 planning closure and closure-effects hold [ADMIN]
-
-## STATUS 2026-11-27 — ITERATION 61: cross-vendor queue review and Sprint 4 execution hold [ADMIN]
 
 ## CURRENT LEVEL: **1 — Tidy, with attestations** (Mark, attended 2026-10-15; D-TRIAGE-7)
 
@@ -242,10 +242,10 @@ From `~/.config/ailang/mission-triage.env` (versioned copy in `tools/launchd/mis
 2. Sprint A, the coordinator auto-approval policy: its own design doc via design-doc-creator, scored
    against ≥2 weeks of this loop's shadow ledger before it auto-approves anything.
 3. [RECORDED iterations 1–3] Level 1 queue verification; iteration 3 records independent review and the prior record gap. Clauses 1–3.
-4. [NEXT] Follow the Windows stream timing request, the nine decision rows in this record and the next changed or stale items. [Iteration 103 evidence](https://github.com/sunholo-data/ailang/issues/2800#issuecomment-7875448821). The coordinator still reports one missing approval record.
+4. [NEXT] Check the Windows stream test against the design at 80447e000, replies to nine held decisions and changed or stale items. [Iteration 104 evidence](https://github.com/sunholo-data/ailang/issues/2800#issuecomment-7884817766). D-TRIAGE-128 A now has the requested comparison. Keep the matching Firestore refresh for validation. For D-TRIAGE-131 prefer B over the original recommendation because Parse 232 still contains a distinct version constraint. Preserve the existing option IDs for replies. No ruling inferred.
 5. [RECORDED iteration 6] 10 independently judged items, 7 orphan PRs, one current-dev/cross-vendor unsigned attestation; #1878/#1879 P1 and #1880 P2 process-result defects remain open. Iteration 5 has digest/ledger evidence but no committed log; iteration 6 credits that recording gap.
 
-6. [HARNESS] [NONBLOCKING] ticket:reporting:daneel-reports-not-declared-triage — recurrence filed to fleet in iteration 6 (inbox_1792270873468_18cd5712). Existing controlplane fallback delivered both reports; iteration8 recurrence inbox_1792446067114_a8de6085; iteration10 recurrence inbox_1792533879605_18a7bcf5. Iteration11 recurrence inbox_1792578499678_b8495de1; direct send refused rc1, existing controlplane consumer retained. Iteration12 recurrence inbox_1792622923766_6056562b: direct send rc1; existing normal+one urgent controlplane consumer delivered. Iteration13 recurrence inbox_1792666977791_d8a8d14b: direct send rc1; existing controlplane normal/one urgent fallback delivered. No triage harness repair. Iteration16 recurrence inbox_1793178174531_2005f28f: direct send rc1; normal/one urgent controlplane pointers and user message peek-verified. Iteration26 recurrence inbox_1793741284696_503247dd: direct send refused rc1; existing normal/one new-decision urgent controlplane fallback and user summary exact-peek verified.
+6. [HARNESS] [RESOLVED iteration 104 · 4c791a908 D-FLEET-53, live rollout · ack after landing] ticket:reporting:daneel-reports-not-declared-triage — recurrence filed to fleet in iteration 6 (inbox_1792270873468_18cd5712). Existing controlplane fallback delivered both reports; iteration8 recurrence inbox_1792446067114_a8de6085; iteration10 recurrence inbox_1792533879605_18a7bcf5. Iteration11 recurrence inbox_1792578499678_b8495de1; direct send refused rc1, existing controlplane consumer retained. Iteration12 recurrence inbox_1792622923766_6056562b: direct send rc1; existing normal+one urgent controlplane consumer delivered. Iteration13 recurrence inbox_1792666977791_d8a8d14b: direct send rc1; existing controlplane normal/one urgent fallback delivered. No triage harness repair. Iteration16 recurrence inbox_1793178174531_2005f28f: direct send rc1; normal/one urgent controlplane pointers and user message peek-verified. Iteration26 recurrence inbox_1793741284696_503247dd: direct send refused rc1; existing normal/one new-decision urgent controlplane fallback and user summary exact-peek verified.
 
 7. [HARNESS] [RESOLVED receipt iteration33] ticket:probe:pi-duplicate-extension-discovery — prescribed evaluator probe rc1 in iterations6/8 from duplicate global/repo extension registration; isolated no-extension MiniMax judge completed. Fleet occurrence inbox_1792446067799_00f63bae; no config/code repair by triage.
 
@@ -253,24 +253,24 @@ From `~/.config/ailang/mission-triage.env` (versioned copy in `tools/launchd/mis
 
 9. [OBSERVED iteration12] Design PRs #1923/#1924 merged externally, recorded as unscored outcomes without approval/authorization inference. New PTY planner PR1926/card apr-5755c3e3 targets sprint-executor and remains HOLD(D26). New pricing design-only request inbox_1792622656896_0027a408. Snapshot7cards/28PRs/60issues; subsequent arrivals are re-selected next fire.
 
-10. [HARNESS] [NONBLOCKING] reporting:daneel-reports-not-declared-triage recurrence iteration25 inbox_1793696181298_78094169: direct normal report refused rc1; existing controlplane consumer delivered and exact body peek-verified. Fleet owns repair; no harness/config/registry/IAM change by triage. Iteration30 recurrence inbox_1793919988681_18e6d7a0: normal/packet direct rc1; prescribed controlplane fallback exact-peek verified, no forced send or repair. Iteration32 occurrenceinbox_1794009898024_d8ee4c47: normal+packet directrc1; prescribedcontrolplane fallback exact-peekverified; no repair.
+10. [HARNESS] [RESOLVED iteration 104 · 4c791a908 D-FLEET-53, live rollout · ack after landing] reporting:daneel-reports-not-declared-triage recurrence iteration25 inbox_1793696181298_78094169: direct normal report refused rc1; existing controlplane consumer delivered and exact body peek-verified. Fleet owns repair; no harness/config/registry/IAM change by triage. Iteration30 recurrence inbox_1793919988681_18e6d7a0: normal/packet direct rc1; prescribed controlplane fallback exact-peek verified, no forced send or repair. Iteration32 occurrenceinbox_1794009898024_d8ee4c47: normal+packet directrc1; prescribedcontrolplane fallback exact-peekverified; no repair.
 
-11. [HARNESS] [NONBLOCKING] ticket:tool-hang:triage-judge:home-metadata-search — iteration33 actual MiniMax judge ended tool_hang rc18 after1119s with no report; occurrence inbox_1794054886265_a8c363eb. One skill-authorized same-lane retry, forbidding HOME/session discovery, completed ok rc0 and all5+6CONCUR. No harness/config/routing repair by triage.
+11. [HARNESS] [RESOLVED iteration 104 · 4c791a908 D-FLEET-44, proposal dropped · ack after landing] ticket:tool-hang:triage-judge:home-metadata-search — iteration33 actual MiniMax judge ended tool_hang rc18 after1119s with no report; occurrence inbox_1794054886265_a8c363eb. One skill-authorized same-lane retry, forbidding HOME/session discovery, completed ok rc0 and all5+6CONCUR. No harness/config/routing repair by triage.
 
 12. [RECORDED iteration33] Four fleet fix receipts verified against current dev and independently judged: probe e5ab9f84f; alias routing3d9112bb9; skill mirror981028c46; secret detector26b35b081. Detector HALF only: secret stripping remains D-FLEET-42, and operator rotation/redaction are not implied. Record publication precedes per-message acknowledgements; no source work. Native Agent still cannot select a provider/model, so evaluator Agent is transport to the configured MiniMax lane.
-13. [HARNESS] [NONBLOCKING] reporting:daneel-reports-not-declared-triage iteration33 recurrence inbox_1794055626799_50e8ab56: direct normal refused rc1; prescribed controlplane normal and user summaries exact-peek verified, unread. No forced send or repair.
+13. [HARNESS] [RESOLVED iteration 104 · 4c791a908 D-FLEET-53, live rollout · ack after landing] reporting:daneel-reports-not-declared-triage iteration33 recurrence inbox_1794055626799_50e8ab56: direct normal refused rc1; prescribed controlplane normal and user summaries exact-peek verified, unread. No forced send or repair.
 
-14. [HARNESS] [NONBLOCKING] ticket:reporting:daneel-reports-not-declared-triage iteration34 recurrence inbox_1794100588296_d09dbdc0: direct normal rc1; prescribed controlplane and user summaries exact-peek verified, unread. No force or harness/config/registry/IAM repair.
+14. [HARNESS] [RESOLVED iteration 104 · 4c791a908 D-FLEET-53, live rollout · ack after landing] ticket:reporting:daneel-reports-not-declared-triage iteration34 recurrence inbox_1794100588296_d09dbdc0: direct normal rc1; prescribed controlplane and user summaries exact-peek verified, unread. No force or harness/config/registry/IAM repair.
 
 15. [HARNESS] [RESOLVED receipt iteration49] ticket:ci:motoko-probe-refusing-live-path-unexpected-success. Fleet #2385 at b1942b7f9b8fbd53c41d1c712b27397b90626d3a is an ancestor of reviewed dev. The empty-read test guards both lanes. MiniMax concurred. Receipt inbox_1794899510520_d8631754 remains unread until this record lands.
 
-16. [HARNESS] [FIX PRESENT; RECEIPT HELD] ticket:push:scope-guard:rebased-record-inherited-sibling-paths — Fleet #2456 at 18acb95b76f7a9823f484b434ee7bbe80fb6b39b is on reviewed dev. The current launchd job passed the scope guard suite. Independent judgment requires this triage record on dev before acknowledging inbox_1795502066464_287e18d1.
+16. [HARNESS] [RESOLVED iteration 104 · 18acb95b7 · ack after landing] ticket:push:scope-guard:rebased-record-inherited-sibling-paths — Fleet #2456 at 18acb95b76f7a9823f484b434ee7bbe80fb6b39b is on reviewed dev. The current launchd job passed the scope guard suite. Independent judgment requires this triage record on dev before acknowledging inbox_1795502066464_287e18d1.
 
-17. [HARNESS] [NONBLOCKING] ticket:ci:verify-gap-map-workflow-wiring — The verify target is absent from CI wiring. Fleet intake to establish the intended owner and use. Filed as inbox_1795536383328_18e495d5 in iteration 55.
+17. [HARNESS] [RESOLVED iteration 104 · cb6bb75be, local exemption · ack after landing] ticket:ci:verify-gap-map-workflow-wiring — The verify target is absent from CI wiring. Fleet intake to establish the intended owner and use. Filed as inbox_1795536383328_18e495d5 in iteration 55.
 
-18. [HARNESS] [NONBLOCKING] ticket:ci:agy-pin-test-home-isolation — The agy pin fixture is flagged by the HOME isolation guard. The same source line fails on the parent. Filed as inbox_1795536384085_b8bbb402 in iteration 55.
+18. [HARNESS] [RESOLVED iteration 104 · cb6bb75be · ack after landing] ticket:ci:agy-pin-test-home-isolation — The agy pin fixture is flagged by the HOME isolation guard. The same source line fails on the parent. Filed as inbox_1795536384085_b8bbb402 in iteration 55.
 
-19. [HARNESS] [NONBLOCKING] ticket:ci:modelreg-qwen-slug-pricing-mismatch — Two entries configure differing rates for one slug. Fleet intake to reconcile their recorded values. Filed as inbox_1795536384793_800fec2c in iteration 55.
+19. [HARNESS] [RESOLVED iteration 104 · cb6bb75be · ack after landing] ticket:ci:modelreg-qwen-slug-pricing-mismatch — Two entries configure differing rates for one slug. Fleet intake to reconcile their recorded values. Filed as inbox_1795536384793_800fec2c in iteration 55.
 
 ---
 **Document created**: 2026-10-15. Iteration 0 ratifies it with Mark before the loop is armed.

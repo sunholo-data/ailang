@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 104 | 2026-12-20 | Windows stream failure recurs and two package holds gain evidence [ADMIN] |
 | 103 | 2026-12-19 | Windows stream timing failure and nine operator choices [ADMIN] |
 | 64 | 2026-11-29 | queue delta: chess PR attested, orphan cards held [ADMIN] |
 | 63 | 2026-11-28 | cross-vendor queue review, Sprint 4 planning closure and closure-effects hold [ADMIN] |

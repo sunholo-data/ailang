@@ -1,11 +1,10 @@
-# Triage dashboard · 19 December 2026
+# Triage dashboard · 20 December 2026
 
-Level 1 · iteration 103 · release v1.1.0 · [Current thread](https://github.com/sunholo-data/ailang/issues/2800) · [Evidence and outcomes](https://github.com/sunholo-data/ailang/issues/2800#issuecomment-7875448821)
+Level 1 · iteration 104 · release v1.1.0 · [Current thread](https://github.com/sunholo-data/ailang/issues/2800) · [Review evidence](https://github.com/sunholo-data/ailang/issues/2800#issuecomment-7884817766)
 
-- [Windows CI failed](https://github.com/sunholo-data/ailang/actions/runs/50533235099/job/155924413794) at d9919b388. The first stream chunk took 209.7 ms against a 200 ms ceiling including process startup. A design-only request went to design-doc-creator.
-- 72 issues and one PR on core at selection. Excluded the live thread and the symbiosis PR. Reviewed 20 issues and all nine pending cards across ailang-packages and ailang-parse.
-- 26 of 29 queue verdicts agreed. Holds cover the Firestore lock hash and two proposed P1 changes. The coordinator reports one missing approval record. No card is ready.
-- Nine open questions in this record. Start with map keys, contract constraints and the six cards over 48 hours old. No answer means hold. A decision does not dispatch implementation.
-- 36/59 settled predictions agreed over 14 days. The local shadow ledger contains 29 new verdicts and 78 new observations.
-- Next, check Windows timing, changes in package evidence and any operator replies. The record requires an attended merge under this run's instructions.
-- The driver checks for queue changes every 12 hours. Codex verified and Sonnet judged. Subscription lanes only, $0 metered.
+- [Windows CI failed](https://github.com/sunholo-data/ailang/actions/runs/50578380099/job/156065904937) at 9fad89efd. The stream test measured 716.4 ms against 200 ms. The [existing design](planned/v1_1_0/m-windows-first-chunk-latency-flake.md) covers the failure. Implementation is pending.
+- Of 72 core issues, 71 have verdicts under seven days old and one is our thread. Both core PRs are mission records or sibling work. All nine pending cards have sibling PRs. Six exceed 48 hours and none has green checks. One separate approval record is missing.
+- Nine decisions await Mark in [record PR 2849](https://github.com/sunholo-data/ailang/pull/2849). Keep Packages 215 for validation. Its proposed Firestore hash matches current source. For Parse 232 prefer D-TRIAGE-131 B because the version constraint remains absent on main.
+- The independent judge concurred on ten queue items. Predictions matched 36 of 59 settled outcomes in 14 days. No approvals, rejections, merges or attestations.
+- Next, check Windows CI, replies, changed heads and aging issues. Hold fleet acknowledgements until this record reaches dev.
+- The driver checks every 12 hours. Codex verified and Sonnet judged on subscription lanes. Metered spend was $0.
