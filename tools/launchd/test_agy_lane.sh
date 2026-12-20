@@ -117,4 +117,21 @@ echo "PASS role loop: agy pin probed, kept when healthy, advanced along its chai
 grep -q 'agy:\*)' "$DRIVER" && grep -q 'AILANG_SECRETS_LANE=agy-controller' "$DRIVER" && grep -q '_mc_probe_agy "${m#agy:}"' "$DRIVER" \
   || fail "controller selection missing agy probe or agy-controller secrets lane"
 echo "PASS controller selection supports agy via _mc_probe_agy and agy-controller"
+
+# 6. The real role recipe must guard the launch and send the prefixed prompt.
+route="$ROOT/.claude/skills/mission-control/resources/gate-3-route.md"
+awk '
+  /^- \*\*`PROVIDER=agy`/ { agy=1; next }
+  agy && /^- / { exit }
+  agy && /^  2\. / { real=1 }
+  real && /^  3\. / { exit }
+  real && /helper=.*tools\/launchd\/lib\/agy-directive\.sh/ { h=NR }
+  real && /"[$]helper" lint .*"[$]DIRECTIVE" \|\| exit [$]\?/ { l=NR }
+  real && /boundary=.*"[$]helper" preamble .* \|\| exit [$]\?/ { p=NR }
+  real && /PROMPT="[$]boundary".*"[$]body"/ { b=NR }
+  real && /agy-role -- ailang exec agy/ { a=NR }
+  real && /--json "[$]PROMPT"/ { j=NR }
+  END { exit !(h && h<l && l<p && p<b && b<a && a<j) }
+' "$route" || fail "agy recipe must lint, prepend and launch in order"
+echo "PASS agy role recipe guards and prepends the boundary"
 echo "ALL PASS test_agy_lane.sh"
