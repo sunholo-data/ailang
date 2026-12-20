@@ -164,6 +164,8 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 	elabAliases := elaborator.GetTypeAliases()
 	elabAliasParams := elaborator.GetTypeAliasParams()
 	exports := make(map[string]*Export)
+	internalValues := make(map[string]eval.Value)
+	var numVariantMissing map[string]string
 
 	if len(coreProg.Decls) > 0 {
 		// Step 3: Type check
@@ -255,7 +257,8 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 		typeChecker.SetConstructorModules(ctorModules)
 		typeChecker.SetAmbiguousConstructors(ambiguousCtors)
 		typeChecker.SetADTTypeParams(adtTypeParams)
-		typeChecker.SetMatchUniverse(mr.matchUniverse(name, elabCtors)) // #2410: TC_MATCH_002
+		typeChecker.SetMatchUniverse(mr.matchUniverse(name, elabCtors))         // #2410: TC_MATCH_002
+		typeChecker.SetDiagnosticConstructorTypes(mr.diagnosticCtorTypes(name)) // #2530: TC_MATCH_001
 
 		// CRITICAL: Register type aliases for unification
 		// Without this, record type aliases like "type Invoice = {...}" fail with
@@ -339,10 +342,15 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 		}
 		mr.mu.RUnlock()
 
+		if names := moduleFuncNames(program.File); len(names) > 0 {
+			typeChecker.SetModuleFuncNames(names) // #2530: #327 interim diagnostic
+		}
+
 		// Type check each declaration and collect types
 		// Handle both Let and LetRec declarations
 		declTypes := make(map[string]*types.Scheme)
 		typeChecker.SetModuleDeclarationMode(true) // M-SOUND-NUMERIC-LITERALS: see types.literalWithhold
+		typeChecker.SetNumericVariants(true)       // #2530 / #2378: PlanNumericVariants below
 		for _, decl := range coreProg.Decls {
 			var declName string
 			var names []string
@@ -383,11 +391,23 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 			return nil, err
 		}
 
+		// #2378 / #2530: plan numeric variants before dictionary elaboration and
+		// install them after elaboration, before core.UniqueProgramLocals.
+		variants, err := pipeline.PlanNumericVariants(coreProg, typeChecker, mr.importedHas)
+		if err != nil {
+			return nil, fmt.Errorf("type error in %s: %w", name, err)
+		}
+		numVariantMissing = variants.Missing()
+
 		// Step 4: Dictionary elaboration
 		resolved := typeChecker.GetResolvedConstraints()
 		elaboratedProg, err := elaborate.ElaborateWithDictionaries(coreProg, resolved)
 		if err != nil {
 			return nil, fmt.Errorf("dictionary elaboration error: %w", err)
+		}
+		elaboratedProg, err = variants.Install(elaboratedProg, typeChecker)
+		if err != nil {
+			return nil, fmt.Errorf("type error in %s: %w", name, err)
 		}
 
 		// Step 4.5: Monomorphization (matches native pipeline Phase 3.5)
@@ -447,8 +467,9 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 		evaluator.SetExperimentalBinopShim(true)
 
 		// First, check if there are any explicit exports in the module
+		progMeta := elaboratedProg.Meta
 		hasExplicitExports := false
-		for _, meta := range coreProg.Meta {
+		for _, meta := range progMeta {
 			if meta != nil && meta.IsExport {
 				hasExplicitExports = true
 				break
@@ -461,25 +482,21 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 		if err != nil {
 			return nil, err
 		}
-		for i, decl := range linkedDecls {
-			if binding != nil && !binding[i] {
-				if _, err := evaluator.Eval(decl); err != nil {
-					return nil, fmt.Errorf("eval error: %w", err)
+		bindingIdx := 0
+		for _, decl := range linkedDecls {
+			names := declBindingNames(decl)
+			isVariant := len(names) > 0 && progMeta[names[0]] != nil && progMeta[names[0]].VariantOf != ""
+			if binding != nil && !isVariant {
+				isBind := binding[bindingIdx]
+				bindingIdx++
+				if !isBind {
+					if _, err := evaluator.Eval(decl); err != nil {
+						return nil, fmt.Errorf("eval error: %w", err)
+					}
+					continue
 				}
-				continue
 			}
-			// Extract names and evaluate based on declaration type
-			var names []string
-
-			switch d := coreProg.Decls[i].(type) {
-			case *core.Let:
-				names = []string{d.Name}
-			case *core.LetRec:
-				for _, binding := range d.Bindings {
-					names = append(names, binding.Name)
-				}
-			default:
-				// Unknown declaration type, skip
+			if len(names) == 0 {
 				continue
 			}
 
@@ -492,21 +509,17 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 
 			// For Let nodes, store the value directly in the environment
 			// Note: LetRec bindings are now propagated to parent env in evalCoreLetRec (Phase 2.5)
-			if _, ok := coreProg.Decls[i].(*core.Let); ok && len(names) == 1 {
+			_, isLet := decl.(*core.Let)
+			if isLet && len(names) == 1 {
 				evaluator.Env().Set(names[0], val)
 			}
 
 			// Process each declared name
 			for _, declName := range names {
-				// Get the actual value for this binding
 				var bindingVal eval.Value
-
-				// For Let with single binding, use the direct evaluation result
-				// For LetRec (any size), get from environment (set by Phase 2.5 in evalCoreLetRec)
-				if _, ok := coreProg.Decls[i].(*core.Let); ok && len(names) == 1 {
+				if isLet && len(names) == 1 {
 					bindingVal = val
 				} else {
-					// LetRec: get the value from the evaluator's environment
 					var found bool
 					bindingVal, found = evaluator.Env().Get(declName)
 					if !found {
@@ -514,18 +527,12 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 					}
 				}
 
-				// Determine if this should be exported:
-				// - If module has explicit exports, only export those marked with IsExport
-				// - If no explicit exports, export all top-level bindings (REPL/backwards compat)
-				meta := coreProg.Meta[declName]
-				shouldExport := false
-				if hasExplicitExports {
-					shouldExport = meta != nil && meta.IsExport
-				} else {
-					// No explicit exports - export everything
-					shouldExport = true
+				meta := progMeta[declName]
+				if meta != nil && meta.VariantOf != "" {
+					internalValues[declName] = bindingVal
+					continue
 				}
-
+				shouldExport := !hasExplicitExports || (meta != nil && meta.IsExport)
 				if shouldExport {
 					exports[declName] = &Export{
 						Name:   declName,
@@ -562,16 +569,18 @@ func (mr *ModuleRegistry) LoadModule(name, sourceCode string) ([]string, error) 
 		newtypes[n] = true
 	}
 	mr.modules[name] = &RegisteredModule{
-		Name:            name,
-		Source:          sourceCode,
-		Exports:         exports,
-		TypeAliases:     localAliases,
-		TypeAliasParams: localAliasParams,
-		TypeNames:       elaborate.LocalTypeNames(program.File),
-		Newtypes:        newtypes,
-		Script:          elaborate.ScriptExpr(program.File),
-		IFCTypes:        iface.PublishedIFCTypes(scope, program.File, ifcImports.Types),
-		Reexports:       reexports,
+		Name:              name,
+		Source:            sourceCode,
+		Exports:           exports,
+		TypeAliases:       localAliases,
+		TypeAliasParams:   localAliasParams,
+		TypeNames:         elaborate.LocalTypeNames(program.File),
+		Newtypes:          newtypes,
+		Script:            elaborate.ScriptExpr(program.File),
+		IFCTypes:          iface.PublishedIFCTypes(scope, program.File, ifcImports.Types),
+		Reexports:         reexports,
+		InternalValues:    internalValues,
+		NumVariantMissing: numVariantMissing,
 	}
 	registryDerivedEq.Store(derivedEqKey{mr, name}, elaborator.GetDerivedEqTypes())
 	// Cache constructors from this module for future import resolution

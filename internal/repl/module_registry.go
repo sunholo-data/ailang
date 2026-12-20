@@ -87,6 +87,11 @@ func (r *RegistryResolver) ResolveValue(ref core.GlobalRef) (eval.Value, error) 
 					return export.Value.(eval.Value), nil
 				}
 			}
+			// #2530: numeric variants (e.g. inc$numF) are stored separately so
+			// mod.Exports and LoadModule's return list contain only declared exports.
+			if val, exists := mod.InternalValues[ref.Name]; exists && val != nil {
+				return val, nil
+			}
 		}
 		if debug {
 			fmt.Printf("RegistryResolver: %s.%s -> NOT FOUND (module loaded: %v)\n", ref.Module, ref.Name, ok)
@@ -182,6 +187,12 @@ type RegisteredModule struct {
 	IFCTypes map[string]*iface.IFCTypeDecl
 	// Reexports: entries this facade module re-exports via `export import`.
 	Reexports *RegistryReexports
+	// InternalValues holds compiled numeric variants (e.g. inc$numF) keyed by
+	// variant name for cross-module calls without polluting Exports (#2530).
+	InternalValues map[string]eval.Value
+	// NumVariantMissing records exported variants that could not be compiled
+	// and why, matching core.Program.NumVariantMissing (#2378, #2530).
+	NumVariantMissing map[string]string
 }
 
 // Export represents a single exported function or value from a module.

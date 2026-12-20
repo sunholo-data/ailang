@@ -228,6 +228,18 @@ func typeCheckAndLowerModule(
 	// Must happen before FillOperatorMethods which reads CoreTI for operator resolution
 	typeChecker.FinalizeSubstitutions()
 
+	// #2392: map inline test rows of generic Num functions to the variant each
+	// row instantiates (and, when SkipTestRowValidation skipped checkTestBodies,
+	// probe only the root module's rows of functions with numeric variants so
+	// planNumericVariants compiles the variants `ailang test` calls).
+	var rowVariants map[string]string
+	var rowDemands []rowVariantDemand
+	if checkTestBodies {
+		rowVariants, rowDemands = resolveInlineRowVariants(checkBodies, true, typeChecker, moduleTypeEnv)
+	} else if modID == rootCanonical {
+		rowVariants, rowDemands = resolveInlineRowVariants(elaborator.CheckBodies(), false, typeChecker, moduleTypeEnv)
+	}
+
 	// M-TYPECHECK-NO-AUTO-UNWRAP-RESULT (v0.20.0): post-inference verification
 	// of record-access sites against tagged-union receivers. CoreTI now has
 	// the resolved receiver types (post-substitution). Catches the
@@ -301,7 +313,7 @@ func typeCheckAndLowerModule(
 	unit.CoreTI = typeChecker.CoreTI
 
 	// Run post-typecheck phases (dict elaboration, mono, var resolution, lowering)
-	if err := runPostTypeCheckPhases(unit, modID, typeChecker, cfg); err != nil {
+	if err := runPostTypeCheckPhases(unit, modID, typeChecker, cfg, rowVariants, rowDemands); err != nil {
 		return nil, err
 	}
 	if unmatched := core.MarkTraceRedactions(unit.Core, traceSites); cfg.DebugCompile && len(traceSites) > 0 {
@@ -325,10 +337,12 @@ func runPostTypeCheckPhases(
 	modID string,
 	typeChecker *types.CoreTypeChecker,
 	cfg Config,
+	rowVariants map[string]string,
+	rowDemands []rowVariantDemand,
 ) error {
 	// #2378: the numeric variants of this module's generic bindings, copied
 	// from the type-checked program; installed after the effect checks below.
-	variants, err := planNumericVariants(unit.Core, typeChecker, unit.importedHas)
+	variants, err := planNumericVariants(unit.Core, typeChecker, unit.importedHas, rowDemands...)
 	if err != nil {
 		return fmt.Errorf("type error in %s: %w", modID, err)
 	}
@@ -507,6 +521,18 @@ func runPostTypeCheckPhases(
 	// on the final program, which the passes above rebuild).
 	if variants != nil && len(variants.missing) > 0 && unit.Core != nil {
 		unit.Core.NumVariantMissing = variants.missing
+	}
+	// #2392: which numeric variant each inline test row calls (set on the final
+	// program after dropping any row whose variant could not be generated).
+	if len(rowVariants) > 0 && unit.Core != nil {
+		if variants != nil {
+			for name := range variants.failedRows {
+				delete(rowVariants, name)
+			}
+		}
+		if len(rowVariants) > 0 {
+			unit.Core.InlineRowVariants = rowVariants
+		}
 	}
 
 	return nil

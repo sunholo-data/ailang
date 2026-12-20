@@ -88,10 +88,14 @@ func buildInlineTestHarness(binding core.RecBinding, tests []TestCase, imports m
 		// tuple.Elements[1] is expected (we don't use it here - Go compares later)
 		inputExpr := tupleExpr.Elements[0]
 
-		// Build function call: functionName(input)
+		// Build function call: functionName(input) (or the row's numeric variant, #2392).
 		// For multi-arg functions, input will be a tuple we need to pass as multiple args;
 		// for 1-param functions, keep a tuple input as the single argument.
-		functionCall, err := buildFunctionCall(binding.Name, inputExpr, testCase.ParamCount, imports)
+		callName := binding.Name
+		if testCase.VariantName != "" {
+			callName = testCase.VariantName
+		}
+		functionCall, err := buildFunctionCall(callName, inputExpr, testCase.ParamCount, imports)
 		if err != nil {
 			return nil, err
 		}
@@ -372,8 +376,12 @@ func buildClusterTestHarness(cluster *PureCluster, tests []TestCase, imports map
 
 		inputExpr := tupleExpr.Elements[0]
 
-		// Call the function under test (not dependencies)
-		functionCall, err := buildFunctionCall(cluster.FuncName, inputExpr, testCase.ParamCount, imports)
+		// Call the function under test (or the row's numeric variant, #2392), not dependencies.
+		callName := cluster.FuncName
+		if testCase.VariantName != "" {
+			callName = testCase.VariantName
+		}
+		functionCall, err := buildFunctionCall(callName, inputExpr, testCase.ParamCount, imports)
 		if err != nil {
 			return nil, err
 		}

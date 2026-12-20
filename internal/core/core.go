@@ -447,6 +447,10 @@ type Program struct {
 	// could not compile, by name, and why (#2378, pipeline/numeric_variants.go),
 	// so an importer that needs it can name the actual cause.
 	NumVariantMissing map[string]string
+	// InlineRowVariants maps an inline test name ("<func>_test_<n>") to the
+	// numeric variant ("<func>$numF", etc.) that row instantiates (#2392), so
+	// `ailang test` calls the variant whose body matches the row's types.
+	InlineRowVariants map[string]string
 }
 
 // DeclMeta contains metadata for top-level declarations

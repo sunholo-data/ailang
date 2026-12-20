@@ -73,6 +73,7 @@ type coreFlatBlob struct {
 	Meta              map[string]*coreFlatDeclMeta
 	Flags             core.ProgramFlags
 	NumVariantMissing map[string]string
+	InlineRowVariants map[string]string
 }
 
 type coreFlatDeclMeta struct {
@@ -144,6 +145,7 @@ func encodeCoreFlat(program *core.Program) ([]byte, error) {
 		Format:            coreFlatFormat,
 		Flags:             program.Flags,
 		NumVariantMissing: program.NumVariantMissing,
+		InlineRowVariants: program.InlineRowVariants,
 	}
 	if program.Decls != nil {
 		blob.Decls = make([]int32, len(program.Decls))

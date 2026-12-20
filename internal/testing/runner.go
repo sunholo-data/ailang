@@ -141,10 +141,23 @@ func (r *Runner) runTest(testCase TestCase) TestResult {
 			return result
 		}
 
+		// #2392: if this row instantiates a non-default numeric variant
+		// (e.g. inc$numF for a float row of `pure func inc(x) = x + 1`),
+		// invoke that compiled variant in both harnesses. Re-extracting
+		// hits the memoized compile so no extra pipeline run happens.
+		targetFunc := testCase.FunctionCtx
+		if variant := r.executor.inlineRowVariant(testCase.Name); variant != "" {
+			if vbinding, verr := r.executor.extractFunctionBinding(testCase.FunctionCtx, variant, r.executor.sourceFile); verr == nil {
+				binding = vbinding
+				targetFunc = variant
+				testCase.VariantName = variant
+			}
+		}
+
 		// Check if function has cross-function dependencies
 		// If so, use cluster evaluation to include all dependencies
 		var actualsTuple *eval.TupleValue
-		cluster, clusterErr := r.executor.ExtractPureClusterForFunction(testCase.FunctionCtx)
+		cluster, clusterErr := r.executor.ExtractPureClusterForFunction(targetFunc)
 		var purityErr *PurityError
 		if errors.As(clusterErr, &purityErr) {
 			// The function under test is effectful. Inline tests run
