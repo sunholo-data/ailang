@@ -477,6 +477,9 @@ func (p *Parser) parseTopLevelDecl() ast.Node {
 		if p.curTokenIs(lexer.TYPE) {
 			return p.parseTypeDeclaration(true) // exported=true
 		}
+		if p.curStartsDialectTypeDecl() {
+			return p.dialectTypeDeclError(p.curToken.Literal, p.peekToken.Literal, p.curPos(), p.curToken)
+		}
 		if p.curTokenIs(lexer.IMPORT) {
 			// `export import` after the header: the same placement rule as a
 			// plain import (re-exports are header lines, M-PKG-PARALLEL-AGENTS C1).
@@ -586,6 +589,10 @@ func (p *Parser) parseTopLevelDecl() ast.Node {
 		if p.curToken.Literal == "const" {
 			p.errors = append(p.errors, p.constKeywordError(""))
 			return nil
+		}
+		// PAR023 (#539): wrong-dialect top-level `data`/`enum`/`struct` type declarations.
+		if p.curStartsDialectTypeDecl() {
+			return p.dialectTypeDeclError(p.curToken.Literal, p.peekToken.Literal, p.curPos(), p.curToken)
 		}
 		// Check for bare assignment (Python-style: x = y without let)
 		if p.peekTokenIs(lexer.ASSIGN) {

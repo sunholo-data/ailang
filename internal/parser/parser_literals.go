@@ -23,6 +23,14 @@ func (p *Parser) parseIdentifier() ast.Expr {
 	if p.curStartsForeignLoop() {
 		return p.foreignLoopError(p.curToken.Literal, pos, p.curToken)
 	}
+	// PAR023 (#539): wrong-dialect `case`/`switch`/`return` — these words are
+	// ordinary identifiers, so only never-valid same-line operand shapes match.
+	if p.curStartsDialectSwitch() {
+		return p.dialectSwitchError(p.curToken.Literal, pos, p.curToken)
+	}
+	if p.curStartsDialectReturn() {
+		return p.dialectReturnError(pos, p.curToken)
+	}
 	return &ast.Identifier{
 		Name: p.curToken.Literal,
 		Pos:  pos,

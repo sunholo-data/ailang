@@ -219,14 +219,23 @@ func builtinRecordGet(args []bytecode.Value) (bytecode.Value, error) {
 	if len(args) != 2 {
 		return bytecode.Value{}, fmt.Errorf("_record_get: expected 2 args, got %d", len(args))
 	}
-	if args[0].Tag != bytecode.TagRecord {
+	target := args[0]
+	// M-STREAM-DX/M4 (#2294): Auto-unwrap single-field ADT wrapping a record
+	// (newtype pattern), matching evalCoreRecordAccess in internal/eval.
+	if target.Tag == bytecode.TagADT {
+		fields := target.AsADT().Fields
+		if len(fields) == 1 && fields[0].Tag == bytecode.TagRecord {
+			target = fields[0]
+		}
+	}
+	if target.Tag != bytecode.TagRecord {
 		return bytecode.Value{}, fmt.Errorf("_record_get: arg 0 must be record, got %s", args[0].Tag)
 	}
 	if args[1].Tag != bytecode.TagString {
 		return bytecode.Value{}, fmt.Errorf("_record_get: arg 1 must be string, got %s", args[1].Tag)
 	}
 	name := args[1].AsString()
-	for _, f := range args[0].AsRecord() {
+	for _, f := range target.AsRecord() {
 		if f.Name == name {
 			return f.Value, nil
 		}
