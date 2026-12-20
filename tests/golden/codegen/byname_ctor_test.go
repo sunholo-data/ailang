@@ -166,7 +166,7 @@ func TestUnresolvedByNameCtorPatternRejectedOnEveryPath(t *testing.T) {
 		{"a by-name pattern's variable used at the wrong type", "r10.ail",
 			"module r10\nimport std/list (nth)\n\n" +
 				"export pure func summary() -> string {\n  let r: string = match nth([1, 2], 0) { Some(v) => v, None => \"\" };\n  r\n}\n",
-			5, "", "", "No instance for Num[string]"}, // the literals 1, 2 meet v: string
+			5, "", "", "expected string, got int literal"}, // the literals 1, 2 meet v: string
 	}
 	files := map[string]string{}
 	for _, r := range routes {

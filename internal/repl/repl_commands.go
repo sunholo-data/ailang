@@ -378,11 +378,6 @@ func (r *REPL) importModuleSymbols(module string, symbols []string, hasSymbols b
 	}
 }
 
-// importFromRegistry imports exports from a registered module into the REPL environment
-func (r *REPL) importFromRegistry(regModule *RegisteredModule, out io.Writer) {
-	r.importFromRegistrySymbols(regModule, nil, false, out)
-}
-
 func (r *REPL) importFromRegistrySymbols(regModule *RegisteredModule, symbols []string, hasSymbols bool, out io.Writer) {
 	fmt.Fprintf(out, "Importing %s from registry...\n", regModule.Name)
 
