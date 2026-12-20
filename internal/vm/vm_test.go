@@ -634,7 +634,7 @@ func TestVM_BuiltinCall_UnknownIndex(t *testing.T) {
 	img := bytecode.NewImage()
 	p := &bytecode.FuncPrototype{Name: "stub", NumRegs: 1}
 	p.Instructions = []bytecode.Instruction{
-		bytecode.EncodeABC(bytecode.OpBuiltinCall, 0, 250, 0),
+		bytecode.EncodeABC(bytecode.OpBuiltinCallExt, 0, 250, 0),
 		bytecode.EncodeABC(bytecode.OpReturn, 0, 0, 0),
 	}
 	img.AddPrototype(p)

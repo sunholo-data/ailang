@@ -212,6 +212,19 @@ export func callMediaResult(prompt: string, media: [MediaPart], options: string)
 export func callSpeech(text: string, voice: string, style: string, options: string) -> Result[bytes, AIError] ! {AI} =
   _ai_call_speech(text, voice, style, options)
 
+-- SpeechCallResult is the return shape of callSpeechWithUsage (#2603), pairing
+-- the raw PCM audio with provider-reported token counts and resolved metadata.
+-- Field names match MediaCallResult and StepResult (input_tokens, output_tokens).
+-- Providers or fixtures without usage metadata report 0 for token counts.
+export type SpeechCallResult = { pcm: bytes, input_tokens: int, output_tokens: int, model: string, voice: string }
+
+-- callSpeechWithUsage: callSpeech paired with provider-reported token usage
+-- and resolved model/voice metadata (#2603).
+-- Same arguments, audio format (s16le, mono, 24000 Hz), and error semantics as
+-- callSpeech; returns Ok({ pcm, input_tokens, output_tokens, model, voice }).
+export func callSpeechWithUsage(text: string, voice: string, style: string, options: string) -> Result[SpeechCallResult, AIError] ! {AI} =
+  _ai_call_speech_with_usage(text, voice, style, options)
+
 -- speechSampleRate: the sample rate of every callSpeech result, in Hz.
 export pure func speechSampleRate() -> int = 24000
 

@@ -16,20 +16,20 @@ var BuiltinTable = bytecode.BuiltinNames
 // AdaptedBuiltinTable is the adapted extension of the index space (#1447).
 var AdaptedBuiltinTable = bytecode.AdaptedBuiltinNames
 
-// builtinIndex maps a builtin's IR name to its OpBuiltinCall index: native
-// BuiltinTable entries first, then AdaptedBuiltinTable (#1447). B is a uint8,
-// so the combined table may not exceed 256 entries.
-var builtinIndex = func() map[string]uint8 {
+// builtinIndex maps a builtin's IR name to its OpBuiltinCall/OpBuiltinCallExt
+// index: native BuiltinTable entries first, then AdaptedBuiltinTable (#1447).
+// OpBuiltinCall addresses 0..255; OpBuiltinCallExt addresses 256..511.
+var builtinIndex = func() map[string]uint16 {
 	total := len(BuiltinTable) + len(AdaptedBuiltinTable)
-	if total > 256 {
-		panic(fmt.Sprintf("bytecode compiler: %d native+adapted builtins exceed the 256-entry OpBuiltinCall index space", total))
+	if total > 512 {
+		panic(fmt.Sprintf("bytecode compiler: %d native+adapted builtins exceed the 512-entry OpBuiltinCall/Ext index space", total))
 	}
-	m := make(map[string]uint8, total)
+	m := make(map[string]uint16, total)
 	for i, name := range BuiltinTable {
-		m[name] = uint8(i)
+		m[name] = uint16(i)
 	}
 	for i, name := range AdaptedBuiltinTable {
-		m[name] = uint8(len(BuiltinTable) + i)
+		m[name] = uint16(len(BuiltinTable) + i)
 	}
 	return m
 }()
@@ -121,7 +121,11 @@ func (fc *funcCompiler) compileBuiltinCall(e stmt.BuiltinCall) (uint8, error) {
 		fc.regs.freeContig(dst+1, n)
 	}
 	if isPure {
-		fc.emit(bytecode.EncodeABC(bytecode.OpBuiltinCall, dst, idx, uint8(n)))
+		if idx < 256 {
+			fc.emit(bytecode.EncodeABC(bytecode.OpBuiltinCall, dst, uint8(idx), uint8(n)))
+		} else {
+			fc.emit(bytecode.EncodeABC(bytecode.OpBuiltinCallExt, dst, uint8(idx-256), uint8(n)))
+		}
 		return dst, nil
 	}
 	// Check if it's a HOF builtin (takes closure arguments).

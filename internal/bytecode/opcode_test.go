@@ -146,7 +146,7 @@ func TestOpCount_Stable(t *testing.T) {
 	if OpMatchFail != 35 || OpBand != 36 {
 		t.Errorf("opcode IDs changed: MATCH_FAIL=%d BAND=%d, want 35 and 36", OpMatchFail, OpBand)
 	}
-	const expected = 43 // appended seven integer bitwise opcodes
+	const expected = 44 // appended seven integer bitwise opcodes + OpBuiltinCallExt
 	if OpCount() != expected {
 		t.Errorf("OpCount() = %d, expected %d — if you added an opcode, update this test and bump bytecode format version", OpCount(), expected)
 	}

@@ -18,6 +18,7 @@ _ai_call_json_simple_result : string -> Result[string, {code: string, message: s
 _ai_call_media_result : (string, list[MediaPart], string) -> Result[{input_tokens: int, output_tokens: int, text: string}, {code: string, message: string, retryable: bool}] ! {AI}
 _ai_call_result : string -> Result[string, {code: string, message: string, retryable: bool}] ! {AI}
 _ai_call_speech : (string, string, string, string) -> Result[bytes, {code: string, message: string, retryable: bool}] ! {AI}
+_ai_call_speech_with_usage : (string, string, string, string) -> Result[{input_tokens: int, model: string, output_tokens: int, pcm: bytes, voice: string}, {code: string, message: string, retryable: bool}] ! {AI}
 _ai_call_stream : (string, string, string) -> Result[string, {code: string, message: string, retryable: bool}] ! {AI, Net, Stream}
 _ai_embed : string -> Result[list[float], {code: string, message: string, retryable: bool}] ! {AI}
 _ai_embed_batch : list[string] -> Result[list[list[float]], {code: string, message: string, retryable: bool}] ! {AI}
@@ -204,20 +205,28 @@ _math_PI : () -> float
 _math_abs_Float : float -> float
 _math_abs_Int : int -> int
 _math_acos : float -> float
+_math_acosh : float -> float
 _math_asin : float -> float
+_math_asinh : float -> float
 _math_atan : float -> float
 _math_atan2 : (float, float) -> float
+_math_atanh : float -> float
 _math_ceil : float -> float
 _math_cos : float -> float
+_math_cosh : float -> float
 _math_exp : float -> float
+_math_expm1 : float -> float
 _math_floor : float -> float
 _math_log : float -> float
 _math_log10 : float -> float
+_math_log1p : float -> float
 _math_pow : (float, float) -> float
 _math_round : float -> float
 _math_sin : float -> float
+_math_sinh : float -> float
 _math_sqrt : float -> float
 _math_tan : float -> float
+_math_tanh : float -> float
 _msg_recv : string -> {clock: int, from: string, msg_id: string, payload: string, to: string} ! {Msg}
 _msg_recv_result : string -> Result[{clock: int, from: string, msg_id: string, payload: string, to: string}, {code: string, message: string}] ! {Msg}
 _msg_send : (string, string) -> {budget_remaining: int, clock: int, msg_id: string} ! {Msg}

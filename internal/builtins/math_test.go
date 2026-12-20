@@ -595,3 +595,74 @@ func TestAtanImpl(t *testing.T) {
 		})
 	}
 }
+
+func TestHyperbolicAndExpLogBuiltins(t *testing.T) {
+	call := func(name string, x float64) float64 {
+		t.Helper()
+		spec, ok := GetSpec(name)
+		require.True(t, ok, "%s should be registered", name)
+		assert.Equal(t, "std/math", spec.Module)
+		assert.True(t, spec.IsPure)
+		res, err := spec.Impl(nil, []eval.Value{&eval.FloatValue{Value: x}})
+		require.NoError(t, err)
+		fv, ok := res.(*eval.FloatValue)
+		require.True(t, ok)
+		return fv.Value
+	}
+
+	// Accuracy against Go math for representative values
+	cases := []struct {
+		name string
+		fn   func(float64) float64
+		xs   []float64
+	}{
+		{"_math_sinh", math.Sinh, []float64{-2.5, -1e-10, 0.0, 1e-10, 0.5, 1.0, 3.0, 25.0}},
+		{"_math_cosh", math.Cosh, []float64{-2.5, -1e-10, 0.0, 1e-10, 0.5, 1.0, 3.0, 25.0}},
+		{"_math_tanh", math.Tanh, []float64{-50.0, -2.5, -1e-10, 0.0, 1e-10, 0.5, 1.0, 3.0, 50.0}},
+		{"_math_asinh", math.Asinh, []float64{-1e9, -2.5, -1e-10, 0.0, 1e-10, 0.5, 1.0, 3.0, 1e9}},
+		{"_math_acosh", math.Acosh, []float64{1.0, 1.0 + 1e-10, 1.5, 2.0, 3.0, 1e9}},
+		{"_math_atanh", math.Atanh, []float64{-0.99, -0.5, -1e-10, 0.0, 1e-10, 0.5, 0.99}},
+		{"_math_expm1", math.Expm1, []float64{-50.0, -1.0, -1e-12, 0.0, 1e-12, 0.3, 1.0, 2.0, 25.0}},
+		{"_math_log1p", math.Log1p, []float64{-0.99, -0.5, -1e-12, 0.0, 1e-12, 0.3, 1.0, 100.0, 1e16}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, x := range tc.xs {
+				got := call(tc.name, x)
+				want := tc.fn(x)
+				if want == 0 {
+					assert.Equal(t, want, got, "%s(%g)", tc.name, x)
+				} else {
+					assert.InEpsilon(t, want, got, 1e-14, "%s(%g)", tc.name, x)
+				}
+			}
+		})
+	}
+
+	// Small arguments preserve full precision (no catastrophic cancellation)
+	const eps = 1e-12
+	assert.InEpsilon(t, math.Expm1(eps), call("_math_expm1", eps), 1e-15)
+	assert.InEpsilon(t, math.Log1p(eps), call("_math_log1p", eps), 1e-15)
+	assert.InEpsilon(t, math.Sinh(eps), call("_math_sinh", eps), 1e-15)
+	assert.InEpsilon(t, math.Asinh(eps), call("_math_asinh", eps), 1e-15)
+	assert.InEpsilon(t, math.Atanh(eps), call("_math_atanh", eps), 1e-15)
+
+	// Inverse identities
+	for _, x := range []float64{-2.0, -0.5, -1e-8, 0.0, 1e-8, 0.5, 2.0} {
+		assert.InDelta(t, x, call("_math_asinh", call("_math_sinh", x)), 1e-14, "asinh(sinh(%g))", x)
+		assert.InDelta(t, x, call("_math_atanh", call("_math_tanh", x)), 1e-14, "atanh(tanh(%g))", x)
+		assert.InDelta(t, x, call("_math_log1p", call("_math_expm1", x)), 1e-14, "log1p(expm1(%g))", x)
+	}
+	for _, x := range []float64{0.0, 1e-6, 0.5, 2.0, 5.0} {
+		assert.InDelta(t, x, call("_math_acosh", call("_math_cosh", x)), 1e-10, "acosh(cosh(%g))", x)
+	}
+
+	// Domain edge / special values
+	assert.True(t, math.IsNaN(call("_math_acosh", 0.5)))
+	assert.True(t, math.IsNaN(call("_math_atanh", 1.5)))
+	assert.True(t, math.IsInf(call("_math_atanh", 1.0), 1))
+	assert.True(t, math.IsInf(call("_math_atanh", -1.0), -1))
+	assert.True(t, math.IsInf(call("_math_log1p", -1.0), -1))
+	assert.True(t, math.IsNaN(call("_math_log1p", -2.0)))
+	assert.Equal(t, -1.0, call("_math_expm1", math.Inf(-1)))
+}

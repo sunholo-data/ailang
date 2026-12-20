@@ -170,6 +170,8 @@ func formatInstruction(inst Instruction, ip int, p *FuncPrototype, img *Bytecode
 
 	case OpBuiltinCall:
 		return fmt.Sprintf("BUILTIN_CALL r%d, builtin#%d, argc=%d", inst.A(), inst.Bx(), inst.C())
+	case OpBuiltinCallExt:
+		return fmt.Sprintf("BUILTIN_CALL r%d, builtin#%d, argc=%d", inst.A(), 256+int(inst.B()), inst.C())
 
 	case OpBuiltinTrap:
 		base := fmt.Sprintf("BUILTIN_TRAP r%d, name#%d", inst.A(), inst.Bx())
