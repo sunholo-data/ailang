@@ -72,6 +72,12 @@ RESULT=$("${TIMEOUT[@]}" ailang cache search -json -limit "$LIMIT" -scope both "
 INJECTION=$(echo "$RESULT" | jq -r --arg min "$MIN_SCORE" '
   (.results // [])
   | map(select((.score // 0) >= ($min | tonumber)))
+  | reduce .[] as $r ([];
+      (($r.content // "") | gsub("\\s+"; " ") | gsub("^ +| +$"; "")) as $norm |
+      if $norm != "" and any(.[]; ((.content // "") | gsub("\\s+"; " ") | gsub("^ +| +$"; "")) == $norm)
+      then .
+      else . + [$r]
+      end)
   | if length == 0 then "" else
       "🧠 BRAIN (prompt-matched):\n" +
       ([.[] | "  • [" + (.namespace // "?") + "] " + (.key // "?")
