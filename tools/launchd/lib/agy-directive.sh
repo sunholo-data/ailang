@@ -28,7 +28,7 @@ mc_agy_directive() {
   fi
   case "$model" in api/*) route=apikey ;; esac
   if command -v go >/dev/null 2>&1; then
-    gc=$(go env GOCACHE) && gm=$(go env GOMODCACHE) || {
+    gc=$(GOTOOLCHAIN=local go env GOCACHE) && gm=$(GOTOOLCHAIN=local go env GOMODCACHE) || {
       echo 'agy-directive: go env failed' >&2; return 2
     }
   else
@@ -60,7 +60,7 @@ If a needed input is outside these roots, stop and report it in your final messa
     sys.exit(0)
 
 # Keep the spelling for diagnostics and exact acknowledgements. No shell expansion.
-token = re.compile(r"""(?:^|:(?!//)|[\s`'"(<\[{;,=|>&])((?:~|\$HOME|\$\{HOME\}|\$TMPDIR|\$\{TMPDIR\})?/[^\s`'"()<>\[\]{}:;,|&]+)""")
+token = re.compile(r"""(?:^|:(?!//)|[\s`'"(<\[{;,=|>&])(\.\./[^\s`'"()<>\[\]{}:;,|&]*|(?:~|\$HOME|\$\{HOME\}|\$TMPDIR|\$\{TMPDIR\})?/[^\s`'"()<>\[\]{}:;,|&]+)""")
 bad = False
 with open(file, encoding="utf-8") as directive:
     for line in directive:
@@ -69,8 +69,12 @@ with open(file, encoding="utf-8") as directive:
             if path in allowed and ".." not in path.split("/"):
                 continue
             expanded = re.sub(r"^\$(?:TMPDIR|\{TMPDIR\})(?=/)", lambda _: tmp, path)
-            if expanded.startswith("/") and ".." not in expanded.split("/"):
-                resolved = os.path.realpath(expanded)
+            # agy's terminal starts in the workspace. Resolve parent-relative
+            # paths physically, including symlinks followed by "..".
+            if expanded.startswith("../") or (
+                expanded.startswith("/") and ".." not in expanded.split("/")
+            ):
+                resolved = os.path.realpath(os.path.join(ws, expanded))
                 if any(resolved == r or resolved.startswith(r + "/") for r in roots):
                     continue
             print("agy-outside: " + path)

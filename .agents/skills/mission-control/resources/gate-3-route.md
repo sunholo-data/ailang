@@ -379,7 +379,8 @@ value matches `^([a-z_]+):(.+)$`, DO NOT use the Agent tool. Split it (`PROVIDER
      the absolute workspace `$WT`. Stage every outside input the role must READ before launch.
      Copy it into a gitignored directory under `$WT` or the route's `$TMPDIR` printed by
      `preamble` and rewrite the directive. Keep role scratch there. The `/tmp` files below are
-     controller-only. Lint the raw directive. **Launch only on 0.** On 3 fix each
+     controller-only. Lint the raw directive. Paths starting with `../` are resolved physically
+     from `$WT` and checked against the allowed roots. **Launch only on 0.** On 3 fix each
      `agy-outside:` line and re-lint. For a pinned binary or PATH directory used ONLY to execute,
      check every occurrence and add `--allow-exec "$bin"` before `"$DIRECTIVE"` (exact path,
      repeatable). This grants no read/list access. Stop on any other error.

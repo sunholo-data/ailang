@@ -97,5 +97,17 @@ agy-outside: /tmp' lint --workspace "$base-iter194" --model "$m" --allow-exec "$
 history=$base/runtime/cache/registry/sunholo/worlds/0.6.0/history.ail
 echo "AILANG=$bin/ailang; read $history." > "$f"
 check D19 3 "agy-outside: $history" lint "${opts[@]}" --allow-exec "$bin/ailang" "$f"
+echo 'export PATH=/opt/x/bin:/etc/agyprobe/bin:$PATH' > "$f"
+check D20 3 'agy-outside: /opt/x/bin
+agy-outside: /etc/agyprobe/bin' lint "${opts[@]}" "$f"
+echo "$T/ws/../etc/x" > "$f"
+check D21 3 "agy-outside: $T/ws/../etc/x" lint "${opts[@]}" --allow-exec "$T/ws/../etc/x" "$f"
+echo 'Read ../out/file; cat ../../etc/passwd; read ../ws/link/../file and ../' > "$f"
+check D22 3 'agy-outside: ../out/file
+agy-outside: ../../etc/passwd
+agy-outside: ../ws/link/../file
+agy-outside: ../' lint "${opts[@]}" "$f"
+echo 'Read ../ws/file' > "$f"
+check D23 0 '' lint "${opts[@]}" "$f"
 echo "agy directive: $passed passed, $failed failed"
-[ "$failed" = 0 ] && [ "$passed" = 19 ]
+[ "$failed" = 0 ] && [ "$passed" = 23 ]
