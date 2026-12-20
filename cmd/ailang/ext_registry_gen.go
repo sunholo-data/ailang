@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"text/template"
 
@@ -83,33 +84,75 @@ type extRegistryTemplateData struct {
 	RegistryModule string
 	RegistryType   string
 	Packages       []extPkg
-	// EffectRow is the effect row stamped on the generated dispatch functions
-	// (resolve / parse_tokens / parse_core_ext_order). These functions call
-	// every extension's register_with_config, so their row must be a superset
-	// of what any registered extension declares. It is taken from the
-	// manifest's [effects] max — the project's own declared ceiling — and
-	// falls back to "Env, FS" for manifests that omit the section.
-	//
-	// Hardcoding "Env, FS" here was a latent bug: it happened to hold only
-	// while every extension's register_with_config was itself {Env, FS}.
-	// Once AILANG's effect-row soundness fix (1282767ca) propagated real
-	// effects through the registration path, the generated file stopped
-	// type-checking and motoko_agent could not boot.
+	// EffectRow is the sorted effect row stamped on the generated dispatch
+	// functions (resolve / parse_tokens / parse_core_ext_order). These
+	// functions call every extension's register_with_config, so their row is
+	// computed as the sorted union of the effects declared by the registered
+	// extension packages in ailang.lock (intersected with [effects] max when
+	// present so unused host effects such as SharedIndex are not over-declared).
+	// When no registered extension records effects in ailang.lock, it falls
+	// back to sorted [effects] max, or "Env, FS" if that is also omitted.
 	EffectRow string
 }
 
-// defaultExtRegistryEffectRow is used when the manifest declares no
-// [effects] max — matches the row the generator emitted historically.
+// defaultExtRegistryEffectRow is used when neither the registered extensions
+// nor the manifest declare any effects — matches the row the generator emitted
+// historically.
 const defaultExtRegistryEffectRow = "Env, FS"
 
-// effectRowFromManifest renders a manifest [effects] max list as an AILANG
-// effect row body (no braces). Order is preserved as declared so the emitted
-// file is stable across runs.
+// effectRowFromManifest renders a manifest [effects] max list as a sorted
+// AILANG effect row body (no braces).
 func effectRowFromManifest(max []string) string {
-	if len(max) == 0 {
-		return defaultExtRegistryEffectRow
+	return effectRowForExtensions(nil, max)
+}
+
+// effectRowForExtensions computes the deterministic, sorted effect row stamped
+// on generated dispatch functions (#800). It uses the union of effects declared
+// by registered extension packages in ailang.lock, intersected with manifestMax
+// when both are non-empty and overlap. If no extension records effects, it
+// falls back to sorted manifestMax, or defaultExtRegistryEffectRow.
+func effectRowForExtensions(extEffects, manifestMax []string) string {
+	union := sortedUniqueStrings(extEffects)
+	maxSorted := sortedUniqueStrings(manifestMax)
+	if len(union) > 0 {
+		if len(maxSorted) > 0 {
+			allowed := make(map[string]bool, len(maxSorted))
+			for _, eff := range maxSorted {
+				allowed[eff] = true
+			}
+			var intersected []string
+			for _, eff := range union {
+				if allowed[eff] {
+					intersected = append(intersected, eff)
+				}
+			}
+			if len(intersected) > 0 {
+				return strings.Join(intersected, ", ")
+			}
+		}
+		return strings.Join(union, ", ")
 	}
-	return strings.Join(max, ", ")
+	if len(maxSorted) > 0 {
+		return strings.Join(maxSorted, ", ")
+	}
+	return defaultExtRegistryEffectRow
+}
+
+func sortedUniqueStrings(in []string) []string {
+	if len(in) == 0 {
+		return nil
+	}
+	seen := make(map[string]bool, len(in))
+	out := make([]string, 0, len(in))
+	for _, s := range in {
+		if s == "" || seen[s] {
+			continue
+		}
+		seen[s] = true
+		out = append(out, s)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // deriveShortName converts a package ref to a short identifier.
@@ -216,11 +259,14 @@ func extRegistryGenCommand(args []string) error {
 
 	var imports []extImport
 	var packages []extPkg
+	var extEffects []string
 	for _, pkgRef := range ext.Packages {
 		name := stripVersion(pkgRef)
-		if _, ok := lf.FindPackage(name); !ok {
+		locked, ok := lf.FindPackage(name)
+		if !ok {
 			return fmt.Errorf("package %q is listed in [extensions] but not found in ailang.lock — run: ailang lock", name)
 		}
+		extEffects = append(extEffects, locked.Effects...)
 		alias := deriveShortName(pkgRef)
 		// Vendor-prefixed packages (vendor/name format) are external packages and
 		// require the "pkg/" import prefix. Unvendored names are treated as local.
@@ -242,7 +288,7 @@ func extRegistryGenCommand(args []string) error {
 		RegistryModule: registryModule,
 		RegistryType:   registryType,
 		Packages:       packages,
-		EffectRow:      effectRowFromManifest(m.Effects.Max),
+		EffectRow:      effectRowForExtensions(extEffects, m.Effects.Max),
 	}
 
 	tmpl, err := template.New("registry").Parse(extRegistryTemplate)

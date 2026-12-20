@@ -543,10 +543,27 @@ func (tc *CoreTypeChecker) resolveGroundConstraints(constraints []ClassConstrain
 		if err != nil {
 			// No instance found - return error with hint
 			if missingErr, ok := err.(*MissingInstanceError); ok {
-				return fmt.Errorf("at %s: %v", c.Path[0], missingErr)
+				if isLiteralNumericConstraint(c) {
+					// If an operator constraint also fails on the same class and type (e.g.
+					// `"a" + 1` emits both a literal Num[string] and an operator Num[string]),
+					// prefer the operator's arithmetic diagnostic (#2302).
+					for _, other := range constraints {
+						if !isLiteralNumericConstraint(other) && other.Class == c.Class && SafeEquals(other.Type, c.Type) {
+							if _, oerr := tc.instanceEnv.Lookup(other.Class, other.Type); oerr != nil {
+								if mErr, ok := oerr.(*MissingInstanceError); ok {
+									return fmt.Errorf("at %s: %v", constraintPath(other), mErr)
+								}
+							}
+						}
+					}
+					if litErr := literalMismatchError(c, c.Type); litErr != nil {
+						return litErr
+					}
+				}
+				return fmt.Errorf("at %s: %v", constraintPath(c), missingErr)
 			}
 			if depthErr, ok := err.(*EqSynthDepthError); ok {
-				return fmt.Errorf("at %s: %v", c.Path[0], depthErr)
+				return fmt.Errorf("at %s: %v", constraintPath(c), depthErr)
 			}
 			return err
 		}
@@ -589,4 +606,46 @@ func (tc *CoreTypeChecker) resolveGroundConstraints(constraints []ClassConstrain
 		}
 	}
 	return nil
+}
+
+func constraintPath(c ClassConstraint) string {
+	if len(c.Path) > 0 {
+		return c.Path[0]
+	}
+	return "<unknown>"
+}
+
+// isLiteralNumericConstraint reports whether c originated directly from an
+// integer or float literal (#2302).
+func isLiteralNumericConstraint(c ClassConstraint) bool {
+	if c.Class == "Num" {
+		return c.IntLiteral || (len(c.Path) > 0 && strings.HasPrefix(c.Path[0], "literal at "))
+	}
+	if c.Class == "Fractional" {
+		return len(c.Path) > 0 && strings.HasPrefix(c.Path[0], "literal at ")
+	}
+	return false
+}
+
+// literalMismatchError turns a missing Num/Fractional instance caused by a
+// numeric literal into a type-mismatch diagnostic instead of blaming
+// arithmetic operators (+, -, *, /) (#2302).
+// Returns nil for numeric types (int, float), where MissingInstanceError still
+// applies (e.g. missing prelude instance, or Fractional[int] diagnostics).
+func literalMismatchError(c ClassConstraint, typ Type) error {
+	ts := displayType(typ)
+	if ts == "int" || ts == "float" {
+		return nil
+	}
+	litKind := "numeric literal"
+	switch c.Class {
+	case "Num":
+		litKind = "int literal"
+	case "Fractional":
+		litKind = "float literal"
+	}
+	if ts == "string" {
+		return fmt.Errorf("at %s: type mismatch: expected %s, got %s (to convert a number to a string use show(n))", constraintPath(c), ts, litKind)
+	}
+	return fmt.Errorf("at %s: type mismatch: expected %s, got %s", constraintPath(c), ts, litKind)
 }

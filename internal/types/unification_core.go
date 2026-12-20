@@ -97,6 +97,9 @@ type Unifier struct {
 	// but unhelpful. With it: a `match { Ok(x) => ..., Err(e) => ... }`
 	// template using actual constructor names.
 	constructorTypes map[string]string
+	// adtTypeParams maps NominalKey(module, name) -> declared type parameter count,
+	// used by unifyTypeApps to report the correct direction in arity mismatches (#2301).
+	adtTypeParams map[string]int
 	// work bounds the unifications of one declaration (type_size.go); nil
 	// leaves this unifier unbounded.
 	work *unifyWork
@@ -104,6 +107,12 @@ type Unifier struct {
 	// (unification_alias_pairs.go).
 	aliasEquiv map[[2]string]bool
 	canon      *typeCanon // structural argument numbers (sameArgument)
+}
+
+// SetADTTypeParams wires the ADT arity table so unifyTypeApps can report
+// expected vs actual type argument counts in the right direction (#2301).
+func (u *Unifier) SetADTTypeParams(params map[string]int) {
+	u.adtTypeParams = params
 }
 
 // SetConstructorTypes wires the ADT registry the unifier needs to

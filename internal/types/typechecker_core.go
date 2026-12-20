@@ -347,36 +347,6 @@ func (tc *CoreTypeChecker) RegisterConstructorType(ctorName, typeName string) {
 	tc.constructorTypes[ctorName] = typeName
 }
 
-// lookupADTConstructors returns the list of constructor names registered
-// for the given ADT type name. Reverses the constructorTypes map. Returns
-// nil if the ADT name isn't known.
-//
-// M-MATCH-ADT-XCHECK (v0.18.10): used by NewMatchForeignConstructorError
-// to enumerate the valid constructors of both the scrutinee's ADT and the
-// foreign constructor's ADT in the error message.
-func (tc *CoreTypeChecker) lookupADTConstructors(adtName string) []string {
-	var out []string
-	for ctor, adt := range tc.constructorTypes {
-		if adt == adtName {
-			out = append(out, ctor)
-		}
-	}
-	// M-MATCH-XCHECK-ERROR-QUALITY: the primary map only holds directly-imported
-	// + local constructors. When the scrutinee's ADT is known only transitively
-	// (e.g. std/json returns Option but the user imported only std/result), fall
-	// back to the diagnostic registry so the suggestion list isn't empty. Only
-	// used when the primary scan found nothing for this ADT — direct/local
-	// constructors always win.
-	if len(out) == 0 {
-		for ctor, adt := range tc.diagnosticCtorTypes {
-			if adt == adtName {
-				out = append(out, ctor)
-			}
-		}
-	}
-	return out
-}
-
 // SetADTTypeParams sets ADT NominalKey(module, name) → number of type parameters.
 // M-TAPP-FIX: Used to generate proper TApp types in pattern matching.
 func (tc *CoreTypeChecker) SetADTTypeParams(params map[string]int) {
@@ -477,6 +447,7 @@ func (tc *CoreTypeChecker) inferWithConstraints(expr core.CoreExpr, env *TypeEnv
 	if !tc.allowUnsafeFieldAccess {
 		unifier.SetConstructorTypes(tc.constructorTypes)
 	}
+	unifier.SetADTTypeParams(tc.adtTypeParams)
 
 	// Infer type (returns updated env); a predicate root must type as bool (#2248)
 	typedNode, updatedEnv, err := tc.inferCore(ctx, expr)

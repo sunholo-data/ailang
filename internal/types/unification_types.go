@@ -197,6 +197,18 @@ func (u *Unifier) unifyTypeApps(t1 *TApp, t2 Type, sub Substitution) (Substituti
 
 		// Arity check
 		if len(a1) != len(a2) {
+			if hCon, ok := h1.(*TCon); ok && u.adtTypeParams != nil {
+				if want, ok := u.adtTypeParams[NominalKey(hCon.Module, hCon.Name)]; ok {
+					switch {
+					case len(a1) != want && len(a2) == want:
+						return nil, fmt.Errorf("arity mismatch: %s expects %d args, got %d", displayType(h1), want, len(a1))
+					case len(a2) != want && len(a1) == want:
+						return nil, fmt.Errorf("arity mismatch: %s expects %d args, got %d", displayType(h1), want, len(a2))
+					default:
+						return nil, fmt.Errorf("arity mismatch: %s expects %d args, got %d and %d", displayType(h1), want, len(a1), len(a2))
+					}
+				}
+			}
 			return nil, fmt.Errorf("arity mismatch: %s expects %d args, got %d", displayType(h1), len(a1), len(a2))
 		}
 
