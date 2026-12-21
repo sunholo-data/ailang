@@ -1,3 +1,5 @@
+//go:build !ailang_lang
+
 package main
 
 // `ailang coordinator pipeline` — did the chain run, and where did it stop?

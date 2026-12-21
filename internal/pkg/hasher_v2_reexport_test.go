@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/messaging"
+	"github.com/sunholo-data/ailang/internal/pkgmsg"
 )
 
 const reexportOriginBody = "export type Color = Red | Blue(int)\n" +
@@ -49,9 +49,9 @@ func TestInterfaceHashV2_ReexportsRenderAsTheOrigin(t *testing.T) {
 		{"test/pkg/facade", "export import test/pkg/color (Color, Red, Blue, shout)\n"}}, []string{"IO"})
 	_, oldSigs := mustV2Hash(t, dirOld, mOld, DefaultPublishLimits())
 	_, newSigs := mustV2Hash(t, dirNew, mNew, DefaultPublishLimits())
-	got := messaging.ClassifyVersionChange(
-		messaging.PackageVersionInfo{Version: "1.0.0", Signatures: oldSigs},
-		messaging.PackageVersionInfo{Version: "1.0.1", Signatures: newSigs})
+	got := pkgmsg.ClassifyVersionChange(
+		pkgmsg.PackageVersionInfo{Version: "1.0.0", Signatures: oldSigs},
+		pkgmsg.PackageVersionInfo{Version: "1.0.1", Signatures: newSigs})
 	if got != "C" {
 		t.Fatalf("dropping a re-export classified %q, want C", got)
 	}

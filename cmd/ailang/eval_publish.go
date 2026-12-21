@@ -1,3 +1,5 @@
+//go:build !ailang_lang
+
 // Package main: `ailang eval-publish <release-tag>` (M-EVAL-OS-LONGITUDINAL Phase 5).
 //
 // Generates a per-release Docusaurus page comparing pass rates across models

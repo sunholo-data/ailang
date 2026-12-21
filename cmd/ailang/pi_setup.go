@@ -1,3 +1,5 @@
+//go:build !ailang_lang
+
 // pi_setup — `ailang pi install|uninstall|status` (M-DX-PI-HARNESS Distribution v2)
 //
 // The binary is the distribution channel for the pi extension suite: embed

@@ -1,3 +1,5 @@
+//go:build !ailang_lang
+
 package main
 
 // `ailang coordinator prs --landed` — pending cards whose PR already merged.

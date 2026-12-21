@@ -1,3 +1,5 @@
+//go:build !ailang_lang
+
 package main
 
 // Repairing a pending approval card that no longer describes its branch.

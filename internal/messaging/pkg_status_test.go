@@ -96,7 +96,7 @@ func TestUpdatePackageMessageStatus(t *testing.T) {
 		},
 		Status: "open",
 	}
-	msg, err := env.ToInboxMessage()
+	msg, err := EnvelopeToInboxMessage(env)
 	if err != nil {
 		t.Fatalf("ToInboxMessage failed: %v", err)
 	}
@@ -151,7 +151,7 @@ func TestSupersedeOlderMessages(t *testing.T) {
 			},
 			Status: "open",
 		}
-		msg, _ := env.ToInboxMessage()
+		msg, _ := EnvelopeToInboxMessage(env)
 		if err := store.InsertInboxMessage(msg); err != nil {
 			t.Fatalf("insert failed: %v", err)
 		}
@@ -191,7 +191,7 @@ func TestDeduplicatePackageReports(t *testing.T) {
 			},
 			Status: "open",
 		}
-		msg, _ := env.ToInboxMessage()
+		msg, _ := EnvelopeToInboxMessage(env)
 		if err := store.InsertInboxMessage(msg); err != nil {
 			t.Fatalf("insert failed: %v", err)
 		}

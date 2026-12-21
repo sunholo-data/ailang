@@ -1,3 +1,5 @@
+//go:build !ailang_lang
+
 package main
 
 import (
@@ -188,13 +190,6 @@ func defaulted(isDefault bool) string {
 		return "   (default — not in the config)"
 	}
 	return ""
-}
-
-func orDash(s string) string {
-	if s == "" {
-		return "-"
-	}
-	return s
 }
 
 func printJSON(v any) error {

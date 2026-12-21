@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/messaging"
 	"github.com/sunholo-data/ailang/internal/pkg"
+	"github.com/sunholo-data/ailang/internal/pkgmsg"
 )
 
 func pkgNotifyUpgradeCommand(args []string) error {
@@ -125,16 +125,16 @@ func pkgNotifyUpgradeCommand(args []string) error {
 	// Find affected workspaces by scanning for lockfiles that depend on this package
 	to := findAffectedWorkspaces(pkgName)
 	if len(to) == 0 {
-		to = []string{messaging.FormatPackageInbox(pkgName)}
+		to = []string{pkgmsg.FormatPackageInbox(pkgName)}
 	}
 
-	env := &messaging.PackageMessageEnvelope{
-		Schema:    messaging.PackageMessageSchema,
-		Kind:      messaging.PkgMsgUpgradeAvailable,
-		From:      messaging.FormatPackageInbox(pkgName),
+	env := &pkgmsg.PackageMessageEnvelope{
+		Schema:    pkgmsg.PackageMessageSchema,
+		Kind:      pkgmsg.PkgMsgUpgradeAvailable,
+		From:      pkgmsg.FormatPackageInbox(pkgName),
 		To:        to,
 		Timestamp: time.Now().UTC(),
-		Package: messaging.PackageRef{
+		Package: pkgmsg.PackageRef{
 			Name:              pkgName,
 			FromVersion:       fromVersion,
 			ToVersion:         toVersion,
@@ -159,31 +159,14 @@ func pkgNotifyUpgradeCommand(args []string) error {
 	}
 
 	// Validate before sending
-	if err := messaging.ValidatePackageMessage(env); err != nil {
+	if err := pkgmsg.ValidatePackageMessage(env); err != nil {
 		return fmt.Errorf("invalid package message: %w", err)
 	}
 
-	// Send to each recipient
-	store, err := openPkgMsgStore(msgStoreWrite)
-	if err != nil {
-		return err
+	if pkgSendUpgradeEnvelopeHook == nil {
+		return fmt.Errorf("ailang pkg notify-upgrade: requires ops message plane (not available in language-only build; use ailang-ops)")
 	}
-	defer store.Close()
-
-	for _, recipient := range env.To {
-		envCopy := *env
-		envCopy.To = []string{recipient}
-		msg, err := envCopy.ToInboxMessage()
-		if err != nil {
-			return fmt.Errorf("failed to create inbox message: %w", err)
-		}
-		if err := store.InsertInboxMessage(msg); err != nil {
-			return fmt.Errorf("failed to send to %s: %w", recipient, err)
-		}
-		fmt.Printf("%s Sent upgrade-available to %s (ID: %s)\n", green("✓"), recipient, msg.MessageID)
-	}
-
-	return nil
+	return pkgSendUpgradeEnvelopeHook(env)
 }
 
 func pkgAffectedByCommand(args []string) error {
@@ -228,7 +211,7 @@ func pkgAffectedByCommand(args []string) error {
 
 	fmt.Printf("Workspaces depending on %s:\n", bold(pkgName))
 	for _, ws := range affected {
-		addr := messaging.ParseInboxAddress(ws)
+		addr := pkgmsg.ParseInboxAddress(ws)
 		fmt.Printf("  %s %s\n", cyan("→"), addr.Name)
 	}
 
@@ -254,9 +237,9 @@ func findAffectedWorkspaces(pkgName string) []string {
 			// Current workspace depends on this package
 			manifest, mErr := pkg.LoadManifest(cwd)
 			if mErr != nil {
-				return []string{messaging.FormatWorkspaceInbox("current")}
+				return []string{pkgmsg.FormatWorkspaceInbox("current")}
 			}
-			return []string{messaging.FormatWorkspaceInbox(manifest.Package.Name)}
+			return []string{pkgmsg.FormatWorkspaceInbox(manifest.Package.Name)}
 		}
 	}
 
@@ -276,15 +259,10 @@ const (
 // errSkippedConfined is a best-effort open declined under confinement.
 var errSkippedConfined = errors.New("messaging store skipped (confined)")
 
-// openPkgMsgStore is the ONLY opener of the messaging store for package
-// commands (authority_boundary_test enforces it). Opening creates
-// ~/.ailang/state/collaboration.db, so it is home-write authority (#1720).
-func openPkgMsgStore(mode msgStoreMode) (*messaging.Store, error) {
-	if err := pkg.Require(pkg.AuthHomeWrite, "writing the package messaging store", pkg.OperatorRemedy); err != nil {
-		if mode == msgStoreBestEffort {
-			return nil, errSkippedConfined
-		}
-		return nil, err
-	}
-	return messaging.OpenStore(messaging.GetDefaultDatabasePath())
-}
+// Ops-registered package messaging hooks (M-PLATFORM-SPLIT S8).
+// Wired by cmd/ailang/ops_pkg_hooks.go in default builds; nil in -tags ailang_lang.
+var (
+	pkgEmitPublishMessagesHook func(manifest *pkg.PackageManifest, cwd, contentHash, interfaceHash string, signatures []string)
+	pkgSendUpgradeEnvelopeHook func(env *pkgmsg.PackageMessageEnvelope) error
+	pkgCheckRatchetInboxHook   func(changed []pkg.ResolvedPackage, prevVersions map[string]string)
+)

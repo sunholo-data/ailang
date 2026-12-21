@@ -1,63 +1,36 @@
 // Package messaging provides the collaboration hub's messaging infrastructure.
-// This file implements package-scoped inbox addressing and routing for the
-// package messaging graph (M-PKG-MSG).
+// Pure inbox-addressing helpers live in internal/pkgmsg (M-PLATFORM-SPLIT S8)
+// and are re-exported here alongside store-backed listing methods.
 package messaging
 
 import (
 	"fmt"
-	"strings"
+
+	"github.com/sunholo-data/ailang/internal/pkgmsg"
 )
 
-// InboxAddressType classifies inbox address prefixes.
-type InboxAddressType string
+type (
+	InboxAddressType = pkgmsg.InboxAddressType
+	InboxAddress     = pkgmsg.InboxAddress
+)
 
 const (
-	InboxAddrPackage   InboxAddressType = "pkg"
-	InboxAddrWorkspace InboxAddressType = "workspace"
-	InboxAddrTeam      InboxAddressType = "team"
-	InboxAddrPlain     InboxAddressType = "plain"
+	InboxAddrPackage   = pkgmsg.InboxAddrPackage
+	InboxAddrWorkspace = pkgmsg.InboxAddrWorkspace
+	InboxAddrTeam      = pkgmsg.InboxAddrTeam
+	InboxAddrPlain     = pkgmsg.InboxAddrPlain
 )
 
-// InboxAddress is a parsed inbox address with type and name.
-type InboxAddress struct {
-	Type InboxAddressType
-	Name string // The part after the prefix (e.g., "sunholo/auth" from "pkg:sunholo/auth")
-	Raw  string // Original full address string
-}
-
-// ParseInboxAddress parses an inbox address string into its type and name.
-// Supported formats:
-//
-//	"pkg:sunholo/auth"     → {Type: "pkg", Name: "sunholo/auth"}
-//	"workspace:docparse"   → {Type: "workspace", Name: "docparse"}
-//	"team:registry-admin"  → {Type: "team", Name: "registry-admin"}
-//	"user"                 → {Type: "plain", Name: "user"}
 func ParseInboxAddress(addr string) InboxAddress {
-	for _, prefix := range []InboxAddressType{InboxAddrPackage, InboxAddrWorkspace, InboxAddrTeam} {
-		pfx := string(prefix) + ":"
-		if strings.HasPrefix(addr, pfx) {
-			return InboxAddress{
-				Type: prefix,
-				Name: strings.TrimPrefix(addr, pfx),
-				Raw:  addr,
-			}
-		}
-	}
-	return InboxAddress{
-		Type: InboxAddrPlain,
-		Name: addr,
-		Raw:  addr,
-	}
+	return pkgmsg.ParseInboxAddress(addr)
 }
 
-// FormatPackageInbox returns the canonical inbox address for a package.
 func FormatPackageInbox(pkgName string) string {
-	return "pkg:" + pkgName
+	return pkgmsg.FormatPackageInbox(pkgName)
 }
 
-// FormatWorkspaceInbox returns the canonical inbox address for a workspace.
 func FormatWorkspaceInbox(workspaceName string) string {
-	return "workspace:" + workspaceName
+	return pkgmsg.FormatWorkspaceInbox(workspaceName)
 }
 
 // ListPackageInboxes returns distinct package-scoped inboxes from the store.
@@ -89,28 +62,4 @@ func (s *Store) listInboxesByPrefix(prefix string) ([]string, error) {
 		inboxes = append(inboxes, inbox)
 	}
 	return inboxes, rows.Err()
-}
-
-// CountPackageMessages returns the count of messages per status for a package inbox.
-func (s *Store) CountPackageMessages(pkgName string) (map[string]int, error) {
-	inbox := FormatPackageInbox(pkgName)
-	rows, err := s.db.Query(
-		`SELECT status, COUNT(*) FROM inbox_messages WHERE to_inbox = ? GROUP BY status`,
-		inbox,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("failed to count package messages: %w", err)
-	}
-	defer rows.Close()
-
-	counts := make(map[string]int)
-	for rows.Next() {
-		var status string
-		var count int
-		if err := rows.Scan(&status, &count); err != nil {
-			return nil, fmt.Errorf("failed to scan count: %w", err)
-		}
-		counts[status] = count
-	}
-	return counts, rows.Err()
 }

@@ -1,3 +1,5 @@
+//go:build !ailang_lang
+
 package main
 
 import (
@@ -113,7 +115,7 @@ func TestWarnSilentRatchet_NoWarnWhenMessageExists(t *testing.T) {
 			ChangeClass: "B",
 		},
 	}
-	msg, err := env.ToInboxMessage()
+	msg, err := messaging.EnvelopeToInboxMessage(env)
 	if err != nil {
 		t.Fatalf("ToInboxMessage: %v", err)
 	}

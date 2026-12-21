@@ -1,3 +1,5 @@
+//go:build !ailang_lang
+
 package main
 
 // `ailang chains stats --cost-per-verified-success --baseline <id> [--json] [--strict]`

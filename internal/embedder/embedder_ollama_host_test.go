@@ -1,4 +1,4 @@
-package messaging
+package embedder
 
 import (
 	"net/http"

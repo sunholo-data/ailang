@@ -8,7 +8,6 @@ import (
 	"github.com/sunholo-data/ailang/internal/ai"
 	"github.com/sunholo-data/ailang/internal/ai/factory"
 	"github.com/sunholo-data/ailang/internal/effects"
-	"github.com/sunholo-data/ailang/internal/eval_harness"
 	"github.com/sunholo-data/ailang/internal/modelreg"
 )
 
@@ -189,7 +188,7 @@ func snapshotGlobalModels() *modelreg.ModelsConfig {
 
 // ensureModelConfigReady is a tiny helper for callers checking models.yml availability.
 func ensureModelConfigReady() *modelreg.ModelsConfig {
-	if err := eval_harness.InitModelsConfig(); err != nil {
+	if err := modelreg.InitModelsConfig(); err != nil {
 		return nil
 	}
 	return snapshotGlobalModels()

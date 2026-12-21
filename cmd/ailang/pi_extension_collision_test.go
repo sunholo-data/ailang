@@ -1,3 +1,5 @@
+//go:build !ailang_lang
+
 package main
 
 import (
@@ -17,16 +19,6 @@ import (
 //
 // That takes out design-doc-creator, sprint-planner, sprint-evaluator and
 // coordinator — the whole AILANG-repo pipeline on the pi provider.
-
-func writeFile(t *testing.T, path, body string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatalf("mkdir: %v", err)
-	}
-	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
-		t.Fatalf("write %s: %v", path, err)
-	}
-}
 
 func TestWorkspaceExtensionsWinOverGlobal(t *testing.T) {
 	root := t.TempDir()

@@ -1,3 +1,5 @@
+//go:build !ailang_lang
+
 package main
 
 // cohort_manifest.json — the reproducibility artifact for a frozen baseline
@@ -24,7 +26,6 @@ import (
 	"github.com/sunholo-data/ailang/internal/modelreg"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 
@@ -132,14 +133,6 @@ type cohortIdentity struct {
 	Seed          int64    `json:"seed"`
 	PromptVersion string   `json:"prompt_version"`
 	Trials        int      `json:"trials"`
-}
-
-// sortedCopy returns a sorted copy, never mutating the caller's slice (the same
-// slices back the live run's job loop).
-func sortedCopy(in []string) []string {
-	out := append([]string(nil), in...)
-	sort.Strings(out)
-	return out
 }
 
 // cohortHash is SHA-256 over the canonical JSON of cohortIdentity. All list

@@ -67,13 +67,13 @@ TOOLING_TOP_DIRS=(scripts tools tests examples std)
 SHARED_PKGS=(
   accessapproval ai approvaltoken astedit auth bestof browser bytecode check
   cihygiene claudegateway claudehistory config credentiallease creditbudget
-  daemon dashboard_transforms diag dispatch display docsearch dtree embedprefix
+  daemon dashboard_transforms diag dispatch display docsearch dtree embedder embedprefix
   errors eval_analysis eval_analyzer eval_harness executor feedback
   feedbackgate fileguard format fsyncdir gen gitexec gitutil httpjson
   importhint linked loader lsp manifest mapval mathx mcp_client mcpcheck
-  microrag mission modelreg notify pcoll pkg planning platform policy
+  microrag mission modelreg notify pcoll pkg pkgmsg planning platform policy
   policytool proctree projecteval prompt pubsub quickfix repl replay repo
-  riggate riglock runlife runner schema secrets sid simhash smt sqliteopen
+  riggate riglease riglock runlife runner schema secrets sid simhash smt sqliteopen
   stateaudit statedir stdlib stdlibhistory stdlibindex stdlibroot storage
   strutil telemetry test testing testutil trace typedast verification version
   vm websocket

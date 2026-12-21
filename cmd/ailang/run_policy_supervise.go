@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/executor"
 	"github.com/sunholo-data/ailang/internal/policy"
 	"github.com/sunholo-data/ailang/internal/proctree"
 )
@@ -261,10 +260,10 @@ func workerEnv(res *policy.Resolved, defaultCache string) []string {
 		return os.Environ()
 	}
 	// The credential list is shared with the agent child's env policy
-	// (executor.PolicyCredentialVars), so the child that launches this worker
+	// (policy.PolicyCredentialVars), so the child that launches this worker
 	// is granted exactly the keys the worker may select.
 	names := append([]string{}, workerEnvAllow...)
-	names = append(names, executor.PolicyCredentialVars(res)...)
+	names = append(names, policy.PolicyCredentialVars(res)...)
 	out := make([]string, 0, len(names))
 	for _, name := range names {
 		if name == "AILANG_CACHE_DIR" && config.CacheDir() == "" && defaultCache != "" {

@@ -1,3 +1,5 @@
+//go:build !ailang_lang
+
 // OTEL streaming event handler for `ailang exec` runs.
 //
 // spanningEventHandler translates executor streaming callbacks (turn/text/tool/error)

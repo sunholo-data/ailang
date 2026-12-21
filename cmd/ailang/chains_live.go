@@ -1,3 +1,5 @@
+//go:build !ailang_lang
+
 // Package main: M-EVAL-LOCAL-OBSERVABILITY M3 — `ailang chains live <id>` subcommand.
 //
 // Single-page refreshing live view of an in-flight execution chain.

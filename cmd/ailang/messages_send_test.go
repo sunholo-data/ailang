@@ -1,13 +1,13 @@
+//go:build !ailang_lang
+
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"flag"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -182,27 +182,6 @@ func TestSendViaHTTP_ErrorWhenUnreachable(t *testing.T) {
 	if !strings.Contains(err.Error(), "make coord-install") {
 		t.Errorf("error message should suggest `make coord-install`: %v", err)
 	}
-}
-
-// captureStderr runs fn with os.Stderr redirected and returns what it wrote.
-func captureStderr(t *testing.T, fn func()) string {
-	t.Helper()
-	orig := os.Stderr
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatalf("pipe: %v", err)
-	}
-	os.Stderr = w
-	done := make(chan string, 1)
-	go func() {
-		var buf bytes.Buffer
-		_, _ = io.Copy(&buf, r)
-		done <- buf.String()
-	}()
-	fn()
-	_ = w.Close()
-	os.Stderr = orig
-	return <-done
 }
 
 // TestWarnIfFiledButUndispatchable pins the guard on the seam that let three

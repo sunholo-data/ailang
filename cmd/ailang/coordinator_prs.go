@@ -1,3 +1,5 @@
+//go:build !ailang_lang
+
 package main
 
 // `ailang coordinator prs` — what happened to the pull requests the agents left?

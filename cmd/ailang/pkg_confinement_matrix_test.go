@@ -1,3 +1,5 @@
+//go:build !ailang_lang
+
 package main
 
 import (
@@ -250,15 +252,6 @@ func TestPkgConfinementPolicyToolLock(t *testing.T) {
 	if calls := networkGitCalls(t, shimLog); len(calls) != 0 {
 		t.Errorf("network git invoked: %v", calls)
 	}
-}
-
-func readFile(t *testing.T, p string) string {
-	t.Helper()
-	b, err := os.ReadFile(p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(b)
 }
 
 func chmodTree(t *testing.T, root string, dirMode os.FileMode) {

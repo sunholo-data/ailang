@@ -1,3 +1,5 @@
+//go:build !ailang_lang
+
 // Package main: pre-flight cost estimation for `ailang eval-suite --dry-run`
 // (M-EVAL-STANDARD-CONFIDENCE-GATING).
 //

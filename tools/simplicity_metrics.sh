@@ -65,6 +65,12 @@ LEAK_ROOTS="github.com/mattn/go-sqlite3 go.opentelemetry.io/otel/sdk go.opentele
 # mcp_client and auth/gcp measured clean and are part of the language (the AI
 # effect is a language feature). internal/platform/* is where the seams live.
 PLATFORM_PKGS="internal/platform internal/coordinator internal/observatory internal/storage internal/executor internal/eval_harness internal/messaging"
+# Internal-tier (D-64) packages and message-plane packages (D2=b: ops side).
+# Shared with internal/diag/closure_test.go (TestLanguageBinaryIsALeaf).
+INTERNAL_TIER_PKGS="internal/coordinator internal/observatory internal/executor internal/eval_harness internal/eval_analysis internal/eval_analyzer internal/bestof internal/mission internal/server internal/daemon internal/claudegateway internal/claudehistory internal/creditbudget internal/credentiallease internal/riggate internal/riglock internal/accessapproval internal/dispatch/cloudrun internal/microrag internal/policytool internal/notify internal/astedit internal/browser internal/websocket internal/approvaltoken internal/feedbackgate"
+MESSAGE_PLANE_PKGS="internal/messaging internal/pubsub internal/storage internal/feedback"
+# Internal-tier cmd/ailang non-test file prefixes (stability.md tiers + D2=b messages).
+CMD_INTERNAL_RE='^(coordinator|eval|mission|chains|observatory|dashboard|trace|server|serve\.go|serve_|ast_|builtins|cache|debug|devtools|disasm|doctor|ext_registry|microrag|pi_|pi\.go|policy|select|access|budget|credit|daemon|design|exec|models|rig|storage|workspaces|browser|plane_label|memory_|messages\.go|messages_|ops_)'
 
 roots=""
 for r in $LANGUAGE_ROOTS; do roots="$roots ./$r"; done
@@ -122,6 +128,41 @@ lines_of_list() { tr '\n' '\0' | xargs -0 cat 2>/dev/null | wc -l | tr -d ' '; }
 core_loc="$({ printf '%s\n' "$prod_go" | grep -E "$core_re" || true; } | lines_of_list)"
 platform_loc="$({ printf '%s\n' "$prod_go" | grep -vE "$core_re" | grep . || true; } | lines_of_list)"
 platform_loc_pct=$((platform_loc * 100 / (core_loc + platform_loc)))
+
+# M-PLATFORM-SPLIT M0: Internal-tier (T) and message-plane (X, D2=b) metrics.
+# Regex prefixes built from INTERNAL_TIER_PKGS / MESSAGE_PLANE_PKGS (bash 3.2 safe).
+t_re="^($(printf '%s' "$INTERNAL_TIER_PKGS" | tr ' ' '|'))(/|\$)"
+x_re="^($(printf '%s' "$MESSAGE_PLANE_PKGS" | tr ' ' '|'))(/|\$)"
+tx_re="^($(printf '%s %s' "$INTERNAL_TIER_PKGS" "$MESSAGE_PLANE_PKGS" | tr ' ' '|'))(/|\$)"
+internal_tier_loc="$({ printf '%s\n' "$prod_go" | grep -E "$t_re" || true; } | lines_of_list)"
+message_plane_loc="$({ printf '%s\n' "$prod_go" | grep -E "$x_re" || true; } | lines_of_list)"
+lang_to_internal_edges="$(
+  go list -f '{{.ImportPath}} {{join .Imports " "}}' ./internal/... 2>/dev/null \
+    | awk -v mod="$MODULE/" -v txre="$tx_re" '
+      {
+        src = $1
+        sub("^" mod, "", src)
+        if (src ~ txre) next
+        for (i = 2; i <= NF; i++) {
+          imp = $i
+          if (index(imp, mod) != 1) continue
+          sub("^" mod, "", imp)
+          if (imp ~ txre) count++
+        }
+      }
+      END { print count + 0 }'
+)"
+tx_imp_re="\"${MODULE}/($(printf '%s %s' "$INTERNAL_TIER_PKGS" "$MESSAGE_PLANE_PKGS" | tr ' ' '|'))(/|\")"
+lang_cmd_files_importing_internal=0
+for f in cmd/ailang/*.go; do
+  [ -f "$f" ] || continue
+  base="$(basename "$f")"
+  case "$base" in *_test.go) continue ;; esac
+  if printf '%s\n' "$base" | grep -Eq "$CMD_INTERNAL_RE"; then continue; fi
+  if grep -Eq "$tx_imp_re" "$f" 2>/dev/null; then
+    lang_cmd_files_importing_internal=$((lang_cmd_files_importing_internal + 1))
+  fi
+done
 
 # ---- unreachable code ------------------------------------------------------
 # deadcode over every binary under cmd/, test files excluded from the roots
@@ -410,6 +451,8 @@ jq -n \
   --argjson planned_docs "$planned_docs" \
   --argjson test_core_seconds "$test_core_seconds" \
   --argjson core_loc "$core_loc" --argjson platform_loc "$platform_loc" --argjson platform_loc_pct "$platform_loc_pct" \
+  --argjson internal_tier_loc "$internal_tier_loc" --argjson message_plane_loc "$message_plane_loc" \
+  --argjson lang_to_internal_edges "$lang_to_internal_edges" --argjson lang_cmd_files_importing_internal "$lang_cmd_files_importing_internal" \
   --arg core_list "$core_list" \
   --argjson unreachable "$unreachable" --argjson unreachable_tp "$unreachable_tp" \
   --arg unreachable_detail "$unreachable_detail" --arg unreachable_reason "$unreachable_reason" \
@@ -431,6 +474,10 @@ jq -n \
       prod_loc_core:             {value: $core_loc, gate: null, dir: "le", how: ("tracked non-test Go lines in the language core internal/{" + $core_list + "} (list read from .claude/rules/architecture.md)")},
       prod_loc_platform:         {value: $platform_loc, gate: null, dir: "le", how: "tracked non-test Go lines in every other internal/ package"},
       prod_loc_platform_pct:     {value: $platform_loc_pct, gate: null, dir: "le", how: "platform share of tracked non-test internal/ Go, percent — informational"},
+      internal_tier_loc:         {value: $internal_tier_loc, gate: null, dir: "le", how: "tracked non-test Go lines in INTERNAL_TIER_PKGS (D-64 T packages)"},
+      message_plane_loc:         {value: $message_plane_loc, gate: null, dir: "le", how: "tracked non-test Go lines in MESSAGE_PLANE_PKGS (D2=b X packages)"},
+      lang_to_internal_edges:    {value: $lang_to_internal_edges, gate: null, dir: "le", how: "package-level import edges from L internal/ packages to INTERNAL_TIER_PKGS or MESSAGE_PLANE_PKGS"},
+      lang_cmd_files_importing_internal: {value: $lang_cmd_files_importing_internal, gate: null, dir: "le", how: "non-test public/shared cmd/ailang/*.go files (outside CMD_INTERNAL_RE) importing INTERNAL_TIER_PKGS or MESSAGE_PLANE_PKGS"},
       unreachable_funcs:         ({value: $unreachable, gate: 1301, dir: "le", detail: $unreachable_detail, how: "go run golang.org/x/tools/cmd/deadcode@v0.28.0 -test=false ./cmd/..., third_party/ excluded; a RATCHET at the 2026-11-12 count — counts test-only helpers and cannot see reflection, so never a deletion list on its own"} + why($unreachable_reason)),
       unreachable_funcs_third_party: ({value: $unreachable_tp, gate: null, dir: "le", how: "same deadcode run, vendored third_party/ only (goopus)"} + why($unreachable_reason)),
       commands_top_level:        {value: $commands_top_level, gate: 20, dir: "le", how: "visible command rows in the dispatch table, as rendered into ailang --help (hidden dev/ops rows and folded aliases excluded)"},

@@ -1,3 +1,5 @@
+//go:build !ailang_lang
+
 package main
 
 // `ailang mission quota` — the fleet-wide quota ledger (M-QUOTA-RATIONING-ROUTING M2).

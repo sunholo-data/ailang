@@ -15,7 +15,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/ai"
 	"github.com/sunholo-data/ailang/internal/ai/ollama/wire"
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/riglock"
+	"github.com/sunholo-data/ailang/internal/riglease"
 	"github.com/sunholo-data/ailang/internal/strutil"
 	"github.com/sunholo-data/ailang/internal/telemetry"
 	"go.opentelemetry.io/otel/attribute"
@@ -117,7 +117,7 @@ func NewClient(opts ...ClientOption) (*Client, error) {
 	if c.httpTimeout > 0 {
 		hc = &http.Client{Timeout: c.httpTimeout}
 	}
-	wc, err := wire.NewClient(host, riglock.WithLease(hc))
+	wc, err := wire.NewClient(host, riglease.WithLease(hc))
 	if err != nil {
 		return nil, err
 	}

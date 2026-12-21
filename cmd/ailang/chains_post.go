@@ -1,3 +1,5 @@
+//go:build !ailang_lang
+
 package main
 
 // `ailang chains post-iteration` (M-MISSION-COST-CHAINS M2, dual-write M3).

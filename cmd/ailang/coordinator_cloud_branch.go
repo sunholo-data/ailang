@@ -1,3 +1,5 @@
+//go:build !ailang_lang
+
 package main
 
 // Branch decisions for execute-job: what to push, and whether a PR makes sense.

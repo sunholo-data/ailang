@@ -23,7 +23,7 @@ import (
 // list here is the pre-S5 isLanguageCommand() switch, unchanged —
 // commands_probe_test.go proves it by counting probes.
 func languageCommands() []Command {
-	return []Command{
+	cmds := []Command{
 		{
 			Name:     "version",
 			Language: true,
@@ -208,35 +208,25 @@ func languageCommands() []Command {
 			Summary:  "Scaffold a new AILANG package or web app",
 			Run:      initCommand,
 		},
-		{
-			Name:     "select-best",
-			Group:    groupDev,
-			Language: true,
-			Summary:  "Pick the best candidate from generated variants",
-			Run:      noArgs(runSelectBest),
-		},
-		{
-			Name:     "ast-edit",
-			Group:    groupDev,
-			Language: true,
-			Summary:  "Structural edit of an AILANG declaration",
-			Run:      noArgs(runAstEdit),
-		},
-		{
+	}
+	cmds = append(cmds, opsLanguageCommands()...)
+	cmds = append(cmds,
+		Command{
 			Name:     "replay",
 			Group:    groupDev,
 			Language: true,
 			Summary:  "Replay and verify against a recorded trace",
 			Run:      noArgs(replayCommand),
 		},
-		{
+		Command{
 			Name:     "export-training",
 			Group:    groupDev,
 			Language: true,
 			Summary:  "Export traces as AI training data",
 			Run:      noArgs(exportTraining),
 		},
-	}
+	)
+	return cmds
 }
 
 // runTestCommand is the `ailang test` entry point, moved verbatim out of

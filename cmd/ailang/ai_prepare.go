@@ -14,7 +14,6 @@ import (
 	"github.com/sunholo-data/ailang/internal/ai/openrouter"
 	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/effects"
-	"github.com/sunholo-data/ailang/internal/eval_harness"
 	"github.com/sunholo-data/ailang/internal/modelreg"
 )
 
@@ -179,7 +178,7 @@ type runAIBinding struct {
 func prepareRunAIBinding(modelName string) (runAIBinding, error) {
 	// Both the chosen row and the per-call name resolver are immutable snapshots.
 	var models *modelreg.ModelsConfig
-	loadErr := eval_harness.InitModelsConfig()
+	loadErr := modelreg.InitModelsConfig()
 	if loadErr != nil && config.ModelsPath() != "" {
 		return runAIBinding{}, loadErr
 	}
