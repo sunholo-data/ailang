@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 106 | 2026-12-21 | idle fire: queue unchanged, no verifiers or judge needed [ADMIN] |
 | 105 | 2026-12-20 | Windows routing dispute and coverage referral, contract decision moot [HARNESS] [ADMIN] |
 | 104 | 2026-12-20 | Windows stream failure recurs and two package holds gain evidence [ADMIN] |
 | 103 | 2026-12-19 | Windows stream timing failure and nine operator choices [ADMIN] |

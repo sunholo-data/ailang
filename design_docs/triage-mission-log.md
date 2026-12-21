@@ -705,3 +705,25 @@ No VERIFIED, no ⚖ action, no comments/labels/closes on items, no approve/rejec
 **Harness share** — Two of 20 tagged entries, iterations 55 and 105, both escalations. Last three entries on dev, 64, 103 and 104, refreshed clause 1. This iteration updates clauses 1 and 3.
 
 **Next** — Recheck Windows and coverage, operator replies, aging verdicts and the pending record. An attended merge is required by this run’s explicit no-merge instruction.
+
+## 106 — 2026-12-21 — idle fire: queue unchanged, no verifiers or judge needed [ADMIN]
+
+**Picked** — Item list empty. 9 cards, 0 PRs, 30 eligible issues all carry a verdict under 7 days old (newest 2026-12-20T22:33Z). 0 changed, 0 held, 0 stale. #2863 (fleet bookkeeping thread) excluded by rule.
+
+**Reality check** — Resolved skill files read; pin equals origin/dev; SKILL.md and the gate files read matched the pin byte for byte. Directives: 0 of 30 comments allowlisted. Driver self-notice read rc=0, no crash. Billing tripwire CLEAN. Ledger check valid, 96 rows.
+
+**Shipped** — Digest comment on #2800 only. No verifiers or judge spawned despite the operator's standing request: with no items there is no verdict to produce or judge, and spawning would spend inference on unchanged items against clause 5. No label, close, approval, rejection, merge, attestation or handoff.
+
+**Progress** — Goal unmoved. Clause 1 holds (all items under 7 days). Clause 4 met.
+
+**Dev health** — Latest completed CI on dev green at d700516e5. Two newer runs (79e3dde69, 775c5be18) in progress at read time.
+
+**Routing evidence** — Gate 1 base=79e3dde693534bacb7267818c7ca3c9d820099e2@2026-12-21T10:37:22Z. Controller claude-sonnet-5-5 native. No role spawned, so no executor or evaluator lane exercised.
+
+**Ruled out** — The driver fingerprint changed because of new issue #2863 (another mission's bookkeeping thread), not a reviewable item.
+
+**Decisions** — Ten OPEN rows unchanged (D-TRIAGE-125, 126, 128 to 135). Moot sweep found none terminal. Packet not due: iteration began 10:37 UTC, outside the 18:00 to 05:00 UTC window.
+
+**Retro** — An empty item list is a complete iteration; the operator's spawn request does not override clause 5. No skill edits.
+
+**Next** — Packet at the next 18:00 UTC fire if rows are still open; recheck dev CI on the two in-progress runs.
