@@ -45,6 +45,18 @@ mission.
 
 Newest **3** STATUS stamps live here; older ones move to `fleet-mission-status-archive.md`.
 
+## STATUS 2026-12-21 — ITERATION 212: recovered iteration 211 and landed row 99 in #2857 as `d59fb4db2`. Stapledon notified. Row 100 remains open. [HARNESS]
+
+The previous fire stopped at Gate 3b after its independent review. This run verified the same five-file diff against current dev. The agy preamble and Gate 3 now ask for shell calls shorter than seven minutes. Controllers run long checks such as Stapledon’s `make play-quick`. The watchdog still watches agy stdout and ignores child heartbeats.
+
+[MiniMax M3](fleet-mission-evidence/iteration212/review.md) reported PASS 90, zero blockers, after [Sonnet](fleet-mission-evidence/iteration212/judge.md) passed 88. [Verification](fleet-mission-evidence/iteration212/verification.md) includes all 68 driver suites, both dry-run outcomes and 19 successful merge checks after a CI rerun. The controller must still identify long checks.
+
+- Clause 1 UNMEASURED across product missions.
+- Clause 2 row 99 took 10 h 28 min. Row 100 is next. Fleet-wide median unmeasured.
+- Clause 3 MET for both filings in the fleet queue.
+- Clause 4 unchanged. D-FLEET-56 remains open.
+- Clause 5 MET for row 99. The merged tree matches the tested tree.
+
 ## STATUS 2026-12-20 — ITERATION 210: rows 97 + 98 `soft-deny:agy-executor-read_file` / `-write_file` LANDED and resolved. #2850 → `546751490` adds `tools/launchd/lib/agy-directive.sh` (`lint` blocks absolute and `../` paths outside agy's workspace, route `$TMPDIR` and Go caches; `preamble` names the real boundary) and wires it into the Gate-3 agy recipe; D01–D23, done-gate dry runs rc 0 (independent judge sonnet PASS 86 / round 2 PASS 88, 0 blocking) [HARNESS]
 
 Iteration 209's **Next** was re-measured: (1) row 97 open, plus row 98 (stapledon 194, the same lane) filed at 21:26Z; (2) D-FLEET-57 still OPEN; (3) D-FLEET-56 still OPEN (default B); (4) the hook residual is not a ticket.
@@ -90,30 +102,6 @@ Directives: 0 allowlisted in 14 comments on #2759. Self-notices: 0 crash, 0 tran
 **Row 97** (new, stapledon 193, filed 17:51Z mid-fire): `soft-deny:agy-executor-read_file`. Not triaged this fire (one item per fire); it wakes the next.
 
 Clause map: 1 UNMEASURED; 2 row 96 filed 16:19Z and resolved 18:05Z (1.8 h); 3 MET (rows 96 and 97 are in `mission-fleet`); 4 unchanged (D-FLEET-56); 5 row 96 passed the done-gate. Evidence: [iteration209/](fleet-mission-evidence/iteration209/).
-
-## STATUS 2026-12-18 — ITERATION 208: row 95 LANDED and resolved. PR #2829 was rebased onto dev for a fresh check set, went green on all 6 required checks, and squash-merged as `6c999c282` (done-gate dry runs rc 0 under the idle triage profile). Row 94 was resolved as bookkeeping under D-FLEET-46 = A, because #2822 (`566298a73`, not a fleet build) raised the budgets to 900 s / 1200 s. 0 open tickets; D-FLEET-57 stays OPEN for option B (independent judge opus PASS 86, 0 blocking) [HARNESS]
-
-Iteration 207's **Next** was re-measured:
-1. Dev's `lint` was green at `d3cf6637d`, so #2829 was rebased and landed (below).
-2. The 205–207 records: already on origin/dev.
-3. D-FLEET-57: still OPEN, but a fix landed on origin/dev (#2822), so row 94 was re-measured and resolved under D-FLEET-46 = A.
-4. D-FLEET-56: still OPEN (default B).
-
-Directives: 0 allowlisted in 13 comments on #2759. Self-notices: 0. Skill drift: none (14/14 files, running = pin = origin/dev). Dev at `d3cf6637d` (22 check-runs): not green `test-windows`, `Build windows-latest` and SonarCloud (none required); macOS legs queued behind a runner backlog.
-
-**Pick**: row 95, the only buildable ticket (Next 1). Its blocker was re-measured. Lint was now green, but the PR's own `test` on `42d2cbe37`, an update-branch merge made outside any fleet fire, had failed three times: `internal/pipeline` at 660 s under the old budget, an `internal/smt` Z3 timeout, and `tools/downstream` "child env lacks HOME". No Go test references the PR's scripts. Bookkeeping second: row 94 (D-FLEET-46 = A).
-
-**Landed** ([ci](fleet-mission-evidence/iteration208/ci-pr2829.md), [dry runs](fleet-mission-evidence/iteration208/dry-runs.txt)):
-- Rebased onto `d93246eac` and force-pushed `05561a244`. The diff against the judged `a01fe7a8d` on the 3 PR files is empty. Suite 56/0; `make test-launchd-drivers` 67/67, rc 0.
-- 6/6 required checks green at 22:06Z. An auto-merge armed at 19:29Z by the shared account (no fleet fire was running) squash-merged it at 22:05:43Z as `6c999c282`.
-- Done-gate dry runs, idle armed triage profile pinned to `6c999c282`: both rc 0 `DRY RUN ok`, and no triage pidfile was left behind. The unperturbed run already read `DEGRADED(5)` from real lane state (codex rc 75; kimi pi probes failing). The `codex:bogus` arm was refused at quota admission, so it took the same path.
-- Ticket resolved (`--sha 6c999c282`), with a reply to world.
-
-**Row 94** ([re-check](fleet-mission-evidence/iteration208/row94-recheck.md)): `internal/pipeline` after #2822 measured Linux 371–618 s over 7 dev heads (41–69% of 900 s) and macOS 609 s and 639 s (51–53% of 1200 s). That is headroom regained by raising the budget, not a faster package. The cause is still unmeasured, and a 1.49x spread on one tree projects about 921 s. Resolved (`--sha 566298a73`, reply to triage) with that caveat; a recurrence refiles.
-
-**Judge** opus (Agent tool, foreground; resolver `reroute opus generator-equals-judge`; [report](fleet-mission-evidence/iteration208/judge.md)): PASS 86, 0 blocking. It re-ran the suite (56/0, and 4 arms fail with the pre-fix runner) and re-read the checks, the old red and the timings. Its must-fix: the macOS "unmeasured" claim was stale, and it was corrected before resolving. Its strongest objection: row 94 closes on a budget increase; this is accepted only because D-FLEET-57 stays OPEN.
-
-Clause map: 1 UNMEASURED; 2 row 95 filed 12-18 14:05Z and resolved 22:25Z (8.3 h), row 94 (policy-parked) 62.5 h, 0 open; 3 MET; 4 unchanged (D-FLEET-56); 5 row 95 passed the done-gate, and row 94 shipped no fleet code. Evidence: [iteration208/](fleet-mission-evidence/iteration208/).
 
 ## CURRENT GOAL
 
@@ -451,6 +439,8 @@ overnight: harness faults read as model faults)
 96. [LANDED + RESOLVED 12-19 · iteration 209 · #2845 → `4327f064d` (build `c98c59e5b` + judge follow-up `69f3be00e`; independent judge sonnet PASS 88 / round 2 PASS 92, 0 blocking); done-gate run; ticket resolved with `--sha 4327f064d`] `resolver:evaluator-collision-assumes-executor-generator` (world 569, 12-19 16:19Z, 1 slot, blocking none): `tools/launchd/resolve-role-spawn.sh evaluator` compared the judge only against the executor, so in world's planner-only fire (planner `opus`, idle executor `claude:claude-sonnet-5-5`, evaluator `sonnet`) it rerouted the plan judge to `opus`. Fix: `evaluator --generator <designer|planner|executor>` (default executor), used by both the bare-alias guard and the `_rs_first_eligible` walk. Bad arguments fail closed; a single legacy non-option argument is ignored. Arms R48–R62. Residual (judge F3): `spawn-pin-hook.sh` step 10 still keys on the evaluator pin vs the executor by exact string and cannot see `--generator`; `gate-3-route.md` says to take the first provider-pinned fallback when it denies.
 97. [LANDED + RESOLVED 12-20 · iteration 210 · #2850 → `546751490` (build `c1ce6e963` + judge follow-up `46f91e973`; independent judge sonnet PASS 86 / round 2 PASS 88, 0 blocking); done-gate run; ticket resolved with `--sha 546751490`] `soft-deny:agy-executor-read_file` (stapledon 193, 12-19 17:51Z, 1 slot, blocking none): stapledon's executor on `agy:gemini-4-neon-high` was soft-denied a `read_file` on the MAIN clone's `runtime/cache/registry/.../history.ail`, outside its `-iter193` workspace. In print mode one refused call cancels the cascade and the executor banks `success:false`. Probes: agy's shell refuses the same outside reads, and `$TMPDIR` works for both the shell and the file tools. The fix is in Authority: `tools/launchd/lib/agy-directive.sh` (`lint` rc 3 on absolute and `../` paths outside the workspace, route `$TMPDIR` and Go caches, `--allow-exec` for execute-only pins; `preamble` with the real boundary), wired into the Gate-3 agy recipe. Arms D01–D23 and lane arm 6. Residual: lint is a recipe step and not a driver gate; the executor-side read grant (`internal/executor/agy/route.go`) is outside Authority and not ticketed.
 98. [LANDED + RESOLVED 12-20 · iteration 210 · same fix as row 97 (#2850 → `546751490`)] `soft-deny:agy-executor-write_file` (stapledon 194, 12-19 21:26Z, 1 slot, blocking none): same lane, 32 turns. A `write_file` to `/private/tmp/i194-ll21/A/checkpoint.md` was refused after the slice's work was complete and snapshotted. The directive had said "Stay inside the workspace and /tmp". Lint now flags `/tmp` and `/private/tmp`, the preamble sends scratch to `$TMPDIR`, and the recipe says to read the worktree and snapshot before falling back.
+99. [LANDED + RESOLVED 12-21 · iteration 212 · #2857 → `d59fb4db2`] `stall:gate-3:agy-executor-no-output-watchdog` (Stapledon 198, 12-20 18:55Z, one slot). Recovered iteration 211. The prompt and recipe reserve calls of seven minutes or more for the controller. The watchdog remains unchanged. [Evidence](fleet-mission-evidence/iteration212/verification.md).
+100. [NEXT] `ci:sonar-new-code-coverage-dev` (triage 105, 12-20 22:28Z, one slot). Determine whether report ingestion or test gaps explain the earlier Sonar readings on `801fd4265` and `e0c33572a`. Route product gaps to their owners. Sonar passed on `d59fb4db2`, which leaves the earlier cause open.
 
 **Weekly external-issue sweep 2026-12-14 (iteration 199; 0 new queue items).** 157 open issues enumerated, matching the search total of 157; the positive control fires and a fresh negative control reads 0. 137 have zero mentions in the charter, log, log archive, status archive, dashboard or index. The 16 filed since the 12-07 sweep (numbers above #2675) are language core, stdlib, verifier, CLI, package and publish reports, plus #2720 (cloud coordinator/executor defects an attended session moved out of fleet scope on 12-11) and #2686 (observatory WAL growth). None is in fleet Authority. [table](fleet-mission-evidence/iteration199/issue-sweep.md).
 

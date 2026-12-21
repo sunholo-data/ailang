@@ -1286,3 +1286,27 @@ Directives: 0 allowlisted in 12 comments on #2759. Self-notices: 0. Skill drift:
 **Landing**: PR #2829, head `a01fe7a8d`. `lint` FAILURE on the same two inherited forbidigo lines (`internal/eval_harness`); docs-gate, build, race-core, test and checks SUCCESS (every other required check green). Not merged, no auto-merge. The ticket is NOT resolved; resolution needs a SHA on origin/dev plus the done-gate dry runs.
 
 Clause map: 1 UNMEASURED; 2 row 95 built 1.2 h after filing (final commit 15:19Z), merge blocked by dev `lint`, and row 94 open (out of Authority, D-FLEET-57); 3 MET; 4 unchanged (D-FLEET-56); 5 preserved (not merged, done-gate not yet run). Evidence: [iteration207/](fleet-mission-evidence/iteration207/).
+
+## STATUS 2026-12-18 — ITERATION 208: row 95 LANDED and resolved. PR #2829 was rebased onto dev for a fresh check set, went green on all 6 required checks, and squash-merged as `6c999c282` (done-gate dry runs rc 0 under the idle triage profile). Row 94 was resolved as bookkeeping under D-FLEET-46 = A, because #2822 (`566298a73`, not a fleet build) raised the budgets to 900 s / 1200 s. 0 open tickets; D-FLEET-57 stays OPEN for option B (independent judge opus PASS 86, 0 blocking) [HARNESS]
+
+Iteration 207's **Next** was re-measured:
+1. Dev's `lint` was green at `d3cf6637d`, so #2829 was rebased and landed (below).
+2. The 205–207 records: already on origin/dev.
+3. D-FLEET-57: still OPEN, but a fix landed on origin/dev (#2822), so row 94 was re-measured and resolved under D-FLEET-46 = A.
+4. D-FLEET-56: still OPEN (default B).
+
+Directives: 0 allowlisted in 13 comments on #2759. Self-notices: 0. Skill drift: none (14/14 files, running = pin = origin/dev). Dev at `d3cf6637d` (22 check-runs): not green `test-windows`, `Build windows-latest` and SonarCloud (none required); macOS legs queued behind a runner backlog.
+
+**Pick**: row 95, the only buildable ticket (Next 1). Its blocker was re-measured. Lint was now green, but the PR's own `test` on `42d2cbe37`, an update-branch merge made outside any fleet fire, had failed three times: `internal/pipeline` at 660 s under the old budget, an `internal/smt` Z3 timeout, and `tools/downstream` "child env lacks HOME". No Go test references the PR's scripts. Bookkeeping second: row 94 (D-FLEET-46 = A).
+
+**Landed** ([ci](fleet-mission-evidence/iteration208/ci-pr2829.md), [dry runs](fleet-mission-evidence/iteration208/dry-runs.txt)):
+- Rebased onto `d93246eac` and force-pushed `05561a244`. The diff against the judged `a01fe7a8d` on the 3 PR files is empty. Suite 56/0; `make test-launchd-drivers` 67/67, rc 0.
+- 6/6 required checks green at 22:06Z. An auto-merge armed at 19:29Z by the shared account (no fleet fire was running) squash-merged it at 22:05:43Z as `6c999c282`.
+- Done-gate dry runs, idle armed triage profile pinned to `6c999c282`: both rc 0 `DRY RUN ok`, and no triage pidfile was left behind. The unperturbed run already read `DEGRADED(5)` from real lane state (codex rc 75; kimi pi probes failing). The `codex:bogus` arm was refused at quota admission, so it took the same path.
+- Ticket resolved (`--sha 6c999c282`), with a reply to world.
+
+**Row 94** ([re-check](fleet-mission-evidence/iteration208/row94-recheck.md)): `internal/pipeline` after #2822 measured Linux 371–618 s over 7 dev heads (41–69% of 900 s) and macOS 609 s and 639 s (51–53% of 1200 s). That is headroom regained by raising the budget, not a faster package. The cause is still unmeasured, and a 1.49x spread on one tree projects about 921 s. Resolved (`--sha 566298a73`, reply to triage) with that caveat; a recurrence refiles.
+
+**Judge** opus (Agent tool, foreground; resolver `reroute opus generator-equals-judge`; [report](fleet-mission-evidence/iteration208/judge.md)): PASS 86, 0 blocking. It re-ran the suite (56/0, and 4 arms fail with the pre-fix runner) and re-read the checks, the old red and the timings. Its must-fix: the macOS "unmeasured" claim was stale, and it was corrected before resolving. Its strongest objection: row 94 closes on a budget increase; this is accepted only because D-FLEET-57 stays OPEN.
+
+Clause map: 1 UNMEASURED; 2 row 95 filed 12-18 14:05Z and resolved 22:25Z (8.3 h), row 94 (policy-parked) 62.5 h, 0 open; 3 MET; 4 unchanged (D-FLEET-56); 5 row 95 passed the done-gate, and row 94 shipped no fleet code. Evidence: [iteration208/](fleet-mission-evidence/iteration208/).

@@ -1901,3 +1901,47 @@ A human answer to a parked item makes that item the pick. Rows 87 and 90 tie on 
 - Operator request for this fire: spawn the roles as the routing table specifies, with the evaluator required. Planner and executor ran on their codex recipes and the evaluator on the Agent tool, as the resolver and the pin rule direct. The designer was not needed. No role was unspawnable and no fallback was used.
 - Driver routing note verbatim: (empty).
 - Cost: metered $0. Codex (OpenAI subscription), Anthropic and Google subscriptions only.
+
+## 212 — 2026-12-21 — Recovered iteration 211 and landed row 99 in #2857 [HARNESS]
+
+**Pick** — Stapledon 198 filed `stall:gate-3:agy-executor-no-output-watchdog` at 18:55 UTC. It was the older of two one-slot tickets. The [previous fire](https://github.com/sunholo-data/ailang/issues/2759#issuecomment-7895978858) stopped at Gate 3b on 2026-12-20 at 22:39:40Z, rc 1. Its exec slot matched open PR #2857. Gate 2 calls for verification and landing of that work. There is no separate 211 record.
+
+**Preflight / observe**
+
+- Armed, billing clean, GitHub identity sunholo-voight-kampff. Read the current and previous thread (18 and 25 comments). No allowlisted replies or watermarks. Read the fleet notices, including the crash notice. No transcript established the crash cause.
+- The shared clone was dirty, four ahead and 118 behind. Left that work, the unrelated sprint and triage PR #2858 alone. The driver pin matched all 14 resources. The shared skill matched 13. Used Gate 3 routing from the pin.
+- Both tickets reached the queue. Sent the claim to controlplane and two reports to V1 on the core watchdog option and intermittent test failures. Verified delivery of `inbox_1797828280021_0044d79d` and `inbox_1797829225485_4820dcbf`.
+
+**Did**
+
+- Recovered the [plan](fleet-mission-evidence/iteration212/plan.md), [executor report](fleet-mission-evidence/iteration212/executor-report.md) and [Sonnet review](fleet-mission-evidence/iteration212/judge.md). Requested a fresh [independent review](fleet-mission-evidence/iteration212/review.md) of the same head. Neither the controller nor the evaluator changed the implementation.
+- The preamble and both copies of Gate 3 tell agy to keep each shell call including chains under seven minutes. The controller runs longer checks. Three new cases protect the instruction and its relationship to the ten-minute watchdog. The fifth file is the changelog fragment.
+- Resolved row 99 at 05:24 UTC with the full merge SHA. Verified the reply to Stapledon (`inbox_1797830650442_405dee85`) including the handoff for `make play-quick`. Only the Sonar ticket remains.
+
+**Ruled out**
+
+- Child heartbeats do not reach the agy stdout watchdog. The guidance reduces risk but cannot predict runtime or guarantee progress. Controllers still need to identify long checks. Changing the Go watchdog belongs with V1.
+- The nonrequired Build failures moved between unrelated Go tests on unchanged trees. The Dependabot startup failure produced no jobs across five runs. The two merge CI failures passed in Build on the same SHA and on CI retry. [Job evidence](fleet-mission-evidence/iteration212/verification.md) includes skipped steps and timings. Green Sonar here cannot explain the earlier coverage readings.
+
+**Retro lane**
+
+The evaluator sandbox blocked mktemp. Rechecked the lane outside that sandbox. Refreshed stale indexes from the record slot. No new workflow change. The last three recorded landings (209, 210 and 212) advanced ticket turnaround and the done gate. No new operator decision.
+
+**Progress** — goal unmoved · 2 tickets → 1. Row 99 closed in 10 h 28 min. Product share and median unmeasured.
+
+Clause 1 lacks a 14-day cross-mission measure. Row 99 meets clause 2's 48-hour target. Clauses 3 and 5 met for intake and this landing. Clause 4 unchanged pending D-FLEET-56.
+
+**Validation** — [Full verification](fleet-mission-evidence/iteration212/verification.md). The combined tree matched the squash. On Darwin arm64, Bash 3.2, all 68 driver suites passed. Directive cases went from 23 to 26, mirror checks passed 7/7 and the old pair failed four cases under the new tests. The evaluator caught 11 mutations. Both driver dry runs passed on the squash with temporary lane overrides after the default pair both showed ration refusal. No reload. Six required checks passed before merge and 19 checks passed on the merge after retry.
+
+**Landing** — [PR #2857](https://github.com/sunholo-data/ailang/pull/2857) at `452588225` → [d59fb4db2](https://github.com/sunholo-data/ailang/commit/d59fb4db2fcfeb245f905586af96839ebec5fb01). Record branch `fleet/i212-record`.
+
+**Next** — Row 100, triage 105, `ci:sonar-new-code-coverage-dev`. Separate report ingestion from missing tests on the affected commits. D-FLEET-56 and D-FLEET-57 stay parked.
+
+**Routing evidence** — Gate 1 base=6b4639ef1b1348d57c7146b44d46c85cf777cc59@2026-12-21T04:42:03Z · Gate 3b base=d59fb4db2fcfeb245f905586af96839ebec5fb01@2026-12-21T04:51:55Z · Gate 4 base=d59fb4db2fcfeb245f905586af96839ebec5fb01@2026-12-21T05:24:22Z
+
+- Controller `codex:gpt-6.3-astra` (tok: not reported) on subscription.
+- Designer resolved to `recipe codex:gpt-6.2-sol declared:provider-pin`. No design or quorum needed for this mechanical preamble, recipe and test change. No designer invocation or rotation.
+- Planner resolved to `recipe codex:gpt-6.3-astra anthropic-fallback:fail-closed:no-doc` and executor to `recipe codex:gpt-6.2-sol declared:provider-pin`. Gate 2 recovery preserved the completed 211 recipe runs (Astra 56,732 tokens and Sol 70,155 tokens, both rc 0). Neither was repeated. The original independent Sonnet Agent tool review passed at 88 (73,180 tokens).
+- Evaluator resolved to `recipe pi:openrouter/minimax/minimax-m3 declared:provider-pin`. Spawned the evaluator via Agent tool to run that pinned recipe in judge-1 on `452588225`. CLAUDE acknowledged, rc 0, fenced ok, 143 s, zero provider errors. MiniMax M3 reported PASS 90/100, zero blockers, RESOLVE estimate 70%. Its subtotals sum to 91. Retained the lower reported score. F1–F6 cover the handoff, output visibility, repeated budget and diagnostics. The judge is independent of both OpenAI generators.
+- OpenRouter reported $0.22096476 for evaluation and $0.00060018 for its probe, metered=$0.22156494 of $5. Input 86,125 tokens, output 24,303, cache reads 2,776,064. Agent wrapper (tok: not reported). Dry-run probe charges unavailable. No 211 costs counted again.
+- Driver routing note verbatim: controller claude:claude-opus-5-5 → codex:gpt-6.3-astra (probe ok); lanes degraded: ; `designer`: **anthropic** lane `claude-opus-5-5` unusable (probe rc=`1` — quota-limited) → handed to `codex:gpt-6.2-sol`; `evaluator`: **anthropic** lane `sonnet` unusable (probe rc=`1` — quota-limited) → handed to `pi:openrouter/minimax/minimax-m3`
