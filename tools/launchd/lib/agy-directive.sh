@@ -3,6 +3,7 @@
 # Lint the raw role directive, never the preamble (it names forbidden roots).
 mc_agy_directive() {
   local op=${1-} ws= model= file= route=subscription root gc gm
+  local idle_minutes=10
   local -a ack=()
   local usage='usage: agy-directive.sh preamble|lint --workspace ABS --model MODEL [--allow-exec ABS ...] [FILE for lint]'
   if [ "$#" -gt 0 ]; then shift; fi
@@ -35,10 +36,10 @@ mc_agy_directive() {
     gc=${GOCACHE-}; gm=${GOMODCACHE-}
   fi
   # Resolve existing symlinks even for a not-yet-created tmp or checkpoint.
-  python3 -I -B -S - "$op" "$ws" "$root/$route/tmp" "$gc" "$gm" "$file" ${ack[@]+"${ack[@]}"} <<'PY'
+  python3 -I -B -S - "$op" "$ws" "$root/$route/tmp" "$gc" "$gm" "$file" "$idle_minutes" ${ack[@]+"${ack[@]}"} <<'PY'
 import os, re, sys
 
-op, workspace, temp, gc, gm, file, *allowed = sys.argv[1:]
+op, workspace, temp, gc, gm, file, idle_minutes, *allowed = sys.argv[1:]
 def physical(path):
     return os.path.realpath(os.path.normpath(path))
 
@@ -56,7 +57,10 @@ The shell is sandboxed too. Never try a shell read of an outside path.
 Keep scratch and checkpoints in $TMPDIR or the workspace, never /tmp, /private/tmp or agy's own brain/scratch directory.
 You may execute a binary by absolute path. Do not read or list outside paths.
 Never request unsandboxed execution.
-If a needed input is outside these roots, stop and report it in your final message without trying to access it.""")
+If a needed input is outside these roots, stop and report it in your final message without trying to access it.
+One tool call with no agy stream output for about {idle_minutes} minutes fails the run.
+Shell output and heartbeats do not count. Keep each shell call under 7 minutes.
+Skip gates that may reach this budget. List them in your final message for the controller to run.""")
     sys.exit(0)
 
 # Keep the spelling for diagnostics and exact acknowledgements. No shell expansion.
