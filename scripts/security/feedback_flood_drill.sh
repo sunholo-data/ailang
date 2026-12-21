@@ -39,7 +39,7 @@ cd "${REPO_ROOT}"
 # Drive the offline drill engine via its test entrypoint. -count=1 disables the
 # test cache so the report always prints. FEEDBACK_FLOOD_DRILL=1 un-skips it.
 FEEDBACK_FLOOD_DRILL=1 FLOOD_N="${N}" FLOOD_CONTACTS="${CONTACTS}" \
-  go test ./internal/feedbackgate/ \
+  go test ./internal/ops/feedbackgate/ \
     -run TestFloodDrillReportEntrypoint \
     -count=1 -v 2>&1 |
   grep -vE '^(=== RUN|--- PASS|--- FAIL|PASS|FAIL|ok|\?)' || true
