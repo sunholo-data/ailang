@@ -53,12 +53,13 @@ const (
 // Compile-time assertions: HostAIHandler implements every AI effect handler
 // interface so all AI ops forward cleanly to the host.
 var (
-	_ AIHandler              = (*HostAIHandler)(nil)
-	_ AIHandlerWithImageRefs = (*HostAIHandler)(nil)
-	_ AIHandlerWithOptions   = (*HostAIHandler)(nil)
-	_ AIMediaHandler         = (*HostAIHandler)(nil)
-	_ AISpeechHandler        = (*HostAIHandler)(nil)
-	_ AISpeechUsageHandler   = (*HostAIHandler)(nil)
+	_ AIHandler                  = (*HostAIHandler)(nil)
+	_ AIHandlerWithImageRefs     = (*HostAIHandler)(nil)
+	_ AIHandlerWithOptions       = (*HostAIHandler)(nil)
+	_ AIHandlerWithStreamOptions = (*HostAIHandler)(nil)
+	_ AIMediaHandler             = (*HostAIHandler)(nil)
+	_ AISpeechHandler            = (*HostAIHandler)(nil)
+	_ AISpeechUsageHandler       = (*HostAIHandler)(nil)
 )
 
 // HostAIRequest is the version 1 NDJSON request sent from AILANG to the host.
@@ -490,6 +491,19 @@ func (h *HostAIHandler) StepWithStream(model string, messages []ai.Message, tool
 	return h.stepOp("step_with_stream", model, messages, tools, cacheBreakpoints, "", onChunk)
 }
 
+// StepWithStreamOptions forwards AI.stepWithStreamOptions / AI.stepWithStreamOptionsRecorded.
+func (h *HostAIHandler) StepWithStreamOptions(model string, messages []ai.Message, tools []ai.ToolSchema, cacheBreakpoints []ai.CacheBreakpoint, opts ai.StepOptions, onChunk func(ai.StreamChunk)) (*ai.Response, error) {
+	optionsJSON := ""
+	if opts != (ai.StepOptions{}) {
+		b, err := json.Marshal(opts)
+		if err != nil {
+			return nil, ai.NewAIError(ai.CodeInternal, fmt.Sprintf("ai-host step_with_stream_options: marshal options: %v", err), false)
+		}
+		optionsJSON = string(b)
+	}
+	return h.stepOp("step_with_stream_options", model, messages, tools, cacheBreakpoints, optionsJSON, onChunk)
+}
+
 func (h *HostAIHandler) stepOp(op, model string, messages []ai.Message, tools []ai.ToolSchema, breakpoints []ai.CacheBreakpoint, options string, onChunk func(ai.StreamChunk)) (*ai.Response, error) {
 	effModel := model
 	if effModel == "" {
@@ -523,6 +537,7 @@ func (h *HostAIHandler) stepOp(op, model string, messages []ai.Message, tools []
 		onChunk(ai.StreamUsage{
 			InputTokens:              out.InputTokens,
 			OutputTokens:             out.OutputTokens,
+			ReasoningTokens:          out.ReasonTokens,
 			CacheReadInputTokens:     out.CacheReadInputTokens,
 			CacheCreationInputTokens: out.CacheCreationInputTokens,
 		})
@@ -587,6 +602,7 @@ func (h *HostAIHandler) roundTrip(req HostAIRequest, onChunk func(ai.StreamChunk
 					onChunk(ai.StreamUsage{
 						InputTokens:              wire.TokensIn,
 						OutputTokens:             wire.TokensOut,
+						ReasoningTokens:          wire.ReasonTokens,
 						CacheReadInputTokens:     wire.CacheReadInputTokens,
 						CacheCreationInputTokens: wire.CacheCreationInputTokens,
 					})

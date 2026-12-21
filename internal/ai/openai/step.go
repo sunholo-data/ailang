@@ -313,10 +313,17 @@ type ChatStepRespMessage struct {
 
 // ChatStepUsage is the token-usage block.
 type ChatStepUsage struct {
-	PromptTokens        int                       `json:"prompt_tokens"`
-	CompletionTokens    int                       `json:"completion_tokens"`
-	TotalTokens         int                       `json:"total_tokens"`
-	PromptTokensDetails *ChatStepPromptTokDetails `json:"prompt_tokens_details,omitempty"`
+	PromptTokens            int                           `json:"prompt_tokens"`
+	CompletionTokens        int                           `json:"completion_tokens"`
+	TotalTokens             int                           `json:"total_tokens"`
+	PromptTokensDetails     *ChatStepPromptTokDetails     `json:"prompt_tokens_details,omitempty"`
+	CompletionTokensDetails *ChatStepCompletionTokDetails `json:"completion_tokens_details,omitempty"`
+}
+
+// ChatStepCompletionTokDetails carries OpenAI/OpenRouter reasoning-token
+// breakdown (reasoning_tokens, included in completion_tokens on the wire).
+type ChatStepCompletionTokDetails struct {
+	ReasoningTokens int `json:"reasoning_tokens"`
 }
 
 // ChatStepPromptTokDetails carries OpenAI's prompt-cache breakdown
@@ -645,12 +652,19 @@ func parseChatStepResponse(body []byte, requestedModel string) (*ai.Response, re
 	if usage.PromptTokensDetails != nil {
 		cacheRead = usage.PromptTokensDetails.CachedTokens
 	}
+	outputTokens := usage.CompletionTokens
+	reasoningTokens := 0
+	if usage.CompletionTokensDetails != nil && usage.CompletionTokensDetails.ReasoningTokens > 0 {
+		reasoningTokens = usage.CompletionTokensDetails.ReasoningTokens
+		outputTokens = max(outputTokens-reasoningTokens, 0)
+	}
 	return &ai.Response{
 		Text:                 text,
 		Reasoning:            reasoning,
 		InputTokens:          usage.PromptTokens,
-		OutputTokens:         usage.CompletionTokens,
+		OutputTokens:         outputTokens,
 		TotalTokens:          usage.TotalTokens,
+		ReasonTokens:         reasoningTokens,
 		CacheReadInputTokens: cacheRead,
 		Model:                model,
 		ToolCalls:            toolCalls,

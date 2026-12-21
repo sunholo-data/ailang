@@ -393,6 +393,7 @@ func dispatchAnthropicSSEEvent(
 			onChunk(ai.StreamUsage{
 				InputTokens:              out.InputTokens,
 				OutputTokens:             out.OutputTokens,
+				ReasoningTokens:          out.ReasonTokens,
 				CacheReadInputTokens:     out.CacheReadInputTokens,
 				CacheCreationInputTokens: out.CacheCreationInputTokens,
 			})

@@ -483,6 +483,11 @@ func (h *FixtureAIHandler) StepWithOptions(model string, messages []ai.Message, 
 	return h.Step(model, messages, tools)
 }
 
+// StepWithStreamOptions ignores per-call options when replaying text fixtures.
+func (h *FixtureAIHandler) StepWithStreamOptions(model string, messages []ai.Message, tools []ai.ToolSchema, cb []ai.CacheBreakpoint, _ ai.StepOptions, onChunk func(ai.StreamChunk)) (*ai.Response, error) {
+	return h.StepWithStream(model, messages, tools, cb, onChunk)
+}
+
 // StepWithStream replays Step and fires one ContentDelta + Usage.
 func (h *FixtureAIHandler) StepWithStream(model string, messages []ai.Message, tools []ai.ToolSchema, _ []ai.CacheBreakpoint, onChunk func(ai.StreamChunk)) (*ai.Response, error) {
 	resp, err := h.Step(model, messages, tools)
@@ -496,6 +501,7 @@ func (h *FixtureAIHandler) StepWithStream(model string, messages []ai.Message, t
 		onChunk(ai.StreamUsage{
 			InputTokens:              resp.InputTokens,
 			OutputTokens:             resp.OutputTokens,
+			ReasoningTokens:          resp.ReasonTokens,
 			CacheReadInputTokens:     resp.CacheReadInputTokens,
 			CacheCreationInputTokens: resp.CacheCreationInputTokens,
 		})

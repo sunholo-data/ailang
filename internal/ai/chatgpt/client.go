@@ -301,6 +301,7 @@ func parseStream(r io.Reader, model string, onChunk func(ai.StreamChunk)) (*ai.R
 					out.CacheReadInputTokens = u.InputTokensDetails.CachedTokens
 					if onChunk != nil {
 						onChunk(ai.StreamUsage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens,
+							ReasoningTokens:      u.OutputTokensDetails.ReasoningTokens,
 							CacheReadInputTokens: u.InputTokensDetails.CachedTokens})
 					}
 				}

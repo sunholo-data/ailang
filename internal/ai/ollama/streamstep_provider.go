@@ -40,6 +40,7 @@ func (c *Client) StreamStep(ctx context.Context, req *ai.Request, onChunk func(a
 	onChunk(ai.StreamUsage{
 		InputTokens:              resp.InputTokens,
 		OutputTokens:             resp.OutputTokens,
+		ReasoningTokens:          resp.ReasonTokens,
 		CacheReadInputTokens:     resp.CacheReadInputTokens,
 		CacheCreationInputTokens: resp.CacheCreationInputTokens,
 	})

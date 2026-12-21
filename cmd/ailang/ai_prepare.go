@@ -25,6 +25,10 @@ func prepareRunAIHandler(effCtx *effects.EffContext, cfg aiSetup, routing *ai.AI
 	if err := cfg.validateReasoningEffort(); err != nil {
 		return err
 	}
+	routes, err := parseAIRoutes(cfg.Routes)
+	if err != nil {
+		return err
+	}
 	httpTimeout, err := cfg.resolveTimeout()
 	if err != nil {
 		return err
@@ -64,7 +68,15 @@ func prepareRunAIHandler(effCtx *effects.EffContext, cfg aiSetup, routing *ai.AI
 			return fmt.Errorf("--ai-key-file path: %w", err)
 		}
 	}
-	frozen := factory.FreezeConfiguration(binding.keyEnv)
+	frozenVars := []string{binding.keyEnv}
+	if binding.models != nil {
+		for _, r := range routes {
+			if row, err := binding.models.GetModel(r.Model); err == nil && row.EnvVar != "" {
+				frozenVars = append(frozenVars, row.EnvVar)
+			}
+		}
+	}
+	frozen := factory.FreezeConfiguration(frozenVars...)
 	opts := []ai.HandlerOption{ai.WithAttribution(openrouter.FrozenAttribution(attr))}
 	if routing != nil {
 		copy := *routing
@@ -83,19 +95,32 @@ func prepareRunAIHandler(effCtx *effects.EffContext, cfg aiSetup, routing *ai.AI
 	if cfg.ReasoningEffort != "" {
 		opts = append(opts, ai.WithReasoningEffort(cfg.ReasoningEffort))
 	}
-	prepared := preparedRunAI{binding: binding, path: path, noADC: cfg.NoADC, httpTimeout: httpTimeout, frozen: frozen, opts: opts}
+	prepared := preparedRunAI{
+		binding:         binding,
+		path:            path,
+		noADC:           cfg.NoADC,
+		httpTimeout:     httpTimeout,
+		frozen:          frozen,
+		opts:            opts,
+		routes:          routes,
+		reasoningEffort: cfg.ReasoningEffort,
+		explicitMax:     explicitMax,
+	}
 	effCtx.AI = effects.NewLazyAIContext(prepared.initialize)
 	effCtx.WithProviderLookup(snapshotNamedProviders())
 	return nil
 }
 
 type preparedRunAI struct {
-	binding     runAIBinding
-	path        string
-	noADC       bool
-	httpTimeout time.Duration
-	frozen      factory.Option
-	opts        []ai.HandlerOption
+	binding         runAIBinding
+	path            string
+	noADC           bool
+	httpTimeout     time.Duration
+	frozen          factory.Option
+	opts            []ai.HandlerOption
+	routes          []aiRouteSpec
+	reasoningEffort string
+	explicitMax     int
 }
 
 func (p preparedRunAI) initialize() (*effects.AIContext, error) {
@@ -122,7 +147,13 @@ func (p preparedRunAI) initialize() (*effects.AIContext, error) {
 	if err := readyForCalls(client, p.path != ""); err != nil {
 		return nil, err
 	}
-	return effects.NewAIContext(ai.NewHandler(client.Provider, p.binding.model, p.opts...)).WithModelResolver(p.binding.resolver), nil
+	aiCtx := effects.NewAIContext(ai.NewHandler(client.Provider, p.binding.model, p.opts...)).
+		WithPrimaryProvider(p.binding.provider).
+		WithModelResolver(p.binding.resolver)
+	if err := initAIRoutes(aiCtx, p.binding.provider, p.routes, p.binding.models, p.noADC, p.httpTimeout, p.frozen, p.reasoningEffort, p.explicitMax); err != nil {
+		return nil, lazyAuthError(err)
+	}
+	return aiCtx, nil
 }
 
 // Initialization auth failures now enter the operation's established error
@@ -141,6 +172,7 @@ type runAIBinding struct {
 	maxTokens               int
 	resolver                effects.ModelResolver
 	modelMaxTokens          func(string) int
+	models                  *modelreg.ModelsConfig
 	configDriven            ai.Provider
 }
 
@@ -211,6 +243,7 @@ func prepareRunAIBinding(modelName string) (runAIBinding, error) {
 		keyEnv:         keyEnv,
 		resolver:       resolver,
 		modelMaxTokens: frozenModelMaxTokens(models),
+		models:         models,
 		configDriven:   cd,
 	}, nil
 }

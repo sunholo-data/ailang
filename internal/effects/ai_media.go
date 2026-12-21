@@ -29,10 +29,17 @@ func (c *AIContext) CallMediaResult(prompt string, media []ai.MediaPart, options
 	if c.handler == nil {
 		return nil, ErrNoAIHandler
 	}
-	mh, ok := c.handler.(AIMediaHandler)
+	handler := c.handler
+	if opts, err := ai.ParseMediaCallOptions(options); err == nil && opts.Model != "" {
+		handler, options, err = c.resolveOptionsModelRoute(opts.Model, options)
+		if err != nil {
+			return nil, err
+		}
+	}
+	mh, ok := handler.(AIMediaHandler)
 	if !ok {
 		return nil, ai.NewAIError(ai.CodeCapabilityNotSupported,
-			fmt.Sprintf("callMediaResult: the configured AI handler (%T) does not support typed media calls", c.handler), false)
+			fmt.Sprintf("callMediaResult: the configured AI handler (%T) does not support typed media calls", handler), false)
 	}
 	return mh.CallMediaResult(prompt, media, options)
 }

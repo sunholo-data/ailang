@@ -38,10 +38,17 @@ func (c *AIContext) CallSpeech(text, voice, style, options string) ([]byte, erro
 	if c.handler == nil {
 		return nil, ErrNoAIHandler
 	}
-	sh, ok := c.handler.(AISpeechHandler)
+	handler := c.handler
+	if opts, err := ai.ParseSpeechOptions(options); err == nil && opts.Model != "" {
+		handler, options, err = c.resolveOptionsModelRoute(opts.Model, options)
+		if err != nil {
+			return nil, err
+		}
+	}
+	sh, ok := handler.(AISpeechHandler)
 	if !ok {
 		return nil, ai.NewAIError(ai.CodeCapabilityNotSupported,
-			fmt.Sprintf("callSpeech: the configured AI handler (%T) does not support text-to-speech", c.handler), false)
+			fmt.Sprintf("callSpeech: the configured AI handler (%T) does not support text-to-speech", handler), false)
 	}
 	return sh.CallSpeech(text, voice, style, options)
 }
@@ -61,7 +68,18 @@ func (c *AIContext) CallSpeechWithUsage(text, voice, style, options string) (*ai
 		return nil, ErrNoAIHandler
 	}
 	opts, optErr := ai.ParseSpeechOptions(options)
-	if suh, ok := c.handler.(AISpeechUsageHandler); ok {
+	handler := c.handler
+	if optErr == nil && opts.Model != "" {
+		var routeErr error
+		handler, options, routeErr = c.resolveOptionsModelRoute(opts.Model, options)
+		if routeErr != nil {
+			return nil, routeErr
+		}
+		if updated, uErr := ai.ParseSpeechOptions(options); uErr == nil {
+			opts = updated
+		}
+	}
+	if suh, ok := handler.(AISpeechUsageHandler); ok {
 		res, err := suh.CallSpeechWithUsage(text, voice, style, options)
 		if err != nil {
 			return nil, err
@@ -77,10 +95,10 @@ func (c *AIContext) CallSpeechWithUsage(text, voice, style, options string) (*ai
 		}
 		return res, nil
 	}
-	sh, ok := c.handler.(AISpeechHandler)
+	sh, ok := handler.(AISpeechHandler)
 	if !ok {
 		return nil, ai.NewAIError(ai.CodeCapabilityNotSupported,
-			fmt.Sprintf("callSpeechWithUsage: the configured AI handler (%T) does not support text-to-speech", c.handler), false)
+			fmt.Sprintf("callSpeechWithUsage: the configured AI handler (%T) does not support text-to-speech", handler), false)
 	}
 	pcm, err := sh.CallSpeech(text, voice, style, options)
 	if err != nil {

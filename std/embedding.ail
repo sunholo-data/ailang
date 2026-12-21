@@ -142,3 +142,20 @@ export pure func encodeF64LE(v: [float]) -> bytes = _vec_encode_f64le(v)
 
 -- decodeF64LE: inverse of encodeF64LE.
 export pure func decodeF64LE(b: bytes) -> Result[[float], string] = _vec_decode_f64le(b)
+
+-- ============================================================================
+-- Result-returning Ollama embedding calls (#1798)
+-- ============================================================================
+
+-- Structural match to std/ai.AIError: { code, message, retryable }.
+export type EmbedError = { code: string, message: string, retryable: bool }
+
+-- ollamaEmbedResult: Result-returning variant of _ollama_embed.
+-- Returns Err(EmbedError) instead of crashing when Ollama is unavailable.
+export func ollamaEmbedResult(model: string, text: string) -> Result[[float], EmbedError] ! {IO} =
+  _ollama_embed_result(model, text)
+
+-- ollamaEmbedMediaResult: Result-returning variant of _ollama_embed_media.
+-- Returns Err(EmbedError) on empty inputs or when Ollama is unavailable.
+export func ollamaEmbedMediaResult(model: string, text: string, image: bytes, audio: bytes) -> Result[[float], EmbedError] ! {IO} =
+  _ollama_embed_media_result(model, text, image, audio)
