@@ -12,17 +12,17 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/approvaltoken"
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/coordinator"
-	"github.com/sunholo-data/ailang/internal/messaging"
-	"github.com/sunholo-data/ailang/internal/observatory"
+	"github.com/sunholo-data/ailang/internal/ops/approvaltoken"
+	"github.com/sunholo-data/ailang/internal/ops/coordinator"
+	"github.com/sunholo-data/ailang/internal/ops/messaging"
+	"github.com/sunholo-data/ailang/internal/ops/observatory"
+	"github.com/sunholo-data/ailang/internal/ops/pubsub"
+	"github.com/sunholo-data/ailang/internal/ops/server"
+	"github.com/sunholo-data/ailang/internal/ops/storage"
 	"github.com/sunholo-data/ailang/internal/platform/originpolicy"
 	otelplatform "github.com/sunholo-data/ailang/internal/platform/otel"
-	"github.com/sunholo-data/ailang/internal/pubsub"
-	"github.com/sunholo-data/ailang/internal/server"
 	"github.com/sunholo-data/ailang/internal/statedir"
-	"github.com/sunholo-data/ailang/internal/storage"
 )
 
 func serverCommand(args []string) error {

@@ -141,9 +141,9 @@ func importNames(f *ast.File) map[string]string {
 			names[local] = "exec"
 		case "os":
 			names[local] = "os"
-		case "github.com/sunholo-data/ailang/internal/messaging":
+		case "github.com/sunholo-data/ailang/internal/ops/messaging":
 			names[local] = "messaging"
-		case "github.com/sunholo-data/ailang/internal/pubsub":
+		case "github.com/sunholo-data/ailang/internal/ops/pubsub":
 			names[local] = "pubsub"
 		}
 	}
@@ -219,8 +219,8 @@ import (
 	"net/http"
 	gexec "os/exec"
 	"os"
-	"github.com/sunholo-data/ailang/internal/messaging"
-	"github.com/sunholo-data/ailang/internal/pubsub"
+	"github.com/sunholo-data/ailang/internal/ops/messaging"
+	"github.com/sunholo-data/ailang/internal/ops/pubsub"
 )
 func a() { http.Get("x"); _ = http.DefaultClient; _ = &http.Client{} }
 func b() { gexec.Command("git", "clone"); os.UserHomeDir() }

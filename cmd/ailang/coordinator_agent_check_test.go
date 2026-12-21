@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/coordinator"
+	"github.com/sunholo-data/ailang/internal/ops/coordinator"
 )
 
 // Each case here is a failure that actually happened while adding one agent on

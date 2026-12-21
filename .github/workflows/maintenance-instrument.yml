@@ -2,8 +2,8 @@ name: Maintenance instrument
 on:
   pull_request:
     paths:
-      - 'internal/eval_harness/**'
-      - 'internal/executor/**'
+      - 'internal/ops/eval_harness/**'
+      - 'internal/ops/executor/**'
       - 'tools/pi-extensions/maintenance*'
       - 'tools/pi-extensions/sandbox/**'
       - 'cmd/ailang/eval_suite*'

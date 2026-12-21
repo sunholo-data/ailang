@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/sunholo-data/ailang/internal/mission"
+	"github.com/sunholo-data/ailang/internal/ops/mission"
 )
 
 func missionRotateLog(args []string) error {

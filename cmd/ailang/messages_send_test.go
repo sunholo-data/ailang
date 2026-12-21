@@ -13,7 +13,7 @@ import (
 	"testing"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/messaging"
+	"github.com/sunholo-data/ailang/internal/ops/messaging"
 	"github.com/sunholo-data/ailang/internal/testutil"
 )
 

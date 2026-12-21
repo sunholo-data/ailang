@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/mission"
-	"github.com/sunholo-data/ailang/internal/mission/quorum"
+	"github.com/sunholo-data/ailang/internal/ops/mission"
+	"github.com/sunholo-data/ailang/internal/ops/mission/quorum"
 )
 
 // The OpenAI quorum seat runs on the ChatGPT subscription through `codex exec`

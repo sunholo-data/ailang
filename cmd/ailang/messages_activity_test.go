@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/messaging"
+	"github.com/sunholo-data/ailang/internal/ops/messaging"
 )
 
 func msg(created time.Time, inbox, from, mtype, status, payload string) messaging.InboxMessage {

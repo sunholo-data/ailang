@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/executor"
+	"github.com/sunholo-data/ailang/internal/ops/executor"
 )
 
 // The container verifies what the dispatcher chose (2026-09-05).

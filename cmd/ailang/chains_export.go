@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/sunholo-data/ailang/internal/observatory"
+	"github.com/sunholo-data/ailang/internal/ops/observatory"
 )
 
 // chainExport is the full JSON export structure

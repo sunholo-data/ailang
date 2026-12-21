@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/executor"
+	"github.com/sunholo-data/ailang/internal/ops/executor"
 	"github.com/sunholo-data/ailang/internal/testutil"
 )
 

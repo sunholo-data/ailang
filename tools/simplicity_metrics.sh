@@ -63,12 +63,13 @@ LANGUAGE_ROOTS="internal/pipeline internal/eval internal/effects internal/builti
 LEAK_ROOTS="github.com/mattn/go-sqlite3 go.opentelemetry.io/otel/sdk go.opentelemetry.io/otel/exporters github.com/GoogleCloudPlatform/opentelemetry-operations-go google.golang.org/grpc github.com/gorilla/websocket cloud.google.com/go/firestore cloud.google.com/go/pubsub cloud.google.com/go/storage cloud.google.com/go/trace"
 # Platform packages the language closure must not reach. internal/ai, secrets,
 # mcp_client and auth/gcp measured clean and are part of the language (the AI
-# effect is a language feature). internal/platform/* is where the seams live.
-PLATFORM_PKGS="internal/platform internal/coordinator internal/observatory internal/storage internal/executor internal/eval_harness internal/messaging"
-# Internal-tier (D-64) packages and message-plane packages (D2=b: ops side).
+# effect is a language feature). internal/platform/* is where the seams live;
+# internal/ops holds the consolidated D-64 Internal tier + message plane (M3).
+PLATFORM_PKGS="internal/platform internal/ops"
+# Internal-tier (D-64) packages collapsed to the single prefix internal/ops (M3).
 # Shared with internal/diag/closure_test.go (TestLanguageBinaryIsALeaf).
-INTERNAL_TIER_PKGS="internal/coordinator internal/observatory internal/executor internal/eval_harness internal/eval_analysis internal/eval_analyzer internal/bestof internal/mission internal/server internal/daemon internal/claudegateway internal/claudehistory internal/creditbudget internal/credentiallease internal/riggate internal/riglock internal/accessapproval internal/dispatch/cloudrun internal/microrag internal/policytool internal/notify internal/astedit internal/browser internal/websocket internal/approvaltoken internal/feedbackgate"
-MESSAGE_PLANE_PKGS="internal/messaging internal/pubsub internal/storage internal/feedback"
+INTERNAL_TIER_PKGS="internal/ops"
+MESSAGE_PLANE_PKGS="internal/ops/messaging internal/ops/pubsub internal/ops/storage internal/ops/feedback"
 # Internal-tier cmd/ailang non-test file prefixes (stability.md tiers + D2=b messages).
 CMD_INTERNAL_RE='^(coordinator|eval|mission|chains|observatory|dashboard|trace|server|serve\.go|serve_|ast_|builtins|cache|debug|devtools|disasm|doctor|ext_registry|microrag|pi_|pi\.go|policy|select|access|budget|credit|daemon|design|exec|models|rig|storage|workspaces|browser|plane_label|memory_|messages\.go|messages_|ops_)'
 

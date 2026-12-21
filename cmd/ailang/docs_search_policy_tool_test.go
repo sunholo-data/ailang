@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/policytool"
+	"github.com/sunholo-data/ailang/internal/ops/policytool"
 )
 
 // This host-Go boundary requires no restricted runtime/symlink fixture. In

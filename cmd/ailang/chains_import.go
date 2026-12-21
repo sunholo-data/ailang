@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/sunholo-data/ailang/internal/observatory"
+	"github.com/sunholo-data/ailang/internal/ops/observatory"
 )
 
 // chainsImportMotokoCommand imports a motoko run log into the observatory DB so the

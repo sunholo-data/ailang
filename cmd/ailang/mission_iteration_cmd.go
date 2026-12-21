@@ -17,12 +17,12 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/sunholo-data/ailang/internal/coordinator"
-	"github.com/sunholo-data/ailang/internal/executor"
-	"github.com/sunholo-data/ailang/internal/mission"
-	"github.com/sunholo-data/ailang/internal/mission/dispatch"
-	"github.com/sunholo-data/ailang/internal/mission/iteration"
 	"github.com/sunholo-data/ailang/internal/modelreg"
+	"github.com/sunholo-data/ailang/internal/ops/coordinator"
+	"github.com/sunholo-data/ailang/internal/ops/executor"
+	"github.com/sunholo-data/ailang/internal/ops/mission"
+	"github.com/sunholo-data/ailang/internal/ops/mission/dispatch"
+	"github.com/sunholo-data/ailang/internal/ops/mission/iteration"
 )
 
 type missionIterationExitError struct {

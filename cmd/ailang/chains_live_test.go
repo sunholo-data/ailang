@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/observatory"
+	"github.com/sunholo-data/ailang/internal/ops/observatory"
 )
 
 // TestRenderLiveChain_FormatBasic seeds a chain with two stages (one

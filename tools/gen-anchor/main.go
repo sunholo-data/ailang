@@ -28,8 +28,8 @@ import (
 	"sort"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/eval_analysis"
-	"github.com/sunholo-data/ailang/internal/eval_harness"
+	"github.com/sunholo-data/ailang/internal/ops/eval_analysis"
+	"github.com/sunholo-data/ailang/internal/ops/eval_harness"
 )
 
 // graderArtifact mirrors internal/eval_analysis/ratings_export.go
@@ -52,7 +52,7 @@ var harnessArtifact = map[string]bool{
 }
 
 func main() {
-	out := flag.String("out", "internal/eval_harness/anchor_v1.json", "output path")
+	out := flag.String("out", "internal/ops/eval_harness/anchor_v1.json", "output path")
 	directionOut := flag.String("direction-out", "", "also emit a direction panel (fixed release-measurement subset) to this path")
 	directionN := flag.Int("direction-n", 22, "direction panel size")
 	benchDir := flag.String("bench-dir", "benchmarks", "benchmark spec dir (for tier lookup)")

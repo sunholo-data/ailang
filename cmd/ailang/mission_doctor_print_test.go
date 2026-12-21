@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/mission"
+	"github.com/sunholo-data/ailang/internal/ops/mission"
 )
 
 func TestMissionDoctorPrint_ZeroFindingsByteIdentical(t *testing.T) {

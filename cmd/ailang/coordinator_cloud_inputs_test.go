@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/messaging"
+	"github.com/sunholo-data/ailang/internal/ops/messaging"
 )
 
 func runGit(t *testing.T, dir string, args ...string) string {

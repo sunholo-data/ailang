@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/messaging"
+	"github.com/sunholo-data/ailang/internal/ops/messaging"
 )
 
 // M-COORDINATOR-EXECUTION-TRUST M4, part 2 — the fleet activity view.

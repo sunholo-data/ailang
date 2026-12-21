@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/coordinator"
+	"github.com/sunholo-data/ailang/internal/ops/coordinator"
 )
 
 // evaluatedAuthority is the strictest GRANTED authority: it covers a row only

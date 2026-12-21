@@ -5,7 +5,7 @@ package main
 import (
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/eval_harness"
+	"github.com/sunholo-data/ailang/internal/ops/eval_harness"
 )
 
 func TestEstimateRunCostUSDWithMeans_HandComputed(t *testing.T) {

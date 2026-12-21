@@ -9,7 +9,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/sunholo-data/ailang/internal/creditbudget"
+	"github.com/sunholo-data/ailang/internal/ops/creditbudget"
 )
 
 func creditIdentifier(id string) bool {

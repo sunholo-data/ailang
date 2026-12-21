@@ -9,10 +9,10 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/executor"
-	"github.com/sunholo-data/ailang/internal/executor/agy"
-	"github.com/sunholo-data/ailang/internal/mission"
-	storefs "github.com/sunholo-data/ailang/internal/storage/firestore"
+	"github.com/sunholo-data/ailang/internal/ops/executor"
+	"github.com/sunholo-data/ailang/internal/ops/executor/agy"
+	"github.com/sunholo-data/ailang/internal/ops/mission"
+	storefs "github.com/sunholo-data/ailang/internal/ops/storage/firestore"
 )
 
 // Cloud admission rations (M-AGY-CLOUD §4, widened 2026-11-25 to every subscription lane).

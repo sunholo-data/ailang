@@ -10,7 +10,7 @@ import (
 	"os"
 	"sort"
 
-	"github.com/sunholo-data/ailang/internal/messaging"
+	"github.com/sunholo-data/ailang/internal/ops/messaging"
 )
 
 // CRUD operations for messages: list, ack, unack, read

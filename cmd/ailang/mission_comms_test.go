@@ -3,7 +3,7 @@
 package main
 
 import (
-	"github.com/sunholo-data/ailang/internal/mission/comms"
+	"github.com/sunholo-data/ailang/internal/ops/mission/comms"
 	"os"
 	"path/filepath"
 	"strings"

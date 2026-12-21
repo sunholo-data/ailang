@@ -9,8 +9,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/sunholo-data/ailang/internal/messaging"
-	"github.com/sunholo-data/ailang/internal/mission/comms"
+	"github.com/sunholo-data/ailang/internal/ops/messaging"
+	"github.com/sunholo-data/ailang/internal/ops/mission/comms"
 )
 
 // `ailang mission` — the mission↔human GitHub channel, moved off the shell.

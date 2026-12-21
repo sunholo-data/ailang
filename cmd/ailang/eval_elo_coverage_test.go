@@ -4,10 +4,10 @@ package main
 
 import (
 	"fmt"
-	"github.com/sunholo-data/ailang/internal/eval_harness"
+	"github.com/sunholo-data/ailang/internal/ops/eval_harness"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/eval_analysis"
+	"github.com/sunholo-data/ailang/internal/ops/eval_analysis"
 )
 
 // TestBuildELOModeReport_CoverageGating verifies the M-EVAL-VALIDITY-DISCIPLINE

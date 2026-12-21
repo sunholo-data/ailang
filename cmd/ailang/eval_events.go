@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/messaging"
+	"github.com/sunholo-data/ailang/internal/ops/messaging"
 	"go.opentelemetry.io/otel/attribute"
 )
 

@@ -5,7 +5,7 @@ package main
 import (
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/mission"
+	"github.com/sunholo-data/ailang/internal/ops/mission"
 )
 
 // D-FLEET-28: the quorum's Anthropic seat refuses only on a MEASURED refusal and runs

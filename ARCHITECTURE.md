@@ -167,7 +167,7 @@ behavioral dependency on the evaluator. If `embed` ever re-exports its own
 `Value` alias, `eval` should be added back to the deny-list.
 
 <!-- BEGIN GENERATED: language closure (scripts/gen_architecture_closure.sh) -->
-### Language closure (generated 2026-12-21 @ b4b7e7a57)
+### Language closure (generated 2026-12-21 @ d63b0e52f)
 
 What `ailang run / check / fmt / prompt / repl` link, measured with `go list -deps`
 over the language roots. **65** of the internal packages are in the closure; the
@@ -247,7 +247,7 @@ are banked by `make simplicity-metrics`. Regenerate this section with
 - `internal/vm`
 
 **Must never be reached from the roots** — platform packages:
-`internal/platform` `internal/coordinator` `internal/observatory` `internal/storage` `internal/executor` `internal/eval_harness` `internal/messaging` 
+`internal/platform` `internal/ops` 
 
 — and third-party roots:
 `github.com/mattn/go-sqlite3` `go.opentelemetry.io/otel/sdk` `go.opentelemetry.io/otel/exporters` `github.com/GoogleCloudPlatform/opentelemetry-operations-go` `google.golang.org/grpc` `github.com/gorilla/websocket` `cloud.google.com/go/firestore` `cloud.google.com/go/pubsub` `cloud.google.com/go/storage` `cloud.google.com/go/trace` 

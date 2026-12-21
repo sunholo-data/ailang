@@ -14,12 +14,12 @@ import (
 	"syscall"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/daemon"
-	"github.com/sunholo-data/ailang/internal/messaging"
-	"github.com/sunholo-data/ailang/internal/notify"
-	"github.com/sunholo-data/ailang/internal/pubsub"
-	"github.com/sunholo-data/ailang/internal/storage"
-	firestore "github.com/sunholo-data/ailang/internal/storage/firestore"
+	"github.com/sunholo-data/ailang/internal/ops/daemon"
+	"github.com/sunholo-data/ailang/internal/ops/messaging"
+	"github.com/sunholo-data/ailang/internal/ops/notify"
+	"github.com/sunholo-data/ailang/internal/ops/pubsub"
+	"github.com/sunholo-data/ailang/internal/ops/storage"
+	firestore "github.com/sunholo-data/ailang/internal/ops/storage/firestore"
 )
 
 // daemonCommand is the entry point for `ailang daemon ...`. Subcommands:

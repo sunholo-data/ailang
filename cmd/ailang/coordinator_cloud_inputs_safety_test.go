@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/messaging"
+	"github.com/sunholo-data/ailang/internal/ops/messaging"
 )
 
 func TestTaskInputsBatchCollisionsAndCancellation(t *testing.T) {

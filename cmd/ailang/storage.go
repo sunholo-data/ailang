@@ -9,8 +9,8 @@ import (
 	"os"
 
 	"github.com/sunholo-data/ailang/internal/config"
+	"github.com/sunholo-data/ailang/internal/ops/storage"
 	"github.com/sunholo-data/ailang/internal/statedir"
-	"github.com/sunholo-data/ailang/internal/storage"
 )
 
 // `ailang storage` is the storage plane's REPORT. It used to also carry the

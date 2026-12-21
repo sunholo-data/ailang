@@ -18,8 +18,8 @@ import (
 	"github.com/sunholo-data/ailang/internal/modelreg"
 	"path/filepath"
 
-	"github.com/sunholo-data/ailang/internal/eval_analysis"
-	"github.com/sunholo-data/ailang/internal/eval_harness"
+	"github.com/sunholo-data/ailang/internal/ops/eval_analysis"
+	"github.com/sunholo-data/ailang/internal/ops/eval_harness"
 )
 
 // Flat fallback used when a benchmark has no historical token data at all.

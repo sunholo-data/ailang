@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	storefs "github.com/sunholo-data/ailang/internal/storage/firestore"
+	storefs "github.com/sunholo-data/ailang/internal/ops/storage/firestore"
 )
 
 type fakeOverrideStore struct {

@@ -22,8 +22,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/eval_harness"
-	"github.com/sunholo-data/ailang/internal/observatory"
+	"github.com/sunholo-data/ailang/internal/ops/eval_harness"
+	"github.com/sunholo-data/ailang/internal/ops/observatory"
 
 	_ "github.com/mattn/go-sqlite3"
 )

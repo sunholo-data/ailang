@@ -22,7 +22,7 @@ check() {  # mission path want(allow|refuse)
   [ "$got" = "$3" ] || fail "verdict MISSION_NAME='$1' $2: got $got want $3"
 }
 check v1 tools/launchd/mission-control.sh refuse
-check docs internal/mission/ticket.go refuse
+check docs internal/ops/mission/ticket.go refuse
 check motoko .claude/skills/mission-control/SKILL.md refuse
 check v1 .claude/skills/sprint-executor/SKILL.md refuse
 check v1 missions/v1.toml refuse
@@ -40,7 +40,7 @@ check v1 design_docs/fleet-mission.md refuse
 check docs design_docs/fleet-mission-log.md refuse
 check fleet .github/workflows/ci.yml refuse
 check fleet go.mod refuse
-check fleet internal/server/api.go refuse
+check fleet internal/ops/server/api.go refuse
 check fleet cmd/ailang/main.go refuse
 check fleet changelogs/v0.32-current.md allow
 check fleet design_docs/planned/m-harness-mission-loop.md allow

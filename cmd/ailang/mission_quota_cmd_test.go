@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/mission"
+	"github.com/sunholo-data/ailang/internal/ops/mission"
 )
 
 func TestMissionQuotaMissingCodexBlocksWithoutLedger(t *testing.T) {

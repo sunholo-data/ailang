@@ -6,7 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/sunholo-data/ailang/internal/executor/codex"
+	"github.com/sunholo-data/ailang/internal/ops/executor/codex"
 	"os"
 	"path/filepath"
 	"strings"

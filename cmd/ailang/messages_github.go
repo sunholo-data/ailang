@@ -10,7 +10,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/sunholo-data/ailang/internal/messaging"
+	"github.com/sunholo-data/ailang/internal/ops/messaging"
 	otelplatform "github.com/sunholo-data/ailang/internal/platform/otel"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"

@@ -5,7 +5,7 @@ package main
 import (
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/messaging"
+	"github.com/sunholo-data/ailang/internal/ops/messaging"
 )
 
 func sigInfo(hash string, sigs ...string) messaging.PackageVersionInfo {

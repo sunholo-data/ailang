@@ -12,7 +12,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/sunholo-data/ailang/internal/accessapproval"
+	"github.com/sunholo-data/ailang/internal/ops/accessapproval"
 )
 
 // This machine protocol must never probe unrelated databases or print startup

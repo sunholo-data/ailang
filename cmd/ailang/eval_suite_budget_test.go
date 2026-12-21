@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/eval_harness"
+	"github.com/sunholo-data/ailang/internal/ops/eval_harness"
 )
 
 // TestBudgetTracker_StubbedCostStream simulates a run's cost stream crossing

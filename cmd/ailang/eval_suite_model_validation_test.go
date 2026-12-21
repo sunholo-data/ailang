@@ -5,7 +5,7 @@ package main
 import (
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/eval_harness"
+	"github.com/sunholo-data/ailang/internal/ops/eval_harness"
 )
 
 // The incident this guards, measured on the prod plane 2026-09-17 23:55:09:

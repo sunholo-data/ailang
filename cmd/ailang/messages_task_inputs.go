@@ -4,7 +4,7 @@ package main
 
 import (
 	"fmt"
-	"github.com/sunholo-data/ailang/internal/messaging"
+	"github.com/sunholo-data/ailang/internal/ops/messaging"
 	"os"
 )
 

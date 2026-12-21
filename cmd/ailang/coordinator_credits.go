@@ -19,7 +19,7 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/creditbudget"
+	"github.com/sunholo-data/ailang/internal/ops/creditbudget"
 	"google.golang.org/api/idtoken"
 	"google.golang.org/api/impersonate"
 )

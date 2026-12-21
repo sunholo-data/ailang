@@ -442,7 +442,7 @@ test-stdlib-ail: build ## Run the .ail test suites + run-fixtures under tests/st
 # `go test ./...`; this target exists as a hand-run entry point. Do not delete it
 # as unused.
 test-mission-registry: ## Run mission-registry tests (schema, renderer, doctor; live gates skip off-rig)
-	@go test ./internal/mission/...
+	@go test ./internal/ops/mission/...
 
 # M-V1-SIMPLIFY-S1 M1: the language inner loop. Lexer → VM plus stdlib and the
 # formatter, nothing platform-shaped. Target: under 15s wall. `make test` is the

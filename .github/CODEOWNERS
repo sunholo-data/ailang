@@ -33,10 +33,10 @@
 # ---------------------------------------------------------------------------
 # dashboard / apps — services + UI
 # ---------------------------------------------------------------------------
-/internal/server/       @ailang/dashboard
-/internal/coordinator/  @ailang/dashboard
-/internal/observatory/  @ailang/dashboard
-/internal/messaging/    @ailang/dashboard
+/internal/ops/server/       @ailang/dashboard
+/internal/ops/coordinator/  @ailang/dashboard
+/internal/ops/observatory/  @ailang/dashboard
+/internal/ops/messaging/    @ailang/dashboard
 
 # ---------------------------------------------------------------------------
 # bridge — the sanctioned dashboard -> compiler path; both teams review

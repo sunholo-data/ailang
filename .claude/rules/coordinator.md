@@ -1,8 +1,8 @@
 ---
 paths:
-  - "internal/coordinator/**"
-  - "internal/executor/**"
-  - "internal/server/**"
+  - "internal/ops/coordinator/**"
+  - "internal/ops/executor/**"
+  - "internal/ops/server/**"
   - "cmd/ailang/coordinator*"
 ---
 
@@ -28,15 +28,15 @@ Setup and details: [docs/internal/runbooks/coordinator-workers.md](../../docs/in
 Claude, Codex, motoko, opencode, pi (CLI-subprocess), and managed_agents (HTTP/SSE) follow one
 uniform contract. A conforming package is auto-discovered by both coordinator and eval harness
 with zero changes to either — only a blank import in
-`internal/coordinator/provider_executor.go` and an `agent_cli` string in
-`internal/eval_harness/models.yml`. **Full contract:**
+`internal/ops/coordinator/provider_executor.go` and an `agent_cli` string in
+`internal/modelreg/models.yml`. **Full contract:**
 [`docs/internal/EXECUTOR_SHAPE.md`](../../docs/internal/EXECUTOR_SHAPE.md).
 
 - `agent_cli: "gemini"` is rejected at config load (Gemini CLI retired v0.22.0; use
   `managed_agents`). Standard-mode gemini calls go through `internal/ai/gemini`, not an executor.
 - Executors running in a remote sandbox without shared filesystem access must advertise
   `executor.CapRemoteSandbox`; the eval harness then bridges solution files via
-  `internal/eval_harness/managed_agents_bridge.go`.
+  `internal/ops/eval_harness/managed_agents_bridge.go`.
 
 ## Auditing Agent Work
 

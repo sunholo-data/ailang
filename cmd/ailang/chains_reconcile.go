@@ -9,7 +9,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/observatory"
+	"github.com/sunholo-data/ailang/internal/ops/observatory"
 )
 
 // `ailang chains reconcile` — close chains that can never progress

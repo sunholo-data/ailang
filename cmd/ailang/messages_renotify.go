@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/sunholo-data/ailang/internal/messaging"
+	"github.com/sunholo-data/ailang/internal/ops/messaging"
 )
 
 // `ailang messages renotify <id>` — publish the Pub/Sub notification for a

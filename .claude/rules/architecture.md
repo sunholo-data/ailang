@@ -14,7 +14,7 @@ allow/deny table: [ARCHITECTURE.md](../../ARCHITECTURE.md#architecture-boundarie
 `internal/` is organized into logical layers. Know which one you're touching:
 
 - **core** (compiler/runtime): `internal/{parser,types,eval,core,elaborate,effects,builtins,lexer,ast,pipeline,runtime,link,iface}`
-- **dashboard/apps** (services; the dashboard is a headless API): `internal/{server,coordinator,observatory,messaging}`
+- **dashboard/apps** (services; the dashboard is a headless API): `internal/ops/{server,coordinator,observatory,messaging}`
 - **bridge**: `internal/embed` — the ONLY sanctioned path from dashboard → compiler.
 
 ## Never cross these import directions
@@ -36,4 +36,4 @@ Picking the wrong one is a recurring mistake — they are not interchangeable.
 | Package | Purpose | Use for |
 |---------|---------|---------|
 | `internal/ai/` | Text generation via HTTP APIs | Research, docs, Q&A, single-shot calls |
-| `internal/executor/` | Agentic coding with file editing | Bug fixes, features, refactoring |
+| `internal/ops/executor/` | Agentic coding with file editing | Bug fixes, features, refactoring |

@@ -18,13 +18,13 @@ import (
 	"github.com/sunholo-data/ailang/internal/ai"
 	"github.com/sunholo-data/ailang/internal/ai/factory"
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/coordinator"
-	"github.com/sunholo-data/ailang/internal/dispatch/cloudrun"
-	"github.com/sunholo-data/ailang/internal/feedbackgate"
+	"github.com/sunholo-data/ailang/internal/ops/coordinator"
+	"github.com/sunholo-data/ailang/internal/ops/dispatch/cloudrun"
+	"github.com/sunholo-data/ailang/internal/ops/feedbackgate"
+	"github.com/sunholo-data/ailang/internal/ops/pubsub"
+	"github.com/sunholo-data/ailang/internal/ops/storage"
+	fsstore "github.com/sunholo-data/ailang/internal/ops/storage/firestore"
 	otelplatform "github.com/sunholo-data/ailang/internal/platform/otel"
-	"github.com/sunholo-data/ailang/internal/pubsub"
-	"github.com/sunholo-data/ailang/internal/storage"
-	fsstore "github.com/sunholo-data/ailang/internal/storage/firestore"
 )
 
 func coordinatorStart(args []string) error {

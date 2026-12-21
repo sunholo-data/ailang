@@ -7,8 +7,8 @@ import (
 	"fmt"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/observatory"
-	"github.com/sunholo-data/ailang/internal/storage"
+	"github.com/sunholo-data/ailang/internal/ops/observatory"
+	"github.com/sunholo-data/ailang/internal/ops/storage"
 )
 
 var localOnlyChainsSurfaces = map[string]string{

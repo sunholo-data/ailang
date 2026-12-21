@@ -1,8 +1,8 @@
 ---
 paths:
-  - "internal/server/**"
-  - "internal/observatory/**"
-  - "internal/daemon/**"
+  - "internal/ops/server/**"
+  - "internal/ops/observatory/**"
+  - "internal/ops/daemon/**"
   - "cmd/ailang/server.go"
   - "cmd/ailang/observatory*.go"
   - "cmd/ailang/dashboard.go"
@@ -67,7 +67,7 @@ Both `ailang-dashboard` and `ailang-dev-dashboard` run with `AILANG_STORAGE=gcp`
 confirmation: prod rolled to a new revision on 2026-08-13 and all 190 spans survived, which
 in-container SQLite would not have.
 
-**Consequence that has already bitten once:** `internal/observatory/migrate_*.go` migrations run only
+**Consequence that has already bitten once:** `internal/ops/observatory/migrate_*.go` migrations run only
 from the SQLite paths (`store.go:61`, `backend_sqlite.go:32`). Firestore has **no migration hook**, so
 a schema/data migration written there repairs local and rig observatories and *silently does nothing*
 to dev or prod. `migrate_v18` was written and shipped on the assumption prod was SQLite; it isn't.
@@ -88,7 +88,7 @@ Two Firestore-specific traps that command hit, both absent from the SQLite path:
 
 OTLP/JSON carries `traceId`/`spanId` as hex, but `protojson` decodes `bytes` as base64 — the
 receiver stored corrupted 48-hex-char IDs while answering HTTP 200. Fixed by
-`normalizeOTLPJSONIDs` ([otlp_json_ids.go](../../internal/observatory/otlp_json_ids.go)) at all
+`normalizeOTLPJSONIDs` ([otlp_json_ids.go](../../internal/ops/observatory/otlp_json_ids.go)) at all
 JSON decode sites (malformed IDs now 400), and prod was fully repaired 2026-08-13 via
 `ailang observatory repair-ids --apply`. A stored trace ID longer than 32 hex chars is the
 symptom of an unfixed receiver.

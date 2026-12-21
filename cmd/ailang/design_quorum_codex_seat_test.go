@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/mission"
-	"github.com/sunholo-data/ailang/internal/mission/quorum"
+	"github.com/sunholo-data/ailang/internal/ops/mission"
+	"github.com/sunholo-data/ailang/internal/ops/mission/quorum"
 )
 
 func stubCodexSeat(t *testing.T, state string) *[]string {

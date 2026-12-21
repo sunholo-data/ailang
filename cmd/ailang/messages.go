@@ -11,10 +11,10 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/messaging"
+	"github.com/sunholo-data/ailang/internal/ops/messaging"
+	"github.com/sunholo-data/ailang/internal/ops/storage"
+	fsstore "github.com/sunholo-data/ailang/internal/ops/storage/firestore"
 	otelplatform "github.com/sunholo-data/ailang/internal/platform/otel"
-	"github.com/sunholo-data/ailang/internal/storage"
-	fsstore "github.com/sunholo-data/ailang/internal/storage/firestore"
 )
 
 // humanDuration supports human-friendly duration parsing including "d" for days.

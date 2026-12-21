@@ -23,9 +23,9 @@ import (
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/messaging"
-	"github.com/sunholo-data/ailang/internal/mission"
-	fsstore "github.com/sunholo-data/ailang/internal/storage/firestore"
+	"github.com/sunholo-data/ailang/internal/ops/messaging"
+	"github.com/sunholo-data/ailang/internal/ops/mission"
+	fsstore "github.com/sunholo-data/ailang/internal/ops/storage/firestore"
 )
 
 // ticketStore is the slice of the message store tickets need.
