@@ -45,7 +45,7 @@ This follows the same carve-outs as Rust 1.0 ("we reserve the right to fix compi
 
 | Area | Stable | Experimental | Internal | Source of truth |
 |------|-------:|-------------:|---------:|-----------------|
-| Stdlib modules | 17 | 32 | 3 | `std/STABILITY.toml` (module tiers) + `@experimental` (25 functions) → `.stdlib-golden/` |
+| Stdlib modules | 17 | 33 | 3 | `std/STABILITY.toml` (module tiers) + `@experimental` (25 functions) → `.stdlib-golden/` |
 | CLI commands | 19 | 28 | 46 | `cmd/ailang` dispatch table → [CLI Reference](/docs/reference/cli) |
 | Package surface | 12 | 10 | 1 | `internal/pkg` manifest + lockfile code |
 | Hosted MCP tools | 24 | 4 | 0 | `mcp_tools/`, `executor_tools/`, `executor_oauth/`, built-in `submit_feedback` |
@@ -91,7 +91,7 @@ Canonical syntax is defined by `ailang prompt` (`ailang prompt --version-active`
 | `std/datetime` | Pure date and time operations | 4 examples |
 | `std/set` | Immutable sets with deterministic order | ⚠ close call — newer (3 examples, 1 benchmark), but its surface mirrors `std/map` |
 
-### Experimental stdlib (32)
+### Experimental stdlib (33)
 
 | Module | Purpose | Why Experimental |
 |--------|---------|------------------|
@@ -107,6 +107,7 @@ Canonical syntax is defined by `ailang prompt` (`ailang prompt --version-active`
 | `std/crypto` | Cryptographic operations | ⚠ close call — security-sensitive, tiered conservatively |
 | `std/jwt` | JWT parsing and verification | ⚠ close call — security-sensitive |
 | `std/regex` | Linear-time (RE2) regex | RE2 subset; the `RegexMatch` record shape may change |
+| `std/jsonschema` | Pure JSON Schema Draft 2020-12 validator (`compile`, `validate`, `isValid`, `formatErrors`) | new in v1.2.0; Draft 2020-12 subset, depends on Experimental `std/regex` |
 | `std/xml` | XML parsing and querying | ⚠ close call — the format surface may change |
 | `std/yaml` | YAML to the `std/json` `Json` ADT | format surface; first-document-only semantics may widen |
 | `std/html` | HTML5 parsing | the format surface may change |
