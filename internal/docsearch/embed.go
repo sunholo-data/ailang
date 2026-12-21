@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/messaging"
+	"github.com/sunholo-data/ailang/internal/embedder"
 	"github.com/sunholo-data/ailang/internal/simhash"
 )
 
@@ -173,7 +173,7 @@ type scoredDoc struct {
 // results computed so far are returned (graceful degradation).
 func neuralSearchImpl(ctx context.Context, candidates []DocFrame, query string, corpus string, limit int, stats SearchStats) ([]SearchResult, SearchStats, error) {
 	// Load embedding config
-	cfg := messaging.LoadEmbedConfigFromEnv()
+	cfg := embedder.LoadEmbedConfigFromEnv()
 
 	// Check if embeddings are disabled
 	if cfg.Provider == "none" {
@@ -181,7 +181,7 @@ func neuralSearchImpl(ctx context.Context, candidates []DocFrame, query string, 
 	}
 
 	// Create embedder
-	embedder, err := messaging.NewOllamaEmbedder(cfg.Ollama)
+	embedder, err := embedder.NewOllamaEmbedder(cfg.Ollama)
 	if err != nil {
 		return nil, stats, fmt.Errorf("failed to create embedder: %w", err)
 	}
@@ -453,13 +453,13 @@ func WarmupCache(ctx context.Context, docsPath string, quiet bool) (*WarmupResul
 	}
 
 	// Load embedding config
-	cfg := messaging.LoadEmbedConfigFromEnv()
+	cfg := embedder.LoadEmbedConfigFromEnv()
 	if cfg.Provider == "none" {
 		return nil, fmt.Errorf("embeddings disabled (provider=none)")
 	}
 
 	// Create embedder
-	embedder, err := messaging.NewOllamaEmbedder(cfg.Ollama)
+	embedder, err := embedder.NewOllamaEmbedder(cfg.Ollama)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create embedder: %w", err)
 	}

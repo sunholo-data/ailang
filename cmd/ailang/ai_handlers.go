@@ -18,7 +18,6 @@ import (
 	"github.com/sunholo-data/ailang/internal/ai/factory"
 	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/effects"
-	"github.com/sunholo-data/ailang/internal/eval_harness"
 )
 
 // setupAIHandler configures the AI effect handler based on CLI flags.
@@ -102,7 +101,7 @@ func setupAIHandler(effCtx *effects.EffContext, cfg aiSetup, routingPolicy *ai.A
 	}
 
 	// Load models config to look up model details
-	if err := eval_harness.InitModelsConfig(); err != nil {
+	if err := modelreg.InitModelsConfig(); err != nil {
 		// Config not found - try to use model name directly with guessed provider
 		return setupAIHandlerDirectWithRoutes(effCtx, aiModel, routingPolicy, attr, 0, []aiAuth{auth}, cfg)
 	}
@@ -132,7 +131,7 @@ func setupAIHandler(effCtx *effects.EffContext, cfg aiSetup, routingPolicy *ai.A
 //
 // auth (at most one; tests omit it) carries the #1499 options from
 // aiSetup.resolveAuth; a key from --ai-key-file wins over the model's env_var.
-func setupAIHandlerFromConfig(effCtx *effects.EffContext, model *eval_harness.ModelConfig, aiModel string, routingPolicy *ai.AIRoutingPolicy, attr *ai.Attribution, auth ...aiAuth) error {
+func setupAIHandlerFromConfig(effCtx *effects.EffContext, model *modelreg.ModelConfig, aiModel string, routingPolicy *ai.AIRoutingPolicy, attr *ai.Attribution, auth ...aiAuth) error {
 	a := firstAuth(auth)
 	// Build handler options from model config
 	opts := []ai.HandlerOption{ai.WithModelMaxTokens(declaredMaxOutputTokens)}
@@ -232,7 +231,7 @@ func allowsCustomBaseURLPassthrough(boundProvider string) bool {
 func makeModelResolver(boundProvider string) effects.ModelResolver {
 	passthrough := allowsCustomBaseURLPassthrough(boundProvider)
 	return func(model string) (string, error) {
-		apiName, provider, err := eval_harness.ResolveModelName(model)
+		apiName, provider, err := modelreg.ResolveModelName(model)
 		if err != nil {
 			// Unknown to models.yml — assume it is already an api_name and let
 			// the provider be the final authority (preserves the pre-resolver
