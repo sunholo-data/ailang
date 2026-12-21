@@ -87,6 +87,8 @@ type Resolved struct {
 	MaxFSTransferBytes  int64
 	// DenyWrite: read-only patterns inside the root (fs_deny_write).
 	DenyWrite []string
+	// FSReadOnly: whole-filesystem read-only enforcement (fs_read_only).
+	FSReadOnly bool
 }
 
 // Restricted reports whether the run is in restricted mode.
@@ -264,6 +266,9 @@ func Resolve(p *Policy, digest string) (*Resolved, error) {
 			return nil, fmt.Errorf("fs_deny_write is set but FS is not in allowed_caps")
 		}
 	}
+	if p.FSReadOnly && !has("FS") {
+		return nil, fmt.Errorf("fs_read_only is set but FS is not in allowed_caps")
+	}
 
 	// Limits: timeout_ms is positive and bounded (D5); byte caps non-negative.
 	if p.TimeoutMs <= 0 {
@@ -323,6 +328,7 @@ func Resolve(p *Policy, digest string) (*Resolved, error) {
 	for _, pat := range p.FSDenyWrite {
 		r.DenyWrite = append(r.DenyWrite, strings.TrimSpace(pat))
 	}
+	r.FSReadOnly = p.FSReadOnly
 	if mode == ModeRestricted {
 		if r.MaxSourceBytes == 0 {
 			r.MaxSourceBytes = DefaultRestrictedMaxSourceBytes

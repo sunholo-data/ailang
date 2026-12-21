@@ -178,6 +178,10 @@ type EffEnv struct {
 	// relative to its root — a glob for one path or "<dir>/**" for a
 	// subtree. Mutating FS ops on a matching path fail E_FS_PROTECTED.
 	DenyWrite []string
+	// FSReadOnly (issue #2590, M1): when true, every mutating FS operation
+	// (including tar/zip writes) fails with E_FS_READ_ONLY before any syscall.
+	// Read and query operations remain allowed.
+	FSReadOnly bool
 }
 
 // ClockContext provides monotonic time for Clock effect
