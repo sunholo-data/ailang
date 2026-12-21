@@ -31,7 +31,7 @@ edition = "1"
 "sunholo/relativity" = "0.14.0"
 "sunholo/celestial"  = { version = "0.7.0", reason = "  additive minor  " }
 "sunholo/local_lib"  = { path = "../local_lib", reason = "local patch" }
-"sunholo/auth"       = { git = "https://github.com/sunholo-data/ailang-packages", subdir = "packages/auth", rev = "abc123def" }
+"sunholo/auth"       = { git = "https://example.invalid/acme/auth-repo", subdir = "packages/auth", rev = "abc123def" }
 `)
 		m, err := LoadManifest(dir)
 		if err != nil {
