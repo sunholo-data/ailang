@@ -29,8 +29,13 @@ COPY . .
 # which is how Dockerfile.registry-validator came to stamp
 # github.com/sunholo/ailang/... and silently do nothing, and how the
 # release-manager skill once documented -X main.Version.
+# M-PLATFORM-SPLIT M4: ship both binaries — language-only ailang (-tags ailang_lang)
+# for agent program runs and full ailang-ops for coordinator execute-job and
+# delegated ops commands (ailang pi, ailang messages, etc.).
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
-    go build -ldflags="-s -w -X github.com/sunholo-data/ailang/internal/version.Version=$(cat std/VERSION)" -o /ailang ./cmd/ailang/
+    go build -tags ailang_lang -ldflags="-s -w -X github.com/sunholo-data/ailang/internal/version.Version=$(cat std/VERSION)" -o /ailang ./cmd/ailang/ && \
+    CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+    go build -ldflags="-s -w -X github.com/sunholo-data/ailang/internal/version.Version=$(cat std/VERSION)" -o /ailang-ops ./cmd/ailang/
 
 # ── Runtime stage ────────────────────────────────────────────
 FROM debian:bookworm-slim
@@ -86,8 +91,9 @@ RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
        || { echo "node $(node --version) != pinned v${NODE_VERSION} — bump NODE_VERSION deliberately" >&2; exit 1; } \
     && node -e 'const [a,b]=process.versions.node.split(".").map(Number); if(a<22||(a===22&&b<19)) { console.error(`node ${process.versions.node} < 22.19.0 (pi floor)`); process.exit(1); }'
 
-# ailang binary
+# ailang (language-only) + ailang-ops (full ops plane, beside ailang for delegation)
 COPY --from=builder /ailang /usr/local/bin/ailang
+COPY --from=builder /ailang-ops /usr/local/bin/ailang-ops
 
 # Git identity for automated commits
 RUN git config --system user.name "ailang-agent" \
@@ -130,5 +136,5 @@ RUN useradd -m -s /bin/bash ailang \
 
 USER ailang
 WORKDIR /workspace
-ENTRYPOINT ["/usr/local/bin/ailang"]
+ENTRYPOINT ["/usr/local/bin/ailang-ops"]
 CMD ["coordinator", "execute-job"]

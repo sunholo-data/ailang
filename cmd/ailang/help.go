@@ -225,6 +225,9 @@ func printVersion() {
 	if BuildTime != "unknown" {
 		fmt.Printf("Built:  %s\n", BuildTime)
 	}
+	if opsLine := opsBinaryVersionLine(); opsLine != "" {
+		fmt.Println(opsLine)
+	}
 	fmt.Println("\nThe AI-First Programming Language")
 	fmt.Println("Copyright (c) 2025-2026")
 }

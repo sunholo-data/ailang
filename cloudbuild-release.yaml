@@ -106,6 +106,8 @@ steps:
     waitFor: ['-']
 
   # ── (1) Build all 19 images → TEST registry, :latest + :$TAG_NAME ──────────
+  # M-PLATFORM-SPLIT M4: default ./cmd/ailang/ (without -tags ailang_lang) is
+  # the full ops build required by the coordinator service.
   - id: build-coordinator
     name: gcr.io/k8s-skaffold/pack
     entrypoint: pack

@@ -880,6 +880,12 @@ jobs:
         name: ailang-binary
         path: bin/ailang
 
+    - name: Upload ops binary artifact
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ailang-ops-binary
+        path: bin/ailang-ops
+
   docs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -1100,21 +1106,30 @@ jobs:
     - name: Verify language-only binary closure
       run: go test -v -run TestLanguageBinaryIsALeaf ./internal/diag/...
 
-    - name: Build language-only binary and run smoke checks
+    - name: Test ops exec-delegation shim (M-PLATFORM-SPLIT M4)
+      run: go test -v -tags ailang_lang ./cmd/ailang -run 'TestOpsDelegate'
+
+    - name: Build language-only binary and run smoke + delegation checks
       run: |
         set -euo pipefail
-        go build -tags ailang_lang -o ./bin/ailang-langonly ./cmd/ailang
-        ./bin/ailang-langonly check examples/runnable/hello.ail
-        ./bin/ailang-langonly run --caps IO --entry main examples/runnable/hello.ail
-        ./bin/ailang-langonly fmt --check examples/runnable/hello.ail
+        mkdir -p ./bin/langonly
+        go build -tags ailang_lang -o ./bin/langonly/ailang ./cmd/ailang
+        ./bin/langonly/ailang check examples/runnable/hello.ail
+        ./bin/langonly/ailang run --caps IO --entry main examples/runnable/hello.ail
+        ./bin/langonly/ailang fmt --check examples/runnable/hello.ail
+        # Without ailang-ops beside it or on PATH, excluded commands exit 2 naming ailang-ops.
         set +e
-        out="$(./bin/ailang-langonly coordinator 2>&1)"
+        out="$(PATH=/usr/bin:/bin ./bin/langonly/ailang coordinator 2>&1)"
         rc=$?
         set -e
         if [ "$rc" -ne 2 ] || ! printf '%s\n' "$out" | grep -q 'ailang-ops'; then
           echo "expected exit 2 naming ailang-ops for excluded command, got rc=$rc output=$out" >&2
           exit 1
         fi
+        # With ailang-ops beside it, ops commands delegate transparently and version reports Ops:.
+        go build -o ./bin/langonly/ailang-ops ./cmd/ailang
+        ./bin/langonly/ailang messages --help >/dev/null
+        ./bin/langonly/ailang version | grep -q '^Ops:'
 
   # Feeds GitHub's dependency graph (and so Dependabot's Go alerts) the module
   # list of this push. This used actions/go-dependency-submission, which threw

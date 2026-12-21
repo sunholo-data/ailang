@@ -287,7 +287,7 @@ func wantsHelp(args []string) bool {
 func dispatchCommand(name string, args []string) {
 	c, ok := lookupCommand(name)
 	if !ok {
-		unknownCommand(name)
+		unknownCommand(name, args)
 		return // unreachable: unknownCommand exits
 	}
 	invokedAs = name
@@ -302,11 +302,12 @@ func dispatchCommand(name string, args []string) {
 }
 
 // unknownCommand prints one line and a suggestion on STDERR and exits 1.
-// In language-only builds (-tags ailang_lang), ops spellings exit 2 with a
-// message naming ailang-ops (M-PLATFORM-SPLIT M2).
-func unknownCommand(name string) {
-	if checkOpsAbsent(name) {
-		return // unreachable: checkOpsAbsent exits 2
+// In language-only builds (-tags ailang_lang), ops spellings delegate to
+// ailang-ops (beside the binary or on PATH) or exit 2 naming ailang-ops
+// (M-PLATFORM-SPLIT M4).
+func unknownCommand(name string, args []string) {
+	if checkOpsAbsent(name, args) {
+		return // unreachable: checkOpsAbsent execs ailang-ops or exits 2
 	}
 	fmt.Fprintf(os.Stderr, "%s: unknown command '%s'\n", red("Error"), name)
 	if s := suggestCommand(name); s != "" {
