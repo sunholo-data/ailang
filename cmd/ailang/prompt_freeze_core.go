@@ -12,8 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/sunholo-data/ailang/internal/eval_harness"
 	"github.com/sunholo-data/ailang/internal/gitexec"
+	"github.com/sunholo-data/ailang/internal/prompt"
 )
 
 type registryPair struct{ Source, Mirror string }
@@ -22,7 +22,7 @@ type registryEntry struct {
 	File, Hash, Description, Created string
 	Tags                             []string
 	Notes                            string
-	Frozen                           *eval_harness.FrozenMarker
+	Frozen                           *prompt.FrozenMarker
 }
 
 type orderedRegistry struct {
@@ -42,7 +42,7 @@ func (e *registryEntry) UnmarshalJSON(data []byte) error {
 		Created     string                     `json:"created"`
 		Tags        []string                   `json:"tags"`
 		Notes       string                     `json:"notes"`
-		Frozen      *eval_harness.FrozenMarker `json:"frozen"`
+		Frozen      *prompt.FrozenMarker `json:"frozen"`
 	}
 	if err := json.Unmarshal(data, &w); err != nil {
 		return err
@@ -182,7 +182,7 @@ func marshalEntry(e *registryEntry) ([]byte, error) {
 		Created     string                     `json:"created"`
 		Tags        []string                   `json:"tags"`
 		Notes       string                     `json:"notes"`
-		Frozen      *eval_harness.FrozenMarker `json:"frozen,omitempty"`
+		Frozen      *prompt.FrozenMarker `json:"frozen,omitempty"`
 	}
 	return json.MarshalIndent(ordered{e.File, e.Hash, e.Description, e.Created, e.Tags, e.Notes, e.Frozen}, "", "  ")
 }
@@ -252,7 +252,7 @@ func migrateRegistries(repoRoot, today string) (int, int, int, error) {
 	}
 	for _, id := range r.VersionKeys {
 		e := r.Versions[id]
-		if !eval_harness.IsHexSHA256(e.Hash) {
+		if !prompt.IsHexSHA256(e.Hash) {
 			return 0, 0, 0, fmt.Errorf("%s: recorded hash is not enforceable", id)
 		}
 		actual, xerr := fileHash(filepath.Join(repoRoot, e.File))
@@ -273,7 +273,7 @@ func migrateRegistries(repoRoot, today string) (int, int, int, error) {
 		if ev.Count > 0 {
 			reason = "banked"
 		}
-		e.Frozen = &eval_harness.FrozenMarker{At: today, Reason: reason, EvidenceCount: ev.Count, EvidenceExample: ev.Example}
+		e.Frozen = &prompt.FrozenMarker{At: today, Reason: reason, EvidenceCount: ev.Count, EvidenceExample: ev.Example}
 	}
 	if err := writeOrderedRegistry(pair.Source, r); err != nil {
 		return 0, 0, 0, err
@@ -312,7 +312,7 @@ func freezeVersion(repoRoot, versionID, today string) error {
 	if ev.Count == 0 {
 		return fmt.Errorf("prompt version %q has no banked corpus evidence", versionID)
 	}
-	if !eval_harness.IsHexSHA256(e.Hash) {
+	if !prompt.IsHexSHA256(e.Hash) {
 		return fmt.Errorf("%s: recorded hash is not enforceable", versionID)
 	}
 	actual, err := fileHash(filepath.Join(repoRoot, e.File))
@@ -323,7 +323,7 @@ func freezeVersion(repoRoot, versionID, today string) error {
 		return fmt.Errorf("%s: file bytes do not match recorded hash", versionID)
 	}
 	if e.Frozen == nil {
-		e.Frozen = &eval_harness.FrozenMarker{At: today, Reason: "banked", EvidenceCount: ev.Count, EvidenceExample: ev.Example}
+		e.Frozen = &prompt.FrozenMarker{At: today, Reason: "banked", EvidenceCount: ev.Count, EvidenceExample: ev.Example}
 	}
 	if err := writeOrderedRegistry(pair.Source, r); err != nil {
 		return err
@@ -358,7 +358,7 @@ func checkRegistries(repoRoot string) ([]string, int, error) {
 		if e.Frozen != nil {
 			state = "frozen"
 		}
-		hashOK := eval_harness.IsHexSHA256(e.Hash)
+		hashOK := prompt.IsHexSHA256(e.Hash)
 		if !hashOK {
 			suffix := "(unenforceable)"
 			if e.Frozen != nil {

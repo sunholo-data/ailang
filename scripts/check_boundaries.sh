@@ -73,7 +73,7 @@ SHARED_PKGS=(
   importhint linked loader lsp manifest mapval mathx mcp_client mcpcheck
   microrag mission modelreg notify pcoll pkg planning platform policy
   policytool proctree projecteval prompt pubsub quickfix repl replay repo
-  riggate riglock runlife runner schema secrets sid simhash smt sqliteopen
+  riggate riglease riglock runlife runner schema secrets sid simhash smt sqliteopen
   stateaudit statedir stdlib stdlibhistory stdlibindex stdlibroot storage
   strutil telemetry test testing testutil trace typedast verification version
   vm websocket

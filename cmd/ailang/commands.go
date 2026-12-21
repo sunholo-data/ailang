@@ -7,7 +7,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/sunholo-data/ailang/internal/observatory"
 	"github.com/sunholo-data/ailang/internal/pkg"
 )
 
@@ -118,8 +117,10 @@ var globals globalFlags
 // (commands_probe_test.go).
 var (
 	// Observatory health check — detect bloated DB early (M-OBS-RETENTION).
-	// Fast path: just os.Stat, no DB open unless cleanup is needed.
-	probeObservatoryHealth = func() { observatory.CheckHealth(observatory.DefaultDatabasePath()) }
+	// Registered by cmd/ailang/ops_init.go in default builds (M-PLATFORM-SPLIT S1).
+	// In language-only builds (-tags ailang_lang), no platform commands exist, so
+	// the default no-op is correct rather than a silent fallback.
+	probeObservatoryHealth = func() {}
 	probeStaleBinary       = func() { checkStaleBinary() }
 )
 

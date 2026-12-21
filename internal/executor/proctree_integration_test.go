@@ -1,6 +1,6 @@
 //go:build !windows
 
-package proctree_test
+package executor_test
 
 import (
 	"context"
