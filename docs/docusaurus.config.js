@@ -243,6 +243,11 @@ const config = {
             position: 'left',
           },
           {
+            to: '/docs/models',
+            label: 'Models',
+            position: 'left',
+          },
+          {
             href: 'https://ailang.sunholo.com/llms.txt',
             label: 'llms.txt',
             position: 'right',
@@ -282,6 +287,10 @@ const config = {
               {
                 label: 'Benchmarks',
                 to: '/docs/benchmarks/performance',
+              },
+              {
+                label: 'Local Models',
+                to: '/docs/models',
               },
             ],
           },

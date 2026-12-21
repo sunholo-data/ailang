@@ -31,6 +31,7 @@ const V1_CANDIDATE = 'v1.0.0-rc.4';
 const IS_V1 = STABLE_RELEASE.startsWith('v1.');
 import BenchmarkMini from '../components/BenchmarkMini';
 import AddToAgent from '../components/AddToAgent';
+import LocalModels from '../components/LocalModels';
 
 // Hero Section
 function HeroSection() {
@@ -1053,6 +1054,13 @@ function CTASection() {
         </div>
 
         <div className="cta-links">
+          <Link to="/docs/models" className="cta-link">
+            <Sparkles size={20} />
+            <div>
+              <strong>Local AILANG Models</strong>
+              <span>AILANG 12B &amp; 35B-A3B (Ollama / HF)</span>
+            </div>
+          </Link>
           <Link to="/docs/prompts" className="cta-link">
             <Cpu size={20} />
             <div>
@@ -1539,6 +1547,7 @@ export default function Home() {
         <V1Section />
         <WorkflowSection />
         <QuickStartSection />
+        <LocalModels />
         <FeaturesSection />
         <BenchmarkMini />
         <AddToAgent />

@@ -22,7 +22,7 @@
 
 AILANG is a purely functional, effect-typed language designed as a **deterministic execution substrate** for AI-generated code. Every construct has deterministic semantics that can be reflected, verified, and serialized.
 
-**[Documentation](https://ailang.sunholo.com/)** | **[Examples](https://ailang.sunholo.com/docs/examples)** | **[Live Demos](https://www.sunholo.com/ailang-demos/)** | **[Vision](https://ailang.sunholo.com/docs/vision)** | **[Benchmarks](https://ailang.sunholo.com/docs/benchmarks/performance)** | **[AILANG 12B Model](https://ailang.sunholo.com/docs/benchmarks/os-model-leaderboard#ailang-12b-v100-fine-tune-short-prompt--parallel-swarm-benchmark)**
+**[Documentation](https://ailang.sunholo.com/)** | **[Examples](https://ailang.sunholo.com/docs/examples)** | **[Live Demos](https://www.sunholo.com/ailang-demos/)** | **[Vision](https://ailang.sunholo.com/docs/vision)** | **[Benchmarks](https://ailang.sunholo.com/docs/benchmarks/performance)** | **[Local Models](https://ailang.sunholo.com/docs/models)**
 
 ---
 
@@ -74,15 +74,25 @@ Codex reads this repository's [`AGENTS.md`](AGENTS.md) automatically, whether or
 not the plugin is installed. The plugin adds the reusable AILANG skills and MCP
 tools; `AGENTS.md` supplies repository-specific workflows and guardrails.
 
-### With Local Open-Weight Models (AILANG 12B)
+### With Local Open-Weight Models (AILANG 12B & AILANG 35B-A3B)
 
-**AILANG 12B** (`v1.0.0`, Apache 2.0) is an open-weight local model fine-tuned on compiler- and Z3-verified AILANG code, based on Gemma 4 12B (*Gemma is a trademark of Google LLC*). Internalizing AILANG's syntax, effect system, and contract conventions compresses the teaching prompt `13×` (`27,000 → 2,000` tokens via `ailang prompt --version ft-compact-v1`) while keeping native vision, audio, tool-calling, and thinking intact — reaching `1,686` Coding Agent ELO at `3.3×–4.7×` faster local wall-clock and scaling `3.23×` across `4` parallel `16k`-context streams in `29 GB` unified memory:
+AILANG publishes Apache 2.0 open-weight models fine-tuned on compiler- and Z3-verified AILANG code so you can run AILANG agents locally at **`$0` marginal cost** with a **`2k`-token compact prompt (`13×` smaller than the `27k` teaching prompt)** via `ailang prompt --version ft-compact-v1`:
+
+| Model | Status | Base | Hardware / VRAM | Local Speed | Zero-Leak Held-Out Score |
+|---|---|---|---|---|---|
+| **[AILANG 12B (`v1.1.0`)](https://ailang.sunholo.com/docs/models/ailang-12b)** | **Live** | Gemma 4 12B *(dense)* | `16–24 GB` laptop (MLX `7.3 GB` / `:nvfp4`) · `32 GB+` (`13 GB` Ollama) | `33.5` (`mxfp8`) / `48.9 tok/s` (`nvfp4`) | **`75.0%`** Held-Out Core (Motoko) · **`1,686`** Agent ELO (`pi`) |
+| **[AILANG 35B-A3B (`v1.0.0`)](https://ailang.sunholo.com/docs/models/ailang-35b-a3b)** | **In Final Eval** | Qwen4 35B-A3B MoE *(`3B` active)* | `32 GB+` Apple Silicon / `24 GB+` GPU (**`21 GB`** active VRAM, `Q4_K_M`) | **`84.6 tok/s`** decode · **`998 tok/s`** prefill | Gate-4 smoke `3/3 PASS` · Held-Out 24 & ELO running |
+
+*Gemma is a trademark of Google LLC.*
 
 ```bash
-# 32 GB+ Mac / Linux GPU (>=16 GB VRAM) via Ollama (16k context & compact AILANG prompt preloaded)
+# AILANG 12B (v1.1.0) — 32 GB+ Mac / >=16 GB GPU via Ollama (16k context & compact prompt preloaded)
 ollama run marked/ailang-gemma-4-12b "Write an AILANG module with a pure mergeSort(xs: [int]) -> [int] function and print mergeSort([38, 27, 43, 3, 9, 82, 10])."
 
-# 16–24 GB Apple Silicon laptop via mlx_lm.server (7.3 GiB 4-bit base + 525 MB BF16 LoRA = 7.4–8.9 GB peak RAM; enable_thinking=true required)
+# AILANG 12B (v1.1.0) — 4-bit nvfp4 tag (~48.9 tok/s on M4 Max, smaller memory footprint)
+ollama run marked/ailang-gemma-4-12b:nvfp4
+
+# AILANG 12B (v1.1.0) — 16–24 GB Apple Silicon laptop via mlx_lm.server (7.3 GiB 4-bit base + 525 MB BF16 LoRA; enable_thinking=true required)
 HF_HUB_DISABLE_XET=1 hf download Sunholo/ailang-gemma-4-12b-mlx-4bit --include "lora/*" "ft-compact-v1.md" --local-dir ./ailang-12b-lora
 mlx_lm.server --model mlx-community/gemma-4-12b-it-4bit --adapter-path ./ailang-12b-lora/lora --chat-template-args '{"enable_thinking": true}' --port 8080
 
@@ -90,10 +100,10 @@ mlx_lm.server --model mlx-community/gemma-4-12b-it-4bit --adapter-path ./ailang-
 OLLAMA_NUM_PARALLEL=4 OLLAMA_CONTEXT_LENGTH=16384 OLLAMA_FLASH_ATTENTION=1 OLLAMA_KV_CACHE_TYPE=q8_0 ollama serve
 ```
 
-- **Ollama Hub (`32 GB+` Macs / `>=16 GB` VRAM, `-q mxfp8`, `16k` ctx preloaded):** [`marked/ailang-gemma-4-12b`](https://ollama.com/marked/ailang-gemma-4-12b)
-- **Hugging Face (BF16 multimodal + LoRA + `Modelfile`):** [`Sunholo/ailang-gemma-4-12b`](https://huggingface.co/Sunholo/ailang-gemma-4-12b)
-- **Hugging Face (Apple Silicon MLX — `11.4 GiB` fused for `32 GB+` Macs + `lora/` for `7.3 GiB` on `16–24 GB` Macs):** [`Sunholo/ailang-gemma-4-12b-mlx-4bit`](https://huggingface.co/Sunholo/ailang-gemma-4-12b-mlx-4bit)
-- **Benchmarks & Swarm ELO Routing:** [Local Model Leaderboard](https://ailang.sunholo.com/docs/benchmarks/os-model-leaderboard) · [Parallel Throughput & Package Swarms](https://ailang.sunholo.com/docs/finetuning/parallel-swarms)
+- **Model Guides & Use Cases:** [Local Models Overview](https://ailang.sunholo.com/docs/models) · [AILANG 12B](https://ailang.sunholo.com/docs/models/ailang-12b) · [AILANG 35B-A3B](https://ailang.sunholo.com/docs/models/ailang-35b-a3b)
+- **Ollama Hub (`AILANG 12B v1.1.0`, `mxfp8` + `:nvfp4`):** [`marked/ailang-gemma-4-12b`](https://ollama.com/marked/ailang-gemma-4-12b)
+- **Hugging Face (`AILANG 12B v1.1.0`):** [`Sunholo/ailang-gemma-4-12b`](https://huggingface.co/Sunholo/ailang-gemma-4-12b) (BF16 + LoRA + `Modelfile`) · [`Sunholo/ailang-gemma-4-12b-mlx-4bit`](https://huggingface.co/Sunholo/ailang-gemma-4-12b-mlx-4bit) (Apple Silicon MLX)
+- **Benchmarks & Engineering Log:** [Local Model Leaderboard](https://ailang.sunholo.com/docs/benchmarks/os-model-leaderboard) · [Parallel Throughput & Package Swarms](https://ailang.sunholo.com/docs/finetuning/parallel-swarms) · [Fine-Tuning Research Log](https://ailang.sunholo.com/docs/finetuning)
 
 ### What the Agent Package Provides
 

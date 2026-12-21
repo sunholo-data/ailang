@@ -104,6 +104,16 @@ const sidebars = {
       collapsed: true,
       items: [
         'guides/agent-integration',
+        {
+          type: 'category',
+          label: 'Local Open-Weight Models',
+          link: { type: 'doc', id: 'models/index' },
+          items: [
+            'models/ailang-12b',
+            'models/ailang-35b-a3b',
+            'finetuning/parallel-swarms',
+          ],
+        },
         'prompts/current',
         'prompts/index',
         'guides/ai-prompt-guide',
