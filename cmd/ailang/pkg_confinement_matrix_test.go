@@ -254,7 +254,6 @@ func TestPkgConfinementPolicyToolLock(t *testing.T) {
 	}
 }
 
-
 func chmodTree(t *testing.T, root string, dirMode os.FileMode) {
 	t.Helper()
 	_ = filepath.Walk(root, func(p string, info os.FileInfo, err error) error {

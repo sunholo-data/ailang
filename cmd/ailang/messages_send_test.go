@@ -184,7 +184,6 @@ func TestSendViaHTTP_ErrorWhenUnreachable(t *testing.T) {
 	}
 }
 
-
 // TestWarnIfFiledButUndispatchable pins the guard on the seam that let three
 // pkg:sunholo/ailang_parse reports sit unread with no task and no job: the write
 // to Firestore succeeded, no Pub/Sub notification was published, and the CLI

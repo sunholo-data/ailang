@@ -239,7 +239,6 @@ func TestSectionPrintersSmoke(t *testing.T) {
 	})
 }
 
-
 // TestExpandModelSuite verifies all named suites expand correctly from models.yml.
 // This guards against adding a suite to models.yml but forgetting to register
 // it in expandModelSuite()'s switch statement.

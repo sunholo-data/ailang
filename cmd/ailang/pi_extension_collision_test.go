@@ -20,7 +20,6 @@ import (
 // That takes out design-doc-creator, sprint-planner, sprint-evaluator and
 // coordinator — the whole AILANG-repo pipeline on the pi provider.
 
-
 func TestWorkspaceExtensionsWinOverGlobal(t *testing.T) {
 	root := t.TempDir()
 	global := filepath.Join(root, "home", ".pi", "agent", "extensions")
