@@ -38,8 +38,9 @@ Adopt an **Open-Core** model with two clear tiers:
 2. **Place enterprise control-plane, hosted execution, autonomous fleet ops, and proprietary R&D pipelines in private commercial repositories:**
    - **AILANG Ops & Cloud (`sunholo-data/ailang-ops`, private — created 2026-12-21):** hosted multi-tenant executor & MCP gateway, OAuth/secret-approval flows (`executor_oauth/`, `deploy/claude-credit-gateway`), coordinator daemon, Firestore/PubSub control plane, Observatory/OTel analytics, cloud registry validator/cascade, autonomous mission loops (`missions/`, `tools/launchd/`), internal mission diaries/triage bookkeeping, competitive landscape notes, and proprietary fine-tuning training pipelines (`tools/finetune/`). *(Note: `sunholo-data/ailang-cloud` remains the public landing page served at `www.sunholo.com/ailang-cloud/`, and `sunholo-data/ailang-multivac` remains the private GCP/Terraform deployment repository.)* Public language RFCs, model cards, published weights, and reproducible benchmark methodologies remain public when they drive adoption.
 
-3. **Keep `sunholo-data/ailang-world` private/commercial (Option W2, accepted 2026-12-21):**
-   - `sunholo-data/ailang-world` was switched to **private** on 2026-12-21. The AILANG language (`sunholo-data/ailang`) stays Apache-2.0 while AILANG World is developed as a private/commercial product built on top of it.
+3. **Keep `sunholo-data/ailang-world` public Apache-2.0 + `NOTICE` (Option W1, amended 2026-12-21 for PLE competition compliance):**
+   - `sunholo-data/ailang-world` remains **public under Apache-2.0** with a root `NOTICE` file (Holosun ApS §4(d) attribution) so the Kaggle Physical-Engineering's Last Exam (`PLE`) submission can bundle and reference `ailang-world` cleanly under Kaggle's OSI open-source prize eligibility rules (deadline `2027-01-05`, Stage 2 `2027-01-26`).
+   - Enterprise / hosted multi-tenant World Cloud capabilities, fleet orchestration, and proprietary operational extensions live in private `sunholo-data/ailang-ops`.
 
 ---
 
@@ -51,7 +52,7 @@ Use this table whenever deciding where a new package, tool, or doc belongs:
 | --- | --- | --- | --- |
 | **1. Language core & local DX** | Parser, types, effects/budgets, evaluator, bytecode VM, Z3 verifier, WASM, LSP, formatter, REPL, `pkg` client, local `serve-api`, `std/`, `examples/`, `prompts/`, website docs | **Public Apache-2.0** (`sunholo-data/ailang`) | Core adoption engine; must be frictionless to install, embed, and benchmark. |
 | **2. Public benchmarks & showcases** | Benchmark methodology, third-party benchmark converters, published leaderboards, `ailang-packages`, `ailang-parse`, `ailang-demos`, `ailang_bootstrap`, `stapledons-godot` | **Public Apache-2.0** (respective public repos) | Differentiator and proof of value; keep raw internal fleet transcripts out of the main repo. |
-| **3. Enterprise / Cloud / Fleet Ops** | Hosted executor MCP, OAuth & secret approvals, credit gateways, multi-tenant Observatory, Firestore/PubSub coordinator, cloud registry cascade, `docker/`, `deploy/`, `missions/`, `tools/launchd/` | **Private / Commercial** (`sunholo-data/ailang-ops` + `ailang-multivac` + `ailang-world`) | Enterprise value-add and operational moat; imports public `ailang` as a library/binary dependency. |
+| **3. Enterprise / Cloud / Fleet Ops** | Hosted executor MCP, OAuth & secret approvals, credit gateways, multi-tenant Observatory, Firestore/PubSub coordinator, cloud registry cascade, hosted/enterprise World Cloud, `docker/`, `deploy/`, `missions/`, `tools/launchd/` | **Private / Commercial** (`sunholo-data/ailang-ops` + `ailang-multivac`) | Enterprise value-add and operational moat; imports public `ailang` / `ailang-world` as dependencies. |
 | **4. Internal R&D & Strategy** | Operational mission diaries (`fleet-mission*.md`, `symbiosis-mission*.md`), internal triage/strategy notes, proprietary dataset-mix & distillation scripts (`tools/finetune/`) | **Private** (`sunholo-data/ailang-ops`) | Protects R&D edge and keeps the public repo clean and legible for external contributors. |
 
 ---
@@ -64,8 +65,8 @@ Use this table whenever deciding where a new package, tool, or doc belongs:
    - Add root [NOTICE](../../NOTICE) for Apache-2.0 §4(d) attribution.
    - Clean up placeholder brackets in [LICENSE](../../LICENSE).
 2. **Phase 1 — Stop adding new private-tier work to `sunholo-data/ailang` (done 2026-12-21):**
-   - Created private `sunholo-data/ailang-ops` as the landing zone for new Cloud, Ops, and R&D work.
-   - Switched `sunholo-data/ailang-world` to private.
+   - Created private `sunholo-data/ailang-ops` as the landing zone for new Cloud, Ops, hosted World Cloud, and R&D work.
+   - Kept `sunholo-data/ailang-world` public under Apache-2.0 + root `NOTICE` (Option W1, amended 2026-12-21 for PLE competition compliance).
    - Keep new mission diaries, strategy memos, and fine-tuning recipes out of the public repo; keep public language RFCs in `design_docs/planned/`.
 3. **Phase 2 — Cut the technical seam (`m-platform-split.md` M0–M3, queued `inbox_1797851869449_d0524ef5`):**
    - Cut the 4 package edges (`ai/openai → riglock`, `ai/ollama → riglock`, `docsearch → messaging`, `apiserver → feedback`) and 8 `cmd/ailang` imports identified in [m-platform-split.md](../planned/v1_1_0/m-platform-split.md).
