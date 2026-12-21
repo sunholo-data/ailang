@@ -1,13 +1,19 @@
 {
   "schema": "ailang.stdlib-history/v1",
-  "generated_from": "v1.1.0",
-  "tag_count": 245,
+  "generated_from": "v1.2.0",
+  "tag_count": 246,
   "rows": [
     {
       "module": "std/ai",
       "name": "AIError",
       "kind": "type",
       "introduced": "v0.15.2"
+    },
+    {
+      "module": "std/ai",
+      "name": "AIStreamEvent",
+      "kind": "type",
+      "introduced": "v1.2.0"
     },
     {
       "module": "std/ai",
@@ -41,6 +47,12 @@
     },
     {
       "module": "std/ai",
+      "name": "ImagePayload",
+      "kind": "type",
+      "introduced": "v1.2.0"
+    },
+    {
+      "module": "std/ai",
       "name": "MediaCallResult",
       "kind": "type",
       "introduced": "v0.61.0"
@@ -59,15 +71,27 @@
     },
     {
       "module": "std/ai",
+      "name": "ReasonDelta",
+      "kind": "ctor",
+      "introduced": "v1.2.0"
+    },
+    {
+      "module": "std/ai",
       "name": "RecordedStream",
       "kind": "type",
       "introduced": "v0.33.0"
     },
     {
       "module": "std/ai",
+      "name": "RecordedStreamWithUsage",
+      "kind": "type",
+      "introduced": "v1.2.0"
+    },
+    {
+      "module": "std/ai",
       "name": "SpeechCallResult",
       "kind": "type",
-      "introduced": "v1.1.0"
+      "introduced": "v1.2.0"
     },
     {
       "module": "std/ai",
@@ -77,9 +101,21 @@
     },
     {
       "module": "std/ai",
+      "name": "StepResultWithUsage",
+      "kind": "type",
+      "introduced": "v1.2.0"
+    },
+    {
+      "module": "std/ai",
       "name": "StreamChunk",
       "kind": "type",
       "introduced": "v0.18.7"
+    },
+    {
+      "module": "std/ai",
+      "name": "TextDelta",
+      "kind": "ctor",
+      "introduced": "v1.2.0"
     },
     {
       "module": "std/ai",
@@ -107,6 +143,12 @@
     },
     {
       "module": "std/ai",
+      "name": "UsageDetail",
+      "kind": "ctor",
+      "introduced": "v1.2.0"
+    },
+    {
+      "module": "std/ai",
       "name": "call",
       "kind": "func",
       "introduced": "v0.5.0"
@@ -125,9 +167,21 @@
     },
     {
       "module": "std/ai",
+      "name": "callImageBase64Result",
+      "kind": "func",
+      "introduced": "v1.2.0"
+    },
+    {
+      "module": "std/ai",
       "name": "callImageBase64WithRefs",
       "kind": "func",
       "introduced": "v0.51.1"
+    },
+    {
+      "module": "std/ai",
+      "name": "callImageBase64WithRefsResult",
+      "kind": "func",
+      "introduced": "v1.2.0"
     },
     {
       "module": "std/ai",
@@ -181,7 +235,7 @@
       "module": "std/ai",
       "name": "callSpeechWithUsage",
       "kind": "func",
-      "introduced": "v1.1.0"
+      "introduced": "v1.2.0"
     },
     {
       "module": "std/ai",
@@ -233,9 +287,27 @@
     },
     {
       "module": "std/ai",
+      "name": "stepWithStreamOptions",
+      "kind": "func",
+      "introduced": "v1.2.0"
+    },
+    {
+      "module": "std/ai",
+      "name": "stepWithStreamOptionsRecorded",
+      "kind": "func",
+      "introduced": "v1.2.0"
+    },
+    {
+      "module": "std/ai",
       "name": "stepWithStreamRecorded",
       "kind": "func",
       "introduced": "v0.33.0"
+    },
+    {
+      "module": "std/ai",
+      "name": "stepWithUsage",
+      "kind": "func",
+      "introduced": "v1.2.0"
     },
     {
       "module": "std/ai/streaming",
@@ -421,7 +493,7 @@
       "module": "std/array",
       "name": "decodeF32LEStrided",
       "kind": "pure",
-      "introduced": "v1.1.0"
+      "introduced": "v1.2.0"
     },
     {
       "module": "std/array",
@@ -433,31 +505,31 @@
       "module": "std/array",
       "name": "decodeF64LEStrided",
       "kind": "pure",
-      "introduced": "v1.1.0"
+      "introduced": "v1.2.0"
     },
     {
       "module": "std/array",
       "name": "decodeI64LE",
       "kind": "pure",
-      "introduced": "v1.1.0"
+      "introduced": "v1.2.0"
     },
     {
       "module": "std/array",
       "name": "decodeI64LEStrided",
       "kind": "pure",
-      "introduced": "v1.1.0"
+      "introduced": "v1.2.0"
     },
     {
       "module": "std/array",
       "name": "decodeU32LE",
       "kind": "pure",
-      "introduced": "v1.1.0"
+      "introduced": "v1.2.0"
     },
     {
       "module": "std/array",
       "name": "decodeU32LEStrided",
       "kind": "pure",
-      "introduced": "v1.1.0"
+      "introduced": "v1.2.0"
     },
     {
       "module": "std/array",
@@ -1101,6 +1173,12 @@
     },
     {
       "module": "std/embedding",
+      "name": "EmbedError",
+      "kind": "type",
+      "introduced": "v1.2.0"
+    },
+    {
+      "module": "std/embedding",
       "name": "add_vectors",
       "kind": "pure",
       "introduced": "v0.6.0"
@@ -1170,6 +1248,18 @@
       "name": "normalize",
       "kind": "pure",
       "introduced": "v0.6.0"
+    },
+    {
+      "module": "std/embedding",
+      "name": "ollamaEmbedMediaResult",
+      "kind": "func",
+      "introduced": "v1.2.0"
+    },
+    {
+      "module": "std/embedding",
+      "name": "ollamaEmbedResult",
+      "kind": "func",
+      "introduced": "v1.2.0"
     },
     {
       "module": "std/embedding",
@@ -1857,6 +1947,48 @@
       "introduced": "v0.6.0"
     },
     {
+      "module": "std/jsonschema",
+      "name": "Schema",
+      "kind": "type",
+      "introduced": "v1.2.0"
+    },
+    {
+      "module": "std/jsonschema",
+      "name": "ValidationError",
+      "kind": "type",
+      "introduced": "v1.2.0"
+    },
+    {
+      "module": "std/jsonschema",
+      "name": "compile",
+      "kind": "pure",
+      "introduced": "v1.2.0"
+    },
+    {
+      "module": "std/jsonschema",
+      "name": "formatErrors",
+      "kind": "pure",
+      "introduced": "v1.2.0"
+    },
+    {
+      "module": "std/jsonschema",
+      "name": "isValid",
+      "kind": "pure",
+      "introduced": "v1.2.0"
+    },
+    {
+      "module": "std/jsonschema",
+      "name": "validate",
+      "kind": "pure",
+      "introduced": "v1.2.0"
+    },
+    {
+      "module": "std/jsonschema",
+      "name": "validateCompiled",
+      "kind": "pure",
+      "introduced": "v1.2.0"
+    },
+    {
       "module": "std/jwt",
       "name": "checkAudience",
       "kind": "pure",
@@ -2376,7 +2508,7 @@
       "module": "std/math",
       "name": "acosh",
       "kind": "pure",
-      "introduced": "v1.1.0"
+      "introduced": "v1.2.0"
     },
     {
       "module": "std/math",
@@ -2388,7 +2520,7 @@
       "module": "std/math",
       "name": "asinh",
       "kind": "pure",
-      "introduced": "v1.1.0"
+      "introduced": "v1.2.0"
     },
     {
       "module": "std/math",
@@ -2406,7 +2538,7 @@
       "module": "std/math",
       "name": "atanh",
       "kind": "pure",
-      "introduced": "v1.1.0"
+      "introduced": "v1.2.0"
     },
     {
       "module": "std/math",
@@ -2436,7 +2568,7 @@
       "module": "std/math",
       "name": "cosh",
       "kind": "pure",
-      "introduced": "v1.1.0"
+      "introduced": "v1.2.0"
     },
     {
       "module": "std/math",
@@ -2448,7 +2580,7 @@
       "module": "std/math",
       "name": "expm1",
       "kind": "pure",
-      "introduced": "v1.1.0"
+      "introduced": "v1.2.0"
     },
     {
       "module": "std/math",
@@ -2490,7 +2622,7 @@
       "module": "std/math",
       "name": "log1p",
       "kind": "pure",
-      "introduced": "v1.1.0"
+      "introduced": "v1.2.0"
     },
     {
       "module": "std/math",
@@ -2532,7 +2664,7 @@
       "module": "std/math",
       "name": "sinh",
       "kind": "pure",
-      "introduced": "v1.1.0"
+      "introduced": "v1.2.0"
     },
     {
       "module": "std/math",
@@ -2550,7 +2682,7 @@
       "module": "std/math",
       "name": "tanh",
       "kind": "pure",
-      "introduced": "v1.1.0"
+      "introduced": "v1.2.0"
     },
     {
       "module": "std/net",
@@ -2856,7 +2988,7 @@
       "module": "std/process",
       "name": "timeoutNs",
       "kind": "func",
-      "introduced": "v1.1.0"
+      "introduced": "v1.2.0"
     },
     {
       "module": "std/process",
