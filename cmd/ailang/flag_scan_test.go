@@ -6,6 +6,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -32,55 +33,59 @@ func flagRegistrations(t *testing.T, name string) []flagSite {
 	t.Helper()
 
 	fset := token.NewFileSet()
-	pkgs, err := parser.ParseDir(fset, ".", func(fi fs.FileInfo) bool {
-		return !strings.HasSuffix(fi.Name(), "_test.go")
-	}, 0)
-	if err != nil {
-		t.Fatalf("parsing package sources: %v", err)
-	}
-
+	// M-PLATFORM-SPLIT M3b: scan cmd/ailang, internal/ops/cli, and internal/clikit
+	// so bool-flag invariants cover every CLI command regardless of package split.
+	scanDirs := []string{".", filepath.Join("..", "..", "internal", "ops", "cli"), filepath.Join("..", "..", "internal", "clikit")}
 	var sites []flagSite
-	for _, pkg := range pkgs {
-		for _, file := range pkg.Files {
-			ast.Inspect(file, func(n ast.Node) bool {
-				call, ok := n.(*ast.CallExpr)
-				if !ok {
-					return true
-				}
-				sel, ok := call.Fun.(*ast.SelectorExpr)
-				if !ok {
-					return true
-				}
+	for _, dir := range scanDirs {
+		pkgs, err := parser.ParseDir(fset, dir, func(fi fs.FileInfo) bool {
+			return !strings.HasSuffix(fi.Name(), "_test.go")
+		}, 0)
+		if err != nil {
+			t.Fatalf("parsing package sources in %s: %v", dir, err)
+		}
+		for _, pkg := range pkgs {
+			for _, file := range pkg.Files {
+				ast.Inspect(file, func(n ast.Node) bool {
+					call, ok := n.(*ast.CallExpr)
+					if !ok {
+						return true
+					}
+					sel, ok := call.Fun.(*ast.SelectorExpr)
+					if !ok {
+						return true
+					}
 
-				// Bool(name, def, usage) | BoolVar(&v, name, def, usage)
-				var nameIdx int
-				switch sel.Sel.Name {
-				case "Bool":
-					nameIdx = 0
-				case "BoolVar":
-					nameIdx = 1
-				default:
-					return true
-				}
-				if len(call.Args) < nameIdx+2 {
-					return true
-				}
-				got, ok := stringLit(call.Args[nameIdx])
-				if !ok || got != name {
-					return true
-				}
+					// Bool(name, def, usage) | BoolVar(&v, name, def, usage)
+					var nameIdx int
+					switch sel.Sel.Name {
+					case "Bool":
+						nameIdx = 0
+					case "BoolVar":
+						nameIdx = 1
+					default:
+						return true
+					}
+					if len(call.Args) < nameIdx+2 {
+						return true
+					}
+					got, ok := stringLit(call.Args[nameIdx])
+					if !ok || got != name {
+						return true
+					}
 
-				def := "?"
-				if id, ok := call.Args[nameIdx+1].(*ast.Ident); ok {
-					def = id.Name
-				}
-				pos := fset.Position(call.Pos())
-				sites = append(sites, flagSite{
-					where:        fmt.Sprintf("%s:%d", pos.Filename, pos.Line),
-					defaultValue: def,
+					def := "?"
+					if id, ok := call.Args[nameIdx+1].(*ast.Ident); ok {
+						def = id.Name
+					}
+					pos := fset.Position(call.Pos())
+					sites = append(sites, flagSite{
+						where:        fmt.Sprintf("%s:%d", pos.Filename, pos.Line),
+						defaultValue: def,
+					})
+					return true
 				})
-				return true
-			})
+			}
 		}
 	}
 	return sites
