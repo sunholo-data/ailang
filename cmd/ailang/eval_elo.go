@@ -1,3 +1,5 @@
+//go:build !ailang_lang
+
 // Package main: `ailang eval-elo` subcommand.
 //
 // Fits per-language (ailang vs python) ELO ratings over an eval results dir and

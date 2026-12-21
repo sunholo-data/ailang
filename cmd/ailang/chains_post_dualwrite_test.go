@@ -1,3 +1,5 @@
+//go:build !ailang_lang
+
 // Dual-write routing for `ailang chains post-iteration`
 // (M-MISSION-LOOP-UNIFIED-TELEMETRY M3).
 //

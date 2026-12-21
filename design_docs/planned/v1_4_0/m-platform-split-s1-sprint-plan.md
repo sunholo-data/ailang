@@ -5,7 +5,7 @@
 **Governing ADR:** [ADR-003](../../decisions/ADR-003-open-core-repository-boundary.md)  
 **Base Commit:** `v1.3.0` / `origin/dev` (`117078f3a`)  
 **Target Release:** `v1.4.0`  
-**Status:** Proposed — awaiting Mark's `"execute sprint"` approval  
+**Status:** Completed (2026-12-21) — M0, M1a, M1b, M1c, and M2 landed and verified; Sprint 2 (M3 quiet-window move + M4 two-binary split) is now unblocked.
 
 ---
 
@@ -89,3 +89,17 @@ This sprint executes **M0 (Instrumentation) + M1 (Seams S1–S9) + M2 (`-tags ai
 - **M3:** `git mv` of 45 `T` + 5 `X` packages (~1,428 `.go` files) into `internal/ops/` and 210 command files into `internal/ops/cli` (requires quiet window with mission loops paused).
 - **M4:** Two-binary release split (`cmd/ailang` with `-tags ailang_lang` + delegation shim; `cmd/ailang-ops`; Cloud Run Dockerfiles).
 - **Phase 3 (ADR-003):** Extracting `internal/ops/` into private `sunholo-data/ailang-ops`.
+
+---
+
+## Measured Completion Results (2026-12-21)
+
+| Metric | Before (v1.3.0) | After Sprint 1 (M2) |
+|---|---:|---:|
+| `lang_to_internal_edges` (package `L → T/X`) | 5 | **0** |
+| Test-only `L → T/X` edges | 6 (3 pkgs) | **0** |
+| `lang_cmd_files_importing_internal` (outside `CMD_INTERNAL_RE`) | 11 | **0** |
+| `T`/`X` packages in `-tags ailang_lang ./cmd/ailang` | n/a | **0** (`TestLanguageBinaryIsALeaf` green) |
+| Third-party Go modules linked (`default` vs `-tags ailang_lang`) | 91 | **68** (-23; remaining OTel/gRPC/SQLite/WS come from `internal/platform/*`, explicitly out of scope per §10) |
+| Binary size (`darwin/arm64`) | 115.9 MB (`115,897,698` B) | **67.2 MB** (`67,159,586` B, **-42%**) |
+| Default build `docs/docs/reference/cli.md` | baseline | **Byte-identical** (`make check-cli-docs` green) |

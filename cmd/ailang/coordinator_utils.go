@@ -1,3 +1,5 @@
+//go:build !ailang_lang
+
 package main
 
 import (
@@ -11,40 +13,6 @@ import (
 
 // wrapText wraps text at the specified width
 //
-//nolint:unused // Scaffolded for future coordinator UI improvements
-func wrapText(text string, width int) string {
-	var result strings.Builder
-	lines := strings.Split(text, "\n")
-
-	for i, line := range lines {
-		if i > 0 {
-			result.WriteString("\n")
-		}
-		// Handle each line
-		if len(line) <= width {
-			result.WriteString(line)
-			continue
-		}
-		// Wrap long lines
-		words := strings.Fields(line)
-		currentLine := ""
-		for _, word := range words {
-			if currentLine == "" {
-				currentLine = word
-			} else if len(currentLine)+1+len(word) <= width {
-				currentLine += " " + word
-			} else {
-				result.WriteString(currentLine + "\n")
-				currentLine = word
-			}
-		}
-		if currentLine != "" {
-			result.WriteString(currentLine)
-		}
-	}
-	return result.String()
-}
-
 // showRawLogs shows the raw event stream (original format)
 func showRawLogs(events []*coordinator.TaskEventRecord) {
 	fmt.Println()

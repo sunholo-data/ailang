@@ -36,12 +36,12 @@ type orderedRegistry struct {
 
 func (e *registryEntry) UnmarshalJSON(data []byte) error {
 	var w struct {
-		File        string                     `json:"file"`
-		Hash        string                     `json:"hash"`
-		Description string                     `json:"description"`
-		Created     string                     `json:"created"`
-		Tags        []string                   `json:"tags"`
-		Notes       string                     `json:"notes"`
+		File        string               `json:"file"`
+		Hash        string               `json:"hash"`
+		Description string               `json:"description"`
+		Created     string               `json:"created"`
+		Tags        []string             `json:"tags"`
+		Notes       string               `json:"notes"`
 		Frozen      *prompt.FrozenMarker `json:"frozen"`
 	}
 	if err := json.Unmarshal(data, &w); err != nil {
@@ -176,12 +176,12 @@ func appendIndented(data []byte, prefix string) []byte {
 func appendJSONString(b *bytes.Buffer, v string) { x, _ := json.Marshal(v); b.Write(x) }
 func marshalEntry(e *registryEntry) ([]byte, error) {
 	type ordered struct {
-		File        string                     `json:"file"`
-		Hash        string                     `json:"hash"`
-		Description string                     `json:"description"`
-		Created     string                     `json:"created"`
-		Tags        []string                   `json:"tags"`
-		Notes       string                     `json:"notes"`
+		File        string               `json:"file"`
+		Hash        string               `json:"hash"`
+		Description string               `json:"description"`
+		Created     string               `json:"created"`
+		Tags        []string             `json:"tags"`
+		Notes       string               `json:"notes"`
 		Frozen      *prompt.FrozenMarker `json:"frozen,omitempty"`
 	}
 	return json.MarshalIndent(ordered{e.File, e.Hash, e.Description, e.Created, e.Tags, e.Notes, e.Frozen}, "", "  ")

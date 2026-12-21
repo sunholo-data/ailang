@@ -1,3 +1,5 @@
+//go:build !ailang_lang
+
 package main
 
 // `ailang coordinator lint` — validate the WHOLE agent registry, not one agent.

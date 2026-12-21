@@ -1,3 +1,5 @@
+//go:build !ailang_lang
+
 package main
 
 import (
@@ -147,21 +149,4 @@ func ladderList(ctx context.Context, store coordinator.IntentLadderStore, asJSON
 		}
 	}
 	return nil
-}
-
-// parseInterleaved parses flags wherever they sit among the positional
-// arguments (`approve <row> <proposal> --remote gcp` and `--remote gcp approve
-// ...` both work), returning the positionals in order.
-func parseInterleaved(fs *flag.FlagSet, args []string) ([]string, error) {
-	var pos []string
-	for {
-		if err := parseNormalizedFlags(fs, args); err != nil {
-			return nil, err
-		}
-		if fs.NArg() == 0 {
-			return pos, nil
-		}
-		pos = append(pos, fs.Arg(0))
-		args = fs.Args()[1:]
-	}
 }

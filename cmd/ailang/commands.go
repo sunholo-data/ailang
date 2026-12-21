@@ -302,9 +302,12 @@ func dispatchCommand(name string, args []string) {
 }
 
 // unknownCommand prints one line and a suggestion on STDERR and exits 1.
-// Nothing goes to stdout: the old default arm dumped 16 KB of printHelp there,
-// which buried the error and polluted every `ailang <typo> | jq` pipeline.
+// In language-only builds (-tags ailang_lang), ops spellings exit 2 with a
+// message naming ailang-ops (M-PLATFORM-SPLIT M2).
 func unknownCommand(name string) {
+	if checkOpsAbsent(name) {
+		return // unreachable: checkOpsAbsent exits 2
+	}
 	fmt.Fprintf(os.Stderr, "%s: unknown command '%s'\n", red("Error"), name)
 	if s := suggestCommand(name); s != "" {
 		fmt.Fprintf(os.Stderr, "Did you mean '%s'? Run 'ailang --help' for the command list.\n", s)

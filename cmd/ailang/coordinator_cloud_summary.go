@@ -1,3 +1,5 @@
+//go:build !ailang_lang
+
 package main
 
 // The agent's own account of what it did, carried on the completion.

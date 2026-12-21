@@ -1,3 +1,5 @@
+//go:build !ailang_lang
+
 package main
 
 // Agent-mode configuration for `ailang eval-suite`.

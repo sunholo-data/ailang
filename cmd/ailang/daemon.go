@@ -1,3 +1,5 @@
+//go:build !ailang_lang
+
 package main
 
 import (
@@ -224,17 +226,6 @@ func daemonRun(args []string) error {
 		reg.Names())
 
 	return d.Run(ctx)
-}
-
-// multiFlag collects a repeatable string flag (e.g. --also-subscribe prod
-// --also-subscribe test).
-type multiFlag []string
-
-func (m *multiFlag) String() string { return strings.Join(*m, ",") }
-
-func (m *multiFlag) Set(v string) error {
-	*m = append(*m, v)
-	return nil
 }
 
 func daemonInstall(args []string) error {

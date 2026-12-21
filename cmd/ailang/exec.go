@@ -1,3 +1,5 @@
+//go:build !ailang_lang
+
 // Package main provides the ailang exec command for unified AI execution.
 // This is the single entry point for all AI operations, supporting both CLI-based
 // (Claude Code, Gemini CLI) and API-based (OpenAI, Anthropic, Ollama) providers.

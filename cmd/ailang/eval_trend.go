@@ -1,3 +1,5 @@
+//go:build !ailang_lang
+
 // Package main: `ailang eval-trend` subcommand (M-EVAL-OS-LONGITUDINAL Phase 4).
 //
 // Surfaces persistent-failure candidates from N-trial rotation data. Reads

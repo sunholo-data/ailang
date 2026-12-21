@@ -1,3 +1,5 @@
+//go:build !ailang_lang
+
 package main
 
 // `ailang chains stats --by-mission` / `--by-source-prefix` (M-MISSION-COST-CHAINS M3).

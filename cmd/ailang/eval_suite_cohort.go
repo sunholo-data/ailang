@@ -1,3 +1,5 @@
+//go:build !ailang_lang
+
 package main
 
 // Cohort plumbing for `ailang eval-suite` (M-EVAL-CHAINS + M-COST-PER-SUCCESS-KPI M4a).

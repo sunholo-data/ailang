@@ -1,3 +1,5 @@
+//go:build !ailang_lang
+
 // M-EVAL-LOCAL-OBSERVABILITY M3: snapshot test for `ailang chains live`.
 //
 // Verifies that renderLiveChain produces an output with the expected

@@ -161,3 +161,103 @@ func TestLanguageCoreIsALeaf(t *testing.T) {
 			"leak coming back.", v)
 	}
 }
+
+// M-PLATFORM-SPLIT M2: TestLanguageBinaryIsALeaf verifies that:
+//  1. The language-only CLI build (`go list -deps -tags ailang_lang ./cmd/ailang`)
+//     reaches ZERO packages in INTERNAL_TIER_PKGS or MESSAGE_PLANE_PKGS.
+//  2. Test dependencies of every language-side internal/ package (`go list -test -deps`)
+//     reach ZERO packages in INTERNAL_TIER_PKGS or MESSAGE_PLANE_PKGS.
+//  3. Third-party Go module count of the language-only binary stays at or below
+//     the measured v1.3.0 baseline (68 modules; default binary links 91).
+//
+// The deny-lists are read from tools/simplicity_metrics.sh so the metric and
+// this CI gate can never drift apart.
+func TestLanguageBinaryIsALeaf(t *testing.T) {
+	root := repoRoot(t)
+	internalTier := scriptList(t, root, "INTERNAL_TIER_PKGS")
+	messagePlane := scriptList(t, root, "MESSAGE_PLANE_PKGS")
+	denied := append(append([]string(nil), internalTier...), messagePlane...)
+
+	matchesDenied := func(pkg string) (string, bool) {
+		for _, p := range denied {
+			full := module + "/" + p
+			if pkg == full || strings.HasPrefix(pkg, full+"/") {
+				return p, true
+			}
+		}
+		return "", false
+	}
+
+	// 1. Check `-tags ailang_lang ./cmd/ailang` dependency closure.
+	cmd := exec.Command("go", "list", "-deps", "-tags", "ailang_lang", "-f", "{{.ImportPath}}\t{{if .Module}}{{.Module.Path}}{{end}}", "./cmd/ailang")
+	cmd.Dir = root
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("go list -deps -tags ailang_lang ./cmd/ailang: %v", err)
+	}
+
+	sawControl := false
+	thirdPartyMods := map[string]bool{}
+	var binaryLeaks []string
+	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		parts := strings.SplitN(line, "\t", 2)
+		ip := parts[0]
+		if ip == module+"/internal/parser" {
+			sawControl = true
+		}
+		if len(parts) == 2 && parts[1] != "" && parts[1] != module {
+			thirdPartyMods[parts[1]] = true
+		}
+		if hit, ok := matchesDenied(ip); ok {
+			binaryLeaks = append(binaryLeaks, ip+" (matches "+hit+")")
+		}
+	}
+	if !sawControl {
+		t.Fatalf("instrument check failed: %s/internal/parser absent from -tags ailang_lang closure", module)
+	}
+	if len(binaryLeaks) > 0 {
+		sort.Strings(binaryLeaks)
+		t.Errorf("language-only binary (-tags ailang_lang) reaches %d ops/message-plane package(s):\n  %s",
+			len(binaryLeaks), strings.Join(binaryLeaks, "\n  "))
+	}
+
+	// Third-party module ratchet: v1.3.0 measured 68 (down from 91 in default build;
+	// remaining OTel/gRPC/SQLite/WebSocket modules come from internal/platform/*).
+	const maxLangOnlyThirdPartyModules = 68
+	if len(thirdPartyMods) > maxLangOnlyThirdPartyModules {
+		t.Errorf("language-only binary links %d third-party Go modules (ratchet max %d)",
+			len(thirdPartyMods), maxLangOnlyThirdPartyModules)
+	}
+
+	// 2. Check test-only imports of every language-side internal/ package.
+	listAll := exec.Command("go", "list", "-f", "{{.ImportPath}}\t{{join .TestImports \" \"}} {{join .XTestImports \" \"}}", "./internal/...")
+	listAll.Dir = root
+	allOut, err := listAll.Output()
+	if err != nil {
+		t.Fatalf("go list ./internal/...: %v", err)
+	}
+	var testLeaks []string
+	for _, line := range strings.Split(strings.TrimSpace(string(allOut)), "\n") {
+		if line == "" {
+			continue
+		}
+		parts := strings.SplitN(line, "\t", 2)
+		src := parts[0]
+		if _, isOps := matchesDenied(src); isOps {
+			continue
+		}
+		if len(parts) < 2 {
+			continue
+		}
+		for _, imp := range strings.Fields(parts[1]) {
+			if hit, ok := matchesDenied(imp); ok {
+				testLeaks = append(testLeaks, src+" (test) -> "+imp+" (matches "+hit+")")
+			}
+		}
+	}
+	if len(testLeaks) > 0 {
+		sort.Strings(testLeaks)
+		t.Errorf("language-side package tests reach %d ops/message-plane package(s):\n  %s",
+			len(testLeaks), strings.Join(testLeaks, "\n  "))
+	}
+}

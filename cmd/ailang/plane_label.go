@@ -1,3 +1,5 @@
+//go:build !ailang_lang
+
 package main
 
 // M-COORDINATOR-EXECUTION-TRUST M4, part 3 — say WHICH PLANE you are looking at.
