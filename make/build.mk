@@ -2,7 +2,7 @@
 # BUILD & INSTALL TARGETS
 # =============================================================================
 
-.PHONY: build install quick-install dev deps clean prepare-embed bootstrap-content microrag-mcp-build microrag-mcp-install
+.PHONY: build build-lang build-ops install quick-install dev deps clean prepare-embed bootstrap-content microrag-mcp-build microrag-mcp-install
 
 prepare-embed: ## Internal: Copy prompts and scorecard for embedding
 	@# Content-aware sync: an mtime check keyed on versions.json misses new or
@@ -18,25 +18,37 @@ prepare-embed: ## Internal: Copy prompts and scorecard for embedding
 		cp docs/static/benchmarks/axiom_scorecard.json cmd/ailang/axiom_scorecard.json; \
 	fi
 
-build: prepare-embed ## Build the ailang binary to bin/
-	@echo "Building $(BINARY)..."
+build-lang: prepare-embed ## Build language-only ailang binary (-tags ailang_lang) to bin/
+	@echo "Building $(BINARY) (-tags ailang_lang)..."
 	@mkdir -p $(BUILD_DIR)
-	$(GOBUILD) $(LDFLAGS) -o $(BUILD_DIR)/$(BINARY) ./cmd/ailang
+	$(GOBUILD) -tags ailang_lang $(LDFLAGS) -o $(BUILD_DIR)/$(BINARY) ./cmd/ailang
 	@echo "Build complete: $(BUILD_DIR)/$(BINARY)"
 
-# Re-sign the installed binary with a stable local identity, when one exists.
-# `go install` leaves an ad-hoc signature, so macOS privacy (TCC) treats every
-# rebuild as a new app and re-prompts for files/volumes. Create the identity once
-# in Keychain Access (Self Signed Root, Code Signing, name "ailang-local").
+build-ops: prepare-embed ## Build full ailang-ops binary to bin/
+	@echo "Building $(BINARY_OPS)..."
+	@mkdir -p $(BUILD_DIR)
+	$(GOBUILD) $(LDFLAGS) -o $(BUILD_DIR)/$(BINARY_OPS) ./cmd/ailang
+	@echo "Build complete: $(BUILD_DIR)/$(BINARY_OPS)"
+
+build: build-lang build-ops ## Build both ailang (language-only) and ailang-ops (full) to bin/
+
+# Re-sign the installed binaries with a stable local identity, when one exists.
+# `go install` / `go build` leaves an ad-hoc signature, so macOS privacy (TCC)
+# treats every rebuild as a new app and re-prompts for files/volumes. Create
+# the identity once in Keychain Access (Self Signed Root, Code Signing, name
+# "ailang-local").
 SIGN_LOCAL = security find-identity -p codesigning 2>/dev/null | grep -q '"ailang-local"' \
 	&& codesign -f -s ailang-local --identifier com.sunholo.ailang "$$(go env GOPATH)/bin/$(BINARY)" \
-	&& echo "$(GREEN)$(CHECKMARK) Signed with ailang-local$(RESET)" || true
+	&& codesign -f -s ailang-local --identifier com.sunholo.ailang-ops "$$(go env GOPATH)/bin/$(BINARY_OPS)" \
+	&& echo "$(GREEN)$(CHECKMARK) Signed $(BINARY) + $(BINARY_OPS) with ailang-local$(RESET)" || true
 
-install: prepare-embed ## Install ailang to GOPATH/bin + ~/.local/bin symlink (opencode-compat)
-	@echo "Installing $(BINARY)..."
-	@go install $(LDFLAGS) ./cmd/ailang
+install: prepare-embed ## Install ailang + ailang-ops to GOPATH/bin + ~/.local/bin symlinks
+	@echo "Installing $(BINARY) (-tags ailang_lang) and $(BINARY_OPS)..."
+	@mkdir -p "$$(go env GOPATH)/bin"
+	$(GOBUILD) -tags ailang_lang $(LDFLAGS) -o "$$(go env GOPATH)/bin/$(BINARY)" ./cmd/ailang
+	$(GOBUILD) $(LDFLAGS) -o "$$(go env GOPATH)/bin/$(BINARY_OPS)" ./cmd/ailang
 	@$(SIGN_LOCAL)
-	@echo "$(GREEN)$(CHECKMARK) Installed to $$(go env GOPATH)/bin/$(BINARY)$(RESET)"
+	@echo "$(GREEN)$(CHECKMARK) Installed to $$(go env GOPATH)/bin/{$(BINARY),$(BINARY_OPS)}$(RESET)"
 	@# Symlink into ~/.local/bin for tools like opencode that use a sanitized
 	@# child-shell PATH (it doesn't include $$GOPATH/bin). Without this, the
 	@# bash tool in opencode sessions fails with "command not found: ailang"
@@ -45,7 +57,8 @@ install: prepare-embed ## Install ailang to GOPATH/bin + ~/.local/bin symlink (o
 	@# .claude/skills/local-ollama-eval/SKILL.md.
 	@mkdir -p ~/.local/bin
 	@ln -sf "$$(go env GOPATH)/bin/$(BINARY)" ~/.local/bin/$(BINARY)
-	@echo "$(GREEN)$(CHECKMARK) Symlinked to ~/.local/bin/$(BINARY) (for opencode-compat)$(RESET)"
+	@ln -sf "$$(go env GOPATH)/bin/$(BINARY_OPS)" ~/.local/bin/$(BINARY_OPS)
+	@echo "$(GREEN)$(CHECKMARK) Symlinked to ~/.local/bin/{$(BINARY),$(BINARY_OPS)} (for opencode-compat)$(RESET)"
 	@echo ""
 	@if echo "$$PATH" | grep -q "$$(go env GOPATH)/bin"; then \
 		echo "$(GREEN)$(CHECKMARK) Your PATH is correctly configured$(RESET)"; \
@@ -57,12 +70,15 @@ install: prepare-embed ## Install ailang to GOPATH/bin + ~/.local/bin symlink (o
 		echo "  export PATH=\"$$(go env GOPATH)/bin:\$$PATH\""; \
 	fi
 
-quick-install: prepare-embed ## Quick install (GOPATH/bin + ~/.local/bin symlink)
-	@go install $(LDFLAGS) ./cmd/ailang
+quick-install: prepare-embed ## Quick install ailang + ailang-ops (GOPATH/bin + ~/.local/bin symlinks)
+	@mkdir -p "$$(go env GOPATH)/bin"
+	@$(GOBUILD) -tags ailang_lang $(LDFLAGS) -o "$$(go env GOPATH)/bin/$(BINARY)" ./cmd/ailang
+	@$(GOBUILD) $(LDFLAGS) -o "$$(go env GOPATH)/bin/$(BINARY_OPS)" ./cmd/ailang
 	@$(SIGN_LOCAL)
 	@mkdir -p ~/.local/bin
 	@ln -sf "$$(go env GOPATH)/bin/$(BINARY)" ~/.local/bin/$(BINARY)
-	@echo "$(GREEN)$(CHECKMARK) ailang updated in $$(go env GOPATH)/bin (+ ~/.local/bin symlink)$(RESET)"
+	@ln -sf "$$(go env GOPATH)/bin/$(BINARY_OPS)" ~/.local/bin/$(BINARY_OPS)
+	@echo "$(GREEN)$(CHECKMARK) $(BINARY) + $(BINARY_OPS) updated in $$(go env GOPATH)/bin (+ ~/.local/bin symlinks)$(RESET)"
 
 microrag-mcp-build: ## Build the μRAG MCP server (cmd/ailang-microrag-mcp)
 	@echo "Building ailang-microrag-mcp..."

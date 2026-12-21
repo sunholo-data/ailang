@@ -21,6 +21,7 @@
 
 # Configuration
 BINARY := ailang
+BINARY_OPS := ailang-ops
 BUILD_DIR := bin
 
 # Version from git
@@ -55,7 +56,7 @@ ARROW := →
 LINE := ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 # Export for sub-Makefiles
-export BINARY BUILD_DIR VERSION COMMIT BUILD_TIME
+export BINARY BINARY_OPS BUILD_DIR VERSION COMMIT BUILD_TIME
 export GOCMD GOBUILD GOCLEAN GOTEST GOGET GOMOD GOFMT GOVET LDFLAGS
 export GREEN RED YELLOW CYAN BOLD RESET CHECKMARK CROSS WARNING ARROW LINE
 

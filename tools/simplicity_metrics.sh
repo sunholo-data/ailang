@@ -105,6 +105,7 @@ for p in $PLATFORM_PKGS; do
   fi
 done
 binary_internal="$(go list -deps ./cmd/ailang 2>/dev/null | grep "^$MODULE/internal/" | wc -l | tr -d ' ')"
+lang_binary_internal="$(go list -deps -tags ailang_lang ./cmd/ailang 2>/dev/null | grep "^$MODULE/internal/" | wc -l | tr -d ' ')"
 internal_packages="$(go list ./internal/... 2>/dev/null | wc -l | tr -d ' ')"
 
 # ---- size ------------------------------------------------------------------
@@ -208,18 +209,20 @@ rm -f "$dead_out" "$dead_out.err"
 # all. A metric that cannot see its subject does not fail loudly; it reports
 # green, or it takes the instrument down with it.
 #
-# The binary is the source of truth, so build it if there is no current one.
-if [ ! -x bin/ailang ] || [ -n "$(find cmd/ailang internal -name '*.go' -newer bin/ailang -print -quit 2>/dev/null)" ]; then
-  go build -o bin/ailang ./cmd/ailang >/dev/null 2>&1 || true
+# The full binary (ailang-ops) is the source of truth for the full CLI surface,
+# so build it if there is no current one.
+if [ ! -x bin/ailang-ops ] || [ -n "$(find cmd/ailang internal -name '*.go' -newer bin/ailang-ops -print -quit 2>/dev/null)" ]; then
+  go build -o bin/ailang-ops ./cmd/ailang >/dev/null 2>&1 || true
 fi
-if [ -x bin/ailang ]; then
+CLI_BIN="bin/ailang-ops"
+if [ -x "$CLI_BIN" ]; then
   # Command rows in the generated `Commands:` block: two leading spaces, a name,
   # then its summary. Group footers and blank lines do not match.
-  commands_top_level="$(bin/ailang --help 2>/dev/null \
+  commands_top_level="$("$CLI_BIN" --help 2>/dev/null \
     | sed -n '/^Commands:/,/^$/p' \
     | grep -cE '^  [a-z][a-z0-9-]*( \(|  )' || true)"
 else
-  echo "simplicity_metrics: cannot build bin/ailang — commands_top_level unmeasurable" >&2
+  echo "simplicity_metrics: cannot build $CLI_BIN — commands_top_level unmeasurable" >&2
   exit 1
 fi
 if [ -z "$commands_top_level" ] || [ "$commands_top_level" = "0" ]; then
@@ -242,7 +245,7 @@ fi
 # is READ OUT OF THE BINARY'S OWN GENERATED HELP and then validated against
 # ^[a-z][a-z0-9-]*$ before it reaches argv. Nothing else is ever passed.
 help_routes_of() {  # $@: the group path, empty for the top level
-  NO_COLOR=1 bin/ailang "$@" --help 2>/dev/null \
+  NO_COLOR=1 "$CLI_BIN" "$@" --help 2>/dev/null \
     | sed -n '/^Commands:/,/^$/p' \
     | grep -E '^  [a-z][a-z0-9-]*( |$)' \
     | awk '{print $1}'
@@ -267,7 +270,7 @@ probe_help() {
     help_token_ok "$tok" || { echo "simplicity_metrics: refusing to probe non-name token '$tok'" >&2; return; }
   done
   help_total=$((help_total + 1))
-  if NO_COLOR=1 bin/ailang "$@" --help </dev/null >/dev/null 2>&1; then
+  if NO_COLOR=1 "$CLI_BIN" "$@" --help </dev/null >/dev/null 2>&1; then
     help_ok=$((help_ok + 1))
   else
     help_failed="$help_failed $*"
@@ -436,7 +439,7 @@ jq -n \
   --argjson closure_internal "$closure_internal" --argjson closure_leaf "$closure_leaf" --argjson closure_nonleaf "$closure_nonleaf" \
   --argjson closure_leaks "$closure_leaks" --arg closure_leak_list "${closure_leak_list# }" \
   --argjson closure_platform "$closure_platform" --arg closure_platform_list "${closure_platform_list# }" \
-  --argjson binary_internal "$binary_internal" --argjson internal_packages "$internal_packages" \
+  --argjson binary_internal "$binary_internal" --argjson lang_binary_internal "$lang_binary_internal" --argjson internal_packages "$internal_packages" \
   --argjson internal_loc "$internal_loc" --argjson cmd_loc "$cmd_loc" --argjson cmd_files "$cmd_files" \
   --argjson commands_top_level "$commands_top_level" --argjson flag_names "$flag_names" \
   --argjson output_format_spellings "$output_format_spellings" \
@@ -467,7 +470,8 @@ jq -n \
       closure_leaf_packages:     {value: $closure_leaf, gate: null, dir: "le", how: "closure packages importing nothing under the module"},
       closure_leak_roots:        {value: $closure_leaks, gate: 0, dir: "le", detail: $closure_leak_list, how: "third-party roots {sqlite3, otel sdk/exporters, grpc, websocket, gcp firestore/pubsub/storage/trace} in that closure"},
       closure_platform_packages: {value: $closure_platform, gate: 0, dir: "le", detail: $closure_platform_list, how: "platform packages reachable from the language roots"},
-      binary_internal_packages:  {value: $binary_internal, gate: null, dir: "le", how: "go list -deps ./cmd/ailang"},
+      binary_internal_packages:  {value: $binary_internal, gate: null, dir: "le", how: "go list -deps ./cmd/ailang (full ailang-ops build)"},
+      lang_binary_internal_packages: {value: $lang_binary_internal, gate: null, dir: "le", how: "go list -deps -tags ailang_lang ./cmd/ailang (language-only ailang build)"},
       internal_packages:         {value: $internal_packages, gate: null, dir: "le", how: "go list ./internal/..."},
       internal_loc:              {value: $internal_loc, gate: null, dir: "le", how: "non-test Go lines under internal/"},
       cmd_ailang_loc:            {value: $cmd_loc, gate: null, dir: "le", how: "non-test Go lines under cmd/ailang"},

@@ -163,6 +163,9 @@ func runGroup(group string, args []string) error {
 	}
 	c := lookupGroupMember(group, args[0])
 	if c == nil {
+		if checkOpsAbsentGroup(group, args) {
+			return nil // unreachable: checkOpsAbsentGroup execs ailang-ops or exits 2
+		}
 		fmt.Fprintf(os.Stderr, "%s: unknown %s command '%s'\n", red("Error"), group, args[0])
 		fmt.Fprintf(os.Stderr, "Run '%s' for the list.\n", "ailang "+group+" --help")
 		os.Exit(1)
@@ -249,7 +252,10 @@ func helpCommand(args []string) error {
 	}
 	c, ok := lookupCommand(args[0])
 	if !ok {
-		unknownCommand(args[0])
+		if checkOpsAbsentHelp(args) {
+			return nil // unreachable: checkOpsAbsentHelp execs ailang-ops or exits 2
+		}
+		unknownCommand(args[0], nil)
 		return nil // unreachable: unknownCommand exits
 	}
 	if len(args) == 1 && helpFallbackCommands[c.Name] {

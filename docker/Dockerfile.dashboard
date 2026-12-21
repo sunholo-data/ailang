@@ -31,12 +31,12 @@ COPY . .
 # github.com/sunholo/ailang/... and silently do nothing, and how the
 # release-manager skill once documented -X main.Version.
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
-    go build -ldflags="-s -w -X github.com/sunholo-data/ailang/internal/version.Version=$(cat std/VERSION)" -o /ailang ./cmd/ailang/
+    go build -ldflags="-s -w -X github.com/sunholo-data/ailang/internal/version.Version=$(cat std/VERSION)" -o /ailang-ops ./cmd/ailang/
 
 # ── Runtime stage ────────────────────────────────────────────
 FROM gcr.io/distroless/static-debian12:nonroot
 
-COPY --from=go-builder /ailang /usr/local/bin/ailang
+COPY --from=go-builder /ailang-ops /usr/local/bin/ailang-ops
 
 # The dashboard's transforms (task-event formatting) are AILANG
 # modules, and since 2026-09-08 they are the ONLY implementation — the Go copies
@@ -53,5 +53,5 @@ ENV PORT=1957
 
 EXPOSE 1957
 
-ENTRYPOINT ["/usr/local/bin/ailang"]
+ENTRYPOINT ["/usr/local/bin/ailang-ops"]
 CMD ["serve", "--port", "1957"]
