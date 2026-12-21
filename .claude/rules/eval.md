@@ -1,7 +1,7 @@
 ---
 paths:
-  - "internal/eval_harness/**"
-  - "internal/eval_analysis/**"
+  - "internal/ops/eval_harness/**"
+  - "internal/ops/eval_analysis/**"
   - "benchmarks/**"
   - "eval_results/**"
   - "internal/modelreg/**"
