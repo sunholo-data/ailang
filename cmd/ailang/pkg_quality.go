@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"github.com/sunholo-data/ailang/internal/messaging"
+	"github.com/sunholo-data/ailang/internal/pkgmsg"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -330,8 +330,8 @@ func measureAgainstPrevious(client *pkg.RegistryClient, index *pkg.RegistryIndex
 	if err != nil || meta == nil {
 		return "", ""
 	}
-	old := messaging.PackageVersionInfo{InterfaceHash: meta.InterfHash, Signatures: meta.InterfaceSignatures}
-	return messaging.ClassifyVersionChange(old, messaging.PackageVersionInfo{Signatures: signatures}), prev
+	old := pkgmsg.PackageVersionInfo{InterfaceHash: meta.InterfHash, Signatures: meta.InterfaceSignatures}
+	return pkgmsg.ClassifyVersionChange(old, pkgmsg.PackageVersionInfo{Signatures: signatures}), prev
 }
 
 // measuredLabel renders the measured class next to the declared kind.

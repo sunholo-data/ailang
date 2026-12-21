@@ -71,7 +71,7 @@ SHARED_PKGS=(
   errors eval_analysis eval_analyzer eval_harness executor feedback
   feedbackgate fileguard format fsyncdir gen gitexec gitutil httpjson
   importhint linked loader lsp manifest mapval mathx mcp_client mcpcheck
-  microrag mission modelreg notify pcoll pkg planning platform policy
+  microrag mission modelreg notify pcoll pkg pkgmsg planning platform policy
   policytool proctree projecteval prompt pubsub quickfix repl replay repo
   riggate riglease riglock runlife runner schema secrets sid simhash smt sqliteopen
   stateaudit statedir stdlib stdlibhistory stdlibindex stdlibroot storage

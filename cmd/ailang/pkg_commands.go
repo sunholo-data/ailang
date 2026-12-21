@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -9,7 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/sunholo-data/ailang/internal/messaging"
 	"github.com/sunholo-data/ailang/internal/pkg"
 )
 
@@ -692,46 +690,9 @@ func warnSilentRatchet(resolved []pkg.ResolvedPackage, prevLF *pkg.LockFile) {
 		return
 	}
 
-	store, err := openPkgMsgStore(msgStoreBestEffort)
-	if errors.Is(err, errSkippedConfined) {
-		fmt.Fprintln(os.Stderr, "note: silent-ratchet check skipped (confined)")
+	if pkgCheckRatchetInboxHook == nil {
+		fmt.Fprintln(os.Stderr, "note: silent-ratchet inbox check skipped (not available in language-only build)")
 		return
 	}
-	if err != nil {
-		return
-	}
-	defer store.Close()
-
-	for _, r := range changed {
-		prev := prevVersions[r.Name]
-
-		// Version changed — check for an upgrade-available message.
-		msgs, listErr := store.ListInboxMessages(messaging.InboxListOptions{
-			Inbox:       messaging.FormatPackageInbox(r.Name),
-			IncludeRead: true,
-			Limit:       50,
-		})
-		if listErr != nil {
-			continue
-		}
-
-		found := false
-		for _, msg := range msgs {
-			env, extractErr := messaging.ExtractPackageEnvelope(&msg)
-			if extractErr != nil || env == nil {
-				continue
-			}
-			if env.Kind == messaging.PkgMsgUpgradeAvailable && env.Package.ToVersion == r.Version {
-				found = true
-				break
-			}
-		}
-
-		if !found {
-			fmt.Fprintf(os.Stderr, "%s %s resolved to %s (was %s in lockfile)\n",
-				yellow("⚠"), r.Name, r.Version, prev)
-			fmt.Fprintf(os.Stderr, "   No upgrade-available message found. Run 'ailang publish' in the\n")
-			fmt.Fprintf(os.Stderr, "   package directory to announce this change and trigger cascade tests.\n")
-		}
-	}
+	pkgCheckRatchetInboxHook(changed, prevVersions)
 }

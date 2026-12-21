@@ -70,7 +70,7 @@ PLATFORM_PKGS="internal/platform internal/coordinator internal/observatory inter
 INTERNAL_TIER_PKGS="internal/coordinator internal/observatory internal/executor internal/eval_harness internal/eval_analysis internal/eval_analyzer internal/bestof internal/mission internal/server internal/daemon internal/claudegateway internal/claudehistory internal/creditbudget internal/credentiallease internal/riggate internal/riglock internal/accessapproval internal/dispatch/cloudrun internal/microrag internal/policytool internal/notify internal/astedit internal/browser internal/websocket internal/approvaltoken internal/feedbackgate"
 MESSAGE_PLANE_PKGS="internal/messaging internal/pubsub internal/storage internal/feedback"
 # Internal-tier cmd/ailang non-test file prefixes (stability.md tiers + D2=b messages).
-CMD_INTERNAL_RE='^(coordinator|eval|mission|chains|observatory|dashboard|trace|server|serve\.go|serve_|ast_|builtins|cache|debug|devtools|disasm|doctor|ext_registry|microrag|pi_|pi\.go|policy|select|access|budget|credit|daemon|design|exec|models|rig|storage|workspaces|browser|plane_label|memory_|messages\.go|messages_)'
+CMD_INTERNAL_RE='^(coordinator|eval|mission|chains|observatory|dashboard|trace|server|serve\.go|serve_|ast_|builtins|cache|debug|devtools|disasm|doctor|ext_registry|microrag|pi_|pi\.go|policy|select|access|budget|credit|daemon|design|exec|models|rig|storage|workspaces|browser|plane_label|memory_|messages\.go|messages_|ops_)'
 
 roots=""
 for r in $LANGUAGE_ROOTS; do roots="$roots ./$r"; done

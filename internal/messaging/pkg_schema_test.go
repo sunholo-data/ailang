@@ -245,7 +245,7 @@ func TestToInboxMessage(t *testing.T) {
 	env := newValidEnvelope(PkgMsgUpgradeAvailable)
 	env.Summary = "test upgrade"
 
-	msg, err := env.ToInboxMessage()
+	msg, err := EnvelopeToInboxMessage(env)
 	if err != nil {
 		t.Fatalf("ToInboxMessage failed: %v", err)
 	}
@@ -332,7 +332,7 @@ func TestContractRegressionCategory(t *testing.T) {
 	env.Package.PrevContract = "old"
 	env.Package.NewContract = "new"
 
-	msg, err := env.ToInboxMessage()
+	msg, err := EnvelopeToInboxMessage(env)
 	if err != nil {
 		t.Fatalf("ToInboxMessage failed: %v", err)
 	}

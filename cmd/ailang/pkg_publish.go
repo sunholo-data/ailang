@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -15,9 +14,8 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/messaging"
 	"github.com/sunholo-data/ailang/internal/pkg"
-	"github.com/sunholo-data/ailang/internal/pubsub"
+	"github.com/sunholo-data/ailang/internal/pkgmsg"
 )
 
 const defaultPublishTimeout = 10 * time.Minute
@@ -314,263 +312,46 @@ func uploadTarballWithTimeout(url string, tarballData []byte, allowDottedToolNam
 }
 
 // emitPublishMessages auto-emits package coordination messages after a successful publish.
-// This is best-effort — failures are logged but don't block the publish.
+// Delegates to the ops-registered hook (M-PLATFORM-SPLIT S8); in language-only
+// builds (-tags ailang_lang), prints an explicit notice to stderr rather than
+// silently dropping notifications.
 func emitPublishMessages(manifest *pkg.PackageManifest, cwd, contentHash, interfaceHash string, signatures []string) {
-	store, err := openPkgMsgStore(msgStoreWrite)
-	if err != nil {
-		return // No messaging store available
-	}
-	defer store.Close()
-
-	pkgName := manifest.Package.Name
-	newInfo := messaging.PackageVersionInfo{
-		Name:          pkgName,
-		Version:       manifest.Package.Version,
-		InterfaceHash: interfaceHash,
-		ContentHash:   contentHash,
-		Effects:       manifest.Effects.Max,
-		Exports:       manifest.Exports.Modules,
-	}
-
-	// Try to load previous version from lockfile
-	var oldInfo messaging.PackageVersionInfo
-	lf, err := pkg.LoadLockFile(cwd)
-	if err == nil {
-		for _, lp := range lf.Packages {
-			if lp.Name == pkgName {
-				oldInfo = messaging.PackageVersionInfo{
-					Name:          lp.Name,
-					Version:       lp.Version,
-					InterfaceHash: lp.InterfaceHash,
-					ContentHash:   lp.ContentHash,
-					Effects:       lp.Effects,
-					Exports:       lp.Exports,
-				}
-				break
-			}
-		}
-	}
-
-	recipients := []string{messaging.FormatPackageInbox(pkgName)}
-
-	// Emit upgrade-available
-	if msgID, err := messaging.EmitUpgradeAvailable(store, oldInfo, newInfo, recipients); err == nil && msgID != "" {
-		fmt.Printf("%s Emitted upgrade-available (ID: %s)\n", green("✓"), msgID)
-	}
-
-	// Emit interface-change-notice if interface hash changed
-	if msgID, err := messaging.EmitInterfaceChangeNotice(store, oldInfo, newInfo, recipients); err == nil && msgID != "" {
-		fmt.Printf("%s Emitted interface-change-notice (ID: %s)\n", green("✓"), msgID)
-	}
-
-	// Emit effect-widening-warning if effects expanded
-	if msgID, err := messaging.EmitEffectWideningWarning(store, pkgName, oldInfo, newInfo, recipients); err == nil && msgID != "" {
-		fmt.Printf("%s Emitted effect-widening-warning (ID: %s)\n", yellow("⚠"), msgID)
-	}
-
-	// Supersede older messages
-	if count, err := store.SupersedeOlderMessages(pkgName, manifest.Package.Version); err == nil && count > 0 {
-		fmt.Printf("%s Superseded %d older message(s)\n", cyan("→"), count)
-	}
-
-	// Notify dependent packages (M-PKG-AUTONOMOUS-UPDATES)
-	emitDependentNotifications(store, manifest, contentHash, interfaceHash, signatures)
-}
-
-// emitDependentNotifications queries the registry index for packages that depend on
-// the just-published package and sends them upgrade-available messages.
-// Best-effort — failures are logged but don't block the publish.
-func emitDependentNotifications(store *messaging.Store, manifest *pkg.PackageManifest, contentHash, interfaceHash string, signatures []string) {
-	client := pkg.NewRegistryClient()
-	index, err := client.FetchIndex()
-	if err != nil {
-		// Registry unavailable — skip dependent notifications silently
+	if pkgEmitPublishMessagesHook == nil {
+		fmt.Fprintln(os.Stderr, "note: package publish notifications not sent (not available in language-only build; use ailang-ops)")
 		return
 	}
-
-	pkgName := manifest.Package.Name
-	newVersion := manifest.Package.Version
-
-	// Find all packages that list us as a dependency
-	dependents := index.FindDependents(pkgName)
-
-	if len(dependents) == 0 {
-		return
-	}
-
-	// Determine change class from interface hash
-	changeClass := "patch"
-	// Check if interface hash changed (use the old info from lockfile if available)
-	// Interface hash change → minor, same → patch
-	lf, lfErr := pkg.LoadLockFile(".")
-	if lfErr == nil {
-		for _, lp := range lf.Packages {
-			if lp.Name == pkgName && lp.InterfaceHash != "" && lp.InterfaceHash != interfaceHash {
-				changeClass = "minor"
-				break
-			}
-		}
-	}
-
-	// M-PKG-AUTONOMOUS-CASCADE-SAFE M2: Set up the cascade-topic publisher.
-	// We dual-write: the legacy inbox path (for backward compat — agents
-	// that still poll inboxes will see it but won't act per the M1 template
-	// guard), AND the new ailang-cascade Pub/Sub topic with source=cascade
-	// attribute (which triggers the agent to actually do the bump).
-	//
-	// Both writes are best-effort and logged. A failure on either side
-	// doesn't abort the publish — the publish has already succeeded; this
-	// is dependent notification.
-	cascadePublisher := newCascadePublisher()
-	defer func() {
-		if cascadePublisher != nil {
-			cascadePublisher.Stop()
-		}
-	}()
-
-	rootRef := pkgName + "@" + newVersion
-
-	// Look up previous version + its interface hash from the registry index.
-	// Required by the messaging schema validator (upgrade-available demands
-	// from_version + from_interface_hash). We pull the second-most-recent
-	// version from the index entry and fetch its metadata.json for the hash.
-	oldInfo := messaging.PackageVersionInfo{Name: pkgName, Version: pkg.PreviousPublishedVersion(index, pkgName, newVersion)}
-	if oldInfo.Version != "" {
-		if oldMeta, mErr := client.FetchMetadata(pkgName, oldInfo.Version); mErr == nil && oldMeta != nil {
-			oldInfo.InterfaceHash = oldMeta.InterfHash
-			oldInfo.ContentHash = oldMeta.ContentHash
-			// M-PKG-CASCADE-DETERMINISTIC-FIRST: also pull effects + exports
-			// so the cascade envelope can carry the old/new ceiling deltas
-			// for the cloud coordinator's deterministic dispatcher.
-			oldInfo.Effects = oldMeta.Manifest.EffectsMax
-			oldInfo.Exports = oldMeta.Manifest.Exports
-			// M-PKG-PARALLEL-AGENTS C4: the previous version's v2 signature set,
-			// so the class is measured (A/B/C/U) instead of assumed from hashes.
-			oldInfo.Signatures = oldMeta.InterfaceSignatures
-		}
-	}
-
-	// Populate the new dep's Effects + Exports from the manifest we just published.
-	depEffects := manifest.Effects.Max
-	depExports := manifest.Exports.Modules
-
-	for _, depName := range dependents {
-		recipients := []string{messaging.FormatPackageInbox(depName)}
-		depInfo := messaging.PackageVersionInfo{
-			Name:          pkgName,
-			Version:       newVersion,
-			InterfaceHash: interfaceHash,
-			ContentHash:   contentHash,
-			Effects:       depEffects,
-			Exports:       depExports,
-			Signatures:    signatures,
-		}
-		msgID, err := messaging.EmitUpgradeAvailable(store, oldInfo, depInfo, recipients)
-		if err == nil && msgID != "" {
-			fmt.Printf("%s Notified dependent %s (ID: %s, class: %s, legacy inbox)\n", cyan("→"), depName, msgID, changeClass)
-		} else if err != nil {
-			fmt.Printf("%s Legacy inbox notify failed for %s: %v\n", yellow("⚠"), depName, err)
-		}
-
-		// Cascade-topic publish (M-PKG-AUTONOMOUS-CASCADE-SAFE M2).
-		// Decoupled from the legacy inbox path: this is the authoritative,
-		// IAM-restricted path that agents act on. If legacy inbox failed,
-		// fabricate a stable correlation ID so the cascade still fires.
-		cascadeMsgID := msgID
-		if cascadeMsgID == "" {
-			cascadeMsgID = fmt.Sprintf("cascade-%s-%s", strings.ReplaceAll(rootRef, "/", "_"), strings.ReplaceAll(depName, "/", "_"))
-		}
-		if cascadePublisher != nil {
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			attrs := pubsub.MessageAttributes{
-				Inbox:       messaging.FormatPackageInbox(depName),
-				FromAgent:   "coordinator",
-				Category:    changeClass,
-				MessageType: "upgrade-available",
-			}
-			// M-PKG-CASCADE-DETERMINISTIC-FIRST: pass the full envelope so the
-			// cloud coordinator can decide deterministic-bump vs AI-escalation
-			// without fetching from a separate store. Map our local change-class
-			// labels to the schema's A/B/C taxonomy.
-			schemaClass := mapChangeClassToSchema(changeClass, oldInfo, depInfo)
-			env := &pubsub.CascadeEnvelopeFields{
-				RootPackage:       rootRef,
-				ChangeClass:       schemaClass,
-				FromVersion:       oldInfo.Version,
-				ToVersion:         depInfo.Version,
-				FromInterfaceHash: oldInfo.InterfaceHash,
-				ToInterfaceHash:   depInfo.InterfaceHash,
-				FromContentHash:   oldInfo.ContentHash,
-				ToContentHash:     depInfo.ContentHash,
-				EffectsWidened:    effectsWidened(oldInfo.Effects, depInfo.Effects),
-				PrevEffectCeiling: oldInfo.Effects,
-				NewEffectCeiling:  depInfo.Effects,
-			}
-			if cascadeErr := cascadePublisher.PublishCascadeWithEnvelope(ctx, cascadeMsgID, attrs, env); cascadeErr != nil {
-				fmt.Printf("%s Cascade publish failed for %s: %v\n", yellow("⚠"), depName, cascadeErr)
-			} else {
-				fmt.Printf("%s Cascade-topic notification published for %s (root=%s, class=%s)\n", cyan("→"), depName, rootRef, schemaClass)
-			}
-			cancel()
-		}
-	}
+	pkgEmitPublishMessagesHook(manifest, cwd, contentHash, interfaceHash, signatures)
 }
 
 // mapChangeClassToSchema converts the publish-flow change class label
 // ("patch"/"minor"/"major") to the M-PKG-MSG schema taxonomy ("A"/"B"/"C")
 // the cloud coordinator's deterministic dispatcher uses.
-//
-// Mapping:
-//
-//	A → content change only (interface hash unchanged)
-//	B → interface changed AND new module exports added (purely additive at module level)
-//	C → interface hash changed but module exports unchanged or shrunk
-//	    (a function may have been removed/changed; without function-level diff,
-//	    treat conservatively as breaking so the AI is invoked to verify)
-//
-// The conservative C-on-any-interface-change rule mirrors the original
-// classifyChange in internal/messaging/pkg_events.go, with B reserved for
-// the rare module-add case the wrapper can prove safe.
-func mapChangeClassToSchema(localClass string, oldInfo, newInfo messaging.PackageVersionInfo) string {
-	// M-PKG-PARALLEL-AGENTS C4: once either side carries a signature set the
-	// class is MEASURED by the same classifier the inbox message uses, so the
-	// two channels cannot disagree (a one-sided pair is U, review). This must
-	// come before the hash check: contracts are deliberately absent from the
-	// interface hash (D7), so equal hashes say nothing about a contract change.
+func mapChangeClassToSchema(localClass string, oldInfo, newInfo pkgmsg.PackageVersionInfo) string {
 	if len(oldInfo.Signatures) > 0 || len(newInfo.Signatures) > 0 {
-		return messaging.ClassifyVersionChange(oldInfo, newInfo)
+		return pkgmsg.ClassifyVersionChange(oldInfo, newInfo)
 	}
 	return legacyChangeClass(oldInfo, newInfo)
 }
 
 // legacyChangeClass is the pre-signature heuristic, kept for pairs where
 // neither side has v2 signature metadata.
-func legacyChangeClass(oldInfo, newInfo messaging.PackageVersionInfo) string {
+func legacyChangeClass(oldInfo, newInfo pkgmsg.PackageVersionInfo) string {
 	if oldInfo.InterfaceHash == "" || oldInfo.InterfaceHash == newInfo.InterfaceHash {
 		return "A" // Content-only change
 	}
-	// Effects widening is always breaking (consumers may not declare new effects).
 	if effectsWidened(oldInfo.Effects, newInfo.Effects) {
 		return "C"
 	}
-	// Module-level export removal is definitely breaking.
 	if exportsRemoved(oldInfo.Exports, newInfo.Exports) {
 		return "C"
 	}
-	// New modules added with no removals → additive at module level.
-	// Note: this is permissive — a new module could still hide a function-level
-	// removal in an unchanged module. For now we trust the +module case.
 	if len(newInfo.Exports) > len(oldInfo.Exports) {
 		return "B"
 	}
-	// Interface hash changed but module exports list is unchanged. Without
-	// signatures we cannot tell "added function" from "removed function", so
-	// assume breaking: the AI escalates and confirms or repairs.
 	return "C"
 }
 
-// effectsWidened mirrors messaging.effectsWidened (which is unexported).
-// Returns true when newEffects contains any effect not present in oldEffects.
+// effectsWidened returns true when newEffects contains any effect not present in oldEffects.
 func effectsWidened(oldEffects, newEffects []string) bool {
 	if len(oldEffects) == 0 && len(newEffects) > 0 {
 		return true
@@ -600,31 +381,4 @@ func exportsRemoved(oldExports, newExports []string) bool {
 		}
 	}
 	return false
-}
-
-// newCascadePublisher constructs a Pub/Sub publisher targeting the cascade
-// topic. Returns nil (with no error logged) when running outside cloud mode
-// or when no cloud project resolves — the legacy inbox path still fires in
-// those cases. This keeps `ailang publish` working unchanged for local
-// laptop use.
-func newCascadePublisher() *pubsub.Publisher {
-	// #1720: Pub/Sub is network authority. The legacy inbox path is gated by
-	// openPkgMsgStore; this publisher must not dial out either.
-	if err := pkg.Require(pkg.AuthNetwork, "publishing cascade notifications", pkg.OperatorRemedy); err != nil {
-		fmt.Fprintf(os.Stderr, "note: cascade topic skipped: %v\n", err)
-		return nil
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	projectID, err := config.CloudProject(ctx)
-	if err != nil {
-		return nil
-	}
-	prefix := pubsub.TopicPrefixFromEnv()
-	client, err := pubsub.NewClient(ctx, projectID, prefix)
-	if err != nil {
-		fmt.Printf("%s Cascade publisher init failed: %v (continuing without cascade topic)\n", yellow("⚠"), err)
-		return nil
-	}
-	return pubsub.NewPublisher(client)
 }

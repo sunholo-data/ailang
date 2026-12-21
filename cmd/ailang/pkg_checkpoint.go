@@ -13,8 +13,8 @@ import (
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/check"
-	"github.com/sunholo-data/ailang/internal/messaging"
 	"github.com/sunholo-data/ailang/internal/pkg"
+	"github.com/sunholo-data/ailang/internal/pkgmsg"
 )
 
 // `ailang pkg checkpoint` (M-PKG-PARALLEL-AGENTS C2) publishes an immutable,
@@ -223,11 +223,11 @@ func compareWithHead(store *pkg.CheckpointStore, out *checkpointOutcome, meta pk
 // signatures is never A: it is "deps changed", classed at least U.
 func classifyCheckpointChange(old, new *pkg.CheckpointMeta) (class string, added, removed []string, depsDiff bool) {
 	oldSigs, newSigs := signatureList(old.Signatures), signatureList(new.Signatures)
-	class = messaging.ClassifyVersionChange(
-		messaging.PackageVersionInfo{Name: old.Package, InterfaceHash: old.InterfaceHash, ContentHash: old.ContentHash, Signatures: oldSigs},
-		messaging.PackageVersionInfo{Name: new.Package, InterfaceHash: new.InterfaceHash, ContentHash: new.ContentHash, Signatures: newSigs},
+	class = pkgmsg.ClassifyVersionChange(
+		pkgmsg.PackageVersionInfo{Name: old.Package, InterfaceHash: old.InterfaceHash, ContentHash: old.ContentHash, Signatures: oldSigs},
+		pkgmsg.PackageVersionInfo{Name: new.Package, InterfaceHash: new.InterfaceHash, ContentHash: new.ContentHash, Signatures: newSigs},
 	)
-	added, removed = diffLines(messaging.CanonicalSignatures(oldSigs), messaging.CanonicalSignatures(newSigs))
+	added, removed = diffLines(pkgmsg.CanonicalSignatures(oldSigs), pkgmsg.CanonicalSignatures(newSigs))
 	depsDiff = closureKey(old.Closure) != closureKey(new.Closure)
 	if depsDiff && class == "A" {
 		class = "U"

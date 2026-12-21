@@ -11,6 +11,42 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
+func init() {
+	// Register a pure test stub so apiserver surface and rate-limit tests run
+	// standalone without importing internal/feedback (M-PLATFORM-SPLIT S7).
+	RegisterFeedbackTool(func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		return FeedbackError("publisher_unavailable", "", "test stub: publisher not configured")
+	})
+}
+
+func TestRegisterFeedbackTool_UnregisteredOmitsToolAndNotifies(t *testing.T) {
+	prevHandler := currentFeedbackHandler()
+	prevNotice := feedbackNoticeW
+	var notices []string
+	feedbackNoticeW = func(msg string) { notices = append(notices, msg) }
+	RegisterFeedbackTool(nil)
+	t.Cleanup(func() {
+		RegisterFeedbackTool(prevHandler)
+		feedbackNoticeW = prevNotice
+	})
+
+	ms := &MCPServer{mcpServer: mcp.NewServer(&mcp.Implementation{Name: "test", Version: "0"}, nil)}
+	ms.registerFeedbackTool()
+
+	if len(notices) != 1 || !strings.Contains(notices[0], "submit_feedback") {
+		t.Fatalf("expected explicit notice naming submit_feedback when unregistered, got %v", notices)
+	}
+	res, err := ms.handleSubmitFeedback(context.Background(), &mcp.CallToolRequest{
+		Params: &mcp.CallToolParamsRaw{Name: "submit_feedback", Arguments: json.RawMessage(`{}`)},
+	})
+	if err != nil {
+		t.Fatalf("handleSubmitFeedback: %v", err)
+	}
+	if got := errCodeFromResult(t, res); got != "publisher_unavailable" {
+		t.Fatalf("expected publisher_unavailable when unregistered, got %q", got)
+	}
+}
+
 // TestHandleSubmitFeedback_RateLimited verifies that once a single client IP
 // exhausts its burst, subsequent submit_feedback calls short-circuit with the
 // structured `rate_limited` error envelope BEFORE reaching the publisher.
