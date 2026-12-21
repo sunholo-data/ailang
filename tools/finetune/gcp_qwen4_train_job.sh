@@ -36,11 +36,15 @@ NUM_EPOCHS="${NUM_EPOCHS:-$(meta_get instance/attributes/num_epochs)}"
 SPOT_HOURLY_USD="${SPOT_HOURLY_USD:-$(meta_get instance/attributes/spot_hourly_usd)}"
 
 MAX_SEQ_LEN="${MAX_SEQ_LEN:-$(meta_get instance/attributes/max_seq_len)}"
+LEARNING_RATE="${LEARNING_RATE:-$(meta_get instance/attributes/learning_rate)}"
+SKIP_ON_VM_GGUF="${SKIP_ON_VM_GGUF:-$(meta_get instance/attributes/skip_on_vm_gguf)}"
 BASE_MODEL="${BASE_MODEL:-Qwen/Qwen4-35B-A3B}"
 LORA_RANK="${LORA_RANK:-32}"
 LORA_ALPHA="${LORA_ALPHA:-64}"
 NUM_EPOCHS="${NUM_EPOCHS:-1.0}"
 MAX_SEQ_LEN="${MAX_SEQ_LEN:-8192}"
+LEARNING_RATE="${LEARNING_RATE:-5e-5}"
+SKIP_ON_VM_GGUF="${SKIP_ON_VM_GGUF:-1}"
 RUN_ID="${RUN_ID:-qwen4-35b-a3b-v1}"
 SPOT_HOURLY_USD="${SPOT_HOURLY_USD:-5.21}"
 GCS_RUN_URI="gs://${GCS_BUCKET}/${RUN_ID}"
@@ -239,7 +243,7 @@ sync_once
   --lora-rank "$LORA_RANK" \
   --lora-alpha "$LORA_ALPHA" \
   --lora-dropout 0.0 \
-  --learning-rate 2e-5 \
+  --learning-rate "$LEARNING_RATE" \
   --per-device-train-batch-size 1 \
   --gradient-accumulation-steps 8 \
   --export-merged-dir "$MERGED_DIR"
@@ -250,6 +254,9 @@ gcloud storage rsync -r "$OUT_DIR/adapter" "$GCS_RUN_URI/adapter"
 gcloud storage cp "$OUT_DIR/train_summary.json" "$OUT_DIR/loss_log.jsonl" "$OUT_DIR/mask_audit_report.json" "$GCS_RUN_URI/metrics/"
 gcloud storage rsync -r "$MERGED_DIR" "$GCS_RUN_URI/merged_bf16"
 
+if [ "${SKIP_ON_VM_GGUF:-0}" = "1" ]; then
+  echo "[gguf] SKIP_ON_VM_GGUF=1: skipping CPU GGUF export on GPU VM (use \$0.12 n2-standard-32 gcp_qwen4_gguf_job.sh)"
+else
 echo "EXPORT_GGUF_Q4_K_M" > "$WORK_DIR/.phase"
 write_billing_meter "EXPORT_GGUF_Q4_K_M" 0
 if (
@@ -261,17 +268,18 @@ if (
   cmake -S "$WORK_DIR/llama.cpp" -B "$WORK_DIR/llama.cpp/build" -DGGML_CUDA=OFF -DLLAMA_CURL=OFF >/dev/null
   cmake --build "$WORK_DIR/llama.cpp/build" --config Release --target llama-quantize -j "$(nproc)" >/dev/null
   "$PY" -m pip install --quiet -r "$WORK_DIR/llama.cpp/requirements/requirements-convert_hf_to_gguf.txt" 2>/dev/null || true
-  BF16_GGUF="$WORK_DIR/ailang-qwen4-35b-a3b-v1-bf16.gguf"
-  Q4_GGUF="$WORK_DIR/ailang-qwen4-35b-a3b-v1-Q4_K_M.gguf"
+  BF16_GGUF="$WORK_DIR/${RUN_ID}-bf16.gguf"
+  Q4_GGUF="$WORK_DIR/${RUN_ID}-Q4_K_M.gguf"
   "$PY" "$WORK_DIR/llama.cpp/convert_hf_to_gguf.py" "$MERGED_DIR" --outfile "$BF16_GGUF" --outtype bf16
   "$WORK_DIR/llama.cpp/build/bin/llama-quantize" "$BF16_GGUF" "$Q4_GGUF" Q4_K_M "$(nproc)"
   rm -f "$BF16_GGUF"
   ls -lh "$Q4_GGUF"
-  gcloud storage cp "$Q4_GGUF" "$GCS_RUN_URI/gguf/ailang-qwen4-35b-a3b-v1-Q4_K_M.gguf"
+  gcloud storage cp "$Q4_GGUF" "$GCS_RUN_URI/gguf/${RUN_ID}-Q4_K_M.gguf"
 ); then
   echo "[gguf] Q4_K_M GGUF successfully exported and uploaded to $GCS_RUN_URI/gguf/"
 else
   echo "[gguf] WARN: on-VM GGUF conversion skipped/failed; adapter + merged_bf16 are safely in $GCS_RUN_URI/"
+fi
 fi
 
 echo "=== Training & Artifact Sync Complete ==="
