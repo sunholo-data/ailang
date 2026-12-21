@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 213 | 2026-12-21 | `ci:sonar-new-code-coverage-dev` RESOLVED as a measured diagnosis: real uncovered new code (`internal/ast/test_body_hygiene.go`, 0/203 per-package)... |
 | 212 | 2026-12-21 | Recovered iteration 211 and landed row 99 in #2857 [HARNESS] |
 | 210 | 2026-12-20 | `soft-deny:agy-executor-read_file` + `soft-deny:agy-executor-write_file` LANDED and resolved: #2850 → `546751490` adds `tools/launchd/lib/agy-direc... |
 | 209 | 2026-12-19 | `resolver:evaluator-collision-assumes-executor-generator` LANDED and resolved: #2845 → `4327f064d` adds `resolve-role-spawn.sh evaluator --generato... |

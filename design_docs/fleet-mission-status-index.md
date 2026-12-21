@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 209 | 2026-12-19 | row 96 `resolver:evaluator-collision-assumes-executor-generator` LANDED and resolved. #2845 → `4327f064d` adds `resolve-role-spawn.sh evaluator --g... |
 | 208 | 2026-12-18 | row 95 LANDED and resolved. PR #2829 was rebased onto dev for a fresh check set, went green on all 6 required checks, and squash-merged as `6c999c2... |
 | 207 | 2026-12-18 | row 95 `slow:pi-run-untracked-fingerprint:per-file-hash` BUILT and judged, not yet merged — PR #2829 (`a25c7fc99` + judge follow-up `a01fe7a8d`) ha... |
 | 206 | 2026-12-18 | ADMIN — dev unchanged since iteration 205 (`898853dc9`, 0 new heads, 0 new filings), so no new row-94 dev reading; recorded for the first time that... |

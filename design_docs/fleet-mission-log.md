@@ -1945,3 +1945,73 @@ Clause 1 lacks a 14-day cross-mission measure. Row 99 meets clause 2's 48-hour t
 - Evaluator resolved to `recipe pi:openrouter/minimax/minimax-m3 declared:provider-pin`. Spawned the evaluator via Agent tool to run that pinned recipe in judge-1 on `452588225`. CLAUDE acknowledged, rc 0, fenced ok, 143 s, zero provider errors. MiniMax M3 reported PASS 90/100, zero blockers, RESOLVE estimate 70%. Its subtotals sum to 91. Retained the lower reported score. F1–F6 cover the handoff, output visibility, repeated budget and diagnostics. The judge is independent of both OpenAI generators.
 - OpenRouter reported $0.22096476 for evaluation and $0.00060018 for its probe, metered=$0.22156494 of $5. Input 86,125 tokens, output 24,303, cache reads 2,776,064. Agent wrapper (tok: not reported). Dry-run probe charges unavailable. No 211 costs counted again.
 - Driver routing note verbatim: controller claude:claude-opus-5-5 → codex:gpt-6.3-astra (probe ok); lanes degraded: ; `designer`: **anthropic** lane `claude-opus-5-5` unusable (probe rc=`1` — quota-limited) → handed to `codex:gpt-6.2-sol`; `evaluator`: **anthropic** lane `sonnet` unusable (probe rc=`1` — quota-limited) → handed to `pi:openrouter/minimax/minimax-m3`
+
+## 213 — 2026-12-21 — `ci:sonar-new-code-coverage-dev` RESOLVED as a measured diagnosis: real uncovered new code (`internal/ast/test_body_hygiene.go`, 0/203 per-package) cleared by the v1.2.0 window roll, not tests; product gap filed as #2867 (independent judge opus PASS 84 / round 2 PASS 90, 0 blocking) [HARNESS]
+
+**Pick** — Row 100, the only open ticket (triage 105). The ticket asked whether report ingestion or missing tests explain SonarCloud's dev new-code reds on `801fd4265` (77.8%) and `e0c33572a` (78.3% vs 80%). The fix would sit in `internal/**` product code or `ci.yml`, both outside Authority. So the deliverable is a judged diagnosis plus a hand-off, and the ticket closes under D-FLEET-53 = A with this record's merge SHA. That ruling names row 79, the earlier window-roll Sonar ticket, as the same shape.
+
+**Preflight / observe**
+
+- Armed (`mission-fleet.disabled` absent). Billing CLEAN. GitHub identity sunholo-voight-kampff. 0 allowlisted directives on #2863 (2 comments, no watermark file yet).
+- Self-notices: 1 crash notice, on #2759 (12-20 22:40Z). Iteration 212 already credited it, so it is not counted again. 0 transcript notices. Control 852:10 ok.
+- Skill drift: the pin equals origin/dev on all 14 files. The resolved symlink (main checkout, 127 behind) differs on `gate-3-route.md`, so this fire followed the pin. Pin = origin/dev = `5fade6d04`.
+- No open fleet PRs. The open PR #2864 belongs to triage.
+- Dev at `5fade6d04` (v1.3.0 release prep), 23 check-runs. Not green: `test-windows` (`TestProcessStreamSource_LowLatencyAndExit`) and `Build macos-latest` (`TestMemprobeDeepTraceIsBoundedOnConsRecursion`). Both are non-required product tests owned by V1. The six required checks passed and Sonar passed.
+- First fire after the 12-21 rotation, so the weekly external-issue sweep ran. 24 open issues, matching the search total of 24; down from 157 on 12-14 after a bulk close. 21 have zero mentions. None is in fleet Authority, so 0 new queue items. Positive control: #2759 reads 12 in the log. A fresh negative literal reads 0. [table](fleet-mission-evidence/iteration213/issue-sweep.md).
+
+**Did**
+
+- Controller measured from public SonarCloud and GitHub APIs ([measurements](fleet-mission-evidence/iteration213/controller-measurements.md)):
+  - The new-code period is `previous_version` (`ci.yml` sets `sonar.projectVersion` from `git describe --tags`).
+  - PR analyses: #2855 at 68.6% (322 of 1,025 new lines uncovered), #2856 at 83.1%.
+  - The #2855 file tree puts 220 of the 322 uncovered lines in `internal/ast/test_body_hygiene.go`.
+  - No commit has touched `internal/ast/` since `801fd4265`, and the file still reads 0% on dev.
+- Executor (`claude:claude-sonnet-5-5`, read-only, [report](fleet-mission-evidence/iteration213/executor-report.md)):
+  - Per-package profile: 0/203 statements.
+  - With `-coverpkg=./internal/ast` across `internal/ast`, `internal/testing` and `internal/elaborate`: 121/203.
+  - Positive control: `test_body_fold.go` 96.5% from the same profile.
+  - CI has no `-coverpkg` anywhere.
+- Judge (opus, [report](fleet-mission-evidence/iteration213/judge.md)) re-measured independently:
+  - V1–V4 CONFIRMED. Its own awk, with negative control 0/57 when no tests run.
+  - Proved ingestion first-hand from the red commits' CI `test` job logs: `Load coverage report`, `ANALYSIS SUCCESSFUL`.
+  - Closed the arithmetic: a 78.2% prediction at `e0c33572a` against Sonar's 78.3%. Covering the hygiene file alone would have kept dev at about 82.7%.
+  - Found a third red, `4d26ca1c8`: the v1.2.0 release commit, analysed as v1.1.0 because CI checked it out before the tag was pushed. Same cause.
+  - Round 1 BLOCKING: the hand-off targeted V1, disabled since 2026-09-14. Fixed by filing #2867 on the product repo (body secret-scanned, `verdict=clean hits=0 control=ok`). Round 2 closed it.
+- Ticket resolved with `--sha` set to this record's merge, after confirming the evidence directory is on origin/dev (judge round-2 N1). Triage replied.
+
+**Ruled out**
+
+- Report ingestion: the logs show the coverage report loading. A report-less analysis would carry no coverage measure.
+- Tests added after the red: `git log 801fd4265..5fade6d04 -- internal/ast/` is empty.
+- A gate-condition change: the condition is still `new_coverage < 80`, and dev reads 84.4%.
+- Switching CI to `-coverpkg` is a repo-wide decision outside Authority. It is not proposed in #2867.
+
+**Progress** — goal unmoved · 1 ticket → 0. Row 100 resolved about 14 h after filing.
+
+Clause 1 UNMEASURED. Clause 2: row 100 within 48 h. Clause 3 MET. Clause 4 unchanged pending D-FLEET-56. Clause 5 MET: no code shipped, and the measurement was judged.
+
+**Validation** — [Judge report](fleet-mission-evidence/iteration213/judge.md): round 1 PASS 84 (RESOLVE 75%), round 2 PASS 90 (RESOLVE 90%), 0 blocking. Open non-blocking items:
+- N2: #2867 has no assignee or label. The repo has only `bug` and `enhancement`.
+- N3: `ai_host_encode.go` is now 17/94 uncovered on dev, against 20/94 at PR time.
+
+No done-gate dry run was needed: no harness surface changed.
+
+**Landing** — Record PR from `fleet/i213-record` (record slot) on base `5fade6d04`.
+
+**Next** — No open tickets. The driver idles until a ticket arrives. D-FLEET-56 and D-FLEET-57 stay parked.
+
+**Routing evidence** — Gate 1 base=5fade6d04ff42a0e2058635d2369507913cd11bf@2026-12-21T12:10:50Z · Gate 4 base=5fade6d04ff42a0e2058635d2369507913cd11bf@2026-12-21T12:21:51Z
+
+- **Controller** `claude:claude-opus-5-5` (tok: not reported), on subscription. The driver moved it from `codex:gpt-6.3-astra` (probe ok, codex over ration).
+- **Designer** resolved to `recipe claude:claude-opus-5-5 declared:provider-pin`. Not spawned: no design for a measurement-only diagnosis. No rotation advance.
+- **Planner** resolved to `agent-tool opus fail-closed:env-pin`. Not spawned: no doc and no build to plan. Precedent: iteration 181's bookkeeping resolve.
+- **Executor** resolved to `recipe claude:claude-sonnet-5-5 declared:provider-pin`:
+  - Scoped `claude-role` wrapper, `claude-sub`, probe rc 0.
+  - One bounded run: rc 0, 5 turns, 54 s, 214,197 tok (3,936 output). The list-price equivalent of $0.23 is on subscription, not billed.
+- **Evaluator** resolved to `reroute opus generator-equals-judge` (Sonnet judge over a Sonnet executor):
+  - Agent tool, `model=opus`, `MISSION-ROLE: evaluator`, foreground.
+  - Round 1: 106,105 tok, 42 tool calls, 285 s. Round 2 via SendMessage: 111,411 tok (cumulative), 3 tool calls, 33 s.
+  - Judge independence: the judge is Opus, the executor Sonnet, and the controller's verdict went to the judge as the claim under test.
+- **Operator request for this fire** (spawn roles per the routing table, evaluator required): the executor and evaluator were spawned per the resolver. The designer and planner were not needed. No role was unspawnable and no fallback was used.
+- **Cost:** metered $0. Anthropic subscription only.
+- **Driver routing note verbatim:** controller codex:gpt-6.3-astra → claude:claude-opus-5-5 (probe ok); lanes degraded: ; `planner`: **codex** lane `gpt-6.3-astra` unusable (probe rc=`75` — over daily ration) → handed to `opus`; `executor`: **codex** lane `gpt-6.2-sol` unusable (probe rc=`75` — over daily ration) → handed to `claude:claude-sonnet-5-5`
