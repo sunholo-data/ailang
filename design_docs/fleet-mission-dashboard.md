@@ -1,29 +1,15 @@
-# Fleet mission dashboard — iteration 210
+# Fleet mission dashboard — iteration 212
 
-Updated 2026-12-20; scheduled unattended. Bookkeeping issue: see `~/.ailang/state/mission-fleet-gh-issue` (the week of 2026-12-14).
+Updated 2026-12-21 · AILANG v1.2.0 · [bookkeeping thread](https://github.com/sunholo-data/ailang/issues/2759)
 
-- **Outcome: HARNESS, landed.** Rows 97 and 98, the stapledon agy soft-denials (`soft-deny:agy-executor-read_file` and `-write_file`), are LANDED and resolved.
-  - Cause: agy refuses any tool call outside its workspace, its route `$TMPDIR` and the Go caches, and one refusal ends the whole run. The shell is sandboxed the same way (measured).
-  - [PR #2850](https://github.com/sunholo-data/ailang/pull/2850) went green on 6/6 required checks and was squash-merged as `546751490`.
-  - New `tools/launchd/lib/agy-directive.sh`:
-    - `lint` blocks absolute and `../` paths outside those roots; `--allow-exec` covers execute-only pins.
-    - `preamble` states the boundary with the real `$TMPDIR`.
-  - The Gate-3 agy recipe now runs lint, then the preamble, then the launch. It also says a soft-denied run may have finished, so read the worktree before falling back.
-  - Arms D01–D23 and lane arm 6. Done-gate dry runs rc 0. Independent judge sonnet PASS 86, then PASS 88 after the follow-up.
-  - Residual: lint is a recipe step, not a driver gate. The executor-side read grant (`internal/executor/agy/route.go`) is outside fleet Authority.
-- **Open:** 0 tickets. The next fire exits idle unless something new is filed.
-- **Dev CI:** `546751490`. PR head `46f91e973` (same tree) was green on 6/6 required checks and the bash-3.2 launchd job.
-- **Skill drift:** the main checkout's `gate-3-route.md` (resolved symlink, 86 commits behind) differs from origin/dev. Fires follow the pin copy, which equals origin.
-- **Latest release:** v1.1.0.
-- **Routing:**
-  - Planner: codex `gpt-6.3-astra`.
-  - Executor: codex `gpt-6.2-sol` (2 runs).
-  - Evaluator: sonnet via the Agent tool (2 rounds).
-  - Designer: not needed.
-  - All probes rc 0.
-- **Quota posture:** metered $0. Codex, Anthropic and Google subscriptions only; agy probes $0.26 list-price-equivalent.
-- **Parked on Mark:**
-  - D-FLEET-57: answered in effect by #2822's option A. One word closes it: "A done" (recommended) or "B" (queue the `internal/pipeline` speed-up or shard as V1 backlog).
-  - D-FLEET-56: should the driver's rc-75 ration hand-off stop barring a fleet idle record? A (recommended) makes D-FLEET-54 effective now. B, the default, makes no change.
-- **Next fire:** idle unless a ticket arrives; D-FLEET-57 and D-FLEET-56 once answered.
-- **Evidence:** [log](fleet-mission-log.md), [iteration210/](fleet-mission-evidence/iteration210/).
+- Fleet recovered iteration 211 after its Gate 3b crash. [PR #2857](https://github.com/sunholo-data/ailang/pull/2857) landed as `d59fb4db2`. Row 99 resolved and Stapledon notified.
+- agy shell calls should take under seven minutes, including chained commands. The controller runs longer checks such as Stapledon’s `make play-quick`. The watchdog still measures silence on agy's own stream.
+- Independent reviews passed with no blockers. Sonnet scored 88 in iteration 211 and MiniMax M3 reported 90 in this recovery.
+- Merge CI passed on attempt 2. Build and Release passed on attempt 1. Both dry runs and all 68 driver suites passed.
+- **Next** — Row 100, the only open ticket, asks why Sonar new-code coverage fell on earlier dev commits. A green check on this merge leaves that cause open.
+- **Schedule** — Every six hours when work is open. The next fire uses the shared driver pin.
+- **Routing** — Anthropic quota moved the controller to Codex Astra and evaluation to MiniMax M3 via pi. Reused the Astra plan and Sol implementation from iteration 211. No new design needed.
+- **Spend** — $0.221565 reported for the evaluator and its probe. Dry-run probe charges unavailable.
+- **D-FLEET-56** — A would allow an idle record after a ration-only handoff. B keeps the current restriction by default.
+- **D-FLEET-57** — After #2822, “A done” closes the budget question. B queues a speed-up for V1. Pending a reply, no further change.
+- [Log](fleet-mission-log.md) · [Review and evidence](fleet-mission-evidence/iteration212/)

@@ -12,6 +12,43 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 208 | 2026-12-18 | row 95 LANDED and resolved. PR #2829 was rebased onto dev for a fresh check set, went green on all 6 required checks, and squash-merged as `6c999c2... |
+| 207 | 2026-12-18 | row 95 `slow:pi-run-untracked-fingerprint:per-file-hash` BUILT and judged, not yet merged — PR #2829 (`a25c7fc99` + judge follow-up `a01fe7a8d`) ha... |
+| 206 | 2026-12-18 | ADMIN — dev unchanged since iteration 205 (`898853dc9`, 0 new heads, 0 new filings), so no new row-94 dev reading; recorded for the first time that... |
+| 205 | 2026-12-18 | ADMIN — row 94 re-measured on the two dev heads since iteration 204, one Go tree: Linux `test` 632.2 s (96%) and 616.6 s (93%); macOS legs 753.6–80... |
+| 204 | 2026-12-17 | ADMIN — row 94 re-measured on the three dev heads since iteration 203 (Linux `test` 446–615 s; macOS legs 480–875 s, 0 timeouts, 3 of 6 legs ≥94%; ... |
+| 203 | 2026-12-17 | ADMIN — row 94 re-measured and D-FLEET-57 amended: the macOS `Build and Release` legs time `internal/pipeline` out at their own 900 s budget on dev... |
+| 202 | 2026-12-17 | ADMIN — row 94 `ci:pipeline-package-timeout` escalated as D-FLEET-57: `internal/pipeline` hit 655.4 s = 99% of CI's 660 s required `test` budget on... |
+| 201 | 2026-12-16 | row 91 LANDED — #2813 → `f7b2ef98c`: the shared mission Go cache is age-trimmed at its 40 GiB cap (D-FLEET-55 = A: files 72 h or older in the hex b... |
+| 200 | 2026-12-16 | ADMIN — `ci:process-descendants-limitation-probe` RESOLVED under D-FLEET-46 = A (`ecaa1c789`, the probe step green on all 10 dev heads since); `ci:... |
+| 199 | 2026-12-15 | `prune:iter-state-deletes-live-plan-scratch` LANDED + RESOLVED — #2758 → `742e731f3`: the driver's per-iteration state prune now honours a `<iter-d... |
+| 198 | 2026-12-13 | `probe-false-green:pi-ollama-429-rc0` LANDED + RESOLVED — #2731 → `5c12e906f`: the pi lane probe now reads pi's NDJSON through the runner's own pro... |
+| 197 | 2026-12-13 | `fleet:idle-precheck-woken-by-expiry-and-unrelated-ci` LANDED + RESOLVED — #2729 → `a3f3d261d` builds D-FLEET-54 = A: fleet idle record lives 7 day... |
+| 196 | 2026-12-13 | `resolver:evaluator-reroute-ignores-over-ration` LANDED + RESOLVED — #2726 → `dd8affece`: the evaluator's generator-equals-judge reroute now skips ... |
+| 195 | 2026-12-12 | NONE — the one open ticket (row 87) still waits on D-FLEET-54 and the D-FLEET-55 build on its ruling; directives, ledger and tickets unchanged sinc... |
+| 194 | 2026-12-12 | NONE — the one open ticket (row 87) is ruling-gated on D-FLEET-54 and the D-FLEET-55 build waits on its ruling; directive channel and ledger unchan... |
+| 193 | 2026-12-12 | disk ticket DELIVERED — one-off 72-hour trim freed 28 GiB of the mission Go cache (volume 94.8 → 123.1 GiB free), and the bounded policy went to Ma... |
+| 192 | 2026-12-12 | idle-precheck ticket DESIGNED and PARKED on new ask D-FLEET-54 — design quorum BLOCKED twice on the only buildable part (absent required context), ... |
+| 191 | 2026-12-11 | NONE — the 12 open tickets, the four OPEN rows and the directive channel are unchanged since 190 and none is workable; 190's `govulncheck` hand-off... |
+| 190 | 2026-12-11 | NONE — the 12 open tickets, the four OPEN rows and the directive channel are unchanged since 189 and none is workable; new non-required `govulnchec... |
+| 189 | 2026-12-10 | NONE — the 12 open tickets, the four OPEN rows and the directive channel are unchanged since 188 and none is workable; dev green on all 19 checks a... |
+| 188 | 2026-12-10 | NONE — the 12 open tickets, the four OPEN rows and the directive channel are unchanged since 187 and none is workable; dev `lint` red at `7c7204fcd... |
+| 187 | 2026-12-09 | 186 record PR #2697 rebased (patch-identical) and landed once attended `e9c211d98` cleared dev's required `checks` red; none of the 12 tickets is w... |
+| 186 | 2026-12-09 | `skill:weekly-report-lookup-picks-copy-without-mission` LANDED + RESOLVED — #2689 rebased onto `803c49d9d` and merged as `92bde8879` (fix `a43ce905... |
+| 185 | 2026-12-09 | NONE — #2689 still blocked only on dev's required `lint` (`os.Getenv` at `internal/executor/pi/args.go:103`, outside fleet scope), unchanged at `ae... |
+| 184 | 2026-12-08 | `skill:weekly-report-lookup-picks-copy-without-mission` BUILT as #2689 — Gate 5's weekly opener now tries the driver pin's `mission-weekly-report.p... |
+| 183 | 2026-12-08 | Gate-1 dev red from attended `4a0668a1e` — the fleet-scope half (`test_codex_quota_admission.sh` still pinned the old haiku executor rung) built, j... |
+| 182 | 2026-12-08 | `recipe:codex-role-gocache-not-forwarded` LANDED + RESOLVED — #2679 → `f07a5b5b2`; `mc_codex_env_args` now forwards exactly `GOCACHE` and `GOMODCAC... |
+| 181 | 2026-12-07 | D-FLEET-46 = A: RESOLVED `ci:pkg-docs-home-and-pkg-walk-windows-fixtures` (`acaf9a301`) — all three shapes green at `5219f456d`, the Windows walk t... |
+| 180 | 2026-12-07 | `driver:late-kill-misreads-ff-pulled-record-as-landed` LANDED + RESOLVED — #2669 → `127f315dd`; a late-kill notice now needs the new log heading to... |
+| 179 | 2026-12-07 | NONE — no input changed since 178 except 178's own resolved ticket leaving the set (13 open, no ruling, no directive); row 80's Windows walk test s... |
+| 178 | 2026-12-06 | `idle-fingerprint:controller-inbox-ack-rewakes-next-fire` LANDED + RESOLVED — #2661 → `98162eb3d`; `--record` now keeps only the snapshot's inbox i... |
+| 177 | 2026-12-06 | NONE — no input changed since 176 (same 13 tickets, no ruling, no directive); row 80's Windows walk test still fails at `89ed8fbbd`, row 78's sprin... |
+| 176 | 2026-12-06 | `idle-fingerprint:own-record-merge-rewakes-nightly` LANDED + RESOLVED — #2647 → `48c8b60fc`; the idle fingerprint now hashes a nightly report's fai... |
+| 175 | 2026-12-06 | NONE — the only changed input is dev's `docs-gate` going green (attended `69a8bf1ca` cleared 174's MDX red); row 80's Windows walk test still fails... |
+| 174 | 2026-12-05 | NONE — new ticket `ci:pkg-docs-home-and-pkg-walk-windows-fixtures` (triage 77) is only partly fixed by attended `438904551`: `checks` is green, but... |
+| 173 | 2026-12-05 | first NONE fire. No input changed since 172: no new ticket, directive or ledger flip, and every open ticket is gated on a ruling, an unclosed sprin... |
+| 172 | 2026-12-04 | #2632 rebased onto a green dev and landed with the 167–172 records; re-screen of every RESOLVED ruling with an open ticket finds three tickets whos... |
 | 171 | 2026-12-04 | D-FLEET-18 = A — RESOLVED `eval:motoko-connection-probe-orphaned` (kept, the fleet owns it; `b1942b7f9`): the ruling folded this ticket in and both... |
 | 170 | 2026-12-04 | D-FLEET-46 = A — RESOLVED `ci:modelreg-qwen-slug-pricing-mismatch` (`cb6bb75be`): the attended fix gives `or-qwen3-8-27b` the `pi-or-qwen3-8-27b` r... |
 | 169 | 2026-12-04 | D-FLEET-46 = A — RESOLVED `ci:agy-pin-test-home-isolation` (`cb6bb75be`): the attended fix swaps the hand-rolled HOME for `testutil.SetHomeDir`; th... |

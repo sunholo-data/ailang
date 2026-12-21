@@ -12,6 +12,9 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 212 | 2026-12-21 | Recovered iteration 211 and landed row 99 in #2857 [HARNESS] |
+| 210 | 2026-12-20 | `soft-deny:agy-executor-read_file` + `soft-deny:agy-executor-write_file` LANDED and resolved: #2850 → `546751490` adds `tools/launchd/lib/agy-direc... |
+| 209 | 2026-12-19 | `resolver:evaluator-collision-assumes-executor-generator` LANDED and resolved: #2845 → `4327f064d` adds `resolve-role-spawn.sh evaluator --generato... |
 | 208 | 2026-12-18 | `slow:pi-run-untracked-fingerprint:per-file-hash` LANDED and resolved: PR #2829 rebased for a fresh check set, 6/6 required green, auto-merged as `... |
 | 207 | 2026-12-18 | `slow:pi-run-untracked-fingerprint:per-file-hash` BUILT, not merged: PR #2829 (`a25c7fc99` + judge follow-up `a01fe7a8d`) hashes the pi runner's un... |
 | 206 | 2026-12-18 | ADMIN: dev unchanged since iteration 205 (`898853dc9`, 0 new heads, 0 new filings); recorded for the first time that open PR #2822 already carries ... |
