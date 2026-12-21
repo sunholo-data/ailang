@@ -534,7 +534,12 @@ func pkgLockCommand(args []string) error {
 		return nil
 	}
 
-	resolved, err := pkg.ResolveDependenciesOpts(manifest, cwd, prevLF, *refreshFlag)
+	resolved, err := pkg.ResolveDependenciesWithOptions(manifest, cwd, prevLF, pkg.ResolveOptions{
+		RefreshCheckpoints: *refreshFlag,
+		OnWarning: func(w pkg.ResolveWarning) {
+			fmt.Fprintf(os.Stderr, "%s\n", w.String())
+		},
+	})
 	if err != nil && *dryRunFlag {
 		// The refresh would be refused (e.g. a diamond where one checkpoint still
 		// pins an older shared dependency); still report what each HEAD changes.
@@ -578,6 +583,9 @@ func pkgLockCommand(args []string) error {
 		}
 		if r.CheckpointDigest != "" {
 			source += ", checkpoint " + shortDigest(r.CheckpointDigest)
+		}
+		if len(r.OverriddenFrom) > 0 {
+			source += ", overrides " + strings.Join(r.OverriddenFrom, ", ")
 		}
 		fmt.Printf("  %s %s@%s (%s)\n", cyan("→"), r.Name, r.Version, source)
 	}

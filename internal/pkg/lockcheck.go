@@ -102,6 +102,7 @@ func packageDrift(cur, exp LockedPackage) []string {
 		{"git_url", cur.GitURL, exp.GitURL},
 		{"git_rev", cur.GitRev, exp.GitRev},
 		{"git_subdir", cur.GitSubdir, exp.GitSubdir},
+		{"override_reason", cur.OverrideReason, exp.OverrideReason},
 	}
 	for _, f := range fields {
 		if f.cur != f.exp {
@@ -113,6 +114,9 @@ func packageDrift(cur, exp LockedPackage) []string {
 	}
 	if !sameStrings(cur.Exports, exp.Exports) {
 		out = append(out, fmt.Sprintf("%s: exports [%s], expected [%s]", cur.Name, strings.Join(cur.Exports, ", "), strings.Join(exp.Exports, ", ")))
+	}
+	if !sameStrings(cur.OverriddenFrom, exp.OverriddenFrom) {
+		out = append(out, fmt.Sprintf("%s: overridden_from [%s], expected [%s]", cur.Name, strings.Join(cur.OverriddenFrom, ", "), strings.Join(exp.OverriddenFrom, ", ")))
 	}
 	return out
 }

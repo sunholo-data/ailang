@@ -54,6 +54,10 @@ type LockedPackage struct {
 	// and the store directory holding it (M-PKG-PARALLEL-AGENTS C2).
 	CheckpointDigest string `json:"checkpoint_digest,omitempty"`
 	CheckpointDir    string `json:"checkpoint_dir,omitempty"`
+	// OverriddenFrom and OverrideReason record root [overrides] provenance (#2687).
+	// Both are omitempty so lockfiles without overrides remain byte-for-byte identical.
+	OverriddenFrom []string `json:"overridden_from,omitempty"`
+	OverrideReason string   `json:"override_reason,omitempty"`
 }
 
 // IsCheckpoint reports whether the entry resolves to a checkpoint.
@@ -80,10 +84,11 @@ func NewLockFile(packages []LockedPackage, generator string) *LockFile {
 		return sorted[i].Name < sorted[j].Name
 	})
 
-	// Sort effects and exports within each package
+	// Sort effects, exports, and override provenance within each package
 	for i := range sorted {
 		sort.Strings(sorted[i].Effects)
 		sort.Strings(sorted[i].Exports)
+		sort.Strings(sorted[i].OverriddenFrom)
 	}
 
 	return &LockFile{

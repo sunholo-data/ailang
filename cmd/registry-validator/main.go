@@ -313,6 +313,14 @@ func (v *validator) handlePublish(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// Step 5.7: Reject local/git [overrides] server-side (PUB028, #2687).
+	if manifest.HasLocalOverrides() {
+		jsonError(w, http.StatusUnprocessableEntity,
+			"PUB028 package manifest declares local/git [overrides] (%s) — remove local overrides before publishing (not reproducible for consumers)",
+			strings.Join(manifest.LocalOverrideNames(), ", "))
+		return
+	}
+
 	// Step 6: Compile check
 	checkStart := time.Now()
 	compileOk, compileErr, budgetErr := runAilangCheck(tempDir)
