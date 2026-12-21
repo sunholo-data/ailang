@@ -1006,7 +1006,7 @@ models:
       $0.85, 37.9K output tokens. Smoke 23/23 standard.
       AGENT 2026-12-21, claude CLI subscription lane, smoke tier N=1: 23/23
       ($2.38 list-price-equivalent, not billed). Saturated: a floor, not a ranking.
-      Suite promotion: PENDING a decision — not in any suite or role chain yet.
+      Took claude-sonnet-5-5's executor-chain rung 2026-12-21 (Mark, attended).
 
   # Anthropic Claude Sonnet 5.5 (onboarded 2026-09-29)
   claude-sonnet-5-5:
@@ -1579,7 +1579,7 @@ models:
       model. With AILANG_AI_TIMEOUT=900s it passed (11.4K output tokens); that row is used.
       AGENT 2026-12-21, claude CLI subscription lane, smoke tier N=1: 23/23
       ($3.69 list-price-equivalent, not billed). Saturated: a floor, not a ranking.
-      Suite promotion: PENDING a decision — not in any suite or role chain yet.
+      Took claude-opus-5-5's benchmark_suite seat 2026-12-21 (Mark, attended).
 
   # Anthropic Claude Opus 5.5 (launched 2026-09-22)
   claude-opus-5-5:
@@ -7712,7 +7712,8 @@ roles:
   # cost per solved benchmark; replaying four merged sprint-executor tasks it completed 3 and
   # finished M1 of the 4th (it stopped at the skill's pause points — see the sprint-executor
   # skill's "Unattended runs"). Sonnet stays the next rung.
-  executor:  [gpt6-2-sol, claude-haiku-5-5, claude-sonnet-5-5, pi-or-deepseek-v4-flash-bare, opencode-or-deepseek-v4-flash]
+  # Sonnet rung moved 5.5 -> 5.6 2026-12-21 (Mark, attended): same price, hard tiers 35/35.
+  executor:  [gpt6-2-sol, claude-haiku-5-5, claude-sonnet-5-6, pi-or-deepseek-v4-flash-bare, opencode-or-deepseek-v4-flash]
   # evaluator leads with pi, not opencode (changed 2026-09-14). The binary mission path is
   # the only LaneLocal consumer of this row; the coordinator's retry chain reads it on
   # LaneCloud but short-circuits first for any agent carrying an explicit model
@@ -7730,7 +7731,9 @@ benchmark_suite:
     # already executor rung 1 and agent core 23/23 (v0.51.0); its standard placement is still
     # to run (~$0.6 for core). gpt6-sol's 2026-10-08 agent core fill is its last eval run;
     # gpt5-6-sol and gpt6-sol stay registered for longitudinal reads.
-  - "claude-opus-5-5"  # Anthropic flagship — REPLACED claude-opus-5 2026-10-08 (Mark: refresh the suite
+  - "claude-opus-5-6"  # Anthropic flagship — REPLACED claude-opus-5-5 2026-12-21 (Mark, attended).
+    # Same $4/$20; hard tiers 35/35, anchored ELO floor 2918.4. claude-opus-5-5 stays opt-in.
+    # Previous seat record (claude-opus-5-5): REPLACED claude-opus-5 2026-10-08 (Mark: refresh the suite
     # to the current generation). Cheaper ($4/$20 vs $5/$25), anchored standard placement 2871.9
     # (core+frontier 29/29 — a floor, not a ceiling; 2026-09-22), AILANG core 23/23.
     # Previous seat record (claude-opus-5), kept for provenance:

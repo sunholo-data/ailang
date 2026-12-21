@@ -52,9 +52,9 @@ ROUTINE_PREFIXES = (
 )
 
 BANDS = (
-    (2800, "Deep Frontier", ["gemini-4-carbon-high", "claude-opus-5-5-high"]),
+    (2800, "Deep Frontier", ["gemini-4-carbon-high", "claude-opus-5-6-high"]),
     (2650, "Frontier SWE", ["gemini-4-neon-high", "gemini-4-argon-high"]),
-    (2400, "Core SWE", ["gemini-4-neon-medium", "claude-sonnet-5-5-medium"]),
+    (2400, "Core SWE", ["gemini-4-neon-medium", "claude-sonnet-5-6-medium"]),
     (0, "Routine", ["gemini-helium-medium", "gemini-helium-high"]),
 )
 

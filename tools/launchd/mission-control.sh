@@ -16,7 +16,7 @@
 # GPU-touching sprint steps take it per-step inside the session).
 #
 # MODEL SELECTION (fleet Phase A, 2026-07-14): ordered preference probing.
-# MISSION_MODEL_PREFS (default "claude-opus-5-5,codex:gpt-6.3-astra"
+# MISSION_MODEL_PREFS (default "claude-opus-5-6,codex:gpt-6.3-astra"
 # — Opus 5 first since 2026-07-27 (Mark); the 4.8 rung was dropped 2026-08-26 — OPUS-FIRST
 # since 2026-07-16, Mark: Fable is reserved for high-cognition ROLES — design
 # synthesis + evaluation, both bounded pinned sub-agents — never the long
@@ -950,7 +950,11 @@ _mc_mem_ok() {
 # UPGRADE 2026-11-17 (Mark, attended: "upgrade our defaults to these"): every codex:gpt-6.1-sol
 # default -> codex:gpt-6.2-sol. Same $2/$10 list. Needs codex-cli >= 0.169.0 — 0.159.2 400s
 # gpt-6.2-sol on the ChatGPT account exactly like a nonexistent model (probed 2026-11-17).
-PREFS="${MISSION_MODEL_PREFS:-claude-opus-5-5,codex:gpt-6.3-astra,agy:gemini-4-neon-high}"
+# UPGRADE 2026-12-21 (Mark, attended: "migrate to 5.6 in our mission loops"): every live
+# claude-opus-5-5 / claude-sonnet-5-5 pin -> 5.6. Same prices, same lanes, no rung added or
+# removed; both probed rc=0 on the subscription lane with modelUsage naming the exact id. The
+# bare opus/sonnet aliases already ran 5.6 on CLI 2.1.354.
+PREFS="${MISSION_MODEL_PREFS:-claude-opus-5-6,codex:gpt-6.3-astra,agy:gemini-4-neon-high}"
 # CONTROLLER_FALLBACK is an ordered COMMA CHAIN walked left to right (Mark, attended
 # 2026-08-31: "a longer chain of redundancies after codex", explicitly NOT a new default —
 # codex keeps its rung; the pi rungs exist so a simultaneous Anthropic+codex dry-out no
@@ -1182,7 +1186,7 @@ select_model() {
 # D-FLEET-54 = A: a fleet fire whose inputs equal its expired idle record re-screens on
 # sonnet with a 20-minute budget. Same demotion, ration and probe gates as select_model;
 # an unavailable rung returns 1 and the caller runs a normal full fire instead.
-MC_RESCREEN_MODEL=claude-sonnet-5-5
+MC_RESCREEN_MODEL=claude-sonnet-5-6
 MC_RESCREEN_BUDGET=1200
 _mc_select_rescreen() {
   local id="claude:$MC_RESCREEN_MODEL" rcode
@@ -1441,7 +1445,7 @@ fi
 # designer default is the claude-CLI lane (claude:<full-id>), NOT a bare alias: the Agent
 # tool pins only sonnet|opus|haiku (F1, iteration 31), so a bare "fable" silently fell back
 # to opus, and a bare "opus" would now resolve to whatever that enum means rather than to
-# this exact id. claude:claude-opus-5-5 = a REAL bounded run of the model named.
+# this exact id. claude:claude-opus-5-6 = a REAL bounded run of the model named.
 #
 # FABLE 5.1 -> OPUS 5.5 AS THE DESIGNER SEED, 2026-09-22 (Mark, attended). The prior note
 # here recorded Fable 5 -> 5.1 as "same price ($10/$50 per 1M), newer generation". Opus 5.5
@@ -1473,7 +1477,7 @@ fi
 #
 # This stays the rotation SEED. Astra (2026-09-05) is an ADDITIONAL entry in the skill's
 # rotation, not a replacement for this slot, so nothing else here moves.
-export MISSION_DESIGNER_MODEL="${MISSION_DESIGNER_MODEL:-claude:claude-opus-5-5}"
+export MISSION_DESIGNER_MODEL="${MISSION_DESIGNER_MODEL:-claude:claude-opus-5-6}"
 # DESIGNER FALLBACK (2026-09-05). The seed above is Anthropic, and until now the
 # designer was the one role with NO chain behind it in this driver — the skill's
 # four-entry rotation (opus -> astra -> glm-5.3 -> kimi-k3) is what actually spans providers,
@@ -1719,7 +1723,7 @@ export MISSION_EVALUATOR_MODEL="${MISSION_EVALUATOR_MODEL:-sonnet}"
 #   it earns its place only on a MODEL-specific failure. Left alone deliberately — removing
 #   a judge is a capability decision, and this one has never been measured either way.
 #   Recorded in design_docs/planned/m-mission-role-elo-and-tier-order.md instead.
-export MISSION_EVALUATOR_FALLBACK="${MISSION_EVALUATOR_FALLBACK:-pi:openrouter/minimax/minimax-m3,claude:claude-sonnet-5-5,opus}"
+export MISSION_EVALUATOR_FALLBACK="${MISSION_EVALUATOR_FALLBACK:-pi:openrouter/minimax/minimax-m3,claude:claude-sonnet-5-6,opus}"
 
 # MISSION_PRINT_CONFIG=1: print the DECLARED routing (env + this driver's defaults) and exit,
 # before the kill switch, the lock and any probe. mission-lane-check.sh reads it so the readiness
@@ -2045,7 +2049,8 @@ for role in DESIGNER PLANNER EXECUTOR EVALUATOR; do
       # MISSION_EXECUTOR_ANTHROPIC_RUNG=claude:claude-sonnet-5-5 to go back.
       # 2026-12-08 (Mark, attended model upgrade, 4a0668a1e): back to claude-sonnet-5-5.
       # MISSION_EXECUTOR_ANTHROPIC_RUNG=claude:claude-haiku-5-5 restores the 10-08 rung.
-      _ex_rung="${MISSION_EXECUTOR_ANTHROPIC_RUNG-claude:claude-sonnet-5-5}"
+      # 2026-12-21 (Mark, attended): claude-sonnet-5-6, same price.
+      _ex_rung="${MISSION_EXECUTOR_ANTHROPIC_RUNG-claude:claude-sonnet-5-6}"
       if [ "$role" = EXECUTOR ] && [ -n "$_ex_rung" ] && [ "$fb" != "$_ex_rung" ]; then
         _ex_m="${_ex_rung#claude:}"
         case "${_an_probed:-:}" in *":${_ex_m}:"*) : ;; *)

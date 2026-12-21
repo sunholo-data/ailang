@@ -25,7 +25,7 @@ for fn in _mc_rung_bucket _mc_is_over_ration _mc_ration_reason _mc_ration_unread
 done
 
 # Both spellings of an Anthropic rung: the explicit claude: pin and the bare Agent alias.
-for model in claude-fable-5-1 sonnet opus claude-opus-5-5; do
+for model in claude-fable-5-1 sonnet opus claude-opus-5-6; do
  _mc_probe "$model";rc=$?
  [ "$rc" = 75 ] || { echo "FAIL $model probed at rc=$rc, want 75 (ration)";exit 1; }
 done
@@ -105,7 +105,7 @@ body=$(awk '$0 == "_mc_ration_refuses() {" {on=1} on {print} on && /^}$/ {exit}'
 eval "$body"
 MC_OVER_RATION='codex anthropic openrouter'
 MC_RATION_REASONS='anthropic unknown: usage endpoint returned HTTP 429'
-for model in claude-sonnet-5-5 sonnet claude:claude-opus-5-5; do
+for model in claude-sonnet-5-6 sonnet claude:claude-opus-5-6; do
  _mc_ration_refuses "$model" && { echo "FAIL controller refuses $model on an UNREADABLE quota";exit 1; }
 done
 # Only Anthropic is excused: a codex rung over ration, and a metered rung, still refuse.

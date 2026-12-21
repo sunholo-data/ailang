@@ -156,11 +156,11 @@ and the judge stays on a different provider from both authors.
 
 | Role | Chain |
 |---|---|
-| Controller | `codex:gpt-6.1-sol` → `claude-sonnet-5-5` → `codex:gpt-6-luna` |
-| Designer | `codex:gpt-6.1-sol` → `claude:claude-sonnet-5-5` → `pi:openrouter/z-ai/glm-5.3` (rarely needed — see Guardrails) |
+| Controller | `codex:gpt-6.1-sol` → `claude-sonnet-5-6` → `codex:gpt-6-luna` |
+| Designer | `codex:gpt-6.1-sol` → `claude:claude-sonnet-5-6` → `pi:openrouter/z-ai/glm-5.3` (rarely needed — see Guardrails) |
 | Planner | `codex:gpt-6.1-sol` → `pi:ollama/glm-5.3-flash:cloud` → `pi:openrouter/z-ai/glm-5.3-flash` |
 | Executor | `codex:gpt-6-luna` → `pi:ollama/glm-5.3-flash:cloud` → `pi:openrouter/z-ai/glm-5.3-flash` |
-| Evaluator | `sonnet` (current Sonnet, 5.5) → `pi:ollama/minimax-m3:cloud` → `pi:openrouter/minimax/minimax-m3` |
+| Evaluator | `sonnet` (current Sonnet, 5.6) → `pi:ollama/minimax-m3:cloud` → `pi:openrouter/minimax/minimax-m3` |
 
 The ration gate (`ailang mission quota --over`) skips any over-ration rung, so a degraded fire
 walks down the chain on its own. Metered ceiling: **$1/iteration** — a fire spending real money

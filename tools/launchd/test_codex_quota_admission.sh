@@ -73,22 +73,22 @@ _opb_run() {  # $1 = knob, $2 = anthropic probe rc, $3 = executor rung (omit = d
   eval "$block"
 }
 _opb_run 1 0
-[ "$MISSION_PLANNER_MODEL" = opus ] && [ "$MISSION_EXECUTOR_MODEL" = claude:claude-sonnet-5-5 ] && [ "$AN_PROBES" = 2 ] \
+[ "$MISSION_PLANNER_MODEL" = opus ] && [ "$MISSION_EXECUTOR_MODEL" = claude:claude-sonnet-5-6 ] && [ "$AN_PROBES" = 2 ] \
   || { echo "FAIL opus-before-pi positive: $MISSION_PLANNER_MODEL $MISSION_EXECUTOR_MODEL probes=$AN_PROBES"; exit 1; }
 case "$_lane_degraded" in *'handed to `opus`'*) ;; *) echo "FAIL ledger does not name opus"; exit 1 ;; esac
-case "$_lane_degraded" in *'handed to `claude:claude-sonnet-5-5`'*) ;; *) echo "FAIL ledger does not name the sonnet rung"; exit 1 ;; esac
+case "$_lane_degraded" in *'handed to `claude:claude-sonnet-5-6`'*) ;; *) echo "FAIL ledger does not name the sonnet rung"; exit 1 ;; esac
 [ "$MISSION_EXECUTOR_CHAIN_REMAINING" = "pi:ollama/test" ] \
   || { echo "FAIL sonnet rung dropped the pi head from the remaining chain: [$MISSION_EXECUTOR_CHAIN_REMAINING]"; exit 1; }
 _opb_run 1 75
 [ "$MISSION_PLANNER_MODEL" = pi:ollama/test ] && [ "$MISSION_EXECUTOR_MODEL" = pi:ollama/test ] && [ "$AN_PROBES" = 2 ] \
   || { echo "FAIL opus-before-pi drought: $MISSION_PLANNER_MODEL $MISSION_EXECUTOR_MODEL probes=$AN_PROBES"; exit 1; }
 _opb_run 0 0
-[ "$MISSION_PLANNER_MODEL" = pi:ollama/test ] && [ "$MISSION_EXECUTOR_MODEL" = claude:claude-sonnet-5-5 ] && [ "$AN_PROBES" = 1 ] \
+[ "$MISSION_PLANNER_MODEL" = pi:ollama/test ] && [ "$MISSION_EXECUTOR_MODEL" = claude:claude-sonnet-5-6 ] && [ "$AN_PROBES" = 1 ] \
   || { echo "FAIL knob off: planner must walk pi, executor still takes the rung: $MISSION_PLANNER_MODEL $MISSION_EXECUTOR_MODEL probes=$AN_PROBES"; exit 1; }
 _opb_run 0 0 ''
 [ "$MISSION_PLANNER_MODEL" = pi:ollama/test ] && [ "$MISSION_EXECUTOR_MODEL" = pi:ollama/test ] && [ "$AN_PROBES" = 0 ] \
   || { echo "FAIL rung disabled + knob off changed routing: $MISSION_PLANNER_MODEL $MISSION_EXECUTOR_MODEL probes=$AN_PROBES"; exit 1; }
-echo 'PASS opus-before-pi + executor rung 2: sonnet-5-5 takes a dry executor, opus the planner; Anthropic dry walks pi; rung and knob off unchanged'
+echo 'PASS opus-before-pi + executor rung 2: sonnet-5-6 takes a dry executor, opus the planner; Anthropic dry walks pi; rung and knob off unchanged'
 
 # log() must be defined before its first caller, or bash resolves macOS /usr/bin/log.
 first_def=$(grep -n '^log() {' "$DRIVER" | head -1 | cut -d: -f1)

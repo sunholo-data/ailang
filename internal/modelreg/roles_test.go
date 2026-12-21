@@ -262,7 +262,7 @@ func TestResolveRole_ExecutorHasAnAdmissibleNonCodexRung(t *testing.T) {
 	want := []struct{ friendly, executor string }{
 		{"gpt6-2-sol", "codex"},
 		{"claude-haiku-5-5", "claude"},  // rung 2 since 2026-10-08 (Mark)
-		{"claude-sonnet-5-5", "claude"}, // rung 3; rung 2 2026-09-29..10-08 (admitted by role-run)
+		{"claude-sonnet-5-6", "claude"}, // rung 3; 5.5 held it until 2026-12-21
 		{"pi-or-deepseek-v4-flash-bare", "pi"},
 		{"opencode-or-deepseek-v4-flash", "opencode"},
 	}

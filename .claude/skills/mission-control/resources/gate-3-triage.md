@@ -182,7 +182,7 @@ scored against for at least two weeks before it auto-approves anything.
 ```json
 {"ts":"2026-10-15T12:00:00Z","iteration":1,"kind":"pr|issue|card","number":1747,"card":"apr-a4f0a81c",
  "head_sha":"<40hex or null>","dev_sha":"<40hex>","verdict":"VERIFIED","verifier":"codex:gpt-6-luna",
- "judge":"claude:claude-sonnet-5-5","judge_result":"CONCUR|DISSENT|none","action":"attested|closed|labelled|commented|none",
+ "judge":"claude:claude-sonnet-5-6","judge_result":"CONCUR|DISSENT|none","action":"attested|closed|labelled|commented|none",
  "evidence":"<url>","outcome":null}
 ```
 

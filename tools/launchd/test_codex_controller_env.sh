@@ -46,7 +46,7 @@ printf '[shell_environment_policy]\ninherit = "core"\n' > "$CODEX_HOME/config.to
 : > "$HOME/.config/ailang/secrets.env"
 
 # --- (a) role vars reach argv, before the prompt
-run_block "$HELPER" "$T/block.sh" MISSION_NAME=fleet MISSION_DESIGNER_MODEL=claude:claude-opus-5-5 \
+run_block "$HELPER" "$T/block.sh" MISSION_NAME=fleet MISSION_DESIGNER_MODEL=claude:claude-opus-5-6 \
   MISSION_EVALUATOR_MODEL=sonnet MISSION_OVER_RATION=0 AILANG_MESSAGES_PROJECT=ailang-multivac AILANG_DRIVER_PINNED=abc123
 a=$(argv_lines)
 miss=""
@@ -128,7 +128,7 @@ bounded() { # bounded SECONDS cmd... ; output to stdout
 if command -v codex >/dev/null 2>&1; then
   e2e_rt() {
     . "$HELPER"
-    export MISSION_RT=$'a`b"c\\d$HOME\ne\tf\'g→h**\n' MISSION_NAME=fleet MISSION_EXECUTOR_MODEL=claude:claude-sonnet-5-5
+    export MISSION_RT=$'a`b"c\\d$HOME\ne\tf\'g→h**\n' MISSION_NAME=fleet MISSION_EXECUTOR_MODEL=claude:claude-sonnet-5-6
     mc_codex_env_args 2>/dev/null
     codex sandbox "${MC_CODEX_ENV_ARGS[@]}" -- /usr/bin/printenv MISSION_RT; echo x
   }
@@ -136,7 +136,7 @@ if command -v codex >/dev/null 2>&1; then
   want=$'a`b"c\\d$HOME\ne\tf\'g→h**\n'
   case "$out" in "$want"$'\n'x*) ok "roundtrip-codex-e2e: hostile value byte-exact through codex" ;; *) bad "roundtrip mismatch: $(printf '%s' "$out" | od -c | head -5)" ;; esac
   e2e_names() {
-    . "$HELPER"; export MISSION_NAME=fleet MISSION_DESIGNER_MODEL=claude:claude-opus-5-5
+    . "$HELPER"; export MISSION_NAME=fleet MISSION_DESIGNER_MODEL=claude:claude-opus-5-6
     mc_codex_env_args 2>/dev/null
     codex sandbox "${MC_CODEX_ENV_ARGS[@]}" -- /usr/bin/env
   }
@@ -145,7 +145,7 @@ if command -v codex >/dev/null 2>&1; then
 
   e2e_res() { # e2e_res with|without
     . "$HELPER"
-    export MISSION_NAME=fleet MISSION_DESIGNER_MODEL=claude:claude-opus-5-5
+    export MISSION_NAME=fleet MISSION_DESIGNER_MODEL=claude:claude-opus-5-6
     MC_CODEX_ENV_ARGS=(); [ "$1" = with ] && mc_codex_env_args 2>/dev/null
     codex sandbox ${MC_CODEX_ENV_ARGS[@]+"${MC_CODEX_ENV_ARGS[@]}"} -- /bin/bash "$RESOLVER" designer
   }

@@ -388,7 +388,7 @@ ailang design-review design_docs/planned/vX_Y/my-doc.md --reviewer gpt5-6-sol --
 
 # Full quorum (parallel reviewers + your IN-SESSION controller verdict; --author = the doc's writer, whose vendor sits out):
 ailang design-quorum design_docs/planned/vX_Y/my-doc.md \
-  --author claude:claude-opus-5-5 \
+  --author claude:claude-opus-5-6 \
   --controller-verdict pass --controller-note "<your in-session judgement>" \
   --mission-log design_docs/v1-mission-log.md
 ```
