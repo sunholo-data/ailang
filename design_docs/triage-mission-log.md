@@ -727,3 +727,19 @@ No VERIFIED, no ⚖ action, no comments/labels/closes on items, no approve/rejec
 **Retro** — An empty item list is a complete iteration; the operator's spawn request does not override clause 5. No skill edits.
 
 **Next** — Packet at the next 18:00 UTC fire if rows are still open; recheck dev CI on the two in-progress runs.
+
+## 107 — 2026-12-21 — two design-doc PRs attested, three decision rows moot [ADMIN]
+
+**Picked** — 7 changed items: coordinator PRs #2878, #2877, #2873 and issues #2875, #2876, #2867, #2733 (of 27 open cards/PRs/issues). 0 held, 0 stale beyond those.
+
+**Shipped** — Verifier claude:claude-sonnet-5-5 (read-only, two batches), judge codex:gpt (different vendor; first run dissented only because its sandbox had no `gh`, rerun with evidence files). Attestations (unsigned) on #2878 and #2873. #2877 NEEDS-DECISION (failing `test` check, judge dissent on doc overclaim). Labels on #2875, #2876 (P2, area:verify) and #2867 (P3, area:test-runner). Moot sweep: D-TRIAGE-131, 132, 133 RESOLVED as MOOT. Evidence comment on #2800 (7923500788).
+
+**Dev health** — see digest.
+
+**Routing evidence** — Executor and evaluator both resolved to claude:claude-sonnet-5-5, so the resolver gave no distinct judge; the judge was taken from codex via a manual `codex exec` read-only recipe. Agent spawns needed `MISSION-ROLE: executor` as the first line (hook fail-closed:role-missing on the first attempt).
+
+**Decisions** — Seven OPEN rows (D-TRIAGE-125, 126, 128, 129, 130, 134, 135). Packet due (19:10 UTC, last packet over 12h old).
+
+**Retro** — The evaluator chain should list a non-Anthropic lane first when the executor resolves to sonnet; otherwise every iteration needs a manual judge.
+
+**Next** — Re-verify #2877 once `test` is rerun green; outcome rows for #2878 and #2873.
