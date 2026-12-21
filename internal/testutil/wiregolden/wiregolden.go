@@ -4,7 +4,7 @@
 //
 // It exists for the Ollama client (M-V1 public-surface hygiene, §7.1): the
 // goldens under internal/ai/ollama/testdata/wire, internal/builtins/testdata
-// and internal/messaging/testdata were captured while those packages still
+// and internal/embedder/testdata were captured while those packages still
 // spoke through github.com/ollama/ollama/api, and the local wire client must
 // reproduce them byte for byte. Regenerate only on purpose:
 //
