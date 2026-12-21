@@ -96,8 +96,8 @@ PYEOF
 # Upload early log snapshot
 gcloud storage cp "$JOB_LOG" "$GCS_RUN_URI/logs/gguf_job.log" --quiet 2>/dev/null || true
 
-BF16_GGUF="$WORK_DIR/ailang-qwen4-35b-a3b-v1-bf16.gguf"
-Q4_GGUF="$WORK_DIR/ailang-qwen4-35b-a3b-v1-Q4_K_M.gguf"
+BF16_GGUF="$WORK_DIR/ailang-${RUN_ID}-bf16.gguf"
+Q4_GGUF="$WORK_DIR/ailang-${RUN_ID}-Q4_K_M.gguf"
 
 echo "[convert] running convert_hf_to_gguf.py -> BF16 GGUF..."
 "$PY" "$WORK_DIR/llama.cpp/convert_hf_to_gguf.py" "$WORK_DIR/merged_bf16" --outfile "$BF16_GGUF" --outtype bf16
@@ -108,9 +108,9 @@ echo "[quantize] quantizing BF16 -> Q4_K_M using $(nproc) threads..."
 "$WORK_DIR/llama.cpp/build/bin/llama-quantize" "$BF16_GGUF" "$Q4_GGUF" Q4_K_M "$(nproc)"
 rm -f "$BF16_GGUF"
 ls -lh "$Q4_GGUF"
-sha256sum "$Q4_GGUF" > "$WORK_DIR/ailang-qwen4-35b-a3b-v1-Q4_K_M.gguf.sha256"
-cat "$WORK_DIR/ailang-qwen4-35b-a3b-v1-Q4_K_M.gguf.sha256"
+sha256sum "$Q4_GGUF" > "${Q4_GGUF}.sha256"
+cat "${Q4_GGUF}.sha256"
 
 echo "[upload] uploading Q4_K_M GGUF + sha256 to $GCS_RUN_URI/gguf/ ($0 same-region Seoul)..."
-gcloud storage cp "$Q4_GGUF" "$WORK_DIR/ailang-qwen4-35b-a3b-v1-Q4_K_M.gguf.sha256" "$GCS_RUN_URI/gguf/"
+gcloud storage cp "$Q4_GGUF" "${Q4_GGUF}.sha256" "$GCS_RUN_URI/gguf/"
 echo "=== GGUF Export Complete ($(date -u +%Y-%m-%dT%H:%M:%SZ)) ==="
