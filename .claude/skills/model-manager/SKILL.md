@@ -472,7 +472,10 @@ That is no longer true, and doing it now is pure waste:
 
 ```bash
 # CORRECT — candidate only; the anchored fit places it against banked history.
-ailang eval-suite --models <candidate> --tier long-frontier,stretch,frontier \
+# AILANG_AI_TIMEOUT is REQUIRED for thinking models: standard mode's HTTP deadline defaults to
+# 120s since 2026-12-18, which kills gauntlet_10 as `api_error` "Client.Timeout exceeded"
+# (Opus 5.6 3/3 tries). The fit silently DROPS api_error rows, so the ELO looks valid.
+AILANG_AI_TIMEOUT=900s ailang eval-suite --models <candidate> --tier long-frontier,stretch,frontier \
   --trials 3 --langs ailang --output /tmp/cf_<candidate> --parallel 6
 
 ailang eval-elo /tmp/cf_<candidate> --json     # read-only ANCHORED placement fit

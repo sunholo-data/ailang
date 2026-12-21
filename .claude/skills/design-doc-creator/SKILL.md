@@ -100,7 +100,7 @@ Run them from inside the **target Git worktree** (root resolved from Git, nested
 Create a new design document in `design_docs/planned/`.
 
 **Version Auto-Detection:**
-The script automatically detects the current AILANG version from `CHANGELOG.md` and suggests the next version folder. This prevents accidentally placing docs in wrong version folders.
+The script automatically detects the current AILANG version from `std/VERSION` (falling back to `changelogs/`) and suggests the next version folder. This prevents accidentally placing docs in wrong version folders.
 
 **Usage:**
 ```bash
@@ -120,7 +120,7 @@ The script automatically detects the current AILANG version from `CHANGELOG.md` 
 - **Searches for related docs** using `ailang docs search --neural` (Ollama embeddings)
 - Shows top 3 matches from both `implemented/` and `planned/`
 - Auto-populates "Related Documents" section with clickable links
-- Detects current version from CHANGELOG.md
+- Detects current version from `std/VERSION`
 - Suggests next patch version for targeting
 - Creates design doc from template
 - Places in correct directory (planned/ or planned/VERSION/)
@@ -310,9 +310,9 @@ parser mirrors the expression into `Statements`+`Decls`), so the doc's proposed 
 `Funcs||Statements||Decls` guard would have broken `ailang run 1+1`. The executor had to override
 it to `Funcs`-only mid-sprint. Both were a one-command code-check away at doc time.
 
-**⚠️ CRITICAL: Conflict Surface Analysis (REQUIRED for parser/typechecker/codegen changes)**
+**⚠️ CRITICAL: Conflict Surface Analysis (REQUIRED for parser/typechecker/runtime changes)**
 
-**If the design touches `internal/parser/`, `internal/lexer/`, `internal/ast/`, `internal/types/`, `internal/elaborate/`, `internal/iface/`, `internal/codegen/`, `internal/eval/`, `internal/vm/`, `internal/effects/`, or `cmd/ailang/exec.go`:**
+**If the design touches `internal/parser/`, `internal/lexer/`, `internal/ast/`, `internal/types/`, `internal/elaborate/`, `internal/iface/`, `internal/eval/`, `internal/vm/`, `internal/effects/`, or `cmd/ailang/exec.go`:**
 
 The design doc MUST include a **Conflict Surface** section (see [resources/design_doc_structure.md](resources/design_doc_structure.md)) enumerating:
 1. What syntactic/semantic positions does this change extend?
@@ -388,7 +388,7 @@ ailang design-review design_docs/planned/vX_Y/my-doc.md --reviewer gpt5-6-sol --
 
 # Full quorum (parallel reviewers + your IN-SESSION controller verdict; --author = the doc's writer, whose vendor sits out):
 ailang design-quorum design_docs/planned/vX_Y/my-doc.md \
-  --author claude:claude-opus-5-5 \
+  --author claude:claude-opus-5-6 \
   --controller-verdict pass --controller-note "<your in-session judgement>" \
   --mission-log design_docs/v1-mission-log.md
 ```
@@ -571,7 +571,7 @@ See [resources/design_doc_structure.md](resources/design_doc_structure.md) for:
 ## Notes
 
 - All design docs should follow the template structure
-- Update CHANGELOG.md when features ship (separate from design doc)
+- Add a `changelogs/unreleased/` fragment when features ship (separate from design doc)
 - Link design docs from README.md under version history
 - Keep design docs focused - split large features into multiple docs
 - Use M-XXX naming for milestone/major features

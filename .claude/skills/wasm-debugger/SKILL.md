@@ -102,7 +102,7 @@ Workarounds (in order of preference):
 3. **Split the function** into smaller top-level functions — each gets its own type-check pass.
 4. **Stub** the offending module: keep exported signatures, trivial bodies. Tracks the upstream fix.
 
-If none of those help, the bug is upstream — see [m-wasm-typecheck-iterative.md](../../design_docs/planned/v1_1_0/m-wasm-typecheck-iterative.md) for the design doc on making the type-checker iterative for WASM targets.
+If none of those help, the bug is upstream — see [m-wasm-typecheck-iterative.md](../../../design_docs/deferred/m-wasm-typecheck-iterative.md) for the design doc on making the type-checker iterative for WASM targets.
 
 ### Step 5: Effect-handler wiring failure (`! {DOM}`, `! {Msg}`, etc.)
 
@@ -156,6 +156,6 @@ When the underlying issue is resolved (rebuild, code change, upstream fix landed
 ## Reference docs
 
 - [debug-notes/wasm-citizen-stack-overflow.md](../../../demos/debug-notes/wasm-citizen-stack-overflow.md) — first instance of this bug class, full diagnostic trail.
-- [m-wasm-typecheck-iterative.md](../../design_docs/planned/v1_1_0/m-wasm-typecheck-iterative.md) — the upstream fix design.
-- [internal/types/](../../internal/types/) — type-checker source. M-TYPECHECK-NO-AUTO-UNWRAP-RESULT is the May 2026 change that amplified the recursion depth.
-- [cmd/wasm/effects_cognition.go](../../cmd/wasm/effects_cognition.go) — DOM/Msg bridge implementation.
+- [m-wasm-typecheck-iterative.md](../../../design_docs/deferred/m-wasm-typecheck-iterative.md) — the upstream fix design.
+- [internal/types/](../../../internal/types/) — type-checker source. M-TYPECHECK-NO-AUTO-UNWRAP-RESULT is the May 2026 change that amplified the recursion depth.
+- [cmd/wasm/effects_cognition.go](../../../cmd/wasm/effects_cognition.go) — DOM/Msg bridge implementation.

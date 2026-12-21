@@ -322,9 +322,8 @@ ailang builtins check-migration     # Check for orphaned builtins
 - [resources/testing_patterns.md](resources/testing_patterns.md) - Hermetic test examples
 
 **For comprehensive guide:**
-- [M-DX1-FINAL-SUMMARY.md](../../../M-DX1-FINAL-SUMMARY.md) - Complete M-DX1 summary
-- `design_docs/planned/easier-ailang-dev.md` - Design rationale
-- `CHANGELOG.md` (v0.3.10+) - Version history
+- [M-DX1-FINAL-SUMMARY.md](../../../design_docs/archive/2025-10/completion_reports/M-DX1-FINAL-SUMMARY.md) - Complete M-DX1 summary
+- `changelogs/` (v0.3.10+) - Version history
 
 ### File Locations
 

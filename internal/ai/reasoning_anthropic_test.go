@@ -23,6 +23,8 @@ func TestAnthropicThinkingStyleFor(t *testing.T) {
 		{"claude-haiku-5-5", true, true, true},
 		// Always-on thinking: explicit disablement is rejected by the API.
 		{"claude-fable-5", true, true, false},
+		{"claude-opus-5-6", true, true, false},
+		{"claude-sonnet-5-6", true, true, false},
 		{"claude-mythos-5", true, true, false},
 
 		// Budget generation — budget_tokens still honored.

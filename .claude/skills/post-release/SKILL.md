@@ -24,7 +24,7 @@ Run post-release tasks for an AILANG release: evaluation baselines, dashboard up
 ```bash
 # User says: "Run post-release tasks for v0.3.14"
 # This skill will:
-# 1. Run eval baseline (extended_suite: 18 production models + lang-harness sweep) - ALWAYS USE --full FOR RELEASES
+# 1. Run an eval baseline ONLY if the user asked for an anchor (per-release baselines stopped 2026-12-03)
 # 2. Update website dashboard (JSON with history preservation)
 # 3. Update axiom scorecard KPI (if features affect axiom compliance)
 # 4. Extract metrics and UPDATE CHANGELOG.md automatically
@@ -33,10 +33,10 @@ Run post-release tasks for an AILANG release: evaluation baselines, dashboard up
 # 7. Commit all changes to git
 ```
 
-**🚨 CRITICAL: For releases, ALWAYS use --full flag by default**
-- Dev models (without --full) are only for quick testing/validation, NOT releases
-- Users expect full benchmark results when they say "post-release" or "update dashboard"
-- Never start with dev models and then try to add production models later
+**Do not start a baseline by default.** Per-release baselines were stopped because of their cost; the rolling bank
+(`eval_results/rotation/`) feeds the dashboard, and pinned anchors are run occasionally (`benchmarks/CURATION.md` §4, §5a).
+- "post-release" and "update dashboard" mean the other steps. Run step 2 only when the user asks for an anchor.
+- An anchor takes its roster, tiers and modes from `CURATION.md` §5a, which is not what `--full` runs.
 
 ## When to Use This Skill
 
@@ -51,7 +51,7 @@ Invoke this skill when:
 ### `scripts/run_eval_baseline.sh <version> [--full] [--cross-harness]`
 Run evaluation baseline for a release version.
 
-**🚨 CRITICAL: ALWAYS use --full for releases!**
+Only for an anchor the user asked for; take the roster from `benchmarks/CURATION.md` §5a.
 
 **Usage:**
 ```bash
@@ -351,9 +351,9 @@ curl -s https://ailang-dev-dashboard-ejjw6zt3bq-ew.a.run.app/benchmarks/os/lates
 > If the runtime route and the committed copy disagree, the bucket sync is failing — check
 > `bucket sync` lines in `/tmp/ailang-os-filler.log` before shipping the release notes.
 
-### 2. Run Eval Baseline
+### 2. Run Eval Baseline (only when the user asks for an anchor)
 
-**🚨 CRITICAL: ALWAYS use --full for releases!**
+Skip this step otherwise. For an anchor, `benchmarks/CURATION.md` §5a overrides the `--full` examples below.
 
 **Correct workflow:**
 ```bash
@@ -888,7 +888,7 @@ Key points:
 - Scripts handle 100% of automation (eval baseline, dashboard, metrics extraction, design docs)
 - Can be run hours or even days after release
 - Dashboard JSON preserves history - never overwrites historical data
-- Always use `--full` flag for release baselines (all production models)
+- Baselines are run only as anchors the user asked for
 - Design docs cleanup now handles duplicates, misplaced docs, and status-based moves
   - `--check-only` to report issues without changes
   - `--dry-run` to preview all actions

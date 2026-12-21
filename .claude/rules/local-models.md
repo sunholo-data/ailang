@@ -73,7 +73,7 @@ The machine still filled: ~60 MB free, 46 GB wired, and a compressor holding
 **131 GB** of logical pages while only 37 GB was resident across 566 processes. The
 largest identifiable population was **ours** — 22 concurrent Claude Code processes,
 12.7 CPU-hours — because every mission plist carries `RunAtLoad=true` and a boot or
-GUI login fires all four missions within seconds. The motoko plist recorded this
+GUI login fires every mission within seconds. The motoko plist recorded this
 same alignment on 2026-08-17 and fixed only the steady-state half (non-harmonic
 `StartInterval`s); the boot half bit us on 09-05.
 
@@ -86,7 +86,8 @@ same alignment on 2026-08-17 and fixed only the steady-state half (non-harmonic
 | `MISSION_MAX_COMPRESSED_GB` | 48 | Refuse when the compressor already holds this much |
 | `MISSION_MEM_WAIT` / `MISSION_MEM_POLL` | 600 / 60 | Wait this long for room before yielding the slot |
 
-Offsets are v1 0s · world 420s · docs 840s · motoko 1260s (`_mc_boot_offset`).
+Offsets are v1 0s · world 420s · docs 840s · motoko 1260s · fleet 1680s · stapledon 2100s ·
+triage 2520s (`_mc_boot_offset`).
 Full derivation and the jetsam numbers: **"Fleet Memory Admission"** in
 `docs/docs/guides/debugging.md`.
 

@@ -965,6 +965,49 @@ models:
       Available in GitHub Copilot Pro/Pro+/Business/Enterprise.
       Eval support: ✅ Fully supported via Responses API.
 
+  # Anthropic Claude Sonnet 5.6 (launched 2026-12-21)
+  claude-sonnet-5-6:
+    api_name: "claude-sonnet-5-6"
+    provider: "anthropic"
+    default_thinking: "always_on"  # adaptive, cannot be turned off: {type:"disabled"} → 400 (probed
+      # 2026-12-21). Adaptive may still choose not to think: see the probe in notes.
+    description: "Claude Sonnet 5.6 - current Sonnet, successor to Sonnet 5.5 at the same price (Dec 2026)"
+    env_var: "ANTHROPIC_API_KEY"
+    agent_cli: "claude"
+    agent_model_name: "claude-sonnet-5-6"  # explicit id, never the alias. Verified 2026-12-21 (CLI 2.1.354,
+      # ANTHROPIC_API_KEY stripped = subscription lane): modelUsage keys ["claude-sonnet-5-6"];
+      # negative control claude-sonnet-9-zzz fails.
+    model_family: "claude-sonnet-5-6"
+    max_output_tokens: 64000   # Same cap as every sibling Claude row: standard mode calls the
+      # NON-streaming Messages API; 128K is the streaming ceiling.
+    pricing:
+      input_per_1k: 0.002
+      output_per_1k: 0.010
+      cache_read_per_1k: 0.0001   # 0.05x input (pricing page, 2026-12-21)
+      cache_write_per_1k: 0.0025   # 1.25x input — 5-minute cache write rate
+    notes: |
+      Successor to Claude Sonnet 5.5 at the same $2/$10 per 1M, same tokenizer.
+      Probe 2026-12-21 (bare request, short proof): thinking_tokens=6 of 460 output.
+      Harness-relevant API facts:
+        • ⚠️ Default effort is "medium"; Sonnet 5.5's is "high". This row sends none (vendor
+          default), so a head-to-head with claude-sonnet-5-5 is NOT effort-matched.
+        • Thinking cannot be disabled ({type:"disabled"}, {type:"between_tools"} and
+          budget_tokens all 400). CanDisable:false in internal/ai/reasoning_anthropic.go.
+        • Forced tool_choice (any / tool) → 400: do not route ResponseFormat=="json"
+          (internal/ai/anthropic/client.go) here.
+        • Schema-constrained output can end stop_reason "schema_enforcement_failed" (HTTP 200).
+        • Replaying thinking blocks after editing earlier history → 400 on every account.
+          Irrelevant to single-shot standard mode.
+      Models API 2026-12-21: 1M context, 128K max output. Access verified on both lanes
+      (Messages API key, claude CLI subscription).
+      PLACEMENT 2026-12-21, standard, `--tier long-frontier,stretch,frontier` N=1 (35
+      benchmarks): 35/35, all finish=stop, anchored ELO 2918.4 — a FLOOR (a perfect run has no
+      upper bound), and identical to claude-opus-5-6's, so it does NOT rank the two.
+      $0.85, 37.9K output tokens. Smoke 23/23 standard.
+      AGENT 2026-12-21, claude CLI subscription lane, smoke tier N=1: 23/23
+      ($2.38 list-price-equivalent, not billed). Saturated: a floor, not a ranking.
+      Took claude-sonnet-5-5's executor-chain rung 2026-12-21 (Mark, attended).
+
   # Anthropic Claude Sonnet 5.5 (onboarded 2026-09-29)
   claude-sonnet-5-5:
     api_name: "claude-sonnet-5-5"
@@ -988,7 +1031,7 @@ models:
     pricing:
       input_per_1k: 0.002    # $2.00 per million (same as Sonnet 5's vendor list price)
       output_per_1k: 0.010   # $10.00 per million
-      cache_read_per_1k: 0.0002    # $0.20/M = 0.1x input (standard Anthropic rate)
+      cache_read_per_1k: 0.0001    # $0.10/M = 0.05x input (pricing page 2026-12-21; was declared 0.1x)
       cache_write_per_1k: 0.0025   # $2.50/M = 1.25x input — 5-minute cache write rate
     notes: |
       Successor to Claude Sonnet 5 in the Sonnet line at the same $2/$10 per 1M.
@@ -1491,6 +1534,52 @@ models:
       VS claude-fable-5-1 on the 6 benchmarks both have run (both pass all 6):
         $3.40 vs $4.51 (0.75x). Output tokens within ~5% except gauntlet_10
         (56.6K vs 63.2K) — the saving is the 20% price cut plus a leaner gauntlet.
+
+  # Anthropic Claude Opus 5.6 (launched 2026-12-21)
+  claude-opus-5-6:
+    api_name: "claude-opus-5-6"
+    provider: "anthropic"
+    default_thinking: "always_on"  # adaptive, cannot be turned off: {type:"disabled"} → 400 (probed
+      # 2026-12-21). Adaptive may still choose not to think: see the probe in notes.
+    description: "Claude Opus 5.6 - Opus-line successor to Opus 5.5 at the same price (Dec 2026)"
+    env_var: "ANTHROPIC_API_KEY"
+    agent_cli: "claude"
+    agent_model_name: "claude-opus-5-6"  # explicit id, never the alias. Verified 2026-12-21 (CLI 2.1.354,
+      # ANTHROPIC_API_KEY stripped = subscription lane): modelUsage keys ["claude-opus-5-6"];
+      # negative control claude-sonnet-9-zzz fails.
+    model_family: "claude-opus-5-6"
+    max_output_tokens: 64000   # Same cap as every sibling Claude row: standard mode calls the
+      # NON-streaming Messages API; 128K is the streaming ceiling.
+    pricing:
+      input_per_1k: 0.004
+      output_per_1k: 0.020
+      cache_read_per_1k: 0.0002   # 0.05x input (pricing page, 2026-12-21)
+      cache_write_per_1k: 0.005   # 1.25x input — 5-minute cache write rate
+    notes: |
+      Successor to Claude Opus 5.5 at the same $4/$20 per 1M, same tokenizer.
+      Probe 2026-12-21 (bare request, short proof): thinking_tokens=0 of 420 output.
+      Harness-relevant API facts:
+        • Default effort is "medium", as on Opus 5.5. This row sends none (vendor default), but
+          a level does not mean the same amount of thinking as on 5.5.
+        • Requires 30-day data retention; 400s for a zero-data-retention org.
+        • Thinking cannot be disabled ({type:"disabled"}, {type:"between_tools"} and
+          budget_tokens all 400). CanDisable:false in internal/ai/reasoning_anthropic.go.
+        • Forced tool_choice (any / tool) → 400: do not route ResponseFormat=="json"
+          (internal/ai/anthropic/client.go) here.
+        • Schema-constrained output can end stop_reason "schema_enforcement_failed" (HTTP 200).
+        • Replaying thinking blocks after editing earlier history → 400 on every account.
+          Irrelevant to single-shot standard mode.
+      Models API 2026-12-21: 1M context, 128K max output. Access verified on both lanes
+      (Messages API key, claude CLI subscription).
+      PLACEMENT 2026-12-21, standard, `--tier long-frontier,stretch,frontier` N=1 (35
+      benchmarks): 35/35, all finish=stop, anchored ELO 2918.4 — a FLOOR (a perfect run has no
+      upper bound), and identical to claude-sonnet-5-6's, so it does NOT rank the two.
+      $1.72, 40.7K output tokens. Smoke 23/23 standard.
+      gauntlet_10 first failed 3/3 as api_error: the default 120s HTTP timeout, not the
+      model. With AILANG_AI_TIMEOUT=900s it passed (11.4K output tokens); that row is used.
+      AGENT 2026-12-21, claude CLI subscription lane, smoke tier N=1: 23/23
+      ($3.69 list-price-equivalent, not billed). Saturated: a floor, not a ranking.
+      Took claude-opus-5-5's benchmark_suite seat 2026-12-21 (Mark, attended).
 
   # Anthropic Claude Opus 5.5 (launched 2026-09-22)
   claude-opus-5-5:
@@ -7623,7 +7712,8 @@ roles:
   # cost per solved benchmark; replaying four merged sprint-executor tasks it completed 3 and
   # finished M1 of the 4th (it stopped at the skill's pause points — see the sprint-executor
   # skill's "Unattended runs"). Sonnet stays the next rung.
-  executor:  [gpt6-2-sol, claude-haiku-5-5, claude-sonnet-5-5, pi-or-deepseek-v4-flash-bare, opencode-or-deepseek-v4-flash]
+  # Sonnet rung moved 5.5 -> 5.6 2026-12-21 (Mark, attended): same price, hard tiers 35/35.
+  executor:  [gpt6-2-sol, claude-haiku-5-5, claude-sonnet-5-6, pi-or-deepseek-v4-flash-bare, opencode-or-deepseek-v4-flash]
   # evaluator leads with pi, not opencode (changed 2026-09-14). The binary mission path is
   # the only LaneLocal consumer of this row; the coordinator's retry chain reads it on
   # LaneCloud but short-circuits first for any agent carrying an explicit model
@@ -7641,7 +7731,9 @@ benchmark_suite:
     # already executor rung 1 and agent core 23/23 (v0.51.0); its standard placement is still
     # to run (~$0.6 for core). gpt6-sol's 2026-10-08 agent core fill is its last eval run;
     # gpt5-6-sol and gpt6-sol stay registered for longitudinal reads.
-  - "claude-opus-5-5"  # Anthropic flagship — REPLACED claude-opus-5 2026-10-08 (Mark: refresh the suite
+  - "claude-opus-5-6"  # Anthropic flagship — REPLACED claude-opus-5-5 2026-12-21 (Mark, attended).
+    # Same $4/$20; hard tiers 35/35, anchored ELO floor 2918.4. claude-opus-5-5 stays opt-in.
+    # Previous seat record (claude-opus-5-5): REPLACED claude-opus-5 2026-10-08 (Mark: refresh the suite
     # to the current generation). Cheaper ($4/$20 vs $5/$25), anchored standard placement 2871.9
     # (core+frontier 29/29 — a floor, not a ceiling; 2026-09-22), AILANG core 23/23.
     # Previous seat record (claude-opus-5), kept for provenance:

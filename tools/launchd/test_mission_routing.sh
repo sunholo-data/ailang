@@ -316,9 +316,9 @@ grep -qE 'MISSION_(MODEL_PREFS|CONTROLLER_FALLBACK):-[^}]*gpt-6-astra' "$driver"
 # It also bought almost nothing under an account-wide Anthropic limit (see the 08-16 note
 # below), and dropping it restores Mark's 2026-07-16 rule that Fable is for high-cognition
 # ROLES. The ladder is now monotonically cheaper with one bucket per rung.
-grep -q 'MISSION_MODEL_PREFS:-claude-opus-5-5,codex:gpt-6.3-astra,agy:gemini-4-neon-high}' "$driver" \
-  && ok "controller ladder is opus-5-5 -> gpt-6.3-astra -> agy:gemini-4-neon-high" \
-  || bad "controller ladder is opus-5-5 -> gpt-6.3-astra -> agy:gemini-4-neon-high" "wrong ladder"
+grep -q 'MISSION_MODEL_PREFS:-claude-opus-5-6,codex:gpt-6.3-astra,agy:gemini-4-neon-high}' "$driver" \
+  && ok "controller ladder is opus-5-6 -> gpt-6.3-astra -> agy:gemini-4-neon-high" \
+  || bad "controller ladder is opus-5-6 -> gpt-6.3-astra -> agy:gemini-4-neon-high" "wrong ladder"
 # The reorder-to-Anthropic-first arm is deliberately NOT reinstated. Anthropic's limit is
 # account-wide, not per-model — the 08-16 drought quota-limited opus-5, opus-4-8 AND fable-5
 # together — so "opus spent but fable healthy" is not a state this account reaches, and the
@@ -445,7 +445,7 @@ want "R4 evaluator collision reroutes to the fallback head" "$out" "reroute pi:o
 # R4c: the collision across spellings — executor on the claude-CLI rung 2
 # (claude:claude-sonnet-5-5), evaluator on the `sonnet` alias. Same model; must reroute.
 out=$(env -u MISSION_EXECUTOR_RESOLVED \
-  MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_MODEL=claude:claude-sonnet-5-5 \
+  MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_MODEL=claude:claude-sonnet-5-6 \
   MISSION_EVALUATOR_FALLBACK=pi:ollama/minimax-m3:cloud,pi:openrouter/minimax/minimax-m3 "$RESOLVE" evaluator)
 want "R4c alias vs full-id of the same family is a collision" "$out" "reroute pi:ollama/minimax-m3:cloud generator-equals-judge"
 
@@ -494,7 +494,7 @@ _drv_fn=$(awk '/^_mc_rung_bucket\(\)/,/^}/' "$ROOT/tools/launchd/mission-control
 _res_fn=$(awk '/^_rs_bucket\(\)/,/^}/' "$RESOLVE")
 _hook_fn=$(awk '/^_lane_bucket\(\)/,/^}/' "$ROOT/tools/launchd/spawn-pin-hook.sh")
 for _r in codex:gpt-6-sol pi:openrouter/z-ai/glm-5.3 pi:ollama/glm-5.3:cloud pi:ollama/x-cloud \
-          pi:ollama/qwen3.8:27b claude:claude-opus-5-5 opus pi:other/model \
+          pi:ollama/qwen3.8:27b claude:claude-opus-5-6 opus pi:other/model \
           agy:gemini-4-neon-high agy:api/gemini-4-neon-high; do
   _a=$(bash -c "$_drv_fn"'; _mc_rung_bucket "$1"' _ "$_r")
   _b=$(bash -c "$_res_fn"'; _rs_bucket "$1"' _ "$_r")
@@ -529,7 +529,7 @@ want "R17 unset availability keeps the evaluator alias" "$out" "agent-tool sonne
 
 out=$(env -u MISSION_EXECUTOR_RESOLVED MISSION_ANTHROPIC_AVAILABLE=0 MISSION_OVER_RATION= \
   MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_MODEL=codex:gpt-6.1-sol \
-  MISSION_EVALUATOR_FALLBACK=opus,claude:claude-sonnet-5-5,pi:ollama/minimax-m3:cloud "$RESOLVE" evaluator)
+  MISSION_EVALUATOR_FALLBACK=opus,claude:claude-sonnet-5-6,pi:ollama/minimax-m3:cloud "$RESOLVE" evaluator)
 want "R18 aliases and Claude provider entries are skipped" "$out" "reroute pi:ollama/minimax-m3:cloud anthropic-unavailable"
 
 out=$(env -u MISSION_EXECUTOR_RESOLVED MISSION_ANTHROPIC_AVAILABLE=0 MISSION_OVER_RATION=openrouter \
@@ -539,7 +539,7 @@ want "R19 over-ration fallback is skipped" "$out" "reroute pi:ollama/z:cloud ant
 
 out=$(env -u MISSION_EXECUTOR_RESOLVED MISSION_ANTHROPIC_AVAILABLE=0 MISSION_OVER_RATION= \
   MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_MODEL=codex:gpt-6.1-sol \
-  MISSION_EVALUATOR_FALLBACK=opus,claude:claude-sonnet-5-5,haiku "$RESOLVE" evaluator)
+  MISSION_EVALUATOR_FALLBACK=opus,claude:claude-sonnet-5-6,haiku "$RESOLVE" evaluator)
 want "R20 no usable provider fallback fails closed" "$out" "refuse fail-closed:anthropic-unavailable-no-fallback"
 
 out=$(env -u MISSION_EVALUATOR_FALLBACK -u MISSION_EXECUTOR_RESOLVED MISSION_OVER_RATION= \
@@ -575,7 +575,7 @@ out=$(env -u MISSION_EXECUTOR_RESOLVED MISSION_ANTHROPIC_AVAILABLE=0 MISSION_OVE
 want "R27 raw generator model is skipped when resolved is unset" "$out" "reroute pi:openrouter/b/c anthropic-unavailable"
 
 out=$(env -u MISSION_EXECUTOR_RESOLVED MISSION_ANTHROPIC_AVAILABLE=0 MISSION_OVER_RATION= \
-  MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_MODEL=claude:claude-sonnet-5-5 \
+  MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_MODEL=claude:claude-sonnet-5-6 \
   MISSION_EVALUATOR_FALLBACK=opus,claude:claude-haiku-4-5,pi:ollama/z:cloud "$RESOLVE" evaluator)
 want "R28 unavailable alias takes precedence over alias collision" "$out" "reroute pi:ollama/z:cloud anthropic-unavailable"
 
@@ -593,7 +593,7 @@ out=$(env -u MISSION_EXECUTOR_RESOLVED MISSION_ANTHROPIC_AVAILABLE=0 MISSION_OVE
 want "R31 all provider fallbacks colliding with generator fail closed" "$out" "refuse fail-closed:anthropic-unavailable-no-fallback"
 
 out=$(MISSION_ANTHROPIC_AVAILABLE=0 MISSION_OVER_RATION= MISSION_DESIGNER_MODEL=fable \
-  MISSION_DESIGNER_FALLBACK=", ,opus,, claude:claude-sonnet-5-5 , ,pi:ollama/z:cloud,," "$RESOLVE" designer)
+  MISSION_DESIGNER_FALLBACK=", ,opus,, claude:claude-sonnet-5-6 , ,pi:ollama/z:cloud,," "$RESOLVE" designer)
 want "R32 empty and whitespace-only entries are ignored" "$out" "reroute pi:ollama/z:cloud anthropic-unavailable"
 
 out=$(env -u MISSION_EXECUTOR_RESOLVED MISSION_ANTHROPIC_AVAILABLE= MISSION_OVER_RATION= \
@@ -612,9 +612,9 @@ out=$(MISSION_ANTHROPIC_AVAILABLE=0 MISSION_OVER_RATION= MISSION_EVALUATOR_MODEL
   MISSION_EVALUATOR_FALLBACK=pi:ollama/a:cloud,pi:openrouter/b/c "$RESOLVE" evaluator)
 want "R35 family-equivalent generator spelling is skipped" "$out" "reroute pi:openrouter/b/c anthropic-unavailable"
 
-out=$(MISSION_ANTHROPIC_AVAILABLE=0 MISSION_OVER_RATION= MISSION_EXECUTOR_MODEL=claude:claude-opus-5-5 \
+out=$(MISSION_ANTHROPIC_AVAILABLE=0 MISSION_OVER_RATION= MISSION_EXECUTOR_MODEL=claude:claude-opus-5-6 \
   MISSION_EXECUTOR_FALLBACK=pi:ollama/z:cloud "$RESOLVE" executor)
-want "R36 Claude provider pin keeps existing recipe handling" "$out" "recipe claude:claude-opus-5-5 declared:provider-pin"
+want "R36 Claude provider pin keeps existing recipe handling" "$out" "recipe claude:claude-opus-5-6 declared:provider-pin"
 
 out=$(MISSION_ANTHROPIC_AVAILABLE=0 MISSION_OVER_RATION=ollama MISSION_DESIGNER_MODEL=fable \
   MISSION_DESIGNER_FALLBACK=pi:ollama/z:cloud,pi:ollama/local:27b "$RESOLVE" designer)
@@ -630,58 +630,58 @@ want "R38 generator collision filtering only applies to evaluator" "$out" "rerou
 # resolver:evaluator-reroute-ignores-over-ration), except that claude:* entries and bare
 # aliases stay eligible because Anthropic is available on this branch.
 out=$(MISSION_ANTHROPIC_AVAILABLE=1 MISSION_OVER_RATION="codex openrouter google" \
-  MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-5 \
-  MISSION_EVALUATOR_FALLBACK=pi:openrouter/minimax/minimax-m3,claude:claude-sonnet-5-5,opus "$RESOLVE" evaluator)
+  MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-6 \
+  MISSION_EVALUATOR_FALLBACK=pi:openrouter/minimax/minimax-m3,claude:claude-sonnet-5-6,opus "$RESOLVE" evaluator)
 want "R39 collision reroute skips an over-ration head (World iter-524 repro)" "$out" "reroute opus generator-equals-judge"
 
 out=$(MISSION_ANTHROPIC_AVAILABLE=1 MISSION_OVER_RATION="codex google" \
-  MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-5 \
-  MISSION_EVALUATOR_FALLBACK=pi:openrouter/minimax/minimax-m3,claude:claude-sonnet-5-5,opus "$RESOLVE" evaluator)
+  MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-6 \
+  MISSION_EVALUATOR_FALLBACK=pi:openrouter/minimax/minimax-m3,claude:claude-sonnet-5-6,opus "$RESOLVE" evaluator)
 want "R40 in-budget head is still the collision reroute" "$out" "reroute pi:openrouter/minimax/minimax-m3 generator-equals-judge"
 
 out=$(MISSION_ANTHROPIC_AVAILABLE=1 MISSION_OVER_RATION='' \
-  MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-5 \
-  MISSION_EVALUATOR_FALLBACK=claude:claude-sonnet-5-5,opus "$RESOLVE" evaluator)
+  MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-6 \
+  MISSION_EVALUATOR_FALLBACK=claude:claude-sonnet-5-6,opus "$RESOLVE" evaluator)
 want "R41 collision reroute skips the executor's own model" "$out" "reroute opus generator-equals-judge"
 
 out=$(MISSION_ANTHROPIC_AVAILABLE=1 MISSION_OVER_RATION='' \
-  MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-5 \
+  MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-6 \
   MISSION_EVALUATOR_FALLBACK=claude:claude-sonnet-4-6,sonnet,opus "$RESOLVE" evaluator)
 want "R42 collision reroute skips the executor's family in any spelling" "$out" "reroute opus generator-equals-judge"
 
 out=$(MISSION_ANTHROPIC_AVAILABLE=1 MISSION_OVER_RATION='' \
-  MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-5 \
+  MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-6 \
   MISSION_EVALUATOR_FALLBACK="  opus  ,pi:ollama/z:cloud" "$RESOLVE" evaluator)
 want "R43 collision reroute trims surrounding whitespace" "$out" "reroute opus generator-equals-judge"
 
 out=$(MISSION_ANTHROPIC_AVAILABLE=1 MISSION_OVER_RATION='' \
-  MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-5 \
+  MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-6 \
   MISSION_EVALUATOR_FALLBACK=",, ,pi:ollama/z:cloud" "$RESOLVE" evaluator)
 want "R44 collision reroute ignores empty and whitespace-only entries" "$out" "reroute pi:ollama/z:cloud generator-equals-judge"
 
 out=$(MISSION_ANTHROPIC_AVAILABLE=1 MISSION_OVER_RATION=openrouter \
-  MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-5 \
-  MISSION_EVALUATOR_FALLBACK="pi:openrouter/x/y,claude:claude-sonnet-5-5,sonnet, ," "$RESOLVE" evaluator)
+  MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-6 \
+  MISSION_EVALUATOR_FALLBACK="pi:openrouter/x/y,claude:claude-sonnet-5-6,sonnet, ," "$RESOLVE" evaluator)
 want "R45 no eligible collision reroute fails closed" "$out" "refuse fail-closed:evaluator-collision-no-fallback"
 
 out=$(MISSION_ANTHROPIC_AVAILABLE=1 MISSION_OVER_RATION='' \
-  MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-5 \
+  MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-6 \
   MISSION_EVALUATOR_FALLBACK=opus,pi:ollama/z:cloud "$RESOLVE" evaluator)
 want "R46 bare alias is an eligible collision reroute while Anthropic is available" "$out" "reroute opus generator-equals-judge"
 
 out=$(MISSION_ANTHROPIC_AVAILABLE=1 MISSION_OVER_RATION=anthropic \
-  MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-5 \
-  MISSION_EVALUATOR_FALLBACK=opus,claude:claude-opus-5-5,pi:ollama/z:cloud "$RESOLVE" evaluator)
+  MISSION_EVALUATOR_MODEL=sonnet MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-6 \
+  MISSION_EVALUATOR_FALLBACK=opus,claude:claude-opus-5-6,pi:ollama/z:cloud "$RESOLVE" evaluator)
 want "R47 anthropic over ration skips bare-alias and claude: collision reroutes" "$out" "reroute pi:ollama/z:cloud generator-equals-judge"
 
 # R48-R60: one author per evaluation (World 569). Compare both reroute paths.
-out=$(MISSION_PLANNER_RESOLVED=opus MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-5 \
-  MISSION_EVALUATOR_MODEL=sonnet MISSION_EVALUATOR_FALLBACK=pi:openrouter/minimax/minimax-m3,claude:claude-sonnet-5-5,opus \
+out=$(MISSION_PLANNER_RESOLVED=opus MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-6 \
+  MISSION_EVALUATOR_MODEL=sonnet MISSION_EVALUATOR_FALLBACK=pi:openrouter/minimax/minimax-m3,claude:claude-sonnet-5-6,opus \
   MISSION_OVER_RATION=openrouter MISSION_ANTHROPIC_AVAILABLE=1 "$RESOLVE" evaluator --generator planner)
 want "R48 plan judge keeps sonnet for an opus plan" "$out" "agent-tool sonnet declared:alias-pin"
 
-out=$(MISSION_PLANNER_RESOLVED=opus MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-5 \
-  MISSION_EVALUATOR_MODEL=sonnet MISSION_EVALUATOR_FALLBACK=pi:openrouter/minimax/minimax-m3,claude:claude-sonnet-5-5,opus \
+out=$(MISSION_PLANNER_RESOLVED=opus MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-6 \
+  MISSION_EVALUATOR_MODEL=sonnet MISSION_EVALUATOR_FALLBACK=pi:openrouter/minimax/minimax-m3,claude:claude-sonnet-5-6,opus \
   MISSION_OVER_RATION=openrouter MISSION_ANTHROPIC_AVAILABLE=1 "$RESOLVE" evaluator)
 want "R49 default still judges the executor" "$out" "reroute opus generator-equals-judge"
 
@@ -699,7 +699,7 @@ out=$(MISSION_ANTHROPIC_AVAILABLE=1 MISSION_OVER_RATION='' MISSION_EVALUATOR_MOD
 want "R52 distinct resolved designer keeps alias despite raw and executor matches" "$out" "agent-tool sonnet declared:alias-pin"
 
 out=$(MISSION_ANTHROPIC_AVAILABLE=1 MISSION_OVER_RATION='' MISSION_EVALUATOR_MODEL=sonnet \
-  MISSION_PLANNER_RESOLVED=claude:claude-sonnet-5-5 MISSION_PLANNER_MODEL=haiku MISSION_EXECUTOR_RESOLVED=opus \
+  MISSION_PLANNER_RESOLVED=claude:claude-sonnet-5-6 MISSION_PLANNER_MODEL=haiku MISSION_EXECUTOR_RESOLVED=opus \
   MISSION_EVALUATOR_FALLBACK=claude:claude-sonnet-4-6,sonnet,opus "$RESOLVE" evaluator --generator planner)
 want "R53 collision walk skips planner family and allows executor" "$out" "reroute opus generator-equals-judge"
 
@@ -730,8 +730,8 @@ out=$(MISSION_ANTHROPIC_AVAILABLE=0 MISSION_OVER_RATION='' MISSION_EVALUATOR_MOD
   MISSION_EVALUATOR_FALLBACK=pi:ollama/a:cloud,codex:b "$RESOLVE" evaluator --generator planner)
 want "R59 unavailable skips family-equivalent planner" "$out" "reroute codex:b anthropic-unavailable"
 
-out=$(MISSION_PLANNER_RESOLVED=opus MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-5 \
-  MISSION_EVALUATOR_MODEL=sonnet MISSION_EVALUATOR_FALLBACK=pi:openrouter/minimax/minimax-m3,claude:claude-sonnet-5-5,opus \
+out=$(MISSION_PLANNER_RESOLVED=opus MISSION_EXECUTOR_RESOLVED=claude:claude-sonnet-5-6 \
+  MISSION_EVALUATOR_MODEL=sonnet MISSION_EVALUATOR_FALLBACK=pi:openrouter/minimax/minimax-m3,claude:claude-sonnet-5-6,opus \
   MISSION_OVER_RATION=openrouter MISSION_ANTHROPIC_AVAILABLE=1 "$RESOLVE" evaluator design_docs/fleet-mission.md)
 want "R60 legacy doc argument is ignored for the evaluator" "$out" "reroute opus generator-equals-judge"
 
@@ -857,9 +857,9 @@ grep -q 'enum in this build lists' "$skill_all" \
 # AMENDED 2026-09-25 (Mark, attended): GLM 5.3 and Kimi K3 replace deepseek-v4-flash, so
 # designers and quorum reviewers share one vendor pool.
 # AMENDED 2026-09-30 (Mark, attended): Sol 6.1 replaces astra in the OpenAI slot.
-grep -q 'now `claude:claude-opus-5-5` → `codex:gpt-6.2-sol` → `pi:ollama/glm-5.3:cloud` → `pi:ollama/kimi-k3:cloud` → repeat' "$skill_all" \
-  && ok "S3 designer rotation is opus-5-5 -> sol-6.1 -> glm-5.3 -> kimi-k3 (four vendors)" \
-  || bad "S3 designer rotation is opus-5-5 -> sol-6.1 -> glm-5.3 -> kimi-k3 (four vendors)" "rotation is not the four-entry list"
+grep -q 'now `claude:claude-opus-5-6` → `codex:gpt-6.2-sol` → `pi:ollama/glm-5.3:cloud` → `pi:ollama/kimi-k3:cloud` → repeat' "$skill_all" \
+  && ok "S3 designer rotation is opus-5-6 -> sol-6.1 -> glm-5.3 -> kimi-k3 (four vendors)" \
+  || bad "S3 designer rotation is opus-5-6 -> sol-6.1 -> glm-5.3 -> kimi-k3 (four vendors)" "rotation is not the four-entry list"
 grep -q 'MISSION_DESIGNER_FALLBACK:-codex:gpt-6.2-sol,pi:ollama/glm-5.4:cloud,pi:ollama/kimi-k3.1-pro:cloud,pi:openrouter/z-ai/glm-5.4,pi:openrouter/moonshotai/kimi-k3.1-pro' tools/launchd/mission-control.sh \
   && ok "S3b designer fallback chain follows the rotation (sol-6.2 -> glm-5.4 -> kimi-k3.1-pro)" \
   || bad "S3b designer fallback chain follows the rotation (sol-6.2 -> glm-5.4 -> kimi-k3.1-pro)" "driver chain still names another model"
@@ -870,9 +870,9 @@ grep -q 'MISSION_DESIGNER_FALLBACK:-codex:gpt-6.2-sol,pi:ollama/glm-5.4:cloud,pi
 # is the reason it exists: astra must NOT become the pin. It is a rotation entry to vary
 # between, not a replacement for the Anthropic slot — the version Mark declined in 2026-09-05
 # looked identical in a role table.
-grep -q 'MISSION_DESIGNER_MODEL:-claude:claude-opus-5-5' "$driver" \
-  && ok "S4 designer seed is the Anthropic slot (opus-5-5), not astra" \
-  || bad "S4 designer seed is the Anthropic slot (opus-5-5), not astra" "seed is not opus-5-5"
+grep -q 'MISSION_DESIGNER_MODEL:-claude:claude-opus-5-6' "$driver" \
+  && ok "S4 designer seed is the Anthropic slot (opus-5-6), not astra" \
+  || bad "S4 designer seed is the Anthropic slot (opus-5-6), not astra" "seed is not opus-5-6"
 # S5: astra (and opus) sit in the designer rotation AND on the quorum roster. Since
 # 2026-09-25 the quorum benches the author's vendor itself, but only if the loop
 # says who the author was — this arm fails if the skill stops telling the

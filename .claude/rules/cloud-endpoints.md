@@ -43,8 +43,8 @@ path still points at the dev run.app URL — see `design_docs/planned/m-eval-dat
 
 ## localhost is a default, not a constraint
 
-[`cmd/ailang/server.go:26`](../../cmd/ailang/server.go) defaults `bindAddr = "localhost"`, but
-`server.go:31-33` flips it to `0.0.0.0` whenever `PORT` is set — the Cloud Run convention. Reading
+`serverCommand` in [`internal/ops/cli/server.go`](../../internal/ops/cli/server.go) takes its bind address from
+`config.DefaultBindHost()`: `127.0.0.1`, or `0.0.0.0` whenever `PORT` is set (the Cloud Run convention). Reading
 only the default and concluding "local-only" is wrong, and has been made before.
 
 ## Verify with a control, never a bare 200

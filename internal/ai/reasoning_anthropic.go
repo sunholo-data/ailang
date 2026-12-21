@@ -59,9 +59,13 @@ var anthropicThinkingStyles = map[string]AnthropicThinkingStyle{
 	// Opus 5.5 (2026-09-22) drops Opus 5's disable path: {type:"disabled"} is a
 	// 400 at EVERY effort level, and its default effort is "medium", not "high".
 	"claude-opus-5-5": {Adaptive: true, CanDisable: false},
-	"claude-opus-5":   {Adaptive: true, CanDisable: true},
-	"claude-opus-4-8": {Adaptive: true, CanDisable: true},
-	"claude-opus-4-7": {Adaptive: true, CanDisable: true},
+	// Opus 5.6 / Sonnet 5.6 (2026-12-21): {type:"disabled"} probed → 400 on both;
+	// {type:"between_tools"} is gone too. Default effort "medium" on both.
+	"claude-opus-5-6":   {Adaptive: true, CanDisable: false},
+	"claude-sonnet-5-6": {Adaptive: true, CanDisable: false},
+	"claude-opus-5":     {Adaptive: true, CanDisable: true},
+	"claude-opus-4-8":   {Adaptive: true, CanDisable: true},
+	"claude-opus-4-7":   {Adaptive: true, CanDisable: true},
 	// Sonnet 5.5 (2026-09-29) also drops the disable path: {type:"disabled"} is a
 	// 400. Its only thinking-off shape is {type:"between_tools"}, which this
 	// resolver does not emit, so "off" is not expressible here.

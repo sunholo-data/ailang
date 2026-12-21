@@ -634,11 +634,11 @@ $(fn_block _mc_select_rescreen)"
     eval "$fns"
     if _mc_select_rescreen; then echo "OK $CONTROLLER_ID $CONTROLLER_PROVIDER $MODEL"; else echo "NO"; fi
   )
-  out=$(pick); [ "$out" = $'PROBE claude-sonnet-5-5\nOK claude:claude-sonnet-5-5 claude claude-sonnet-5-5' ] \
+  out=$(pick); [ "$out" = $'PROBE claude-sonnet-5-6\nOK claude:claude-sonnet-5-6 claude claude-sonnet-5-6' ] \
     || fail "Fleet re-screen — healthy pick: $out"
-  out=$(DEMOTED=claude:claude-sonnet-5-5 pick); [[ "$out" == *unavailable* && "$out" != *PROBE* && "$out" == *NO ]] \
+  out=$(DEMOTED=claude:claude-sonnet-5-6 pick); [[ "$out" == *unavailable* && "$out" != *PROBE* && "$out" == *NO ]] \
     || fail "Fleet re-screen — demoted rung probed or picked: $out"
-  out=$(OVER=claude:claude-sonnet-5-5 pick); [[ "$out" == *unavailable* && "$out" != *PROBE* && "$out" == *NO ]] \
+  out=$(OVER=claude:claude-sonnet-5-6 pick); [[ "$out" == *unavailable* && "$out" != *PROBE* && "$out" == *NO ]] \
     || fail "Fleet re-screen — over-ration rung probed or picked: $out"
   for rc in 1 2 75; do
     out=$(PROBE_RC=$rc pick); [[ "$out" == *"probe failed (rc=$rc)"* && "$out" == *NO ]] \
@@ -648,7 +648,7 @@ $(fn_block _mc_select_rescreen)"
   # shellcheck disable=SC2329,SC2034
   sel() (
     STATE_DIR="$T/rs-state"; MISSION_NAME=fleet; MC_RESCREEN="$1"; HARD_TIMEOUT="${2:-21600}"
-    TRANSIENT_RETRIES=3; EXEC_ONCE_FILE="$T/rs-once"; MC_RESCREEN_BUDGET=1200; CONTROLLER_ID=claude:claude-sonnet-5-5
+    TRANSIENT_RETRIES=3; EXEC_ONCE_FILE="$T/rs-once"; MC_RESCREEN_BUDGET=1200; CONTROLLER_ID=claude:claude-sonnet-5-6
     mkdir -p "$STATE_DIR"; echo rec >"$STATE_DIR/mission-fleet-idle-fingerprint"
     log() { printf 'LOG %s\n' "$*"; }
     _mc_select_rescreen() { echo SELECT; return "${SEL_RC:-0}"; }
@@ -752,7 +752,7 @@ driver_rescreen_slot() {
   # shellcheck disable=SC2329,SC2034
   slot() (
     _mc_slot_state="$T/rs-slots"; MISSION_NAME=fleet; RC="$1"; MC_PAUSED=0; START_EPOCH=$(date +%s)
-    TRANSIENT_RETRIES=1; MISSION_ATTEMPT=1; CONTROLLER_ID=claude:claude-sonnet-5-5
+    TRANSIENT_RETRIES=1; MISSION_ATTEMPT=1; CONTROLLER_ID=claude:claude-sonnet-5-6
     MC_RESCREEN="${R:-1}"; _mc_rescreen_verdict="${2:-}"; LOG=/dev/null; MISSION_REPO=x; MISSION_GH_ISSUE=1; MSG_FROM=x
     rm -rf "$_mc_slot_state"; mkdir -p "$_mc_slot_state"
     printf '1\t2026-12-13T00:00:00Z\tfired\t1\t\n' >"$_mc_slot_state/mission-fleet-heartbeat"
@@ -761,7 +761,7 @@ driver_rescreen_slot() {
     eval "$block"; eval "$nblock"
     sed 's/^[^ ]* //' "$_mc_slot_state/mission-fleet-slot-verdicts.log"
   )
-  out=$(slot 0 RESCREEN-NO); [[ "$out" == 'verdict=RESCREEN-NO rc=0 attempt=1/1 '*' controller=claude:claude-sonnet-5-5' ]] \
+  out=$(slot 0 RESCREEN-NO); [[ "$out" == 'verdict=RESCREEN-NO rc=0 attempt=1/1 '*' controller=claude:claude-sonnet-5-6' ]] \
     || fail "Fleet re-screen — slot row for NO: $out"
   out=$(slot 0 RESCREEN-UNCLEAR); [[ "$out" == 'verdict=RESCREEN-UNCLEAR '* && "$out" != *NOTIFY* ]] || fail "Fleet re-screen — unclear notified or misfiled: $out"
   out=$(slot 143 ''); [[ "$out" == 'verdict=RESCREEN-KILLED_at=fired rc=143 '* && "$out" != *NOTIFY* ]] || fail "Fleet re-screen — killed slot row: $out"
@@ -776,14 +776,14 @@ driver_rescreen_model_file() {
   [[ "$block" == *'> "$LAST_MODEL_FILE"'* ]] || fail 'Fleet re-screen — model-change block extraction'
   # shellcheck disable=SC2329,SC2034
   mf() (
-    LAST_MODEL_FILE="$T/rs-model-last"; echo claude:claude-opus-5-5 >"$LAST_MODEL_FILE"
-    CONTROLLER_ID=claude:claude-sonnet-5-5; MODEL_WHY=x; MC_RESCREEN="$1"; MISSION_ROUTING_NOTE=""
+    LAST_MODEL_FILE="$T/rs-model-last"; echo claude:claude-opus-5-6 >"$LAST_MODEL_FILE"
+    CONTROLLER_ID=claude:claude-sonnet-5-6; MODEL_WHY=x; MC_RESCREEN="$1"; MISSION_ROUTING_NOTE=""
     log() { :; }
     eval "$block"
     echo "$(cat "$LAST_MODEL_FILE") note=${MISSION_ROUTING_NOTE:-none}"
   )
-  out=$(mf 1); [ "$out" = 'claude:claude-opus-5-5 note=none' ] || fail "Fleet re-screen — re-screen rewrote the last-model file: $out"
-  out=$(mf 0); [[ "$out" == 'claude:claude-sonnet-5-5 note=controller '* ]] || fail "Fleet re-screen — full-fire model change lost: $out"
+  out=$(mf 1); [ "$out" = 'claude:claude-opus-5-6 note=none' ] || fail "Fleet re-screen — re-screen rewrote the last-model file: $out"
+  out=$(mf 0); [[ "$out" == 'claude:claude-sonnet-5-6 note=controller '* ]] || fail "Fleet re-screen — full-fire model change lost: $out"
   echo 'PASS Fleet re-screen — the last-model file keeps the full-fire controller'
 }
 
@@ -794,7 +794,7 @@ driver_rescreen_loop() {
   # shellcheck disable=SC2329,SC2034
   loop() (
     LOG="$T/rs-loop.log"; : >"$LOG"; MC_RESCREEN="$1"; RUNTIME_QUOTA_SIG='bucket spent'; RUNTIME_QUOTA_REWALKS=4
-    TRANSIENT_RETRIES=1; TRANSIENT_SIG=never; CONTROLLER_ID=claude:claude-sonnet-5-5; MC_DEMOTED=""; MC_PAUSED=0; RUNS=0
+    TRANSIENT_RETRIES=1; TRANSIENT_SIG=never; CONTROLLER_ID=claude:claude-sonnet-5-6; MC_DEMOTED=""; MC_PAUSED=0; RUNS=0
     log() { :; }; _mc_demote() { :; }
     _mc_run_once() { RUNS=$((RUNS+1)); echo 'bucket spent' >>"$LOG"; return 1; }
     select_model() { echo WALK; CONTROLLER_ID=codex:other; return 0; }

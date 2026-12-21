@@ -202,6 +202,10 @@ var anthropicCacheReadMultiplier = map[string]float64{
 	"claude-fable-5-1": 0.025,
 	"claude-fable-5-2": 0.025, // pricing page fetched 2026-11-09: $0.20/M on $8/M input
 	"claude-opus-5-5":  0.05,
+	// pricing page fetched 2026-12-21, footnote 2
+	"claude-opus-5-6":   0.05,
+	"claude-sonnet-5-6": 0.05,
+	"claude-sonnet-5-5": 0.05,
 }
 
 // Every anthropic-provider row must declare its cache rates: the undeclared

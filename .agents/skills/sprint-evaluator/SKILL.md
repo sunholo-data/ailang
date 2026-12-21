@@ -175,7 +175,7 @@ Score 0-10 based on fidelity to design intent.
 ### Phase 5: Documentation Completeness
 
 Check:
-- **CHANGELOG updated** (5 pts) — New entries under appropriate version
+- **Changelog fragment added** (5 pts) — `changelogs/unreleased/YYYY-MM-DD-<slug>.md`
 - **Example files created** (5 pts) — `examples/runnable/<feature>.ail` for new features
 - **Design doc status** (5 pts) — Updated to reflect implementation state
 
@@ -198,7 +198,7 @@ Apply scoring rubric (see [resources/scoring_rubric.md](resources/scoring_rubric
 **There is no generated Go**: the Go emitter was removed in #2389. Engine parity means evaluator + strict VM; do not deduct for anything Go-codegen-shaped.
 
 **Conditional categories**:
-- **Regression Surface Coverage** triggers when the sprint touches `internal/parser/`, `internal/lexer/`, `internal/ast/`, `internal/types/`, `internal/elaborate/`, `internal/iface/`, `internal/codegen/`, `internal/eval/`, `internal/vm/`, `internal/effects/`, or `cmd/ailang/exec.go`. Hard fail if triggered without a Conflict Surface analysis in the design doc and fixture tests for the named "Programs that MUST still work". Catches M-TAINT-TYPES-style silent regressions.
+- **Regression Surface Coverage** triggers when the sprint touches `internal/parser/`, `internal/lexer/`, `internal/ast/`, `internal/types/`, `internal/elaborate/`, `internal/iface/`, `internal/eval/`, `internal/vm/`, `internal/effects/`, or `cmd/ailang/exec.go`. Hard fail if triggered without a Conflict Surface analysis in the design doc and fixture tests for the named "Programs that MUST still work". Catches M-TAINT-TYPES-style silent regressions.
 - **Performance Verification** triggers on perf sprints (design doc keywords). Hard fail without before/after profiling data.
 
 Generate report:

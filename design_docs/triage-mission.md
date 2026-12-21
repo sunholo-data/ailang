@@ -127,7 +127,7 @@ None of these needs a green `dev`: apart from the loop's own record, they merge 
 
 From `~/.config/ailang/mission-triage.env` (versioned copy in `tools/launchd/mission-env/`):
 
-- **Controller**: `codex:gpt-6.1-sol`, then `claude-sonnet-5-5`
+- **Controller**: `codex:gpt-6.1-sol`, then `claude-sonnet-5-6`
 - **Verifiers** (high volume, read-only): `codex:gpt-6-luna`, then `pi:ollama/glm-5.3-flash:cloud`, then
   `pi:openrouter/z-ai/glm-5.3-flash`
 - **Judge**: `sonnet`, then `minimax-m3` (cloud, then OpenRouter). Generator ≠ judge by model, not vendor
