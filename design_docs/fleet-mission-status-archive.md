@@ -1310,3 +1310,27 @@ Directives: 0 allowlisted in 13 comments on #2759. Self-notices: 0. Skill drift:
 **Judge** opus (Agent tool, foreground; resolver `reroute opus generator-equals-judge`; [report](fleet-mission-evidence/iteration208/judge.md)): PASS 86, 0 blocking. It re-ran the suite (56/0, and 4 arms fail with the pre-fix runner) and re-read the checks, the old red and the timings. Its must-fix: the macOS "unmeasured" claim was stale, and it was corrected before resolving. Its strongest objection: row 94 closes on a budget increase; this is accepted only because D-FLEET-57 stays OPEN.
 
 Clause map: 1 UNMEASURED; 2 row 95 filed 12-18 14:05Z and resolved 22:25Z (8.3 h), row 94 (policy-parked) 62.5 h, 0 open; 3 MET; 4 unchanged (D-FLEET-56); 5 row 95 passed the done-gate, and row 94 shipped no fleet code. Evidence: [iteration208/](fleet-mission-evidence/iteration208/).
+
+## STATUS 2026-12-19 — ITERATION 209: row 96 `resolver:evaluator-collision-assumes-executor-generator` LANDED and resolved. #2845 → `4327f064d` adds `resolve-role-spawn.sh evaluator --generator <designer|planner|executor>` (default executor), so a plan judge is checked against the planner; R48–R62, done-gate dry runs rc 0; a new stapledon ticket (row 97) arrived mid-fire (independent judge sonnet PASS 88 / round 2 PASS 92, 0 blocking) [HARNESS]
+
+Iteration 208's **Next** was re-measured: (1) no open tickets at its close, but world 569 filed row 96 at 16:19Z, so this fire ran; (2) D-FLEET-57 still OPEN; (3) D-FLEET-56 still OPEN (default B); (4) `ci:pipeline-package-timeout` not refiled.
+
+Directives: 0 allowlisted in 14 comments on #2759. Self-notices: 0 crash, 0 transcript (control 852:10 ok). Skill drift: none (14/14 files; running = pin = origin/dev at `ff093335f`). Dev at `ff093335f`: CI and Build-and-Release in progress at Gate 1. Codex lanes probed rc 0 (astra and sol), routing note empty.
+
+**Pick**: row 96, the only open ticket. Reproduced at `ff093335f`: with world 569's env, the resolver answered `reroute opus generator-equals-judge` (an Opus judge on an Opus plan). Control: executor `opus` → `agent-tool sonnet`. Mechanical, not policy: it enforces the existing generator ≠ judge rule and changes no chain order, lane order or ration (precedent row 89, iteration 196).
+
+**Landed** ([plan](fleet-mission-evidence/iteration209/plan.md), [gates](fleet-mission-evidence/iteration209/controller-gates.md), [ci](fleet-mission-evidence/iteration209/ci-pr2845.txt), [dry runs](fleet-mission-evidence/iteration209/dry-runs.txt)):
+- `evaluator --generator <role>` selects the author. Both evaluator paths compare against `MISSION_<G>_RESOLVED`/`_MODEL`: the bare-alias guard and the `_rs_first_eligible` walk, including the anthropic-unavailable reroute. Bad arguments fail closed. A single legacy non-option argument is still ignored (controller amendment A: the skill had told controllers to pass `<design-doc>` for every role).
+- `gate-3-route.md` and its mirror document the flag. The spawn-pin hook is untouched: its step 10 keys on the evaluator pin by exact string and denies every Agent-tool evaluator spawn in that state (measured for opus, haiku and sonnet), so the guidance names a provider-pinned fallback.
+- Routing 157 → 172 passed, 0 failed. 12 resolver mutants each killed by their named arms. `make test-launchd-drivers` 67/67 rc 0.
+- Required checks: 6/6 green on PR head `69f3be00e`; squash `4327f064d` byte-identical on the 5 files; 5/5 applicable green on dev (`docs-gate` path-filtered, N/A).
+- Done-gate dry runs, idle armed triage profile pinned to `4327f064d`: both rc 0 `DRY RUN ok`. Healthy `lanes=ok`. Degraded `codex:bogus`: a real probe failure (rc 1) → `claude:claude-sonnet-5-5`. No pidfile left behind.
+- Ticket resolved `--sha 4327f064d`, replied to world.
+
+**Judge** sonnet, Agent tool, own slots. Round 1 ([report](fleet-mission-evidence/iteration209/judge.md)): PASS 88, RESOLVE 90%, 0 blocking, including a 17,280-case base-vs-head differential (no unflagged change). Round 2, on follow-up `69f3be00e` ([report](fleet-mission-evidence/iteration209/judge2.md)): PASS 92, RESOLVE 92%. F1 and F4 closed; F2 and F5 not defects (F5 = ambient `MISSION_*` env, 30/0 under `env -i`); F3 (the hook cannot see `--generator`) open, non-blocking, documented.
+
+**Dev `test-windows`** (not required) red on the merge: `TestFormatAilHookSinkRoundTrip` exit `0x80000004`. Not attributed: 0 Go files in the diff, 0 `internal/eval_harness` references to any changed file (control: 6 refs to `settings.json`), and the same check failed on `48a6c2931` and `6c999c282`. That job was re-run and passed, so it was a flake.
+
+**Row 97** (new, stapledon 193, filed 17:51Z mid-fire): `soft-deny:agy-executor-read_file`. Not triaged this fire (one item per fire); it wakes the next.
+
+Clause map: 1 UNMEASURED; 2 row 96 filed 16:19Z and resolved 18:05Z (1.8 h); 3 MET (rows 96 and 97 are in `mission-fleet`); 4 unchanged (D-FLEET-56); 5 row 96 passed the done-gate. Evidence: [iteration209/](fleet-mission-evidence/iteration209/).
