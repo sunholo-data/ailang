@@ -2,8 +2,8 @@
 
 # M-PLATFORM-SPLIT: put the Internal tier behind a boundary the build can see
 
-**Status**: Planned (draft for Mark's decisions; see Design Freeze). D4 decided 2026-11-12 (post-1.0, v1.1); D1–D3 open until v1.1 starts
-**Target**: v1.1 (post-1.0), all milestones including M0 (D4, decided by Mark 2026-11-12); see "Pre-1.0 or post-1.0"
+**Status**: Approved for planning — D1–D4 decided (D4: 2026-11-12; D1–D3: 2026-12-21 by Mark). **Execution held until post-v1.3.0 (v1.4.0)** so `v1.3.0` tags cleanly first (see §7 M3 quiet-window requirement).
+**Target**: v1.4.0 (post-v1.3.0); M0–M2 may be staged right after `v1.3.0` tags, M3 runs in a quiet window with mission loops paused, and future closed-source extraction targets private `sunholo-data/ailang-ops` per [ADR-003](../../decisions/ADR-003-open-core-repository-boundary.md).
 **Priority**: P1
 **Estimated**: 13–18 engineer-days for M0–M4, plus 2–3 days for the optional M5 (an estimate; see Timeline)
 **Dependencies**: [m-v1-public-surface-hygiene](../v1_0_0/m-v1-public-surface-hygiene.md) M1 (a `Tier` field on the command table); dashboard UI removal (handover workstream 4) before M3; Phase 3b preconditions of [m-v1-simplification-program](../m-v1-simplification-program.md) for M4
@@ -353,12 +353,12 @@ needs M3 plus Phase 3b's preconditions. M5 needs M3, and is taken only if D5 say
 
 Before implementation begins, these must be resolved (unchecked = pause for Mark):
 
-- [ ] D1: mechanism (recommendation: one module, `internal/ops/`, build tag `ailang_lang`)
-- [ ] D2: message plane placement (recommendation: (b), with S8 cutting the Stable `pkg publish` dependency)
-- [ ] D3: directory name (recommendation: `internal/ops/`)
-- [x] D4: post-1.0 for everything, or M0 before the tag (recommendation: post-1.0; M0 is allowed earlier). **Decided: post-1.0 (v1.1) — Mark, 2026-11-12.**
+- [x] D1: mechanism — one module, `internal/ops/`, build tag `ailang_lang`. **Decided (Mark, 2026-12-21).** Subsequent private-repo extraction (Phase 3) targets `sunholo-data/ailang-ops` per [ADR-003](../../decisions/ADR-003-open-core-repository-boundary.md).
+- [x] D2: message plane placement — (b) ops side, with S8 cutting the Stable `pkg publish` dependency. **Decided (Mark, 2026-12-21).**
+- [x] D3: directory name — `internal/ops/`. **Decided (Mark, 2026-12-21).**
+- [x] D4: post-1.0 for everything, or M0 before the tag (recommendation: post-1.0; M0 is allowed earlier). **Decided: post-1.0 (v1.1) — Mark, 2026-11-12; held until post-v1.3.0 (v1.4.0) — Mark, 2026-12-21.**
 
-D1–D3 stay open; they are decided when v1.1 starts.
+All Design Freeze items (D1–D4) are resolved. **Release hold:** do not execute M0–M4 (and especially M3's 1,467-file move) until after `v1.3.0` is tagged and stabilized.
 
 D5 and D6 are not freeze items. They are decided later, on measurements this doc's milestones produce.
 
