@@ -112,6 +112,7 @@ var builtinHomes = map[string]string{
 	"TerminalEvent":     "std/terminal",
 	"TerminalError":     "std/terminal",
 	"StreamChunk":       "std/ai",
+	"AIStreamEvent":     "std/ai",
 	"MediaPart":         "std/ai",
 	"Verdict":           "std/stream/bridge",
 	"BridgeFrame":       "std/stream/bridge",

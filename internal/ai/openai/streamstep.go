@@ -265,7 +265,14 @@ func parseChatStepSSEStream(body io.Reader, requestedModel string, onChunk func(
 		// Final-chunk usage block (when stream_options.include_usage:true).
 		if chunk.Usage != nil {
 			out.InputTokens = chunk.Usage.PromptTokens
-			out.OutputTokens = chunk.Usage.CompletionTokens
+			outputTokens := chunk.Usage.CompletionTokens
+			reasoningTokens := 0
+			if chunk.Usage.CompletionTokensDetails != nil && chunk.Usage.CompletionTokensDetails.ReasoningTokens > 0 {
+				reasoningTokens = chunk.Usage.CompletionTokensDetails.ReasoningTokens
+				outputTokens = max(outputTokens-reasoningTokens, 0)
+			}
+			out.OutputTokens = outputTokens
+			out.ReasonTokens = reasoningTokens
 			out.TotalTokens = chunk.Usage.TotalTokens
 			if chunk.Usage.PromptTokensDetails != nil {
 				out.CacheReadInputTokens = chunk.Usage.PromptTokensDetails.CachedTokens
@@ -274,6 +281,7 @@ func parseChatStepSSEStream(body io.Reader, requestedModel string, onChunk func(
 				onChunk(ai.StreamUsage{
 					InputTokens:          out.InputTokens,
 					OutputTokens:         out.OutputTokens,
+					ReasoningTokens:      out.ReasonTokens,
 					CacheReadInputTokens: out.CacheReadInputTokens,
 					// OpenAI doesn't surface cache-creation as a separate count.
 					CacheCreationInputTokens: 0,

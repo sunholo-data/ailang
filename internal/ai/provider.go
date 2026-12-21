@@ -238,6 +238,7 @@ func (StreamThinkingDelta) streamChunkMarker() {
 type StreamUsage struct {
 	InputTokens              int
 	OutputTokens             int
+	ReasoningTokens          int
 	CacheReadInputTokens     int
 	CacheCreationInputTokens int
 }

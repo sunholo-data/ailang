@@ -219,6 +219,7 @@ func parseGeminiSSEStream(req *ai.Request, body io.Reader, onChunk func(ai.Strea
 		onChunk(ai.StreamUsage{
 			InputTokens:          out.InputTokens,
 			OutputTokens:         out.OutputTokens,
+			ReasoningTokens:      out.ReasonTokens,
 			CacheReadInputTokens: out.CacheReadInputTokens,
 			// Gemini doesn't surface cache-creation as a separate count
 			// (CachedContent API tracks writes via a different control plane).

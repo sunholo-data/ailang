@@ -41,6 +41,9 @@ type aiSetup struct {
 	// 2m, or integer seconds like 120); "" falls back to AILANG_AI_TIMEOUT,
 	// else the provider's built-in default (120s).
 	Timeout string
+	// Routes holds repeatable --ai-route <provider>=<model> secondary provider
+	// declarations for multi-provider execution within one process (#1536).
+	Routes []string
 }
 
 // resolveTimeout parses --ai-timeout, falling back to AILANG_AI_TIMEOUT when
@@ -119,6 +122,9 @@ func (s aiSetup) hostHandler() (effects.AIHandler, error) {
 	}
 	if s.MaxTokens != 0 {
 		return nil, fmt.Errorf("--ai-host cannot be combined with --ai-max-tokens (the host owns request parameters)")
+	}
+	if len(s.Routes) > 0 {
+		return nil, fmt.Errorf("--ai-host cannot be combined with --ai-route (the host owns multi-provider routing)")
 	}
 	var opts []effects.HostAIOption
 	if m := strings.TrimSpace(s.Model); m != "" {

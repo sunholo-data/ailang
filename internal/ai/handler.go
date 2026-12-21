@@ -114,11 +114,13 @@ func WithReasoningEffort(effort string) HandlerOption {
 // never fail silently.
 type StepOptions struct {
 	ReasoningEffort string `json:"reasoning_effort,omitempty"`
+	MaxOutputTokens int    `json:"max_output_tokens,omitempty"` // 0 = inherit handler/registry cap
 }
 
 // ParseStepOptions parses the stepWithOptions JSON string ("" and "{}" mean
-// handler defaults). Unknown keys or invalid reasoning_effort values fail
-// loudly with a non-retryable CodeSchemaValidation *AIError.
+// handler defaults). Unknown keys, invalid reasoning_effort values, or
+// negative max_output_tokens fail loudly with a non-retryable
+// CodeSchemaValidation *AIError.
 func ParseStepOptions(s string) (StepOptions, error) {
 	var o StepOptions
 	if strings.TrimSpace(s) == "" {
@@ -128,7 +130,7 @@ func ParseStepOptions(s string) (StepOptions, error) {
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&o); err != nil {
 		return o, NewAIError(CodeSchemaValidation,
-			fmt.Sprintf("stepWithOptions options: %v (allowed keys: reasoning_effort)", err), false)
+			fmt.Sprintf("stepWithOptions options: %v (allowed keys: reasoning_effort, max_output_tokens)", err), false)
 	}
 	if err := dec.Decode(&struct{}{}); err != io.EOF {
 		return o, NewAIError(CodeSchemaValidation,
@@ -138,6 +140,10 @@ func ParseStepOptions(s string) (StepOptions, error) {
 		return o, reasoningError(ErrInvalidReasoningEffort,
 			"stepWithOptions options: reasoning_effort %q is not one of \"\"/off/low/medium/high/xhigh/max",
 			o.ReasoningEffort)
+	}
+	if o.MaxOutputTokens < 0 {
+		return o, NewAIError(CodeSchemaValidation,
+			fmt.Sprintf("stepWithOptions options: max_output_tokens must be >= 0 (got %d)", o.MaxOutputTokens), false)
 	}
 	return o, nil
 }
@@ -361,17 +367,36 @@ func (h *Handler) maxTokensForStep(model string) int {
 	return h.maxTokens
 }
 
+func (h *Handler) effectiveMaxTokens(model string, opts StepOptions) (int, bool) {
+	if opts.MaxOutputTokens > 0 {
+		return opts.MaxOutputTokens, true
+	}
+	return h.maxTokensForStep(model), h.maxTokensExplicit
+}
+
 func (h *Handler) StepWithStream(model string, messages []Message, tools []ToolSchema, cacheBreakpoints []CacheBreakpoint, onChunk func(StreamChunk)) (*Response, error) {
+	return h.StepWithStreamOptions(model, messages, tools, cacheBreakpoints, StepOptions{}, onChunk)
+}
+
+// StepWithStreamOptions is the options-aware variant of StepWithStream
+// (M-AI-PROVIDER-SURFACE-V1-2, #2601). Non-empty opts.ReasoningEffort and
+// positive opts.MaxOutputTokens override handler defaults for this call only.
+func (h *Handler) StepWithStreamOptions(model string, messages []Message, tools []ToolSchema, cacheBreakpoints []CacheBreakpoint, opts StepOptions, onChunk func(StreamChunk)) (*Response, error) {
 	chosenModel := model
 	if chosenModel == "" {
 		chosenModel = h.model
 	}
+	effort := h.reasoningEffort
+	if opts.ReasoningEffort != "" {
+		effort = opts.ReasoningEffort
+	}
+	maxTokens, maxTokensExplicit := h.effectiveMaxTokens(chosenModel, opts)
 	streamingProvider, ok := h.provider.(StreamingProvider)
 	if !ok {
 		// Provider doesn't implement streaming — fall back to non-streaming
-		// Step + one synthetic ContentDelta + Usage from the final response.
+		// StepWithOptions + one synthetic ContentDelta + Usage from the final response.
 		// Preserves the callback contract so callers don't need to branch.
-		resp, err := h.StepWithCache(chosenModel, messages, tools, cacheBreakpoints)
+		resp, err := h.StepWithOptions(chosenModel, messages, tools, cacheBreakpoints, opts)
 		if err != nil {
 			return nil, err
 		}
@@ -382,6 +407,7 @@ func (h *Handler) StepWithStream(model string, messages []Message, tools []ToolS
 			onChunk(StreamUsage{
 				InputTokens:              resp.InputTokens,
 				OutputTokens:             resp.OutputTokens,
+				ReasoningTokens:          resp.ReasonTokens,
 				CacheReadInputTokens:     resp.CacheReadInputTokens,
 				CacheCreationInputTokens: resp.CacheCreationInputTokens,
 			})
@@ -391,10 +417,10 @@ func (h *Handler) StepWithStream(model string, messages []Message, tools []ToolS
 	resp, err := streamingProvider.StreamStep(context.Background(), &Request{
 		Model:             chosenModel,
 		SystemPrompt:      h.systemPrompt,
-		MaxTokens:         h.maxTokensForStep(chosenModel),
-		MaxTokensExplicit: h.maxTokensExplicit,
+		MaxTokens:         maxTokens,
+		MaxTokensExplicit: maxTokensExplicit,
 		Routing:           h.routingPolicy,
-		ReasoningEffort:   h.reasoningEffort,
+		ReasoningEffort:   effort,
 		Messages:          messages,
 		Tools:             tools,
 		CacheBreakpoints:  cacheBreakpoints,
@@ -411,9 +437,9 @@ func (h *Handler) StepWithCache(model string, messages []Message, tools []ToolSc
 }
 
 // StepWithOptions is the options-aware variant of StepWithCache
-// (M-AI-REASONING-EFFORT-LEVELS, v1.1.0). Non-empty per-call
-// opts.ReasoningEffort overrides the handler's default reasoningEffort;
-// empty inherits h.reasoningEffort.
+// (M-AI-REASONING-EFFORT-LEVELS, v1.1.0; extended with MaxOutputTokens in #2601).
+// Non-empty per-call opts.ReasoningEffort and positive opts.MaxOutputTokens
+// override handler defaults; zero values inherit them.
 func (h *Handler) StepWithOptions(model string, messages []Message, tools []ToolSchema, cacheBreakpoints []CacheBreakpoint, opts StepOptions) (*Response, error) {
 	chosenModel := model
 	if chosenModel == "" {
@@ -423,11 +449,12 @@ func (h *Handler) StepWithOptions(model string, messages []Message, tools []Tool
 	if opts.ReasoningEffort != "" {
 		effort = opts.ReasoningEffort
 	}
+	maxTokens, maxTokensExplicit := h.effectiveMaxTokens(chosenModel, opts)
 	resp, err := h.provider.Step(context.Background(), &Request{
 		Model:             chosenModel,
 		SystemPrompt:      h.systemPrompt,
-		MaxTokens:         h.maxTokensForStep(chosenModel),
-		MaxTokensExplicit: h.maxTokensExplicit,
+		MaxTokens:         maxTokens,
+		MaxTokensExplicit: maxTokensExplicit,
 		Routing:           h.routingPolicy,
 		ReasoningEffort:   effort,
 		Messages:          messages,

@@ -15,6 +15,8 @@ func init() {
 	registerAICallImageBase64()
 	registerAICallImageWithRefs()
 	registerAICallImageBase64WithRefs()
+	registerAICallImageBase64Result()
+	registerAICallImageBase64WithRefsResult()
 }
 
 // imageOptionsDoc is the options-JSON contract shared by every image builtin.
@@ -245,4 +247,96 @@ func aiCallImageBase64WithRefsImpl(ctx *effects.EffContext, args []eval.Value) (
 		return nil, err
 	}
 	return effects.Call(ctx, "AI", "callImageBase64WithRefs", args)
+}
+
+func imagePayloadRecordType(T *types.Builder) types.Type {
+	return T.Record(
+		types.Field("base64", T.String()),
+		types.Field("mime_type", T.String()),
+	)
+}
+
+func registerAICallImageBase64Result() {
+	err := RegisterEffectBuiltin(BuiltinSpec{
+		Module:  "std/ai",
+		Name:    "_ai_call_image_base64_result",
+		NumArgs: 2, // prompt, options
+		Effect:  "AI",
+		Type:    makeAICallImageBase64ResultType,
+		Impl:    aiCallImageBase64ResultImpl,
+		Metadata: &BuiltinMetadata{
+			Description: "Non-throwing Result variant of callImageBase64 returning Result[ImagePayload, AIError]",
+			LongDesc:    "Like _ai_call_image_base64, but returns Ok({base64, mime_type}) on success and Err(AIError) on provider, auth, rate-limit, or model errors without throwing.",
+			Params: []ParamDoc{
+				{Name: "prompt", Description: "Image generation prompt"},
+				{Name: "options", Description: "JSON options string (aspect_ratio, mime_type, model)"},
+			},
+			Returns:   "Result[ImagePayload, AIError]",
+			SeeAlso:   []string{"_ai_call_image_base64", "std/ai.callImageBase64Result"},
+			Since:     "v1.2.0",
+			Stability: StabilityExperimental,
+			Tags:      []string{"ai", "image", "result", "typed-errors", "base64"},
+			Category:  "ai",
+		},
+	})
+	if err != nil {
+		panic("failed to register _ai_call_image_base64_result builtin: " + err.Error())
+	}
+}
+
+func makeAICallImageBase64ResultType() types.Type {
+	T := types.NewBuilder()
+	return T.Func(T.String(), T.String()).
+		Returns(T.App("Result", imagePayloadRecordType(T), aiErrorRecordType(T))).
+		Effects("AI")
+}
+
+func aiCallImageBase64ResultImpl(ctx *effects.EffContext, args []eval.Value) (eval.Value, error) {
+	if err := ctx.RequireCapWithBudget("AI", ""); err != nil {
+		return nil, err
+	}
+	return effects.Call(ctx, "AI", "callImageBase64Result", args)
+}
+
+func registerAICallImageBase64WithRefsResult() {
+	err := RegisterEffectBuiltin(BuiltinSpec{
+		Module:  "std/ai",
+		Name:    "_ai_call_image_base64_with_refs_result",
+		NumArgs: 3, // prompt, refs, options
+		Effect:  "AI",
+		Type:    makeAICallImageBase64WithRefsResultType,
+		Impl:    aiCallImageBase64WithRefsResultImpl,
+		Metadata: &BuiltinMetadata{
+			Description: "Non-throwing Result variant of callImageBase64WithRefs returning Result[ImagePayload, AIError]",
+			LongDesc:    "Like _ai_call_image_base64_with_refs, but returns Ok({base64, mime_type}) on success and Err(AIError) on provider, auth, rate-limit, ref-validation, or model errors without throwing.",
+			Params: []ParamDoc{
+				{Name: "prompt", Description: "Image generation prompt"},
+				{Name: "refs", Description: "Reference images ([ImagePart])"},
+				{Name: "options", Description: "JSON options string (aspect_ratio, mime_type, model)"},
+			},
+			Returns:   "Result[ImagePayload, AIError]",
+			SeeAlso:   []string{"_ai_call_image_base64_with_refs", "std/ai.callImageBase64WithRefsResult"},
+			Since:     "v1.2.0",
+			Stability: StabilityExperimental,
+			Tags:      []string{"ai", "image", "result", "typed-errors", "reference", "base64"},
+			Category:  "ai",
+		},
+	})
+	if err != nil {
+		panic("failed to register _ai_call_image_base64_with_refs_result builtin: " + err.Error())
+	}
+}
+
+func makeAICallImageBase64WithRefsResultType() types.Type {
+	T := types.NewBuilder()
+	return T.Func(T.String(), T.List(imagePartRecordType(T)), T.String()).
+		Returns(T.App("Result", imagePayloadRecordType(T), aiErrorRecordType(T))).
+		Effects("AI")
+}
+
+func aiCallImageBase64WithRefsResultImpl(ctx *effects.EffContext, args []eval.Value) (eval.Value, error) {
+	if err := ctx.RequireCapWithBudget("AI", ""); err != nil {
+		return nil, err
+	}
+	return effects.Call(ctx, "AI", "callImageBase64WithRefsResult", args)
 }
