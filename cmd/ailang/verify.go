@@ -25,12 +25,27 @@ func verifyCommand() {
 	timeoutFlag := fs.Duration("timeout", 5*time.Second, "Per-function Z3 timeout (hard backstop adds 2s grace)")
 	recursiveDepthFlag := fs.Int("verify-recursive-depth", 2, "Bounded recursion unrolling depth (1-10, 0 to disable)")
 	relaxModulesFlag := fs.Bool("relax-modules", false, "Relax MOD010 validation (allow module path mismatches with warning)")
-	packageFlag := fs.String("package", "", "Verify every exported module of the package at this directory (M-PKG-QUALITY-LADDER)")
+	packageDirFlag := fs.String("package-dir", "", "Verify every exported module of the package at this directory (M-PKG-QUALITY-LADDER)")
+	packageLegacyFlag := fs.String("package", "", "Alias for --package-dir")
 	mutantsFlag := fs.String("mutants", "", "Run contract mutation gate against one or more JSON manifest files (M-VERIFY-MUTATION-GATE)")
-	wallCapFlag := fs.Duration("wall-cap", 0, "With --package: whole-package time cap (0 = unbounded)")
+	wallCapFlag := fs.Duration("wall-cap", 0, "With --package-dir / --package: whole-package time cap (0 = unbounded)")
 	intModelFlag := fs.String("int-model", verification.IntModelUnbounded, intModelFlagHelp)
 
 	parseInterspersed(fs, os.Args[2:])
+	packageDirSet, packageLegacySet := false, false
+	fs.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "package-dir":
+			packageDirSet = true
+		case "package":
+			packageLegacySet = true
+		}
+	})
+	pkgDir, pkgErr := resolveVerifyPackageDirFlag(*packageDirFlag, packageDirSet, *packageLegacyFlag, packageLegacySet)
+	if pkgErr != nil {
+		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), pkgErr)
+		os.Exit(2)
+	}
 	policy := verification.ExitPolicy{Strict: *strictFlag, AllowInconclusive: *allowInconclusiveFlag}
 	refuseContradictoryPolicy(policy)
 	intModel := validIntModel(*intModelFlag)
@@ -48,8 +63,8 @@ func verifyCommand() {
 		return
 	}
 
-	if *packageFlag != "" {
-		verifyPackageCommand(*packageFlag, verifyPackageOptions{
+	if pkgDir != "" {
+		verifyPackageCommand(pkgDir, verifyPackageOptions{
 			Timeout:        *timeoutFlag,
 			RecursiveDepth: *recursiveDepthFlag,
 			Verbose:        *verboseFlag,
@@ -72,9 +87,10 @@ func verifyCommand() {
 		fmt.Println("  --allow-inconclusive  " + allowInconclusiveFlagHelp)
 		fmt.Println("  --timeout         Per-function Z3 timeout; hard backstop adds 2s grace (default: 5s)")
 		fmt.Println("  --relax-modules   Relax MOD010 validation (allow module path mismatches)")
-		fmt.Println("  --package <dir>   Verify every exported module of a package (flat or canonical layout)")
+		fmt.Println("  --package-dir <dir> Verify every exported module of a package (flat or canonical layout)")
+		fmt.Println("  --package <dir>   Alias for --package-dir")
 		fmt.Println("  --mutants <file>  Run contract mutation gate against manifest JSON file(s)")
-		fmt.Println("  --wall-cap        With --package: whole-package time cap (default: unbounded)")
+		fmt.Println("  --wall-cap        With --package-dir / --package: whole-package time cap (default: unbounded)")
 		fmt.Println("  --int-model       " + intModelFlagHelp)
 		fmt.Println()
 		fmt.Println("Verifies requires/ensures contracts using Z3 SMT solver.")

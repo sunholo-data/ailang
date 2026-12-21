@@ -34,6 +34,9 @@ func setupAIHandler(effCtx *effects.EffContext, cfg aiSetup, routingPolicy *ai.A
 	if err := cfg.validateReasoningEffort(); err != nil {
 		return err
 	}
+	if _, err := parseAIRoutes(cfg.Routes); err != nil {
+		return err
+	}
 	aiStub, aiModel := cfg.Stub, cfg.Model
 	// M-AI-PROVIDER-CONFIG: harvest [[ai_provider]] blocks from the project's
 	// ailang.toml + dependency manifests before consulting the registry in
@@ -101,7 +104,7 @@ func setupAIHandler(effCtx *effects.EffContext, cfg aiSetup, routingPolicy *ai.A
 	// Load models config to look up model details
 	if err := eval_harness.InitModelsConfig(); err != nil {
 		// Config not found - try to use model name directly with guessed provider
-		return setupAIHandlerDirect(effCtx, aiModel, routingPolicy, attr, 0, auth)
+		return setupAIHandlerDirectWithRoutes(effCtx, aiModel, routingPolicy, attr, 0, []aiAuth{auth}, cfg)
 	}
 
 	// Per-model OpenRouter routing options apply to every call this process
@@ -113,10 +116,13 @@ func setupAIHandler(effCtx *effects.EffContext, cfg aiSetup, routingPolicy *ai.A
 	model, err := modelreg.GlobalModelsConfig.GetModel(aiModel)
 	if err != nil {
 		// Model not in config - try direct usage with guessed provider
-		return setupAIHandlerDirect(effCtx, aiModel, routingPolicy, attr, declaredMaxOutputTokens(aiModel), auth)
+		return setupAIHandlerDirectWithRoutes(effCtx, aiModel, routingPolicy, attr, declaredMaxOutputTokens(aiModel), []aiAuth{auth}, cfg)
 	}
 
-	return setupAIHandlerFromConfig(effCtx, model, aiModel, routingPolicy, attr, auth)
+	if err := setupAIHandlerFromConfig(effCtx, model, aiModel, routingPolicy, attr, auth); err != nil {
+		return err
+	}
+	return attachEagerAIRoutes(effCtx.AI, model.Provider, cfg, auth)
 }
 
 // setupAIHandlerFromConfig configures the AI effect handler from a resolved
@@ -164,7 +170,9 @@ func setupAIHandlerFromConfig(effCtx *effects.EffContext, model *eval_harness.Mo
 	}
 
 	handler := ai.NewHandler(client.Provider, model.APIName, opts...)
-	effCtx.AI = effects.NewAIContext(handler).WithModelResolver(makeModelResolver(model.Provider))
+	effCtx.AI = effects.NewAIContext(handler).
+		WithPrimaryProvider(model.Provider).
+		WithModelResolver(makeModelResolver(model.Provider))
 	return nil
 }
 
@@ -279,6 +287,10 @@ func declaredMaxOutputTokens(name string) int {
 // maxTokens is the model's declared output budget when the registry knows the
 // name under another form (0 = the handler default, 4096).
 func setupAIHandlerDirect(effCtx *effects.EffContext, modelName string, routingPolicy *ai.AIRoutingPolicy, attr *ai.Attribution, maxTokens int, auth ...aiAuth) error {
+	return setupAIHandlerDirectWithRoutes(effCtx, modelName, routingPolicy, attr, maxTokens, auth, aiSetup{})
+}
+
+func setupAIHandlerDirectWithRoutes(effCtx *effects.EffContext, modelName string, routingPolicy *ai.AIRoutingPolicy, attr *ai.Attribution, maxTokens int, auth []aiAuth, cfg aiSetup) error {
 	a := firstAuth(auth)
 	// Guess provider from model name
 	provider := ai.GuessProvider(modelName)
@@ -307,8 +319,9 @@ func setupAIHandlerDirect(effCtx *effects.EffContext, modelName string, routingP
 		if slash := strings.Index(modelName, "/"); slash > 0 {
 			if cd := LookupConfigDrivenProvider(modelName[:slash]); cd != nil {
 				effCtx.AI = effects.NewAIContext(ai.NewHandler(cd, modelName[slash+1:], opts...)).
+					WithPrimaryProvider(modelName[:slash]).
 					WithModelResolver(makeModelResolver(modelName[:slash]))
-				return nil
+				return attachEagerAIRoutes(effCtx.AI, modelName[:slash], cfg, a)
 			}
 		}
 		return fmt.Errorf("cannot determine provider for model %s (use models.yml or prefix with claude-/gpt-/gemini-/ollama: or vendor/model for OpenRouter, or install a package declaring an [[ai_provider]] block)", modelName)
@@ -326,6 +339,7 @@ func setupAIHandlerDirect(effCtx *effects.EffContext, modelName string, routingP
 	// "vendor/model" (e.g. "anthropic/claude-sonnet-4.5") or "openrouter/auto".
 	model := strings.TrimPrefix(strings.TrimPrefix(modelName, "ollama:"), "openrouter:")
 	effCtx.AI = effects.NewAIContext(ai.NewHandler(client.Provider, model, opts...)).
+		WithPrimaryProvider(string(provider)).
 		WithModelResolver(makeModelResolver(string(provider)))
-	return nil
+	return attachEagerAIRoutes(effCtx.AI, string(provider), cfg, a)
 }

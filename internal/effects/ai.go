@@ -106,11 +106,19 @@ type AIHandlerWithRouting interface {
 }
 
 // AIHandlerWithOptions is an optional capability for handlers that accept
-// per-call StepOptions (e.g. reasoning_effort override) without breaking
-// external AIHandler implementations.
+// per-call StepOptions (e.g. reasoning_effort, max_output_tokens) without
+// breaking external AIHandler implementations.
 type AIHandlerWithOptions interface {
 	AIHandler
 	StepWithOptions(model string, messages []ai.Message, tools []ai.ToolSchema, cacheBreakpoints []ai.CacheBreakpoint, opts ai.StepOptions) (*ai.Response, error)
+}
+
+// AIHandlerWithStreamOptions is an optional capability for handlers that accept
+// per-call StepOptions on streaming calls (#2601) without breaking external
+// AIHandler implementations.
+type AIHandlerWithStreamOptions interface {
+	AIHandler
+	StepWithStreamOptions(model string, messages []ai.Message, tools []ai.ToolSchema, cacheBreakpoints []ai.CacheBreakpoint, opts ai.StepOptions, onChunk func(ai.StreamChunk)) (*ai.Response, error)
 }
 
 // errAICallFmt is the format string used by all AI op error wrappers.
@@ -141,9 +149,12 @@ type ModelResolver func(model string) (apiName string, err error)
 // Thread-safety: AIContext is designed for single-threaded use
 // within one evaluation. Create a new context for each step/tick.
 type AIContext struct {
-	lazy          *lazyAIContext
-	handler       AIHandler
-	modelResolver ModelResolver
+	lazy             *lazyAIContext
+	handler          AIHandler
+	modelResolver    ModelResolver
+	primaryProvider  string
+	routes           map[string]aiRoute
+	routeModelLookup RouteModelLookup
 }
 
 // LastRoutingMetadata returns routing info from the underlying handler
@@ -240,11 +251,11 @@ func (c *AIContext) Step(model string, messages []ai.Message, tools []ai.ToolSch
 	if c.handler == nil {
 		return nil, ErrNoAIHandler
 	}
-	model, err := c.resolveModel(model)
+	handler, resolvedModel, err := c.resolveRoute(model)
 	if err != nil {
 		return nil, err
 	}
-	return c.handler.Step(model, messages, tools)
+	return handler.Step(resolvedModel, messages, tools)
 }
 
 // StepWithCache is the cache-aware variant — passes through to the handler.
@@ -260,11 +271,11 @@ func (c *AIContext) StepWithCache(model string, messages []ai.Message, tools []a
 	if c.handler == nil {
 		return nil, ErrNoAIHandler
 	}
-	model, err := c.resolveModel(model)
+	handler, resolvedModel, err := c.resolveRoute(model)
 	if err != nil {
 		return nil, err
 	}
-	return c.handler.StepWithCache(model, messages, tools, cacheBreakpoints)
+	return handler.StepWithCache(resolvedModel, messages, tools, cacheBreakpoints)
 }
 
 // StepWithOptions is the options-aware variant — passes through to handlers
@@ -282,15 +293,15 @@ func (c *AIContext) StepWithOptions(model string, messages []ai.Message, tools [
 	if c.handler == nil {
 		return nil, ErrNoAIHandler
 	}
-	model, err := c.resolveModel(model)
+	handler, resolvedModel, err := c.resolveRoute(model)
 	if err != nil {
 		return nil, err
 	}
-	if oh, ok := c.handler.(AIHandlerWithOptions); ok {
-		return oh.StepWithOptions(model, messages, tools, cacheBreakpoints, opts)
+	if oh, ok := handler.(AIHandlerWithOptions); ok {
+		return oh.StepWithOptions(resolvedModel, messages, tools, cacheBreakpoints, opts)
 	}
 	if opts == (ai.StepOptions{}) {
-		return c.handler.StepWithCache(model, messages, tools, cacheBreakpoints)
+		return handler.StepWithCache(resolvedModel, messages, tools, cacheBreakpoints)
 	}
 	return nil, ai.NewAIError(ai.CodeCapabilityNotSupported,
 		"stepWithOptions: configured AI handler does not support per-call step options", false)
@@ -310,11 +321,40 @@ func (c *AIContext) StepWithStream(model string, messages []ai.Message, tools []
 	if c.handler == nil {
 		return nil, ErrNoAIHandler
 	}
-	model, err := c.resolveModel(model)
+	handler, resolvedModel, err := c.resolveRoute(model)
 	if err != nil {
 		return nil, err
 	}
-	return c.handler.StepWithStream(model, messages, tools, cacheBreakpoints, onChunk)
+	return handler.StepWithStream(resolvedModel, messages, tools, cacheBreakpoints, onChunk)
+}
+
+// StepWithStreamOptions is the options-aware streaming variant (#2601).
+// Handlers implementing AIHandlerWithStreamOptions receive opts verbatim;
+// handlers without it fall back to StepWithStream for empty options and fail
+// loudly with CodeCapabilityNotSupported for non-empty options.
+func (c *AIContext) StepWithStreamOptions(model string, messages []ai.Message, tools []ai.ToolSchema, cacheBreakpoints []ai.CacheBreakpoint, opts ai.StepOptions, onChunk func(ai.StreamChunk)) (*ai.Response, error) {
+	resolved, initErr := c.ready()
+	if initErr != nil {
+		return nil, initErr
+	}
+	if resolved != c {
+		return resolved.StepWithStreamOptions(model, messages, tools, cacheBreakpoints, opts, onChunk)
+	}
+	if c.handler == nil {
+		return nil, ErrNoAIHandler
+	}
+	handler, resolvedModel, err := c.resolveRoute(model)
+	if err != nil {
+		return nil, err
+	}
+	if soh, ok := handler.(AIHandlerWithStreamOptions); ok {
+		return soh.StepWithStreamOptions(resolvedModel, messages, tools, cacheBreakpoints, opts, onChunk)
+	}
+	if opts == (ai.StepOptions{}) {
+		return handler.StepWithStream(resolvedModel, messages, tools, cacheBreakpoints, onChunk)
+	}
+	return nil, ai.NewAIError(ai.CodeCapabilityNotSupported,
+		"stepWithStreamOptions: configured AI handler does not support per-call stream options", false)
 }
 
 // StubAIHandler returns deterministic placeholder responses
@@ -396,6 +436,7 @@ func (h *StubAIHandler) StepWithStream(model string, messages []ai.Message, tool
 		onChunk(ai.StreamUsage{
 			InputTokens:              resp.InputTokens,
 			OutputTokens:             resp.OutputTokens,
+			ReasoningTokens:          resp.ReasonTokens,
 			CacheReadInputTokens:     resp.CacheReadInputTokens,
 			CacheCreationInputTokens: resp.CacheCreationInputTokens,
 		})
@@ -410,6 +451,11 @@ func (h *StubAIHandler) StepWithCache(model string, messages []ai.Message, tools
 // StepWithOptions delegates to Step — options are accepted by the stub.
 func (h *StubAIHandler) StepWithOptions(model string, messages []ai.Message, tools []ai.ToolSchema, _ []ai.CacheBreakpoint, _ ai.StepOptions) (*ai.Response, error) {
 	return h.Step(model, messages, tools)
+}
+
+// StepWithStreamOptions delegates to StepWithStream — options are accepted by the stub.
+func (h *StubAIHandler) StepWithStreamOptions(model string, messages []ai.Message, tools []ai.ToolSchema, cb []ai.CacheBreakpoint, _ ai.StepOptions, onChunk func(ai.StreamChunk)) (*ai.Response, error) {
+	return h.StepWithStream(model, messages, tools, cb, onChunk)
 }
 
 // stubPNG is a minimal valid 1x1 transparent PNG (67 bytes).

@@ -45,6 +45,9 @@ func (c *AIContext) ready() (*AIContext, error) {
 		if err == nil && c.modelResolver != nil {
 			resolved.WithModelResolver(c.modelResolver)
 		}
+		if err == nil {
+			c.copyRoutesTo(resolved)
+		}
 		l.mu.Lock()
 		l.resolved, l.err, l.initialize = resolved, err, nil
 		l.mu.Unlock()

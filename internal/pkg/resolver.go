@@ -33,8 +33,12 @@ func (e *VersionConflictError) Error() string {
 	if e.DirectVersion != "" {
 		fmt.Fprintf(&b, "  - republish %s against %s@%s\n", e.RequestedBy, e.Package, e.DirectVersion)
 		fmt.Fprintf(&b, "  - or change root dependency to %s@%s explicitly\n", e.Package, e.ExistingVersion)
+		fmt.Fprintf(&b, "  - or add to root ailang.toml:\n      [overrides]\n      %q = %q\n", e.Package, e.DirectVersion)
 	} else {
 		fmt.Fprintf(&b, "  - pin %s in root ailang.toml to resolve ambiguity\n", e.Package)
+		if e.ExistingVersion != "" {
+			fmt.Fprintf(&b, "  - or add to root ailang.toml:\n      [overrides]\n      %q = %q\n", e.Package, e.ExistingVersion)
+		}
 	}
 	return b.String()
 }
@@ -58,6 +62,9 @@ type ResolvedPackage struct {
 	// which is converted from this struct field for field.
 	CheckpointDigest string
 	CheckpointDir    string
+	// Root [overrides] provenance (#2687); mirrors LockedPackage.
+	OverriddenFrom []string
+	OverrideReason string
 }
 
 // ResolveDependencies resolves all dependencies from a manifest.
@@ -78,6 +85,18 @@ func ResolveDependenciesFrom(manifest *PackageManifest, rootDir string, prev *Lo
 // refreshCheckpoints advances every checkpoint-resolved dependency to its
 // HEAD instead of keeping the checkpoint prev already names.
 func ResolveDependenciesOpts(manifest *PackageManifest, rootDir string, prev *LockFile, refreshCheckpoints bool) ([]ResolvedPackage, error) {
+	return ResolveDependenciesWithOptions(manifest, rootDir, prev, ResolveOptions{RefreshCheckpoints: refreshCheckpoints})
+}
+
+// ResolveDependenciesWithOptions resolves all dependencies from a manifest with
+// optional checkpoint refresh and structured warning reporting (OVR002/OVR003).
+func ResolveDependenciesWithOptions(manifest *PackageManifest, rootDir string, prev *LockFile, opts ResolveOptions) ([]ResolvedPackage, error) {
+	refreshCheckpoints := opts.RefreshCheckpoints
+	emitWarning := func(w ResolveWarning) {
+		if opts.OnWarning != nil {
+			opts.OnWarning(w)
+		}
+	}
 	rootDir, err := filepath.Abs(rootDir)
 	if err != nil {
 		return nil, fmt.Errorf("failed to resolve root dir: %w", err)
@@ -88,6 +107,36 @@ func ResolveDependenciesOpts(manifest *PackageManifest, rootDir string, prev *Lo
 	inStack := make(map[string]bool) // currently being resolved (cycle detection)
 	resolved := []ResolvedPackage{}
 	resolvedSet := make(map[string]string) // name → resolved version
+
+	// Root-only [overrides] (#2687): never read from transitive dependency manifests.
+	rootOverrides := manifest.Overrides
+	overriddenPins := make(map[string]map[string]bool)
+	overrideSourceUsed := make(map[string]bool)
+	compatChecked := make(map[string]bool)
+	type compatPair struct {
+		depName, requestedBy, requestedVer, resolvedVer string
+	}
+	var compatPairs []compatPair
+
+	recordOverride := func(depName, reqBy, reqByVer, reqLabel, reqVer, resVer string, sourceReplaced bool) {
+		if sourceReplaced {
+			overrideSourceUsed[depName] = true
+		}
+		if reqLabel == "" {
+			return
+		}
+		if overriddenPins[depName] == nil {
+			overriddenPins[depName] = make(map[string]bool)
+		}
+		overriddenPins[depName][fmt.Sprintf("%s@%s->%s", reqBy, reqByVer, reqLabel)] = true
+		if reqVer != "" && resVer != "" && reqVer != resVer {
+			key := depName + "\x00" + reqBy + "\x00" + reqVer + "\x00" + resVer
+			if !compatChecked[key] {
+				compatChecked[key] = true
+				compatPairs = append(compatPairs, compatPair{depName: depName, requestedBy: reqBy, requestedVer: reqVer, resolvedVer: resVer})
+			}
+		}
+	}
 
 	// Collect root direct dependency versions (authoritative)
 	directDeps := make(map[string]string) // name → version
@@ -112,6 +161,9 @@ func ResolveDependenciesOpts(manifest *PackageManifest, rootDir string, prev *Lo
 	// same name already resolved to a different identity is the flat
 	// resolution conflict, never a silent pick.
 	addPinned := func(rp ResolvedPackage, requestedBy string) error {
+		if ov, hasOv := rootOverrides[rp.Name]; hasOv && !checkpointMatchesOverride(rp, ov) {
+			return fmt.Errorf("OVR001: dependency %s is pinned inside checkpoint closure (%s via %s) and cannot be overridden by root [overrides] to a different identity", rp.Name, rp.Version, requestedBy)
+		}
 		if _, already := resolvedSet[rp.Name]; !already {
 			resolved = append(resolved, rp)
 			resolvedSet[rp.Name] = rp.Version
@@ -137,6 +189,17 @@ func ResolveDependenciesOpts(manifest *PackageManifest, rootDir string, prev *Lo
 			return nil
 		}
 
+		// Non-root [overrides] are never applied; warn loudly with OVR003 (#2687).
+		if len(path) > 0 && len(m.Overrides) > 0 {
+			for _, ovName := range strutil.SortedKeys(m.Overrides) {
+				emitWarning(ResolveWarning{
+					Code:    "OVR003",
+					Package: ovName,
+					Message: fmt.Sprintf("ignoring [overrides] entry %q in dependency %s@%s (only root ailang.toml may declare [overrides])", ovName, name, m.Package.Version),
+				})
+			}
+		}
+
 		inStack[name] = true
 		defer func() { delete(inStack, name) }()
 
@@ -149,11 +212,58 @@ func ResolveDependenciesOpts(manifest *PackageManifest, rootDir string, prev *Lo
 
 		for _, depName := range depNames {
 			dep := m.Dependencies[depName]
+			origDep := dep
 			depBaseDir := dir
 			depResolveMode := m.DependencyResolve(depName)
 			shadowedByRootPath := false
+			overridden := false
+			overrideSourceReplaced := false
 			requestedVersion := ""
-			if len(path) > 0 && (dep.Path == "" || fromRegistry) {
+			requestedLabel := func() string {
+				if origDep.Version != "" {
+					return origDep.Version
+				}
+				if origDep.Path != "" {
+					return "path"
+				}
+				if origDep.Git != "" {
+					return "git"
+				}
+				return ""
+			}
+
+			// 1. Root [overrides] take highest precedence (#2687).
+			if ov, hasOv := rootOverrides[depName]; hasOv {
+				switch {
+				case ov.Path != "":
+					sameRootPath := origDep.Path != "" && depBaseDir == rootDir && filepath.Clean(origDep.Path) == filepath.Clean(ov.Path)
+					if !sameRootPath {
+						dep = Dependency{Path: ov.Path}
+						depBaseDir = rootDir
+						depResolveMode = ResolveLive
+						overridden = true
+						overrideSourceReplaced = origDep.Path == ""
+					}
+				case ov.Git != "":
+					sameGit := origDep.Git == ov.Git && origDep.Tag == ov.Tag && origDep.Rev == ov.Rev && origDep.Subdir == ov.Subdir
+					if !sameGit {
+						dep = Dependency{Git: ov.Git, Tag: ov.Tag, Rev: ov.Rev, Subdir: ov.Subdir}
+						depResolveMode = ResolveLive
+						overridden = true
+						overrideSourceReplaced = origDep.Git == ""
+					}
+				case ov.Version != "":
+					if origDep.Version != ov.Version {
+						dep = Dependency{Version: ov.Version}
+						depResolveMode = ResolveLive
+						overridden = true
+						overrideSourceReplaced = origDep.Version == ""
+					}
+				}
+			}
+
+			// 2. Direct root path deps (#2442) when no override replaced dep.
+			if !overridden && len(path) > 0 && (dep.Path == "" || fromRegistry) {
 				if rootDep, ok := rootPathDeps[depName]; ok {
 					requestedVersion = dep.Version
 					dep = rootDep
@@ -165,7 +275,7 @@ func ResolveDependenciesOpts(manifest *PackageManifest, rootDir string, prev *Lo
 
 			// When inside a registry package, path deps can't be resolved locally.
 			// Convert them to registry lookups using the registry index.
-			if !shadowedByRootPath && fromRegistry && dep.Path != "" {
+			if !shadowedByRootPath && !overridden && fromRegistry && dep.Path != "" {
 				if registryClient == nil {
 					registryClient = NewRegistryClient()
 				}
@@ -245,6 +355,9 @@ func ResolveDependenciesOpts(manifest *PackageManifest, rootDir string, prev *Lo
 						RequestedBy:      name,
 					}
 				}
+				if overridden {
+					recordOverride(depName, name, m.Package.Version, requestedLabel(), origDep.Version, depManifest.Package.Version, overrideSourceReplaced)
+				}
 
 				// Recursively resolve transitive deps
 				if err := resolve(depManifest, depDir, false, append(path, name)); err != nil {
@@ -317,6 +430,9 @@ func ResolveDependenciesOpts(manifest *PackageManifest, rootDir string, prev *Lo
 					return err
 				}
 
+				if overridden {
+					recordOverride(depName, name, m.Package.Version, requestedLabel(), origDep.Version, depManifest.Package.Version, overrideSourceReplaced)
+				}
 				if existingVer, already := resolvedSet[depName]; already {
 					if existingVer != depManifest.Package.Version {
 						return &VersionConflictError{
@@ -352,6 +468,9 @@ func ResolveDependenciesOpts(manifest *PackageManifest, rootDir string, prev *Lo
 				}
 			} else {
 				// Registry dependency — download from registry, cache locally
+				if overridden {
+					recordOverride(depName, name, m.Package.Version, requestedLabel(), origDep.Version, dep.Version, overrideSourceReplaced)
+				}
 				if existingVer, already := resolvedSet[depName]; already {
 					if existingVer != dep.Version {
 						return &VersionConflictError{
@@ -429,8 +548,12 @@ func ResolveDependenciesOpts(manifest *PackageManifest, rootDir string, prev *Lo
 	// Post-resolution validation: verify direct deps are authoritative
 	// If a transitive dep resolved a different version than the root manifest
 	// specifies, the resolve() above should have caught it. But as a safety
-	// net, verify here too.
+	// net, verify here too. Root local/git [overrides] intentionally supersede
+	// a direct registry pin's version/source.
 	for depName, directVersion := range directDeps {
+		if ov, hasOv := rootOverrides[depName]; hasOv && ov.IsLocal() {
+			continue
+		}
 		if resolvedVersion, ok := resolvedSet[depName]; ok && resolvedVersion != directVersion {
 			return nil, &VersionConflictError{
 				Package:          depName,
@@ -438,6 +561,35 @@ func ResolveDependenciesOpts(manifest *PackageManifest, rootDir string, prev *Lo
 				ExistingVersion:  resolvedVersion,
 				RequestedVersion: directVersion,
 				RequestedBy:      "(root manifest)",
+			}
+		}
+	}
+
+	// Attach override provenance to resolved packages and emit OVR002/OVR003 warnings.
+	if len(rootOverrides) > 0 {
+		for _, cp := range compatPairs {
+			if w := checkOverrideCompat(cp.depName, cp.requestedBy, cp.requestedVer, cp.resolvedVer); w != nil {
+				emitWarning(*w)
+			}
+		}
+		for _, ovName := range strutil.SortedKeys(rootOverrides) {
+			pinsSet := overriddenPins[ovName]
+			if len(pinsSet) == 0 && !overrideSourceUsed[ovName] {
+				emitWarning(ResolveWarning{
+					Code:    "OVR003",
+					Package: ovName,
+					Message: fmt.Sprintf("stale [overrides] entry for %s (no conflicting transitive pin matched); consider removing it", ovName),
+				})
+				continue
+			}
+			pins := strutil.SortedKeys(pinsSet)
+			reason := rootOverrides[ovName].Reason
+			for i := range resolved {
+				if resolved[i].Name == ovName {
+					resolved[i].OverriddenFrom = pins
+					resolved[i].OverrideReason = reason
+					break
+				}
 			}
 		}
 	}

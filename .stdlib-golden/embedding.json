@@ -1,6 +1,12 @@
 {
   "module": "std/embedding",
-  "types": [],
+  "types": [
+    {
+      "name": "EmbedError",
+      "alias": "{code: string, message: string, retryable: bool}",
+      "tier": "experimental"
+    }
+  ],
   "funcs": [
     {
       "ifc": {
@@ -480,6 +486,124 @@
       "type": "(list[float])-\u003elist[float]",
       "effects": [],
       "pure": true,
+      "tier": "experimental"
+    },
+    {
+      "ifc": {
+        "params": [
+          {
+            "name": "model",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          },
+          {
+            "name": "text",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          },
+          {
+            "name": "image",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          },
+          {
+            "name": "audio",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          }
+        ],
+        "return": {
+          "constants": [],
+          "variables": []
+        },
+        "has_return_label": false,
+        "intrinsic": {
+          "constants": [],
+          "variables": []
+        },
+        "declassify": []
+      },
+      "name": "ollamaEmbedMediaResult",
+      "type": "(string,string,bytes,bytes)-\u003eResult[list[float],{code: string, message: string, retryable: bool}]!{IO}",
+      "effects": [
+        "IO"
+      ],
+      "pure": false,
+      "tier": "experimental"
+    },
+    {
+      "ifc": {
+        "params": [
+          {
+            "name": "model",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          },
+          {
+            "name": "text",
+            "label": {
+              "constants": [],
+              "variables": []
+            },
+            "forbidden": [],
+            "applied": {
+              "constants": [],
+              "variables": []
+            }
+          }
+        ],
+        "return": {
+          "constants": [],
+          "variables": []
+        },
+        "has_return_label": false,
+        "intrinsic": {
+          "constants": [],
+          "variables": []
+        },
+        "declassify": []
+      },
+      "name": "ollamaEmbedResult",
+      "type": "(string,string)-\u003eResult[list[float],{code: string, message: string, retryable: bool}]!{IO}",
+      "effects": [
+        "IO"
+      ],
+      "pure": false,
       "tier": "experimental"
     },
     {

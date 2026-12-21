@@ -250,7 +250,8 @@ func runTestCommand(args []string) error {
 	jsonFlag := registerJSONFlag(testFlags, "Machine-readable JSON output (canonical spelling of --format json)")
 	formatFlag := testFlags.String("format", "human", "Output format: human or json (legacy spelling of --json)")
 	noColorFlag := testFlags.Bool("no-color", false, "Disable colored output")
-	packageFlag := testFlags.Bool("package", false, "Run tests in package mode (discovers *_test.ail via ailang.toml)")
+	packageDirFlag := testFlags.String("package-dir", "", "Run tests in package at this directory (reads ailang.toml; canonical form of --package [dir])")
+	packageFlag := testFlags.Bool("package", false, "Alias for --package-dir using optional positional [dir] (default: .)")
 	allowSkipsFlag := testFlags.Bool("allow-skips", false, "Exit 0 even when all tests are skipped (default: skipped-only suites exit 1)")
 	seedFlag := testFlags.Int64("seed", 0, "Master seed for property generation (signed int64)")
 	randomSeedFlag := testFlags.Bool("random-seed", false, "Read one master seed from crypto/rand and report it")
@@ -277,13 +278,15 @@ func runTestCommand(args []string) error {
 	// Detect flag PRESENCE via Visit (D1) — presence, not value, because
 	// --seed 0 is a legitimate explicit master seed and must not be confused
 	// with "unset". Visit iterates only flags that were set on the command line.
-	seedSet, randomSet := false, false
+	seedSet, randomSet, packageDirSet := false, false, false
 	testFlags.Visit(func(f *flag.Flag) {
 		switch f.Name {
 		case "seed":
 			seedSet = true
 		case "random-seed":
 			randomSet = true
+		case "package-dir":
+			packageDirSet = true
 		}
 	})
 	if seedSet && randomSet { // D2 — mutual exclusion on stderr, exit 2
@@ -310,31 +313,33 @@ func runTestCommand(args []string) error {
 		cfg.SeedMode, cfg.MasterSeed = ailangTesting.SeedModeMaster, m
 	}
 
-	if len(paths) == 0 {
-		paths = []string{"."}
-	}
-	if *packageFlag && len(paths) > 1 {
-		fmt.Fprintf(os.Stderr, "Error: --package takes one package directory, got %d paths: %s\n",
-			len(paths), strings.Join(paths, " "))
+	pkgDir, isPackageMode, err := resolvePackageDirFlag("test", *packageDirFlag, *packageFlag, packageDirSet, paths)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(2)
+	}
+	if !isPackageMode && len(paths) == 0 {
+		paths = []string{"."}
 	}
 
 	// Record the CLI argument tail that reproduces this run, shell-safe, so
 	// the emitted replay command is runnable (defect §3(A)); see
 	// replayTargetArg for the quoting rules.
-	quoted := make([]string, len(paths))
-	for i, p := range paths {
-		quoted[i] = replayTargetArg(p)
-	}
-	if *packageFlag {
-		cfg.ReplayTarget = "--package " + quoted[0]
+	if packageDirSet {
+		cfg.ReplayTarget = "--package-dir " + replayTargetArg(pkgDir)
+	} else if isPackageMode {
+		cfg.ReplayTarget = "--package " + replayTargetArg(pkgDir)
 	} else {
+		quoted := make([]string, len(paths))
+		for i, p := range paths {
+			quoted[i] = replayTargetArg(p)
+		}
 		cfg.ReplayTarget = strings.Join(quoted, " ")
 	}
 
 	format := resolveTestFormat(*jsonFlag, *formatFlag)
-	if *packageFlag {
-		runPackageTests(paths[0], format, testColor(*noColorFlag), *allowSkipsFlag, cfg)
+	if isPackageMode {
+		runPackageTests(pkgDir, format, testColor(*noColorFlag), *allowSkipsFlag, cfg)
 	} else {
 		runTestsV2(paths, format, testColor(*noColorFlag), *allowSkipsFlag, cfg)
 	}
@@ -398,7 +403,8 @@ func runCheckCommand(args []string) error {
 	// output_flags.go.
 	formatCheck := checkFS.String("format", "human", "Output format: human, json, or agent (compact one-line diagnostics for AI agent context)")
 	quietCheck := checkFS.Bool("quiet", false, "Suppress progress lines, only output errors")
-	packageCheck := checkFS.Bool("package", false, "Check entire package (reads ailang.toml for module discovery)")
+	packageDirCheck := checkFS.String("package-dir", "", "Check entire package at this directory (reads ailang.toml; canonical form of --package [dir])")
+	packageCheck := checkFS.Bool("package", false, "Alias for --package-dir using optional positional [dir] (default: .)")
 	strictBytecodeCheck := checkFS.Bool("strict-bytecode", false,
 		"Also compile to bytecode; fail with BC001 for each function the strict VM would refuse (evaluator-only)")
 
@@ -427,6 +433,17 @@ func runCheckCommand(args []string) error {
 
 	// Flags may follow the paths (`check f.ail --verify`, `check a.ail b.ail --json`).
 	parseInterspersed(checkFS, args)
+	packageDirSet := false
+	checkFS.Visit(func(f *flag.Flag) {
+		if f.Name == "package-dir" {
+			packageDirSet = true
+		}
+	})
+	pkgDir, isPackageMode, err := resolvePackageDirFlag("check", *packageDirCheck, *packageCheck, packageDirSet, checkFS.Args())
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
+		os.Exit(2)
+	}
 	if (*verifyStrictCheck || *allowInconclusiveCheck) && !*verifyCheck {
 		fmt.Fprintf(os.Stderr, "%s: --strict and --allow-inconclusive apply to contract verification; add --verify\n", red("Error"))
 		os.Exit(2) // a usage error, like every contradictory flag combination
@@ -443,8 +460,8 @@ func runCheckCommand(args []string) error {
 	// The strict-bytecode gate is single-file only for now: --verify prints
 	// a different report and --package / directory checks have their own
 	// loops. Refuse the combination rather than silently ignore the flag.
-	if checkStrictBytecode && (*verifyCheck || *packageCheck) {
-		fmt.Fprintf(os.Stderr, "%s: --strict-bytecode cannot be combined with --verify or --package (check one file at a time)\n", red("Error"))
+	if checkStrictBytecode && (*verifyCheck || isPackageMode) {
+		fmt.Fprintf(os.Stderr, "%s: --strict-bytecode cannot be combined with --verify or --package-dir (check one file at a time)\n", red("Error"))
 		os.Exit(1)
 	}
 	machineFormat := *jsonCheck || *formatCheck == "json" || *formatCheck == "agent"
@@ -455,6 +472,10 @@ func runCheckCommand(args []string) error {
 	// Phase 3 item 2 names, and it yields the same bytes. runAICheckReport
 	// never returns.
 	if *verifyCheck {
+		if isPackageMode {
+			fmt.Fprintf(os.Stderr, "%s: --verify cannot be combined with --package-dir or --package (use 'ailang verify --package-dir <dir>' instead)\n", red("Error"))
+			os.Exit(2)
+		}
 		file := verificationFileArg(checkFS, "check --verify")
 		if file == "" {
 			fmt.Fprintf(os.Stderr, "%s: missing file argument\n", red("Error"))
@@ -466,22 +487,13 @@ func runCheckCommand(args []string) error {
 		return nil
 	}
 
-	// --package mode: check a package directory using ailang.toml
-	if *packageCheck {
-		if checkFS.NArg() > 1 {
-			fmt.Fprintf(os.Stderr, "%s: check --package checks one directory at a time; %q would not be checked (only %q would be).\n",
-				red("Error"), checkFS.Arg(1), checkFS.Arg(0))
-			os.Exit(2)
-		}
+	// --package-dir / --package mode: check a package directory using ailang.toml
+	if isPackageMode {
 		if checkFixMode {
-			fmt.Fprintf(os.Stderr, "%s: --fix is not supported with --package (run 'ailang check --fix <dir>' instead)\n", red("Error"))
+			fmt.Fprintf(os.Stderr, "%s: --fix is not supported with --package-dir (run 'ailang check --fix <dir>' instead)\n", red("Error"))
 			os.Exit(2)
 		}
-		dir := "."
-		if checkFS.NArg() >= 1 {
-			dir = checkFS.Arg(0)
-		}
-		checkPackageWithContext(dir, *strictSyntaxCheck, *relaxModulesCheck, *timeoutCheck, *debugCompileCheck, machineFormat, *quietCheck)
+		checkPackageWithContext(pkgDir, *strictSyntaxCheck, *relaxModulesCheck, *timeoutCheck, *debugCompileCheck, machineFormat, *quietCheck)
 		return nil
 	}
 
@@ -497,7 +509,8 @@ func runCheckCommand(args []string) error {
 		fmt.Println("  --json             Output errors in JSON format")
 		fmt.Println("  --format <fmt>     Output format: human (default), json, or agent (compact one-line diagnostics)")
 		fmt.Println("  --quiet            Suppress progress lines, only output errors")
-		fmt.Println("  --package          Check entire package (reads ailang.toml)")
+		fmt.Println("  --package-dir <dir> Check entire package at directory (reads ailang.toml)")
+		fmt.Println("  --package [dir]     Alias for --package-dir using optional positional [dir] (default: .)")
 		fmt.Println("  --strict-bytecode  Also compile to bytecode; BC001 for each evaluator-only function")
 		fmt.Println("  --fix              Apply compiler-verified mechanical quick-fixes in place before checking")
 		fmt.Println()

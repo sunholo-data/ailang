@@ -46,10 +46,10 @@ func fsWriteFileBytesResult(ctx *EffContext, args []eval.Value) (eval.Value, err
 	if err != nil {
 		return nil, err
 	}
-	if err := ctx.fsCheckTransfer(path, len(data)); err != nil {
+	if err := ctx.fsCheckMutation(path); err != nil {
 		return fsMakeErr(fmt.Sprintf("cannot write file: %v", err)), nil
 	}
-	if err := ctx.fsCheckMutation(path); err != nil {
+	if err := ctx.fsCheckTransfer(path, len(data)); err != nil {
 		return fsMakeErr(fmt.Sprintf("cannot write file: %v", err)), nil
 	}
 	b, err := ctx.fsBackendFor()

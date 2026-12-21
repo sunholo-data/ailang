@@ -1,0 +1,1012 @@
+-- std/jsonschema - Pure JSON Schema Draft 2020-12 validator
+--
+-- Validates std/json.Json instances against JSON Schema Draft 2020-12
+-- (core, applicator, and validation vocabularies; local #/... $ref only).
+--
+-- Properties:
+--   - Pure (! {}): zero IO, FS, Net, Process, or Clock effects.
+--   - Deterministic: stable error ordering (matches schema/instance order).
+--   - Fail-closed: unknown/unsupported keywords, remote $ref URIs, invalid
+--     keyword types, and non-RE2 regexes are rejected at compile time.
+--   - Bounded: recursion depth ceiling (maxDepth = 64) and cycle detection
+--     prevent stack overflow on cyclic $ref schemas.
+--
+-- Semantic notes:
+--   - JInt vs JNumber: jsonEqual compares numbers numerically without losing
+--     precision for JInt values above 2^53. type: "integer" accepts both JInt
+--     and finite integral JNumber values (e.g. 3.0); NaN/Infinity are rejected.
+--   - String lengths: minLength/maxLength count Unicode code points via
+--     std/string.length (utf8.RuneCountInString).
+--   - Regex engine: pattern and patternProperties use Go's RE2 engine via
+--     std/regex (linear-time, unanchored, no catastrophic backtracking).
+--     ECMA-262 backreferences and lookarounds fail loudly at compile time.
+--   - Duplicate object keys: lookups follow std/json.get (first key wins).
+--     Valid JSON objects are assumed to have unique keys.
+
+module std/jsonschema
+
+import std/json (Json, JNull, JBool, JNumber, JString, JArray, JObject, JInt)
+import std/result (Result, Ok, Err)
+import std/option (Option, Some, None)
+import std/list (all, any, filter, flatMap, foldl, length, map, nth, range, contains, findIndex)
+import std/string (length as strLen, substring, startsWith, replace, split, join, intToStr, floatToStr, stringToInt, charAtOr, find)
+import std/math (floor, floatToInt, intToFloat, isNaN)
+import std/regex as R
+
+-- One deterministic validation failure.
+-- path is an RFC 6901 JSON Pointer ("" for root, "/items/2/count" for nested).
+-- keyword is the failing JSON Schema keyword (e.g. "type", "required", "$ref").
+export type ValidationError = {
+  path: string,
+  keyword: string,
+  message: string
+}
+
+-- Compiled schema handle (construct via compile).
+-- Holds the validated root schema, resolved local $defs index, and pre-checked
+-- keyword/regex metadata.
+export type Schema = Schema(Json)
+
+-- Maximum recursion/ref expansion depth before failing with a structured error.
+pure func maxDepth() -> int = 64
+
+-- ============================================================================
+-- Error & RFC 6901 JSON Pointer Helpers
+-- ============================================================================
+
+pure func errAt(path: string, keyword: string, message: string) -> ValidationError =
+  { path: path, keyword: keyword, message: message }
+
+pure func escapePointer(seg: string) -> string =
+  replace(replace(seg, "~", "~0"), "/", "~1")
+
+pure func unescapePointer(seg: string) -> string =
+  replace(replace(seg, "~1", "/"), "~0", "~")
+
+pure func hasValidPointerEscapes(seg: string) -> bool =
+  let n = strLen(seg) in
+  hasValidPointerEscapesAt(seg, 0, n)
+
+pure func hasValidPointerEscapesAt(seg: string, i: int, n: int) -> bool =
+  if i >= n then true
+  else if charAtOr(seg, i, "") == "~" then
+    let next = charAtOr(seg, i + 1, "") in
+    if next == "0" || next == "1" then hasValidPointerEscapesAt(seg, i + 2, n)
+    else false
+  else hasValidPointerEscapesAt(seg, i + 1, n)
+
+pure func childPath(base: string, seg: string) -> string =
+  "${base}/${escapePointer(seg)}"
+
+pure func childIndexPath(base: string, idx: int) -> string =
+  "${base}/${intToStr(idx)}"
+
+-- Parse canonical non-negative JSON Pointer array index ("0" or [1-9][0-9]*).
+pure func parseArrayIndex(seg: string) -> Option[int] =
+  let n = strLen(seg) in
+  if n == 0 then None
+  else if seg == "0" then Some(0)
+  else if charAtOr(seg, 0, "") == "0" then None
+  else if allDigits(seg, 0, n) then stringToInt(seg)
+  else None
+
+pure func allDigits(s: string, i: int, n: int) -> bool =
+  if i >= n then true
+  else if isAsciiDigit(charAtOr(s, i, "")) then allDigits(s, i + 1, n)
+  else false
+
+pure func isAsciiDigit(c: string) -> bool =
+  c == "0" || c == "1" || c == "2" || c == "3" || c == "4" ||
+  c == "5" || c == "6" || c == "7" || c == "8" || c == "9"
+
+pure func digitVal(c: string) -> int =
+  if c == "0" then 0
+  else if c == "1" then 1
+  else if c == "2" then 2
+  else if c == "3" then 3
+  else if c == "4" then 4
+  else if c == "5" then 5
+  else if c == "6" then 6
+  else if c == "7" then 7
+  else if c == "8" then 8
+  else 9
+
+-- ============================================================================
+-- JSON Object Helpers (first-key-wins, consistent with std/json.get)
+-- ============================================================================
+
+pure func objGet(kvs: [{ key: string, value: Json }], key: string) -> Option[Json] =
+  match findIndex(\kv. kv.key == key, kvs) {
+    Some(i) => match nth(kvs, i) {
+      Some(kv) => Some(kv.value),
+      None => None
+    },
+    None => None
+  }
+
+pure func objHas(kvs: [{ key: string, value: Json }], key: string) -> bool =
+  match objGet(kvs, key) {
+    Some(_) => true,
+    None => false
+  }
+
+-- ============================================================================
+-- Numeric Classification, Exact Comparison & Decimal multipleOf
+-- ============================================================================
+
+pure func isFinite(f: float) -> bool =
+  not isNaN(f) && (f - f) == 0.0
+
+pure func isIntegralFloat(f: float) -> bool =
+  isFinite(f) && floor(f) == f
+
+pure func isJsonNumber(j: Json) -> bool =
+  match j {
+    JInt(_) => true,
+    JNumber(f) => isFinite(f),
+    _ => false
+  }
+
+pure func isJsonInteger(j: Json) -> bool =
+  match j {
+    JInt(_) => true,
+    JNumber(f) => isIntegralFloat(f),
+    _ => false
+  }
+
+-- Exact comparison of an int64 and a finite float64 without precision loss.
+-- Returns -1 if i < f, 0 if i == f, 1 if i > f.
+pure func cmpIntFloat(i: int, f: float) -> int =
+  if f < -9223372036854775808.0 then 1
+  else if f >= 9223372036854775808.0 then -1
+  else
+    let tr = floatToInt(f) in
+    if i < tr then -1
+    else if i > tr then 1
+    else
+      let tf = intToFloat(tr) in
+      if f > tf then -1
+      else if f < tf then 1
+      else 0
+
+-- Compare two finite JSON numbers. Returns None if either is not a finite number.
+pure func cmpJsonNum(a: Json, b: Json) -> Option[int] =
+  match (a, b) {
+    (JInt(x), JInt(y)) => Some(if x < y then -1 else if x > y then 1 else 0),
+    (JInt(x), JNumber(y)) => if isFinite(y) then Some(cmpIntFloat(x, y)) else None,
+    (JNumber(x), JInt(y)) => if isFinite(x) then Some(0 - cmpIntFloat(y, x)) else None,
+    (JNumber(x), JNumber(y)) =>
+      if isFinite(x) && isFinite(y) then Some(if x < y then -1 else if x > y then 1 else 0)
+      else None,
+    _ => None
+  }
+
+pure func formatJsonNum(j: Json) -> string =
+  match j {
+    JInt(i) => intToStr(i),
+    JNumber(f) => floatToStr(f),
+    _ => ""
+  }
+
+-- Strip leading zeros from a digit string.
+pure func stripLeadingZeros(s: string) -> string =
+  let n = strLen(s) in
+  stripLeadingZerosAt(s, 0, n)
+
+pure func stripLeadingZerosAt(s: string, i: int, n: int) -> string =
+  if i >= n then ""
+  else if charAtOr(s, i, "") == "0" then stripLeadingZerosAt(s, i + 1, n)
+  else substring(s, i, n)
+
+-- Strip trailing zeros from a digit string, returning (trimmed, countRemoved).
+pure func stripTrailingZeros(s: string) -> (string, int) =
+  let n = strLen(s) in
+  stripTrailingZerosAt(s, n, 0)
+
+pure func stripTrailingZerosAt(s: string, endIdx: int, removed: int) -> (string, int) =
+  if endIdx <= 0 then ("", removed)
+  else if charAtOr(s, endIdx - 1, "") == "0" then stripTrailingZerosAt(s, endIdx - 1, removed + 1)
+  else (substring(s, 0, endIdx), removed)
+
+-- Parse unsigned magnitude of a decimal/scientific number string into (digits, exp10)
+-- such that |value| = int(digits) * 10^exp10, with no leading or trailing zeros.
+-- Value 0 produces ("", 0).
+pure func parseDecimal(raw: string) -> (string, int) =
+  let s = if startsWith(raw, "-") || startsWith(raw, "+") then substring(raw, 1, strLen(raw)) else raw in
+  let eLower = find(s, "e") in
+  let eIdx = if eLower >= 0 then eLower else find(s, "E") in
+  let mant = if eIdx >= 0 then substring(s, 0, eIdx) else s in
+  let expPart = if eIdx >= 0 then
+    match stringToInt(substring(s, eIdx + 1, strLen(s))) {
+      Some(e) => e,
+      None => 0
+    }
+  else 0 in
+  let dotIdx = find(mant, ".") in
+  let (digitsRaw, fracLen) = if dotIdx >= 0 then
+    let intPart = substring(mant, 0, dotIdx) in
+    let fracPart = substring(mant, dotIdx + 1, strLen(mant)) in
+    ("${intPart}${fracPart}", strLen(fracPart))
+  else (mant, 0) in
+  let noLead = stripLeadingZeros(digitsRaw) in
+  if noLead == "" then ("", 0)
+  else
+    let (trimmed, trailCount) = stripTrailingZeros(noLead) in
+    (trimmed, expPart - fracLen + trailCount)
+
+-- Overflow-free (a + b) mod m for 0 <= a, b < m <= MaxInt64.
+pure func addMod(a: int, b: int, m: int) -> int =
+  let diff = m - b in
+  if a >= diff then a - diff else a + b
+
+-- Overflow-free (a * b) mod m using binary doubling for 0 <= a < m, b >= 0.
+pure func mulMod(a: int, b: int, m: int) -> int =
+  mulModAcc(a % m, b, m, 0)
+
+pure func mulModAcc(a: int, b: int, m: int, acc: int) -> int =
+  if b <= 0 then acc
+  else
+    let nextAcc = if b % 2 == 1 then addMod(acc, a, m) else acc in
+    mulModAcc(addMod(a, a, m), b / 2, m, nextAcc)
+
+-- Compute 10^p mod m for p >= 0, m > 0.
+pure func pow10Mod(p: int, m: int) -> int =
+  powModAcc(10 % m, p, m, 1 % m)
+
+pure func powModAcc(base: int, exp: int, m: int, acc: int) -> int =
+  if exp <= 0 then acc
+  else
+    let nextAcc = if exp % 2 == 1 then mulMod(acc, base, m) else acc in
+    powModAcc(mulMod(base, base, m), exp / 2, m, nextAcc)
+
+-- Compute int(digits) mod m safely for any digit string length and m > 0.
+pure func digitsMod(digits: string, m: int) -> int =
+  digitsModAt(digits, 0, strLen(digits), m, 0)
+
+pure func digitsModAt(digits: string, i: int, n: int, m: int, acc: int) -> int =
+  if i >= n then acc
+  else
+    let d = digitVal(charAtOr(digits, i, "0")) in
+    let next = addMod(mulMod(acc, 10, m), d % m, m) in
+    digitsModAt(digits, i + 1, n, m, next)
+
+pure func parsePositiveInt(digits: string) -> Option[int] =
+  stringToInt(digits)
+
+-- Exact check whether JSON number val is an integer multiple of JSON number div (> 0).
+pure func isMultipleOf(val: Json, div: Json) -> bool =
+  match (val, div) {
+    (JInt(x), JInt(d)) => if d <= 0 then false else x % d == 0,
+    _ =>
+      let (da, ea) = parseDecimal(formatJsonNum(val)) in
+      let (db, eb) = parseDecimal(formatJsonNum(div)) in
+      if da == "" then true
+      else if db == "" then false
+      else
+        let p = ea - eb in
+        if p < 0 then false
+        else match parsePositiveInt(db) {
+          Some(m) =>
+            if m <= 0 then false
+            else
+              let r1 = digitsMod(da, m) in
+              if r1 == 0 then true
+              else mulMod(r1, pow10Mod(p, m), m) == 0,
+          None => false
+        }
+  }
+
+-- ============================================================================
+-- JSON Equality (Draft 2020-12: numeric 3 == 3.0, unordered object keys)
+-- ============================================================================
+
+pure func jsonEqual(a: Json, b: Json) -> bool =
+  match (a, b) {
+    (JNull, JNull) => true,
+    (JBool(x), JBool(y)) => x == y,
+    (JString(x), JString(y)) => x == y,
+    (JInt(_), JInt(_)) => match cmpJsonNum(a, b) { Some(0) => true, _ => false },
+    (JInt(_), JNumber(_)) => match cmpJsonNum(a, b) { Some(0) => true, _ => false },
+    (JNumber(_), JInt(_)) => match cmpJsonNum(a, b) { Some(0) => true, _ => false },
+    (JNumber(_), JNumber(_)) => match cmpJsonNum(a, b) { Some(0) => true, _ => false },
+    (JArray(xs), JArray(ys)) =>
+      if length(xs) != length(ys) then false
+      else jsonListEqual(xs, ys),
+    (JObject(ka), JObject(kb)) =>
+      all(\kv. match objGet(kb, kv.key) {
+        Some(vb) => jsonEqual(kv.value, vb),
+        None => false
+      }, ka) &&
+      all(\kv. objHas(ka, kv.key), kb),
+    _ => false
+  }
+
+pure func jsonListEqual(xs: [Json], ys: [Json]) -> bool =
+  match (xs, ys) {
+    ([], []) => true,
+    ([x, ...rx], [y, ...ry]) => if jsonEqual(x, y) then jsonListEqual(rx, ry) else false,
+    _ => false
+  }
+
+pure func hasDuplicateJson(xs: [Json]) -> bool =
+  match xs {
+    [] => false,
+    [x, ...rest] =>
+      if any(\y. jsonEqual(x, y), rest) then true
+      else hasDuplicateJson(rest)
+  }
+
+-- ============================================================================
+-- Local JSON Pointer $ref Resolution
+-- ============================================================================
+
+pure func resolvePointer(root: Json, ref: string) -> Result[Json, string] =
+  if ref == "#" then Ok(root)
+  else if startsWith(ref, "#/") then
+    let segs = split(substring(ref, 2, strLen(ref)), "/") in
+    if not all(hasValidPointerEscapes, segs) then
+      Err("invalid RFC 6901 escape sequence in $ref '${ref}'")
+    else resolveSegments(root, segs, ref)
+  else if startsWith(ref, "#") then
+    Err("unsupported JSON Pointer fragment '${ref}' (must be '#' or start with '#/')")
+  else
+    Err("remote $ref is not supported in pure std/jsonschema: ${ref}")
+
+pure func resolveSegments(cur: Json, segs: [string], fullRef: string) -> Result[Json, string] =
+  match segs {
+    [] => Ok(cur),
+    [rawSeg, ...rest] =>
+      if not hasValidPointerEscapes(rawSeg) then
+        Err("invalid RFC 6901 escape sequence in $ref '${fullRef}'")
+      else
+        let seg = unescapePointer(rawSeg) in
+        match cur {
+          JObject(kvs) => match objGet(kvs, seg) {
+            Some(next) => resolveSegments(next, rest, fullRef),
+            None => Err("unresolved local $ref '${fullRef}': missing property '${seg}'")
+          },
+          JArray(xs) => match parseArrayIndex(seg) {
+            Some(i) => match nth(xs, i) {
+              Some(next) => resolveSegments(next, rest, fullRef),
+              None => Err("unresolved local $ref '${fullRef}': array index ${seg} out of bounds")
+            },
+            None => Err("unresolved local $ref '${fullRef}': invalid array index '${seg}'")
+          },
+          _ => Err("unresolved local $ref '${fullRef}': cannot traverse non-container at '${seg}'")
+        }
+  }
+
+-- ============================================================================
+-- Type Checking Helpers
+-- ============================================================================
+
+pure func isValidTypeName(t: string) -> bool =
+  t == "null" || t == "boolean" || t == "integer" || t == "number" ||
+  t == "string" || t == "array" || t == "object"
+
+pure func matchesType(inst: Json, typeName: string) -> bool =
+  if typeName == "null" then match inst { JNull => true, _ => false }
+  else if typeName == "boolean" then match inst { JBool(_) => true, _ => false }
+  else if typeName == "integer" then isJsonInteger(inst)
+  else if typeName == "number" then isJsonNumber(inst)
+  else if typeName == "string" then match inst { JString(_) => true, _ => false }
+  else if typeName == "array" then match inst { JArray(_) => true, _ => false }
+  else if typeName == "object" then match inst { JObject(_) => true, _ => false }
+  else false
+
+pure func jsonTypeName(j: Json) -> string =
+  match j {
+    JNull => "null",
+    JBool(_) => "boolean",
+    JInt(_) => "integer",
+    JNumber(f) => if isIntegralFloat(f) then "integer" else if isFinite(f) then "number" else "non-finite number",
+    JString(_) => "string",
+    JArray(_) => "array",
+    JObject(_) => "object"
+  }
+
+-- ============================================================================
+-- Strict Compile-Time Schema Validation
+-- ============================================================================
+
+pure func asNonNegInt(j: Json) -> Option[int] =
+  match j {
+    JInt(i) => if i >= 0 then Some(i) else None,
+    JNumber(f) =>
+      if isIntegralFloat(f) && f >= 0.0 && f < 9223372036854775808.0 then Some(floatToInt(f))
+      else None,
+    _ => None
+  }
+
+pure func compileAllSchemas(root: Json, kvs: [{ key: string, value: Json }], path: string) -> Result[(), string] =
+  match kvs {
+    [] => Ok(()),
+    [kv, ...rest] =>
+      match compileSchemaAt(root, kv.value, childPath(path, kv.key)) {
+        Ok(_) => compileAllSchemas(root, rest, path),
+        Err(e) => Err(e)
+      }
+  }
+
+pure func compileSchemaList(root: Json, xs: [Json], path: string, idx: int) -> Result[(), string] =
+  match xs {
+    [] => Ok(()),
+    [x, ...rest] =>
+      match compileSchemaAt(root, x, childIndexPath(path, idx)) {
+        Ok(_) => compileSchemaList(root, rest, path, idx + 1),
+        Err(e) => Err(e)
+      }
+  }
+
+pure func compilePatternProps(root: Json, kvs: [{ key: string, value: Json }], path: string) -> Result[(), string] =
+  match kvs {
+    [] => Ok(()),
+    [kv, ...rest] =>
+      match R.compile(kv.key) {
+        Err(reErr) => Err("invalid RE2 regex in patternProperties '${kv.key}' at ${path}: ${reErr}"),
+        Ok(_) => match compileSchemaAt(root, kv.value, childPath(path, kv.key)) {
+          Ok(_) => compilePatternProps(root, rest, path),
+          Err(e) => Err(e)
+        }
+      }
+  }
+
+pure func compileStringList(xs: [Json], keyword: string, path: string) -> Result[(), string] =
+  match xs {
+    [] => Ok(()),
+    [x, ...rest] => match x {
+      JString(_) => compileStringList(rest, keyword, path),
+      _ => Err("${keyword} must contain only strings at ${path}")
+    }
+  }
+
+pure func compileTypeArray(xs: [Json], seen: [string], path: string) -> Result[(), string] =
+  match xs {
+    [] => Ok(()),
+    [x, ...rest] => match x {
+      JString(t) =>
+        if not isValidTypeName(t) then Err("invalid type name '${t}' at ${path}")
+        else if contains(seen, t) then Err("duplicate type name '${t}' in type array at ${path}")
+        else compileTypeArray(rest, t :: seen, path),
+      _ => Err("type array must contain only strings at ${path}")
+    }
+  }
+
+pure func compileDepRequired(kvs: [{ key: string, value: Json }], path: string) -> Result[(), string] =
+  match kvs {
+    [] => Ok(()),
+    [kv, ...rest] => match kv.value {
+      JArray(xs) => match compileStringList(xs, "dependentRequired", childPath(path, kv.key)) {
+        Ok(_) => compileDepRequired(rest, path),
+        Err(e) => Err(e)
+      },
+      _ => Err("dependentRequired value for '${kv.key}' must be an array of strings at ${path}")
+    }
+  }
+
+pure func compileKeyword(root: Json, k: string, v: Json, path: string) -> Result[(), string] =
+  let kwPath = childPath(path, k) in
+  if k == "$schema" || k == "$id" || k == "$comment" || k == "title" || k == "description" then
+    match v {
+      JString(_) => Ok(()),
+      _ => Err("${k} must be a string at ${path}")
+    }
+  else if k == "deprecated" || k == "readOnly" || k == "writeOnly" || k == "uniqueItems" then
+    match v {
+      JBool(_) => Ok(()),
+      _ => Err("${k} must be a boolean at ${path}")
+    }
+  else if k == "examples" then
+    match v {
+      JArray(_) => Ok(()),
+      _ => Err("examples must be an array at ${path}")
+    }
+  else if k == "default" || k == "const" then
+    Ok(())
+  else if k == "$defs" || k == "properties" || k == "dependentSchemas" then
+    match v {
+      JObject(sub) => compileAllSchemas(root, sub, kwPath),
+      _ => Err("${k} must be an object at ${path}")
+    }
+  else if k == "$ref" then
+    match v {
+      JString(ref) => match resolvePointer(root, ref) {
+        Ok(_) => Ok(()),
+        Err(e) => Err("${e} at ${path}")
+      },
+      _ => Err("$ref must be a string at ${path}")
+    }
+  else if k == "type" then
+    match v {
+      JString(t) =>
+        if isValidTypeName(t) then Ok(())
+        else Err("invalid type name '${t}' at ${path}"),
+      JArray(xs) =>
+        if length(xs) == 0 then Err("type array must be non-empty at ${path}")
+        else compileTypeArray(xs, [], kwPath),
+      _ => Err("type must be a string or array of strings at ${path}")
+    }
+  else if k == "enum" then
+    match v {
+      JArray(xs) =>
+        if length(xs) == 0 then Err("enum must be a non-empty array at ${path}")
+        else Ok(()),
+      _ => Err("enum must be an array at ${path}")
+    }
+  else if k == "minimum" || k == "maximum" || k == "exclusiveMinimum" || k == "exclusiveMaximum" then
+    if isJsonNumber(v) then Ok(())
+    else Err("${k} must be a finite number at ${path}")
+  else if k == "multipleOf" then
+    match cmpJsonNum(v, JInt(0)) {
+      Some(c) => if c > 0 then Ok(()) else Err("multipleOf must be strictly greater than 0 at ${path}"),
+      None => Err("multipleOf must be a finite number at ${path}")
+    }
+  else if k == "minLength" || k == "maxLength" || k == "minItems" || k == "maxItems" ||
+          k == "minProperties" || k == "maxProperties" || k == "minContains" || k == "maxContains" then
+    match asNonNegInt(v) {
+      Some(_) => Ok(()),
+      None => Err("${k} must be a non-negative integer at ${path}")
+    }
+  else if k == "pattern" then
+    match v {
+      JString(pat) => match R.compile(pat) {
+        Ok(_) => Ok(()),
+        Err(reErr) => Err("invalid RE2 regex in pattern '${pat}' at ${path}: ${reErr}")
+      },
+      _ => Err("pattern must be a string at ${path}")
+    }
+  else if k == "items" || k == "contains" || k == "additionalProperties" ||
+          k == "propertyNames" || k == "not" || k == "if" || k == "then" || k == "else" then
+    compileSchemaAt(root, v, kwPath)
+  else if k == "prefixItems" || k == "allOf" || k == "anyOf" || k == "oneOf" then
+    match v {
+      JArray(xs) => compileSchemaList(root, xs, kwPath, 0),
+      _ => Err("${k} must be an array of schemas at ${path}")
+    }
+  else if k == "patternProperties" then
+    match v {
+      JObject(sub) => compilePatternProps(root, sub, kwPath),
+      _ => Err("patternProperties must be an object at ${path}")
+    }
+  else if k == "required" then
+    match v {
+      JArray(xs) => compileStringList(xs, "required", kwPath),
+      _ => Err("required must be an array of strings at ${path}")
+    }
+  else if k == "dependentRequired" then
+    match v {
+      JObject(sub) => compileDepRequired(sub, kwPath),
+      _ => Err("dependentRequired must be an object at ${path}")
+    }
+  else
+    Err("unknown or unsupported keyword '${k}' at ${path}")
+
+pure func compileKeywords(root: Json, kvs: [{ key: string, value: Json }], path: string) -> Result[(), string] =
+  match kvs {
+    [] => Ok(()),
+    [kv, ...rest] =>
+      match compileKeyword(root, kv.key, kv.value, path) {
+        Ok(_) => compileKeywords(root, rest, path),
+        Err(e) => Err(e)
+      }
+  }
+
+pure func compileSchemaAt(root: Json, schema: Json, path: string) -> Result[(), string] =
+  match schema {
+    JBool(_) => Ok(()),
+    JObject(kvs) => compileKeywords(root, kvs, path),
+    _ => Err("schema must be a boolean or object at ${path}")
+  }
+
+-- ============================================================================
+-- Draft 2020-12 Instance Validation
+-- ============================================================================
+
+pure func validateType(typeVal: Json, inst: Json, path: string) -> [ValidationError] =
+  match typeVal {
+    JString(t) =>
+      if matchesType(inst, t) then []
+      else [errAt(path, "type", "expected ${t}, got ${jsonTypeName(inst)}")],
+    JArray(ts) =>
+      let names = flatMap(\x. match x { JString(s) => [s], _ => [] }, ts) in
+      if any(\t. matchesType(inst, t), names) then []
+      else [errAt(path, "type", "expected one of [${join(", ", names)}], got ${jsonTypeName(inst)}")],
+    _ => [errAt(path, "type", "invalid type schema value")]
+  }
+
+pure func validateEnum(enumVal: Json, inst: Json, path: string) -> [ValidationError] =
+  match enumVal {
+    JArray(allowed) =>
+      if any(\a. jsonEqual(inst, a), allowed) then []
+      else [errAt(path, "enum", "value does not match any element in enum")],
+    _ => [errAt(path, "enum", "invalid enum schema value")]
+  }
+
+pure func validateConst(constVal: Json, inst: Json, path: string) -> [ValidationError] =
+  if jsonEqual(inst, constVal) then []
+  else [errAt(path, "const", "value does not match const")]
+
+pure func validateNumeric(keyword: string, bound: Json, inst: Json, path: string) -> [ValidationError] =
+  if not isJsonNumber(inst) then []
+  else if keyword == "multipleOf" then
+    if isMultipleOf(inst, bound) then []
+    else [errAt(path, "multipleOf", "${formatJsonNum(inst)} is not a multiple of ${formatJsonNum(bound)}")]
+  else match cmpJsonNum(inst, bound) {
+    None => [errAt(path, keyword, "invalid numeric bound")],
+    Some(c) =>
+      if keyword == "minimum" then
+        if c >= 0 then [] else [errAt(path, "minimum", "${formatJsonNum(inst)} is less than minimum ${formatJsonNum(bound)}")]
+      else if keyword == "maximum" then
+        if c <= 0 then [] else [errAt(path, "maximum", "${formatJsonNum(inst)} is greater than maximum ${formatJsonNum(bound)}")]
+      else if keyword == "exclusiveMinimum" then
+        if c > 0 then [] else [errAt(path, "exclusiveMinimum", "${formatJsonNum(inst)} must be greater than ${formatJsonNum(bound)}")]
+      else if keyword == "exclusiveMaximum" then
+        if c < 0 then [] else [errAt(path, "exclusiveMaximum", "${formatJsonNum(inst)} must be less than ${formatJsonNum(bound)}")]
+      else []
+  }
+
+pure func validateString(keyword: string, arg: Json, inst: Json, path: string) -> [ValidationError] =
+  match inst {
+    JString(s) =>
+      if keyword == "minLength" then
+        match asNonNegInt(arg) {
+          Some(minL) =>
+            let actual = strLen(s) in
+            if actual >= minL then []
+            else [errAt(path, "minLength", "string length ${intToStr(actual)} is less than minLength ${intToStr(minL)}")],
+          None => [errAt(path, "minLength", "invalid minLength value")]
+        }
+      else if keyword == "maxLength" then
+        match asNonNegInt(arg) {
+          Some(maxL) =>
+            let actual = strLen(s) in
+            if actual <= maxL then []
+            else [errAt(path, "maxLength", "string length ${intToStr(actual)} exceeds maxLength ${intToStr(maxL)}")],
+          None => [errAt(path, "maxLength", "invalid maxLength value")]
+        }
+      else if keyword == "pattern" then
+        match arg {
+          JString(pat) => match R.compile(pat) {
+            Ok(re) =>
+              if R.isMatch(re, s) then []
+              else [errAt(path, "pattern", "string does not match pattern '${pat}'")],
+            Err(reErr) => [errAt(path, "pattern", "invalid RE2 regex '${pat}': ${reErr}")]
+          },
+          _ => [errAt(path, "pattern", "invalid pattern value")]
+        }
+      else [],
+    _ => []
+  }
+
+pure func validateArraySchema(
+  root: Json,
+  schemaKvs: [{ key: string, value: Json }],
+  xs: [Json],
+  path: string,
+  depth: int
+) -> [ValidationError] =
+  let n = length(xs) in
+  let minErrs = match objGet(schemaKvs, "minItems") {
+    Some(v) => match asNonNegInt(v) {
+      Some(m) => if n < m then [errAt(path, "minItems", "array length ${intToStr(n)} is less than minItems ${intToStr(m)}")] else [],
+      None => [errAt(path, "minItems", "invalid minItems value")]
+    },
+    None => []
+  } in
+  let maxErrs = match objGet(schemaKvs, "maxItems") {
+    Some(v) => match asNonNegInt(v) {
+      Some(m) => if n > m then [errAt(path, "maxItems", "array length ${intToStr(n)} exceeds maxItems ${intToStr(m)}")] else [],
+      None => [errAt(path, "maxItems", "invalid maxItems value")]
+    },
+    None => []
+  } in
+  let uniqErrs = match objGet(schemaKvs, "uniqueItems") {
+    Some(JBool(true)) =>
+      if hasDuplicateJson(xs) then [errAt(path, "uniqueItems", "array items must be unique")] else [],
+    _ => []
+  } in
+  let prefixSchemas = match objGet(schemaKvs, "prefixItems") {
+    Some(JArray(ps)) => ps,
+    _ => []
+  } in
+  let prefixLen = length(prefixSchemas) in
+  let prefixErrs = flatMap(\i.
+    match (nth(prefixSchemas, i), nth(xs, i)) {
+      (Some(ps), Some(el)) => validateAt(root, ps, el, childIndexPath(path, i), depth + 1, []),
+      _ => []
+    }, range(0, if prefixLen < n then prefixLen else n)) in
+  let itemsErrs = match objGet(schemaKvs, "items") {
+    Some(itemSchema) =>
+      if prefixLen >= n then []
+      else flatMap(\i.
+        match nth(xs, i) {
+          Some(el) => validateAt(root, itemSchema, el, childIndexPath(path, i), depth + 1, []),
+          None => []
+        }, range(prefixLen, n)),
+    None => []
+  } in
+  let containsErrs = match objGet(schemaKvs, "contains") {
+    Some(cSchema) =>
+      let matchCount = length(filter(\el. length(validateAt(root, cSchema, el, path, depth + 1, [])) == 0, xs)) in
+      let hasMin = objHas(schemaKvs, "minContains") in
+      let minC = match objGet(schemaKvs, "minContains") {
+        Some(v) => match asNonNegInt(v) { Some(m) => m, None => 1 },
+        None => 1
+      } in
+      let minCErr = if matchCount < minC then
+        let kw = if hasMin && matchCount > 0 then "minContains" else "contains" in
+        [errAt(path, kw, "array contains ${intToStr(matchCount)} matching items (expected at least ${intToStr(minC)})")]
+      else [] in
+      let maxCErr = match objGet(schemaKvs, "maxContains") {
+        Some(v) => match asNonNegInt(v) {
+          Some(maxC) =>
+            if matchCount > maxC then
+              [errAt(path, "maxContains", "array contains ${intToStr(matchCount)} matching items (expected at most ${intToStr(maxC)})")]
+            else [],
+          None => [errAt(path, "maxContains", "invalid maxContains value")]
+        },
+        None => []
+      } in
+      minCErr ++ maxCErr,
+    None => []
+  } in
+  minErrs ++ maxErrs ++ uniqErrs ++ prefixErrs ++ itemsErrs ++ containsErrs
+
+pure func matchesAnyPattern(pats: [{ key: string, value: Json }], key: string) -> bool =
+  any(\kv. match R.compile(kv.key) {
+    Ok(re) => R.isMatch(re, key),
+    Err(_) => false
+  }, pats)
+
+pure func validateObjectSchema(
+  root: Json,
+  schemaKvs: [{ key: string, value: Json }],
+  kvs: [{ key: string, value: Json }],
+  path: string,
+  depth: int
+) -> [ValidationError] =
+  let n = length(kvs) in
+  let reqErrs = match objGet(schemaKvs, "required") {
+    Some(JArray(reqList)) =>
+      flatMap(\r. match r {
+        JString(k) =>
+          if objHas(kvs, k) then []
+          else [errAt(path, "required", "missing required property '${k}'")],
+        _ => []
+      }, reqList),
+    _ => []
+  } in
+  let minErrs = match objGet(schemaKvs, "minProperties") {
+    Some(v) => match asNonNegInt(v) {
+      Some(m) => if n < m then [errAt(path, "minProperties", "object has ${intToStr(n)} properties (minimum ${intToStr(m)})")] else [],
+      None => [errAt(path, "minProperties", "invalid minProperties value")]
+    },
+    None => []
+  } in
+  let maxErrs = match objGet(schemaKvs, "maxProperties") {
+    Some(v) => match asNonNegInt(v) {
+      Some(m) => if n > m then [errAt(path, "maxProperties", "object has ${intToStr(n)} properties (maximum ${intToStr(m)})")] else [],
+      None => [errAt(path, "maxProperties", "invalid maxProperties value")]
+    },
+    None => []
+  } in
+  let propNameErrs = match objGet(schemaKvs, "propertyNames") {
+    Some(pnSchema) =>
+      flatMap(\kv.
+        if length(validateAt(root, pnSchema, JString(kv.key), childPath(path, kv.key), depth + 1, [])) == 0 then []
+        else [errAt(childPath(path, kv.key), "propertyNames", "property name '${kv.key}' does not satisfy propertyNames")],
+      kvs),
+    None => []
+  } in
+  let propsKvs = match objGet(schemaKvs, "properties") {
+    Some(JObject(ps)) => ps,
+    _ => []
+  } in
+  let propsErrs = flatMap(\p.
+    match objGet(kvs, p.key) {
+      Some(v) => validateAt(root, p.value, v, childPath(path, p.key), depth + 1, []),
+      None => []
+    }, propsKvs) in
+  let patPropsKvs = match objGet(schemaKvs, "patternProperties") {
+    Some(JObject(pps)) => pps,
+    _ => []
+  } in
+  let patPropsErrs = flatMap(\kv.
+    flatMap(\pp.
+      match R.compile(pp.key) {
+        Ok(re) =>
+          if R.isMatch(re, kv.key) then
+            validateAt(root, pp.value, kv.value, childPath(path, kv.key), depth + 1, [])
+          else [],
+        Err(reErr) => [errAt(childPath(path, kv.key), "patternProperties", "invalid RE2 regex '${pp.key}': ${reErr}")]
+      }, patPropsKvs),
+  kvs) in
+  let addPropsErrs = match objGet(schemaKvs, "additionalProperties") {
+    Some(addSchema) =>
+      flatMap(\kv.
+        if objHas(propsKvs, kv.key) || matchesAnyPattern(patPropsKvs, kv.key) then []
+        else match addSchema {
+          JBool(true) => [],
+          JBool(false) => [errAt(childPath(path, kv.key), "additionalProperties", "additional property '${kv.key}' is not allowed")],
+          _ => validateAt(root, addSchema, kv.value, childPath(path, kv.key), depth + 1, [])
+        }, kvs),
+    None => []
+  } in
+  let depReqErrs = match objGet(schemaKvs, "dependentRequired") {
+    Some(JObject(drKvs)) =>
+      flatMap(\dr.
+        if not objHas(kvs, dr.key) then []
+        else match dr.value {
+          JArray(reqs) =>
+            flatMap(\r. match r {
+              JString(rk) =>
+                if objHas(kvs, rk) then []
+                else [errAt(path, "dependentRequired", "property '${dr.key}' requires property '${rk}'")],
+              _ => []
+            }, reqs),
+          _ => []
+        }, drKvs),
+    _ => []
+  } in
+  let depSchemaErrs = match objGet(schemaKvs, "dependentSchemas") {
+    Some(JObject(dsKvs)) =>
+      flatMap(\ds.
+        if not objHas(kvs, ds.key) then []
+        else validateAt(root, ds.value, JObject(kvs), path, depth + 1, []),
+      dsKvs),
+    _ => []
+  } in
+  reqErrs ++ minErrs ++ maxErrs ++ propNameErrs ++ propsErrs ++ patPropsErrs ++ addPropsErrs ++ depReqErrs ++ depSchemaErrs
+
+pure func validateApplicators(
+  root: Json,
+  schemaKvs: [{ key: string, value: Json }],
+  inst: Json,
+  path: string,
+  depth: int,
+  activeRefs: [string]
+) -> [ValidationError] =
+  let allOfErrs = match objGet(schemaKvs, "allOf") {
+    Some(JArray(subs)) =>
+      flatMap(\sub. validateAt(root, sub, inst, path, depth + 1, activeRefs), subs),
+    _ => []
+  } in
+  let anyOfErrs = match objGet(schemaKvs, "anyOf") {
+    Some(JArray(subs)) =>
+      if any(\sub. length(validateAt(root, sub, inst, path, depth + 1, activeRefs)) == 0, subs) then []
+      else [errAt(path, "anyOf", "value does not match any schema in anyOf")],
+    _ => []
+  } in
+  let oneOfErrs = match objGet(schemaKvs, "oneOf") {
+    Some(JArray(subs)) =>
+      let hits = length(filter(\sub. length(validateAt(root, sub, inst, path, depth + 1, activeRefs)) == 0, subs)) in
+      if hits == 1 then []
+      else if hits == 0 then [errAt(path, "oneOf", "value does not match any schema in oneOf")]
+      else [errAt(path, "oneOf", "value matches ${intToStr(hits)} schemas in oneOf (expected exactly 1)")],
+    _ => []
+  } in
+  let notErrs = match objGet(schemaKvs, "not") {
+    Some(sub) =>
+      if length(validateAt(root, sub, inst, path, depth + 1, activeRefs)) == 0 then
+        [errAt(path, "not", "value must not match schema in 'not'")]
+      else [],
+    None => []
+  } in
+  let condErrs = match objGet(schemaKvs, "if") {
+    Some(ifSchema) =>
+      let condOk = length(validateAt(root, ifSchema, inst, path, depth + 1, activeRefs)) == 0 in
+      if condOk then
+        match objGet(schemaKvs, "then") {
+          Some(thenSchema) => validateAt(root, thenSchema, inst, path, depth + 1, activeRefs),
+          None => []
+        }
+      else
+        match objGet(schemaKvs, "else") {
+          Some(elseSchema) => validateAt(root, elseSchema, inst, path, depth + 1, activeRefs),
+          None => []
+        },
+    None => []
+  } in
+  allOfErrs ++ anyOfErrs ++ oneOfErrs ++ notErrs ++ condErrs
+
+pure func validateAt(
+  root: Json,
+  schema: Json,
+  inst: Json,
+  path: string,
+  depth: int,
+  activeRefs: [string]
+) -> [ValidationError] =
+  if depth > maxDepth() then
+    [errAt(path, "$ref", "maximum validation depth (${intToStr(maxDepth())}) exceeded")]
+  else match schema {
+    JBool(true) => [],
+    JBool(false) => [errAt(path, "false", "schema is false")],
+    JObject(schemaKvs) =>
+      let refErrs = match objGet(schemaKvs, "$ref") {
+        Some(JString(ref)) =>
+          if contains(activeRefs, ref) then
+            [errAt(path, "$ref", "cyclic $ref detected: ${ref}")]
+          else match resolvePointer(root, ref) {
+            Ok(target) => validateAt(root, target, inst, path, depth + 1, ref :: activeRefs),
+            Err(msg) => [errAt(path, "$ref", msg)]
+          },
+        Some(_) => [errAt(path, "$ref", "$ref must be a string")],
+        None => []
+      } in
+      let typeErrs = match objGet(schemaKvs, "type") {
+        Some(tv) => validateType(tv, inst, path),
+        None => []
+      } in
+      let enumErrs = match objGet(schemaKvs, "enum") {
+        Some(ev) => validateEnum(ev, inst, path),
+        None => []
+      } in
+      let constErrs = match objGet(schemaKvs, "const") {
+        Some(cv) => validateConst(cv, inst, path),
+        None => []
+      } in
+      let numErrs = flatMap(\kw.
+        match objGet(schemaKvs, kw) {
+          Some(b) => validateNumeric(kw, b, inst, path),
+          None => []
+        }, ["minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf"]) in
+      let strErrs = flatMap(\kw.
+        match objGet(schemaKvs, kw) {
+          Some(arg) => validateString(kw, arg, inst, path),
+          None => []
+        }, ["minLength", "maxLength", "pattern"]) in
+      let arrErrs = match inst {
+        JArray(xs) => validateArraySchema(root, schemaKvs, xs, path, depth),
+        _ => []
+      } in
+      let objErrs = match inst {
+        JObject(kvs) => validateObjectSchema(root, schemaKvs, kvs, path, depth),
+        _ => []
+      } in
+      let appErrs = validateApplicators(root, schemaKvs, inst, path, depth, activeRefs) in
+      refErrs ++ typeErrs ++ enumErrs ++ constErrs ++ numErrs ++ strErrs ++ arrErrs ++ objErrs ++ appErrs,
+    _ => [errAt(path, "$schema", "schema must be a boolean or object")]
+  }
+
+-- ============================================================================
+-- Public API
+-- ============================================================================
+
+-- Compile and strictly validate a JSON Schema (Draft 2020-12 subset).
+-- Fails closed on invalid schema structure, unknown/unsupported keywords,
+-- remote $ref URIs, unresolved local $ref targets, and invalid/non-RE2 patterns.
+export pure func compile(schema: Json) -> Result[Schema, string] =
+  match compileSchemaAt(schema, schema, "") {
+    Ok(_) => Ok(Schema(schema)),
+    Err(msg) => Err(msg)
+  }
+
+-- Validate a Json value against a pre-compiled Schema.
+-- Returns Ok(()) when valid, or Err(errors) with a non-empty, deterministically
+-- ordered list of ValidationError records.
+export pure func validateCompiled(schema: Schema, value: Json) -> Result[(), [ValidationError]] =
+  match schema {
+    Schema(root) =>
+      let errs = validateAt(root, root, value, "", 0, []) in
+      if length(errs) == 0 then Ok(()) else Err(errs)
+  }
+
+-- Convenience one-shot validation: compile(schema) then validateCompiled.
+-- Schema compile errors are returned as Err([{ path: "", keyword: "$schema", message: msg }]).
+export pure func validate(schema: Json, value: Json) -> Result[(), [ValidationError]] =
+  match compile(schema) {
+    Ok(s) => validateCompiled(s, value),
+    Err(msg) => Err([errAt("", "$schema", msg)])
+  }
+
+-- Boolean convenience wrapper: true iff validate(schema, value) is Ok(()).
+export pure func isValid(schema: Json, value: Json) -> bool =
+  match validate(schema, value) {
+    Ok(_) => true,
+    Err(_) => false
+  }
+
+-- Format errors as stable, human- and agent-readable lines ("<path> [<keyword>]: <message>").
+export pure func formatErrors(errors: [ValidationError]) -> string =
+  join("\n", map(\e. "${e.path} [${e.keyword}]: ${e.message}", errors))

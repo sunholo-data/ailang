@@ -26,6 +26,10 @@ func aiStreamCore(ctx *EffContext, args []eval.Value, opName string, policy stre
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	return aiStreamDispatch(ctx, model, messagesArg, toolsArg, breakpointsArg, onChunkFn, opName, policy, nil, encodeStreamChunk)
+}
+
+func aiStreamDispatch(ctx *EffContext, model *eval.StringValue, messagesArg, toolsArg, breakpointsArg *eval.ListValue, onChunkFn eval.Value, opName string, policy streamRecordPolicy, opts *ai.StepOptions, encode func(ai.StreamChunk) eval.Value) ([]eval.Value, *ai.Response, *ai.AIError, error) {
 	if ctx.AI == nil {
 		return nil, nil, ai.NewAIError(ai.CodeProviderNotFound, ErrNoAIHandler.Error(), false), nil
 	}
@@ -74,7 +78,7 @@ func aiStreamCore(ctx *EffContext, args []eval.Value, opName string, policy stre
 			}
 			return
 		}
-		encoded := encodeStreamChunk(chunk)
+		encoded := encode(chunk)
 		if encoded == nil {
 			if policy.failLoud {
 				fatalProviderIndex = providerChunks
@@ -93,7 +97,13 @@ func aiStreamCore(ctx *EffContext, args []eval.Value, opName string, policy stre
 		}
 	}
 
-	resp, stepErr := ctx.AI.StepWithStream(model.Value, messages, tools, breakpoints, onChunk)
+	var resp *ai.Response
+	var stepErr error
+	if opts != nil {
+		resp, stepErr = ctx.AI.StepWithStreamOptions(model.Value, messages, tools, breakpoints, *opts, onChunk)
+	} else {
+		resp, stepErr = ctx.AI.StepWithStream(model.Value, messages, tools, breakpoints, onChunk)
+	}
 	var aiErr *ai.AIError
 	if latchedErr != nil {
 		aiErr = latchedErr

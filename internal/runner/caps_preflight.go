@@ -7,7 +7,6 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/ast"
 	"github.com/sunholo-data/ailang/internal/iface"
-	"github.com/sunholo-data/ailang/internal/types"
 )
 
 // ExpandCapsFlag expands any "auto" token inside a comma-separated --caps flag
@@ -22,6 +21,7 @@ func ExpandCapsFlag(moduleIface *iface.Iface, entry, rawCaps string) (resolved s
 	}
 
 	explicit := map[string]bool{}
+	explicitBase := map[string]bool{}
 	for _, tok := range strings.Split(rawCaps, ",") {
 		name := strings.TrimSpace(tok)
 		if name == "" {
@@ -32,17 +32,25 @@ func ExpandCapsFlag(moduleIface *iface.Iface, entry, rawCaps string) (resolved s
 			continue
 		}
 		explicit[name] = true
+		base := name
+		if idx := strings.IndexByte(name, '['); idx != -1 {
+			base = strings.TrimSpace(name[:idx])
+		}
+		explicitBase[base] = true
 	}
 	if !usedAuto {
 		return rawCaps, false, nil
 	}
 
-	if EntryDeclaresEffect(moduleIface, entry, "Process") && !explicit["Process"] {
+	if EntryDeclaresEffect(moduleIface, entry, "Process") && !explicitBase["Process"] {
 		return "", true, fmt.Errorf("auto will not grant Process (it can run any program); pass --caps auto,Process")
 	}
 
 	merged := map[string]bool{}
 	for _, c := range ResolveAutoCaps(moduleIface, entry) {
+		if explicitBase[c] {
+			continue // preserve explicit parameterized grant (e.g. FS[mode=read])
+		}
 		merged[c] = true
 	}
 	for c := range explicit {
@@ -75,13 +83,15 @@ func entryCapsGap(moduleIface *iface.Iface, entry, caps string) (capsGap, bool) 
 	granted := map[string]bool{}
 	var gap capsGap
 	for _, tok := range strings.Split(caps, ",") {
-		name := strings.TrimSpace(tok)
-		if name == "" {
+		raw := strings.TrimSpace(tok)
+		if raw == "" {
 			continue
 		}
-		if !types.IsKnownEffect(name) {
+		spec, err := parseCapSpec(raw)
+		if err != nil {
 			return capsGap{}, false
 		}
+		name := spec.Name
 		if !granted[name] {
 			granted[name] = true
 			gap.granted = append(gap.granted, name)
@@ -150,7 +160,11 @@ func grantChosenExplicitly(caps string, usedAuto, unchosenGrant bool) bool {
 // An unknown name counts as a grant: GrantCapabilities reports the typo.
 func grantsAnything(caps string) bool {
 	for _, tok := range strings.Split(caps, ",") {
-		if name := strings.TrimSpace(tok); name != "" && !ast.IsGhostEffect(name) {
+		name := strings.TrimSpace(tok)
+		if idx := strings.IndexByte(name, '['); idx != -1 {
+			name = strings.TrimSpace(name[:idx])
+		}
+		if name != "" && !ast.IsGhostEffect(name) {
 			return true
 		}
 	}

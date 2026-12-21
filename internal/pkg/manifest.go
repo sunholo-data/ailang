@@ -20,6 +20,7 @@ type PackageManifest struct {
 	Exports      ExportConfig            `toml:"exports"`
 	Dependencies map[string]Dependency   `toml:"dependencies"`
 	DevDeps      map[string]Dependency   `toml:"dependencies_dev"`
+	Overrides    map[string]Override     `toml:"overrides"` // Root-only resolution overrides (#2687); see internal/pkg/overrides.go
 	Effects      EffectConfig            `toml:"effects"`
 	Metadata     map[string]interface{}  `toml:"metadata"`
 	Stability    StabilityConfig         `toml:"stability"`
@@ -412,6 +413,10 @@ func (m *PackageManifest) Validate() error {
 	}
 
 	if err := m.validateResolution(); err != nil {
+		return err
+	}
+
+	if err := m.validateOverrides(); err != nil {
 		return err
 	}
 

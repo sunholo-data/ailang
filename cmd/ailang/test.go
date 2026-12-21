@@ -241,7 +241,7 @@ func runPackageTests(dir string, formatStr string, colorEnabled bool, allowSkips
 	manifest, err := pkg.LoadManifest(dir)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "%s: Failed to load ailang.toml in %s: %v\n", red("Error"), dir, err)
-		fmt.Fprintf(os.Stderr, "Hint: --package requires an ailang.toml in the target directory.\n")
+		fmt.Fprintf(os.Stderr, "Hint: --package-dir requires an ailang.toml in the target directory.\n")
 		os.Exit(1)
 	}
 
@@ -403,7 +403,8 @@ func printTestHelp() {
 	fmt.Println("  --json             Machine-readable JSON output")
 	fmt.Println("  --format <format>  Output format: human (default), json (legacy spelling of --json)")
 	fmt.Println("  --no-color         Disable colored output")
-	fmt.Println("  --package          Package mode: discover *_test.ail files and inline tests via ailang.toml")
+	fmt.Println("  --package-dir <dir> Package mode: discover *_test.ail files and inline tests via ailang.toml")
+	fmt.Println("  --package [dir]     Alias for --package-dir using optional positional [dir] (default: .)")
 	fmt.Println("  --allow-skips      Exit 0 even if all tests were skipped (default: exit 1)")
 	fmt.Println("  --seed N           Master seed for property generation (signed int64; replayable)")
 	fmt.Println("  --random-seed      Read one master seed from crypto/rand and report it for replay")
@@ -418,8 +419,9 @@ func printTestHelp() {
 	fmt.Println("  ailang test file.ail           # Run tests in specific file")
 	fmt.Println("  ailang test a.ail b.ail        # Run tests in several files (one summary)")
 	fmt.Println("  ailang test --json .           # JSON output for CI")
-	fmt.Println("  ailang test --package .        # Run all *_test.ail and inline tests in package")
-	fmt.Println("  ailang test --package ../lib   # Run tests in another package")
+	fmt.Println("  ailang test --package-dir .    # Run all *_test.ail and inline tests in package")
+	fmt.Println("  ailang test --package-dir ../lib # Run tests in another package")
+	fmt.Println("  ailang test --package .        # Accepted alias for --package-dir")
 	fmt.Println()
 	fmt.Println("Test Syntax:")
 	fmt.Println("  test \"name\" { expression }                # Unit test (must evaluate to true)")

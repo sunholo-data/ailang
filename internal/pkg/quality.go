@@ -322,6 +322,27 @@ func BuildQualityReport(m *PackageManifest, mode QualityMode, in QualityInputs, 
 			len(in.StdlibFloorViolations), strings.Join(lines, "\n    ")))
 	}
 
+	// root [overrides] check (#2687): local/git overrides are never reproducible
+	// for downstream consumers (hard gate PUB028); version-only overrides are
+	// ignored by consumers (advisory warn PUB028).
+	if len(m.Overrides) > 0 {
+		var localKeys, regKeys []string
+		for k, ov := range m.Overrides {
+			if ov.IsLocal() {
+				localKeys = append(localKeys, k)
+			} else {
+				regKeys = append(regKeys, k)
+			}
+		}
+		sort.Strings(localKeys)
+		sort.Strings(regKeys)
+		if len(localKeys) > 0 {
+			r.gate("PUB028", fmt.Sprintf("package manifest declares local/git [overrides] (%s) — remove local overrides before publishing (not reproducible for consumers)", strings.Join(localKeys, ", ")))
+		} else {
+			r.badge("PUB028", "warn", fmt.Sprintf("package manifest declares [overrides] (%s) — dependency [overrides] are ignored by downstream consumers", strings.Join(regKeys, ", ")))
+		}
+	}
+
 	// contracts (server)
 	r.Contracts = ContractsSection{Source: SourceServer, Error: in.VerifyErr}
 	if in.Verify != nil {

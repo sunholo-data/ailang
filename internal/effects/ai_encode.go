@@ -67,8 +67,59 @@ func makeOkMediaCallResult(resp *ai.Response) eval.Value {
 	}
 }
 
+// encodeStreamEvent converts a Go ai.StreamChunk variant into the matching
+// AILANG `AIStreamEvent` ADT (M-AI-PROVIDER-SURFACE-V1-2, #2601). Preserves
+// legacy encodeStreamChunk / StreamChunk untouched for backwards compatibility.
+//
+//	ai.StreamContentDelta{Text}  → TextDelta(string)
+//	ai.StreamThinkingDelta{Text} → ReasonDelta(string)
+//	ai.StreamUsage{...}          → UsageDetail({input_tokens, output_tokens,
+//	                                           reasoning_tokens,
+//	                                           cache_read_input_tokens,
+//	                                           cache_creation_input_tokens})
+func encodeStreamEvent(chunk ai.StreamChunk) eval.Value {
+	switch c := chunk.(type) {
+	case ai.StreamContentDelta:
+		return &eval.TaggedValue{
+			CtorName: "TextDelta",
+			Fields:   []eval.Value{&eval.StringValue{Value: c.Text}},
+		}
+	case ai.StreamThinkingDelta:
+		return &eval.TaggedValue{
+			CtorName: "ReasonDelta",
+			Fields:   []eval.Value{&eval.StringValue{Value: c.Text}},
+		}
+	case ai.StreamUsage:
+		usageRec := &eval.RecordValue{
+			Fields: map[string]eval.Value{
+				"input_tokens":                &eval.IntValue{Value: c.InputTokens},
+				"output_tokens":               &eval.IntValue{Value: c.OutputTokens},
+				"reasoning_tokens":            &eval.IntValue{Value: c.ReasoningTokens},
+				"cache_read_input_tokens":     &eval.IntValue{Value: c.CacheReadInputTokens},
+				"cache_creation_input_tokens": &eval.IntValue{Value: c.CacheCreationInputTokens},
+			},
+		}
+		return &eval.TaggedValue{
+			CtorName: "UsageDetail",
+			Fields:   []eval.Value{usageRec},
+		}
+	default:
+		return nil
+	}
+}
+
 // makeOkStepResult builds Ok(StepResult record) — for step.
 func makeOkStepResult(resp *ai.Response) eval.Value {
+	return buildOkStepResult(resp, false)
+}
+
+// makeOkStepResultWithUsage builds Ok(StepResultWithUsage record), adding
+// reasoning_tokens (disjoint from output_tokens, #2601).
+func makeOkStepResultWithUsage(resp *ai.Response) eval.Value {
+	return buildOkStepResult(resp, true)
+}
+
+func buildOkStepResult(resp *ai.Response, withReasoning bool) eval.Value {
 	// Build the assistant Message record. Every field of the closed
 	// std/ai.Message type must be present (#572): responses carry no
 	// media input, so media is always the empty list.
@@ -81,17 +132,19 @@ func makeOkStepResult(resp *ai.Response) eval.Value {
 			"media":        &eval.ListValue{Elements: []eval.Value{}},
 		},
 	}
-	stepResult := &eval.RecordValue{
-		Fields: map[string]eval.Value{
-			"message":                     msgRec,
-			"tool_calls":                  encodeToolCalls(resp.ToolCalls),
-			"finish_reason":               &eval.StringValue{Value: resp.FinishReason},
-			"input_tokens":                &eval.IntValue{Value: resp.InputTokens},
-			"output_tokens":               &eval.IntValue{Value: resp.OutputTokens},
-			"cache_read_input_tokens":     &eval.IntValue{Value: resp.CacheReadInputTokens},
-			"cache_creation_input_tokens": &eval.IntValue{Value: resp.CacheCreationInputTokens},
-		},
+	fields := map[string]eval.Value{
+		"message":                     msgRec,
+		"tool_calls":                  encodeToolCalls(resp.ToolCalls),
+		"finish_reason":               &eval.StringValue{Value: resp.FinishReason},
+		"input_tokens":                &eval.IntValue{Value: resp.InputTokens},
+		"output_tokens":               &eval.IntValue{Value: resp.OutputTokens},
+		"cache_read_input_tokens":     &eval.IntValue{Value: resp.CacheReadInputTokens},
+		"cache_creation_input_tokens": &eval.IntValue{Value: resp.CacheCreationInputTokens},
 	}
+	if withReasoning {
+		fields["reasoning_tokens"] = &eval.IntValue{Value: resp.ReasonTokens}
+	}
+	stepResult := &eval.RecordValue{Fields: fields}
 	return &eval.TaggedValue{
 		CtorName: "Ok",
 		Fields:   []eval.Value{stepResult},
