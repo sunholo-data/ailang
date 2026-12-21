@@ -72,6 +72,9 @@ type Policy struct {
 	// path, or "<dir>/**" for a subtree. ".git/**" is always implied in
 	// restricted mode.
 	FSDenyWrite []string `toml:"fs_deny_write"`
+	// FSReadOnly (issue #2590, M1): when true, every mutating FS op (including
+	// tar/zip writes) fails with E_FS_READ_ONLY. Requires "FS" in allowed_caps.
+	FSReadOnly bool `toml:"fs_read_only"`
 }
 
 // DefaultPolicy returns a deny-all policy. This is what an empty file decodes

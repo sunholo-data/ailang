@@ -153,7 +153,13 @@ func (ctx *EffContext) fsCheckMove(path string) error {
 }
 
 func (ctx *EffContext) fsCheckProtection(path string, move bool) error {
-	if ctx == nil || (!ctx.Env.ProtectGitDir && len(ctx.Env.DenyWrite) == 0) {
+	if ctx == nil {
+		return nil
+	}
+	if ctx.Env.FSReadOnly {
+		return ctx.fsReadOnlyError(path)
+	}
+	if !ctx.Env.ProtectGitDir && len(ctx.Env.DenyWrite) == 0 {
 		return nil
 	}
 	prot := fileguard.Protection{GitDir: ctx.Env.ProtectGitDir, DenyWrite: ctx.Env.DenyWrite}
