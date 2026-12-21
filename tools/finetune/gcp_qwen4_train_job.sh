@@ -37,6 +37,7 @@ SPOT_HOURLY_USD="${SPOT_HOURLY_USD:-$(meta_get instance/attributes/spot_hourly_u
 
 MAX_SEQ_LEN="${MAX_SEQ_LEN:-$(meta_get instance/attributes/max_seq_len)}"
 LEARNING_RATE="${LEARNING_RATE:-$(meta_get instance/attributes/learning_rate)}"
+EXPERTS_IMPL="${EXPERTS_IMPL:-$(meta_get instance/attributes/experts_impl)}"
 SKIP_ON_VM_GGUF="${SKIP_ON_VM_GGUF:-$(meta_get instance/attributes/skip_on_vm_gguf)}"
 BASE_MODEL="${BASE_MODEL:-Qwen/Qwen4-35B-A3B}"
 LORA_RANK="${LORA_RANK:-32}"
@@ -44,6 +45,7 @@ LORA_ALPHA="${LORA_ALPHA:-64}"
 NUM_EPOCHS="${NUM_EPOCHS:-1.0}"
 MAX_SEQ_LEN="${MAX_SEQ_LEN:-8192}"
 LEARNING_RATE="${LEARNING_RATE:-5e-5}"
+EXPERTS_IMPL="${EXPERTS_IMPL:-}"
 SKIP_ON_VM_GGUF="${SKIP_ON_VM_GGUF:-1}"
 RUN_ID="${RUN_ID:-qwen4-35b-a3b-v1}"
 SPOT_HOURLY_USD="${SPOT_HOURLY_USD:-5.21}"
@@ -233,6 +235,7 @@ sync_once
   --mode train \
   --bf16-lora \
   --no-routed-expert-lora \
+  ${EXPERTS_IMPL:+--experts-impl "$EXPERTS_IMPL"} \
   --resume-if-exists \
   --base-model "$BASE_MODEL" \
   --dataset "$WORK_DIR/bundle/dataset" \

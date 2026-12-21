@@ -640,7 +640,7 @@ def build_qwen4_gpu_device_map(skel: Any, n_gpus: int) -> dict[str, Any]:
         for child_name, child_mod in lm_mod.named_children():
             full_child = f"{lm_prefix}.{child_name}" if lm_prefix else child_name
             if child_name != "layers":
-                dev: Any = "cpu" if (n_gpus == 2 and child_name == "embed_tokens") else (0 if child_name in ("embed_tokens", "rotary_emb") else max(0, n_gpus - 1))
+                dev: Any = "cpu" if (n_gpus <= 2 and child_name == "embed_tokens") else (0 if child_name in ("embed_tokens", "rotary_emb") else max(0, n_gpus - 1))
                 dmap[full_child] = dev
                 continue
             for idx, layer_mod in enumerate(child_mod):
@@ -667,7 +667,7 @@ def build_qwen4_gpu_device_map(skel: Any, n_gpus: int) -> dict[str, Any]:
         if top_name != "model" and top_name not in dmap:
             # On 2x40GB GPUs, keep frozen lm_head (0.95 GiB + FP32 logit workspace) in CPU RAM;
             # compute_chunked_masked_ce_loss only evaluates it on the ~14.5% active target tokens.
-            dmap[top_name] = "cpu" if (n_gpus == 2 and top_name == "lm_head") else max(0, n_gpus - 1)
+            dmap[top_name] = "cpu" if (n_gpus <= 2 and top_name == "lm_head") else max(0, n_gpus - 1)
     return dmap
 
 
