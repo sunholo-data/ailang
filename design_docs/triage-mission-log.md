@@ -677,3 +677,31 @@ No VERIFIED, no ⚖ action, no comments/labels/closes on items, no approve/rejec
 **Harness share** — One escalation in 20 tagged entries, iteration 55. The last three entries on dev, 61, 63 and 64, refreshed coverage under clause 1. This record also updates clause 3 scoring.
 
 **Next** — Recheck Windows CI, replies to the nine decisions and any new or aging queue items. Check record PR 2849 before using the older charter on dev.
+
+## 105 — 2026-12-20 — Windows routing dispute and coverage referral, contract decision moot [HARNESS] [ADMIN]
+
+**Picked** — The initial core snapshot had 31 issues including the excluded thread and zero PRs. All nine pending cards matched sibling PRs. No open item was changed, held under the action rule, never verified or seven days old. Rechecked all nine cards for aging and check status, three open issue decisions and the oldest issue before its next scheduled check. Skipped 26 recent unchanged issues. Recorded 41 external issue closures. Fleet PR #2857 arrived later and is excluded.
+
+**Reality check** — The previous record #2849 reached dev as a2a5c48d9. No newer triage PR or abandoned work found. Main checkout changes were left alone. No directives or self-notices, with only the predecessor watermark present. The pin matched origin on the skill and all 13 resources. The global gate-3-route.md lagged. Used the pinned recipes. The actual fetched SHA, GitHub snapshots and log controls were verified outside the provider sandbox after its fetch denial.
+
+**Shipped** — [Review evidence and ledger](https://github.com/sunholo-data/ailang/issues/2800#issuecomment-7895883055). Added needs-decision to #1888, #1798 and #2733, plus area:pkg to #2733. Confirmed no other label changed. Acknowledged six matching fleet receipts after checking the landed queue and independent judgments. Left five unmatched receipts and four old delivery failures untouched. No approvals, rejections, merges, closures, sibling writes, code, handoffs or attestations.
+
+**Progress**: Goal unmoved. All 30 eligible issues and nine cards have recent verdicts. None is ready.
+
+**Dev health** — At e0c33572a the [Windows build](https://github.com/sunholo-data/ailang/actions/runs/50686588836/job/156403958150) failed step 9 with eight later skips. Concatenation took 2.696 s against 2 s, first observed over budget at b411b123d, with parent b32c99c46 passing at 1.262 s. The separate test-windows job passed all 17 steps. Both stream latency ceilings remain. SonarCloud measured 78.3% against 80%, first red in the current sequence at 801fd4265 after 23c95727c passed. Fleet ticket ci:sonar-new-code-coverage-dev is open. Checks on the successor were incomplete. Its two fine-tuning documents and tokenizer tool did not affect the reviewed queue.
+
+**Routing evidence** — Gate 1 base=e0c33572adae4efbbba53c69830b22ef75b6f6c4@2026-12-20T22:18:46Z. Gate 4 base=7de37dd72ff7c8c56179290e168c6b128d259ad5@2026-12-20T22:33:43Z. Controller codex:gpt-6.3-astra and native Agent transports (tok: not reported). Native calls lack model selection, so each used its provider recipe. Read-only executor role codex:gpt-6.2-sol used 75,235 card, 105,379 issue, 69,620 coverage and 22,903 Windows tokens plus probes of 6,711, 13,623, 6,711 and 311. Independent evaluator claude:claude-sonnet-5-5 used 45,996 and 45,343 including cache plus probes of 38,057, 38,057 and 38,017. The Windows supplement hit the weekly limit (rc 1). The pi:ollama/minimax-m3:cloud probe returned rc 0 but four 429 errors. The generic wrapper refused pi-role before launch (rc 64). Using the runner’s scoped probe, pi:openrouter/minimax/minimax-m3 used 1,996 probe and 98,094 review tokens. Fenced review and handshake succeeded, rc 0. Metered=$0.01933494. No inner loop or dev push.
+
+**Ruled out** — The Windows timing failure differs from the earlier stream test. No causal attribution. The terminal UI transcript reader in Packages 0.3.1 now accepts both number forms. Key bindings, character width and structured color remain open. The verifier proposed P1 and Sonnet disputed urgency. The RapidOCR range is distinct, but the judge declined to prefer B. The verifier preferred a product referral for Windows. MiniMax favored Fleet diagnosis of timing variation. No tie broken.
+
+**Shadow** — Appended 13 verdicts and 41 external outcomes with all 2,885 prior rows intact. Over 14 days 36 of 59 settled predictions agreed, including seven of seven issue closures, six of 19 VERIFIED and 23 of 33 NEEDS-FIX. The evidence table lists all disagreements. No coordinator outcome inferred.
+
+**Orphans and stalls** — Seven cards over 48 hours. Three mergeable heads lacked checks, one conflicted without checks and five had failures. One missing approval record. The landed dry run found zero eligible and skipped one already approved task.
+
+**Decisions** — D-TRIAGE-127 moot after external closure of #2337. All eight contract constraint regression cases passed locally. D-TRIAGE-134 and D-TRIAGE-135 hold the two new choices. Ten open rows, no bundled decisions. D-TRIAGE-128 has matching hash evidence. No operator answer inferred.
+
+**Retro** — Check current package source before assigning priority from a design. Inspect the provider result even on a successful probe exit. No new sprint retros, skill edits or routing policy changes.
+
+**Harness share** — Two of 20 tagged entries, iterations 55 and 105, both escalations. Last three entries on dev, 64, 103 and 104, refreshed clause 1. This iteration updates clauses 1 and 3.
+
+**Next** — Recheck Windows and coverage, operator replies, aging verdicts and the pending record. An attended merge is required by this run’s explicit no-merge instruction.

@@ -1,10 +1,9 @@
 # Triage dashboard · 20 December 2026
 
-Level 1 · iteration 104 · release v1.1.0 · [Current thread](https://github.com/sunholo-data/ailang/issues/2800) · [Review evidence](https://github.com/sunholo-data/ailang/issues/2800#issuecomment-7884817766)
+Level 1 · iteration 105 · latest release v1.1.0 · [Current thread](https://github.com/sunholo-data/ailang/issues/2800) · [Evidence and outcomes](https://github.com/sunholo-data/ailang/issues/2800#issuecomment-7895883055)
 
-- [Windows CI failed](https://github.com/sunholo-data/ailang/actions/runs/50578380099/job/156065904937) at 9fad89efd. The stream test measured 716.4 ms against 200 ms. The [existing design](planned/v1_1_0/m-windows-first-chunk-latency-flake.md) covers the failure. Implementation is pending.
-- Of 72 core issues, 71 have verdicts under seven days old and one is our thread. Both core PRs are mission records or sibling work. All nine pending cards have sibling PRs. Six exceed 48 hours and none has green checks. One separate approval record is missing.
-- Nine decisions await Mark in [record PR 2849](https://github.com/sunholo-data/ailang/pull/2849). Keep Packages 215 for validation. Its proposed Firestore hash matches current source. For Parse 232 prefer D-TRIAGE-131 B because the version constraint remains absent on main.
-- The independent judge concurred on ten queue items. Predictions matched 36 of 59 settled outcomes in 14 days. No approvals, rejections, merges or attestations.
-- Next, check Windows CI, replies, changed heads and aging issues. Hold fleet acknowledgements until this record reaches dev.
-- The driver checks every 12 hours. Codex verified and Sonnet judged on subscription lanes. Metered spend was $0.
+- At e0c33572a the Windows build failed on concatenation timing. The separate Windows CI job passed. Fleet received the SonarCloud coverage failure. Checks on successor 7de37dd72 were pending at review.
+- All 30 eligible issues and nine pending cards have recent verdicts. Seven cards are older than 48 hours. None has passing checks. One separate approval record is missing.
+- Ten decisions await Mark. D-TRIAGE-127 is moot after the external closure of #2337. D-TRIAGE-134 covers terminal UI priority and D-TRIAGE-135 covers Windows investigation ownership. Preserve both RapidOCR options.
+- Next, check the two failures, replies, oldest verdicts and the iteration 105 record PR. Its merge is reserved for attended review under this run’s instructions.
+- The driver checks every 12 hours. OpenAI verified, Anthropic judged the queue and MiniMax judged the Windows follow-up. Metered spend was $0.01933494 of $1. Anthropic and Ollama reported weekly limits.
