@@ -65,8 +65,8 @@ func TestCgroupLimitMissingIsNoLimitNotError(t *testing.T) {
 
 func TestResolveMemoryLimitPrecedence(t *testing.T) {
 	root := fakeCgroup(t, map[string]string{"memory.max": "1000000000\n"})
-	cgroupRootForTest = root
-	t.Cleanup(func() { cgroupRootForTest = "" })
+	setCgroupRootForTest(root)
+	t.Cleanup(func() { setCgroupRootForTest("") })
 
 	// Nothing asked: nothing applied.
 	t.Setenv("AILANG_MEMLIMIT", "")

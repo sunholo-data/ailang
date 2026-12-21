@@ -3,9 +3,9 @@ paths:
   - "internal/ops/server/**"
   - "internal/ops/observatory/**"
   - "internal/ops/daemon/**"
-  - "cmd/ailang/server.go"
-  - "cmd/ailang/observatory*.go"
-  - "cmd/ailang/dashboard.go"
+  - "internal/ops/cli/server.go"
+  - "internal/ops/cli/observatory*.go"
+  - "internal/ops/cli/dashboard.go"
 ---
 
 # Deployed Endpoints

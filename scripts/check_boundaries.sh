@@ -67,7 +67,7 @@ TOOLING_TOP_DIRS=(scripts tools tests examples std)
 # M-PLATFORM-SPLIT M3: the 30 Internal-tier and message-plane packages live
 # under the single `ops` directory (internal/ops/).
 SHARED_PKGS=(
-  ai auth bytecode check cihygiene config dashboard_transforms diag display
+  ai auth bytecode check cihygiene clikit config dashboard_transforms diag display
   docsearch dtree embedder embedprefix errors fileguard format fsyncdir gen
   gitexec gitutil httpjson importhint linked loader lsp manifest mapval mathx
   mcp_client mcpcheck modelreg ops pcoll pkg pkgmsg planning platform policy

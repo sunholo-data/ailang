@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -246,21 +245,8 @@ func findAffectedWorkspaces(pkgName string) []string {
 	return nil
 }
 
-// msgStoreMode says what a package command does when confinement forbids the
-// store: a write (publish, notify-upgrade) refuses; a best-effort read
-// (lock's silent-ratchet check) is skipped, and the caller says so (D7).
-type msgStoreMode int
-
-const (
-	msgStoreWrite msgStoreMode = iota
-	msgStoreBestEffort
-)
-
-// errSkippedConfined is a best-effort open declined under confinement.
-var errSkippedConfined = errors.New("messaging store skipped (confined)")
-
 // Ops-registered package messaging hooks (M-PLATFORM-SPLIT S8).
-// Wired by cmd/ailang/ops_pkg_hooks.go in default builds; nil in -tags ailang_lang.
+// Wired by cmd/ailang/ops_default.go in default builds; nil in -tags ailang_lang.
 var (
 	pkgEmitPublishMessagesHook func(manifest *pkg.PackageManifest, cwd, contentHash, interfaceHash string, signatures []string)
 	pkgSendUpgradeEnvelopeHook func(env *pkgmsg.PackageMessageEnvelope) error
