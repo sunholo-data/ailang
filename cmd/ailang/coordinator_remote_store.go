@@ -9,10 +9,10 @@ import (
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/coordinator"
-	"github.com/sunholo-data/ailang/internal/messaging"
-	"github.com/sunholo-data/ailang/internal/observatory"
-	"github.com/sunholo-data/ailang/internal/storage"
+	"github.com/sunholo-data/ailang/internal/ops/coordinator"
+	"github.com/sunholo-data/ailang/internal/ops/messaging"
+	"github.com/sunholo-data/ailang/internal/ops/observatory"
+	"github.com/sunholo-data/ailang/internal/ops/storage"
 )
 
 // Opening the coordinator store the CLI should actually act on

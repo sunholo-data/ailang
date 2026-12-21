@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/coordinator"
-	"github.com/sunholo-data/ailang/internal/storage"
+	"github.com/sunholo-data/ailang/internal/ops/coordinator"
+	"github.com/sunholo-data/ailang/internal/ops/storage"
 )
 
 // The approvals path must read the registry of the plane the TASK is on.

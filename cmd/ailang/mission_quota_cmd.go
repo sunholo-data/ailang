@@ -19,7 +19,7 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/mission"
+	"github.com/sunholo-data/ailang/internal/ops/mission"
 )
 
 func missionQuota(args []string) error {

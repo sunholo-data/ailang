@@ -16,8 +16,8 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/sunholo-data/ailang/internal/mission/activation"
-	"github.com/sunholo-data/ailang/internal/mission/iteration"
+	"github.com/sunholo-data/ailang/internal/ops/mission/activation"
+	"github.com/sunholo-data/ailang/internal/ops/mission/iteration"
 	"github.com/sunholo-data/ailang/internal/statedir"
 )
 

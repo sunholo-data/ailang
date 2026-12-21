@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/mission"
-	"github.com/sunholo-data/ailang/internal/mission/quorum"
+	"github.com/sunholo-data/ailang/internal/ops/mission"
+	"github.com/sunholo-data/ailang/internal/ops/mission/quorum"
 )
 
 // runDesignQuorum implements `ailang design-quorum` (M-MISSION-FLEET-AB Phase B2):

@@ -7,7 +7,7 @@ import (
 	"fmt"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	fsstore "github.com/sunholo-data/ailang/internal/storage/firestore"
+	fsstore "github.com/sunholo-data/ailang/internal/ops/storage/firestore"
 )
 
 // directiveReader is the read half of fsstore.TaskDirectiveStore — the seam

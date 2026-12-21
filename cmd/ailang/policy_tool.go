@@ -9,7 +9,7 @@ import (
 	"os"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/policytool"
+	"github.com/sunholo-data/ailang/internal/ops/policytool"
 )
 
 // policyToolCommand is the local tool endpoint of the ailang_only lane

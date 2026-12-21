@@ -9,7 +9,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/coordinator"
+	"github.com/sunholo-data/ailang/internal/ops/coordinator"
 )
 
 // A task can be stuck in pending_approval with NO approval record, and the

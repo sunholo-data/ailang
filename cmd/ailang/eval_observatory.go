@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/observatory"
+	"github.com/sunholo-data/ailang/internal/ops/observatory"
 )
 
 // createEvalTask creates a Task in Observatory for this eval run.

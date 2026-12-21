@@ -9,8 +9,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/sunholo-data/ailang/internal/apiserver"
-	"github.com/sunholo-data/ailang/internal/feedback"
-	"github.com/sunholo-data/ailang/internal/observatory"
+	"github.com/sunholo-data/ailang/internal/ops/feedback"
+	"github.com/sunholo-data/ailang/internal/ops/observatory"
 )
 
 func init() {

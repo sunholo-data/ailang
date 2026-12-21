@@ -11,8 +11,8 @@ import (
 	"testing"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/coordinator"
-	"github.com/sunholo-data/ailang/internal/executor"
+	"github.com/sunholo-data/ailang/internal/ops/coordinator"
+	"github.com/sunholo-data/ailang/internal/ops/executor"
 )
 
 // D-FLEET-23 (3), measured at fleet iteration 49; arm A09 of

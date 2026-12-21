@@ -11,10 +11,10 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/executor"
 	"github.com/sunholo-data/ailang/internal/gitexec"
-	"github.com/sunholo-data/ailang/internal/messaging"
-	"github.com/sunholo-data/ailang/internal/pubsub"
+	"github.com/sunholo-data/ailang/internal/ops/executor"
+	"github.com/sunholo-data/ailang/internal/ops/messaging"
+	"github.com/sunholo-data/ailang/internal/ops/pubsub"
 )
 
 // runtimePluginRoot is where execute-job clones a per-task plugin repo. It must

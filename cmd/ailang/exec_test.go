@@ -7,12 +7,12 @@ import (
 	"os"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/executor"
+	"github.com/sunholo-data/ailang/internal/ops/executor"
 	"github.com/sunholo-data/ailang/internal/testutil"
 	// Blank-imported so the managed_agents executor registers itself in the
 	// global factory (mirrors the blank import in exec.go). Required for
 	// TestResolveAgenticExecutorNameReachable below.
-	_ "github.com/sunholo-data/ailang/internal/executor/managed_agents"
+	_ "github.com/sunholo-data/ailang/internal/ops/executor/managed_agents"
 )
 
 // TestResolveAgenticExecutorName verifies the CLI-provider → executor-registry

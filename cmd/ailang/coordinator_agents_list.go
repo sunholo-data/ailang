@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/sunholo-data/ailang/internal/coordinator"
+	"github.com/sunholo-data/ailang/internal/ops/coordinator"
 )
 
 // `ailang coordinator agents [<id>]` — what is ACTUALLY registered on the live

@@ -11,10 +11,10 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/messaging"
+	"github.com/sunholo-data/ailang/internal/ops/messaging"
+	"github.com/sunholo-data/ailang/internal/ops/pubsub"
 	"github.com/sunholo-data/ailang/internal/pkg"
 	"github.com/sunholo-data/ailang/internal/pkgmsg"
-	"github.com/sunholo-data/ailang/internal/pubsub"
 )
 
 func init() {

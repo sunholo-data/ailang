@@ -20,7 +20,7 @@ mkfixture() {
   mkdir -p "$d"
   printf 'module github.com/sunholo-data/ailang\n\ngo 1.24\n' > "$d/go.mod"
   local pkg
-  for pkg in parser types eval core elaborate effects builtins lexer ast pipeline runtime link iface server coordinator observatory messaging embed apiserver; do
+  for pkg in parser types eval core elaborate effects builtins lexer ast pipeline runtime link iface ops/server ops/coordinator ops/observatory ops/messaging embed apiserver; do
     mkdir -p "$d/internal/$pkg"
   done
   mkdir -p "$d/cmd" "$d/serveapi"
@@ -40,7 +40,7 @@ OUT="$(cat "$TMP_DIR/out")"
 
 # S2: CORE imports DASHBOARD -> rc=1.
 F="$TMP_DIR/s2"; mkfixture "$F"
-printf 'package parser\nimport _ "github.com/sunholo-data/ailang/internal/server"\n' > "$F/internal/parser/bad.go"
+printf 'package parser\nimport _ "github.com/sunholo-data/ailang/internal/ops/server"\n' > "$F/internal/parser/bad.go"
 run_gate "$F"
 [ "$RC" -eq 1 ] && printf '%s' "$OUT" | grep -q 'BOUNDARY VIOLATION' && pass "S2 CORE->DASHBOARD fails" || fail "S2 rc=$RC: $OUT"
 
@@ -58,13 +58,13 @@ run_gate "$F"
 
 # S4: DASHBOARD imports internal/parser directly -> rc=1 (Rule 2 unchanged).
 F="$TMP_DIR/s4"; mkfixture "$F"
-printf 'package server\nimport _ "github.com/sunholo-data/ailang/internal/parser"\n' > "$F/internal/server/bad.go"
+printf 'package server\nimport _ "github.com/sunholo-data/ailang/internal/parser"\n' > "$F/internal/ops/server/bad.go"
 run_gate "$F"
 [ "$RC" -eq 1 ] && printf '%s' "$OUT" | grep -q 'BOUNDARY VIOLATION' && pass "S4 DASHBOARD->parser fails" || fail "S4 rc=$RC: $OUT"
 
 # S5: DASHBOARD imports internal/embed -> rc=0 (bridge sanctioned).
 F="$TMP_DIR/s5"; mkfixture "$F"
-printf 'package server\nimport _ "github.com/sunholo-data/ailang/internal/embed"\n' > "$F/internal/server/ok.go"
+printf 'package server\nimport _ "github.com/sunholo-data/ailang/internal/embed"\n' > "$F/internal/ops/server/ok.go"
 run_gate "$F"
 [ "$RC" -eq 0 ] && pass "S5 DASHBOARD->embed passes" || fail "S5 rc=$RC: $OUT"
 

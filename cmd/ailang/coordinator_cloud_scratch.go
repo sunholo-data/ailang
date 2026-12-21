@@ -9,8 +9,8 @@ import (
 	"os/exec"
 	"strings"
 
-	"github.com/sunholo-data/ailang/internal/coordinator"
 	"github.com/sunholo-data/ailang/internal/gitexec"
+	"github.com/sunholo-data/ailang/internal/ops/coordinator"
 )
 
 // ScratchDir is the one directory an agent may use for probe/scratch programs

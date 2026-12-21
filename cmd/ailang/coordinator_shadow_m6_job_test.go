@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/coordinator"
-	"github.com/sunholo-data/ailang/internal/policytool"
+	"github.com/sunholo-data/ailang/internal/ops/coordinator"
+	"github.com/sunholo-data/ailang/internal/ops/policytool"
 )
 
 // pushCommit makes the "merged PR": a commit on the remote with these edits,

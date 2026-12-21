@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/storage"
+	"github.com/sunholo-data/ailang/internal/ops/storage"
 	"github.com/sunholo-data/ailang/internal/testutil"
 )
 

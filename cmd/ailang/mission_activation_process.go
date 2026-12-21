@@ -15,9 +15,9 @@ import (
 	"time"
 
 	"github.com/BurntSushi/toml"
-	"github.com/sunholo-data/ailang/internal/coordinator"
-	"github.com/sunholo-data/ailang/internal/mission/activation"
-	"github.com/sunholo-data/ailang/internal/mission/iteration"
+	"github.com/sunholo-data/ailang/internal/ops/coordinator"
+	"github.com/sunholo-data/ailang/internal/ops/mission/activation"
+	"github.com/sunholo-data/ailang/internal/ops/mission/iteration"
 )
 
 const activationCheckTimeout = 15 * time.Second

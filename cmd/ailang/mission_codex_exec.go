@@ -14,9 +14,9 @@ import (
 	"syscall"
 
 	"github.com/BurntSushi/toml"
-	"github.com/sunholo-data/ailang/internal/executor"
-	"github.com/sunholo-data/ailang/internal/executor/codex"
-	"github.com/sunholo-data/ailang/internal/mission/quorum"
+	"github.com/sunholo-data/ailang/internal/ops/executor"
+	"github.com/sunholo-data/ailang/internal/ops/executor/codex"
+	"github.com/sunholo-data/ailang/internal/ops/mission/quorum"
 )
 
 // missionCodexExec uses one managed auth owner. It deliberately never falls back

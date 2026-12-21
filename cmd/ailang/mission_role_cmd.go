@@ -13,10 +13,10 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/sunholo-data/ailang/internal/executor"
-	"github.com/sunholo-data/ailang/internal/mission"
-	"github.com/sunholo-data/ailang/internal/mission/dispatch"
 	"github.com/sunholo-data/ailang/internal/modelreg"
+	"github.com/sunholo-data/ailang/internal/ops/executor"
+	"github.com/sunholo-data/ailang/internal/ops/mission"
+	"github.com/sunholo-data/ailang/internal/ops/mission/dispatch"
 )
 
 func missionRoleRun(args []string) error {

@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/sunholo-data/ailang/internal/mission/dispatch"
+	"github.com/sunholo-data/ailang/internal/ops/mission/dispatch"
 )
 
 // Journals have random names, so scan a bounded directory and accept only progress

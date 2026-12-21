@@ -78,7 +78,7 @@ except (OSError, UnicodeError, IndexError):
     sys.exit(1)
 PY
 }
-if ! go_minutes=$(read_idle_minutes "$root/internal/executor/agy/agy.go") || ! [[ $go_minutes =~ ^[1-9][0-9]*$ ]]; then
+if ! go_minutes=$(read_idle_minutes "$root/internal/ops/executor/agy/agy.go") || ! [[ $go_minutes =~ ^[1-9][0-9]*$ ]]; then
   echo 'INSTRUMENT FAILURE D24: cannot read unique agy idle default' >&2
   exit 2
 fi

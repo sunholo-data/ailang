@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	storefs "github.com/sunholo-data/ailang/internal/storage/firestore"
+	storefs "github.com/sunholo-data/ailang/internal/ops/storage/firestore"
 )
 
 // `ailang mission quota --allow <bucket> --for <d>` lifts a cloud plane's admission ration

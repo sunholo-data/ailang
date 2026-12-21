@@ -18,9 +18,9 @@ import (
 	"cloud.google.com/go/secretmanager/apiv1/secretmanagerpb"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/credentiallease"
-	"github.com/sunholo-data/ailang/internal/executor"
-	storefs "github.com/sunholo-data/ailang/internal/storage/firestore"
+	"github.com/sunholo-data/ailang/internal/ops/credentiallease"
+	"github.com/sunholo-data/ailang/internal/ops/executor"
+	storefs "github.com/sunholo-data/ailang/internal/ops/storage/firestore"
 )
 
 // Rotating subscription credentials on the cloud plane.

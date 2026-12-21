@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sunholo-data/ailang/internal/ops/policytool"
 	"github.com/sunholo-data/ailang/internal/pkg"
-	"github.com/sunholo-data/ailang/internal/policytool"
 	"github.com/sunholo-data/ailang/internal/testutil"
 )
 

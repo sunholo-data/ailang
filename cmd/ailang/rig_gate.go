@@ -17,8 +17,8 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/riggate"
-	"github.com/sunholo-data/ailang/internal/riglock"
+	"github.com/sunholo-data/ailang/internal/ops/riggate"
+	"github.com/sunholo-data/ailang/internal/ops/riglock"
 )
 
 // rigGateCommand runs the rig GPU admission gateway (M-RIG-GPU-ADMISSION-GATEWAY):

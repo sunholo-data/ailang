@@ -82,7 +82,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/eval_harness"
+	"github.com/sunholo-data/ailang/internal/ops/eval_harness"
 )
 
 const openRouterModelsURL = "https://openrouter.ai/api/v1/models"

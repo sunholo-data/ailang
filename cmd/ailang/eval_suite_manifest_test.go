@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/eval_harness"
+	"github.com/sunholo-data/ailang/internal/ops/eval_harness"
 )
 
 // baseManifestParams is a representative frozen-cohort configuration. Tests

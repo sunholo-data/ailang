@@ -29,8 +29,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/sunholo-data/ailang/internal/coordinator"
-	"github.com/sunholo-data/ailang/internal/storage"
+	"github.com/sunholo-data/ailang/internal/ops/coordinator"
+	"github.com/sunholo-data/ailang/internal/ops/storage"
 )
 
 // inboxGuardVerdict is the decision, separated from the I/O so it is testable.

@@ -15,9 +15,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/eval_harness"
-	"github.com/sunholo-data/ailang/internal/messaging"
-	"github.com/sunholo-data/ailang/internal/riglock"
+	"github.com/sunholo-data/ailang/internal/ops/eval_harness"
+	"github.com/sunholo-data/ailang/internal/ops/messaging"
+	"github.com/sunholo-data/ailang/internal/ops/riglock"
 	"github.com/sunholo-data/ailang/internal/version"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"

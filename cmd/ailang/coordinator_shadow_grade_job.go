@@ -15,11 +15,11 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/coordinator"
-	"github.com/sunholo-data/ailang/internal/executor"
 	"github.com/sunholo-data/ailang/internal/gitexec"
-	"github.com/sunholo-data/ailang/internal/policytool"
-	fsstore "github.com/sunholo-data/ailang/internal/storage/firestore"
+	"github.com/sunholo-data/ailang/internal/ops/coordinator"
+	"github.com/sunholo-data/ailang/internal/ops/executor"
+	"github.com/sunholo-data/ailang/internal/ops/policytool"
+	fsstore "github.com/sunholo-data/ailang/internal/ops/storage/firestore"
 )
 
 // The shadow grade job (M-AILANG-LANE-EXECUTOR-SHADOW M5, design layer 1):

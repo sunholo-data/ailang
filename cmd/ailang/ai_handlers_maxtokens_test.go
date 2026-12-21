@@ -5,7 +5,7 @@ package main
 import (
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/eval_harness"
+	"github.com/sunholo-data/ailang/internal/ops/eval_harness"
 )
 
 // A harness passes --ai a wire name ("openrouter/deepseek/deepseek-v4-flash-0731")

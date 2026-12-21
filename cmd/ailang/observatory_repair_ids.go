@@ -9,7 +9,7 @@ import (
 	"os"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	fsstore "github.com/sunholo-data/ailang/internal/storage/firestore"
+	fsstore "github.com/sunholo-data/ailang/internal/ops/storage/firestore"
 )
 
 // `ailang observatory repair-ids` — repair trace/span IDs corrupted by the

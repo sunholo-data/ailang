@@ -6,7 +6,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/sunholo-data/ailang/internal/coordinator"
+	"github.com/sunholo-data/ailang/internal/ops/coordinator"
 )
 
 // checkRegistryCanDispatch refuses an approval whose handoffs this process could

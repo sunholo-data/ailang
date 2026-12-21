@@ -11,10 +11,10 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/coordinator"
 	"github.com/sunholo-data/ailang/internal/gitexec"
-	"github.com/sunholo-data/ailang/internal/mission/policy"
-	"github.com/sunholo-data/ailang/internal/pubsub"
+	"github.com/sunholo-data/ailang/internal/ops/coordinator"
+	"github.com/sunholo-data/ailang/internal/ops/mission/policy"
+	"github.com/sunholo-data/ailang/internal/ops/pubsub"
 )
 
 // The job wrapper's write intents (M-COUNTING-HOUSE-DISCIPLINE M4).

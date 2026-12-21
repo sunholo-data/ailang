@@ -3,8 +3,8 @@
 package main
 
 import (
-	"github.com/sunholo-data/ailang/internal/executor"
-	"github.com/sunholo-data/ailang/internal/pubsub"
+	"github.com/sunholo-data/ailang/internal/ops/executor"
+	"github.com/sunholo-data/ailang/internal/ops/pubsub"
 )
 
 // buildCloudCompletion preserves input evidence on success and failure, including

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/mission/dispatch"
+	"github.com/sunholo-data/ailang/internal/ops/mission/dispatch"
 )
 
 func TestIterationReceiptProgressCrashAndTruncatedTail(t *testing.T) {

@@ -22,7 +22,7 @@ import (
 // test covers. It stays afterwards because it names WHY, and a build error
 // alone does not.
 func TestModelregIsALeaf(t *testing.T) {
-	const forbidden = "github.com/sunholo-data/ailang/internal/executor"
+	const forbidden = "github.com/sunholo-data/ailang/internal/ops/executor"
 
 	out, err := exec.Command("go", "list", "-deps", ".").Output()
 	if err != nil {

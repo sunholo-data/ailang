@@ -13,10 +13,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/claudegateway"
-	"github.com/sunholo-data/ailang/internal/creditbudget"
 	"github.com/sunholo-data/ailang/internal/modelreg"
-	fsstore "github.com/sunholo-data/ailang/internal/storage/firestore"
+	"github.com/sunholo-data/ailang/internal/ops/claudegateway"
+	"github.com/sunholo-data/ailang/internal/ops/creditbudget"
+	fsstore "github.com/sunholo-data/ailang/internal/ops/storage/firestore"
 	"google.golang.org/api/idtoken"
 )
 

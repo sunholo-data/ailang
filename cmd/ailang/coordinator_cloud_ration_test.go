@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/mission"
-	storefs "github.com/sunholo-data/ailang/internal/storage/firestore"
+	"github.com/sunholo-data/ailang/internal/ops/mission"
+	storefs "github.com/sunholo-data/ailang/internal/ops/storage/firestore"
 )
 
 // noOverride stubs the Firestore override read: none is set.

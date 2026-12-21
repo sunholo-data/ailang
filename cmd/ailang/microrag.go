@@ -15,7 +15,7 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/builtins"
 	"github.com/sunholo-data/ailang/internal/effects"
-	"github.com/sunholo-data/ailang/internal/microrag"
+	"github.com/sunholo-data/ailang/internal/ops/microrag"
 	"github.com/sunholo-data/ailang/internal/prompt"
 )
 

@@ -8,9 +8,9 @@ import (
 	"os"
 	"strings"
 
-	"github.com/sunholo-data/ailang/internal/coordinator"
 	"github.com/sunholo-data/ailang/internal/gitexec"
-	"github.com/sunholo-data/ailang/internal/pubsub"
+	"github.com/sunholo-data/ailang/internal/ops/coordinator"
+	"github.com/sunholo-data/ailang/internal/ops/pubsub"
 )
 
 // Approval evidence produced by the executor (M-COMPLETION-PATH-PARITY M3).

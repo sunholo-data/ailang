@@ -5,7 +5,7 @@ package main
 import (
 	"fmt"
 
-	"github.com/sunholo-data/ailang/internal/browser/auth"
+	"github.com/sunholo-data/ailang/internal/ops/browser/auth"
 )
 
 func validateBrowserEvalFlags(agent bool, provider, profile string) error {

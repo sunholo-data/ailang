@@ -22,8 +22,8 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/executor"
-	_ "github.com/sunholo-data/ailang/internal/executor/motoko" // init() registration
+	"github.com/sunholo-data/ailang/internal/ops/executor"
+	_ "github.com/sunholo-data/ailang/internal/ops/executor/motoko" // init() registration
 )
 
 func main() {

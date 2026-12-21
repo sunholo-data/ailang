@@ -20,8 +20,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/sunholo-data/ailang/internal/coordinator"
-	"github.com/sunholo-data/ailang/internal/messaging"
+	"github.com/sunholo-data/ailang/internal/ops/coordinator"
+	"github.com/sunholo-data/ailang/internal/ops/messaging"
 )
 
 func coordinatorPending(args []string) error {

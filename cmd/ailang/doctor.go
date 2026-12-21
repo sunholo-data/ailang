@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/builtins"
-	"github.com/sunholo-data/ailang/internal/executor"
-	_ "github.com/sunholo-data/ailang/internal/executor/managed_agents"
+	"github.com/sunholo-data/ailang/internal/ops/executor"
+	_ "github.com/sunholo-data/ailang/internal/ops/executor/managed_agents"
 )
 
 // runDoctor implements `ailang doctor <subcommand>` commands.

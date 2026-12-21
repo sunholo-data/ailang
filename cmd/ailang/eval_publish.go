@@ -26,7 +26,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/eval_harness"
+	"github.com/sunholo-data/ailang/internal/ops/eval_harness"
 )
 
 // runEvalPublish implements `ailang eval-publish <release-tag> [flags]`.

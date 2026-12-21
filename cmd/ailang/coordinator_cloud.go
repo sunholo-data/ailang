@@ -6,7 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/sunholo-data/ailang/internal/coordinator"
+	"github.com/sunholo-data/ailang/internal/ops/coordinator"
 	"os"
 	"os/signal"
 	"strings"
@@ -15,12 +15,12 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/executor"
+	"github.com/sunholo-data/ailang/internal/ops/executor"
 	// Import to trigger init() registration — same as local coordinator (provider_executor.go)
-	_ "github.com/sunholo-data/ailang/internal/executor/claude"
-	_ "github.com/sunholo-data/ailang/internal/executor/managed_agents"
+	_ "github.com/sunholo-data/ailang/internal/ops/executor/claude"
+	_ "github.com/sunholo-data/ailang/internal/ops/executor/managed_agents"
+	"github.com/sunholo-data/ailang/internal/ops/pubsub"
 	"github.com/sunholo-data/ailang/internal/proctree"
-	"github.com/sunholo-data/ailang/internal/pubsub"
 )
 
 // coordinatorExecuteJob is the entry point for Cloud Run Jobs.

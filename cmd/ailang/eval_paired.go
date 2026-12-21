@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/eval_analysis"
-	"github.com/sunholo-data/ailang/internal/eval_harness"
 	"github.com/sunholo-data/ailang/internal/modelreg"
+	"github.com/sunholo-data/ailang/internal/ops/eval_analysis"
+	"github.com/sunholo-data/ailang/internal/ops/eval_harness"
 )
 
 // runEvalPaired emits a PAIRED comparison of two A/B arms as JSON.

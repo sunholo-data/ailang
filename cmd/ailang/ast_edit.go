@@ -8,7 +8,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/sunholo-data/ailang/internal/astedit"
+	"github.com/sunholo-data/ailang/internal/ops/astedit"
 )
 
 // runAstEdit implements `ailang ast-edit replace --file <f> --decl <name> [--new <txt>] [--in-place]`.

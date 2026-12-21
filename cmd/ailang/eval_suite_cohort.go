@@ -19,7 +19,7 @@ import (
 	"os"
 	"regexp"
 
-	"github.com/sunholo-data/ailang/internal/observatory"
+	"github.com/sunholo-data/ailang/internal/ops/observatory"
 )
 
 // flagWasSet reports whether a flag was EXPLICITLY passed, distinguishing

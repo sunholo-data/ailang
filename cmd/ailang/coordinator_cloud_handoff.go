@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/executor"
+	"github.com/sunholo-data/ailang/internal/ops/executor"
 )
 
 // A clean end to a capped run (M-COUNTING-HOUSE-DISCIPLINE W6, M8).

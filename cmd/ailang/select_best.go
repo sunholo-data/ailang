@@ -8,8 +8,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/astedit"
-	"github.com/sunholo-data/ailang/internal/bestof"
+	"github.com/sunholo-data/ailang/internal/ops/astedit"
+	"github.com/sunholo-data/ailang/internal/ops/bestof"
 )
 
 // runSelectBest implements `ailang select-best [flags] <c1.ail> <c2.ail> ...`.
