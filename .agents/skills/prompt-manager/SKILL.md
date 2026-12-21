@@ -90,8 +90,8 @@ ailang prompt | grep -A 20 "Quick Reference"
 
 **Implementation**:
 - Syntax loader: `internal/prompt/loader.go` (reads from `prompts/versions.json`)
-- Devtools loader: `internal/devtoolsprompt/loader.go` (reads from `prompts/devtools/versions.json`)
-- Agent loader: `internal/agentprompt/loader.go` (reads from `prompts/agent/versions.json`)
+- Devtools loader: `internal/prompt/loader.go` (reads from `prompts/devtools/versions.json`)
+- Agent loader: `internal/prompt/loader.go` (reads from `prompts/agent/versions.json`)
 - CLI: `cmd/ailang/prompt.go`, `cmd/ailang/devtools_prompt.go`, `cmd/ailang/agent_prompt.go`
 - All three share the same embedded FS (`//go:embed all:prompts` in main.go)
 - Eval harness uses `internal/prompt` package for syntax prompts
@@ -144,12 +144,6 @@ Creates versioned prompt file, computes hash, updates versions.json
 ```
 Recomputes SHA256 after edits
 
-### Verify Accuracy
-```bash
-.claude/skills/eval-analyzer/scripts/verify_prompt_accuracy.sh <version>
-```
-Catches prompt-code mismatches, false limitations
-
 ### Check Examples Coverage
 ```bash
 .claude/skills/prompt-manager/scripts/check_examples_coverage.sh <version>
@@ -191,13 +185,13 @@ Top sections by size:
 ```
 
 **High-ROI optimization areas identified by script:**
-- 60 code blocks → consolidate to 5-10 comprehensive examples
+- 60 code blocks → merge near-duplicates, keep at least 40
 - 0 tables → convert builtin/syntax docs to tables
 - Large sections → link details to external docs
 
 ### 2. Create Optimized Version
 ```bash
-.claude/skills/prompt-manager/scripts/create_prompt_version.sh v0.3.17 v0.3.16 "Optimize for conciseness (-50% tokens)"
+.claude/skills/prompt-manager/scripts/create_prompt_version.sh v0.3.17 v0.3.16 "Optimize for conciseness (-15% tokens)"
 ```
 
 ### 3. Apply Optimization Strategies
@@ -209,36 +203,31 @@ Top sections by size:
 - Progressive disclosure patterns
 
 **Key techniques:**
-1. **Replace prose with tables** - Builtin functions, syntax rules
-2. **Consolidate examples** - 8 comprehensive > 24 scattered
-3. **Link to docs** - Type system details → docs/guides/types.md
+1. **Tables for reference data** - Builtin functions; keep prose for syntax rules
+2. **Consolidate examples** - Merge near-duplicates, but keep at least 40 (v0.3.18 went to 21 and success fell to 4.8%)
+3. **Link to docs** - Non-syntax detail only; models cannot follow links
 4. **Quick reference** - 1-screen summary at top
-5. **Remove redundancy** - Historical notes → CHANGELOG.md
+5. **Remove redundancy** - Historical notes → `changelogs/`
 
 ### 4. Validate Optimization
 
 **⚠️ CRITICAL: Must validate AFTER each optimization step!**
 
 ```bash
-# 1. CHECK ALL CODE EXAMPLES (NEW REQUIREMENT!)
-# Extract and test every AILANG code block in the prompt
-# This catches syntax errors that cause regressions
-.claude/skills/prompt-manager/scripts/validate_all_code.sh prompts/v0.3.17.md
+# 1. Check every AILANG code block in the prompt (no script does this):
+#    save each block as a .ail file and run `ailang check` on it
 
 # 2. Check new size
 .claude/skills/prompt-manager/scripts/analyze_prompt_size.sh prompts/v0.3.17.md
 
-# 3. Verify accuracy (no false limitations)
-.claude/skills/eval-analyzer/scripts/verify_prompt_accuracy.sh v0.3.17
-
-# 4. Check examples coverage (NEW - v0.4.1+)
+# 3. Check examples coverage (NEW - v0.4.1+)
 .claude/skills/prompt-manager/scripts/check_examples_coverage.sh v0.3.17
 # Ensures working examples are documented in prompt
 
-# 5. Update hash
+# 4. Update hash
 .claude/skills/prompt-manager/scripts/update_hash.sh v0.3.17
 
-# 6. TEST PROMPT EFFECTIVENESS (CRITICAL!)
+# 5. TEST PROMPT EFFECTIVENESS (CRITICAL!)
 .claude/skills/prompt-manager/scripts/test_prompt.sh v0.3.17
 # This runs AILANG-only eval (no Python baseline) with dev models
 # Target: >40% AILANG success rate
@@ -282,11 +271,11 @@ git commit -m "feat: Optimize v0.3.17 prompt for conciseness
 **Full guide:** [resources/prompt_optimization.md](resources/prompt_optimization.md)
 
 ### Quick Wins
-1. **Tables > Prose** - Builtin docs, syntax rules (-67% tokens)
-2. **Consolidate Examples** - 8 comprehensive > 24 scattered (-56% tokens)
-3. **Link to Docs** - Move detailed explanations to external docs (-76% tokens)
+1. **Tables for reference data** - Builtin docs; keep prose for syntax rules
+2. **Consolidate Examples** - Merge near-duplicates, keeping at least 40 examples and the negative ones
+3. **Link to Docs** - Only non-syntax detail; models cannot follow links, so critical syntax stays in the prompt
 4. **Quick Reference** - 1-screen summary at top
-5. **Remove Redundancy** - Historical notes → CHANGELOG.md, implementation details → code links
+5. **Remove Redundancy** - Historical notes → `changelogs/`, implementation details → code links
 
 ### Anti-Patterns
 - ❌ Explaining "why" (move to design docs)
@@ -325,7 +314,6 @@ Analyze size → Identify high-ROI sections → Apply techniques → Validate su
 
 ## Integration
 
-- **eval-analyzer:** verify_prompt_accuracy.sh catches mismatches
 - **post-release:** Run baselines after optimization
 - **ailang builtins list:** Reference instead of duplicating
 - **docs/guides/:** Link to instead of explaining

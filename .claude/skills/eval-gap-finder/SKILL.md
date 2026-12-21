@@ -14,7 +14,7 @@ Automates the process of finding and closing the gap between Python and AILANG b
 # User says: "Find eval gaps" or "Analyze benchmark failures"
 # This skill will:
 # 1. Run evals at the Core tier with dev models (resolved dynamically from
-#    internal/eval_harness/models.yml — no hardcoded model lists)
+#    internal/modelreg/models.yml — no hardcoded model lists)
 # 2. Compare Python vs AILANG Core pass rates (the headline metric)
 # 3. Identify benchmarks where Python passes but AILANG fails, and
 #    AILANG-only wins (keep-candidates) vs saturated (demote-candidates)
@@ -127,7 +127,7 @@ If not documented, add:
 
 ### 5. Test Examples Before Adding
 
-**CRITICAL**: Always test examples before adding to prompt!
+Test each example before adding it: a wrong example teaches every model the wrong syntax.
 
 ```bash
 cat > /tmp/test.ail << 'EOF'

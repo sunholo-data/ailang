@@ -56,8 +56,6 @@ p.nextToken() // NOW we're at comma ✓
 - ❌ DON'T call `p.nextToken()` BEFORE - the caller handles positioning
 - ✅ Document your function if it deviates from this convention
 
-**See:** [resources/token_positioning.md](resources/token_positioning.md) for detailed examples
-
 ## Available Scripts
 
 ### `scripts/trace_parser.sh <file.ail>`
@@ -120,8 +118,6 @@ grep "^type.*struct" internal/ast/ast.go | head -20
 - **Literal pattern**: `ast.LiteralPattern` with `Value Literal`
 - **Wildcard pattern**: `ast.WildcardPattern` (matches anything)
 
-**See:** [resources/ast_quick_reference.md](resources/ast_quick_reference.md) for complete listing
-
 ## Quick Token Lookup
 
 **Check if a keyword exists:**
@@ -161,8 +157,6 @@ DEBUG_PARSER=1 ailang run test.ail
 - Displays current (`cur`) and next (`peek`) tokens
 - Only logs when `DEBUG_PARSER=1` is set (zero overhead otherwise)
 - Output goes to stderr
-
-**See:** [resources/debug_mode.md](resources/debug_mode.md) for troubleshooting guide
 
 ## Common Patterns
 
@@ -223,8 +217,6 @@ testName := "test_" + strconv.Itoa(i+1)
 
 **Why**: `rune(1)` is Unicode U+0001 (unprintable), not "1" (U+0031).
 
-**See:** [resources/common_patterns.md](resources/common_patterns.md) for more patterns
-
 ## API Discovery Workflow
 
 **When you need to know an API:**
@@ -249,18 +241,6 @@ grep "^type.*struct" internal/ast/ast.go
 grep "NewCollector" internal/testing/*_test.go
 ```
 
-### 4. Check docs/guides/ (for complex workflows)
-
-- [docs/guides/parser_development.md](../../../docs/guides/parser_development.md)
-- [docs/CONTRIBUTING.md](../../../docs/CONTRIBUTING.md)
-
-**Time savings:**
-- **Before `make doc`**: ~5-10 min per API lookup
-- **After `make doc`**: ~30 sec per API lookup
-- **Improvement**: ~80% reduction
-
-**See:** [resources/api_discovery.md](resources/api_discovery.md) for constructor tables
-
 ## Common Constructors
 
 **Quick reference:**
@@ -269,35 +249,12 @@ grep "NewCollector" internal/testing/*_test.go
 |---------|-------------|-----------|-------|
 | `internal/parser` | `New(lexer)` | Takes lexer instance | Parser |
 | `internal/elaborate` | `NewElaborator()` | No arguments | Surface → Core |
-| `internal/types` | `NewTypeChecker(core, imports)` | Takes Core prog + imports | Type inference |
+| `internal/types` | `NewTypeChecker()` | No arguments; then `CheckProgram(program)` | Type inference |
 | `internal/link` | `NewLinker()` | No arguments | Dictionary linking |
 | `internal/testing` | `NewCollector(path string)` | Takes module path | M-TESTING |
-| `internal/eval` | `NewEvaluator(ctx)` | Takes EffContext | Core evaluator |
+| `internal/eval` | `NewCoreEvaluator()` | No arguments | Core evaluator |
 
-**See:** [resources/api_discovery.md](resources/api_discovery.md) for complete reference
-
-## Pipeline Sequence
-
-**Typical compilation pipeline:**
-
-```go
-// Step 1: Parse
-l := lexer.New(input, "test.ail")
-p := parser.New(l)
-file := p.ParseFile()
-
-// Step 2: Elaborate (Surface → Core)
-elab := elaborate.NewElaborator()  // ⚠️ No arguments!
-coreProg, err := elab.Elaborate(file)
-
-// Step 3: Type check
-tc := types.NewTypeChecker(coreProg, nil)  // nil = no imports
-typedProg, err := tc.Check()
-
-// Step 4: Link dictionaries
-linker := link.NewLinker()
-linkedProg, err := linker.Link(typedProg, tc.CoreTI)
-```
+For the full compile sequence, read `internal/pipeline/`.
 
 ## Common Field Gotchas
 
@@ -321,27 +278,10 @@ funcDecl.Tests.Cases     // .Tests is already the slice
 
 ## Resources
 
-### Detailed Guides
-
-**Token positioning:**
-- [resources/token_positioning.md](resources/token_positioning.md) - Detailed examples and edge cases
-
-**AST types:**
-- [resources/ast_quick_reference.md](resources/ast_quick_reference.md) - Complete AST node listing
-
-**Common patterns:**
-- [resources/common_patterns.md](resources/common_patterns.md) - Parser patterns and anti-patterns
-
-**API discovery:**
-- [resources/api_discovery.md](resources/api_discovery.md) - Constructor tables and field reference
-
-**Debug mode:**
-- [resources/debug_mode.md](resources/debug_mode.md) - Troubleshooting guide
-
 ### Architecture Docs
 
-- **Parser design**: `design_docs/planned/v0_3_15/m-dx9-parser-developer-experience.md`
-- **Contributing**: `docs/CONTRIBUTING.md`
+- **Parser design**: `design_docs/implemented/v0_3_15/m-dx9-parser-developer-experience.md`
+- **Contributing**: `CONTRIBUTING.md`
 - **Lexer/Parser**: `internal/lexer/`, `internal/parser/`
 
 ## Critical Warnings

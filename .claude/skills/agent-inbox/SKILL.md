@@ -22,7 +22,6 @@ ailang messages read MSG_ID
 
 # Acknowledge (mark as read)
 ailang messages ack MSG_ID
-ailang messages ack --all
 
 # Send a message
 ailang messages send user "Your message" --title "Title" --from "agent-name"
@@ -63,7 +62,7 @@ Time: 2025-12-10T14:30:55Z
 ## When to Use This Skill
 
 **Invoke this skill when:**
-- **Session starts** - First action in every Claude Code session (required by CLAUDE.md)
+- **Session starts** - First action in every attended session (CLAUDE.md; unattended runs skip the inbox)
 - **After handoffs** - When you've sent work to autonomous agents
 - **Periodic checks** - User asks "any updates from agents?"
 - **Debugging** - To see agent communication history
@@ -173,15 +172,15 @@ ailang messages import-github --dry-run          # Preview without importing
 
 ## Workflow
 
-### 1. Session Start Check (REQUIRED)
+### 1. Session Start Check (attended sessions)
 
 **SessionStart hook runs automatically and shows unread messages.**
 
 **If messages exist:**
-- Read and summarize each message to user
+- Summarize each message to the user from `list --unread --json` (`messages read` marks it read)
 - Identify message type (completion, error, handoff)
 - Ask user if they want action taken
-- Acknowledge after handling: `ailang messages ack --all`
+- After handling, acknowledge by id: `ailang messages ack MSG_ID` (`--all` also sweeps other inboxes)
 
 ### 2. Process Completion Notifications
 
@@ -363,9 +362,6 @@ github:
 ### Message Format Reference
 See [`resources/message_format.md`](resources/message_format.md) for complete message format specification.
 
-### Troubleshooting Guide
-See [`resources/troubleshooting.md`](resources/troubleshooting.md) for common issues and solutions.
-
 ## CLI Command Reference
 
 | Command | Purpose |
@@ -416,8 +412,8 @@ deprecation-notice, upgrade-complete, blocked, superseded
 
 ## Notes
 
-- **Required by CLAUDE.md**: Session start check is mandatory
-- **SQLite backend**: All messages in `~/.ailang/state/collaboration.db`
+- **Session start check**: attended sessions only, per CLAUDE.md
+- **Storage**: see "Storage Backend" above; the default is local SQLite, the canonical store is prod Firestore
 - **Hook integration**: SessionStart hook auto-imports GitHub issues and shows unread
 - **Auto-marking**: Messages marked as read when using `ailang messages read`
 - **Message lifecycle**: Unread → Read → Archived (optional)

@@ -181,7 +181,7 @@ After creating the JSON file, sprint-executor can:
 
 ## Sprint Planning Workflow
 
-**CRITICAL: Always end by handing off to sprint-executor after user approval!**
+After the user approves the plan, hand off to sprint-executor (step 9).
 
 ### 0. Check the Registry (Mandatory Reuse Gate)
 
@@ -200,7 +200,7 @@ Search the registry before planning any package-like capability, and record a `d
 ### 2. Review Current Implementation Status
 
 **Check these sources:**
-- `CHANGELOG.md` - Recent features and LOC counts
+- `changelogs/` (the `*-current.md` file and `unreleased/`) - Recent features and LOC counts
 - `git log --oneline --since="1 week ago"` - Actual commits
 - `make test-coverage-badge` - Current test coverage
 - Design doc vs reality - gaps or partial implementations
@@ -293,11 +293,11 @@ Before finalizing a plan that creates or edits `.ail` code:
   "design_docs/planned/vX_Y/<feature>-design.md"
 ```
 
-### 8. MANDATORY: Populate JSON with Real Milestones
+### 8. Populate JSON with Real Milestones
 
-**The script creates a TEMPLATE - you MUST populate it with real data!**
+`create_sprint_json.sh` writes placeholder milestones, and sprint-executor refuses a file that still has them.
 
-The `create_sprint_json.sh` script generates placeholder content. **Before handing off to sprint-executor, you MUST edit the JSON file to include actual milestones.**
+Replace them with the real ones before handing off.
 
 **Required edits to `.ailang/state/sprints/sprint_<id>.json`:**
 
@@ -388,9 +388,9 @@ jq '.github_issues = [17, 42]' .ailang/state/sprints/sprint_<id>.json > tmp && m
 5. Sprint-executor includes `refs #17` in milestone commits (links, no close)
 6. Final sprint commit uses `Fixes #17` to auto-close issue on merge
 
-### 9. ALWAYS Hand Off to sprint-executor
+### 9. Hand Off to sprint-executor
 
-**CRITICAL: After creating an approved sprint plan, ALWAYS hand off to sprint-executor immediately.**
+Once the user has approved the plan, hand off to sprint-executor right away.
 
 This is the standard workflow:
 1. **sprint-planner** (this skill): Creates plan + JSON progress file
@@ -398,7 +398,7 @@ This is the standard workflow:
 
 **Send handoff message:**
 ```bash
-ailang agent send sprint-executor '{
+ailang messages send sprint-executor '{
   "type": "plan_ready",
   "correlation_id": "sprint_<sprint-id>_<date>",
   "sprint_id": "<sprint-id>",
@@ -412,7 +412,7 @@ ailang agent send sprint-executor '{
   "discovery": "Key findings from analysis",
   "total_loc_estimate": N,
   "risk_level": "low|medium|high"
-}'
+}' --title "Sprint plan ready: <sprint-id>" --from "sprint-planner"
 ```
 
 **Why this workflow?**
@@ -438,7 +438,7 @@ git commit -m "Add M-<milestone> sprint plan with JSON progress tracking"
 - [ ] Technical debt: Known issues or limitations
 
 ### Implementation Analysis Checklist
-- [ ] CHANGELOG.md: Recent features, LOC counts, test counts
+- [ ] `changelogs/`: Recent features, LOC counts, test counts
 - [ ] Git history: Actual work done (not just documented)
 - [ ] Test files: Coverage, test counts, test patterns
 - [ ] Code files: Actual implementation, not just stubs

@@ -25,7 +25,7 @@ Execute an approved sprint plan with continuous progress tracking, testing, and 
 # User says: "Execute the sprint plan in design_docs/20251019/M-S1.md"
 # This skill will:
 # 1. Validate prerequisites (tests pass, linting clean)
-# 2. Create TodoWrite tasks for all milestones
+# 2. Create task-list entries for all milestones
 # 3. Execute each milestone with test-driven development
 # 4. Run checkpoint after each milestone (tests + lint)
 # 5. Update CHANGELOG and sprint plan progressively
@@ -93,9 +93,9 @@ All milestones have been completed and tests pass.
 
 1. **Test-Driven**: All code must pass tests before moving to next milestone
 2. **Lint-Clean**: All code must pass linting before moving to next milestone
-3. **Document as You Go**: Update CHANGELOG.md and sprint plan progressively
+3. **Document as You Go**: Write the changelog fragment and update the sprint plan progressively
 4. **Pause for Breath**: Stop at natural breakpoints for review and approval — **interactive sessions only; unattended runs commit and continue, see [resources/unattended_runs.md](resources/unattended_runs.md)**
-5. **Track Everything**: Use TodoWrite to maintain visible progress
+5. **Track Everything**: Keep the session task list current
 6. **DX-First**: Improve AILANG development experience as we go - make it easier next time
 7. **Parallelize When Possible**: Independent milestones run as concurrent Task sub-agents for speed
 8. **Failing Tests First**: Sub-agents MUST write failing tests before implementation — no exceptions
@@ -242,7 +242,7 @@ This prints "Here's where we left off" summary. **Then skip to Phase 2** to cont
    - Do NOT proceed with placeholder milestones
 2. **Read Sprint Plan** - Parse markdown + load JSON progress file (`.ailang/state/sprints/sprint_<id>.json`)
 3. **Validate Prerequisites** - Run `validate_prerequisites.sh` (tests, linting, git status)
-4. **Create Todo List** - Use TodoWrite to track all milestones
+4. **Create Todo List** - Track every milestone in the session task list
 5. **Initial Status Update** - Mark sprint as "🔄 In Progress"
 6. **Initial DX Review** - Consider tools/helpers that would make sprint easier (see [resources/dx_improvement_patterns.md](resources/dx_improvement_patterns.md))
 
@@ -259,7 +259,7 @@ After Phase 1 initialization, choose between sequential or parallel execution ba
 
 **For each milestone:**
 
-1. **Pre-Implementation** - Mark milestone as `in_progress` in TodoWrite
+1. **Pre-Implementation** - Mark milestone as `in_progress` in the task list
 2. **Implement** - Write code with DX awareness (helper functions, debug flags, better errors)
 3. **Write Tests** - TDD recommended for complex logic, comprehensive coverage required
 4. **Verify Quality** - Run `milestone_checkpoint.sh <milestone-name>` (tests + lint must pass)
@@ -384,7 +384,7 @@ Task(
     Acceptance criteria met:
     {acceptance_criteria_checklist}
 
-    Co-Authored-By: Claude Opus 4.6 <noreply@anthropic.com>"
+    <the attribution lines this session was given, if any>"
     ```
 
     **Step 5: Report back**
@@ -569,7 +569,7 @@ sprint-evaluator in Phase 5. The executor focuses on implementation — the eval
 
 ### Phase 5: Hand Off to sprint-evaluator
 
-**CRITICAL: After finalizing a sprint, ALWAYS hand off to sprint-evaluator for independent quality assessment.**
+After finalizing a sprint, hand off to sprint-evaluator: the agent that did the work is a poor judge of it.
 
 Based on [Anthropic's generator-evaluator architecture](https://www.anthropic.com/engineering/harness-design-long-running-apps) — separating the agent doing the work from the agent judging it is "a strong lever" for quality.
 
@@ -620,9 +620,9 @@ ailang messages send sprint-evaluator '{
 - Use `make fmt` for formatting
 
 ### Progress Tracking
-- TodoWrite shows real-time progress
+- The task list shows real-time progress
 - Sprint plan updated at each milestone
-- CHANGELOG.md grows incrementally
+- Changelog fragments accumulate in `changelogs/unreleased/`
 - **JSON file tracks structured state** (NEW)
 - Git commits create audit trail
 
@@ -688,14 +688,13 @@ Fixes #42"
 - **Milestone Checklist**: [`resources/milestone_checklist.md`](resources/milestone_checklist.md) - Step-by-step per milestone
 
 ### External Documentation
-- **Parser Guide**: [docs/guides/parser_development.md](../../docs/guides/parser_development.md)
 - **Website**: https://ailang.sunholo.com/
 
 ## Progressive Disclosure
 
 This skill loads information progressively:
 
-1. **Always loaded**: This SKILL.md file (YAML frontmatter + execution workflow) - ~250 lines
+1. **Always loaded**: This SKILL.md file (YAML frontmatter + execution workflow)
 2. **Execute as needed**: Scripts in `scripts/` directory (validation, checkpoints, testing)
 3. **Load on demand**: Resources in `resources/` directory (detailed guides, patterns, references)
 
@@ -825,7 +824,7 @@ As the last agent in the chain:
 - Pause points are built in - you're not locked into finishing
 - Sprint plan is the source of truth - but reality may require adjustments
 - Git commits create a reversible audit trail
-- TodoWrite provides real-time visibility into progress
+- The task list provides real-time visibility into progress
 - Test-driven development is non-negotiable - tests must pass
 - **Multi-session continuity** - Sprint can span multiple Claude Code sessions
 - **JSON state tracking** - Structured progress in `.ailang/state/sprints/sprint_<id>.json`

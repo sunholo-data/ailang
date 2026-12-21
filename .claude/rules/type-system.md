@@ -41,7 +41,7 @@ Resource limits: 16 per-function, 512 per-module. See `design_docs/implemented/v
 
 ## ast.Type Switch Exhaustiveness
 
-**ALL 8 variants must be handled.** Silent `default` cases corrupt imported polymorphic types.
+**All 9 variants must be handled.** Silent `default` cases corrupt imported polymorphic types.
 
 | Variant | Example |
 |---------|---------|
@@ -53,5 +53,6 @@ Resource limits: 16 per-function, 512 per-module. See `design_docs/implemented/v
 | `*ast.TupleType` | `(int, string)` |
 | `*ast.TypeApp` | `Result[a, e]` |
 | `*ast.RecordType` | `{name: string}` |
+| `*ast.LabelledType` | `string<email>`, `string{not pii}` |
 
 **Rules:** `default:` in ast.Type switches MUST `panic()`, never return fake data. When adding a new variant, grep for ALL type switches: `grep -rn "case \*ast\." internal/`

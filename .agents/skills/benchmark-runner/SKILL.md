@@ -87,13 +87,6 @@ Parse results.json and logs to produce a metrics summary table.
 .claude/skills/benchmark-runner/scripts/analyze_results.sh
 ```
 
-### `scripts/compare_strategies.sh`
-Side-by-side comparison of different prompt strategy variants.
-
-```bash
-.claude/skills/benchmark-runner/scripts/compare_strategies.sh
-```
-
 ### `scripts/find_gaps.sh`
 Parse Claude session JSONL files to identify repeated failed searches — these indicate AILANG language gaps.
 
@@ -200,8 +193,6 @@ Key comparisons:
 
 1. **Trial isolation**: `generated/` directory from prior trials is visible — Claude may read previous solutions. Clean `generated/` between strategy comparisons.
 2. **Cache warming**: Trial 2+ benefits from Claude prompt caching. First trial of a session is always slower.
-3. **Exit code gap**: AILANG has no `exit(code)` builtin. Design doc at `design_docs/planned/v0_10_0/m-exit-code.md`.
-4. **Cons expression gap**: `::` only works in patterns, not expressions. Design doc at `design_docs/planned/v0_10_0/m-cons-expression.md`.
 
 ## Notes
 

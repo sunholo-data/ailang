@@ -23,7 +23,7 @@ The Import System Disaster (Sept 2025): Linter said functions were unused becaus
 
 ## Code Organization
 
-File size targets: 200-500 (sweet spot), 500-800 (acceptable), 1200+ (MUST split).
+File size targets: 200-500 (sweet spot), 500-800 (acceptable), over 800 (must split).
 Use `codebase-organizer` skill for refactoring. `make check-file-sizes` enforces in CI.
 
 ## Documentation Updates

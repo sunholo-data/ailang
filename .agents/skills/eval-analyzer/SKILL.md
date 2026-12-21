@@ -159,7 +159,7 @@ After analysis, produce actionable output:
 | String not list | `match s { [a,b] => }` | String handling section |
 ```
 
-**See [design_docs/planned/v0_6_5/m-eval-gap-analysis.md](../../../design_docs/planned/v0_6_5/m-eval-gap-analysis.md) for full analysis example.**
+**See [design_docs/implemented/v0_7_4/m-eval-gap-analysis.md](../../../design_docs/implemented/v0_7_4/m-eval-gap-analysis.md) for full analysis example.**
 
 ## When to Use This Skill
 
@@ -372,7 +372,7 @@ jq -s 'map(select(.lang == "ailang")) |
   eval_results/baselines/v0.3.20/summary.jsonl
 
 # Dev models only (useful for prompt testing)
-# Dev models are sourced from internal/eval_harness/models.yml — DO NOT hardcode.
+# Dev models are sourced from internal/modelreg/models.yml — DO NOT hardcode.
 DEV_MODELS_JQ=$(. .claude/skills/_shared/scripts/eval_lib.sh && \
   dev_models_csv | awk -F, '{for(i=1;i<=NF;i++) printf "\"%s\"%s", $i, (i<NF?",":"")}')
 jq -s --argjson devs "[$DEV_MODELS_JQ]" \
@@ -563,18 +563,6 @@ View prompts used for specific benchmarks.
 ```
 
 **Output**: System prompt, user prompt, success status for benchmark runs.
-
-### verify_prompt_accuracy.sh
-
-Check if prompt documentation matches actual implementation.
-
-```bash
-.claude/skills/eval-analyzer/scripts/verify_prompt_accuracy.sh v0.3.16
-```
-
-**Output**: Reports false limitations, undocumented features, and prompt-code mismatches.
-
-**Use this**: After creating new prompt versions to catch documentation bugs!
 
 ## Resources
 

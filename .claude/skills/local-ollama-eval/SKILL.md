@@ -205,7 +205,7 @@ The `ailang chains live` view automatically marks stages with `⚠ stuck?` when 
 
 ## Recommended Configuration (data-driven, 2026-05-23 investigation)
 
-> **Read this section before changing anything.** Prior versions of this skill recommended `OLLAMA_NUM_PARALLEL=4` and `-parallel 2`. That was guess-driven and turned out to be wrong for 100k+ token prompts. The settings below are derived from observed VRAM allocation, ollama documented behavior, and chains-DB measurements. See [`resources/prompt_strategy_findings.md`](resources/prompt_strategy_findings.md) for the full analysis.
+> **Read this section before changing anything.** Prior versions of this skill recommended `OLLAMA_NUM_PARALLEL=4` and `-parallel 2`. That was guess-driven and turned out to be wrong for 100k+ token prompts. The settings below are derived from observed VRAM allocation, ollama documented behavior, and chains-DB measurements.
 
 ### Why most "concurrency" tuning was wrong
 
@@ -216,7 +216,7 @@ The opencode CLI adds ~100k tokens of framework prompt (tool descriptions, permi
 
 The single biggest win is **prefix caching across trials**: the 100k+ opencode framework prefix is identical between trials, so if ollama keeps the model resident and the cache hot, the second trial onward can skip the bulk of prefill.
 
-### `internal/eval_harness/models.yml` per-Ollama-model entry
+### `internal/modelreg/models.yml` per-Ollama-model entry
 
 ```yaml
 opencode-gemma4-26b:
@@ -302,7 +302,7 @@ If progressive disclosure becomes worth revisiting, the best fit per ADR-002 is 
 ollama pull <tag>
 
 # 3. Add to opencode config: edit ~/.config/opencode/opencode.jsonc
-#    (See resources/opencode-config-example.jsonc)
+#    (See resources/opencode_jsonc_example.txt)
 
 # 4. Add models.yml entry — use opencode-gemma4-26b as template,
 #    swap api_name, agent_model_name, description.

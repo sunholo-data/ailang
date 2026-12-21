@@ -32,6 +32,6 @@ The lexer NEVER generates NEWLINE tokens — `skipWhitespace()` consumes `\n`. N
 4. Parser: `internal/parser/parser.go`
 5. Type rules: `internal/types/`
 6. Evaluation: `internal/eval/`
-7. Tests, examples, CHANGELOG, README (all REQUIRED)
+7. Tests, examples, changelog fragment (`changelogs/unreleased/`), README (all REQUIRED)
 
 Use the `parser-developer` skill for guided development.
