@@ -5,6 +5,9 @@
   `cloudbuild-release.yaml`). Without a real commit, `version.Dirty()` fell back to an
   inode-dependent build fingerprint that missed 100% of `/opt/motoko_agent`'s pre-warmed compile
   cache across BuildKit → Cloud Run overlayfs layers (~70s cold recompile per job).
+- Skipped `CacheStore.Save()` in `internal/pipeline/cache_runtime.go` when a compilation hits 100%
+  cached modules (`!dirty`), eliminating spurious `CACHE_WRITE_FAILED stage=manifest_save` warnings
+  against pre-warmed read-only container caches.
 - Stamped `pure func motoko_commit()` in `docker/Dockerfile.agent-motoko` with the 8-char
   `MOTOKO_COMMIT` before warming the cache so `session_start` and `run_summary` record the real
   pinned SHA instead of `"dev"`, and added a build-time read-only cache hit assertion as the

@@ -549,6 +549,41 @@ func manifestSaveFailureIsVisibleAndNonfatal(t *testing.T) {
 	}
 }
 
+// TestCacheWarmHit_SkipsManifestSave asserts that a 100% cache-hit compilation
+// does not write manifest.json, so a pre-warmed read-only cache (such as a
+// baked container image) produces zero CACHE_WRITE_FAILED warnings.
+func TestCacheWarmHit_SkipsManifestSave(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	t.Setenv("AILANG_CACHE_DIR", "")
+	writeCachePipelineSource(t, 42)
+	if _, err := runModuleWithCacheDependencies(t.Context(), Config{Mode: ModeCheck}, Source{Filename: "answer.ail"}, productionCacheDependencies()); err != nil {
+		t.Fatalf("warm compile: %v", err)
+	}
+	var warnings bytes.Buffer
+	saveCalls := 0
+	deps := cacheDependencies{stderr: &warnings, newStore: func(projectDir string) (*CacheStore, error) {
+		store, err := NewCacheStore(projectDir)
+		if err == nil {
+			store.writeManifest = func(string, []byte, os.FileMode) error {
+				saveCalls++
+				return os.ErrPermission
+			}
+		}
+		return store, err
+	}}
+	result, err := runModuleWithCacheDependencies(t.Context(), Config{Mode: ModeCheck}, Source{Filename: "answer.ail"}, deps)
+	if err != nil || result.Interface == nil || result.Interface.Exports["main"] == nil {
+		t.Fatalf("warm hit compile failed: iface=%v err=%v", result.Interface, err)
+	}
+	if saveCalls != 0 {
+		t.Fatalf("warm hit called writeManifest %d time(s), want 0", saveCalls)
+	}
+	if warning := warnings.String(); warning != "" {
+		t.Fatalf("warm hit emitted unexpected cache warning: %q", warning)
+	}
+}
+
 func writeCachePipelineSource(t *testing.T, value int) {
 	t.Helper()
 	data := []byte("module answer\nexport pure func main() -> int = " + strconv.Itoa(value) + "\n")
