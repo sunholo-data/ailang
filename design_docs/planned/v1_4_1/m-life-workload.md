@@ -1,6 +1,6 @@
 # M-LIFE-WORKLOAD: Game of Life as a VM performance instrument, package and demo
 
-**Status**: In progress. Phases 1–3 built 2026-12-22; Phase 4 (optimisation) planned
+**Status**: Implemented, unreleased. Phase 4 is in [M-VM-GRID-HOTPATH](m-vm-grid-hotpath.md)
 **Target**: v1.4.1
 **Priority**: P2
 **Estimated**: Phases 1–3 done in one session; Phase 4 about 3 days
@@ -68,7 +68,7 @@ and use that to cut the per-cell workload's allocations by at least 30%.
 | The benchmark is a frozen copy, not an import of the package | A package release would otherwise move the baseline | agent | design | med |
 | Go benchmarks, not another wall-clock workload | They exclude start-up, and `B/op` barely moves between runs | agent | design | low |
 | Two engines in the package | The slow one is the oracle for the fast one | agent | design | low |
-| The demo lives in this repo, not `ailang-demos` | The docs deploy already builds WASM from `dev` and serves `docs/static` | agent | design | low |
+| The demo lives in `sunholo-data/ailang-demos` | That is where the public demos are; it pins its own runtime there | human | done | low |
 
 ### Design Freeze
 
@@ -87,7 +87,9 @@ There are three consumers of one idea:
    `life` command built on `std/terminal`.
 2. **Sweep benchmarks** `BenchmarkVMLifeScalar` (20 generations) and `BenchmarkVMLifePacked`
    (500 generations), banked as `vm_lifescalar_*` and `vm_lifepacked_*`.
-3. **Browser demo** at `/demos/life/`. A Web Worker runs the package's modules in `ailang.wasm`.
+3. **Browser demo and verification example** at https://www.sunholo.com/ailang-demos/life/. A Web
+   Worker runs the package's modules in `ailang.wasm`. The page shows Z3's verdict on the fast rule
+   and on a deliberately broken one, and runs all 512 neighbourhoods as a second opinion.
 
 ### Why the rule is proved, and what the proof covers
 
@@ -133,46 +135,31 @@ everything that its own use wrote. Tail calls reuse a frame for another function
 **Phase 3: browser demo** (done)
 - [x] Worker, page and a Node test against the real WASM host
 
-**Phase 4: optimise** (~3 days)
-- [ ] Bank a sweep snapshot on a quiet machine before any change
-- [ ] Candidate 1, then re-measure
-- [ ] Candidate 3, then re-measure; keep it only if `ns/op` improves beyond the noise
-- [ ] Candidate 4 as a separate change
-- [ ] Decide whether candidate 2 deserves its own design doc
+**Phase 4: optimise** (done, see [M-VM-GRID-HOTPATH](m-vm-grid-hotpath.md))
+- [x] Baseline: the old test binary, alternated with the new one, instead of a banked sweep
+- [x] Candidate 1, native `range`: kept
+- [x] Candidate 3, narrower frame clear: no gain, dropped
+- [x] Candidate 4, array literals on the VM: kept
+- [x] Candidate 2, direct array build: not needed. Sharing the list's storage gets most of it without new API
 
 ### Files to Modify/Create
 
 **New files:**
 - `internal/runner/testdata/vm_life.ail` (~95 LOC) - frozen workload
-- `docs/static/demos/life/index.html` (~140 LOC) - page
-- `docs/static/demos/life/worker.js` (~75 LOC) - simulation thread
-- `docs/static/demos/life/life_core.js` (~25 LOC) - module loading shared with the test
-- `docs/static/demos/life/test.cjs` (~45 LOC) - Node check
+
+The demo is in `sunholo-data/ailang-demos`: `life/` and `scripts/build-life.sh`.
 
 **Modified files:**
 - `internal/runner/vm_bench_test.go` (+45 LOC) - benchmarks and test rows
 - `tools/perf_sweep.sh` (+2/-2 LOC) - the two metrics
 - `docs/docs/demos.mdx` (+5 LOC) - listing
 
-**Phase 4:**
-- `internal/vm/builtins_list.go` (~40 LOC) - native `range`
-- `internal/vm/frame.go` (~10 LOC) - narrower clear
-- `internal/bytecode/compiler/expr.go` (~20 LOC) - array literals
+**Phase 4:** see [M-VM-GRID-HOTPATH](m-vm-grid-hotpath.md).
 
 ## Conflict Surface
 
-Phases 1–3 change no runtime code. Phase 4 touches `internal/vm/`:
-
-1. **Positions extended:** one builtin's implementation, frame recycling and one expression form.
-2. **What else lives there:** every VM call uses the frame pool. `range` is also called from
-   evaluator-only functions, which keep the existing implementation.
-3. **Disambiguation:** a native builtin replaces the adapted one by name; bounds, errors and
-   empty ranges must match `listRangeImpl`.
-4. **Must still work:** `TestVMBenchWorkloadsRunNatively`, the tests in
-   `internal/vm/frame_reuse_test.go` and `internal/vm/frame_tailcall_test.go`, and
-   `examples/runnable/conway_grid.ail`.
-5. **Deliberate changes:** none in behaviour. Functions with an array literal move from the
-   evaluator to the VM.
+Phases 1–3 change no runtime code. Phase 4's conflict surface is in
+[M-VM-GRID-HOTPATH](m-vm-grid-hotpath.md).
 
 ## Verification Log
 
@@ -187,8 +174,7 @@ Phases 1–3 change no runtime code. Phase 4 touches `internal/vm/`:
 
 **Quorum:** not run. None of the four attended triggers fires: no open freeze item, no override of
 shared machinery in the shipped phases, no cost or banked-schema change (metric rows are
-additive), and no external premise. Phase 4's frame change does alter shared machinery, so run
-`ailang design-quorum` before it.
+additive), and no external premise. Phase 4 has its own doc and quorum record.
 
 ## Success Criteria
 
@@ -197,7 +183,7 @@ additive), and no external premise. Phase 4's frame change does alter shared mac
 - [x] Benchmarks run natively and return the expected digest: TST-LIFE-03
 - [x] The demo's modules load and give known populations in WASM: TST-LIFE-04
 - [x] The player responds to keys, exits cleanly and restores the screen: TST-LIFE-05
-- [ ] `vm_lifescalar_b_op` at or below 8.9 MB with no other metric worse: TST-LIFE-06
+- [x] `vm_lifescalar_b_op` at or below 8.9 MB with no other metric worse: TST-LIFE-06
 
 ## Testing Strategy
 
@@ -208,7 +194,7 @@ additive), and no external premise. Phase 4's frame change does alter shared mac
 | TST-LIFE-03 | Go | Given the frozen workload, when `TestVMBenchWorkloadsRunNatively` runs, then no entry is evaluator-only and digests match |
 | TST-LIFE-04 | Node | Given `ailang.wasm`, when `test.cjs` runs, then the gun has 36 cells and 41 after 30 generations |
 | TST-LIFE-05 | manual | Given a pseudo-terminal, when space, arrows, Enter, n, p, c and q are sent, then the title changes and the exit status is 0 |
-| TST-LIFE-06 | sweep | Given a banked baseline, when `make perf-sweep` runs after Phase 4, then the target is met |
+| TST-LIFE-06 | sweep | Given the Phase 4 change, when the VM benchmarks run, then B/op is 6.93 MB and no benchmark is slower |
 
 ## Deferred Decisions
 
@@ -228,7 +214,7 @@ additive), and no external premise. Phase 4's frame change does alter shared mac
 | Risk | Mitigation |
 |---|---|
 | Tuning the VM to one program | Phase 4 must leave the other `vm_*` metrics no worse |
-| The demo's copy of the package modules drifts | It is pinned to 0.1.0, and `test.cjs` runs the copied files. Copy again when the package changes |
+| The demo's copy of the package modules drifts | The build copies them from the locked registry version |
 | The 7 MB compressed download is slow | The page says so while loading and fetches in parallel |
 
 ## Related Documents
