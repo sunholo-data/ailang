@@ -73,3 +73,5 @@
 ## STATUS 2026-12-20 — ITERATION 104: Windows stream failure recurs and two package holds gain evidence [ADMIN]
 
 ## STATUS 2026-12-20 — ITERATION 105: Windows routing dispute and coverage referral, contract decision moot [HARNESS] [ADMIN] C1 met, 39 current. C2 met, zero green stalls. C3 updated, 36/59. C4 met, no approvals or merges. C5 queue changed.
+
+## STATUS 2026-12-21 — ITERATION 106: idle fire, queue unchanged, no verifiers or judge spawned [ADMIN] C1 met. C2 met. C3 unchanged. C4 met. C5 met, no inference spent on items.

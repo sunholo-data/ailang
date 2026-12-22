@@ -771,3 +771,31 @@ No VERIFIED, no ⚖ action, no comments/labels/closes on items, no approve/rejec
 **Harness share** — Three of 20 tagged entries, iterations 55, 105 and 108, all escalations. Last three record landings #2495, #2849 and #2858 refreshed coverage. This run addressed the two stale items and added shadow outcomes.
 
 **Next** — Recheck the two unmerged approved PRs, aging items, timing and coverage failures, and the six decisions. Record #2864 stays open for an attended merge under the scheduled instruction.
+
+## 109 — 2026-12-22 — Tuple diagnostic note attested, two disputed PRs and one disputed priority [ADMIN]
+
+**Picked** — Seven new items, two previously approved PRs still open with unactioned VERIFIED rows, the overlapping macOS note and one issue nearing expiry. No stale items. Skipped 32 current items. [Full inventory and ledger](https://github.com/sunholo-data/ailang/issues/2889#issuecomment-7966451065).
+
+**Reality check** — The pending record on #2864 held iterations 106–108. Rebased all three commits and compared the five files byte for byte before writing. No lost iteration found. Left two benchmark JSON edits in the main checkout and a previous judge file untouched. Both skill copies and all 13 resources matched dev. Both directive reads found no new ruling. The previous relay was already processed. The driver reported zero crashes and zero transcript notices with one of two watermarks. Rebuilt both binaries in scratch because PATH pointed at the #2895 branch. The current build confirmed all ten cards.
+
+**Shipped** — Posted an [unsigned informational attestation](https://github.com/sunholo-data/ailang/pull/2892#issuecomment-7966463511) on the tuple diagnostic note. Applied five labels across #2890, #2891 and #2897. Added evidence on #2873, #2880 and Parse 248. No issue closures, approvals, rejections, merges, resolutions of cards, handoffs or code changes.
+
+**Progress**: Goal unmoved. All 43 eligible items have recent verdicts. No green card stalled. Added 11 shadow rows.
+
+**Dev health** — All 20 checks passed on a3e0e4381, including 13 CI jobs with no skipped steps. Fleet 215 at 75d17ff6e diagnosed the coverage failure. The coverage window reset and #2897 remains open. Defer acknowledging inbox_1797953623783_d0af407c until this record lands.
+
+**Routing evidence** — Gate 1 base=a3e0e4381dfa28adcaf1a58b95d92ca06f551faa@2026-12-22T20:16:12Z. Gate 4 base=a3e0e4381dfa28adcaf1a58b95d92ca06f551faa@2026-12-22T20:27:04Z. Controller codex:gpt-6.3-astra (tok: not reported). Three native Agent transports (tok: not reported). Native spawn has no vendor selector. Both roles resolved to recipe declared:provider-pin. Executor role read-only OpenAI codex:gpt-6.2-sol used 109,457 PR tokens and 96,513 issue tokens plus probes of 13,419 and 6,507. Independent evaluator Anthropic claude:claude-sonnet-5-6 used 2,265,674 tokens including cache, plus 36,735 for the probe. All rc 0. No fallback. Subscription only, metered $0 of $1. No inner loop.
+
+**Ruled out** — The verifier sandbox could not supply live GitHub checks or a build. The judge used read-only files. Controller snapshots, matching heads and fresh binaries supplied those controls. The output cap lost one stderr marker in 60 trials versus zero in 12 controls. The tuple repro failed only with the single pair of parentheses. Z3 4.16.0 rejected the unqualified constructor and accepted its qualified control. No package-specific Observe repro. No inference that the original docparse speed gap vanished, that a flattened-table warning restores structure or that #2895 landed.
+
+**Shadow** — Preserved all 2,978 prior rows. Agreement 36/57 over 14 days, comprising 7/7 closures, 8/19 VERIFIED and 21/31 NEEDS-FIX. Verified states and heads on GitHub. No new terminal outcome. Both already approved PRs remain open.
+
+**Orphans and stalls** — #2873 now overlaps shipped #2894. #2878 retains its existing attestation. One missing approval record. All five older package cards lack passing checks. Landed dry run found zero eligible and skipped one prior approval.
+
+**Decisions** — Ten open, none moot or bundled. New D-TRIAGE-137 through 140 cover macOS overlap, two retirements and stderr priority. The judge opposed immediate supersession on #2880, an operator ask for pending CI on #2900 and P1 on #2890. Keep #2900 pending without an operator ask. Both reviewers support recommending B alone on D-TRIAGE-135. The operator has not selected a route.
+
+**Retro** — Check for later implementation PRs even when an approved note has the same head. Revisit #2900 even if only its CI changed. No new sprint retros, skill edits or routing changes.
+
+**Harness share** — Three of 20 tagged entries, iterations 55, 105 and 108, all escalations. Prior landings #2495, #2849 and #2858 each refreshed clause 1 coverage.
+
+**Next** — Recheck #2900, the macOS overlap, open approvals and aging verdicts. Leave record PR #2864 open for attended merge under the scheduled instruction.

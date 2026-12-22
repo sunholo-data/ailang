@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 109 | 2026-12-22 | Tuple diagnostic note attested, two disputed PRs and one disputed priority [ADMIN] |
 | 108 | 2026-12-22 | Two operator choices recorded, three red PRs and disputed email trace coverage [HARNESS] [ADMIN] |
 | 107 | 2026-12-21 | two design-doc PRs attested, three decision rows moot [ADMIN] |
 | 106 | 2026-12-21 | idle fire: queue unchanged, no verifiers or judge needed [ADMIN] |
