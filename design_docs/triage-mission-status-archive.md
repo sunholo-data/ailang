@@ -69,3 +69,7 @@
 ## STATUS 2026-11-28 — ITERATION 63: cross-vendor queue review, Sprint 4 planning closure and closure-effects hold [ADMIN]
 
 ## STATUS 2026-12-19 — ITERATION 103: Windows stream timing failure and nine operator choices [ADMIN]
+
+## STATUS 2026-12-20 — ITERATION 104: Windows stream failure recurs and two package holds gain evidence [ADMIN]
+
+## STATUS 2026-12-20 — ITERATION 105: Windows routing dispute and coverage referral, contract decision moot [HARNESS] [ADMIN] C1 met, 39 current. C2 met, zero green stalls. C3 updated, 36/59. C4 met, no approvals or merges. C5 queue changed.

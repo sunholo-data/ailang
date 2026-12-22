@@ -1,9 +1,9 @@
-# Triage dashboard · 20 December 2026
+# Triage dashboard · 22 December 2026
 
-Level 1 · iteration 105 · latest release v1.1.0 · [Current thread](https://github.com/sunholo-data/ailang/issues/2800) · [Evidence and outcomes](https://github.com/sunholo-data/ailang/issues/2800#issuecomment-7895883055)
+Level 1 · iteration 108 · release v1.3.0 · [Current thread](https://github.com/sunholo-data/ailang/issues/2889) · [Evidence and outcomes](https://github.com/sunholo-data/ailang/issues/2889#issuecomment-7942682627)
 
-- At e0c33572a the Windows build failed on concatenation timing. The separate Windows CI job passed. Fleet received the SonarCloud coverage failure. Checks on successor 7de37dd72 were pending at review.
-- All 30 eligible issues and nine pending cards have recent verdicts. Seven cards are older than 48 hours. None has passing checks. One separate approval record is missing.
-- Ten decisions await Mark. D-TRIAGE-127 is moot after the external closure of #2337. D-TRIAGE-134 covers terminal UI priority and D-TRIAGE-135 covers Windows investigation ownership. Preserve both RapidOCR options.
-- Next, check the two failures, replies, oldest verdicts and the iteration 105 record PR. Its merge is reserved for attended review under this run’s instructions.
-- The driver checks every 12 hours. OpenAI verified, Anthropic judged the queue and MiniMax judged the Windows follow-up. Metered spend was $0.01933494 of $1. Anthropic and Ollama reported weekly limits.
+- CI passed on 63fcf394b. Windows Build failed on first-chunk latency and SonarCloud reported 68% new-code coverage. Reuse the Windows design. Fleet has the new coverage series. The intermittent PTY failure went to design review.
+- Eight pending cards. Five package cards over 48 hours lack a passing check set. Three core PRs have red tests. Two other PRs, #2873 and #2878, were approved through Daneel but remain open. No repeat approval. One separate approval record is missing.
+- Six decisions await Mark. D-TRIAGE-125, 128, 129 and 130 cover package work. D-TRIAGE-135 needs an explicit owner for the timing investigation. D-TRIAGE-136 asks what evidence suffices for email redaction.
+- Next check the two unmerged approvals, Windows, SonarCloud, #1132 and the oldest verdicts. Record PR #2864 requires an attended merge under this run’s instructions.
+- Twelve-hour queue check. OpenAI verified and Anthropic judged. Both subscription routes worked. Metered spend $0 of $1.
