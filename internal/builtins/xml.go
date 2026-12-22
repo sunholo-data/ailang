@@ -455,12 +455,6 @@ func xmlParseWithLimitImpl(_ *effects.EffContext, args []eval.Value) (eval.Value
 	return xmlMakeOk(arena.makeElement("", nil, children)), nil
 }
 
-func parseXmlChildrenLimited(decoder *xml.Decoder, depth int, pm *prefixMap, nodeCount *int, maxNodes int, preserve bool) ([]eval.Value, error) {
-	arena := newXmlParseArena()
-	defer arena.release()
-	return parseXmlChildrenLimitedArena(decoder, depth, pm, nodeCount, maxNodes, preserve, arena)
-}
-
 func parseXmlChildrenLimitedArena(decoder *xml.Decoder, depth int, pm *prefixMap, nodeCount *int, maxNodes int, preserve bool, arena *xmlParseArena) ([]eval.Value, error) {
 	if depth > xmlMaxDepth {
 		return nil, fmt.Errorf("maximum depth exceeded (%d)", xmlMaxDepth)
