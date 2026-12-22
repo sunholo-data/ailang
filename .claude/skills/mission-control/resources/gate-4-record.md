@@ -150,7 +150,7 @@ value fields: evidence drives routing-policy changes; ruled-out stops re-chasing
 mission doc's queue tags ([LANDED], [PARKED], etc.) and STATUS stamp.
 
 Before the record commit, check your own entry for OpenAI models outside the D-FLEET-12 allowlist
-(today `gpt-6.3-astra`, `gpt-6.2-sol`, `gpt-6-luna`, and `gpt-6.1-sol` until the cloud codex image moves past 0.159.2; the list is `AllowedOpenAIModels` in `internal/mission/quorum/rolemodels.go`):
+(today `gpt-6.3-astra`, `gpt-6.2-sol`, `gpt-6-luna`, and `gpt-6.1-sol` until the cloud codex image moves past 0.159.2; the list is `AllowedOpenAIModels` in `internal/ops/mission/quorum/rolemodels.go`):
 
 ```bash
 /bin/bash "$MISSION_DRIVER_ROOT/scripts/mission_routing_models_check.sh" \
@@ -162,7 +162,7 @@ Exit 2: report an instrument failure, never a clean result. Exit 0: no finding i
 
 **Shared canonical record headings (all missions).**
 For every mission, write `## STATUS <YYYY-MM-DD> — ITERATION <n>: <headline>`.
-Source of truth: `internal/mission/normalize.go` `canonicalStatusRe`; the code regex wins over prose.
+Source of truth: `internal/ops/mission/normalize.go` `canonicalStatusRe`; the code regex wins over prose.
 Use EM DASH (U+2014), single spaces, upper-case `ITERATION`, a colon directly after <n>,
 and a headline starting with a non-space. No `COMPLETE`/`DONE` between number and colon,
 no parenthetical on the date, and no lower-case `iteration` (e.g. `## STATUS 2026-10-16 — ITERATION 44 COMPLETE: x` is forbidden).
@@ -170,7 +170,7 @@ Log entry companion (`canonicalEntryRe`): `## <n> — <YYYY-MM-DD> — <title>`.
 WHY: charters are not linted; a wrong stamp passes silently until rotation moves it into
 `*-mission-status-archive.md`, where `TestMissionDocHeadingsStayCanonical`'s ratchet
 reds it, usually in a LATER iteration than the one that wrote it.
-Before committing the record: `go test ./internal/mission/ -run Canonical -count=1` and
+Before committing the record: `go test ./internal/ops/mission/ -run Canonical -count=1` and
 `printf '%s\n' "$new_stamp" | grep -Eq '^## STATUS [0-9]{4}-[0-9]{2}-[0-9]{2} — ITERATION [0-9]+: [^[:space:]]'` (new_stamp = actual new heading).
 The grep is the gate for a stamp still in the charter; the test sees only archived stamps.
 Repair: `ailang mission normalize` (dry run), inspect rewrites/unconvertibles, then `ailang mission normalize --apply`;

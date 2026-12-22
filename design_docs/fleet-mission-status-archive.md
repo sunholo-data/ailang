@@ -1334,3 +1334,25 @@ Directives: 0 allowlisted in 14 comments on #2759. Self-notices: 0 crash, 0 tran
 **Row 97** (new, stapledon 193, filed 17:51Z mid-fire): `soft-deny:agy-executor-read_file`. Not triaged this fire (one item per fire); it wakes the next.
 
 Clause map: 1 UNMEASURED; 2 row 96 filed 16:19Z and resolved 18:05Z (1.8 h); 3 MET (rows 96 and 97 are in `mission-fleet`); 4 unchanged (D-FLEET-56); 5 row 96 passed the done-gate. Evidence: [iteration209/](fleet-mission-evidence/iteration209/).
+
+## STATUS 2026-12-20 — ITERATION 210: rows 97 + 98 `soft-deny:agy-executor-read_file` / `-write_file` LANDED and resolved. #2850 → `546751490` adds `tools/launchd/lib/agy-directive.sh` (`lint` blocks absolute and `../` paths outside agy's workspace, route `$TMPDIR` and Go caches; `preamble` names the real boundary) and wires it into the Gate-3 agy recipe; D01–D23, done-gate dry runs rc 0 (independent judge sonnet PASS 86 / round 2 PASS 88, 0 blocking) [HARNESS]
+
+Iteration 209's **Next** was re-measured: (1) row 97 open, plus row 98 (stapledon 194, the same lane) filed at 21:26Z; (2) D-FLEET-57 still OPEN; (3) D-FLEET-56 still OPEN (default B); (4) the hook residual is not a ticket.
+
+Directives: 0 allowlisted in 15 comments on #2759. Self-notices: 0 crash, 0 transcript (control 852:10 ok). Skill drift: `gate-3-route.md` differs between the resolved symlink (main checkout, 86 behind) and origin/dev. The pin copy equals origin, so this fire followed origin; the other 13 files match. Dev at `80447e000`: 19 check-runs, none red. Codex probes rc 0 (astra and sol), routing note empty.
+
+**Pick**: rows 97 and 98, the only open tickets, worked as one item with one cause. agy's own transcripts name the refused calls: 193 ran `read_file` on the MAIN stapledon clone's `runtime/cache/.../history.ail`, and 194 ran `write_file` on `/private/tmp/i194-ll21/A/checkpoint.md` (its directive said "stay inside the workspace and /tmp"). Five controller probes on the live lane showed agy's shell refuses the same outside reads (`Operation not permitted`), while `$TMPDIR` works for both the shell and the file tools ([gates](fleet-mission-evidence/iteration210/controller-gates.md)). The executor-side grant (`internal/executor/agy/route.go`) is outside Authority. The directive is in scope, so the fix is mechanical and not policy.
+
+**Landed** ([plan](fleet-mission-evidence/iteration210/plan.md), [ci](fleet-mission-evidence/iteration210/ci-pr2850.txt), [dry runs](fleet-mission-evidence/iteration210/dry-runs.txt)):
+- `agy-directive.sh lint` prints `agy-outside: <path>` and exits rc 3 for absolute or `../` paths outside the roots. `--allow-exec` acknowledges one exact execute-only path. `preamble` prints the boundary with the route `$TMPDIR` resolved as route.go does.
+- The `gate-3-route.md` agy recipe (plus its mirror) now runs lint, then the preamble, then a bounded launch. It corrects the soft-deny diagnosis (an out-of-boundary file tool OR shell call, not a missing allowlist entry), says to read the worktree before falling back, and says to stage outside inputs. It also corrects the stale "not in any chain yet": agy heads the stapledon and world executor fallback.
+- `test_agy_directive.sh` has D01–D23, with both real directives as fixtures. `test_agy_lane.sh` gains arm 6. The suite is registered in `make test-launchd-drivers` (68 suites).
+- Required checks: 6/6 green on `46f91e973`. The squash `546751490` has an empty diff against it. CI's `launchd drivers (bash 3.2)` job is green.
+- Done-gate dry runs (fleet profile, synthetic HOME, pinned to `546751490`): both rc 0 `DRY RUN ok`. Degraded `codex:bogus` → `claude:claude-sonnet-5-5`.
+- Both tickets resolved `--sha 546751490`, with a reply to stapledon.
+
+**Judge** sonnet, Agent tool, own slots. Round 1 ([report](fleet-mission-evidence/iteration210/judge.md)): PASS 86, RESOLVE 60%, 0 blocking, 18 mutants of its own; M9 and M12 survived. Follow-up `46f91e973` (codex sol) added D20–D23 and `GOTOOLCHAIN=local`. Round 2 ([report](fleet-mission-evidence/iteration210/judge2.md)): PASS 88, RESOLVE 78%. F1, F3 and F5 CLOSED; F2, F4 and F6 open-acceptable; new N-A (`./../x` and `dir/../../x` not tokenised) is non-blocking.
+
+**Residual (not a ticket)**: lint is a recipe step, not a driver gate. For 193's exact path (inferred by the model, not written in the directive), the preamble is the only guard.
+
+Clause map: 1 UNMEASURED; 2 row 97 filed 12-19 17:51Z and resolved 12-20 03:18Z (9.5 h), row 98 filed 21:26Z (5.9 h); 3 MET; 4 unchanged (D-FLEET-56); 5 both passed the done-gate. Evidence: [iteration210/](fleet-mission-evidence/iteration210/).

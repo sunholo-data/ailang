@@ -36,7 +36,7 @@ the same resolution and each of which recorded it as a VIOLATION). The clause ab
 **ONE** BOUNDED sub-agent run per iteration — the **designer**". Gate 2 says a blocked doc gets a
 designer revision and then **one** re-quorum. Those two rules are jointly unsatisfiable whenever the
 usable authoring rotation has a single entry, which on this rig it does: `codex:gpt-5.6-sol` **is**
-one of the two default quorum reviewers (measured — `internal/mission/quorum/call_test.go` resolves
+one of the two default quorum reviewers (measured — `internal/ops/mission/quorum/call_test.go` resolves
 `gpt5-6-sol` and `gemini-3-1-pro`), so routing it makes the doc's author its own judge, and
 gemini/managed_agents is read-only under `CapRemoteSandbox` and cannot author a file at all. Neither
 is a probe failure and neither clears by re-probing — do not spend a probe on a capability limit.

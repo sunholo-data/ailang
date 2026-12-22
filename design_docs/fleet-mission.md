@@ -36,7 +36,7 @@ mission.
 - **Bookkeeping issue**: `#2039` (from `#1945`), rotates weekly; live number in `~/.ailang/state/mission-fleet-gh-issue`
 - **CI workflows Gate 3b / Gate 1 poll**: `CI` (runs on every push; no push paths filter).
 - **Verify profile**: `go-compiler`, plus the mission-loop-change pre-flight as the done-gate
-  (below). Harness changes live in `tools/launchd/` (bash 3.2), `internal/mission/` and
+  (below). Harness changes live in `tools/launchd/` (bash 3.2), `internal/ops/mission/` and
   `cmd/ailang/mission*` (Go), and the mission skills.
 
 ---
@@ -44,6 +44,29 @@ mission.
 ## STATUS (rotation rule)
 
 Newest **3** STATUS stamps live here; older ones move to `fleet-mission-status-archive.md`.
+
+## STATUS 2026-12-22 — ITERATION 214: row 101 `quorum:content-free-reject:gemini-4-neon` LANDED and resolved. #2886 → `5e92cf2a1`: a one-word verdict is now a `content_free` absence with one capped retry, then the reserve seat (independent judge sonnet PASS 90 / round 2 PASS 96, 0 blocking) [HARNESS]
+
+Iteration 213's **Next** ("no open tickets") no longer holds: World filed row 101 on 12-22. It was the only open ticket. D-FLEET-56 and D-FLEET-57 are still OPEN. Directives: 0 allowlisted on #2863 (3 comments). Self-notices: 1 crash notice (#2759, 12-20 22:40Z), already credited by iteration 212, so it is not counted again. Transcript notices: 0 (control 852:10 ok). Skill drift: the pin equals origin/dev on all 14 files. The resolved symlink differs on four (main checkout behind), so this fire followed the pin.
+
+**The defect**: in World 594, gemini-4-neon twice returned a schema-valid `reject` whose text fields were one word ("Oops", then "Wait"). The quorum counted both as present, blocking verdicts, so no reserve was seated.
+
+**The fix**:
+- A `strongest_objection` under 40 trimmed runes is `content_free`: absent, for either verdict, on the API, agentic, claude and codex paths.
+- A seated reviewer gets one retry inside its remaining cap, with cost and tokens summed. If it is still absent, the reserve takes the seat.
+- The quorum block prints the first reply's verdict and objection, so a short but real reject is never dropped unseen (judge finding 1).
+- The 40 comes from 1,146 present verdicts in 488 artifacts: only the two incidents are under 40, and the next shortest objection is 130 ([corpus](fleet-mission-evidence/iteration214/corpus.txt)).
+
+**Limits**:
+- Loops run the installed `ailang`, so this reaches them at the next rebuild or release.
+- Two other reviewers also rejected both World rounds, so this alone would not have unblocked it.
+- A one-word reject with a blank `catch` is still `invalid`, and salvage still vetoes. The corpus has no instance.
+
+**Judge** ([report](fleet-mission-evidence/iteration214/judge.md)): sonnet, own slot, own mutants in both rounds.
+
+**Seen, not fixed (the fleet may not file its own work)**: #2883 moved the mission CLI from `cmd/ailang/mission*` to `internal/ops/cli/mission*`. The fleet's push guard still names only the old path, so the fleet cannot push a mission-CLI fix.
+
+Clause map: 1 UNMEASURED; 2 row 101 filed 12-22 03:57Z, resolved the same day; 3 MET; 4 unchanged (D-FLEET-56); 5 MET (done-gate passed).
 
 ## STATUS 2026-12-21 — ITERATION 213: row 100 `ci:sonar-new-code-coverage-dev` RESOLVED as a measured diagnosis, not a code fix (D-FLEET-53 = A). The dev reds were real uncovered new code, mainly `internal/ast/test_body_hygiene.go` (0/203 statements per-package). The v1.2.0 window roll cleared them, not new tests. The product gap is filed as #2867 (independent judge opus PASS 84 / round 2 PASS 90, 0 blocking) [HARNESS]
 
@@ -72,28 +95,6 @@ The previous fire stopped at Gate 3b after its independent review. This run veri
 - Clause 4 unchanged. D-FLEET-56 remains open.
 - Clause 5 MET for row 99. The merged tree matches the tested tree.
 
-## STATUS 2026-12-20 — ITERATION 210: rows 97 + 98 `soft-deny:agy-executor-read_file` / `-write_file` LANDED and resolved. #2850 → `546751490` adds `tools/launchd/lib/agy-directive.sh` (`lint` blocks absolute and `../` paths outside agy's workspace, route `$TMPDIR` and Go caches; `preamble` names the real boundary) and wires it into the Gate-3 agy recipe; D01–D23, done-gate dry runs rc 0 (independent judge sonnet PASS 86 / round 2 PASS 88, 0 blocking) [HARNESS]
-
-Iteration 209's **Next** was re-measured: (1) row 97 open, plus row 98 (stapledon 194, the same lane) filed at 21:26Z; (2) D-FLEET-57 still OPEN; (3) D-FLEET-56 still OPEN (default B); (4) the hook residual is not a ticket.
-
-Directives: 0 allowlisted in 15 comments on #2759. Self-notices: 0 crash, 0 transcript (control 852:10 ok). Skill drift: `gate-3-route.md` differs between the resolved symlink (main checkout, 86 behind) and origin/dev. The pin copy equals origin, so this fire followed origin; the other 13 files match. Dev at `80447e000`: 19 check-runs, none red. Codex probes rc 0 (astra and sol), routing note empty.
-
-**Pick**: rows 97 and 98, the only open tickets, worked as one item with one cause. agy's own transcripts name the refused calls: 193 ran `read_file` on the MAIN stapledon clone's `runtime/cache/.../history.ail`, and 194 ran `write_file` on `/private/tmp/i194-ll21/A/checkpoint.md` (its directive said "stay inside the workspace and /tmp"). Five controller probes on the live lane showed agy's shell refuses the same outside reads (`Operation not permitted`), while `$TMPDIR` works for both the shell and the file tools ([gates](fleet-mission-evidence/iteration210/controller-gates.md)). The executor-side grant (`internal/executor/agy/route.go`) is outside Authority. The directive is in scope, so the fix is mechanical and not policy.
-
-**Landed** ([plan](fleet-mission-evidence/iteration210/plan.md), [ci](fleet-mission-evidence/iteration210/ci-pr2850.txt), [dry runs](fleet-mission-evidence/iteration210/dry-runs.txt)):
-- `agy-directive.sh lint` prints `agy-outside: <path>` and exits rc 3 for absolute or `../` paths outside the roots. `--allow-exec` acknowledges one exact execute-only path. `preamble` prints the boundary with the route `$TMPDIR` resolved as route.go does.
-- The `gate-3-route.md` agy recipe (plus its mirror) now runs lint, then the preamble, then a bounded launch. It corrects the soft-deny diagnosis (an out-of-boundary file tool OR shell call, not a missing allowlist entry), says to read the worktree before falling back, and says to stage outside inputs. It also corrects the stale "not in any chain yet": agy heads the stapledon and world executor fallback.
-- `test_agy_directive.sh` has D01–D23, with both real directives as fixtures. `test_agy_lane.sh` gains arm 6. The suite is registered in `make test-launchd-drivers` (68 suites).
-- Required checks: 6/6 green on `46f91e973`. The squash `546751490` has an empty diff against it. CI's `launchd drivers (bash 3.2)` job is green.
-- Done-gate dry runs (fleet profile, synthetic HOME, pinned to `546751490`): both rc 0 `DRY RUN ok`. Degraded `codex:bogus` → `claude:claude-sonnet-5-5`.
-- Both tickets resolved `--sha 546751490`, with a reply to stapledon.
-
-**Judge** sonnet, Agent tool, own slots. Round 1 ([report](fleet-mission-evidence/iteration210/judge.md)): PASS 86, RESOLVE 60%, 0 blocking, 18 mutants of its own; M9 and M12 survived. Follow-up `46f91e973` (codex sol) added D20–D23 and `GOTOOLCHAIN=local`. Round 2 ([report](fleet-mission-evidence/iteration210/judge2.md)): PASS 88, RESOLVE 78%. F1, F3 and F5 CLOSED; F2, F4 and F6 open-acceptable; new N-A (`./../x` and `dir/../../x` not tokenised) is non-blocking.
-
-**Residual (not a ticket)**: lint is a recipe step, not a driver gate. For 193's exact path (inferred by the model, not written in the directive), the preamble is the only guard.
-
-Clause map: 1 UNMEASURED; 2 row 97 filed 12-19 17:51Z and resolved 12-20 03:18Z (9.5 h), row 98 filed 21:26Z (5.9 h); 3 MET; 4 unchanged (D-FLEET-56); 5 both passed the done-gate. Evidence: [iteration210/](fleet-mission-evidence/iteration210/).
-
 ## CURRENT GOAL
 
 1. **Iteration 0 (definition)**: DONE 2026-09-26, ratified as written.
@@ -112,7 +113,7 @@ Clause map: 1 UNMEASURED; 2 row 97 filed 12-19 17:51Z and resolved 12-20 03:18Z 
 ## Authority (the write scope — enforced by `tools/launchd/githooks/pre-push`)
 
 - **May change**, as an allowlist enforced by the guard: the loop harness (`tools/launchd/**`,
-  `internal/mission/**`, `cmd/ailang/mission*`, `missions/**`, `.claude/skills/mission-*/**`,
+  `internal/ops/mission/**`, `cmd/ailang/mission*`, `missions/**`, `.claude/skills/mission-*/**`,
   `.claude/skills/sprint-*/**`, `.agents/skills/mission-*/**`, `.agents/skills/sprint-*/**`, `.pi/extensions/**`, `scripts/hooks/**`, `scripts/mission_*`,
   `scripts/test_mission_*` (D-FLEET-5), its own
   `design_docs/fleet-mission*`), plus support paths (`design_docs/**`, `changelogs/**`,
@@ -432,6 +433,7 @@ overnight: harness faults read as model faults)
 98. [LANDED + RESOLVED 12-20 · iteration 210 · same fix as row 97 (#2850 → `546751490`)] `soft-deny:agy-executor-write_file` (stapledon 194, 12-19 21:26Z, 1 slot, blocking none): same lane, 32 turns. A `write_file` to `/private/tmp/i194-ll21/A/checkpoint.md` was refused after the slice's work was complete and snapshotted. The directive had said "Stay inside the workspace and /tmp". Lint now flags `/tmp` and `/private/tmp`, the preamble sends scratch to `$TMPDIR`, and the recipe says to read the worktree and snapshot before falling back.
 99. [LANDED + RESOLVED 12-21 · iteration 212 · #2857 → `d59fb4db2`] `stall:gate-3:agy-executor-no-output-watchdog` (Stapledon 198, 12-20 18:55Z, one slot). Recovered iteration 211. The prompt and recipe reserve calls of seven minutes or more for the controller. The watchdog remains unchanged. [Evidence](fleet-mission-evidence/iteration212/verification.md).
 100. [RESOLVED · iteration 213 · D-FLEET-53 = A, no code fix] `ci:sonar-new-code-coverage-dev` (triage 105, 12-20 22:28Z, one slot). Ingestion worked; the reds were real uncovered new code. PR #2855 (`801fd4265`) entered the v1.1.0 `previous_version` window at 68.6% new-code coverage. 220 of its 322 uncovered lines are `internal/ast/test_body_hygiene.go`, which only other packages test (0/203 per-package, 121/203 cross-package). The v1.2.0 window roll, not tests, turned dev green. The product gap is filed as #2867, because the owner V1 is disabled and `internal/ast/**` is outside Authority. [Evidence](fleet-mission-evidence/iteration213/).
+101. [LANDED + RESOLVED 12-22 · iteration 214 · #2886 → `5e92cf2a1`] `quorum:content-free-reject:gemini-4-neon` (world 594, 12-22 03:57Z, one slot, blocking none). A one-word reject counted as a present, blocking verdict. A `strongest_objection` under 40 trimmed runes is now a `content_free` absence with one capped retry, then the reserve seat; the quorum block prints the uncounted first reply. Reaches loops at the next `ailang` rebuild. [Evidence](fleet-mission-evidence/iteration214/).
 
 **Weekly external-issue sweep 2026-12-14 (iteration 199; 0 new queue items).** 157 open issues enumerated, matching the search total of 157; the positive control fires and a fresh negative control reads 0. 137 have zero mentions in the charter, log, log archive, status archive, dashboard or index. The 16 filed since the 12-07 sweep (numbers above #2675) are language core, stdlib, verifier, CLI, package and publish reports, plus #2720 (cloud coordinator/executor defects an attended session moved out of fleet scope on 12-11) and #2686 (observatory WAL growth). None is in fleet Authority. [table](fleet-mission-evidence/iteration199/issue-sweep.md).
 
