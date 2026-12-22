@@ -1024,7 +1024,9 @@ def run_training(args: argparse.Namespace) -> dict[str, Any]:
     import importlib.util
     optim_name = "paged_adamw_8bit" if importlib.util.find_spec("bitsandbytes") is not None else "adamw_torch"
     print(f"[optim] selected optimizer={optim_name} mode={args.mode}", flush=True)
-    warmup_n = 1 if is_preflight else min(25, max(1, (effective_max_steps // 10) if effective_max_steps > 0 else 25))
+    est_steps_per_ep = max(1, math.ceil(len(train_enc) / max(1, args.per_device_train_batch_size * args.gradient_accumulation_steps)))
+    est_total_steps = effective_max_steps if effective_max_steps > 0 else max(1, int(math.ceil(est_steps_per_ep * float(args.num_train_epochs or 1.0))))
+    warmup_n = 1 if is_preflight else min(25, max(2, est_total_steps // 10))
     t_args = TrainingArguments(
         output_dir=args.output_dir, max_steps=effective_max_steps,
         num_train_epochs=args.num_train_epochs if (not is_preflight and args.num_train_epochs and args.num_train_epochs > 0) else 1.0,
@@ -1037,7 +1039,7 @@ def run_training(args: argparse.Namespace) -> dict[str, Any]:
         save_strategy="no" if is_preflight else "steps",
         save_steps=effective_save_steps, save_total_limit=3,
         eval_strategy="steps" if (valid_enc and not is_preflight) else "no",
-        eval_steps=max(100, effective_save_steps * 2) if (valid_enc and not is_preflight) else None,
+        eval_steps=min(max(25, effective_save_steps), max(100, effective_save_steps * 2)) if (valid_enc and not is_preflight and est_total_steps <= 200) else (max(100, effective_save_steps * 2) if (valid_enc and not is_preflight) else None),
         remove_unused_columns=False, ddp_find_unused_parameters=False, report_to=[])
     resume_ckpt = None
     if not is_preflight and args.resume_if_exists and os.path.isdir(args.output_dir):
