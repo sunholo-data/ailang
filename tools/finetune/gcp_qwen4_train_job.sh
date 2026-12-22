@@ -201,6 +201,16 @@ gcloud storage cp "$BUNDLE_GCS" "$WORK_DIR/corpus.tar.gz"
 tar -xzf "$WORK_DIR/corpus.tar.gz" -C "$WORK_DIR/bundle"
 ls -la "$WORK_DIR/bundle" "$WORK_DIR/bundle/dataset"
 
+if [ "${ALLOW_SKIP_PREFLIGHT:-0}" != "1" ]; then
+  if [ ! -f "$WORK_DIR/bundle/preflight_gate.py" ]; then
+    echo "FATAL: bundle missing preflight_gate.py (run tools/finetune/preflight_gate.py locally before bundling)"
+    exit 1
+  fi
+  "$PY" "$WORK_DIR/bundle/preflight_gate.py" --dataset "$WORK_DIR/bundle/dataset" --verify-receipt-only
+else
+  echo "[preflight] WARN: ALLOW_SKIP_PREFLIGHT=1 set — bypassing preflight_receipt.json check"
+fi
+
 echo "STAGE_BASE_MODEL" > "$WORK_DIR/.phase"
 write_billing_meter "STAGE_BASE_MODEL" 0
 VM_REGION="${VM_ZONE%-*}"
