@@ -1,6 +1,7 @@
 package runner
 
 import (
+	_ "embed"
 	"os"
 	"path/filepath"
 	"testing"
@@ -33,6 +34,20 @@ export func mapFold(n: int) -> int =
   foldl(\acc x. acc + x, 0, map(\x. x * 2, range(0, n)))
 `
 
+// vmLifeSource is Conway's Game of Life twice over one seed: per cell
+// (closure calls, array reads, branches) and bit-packed (integer and bitwise
+// operations). Both must reach the same digest (M-LIFE-WORKLOAD).
+//
+//go:embed testdata/vm_life.ail
+var vmLifeSource string
+
+// Digests after n generations, from an independent Python implementation.
+const (
+	vmLifeWant2   = 114733490
+	vmLifeWant20  = 5027491
+	vmLifeWant500 = 671205100
+)
+
 type vmBenchWorkload struct {
 	img   *bytecode.BytecodeImage
 	proto *bytecode.FuncPrototype
@@ -42,26 +57,36 @@ type vmBenchWorkload struct {
 
 func compileVMBench(tb testing.TB, entry string, arg int64, want int64) vmBenchWorkload {
 	tb.Helper()
-	// The file sits at bench/vmbench.ail under the working directory so its
+	return compileVMSource(tb, "vmbench", vmBenchSource, entry, arg, want)
+}
+
+func compileVMLife(tb testing.TB, entry string, arg int64, want int64) vmBenchWorkload {
+	tb.Helper()
+	return compileVMSource(tb, "vmlife", vmLifeSource, entry, arg, want)
+}
+
+func compileVMSource(tb testing.TB, name, source, entry string, arg int64, want int64) vmBenchWorkload {
+	tb.Helper()
+	// The file sits at bench/<name>.ail under the working directory so its
 	// module path matches and no MOD010 warning is printed per run.
 	dir := tb.TempDir()
 	tb.Chdir(dir)
-	file := filepath.Join("bench", "vmbench.ail")
+	file := filepath.Join("bench", name+".ail")
 	if err := os.MkdirAll(filepath.Join(dir, "bench"), 0700); err != nil {
 		tb.Fatal(err)
 	}
-	if err := os.WriteFile(file, []byte(vmBenchSource), 0600); err != nil {
+	if err := os.WriteFile(file, []byte(source), 0600); err != nil {
 		tb.Fatal(err)
 	}
 	res, err := pipeline.Run(pipeline.Config{Mode: pipeline.ModeCheck, TransientRoot: true},
-		pipeline.Source{Filename: file, Code: vmBenchSource})
+		pipeline.Source{Filename: file, Code: source})
 	if err != nil {
 		tb.Fatal(err)
 	}
 	if len(res.Errors) > 0 {
 		tb.Fatalf("pipeline errors: %v", res.Errors)
 	}
-	img, err := CompileBytecodeFromResult(res, "vmbench")
+	img, err := CompileBytecodeFromResult(res, name)
 	if err != nil {
 		tb.Fatal(err)
 	}
@@ -112,6 +137,14 @@ func BenchmarkVMMapFold200K(b *testing.B) {
 	benchVM(b, compileVMBench(b, "mapFold", 200_000, mapFoldWant(200_000)))
 }
 
+func BenchmarkVMLifeScalar(b *testing.B) {
+	benchVM(b, compileVMLife(b, "scalar", 20, vmLifeWant20))
+}
+
+func BenchmarkVMLifePacked(b *testing.B) {
+	benchVM(b, compileVMLife(b, "packed", 500, vmLifeWant500))
+}
+
 // TestVMBenchWorkloadsRunNatively keeps the benchmarks honest in the normal
 // test run: every workload compiles fully to the VM and returns its answer.
 func TestVMBenchWorkloadsRunNatively(t *testing.T) {
@@ -119,6 +152,9 @@ func TestVMBenchWorkloadsRunNatively(t *testing.T) {
 		compileVMBench(t, "fib", 15, 610),
 		compileVMBench(t, "tailLoop", 1000, tailLoopWant(1000)),
 		compileVMBench(t, "mapFold", 1000, mapFoldWant(1000)),
+		compileVMLife(t, "scalar", 2, vmLifeWant2),
+		compileVMLife(t, "packed", 2, vmLifeWant2),
+		compileVMLife(t, "packed", 20, vmLifeWant20),
 	} {
 		w.run(t)
 	}

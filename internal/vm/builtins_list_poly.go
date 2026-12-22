@@ -3,6 +3,7 @@ package vm
 import (
 	"fmt"
 
+	"github.com/sunholo-data/ailang/internal/builtins"
 	"github.com/sunholo-data/ailang/internal/bytecode"
 )
 
@@ -32,6 +33,36 @@ func arity(name string, args []bytecode.Value, n int) error {
 		return fmt.Errorf("%s: expected %d args, got %d", name, n, len(args))
 	}
 	return nil
+}
+
+// builtinListRange implements __list_range: (int, int) -> [int], the integers
+// from start up to but not including end. Same bound and error text as the
+// evaluator's listRangeImpl; native so that a range is one allocation rather
+// than a boxed evaluator list converted element by element.
+func builtinListRange(args []bytecode.Value) (bytecode.Value, error) {
+	if err := arity("__list_range", args, 2); err != nil {
+		return bytecode.Value{}, err
+	}
+	start, err := intArg("__list_range", args, 0)
+	if err != nil {
+		return bytecode.Value{}, err
+	}
+	end, err := intArg("__list_range", args, 1)
+	if err != nil {
+		return bytecode.Value{}, err
+	}
+	if end <= start {
+		return bytecode.NewList([]bytecode.Value{}), nil
+	}
+	n := end - start
+	if n > builtins.MaxRangeLen || n < 0 {
+		return bytecode.Value{}, fmt.Errorf("range(%d, %d): %d elements exceeds the %d-element limit", start, end, n, builtins.MaxRangeLen)
+	}
+	out := make([]bytecode.Value, n)
+	for i := range out {
+		out[i] = bytecode.NewInt(int64(start + i))
+	}
+	return bytecode.NewWholeList(out), nil
 }
 
 // builtinListReverse implements __list_reverse: [a] -> [a].

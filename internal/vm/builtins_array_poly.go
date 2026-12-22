@@ -14,7 +14,8 @@ import (
 
 // packedOrBoxed mirrors eval.NewArray: a non-empty all-float slice is packed.
 func packedOrBoxed(elems []bytecode.Value) bytecode.Value {
-	if len(elems) == 0 {
+	// Test the first element before allocating: most arrays are not floats.
+	if len(elems) == 0 || elems[0].Tag != bytecode.TagFloat {
 		return bytecode.NewArray(elems)
 	}
 	fs := make([]float64, len(elems))
@@ -144,7 +145,10 @@ func builtinArraySet(args []bytecode.Value) (bytecode.Value, error) {
 	return packedOrBoxed(elems), nil
 }
 
-// builtinArrayFromList implements __array_from_list: [a] -> Array[a].
+// builtinArrayFromList implements __array_from_list: [a] -> Array[a]. A list
+// that owns its whole buffer (a map or range result) lends it to the array:
+// neither is ever mutated. Any other list is copied, so an array never keeps a
+// larger buffer alive.
 func builtinArrayFromList(args []bytecode.Value) (bytecode.Value, error) {
 	if err := arity("array_from_list", args, 1); err != nil {
 		return bytecode.Value{}, err
@@ -153,7 +157,10 @@ func builtinArrayFromList(args []bytecode.Value) (bytecode.Value, error) {
 	if err != nil {
 		return bytecode.Value{}, err
 	}
-	return packedOrBoxed(append([]bytecode.Value{}, xs...)), nil
+	if !args[0].Obj.(*bytecode.ListObj).Whole() {
+		xs = append([]bytecode.Value{}, xs...)
+	}
+	return packedOrBoxed(xs), nil
 }
 
 // builtinArrayToList implements __array_to_list: Array[a] -> [a].

@@ -2,6 +2,7 @@ package runner
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -422,17 +423,17 @@ export func main() -> int ! {IO} {
 		if err := os.MkdirAll("s1", 0o755); err != nil {
 			t.Fatal(err)
 		}
-		// Use an actual compile-ineligible body (ArrayLit, unsupported by the
-		// bytecode compiler, with an unbridgeable ADT parameter) — previously
+		// Use an actual compile-ineligible body (takeMap, a builtin the VM has
+		// no port of, with an unbridgeable ADT parameter) — previously
 		// this subtest relied on s1/opt.Option colliding with std/option.Option,
 		// which #2260 fixed.
 		modOpt := `module s1/opt
-import std/array (get)
+import std/list (takeMap, length)
 
 export type Option = Algo(int)
 
 export pure func unwrapAlgo(o: Option) -> int = match o {
-  Algo(n) => get(#[n], 0)
+  Algo(n) => n * length(takeMap(1, \x. x, [n]))
 }
 `
 		modMain := `module s1/main
@@ -523,30 +524,60 @@ export func main() -> () ! {IO} {
 }
 `
 	// (20 + 1) * 2 + 10 = 52
-	// Full fixture (incl. `#[...]` array literal) on the evaluator and the
-	// bridged VM: the bytecode compiler has no ArrayLit lowering yet, so the
-	// array-bearing function runs evaluator-only via the bridge.
+	// Array literals compile to the VM (M-VM-GRID-HOTPATH W4), so the whole
+	// fixture must also run natively.
 	full := filepath.Join(root, "container_ops.ail")
-	for _, engine := range []string{"eval", "bytecode"} {
+	for _, engine := range []string{"eval", "bytecode", "strict"} {
 		if got := runOnEngine(t, full, src, engine); got != "52\n" {
 			t.Fatalf("%s: stdout = %q, want %q", engine, got, "52\n")
 		}
 	}
+}
 
-	// Array-free variant (tuple, record update, match guard, contracts) must
-	// also run natively under --strict-bytecode.
-	strictSrc := strings.NewReplacer(
-		"module container_ops\n", "module container_ops_strict\n",
-		"import std/array as A\n", "",
-		"  let arr = #[\\x. x * 2];\n", "",
-		"  let fArr = A.get(arr, 0);\n", "  let fArr = \\x. x * 2;\n",
-	).Replace(src)
-	if strings.Contains(strictSrc, "#[") {
-		t.Fatal("strict fixture still contains an array literal")
+// TST-GRID-05: array literals run on the strict VM and print what the
+// evaluator prints, including packed floats, nesting, element order with
+// effect-free calls, closures' captures and literals too long for one
+// register block.
+func TestArrayLiteralParityOnBothEngines(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	long := make([]string, 300)
+	for i := range long {
+		long[i] = fmt.Sprint(i)
 	}
-	strictEntry := filepath.Join(root, "container_ops_strict.ail")
-	if err := os.WriteFile(strictEntry, []byte(strictSrc), 0o644); err != nil {
-		t.Fatal(err)
+	src := `module array_literals
+import std/io (println)
+import std/array as A
+
+type Shape = Dot | Box(Array[int])
+
+pure func empty() -> Array[int] = #[]
+pure func pair(n: int) -> Array[int] = #[n, n * 2]
+pure func area(s: Shape) -> int = match s {
+  Dot => 0,
+  Box(a) => A.get(a, 0) * A.get(a, 1)
+}
+
+export func main() -> () ! {IO} {
+  let k = 7;
+  let capture = \n. #[n, k];
+  println(show(empty()));
+  println(show(pair(4)));
+  println(show(#[1.5, 2.5]));
+  println(show(A.sum(#[1.5, 2.5])));
+  println(show(#[#[1], #[2, 3], #[]]));
+  println(show(#["a", "b"]));
+  println(show(capture(3)));
+  println(show(area(Box(#[6, 7]))));
+  println(show(A.length(#[` + strings.Join(long, ", ") + `])))
+}
+`
+	entry := filepath.Join(root, "array_literals.ail")
+	want := runOnEngine(t, entry, src, "eval")
+	if !strings.HasSuffix(want, "42\n300\n") {
+		t.Fatalf("evaluator printed %q", want)
 	}
-	runOnEngines(t, strictEntry, "52\n", []string{"eval", "strict-bytecode"})
+	if got := runOnEngine(t, entry, src, "strict"); got != want {
+		t.Fatalf("strict VM printed %q, evaluator %q", got, want)
+	}
 }

@@ -1,0 +1,26 @@
+-- A small catalogue of well-known patterns, stored as RLE.
+module sunholo/life/patterns
+import std/list as L
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import ./grid (Grid, paint)
+import ./rle (parse)
+
+export type Pattern = { name: string, title: string, width: int, height: int, rle: string }
+
+export pure func catalogue() -> [Pattern] ! {} =
+  [{ name: "gosperGun", title: "Gosper glider gun", width: 36, height: 9, rle: "24bo$22bobo$12b2o6b2o12b2o$11bo3bo4b2o12b2o$2o8bo5bo3b2o$2o8bo3bob2o4bobo$10bo5bo7bo$11bo3bo$12b2o!" }, { name: "acorn", title: "Acorn", width: 7, height: 3, rle: "bo$3bo$2o2b3o!" }, { name: "rPentomino", title: "R-pentomino", width: 3, height: 3, rle: "b2o$2o$bo!" }, { name: "pulsar", title: "Pulsar", width: 13, height: 13, rle: "2b3o3b3o2$o4bobo4bo$o4bobo4bo$o4bobo4bo$2b3o3b3o2$2b3o3b3o$o4bobo4bo$o4bobo4bo$o4bobo4bo2$2b3o3b3o!" }, { name: "lwss", title: "Lightweight spaceship", width: 5, height: 4, rle: "bo2bo$o$o3bo$4o!" }, { name: "glider", title: "Glider", width: 3, height: 3, rle: "bo$2bo$3o!" }, { name: "blinker", title: "Blinker", width: 3, height: 1, rle: "3o!" }, { name: "block", title: "Block", width: 2, height: 2, rle: "2o$2o!" }]
+
+export pure func lookup(name: string) -> Option[Pattern] ! {} = L.find(\p. p.name == name, catalogue())
+
+-- Stamp a pattern with its top-left corner at (x, y).
+export pure func place(g: Grid, p: Pattern, x: int, y: int) -> Result[Grid, string] ! {} =
+  if p.width > g.width || p.height > g.height then Err("${p.title} does not fit on this board") else match parse(p.rle) {
+    Ok(cells) => Ok(paint(g, L.map(\c. match c {
+      (cx, cy) => (cx + x, cy + y)
+    }, cells))),
+    Err(problem) => Err(problem)
+  }
+
+export pure func placeCentred(g: Grid, p: Pattern) -> Result[Grid, string] ! {} =
+  place(g, p, (g.width - p.width) / 2, (g.height - p.height) / 2)

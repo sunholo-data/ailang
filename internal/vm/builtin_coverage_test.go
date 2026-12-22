@@ -187,7 +187,6 @@ func TestAdaptedBuiltinMatchesImpl(t *testing.T) {
 		want string
 	}{
 		{"__str_repeat", []bytecode.Value{bytecode.NewString("ab"), bytecode.NewInt(3)}, `"ababab"`},
-		{"__list_range", []bytecode.Value{bytecode.NewInt(2), bytecode.NewInt(5)}, "[2, 3, 4]"},
 	}
 	for _, c := range cases {
 		idx := -1

@@ -41,6 +41,13 @@ func (fc *funcCompiler) compileExpr(e stmt.Expr) (uint8, error) {
 		return fc.compileLambda(e)
 	case stmt.ListLit:
 		return fc.compileListLit(e)
+	case stmt.ArrayLit:
+		// #[a, b] is fromList([a, b]): the list path already splits long
+		// literals, and fromList packs all-float arrays as the evaluator does.
+		return fc.compileBuiltinCall(stmt.BuiltinCall{
+			Name: "__array_from_list",
+			Args: []stmt.Expr{stmt.ListLit(e)},
+		})
 	case stmt.TupleLit:
 		return fc.compileTupleLit(e)
 	case stmt.Cons:

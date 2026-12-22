@@ -22,7 +22,9 @@ doc     = "design_docs/world-mission.md"
 # Raising this loop's rate while it was the one mission with no admission control, on a
 # box that took three jetsam events in 48h, would have traded an idle problem for an
 # OOM problem.
+#
+# 7200 matches the plist installed since 2026-12-17; the 14400 here had gone stale.
 [schedule]
 mode             = "keepalive"
-throttle_seconds = 14400
+throttle_seconds = 7200
 boot_offset      = 420

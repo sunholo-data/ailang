@@ -182,8 +182,8 @@ func TestGolden_RenderPlistMatchesInstalledSemantics(t *testing.T) {
 	}
 	for _, sp := range []spec{
 		{"v1", "dev.ailang.mission-control", ModeKeepAlive, 5400},
-		{"world", "dev.ailang.mission-world", ModeKeepAlive, 14400},
-		{"docs", "dev.ailang.mission-docs", ModeInterval, 21600},
+		{"world", "dev.ailang.mission-world", ModeKeepAlive, 7200},
+		{"docs", "dev.ailang.mission-docs", ModeKeepAlive, 10800},
 		{"motoko", "dev.ailang.mission-motoko", ModeInterval, 46800},
 	} {
 		t.Run(sp.name, func(t *testing.T) {

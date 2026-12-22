@@ -78,3 +78,44 @@ func TestResetForTailCallMatchesZeroAllThenWrite(t *testing.T) {
 		}
 	}
 }
+
+// TST-GRID-04: a released frame must be zero over its whole capacity, whatever
+// chain of tail calls ran in it, because acquireFrame hands it out without
+// clearing. Every register each function owns is written before the next call.
+func TestReleasedFrameIsFullyZeroAfterTailCalls(t *testing.T) {
+	rng := rand.New(rand.NewSource(2))
+	sized := func() *bytecode.FuncPrototype {
+		return &bytecode.FuncPrototype{Name: "f", NumRegs: uint8(1 + rng.Intn(40))}
+	}
+	vm := &VM{MaxStack: 4}
+	shrank := 0
+	for iter := 0; iter < 5000; iter++ {
+		f := vm.acquireFrame(sized(), 0, nil)
+		for calls := rng.Intn(5); ; calls-- {
+			for i := range f.Regs {
+				if f.Regs[i] != (bytecode.Value{}) {
+					t.Fatalf("iter %d: register %d arrived as %v", iter, i, f.Regs[i])
+				}
+				f.Regs[i] = bytecode.NewInt(int64(i + 1))
+			}
+			if calls <= 0 {
+				break
+			}
+			before := len(f.Regs)
+			f.resetForTailCall(sized(), 0, 0, nil)
+			if len(f.Regs) < before {
+				shrank++
+			}
+		}
+		slab := f.Regs[:cap(f.Regs)]
+		vm.releaseFrame(f)
+		for i, v := range slab {
+			if v != (bytecode.Value{}) {
+				t.Fatalf("iter %d: register %d of %d still holds %v after release", iter, i, len(slab), v)
+			}
+		}
+	}
+	if shrank == 0 {
+		t.Fatal("no tail call shrank the slab; the test exercised nothing")
+	}
+}

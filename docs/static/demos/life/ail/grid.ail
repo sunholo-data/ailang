@@ -1,0 +1,123 @@
+-- A w by h torus stored as rows of 60-bit words. Cell x of a row is bit
+-- (x mod 60) of word (x / 60); the last word of a row holds the remainder.
+module sunholo/life/grid
+import std/array as A
+import std/list as L
+import std/math (bitwiseOr)
+import std/option (Some, None)
+import std/result (Result, Ok, Err)
+
+export type Grid = { width: int, height: int, stride: int, words: Array[int] }
+
+-- 60 keeps every word a non-negative int64 with room to spare.
+export pure func wordBits() -> int ! {}
+ensures { result == 60 } {
+  60
+}
+
+export pure func strideFor(width: int) -> int ! {}
+requires { width >= 1, width <= 1000000 }
+ensures { result >= 1, result * 60 >= width, (result - 1) * 60 < width }
+  tests [
+    (1, 1),
+    (60, 1),
+    (61, 2)
+  ] {
+  (width + 59) / 60
+}
+
+-- Bits used by word j of a row.
+export pure func bitsIn(width: int, stride: int, j: int) -> int ! {}
+requires { width >= 1, width <= 1000000, stride == (width + 59) / 60, j >= 0, j < stride }
+ensures { result >= 1, result <= 60 } {
+  if j == stride - 1 then width - 60 * j else 60
+}
+
+-- Bring an index that is at most one step outside 0..n-1 back onto the torus.
+export pure func wrap(i: int, n: int) -> int ! {}
+requires { n >= 1, n <= 1000000, i >= 0 - 1, i <= n }
+ensures { result >= 0, result < n }
+  tests [
+    ((-1, 5), 4),
+    ((5, 5), 0),
+    ((2, 5), 2)
+  ] {
+  if i < 0 then i + n else if i >= n then i - n else i
+}
+
+pure func modulo(i: int, n: int) -> int ! {}
+requires { n >= 1, n <= 1000000, i >= 0 - 1000000000, i <= 1000000000 }
+ensures { result >= 0, result < n } {
+  let r = i % n
+  if r < 0 then r + n else r
+}
+
+-- Smallest torus on which a cell has eight distinct neighbours is 3 by 3.
+export pure func empty(width: int, height: int) -> Result[Grid, string] ! {} =
+  if width < 3 || height < 3 then Err("grid must be at least 3 by 3") else if width > 100000 || height > 100000 then Err("grid side must be at most 100000") else {
+    let stride = strideFor(width)
+    Ok({ width: width, height: height, stride: stride, words: A.make(stride * height, 0) })
+  }
+
+export pure func get(g: Grid, x: int, y: int) -> int ! {} {
+  let cx = modulo(x, g.width)
+  let cy = modulo(y, g.height)
+  A.get(g.words, cy * g.stride + cx / 60) >> cx % 60 & 1
+}
+
+-- Set many cells alive in one pass. Coordinates wrap.
+export pure func paint(g: Grid, cells: [(int, int)]) -> Grid ! {} {
+  let writes = L.map(\p. match p {
+    (x, y) => {
+      let cx = modulo(x, g.width);
+      (modulo(y, g.height) * g.stride + cx / 60, 1 << cx % 60)
+    }
+  }, cells);
+  { g | words: A.accumulate(g.words, writes, \a b. bitwiseOr(a, b)) }
+}
+
+-- Flip one cell (used by the editors).
+export pure func toggle(g: Grid, x: int, y: int) -> Grid ! {} {
+  let cx = modulo(x, g.width)
+  let i = modulo(y, g.height) * g.stride + cx / 60;
+  { g | words: A.set(g.words, i, A.get(g.words, i) ^ 1 << cx % 60) }
+}
+
+-- Same size and same live cells (Array has no ==).
+export pure func same(a: Grid, b: Grid) -> bool ! {} =
+  a.width == b.width && a.height == b.height && A.toList(a.words) == A.toList(b.words)
+
+-- Number of set bits.
+export pure func popcount(v: int) -> int ! {}
+  tests [
+    (0, 0),
+    (7, 3),
+    (1152921504606846975, 60)
+  ] {
+  popGo(v, 0)
+}
+
+pure func popGo(v: int, n: int) -> int ! {} = if v == 0 then n else popGo(v & v - 1, n + 1)
+
+export pure func population(g: Grid) -> int ! {} = L.foldl(\n v. n + popcount(v), 0, A.toList(g.words))
+
+-- Live cells in row-major order.
+export pure func liveCells(g: Grid) -> [(int, int)] ! {} =
+  L.flatMap(\y. L.filterMap(\x. if get(g, x, y) == 1 then Some((x, y)) else None, L.range(0, g.width)), L.range(0, g.height))
+
+-- Order-sensitive digest of the whole board, for golden tests and benchmarks.
+export pure func digest(g: Grid) -> int ! {} =
+  L.foldl(\acc v. (acc * 31 + v % 1000000007) % 1000000007, g.width * 100003 + g.height, A.toList(g.words))
+
+-- Deterministic random fill: about one cell in `oneIn` is alive.
+export pure func soup(g: Grid, seed: int, oneIn: int) -> Grid ! {} {
+  let n = if oneIn < 1 then 1 else oneIn
+  match L.mapAccumL(\s i. {
+    let next = (s * 1103515245 + 12345) % 2147483648;
+    ((i, (next >> 16) % n == 0), next)
+  }, modulo(seed, 1000000), L.range(0, g.width * g.height)) {
+    (picks, _) => paint(g, L.filterMap(\p. match p {
+      (i, alive) => if alive then Some((i % g.width, i / g.width)) else None
+    }, picks))
+  }
+}

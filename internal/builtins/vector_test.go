@@ -77,7 +77,7 @@ func TestListRangeBounds(t *testing.T) {
 	if g := toInts(t, v); !equalInts(g, []int{-2, -1, 0, 1}) {
 		t.Fatalf("range(-2, 2) = %v", g)
 	}
-	if _, err := listRangeImpl(nil, []eval.Value{&eval.IntValue{Value: 0}, &eval.IntValue{Value: maxRangeLen + 1}}); err == nil {
+	if _, err := listRangeImpl(nil, []eval.Value{&eval.IntValue{Value: 0}, &eval.IntValue{Value: MaxRangeLen + 1}}); err == nil {
 		t.Fatal("oversized range not rejected")
 	}
 }
