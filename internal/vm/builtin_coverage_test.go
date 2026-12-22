@@ -32,7 +32,6 @@ var unportedPure = map[string]string{
 	"__xml_foldChildrenStep": bytecode.ReasonOpaque,
 	"__xml_getAttrMap":       bytecode.ReasonOpaque,
 	"__xml_mapChildren":      bytecode.ReasonOpaque,
-	"__xml_nodeKind":         bytecode.ReasonOpaque,
 	"__xml_parseFoldStep":    bytecode.ReasonPolymorphic,
 }
 
