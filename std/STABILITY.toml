@@ -30,7 +30,7 @@
 "std/datetime" = "stable"
 "std/set" = "stable"
 
-# Experimental (33)
+# Experimental (34)
 "std/args" = "experimental"
 "std/ai" = "experimental"
 "std/ai/streaming" = "experimental"
@@ -44,6 +44,7 @@
 "std/jwt" = "experimental"
 "std/regex" = "experimental"
 "std/jsonschema" = "experimental"
+"std/numeric" = "experimental"
 "std/xml" = "experimental"
 "std/yaml" = "experimental"
 "std/html" = "experimental"

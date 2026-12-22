@@ -1,0 +1,451 @@
+-- std/numeric - Pure numerical, linear algebra, financial, and statistics helpers
+--
+-- Designed for engineering calculations (interpolation, lookup tables, small
+-- dense linear systems, discounted cash flows, summary statistics, and
+-- numerical integration) without requiring any new runtime builtins.
+--
+-- Properties:
+--   - Pure (! {}): zero IO, FS, Net, Process, or Clock effects.
+--   - Portable: identical pure-AILANG semantics on Eval, Bytecode VM
+--     (--strict-bytecode), and WASM.
+--   - Total on invalid inputs: dimension mismatches, empty inputs, singular
+--     matrices, invalid rates/periods, and non-convergent IRR return None.
+--
+-- Added in v1.4.2 (#2904)
+
+module std/numeric
+
+import std/option (Option, Some, None)
+import std/list (all, any, foldl, length, map, nth, nthOr, range, sortBy, zip)
+import std/math (absFloat, expm1, floor, floatToInt, intToFloat, isNaN, log1p, sqrt)
+
+-- Internal finiteness check: rejects NaN, +Inf, and -Inf.
+pure func isFinite(x: float) -> bool =
+  not isNaN(x) && (x - x) == 0.0
+
+-- ============================================================================
+-- Interpolation & Bin Lookup
+-- ============================================================================
+
+-- clampFloat: Clamp x to the inclusive range [lo, hi].
+-- Returns x if lo <= x <= hi, lo if x < lo, or hi if x > hi.
+-- If x is NaN, returns NaN.
+export pure func clampFloat(x: float, lo: float, hi: float) -> float =
+  if isNaN(x) then x
+  else if x < lo then lo
+  else if x > hi then hi
+  else x
+
+-- lerp: Linear interpolation between a (at t = 0.0) and b (at t = 1.0).
+-- Extrapolates linearly for t outside [0.0, 1.0].
+export pure func lerp(a: float, b: float, t: float) -> float =
+  a + t * (b - a)
+
+-- Binary search returning the largest index i in [lo, hi] with xs[i] <= x.
+-- Precondition: xs is sorted non-decreasing, 0 <= lo <= hi < length(xs), and xs[lo] <= x.
+pure func upperBracket(xs: [float], x: float, lo: int, hi: int) -> int =
+  if hi - lo <= 1 then lo
+  else
+    let mid = lo + (hi - lo) / 2 in
+    if nthOr(xs, mid, x) <= x then upperBracket(xs, x, mid, hi)
+    else upperBracket(xs, x, lo, mid)
+
+-- interp1d: Piecewise linear interpolation over knots (xs, ys), clamped at endpoints.
+-- Assumes xs is sorted in non-decreasing order.
+-- Returns None if xs is empty, length(xs) != length(ys), or x is NaN.
+-- If xs has length 1, always returns Some(ys[0]) for non-NaN x.
+-- If consecutive knots share the same x coordinate, uses the rightmost knot
+-- with xs[i] <= x (right-continuous, matching lookupBin); if dx == 0.0, returns ys[i].
+export pure func interp1d(xs: [float], ys: [float], x: float) -> Option[float] {
+  let n = length(xs);
+  if n == 0 || n != length(ys) || isNaN(x) then None
+  else if n == 1 then nth(ys, 0)
+  else {
+    let x0 = nthOr(xs, 0, 0.0);
+    let xLast = nthOr(xs, n - 1, 0.0);
+    if x <= x0 then nth(ys, 0)
+    else if x >= xLast then nth(ys, n - 1)
+    else {
+      let i = upperBracket(xs, x, 0, n - 1);
+      let xi = nthOr(xs, i, 0.0);
+      let xj = nthOr(xs, i + 1, 0.0);
+      let yi = nthOr(ys, i, 0.0);
+      let yj = nthOr(ys, i + 1, 0.0);
+      let dx = xj - xi;
+      if dx == 0.0 then Some(yi)
+      else Some(lerp(yi, yj, (x - xi) / dx))
+    }
+  }
+}
+
+-- lookupBin: Look up x in an ascending bin table.
+-- Supports two mutually exclusive conventions:
+--   1. Boundary edges (length(edges) == length(values) + 1):
+--      Bin i (0 <= i < N) covers [edges[i], edges[i+1]), except the last bin
+--      N - 1 is closed on the right: [edges[N-1], edges[N]].
+--      Returns None if x < edges[0] or x > edges[N].
+--   2. Threshold edges (length(edges) == length(values)):
+--      Returns Some(values[i]) for the largest i with edges[i] <= x, so bin i
+--      covers [edges[i], edges[i+1]) and the last bin covers [edges[N-1], +Inf).
+--      Returns None if x < edges[0].
+-- Returns None if values is empty, lengths do not match either convention, or x is NaN.
+export pure func lookupBin(edges: [float], values: [float], x: float) -> Option[float] {
+  let ne = length(edges);
+  let nv = length(values);
+  if nv == 0 || isNaN(x) then None
+  else if ne == nv + 1 then {
+    let e0 = nthOr(edges, 0, 0.0);
+    let eLast = nthOr(edges, nv, 0.0);
+    if x < e0 || x > eLast then None
+    else if x == eLast then nth(values, nv - 1)
+    else nth(values, upperBracket(edges, x, 0, nv))
+  }
+  else if ne == nv then {
+    let e0 = nthOr(edges, 0, 0.0);
+    if x < e0 then None
+    else if x >= nthOr(edges, nv - 1, 0.0) then nth(values, nv - 1)
+    else nth(values, upperBracket(edges, x, 0, nv - 1))
+  }
+  else None
+}
+
+-- ============================================================================
+-- Small Dense Linear Algebra ([float] vectors, [[float]] row-major matrices)
+-- ============================================================================
+
+-- Unchecked inner product; callers ensure length(a) == length(b).
+pure func dotUnchecked(a: [float], b: [float]) -> float =
+  foldl(\acc pair. match pair { (x, y) => acc + x * y }, 0.0, zip(a, b))
+
+-- dot: Dot product of two float vectors.
+-- Returns Some(0.0) for two empty vectors, or None if lengths differ.
+export pure func dot(a: [float], b: [float]) -> Option[float] =
+  if length(a) != length(b) then None
+  else Some(dotUnchecked(a, b))
+
+-- matvec: Multiply a row-major matrix m (r x c) by a column vector v (c).
+-- Returns Some([]) when m is empty. Returns None if any row length != length(v).
+export pure func matvec(m: [[float]], v: [float]) -> Option[[float]] {
+  let n = length(v);
+  if not all(\row. length(row) == n, m) then None
+  else Some(map(\row. dotUnchecked(row, v), m))
+}
+
+-- transpose: Transpose a rectangular row-major matrix.
+-- Returns [] when m is empty or its first row is empty.
+-- Expects all rows to have the same length as the first row (missing entries
+-- in shorter rows default to 0.0).
+export pure func transpose(m: [[float]]) -> [[float]] =
+  match m {
+    [] => [],
+    [first, ..._] =>
+      let cols = length(first) in
+      if cols == 0 then []
+      else map(\j. map(\row. nthOr(row, j, 0.0), m), range(0, cols))
+  }
+
+-- matmul: Multiply two rectangular row-major matrices a (m x k) and b (k x p).
+-- Returns Some([]) when both a and b are empty.
+-- Returns None if either matrix is ragged or inner dimensions do not match.
+export pure func matmul(a: [[float]], b: [[float]]) -> Option[[[float]]] =
+  match a {
+    [] => if length(b) == 0 then Some([]) else None,
+    [firstA, ..._] =>
+      let k = length(firstA) in
+      if not all(\row. length(row) == k, a) then None
+      else if length(b) != k then None
+      else if k == 0 then Some(map(\_. [], a))
+      else
+        let p = length(nthOr(b, 0, [])) in
+        if not all(\row. length(row) == p, b) then None
+        else
+          let bt = transpose(b) in
+          Some(map(\rowA. map(\colB. dotUnchecked(rowA, colB), bt), a))
+  }
+
+-- Return the largest absolute entry in matrix a (0.0 if empty).
+pure func maxAbsMatrix(a: [[float]]) -> float =
+  foldl(\acc row.
+    foldl(\rAcc x.
+      let ax = absFloat(x) in
+      if ax > rAcc then ax else rAcc,
+      acc, row),
+    0.0, a)
+
+-- Find pivot row index in [k, n - 1] with maximum |aug[r][k]|.
+pure func findPivotRow(aug: [[float]], col: int, r: int, n: int, bestRow: int, bestAbs: float) -> int =
+  if r >= n then bestRow
+  else
+    let v = absFloat(nthOr(nthOr(aug, r, []), col, 0.0)) in
+    if v > bestAbs then findPivotRow(aug, col, r + 1, n, r, v)
+    else findPivotRow(aug, col, r + 1, n, bestRow, bestAbs)
+
+-- Swap rows i and j in a matrix represented as [[float]].
+pure func swapRows(m: [[float]], i: int, j: int) -> [[float]] =
+  if i == j then m
+  else
+    let rowI = nthOr(m, i, []) in
+    let rowJ = nthOr(m, j, []) in
+    map(\r. if r == i then rowJ else if r == j then rowI else nthOr(m, r, []), range(0, length(m)))
+
+-- Forward elimination with partial pivoting on augmented matrix aug (n x (n + 1)).
+pure func forwardEliminate(aug: [[float]], k: int, n: int, eps: float) -> Option[[[float]]] =
+  if k >= n then Some(aug)
+  else
+    let pivRow = findPivotRow(aug, k, k, n, k, absFloat(nthOr(nthOr(aug, k, []), k, 0.0))) in
+    let pivAbs = absFloat(nthOr(nthOr(aug, pivRow, []), k, 0.0)) in
+    if isNaN(pivAbs) || pivAbs <= eps then None
+    else
+      let swapped = swapRows(aug, k, pivRow) in
+      let rowK = nthOr(swapped, k, []) in
+      let pivot = nthOr(rowK, k, 0.0) in
+      let nextAug = map(\i.
+        if i <= k then nthOr(swapped, i, [])
+        else
+          let rowI = nthOr(swapped, i, []) in
+          let factor = nthOr(rowI, k, 0.0) / pivot in
+          map(\j.
+            if j < k then nthOr(rowI, j, 0.0)
+            else if j == k then 0.0
+            else nthOr(rowI, j, 0.0) - factor * nthOr(rowK, j, 0.0),
+            range(0, n + 1)),
+        range(0, n)) in
+      forwardEliminate(nextAug, k + 1, n, eps)
+
+-- Back-substitution on upper-triangular augmented matrix aug (n x (n + 1)).
+pure func backSubstitute(aug: [[float]], k: int, n: int, x: [float]) -> Option[[float]] =
+  if k < 0 then Some(x)
+  else
+    let rowK = nthOr(aug, k, []) in
+    let diag = nthOr(rowK, k, 0.0) in
+    let rhs = nthOr(rowK, n, 0.0) in
+    let knownSum = foldl(\acc j. acc + nthOr(rowK, j, 0.0) * nthOr(x, j, 0.0), 0.0, range(k + 1, n)) in
+    let xk = (rhs - knownSum) / diag in
+    if not isFinite(xk) then None
+    else
+      let nextX = map(\i. if i == k then xk else nthOr(x, i, 0.0), range(0, n)) in
+      backSubstitute(aug, k - 1, n, nextX)
+
+-- solveLinear: Solve dense linear system A * x = b via Gaussian elimination
+-- with partial pivoting.
+-- Returns None if A is empty, ragged, non-square, length(b) != n, or singular.
+export pure func solveLinear(a: [[float]], b: [float]) -> Option[[float]] {
+  let n = length(a);
+  if n == 0 || length(b) != n then None
+  else if not all(\row. length(row) == n, a) then None
+  else {
+    let scale = maxAbsMatrix(a);
+    if not isFinite(scale) || scale == 0.0 then None
+    else {
+      let eps = 1.0e-12 * scale;
+      let aug = map(\i. nthOr(a, i, []) ++ [nthOr(b, i, 0.0)], range(0, n));
+      match forwardEliminate(aug, 0, n, eps) {
+        None => None,
+        Some(upper) => backSubstitute(upper, n - 1, n, map(\_. 0.0, range(0, n)))
+      }
+    }
+  }
+}
+
+-- ============================================================================
+-- Financial Engineering
+-- ============================================================================
+
+-- npv: Net Present Value of cashflows at discount rate per period.
+-- Computes sum_{t=0}^{n-1} cashflows[t] / (1.0 + rate)^t.
+-- Returns 0.0 for an empty cashflow list.
+export pure func npv(rate: float, cashflows: [float]) -> float {
+  let disc = 1.0 + rate;
+  let (total, _) = foldl(\st cf. match st {
+    (acc, factor) => (acc + cf / factor, factor * disc)
+  }, (0.0, 1.0), cashflows);
+  total
+}
+
+-- Derivative of NPV with respect to rate: sum_{t=1}^{n-1} -t * cf_t / (1+r)^(t+1).
+pure func npvDeriv(rate: float, cashflows: [float]) -> float {
+  let disc = 1.0 + rate;
+  let (total, _, _) = foldl(\st cf. match st {
+    (acc, t, denom) =>
+      let nextDenom = denom * disc in
+      if t == 0 then (acc, 1, nextDenom)
+      else (acc - intToFloat(t) * cf / nextDenom, t + 1, nextDenom)
+  }, (0.0, 0, disc), cashflows);
+  total
+}
+
+-- crf: Capital Recovery Factor for period discount rate and n periods.
+-- Converts a present value into n equal end-of-period payments:
+--   crf(r, n) = r / (1 - (1 + r)^(-n))   for r != 0
+--   crf(0, n) = 1 / n
+-- Uses expm1/log1p for full float64 precision near rate = 0 and stability for large r.
+-- Returns None if n <= 0, rate <= -1.0, or rate is non-finite.
+export pure func crf(rate: float, n: int) -> Option[float] {
+  if n <= 0 || not isFinite(rate) || rate <= -1.0 then None
+  else {
+    let nf = intToFloat(n);
+    if rate == 0.0 then Some(1.0 / nf)
+    else {
+      let denom = 0.0 - expm1((0.0 - nf) * log1p(rate));
+      if denom == 0.0 || not isFinite(denom) then None
+      else
+        let res = rate / denom in
+        if isFinite(res) then Some(res) else None
+    }
+  }
+}
+
+-- Scan an ordered grid of candidate discount rates for either a near-exact root
+-- or a sign-changing bracket (lo, fLo, hi, fHi).
+pure func findIrrBracket(cfs: [float], grid: [float]) -> Option[(float, float, float, float)] =
+  match grid {
+    [] => None,
+    [r0, ...rest] =>
+      let f0 = npv(r0, cfs) in
+      scanIrrGrid(cfs, r0, f0, rest)
+  }
+
+pure func scanIrrGrid(cfs: [float], prevR: float, prevF: float, rest: [float]) -> Option[(float, float, float, float)] =
+  if isFinite(prevF) && absFloat(prevF) <= 1.0e-12 then Some((prevR, prevF, prevR, prevF))
+  else match rest {
+    [] => None,
+    [r, ...more] =>
+      let f = npv(r, cfs) in
+      if not isFinite(prevF) || not isFinite(f) then scanIrrGrid(cfs, r, f, more)
+      else if absFloat(f) <= 1.0e-12 then Some((r, f, r, f))
+      else if (prevF < 0.0 && f > 0.0) || (prevF > 0.0 && f < 0.0) then Some((prevR, prevF, r, f))
+      else scanIrrGrid(cfs, r, f, more)
+  }
+
+-- Safeguarded Newton-bisection solver inside a sign-changing bracket [lo, hi].
+pure func irrSolve(
+  cfs: [float],
+  lo: float,
+  fLo: float,
+  hi: float,
+  fHi: float,
+  r: float,
+  itersLeft: int
+) -> Option[float] {
+  let f = npv(r, cfs);
+  let tol = 1.0e-12 * (1.0 + absFloat(r));
+  if not isFinite(f) then None
+  else if absFloat(f) <= 1.0e-11 || absFloat(hi - lo) <= tol then Some(r)
+  else if itersLeft <= 0 then
+    if absFloat(f) <= 1.0e-6 then Some(r) else None
+  else {
+    let sameSideAsLo = (fLo < 0.0 && f < 0.0) || (fLo > 0.0 && f > 0.0);
+    let (nextLo, nextFLo, nextHi, nextFHi) =
+      if sameSideAsLo then (r, f, hi, fHi) else (lo, fLo, r, f);
+    let df = npvDeriv(r, cfs);
+    let newton = if isFinite(df) && df != 0.0 then r - f / df else nextLo;
+    let nextR =
+      if isFinite(newton) && newton > nextLo && newton < nextHi then newton
+      else 0.5 * (nextLo + nextHi);
+    irrSolve(cfs, nextLo, nextFLo, nextHi, nextFHi, nextR, itersLeft - 1)
+  }
+}
+
+-- irr: Internal Rate of Return (periodic discount rate r > -1.0 where npv(r, cashflows) == 0).
+-- Uses grid bracketing over [-0.999, 1000.0] followed by a safeguarded Newton-bisection solver.
+-- Returns None if fewer than 2 cashflows, no sign change exists, or no bracketed root converges.
+export pure func irr(cashflows: [float]) -> Option[float] {
+  if length(cashflows) < 2 then None
+  else if not (any(\c. c > 0.0, cashflows) && any(\c. c < 0.0, cashflows)) then None
+  else {
+    let grid = [
+      -0.999, -0.99, -0.95, -0.9, -0.75, -0.5, -0.25, -0.1, -0.05,
+      0.0, 0.01, 0.05, 0.1, 0.2, 0.35, 0.5, 0.75, 1.0,
+      2.0, 5.0, 10.0, 25.0, 50.0, 100.0, 500.0, 1000.0
+    ];
+    match findIrrBracket(cashflows, grid) {
+      None => None,
+      Some((lo, fLo, hi, fHi)) =>
+        if lo == hi then Some(lo)
+        else irrSolve(cashflows, lo, fLo, hi, fHi, 0.5 * (lo + hi), 100)
+    }
+  }
+}
+
+-- ============================================================================
+-- Summary Statistics & Numerical Integration
+-- ============================================================================
+
+-- mean: Arithmetic mean of a non-empty list of floats.
+-- Returns None for an empty list.
+export pure func mean(xs: [float]) -> Option[float] {
+  let n = length(xs);
+  if n == 0 then None
+  else Some(foldl(\acc x. acc + x, 0.0, xs) / intToFloat(n))
+}
+
+-- Sum of squared deviations from a supplied mean.
+pure func sumSqDev(xs: [float], mu: float) -> float =
+  foldl(\acc x. let d = x - mu in acc + d * d, 0.0, xs)
+
+-- variance: Population variance (divides by N).
+-- Returns None for an empty list.
+export pure func variance(xs: [float]) -> Option[float] =
+  match mean(xs) {
+    None => None,
+    Some(mu) => Some(sumSqDev(xs, mu) / intToFloat(length(xs)))
+  }
+
+-- sampleVariance: Unbiased sample variance with Bessel's correction (divides by N - 1).
+-- Returns None if length(xs) < 2.
+export pure func sampleVariance(xs: [float]) -> Option[float] {
+  let n = length(xs);
+  if n < 2 then None
+  else match mean(xs) {
+    None => None,
+    Some(mu) => Some(sumSqDev(xs, mu) / intToFloat(n - 1))
+  }
+}
+
+-- stdDev: Population standard deviation (sqrt of population variance).
+-- Returns None for an empty list.
+export pure func stdDev(xs: [float]) -> Option[float] =
+  match variance(xs) {
+    None => None,
+    Some(v) => Some(sqrt(v))
+  }
+
+-- quantile: Sample quantile with linear interpolation between order statistics
+-- (R type-7 / NumPy default convention), for q in [0.0, 1.0].
+-- Returns None if xs is empty, contains NaN, or q is outside [0.0, 1.0] (or NaN).
+export pure func quantile(xs: [float], q: float) -> Option[float] {
+  let n = length(xs);
+  if n == 0 || isNaN(q) || q < 0.0 || q > 1.0 || any(isNaN, xs) then None
+  else {
+    let sorted = sortBy(\a b. if a < b then -1 else if a > b then 1 else 0, xs);
+    if n == 1 then nth(sorted, 0)
+    else {
+      let pos = q * intToFloat(n - 1);
+      let lo = floatToInt(floor(pos));
+      let hi = if lo + 1 < n then lo + 1 else lo;
+      let frac = pos - intToFloat(lo);
+      Some(lerp(nthOr(sorted, lo, 0.0), nthOr(sorted, hi, 0.0), frac))
+    }
+  }
+}
+
+-- median: Sample median (50th percentile via quantile(xs, 0.5)).
+-- Returns None if xs is empty or contains NaN.
+export pure func median(xs: [float]) -> Option[float] =
+  quantile(xs, 0.5)
+
+-- trapezoid: Composite trapezoidal rule integral of y(x) over sample points (xs, ys).
+-- Computes sum_{i=0}^{n-2} 0.5 * (ys[i] + ys[i+1]) * (xs[i+1] - xs[i]).
+-- Returns None if xs is empty or length(xs) != length(ys).
+-- Returns Some(0.0) for a single point.
+export pure func trapezoid(xs: [float], ys: [float]) -> Option[float] {
+  let n = length(xs);
+  if n == 0 || n != length(ys) then None
+  else if n == 1 then Some(0.0)
+  else
+    Some(foldl(\acc i.
+      let dx = nthOr(xs, i + 1, 0.0) - nthOr(xs, i, 0.0) in
+      let ySum = nthOr(ys, i, 0.0) + nthOr(ys, i + 1, 0.0) in
+      acc + 0.5 * ySum * dx,
+      0.0, range(0, n - 1)))
+}

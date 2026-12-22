@@ -14,6 +14,7 @@ The standard library provides core types and utilities for AILANG programs.
 | `std/fs` | File system operations |
 | `std/clock` | Time operations |
 | `std/math` | Mathematical functions |
+| `std/numeric` | Pure interpolation, bin lookup, small dense linear algebra, financial (`npv`, `crf`, `irr`), statistics, and integration |
 | `std/string` | String manipulation |
 | `std/array` | Array operations |
 | `std/crypto` | Cryptographic hashing and RSA verification (v0.9.4+) |
