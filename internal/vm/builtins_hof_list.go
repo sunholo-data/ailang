@@ -20,8 +20,9 @@ func listPredicateIndexVM(name string, caller ClosureCaller, args []bytecode.Val
 	if args[1].Tag != bytecode.TagList {
 		return 0, fmt.Errorf("%s: arg 1 must be list, got %s", name, args[1].Tag)
 	}
-	for i, e := range args[1].AsList() {
-		v, err := caller.CallClosure(args[0], argv.of1(e))
+	elems := args[1].View()
+	for i := range elems.Len() {
+		v, err := caller.CallClosure(args[0], argv.of1(elems.At(i)))
 		if err != nil {
 			return 0, fmt.Errorf("%s: callback error at index %d: %w", name, i, err)
 		}
@@ -67,10 +68,10 @@ func hofBuiltinListFoldr(caller ClosureCaller, args []bytecode.Value) (bytecode.
 	if args[2].Tag != bytecode.TagList {
 		return bytecode.Value{}, fmt.Errorf("__list_foldr: arg 2 must be list, got %s", args[2].Tag)
 	}
-	elems := args[2].AsList()
+	elems := args[2].View()
 	var err error
-	for i := len(elems) - 1; i >= 0; i-- {
-		acc, err = caller.CallClosure(fn, argv.of2(elems[i], acc))
+	for i := elems.Len() - 1; i >= 0; i-- {
+		acc, err = caller.CallClosure(fn, argv.of2(elems.At(i), acc))
 		if err != nil {
 			return bytecode.Value{}, fmt.Errorf("__list_foldr: callback error at index %d: %w", i, err)
 		}
@@ -89,10 +90,10 @@ func hofBuiltinListMapAccumL(caller ClosureCaller, args []bytecode.Value) (bytec
 	if args[2].Tag != bytecode.TagList {
 		return bytecode.Value{}, fmt.Errorf("__list_mapAccumL: arg 2 must be list, got %s", args[2].Tag)
 	}
-	elems := args[2].AsList()
-	out := make([]bytecode.Value, len(elems))
-	for i, e := range elems {
-		v, err := caller.CallClosure(fn, argv.of2(state, e))
+	elems := args[2].View()
+	out := make([]bytecode.Value, elems.Len())
+	for i := range out {
+		v, err := caller.CallClosure(fn, argv.of2(state, elems.At(i)))
 		if err != nil {
 			return bytecode.Value{}, fmt.Errorf("__list_mapAccumL: callback error at index %d: %w", i, err)
 		}

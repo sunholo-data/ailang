@@ -391,7 +391,7 @@ func builtinLen(args []bytecode.Value) (bytecode.Value, error) {
 	v := args[0]
 	switch v.Tag {
 	case bytecode.TagList:
-		return bytecode.NewInt(int64(len(v.AsList()))), nil
+		return bytecode.NewInt(int64(v.View().Len())), nil
 	case bytecode.TagTuple:
 		return bytecode.NewInt(int64(len(v.AsTuple()))), nil
 	case bytecode.TagString:
@@ -494,7 +494,7 @@ func builtinListLength(args []bytecode.Value) (bytecode.Value, error) {
 	if args[0].Tag != bytecode.TagList {
 		return bytecode.Value{}, fmt.Errorf("__list_length: arg must be list, got %s", args[0].Tag)
 	}
-	return bytecode.NewInt(int64(len(args[0].AsList()))), nil
+	return bytecode.NewInt(int64(args[0].View().Len())), nil
 }
 
 // builtinConcatList concatenates two lists into a new list.

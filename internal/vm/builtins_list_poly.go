@@ -37,8 +37,8 @@ func arity(name string, args []bytecode.Value, n int) error {
 
 // builtinListRange implements __list_range: (int, int) -> [int], the integers
 // from start up to but not including end. Same bound and error text as the
-// evaluator's listRangeImpl; native so that a range is one allocation rather
-// than a boxed evaluator list converted element by element.
+// evaluator's listRangeImpl; the elements
+// are only written out if something needs them as storage.
 func builtinListRange(args []bytecode.Value) (bytecode.Value, error) {
 	if err := arity("__list_range", args, 2); err != nil {
 		return bytecode.Value{}, err
@@ -58,11 +58,7 @@ func builtinListRange(args []bytecode.Value) (bytecode.Value, error) {
 	if n > builtins.MaxRangeLen || n < 0 {
 		return bytecode.Value{}, fmt.Errorf("range(%d, %d): %d elements exceeds the %d-element limit", start, end, n, builtins.MaxRangeLen)
 	}
-	out := make([]bytecode.Value, n)
-	for i := range out {
-		out[i] = bytecode.NewInt(int64(start + i))
-	}
-	return bytecode.NewWholeList(out), nil
+	return bytecode.NewRangeList(int64(start), n), nil
 }
 
 // builtinListReverse implements __list_reverse: [a] -> [a].

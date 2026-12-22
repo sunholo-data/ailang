@@ -5,7 +5,10 @@ module bench/vmlife
 
 import std/array as A
 import std/list as L
+import std/map as M
+import std/map (Map)
 import std/math (bitwiseOr)
+import std/option (Some, None)
 
 pure func wrap(i: int, n: int) -> int = if i < 0 then i + n else if i >= n then i - n else i
 
@@ -73,3 +76,30 @@ pure func runPacked(g: Array[int], n: int) -> Array[int] =
   if n == 0 then g else runPacked(stepPacked(g, 60, (1 << 60) - 1), n - 1)
 export func packed(n: int) -> int =
   hash(A.toList(runPacked(pack(A.fromList(soup(3600)), 60, 60), n)))
+
+-- Sparse: only live cells are stored. Each step counts neighbours in a map, so
+-- it exercises map insert and lookup, Option results and map to list.
+pure func bump(m: Map[int, int], k: int) -> Map[int, int] = match M.lookup(m, k) {
+  Some(n) => M.insert(m, k, n + 1),
+  None => M.insert(m, k, 1)
+}
+pure func bumpAround(m: Map[int, int], w: int, h: int, i: int) -> Map[int, int] {
+  let x = i % w;
+  let y = i / w;
+  let l = wrap(x - 1, w);
+  let r = wrap(x + 1, w);
+  let u = wrap(y - 1, h) * w;
+  let d = wrap(y + 1, h) * w;
+  L.foldl(bump, m, [u + l, u + x, u + r, y * w + l, y * w + r, d + l, d + x, d + r])
+}
+pure func stepSparse(live: [int], w: int, h: int) -> [int] {
+  let alive = M.fromList(L.map(\i. (i, true), live));
+  let counts = L.foldl(\m i. bumpAround(m, w, h, i), M.empty(), live);
+  L.map(\p. match p { (i, _) => i }, L.filter(\p. match p { (i, n) => n == 3 || (n == 2 && M.member(alive, i)) }, M.toList(counts)))
+}
+pure func runSparse(live: [int], n: int) -> [int] = if n == 0 then live else runSparse(stepSparse(live, 60, 60), n - 1)
+export func sparse(n: int) -> int {
+  let start = A.fromList(soup(3600));
+  let live = runSparse(L.filter(\i. A.get(start, i) == 1, L.range(0, 3600)), n);
+  hash(A.toList(pack(A.updateMany(A.make(3600, 0), L.map(\i. (i, 1), live)), 60, 60)))
+}

@@ -29,6 +29,7 @@ the question up here before writing a new script (CLAUDE.md §1).
 | `rss_effect_result_mb` | 20 × `readFileResult` of 20 MB via `foldlE` | FS double copy + effect-trace render; the `foldlE` step is what keeps it flat |
 | `rss_debuglog_200k_mb` | 200k filtered `Debug.log` lines | must be dropped on arrival, not retained |
 | `rss_string_build_20k_mb` | fold string accumulator + join | the quadratic idiom, 884 MB; a builder or fusion would flatten it |
+| `rss_life_1024_mb` | two Life steps on a 1M-cell `Array[int]`, strict VM | whole-board temporaries: a list that should not have been built shows here |
 | `eval_*_b_op`, `builtin_*_b_op` | Go benchmarks | copies show here deterministically; RSS of the same loops does not |
 | `eval_mapinsert5k_b_op` | 5,000 `MapValue.Insert` | copy-on-write, 581 MB/op; its RSS swung +34% run to run, so it is B/op |
 

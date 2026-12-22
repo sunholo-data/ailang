@@ -62,6 +62,15 @@ func TestPolyArrayBuiltinsMatchEvaluator(t *testing.T) {
 		{"__array_update_many", []bytecode.Value{boxed(1, 2), bytecode.NewList(nil)}},
 		{"__array_update_many", []bytecode.Value{boxed(1, 2), bytecode.NewList([]bytecode.Value{pair(-1, i64(9))})}},
 	}
+	// Every int case runs again with its array packed (TST-INTARR-01).
+	for _, c := range cases {
+		if len(c.args) > 0 && c.args[0].Tag == bytecode.TagArray {
+			if p := packedOrBoxed(c.args[0].AsArray().Elems); p.AsArray().Ints != nil {
+				c.args = append([]bytecode.Value{p}, c.args[1:]...)
+				cases = append(cases, c)
+			}
+		}
+	}
 	for _, c := range cases {
 		got, vmErr := nativeBuiltin(t, c.ir)(c.args)
 
@@ -93,6 +102,9 @@ func TestPolyArrayBuiltinsMatchEvaluator(t *testing.T) {
 		if !runtimeEq(got, wantBC) {
 			t.Errorf("%s%v = %s, evaluator says %s", c.ir, c.args, got, wantBC)
 		}
+		if got.Tag == bytecode.TagArray && got.AsArray().Len() > 0 && got.AsArray().At(0).Tag == bytecode.TagInt && got.AsArray().Ints == nil {
+			t.Errorf("%s%v returned a boxed int array", c.ir, c.args)
+		}
 		if got.Tag == bytecode.TagArray && wantBC.Tag == bytecode.TagArray &&
 			(got.AsArray().Floats != nil) != (wantBC.AsArray().Floats != nil) {
 			t.Errorf("%s%v: packed=%v, evaluator packed=%v", c.ir, c.args,
@@ -120,5 +132,36 @@ func TestPolyArrayCarriesADTs(t *testing.T) {
 	got, err := nativeBuiltin(t, "__array_get")([]bytecode.Value{arr, i64(0)})
 	if err != nil || !runtimeEq(got, some) {
 		t.Errorf("get(fromList([Some 1]), 0) = %v, %v", got, err)
+	}
+}
+
+// TST-INTARR-02: one write to an int array copies 8 bytes per element.
+func TestIntArraySetAllocation(t *testing.T) {
+	const n = 100_000
+	arr, err := nativeBuiltin(t, "__array_make")([]bytecode.Value{i64(n), i64(1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := nativeBuiltin(t, "__array_set")
+	args := []bytecode.Value{arr, i64(5), i64(9)}
+	res := testing.Benchmark(func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			if _, err := set(args); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+	if per := res.AllocedBytesPerOp() / n; per >= 10 {
+		t.Errorf("set allocates %d bytes per element, want under 10", per)
+	}
+}
+
+// A mixed slice cannot come from a typed program, but must not be packed.
+func TestPackLeavesMixedElementsBoxed(t *testing.T) {
+	for _, elems := range [][]bytecode.Value{{i64(1), f64(2)}, {f64(1), i64(2)}, {i64(1), bytecode.NewBool(true)}} {
+		if a := packedOrBoxed(elems).AsArray(); a.Ints != nil || a.Floats != nil || a.Len() != 2 {
+			t.Errorf("%v was packed", elems)
+		}
 	}
 }

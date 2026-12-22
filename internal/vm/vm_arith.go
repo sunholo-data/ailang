@@ -85,7 +85,7 @@ func hasClosure(v bytecode.Value) bool {
 	case bytecode.TagClosure:
 		return true
 	case bytecode.TagList:
-		for _, el := range v.Obj.(*bytecode.ListObj).Elems {
+		for _, el := range v.Obj.(*bytecode.ListObj).Elems() {
 			if hasClosure(el) {
 				return true
 			}
@@ -98,7 +98,7 @@ func hasClosure(v bytecode.Value) bool {
 		}
 	case bytecode.TagArray:
 		a := v.AsArray()
-		if a.Floats != nil {
+		if a.Floats != nil || a.Ints != nil {
 			return false
 		}
 		for i := 0; i < a.Len(); i++ {
@@ -162,7 +162,7 @@ func runtimeEqChecked(lhs, rhs bytecode.Value) (bool, error) {
 	case bytecode.TagBytes:
 		return string(lhs.AsBytes().B) == string(rhs.AsBytes().B), nil
 	case bytecode.TagList:
-		return runtimeEqAllChecked(lhs.Obj.(*bytecode.ListObj).Elems, rhs.Obj.(*bytecode.ListObj).Elems)
+		return runtimeEqAllChecked(lhs.AsList(), rhs.AsList())
 	case bytecode.TagTuple:
 		return runtimeEqAllChecked(lhs.Obj.(*bytecode.TupleObj).Elems, rhs.Obj.(*bytecode.TupleObj).Elems)
 	case bytecode.TagMap:

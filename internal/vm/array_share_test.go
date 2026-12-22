@@ -19,12 +19,14 @@ func TestArrayFromListSharesOnlyWholeLists(t *testing.T) {
 		}
 		return &arr.AsArray().Elems[0] == &xs.AsList()[0]
 	}
-	whole, err := nativeBuiltin(t, "__list_range")([]bytecode.Value{i64(0), i64(100)})
-	if err != nil {
-		t.Fatal(err)
+	// Strings, because float and int lists are packed instead of shared.
+	texts := make([]bytecode.Value, 100)
+	for i := range texts {
+		texts[i] = bytecode.NewString("s")
 	}
+	whole := bytecode.NewWholeList(texts)
 	if !shares(whole) {
-		t.Error("range result was copied; it should be shared")
+		t.Error("whole list was copied; it should be shared")
 	}
 	for _, op := range []string{"__list_take", "__list_drop"} {
 		part, err := nativeBuiltin(t, op)([]bytecode.Value{i64(50), whole})
@@ -35,10 +37,10 @@ func TestArrayFromListSharesOnlyWholeLists(t *testing.T) {
 			t.Errorf("%s of a whole list was shared; it pins the longer buffer", op)
 		}
 	}
-	if shares(whole.Obj.(*bytecode.ListObj).Cons(i64(-1))) {
+	if shares(whole.Obj.(*bytecode.ListObj).Cons(bytecode.NewString("h"))) {
 		t.Error("cons result was shared; its buffer has spare capacity")
 	}
-	if shares(ints(1, 2, 3)) {
+	if shares(bytecode.NewList(texts)) {
 		t.Error("a list not marked whole was shared")
 	}
 }
