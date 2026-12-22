@@ -57,32 +57,32 @@ export const LOCAL_MODELS = [
   },
   {
     id: 'ailang-35b-a3b',
-    name: 'AILANG 35B-A3B',
-    version: 'v1.0.0',
+    name: 'Qwen4 35B-A3B (Tier-2 Study)',
+    version: 'Stock Base',
     status: 'evaluating',
-    statusLabel: 'In Final Eval · Publishing Soon',
+    statusLabel: 'SFT Parked · Stock Base Recommended',
     license: 'Apache 2.0',
-    base: 'Fine-tuned Qwen4 35B-A3B MoE (3B active)',
+    base: 'Untrained Qwen4 35B-A3B MoE (3B active) · 3 SFT rounds logged',
     tagline:
-      'Sparse Mixture-of-Experts with only 3B active parameters per token — 2.5× faster single-stream decode than dense 12B while fitting in 21 GB GPU VRAM at Q4_K_M.',
+      'We only publish fine-tunes that beat the untrained base: stock qwen4:35b-a3b already hits 87.5% Held-Out 24 (2,270 ELO) at 84.6 tok/s (23 GB VRAM @ 4×128k), outperforming three LoRA SFT rounds (16/24).',
     accent: '#2c7a7b',
     stats: [
-      { label: 'Local Speed', value: '84.6 tok/s', detail: '998 tok/s prefill (NVMe)' },
-      { label: 'Active VRAM', value: '21 GB', detail: 'Q4_K_M · 32k ctx (32 GB+ Macs)' },
-      { label: 'Held-Out 24 & ELO', value: 'Running', detail: 'Gate-4 smoke 3/3 PASS' },
+      { label: 'Stock Held-Out 24', value: '87.5%', detail: '21/24 (2,270 Agent ELO)' },
+      { label: 'Local Speed', value: '84.6 tok/s', detail: '104.1 tok/s @ 4×128k (23 GB)' },
+      { label: '3-Round SFT Study', value: 'Parked', detail: 'v3 16/24 · RL/GRPO next' },
     ],
-    command: 'ollama run marked/ailang-qwen4-35b-a3b',
-    commandNote: 'Available once Held-Out 24 & ELO gates complete',
+    command: 'ollama run qwen4:35b-a3b',
+    commandNote: 'Requires Ollama >= 0.40.21 on internal NVMe SSD (stock upstream weights)',
     links: [
       {
-        label: 'Model Guide & Uses',
-        to: '/docs/models/ailang-35b-a3b',
+        label: '3-Round Field Notes',
+        to: '/docs/finetuning/qwen4-35b-a3b',
         external: false,
         primary: true,
       },
       {
-        label: 'Training Log',
-        to: '/docs/finetuning/qwen4-35b-a3b',
+        label: 'Tier-2 Serving Guide',
+        to: '/docs/models/ailang-35b-a3b',
         external: false,
       },
       {
@@ -171,7 +171,7 @@ export default function LocalModels() {
                         {copiedId === model.id ? <Check size={15} /> : <Copy size={15} />}
                       </button>
                     ) : (
-                      <span className="cmd-upcoming-tag">Soon</span>
+                      <span className="cmd-upcoming-tag">Stock</span>
                     )}
                   </div>
                   {model.commandNote && (

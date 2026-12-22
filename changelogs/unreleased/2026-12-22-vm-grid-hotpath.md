@@ -9,4 +9,4 @@
 
 - A function containing `#[...]` was refused by `--strict-bytecode`, and under `--bytecode` ran on
   the slower evaluator. It now runs on the VM.
-- Design doc: `design_docs/planned/v1_4_1/m-vm-grid-hotpath.md`.
+- Design doc: `design_docs/implemented/v1_4_1/m-vm-grid-hotpath.md`.

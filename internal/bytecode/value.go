@@ -110,18 +110,32 @@ type listPrependBuf struct {
 }
 
 // indexing. Revisit in Phase 2D if benchmarks demand.
+//
+// The storage is private so that every reader goes through Elems or View and
+// none can miss an unwritten range.
 type ListObj struct {
-	Elems   []Value
+	elems   []Value
 	prep    *listPrependBuf
-	prepIdx int
-	// whole reports that Elems is all of its backing array, so an Array may
-	// share it without keeping anything larger alive. Only NewWholeList sets
-	// it; false is always safe and means "copy".
-	whole bool
+	prepIdx int // slot of elems[0] in prep.buf; wholeStorage when prep is nil and the list owns its buffer
+	rng     *rangeList
 }
 
+// wholeStorage in prepIdx marks a list whose elems is all of its backing array,
+// so an Array may share it without keeping anything larger alive. Only
+// NewWholeList sets it; its absence is always safe and means "copy".
+const wholeStorage = -1
+
 // Whole reports whether the list owns its entire backing array (NewWholeList).
-func (l *ListObj) Whole() bool { return l.whole }
+func (l *ListObj) Whole() bool { return l.prepIdx == wholeStorage }
+
+// Elems returns the elements, building an unwritten range on first use. The
+// slice is shared and must not be modified.
+func (l *ListObj) Elems() []Value {
+	if l.rng != nil {
+		return l.rng.force()
+	}
+	return l.elems
+}
 
 // Cons returns a new List Value with head prepended to l in O(1) amortized time.
 // Never mutates l or any sibling branch sharing l's backing buffer.
@@ -134,7 +148,7 @@ func (l *ListObj) Cons(head Value) Value {
 			return Value{
 				Tag: TagList,
 				Obj: &ListObj{
-					Elems:   buf[nextIdx:len(buf):len(buf)],
+					elems:   buf[nextIdx:len(buf):len(buf)],
 					prep:    l.prep,
 					prepIdx: nextIdx,
 				},
@@ -143,7 +157,7 @@ func (l *ListObj) Cons(head Value) Value {
 	}
 	var old []Value
 	if l != nil {
-		old = l.Elems
+		old = l.Elems()
 	}
 	newLen := len(old) + 1
 	newCap := newLen * 2
@@ -159,7 +173,7 @@ func (l *ListObj) Cons(head Value) Value {
 	return Value{
 		Tag: TagList,
 		Obj: &ListObj{
-			Elems:   buf[start:newCap:newCap],
+			elems:   buf[start:newCap:newCap],
 			prep:    pb,
 			prepIdx: start,
 		},
@@ -167,18 +181,24 @@ func (l *ListObj) Cons(head Value) Value {
 }
 
 // ArrayObj is an immutable Array[a] (M-NUMERICS-VEC-ARRAY M4). Like the
-// evaluator's ArrayValue it has two stores and exactly one is used: Floats for
-// an all-float array (shared with the evaluator across the bridge, no copy),
-// Elems for everything else. Neither slice is ever mutated after construction.
+// evaluator's ArrayValue it packs floats: Floats holds an all-float array (shared
+// with the evaluator across the bridge, no copy). Ints does the same for an
+// all-int array, on the VM only (M-VM-PACKED-INT-ARRAYS). Elems holds everything
+// else. Exactly one is used and none is ever mutated after construction. Read
+// elements through Len and At, which cover all three.
 type ArrayObj struct {
 	Elems  []Value
 	Floats []float64
+	Ints   []int64
 }
 
 // Len returns the number of elements.
 func (a *ArrayObj) Len() int {
 	if a.Floats != nil {
 		return len(a.Floats)
+	}
+	if a.Ints != nil {
+		return len(a.Ints)
 	}
 	return len(a.Elems)
 }
@@ -187,6 +207,9 @@ func (a *ArrayObj) Len() int {
 func (a *ArrayObj) At(i int) Value {
 	if a.Floats != nil {
 		return NewFloat(a.Floats[i])
+	}
+	if a.Ints != nil {
+		return NewInt(a.Ints[i])
 	}
 	return a.Elems[i]
 }
@@ -273,7 +296,7 @@ func NewString(s string) Value {
 // NewList constructs a List value from the given elements. The slice is
 // retained as-is — callers must not mutate it after construction.
 func NewList(elems []Value) Value {
-	return Value{Tag: TagList, Obj: &ListObj{Elems: elems}}
+	return Value{Tag: TagList, Obj: &ListObj{elems: elems}}
 }
 
 // NewWholeList is NewList for a slice the caller just allocated at exactly this
@@ -282,7 +305,7 @@ func NewList(elems []Value) Value {
 // an append can only reallocate. Never pass a sub-slice: a
 // small array would keep the whole buffer alive.
 func NewWholeList(elems []Value) Value {
-	return Value{Tag: TagList, Obj: &ListObj{Elems: elems[:len(elems):len(elems)], whole: true}}
+	return Value{Tag: TagList, Obj: &ListObj{elems: elems[:len(elems):len(elems)], prepIdx: wholeStorage}}
 }
 
 // NewArray constructs a boxed Array value. The slice is retained as-is.
@@ -294,6 +317,12 @@ func NewArray(elems []Value) Value {
 // as-is and must not be mutated by anyone afterwards.
 func NewFloatArray(xs []float64) Value {
 	return Value{Tag: TagArray, Obj: &ArrayObj{Floats: xs}}
+}
+
+// NewIntArray constructs a packed Array[int] value. The slice is retained as-is
+// and must not be mutated by anyone afterwards.
+func NewIntArray(xs []int64) Value {
+	return Value{Tag: TagArray, Obj: &ArrayObj{Ints: xs}}
 }
 
 // AsArray returns the underlying ArrayObj. Panics if v is not an Array.
@@ -417,11 +446,13 @@ func (v Value) AsString() string {
 
 // AsList returns the underlying slice. Panics if v is not a List. The caller
 // must not mutate the returned slice.
-func (v Value) AsList() []Value {
+func (v Value) AsList() []Value { return v.listObj("AsList").Elems() }
+
+func (v Value) listObj(caller string) *ListObj {
 	if v.Tag != TagList {
-		panic(fmt.Sprintf("bytecode: AsList called on %s", v.Tag))
+		panic(fmt.Sprintf("bytecode: %s called on %s", caller, v.Tag))
 	}
-	return v.Obj.(*ListObj).Elems
+	return v.Obj.(*ListObj)
 }
 
 // AsTuple returns the underlying slice. Panics if v is not a Tuple.
@@ -492,7 +523,7 @@ func (v Value) Equal(other Value) bool {
 	case TagString:
 		return v.Obj.(*StringObj).S == other.Obj.(*StringObj).S
 	case TagList:
-		a, b := v.Obj.(*ListObj).Elems, other.Obj.(*ListObj).Elems
+		a, b := v.Obj.(*ListObj).Elems(), other.Obj.(*ListObj).Elems()
 		if len(a) != len(b) {
 			return false
 		}
@@ -590,7 +621,7 @@ func (v Value) String() string {
 	case TagList:
 		var sb strings.Builder
 		sb.WriteByte('[')
-		for i, e := range v.Obj.(*ListObj).Elems {
+		for i, e := range v.Obj.(*ListObj).Elems() {
 			if i > 0 {
 				sb.WriteString(", ")
 			}

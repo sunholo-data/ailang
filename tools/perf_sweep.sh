@@ -95,6 +95,7 @@ cons_mb="$(probe cons IO)"
 effect_mb="$(probe effect_result IO,FS)"
 debuglog_mb="$(probe debuglog IO,Debug)"
 string_mb="$(probe string_build IO)"
+life_mb="$( cd "$WORK" && GOGC=100 AILANG_NO_TRACE=1 peak_rss_mb "$BIN" run --strict-bytecode --entry main --caps IO --log-level error life_grid.ail )"
 # deep-trace ratio on the live-data probe: the tracer must not multiply live data
 cons_deep_mb="$( cd "$WORK" && GOGC=100 AILANG_TRACE=deep peak_rss_mb "$BIN" run --entry main --caps IO --emit-trace jsonl cons.ail )"
 if [ "$CONTROL" = 1 ]; then
@@ -110,7 +111,7 @@ cons_deep_ratio="$(awk -v a="$cons_deep_mb" -v b="$cons_mb" 'BEGIN{ if (b>0) pri
 BENCHLOG="$WORK/bench.txt"
 go test ./internal/eval/ -run '^$' -bench 'BenchmarkEval_(ListMapFilter|PatternMatch|StringPipeline)$|BenchmarkMapInsert5K$' -benchmem -count "$BENCH_COUNT" > "$BENCHLOG" 2>&1 || true
 go test ./internal/builtins/ -run '^$' -bench 'Benchmark(ListMap50K|ListFoldl50K|ParseElements_1K)$' -benchmem -count "$BENCH_COUNT" >> "$BENCHLOG" 2>&1 || true
-go test ./internal/runner/ -run '^$' -bench 'BenchmarkVM(Fib25|TailLoop1M|MapFold200K|LifeScalar|LifePacked)$' -benchmem -count "$BENCH_COUNT" >> "$BENCHLOG" 2>&1 || true
+go test ./internal/runner/ -run '^$' -bench 'BenchmarkVM(Fib25|TailLoop1M|MapFold200K|LifeScalar|LifePacked|LifeSparse)$' -benchmem -count "$BENCH_COUNT" >> "$BENCHLOG" 2>&1 || true
 bench_min() { # bench_min <name> <field: ns|B>
   case "$2" in
     ns) awk -v n="$1" '$1 ~ "^"n"-" {print $3}' "$BENCHLOG" | sort -n | head -1 ;;
@@ -135,6 +136,7 @@ LATHOW="tools/bench_workloads.sh --runs $RUNS (AILANG_NO_TRACE=1, first run disc
   metric rss_effect_result_mb "$effect_mb" MB le 0.15 "benchmarks/memprobes/effect_result.ail: 20 x readFileResult of 20 MB via foldlE step (FS double copy + effect-trace render)"
   metric rss_debuglog_200k_mb "$debuglog_mb" MB le 0.15 "benchmarks/memprobes/debuglog.ail: 200k structured DEBUG lines under --log-level error (must stream/drop on arrival)"
   metric rss_string_build_20k_mb "$string_mb" MB le 0.15 "benchmarks/memprobes/string_build.ail: fold string accumulator over 20k pieces + join (quadratic idiom; a builder/fusion would flatten it)"
+  metric rss_life_1024_mb "$life_mb" MB le 0.15 "benchmarks/memprobes/life_grid.ail --strict-bytecode: two Life steps on a 1M-cell Array[int] (M-VM-PACKED-INT-ARRAYS)"
   for b in BenchmarkEval_ListMapFilter BenchmarkEval_PatternMatch BenchmarkEval_StringPipeline; do
     short="$(echo "$b" | sed 's/BenchmarkEval_//' | tr 'A-Z' 'a-z')"
     metric "eval_${short}_ns_op" "$(bench_min "$b" ns)" ns/op le 0.20 "go test ./internal/eval -bench $b -benchmem -count $BENCH_COUNT, min ns/op"
@@ -145,7 +147,7 @@ LATHOW="tools/bench_workloads.sh --runs $RUNS (AILANG_NO_TRACE=1, first run disc
     short="$(echo "$b" | sed 's/Benchmark//' | tr 'A-Z' 'a-z')"
     metric "builtin_${short}_b_op" "$(bench_min "$b" B)" B/op le 0.05 "go test ./internal/builtins -bench $b -benchmem -count $BENCH_COUNT, min B/op"
   done
-  for b in BenchmarkVMFib25 BenchmarkVMTailLoop1M BenchmarkVMMapFold200K BenchmarkVMLifeScalar BenchmarkVMLifePacked; do
+  for b in BenchmarkVMFib25 BenchmarkVMTailLoop1M BenchmarkVMMapFold200K BenchmarkVMLifeScalar BenchmarkVMLifePacked BenchmarkVMLifeSparse; do
     short="$(echo "$b" | sed 's/BenchmarkVM//' | tr 'A-Z' 'a-z')"
     metric "vm_${short}_ns_op" "$(bench_min "$b" ns)" ns/op le 0.20 "go test ./internal/runner -bench $b -benchmem -count $BENCH_COUNT, min ns/op (bytecode VM execution only, fresh VM per op; M-VM-QUICK-WINS)"
     metric "vm_${short}_b_op" "$(bench_min "$b" B)" B/op le 0.05 "same run, min B/op (deterministic: per-call closures and tail-call arg slices show here)"

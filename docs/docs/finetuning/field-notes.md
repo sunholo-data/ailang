@@ -672,6 +672,44 @@ Bringing up BF16 LoRA fine-tuning of `Qwen/Qwen4-35B-A3B` (`55.96B` total params
 
 **The habit:** treat cloud MoE fine-tuning as a systems checklist — assert `bucket.location == vm.region` before any `100 GB` cache pull, pin all frozen `>1 GiB` embedding/head tables to CPU without `AlignDevicesHook`, checkpoint every `~40 min` with in-place PEFT resume, and verify GGUF tokenizer merges (`tokenizer.ggml.merges` + `tokenizer.chat_template`) before declaring export done.
 
+## 39. Run the Stage-0 local `2×2` base control before booting a cloud GPU — and never train a `2,270`-ELO base on a `1,540`-ELO foreign family's traces (`preflight_gate.py`)
+
+In `AILANG 35B-A3B` Rounds `v1` (`13/24`) and `v2` (`15/24`, `1,535.6` ELO, `87.9m` suite time), we booted GCP GPUs and trained `Qwen/Qwen4-35B-A3B` against the `22/24` OpenRouter full-prompt benchmark bar *without* first measuring the untrained `qwen4:35b-a3b` (`Q4_K_M`) base model locally under the `2k` `ft-compact-v1` prompt — and enlarged `Corpus v2.1` (`2,715` rows) by pooling `1,609` (`59.3%`) historical `~1,540`-ELO Gemma-4 / Pilot-5 trajectories, `888` synthetic 1-line `<think>` fillers (`44.2%` unique diversity), and `619` episodes that stopped on `WriteFile: ailang check: OK` without running `ailang run`, trained at `lr = 8e-5` for `2.0` epochs (`lr × epochs = 1.6e-4`).
+
+When we finally ran the missing `$0` **Stage-0 Local `2×2` Untrained Base Controls** on isolated `:11439` (`Ollama v0.40.25`, `128k` ctx, frozen `v1.0.2` stdlib), two facts overturned our assumptions immediately:
+1. **Untrained local `qwen4:35b-a3b` (`Q4_K_M`) already scored `21/24` (`87.5%`) under *both* the `31k` full prompt (`2,269.5` ELO, `35.8m` suite, `138.6k` out tokens) and the `2k` compact prompt (`1,944.5` ELO, `12/12 = 100%` Core, `47.7m` suite)!**
+2. **Training a `2,270`-ELO `Qwen4` base for 2 epochs on `1,540`-ELO Gemma-4 prose dragged the model *down* by `-409` to `-734` ELO (`1,535.6`) while bloating output tokens `1.9×` (`188.3k → 357.1k`).**
+
+Because prose-only lessons get forgotten across 80-turn threads and context compactions, we built [`tools/finetune/preflight_gate.py`](https://github.com/sunholo-data/ailang/blob/dev/tools/finetune/preflight_gate.py) (`19/19` unit tests) and wired SHA-256 `preflight_receipt.json` verification into `gcp_qwen4_train_job.sh` before PyTorch loads weights. Running `preflight_gate.py` against `Corpus v2.1` caught and blocked **6 of 7 gates (`G1_CONTROL_ZERO`, `G3_FAMILY_PURITY`, `G4_THOUGHT_QUALITY`, `G5_VERIFY_BEFORE_STOP`, `G6_TOOL_SCHEMA_HYGIENE`, `G7_HYPERPARAM_SANITY`) in `10` seconds**.
+
+**The habit:** never trust prose checklists across long fine-tuning threads — enforce Stage-0 local `2×2` controls, `100%` same-or-stronger family purity, runtime-verified stops, and `lr × epochs <= 4.0e-5` mechanically in `preflight_gate.py` before any cloud VM boots.
+
+## 40. Qwen4's native adaptive `<think></think>` (`encoding_qwen4.py`), `$3.60` single-`H100` training, and the `73.6×` USB-vs-NVMe PLE `mmap` prefill cliff
+
+Three `Qwen4-35B-A3B` mechanics made a `2.7×`–`73.6×` difference during `v3` ([full Tier-2 log](./qwen4-35b-a3b.md)):
+
+1. **Qwen4 uses native *adaptive* thinking (`<think></think>` on trivial tool steps):** Unlike Gemma 4 (where empty `<|channel>thought\n<channel|>` suppressed reasoning globally — Field Note 30), first-party `encoding_qwen4.py` (`lines 310–314` & `428–443`) intentionally emits `<think></think>` (`0` thought tokens, with `</think>` inside the trainable loss mask) on routine mechanical steps (`ReadFile`, `BashExec`, final stop) and emits full `<think>...</think>` reasoning only on synthesis and debugging turns. Harvesting `Corpus v3` (`586` train / `42` valid, `$1.03` via OpenRouter `qwen/qwen4-35b-a3b`) with native adaptive thinking dropped Step-1 cross-entropy loss (at `lr = 0.0`) **`2.7×` from `0.826` (`v1`/`v2`) to `0.3053`**, converged monotonically (`eval_loss`: `0.3345 → 0.3199`), and cut inference output bloat by `35%`.
+2. **`1× H100 80GB` (`$3.60` Spot) beats `2× A100 40GB` (`$36.16` Spot) by `10×` on cost and `13×` on wall-clock:** Placing all 40 decoder layers on a single `H100 80GB` (`a3-highgpu-1g`) while keeping frozen `38.15 GiB` PLE (`ngram_embedding`), `model.visual`, `embed_tokens`, and `lm_head` in CPU RAM eliminated sequential pipeline-parallel GPU idle bubbles and completed `1.25` epochs in `~55` minutes for `$3.60`.
+3. **Never serve a PLE GGUF from an external USB drive (`13.6 tok/s` vs `998–1,150 tok/s` prefill):** Qwen4's `13.4 GiB` quantized Per-Layer N-gram Embedding table (`per_layer_token_embd.weight`) is lazy-`mmap`ped per token rather than wired into GPU VRAM (`21–23 GB` active VRAM). Storing the `33.08 GiB` `Q4_K_M` GGUF on `/Volumes/BACKUP` (USB) stalled prefill at **`13.6 tok/s`** due to random page faults; moving it to internal NVMe (`~/models/finetune/`) jumped prefill **`73.6×` to `998–1,150 tok/s`** (`84.6 tok/s` 1-stream decode, **`104.1 tok/s` aggregate across `4 × 128k` parallel streams in `23 GB` VRAM**).
+
+**The habit:** read the base model's first-party `encoding_*.py` before designing `<think>` filters, prefer a single `80 GB` GPU + CPU-pinned PLE over multi-GPU `device_map` sharding, and always keep PLE GGUFs on internal NVMe SSDs.
+
+## 41. The Context-Distillation Discovery Paradox above `2,000` Base ELO — why `31k → 2k` SFT lifted dense `12B` (`+300` ELO) yet hurt linear-attention `Qwen4-35B-A3B` (`21/24 → 16/24`)
+
+Even after fixing every dataset and hyperparameter defect in `AILANG 35B-A3B v3` (`7/7` `preflight_gate.py` gates PASS, 100% same-family Qwen4 adaptive-thinking episodes, `1.25` epochs @ `lr = 1.5e-5`, monotonic `eval_loss = 0.3199`), `v3` scored **`16/24` (`66.7%`, `1,594.8` ELO)** on Held-Out 24 under `ft-compact-v1` (`2k`) — trailing untrained local `qwen4:35b-a3b` (**`21/24 = 87.5%`**, `1,944.5` ELO under `2k`; `2,269.5` ELO and `35.8m` under `31k`). Per `D-FT-K` and `D-FT-29`, **`v3` was parked without public release**.
+
+Crucially, `ailang eval-paired` showed **`b = 2` genuine Stretch wins alongside `c = 7` regressions**: `v3` newly solved **both `parse_prec_climb` (`219s`, `28`t) and `cp_60197` (`549s`, `28`t)** — two hard Stretch benchmarks that **untrained `Stock Base + 2k` failed** — and accelerated `log_file_analyzer` `2.6×` (`96s → 37s`). Yet `v3` hit `50`-turn `step_exhausted` caps on `graph_bfs`, `config_file_parser`, `contract_roman_numeral`, `binary_strings_1e18`, `dep_resolver_backtrack`, and `api_call_json`.
+
+Inspecting Motoko's full tool-result logs (`.motoko/logfile/session_*.jsonl`) head-to-head against `Stock Base + 2k` revealed a regime boundary between **`~1,200`-ELO dense models** and **`>2,100`-ELO linear-attention MoEs**:
+
+1. **Prompt-swap distillation (`31k` teacher → `2k` student) erases Step-0 `ReadFile` / `ailang docs` discovery:** When the `31k`-prompt teacher solved training benchmarks (`206/586` rows), `std/list.nth -> Option[a]`, `head -> Option[a]`, and `std/math.floatToInt` were visible in its system prompt, so it called `WriteFile` directly on Step 0 without running `ailang docs`. Under the `2k` `ft-compact-v1` prompt (which omits stdlib return types), **untrained `qwen4:35b-a3b`** noticed the missing signatures and ran `ReadFile` + `ailang docs` on Step 0–1 (`12/12` Core passes!), whereas **`v3`** cloned the `31k` teacher's Step-0 `WriteFile` habit and looped on `Option` unwrap / `floatToInt` mismatches that `166 MiB` of rank-32 LoRA (`586` rows) had not memorized.
+2. **Linear-attention `GatedDeltaNet` (`30/40` layers) eliminates the KV-cache premise of `2k` prompt compression:** Dense `Gemma 4 12B` burned `78 GB` of VRAM at `128k` context and needed a `2k` prompt to batch 4 streams. `Qwen4-35B-A3B` holds **`4 × 128k` streams in `23 GB` VRAM** and reuses a cached prefix in **`3.8 ms`** — so stripping out stdlib signatures saved `0 GB` of VRAM while costing **`1.7×` more output tokens** and **`-5` passes**.
+
+**The habit:** once an open-weight base model exceeds **`~2,000` Agent ELO** with linear/hybrid attention:
+1. **Never swap `31k → 2k` prompts during SFT** — harvest and serve under the *exact same prompt* so runtime `ReadFile` + `ailang docs` discovery stays in-distribution.
+2. **Switch from small-corpus offline SFT to on-policy verifiable RL (`GRPO` / `RLOO`)** gated by AILANG's deterministic `<100 ms` `ailang check + test + ai-check (Z3)` oracle (filtering out zero-variance tasks the base already passes so exploration habits are never overwritten), or restrict small adapters to **narrow symbiosis heads** (compiler-error repair / Z3 contract synthesis).
+
+
 
 
 

@@ -10,7 +10,7 @@ import Icon from '@site/src/components/Icon';
 
 # Live Demos
 
-Explore **9 interactive browser-based demos** at [www.sunholo.com/ailang-demos](https://www.sunholo.com/ailang-demos/). Every demo runs client-side in WebAssembly — no installation required.
+Explore **interactive browser-based demos** at [www.sunholo.com/ailang-demos](https://www.sunholo.com/ailang-demos/). Every demo runs client-side in WebAssembly — no installation required.
 
 <div className="callout-box">
   <Icon name="globe" inline /> **Try them now:** <a href="https://www.sunholo.com/ailang-demos/" target="_blank" rel="noopener noreferrer">www.sunholo.com/ailang-demos</a> · Or run snippets in the [Browser Playground](/docs/playground).
@@ -20,7 +20,7 @@ Explore **9 interactive browser-based demos** at [www.sunholo.com/ailang-demos](
 
 | AILANG Feature | Best Demo |
 |---|---|
-| Contracts (`requires`/`ensures`) & Z3 | [Z3 Verify](https://www.sunholo.com/ailang-demos/verify.html), [Safe Agent](https://www.sunholo.com/ailang-demos/streaming/safe_agent/) |
+| Contracts (`requires`/`ensures`) & Z3 | [Z3 Verify](https://www.sunholo.com/ailang-demos/verify.html), [Game of Life, proved](https://www.sunholo.com/ailang-demos/life/), [Safe Agent](https://www.sunholo.com/ailang-demos/streaming/safe_agent/) |
 | AI Effect (`std/ai`) | [Claude Chat](https://www.sunholo.com/ailang-demos/streaming/claude_chat/), [AI + Contracts](https://www.sunholo.com/ailang-demos/contracts-ai.html) |
 | WebAssembly + stdlib (`xml`, `zip`) | [DocParse](https://www.sunholo.com/ailang-demos/docparse.html), [Document Extractor](https://www.sunholo.com/ailang-demos/extractor.html) |
 | Streaming (SSE / WebSocket / Voice) | [Voice DocParse](https://www.sunholo.com/ailang-demos/streaming/voice_docparse/), [Gemini Live](https://www.sunholo.com/ailang-demos/streaming/gemini_live/) |
@@ -44,6 +44,11 @@ Parse DOCX, PPTX, XLSX, PDF, and images purely in-browser across 10 AILANG modul
 `Contracts` · `Z3 SMT`
 
 Static contract verification with Z3 across 4 scenarios: cloud billing (12 verified, 2 intentional violations), 48-path access control, room scheduling, and safe arithmetic.
+
+### Game of Life, proved — [Try it](https://www.sunholo.com/ailang-demos/life/)
+`WASM` · `Contracts` · `Z3 SMT`
+
+Conway's Game of Life running on a fast bitwise rule that Z3 proves equal to the plain one. Switch to a broken version to see the exact neighbourhood where it fails. The same [`sunholo/life`](https://github.com/sunholo-data/ailang-packages/tree/main/packages/life) package has a full-screen terminal version.
 
 ### AI + Contracts — [Try it](https://www.sunholo.com/ailang-demos/contracts-ai.html)
 `std/ai` · `Contracts`
@@ -82,15 +87,6 @@ Contract-verified tool calling where AILANG `requires` blocks path traversal, SQ
 `std/ai` · `BigQuery` · `Contracts` · `Budgets`
 
 Six sub-demos covering AI recommendations, pure JSON pipelines, SELECT-only contract-verified SQL, capability budgets, contract forms, and a REST API + React UI.
-
----
-
-## Simulation
-
-### Game of Life — [Try it](pathname:///demos/life/index.html)
-`WASM` · `Contracts` · `Z3 SMT`
-
-Draw on the board and watch it evolve. Every generation is worked out by the [`sunholo/life`](https://github.com/sunholo-data/ailang-packages/tree/main/packages/life) package, whose bitwise rule Z3 proves equal to Conway's. The same package has a full-screen terminal version.
 
 ---
 

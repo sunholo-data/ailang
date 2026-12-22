@@ -78,9 +78,9 @@ func bytecodeToEval(v bytecode.Value, display bool) (eval.Value, error) {
 			// Shared, not copied: both sides treat the slice as immutable.
 			return eval.NewFloatArray(a.Floats), nil
 		}
-		dst := make([]eval.Value, len(a.Elems))
-		for i, e := range a.Elems {
-			ev, err := bytecodeToEval(e, display)
+		dst := make([]eval.Value, a.Len())
+		for i := range dst {
+			ev, err := bytecodeToEval(a.At(i), display)
 			if err != nil {
 				return nil, fmt.Errorf("array[%d]: %w", i, err)
 			}
@@ -167,7 +167,7 @@ func EvalToBytecode(v eval.Value) (bytecode.Value, error) {
 			}
 			dst[i] = bv
 		}
-		return bytecode.NewArray(dst), nil
+		return packedOrBoxed(dst), nil
 	case *eval.RecordValue:
 		fields := make([]bytecode.RecordField, 0, len(ev.Fields))
 		for name, val := range ev.Fields {

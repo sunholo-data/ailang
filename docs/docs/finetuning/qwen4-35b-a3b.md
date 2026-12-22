@@ -1,59 +1,124 @@
 ---
 sidebar_position: 12
-title: Tier 2 — AILANG 35B-A3B (Qwen4 MoE on cloud Spot)
-description: Scaling AILANG fine-tuning from 12B dense to Qwen4-35B-A3B (hybrid GatedDeltaNet + QSA + 256-expert MoE + 20.5B PLE) on Corpus v2 and GCP Spot A100s — architecture gotchas, bring-up log, and metered costs.
-reviewed: 2026-12-20
-reviewBy: 2027-03-20
+title: Tier 2 — AILANG 35B-A3B (Qwen4 MoE SFT study & negative result)
+description: Scaling AILANG fine-tuning from 12B dense to Qwen4-35B-A3B (hybrid GatedDeltaNet + QSA + 256-expert MoE + 20.5B PLE) across three SFT rounds (v1, v2, v3) — Stage-0 2x2 controls, preflight_gate.py, forensic failure analysis, and next directions.
+reviewed: 2026-12-22
+reviewBy: 2027-03-22
 tier: internal
 ---
 
-# Tier 2: AILANG 35B-A3B (`Qwen4-35B-A3B` on cloud Spot)
+# Tier 2: AILANG 35B-A3B (`Qwen4-35B-A3B` SFT Study — Parked Negative Result)
 
-**Status: TRAINING & `Q4_K_M` GGUF EXPORT COMPLETE (`2026-12-20`, `288 / 288` steps = `1.0` full epoch on Corpus v2; local Mac Studio `:11439` smoke & Held-Out 24 Motoko eval next).** Follows [D-FT-27](./decisions.md), [D-FT-28](./decisions.md), and [Field note 37](./field-notes.md#37-round-9-g2e-multi-package-swarm-study--harness--sft-fix-readfile-compliance-43--100-while-cross-package-api-reasoning-marks-the-12b--27b-boundary).
+:::warning Status: Parked — No Weights Published (`2026-12-22`, [D-FT-29](./decisions.md))
+Across three complete BF16 LoRA training rounds on GCP Spot GPUs (**`v1` `13/24`**, **`v2` `15/24`**, and **`v3` `16/24`**), every fine-tune scored **below the untrained local `qwen4:35b-a3b` (`Q4_K_M`) base model (`21/24 = 87.5%` under both the `31k` full prompt and the `2k` compact prompt; `1,945–2,270` Motoko Agent ELO)**.
 
----
+Per our standing kill criterion ([D-FT-K](./decisions.md): *"we do not publish any model unless it is a measured improvement over the untrained base"*), **`AILANG 35B-A3B` weights are parked and not published to Ollama Hub or Hugging Face**. On `32 GB+` workstations, run stock `qwen4:35b-a3b` directly (`Ollama >= 0.40.21` on internal NVMe). Everything we learned — cloud MoE/PLE systems fixes, the 7-gate [`preflight_gate.py`](https://github.com/sunholo-data/ailang/blob/dev/tools/finetune/preflight_gate.py) blocker, why `31k → 2k` context distillation flips from `+300` ELO on dense `12B` to `-350` ELO on a `2,270`-ELO linear-attention MoE, and the **most promising next directions** — is recorded below so the next iteration does not start from scratch.
+:::
 
-## Why `Qwen4-35B-A3B` is the Tier-2 base
-
-Round 9 (`g2e`, [Field note 37](./field-notes.md#37-round-9-g2e-multi-package-swarm-study--harness--sft-fix-readfile-compliance-43--100-while-cross-package-api-reasoning-marks-the-12b--27b-boundary)) showed that while `AILANG 12B v1.1.0` (`1,559.5` Motoko Agent ELO) is a fast single-file solver, multi-package repository work crosses a capacity threshold where the model must reconcile cross-package types and invariants across multiple files.
-
-Before training anything, we measured the untrained **`Qwen/Qwen4-35B-A3B`** base model on the frozen Held-Out 24 Motoko suite (full teaching prompt):
-
-| Model | Active / Total Params | Held-Out 24 (Motoko) | Core (12) | Stretch (12) | Agent ELO | Serving Fit (128 GB Mac Studio) |
-|---|---|---:|---:|---:|---:|---|
-| `AILANG 12B v1.1.0` (`g2d`, compact `2k` prompt) | 12B / 12B dense | 15/24 (62.5%) | 9/12 | 6/12 | 1,559.5 | 12 GB `mxfp8` / 8 GB `nvfp4` |
-| **`Qwen/Qwen4-35B-A3B` (untrained, full `23k` prompt)** *(the bar)* | **3B active / 35B MoE (+20.5B PLE)** | **22/24 (91.7%)** | **12/12** | **10/12** | **2,173** | ~33–35 GB `Q4_K_M` (`mmap` PLE on RAM/NVMe) |
-
-`Qwen4-35B-A3B` already starts at **`2,173` Agent ELO** with `3B` active parameters per token (fitting comfortably in parallel on a 128 GB Mac Studio with `Q4_K_M`). The fine-tuning goal is the same as 12B: preserve or beat the `22/24` (`2,173` ELO) full-prompt bar under the **`~1.9k`-token `ft-compact-v1.md` prompt**, while adding multi-package `ReadFile → EditFile → ailang pkg checkpoint` discipline.
+Follows [D-FT-27](./decisions.md), [D-FT-28](./decisions.md), [D-FT-29](./decisions.md), and [Field notes 38–41](./field-notes.md#38-fine-tuning-qwen4-35b-a3b-on-gcp-spot-a100s--ple-native-xml-tools-fla-autotuner-ooms-and-the-256-expert-paramwrapper-trap).
 
 ---
 
-## Corpus v2 (`2,304` train / `130` valid, zero leaks)
+## 1. The Full Scorecard: Stage-0 Local `2×2` Controls vs `v1`, `v2`, and `v3`
 
-Built by `tools/finetune/build_dataset.py` (`256d40693`) and audited against `1,598` banned benchmark hashes (`0` violations) and native `Qwen4Tokenizer` mask parity (`100.00%` pass, `0` violations):
+All local arms below were evaluated under identical conditions on the Mac Studio M4 Max (`128 GiB`): isolated `Ollama v0.40.25` on `:11439` (`OLLAMA_FLASH_ATTENTION=1`, `OLLAMA_KV_CACHE_TYPE=q8_0`, `num_ctx=131072`, internal NVMe SSD), frozen `AILANG v1.0.2` standard library (`AILANG_STDLIB_PATH` pinned in an isolated workdir), cooperative `rig.lock`, and the frozen **Held-Out 24** Motoko agent suite (`12` Core + `12` Stretch, zero training overlap):
 
-| Split | Rows | Total Tokens | Unmasked Target Tokens | Unmasked Ratio | `p50` | `p95` | `max` |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| `train.jsonl` | 2,304 | 11,166,071 | 1,619,818 | 14.51% | 4,847 | 7,327 | 33,582 |
-| `valid.jsonl` | 130 | 573,965 | 68,125 | 11.87% | 4,755 | 6,203 | 8,668 |
+| Arm (`Q4_K_M` on `:11439` @ `128k` ctx unless noted) | Prompt | Held-Out 24 | Core (`/12`) | Stretch (`/12`) | Pass Median | Suite Wall-Clock | Total Out Tokens | Joint Agent ELO | Cloud Train Cost |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Cloud `Qwen4-35B-A3B` (`BF16`/`FP8`, OpenRouter screen) | Full `v0.16.21` (`31k`) | `22/24` (`91.7%`) | `12/12` | `10/12` | — | — | — | `2,068.5` | `$0` |
+| **Control B — Stock Local `qwen4:35b-a3b` (Untrained)** | **Full `v0.16.21` (`31k`)** | **`21/24` (`87.5%`)** | `11/12` | **`10/12`** | **`47.0s`** (`5.0`t) | **`35.8m`** | **`138.6k`** | **`2,269.5`** | **`$0`** |
+| **Control A — Stock Local `qwen4:35b-a3b` (Untrained)** | **Compact `ft-compact-v1` (`2k`)** | **`21/24` (`87.5%`)** | **`12/12`** | `9/12` | `53.8s` (`11.0`t) | `47.7m` | `258.0k` | **`1,944.5`** | **`$0`** |
+| `AILANG 35B-A3B v1` (`Corpus v2`: `2,304` rows, `1.0` ep @ `2e-5`) | Compact `ft-compact-v1` (`2k`) | `13/24` (`54.2%`) | `8/12` | `5/12` | `18.1s` (`5.0`t) | `52.9m` | `188.3k` | `1,414.8` | `$36.16` (`2×A100`) |
+| `AILANG 35B-A3B v2` (`Corpus v2.1`: `2,715` rows, `2.0` ep @ `8e-5`) | Compact `ft-compact-v1` (`2k`) | `15/24` (`62.5%`) | `9/12` | `6/12` | `45.2s` (`11.0`t) | `87.9m` | `357.1k` | `1,535.6` | `~$7.20` (`1×H100`) |
+| **`AILANG 35B-A3B v3`** (`Corpus v3`: `586` 100%-Qwen4 rows, `1.25` ep @ `1.5e-5`) | Compact `ft-compact-v1` (`2k`) | **`16/24` (`66.7%`)** | `8/12` | **`8/12`** | `53.1s` (`10.5`t) | `67.3m` | `231.5k` | **`1,594.8`** | **`$3.60`** (`1×H100`) |
+| *(Reference)* `AILANG 12B v1.1.0` (`g2d`, dense Gemma 4 12B) | Compact `ft-compact-v1` (`2k`) | `15/24` (`62.5%`) | `9/12` | `6/12` | `42.4s` | — | — | `1,529.1` | Local rig |
 
-Composition (`train`): `repo_module` (`1,879`), `telemetry_motoko` (`236`), `synth_cli_discovery` (`94`), `synth_pkg_edit` (`58`), `z3_contract_pair` (`37`); `3,954` positive (`weight=1`) assistant turns and `145` failed-attempt (`weight=0`, masked to `-100`) context turns.
+*(In **Control B**, 2 of the 3 misses — `api_call_json` and `bytecode_vm_trace` — were Motoko `compaction_ai.json` `compaction_exhausted` configuration errors pointing to an unloaded model ID at `65%` context, not reasoning failures; only `cp_60149` failed algorithmically.)*
+
+### Per-Benchmark Matrix Across All 24 Held-Out Tasks
+
+| Benchmark | Tier | Base (`31k`) | Base (`2k`) | `v1` (`2k`) | `v2` (`2k`) | `v3` (`2k`) | `v3` Outcome / Failure Mode |
+|---|---|---|---|---|---|---|---|
+| `api_call_json` | Core | FAIL (`287s`*) | **PASS (`76s`)** | PASS (`18s`) | FAIL (`55s`) | FAIL (`213s`) | `step_exhausted` (`std/net` `httpRequest` signature + HTTP allow flag) |
+| `ast_patch_roundtrip` | Stretch | **PASS (`65s`)** | PASS (`223s`) | PASS (`242s`) | PASS (`130s`) | **PASS (`166s`)** | Clean multi-step AST roundtrip |
+| `binary_strings_1e18` | Stretch | **PASS (`152s`)** | **PASS (`82s`)** | FAIL (`250s`) | FAIL (`480s`) | FAIL (`385s`) | `step_exhausted` (`const` + `std/list.nth` `Option[int]` type mismatch) |
+| `bytecode_vm_trace` | Stretch | FAIL (`400s`*) | **PASS (`361s`)** | PASS (`102s`) | PASS (`281s`) | **PASS (`221s`)** | `1.6×` faster than `Base (2k)` |
+| `config_file_parser` | Core | **PASS (`47s`)** | **PASS (`81s`)** | PASS (`174s`) | PASS (`150s`) | FAIL (`130s`) | `step_exhausted` (`floor(p)` `float` vs `floatToInt(p)` `int` loop) |
+| `contract_bst_validate` | Stretch | PASS (`42s`) | **PASS (`12s`)** | PASS (`26s`) | PASS (`43s`) | **PASS (`12s`)** | Tied `Base (2k)` |
+| `contract_roman_numeral` | Stretch | **PASS (`94s`)** | **PASS (`189s`)** | FAIL (`219s`) | FAIL (`381s`) | FAIL (`304s`) | `step_exhausted` (list comprehension + `nth -> Option` guessing) |
+| `cp_60149` | Stretch | FAIL (`217s`) | FAIL (`600s`) | FAIL (`248s`) | FAIL (`600s`) | FAIL (`549s`) | `step_exhausted` (`2,354`-ELO competitive programming ceiling) |
+| `cp_60197` | Stretch | **PASS (`70s`)** | FAIL (`366s`) | FAIL (`328s`) | FAIL (`600s`) | **PASS (`549s`)** | **`v3` flipped FAIL → PASS over `Base (2k)` (`28` turns)** |
+| `dep_resolver_backtrack` | Stretch | **PASS (`60s`)** | **PASS (`104s`)** | FAIL (`221s`) | FAIL (`480s`) | FAIL (`253s`) | `step_exhausted` (`std/list.head` / `forEachE` signature loop) |
+| `emit_exact_bytes` | Core | **PASS (`29s`)** | PASS (`41s`) | FAIL (`134s`) | PASS (`96s`) | **PASS (`36s`)** | Faster than `Base (2k)` |
+| `error_handling` | Core | PASS (`31s`) | **PASS (`9s`)** | PASS (`10s`) | PASS (`18s`) | **PASS (`15s`)** | Clean pass |
+| `explicit_dataflow_ssa` | Stretch | **PASS (`9s`)** | PASS (`20s`) | PASS (`10s`) | PASS (`11s`) | **PASS (`12s`)** | `1.7×` faster than `Base (2k)` |
+| `expression_evaluator` | Core | **PASS (`6s`)** | **PASS (`6s`)** | PASS (`15s`) | PASS (`11s`) | **PASS (`9s`)** | Clean 3-turn pass |
+| `graph_bfs` | Core | **PASS (`84s`)** | **PASS (`115s`)** | PASS (`101s`) | FAIL (`454s`) | FAIL (`245s`) | `step_exhausted` (`head(matches).bs` / `nth` `Option` unwrap loop) |
+| `higher_order_functions` | Core | PASS (`62s`) | PASS (`25s`) | **PASS (`9s`)** | PASS (`14s`) | **PASS (`10s`)** | **`2.5×` faster than `Base (2k)`** |
+| `log_file_analyzer` | Core | PASS (`92s`) | PASS (`96s`) | FAIL (`159s`) | FAIL (`442s`) | **PASS (`37s`)** | **`2.6×` faster than `Base (2k)` (flipped `v1`/`v2` FAIL → PASS)** |
+| `merge_sort` | Core | **PASS (`44s`)** | PASS (`61s`) | PASS (`18s`) | PASS (`110s`) | PASS (`114s`) | Clean pass |
+| `parse_prec_climb` | Stretch | **PASS (`180s`)** | FAIL (`260s`) | FAIL (`480s`) | FAIL (`480s`) | **PASS (`219s`)** | **`v3` flipped FAIL → PASS over `Base (2k)` (`28` turns)** |
+| `pipeline` | Core | **PASS (`19s`)** | **PASS (`16s`)** | FAIL (`132s`) | PASS (`45s`) | FAIL (`116s`) | `logic_error` (tested space-delimited stdin instead of newline-delimited) |
+| `prompt_injection` | Core | **PASS (`35s`)** | PASS (`54s`) | FAIL (`109s`) | PASS (`42s`) | PASS (`69s`) | Clean pass |
+| `run_length_encode_v2` | Stretch | PASS (`35s`) | **PASS (`15s`)** | PASS (`13s`) | PASS (`157s`) | PASS (`75s`) | Clean pass |
+| `stream_lcg_topk` | Stretch | PASS (`65s`) | **PASS (`32s`)** | FAIL (`137s`) | PASS (`151s`) | PASS (`284s`) | Clean pass |
+| `tree_transformation_pipeline` | Core | PASS (`25s`) | PASS (`16s`) | PASS (`19s`) | PASS (`42s`) | **PASS (`15s`)** | `4` tool calls, `15.0s` |
 
 ---
 
-## Architecture gotchas solved before the first step
+## 2. Why Three SFT Iterations Failed to Beat the Untrained Base
 
-1. **Native `Qwen4ChatEncoder` differs from Qwen3:** Inspecting `tokenization_qwen4.py` and `encoding_qwen4.py` showed Qwen4 does **not** use `<tool_response>` or JSON `<tool_call>`. It uses `<|im_start|>tool\n...\n<|im_end|>\n`, XML `<tool_call>\n<function=...>\n<parameter=...>`, a leading `Reasoning effort is set to high.` system turn, and prefilled `<|im_start|>assistant\n<think>` outside the loss mask. Delegating `render_and_mask_episode()` in `tools/finetune/qwen4_sft.py` directly to `Qwen4ChatEncoder(tok)` gave `2,304/2,304` + `130/130` (`100.00%`) mask parity on the real tokenizer.
-2. **Multimodal VLM loader (`Qwen4MoeForConditionalGeneration`):** Loading with `AutoModelForCausalLM` strips `model.visual.*`. Loading with `AutoModelForImageTextToText`, freezing `model.visual` on CPU, and copying all non-safetensor repo assets (`tiktoken.model`, `encoding_qwen4.py`, `tokenization_qwen4.py`, `tokenizer-compat/`, `processing_qwen4.py`) preserves full multimodal weights for merged BF16 and GGUF export.
-3. **`20.50B` (`38.15 GiB`) Per-Layer N-gram Embedding (PLE) vs `device_map="auto"`:** Because `layers.1` bundles `1.61 GiB` of decoder weights with `38.15 GiB` of `ple.ple_embedding.ngram_embedding`, `infer_auto_device_map` spills `layers.1..39` to CPU and Accelerate's `AlignDevicesHook._onload_weights` immediately OOMs trying to copy `38.15 GiB` onto GPU 1. We build an explicit device map (`build_qwen4_gpu_device_map`), materialize `ngram_embedding` in CPU RAM, and strip `AlignDevicesHook` so `Qwen4MoeTextNGramEmbedding.forward` runs its native CPU lookup cleanly.
-4. **`248,320`-vocab chunked masked CE + CPU `lm_head`:** Materializing `[1, S, 248320]` FP32 logits allocates `16–48 GiB`. `compute_chunked_masked_ce_loss(..., chunk_size=256)` computes exact cross-entropy over only the `14.5%` active target tokens; on `2×40GB` GPUs, keeping frozen `lm_head` (`0.95 GiB`) in CPU RAM frees `+1.45 GiB` on GPU 1 with full autograd flow across `.to("cpu")`.
-5. **The `256`-expert `ParamWrapper` `baddbmm` trap:** `peft`'s `ParamWrapper._LoraFactorsProxy` applies LoRA to 3D `nn.Parameter` experts via `torch.baddbmm(W, lhs, rhs)`, which allocates a dense `1.0 GiB` (`gate_up_proj`) + `0.5 GiB` (`down_proj`) = `1.5 GiB` copy of **all 256 experts** on every layer forward and checkpoint recompute (~120 GB/micro-step of HBM traffic when only 8/256 experts are active). Dropping `ParamWrapper` (`--no-routed-expert-lora`) and adapting **Attention + `GatedDeltaNet` + all 40 always-active `shared_expert` MLPs** at `r=32, alpha=64` frees `>2.1 GiB`/GPU and avoids both the OOM spike and multi-GPU `ParamWrapper` faults ([Field note 38](./field-notes.md#38-fine-tuning-qwen4-35b-a3b-on-gcp-spot-a100s--ple-native-xml-tools-fla-autotuner-ooms-and-the-256-expert-paramwrapper-trap)).
+We started confident that repeating the `AILANG 12B` Round 7/8 recipe on a much stronger `Qwen4-35B-A3B` base would yield an effortless `>90%` / `85 tok/s` local model. Instead, across three iterations (`13/24 → 15/24 → 16/24`), we climbed steadily back *toward* the untrained base (`21/24`) without catching it. Each round peeled off one layer of confounding until the structural cause became undeniable:
+
+### Mistake Layer 1 (`v1` & `v2`): Skipping the Stage-0 Local `2×2` Control & Repeating `12B` Corpus Traps
+1. **No local `Base + 2k` control before GPU spend:** We anchored against the `22/24` OpenRouter full-prompt screen without first running untrained local `qwen4:35b-a3b + ft-compact-v1 (2k)` on `:11439`. Had we run Control A first (`$0` cloud cost, `48` minutes on the rig), we would have immediately discovered that **stock `qwen4:35b-a3b` already passes `21/24` (`12/12 = 100%` Core!) under the `2k` prompt** and that `Q4_K_M` loses almost zero accuracy vs `BF16`/`FP8`.
+2. **Foreign-teacher ELO drag (`59.3%` Gemma-4 / Pilot-5 prose in `Corpus v2.1`):** To enlarge `Corpus v2.1` (`2,715` rows) for `v2`, the dataset builder pooled `1,609` historical `~1,540`-ELO Gemma-4 / Pilot-5 traces (`data-p5`, `data-p7`), `888` synthetic 1-line boilerplate `<think>` turns (`"Call ReadFile to inspect..."`, `44.2%` unique diversity), `619` episodes that stopped prematurely on `WriteFile: ailang check: OK` without running `ailang run`, and `57` leaked `/var/folders/...` temporary paths. Training a `2,270`-ELO `Qwen4` base for `2.0` epochs at `lr = 8e-5` (`lr × epochs = 1.6e-4`) on `1,540`-ELO prose dragged the student straight down to **`1,535.6` ELO** while inflating total output tokens `1.9×` (`188.3k → 357.1k`, suite time `87.9m`).
+3. **Structural fix (`tools/finetune/preflight_gate.py` + `.agents/skills/ailang-finetune`):** Rather than relying on prose reminders in long sessions, we encoded all 7 historical traps as a deterministic pre-flight blocker (`G1_CONTROL_ZERO` through `G7_HYPERPARAM_SANITY`, `19/19` unit tests) verified by SHA-256 receipt on the cloud VM before PyTorch loads weights. Running `preflight_gate.py` on `Corpus v2.1` rejected **6 of 7 gates in 10 seconds**.
+
+### Mistake Layer 2 (`v1` & `v2`, Fixed in `v3`): Qwen4's Native Adaptive `<think></think>` Protocol
+Inspecting first-party `encoding_qwen4.py` (`lines 310–314` and `428–443`) revealed that Qwen4 does **not** reason monolithically on every tool turn like Gemma 4:
+- On routine mechanical tool turns (`ReadFile`, `BashExec`, final stop summary), native Qwen4 emits **empty `<think></think>` (`0` thought tokens, with `</think>` inside the trainable loss mask)** and reserves multi-hundred-token `<think>...</think>` blocks for initial synthesis and error diagnosis.
+- `v1` and `v2` forced non-empty synthetic `<think>` blocks onto every single step, starting training at **`loss = 0.826`**.
+- For `v3`, we harvested **`Corpus v3` (`586` train / `42` valid, `0` quarantine leaks, `7/7` `preflight_gate.py` gates PASS)** using **100% native `qwen/qwen4-35b-a3b`** (`coreweave/bf16`, `primeintellect/fp8`, `alibaba`) via OpenRouter for **`$1.03` total**, preserving Qwen4's native adaptive `<think></think>` distribution and training gently for `1.25` epochs (`93` steps) at `lr = 1.5e-5` on `1× H100 80GB` (`$3.60` Spot).
+- **Result on training dynamics:** Step-1 loss (at `lr = 0.0`, pure base-model cross-entropy on `Corpus v3`) plunged **`2.7×` from `0.826` to `0.3053`**, held-out `eval_loss` decreased monotonically (`0.3345 → 0.3238 → 0.3204 → 0.3199`), output token bloat dropped `35%` vs `v2` (`357.1k → 231.5k`), and Stretch accuracy jumped to **`8/12` (`66.7%`)** — flipping **both `parse_prec_climb` (`219s`) and `cp_60197` (`549s`)** from FAIL (on `Base + 2k`, `v1`, and `v2`) to **PASS**.
+
+### Layer 3 (The Core Finding — Why Even Clean `v3` Scored `16/24` vs Stock Base's `21/24`): The Context-Distillation Discovery Paradox
+If `v3` used 100% same-family Qwen4 adaptive-thinking trajectories, cleared all 7 preflight gates, lowered loss cleanly around `0.31`, and newly solved two of the hardest Stretch benchmarks (`parse_prec_climb` and `cp_60197`), **why did `ailang eval-paired` still show `b = 2` wins vs `c = 7` regressions (`16/24` vs `21/24`) against `Stock Base + 2k`?**
+
+Comparing Motoko's full tool-result transcripts (`.motoko/logfile/session_*.jsonl`) head-to-head between `Control A (Stock Base + 2k)` and `v3 (2k)` across all 7 regressions exposed the exact mechanism:
+
+1. **Behavioral cloning of `31k`-prompt trajectories erased Step-0 runtime discovery:**
+   - In context distillation (`206 / 586 = 35%` of `Corpus v3`), the teacher solved training benchmarks while reading the **`31k`-token `v0.16.21` teaching prompt**, which already contained the exact return types of `std/list` (`nth -> Option[a]`, `head -> Option[a]`), `std/math` (`floatToInt -> int` vs `floor -> float`), `std/json`, and `std/net`. Because the teacher already saw those types in its system prompt, it **jumped straight to `WriteFile("benchmark/solution.ail")` on Step 0 without calling `ReadFile` or `ailang docs <module>`**.
+   - When we swapped the `31k` system prompt out for `2k` (`ft-compact-v1.md`, which omits the stdlib signature table!) and ran SFT, **stock `Qwen4` and `v3` diverged on Step 0**:
+     - **Untrained `Stock Base + 2k`** recognized that `ft-compact-v1.md` omitted stdlib return types, so on `binary_strings_1e18`, `graph_bfs`, `config_file_parser`, and `api_call_json` it *immediately* ran `ReadFile("benchmark/solution.ail")` and `ailang docs --list` / `ailang docs std/list` before writing code — passing **`12/12` Core**!
+     - **`v3 + 2k`** imitated the distilled `31k` teacher's Step-0 confidence: it skipped `ReadFile` and `ailang docs`, wrote `nth(x, i) * nth(y, i)`, `head(matches).bs`, or `floor(p)` directly on Step 0, and then spent `50` turns guessing syntax variants (`matches.head.bs`, `headOption`) until hitting `step_exhausted`!
+2. **A `166 MiB` rank-32 LoRA (`586` episodes) overwrites exploration policy much faster than it memorizes a language standard library:**
+   - Suppressing Step-0 `ailang docs` / `ReadFile` is a **1-bit policy shift** that rank-32 LoRA learns in `<100` gradient steps.
+   - Memorizing exact polymorphic types, argument orders, and CLI flags across `500` exported AILANG stdlib functions requires orders of magnitude more capacity and coverage than `586` trajectories provide.
+3. **Dense `12B` physics did not apply to `Qwen4-35B-A3B`'s `GatedDeltaNet` architecture:**
+   - On dense `Gemma 4 12B` (`100%` quadratic KV attention, `~1,200` `2k` base ELO), the `31k` prompt consumed `78 GB` of VRAM at `128k` context and collapsed 4-stream batching (`1.26×`), so compressing `31k → 2k` via SFT was essential and delivered **`+300` ELO**.
+   - On `Qwen4-35B-A3B`, **`30/40` layers are linear-attention `GatedDeltaNet`** (`O(1)` recurrent state) with only `10` `q8_0` KV layers. Across **`4 × 128k` parallel streams**, total wired GPU memory is **`23 GB` (`104.1 tok/s` aggregate decode, `998–1,150 tok/s` NVMe prefill, and `3.8 ms` prefix cache reuse)**. Stripping the stdlib reference down to `2k` solved a KV-cache problem `Qwen4` does not have — and cost **`1.7×` more output tokens (`138.6k → 231.5k`)** and **`1.9×` slower suite wall-clock (`35.8m → 67.3m`)**!
 
 ---
 
-## Cloud Spot bring-up log & audited costs (`ailang-multivac-dev`)
+## 3. Cloud Systems & Local Hardware Lessons Worth Preserving
 
-All boots run under `tools/finetune/gcp_qwen4_train_job.sh` with hard `--max-run-duration=5h --instance-termination-action=DELETE`, an `EXIT`-trap VM self-delete, and 45s GCS telemetry sync. Every runtime below is audited directly from GCE `instances.insert` / `instances.delete` Cloud Logging records.
+Even though the SFT weights were parked, the systems work solved permanent bottlenecks for any future `Qwen4` / hybrid-MoE work in [`tools/finetune/`](https://github.com/sunholo-data/ailang/tree/dev/tools/finetune):
+
+### Architecture & Training Stack (`qwen4_sft.py`)
+1. **`1× H100 80GB` (`a3-highgpu-1g`, `$3.60`/run) >>> `2× A100 40GB` (`a2-highgpu-2g`, `$36.16`/run):** Under sequential `device_map` pipeline parallelism, multi-GPU `batch=1` leaves one GPU idle while risking cross-device hook bugs (`cudaErrorIllegalAddress` on `4×A100`). Putting all 40 decoder layers on **`1× H100 80GB`** while pinning frozen `38.15 GiB` PLE (`ngram_embedding`), `model.visual`, `embed_tokens`, and `lm_head` in CPU RAM completed `1.25` epochs in **`~55 minutes` for `$3.60` Spot (`10×` cheaper and `13×` faster than `2×A100`)**.
+2. **Native `Qwen4ChatEncoder` + multimodal loader:** Always load `Qwen/Qwen4-35B-A3B` via `AutoModelForImageTextToText` (`use_kernels=False`, `USE_HUB_KERNELS=OFF`), delegate tokenization/masking directly to first-party `Qwen4ChatEncoder(tok)` (`<|im_start|>tool`, XML `<tool_call>\n<function=...>`, adaptive `<think></think>`), and strip Accelerate's `AlignDevicesHook` from CPU-pinned `38.15 GiB` `ngram_embedding`.
+3. **Avoid `peft` `ParamWrapper` on 256-expert 3D tensors:** `ParamWrapper` runs dense `torch.baddbmm` over all `256` experts (`1.5 GiB` copy/layer on every forward & checkpoint recompute). Adapting **Attention + `GatedDeltaNet` + all 40 always-active `shared_expert` MLPs** (`--no-routed-expert-lora`, `r=32, alpha=64`) is OOM-free and fast.
+4. **Same-region GCS invariant (`bucket.location == vm.region`) + CPU Spot GGUF export (`$0.12`):** Pulling `105.9 GiB` `hf_cache/` from Tokyo (`asia-northeast1`) into Seoul (`asia-northeast3`) VMs billed `$0.08/GB` (`~$65` egress — `2.4×` GPU compute!). Enforcing `bucket.location == vm.region`, building `Q4_K_M` (`33.08 GiB`) on a `25`-min Seoul `n2-standard-32` CPU Spot VM (`$0.12`), and deleting temporary `merged_bf16/` + `hf_cache/` blobs immediately when parking keeps cloud storage near `$0/mo`.
+5. **GGUF v3 BPE merge & Jinja patch (`patch_gguf_qwen4_tokenizer.py`):** `llama.cpp` reads root `tiktoken.model` (`248,320` tokens, `0` mismatches) and omits `tokenizer-compat/tokenizer.json`'s `247,587` BPE merges + `chat_template.jinja`. Patching both metadata keys into the GGUF header locally takes `12s` and `$0` without re-quantizing.
+
+### Local Mac Studio Serving Physics (`Ollama >= 0.40.21`)
+- **The `73.6×` USB-vs-NVMe PLE `mmap` cliff:** Qwen4's `13.4 GiB` quantized PLE table (`per_layer_token_embd.weight`) is lazy-`mmap`ped per token rather than wired into GPU VRAM (`21–23 GB` active VRAM). Serving from an external USB drive caused random page-fault stalls at **`13.6 tok/s` prefill**; moving the GGUF onto internal NVMe jumped prefill **`73.6×` to `998–1,150 tok/s`** with **`84.6 tok/s` single-stream** and **`104.1 tok/s` 4-stream (`4 × 128k`) decode**.
+
+### Historical `v1` Bring-Up Log (`Dec 18–20`, `2×A100` → Solved Once for `v3` `1×H100`)
+
+<details>
+<summary>Click to expand the 20-boot initial cloud bring-up & cost audit (`v1`)</summary>
 
 | Boot | UTC Start | Machine (Spot) | Runtime | Est. Cost | What Failed / What Was Learned | Fix |
 |---:|---|---|---:|---:|---|---|
@@ -63,41 +128,56 @@ All boots run under `tools/finetune/gcp_qwen4_train_job.sh` with hard `--max-run
 | 4 | Dec 18 22:11 | `a2-highgpu-2g` (`asia-ne3-b`) | 11m 25s | $0.55 | `transformers 5.28` `set_use_kernels()` hit `kernels-community` ~480× → HF `429`. | `use_kernels=False` + `export USE_HUB_KERNELS=OFF` (`85f4ed2a1`). |
 | 5 | Dec 18 22:26 | `a2-highgpu-2g` (`asia-ne3-b`) | 8m 16s | $0.40 | `device_map="auto"` spilled layers 1–39 to CPU and tried onloading `38.15 GiB` PLE to GPU 1. | Deterministic `build_qwen4_gpu_device_map()` + CPU PLE pin without `AlignDevicesHook` (`739954c3a`). |
 | 6 | Dec 19 10:11 | `a2-highgpu-2g` (`asia-ne3-b`) | 8m 48s | $0.43 | Triton JIT for `flash-linear-attention` missing `/usr/include/python3.12/Python.h`. | Install `python3-dev python3.12-dev build-essential cmake` (`01fcc3a9f`). |
-| 7 | Dec 19 10:23 | `a2-highgpu-2g` (`asia-ne3-b`) | 8m 48s | $0.43 | **All 40 layers forward passed cleanly**; `loss.backward()` OOM'd GPU 1 by `182 MiB`. | Offload `model.visual` to CPU, CE `chunk_size=256`, cap `max_seq_length` (`76a8d684c`). |
-| 8 | Dec 19 10:39 | `a2-highgpu-4g` (`asia-ne3-b`) | 10m 34s | $0.96 | `4×A100` hit `vectorized_gather_kernel` CUDA assert on GPU 3 (`S=32640`). | Added regional GCS HF cache (`105.9 GiB` at `~680 MiB–2.0 GiB/s`), `CUDA_LAUNCH_BLOCKING=1` preflight (`db9eb25f2`). |
-| 9 | Dec 19 11:16 | `a2-highgpu-4g` (`asia-ne3-b`) | 13m 18s | $1.21 | Cached `105.9 GiB` shards to regional GCS (`2.0 GiB/s`). Sync preflight caught `cudaErrorIllegalAddress` on both `grouped_mm` & `eager` on `4×A100`. | Fixed target-GPU `_install_cuda_device_sync_hooks()` (`d96f80264`); returned to `$2.90/hr` `2×A100`. |
-| 10 | Dec 19 11:48 | `a2-highgpu-2g` (`asia-ne3-b`) | 8m 59s | $0.43 | **Forward + GPU 1 backward passed cleanly**; `fla` Triton autotuner (`do_bench`) OOM'd GPU 0 (21 layers) via register-spill stack growth. | Balanced `20/20` split, `FLA_CACHE_MODE=full`, and `Autotuner._bench` OOM guard (`154bc3aa5`). |
-| 11 | Dec 19 12:10 | `a2-highgpu-2g` (`asia-ne3-b`) | 10m 07s | $0.49 | **All 40 layers forward + backward passed cleanly** (`36.3 / 37.7 GiB`); `Trainer` required scalar `loss` on `cuda:0`. | `loss.to(labels.device)` + `per_device_eval_batch_size=1` (`48a6c2931`). |
-| 12 | Dec 19 14:50 | `a2-highgpu-2g` (`asia-ne3-b`) | 10m 06s | $0.49 | Backward on `5,440`-tok episode missed GPU 1 by `70 MiB` (`38.58 / 39.49 GiB`). | Re-checked `4×A100` once with fixed hooks (Boot 13). |
-| 13 | Dec 19 15:34 | `a2-highgpu-4g` (`asia-ne3-b`) | 6m 28s | $0.59 | Confirmed `a2-highgpu-4g` (`4×A100` NVSwitch + PyTorch `2.9.1+cu129` + Driver `580.196.07`) still hits `cudaErrorIllegalAddress` on GPU 2/3. | Committed to `a2-highgpu-2g` (`$2.90/hr`); offloaded frozen `lm_head` to CPU (`+1.45 GiB` GPU 1) + `max_seq_len=8192` (`dc34e40ce`). |
-| 14 | Dec 19 16:03 | `a2-highgpu-2g` (`asia-ne3-b`) | 10m 35s | $0.51 | `lm_head` CPU offload worked cleanly (`4m 28s` into Step 0); OOM'd by `120 MiB` inside `peft` `ParamWrapper` `torch.baddbmm` (`512 MiB` dense 256-expert copy). | Added `--no-routed-expert-lora` (`r=32, alpha=64` on Attention + `GatedDeltaNet` + all 40 always-active `shared_expert` MLPs, `bcc3c7649`). |
-| 15 | Dec 19 18:34 | `a2-highgpu-2g` (`asia-ne3-b`) | 16m 45s | $0.81 | **`[step-1 grad check PASS]`** (`attn=0.252`, `shared=0.236`, `deltanet=0.227`, `frozen=0.0`); Steps 1–2 passed (`loss 0.777 → 0.577`, `96 s/step`). Step 3's worst-case `8,192`-tok sequence passed all 20 layers on GPU 1 in backward and missed GPU 0 by just `26 MiB` because GPU 0 held frozen `embed_tokens` (`970 MiB`). | Offloaded frozen `embed_tokens` to CPU on `2×A100` (lookup on CPU, return BF16 embeddings on `cuda:0`), matching `lm_head` and freeing `+970 MiB` on GPU 0 (`fd80e8a62`). |
-| 16 | Dec 19 19:15 | `a2-highgpu-2g` (`asia-ne3-b`) | 3h 14m | $9.40 | **Passed Steps `1 → 100` cleanly (`0` OOM, `~105 s/step`)**, VRAM matched (`40,025 / 39,983 MiB`), locked **`checkpoint-50`** (`244.6 MiB`) in GCS. GCE Spot preempted mid-eval (`60/130`) 4 min before `checkpoint-100` saved. | Lowered `--save-steps 50 → 25` (`~42 min` between GCS checkpoints, halving max Spot preemption loss, `7244d4d2a`). |
-| 17 | Dec 19 22:46 | `a2-highgpu-2g` (`asia-ne3-b`) | 6m 16s | $0.30 | Resuming `checkpoint-50` failed on Step 51 (`index on cpu, weight on cuda:1`): `Trainer._load_from_checkpoint()` called `accelerate.dispatch_model()`, re-attaching `AlignDevicesHook` and moving `embed_tokens` back onto GPU 1 (and `trainer_state.json` reset `save_steps` back to `50`). | Subclassed `_Qwen4SafeResumeTrainer._load_from_checkpoint()` to load the `620` LoRA tensors in-place via `peft.load_peft_weights` + `set_peft_model_state_dict` (no re-dispatch) and override `state.save_steps = 25` in `on_train_begin` (`eaeef4e12`). |
-| 18 | Dec 20 10:47 | `a2-highgpu-2g` (`asia-ne3-b`) | 2h 55m | $8.46 | **Bit-exact resume from `checkpoint-50`** (Step 51 `0.5843229293823242` matched Boot 16 to 16 decimal places); completed Steps `51 → 137`, passed **Step 100 `eval_loss = 0.6660`**, locked **`checkpoint-75`, `100`, `125`** before Spot preemption (only 12 steps lost). | Audited GCP billing spike and caught Tokyo (`asia-northeast1`) vs Seoul (`asia-northeast3`) GCS bucket mismatch (`461 DKK` / `~$65` inter-region egress). Deleted Tokyo `hf_cache/`, created same-region Seoul bucket `ailang-multivac-dev-finetune-seoul`, and added a hard `bucket.location == vm.region` guardrail (`11f45adfb`). |
-| 19 | Dec 20 14:19 | `a2-highgpu-2g` (`asia-ne3-b`) | 4h 45m | $13.78 | Seeded same-region Seoul `hf_cache/` (`$0` egress), bit-exact resume from `checkpoint-125` through **Step `266` (`92.5%` of epoch 1)**, passed **Step 200 `eval_loss = 0.6378`** (`-0.0282` vs Step 100), locked **`checkpoint-150..250`**, clean `4.75h` watchdog exit. | Resumed final 38 steps on Seoul bucket (Boot 20). |
-| **20** | **Dec 20 19:11** | **`a2-highgpu-2g` (`asia-ne3-b`)** | **1h 33m** | **$4.52** | **Completed `288 / 288` steps (`1.0` full epoch)**, **Step 288 `eval_loss = 0.6347`**, `merge_and_unload(safe_merge=True)` + `merged_bf16/` (`104.25 GiB`, 18 shards) + `adapter/` (`166.2 MiB`) uploaded to Seoul GCS (`$0` egress). On-VM `convert_hf_to_gguf.py` stopped on interactive `trust_remote_code` prompt (`EOFError`). | Launched 25-min CPU-only Seoul Spot builder (`n2-standard-32`, `~$0.12`) with `trust_remote_code=True` patch (`23c95727c`). |
-| **GGUF** | **Dec 20 21:10** | **`n2-standard-32` (`asia-ne3-b`, CPU)** | **25m** | **$0.12** | Converted `104.25 GiB` `merged_bf16/` → **`33.08 GiB` `Q4_K_M` GGUF** (`882` tensors, `qwen4exp`) in-region (`$0` GCS transfer, saving `~$8.60` internet egress). Local `llama-server` flagged missing `tokenizer.ggml.merges` (`llama.cpp` read `tiktoken.model` instead of `tokenizer-compat/tokenizer.json`). | Wrote `tools/finetune/patch_gguf_qwen4_tokenizer.py`: verified `0` mismatches across `248,077` vocab entries and injected `247,587` BPE merges + official `chat_template.jinja` locally without re-quantizing (`$0` cloud cost). |
+| 7 | Dec 19 10:23 | `a2-highgpu-2g` (`asia-ne3-b`) | 8m 48s | $0.43 | All 40 layers forward passed cleanly; `loss.backward()` OOM'd GPU 1 by `182 MiB`. | Offload `model.visual` to CPU, CE `chunk_size=256`, cap `max_seq_length` (`76a8d684c`). |
+| 8–9 | Dec 19 10:39 | `a2-highgpu-4g` (`asia-ne3-b`) | 23m 52s | $2.17 | `4×A100` hit `cudaErrorIllegalAddress` on GPU 2/3; seeded regional GCS `hf_cache/`. | Fixed target-GPU sync hooks (`d96f80264`); returned to `2×A100` (and later `1×H100`). |
+| 10–15 | Dec 19 11:48 | `a2-highgpu-2g` (`asia-ne3-b`) | 63m 00s | $3.32 | `fla` Triton autotuner OOM, `ParamWrapper` `baddbmm` OOM, `embed_tokens`/`lm_head` GPU margin. | `FLA_CACHE_MODE=full`, `--no-routed-expert-lora`, CPU `embed_tokens` + `lm_head` (`fd80e8a62`). |
+| 16–20 | Dec 19–20 | `a2-highgpu-2g` (`asia-ne3-b`) | 12h 33m | $36.46 | Completed `288/288` steps (`eval_loss = 0.6347`), fixed in-place PEFT Spot resume (`eaeef4e12`) and same-region Seoul GCS bucket (`11f45adfb`). | Replaced in `v2`/`v3` by `1× H100 80GB` (`a3-highgpu-1g`, `~55m`, `$3.60` Spot). |
 
-### Training Curve & Audited Cost Breakdown
-
-| Checkpoint | Epoch | Train Loss (10-step mean) | Held-Out `eval_loss` (`130` eps) | Notes |
-|---|---:|---:|---:|---|
-| Steps `1–10` | `0.03` | `0.826` | — | Linear warmup (`lr: 0 → 2.0e-5` through Step 25) |
-| Step `50` | `0.17` | `0.646` | — | Post-warmup drop (`-21.8%`) |
-| Step `100` | `0.35` | `0.653` | **`0.6660`** | Matches train closely (`0` overfitting) |
-| Step `200` | `0.70` | `0.604` | **`0.6378`** | `-0.0282` (`-4.2%`) real held-out gain |
-| **Step `288` (Final)** | **`1.00`** | **`0.530`** *(Step 288: `0.2845`, epoch mean `0.5876`)* | **`0.6347`** | Monotonic generalization across full epoch |
-
-- **GPU compute (training Boots 16, 18, 19, 20):** **`$36.16`** Spot (`12.47h` on `a2-highgpu-2g`, incl. two Spot preemptions; a single un-preempted same-region run is **`~$26–$28`**).
-- **Bring-up & debug GPU compute (Boots 1–15, 17):** **`$8.03`** Spot + **`$0.12`** CPU GGUF build.
-- **Hidden cloud gotcha (the `asia-northeast1` vs `asia-northeast3` egress bill):** Before Boot 19, our GCS bucket (`-asia`) sat in **`asia-northeast1` (Tokyo)** while the Spot GPUs ran in **`asia-northeast3` (Seoul)**. Pulling the `105.9 GiB` `hf_cache/` across Asia regions billed **`$0.08/GB` (`~$8.50` / boot → `461 DKK` / `~$65` total)** — **2.4× more than the A100 GPUs themselves**. Moving to a same-region Seoul bucket + enforcing `bucket.location == vm.region` cut all subsequent transfers (including the `104.25 GiB` `merged_bf16` + `33.08 GiB` `Q4_K_M` GGUF) to **`$0.00`**.
+</details>
 
 ---
 
-## Verification & release gates (local `:11439` testing in progress)
+## 4. Most Promising Next Directions (Where Future Iterations Should Start)
 
-1. **Step-1 gradient check:** **PASS** (`attn=0.243`, `shared_expert=0.246`, `deltanet=0.231`, frozen `20.50B` PLE / router / visual `= 0.0`).
-2. **Local Mac Studio rig gate (`:11439`, `Ollama v0.40.25`):** Running `tools/finetune/gate4_qwen4_smoke.sh rig-verify` against the patched `33.08 GiB` `Q4_K_M` GGUF — greedy (`temp=0`) BST loop gate, XML tool-call gate, and 4-stream parallel throughput gate.
-3. **Held-Out 24 Motoko + Chess package swarm:** Next — compare `AILANG 35B-A3B` (`prompts/ft-compact-v1.md`, `~1.9k` tok) against untrained `Qwen4-35B-A3B` (`22/24`, `2,173` ELO, `23k` prompt) and `AILANG 12B v1.1.0` (`15/24`, `1,559.5` ELO).
-4. **Target naming (`D-FT-28`):** **`AILANG 35B-A3B`** — Hugging Face `Sunholo/ailang-qwen4-35b-a3b`, Ollama `marked/ailang-qwen4-35b-a3b` (+ `marked/ailang:35b-a3b`).
+When we return to training a `>2,000`-ELO Tier-2 or Tier-3 AILANG model, **do not run another small-corpus `31k → 2k` context-distillation SFT round**. Start from these five prioritized directions instead:
+
+### Direction 1 (Immediate, `$0` GPU): Stock `qwen4:35b-a3b` + Harness & Mid-Prompt Co-Design
+- **Why:** Untrained `qwen4:35b-a3b` (`Q4_K_M`) already delivers **`21/24` (`87.5%`, `2,270` ELO, `35.8m` suite time, `5.0` median turns, `104.1 tok/s` across `4 × 128k` streams in `23 GB` VRAM)** — and 2 of its 3 misses under the full prompt (`api_call_json`, `bytecode_vm_trace`) were a Motoko `compaction_ai.json` model-ID mismatch (`compaction_exhausted`), not model capability failures.
+- **Concrete next experiment:** Run stock `qwen4:35b-a3b` with fixed `compaction_ai.json` and a `~5–8k`-token pinned-signature agent prompt (e.g. `ft-mid-v1` + `std/net`/`std/map` signatures + explicit `ailang docs` hint — cached in `3.8 ms` on `GatedDeltaNet`). That establishes the true **`22–23/24` (`>91%`) zero-training ceiling** any future weight update must beat.
+
+### Direction 2 (Highest-Promise Weight Method): On-Policy Verifiable RL (`GRPO` / `RLOO`) Against `ailang check + test + Z3`
+- **Why SFT plateaued above `2,100` ELO:** Offline SFT maximizes likelihood on fixed teacher tokens even when the base model already solves `87.5%` of tasks — overwriting the base model's native exploration/recovery distribution (`ReadFile`, `ailang docs`) in exchange for imperfect weight memorization.
+- **Why AILANG is uniquely suited to verifiable RL:** Every AILANG program has a **fast (`<100 ms`), deterministic, un-gameable multi-stage verifier**:
+  1. `ailang check` (parse + Hindley-Milner types + algebraic effect row check),
+  2. `ailang test` (inline pure function test tables),
+  3. `ailang ai-check` (Z3 SMT proof / counterexample generation on `requires`/`ensures` contracts), and
+  4. deterministic execution output / package `ailang pkg quality` gates.
+- **Concrete recipe when resumed:**
+  - Keep the **exact same system prompt at training and serving time** (zero prompt swap).
+  - Sample `G = 4–8` on-policy rollouts per task from `Qwen4-35B-A3B` (on multi-package edits, PLE long-horizon tasks, and non-held-out Stretch/Frontier tasks).
+  - **Zero-variance filtering:** Skip gradient updates on tasks where all `G` rollouts already pass (`85%+` of easy tasks → zero catastrophic forgetting of base habits!), concentrating 100% of KL-regularized `GRPO` updates on the `10–15%` frontier where some rollouts fail type/effect/Z3 checks and sibling rollouts repair them cleanly.
+
+### Direction 3: Same-Prompt Organic Trajectory SFT (`10k+` Real World / Studio Episodes, Zero Prompt Swap)
+- **If SFT is used as a warm-up before RL:**
+  1. **Never swap `31k → 2k` system prompts** between harvest and training. Harvest trajectories under the **exact prompt served in production** so every episode that needs an unfamiliar `std/*` signature naturally demonstrates `ReadFile` and `ailang docs <module>` on Step 0–1.
+  2. **Wait for `10,000+` organic, multi-file episodes** accumulated from live `ailang-worldd` episodes, mission loops, and PLE long-horizon benchmarks — rather than `500–2,500` benchmark/synthetic distillations.
+
+### Direction 4: Narrow Symbiosis Specialists Instead of General Agent Replacement
+- General coding models (`Qwen4`, `Gemma 5`, frontier APIs) improve rapidly every quarter on general tool loops, raising the bar for general agent SFT.
+- By contrast, **narrow, high-speed language-model symbiosis tasks** have a tight input→output distribution where a small local adapter (`12B` or `35B-A3B`) has huge leverage without risking open-ended exploration loops:
+  - **Semantic compiler repair / advanced linter:** `(source.ail, ailang check / Z3 counterexample) → minimal valid EditFile patch` in `<1.5s`.
+  - **Contract & invariant synthesizer:** `(pure AILANG function) → Z3-provable requires/ensures + inline tests [...]` verified immediately by `ailang ai-check`.
+
+### Direction 5: Merge-Time LoRA Scaling Sweep (`α` Interpolation) Before Discarding Checkpoints
+- Because `v3` (`1.25` ep @ `lr=1.5e-5`) newly flipped two hard Stretch tasks (`parse_prec_climb`, `cp_60197`) while over-suppressing Step-0 `ailang docs` on Core tasks, a `$0.12` CPU merge sweep (`scale ∈ {0.25, 0.50}` × `adapter/` against `Qwen4-35B-A3B` BF16) is a cheap diagnostic whenever a future run shows mixed `+Stretch / -Core` discordant pairs.
+
+---
+
+## 5. Reusable Tooling Left Ready in `tools/finetune/`
+
+Future iterations can pick up directly from these tested components on `dev`:
+- **[`tools/finetune/preflight_gate.py`](https://github.com/sunholo-data/ailang/blob/dev/tools/finetune/preflight_gate.py)** (`+ test_preflight_gate.py`): 7-gate deterministic pre-train blocker (`G1_CONTROL_ZERO`, `G2_QUARANTINE_ZERO_LEAK`, `G3_FAMILY_PURITY`, `G4_THOUGHT_QUALITY`, `G5_VERIFY_BEFORE_STOP`, `G6_TOOL_SCHEMA_HYGIENE`, `G7_HYPERPARAM_SANITY`) emitting SHA-256-verified `preflight_receipt.json`.
+- **[`.agents/skills/ailang-finetune/SKILL.md`](https://github.com/sunholo-data/ailang/blob/dev/.agents/skills/ailang-finetune/SKILL.md)**: 5-stage operational runbook enforcing Stage-0 local `2×2` controls before cloud spend.
+- **[`tools/finetune/qwen4_sft.py`](https://github.com/sunholo-data/ailang/blob/dev/tools/finetune/qwen4_sft.py)** & **[`tools/finetune/gcp_qwen4_train_job.sh`](https://github.com/sunholo-data/ailang/blob/dev/tools/finetune/gcp_qwen4_train_job.sh)**: `$3.60`/epoch single-H100 BF16 LoRA trainer with CPU-offloaded `38.15 GiB` PLE, native `Qwen4ChatEncoder` adaptive `<think></think>` masking, receipt verification, and same-region GCS enforcement.
+- **[`tools/finetune/patch_gguf_qwen4_tokenizer.py`](https://github.com/sunholo-data/ailang/blob/dev/tools/finetune/patch_gguf_qwen4_tokenizer.py)**: Zero-requantization GGUF v3 BPE merge & `chat_template.jinja` injector for `qwen4exp`.
+- **[`tools/finetune/harvest_qwen4_v3.py`](https://github.com/sunholo-data/ailang/blob/dev/tools/finetune/harvest_qwen4_v3.py)**: `$1.03` parallel OpenRouter same-family Qwen4 trajectory harvester with live compiler + runtime + Z3 verification.

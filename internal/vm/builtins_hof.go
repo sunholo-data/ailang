@@ -22,10 +22,10 @@ func hofBuiltinListMap(caller ClosureCaller, args []bytecode.Value) (bytecode.Va
 	if args[1].Tag != bytecode.TagList {
 		return bytecode.Value{}, fmt.Errorf("__list_map: arg 1 must be list, got %s", args[1].Tag)
 	}
-	elems := args[1].AsList()
-	result := make([]bytecode.Value, len(elems))
-	for i, e := range elems {
-		val, err := caller.CallClosure(fn, argv.of1(e))
+	elems := args[1].View()
+	result := make([]bytecode.Value, elems.Len())
+	for i := range result {
+		val, err := caller.CallClosure(fn, argv.of1(elems.At(i)))
 		if err != nil {
 			return bytecode.Value{}, fmt.Errorf("__list_map: callback error at index %d: %w", i, err)
 		}
@@ -44,9 +44,10 @@ func hofBuiltinListFilter(caller ClosureCaller, args []bytecode.Value) (bytecode
 	if args[1].Tag != bytecode.TagList {
 		return bytecode.Value{}, fmt.Errorf("__list_filter: arg 1 must be list, got %s", args[1].Tag)
 	}
-	elems := args[1].AsList()
-	result := make([]bytecode.Value, 0, len(elems))
-	for i, e := range elems {
+	elems := args[1].View()
+	result := make([]bytecode.Value, 0, elems.Len())
+	for i := range elems.Len() {
+		e := elems.At(i)
 		val, err := caller.CallClosure(fn, argv.of1(e))
 		if err != nil {
 			return bytecode.Value{}, fmt.Errorf("__list_filter: callback error at index %d: %w", i, err)
@@ -73,8 +74,9 @@ func hofBuiltinListFoldl(caller ClosureCaller, args []bytecode.Value) (bytecode.
 		return bytecode.Value{}, fmt.Errorf("__list_foldl: arg 2 must be list, got %s", args[2].Tag)
 	}
 	var err error
-	for i, e := range args[2].AsList() {
-		acc, err = caller.CallClosure(fn, argv.of2(acc, e))
+	elems := args[2].View()
+	for i := range elems.Len() {
+		acc, err = caller.CallClosure(fn, argv.of2(acc, elems.At(i)))
 		if err != nil {
 			return bytecode.Value{}, fmt.Errorf("__list_foldl: callback error at index %d: %w", i, err)
 		}
@@ -264,10 +266,10 @@ func hofBuiltinListFlatMap(caller ClosureCaller, args []bytecode.Value) (bytecod
 	if args[1].Tag != bytecode.TagList {
 		return bytecode.Value{}, fmt.Errorf("__list_flatMap: arg 1 must be list, got %s", args[1].Tag)
 	}
-	elems := args[1].AsList()
-	result := make([]bytecode.Value, 0, len(elems))
-	for i, e := range elems {
-		v, err := caller.CallClosure(fn, argv.of1(e))
+	elems := args[1].View()
+	result := make([]bytecode.Value, 0, elems.Len())
+	for i := range elems.Len() {
+		v, err := caller.CallClosure(fn, argv.of1(elems.At(i)))
 		if err != nil {
 			return bytecode.Value{}, fmt.Errorf("__list_flatMap: callback error at index %d: %w", i, err)
 		}

@@ -12,20 +12,42 @@ import (
 // store, mirror internal/builtins/array.go and array_float.go; the parity test
 // in builtins_array_poly_test.go holds them together.
 
-// packedOrBoxed mirrors eval.NewArray: a non-empty all-float slice is packed.
+// packedOrBoxed builds an array from elems, taking ownership: packed when they
+// are all floats (as eval.NewArray does) or all ints, boxed otherwise.
 func packedOrBoxed(elems []bytecode.Value) bytecode.Value {
-	// Test the first element before allocating: most arrays are not floats.
-	if len(elems) == 0 || elems[0].Tag != bytecode.TagFloat {
-		return bytecode.NewArray(elems)
+	if packed, ok := pack(elems); ok {
+		return packed
 	}
-	fs := make([]float64, len(elems))
-	for i, e := range elems {
-		if e.Tag != bytecode.TagFloat {
-			return bytecode.NewArray(elems)
+	return bytecode.NewArray(elems)
+}
+
+// pack copies elems into an unboxed array when they are all floats or all ints.
+// It only reads elems. The empty array is always boxed.
+func pack(elems []bytecode.Value) (bytecode.Value, bool) {
+	if len(elems) == 0 {
+		return bytecode.Value{}, false
+	}
+	switch elems[0].Tag {
+	case bytecode.TagFloat:
+		fs := make([]float64, len(elems))
+		for i := range elems {
+			if elems[i].Tag != bytecode.TagFloat {
+				return bytecode.Value{}, false
+			}
+			fs[i] = elems[i].Flt
 		}
-		fs[i] = e.Flt
+		return bytecode.NewFloatArray(fs), true
+	case bytecode.TagInt:
+		ns := make([]int64, len(elems))
+		for i := range elems {
+			if elems[i].Tag != bytecode.TagInt {
+				return bytecode.Value{}, false
+			}
+			ns[i] = elems[i].Int
+		}
+		return bytecode.NewIntArray(ns), true
 	}
-	return bytecode.NewFloatArray(fs)
+	return bytecode.Value{}, false
 }
 
 func arrayArg(name string, args []bytecode.Value, i int) (*bytecode.ArrayObj, error) {
@@ -70,6 +92,13 @@ func builtinArrayMake(args []bytecode.Value) (bytecode.Value, error) {
 			return bytecode.NewArray([]bytecode.Value{}), nil
 		}
 		return bytecode.NewFloatArray(fs), nil
+	}
+	if args[1].Tag == bytecode.TagInt && n > 0 {
+		ns := make([]int64, n)
+		for i := range ns {
+			ns[i] = args[1].Int
+		}
+		return bytecode.NewIntArray(ns), nil
 	}
 	elems := make([]bytecode.Value, n)
 	for i := range elems {
@@ -140,14 +169,19 @@ func builtinArraySet(args []bytecode.Value) (bytecode.Value, error) {
 		fs[i] = args[2].Flt
 		return bytecode.NewFloatArray(fs), nil
 	}
+	if a.Ints != nil && args[2].Tag == bytecode.TagInt {
+		ns := append([]int64(nil), a.Ints...)
+		ns[i] = args[2].Int
+		return bytecode.NewIntArray(ns), nil
+	}
 	elems := boxedElems(a)
 	elems[i] = args[2]
 	return packedOrBoxed(elems), nil
 }
 
-// builtinArrayFromList implements __array_from_list: [a] -> Array[a]. A list
-// that owns its whole buffer (a map or range result) lends it to the array:
-// neither is ever mutated. Any other list is copied, so an array never keeps a
+// builtinArrayFromList implements __array_from_list: [a] -> Array[a].
+// Floats and ints are packed. Otherwise a list that owns its whole buffer (a map
+// result) lends it to the array: neither is ever mutated. Any other is copied, so an array never keeps a
 // larger buffer alive.
 func builtinArrayFromList(args []bytecode.Value) (bytecode.Value, error) {
 	if err := arity("array_from_list", args, 1); err != nil {
@@ -157,10 +191,13 @@ func builtinArrayFromList(args []bytecode.Value) (bytecode.Value, error) {
 	if err != nil {
 		return bytecode.Value{}, err
 	}
+	if packed, ok := pack(xs); ok {
+		return packed, nil
+	}
 	if !args[0].Obj.(*bytecode.ListObj).Whole() {
 		xs = append([]bytecode.Value{}, xs...)
 	}
-	return packedOrBoxed(xs), nil
+	return bytecode.NewArray(xs), nil
 }
 
 // builtinArrayToList implements __array_to_list: Array[a] -> [a].
@@ -187,6 +224,10 @@ func builtinArrayAppend(args []bytecode.Value) (bytecode.Value, error) {
 	if a.Floats != nil && args[1].Tag == bytecode.TagFloat {
 		fs := append(append(make([]float64, 0, len(a.Floats)+1), a.Floats...), args[1].Flt)
 		return bytecode.NewFloatArray(fs), nil
+	}
+	if a.Ints != nil && args[1].Tag == bytecode.TagInt {
+		ns := append(append(make([]int64, 0, len(a.Ints)+1), a.Ints...), args[1].Int)
+		return bytecode.NewIntArray(ns), nil
 	}
 	return packedOrBoxed(append(boxedElems(a), args[1])), nil
 }
