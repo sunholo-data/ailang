@@ -4,7 +4,7 @@
 **Target**: v1.4.1
 **Priority**: P2
 **Estimated**: 1 day
-**Dependencies**: [M-LIFE-WORKLOAD](m-life-workload.md) (benchmarks, landed `92f2f8125`)
+**Dependencies**: [M-LIFE-WORKLOAD](../../planned/v1_4_1/m-life-workload.md) (benchmarks, landed `92f2f8125`)
 **Planner-Lane**: codex-ok
 
 ## Problem Statement
@@ -230,5 +230,5 @@ W1 and W2 give nearly all of the memory saving, W3 most of the time saving.
 
 ## Related Documents
 
-- [M-LIFE-WORKLOAD](m-life-workload.md)
+- [M-LIFE-WORKLOAD](../../planned/v1_4_1/m-life-workload.md)
 - [M-VM-QUICK-WINS sprint plan](../../implemented/v0_55_0/m-vm-quick-wins-sprint-plan.md)

@@ -6,4 +6,4 @@
   and fold over 200,000 numbers allocates half as much; a 2048 x 2048 Game of Life step peaks 18%
   lower.
 - `make perf-sweep` banks `vm_lifesparse` (maps) and `rss_life_1024_mb` (a million-cell board).
-- Design doc: `design_docs/planned/v1_4_1/m-vm-packed-int-arrays.md`.
+- Design doc: `design_docs/implemented/v1_4_1/m-vm-packed-int-arrays.md`.

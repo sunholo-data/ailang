@@ -1,6 +1,6 @@
 # M-LIFE-WORKLOAD: Game of Life as a VM performance instrument, package and demo
 
-**Status**: Implemented, unreleased. Phase 4 is in [M-VM-GRID-HOTPATH](m-vm-grid-hotpath.md)
+**Status**: Implemented, unreleased. Phase 4 is in [M-VM-GRID-HOTPATH](../../implemented/v1_4_1/m-vm-grid-hotpath.md)
 **Target**: v1.4.1
 **Priority**: P2
 **Estimated**: Phases 1–3 done in one session; Phase 4 about 3 days
@@ -135,7 +135,7 @@ everything that its own use wrote. Tail calls reuse a frame for another function
 **Phase 3: browser demo** (done)
 - [x] Worker, page and a Node test against the real WASM host
 
-**Phase 4: optimise** (done, see [M-VM-GRID-HOTPATH](m-vm-grid-hotpath.md))
+**Phase 4: optimise** (done, see [M-VM-GRID-HOTPATH](../../implemented/v1_4_1/m-vm-grid-hotpath.md))
 - [x] Baseline: the old test binary, alternated with the new one, instead of a banked sweep
 - [x] Candidate 1, native `range`: kept
 - [x] Candidate 3, narrower frame clear: no gain, dropped
@@ -154,12 +154,12 @@ The demo is in `sunholo-data/ailang-demos`: `life/` and `scripts/build-life.sh`.
 - `tools/perf_sweep.sh` (+2/-2 LOC) - the two metrics
 - `docs/docs/demos.mdx` (+5 LOC) - listing
 
-**Phase 4:** see [M-VM-GRID-HOTPATH](m-vm-grid-hotpath.md).
+**Phase 4:** see [M-VM-GRID-HOTPATH](../../implemented/v1_4_1/m-vm-grid-hotpath.md).
 
 ## Conflict Surface
 
 Phases 1–3 change no runtime code. Phase 4's conflict surface is in
-[M-VM-GRID-HOTPATH](m-vm-grid-hotpath.md).
+[M-VM-GRID-HOTPATH](../../implemented/v1_4_1/m-vm-grid-hotpath.md).
 
 ## Verification Log
 
