@@ -13,8 +13,10 @@ package quorum
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 )
 
 // Verdict is a reviewer's binary judgement. Reject-by-default: a reviewer
@@ -30,6 +32,13 @@ const (
 	VerdictReject Verdict = "reject"
 )
 
+// minObjectionRunes: among 1,146 present reviews, two 4-rune rejects preceded
+// a 130-rune minimum pass; the next shortest reject was 219, minimum catch 40.
+const minObjectionRunes = 40
+
+// ErrContentFree identifies a structurally valid but too short objection.
+var ErrContentFree = errors.New("content-free reviewer objection")
+
 // ReviewResult is one reviewer's structured verdict on a design doc.
 //
 // The schema is enforced two ways: the provider is asked for JSON conforming
@@ -41,7 +50,7 @@ type ReviewResult struct {
 	Verdict Verdict `json:"verdict"`
 	// StrongestObjection is the single most important reason to reject or,
 	// on a pass, the closest thing to a concern the reviewer could find.
-	// REQUIRED and non-empty on a reject; the reject-by-default lever.
+	// Required on both verdicts, with at least minObjectionRunes trimmed runes.
 	StrongestObjection string `json:"strongest_objection"`
 	// Catch is free-text: the specific thing the reviewer would flag to the
 	// doc author (a premise gap, a Conflict-Surface omission, an axiom
@@ -145,7 +154,8 @@ func ParseReviewResult(raw string) (*ReviewResult, error) {
 //   - strongest_objection must be non-empty (ALWAYS — a reject with no
 //     objection is the LGTM-bias failure we are guarding against, and a pass
 //     must still name its closest concern);
-//   - catch must be non-empty.
+//   - catch must be non-empty;
+//   - strongest_objection must have at least minObjectionRunes trimmed runes.
 //
 // Any violation is an error, never a coerced pass (Critical Principle 2).
 func ValidateReviewResult(r *ReviewResult) error {
@@ -159,6 +169,9 @@ func ValidateReviewResult(r *ReviewResult) error {
 	}
 	if strings.TrimSpace(r.Catch) == "" {
 		return fmt.Errorf("reviewer verdict %q has empty catch field", r.Verdict)
+	}
+	if utf8.RuneCountInString(strings.TrimSpace(r.StrongestObjection)) < minObjectionRunes {
+		return fmt.Errorf("%w: verdict %q, strongest_objection %q", ErrContentFree, r.Verdict, r.StrongestObjection)
 	}
 	return nil
 }

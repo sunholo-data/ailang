@@ -226,6 +226,9 @@ func RunCodexSubscriptionReviewer(model, docPath, docBody string) *ReviewerOutco
 	}
 	result, perr := ParseReviewResult(s.message)
 	if perr != nil {
+		if recordContentFree(out, perr) {
+			return out
+		}
 		recordInvalid(out, s.message)
 		out.Err = perr.Error()
 		return out

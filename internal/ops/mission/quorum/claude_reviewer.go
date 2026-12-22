@@ -131,6 +131,9 @@ func RunClaudeSubscriptionReviewer(model, docPath, docBody string) *ReviewerOutc
 	}
 	result, perr := ParseReviewResult(env.Result)
 	if perr != nil {
+		if recordContentFree(out, perr) {
+			return out
+		}
 		recordInvalid(out, env.Result)
 		out.Err = perr.Error()
 		return out

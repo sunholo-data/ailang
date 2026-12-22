@@ -20,7 +20,7 @@ func stubClaude(t *testing.T, out string, err error) {
 }
 
 func TestRunClaudeSubscriptionReviewer_ParsesVerdictAndTokens(t *testing.T) {
-	stubClaude(t, `{"is_error":false,"total_cost_usd":0.02,"result":"{\"verdict\":\"reject\",\"strongest_objection\":\"premise unverified\",\"catch\":\"c\",\"proposed_fix\":\"f\"}","usage":{"input_tokens":900,"cache_read_input_tokens":100,"cache_creation_input_tokens":0,"output_tokens":250}}`, nil)
+	stubClaude(t, `{"is_error":false,"total_cost_usd":0.02,"result":"{\"verdict\":\"reject\",\"strongest_objection\":\"The cited file is missing so the premise cannot be verified.\",\"catch\":\"c\",\"proposed_fix\":\"f\"}","usage":{"input_tokens":900,"cache_read_input_tokens":100,"cache_creation_input_tokens":0,"output_tokens":250}}`, nil)
 	o := RunClaudeSubscriptionReviewer(ClaudeReviewerModel, "doc.md", "body")
 	if !o.Present || o.Result.Verdict != VerdictReject {
 		t.Fatalf("outcome = %+v", o)

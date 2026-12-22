@@ -115,6 +115,7 @@ func SelectReviewers(pool []string, author, docKey string, seats int) Selection 
 // author's-vendor seats only if nobody at all answered. Every absent seat stays in
 // the artifact with its reason.
 func RunSeatedQuorum(docPath, docBody, isoTS string, sel Selection, seats int, maxCostUSD float64, controller *ControllerReview, runner func(model, docPath, docBody string, maxCostUSD float64) *ReviewerOutcome) *QuorumResult {
+	runner = withContentFreeRetry(runner)
 	q := RunQuorum(docPath, docBody, isoTS, sel.Primary, maxCostUSD, controller, runner)
 	reserve := sel.Reserve
 	for need := seats - presentCount(q); need > 0 && len(reserve) > 0; need = seats - presentCount(q) {
@@ -159,4 +160,36 @@ func runParallel(models []string, docPath, docBody string, maxCostUSD float64, r
 	}
 	wg.Wait()
 	return out
+}
+
+// withContentFreeRetry gives each seated reviewer one retry within its cap.
+func withContentFreeRetry(runner func(model, docPath, docBody string, maxCostUSD float64) *ReviewerOutcome) func(model, docPath, docBody string, maxCostUSD float64) *ReviewerOutcome {
+	return func(model, docPath, docBody string, maxCostUSD float64) *ReviewerOutcome {
+		if maxCostUSD <= 0 {
+			maxCostUSD = DefaultMaxCostUSD
+		}
+		first := runner(model, docPath, docBody, maxCostUSD)
+		if first.Present || first.AbsentReason != ReasonContentFree {
+			return first
+		}
+
+		remaining := maxCostUSD - first.CostUSD
+		if remaining <= 0 {
+			first.Err += "; retry skipped: budget exhausted"
+			return first
+		}
+
+		second := runner(model, docPath, docBody, remaining)
+		final := *second
+		if second.AbsentReason == ReasonBudget {
+			final = *first
+			final.Err += "; retry refused: " + second.Err
+		}
+		final.Retried = true
+		final.FirstError = first.Err
+		final.CostUSD = first.CostUSD + second.CostUSD
+		final.TokensIn = first.TokensIn + second.TokensIn
+		final.TokensOut = first.TokensOut + second.TokensOut
+		return &final
+	}
 }

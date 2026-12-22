@@ -1,0 +1,9 @@
+test	mutation	build	result
+TestContentFreeBoundary	inclusive cutoff	PASS	killed
+TestContentFreeContract	classify before blank catch	PASS	killed
+TestContentFreeReviewerPaths	skip API classifier	PASS	killed
+TestContentFreeInvalidControls	drop API malformed salvage	PASS	killed
+TestContentFreeRetryMatrix	drop first-attempt input tokens	PASS	killed
+TestContentFreeRetryBudget	reuse full cap	PASS	killed
+TestContentFreeRefillAndVeto	discard second salvage	PASS	killed
+TestContentFreeSeatCoverage	wrap primary only	PASS	killed

@@ -156,6 +156,9 @@ func MarkdownBlock(q *QuorumResult) string {
 			}
 			fmt.Fprintf(&b, "- `%s`%s → **ABSENT** (%s) — degraded to N-1, not a silent pass%s\n", o.Model, label, o.AbsentReason, suffix)
 		}
+		if o.Retried {
+			fmt.Fprintf(&b, "  - retried once; first reply not counted: %s\n", strings.Join(strings.Fields(o.FirstError), " "))
+		}
 	}
 	if q.ControllerInSession != nil {
 		fmt.Fprintf(&b, "- controller (in-session, not an API call) → **%s** — %s\n", q.ControllerInSession.Verdict, q.ControllerInSession.Note)

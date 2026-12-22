@@ -23,7 +23,7 @@ func stubCodex(t *testing.T, out string, err error) {
 const codexVerdictStream = `{"type":"thread.started","thread_id":"t"}
 {"type":"turn.started"}
 {"type":"item.completed","item":{"id":"i0","type":"reasoning","text":"thinking"}}
-{"type":"item.completed","item":{"id":"i1","type":"agent_message","text":"{\"verdict\":\"reject\",\"strongest_objection\":\"premise unverified\",\"catch\":\"c\",\"proposed_fix\":\"f\"}"}}
+{"type":"item.completed","item":{"id":"i1","type":"agent_message","text":"{\"verdict\":\"reject\",\"strongest_objection\":\"The cited file is missing so the premise cannot be verified.\",\"catch\":\"c\",\"proposed_fix\":\"f\"}"}}
 {"type":"turn.completed","usage":{"input_tokens":1200,"cached_input_tokens":200,"output_tokens":300}}
 `
 

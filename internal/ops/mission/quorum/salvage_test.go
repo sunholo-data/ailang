@@ -189,7 +189,7 @@ func TestSalvageSynthesis(t *testing.T) {
 	})
 }
 
-const salvageValidPass = `{"verdict":"pass","strongest_objection":"closest concern","catch":"check it"}`
+const salvageValidPass = `{"verdict":"pass","strongest_objection":"The budget estimate still needs a check on a larger document.","catch":"check it"}`
 const salvageGateViolation = `{"verdict":"reject","strongest_objection":"","catch":"","proposed_fix":""}`
 
 func salvageProductionOutcome(model, raw, finish string) *ReviewerOutcome {

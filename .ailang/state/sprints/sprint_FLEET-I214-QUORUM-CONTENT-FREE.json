@@ -1,0 +1,89 @@
+{
+  "sprint_id": "FLEET-I214-QUORUM-CONTENT-FREE",
+  "design_doc": "design_docs/fleet-mission-evidence/iteration214/plan.md",
+  "sprint_plan": "design_docs/fleet-mission-evidence/iteration214/plan.md",
+  "status": "completed",
+  "created": "2026-12-22T07:13:39Z",
+  "completed": "2026-12-22T07:36:49Z",
+  "github_issues": [],
+  "registry_reuse": [
+    {
+      "milestone": "M1_CLASSIFY",
+      "package": "",
+      "action": "none",
+      "reason": "Uses existing Go quorum parsing, reviewer adapters and local test doubles."
+    },
+    {
+      "milestone": "M2_SEATED_RETRY",
+      "package": "",
+      "action": "none",
+      "reason": "Wraps the existing Go seat runner and uses its outcome accounting."
+    },
+    {
+      "milestone": "M3_GUIDANCE",
+      "package": "",
+      "action": "none",
+      "reason": "Updates mission-control guidance and the release fragment only."
+    }
+  ],
+  "velocity": {
+    "target_loc_per_day": 360,
+    "estimated_total_loc": 360,
+    "actual_total_loc": null,
+    "estimated_days": 1,
+    "actual_days": null
+  },
+  "features": [
+    {
+      "id": "M1_CLASSIFY",
+      "description": "Classify short objections across the four reviewer paths, with boundary and invalid-response controls written first.",
+      "estimated_loc": 150,
+      "dependencies": [],
+      "acceptance_criteria": [
+        "TST-CF-01 TestContentFreeBoundary distinguishes 39 from 40 trimmed Unicode runes on pass and reject via errors.Is(err, ErrContentFree).",
+        "TST-CF-02 TestContentFreeContract preserves ordinary invalid errors, one-character catches and optional proposed_fix. Update the 13 valid short fixture definitions listed in the plan.",
+        "TST-CF-03 TestContentFreeReviewerPaths shows API, Codex, Claude and agentic outcomes carry content_free, quoted verdict and objection and usage with Present false and nil Result and Salvaged.",
+        "TST-CF-04 TestContentFreeInvalidControls preserves malformed reject salvage on Tier 1 only. Existing truncation, fix and salvage tests pass with go test -count=1 ./internal/ops/mission/quorum."
+      ],
+      "passes": true,
+      "started": null,
+      "completed": "2026-12-22T07:36:49Z",
+      "notes": null
+    },
+    {
+      "id": "M2_SEATED_RETRY",
+      "description": "Test the retry matrix first, then wrap the injected RunSeatedQuorum runner for primary, reserve and recalled seats.",
+      "estimated_loc": 200,
+      "dependencies": [
+        "M1_CLASSIFY"
+      ],
+      "acceptance_criteria": [
+        "TST-CF-05 TestContentFreeRetryMatrix covers every plan row. Retry at most once for content_free only, preserve one outcome per reviewer, record retried and first_error when invoked and sum both costs and token pairs exactly once.",
+        "TST-CF-06 TestContentFreeRetryBudget passes only positive remaining cap, normalizes initial nonpositive cap once, skips exhaustion and preserves content_free on retry budget refusal.",
+        "TST-CF-07 TestContentFreeRefillAndVeto replaces a twice-absent seat, preserves the named absence without a veto and keeps both genuine peer rejects and second-attempt invalid salvaged rejects blocking.",
+        "TST-CF-08 TestContentFreeSeatCoverage covers primary recovery, reserve and recalled retries, refusal, controller-only blocking and single-shot unseated calls. go test -race -count=1 ./internal/ops/mission/quorum passes."
+      ],
+      "passes": true,
+      "started": null,
+      "completed": "2026-12-22T07:36:49Z",
+      "notes": null
+    },
+    {
+      "id": "M3_GUIDANCE",
+      "description": "Document the content_free remedy in the source skill and publish the changelog fragment in the worktree.",
+      "estimated_loc": 10,
+      "dependencies": [
+        "M2_SEATED_RETRY"
+      ],
+      "acceptance_criteria": [
+        "Add one bullet next to invalid in .claude/skills/mission-control/resources/gate-2-pick.md covering the budgeted retry, available reserve, no further re-run and named absence. Leave .agents synchronization to the controller.",
+        "Add changelogs/unreleased/2026-12-22-quorum-content-free-verdict.md with a ### Fixed heading and plan link. make VERSION=3086e9ccc check-changelog check-file-sizes passes.",
+        "Run the plan acceptance commands including test-changed. Record socket failures as UNINFORMATIVE UNDER SANDBOX. Verify no CLI, policy, cap, pool, order or model row changes."
+      ],
+      "passes": true,
+      "started": null,
+      "completed": "2026-12-22T07:36:49Z",
+      "notes": null
+    }
+  ]
+}
