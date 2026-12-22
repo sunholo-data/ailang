@@ -115,8 +115,37 @@ func (cti CoreTypeInfo) ApplySubstitution(sub Substitution) {
 			changed = append(changed, nodeID)
 		}
 	}
-	// Resolve any remaining multi-hop effect rows (the only case a single
-	// safeSubstitute pass can leave un-resolved) using a shared check map.
+	cti.resolveSubstitutionFixpoint(sub, changed)
+}
+
+// ApplySubstitutionToNodes applies sub only to the given Core node IDs (#2903).
+// Used at per-declaration boundaries so each declaration does work proportional
+// to its own nodes rather than re-scanning every earlier declaration in CoreTI.
+func (cti CoreTypeInfo) ApplySubstitutionToNodes(sub Substitution, nodes []uint64) {
+	if len(sub) == 0 || len(cti) == 0 || len(nodes) == 0 {
+		return
+	}
+	visited := getTypeTypeMap()
+	defer putTypeTypeMap(visited)
+	var changed []uint64
+	for _, nodeID := range nodes {
+		typ, ok := cti[nodeID]
+		if !ok {
+			continue
+		}
+		next := safeSubstitute(typ, sub, visited)
+		if next != typ {
+			cti[nodeID] = next
+			changed = append(changed, nodeID)
+		}
+	}
+	cti.resolveSubstitutionFixpoint(sub, changed)
+}
+
+// resolveSubstitutionFixpoint resolves any remaining multi-hop effect rows
+// (the only case a single safeSubstitute pass can leave un-resolved) using a
+// shared check map.
+func (cti CoreTypeInfo) resolveSubstitutionFixpoint(sub Substitution, changed []uint64) {
 	if len(changed) == 0 {
 		return
 	}

@@ -44,32 +44,36 @@ func CheckContractEffects(surface *ast.File, prog *core.Program, tc *types.CoreT
 	if err != nil {
 		return err
 	}
-	base := &effectCollector{typeInfo: tc.CoreTI, declared: declared,
+	base := &effectCollector{typeInfo: tc.CoreTI, declared: declared, shadowed: make(map[string]int),
 		maskLookup: tc.ApplicationEffects, valueLookup: tc.EffectValueType,
 		lambdaLookup: tc.DeclaredLambdaEffectRow, contractExtras: tc.ContractExtras, invariant: new(error)}
 	funcParams := extractFuncParams(prog)
 	for _, funcName := range names {
 		// The clause sees the function's parameters (and `result`), which
 		// shadow a module function of the same name.
-		collector := base.shadow(append(append([]string{}, funcParams[funcName]...), "result")...)
+		restore := base.shadow(append(append([]string{}, funcParams[funcName]...), "result")...)
 		for _, contract := range prog.Meta[funcName].Contracts {
 			if contract.Expr == nil {
 				continue
 			}
-			required := eraseGhostEffects(collector.collect(contract.Expr))
-			if *collector.invariant != nil {
+			required := eraseGhostEffects(base.collect(contract.Expr))
+			if *base.invariant != nil {
+				restore()
 				prefix := fmt.Sprintf("%s clause of %s at %s: ", contract.Kind, funcName, contract.Location)
 				data := map[string]any{"function": funcName, "kind": contract.Kind.String(), "clause": contract.Location}
-				if prefixed := prefixCallbackRowError(prefix, data, *collector.invariant); prefixed != nil {
+				if prefixed := prefixCallbackRowError(prefix, data, *base.invariant); prefixed != nil {
 					return prefixed
 				}
-				return fmt.Errorf("%s%w", prefix, *collector.invariant)
+				return fmt.Errorf("%s%w", prefix, *base.invariant)
 			}
 			if !types.SubsumeEffectRows(required, nil) {
 				shown := writtenRow(renameInternalTail(required, writtenRowVarsRead(surface, funcName, contract.Expr)))
-				return contractEffectError(funcName, contract, shown, effectfulSite(collector, contract.Expr))
+				err := contractEffectError(funcName, contract, shown, effectfulSite(base, contract.Expr))
+				restore()
+				return err
 			}
 		}
+		restore()
 	}
 	return nil
 }
@@ -90,65 +94,77 @@ func contractFuncNames(prog *core.Program) []string {
 	return names
 }
 
-// scopedExpr is a sub-expression with the collector of its binders' scope.
+// scopedExpr is a sub-expression with the binder names it introduces.
 type scopedExpr struct {
-	c *effectCollector
-	e core.CoreExpr
+	shadow []string
+	e      core.CoreExpr
 }
 
 // effectfulSite is the innermost sub-expression of expr that still requires
 // an effect — the call or hand-off to point at — found by descending into
 // the first effectful child, in evaluation order, with each binder's scope.
 func effectfulSite(c *effectCollector, expr core.CoreExpr) core.CoreExpr {
+	var restores []func()
+	defer func() {
+		for i := len(restores) - 1; i >= 0; i-- {
+			restores[i]()
+		}
+	}()
 	site := expr
 	for {
 		next := -1
-		children := effectSiteChildren(c, site)
+		children := effectSiteChildren(site)
 		for i, ch := range children {
-			if ch.e != nil && !types.SubsumeEffectRows(eraseGhostEffects(ch.c.collect(ch.e)), nil) {
+			if ch.e == nil {
+				continue
+			}
+			restore := c.shadow(ch.shadow...)
+			effectful := !types.SubsumeEffectRows(eraseGhostEffects(c.collect(ch.e)), nil)
+			if effectful {
+				restores = append(restores, restore)
 				next = i
 				break
 			}
+			restore()
 		}
 		if next < 0 {
 			return site
 		}
-		c, site = children[next].c, children[next].e
+		site = children[next].e
 	}
 }
 
-func effectSiteChildren(c *effectCollector, site core.CoreExpr) []scopedExpr {
+func effectSiteChildren(site core.CoreExpr) []scopedExpr {
 	var children []scopedExpr
 	switch e := site.(type) {
 	case *core.Lambda:
-		children = []scopedExpr{{c.shadow(e.Params...), e.Body}}
+		children = []scopedExpr{{e.Params, e.Body}}
 	case *core.Let:
-		children = []scopedExpr{{c, e.Value}, {c.shadow(e.Name), e.Body}}
+		children = []scopedExpr{{nil, e.Value}, {[]string{e.Name}, e.Body}}
 	case *core.LetRec:
-		inner := c.shadow(recBindingNames(e.Bindings)...)
+		names := recBindingNames(e.Bindings)
 		for _, b := range e.Bindings {
-			children = append(children, scopedExpr{inner, b.Value})
+			children = append(children, scopedExpr{names, b.Value})
 		}
-		children = append(children, scopedExpr{inner, e.Body})
+		children = append(children, scopedExpr{names, e.Body})
 	case *core.App:
-		children = append(children, scopedExpr{c, e.Func})
+		children = append(children, scopedExpr{nil, e.Func})
 		for _, a := range e.Args {
-			children = append(children, scopedExpr{c, a})
+			children = append(children, scopedExpr{nil, a})
 		}
 	case *core.If:
-		children = []scopedExpr{{c, e.Cond}, {c, e.Then}, {c, e.Else}}
+		children = []scopedExpr{{nil, e.Cond}, {nil, e.Then}, {nil, e.Else}}
 	case *core.Match:
-		children = []scopedExpr{{c, e.Scrutinee}}
+		children = []scopedExpr{{nil, e.Scrutinee}}
 		for _, arm := range e.Arms {
 			bound := patternBindingNames(arm.Pattern)
-			inner := c.shadow(bound...)
-			children = append(children, scopedExpr{inner, arm.Guard}, scopedExpr{inner, arm.Body})
+			children = append(children, scopedExpr{bound, arm.Guard}, scopedExpr{bound, arm.Body})
 		}
 	case *core.Forall:
-		children = []scopedExpr{{c, e.Lo}, {c, e.Hi}, {c.shadow(e.Var), e.Body}}
+		children = []scopedExpr{{nil, e.Lo}, {nil, e.Hi}, {[]string{e.Var}, e.Body}}
 	default:
 		for _, ch := range lambdaWalkChildren(site) {
-			children = append(children, scopedExpr{c, ch})
+			children = append(children, scopedExpr{nil, ch})
 		}
 	}
 	return children

@@ -49,7 +49,10 @@ func (tc *CoreTypeChecker) publishLatentMask(id uint64, mask []bool) {
 	if tc.applicationEffects == nil {
 		tc.applicationEffects = make(map[uint64]ApplicationEffects)
 	}
-	record := tc.applicationEffects[id]
+	record, exists := tc.applicationEffects[id]
+	if !exists {
+		tc.pendingAppEffects = append(tc.pendingAppEffects, id)
+	}
 	record.LatentParamMask = append([]bool(nil), mask...)
 	tc.applicationEffects[id] = record
 }
@@ -66,6 +69,25 @@ func (tc *CoreTypeChecker) EffectValueType(id uint64) (Type, bool) {
 }
 
 func (tc *CoreTypeChecker) effectAliasHead(typ Type) Type {
+	if typ == nil || (len(tc.aliasEnv) == 0 && len(tc.aliasCaptures) == 0) {
+		return typ
+	}
+	switch t := typ.(type) {
+	case *TCon:
+		key := t.KeyOf()
+		if _, isAlias := tc.aliasEnv[key]; !isAlias || tc.newtypes[key] {
+			return typ
+		}
+	case *TApp:
+		head, _ := decomposeApp(t)
+		if con, ok := head.(*TCon); !ok {
+			return typ
+		} else if _, isAlias := tc.aliasEnv[con.KeyOf()]; !isAlias {
+			return typ
+		}
+	default:
+		return typ
+	}
 	u := NewUnifier()
 	u.aliasEnv, u.aliasParams, u.aliasCaptures, u.newtypes = tc.aliasEnv, tc.aliasParams, tc.aliasCaptures, tc.newtypes
 	return u.expandAlias(typ)

@@ -63,7 +63,8 @@ func (tc *CoreTypeChecker) ApplicationEffects(id uint64) (ApplicationEffects, bo
 }
 
 func (tc *CoreTypeChecker) substituteApplicationRows(sub Substitution) {
-	for id, record := range tc.applicationEffects {
+	for _, id := range tc.pendingAppEffects {
+		record := tc.applicationEffects[id]
 		if record.finalized {
 			continue
 		}
@@ -109,18 +110,24 @@ func (tc *CoreTypeChecker) substituteApplicationRows(sub Substitution) {
 
 func (tc *CoreTypeChecker) applyApplicationSubstitution(sub Substitution) {
 	tc.closeGeneric(sub) // #2378: the numeric-variant snapshot of the generic body too
-	// fixContractExtras runs BEFORE CoreTI.ApplySubstitution(sub) so it can see
+	// fixContractExtras runs BEFORE CoreTI substitution so it can see
 	// which arrows originally carried open row tails (! {e}, ! {IO | ε}) versus
 	// monomorphic closed functions substituted into a polymorphic type variable
 	// like length([logIt]) (#2551, #2557).
 	tc.fixContractExtras(sub)
-	tc.CoreTI.ApplySubstitution(sub)
+	if tc.declNodes != nil {
+		tc.CoreTI.ApplySubstitutionToNodes(sub, tc.declNodes)
+	} else {
+		tc.CoreTI.ApplySubstitution(sub)
+	}
 	tc.substituteApplicationRows(sub)
 	tc.substituteCtorPatternTypes(sub)
-	for id, record := range tc.applicationEffects {
+	for _, id := range tc.pendingAppEffects {
+		record := tc.applicationEffects[id]
 		record.finalized = true
 		tc.applicationEffects[id] = record
 	}
+	tc.pendingAppEffects = tc.pendingAppEffects[:0]
 }
 
 func cloneApplicationRow(row *Row) *Row {
@@ -210,7 +217,7 @@ func (env *TypeEnv) effectRowsAbove(base *TypeEnv) map[string]bool {
 
 func (tc *CoreTypeChecker) publishApplicationWithCallee(id uint64, mask []bool, row *Row, ctx *InferenceContext, args []typedast.TypedNode) {
 	owned := ctx.env.effectRowsAbove(ctx.baseEnv)
-	implicitOwned := ctx.env.implicitRowsAbove(ctx.baseEnv, tc.effectAliasHead, tc.declWork)
+	implicitOwned := tc.implicitRowsAboveUsingCache(ctx.env, ctx.baseEnv, tc.effectAliasHead, tc.declWork)
 	// Alias annotations remain named in the environment. Their implicit data
 	// arrows still belong to the enclosing binder, including during solver
 	// renaming: publication must re-anchor every tail we can erase.
@@ -224,23 +231,24 @@ func (tc *CoreTypeChecker) publishApplicationWithCallee(id uint64, mask []bool, 
 	record := tc.applicationEffects[id]
 	record.implicitOwned = implicitOwned
 	record.inClause = tc.inClause()
-	for e := ctx.env; e != nil && e != ctx.baseEnv; e = e.parent {
-		for _, binding := range e.bindings {
-			if typ, ok := binding.(Type); ok {
-				record.ownedTypes = append(record.ownedTypes, typ)
-			}
+	for e := ctx.env; e != nil && e != ctx.baseEnv; {
+		frame := tc.envRowFrameFor(e, ctx.baseEnv)
+		if len(frame.types) > 0 {
+			record.ownedTypes = append(record.ownedTypes, frame.types...)
 		}
+		e = frame.next
 	}
 	record.CallbackRows = make([]*Row, len(args))
 	record.callbackTypes = make([]Type, len(args))
 	record.ImplicitCallbacks = make([]bool, len(args))
 	for i, arg := range args {
-		record.callbackTypes[i] = getType(arg)
-		argType := tc.effectAliasHead(getType(arg))
+		rawArgType := getType(arg)
+		record.callbackTypes[i] = rawArgType
+		argType := tc.effectAliasHead(rawArgType)
 		if fn, ok := argType.(*TFunc2); ok {
 			record.CallbackRows[i] = latentRow(fn)
 			record.ImplicitCallbacks[i] = fn.EffectRow != nil && fn.EffectRow.Tail != nil && record.implicitOwned[fn.EffectRow.Tail.Name]
-		} else {
+		} else if tc.mayOwnEffectRow(argType, 0) {
 			record.CallbackRows[i] = nestedLatentRow(tc.dataArrows(argType), nil, record.implicitOwned, nil)
 		}
 	}
@@ -450,7 +458,8 @@ func (tc *CoreTypeChecker) registerApplicationClosure(nodeID uint64, solved Subs
 		return
 	}
 	rawSub := closeDeclaredEffectRow(raw, tc.effectAnnotsFull[nodeID])
-	for id, record := range tc.applicationEffects {
+	for _, id := range tc.pendingAppEffects {
+		record := tc.applicationEffects[id]
 		if record.finalized {
 			continue
 		}

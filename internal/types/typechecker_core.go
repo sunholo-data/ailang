@@ -82,6 +82,8 @@ type CoreTypeChecker struct {
 	// the lambda's body against it. M-EFFECT-ROW-SHOW-INTERP (#386), open rows #2325.
 	declaredLambdaEffects map[uint64]*Row
 	applicationEffects    map[uint64]ApplicationEffects
+	pendingAppEffects     []uint64                   // unfinalized keys in applicationEffects for the current decl (#2903)
+	envRowCache           envRowCacheState           // per-decl skip-list of env frames that may own effect rows (#2903)
 	returnTypeAnnots      map[uint64]Type            // Return type annotations from elaboration (Lambda NodeID → return type)
 	CoreTI                CoreTypeInfo               // Core NodeID → inferred types (principal types for lowering)
 	constructorTypes      map[string]string          // M-DX25.4: Constructor name → ADT type name (e.g., "Up" → "Direction")
