@@ -280,7 +280,7 @@ remedy by reason:
   objection as real and revise the doc; do not re-run the reviewer.
 - `invalid` with no `salvaged_verdict`: never raise the cap. At most one solo re-run at the
   same cap; a second `invalid` is a durable named absence.
-- For `content_free`, the quorum already retried once when budget allowed and used the reserve if available. Quote `<model> absent (content_free)` and do not re-run.
+- For `content_free`, a seated run already retried once when budget allowed and used the reserve if available. Quote `<model> absent (content_free)` and do not re-run.
 - `salvaged_verdict: pass`: audit only, never a vote, external signal or present seat.
 
 Wherever synthesis allows a degraded proceed and a reviewer cannot be restored, quote it

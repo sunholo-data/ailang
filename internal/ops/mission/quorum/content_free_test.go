@@ -117,3 +117,36 @@ func TestContentFreeInvalidControls(t *testing.T) {
 		}
 	}
 }
+
+func TestContentFreeMarkdownShowsRetry(t *testing.T) {
+	const firstError = `content-free reviewer objection: verdict "reject", strongest_objection "Oops"`
+	const passLine = "- `seat` → **pass** ($0.0000, 0/0 tok) — No blocking objection to the proposed change.\n"
+	const absentLine = "- `seat` → **ABSENT** (content_free) — degraded to N-1, not a silent pass\n"
+	const retryLine = "  - retried once; first reply not counted: " + firstError + "\n"
+	const header = "#### Design-quorum review — `doc.md` (ts)\n\n- **Synthesis: PROCEED** (total $0.0000, 0 in / 0 out tok)\n"
+	pass := ReviewerOutcome{Model: "seat", Present: true, Result: &ReviewResult{
+		Verdict: VerdictPass, StrongestObjection: "No blocking objection to the proposed change.", Catch: "Checked the change.",
+	}}
+	absent := ReviewerOutcome{Model: "seat", AbsentReason: ReasonContentFree}
+	for _, tc := range []struct {
+		name       string
+		outcome    ReviewerOutcome
+		retried    bool
+		firstError string
+		want       string
+	}{
+		{"retried pass", pass, true, firstError, passLine + retryLine},
+		{"retried absent", absent, true, firstError, absentLine + retryLine},
+		{"not retried", pass, false, "", passLine},
+		{"multiline error", pass, true, "\ncontent-free reviewer objection:\n verdict \"reject\",\r\n\tstrongest_objection \"Oops\"  ", passLine + retryLine},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			o := tc.outcome
+			o.Retried, o.FirstError = tc.retried, tc.firstError
+			q := &QuorumResult{Doc: "doc.md", ISOTimestamp: "ts", Reviewers: []*ReviewerOutcome{&o}, Synthesis: Synthesis{Verdict: SynthProceed}}
+			if got, want := MarkdownBlock(q), header+tc.want; got != want {
+				t.Errorf("MarkdownBlock = %q, want %q", got, want)
+			}
+		})
+	}
+}

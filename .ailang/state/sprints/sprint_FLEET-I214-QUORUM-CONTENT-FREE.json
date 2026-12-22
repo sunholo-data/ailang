@@ -2,9 +2,9 @@
   "sprint_id": "FLEET-I214-QUORUM-CONTENT-FREE",
   "design_doc": "design_docs/fleet-mission-evidence/iteration214/plan.md",
   "sprint_plan": "design_docs/fleet-mission-evidence/iteration214/plan.md",
-  "status": "not_started",
+  "status": "completed",
   "created": "2026-12-22T07:13:39Z",
-  "completed": null,
+  "completed": "2026-12-22T07:36:49Z",
   "github_issues": [],
   "registry_reuse": [
     {
@@ -45,9 +45,9 @@
         "TST-CF-03 TestContentFreeReviewerPaths shows API, Codex, Claude and agentic outcomes carry content_free, quoted verdict and objection and usage with Present false and nil Result and Salvaged.",
         "TST-CF-04 TestContentFreeInvalidControls preserves malformed reject salvage on Tier 1 only. Existing truncation, fix and salvage tests pass with go test -count=1 ./internal/ops/mission/quorum."
       ],
-      "passes": null,
+      "passes": true,
       "started": null,
-      "completed": null,
+      "completed": "2026-12-22T07:36:49Z",
       "notes": null
     },
     {
@@ -63,9 +63,9 @@
         "TST-CF-07 TestContentFreeRefillAndVeto replaces a twice-absent seat, preserves the named absence without a veto and keeps both genuine peer rejects and second-attempt invalid salvaged rejects blocking.",
         "TST-CF-08 TestContentFreeSeatCoverage covers primary recovery, reserve and recalled retries, refusal, controller-only blocking and single-shot unseated calls. go test -race -count=1 ./internal/ops/mission/quorum passes."
       ],
-      "passes": null,
+      "passes": true,
       "started": null,
-      "completed": null,
+      "completed": "2026-12-22T07:36:49Z",
       "notes": null
     },
     {
@@ -80,9 +80,9 @@
         "Add changelogs/unreleased/2026-12-22-quorum-content-free-verdict.md with a ### Fixed heading and plan link. make VERSION=3086e9ccc check-changelog check-file-sizes passes.",
         "Run the plan acceptance commands including test-changed. Record socket failures as UNINFORMATIVE UNDER SANDBOX. Verify no CLI, policy, cap, pool, order or model row changes."
       ],
-      "passes": null,
+      "passes": true,
       "started": null,
-      "completed": null,
+      "completed": "2026-12-22T07:36:49Z",
       "notes": null
     }
   ]
