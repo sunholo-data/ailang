@@ -1,6 +1,7 @@
 package vm
 
 import (
+	"math"
 	"testing"
 
 	"github.com/sunholo-data/ailang/internal/builtins"
@@ -62,6 +63,13 @@ func TestPolyListBuiltinsMatchEvaluator(t *testing.T) {
 		{"__list_extract", []bytecode.Value{ints(1, 2, 3, 4), i64(2), i64(9)}},
 		{"__list_extract", []bytecode.Value{ints(1, 2, 3, 4), i64(1), i64(-1)}},
 		{"__list_extract", []bytecode.Value{ints(1, 2, 3, 4), i64(4), i64(1)}},
+		{"__list_range", []bytecode.Value{i64(2), i64(5)}},
+		{"__list_range", []bytecode.Value{i64(-3), i64(2)}},
+		{"__list_range", []bytecode.Value{i64(5), i64(5)}},
+		{"__list_range", []bytecode.Value{i64(5), i64(4)}},
+		{"__list_range", []bytecode.Value{i64(5), i64(2)}},
+		{"__list_range", []bytecode.Value{i64(0), i64(1 << 40)}},
+		{"__list_range", []bytecode.Value{i64(math.MinInt64), i64(math.MaxInt64)}}, // n overflows
 	}
 	for _, c := range cases {
 		got, vmErr := nativeBuiltin(t, c.ir)(c.args)
@@ -85,6 +93,9 @@ func TestPolyListBuiltinsMatchEvaluator(t *testing.T) {
 			continue
 		}
 		if vmErr != nil {
+			if c.ir == "__list_range" && vmErr.Error() != evErr.Error() {
+				t.Errorf("%s%v: vm says %q, evaluator %q", c.ir, c.args, vmErr, evErr)
+			}
 			continue
 		}
 		wantBC, err := EvalToBytecode(want)

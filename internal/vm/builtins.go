@@ -206,6 +206,7 @@ var BuiltinTable = []BuiltinFunc{
 	builtinMathAtanh, // __math_atanh
 	builtinMathExpm1, // __math_expm1
 	builtinMathLog1p, // __math_log1p
+	builtinListRange, // __list_range (M-VM-GRID-HOTPATH W1)
 }
 
 // builtinUnreachable is `unreachable(msg)`: RT010 with the evaluator's error

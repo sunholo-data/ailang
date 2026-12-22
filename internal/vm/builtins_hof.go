@@ -31,7 +31,7 @@ func hofBuiltinListMap(caller ClosureCaller, args []bytecode.Value) (bytecode.Va
 		}
 		result[i] = val
 	}
-	return bytecode.NewList(result), nil
+	return bytecode.NewWholeList(result), nil
 }
 
 // hofBuiltinListFilter implements __list_filter: (a -> bool, [a]) -> [a]

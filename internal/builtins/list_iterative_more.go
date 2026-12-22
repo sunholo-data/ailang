@@ -68,9 +68,10 @@ func registerListRange() {
 	}
 }
 
-// maxRangeLen bounds a single range so a typo like range(0, 10000000000) is an
-// error, not an attempt to allocate tens of gigabytes.
-const maxRangeLen = 1 << 28
+// MaxRangeLen bounds a single range so a typo like range(0, 10000000000) is an
+// error, not an attempt to allocate tens of gigabytes. The VM's native range
+// (internal/vm/builtins_list_poly.go) uses the same bound.
+const MaxRangeLen = 1 << 28
 
 func listRangeImpl(_ *effects.EffContext, args []eval.Value) (eval.Value, error) {
 	start, ok := args[0].(*eval.IntValue)
@@ -85,8 +86,8 @@ func listRangeImpl(_ *effects.EffContext, args []eval.Value) (eval.Value, error)
 		return &eval.ListValue{Elements: []eval.Value{}}, nil
 	}
 	n := end.Value - start.Value
-	if n > maxRangeLen || n < 0 {
-		return nil, fmt.Errorf("range(%d, %d): %d elements exceeds the %d-element limit", start.Value, end.Value, n, maxRangeLen)
+	if n > MaxRangeLen || n < 0 {
+		return nil, fmt.Errorf("range(%d, %d): %d elements exceeds the %d-element limit", start.Value, end.Value, n, MaxRangeLen)
 	}
 	out := make([]eval.Value, n)
 	for i := range out {

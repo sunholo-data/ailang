@@ -114,7 +114,14 @@ type ListObj struct {
 	Elems   []Value
 	prep    *listPrependBuf
 	prepIdx int
+	// whole reports that Elems is all of its backing array, so an Array may
+	// share it without keeping anything larger alive. Only NewWholeList sets
+	// it; false is always safe and means "copy".
+	whole bool
 }
+
+// Whole reports whether the list owns its entire backing array (NewWholeList).
+func (l *ListObj) Whole() bool { return l.whole }
 
 // Cons returns a new List Value with head prepended to l in O(1) amortized time.
 // Never mutates l or any sibling branch sharing l's backing buffer.
@@ -267,6 +274,15 @@ func NewString(s string) Value {
 // retained as-is — callers must not mutate it after construction.
 func NewList(elems []Value) Value {
 	return Value{Tag: TagList, Obj: &ListObj{Elems: elems}}
+}
+
+// NewWholeList is NewList for a slice the caller just allocated at exactly this
+// length and has not shared. Array.fromList may then reuse the storage: list
+// elements and array elements are both immutable, and the capacity is clipped so
+// an append can only reallocate. Never pass a sub-slice: a
+// small array would keep the whole buffer alive.
+func NewWholeList(elems []Value) Value {
+	return Value{Tag: TagList, Obj: &ListObj{Elems: elems[:len(elems):len(elems)], whole: true}}
 }
 
 // NewArray constructs a boxed Array value. The slice is retained as-is.

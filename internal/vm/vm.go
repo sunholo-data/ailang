@@ -123,6 +123,23 @@ func (vm *VM) Run(proto *bytecode.FuncPrototype, args []bytecode.Value) (bytecod
 	return result, err
 }
 
+// setInt and setBool store a scalar result in a register without writing its
+// pointer word when that is already nil, which most scalar registers' is. The
+// stored value is identical to NewInt / NewBool: every other field is zeroed.
+func setInt(dst *bytecode.Value, n int64) {
+	dst.Tag, dst.Bool, dst.Int, dst.Flt = bytecode.TagInt, false, n, 0
+	if dst.Obj != nil {
+		dst.Obj = nil
+	}
+}
+
+func setBool(dst *bytecode.Value, b bool) {
+	dst.Tag, dst.Bool, dst.Int, dst.Flt = bytecode.TagBool, b, 0, 0
+	if dst.Obj != nil {
+		dst.Obj = nil
+	}
+}
+
 // run is the dispatch loop. It executes from the given frame until a
 // top-level RETURN unwinds the stack to nothing, then returns the result.
 func (vm *VM) run(frame *Frame) (bytecode.Value, error) {
@@ -164,8 +181,7 @@ func (vm *VM) run(frame *Frame) (bytecode.Value, error) {
 		// --- Arithmetic --------------------------------------------------
 
 		case bytecode.OpAdd, bytecode.OpSub, bytecode.OpMul, bytecode.OpDiv, bytecode.OpMod:
-			lhs := frame.Regs[inst.B()]
-			rhs := frame.Regs[inst.C()]
+			lhs, rhs := &frame.Regs[inst.B()], &frame.Regs[inst.C()]
 			// Int fast path (M-VM-QUICK-WINS W3), written inline because a
 			// helper is over Go's inlining budget. DIV and MOD go to arith,
 			// the one home of the zero-divisor check.
@@ -176,11 +192,11 @@ func (vm *VM) run(frame *Frame) (bytecode.Value, error) {
 				} else if op == bytecode.OpSub {
 					n = lhs.Int - rhs.Int
 				}
-				frame.Regs[inst.A()] = bytecode.NewInt(n)
+				setInt(&frame.Regs[inst.A()], n)
 				frame.IP++
 				continue
 			}
-			res, err := arith(op, lhs, rhs)
+			res, err := arith(op, *lhs, *rhs)
 			if err != nil {
 				return bytecode.Value{}, vm.errWrap(frame, "", err, inst)
 			}
@@ -212,7 +228,7 @@ func (vm *VM) run(frame *Frame) (bytecode.Value, error) {
 			} else if op == bytecode.OpBor {
 				n = lhs.Int | rhs.Int
 			}
-			frame.Regs[inst.A()] = bytecode.NewInt(n)
+			setInt(&frame.Regs[inst.A()], n)
 			frame.IP++
 
 		case bytecode.OpBnot:
@@ -231,7 +247,7 @@ func (vm *VM) run(frame *Frame) (bytecode.Value, error) {
 			if err := ailerrors.CheckShiftAmount(count.Int); err != nil {
 				return bytecode.Value{}, vm.errWrap(frame, "", err, inst)
 			}
-			frame.Regs[inst.A()] = bytecode.NewInt(shiftBits(op, value.Int, uint64(count.Int)))
+			setInt(&frame.Regs[inst.A()], shiftBits(op, value.Int, uint64(count.Int)))
 			frame.IP++
 
 		// --- Comparison --------------------------------------------------
@@ -239,14 +255,13 @@ func (vm *VM) run(frame *Frame) (bytecode.Value, error) {
 		case bytecode.OpEq:
 			// EQ uses runtime IEEE semantics for floats (NaN != NaN), unlike
 			// Value.Equal which is for dedup.
-			lhs := frame.Regs[inst.B()]
-			rhs := frame.Regs[inst.C()]
+			lhs, rhs := &frame.Regs[inst.B()], &frame.Regs[inst.C()]
 			if lhs.Tag == bytecode.TagInt && rhs.Tag == bytecode.TagInt {
-				frame.Regs[inst.A()] = bytecode.NewBool(lhs.Int == rhs.Int)
+				setBool(&frame.Regs[inst.A()], lhs.Int == rhs.Int)
 				frame.IP++
 				continue
 			}
-			eq, err := runtimeEqChecked(lhs, rhs)
+			eq, err := runtimeEqChecked(*lhs, *rhs)
 			if err != nil {
 				return bytecode.Value{}, vm.errWrap(frame, "", err, inst)
 			}
@@ -254,18 +269,17 @@ func (vm *VM) run(frame *Frame) (bytecode.Value, error) {
 			frame.IP++
 
 		case bytecode.OpLt, bytecode.OpLe:
-			lhs := frame.Regs[inst.B()]
-			rhs := frame.Regs[inst.C()]
+			lhs, rhs := &frame.Regs[inst.B()], &frame.Regs[inst.C()]
 			if lhs.Tag == bytecode.TagInt && rhs.Tag == bytecode.TagInt {
 				b := lhs.Int < rhs.Int
 				if op == bytecode.OpLe {
 					b = lhs.Int <= rhs.Int
 				}
-				frame.Regs[inst.A()] = bytecode.NewBool(b)
+				setBool(&frame.Regs[inst.A()], b)
 				frame.IP++
 				continue
 			}
-			res, err := compare(op, lhs, rhs)
+			res, err := compare(op, *lhs, *rhs)
 			if err != nil {
 				return bytecode.Value{}, vm.errWrap(frame, "", err, inst)
 			}

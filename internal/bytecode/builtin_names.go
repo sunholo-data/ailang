@@ -149,6 +149,7 @@ var BuiltinNames = []string{
 	"__math_atanh",
 	"__math_expm1",
 	"__math_log1p",
+	"__list_range", // M-VM-GRID-HOTPATH W1
 }
 
 // HOFBuiltinNames lists builtins that take closure arguments. These are
