@@ -20,13 +20,13 @@ func TestBatchBytecode_DeduplicatesBridgeAndFallbackWarnings(t *testing.T) {
 		src := `module batch_bridge_warn
 import std/io (println)
 import std/env (getArgs)
-import std/array (get)
+import std/list (takeMap, length)
 
-pure func viaArray(n: int) -> int = get(#[n], 0)
+pure func viaEvalOnly(n: int) -> int = n * length(takeMap(1, \x. x, [n]))
 
 export func main() -> () ! {IO, Env} {
   let _ = getArgs();
-  println(show(viaArray(7)))
+  println(show(viaEvalOnly(7)))
 }
 `
 		entry := filepath.Join(root, "batch_bridge_warn.ail")
@@ -78,12 +78,12 @@ export func main() -> () ! {IO, Env} {
 			t.Fatal(err)
 		}
 		modOpt := `module bf/opt
-import std/array (get)
+import std/list (takeMap, length)
 
 export type Option = Algo(int)
 
 export pure func unwrapAlgo(o: Option) -> int = match o {
-  Algo(n) => get(#[n], 0)
+  Algo(n) => n * length(takeMap(1, \x. x, [n]))
 }
 `
 		modMain := `module bf/main
