@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/sunholo-data/ailang/internal/ast"
@@ -221,7 +222,10 @@ ensures { result == "" } {
 }
 `
 
-	report, _ := verifySource(t, writeTempAIL(t, "string_axioms_verify.ail", src), src)
+	// The two cross-idempotence queries take Z3 close to 5s on an idle machine, so
+	// the default limit turned "inconclusive" into a timeout skip under load.
+	report, _ := verifySourceWith(t, writeTempAIL(t, "string_axioms_verify.ail", src), src,
+		smt.VerifyOptions{Timeout: 30 * time.Second})
 	want := map[string]string{
 		"lowerEmpty":                  "verified",
 		"upperEmpty":                  "verified",

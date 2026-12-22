@@ -17,7 +17,7 @@ func verifySource(t *testing.T, filename, source string) (*smt.VerifyReport, pip
 	return verifySourceWith(t, filename, source, smt.VerifyOptions{})
 }
 
-// verifySourceWith is verifySource with options (Timeout and CoreTI are filled in).
+// verifySourceWith is verifySource with options (CoreTI is filled in; Timeout defaults to 5s).
 func verifySourceWith(t *testing.T, filename, source string, opts smt.VerifyOptions) (*smt.VerifyReport, pipeline.Result) {
 	t.Helper()
 	if !smt.Z3Available() {
@@ -45,7 +45,10 @@ func verifySourceWith(t *testing.T, filename, source string, opts smt.VerifyOpti
 	}
 	// CoreTI as the CLI passes it (cmd/ailang/verify.go): the encoder reads
 	// elaborated types from it (operand sorts, HOF specialisation signatures).
-	opts.Timeout, opts.CoreTI = 5*time.Second, result.Artifacts.CoreTI
+	if opts.Timeout == 0 {
+		opts.Timeout = 5 * time.Second
+	}
+	opts.CoreTI = result.Artifacts.CoreTI
 	report := smt.Verify(result.Artifacts.Core, result.Artifacts.AST, modules, opts)
 	for meta, pure := range before {
 		if meta.IsPure != pure {
