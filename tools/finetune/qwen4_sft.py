@@ -117,10 +117,12 @@ def render_qwen4_chatml(
             out.append(f"{IM_START}assistant\n")
             reasoning, weight = _extract_reasoning(msg), msg.get("weight", 1)
             if enable_thinking:
-                if weight != 0 and require_reasoning and not reasoning.strip():
+                if weight != 0 and require_reasoning is True and not reasoning.strip():
                     raise ValueError(f"assistant turn {idx} has empty reasoning_content while enable_thinking=True")
-                if reasoning or weight != 0:
+                if reasoning.strip():
                     out.append(f"{THINK_START}\n{reasoning}\n{THINK_END}\n")
+                elif weight != 0:
+                    out.append(f"{THINK_START}{THINK_END}\n")
             content, tcs = msg.get("content") or "", msg.get("tool_calls") or []
             if content:
                 out.append(content + ("\n" if tcs else ""))
@@ -260,16 +262,25 @@ def _resolve_qwen4_chat_encoder(tok: Any) -> Any:
 
 def render_and_mask_episode(
     example: dict[str, Any], tokenizer: Any = None, max_seq_length: int | None = None,
-    require_reasoning: bool = True, verify_parity: bool = True,
+    require_reasoning: bool | str = True, verify_parity: bool = True,
 ) -> dict[str, Any]:
-    """Render an episode to Qwen4 native protocol (or ChatML fallback) & compute -100 masked labels."""
+    """Render an episode to Qwen4 native protocol (or ChatML fallback) & compute -100 masked labels.
+
+    `require_reasoning=True` enforces non-empty reasoning on every weight=1 turn;
+    `require_reasoning="episode"` matches Qwen4's native adaptive thinking (`encoding_qwen4.py`),
+    requiring >=1 non-empty weight=1 thought per episode while allowing `<think></think>` on trivial tool turns.
+    """
     tok = tokenizer if tokenizer is not None else Qwen4FallbackTokenizer()
     msgs, tools = example.get("messages") or [], example.get("tools")
+    if require_reasoning == "episode":
+        w1_msgs = [m for m in msgs if m.get("role") == "assistant" and m.get("weight", 1) != 0]
+        if w1_msgs and not any(_extract_reasoning(m).strip() for m in w1_msgs):
+            raise ValueError("episode has zero non-empty reasoning_content across all weight=1 assistant turns")
 
     qwen4_enc_cls = _resolve_qwen4_chat_encoder(tok)
     if qwen4_enc_cls is not None:
         for k, msg in enumerate(msgs):
-            if msg.get("role") == "assistant" and msg.get("weight", 1) != 0 and require_reasoning and not _extract_reasoning(msg).strip():
+            if msg.get("role") == "assistant" and msg.get("weight", 1) != 0 and (require_reasoning is True) and not _extract_reasoning(msg).strip():
                 raise ValueError(f"assistant turn {k} has empty reasoning_content while enable_thinking=True")
         asst_weights = [m.get("weight", 1) for m in msgs if m.get("role") == "assistant"]
         enc = qwen4_enc_cls(tok)
@@ -298,7 +309,7 @@ def render_and_mask_episode(
     for k, msg in enumerate(msgs):
         if msg.get("role") != "assistant" or msg.get("weight", 1) == 0:
             continue
-        if require_reasoning and not _extract_reasoning(msg).strip():
+        if (require_reasoning is True) and not _extract_reasoning(msg).strip():
             raise ValueError(f"assistant turn {k} has empty reasoning_content while enable_thinking=True")
         prompt_text = _render_text(tok, msgs[:k], tools, True, require_reasoning)
         upto_text = _render_text(tok, msgs[: k + 1], tools, False, require_reasoning)
@@ -499,7 +510,7 @@ def verify_dataset(dataset_dir: str, report_out: str | None = None, tokenizer: A
             for m in row.get("messages") or []:
                 if m.get("role") == "assistant": w0_turns += int(m.get("weight", 1) == 0); w1_turns += int(m.get("weight", 1) != 0)
             try:
-                enc = render_and_mask_episode(row, tokenizer=tok, max_seq_length=None, verify_parity=True)
+                enc = render_and_mask_episode(row, tokenizer=tok, max_seq_length=None, require_reasoning="episode", verify_parity=True)
                 n_tok, n_act = len(enc["input_ids"]), sum(1 for lbl in enc["labels"] if lbl != IGNORE_INDEX)
                 lengths.append(n_tok); total_tok += n_tok; unmasked_tok += n_act; over_max += int(n_tok > max_seq_length); passed += 1
             except Exception as exc:
@@ -924,9 +935,9 @@ def run_training(args: argparse.Namespace) -> dict[str, Any]:
     os.makedirs(args.output_dir, exist_ok=True)
     if verify_dataset(args.dataset, os.path.join(args.output_dir, "mask_audit_report.json"), tok, args.max_seq_length)["violation_count"]:
         raise RuntimeError("mask parity audit failed before GPU training")
-    train_enc = [e for e in (render_and_mask_episode(r, tok, args.max_seq_length, verify_parity=False) for r in _load_jsonl(os.path.join(args.dataset, "train.jsonl"))) if any(l != IGNORE_INDEX for l in e["labels"])]
+    train_enc = [e for e in (render_and_mask_episode(r, tok, args.max_seq_length, require_reasoning="episode", verify_parity=False) for r in _load_jsonl(os.path.join(args.dataset, "train.jsonl"))) if any(l != IGNORE_INDEX for l in e["labels"])]
     valid_path = os.path.join(args.dataset, "valid.jsonl")
-    valid_enc = [e for e in (render_and_mask_episode(r, tok, args.max_seq_length, verify_parity=False) for r in _load_jsonl(valid_path)) if any(l != IGNORE_INDEX for l in e["labels"])] if os.path.exists(valid_path) else []
+    valid_enc = [e for e in (render_and_mask_episode(r, tok, args.max_seq_length, require_reasoning="episode", verify_parity=False) for r in _load_jsonl(valid_path)) if any(l != IGNORE_INDEX for l in e["labels"])] if os.path.exists(valid_path) else []
     cfg_probe, _ = _resolve_hf_model_cls(args.base_model)
     tcfg_probe = getattr(cfg_probe, "text_config", cfg_probe)
     vocab_limit = int(getattr(tcfg_probe, "vocab_size", 0) or 0)

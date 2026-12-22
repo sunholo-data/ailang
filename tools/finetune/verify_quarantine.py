@@ -205,15 +205,15 @@ def _scan_row(
     is_canonical = row.get("format") == "canonical" or any(
         isinstance(m, dict) and ("weight" in m or "reasoning_content" in m) for m in msgs
     )
+    if is_canonical:
+        w1_asst = [m for m in msgs if isinstance(m, dict) and str(m.get("role") or "") == "assistant" and m.get("weight", 1) == 1]
+        if w1_asst and not any(isinstance(m.get("reasoning_content"), str) and m["reasoning_content"].strip() for m in w1_asst):
+            add_v("empty_reasoning_content", "episode has zero non-empty reasoning_content across all weight=1 assistant turns")
 
     for msg in msgs:
         if not isinstance(msg, dict):
             continue
         role = str(msg.get("role") or "")
-        if is_canonical and role == "assistant" and msg.get("weight", 1) == 1:
-            rc_val = msg.get("reasoning_content")
-            if not isinstance(rc_val, str) or not rc_val.strip():
-                add_v("empty_reasoning_content", "weight=1 assistant turn has empty reasoning_content")
 
         for txt in _iter_message_texts(msg.get("content")):
             bt, rt = spec.is_banned_text(txt)

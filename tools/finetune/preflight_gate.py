@@ -243,28 +243,39 @@ def check_g3_teacher_parity(
 
 def check_g4_thoughts(
     all_rows: list[dict[str, Any]],
+    base_family: str = "qwen4",
     min_diversity: float = 0.75,
     max_p95_chars: int = 8000,
 ) -> dict[str, Any]:
-    """Field Notes 16, 18, 27, 30: Non-empty, non-boilerplate, concise on-policy thoughts on all weight=1 turns."""
+    """Field Notes 16, 18, 27, 30 + Qwen4 Adaptive Thinking (`encoding_qwen4.py`):
+    - Every episode must have >=1 non-empty substantive thought on weight=1 turns (and 100% of turns for gemma4).
+    - Zero synthetic boilerplate filler templates, >=0.75 unique-thought diversity, bounded p95 length.
+    """
     empty_count = 0
+    episodes_without_thought = 0
     boilerplate_hits: dict[str, int] = {}
     lengths: list[int] = []
     thoughts: list[str] = []
 
     for row in all_rows:
+        ep_has_thought = False
+        ep_has_w1 = False
         for msg in row.get("messages") or []:
             if msg.get("role") != "assistant" or msg.get("weight", 1) == 0:
                 continue
+            ep_has_w1 = True
             t = _extract_thought(msg)
             if not t:
                 empty_count += 1
                 continue
+            ep_has_thought = True
             thoughts.append(t)
             lengths.append(len(t))
             for name, rx in BOILERPLATE_THOUGHT_RES:
                 if rx.search(t):
                     boilerplate_hits[name] = boilerplate_hits.get(name, 0) + 1
+        if ep_has_w1 and not ep_has_thought:
+            episodes_without_thought += 1
 
     total_w1 = empty_count + len(thoughts)
     unique_ratio = (len(set(thoughts)) / len(thoughts)) if thoughts else 0.0
@@ -273,8 +284,10 @@ def check_g4_thoughts(
     total_boilerplate = sum(boilerplate_hits.values())
 
     errors: list[str] = []
-    if empty_count > 0:
-        errors.append(f"{empty_count}/{total_w1} weight=1 assistant turns have empty reasoning_content")
+    if episodes_without_thought > 0:
+        errors.append(f"{episodes_without_thought}/{len(all_rows)} episodes have zero non-empty weight=1 reasoning_content")
+    if base_family.lower().startswith("gemma") and empty_count > 0:
+        errors.append(f"{empty_count}/{total_w1} weight=1 assistant turns have empty reasoning_content (required on Gemma 4)")
     if total_boilerplate > 0:
         errors.append(f"{total_boilerplate}/{total_w1} weight=1 turns match synthetic boilerplate templates: {boilerplate_hits}")
     if thoughts and unique_ratio < min_diversity:
@@ -286,7 +299,8 @@ def check_g4_thoughts(
         "gate": "G4_NO_BOILERPLATE_THOUGHTS",
         "pass": len(errors) == 0,
         "total_weight1_turns": total_w1,
-        "empty_thought_turns": empty_count,
+        "adaptive_empty_thought_turns": empty_count,
+        "episodes_without_thought": episodes_without_thought,
         "boilerplate_turn_count": total_boilerplate,
         "boilerplate_breakdown": boilerplate_hits,
         "unique_thought_ratio": round(unique_ratio, 4),
@@ -502,7 +516,7 @@ def run_all_gates(
         check_g1_control_zero(control_compact_dir, control_full_dir, base_family, min_benchmarks=min_control_benchmarks),
         check_g2_quarantine(dataset_dir, quarantine_path=quarantine_path),
         check_g3_teacher_parity(all_rows, base_family=base_family),
-        check_g4_thoughts(all_rows, min_diversity=min_thought_diversity),
+        check_g4_thoughts(all_rows, base_family=base_family, min_diversity=min_thought_diversity),
         check_g5_no_premature_check_ok_stop(all_rows),
         check_g6_schema_and_paths(all_rows),
         check_g7_hyperparams(lr=lr, epochs=epochs, lora_rank=lora_rank, lora_alpha=lora_alpha, max_lr_epoch_budget=max_lr_epoch_budget),
