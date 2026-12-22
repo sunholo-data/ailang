@@ -1,0 +1,91 @@
+{
+  "sprint_id": "M-DARWIN-SSL-CERT-FILE",
+  "title": "Honor SSL_CERT_FILE / SSL_CERT_DIR Across All Outbound TLS on macOS",
+  "design_doc": "design_docs/planned/v1_4_1/m-darwin-ssl-cert-file.md",
+  "sprint_plan": "design_docs/planned/v1_4_1/m-darwin-ssl-cert-file-sprint-plan.md",
+  "status": "completed",
+  "created": "2026-12-22T15:09:00Z",
+  "last_updated": "2026-12-22T15:20:00Z",
+  "github_issues": [],
+  "registry_reuse": [
+    {
+      "milestone": "M1_TLSTRUST_CORE",
+      "package": "",
+      "action": "none",
+      "reason": "Pure Go stdlib TLS/x509 host runtime bootstrap; no AILANG library code"
+    },
+    {
+      "milestone": "M2_GCP_GRPC_OTLP",
+      "package": "",
+      "action": "none",
+      "reason": "Go GCP SDK / gRPC / OTLP transport credentials wiring; no AILANG library code"
+    },
+    {
+      "milestone": "M3_CUSTOM_TRANSPORTS_AND_EXTRAENV",
+      "package": "",
+      "action": "none",
+      "reason": "Go custom HTTP/WebSocket transport wiring and executor ValidateExtraEnv hardening"
+    }
+  ],
+  "velocity": {
+    "target_loc_per_day": 500,
+    "estimated_total_loc": 815,
+    "estimated_days": 2
+  },
+  "features": [
+    {
+      "id": "M1_TLSTRUST_CORE",
+      "description": "Stdlib-only internal/tlstrust leaf package (darwin SSL_CERT_FILE/SSL_CERT_DIR appended to SystemCertPool, lazy fail-loud httpsFailTransport), check_boundaries.sh registration, and cmd/ailang + cmd/registry-validator startup wiring",
+      "estimated_loc": 390,
+      "dependencies": [],
+      "acceptance_criteria": [
+        "internal/tlstrust imports Go stdlib packages only (zero external deps)",
+        "go test ./internal/tlstrust/... -count=1 -race passes covering valid PEM/dir, invalid/missing files, caller RootCAs preservation, loopback HTTPS, and httpsFailTransport",
+        "bash scripts/check_boundaries.sh exits 0 with tlstrust in SHARED_PKGS",
+        "go build -tags ailang_lang ./cmd/ailang and go build ./cmd/ailang both succeed",
+        "Offline ailang --version and ailang check exit 0 with empty stderr when SSL_CERT_FILE points to a nonexistent path"
+      ],
+      "passes": true,
+      "started": "2026-12-22T15:12:00Z",
+      "completed": "2026-12-22T15:15:00Z",
+      "notes": "Implemented internal/tlstrust/{root.go,root_darwin.go,root_other.go,root_test.go} with stdlib-only imports; registered tlstrust in scripts/check_boundaries.sh SHARED_PKGS; wired InstallDefaultTransport() into cmd/ailang/main.go and cmd/registry-validator/main.go. Verified all unit + darwin integration tests (-race) and silent offline check/version behavior."
+    },
+    {
+      "id": "M2_GCP_GRPC_OTLP",
+      "description": "GCP/gRPC adapter internal/platform/gcptls wired into Firestore, Pub/Sub, Secret Manager, Cloud Run, Cloud Trace, and OTLP HTTP (otlptracehttp.WithTLSClientConfig)",
+      "estimated_loc": 235,
+      "dependencies": [
+        "M1_TLSTRUST_CORE"
+      ],
+      "acceptance_criteria": [
+        "go test ./internal/platform/gcptls/... ./internal/platform/otel/... ./internal/ops/storage/firestore/... ./internal/ops/pubsub/... ./internal/ops/notify/... -count=1 passes",
+        "Loopback TLS gRPC server test verifies custom CA handshake via gcptls.ClientOptions()",
+        "FIRESTORE_EMULATOR_HOST and PUBSUB_EMULATOR_HOST paths skip TLS transport credentials",
+        "go build -tags ailang_lang ./cmd/ailang stays free of gRPC/GCP dependencies"
+      ],
+      "passes": true,
+      "started": "2026-12-22T15:15:00Z",
+      "completed": "2026-12-22T15:17:00Z",
+      "notes": "Implemented internal/platform/gcptls/{gcptls.go,gcptls_test.go} with loopback TLS gRPC health-check handshake test; wired into Firestore, Pub/Sub, Secret Manager, Cloud Run, Cloud Trace, cmd/registry-validator/auth.go, and internal/platform/otel/sdk.go (Cloud Trace + otlptracehttp + otlpmetrichttp). Verified fail-loud error and live Firestore messages list."
+    },
+    {
+      "id": "M3_CUSTOM_TRANSPORTS_AND_EXTRAENV",
+      "description": "Wire tlstrust.TLSConfig into net_proxy, streamws, managed_agents, and ollama fallback transports; deny all 6 TLS CA env vars in ValidateExtraEnv; add changelog fragment and pass all focused gates",
+      "estimated_loc": 190,
+      "dependencies": [
+        "M1_TLSTRUST_CORE"
+      ],
+      "acceptance_criteria": [
+        "go test ./internal/effects/... ./internal/platform/streamws/... ./internal/ops/executor/... ./internal/ai/ollama/... ./internal/testutil/gatelint/... -count=1 passes",
+        "TestProxyAudit_Repo passes with zero new exemptions",
+        "ValidateExtraEnv rejects SSL_CERT_FILE, SSL_CERT_DIR, NODE_EXTRA_CA_CERTS, REQUESTS_CA_BUNDLE, CURL_CA_BUNDLE, and GRPC_DEFAULT_SSL_ROOTS_FILE_PATH",
+        "make test-core, make check-boundaries, make check-file-sizes, and make check-changelog all pass",
+        "Changelog fragment changelogs/unreleased/2026-12-22-darwin-ssl-cert-file.md added"
+      ],
+      "passes": true,
+      "started": "2026-12-22T15:17:00Z",
+      "completed": "2026-12-22T15:20:00Z",
+      "notes": "Wired tlstrust into internal/effects/net_proxy.go, internal/platform/streamws/streamws.go, internal/ops/executor/managed_agents/client.go, and internal/ai/ollama/idlereader.go; added loopback darwin HTTPS/WSS tests; added 6 TLS CA override env vars to extraEnvDeniedExact in internal/ops/executor/extraenv.go; added changelogs/unreleased/2026-12-22-darwin-ssl-cert-file.md. All -race tests and CI gates pass."
+    }
+  ]
+}

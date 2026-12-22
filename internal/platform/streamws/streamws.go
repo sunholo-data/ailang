@@ -10,10 +10,12 @@ package streamws
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/gorilla/websocket"
 	"github.com/sunholo-data/ailang/internal/effects"
+	"github.com/sunholo-data/ailang/internal/tlstrust"
 )
 
 // Register installs this transport for ws:// and wss:// URLs.
@@ -36,13 +38,21 @@ func Open(cfg effects.StreamDialConfig) (effects.StreamTransport, error) {
 	if cfg.DialContext == nil {
 		return nil, ErrNoDialer
 	}
+	tlsCfg := cfg.TLSClientConfig
+	if strings.HasPrefix(strings.ToLower(cfg.URL), "wss://") {
+		var err error
+		tlsCfg, err = tlstrust.TLSConfig(cfg.TLSClientConfig)
+		if err != nil {
+			return nil, err
+		}
+	}
 	dialer := websocket.Dialer{
 		HandshakeTimeout: cfg.HandshakeTimeout,
 		Subprotocols:     cfg.Subprotocols,
 		ReadBufferSize:   1024,
 		WriteBufferSize:  1024,
 		NetDialContext:   cfg.DialContext,
-		TLSClientConfig:  cfg.TLSClientConfig,
+		TLSClientConfig:  tlsCfg,
 		Proxy:            nil,
 	}
 	conn, resp, err := dialer.Dial(cfg.URL, cfg.Headers)

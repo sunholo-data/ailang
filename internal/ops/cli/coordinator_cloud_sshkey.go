@@ -11,6 +11,7 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/gitexec"
+	"github.com/sunholo-data/ailang/internal/platform/gcptls"
 
 	secretmanager "cloud.google.com/go/secretmanager/apiv1"
 	"cloud.google.com/go/secretmanager/apiv1/secretmanagerpb"
@@ -133,7 +134,11 @@ func configureSSHDeployKey(ctx context.Context, project string) (string, error) 
 
 // fetchSecret reads the latest version of a Secret Manager secret.
 func fetchSecret(ctx context.Context, project, name string) (string, error) {
-	client, err := secretmanager.NewClient(ctx)
+	opts, err := gcptls.ClientOptions()
+	if err != nil {
+		return "", fmt.Errorf("secret manager client: %w", err)
+	}
+	client, err := secretmanager.NewClient(ctx, opts...)
 	if err != nil {
 		return "", fmt.Errorf("secret manager client: %w", err)
 	}

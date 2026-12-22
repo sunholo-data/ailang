@@ -20,6 +20,8 @@ import (
 	"google.golang.org/api/option"
 
 	"github.com/sunholo-data/ailang/internal/config"
+	"github.com/sunholo-data/ailang/internal/platform/gcptls"
+	"github.com/sunholo-data/ailang/internal/tlstrust"
 )
 
 // ExporterState describes registration, deliberately not remote delivery health.
@@ -113,8 +115,16 @@ func initTelemetry(ctx context.Context, serviceName string, cfg initConfig) (shu
 	if cfg.otlp {
 		// No network preflight: SDK HTTP transport owns default ports, TLS and
 		// retries. Export failure is bounded and later batches can recover.
+		tlsCfg, tlsErr := tlstrust.TLSConfig(nil)
+		if tlsErr != nil {
+			return nil, status, tlsErr
+		}
 		if !cfg.noOTLPTraces {
-			exporter, traceErr := otlptracehttp.New(ctx, otlptracehttp.WithTimeout(3*time.Second))
+			traceOpts := []otlptracehttp.Option{otlptracehttp.WithTimeout(3 * time.Second)}
+			if tlsCfg != nil {
+				traceOpts = append(traceOpts, otlptracehttp.WithTLSClientConfig(tlsCfg))
+			}
+			exporter, traceErr := otlptracehttp.New(ctx, traceOpts...)
 			if traceErr != nil {
 				return nil, status, traceErr
 			}
@@ -122,7 +132,11 @@ func initTelemetry(ctx context.Context, serviceName string, cfg initConfig) (shu
 			owned = append(owned, exporter.Shutdown)
 			otlpTracesBuilt = true
 		}
-		metricExporter, err = otlpmetrichttp.New(ctx, otlpmetrichttp.WithTimeout(3*time.Second))
+		metricOpts := []otlpmetrichttp.Option{otlpmetrichttp.WithTimeout(3 * time.Second)}
+		if tlsCfg != nil {
+			metricOpts = append(metricOpts, otlpmetrichttp.WithTLSClientConfig(tlsCfg))
+		}
+		metricExporter, err = otlpmetrichttp.New(ctx, metricOpts...)
 		if err != nil {
 			return nil, status, err
 		}
@@ -257,9 +271,15 @@ func cloudExporter(ctx context.Context, cfg initConfig) (sdktrace.SpanExporter, 
 			// returned from ExportSpans, where permanentFailureGuard reports it
 			// once (permanent) or hands it to the batch processor (transient).
 			// Left at the default, every failed batch was logged twice.
+			traceOpts := cloudTraceClientOptions()
+			tlsOpts, tlsErr := gcptls.ClientOptions()
+			if tlsErr != nil {
+				return nil, tlsErr
+			}
+			traceOpts = append(traceOpts, tlsOpts...)
 			exp, cerr := cloudtrace.New(
 				cloudtrace.WithProjectID(project),
-				cloudtrace.WithTraceClientOptions(cloudTraceClientOptions()),
+				cloudtrace.WithTraceClientOptions(traceOpts),
 				cloudtrace.WithErrorHandler(otel.ErrorHandlerFunc(func(error) {})),
 			)
 			if cerr != nil {

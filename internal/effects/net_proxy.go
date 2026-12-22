@@ -2,11 +2,14 @@ package effects
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"net"
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/sunholo-data/ailang/internal/tlstrust"
 )
 
 // targetValidationError is a typed, internal error returned by the
@@ -95,7 +98,12 @@ func (rt *netProxyRoundTripper) directRoundTrip(req *http.Request) (*http.Respon
 	if err != nil {
 		return nil, &targetValidationError{cause: err}
 	}
+	tlsCfg, err := rt.resolveTLSConfig(req.URL)
+	if err != nil {
+		return nil, err
+	}
 	tr := rt.directTransport(validatedIP, req.URL)
+	tr.TLSClientConfig = tlsCfg
 	// A per-request transport has no shared keep-alive pool to preserve; close
 	// idle conns so the response body read is unaffected and nothing lingers.
 	// (For a streaming body the response holds its own connection; closing
@@ -125,9 +133,21 @@ func literalHost(host string) string {
 // already did), then performs ordinary proxy dialing. Hostname targets
 // receive no local resolution.
 func (rt *netProxyRoundTripper) proxyRoundTrip(req *http.Request, proxyURL *url.URL) (*http.Response, error) {
+	tlsCfg, err := rt.resolveTLSConfig(req.URL)
+	if err != nil {
+		return nil, err
+	}
 	tr := rt.proxyTransport(proxyURL)
+	tr.TLSClientConfig = tlsCfg
 	defer tr.CloseIdleConnections()
 	return tr.RoundTrip(req)
+}
+
+func (rt *netProxyRoundTripper) resolveTLSConfig(u *url.URL) (*tls.Config, error) {
+	if u == nil || !strings.EqualFold(u.Scheme, "https") {
+		return rt.pol.tlsClientConfig, nil
+	}
+	return tlstrust.TLSConfig(rt.pol.tlsClientConfig)
 }
 
 // directTransport builds a transport whose dialer replaces the requested dial

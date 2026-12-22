@@ -8,6 +8,7 @@ import (
 
 	secretmanager "cloud.google.com/go/secretmanager/apiv1"
 	"cloud.google.com/go/secretmanager/apiv1/secretmanagerpb"
+	"github.com/sunholo-data/ailang/internal/platform/gcptls"
 )
 
 // DiscordWebhookSecretSuffix is appended to the environment's resource prefix to
@@ -38,7 +39,11 @@ func DiscordWebhookSecretName(prefix string) string {
 var secretAccessor = accessLatestSecretVersion
 
 func accessLatestSecretVersion(ctx context.Context, project, name string) (string, error) {
-	client, err := secretmanager.NewClient(ctx)
+	opts, err := gcptls.ClientOptions()
+	if err != nil {
+		return "", fmt.Errorf("secret manager client: %w", err)
+	}
+	client, err := secretmanager.NewClient(ctx, opts...)
 	if err != nil {
 		return "", fmt.Errorf("secret manager client: %w", err)
 	}

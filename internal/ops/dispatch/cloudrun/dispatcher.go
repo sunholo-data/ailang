@@ -25,6 +25,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/modelreg"
 	"github.com/sunholo-data/ailang/internal/ops/coordinator"
 	"github.com/sunholo-data/ailang/internal/ops/messaging"
+	"github.com/sunholo-data/ailang/internal/platform/gcptls"
 )
 
 // jobRunner abstracts the Cloud Run Jobs API client for testing.
@@ -69,7 +70,11 @@ func NewDispatcher(ctx context.Context, projectID, region, prefix string, direct
 	if directives == nil {
 		return nil, fmt.Errorf("cloud run dispatcher: a directive store is required (the job reads its directive from it)")
 	}
-	client, err := run.NewJobsClient(ctx)
+	opts, err := gcptls.ClientOptions()
+	if err != nil {
+		return nil, fmt.Errorf("failed to create Cloud Run Jobs client: %w", err)
+	}
+	client, err := run.NewJobsClient(ctx, opts...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create Cloud Run Jobs client: %w", err)
 	}

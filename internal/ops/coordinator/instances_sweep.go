@@ -56,6 +56,7 @@ import (
 	"google.golang.org/api/iterator"
 
 	"github.com/sunholo-data/ailang/internal/config"
+	"github.com/sunholo-data/ailang/internal/platform/gcptls"
 )
 
 const (
@@ -215,7 +216,13 @@ func (d *Daemon) handleSweepInstances(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	client, err := run.NewInstancesClient(ctx)
+	opts, err := gcptls.ClientOptions()
+	if err != nil {
+		d.logger.Printf("sweep: client tls: %v", err)
+		http.Error(w, "could not reach Cloud Run", http.StatusBadGateway)
+		return
+	}
+	client, err := run.NewInstancesClient(ctx, opts...)
 	if err != nil {
 		d.logger.Printf("sweep: client: %v", err)
 		http.Error(w, "could not reach Cloud Run", http.StatusBadGateway)

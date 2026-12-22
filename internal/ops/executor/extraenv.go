@@ -45,6 +45,14 @@ var extraEnvDeniedExact = map[string]string{
 	"HTTPS_PROXY": "proxy routing",
 	"ALL_PROXY":   "proxy routing",
 	"NO_PROXY":    "proxy routing",
+	// TLS trust roots: operator-controlled only (matching envpolicy.go).
+	// A semi-trusted task must never inject a custom CA bundle.
+	"SSL_CERT_FILE":                    "TLS trust root override (operator-only)",
+	"SSL_CERT_DIR":                     "TLS trust root override (operator-only)",
+	"NODE_EXTRA_CA_CERTS":              "TLS trust root override (operator-only)",
+	"REQUESTS_CA_BUNDLE":               "TLS trust root override (operator-only)",
+	"CURL_CA_BUNDLE":                   "TLS trust root override (operator-only)",
+	"GRPC_DEFAULT_SSL_ROOTS_FILE_PATH": "TLS trust root override (operator-only)",
 	// Harness-injected values: ExtraEnv outranks the harness layer, so these
 	// are refused outright rather than silently overwritten either way.
 	"PWD":                       "harness-injected working directory",

@@ -12,6 +12,7 @@ import (
 	trace "cloud.google.com/go/trace/apiv1"
 	"cloud.google.com/go/trace/apiv1/tracepb"
 	"github.com/sunholo-data/ailang/internal/config"
+	"github.com/sunholo-data/ailang/internal/platform/gcptls"
 	"github.com/sunholo-data/ailang/internal/telemetry"
 	"google.golang.org/api/iterator"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -135,7 +136,12 @@ func traceListCommand() {
 	}
 
 	ctx := context.Background()
-	client, err := trace.NewClient(ctx)
+	opts, err := gcptls.ClientOptions()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error creating trace client: %v\n", err)
+		os.Exit(1)
+	}
+	client, err := trace.NewClient(ctx, opts...)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error creating trace client: %v\n", err)
 		os.Exit(1)
@@ -274,7 +280,12 @@ func traceViewCommand() {
 	}
 
 	ctx := context.Background()
-	client, err := trace.NewClient(ctx)
+	opts, err := gcptls.ClientOptions()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error creating trace client: %v\n", err)
+		os.Exit(1)
+	}
+	client, err := trace.NewClient(ctx, opts...)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error creating trace client: %v\n", err)
 		os.Exit(1)
