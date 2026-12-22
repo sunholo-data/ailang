@@ -25,7 +25,7 @@ const (
 	failedRunOut = 111
 )
 
-const passVerdictJSON = `{"verdict":"pass","strongest_objection":"none — premises check out","catch":"ran the cited command"}`
+const passVerdictJSON = `{"verdict":"pass","strongest_objection":"The budget estimate still needs a check on a larger document.","catch":"ran the cited command"}`
 
 // TestTextTierRecordsProviderTokens is the branch killer for the text tier's
 // recording step. Before #708 the provider's counts were consumed by

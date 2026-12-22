@@ -1,0 +1,5 @@
+artifacts 488 present verdicts 1146
+shortest objections: [(4, 'reject', 'gemini-4-neon'), (4, 'reject', 'gemini-4-neon'), (130, 'pass', 'gemini-4-argon'), (177, 'pass', 'gemini-3-1-pro'), (195, 'pass', 'gemini-4-argon'), (216, 'pass', 'oc-glm-5-2')]
+under 40 runes: [('gemini-4-neon', 'w-schedule-blocked-reason-and-profile-reload-2026-12-22T03-31-38Z.json'), ('gemini-4-neon', 'w-schedule-blocked-reason-and-profile-reload-2026-12-22T03-48-46Z.json')]
+shortest catch among the rest: 40
+empty proposed_fix among the rest: 36 rejects with empty fix: 18

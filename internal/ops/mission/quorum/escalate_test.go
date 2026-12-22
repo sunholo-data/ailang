@@ -109,11 +109,11 @@ func TestDocSelfDeclaresHighStakes(t *testing.T) {
 // a verdict WITHOUT it and a verdict WITH it BOTH pass the UNCHANGED
 // ValidateReviewResult, byte-identically to before.
 func TestProposedFix_OptionalNotValidated(t *testing.T) {
-	without := &ReviewResult{Verdict: VerdictReject, StrongestObjection: "premise unverified", Catch: "grepped foo.go"}
+	without := &ReviewResult{Verdict: VerdictReject, StrongestObjection: "The cited file is missing so the premise cannot be verified.", Catch: "grepped foo.go"}
 	if err := ValidateReviewResult(without); err != nil {
 		t.Fatalf("a reject WITHOUT proposed_fix must validate (option (a)): %v", err)
 	}
-	with := &ReviewResult{Verdict: VerdictReject, StrongestObjection: "premise unverified", Catch: "grepped foo.go", ProposedFix: "replace paragraph 2 with the corrected claim"}
+	with := &ReviewResult{Verdict: VerdictReject, StrongestObjection: "The cited file is missing so the premise cannot be verified.", Catch: "grepped foo.go", ProposedFix: "replace paragraph 2 with the corrected claim"}
 	if err := ValidateReviewResult(with); err != nil {
 		t.Fatalf("a reject WITH proposed_fix must validate: %v", err)
 	}
@@ -123,7 +123,7 @@ func TestProposedFix_OptionalNotValidated(t *testing.T) {
 // path AND that a reject with an empty proposed_fix is NOT a validation error
 // (recorded as friction, not a hard error).
 func TestProposedFix_ParsesFromJSON(t *testing.T) {
-	raw := `{"verdict":"reject","strongest_objection":"premise X unverified","catch":"grepped foo.go; BarFunc absent","proposed_fix":"correct the claim to reference internal/bar.go instead"}`
+	raw := `{"verdict":"reject","strongest_objection":"The cited foo.go lacks BarFunc so premise X is unverified.","catch":"grepped foo.go; BarFunc absent","proposed_fix":"correct the claim to reference internal/bar.go instead"}`
 	r, err := ParseReviewResult(raw)
 	if err != nil {
 		t.Fatalf("parse failed: %v", err)
@@ -133,7 +133,7 @@ func TestProposedFix_ParsesFromJSON(t *testing.T) {
 	}
 
 	// A fix-less reject still parses + validates fine (proves it is NOT required).
-	fixless := `{"verdict":"reject","strongest_objection":"premise X unverified","catch":"grepped foo.go; BarFunc absent"}`
+	fixless := `{"verdict":"reject","strongest_objection":"The cited foo.go lacks BarFunc so premise X is unverified.","catch":"grepped foo.go; BarFunc absent"}`
 	if _, err := ParseReviewResult(fixless); err != nil {
 		t.Fatalf("fix-less reject must parse+validate (friction, not error): %v", err)
 	}

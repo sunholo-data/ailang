@@ -43,7 +43,7 @@ func estimateInputTokens(prompt string) int {
 	return tokens
 }
 
-// ReviewerOutcome is the full record of one reviewer invocation, including the
+// ReviewerOutcome is the full record of one reviewer seat, including the
 // verdict (when present), the cost, and — when the reviewer could not run —
 // an explicit absence reason. A missing reviewer is NEVER a silent pass
 // (Critical Principle 2): Present=false with a non-empty AbsentReason.
@@ -52,7 +52,7 @@ type ReviewerOutcome struct {
 	CostUSD float64 `json:"cost_usd"`
 
 	// TokensIn/TokensOut are the provider's OWN reported token counts for this
-	// reviewer call. They are recorded alongside CostUSD because the
+	// reviewer seat (including any retry). They are recorded alongside CostUSD because the
 	// mission-control Gate-3 chain ledger requires every metered stage to post
 	// tokens_in/tokens_out, and a quorum stage could previously only supply
 	// zeros: the counts were read (to derive cost) and then discarded (#708).
@@ -65,10 +65,14 @@ type ReviewerOutcome struct {
 	Present bool `json:"present"`
 	// AbsentReason is populated iff Present is false: one of "unreachable",
 	// "budget", "auth", "unknown-model", "not-allowlisted", "invalid"
-	// (malformed/gate-violating response).
+	// (malformed/gate-violating response), or "content_free" (short objection).
 	AbsentReason string `json:"absent_reason,omitempty"`
 	// Err carries the underlying error text for an absent reviewer (audit).
 	Err string `json:"error,omitempty"`
+
+	// Retry audit is populated only when a second invocation was attempted.
+	Retried    bool   `json:"retried,omitempty"`
+	FirstError string `json:"first_error,omitempty"`
 
 	// Result is the parsed verdict when Present is true; nil otherwise.
 	Result *ReviewResult `json:"result,omitempty"`
@@ -100,8 +104,22 @@ const (
 	ReasonAuth           = "auth"
 	ReasonUnknownModel   = "unknown-model"
 	ReasonInvalid        = "invalid"
+	ReasonContentFree    = "content_free"
 	ReasonNotAllowlisted = "not-allowlisted"
 )
+
+// recordContentFree records an unusable verdict without salvaging it.
+func recordContentFree(out *ReviewerOutcome, err error) bool {
+	if !errors.Is(err, ErrContentFree) {
+		return false
+	}
+	out.AbsentReason = ReasonContentFree
+	out.Err = err.Error()
+	out.Present = false
+	out.Result = nil
+	out.Salvaged = nil
+	return true
+}
 
 // RunReviewer runs one reviewer end-to-end with a budget cap. It NEVER returns
 // a nil outcome: on any failure it returns an outcome with Present=false and a
@@ -163,6 +181,9 @@ func runReviewerWith(caller JSONCaller, mc *eval_harness.ModelConfig, out *Revie
 
 	result, perr := ParseReviewResult(raw)
 	if perr != nil {
+		if recordContentFree(out, perr) {
+			return out
+		}
 		recordInvalid(out, raw)
 		// Explain failed parsing with reported truncation, or infer a cap hit
 		// only when the provider omits its finish reason. A reported limit can

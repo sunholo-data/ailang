@@ -17,7 +17,7 @@ func cappedModel() *eval_harness.ModelConfig {
 func TestRunReviewerWith_CapHit(t *testing.T) {
 	const cutOffReject = `{"verdict":"reject","strongest_objection":"the design omits`
 	const malformed = `{"verdict":`
-	const validPass = `{"verdict":"pass","strongest_objection":"closest concern","catch":"verify the limit"}`
+	const validPass = `{"verdict":"pass","strongest_objection":"The budget estimate still needs a check on a larger document.","catch":"verify the limit"}`
 	for _, tc := range []struct {
 		name        string
 		raw         string

@@ -200,6 +200,9 @@ func RunAgenticReviewer(modelLabel, docPath, docBody, contestedPremise string, m
 
 	result, perr := ParseReviewResult(raw)
 	if perr != nil {
+		if recordContentFree(out, perr) {
+			return out
+		}
 		out.AbsentReason = ReasonInvalid
 		out.Err = perr.Error()
 		return out

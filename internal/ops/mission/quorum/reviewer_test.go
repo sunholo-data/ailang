@@ -101,7 +101,7 @@ func TestReviewSchema_OpenAIStrictInvariant(t *testing.T) {
 // invariant behind the strict-mode fix: a reviewer that emits proposed_fix:null
 // (the "no fix" case) still parses and validates, mapping to the Go zero value.
 func TestParseReviewResult_NullProposedFixPreservesContract(t *testing.T) {
-	raw := `{"verdict":"reject","strongest_objection":"premise unverified","catch":"verify foo.go","proposed_fix":null}`
+	raw := `{"verdict":"reject","strongest_objection":"The cited file is missing so the premise cannot be verified.","catch":"verify foo.go","proposed_fix":null}`
 	r, err := ParseReviewResult(raw)
 	if err != nil {
 		t.Fatalf("null proposed_fix must validate (optional-via-null contract): %v", err)
@@ -112,7 +112,7 @@ func TestParseReviewResult_NullProposedFixPreservesContract(t *testing.T) {
 }
 
 func TestParseReviewResult_StripsCodeFences(t *testing.T) {
-	raw := "```json\n{\"verdict\":\"pass\",\"strongest_objection\":\"minor: naming\",\"catch\":\"consider renaming\"}\n```"
+	raw := "```json\n{\"verdict\":\"pass\",\"strongest_objection\":\"The public name could be confused with the existing parser.\",\"catch\":\"consider renaming\"}\n```"
 	r, err := ParseReviewResult(raw)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -159,7 +159,7 @@ func TestRunReviewer_UnknownModelIsNamedAbsence(t *testing.T) {
 
 func TestRunReviewerWith_ValidVerdict(t *testing.T) {
 	stub := &stubCaller{
-		raw:  `{"verdict":"pass","strongest_objection":"none material","catch":"double-check the cost cap"}`,
+		raw:  `{"verdict":"pass","strongest_objection":"The budget estimate still needs a check on a larger document.","catch":"double-check the cost cap"}`,
 		resp: &ai.Response{InputTokens: 1000, OutputTokens: 200},
 	}
 	out := &ReviewerOutcome{Model: "test-model"}
@@ -281,7 +281,7 @@ func TestRunReviewerWith_DefaultCapAdmitsAstraOnAWorldSizedDoc(t *testing.T) {
 		Pricing:  eval_harness.Pricing{InputPer1K: 0.010, OutputPer1K: 0.050},
 	}
 	stub := &stubCaller{
-		raw:  `{"verdict":"pass","strongest_objection":"none material","catch":"none"}`,
+		raw:  `{"verdict":"pass","strongest_objection":"The budget estimate still needs a check on a larger document.","catch":"none"}`,
 		resp: &ai.Response{InputTokens: 13414, OutputTokens: 800},
 	}
 	out := &ReviewerOutcome{Model: "gpt6-astra"}
