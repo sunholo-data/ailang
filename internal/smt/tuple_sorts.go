@@ -131,12 +131,17 @@ func neededSortConflict(needed, conflictingRecords, tupleShadowed map[string]boo
 
 // encodeTuple encodes a tuple expression as mk_TupleN of its components, each
 // under its component sort from the tuple's checked type (so a `[]` component
-// takes the declared element sort). Z3 infers the type parameters from the
-// components, so the constructor needs no annotation.
+// takes the declared element sort). Like Option and Result constructors,
+// mk_TupleN is sort-qualified as `(as mk_TupleN (TupleN T0 ...))` when active
+// ADT types are present so Z3 can disambiguate multiple TupleN instantiations.
 func encodeTuple(t *core.Tuple) (string, error) {
 	n := len(t.Elements)
 	if n < minTupleArity || n > maxTupleArity {
 		return "", fmt.Errorf("%w: a %d-tuple has no SMT sort", ErrUnsupportedConstruct, n)
+	}
+	ctor, err := constructorSymbol(t, tupleConstructor(n))
+	if err != nil {
+		return "", err
 	}
 	components := tupleComponentSorts(checkedSort(t))
 	if len(components) != n {
@@ -150,7 +155,7 @@ func encodeTuple(t *core.Tuple) (string, error) {
 		}
 		args[i] = v
 	}
-	return "(" + tupleConstructor(n) + " " + strings.Join(args, " ") + ")", nil
+	return "(" + ctor + " " + strings.Join(args, " ") + ")", nil
 }
 
 // checkedSort is the SMT sort of expr's checked type, or "" without one.

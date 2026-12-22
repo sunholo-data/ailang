@@ -30,6 +30,52 @@ func TestTupleModelValues(t *testing.T) {
 	}
 }
 
+// When multiple TupleN sorts are active, Z3 can qualify constructors in models
+// as ((as mk_TupleN (TupleN ...)) ...); display and witness replay must accept
+// matching qualifications and reject mismatched ones.
+func TestTupleModelValues_QualifiedConstructor(t *testing.T) {
+	raw := `sat
+(
+  (define-fun $p_p () (Tuple2 Int String) ((as mk_Tuple2 (Tuple2 Int String)) (- 3) "a"))
+  (define-fun $p_ps () (Seq (Tuple2 Int Int)) (seq.unit ((as mk_Tuple2 (Tuple2 Int Int)) 1 2)))
+  (define-fun $p_t () (Tuple3 Bool Int Real) ((as mk_Tuple3 (Tuple3 Bool Int Real)) true 0 (/ 1.0 2.0)))
+)`
+	model := parseModel(raw)
+	want := map[string]string{"p": `(-3, "a")`, "ps": "[(1, 2)]", "t": "(true, 0, 0.5)"}
+	gotBindings := map[string]string{}
+	for _, b := range formatModelBindings(model, "") {
+		gotBindings[b.Name] = b.Value
+	}
+	for k, w := range want {
+		if gotBindings[k] != w {
+			t.Errorf("shown %s = %q, want %q", k, gotBindings[k], w)
+		}
+	}
+	args, err := witnessArgs([]FunctionParam{{Name: "p"}, {Name: "ps"}, {Name: "t"}}, model, "")
+	if err != nil {
+		t.Fatalf("witnessArgs failed on qualified tuple constructors: %v", err)
+	}
+	for _, a := range args {
+		if got := a.Text; got != want[a.Name] {
+			t.Errorf("replayed %s = %s, want %s", a.Name, got, want[a.Name])
+		}
+	}
+
+	mismatched := `sat
+(
+  (define-fun $p_p () (Tuple2 Int String) ((as mk_Tuple2 (Tuple2 Int Int)) 1 2))
+)`
+	badModel := parseModel(mismatched)
+	for _, b := range formatModelBindings(badModel, "") {
+		if b.Name == "p" && b.Value == "(1, 2)" {
+			t.Errorf("mismatched qualified tuple sort was formatted as %s", b.Value)
+		}
+	}
+	if _, err := witnessArgs([]FunctionParam{{Name: "p"}}, badModel, ""); err == nil {
+		t.Error("mismatched qualified tuple sort was replayed")
+	}
+}
+
 // A value whose constructor does not fit its tuple sort is neither shown as a
 // tuple nor replayed.
 func TestTupleModelValueOfTheWrongArity(t *testing.T) {

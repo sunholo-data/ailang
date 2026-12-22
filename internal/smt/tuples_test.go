@@ -86,3 +86,93 @@ func TestTupleSortShadowed(t *testing.T) {
 		t.Errorf("statuses %v, want fst and unitArg skipped, plain verified", got)
 	}
 }
+
+// Regression for #2875: when multiple distinct TupleN sorts exist in the same
+// SMT closure (e.g. MdParseState carrying [(string, string)] and [(int, int)]
+// alongside a helper constructing (Option[HtmlLayoutItem], Option[HtmlLayoutItem])),
+// Z3 4.16+ rejects unqualified mk_TupleN as an ambiguous constant reference.
+func TestTupleMultipleSortsDisambiguated(t *testing.T) {
+	src := `module multi_tuple
+import std/list (nth)
+import std/option (Option, Some, None)
+
+export type HtmlLayoutItem = Heading(string) | Para(string)
+export type MdParseState = MdParseState([(string, string)], [(int, int)])
+
+func htmlLayoutStartsAt(items: [HtmlLayoutItem], i: int) -> bool {
+  match (nth(items, i), nth(items, i + 1)) {
+    (Some(_), Some(_)) => true,
+    _ => false
+  }
+}
+
+export pure func parseLike(st: MdParseState, items: [HtmlLayoutItem], i: int) -> bool
+  requires { i < 0 }
+  ensures { result == false }
+{
+  match st {
+    MdParseState(_, _) => htmlLayoutStartsAt(items, i)
+  }
+}
+
+export pure func multiTupleBad(st: MdParseState, p: (int, string)) -> int
+  ensures { match p { (n, _) => result == n + 1 } }
+{
+  let flagPair = (1, true);
+  match st {
+    MdParseState(_, _) => match flagPair { (_, _) => match p { (n, _) => n } }
+  }
+}
+
+export pure func unrollMultiTuple(st: MdParseState, n: int) -> (int, bool)
+  requires { n >= 0 && n <= 1 }
+  ensures { match result { (k, _) => k == n } }
+{
+  match st {
+    MdParseState(_, _) =>
+      if n <= 0 then (0, true)
+      else (match unrollMultiTuple(st, n - 1) { (k, _) => k + 1 }, false)
+  }
+}
+`
+	f := filepath.Join(t.TempDir(), "multi_tuple.ail")
+	if err := os.WriteFile(f, []byte(src), 0600); err != nil {
+		t.Fatal(err)
+	}
+	report, _ := verifySourceWith(t, f, src, smt.VerifyOptions{RecursiveDepth: 2, Verbose: true})
+	want := map[string]string{
+		"parseLike":        "verified",
+		"multiTupleBad":    "counterexample",
+		"unrollMultiTuple": "verified",
+	}
+	for _, r := range report.Results {
+		w, ok := want[r.Function]
+		if !ok {
+			continue
+		}
+		delete(want, r.Function)
+		if r.Status != w {
+			t.Errorf("%s: status %q (reason: %s), want %q", r.Function, r.Status, r.Reason, w)
+		}
+		if r.Function == "parseLike" && !strings.Contains(r.SMTLib, "((as mk_Tuple2 (Tuple2 (Option HtmlLayoutItem) (Option HtmlLayoutItem)))") {
+			t.Errorf("parseLike SMT-LIB missing sort-qualified mk_Tuple2")
+		}
+		if r.Function == "multiTupleBad" && r.Status == "counterexample" {
+			foundP := false
+			for _, b := range r.Model {
+				if b.Name == "p" {
+					foundP = true
+					if !strings.HasPrefix(b.Value, "(") || !strings.HasSuffix(b.Value, ")") {
+						t.Errorf("multiTupleBad model binding p = %q, want formatted tuple", b.Value)
+					}
+				}
+			}
+			if !foundP {
+				t.Errorf("multiTupleBad model missing parameter p: %+v", r.Model)
+			}
+		}
+	}
+	for fn := range want {
+		t.Errorf("%s: no result", fn)
+	}
+}
