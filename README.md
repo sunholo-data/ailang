@@ -74,14 +74,14 @@ Codex reads this repository's [`AGENTS.md`](AGENTS.md) automatically, whether or
 not the plugin is installed. The plugin adds the reusable AILANG skills and MCP
 tools; `AGENTS.md` supplies repository-specific workflows and guardrails.
 
-### With Local Open-Weight Models (AILANG 12B & AILANG 35B-A3B)
+### With Local Open-Weight Models (AILANG 12B & Stock Qwen4 35B-A3B)
 
-AILANG publishes Apache 2.0 open-weight models fine-tuned on compiler- and Z3-verified AILANG code so you can run AILANG agents locally at **`$0` marginal cost** with a **`2k`-token compact prompt (`13×` smaller than the `27k` teaching prompt)** via `ailang prompt --version ft-compact-v1`:
+AILANG publishes Apache 2.0 open-weight models fine-tuned on compiler- and Z3-verified AILANG code — and only ships fine-tuned weights when they beat the untrained base on our zero-leak Held-Out 24 suite:
 
 | Model | Status | Base | Hardware / VRAM | Local Speed | Zero-Leak Held-Out Score |
 |---|---|---|---|---|---|
-| **[AILANG 12B (`v1.1.0`)](https://ailang.sunholo.com/docs/models/ailang-12b)** | **Live** | Gemma 4 12B *(dense)* | `16–24 GB` laptop (MLX `7.3 GB` / `:nvfp4`) · `32 GB+` (`13 GB` Ollama) | `33.5` (`mxfp8`) / `48.9 tok/s` (`nvfp4`) | **`75.0%`** Held-Out Core (Motoko) · **`1,686`** Agent ELO (`pi`) |
-| **[AILANG 35B-A3B (`v1.0.0`)](https://ailang.sunholo.com/docs/models/ailang-35b-a3b)** | **In Final Eval** | Qwen4 35B-A3B MoE *(`3B` active)* | `32 GB+` Apple Silicon / `24 GB+` GPU (**`21 GB`** active VRAM, `Q4_K_M`) | **`84.6 tok/s`** decode · **`998 tok/s`** prefill | Gate-4 smoke `3/3 PASS` · Held-Out 24 & ELO running |
+| **[AILANG 12B (`v1.1.0`)](https://ailang.sunholo.com/docs/models/ailang-12b)** | **Live Fine-Tune** | Gemma 4 12B *(dense, `2k` `ft-compact-v1`)* | `16–24 GB` laptop (MLX `7.3 GB` / `:nvfp4`) · `32 GB+` (`13 GB` Ollama) | `33.5` (`mxfp8`) / `48.9 tok/s` (`nvfp4`) | **`75.0%`** Held-Out Core (Motoko) · **`1,686`** Agent ELO (`pi`) |
+| **[Qwen4 35B-A3B (Tier-2)](https://ailang.sunholo.com/docs/models/ailang-35b-a3b)** | **Stock Base Recommended** *(SFT parked)* | Qwen4 35B-A3B MoE *(`3B` active, `Ollama >= 0.40.21`)* | `32 GB+` Apple Silicon / `24 GB+` GPU (**`21–23 GB`** VRAM @ `4×128k`, NVMe) | **`84.6 tok/s`** 1-stream · **`104.1 tok/s`** `4×` | **`87.5%` (`21/24`)** Held-Out 24 · **`2,270`** Agent ELO ([3-round SFT field notes](https://ailang.sunholo.com/docs/finetuning/qwen4-35b-a3b)) |
 
 *Gemma is a trademark of Google LLC.*
 
@@ -100,7 +100,7 @@ mlx_lm.server --model mlx-community/gemma-4-12b-it-4bit --adapter-path ./ailang-
 OLLAMA_NUM_PARALLEL=4 OLLAMA_CONTEXT_LENGTH=16384 OLLAMA_FLASH_ATTENTION=1 OLLAMA_KV_CACHE_TYPE=q8_0 ollama serve
 ```
 
-- **Model Guides & Use Cases:** [Local Models Overview](https://ailang.sunholo.com/docs/models) · [AILANG 12B](https://ailang.sunholo.com/docs/models/ailang-12b) · [AILANG 35B-A3B](https://ailang.sunholo.com/docs/models/ailang-35b-a3b)
+- **Model Guides & Use Cases:** [Local Models Overview](https://ailang.sunholo.com/docs/models) · [AILANG 12B](https://ailang.sunholo.com/docs/models/ailang-12b) · [Tier-2 Qwen4 35B-A3B Study](https://ailang.sunholo.com/docs/finetuning/qwen4-35b-a3b)
 - **Ollama Hub (`AILANG 12B v1.1.0`, `mxfp8` + `:nvfp4`):** [`marked/ailang-gemma-4-12b`](https://ollama.com/marked/ailang-gemma-4-12b)
 - **Hugging Face (`AILANG 12B v1.1.0`):** [`Sunholo/ailang-gemma-4-12b`](https://huggingface.co/Sunholo/ailang-gemma-4-12b) (BF16 + LoRA + `Modelfile`) · [`Sunholo/ailang-gemma-4-12b-mlx-4bit`](https://huggingface.co/Sunholo/ailang-gemma-4-12b-mlx-4bit) (Apple Silicon MLX)
 - **Benchmarks & Engineering Log:** [Local Model Leaderboard](https://ailang.sunholo.com/docs/benchmarks/os-model-leaderboard) · [Parallel Throughput & Package Swarms](https://ailang.sunholo.com/docs/finetuning/parallel-swarms) · [Fine-Tuning Research Log](https://ailang.sunholo.com/docs/finetuning)

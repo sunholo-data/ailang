@@ -1,67 +1,65 @@
 ---
-title: AILANG 35B-A3B (v1.0.0)
-sidebar_label: AILANG 35B-A3B (v1.0.0)
-description: Architecture, local speed, VRAM footprint, use cases, and evaluation status for AILANG 35B-A3B (v1.0.0) — Apache 2.0 fine-tune of Qwen4 35B-A3B MoE.
+title: Tier-2 Qwen4 35B-A3B (SFT Study & Stock Serving Guide)
+sidebar_label: Qwen4 35B-A3B (Tier-2 Study)
+description: Why AILANG 35B-A3B SFT weights were parked after three rounds (v1, v2, v3) trailed stock qwen4:35b-a3b (87.5%, 2,270 ELO), how to serve stock qwen4:35b-a3b at 84.6-104.1 tok/s on Apple Silicon, and promising next directions.
 ---
 
-# AILANG 35B-A3B (`v1.0.0`)
+# Tier-2 `Qwen4 35B-A3B` — SFT Study & Stock Serving Guide
 
-:::info Status: In Final Evaluation (Publishing Soon)
-Training (`288/288` steps on Corpus v2), BF16 merge, `Q4_K_M` GGUF quantization, and Gate-4 local smoke checks (`3/3 PASS`) are complete. **Frozen Held-Out 24 Motoko evaluation and Agent ELO scoring are running now.** Public weights on Ollama Hub (`marked/ailang-qwen4-35b-a3b`) and Hugging Face (`Sunholo/ailang-qwen4-35b-a3b`) will publish as soon as the quality gates clear.
+:::warning SFT Weights Parked (`2026-12-22`, `D-FT-29`) — Use Stock `qwen4:35b-a3b`
+We only publish fine-tuned weights when they beat the untrained base model on our frozen zero-leak Held-Out 24 suite (`D-FT-K`). Across three complete BF16 LoRA SFT rounds (`v1` `13/24`, `v2` `15/24`, and `v3` `16/24`), **untrained stock `qwen4:35b-a3b` (`Q4_K_M`) outperformed every SFT checkpoint — scoring `21/24` (`87.5%`) under both the `31k` full prompt (`2,270` Agent ELO, `35.8m` suite) and the `2k` compact prompt (`1,945` ELO, `12/12` Core)**.
+
+Accordingly, no `AILANG 35B-A3B` fine-tuned weights are published. On `32 GB+` workstations, run official **`qwen4:35b-a3b`** directly via Ollama (`>= 0.40.21` on internal NVMe SSD), and see the **[full 3-Round SFT Post-Mortem & Promising Next Directions →](/docs/finetuning/qwen4-35b-a3b)**.
 :::
 
-**AILANG 35B-A3B** is an Apache 2.0 open-weight fine-tune of **Qwen4 35B-A3B** — a sparse Mixture-of-Experts model with **35B total parameters, ~3B active parameters per token**, hybrid `GatedDeltaNet` linear attention (`30/40` layers), and a `20.5B` per-layer embedding (PLE) table that lazy-`mmap`s from NVMe.
-
-Because each generated token activates only ~3B parameters, **AILANG 35B-A3B decodes `2.5×` faster than dense AILANG 12B** on Apple Silicon while carrying significantly greater algorithmic and multi-file editing capacity.
+**Qwen4 35B-A3B** is an Apache 2.0 sparse Mixture-of-Experts model with **35B total parameters, ~3B active parameters per token**, hybrid `GatedDeltaNet` linear attention (`30/40` layers), and a `20.5B` Per-Layer N-gram Embedding (PLE) table that lazy-`mmap`s from NVMe.
 
 ---
 
-## Measured Local Performance (Apple Silicon M4 Max, `Q4_K_M`)
+## Measured Local Performance (Apple Silicon M4 Max, Stock `qwen4:35b-a3b` `Q4_K_M`)
 
 | Metric | Measured Value | Notes |
 |---|---|---|
+| **Held-Out 24 (Motoko Agent, `31k` prompt)** | **`21/24` (`87.5%`) · `2,270` ELO** | `11/12` Core, `10/12` Stretch, `47.0s` median (`5.0` turns), `35.8m` suite |
+| **Held-Out 24 (Motoko Agent, `2k` `ft-compact-v1`)** | **`21/24` (`87.5%`) · `1,945` ELO** | **`12/12` (`100%`) Core**, `9/12` Stretch via runtime `ailang docs` lookup |
 | **Single-stream decode** | **`84.6 tok/s`** | `2.5×` faster than dense AILANG 12B (`33.5 tok/s` `mxfp8`) |
-| **Prompt prefill (internal NVMe)** | **`998 – 1,150 tok/s`** | Hybrid DeltaNet + NVMe `mmap` (`73.6×` faster than USB HDD!) |
-| **4-stream parallel aggregate** | **`~139 tok/s`** | `OLLAMA_NUM_PARALLEL=4`, `4/4` clean modules in `6.67s` |
-| **Active GPU VRAM (`ollama ps`)** | **`21 GB` (`100% GPU`)** | `33.08 GiB` `Q4_K_M` GGUF (`13.4 GiB` PLE lazy-`mmap`s on demand) |
-| **Context window** | **`32,768` tokens** | `q8_0` KV cache + Flash Attention (`ft-compact-v1` `2k` prompt) |
-| **Recommended hardware** | **`32 GB+` Apple Silicon / `24 GB+` GPU** | Store the GGUF on **internal NVMe SSD** (not slow USB) for full PLE prefill speed |
+| **4-stream parallel (`4 × 128k` ctx)** | **`104.1 tok/s` aggregate** | `OLLAMA_NUM_PARALLEL=4`, `OLLAMA_CONTEXT_LENGTH=131072` |
+| **Prompt prefill (internal NVMe)** | **`998 – 1,150 tok/s`** | `3.8 ms` prefix cache reuse (`73.6×` faster than USB storage) |
+| **Active GPU VRAM (`ollama ps`)** | **`21 – 23 GB` (`100% GPU`)** | Even across `4 × 128k` streams (`30/40` `GatedDeltaNet` layers are `O(1)` state) |
 
-:::tip Keep the GGUF on NVMe SSD
-Qwen4's `13.4 GiB` per-layer embedding table (`per_layer_token_embd.weight`) is lazy-`mmap`ped directly from disk per token. Storing the GGUF on an internal NVMe SSD delivers **`998–1,150 tok/s`** prefill and ~11s cold loads; serving it off a slow USB drive causes random page-fault stalls (`13.6 tok/s`).
+:::tip Keep `OLLAMA_MODELS` on Internal NVMe SSD
+Qwen4's `13.4 GiB` quantized PLE table (`per_layer_token_embd.weight`) is lazy-`mmap`ped directly from disk per token. Storing Ollama's blobs on an internal NVMe SSD delivers **`998–1,150 tok/s`** prefill; serving off an external USB drive causes page-fault stalls (`13.6 tok/s`).
 :::
 
 ---
 
-## What It Is Built For
-
-- **Fast local agentic coding (`Motoko`, `pi`, `OpenCode`):** Sub-30-second end-to-end Read → Edit → `ailang docs` → `ailang run` loops on Core benchmarks (`merge_sort` verified in `26.7s`, `tree_transformation_pipeline` in `18.8s`, `contract_bst_validate` in `21.8s`).
-- **Harder algorithmic & Stretch tasks:** Trained on **Corpus v2** (`2,301` leak-free episodes) including deeper multi-turn repairs, Z3 contract verification, and compiler-verified solutions.
-- **Multi-package repository editing & swarm workers:** Unlike Corpus v1 (which was nearly 100% greenfield single-file tasks), Corpus v2 adds multi-package `ReadFile → EditFile → ailang pkg checkpoint` episodes designed to make local workers reliable inside real multi-package AILANG workspaces.
-- **High-throughput parallel serving:** `~139 tok/s` aggregate across 4 concurrent slots while leaving room on `64–128 GB` Macs for other services.
-
----
-
-## Release Gate Checklist
-
-| Gate | Status | Details |
-|---|---|---|
-| **Corpus v2 Zero-Leak Audit** | **PASS** | `2,301` train / `130` valid episodes, `0` held-out overlap |
-| **BF16 LoRA Training (`r=32, α=64`)** | **PASS** | `288/288` steps (`1.0` epoch), monotonic `eval_loss`: `0.6660 → 0.6378 → 0.6347` |
-| **Q4_K_M GGUF + Tokenizer Patch** | **PASS** | `33.08 GiB` GGUF, `0` vocab mismatches across `248,077` tokens, full BPE merges + Jinja chat template |
-| **Gate-4 Local Smoke Suite (`3/3`)** | **PASS** | Greedy Z3 contract loop-free (`84.6 tok/s`), native XML tool calls (`1,150 tok/s` prefill), 4-stream parallel stability |
-| **Frozen Held-Out 24 Motoko & Agent ELO** | **Running** | `12` Core + `12` Stretch on `ft-compact-v1` (`32k` ctx, `v1.0.2` stdlib parity) |
-| **Public Release (Ollama & Hugging Face)** | **Queued** | `marked/ailang-qwen4-35b-a3b` & `Sunholo/ailang-qwen4-35b-a3b` (requires Ollama `>= 0.40.21` or `llama.cpp`) |
-
----
-
-## Planned Distribution (Upon Gate Pass)
+## Running Stock `qwen4:35b-a3b` Locally for AILANG
 
 ```bash
 # Requires Ollama >= 0.40.21 (qwen4exp architecture support)
-ollama run marked/ailang-qwen4-35b-a3b
+ollama pull qwen4:35b-a3b
+
+# Recommended serving flags on 32–128 GB Apple Silicon (NVMe SSD):
+OLLAMA_NUM_PARALLEL=4 \
+OLLAMA_CONTEXT_LENGTH=131072 \
+OLLAMA_FLASH_ATTENTION=1 \
+OLLAMA_KV_CACHE_TYPE=q8_0 \
+ollama serve
 ```
 
-- **Ollama Hub (planned):** `marked/ailang-qwen4-35b-a3b` (`:latest`, `:v1.0.0`, `:q4_k_m`)
-- **Hugging Face (planned):** `Sunholo/ailang-qwen4-35b-a3b` (patched `Q4_K_M` GGUF + BF16 LoRA `adapter/` + `ft-compact-v1.md` + eval metrics)
-- **Full Engineering Log:** [Qwen4 35B-A3B Cloud Training & GGUF Chapter →](/docs/finetuning/qwen4-35b-a3b)
+Because `Qwen4-35B-A3B`'s `GatedDeltaNet` layers keep `4 × 128k` parallel streams inside **`23 GB` VRAM** and reuse a cached system prefix in **`3.8 ms`**, pass `ailang prompt` (or `ailang prompt --version ft-mid-v1`) directly in your agent harness rather than compressing stdlib signatures into LoRA weights.
+
+---
+
+## Summary of the 3-Round Fine-Tuning Study (`v1 → v2 → v3`)
+
+| Arm (`Q4_K_M`, `:11439`, `128k` ctx) | Prompt | Held-Out 24 | Core | Stretch | Agent ELO | Key Lesson |
+|---|---|---:|---:|---:|---:|---|
+| **Stock `qwen4:35b-a3b` (Untrained)** | Full `31k` | **`21/24` (`87.5%`)** | `11/12` | **`10/12`** | **`2,270`** | Fastest (`35.8m` suite, `5.0` turns, `138.6k` out tok) |
+| **Stock `qwen4:35b-a3b` (Untrained)** | Compact `2k` | **`21/24` (`87.5%`)** | **`12/12`** | `9/12` | **`1,945`** | Proactively calls `ReadFile` + `ailang docs` on Step 0 |
+| `AILANG 35B-A3B v1` (`Corpus v2`, `1.0` ep) | Compact `2k` | `13/24` (`54.2%`) | `8/12` | `5/12` | `1,415` | Forced `<think>` on trivial steps (`loss 0.826` start) |
+| `AILANG 35B-A3B v2` (`Corpus v2.1`, `2.0` ep) | Compact `2k` | `15/24` (`62.5%`) | `9/12` | `6/12` | `1,536` | `59.3%` Gemma-4 `1,540`-ELO teacher drag + `1.9×` token bloat |
+| `AILANG 35B-A3B v3` (`Corpus v3`, `1.25` ep) | Compact `2k` | `16/24` (`66.7%`) | `8/12` | `8/12` | `1,595` | 100%-Qwen4 adaptive `<think></think>` solved `parse_prec_climb` + `cp_60197`, but `31k→2k` distillation erased Step-0 `ailang docs` discovery |
+
+- **[Read the Full Tier-2 Post-Mortem & Promising Next Directions (Verifiable RL / `GRPO`) →](/docs/finetuning/qwen4-35b-a3b)**
+- **[Read Field Notes 38–41 →](/docs/finetuning/field-notes#39-run-the-stage-0-local-22-base-control-before-booting-a-cloud-gpu--and-never-train-a-2270-elo-base-on-a-1540-elo-foreign-familys-traces-preflight_gatepy)**
