@@ -65,7 +65,7 @@ Use `ailang mission list` and `ailang mission doctor` to inspect the registry an
 World works in `sunholo-data/ailang-world`, but its installed plist runs the shared driver in
 `sunholo-data/ailang` through the origin/dev pin (rechecked 2026-11-03). A driver change ships to
 World like any other mission and needs no separate port. The de-fork is recorded in
-`internal/mission/golden_live_test.go:367`; `internal/mission/doctor.go:281` sets fork status from
+`internal/ops/mission/golden_live_test.go:367`; `internal/ops/mission/doctor.go:281` sets fork status from
 an explicit `driver` key. `missions/world.toml` has no such key, so doctor reports no fork.
 
 ## Gate 3 — Never edit a driver that is executing

@@ -306,7 +306,7 @@ was written to close, reached by following the rule.
 Historical local-path measurement: across **22 of 22** artifacts in `.ailang/state/mission-quorum/` (complete enumeration, not
 a sample; control — `has("synthesis")` = **22**): top-level `has("absent_reviewers")` = **0**, and
 `[.reviewers[] | select(has("verdict"))] | length` > 0 in **0**. The keys DO exist, one level down
-— `Synthesis.AbsentReviewers` at `internal/mission/quorum/quorum.go:51` and the reviewer verdict
+— `Synthesis.AbsentReviewers` at `internal/ops/mission/quorum/quorum.go:51` and the reviewer verdict
 under `.result`, the reviewer object's keys being `cost_usd, landed, model, present, result,
 tokens_in, tokens_out`. **This CORRECTS instances 1 and 2**, which both concluded *"there is no
 `absent_reviewers` key at all"*: there is, it is populated correctly, and it is `.synthesis`-nested
@@ -328,7 +328,7 @@ JSON path), so a `null` proves the key is absent rather than that you spelled it
 three syntheses reading `proceed` with zero model reviewers present
 (`m-check-strict-fallbacks-2026-07-17T07-58-22Z`, `m-gemini-evaluator-diff-bridge-2026-07-16T23-03-39Z`,
 `m-gemini-exec-project-plumbing-2026-07-16T17-44-15Z`), even though the absent reviewers had said
-reject in the retained raw text. `synthesize` in `internal/mission/quorum/quorum.go` now counts
+reject in the retained raw text. `synthesize` in `internal/ops/mission/quorum/quorum.go` now counts
 present EXTERNAL reviewers only: the controller's `--controller-verdict` cannot satisfy the guard,
 and zero external verdicts blocks. A salvaged reviewer is never counted as present: a recovered
 reject still vetoes, while a recovered pass contributes no signal. Read `.synthesis.absent_reviewers` before routing, and
