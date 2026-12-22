@@ -79,10 +79,7 @@ func (e *CoreEvaluator) evalCoreApp(app *core.App, tail bool) (retVal Value, err
 			firstArgs := args[:len(fn.Params)]
 			restArgs := args[len(fn.Params):]
 
-			newEnv := fn.Env.NewChildEnvironment()
-			for i, param := range fn.Params {
-				newEnv.Set(param, firstArgs[i])
-			}
+			newEnv := fn.Env.newChildWithParams(fn.Params, firstArgs)
 
 			oldEnv := e.env
 			e.env = newEnv
@@ -573,10 +570,7 @@ func (e *CoreEvaluator) applyFunction(fn *FunctionValue, args []Value) (Value, e
 		firstArgs := args[:len(fn.Params)]
 		restArgs := args[len(fn.Params):]
 
-		newEnv := fn.Env.NewChildEnvironment()
-		for i, param := range fn.Params {
-			newEnv.Set(param, firstArgs[i])
-		}
+		newEnv := fn.Env.newChildWithParams(fn.Params, firstArgs)
 
 		oldEnv := e.env
 		e.env = newEnv
@@ -604,10 +598,7 @@ func (e *CoreEvaluator) applyFunction(fn *FunctionValue, args []Value) (Value, e
 	}
 
 	// Exact match — evaluate directly
-	newEnv := fn.Env.NewChildEnvironment()
-	for i, param := range fn.Params {
-		newEnv.Set(param, args[i])
-	}
+	newEnv := fn.Env.newChildWithParams(fn.Params, args)
 
 	oldEnv := e.env
 	e.env = newEnv

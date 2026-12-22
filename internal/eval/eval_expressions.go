@@ -271,12 +271,35 @@ func (e *CoreEvaluator) buildClosure(lam *core.Lambda, env *Environment) (*Funct
 	}
 
 	// M-CAPABILITY-BUDGETS: Extract effect budgets from type info if available.
+	// Cache extracted metadata per non-zero lambda NodeID to avoid re-allocating
+	// budget maps on repeated closure creation inside loops.
 	if e.coreTypeInfo != nil {
+		if lam.NodeID != 0 {
+			if meta, cached := e.closureMetaCache[lam.NodeID]; cached {
+				fn.EffectBudgets = meta.budgets
+				fn.EffectMinBudgets = meta.minBudgets
+				fn.EffectRandMode = meta.randMode
+				fn.EffectNetScope = meta.netScope
+				return fn, nil
+			}
+		}
 		if t, ok := e.coreTypeInfo[lam.NodeID]; ok {
-			fn.EffectBudgets = extractEffectBudgets(t)
-			fn.EffectMinBudgets = extractEffectMinBudgets(t) // M-DX25 M4
-			fn.EffectRandMode = extractRandMode(t)           // M-EFFECT-REPLAY-CONTRACTS
-			fn.EffectNetScope = extractNetScope(t)           // M-NET-SCOPE-PUBLIC
+			meta := closureMeta{
+				budgets:    extractEffectBudgets(t),
+				minBudgets: extractEffectMinBudgets(t), // M-DX25 M4
+				randMode:   extractRandMode(t),         // M-EFFECT-REPLAY-CONTRACTS
+				netScope:   extractNetScope(t),         // M-NET-SCOPE-PUBLIC
+			}
+			if lam.NodeID != 0 {
+				if e.closureMetaCache == nil {
+					e.closureMetaCache = make(map[uint64]closureMeta)
+				}
+				e.closureMetaCache[lam.NodeID] = meta
+			}
+			fn.EffectBudgets = meta.budgets
+			fn.EffectMinBudgets = meta.minBudgets
+			fn.EffectRandMode = meta.randMode
+			fn.EffectNetScope = meta.netScope
 		}
 	}
 
@@ -330,7 +353,7 @@ func extractEffectBudgets(t types.Type) map[string]int {
 		return nil
 	}
 
-	budgets := make(map[string]int)
+	budgets := make(map[string]int, len(fn.EffectRow.Budgets))
 	for effect, limitPtr := range fn.EffectRow.Budgets {
 		if limitPtr != nil {
 			budgets[effect] = *limitPtr
@@ -358,7 +381,7 @@ func extractEffectMinBudgets(t types.Type) map[string]int {
 		return nil
 	}
 
-	minBudgets := make(map[string]int)
+	minBudgets := make(map[string]int, len(fn.EffectRow.MinBudgets))
 	for effect, minPtr := range fn.EffectRow.MinBudgets {
 		if minPtr != nil {
 			minBudgets[effect] = *minPtr
@@ -381,8 +404,7 @@ func (e *CoreEvaluator) evalCoreLet(let *core.Let, tail bool) (Value, error) {
 	}
 
 	// Create new environment with binding
-	newEnv := e.env.NewChildEnvironment()
-	newEnv.Set(let.Name, val)
+	newEnv := e.env.Extend(let.Name, val)
 
 	// Evaluate body in new environment
 	oldEnv := e.env
@@ -398,11 +420,17 @@ func (e *CoreEvaluator) evalCoreLet(let *core.Let, tail bool) (Value, error) {
 func (e *CoreEvaluator) evalCoreLetRec(letrec *core.LetRec, tail bool) (Value, error) {
 	// Phase 1: Pre-allocate indirection cells and extend environment
 	recEnv := e.env.NewChildEnvironment()
-	cells := make(map[string]*RefCell, len(letrec.Bindings))
+	var cellBuf [envInlineCap]*RefCell
+	var cells []*RefCell
+	if len(letrec.Bindings) <= len(cellBuf) {
+		cells = cellBuf[:len(letrec.Bindings)]
+	} else {
+		cells = make([]*RefCell, len(letrec.Bindings))
+	}
 
-	for _, binding := range letrec.Bindings {
+	for i, binding := range letrec.Bindings {
 		cell := &RefCell{} // Uninitialized cell
-		cells[binding.Name] = cell
+		cells[i] = cell
 		recEnv.Set(binding.Name, &IndirectValue{Cell: cell})
 	}
 
@@ -411,29 +439,29 @@ func (e *CoreEvaluator) evalCoreLetRec(letrec *core.LetRec, tail bool) (Value, e
 	e.env = recEnv
 	defer func() { e.env = oldEnv }()
 
-	for _, binding := range letrec.Bindings {
+	for i, binding := range letrec.Bindings {
 		// Optimize for lambda RHS: build closure immediately (safe, body executes later)
 		if lam, ok := isLambda(binding.Value); ok {
 			fv, err := e.buildClosure(lam, recEnv)
 			if err != nil {
 				return nil, err
 			}
-			cells[binding.Name].Val = fv
-			cells[binding.Name].Init = true
+			cells[i].Val = fv
+			cells[i].Init = true
 			continue
 		}
 
 		// Non-lambda RHS: strict evaluation
 		// Mark visiting to detect immediate cycles
-		cells[binding.Name].Visiting = true
+		cells[i].Visiting = true
 		val, err := e.evalCore(binding.Value)
-		cells[binding.Name].Visiting = false
+		cells[i].Visiting = false
 		if err != nil {
 			return nil, err
 		}
 
-		cells[binding.Name].Val = val
-		cells[binding.Name].Init = true
+		cells[i].Val = val
+		cells[i].Init = true
 	}
 
 	// Phase 2.5: Propagate bindings to parent environment, for a top-level
@@ -451,8 +479,8 @@ func (e *CoreEvaluator) evalCoreLetRec(letrec *core.LetRec, tail bool) (Value, e
 	// letrec isOdd = ...` made isEven call the later local isOdd, where the
 	// type checker and the bytecode VM both resolve the top-level one.
 	if letrec == e.declLetRec {
-		for _, binding := range letrec.Bindings {
-			cell := cells[binding.Name]
+		for i, binding := range letrec.Bindings {
+			cell := cells[i]
 			if cell.Init {
 				oldEnv.Set(binding.Name, cell.Val)
 			}
@@ -653,8 +681,7 @@ func (e *CoreEvaluator) evalCoreForall(fa *core.Forall) (Value, error) {
 	defer func() { e.env = oldEnv }()
 
 	for i := lo; i < hi; i++ {
-		childEnv := oldEnv.NewChildEnvironment()
-		childEnv.Set(fa.Var, &IntValue{Value: i})
+		childEnv := oldEnv.Extend(fa.Var, &IntValue{Value: i})
 		e.env = childEnv
 
 		bodyVal, err := e.evalCore(fa.Body)
