@@ -2678,6 +2678,17 @@
       }
     },
     {
+      "path": "runnable/map_from_list_with.ail",
+      "status": "working",
+      "tags": ["map", "std/map", "algorithms", "data-structures"],
+      "description": "Counting and grouping with std/map.fromListWith (one pass, combine(old, new) in list order).",
+      "modules": ["std/io", "std/list", "std/map", "std/string"],
+      "expected": {
+        "stdout": "counts: [(\"and\", 2), (\"bird\", 1), (\"cat\", 1), (\"dog\", 1), (\"the\", 3)]\nby length: [(3, [\"the\", \"cat\", \"and\", \"the\", \"dog\", \"and\", \"the\"]), (4, [\"bird\"])]\nbest score: [(\"ann\", 9), (\"bo\", 5)]\n",
+        "exit_code": 0
+      }
+    },
+    {
       "path": "runnable/mcp_tools.ail",
       "status": "broken",
       "tags": [
@@ -4623,11 +4634,11 @@
     }
   ],
   "statistics": {
-    "total": 348,
-    "working": 340,
+    "total": 349,
+    "working": 341,
     "aspirational": 4,
     "broken": 4,
-    "coverage": 0.9770114942528736,
+    "coverage": 0.9770773638968482,
     "experimental": 0
   },
   "milestones": {

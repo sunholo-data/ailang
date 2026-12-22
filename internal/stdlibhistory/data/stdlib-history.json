@@ -1,7 +1,7 @@
 {
   "schema": "ailang.stdlib-history/v1",
-  "generated_from": "v1.2.0",
-  "tag_count": 246,
+  "generated_from": "v1.4.0",
+  "tag_count": 248,
   "rows": [
     {
       "module": "std/ai",
@@ -13,7 +13,7 @@
       "module": "std/ai",
       "name": "AIStreamEvent",
       "kind": "type",
-      "introduced": "v1.2.0"
+      "introduced": "v1.3.0"
     },
     {
       "module": "std/ai",
@@ -49,7 +49,7 @@
       "module": "std/ai",
       "name": "ImagePayload",
       "kind": "type",
-      "introduced": "v1.2.0"
+      "introduced": "v1.3.0"
     },
     {
       "module": "std/ai",
@@ -73,7 +73,7 @@
       "module": "std/ai",
       "name": "ReasonDelta",
       "kind": "ctor",
-      "introduced": "v1.2.0"
+      "introduced": "v1.3.0"
     },
     {
       "module": "std/ai",
@@ -85,7 +85,7 @@
       "module": "std/ai",
       "name": "RecordedStreamWithUsage",
       "kind": "type",
-      "introduced": "v1.2.0"
+      "introduced": "v1.3.0"
     },
     {
       "module": "std/ai",
@@ -103,7 +103,7 @@
       "module": "std/ai",
       "name": "StepResultWithUsage",
       "kind": "type",
-      "introduced": "v1.2.0"
+      "introduced": "v1.3.0"
     },
     {
       "module": "std/ai",
@@ -115,7 +115,7 @@
       "module": "std/ai",
       "name": "TextDelta",
       "kind": "ctor",
-      "introduced": "v1.2.0"
+      "introduced": "v1.3.0"
     },
     {
       "module": "std/ai",
@@ -145,7 +145,7 @@
       "module": "std/ai",
       "name": "UsageDetail",
       "kind": "ctor",
-      "introduced": "v1.2.0"
+      "introduced": "v1.3.0"
     },
     {
       "module": "std/ai",
@@ -169,7 +169,7 @@
       "module": "std/ai",
       "name": "callImageBase64Result",
       "kind": "func",
-      "introduced": "v1.2.0"
+      "introduced": "v1.3.0"
     },
     {
       "module": "std/ai",
@@ -181,7 +181,7 @@
       "module": "std/ai",
       "name": "callImageBase64WithRefsResult",
       "kind": "func",
-      "introduced": "v1.2.0"
+      "introduced": "v1.3.0"
     },
     {
       "module": "std/ai",
@@ -289,13 +289,13 @@
       "module": "std/ai",
       "name": "stepWithStreamOptions",
       "kind": "func",
-      "introduced": "v1.2.0"
+      "introduced": "v1.3.0"
     },
     {
       "module": "std/ai",
       "name": "stepWithStreamOptionsRecorded",
       "kind": "func",
-      "introduced": "v1.2.0"
+      "introduced": "v1.3.0"
     },
     {
       "module": "std/ai",
@@ -307,7 +307,7 @@
       "module": "std/ai",
       "name": "stepWithUsage",
       "kind": "func",
-      "introduced": "v1.2.0"
+      "introduced": "v1.3.0"
     },
     {
       "module": "std/ai/streaming",
@@ -1175,7 +1175,7 @@
       "module": "std/embedding",
       "name": "EmbedError",
       "kind": "type",
-      "introduced": "v1.2.0"
+      "introduced": "v1.3.0"
     },
     {
       "module": "std/embedding",
@@ -1253,13 +1253,13 @@
       "module": "std/embedding",
       "name": "ollamaEmbedMediaResult",
       "kind": "func",
-      "introduced": "v1.2.0"
+      "introduced": "v1.3.0"
     },
     {
       "module": "std/embedding",
       "name": "ollamaEmbedResult",
       "kind": "func",
-      "introduced": "v1.2.0"
+      "introduced": "v1.3.0"
     },
     {
       "module": "std/embedding",
@@ -1950,43 +1950,43 @@
       "module": "std/jsonschema",
       "name": "Schema",
       "kind": "type",
-      "introduced": "v1.2.0"
+      "introduced": "v1.3.0"
     },
     {
       "module": "std/jsonschema",
       "name": "ValidationError",
       "kind": "type",
-      "introduced": "v1.2.0"
+      "introduced": "v1.3.0"
     },
     {
       "module": "std/jsonschema",
       "name": "compile",
       "kind": "pure",
-      "introduced": "v1.2.0"
+      "introduced": "v1.3.0"
     },
     {
       "module": "std/jsonschema",
       "name": "formatErrors",
       "kind": "pure",
-      "introduced": "v1.2.0"
+      "introduced": "v1.3.0"
     },
     {
       "module": "std/jsonschema",
       "name": "isValid",
       "kind": "pure",
-      "introduced": "v1.2.0"
+      "introduced": "v1.3.0"
     },
     {
       "module": "std/jsonschema",
       "name": "validate",
       "kind": "pure",
-      "introduced": "v1.2.0"
+      "introduced": "v1.3.0"
     },
     {
       "module": "std/jsonschema",
       "name": "validateCompiled",
       "kind": "pure",
-      "introduced": "v1.2.0"
+      "introduced": "v1.3.0"
     },
     {
       "module": "std/jwt",
@@ -2391,6 +2391,12 @@
       "name": "fromList",
       "kind": "pure",
       "introduced": "v0.10.1"
+    },
+    {
+      "module": "std/map",
+      "name": "fromListWith",
+      "kind": "pure",
+      "introduced": "v1.4.0"
     },
     {
       "module": "std/map",

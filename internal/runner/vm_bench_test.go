@@ -149,6 +149,10 @@ func BenchmarkVMLifeSparse(b *testing.B) {
 	benchVM(b, compileVMLife(b, "sparse", 20, vmLifeWant20))
 }
 
+func BenchmarkVMLifeSparseBulk(b *testing.B) {
+	benchVM(b, compileVMLife(b, "sparseBulk", 20, vmLifeWant20))
+}
+
 // TestVMBenchWorkloadsRunNatively keeps the benchmarks honest in the normal
 // test run: every workload compiles fully to the VM and returns its answer.
 func TestVMBenchWorkloadsRunNatively(t *testing.T) {
@@ -160,6 +164,7 @@ func TestVMBenchWorkloadsRunNatively(t *testing.T) {
 		compileVMLife(t, "packed", 2, vmLifeWant2),
 		compileVMLife(t, "sparse", 2, vmLifeWant2),
 		compileVMLife(t, "sparse", 20, vmLifeWant20),
+		compileVMLife(t, "sparseBulk", 20, vmLifeWant20),
 		compileVMLife(t, "packed", 20, vmLifeWant20),
 	} {
 		w.run(t)

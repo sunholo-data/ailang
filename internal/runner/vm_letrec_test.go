@@ -12,6 +12,16 @@ import (
 // (fallback allowed) or `--strict-bytecode` (fallback is an error).
 func runOnEngine(t *testing.T, file, source, engine string) string {
 	t.Helper()
+	out, err := tryOnEngine(t, file, source, engine)
+	if err != nil {
+		t.Fatalf("%s: %v", engine, err)
+	}
+	return out
+}
+
+// tryOnEngine is runOnEngine for programs that are expected to fail.
+func tryOnEngine(t *testing.T, file, source, engine string) (string, error) {
+	t.Helper()
 	var out bytes.Buffer
 	rt, res := terminalFixtureRuntime(t, file, source, strings.NewReader(""), &out)
 	params := ModuleExecParams{
@@ -20,10 +30,8 @@ func runOnEngine(t *testing.T, file, source, engine string) string {
 		BytecodeMode:   engine != "eval",
 		StrictBytecode: engine == "strict",
 	}
-	if err := ExecuteModuleEntrypoint(rt, params); err != nil {
-		t.Fatalf("%s: %v", engine, err)
-	}
-	return out.String()
+	err := ExecuteModuleEntrypoint(rt, params)
+	return out.String(), err
 }
 
 var allEngines = []string{"eval", "bytecode", "strict"}

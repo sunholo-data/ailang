@@ -170,5 +170,6 @@ var HOFBuiltinNames = []string{
 	"__list_findIndex",
 	"__list_foldr",
 	"__list_mapAccumL",
-	"__array_accumulate", // M-PERSISTENT-COLLECTIONS 1c
+	"__array_accumulate",   // M-PERSISTENT-COLLECTIONS 1c
+	"__map_from_list_with", // M-MAP-FROM-LIST-WITH
 }

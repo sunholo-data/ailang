@@ -55,3 +55,39 @@ func builtinMapValues(args []bytecode.Value) (bytecode.Value, error) {
 func builtinMapToList(args []bytecode.Value) (bytecode.Value, error) {
 	return mapProjection("map_to_list", args, func(e bytecode.MapEntry) bytecode.Value { return bytecode.NewTuple([]bytecode.Value{e.Key, e.Value}) })
 }
+
+// hofBuiltinMapFromListWith implements __map_from_list_with:
+// ((v, v) -> v, [(k, v)]) -> Map[k, v]. A repeated key keeps combine(old, new),
+// called in list order. Mirrors the evaluator's _map_from_list_with.
+func hofBuiltinMapFromListWith(caller ClosureCaller, args []bytecode.Value) (bytecode.Value, error) {
+	var argv callArgs // one buffer for every callback (#1501)
+	if err := arity("map_from_list_with", args, 2); err != nil {
+		return bytecode.Value{}, err
+	}
+	pairs, err := listArg("map_from_list_with", args, 1)
+	if err != nil {
+		return bytecode.Value{}, err
+	}
+	entries := make(map[string]bytecode.MapEntry)
+	for i, e := range pairs {
+		if e.Tag != bytecode.TagTuple || len(e.AsTuple()) != 2 {
+			return bytecode.Value{}, fmt.Errorf("map_from_list_with: element %d is not a 2-tuple, got %s", i, e.Tag)
+		}
+		pair := e.AsTuple()
+		k, err := bytecode.MapKey(pair[0])
+		if err != nil {
+			return bytecode.Value{}, fmt.Errorf("map_from_list_with: element %d: %w", i, err)
+		}
+		entry, seen := entries[k]
+		if !seen {
+			entries[k] = bytecode.MapEntry{Key: pair[0], Value: pair[1]}
+			continue
+		}
+		entry.Value, err = caller.CallClosure(args[0], argv.of2(entry.Value, pair[1]))
+		if err != nil {
+			return bytecode.Value{}, fmt.Errorf("map_from_list_with: combine failed at element %d: %w", i, err)
+		}
+		entries[k] = entry
+	}
+	return bytecode.NewMap(entries), nil
+}

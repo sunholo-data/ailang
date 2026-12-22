@@ -103,3 +103,25 @@ export func sparse(n: int) -> int {
   let live = runSparse(L.filter(\i. A.get(start, i) == 1, L.range(0, 3600)), n);
   hash(A.toList(pack(A.updateMany(A.make(3600, 0), L.map(\i. (i, 1), live)), 60, 60)))
 }
+
+-- The same engine counting with fromListWith instead of lookup and insert.
+pure func around(w: int, h: int, i: int) -> [(int, int)] {
+  let x = i % w;
+  let y = i / w;
+  let l = wrap(x - 1, w);
+  let r = wrap(x + 1, w);
+  let u = wrap(y - 1, h) * w;
+  let d = wrap(y + 1, h) * w;
+  [(u + l, 1), (u + x, 1), (u + r, 1), (y * w + l, 1), (y * w + r, 1), (d + l, 1), (d + x, 1), (d + r, 1)]
+}
+pure func stepSparseBulk(live: [int], w: int, h: int) -> [int] {
+  let alive = M.fromList(L.map(\i. (i, true), live));
+  let counts = M.fromListWith(\a b. a + b, L.flatMap(\i. around(w, h, i), live));
+  L.map(\p. match p { (i, _) => i }, L.filter(\p. match p { (i, n) => n == 3 || (n == 2 && M.member(alive, i)) }, M.toList(counts)))
+}
+pure func runSparseBulk(live: [int], n: int) -> [int] = if n == 0 then live else runSparseBulk(stepSparseBulk(live, 60, 60), n - 1)
+export func sparseBulk(n: int) -> int {
+  let start = A.fromList(soup(3600));
+  let live = runSparseBulk(L.filter(\i. A.get(start, i) == 1, L.range(0, 3600)), n);
+  hash(A.toList(pack(A.updateMany(A.make(3600, 0), L.map(\i. (i, 1), live)), 60, 60)))
+}

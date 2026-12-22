@@ -1,0 +1,22 @@
+-- Counting and grouping with std/map.fromListWith: one pass, no lookup-then-insert.
+-- A repeated key keeps combine(old, new), called in list order.
+module examples/runnable/map_from_list_with
+import std/io (println)
+import std/list (map)
+import std/map as M
+import std/map (Map)
+import std/string (length, split)
+
+pure func wordCounts(text: string) -> Map[string, int] = M.fromListWith(\a b. a + b, map(\w. (w, 1), split(text, " ")))
+
+-- Old value first, so words stay in the order they appear.
+pure func byLength(words: [string]) -> Map[int, [string]] =
+  M.fromListWith(\seen new. seen ++ new, map(\w. (length(w), [w]), words))
+
+export func main() -> () ! {IO} {
+  let text = "the cat and the dog and the bird"
+  println("counts: ${show(M.toList(wordCounts(text)))}")
+  println("by length: ${show(M.toList(byLength(split(text, " "))))}")
+  let best = M.fromListWith(\a b. if b > a then b else a, [("ann", 3), ("bo", 5), ("ann", 9)])
+  println("best score: ${show(M.toList(best))}")
+}

@@ -1,32 +1,34 @@
--- std/map - Hash maps with O(1) lookup
+-- std/map - Immutable maps
 --
--- Maps provide O(1) key-value lookup backed by Go hashmaps.
+-- Maps are balanced trees that share structure: an insert copies only the path
+-- to its key, so old versions stay valid and cheap.
 -- Keys: int, string, bool, float (not NaN), unit, and tuples, records and
 -- ADT constructors of those. Any other key (a function, a list) is a runtime
 -- error on every operation, including lookup and member.
 -- All operations are pure and return new maps (immutable).
 --
--- USAGE PATTERN: Build once with fromList, then many lookups.
--- Avoid repeated insert() in loops — use fromList for bulk construction.
+-- USAGE PATTERN: build from a list with fromList, or with fromListWith to count
+-- or group. Both allocate much less than inserting in a loop.
 
 module std/map
 import std/option (Option, Some, None)
 
--- INDEXING: Keys are hashed internally via canonical encoding (not String())
--- IMMUTABILITY: All operations return new maps (copy-on-write)
+-- INDEXING: Keys are ordered by a canonical encoding (not String())
+-- IMMUTABILITY: All operations return new maps
 --
 -- COST MODEL:
 --   empty()          O(1)       - creates empty map
---   insert(m, k, v)  O(n)       - copy-on-write (immutable semantics)
---   lookup(m, k)     O(1)       - hash lookup, returns Option[v]
---   member(m, k)     O(1)       - key existence check
---   remove(m, k)     O(n)       - copy-on-write (immutable semantics)
+--   insert(m, k, v)  O(log n)   - copies the path to the key
+--   lookup(m, k)     O(log n)   - returns Option[v]
+--   member(m, k)     O(log n)   - key existence check
+--   remove(m, k)     O(log n)   - copies the path to the key
 --   size(m)          O(1)       - stored metadata
---   keys(m)          O(n log n) - sorted for determinism (A1)
---   values(m)        O(n log n) - sorted by key for determinism
---   fromList(pairs)  O(n)       - bulk construction (mutable internally)
---   toList(m)        O(n log n) - sorted pairs for determinism
---   update(m,k,d,f)  O(n)       - lookup + copy-on-write insert
+--   keys(m)          O(n)       - sorted for determinism (A1)
+--   values(m)        O(n)       - sorted by key for determinism
+--   fromList(pairs)  O(n log n) - bulk construction; the last value for a key wins
+--   fromListWith(f, pairs)  O(n log n) - same, but combines values of repeated keys
+--   toList(m)        O(n)       - sorted pairs for determinism
+--   update(m,k,d,f)  O(log n)   - lookup + insert
 --   mapValues(f, m)  O(n log n) - bulk transform via toList + fromList
 --   filter(p, m)     O(n log n) - bulk filter via toList + fromList
 -- ============================================================================
@@ -36,19 +38,19 @@ export pure func empty[k, v]() -> Map[k, v] {
   _map_empty()
 }
 
--- Insert key-value pair, returning NEW map. O(n) copy-on-write.
+-- Insert key-value pair, returning NEW map. O(log n).
 -- Original map is unchanged (immutable semantics).
 -- TIP: For bulk building, prefer fromList over repeated insert.
 export pure func insert[k, v](m: Map[k, v], key: k, val: v) -> Map[k, v] {
   _map_insert(m, key, val)
 }
 
--- Look up key, returning Some(value) if found, None otherwise. O(1).
+-- Look up key, returning Some(value) if found, None otherwise. O(log n).
 export pure func lookup[k, v](m: Map[k, v], key: k) -> Option[v] {
   _map_lookup(m, key)
 }
 
--- Look up key, returning default if not found. O(1).
+-- Look up key, returning default if not found. O(log n).
 export pure func getOrElse[k, v](m: Map[k, v], key: k, default: v) -> v {
   match _map_lookup(m, key) {
     Some(v) => v,
@@ -56,12 +58,12 @@ export pure func getOrElse[k, v](m: Map[k, v], key: k, default: v) -> v {
   }
 }
 
--- Check if key exists in map. O(1).
+-- Check if key exists in map. O(log n).
 export pure func member[k, v](m: Map[k, v], key: k) -> bool {
   _map_member(m, key)
 }
 
--- Remove key from map, returning NEW map. O(n) copy-on-write.
+-- Remove key from map, returning NEW map. O(log n).
 export pure func remove[k, v](m: Map[k, v], key: k) -> Map[k, v] {
   _map_remove(m, key)
 }
@@ -71,28 +73,36 @@ export pure func size[k, v](m: Map[k, v]) -> int {
   _map_size(m)
 }
 
--- Get all keys as sorted list (deterministic, A1). O(n log n).
+-- Get all keys as sorted list (deterministic, A1). O(n).
 export pure func keys[k, v](m: Map[k, v]) -> [k] {
   _map_keys(m)
 }
 
--- Get all values as list sorted by key (deterministic, A1). O(n log n).
+-- Get all values as list sorted by key (deterministic, A1). O(n).
 export pure func values[k, v](m: Map[k, v]) -> [v] {
   _map_values(m)
 }
 
--- Build map from list of (key, value) tuples. O(n).
--- This is the intended bulk construction path.
+-- Build map from list of (key, value) tuples. O(n log n).
+-- If a key repeats, its last value wins; see fromListWith to combine them.
 export pure func fromList[k, v](pairs: [(k, v)]) -> Map[k, v] {
   _map_from_list(pairs)
 }
 
--- Convert map to sorted list of (key, value) tuples (deterministic, A1). O(n log n).
+-- Build map from list of (key, value) tuples, combining values of repeated keys.
+-- combine(old, new) is called in list order: count with \a b. a + b over (x, 1)
+-- pairs, or group with \a b. a ++ b over (key, [x]) pairs, which keeps the list's
+-- order. The old value comes first (Haskell's fromListWith passes the new one first).
+export pure func fromListWith[k, v](combine: (v, v) -> v, pairs: [(k, v)]) -> Map[k, v] {
+  _map_from_list_with(combine, pairs)
+}
+
+-- Convert map to sorted list of (key, value) tuples (deterministic, A1). O(n).
 export pure func toList[k, v](m: Map[k, v]) -> [(k, v)] {
   _map_to_list(m)
 }
 
--- Update key in map with f(existing) if present, or insert default if absent. O(n) copy-on-write.
+-- Update key in map with f(existing) if present, or insert default if absent. O(log n).
 export pure func update[k, v](m: Map[k, v], key: k, default: v, f: v -> v) -> Map[k, v] {
   match _map_lookup(m, key) {
     Some(v) => _map_insert(m, key, f(v)),

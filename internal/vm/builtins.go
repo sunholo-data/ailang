@@ -63,6 +63,7 @@ var HOFBuiltinTable = []HOFBuiltinFunc{
 	hofBuiltinListFoldr,        // __list_foldr
 	hofBuiltinListMapAccumL,    // __list_mapAccumL (#1501)
 	hofBuiltinArrayAccumulate,  // __array_accumulate (M-PERSISTENT-COLLECTIONS 1c)
+	hofBuiltinMapFromListWith,  // __map_from_list_with (M-MAP-FROM-LIST-WITH)
 }
 
 // BuiltinTable is the VM-side dispatch table for OpBuiltinCall. The order
