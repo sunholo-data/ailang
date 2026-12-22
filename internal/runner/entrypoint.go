@@ -5,6 +5,7 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/sunholo-data/ailang/internal/eval"
 	"github.com/sunholo-data/ailang/internal/iface"
@@ -36,6 +37,29 @@ type ModuleExecParams struct {
 	StrictBytecode bool
 	Quiet          bool
 	PipelineResult *pipeline.Result
+	bytecodeWarns  *bytecodeWarnDeduper
+}
+
+type bytecodeWarnDeduper struct {
+	mu   sync.Mutex
+	seen map[string]bool
+}
+
+func newBytecodeWarnDeduper() *bytecodeWarnDeduper {
+	return &bytecodeWarnDeduper{seen: make(map[string]bool)}
+}
+
+func (p ModuleExecParams) shouldEmitBytecodeWarn(msg string) bool {
+	if p.bytecodeWarns == nil {
+		return true
+	}
+	p.bytecodeWarns.mu.Lock()
+	defer p.bytecodeWarns.mu.Unlock()
+	if p.bytecodeWarns.seen[msg] {
+		return false
+	}
+	p.bytecodeWarns.seen[msg] = true
+	return true
 }
 
 // ExecuteModuleEntrypoint loads a module, resolves the entrypoint, and executes it.
@@ -154,7 +178,10 @@ func ExecuteModuleEntrypoint(rt *runtime.ModuleRuntime, params ModuleExecParams)
 		}
 		// Not gated on --quiet (run's default): a fallback is a warning, not
 		// a progress line, and a silent one hides lost VM coverage.
-		fmt.Fprintf(os.Stderr, "%s bytecode path unavailable (%v); falling back to evaluator\n", yellow("⚠"), vmErr)
+		msg := fmt.Sprintf("%s bytecode path unavailable (%v); falling back to evaluator\n", yellow("⚠"), vmErr)
+		if params.shouldEmitBytecodeWarn(msg) {
+			fmt.Fprint(os.Stderr, msg)
+		}
 		// Fall through to evaluator path below.
 	}
 

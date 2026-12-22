@@ -29,4 +29,8 @@ var EffectBuiltinNames = []string{
 	"__fs_rename", "__fs_renameResult",
 	"__fs_readFileResult", "__fs_writeFileResult",
 	"__process_timeout_ns",
+	// std/zip FS-effect builtins: append-only, indices 51..55.
+	// Excludes _zip_xml_scanFold and _zip_xml_scanFoldStep (require FnCallerN).
+	"__zip_listEntries", "__zip_readEntry", "__zip_readEntryBytes",
+	"__zip_createArchive", "__zip_createArchiveWithBytes",
 }
