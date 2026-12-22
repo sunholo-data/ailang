@@ -145,7 +145,14 @@ RUN cd /opt/motoko_agent \
     && test -s src/core/.ailang/cache/compile/modules/src__core__session/coretypeinfo.gob \
     && rm -f /tmp/motoko-warm.log \
     && chmod -R a+rX /opt/motoko_agent \
-    && su ailang -s /bin/sh -c 'cd /opt/motoko_agent && ailang check src/core/supervisor.ail > /tmp/motoko-ro-check.log 2>&1' \
+    && if [ "$(ailang --version | awk '/^Commit:/{print $2}')" != "dev" ]; then \
+         cp /usr/local/bin/ailang /tmp/ailang-new-inode && chmod 755 /tmp/ailang-new-inode \
+         && su ailang -s /bin/sh -c 'cd /opt/motoko_agent && /tmp/ailang-new-inode check src/core/supervisor.ail > /tmp/motoko-ro-check.log 2>&1'; \
+         rc=$?; rm -f /tmp/ailang-new-inode; [ $rc -eq 0 ] || { tail -40 /tmp/motoko-ro-check.log; exit 1; }; \
+       else \
+         su ailang -s /bin/sh -c 'cd /opt/motoko_agent && ailang check src/core/supervisor.ail > /tmp/motoko-ro-check.log 2>&1' \
+         || { tail -40 /tmp/motoko-ro-check.log; exit 1; }; \
+       fi \
     && if grep -q CACHE_WRITE_FAILED /tmp/motoko-ro-check.log; then \
          grep CACHE_WRITE_FAILED /tmp/motoko-ro-check.log; echo "read-only compile cache missed under ailang user"; exit 1; fi \
     && rm -f /tmp/motoko-ro-check.log
