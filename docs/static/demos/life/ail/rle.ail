@@ -1,0 +1,61 @@
+-- The standard run-length format for Life patterns: b dead, o alive, $ next
+-- row, ! end, with an optional "x = .., y = .." header and # comment lines.
+module sunholo/life/rle
+import std/list as L
+import std/option (Some, None)
+import std/result (Result, Ok, Err)
+import std/string (chars, concat, join, lines, startsWith, trim)
+import ./grid (Grid, get)
+
+type Scan = { x: int, y: int, count: int, cells: [(int, int)], done: bool, problem: string }
+
+pure func maxExtent() -> int ! {} = 100000
+
+pure func times(n: int) -> int ! {} = if n == 0 then 1 else n
+
+pure func stepScan(s: Scan, c: string) -> Scan ! {} = if s.done || s.problem != "" then s else match c {
+  "b" => bounded({ s | x: s.x + times(s.count), count: 0 }),
+  "o" => {
+    let end = s.x + times(s.count)
+    if end > maxExtent() then { s | problem: "pattern is too large" } else { s | x: end, count: 0, cells: L.foldl(\acc x. (x, s.y) :: acc, s.cells, L.range(s.x, end)) }
+  },
+  "$" => bounded({ s | x: 0, y: s.y + times(s.count), count: 0 }),
+  "!" => { s | done: true },
+  " " => s,
+  _ => match L.findIndex(\d. d == c, ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]) {
+    Some(d) => bounded({ s | count: s.count * 10 + d }),
+    None => { s | problem: "unexpected character '${c}' in RLE" }
+  }
+}
+
+pure func bounded(s: Scan) -> Scan ! {} =
+  if s.x > maxExtent() || s.y > maxExtent() || s.count > maxExtent() then { s | problem: "pattern is too large" } else s
+
+-- Live cells of a pattern, relative to its top-left corner, in row order.
+export pure func parse(text: string) -> Result[[(int, int)], string] ! {} {
+  let body = L.filter(\l. not (startsWith(l, "#") || startsWith(l, "x") || l == ""), L.map(trim, lines(text)))
+  let start = { x: 0, y: 0, count: 0, cells: [], done: false, problem: "" }
+  let s = L.foldl(stepScan, start, chars(concat(body)))
+  if s.problem != "" then Err(s.problem) else if not s.done then Err("RLE has no terminating '!'") else Ok(L.reverse(s.cells))
+}
+
+pure func runOf(n: int, c: string) -> string ! {} = if n == 1 then c else "${show(n)}${c}"
+
+-- One row as runs, without trailing dead cells.
+pure func encodeRow(g: Grid, y: int) -> string ! {} {
+  let last = L.foldl(\acc x. if get(g, x, y) == 1 then x else acc, -1, L.range(0, g.width))
+  if last < 0 then "" else match L.foldl(\acc x. match acc {
+    (parts, cur, n) => {
+      let v = get(g, x, y)
+      if v == cur then (parts, cur, n + 1) else (runOf(n, letter(cur)) :: parts, v, 1)
+    }
+  }, ([], get(g, 0, y), 1), L.range(1, last + 1)) {
+    (parts, cur, n) => concat(L.reverse(runOf(n, letter(cur)) :: parts))
+  }
+}
+
+pure func letter(v: int) -> string ! {} = if v == 1 then "o" else "b"
+
+-- The whole board, one text line per row.
+export pure func encode(g: Grid) -> string ! {} =
+  "x = ${show(g.width)}, y = ${show(g.height)}, rule = B3/S23\n${join("$\n", L.map(\y. encodeRow(g, y), L.range(0, g.height)))}!\n"

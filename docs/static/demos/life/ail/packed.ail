@@ -1,0 +1,39 @@
+-- Fast engine: up to 60 cells per word, one nextLane call per word.
+module sunholo/life/packed
+import std/array as A
+import std/list as L
+import std/math (bitwiseOr)
+import ./grid (Grid, bitsIn, wrap)
+import ./kernel (nextLane)
+
+-- Word j of a row moved one cell: `west` puts each cell's left neighbour in its
+-- lane, `east` its right neighbour. Edge bits come from the adjacent word.
+pure func west(v: int, prev: int, prevBits: int, mask: int) -> int ! {} =
+  bitwiseOr(v << 1 & mask, prev >> prevBits - 1 & 1)
+
+pure func east(v: int, next: int, bits: int) -> int ! {} = bitwiseOr(v >> 1, (next & 1) << bits - 1)
+
+pure func nextWord(g: Grid, i: int) -> int ! {} {
+  let words = g.words
+  let stride = g.stride
+  let y = i / stride
+  let j = i % stride
+  let jp = wrap(j - 1, stride)
+  let jn = wrap(j + 1, stride)
+  let up = wrap(y - 1, g.height) * stride
+  let mid = y * stride
+  let down = wrap(y + 1, g.height) * stride
+  let bits = bitsIn(g.width, stride, j)
+  let prevBits = bitsIn(g.width, stride, jp)
+  let mask = (1 << bits) - 1
+  let u = A.get(words, up + j)
+  let m = A.get(words, i)
+  let d = A.get(words, down + j)
+  nextLane(west(u, A.get(words, up + jp), prevBits, mask), u, east(u, A.get(words, up + jn), bits), west(m, A.get(words, mid + jp), prevBits, mask), east(m, A.get(words, mid + jn), bits), west(d, A.get(words, down + jp), prevBits, mask), d, east(d, A.get(words, down + jn), bits), m, mask)
+}
+
+export pure func step(g: Grid) -> Grid ! {} =
+  { g | words: A.fromList(L.map(\i. nextWord(g, i), L.range(0, g.stride * g.height))) }
+
+export pure func run(g: Grid, generations: int) -> Grid ! {} =
+  if generations <= 0 then g else run(step(g), generations - 1)
