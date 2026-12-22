@@ -216,8 +216,8 @@ func TestDetermineDeclaredAIMode(t *testing.T) {
 // !{AI[mode=routeable]} bypasses the runtime --allow-routing requirement.
 func TestResolveRoutingPolicy_ImplicitAllowFromRouteableMode(t *testing.T) {
 	values := routingFlagValues{
-		fallback:     "anthropic,openai",
-		allowRouting: false, // not passed
+		Fallback:     "anthropic,openai",
+		AllowRouting: false, // not passed
 	}
 	policy, err := resolveRoutingPolicy(values, mkIfaceWithEntry(t, "routeable"), "main")
 	if err != nil {
@@ -235,8 +235,8 @@ func TestResolveRoutingPolicy_ImplicitAllowFromRouteableMode(t *testing.T) {
 // replay-only mode path.
 func TestResolveRoutingPolicy_ImplicitAllowFromReplayOnlyMode(t *testing.T) {
 	values := routingFlagValues{
-		require:      "structured_outputs",
-		allowRouting: false,
+		Require:      "structured_outputs",
+		AllowRouting: false,
 	}
 	policy, err := resolveRoutingPolicy(values, mkIfaceWithEntry(t, "replay-only"), "main")
 	if err != nil {
@@ -252,8 +252,8 @@ func TestResolveRoutingPolicy_ImplicitAllowFromReplayOnlyMode(t *testing.T) {
 // must explicitly opt in via --allow-routing.
 func TestResolveRoutingPolicy_FixedModeStillRequiresAllowRouting(t *testing.T) {
 	values := routingFlagValues{
-		fallback:     "anthropic",
-		allowRouting: false,
+		Fallback:     "anthropic",
+		AllowRouting: false,
 	}
 	_, err := resolveRoutingPolicy(values, mkIfaceWithEntry(t, "fixed"), "main")
 	if err == nil {
@@ -268,8 +268,8 @@ func TestResolveRoutingPolicy_FixedModeStillRequiresAllowRouting(t *testing.T) {
 // existing back-compat path: bare !{AI} + --allow-routing still works.
 func TestResolveRoutingPolicy_FixedModeWithAllowRoutingPermits(t *testing.T) {
 	values := routingFlagValues{
-		fallback:     "anthropic",
-		allowRouting: true,
+		Fallback:     "anthropic",
+		AllowRouting: true,
 	}
 	policy, err := resolveRoutingPolicy(values, mkIfaceWithEntry(t, "fixed"), "main")
 	if err != nil {
@@ -286,8 +286,8 @@ func TestResolveRoutingPolicy_FixedModeWithAllowRoutingPermits(t *testing.T) {
 // of resolveRoutingPolicy with no interface info.
 func TestResolveRoutingPolicy_NoAIInRowFallsThroughGate(t *testing.T) {
 	values := routingFlagValues{
-		fallback:     "anthropic",
-		allowRouting: false,
+		Fallback:     "anthropic",
+		AllowRouting: false,
 	}
 	_, err := resolveRoutingPolicy(values, mkIfaceWithEntry(t, ""), "main")
 	if err == nil {

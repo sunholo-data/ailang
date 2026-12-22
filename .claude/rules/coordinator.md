@@ -3,7 +3,7 @@ paths:
   - "internal/ops/coordinator/**"
   - "internal/ops/executor/**"
   - "internal/ops/server/**"
-  - "cmd/ailang/coordinator*"
+  - "internal/ops/cli/coordinator*"
 ---
 
 # Coordinator & Infrastructure Rules

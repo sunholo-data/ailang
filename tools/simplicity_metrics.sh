@@ -312,14 +312,14 @@ help_exit0_rate=$((help_ok * 100 / help_total))
 # surface. Measured while writing this: `-update-cli-reference` in
 # cli_reference_test.go is the only name the old census counted that no CLI
 # invocation can pass, and it alone moved the number 384 -> 385.
-flag_names="$(grep -rhoE '\.(String|Int|Bool|Duration|Float64|Int64|Var|StringVar|IntVar|BoolVar|DurationVar)\("[a-zA-Z0-9_-]+"' cmd/ailang --include='*.go' --exclude='*_test.go' 2>/dev/null | grep -oE '"[^"]+"' | sort -u | wc -l | tr -d ' ')"
+flag_names="$(grep -rhoE '\.(String|Int|Bool|Duration|Float64|Int64|Var|StringVar|IntVar|BoolVar|DurationVar)\("[a-zA-Z0-9_-]+"' cmd/ailang internal/ops/cli --include='*.go' --exclude='*_test.go' 2>/dev/null | grep -oE '"[^"]+"' | sort -u | wc -l | tr -d ' ')"
 # Distinct spellings that answer ONE question — "what format is the output" —
 # over the family cmd/ailang/output_flags.go records: --json, --format,
 # --pretty, --stream-json. This is the number the M5 criterion was reaching for
 # and the census cannot show. It is a RATCHET at today's 4: a fifth spelling
 # fails the gate, and the number falls to 1 when the caller sweep lets the
 # superseded spellings be removed.
-output_format_spellings="$(grep -rhoE '\.(String|Bool|StringVar|BoolVar)\("(json|format|pretty|stream-json)"' cmd/ailang --include='*.go' --exclude='*_test.go' 2>/dev/null | grep -oE '"(json|format|pretty|stream-json)"' | sort -u | wc -l | tr -d ' ')"
+output_format_spellings="$(grep -rhoE '\.(String|Bool|StringVar|BoolVar)\("(json|format|pretty|stream-json)"' cmd/ailang internal/ops/cli --include='*.go' --exclude='*_test.go' 2>/dev/null | grep -oE '"(json|format|pretty|stream-json)"' | sort -u | wc -l | tr -d ' ')"
 
 # ---- configuration routes --------------------------------------------------
 # A call, not a string literal: a line where an unclosed `"` precedes the call

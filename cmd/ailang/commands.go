@@ -7,85 +7,20 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/sunholo-data/ailang/internal/pkg"
+	"github.com/sunholo-data/ailang/internal/clikit"
 )
 
-// Command is one route through the CLI. The table below is the ONLY place a
-// command name is written down: main.go looks a name up here and calls Run,
-// and `ailang --help` is rendered from the same rows, so the help and the
-// dispatcher can no longer disagree (they did for 15 commands before
-// M-V1-SIMPLIFY-S5 M1).
-//
-// Run takes the argument tail (everything after the command name) and returns
-// an error. A command that must control its own exit code — `mission`, which
-// maps error classes onto exit codes — calls os.Exit inside its closure; every
-// other non-nil error is reported as "Error: <err>" on stderr with exit 1,
-// which is what each `if err := xCommand(args); err != nil` arm of the old
-// switch did.
-type Command struct {
-	Name    string
-	Aliases []string
+// Command is one route through the CLI (aliased from internal/clikit so
+// cmd/ailang and internal/ops/cli share one descriptor type).
+type Command = clikit.Command
 
-	// Group is where the command is FILED: "" puts it in the visible top
-	// level, groupDev / groupOps / groupEval put it in that group. S5 M2
-	// made this the real grouping attribute; M1 had overloaded it with the
-	// language-vs-platform split, which is a different question with a
-	// different consumer (see Language below) and now has its own field.
-	//
-	// Filing a command in a group does NOT move its spelling. D1 is the
-	// binding constraint of this sprint: 593 fleet references to `ailang
-	// messages`, 332 to `ailang coordinator`, 216 to `ailang chains` live in
-	// launchd drivers, make targets, skills and workflows, and not one of
-	// them may have to change. So every grouped command keeps its top-level
-	// route AND gains `ailang <group> <name>`; the group only decides which
-	// help list it appears in.
-	Group string
+type foldedNamespace = clikit.FoldedNamespace
 
-	// Language marks the commands a user or agent runs to work WITH AILANG,
-	// as opposed to operating the fleet. They must stay quiet and
-	// dependency-free at startup: no observatory DB stat, no git probe
-	// (M-V1-SIMPLIFY-S1 M6). This is a CONTRACT, not a presentation choice —
-	// which is why it is no longer spelled as a Group value. A language
-	// command can be filed anywhere (`disasm` is a dev command and a
-	// language command); the two facts are independent.
-	// commands_table_test.go pins the membership against the pre-S5
-	// isLanguageCommand switch, route by route.
-	Language bool
-
-	// Hidden removes the row from EVERY help list, including its own group's.
-	// It is for routes that exist only so a caller keeps working:
-	// `internal-dump-iface` (which internal/pkg/iface_subprocess.go execs)
-	// and the bare pkg verbs that `ailang pkg <verb>` supersedes.
-	Hidden bool
-
-	// Removed marks a Hidden row whose feature is gone: the route answers
-	// only with a removal message and exit 1 (`compile`, the Go emitter).
-	// The CLI reference lists it under "Removed commands", never as a
-	// compatibility spelling that keeps working.
-	Removed bool
-
-	Summary string
-	Run     func(args []string) error
-
-	// Authority is what the command needs from the host beyond the package
-	// it runs in (#1720 D5). A command that declares any is operator-only:
-	// under AILANG_AGENT_POLICY it is refused at dispatch, before partial
-	// work. This is a usability layer; the I/O gates in internal/pkg
-	// (authority.go) are the boundary. Only the pkg group declares it today.
-	Authority []pkg.Authority
-}
-
-// The groups. A group is a hidden drawer, not a rename: `ailang ops messages`
-// and `ailang messages` are the same route, and `ailang <group> --help` is how
-// a name that is no longer in the one-screen top level stays discoverable.
 const (
-	groupDev  = "dev"
-	groupOps  = "ops"
-	groupEval = "eval"
-	// groupPkg files the bare pkg verbs (`ailang add`, `ailang publish`, ...)
-	// that `ailang pkg <verb>` now supersedes. Its rows are all Hidden: the
-	// canonical listing is printPkgHelp, generated from pkgSubcommands().
-	groupPkg = "pkg"
+	groupDev  = clikit.GroupDev
+	groupOps  = clikit.GroupOps
+	groupEval = clikit.GroupEval
+	groupPkg  = clikit.GroupPkg
 )
 
 // dispatchGroups are the groups that get an `ailang <group> ...` entry point
@@ -201,6 +136,7 @@ var (
 // initialised and are not part of that dependency graph, so the cycle is
 // broken without making either symbol a function and rewriting every use.
 func init() {
+	registerOpsHooks()
 	allCommands = append(allCommands, languageCommands()...)
 	allCommands = append(allCommands, evalCommands()...)
 	allCommands = append(allCommands, platformCommands()...)
@@ -278,9 +214,7 @@ func isLanguageCommand(cmd string) bool {
 var invokedAs string
 
 // wantsHelp reports whether the argument tail is a bare help request.
-func wantsHelp(args []string) bool {
-	return len(args) > 0 && (args[0] == "--help" || args[0] == "-h")
-}
+func wantsHelp(args []string) bool { return clikit.WantsHelp(args) }
 
 // dispatchCommand routes one invocation. It returns only when the command returned
 // nil; every other path exits.
@@ -439,19 +373,9 @@ func renderCommandList(w io.Writer) {
 
 // helpPad returns the spaces that take s to width, with a single space minimum
 // so a long name never runs into its summary.
-func helpPad(s string, width int) string {
-	if len(s) >= width {
-		return " "
-	}
-	return strings.Repeat(" ", width-len(s))
-}
+func helpPad(s string, width int) string { return clikit.HelpPad(s, width) }
 
 // noArgs adapts the many commands that parse flag.Args() themselves and take
 // no parameters. The tail is already available to them through the global
 // flag package, exactly as it was from the switch.
-func noArgs(run func()) func([]string) error {
-	return func([]string) error {
-		run()
-		return nil
-	}
-}
+func noArgs(run func()) func([]string) error { return clikit.NoArgs(run) }

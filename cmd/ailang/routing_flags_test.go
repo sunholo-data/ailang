@@ -27,19 +27,19 @@ func TestRegisterRoutingFlags_Parsing(t *testing.T) {
 	if err := fs.Parse(args); err != nil {
 		t.Fatalf("Parse() error = %v (the run command should accept routing flags)", err)
 	}
-	if *r.fallback != "anthropic,openai,google" {
-		t.Errorf("fallback = %q", *r.fallback)
+	if *r.Fallback != "anthropic,openai,google" {
+		t.Errorf("fallback = %q", *r.Fallback)
 	}
-	if *r.require != "structured_outputs,tool_calling" {
-		t.Errorf("require = %q", *r.require)
+	if *r.Require != "structured_outputs,tool_calling" {
+		t.Errorf("require = %q", *r.Require)
 	}
-	if *r.prefer != "cheapest" {
-		t.Errorf("prefer = %q", *r.prefer)
+	if *r.Prefer != "cheapest" {
+		t.Errorf("prefer = %q", *r.Prefer)
 	}
-	if *r.maxPrice != "5.00" {
-		t.Errorf("maxPrice = %q", *r.maxPrice)
+	if *r.MaxPrice != "5.00" {
+		t.Errorf("maxPrice = %q", *r.MaxPrice)
 	}
-	if !*r.allowRouting {
+	if !*r.AllowRouting {
 		t.Errorf("allowRouting = false, want true")
 	}
 }

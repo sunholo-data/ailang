@@ -3,9 +3,9 @@ paths:
   - "internal/ops/server/**"
   - "internal/ops/observatory/**"
   - "internal/ops/daemon/**"
-  - "cmd/ailang/server.go"
-  - "cmd/ailang/observatory*.go"
-  - "cmd/ailang/dashboard.go"
+  - "internal/ops/cli/server.go"
+  - "internal/ops/cli/observatory*.go"
+  - "internal/ops/cli/dashboard.go"
 ---
 
 # Deployed Endpoints
@@ -43,7 +43,7 @@ path still points at the dev run.app URL — see `design_docs/planned/m-eval-dat
 
 ## localhost is a default, not a constraint
 
-`serverCommand` in [`cmd/ailang/server.go`](../../cmd/ailang/server.go) takes its bind address from
+`serverCommand` in [`internal/ops/cli/server.go`](../../internal/ops/cli/server.go) takes its bind address from
 `config.DefaultBindHost()`: `127.0.0.1`, or `0.0.0.0` whenever `PORT` is set (the Cloud Run convention). Reading
 only the default and concluding "local-only" is wrong, and has been made before.
 

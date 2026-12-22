@@ -9,7 +9,21 @@ import (
 	"testing"
 
 	"github.com/sunholo-data/ailang/internal/config"
+	"github.com/sunholo-data/ailang/internal/testutil"
 )
+
+func clearMessagesEnv(t *testing.T) {
+	t.Helper()
+	testutil.SetHomeDir(t, t.TempDir())
+	t.Setenv("AILANG_NO_METADATA", "1")
+	for _, k := range []string{config.EnvStorage, config.EnvStorageMessaging, config.EnvStorageCoordinator,
+		config.EnvStorageObservatory, "AILANG_CLOUD_PROJECT", "GOOGLE_CLOUD_PROJECT", "AILANG_MESSAGES_PROJECT", "AILANG_CONFIG"} {
+		t.Setenv(k, "")
+	}
+	for _, k := range config.RemovedEnvNames() {
+		t.Setenv(k, "")
+	}
+}
 
 func isolatePublishCLI(t *testing.T) {
 	t.Helper()

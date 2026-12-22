@@ -202,7 +202,7 @@ func runCommand() {
 	// ai.GuessProvider). The handler dispatch surfaces "non-openrouter
 	// provider with routing" mismatches via ai.ErrRoutingNotSupported on the
 	// first AI call, which is the right level for that error.
-	routingValues := routingFlags.snapshot()
+	routingValues := routingFlags.Snapshot()
 
 	// Resolve --args-json / --args-file / stdin into a single effective JSON
 	// string. PowerShell quote-mangling makes inline JSON unusable on Windows;

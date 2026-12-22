@@ -15,7 +15,6 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/pkg"
-	"github.com/sunholo-data/ailang/internal/pkgmsg"
 )
 
 const defaultPublishTimeout = 10 * time.Minute
@@ -321,64 +320,4 @@ func emitPublishMessages(manifest *pkg.PackageManifest, cwd, contentHash, interf
 		return
 	}
 	pkgEmitPublishMessagesHook(manifest, cwd, contentHash, interfaceHash, signatures)
-}
-
-// mapChangeClassToSchema converts the publish-flow change class label
-// ("patch"/"minor"/"major") to the M-PKG-MSG schema taxonomy ("A"/"B"/"C")
-// the cloud coordinator's deterministic dispatcher uses.
-func mapChangeClassToSchema(localClass string, oldInfo, newInfo pkgmsg.PackageVersionInfo) string {
-	if len(oldInfo.Signatures) > 0 || len(newInfo.Signatures) > 0 {
-		return pkgmsg.ClassifyVersionChange(oldInfo, newInfo)
-	}
-	return legacyChangeClass(oldInfo, newInfo)
-}
-
-// legacyChangeClass is the pre-signature heuristic, kept for pairs where
-// neither side has v2 signature metadata.
-func legacyChangeClass(oldInfo, newInfo pkgmsg.PackageVersionInfo) string {
-	if oldInfo.InterfaceHash == "" || oldInfo.InterfaceHash == newInfo.InterfaceHash {
-		return "A" // Content-only change
-	}
-	if effectsWidened(oldInfo.Effects, newInfo.Effects) {
-		return "C"
-	}
-	if exportsRemoved(oldInfo.Exports, newInfo.Exports) {
-		return "C"
-	}
-	if len(newInfo.Exports) > len(oldInfo.Exports) {
-		return "B"
-	}
-	return "C"
-}
-
-// effectsWidened returns true when newEffects contains any effect not present in oldEffects.
-func effectsWidened(oldEffects, newEffects []string) bool {
-	if len(oldEffects) == 0 && len(newEffects) > 0 {
-		return true
-	}
-	old := make(map[string]bool, len(oldEffects))
-	for _, e := range oldEffects {
-		old[e] = true
-	}
-	for _, e := range newEffects {
-		if !old[e] {
-			return true
-		}
-	}
-	return false
-}
-
-// exportsRemoved returns true when any export from oldExports is missing
-// from newExports (a removal — definitely breaking).
-func exportsRemoved(oldExports, newExports []string) bool {
-	newSet := make(map[string]bool, len(newExports))
-	for _, e := range newExports {
-		newSet[e] = true
-	}
-	for _, e := range oldExports {
-		if !newSet[e] {
-			return true
-		}
-	}
-	return false
 }

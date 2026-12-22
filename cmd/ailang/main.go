@@ -6,8 +6,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/fatih/color"
-	"github.com/sunholo-data/ailang/internal/display"
+	"github.com/sunholo-data/ailang/internal/clikit"
 	"github.com/sunholo-data/ailang/internal/loader"
 	"github.com/sunholo-data/ailang/internal/pkg"
 	"github.com/sunholo-data/ailang/internal/prompt"
@@ -25,14 +24,12 @@ var (
 	Commit    = version.Commit
 	BuildTime = version.BuildTime
 
-	// Color output
-	green   = color.New(color.FgGreen).SprintFunc()
-	red     = color.New(color.FgRed).SprintFunc()
-	yellow  = color.New(color.FgYellow).SprintFunc()
-	cyan    = color.New(color.FgCyan).SprintFunc()
-	blue    = color.New(color.FgBlue).SprintFunc()
-	magenta = color.New(color.FgMagenta).SprintFunc()
-	bold    = color.New(color.Bold).SprintFunc()
+	// Color output (aliased from internal/clikit)
+	green  = clikit.Green
+	red    = clikit.Red
+	yellow = clikit.Yellow
+	cyan   = clikit.Cyan
+	bold   = clikit.Bold
 
 	// Global flags
 	_ = false // quietMode placeholder for future use
@@ -129,6 +126,5 @@ func main() {
 	dispatchCommand(command, flag.Args()[1:])
 }
 
-// dim renders text in the terminal's dim attribute when colour is enabled
-// (internal/display holds the one TTY + NO_COLOR decision).
-func dim(s string) string { return display.Dim(s) }
+// dim renders text in the terminal's dim attribute when colour is enabled.
+func dim(s string) string { return clikit.Dim(s) }
