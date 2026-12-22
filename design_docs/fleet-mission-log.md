@@ -1399,3 +1399,56 @@ Clause 1 UNMEASURED. Clause 2: row 101 within 48 h. Clause 3 MET. Clause 4 uncha
 - **Operator request for this fire** (spawn roles per the routing table, evaluator required): planner, executor and evaluator were spawned. The designer was not needed. No role was unspawnable.
 - **Cost:** metered $0. Codex and Anthropic subscriptions only.
 - **Driver routing note verbatim:** controller claude:claude-opus-5-5 → claude:claude-opus-5-6 (probe ok)
+
+## 215 — 2026-12-22 — `ci:sonar-new-code-coverage-dev` RESOLVED again as a measured diagnosis: the platform split's moved code turned dev red and the v1.4.0 window roll cleared it; a CI coverage-filter defect and two leftovers filed as #2897 (independent judge sonnet FAIL 58 / round 2 PASS 89, 0 blocking) [HARNESS]
+
+**Pick** — Row 102, the only open ticket (triage 108). It reuses row 100's signature for a new window and asks for a diagnosis of measurement and ownership. Any fix sits in `make/coverage.mk`, `sonar-project.properties` or product tests, all outside Authority. So the deliverable is a judged diagnosis and a hand-off, closed under D-FLEET-53 = A, as in iteration 213.
+
+**Preflight / observe**
+
+- Armed, billing CLEAN, GitHub identity sunholo-voight-kampff. 0 allowlisted directives on #2863 (5 comments).
+- Self-notices: 1 crash notice on #2759 (12-20 22:40Z), already credited by iteration 212. 0 transcript notices. Control 852:10 ok.
+- Skill drift: none on 14 files, for the pin and the main checkout.
+- No open fleet PRs. Dev moved from `f8a039e08` to `cdaf05068` during the fire, and its checks were still running at Gate 1, so no dev health verdict was taken there. SonarCloud had passed on `92f2f8125`.
+
+**Did**
+
+- Controller read the check-run series, the overall coverage and the PR analyses, and fetched per-line data for 925 of 926 changed Go files. `cmd/smoke-motoko/main.go` returned 404.
+- Executor (codex, no network, read-only on the repo) rebuilt the window: 23,134 coverable lines, 7,372 uncovered, 68.13% against the published 68.2%. Its estimate for the first red gives 52.56% against 52.6%.
+- Judge round 1 failed the work at 58:
+  - `make/coverage.mk` selects packages with `{{if .TestGoFiles}}`, so a package whose tests are all external never reaches the coverage report. Six tested packages read 0% on SonarCloud (199 lines).
+  - The issue draft said "No tests were added". Six test files had been.
+  - The draft called `internal/policy` a new package. Only `credentials.go` is new.
+- Controller reproduced all three (`go list`, `go test -cover`, SonarCloud measures), then corrected the draft and evidence. Round 2 passed at 89.
+- Filed #2897 after a clean secret scan. The ticket is resolved with this record's merge SHA.
+
+**Ruled out**
+
+- The missing `internal/ops/cli` exclusion as the main cause. This was the controller's first hypothesis. With that path excluded the window reads 68.95%.
+- Adding up the PR analyses to explain dev. A PR analysis counts every line of a moved file; dev counts far fewer.
+- Report ingestion failing outright: the report loaded and the analysis succeeded in the four red-window logs the judge read. The report itself is incomplete because of the filter.
+- The filter defect as the cause of the red: `langreg` is worth about 0.3 points.
+
+**Progress** — goal unmoved · 1 ticket → 0. Row 102 resolved the day it was filed.
+
+Clause 1 UNMEASURED. Clause 2: row 102 within 48 h. Clause 3 MET. Clause 4 unchanged pending D-FLEET-56. Clause 5 MET: no code shipped, and the measurement was judged.
+
+**Validation** — [Judge report](fleet-mission-evidence/iteration215/judge.md): round 1 FAIL 58 with 3 blocking, round 2 PASS 89 with 0. The judge's round 2 wording and rerun notes were applied afterwards and not re-judged. Not checked by anyone: the suggested filter fix in CI, and per-line hits as they stood at each red commit. Not read in full by the controller: `resources/verification-protocol.md`, `resources/gate-3-route.md`, `resources/gate-3b-ci-green.md`. No done-gate dry run was needed: no harness surface changed.
+
+**Retro** — No skill edit. One friction only: the controller's diagnosis missed the filter defect, and the judge caught it.
+
+**Landing** — Record PR #2898 from `fleet/i215-record` (record slot), first pushed on base `cdaf05068`. Its required `checks` job failed on a red inherited from dev: `1d1f07ec6` left finished design docs in `planned/`, which `make check-planned-status` refuses. The fleet did not edit them, because a live session was working there. It messaged that session, which moved them in `533a17a78`, and the record was rebased onto that commit.
+
+**Next** — No open tickets. The driver idles until one arrives. D-FLEET-56 and D-FLEET-57 stay parked.
+
+**Routing evidence** — Gate 1 base=1d1f07ec6020281e7a5781ef304fdf58ef1c2146@2026-12-22T14:38:05Z · Gate 4 base=cdaf0506862536ee0c51e4207b8f5a488b78253c@2026-12-22T14:49:18Z
+
+- **Controller** `claude:claude-opus-5-6` (tok: not reported), on subscription.
+- **Designer** resolved to `recipe claude:claude-opus-5-6 declared:provider-pin`. Not spawned: no design for a measurement-only diagnosis. No rotation advance.
+- **Planner** resolved to `agent-tool opus fail-closed:no-doc`, with the pin `codex:gpt-6.3-astra`. Not spawned: no doc and no build to plan. Precedent: iteration 213.
+- **Executor** `recipe codex:gpt-6.2-sol declared:provider-pin`: probe rc 0 (6,689 tok), run rc 0, 104,395 tok.
+- **Evaluator** `agent-tool sonnet declared:alias-pin`, Agent tool, `MISSION-ROLE: evaluator`: round 1 98,394 tok, round 2 111,970 tok, as the harness reported them.
+- **Judge independence:** cross-vendor. OpenAI wrote the attribution and Anthropic judged it. The judge got the claims as claims and was told the raw data came from the controller.
+- **Operator request for this fire** (spawn roles per the routing table, evaluator required): executor and evaluator were spawned. The designer and planner were not needed. No role was unspawnable and no fallback was used.
+- **Cost:** metered $0. Codex and Anthropic subscriptions only.
+- **Driver routing note verbatim:** empty (as configured).

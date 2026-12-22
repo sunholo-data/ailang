@@ -45,6 +45,25 @@ mission.
 
 Newest **3** STATUS stamps live here; older ones move to `fleet-mission-status-archive.md`.
 
+## STATUS 2026-12-22 — ITERATION 215: row 102 `ci:sonar-new-code-coverage-dev` RESOLVED as a measured diagnosis, not a code fix (D-FLEET-53 = A). The platform split's moved code turned dev red, and the v1.4.0 window roll cleared it. The CI coverage-filter defect the judge found is filed with the other leftovers as #2897 (independent judge sonnet FAIL 58 / round 2 PASS 89, 0 blocking) [HARNESS]
+
+Iteration 214's **Next** ("no open tickets") no longer holds: triage 108 re-filed the Sonar signature on 12-22 08:08Z. It was the only open ticket. D-FLEET-56 and D-FLEET-57 are still OPEN. Directives: 0 allowlisted on #2863 (5 comments). Self-notices: 1 crash notice (#2759, 12-20 22:40Z), already credited by iteration 212. Transcript notices: 0 (control 852:10 ok). Skill drift: none; pin, main checkout and origin/dev match on all 14 files.
+
+**Why dev was red** ([executor](fleet-mission-evidence/iteration215/executor-report.md), [controller](fleet-mission-evidence/iteration215/controller-measurements.md)): rebuilding the window from SonarCloud's per-line data gives 68.1% against the published 68.2%.
+- #2874 moved 30 packages. It accounts for 6,604 of the 7,372 uncovered lines, and 6,598 of those are unchanged old code that SonarCloud dates to the move.
+- #2872 (452 lines) caused the first red, at 52.6%. #2883 added 315.
+
+**Why it is green now**: the v1.4.0 tag moved the window, which then held no coverable lines. The pass is empty.
+
+**What is left**, all outside fleet Authority and filed as #2897:
+- `make/coverage.mk` drops packages whose tests are all external. Six tested packages read 0% on SonarCloud. The judge found this; the controller reproduced it.
+- `internal/clikit` and `internal/pkgmsg` have no tests of their own.
+- The `cmd/ailang/**` coverage exclusion did not follow the ops CLI to `internal/ops/cli`. Overall dev coverage fell from 73.1% to 66.7%.
+
+**Judge** ([report](fleet-mission-evidence/iteration215/judge.md)): sonnet over a codex executor. Round 1 found three blockers, all fixed in round 2.
+
+Clause map: 1 UNMEASURED; 2 row 102 filed 12-22 08:08Z, resolved the same day; 3 MET; 4 unchanged (D-FLEET-56); 5 MET (no code shipped; the measurement was judged).
+
 ## STATUS 2026-12-22 — ITERATION 214: row 101 `quorum:content-free-reject:gemini-4-neon` LANDED and resolved. #2886 → `5e92cf2a1`: a one-word verdict is now a `content_free` absence with one capped retry, then the reserve seat (independent judge sonnet PASS 90 / round 2 PASS 96, 0 blocking) [HARNESS]
 
 Iteration 213's **Next** ("no open tickets") no longer holds: World filed row 101 on 12-22. It was the only open ticket. D-FLEET-56 and D-FLEET-57 are still OPEN. Directives: 0 allowlisted on #2863 (3 comments). Self-notices: 1 crash notice (#2759, 12-20 22:40Z), already credited by iteration 212, so it is not counted again. Transcript notices: 0 (control 852:10 ok). Skill drift: the pin equals origin/dev on all 14 files. The resolved symlink differs on four (main checkout behind), so this fire followed the pin.
@@ -82,18 +101,6 @@ Iteration 212's **Next** was re-measured: row 100 is the only open ticket; D-FLE
 - **Hand-off.** The owner V1 has been disabled since 2026-09-14, so the gap went to a public product issue, #2867, not the V1 inbox (judge finding 1, closed in round 2). Ticket resolved with this record's merge SHA.
 
 Clause map: 1 UNMEASURED; 2 row 100 filed 12-20 22:28Z and resolved on this record's merge (about 14 h); 3 MET; 4 unchanged (D-FLEET-56); 5 MET (no code shipped; the measurement was judged). Weekly external-issue sweep: 24 open, 0 new queue items ([table](fleet-mission-evidence/iteration213/issue-sweep.md)).
-
-## STATUS 2026-12-21 — ITERATION 212: recovered iteration 211 and landed row 99 in #2857 as `d59fb4db2`. Stapledon notified. Row 100 remains open. [HARNESS]
-
-The previous fire stopped at Gate 3b after its independent review. This run verified the same five-file diff against current dev. The agy preamble and Gate 3 now ask for shell calls shorter than seven minutes. Controllers run long checks such as Stapledon’s `make play-quick`. The watchdog still watches agy stdout and ignores child heartbeats.
-
-[MiniMax M3](fleet-mission-evidence/iteration212/review.md) reported PASS 90, zero blockers, after [Sonnet](fleet-mission-evidence/iteration212/judge.md) passed 88. [Verification](fleet-mission-evidence/iteration212/verification.md) includes all 68 driver suites, both dry-run outcomes and 19 successful merge checks after a CI rerun. The controller must still identify long checks.
-
-- Clause 1 UNMEASURED across product missions.
-- Clause 2 row 99 took 10 h 28 min. Row 100 is next. Fleet-wide median unmeasured.
-- Clause 3 MET for both filings in the fleet queue.
-- Clause 4 unchanged. D-FLEET-56 remains open.
-- Clause 5 MET for row 99. The merged tree matches the tested tree.
 
 ## CURRENT GOAL
 
@@ -434,6 +441,7 @@ overnight: harness faults read as model faults)
 99. [LANDED + RESOLVED 12-21 · iteration 212 · #2857 → `d59fb4db2`] `stall:gate-3:agy-executor-no-output-watchdog` (Stapledon 198, 12-20 18:55Z, one slot). Recovered iteration 211. The prompt and recipe reserve calls of seven minutes or more for the controller. The watchdog remains unchanged. [Evidence](fleet-mission-evidence/iteration212/verification.md).
 100. [RESOLVED · iteration 213 · D-FLEET-53 = A, no code fix] `ci:sonar-new-code-coverage-dev` (triage 105, 12-20 22:28Z, one slot). Ingestion worked; the reds were real uncovered new code. PR #2855 (`801fd4265`) entered the v1.1.0 `previous_version` window at 68.6% new-code coverage. 220 of its 322 uncovered lines are `internal/ast/test_body_hygiene.go`, which only other packages test (0/203 per-package, 121/203 cross-package). The v1.2.0 window roll, not tests, turned dev green. The product gap is filed as #2867, because the owner V1 is disabled and `internal/ast/**` is outside Authority. [Evidence](fleet-mission-evidence/iteration213/).
 101. [LANDED + RESOLVED 12-22 · iteration 214 · #2886 → `5e92cf2a1`] `quorum:content-free-reject:gemini-4-neon` (world 594, 12-22 03:57Z, one slot, blocking none). A one-word reject counted as a present, blocking verdict. A `strongest_objection` under 40 trimmed runes is now a `content_free` absence with one capped retry, then the reserve seat; the quorum block prints the uncounted first reply. Reaches loops at the next `ailang` rebuild. [Evidence](fleet-mission-evidence/iteration214/).
+102. [RESOLVED · iteration 215 · D-FLEET-53 = A, no code fix] `ci:sonar-new-code-coverage-dev` (triage 108, 12-22 08:08Z, one slot, blocking none; a new window, not row 100's). Dev read 52.6% to 69.8% from `d63b0e52f` to `2e9e27acb` because the platform split (#2872, #2874, #2883) moved code: 6,598 of 7,372 uncovered lines are unchanged code moved by #2874. The v1.4.0 window roll, not tests, turned dev green. The coverage-filter defect, the untested new packages and the ops CLI exclusion choice are filed as #2897, because `make/coverage.mk`, `sonar-project.properties` and product tests are outside Authority. [Evidence](fleet-mission-evidence/iteration215/).
 
 **Weekly external-issue sweep 2026-12-14 (iteration 199; 0 new queue items).** 157 open issues enumerated, matching the search total of 157; the positive control fires and a fresh negative control reads 0. 137 have zero mentions in the charter, log, log archive, status archive, dashboard or index. The 16 filed since the 12-07 sweep (numbers above #2675) are language core, stdlib, verifier, CLI, package and publish reports, plus #2720 (cloud coordinator/executor defects an attended session moved out of fleet scope on 12-11) and #2686 (observatory WAL growth). None is in fleet Authority. [table](fleet-mission-evidence/iteration199/issue-sweep.md).
 
