@@ -169,6 +169,7 @@ func ExecuteBatchItem(ctx context.Context, result pipeline.Result, input string,
 		StrictBytecode:    opts.StrictBytecode,
 		Quiet:             opts.Quiet,
 		PipelineResult:    &result,
+		bytecodeWarns:     opts.bytecodeWarns,
 	}
 	return runBatchItemEntrypoint(rt, execParams)
 }

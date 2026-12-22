@@ -199,15 +199,16 @@ var BuiltinTable = []BuiltinFunc{
 	builtinUnreachable,     // _unreachable
 	builtinStrFromCharCode, // __str_fromCharCode (#2768)
 	// #2613: hyperbolic and numerically stable exp/log math builtins
-	builtinMathSinh,  // __math_sinh
-	builtinMathCosh,  // __math_cosh
-	builtinMathTanh,  // __math_tanh
-	builtinMathAsinh, // __math_asinh
-	builtinMathAcosh, // __math_acosh
-	builtinMathAtanh, // __math_atanh
-	builtinMathExpm1, // __math_expm1
-	builtinMathLog1p, // __math_log1p
-	builtinListRange, // __list_range (M-VM-GRID-HOTPATH W1)
+	builtinMathSinh,    // __math_sinh
+	builtinMathCosh,    // __math_cosh
+	builtinMathTanh,    // __math_tanh
+	builtinMathAsinh,   // __math_asinh
+	builtinMathAcosh,   // __math_acosh
+	builtinMathAtanh,   // __math_atanh
+	builtinMathExpm1,   // __math_expm1
+	builtinMathLog1p,   // __math_log1p
+	builtinListRange,   // __list_range (M-VM-GRID-HOTPATH W1)
+	builtinXmlNodeKind, // __xml_nodeKind
 }
 
 // builtinUnreachable is `unreachable(msg)`: RT010 with the evaluator's error

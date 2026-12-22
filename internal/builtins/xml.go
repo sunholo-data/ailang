@@ -43,14 +43,25 @@ func init() {
 
 // makeXmlElement creates Element(tag, attrs, children)
 func makeXmlElement(tag string, attrs []eval.Value, children []eval.Value) eval.Value {
+	var attrList, childList *eval.ListValue
+	if len(attrs) == 0 {
+		attrList = xmlEmptyList
+	} else {
+		attrList = &eval.ListValue{Elements: attrs}
+	}
+	if len(children) == 0 {
+		childList = xmlEmptyList
+	} else {
+		childList = &eval.ListValue{Elements: children}
+	}
 	return &eval.TaggedValue{
 		ModulePath: "std/xml",
 		TypeName:   "XmlNode",
 		CtorName:   "Element",
 		Fields: []eval.Value{
 			&eval.StringValue{Value: tag},
-			&eval.ListValue{Elements: attrs},
-			&eval.ListValue{Elements: children},
+			attrList,
+			childList,
 		},
 	}
 }
@@ -177,8 +188,14 @@ func xmlParseImpl(_ *effects.EffContext, args []eval.Value) (eval.Value, error) 
 		return xmlMakeErr(fmt.Sprintf("XML input too large: %d bytes (max %d)", len(input), xmlMaxInputSize)), nil
 	}
 
+	if res, ok := fastParseXml(input, false, 0); ok {
+		return res, nil
+	}
+
 	decoder := xml.NewDecoder(strings.NewReader(input))
-	children, err := parseXmlChildren(decoder, 0, nil, false)
+	arena := newXmlParseArena()
+	defer arena.release()
+	children, err := parseXmlChildrenArena(decoder, 0, nil, false, arena)
 	if err != nil {
 		return xmlMakeErr(fmt.Sprintf("XML parse error: %v", err)), nil
 	}
@@ -189,7 +206,7 @@ func xmlParseImpl(_ *effects.EffContext, args []eval.Value) (eval.Value, error) 
 	if len(children) == 1 {
 		return xmlMakeOk(children[0]), nil
 	}
-	return xmlMakeOk(makeXmlElement("", nil, children)), nil
+	return xmlMakeOk(arena.makeElement("", nil, children)), nil
 }
 
 // ============================================================================
@@ -417,8 +434,14 @@ func xmlParseWithLimitImpl(_ *effects.EffContext, args []eval.Value) (eval.Value
 	maxNodes := int(limitVal.Value)
 	nodeCount := 0
 
+	if res, ok := fastParseXml(input, true, maxNodes); ok {
+		return res, nil
+	}
+
 	decoder := xml.NewDecoder(strings.NewReader(input))
-	children, err := parseXmlChildrenLimited(decoder, 0, nil, &nodeCount, maxNodes, false)
+	arena := newXmlParseArena()
+	defer arena.release()
+	children, err := parseXmlChildrenLimitedArena(decoder, 0, nil, &nodeCount, maxNodes, false, arena)
 	if err != nil {
 		return xmlMakeErr(fmt.Sprintf("XML parse error: %v", err)), nil
 	}
@@ -429,21 +452,24 @@ func xmlParseWithLimitImpl(_ *effects.EffContext, args []eval.Value) (eval.Value
 	if len(children) == 1 {
 		return xmlMakeOk(children[0]), nil
 	}
-	return xmlMakeOk(makeXmlElement("", nil, children)), nil
+	return xmlMakeOk(arena.makeElement("", nil, children)), nil
 }
 
-func parseXmlChildrenLimited(decoder *xml.Decoder, depth int, pm *prefixMap, nodeCount *int, maxNodes int, preserve bool) ([]eval.Value, error) {
+func parseXmlChildrenLimitedArena(decoder *xml.Decoder, depth int, pm *prefixMap, nodeCount *int, maxNodes int, preserve bool, arena *xmlParseArena) ([]eval.Value, error) {
 	if depth > xmlMaxDepth {
 		return nil, fmt.Errorf("maximum depth exceeded (%d)", xmlMaxDepth)
 	}
 
-	var children []eval.Value
+	base := len(arena.scratch.childStack)
 	for {
 		tok, err := decoder.Token()
 		if err == io.EOF {
-			return children, nil
+			res := arena.copyValues(arena.scratch.childStack[base:])
+			arena.scratch.childStack = arena.scratch.childStack[:base]
+			return res, nil
 		}
 		if err != nil {
+			arena.scratch.childStack = arena.scratch.childStack[:base]
 			return nil, err
 		}
 
@@ -451,35 +477,41 @@ func parseXmlChildrenLimited(decoder *xml.Decoder, depth int, pm *prefixMap, nod
 		case xml.StartElement:
 			*nodeCount++
 			if *nodeCount > maxNodes {
+				arena.scratch.childStack = arena.scratch.childStack[:base]
 				return nil, fmt.Errorf("node limit exceeded: %d nodes (max %d)", *nodeCount, maxNodes)
 			}
 			localPM := extractPrefixMap(t, pm)
-			attrs := buildAttrs(t, localPM)
-			childNodes, err := parseXmlChildrenLimited(decoder, depth+1, localPM, nodeCount, maxNodes, spaceMode(t, preserve))
+			attrs := arena.buildAttrs(t, localPM)
+			childNodes, err := parseXmlChildrenLimitedArena(decoder, depth+1, localPM, nodeCount, maxNodes, spaceMode(t, preserve), arena)
 			if err != nil {
+				arena.scratch.childStack = arena.scratch.childStack[:base]
 				return nil, err
 			}
-			tagName := resolveTagName(t.Name, localPM)
-			children = append(children, makeXmlElement(tagName, attrs, childNodes))
+			tagName := arena.resolveQName(t.Name, localPM)
+			arena.scratch.childStack = append(arena.scratch.childStack, arena.makeElement(tagName, attrs, childNodes))
 
 		case xml.EndElement:
-			return children, nil
+			res := arena.copyValues(arena.scratch.childStack[base:])
+			arena.scratch.childStack = arena.scratch.childStack[:base]
+			return res, nil
 
 		case xml.CharData:
 			if preserve || !isAllWhitespace(t) {
 				*nodeCount++
 				if *nodeCount > maxNodes {
+					arena.scratch.childStack = arena.scratch.childStack[:base]
 					return nil, fmt.Errorf("node limit exceeded: %d nodes (max %d)", *nodeCount, maxNodes)
 				}
-				children = append(children, makeXmlText(string(t)))
+				arena.scratch.childStack = append(arena.scratch.childStack, arena.makeText(string(t)))
 			}
 
 		case xml.Comment:
 			*nodeCount++
 			if *nodeCount > maxNodes {
+				arena.scratch.childStack = arena.scratch.childStack[:base]
 				return nil, fmt.Errorf("node limit exceeded: %d nodes (max %d)", *nodeCount, maxNodes)
 			}
-			children = append(children, makeXmlComment(string(t)))
+			arena.scratch.childStack = append(arena.scratch.childStack, arena.makeComment(string(t)))
 
 		case xml.Directive:
 		case xml.ProcInst:
@@ -685,41 +717,53 @@ func spaceMode(start xml.StartElement, inherited bool) bool {
 }
 
 func parseXmlChildren(decoder *xml.Decoder, depth int, pm *prefixMap, preserve bool) ([]eval.Value, error) {
+	arena := newXmlParseArena()
+	defer arena.release()
+	return parseXmlChildrenArena(decoder, depth, pm, preserve, arena)
+}
+
+func parseXmlChildrenArena(decoder *xml.Decoder, depth int, pm *prefixMap, preserve bool, arena *xmlParseArena) ([]eval.Value, error) {
 	if depth > xmlMaxDepth {
 		return nil, fmt.Errorf("maximum depth exceeded (%d)", xmlMaxDepth)
 	}
 
-	var children []eval.Value
+	base := len(arena.scratch.childStack)
 	for {
 		tok, err := decoder.Token()
 		if err == io.EOF {
-			return children, nil
+			res := arena.copyValues(arena.scratch.childStack[base:])
+			arena.scratch.childStack = arena.scratch.childStack[:base]
+			return res, nil
 		}
 		if err != nil {
+			arena.scratch.childStack = arena.scratch.childStack[:base]
 			return nil, err
 		}
 
 		switch t := tok.(type) {
 		case xml.StartElement:
 			localPM := extractPrefixMap(t, pm)
-			attrs := buildAttrs(t, localPM)
-			childNodes, err := parseXmlChildren(decoder, depth+1, localPM, spaceMode(t, preserve))
+			attrs := arena.buildAttrs(t, localPM)
+			childNodes, err := parseXmlChildrenArena(decoder, depth+1, localPM, spaceMode(t, preserve), arena)
 			if err != nil {
+				arena.scratch.childStack = arena.scratch.childStack[:base]
 				return nil, err
 			}
-			tagName := resolveTagName(t.Name, localPM)
-			children = append(children, makeXmlElement(tagName, attrs, childNodes))
+			tagName := arena.resolveQName(t.Name, localPM)
+			arena.scratch.childStack = append(arena.scratch.childStack, arena.makeElement(tagName, attrs, childNodes))
 
 		case xml.EndElement:
-			return children, nil
+			res := arena.copyValues(arena.scratch.childStack[base:])
+			arena.scratch.childStack = arena.scratch.childStack[:base]
+			return res, nil
 
 		case xml.CharData:
 			if preserve || !isAllWhitespace(t) {
-				children = append(children, makeXmlText(string(t)))
+				arena.scratch.childStack = append(arena.scratch.childStack, arena.makeText(string(t)))
 			}
 
 		case xml.Comment:
-			children = append(children, makeXmlComment(string(t)))
+			arena.scratch.childStack = append(arena.scratch.childStack, arena.makeComment(string(t)))
 
 		case xml.Directive:
 		case xml.ProcInst:

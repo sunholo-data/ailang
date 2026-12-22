@@ -47,28 +47,34 @@ func (e *CoreEvaluator) evalCoreMatch(match *core.Match, tail bool) (Value, erro
 
 	// Linear evaluation (current default implementation)
 	// Try each arm
+	var buf [envInlineCap]envEntry
 	for i, arm := range match.Arms {
 		if debugMatch {
 			fmt.Printf("[MATCH] Trying arm %d, pattern type: %T\n", i, arm.Pattern)
 		}
-		bindings, matched := matchPattern(arm.Pattern, scrutineeVal)
+		bindings, matched := matchPatternEntries(arm.Pattern, scrutineeVal, buf[:0])
 		if debugMatch {
-			fmt.Printf("[MATCH] Arm %d matched: %v, bindings: %v\n", i, matched, bindings)
+			dbg := make(map[string]Value, len(bindings))
+			for _, ent := range bindings {
+				dbg[ent.name] = ent.value
+			}
+			fmt.Printf("[MATCH] Arm %d matched: %v, bindings: %v\n", i, matched, dbg)
 		}
 		if !matched {
 			continue
 		}
 
+		var armEnv *Environment
+		if len(bindings) > 0 {
+			armEnv = e.env.newChildFromEntries(bindings)
+		} else {
+			armEnv = e.env
+		}
+
 		// Check guard if present
 		if arm.Guard != nil {
-			// Push bindings for guard evaluation
-			newEnv := e.env.NewChildEnvironment()
-			for name, val := range bindings {
-				newEnv.Set(name, val)
-			}
-
 			oldEnv := e.env
-			e.env = newEnv
+			e.env = armEnv
 			guardVal, err := e.evalCore(arm.Guard)
 			e.env = oldEnv
 
@@ -89,13 +95,8 @@ func (e *CoreEvaluator) evalCoreMatch(match *core.Match, tail bool) (Value, erro
 		}
 
 		// Pattern matched and guard passed - evaluate body with bindings
-		newEnv := e.env.NewChildEnvironment()
-		for name, val := range bindings {
-			newEnv.Set(name, val)
-		}
-
 		oldEnv := e.env
-		e.env = newEnv
+		e.env = armEnv
 		result, err := e.evalCoreT(arm.Body, tail)
 		e.env = oldEnv
 
@@ -107,13 +108,27 @@ func (e *CoreEvaluator) evalCoreMatch(match *core.Match, tail bool) (Value, erro
 
 // matchPattern attempts to match a pattern against a value
 func matchPattern(pattern core.CorePattern, value Value) (map[string]Value, bool) {
-	bindings := make(map[string]Value)
+	var buf [envInlineCap]envEntry
+	entries, ok := matchPatternEntries(pattern, value, buf[:0])
+	if !ok {
+		return nil, false
+	}
+	bindings := make(map[string]Value, len(entries))
+	for _, ent := range entries {
+		bindings[ent.name] = ent.value
+	}
+	return bindings, true
+}
+
+// matchPatternEntries appends pattern variable bindings into dst.
+// On mismatch it truncates dst back to its incoming length and returns false.
+func matchPatternEntries(pattern core.CorePattern, value Value, dst []envEntry) ([]envEntry, bool) {
+	mark := len(dst)
 
 	switch p := pattern.(type) {
 	case *core.VarPattern:
 		// Variable pattern always matches and binds
-		bindings[p.Name] = value
-		return bindings, true
+		return append(dst, envEntry{name: p.Name, value: value}), true
 
 	case *core.LitPattern:
 		// Literal pattern matches if values are equal
@@ -129,175 +144,124 @@ func matchPattern(pattern core.CorePattern, value Value) (map[string]Value, bool
 			}
 			// Check both int and int64 types (parser may use either)
 			if i, ok := p.Value.(int); ok && i == v.Value {
-				return bindings, true
+				return dst, true
 			}
 			if i64, ok := p.Value.(int64); ok && int(i64) == v.Value {
 				if debugMatch {
 					fmt.Printf("[MATCH] int64 match succeeded!\n")
 				}
-				return bindings, true
+				return dst, true
 			}
 		case *FloatValue:
 			if f, ok := p.Value.(float64); ok && f == v.Value {
-				return bindings, true
+				return dst, true
 			}
 		case *StringValue:
 			if s, ok := p.Value.(string); ok && s == v.Value {
-				return bindings, true
+				return dst, true
 			}
 		case *BoolValue:
 			if b, ok := p.Value.(bool); ok && b == v.Value {
-				return bindings, true
+				return dst, true
 			}
 		}
-		return nil, false
+		return dst[:mark], false
 
 	case *core.WildcardPattern:
 		// Wildcard always matches without binding
-		return bindings, true
+		return dst, true
 
 	case *core.TuplePattern:
 		// Tuple pattern - value must be a tuple with matching arity
 		tupleVal, ok := value.(*TupleValue)
-		if !ok {
-			return nil, false
+		if !ok || len(p.Elements) != len(tupleVal.Elements) {
+			return dst[:mark], false
 		}
-
-		if len(p.Elements) != len(tupleVal.Elements) {
-			return nil, false
-		}
-
-		// Match each element pattern
 		for i, elemPattern := range p.Elements {
-			elemBindings, ok := matchPattern(elemPattern, tupleVal.Elements[i])
+			dst, ok = matchPatternEntries(elemPattern, tupleVal.Elements[i], dst)
 			if !ok {
-				return nil, false
-			}
-			// Merge bindings
-			for k, v := range elemBindings {
-				bindings[k] = v
+				return dst[:mark], false
 			}
 		}
-		return bindings, true
+		return dst, true
 
 	case *core.ConstructorPattern:
 		// Constructor pattern - value must be a TaggedValue with matching constructor
 		tagged, ok := value.(*TaggedValue)
-		if !ok {
-			return nil, false
+		if !ok || tagged.CtorName != p.Name || len(p.Args) != len(tagged.Fields) {
+			return dst[:mark], false
 		}
-
-		// Check if constructor name matches
-		if tagged.CtorName != p.Name {
-			return nil, false
-		}
-
-		// Check arity
-		if len(p.Args) != len(tagged.Fields) {
-			return nil, false
-		}
-
-		// Match field patterns recursively
 		for i, argPattern := range p.Args {
-			argBindings, ok := matchPattern(argPattern, tagged.Fields[i])
+			dst, ok = matchPatternEntries(argPattern, tagged.Fields[i], dst)
 			if !ok {
-				return nil, false
-			}
-			// Merge bindings
-			for k, v := range argBindings {
-				bindings[k] = v
+				return dst[:mark], false
 			}
 		}
-		return bindings, true
+		return dst, true
 
 	case *core.ListPattern:
 		// List pattern - value must be a ListValue
 		listVal, ok := value.(*ListValue)
 		if !ok {
-			return nil, false
+			return dst[:mark], false
 		}
 
 		// Case 1: Pattern is [elem1, elem2, ..., elemN] (exact match, no tail)
 		if p.Tail == nil {
-			// Must have exactly the same number of elements
 			if len(p.Elements) != len(listVal.Elements) {
-				return nil, false
+				return dst[:mark], false
 			}
-
-			// Match each element pattern
 			for i, elemPattern := range p.Elements {
-				elemBindings, ok := matchPattern(elemPattern, listVal.Elements[i])
+				dst, ok = matchPatternEntries(elemPattern, listVal.Elements[i], dst)
 				if !ok {
-					return nil, false
-				}
-				// Merge bindings
-				for k, v := range elemBindings {
-					bindings[k] = v
+					return dst[:mark], false
 				}
 			}
-			return bindings, true
+			return dst, true
 		}
 
 		// Case 2: Pattern is [elem1, elem2, ..., elemN, ...tail]
-		// List must have at least len(p.Elements) elements
 		if len(listVal.Elements) < len(p.Elements) {
-			return nil, false
+			return dst[:mark], false
 		}
-
-		// Match the head elements
 		for i, elemPattern := range p.Elements {
-			elemBindings, ok := matchPattern(elemPattern, listVal.Elements[i])
+			dst, ok = matchPatternEntries(elemPattern, listVal.Elements[i], dst)
 			if !ok {
-				return nil, false
-			}
-			// Merge bindings
-			for k, v := range elemBindings {
-				bindings[k] = v
+				return dst[:mark], false
 			}
 		}
-
-		// Match the tail (remaining elements)
-		tailElements := listVal.Elements[len(p.Elements):]
-		tailList := &ListValue{Elements: tailElements}
-		tailBindings, ok := matchPattern(*p.Tail, tailList)
+		// Skip allocating a tail ListValue when the tail pattern is a wildcard.
+		if _, isWild := (*p.Tail).(*core.WildcardPattern); isWild {
+			return dst, true
+		}
+		tailList := &ListValue{Elements: listVal.Elements[len(p.Elements):]}
+		dst, ok = matchPatternEntries(*p.Tail, tailList, dst)
 		if !ok {
-			return nil, false
+			return dst[:mark], false
 		}
-		// Merge tail bindings
-		for k, v := range tailBindings {
-			bindings[k] = v
-		}
-		return bindings, true
+		return dst, true
 
 	case *core.RecordPattern:
 		// Record pattern - value must be a RecordValue
 		recVal, ok := value.(*RecordValue)
 		if !ok {
-			return nil, false
+			return dst[:mark], false
 		}
-
-		// Match each field pattern
 		for fieldName, fieldPattern := range p.Fields {
 			fieldValue, ok := recVal.Fields[fieldName]
 			if !ok {
-				// Field not present in value
-				return nil, false
+				return dst[:mark], false
 			}
-
-			fieldBindings, ok := matchPattern(fieldPattern, fieldValue)
+			dst, ok = matchPatternEntries(fieldPattern, fieldValue, dst)
 			if !ok {
-				return nil, false
-			}
-			// Merge bindings
-			for k, v := range fieldBindings {
-				bindings[k] = v
+				return dst[:mark], false
 			}
 		}
-		return bindings, true
+		return dst, true
 
 	default:
 		// Other patterns not yet implemented
-		return nil, false
+		return dst[:mark], false
 	}
 }
 

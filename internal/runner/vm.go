@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"sort"
@@ -238,7 +239,11 @@ func tryRunEntryViaVM(rt *runtime.ModuleRuntime, inst *runtime.ModuleInstance, p
 	}
 
 	if !params.StrictBytecode {
-		WarnEvalOnly(os.Stderr, entry, evalOnly)
+		var buf bytes.Buffer
+		WarnEvalOnly(&buf, entry, evalOnly)
+		if msg := buf.String(); msg != "" && params.shouldEmitBytecodeWarn(msg) {
+			fmt.Fprint(os.Stderr, msg)
+		}
 	}
 
 	machine := vm.NewVM(img)

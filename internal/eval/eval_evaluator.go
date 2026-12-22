@@ -128,21 +128,29 @@ type TraceRecorder interface {
 	RecordFunctionExit(name string, result string)
 }
 
+type closureMeta struct {
+	budgets    map[string]int
+	minBudgets map[string]int
+	randMode   string
+	netScope   string
+}
+
 // CoreEvaluator evaluates Core AST programs after dictionary elaboration
 type CoreEvaluator struct {
 	env                   *Environment
 	registry              *types.DictionaryRegistry
-	resolver              GlobalResolver     // Resolver for global references
-	experimentalBinopShim bool               // Feature flag for operator shim
-	effContext            interface{}        // Effect context (interface{} avoids import cycle with effects package)
-	recursionDepth        int                // Current recursion depth (for stack overflow detection)
-	maxRecursionDepth     int                // Maximum allowed recursion depth (default: 10,000)
-	evalDepth             int                // Current Go-level evalCore nesting (#1317)
-	segmentBase           int                // evalDepth at which the current goroutine's segment began
-	stackHopHook          StackHopHook       // Runs on each continuation goroutine (see SetStackHopHook)
-	coreTypeInfo          types.CoreTypeInfo // Type info for looking up effect budgets on closures
-	declLetRec            *core.LetRec       // the top-level declaration Eval/EvalCoreProgram is evaluating, if a LetRec (see evalCoreLetRec)
-	dictCache             dictRefCache       // class dictionaries already built from registry (see evalDictRef)
+	resolver              GlobalResolver         // Resolver for global references
+	experimentalBinopShim bool                   // Feature flag for operator shim
+	effContext            interface{}            // Effect context (interface{} avoids import cycle with effects package)
+	recursionDepth        int                    // Current recursion depth (for stack overflow detection)
+	maxRecursionDepth     int                    // Maximum allowed recursion depth (default: 10,000)
+	evalDepth             int                    // Current Go-level evalCore nesting (#1317)
+	segmentBase           int                    // evalDepth at which the current goroutine's segment began
+	stackHopHook          StackHopHook           // Runs on each continuation goroutine (see SetStackHopHook)
+	coreTypeInfo          types.CoreTypeInfo     // Type info for looking up effect budgets on closures
+	closureMetaCache      map[uint64]closureMeta // Cached effect metadata per lambda NodeID
+	declLetRec            *core.LetRec           // the top-level declaration Eval/EvalCoreProgram is evaluating, if a LetRec (see evalCoreLetRec)
+	dictCache             dictRefCache           // class dictionaries already built from registry (see evalDictRef)
 }
 
 // Env returns the current environment (for module evaluation)
@@ -278,6 +286,7 @@ func (e *CoreEvaluator) GetEffContext() interface{} {
 // and populate EffectBudgets on FunctionValues during closure creation.
 func (e *CoreEvaluator) SetCoreTypeInfo(cti types.CoreTypeInfo) {
 	e.coreTypeInfo = cti
+	e.closureMetaCache = nil
 }
 
 // SetDictionaryRegistry replaces the dictionary registry.

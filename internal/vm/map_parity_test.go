@@ -99,15 +99,15 @@ func TestMapPortKeepsUnportedXMLStrictFailure(t *testing.T) {
 	}
 	t.Chdir(root)
 	source := `module xml_unported
-import std/xml (nodeKind, Text)
-export func main() -> bool { let kind = nodeKind(Text("x")); true }
+import std/xml (getAttrMap, Text)
+export func main() -> bool { let attrs = getAttrMap(Text("x")); true }
 `
 	filename := filepath.Join(t.TempDir(), "xml_unported.ail")
 	if err := os.WriteFile(filename, []byte(source), 0600); err != nil {
 		t.Fatal(err)
 	}
 	_, err = runMapModule(t, filename, source, true)
-	if err == nil || !strings.Contains(err.Error(), "__xml_nodeKind") || !strings.Contains(err.Error(), "opaque-type") {
+	if err == nil || !strings.Contains(err.Error(), "__xml_getAttrMap") || !strings.Contains(err.Error(), "opaque-type") {
 		t.Fatalf("expected explicit unported XML error: %v", err)
 	}
 }

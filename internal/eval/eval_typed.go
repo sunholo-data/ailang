@@ -275,8 +275,10 @@ func (e *TypedEvaluator) evalLetRec(letrec *typedast.TypedLetRec) (Value, error)
 
 	// Second pass: update closures with complete environment
 	for _, binding := range letrec.Bindings {
-		if fn, ok := recEnv.values[binding.Name].(*FunctionValue); ok {
-			fn.Env = recEnv.Clone()
+		if val, ok := recEnv.Get(binding.Name); ok {
+			if fn, ok := val.(*FunctionValue); ok {
+				fn.Env = recEnv.Clone()
+			}
 		}
 	}
 
