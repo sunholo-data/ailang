@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 215 | 2026-12-22 | `ci:sonar-new-code-coverage-dev` RESOLVED again as a measured diagnosis: the platform split's moved code turned dev red and the v1.4.0 window roll ... |
 | 214 | 2026-12-22 | `quorum:content-free-reject:gemini-4-neon` LANDED and resolved: #2886 → `5e92cf2a1` makes a one-word verdict a `content_free` absence with one capp... |
 | 213 | 2026-12-21 | `ci:sonar-new-code-coverage-dev` RESOLVED as a measured diagnosis: real uncovered new code (`internal/ast/test_body_hygiene.go`, 0/203 per-package)... |
 | 212 | 2026-12-21 | Recovered iteration 211 and landed row 99 in #2857 [HARNESS] |

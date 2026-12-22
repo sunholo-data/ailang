@@ -1356,3 +1356,15 @@ Directives: 0 allowlisted in 15 comments on #2759. Self-notices: 0 crash, 0 tran
 **Residual (not a ticket)**: lint is a recipe step, not a driver gate. For 193's exact path (inferred by the model, not written in the directive), the preamble is the only guard.
 
 Clause map: 1 UNMEASURED; 2 row 97 filed 12-19 17:51Z and resolved 12-20 03:18Z (9.5 h), row 98 filed 21:26Z (5.9 h); 3 MET; 4 unchanged (D-FLEET-56); 5 both passed the done-gate. Evidence: [iteration210/](fleet-mission-evidence/iteration210/).
+
+## STATUS 2026-12-21 — ITERATION 212: recovered iteration 211 and landed row 99 in #2857 as `d59fb4db2`. Stapledon notified. Row 100 remains open. [HARNESS]
+
+The previous fire stopped at Gate 3b after its independent review. This run verified the same five-file diff against current dev. The agy preamble and Gate 3 now ask for shell calls shorter than seven minutes. Controllers run long checks such as Stapledon’s `make play-quick`. The watchdog still watches agy stdout and ignores child heartbeats.
+
+[MiniMax M3](fleet-mission-evidence/iteration212/review.md) reported PASS 90, zero blockers, after [Sonnet](fleet-mission-evidence/iteration212/judge.md) passed 88. [Verification](fleet-mission-evidence/iteration212/verification.md) includes all 68 driver suites, both dry-run outcomes and 19 successful merge checks after a CI rerun. The controller must still identify long checks.
+
+- Clause 1 UNMEASURED across product missions.
+- Clause 2 row 99 took 10 h 28 min. Row 100 is next. Fleet-wide median unmeasured.
+- Clause 3 MET for both filings in the fleet queue.
+- Clause 4 unchanged. D-FLEET-56 remains open.
+- Clause 5 MET for row 99. The merged tree matches the tested tree.

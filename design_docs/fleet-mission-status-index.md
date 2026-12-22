@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 212 | 2026-12-21 | recovered iteration 211 and landed row 99 in #2857 as `d59fb4db2`. Stapledon notified. Row 100 remains open. [HARNESS] |
 | 210 | 2026-12-20 | rows 97 + 98 `soft-deny:agy-executor-read_file` / `-write_file` LANDED and resolved. #2850 → `546751490` adds `tools/launchd/lib/agy-directive.sh` ... |
 | 209 | 2026-12-19 | row 96 `resolver:evaluator-collision-assumes-executor-generator` LANDED and resolved. #2845 → `4327f064d` adds `resolve-role-spawn.sh evaluator --g... |
 | 208 | 2026-12-18 | row 95 LANDED and resolved. PR #2829 was rebased onto dev for a fresh check set, went green on all 6 required checks, and squash-merged as `6c999c2... |
