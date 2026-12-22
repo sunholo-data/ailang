@@ -117,17 +117,25 @@ RUN cd /opt/motoko_agent && ailang lock \
     && cp -a /root/.ailang/cache/registry /home/ailang/.ailang/cache/ \
     && chown -R ailang:ailang /home/ailang/.ailang
 
+# Stamp the pinned commit into motoko's pure `motoko_commit()` constant BEFORE
+# warming the compile cache, so session_start + run_summary report the actual
+# short SHA (e.g. "8e66888a") instead of the local-source fallback "dev".
+# Keeping it pure avoids altering session.ail's effect row or DST fixtures.
+RUN SHORT_SHA="$(printf '%s' "${MOTOKO_COMMIT}" | cut -c1-8)" \
+    && sed -i "s/^pure func motoko_commit() -> string { \"dev\" }$/pure func motoko_commit() -> string { \"${SHORT_SHA}\" }/" /opt/motoko_agent/src/core/session.ail \
+    && grep -qx "pure func motoko_commit() -> string { \"${SHORT_SHA}\" }" /opt/motoko_agent/src/core/session.ail
+
 # Warm the AILANG compile cache for the runtime's entry module, so a Cloud Run
 # Job (always a cold start) does not recompile motoko on every task. Measured
 # 2026-10-13 with ailang #1788: a cold compile of src/core/supervisor.ail takes
 # ~76 s; once the cache is warm, `ailang run` of the same entry starts in ~1 s.
-# The cache is keyed to the ailang binary, which agent-base installs from the
-# same release, so a cache warmed here is the one the runtime reads.
+# The cache is keyed to the ailang binary's version.Commit (stamped in
+# agent-base), so a cache warmed here stays valid across overlayfs inodes at
+# Cloud Run startup.
 #
 # Fail the build loudly rather than ship a cold image: any CACHE_WRITE_FAILED
-# (the ARTIFACT_TOO_LARGE regression that #1778/#1788 fixed was exactly this,
-# silently, on every run) or a missing session cache aborts the build.
-# Runs as root; the runtime user only needs to read it.
+# (either during warming as root or on a read-only re-check as the runtime
+# `ailang` user) or a missing session cache aborts the build.
 RUN cd /opt/motoko_agent \
     && ailang check src/core/supervisor.ail > /tmp/motoko-warm.log 2>&1 \
     || { tail -40 /tmp/motoko-warm.log; exit 1; }; \
@@ -136,7 +144,11 @@ RUN cd /opt/motoko_agent \
          grep CACHE_WRITE_FAILED /tmp/motoko-warm.log; echo "compile cache not written"; exit 1; fi \
     && test -s src/core/.ailang/cache/compile/modules/src__core__session/coretypeinfo.gob \
     && rm -f /tmp/motoko-warm.log \
-    && chmod -R a+rX /opt/motoko_agent
+    && chmod -R a+rX /opt/motoko_agent \
+    && su ailang -s /bin/sh -c 'cd /opt/motoko_agent && ailang check src/core/supervisor.ail > /tmp/motoko-ro-check.log 2>&1' \
+    && if grep -q CACHE_WRITE_FAILED /tmp/motoko-ro-check.log; then \
+         grep CACHE_WRITE_FAILED /tmp/motoko-ro-check.log; echo "read-only compile cache missed under ailang user"; exit 1; fi \
+    && rm -f /tmp/motoko-ro-check.log
 
 # motoko keeps run state under its own repo, not the task workspace: the session
 # journal (upstream ADR-003, src/tui/src/session-journal.ts) at

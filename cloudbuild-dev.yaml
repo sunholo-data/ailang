@@ -199,6 +199,7 @@ steps:
           --cache-from "type=registry,ref=$$AR/agent-base:cache" \
           --cache-to   "type=registry,ref=$$AR/agent-base:cache,mode=max" \
           --secret id=github_token,env=GITHUB_TOKEN \
+          --build-arg "COMMIT=$COMMIT_SHA" \
           -t "$$AR/agent-base:latest" \
           -f docker/Dockerfile.agent-base \
           --push \

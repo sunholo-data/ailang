@@ -19,10 +19,13 @@ COPY go.mod go.sum ./
 RUN GOPROXY='https://proxy.golang.org|direct' sh -c 'for i in 1 2 3 4; do go mod download && exit 0; echo "go mod download failed (attempt $i/4); retrying" >&2; sleep $((i * 15)); done; exit 1'
 
 COPY . .
-# Stamp the version from std/VERSION, which is IN the build context and which the
-# release smoke gate already asserts equals the tag. Without this the binary
-# reports "AILANG dev" and an image can only be identified by digest — measured
-# 2026-09-12 inside the promoted prod agent-pi:v0.38.3.
+# Stamp the version from std/VERSION and git commit SHA from Cloud Build
+# (--build-arg COMMIT=$COMMIT_SHA). Stamping Commit is critical for the
+# pre-warmed module compile cache in derived images (e.g. agent-motoko):
+# without a real Commit, version.Dirty() is true and pipeline_module_cache.go
+# keys the cache on executable size+mtime+inode — whose inode changes across
+# BuildKit -> Cloud Run overlayfs layers, causing 100% cache misses (~70s cold
+# recompile on every Cloud Run job, measured 2026-12-22 on v1.4.1).
 #
 # The module path matters: it is github.com/sunholo-data/ailang (see go.mod).
 # A -X against a path that does not exist sets nothing and reports no error,
@@ -32,10 +35,11 @@ COPY . .
 # M-PLATFORM-SPLIT M4: ship both binaries — language-only ailang (-tags ailang_lang)
 # for agent program runs and full ailang-ops for coordinator execute-job and
 # delegated ops commands (ailang pi, ailang messages, etc.).
+ARG COMMIT=dev
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
-    go build -tags ailang_lang -ldflags="-s -w -X github.com/sunholo-data/ailang/internal/version.Version=$(cat std/VERSION)" -o /ailang ./cmd/ailang/ && \
+    go build -tags ailang_lang -ldflags="-s -w -X github.com/sunholo-data/ailang/internal/version.Version=$(cat std/VERSION) -X github.com/sunholo-data/ailang/internal/version.Commit=${COMMIT}" -o /ailang ./cmd/ailang/ && \
     CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
-    go build -ldflags="-s -w -X github.com/sunholo-data/ailang/internal/version.Version=$(cat std/VERSION)" -o /ailang-ops ./cmd/ailang/
+    go build -ldflags="-s -w -X github.com/sunholo-data/ailang/internal/version.Version=$(cat std/VERSION) -X github.com/sunholo-data/ailang/internal/version.Commit=${COMMIT}" -o /ailang-ops ./cmd/ailang/
 
 # ── Runtime stage ────────────────────────────────────────────
 FROM debian:bookworm-slim
