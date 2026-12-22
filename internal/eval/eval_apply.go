@@ -121,10 +121,7 @@ func (e *CoreEvaluator) applyFunctionValue(fn *FunctionValue, args []Value, name
 			traced = append(traced, name)
 		}
 
-		newEnv := fn.Env.NewChildEnvironment()
-		for i, param := range fn.Params {
-			newEnv.Set(param, args[i])
-		}
+		newEnv := fn.Env.newChildWithParams(fn.Params, args)
 
 		canReplace := e.replaceable(fn)
 		if e.effContext != nil {

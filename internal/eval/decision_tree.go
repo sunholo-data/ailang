@@ -21,14 +21,15 @@ func (e *CoreEvaluator) walkTree(scrutinee Value, tree dtree.DecisionTree, arms 
 		arm := arms[node.ArmIndex]
 
 		// Match the pattern to collect bindings
-		patBindings, matched := matchPattern(arm.Pattern, scrutinee)
+		var patBuf [envInlineCap]envEntry
+		patEntries, matched := matchPatternEntries(arm.Pattern, scrutinee, patBuf[:0])
 		if !matched {
 			return nil, fmt.Errorf("internal error: leaf pattern didn't match (arm %d)", node.ArmIndex)
 		}
 
 		// Merge bindings
-		for k, v := range patBindings {
-			bindings[k] = v
+		for _, ent := range patEntries {
+			bindings[ent.name] = ent.value
 		}
 
 		// Check guard if present
