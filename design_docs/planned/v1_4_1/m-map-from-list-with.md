@@ -1,6 +1,6 @@
 # M-MAP-FROM-LIST-WITH: build a map and combine duplicate keys in one pass
 
-**Status**: Planned
+**Status**: Built, awaiting release; one goal missed
 **Target**: v1.4.1
 **Priority**: P2
 **Estimated**: 0.5 day
@@ -129,7 +129,13 @@ O(log n) since maps became persistent trees. The table is corrected here.
 | A bare `import std/map` brings in no names | Ran a module with it and its own `fromListWith` | Compile error asking for a selective import or alias |
 
 **Quorum:** run, because the API is hard to change after release. Round 1 blocked on two points: no comparison with `groupBy`,
-and tree-node figures without a per-run basis. Both were fair and are answered above with measurements.
+and tree-node figures without a per-run basis. Both were fair and are answered above with measurements. Round 2 blocked again: the missed 3× goal has no recorded
+approval, and the doc reported results without naming the code that produced them. The 3× figure was
+the author's own estimate, not part of what the maintainer approved (the function, its name and its
+signature); it stays unticked. The code and tests are in the same commit series as this document, and
+`go test -bench LifeSparse ./internal/runner` reproduces the fold and `fromListWith` rows. Neither
+objection is about the design, so there was no third round. Two of the four reviewers were
+unavailable in both rounds.
 
 ## Results
 
