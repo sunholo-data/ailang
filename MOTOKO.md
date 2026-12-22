@@ -526,3 +526,24 @@ Carried commits on top of `16b06dc7` (`8` commits, `16b06dc7..d9ca0448`):
 - `~/go/bin/motoko --version`: `git_rev=d9ca0448`.
 
 **Rollback (rig):** repoint `~/go/bin/motoko`'s exec line back to `/Users/voightkampff/dev/mk-20261027/scripts/run-agent.sh` (`5bade94d`, fork PR #13 merged onto `abe9c116`, untouched on disk).
+
+## 22. Docker pin moved to `8e66888a` (2026-12-22): Arni latest `e74e20e9` + AILANG v1.1.0–v1.4.0
+
+**Why:** `docker/Dockerfile.agent-motoko` was still pinned at `abe9c116` (2026-11-26, `sunholo/main-dst-20261027`), which still matched 1-arg `ProcessError::Timeout(ms)`. After `v1.0.2`, `std/process.ail` changed `Timeout(int, bytes, bytes)` to 3 arguments, breaking `build-agent-motoko` in `ailang-core-release` on `v1.1.0`, `v1.2.0`, `v1.3.0`, and `v1.4.0` (`cloudbuild-dev.yaml` masked it with `allowFailure: true`).
+
+**What:** Created fork branch `sunholo/main-dst-20261222` off upstream `arniwesth/motoko_agent` `main` `e74e20e9` (2026-12-20). Upstream `main` has now absorbed **both** remaining feature PRs from §21 (`#362` `ollama_12b` 16k profile + `ailang_tools` guards + `OLLAMA_HOST`, and `#287` prompt-cache `CostRates`), plus `#365` (bounded rolling compaction + nullable schemas), `#366` (AILANG `v1.1.0` 3-arg `ProcessError::Timeout` / `OutputLimitExceeded` / `AbnormalExit`), `#367` (native Tern UI + `bun 1.4.5` + `Rand` cap), and `#368` (`muse-glimmer` profile). Only **1** carried commit remains on top of `e74e20e9`:
+- `8e66888a` — carried rig/cloud eval profiles (`cloud`, `ollama_microrag`, `ailang_only`, `ailang_only_12b`, `ollama` `strict: true` + `context_limit: 262144`), `packages/motoko-ext-ailang-policy`, and refreshed `ailang.lock` for AILANG `v1.4.0`.
+
+Updated `docker/Dockerfile.agent-motoko`:
+- `MOTOKO_COMMIT` → `8e66888ab4d2e10a91621031e41d9366404a4606`
+- Bun installer → `bun-v1.4.5` (matching upstream PR `#367`).
+
+**Verified on AILANG `v1.4.0` (`2e9e27acb`):**
+- `ailang lock`: generated `ailang.lock` (25 packages) cleanly.
+- `ailang check src/core/supervisor.ail`: `✓ No errors found!` and populated `src/core/.ailang/cache/compile/modules/src__core__session/coretypeinfo.gob`.
+- `ailang check packages/motoko-ext-ailang-policy/register.ail`: `✓ No errors found!`.
+- `ailang run --quiet --caps IO,FS,Env --entry print_config_json src/core/config.ail -- --workdir /tmp --profile ailang_only`: resolved `"order":["ailang_policy","repetition_guard","empty_stop_guard","compaction_ai"]`, `"strict":true`, `"warnings":[]`.
+- `make verify_profile_dir_agreement`: `14/14` layouts agreed.
+- `make verify_extensions`: `9/9` booted, `0` failed.
+
+**Rig:** `~/dev/mk-20261217` (`d9ca0448`) is untouched by this Docker pin bump and can be fast-forwarded/rebased onto `sunholo/main-dst-20261222` (`8e66888a`) when the rig upgrades past `v1.0.2`.
