@@ -24,6 +24,10 @@ type cacheRuntime struct {
 	stderr        io.Writer
 	invalidWarned map[string]bool
 	writeWarned   map[string]bool
+	// dirty is true once publish stores at least one newly compiled module;
+	// a 100% cache-hit run skips Save() so read-only caches (e.g. baked
+	// container images) emit no spurious CACHE_WRITE_FAILED warnings.
+	dirty bool
 	// fingerprintWarned: the dirty-build fingerprint failure is reported once
 	fingerprintWarned bool
 }
@@ -83,16 +87,19 @@ func (runtime *cacheRuntime) publish(moduleID, cacheKey string, entry *CacheEntr
 		return false
 	}
 	runtime.store.Store(moduleID, entry)
+	runtime.dirty = true
 	return true
 }
 
 func (runtime *cacheRuntime) save() {
-	if runtime == nil || runtime.store == nil {
+	if runtime == nil || runtime.store == nil || !runtime.dirty {
 		return
 	}
 	if err := runtime.store.Save(); err != nil {
 		runtime.warnWrite("manifest_save", "", filepath.Join(runtime.store.dir, "manifest.json"), err)
+		return
 	}
+	runtime.dirty = false
 }
 
 func (runtime *cacheRuntime) warnInvalid(moduleID string, err error) {
