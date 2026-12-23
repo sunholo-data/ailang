@@ -1,37 +1,16 @@
 ---
 sidebar_position: 2
-reviewed: 2026-11-26
-reviewBy: 2027-02-26
+reviewed: 2026-12-23
+reviewBy: 2027-03-23
 ---
 
-import Icon, { CheckIcon, CrossIcon, InfoIcon } from '@site/src/components/Icon';
+import Icon, { CheckIcon } from '@site/src/components/Icon';
 
 # AI Prompt Guide: Teaching AILANG to Language Models
 
-**Purpose**: This document explains how to use AILANG teaching prompts with AI models.
-
-**KPI**: One of AILANG's key success metrics is **"teachability to AI"** - how easily can an LLM learn to write correct AILANG code from a single prompt?
-
----
-
 ## <Icon name="book" inline /> Canonical Prompt
 
-**The official AILANG teaching prompt is always available via CLI:**
-
-```bash
-ailang prompt          # Get current/active prompt
-ailang prompt --list   # List all versions
-```
-
-### [Current Teaching Prompt](/docs/prompts/current)
-
-This prompt is:
-- <CheckIcon inline size={14} /> **Validated through eval benchmarks** - Tested across GPT-5, Gemini 2.5 Pro, Claude Sonnet 4.5
-- <CheckIcon inline size={14} /> **Up-to-date with latest features** - Record updates, auto-import prelude, syntactic sugar
-- <CheckIcon inline size={14} /> **Versioned with SHA-256 hashing** - Reproducible eval results
-- <CheckIcon inline size={14} /> **Auto-synced** - Website always shows the active prompt version
-
----
+Run `ailang prompt` to get your compiler’s teaching prompt. The [online prompt](/docs/prompts/current) may differ from your installed copy. See [AI Prompts](/docs/prompts#using-the-cli) to check the active version, save the text, or retrieve a historical snapshot.
 
 ## <Icon name="info" inline /> Quick Reference
 
@@ -72,22 +51,6 @@ First, read this AILANG syntax guide:
 Now write the code.
 ```
 
-### Via CLI (Recommended)
-
-```bash
-# Get current/active prompt
-ailang prompt
-
-# Get specific version
-ailang prompt --version v0.16.20
-
-# List all available versions
-ailang prompt --list
-
-# Save to file
-ailang prompt > syntax.md
-```
-
 ### For Eval Benchmarks
 
 The eval harness automatically loads the correct prompt version from `prompts/versions.json`:
@@ -102,27 +65,6 @@ task_prompt: |
 ```
 
 See [benchmarks/README.md](https://github.com/sunholo-data/ailang/tree/main/benchmarks) for details.
-
----
-
-## <Icon name="rocket" inline /> Current Prompt
-
-**View**: [Current Teaching Prompt](/docs/prompts/current) or `ailang prompt`
-
-**Core Features Documented**:
-- Multi-line ADTs: `type Tree = | Leaf | Node`
-- Record updates: `{base | field: value}`
-- Auto-import std/prelude
-- Syntactic sugar: `::` cons, `->` types, `f()` zero-arg calls
-- Full module system with effects (IO, FS, Clock, Net, Env, AI)
-- Pattern matching, recursion, type classes
-- Semantic caching with SimHash and neural embeddings
-- SharedMem/SharedIndex effects for AI agent working memory
-
-**Why prompt quality matters**:
-- Better AI code generation
-- Reproducible eval results
-- Consistent teaching across models
 
 ---
 

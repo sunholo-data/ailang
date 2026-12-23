@@ -2016,3 +2016,16 @@ passed. Docs sync and both builds timed out. The verifier could not create
 temporary files. Of 39 attempted examples, 33 ran directly and six passed
 type checking only. Restored the design index and verifier summary. Git
 was unavailable. Keep docs-16 open.
+
+## 33 — 2026-12-23 — docs-15 prompt versions (World, pending verification)
+
+Historical pages already redirect to the current prompt. Corrected the claim
+that local, hosted and website copies always match. Consolidated CLI examples
+and linked prompt history. The CLI and site both showed v0.16.21. Checked
+flags against cmd/ailang/prompt.go and confirmed the v0.16.20 snapshot.
+
+World returned no run IDs for the four long commands. Short runs passed
+29 benchmark tests on retry. Sync and build timed out twice. The example
+runner could not create temporary files. Direct checks reported no errors
+for 20 of 39 attempted examples and diagnostics for 19, including unresolved
+standard library builtins. Removed generated changes. Git unavailable.

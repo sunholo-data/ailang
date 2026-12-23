@@ -1,36 +1,25 @@
 ---
 title: AI Prompts
 sidebar_position: 0
-reviewed: 2026-11-26
-reviewBy: 2027-02-26
+reviewed: 2026-12-23
+reviewBy: 2027-03-23
 ---
 
 # AI Prompts for AILANG
 
-These prompts teach AI models how to write correct AILANG code without relying on training-data priors.
+Use `ailang prompt` to give a model the syntax and examples bundled with your installed compiler.
 
 ## Current Prompt
 
-The **[Current Teaching Prompt](/docs/prompts/current)** is automatically synced from `prompts/versions.json` at build time so the website and `ailang prompt` always match.
-
-:::tip Recommended
-Use `ailang prompt` via the CLI or `prompt_get` via [Hosted Docs MCP](/docs/guides/agent-mcp) so your session uses the exact compiler-matched prompt.
-:::
+Without a local compiler, read the [Current Teaching Prompt](/docs/prompts/current) or call `prompt_get` through [Hosted Docs MCP](/docs/guides/agent-mcp). The website uses the active prompt at site build time. The hosted service and your local installation may carry different versions.
 
 ## Using the CLI
 
 ```bash
-# Get current/active prompt
-ailang prompt
-
-# Get a specific historical version
-ailang prompt --version v0.16.20
-
-# List all available versions
-ailang prompt --list
-
-# Save to file
-ailang prompt > syntax.md
+ailang prompt --version-active  # Print the active prompt ID
+ailang prompt > syntax.md       # Save the prompt for your model
+ailang prompt --list            # Find available versions
+ailang prompt --version v0.16.20  # Retrieve a specific snapshot
 ```
 
 ## Example Request to AI
@@ -46,7 +35,7 @@ Using AILANG (see teaching prompt below), write a program that:
 
 ## Historical Versions & Metadata
 
-Only the active prompt is published on the website (`current.md`) so site search never surfaces obsolete syntax rules. Historical snapshots (`prompts/v*.md`) and their SHA-256 hashes, tags (`production`, `latest`), and release notes remain tracked in [`prompts/versions.json`](https://github.com/sunholo-data/ailang/blob/dev/prompts/versions.json) and accessible locally via `ailang prompt --version <tag>`.
+To reproduce an earlier run, use its prompt ID with `ailang prompt --version`. If your installation lacks that version, find its file and SHA-256 hash in the [version registry](https://github.com/sunholo-data/ailang/blob/dev/prompts/versions.json) or browse the [prompt history](https://github.com/sunholo-data/ailang/commits/dev/prompts/).
 
 ## Learn More
 
