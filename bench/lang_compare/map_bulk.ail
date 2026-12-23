@@ -1,0 +1,5 @@
+module map_bulk
+import std/io (println)
+import std/map as M
+import std/list (map, range)
+export func main() -> () ! {IO} { println(show(M.size(M.fromList(map(\i. (show(i), i), range(1, 600001)))))) }

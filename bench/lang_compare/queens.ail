@@ -1,0 +1,12 @@
+module queens
+import std/io (println)
+func safe(q: int, qs: [int], d: int) -> bool {
+  match qs { [] => true, h :: t => if h == q || h - q == d || q - h == d then false else safe(q, t, d + 1) }
+}
+func place(n: int, k: int, q: int, qs: [int], acc: int) -> int {
+  if q == n then acc
+  else if safe(q, qs, 1) then place(n, k, q + 1, qs, acc + solve(n, k - 1, q :: qs))
+  else place(n, k, q + 1, qs, acc)
+}
+func solve(n: int, k: int, qs: [int]) -> int { if k == 0 then 1 else place(n, k, 0, qs, 0) }
+export func main() -> () ! {IO} { println(show(solve(12, 12, []))) }

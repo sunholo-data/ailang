@@ -1,0 +1,11 @@
+module mandel
+import std/io (println)
+import std/math (intToFloat)
+func esc(x: float, y: float, cr: float, ci: float, i: int) -> int {
+  if i == 100 then i else if x * x + y * y > 4.0 then i else esc(x * x - y * y + cr, 2.0 * x * y + ci, cr, ci, i + 1)
+}
+func row(px: int, py: int, acc: int) -> int {
+  if px == 800 then acc else row(px + 1, py, acc + esc(0.0, 0.0, intToFloat(px) * 0.00375 - 2.0, intToFloat(py) * 0.00375 - 1.5, 0))
+}
+func rows(py: int, acc: int) -> int { if py == 800 then acc else rows(py + 1, row(0, py, acc)) }
+export func main() -> () ! {IO} { println(show(rows(0, 0))) }

@@ -1,0 +1,10 @@
+module map_lookup
+import std/io (println)
+import std/map as M
+import std/list (map, range)
+import std/option (Option, Some, None)
+func go(i: int, m: Map[string, int], acc: int) -> int {
+  if i == 0 then acc
+  else match M.lookup(m, show((i * 7919) % 200000)) { Some(v) => go(i - 1, m, (acc + v) % 1000003), None => go(i - 1, m, acc) }
+}
+export func main() -> () ! {IO} { println(show(go(1000000, M.fromList(map(\i. (show(i), i), range(0, 200000))), 0))) }

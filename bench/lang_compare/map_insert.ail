@@ -1,0 +1,5 @@
+module map_insert
+import std/io (println)
+import std/map as M
+func fill(i: int, m: Map[string, int]) -> Map[string, int] { if i == 0 then m else fill(i - 1, M.insert(m, show(i), i)) }
+export func main() -> () ! {IO} { println(show(M.size(fill(600000, M.empty())))) }

@@ -1,0 +1,9 @@
+module map_count
+import std/io (println)
+import std/map as M
+import std/option (Option, Some, None)
+func bump(m: Map[int, int], k: int) -> Map[int, int] { match M.lookup(m, k) { Some(n) => M.insert(m, k, n + 1), None => M.insert(m, k, 1) } }
+func go(i: int, m: Map[int, int]) -> Map[int, int] {
+  if i == 0 then m else go(i - 1, bump(m, (i * 7919) % 5000))
+}
+export func main() -> () ! {IO} { println(show(M.size(go(300000, M.empty())))) }

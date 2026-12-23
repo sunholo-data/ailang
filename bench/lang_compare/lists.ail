@@ -1,0 +1,8 @@
+module lists
+import std/io (println)
+import std/list (map, filter, foldl, range)
+export func main() -> () ! {IO} {
+  let xs = range(0, 1000000);
+  let ys = filter(\x. x % 3 == 0, map(\x. x * 7 + 1, xs));
+  println(show(foldl(\a x. (a + x) % 1000003, 0, ys)))
+}

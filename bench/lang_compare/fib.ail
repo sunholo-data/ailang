@@ -1,0 +1,4 @@
+module fib
+import std/io (println)
+func fib(n: int) -> int { if n < 2 then n else fib(n - 1) + fib(n - 2) }
+export func main() -> () ! {IO} { println(show(fib(32))) }

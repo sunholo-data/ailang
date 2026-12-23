@@ -1,0 +1,777 @@
+diff --git a/internal/bytecode/compiler/builtin_values_test.go b/internal/bytecode/compiler/builtin_values_test.go
+index 302bc8306..bb9f78f87 100644
+--- a/internal/bytecode/compiler/builtin_values_test.go
++++ b/internal/bytecode/compiler/builtin_values_test.go
+@@ -34,7 +34,7 @@ func TestBuiltinGlobalRef_UnaryInMap(t *testing.T) {
+ 		t.Fatalf("got %d elems, want %d", len(elems), len(want))
+ 	}
+ 	for i, w := range want {
+-		if elems[i].Tag != bytecode.TagFloat || elems[i].Flt != w {
++		if elems[i].Tag != bytecode.TagFloat || elems[i].F() != w {
+ 			t.Fatalf("elem[%d] = %v, want %v", i, elems[i], w)
+ 		}
+ 	}
+@@ -132,7 +132,7 @@ func TestBuiltinGlobalRef_DirectCallAndLocalBinding(t *testing.T) {
+ 		t.Fatalf("expected 1 $builtin.intToFloat proto, got %d", count)
+ 	}
+ 	got := runProgram(t, prog, "main", nil)
+-	if got.Tag != bytecode.TagFloat || got.Flt != 12.0 {
++	if got.Tag != bytecode.TagFloat || got.F() != 12.0 {
+ 		t.Fatalf("got %v, want 12.0", got)
+ 	}
+ }
+@@ -173,7 +173,7 @@ func TestBuiltinGlobalRef_RollbackOnFailedCaller(t *testing.T) {
+ 		t.Fatalf("expected good to compile natively, got EvalOnly: %s", img.Prototypes[1].EvalReason)
+ 	}
+ 	got := runProgram(t, prog, "good", nil)
+-	if got.Tag != bytecode.TagFloat || got.Flt != 9.0 {
++	if got.Tag != bytecode.TagFloat || got.F() != 9.0 {
+ 		t.Fatalf("got %v, want 9.0", got)
+ 	}
+ }
+diff --git a/internal/bytecode/compiler/collections_test.go b/internal/bytecode/compiler/collections_test.go
+index efce6a3df..219642731 100644
+--- a/internal/bytecode/compiler/collections_test.go
++++ b/internal/bytecode/compiler/collections_test.go
+@@ -389,15 +389,15 @@ func TestCompile_ADT_Match_MultiArg(t *testing.T) {
+ 
+ 	gotCircle := runProgram(t, prog, "test_circle", nil)
+ 	wantCircle := 3.14159 * 4.0
+-	if gotCircle.Flt != wantCircle {
+-		t.Errorf("Circle(2.0): got %v, want %v", gotCircle.Flt, wantCircle)
++	if gotCircle.F() != wantCircle {
++		t.Errorf("Circle(2.0): got %v, want %v", gotCircle.F(), wantCircle)
+ 	}
+ 	gotRect := runProgram(t, prog, "test_rect", nil)
+-	if gotRect.Flt != 12.0 {
+-		t.Errorf("Rectangle(3,4): got %v, want 12", gotRect.Flt)
++	if gotRect.F() != 12.0 {
++		t.Errorf("Rectangle(3,4): got %v, want 12", gotRect.F())
+ 	}
+ 	gotPoint := runProgram(t, prog, "test_point", nil)
+-	if gotPoint.Flt != 0.0 {
+-		t.Errorf("Point: got %v, want 0", gotPoint.Flt)
++	if gotPoint.F() != 0.0 {
++		t.Errorf("Point: got %v, want 0", gotPoint.F())
+ 	}
+ }
+diff --git a/internal/bytecode/compiler/compiler_test.go b/internal/bytecode/compiler/compiler_test.go
+index 5ba044cdd..edf4c3dfd 100644
+--- a/internal/bytecode/compiler/compiler_test.go
++++ b/internal/bytecode/compiler/compiler_test.go
+@@ -49,7 +49,7 @@ func TestCompile_LitInt(t *testing.T) {
+ 
+ func TestCompile_LitFloat(t *testing.T) {
+ 	got := runCompiled(t, nil, nil, stmt.LitFloat{Value: 3.14}, nil)
+-	if got.Tag != bytecode.TagFloat || got.Flt != 3.14 {
++	if got.Tag != bytecode.TagFloat || got.F() != 3.14 {
+ 		t.Errorf("got %v, want Float(3.14)", got)
+ 	}
+ }
+diff --git a/internal/bytecode/compiler/determinism_test.go b/internal/bytecode/compiler/determinism_test.go
+index f970fc7fc..755c39107 100644
+--- a/internal/bytecode/compiler/determinism_test.go
++++ b/internal/bytecode/compiler/determinism_test.go
+@@ -88,8 +88,8 @@ func TestSharedFieldNames_CorrectAndDeterministic(t *testing.T) {
+ 			t.Fatalf("got %d results, want %d", len(got), len(want))
+ 		}
+ 		for j, w := range want {
+-			if got[j].Flt != w {
+-				t.Errorf("compile %d result %d: got %v, want %v", i, j, got[j].Flt, w)
++			if got[j].F() != w {
++				t.Errorf("compile %d result %d: got %v, want %v", i, j, got[j].F(), w)
+ 			}
+ 		}
+ 	}
+@@ -109,7 +109,7 @@ func TestRecordUpdate_UnknownBase_KeepsShape(t *testing.T) {
+ 		}},
+ 	}
+ 	got := runProgram(t, prog, "main", nil).AsRecord()
+-	if len(got) != 2 || got[0].Name != "x" || got[0].Value.Flt != 99 || got[1].Name != "y" || got[1].Value.Flt != 2 {
++	if len(got) != 2 || got[0].Name != "x" || got[0].Value.F() != 99 || got[1].Name != "y" || got[1].Value.F() != 2 {
+ 		t.Fatalf("got %+v, want {x: 99, y: 2}", got)
+ 	}
+ }
+diff --git a/internal/bytecode/disasm.go b/internal/bytecode/disasm.go
+index 0bb6b78e3..607f6b00d 100644
+--- a/internal/bytecode/disasm.go
++++ b/internal/bytecode/disasm.go
+@@ -285,7 +285,7 @@ func formatConstant(v Value) string {
+ 	case TagInt:
+ 		return fmt.Sprintf("int %d", v.Int)
+ 	case TagFloat:
+-		return fmt.Sprintf("float %g", v.Flt)
++		return fmt.Sprintf("float %g", v.F())
+ 	case TagBool:
+ 		return fmt.Sprintf("bool %t", v.Bool)
+ 	case TagString:
+diff --git a/internal/bytecode/spike.go b/internal/bytecode/spike.go
+new file mode 100644
+index 000000000..4db6f810a
+--- /dev/null
++++ b/internal/bytecode/spike.go
+@@ -0,0 +1,15 @@
++package bytecode
++
++func (l *ListObj) SpikeLen(off int64) (int, bool) { return len(l.elems) - int(off), l.rng == nil }
++func (l *ListObj) SpikeAt(off, i int64) *Value {
++	if l.rng != nil || i < 0 || off+i >= int64(len(l.elems)) {
++		return nil
++	}
++	return &l.elems[off+i]
++}
++func (l *ListObj) SpikeTail(off, n int64) (Value, bool) {
++	if l.rng != nil || n < 0 || off+n > int64(len(l.elems)) {
++		return Value{}, false
++	}
++	return Value{Tag: TagList, Int: off + n, Obj: l}, true
++}
+diff --git a/internal/bytecode/value.go b/internal/bytecode/value.go
+index e43cfcabb..4e3bb3eb3 100644
+--- a/internal/bytecode/value.go
++++ b/internal/bytecode/value.go
+@@ -84,7 +84,6 @@ type Value struct {
+ 	Tag  ValueTag
+ 	Bool bool
+ 	Int  int64
+-	Flt  float64
+ 	Obj  any // *StringObj, *ListObj, *TupleObj, *RecordObj, *ClosureObj, *ADTObj, *ArrayObj, *BytesObj
+ }
+ 
+@@ -279,7 +278,7 @@ type ADTObj struct {
+ func NewInt(n int64) Value { return Value{Tag: TagInt, Int: n} }
+ 
+ // NewFloat constructs a Float value.
+-func NewFloat(f float64) Value { return Value{Tag: TagFloat, Flt: f} }
++func NewFloat(f float64) Value { return Value{Tag: TagFloat, Int: int64(math.Float64bits(f))} }
+ 
+ // NewBool constructs a Bool value.
+ func NewBool(b bool) Value { return Value{Tag: TagBool, Bool: b} }
+@@ -446,7 +445,7 @@ func (v Value) AsString() string {
+ 
+ // AsList returns the underlying slice. Panics if v is not a List. The caller
+ // must not mutate the returned slice.
+-func (v Value) AsList() []Value { return v.listObj("AsList").Elems() }
++func (v Value) AsList() []Value { return v.listObj("AsList").Elems()[v.Int:] }
+ 
+ func (v Value) listObj(caller string) *ListObj {
+ 	if v.Tag != TagList {
+@@ -512,10 +511,10 @@ func (v Value) Equal(other Value) bool {
+ 		return v.Int == other.Int
+ 	case TagFloat:
+ 		// Treat NaN==NaN for dedup purposes; see doc comment.
+-		if math.IsNaN(v.Flt) && math.IsNaN(other.Flt) {
++		if math.IsNaN(v.F()) && math.IsNaN(other.F()) {
+ 			return true
+ 		}
+-		return v.Flt == other.Flt
++		return v.F() == other.F()
+ 	case TagBool:
+ 		return v.Bool == other.Bool
+ 	case TagUnit:
+@@ -523,7 +522,7 @@ func (v Value) Equal(other Value) bool {
+ 	case TagString:
+ 		return v.Obj.(*StringObj).S == other.Obj.(*StringObj).S
+ 	case TagList:
+-		a, b := v.Obj.(*ListObj).Elems(), other.Obj.(*ListObj).Elems()
++		a, b := v.AsList(), other.AsList()
+ 		if len(a) != len(b) {
+ 			return false
+ 		}
+@@ -608,7 +607,7 @@ func (v Value) String() string {
+ 	case TagInt:
+ 		return fmt.Sprintf("%d", v.Int)
+ 	case TagFloat:
+-		return fmt.Sprintf("%g", v.Flt)
++		return fmt.Sprintf("%g", v.F())
+ 	case TagBool:
+ 		if v.Bool {
+ 			return "true"
+@@ -621,7 +620,7 @@ func (v Value) String() string {
+ 	case TagList:
+ 		var sb strings.Builder
+ 		sb.WriteByte('[')
+-		for i, e := range v.Obj.(*ListObj).Elems() {
++		for i, e := range v.AsList() {
+ 			if i > 0 {
+ 				sb.WriteString(", ")
+ 			}
+@@ -689,3 +688,6 @@ func (v Value) String() string {
+ 	}
+ 	return fmt.Sprintf("<unknown tag %d>", v.Tag)
+ }
++
++// F is the float payload.
++func (v *Value) F() float64 { return math.Float64frombits(uint64(v.Int)) }
+diff --git a/internal/bytecode/value_map.go b/internal/bytecode/value_map.go
+index a47b16e59..f46ef919f 100644
+--- a/internal/bytecode/value_map.go
++++ b/internal/bytecode/value_map.go
+@@ -11,11 +11,11 @@ import (
+ type MapEntry struct{ Key, Value Value }
+ 
+ // MapObj is an immutable persistent ordered map backed by pcoll.Map.
+-type MapObj struct{ tree pcoll.Map[MapEntry] }
++type MapObj struct{ tree pcoll.Map[*MapEntry] }
+ 
+ // NewMap builds a balanced persistent MapObj from a Go map keyed by canonical keys.
+ func NewMap(entries map[string]MapEntry) Value {
+-	return Value{Tag: TagMap, Obj: &MapObj{tree: pcoll.FromGoMap(entries)}}
++	return Value{Tag: TagMap, Obj: &MapObj{tree: pcoll.FromGoMap(ptrs(entries))}}
+ }
+ 
+ func (v Value) AsMap() *MapObj {
+@@ -44,7 +44,7 @@ func writeMapKey(w *pcoll.KeyWriter, v Value) {
+ 	case TagBool:
+ 		w.Bool(v.Bool)
+ 	case TagFloat:
+-		w.Float(v.Flt)
++		w.Float(v.F())
+ 	case TagUnit:
+ 		w.Unit()
+ 	case TagTuple:
+@@ -89,12 +89,16 @@ func (m *MapObj) SortedKeys() []string {
+ // ForEach visits every entry in ascending canonical key order.
+ // Iteration stops early if fn returns false.
+ func (m *MapObj) ForEach(fn func(canonKey string, entry MapEntry) bool) {
+-	m.tree.ForEach(fn)
++	m.tree.ForEach(func(k string, e *MapEntry) bool { return fn(k, *e) })
+ }
+ 
+ // GetCanonical looks up an entry by its canonical key string. O(log n).
+ func (m *MapObj) GetCanonical(canonKey string) (MapEntry, bool) {
+-	return m.tree.Get(canonKey)
++	e, ok := m.tree.Get(canonKey)
++	if !ok {
++		return MapEntry{}, false
++	}
++	return *e, true
+ }
+ 
+ // Lookup returns the value for key. An unencodable key is an error, never a
+@@ -105,7 +109,10 @@ func (m *MapObj) Lookup(key Value) (Value, bool, error) {
+ 		return Value{}, false, err
+ 	}
+ 	entry, ok := m.tree.Get(k)
+-	return entry.Value, ok, nil
++	if !ok {
++		return Value{}, false, nil
++	}
++	return entry.Value, true, nil
+ }
+ 
+ func (m *MapObj) Insert(key, val Value) (Value, error) {
+@@ -113,7 +120,7 @@ func (m *MapObj) Insert(key, val Value) (Value, error) {
+ 	if err != nil {
+ 		return Value{}, err
+ 	}
+-	return Value{Tag: TagMap, Obj: &MapObj{tree: m.tree.Set(k, MapEntry{Key: key, Value: val})}}, nil
++	return Value{Tag: TagMap, Obj: &MapObj{tree: m.tree.Set(k, &MapEntry{Key: key, Value: val})}}, nil
+ }
+ 
+ func (m *MapObj) Remove(key Value) (Value, error) {
+@@ -129,16 +136,30 @@ func (m *MapObj) Remove(key Value) (Value, error) {
+ }
+ 
+ func (m *MapObj) Equal(other *MapObj, equal func(Value, Value) bool) bool {
+-	return m.tree.Equal(other.tree, func(a, b MapEntry) bool {
++	return m.tree.Equal(other.tree, func(a, b *MapEntry) bool {
+ 		return equal(a.Value, b.Value)
+ 	})
+ }
+ 
+ func (m *MapObj) String() string {
+ 	parts := make([]string, 0, m.tree.Len())
+-	m.tree.ForEach(func(_ string, e MapEntry) bool {
++	m.tree.ForEach(func(_ string, e *MapEntry) bool {
+ 		parts = append(parts, e.Key.String()+": "+e.Value.String())
+ 		return true
+ 	})
+ 	return "Map{" + strings.Join(parts, ", ") + "}"
+ }
++
++func ptrs(m map[string]MapEntry) map[string]*MapEntry {
++	out := make(map[string]*MapEntry, len(m))
++	for k, e := range m {
++		e := e
++		out[k] = &e
++	}
++	return out
++}
++
++// NewMapFrom builds from entries in order.
++func NewMapFrom(es []pcoll.Entry[*MapEntry]) Value {
++	return Value{Tag: TagMap, Obj: &MapObj{tree: pcoll.FromEntries(es)}}
++}
+diff --git a/internal/bytecode/value_range.go b/internal/bytecode/value_range.go
+index 3e9b5f0fa..dccc67443 100644
+--- a/internal/bytecode/value_range.go
++++ b/internal/bytecode/value_range.go
+@@ -40,7 +40,7 @@ func (v Value) View() ListView {
+ 	if l.rng != nil {
+ 		return ListView{rng: l.rng}
+ 	}
+-	return ListView{elems: l.elems}
++	return ListView{elems: l.elems[v.Int:]}
+ }
+ 
+ // Len returns the number of elements.
+diff --git a/internal/pcoll/map.go b/internal/pcoll/map.go
+index b22c2c1f8..6aa4d78ff 100644
+--- a/internal/pcoll/map.go
++++ b/internal/pcoll/map.go
+@@ -303,3 +303,25 @@ func (it *mapIter[V]) next() *mapNode[V] {
+ 	}
+ 	return n
+ }
++
++// FromEntries builds a balanced Map; a later duplicate key wins.
++func FromEntries[V any](es []Entry[V]) Map[V] {
++	sort.SliceStable(es, func(i, j int) bool { return es[i].Key < es[j].Key })
++	w := 0
++	for i := range es {
++		if i+1 < len(es) && es[i+1].Key == es[i].Key {
++			continue
++		}
++		es[w] = es[i]
++		w++
++	}
++	return Map[V]{root: buildEntries(es[:w]), size: w}
++}
++
++func buildEntries[V any](es []Entry[V]) *mapNode[V] {
++	if len(es) == 0 {
++		return nil
++	}
++	mid := len(es) / 2
++	return newMapNode(es[mid].Key, es[mid].Val, buildEntries(es[:mid]), buildEntries(es[mid+1:]))
++}
+diff --git a/internal/vm/builtins.go b/internal/vm/builtins.go
+index 531846460..a955a11a6 100644
+--- a/internal/vm/builtins.go
++++ b/internal/vm/builtins.go
+@@ -335,7 +335,7 @@ func inspectVMShow(v bytecode.Value) vmShowNode {
+ 	case bytecode.TagInt:
+ 		return vmShowNode{Kind: eval.ShowInt, Int: v.Int}
+ 	case bytecode.TagFloat:
+-		return vmShowNode{Kind: eval.ShowFloat, Float: v.Flt}
++		return vmShowNode{Kind: eval.ShowFloat, Float: v.F()}
+ 	case bytecode.TagBool:
+ 		return vmShowNode{Text: strconv.FormatBool(v.Bool)}
+ 	case bytecode.TagString:
+diff --git a/internal/vm/builtins_array_poly.go b/internal/vm/builtins_array_poly.go
+index 327377ac7..9a095309a 100644
+--- a/internal/vm/builtins_array_poly.go
++++ b/internal/vm/builtins_array_poly.go
+@@ -35,7 +35,7 @@ func pack(elems []bytecode.Value) (bytecode.Value, bool) {
+ 			if elems[i].Tag != bytecode.TagFloat {
+ 				return bytecode.Value{}, false
+ 			}
+-			fs[i] = elems[i].Flt
++			fs[i] = elems[i].F()
+ 		}
+ 		return bytecode.NewFloatArray(fs), true
+ 	case bytecode.TagInt:
+@@ -87,7 +87,7 @@ func builtinArrayMake(args []bytecode.Value) (bytecode.Value, error) {
+ 	if args[1].Tag == bytecode.TagFloat {
+ 		fs := make([]float64, n)
+ 		for i := range fs {
+-			fs[i] = args[1].Flt
++			fs[i] = args[1].F()
+ 		}
+ 		if n == 0 {
+ 			return bytecode.NewArray([]bytecode.Value{}), nil
+@@ -167,7 +167,7 @@ func builtinArraySet(args []bytecode.Value) (bytecode.Value, error) {
+ 	}
+ 	if a.Floats != nil && args[2].Tag == bytecode.TagFloat {
+ 		fs := append([]float64(nil), a.Floats...)
+-		fs[i] = args[2].Flt
++		fs[i] = args[2].F()
+ 		return bytecode.NewFloatArray(fs), nil
+ 	}
+ 	if a.Ints != nil && args[2].Tag == bytecode.TagInt {
+@@ -195,7 +195,7 @@ func builtinArrayFromList(args []bytecode.Value) (bytecode.Value, error) {
+ 	if packed, ok := pack(xs); ok {
+ 		return packed, nil
+ 	}
+-	if !args[0].Obj.(*bytecode.ListObj).Whole() {
++	if args[0].Int != 0 || !args[0].Obj.(*bytecode.ListObj).Whole() {
+ 		xs = append([]bytecode.Value{}, xs...)
+ 	}
+ 	return bytecode.NewArray(xs), nil
+@@ -223,7 +223,7 @@ func builtinArrayAppend(args []bytecode.Value) (bytecode.Value, error) {
+ 		return bytecode.Value{}, err
+ 	}
+ 	if a.Floats != nil && args[1].Tag == bytecode.TagFloat {
+-		fs := append(append(make([]float64, 0, len(a.Floats)+1), a.Floats...), args[1].Flt)
++		fs := append(append(make([]float64, 0, len(a.Floats)+1), a.Floats...), args[1].F())
+ 		return bytecode.NewFloatArray(fs), nil
+ 	}
+ 	if a.Ints != nil && args[1].Tag == bytecode.TagInt {
+diff --git a/internal/vm/builtins_json.go b/internal/vm/builtins_json.go
+index 2b902d45c..cacff38d1 100644
+--- a/internal/vm/builtins_json.go
++++ b/internal/vm/builtins_json.go
+@@ -83,7 +83,7 @@ func vmEncodeJson(v bytecode.Value, buf *strings.Builder) error {
+ 		f := adt.Fields[0]
+ 		switch f.Tag {
+ 		case bytecode.TagFloat:
+-			buf.WriteString(vmFormatNumber(f.Flt))
++			buf.WriteString(vmFormatNumber(f.F()))
+ 		case bytecode.TagInt:
+ 			buf.WriteString(strconv.FormatInt(f.Int, 10))
+ 		default:
+diff --git a/internal/vm/builtins_json_number_test.go b/internal/vm/builtins_json_number_test.go
+index 7d4b81a6d..b0eb2c76c 100644
+--- a/internal/vm/builtins_json_number_test.go
++++ b/internal/vm/builtins_json_number_test.go
+@@ -85,7 +85,7 @@ func vmJSONNumberValue(t *testing.T, v bytecode.Value) float64 {
+ 	case jsonTagJInt:
+ 		return float64(adt.Fields[0].Int)
+ 	case jsonTagJNumber:
+-		return adt.Fields[0].Flt
++		return adt.Fields[0].F()
+ 	}
+ 	t.Fatalf("expected a number, got tag %d", adt.Tag)
+ 	return 0
+@@ -102,7 +102,7 @@ func TestVMJSONDecodeLargeIntegersExact(t *testing.T) {
+ 			t.Fatal(err)
+ 		}
+ 		assertResultOk(t, dec)
+-		g := dec.AsADT().Fields[0].AsADT().Fields[0].Flt
++		g := dec.AsADT().Fields[0].AsADT().Fields[0].F()
+ 		if math.Float64bits(g) != math.Float64bits(want) {
+ 			t.Errorf("decode(%s) = %v, want %v", in, g, want)
+ 		}
+diff --git a/internal/vm/builtins_map_bulk.go b/internal/vm/builtins_map_bulk.go
+index 7b5e38b2a..5a4402511 100644
+--- a/internal/vm/builtins_map_bulk.go
++++ b/internal/vm/builtins_map_bulk.go
+@@ -4,6 +4,7 @@ import (
+ 	"fmt"
+ 	"github.com/sunholo-data/ailang/internal/builtins"
+ 	"github.com/sunholo-data/ailang/internal/bytecode"
++	"github.com/sunholo-data/ailang/internal/pcoll"
+ )
+ 
+ func builtinMapFromList(args []bytecode.Value) (bytecode.Value, error) {
+@@ -13,7 +14,7 @@ func builtinMapFromList(args []bytecode.Value) (bytecode.Value, error) {
+ 	if args[0].Tag != bytecode.TagList {
+ 		return bytecode.Value{}, fmt.Errorf("map_from_list: expected List, got %s", args[0].Tag)
+ 	}
+-	entries := make(map[string]bytecode.MapEntry, len(args[0].AsList()))
++	entries := make([]pcoll.Entry[*bytecode.MapEntry], 0, len(args[0].AsList()))
+ 	for i, e := range args[0].AsList() {
+ 		if e.Tag != bytecode.TagTuple {
+ 			return bytecode.Value{}, fmt.Errorf("map_from_list: element %d is not a tuple, got %s", i, e.Tag)
+@@ -26,9 +27,9 @@ func builtinMapFromList(args []bytecode.Value) (bytecode.Value, error) {
+ 		if err != nil {
+ 			return bytecode.Value{}, fmt.Errorf("map_from_list: element %d: %w", i, err)
+ 		}
+-		entries[k] = bytecode.MapEntry{Key: pair[0], Value: pair[1]}
++		entries = append(entries, pcoll.Entry[*bytecode.MapEntry]{Key: k, Val: &bytecode.MapEntry{Key: pair[0], Value: pair[1]}})
+ 	}
+-	return bytecode.NewMap(entries), nil
++	return bytecode.NewMapFrom(entries), nil
+ }
+ 
+ func mapProjection(name string, args []bytecode.Value, project func(bytecode.MapEntry) bytecode.Value) (bytecode.Value, error) {
+diff --git a/internal/vm/builtins_math.go b/internal/vm/builtins_math.go
+index f6eb60689..f0e9c5012 100644
+--- a/internal/vm/builtins_math.go
++++ b/internal/vm/builtins_math.go
+@@ -144,7 +144,7 @@ func builtinFloatToInt(args []bytecode.Value) (bytecode.Value, error) {
+ 	if args[0].Tag != bytecode.TagFloat {
+ 		return bytecode.Value{}, fmt.Errorf("_floatToInt: expected float")
+ 	}
+-	return bytecode.NewInt(int64(args[0].Flt)), nil
++	return bytecode.NewInt(int64(args[0].F())), nil
+ }
+ 
+ // __float_to_int is the numeric.go alias for floatToInt
+@@ -155,7 +155,7 @@ func builtinFloatToInt2(args []bytecode.Value) (bytecode.Value, error) {
+ 	if args[0].Tag != bytecode.TagFloat {
+ 		return bytecode.Value{}, fmt.Errorf("_float_to_int: expected float")
+ 	}
+-	return bytecode.NewInt(int64(args[0].Flt)), nil
++	return bytecode.NewInt(int64(args[0].F())), nil
+ }
+ 
+ // __int_to_float is the numeric.go alias for intToFloat
+@@ -178,7 +178,7 @@ func unaryFloat(name string, fn func(float64) float64, args []bytecode.Value) (b
+ 	if args[0].Tag != bytecode.TagFloat {
+ 		return bytecode.Value{}, fmt.Errorf("%s: expected float", name)
+ 	}
+-	return bytecode.NewFloat(fn(args[0].Flt)), nil
++	return bytecode.NewFloat(fn(args[0].F())), nil
+ }
+ 
+ func binaryFloat(name string, fn func(float64, float64) float64, args []bytecode.Value) (bytecode.Value, error) {
+@@ -188,5 +188,5 @@ func binaryFloat(name string, fn func(float64, float64) float64, args []bytecode
+ 	if args[0].Tag != bytecode.TagFloat || args[1].Tag != bytecode.TagFloat {
+ 		return bytecode.Value{}, fmt.Errorf("%s: expected floats", name)
+ 	}
+-	return bytecode.NewFloat(fn(args[0].Flt, args[1].Flt)), nil
++	return bytecode.NewFloat(fn(args[0].F(), args[1].F())), nil
+ }
+diff --git a/internal/vm/builtins_math_test.go b/internal/vm/builtins_math_test.go
+index 41d3241a9..71ae90ff5 100644
+--- a/internal/vm/builtins_math_test.go
++++ b/internal/vm/builtins_math_test.go
+@@ -56,7 +56,7 @@ func TestVMStdMathUsesPortableBits(t *testing.T) {
+ 				t.Fatalf("%s(%v): %v", f.name, x, err)
+ 			}
+ 			w := f.want(x)
+-			if math.Float64bits(v.Flt) != math.Float64bits(w) && !(math.IsNaN(v.Flt) && math.IsNaN(w)) {
++			if math.Float64bits(v.F()) != math.Float64bits(w) && !(math.IsNaN(v.F()) && math.IsNaN(w)) {
+ 				bad++
+ 			}
+ 		}
+@@ -81,7 +81,7 @@ func TestVMStdMathUsesPortableBits(t *testing.T) {
+ 				t.Fatalf("%s: %v", f.name, err)
+ 			}
+ 			w := f.want(x, y)
+-			if math.Float64bits(v.Flt) != math.Float64bits(w) && !(math.IsNaN(v.Flt) && math.IsNaN(w)) {
++			if math.Float64bits(v.F()) != math.Float64bits(w) && !(math.IsNaN(v.F()) && math.IsNaN(w)) {
+ 				bad++
+ 			}
+ 		}
+@@ -96,7 +96,7 @@ func TestVMStdMathExpReportCase(t *testing.T) {
+ 	if err != nil {
+ 		t.Fatal(err)
+ 	}
+-	if got := math.Float64bits(v.Flt); got != 0x3ff3ab48b88c5dbe {
++	if got := math.Float64bits(v.F()); got != 0x3ff3ab48b88c5dbe {
+ 		t.Fatalf("VM exp(0.2064590551107192) bits = %#016x, want 0x3ff3ab48b88c5dbe", got)
+ 	}
+ }
+diff --git a/internal/vm/builtins_string.go b/internal/vm/builtins_string.go
+index cfef70604..4adae34e3 100644
+--- a/internal/vm/builtins_string.go
++++ b/internal/vm/builtins_string.go
+@@ -469,7 +469,7 @@ func builtinStringFloatToStr(args []bytecode.Value) (bytecode.Value, error) {
+ 	if args[0].Tag != bytecode.TagFloat {
+ 		return bytecode.Value{}, fmt.Errorf("_string_floatToStr: expected float")
+ 	}
+-	return bytecode.NewString(strconv.FormatFloat(args[0].Flt, 'g', -1, 64)), nil
++	return bytecode.NewString(strconv.FormatFloat(args[0].F(), 'g', -1, 64)), nil
+ }
+ 
+ // --- String parsing (returns Option ADT) -------------------------------------
+diff --git a/internal/vm/builtins_yaml.go b/internal/vm/builtins_yaml.go
+index b83dd231b..c46004b05 100644
+--- a/internal/vm/builtins_yaml.go
++++ b/internal/vm/builtins_yaml.go
+@@ -66,7 +66,7 @@ func vmJsonToEval(v bytecode.Value) (eval.Value, error) {
+ 	case jsonTagJNumber:
+ 		switch f.Tag {
+ 		case bytecode.TagFloat:
+-			field = &eval.FloatValue{Value: f.Flt}
++			field = &eval.FloatValue{Value: f.F()}
+ 		case bytecode.TagInt:
+ 			field = &eval.FloatValue{Value: float64(f.Int)}
+ 		default:
+diff --git a/internal/vm/convert.go b/internal/vm/convert.go
+index a76a94367..35ba37cc1 100644
+--- a/internal/vm/convert.go
++++ b/internal/vm/convert.go
+@@ -32,7 +32,7 @@ func bytecodeToEval(v bytecode.Value, display bool) (eval.Value, error) {
+ 	case bytecode.TagInt:
+ 		return &eval.IntValue{Value: int(v.Int)}, nil
+ 	case bytecode.TagFloat:
+-		return &eval.FloatValue{Value: v.Flt}, nil
++		return &eval.FloatValue{Value: v.F()}, nil
+ 	case bytecode.TagBool:
+ 		return &eval.BoolValue{Value: v.Bool}, nil
+ 	case bytecode.TagUnit:
+diff --git a/internal/vm/spike.go b/internal/vm/spike.go
+new file mode 100644
+index 000000000..782361487
+--- /dev/null
++++ b/internal/vm/spike.go
+@@ -0,0 +1,11 @@
++package vm
++
++import "github.com/sunholo-data/ailang/internal/bytecode"
++
++func consAt(tail, head bytecode.Value) bytecode.Value {
++	if tail.Int == 0 {
++		return tail.Obj.(*bytecode.ListObj).Cons(head)
++	}
++	e := tail.AsList()
++	return bytecode.NewList(e[:len(e):len(e)]).Obj.(*bytecode.ListObj).Cons(head)
++}
+diff --git a/internal/vm/vm.go b/internal/vm/vm.go
+index e9669d978..3a80db61d 100644
+--- a/internal/vm/vm.go
++++ b/internal/vm/vm.go
+@@ -1,6 +1,7 @@
+ package vm
+ 
+ import (
++	"math"
+ 	"fmt"
+ 
+ 	"github.com/sunholo-data/ailang/internal/bytecode"
+@@ -87,14 +88,14 @@ func (vm *VM) Run(proto *bytecode.FuncPrototype, args []bytecode.Value) (bytecod
+ // pointer word when that is already nil, which most scalar registers' is. The
+ // stored value is identical to NewInt / NewBool: every other field is zeroed.
+ func setInt(dst *bytecode.Value, n int64) {
+-	dst.Tag, dst.Bool, dst.Int, dst.Flt = bytecode.TagInt, false, n, 0
++	dst.Tag, dst.Bool, dst.Int = bytecode.TagInt, false, n
+ 	if dst.Obj != nil {
+ 		dst.Obj = nil
+ 	}
+ }
+ 
+ func setBool(dst *bytecode.Value, b bool) {
+-	dst.Tag, dst.Bool, dst.Int, dst.Flt = bytecode.TagBool, b, 0, 0
++	dst.Tag, dst.Bool, dst.Int = bytecode.TagBool, b, 0
+ 	if dst.Obj != nil {
+ 		dst.Obj = nil
+ 	}
+@@ -159,6 +160,26 @@ loop:
+ 				frame.IP++
+ 				continue
+ 			}
++			if lhs.Tag == bytecode.TagFloat && rhs.Tag == bytecode.TagFloat && op != bytecode.OpMod {
++				var x float64
++				switch op {
++				case bytecode.OpAdd:
++					x = lhs.F() + rhs.F()
++				case bytecode.OpSub:
++					x = lhs.F() - rhs.F()
++				case bytecode.OpMul:
++					x = lhs.F() * rhs.F()
++				default:
++					x = lhs.F() / rhs.F()
++				}
++				dst := &frame.Regs[inst.A()]
++				if dst.Obj != nil {
++					dst.Obj = nil
++				}
++				dst.Tag, dst.Bool, dst.Int = bytecode.TagFloat, false, int64(math.Float64bits(x))
++				frame.IP++
++				continue
++			}
+ 			res, err := arith(op, *lhs, *rhs)
+ 			if err != nil {
+ 				return bytecode.Value{}, vm.errWrap(frame, "", err, inst)
+@@ -172,7 +193,7 @@ loop:
+ 			case bytecode.TagInt:
+ 				frame.Regs[inst.A()] = bytecode.NewInt(-v.Int)
+ 			case bytecode.TagFloat:
+-				frame.Regs[inst.A()] = bytecode.NewFloat(-v.Flt)
++				frame.Regs[inst.A()] = bytecode.NewFloat(-v.F())
+ 			default:
+ 				return bytecode.Value{}, vm.errAt(frame, fmt.Sprintf("NEG on %s", v.Tag), inst)
+ 			}
+@@ -239,6 +260,13 @@ loop:
+ 				}
+ 				goto compared
+ 			}
++			if lhs.Tag == bytecode.TagFloat && rhs.Tag == bytecode.TagFloat && lhs.F() == lhs.F() && rhs.F() == rhs.F() {
++				cond, condReg = lhs.F() < rhs.F(), inst.A()
++				if op == bytecode.OpLe {
++					cond = lhs.F() <= rhs.F()
++				}
++				goto compared
++			}
+ 			res, err := compare(op, *lhs, *rhs)
+ 			if err != nil {
+ 				return bytecode.Value{}, vm.errWrap(frame, "", err, inst)
+@@ -673,7 +701,7 @@ loop:
+ 			if tail.Tag != bytecode.TagList {
+ 				return bytecode.Value{}, vm.errAt(frame, fmt.Sprintf("CONS: tail is %s, not List", tail.Tag), inst)
+ 			}
+-			frame.Regs[inst.A()] = tail.Obj.(*bytecode.ListObj).Cons(head)
++			frame.Regs[inst.A()] = consAt(tail, head)
+ 			frame.IP++
+ 
+ 		case bytecode.OpGetField:
+@@ -736,6 +764,27 @@ loop:
+ 			}
+ 			argBase := int(inst.A()) + 1
+ 			args := frame.Regs[argBase : argBase+argc]
++			if builtinIdx <= 3 && builtinIdx >= 1 && args[0].Tag == bytecode.TagList {
++				if l := args[0].Obj.(*bytecode.ListObj); builtinIdx == 1 {
++					if n, ok := l.SpikeLen(args[0].Int); ok {
++						setInt(&frame.Regs[inst.A()], int64(n))
++						frame.IP++
++						continue
++					}
++				} else if builtinIdx == 2 {
++					if v := l.SpikeAt(args[0].Int, args[1].Int); v != nil {
++						frame.Regs[inst.A()] = *v
++						frame.IP++
++						continue
++					}
++				} else if builtinIdx == 3 {
++					if v, ok := l.SpikeTail(args[0].Int, args[1].Int); ok {
++						frame.Regs[inst.A()] = v
++						frame.IP++
++						continue
++					}
++				}
++			}
+ 			result, err := BuiltinTable[builtinIdx](args)
+ 			if err != nil {
+ 				return bytecode.Value{}, vm.errWrap(frame, "", err, inst)
+diff --git a/internal/vm/vm_arith.go b/internal/vm/vm_arith.go
+index 090f94df7..8a2d3e650 100644
+--- a/internal/vm/vm_arith.go
++++ b/internal/vm/vm_arith.go
+@@ -39,7 +39,7 @@ func arith(op bytecode.OpCode, lhs, rhs bytecode.Value) (bytecode.Value, error)
+ 			return bytecode.NewInt(l % r), nil
+ 		}
+ 	case bytecode.TagFloat:
+-		l, r := lhs.Flt, rhs.Flt
++		l, r := lhs.F(), rhs.F()
+ 		switch op {
+ 		case bytecode.OpAdd:
+ 			return bytecode.NewFloat(l + r), nil
+@@ -85,7 +85,7 @@ func hasClosure(v bytecode.Value) bool {
+ 	case bytecode.TagClosure:
+ 		return true
+ 	case bytecode.TagList:
+-		for _, el := range v.Obj.(*bytecode.ListObj).Elems() {
++		for _, el := range v.AsList() {
+ 			if hasClosure(el) {
+ 				return true
+ 			}
+@@ -150,7 +150,7 @@ func runtimeEqChecked(lhs, rhs bytecode.Value) (bool, error) {
+ 	}
+ 	switch lhs.Tag {
+ 	case bytecode.TagFloat:
+-		return types.FloatEq(lhs.Flt, rhs.Flt), nil
++		return types.FloatEq(lhs.F(), rhs.F()), nil
+ 	case bytecode.TagInt:
+ 		return lhs.Int == rhs.Int, nil
+ 	case bytecode.TagBool:
+@@ -321,9 +321,9 @@ func compare(op bytecode.OpCode, lhs, rhs bytecode.Value) (bool, error) {
+ 	case bytecode.TagFloat:
+ 		switch op {
+ 		case bytecode.OpLt:
+-			return types.FloatLt(lhs.Flt, rhs.Flt), nil
++			return types.FloatLt(lhs.F(), rhs.F()), nil
+ 		case bytecode.OpLe:
+-			return types.FloatLte(lhs.Flt, rhs.Flt), nil
++			return types.FloatLte(lhs.F(), rhs.F()), nil
+ 		}
+ 	case bytecode.TagString:
+ 		switch op {
+diff --git a/internal/vm/vm_bitwise_test.go b/internal/vm/vm_bitwise_test.go
+index 91fad4c39..ebf1e8b46 100644
+--- a/internal/vm/vm_bitwise_test.go
++++ b/internal/vm/vm_bitwise_test.go
+@@ -200,8 +200,8 @@ func TestModuloOpcodePreservesGenericFloatArguments(t *testing.T) {
+ 		if evErr != nil || vmErr != nil || !ok || vmValue.Tag != bytecode.TagFloat {
+ 			t.Fatalf("%s: evaluator=%v (%v), VM=%v (%v)", name, evValue, evErr, vmValue, vmErr)
+ 		}
+-		if want.Value != vmValue.Flt && !(math.IsNaN(want.Value) && math.IsNaN(vmValue.Flt)) {
+-			t.Errorf("%s: evaluator=%v, VM=%v", name, want.Value, vmValue.Flt)
++		if want.Value != vmValue.F() && !(math.IsNaN(want.Value) && math.IsNaN(vmValue.F())) {
++			t.Errorf("%s: evaluator=%v, VM=%v", name, want.Value, vmValue.F())
+ 		}
+ 	}
+ }
