@@ -1,0 +1,16 @@
+# Priority request for M-VERIFY-COVERAGE-TAIL: T1 qualified callees and a map-length builtin fact
+
+- **Date**: 2026-12-23
+- **Class**: already-covered
+- **Recommend**: duplicate-of design_docs/planned/v0_64_0/m-verify-coverage-tail.md
+- **Searched**: `blocksToJson`, `parsePptxRows`, `extractSharedStrings` across `design_docs/` and `docs/`; `coverage-tail`; `length(map`; `map/filter/foldl frontiers`; prior triage `verify-bare-name-callee-collision.md`
+- **Estimate**: omitted (duplicate-of)
+
+**Why**: The report is a priority request plus two observations for a design doc that already exists, is already planned, and already rules on both. Part 1 (T1, qualified callees — `std/option.map` vs `std/list.map`, `std/json.get` vs `std/array.get`) is verbatim the doc's T1 lever: "Callees are keyed by bare name (V4) … keyed by `(module, name, type arguments)`", which retires the S7 gate (doc §T1, D-T3). The doc even names `parsePptxCells`, `parsePptxRows` and `extractSharedStrings` as bare-name-gate rows and lists `parsePptxCells`/`parsePptxRows`/`extractSharedStrings` under T2's success criteria — the reporter's own examples. A prior triage row (`ailang-core-triage/verify-bare-name-callee-collision.md`, 2026-12-10) already ruled the same collision shape duplicate-of this doc. Part 2 (a builtin fact `length(map(f, xs)) == length(xs)` holding for every list) is not written in the doc verbatim, but its mechanism is: T5's classification routes undecided rows to "a stronger sound fact: derived from the Go implementation, and cited", and the doc's Future Work names "Induction for helpers' map/filter/foldl frontiers (after T6)" as the outstanding work for exactly these helper-frontier contracts. No new doc is warranted; the right action is to pick up the existing one.
+
+Two corrections worth carrying into that pickup, neither of which changes the verdict:
+
+1. **`blocksToJson` is already verified.** The program doc's item 4c progress row (`m-verify-soundness-coverage-program.md`, item 4c, "Done 2026-11-25") records `blocksToJson` among +8 verified with 0 regressions. The reporter's "blocksToJson, which times out" is either corpus drift (the doc's own T0 warning: downstream corpora drift, re-measure before writing code) or a different row. T0's re-measure should settle it before any fact is added on its behalf.
+2. **The map-length fact is a good T5 candidate — record it, don't build it speculatively.** T5's own rule is "No fact is added without a row that needs it and a fixture where it decides a contract." The reporter's claim that it would turn bounded results into full proofs is a hypothesis; the T5 classification table (with the 4× timeout and replay outcomes per row) is where it gets confirmed. When T1/T2 land and T0 re-measures, append this fact to the doc's T5 candidate list with the reporter's `maplen` repro as its fixture.
+
+On tracking: the reporter found no open issue; the design doc itself is the tracker (planned, v0.64.x, P1, quorum trigger #2 fires for T1). I could not independently check GitHub issues — `gh` has no auth on this machine — but the doc's status header and the program doc's handoff (item 5) are the operative record, and both name this doc as the next planned verification work.
