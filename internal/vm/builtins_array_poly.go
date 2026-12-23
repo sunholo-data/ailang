@@ -35,7 +35,7 @@ func pack(elems []bytecode.Value) (bytecode.Value, bool) {
 			if elems[i].Tag != bytecode.TagFloat {
 				return bytecode.Value{}, false
 			}
-			fs[i] = elems[i].Flt
+			fs[i] = elems[i].Float()
 		}
 		return bytecode.NewFloatArray(fs), true
 	case bytecode.TagInt:
@@ -87,7 +87,7 @@ func builtinArrayMake(args []bytecode.Value) (bytecode.Value, error) {
 	if args[1].Tag == bytecode.TagFloat {
 		fs := make([]float64, n)
 		for i := range fs {
-			fs[i] = args[1].Flt
+			fs[i] = args[1].Float()
 		}
 		if n == 0 {
 			return bytecode.NewArray([]bytecode.Value{}), nil
@@ -167,7 +167,7 @@ func builtinArraySet(args []bytecode.Value) (bytecode.Value, error) {
 	}
 	if a.Floats != nil && args[2].Tag == bytecode.TagFloat {
 		fs := append([]float64(nil), a.Floats...)
-		fs[i] = args[2].Flt
+		fs[i] = args[2].Float()
 		return bytecode.NewFloatArray(fs), nil
 	}
 	if a.Ints != nil && args[2].Tag == bytecode.TagInt {
@@ -223,7 +223,7 @@ func builtinArrayAppend(args []bytecode.Value) (bytecode.Value, error) {
 		return bytecode.Value{}, err
 	}
 	if a.Floats != nil && args[1].Tag == bytecode.TagFloat {
-		fs := append(append(make([]float64, 0, len(a.Floats)+1), a.Floats...), args[1].Flt)
+		fs := append(append(make([]float64, 0, len(a.Floats)+1), a.Floats...), args[1].Float())
 		return bytecode.NewFloatArray(fs), nil
 	}
 	if a.Ints != nil && args[1].Tag == bytecode.TagInt {

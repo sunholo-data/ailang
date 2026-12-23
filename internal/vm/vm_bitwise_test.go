@@ -200,8 +200,8 @@ func TestModuloOpcodePreservesGenericFloatArguments(t *testing.T) {
 		if evErr != nil || vmErr != nil || !ok || vmValue.Tag != bytecode.TagFloat {
 			t.Fatalf("%s: evaluator=%v (%v), VM=%v (%v)", name, evValue, evErr, vmValue, vmErr)
 		}
-		if want.Value != vmValue.Flt && !(math.IsNaN(want.Value) && math.IsNaN(vmValue.Flt)) {
-			t.Errorf("%s: evaluator=%v, VM=%v", name, want.Value, vmValue.Flt)
+		if want.Value != vmValue.Float() && !(math.IsNaN(want.Value) && math.IsNaN(vmValue.Float())) {
+			t.Errorf("%s: evaluator=%v, VM=%v", name, want.Value, vmValue.Float())
 		}
 	}
 }

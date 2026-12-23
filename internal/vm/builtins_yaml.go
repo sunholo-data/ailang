@@ -66,7 +66,7 @@ func vmJsonToEval(v bytecode.Value) (eval.Value, error) {
 	case jsonTagJNumber:
 		switch f.Tag {
 		case bytecode.TagFloat:
-			field = &eval.FloatValue{Value: f.Flt}
+			field = &eval.FloatValue{Value: f.Float()}
 		case bytecode.TagInt:
 			field = &eval.FloatValue{Value: float64(f.Int)}
 		default:

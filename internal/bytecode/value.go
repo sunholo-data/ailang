@@ -66,24 +66,22 @@ func (t ValueTag) String() string {
 // Value is the Phase 2B tagged-struct representation of an AILANG runtime
 // value, per M-BYTECODE-VM §3.2.
 //
-// Primitives (Int, Float, Bool, Unit) are unboxed into the dedicated fields.
 // Heap objects (String, List, Tuple, Record, Closure, ADT) live in Obj as
-// pointers to the corresponding *Obj struct.
+// pointers to the corresponding struct. Int holds what does not need one:
 //
-// This is intentionally larger than a NaN-boxed uint64 (~32 bytes vs 8). The
-// design doc gates NaN-boxing on Phase 2D benchmark evidence — do not switch
-// representation until we have data showing value dispatch is the bottleneck.
+//	TagInt    the integer
+//	TagFloat  the float's bits; read it with Float. Two floats are equal by
+//	          IEEE rules, not by these bits, so never compare Int before Tag.
+//	TagList   the list's start position (value_list.go)
 //
 // Field order is load-bearing for size: Tag and Bool share one word, so a
-// Value is 40 bytes, not the 48 that Tag, Int, Flt, Bool, Obj in declaration
-// order pads to. Every list cons / list build copies whole Values, so this
-// width is what the VM pays per element on copy-heavy shapes (#1501 Phase 3:
-// consrepro allocated 3.0x the evaluator's bytes at 48 B).
+// Value is 32 bytes. Moves, calls and list builds copy whole Values, so this
+// width is what the VM pays per element on copy-heavy shapes (#1501,
+// M-VM-COMPACT-VALUES).
 type Value struct {
 	Tag  ValueTag
 	Bool bool
 	Int  int64
-	Flt  float64
 	Obj  any // *StringObj, *listObj, *TupleObj, *RecordObj, *ClosureObj, *ADTObj, *ArrayObj, *BytesObj
 }
 
@@ -194,7 +192,10 @@ type ADTObj struct {
 func NewInt(n int64) Value { return Value{Tag: TagInt, Int: n} }
 
 // NewFloat constructs a Float value.
-func NewFloat(f float64) Value { return Value{Tag: TagFloat, Flt: f} }
+func NewFloat(f float64) Value { return Value{Tag: TagFloat, Int: int64(math.Float64bits(f))} }
+
+// Float returns the number a Float value holds.
+func (v *Value) Float() float64 { return math.Float64frombits(uint64(v.Int)) }
 
 // NewBool constructs a Bool value.
 func NewBool(b bool) Value { return Value{Tag: TagBool, Bool: b} }
@@ -401,10 +402,10 @@ func (v Value) Equal(other Value) bool {
 		return v.Int == other.Int
 	case TagFloat:
 		// Treat NaN==NaN for dedup purposes; see doc comment.
-		if math.IsNaN(v.Flt) && math.IsNaN(other.Flt) {
+		if math.IsNaN(v.Float()) && math.IsNaN(other.Float()) {
 			return true
 		}
-		return v.Flt == other.Flt
+		return v.Float() == other.Float()
 	case TagBool:
 		return v.Bool == other.Bool
 	case TagUnit:
@@ -497,7 +498,7 @@ func (v Value) String() string {
 	case TagInt:
 		return fmt.Sprintf("%d", v.Int)
 	case TagFloat:
-		return fmt.Sprintf("%g", v.Flt)
+		return fmt.Sprintf("%g", v.Float())
 	case TagBool:
 		if v.Bool {
 			return "true"

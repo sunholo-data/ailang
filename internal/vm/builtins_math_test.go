@@ -56,7 +56,7 @@ func TestVMStdMathUsesPortableBits(t *testing.T) {
 				t.Fatalf("%s(%v): %v", f.name, x, err)
 			}
 			w := f.want(x)
-			if math.Float64bits(v.Flt) != math.Float64bits(w) && !(math.IsNaN(v.Flt) && math.IsNaN(w)) {
+			if math.Float64bits(v.Float()) != math.Float64bits(w) && !(math.IsNaN(v.Float()) && math.IsNaN(w)) {
 				bad++
 			}
 		}
@@ -81,7 +81,7 @@ func TestVMStdMathUsesPortableBits(t *testing.T) {
 				t.Fatalf("%s: %v", f.name, err)
 			}
 			w := f.want(x, y)
-			if math.Float64bits(v.Flt) != math.Float64bits(w) && !(math.IsNaN(v.Flt) && math.IsNaN(w)) {
+			if math.Float64bits(v.Float()) != math.Float64bits(w) && !(math.IsNaN(v.Float()) && math.IsNaN(w)) {
 				bad++
 			}
 		}
@@ -96,7 +96,7 @@ func TestVMStdMathExpReportCase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := math.Float64bits(v.Flt); got != 0x3ff3ab48b88c5dbe {
+	if got := math.Float64bits(v.Float()); got != 0x3ff3ab48b88c5dbe {
 		t.Fatalf("VM exp(0.2064590551107192) bits = %#016x, want 0x3ff3ab48b88c5dbe", got)
 	}
 }

@@ -2,6 +2,7 @@ package vm
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/sunholo-data/ailang/internal/bytecode"
 )
@@ -37,21 +38,21 @@ func (vm *VM) Run(proto *bytecode.FuncPrototype, args []bytecode.Value) (bytecod
 // pointer word when that is already nil, which most scalar registers' is. The
 // stored value is identical to NewInt, NewBool or NewFloat: every other field is zeroed.
 func setInt(dst *bytecode.Value, n int64) {
-	dst.Tag, dst.Bool, dst.Int, dst.Flt = bytecode.TagInt, false, n, 0
+	dst.Tag, dst.Bool, dst.Int = bytecode.TagInt, false, n
 	if dst.Obj != nil {
 		dst.Obj = nil
 	}
 }
 
 func setBool(dst *bytecode.Value, b bool) {
-	dst.Tag, dst.Bool, dst.Int, dst.Flt = bytecode.TagBool, b, 0, 0
+	dst.Tag, dst.Bool, dst.Int = bytecode.TagBool, b, 0
 	if dst.Obj != nil {
 		dst.Obj = nil
 	}
 }
 
 func setFloat(dst *bytecode.Value, x float64) {
-	dst.Tag, dst.Bool, dst.Int, dst.Flt = bytecode.TagFloat, false, 0, x
+	dst.Tag, dst.Bool, dst.Int = bytecode.TagFloat, false, int64(math.Float64bits(x))
 	if dst.Obj != nil {
 		dst.Obj = nil
 	}

@@ -39,7 +39,7 @@ func arith(op bytecode.OpCode, lhs, rhs bytecode.Value) (bytecode.Value, error) 
 			return bytecode.NewInt(l % r), nil
 		}
 	case bytecode.TagFloat:
-		l, r := lhs.Flt, rhs.Flt
+		l, r := lhs.Float(), rhs.Float()
 		switch op {
 		case bytecode.OpAdd:
 			return bytecode.NewFloat(l + r), nil
@@ -150,7 +150,7 @@ func runtimeEqChecked(lhs, rhs bytecode.Value) (bool, error) {
 	}
 	switch lhs.Tag {
 	case bytecode.TagFloat:
-		return types.FloatEq(lhs.Flt, rhs.Flt), nil
+		return types.FloatEq(lhs.Float(), rhs.Float()), nil
 	case bytecode.TagInt:
 		return lhs.Int == rhs.Int, nil
 	case bytecode.TagBool:
@@ -321,9 +321,9 @@ func compare(op bytecode.OpCode, lhs, rhs bytecode.Value) (bool, error) {
 	case bytecode.TagFloat:
 		switch op {
 		case bytecode.OpLt:
-			return types.FloatLt(lhs.Flt, rhs.Flt), nil
+			return types.FloatLt(lhs.Float(), rhs.Float()), nil
 		case bytecode.OpLe:
-			return types.FloatLte(lhs.Flt, rhs.Flt), nil
+			return types.FloatLte(lhs.Float(), rhs.Float()), nil
 		}
 	case bytecode.TagString:
 		switch op {

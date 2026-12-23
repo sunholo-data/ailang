@@ -85,7 +85,7 @@ func vmJSONNumberValue(t *testing.T, v bytecode.Value) float64 {
 	case jsonTagJInt:
 		return float64(adt.Fields[0].Int)
 	case jsonTagJNumber:
-		return adt.Fields[0].Flt
+		return adt.Fields[0].Float()
 	}
 	t.Fatalf("expected a number, got tag %d", adt.Tag)
 	return 0
@@ -102,7 +102,7 @@ func TestVMJSONDecodeLargeIntegersExact(t *testing.T) {
 			t.Fatal(err)
 		}
 		assertResultOk(t, dec)
-		g := dec.AsADT().Fields[0].AsADT().Fields[0].Flt
+		g := dec.AsADT().Fields[0].AsADT().Fields[0].Float()
 		if math.Float64bits(g) != math.Float64bits(want) {
 			t.Errorf("decode(%s) = %v, want %v", in, g, want)
 		}

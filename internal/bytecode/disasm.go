@@ -299,7 +299,7 @@ func formatConstant(v Value) string {
 	case TagInt:
 		return fmt.Sprintf("int %d", v.Int)
 	case TagFloat:
-		return fmt.Sprintf("float %g", v.Flt)
+		return fmt.Sprintf("float %g", v.Float())
 	case TagBool:
 		return fmt.Sprintf("bool %t", v.Bool)
 	case TagString:

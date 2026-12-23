@@ -389,15 +389,15 @@ func TestCompile_ADT_Match_MultiArg(t *testing.T) {
 
 	gotCircle := runProgram(t, prog, "test_circle", nil)
 	wantCircle := 3.14159 * 4.0
-	if gotCircle.Flt != wantCircle {
-		t.Errorf("Circle(2.0): got %v, want %v", gotCircle.Flt, wantCircle)
+	if gotCircle.Float() != wantCircle {
+		t.Errorf("Circle(2.0): got %v, want %v", gotCircle.Float(), wantCircle)
 	}
 	gotRect := runProgram(t, prog, "test_rect", nil)
-	if gotRect.Flt != 12.0 {
-		t.Errorf("Rectangle(3,4): got %v, want 12", gotRect.Flt)
+	if gotRect.Float() != 12.0 {
+		t.Errorf("Rectangle(3,4): got %v, want 12", gotRect.Float())
 	}
 	gotPoint := runProgram(t, prog, "test_point", nil)
-	if gotPoint.Flt != 0.0 {
-		t.Errorf("Point: got %v, want 0", gotPoint.Flt)
+	if gotPoint.Float() != 0.0 {
+		t.Errorf("Point: got %v, want 0", gotPoint.Float())
 	}
 }

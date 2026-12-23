@@ -88,8 +88,8 @@ func TestSharedFieldNames_CorrectAndDeterministic(t *testing.T) {
 			t.Fatalf("got %d results, want %d", len(got), len(want))
 		}
 		for j, w := range want {
-			if got[j].Flt != w {
-				t.Errorf("compile %d result %d: got %v, want %v", i, j, got[j].Flt, w)
+			if got[j].Float() != w {
+				t.Errorf("compile %d result %d: got %v, want %v", i, j, got[j].Float(), w)
 			}
 		}
 	}
@@ -109,7 +109,7 @@ func TestRecordUpdate_UnknownBase_KeepsShape(t *testing.T) {
 		}},
 	}
 	got := runProgram(t, prog, "main", nil).AsRecord()
-	if len(got) != 2 || got[0].Name != "x" || got[0].Value.Flt != 99 || got[1].Name != "y" || got[1].Value.Flt != 2 {
+	if len(got) != 2 || got[0].Name != "x" || got[0].Value.Float() != 99 || got[1].Name != "y" || got[1].Value.Float() != 2 {
 		t.Fatalf("got %+v, want {x: 99, y: 2}", got)
 	}
 }

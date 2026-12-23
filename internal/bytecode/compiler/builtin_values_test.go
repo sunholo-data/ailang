@@ -34,7 +34,7 @@ func TestBuiltinGlobalRef_UnaryInMap(t *testing.T) {
 		t.Fatalf("got %d elems, want %d", len(elems), len(want))
 	}
 	for i, w := range want {
-		if elems[i].Tag != bytecode.TagFloat || elems[i].Flt != w {
+		if elems[i].Tag != bytecode.TagFloat || elems[i].Float() != w {
 			t.Fatalf("elem[%d] = %v, want %v", i, elems[i], w)
 		}
 	}
@@ -132,7 +132,7 @@ func TestBuiltinGlobalRef_DirectCallAndLocalBinding(t *testing.T) {
 		t.Fatalf("expected 1 $builtin.intToFloat proto, got %d", count)
 	}
 	got := runProgram(t, prog, "main", nil)
-	if got.Tag != bytecode.TagFloat || got.Flt != 12.0 {
+	if got.Tag != bytecode.TagFloat || got.Float() != 12.0 {
 		t.Fatalf("got %v, want 12.0", got)
 	}
 }
@@ -173,7 +173,7 @@ func TestBuiltinGlobalRef_RollbackOnFailedCaller(t *testing.T) {
 		t.Fatalf("expected good to compile natively, got EvalOnly: %s", img.Prototypes[1].EvalReason)
 	}
 	got := runProgram(t, prog, "good", nil)
-	if got.Tag != bytecode.TagFloat || got.Flt != 9.0 {
+	if got.Tag != bytecode.TagFloat || got.Float() != 9.0 {
 		t.Fatalf("got %v, want 9.0", got)
 	}
 }

@@ -469,7 +469,7 @@ func builtinStringFloatToStr(args []bytecode.Value) (bytecode.Value, error) {
 	if args[0].Tag != bytecode.TagFloat {
 		return bytecode.Value{}, fmt.Errorf("_string_floatToStr: expected float")
 	}
-	return bytecode.NewString(strconv.FormatFloat(args[0].Flt, 'g', -1, 64)), nil
+	return bytecode.NewString(strconv.FormatFloat(args[0].Float(), 'g', -1, 64)), nil
 }
 
 // --- String parsing (returns Option ADT) -------------------------------------

@@ -44,7 +44,7 @@ func writeMapKey(w *pcoll.KeyWriter, v Value) {
 	case TagBool:
 		w.Bool(v.Bool)
 	case TagFloat:
-		w.Float(v.Flt)
+		w.Float(v.Float())
 	case TagUnit:
 		w.Unit()
 	case TagTuple:

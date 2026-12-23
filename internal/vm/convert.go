@@ -32,7 +32,7 @@ func bytecodeToEval(v bytecode.Value, display bool) (eval.Value, error) {
 	case bytecode.TagInt:
 		return &eval.IntValue{Value: int(v.Int)}, nil
 	case bytecode.TagFloat:
-		return &eval.FloatValue{Value: v.Flt}, nil
+		return &eval.FloatValue{Value: v.Float()}, nil
 	case bytecode.TagBool:
 		return &eval.BoolValue{Value: v.Bool}, nil
 	case bytecode.TagUnit:

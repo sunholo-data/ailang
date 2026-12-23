@@ -83,7 +83,7 @@ func vmEncodeJson(v bytecode.Value, buf *strings.Builder) error {
 		f := adt.Fields[0]
 		switch f.Tag {
 		case bytecode.TagFloat:
-			buf.WriteString(vmFormatNumber(f.Flt))
+			buf.WriteString(vmFormatNumber(f.Float()))
 		case bytecode.TagInt:
 			buf.WriteString(strconv.FormatInt(f.Int, 10))
 		default:

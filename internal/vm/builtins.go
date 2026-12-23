@@ -335,7 +335,7 @@ func inspectVMShow(v bytecode.Value) vmShowNode {
 	case bytecode.TagInt:
 		return vmShowNode{Kind: eval.ShowInt, Int: v.Int}
 	case bytecode.TagFloat:
-		return vmShowNode{Kind: eval.ShowFloat, Float: v.Flt}
+		return vmShowNode{Kind: eval.ShowFloat, Float: v.Float()}
 	case bytecode.TagBool:
 		return vmShowNode{Text: strconv.FormatBool(v.Bool)}
 	case bytecode.TagString:

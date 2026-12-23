@@ -49,7 +49,7 @@ func TestCompile_LitInt(t *testing.T) {
 
 func TestCompile_LitFloat(t *testing.T) {
 	got := runCompiled(t, nil, nil, stmt.LitFloat{Value: 3.14}, nil)
-	if got.Tag != bytecode.TagFloat || got.Flt != 3.14 {
+	if got.Tag != bytecode.TagFloat || got.Float() != 3.14 {
 		t.Errorf("got %v, want Float(3.14)", got)
 	}
 }

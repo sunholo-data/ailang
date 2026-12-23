@@ -37,7 +37,7 @@ func TestFloatFastPathMatchesArith(t *testing.T) {
 			for _, op := range []bytecode.OpCode{bytecode.OpAdd, bytecode.OpSub, bytecode.OpMul, bytecode.OpDiv, bytecode.OpMod} {
 				want, _ := arith(op, a, b)
 				got, err := runABC(t, op, a, b)
-				if err != nil || got.Tag != bytecode.TagFloat || !sameFloat(got.Flt, want.Flt) {
+				if err != nil || got.Tag != bytecode.TagFloat || !sameFloat(got.Float(), want.Float()) {
 					t.Fatalf("%v %s %v = %v, %v; want %v", x, op, y, got, err, want)
 				}
 			}

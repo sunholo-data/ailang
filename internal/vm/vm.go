@@ -121,13 +121,13 @@ loop:
 				var x float64
 				switch op {
 				case bytecode.OpAdd:
-					x = lhs.Flt + rhs.Flt
+					x = lhs.Float() + rhs.Float()
 				case bytecode.OpSub:
-					x = lhs.Flt - rhs.Flt
+					x = lhs.Float() - rhs.Float()
 				case bytecode.OpMul:
-					x = lhs.Flt * rhs.Flt
+					x = lhs.Float() * rhs.Float()
 				default:
-					x = lhs.Flt / rhs.Flt
+					x = lhs.Float() / rhs.Float()
 				}
 				setFloat(&frame.Regs[inst.A()], x)
 				frame.IP++
@@ -146,7 +146,7 @@ loop:
 			case bytecode.TagInt:
 				frame.Regs[inst.A()] = bytecode.NewInt(-v.Int)
 			case bytecode.TagFloat:
-				frame.Regs[inst.A()] = bytecode.NewFloat(-v.Flt)
+				frame.Regs[inst.A()] = bytecode.NewFloat(-v.Float())
 			default:
 				return bytecode.Value{}, vm.errAt(frame, fmt.Sprintf("NEG on %s", v.Tag), inst)
 			}
@@ -214,9 +214,9 @@ loop:
 				goto compared
 			}
 			if lhs.Tag == bytecode.TagFloat && rhs.Tag == bytecode.TagFloat {
-				cond, condReg = types.FloatLt(lhs.Flt, rhs.Flt), inst.A()
+				cond, condReg = types.FloatLt(lhs.Float(), rhs.Float()), inst.A()
 				if op == bytecode.OpLe {
-					cond = types.FloatLte(lhs.Flt, rhs.Flt)
+					cond = types.FloatLte(lhs.Float(), rhs.Float())
 				}
 				goto compared
 			}

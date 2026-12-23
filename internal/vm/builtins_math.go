@@ -144,7 +144,7 @@ func builtinFloatToInt(args []bytecode.Value) (bytecode.Value, error) {
 	if args[0].Tag != bytecode.TagFloat {
 		return bytecode.Value{}, fmt.Errorf("_floatToInt: expected float")
 	}
-	return bytecode.NewInt(int64(args[0].Flt)), nil
+	return bytecode.NewInt(int64(args[0].Float())), nil
 }
 
 // __float_to_int is the numeric.go alias for floatToInt
@@ -155,7 +155,7 @@ func builtinFloatToInt2(args []bytecode.Value) (bytecode.Value, error) {
 	if args[0].Tag != bytecode.TagFloat {
 		return bytecode.Value{}, fmt.Errorf("_float_to_int: expected float")
 	}
-	return bytecode.NewInt(int64(args[0].Flt)), nil
+	return bytecode.NewInt(int64(args[0].Float())), nil
 }
 
 // __int_to_float is the numeric.go alias for intToFloat
@@ -178,7 +178,7 @@ func unaryFloat(name string, fn func(float64) float64, args []bytecode.Value) (b
 	if args[0].Tag != bytecode.TagFloat {
 		return bytecode.Value{}, fmt.Errorf("%s: expected float", name)
 	}
-	return bytecode.NewFloat(fn(args[0].Flt)), nil
+	return bytecode.NewFloat(fn(args[0].Float())), nil
 }
 
 func binaryFloat(name string, fn func(float64, float64) float64, args []bytecode.Value) (bytecode.Value, error) {
@@ -188,5 +188,5 @@ func binaryFloat(name string, fn func(float64, float64) float64, args []bytecode
 	if args[0].Tag != bytecode.TagFloat || args[1].Tag != bytecode.TagFloat {
 		return bytecode.Value{}, fmt.Errorf("%s: expected floats", name)
 	}
-	return bytecode.NewFloat(fn(args[0].Flt, args[1].Flt)), nil
+	return bytecode.NewFloat(fn(args[0].Float(), args[1].Float())), nil
 }

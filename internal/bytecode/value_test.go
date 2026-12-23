@@ -20,13 +20,14 @@ func (s *stubProto) NumParameters() uint8 { return s.params }
 
 // TestValueSize pins the packed layout (#1501 Phase 3): list cons and list
 // builds copy whole Values, so the VM's bytes-per-element on copy-heavy
-// shapes is this size. Declaring Bool after Int/Flt pads it back to 48.
+// shapes is this size. Declaring Bool after Int pads it back to 40, and a field of its own for
+// floats does too (M-VM-COMPACT-VALUES).
 func TestValueSize(t *testing.T) {
 	if unsafe.Sizeof(uintptr(0)) != 8 {
 		t.Skip("size pinned for 64-bit platforms")
 	}
-	if got := unsafe.Sizeof(Value{}); got != 40 {
-		t.Errorf("unsafe.Sizeof(bytecode.Value{}) = %d, want 40", got)
+	if got := unsafe.Sizeof(Value{}); got != 32 {
+		t.Errorf("unsafe.Sizeof(bytecode.Value{}) = %d, want 32", got)
 	}
 }
 
