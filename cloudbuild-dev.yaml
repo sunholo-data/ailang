@@ -25,7 +25,7 @@
 #               ├─ agent-agy ───── agent-agy-go
 #               ├─ agent-eval ──── agent-eval-go
 #               ├─ agent-opencode
-#               └─ agent-motoko  (allowFailure, then check-agent-motoko reds the build)
+#               └─ agent-motoko  (allowFailure; check-optional-images reds the build)
 #
 # agent-gemini / agent-gemini-go were removed 2026-10-01: the Gemini CLI
 # executor was retired in v0.22.0 (M-MANAGED-AGENTS) and every execution of
@@ -176,7 +176,10 @@ steps:
           -t "$$AR/executor-mcp:latest" \
           -f docker/Dockerfile.executor-mcp \
           --push \
-          .
+          . && touch /image-status/build-executor-mcp
+    volumes:
+      - name: image-status
+        path: /image-status
     waitFor: ['setup-buildx']
     allowFailure: true
 
@@ -278,11 +281,12 @@ steps:
           -t "$$AR/agent-agy:latest" \
           -f docker/Dockerfile.agent-agy \
           --push \
-          .
+          . && touch /image-status/build-agent-agy
+    volumes:
+      - name: image-status
+        path: /image-status
     waitFor: ['build-agent-base']
-    # New lane (M-AGY-CLOUD), first built 2026-11-24 with no local docker to try it:
-    # like motoko, a broken DEV build must not block the other images. Drop this
-    # once agent-agy has built green; the release pipeline gives it no such pass.
+    # Like motoko: does not block the other images, but check-optional-images reds the build.
     allowFailure: true
   - id: build-agent-opencode
     name: gcr.io/cloud-builders/docker
@@ -327,7 +331,8 @@ steps:
   # RELEASE pipeline gives it no such pass — a version names the whole deployment.
   # allowFailure alone reported SUCCESS, which hid a broken pin until the release
   # builds of v1.1.0–v1.4.0 failed on it. So a good build leaves a marker, and
-  # check-agent-motoko fails the build after the deploy when the marker is missing.
+  # check-optional-images fails the build after the deploy when a marker is missing.
+  # Every other allowFailure step in this file does the same.
   - id: build-agent-motoko
     name: gcr.io/cloud-builders/docker
     entrypoint: bash
@@ -345,7 +350,7 @@ steps:
           -t "$$AR/agent-motoko:latest" \
           -f docker/Dockerfile.agent-motoko \
           --push \
-          . && touch /image-status/agent-motoko
+          . && touch /image-status/build-agent-motoko
     # A volume, not /workspace: that is the build context of every other image.
     volumes:
       - name: image-status
@@ -423,11 +428,12 @@ steps:
           -t "$$AR/agent-agy-go:latest" \
           -f docker/Dockerfile.agent-agy-go \
           --push \
-          .
+          . && touch /image-status/build-agent-agy-go
+    volumes:
+      - name: image-status
+        path: /image-status
     waitFor: ['build-agent-agy']
-    # New lane (M-AGY-CLOUD), first built 2026-11-24 with no local docker to try it:
-    # like motoko, a broken DEV build must not block the other images. Drop this
-    # once agent-agy has built green; the release pipeline gives it no such pass.
+    # Like motoko: does not block the other images, but check-optional-images reds the build.
     allowFailure: true
   - id: build-agent-eval-go
     name: gcr.io/cloud-builders/docker
@@ -473,11 +479,11 @@ steps:
   # from beside itself). Program execution is gated by `ailang run --policy`
   # through the ailang_run tool (M-AGENT-AILANG-ONLY-EXECUTION); resident-run is gone.
   #
-  # allowFailure, written down because it misled someone on 2026-09-03: a failed
-  # step here still reports the BUILD as SUCCESS. The resident's pi pin once failed
-  # on `npm error EEXIST` and shipped an image with the old pi while the build went
-  # green. A green build says NOTHING about the resident image; the gate is
-  # test-resident-pi below and `resident-instance.sh verify` against the instance.
+  # allowFailure keeps a broken resident from blocking the deploy. Until 2026-12-23
+  # it also hid the failure: the pi pin once failed on `npm error EEXIST` and shipped
+  # an image with the old pi while the build went green. check-optional-images now
+  # fails the build for this step and for test-resident-pi. The running instance is
+  # still verified separately, by `resident-instance.sh verify`.
   - id: build-resident-pi
     name: gcr.io/cloud-builders/docker
     entrypoint: bash
@@ -492,7 +498,10 @@ steps:
           -t "$$AR/resident-pi:latest" \
           -f docker/resident/Dockerfile \
           --push \
-          docker/resident
+          docker/resident && touch /image-status/build-resident-pi
+    volumes:
+      - name: image-status
+        path: /image-status
     waitFor: ['build-agent-pi']
     allowFailure: true
 
@@ -506,7 +515,10 @@ steps:
       - |
         AR=${_REGION}-docker.pkg.dev/$_TARGET_PROJECT/ailang
         docker run --rm --entrypoint bash "$$AR/resident-pi:latest" \
-          /usr/local/bin/test-image.sh
+          /usr/local/bin/test-image.sh && touch /image-status/test-resident-pi
+    volumes:
+      - name: image-status
+        path: /image-status
     waitFor: ['build-resident-pi']
     allowFailure: true
 
@@ -560,21 +572,33 @@ steps:
     waitFor: ['deploy-services']
 
   # Last on purpose: dev is already deployed and smoked, so this marks the build
-  # red without blocking either (see build-agent-motoko).
-  - id: check-agent-motoko
+  # red without blocking either (see build-agent-motoko). Every allowFailure step
+  # touches /image-status/<its id> on success and must be listed here twice.
+  - id: check-optional-images
     name: gcr.io/cloud-builders/docker
     entrypoint: bash
     args:
       - -c
       - |
-        if [ -f /image-status/agent-motoko ]; then echo "agent-motoko image built"; exit 0; fi
-        echo "agent-motoko image did NOT build: see step build-agent-motoko."
-        echo "Dev was deployed with the previous motoko image. The next release build will fail until this is fixed."
+        failed=0
+        for step in build-executor-mcp build-agent-agy build-agent-agy-go build-agent-motoko build-resident-pi test-resident-pi; do
+          if [ -f "/image-status/$$step" ]; then echo "ok      $$step"; else echo "FAILED  $$step"; failed=1; fi
+        done
+        [ "$$failed" = 0 ] && exit 0
+        echo "Dev was deployed, using the previous image for any failed build above."
+        echo "A release build ignores none of these image failures, so fix this before tagging."
         exit 1
     volumes:
       - name: image-status
         path: /image-status
-    waitFor: ['smoke-dashboard', 'build-agent-motoko']
+    waitFor:
+      - smoke-dashboard
+      - build-executor-mcp
+      - build-agent-agy
+      - build-agent-agy-go
+      - build-agent-motoko
+      - build-resident-pi
+      - test-resident-pi
 
 # The GitHub connection's own OAuth token, already present in the deploy project
 # (every build here runs there as sa-cloudbuild). Used for the multivac clone and
