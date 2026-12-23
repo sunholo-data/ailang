@@ -24,11 +24,13 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
+	"github.com/sunholo-data/ailang/internal/tlstrust"
 )
 
 // Typed sentinels. All four are distinguishable with errors.Is, which is what
@@ -303,6 +305,9 @@ func streamBaseTransport() *http.Transport {
 			// ever is not, keep the proxy configuration the clone would have
 			// inherited (m-net-effect-proxy-boundary proxy audit).
 			streamTransportBase = &http.Transport{Proxy: http.ProxyFromEnvironment, IdleConnTimeout: 90 * time.Second}
+			if tlsCfg, err := tlstrust.TLSConfig(nil); err == nil && tlsCfg != nil {
+				streamTransportBase.TLSClientConfig = tlsCfg
+			}
 		}
 		streamTransportBase.ResponseHeaderTimeout = ollamaTTFTTimeout()
 	})
@@ -330,6 +335,14 @@ func newIdleTimeoutTransport(cancel func(), cfg idleReaderConfig) *idleTimeoutTr
 func (t *idleTimeoutTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	base := t.base
 	if base == nil {
+		if req.URL != nil && strings.EqualFold(req.URL.Scheme, "https") {
+			if _, err := tlstrust.RootCAs(); err != nil {
+				if req.Body != nil {
+					_ = req.Body.Close()
+				}
+				return nil, err
+			}
+		}
 		base = streamBaseTransport()
 	}
 	resp, err := base.RoundTrip(req)

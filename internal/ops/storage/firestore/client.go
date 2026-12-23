@@ -4,12 +4,15 @@ package firestore
 import (
 	"context"
 	"fmt"
+	"os"
 	"time"
 
 	"cloud.google.com/go/firestore"
 	"google.golang.org/api/iterator"
+	"google.golang.org/api/option"
 
 	"github.com/sunholo-data/ailang/internal/config"
+	"github.com/sunholo-data/ailang/internal/platform/gcptls"
 )
 
 // Client wraps a Firestore client with project-specific configuration.
@@ -38,7 +41,16 @@ func NewClientForProject(ctx context.Context, projectID string) (*Client, error)
 		return nil, fmt.Errorf("projectID must be non-empty for Firestore backend")
 	}
 
-	client, err := firestore.NewClient(ctx, projectID)
+	var opts []option.ClientOption
+	if os.Getenv("FIRESTORE_EMULATOR_HOST") == "" {
+		tlsOpts, tlsErr := gcptls.ClientOptions()
+		if tlsErr != nil {
+			return nil, fmt.Errorf("failed to create Firestore client (project %s): %w", projectID, tlsErr)
+		}
+		opts = append(opts, tlsOpts...)
+	}
+
+	client, err := firestore.NewClient(ctx, projectID, opts...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create Firestore client (project %s): %w", projectID, err)
 	}

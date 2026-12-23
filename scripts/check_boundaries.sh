@@ -74,7 +74,7 @@ SHARED_PKGS=(
   proctree projecteval prompt quickfix repl replay repo riglease runlife runner
   schema secrets sid simhash smt sqliteopen stateaudit statedir stdlib
   stdlibhistory stdlibindex stdlibroot strutil telemetry test testing testutil
-  trace typedast verification version vm
+  tlstrust trace typedast verification version vm
 )
 
 # The compiler surface a dashboard package must NOT import directly (must go

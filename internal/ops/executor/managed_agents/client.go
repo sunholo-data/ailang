@@ -10,6 +10,7 @@ import (
 	"time"
 
 	gcpauth "github.com/sunholo-data/ailang/internal/auth/gcp"
+	"github.com/sunholo-data/ailang/internal/tlstrust"
 )
 
 const (
@@ -137,14 +138,16 @@ func sendInteraction(
 // timeouts come from the Task itself — we don't impose a request-level
 // timeout, because a long agentic run may stream events for minutes.
 func defaultHTTPClient() *http.Client {
+	tr := &http.Transport{
+		// Honor the process egress policy (HTTP(S)_PROXY / NO_PROXY), like
+		// every other first-party client — m-net-effect-proxy-boundary M2.
+		Proxy:                 http.ProxyFromEnvironment,
+		ResponseHeaderTimeout: 60 * time.Second, // initial headers
+		IdleConnTimeout:       90 * time.Second,
+	}
+	pool, err := tlstrust.RootCAs()
 	return &http.Client{
-		Transport: &http.Transport{
-			// Honor the process egress policy (HTTP(S)_PROXY / NO_PROXY), like
-			// every other first-party client — m-net-effect-proxy-boundary M2.
-			Proxy:                 http.ProxyFromEnvironment,
-			ResponseHeaderTimeout: 60 * time.Second, // initial headers
-			IdleConnTimeout:       90 * time.Second,
-		},
+		Transport: tlstrust.ApplyToTransport(tr, pool, err),
 		// No global Timeout — let the SSE stream run as long as Task.Timeout
 		// allows. The caller's context handles cancellation.
 	}

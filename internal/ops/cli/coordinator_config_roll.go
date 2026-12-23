@@ -10,6 +10,7 @@ import (
 	run "cloud.google.com/go/run/apiv2"
 	"cloud.google.com/go/run/apiv2/runpb"
 	"github.com/sunholo-data/ailang/internal/config"
+	"github.com/sunholo-data/ailang/internal/platform/gcptls"
 )
 
 // Writing the config is not deploying it.
@@ -95,7 +96,11 @@ func rollCoordinatorForConfig(ctx context.Context) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, rollTimeout)
 	defer cancel()
 
-	client, err := run.NewServicesClient(ctx)
+	opts, err := gcptls.ClientOptions()
+	if err != nil {
+		return "", fmt.Errorf("could not reach Cloud Run: %w", err)
+	}
+	client, err := run.NewServicesClient(ctx, opts...)
 	if err != nil {
 		return "", fmt.Errorf("could not reach Cloud Run: %w", err)
 	}

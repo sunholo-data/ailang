@@ -8,9 +8,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"testing"
 
 	"cloud.google.com/go/pubsub"
+	"github.com/sunholo-data/ailang/internal/platform/gcptls"
+	"google.golang.org/api/option"
 )
 
 // Client wraps the Google Cloud Pub/Sub client with AILANG topic naming conventions.
@@ -41,7 +44,15 @@ func NewClient(ctx context.Context, projectID, prefix string) (*Client, error) {
 	if prefix == "" {
 		prefix = DefaultTopicPrefix
 	}
-	ps, err := pubsub.NewClient(ctx, projectID)
+	var opts []option.ClientOption
+	if os.Getenv("PUBSUB_EMULATOR_HOST") == "" {
+		tlsOpts, tlsErr := gcptls.ClientOptions()
+		if tlsErr != nil {
+			return nil, fmt.Errorf("pubsub.NewClient(project=%s): %w", projectID, tlsErr)
+		}
+		opts = append(opts, tlsOpts...)
+	}
+	ps, err := pubsub.NewClient(ctx, projectID, opts...)
 	if err != nil {
 		return nil, fmt.Errorf("pubsub.NewClient(project=%s): %w", projectID, err)
 	}

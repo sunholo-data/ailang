@@ -19,6 +19,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/ops/credentiallease"
 	"github.com/sunholo-data/ailang/internal/ops/executor"
 	storefs "github.com/sunholo-data/ailang/internal/ops/storage/firestore"
+	"github.com/sunholo-data/ailang/internal/platform/gcptls"
 )
 
 // Rotating subscription credentials on the cloud plane.
@@ -306,7 +307,11 @@ func (c *rotatingCredential) heartbeat(interval time.Duration) func() {
 
 // addSecretVersion stores data as the new latest version of a secret.
 func addSecretVersion(ctx context.Context, project, name string, data []byte) error {
-	client, err := secretmanager.NewClient(ctx)
+	opts, err := gcptls.ClientOptions()
+	if err != nil {
+		return fmt.Errorf("secret manager client: %w", err)
+	}
+	client, err := secretmanager.NewClient(ctx, opts...)
 	if err != nil {
 		return fmt.Errorf("secret manager client: %w", err)
 	}

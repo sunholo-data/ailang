@@ -33,6 +33,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/pkg"
 	"github.com/sunholo-data/ailang/internal/stdlibhistory"
 	"github.com/sunholo-data/ailang/internal/strutil"
+	"github.com/sunholo-data/ailang/internal/tlstrust"
 )
 
 const cacheTTL = 5 * time.Minute
@@ -43,6 +44,8 @@ const cacheTTL = 5 * time.Minute
 const maxPublishBodyBytes = pkg.MaxTarballBytes + 1<<20
 
 func main() {
+	tlstrust.InstallDefaultTransport()
+
 	port := config.Port()
 	if port == "" {
 		port = "8080"

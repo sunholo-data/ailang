@@ -11,6 +11,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/pkg"
 	"github.com/sunholo-data/ailang/internal/prompt"
 	"github.com/sunholo-data/ailang/internal/schema"
+	"github.com/sunholo-data/ailang/internal/tlstrust"
 	"github.com/sunholo-data/ailang/internal/version"
 )
 
@@ -36,6 +37,10 @@ var (
 )
 
 func main() {
+	// Honor SSL_CERT_FILE / SSL_CERT_DIR on macOS (darwin) for default HTTP
+	// clients (OAuth2, GCS, package registry, dashboard, AI providers).
+	tlstrust.InstallDefaultTransport()
+
 	// Platform backends behind the core's registration seams (platform_init.go).
 	registerPlatform()
 

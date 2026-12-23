@@ -11,12 +11,15 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os"
 	"path"
 	"strings"
 	"time"
 
 	"cloud.google.com/go/firestore"
+	"github.com/sunholo-data/ailang/internal/platform/gcptls"
 	"google.golang.org/api/iterator"
+	"google.golang.org/api/option"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -224,7 +227,15 @@ type firestoreKeyStore struct {
 }
 
 func newFirestoreKeyStore(ctx context.Context, project, database, collection string) (*firestoreKeyStore, error) {
-	client, err := firestore.NewClientWithDatabase(ctx, project, database)
+	var opts []option.ClientOption
+	if os.Getenv("FIRESTORE_EMULATOR_HOST") == "" {
+		tlsOpts, tlsErr := gcptls.ClientOptions()
+		if tlsErr != nil {
+			return nil, tlsErr
+		}
+		opts = append(opts, tlsOpts...)
+	}
+	client, err := firestore.NewClientWithDatabase(ctx, project, database, opts...)
 	if err != nil {
 		return nil, err
 	}
