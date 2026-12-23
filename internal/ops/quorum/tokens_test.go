@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/ai"
 	"github.com/sunholo-data/ailang/internal/ops/coordinator"
+	"github.com/sunholo-data/ailang/pkg/ai"
 )
 
 // The token values below are deliberately ARBITRARY and DISTINCT per arm. An

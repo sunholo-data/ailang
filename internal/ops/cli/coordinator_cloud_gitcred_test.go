@@ -17,7 +17,7 @@ import (
 	"testing"
 
 	"github.com/sunholo-data/ailang/internal/ops/coordinator"
-	"github.com/sunholo-data/ailang/internal/ops/executor"
+	"github.com/sunholo-data/ailang/pkg/executor"
 )
 
 // M-EXECUTOR-ENV-HARDENING E5: the global helper a cloud job installs must

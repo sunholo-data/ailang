@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/ops/executor"
 	"github.com/sunholo-data/ailang/internal/ops/observatory"
 	"github.com/sunholo-data/ailang/internal/ops/pubsub"
+	"github.com/sunholo-data/ailang/pkg/executor"
 )
 
 // shouldRecoverStaleTasksOnStartup reports whether startup recovery — which

@@ -6,8 +6,8 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/effects"
 	"github.com/sunholo-data/ailang/internal/iface"
-	"github.com/sunholo-data/ailang/internal/policy"
 	"github.com/sunholo-data/ailang/internal/types"
+	"github.com/sunholo-data/ailang/pkg/policy"
 )
 
 func TestGrantCapabilities_FSMode(t *testing.T) {

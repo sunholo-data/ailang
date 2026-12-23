@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/ai"
+	"github.com/sunholo-data/ailang/pkg/ai"
 )
 
 // TestHarvestAndRegisterFromDir_RootManifestOnly verifies the load-bearing

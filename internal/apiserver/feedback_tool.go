@@ -2,41 +2,31 @@ package apiserver
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
-	"sync"
 
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/sunholo-data/ailang/internal/config"
+	"github.com/sunholo-data/ailang/pkg/feedbackhook"
 	"github.com/sunholo-data/ailang/serveapi/protocol"
 )
 
 // FeedbackHandler handles submit_feedback MCP tool calls.
-// Registered from the ops side (cmd/ailang/ops_init.go) in default builds so
-// internal/apiserver stays independent of internal/feedback (M-PLATFORM-SPLIT S7).
-type FeedbackHandler func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error)
+// Registered via pkg/feedbackhook from the ops side so internal/apiserver
+// stays independent of internal/ops/feedback (M-PLATFORM-SPLIT S7 / Stage 3A).
+type FeedbackHandler = feedbackhook.Handler
 
-var (
-	feedbackHandlerMu sync.RWMutex
-	feedbackHandler   FeedbackHandler
-	feedbackNoticeW   = func(msg string) { fmt.Fprintln(os.Stderr, msg) }
-)
+var feedbackNoticeW = func(msg string) { fmt.Fprintln(os.Stderr, msg) }
 
 // RegisterFeedbackTool installs the handler backing the built-in submit_feedback
 // MCP tool. Passing nil unregisters it (used in tests and language-only builds).
 func RegisterFeedbackTool(h FeedbackHandler) {
-	feedbackHandlerMu.Lock()
-	feedbackHandler = h
-	feedbackHandlerMu.Unlock()
+	feedbackhook.Register(h)
 }
 
 func currentFeedbackHandler() FeedbackHandler {
-	feedbackHandlerMu.RLock()
-	h := feedbackHandler
-	feedbackHandlerMu.RUnlock()
-	return h
+	return feedbackhook.Current()
 }
 
 // The per-IP feedback rate limiter (see M-MCP-EDGE-THROTTLE) is configured
@@ -117,13 +107,5 @@ func (ms *MCPServer) handleSubmitFeedback(ctx context.Context, req *mcp.CallTool
 // FeedbackError constructs the structured JSON error envelope returned by
 // submit_feedback.
 func FeedbackError(code, field, detail string) (*mcp.CallToolResult, error) {
-	payload := map[string]any{"error": code, "detail": detail}
-	if field != "" {
-		payload["field"] = field
-	}
-	body, _ := json.MarshalIndent(payload, "", "  ")
-	return &mcp.CallToolResult{
-		IsError: true,
-		Content: []mcp.Content{&mcp.TextContent{Text: string(body)}},
-	}, nil
+	return feedbackhook.Error(code, field, detail)
 }

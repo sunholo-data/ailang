@@ -1,6 +1,6 @@
 package messaging
 
-import "github.com/sunholo-data/ailang/internal/embedder"
+import "github.com/sunholo-data/ailang/pkg/embedder"
 
 // Re-exports of internal/embedder kept for messaging callers after
 // M-PLATFORM-SPLIT S6 moved embedding providers into a language-side leaf.

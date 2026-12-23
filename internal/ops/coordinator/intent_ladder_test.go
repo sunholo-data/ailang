@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/ops/policy"
+	"github.com/sunholo-data/ailang/pkg/policy/intent"
 )
 
 func ladderPolicy(t *testing.T) *policy.Policy {

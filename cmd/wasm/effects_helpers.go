@@ -1,7 +1,7 @@
 package main
 
 import (
-	"github.com/sunholo-data/ailang/internal/ai"
+	"github.com/sunholo-data/ailang/pkg/ai"
 )
 
 // Pure-Go conversion helpers for the WASM ai.step bridge.

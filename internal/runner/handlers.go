@@ -9,7 +9,7 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/effects"
-	"github.com/sunholo-data/ailang/internal/policy"
+	"github.com/sunholo-data/ailang/pkg/policy"
 )
 
 // EnvFlags contains all environment-related command-line flags.

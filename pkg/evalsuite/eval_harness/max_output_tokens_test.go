@@ -3,7 +3,7 @@ package eval_harness
 import (
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/modelreg"
+	"github.com/sunholo-data/ailang/pkg/modelreg"
 )
 
 // M-OLLAMA-PER-MODEL-MAX-TOKENS: the registry's declared max_output_tokens must

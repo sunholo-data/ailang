@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/ai"
+	"github.com/sunholo-data/ailang/pkg/ai"
 )
 
 // TestRegisterRoutingFlags_Parsing verifies that the shared routing flag

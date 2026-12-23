@@ -1,6 +1,6 @@
 package messaging
 
-import "github.com/sunholo-data/ailang/internal/simhash"
+import "github.com/sunholo-data/ailang/pkg/simhash"
 
 // SearchText builds the text that a message's simhash is computed over.
 //

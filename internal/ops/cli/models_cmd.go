@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/sunholo-data/ailang/internal/modelreg"
+	"github.com/sunholo-data/ailang/pkg/modelreg"
 )
 
 // M-MODEL-REGISTRY-SINGLE-SOURCE: `ailang models <role|publish|source>`.

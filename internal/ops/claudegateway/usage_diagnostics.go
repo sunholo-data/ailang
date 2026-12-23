@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"log"
 
-	"github.com/sunholo-data/ailang/internal/modelreg"
+	"github.com/sunholo-data/ailang/pkg/modelreg"
 )
 
 // UsageDiagnostic contains billing observations only, never message content,

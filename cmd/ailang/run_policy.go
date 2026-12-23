@@ -11,8 +11,8 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/loader"
-	"github.com/sunholo-data/ailang/internal/policy"
 	"github.com/sunholo-data/ailang/internal/runlife"
+	"github.com/sunholo-data/ailang/pkg/policy"
 )
 
 // M-AGENT-AILANG-ONLY-EXECUTION M2 / M-EXECUTOR-POLICY-HARDENING M3 —

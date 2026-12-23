@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/ops/executor"
+	"github.com/sunholo-data/ailang/pkg/executor"
 )
 
 func TestTaskInputsFailedCompletionRetainsProvenance(t *testing.T) {

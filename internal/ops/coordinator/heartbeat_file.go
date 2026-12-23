@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/statedir"
+	"github.com/sunholo-data/ailang/pkg/statedir"
 )
 
 // FileHeartbeatStore persists worker heartbeats to a single JSON file on

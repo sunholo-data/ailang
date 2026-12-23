@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/sunholo-data/ailang/internal/effects"
-	"github.com/sunholo-data/ailang/internal/policy"
+	"github.com/sunholo-data/ailang/pkg/policy"
 )
 
 // TestApplyPolicy_RestrictedRefusesProxyForNetAndStream: restricted mode

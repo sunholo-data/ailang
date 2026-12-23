@@ -5,10 +5,10 @@ import (
 	"flag"
 	"io"
 
-	"github.com/sunholo-data/ailang/internal/ai"
 	"github.com/sunholo-data/ailang/internal/clikit"
-	"github.com/sunholo-data/ailang/internal/pkgmsg"
-	"github.com/sunholo-data/ailang/internal/version"
+	"github.com/sunholo-data/ailang/pkg/ai"
+	"github.com/sunholo-data/ailang/pkg/pkgmsg"
+	"github.com/sunholo-data/ailang/pkg/version"
 )
 
 // Package-local aliases for shared CLI primitives from internal/clikit,

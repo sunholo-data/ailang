@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/sunholo-data/ailang/internal/pkgmsg"
+	"github.com/sunholo-data/ailang/pkg/pkgmsg"
 )
 
 const PackageMessageSchema = pkgmsg.PackageMessageSchema

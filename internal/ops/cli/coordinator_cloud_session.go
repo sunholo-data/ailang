@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/ops/executor"
-	"github.com/sunholo-data/ailang/internal/ops/executor/nativesession"
+	"github.com/sunholo-data/ailang/pkg/executor"
+	"github.com/sunholo-data/ailang/pkg/executor/nativesession"
 )
 
 // sessionCandidates keeps banked paths first and records roots even on lookup

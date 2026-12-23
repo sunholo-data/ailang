@@ -1,6 +1,6 @@
 package effects
 
-import "github.com/sunholo-data/ailang/internal/ai"
+import "github.com/sunholo-data/ailang/pkg/ai"
 
 // ProviderLookup resolves a named provider without initializing a selected
 // model handler. CLI preparation supplies an immutable snapshot.

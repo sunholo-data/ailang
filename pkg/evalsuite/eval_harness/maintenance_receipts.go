@@ -5,7 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 
-	"github.com/sunholo-data/ailang/internal/ops/executor"
+	"github.com/sunholo-data/ailang/pkg/executor"
 )
 
 // These are wire records for the native package, not Go metric implementations.

@@ -6,7 +6,7 @@ import (
 	"encoding/hex"
 	"strings"
 
-	"github.com/sunholo-data/ailang/internal/ai"
+	"github.com/sunholo-data/ailang/pkg/ai"
 )
 
 func encodeHostMediaParts(parts []ai.MediaPart) []HostAIMediaPart {

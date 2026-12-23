@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/ops/executor"
 	"github.com/sunholo-data/ailang/internal/ops/messaging"
-	"github.com/sunholo-data/ailang/internal/pkg"
+	"github.com/sunholo-data/ailang/pkg/executor"
+	pkg "github.com/sunholo-data/ailang/pkg/pkgmeta"
 )
 
 // M-PKG-QUALITY-LADDER M6 — every published package gets an agent inbox.

@@ -6,7 +6,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/simhash"
+	"github.com/sunholo-data/ailang/pkg/simhash"
 )
 
 // neuralSearch performs semantic search using embeddings via Ollama

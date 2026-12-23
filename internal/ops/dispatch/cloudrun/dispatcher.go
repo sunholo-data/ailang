@@ -22,9 +22,9 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/modelreg"
 	"github.com/sunholo-data/ailang/internal/ops/coordinator"
 	"github.com/sunholo-data/ailang/internal/ops/messaging"
+	"github.com/sunholo-data/ailang/pkg/modelreg"
 )
 
 // jobRunner abstracts the Cloud Run Jobs API client for testing.

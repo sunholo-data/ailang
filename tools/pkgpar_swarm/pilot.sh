@@ -114,7 +114,7 @@ if [ -n "$PI_MODELS$MK_MODELS" ]; then
 	if [ -n "$PI_MODELS" ]; then
 		command -v pi >/dev/null || { echo "a pi lane is configured but pi is not on PATH" >&2; exit 2; }
 		$LIB pi-models "$W/pi/models.json" "$PI_CTX" "$PI_MAX_TOKENS" "$OLLAMA_URL" $PI_MODELS || exit 2
-		PI_SYSTEM=$($LIB lean-prompt "$REPO_ROOT/internal/ops/executor/pi/lean.go") || exit 2
+		PI_SYSTEM=$($LIB lean-prompt "$REPO_ROOT/pkg/executor/pi/lean.go") || exit 2
 	fi
 	if [ -n "$MK_MODELS" ]; then
 		[ -x "$MOTOKO_REPO/scripts/run-agent.sh" ] || { echo "a motoko lane is configured but $MOTOKO_REPO has no scripts/run-agent.sh" >&2; exit 2; }

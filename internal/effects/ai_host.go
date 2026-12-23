@@ -39,7 +39,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/ai"
+	"github.com/sunholo-data/ailang/pkg/ai"
 )
 
 // AIHostProtocolVersion is the current NDJSON wire version for --ai-host.

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/ops/policy"
+	"github.com/sunholo-data/ailang/pkg/policy/intent"
 )
 
 // The autonomy ladder (M-COUNTING-HOUSE-DISCIPLINE W2, D1; M7).

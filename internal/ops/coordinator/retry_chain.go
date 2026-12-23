@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/modelreg"
+	"github.com/sunholo-data/ailang/pkg/modelreg"
 )
 
 // M-COORDINATOR-EXECUTION-TRUST M3 — the fallback chain, cheapest tier first.

@@ -3,9 +3,9 @@ package main
 import (
 	"flag"
 
-	"github.com/sunholo-data/ailang/internal/ai"
 	"github.com/sunholo-data/ailang/internal/clikit"
 	"github.com/sunholo-data/ailang/internal/iface"
+	"github.com/sunholo-data/ailang/pkg/ai"
 )
 
 type routingFlagSet = clikit.RoutingFlagSet

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/modelreg"
 	"github.com/sunholo-data/ailang/internal/ops/creditbudget"
+	"github.com/sunholo-data/ailang/pkg/modelreg"
 )
 
 func TestAdminIdentityAndTaskCapabilityScope(t *testing.T) {

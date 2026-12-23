@@ -29,8 +29,8 @@ func TestCompileCache_DirtyBuildsDoNotShareVerdicts(t *testing.T) {
 	}
 	build := func(version string) string {
 		bin := filepath.Join(t.TempDir(), dirtyBuildBinName())
-		ldflags := "-X github.com/sunholo-data/ailang/internal/version.Commit=REPRO" +
-			" -X github.com/sunholo-data/ailang/internal/version.Version=" + version
+		ldflags := "-X github.com/sunholo-data/ailang/pkg/version.Commit=REPRO" +
+			" -X github.com/sunholo-data/ailang/pkg/version.Version=" + version
 		// -buildvcs=false: the test controls "dirty" through Version alone,
 		// whatever state the working tree is in.
 		_, stderr, code := testutil.RunBounded(t, projectRoot, 180*time.Second,

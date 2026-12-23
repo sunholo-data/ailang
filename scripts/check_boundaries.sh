@@ -55,7 +55,7 @@ cd "$ROOT_DIR"
 # Layer package sets.
 CORE_PKGS=(parser types eval core elaborate effects builtins lexer ast pipeline runtime link iface)
 DASHBOARD_PKGS=(ops/server ops/coordinator ops/observatory ops/messaging)
-BRIDGE_PKGS=(embed)
+BRIDGE_PATHS=(pkg/embed)
 HOST_INTERNAL_PKGS=(apiserver)
 HOST_TOP_DIRS=(cmd serveapi)
 # Combined HOST paths relative to repo root (for existence + documentation clarity).
@@ -69,14 +69,13 @@ TOOLING_TOP_DIRS=(scripts tools tests examples std)
 # M-PLATFORM-SPLIT M3: the 30 Internal-tier and message-plane packages live
 # under the single `ops` directory (internal/ops/).
 SHARED_PKGS=(
-  ai astedit auth bestof bytecode check cihygiene clikit config dashboard_transforms
-  diag display docsearch dtree embedder embedprefix errors fileguard format
-  fsyncdir gen gitexec gitutil httpjson importhint linked loader lsp manifest
-  mathx mcp_client mcpcheck microrag modelreg ops pcoll pkg pkgmsg planning
-  platform policy proctree projecteval prompt quickfix repl replay repo
-  riglease runlife runner schema secrets sid simhash smt sqliteopen stateaudit
-  statedir stdlib stdlibhistory stdlibindex stdlibroot strutil telemetry test
-  testing testutil trace typedast verification version vm
+  astedit bestof bytecode check cihygiene clikit config dashboard_transforms
+  diag display docsearch dtree embedprefix errors format fsyncdir gen gitexec
+  gitutil httpjson importhint linked loader lsp manifest mathx mcp_client
+  mcpcheck microrag ops pcoll pkg planning platform proctree projecteval prompt
+  quickfix repl replay repo runlife runner schema secrets sid smt stateaudit
+  stdlib stdlibhistory stdlibindex stdlibroot strutil telemetry test testing
+  testutil trace typedast verification vm
 )
 
 # The compiler surface a dashboard package must NOT import directly (must go
@@ -128,9 +127,9 @@ for pkg in "${DASHBOARD_PKGS[@]}"; do
     exit 2
   fi
 done
-for pkg in "${BRIDGE_PKGS[@]}"; do
-  if [ ! -d "internal/${pkg}" ]; then
-    echo "SETUP ERROR: policed BRIDGE package 'internal/${pkg}' does not exist — update scripts/check_boundaries.sh" >&2
+for path in "${BRIDGE_PATHS[@]}"; do
+  if [ ! -d "${path}" ]; then
+    echo "SETUP ERROR: policed BRIDGE package '${path}' does not exist — update scripts/check_boundaries.sh" >&2
     exit 2
   fi
 done
@@ -142,7 +141,7 @@ for path in "${HOST_PKGS[@]}"; do
 done
 
 # Rule 3b: no duplicate classifications across internal/ layer arrays.
-ALL_INTERNAL_CLASSIFIED=("${CORE_PKGS[@]}" "${DASHBOARD_PKGS[@]}" "${BRIDGE_PKGS[@]}" "${HOST_INTERNAL_PKGS[@]}" "${SHARED_PKGS[@]}")
+ALL_INTERNAL_CLASSIFIED=("${CORE_PKGS[@]}" "${DASHBOARD_PKGS[@]}" "${HOST_INTERNAL_PKGS[@]}" "${SHARED_PKGS[@]}")
 DUPES="$(printf '%s\n' "${ALL_INTERNAL_CLASSIFIED[@]}" | sort | uniq -d)"
 if [ -n "$DUPES" ]; then
   echo "SETUP ERROR: internal/ package(s) classified in multiple layer arrays:" >&2

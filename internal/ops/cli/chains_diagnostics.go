@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/ops/observatory"
-	"github.com/sunholo-data/ailang/internal/sqliteopen"
+	"github.com/sunholo-data/ailang/pkg/sqliteopen"
 )
 
 // chainsDiagnoseCommand provides a quick health report for a specific chain

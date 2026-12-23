@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/embed"
-	"github.com/sunholo-data/ailang/internal/modelreg"
+	"github.com/sunholo-data/ailang/pkg/embed"
 	"github.com/sunholo-data/ailang/pkg/evalsuite/eval_harness"
+	"github.com/sunholo-data/ailang/pkg/modelreg"
 )
 
 func repoRoot(t *testing.T) string {

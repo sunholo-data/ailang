@@ -21,7 +21,7 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/sqliteopen"
+	"github.com/sunholo-data/ailang/pkg/sqliteopen"
 )
 
 // DefaultMaintenanceInterval is how often long-running processes such as

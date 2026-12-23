@@ -7,9 +7,9 @@ import (
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/modelreg"
-	"github.com/sunholo-data/ailang/internal/ops/executor"
 	"github.com/sunholo-data/ailang/pkg/evalsuite/eval_harness/langreg"
+	"github.com/sunholo-data/ailang/pkg/executor"
+	"github.com/sunholo-data/ailang/pkg/modelreg"
 )
 
 // Helpers split out of agent_runner_multi.go at the 800-line gate: the traps

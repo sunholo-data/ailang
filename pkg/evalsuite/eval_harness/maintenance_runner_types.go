@@ -3,7 +3,7 @@ package eval_harness
 import (
 	"context"
 
-	"github.com/sunholo-data/ailang/internal/ops/executor"
+	"github.com/sunholo-data/ailang/pkg/executor"
 )
 
 // MaintenanceAttempt is the native ledger's assignment of observed leaf receipts.

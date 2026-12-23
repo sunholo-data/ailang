@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/ops/messaging"
-	"github.com/sunholo-data/ailang/internal/sqliteopen"
-	"github.com/sunholo-data/ailang/internal/statedir"
+	"github.com/sunholo-data/ailang/pkg/sqliteopen"
+	"github.com/sunholo-data/ailang/pkg/statedir"
 )
 
 // coordinatorDBOptions is how every opener of coordinator.db opens it —

@@ -1,6 +1,6 @@
 package observatory
 
-import "github.com/sunholo-data/ailang/internal/ops/executor"
+import "github.com/sunholo-data/ailang/pkg/executor"
 
 // Cost-attribution classifier (M-MISSION-COST-CHAINS, M1).
 //

@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/loader"
-	"github.com/sunholo-data/ailang/internal/policy"
 	"github.com/sunholo-data/ailang/internal/testutil"
+	"github.com/sunholo-data/ailang/pkg/policy"
 )
 
 // M-EXECUTOR-POLICY-HARDENING M3 — the supervised policy run.

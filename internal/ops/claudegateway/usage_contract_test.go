@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/modelreg"
+	"github.com/sunholo-data/ailang/pkg/modelreg"
 )
 
 // These are synthetic protocol fixtures, not receipts for the live canary.
@@ -69,7 +69,7 @@ func TestProviderObservedStreamingUsage20261010(t *testing.T) {
 	if err != nil || id != "msg-observed-usage" || u != (modelreg.ClaudeUsage{InputTokens: 16, OutputTokens: 4}) {
 		t.Fatalf("observed billing contract rejected: %+v id=%s err=%v", u, id, err)
 	}
-	registry, err := modelreg.LoadModelsConfig(filepath.Join("..", "..", "modelreg", "models.yml"))
+	registry, err := modelreg.LoadModelsConfig(filepath.Join("..", "..", "..", "pkg", "modelreg", "models.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}

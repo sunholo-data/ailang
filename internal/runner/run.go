@@ -10,19 +10,19 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/ai"
 	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/effects"
 	"github.com/sunholo-data/ailang/internal/eval"
 	"github.com/sunholo-data/ailang/internal/iface"
 	"github.com/sunholo-data/ailang/internal/loader"
 	"github.com/sunholo-data/ailang/internal/pipeline"
-	"github.com/sunholo-data/ailang/internal/policy"
 	"github.com/sunholo-data/ailang/internal/runlife"
 	"github.com/sunholo-data/ailang/internal/runtime"
 	"github.com/sunholo-data/ailang/internal/stdlibroot"
 	"github.com/sunholo-data/ailang/internal/telemetry"
 	ailtrace "github.com/sunholo-data/ailang/internal/trace"
+	"github.com/sunholo-data/ailang/pkg/ai"
+	"github.com/sunholo-data/ailang/pkg/policy"
 )
 
 // Options is everything `ailang run` decides from its flags. The CLI fills it

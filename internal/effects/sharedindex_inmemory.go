@@ -6,7 +6,7 @@ import (
 	"sort"
 	"sync"
 
-	"github.com/sunholo-data/ailang/internal/simhash"
+	"github.com/sunholo-data/ailang/pkg/simhash"
 )
 
 // InMemorySharedIndex is the default in-memory implementation of SharedIndex.

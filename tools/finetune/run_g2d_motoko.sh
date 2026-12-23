@@ -176,7 +176,7 @@ PYEOF
 
 write_eval_models_yml(){
   local out_yml=$1
-  python3 -I - "$REPO/internal/modelreg/models.yml" "$out_yml" "$NAME_MXFP8" "$NAME_NVFP4" <<'PYEOF'
+  python3 -I - "$REPO/pkg/modelreg/models.yml" "$out_yml" "$NAME_MXFP8" "$NAME_NVFP4" <<'PYEOF'
 import sys
 src, out, m8, m4 = sys.argv[1:5]
 s = open(src, encoding="utf-8").read()

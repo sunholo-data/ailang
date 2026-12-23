@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/ai"
+	"github.com/sunholo-data/ailang/pkg/ai"
 )
 
 // recordingProvider captures the last request so tests can assert on what the

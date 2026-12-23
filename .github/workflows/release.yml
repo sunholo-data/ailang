@@ -301,8 +301,8 @@ jobs:
         CGO_CFLAGS: ${{ matrix.cgo_cflags }}
         VERSION: ${{ steps.get_version.outputs.VERSION }}
       run: |
-        go build -v -tags ailang_lang -ldflags "-X github.com/sunholo-data/ailang/internal/version.Version=${VERSION}" -o bin/${{ matrix.binary_name }} ./cmd/ailang
-        go build -v -ldflags "-X github.com/sunholo-data/ailang/internal/version.Version=${VERSION}" -o bin/${{ matrix.ops_binary_name }} ./cmd/ailang
+        go build -v -tags ailang_lang -ldflags "-X github.com/sunholo-data/ailang/pkg/version.Version=${VERSION}" -o bin/${{ matrix.binary_name }} ./cmd/ailang
+        go build -v -ldflags "-X github.com/sunholo-data/ailang/pkg/version.Version=${VERSION}" -o bin/${{ matrix.ops_binary_name }} ./cmd/ailang
 
     - name: Create archive (Unix)
       if: matrix.os != 'windows-latest'

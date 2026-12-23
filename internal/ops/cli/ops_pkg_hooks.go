@@ -11,8 +11,8 @@ import (
 	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/ops/messaging"
 	"github.com/sunholo-data/ailang/internal/ops/pubsub"
-	"github.com/sunholo-data/ailang/internal/pkg"
-	"github.com/sunholo-data/ailang/internal/pkgmsg"
+	pkg "github.com/sunholo-data/ailang/pkg/pkgmeta"
+	"github.com/sunholo-data/ailang/pkg/pkgmsg"
 )
 
 // openPkgMsgStore is the ONLY opener of the messaging store for package

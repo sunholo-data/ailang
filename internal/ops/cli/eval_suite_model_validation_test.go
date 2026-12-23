@@ -16,7 +16,7 @@ import (
 // became a model, and 180 trials failed instantly. Nothing downstream objected:
 // the 0% was banked and published like a measurement.
 func TestUnknownEvalModels(t *testing.T) {
-	cfg, err := eval_harness.LoadModelsConfig("../../../internal/modelreg/models.yml")
+	cfg, err := eval_harness.LoadModelsConfig("../../../pkg/modelreg/models.yml")
 	if err != nil {
 		t.Skipf("models.yml not available: %v", err)
 	}

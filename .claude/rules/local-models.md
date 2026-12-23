@@ -1,6 +1,6 @@
 ---
 paths:
-  - "internal/ai/ollama/**"
+  - "pkg/ai/ollama/**"
   - "tools/launchd/dev.ollama.serve.plist"
   - "tools/launchd/nightly-eval.sh"
   - "tools/launchd/nightly-lang-eval.sh"

@@ -59,7 +59,7 @@ linters:
       # may read the environment, per internal/config/doc.go "The rule".
       - path: internal/config/
         linters: [forbidigo]
-      - path: internal/statedir/
+      - path: pkg/statedir/
         linters: [forbidigo]
       - path: internal/testutil/
         linters: [forbidigo]

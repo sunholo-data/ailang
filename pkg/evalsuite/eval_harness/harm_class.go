@@ -5,7 +5,7 @@ import (
 	"os"
 	"sync"
 
-	"github.com/sunholo-data/ailang/internal/ops/policy"
+	"github.com/sunholo-data/ailang/pkg/policy/intent"
 )
 
 // Harm class on banked rows (M-COUNTING-HOUSE-DISCIPLINE W4). The policy

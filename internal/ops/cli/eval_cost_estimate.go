@@ -13,7 +13,7 @@
 package cli
 
 import (
-	"github.com/sunholo-data/ailang/internal/modelreg"
+	"github.com/sunholo-data/ailang/pkg/modelreg"
 	"path/filepath"
 
 	"github.com/sunholo-data/ailang/pkg/evalsuite/eval_analysis"

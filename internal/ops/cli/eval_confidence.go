@@ -6,8 +6,8 @@ import (
 	"sort"
 
 	"github.com/sunholo-data/ailang/internal/ops/observatory"
-	"github.com/sunholo-data/ailang/internal/sqliteopen"
 	"github.com/sunholo-data/ailang/pkg/evalsuite/eval_harness"
+	"github.com/sunholo-data/ailang/pkg/sqliteopen"
 )
 
 // defaultObservatoryDB resolves observatory.db under the state directory

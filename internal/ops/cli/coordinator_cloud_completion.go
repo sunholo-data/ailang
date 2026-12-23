@@ -1,8 +1,8 @@
 package cli
 
 import (
-	"github.com/sunholo-data/ailang/internal/ops/executor"
 	"github.com/sunholo-data/ailang/internal/ops/pubsub"
+	"github.com/sunholo-data/ailang/pkg/executor"
 )
 
 // buildCloudCompletion preserves input evidence on success and failure, including

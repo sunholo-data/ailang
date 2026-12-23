@@ -11,8 +11,8 @@ import (
 	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/gitexec"
 	"github.com/sunholo-data/ailang/internal/ops/coordinator"
-	"github.com/sunholo-data/ailang/internal/ops/policy"
 	"github.com/sunholo-data/ailang/internal/ops/pubsub"
+	"github.com/sunholo-data/ailang/pkg/policy/intent"
 )
 
 // The job wrapper's write intents (M-COUNTING-HOUSE-DISCIPLINE M4).

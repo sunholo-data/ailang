@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/policy"
+	"github.com/sunholo-data/ailang/pkg/policy"
 )
 
 // The v1.0 caps contract (design_docs/implemented/v1_0_0/m-v1-caps-explicit-grant-authoritative.md):

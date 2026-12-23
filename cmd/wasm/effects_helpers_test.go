@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/ai"
+	"github.com/sunholo-data/ailang/pkg/ai"
 )
 
 // These tests exercise the pure-Go conversion helpers in effects_helpers.go.

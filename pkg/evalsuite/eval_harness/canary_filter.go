@@ -3,9 +3,9 @@ package eval_harness
 import (
 	"context"
 	"fmt"
-	"github.com/sunholo-data/ailang/internal/modelreg"
+	"github.com/sunholo-data/ailang/pkg/modelreg"
 
-	"github.com/sunholo-data/ailang/internal/ops/executor"
+	"github.com/sunholo-data/ailang/pkg/executor"
 )
 
 // CanarySkip records a model that failed its pre-flight canary, so the suite

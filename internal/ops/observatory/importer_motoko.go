@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/sunholo-data/ailang/internal/ops/executor/motoko"
+	"github.com/sunholo-data/ailang/pkg/executor/motoko"
 )
 
 // motokoNS is the stable namespace for deterministic motoko-import IDs, so re-importing

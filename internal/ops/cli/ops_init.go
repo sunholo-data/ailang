@@ -6,8 +6,8 @@ import (
 	"fmt"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/sunholo-data/ailang/internal/apiserver"
 	"github.com/sunholo-data/ailang/internal/ops/feedback"
+	"github.com/sunholo-data/ailang/pkg/feedbackhook"
 )
 
 func opsHandleSubmitFeedback(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -22,7 +22,7 @@ func opsHandleSubmitFeedback(ctx context.Context, req *mcp.CallToolRequest) (*mc
 		AutoDispatch  bool   `json:"auto_dispatch"`
 	}
 	if err := json.Unmarshal(req.Params.Arguments, &args); err != nil {
-		return apiserver.FeedbackError("invalid_arguments", "", fmt.Sprintf("could not parse arguments: %v", err))
+		return feedbackhook.Error("invalid_arguments", "", fmt.Sprintf("could not parse arguments: %v", err))
 	}
 
 	feedReq := feedback.Request{
@@ -40,27 +40,27 @@ func opsHandleSubmitFeedback(ctx context.Context, req *mcp.CallToolRequest) (*mc
 	// even when the publisher (Firestore + Pub/Sub) isn't reachable.
 	if err := feedback.Validate(feedReq); err != nil {
 		if fe, ok := err.(*feedback.FieldError); ok {
-			return apiserver.FeedbackError(fe.Code, fe.Field, fe.Detail)
+			return feedbackhook.Error(fe.Code, fe.Field, fe.Detail)
 		}
-		return apiserver.FeedbackError("invalid_input", "", err.Error())
+		return feedbackhook.Error("invalid_input", "", err.Error())
 	}
 
 	pub, err := feedback.Get(ctx)
 	if err != nil {
-		return apiserver.FeedbackError("publisher_unavailable", "", err.Error())
+		return feedbackhook.Error("publisher_unavailable", "", err.Error())
 	}
 
 	res, err := pub.Submit(ctx, feedReq)
 	if err != nil {
 		if fe, ok := err.(*feedback.FieldError); ok {
-			return apiserver.FeedbackError(fe.Code, fe.Field, fe.Detail)
+			return feedbackhook.Error(fe.Code, fe.Field, fe.Detail)
 		}
-		return apiserver.FeedbackError("publish_failed", "", err.Error())
+		return feedbackhook.Error("publish_failed", "", err.Error())
 	}
 
 	body, err := json.MarshalIndent(res, "", "  ")
 	if err != nil {
-		return apiserver.FeedbackError("marshal_failed", "", err.Error())
+		return feedbackhook.Error("marshal_failed", "", err.Error())
 	}
 	return &mcp.CallToolResult{
 		Content: []mcp.Content{&mcp.TextContent{Text: string(body)}},

@@ -2,7 +2,7 @@ package cli
 
 import (
 	"encoding/json"
-	"github.com/sunholo-data/ailang/internal/modelreg"
+	"github.com/sunholo-data/ailang/pkg/modelreg"
 	"os"
 	"path/filepath"
 	"testing"

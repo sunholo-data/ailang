@@ -11,7 +11,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/pkg"
 	"github.com/sunholo-data/ailang/internal/prompt"
 	"github.com/sunholo-data/ailang/internal/schema"
-	"github.com/sunholo-data/ailang/internal/version"
+	"github.com/sunholo-data/ailang/pkg/version"
 )
 
 //go:embed all:prompts

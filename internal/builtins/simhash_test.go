@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/sunholo-data/ailang/internal/eval"
-	"github.com/sunholo-data/ailang/internal/simhash"
+	"github.com/sunholo-data/ailang/pkg/simhash"
 )
 
 // Builtin implementation tests

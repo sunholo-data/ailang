@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"github.com/sunholo-data/ailang/internal/modelreg"
+	"github.com/sunholo-data/ailang/pkg/modelreg"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -15,8 +15,8 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/ops/messaging"
 	"github.com/sunholo-data/ailang/internal/ops/riglock"
-	"github.com/sunholo-data/ailang/internal/version"
 	"github.com/sunholo-data/ailang/pkg/evalsuite/eval_harness"
+	"github.com/sunholo-data/ailang/pkg/version"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"

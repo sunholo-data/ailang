@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/ai/openrouter"
+	"github.com/sunholo-data/ailang/pkg/ai/openrouter"
 )
 
 // `ailang run` binds its AI handler through prepareRunAIBinding, not

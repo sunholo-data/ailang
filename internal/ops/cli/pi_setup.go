@@ -29,7 +29,7 @@ import (
 	"strings"
 
 	"github.com/fatih/color"
-	piexec "github.com/sunholo-data/ailang/internal/ops/executor/pi"
+	piexec "github.com/sunholo-data/ailang/pkg/executor/pi"
 )
 
 //go:embed all:pi_assets

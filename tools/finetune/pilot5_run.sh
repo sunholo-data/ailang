@@ -100,7 +100,7 @@ stage_indist(){
 
 stage_test(){
   # The lane lives only in this run's models file: a copy of the untrained lane with the model swapped.
-  "$PY" -I - "$REPO/internal/modelreg/models.yml" "$P5/models.yml" "$LANE" "$NAME" <<'EOP'
+  "$PY" -I - "$REPO/pkg/modelreg/models.yml" "$P5/models.yml" "$LANE" "$NAME" <<'EOP'
 import re,sys
 src,out,lane,name=sys.argv[1:5]; s=open(src).read()
 i=s.index("\n  ollama-gemma4-12b:\n")+1; j=re.compile(r"^  [A-Za-z0-9#]",re.M).search(s,i+5).start()
@@ -116,7 +116,7 @@ EOP
 
 trace_models(){
   local pi_lane=$1
-  python3 -I - "$REPO/internal/modelreg/models.yml" "$P5/models.trace.yml" "$pi_lane" "$NAME" "${AGENT_HARD_TIMEOUT:-600}" <<'EOP'
+  python3 -I - "$REPO/pkg/modelreg/models.yml" "$P5/models.trace.yml" "$pi_lane" "$NAME" "${AGENT_HARD_TIMEOUT:-600}" <<'EOP'
 import re,sys
 src,out,lane,name,ht=sys.argv[1:6]; s=open(src).read()
 i=s.index("\n  pi-gemma4-12b:\n")+1; j=re.compile(r"^  [A-Za-z0-9#]",re.M).search(s,i+5).start()

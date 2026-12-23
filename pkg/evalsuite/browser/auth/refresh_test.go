@@ -389,7 +389,7 @@ func TestNoShippedCodePathRevealsASecretIntoAToolArgument(t *testing.T) {
 	// none ship yet. If you add one, add it here deliberately.
 	allowed := map[string]bool{}
 
-	roots := []string{".", "../../../../internal/ops/executor", "../../eval_harness", ".."}
+	roots := []string{".", "../../../executor", "../../eval_harness", ".."}
 	var offenders []string
 
 	for _, root := range roots {

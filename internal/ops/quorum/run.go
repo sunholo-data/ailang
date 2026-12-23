@@ -3,9 +3,9 @@ package quorum
 import (
 	"errors"
 	"fmt"
-	"github.com/sunholo-data/ailang/internal/modelreg"
+	"github.com/sunholo-data/ailang/pkg/modelreg"
 
-	"github.com/sunholo-data/ailang/internal/ai"
+	"github.com/sunholo-data/ailang/pkg/ai"
 )
 
 // DefaultMaxCostUSD is the per-reviewer budget cap. The cap is a guardrail

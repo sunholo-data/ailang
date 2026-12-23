@@ -25,7 +25,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 # Test binaries link each package together with its dependencies
 # (eval, effects, bytecode, runtime, ...), so these cover the runtime surface.
-PKGS="./internal/mathx ./internal/builtins ./internal/vm ./internal/simhash"
+PKGS="./internal/mathx ./internal/builtins ./internal/vm ./pkg/simhash"
 # Functions whose results reach AILANG programs.
 SCOPE='github\.com/sunholo-data/ailang/internal/(mathx|builtins|vm|eval|effects|bytecode|runtime|simhash)\.'
 

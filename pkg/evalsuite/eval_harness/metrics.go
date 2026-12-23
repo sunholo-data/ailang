@@ -3,15 +3,15 @@ package eval_harness
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/sunholo-data/ailang/internal/modelreg"
-	"github.com/sunholo-data/ailang/internal/version"
+	"github.com/sunholo-data/ailang/pkg/modelreg"
+	"github.com/sunholo-data/ailang/pkg/version"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/ai"
-	"github.com/sunholo-data/ailang/internal/ops/executor"
+	"github.com/sunholo-data/ailang/pkg/ai"
+	"github.com/sunholo-data/ailang/pkg/executor"
 )
 
 // RunMetrics captures the results of a single benchmark run

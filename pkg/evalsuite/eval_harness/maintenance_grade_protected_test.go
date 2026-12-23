@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/ops/executor"
-	"github.com/sunholo-data/ailang/internal/ops/executor/pi"
+	"github.com/sunholo-data/ailang/pkg/executor"
+	"github.com/sunholo-data/ailang/pkg/executor/pi"
 )
 
 func TestMaintenanceProtectedNativeGrading(t *testing.T) {

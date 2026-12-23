@@ -54,7 +54,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/ops/observatory"
 	"github.com/sunholo-data/ailang/internal/ops/quota"
 	"github.com/sunholo-data/ailang/internal/ops/storage"
-	"github.com/sunholo-data/ailang/internal/statedir"
+	"github.com/sunholo-data/ailang/pkg/statedir"
 )
 
 // defaultSpoolPath returns the mission iteration spool path next to

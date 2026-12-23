@@ -91,7 +91,7 @@ func TestImportMotokoSession_StoresCacheTokens(t *testing.T) {
 	defer store.Close()
 	ctx := context.Background()
 
-	fixture := filepath.Join("..", "executor", "motoko", "testdata", "session_success.jsonl")
+	fixture := filepath.Join("..", "..", "..", "pkg", "executor", "motoko", "testdata", "session_success.jsonl")
 	res, err := store.ImportMotokoSession(ctx, fixture)
 	if err != nil {
 		t.Fatalf("import: %v", err)

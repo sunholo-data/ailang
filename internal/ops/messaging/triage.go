@@ -1,6 +1,6 @@
 package messaging
 
-import "github.com/sunholo-data/ailang/internal/simhash"
+import "github.com/sunholo-data/ailang/pkg/simhash"
 
 // Cluster is a group of inbox messages judged semantically similar on a
 // single envelope slot. It is the unit produced by ClusterMessages and

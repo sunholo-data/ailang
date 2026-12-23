@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/effects"
-	"github.com/sunholo-data/ailang/internal/embedder"
-	"github.com/sunholo-data/ailang/internal/statedir"
+	"github.com/sunholo-data/ailang/pkg/embedder"
+	"github.com/sunholo-data/ailang/pkg/statedir"
 )
 
 // humanDuration supports human-friendly duration parsing including "d" for days.

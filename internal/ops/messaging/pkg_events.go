@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/pkgmsg"
+	"github.com/sunholo-data/ailang/pkg/pkgmsg"
 )
 
 // PackageVersionInfo is re-exported from internal/pkgmsg (M-PLATFORM-SPLIT S8).

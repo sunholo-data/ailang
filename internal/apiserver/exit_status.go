@@ -3,7 +3,7 @@ package apiserver
 import (
 	"errors"
 
-	"github.com/sunholo-data/ailang/internal/embed"
+	"github.com/sunholo-data/ailang/pkg/embed"
 )
 
 // isCleanExit reports whether an embedded handler deliberately called exit(0).

@@ -21,13 +21,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"github.com/sunholo-data/ailang/internal/modelreg"
+	"github.com/sunholo-data/ailang/pkg/modelreg"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/version"
+	"github.com/sunholo-data/ailang/pkg/version"
 )
 
 // cohortManifestFilename is the fixed basename inside the run's output dir

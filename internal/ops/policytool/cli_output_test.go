@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/policy"
+	"github.com/sunholo-data/ailang/pkg/policy"
 )
 
 // fakeOutput makes every CLI op print stdout (and nothing on stderr).

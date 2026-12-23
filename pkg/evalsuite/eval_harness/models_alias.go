@@ -1,6 +1,6 @@
 package eval_harness
 
-import "github.com/sunholo-data/ailang/internal/modelreg"
+import "github.com/sunholo-data/ailang/pkg/modelreg"
 
 // M-MODEL-REGISTRY-SINGLE-SOURCE M1 (decision D4(a), 2026-08-27).
 //

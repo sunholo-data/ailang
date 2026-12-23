@@ -3,7 +3,7 @@ package coordinator
 import (
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/pkg"
+	pkg "github.com/sunholo-data/ailang/pkg/pkgmeta"
 )
 
 func TestScheduleCascadeUpdate_LinearChain(t *testing.T) {

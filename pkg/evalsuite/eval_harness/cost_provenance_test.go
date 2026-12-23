@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/modelreg"
-	"github.com/sunholo-data/ailang/internal/ops/executor"
 	"github.com/sunholo-data/ailang/internal/testutil"
+	"github.com/sunholo-data/ailang/pkg/executor"
+	"github.com/sunholo-data/ailang/pkg/modelreg"
 )
 
 // TestStandardModeCostProvenance: standard mode reaches providers over metered
@@ -105,7 +105,7 @@ func TestResolvedMaxTokensPerBench(t *testing.T) {
 // now carry an explicit token gate, and the subscription lanes must all land on
 // the SAME effective work ceiling.
 func TestAgentSuiteGatesAreConsistent(t *testing.T) {
-	cfg, err := LoadModelsConfig("../../../internal/modelreg/models.yml")
+	cfg, err := LoadModelsConfig("../../modelreg/models.yml")
 	if err != nil {
 		t.Fatalf("load models.yml: %v", err)
 	}

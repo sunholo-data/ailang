@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/pkg"
+	pkg "github.com/sunholo-data/ailang/pkg/pkgmeta"
 )
 
 func pkgTemplate() *AgentConfig {

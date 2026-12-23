@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/ai"
+	"github.com/sunholo-data/ailang/pkg/ai"
 )
 
 type retrySequence struct {

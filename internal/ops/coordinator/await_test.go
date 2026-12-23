@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/ops/policy"
 	"github.com/sunholo-data/ailang/internal/ops/pubsub"
+	"github.com/sunholo-data/ailang/pkg/policy/intent"
 )
 
 func seedAwait(t *testing.T, f *stageCrossingFixture, until time.Time) string {

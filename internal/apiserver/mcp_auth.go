@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/effects"
-	"github.com/sunholo-data/ailang/internal/embed"
+	"github.com/sunholo-data/ailang/pkg/embed"
 	"github.com/sunholo-data/ailang/serveapi/protocol"
 )
 

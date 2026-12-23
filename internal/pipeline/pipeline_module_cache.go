@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/loader"
-	"github.com/sunholo-data/ailang/internal/version"
+	"github.com/sunholo-data/ailang/pkg/version"
 )
 
 // prepareCacheLookup computes the cache key for a module and reports whether it

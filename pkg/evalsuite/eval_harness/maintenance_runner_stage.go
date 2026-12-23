@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/sunholo-data/ailang/internal/ops/executor"
+	"github.com/sunholo-data/ailang/pkg/executor"
 )
 
 func maintenanceRunStage(ctx context.Context, o MaintenanceRunOptions, report *MaintenanceRunReport, tr MaintenanceTrajectoryPlan, stage MaintenanceStagePlan, binding MaintenanceStageBinding, carry []string, root string, index int, prior MaintenanceCheckpoint) (row MaintenanceStageRun, next *MaintenanceCheckpoint, stop string) {

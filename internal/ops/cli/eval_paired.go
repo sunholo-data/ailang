@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/modelreg"
 	"github.com/sunholo-data/ailang/pkg/evalsuite/eval_analysis"
 	"github.com/sunholo-data/ailang/pkg/evalsuite/eval_harness"
+	"github.com/sunholo-data/ailang/pkg/modelreg"
 )
 
 // runEvalPaired emits a PAIRED comparison of two A/B arms as JSON.

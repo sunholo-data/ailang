@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/ops/policy"
+	"github.com/sunholo-data/ailang/pkg/policy/intent"
 )
 
 // Harm class on the task's result (M-COUNTING-HOUSE-DISCIPLINE W4, M6).

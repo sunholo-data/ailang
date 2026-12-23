@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/embed"
 	"github.com/sunholo-data/ailang/internal/httpjson"
+	"github.com/sunholo-data/ailang/pkg/embed"
 	"github.com/sunholo-data/ailang/serveapi/protocol"
 )
 

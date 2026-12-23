@@ -5,7 +5,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/sunholo-data/ailang/internal/version"
+	"github.com/sunholo-data/ailang/pkg/version"
 )
 
 // ServerIdentity is what a serve-api service calls itself (--server-info,

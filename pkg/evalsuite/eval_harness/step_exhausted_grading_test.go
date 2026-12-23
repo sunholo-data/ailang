@@ -3,7 +3,7 @@ package eval_harness
 import (
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/ops/executor"
+	"github.com/sunholo-data/ailang/pkg/executor"
 )
 
 // A run that used up its step budget is graded and costed, not discarded as a

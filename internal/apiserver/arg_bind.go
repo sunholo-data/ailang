@@ -10,8 +10,8 @@ import (
 	"sort"
 	"strconv"
 
-	"github.com/sunholo-data/ailang/internal/embed"
 	"github.com/sunholo-data/ailang/internal/eval"
+	"github.com/sunholo-data/ailang/pkg/embed"
 )
 
 // bindCallArgs is the conversion boundary shared by all JSON call surfaces.

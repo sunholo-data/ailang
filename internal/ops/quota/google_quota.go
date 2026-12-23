@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	agyexec "github.com/sunholo-data/ailang/internal/ops/executor/agy"
+	agyexec "github.com/sunholo-data/ailang/pkg/executor/agy"
 )
 
 // The google bucket: the Google AI subscription the agy executor runs on

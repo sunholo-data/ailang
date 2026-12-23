@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/policy"
 	"github.com/sunholo-data/ailang/internal/runlife"
+	"github.com/sunholo-data/ailang/pkg/policy"
 )
 
 func TestWorkerCacheEnvironment(t *testing.T) {

@@ -20,10 +20,10 @@ mkfixture() {
   mkdir -p "$d"
   printf 'module github.com/sunholo-data/ailang\n\ngo 1.24\n' > "$d/go.mod"
   local pkg
-  for pkg in parser types eval core elaborate effects builtins lexer ast pipeline runtime link iface ops/server ops/coordinator ops/observatory ops/messaging embed apiserver; do
+  for pkg in parser types eval core elaborate effects builtins lexer ast pipeline runtime link iface ops/server ops/coordinator ops/observatory ops/messaging apiserver; do
     mkdir -p "$d/internal/$pkg"
   done
-  mkdir -p "$d/cmd" "$d/serveapi"
+  mkdir -p "$d/cmd" "$d/serveapi" "$d/pkg/embed"
 }
 
 run_gate() {
@@ -62,9 +62,9 @@ printf 'package server\nimport _ "github.com/sunholo-data/ailang/internal/parser
 run_gate "$F"
 [ "$RC" -eq 1 ] && printf '%s' "$OUT" | grep -q 'BOUNDARY VIOLATION' && pass "S4 DASHBOARD->parser fails" || fail "S4 rc=$RC: $OUT"
 
-# S5: DASHBOARD imports internal/embed -> rc=0 (bridge sanctioned).
+# S5: DASHBOARD imports pkg/embed -> rc=0 (bridge sanctioned).
 F="$TMP_DIR/s5"; mkfixture "$F"
-printf 'package server\nimport _ "github.com/sunholo-data/ailang/internal/embed"\n' > "$F/internal/ops/server/ok.go"
+printf 'package server\nimport _ "github.com/sunholo-data/ailang/pkg/embed"\n' > "$F/internal/ops/server/ok.go"
 run_gate "$F"
 [ "$RC" -eq 0 ] && pass "S5 DASHBOARD->embed passes" || fail "S5 rc=$RC: $OUT"
 

@@ -18,8 +18,8 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/effects"
 	"github.com/sunholo-data/ailang/internal/embedprefix"
-	"github.com/sunholo-data/ailang/internal/simhash"
-	"github.com/sunholo-data/ailang/internal/sqliteopen"
+	"github.com/sunholo-data/ailang/pkg/simhash"
+	"github.com/sunholo-data/ailang/pkg/sqliteopen"
 )
 
 // Compile-time check: the SQLite cache satisfies the core's seam.

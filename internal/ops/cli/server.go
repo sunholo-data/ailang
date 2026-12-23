@@ -20,7 +20,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/ops/storage"
 	"github.com/sunholo-data/ailang/internal/platform/originpolicy"
 	otelplatform "github.com/sunholo-data/ailang/internal/platform/otel"
-	"github.com/sunholo-data/ailang/internal/statedir"
+	"github.com/sunholo-data/ailang/pkg/statedir"
 )
 
 func serverCommand(args []string) error {

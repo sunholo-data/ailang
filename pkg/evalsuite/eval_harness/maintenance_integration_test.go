@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/ops/executor"
+	"github.com/sunholo-data/ailang/pkg/executor"
 )
 
 // This opt-in gate is executed explicitly by the sprint. Missing runtimes do

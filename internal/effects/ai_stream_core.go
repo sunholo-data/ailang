@@ -3,8 +3,8 @@ package effects
 import (
 	"fmt"
 
-	"github.com/sunholo-data/ailang/internal/ai"
 	"github.com/sunholo-data/ailang/internal/eval"
+	"github.com/sunholo-data/ailang/pkg/ai"
 )
 
 type streamRecordPolicy struct {

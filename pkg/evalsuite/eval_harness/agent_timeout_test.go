@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/modelreg"
+	"github.com/sunholo-data/ailang/pkg/modelreg"
 )
 
 // TestEffectiveAgentTimeoutSecs pins the resolution order: spec timeout (else

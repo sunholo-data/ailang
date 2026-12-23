@@ -7,12 +7,12 @@ import (
 	"io"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/ai"
 	"github.com/sunholo-data/ailang/internal/clikit"
 	opscli "github.com/sunholo-data/ailang/internal/ops/cli"
-	"github.com/sunholo-data/ailang/internal/ops/executor"
 	"github.com/sunholo-data/ailang/internal/pkg"
-	"github.com/sunholo-data/ailang/internal/pkgmsg"
+	"github.com/sunholo-data/ailang/pkg/ai"
+	"github.com/sunholo-data/ailang/pkg/executor"
+	"github.com/sunholo-data/ailang/pkg/pkgmsg"
 )
 
 // ops_default.go is the SOLE file in cmd/ailang that imports internal/ops/cli

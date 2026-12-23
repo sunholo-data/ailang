@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/policy"
 	"github.com/sunholo-data/ailang/internal/proctree"
+	"github.com/sunholo-data/ailang/pkg/policy"
 )
 
 // The CLI operations. Each op has ONE schema: the ailang argv prefix it

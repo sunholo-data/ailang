@@ -16,7 +16,7 @@
 #   SS_MAX_OUTPUT_TOKENS=N   single-shot output limit. Unset = the lane's own max_output_tokens
 #                            (32000), as before. Set, the lane's max_output_tokens is rewritten in
 #                            a COPY of the models file ($OUT/models.max<N>.yml, from
-#                            $AILANG_MODELS_PATH or internal/modelreg/models.yml; the registry
+#                            $AILANG_MODELS_PATH or pkg/modelreg/models.yml; the registry
 #                            itself is never edited) and each arm writes to <arm>-max<N>, so rows
 #                            under a different limit are never mixed by --skip-existing.
 #   INSTALL_PROMPTS=1        ONLY copy the repo's round-6 prompts (ROUND6_PROMPTS) into the frozen
@@ -89,7 +89,7 @@ if [ -n "${SS_MAX_OUTPUT_TOKENS:-}" ]; then
   case $SS_MAX_OUTPUT_TOKENS in *[!0-9]*) echo "SS_MAX_OUTPUT_TOKENS must be an integer" >&2; exit 1;; esac
   SUFFIX=-max$SS_MAX_OUTPUT_TOKENS
   LIMITED=$OUT/models.max$SS_MAX_OUTPUT_TOKENS.yml
-  python3 -I - "${AILANG_MODELS_PATH:-$REPO/internal/modelreg/models.yml}" "$LIMITED" "$LANE" "$SS_MAX_OUTPUT_TOKENS" <<'EOP' || exit 1
+  python3 -I - "${AILANG_MODELS_PATH:-$REPO/pkg/modelreg/models.yml}" "$LIMITED" "$LANE" "$SS_MAX_OUTPUT_TOKENS" <<'EOP' || exit 1
 import re,sys
 src,out,lane,n=sys.argv[1:5]; s=open(src).read()
 i=s.index(f"\n  {lane}:\n")+1; j=re.compile(r"^  [A-Za-z0-9#]",re.M).search(s,i+5).start()

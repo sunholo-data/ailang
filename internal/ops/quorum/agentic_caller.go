@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/ai"
+	"github.com/sunholo-data/ailang/pkg/ai"
 )
 
 // agenticReviewMaxTokens is unused by the agentic path directly (the executor

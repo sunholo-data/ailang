@@ -8,8 +8,8 @@ import (
 	"sort"
 	"strconv"
 
-	ailembed "github.com/sunholo-data/ailang/internal/embed"
 	"github.com/sunholo-data/ailang/internal/ops/coordinator"
+	ailembed "github.com/sunholo-data/ailang/pkg/embed"
 )
 
 func parseFloat(s string) (float64, error) {

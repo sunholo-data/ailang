@@ -6,19 +6,19 @@ package eval_harness
 import (
 	"context"
 	"fmt"
-	"github.com/sunholo-data/ailang/internal/modelreg"
+	"github.com/sunholo-data/ailang/pkg/modelreg"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/ops/executor"
 	"github.com/sunholo-data/ailang/internal/proctree"
+	"github.com/sunholo-data/ailang/pkg/executor"
 
 	// Register executors via init()
-	_ "github.com/sunholo-data/ailang/internal/ops/executor/claude"
-	_ "github.com/sunholo-data/ailang/internal/ops/executor/managed_agents"
+	_ "github.com/sunholo-data/ailang/pkg/executor/claude"
+	_ "github.com/sunholo-data/ailang/pkg/executor/managed_agents"
 )
 
 // MultiExecutorConfig extends AgentBenchmarkConfig with executor selection
