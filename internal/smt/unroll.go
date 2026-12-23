@@ -125,15 +125,19 @@ func ReplaceSelfCalls(expr core.CoreExpr, funcName, replacement string) core.Cor
 	switch e := expr.(type) {
 	case *core.Var:
 		if e.Name == funcName {
-			return &core.Var{Name: replacement}
+			n := *e
+			n.Name = replacement
+			return &n
 		}
 		return e
 	case *core.VarGlobal:
 		if e.Ref.Name == funcName {
-			return &core.VarGlobal{Ref: core.GlobalRef{
+			n := *e
+			n.Ref = core.GlobalRef{
 				Module: e.Ref.Module,
 				Name:   replacement,
-			}}
+			}
+			return &n
 		}
 		return e
 	case *core.Lit:
@@ -149,7 +153,9 @@ func ReplaceSelfCalls(expr core.CoreExpr, funcName, replacement string) core.Cor
 		if newBody == e.Body {
 			return e
 		}
-		return &core.Lambda{Params: e.Params, Body: newBody}
+		n := *e
+		n.Body = newBody
+		return &n
 	case *core.App:
 		newFunc := ReplaceSelfCalls(e.Func, funcName, replacement)
 		newArgs := replaceSelfCallsSlice(e.Args, funcName, replacement)
@@ -163,7 +169,9 @@ func ReplaceSelfCalls(expr core.CoreExpr, funcName, replacement string) core.Cor
 			// too, as encodeUserFunctionCall drops it.
 			newArgs = dropUnitArgs(newArgs)
 		}
-		return &core.App{Func: newFunc, Args: newArgs}
+		n := *e
+		n.Func, n.Args = newFunc, newArgs
+		return &n
 	case *core.If:
 		newCond := ReplaceSelfCalls(e.Cond, funcName, replacement)
 		newThen := ReplaceSelfCalls(e.Then, funcName, replacement)
@@ -171,7 +179,9 @@ func ReplaceSelfCalls(expr core.CoreExpr, funcName, replacement string) core.Cor
 		if newCond == e.Cond && newThen == e.Then && newElse == e.Else {
 			return e
 		}
-		return &core.If{Cond: newCond, Then: newThen, Else: newElse}
+		n := *e
+		n.Cond, n.Then, n.Else = newCond, newThen, newElse
+		return &n
 	case *core.Let:
 		newValue := ReplaceSelfCalls(e.Value, funcName, replacement)
 		// If let re-binds the name, stop replacing in body
@@ -179,13 +189,17 @@ func ReplaceSelfCalls(expr core.CoreExpr, funcName, replacement string) core.Cor
 			if newValue == e.Value {
 				return e
 			}
-			return &core.Let{Name: e.Name, Value: newValue, Body: e.Body}
+			n := *e
+			n.Value = newValue
+			return &n
 		}
 		newBody := ReplaceSelfCalls(e.Body, funcName, replacement)
 		if newValue == e.Value && newBody == e.Body {
 			return e
 		}
-		return &core.Let{Name: e.Name, Value: newValue, Body: newBody}
+		n := *e
+		n.Value, n.Body = newValue, newBody
+		return &n
 	case *core.LetRec:
 		// Check if any binding shadows the function name
 		shadowed := false
@@ -211,7 +225,9 @@ func ReplaceSelfCalls(expr core.CoreExpr, funcName, replacement string) core.Cor
 		if !changed && newBody == e.Body {
 			return e
 		}
-		return &core.LetRec{Bindings: newBindings, Body: newBody}
+		n := *e
+		n.Bindings, n.Body = newBindings, newBody
+		return &n
 	case *core.Match:
 		newScrutinee := ReplaceSelfCalls(e.Scrutinee, funcName, replacement)
 		newArms := make([]core.MatchArm, len(e.Arms))
@@ -234,26 +250,34 @@ func ReplaceSelfCalls(expr core.CoreExpr, funcName, replacement string) core.Cor
 		if !changed {
 			return e
 		}
-		return &core.Match{Scrutinee: newScrutinee, Arms: newArms}
+		n := *e
+		n.Scrutinee, n.Arms = newScrutinee, newArms
+		return &n
 	case *core.BinOp:
 		newLeft := ReplaceSelfCalls(e.Left, funcName, replacement)
 		newRight := ReplaceSelfCalls(e.Right, funcName, replacement)
 		if newLeft == e.Left && newRight == e.Right {
 			return e
 		}
-		return &core.BinOp{Op: e.Op, Left: newLeft, Right: newRight}
+		n := *e
+		n.Left, n.Right = newLeft, newRight
+		return &n
 	case *core.UnOp:
 		newOperand := ReplaceSelfCalls(e.Operand, funcName, replacement)
 		if newOperand == e.Operand {
 			return e
 		}
-		return &core.UnOp{Op: e.Op, Operand: newOperand}
+		n := *e
+		n.Operand = newOperand
+		return &n
 	case *core.Intrinsic:
 		newArgs := replaceSelfCallsSlice(e.Args, funcName, replacement)
 		if sliceUnchanged(newArgs, e.Args) {
 			return e
 		}
-		return &core.Intrinsic{Op: e.Op, Args: newArgs}
+		n := *e
+		n.Args = newArgs
+		return &n
 	case *core.Record:
 		newFields := make(map[string]core.CoreExpr, len(e.Fields))
 		changed := false
@@ -267,13 +291,17 @@ func ReplaceSelfCalls(expr core.CoreExpr, funcName, replacement string) core.Cor
 		if !changed {
 			return e
 		}
-		return &core.Record{Fields: newFields}
+		n := *e
+		n.Fields = newFields
+		return &n
 	case *core.RecordAccess:
 		newRecord := ReplaceSelfCalls(e.Record, funcName, replacement)
 		if newRecord == e.Record {
 			return e
 		}
-		return &core.RecordAccess{Record: newRecord, Field: e.Field}
+		n := *e
+		n.Record = newRecord
+		return &n
 	case *core.RecordUpdate:
 		newBase := ReplaceSelfCalls(e.Base, funcName, replacement)
 		newUpdates := make(map[string]core.CoreExpr, len(e.Updates))
@@ -288,32 +316,42 @@ func ReplaceSelfCalls(expr core.CoreExpr, funcName, replacement string) core.Cor
 		if !changed {
 			return e
 		}
-		return &core.RecordUpdate{Base: newBase, Updates: newUpdates}
+		n := *e
+		n.Base, n.Updates = newBase, newUpdates
+		return &n
 	case *core.List:
 		newElems := replaceSelfCallsSlice(e.Elements, funcName, replacement)
 		if sliceUnchanged(newElems, e.Elements) {
 			return e
 		}
-		return &core.List{Elements: newElems}
+		n := *e
+		n.Elements = newElems
+		return &n
 	case *core.Tuple:
 		newElems := replaceSelfCallsSlice(e.Elements, funcName, replacement)
 		if sliceUnchanged(newElems, e.Elements) {
 			return e
 		}
-		return &core.Tuple{Elements: newElems}
+		n := *e
+		n.Elements = newElems
+		return &n
 	case *core.DictApp:
 		newDict := ReplaceSelfCalls(e.Dict, funcName, replacement)
 		newArgs := replaceSelfCallsSlice(e.Args, funcName, replacement)
 		if newDict == e.Dict && sliceUnchanged(newArgs, e.Args) {
 			return e
 		}
-		return &core.DictApp{Dict: newDict, Args: newArgs}
+		n := *e
+		n.Dict, n.Args = newDict, newArgs
+		return &n
 	case *core.DictAbs:
 		newBody := ReplaceSelfCalls(e.Body, funcName, replacement)
 		if newBody == e.Body {
 			return e
 		}
-		return &core.DictAbs{Params: e.Params, Body: newBody}
+		n := *e
+		n.Body = newBody
+		return &n
 	case *core.Forall:
 		newLo := ReplaceSelfCalls(e.Lo, funcName, replacement)
 		newHi := ReplaceSelfCalls(e.Hi, funcName, replacement)
@@ -322,13 +360,17 @@ func ReplaceSelfCalls(expr core.CoreExpr, funcName, replacement string) core.Cor
 			if newLo == e.Lo && newHi == e.Hi {
 				return e
 			}
-			return &core.Forall{Var: e.Var, Lo: newLo, Hi: newHi, Body: e.Body}
+			n := *e
+			n.Lo, n.Hi = newLo, newHi
+			return &n
 		}
 		newBody := ReplaceSelfCalls(e.Body, funcName, replacement)
 		if newLo == e.Lo && newHi == e.Hi && newBody == e.Body {
 			return e
 		}
-		return &core.Forall{Var: e.Var, Lo: newLo, Hi: newHi, Body: newBody}
+		n := *e
+		n.Lo, n.Hi, n.Body = newLo, newHi, newBody
+		return &n
 	case *core.DictRef:
 		return e
 	default:

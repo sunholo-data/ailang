@@ -174,12 +174,22 @@ func formatModelTerm(term, sort *SExpr, dtors map[string]ctorInfo) (string, bool
 	return "", false
 }
 
-// isTupleValue reports whether term is a value (mk_TupleN c0 … cn-1) of the
-// tuple sort (TupleN s0 … sn-1). The component sorts come from the sort, as
-// the datatype's own fields are its type parameters.
+// isTupleValue reports whether term is a value (mk_TupleN c0 … cn-1) or
+// ((as mk_TupleN (TupleN s0 … sn-1)) c0 … cn-1) of the tuple sort
+// (TupleN s0 … sn-1). The component sorts come from the sort, as the
+// datatype's own fields are its type parameters.
 func isTupleValue(term, sort *SExpr) bool {
 	n := tupleArity(sort.Head())
-	return n > 0 && len(sort.List) == n+1 && term.IsList && term.Head() == tupleConstructor(n) && len(term.List) == n+1
+	if n <= 0 || len(sort.List) != n+1 || !term.IsList || len(term.List) != n+1 {
+		return false
+	}
+	if term.Head() == tupleConstructor(n) {
+		return true
+	}
+	head := term.List[0]
+	return head != nil && head.IsList && head.Head() == "as" && len(head.List) == 3 &&
+		!head.List[1].IsList && head.List[1].Str == nil && head.List[1].Atom == tupleConstructor(n) &&
+		head.List[2].String() == sort.String()
 }
 
 // formatModelInt renders arbitrary-precision SMT Int literals (including values
