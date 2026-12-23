@@ -14,7 +14,15 @@ import (
 // prefix + err's text and err is kept as the VMError's Cause.
 //
 // A division by zero gets the position the compiler recorded for it.
+//
+// A recursion-limit error is wrapped once, where it was raised. Its text has
+// no position, and it may cross a hundred thousand callback frames.
 func (vm *VM) errWrap(frame *Frame, prefix string, err error, inst bytecode.Instruction) *VMError {
+	if inner, ok := err.(*VMError); ok {
+		if _, limit := inner.Cause.(*eval.RecursionLimitError); limit {
+			return inner
+		}
+	}
 	if dz, ok := err.(*ailerrors.DivByZeroError); ok && dz.Pos == "" {
 		dz.Pos = frame.Proto.DivPos[frame.IP]
 	}
@@ -88,8 +96,10 @@ func positioned(err error) bool {
 	var mf *ailerrors.MatchFailureError
 	var inner *VMError
 	var limit *eval.RecursionLimitError
-	return errors.As(err, &dz) && dz.Pos != "" || errors.As(err, &mf) && mf.Pos != "" ||
-		errors.As(err, &inner) || errors.As(err, &limit)
+	// The VMError first: it is the nearest one in a chain of nested callbacks,
+	// and each search for something absent walks the whole chain.
+	return errors.As(err, &inner) || errors.As(err, &limit) ||
+		errors.As(err, &dz) && dz.Pos != "" || errors.As(err, &mf) && mf.Pos != ""
 }
 
 // maxCallbacks bounds the callback frames, which MaxStack does not count.
