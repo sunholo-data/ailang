@@ -35,7 +35,7 @@ func TestAIHandlerCodexRefusal(t *testing.T) {
 
 func TestAIHandlerCodexMeteredRegistryRow(t *testing.T) {
 	t.Setenv("OPENAI_API_KEY", "metered-key")
-	cfg, err := eval_harness.LoadModelsConfig(filepath.Join("..", "..", "internal", "modelreg", "models.yml"))
+	cfg, err := eval_harness.LoadModelsConfig(filepath.Join("..", "..", "pkg", "modelreg", "models.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}

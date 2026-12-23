@@ -9,7 +9,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/ops/observatory"
 	"github.com/sunholo-data/ailang/pkg/ai"
 	"github.com/sunholo-data/ailang/pkg/executor"
-	"github.com/sunholo-data/ailang/serveapi"
+	"github.com/sunholo-data/ailang/pkg/feedbackhook"
 )
 
 // Register installs cmd/ailang's dispatcher callbacks into internal/ops/cli
@@ -24,7 +24,7 @@ func Register(h clikit.OpsHooks) {
 		})
 	}
 
-	serveapi.RegisterFeedbackTool(opsHandleSubmitFeedback)
+	feedbackhook.Register(opsHandleSubmitFeedback)
 
 	if h.SetPkgEmitPublish != nil {
 		h.SetPkgEmitPublish(opsEmitPublishMessages)

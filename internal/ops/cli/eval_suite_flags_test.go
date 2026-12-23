@@ -241,7 +241,7 @@ func TestSectionPrintersSmoke(t *testing.T) {
 // This guards against adding a suite to models.yml but forgetting to register
 // it in expandModelSuite()'s switch statement.
 func TestExpandModelSuite(t *testing.T) {
-	cfg, err := eval_harness.LoadModelsConfig("../../../internal/modelreg/models.yml")
+	cfg, err := eval_harness.LoadModelsConfig("../../../pkg/modelreg/models.yml")
 	if err != nil {
 		t.Skipf("models.yml not available: %v", err)
 	}

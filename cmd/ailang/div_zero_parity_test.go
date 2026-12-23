@@ -12,7 +12,10 @@ import (
 // `panic: division by zero [recovered, repanicked]` and a Go stack for `/`.
 func TestIntDivZeroParity(t *testing.T) {
 	bin := buildAilang(t)
-	src := filepath.Join("internal", "embed", "testdata", "divzero.ail")
+	src, err := filepath.Abs(filepath.Join("..", "..", "pkg", "embed", "testdata", "divzero.ail"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	cases := []struct {
 		entry, arg, op, loc string
 	}{
@@ -22,8 +25,8 @@ func TestIntDivZeroParity(t *testing.T) {
 		{"literal", "", "division", "divzero.ail:13"},
 	}
 	engines := map[string][]string{
-		"evaluator": {"run", "--quiet"},
-		"vm":        {"run", "--quiet", "--bytecode", "--strict-bytecode"},
+		"evaluator": {"run", "--quiet", "--relax-modules"},
+		"vm":        {"run", "--quiet", "--relax-modules", "--bytecode", "--strict-bytecode"},
 	}
 	for _, c := range cases {
 		for engine, base := range engines {
@@ -50,8 +53,11 @@ func TestIntDivZeroParity(t *testing.T) {
 // A zero divisor inside a runtime-checked `ensures` is RT001 too, not a crash.
 func TestIntDivZeroContract(t *testing.T) {
 	bin := buildAilang(t)
-	src := filepath.Join("internal", "embed", "testdata", "divzero.ail")
-	_, stderr, code := runWithStdin(t, bin, "", "run", "--quiet", "--verify-contracts", "--entry", "ensuresDivides", "--args-json", "0", src)
+	src, err := filepath.Abs(filepath.Join("..", "..", "pkg", "embed", "testdata", "divzero.ail"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, stderr, code := runWithStdin(t, bin, "", "run", "--quiet", "--relax-modules", "--verify-contracts", "--entry", "ensuresDivides", "--args-json", "0", src)
 	stderr = filepath.ToSlash(stderr)
 	if code != 1 || strings.Contains(stderr, "panic:") || !strings.Contains(stderr, "RT001: integer division by zero at") || !strings.Contains(stderr, "divzero.ail:18") {
 		t.Fatalf("exit=%d stderr=%s, want exit 1 and RT001 at divzero.ail:18", code, stderr)

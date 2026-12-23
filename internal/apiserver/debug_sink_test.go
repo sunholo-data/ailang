@@ -136,9 +136,10 @@ func TestServeAPI_StructuredDebugLinesReachStderrVerbatim(t *testing.T) {
 func TestServeAPI_LogLevelFiltersStructuredLines(t *testing.T) {
 	root, _ := filepath.Abs(filepath.Join("..", ".."))
 	t.Setenv("AILANG_STDLIB_PATH", filepath.Join(root, "std"))
-	srv := New(root, Config{EffCtx: effects.NewEffContext(nil), LogLevel: 4})
+	embedRoot := filepath.Join(root, "pkg", "embed")
+	srv := New(embedRoot, Config{EffCtx: effects.NewEffContext(nil), LogLevel: 4})
 	t.Cleanup(func() { _ = srv.Close() })
-	if err := srv.LoadModules([]string{filepath.Join(root, debugFixture+".ail")}); err != nil {
+	if err := srv.LoadModules([]string{filepath.Join(embedRoot, debugFixture+".ail")}); err != nil {
 		t.Fatalf("LoadModules: %v", err)
 	}
 	out := captureStderr(t, func() { callRouteFixture(t, srv, debugFixture) })

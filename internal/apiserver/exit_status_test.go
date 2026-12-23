@@ -12,7 +12,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/effects"
 )
 
-const exitFixturePrefix = "internal/embed/testdata/"
+const exitFixturePrefix = "testdata/"
 
 func newExitHandlerTestServer(t *testing.T) *Server {
 	t.Helper()
@@ -25,11 +25,12 @@ func newExitHandlerTestServer(t *testing.T) *Server {
 
 	effCtx := effects.NewEffContext(nil)
 	effCtx.Grant(effects.NewCapability("IO"))
-	srv := New(root, Config{EffCtx: effCtx})
+	embedRoot := filepath.Join(root, "pkg", "embed")
+	srv := New(embedRoot, Config{EffCtx: effCtx})
 	t.Cleanup(func() { _ = srv.Close() })
 
 	for _, fixture := range []string{"exit_zero.ail", "exit_nonzero.ail", "no_exit.ail"} {
-		if err := srv.LoadModules([]string{filepath.Join(root, exitFixturePrefix, fixture)}); err != nil {
+		if err := srv.LoadModules([]string{filepath.Join(embedRoot, exitFixturePrefix, fixture)}); err != nil {
 			t.Fatalf("LoadModules(%s): %v", fixture, err)
 		}
 	}
