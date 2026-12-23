@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sunholo-data/ailang/internal/clikit"
 	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/effects"
 	"github.com/sunholo-data/ailang/pkg/ai"
@@ -31,6 +32,13 @@ func prepareRunAIHandler(effCtx *effects.EffContext, cfg aiSetup, routing *ai.AI
 	httpTimeout, err := cfg.resolveTimeout()
 	if err != nil {
 		return err
+	}
+	replaySpec, err := cfg.loadReplaySpec()
+	if err != nil {
+		return err
+	}
+	if cfg.Model == "" && !cfg.Stub && replaySpec != nil {
+		cfg.Model = replaySpec.InferredCLIModel()
 	}
 	if cfg.resolvedHost() != "" || cfg.Stub || cfg.Model == "" || cfg.StubFixtures != "" {
 		if err := setupAIHandler(effCtx, cfg, routing, attr); err != nil {
@@ -104,6 +112,7 @@ func prepareRunAIHandler(effCtx *effects.EffContext, cfg aiSetup, routing *ai.AI
 		routes:          routes,
 		reasoningEffort: cfg.ReasoningEffort,
 		explicitMax:     explicitMax,
+		replay:          replaySpec,
 	}
 	effCtx.AI = effects.NewLazyAIContext(prepared.initialize)
 	effCtx.WithProviderLookup(snapshotNamedProviders())
@@ -120,6 +129,7 @@ type preparedRunAI struct {
 	routes          []aiRouteSpec
 	reasoningEffort string
 	explicitMax     int
+	replay          *clikit.ReplaySpec
 }
 
 func (p preparedRunAI) initialize() (*effects.AIContext, error) {
@@ -146,7 +156,8 @@ func (p preparedRunAI) initialize() (*effects.AIContext, error) {
 	if err := readyForCalls(client, p.path != ""); err != nil {
 		return nil, err
 	}
-	aiCtx := effects.NewAIContext(ai.NewHandler(client.Provider, p.binding.model, p.opts...)).
+	handler := wrapWithReplaySpec(p.replay, ai.NewHandler(client.Provider, p.binding.model, p.opts...))
+	aiCtx := effects.NewAIContext(handler).
 		WithPrimaryProvider(p.binding.provider).
 		WithModelResolver(p.binding.resolver)
 	if err := initAIRoutes(aiCtx, p.binding.provider, p.routes, p.binding.models, p.noADC, p.httpTimeout, p.frozen, p.reasoningEffort, p.explicitMax); err != nil {

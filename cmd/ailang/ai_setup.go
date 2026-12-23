@@ -2,18 +2,21 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/sunholo-data/ailang/internal/clikit"
 	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/effects"
 	"github.com/sunholo-data/ailang/pkg/ai"
 	"github.com/sunholo-data/ailang/pkg/ai/factory"
 )
 
-// aiSetup is everything the AI flags of `ailang run` / `serve-api` say about
-// the handler, bundled so a new flag does not widen runFile's parameter list.
+// aiSetup is everything the AI flags of `ailang run` / `serve-api` / `replay`
+// say about the handler, bundled so a new flag does not widen runFile's
+// parameter list.
 type aiSetup struct {
 	// Stub selects the built-in deterministic stub handler (--ai-stub).
 	Stub bool
@@ -44,6 +47,24 @@ type aiSetup struct {
 	// Routes holds repeatable --ai-route <provider>=<model> secondary provider
 	// declarations for multi-provider execution within one process (#1536).
 	Routes []string
+	// ReplayTrace is an optional baseline trace JSONL path (or AILANG_REPLAY_TRACE)
+	// used during `ailang replay` to pin routed AI calls to their captured
+	// ResolvedRoute.ResolvedModel unless Reroute is true.
+	ReplayTrace string
+	// Reroute opts back into live provider routing during trace replay
+	// (`ailang replay --reroute` or AILANG_REPLAY_REROUTE=1).
+	Reroute bool
+}
+
+func (s aiSetup) loadReplaySpec() (*clikit.ReplaySpec, error) {
+	return clikit.LoadReplaySpec(s.ReplayTrace, s.Reroute)
+}
+
+func wrapWithReplaySpec(spec *clikit.ReplaySpec, base *ai.Handler) effects.AIHandler {
+	if spec == nil || base == nil {
+		return base
+	}
+	return spec.Wrap(base, os.Stderr)
 }
 
 // resolveTimeout parses --ai-timeout, falling back to AILANG_AI_TIMEOUT when
@@ -151,12 +172,17 @@ func (s aiSetup) stubHandler() (effects.AIHandler, error) {
 }
 
 // aiAuth is the resolved #1499 credential policy handed to the factory, plus
-// handler-level reasoning defaults resolved from aiSetup.
+// handler-level reasoning defaults and optional trace-replay pinning spec.
 type aiAuth struct {
 	options           []factory.Option
 	fromKeyFile       bool
 	explicitMaxTokens int
 	reasoningEffort   string
+	replay            *clikit.ReplaySpec
+}
+
+func (a aiAuth) wrapReplay(base *ai.Handler) effects.AIHandler {
+	return wrapWithReplaySpec(a.replay, base)
 }
 
 // resolveAuth reads the key file (flag, else AILANG_AI_KEY_FILE) once and
@@ -175,9 +201,14 @@ func (s aiSetup) resolveAuth() (aiAuth, error) {
 	if err != nil {
 		return aiAuth{}, err
 	}
+	replaySpec, err := s.loadReplaySpec()
+	if err != nil {
+		return aiAuth{}, err
+	}
 	a := aiAuth{
 		explicitMaxTokens: maxTok,
 		reasoningEffort:   s.ReasoningEffort,
+		replay:            replaySpec,
 	}
 	if timeout > 0 {
 		a.options = append(a.options, factory.WithHTTPTimeout(timeout))

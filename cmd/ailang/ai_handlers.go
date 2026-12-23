@@ -36,7 +36,14 @@ func setupAIHandler(effCtx *effects.EffContext, cfg aiSetup, routingPolicy *ai.A
 	if _, err := parseAIRoutes(cfg.Routes); err != nil {
 		return err
 	}
+	replaySpec, err := cfg.loadReplaySpec()
+	if err != nil {
+		return err
+	}
 	aiStub, aiModel := cfg.Stub, cfg.Model
+	if aiModel == "" && !aiStub && replaySpec != nil {
+		aiModel = replaySpec.InferredCLIModel()
+	}
 	// M-AI-PROVIDER-CONFIG: harvest [[ai_provider]] blocks from the project's
 	// ailang.toml + dependency manifests before consulting the registry in
 	// setupAIHandlerFromConfig / setupAIHandlerDirect. Idempotent — safe to
@@ -168,7 +175,7 @@ func setupAIHandlerFromConfig(effCtx *effects.EffContext, model *modelreg.ModelC
 		return err
 	}
 
-	handler := ai.NewHandler(client.Provider, model.APIName, opts...)
+	handler := a.wrapReplay(ai.NewHandler(client.Provider, model.APIName, opts...))
 	effCtx.AI = effects.NewAIContext(handler).
 		WithPrimaryProvider(model.Provider).
 		WithModelResolver(makeModelResolver(model.Provider))
@@ -317,7 +324,7 @@ func setupAIHandlerDirectWithRoutes(effCtx *effects.EffContext, modelName string
 		// prefixes; anything else with a "/" might be a config-driven provider.
 		if slash := strings.Index(modelName, "/"); slash > 0 {
 			if cd := LookupConfigDrivenProvider(modelName[:slash]); cd != nil {
-				effCtx.AI = effects.NewAIContext(ai.NewHandler(cd, modelName[slash+1:], opts...)).
+				effCtx.AI = effects.NewAIContext(a.wrapReplay(ai.NewHandler(cd, modelName[slash+1:], opts...))).
 					WithPrimaryProvider(modelName[:slash]).
 					WithModelResolver(makeModelResolver(modelName[:slash]))
 				return attachEagerAIRoutes(effCtx.AI, modelName[:slash], cfg, a)
@@ -337,7 +344,7 @@ func setupAIHandlerDirectWithRoutes(effCtx *effects.EffContext, modelName string
 	// daemon; "openrouter:" for the gateway, whose model names are
 	// "vendor/model" (e.g. "anthropic/claude-sonnet-4.5") or "openrouter/auto".
 	model := strings.TrimPrefix(strings.TrimPrefix(modelName, "ollama:"), "openrouter:")
-	effCtx.AI = effects.NewAIContext(ai.NewHandler(client.Provider, model, opts...)).
+	effCtx.AI = effects.NewAIContext(a.wrapReplay(ai.NewHandler(client.Provider, model, opts...))).
 		WithPrimaryProvider(string(provider)).
 		WithModelResolver(makeModelResolver(string(provider)))
 	return attachEagerAIRoutes(effCtx.AI, string(provider), cfg, a)

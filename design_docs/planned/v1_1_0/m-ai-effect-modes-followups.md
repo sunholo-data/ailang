@@ -164,10 +164,10 @@ Original design doc says: "AILANG AI effects support provider-routed inference w
 
 ### Acceptance
 
-- [ ] Routed AI call in baseline trace replays against the captured `resolved_model`, no live routing
-- [ ] `--reroute` flag opts back into live routing
-- [ ] Replay reports a structured warning if `resolved_model` is no longer available at replay time
-- [ ] Existing `ailang replay` tests pass unchanged (back-compat)
+- [x] Routed AI call in baseline trace replays against the captured `resolved_model`, no live routing
+- [x] `--reroute` flag opts back into live routing
+- [x] Replay reports a structured warning if `resolved_model` is no longer available at replay time
+- [x] Existing `ailang replay` tests pass unchanged (back-compat)
 
 ### Estimated: ~10-14h
 
