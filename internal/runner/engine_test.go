@@ -120,7 +120,7 @@ func runWithDefault(t *testing.T, vmDefault bool, opts Options) engineRun {
 
 var (
 	traceEngine = regexp.MustCompile(`"engine":"([a-z]+)","engine_reason":"([^"]*)"`)
-	traceNoise  = regexp.MustCompile(`"(timestamp_ns|duration_ns)":\d+|"(trace_id|span_id|parent_span_id)":"[^"]*"|,"engine":"[a-z]+","engine_reason":"[^"]*"`)
+	traceNoise  = regexp.MustCompile(`,?"(timestamp_ns|duration_ns)":\d+|,?"(trace_id|span_id|parent_span_id)":"[^"]*"|,"engine":"[a-z]+","engine_reason":"[^"]*"`)
 )
 
 // TST-VMDEF-02, the rows that depend on the program: the trace says which
@@ -162,6 +162,15 @@ func TestWiredBuiltinsStayOnVM(t *testing.T) {
 		if m := traceEngine.FindStringSubmatch(r.out); r.code != 0 || m == nil || m[1] != EngineVM || m[2] != "default" {
 			t.Errorf("%s: rc=%d engine %v, want wholly on the VM\n%s%s", tc.entry, r.code, m, r.out, r.errOut)
 		}
+	}
+}
+
+// A run too short for a coarse clock (Windows) has no duration_ns at all.
+func TestTraceNoiseIgnoresAMissingDuration(t *testing.T) {
+	const timed = `{"event":"module_end","timestamp_ns":5,"span_id":"a","module":{"name":"m","duration_ns":7,"engine":"vm","engine_reason":"default"}}`
+	const untimed = `{"event":"module_end","timestamp_ns":6,"span_id":"b","module":{"name":"m","engine":"evaluator","engine_reason":"--evaluator"}}`
+	if a, b := traceNoise.ReplaceAllString(timed, ""), traceNoise.ReplaceAllString(untimed, ""); a != b {
+		t.Errorf("%s\n%s", a, b)
 	}
 }
 
