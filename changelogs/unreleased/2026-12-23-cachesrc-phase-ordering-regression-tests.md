@@ -1,0 +1,5 @@
+### Fixed — Pin compile-cache phase ordering, nil-payload fallthrough, and nil-source cacheability guards (2026-12-23)
+
+- Added regression tests in `internal/pipeline/pipeline_module_phases_test.go` closing the three surviving phase-extraction mutations from `m-cachesrc-phase-ordering-untested` (follow-up to `design_docs/implemented/v0_35_2/m-cachesrc-cognitive-complexity.md`).
+- Added an internal `loadArtifacts` injection seam on `cacheDependencies` (`internal/pipeline/cache_runtime.go`, defaulting to `(*CacheStore).LoadArtifacts`) so `TestPipelineModulePhases_VerifiedNilPayloadFallsThroughToFreshCompile` exercises `serveFromCache`'s verified-hit nil-payload fallthrough (`st.cacheHits` accounting + fallback to `compileFreshModule`).
+- Added `TestPipelineModulePhases_ModeEvalCrossModuleResolverOrder` (pinning `compileAllAndFinalize` → `registerResolver` → `evaluateAndAssemble` across cold and warm `ModeEval` runs) and `TestPipelineModulePhases_PrepareCacheLookupNilSourceNotCacheable` (pinning `cacheable=false` and `serveFromCache` bypass when `LoadedModule.SourceContent` is `nil`).
