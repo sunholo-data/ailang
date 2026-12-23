@@ -10,7 +10,7 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/ops/coordinator"
 	"github.com/sunholo-data/ailang/internal/ops/observatory"
-	"github.com/sunholo-data/ailang/internal/strutil"
+	"github.com/sunholo-data/ailang/internal/ops/opskit/strutil"
 	"github.com/sunholo-data/ailang/pkg/statedir"
 )
 

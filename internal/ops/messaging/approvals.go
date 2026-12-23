@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/config"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
 )
 
 // Approval represents an approval request for effect-gated actions

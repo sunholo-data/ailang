@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/config"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
 )
 
 // The 2026-11-30 incident: a holder lent the GPU, the borrower made its own lock,

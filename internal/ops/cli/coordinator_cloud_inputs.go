@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/gitexec"
 	"github.com/sunholo-data/ailang/internal/ops/messaging"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
+	"github.com/sunholo-data/ailang/internal/ops/opskit/gitexec"
 )
 
 const maxTaskInputBytes int64 = 256 * 1024 * 1024

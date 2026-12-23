@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/sunholo-data/ailang/internal/gitexec"
+	"github.com/sunholo-data/ailang/internal/ops/opskit/gitexec"
 	"io"
 	"net/http"
 	"net/url"
@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/ops/coordinator"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
 )
 
 type AutoMergeMode int

@@ -9,7 +9,7 @@ import (
 
 	run "cloud.google.com/go/run/apiv2"
 	"cloud.google.com/go/run/apiv2/runpb"
-	"github.com/sunholo-data/ailang/internal/config"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
 )
 
 // Writing the config is not deploying it.

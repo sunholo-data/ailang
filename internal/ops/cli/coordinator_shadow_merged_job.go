@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/gitexec"
 	"github.com/sunholo-data/ailang/internal/ops/coordinator"
+	"github.com/sunholo-data/ailang/internal/ops/opskit/gitexec"
 )
 
 // The merged_tests phase (M-AILANG-LANE-EXECUTOR-SHADOW M6, design layer 2):

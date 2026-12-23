@@ -3,8 +3,8 @@ package cli
 import (
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/ops/coordinator"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
 	"github.com/sunholo-data/ailang/internal/ops/storage"
 )
 

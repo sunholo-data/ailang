@@ -19,7 +19,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/testutil"
+	testutil "github.com/sunholo-data/ailang/internal/ops/opstest"
 )
 
 // fakeLaunchctl records launchctl invocations for assertions.

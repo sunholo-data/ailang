@@ -59,9 +59,13 @@ linters:
       # may read the environment, per internal/config/doc.go "The rule".
       - path: internal/config/
         linters: [forbidigo]
+      - path: internal/ops/opsconfig/
+        linters: [forbidigo]
       - path: pkg/statedir/
         linters: [forbidigo]
       - path: internal/testutil/
+        linters: [forbidigo]
+      - path: internal/ops/opstest/
         linters: [forbidigo]
       - path: _test\.go
         linters: [forbidigo]

@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/ops/coordinator"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
 )
 
 // `ailang coordinator agent-check` — does this agent's configuration match reality?

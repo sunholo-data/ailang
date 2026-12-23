@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/gitexec"
 	"github.com/sunholo-data/ailang/internal/ops/coordinator"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
+	"github.com/sunholo-data/ailang/internal/ops/opskit/gitexec"
 )
 
 // `ailang coordinator agent-set <agent-id> <field>=<value>` — change one field on

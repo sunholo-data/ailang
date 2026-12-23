@@ -11,8 +11,8 @@ import (
 
 	trace "cloud.google.com/go/trace/apiv1"
 	"cloud.google.com/go/trace/apiv1/tracepb"
-	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/telemetry"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
+	"github.com/sunholo-data/ailang/internal/ops/opskit/telemetry"
 	"google.golang.org/api/iterator"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )

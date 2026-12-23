@@ -5,8 +5,8 @@ import (
 
 	runpb "cloud.google.com/go/run/apiv2/runpb"
 
-	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/ops/coordinator"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
 )
 
 // The dispatcher must hand the job the names the job reads (config.EnvPRLabels,

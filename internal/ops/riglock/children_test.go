@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/proctree"
+	"github.com/sunholo-data/ailang/internal/ops/opskit/proctree"
 )
 
 // deadPID is above the macOS/Linux pid ceiling, so it can never name a live

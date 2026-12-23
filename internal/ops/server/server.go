@@ -37,11 +37,11 @@ import (
 	"github.com/sunholo-data/ailang/internal/ops/coordinator"
 	"github.com/sunholo-data/ailang/internal/ops/messaging"
 	"github.com/sunholo-data/ailang/internal/ops/observatory"
+	"github.com/sunholo-data/ailang/internal/ops/opskit/originpolicy"
+	"github.com/sunholo-data/ailang/internal/ops/opskit/telemetry"
 	"github.com/sunholo-data/ailang/internal/ops/pubsub"
 	"github.com/sunholo-data/ailang/internal/ops/server/auth"
 	"github.com/sunholo-data/ailang/internal/ops/websocket"
-	"github.com/sunholo-data/ailang/internal/platform/originpolicy"
-	"github.com/sunholo-data/ailang/internal/telemetry"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
 

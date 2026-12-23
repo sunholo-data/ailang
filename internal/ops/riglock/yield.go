@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/config"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
 )
 
 // Cooperative yield (M-RIG-LOCK-YIELD).

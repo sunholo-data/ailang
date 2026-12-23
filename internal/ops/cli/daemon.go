@@ -11,10 +11,10 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/ops/daemon"
 	"github.com/sunholo-data/ailang/internal/ops/messaging"
 	"github.com/sunholo-data/ailang/internal/ops/notify"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
 	"github.com/sunholo-data/ailang/internal/ops/pubsub"
 	"github.com/sunholo-data/ailang/internal/ops/storage"
 	firestore "github.com/sunholo-data/ailang/internal/ops/storage/firestore"

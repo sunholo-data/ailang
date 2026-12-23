@@ -6,8 +6,8 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/ops/messaging"
 	"github.com/sunholo-data/ailang/internal/ops/notify"
+	"github.com/sunholo-data/ailang/internal/ops/opskit/strutil"
 	"github.com/sunholo-data/ailang/internal/ops/pubsub"
-	"github.com/sunholo-data/ailang/internal/strutil"
 )
 
 const (

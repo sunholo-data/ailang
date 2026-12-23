@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/sunholo-data/ailang/internal/config"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
 	fsstore "github.com/sunholo-data/ailang/internal/ops/storage/firestore"
 )
 

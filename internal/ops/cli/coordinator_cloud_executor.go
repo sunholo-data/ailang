@@ -13,11 +13,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/ops/coordinator"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
+	"github.com/sunholo-data/ailang/internal/ops/opskit/telemetry"
 	"github.com/sunholo-data/ailang/internal/ops/pubsub"
 	"github.com/sunholo-data/ailang/internal/ops/websocket"
-	"github.com/sunholo-data/ailang/internal/telemetry"
 	"github.com/sunholo-data/ailang/pkg/executor"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"

@@ -8,8 +8,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/ops/coordinator"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
 )
 
 // coordinatorLadder is `ailang coordinator ladder` (M-COUNTING-HOUSE-DISCIPLINE

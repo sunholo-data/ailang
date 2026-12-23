@@ -9,7 +9,7 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/ops/claudehistory"
 	"github.com/sunholo-data/ailang/internal/ops/observatory"
-	"github.com/sunholo-data/ailang/internal/strutil"
+	"github.com/sunholo-data/ailang/internal/ops/opskit/strutil"
 )
 
 func observatorySyncChatCommand() {

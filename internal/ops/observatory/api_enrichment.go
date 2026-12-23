@@ -3,8 +3,8 @@ package observatory
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/sunholo-data/ailang/internal/httpjson"
-	"github.com/sunholo-data/ailang/internal/strutil"
+	"github.com/sunholo-data/ailang/internal/ops/opskit/httpjson"
+	"github.com/sunholo-data/ailang/internal/ops/opskit/strutil"
 	"net/http"
 	"sort"
 	"strconv"

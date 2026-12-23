@@ -19,10 +19,10 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/ops/coordinator"
 	"github.com/sunholo-data/ailang/internal/ops/messaging"
 	"github.com/sunholo-data/ailang/internal/ops/observatory"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
 	fsstore "github.com/sunholo-data/ailang/internal/ops/storage/firestore"
 	"github.com/sunholo-data/ailang/pkg/statedir"
 )

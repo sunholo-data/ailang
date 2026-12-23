@@ -3,6 +3,7 @@ package evalsuite
 import (
 	"time"
 
+	"github.com/sunholo-data/ailang/internal/prompt"
 	"github.com/sunholo-data/ailang/pkg/evalsuite/eval_analysis"
 	"github.com/sunholo-data/ailang/pkg/evalsuite/eval_harness"
 )
@@ -84,6 +85,16 @@ func Compare(baseline, newResults []*BenchmarkResult, baselineLabel, newLabel st
 // FormatComparison formats a ComparisonReport as human-readable text.
 func FormatComparison(report *ComparisonReport, useColor bool) string {
 	return eval_analysis.FormatComparison(report, useColor)
+}
+
+// LoadDevToolsPrompt loads the named AILANG devtools prompt version.
+func LoadDevToolsPrompt(version string) (string, error) {
+	return prompt.DevTools.LoadPrompt(version)
+}
+
+// LoadAgentPrompt loads the named AILANG agent coding prompt version.
+func LoadAgentPrompt(version string) (string, error) {
+	return prompt.Agent.LoadPrompt(version)
 }
 
 // FormatJSON formats a PerformanceMatrix as indented JSON.

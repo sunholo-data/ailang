@@ -14,7 +14,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/prompt"
+	"github.com/sunholo-data/ailang/pkg/evalsuite"
 	"github.com/sunholo-data/ailang/pkg/evalsuite/eval_harness"
 )
 
@@ -120,7 +120,7 @@ func loadDevtoolsPrompt(conditions []string) string {
 	if !need {
 		return ""
 	}
-	content, err := prompt.DevTools.LoadPrompt("v0.8.0-compact")
+	content, err := evalsuite.LoadDevToolsPrompt("v0.8.0-compact")
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "%s Failed to load devtools prompt: %v\n", yellow("⚠️"), err)
 		return ""
@@ -135,7 +135,7 @@ func loadAgentCodingPrompt(conditions []string) string {
 		if c != "agent_prompt" {
 			continue
 		}
-		content, err := prompt.Agent.LoadPrompt("latest")
+		content, err := evalsuite.LoadAgentPrompt("latest")
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "%s Failed to load agent prompt: %v\n", yellow("⚠️"), err)
 			return ""

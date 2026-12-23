@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/testutil"
+	testutil "github.com/sunholo-data/ailang/internal/ops/opstest"
 	"github.com/sunholo-data/ailang/pkg/executor"
 )
 

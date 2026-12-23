@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/config"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
 	"github.com/sunholo-data/ailang/internal/ops/quota"
 	storefs "github.com/sunholo-data/ailang/internal/ops/storage/firestore"
 	"github.com/sunholo-data/ailang/pkg/executor"

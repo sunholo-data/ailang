@@ -5,9 +5,9 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/ops/coordinator"
 	"github.com/sunholo-data/ailang/internal/ops/messaging"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
 )
 
 func TestTaskInputsDispatchEnv(t *testing.T) {

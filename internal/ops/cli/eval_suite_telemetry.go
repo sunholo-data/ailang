@@ -6,9 +6,9 @@ import (
 	"os"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/config"
-	otelplatform "github.com/sunholo-data/ailang/internal/platform/otel"
-	"github.com/sunholo-data/ailang/internal/telemetry"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
+	otelplatform "github.com/sunholo-data/ailang/internal/ops/opskit/otel"
+	"github.com/sunholo-data/ailang/internal/ops/opskit/telemetry"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 )

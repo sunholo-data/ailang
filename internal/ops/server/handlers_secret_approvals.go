@@ -8,9 +8,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/httpjson"
 	"github.com/sunholo-data/ailang/internal/ops/coordinator"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
+	"github.com/sunholo-data/ailang/internal/ops/opskit/httpjson"
 )
 
 // secretApprovalTokenTTL bounds how long an Approve/Deny action token is valid.

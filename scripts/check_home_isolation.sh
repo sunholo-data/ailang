@@ -23,8 +23,9 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 
 broken() { printf 'INSTRUMENT BROKEN (%s): %s\n' "$1" "$2" >&2; exit 2; }
 
-# The one implementation everything else must route through.
-ALLOWLIST="internal/testutil/home.go"
+# The implementations everything else must route through (language testutil
+# plus the ops-local mirror internal/ops/opstest/home.go for Stage 3A).
+ALLOWLIST="internal/testutil/home.go internal/ops/opstest/home.go"
 
 # Files that set HOME for code which reads $HOME/$APPDATA DIRECTLY, per GOOS,
 # rather than through os.UserHomeDir() — so the three-variable helper would be
@@ -80,7 +81,9 @@ VIOLATIONS="$TMP_DIR/violations"
 EXEMPT_SEEN=0
 while IFS= read -r file; do
 	relative=${file#"$SCAN_ROOT"/}
-	[ "$relative" = "$ALLOWLIST" ] && continue
+	case " $ALLOWLIST " in
+		*" $relative "*) continue ;;
+	esac
 
 	hits=$(normalized_hits "$file")
 	case "$hits" in ''|*[!0-9]*) broken G2 "match count is not a number for $relative: '$hits'" ;; esac

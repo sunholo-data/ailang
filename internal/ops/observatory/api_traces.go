@@ -1,7 +1,7 @@
 package observatory
 
 import (
-	"github.com/sunholo-data/ailang/internal/httpjson"
+	"github.com/sunholo-data/ailang/internal/ops/opskit/httpjson"
 	"net/http"
 	"strconv"
 	"time"

@@ -5,8 +5,8 @@ import (
 	"log"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/ops/messaging"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
 )
 
 // BackstopSweepMode selects what the sweep does with what it finds.

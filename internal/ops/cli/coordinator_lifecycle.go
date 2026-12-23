@@ -13,14 +13,14 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/ops/coordinator"
 	"github.com/sunholo-data/ailang/internal/ops/dispatch/cloudrun"
 	"github.com/sunholo-data/ailang/internal/ops/feedbackgate"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
+	otelplatform "github.com/sunholo-data/ailang/internal/ops/opskit/otel"
 	"github.com/sunholo-data/ailang/internal/ops/pubsub"
 	"github.com/sunholo-data/ailang/internal/ops/storage"
 	fsstore "github.com/sunholo-data/ailang/internal/ops/storage/firestore"
-	otelplatform "github.com/sunholo-data/ailang/internal/platform/otel"
 	"github.com/sunholo-data/ailang/pkg/ai"
 	"github.com/sunholo-data/ailang/pkg/ai/factory"
 )

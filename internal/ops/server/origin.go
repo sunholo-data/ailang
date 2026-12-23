@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/sunholo-data/ailang/internal/platform/originpolicy"
+	"github.com/sunholo-data/ailang/internal/ops/opskit/originpolicy"
 )
 
 // Cross-origin policy for `ailang server` (M-SERVER-ORIGIN-POLICY).

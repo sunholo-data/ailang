@@ -31,8 +31,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/proctree"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
+	"github.com/sunholo-data/ailang/internal/ops/opskit/proctree"
 )
 
 // childrenFile is the append-only record inside the lock directory. It is

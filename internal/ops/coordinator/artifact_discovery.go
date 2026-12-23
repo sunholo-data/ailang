@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/sunholo-data/ailang/internal/gitexec"
+	"github.com/sunholo-data/ailang/internal/ops/opskit/gitexec"
 )
 
 // ArtifactDiscovery provides deterministic artifact discovery using git diff.
