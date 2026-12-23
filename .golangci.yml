@@ -70,20 +70,20 @@ linters:
         source: 'os\.(Getenv|LookupEnv)\("DEBUG_'
 
       # Allow underscore in package names for eval packages (M-EVAL framework)
-      - path: internal/eval_harness/
+      - path: pkg/evalsuite/eval_harness/
         text: "don't use an underscore in package name"
 
-      - path: internal/eval_analysis/
+      - path: pkg/evalsuite/eval_analysis/
         text: "don't use an underscore in package name"
 
-      - path: internal/eval_analyzer/
+      - path: pkg/evalsuite/eval_analyzer/
         text: "don't use an underscore in package name"
 
       # Allow ALL_CAPS for error codes (match JSON schema codes)
       - path: internal/types/errors\.go
         text: "don't use ALL_CAPS in Go names"
 
-      - path: internal/eval_harness/errors\.go
+      - path: pkg/evalsuite/eval_harness/errors\.go
         text: "don't use ALL_CAPS in Go names"
 
       - path: internal/planning/validator\.go

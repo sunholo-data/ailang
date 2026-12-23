@@ -49,6 +49,26 @@ func platformCommands() []Command {
 				return nil
 			},
 		},
+		{
+			Name:    "doctor",
+			Group:   groupDev,
+			Summary: "Environment diagnostics (builtins, memory, managed_agents, ...)",
+			Run:     noArgs(runDoctor),
+		},
+		{
+			Name:    "cache",
+			Group:   groupDev,
+			Aliases: []string{"brain"},
+			Summary: "Project brain / semantic cache operations",
+			Run:     noArgs(cacheCommand),
+		},
+		{
+			Name:    "micro-rag",
+			Group:   groupDev,
+			Aliases: []string{"microrag", "urag"},
+			Summary: "Micro-RAG index and retrieval operations",
+			Run:     noArgs(microragCommand),
+		},
 	}
 	return append(cmds, opsPlatformCommands()...)
 }

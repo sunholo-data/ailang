@@ -24,7 +24,7 @@ import (
 
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/sunholo-data/ailang/internal/ops/microrag"
+	"github.com/sunholo-data/ailang/internal/microrag"
 	"github.com/sunholo-data/ailang/internal/version"
 )
 

@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/mapval"
+	"github.com/sunholo-data/ailang/internal/ops/mapval"
 	"github.com/sunholo-data/ailang/internal/ops/messaging"
 )
 

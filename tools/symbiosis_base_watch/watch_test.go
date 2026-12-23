@@ -10,7 +10,7 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/embed"
 	"github.com/sunholo-data/ailang/internal/modelreg"
-	"github.com/sunholo-data/ailang/internal/ops/eval_harness"
+	"github.com/sunholo-data/ailang/pkg/evalsuite/eval_harness"
 )
 
 func repoRoot(t *testing.T) string {
@@ -101,7 +101,7 @@ func TestClause5BaseWatchAilangModulesAndAnchoredEloMatchGo(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read symbiosis_base_candidates.json: %v", err)
 	}
-	anchorRaw, err := os.ReadFile(filepath.Join(root, "internal", "ops", "eval_harness", "anchor_v1.json"))
+	anchorRaw, err := os.ReadFile(filepath.Join(root, "pkg", "evalsuite", "eval_harness", "anchor_v1.json"))
 	if err != nil {
 		t.Fatalf("read anchor_v1.json: %v", err)
 	}

@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/ops/eval_harness"
+	"github.com/sunholo-data/ailang/pkg/evalsuite/eval_harness"
 )
 
 // TestVendorMirror pins the models.yml -> OpenRouter slug mapping. The cases are

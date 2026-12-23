@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/sunholo-data/ailang/internal/ops/eval_analysis"
+	"github.com/sunholo-data/ailang/pkg/evalsuite/eval_analysis"
 )
 
 // loadCensoredArm loads one arm for the censored-pair analyzer.

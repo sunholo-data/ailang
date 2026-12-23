@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/ops/eval_harness"
+	"github.com/sunholo-data/ailang/pkg/evalsuite/eval_harness"
 )
 
 // writeRow banks one row. A result row MUST carry id, lang and model — the one

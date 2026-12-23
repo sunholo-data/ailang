@@ -30,31 +30,11 @@ import (
 func platformCommands() []Command {
 	return []Command{
 		{
-			Name:    "doctor",
-			Group:   groupDev,
-			Summary: "Environment diagnostics (builtins, memory, managed_agents, ...)",
-			Run:     noArgs(runDoctor),
-		},
-		{
 			Name:    "messages",
 			Group:   groupOps,
 			Aliases: []string{"msg"},
 			Summary: "Agent message plane: list, send, read, ack",
 			Run:     noArgs(messagesCommand),
-		},
-		{
-			Name:    "cache",
-			Group:   groupDev,
-			Aliases: []string{"brain"},
-			Summary: "Project brain / semantic cache operations",
-			Run:     noArgs(cacheCommand),
-		},
-		{
-			Name:    "micro-rag",
-			Group:   groupDev,
-			Aliases: []string{"microrag", "urag"},
-			Summary: "Micro-RAG index and retrieval operations",
-			Run:     noArgs(microragCommand),
 		},
 		{
 			Name:    "daemon",

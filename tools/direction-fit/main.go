@@ -33,9 +33,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/ops/eval_analysis"
-	"github.com/sunholo-data/ailang/internal/ops/eval_harness"
 	"github.com/sunholo-data/ailang/internal/ops/observatory"
+	"github.com/sunholo-data/ailang/pkg/evalsuite/eval_analysis"
+	"github.com/sunholo-data/ailang/pkg/evalsuite/eval_harness"
 
 	_ "github.com/mattn/go-sqlite3"
 )
@@ -49,7 +49,7 @@ func main() {
 	version := flag.String("version", "", "release version label (required)")
 	bridge := flag.String("bridge", "", "comma-separated bridge model ids (required)")
 	dbPath := flag.String("db", "", "observatory.db with the current placement fit (required)")
-	panelPath := flag.String("panel", "internal/ops/eval_harness/direction_panel_v1.json", "direction panel JSON")
+	panelPath := flag.String("panel", "pkg/evalsuite/eval_harness/direction_panel_v1.json", "direction panel JSON")
 	benchDir := flag.String("bench-dir", "benchmarks", "benchmark spec dir (for tier lookup)")
 	outPath := flag.String("out", "", "output artifact path (required)")
 	langsFlag := flag.String("langs", "ailang,python", "languages every panel cell must cover")

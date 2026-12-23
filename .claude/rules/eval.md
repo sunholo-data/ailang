@@ -1,7 +1,6 @@
 ---
 paths:
-  - "internal/ops/eval_harness/**"
-  - "internal/ops/eval_analysis/**"
+  - "pkg/evalsuite/**"
   - "benchmarks/**"
   - "eval_results/**"
   - "internal/modelreg/**"

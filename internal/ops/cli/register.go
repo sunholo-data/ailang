@@ -44,27 +44,6 @@ func PlatformCommands() []Command { return platformCommands() }
 // EvalCommands returns the benchmark and eval-analysis command rows.
 func EvalCommands() []Command { return evalCommands() }
 
-// OpsLanguageCommands returns the two Internal-tier dev commands that live in
-// the language-startup table (select-best, ast-edit).
-func OpsLanguageCommands() []Command {
-	return []Command{
-		{
-			Name:     "select-best",
-			Group:    groupDev,
-			Language: true,
-			Summary:  "Pick the best candidate from generated variants",
-			Run:      noArgs(runSelectBest),
-		},
-		{
-			Name:     "ast-edit",
-			Group:    groupDev,
-			Language: true,
-			Summary:  "Structural edit of an AILANG declaration",
-			Run:      noArgs(runAstEdit),
-		},
-	}
-}
-
 // FoldedNamespaces returns the legacy top-level namespaces folded into chains.
 func FoldedNamespaces() []foldedNamespace { return foldedNamespaces() }
 

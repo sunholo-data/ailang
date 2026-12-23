@@ -20,6 +20,7 @@ import (
 // ops_absent.go delegates ops invocations to the companion ailang-ops binary.
 
 func registerOpsHooks() {
+	doctorManagedAgentsHook = opscli.RunDoctorManagedAgents
 	opscli.Register(clikit.OpsHooks{
 		RunAsName:         runAsName,
 		RunAsTopLevel:     runAsTopLevel,
@@ -52,7 +53,6 @@ func opsBinaryVersionLine() string              { return "" }
 
 func opsPlatformCommands() []Command                  { return opscli.PlatformCommands() }
 func evalCommands() []Command                         { return opscli.EvalCommands() }
-func opsLanguageCommands() []Command                  { return opscli.OpsLanguageCommands() }
 func foldedNamespaces() []foldedNamespace             { return opscli.FoldedNamespaces() }
 func lookupFoldedNamespace(s string) *foldedNamespace { return opscli.LookupFoldedNamespace(s) }
 func printFoldedNamespaces(w io.Writer)               { opscli.PrintFoldedNamespaces(w) }

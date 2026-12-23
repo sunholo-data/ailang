@@ -209,8 +209,21 @@ func languageCommands() []Command {
 			Run:      initCommand,
 		},
 	}
-	cmds = append(cmds, opsLanguageCommands()...)
 	cmds = append(cmds,
+		Command{
+			Name:     "select-best",
+			Group:    groupDev,
+			Language: true,
+			Summary:  "Pick the best candidate from generated variants",
+			Run:      noArgs(runSelectBest),
+		},
+		Command{
+			Name:     "ast-edit",
+			Group:    groupDev,
+			Language: true,
+			Summary:  "Structural edit of an AILANG declaration",
+			Run:      noArgs(runAstEdit),
+		},
 		Command{
 			Name:     "replay",
 			Group:    groupDev,

@@ -3,11 +3,11 @@ package quorum
 import (
 	"encoding/json"
 	"errors"
+	"github.com/sunholo-data/ailang/internal/modelreg"
 	"strings"
 	"testing"
 
 	"github.com/sunholo-data/ailang/internal/ai"
-	"github.com/sunholo-data/ailang/internal/ops/eval_harness"
 )
 
 // stubCaller is a JSONCaller test double: it returns a canned raw JSON string
@@ -32,11 +32,11 @@ func (s *stubCaller) CallJSON(sysPrompt, userPrompt, schema string) (string, *ai
 
 // cheapModel is a synthetic pricing config keeping estimateCost well under any
 // realistic cap so budget tests are deterministic.
-func cheapModel() *eval_harness.ModelConfig {
-	return &eval_harness.ModelConfig{
+func cheapModel() *modelreg.ModelConfig {
+	return &modelreg.ModelConfig{
 		APIName:  "test-model",
 		Provider: "openai",
-		Pricing:  eval_harness.Pricing{InputPer1K: 0.001, OutputPer1K: 0.002},
+		Pricing:  modelreg.Pricing{InputPer1K: 0.001, OutputPer1K: 0.002},
 	}
 }
 
@@ -142,7 +142,7 @@ func TestValidateReviewResult_EmptyObjectionIsHardError(t *testing.T) {
 // reported with the semantically correct reason "unknown-model" (not "auth"),
 // while staying loud: Present=false with a named reason.
 func TestRunReviewer_UnknownModelIsNamedAbsence(t *testing.T) {
-	if err := eval_harness.InitModelsConfig(); err != nil {
+	if err := modelreg.InitModelsConfig(); err != nil {
 		t.Skipf("models.yml unavailable: %v", err)
 	}
 	got := RunReviewer("definitely-not-a-real-model-id", "doc.md", "body", DefaultMaxCostUSD)
@@ -245,10 +245,10 @@ func TestRunReviewerWith_UnreachableProvider(t *testing.T) {
 func TestRunReviewerWith_BudgetCapRefusalZeroSpend(t *testing.T) {
 	// A model priced so the pre-flight estimate blows the cap. The stub would
 	// error if called — proving zero spend on refusal.
-	pricey := &eval_harness.ModelConfig{
+	pricey := &modelreg.ModelConfig{
 		APIName:  "pricey",
 		Provider: "openai",
-		Pricing:  eval_harness.Pricing{InputPer1K: 1.0, OutputPer1K: 1.0}, // est >> cap
+		Pricing:  modelreg.Pricing{InputPer1K: 1.0, OutputPer1K: 1.0}, // est >> cap
 	}
 	stub := &stubCaller{err: errors.New("MUST NOT BE CALLED")}
 	out := &ReviewerOutcome{Model: "pricey"}
@@ -275,10 +275,10 @@ func TestRunReviewerWith_BudgetCapRefusalZeroSpend(t *testing.T) {
 // regression: at the old $0.10 cap, gpt6-astra's pricing refused every World doc
 // of ~9-13k tokens before spending anything, so the quorum ran at N-1.
 func TestRunReviewerWith_DefaultCapAdmitsAstraOnAWorldSizedDoc(t *testing.T) {
-	astra := &eval_harness.ModelConfig{
+	astra := &modelreg.ModelConfig{
 		APIName:  "gpt-6-astra",
 		Provider: "openai",
-		Pricing:  eval_harness.Pricing{InputPer1K: 0.010, OutputPer1K: 0.050},
+		Pricing:  modelreg.Pricing{InputPer1K: 0.010, OutputPer1K: 0.050},
 	}
 	stub := &stubCaller{
 		raw:  `{"verdict":"pass","strongest_objection":"The budget estimate still needs a check on a larger document.","catch":"none"}`,

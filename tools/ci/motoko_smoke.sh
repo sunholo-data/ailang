@@ -10,7 +10,9 @@ cd "$(dirname "$0")/../.."
 fail=0
 noise='stale|quick-install|version mismatch|MOD010|Running under|omit --relax'
 
-CORPUS=internal/ops/eval_harness/testdata/consumer_smoke.ail
+# Use an absolute path so AILANG's module loader doesn't mistake the leading
+# `pkg/` segment for an AILANG package import (`pkg/<vendor>/<name>`).
+CORPUS="$PWD/pkg/evalsuite/eval_harness/testdata/consumer_smoke.ail"
 echo "== consumer corpus: $CORPUS =="
 if ailang check --relax-modules "$CORPUS" 2>&1 | grep -q "No errors found"; then
   echo "  OK — corpus compiles"

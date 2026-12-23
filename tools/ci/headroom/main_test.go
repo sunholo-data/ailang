@@ -52,7 +52,7 @@ func TestParseGoTestOutput(t *testing.T) {
 	log := "" +
 		"ok\tgithub.com/sunholo-data/ailang/cmd/ailang\t35.5s\n" +
 		"ok\tgithub.com/sunholo-data/ailang/internal/ops/coordinator\t300.5s\n" +
-		"FAIL\tgithub.com/sunholo-data/ailang/internal/ops/eval_harness\t148.7s\n" +
+		"FAIL\tgithub.com/sunholo-data/ailang/pkg/evalsuite/eval_harness\t148.7s\n" +
 		"ok\tgithub.com/sunholo-data/ailang/internal/types\t(cached)\n" +
 		"ok\tgithub.com/sunholo-data/ailang/internal/effects\t0.1s [no tests to run]\n" +
 		"FAIL\tgithub.com/sunholo-data/ailang/internal/broken [build failed]\n" +
@@ -75,7 +75,7 @@ func TestParseGoTestOutput(t *testing.T) {
 	if r := byPkg["github.com/sunholo-data/ailang/internal/ops/coordinator"]; r.seconds != 300.5 || r.failed {
 		t.Errorf("coordinator: got %+v, want seconds=300.5 failed=false", r)
 	}
-	if r := byPkg["github.com/sunholo-data/ailang/internal/ops/eval_harness"]; r.seconds != 148.7 || !r.failed {
+	if r := byPkg["github.com/sunholo-data/ailang/pkg/evalsuite/eval_harness"]; r.seconds != 148.7 || !r.failed {
 		t.Errorf("eval_harness: got %+v, want seconds=148.7 failed=true", r)
 	}
 	if r := byPkg["github.com/sunholo-data/ailang/internal/types"]; r.seconds != 0 || r.failed {

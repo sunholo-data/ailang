@@ -60,6 +60,8 @@ HOST_INTERNAL_PKGS=(apiserver)
 HOST_TOP_DIRS=(cmd serveapi)
 # Combined HOST paths relative to repo root (for existence + documentation clarity).
 HOST_PKGS=(cmd internal/apiserver serveapi)
+# Public Go library surface promoted under pkg/ (M-PLATFORM-SPLIT Stage 3A).
+PUBLIC_TOP_DIRS=(pkg)
 TOOLING_TOP_DIRS=(scripts tools tests examples std)
 
 # Remaining non-third_party internal/ packages (explicitly classified so new
@@ -67,14 +69,14 @@ TOOLING_TOP_DIRS=(scripts tools tests examples std)
 # M-PLATFORM-SPLIT M3: the 30 Internal-tier and message-plane packages live
 # under the single `ops` directory (internal/ops/).
 SHARED_PKGS=(
-  ai auth bytecode check cihygiene clikit config dashboard_transforms diag display
-  docsearch dtree embedder embedprefix errors fileguard format fsyncdir gen
-  gitexec gitutil httpjson importhint linked loader lsp manifest mapval mathx
-  mcp_client mcpcheck modelreg ops pcoll pkg pkgmsg planning platform policy
-  proctree projecteval prompt quickfix repl replay repo riglease runlife runner
-  schema secrets sid simhash smt sqliteopen stateaudit statedir stdlib
-  stdlibhistory stdlibindex stdlibroot strutil telemetry test testing testutil
-  trace typedast verification version vm
+  ai astedit auth bestof bytecode check cihygiene clikit config dashboard_transforms
+  diag display docsearch dtree embedder embedprefix errors fileguard format
+  fsyncdir gen gitexec gitutil httpjson importhint linked loader lsp manifest
+  mathx mcp_client mcpcheck microrag modelreg ops pcoll pkg pkgmsg planning
+  platform policy proctree projecteval prompt quickfix repl replay repo
+  riglease runlife runner schema secrets sid simhash smt sqliteopen stateaudit
+  statedir stdlib stdlibhistory stdlibindex stdlibroot strutil telemetry test
+  testing testutil trace typedast verification version vm
 )
 
 # The compiler surface a dashboard package must NOT import directly (must go
@@ -164,8 +166,8 @@ if [ -n "$UNCLASSIFIED_INTERNAL" ]; then
   exit 2
 fi
 
-# Rule 3d: every top-level directory containing .go files must be classified as HOST, INTERNAL, or TOOLING.
-ALLOWED_TOP_DIRS=("internal" "${HOST_TOP_DIRS[@]}" "${TOOLING_TOP_DIRS[@]}")
+# Rule 3d: every top-level directory containing .go files must be classified as HOST, PUBLIC, INTERNAL, or TOOLING.
+ALLOWED_TOP_DIRS=("internal" "${HOST_TOP_DIRS[@]}" "${PUBLIC_TOP_DIRS[@]}" "${TOOLING_TOP_DIRS[@]}")
 UNCLASSIFIED_TOP=""
 for top in $(find . -mindepth 2 -name '*.go' \
   -not -path './.git/*' \

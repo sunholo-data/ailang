@@ -1,14 +1,14 @@
 package quorum
 
 import (
+	"github.com/sunholo-data/ailang/internal/modelreg"
 	"strings"
 	"testing"
 
 	"github.com/sunholo-data/ailang/internal/ai"
-	"github.com/sunholo-data/ailang/internal/ops/eval_harness"
 )
 
-func cappedModel() *eval_harness.ModelConfig {
+func cappedModel() *modelreg.ModelConfig {
 	mc := cheapModel()
 	mc.MaxOutputTokens = 65536
 	return mc
