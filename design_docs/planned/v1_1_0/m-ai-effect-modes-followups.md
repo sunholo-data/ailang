@@ -72,9 +72,9 @@ Two architectural options:
 
 ### Acceptance
 
-- [ ] `errors.Is(err, ai.ErrRoutingRequiresRouteableMode)` returns true when a handler-direct caller passes routing config without a `routeable` declared mode
-- [ ] All in-tree call paths continue to work unchanged (tested via existing M-AI-OPENROUTER + M-AI-EFFECT-MODES test corpus)
-- [ ] One new test in `internal/ai/openrouter/handler_modes_test.go` constructs a Request manually and asserts the error
+- [x] `errors.Is(err, ai.ErrRoutingRequiresRouteableMode)` returns true when a handler-direct caller passes routing config without a `routeable` declared mode
+- [x] All in-tree call paths continue to work unchanged (tested via existing M-AI-OPENROUTER + M-AI-EFFECT-MODES test corpus)
+- [x] One new test in `internal/ai/openrouter/handler_modes_test.go` constructs a Request manually and asserts the error
 
 ### Estimated: ~6-10h
 

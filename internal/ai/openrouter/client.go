@@ -189,6 +189,9 @@ func NewClient(apiKey string, opts ...ClientOption) *Client {
 
 // Generate implements ai.Provider. It always routes to Chat Completions.
 func (c *Client) Generate(ctx context.Context, req *ai.Request) (*ai.Response, error) {
+	if err := ai.ValidateRoutingMode("openrouter", req); err != nil {
+		return nil, err
+	}
 	if err := ai.RejectUnsupportedInputMedia("openrouter", req); err != nil {
 		return nil, err
 	}

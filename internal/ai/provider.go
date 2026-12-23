@@ -132,6 +132,14 @@ type Request struct {
 	// will accept the request. Other providers return ErrRoutingNotSupported.
 	Routing *AIRoutingPolicy
 
+	// DeclaredAIMode carries the AI effect mode declared on the caller's
+	// function signature (AIModeFixed, AIModeRouteable, AIModeReplayOnly) when
+	// known, or "" when unset (legacy/CLI-pre-validated callers). Consumed by
+	// routing-capable providers (currently: openrouter) as defence-in-depth to
+	// reject non-zero Routing policies unless the declared mode permits
+	// routing (M-AI-EFFECT-MODES-FOLLOWUPS Item 1).
+	DeclaredAIMode string
+
 	// Correlation carries OpenRouter Broadcast correlation identifiers
 	// (M-OPENROUTER-BROADCAST-INGEST). Nil — the zero value — means the request
 	// is wire-identical to one made before this field existed.

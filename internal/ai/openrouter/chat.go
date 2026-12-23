@@ -3,7 +3,6 @@ package openrouter
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"strconv"
 
 	"github.com/sunholo-data/ailang/internal/ai"
@@ -89,8 +88,7 @@ func (c *Client) generateChat(ctx context.Context, req *ai.Request, reasoning ai
 	// caller's cost guard.
 	provider, rerr := routeFor(req)
 	if rerr != nil {
-		return nil, ai.NewAIError(ai.CodeSchemaValidation,
-			fmt.Sprintf("openrouter: invalid routing policy: %v", rerr), false)
+		return nil, routingPolicyError(rerr)
 	}
 	apiReq.Provider = provider
 

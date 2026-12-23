@@ -80,6 +80,7 @@ func (h *Handler) generateImage(prompt string, refs []ImagePart, options string)
 		ImageOptions:       opts,
 		InputImages:        refs,
 		Routing:            h.routingPolicy,
+		DeclaredAIMode:     h.declaredAIMode,
 	})
 	if err != nil {
 		return nil, err

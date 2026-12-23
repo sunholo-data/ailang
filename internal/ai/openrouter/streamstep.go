@@ -47,6 +47,10 @@ func (c *Client) StreamStep(ctx context.Context, req *ai.Request, onChunk func(a
 	)
 	defer span.End()
 
+	if modeErr := ai.ValidateRoutingMode("openrouter", req); modeErr != nil {
+		ai.RecordSpanError(span, modeErr)
+		return nil, modeErr
+	}
 	if imgErr := rejectImageOnStep(req, "StreamStep"); imgErr != nil {
 		ai.RecordSpanError(span, imgErr)
 		return nil, imgErr
@@ -89,8 +93,7 @@ func (c *Client) StreamStep(ctx context.Context, req *ai.Request, onChunk func(a
 	extras := [][]byte{[]byte(`"include_reasoning":true`)}
 	pf, rerr := routeFor(req)
 	if rerr != nil {
-		e := ai.NewAIError(ai.CodeSchemaValidation,
-			fmt.Sprintf("openrouter: invalid routing policy: %v", rerr), false)
+		e := routingPolicyError(rerr)
 		ai.RecordSpanError(span, e)
 		return nil, e
 	}

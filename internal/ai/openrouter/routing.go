@@ -2,6 +2,7 @@ package openrouter
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -158,6 +159,9 @@ func ProviderDefaultsFor(model string) map[string]any {
 // tok/s and 1.2 s; inference-net/fp4 cached 19% of input and returned tool
 // calls that contradicted the model's own reasoning.
 func routeFor(req *ai.Request) (map[string]any, error) {
+	if err := ai.ValidateRoutingMode("openrouter", req); err != nil {
+		return nil, err
+	}
 	out := map[string]any{}
 	merge := func(layer map[string]any) {
 		for k, v := range layer {
@@ -226,4 +230,16 @@ func unionStrings(a, b any) []string {
 	add(a)
 	add(b)
 	return out
+}
+
+// routingPolicyError normalizes an error returned by routeFor into a
+// non-retryable *ai.AIError while preserving any wrapped sentinel (such as
+// ai.ErrRoutingRequiresRouteableMode) for errors.Is callers.
+func routingPolicyError(err error) *ai.AIError {
+	var aiErr *ai.AIError
+	if errors.As(err, &aiErr) {
+		return aiErr
+	}
+	return ai.NewAIErrorWithCause(ai.CodeSchemaValidation,
+		fmt.Sprintf("openrouter: invalid routing policy: %v", err), false, err)
 }

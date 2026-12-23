@@ -139,6 +139,13 @@ func (p *AIRoutingPolicy) PriceCapSet() bool {
 // surface the error to the user.
 var ErrRoutingNotSupported = errors.New("routing policy not supported by this provider")
 
+// Declared AI effect-row mode identifiers (see internal/types/effects.go).
+const (
+	AIModeFixed      = "fixed"
+	AIModeRouteable  = "routeable"
+	AIModeReplayOnly = "replay-only"
+)
+
 // ErrRoutingRequiresRouteableMode is returned when a routing policy is supplied
 // for a function declared !{AI[mode=fixed]} (or bare !{AI} which desugars to
 // fixed under M-AI-EFFECT-MODES). The fix is either to declare
@@ -147,14 +154,35 @@ var ErrRoutingNotSupported = errors.New("routing policy not supported by this pr
 //
 // This is the runtime sibling to the type-level invariant unification check
 // that rejects !{AI[mode=fixed]} unifying with !{AI[mode=routeable]}. The CLI
-// safety-gate (cmd/ailang/routing_flags.go) is the load-bearing protection;
-// providers may also raise this error as defence-in-depth on any path that
-// bypasses the typechecker (manual handler construction, embedded use, etc.).
-//
-// TODO(M-AI-EFFECT-MODES M3+): wire the declared mode through Request so
-// providers can enforce this at handler.Generate time. The current
-// AIHandler interface (string -> string) doesn't carry effect-row info;
-// extending it requires plumbing a DeclaredAIMode field on Request and
-// populating it from the calling function's elaborated effect row at AI
-// op invocation. The CLI-side gate is sufficient protection for v0.15.0.
+// safety-gate (internal/clikit/routing.go) is the user-facing gate on `ailang run`;
+// routing-capable providers (OpenRouter) enforce this via ValidateRoutingMode as
+// defence-in-depth on any path that constructs Request or Handler directly
+// (M-AI-EFFECT-MODES-FOLLOWUPS Item 1).
 var ErrRoutingRequiresRouteableMode = errors.New("routing requires !{AI[mode=routeable]} on the function signature")
+
+// ValidateRoutingMode enforces that a non-zero AIRoutingPolicy on req is only
+// dispatched when req.DeclaredAIMode permits routing.
+//
+//   - "" (unset): allowed (preserves existing Go/CLI callers whose safety gate
+//     ran upstream via clikit.ResolveRoutingPolicy).
+//   - AIModeRouteable / AIModeReplayOnly: allowed.
+//   - AIModeFixed (or any unknown non-empty mode): rejected fail-closed with a
+//     non-retryable CodeSchemaValidation *AIError unwrapping to
+//     ErrRoutingRequiresRouteableMode.
+func ValidateRoutingMode(provider string, req *Request) *AIError {
+	if req == nil || req.Routing.IsZero() || req.DeclaredAIMode == "" {
+		return nil
+	}
+	switch req.DeclaredAIMode {
+	case AIModeRouteable, AIModeReplayOnly:
+		return nil
+	default:
+		return NewAIErrorWithCause(
+			CodeSchemaValidation,
+			fmt.Sprintf("%s: routing policy supplied for declared AI mode %q: %v",
+				provider, req.DeclaredAIMode, ErrRoutingRequiresRouteableMode),
+			false,
+			ErrRoutingRequiresRouteableMode,
+		)
+	}
+}

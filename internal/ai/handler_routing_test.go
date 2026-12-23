@@ -211,3 +211,95 @@ func TestHandler_LastRoutingMetadata_OnlyCostUSDPopulates(t *testing.T) {
 		t.Errorf("CostUSD = %q", got.CostUSD)
 	}
 }
+
+type stubStreamingProvider struct {
+	stubProvider
+}
+
+func (s *stubStreamingProvider) StreamStep(ctx context.Context, req *Request, _ func(StreamChunk)) (*Response, error) {
+	return s.Generate(ctx, req)
+}
+
+// TestHandler_WithDeclaredAIMode_PropagatesAcrossAllEntryPoints verifies that
+// WithDeclaredAIMode stamps DeclaredAIMode onto every Request constructed by
+// Handler, and leaves it empty when omitted.
+func TestHandler_WithDeclaredAIMode_PropagatesAcrossAllEntryPoints(t *testing.T) {
+	provider := &stubStreamingProvider{
+		stubProvider: stubProvider{
+			resp: &Response{
+				Text:      `{"ok":true}`,
+				Model:     "openrouter/auto",
+				ImageData: []byte{0x89, 0x50, 0x4e, 0x47},
+				ImageMIME: "image/png",
+			},
+		},
+	}
+
+	defaultHandler := NewHandler(provider, "openrouter/auto")
+	if got := defaultHandler.DeclaredAIMode(); got != "" {
+		t.Fatalf("default DeclaredAIMode() = %q, want empty", got)
+	}
+	if _, err := defaultHandler.Call("ping"); err != nil {
+		t.Fatalf("default Call() error = %v", err)
+	}
+	if provider.lastReq.DeclaredAIMode != "" {
+		t.Fatalf("default req.DeclaredAIMode = %q, want empty", provider.lastReq.DeclaredAIMode)
+	}
+
+	h := NewHandler(provider, "openrouter/auto", WithDeclaredAIMode(AIModeFixed))
+	if got := h.DeclaredAIMode(); got != AIModeFixed {
+		t.Fatalf("DeclaredAIMode() = %q, want %q", got, AIModeFixed)
+	}
+
+	checkLastMode := func(op string) {
+		t.Helper()
+		if provider.lastReq == nil {
+			t.Fatalf("%s: provider was not called", op)
+		}
+		if provider.lastReq.DeclaredAIMode != AIModeFixed {
+			t.Errorf("%s: req.DeclaredAIMode = %q, want %q", op, provider.lastReq.DeclaredAIMode, AIModeFixed)
+		}
+		provider.lastReq = nil
+	}
+
+	if _, err := h.Call("ping"); err != nil {
+		t.Fatalf("Call() error = %v", err)
+	}
+	checkLastMode("Call")
+
+	if _, err := h.CallJson("ping", ""); err != nil {
+		t.Fatalf("CallJson() error = %v", err)
+	}
+	checkLastMode("CallJson")
+
+	if _, err := h.CallWithContext(context.Background(), "ping"); err != nil {
+		t.Fatalf("CallWithContext() error = %v", err)
+	}
+	checkLastMode("CallWithContext")
+
+	if _, err := h.GenerateWithDetails(context.Background(), "ping"); err != nil {
+		t.Fatalf("GenerateWithDetails() error = %v", err)
+	}
+	checkLastMode("GenerateWithDetails")
+
+	msgs := []Message{{Role: "user", Content: "ping"}}
+	if _, err := h.Step("", msgs, nil); err != nil {
+		t.Fatalf("Step() error = %v", err)
+	}
+	checkLastMode("Step")
+
+	if _, err := h.StepWithStream("", msgs, nil, nil, nil); err != nil {
+		t.Fatalf("StepWithStream() error = %v", err)
+	}
+	checkLastMode("StepWithStream")
+
+	if _, err := h.CallImageBase64("draw", ""); err != nil {
+		t.Fatalf("CallImageBase64() error = %v", err)
+	}
+	checkLastMode("CallImageBase64")
+
+	if _, err := h.CallMediaResult("describe", []MediaPart{{Kind: MediaKindImage, Mime: "image/png", Source: "data:image/png;base64,iVBORw=="}}, ""); err != nil {
+		t.Fatalf("CallMediaResult() error = %v", err)
+	}
+	checkLastMode("CallMediaResult")
+}
