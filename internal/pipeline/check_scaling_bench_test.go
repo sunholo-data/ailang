@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/sunholo-data/ailang/internal/types"
 )
@@ -137,53 +136,28 @@ func BenchmarkCheckScaling(b *testing.B) {
 	}
 }
 
-// TestCheckScaling2903 guards against regressions of the O(n²) `ailang check`
-// latency cliff on large float/record-heavy modules (#2903).
+// TestCheckScaling2903 guards against the O(n²) `ailang check` cliff on large
+// record-heavy modules (#2903): twice the lines must cost about twice the work.
+// Work is bytes allocated, which repeats to within 1% on a loaded machine.
+// Measured on 2026-12-23: 180 and 387 MB (2.2x); 605 and 2,063 MB (3.4x) with
+// the fix reverted.
 func TestCheckScaling2903(t *testing.T) {
-	prev := types.SetEnvVarCrossCheck(false)
-	defer types.SetEnvVarCrossCheck(prev)
-	t.Setenv("AILANG_NO_CACHE", "1")
-	dir := t.TempDir()
-	t.Chdir(dir)
-
-	var d4k, d9k time.Duration
-	for _, tc := range []struct {
-		blocks int
-		limit  time.Duration
-	}{
-		{46, 500 * time.Millisecond},
-		{94, 1000 * time.Millisecond},
-		{189, 1500 * time.Millisecond},
-		{379, 3500 * time.Millisecond},
-	} {
-		src := generateFloatRecordModule(tc.blocks)
-		lines := strings.Count(src, "\n") + 1
-		path := filepath.Join(dir, fmt.Sprintf("scale_%d.ail", tc.blocks))
-		if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		start := time.Now()
-		_, err := Run(Config{Mode: ModeCheck, DryLink: true}, Source{Code: src, Filename: filepath.Base(path)})
-		dur := time.Since(start)
-		if err != nil {
-			t.Fatalf("blocks=%d lines=%d check failed: %v", tc.blocks, lines, err)
-		}
-		t.Logf("blocks=%3d lines=%5d duration=%s", tc.blocks, lines, dur.Round(time.Millisecond))
-		if dur > tc.limit {
-			t.Errorf("check took %s on %d lines (limit %s)", dur.Round(time.Millisecond), lines, tc.limit)
-		}
-		switch tc.blocks {
-		case 189:
-			d4k = dur
-		case 379:
-			d9k = dur
-		}
+	measure := func(blocks int) (mb uint64) {
+		t.Run(fmt.Sprintf("blocks_%d", blocks), func(t *testing.T) {
+			mb = checkAllocMB(t, generateFloatRecordModule(blocks), "scale_bench.ail")
+		})
+		return mb
 	}
-	if d4k > 0 {
-		ratio := float64(d9k) / float64(d4k)
-		t.Logf("9.1k/4.5k scaling ratio = %.2fx (quadratic would be ~4.0x)", ratio)
-		if ratio > 3.0 {
-			t.Errorf("superlinear scaling detected: 9.1k/4.5k ratio %.2fx exceeds 3.0x", ratio)
-		}
+	half, full := measure(189), measure(379)
+	if half == 0 || full == 0 {
+		t.Fatalf("nothing measured: %d and %d MB", half, full)
+	}
+	ratio := float64(full) / float64(half)
+	t.Logf("%d MB, then %d MB for twice the lines: %.2fx", half, full, ratio)
+	if ratio > 2.7 {
+		t.Errorf("twice the lines allocated %.2fx as much, limit 2.7x", ratio)
+	}
+	if full > 800 {
+		t.Errorf("check allocated %d MB, budget 800 MB", full)
 	}
 }
