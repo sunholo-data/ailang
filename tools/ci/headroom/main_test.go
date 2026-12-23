@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -337,19 +339,134 @@ func TestPackageCountFloor(t *testing.T) {
 	}
 }
 
-// TestBudgetValidation proves a non-positive or non-numeric budget is a usage
-// error (exit 2), not a run. Without the `budget <= 0` guard a zero budget
-// would divide by zero and print a garbage percentage instead of usage.
+// TestBudgetValidation proves any non-positive, non-numeric, or non-finite
+// (IEEE-754 Inf/NaN, which strconv.ParseFloat accepts) budget is a usage error
+// (exit 2), not a run. Without finite-positive validation:
+//   - a zero budget divides by zero;
+//   - budget="Inf" computes 0% for every package and silently suppresses all
+//     WARN tiers while exiting 0;
+//   - budget="NaN" converts math.Round(NaN) to 0 (arm64) or MinInt64 (amd64)
+//     and silently suppresses all WARN tiers while exiting 0.
 func TestBudgetValidation(t *testing.T) {
-	for _, budget := range []string{"0", "-5", "abc"} {
-		rc, out := runHeadroom(t, genOK(60, "100"), budget)
-		if rc != 2 {
-			t.Fatalf("budget %q: exit %d, want 2 (usage error)\n%s", budget, rc, out)
-		}
-		if !strings.Contains(out, "usage: headroom <logfile|-> <budget-seconds>") {
-			t.Errorf("budget %q: missing usage message; got:\n%s", budget, out)
-		}
+	invalidBudgets := []string{
+		"0",
+		"-0",
+		"-5",
+		"abc",
+		"",
+		"Inf",
+		"+Inf",
+		"-Inf",
+		"inf",
+		"Infinity",
+		"+Infinity",
+		"-Infinity",
+		"NaN",
+		"+NaN",
+		"-NaN",
+		"nan",
 	}
+	// Include a slow package (380s) so any silent fall-through to exit 0 is
+	// unmistakable in failure output.
+	log := genOK(59, "100") + "ok\tgithub.com/x/pkg059\t380s\n"
+	for _, budget := range invalidBudgets {
+		t.Run(budget, func(t *testing.T) {
+			rc, out := runHeadroom(t, log, budget)
+			if rc != 2 {
+				t.Fatalf("budget %q: exit %d, want 2 (usage error)\n%s", budget, rc, out)
+			}
+			if !strings.Contains(out, "usage: headroom <logfile|-> <budget-seconds>") {
+				t.Errorf("budget %q: missing usage message; got:\n%s", budget, out)
+			}
+			if strings.Contains(out, "HEADROOM:") || strings.Contains(out, "::warning::") || strings.Contains(out, "::error::") {
+				t.Errorf("budget %q: usage error must not emit a report or annotation; got:\n%s", budget, out)
+			}
+		})
+	}
+}
+
+type failingReader struct {
+	err error
+}
+
+func (f failingReader) Read([]byte) (int, error) {
+	return 0, f.err
+}
+
+// TestCannotReadLog proves the third broken-instrument exit-1 condition
+// documented on main.go: when reading the log fails (either a missing/unreadable
+// file path or an I/O error on "-" stdin), run() emits "::error:: headroom:
+// cannot read log:" to stdout and exits 1 (distinct from exit 0 and exit 2).
+func TestCannotReadLog(t *testing.T) {
+	t.Run("missing_file", func(t *testing.T) {
+		missing := filepath.Join(t.TempDir(), "nonexistent-go-test.log")
+		var buf bytes.Buffer
+		rc := run([]string{"headroom", missing, "416"}, strings.NewReader(""), &buf)
+		out := buf.String()
+		if rc != 1 {
+			t.Fatalf("missing file: exit %d, want 1 (broken instrument)\n%s", rc, out)
+		}
+		if !strings.Contains(out, "::error:: headroom: cannot read log:") {
+			t.Errorf("missing file: expected cannot-read-log ::error:: on stdout; got:\n%s", out)
+		}
+		if strings.Contains(out, "HEADROOM:") || strings.Contains(out, "usage:") {
+			t.Errorf("missing file: unexpected report/usage output:\n%s", out)
+		}
+	})
+
+	t.Run("stdin_read_error", func(t *testing.T) {
+		var buf bytes.Buffer
+		rc := run([]string{"headroom", "-", "416"}, failingReader{err: errors.New("synthetic stdin read failure")}, &buf)
+		out := buf.String()
+		if rc != 1 {
+			t.Fatalf("stdin read error: exit %d, want 1 (broken instrument)\n%s", rc, out)
+		}
+		if !strings.Contains(out, "::error:: headroom: cannot read log: synthetic stdin read failure") {
+			t.Errorf("stdin read error: expected cannot-read-log ::error:: naming cause; got:\n%s", out)
+		}
+	})
+}
+
+// TestRunFromFilePath exercises run()'s file-path branch (`logPath != "-"`)
+// end-to-end against both checked-in real `go test` fixtures plus a synthetic
+// failing-package log file so `[go test FAIL]` rendering in run() is pinned.
+func TestRunFromFilePath(t *testing.T) {
+	for _, path := range []string{
+		"testdata/real_go_test_output.txt",
+		"testdata/real_go_test_output_cached.txt",
+	} {
+		t.Run(path, func(t *testing.T) {
+			var buf bytes.Buffer
+			rc := run([]string{"headroom", path, "416"}, strings.NewReader(""), &buf)
+			out := buf.String()
+			if rc != 0 {
+				t.Fatalf("run(%s): exit %d, want 0\n%s", path, rc, out)
+			}
+			if !strings.Contains(out, "HEADROOM: top 5 slowest packages (budget 416s)") {
+				t.Errorf("run(%s): missing report header; got:\n%s", path, out)
+			}
+			if strings.Contains(out, "::error::") {
+				t.Errorf("run(%s): unexpected ::error:: on valid fixture; got:\n%s", path, out)
+			}
+		})
+	}
+
+	t.Run("failed_package_marker", func(t *testing.T) {
+		logFile := filepath.Join(t.TempDir(), "go_test_headroom.log")
+		content := genOK(59, "10") + "FAIL\tgithub.com/x/failing_pkg\t250.5s\n"
+		if err := os.WriteFile(logFile, []byte(content), 0o600); err != nil {
+			t.Fatalf("write temp log: %v", err)
+		}
+		var buf bytes.Buffer
+		rc := run([]string{"headroom", logFile, "416"}, strings.NewReader(""), &buf)
+		out := buf.String()
+		if rc != 0 {
+			t.Fatalf("run(failed_package_marker): exit %d, want 0 (WARN-ONLY)\n%s", rc, out)
+		}
+		if !strings.Contains(out, "github.com/x/failing_pkg 250.5s (60% of budget) [go test FAIL]") {
+			t.Errorf("missing `[go test FAIL]` marker in rendered report; got:\n%s", out)
+		}
+	})
 }
 
 // TestTopNTieBreak proves the documented deterministic ordering: when two
