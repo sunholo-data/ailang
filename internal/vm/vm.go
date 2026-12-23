@@ -6,6 +6,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/bytecode"
 	"github.com/sunholo-data/ailang/internal/effects"
 	ailerrors "github.com/sunholo-data/ailang/internal/errors"
+	"github.com/sunholo-data/ailang/internal/types"
 )
 
 // DefaultMaxStack is the default live-frame limit, matching the evaluator's
@@ -56,50 +57,6 @@ func NewVM(img *bytecode.BytecodeImage) *VM {
 	}
 }
 
-// Run executes proto with the given args and returns the result. Used as the
-// VM's primary entry point. The entry frame's ReturnReg is unused.
-func (vm *VM) Run(proto *bytecode.FuncPrototype, args []bytecode.Value) (bytecode.Value, error) {
-	if proto == nil {
-		return bytecode.Value{}, &VMError{Msg: "nil entry prototype", Func: "<entry>"}
-	}
-	if len(args) != int(proto.NumParams) {
-		return bytecode.Value{}, &VMError{
-			Msg:  fmt.Sprintf("entry expected %d args, got %d", proto.NumParams, len(args)),
-			Func: proto.Name,
-		}
-	}
-	frame := vm.acquireFrame(proto, 0, nil)
-	copy(frame.Regs, args)
-	base := len(vm.Stack)
-	vm.Stack = append(vm.Stack, frame)
-	defer func() { clear(vm.Stack); vm.Stack, vm.callbacks = vm.Stack[:0], 0 }()
-	if err := vm.enterFrameModes(frame); err != nil {
-		return bytecode.Value{}, &VMError{Msg: err.Error(), Func: proto.Name}
-	}
-	result, err := vm.run(frame)
-	if err != nil {
-		vm.unwindFrameModes(base, err)
-	}
-	return result, err
-}
-
-// setInt and setBool store a scalar result in a register without writing its
-// pointer word when that is already nil, which most scalar registers' is. The
-// stored value is identical to NewInt / NewBool: every other field is zeroed.
-func setInt(dst *bytecode.Value, n int64) {
-	dst.Tag, dst.Bool, dst.Int, dst.Flt = bytecode.TagInt, false, n, 0
-	if dst.Obj != nil {
-		dst.Obj = nil
-	}
-}
-
-func setBool(dst *bytecode.Value, b bool) {
-	dst.Tag, dst.Bool, dst.Int, dst.Flt = bytecode.TagBool, b, 0, 0
-	if dst.Obj != nil {
-		dst.Obj = nil
-	}
-}
-
 // run is the dispatch loop. It executes from the given frame until a
 // top-level RETURN unwinds the stack to nothing, then returns the result.
 func (vm *VM) run(frame *Frame) (bytecode.Value, error) {
@@ -146,8 +103,8 @@ loop:
 		case bytecode.OpAdd, bytecode.OpSub, bytecode.OpMul, bytecode.OpDiv, bytecode.OpMod:
 			lhs, rhs := &frame.Regs[inst.B()], &frame.Regs[inst.C()]
 			// Int fast path (M-VM-QUICK-WINS W3), written inline because a
-			// helper is over Go's inlining budget. DIV and MOD go to arith,
-			// the one home of the zero-divisor check.
+			// helper is over Go's inlining budget. Int DIV and MOD go to
+			// arith, the one home of the zero-divisor check.
 			if lhs.Tag == bytecode.TagInt && rhs.Tag == bytecode.TagInt && op != bytecode.OpDiv && op != bytecode.OpMod {
 				n := lhs.Int * rhs.Int
 				if op == bytecode.OpAdd {
@@ -156,6 +113,23 @@ loop:
 					n = lhs.Int - rhs.Int
 				}
 				setInt(&frame.Regs[inst.A()], n)
+				frame.IP++
+				continue
+			}
+			// The same for floats (M-VM-FLOAT-FAST-PATH), which divide freely.
+			if lhs.Tag == bytecode.TagFloat && rhs.Tag == bytecode.TagFloat && op != bytecode.OpMod {
+				var x float64
+				switch op {
+				case bytecode.OpAdd:
+					x = lhs.Flt + rhs.Flt
+				case bytecode.OpSub:
+					x = lhs.Flt - rhs.Flt
+				case bytecode.OpMul:
+					x = lhs.Flt * rhs.Flt
+				default:
+					x = lhs.Flt / rhs.Flt
+				}
+				setFloat(&frame.Regs[inst.A()], x)
 				frame.IP++
 				continue
 			}
@@ -236,6 +210,13 @@ loop:
 				cond, condReg = lhs.Int < rhs.Int, inst.A()
 				if op == bytecode.OpLe {
 					cond = lhs.Int <= rhs.Int
+				}
+				goto compared
+			}
+			if lhs.Tag == bytecode.TagFloat && rhs.Tag == bytecode.TagFloat {
+				cond, condReg = types.FloatLt(lhs.Flt, rhs.Flt), inst.A()
+				if op == bytecode.OpLe {
+					cond = types.FloatLte(lhs.Flt, rhs.Flt)
 				}
 				goto compared
 			}
@@ -783,7 +764,7 @@ loop:
 	}
 
 compared:
-	// An integer comparison. Nearly every one feeds a JUMP_IF_FALSE, so take
+	// A comparison of two numbers. Nearly every one feeds a JUMP_IF_FALSE, so take
 	// that branch now and save a dispatch. The Bool is stored either way.
 	setBool(&frame.Regs[condReg], cond)
 	frame.IP++
