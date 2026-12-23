@@ -27,7 +27,7 @@ export pure func main() -> [int] = wide(7, 8) ++ xs()
 `, xs, xs))
 		var outs []string
 		for _, args := range [][]string{
-			{"run", "--relax-modules", "--quiet", "--entry", "main", src},
+			{"run", "--evaluator", "--relax-modules", "--quiet", "--entry", "main", src},
 			{"run", "--relax-modules", "--quiet", "--bytecode", "--strict-bytecode", "--entry", "main", src},
 		} {
 			out, stderr, code := runWithStdin(t, bin, "", args...)
@@ -76,7 +76,7 @@ export pure func main() -> [int] {
 `, strings.Join(fields, ", "), chain, chain, strings.Join(init, ", ")))
 	var outs []string
 	for _, args := range [][]string{
-		{"run", "--relax-modules", "--quiet", "--entry", "main", src},
+		{"run", "--evaluator", "--relax-modules", "--quiet", "--entry", "main", src},
 		{"run", "--relax-modules", "--quiet", "--bytecode", "--strict-bytecode", "--entry", "main", src},
 	} {
 		out, stderr, code := runWithStdin(t, bin, "", args...)
@@ -135,7 +135,7 @@ export func main() -> () ! {IO} {
 `, strings.Join(calls, ", "), strings.Join(negs, ", "), strings.Join(recs, ", "), strings.Join(says, ", ")))
 	var outs []string
 	for _, args := range [][]string{
-		{"run", "--relax-modules", "--quiet", "--caps", "IO", "--entry", "main", src},
+		{"run", "--evaluator", "--relax-modules", "--quiet", "--caps", "IO", "--entry", "main", src},
 		{"run", "--relax-modules", "--quiet", "--bytecode", "--strict-bytecode", "--caps", "IO", "--entry", "main", src},
 	} {
 		out, stderr, code := runWithStdin(t, bin, "", args...)

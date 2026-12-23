@@ -90,7 +90,7 @@ flowchart LR
 3. **Type Inference**: Core AST → Typed AST + CoreTypeInfo
 4. **Validation**: Verify CoreTypeInfo completeness
 5. **Lowering**: Type-directed operator specialization
-6. **Execution**: Reference evaluator (`internal/eval/`) or Bytecode VM (`--bytecode`, `internal/vm/`)
+6. **Execution**: Bytecode VM (`internal/vm/`, the default) or reference evaluator (`--evaluator`, `internal/eval/`)
 
 ## Implementation Files
 
@@ -102,9 +102,9 @@ flowchart LR
 | Type System | `internal/types/` | Type inference |
 | Core AST | `internal/core/` | ANF representation |
 | Pipeline | `internal/pipeline/` | Compilation orchestration |
-| Evaluator | `internal/eval/` | Reference tree-walking interpreter |
+| Evaluator | `internal/eval/` | Reference tree-walking interpreter (`--evaluator`) |
 | Bytecode Compiler | `internal/bytecode/` | Lowered Core → bytecode chunks |
-| Bytecode VM | `internal/vm/` | Register-based VM (`--bytecode`) |
+| Bytecode VM | `internal/vm/` | Register-based VM, the default engine |
 | Builtins | `internal/builtins/` | Built-in functions |
 | Effects | `internal/effects/` | Effect runtime |
 

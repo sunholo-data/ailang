@@ -25,7 +25,7 @@ func TestIntDivZeroParity(t *testing.T) {
 		{"literal", "", "division", "divzero.ail:13"},
 	}
 	engines := map[string][]string{
-		"evaluator": {"run", "--quiet", "--relax-modules"},
+		"evaluator": {"run", "--evaluator", "--quiet", "--relax-modules"},
 		"vm":        {"run", "--quiet", "--relax-modules", "--bytecode", "--strict-bytecode"},
 	}
 	for _, c := range cases {

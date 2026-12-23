@@ -109,7 +109,7 @@ func TestVerifyM0_PartialCalleeNoGlobalAxiom(t *testing.T) {
 	m0Verify(t, "m0_partial_vacuity", map[string]string{"wrong": "counterexample", "partial": "inconclusive"})
 	bin := buildAilang(t)
 	file := "cmd/ailang/testdata/verify_preflight/m0_partial_vacuity.ail"
-	for _, flags := range [][]string{nil, {"--bytecode", "--strict-bytecode"}} {
+	for _, flags := range [][]string{{"--evaluator"}, {"--bytecode", "--strict-bytecode"}} {
 		args := append([]string{"run"}, flags...)
 		args = append(args, "--entry", "main", file)
 		out, errout, code := runAilangBin(t, bin, args...)

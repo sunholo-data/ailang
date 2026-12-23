@@ -3,7 +3,7 @@
 
 // bench_bytecode_examples.go: wall-clock speedup comparison for the
 // runnable corpus. For each parity-clean example, runs both
-// `ailang run` and `ailang run --bytecode` N times, takes the
+// `ailang run --evaluator` and `ailang run --bytecode` N times, takes the
 // best-of-N wall clock, and reports a speedup ratio.
 //
 // Caveat: process startup (~50-100ms on darwin/arm64) dominates short
@@ -172,6 +172,9 @@ func bestOfN(bin, file string, caps []string, entry string, bytecodeMode bool, i
 
 func runOnce(bin, file string, caps []string, entry string, bytecodeMode bool, timeout time.Duration) time.Duration {
 	args := []string{"run"}
+	if !bytecodeMode {
+		args = append(args, "--evaluator")
+	}
 	if bytecodeMode {
 		args = append(args, "--bytecode")
 	}

@@ -236,11 +236,11 @@ func (fc *funcCompiler) isValueDecl(key string) bool {
 
 // compileTopLevelRef materialises a reference to a top-level binding, used
 // as a value, into a fresh register. A function becomes a closure. A value
-// binding (`let base = 40 + 1`) is CALLED, so the reference yields its value
+// binding (`let base = 40 + 1`) is LOADED, so the reference yields its value
 // and not the nullary function that computes it: reading it as a closure was
 // G3 (`arith ADD: type mismatch Closure vs Int`). Module-level bindings carry
-// no effects, so evaluating the initialiser per reference gives the
-// evaluator's value, at the cost of recomputing it.
+// no effects, so the VM computes the initialiser once and keeps the value, as
+// the evaluator does.
 func (fc *funcCompiler) compileTopLevelRef(key string) (uint8, error) {
 	dst, err := fc.regs.allocTemp()
 	if err != nil {
@@ -250,11 +250,11 @@ func (fc *funcCompiler) compileTopLevelRef(key string) (uint8, error) {
 	if err != nil {
 		return 0, err
 	}
-	fc.emit(bytecode.EncodeABx(bytecode.OpClosure, dst, nestedIdx))
+	op := bytecode.OpClosure
 	if fc.isValueDecl(key) {
-		// CALL A=dst, B=0 args, C=1 result: the result replaces the callee.
-		fc.emit(bytecode.EncodeABC(bytecode.OpCall, dst, 0, 1))
+		op = bytecode.OpLoadValue
 	}
+	fc.emit(bytecode.EncodeABx(op, dst, nestedIdx))
 	return dst, nil
 }
 

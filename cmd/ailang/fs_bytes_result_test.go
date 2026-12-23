@@ -20,7 +20,7 @@ func TestFSBytesResultBothEngines(t *testing.T) {
 		name  string
 		extra []string
 	}{
-		{"evaluator", nil},
+		{"evaluator", []string{"--evaluator"}},
 		{"bytecode", []string{"--bytecode"}},
 	} {
 		t.Run(backend.name, func(t *testing.T) {

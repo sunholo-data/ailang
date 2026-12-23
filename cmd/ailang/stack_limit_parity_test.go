@@ -43,6 +43,8 @@ func TestStackLimitPureParity(t *testing.T) {
 				}
 				if bytecode {
 					args = append(args, "--bytecode", "--strict-bytecode")
+				} else {
+					args = append(args, "--evaluator")
 				}
 				out, stderr, code := runWithStdin(t, bin, "", append(args, src)...)
 				if tc.wantError != "" {
@@ -112,6 +114,8 @@ func assertStackLimitIOParity(t *testing.T, module, source, stdin, want string) 
 			args := []string{"run", "--relax-modules", "--verbose", "--caps", "IO", "--entry", "main"}
 			if bytecode {
 				args = append(args, "--bytecode")
+			} else {
+				args = append(args, "--evaluator")
 			}
 			out, stderr, code := runWithStdin(t, bin, stdin, append(args, src)...)
 			// Normalize native line endings for Windows CLI runs.

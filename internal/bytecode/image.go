@@ -320,6 +320,17 @@ func (img *BytecodeImage) validateInstruction(p *FuncPrototype, protoIdx, ip int
 			return err
 		}
 		return checkReg(inst.B(), "lhs") // C is a constant, not a register
+	case OpLoadValue:
+		if err := checkReg(inst.A(), "dest"); err != nil {
+			return err
+		}
+		if err := checkProto(inst.Bx()); err != nil {
+			return err
+		}
+		if value := img.Prototypes[p.NestedProtos[inst.Bx()]]; value.NumParams != 0 || value.NumCaptures != 0 {
+			return fmt.Errorf("bytecode: %s: %s is not a value binding (%d params, %d captures)", loc(), value.Name, value.NumParams, value.NumCaptures)
+		}
+		return nil
 	case OpCallDirect, OpTailCallDirect:
 		if high := uint16(inst.A()) + uint16(inst.B()); high >= uint16(p.NumRegs) {
 			return fmt.Errorf("bytecode: %s: call args overflow registers (high=%d, NumRegs=%d)", loc(), high, p.NumRegs)

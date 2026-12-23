@@ -87,7 +87,7 @@ ailang run --verify-contracts --caps IO --entry main file.ail # Runtime assertio
 ```
 
 :::note Runtime vs Static Verification
-`ailang run` does **not** check contracts unless `--verify-contracts` is passed (evaluator only; combining `--verify-contracts` with `--bytecode` exits `2` with `CTR004`). Static `VERIFIED` proves `ensures` whenever `requires` holds; validate inputs crossing from unverified callers explicitly.
+`ailang run` does **not** check contracts unless `--verify-contracts` is passed (the run then uses the evaluator; combining `--verify-contracts` with `--bytecode` exits `2` with `CTR004`). Static `VERIFIED` proves `ensures` whenever `requires` holds; validate inputs crossing from unverified callers explicitly.
 :::
 
 ## Reading Verification Evidence & Numeric Model

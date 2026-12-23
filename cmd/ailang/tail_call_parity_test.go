@@ -43,7 +43,7 @@ func TestTailCallParityWithVM(t *testing.T) {
 	const n = "200000"
 	want := map[string]string{"ifShape": n, "matchShape": n, "letShape": n, "mutualShape": "true"}
 	for entry, w := range want {
-		interp, ierr, icode := runWithStdin(t, bin, "", "run", "--quiet", "--entry", entry, "--args-json", n, src)
+		interp, ierr, icode := runWithStdin(t, bin, "", "run", "--evaluator", "--quiet", "--entry", entry, "--args-json", n, src)
 		vm, verr, vcode := runWithStdin(t, bin, "", "run", "--quiet", "--bytecode", "--strict-bytecode", "--entry", entry, "--args-json", n, src)
 		if icode != 0 || vcode != 0 {
 			t.Errorf("%s: exit interp=%d vm=%d\ninterp: %s\nvm: %s", entry, icode, vcode, ierr, verr)

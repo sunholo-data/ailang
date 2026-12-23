@@ -320,7 +320,7 @@ func makeOkImagePayloadResult(raw string) eval.Value {
 			"mime_type": &eval.StringValue{Value: payload.MimeType},
 		},
 	}
-	return &eval.TaggedValue{CtorName: "Ok", Fields: []eval.Value{rec}}
+	return &eval.TaggedValue{ModulePath: "std/result", TypeName: "Result", CtorName: "Ok", Fields: []eval.Value{rec}}
 }
 
 // aiCallImageBase64Result implements

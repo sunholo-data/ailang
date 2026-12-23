@@ -83,7 +83,8 @@ func memprobeSetup(t *testing.T) (bin, dir string) {
 func TestMemprobeDeepTraceIsBoundedOnConsRecursion(t *testing.T) {
 	bin, dir := memprobeSetup(t)
 	base := []string{"AILANG_RELAX_MODULES=1", "AILANG_NO_TRACE=1", "GOGC=100"}
-	untraced, out := peakRSS(t, dir, base, bin, "run", "--entry", "main", "--caps", "IO", "cons.ail")
+	// The deep tier runs on the evaluator, so its baseline must too.
+	untraced, out := peakRSS(t, dir, base, bin, "run", "--evaluator", "--entry", "main", "--caps", "IO", "cons.ail")
 	if !strings.Contains(out, "done") {
 		t.Fatalf("untraced run did not finish: %s", out)
 	}

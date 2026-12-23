@@ -73,7 +73,7 @@ func TestObserveAndDepartures(t *testing.T) {
 }
 
 func TestNoNetworkAndNoKeys(t *testing.T) {
-	for _, c := range []string{"Net", "AI", "Stream"} {
+	for _, c := range []string{"Net", "Stream"} {
 		if strings.Contains(","+grantedCaps+",", ","+c+",") {
 			t.Errorf("the gate grants %s", c)
 		}

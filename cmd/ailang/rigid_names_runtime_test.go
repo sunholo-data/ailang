@@ -30,7 +30,7 @@ func TestRigidNames_OneDeclarationsDefaultingStaysItsOwn(t *testing.T) {
 	if err := os.WriteFile(file, []byte(rigidNamesSrc), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	for _, engine := range [][]string{nil, {"--strict-bytecode"}} {
+	for _, engine := range [][]string{{"--evaluator"}, {"--strict-bytecode"}} {
 		args := append([]string{"run", "--quiet"}, engine...)
 		args = append(args, "--caps", "IO", "--entry", "main", file)
 		out, stderr, code := runAilangBin(t, bin, args...)
@@ -69,7 +69,7 @@ export func main() -> () ! {IO} {
 	if err := os.WriteFile(file, []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	for _, engine := range [][]string{nil, {"--strict-bytecode"}} {
+	for _, engine := range [][]string{{"--evaluator"}, {"--strict-bytecode"}} {
 		args := append([]string{"run", "--quiet"}, engine...)
 		args = append(args, "--caps", "IO", "--entry", "main", file)
 		out, stderr, code := runAilangBin(t, bin, args...)

@@ -61,7 +61,7 @@ func TestExternFuncRejectedOnEveryPath(t *testing.T) {
 		t.Run(c.entry, func(t *testing.T) {
 			for _, args := range [][]string{
 				{"check", c.entry},
-				{"run", "--quiet", "--caps", "IO", c.entry},
+				{"run", "--evaluator", "--quiet", "--caps", "IO", c.entry},
 				{"run", "--quiet", "--caps", "IO", "--bytecode", c.entry},
 				{"run", "--quiet", "--caps", "IO", "--strict-bytecode", c.entry},
 				{"test", c.entry},
@@ -103,7 +103,7 @@ func TestExternRejectionNegativeControls(t *testing.T) {
 	write("ok.ail", "module ok\nimport std/string (trim)\nexport func hostAdd(x: int, y: int) -> int = x + y\n"+
 		"export func main() -> () ! {IO} = println(\"${show(hostAdd(1, 2))}${trim(\" a \")}\")\n")
 	write("ident.ail", "module ident\nexport func main() -> () ! {IO} {\n  let extern = 1;\n  println(show(extern))\n}\n")
-	for _, flags := range [][]string{nil, {"--bytecode"}, {"--strict-bytecode"}} {
+	for _, flags := range [][]string{{"--evaluator"}, {"--bytecode"}, {"--strict-bytecode"}} {
 		args := append(append([]string{"run", "--quiet", "--caps", "IO"}, flags...), "ok.ail")
 		stdout, stderr, code := testutil.RunBounded(t, dir, 90*time.Second, bin, args...)
 		if code != 0 || strings.TrimSpace(stdout) != "3a" {

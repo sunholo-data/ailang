@@ -64,6 +64,8 @@ offline-cli = { module = "cli", caps = "IO,Env,AI", run_flags = ["--ai", "z-ai/g
 					}
 					if onVM {
 						args = append(args, "--bytecode")
+					} else {
+						args = append(args, "--evaluator")
 					}
 					args = append(args, filepath.Join(dir, "cli.ail"), "--", mode)
 					res := runCLIIn(t, bin, t.TempDir(), dir, args...)

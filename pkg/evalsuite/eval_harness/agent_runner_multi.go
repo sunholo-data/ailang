@@ -412,6 +412,7 @@ func RunAgentBenchmarkWithExecutor(spec *BenchmarkSpec, config MultiExecutorConf
 		Stdout:        validation.Stdout,
 		Stderr:        validation.Stderr,
 		Hidden:        validation.Hidden,
+		Engine:        validation.Engine,
 		Browser:       browserManifest,
 
 		// M-EVAL-COST-AND-SPEED-BUDGETS (v0.15.1): propagate speed/cost metrics

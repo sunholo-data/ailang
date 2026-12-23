@@ -48,6 +48,11 @@ const (
 type NamedType struct {
 	Name    string // Type name (e.g., "Color", "Position")
 	Pointer bool   // Whether to use pointer semantics (true for ADTs)
+
+	// Args are the type arguments of an applied type (`Option[Color]`), known
+	// only when projected from an inferred type. The VM/evaluator bridge check
+	// reads them; nothing is specialised on them.
+	Args []ResolvedType
 }
 
 func (NamedType) resolvedType() {}
@@ -57,6 +62,15 @@ func (n NamedType) GoString() string {
 	}
 	return n.Name
 }
+
+// StructType is a record type without a name, by the types of its fields. It
+// appears only in NamedType.Args; anywhere else such a record is an InterfaceType.
+type StructType struct {
+	Fields []ResolvedType // in field-name order
+}
+
+func (StructType) resolvedType()      {}
+func (s StructType) GoString() string { return "struct" }
 
 // SliceType represents a list/array as a Go slice.
 type SliceType struct {

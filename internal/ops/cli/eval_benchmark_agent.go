@@ -311,6 +311,7 @@ func runSingleBenchmarkAgent(ctx context.Context, benchSpan trace.Span, spec *ev
 		RuntimeOk:  result.RuntimeOk,
 		StdoutOk:   result.StdoutOk,
 		DurationMs: int64(result.DurationMS),
+		Engine:     result.Engine,
 		// M-EVAL-HIDDEN-TESTS: held-out test verdict (absent when the benchmark has none).
 		HiddenTotal:     len(spec.HiddenTests),
 		HiddenPassed:    result.Hidden.Passed,

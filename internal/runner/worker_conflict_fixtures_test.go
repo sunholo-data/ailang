@@ -69,6 +69,7 @@ master,slave=pty.openpty()
 fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack("HHHH",24,80,0,0))
 before=termios.tcgetattr(slave)
 command=[binary,'run','--stdlib-path',os.path.join(root,'std'),'--quiet','--caps','IO']
+if backend=='eval': command+=['--evaluator']
 if backend=='strict': command+=['--bytecode','--strict-bytecode']
 command+=[os.path.join('examples','runnable','terminal_keys.ail')]
 process=subprocess.Popen(command,cwd=root,stdin=slave,stdout=slave,stderr=subprocess.PIPE)

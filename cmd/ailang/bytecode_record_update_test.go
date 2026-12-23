@@ -47,7 +47,7 @@ export pure func main() -> [int] = step(mkState())
 
 	var outs []string
 	for _, args := range [][]string{
-		{"run", "--relax-modules", "--quiet", "--entry", "main", src},
+		{"run", "--evaluator", "--relax-modules", "--quiet", "--entry", "main", src},
 		{"run", "--relax-modules", "--quiet", "--bytecode", "--strict-bytecode", "--entry", "main", src},
 	} {
 		out, stderr, code := runWithStdin(t, bin, "", args...)

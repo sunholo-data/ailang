@@ -50,6 +50,8 @@ export pure func main(xs: [int]) -> bool {
 			args := []string{"run", "--stdlib-path", filepath.Join(root, "std"), "--args-file", argfile}
 			if vm {
 				args = append(args, "--strict-bytecode")
+			} else {
+				args = append(args, "--evaluator")
 			}
 			args = append(args, probe)
 			out, stderr, rc := runAilangBin(t, bin, args...)

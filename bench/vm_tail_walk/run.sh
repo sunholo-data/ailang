@@ -38,7 +38,7 @@ def execute(module, n, flags):
 for module in ("walk", "foldl", "build"):
     call(["check", f"bench/vm_tail_walk/{module}.ail"])
     for n in (0, 1, 2):
-        baseline, _ = execute(module, n, [])
+        baseline, _ = execute(module, n, ["--evaluator"])
         vm, _ = execute(module, n, ["--bytecode"])
         assert vm == baseline
     execute(module, 2, ["--strict-bytecode"])
@@ -46,7 +46,7 @@ for module in ("walk", "foldl", "build"):
     for n in sizes:
         samples = {}
         baseline = None
-        for engine, flags in (("interpreter", []), ("vm", ["--bytecode"])):
+        for engine, flags in (("interpreter", ["--evaluator"]), ("vm", ["--bytecode"])):
             samples[engine] = []
             for _ in range(runs):
                 output, elapsed = execute(module, n, flags)

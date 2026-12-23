@@ -159,7 +159,7 @@ func TestRunBytecodeReportsEvalOnlyBeforeDispatch(t *testing.T) {
 	}
 
 	// Non-strict: same stdout as the evaluator, plus a stderr warning.
-	evOut, evErr, evCode := run()
+	evOut, evErr, evCode := run("--evaluator")
 	bcOut, bcErr, bcCode := run("--bytecode")
 	if evCode != 0 || bcCode != 0 || evOut != bcOut {
 		t.Fatalf("evaluator vs --bytecode: exit %d/%d\nstdout:\n%s---\n%s\nstderr:\n%s\n%s", evCode, bcCode, evOut, bcOut, evErr, bcErr)

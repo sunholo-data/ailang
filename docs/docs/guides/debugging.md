@@ -85,7 +85,7 @@ ailang run --release --caps IO --entry main app.ail          # zero-cost erase i
 | `standard` (default) | Yes | No | ~105 MB vs 2,478 MB on 400-iter list loops |
 | `deep` | Yes | Yes (bounded to 1 KB/value) | ~2–6× overhead; use `AILANG_TRACE_VALUES=off` when secrets/PII must never enter traces |
 
-IFC-labelled values (`string<secret>`, `secret()`) redact automatically to `<redacted:secret>` across modules at all tiers (`AILANG_TRACE_VALUES=off` is the stronger blanket guarantee). Note that traced labelled programs fall back from `--bytecode` to the evaluator.
+IFC-labelled values (`string<secret>`, `secret()`) redact automatically to `<redacted:secret>` across modules at all tiers (`AILANG_TRACE_VALUES=off` is the stronger blanket guarantee). Traced programs that use labelled values run on the evaluator, not the bytecode VM.
 
 </details>
 

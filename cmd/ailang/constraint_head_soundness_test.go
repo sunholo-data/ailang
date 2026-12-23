@@ -194,7 +194,7 @@ func TestConstraintOnAppliedTypeControls(t *testing.T) {
 		"[2, 4, 6]", "3.14", "20",
 	}, "\n")
 	for _, engine := range [][]string{
-		{"run", "--quiet", "--caps", "IO", file},
+		{"run", "--evaluator", "--quiet", "--caps", "IO", file},
 		{"run", "--quiet", "--caps", "IO", "--bytecode", "--strict-bytecode", file},
 	} {
 		stdout, stderr, code := runAilangBin(t, bin, engine...)
@@ -353,7 +353,7 @@ export func main() -> () ! {IO} = { println(show(inc(41))); println(show(dbl(21)
 func assertBothEngines(t *testing.T, want, file string, run func(args ...string) (string, string, int)) {
 	t.Helper()
 	for _, engine := range [][]string{
-		{"run", "--quiet", "--caps", "IO", file},
+		{"run", "--evaluator", "--quiet", "--caps", "IO", file},
 		{"run", "--quiet", "--caps", "IO", "--bytecode", "--strict-bytecode", file},
 	} {
 		stdout, stderr, code := run(engine...)

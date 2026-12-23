@@ -21,7 +21,7 @@ func TestCLI_RunStrictBytecodeAlone(t *testing.T) {
 				t.Fatal(err)
 			}
 			args := []string{"run", "--verbose", "--relax-modules", "--caps", tc.caps}
-			_, stderr, code := runCLI(t, append(append([]string{}, args...), src)...)
+			_, stderr, code := runCLI(t, append(append([]string{}, args...), "--evaluator", src)...)
 			if code != 0 {
 				t.Fatalf("evaluator failed: %s", stderr)
 			}

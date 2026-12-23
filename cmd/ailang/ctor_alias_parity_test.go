@@ -34,7 +34,7 @@ func TestCtorAliasParity1478(t *testing.T) {
 	for _, c := range cases {
 		src := filepath.Join(dir, c.file)
 		for _, mode := range [][]string{
-			{"run", "--quiet", "--entry", c.entry, src},
+			{"run", "--evaluator", "--quiet", "--entry", c.entry, src},
 			{"run", "--quiet", "--bytecode", "--strict-bytecode", "--entry", c.entry, src},
 		} {
 			out, stderr, code := runWithStdin(t, bin, "", mode...)
@@ -50,7 +50,7 @@ func TestCtorPatternUnknownIsCompileError1478(t *testing.T) {
 	src := filepath.Join("cmd", "ailang", "testdata", "ctoralias", "unknown.ail")
 	for _, args := range [][]string{
 		{"check", src},
-		{"run", "--quiet", "--entry", "unknown", src},
+		{"run", "--evaluator", "--quiet", "--entry", "unknown", src},
 		{"run", "--quiet", "--bytecode", "--strict-bytecode", "--entry", "unknown", src},
 	} {
 		out, stderr, code := runWithStdin(t, bin, "", args...)

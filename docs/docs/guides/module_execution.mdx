@@ -23,7 +23,7 @@ flowchart LR
     B --> C["Elaborate Core ANF"]
     C --> D["Load Imports & iface"]
     D --> E["Resolve --entry"]
-    E --> F["Execute (Eval or --bytecode VM)"]
+    E --> F["Execute (bytecode VM, or --evaluator)"]
 ```
 
 ## Quick Start
@@ -101,7 +101,7 @@ export func main() -> () ! {IO} {
 | `ailang inspect --json <path>` | Machine-readable interface JSON for a file or directory |
 | `ailang run --caps IO,FS --entry fn file.ail` | Grant runtime capabilities matching declared `! {Effects}` |
 | `ailang run --args-json '{"k":1}' file.ail` | Pass JSON payload to 1-arg entrypoint |
-| `ailang run --bytecode file.ail` | Execute on the bytecode VM (`--strict-bytecode` fails on evaluator fallback) |
+| `ailang run --evaluator file.ail` | Execute on the reference evaluator instead of the bytecode VM (`--strict-bytecode` refuses any evaluator fallback) |
 | `ailang run --no-print file.ail` | Suppress automatic printing of non-unit return value |
 
 <details>

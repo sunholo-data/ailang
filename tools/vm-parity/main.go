@@ -8,7 +8,7 @@
 // must run on the VM from start to end, and an exception that no longer holds
 // must be removed.
 //
-// No network and no keys: Net, AI and Stream are never granted, and API keys
+// No network and no keys: Net and Stream are never granted, AI is a stub, and API keys
 // are taken out of the environment.
 //
 //	go run ./tools/vm-parity --bin bin/ailang            # the gate
@@ -357,14 +357,15 @@ func firstDifference(a, b string) string {
 	return "no line"
 }
 
-// grantedCaps leaves out Net, AI and Stream on purpose.
-const grantedCaps = "IO,FS,Clock,Rand,Env,Debug,Process,SharedMem,SharedIndex,Trace"
+// grantedCaps leaves out Net and Stream on purpose. AI is answered by --ai-stub,
+// which makes no request.
+const grantedCaps = "AI,IO,FS,Clock,Rand,Env,Debug,Process,SharedMem,SharedIndex,Trace"
 
 func runOn(bin, file, entry, engine string, timeout time.Duration) Run {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	// #nosec G204 -- the binary under test and repository files
-	cmd := exec.CommandContext(ctx, bin, "run", engine, "--verbose", "--relax-modules", "--caps", grantedCaps, "--entry", entry, file)
+	cmd := exec.CommandContext(ctx, bin, "run", engine, "--verbose", "--relax-modules", "--ai-stub", "--caps", grantedCaps, "--entry", entry, file)
 	cmd.Env = withoutCredentials(os.Environ())
 	cmd.WaitDelay = 5 * time.Second
 	var stdout, stderr bytes.Buffer

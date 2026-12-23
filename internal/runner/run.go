@@ -344,8 +344,7 @@ func Run(ctx context.Context, opts Options) (status int) {
 		return 1
 	} else {
 		// Non-module mode - print result if evaluated by pipeline (ModeEval).
-		// Only the evaluator runs such a script, so a request for the VM by
-		// name is refused or answered with the usual fallback line.
+		// Only the evaluator can, so a request for the VM is refused or warned.
 		const why = "a file without a module line runs on the evaluator"
 		if opts.StrictBytecode {
 			fmt.Fprintf(os.Stderr, "%s: --strict-bytecode: %s; add a module line and an exported main\n", red("Error"), why)
@@ -354,6 +353,7 @@ func Run(ctx context.Context, opts Options) (status int) {
 		if opts.BytecodeMode {
 			fmt.Fprint(os.Stderr, fallbackWarning(why))
 		}
+		reportEngine(EngineEvaluator)
 		PrintNonModuleResult(result.Value, opts.Print, opts.NoPrint)
 	}
 

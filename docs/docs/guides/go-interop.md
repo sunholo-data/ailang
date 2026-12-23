@@ -5,23 +5,23 @@ reviewBy: 2027-02-26
 
 # Go Interop Guide
 
-Integrate AILANG code with Go applications either via a child process running on the bytecode VM (`ailang run --bytecode`) or by embedding `internal/embed` inside the `ailang` Go module.
+Integrate AILANG code with Go applications either via a child process running on the bytecode VM (`ailang run`) or by embedding `internal/embed` inside the `ailang` Go module.
 
-> **The Go emitter (`ailang compile --emit-go`) has been removed.** Use `ailang run --bytecode` (`--strict-bytecode` in CI) for external Go hosts, or `internal/embed` inside this repository.
+> **The Go emitter (`ailang compile --emit-go`) has been removed.** Use `ailang run` (`--strict-bytecode` in CI) for external Go hosts, or `internal/embed` inside this repository.
 
 ## Integration Options
 
 | Approach | Use Case | Engine | Scope |
 |---|---|---|---|
-| **Child process (`ailang run --bytecode`)** | Simulations, game logic, external Go repos | Bytecode VM | Any host language |
+| **Child process (`ailang run`)** | Simulations, game logic, external Go repos | Bytecode VM | Any host language |
 | **Runtime Embedding (`internal/embed`)** | Transforms, config DSLs, scripting | Reference evaluator (cached) | Inside `ailang` module only |
 
-## Child process (`ailang run --bytecode`)
+## Child process (`ailang run`)
 
 Start the AILANG program as a child process and exchange newline-delimited JSON over stdin/stdout:
 
 ```bash
-ailang run --quiet --bytecode --package-dir sim --caps IO --entry main sim/ship.ail
+ailang run --quiet --package-dir sim --caps IO --entry main sim/ship.ail
 ```
 
 Pass `--strict-bytecode` in CI so any construct unsupported by the VM fails rather than falling back to the evaluator.

@@ -83,7 +83,7 @@ func TestCLI_RunBytecode_MatchLoweringParity(t *testing.T) {
 			t.Parallel()
 			base := []string{"--quiet", "--relax-modules", "--entry", row.entry}
 
-			evalOut, evalErr, evalExit := runCLI(t, append(append([]string{"run"}, base...), src)...)
+			evalOut, evalErr, evalExit := runCLI(t, append(append([]string{"run", "--evaluator"}, base...), src)...)
 			if evalExit != 0 || strings.TrimSpace(evalOut) != row.want {
 				t.Fatalf("evaluator: exit %d, got %q, want %q\nstderr=%s", evalExit, strings.TrimSpace(evalOut), row.want, evalErr)
 			}

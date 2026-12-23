@@ -236,14 +236,18 @@ func embedErrorRecordType(T *types.Builder) types.Type {
 
 func makeOkFloatsResult(floats []float64) eval.Value {
 	return &eval.TaggedValue{
-		CtorName: "Ok",
-		Fields:   []eval.Value{floatSliceToListValue(floats)},
+		ModulePath: "std/result",
+		TypeName:   "Result",
+		CtorName:   "Ok",
+		Fields:     []eval.Value{floatSliceToListValue(floats)},
 	}
 }
 
 func makeEmbedErrResult(e *ai.AIError) eval.Value {
 	return &eval.TaggedValue{
-		CtorName: "Err",
+		ModulePath: "std/result",
+		TypeName:   "Result",
+		CtorName:   "Err",
 		Fields: []eval.Value{&eval.RecordValue{
 			Fields: map[string]eval.Value{
 				"code":      &eval.StringValue{Value: e.Code},

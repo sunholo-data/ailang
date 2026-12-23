@@ -44,6 +44,42 @@ export func main() -> () ! {IO} = {
 	}
 }
 
+// The VM keeps a module-level value after its first read, so everything derived
+// from it must leave it as it was, including on a second read.
+func TestModuleLevelValueIsShared(t *testing.T) {
+	source := `module shared_values
+import std/io (println)
+import std/array as A
+import std/map as M
+
+type Box = { n: int, xs: [int] }
+
+let arr = A.make(3, 7)
+let table = M.fromList([(1, "a")])
+let xs = [1, 2]
+let box = { n: 1, xs: xs }
+
+func round(k: int) -> () ! {IO} = {
+  println(show((A.set(arr, 0, k), arr)));
+  println(show((M.size(M.insert(table, k, "b")), M.size(table))));
+  println(show((k :: xs, xs ++ [k], xs)));
+  println(show(({ box | n: k }, box)))
+}
+
+export func main() -> () ! {IO} = { round(8); round(9) }
+`
+	file := filepath.Join(t.TempDir(), "shared_values.ail")
+	want := runOnEngine(t, file, source, "eval")
+	if !strings.Contains(want, "([9, 1, 2], [1, 2, 9], [1, 2])") {
+		t.Fatalf("evaluator output is not what this test is about:\n%s", want)
+	}
+	for _, engine := range allEngines {
+		if got := runOnEngine(t, file, source, engine); got != want {
+			t.Errorf("%s:\n%s\nwant:\n%s", engine, got, want)
+		}
+	}
+}
+
 // M-VM-COVERAGE G4 safety net (design doc V14): native `main` prints, then
 // passes a user ADT to an evaluator-only function. The bridge cannot carry
 // the ADT, and the failure used to arrive after "start" had been printed, so
@@ -89,5 +125,41 @@ export func main() -> () ! {IO} {
 	}
 	if out.Len() != 0 {
 		t.Fatalf("strict: %q was printed before the refusal; it must refuse before any effect", out.String())
+	}
+}
+
+// A user type inside an Option or Result from an evaluator-only function
+// cannot cross either. The check used to look at "Option" alone, so the
+// program printed "start" and then failed on the VM only.
+func TestUserTypeInsideOptionFallsBackBeforeEffects(t *testing.T) {
+	const decls = `
+import std/io (println)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/list (takeFlatMap)
+
+type Color = Red | Green(int)
+type Pixel = { c: Color, n: int }
+
+func n1(n: int) -> int = match takeFlatMap(1, \x. [x], [n]) { x :: _ => x, [] => 0 }
+`
+	cases := map[string]struct{ body, want string }{
+		"option": {`func pick(n: int) -> Option[Color] { let _ = takeFlatMap(1, \x. [x], [n]); Some(Green(n)) }
+export func main() -> () ! {IO} = { println("start"); println(match pick(5) { Some(Green(k)) => show(k), _ => "none" }) }`, "start\n5\n"},
+		"result": {`func pick(n: int) -> Result[Color, string] { let _ = takeFlatMap(1, \x. [x], [n]); Ok(Red) }
+export func main() -> () ! {IO} = { println("start"); println(match pick(5) { Ok(Red) => "red", _ => "other" }) }`, "start\nred\n"},
+		"record": {`func pick(n: int) -> Option[Pixel] { let _ = takeFlatMap(1, \x. [x], [n]); Some({ c: Red, n: n }) }
+export func main() -> () ! {IO} = { println("start"); println(match pick(5) { Some(p) => show(p.n), None => "none" }) }`, "start\n5\n"},
+		"plain option": {`func pick(n: int) -> Option[int] { let _ = takeFlatMap(1, \x. [x], [n]); Some(n) }
+export func main() -> () ! {IO} = { println("start"); println(match pick(5) { Some(k) => show(k), None => "none" }) }`, "start\n5\n"},
+	}
+	for name, tc := range cases {
+		mod := "opt_" + strings.ReplaceAll(name, " ", "_")
+		file := filepath.Join(t.TempDir(), mod+".ail")
+		for _, engine := range []string{"eval", "bytecode"} {
+			if got := runOnEngine(t, file, "module "+mod+"\n"+decls+tc.body+"\n", engine); got != tc.want {
+				t.Errorf("%s on %s: stdout = %q, want %q", name, engine, got, tc.want)
+			}
+		}
 	}
 }

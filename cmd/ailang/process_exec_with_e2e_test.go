@@ -61,7 +61,7 @@ export func main() -> () ! {IO, Process} {
 	progSrc = strings.ReplaceAll(progSrc, "`"+subReal+"`", `"`+subReal+`"`)
 	prog := writeAil(t, dir, "exec_with_parity.ail", progSrc)
 
-	evalOut, evalErr, evalCode := runAilangBin(t, bin, "run", "--quiet", "--caps", "IO,Process", prog)
+	evalOut, evalErr, evalCode := runAilangBin(t, bin, "run", "--evaluator", "--quiet", "--caps", "IO,Process", prog)
 	if evalCode != 0 {
 		t.Fatalf("evaluator run failed (exit %d): stdout=%q stderr=%q", evalCode, evalOut, evalErr)
 	}

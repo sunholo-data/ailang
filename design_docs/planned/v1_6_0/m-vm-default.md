@@ -103,8 +103,8 @@ Models repair programs from these messages, so gap 2 can lower eval scores even 
 
 ### Design Freeze
 
-- [ ] **F1.** Recommended: yes, once Phases 1 and 2 are green.
-- [ ] **F2.** Recommended: let evals move, and record the engine on each row. Pass rates should not
+- [x] **F1.** Approved by Mark, 2026-12-23: "if it works well yes it should be default". Recommended: yes, once Phases 1 and 2 are green.
+- [x] **F2.** Approved by Mark, 2026-12-23: "yes switch evals". Recommended: let evals move, and record the engine on each row. Pass rates should not
       move: the 939 replayed programs matched. Only time-limited benchmarks can, and only for the
       better. Pinning evals to the evaluator would mean testing an engine users no longer get.
 
@@ -163,8 +163,13 @@ tar, zip and HTML can keep crossing; they are correct today and do little work p
       output, exit code and error text, and runs in CI. No network and no keys.
 - [x] **Phase 2: close the gaps.** Shared error text, engine choice, eight built-ins. The default
       has not changed (`defaultToVM` in `internal/runner/engine.go`).
-- [ ] **Phase 3: switch.** Change the default, add `engine` to eval rows, record the baseline
-      boundary, update the docs and the teaching prompt if it names `--bytecode`.
+- [x] **Phase 3: switch.** (2026-12-23) Change the default, add `engine` to eval rows, record the baseline
+      boundary, update the docs and the teaching prompt if it names `--bytecode`. (It does not.) The
+      boundary is recorded in `docs/docs/guides/benchmarking.md`. Three gaps turned up on the way. The VM
+      recomputed a module-level `let` on every read. It now computes it once (`LOAD_VALUE`).
+      `make verify-examples` then found two crashes the gate had missed, because the gate never
+      granted `AI`: host values without a type, and user types inside `Option` or `Result`. Both are
+      fixed, and the gate now runs AI programs against the stub.
 - [ ] **Phase 4: soak.** One release. Undo it if any program outside the gate gives a different result.
 - [ ] **Phase 5: `ailang test`.** It also runs on the evaluator. Until it moves, tests and runs use
       different engines, so this should follow in the next release.
@@ -206,8 +211,8 @@ tar, zip and HTML can keep crossing; they are correct today and do little work p
 - [x] A program or a single function that leaves the VM fails the gate: TST-VMDEF-06
 - [x] Both engines stop at the same depth: TST-VMDEF-07
 - [x] Deep traces, contracts, budgets and recorded traces give what they give today: TST-VMDEF-03
-- [ ] The median small example starts no more than 2 ms slower: TST-VMDEF-04
-- [ ] Eval rows name their engine: TST-VMDEF-05
+- [x] The median small example starts no more than 2 ms slower: TST-VMDEF-04
+- [x] Eval rows name their engine: TST-VMDEF-05
 
 ## Testing Strategy
 

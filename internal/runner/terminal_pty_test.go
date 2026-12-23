@@ -32,9 +32,6 @@ func TestTerminalCLIPTYLifecycle(t *testing.T) {
 			if (backend == "host") != (scenario == "panic") {
 				continue
 			}
-			if backend == "strict" && scenario == "budget" {
-				continue
-			} // VM explicitly rejects annotated budget frames.
 			t.Run(backend+"/"+scenario, func(t *testing.T) {
 				if output, err := runCLIProbe(t, terminalPTYBudget, nil, python, "-c", terminalPTYHarness, binary, root, backend, scenario, os.Args[0]); err != nil {
 					t.Fatalf("PTY: %v\n%s", err, output)
@@ -67,6 +64,7 @@ with tempfile.TemporaryDirectory() as work:
  fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
  before = termios.tcgetattr(slave)
  command = [binary, 'run', '--stdlib-path', os.path.join(root, 'std'), '--caps', 'IO', '--entry', 'main']
+ if backend == 'eval': command += ['--evaluator']
  if backend == 'strict': command += ['--bytecode', '--strict-bytecode']
  command += [file]
  environment = dict(os.environ)

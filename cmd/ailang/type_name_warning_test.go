@@ -21,7 +21,7 @@ func TestPrimitiveAliasOperators(t *testing.T) {
 		if _, stderr, code := runWithStdin(t, bin, "", "check", src); code != 0 {
 			t.Fatalf("%s: check: exit %d\n%s", run, code, stderr)
 		}
-		for _, backend := range [][]string{{"run"}, {"run", "--strict-bytecode"}} {
+		for _, backend := range [][]string{{"run", "--evaluator"}, {"run", "--strict-bytecode"}} {
 			args := append(append([]string{}, backend...), "--caps", "IO", "--entry", "main", src)
 			stdout, stderr, code := runWithStdin(t, bin, "", args...)
 			if code != 0 || stdout != want {

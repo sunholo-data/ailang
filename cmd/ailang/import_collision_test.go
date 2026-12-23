@@ -15,7 +15,7 @@ func TestImportLocalCollisionMOD015(t *testing.T) {
 	src := filepath.Join("cmd", "ailang", "testdata", "importcollide", "q.ail")
 	modes := [][]string{
 		{"check", src},
-		{"run", "--quiet", "--caps", "IO", "--entry", "main", src},
+		{"run", "--evaluator", "--quiet", "--caps", "IO", "--entry", "main", src},
 		{"run", "--quiet", "--bytecode", "--caps", "IO", "--entry", "main", src},
 		{"test", src},
 	}

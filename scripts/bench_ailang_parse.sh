@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # bench_ailang_parse.sh — M5 acceptance benchmark.
 #
-# Compares wall-clock execution of `ailang run` (evaluator) vs
+# Compares wall-clock execution of `ailang run --evaluator` vs
 # `ailang run --bytecode` (VM) on the runnable example corpus.
 # Reports per-file and aggregate speedup.
 #
@@ -82,7 +82,7 @@ printf "%-40s %8s %8s %8s  %s\n" "$(printf '%0.s─' {1..40})" "─────�
 for f in "${FILES[@]}"; do
   base="$(basename "$f")"
 
-  eval_ms=$(best_of_n "$f")
+  eval_ms=$(best_of_n "$f" --evaluator)
   vm_ms=$(best_of_n "$f" --bytecode)
 
   note=""

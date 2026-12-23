@@ -127,6 +127,17 @@ Each run produces a JSON file in `eval_results/` with:
 }
 ```
 
+### Which engine ran the program
+
+An AILANG row carries `"engine": "vm"` or `"engine": "evaluator"`, as reported by the graded
+`ailang run`. The field is absent when the program did not compile, for other languages, and on
+every row written before **2026-12-23**, when `ailang run` moved from the evaluator to the
+[bytecode VM](/docs/guides/bytecode-vm). All of those older rows ran on the evaluator.
+
+Treat that date as a baseline boundary for `execute_ms`, `duration_ms`, timeouts and
+`resource_limit`: do not compare them across engines. Pass rates may be compared. Replaying
+1,446 model-written programs on both engines gave the same outcome for every one.
+
 ### Error Categories
 
 - **`none`**: All checks passed

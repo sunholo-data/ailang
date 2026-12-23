@@ -20,7 +20,7 @@ func TestCanonicalModuleIdentity_RunRefusesDependencyEffectBeyondRootCeiling(t *
 				code := Run(t.Context(), Options{
 					Filename: filepath.Join(app, "call_"+sp+".ail"),
 					Entry:    "main", ArgsJSON: "null", Caps: "IO,FS", Quiet: true, NoPrint: true,
-					BytecodeMode: engine != "eval", StrictBytecode: engine != "eval",
+					Evaluator: engine == "eval", BytecodeMode: engine != "eval", StrictBytecode: engine != "eval",
 				})
 				if code == 0 {
 					t.Fatalf("run exited 0; the root's [effects].max = [IO] must refuse the dependency's FS call")

@@ -50,11 +50,11 @@ func TestStdlibRenameAliases(t *testing.T) {
 	}
 	fixtures := map[string]map[string]engineRun{
 		"all": {
-			"evaluator": {[]string{"run", "--quiet", "--caps", "IO,FS,Rand", "--entry", "main", all}, 14, "eprint|"},
+			"evaluator": {[]string{"run", "--evaluator", "--quiet", "--caps", "IO,FS,Rand", "--entry", "main", all}, 14, "eprint|"},
 			"vm":        {[]string{"run", "--quiet", "--bytecode", "--caps", "IO,FS,Rand", "--entry", "main", all}, 14, "eprint|"},
 		},
 		"pure": {
-			"evaluator": {[]string{"run", "--quiet", "--caps", "IO", "--entry", "main", pure}, 10, ""},
+			"evaluator": {[]string{"run", "--evaluator", "--quiet", "--caps", "IO", "--entry", "main", pure}, 10, ""},
 			"strict-vm": {[]string{"run", "--quiet", "--bytecode", "--strict-bytecode", "--caps", "IO", "--entry", "main", pure}, 10, ""},
 		},
 	}

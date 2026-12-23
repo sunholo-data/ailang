@@ -32,8 +32,8 @@ func TestSelectEngine(t *testing.T) {
 			t.Errorf("%s with the VM as default: %+v, want %+v", tc.name, got, tc.vmDefault)
 		}
 	}
-	if defaultToVM {
-		t.Error("the default engine changed; that is Phase 3 and needs decisions F1 and F2")
+	if !defaultToVM {
+		t.Error("a plain `ailang run` no longer uses the VM (M-VM-DEFAULT, F1)")
 	}
 }
 
@@ -83,7 +83,12 @@ func TestScriptWithoutModuleNamesItsEngine(t *testing.T) {
 		{"--strict-bytecode", Options{BytecodeMode: true, StrictBytecode: true}, 1, "", "without a module line"},
 	} {
 		tc.opts.Filename, tc.opts.Entry, tc.opts.Quiet = file, "main", true
+		report := filepath.Join(t.TempDir(), "engine")
+		t.Setenv("AILANG_ENGINE_REPORT", report)
 		r := runWithDefault(t, true, tc.opts)
+		if ran, _ := os.ReadFile(report); r.code == 0 && string(ran) != EngineEvaluator {
+			t.Errorf("%s: reported engine %q", tc.name, ran)
+		}
 		if r.code != tc.code || r.out != tc.out || !strings.Contains(r.errOut, tc.errOut) || tc.errOut == "" && strings.Contains(r.errOut, "evaluator") {
 			t.Errorf("%s: %+v, want exit %d, output %q, stderr with %q", tc.name, r, tc.code, tc.out, tc.errOut)
 		}
@@ -138,10 +143,15 @@ func TestEngineOfProgram(t *testing.T) {
 		{name: "deep trace", entry: "plain", caps: "IO", tier: "deep", engine: "evaluator", reason: "deep trace tier"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			report := filepath.Join(t.TempDir(), "engine")
+			t.Setenv("AILANG_ENGINE_REPORT", report)
 			r := runWithDefault(t, true, Options{Filename: file, Entry: tc.entry, Caps: tc.caps, TraceTier: tc.tier, EmitTrace: "jsonl", Quiet: !tc.verbose})
 			m := traceEngine.FindStringSubmatch(r.out)
 			if r.code != 0 || m == nil || m[1] != tc.engine || !strings.Contains(m[2], tc.reason) {
 				t.Fatalf("rc=%d engine=%v, want %s (%s)\nstdout=%s\nstderr=%s", r.code, m, tc.engine, tc.reason, r.out, r.errOut)
+			}
+			if ran, _ := os.ReadFile(report); string(ran) != tc.engine {
+				t.Errorf("reported engine %q, want %q", ran, tc.engine)
 			}
 			warned := strings.Contains(r.errOut, "evaluator")
 			if tc.stderr == "" && warned || !strings.Contains(r.errOut, tc.stderr) {

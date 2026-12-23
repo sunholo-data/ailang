@@ -61,6 +61,8 @@ func runRowGuardCases(t *testing.T, cases map[string]string) {
 				args := []string{"run", "--quiet", "--caps", "AI,IO", "--ai-stub", "--entry", "main"}
 				if bytecode {
 					args = append(args, "--bytecode")
+				} else {
+					args = append(args, "--evaluator")
 				}
 				stdout, stderr, code := runAilangBin(t, bin, append(args, file)...)
 				if code == 0 || !strings.Contains(stderr, "IO") {
@@ -102,6 +104,8 @@ export func main() -> () ! {AI, IO} {
 		args := []string{"run", "--quiet", "--caps", "AI,IO", "--ai-stub", "--entry", "main"}
 		if bytecode {
 			args = append(args, "--bytecode")
+		} else {
+			args = append(args, "--evaluator")
 		}
 		stdout, stderr, code := runAilangBin(t, bin, append(args, file)...)
 		if code != 0 || strings.TrimSpace(stdout) != "declared IO\npure AI callbacks" {

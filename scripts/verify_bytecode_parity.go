@@ -3,7 +3,7 @@
 
 // verify_bytecode_parity.go is the M-BYTECODE-2D M6 acceptance harness: it
 // runs every file in examples/runnable/ under both the tree-walking evaluator
-// (the existing `ailang run`) and the bytecode VM path (`ailang run
+// (`ailang run --evaluator`) and the bytecode VM path (`ailang run
 // --bytecode`) and reports per-file parity (exit code + stdout byte-equal).
 //
 // The evaluator is treated as ground truth. Any divergence is categorized:
@@ -235,6 +235,9 @@ func verifyOne(bin, file string, timeout time.Duration) Result {
 // stderr status lines out of the comparison.
 func runOne(bin, file string, caps []string, entry string, bytecodeMode bool, timeout time.Duration) (stdout, stderr string, exit int) {
 	args := []string{"run"}
+	if !bytecodeMode {
+		args = append(args, "--evaluator")
+	}
 	if bytecodeMode {
 		args = append(args, "--bytecode")
 		if strictVM {

@@ -205,7 +205,7 @@ func Compile(prog *stmt.Program) (*bytecode.BytecodeImage, error) {
 
 	// Phase 2b: a native function must not reach an evaluator-only one with
 	// a value the bridge cannot carry (bridge_safety.go).
-	markBridgeUnsafeCallers(img, prog, funcIdx, edges, adtBare)
+	markBridgeUnsafeCallers(img, prog, funcIdx, edges)
 
 	// Phase 3: pick an entry point. Prefer the first exported function; fall
 	// back to the first function. Tests that don't care can ignore EntryPoint.

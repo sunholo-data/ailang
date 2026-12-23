@@ -12,7 +12,7 @@ cd "$(dirname "$0")" || exit 1
 B=${1:-ailang}
 RUNS=${2:-3}
 now() { python3 -c 'import time; print(time.time())'; }
-t() { # program n [--bytecode]
+t() { # program n --evaluator|--bytecode
   local f=$1 n=$2 best=999999 s e
   shift 2
   for _ in $(seq "$RUNS"); do
@@ -21,8 +21,8 @@ t() { # program n [--bytecode]
     e=$(now)
     best=$(python3 -c "print(min($best, $e - $s))")
   done
-  printf "%-10s %-8s %-10s %.2f\n" "$f" "$n" "${1:-interp}" "$best"
+  printf "%-10s %-8s %-10s %.2f\n" "$f" "$n" "$1" "$best"
 }
-for n in 40000 80000; do t consrepro $n; t consrepro $n --bytecode; done
-for n in 1000000 5000000; do t sumfold $n; t sumfold $n --bytecode; done
-for n in 1000000 5000000; do t mapfilt $n; t mapfilt $n --bytecode; done
+for n in 40000 80000; do t consrepro $n --evaluator; t consrepro $n --bytecode; done
+for n in 1000000 5000000; do t sumfold $n --evaluator; t sumfold $n --bytecode; done
+for n in 1000000 5000000; do t mapfilt $n --evaluator; t mapfilt $n --bytecode; done

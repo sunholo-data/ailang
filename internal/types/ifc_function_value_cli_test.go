@@ -61,6 +61,8 @@ func TestIFCFunctionValueFreshCLI(t *testing.T) {
 			args := []string{"run", "--quiet", "--caps", "IO", "--entry", "main"}
 			if vm {
 				args = append(args, "--bytecode")
+			} else {
+				args = append(args, "--evaluator")
 			}
 			args = append(args, file)
 			stdout, stderr, code := testutil.RunBounded(t, root, 30*time.Second, bin, args...)
@@ -95,6 +97,8 @@ export func apply(f: string -> string, x: string) -> string { f(x) }
 			args := []string{"run", "--quiet", "--entry", "main"}
 			if vm {
 				args = append(args, "--bytecode")
+			} else {
+				args = append(args, "--evaluator")
 			}
 			args = append(args, file)
 			stdout, stderr, code := testutil.RunBounded(t, dir, 30*time.Second, bin, args...)

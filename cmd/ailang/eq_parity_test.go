@@ -81,7 +81,7 @@ export func main() -> bool = %s
 				args []string
 				want string
 			}{
-				{"evaluator", []string{"run", "--relax-modules", src}, c.eval},
+				{"evaluator", []string{"run", "--evaluator", "--relax-modules", src}, c.eval},
 				{"vm", []string{"run", "--verbose", "--bytecode", "--relax-modules", src}, c.vm},
 			} {
 				stdout, stderr, code := runCLI(t, backend.args...)

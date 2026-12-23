@@ -31,7 +31,7 @@ var listIterEngines = []struct {
 	args   []string
 	scaleN int
 }{
-	{"interpreter", nil, 50000},
+	{"interpreter", []string{"--evaluator"}, 50000},
 	{"vm", []string{"--bytecode"}, 200000},
 	{"strict-vm", []string{"--bytecode", "--strict-bytecode"}, 200000},
 }

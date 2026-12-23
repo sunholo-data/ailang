@@ -16,7 +16,7 @@ import (
 func runBoth(t *testing.T, bin, dir, file, want string, extra ...string) {
 	t.Helper()
 	want = strings.TrimSuffix(want, "\n")
-	for _, engine := range [][]string{nil, {"--strict-bytecode"}} {
+	for _, engine := range [][]string{{"--evaluator"}, {"--strict-bytecode"}} {
 		args := append([]string{"run", "--quiet", "--caps", "IO", "--entry", "main"}, extra...)
 		args = append(append(args, engine...), file)
 		r := ailangIn(t, bin, dir, args...)

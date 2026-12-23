@@ -40,7 +40,7 @@ func runBudget(t *testing.T, name, src string) (stdout, stderr string, exit int)
 	if err := os.WriteFile(file, []byte(src), 0o644); err != nil {
 		t.Fatalf("write module: %v", err)
 	}
-	stdout, stderr, exit = runAilangBin(t, bin, "run", "--caps", "IO", "--entry", "main", "--quiet", file)
+	stdout, stderr, exit = runAilangBin(t, bin, "run", "--evaluator", "--caps", "IO", "--entry", "main", "--quiet", file)
 	// --strict-bytecode: no evaluator bridge, so this really is the VM.
 	vmOut, vmErr, vmExit := runAilangBin(t, bin, "run", "--bytecode", "--strict-bytecode", "--caps", "IO", "--entry", "main", "--quiet", file)
 	if vmExit != exit || vmOut != stdout || budgetError(vmErr) != budgetError(stderr) {

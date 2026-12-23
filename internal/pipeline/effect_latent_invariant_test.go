@@ -54,6 +54,8 @@ export func main() -> () ! {IO} = println(show(rowless({f:loud})))`, "rowless"},
 				args := []string{"run", "--caps", "IO", "--entry", "main"}
 				if bytecode {
 					args = append(args, "--bytecode")
+				} else {
+					args = append(args, "--evaluator")
 				}
 				output, err := exec.Command(binary, append(args, path)...).CombinedOutput()
 				if err == nil {

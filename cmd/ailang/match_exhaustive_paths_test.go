@@ -71,7 +71,7 @@ func TestMatchNonExhaustiveRejectedOnEveryPath(t *testing.T) {
 	// Human output, and every engine: the same verdict before anything runs.
 	paths := map[string][]string{
 		"check":          {"check"},
-		"run":            {"run", "--quiet", "--entry", "adt"},
+		"run":            {"run", "--evaluator", "--quiet", "--entry", "adt"},
 		"run --bytecode": {"run", "--quiet", "--bytecode", "--entry", "adt"},
 		"run --strict":   {"run", "--quiet", "--strict-bytecode", "--entry", "adt"},
 	}

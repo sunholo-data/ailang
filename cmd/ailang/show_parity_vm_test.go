@@ -50,7 +50,7 @@ func TestShowParityVMvsInterpreter(t *testing.T) {
 		"retList": "[Some(2.0), None]",
 	}
 	for _, entry := range []string{"someInt", "none", "nested", "err", "user", "inList", "longList", "deep", "longRecord", "tuple", "retSome", "retList", "retShape"} {
-		interp, ierr, icode := runAilangBin(t, bin, "run", "--quiet", "--entry", entry, "--args-json", "40", file)
+		interp, ierr, icode := runAilangBin(t, bin, "run", "--evaluator", "--quiet", "--entry", entry, "--args-json", "40", file)
 		vm, verr, vcode := runAilangBin(t, bin, "run", "--quiet", "--bytecode", "--strict-bytecode", "--entry", entry, "--args-json", "40", file)
 		if icode != 0 || vcode != 0 {
 			t.Errorf("%s: exit interp=%d vm=%d\ninterp stderr: %s\nvm stderr: %s", entry, icode, vcode, ierr, verr)

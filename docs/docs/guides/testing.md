@@ -14,7 +14,7 @@ AILANG supports three deterministic testing forms — **inline `tests [...]`**, 
 flowchart LR
     T["test / tests [...] / property"] --> P["Purity & Type Check"]
     P --> G["Generate 100 Cases (Seeded PRNG)"]
-    G --> R["Run Evaluator or --bytecode VM"]
+    G --> R["Run evaluator, or --bytecode VM"]
     R -->|Fail| S["Shrink to Minimal Counterexample"]
     S --> Replay["Emit Replay Seed (--seed N)"]
     R -->|Pass| OK["Pass Report / --json"]
@@ -208,7 +208,7 @@ ailang test                             # All tests in current dir (recursive)
 ailang test tests/                      # Directory
 ailang test file1.ail file2.ail         # Multiple files
 ailang test --package .                 # Every *_test.ail via ailang.toml
-ailang test --bytecode .                # Run named tests on the bytecode VM
+ailang test --bytecode .                # Named tests on the VM, the engine of `ailang run` (tests default to the evaluator)
 ailang test --json .                    # Pure JSON on stdout (progress on stderr)
 ailang test --no-color .                # Plain output for logs
 ailang test --seed -6170952522490737774 fail_test.ail

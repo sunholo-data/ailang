@@ -133,6 +133,7 @@ func validateOnce(result *executor.Result, spec *BenchmarkSpec, workspace, langu
 		Stdout:    runResult.Stdout,
 		Stderr:    runResult.Stderr,
 		TimedOut:  runResult.TimedOut,
+		Engine:    runResult.Engine,
 	}
 }
 
@@ -221,6 +222,7 @@ func runAILANGSolution(solutionCode string, spec *BenchmarkSpec) ValidationResul
 		Stdout:    runResult.Stdout,
 		Stderr:    runResult.Stderr,
 		TimedOut:  runResult.TimedOut,
+		Engine:    runResult.Engine,
 	}
 }
 
@@ -291,7 +293,7 @@ func gradeInWorkspace(spec *BenchmarkSpec, workspace string) ValidationResult {
 	// generated-code execution path like any other.
 	cmd := exec.Command(ailangBin, args...)
 	cmd.Dir = workspace
-	res := runGuarded(cmd, spec.ExecTimeoutOr(30*time.Second), "grade probe timed out")
+	res := runReportingEngine(cmd, spec.ExecTimeoutOr(30*time.Second), "grade probe timed out")
 	stdout, stderr := res.Stdout, res.Stderr
 
 	// Classify. The probe is harness-owned and always valid, so a failure here is attributable to
@@ -309,6 +311,7 @@ func gradeInWorkspace(spec *BenchmarkSpec, workspace string) ValidationResult {
 		StdoutOk:  stdoutOk,
 		Stdout:    stdout,
 		Stderr:    stderr,
+		Engine:    res.Engine,
 	}
 }
 

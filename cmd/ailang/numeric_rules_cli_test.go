@@ -160,11 +160,11 @@ export func main() -> () ! {IO} {
 	suffix := regexp.MustCompile(`\$(num[IF]+|s[0-9]+)`)
 	var all []string
 	for _, args := range [][]string{
-		{"run", "--quiet", "--caps", "IO", "--entry", "main", "lk.ail"},
+		{"run", "--evaluator", "--quiet", "--caps", "IO", "--entry", "main", "lk.ail"},
 		{"run", "--quiet", "--caps", "IO", "--entry", "main", "--strict-bytecode", "lk.ail"},
 		{"run", "--quiet", "--caps", "IO", "--entry", "main", "--verify-contracts", "ct.ail"},
-		{"run", "--quiet", "--caps", "IO", "--entry", "main", "--emit-trace", "jsonl", "--trace-tier", "deep", "ct.ail"},
-		{"run", "--quiet", "--caps", "IO", "nomod.ail"},
+		{"run", "--evaluator", "--quiet", "--caps", "IO", "--entry", "main", "--emit-trace", "jsonl", "--trace-tier", "deep", "ct.ail"},
+		{"run", "--evaluator", "--quiet", "--caps", "IO", "nomod.ail"},
 		{"run", "--quiet", "--caps", "IO", "--strict-bytecode", "nomod.ail"},
 	} {
 		r := ailangIn(t, bin, dir, args...)
@@ -185,7 +185,8 @@ export func main() -> () ! {IO} {
 func runThree(t *testing.T, bin, dir, file, want string) {
 	t.Helper()
 	runBoth(t, bin, dir, file, want)
-	runBoth(t, bin, dir, file, want, "--bytecode")
+	r := ailangIn(t, bin, dir, "run", "--quiet", "--caps", "IO", "--entry", "main", "--bytecode", file)
+	r.want(t, file+" --bytecode", 0, want)
 }
 
 // #2393 review 3, item 1: numeric variants are installed before local names

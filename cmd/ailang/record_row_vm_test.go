@@ -29,7 +29,7 @@ export func main() -> () ! {IO} {
 		t.Fatal(err)
 	}
 	const want = "Ada 9 Grace"
-	for _, mode := range [][]string{{"run"}, {"run", "--bytecode", "--strict-bytecode"}} {
+	for _, mode := range [][]string{{"run", "--evaluator"}, {"run", "--bytecode", "--strict-bytecode"}} {
 		args := append(append([]string{}, mode...), "--relax-modules", "--caps", "IO", "--entry", "main", src)
 		out, stderr, exit := runCLI(t, args...)
 		if exit != 0 || strings.TrimSpace(out) != want {

@@ -74,6 +74,8 @@ export func main() -> () ! {IO, FS} = println(show(caller()))
 								if !(declared && effect == "FS") {
 									args = append(args, "--strict-bytecode")
 								}
+							} else {
+								args = append(args, "--evaluator")
 							}
 							res := runCLIIn(t, bin, t.TempDir(), dir, append(args, path)...)
 							stdout, stderr, code := res.stdout, res.stderr, res.exitCode

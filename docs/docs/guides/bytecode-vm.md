@@ -1,17 +1,20 @@
 ---
 title: The Bytecode VM
-reviewed: 2026-12-04
-reviewBy: 2027-03-04
+reviewed: 2026-12-23
+reviewBy: 2027-03-23
 ---
 
 # The Bytecode VM
 
 AILANG has two engines that run the same programs:
 
-- **The evaluator**, which walks the program's Core IR directly. It is the reference
-  implementation of the language and what `ailang run` uses by default.
 - **The bytecode VM**, which compiles the program to bytecode first and runs it on a
-  register-based virtual machine written in Go. You ask for it with `--bytecode`.
+  register-based virtual machine written in Go. `ailang run` uses it by default.
+- **The evaluator**, which walks the program's Core IR directly. It is the reference
+  implementation of the language. You ask for it with `--evaluator`, and `ailang test`
+  still uses it by default.
+
+Releases up to v1.5.0 ran programs on the evaluator unless you passed `--bytecode`.
 
 The 1.0 guarantee covers both: given the same program and inputs (with seeded `Rand` and a
 virtual `Clock`), the evaluator and the VM produce byte-identical output. The `--bytecode`
@@ -20,33 +23,38 @@ its spelling and fallback rules may change in a minor release.
 
 ## Why use it
 
-The VM is much faster on compute-heavy code. Measured on 2026-12-04 with
-`v1.0.0-rc.4`, best of three runs on a busy Mac Studio:
+The VM is much faster on compute-heavy code, best of three runs on a busy Mac Studio. The
+first two rows were measured on 2026-12-04, the others on 2026-12-23:
 
-| Program | Evaluator | `--strict-bytecode` |
+| Program | `--evaluator` | VM |
 |---|---|---|
 | `fib(30)`, naive recursion | 2.61 s | 0.15 s |
 | 5-million-step tail-recursive loop | 4.46 s | 0.23 s |
+| Game of Life, `life_grid` workload | 45.1 s, 875 MB | 2.18 s, 255 MB |
+| Chess move generation (`perft`) | 0.38 s | 0.06 s |
+| 200,000-element list built with `::` | 0.24 s | 0.05 s |
 
-Both engines printed the same results. Two known exceptions, from
-[Known Limitations](/docs/reference/limitations): building lists with `::` is about 1.8×
-slower on the VM, and `Map.insert`, `Set.insert` and `Array.set` copy the whole structure
-(`O(n)`). Build large maps and arrays in bulk with `fromList`, `updateMany` or `accumulate`.
+Both engines printed the same results. A short program gains nothing: most of its time is
+type checking, and half of the repository's small examples start less than 1 ms slower. A
+program that keeps handing large values to functions the VM cannot compile can be a little
+slower than on the evaluator, because each hand-over converts the value: 300 hand-overs of a
+3,000-element list took 35 ms instead of 27 ms.
 
 The VM also replaced the Go emitter (`ailang compile --emit-go`), which was removed in
 #2389. Translating AILANG into Go source boxed every value, had no tail calls and gave
 answers the other engines did not. Bytecode has none of those problems, and the test suite
 checks the VM's output against the evaluator's.
 
-## The three modes
+## Choosing the engine
 
 | Command | Engine | When the VM cannot compile a function |
 |---|---|---|
-| `ailang run file.ail` | Evaluator | Not applicable. `--evaluator` asks for it by name |
-| `ailang run --bytecode file.ail` | VM | That function runs on the evaluator through a bridge, and a warning names it on stderr |
+| `ailang run file.ail` | VM | That function runs on the evaluator through a bridge. `--verbose` names it |
+| `ailang run --bytecode file.ail` | VM | The same, and a warning names it on stderr |
 | `ailang run --strict-bytecode file.ail` | VM only | The run fails before it starts, with [`BC001`](/docs/reference/errors/bc001) |
+| `ailang run --evaluator file.ail` | Evaluator | Not applicable |
 
-`--strict-bytecode` implies `--bytecode`. The same two flags work on `ailang test`, where
+`--strict-bytecode` implies `--bytecode`. Both also work on `ailang test`, where
 they apply to each test body. To find evaluator-only functions without running anything:
 
 ```bash
@@ -68,9 +76,9 @@ export func main() -> () ! {IO} = println(show(fib(30)))
 ```
 
 ```bash
-ailang run --caps IO fib.ail                      # evaluator
-ailang run --caps IO --bytecode fib.ail           # VM, evaluator fallback allowed
+ailang run --caps IO fib.ail                      # VM, evaluator fallback allowed
 ailang run --caps IO --strict-bytecode fib.ail    # VM only
+ailang run --caps IO --evaluator fib.ail          # evaluator
 ```
 
 All three print `832040`.
@@ -88,24 +96,26 @@ $ ailang run --caps IO --bytecode wide.ail
 300
 ```
 
-Stdout is unchanged; only the warning on stderr tells you part of the program ran on the
-evaluator. Under `--strict-bytecode` the same program fails with `BC001`. The
+Stdout is unchanged. Without `--bytecode` the run says nothing, unless the entry function
+itself cannot run on the VM: then the whole program runs on the evaluator and one line on
+stderr says so. Under `--strict-bytecode` the same program fails with `BC001`. The
 [`BC001` page](/docs/reference/errors/bc001) lists the reasons and their fixes.
 
 Three things run only on the evaluator:
 
-- **Runtime contracts.** `--verify-contracts` with `--bytecode` is refused with `CTR004`
-  (exit 2). Drop one of the two flags. Static verification with `ailang check --verify` is
+- **Runtime contracts.** `--verify-contracts` runs the program on the evaluator, and with `--bytecode` is refused with `CTR004`
+  (exit 2). Static verification with `ailang check --verify` is
   not affected.
 - **Tracing labelled values.** A traced program that uses labelled values such as
-  `string<secret>` falls back to the evaluator. So does `--trace-tier deep`, because only
-  the evaluator records every function call.
-- **Files without a `module` line.** `--bytecode` runs them on the evaluator and says so;
-  `--strict-bytecode` refuses them.
+  `string<secret>` runs on the evaluator. So does `--trace-tier deep`, because only the
+  evaluator records every function call.
+- **Files without a `module` line.** `--bytecode` says so on stderr; `--strict-bytecode`
+  refuses them.
 
 Error messages are the same on both engines. Where the evaluator gives no position, the VM adds
 the function and line, and `--verbose` also names the instruction. A trace says which engine ran
-in the `engine` and `engine_reason` fields of its `module_end` event.
+in the `engine` and `engine_reason` fields of its `module_end` event. If a program behaves
+differently with `--evaluator`, that is a bug in AILANG: please report it.
 
 ## Looking at the bytecode
 

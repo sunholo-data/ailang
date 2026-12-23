@@ -323,7 +323,7 @@ flowchart TD
 
 - **Per-invocation isolation:** Each call pushes a fresh frame; a caller's prior ops do not shrink a callee's `@limit`.
 - **Bubbling charge:** Every op charges the innermost frame **and** all active ancestor frames for that effect (unannotated helpers still spend their caller's budget).
-- **Both engines:** the evaluator and the bytecode VM (`--bytecode`, including `--strict-bytecode`) push the same frame on the same effect context, so a budgeted function runs natively and its errors are identical on either engine. The same holds for `Rand[mode=seeded|crypto]` and `Net[scope=public]` frames.
+- **Both engines:** the evaluator and the bytecode VM (the default) push the same frame on the same effect context, so a budgeted function runs natively and its errors are identical on either engine. The same holds for `Rand[mode=seeded|crypto]` and `Net[scope=public]` frames.
 - **No tail-call reuse:** a call in tail position from a budgeted (or moded) function keeps the function's frame active, so it is an ordinary nested call. Deep recursion through a budgeted function is therefore bounded by the recursion limit on both engines; keep the budget on a non-recursive wrapper.
 - **Bypass for debugging:** `ailang run --caps IO --no-budgets program.ail`. See [Capability Budgets](/docs/reference/capability-budgets).
 

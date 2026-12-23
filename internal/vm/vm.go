@@ -42,13 +42,9 @@ type VM struct {
 	// frame push (acquireFrame/releaseFrame in frame.go, #1501).
 	framePool []*Frame
 
-	// zeroCapClosures caches one closure per image prototype that captures
-	// nothing, indexed by image prototype index. Every call to a known
-	// top-level function loads its closure, and a closure with no captures
-	// is immutable and compared structurally (Value.Equal), so one shared
-	// value per VM replaces an allocation per call (M-VM-QUICK-WINS W1).
-	// Per VM, not per image: an image is shared across goroutines.
+	// Both are indexed by image prototype: see closure_cache.go.
 	zeroCapClosures []bytecode.Value
+	topValues       []topValue
 }
 
 // NewVM constructs a VM bound to an image. The image is not validated here;
@@ -634,6 +630,12 @@ loop:
 				frame.Regs[inst.A()] = bytecode.NewClosure(innerProto, caps)
 			}
 			frame.IP += 1 + int(innerProto.NumCaptures)
+
+		case bytecode.OpLoadValue:
+			if err := vm.loadValue(frame, inst); err != nil {
+				return bytecode.Value{}, err
+			}
+			frame.IP++
 
 		// --- Collections -------------------------------------------------
 

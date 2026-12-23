@@ -155,8 +155,8 @@ func runCommand() {
 	memprofileFlag := fs.String("memprofile", "", "Write memory allocation profile to file (Go pprof format)")
 
 	// M-BYTECODE-VM Phase 2D: bytecode VM execution path
-	bytecodeFlag := fs.Bool("bytecode", false, "Run on the bytecode VM; functions the VM cannot compile run on the evaluator, with a warning")
-	evaluatorFlag := fs.Bool("evaluator", false, "Run on the evaluator, never the bytecode VM. Cannot be combined with --bytecode or --strict-bytecode")
+	bytecodeFlag := fs.Bool("bytecode", false, "Name the bytecode VM, the default engine, and warn about every function that runs on the evaluator instead")
+	evaluatorFlag := fs.Bool("evaluator", false, "Run on the evaluator instead of the bytecode VM. Cannot be combined with --bytecode or --strict-bytecode")
 	strictBytecodeFlag := fs.Bool("strict-bytecode", false, "Fail instead of falling back to the evaluator; implies --bytecode")
 
 	// OpenRouter app-attribution flags

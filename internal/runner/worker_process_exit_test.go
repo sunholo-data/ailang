@@ -27,9 +27,6 @@ func TestWorkerCLIProcessExitLifecycle(t *testing.T) {
 	for _, worker := range []string{"managed", "async"} {
 		for _, backend := range []string{"eval", "strict"} {
 			for _, scenario := range []string{"normal", "exit", "error", "budget", "sigint", "sigterm", "batch-normal", "batch-exit", "batch-error"} {
-				if backend == "strict" && scenario == "budget" {
-					continue
-				} // VM explicitly rejects annotated budget frames.
 				t.Run(worker+"/"+backend+"/"+scenario, func(t *testing.T) {
 					output, err := runCLIProbe(t, workerExitProbeBudget, nil, python, "-c", workerExitPIDHarness, binary, root, worker, backend, scenario)
 					if err != nil {
@@ -72,6 +69,7 @@ with tempfile.TemporaryDirectory() as work:
  hostfile = os.path.join(work,'worker_host.ail')
  with open(hostfile,'w') as f: f.write('module worker_host\n'+imports+handler+'export func main() -> () ! '+row+' { let child='+spawn+'; '+wait+close+action+' }\n')
  command = [binary,'run','--stdlib-path',os.path.join(root,'std'),'--quiet','--caps','IO,Stream,Process','--process-allowlist','/bin/sh']
+ if backend == 'eval': command += ['--evaluator']
  if backend == 'strict': command += ['--bytecode','--strict-bytecode']
  if scenario.startswith('batch-'): command += ['--batch']
  command += [hostfile]

@@ -66,7 +66,7 @@ func TestCLI_ForallOutsideContract(t *testing.T) {
 		"ok.ail":     "module ok\nimport std/io (println)\nexport func f(n: int) -> int ! {}\nrequires { forall i: 0..n => i >= 0 }\n{ n }\nexport func main() -> () ! {IO} = println(show(f(2)))\n",
 	})
 	ailangIn(t, bin, dir, "check", "body.ail").want(t, "check body", 1, "TC_FORALL_001", "body.ail:3:")
-	ailangIn(t, bin, dir, "run", "--caps", "IO", "body.ail").want(t, "run body", 1, "TC_FORALL_001")
+	ailangIn(t, bin, dir, "run", "--evaluator", "--caps", "IO", "body.ail").want(t, "run body", 1, "TC_FORALL_001")
 	ailangIn(t, bin, dir, "run", "--bytecode", "--caps", "IO", "body.ail").want(t, "run --bytecode body", 1, "TC_FORALL_001")
 	ailangIn(t, bin, dir, "run", "--caps", "IO", "inlet.ail").want(t, "run let", 1, "TC_FORALL_001", "inlet.ail:4:")
 	ailangIn(t, bin, dir, "check", "intest.ail").want(t, "check test body", 1, "TC_TEST_001", "TC_FORALL_001")
@@ -88,7 +88,7 @@ func TestCLI_DependencyTestBodiesDoNotFailImporters(t *testing.T) {
 	})
 	for round := 0; round < 2; round++ { // cold, then warm
 		ailangIn(t, bin, dir, "check", "app.ail").want(t, "check importer", 0)
-		ailangIn(t, bin, dir, "run", "--caps", "IO", "app.ail").want(t, "run importer", 0, "6")
+		ailangIn(t, bin, dir, "run", "--evaluator", "--caps", "IO", "app.ail").want(t, "run importer", 0, "6")
 		ailangIn(t, bin, dir, "run", "--bytecode", "--caps", "IO", "app.ail").want(t, "run --bytecode importer", 0, "6")
 		ailangIn(t, bin, dir, "test", "app_t.ail").want(t, "test importer", 0)
 		ailangIn(t, bin, dir, "check", "lib/dept.ail").want(t, "check dependency (test block)", 1, "TC_TEST_001")

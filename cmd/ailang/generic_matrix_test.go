@@ -51,7 +51,7 @@ func TestGenericBodiesMatchTheirMonomorphicTwins(t *testing.T) {
 	for _, file := range files {
 		name := strings.TrimSuffix(filepath.Base(file), ".ail")
 		t.Run(name, func(t *testing.T) {
-			for _, engine := range [][]string{nil, {"--strict-bytecode"}} {
+			for _, engine := range [][]string{{"--evaluator"}, {"--strict-bytecode"}} {
 				args := append([]string{"run", "--quiet"}, engine...)
 				args = append(args, "--caps", "IO", "--entry", "main", "mx/"+name+".ail")
 				out, stderr, code := runAilangIn(t, bin, dir, args...)
@@ -101,7 +101,7 @@ func TestModOfALiteralInAGenericBodyAtFloat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, engine := range [][]string{nil, {"--strict-bytecode"}} {
+	for _, engine := range [][]string{{"--evaluator"}, {"--strict-bytecode"}} {
 		args := append([]string{"run", "--quiet"}, engine...)
 		args = append(args, "--caps", "IO", "--entry", "main", "pins/mod_int_float.ail")
 		out, stderr, code := runAilangIn(t, bin, dir, args...)

@@ -96,7 +96,11 @@ effect_mb="$(probe effect_result IO,FS)"
 debuglog_mb="$(probe debuglog IO,Debug)"
 string_mb="$(probe string_build IO)"
 life_mb="$( cd "$WORK" && GOGC=100 AILANG_NO_TRACE=1 peak_rss_mb "$BIN" run --strict-bytecode --entry main --caps IO --log-level error life_grid.ail )"
-# deep-trace ratio on the live-data probe: the tracer must not multiply live data
+# deep-trace ratio on the live-data probe: the tracer must not multiply live data.
+# The deep tier runs on the evaluator, so its baseline does too. Every other probe
+# uses the default engine, which has been the bytecode VM since 2026-12-23: do not
+# read a drop against an earlier snapshot as an optimisation.
+cons_eval_mb="$( cd "$WORK" && GOGC=100 AILANG_NO_TRACE=1 peak_rss_mb "$BIN" run --evaluator --entry main --caps IO --log-level error cons.ail )"
 cons_deep_mb="$( cd "$WORK" && GOGC=100 AILANG_TRACE=deep peak_rss_mb "$BIN" run --entry main --caps IO --emit-trace jsonl cons.ail )"
 if [ "$CONTROL" = 1 ]; then
   # Positive control: the diff must flag a regression. Inflate the live-data
@@ -105,7 +109,7 @@ if [ "$CONTROL" = 1 ]; then
   sed 's/build(6000, \[\])/build(10400, [])/' "$PROBES/cons.ail" > "$WORK/cons.ail"
   cons_mb="$(probe cons IO)"
 fi
-cons_deep_ratio="$(awk -v a="$cons_deep_mb" -v b="$cons_mb" 'BEGIN{ if (b>0) printf "%.2f", a/b; else print "0" }')"
+cons_deep_ratio="$(awk -v a="$cons_deep_mb" -v b="$cons_eval_mb" 'BEGIN{ if (b>0) printf "%.2f", a/b; else print "0" }')"
 
 # ---- 3. allocation per op (Go benchmarks; min over count) --------------------
 BENCHLOG="$WORK/bench.txt"

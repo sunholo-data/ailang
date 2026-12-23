@@ -42,7 +42,7 @@ export func main() -> () ! {IO} = {
 }
 `)
 	for _, engine := range [][]string{
-		{"run", "--quiet", "--caps", "IO", "main.ail"},
+		{"run", "--evaluator", "--quiet", "--caps", "IO", "main.ail"},
 		{"run", "--quiet", "--caps", "IO", "--bytecode", "--strict-bytecode", "main.ail"},
 	} {
 		stdout, stderr, code := run(engine...)
@@ -115,7 +115,7 @@ export func main() -> () ! {IO} = {
 	}
 	want := "3\n3.5\ntrue\ntrue\ntrue\n5\n3.5\n2.5\ntrue\n[\"a\", \"b\"]"
 	for _, engine := range [][]string{
-		{"run", "--quiet", "--caps", "IO", "main.ail"},
+		{"run", "--evaluator", "--quiet", "--caps", "IO", "main.ail"},
 		{"run", "--quiet", "--caps", "IO", "--bytecode", "--strict-bytecode", "main.ail"},
 	} {
 		stdout, stderr, code := run(engine...)

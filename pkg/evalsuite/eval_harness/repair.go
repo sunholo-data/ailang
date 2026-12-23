@@ -145,6 +145,7 @@ func (r *RepairRunner) Run(ctx context.Context, prompt string) (*RunMetrics, err
 		metrics.CompileOk = true
 		metrics.RuntimeOk = true
 		metrics.StdoutOk = true
+		metrics.Engine = repairResult.RunResult.Engine
 		metrics.SetHidden(repairResult.Hidden)
 		// Store the repaired attempt's actual output + clear the error so the
 		// PERSISTED stdout matches the graded result. Without this, the first
@@ -343,6 +344,7 @@ func (r *RepairRunner) populateMetrics(metrics *RunMetrics, result *attemptResul
 	metrics.CompileOk = result.CompileOk
 	metrics.RuntimeOk = result.RuntimeOk
 	metrics.StdoutOk = result.StdoutOk
+	metrics.Engine = result.RunResult.Engine
 	metrics.SetHidden(result.Hidden)
 
 	metrics.DurationMs = result.RunResult.Duration.Milliseconds()

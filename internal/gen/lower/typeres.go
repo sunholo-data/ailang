@@ -153,10 +153,52 @@ func projectTApp(t *types.TApp, depth int) stmt.ResolvedType {
 	// Generic ADT application (e.g., Option[int], Result[string, Error]).
 	// Project as the named type — monomorphization has already specialized it.
 	if conName != "" {
-		return stmt.NamedType{Name: conName, Pointer: true}
+		args := make([]stmt.ResolvedType, len(t.Args))
+		for i, a := range t.Args {
+			args[i] = projectTypeArg(a, depth+1)
+		}
+		return stmt.NamedType{Name: conName, Pointer: true, Args: args}
 	}
 
 	return stmt.InterfaceType{}
+}
+
+// projectTypeArg is projectType for a type argument, where a record without a
+// name keeps its field types.
+func projectTypeArg(t types.Type, depth int) stmt.ResolvedType {
+	if depth > maxTypeDepth {
+		return stmt.InterfaceType{}
+	}
+	var record map[string]types.Type
+	switch t := t.(type) {
+	case *types.TList:
+		return stmt.SliceType{Elem: projectTypeArg(t.Element, depth+1)}
+	case *types.TApp:
+		if con, ok := t.Constructor.(*types.TCon); ok && (con.Name == "list" || con.Name == "List") && len(t.Args) == 1 {
+			return stmt.SliceType{Elem: projectTypeArg(t.Args[0], depth+1)}
+		}
+	case *types.TRecord:
+		if t.TypeName == "" && t.Row == nil {
+			record = t.Fields
+		}
+	case *types.TRecord2:
+		if t.Row != nil && t.Row.Tail == nil {
+			record = t.Row.Labels
+		}
+	}
+	if record == nil {
+		return projectType(t, depth)
+	}
+	names := make([]string, 0, len(record))
+	for name := range record {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	fields := make([]stmt.ResolvedType, len(names))
+	for i, name := range names {
+		fields[i] = projectTypeArg(record[name], depth+1)
+	}
+	return stmt.StructType{Fields: fields}
 }
 
 // ProjectASTType converts an ast.Type (from surface syntax) into a

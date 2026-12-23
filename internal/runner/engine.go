@@ -3,7 +3,9 @@ package runner
 import (
 	"errors"
 	"fmt"
+	"os"
 
+	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/effects"
 	"github.com/sunholo-data/ailang/internal/runtime"
 	ailtrace "github.com/sunholo-data/ailang/internal/trace"
@@ -16,10 +18,9 @@ import (
 // program can use the VM. Both are settled before the entry function is
 // called: a program never moves to another engine after it has had effects.
 
-// defaultToVM makes the VM the engine of a plain `ailang run`. It is the whole
-// of the switch in M-VM-DEFAULT Phase 3 and waits for decisions F1 and F2.
-// Only tests set it.
-var defaultToVM = false
+// defaultToVM makes the VM the engine of a plain `ailang run` (M-VM-DEFAULT,
+// Phase 3). Setting it to false undoes the switch. Only tests change it.
+var defaultToVM = true
 
 // Engine names, as recorded in the trace.
 const (
@@ -78,9 +79,22 @@ func fallbackWarning(why any) string {
 	return fmt.Sprintf("%s bytecode path unavailable (%v); falling back to evaluator\n", yellow("⚠"), why)
 }
 
-// recordEngine puts the engine that ran the entry function into the trace.
+// recordEngine puts the engine that ran the entry function into the trace, and
+// into the file the eval harness asked for.
 func recordEngine(rt *runtime.ModuleRuntime, engine, reason string) {
+	reportEngine(engine)
 	if ctx, ok := rt.GetEvaluator().GetEffContext().(*effects.EffContext); ok && ctx.HasTraceCollector() {
 		ctx.Trace.SetEngine(ailtrace.Engine{Name: engine, Reason: reason})
+	}
+}
+
+// reportEngine writes engine to the AILANG_ENGINE_REPORT file, if there is one.
+func reportEngine(engine string) {
+	path := config.EngineReport()
+	if path == "" {
+		return
+	}
+	if err := os.WriteFile(path, []byte(engine), 0o600); err != nil {
+		fmt.Fprintf(os.Stderr, "%s: %s: %v\n", yellow("Warning"), config.EnvEngineReport, err)
 	}
 }

@@ -65,7 +65,7 @@ export pure func summary() -> string = "${show(contains([1, 2, 3], 2))},${show(c
 		name string
 		args []string
 	}{
-		{"evaluator", []string{"run", "--stdlib-path", stdPath, "--entry", "summary", probe}},
+		{"evaluator", []string{"run", "--evaluator", "--stdlib-path", stdPath, "--entry", "summary", probe}},
 		{"vm", []string{"run", "--bytecode", "--stdlib-path", stdPath, "--entry", "summary", probe}},
 	} {
 		got, stderr, rc := runAilangBin(t, bin, eng.args...)

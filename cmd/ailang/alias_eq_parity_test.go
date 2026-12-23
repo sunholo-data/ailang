@@ -30,7 +30,7 @@ func TestRecordAliasDerivedEqParity2318(t *testing.T) {
 	for _, c := range cases {
 		src := filepath.Join(dir, c.file)
 		for _, mode := range [][]string{
-			{"run", "--quiet", "--entry", c.entry, src},
+			{"run", "--evaluator", "--quiet", "--entry", c.entry, src},
 			{"run", "--quiet", "--bytecode", "--strict-bytecode", "--entry", c.entry, src},
 		} {
 			out, stderr, code := runWithStdin(t, bin, "", mode...)
@@ -84,7 +84,7 @@ func TestInterpolationJoinIsHygienic(t *testing.T) {
 	bin := buildAilang(t)
 	src := filepath.Join("cmd", "ailang", "testdata", "interphygiene", "hijack.ail")
 	for _, mode := range [][]string{
-		{"run", "--quiet", "--entry", "interp", src},
+		{"run", "--evaluator", "--quiet", "--entry", "interp", src},
 		{"run", "--quiet", "--bytecode", "--strict-bytecode", "--entry", "interp", src},
 	} {
 		out, stderr, code := runWithStdin(t, bin, "", mode...)

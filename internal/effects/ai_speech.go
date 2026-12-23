@@ -195,8 +195,10 @@ func aiCallSpeech(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 	}
 	ctx.RecordAIEffect("callSpeech", traceArgs, fmt.Sprintf("pcm:%d bytes", len(pcm)), ctx.AI.LastRoutingMetadata())
 	return &eval.TaggedValue{
-		CtorName: "Ok",
-		Fields:   []eval.Value{&eval.BytesValue{Value: pcm, MimeType: "audio/L16;rate=24000"}},
+		ModulePath: "std/result",
+		TypeName:   "Result",
+		CtorName:   "Ok",
+		Fields:     []eval.Value{&eval.BytesValue{Value: pcm, MimeType: "audio/L16;rate=24000"}},
 	}, nil
 }
 
@@ -235,7 +237,9 @@ func aiCallSpeechWithUsage(ctx *EffContext, args []eval.Value) (eval.Value, erro
 		},
 	}
 	return &eval.TaggedValue{
-		CtorName: "Ok",
-		Fields:   []eval.Value{rec},
+		ModulePath: "std/result",
+		TypeName:   "Result",
+		CtorName:   "Ok",
+		Fields:     []eval.Value{rec},
 	}, nil
 }

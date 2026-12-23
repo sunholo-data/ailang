@@ -21,7 +21,7 @@ func TestVerifyM0_SignedRuntimeAndZero(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("check%d: %s", code, errout)
 	}
-	for _, flags := range [][]string{nil, {"--bytecode", "--strict-bytecode"}} {
+	for _, flags := range [][]string{{"--evaluator"}, {"--bytecode", "--strict-bytecode"}} {
 		args := append([]string{"run"}, flags...)
 		args = append(args, "--entry", "main", file)
 		out, errout, code := runAilangBin(t, bin, args...)

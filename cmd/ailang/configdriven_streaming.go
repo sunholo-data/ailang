@@ -147,11 +147,15 @@ func aiStreamCall(ctx *effects.EffContext, args []eval.Value) (eval.Value, error
 // Constructs an Err(StreamError variant(message)) ADT value.
 func makeStreamError(variant, msg string) eval.Value {
 	return &eval.TaggedValue{
-		CtorName: "Err",
+		ModulePath: "std/result",
+		TypeName:   "Result",
+		CtorName:   "Err",
 		Fields: []eval.Value{
 			&eval.TaggedValue{
-				CtorName: variant,
-				Fields:   []eval.Value{&eval.StringValue{Value: msg}},
+				ModulePath: "std/stream",
+				TypeName:   "StreamErrorKind",
+				CtorName:   variant,
+				Fields:     []eval.Value{&eval.StringValue{Value: msg}},
 			},
 		},
 	}
@@ -319,8 +323,10 @@ func aiCallStream(ctx *effects.EffContext, args []eval.Value) (eval.Value, error
 
 	// Happy path: return Ok(accumulated).
 	return &eval.TaggedValue{
-		CtorName: "Ok",
-		Fields:   []eval.Value{&eval.StringValue{Value: acc.String()}},
+		ModulePath: "std/result",
+		TypeName:   "Result",
+		CtorName:   "Ok",
+		Fields:     []eval.Value{&eval.StringValue{Value: acc.String()}},
 	}, nil
 }
 
@@ -505,7 +511,9 @@ func isAICodeRetryable(code string) bool {
 // matching std/ai/streaming.ail's AIError type.
 func makeAIErrorResult(code, message string, retryable bool) eval.Value {
 	return &eval.TaggedValue{
-		CtorName: "Err",
+		ModulePath: "std/result",
+		TypeName:   "Result",
+		CtorName:   "Err",
 		Fields: []eval.Value{
 			&eval.RecordValue{
 				Fields: map[string]eval.Value{

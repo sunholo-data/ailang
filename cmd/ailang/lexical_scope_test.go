@@ -44,7 +44,7 @@ func TestLexicalScopeShadowing1467(t *testing.T) {
 	// unbound name"), so they run on the evaluator only.
 	evaluatorOnly := map[string]bool{"matchBinder": true, "matchGuard": true, "letrecBinding": true}
 	for entry, w := range want {
-		modes := [][]string{{"run", "--quiet", "--entry", entry, src}}
+		modes := [][]string{{"run", "--evaluator", "--quiet", "--entry", entry, src}}
 		if !evaluatorOnly[entry] {
 			modes = append(modes, []string{"run", "--quiet", "--bytecode", "--strict-bytecode", "--entry", entry, src})
 		}

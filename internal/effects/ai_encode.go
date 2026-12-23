@@ -18,13 +18,17 @@ func encodeStreamChunk(chunk ai.StreamChunk) eval.Value {
 	switch c := chunk.(type) {
 	case ai.StreamContentDelta:
 		return &eval.TaggedValue{
-			CtorName: "ContentDelta",
-			Fields:   []eval.Value{&eval.StringValue{Value: c.Text}},
+			ModulePath: "std/ai",
+			TypeName:   "StreamChunk",
+			CtorName:   "ContentDelta",
+			Fields:     []eval.Value{&eval.StringValue{Value: c.Text}},
 		}
 	case ai.StreamThinkingDelta:
 		return &eval.TaggedValue{
-			CtorName: "ThinkingDelta",
-			Fields:   []eval.Value{&eval.StringValue{Value: c.Text}},
+			ModulePath: "std/ai",
+			TypeName:   "StreamChunk",
+			CtorName:   "ThinkingDelta",
+			Fields:     []eval.Value{&eval.StringValue{Value: c.Text}},
 		}
 	case ai.StreamUsage:
 		usageRec := &eval.RecordValue{
@@ -36,8 +40,10 @@ func encodeStreamChunk(chunk ai.StreamChunk) eval.Value {
 			},
 		}
 		return &eval.TaggedValue{
-			CtorName: "Usage",
-			Fields:   []eval.Value{usageRec},
+			ModulePath: "std/ai",
+			TypeName:   "StreamChunk",
+			CtorName:   "Usage",
+			Fields:     []eval.Value{usageRec},
 		}
 	default:
 		return nil
@@ -47,8 +53,10 @@ func encodeStreamChunk(chunk ai.StreamChunk) eval.Value {
 // makeOkStringResult builds Ok(string) — for callResult / callJsonResult.
 func makeOkStringResult(s string) eval.Value {
 	return &eval.TaggedValue{
-		CtorName: "Ok",
-		Fields:   []eval.Value{&eval.StringValue{Value: s}},
+		ModulePath: "std/result",
+		TypeName:   "Result",
+		CtorName:   "Ok",
+		Fields:     []eval.Value{&eval.StringValue{Value: s}},
 	}
 }
 
@@ -62,8 +70,10 @@ func makeOkMediaCallResult(resp *ai.Response) eval.Value {
 		},
 	}
 	return &eval.TaggedValue{
-		CtorName: "Ok",
-		Fields:   []eval.Value{rec},
+		ModulePath: "std/result",
+		TypeName:   "Result",
+		CtorName:   "Ok",
+		Fields:     []eval.Value{rec},
 	}
 }
 
@@ -81,13 +91,17 @@ func encodeStreamEvent(chunk ai.StreamChunk) eval.Value {
 	switch c := chunk.(type) {
 	case ai.StreamContentDelta:
 		return &eval.TaggedValue{
-			CtorName: "TextDelta",
-			Fields:   []eval.Value{&eval.StringValue{Value: c.Text}},
+			ModulePath: "std/ai",
+			TypeName:   "AIStreamEvent",
+			CtorName:   "TextDelta",
+			Fields:     []eval.Value{&eval.StringValue{Value: c.Text}},
 		}
 	case ai.StreamThinkingDelta:
 		return &eval.TaggedValue{
-			CtorName: "ReasonDelta",
-			Fields:   []eval.Value{&eval.StringValue{Value: c.Text}},
+			ModulePath: "std/ai",
+			TypeName:   "AIStreamEvent",
+			CtorName:   "ReasonDelta",
+			Fields:     []eval.Value{&eval.StringValue{Value: c.Text}},
 		}
 	case ai.StreamUsage:
 		usageRec := &eval.RecordValue{
@@ -100,8 +114,10 @@ func encodeStreamEvent(chunk ai.StreamChunk) eval.Value {
 			},
 		}
 		return &eval.TaggedValue{
-			CtorName: "UsageDetail",
-			Fields:   []eval.Value{usageRec},
+			ModulePath: "std/ai",
+			TypeName:   "AIStreamEvent",
+			CtorName:   "UsageDetail",
+			Fields:     []eval.Value{usageRec},
 		}
 	default:
 		return nil
@@ -146,8 +162,10 @@ func buildOkStepResult(resp *ai.Response, withReasoning bool) eval.Value {
 	}
 	stepResult := &eval.RecordValue{Fields: fields}
 	return &eval.TaggedValue{
-		CtorName: "Ok",
-		Fields:   []eval.Value{stepResult},
+		ModulePath: "std/result",
+		TypeName:   "Result",
+		CtorName:   "Ok",
+		Fields:     []eval.Value{stepResult},
 	}
 }
 
@@ -170,7 +188,7 @@ func encodeToolCalls(calls []ai.ToolCall) eval.Value {
 // surfaces a typed failure. AIError shape: {code, message, retryable},
 // matching std/ai/streaming.AIError byte-for-byte.
 func makeAIErrorResultRecord(e *ai.AIError) eval.Value {
-	return &eval.TaggedValue{CtorName: "Err", Fields: []eval.Value{makeAIErrorRecord(e)}}
+	return &eval.TaggedValue{ModulePath: "std/result", TypeName: "Result", CtorName: "Err", Fields: []eval.Value{makeAIErrorRecord(e)}}
 }
 
 func makeAIErrorRecord(e *ai.AIError) *eval.RecordValue {

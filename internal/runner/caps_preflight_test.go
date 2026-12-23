@@ -123,6 +123,7 @@ export func main() -> () ! {IO} {
 					Print:          true,
 					RelaxModules:   true,
 					StdlibPath:     filepath.Join(root, "std"),
+					Evaluator:      !strictBC,
 					BytecodeMode:   strictBC,
 					StrictBytecode: strictBC,
 				})

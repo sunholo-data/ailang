@@ -67,9 +67,9 @@ type bridgeEnd struct {
 func (e bridgeEnd) value() eval.Value {
 	switch e.ctor {
 	case "TimedOut", "StepFailed":
-		return &eval.TaggedValue{CtorName: e.ctor, Fields: []eval.Value{&eval.StringValue{Value: e.reason}}}
+		return &eval.TaggedValue{ModulePath: "std/stream/bridge", TypeName: "BridgeEnd", CtorName: e.ctor, Fields: []eval.Value{&eval.StringValue{Value: e.reason}}}
 	default:
-		return &eval.TaggedValue{CtorName: e.ctor, Fields: []eval.Value{
+		return &eval.TaggedValue{ModulePath: "std/stream/bridge", TypeName: "BridgeEnd", CtorName: e.ctor, Fields: []eval.Value{
 			&eval.IntValue{Value: e.code}, &eval.StringValue{Value: e.reason},
 		}}
 	}
@@ -246,9 +246,9 @@ func bridgeFrame(fromClient, text bool, evt streamEvent, data []byte) eval.Value
 		ctor = "Client"
 	}
 	if text {
-		return &eval.TaggedValue{CtorName: ctor + "Text", Fields: []eval.Value{&eval.StringValue{Value: evt.text}}}
+		return &eval.TaggedValue{ModulePath: "std/stream/bridge", TypeName: "BridgeFrame", CtorName: ctor + "Text", Fields: []eval.Value{&eval.StringValue{Value: evt.text}}}
 	}
-	return &eval.TaggedValue{CtorName: ctor + "Bin", Fields: []eval.Value{&eval.BytesValue{Value: data}}}
+	return &eval.TaggedValue{ModulePath: "std/stream/bridge", TypeName: "BridgeFrame", CtorName: ctor + "Bin", Fields: []eval.Value{&eval.BytesValue{Value: data}}}
 }
 
 // callStep invokes step(state, frame) with panic recovery and unpacks the

@@ -456,6 +456,8 @@ ensures { result } {
 					args := []string{"run", "--entry", "shadow", "--args-json", "0"}
 					if vm {
 						args = append(args, "--strict-bytecode")
+					} else {
+						args = append(args, "--evaluator")
 					}
 					args = append(args, file)
 					out, stderr, rc = runAilangBin(t, bin, args...)

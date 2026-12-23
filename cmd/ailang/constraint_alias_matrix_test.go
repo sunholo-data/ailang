@@ -116,7 +116,7 @@ func TestConstraintAliasOperatorMatrix(t *testing.T) {
 			t.Fatalf("%s program must check:\n%s%s\n%s", side, stdout, stderr, src)
 		}
 		for _, engine := range [][]string{
-			{"run", "--quiet", "--caps", "IO", "main.ail"},
+			{"run", "--evaluator", "--quiet", "--caps", "IO", "main.ail"},
 			{"run", "--quiet", "--caps", "IO", "--bytecode", "--strict-bytecode", "main.ail"},
 		} {
 			stdout, stderr, code := run(engine...)
@@ -126,7 +126,7 @@ func TestConstraintAliasOperatorMatrix(t *testing.T) {
 			outputs[side+" "+strings.Join(engine, " ")] = strings.TrimSpace(stdout)
 		}
 	}
-	want := outputs["plain run --quiet --caps IO main.ail"]
+	want := outputs["plain run --evaluator --quiet --caps IO main.ail"]
 	if want == "" || strings.Count(want, "\n")+1 != 2*len(cs) {
 		t.Fatalf("plain program printed %d lines for %d cases:\n%s", strings.Count(want, "\n")+1, len(cs), want)
 	}

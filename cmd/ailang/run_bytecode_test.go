@@ -117,7 +117,7 @@ export func main() -> () ! {IO} = {
 	}
 
 	// Run via the evaluator path (baseline).
-	evalStdout, evalStderr, evalExit := runCLI(t, "run", "--caps", "IO", "--relax-modules", src)
+	evalStdout, evalStderr, evalExit := runCLI(t, "run", "--evaluator", "--caps", "IO", "--relax-modules", src)
 	if evalExit != 0 {
 		t.Fatalf("evaluator path exited %d\nstderr=%s", evalExit, evalStderr)
 	}
@@ -165,7 +165,7 @@ export func main() -> string ! {Rand} = uuid4()
 
 func TestCLI_ListPatternArity_Bytecode(t *testing.T) {
 	src := filepath.Join("tests", "golden", "bytecode", "pattern_arity.ail")
-	evalStdout, evalStderr, evalExit := runCLI(t, "run", "--caps", "IO", src)
+	evalStdout, evalStderr, evalExit := runCLI(t, "run", "--evaluator", "--caps", "IO", src)
 	if evalExit != 0 {
 		t.Fatalf("evaluator path exited %d\nstderr=%s", evalExit, evalStderr)
 	}
@@ -228,7 +228,7 @@ func TestCLI_RunBytecode_SharedFieldNames(t *testing.T) {
 	const want = "[3.0, 10.0, 5.0, 6.0, 10.0, 14.0] [101.0, 104.0, 200.0, 300.0, 4.0, 3.0, 7.0] [42.0, 1.0, 2.0, 42.0, 20.0]"
 	args := []string{"--quiet", "--relax-modules", "--entry", "main", "--args-json", "1", src}
 
-	evalOut, evalErr, evalExit := runCLI(t, append([]string{"run"}, args...)...)
+	evalOut, evalErr, evalExit := runCLI(t, append([]string{"run", "--evaluator"}, args...)...)
 	if evalExit != 0 || strings.TrimSpace(evalOut) != want {
 		t.Fatalf("interpreter: exit %d, got %q, want %q\nstderr=%s", evalExit, evalOut, want, evalErr)
 	}

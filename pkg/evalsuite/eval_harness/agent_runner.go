@@ -101,6 +101,7 @@ func (c AgentBenchmarkConfig) ResolvedVerifyTimeout() time.Duration {
 
 // AgentBenchmarkResult captures agent evaluation outcome
 type AgentBenchmarkResult struct {
+	Engine      string // engine of the graded AILANG run (RunMetrics.Engine)
 	BenchmarkID string
 	Executor    string // Executor used: "claude", "gemini", etc.
 	Success     bool
@@ -277,4 +278,5 @@ type ValidationResult struct {
 	Stderr    string
 	TimedOut  bool         // the run hit its exec timeout (M-EVAL-HIDDEN-TESTS fail-fast)
 	Hidden    HiddenResult // hidden-test outcome; Total == 0 when the spec declares none
+	Engine    string       // RunResult.Engine of the graded run
 }

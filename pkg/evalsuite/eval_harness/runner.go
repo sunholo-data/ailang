@@ -99,6 +99,7 @@ type RunResult struct {
 	MemExceeded  bool   // Killed by the memory watchdog (banked as resource_limit)
 	CodeHash     string // SHA256 hash of executed code (for validation)
 	WorkspaceDir string // Path to isolated workspace (for debugging)
+	Engine       string // "vm" or "evaluator" for AILANG; "" when it never ran or is another language
 }
 
 // LanguageRunner executes code in a specific language
@@ -352,7 +353,7 @@ func (r *AILANGRunner) Run(code string, timeout time.Duration) (*RunResult, erro
 	}
 	cmd.Env = env
 
-	res := runGuarded(cmd, timeout, "execution timed out")
+	res := runReportingEngine(cmd, timeout, "execution timed out")
 	res.CodeHash = codeHashStr
 	res.WorkspaceDir = workspace
 

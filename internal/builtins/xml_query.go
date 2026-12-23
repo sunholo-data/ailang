@@ -594,16 +594,16 @@ func xmlNodeKindImpl(_ *effects.EffContext, args []eval.Value) (eval.Value, erro
 	tv, ok := args[0].(*eval.TaggedValue)
 	if !ok {
 		// Defensive: unknown value shape — classify as KindComment (a no-op variant for most walkers).
-		return &eval.TaggedValue{TypeName: "NodeKind", CtorName: "KindComment", Fields: nil}, nil
+		return &eval.TaggedValue{ModulePath: "std/xml", TypeName: "NodeKind", CtorName: "KindComment", Fields: nil}, nil
 	}
 	switch tv.CtorName {
 	case "Element":
-		return &eval.TaggedValue{TypeName: "NodeKind", CtorName: "KindElement", Fields: nil}, nil
+		return &eval.TaggedValue{ModulePath: "std/xml", TypeName: "NodeKind", CtorName: "KindElement", Fields: nil}, nil
 	case "Text":
-		return &eval.TaggedValue{TypeName: "NodeKind", CtorName: "KindText", Fields: nil}, nil
+		return &eval.TaggedValue{ModulePath: "std/xml", TypeName: "NodeKind", CtorName: "KindText", Fields: nil}, nil
 	default:
 		// KindComment (and anything else — defensive default since XmlNode is closed).
-		return &eval.TaggedValue{TypeName: "NodeKind", CtorName: "KindComment", Fields: nil}, nil
+		return &eval.TaggedValue{ModulePath: "std/xml", TypeName: "NodeKind", CtorName: "KindComment", Fields: nil}, nil
 	}
 }
 

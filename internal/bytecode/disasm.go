@@ -144,8 +144,8 @@ func formatInstruction(inst Instruction, ip int, p *FuncPrototype, img *Bytecode
 		target := ip + 1 + inst.SBx()
 		return fmt.Sprintf("JUMP_IF_FALSE r%d, %+d     ; -> %04d", inst.A(), inst.SBx(), target)
 
-	case OpClosure:
-		base := fmt.Sprintf("CLOSURE      r%d, P%d", inst.A(), inst.Bx())
+	case OpClosure, OpLoadValue:
+		base := fmt.Sprintf("%-12s r%d, P%d", op, inst.A(), inst.Bx())
 		if int(inst.Bx()) < len(p.NestedProtos) {
 			tblIdx := p.NestedProtos[inst.Bx()]
 			if tblIdx >= 0 && tblIdx < len(img.Prototypes) {

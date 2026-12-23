@@ -212,7 +212,7 @@ func (s *Server) serveWSSession(w http.ResponseWriter, r *http.Request, route Ro
 	s.trackWSSession(child, true)
 	defer s.trackWSSession(child, false)
 
-	args := []interface{}{&eval.TaggedValue{CtorName: "StreamConn", Fields: []eval.Value{&eval.IntValue{Value: id}}}}
+	args := []interface{}{&eval.TaggedValue{ModulePath: "std/stream", TypeName: "StreamConn", CtorName: "StreamConn", Fields: []eval.Value{&eval.IntValue{Value: id}}}}
 	if len(route.ParamTypes) == 2 {
 		args = append(args, wsReqRecord(r, route.WSReq, s.ws.cfg.PassHeaders))
 	}

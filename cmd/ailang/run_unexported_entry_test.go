@@ -19,6 +19,8 @@ func TestRunUnexportedEntryIsAnError(t *testing.T) {
 		args := []string{"run", "--relax-modules", "--caps", "IO", "--entry", "main"}
 		if bytecode {
 			args = append(args, "--bytecode")
+		} else {
+			args = append(args, "--evaluator")
 		}
 		_, stderr, code := runWithStdin(t, bin, "", append(args, nomain)...)
 		if code == 0 || !strings.Contains(stderr, "not exported") {

@@ -43,7 +43,7 @@ func TestCLI_TopLevelLetInBesideFuncIsMOD017(t *testing.T) {
 	}
 	for _, args := range [][]string{
 		{"check", file},
-		{"run", "--caps", "IO", file},
+		{"run", "--evaluator", "--caps", "IO", file},
 		{"run", "--caps", "IO", "--bytecode", file},
 	} {
 		stdout, stderr, exit := runAilangBin(t, bin, args...)

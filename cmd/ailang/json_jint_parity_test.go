@@ -19,7 +19,7 @@ func TestJSONJIntParity(t *testing.T) {
 		t.Fatal(err)
 	}
 	engines := map[string][]string{
-		"evaluator": {"run", "--quiet", "--caps", "IO", "--entry", "main", src},
+		"evaluator": {"run", "--evaluator", "--quiet", "--caps", "IO", "--entry", "main", src},
 		"vm":        {"run", "--quiet", "--bytecode", "--strict-bytecode", "--caps", "IO", "--entry", "main", src},
 	}
 	// A Windows checkout may give the expected file CRLF line endings, and

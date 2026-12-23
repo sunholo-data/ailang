@@ -42,6 +42,8 @@ export func apply(f:(int)->int ! {}) -> int = f(1)`},
 				args := []string{"run", "--quiet", "--caps", "IO", "--entry", "main"}
 				if bytecode {
 					args = append(args, "--bytecode")
+				} else {
+					args = append(args, "--evaluator")
 				}
 				out, errout, code := testutil.RunBounded(t, dir, 60*time.Second, bin, append(args, file)...)
 				if code == 0 || !strings.Contains(errout, "IO") || strings.Contains(out, "EMPTY_CALLBACK_SIDE_EFFECT") {
@@ -72,6 +74,8 @@ export func main()->() ! {IO} {let h=build();println(show(h.probe(41)))}
 		args := []string{"run", "--quiet", "--caps", "IO", "--entry", "main"}
 		if bytecode {
 			args = append(args, "--bytecode")
+		} else {
+			args = append(args, "--evaluator")
 		}
 		out, errout, code := runAilangBin(t, bin, append(args, file)...)
 		if code != 0 || strings.TrimSpace(out) != "42" {

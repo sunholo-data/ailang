@@ -46,6 +46,8 @@ func TestLatentNested_DeepRunRejectsBeforeExecution(t *testing.T) {
 		args := []string{"run", "--caps", "IO", "--entry", "main"}
 		if bytecode {
 			args = append(args, "--bytecode")
+		} else {
+			args = append(args, "--evaluator")
 		}
 		output, err := exec.Command(binary, append(args, path)...).CombinedOutput()
 		text := string(output)

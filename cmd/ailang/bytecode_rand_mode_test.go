@@ -91,7 +91,7 @@ func TestBytecodeRandMode_SeededHonoured(t *testing.T) {
 	probe := writeProbe(t, "modeprobe.ail", seededProbeSrc)
 	base := []string{"run", "--caps", "IO,Rand", "--entry", "main", "--quiet"}
 
-	for _, engine := range [][]string{nil, {"--bytecode"}} {
+	for _, engine := range [][]string{{"--evaluator"}, {"--bytecode"}} {
 		args := append(append(append([]string{}, base...), engine...), probe)
 		out, errOut, code := runWithSeed(t, bin, "", args...)
 		if code == 0 || !strings.Contains(errOut, "RAND_SEEDED_NO_SEED") {
@@ -104,7 +104,7 @@ func TestBytecodeRandMode_SeededHonoured(t *testing.T) {
 		}
 	}
 
-	evArgs := append(append([]string{}, base...), probe)
+	evArgs := append(append(append([]string{}, base...), "--evaluator"), probe)
 	bcArgs := append(append(append([]string{}, base...), "--bytecode"), probe)
 	evOut, evErr, evCode := runWithSeed(t, bin, "42", evArgs...)
 	bcOut, bcErr, bcCode := runWithSeed(t, bin, "42", bcArgs...)
@@ -183,7 +183,7 @@ export func main() -> () ! {IO, Rand} {
 func TestBytecodeBudget_BridgedCalleeChargesVMFrame(t *testing.T) {
 	bin := buildAilang(t)
 	probe := writeProbe(t, "bridgedbudget.ail", bridgedBudgetSrc)
-	for _, engine := range [][]string{nil, {"--bytecode"}} {
+	for _, engine := range [][]string{{"--evaluator"}, {"--bytecode"}} {
 		args := append(append([]string{"run"}, engine...), "--caps", "IO,Rand", "--entry", "main", "--quiet", probe)
 		out, errOut, code := runWithSeed(t, bin, "3", args...)
 		if code == 0 || !strings.Contains(errOut, "'Rand' budget exhausted: semantic limit=1") {

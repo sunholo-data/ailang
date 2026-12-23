@@ -138,6 +138,9 @@ const (
 	OpCallDirect     // R[A] = NestedProtos[C](R[A+1..A+B])                (ABC)
 	OpTailCallDirect // return NestedProtos[C](R[A+1..A+B])                (ABC)
 
+	// A top-level value binding, computed on its first read and kept.
+	OpLoadValue // R[A] = value of NestedProtos[Bx], a function of no arguments (ABx)
+
 	// Sentinel — bound the opcode space for tests and disassemblers.
 	opCount
 )
@@ -198,6 +201,8 @@ func (op OpCode) String() string {
 		return "CALL"
 	case OpCallDirect:
 		return "CALL_DIRECT"
+	case OpLoadValue:
+		return "LOAD_VALUE"
 	case OpTailCallDirect:
 		return "TAIL_CALL_DIRECT"
 	case OpAddI:

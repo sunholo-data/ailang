@@ -244,8 +244,10 @@ func StreamSend(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 	var adt *eval.TaggedValue
 	if sv, ok := args[1].(*eval.StringValue); ok {
 		adt = &eval.TaggedValue{
-			CtorName: "Text",
-			Fields:   []eval.Value{sv},
+			ModulePath: "std/stream",
+			TypeName:   "StreamMessage",
+			CtorName:   "Text",
+			Fields:     []eval.Value{sv},
 		}
 	} else if tagged, ok := args[1].(*eval.TaggedValue); ok {
 		adt = tagged
@@ -409,11 +411,11 @@ func StreamGetStatus(ctx *EffContext, args []eval.Value) (eval.Value, error) {
 
 	conn, ok := ctx.Stream.GetConnection(connID)
 	if !ok {
-		return &eval.TaggedValue{CtorName: "StreamClosed"}, nil
+		return &eval.TaggedValue{ModulePath: "std/stream", TypeName: "StreamStatus", CtorName: "StreamClosed"}, nil
 	}
 
 	status := conn.Status()
-	return &eval.TaggedValue{CtorName: status.String()}, nil
+	return &eval.TaggedValue{ModulePath: "std/stream", TypeName: "StreamStatus", CtorName: status.String()}, nil
 }
 
 // StreamSSEResponse returns the HTTP status code and response headers of a live
@@ -514,19 +516,25 @@ func extractIntFromStreamConn(adt *eval.TaggedValue) (int, error) {
 // makeStreamConn creates a StreamConn(id) ADT value.
 func makeStreamConn(id int) eval.Value {
 	return &eval.TaggedValue{
-		CtorName: "StreamConn",
-		Fields:   []eval.Value{&eval.IntValue{Value: id}},
+		ModulePath: "std/stream",
+		TypeName:   "StreamConn",
+		CtorName:   "StreamConn",
+		Fields:     []eval.Value{&eval.IntValue{Value: id}},
 	}
 }
 
 // makeStreamErr creates an Err(StreamError) Result value.
 func makeStreamErr(variant, msg string) eval.Value {
 	return &eval.TaggedValue{
-		CtorName: "Err",
+		ModulePath: "std/result",
+		TypeName:   "Result",
+		CtorName:   "Err",
 		Fields: []eval.Value{
 			&eval.TaggedValue{
-				CtorName: variant,
-				Fields:   []eval.Value{&eval.StringValue{Value: msg}},
+				ModulePath: "std/stream",
+				TypeName:   "StreamErrorKind",
+				CtorName:   variant,
+				Fields:     []eval.Value{&eval.StringValue{Value: msg}},
 			},
 		},
 	}
@@ -535,16 +543,20 @@ func makeStreamErr(variant, msg string) eval.Value {
 // makeStreamOk creates an Ok(value) Result value.
 func makeStreamOk(val eval.Value) eval.Value {
 	return &eval.TaggedValue{
-		CtorName: "Ok",
-		Fields:   []eval.Value{val},
+		ModulePath: "std/result",
+		TypeName:   "Result",
+		CtorName:   "Ok",
+		Fields:     []eval.Value{val},
 	}
 }
 
 // makeStreamOkUnit creates an Ok(()) Result value.
 func makeStreamOkUnit() eval.Value {
 	return &eval.TaggedValue{
-		CtorName: "Ok",
-		Fields:   []eval.Value{&eval.UnitValue{}},
+		ModulePath: "std/result",
+		TypeName:   "Result",
+		CtorName:   "Ok",
+		Fields:     []eval.Value{&eval.UnitValue{}},
 	}
 }
 
@@ -553,22 +565,30 @@ func eventToADT(evt streamEvent) eval.Value {
 	switch evt.kind {
 	case "message":
 		return &eval.TaggedValue{
-			CtorName: "Message",
-			Fields:   []eval.Value{&eval.StringValue{Value: evt.text}},
+			ModulePath: "std/stream",
+			TypeName:   "StreamEvent",
+			CtorName:   "Message",
+			Fields:     []eval.Value{&eval.StringValue{Value: evt.text}},
 		}
 	case "binary":
 		return &eval.TaggedValue{
-			CtorName: "Binary",
-			Fields:   []eval.Value{&eval.StringValue{Value: string(evt.data)}},
+			ModulePath: "std/stream",
+			TypeName:   "StreamEvent",
+			CtorName:   "Binary",
+			Fields:     []eval.Value{&eval.StringValue{Value: string(evt.data)}},
 		}
 	case "opened":
 		return &eval.TaggedValue{
-			CtorName: "Opened",
-			Fields:   []eval.Value{&eval.StringValue{Value: evt.text}},
+			ModulePath: "std/stream",
+			TypeName:   "StreamEvent",
+			CtorName:   "Opened",
+			Fields:     []eval.Value{&eval.StringValue{Value: evt.text}},
 		}
 	case "closed":
 		return &eval.TaggedValue{
-			CtorName: "Closed",
+			ModulePath: "std/stream",
+			TypeName:   "StreamEvent",
+			CtorName:   "Closed",
 			Fields: []eval.Value{
 				&eval.IntValue{Value: evt.code},
 				&eval.StringValue{Value: evt.reason},
@@ -576,24 +596,32 @@ func eventToADT(evt streamEvent) eval.Value {
 		}
 	case "error":
 		return &eval.TaggedValue{
-			CtorName: "StreamError",
+			ModulePath: "std/stream",
+			TypeName:   "StreamEvent",
+			CtorName:   "StreamError",
 			Fields: []eval.Value{
 				&eval.TaggedValue{
-					CtorName: evt.errType,
-					Fields:   []eval.Value{&eval.StringValue{Value: evt.text}},
+					ModulePath: "std/stream",
+					TypeName:   "StreamErrorKind",
+					CtorName:   evt.errType,
+					Fields:     []eval.Value{&eval.StringValue{Value: evt.text}},
 				},
 			},
 		}
 	case "ping":
 		return &eval.TaggedValue{
-			CtorName: "Ping",
-			Fields:   []eval.Value{&eval.StringValue{Value: string(evt.data)}},
+			ModulePath: "std/stream",
+			TypeName:   "StreamEvent",
+			CtorName:   "Ping",
+			Fields:     []eval.Value{&eval.StringValue{Value: string(evt.data)}},
 		}
 	case "sse_data":
 		// SSE data event: SSEData(eventType, data)
 		// eventType carries the SSE event: field (e.g. "content_block_delta")
 		return &eval.TaggedValue{
-			CtorName: "SSEData",
+			ModulePath: "std/stream",
+			TypeName:   "StreamEvent",
+			CtorName:   "SSEData",
 			Fields: []eval.Value{
 				&eval.StringValue{Value: evt.sseEventType},
 				&eval.StringValue{Value: evt.text},
@@ -602,7 +630,9 @@ func eventToADT(evt streamEvent) eval.Value {
 	case "source_text":
 		// M-ASYNC-IO: SourceText(sourceName, text)
 		return &eval.TaggedValue{
-			CtorName: "SourceText",
+			ModulePath: "std/stream",
+			TypeName:   "StreamEvent",
+			CtorName:   "SourceText",
 			Fields: []eval.Value{
 				&eval.StringValue{Value: evt.sourceName},
 				&eval.StringValue{Value: evt.text},
@@ -611,7 +641,9 @@ func eventToADT(evt streamEvent) eval.Value {
 	case "source_bytes":
 		// M-ASYNC-IO: SourceBytes(sourceName, bytes)
 		return &eval.TaggedValue{
-			CtorName: "SourceBytes",
+			ModulePath: "std/stream",
+			TypeName:   "StreamEvent",
+			CtorName:   "SourceBytes",
 			Fields: []eval.Value{
 				&eval.StringValue{Value: evt.sourceName},
 				&eval.BytesValue{Value: evt.data},
@@ -630,11 +662,15 @@ func eventToADT(evt streamEvent) eval.Value {
 		}
 	default:
 		return &eval.TaggedValue{
-			CtorName: "StreamError",
+			ModulePath: "std/stream",
+			TypeName:   "StreamEvent",
+			CtorName:   "StreamError",
 			Fields: []eval.Value{
 				&eval.TaggedValue{
-					CtorName: "ProtocolError",
-					Fields:   []eval.Value{&eval.StringValue{Value: "unknown event: " + evt.kind}},
+					ModulePath: "std/stream",
+					TypeName:   "StreamErrorKind",
+					CtorName:   "ProtocolError",
+					Fields:     []eval.Value{&eval.StringValue{Value: "unknown event: " + evt.kind}},
 				},
 			},
 		}

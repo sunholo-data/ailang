@@ -146,10 +146,10 @@ func TestOpCount_Stable(t *testing.T) {
 	if OpMatchFail != 35 || OpBand != 36 {
 		t.Errorf("opcode IDs changed: MATCH_FAIL=%d BAND=%d, want 35 and 36", OpMatchFail, OpBand)
 	}
-	if OpBuiltinCallExt != 43 || OpAddI != 44 || OpTailCallDirect != 58 {
-		t.Errorf("opcode IDs changed: BUILTIN_CALL_EXT=%d ADD_I=%d TAIL_CALL_DIRECT=%d", OpBuiltinCallExt, OpAddI, OpTailCallDirect)
+	if OpBuiltinCallExt != 43 || OpAddI != 44 || OpTailCallDirect != 58 || OpLoadValue != 59 {
+		t.Errorf("opcode IDs changed: BUILTIN_CALL_EXT=%d ADD_I=%d TAIL_CALL_DIRECT=%d LOAD_VALUE=%d", OpBuiltinCallExt, OpAddI, OpTailCallDirect, OpLoadValue)
 	}
-	const expected = 59 // appended 13 constant-operand opcodes and two direct calls
+	const expected = 60 // appended LOAD_VALUE
 	if OpCount() != expected {
 		t.Errorf("OpCount() = %d, expected %d — if you added an opcode, update this test and bump bytecode format version", OpCount(), expected)
 	}

@@ -106,7 +106,7 @@ export func main() -> () ! {AI, IO} =
 	for _, vm := range []bool{false, true} {
 		opts := Options{
 			Filename: path, Entry: "main", ArgsJSON: "null", Caps: "AI,IO", Quiet: true,
-			BytecodeMode: vm, StrictBytecode: vm,
+			Evaluator: !vm, BytecodeMode: vm, StrictBytecode: vm,
 		}
 		check := func(want string) {
 			t.Helper()
@@ -144,7 +144,7 @@ export func main() -> () ! {AI, IO} = {
 	for _, vm := range []bool{false, true} {
 		opts := Options{
 			Filename: path, Entry: "main", ArgsJSON: "null", Caps: "AI,IO", Quiet: true,
-			BytecodeMode: vm, StrictBytecode: vm,
+			Evaluator: !vm, BytecodeMode: vm, StrictBytecode: vm,
 		}
 		check := func(want string) {
 			t.Helper()

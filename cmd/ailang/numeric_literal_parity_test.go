@@ -57,7 +57,7 @@ func TestNumericLiteralParityVMvsInterpreter(t *testing.T) {
 		"tupleMapKey": "true",
 	}
 	for entry, w := range want {
-		interp, ierr, icode := runAilangBin(t, bin, "run", "--quiet", "--entry", entry, "--args-json", "2.0", file)
+		interp, ierr, icode := runAilangBin(t, bin, "run", "--evaluator", "--quiet", "--entry", entry, "--args-json", "2.0", file)
 		vm, verr, vcode := runAilangBin(t, bin, "run", "--quiet", "--bytecode", "--strict-bytecode", "--entry", entry, "--args-json", "2.0", file)
 		if icode != 0 || vcode != 0 {
 			t.Errorf("%s: exit interp=%d vm=%d\ninterp stderr: %s\nvm stderr: %s", entry, icode, vcode, ierr, verr)

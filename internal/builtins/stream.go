@@ -438,8 +438,10 @@ func streamTransmitBinaryViaRegistry(ctx *effects.EffContext, args []eval.Value)
 
 	// Wrap bytes in Bin() ADT — StreamSend already handles this variant
 	binADT := &eval.TaggedValue{
-		CtorName: "Bin",
-		Fields:   []eval.Value{bytesVal},
+		ModulePath: "std/stream",
+		TypeName:   "StreamMessage",
+		CtorName:   "Bin",
+		Fields:     []eval.Value{bytesVal},
 	}
 
 	// Delegate through registry so WASM JS handlers are used when registered
