@@ -4933,6 +4933,38 @@ the demand-evidence gate by construction — a real downstream consumer blocked 
 strongest demand signal there is. Sequence AFTER the sweep-orphan lane; it needs a design doc
 (NEW-DOC, quorum at creation), not a controller-inline fix.
 
+**[ohmyailang-DEMAND] Terminal-agent rows (filed 2026-12-23, attended session, at Mark's request; NOT v1.0 bar items).**
+Oh My AILANG (`oma`) is a small terminal coding agent written only in AILANG. It is a stretch test of
+"an AI language should make new harnesses easy". Its first milestone runs today; these rows are what the
+interactive version needs. Every row was measured on v1.5.0 (`7e86a513e`) and `origin/dev` `d53e0d05c`.
+Order is by need. Each row lists the triage doc or issue that already exists, so extend that; do not write a second one.
+
+**[NEXT] [ohmyailang-DEMAND] m-terminal-input-recovery-and-keys — one unsupported key ends terminal input for the
+session** (P1, bug plus feature; triage doc in PR #2947). `terminal_decoder.go` returns the error without consuming the
+bytes, so every later `readEvent` fails: one Ctrl-A gave 12 failed reads out of 12. The same happens with Ctrl-O,
+Alt-Enter, Shift-Enter, Shift-Tab, Ctrl-Left and bracketed paste. This is the only row that BLOCKS an interactive
+agent. **Done when** each of those keys gives an event (or one error) and the next key is still delivered, and a
+two-line paste arrives as one event.
+
+**[NEXT] [ohmyailang-DEMAND] m-stream-post-cancel-before-headers — `ssePost` cannot be cancelled until headers arrive**
+(P1). `StreamSSEPost` calls `client.Do` before the program has a connection to close. With headers 3 s late, Esc
+took 2.1 s; once streaming, about 50 ms. Sibling of M-AI-CALL-CONTEXT (`planned/m-ai-call-context.md`, #231, #578),
+which covers `std/ai` only; do them together if the plumbing is shared. **Done when** that case stops within 100 ms.
+
+**[NEXT] [ohmyailang-DEMAND] m-stream-interactive-event-loop — `selectEvents` cannot serve an interactive program alone**
+(P2, one design for four gaps). (a) The terminal cannot be a source, so programs poll. (b) Handlers cannot carry state
+between events. (c) A caller's own short wait also reaches the handler as `StreamError(Timeout)`. (d) `asyncExecProcess*`
+drop stderr and take no working folder or environment, unlike `execWith`. **Done when** one call serves keys, a model
+stream and a tool process with no polling, and returns what it collected.
+
+**[PARKED] [ohmyailang-DEMAND] m-stream-loop-strict-bytecode — an event loop over `std/stream` cannot run under
+`--strict-bytecode`** (P3; triage doc in PR #2946, which recommends folding it into `m-vm-default` Phase 3). Unpark with
+that phase.
+
+**[PARKED] [ohmyailang-DEMAND] m-ailang-bundle — package a program as one executable** (P3, needs a design doc). Runtime,
+source and a fixed capability grant in one file; not native compilation, which stays deferred. `[bin]` installs already
+serve people who have AILANG. Related: the linked program image in #2935. Unpark when `oma` has users without AILANG.
+
 **Not gating** (the ~30 non-gating docs (eval-infra rig/harness, cloud-infra, motoko-fork, post-v1)): ship on the normal v0.2x road or post-v1 per the
 clause rule. `planned/v1_0_0/` now contains ONLY gating docs (17 non-gating docs re-bucketed to
 v1_1_0 on 2026-07-11); v0_29_0 docs that appear above gate v1 via the queue, not the folder.
