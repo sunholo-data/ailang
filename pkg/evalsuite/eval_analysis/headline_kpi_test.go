@@ -184,3 +184,34 @@ func TestAttachHeadlineKpi_NilResultErrors(t *testing.T) {
 		t.Error("expected error attaching nil result (no silent fallback)")
 	}
 }
+
+func TestAttachMotokoHarnessKpi_CoexistsAndRoundTrips(t *testing.T) {
+	dashboard := &DashboardJSON{
+		Version: "v1.5.0", Timestamp: "2026-12-23T12:00:00Z",
+		History: []HistoryEntry{{Version: "v1.5.0", Timestamp: "2026-12-23T12:00:00Z"}},
+	}
+	if err := AttachHeadlineKpi(dashboard, sampleKPI()); err != nil {
+		t.Fatalf("AttachHeadlineKpi: %v", err)
+	}
+	kpi := &HarnessKPIResult{
+		Window: HarnessKPIWindow{Lang: "ailang", ModelFamily: "qwen-3-8"},
+		Harnesses: []HarnessArmSummary{
+			{Harness: "motoko", Model: "motoko-local-qwen3-8-27b-microrag", ValidRuns: 10, PassedRuns: 8, PassRate: 0.8},
+			{Harness: "pi", Model: "pi-qwen3-8-27b", ValidRuns: 10, PassedRuns: 7, PassRate: 0.7},
+			{Harness: "opencode", Model: "opencode-qwen3-8-27b", ValidRuns: 10, PassedRuns: 6, PassRate: 0.6},
+		},
+	}
+	if err := AttachMotokoHarnessKpi(dashboard, kpi); err != nil {
+		t.Fatalf("AttachMotokoHarnessKpi: %v", err)
+	}
+	if dashboard.HeadlineKpis[HeadlineKpiCostPerVerifiedSuccess] == nil {
+		t.Error("existing costPerVerifiedSuccess key must remain intact")
+	}
+	if dashboard.HeadlineKpis[HeadlineKpiMotokoHarness] == nil {
+		t.Fatal("expected motokoHarnessKpi key to be populated")
+	}
+	var nilKPI *HarnessKPIResult
+	if err := AttachMotokoHarnessKpi(dashboard, nilKPI); err == nil {
+		t.Error("expected error attaching nil HarnessKPIResult")
+	}
+}

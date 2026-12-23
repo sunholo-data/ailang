@@ -17,6 +17,10 @@ import (
 // HeadlineKpiCostPerVerifiedSuccess is the map key under headlineKpis.
 const HeadlineKpiCostPerVerifiedSuccess = "costPerVerifiedSuccess"
 
+// HeadlineKpiMotokoHarness is the additive headlineKpis key for the paired
+// motoko vs pi vs opencode harness comparison (design_docs/motoko-mission.md row 23).
+const HeadlineKpiMotokoHarness = "motokoHarnessKpi"
+
 func isNilResult(v any) bool {
 	if v == nil {
 		return true
@@ -56,8 +60,22 @@ func headlineKpiObject(res any) (map[string]interface{}, error) {
 // Accepts any JSON-serializable KPI struct (e.g. *observatory.CostPerVerifiedSuccessResult)
 // so eval_analysis stays decoupled from internal/ops/observatory (M-PLATFORM-SPLIT P3A-M1).
 func AttachHeadlineKpi(dashboard *DashboardJSON, res any) error {
+	return attachNamedHeadlineKpi(dashboard, HeadlineKpiCostPerVerifiedSuccess, "cost-per-verified-success", res)
+}
+
+// AttachMotokoHarnessKpi snapshots a paired motoko-vs-pi-vs-opencode KPI
+// reading into dashboard.HeadlineKpis[HeadlineKpiMotokoHarness] without
+// disturbing existing dashboard fields or sibling KPIs.
+func AttachMotokoHarnessKpi(dashboard *DashboardJSON, res *HarnessKPIResult) error {
+	return attachNamedHeadlineKpi(dashboard, HeadlineKpiMotokoHarness, "motoko-harness-kpi", res)
+}
+
+func attachNamedHeadlineKpi(dashboard *DashboardJSON, key, label string, res any) error {
 	if dashboard == nil {
 		return fmt.Errorf("dashboard is nil")
+	}
+	if isNilResult(res) {
+		return fmt.Errorf("%s result is nil", label)
 	}
 	obj, err := headlineKpiObject(res)
 	if err != nil {
@@ -66,6 +84,6 @@ func AttachHeadlineKpi(dashboard *DashboardJSON, res any) error {
 	if dashboard.HeadlineKpis == nil {
 		dashboard.HeadlineKpis = make(map[string]interface{})
 	}
-	dashboard.HeadlineKpis[HeadlineKpiCostPerVerifiedSuccess] = obj
+	dashboard.HeadlineKpis[key] = obj
 	return nil
 }

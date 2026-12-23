@@ -3,8 +3,8 @@ package cli
 import (
 	"context"
 	"encoding/json"
-	"flag"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -16,85 +16,20 @@ import (
 	"github.com/sunholo-data/ailang/pkg/modelreg"
 )
 
-// runEvalPaired emits a PAIRED comparison of two A/B arms as JSON.
-//
-// Exists so the weekly A/B in tools/launchd/nightly-eval.sh can bank
-// per-benchmark pairs and a McNemar result without reimplementing the join in
-// bash — the previous shell-side arithmetic is exactly what produced the
-// 2026-07-20 artefact (an empty pass count coerced to a literal 0).
-//
-// Arms are read WITHOUT the re-run dedup: that key omits Trial, so a --trials N
-// run would otherwise lose half its observations and the arms would stop
-// lining up. See eval_analysis.LoadArmForPairing.
+// runEvalPaired emits a PAIRED comparison of two A/B arms as JSON, or (with
+// --kpi) the three-harness Motoko vs Pi vs OpenCode KPI comparison over one or
+// more result directories within a stated time window.
 func runEvalPaired() {
-	fs := flag.NewFlagSet("eval-paired", flag.ExitOnError)
-	indent := registerJSONOnlyOutputFlags(fs)
-	withPairs := fs.Bool("with-pairs", true, "Include the per-benchmark pairs array (set false for a compact summary)")
-	wire := fs.Bool("wire", true, "Compare what each arm actually sent, from OpenRouter Broadcast traces (OpenRouter arms only)")
-	requireWire := fs.Bool("require-wire-parity", false, "Exit 3 unless the wire check finds both arms sent the same request parameters")
-	spansURL := fs.String("spans-url", "https://dashboard.ailang.sunholo.com", "Observatory holding the Broadcast traces (prod)")
-	if err := parseNormalizedFlags(fs, os.Args[2:]); err != nil {
-		os.Exit(1)
-	}
+	os.Exit(executeEvalPaired(os.Args[2:], os.Stdout, os.Stderr))
+}
 
-	args := fs.Args()
-	if len(args) != 2 {
-		fmt.Fprintln(os.Stderr, "Usage: ailang eval-paired [flags] <on-arm-dir> <off-arm-dir>")
-		fmt.Fprintln(os.Stderr, "\nEmits paired per-benchmark outcomes plus a McNemar result.")
-		os.Exit(1)
-	}
-
-	on, err := eval_analysis.LoadArmForPairing(args[0])
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error loading ON arm %s: %v\n", args[0], err)
-		os.Exit(1)
-	}
-	off, err := eval_analysis.LoadArmForPairing(args[1])
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error loading OFF arm %s: %v\n", args[1], err)
-		os.Exit(1)
-	}
-
-	result := eval_analysis.PairArms(on, off)
-	if *wire {
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
-		wp := eval_analysis.CheckWireParity(ctx, on, off, openRouterAPIName, observatorySpanFetcher(*spansURL))
-		cancel()
-		result.WireParity = &wp
-		switch wp.Status {
-		case eval_analysis.WireMismatch:
-			fmt.Fprintf(os.Stderr, "WARNING: %s. The pass rates below compare two different requests, not two harnesses.\n", wp.Message)
-		case eval_analysis.WireUnverified:
-			fmt.Fprintf(os.Stderr, "WARNING: wire parity UNVERIFIED — %s\n", wp.Message)
-		}
-	}
-
-	// Loud on stderr so it is seen by whoever runs the comparison, while stdout
-	// stays clean JSON for the nightly script to bank. Advisory only — a
-	// saturated control arm is a reason to doubt a null result, not a reason to
-	// refuse to measure.
-	if result.Headroom.Warn {
-		fmt.Fprintf(os.Stderr, "WARNING: %s\n", result.Headroom.Message)
-	}
-	if result.Unpaired > 0 {
-		fmt.Fprintf(os.Stderr, "WARNING: %d row(s) could not be paired — one arm is missing benchmarks the other ran. The comparison is over the %d pairs that matched.\n",
-			result.Unpaired, len(result.Pairs))
-	}
-	if !*withPairs {
-		result.Pairs = nil
-	}
-
-	enc := json.NewEncoder(os.Stdout)
-	if indent() {
-		enc.SetIndent("", "  ")
-	}
-	if err := enc.Encode(result); err != nil {
-		fmt.Fprintf(os.Stderr, "Error encoding result: %v\n", err)
-		os.Exit(1)
-	}
-	if *requireWire && (result.WireParity == nil || result.WireParity.Status != eval_analysis.WireMatch) {
-		os.Exit(3)
-	}
+func executeEvalPaired(rawArgs []string, stdout, stderr io.Writer) int {
+	return eval_analysis.ExecuteEvalPaired(rawArgs, stdout, stderr, eval_analysis.EvalPairedCLIDeps{
+		RegisterJSONFlags:  registerJSONOnlyOutputFlags,
+		ParseFlags:         parseNormalizedFlags,
+		APINameResolver:    openRouterAPIName,
+		SpanFetcherFactory: observatorySpanFetcher,
+	})
 }
 
 // openRouterAPIName resolves an arm's registry name to the api_name its
