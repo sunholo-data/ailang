@@ -5,6 +5,12 @@
 // See: https://docusaurus.io/docs/api/docusaurus-config
 
 import {themes as prismThemes} from 'prism-react-renderer';
+import promptRegistry from '../prompts/versions.json';
+
+// Keep stable prompt URLs working across releases without publishing snapshots.
+const promptAliases = Object.keys(promptRegistry.versions)
+  .filter(id => id === promptRegistry.active || /^v0\.16\.\d+$/.test(id))
+  .map(id => `/docs/prompts/${id}`);
 
 /** @type {import('@docusaurus/types').Config} */
 const config = {
@@ -119,26 +125,7 @@ const config = {
               '/docs/prompts/v0.9.0',
               '/docs/prompts/v0.11.4',
               '/docs/prompts/v0.12.1',
-              '/docs/prompts/v0.16.0',
-              '/docs/prompts/v0.16.1',
-              '/docs/prompts/v0.16.2',
-              '/docs/prompts/v0.16.3',
-              '/docs/prompts/v0.16.4',
-              '/docs/prompts/v0.16.5',
-              '/docs/prompts/v0.16.6',
-              '/docs/prompts/v0.16.7',
-              '/docs/prompts/v0.16.8',
-              '/docs/prompts/v0.16.9',
-              '/docs/prompts/v0.16.10',
-              '/docs/prompts/v0.16.11',
-              '/docs/prompts/v0.16.12',
-              '/docs/prompts/v0.16.13',
-              '/docs/prompts/v0.16.14',
-              '/docs/prompts/v0.16.15',
-              '/docs/prompts/v0.16.16',
-              '/docs/prompts/v0.16.17',
-              '/docs/prompts/v0.16.18',
-              '/docs/prompts/v0.16.20',
+              ...promptAliases,
             ],
             to: '/docs/prompts/current',
           },
