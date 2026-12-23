@@ -7,6 +7,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/sunholo-data/ailang/pkg/feedbackhook"
 )
 
 func writeStub(t *testing.T, path, body string) {
@@ -148,4 +150,29 @@ echo "LANG_DELEGATED:$*:FROM=${AILANG_DELEGATED_FROM}"
 			t.Fatalf("expected Lang version line in output, got:\n%s", out)
 		}
 	})
+}
+
+func TestRunAsName_ClearsDelegatedFrom(t *testing.T) {
+	t.Setenv("AILANG_DELEGATED_FROM", "ailang")
+	var seen string
+	err := runAsName("coordinator", func([]string) error {
+		seen = os.Getenv("AILANG_DELEGATED_FROM")
+		return nil
+	}, []string{"status"})
+	if err != nil {
+		t.Fatalf("runAsName: %v", err)
+	}
+	if seen != "" {
+		t.Fatalf("AILANG_DELEGATED_FROM leaked into matched ops command: got %q, want empty", seen)
+	}
+}
+
+func TestOpsRegistry_HostedServeAPIAndFeedbackHook(t *testing.T) {
+	initOpsRegistry()
+	if _, ok := opsByName["serve-api"]; !ok {
+		t.Fatalf("expected serve-api to be registered in ailang-ops for hosted MCP submit_feedback (D6)")
+	}
+	if feedbackhook.Current() == nil {
+		t.Fatalf("expected pkg/feedbackhook handler to be registered by initOpsRegistry")
+	}
 }
