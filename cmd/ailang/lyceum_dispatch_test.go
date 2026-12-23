@@ -11,7 +11,7 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/ai"
 	"github.com/sunholo-data/ailang/internal/effects"
-	"github.com/sunholo-data/ailang/internal/ops/eval_harness"
+	"github.com/sunholo-data/ailang/pkg/evalsuite/eval_harness"
 )
 
 // E2E: a models.yml row with provider "lyceum" dispatches through

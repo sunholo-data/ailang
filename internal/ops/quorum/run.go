@@ -3,9 +3,9 @@ package quorum
 import (
 	"errors"
 	"fmt"
+	"github.com/sunholo-data/ailang/internal/modelreg"
 
 	"github.com/sunholo-data/ailang/internal/ai"
-	"github.com/sunholo-data/ailang/internal/ops/eval_harness"
 )
 
 // DefaultMaxCostUSD is the per-reviewer budget cap. The cap is a guardrail
@@ -153,7 +153,7 @@ func RunReviewer(modelID, docPath, docBody string, maxCostUSD float64) *Reviewer
 // already-built caller + model config, it runs the budget-capped review. Split
 // out so unit tests can inject a stub caller + a synthetic ModelConfig without
 // touching real providers or auth.
-func runReviewerWith(caller JSONCaller, mc *eval_harness.ModelConfig, out *ReviewerOutcome, docPath, docBody string, maxCostUSD float64) *ReviewerOutcome {
+func runReviewerWith(caller JSONCaller, mc *modelreg.ModelConfig, out *ReviewerOutcome, docPath, docBody string, maxCostUSD float64) *ReviewerOutcome {
 	prompt := BuildPrompt(docPath, docBody)
 
 	// PRE-flight budget cap: refuse before spending if the estimate (scaled to
@@ -228,6 +228,6 @@ func capLimitClause(n, budget int, model string) string {
 // M2; this used to be a private input+output product). Used both for the
 // pre-flight cap and post-flight accounting so the two cannot drift. The
 // reviewer call reports no cache split, so cache tokens are 0 here.
-func estimateCost(mc *eval_harness.ModelConfig, inputTokens, outputTokens int) float64 {
+func estimateCost(mc *modelreg.ModelConfig, inputTokens, outputTokens int) float64 {
 	return mc.Pricing.Cost(inputTokens, outputTokens, 0, 0)
 }

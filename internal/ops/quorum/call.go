@@ -9,7 +9,6 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/ai"
 	"github.com/sunholo-data/ailang/internal/ai/factory"
-	"github.com/sunholo-data/ailang/internal/ops/eval_harness"
 )
 
 // ErrUnknownModel is returned by ResolveCaller when the model id is not present
@@ -77,7 +76,7 @@ func (c *handlerCaller) CallJSON(sysPrompt, userPrompt, schema string) (string, 
 //
 // Fails LOUDLY (Principle 2) when the registry declares no budget: 0 would fall
 // back to the ai.Handler's 4096 default and silently re-create the iter-42 bug.
-func reviewerMaxTokens(mc *eval_harness.ModelConfig) (int, error) {
+func reviewerMaxTokens(mc *modelreg.ModelConfig) (int, error) {
 	if mc.MaxOutputTokens <= 0 {
 		return 0, fmt.Errorf("reviewer %q declares no max_output_tokens in models.yml — refusing to fall back to the 4096 handler default, which truncates reasoning models mid-verdict", mc.APIName)
 	}
@@ -95,8 +94,8 @@ func reviewerMaxTokens(mc *eval_harness.ModelConfig) (int, error) {
 //
 // It refuses (hard error, Principle 2) when the required auth is unavailable
 // rather than silently falling back to a different provider/model.
-func ResolveCaller(modelID string) (JSONCaller, *eval_harness.ModelConfig, error) {
-	if err := eval_harness.InitModelsConfig(); err != nil {
+func ResolveCaller(modelID string) (JSONCaller, *modelreg.ModelConfig, error) {
+	if err := modelreg.InitModelsConfig(); err != nil {
 		return nil, nil, fmt.Errorf("load models.yml: %w", err)
 	}
 	mc, err := modelreg.GlobalModelsConfig.GetModel(modelID)

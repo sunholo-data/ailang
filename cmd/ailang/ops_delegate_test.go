@@ -138,7 +138,7 @@ echo "OPS_DELEGATED:$*"
 		{"top-level ops", []string{"messages", "list", "--unread"}, "OPS_DELEGATED:messages list --unread", 0},
 		{"eval command", []string{"eval", "suite", "--dry-run"}, "OPS_DELEGATED:eval suite --dry-run", 0},
 		{"ops group route", []string{"ops", "messages", "list"}, "OPS_DELEGATED:ops messages list", 0},
-		{"dev group route", []string{"dev", "doctor", "builtins"}, "OPS_DELEGATED:dev doctor builtins", 0},
+		{"dev group route", []string{"dev", "policy-check", "--help"}, "OPS_DELEGATED:dev policy-check --help", 0},
 		{"help route", []string{"help", "messages"}, "OPS_DELEGATED:help messages", 0},
 		{"exit code forwarding", []string{"messages", "fail42"}, "err-from-ops", 42},
 	} {

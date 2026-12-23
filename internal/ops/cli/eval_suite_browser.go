@@ -3,7 +3,7 @@ package cli
 import (
 	"fmt"
 
-	"github.com/sunholo-data/ailang/internal/ops/browser/auth"
+	"github.com/sunholo-data/ailang/pkg/evalsuite/browser/auth"
 )
 
 func validateBrowserEvalFlags(agent bool, provider, profile string) error {

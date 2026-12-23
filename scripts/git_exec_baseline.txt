@@ -5,6 +5,6 @@ internal/ops/cli/coordinator_cloud_github.go 1
 internal/ops/cli/coordinator_inspect.go 4
 internal/ops/cli/coordinator_utils.go 3
 internal/ops/cli/messages_send.go 3
-internal/ops/eval_harness/gemini_evaluator_bridge.go 1
+pkg/evalsuite/eval_harness/gemini_evaluator_bridge.go 1
 internal/gitutil/remote.go 1
 internal/pkg/authority.go 1

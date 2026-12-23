@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/sunholo-data/ailang/internal/ops/eval_analysis"
+	"github.com/sunholo-data/ailang/pkg/evalsuite/eval_analysis"
 	"github.com/sunholo-data/ailang/internal/strutil"
 )
 

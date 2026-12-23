@@ -20,7 +20,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/sunholo-data/ailang/internal/ops/eval_harness"
+	"github.com/sunholo-data/ailang/pkg/evalsuite"
 )
 
 func main() {
@@ -34,14 +34,14 @@ func main() {
 	enc := json.NewEncoder(os.Stdout)
 	failed := 0
 	for _, path := range flag.Args() {
-		spec, err := eval_harness.LoadSpec(path)
+		spec, err := evalsuite.LoadSpec(path)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "%s: %v\n", path, err)
 			failed++
 			continue
 		}
-		cfg := eval_harness.AgentBenchmarkConfig{TimeoutSeconds: *timeout}
-		_, task, _, err := eval_harness.GenerateAgentPromptsWithSystemPrompt(spec, cfg, "ailang", "", *solution)
+		cfg := evalsuite.AgentBenchmarkConfig{TimeoutSeconds: *timeout}
+		_, task, _, err := evalsuite.GenerateAgentPromptsWithSystemPrompt(spec, cfg, "ailang", "", *solution)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "%s: %v\n", path, err)
 			failed++

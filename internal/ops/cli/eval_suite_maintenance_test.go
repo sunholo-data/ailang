@@ -7,7 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"flag"
-	"github.com/sunholo-data/ailang/internal/ops/eval_harness"
+	"github.com/sunholo-data/ailang/pkg/evalsuite/eval_harness"
 	"os"
 	"os/exec"
 	"path/filepath"

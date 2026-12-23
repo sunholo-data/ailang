@@ -7,7 +7,7 @@ import (
 	"cloud.google.com/go/firestore"
 	"google.golang.org/api/iterator"
 
-	"github.com/sunholo-data/ailang/internal/mapval"
+	"github.com/sunholo-data/ailang/internal/ops/mapval"
 	obs "github.com/sunholo-data/ailang/internal/ops/observatory"
 )
 

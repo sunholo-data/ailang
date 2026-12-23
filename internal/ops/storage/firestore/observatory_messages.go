@@ -10,7 +10,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	"github.com/sunholo-data/ailang/internal/mapval"
+	"github.com/sunholo-data/ailang/internal/ops/mapval"
 	obs "github.com/sunholo-data/ailang/internal/ops/observatory"
 )
 

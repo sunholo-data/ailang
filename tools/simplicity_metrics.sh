@@ -70,6 +70,10 @@ PLATFORM_PKGS="internal/platform internal/ops"
 # Shared with internal/diag/closure_test.go (TestLanguageBinaryIsALeaf).
 INTERNAL_TIER_PKGS="internal/ops"
 MESSAGE_PLANE_PKGS="internal/ops/messaging internal/ops/pubsub internal/ops/storage internal/ops/feedback"
+# Public eval/executor packages promoted under pkg/ (M-PLATFORM-SPLIT Stage 3A).
+# Still gated out of the language-only binary (`-tags ailang_lang ./cmd/ailang`);
+# `internal/eval` (the language evaluator) is explicitly NOT in this list.
+EVAL_SUITE_PKGS="pkg/evalsuite pkg/executor"
 # Internal-tier cmd/ailang non-test file prefixes (stability.md tiers + D2=b messages).
 CMD_INTERNAL_RE='^(coordinator|eval|mission|chains|observatory|dashboard|trace|server|serve\.go|serve_|ast_|builtins|cache|debug|devtools|disasm|doctor|ext_registry|microrag|pi_|pi\.go|policy|select|access|budget|credit|daemon|design|exec|models|rig|storage|workspaces|browser|plane_label|memory_|messages\.go|messages_|ops_)'
 

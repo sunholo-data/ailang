@@ -7,7 +7,7 @@ import (
 
 	"cloud.google.com/go/firestore"
 
-	"github.com/sunholo-data/ailang/internal/mapval"
+	"github.com/sunholo-data/ailang/internal/ops/mapval"
 	"github.com/sunholo-data/ailang/internal/ops/coordinator"
 )
 

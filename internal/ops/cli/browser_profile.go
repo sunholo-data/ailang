@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/ops/browser/auth"
+	"github.com/sunholo-data/ailang/pkg/evalsuite/browser/auth"
 )
 
 // browserProfileEnv resolves the on-disk locations the profile commands use.

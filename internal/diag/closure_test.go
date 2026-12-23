@@ -162,11 +162,14 @@ func TestLanguageCoreIsALeaf(t *testing.T) {
 	}
 }
 
-// M-PLATFORM-SPLIT M2: TestLanguageBinaryIsALeaf verifies that:
+// M-PLATFORM-SPLIT M2 + Stage 3A: TestLanguageBinaryIsALeaf verifies that:
 //  1. The language-only CLI build (`go list -deps -tags ailang_lang ./cmd/ailang`)
-//     reaches ZERO packages in INTERNAL_TIER_PKGS or MESSAGE_PLANE_PKGS.
+//     reaches ZERO packages in INTERNAL_TIER_PKGS, MESSAGE_PLANE_PKGS, or
+//     EVAL_SUITE_PKGS (`pkg/evalsuite`, `pkg/executor` — while `internal/eval`,
+//     the language evaluator, remains explicitly permitted).
 //  2. Test dependencies of every language-side internal/ package (`go list -test -deps`)
-//     reach ZERO packages in INTERNAL_TIER_PKGS or MESSAGE_PLANE_PKGS.
+//     reach ZERO packages in INTERNAL_TIER_PKGS, MESSAGE_PLANE_PKGS, or
+//     EVAL_SUITE_PKGS.
 //  3. Third-party Go module count of the language-only binary stays at or below
 //     the measured v1.3.0 baseline (68 modules; default binary links 91).
 //
@@ -176,7 +179,8 @@ func TestLanguageBinaryIsALeaf(t *testing.T) {
 	root := repoRoot(t)
 	internalTier := scriptList(t, root, "INTERNAL_TIER_PKGS")
 	messagePlane := scriptList(t, root, "MESSAGE_PLANE_PKGS")
-	denied := append(append([]string(nil), internalTier...), messagePlane...)
+	evalSuite := scriptList(t, root, "EVAL_SUITE_PKGS")
+	denied := append(append(append([]string(nil), internalTier...), messagePlane...), evalSuite...)
 
 	matchesDenied := func(pkg string) (string, bool) {
 		for _, p := range denied {

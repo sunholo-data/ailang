@@ -2,7 +2,7 @@
 # BUILD & INSTALL TARGETS
 # =============================================================================
 
-.PHONY: build build-lang build-ops install quick-install dev deps clean prepare-embed bootstrap-content microrag-mcp-build microrag-mcp-install
+.PHONY: build build-lang build-ops build-eval install quick-install dev deps clean prepare-embed bootstrap-content microrag-mcp-build microrag-mcp-install
 
 prepare-embed: ## Internal: Copy prompts and scorecard for embedding
 	@# Content-aware sync: an mtime check keyed on versions.json misses new or
@@ -29,6 +29,12 @@ build-ops: prepare-embed ## Build full ailang-ops binary to bin/
 	@mkdir -p $(BUILD_DIR)
 	$(GOBUILD) $(LDFLAGS) -o $(BUILD_DIR)/$(BINARY_OPS) ./cmd/ailang
 	@echo "Build complete: $(BUILD_DIR)/$(BINARY_OPS)"
+
+build-eval: ## Build standalone public eval CLI (cmd/ailang-eval) to bin/
+	@echo "Building ailang-eval..."
+	@mkdir -p $(BUILD_DIR)
+	$(GOBUILD) $(LDFLAGS) -o $(BUILD_DIR)/ailang-eval ./cmd/ailang-eval
+	@echo "Build complete: $(BUILD_DIR)/ailang-eval"
 
 build: build-lang build-ops ## Build both ailang (language-only) and ailang-ops (full) to bin/
 

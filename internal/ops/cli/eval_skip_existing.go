@@ -3,7 +3,7 @@ package cli
 import (
 	"path/filepath"
 
-	"github.com/sunholo-data/ailang/internal/ops/eval_harness"
+	"github.com/sunholo-data/ailang/pkg/evalsuite/eval_harness"
 )
 
 // hasValidBankedResult reports whether any file matching patterns is a real

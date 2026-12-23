@@ -22,11 +22,8 @@ import (
 var opsAbsentCommands = map[string]bool{
 	"access-approvals":            true,
 	"access-control":              true,
-	"ast-edit":                    true,
-	"brain":                       true,
 	"browser-profile":             true,
 	"budget":                      true,
-	"cache":                       true,
 	"chains":                      true,
 	"coordinator":                 true,
 	"credit-gateway":              true,
@@ -34,7 +31,6 @@ var opsAbsentCommands = map[string]bool{
 	"dashboard":                   true,
 	"design-quorum":               true,
 	"design-review":               true,
-	"doctor":                      true,
 	"eval":                        true,
 	"eval-analyze":                true,
 	"eval-censored-pairs":         true,
@@ -52,8 +48,6 @@ var opsAbsentCommands = map[string]bool{
 	"exec":                        true,
 	"generate-extension-registry": true,
 	"messages":                    true,
-	"micro-rag":                   true,
-	"microrag":                    true,
 	"models":                      true,
 	"msg":                         true,
 	"observatory":                 true,
@@ -62,12 +56,10 @@ var opsAbsentCommands = map[string]bool{
 	"policy-tool":                 true,
 	"quota":                       true,
 	"rig-gate":                    true,
-	"select-best":                 true,
 	"serve":                       true,
 	"server":                      true,
 	"storage":                     true,
 	"trace":                       true,
-	"urag":                        true,
 	"workspaces":                  true,
 }
 
@@ -204,8 +196,6 @@ func registerOpsHooks() {}
 func isAccessApprovalsInvocation([]string) bool { return false }
 
 func foldedNamespaces() []foldedNamespace { return nil }
-
-func opsLanguageCommands() []Command { return nil }
 
 func evalCommands() []Command { return nil }
 

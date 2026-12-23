@@ -3,15 +3,13 @@ package quorum
 import (
 	"github.com/sunholo-data/ailang/internal/modelreg"
 	"testing"
-
-	"github.com/sunholo-data/ailang/internal/ops/eval_harness"
 )
 
 // TestResolveCaller_OpenAIRequiresKey proves the openai reviewer path refuses
 // (hard error, no silent fallback) when OPENAI_API_KEY is absent — and does
 // NOT fall back to another provider.
 func TestResolveCaller_OpenAIRequiresKey(t *testing.T) {
-	if err := eval_harness.InitModelsConfig(); err != nil {
+	if err := modelreg.InitModelsConfig(); err != nil {
 		t.Skipf("models.yml unavailable: %v", err)
 	}
 	if _, err := modelreg.GlobalModelsConfig.GetModel("gpt5-6-sol"); err != nil {
@@ -33,7 +31,7 @@ func TestResolveCaller_OpenAIRequiresKey(t *testing.T) {
 // throttle on a reasoning model: it replaced an even smaller 4096 cap that had
 // already degraded a live quorum to N-1 by truncating a verdict mid-JSON.
 func TestReviewerMaxTokens_UsesRegistryNotAPolicyCap(t *testing.T) {
-	if err := eval_harness.InitModelsConfig(); err != nil {
+	if err := modelreg.InitModelsConfig(); err != nil {
 		t.Skipf("models.yml unavailable: %v", err)
 	}
 	mc, err := modelreg.GlobalModelsConfig.GetModel("gemini-4-argon")
@@ -57,7 +55,7 @@ func TestReviewerMaxTokens_UsesRegistryNotAPolicyCap(t *testing.T) {
 // the ai.Handler's 4096 default, which is exactly the truncation this path has
 // already been bitten by. Refuse instead (Principle 2).
 func TestReviewerMaxTokens_RefusesUndeclaredBudget(t *testing.T) {
-	if _, err := reviewerMaxTokens(&eval_harness.ModelConfig{APIName: "no-budget"}); err == nil {
+	if _, err := reviewerMaxTokens(&modelreg.ModelConfig{APIName: "no-budget"}); err == nil {
 		t.Fatal("expected a hard error when max_output_tokens is undeclared, got nil")
 	}
 }
@@ -68,7 +66,7 @@ func TestReviewerMaxTokens_RefusesUndeclaredBudget(t *testing.T) {
 // GEMINI_API_KEY to empty and assert resolution does not error FOR THAT REASON
 // — it only fails if ADC itself is unavailable (a different, named error).
 func TestResolveCaller_GeminiDoesNotReadGeminiKey(t *testing.T) {
-	if err := eval_harness.InitModelsConfig(); err != nil {
+	if err := modelreg.InitModelsConfig(); err != nil {
 		t.Skipf("models.yml unavailable: %v", err)
 	}
 	mc, err := modelreg.GlobalModelsConfig.GetModel("gemini-4-argon")

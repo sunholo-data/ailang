@@ -799,8 +799,8 @@ class VocabularyTests(unittest.TestCase):
         sources = "\n".join(
             (ROOT / path).read_text(encoding="utf-8")
             for path in (
-                "internal/ops/eval_harness/metrics.go",
-                "internal/ops/eval_harness/error_categorizer.go",
+                "pkg/evalsuite/eval_harness/metrics.go",
+                "pkg/evalsuite/eval_harness/error_categorizer.go",
             )
         )
         return set(re.findall(r'ErrorCategory[A-Za-z0-9_]*\s*=\s*"([^"]+)"', sources))
@@ -825,7 +825,7 @@ class VocabularyTests(unittest.TestCase):
 
     def test_Vocabulary_every_python_reason_exists_in_validity_go(self):
         go_source = (
-            ROOT / "internal/ops/eval_harness/validity.go"
+            ROOT / "pkg/evalsuite/eval_harness/validity.go"
         ).read_text(encoding="utf-8")
         go_reasons = set(
             re.findall(r'Reason[A-Za-z0-9_]*\s*=\s*"([^"]+)"', go_source)

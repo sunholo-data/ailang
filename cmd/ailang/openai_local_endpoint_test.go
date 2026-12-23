@@ -9,7 +9,7 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/ai"
 	"github.com/sunholo-data/ailang/internal/effects"
-	eval_harness "github.com/sunholo-data/ailang/internal/ops/eval_harness"
+	eval_harness "github.com/sunholo-data/ailang/pkg/evalsuite/eval_harness"
 )
 
 // TestSetupAIHandlerFromConfig_OpenAIKeyRelaxation verifies the 4-case

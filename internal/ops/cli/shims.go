@@ -6,7 +6,6 @@ import (
 	"io"
 
 	"github.com/sunholo-data/ailang/internal/ai"
-	"github.com/sunholo-data/ailang/internal/builtins"
 	"github.com/sunholo-data/ailang/internal/clikit"
 	"github.com/sunholo-data/ailang/internal/pkgmsg"
 	"github.com/sunholo-data/ailang/internal/version"
@@ -22,11 +21,10 @@ type (
 )
 
 const (
-	groupDev       = clikit.GroupDev
-	groupOps       = clikit.GroupOps
-	groupEval      = clikit.GroupEval
-	groupPkg       = clikit.GroupPkg
-	cgroupFraction = clikit.CgroupFraction
+	groupDev  = clikit.GroupDev
+	groupOps  = clikit.GroupOps
+	groupEval = clikit.GroupEval
+	groupPkg  = clikit.GroupPkg
 )
 
 var (
@@ -73,8 +71,6 @@ func guardEvalRemoteRead(cmd string, args []string, w io.Writer) error {
 	return clikit.GuardEvalRemoteRead(cmd, args, w)
 }
 
-func resolveMemoryLimit(f string) (int64, string, error)    { return clikit.ResolveMemoryLimit(f) }
-func cgroupMemoryLimitFrom(r string) (int64, string, error) { return clikit.CgroupMemoryLimitFrom(r) }
 func registerRoutingFlags(fs *flag.FlagSet) *routingFlagSet { return clikit.RegisterRoutingFlags(fs) }
 func buildRoutingPolicy(provider, fallback, require, prefer, maxPrice string, allowRouting bool) (*ai.AIRoutingPolicy, error) {
 	return clikit.BuildRoutingPolicy(provider, fallback, require, prefer, maxPrice, allowRouting)
@@ -88,14 +84,6 @@ func mapChangeClassToSchema(localClass string, oldInfo, newInfo pkgmsg.PackageVe
 }
 func effectsWidened(oldEffects, newEffects []string) bool {
 	return pkgmsg.EffectsWidened(oldEffects, newEffects)
-}
-
-func formatBuiltinSignature(spec *builtins.BuiltinSpec) string {
-	t := spec.Type()
-	if t == nil {
-		return spec.Name + ": <unknown type>"
-	}
-	return spec.Name + ": " + t.String()
 }
 
 // Package messaging store mode (used by ops_pkg_hooks.go).

@@ -25,7 +25,7 @@ fi
 # Ratified bridge panel (D3): three majors + two OpenRouter picks. Five members
 # so the overlap-swap protocol tolerates any single vendor retirement.
 BRIDGE="claude-sonnet-5,gpt5-6-terra,gemini-3-7-flash,or-glm-5-3-flash,or-deepseek-v4-flash"
-PANEL_JSON="internal/ops/eval_harness/direction_panel_v1.json"
+PANEL_JSON="pkg/evalsuite/eval_harness/direction_panel_v1.json"
 OBS_DB="${OBSERVATORY_DB:-$HOME/.ailang/state/observatory.db}"
 OUT_DIR="eval_results/baselines/${VERSION}"
 COST_CAP="${LINKING_RUN_COST_CAP:-25}"

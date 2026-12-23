@@ -25,7 +25,11 @@ fi
 [ -d "$SCAN_ROOT/cmd" ] || broken G0 "missing cmd/ under $SCAN_ROOT"
 [ -d "$SCAN_ROOT/internal" ] || broken G0 "missing internal/ under $SCAN_ROOT"
 [ -f "$BASELINE" ] || broken G0 "missing baseline: $BASELINE"
-go run "$TOOL" --root "$SCAN_ROOT" cmd internal >"$TMP_DIR/ast.out" 2>"$TMP_DIR/ast.err" || broken G0 "tree enumeration failed: $(cat "$TMP_DIR/ast.err")"
+SCAN_DIRS=(cmd internal)
+if [ -d "$SCAN_ROOT/pkg" ]; then
+	SCAN_DIRS+=(pkg)
+fi
+go run "$TOOL" --root "$SCAN_ROOT" "${SCAN_DIRS[@]}" >"$TMP_DIR/ast.out" 2>"$TMP_DIR/ast.err" || broken G0 "tree enumeration failed: $(cat "$TMP_DIR/ast.err")"
 AST_TOTAL=$(awk '$1=="TOTAL" {print $2}' "$TMP_DIR/ast.out")
 
 FAILED=0
@@ -67,7 +71,11 @@ if [ "$LOOKPATH_TOTAL" -ne 1 ]; then
 	printf 'expected exactly one LookPath("git"), found %s\n' "$LOOKPATH_TOTAL" >&2; FAILED=1
 fi
 
-RX_TOTAL=$(grep -R -h -E 'exec\.Command(Context)?\([^)"]*"git"' "$SCAN_ROOT/cmd" "$SCAN_ROOT/internal" --include='*.go' --exclude='*_test.go' | wc -l | tr -d ' ')
+RX_DIRS=("$SCAN_ROOT/cmd" "$SCAN_ROOT/internal")
+if [ -d "$SCAN_ROOT/pkg" ]; then
+	RX_DIRS+=("$SCAN_ROOT/pkg")
+fi
+RX_TOTAL=$(grep -R -h -E 'exec\.Command(Context)?\([^)"]*"git"' "${RX_DIRS[@]}" --include='*.go' --exclude='*_test.go' | wc -l | tr -d ' ')
 if [ "$AST_TOTAL" -ne "$RX_TOTAL" ]; then
 	printf 'AST/regex disagreement on real tree: AST=%s regex=%s\n' "$AST_TOTAL" "$RX_TOTAL" >&2; FAILED=1
 fi
