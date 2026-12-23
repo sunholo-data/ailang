@@ -238,7 +238,7 @@ export func main() -> () ! {IO, AI} = println(call("What is 2+2?"))
 | `for`/`while` loops | Recursion |
 | `[x*2 for x in xs]` | `map(\x. x*2, xs)` or recursion |
 | `range(n)` | `range(0, n)`: two args, end exclusive |
-| `acc ++ [x]` / `A.set` / `M.insert` once per loop step | O(n²): build in one pass, see "Cost Model" |
+| `acc ++ [x]` / `A.set` once per loop step | O(n²): build in one pass, see "Cost Model" |
 | `var`/`let mut` | Immutable `let` bindings |
 | `list.map()` | `map(f, list)` |
 | `import "std/io"` | `import std/io (println)` |
@@ -784,7 +784,7 @@ import std/json (encode, decode, get, getString, getNumber, getInt, getBool, get
 import std/json (filterStrings, filterNumbers, allStrings, allNumbers, getStringArrayOrEmpty, decodeFloatArray)
 import std/list (map, filter, filterMap, partition, span, chunk, groupBy, foldl, length, concat, sortBy, take, drop, takeWhile, dropWhile, range, enumerate, nth, last, any, all, find, findIndex, flatMap, zipWith, mapAccumL, mapE, filterE, foldlE, flatMapE, forEachE)
 -- range(start, end): TWO args, end exclusive. range(n) is an arity error.
-import std/map as M    -- M.Map[k, v], O(1) lookup, O(n) insert/update, bulk mapValues/filter: see "Cost Model"
+import std/map as M    -- M.Map[k, v], O(log n) lookup/insert/update, bulk mapValues/filter: see "Cost Model"
 import std/set as S    -- S.Set[a] (module-qualified types like S.Set[(int, int)] and M.Map[string, int] work directly): empty, fromList, insert, remove, member, size, toList, union, intersect, difference
 import std/regex as R  -- compile, isMatch, findFirst, findAll, replaceAll, split (qualified: split clashes with std/string)
 -- [float] vector math, native loops (never foldl(zipWith(...)) for a dot product):
@@ -794,6 +794,7 @@ import std/embedding (dot, cosine, magnitude, normalize, scale, add_vectors, axp
 import std/array (make, fromList, toList, get, getOpt, set, length, dot, axpy, scale, add, sub, mul, sum, argmax, updateMany, scatterAdd, encodeF64LE, decodeF64LE)
 import std/string (split, chars, trim, stringToInt, stringToFloat, contains, find, indexOf, stripPrefix, stripSuffix, padLeft, padRight, lines, unlines, substring, intToStr, floatToStr, join, startsWith, endsWith, length, toUpper, toLower, compare, repeat)
 import std/math (floatToInt, intToFloat, floor, ceil, round, sqrt, pow, absFloat, absInt, minInt, maxInt, clampInt)
+import std/numeric (clampFloat, lerp, interp1d, lookupBin, dot, matvec, transpose, matmul, solveLinear, npv, crf, irr, mean, variance, sampleVariance, stdDev, median, quantile, trapezoid)
 import std/ai (call, callJson, callJsonSimple)
 import std/sem (make_frame_at, store_frame, load_frame, update_frame)
 import std/option (Option, Some, None)
@@ -910,6 +911,12 @@ func demoCombinators() -> int ! {IO} {
 - `asin(x)`, `acos(x)`, `atan(x)`, `atan2(y, x)` - Inverse trig
 - `exp(x)`, `log(x)`, `log10(x)` - Exponential and logarithm (natural + base-10)
 - `PI() -> float`, `E() -> float` - Constants (note: CALL them with `()` — they're nullary functions, not bindings)
+
+**Numerical & engineering functions** (std/numeric) — pure-AILANG (works on Eval, `--strict-bytecode`, and Z3; import qualified if also importing `std/array`/`std/embedding` `dot`):
+- *Interpolation & bins*: `clampFloat(x, lo, hi) -> float`, `lerp(a, b, t) -> float`, `interp1d(xs, ys, x) -> Option[float]` (clamped at endpoints), `lookupBin(edges, values, x) -> Option[float]` (`N+1` boundaries `[e_i, e_{i+1})` or `N` ascending thresholds)
+- *Small dense linear algebra* (`[float]` / `[[float]]`): `dot(a, b) -> Option[float]`, `matvec(m, v) -> Option[[float]]`, `transpose(m) -> [[float]]`, `matmul(a, b) -> Option[[[float]]]`, `solveLinear(a, b) -> Option[[float]]` (Gaussian elimination with partial pivoting)
+- *Financial engineering*: `npv(rate, cashflows) -> float`, `crf(rate, n) -> Option[float]` (capital recovery factor; handles `rate == 0.0`), `irr(cashflows) -> Option[float]`
+- *Summary stats & integration*: `mean(xs)`, `variance(xs)`, `sampleVariance(xs)`, `stdDev(xs)`, `median(xs)`, `quantile(xs, q)` (`q` in `[0, 1]`), `trapezoid(xs, ys)` — all return `Option[float]`
 
 **Bytes functions** (std/bytes) — pure binary data operations:
 - `fromString(s) -> bytes` - UTF-8 encode string to bytes
@@ -2270,8 +2277,8 @@ the document is much larger than what you need.
 
 ## Maps (std/map, v0.10.1)
 
-`Map[k, v]` — immutable hash map: O(1) `lookup`/`member`, but `insert`/`remove` copy the whole map (O(n)).
-Build with `M.fromList` (O(n); a duplicate key keeps the LAST value). Keys: int, string, bool, float,
+`Map[k, v]` — immutable ordered map: `lookup`, `member`, `insert` and `remove` are O(log n), and an old map stays valid.
+Build with `M.fromList` (O(n log n); a duplicate key keeps the LAST value). Keys: int, string, bool, float,
 unit, and tuples, records and ADT constructors of those, so `M.lookup(m, (r, c))` works (a function or
 list key is a runtime error). Example: `ailang examples show map_tuple_record_keys`.
 
@@ -2401,31 +2408,29 @@ Telemetry/traces are flushed before the process exits.
 
 ## Cost Model: Lists, Arrays (std/array), Maps (std/map), Sets (std/set)
 
-Values are immutable: an "update" returns a copy. Reads are cheap; growing one element at a time is not.
+Values are immutable: an "update" returns a copy. Reads are cheap; appending to a list or array one element at a time is not.
 
 | Operation | Cost |
 |---|---|
 | `nth(xs, i)`, `length(xs)`, matching `x :: rest` (`rest` shares storage) | O(1) |
-| `x :: xs`, `xs ++ ys` | O(n): copies the list |
+| `x :: xs` | O(1) amortized: shares `xs` |
+| `xs ++ ys` | O(n): copies the lists |
 | `map`, `filter`, `flatMap`, `zip`, `range`, `mapAccumL` / `sortBy` | O(n) / O(n log n) |
 | `A.get`, `A.getOpt` (None out of bounds), `A.length` | O(1) |
 | `A.set`, `A.append` | O(n): copies the array |
 | `A.make`, `A.fromList`, `A.updateMany(arr, [(i, v), ...])`, `A.accumulate(arr, [(i, x), ...], combine)` | O(n + k), one copy |
-| `M.lookup`, `M.member`, `M.size`, `S.member`, `S.size` | O(1) |
-| `M.insert`, `M.remove`, `S.insert`, `S.remove` | O(n): copies the map / set |
-| `M.fromList`, `S.fromList` / `M.keys`, `M.toList`, `S.toList`, `S.union`, `S.intersect`, `S.difference` | O(n) / O(n log n) |
+| `M.size`, `S.size` | O(1) |
+| `M.lookup`, `M.member`, `M.insert`, `M.remove`, `S.member`, `S.insert`, `S.remove` | O(log n) |
+| `M.keys`, `M.toList`, `S.toList` / `M.fromList`, `S.fromList`, `S.union`, `S.intersect`, `S.difference` | O(n) / O(n log n) |
 
-**One `acc ++ [x]`, `x :: acc`, `A.set`, `M.insert` or `S.insert` per loop step is O(n²) overall**
-(20,000 `M.insert`s or `S.insert`s take ~5 s, ×4 per doubling): fine for a few thousand steps, too
-slow for 10^5. Instead:
-- Build the whole list in one pass (`map`/`flatMap`/`range`; `mapAccumL` for running state), then
-  convert ONCE: `A.fromList` for indexed access, `M.fromList` for lookup by key.
+**One `acc ++ [x]` or `A.set` per loop step is O(n²) overall** (×4 per doubling): fine for a few
+thousand steps, too slow for 10^5. One `x :: acc`, `M.insert` or `S.insert` per step is fine. Instead:
+- Build the whole list in one pass (`map`/`flatMap`/`range`; `mapAccumL` for running state), or
+  `x :: acc` and one `reverse`; then convert ONCE: `A.fromList` for indexed access.
 - A 2D grid is one flat Array: cell `(r, c)` at `r * w + c`.
 - Many writes: collect `(index, value)` pairs, apply ONE `A.updateMany` (a later write wins) or ONE
   `A.accumulate(arr, writes, \a b. a + b)` to combine (difference array, histogram, counts).
-- Visited set: `S.member(seen, (r, c))` is O(1). For a few thousand states, `S.insert` per state is
-  fine; for more, add a whole BFS level at once with `S.union(seen, S.fromList(level))` (one copy
-  per level, not per state). A
+- Visited set: `S.member(seen, (r, c))` and one `S.insert` per state are O(log n) each. A
   deterministic walk (state → next state) that may loop needs no set: Floyd's tortoise and hare
   (one cursor steps once, the other twice, until they meet) uses O(1) memory.
 - Worked examples: `ailang examples show visited_set_bfs` (also `cycle_detection_visited_set`,
@@ -2446,8 +2451,9 @@ export func main() -> () ! {IO} {
   println(show(A.get(g2, 0)));  -- 1: the later write to index 0 wins
   let byName = M.fromList(map(\i. ("k${show(i)}", i), range(0, 100)));
   println(show(M.lookup(byName, "k42")));  -- Some(42)
-  match mapAccumL(\s x. (s + x, s + x), 0, [1, 2, 3]) {
-    (prefix, total) => println("${show(prefix)} ${show(total)}")  -- [1, 3, 6] 6
+  -- f(state, x) returns (output, newState)
+  match mapAccumL(\s x. (s, s + x), 0, [1, 2, 3]) {
+    (priorSums, total) => println("${show(priorSums)} ${show(total)}")  -- [0, 1, 3] 6
   }
 }
 ```

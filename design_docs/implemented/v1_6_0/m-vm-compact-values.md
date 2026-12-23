@@ -1,11 +1,21 @@
 # M-VM-COMPACT-VALUES: 32-byte values on the VM
 
-**Status**: Planned
+**Status**: Implemented (2026-12-23)
 **Target**: v1.6.0
 **Priority**: P1
 **Estimated**: 1 day
 **Dependencies**: Easier after [M-VM-FLOAT-FAST-PATH](m-vm-float-fast-path.md); not blocked by it
 **Planner-Lane**: codex-ok
+
+## Implementation Report
+
+Phase 1 built as designed. It took `queens` from 3.20 s to 2.71 s (1.18×). Tests:
+`TestValueSize` and `internal/vm/value_float_test.go`.
+
+**Phase 2, 24 bytes: measured, not built.** A throwaway build held the object as an `unsafe.Pointer`.
+Two alternating pairs of runs gave `queens` 3.04 s against 2.69 s (1.13×) and 2.77 s against 2.67 s
+(1.04×), and `lists` no reliable difference. That is under the 1.15× bar, and the price would be
+`unsafe` throughout the VM.
 
 ## Problem Statement
 
@@ -64,8 +74,8 @@ by IEEE rules, not by bits (`0.0 == -0.0`, and NaN is not equal to itself).
 
 ### Phases
 
-- [ ] **Phase 1:** the layout, the accessor, the size test at 32.
-- [ ] **Phase 2:** measure 24 bytes in a throwaway branch and record the result here. Continue only for a
+- [x] **Phase 1:** the layout, the accessor, the size test at 32.
+- [x] **Phase 2:** measure 24 bytes in a throwaway branch and record the result here. Continue only for a
       further 1.15× on `queens` or `lists`.
 
 ### Files to Modify/Create
@@ -107,9 +117,9 @@ machinery, no cost or banked-data schema, and every premise was checked in this 
 
 ## Success Criteria
 
-- [ ] Speed targets met, nothing over 3% slower: TST-COMPACT-01
-- [ ] A value is 32 bytes: TST-COMPACT-02
-- [ ] Floats behave as before everywhere: TST-COMPACT-03
+- [x] Speed targets met, nothing over 3% slower: TST-COMPACT-01
+- [x] A value is 32 bytes: TST-COMPACT-02
+- [x] Floats behave as before everywhere: TST-COMPACT-03
 
 ## Testing Strategy
 

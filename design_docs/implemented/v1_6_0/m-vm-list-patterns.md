@@ -1,11 +1,22 @@
 # M-VM-LIST-PATTERNS: matching `h :: t` without library calls or allocation
 
-**Status**: Planned
+**Status**: Implemented (2026-12-23)
 **Target**: v1.6.0
 **Priority**: P1
 **Estimated**: 2 days
 **Dependencies**: [M-VM-LIST-TAIL-SHARE](../../implemented/v0_54_14/m-vm-list-tail-share.md), done
 **Planner-Lane**: codex-ok
+
+## Implementation Report
+
+Built as designed: `internal/bytecode/value_list.go`, `internal/vm/vm_list.go` and opcodes 60 to 62.
+The list object is now private to `internal/bytecode`. The disassembler prints a builtin's real number
+and its name.
+
+With compact values, `queens` went from 5.64 s to 2.76 s (2.0×), of which this change took it to 3.20 s,
+and `lists` from about 0.10 s to 0.08 s. Tests: `internal/vm/vm_list_test.go` and
+`internal/bytecode/compiler/list_form_test.go`. A walk allocates nothing per element, also over an
+unwritten range.
 
 ## Problem Statement
 
@@ -88,8 +99,8 @@ Also fix the disassembler: `BUILTIN_CALL` prints the built-in's number mixed wit
 
 ### Phases
 
-- [ ] **Phase 1:** private list object, positions, every reader. Measure.
-- [ ] **Phase 2:** the opcodes, the validator, the disassembler.
+- [x] **Phase 1:** private list object, positions, every reader. Measure.
+- [x] **Phase 2:** the opcodes, the validator, the disassembler.
 
 ### Files to Modify/Create
 
@@ -136,10 +147,10 @@ machinery, no cost or banked-data schema, and every premise was checked in this 
 
 ## Success Criteria
 
-- [ ] 12 queens at least 1.5× faster, nothing over 3% slower: TST-LISTPAT-01
-- [ ] A list walk allocates nothing per element: TST-LISTPAT-02
-- [ ] Every reader respects the position: TST-LISTPAT-03
-- [ ] Errors and the parity corpus unchanged: TST-LISTPAT-04
+- [x] 12 queens at least 1.5× faster, nothing over 3% slower: TST-LISTPAT-01
+- [x] A list walk allocates nothing per element: TST-LISTPAT-02
+- [x] Every reader respects the position: TST-LISTPAT-03
+- [x] Errors and the parity corpus unchanged: TST-LISTPAT-04
 
 ## Testing Strategy
 

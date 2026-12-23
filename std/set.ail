@@ -24,48 +24,41 @@ module std/set
 -- the type can be named; build sets with empty/fromList/insert.
 export type Set[a] = Set(Map[a, ()])
 
--- COST MODEL (today: built over the copy-on-write Map runtime):
+-- COST MODEL (a Set is a std/map Map, a persistent balanced tree):
 --   empty()            O(1)
---   insert(s, x)       O(n)        - copies the set; member/size stay O(1)
---   remove(s, x)       O(n)        - copies the set
---   member(s, x)       O(1)        - hash lookup on the canonical key
+--   insert(s, x)       O(log n)    - shares the rest with s, which stays valid
+--   remove(s, x)       O(log n)
+--   member(s, x)       O(log n)
 --   size(s)            O(1)
---   toList(s)          O(n log n)  - canonical order (A1)
---   fromList(xs)       O(n)        - the bulk path; duplicates collapse
+--   toList(s)          O(n)        - canonical order (A1)
+--   fromList(xs)       O(n log n)  - the bulk path; duplicates collapse
 --   union/intersect/difference     O((n + m) log(n + m)) - one bulk build
---
--- insert and remove are O(n) until the persistent-map phase of
--- M-PERSISTENT-COLLECTIONS lands (it changes the cost, not the API). Inside
--- a hot search loop that is O(n) per visited state, so a search over n
--- states costs O(n^2); for a search over a few thousand states that is fine,
--- for a million it is not. When the elements are known up front, build the
--- set with fromList.
 
 -- The empty set. O(1).
 export pure func empty[a]() -> Set[a] {
   Set(_map_empty())
 }
 
--- A set holding the elements of xs, each once. O(n).
+-- A set holding the elements of xs, each once. O(n log n).
 export pure func fromList[a](xs: [a]) -> Set[a] {
   Set(_map_from_list(_list_map(\x. (x, ()), xs)))
 }
 
--- A new set that also holds x. O(n) copy today (see COST MODEL).
+-- A new set that also holds x. O(log n).
 export pure func insert[a](s: Set[a], x: a) -> Set[a] {
   match s {
     Set(m) => Set(_map_insert(m, x, ()))
   }
 }
 
--- A new set without x (unchanged if x is absent). O(n) copy today.
+-- A new set without x (unchanged if x is absent). O(log n).
 export pure func remove[a](s: Set[a], x: a) -> Set[a] {
   match s {
     Set(m) => Set(_map_remove(m, x))
   }
 }
 
--- Whether x is in s. O(1).
+-- Whether x is in s. O(log n).
 export pure func member[a](s: Set[a], x: a) -> bool {
   match s {
     Set(m) => _map_member(m, x)
@@ -79,7 +72,7 @@ export pure func size[a](s: Set[a]) -> int {
   }
 }
 
--- The elements in canonical order (deterministic, A1). O(n log n).
+-- The elements in canonical order (deterministic, A1). O(n).
 export pure func toList[a](s: Set[a]) -> [a] {
   match s {
     Set(m) => _map_keys(m)

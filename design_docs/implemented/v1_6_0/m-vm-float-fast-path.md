@@ -1,11 +1,18 @@
 # M-VM-FLOAT-FAST-PATH: decimals as fast as integers on the VM
 
-**Status**: Planned
+**Status**: Implemented (2026-12-23)
 **Target**: v1.6.0
 **Priority**: P1
 **Estimated**: half a day
 **Dependencies**: None
 **Planner-Lane**: codex-ok
+
+## Implementation Report
+
+Built as designed. `Run` and the in-place setters moved to `internal/vm/vm_run.go`, and closure
+creation to `vm_construct.go`, which leaves `vm.go` at 785 lines.
+
+`mandel` went from 1.72 s to 0.81 s (2.1×), level with Python. Tests: `internal/vm/vm_float_test.go`.
 
 ## Problem Statement
 
@@ -65,8 +72,8 @@ compute, and write the result in place. In `OpLt` and `OpLe`, do the same and jo
 
 ### Phases
 
-- [ ] **Phase 1:** move cases out of `internal/vm/vm.go`, which is at 799 of 800 lines.
-- [ ] **Phase 2:** the fast path and its tests.
+- [x] **Phase 1:** move cases out of `internal/vm/vm.go`, which is at 799 of 800 lines.
+- [x] **Phase 2:** the fast path and its tests.
 
 ### Files to Modify/Create
 
@@ -102,9 +109,9 @@ machinery, no cost or banked-data schema, and every premise was checked in this 
 
 ## Success Criteria
 
-- [ ] Mandelbrot at least 1.8× faster and nothing over 3% slower: TST-FLOAT-01
-- [ ] Results bit-identical to the evaluator: TST-FLOAT-02
-- [ ] Mixed operands still give today's error: TST-FLOAT-03
+- [x] Mandelbrot at least 1.8× faster and nothing over 3% slower: TST-FLOAT-01
+- [x] Results bit-identical to the evaluator: TST-FLOAT-02
+- [x] Mixed operands still give today's error: TST-FLOAT-03
 
 ## Testing Strategy
 
@@ -117,7 +124,7 @@ machinery, no cost or banked-data schema, and every premise was checked in this 
 ## Non-Goals
 
 - Vector instructions, or changing how floats are printed
-- Compiling numeric functions to machine code: [M-WASM-NUMERIC-KERNELS](m-wasm-numeric-kernels.md)
+- Compiling numeric functions to machine code: [M-WASM-NUMERIC-KERNELS](../../planned/v1_6_0/m-wasm-numeric-kernels.md)
 
 ## Risks & Mitigations
 
