@@ -783,6 +783,7 @@ import std/embedding (dot, cosine, magnitude, normalize, scale, add_vectors, axp
 import std/array (make, fromList, toList, get, getOpt, set, length, dot, axpy, scale, add, sub, mul, sum, argmax, updateMany, scatterAdd, encodeF64LE, decodeF64LE)
 import std/string (split, chars, trim, stringToInt, stringToFloat, contains, find, indexOf, stripPrefix, stripSuffix, padLeft, padRight, lines, unlines, substring, intToStr, floatToStr, join, startsWith, endsWith, length, toUpper, toLower, compare, repeat)
 import std/math (floatToInt, intToFloat, floor, ceil, round, sqrt, pow, absFloat, absInt, minInt, maxInt, clampInt)
+import std/numeric (clampFloat, lerp, interp1d, lookupBin, dot, matvec, transpose, matmul, solveLinear, npv, crf, irr, mean, variance, sampleVariance, stdDev, median, quantile, trapezoid)
 import std/ai (call, callJson, callJsonSimple)
 import std/sem (make_frame_at, store_frame, load_frame, update_frame)
 import std/option (Option, Some, None)
@@ -899,6 +900,12 @@ func demoCombinators() -> int ! {IO} {
 - `asin(x)`, `acos(x)`, `atan(x)`, `atan2(y, x)` - Inverse trig
 - `exp(x)`, `log(x)`, `log10(x)` - Exponential and logarithm (natural + base-10)
 - `PI() -> float`, `E() -> float` - Constants (note: CALL them with `()` — they're nullary functions, not bindings)
+
+**Numerical & engineering functions** (std/numeric) — pure-AILANG (works on Eval, `--strict-bytecode`, and Z3; import qualified if also importing `std/array`/`std/embedding` `dot`):
+- *Interpolation & bins*: `clampFloat(x, lo, hi) -> float`, `lerp(a, b, t) -> float`, `interp1d(xs, ys, x) -> Option[float]` (clamped at endpoints), `lookupBin(edges, values, x) -> Option[float]` (`N+1` boundaries `[e_i, e_{i+1})` or `N` ascending thresholds)
+- *Small dense linear algebra* (`[float]` / `[[float]]`): `dot(a, b) -> Option[float]`, `matvec(m, v) -> Option[[float]]`, `transpose(m) -> [[float]]`, `matmul(a, b) -> Option[[[float]]]`, `solveLinear(a, b) -> Option[[float]]` (Gaussian elimination with partial pivoting)
+- *Financial engineering*: `npv(rate, cashflows) -> float`, `crf(rate, n) -> Option[float]` (capital recovery factor; handles `rate == 0.0`), `irr(cashflows) -> Option[float]`
+- *Summary stats & integration*: `mean(xs)`, `variance(xs)`, `sampleVariance(xs)`, `stdDev(xs)`, `median(xs)`, `quantile(xs, q)` (`q` in `[0, 1]`), `trapezoid(xs, ys)` — all return `Option[float]`
 
 **Bytes functions** (std/bytes) — pure binary data operations:
 - `fromString(s) -> bytes` - UTF-8 encode string to bytes
