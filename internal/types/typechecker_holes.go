@@ -49,7 +49,7 @@ func (tc *CoreTypeChecker) inferHole(ctx *InferenceContext, v *core.Var, holeNam
 		Span:   v.Span(),
 		Locals: locals,
 	})
-	tc.CoreTI.Set(v.ID(), tv)
+	tc.setCoreTI(v.ID(), tv)
 	return &typedast.TypedVar{
 		TypedExpr: typedast.TypedExpr{
 			NodeID:    v.ID(),

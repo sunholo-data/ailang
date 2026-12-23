@@ -245,7 +245,7 @@ func checkTestBodyEffects(surface *ast.File, bodies []elaborate.CheckBody, tc *t
 			if err != nil {
 				return err
 			}
-			collector = &effectCollector{typeInfo: tc.CoreTI, declared: declared,
+			collector = &effectCollector{typeInfo: tc.CoreTI, declared: declared, shadowed: make(map[string]int),
 				maskLookup: tc.ApplicationEffects, valueLookup: tc.EffectValueType, contractExtras: tc.ContractExtras, invariant: new(error)}
 		}
 		required := eraseGhostEffects(collector.collectDeclared(b.Expr, true))

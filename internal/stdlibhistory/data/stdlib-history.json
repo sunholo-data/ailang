@@ -1,7 +1,7 @@
 {
   "schema": "ailang.stdlib-history/v1",
-  "generated_from": "v1.4.0",
-  "tag_count": 248,
+  "generated_from": "v1.4.1",
+  "tag_count": 249,
   "rows": [
     {
       "module": "std/ai",
@@ -2396,7 +2396,7 @@
       "module": "std/map",
       "name": "fromListWith",
       "kind": "pure",
-      "introduced": "v1.4.0"
+      "introduced": "v1.4.1"
     },
     {
       "module": "std/map",
@@ -2791,6 +2791,120 @@
       "name": "urlEncodeForm",
       "kind": "func",
       "introduced": "v0.19.2"
+    },
+    {
+      "module": "std/numeric",
+      "name": "clampFloat",
+      "kind": "pure",
+      "introduced": "v1.4.1"
+    },
+    {
+      "module": "std/numeric",
+      "name": "crf",
+      "kind": "pure",
+      "introduced": "v1.4.1"
+    },
+    {
+      "module": "std/numeric",
+      "name": "dot",
+      "kind": "pure",
+      "introduced": "v1.4.1"
+    },
+    {
+      "module": "std/numeric",
+      "name": "interp1d",
+      "kind": "pure",
+      "introduced": "v1.4.1"
+    },
+    {
+      "module": "std/numeric",
+      "name": "irr",
+      "kind": "pure",
+      "introduced": "v1.4.1"
+    },
+    {
+      "module": "std/numeric",
+      "name": "lerp",
+      "kind": "pure",
+      "introduced": "v1.4.1"
+    },
+    {
+      "module": "std/numeric",
+      "name": "lookupBin",
+      "kind": "pure",
+      "introduced": "v1.4.1"
+    },
+    {
+      "module": "std/numeric",
+      "name": "matmul",
+      "kind": "pure",
+      "introduced": "v1.4.1"
+    },
+    {
+      "module": "std/numeric",
+      "name": "matvec",
+      "kind": "pure",
+      "introduced": "v1.4.1"
+    },
+    {
+      "module": "std/numeric",
+      "name": "mean",
+      "kind": "pure",
+      "introduced": "v1.4.1"
+    },
+    {
+      "module": "std/numeric",
+      "name": "median",
+      "kind": "pure",
+      "introduced": "v1.4.1"
+    },
+    {
+      "module": "std/numeric",
+      "name": "npv",
+      "kind": "pure",
+      "introduced": "v1.4.1"
+    },
+    {
+      "module": "std/numeric",
+      "name": "quantile",
+      "kind": "pure",
+      "introduced": "v1.4.1"
+    },
+    {
+      "module": "std/numeric",
+      "name": "sampleVariance",
+      "kind": "pure",
+      "introduced": "v1.4.1"
+    },
+    {
+      "module": "std/numeric",
+      "name": "solveLinear",
+      "kind": "pure",
+      "introduced": "v1.4.1"
+    },
+    {
+      "module": "std/numeric",
+      "name": "stdDev",
+      "kind": "pure",
+      "introduced": "v1.4.1"
+    },
+    {
+      "module": "std/numeric",
+      "name": "transpose",
+      "kind": "pure",
+      "introduced": "v1.4.1"
+    },
+    {
+      "module": "std/numeric",
+      "name": "trapezoid",
+      "kind": "pure",
+      "introduced": "v1.4.1"
+    },
+    {
+      "module": "std/numeric",
+      "name": "variance",
+      "kind": "pure",
+      "introduced": "v1.4.1"
     },
     {
       "module": "std/option",

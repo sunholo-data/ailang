@@ -15,6 +15,7 @@ type contractExtrasLookup func(uint64) (*types.Row, error)
 type effectCollector struct {
 	typeInfo     types.CoreTypeInfo
 	declared     map[string]*types.Row
+	shadowed     map[string]int // ref-counted local shadows of declared names (#2903)
 	maskLookup   latentMaskLookup
 	valueLookup  effectValueLookup
 	lambdaLookup declaredLambdaLookup // source-declared lambda rows (#2238)
@@ -49,32 +50,60 @@ func (c *effectCollector) extras(expr core.CoreExpr) *types.Row {
 // validateLambdaAnnotations, and the let is charged as an enclosing scope.
 func (c *effectCollector) collectDeclared(value core.CoreExpr, isFunc bool) *types.Row {
 	if lam, ok := value.(*core.Lambda); ok && isFunc {
-		return c.shadow(lam.Params...).collect(lam.Body)
+		restore := c.shadow(lam.Params...)
+		row := c.collect(lam.Body)
+		restore()
+		return row
 	}
 	return c.collect(value)
 }
 
 func collectRequiredEffects(expr core.CoreExpr, typeInfo types.CoreTypeInfo, declared map[string]*types.Row) *types.Row {
-	return (&effectCollector{typeInfo: typeInfo, declared: declared, invariant: new(error)}).collect(expr)
+	return (&effectCollector{typeInfo: typeInfo, declared: declared, shadowed: make(map[string]int), invariant: new(error)}).collect(expr)
 }
+
+func noopRestore() {}
 
 // Shadow declarations only inside the lexical scope of a binder. Top-level
 // references keep their source rows, avoiding recursive inference contamination.
-func (c *effectCollector) shadow(names ...string) *effectCollector {
-	child := *c
-	child.declared = make(map[string]*types.Row, len(c.declared))
-	for k, v := range c.declared {
-		child.declared[k] = v
-	}
+// Uses a shared ref-counted shadow set so shadowing is O(len(names)) instead of
+// copying the entire declared map at every binder (#2903).
+func (c *effectCollector) shadow(names ...string) func() {
+	var added []string
 	for _, name := range names {
-		delete(child.declared, name)
+		if _, ok := c.declared[name]; ok {
+			if c.shadowed == nil {
+				c.shadowed = make(map[string]int)
+			}
+			c.shadowed[name]++
+			added = append(added, name)
+		}
 	}
-	return &child
+	if len(added) == 0 {
+		return noopRestore
+	}
+	return func() {
+		for _, name := range added {
+			if c.shadowed[name] <= 1 {
+				delete(c.shadowed, name)
+			} else {
+				c.shadowed[name]--
+			}
+		}
+	}
+}
+
+func (c *effectCollector) lookupDeclared(name string) (*types.Row, bool) {
+	if c.shadowed[name] > 0 {
+		return nil, false
+	}
+	row, found := c.declared[name]
+	return row, found
 }
 
 func (c *effectCollector) latentEffects(expr core.CoreExpr) *types.Row {
 	if v, ok := expr.(*core.Var); ok {
-		if row, found := c.declared[v.Name]; found {
+		if row, found := c.lookupDeclared(v.Name); found {
 			return cloneEffectRow(row)
 		}
 	}

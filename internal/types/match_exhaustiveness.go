@@ -71,8 +71,9 @@ func SetMatchExhaustivenessErrorsForTest(asError bool) (restore func()) {
 // unstamped was checked against (kept current by the same substitutions as
 // CoreTI).
 type matchState struct {
-	matchUniverse    MatchUniverse
-	ctorPatternTypes map[*core.ConstructorPattern]Type
+	matchUniverse       MatchUniverse
+	ctorPatternTypes    map[*core.ConstructorPattern]Type
+	pendingCtorPatterns []*core.ConstructorPattern // recorded during the current decl (#2903)
 }
 
 // MatchUniverse maps an ADT's NominalKey(module, name) to its complete
@@ -92,16 +93,22 @@ func (tc *CoreTypeChecker) recordCtorPatternType(p *core.ConstructorPattern, t T
 	if tc.ctorPatternTypes == nil {
 		tc.ctorPatternTypes = make(map[*core.ConstructorPattern]Type)
 	}
+	if _, exists := tc.ctorPatternTypes[p]; !exists {
+		tc.pendingCtorPatterns = append(tc.pendingCtorPatterns, p)
+	}
 	tc.ctorPatternTypes[p] = t
 }
 
 func (tc *CoreTypeChecker) substituteCtorPatternTypes(sub Substitution) {
-	if len(sub) == 0 {
+	if len(tc.pendingCtorPatterns) == 0 {
 		return
 	}
-	for p, t := range tc.ctorPatternTypes {
-		tc.ctorPatternTypes[p] = ApplySubstitution(sub, t)
+	if len(sub) > 0 {
+		for _, p := range tc.pendingCtorPatterns {
+			tc.ctorPatternTypes[p] = ApplySubstitution(sub, tc.ctorPatternTypes[p])
+		}
 	}
+	tc.pendingCtorPatterns = tc.pendingCtorPatterns[:0]
 }
 
 // VerifyMatchExhaustiveness checks every match in exprs. It returns the

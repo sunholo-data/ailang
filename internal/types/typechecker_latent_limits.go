@@ -39,6 +39,7 @@ func (tc *CoreTypeChecker) InferWithConstraints(expr core.CoreExpr, env *TypeEnv
 	defer recoverLatentDataDepth(&err)
 	tc.declNodes = make([]uint64, 0, 256) // markDefaulted reads this declaration's nodes
 	tc.declForcedUses = nil               // #2378: numeric_diagnostics.go
+	tc.envRowCache.base = nil             // #2903: invalidate per-decl env row skip-list
 	return tc.inferWithConstraints(expr, env)
 }
 

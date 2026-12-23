@@ -131,7 +131,7 @@ func validateEffects(surfaceAST *ast.File, coreProg *core.Program, coreTypeInfo 
 		}
 	}
 
-	collector := &effectCollector{typeInfo: coreTypeInfo, declared: declaredEffects, maskLookup: maskLookup,
+	collector := &effectCollector{typeInfo: coreTypeInfo, declared: declaredEffects, shadowed: make(map[string]int), maskLookup: maskLookup,
 		valueLookup: valueLookup, contractExtras: extrasLookup, invariant: new(error)}
 	if len(lambdaLookup) > 0 {
 		collector.lambdaLookup = lambdaLookup[0]
@@ -181,13 +181,15 @@ func validateLambdaAnnotations(expr core.CoreExpr, declaredEffects map[string]*t
 		// body's labels, as a top-level `! {e}` declaration's does — a literal
 		// declaring `! {e}` that prints is rejected for IO, and a body row
 		// variable other than the declared one is unresolved, as at top level.
+		restore := collector.shadow(e.Params...)
+		defer restore()
 		if declared, ok := lookup(e.ID()); ok && declared != nil {
-			required := eraseGhostEffects(collector.shadow(e.Params...).collect(e.Body))
+			required := eraseGhostEffects(collector.collect(e.Body))
 			if !types.SubsumeEffectRows(required, declared) {
 				return formatLambdaEffectError(e.Span().String(), required, declared)
 			}
 		}
-		return validateLambdaAnnotations(e.Body, declaredEffects, typeInfo, lookup, collector.shadow(e.Params...))
+		return validateLambdaAnnotations(e.Body, declaredEffects, typeInfo, lookup, collector)
 	case *core.App:
 		if err := validateLambdaAnnotations(e.Func, declaredEffects, typeInfo, lookup, collector); err != nil {
 			return err
@@ -201,9 +203,12 @@ func validateLambdaAnnotations(expr core.CoreExpr, declaredEffects map[string]*t
 		if err := validateLambdaAnnotations(e.Value, declaredEffects, typeInfo, lookup, collector); err != nil {
 			return err
 		}
-		return validateLambdaAnnotations(e.Body, declaredEffects, typeInfo, lookup, collector.shadow(e.Name))
+		restore := collector.shadow(e.Name)
+		defer restore()
+		return validateLambdaAnnotations(e.Body, declaredEffects, typeInfo, lookup, collector)
 	case *core.LetRec:
-		collector = collector.shadow(recBindingNames(e.Bindings)...)
+		restore := collector.shadow(recBindingNames(e.Bindings)...)
+		defer restore()
 		for _, b := range e.Bindings {
 			if err := validateLambdaAnnotations(b.Value, declaredEffects, typeInfo, lookup, collector); err != nil {
 				return err
@@ -223,11 +228,13 @@ func validateLambdaAnnotations(expr core.CoreExpr, declaredEffects map[string]*t
 			return err
 		}
 		for _, arm := range e.Arms {
-			armCollector := collector.shadow(patternBindingNames(arm.Pattern)...)
-			if err := validateLambdaAnnotations(arm.Guard, declaredEffects, typeInfo, lookup, armCollector); err != nil {
-				return err
+			restore := collector.shadow(patternBindingNames(arm.Pattern)...)
+			err := validateLambdaAnnotations(arm.Guard, declaredEffects, typeInfo, lookup, collector)
+			if err == nil {
+				err = validateLambdaAnnotations(arm.Body, declaredEffects, typeInfo, lookup, collector)
 			}
-			if err := validateLambdaAnnotations(arm.Body, declaredEffects, typeInfo, lookup, armCollector); err != nil {
+			restore()
+			if err != nil {
 				return err
 			}
 		}
@@ -406,7 +413,7 @@ func extractEffectFromType(t types.Type) *types.Row {
 // Returns the union of all effects used in the expression
 // declaredEffects maps function names to their declared effect signatures from Surface AST
 func (collector *effectCollector) collect(expr core.CoreExpr) *types.Row {
-	typeInfo, declaredEffects := collector.typeInfo, collector.declared
+	typeInfo := collector.typeInfo
 	if expr == nil {
 		return nil
 	}
@@ -439,9 +446,11 @@ func (collector *effectCollector) collect(expr core.CoreExpr) *types.Row {
 		// still charged to the enclosing scope.
 		debugLog("    Lambda -> checking body (latent, not charged to enclosing scope)")
 		var bodyExtras *types.Row
-		child := collector.shadow(e.Params...)
+		child := *collector
+		restore := child.shadow(e.Params...)
 		child.capturedExtras = &bodyExtras
 		_ = child.collect(e.Body)
+		restore()
 		if bodyExtras != nil && collector.capturedExtras != nil {
 			*collector.capturedExtras = collector.union(*collector.capturedExtras, bodyExtras)
 		}
@@ -458,7 +467,7 @@ func (collector *effectCollector) collect(expr core.CoreExpr) *types.Row {
 		usedDeclared := false
 		if funcVar, ok := e.Func.(*core.Var); ok {
 			// This is a call to a locally-bound function - use declared effects if available
-			if declaredEff, found := declaredEffects[funcVar.Name]; found {
+			if declaredEff, found := collector.lookupDeclared(funcVar.Name); found {
 				calleeEffects = cloneEffectRow(declaredEff)
 				usedDeclared = true
 				debugLog("      Callee declared effects (from signature): %s", formatRow(calleeEffects))
@@ -540,7 +549,9 @@ func (collector *effectCollector) collect(expr core.CoreExpr) *types.Row {
 		// require their body to be walked here for soundness.
 		debugLog("    Let(%s) -> checking value and body", e.Name)
 		valueEffects := collector.collect(e.Value)
-		bodyEffects := collector.shadow(e.Name).collect(e.Body)
+		restore := collector.shadow(e.Name)
+		bodyEffects := collector.collect(e.Body)
+		restore()
 		effects := collector.union(valueEffects, bodyEffects)
 		debugLog("    Let(%s) effects (value ∪ body): %s", e.Name, formatRow(effects))
 		return effects
@@ -550,7 +561,8 @@ func (collector *effectCollector) collect(expr core.CoreExpr) *types.Row {
 		// the #386 rationale on why the body must be traversed).
 		debugLog("    LetRec with %d bindings", len(e.Bindings))
 		var effects *types.Row
-		collector = collector.shadow(recBindingNames(e.Bindings)...)
+		restore := collector.shadow(recBindingNames(e.Bindings)...)
+		defer restore()
 		for _, binding := range e.Bindings {
 			debugLog("      LetRec binding: %s", binding.Name)
 			bindingEffects := collector.collect(binding.Value)
@@ -578,11 +590,12 @@ func (collector *effectCollector) collect(expr core.CoreExpr) *types.Row {
 
 		for _, arm := range e.Arms {
 			bound := patternBindingNames(arm.Pattern)
-			armCollector := collector.shadow(bound...)
+			restore := collector.shadow(bound...)
 			// A guard runs when its arm is tried: its effects are the
 			// match's, like the body's (#2297; it was never collected, so a
 			// pure function's `n if noisy(n) > 0 => …` passed).
-			armEffects := collector.union(armCollector.collect(arm.Guard), armCollector.collect(arm.Body))
+			armEffects := collector.union(collector.collect(arm.Guard), collector.collect(arm.Body))
+			restore()
 			result = collector.union(result, armEffects)
 		}
 		return result
@@ -650,7 +663,10 @@ func (collector *effectCollector) collect(expr core.CoreExpr) *types.Row {
 		// A bounded quantifier (contracts only, #2297): its bounds and its
 		// body, with the bound variable shadowing a module function.
 		effects := collector.union(collector.collect(e.Lo), collector.collect(e.Hi))
-		return collector.union(effects, collector.shadow(e.Var).collect(e.Body))
+		restore := collector.shadow(e.Var)
+		bodyEffects := collector.collect(e.Body)
+		restore()
+		return collector.union(effects, bodyEffects)
 
 	case *core.Intrinsic:
 		// Intrinsics might have effects (check their type)

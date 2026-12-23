@@ -95,6 +95,10 @@ func (tc *CoreTypeChecker) fixContractExtras(sub Substitution) {
 	work := newUnifyWork(ast.Pos{}, func() int { return len(tc.declNodes) })
 	for _, id := range tc.contractRefs.pending {
 		if typ, ok := tc.CoreTI.Get(id); ok {
+			if !tc.mayHaveContractExtras(typ, 0) {
+				tc.contractRefs.extras[id] = nil
+				continue
+			}
 			extras, err := tc.scanContractExtras(typ, sub, work)
 			tc.contractRefs.extras[id] = extras
 			if err != nil {
