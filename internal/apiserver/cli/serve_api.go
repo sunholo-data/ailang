@@ -160,10 +160,8 @@ func Run(args []string, setupAI AISetupFunc) error {
 			if err := setupAI(effCtx, *aiStubFlag, *aiModelFlag, *aiMaxTokensFlag); err != nil {
 				return fmt.Errorf("AI handler setup failed: %w", err)
 			}
-		} else if *aiStubFlag {
-			effCtx.AI = effects.NewAIContext(effects.NewStubAIHandler())
-		} else if *aiModelFlag != "" {
-			return fmt.Errorf("AI handler setup failed: --ai requires ailang serve-api (hosted ailang-ops serve-api supports --ai-stub or no --ai)")
+		} else if err := setupDefaultAIHandler(effCtx, *aiStubFlag, *aiModelFlag, *aiMaxTokensFlag); err != nil {
+			return fmt.Errorf("AI handler setup failed: %w", err)
 		}
 
 		if *verifyContractsFlag {
