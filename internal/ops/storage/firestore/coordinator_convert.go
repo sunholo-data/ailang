@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/ops/mapval"
 	"github.com/sunholo-data/ailang/internal/ops/coordinator"
+	"github.com/sunholo-data/ailang/internal/ops/mapval"
 )
 
 // taskToMap converts a TaskRecord to a Firestore document map.

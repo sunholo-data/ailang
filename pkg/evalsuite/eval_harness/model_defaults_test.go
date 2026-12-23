@@ -101,7 +101,7 @@ func TestBuildEvalExecutorTask_FineTuneEnvelope(t *testing.T) {
 
 // TST-12B-04
 func TestAILANG12BRegistryEntries(t *testing.T) {
-	c, err := LoadModelsConfig("../../modelreg/models.yml")
+	c, err := LoadModelsConfig("../../../internal/modelreg/models.yml")
 	if err != nil {
 		t.Fatalf("LoadModelsConfig: %v", err)
 	}

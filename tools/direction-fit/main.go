@@ -33,9 +33,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sunholo-data/ailang/internal/ops/observatory"
 	"github.com/sunholo-data/ailang/pkg/evalsuite/eval_analysis"
 	"github.com/sunholo-data/ailang/pkg/evalsuite/eval_harness"
-	"github.com/sunholo-data/ailang/internal/ops/observatory"
 
 	_ "github.com/mattn/go-sqlite3"
 )

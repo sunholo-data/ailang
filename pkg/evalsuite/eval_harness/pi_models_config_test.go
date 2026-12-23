@@ -70,7 +70,7 @@ func TestPiModelsConfigMatchesRegistry(t *testing.T) {
 		t.Fatalf("parse canonical pi config: %v", err)
 	}
 
-	c, err := LoadModelsConfig("../../modelreg/models.yml")
+	c, err := LoadModelsConfig("../../../internal/modelreg/models.yml")
 	if err != nil {
 		t.Fatalf("load models.yml: %v", err)
 	}
@@ -239,7 +239,7 @@ func TestLocalEvalRowsRequireLeasedProvider(t *testing.T) {
 		t.Fatal("everyday ollama provider must not require a rig lease")
 	}
 
-	modelsCfg, err := LoadModelsConfig("../../modelreg/models.yml")
+	modelsCfg, err := LoadModelsConfig("../../../internal/modelreg/models.yml")
 	if err != nil {
 		t.Fatal(err)
 	}

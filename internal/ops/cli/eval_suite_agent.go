@@ -14,8 +14,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/sunholo-data/ailang/pkg/evalsuite/eval_harness"
 	"github.com/sunholo-data/ailang/internal/prompt"
+	"github.com/sunholo-data/ailang/pkg/evalsuite/eval_harness"
 )
 
 // agentSuiteConfigParams is the resolved flag set the agent config derives from.

@@ -23,7 +23,7 @@ import (
 // rebuild: same bytes and a new file, which is exactly what `go install` does
 // to the fingerprint.
 func TestCompileCache_DirtyBuildsDoNotShareVerdicts(t *testing.T) {
-	projectRoot, err := filepath.Abs(filepath.Join("..", "..", ".."))
+	projectRoot, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatal(err)
 	}

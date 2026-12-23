@@ -25,7 +25,7 @@ var validThinkingStates = map[string]bool{
 // here: a wrong label silently corrupts an efficiency comparison, whereas
 // "unknown" correctly withholds the row from one.
 func TestModels_DefaultThinkingIsExplicit(t *testing.T) {
-	c, err := LoadModelsConfig("../../modelreg/models.yml")
+	c, err := LoadModelsConfig("../../../internal/modelreg/models.yml")
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
@@ -166,7 +166,7 @@ func TestModels_CloudHeadroomEqualised(t *testing.T) {
 		"pi-or-glm-5-3-flash": 131072, "opencode-or-glm-5-3-flash": 131072, "or-glm-5-3-flash": 131072,
 	}
 
-	c, err := LoadModelsConfig("../../modelreg/models.yml")
+	c, err := LoadModelsConfig("../../../internal/modelreg/models.yml")
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}

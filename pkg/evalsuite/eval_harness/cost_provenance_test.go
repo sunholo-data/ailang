@@ -105,7 +105,7 @@ func TestResolvedMaxTokensPerBench(t *testing.T) {
 // now carry an explicit token gate, and the subscription lanes must all land on
 // the SAME effective work ceiling.
 func TestAgentSuiteGatesAreConsistent(t *testing.T) {
-	cfg, err := LoadModelsConfig("../../modelreg/models.yml")
+	cfg, err := LoadModelsConfig("../../../internal/modelreg/models.yml")
 	if err != nil {
 		t.Fatalf("load models.yml: %v", err)
 	}

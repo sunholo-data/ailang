@@ -191,7 +191,7 @@ func TestFinetuneExclusionReadersBehaviour(t *testing.T) {
 	}
 	write("lang/eval.jsonl", lang.String())
 
-	harness := filepath.Join(root, "internal", "ops", "eval_harness", "testdata", "finetune_readers.py")
+	harness := filepath.Join(root, "pkg", "evalsuite", "eval_harness", "testdata", "finetune_readers.py")
 	cmd := exec.Command(python, "-I", harness, finetune, fx, filepath.Join(fx, "stub"))
 	cmd.Dir = fx
 	out, err := cmd.CombinedOutput()

@@ -5,8 +5,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/sunholo-data/ailang/pkg/evalsuite/eval_analysis"
 	"github.com/sunholo-data/ailang/internal/strutil"
+	"github.com/sunholo-data/ailang/pkg/evalsuite/eval_analysis"
 )
 
 // printTagsSection emits a per-tag breakdown table for all eval languages

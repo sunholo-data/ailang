@@ -8,9 +8,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/sunholo-data/ailang/pkg/evalsuite/eval_harness"
 	"github.com/sunholo-data/ailang/internal/ops/observatory"
 	"github.com/sunholo-data/ailang/internal/sqliteopen"
+	"github.com/sunholo-data/ailang/pkg/evalsuite/eval_harness"
 )
 
 // runEvalTrendSaturation implements `ailang eval-trend tier-saturation`: a
