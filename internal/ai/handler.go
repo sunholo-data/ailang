@@ -30,6 +30,11 @@ type Handler struct {
 	// reject a non-zero policy with ErrRoutingNotSupported. nil = no policy.
 	routingPolicy *AIRoutingPolicy
 
+	// declaredAIMode is forwarded onto every outgoing Request as
+	// DeclaredAIMode so routing-capable providers can enforce
+	// ErrRoutingRequiresRouteableMode as defence-in-depth. "" = unset.
+	declaredAIMode string
+
 	// attribution carries per-request OpenRouter app-attribution overrides.
 	// Passed through to every Request. nil = use env vars / defaults.
 	attribution *Attribution
@@ -90,6 +95,17 @@ func WithModelMaxTokens(fn func(model string) int) HandlerOption {
 func WithRoutingPolicy(p *AIRoutingPolicy) HandlerOption {
 	return func(h *Handler) {
 		h.routingPolicy = p
+	}
+}
+
+// WithDeclaredAIMode attaches the caller's declared AI effect mode
+// (AIModeFixed, AIModeRouteable, AIModeReplayOnly) to every outgoing Request
+// dispatched by this handler. Routing-capable providers reject non-zero
+// AIRoutingPolicy values with ErrRoutingRequiresRouteableMode when the mode is
+// fixed (M-AI-EFFECT-MODES-FOLLOWUPS Item 1). Pass "" (or omit) when unset.
+func WithDeclaredAIMode(mode string) HandlerOption {
+	return func(h *Handler) {
+		h.declaredAIMode = mode
 	}
 }
 
@@ -183,6 +199,7 @@ func (h *Handler) Call(input string) (string, error) {
 		MaxTokens:         h.maxTokens,
 		MaxTokensExplicit: h.maxTokensExplicit,
 		Routing:           h.routingPolicy,
+		DeclaredAIMode:    h.declaredAIMode,
 		Attribution:       h.attribution,
 		ReasoningEffort:   h.reasoningEffort,
 	})
@@ -273,6 +290,7 @@ func (h *Handler) CallJson(input string, schema string) (string, error) {
 		ResponseFormat:    "json",
 		ResponseSchema:    schema,
 		Routing:           h.routingPolicy,
+		DeclaredAIMode:    h.declaredAIMode,
 		ReasoningEffort:   h.reasoningEffort,
 	})
 	h.captureRoute(resp, err)
@@ -293,6 +311,7 @@ func (h *Handler) CallWithContext(ctx context.Context, input string) (string, er
 		MaxTokens:         h.maxTokens,
 		MaxTokensExplicit: h.maxTokensExplicit,
 		Routing:           h.routingPolicy,
+		DeclaredAIMode:    h.declaredAIMode,
 		ReasoningEffort:   h.reasoningEffort,
 	})
 	h.captureRoute(resp, err)
@@ -312,6 +331,7 @@ func (h *Handler) GenerateWithDetails(ctx context.Context, input string) (*Respo
 		MaxTokens:         h.maxTokens,
 		MaxTokensExplicit: h.maxTokensExplicit,
 		Routing:           h.routingPolicy,
+		DeclaredAIMode:    h.declaredAIMode,
 		ReasoningEffort:   h.reasoningEffort,
 	})
 }
@@ -324,6 +344,12 @@ func (h *Handler) Provider() Provider {
 // Model returns the model name.
 func (h *Handler) Model() string {
 	return h.model
+}
+
+// DeclaredAIMode returns the declared AI effect mode configured on this handler
+// ("" when unset).
+func (h *Handler) DeclaredAIMode() string {
+	return h.declaredAIMode
 }
 
 // Step implements effects.AIHandler.Step (M-AI-TOOL-LOOP, v0.17.0). It
@@ -420,6 +446,7 @@ func (h *Handler) StepWithStreamOptions(model string, messages []Message, tools 
 		MaxTokens:         maxTokens,
 		MaxTokensExplicit: maxTokensExplicit,
 		Routing:           h.routingPolicy,
+		DeclaredAIMode:    h.declaredAIMode,
 		ReasoningEffort:   effort,
 		Messages:          messages,
 		Tools:             tools,
@@ -456,6 +483,7 @@ func (h *Handler) StepWithOptions(model string, messages []Message, tools []Tool
 		MaxTokens:         maxTokens,
 		MaxTokensExplicit: maxTokensExplicit,
 		Routing:           h.routingPolicy,
+		DeclaredAIMode:    h.declaredAIMode,
 		ReasoningEffort:   effort,
 		Messages:          messages,
 		Tools:             tools,

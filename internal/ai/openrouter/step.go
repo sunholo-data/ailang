@@ -43,6 +43,10 @@ func (c *Client) Step(ctx context.Context, req *ai.Request) (*ai.Response, error
 	)
 	defer span.End()
 
+	if modeErr := ai.ValidateRoutingMode("openrouter", req); modeErr != nil {
+		ai.RecordSpanError(span, modeErr)
+		return nil, modeErr
+	}
 	if imgErr := rejectImageOnStep(req, "Step"); imgErr != nil {
 		ai.RecordSpanError(span, imgErr)
 		return nil, imgErr
@@ -81,8 +85,7 @@ func (c *Client) Step(ctx context.Context, req *ai.Request) (*ai.Response, error
 	// JSON is exactly: { ...chat completions fields, provider?: {...} }.
 	provider, rerr := routeFor(req)
 	if rerr != nil {
-		e := ai.NewAIError(ai.CodeSchemaValidation,
-			fmt.Sprintf("openrouter: invalid routing policy: %v", rerr), false)
+		e := routingPolicyError(rerr)
 		ai.RecordSpanError(span, e)
 		return nil, e
 	}

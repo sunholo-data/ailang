@@ -86,6 +86,13 @@ func NewAIError(code, message string, retryable bool) *AIError {
 	return &AIError{Code: code, Message: message, Retryable: retryable}
 }
 
+// NewAIErrorWithCause constructs an AIError that wraps an underlying sentinel
+// error via Unwrap, so callers can inspect both errors.As(err, &aiErr) and
+// errors.Is(err, cause).
+func NewAIErrorWithCause(code, message string, retryable bool, cause error) *AIError {
+	return &AIError{Code: code, Message: message, Retryable: retryable, wrapped: cause}
+}
+
 // Unwrap returns the optional underlying sentinel error so callers can match
 // wrapped reasoning sentinels with errors.Is. Returns nil for AIErrors that
 // were not constructed with a wrapped sentinel (all pre-existing call sites).

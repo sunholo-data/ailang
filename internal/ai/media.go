@@ -603,11 +603,12 @@ func (h *Handler) CallMediaResult(prompt string, media []MediaPart, options stri
 		model = opts.Model
 	}
 	resp, err := h.provider.Generate(context.Background(), &Request{
-		Model:        model,
-		SystemPrompt: h.systemPrompt,
-		UserPrompt:   prompt,
-		InputMedia:   parts,
-		Routing:      h.routingPolicy,
+		Model:          model,
+		SystemPrompt:   h.systemPrompt,
+		UserPrompt:     prompt,
+		InputMedia:     parts,
+		Routing:        h.routingPolicy,
+		DeclaredAIMode: h.declaredAIMode,
 	})
 	if err != nil {
 		return nil, err
