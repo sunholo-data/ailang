@@ -2,8 +2,8 @@
 title: OS / Local-model leaderboard
 sidebar_position: 5
 description: Open-source / locally-hosted model evals — cross-language (incl. JS & Go), cross-harness, and longitudinal trends, run continuously on a local rig at zero server cost.
-reviewed: 2026-11-26
-reviewBy: 2027-02-26
+reviewed: 2026-12-23
+reviewBy: 2027-03-23
 ---
 
 import OSLocalLeaderboard from '@site/src/components/OSLocalLeaderboard';
@@ -100,24 +100,25 @@ The same per-release local data also appears as the "Local agent" lines on the
 
 ---
 
-## AILANG 12B (`v1.0.0` fine-tune): short-prompt & parallel swarm benchmark
+## AILANG 12B (`v1.1.0` fine-tune) & Tier-2 Stock `Qwen4 35B-A3B`: local swarm benchmarks
 
-Alongside the zero-shot open-weight models above (which receive the full `27,000`-token AILANG teaching prompt on every request), we publish **AILANG 12B** — a fine-tune of Gemma 4 12B (Apache 2.0; *Gemma is a trademark of Google LLC*) trained to write and self-verify AILANG under a **`2,000`-token compact prompt (`13×` smaller)** using runtime `ailang docs` lookup, Z3 `ailang ai-check` contracts, and inline `tests [...]` tables:
+Alongside the zero-shot open-weight rotation above, we publish **AILANG 12B (`v1.1.0`)** — a fine-tune of Gemma 4 12B (Apache 2.0; *Gemma is a trademark of Google LLC*) trained to write and self-verify AILANG under a **`2,000`-token compact prompt (`13×` smaller)** using runtime `ailang docs` lookup, Z3 `ailang ai-check` contracts, and inline `tests [...]` tables:
 
 - **Hugging Face (BF16 multimodal + LoRA + Modelfile):** [`Sunholo/ailang-gemma-4-12b`](https://huggingface.co/Sunholo/ailang-gemma-4-12b)
 - **Hugging Face (Apple Silicon MLX — `11.4 GiB` fused for `32 GB+` Macs + `lora/` for `7.3 GiB` on `16–24 GB` Macs):** [`Sunholo/ailang-gemma-4-12b-mlx-4bit`](https://huggingface.co/Sunholo/ailang-gemma-4-12b-mlx-4bit)
-- **Ollama Hub (`16k` ctx + `ft-compact-v1` preloaded):** [`marked/ailang-gemma-4-12b`](https://ollama.com/marked/ailang-gemma-4-12b) (`ollama run marked/ailang-gemma-4-12b`)
+- **Ollama Hub (`:v1.1.0` `mxfp8` + `:nvfp4`, `16k` ctx + `ft-compact-v1` preloaded):** [`marked/ailang-gemma-4-12b`](https://ollama.com/marked/ailang-gemma-4-12b) (`ollama run marked/ailang-gemma-4-12b`)
 - **System prompt CLI:** `ailang prompt --version ft-compact-v1`
 
-:::info Zero-leak evaluation rule
-Because 57 repository benchmarks were part of AILANG 12B's training split, all public comparisons below hold out the **24 frozen evaluation benchmarks** (`12` Core + `12` Stretch, zero solutions or near-duplicates in training) and report them separately from the 50-benchmark Phase-0 panel.
+:::info Zero-leak evaluation & release rule
+Because 57 repository benchmarks were part of our training split, all fine-tune comparisons hold out the **24 frozen evaluation benchmarks** (`12` Core + `12` Stretch, zero solutions or near-duplicates in training), and **we only publish fine-tuned weights when they beat the untrained base model** (`D-FT-K`). On Tier-2 `Qwen4-35B-A3B`, untrained stock `qwen4:35b-a3b` (`Q4_K_M`, `Ollama >= 0.40.21`) scored **`21/24` (`87.5%`, `2,270` Agent ELO)** — outperforming three LoRA SFT rounds (`v1` `13/24`, `v2` `15/24`, `v3` `16/24`), so SFT weights were parked and stock `qwen4:35b-a3b` is recommended directly ([full 3-round study](/docs/finetuning/qwen4-35b-a3b)).
 :::
 
-| Mode & Benchmark Panel (`AILANG 12B v1.0.0`, `2k` prompt) | Pass Rate | AILANG ELO | Speed / Token Efficiency vs Full-Prompt `27k` Base |
+| Mode & Benchmark Panel (Zero-Leak Held-Out unless noted) | Pass Rate | AILANG ELO | Speed / Footprint on M4 Max (`128 GB` NVMe) |
 |---|---|---|---|
-| **Agent Mode — Held-Out Core (`2 × 12 = 24` runs, `pi` lean)** | **`62.5%` (`15/24`)** · `83.3%` (`10/12` tasks across arms) | **`1,686` Agent ELO** *(beats `opencode` 35B MoE `1,625`)* | **`55.8s` overall median (`3.26×` faster)** · **`36.7s` pass median (`4.33×` faster)** · **`~10×` fewer tokens/run** |
-| **Standard Mode — 23 Held-Out Only (`69` trials, no `ailang docs`)** | **`47.2%` Held-Out Core** (`3.4×` untrained `2k` base `13.9%`) | **`1,391` Standard ELO** *(+174 ELO over `2k` base `1,217`; beats `27k`-prompt Ministral 14B/8B & Qwen 9B)* | `~5–8×` fewer output tokens (`0%` thought-channel stalls) |
-| **Standard Mode — All 50 Phase-0 Benchmarks (`150` trials)** | **`48.7%`** (`53.3%` ex-timeout) | **`1,529` Joint ELO** *(`1,498` alone)* | Matches untrained Gemma 4 12B + full `27k` prompt (`1,517` joint / `1,535` alone, `48%`) at `1/13th` prompt size |
+| **`AILANG 12B v1.1.0` (`g2d` `mxfp8`, `2k` prompt) — Held-Out Core (`2 × 12` Motoko `ollama_12b`)** | **`75.0%` (`18/24`)** · `83.3%` (`10/12` `pass@2`) | Matches `27k` base (`75.0%`) at `1/13th` prompt | **`42.4s` pass median (`3.75×` faster than `27k` base)** · `12 GB` (`:nvfp4`: `8 GB`, `48.9 tok/s`) |
+| **`AILANG 12B v1.0.0` (`g2c`, `2k` prompt) — Held-Out Core (`2 × 12` `pi` lean)** | **`62.5%` (`15/24`)** · `83.3%` (`10/12` tasks) | **`1,686` Agent ELO** | **`36.7s` pass median (`4.33×` faster)** · `~10×` fewer tokens/run |
+| **`AILANG 12B v1.0.0` (`2k` prompt) — Standard Mode (23 Held-Out / All 50 Phase-0)** | **`47.2%` Core** (`3.4×` `2k` base) / **`48.7%` All-50** | **`1,391` Held-Out** / **`1,529` Joint ELO** | `~5–8×` fewer output tokens (`0%` thought-channel stalls) |
+| **Stock `qwen4:35b-a3b` (`Q4_K_M`, untrained) — Held-Out 24 Motoko (`31k` / `2k` prompt)** | **`87.5%` (`21/24`)** under *both* `31k` & `2k` (`12/12` Core @ `2k`) | **`2,270` ELO (`31k`)** / **`1,945` ELO (`2k`)** | **`84.6 tok/s` 1-stream · `104.1 tok/s` (`4×128k`) in `23 GB` VRAM** (`35.8m` suite @ `31k`) |
 
 ### Parallel `16k`-context scaling for multi-package swarms (`M4 Max 128 GB` & `24 GB` laptops)
 

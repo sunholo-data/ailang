@@ -28,7 +28,9 @@ Bank both untrained control directories; `preflight_gate.py` (`G1_CONTROL_ZERO`)
 ### Stage 1 — Same-Family Teacher Distillation & On-Policy Repairs (Field Notes 5, 19, 28, 33)
 Never train a strong base model on a weaker or foreign model family's scratchpads. On `AILANG 35B-A3B v2`, training a `2,135`-ELO `Qwen4` base for 2 epochs on `1,540`-ELO Gemma-4 / Pilot-5 prose (`data-p5`, `data-p7`) pulled the model *down* to `1,564` ELO and bloated output tokens `1.9×` (`18.1s → 45.2s`).
 
-1. **Same-family context distillation (`distill_<family>.py`)**: Run the **untrained target base + full teaching prompt** across the ~75 non-held-out training benchmarks and non-benchmark Studio packages. Keep **only** fast, verified passes (`ailang check` + exact `ailang run` / `ailang test` output, concise turns/tokens), then swap the system prompt to the target serving prompt.
+1. **Same-family distillation — and the `>2,000`-ELO no-prompt-swap rule (Field Note 41)**:
+   - On `<1,600`-ELO dense bases (`AILANG 12B`), context-distilling `31k → 2k` lifts accuracy (`+300` ELO) and shrinks quadratic KV cache for 4-stream `16k` batching.
+   - **Above `~2,000` base ELO on linear/hybrid-attention MoEs (`Qwen4-35B-A3B`, `21/24 = 87.5%` untrained), NEVER swap `31k → 2k` prompts during offline SFT:** cloning a `31k` teacher's Step-0 `WriteFile` calls erases the base model's runtime `ReadFile` + `ailang docs` discovery habit (`21/24 → 16/24` in `v3`) while `GatedDeltaNet` already fits `4 × 128k` in `23 GB` VRAM (`3.8 ms` prefix cache reuse). Harvest under the **exact served prompt** or use **on-policy verifiable RL (`GRPO` / `RLOO` against `<100 ms` `ailang check + test + ai-check`, filtering out zero-variance tasks the base already passes)**.
 2. **On-policy mistake repair (Field Note 5)**: Harvest failures produced by the *target model itself* on training tasks. Keep the failed attempt in context with `weight = 0` (`-100` loss mask) and put `weight = 1` on the verified repair + subsequent `ailang run` / `ailang test` / `ailang ai-check` / `ailang pkg checkpoint` verification call.
 3. **Never stop on `WriteFile: ailang check: OK` (Field Note 33)**: Every mutating tool episode must verify runtime behavior (`ailang run`, `ailang test`, `ailang ai-check`) before emitting its final stop message.
 4. **Zero synthetic boilerplate `<think>` strings (Field Notes 16, 18, 27, 30)**: Every `weight = 1` turn needs genuine, concise task-specific reasoning — never 1-line template filler (`"Call ReadFile to inspect..."`).
@@ -69,4 +71,19 @@ All 7 gates (`G1_CONTROL_ZERO` through `G7_HYPERPARAM_SANITY`) must print `[PASS
    - Run `ailang eval-paired` against both Stage-0 controls and the previous version, and `ailang eval-elo` on the joint agent pool.
    - Check median passing wall-clock and total output tokens alongside pass rate: a fine-tune meant to be a fast local worker **must not be slower or lower-ELO than the local untrained base**.
    - Verify multi-package `ReadFile → EditFile → ailang pkg checkpoint` compliance if targeting swarm worker tiers.
-3. **Publish & clean up**: Only after clearing the Stage-4 release bar, push to Hugging Face (`HF_HUB_DISABLE_XET=1`) + Ollama Hub, update `docs/src/components/LocalModels.jsx`, `docs/docs/models/*`, `docs/docs/finetuning/*` (backtick all `<|im_start|>`, `<think>`, `<tool_call>` tokens for MDX v3), verify `npx docusaurus build`, and delete temporary cloud `merged_bf16/` + `checkpoints/` blobs.
+3. **Publish & clean up**: Only after clearing the Stage-4 release bar, push to Hugging Face (`HF_HUB_DISABLE_XET=1`) + Ollama Hub, update `docs/src/components/LocalModels.jsx`, `docs/docs/models/*`, `docs/docs/finetuning/*` (backtick all `<|im_start|>`, `<think>`, `<tool_call>` tokens for MDX v3), verify `npx docusaurus build`, and delete temporary cloud `merged_bf16/` + `hf_cache/` + derived `gguf/` blobs.
+
+---
+
+## Preserved Artifacts & Warm-Start vs From-Base Rules (`D-FT-29`)
+
+- **Disk hygiene:** Never leave `104 GiB` `merged_bf16/` shards or `33 GiB` parked GGUF exports on local NVMe or GCS after an iteration ends — a `33 GiB` `Q4_K_M` GGUF re-exports from a `166 MiB` BF16 LoRA `adapter/` in `~20 min` on a `$0.12` CPU Spot VM.
+- **Preserved local & GCS state (`~/models/finetune/` + `gs://ailang-multivac-dev-finetune-seoul/` `1.46 GiB`):**
+  - `eval_qwen4_35b_banked/` (persistent Stage-0 `2×2` `21/24` controls + `v1..v3` Held-Out 24 JSONs),
+  - `corpus-v3-qwen4-32k/` (`586` train / `42` valid 100%-Qwen4 adaptive-thinking episodes + `preflight_receipt.json`),
+  - `qwen4-35b-a3b-v3/adapter/` (`166 MiB` locally + `v3/checkpoints/checkpoint-{25,50,75,93}` in Seoul GCS),
+  - `pilot5/{g2c,g2d}` (`AILANG 12B v1.0.0` & `v1.1.0` adapters) + `mix-pilot7-{g2c,g2d}` + `mix-pilot9-g2e` (`450` Studio package tasks).
+- **Warm-start vs from-base rule:**
+  - **Never stack another general-agent SFT run on top of `v1`/`v2` or `1.0×` `v3`** (carries suppressed Step-0 `ReadFile`/`ailang docs` discovery forward).
+  - Use preserved `v3` (`166 MiB` `adapter/` or `checkpoint-25`) directly **only** for `$0.12` CPU merge-time LoRA α scaling (`0.25×` / `0.50×`) or warm-starting narrow compiler-repair / Z3-contract symbiosis heads.
+  - Start general-agent **Verifiable RL (`GRPO`)** directly from **clean `Qwen4-35B-A3B` base (`21/24 = 87.5%`, `2,270` ELO)** (reusing `qwen4_sft.py`'s single-H100 CPU-pinned PLE runtime and harvested task prompts).

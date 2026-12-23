@@ -2,8 +2,8 @@
 sidebar_position: 3
 title: Decision log
 description: Dated decisions for the AILANG fine-tuning programme — who decided, what, and why.
-reviewed: 2026-12-02
-reviewBy: 2027-03-02
+reviewed: 2026-12-23
+reviewBy: 2027-03-23
 tier: internal
 ---
 
@@ -52,5 +52,5 @@ on the [Baseline](./baseline.md) or [Pilot-1](./pilot-1.md) page.
 
 ## Open
 
-- **Final Round 7.2 (`g2c`) closeout measurements (in progress, 2026-12-09):** 50-benchmark Phase-0 standard-mode ELO placement (`ft-compact-v1` + full prompt), `M-DIAG-12B-ROUND7` (`f456e57`) `2 × 12` Core causal A/B, and `16k`-context `2 / 4`-stream parallel throughput + `Best-of-2` verified latency benchmark.
-- **Promotion & staleness gate (active per `D-FT-27`):** A candidate fine-tune replaces the published tag only when it matches or beats the incumbent on the `2 × 12` Held-Out Core agent suite with `<0.5%` dropped tool calls. Run the 1-hour `2 × 12` Core regression check on each AILANG minor release (`v1.1`, `v1.2`, ...); retrain only if pass rate decays by `≥2/24` (`≥8pp`).
+- **Promotion & staleness gate for `AILANG 12B v1.1.0` (active per `D-FT-27`):** `AILANG 12B v1.1.0` (`g2d` `mxfp8` + `:nvfp4`, `75.0%` Held-Out Core in Motoko `ollama_12b`) is the frozen Tier-1 `12B` production release. Run the 1-hour `2 × 12` Core regression check on each AILANG minor release (`v1.2`, `v1.3`, ...); retrain only if pass rate decays by `≥2/24` (`≥8pp`).
+- **Tier-2 `>2,000`-ELO next-iteration gate (parked per `D-FT-29`):** Before any new GPU weight run on `Qwen4-35B-A3B` (or successor `27B–35B` bases), establish the `$0` stock `qwen4:35b-a3b` ceiling with fixed `compaction_ai.json` + `ft-mid-v1` (`~5k` pinned signatures), optionally test `$0.12` CPU `0.25×/0.50×` LoRA α-interpolation on preserved `v3` (`~/models/finetune/qwen4-35b-a3b-v3/adapter`), and start general-agent weight training from clean `Qwen4-35B-A3B` base via same-prompt verifiable RL (`GRPO` against `ailang check + test + ai-check`).

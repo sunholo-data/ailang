@@ -2,8 +2,8 @@
 sidebar_position: 1
 title: Fine-tuning AILANG models
 description: Research log for training small, local AILANG-expert models — what we measured, what we decided, and what we publish.
-reviewed: 2026-12-03
-reviewBy: 2027-03-03
+reviewed: 2026-12-23
+reviewBy: 2027-03-23
 tier: internal
 ---
 
@@ -167,12 +167,12 @@ Because training a `27B–31B` dense model for 1 epoch on the M4 Max locks the S
 
 > **GCP billing rule:** Consumer `colab.research.google.com` uses separate paid Compute Units and does **not** draw from GCP credits. Run via **Colab Enterprise (Vertex AI)**, **Vertex AI Custom Training Jobs**, or an ephemeral **GCE Spot GPU VM** (`a3-highgpu-1g` H100 / `a2-ultragpu-1g` A100) pulling `mix.tar.gz` from GCS, streaming checkpoints to GCS, and auto-terminating on completion (`~7–9 h` on `1× H100` = `~$25–$45` of Spot credits for a full 16-bit BF16 LoRA epoch).
 
-| Phase | Target | Purpose & Expected Bar |
+| Phase | Target | Measured Outcome / Next Bar |
 |---|---|---|
-| **Phase 0 (Now)** | **`AILANG 12B v1.0.0` (`g2c`)** | Complete 50-bench ELO + `M-DIAG-12B-ROUND7` Core A/B + `16k` parallel benchmark, publish `ailang-gemma-4-12b`, and soak on `v1.0.0` workloads |
-| **Phase 1 (`~2h` GCP GPU)** | **`12B` PyTorch (`TRL` / `Unsloth`) Parity Gate** | Port `train2.py`'s exact token-ID & `<\|channel>thought` mask assertions to CUDA and verify zero template drift when fusing back into local MLX / Ollama ([Field note 18](./field-notes.md#18-decode-the-unmasked-token-ids-chat-templates-can-silently-strip-your-targets)) |
-| **Phase 2A (`~8h` H100)** | **`AILANG 31B` (`Gemma 4 31B`, Apache 2.0)** | Lowest-risk scale-up: identical Gemma 4 tokenizer & chat template solved in Round 7 (`1,618` base ELO → target **`2,050–2,200` ELO** under `2k` `ft-compact-v1`) |
-| **Phase 2B (`~8h` H100)** | **`Qwen3.8 27B` dense** *(or **`Qwen4 35B-A3B` MoE**)* | `Qwen3.8 27B` already hits **`2,370` ELO (`94%`)** with the `27k` prompt ([Comparison](./comparison.md)); context-distilling `27k → 2k` targets **`~2,300+` ELO** locally, while `Qwen4 35B-A3B` (`1,851` base ELO, `~3B` active params) tests `100+ tok/s` MoE serving |
+| **Phase 0 (`Done`)** | **`AILANG 12B v1.0.0` (`g2c`) → `v1.1.0` (`g2d`)** | Published [`Sunholo/ailang-gemma-4-12b`](https://huggingface.co/Sunholo/ailang-gemma-4-12b) + [`marked/ailang-gemma-4-12b`](https://ollama.com/marked/ailang-gemma-4-12b) (`:v1.1.0` `mxfp8` = **`75.0%` Held-Out Core** in Motoko `ollama_12b` + `:nvfp4` = `48.9 tok/s`, [Field note 36](./field-notes.md#36-co-training-weights--motoko-ollama_12b-v110-g2d-reaches-750-held-out-core-000-dropped-calls--and-ollama-fp4-nvfp4-489-toks-beats-mlx-affine-dwq-4-bit-on-loop-safety)) |
+| **Phase 1 (`Done`)** | **PyTorch / `Qwen4ChatEncoder` Mask Parity & `preflight_gate.py`** | `100.00%` real-tokenizer mask parity + 7-gate deterministic blocker (`tools/finetune/preflight_gate.py`, `19/19` unit tests) verified on boot before PyTorch loads weights |
+| **Phase 2 (`Measured & Parked`, `D-FT-29`)** | **`Qwen4 35B-A3B` MoE (`v1` → `v2` → `v3` on `1× H100`, `$3.60`/ep)** | Solved single-H100 CPU-pinned `38.15 GiB` PLE training + GGUF BPE patching, and proved stock local `qwen4:35b-a3b` (`Q4_K_M`, `23 GB` @ `4×128k`, `104.1 tok/s`) already hits **`21/24` (`87.5%`, `2,270` ELO)** — outperforming three `31k → 2k` SFT rounds (`v3` `16/24`). Parked without weight release ([full post-mortem & preserved artifacts](./qwen4-35b-a3b.md)) |
+| **Phase 3 (`Next Iteration`)** | **Verifiable RL (`GRPO`) from Clean `Qwen4` Base & Narrow Symbiosis Heads** | Start from clean `21/24` `Qwen4-35B-A3B` base under a single unswapped prompt with on-policy `GRPO` gated by `<100 ms` `ailang check + test + ai-check (Z3)`, or warm-start narrow compiler-repair / Z3-contract specialists from preserved `v3` (`166 MiB` adapter) |
 
 ## Status
 

@@ -2,8 +2,8 @@
 sidebar_position: 12
 title: Tier 2 — AILANG 35B-A3B (Qwen4 MoE SFT study & negative result)
 description: Scaling AILANG fine-tuning from 12B dense to Qwen4-35B-A3B (hybrid GatedDeltaNet + QSA + 256-expert MoE + 20.5B PLE) across three SFT rounds (v1, v2, v3) — Stage-0 2x2 controls, preflight_gate.py, forensic failure analysis, and next directions.
-reviewed: 2026-12-22
-reviewBy: 2027-03-22
+reviewed: 2026-12-23
+reviewBy: 2027-03-23
 tier: internal
 ---
 
@@ -181,3 +181,30 @@ Future iterations can pick up directly from these tested components on `dev`:
 - **[`tools/finetune/qwen4_sft.py`](https://github.com/sunholo-data/ailang/blob/dev/tools/finetune/qwen4_sft.py)** & **[`tools/finetune/gcp_qwen4_train_job.sh`](https://github.com/sunholo-data/ailang/blob/dev/tools/finetune/gcp_qwen4_train_job.sh)**: `$3.60`/epoch single-H100 BF16 LoRA trainer with CPU-offloaded `38.15 GiB` PLE, native `Qwen4ChatEncoder` adaptive `<think></think>` masking, receipt verification, and same-region GCS enforcement.
 - **[`tools/finetune/patch_gguf_qwen4_tokenizer.py`](https://github.com/sunholo-data/ailang/blob/dev/tools/finetune/patch_gguf_qwen4_tokenizer.py)**: Zero-requantization GGUF v3 BPE merge & `chat_template.jinja` injector for `qwen4exp`.
 - **[`tools/finetune/harvest_qwen4_v3.py`](https://github.com/sunholo-data/ailang/blob/dev/tools/finetune/harvest_qwen4_v3.py)**: `$1.03` parallel OpenRouter same-family Qwen4 trajectory harvester with live compiler + runtime + Z3 verification.
+
+---
+
+## 6. Preserved Artifacts, Disk Hygiene & Warm-Start vs From-Base Rules (`2026-12-23`)
+
+When parking `AILANG 35B-A3B`, we pruned **`526 GiB`** of derived cloud blobs (`hf_cache/`, `*/merged_bf16/`, `*/gguf/`) and **`219 GiB`** of local derived GGUFs and superseded Pilot 1–6 intermediates (`35 GiB → 188 GiB` free on Mac Studio NVMe; `388 GiB → 454 GiB` free on `/Volumes/BACKUP`), while **preserving 100% of reusable training state in `~1.2 GiB` locally and `1.46 GiB` (`~$0.03/mo`) in Seoul GCS**. Because a `33.08 GiB` `Q4_K_M` GGUF is deterministically re-exported from a `166 MiB` BF16 LoRA adapter in `~20 minutes` on a `$0.12` `n2-standard-32` Spot CPU VM, deleting derived GGUFs loses zero training work.
+
+### Preserved Artifact Map (Ready for Next Iteration)
+
+| Location | Size | Contents & Purpose |
+|---|---:|---|
+| `~/models/finetune/qwen4-35b-a3b-v3/adapter/` | `166 MiB` | `v3` final BF16 LoRA weights (`r=32, alpha=64`) + tokenizer metadata |
+| `~/models/finetune/corpus-v3-qwen4-32k/` | `22 MiB` | `586` train / `42` valid 100%-Qwen4 adaptive-thinking episodes + signed `preflight_receipt.json` |
+| `~/models/finetune/eval_qwen4_35b_banked/` | `2.5 MiB` | Persistent Stage-0 `2×2` controls (`ctrl_base_full_128k`, `ctrl_base_compact_128k`) + `v1`/`v2`/`v3` Held-Out 24 JSONs + `models.yml` (moved out of volatile `/tmp`) |
+| `~/models/finetune/pilot5/{g2c,g2d}` | `1.0 GiB` | Production `AILANG 12B` `v1.0.0` (`g2c`) & `v1.1.0` (`g2d`) BF16 adapters |
+| `~/models/finetune/{mix-pilot7-g2c,mix-pilot7-g2d,mix-pilot9-g2e}` | `47 MiB` | Verified `12B` SFT mixes + `450` zero-leak Studio multi-package `ReadFile → EditFile → pkg` episodes |
+| `~/models/finetune/ollama-0.40.25-models/` | `34 GiB` | Stock upstream `qwen4:35b-a3b` (`Q4_K_M`, `21/24` = `87.5%`, `2,270` ELO) on internal NVMe |
+| `gs://ailang-multivac-dev-finetune-seoul/` | `1.46 GiB` | `datasets/`, `qwen4-35b-a3b-v{1,2,3}/{adapter,metrics,logs}/`, and `v3/checkpoints/checkpoint-{25,50,75,93}` |
+
+### Was the Training Work Wasted — and Do We Train On Top of `v3` or Start From Base?
+
+- **~90% of the engineering work carries forward unchanged:** Single-`H100` `$3.60`/epoch BF16 LoRA training with CPU-pinned `38.15 GiB` PLE (`qwen4_sft.py`), native `Qwen4ChatEncoder` adaptive `<think></think>` masking, zero-requantization GGUF BPE merge patching (`patch_gguf_qwen4_tokenizer.py`), the 7-gate `preflight_gate.py` blocker, `$1.03` OpenRouter verified harvesting (`harvest_qwen4_v3.py`), `Corpus v3` + `mix-pilot9-g2e` task prompts, and the banked Stage-0 `21/24` baselines are permanent assets.
+- **Do NOT stack another general-agent SFT run on top of `v1`, `v2`, or full-strength (`1.0×`) `v3`:** Just as Pilot-3/4 showed on `12B` ([D-FT-13](./decisions.md), [D-FT-27](./decisions.md)), warm-starting SFT on an adapter that already suppressed Step-0 `ReadFile` / `ailang docs` discovery carries that policy blind spot forward.
+- **Where `v3`'s `166 MiB` `adapter/` and `checkpoint-25` (`0.34` ep) *are* directly reusable:**
+  1. **`$0.12` CPU merge-time LoRA α scaling (`0.25×` / `0.50×` interpolation):** Tests without GPU retraining whether attenuating the `v3` delta retains its Stretch synthesis wins (`+parse_prec_climb`, `+cp_60197`) without overriding stock Qwen4's Step-0 `ailang docs` habit.
+  2. **Warm-starting narrow compiler-symbiosis specialists:** Tasks like `(source.ail, compiler/Z3 error) → minimal EditFile patch` or `(pure func) → Z3 requires/ensures contract` do not depend on open-ended CLI exploration and benefit directly from `v3`'s AILANG syntax/contract fluency.
+- **For general-agent Verifiable RL (`GRPO` / `RLOO` against `ailang check + test + ai-check`):** Start directly from **clean `Qwen4-35B-A3B` base (`21/24 = 87.5%`, `2,270` ELO)** (or an α-interpolated checkpoint only if it first clears `≥ 21/24` on Stage-0), reusing `qwen4_sft.py`'s single-H100 PLE runtime and our harvested task prompts so RL begins at `87.5%` with intact exploration and updates only on the `12.5%` failure frontier.

@@ -2,8 +2,8 @@
 sidebar_position: 5
 title: Training data
 description: Where AILANG fine-tuning data comes from, the rules it must pass, the habits it should teach, and the coverage gaps it exposed.
-reviewed: 2026-11-25
-reviewBy: 2027-02-25
+reviewed: 2026-12-23
+reviewBy: 2027-03-23
 tier: internal
 ---
 
@@ -162,3 +162,13 @@ language.
     examples total — lifting slim-prompt held-out benchmark compilation to **44%**, while exposing
     the need for `reasoning` traces and the remaining Stage 1 slices (function-split long modules,
     `examples/`, single-turn compiler error→fix pairs, and stdlib signature cards).
+
+## Production & Tier-2 mixes (`Rounds 7–9` & `Corpus v3`) and preserved artifact hygiene (`2026-12-23`)
+
+- **Rounds 7–9 (`AILANG 12B v1.0.0` `g2c`, `v1.1.0` `g2d`, and multi-package `g2e`):**
+  - `mix-pilot7-g2c` (`15 MiB`, [Round 7](./round-7.md)): unified `<|channel>thought` SFT + same-family Gemma 4 context distillation + Z3 `ailang ai-check` & `ailang test` self-verification (`62.5%` Held-Out Core on `pi` lean).
+  - `mix-pilot7-g2d` (`14 MiB`, [Field note 36](./field-notes.md#36-co-training-weights--motoko-ollama_12b-v110-g2d-reaches-750-held-out-core-000-dropped-calls--and-ollama-fp4-nvfp4-489-toks-beats-mlx-affine-dwq-4-bit-on-loop-safety)): dual-harness Motoko `ollama_12b` + `pi` + Z3 replay (`75.0%` Held-Out Core in Motoko, `0.00%` dropped tool calls — frozen `v1.1.0` release).
+  - `mix-pilot9-g2e` (`18 MiB`, [Field note 37](./field-notes.md#37-round-9-g2e-multi-package-swarm-study--harness--sft-fix-readfile-compliance-43--100-while-cross-package-api-reasoning-marks-the-12b--27b-boundary)): `450` zero-leak multi-package `ReadFile → EditFile → ailang pkg checkpoint` episodes across `46` Studio packages (`100%` Step-0 `ReadFile` compliance).
+- **Tier-2 `Corpus v3` (`corpus-v3-qwen4-32k`, `22 MiB`, [Tier-2 Qwen4 study](./qwen4-35b-a3b.md)):**
+  - `586` train / `42` valid compiler- and runtime-verified 100%-Qwen4 episodes (`$1.03` via OpenRouter `qwen/qwen4-35b-a3b`) preserving Qwen4's native adaptive `<think></think>` distribution (`encoding_qwen4.py`) and clearing all 7 mechanical checks in [`tools/finetune/preflight_gate.py`](https://github.com/sunholo-data/ailang/blob/dev/tools/finetune/preflight_gate.py) (`preflight_receipt.json`).
+- **Disk hygiene rule (`2026-12-23`):** Never keep multi-십-GiB derived `merged_bf16/` (`104 GiB`) or parked `Q4_K_M` GGUF exports (`33 GiB` each) on local NVMe or GCS once an iteration concludes — keep the verified JSONL datasets (`22–47 MiB`), banked Stage-0 `2×2` evaluation JSONs (`~/models/finetune/eval_qwen4_35b_banked`, `2.5 MiB`), and BF16 LoRA `adapter/` checkpoints (`166–500 MiB`, mirrored in `gs://ailang-multivac-dev-finetune-seoul/` at `1.46 GiB` total = `~$0.03/mo`), from which any GGUF can be re-exported in `~20 min` on a `$0.12` CPU Spot VM.

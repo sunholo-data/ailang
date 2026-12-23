@@ -2,8 +2,8 @@
 sidebar_position: 12
 title: Where AILANG 12B sits (open-model comparison)
 description: The anchored standard-mode ratings that a fine-tune of Gemma 4 12B is compared against — the measured open-model ladder, cheap cloud models, Qwen4 — and why published benchmarks cannot stand in for them at this size.
-reviewed: 2026-12-08
-reviewBy: 2027-03-08
+reviewed: 2026-12-23
+reviewBy: 2027-03-23
 tier: internal
 ---
 
@@ -139,11 +139,7 @@ against 12–17K. A direct OpenRouter probe showed the effort setting barely cha
 - It sits above every Gemma 4 size and level with GLM-5.3 Flash (1,857), but below Qwen3.8 27B.
 - At ~3B active it should be much faster per token on the rig.
 
-**Open question: replacing the rig's `qwen3.8:27b`:** standard mode says no on quality. The rig
-runs it in agent mode, though, and the last 35B-A3B Qwen ranged from 1,194 to 2,191 agent ELO
-by harness. Decide only after a local agent-mode run in each harness (pi, motoko, opencode)
-against `qwen3.8:27b-mxfp8`, once the GPU is free of training. Ollama has
-`qwen4:35b-a3b-mlx-bf16`, `-nvfp4` and `-q4`, but no mxfp8 tag.
+**Resolved (`2026-12-22`, local Motoko agent-mode measurement):** Running official `qwen4:35b-a3b` (`Q4_K_M` on internal NVMe via `Ollama v0.40.25` on `:11439` @ `128k` ctx) on the frozen Held-Out 24 Motoko agent suite scored **`21 / 24` (`87.5%`) under both the `31k` full prompt (`2,269.5` Joint Agent ELO, `35.8m` suite, `5.0` median turns) and the `2k` `ft-compact-v1` prompt (`1,944.5` ELO, `12 / 12 = 100%` Core)** at **`84.6 tok/s` single-stream** and **`104.1 tok/s` aggregate across `4 × 128k` parallel streams in just `23 GB` VRAM** (`8 GB` less VRAM than dense `qwen3.8:27b-mxfp8` at `31 GB` for 1 stream). Three BF16 LoRA SFT rounds (`v1` `13/24`, `v2` `15/24`, `v3` `16/24`) all scored below untrained `qwen4:35b-a3b` and were parked without public release per [D-FT-29](./decisions.md) ([full 3-round study & verifiable-RL roadmap](./qwen4-35b-a3b.md)).
 
 ## AILANG 12B (Round 7.2 `g2c`): measured 2026-12-09
 
