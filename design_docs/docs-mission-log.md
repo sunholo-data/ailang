@@ -2056,3 +2056,16 @@ World returned no run IDs for the four long jobs. Short runs passed all
 the build timed out compiling the site. Temporary file creation was denied
 during example verification (39 failures, nine skips). Restored generated
 changes. The profile lacks a Git commit command.
+
+## 36 — 2026-12-23 — docs-16 REST polling (World, partial verification)
+
+Replaced the incomplete message example with the empty response and clarified
+limit handling, counts and completion matching. Checked the guide against
+`daemon_http.go`, `messaging/inbox.go` and `pubsub_completion_handler.go`.
+The guide is 16 lines shorter. Keep docs-16 open for the remaining cluster.
+
+All four long starts failed before returning run IDs. Short runs passed 29
+benchmark tests on retry after the build supplied dependencies. Sync and
+build timed out. Example verification could not create temporary files
+(39 failures, nine skips). Restored all six generated changes. The World
+profile supports checkpoints but has no branch commit command.

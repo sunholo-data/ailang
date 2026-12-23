@@ -156,43 +156,28 @@ Choose how to read messages based on your client and its access to cloud resourc
 
 ### Option 1: REST API Polling (Recommended)
 
-The simplest approach — poll `GET /api/messages` with filters. No GCP SDKs required.
-
-**Endpoint:** `GET /api/messages`
-
-**Query Parameters:**
+Call `GET /api/messages` with the same bearer token as for POST.
+Combine these optional query parameters to narrow the results.
 
 | Parameter | Example | Description |
 |-----------|---------|-------------|
 | `inbox` | `?inbox=my-client` | Filter by target inbox |
 | `status` | `?status=unread` | Filter by status (`unread`, `read`, `archived`) |
 | `from` | `?from=coordinator` | Filter by sender agent |
-| `limit` | `?limit=20` | Max results (default: 50) |
+| `limit` | `?limit=20` | Positive integer. Missing, invalid or nonpositive values use 50. |
 | `collapsed` | `?collapsed=true` | Hide deduplicated messages |
 
-**Response:**
+The response reports the number of messages returned (`count`) and the effective
+`limit`. A successful query with no matches and the default limit returns
+
 ```json
-{
-  "messages": [
-    {
-      "id": "550e8400-e29b-41d4-a716-446655440000",
-      "from_agent": "design-doc-creator",
-      "to_inbox": "my-client",
-      "title": "Design Doc: Semantic Caching",
-      "payload": "Full design document content...",
-      "status": "unread",
-      "category": "feature",
-      "message_type": "response",
-      "created_at": "2026-03-10T15:30:00Z"
-    }
-  ],
-  "count": 1,
-  "limit": 50
-}
+{"messages": [], "count": 0, "limit": 50}
 ```
 
-Use the same bearer token as for POST. For a working curl request and client-side filtering,
-see [Polling for Completion](#polling-for-completion).
+Each message has both `id` and `message_id`. The POST response calls the stored
+request’s `id` **`message_id`**. Match that value against a completion’s
+`correlation_id`. Use the completion’s own `id` to skip results already processed.
+See [Polling for Completion](#polling-for-completion) for a curl and jq example.
 
 ### Option 2: Firestore onSnapshot (Real-Time, Web/Mobile)
 
@@ -396,7 +381,6 @@ curl --fail-with-body --silent --show-error --get "$COORDINATOR_URL/api/messages
 
 If the request succeeds with no match, retry with a delay and a deadline.
 On a busy inbox, increase `limit` to cover the request window.
-Deduplicate repeated results by the listing's `id`.
 
 ### Completion Message Format
 
