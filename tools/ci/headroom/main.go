@@ -63,7 +63,7 @@ func run(args []string, stdin io.Reader, stdout io.Writer) int {
 	}
 	logPath := args[1]
 	budget, err := strconv.ParseFloat(args[2], 64)
-	if err != nil || budget <= 0 {
+	if err != nil || math.IsNaN(budget) || math.IsInf(budget, 0) || budget <= 0 {
 		fmt.Fprintln(stdout, "usage: headroom <logfile|-> <budget-seconds>")
 		return 2
 	}

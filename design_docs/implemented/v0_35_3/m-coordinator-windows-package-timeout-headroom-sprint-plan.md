@@ -186,11 +186,14 @@ restore with the same `cp` → green.
 ### Interface contract (executor MUST implement to this contract — the doc's acceptance commands depend on it)
 
 - **CLI:** `headroom <logfile|-> <budget-seconds>` — log path FIRST, budget SECOND (every doc
-  example, e.g. `headroom go_test_headroom.log 416`). `-` reads stdin. Usage error → exit **2**.
-- **Records parsed (duration mandatory, suffixes tolerated):**
-  `ok\t<pkg>\t<N.NNN>s [ (cached)] [ [no tests to run]]` and `FAIL\t<pkg>\t<N.NNN>s`.
-  A `FAIL <pkg> [build failed]` line, a bare `FAIL`, and every other line shape parse to NO
-  record — that is what the runtime guard is for (P6/V11 shapes are the fixtures).
+  example, e.g. `headroom go_test_headroom.log 416`). `-` reads stdin. Non-numeric, non-positive
+  (`<= 0`), or non-finite (`Inf`/`NaN`) budget or missing args → usage error, exit **2**.
+- **Records parsed (TAB-split fields, CRLF tolerated):**
+  `ok  \t<pkg>\t<N.NNN>s [ [no tests to run]]`, `ok  \t<pkg>\t(cached)` (duration-less cached runs
+  parse as 0-second records that still count toward `minPackages = 50`, so a cache-warm suite clears
+  the package-count floor), and `FAIL\t<pkg>\t<N.NNN>s`.
+  A `FAIL <pkg> [build failed]` line, a bare `FAIL`, `?` lines, and every other line shape parse to
+  NO record — that is what the runtime guard is for (P6/V11 shapes are the fixtures).
 - **Constants:** `budgetWarnPct = 75`, `budgetHighWarnPct = 90`, `topN = 5`, `minPackages = 50`.
 - **Report (stdout, per the doc's example):** header
   `HEADROOM: top 5 slowest packages (budget 416s)`; ranked rows `pkg seconds (pct% of budget)`
@@ -200,6 +203,8 @@ restore with the same `cp` → green.
 - **WARN tiers — WARN-ONLY, both report, NEITHER reds the job:**
   pct ≥ 75 → `::warning::headroom: <pkg> at <pct>% of budget (warn threshold 75%)`;
   pct ≥ 90 → a higher-severity `::warning::` naming the 90% tier. Exit stays 0.
+- **Cannot-read-log guard (exit 1):** unreadable/missing file path or stdin read failure → stdout
+  gets `::error:: headroom: cannot read log: <err>`, exit 1.
 - **Anti-vacuity guard (exit 1):** input non-empty (≥1 byte) AND zero records → stdout gets
   `::error:: headroom: parsed 0 packages from non-empty log — parser may be stale`, exit 1.
 - **Package-count floor (exit 1):** record count < `minPackages` → stdout gets
@@ -257,10 +262,10 @@ Expected: report printed; **rc=0** (the 105 `(cached)` lines parse as 0-second r
 count toward the floor, so a cache-warm run does not red the job for the wrong reason).
 
 **WARN-ONLY proof** (a slow package is a data point, not a failure). Uses an inline 60-package
-fixture (59 at 100 s + one at 380 s):
+fixture (59 at 100 s + one at 380 s, ≥ floor 50) piped via `-` stdin:
 
 ```bash
-"$RUNNER_TEMP/headroom" <(for i in $(seq 1 59); do printf 'ok\tgithub.com/x/pkg%d\t100s\n' "$i"; done; printf 'ok\tgithub.com/x/pkg60\t380s\n') 416; echo "rc=$?"
+{ for i in $(seq 1 59); do printf 'ok  \tgithub.com/x/pkg%d\t100s\n' "$i"; done; printf 'ok  \tgithub.com/x/pkg60\t380s\n'; } | "$RUNNER_TEMP/headroom" - 416; echo "rc=$?"
 ```
 Expected: report lists `github.com/x/pkg60 380s (91% of budget)` and a `::warning::` line naming
 the 90% tier; **rc=0**.
@@ -268,7 +273,7 @@ the 90% tier; **rc=0**.
 **Anti-vacuity (exit path ii-a):**
 
 ```bash
-"$RUNNER_TEMP/headroom" <(printf 'garbage\nnot a go test line\n') 416; echo "rc=$?"
+printf 'garbage\nnot a go test line\n' | "$RUNNER_TEMP/headroom" - 416; echo "rc=$?"
 ```
 Expected: `::error:: headroom: parsed 0 packages from non-empty log — parser may be stale`;
 **rc=1** (non-zero — a broken instrument, not a slow package).
@@ -276,7 +281,7 @@ Expected: `::error:: headroom: parsed 0 packages from non-empty log — parser m
 **Package-count floor (exit path ii-b):**
 
 ```bash
-"$RUNNER_TEMP/headroom" <(for i in $(seq 1 3); do printf 'ok\tgithub.com/x/pkg%d\t100s\n' "$i"; done) 416; echo "rc=$?"
+for i in $(seq 1 3); do printf 'ok  \tgithub.com/x/pkg%d\t100s\n' "$i"; done | "$RUNNER_TEMP/headroom" - 416; echo "rc=$?"
 ```
 Expected: `::error:: headroom: parsed 3 packages (< 50) — parser may be stale`; **rc=1**.
 
