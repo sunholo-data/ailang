@@ -3,7 +3,7 @@ package notify
 import (
 	"log"
 
-	"github.com/sunholo-data/ailang/internal/config"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
 )
 
 // DiscordWebhookEnv holds the Discord incoming-webhook URL. Fail-closed: when it

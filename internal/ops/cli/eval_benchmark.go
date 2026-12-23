@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/ops/observatory"
-	"github.com/sunholo-data/ailang/internal/strutil"
-	"github.com/sunholo-data/ailang/internal/telemetry"
+	"github.com/sunholo-data/ailang/internal/ops/opskit/strutil"
+	"github.com/sunholo-data/ailang/internal/ops/opskit/telemetry"
 	"github.com/sunholo-data/ailang/pkg/ai"
 	"github.com/sunholo-data/ailang/pkg/evalsuite/eval_harness"
 	"go.opentelemetry.io/otel/attribute"

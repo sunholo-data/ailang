@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/ops/coordinator"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
+	testutil "github.com/sunholo-data/ailang/internal/ops/opstest"
 	"github.com/sunholo-data/ailang/internal/ops/policytool"
-	"github.com/sunholo-data/ailang/internal/testutil"
 )
 
 const gradeTestPolicy = "fs_sandbox = \"${WORKSPACE}\"\n"

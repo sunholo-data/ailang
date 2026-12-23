@@ -44,7 +44,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/config"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
 )
 
 // ingestAuthRealm is sent in WWW-Authenticate on this gate's 401s, distinct

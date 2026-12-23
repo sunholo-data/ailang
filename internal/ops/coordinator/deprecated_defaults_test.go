@@ -18,9 +18,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/config"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
+	testutil "github.com/sunholo-data/ailang/internal/ops/opstest"
 	"github.com/sunholo-data/ailang/internal/ops/pubsub"
-	"github.com/sunholo-data/ailang/internal/testutil"
 )
 
 // noDeprecatedEnv clears every variable these sites read, so a developer's

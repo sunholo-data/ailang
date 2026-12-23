@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/testutil"
+	testutil "github.com/sunholo-data/ailang/internal/ops/opstest"
 )
 
 // isolate points the lock at a temp dir and clears inherited env so tests are

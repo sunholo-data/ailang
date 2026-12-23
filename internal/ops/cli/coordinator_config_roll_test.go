@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/config"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
 )
 
 func TestNoRollRequested_StripsTheFlagAndLeavesTheRest(t *testing.T) {

@@ -8,9 +8,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/ops/messaging"
 	"github.com/sunholo-data/ailang/internal/ops/observatory"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
 )
 
 // StaleTaskDetector periodically checks for tasks stuck in queued/running status

@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/gitexec"
 	"github.com/sunholo-data/ailang/internal/ops/coordinator"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
+	"github.com/sunholo-data/ailang/internal/ops/opskit/gitexec"
 	"github.com/sunholo-data/ailang/internal/ops/policytool"
 	fsstore "github.com/sunholo-data/ailang/internal/ops/storage/firestore"
 	"github.com/sunholo-data/ailang/pkg/executor"

@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/testutil"
+	testutil "github.com/sunholo-data/ailang/internal/ops/opstest"
 	"github.com/sunholo-data/ailang/pkg/executor"
 	// Blank-imported so the managed_agents executor registers itself in the
 	// global factory (mirrors the blank import in exec.go). Required for

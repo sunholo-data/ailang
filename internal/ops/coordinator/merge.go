@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/sunholo-data/ailang/internal/gitexec"
+	"github.com/sunholo-data/ailang/internal/ops/opskit/gitexec"
 )
 
 // MergeResult contains the result of a merge operation.

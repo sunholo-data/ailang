@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/ops/feedbackgate"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
 )
 
 // feedbackGateDecider is the narrow behavior the daemon needs from the gate.

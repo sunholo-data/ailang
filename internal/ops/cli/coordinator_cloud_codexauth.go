@@ -3,7 +3,7 @@ package cli
 import (
 	"fmt"
 
-	"github.com/sunholo-data/ailang/internal/config"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
 	"github.com/sunholo-data/ailang/pkg/executor/agy"
 	"github.com/sunholo-data/ailang/pkg/executor/codex"
 )

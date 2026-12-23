@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/proctree"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
+	"github.com/sunholo-data/ailang/internal/ops/opskit/proctree"
 	"github.com/sunholo-data/ailang/pkg/policy"
 )
 

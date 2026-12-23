@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/embed"
+	"github.com/sunholo-data/ailang/pkg/embed"
 )
 
 type heldOutManifest struct {

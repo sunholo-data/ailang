@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"github.com/sunholo-data/ailang/internal/strutil"
+	"github.com/sunholo-data/ailang/internal/ops/opskit/strutil"
 	"io"
 	"net/http"
 	"net/url"

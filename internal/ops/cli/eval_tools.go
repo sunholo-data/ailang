@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/sunholo-data/ailang/internal/display"
+	"github.com/sunholo-data/ailang/internal/ops/opskit/display"
 	"github.com/sunholo-data/ailang/pkg/evalsuite/eval_analysis"
 	"github.com/sunholo-data/ailang/pkg/evalsuite/eval_harness"
 )

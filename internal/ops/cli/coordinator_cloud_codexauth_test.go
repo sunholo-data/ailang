@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/testutil"
+	testutil "github.com/sunholo-data/ailang/internal/ops/opstest"
 )
 
 // These cover the branches that decide BILLING without touching Secret Manager:

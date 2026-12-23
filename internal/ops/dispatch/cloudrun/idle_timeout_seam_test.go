@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/ops/coordinator"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
 )
 
 // The bug was never in the idle timeout itself — it was that the value stopped

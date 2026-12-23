@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/ops/coordinator"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
 )
 
 func TestAutoMergeDispatchTrustedFields(t *testing.T) {

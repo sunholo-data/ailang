@@ -10,7 +10,7 @@ import (
 
 	"cloud.google.com/go/storage"
 
-	"github.com/sunholo-data/ailang/internal/config"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
 )
 
 // M-EVAL-DATA-HOSTING-DECOUPLE: serve the benchmark JSONs from a private GCS bucket

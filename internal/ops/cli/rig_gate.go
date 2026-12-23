@@ -14,7 +14,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/config"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
 	"github.com/sunholo-data/ailang/internal/ops/riggate"
 	"github.com/sunholo-data/ailang/internal/ops/riglock"
 )

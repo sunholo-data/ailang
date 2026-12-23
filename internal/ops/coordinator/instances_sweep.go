@@ -55,7 +55,7 @@ import (
 	"google.golang.org/api/idtoken"
 	"google.golang.org/api/iterator"
 
-	"github.com/sunholo-data/ailang/internal/config"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
 )
 
 const (

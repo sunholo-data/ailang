@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/testutil"
+	testutil "github.com/sunholo-data/ailang/internal/ops/opstest"
 )
 
 func writeFile(t *testing.T, path, body string) {

@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/gitexec"
 	"github.com/sunholo-data/ailang/internal/ops/observatory"
+	"github.com/sunholo-data/ailang/internal/ops/opskit/gitexec"
 )
 
 // ObservatorySync handles syncing coordinator entities to Observatory.

@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/ops/coordinator"
-	"github.com/sunholo-data/ailang/internal/strutil"
+	"github.com/sunholo-data/ailang/internal/ops/opskit/strutil"
 )
 
 // showWorktreeDiff shows the git diff for a worktree

@@ -3,7 +3,7 @@ package cli
 import (
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/config"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
 )
 
 // Real directives from the coordinator PRs that prompted this (2026-09-28).

@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/sunholo-data/ailang/internal/ops/coordinator"
-	"github.com/sunholo-data/ailang/internal/testutil"
+	testutil "github.com/sunholo-data/ailang/internal/ops/opstest"
 )
 
 // $AILANG_CONFIG names the ailang config, which is not necessarily a registry.

@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/sunholo-data/ailang/internal/effects"
+	"github.com/sunholo-data/ailang/pkg/embed"
 )
 
 // approvalRequester is the subset of an approval checkpoint the secret gate
@@ -63,4 +63,4 @@ func (g *SecretApprovalGate) Approve(ctx context.Context, ref, purpose string) e
 }
 
 // Compile-time check that the gate satisfies the effects-layer interface.
-var _ effects.SecretApprover = (*SecretApprovalGate)(nil)
+var _ embed.SecretApprover = (*SecretApprovalGate)(nil)

@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/config"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
 )
 
 // ApprovalType defines the kind of approval being requested

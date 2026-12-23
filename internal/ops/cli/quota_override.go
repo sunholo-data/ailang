@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/config"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
 	storefs "github.com/sunholo-data/ailang/internal/ops/storage/firestore"
 )
 

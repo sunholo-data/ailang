@@ -3,7 +3,7 @@ package pubsub
 import (
 	"strings"
 
-	"github.com/sunholo-data/ailang/internal/config"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
 )
 
 // DefaultTopicPrefix is the default prefix for all AILANG Pub/Sub topics.

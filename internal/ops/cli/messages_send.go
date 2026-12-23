@@ -15,8 +15,8 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/ops/messaging"
+	"github.com/sunholo-data/ailang/internal/ops/opskit/strutil"
 	"github.com/sunholo-data/ailang/internal/ops/storage"
-	"github.com/sunholo-data/ailang/internal/strutil"
 )
 
 // Send and reply operations for messages

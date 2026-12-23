@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/gorilla/websocket"
-	"github.com/sunholo-data/ailang/internal/platform/originpolicy"
+	"github.com/sunholo-data/ailang/internal/ops/opskit/originpolicy"
 )
 
 // dialWS opens /ws on ts with the given Origin ("" = none) and query, and

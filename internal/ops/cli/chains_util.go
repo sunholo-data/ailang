@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/ops/observatory"
-	"github.com/sunholo-data/ailang/internal/strutil"
+	"github.com/sunholo-data/ailang/internal/ops/opskit/strutil"
 )
 
 // runChainsInteractive shows an interactive menu for viewing execution chains.

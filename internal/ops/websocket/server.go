@@ -10,7 +10,7 @@ import (
 
 	"github.com/gorilla/websocket"
 	"github.com/sunholo-data/ailang/internal/ops/messaging"
-	"github.com/sunholo-data/ailang/internal/platform/originpolicy"
+	"github.com/sunholo-data/ailang/internal/ops/opskit/originpolicy"
 )
 
 const (

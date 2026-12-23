@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/ops/coordinator"
-	"github.com/sunholo-data/ailang/internal/strutil"
+	"github.com/sunholo-data/ailang/internal/ops/opskit/strutil"
 )
 
 // wrapText wraps text at the specified width

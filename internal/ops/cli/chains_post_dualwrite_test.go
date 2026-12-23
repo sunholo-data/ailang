@@ -15,7 +15,7 @@ import (
 	"testing"
 
 	"github.com/sunholo-data/ailang/internal/ops/observatory"
-	"github.com/sunholo-data/ailang/internal/testutil"
+	testutil "github.com/sunholo-data/ailang/internal/ops/opstest"
 )
 
 func testPost(source string) *observatory.IterationPost {

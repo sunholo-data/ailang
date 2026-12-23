@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/httpjson"
 	"github.com/sunholo-data/ailang/internal/ops/claudehistory"
+	"github.com/sunholo-data/ailang/internal/ops/opskit/httpjson"
 )
 
 // ===== Span Handlers =====

@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/config"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
+	testutil "github.com/sunholo-data/ailang/internal/ops/opstest"
 	"github.com/sunholo-data/ailang/internal/ops/storage"
-	"github.com/sunholo-data/ailang/internal/testutil"
 )
 
 // clearMessagesEnv isolates a test from the machine: the plane variables,

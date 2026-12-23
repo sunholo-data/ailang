@@ -6,8 +6,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/sunholo-data/ailang/internal/gitexec"
 	"github.com/sunholo-data/ailang/internal/ops/coordinator"
+	"github.com/sunholo-data/ailang/internal/ops/opskit/gitexec"
 	"github.com/sunholo-data/ailang/internal/ops/pubsub"
 )
 

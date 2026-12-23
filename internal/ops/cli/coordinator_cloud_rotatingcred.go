@@ -15,8 +15,8 @@ import (
 	secretmanager "cloud.google.com/go/secretmanager/apiv1"
 	"cloud.google.com/go/secretmanager/apiv1/secretmanagerpb"
 
-	"github.com/sunholo-data/ailang/internal/config"
 	"github.com/sunholo-data/ailang/internal/ops/credentiallease"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
 	storefs "github.com/sunholo-data/ailang/internal/ops/storage/firestore"
 	"github.com/sunholo-data/ailang/pkg/executor"
 )

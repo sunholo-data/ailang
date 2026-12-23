@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/config"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
 )
 
 // Acquire mints a token, exports it, and CurrentLease reads the same one;

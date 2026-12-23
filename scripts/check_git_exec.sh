@@ -63,12 +63,16 @@ LOOKPATH_TOTAL=$(sed -n 's/^LOOKPATH_TOTAL //p' "$TMP_DIR/ast.out" | head -1)
 case "$LOOKPATH_TOTAL" in ''|*[!0-9]*)
 	printf 'INSTRUMENT BROKEN: enumerator emitted no LOOKPATH_TOTAL\n' >&2; exit 2 ;;
 esac
-LOOKPATH_OUTSIDE=$(printf '%s\n' "$LOOKPATH_ALL" | grep -v '^internal/gitexec/' | awk 'NF {n++} END {print n+0}')
+LOOKPATH_OUTSIDE=$(printf '%s\n' "$LOOKPATH_ALL" | grep -v -E '^internal/(gitexec|ops/opskit/gitexec)/' | awk 'NF {n++} END {print n+0}')
 if [ "$LOOKPATH_OUTSIDE" -gt 0 ]; then
 	printf 'LookPath("git") outside internal/gitexec:\n%s\n' "$LOOKPATH_ALL" >&2; FAILED=1
 fi
-if [ "$LOOKPATH_TOTAL" -ne 1 ]; then
-	printf 'expected exactly one LookPath("git"), found %s\n' "$LOOKPATH_TOTAL" >&2; FAILED=1
+LOOKPATH_EXPECTED=1
+if [ -d "$SCAN_ROOT/internal/ops/opskit/gitexec" ]; then
+	LOOKPATH_EXPECTED=2
+fi
+if [ "$LOOKPATH_TOTAL" -ne "$LOOKPATH_EXPECTED" ]; then
+	printf 'expected exactly %s LookPath("git"), found %s\n' "$LOOKPATH_EXPECTED" "$LOOKPATH_TOTAL" >&2; FAILED=1
 fi
 
 RX_DIRS=("$SCAN_ROOT/cmd" "$SCAN_ROOT/internal")

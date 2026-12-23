@@ -39,7 +39,7 @@ import (
 
 	"google.golang.org/api/idtoken"
 
-	"github.com/sunholo-data/ailang/internal/config"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
 )
 
 // idTokenValidator checks an ID token's signature and expiry. Audience and

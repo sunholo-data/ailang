@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/config"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
 )
 
 func gradeSweepDaemon(t *testing.T, rec *shadowRecordingDispatcher) (*Daemon, *SQLiteStore) {

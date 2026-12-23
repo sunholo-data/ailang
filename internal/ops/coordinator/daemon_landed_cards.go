@@ -31,7 +31,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/config"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
 )
 
 // landedCardSweepInterval bounds GitHub calls: one per pending card per run.

@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/sunholo-data/ailang/internal/eval"
 	ailembed "github.com/sunholo-data/ailang/pkg/embed"
 )
 
@@ -130,14 +129,10 @@ func callCoversRow(diffAvailable bool, evaluation string, requireReviewable, req
 // shape it actually got rather than yielding an empty verdict — a silently
 // empty Verdict would read as "not granted, no reason", which is a refusal
 // nobody can debug.
-func recordFields(v eval.Value) (map[string]interface{}, error) {
-	goVal, err := ailembed.ToGo(v)
+func recordFields(v ailembed.Value) (map[string]interface{}, error) {
+	fields, err := ailembed.RecordFields(v)
 	if err != nil {
-		return nil, fmt.Errorf("converting %s result: %w", authorityModule, err)
-	}
-	fields, ok := goVal.(map[string]interface{})
-	if !ok {
-		return nil, fmt.Errorf("%s returned %T, want a record", authorityModule, goVal)
+		return nil, fmt.Errorf("%s: %w", authorityModule, err)
 	}
 	return fields, nil
 }

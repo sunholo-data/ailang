@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/config"
+	config "github.com/sunholo-data/ailang/internal/ops/opsconfig"
+	testutil "github.com/sunholo-data/ailang/internal/ops/opstest"
 	"github.com/sunholo-data/ailang/internal/ops/policytool"
 	"github.com/sunholo-data/ailang/internal/ops/quorum"
-	"github.com/sunholo-data/ailang/internal/testutil"
 )
 
 // The wrapper execs this test executable, never a provider or installed ailang.
