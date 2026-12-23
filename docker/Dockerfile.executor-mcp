@@ -23,9 +23,9 @@ COPY . .
 # submit_feedback); untrusted child executions use language-only ailang
 # (-tags ailang_lang) via EXECUTOR_AILANG_BIN.
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
-    go build -ldflags="-s -w -X github.com/sunholo-data/ailang/internal/version.Version=$(cat std/VERSION)" -o /out/ailang-ops ./cmd/ailang/ && \
+    go build -ldflags="-s -w -X github.com/sunholo-data/ailang/pkg/version.Version=$(cat std/VERSION)" -o /out/ailang-ops ./cmd/ailang/ && \
     CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
-    go build -tags ailang_lang -ldflags="-s -w -X github.com/sunholo-data/ailang/internal/version.Version=$(cat std/VERSION)" -o /out/ailang ./cmd/ailang/ && \
+    go build -tags ailang_lang -ldflags="-s -w -X github.com/sunholo-data/ailang/pkg/version.Version=$(cat std/VERSION)" -o /out/ailang ./cmd/ailang/ && \
     CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
     go build -ldflags="-s -w" -o /out/build-snapshot ./tools/build-snapshot/
 RUN /out/build-snapshot --repo /build --out /out/snapshot

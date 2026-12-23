@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/sunholo-data/ailang/internal/clikit"
+	"github.com/sunholo-data/ailang/internal/config"
 )
 
 // Command is one route through the CLI (aliased from internal/clikit so
@@ -228,6 +229,15 @@ func dispatchCommand(name string, args []string) {
 	if wantsHelp(args) && helpFallbackCommands[c.Name] {
 		printCommandHelp(os.Stdout, c)
 		return
+	}
+	// Clear the 1-hop delegation guard once a concrete language command matches
+	// (keep it intact for group/help/version routes that may still delegate or
+	// probe the companion binary), so subprocesses spawned by `ailang run` /
+	// `ailang test` / `ailang serve-api` do not inherit a stale marker.
+	switch c.Name {
+	case groupOps, groupEval, groupDev, "help", "version":
+	default:
+		_ = os.Unsetenv(config.EnvDelegatedFrom)
 	}
 	if err := c.Run(args); err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)

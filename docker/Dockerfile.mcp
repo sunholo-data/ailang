@@ -45,7 +45,7 @@ COPY . .
 # M-PLATFORM-SPLIT M4 (D6): build full ailang-ops so in-process submit_feedback
 # stays enabled on the hosted docs MCP endpoint.
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
-    go build -ldflags="-s -w -X github.com/sunholo-data/ailang/internal/version.Version=$(cat std/VERSION)" -o /out/ailang-ops ./cmd/ailang/ && \
+    go build -ldflags="-s -w -X github.com/sunholo-data/ailang/pkg/version.Version=$(cat std/VERSION)" -o /out/ailang-ops ./cmd/ailang/ && \
     CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
     go build -ldflags="-s -w" -o /out/build-snapshot ./tools/build-snapshot/
 

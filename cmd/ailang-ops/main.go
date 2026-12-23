@@ -16,7 +16,9 @@ import (
 	"strings"
 
 	opscli "github.com/sunholo-data/ailang/internal/ops/cli"
+	opsconfig "github.com/sunholo-data/ailang/internal/ops/opsconfig"
 	"github.com/sunholo-data/ailang/internal/ops/opskit/clikit"
+	"github.com/sunholo-data/ailang/pkg/serveapicli"
 	"github.com/sunholo-data/ailang/pkg/version"
 )
 
@@ -30,6 +32,15 @@ func initOpsRegistry() {
 	allOpsCommands = nil
 	allOpsCommands = append(allOpsCommands, opscli.PlatformCommands()...)
 	allOpsCommands = append(allOpsCommands, opscli.EvalCommands()...)
+	// Hosted serve-api runs in-process inside ailang-ops so opscli.Register's
+	// pkg/feedbackhook handler keeps submit_feedback enabled on Cloud Run MCP
+	// endpoints (M-PLATFORM-SPLIT D6 / Stage 3B).
+	allOpsCommands = append(allOpsCommands, clikit.Command{
+		Name:    "serve-api",
+		Group:   clikit.GroupOps,
+		Summary: "Start hosted HTTP/MCP/A2A API server (with submit_feedback enabled)",
+		Run:     serveapicli.Run,
+	})
 
 	opsByName = make(map[string]*clikit.Command, len(allOpsCommands)*2)
 	opsByGroup = make(map[string][]*clikit.Command)
@@ -73,6 +84,10 @@ func runAsName(name string, run func([]string) error, args []string) error {
 		os.Args = origOSArgs
 		flag.CommandLine = origCommandLine
 	}()
+	// Clear the 1-hop delegation guard now that an ops command has matched,
+	// so long-lived daemons and subprocesses (e.g. coordinator agents calling
+	// `ailang messages`) do not inherit a stale AILANG_DELEGATED_FROM marker.
+	_ = os.Unsetenv(opsconfig.EnvDelegatedFrom)
 	return run(args)
 }
 

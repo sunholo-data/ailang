@@ -31,7 +31,7 @@ COPY . .
 # github.com/sunholo/ailang/... and silently do nothing, and how the
 # release-manager skill once documented -X main.Version.
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
-    go build -ldflags="-s -w -X github.com/sunholo-data/ailang/internal/version.Version=$(cat std/VERSION)" -o /ailang-ops ./cmd/ailang/
+    go build -ldflags="-s -w -X github.com/sunholo-data/ailang/pkg/version.Version=$(cat std/VERSION)" -o /ailang-ops ./cmd/ailang/
 
 # ── Runtime stage ────────────────────────────────────────────
 FROM gcr.io/distroless/static-debian12:nonroot

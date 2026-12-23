@@ -41,9 +41,9 @@ ARG COMMIT=dev
 # which otherwise makes `go build` stamp vcs.modified=true -> version.Dirty()=true
 # -> inode-dependent compile cache keys that miss on every Cloud Run overlayfs mount.
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
-    go build -buildvcs=false -tags ailang_lang -ldflags="-s -w -X github.com/sunholo-data/ailang/internal/version.Version=$(cat std/VERSION) -X github.com/sunholo-data/ailang/internal/version.Commit=${COMMIT}" -o /ailang ./cmd/ailang/ && \
+    go build -buildvcs=false -tags ailang_lang -ldflags="-s -w -X github.com/sunholo-data/ailang/pkg/version.Version=$(cat std/VERSION) -X github.com/sunholo-data/ailang/pkg/version.Commit=${COMMIT}" -o /ailang ./cmd/ailang/ && \
     CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
-    go build -buildvcs=false -ldflags="-s -w -X github.com/sunholo-data/ailang/internal/version.Version=$(cat std/VERSION) -X github.com/sunholo-data/ailang/internal/version.Commit=${COMMIT}" -o /ailang-ops ./cmd/ailang/
+    go build -buildvcs=false -ldflags="-s -w -X github.com/sunholo-data/ailang/pkg/version.Version=$(cat std/VERSION) -X github.com/sunholo-data/ailang/pkg/version.Commit=${COMMIT}" -o /ailang-ops ./cmd/ailang/
 
 # ── Runtime stage ────────────────────────────────────────────
 FROM debian:bookworm-slim
