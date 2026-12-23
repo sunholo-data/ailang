@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/ops/mission/quorum"
+	"github.com/sunholo-data/ailang/internal/ops/quorum"
 )
 
 // #1559: the tools match fs_deny_write and `.git` case-insensitively — on

@@ -1,8 +1,0 @@
-Real `gh pr list` output, saved byte-for-byte (generated 2026-12-13, gh 2.99.0, repo sunholo-data/ailang).
-The helper's own call is: gh pr list --repo R --state open --json number,headRefName --limit 1000
---state/--search below only choose WHICH PRs appear; the JSON shape is identical.
-
-prs-fleet.json     gh pr list --repo sunholo-data/ailang --state all --search 'head:fleet/i196-record' --json number,headRefName --limit 1000
-                   (#2727 is merged; it stands in for an open fleet PR because none was open when generated)
-prs-nonfleet.json  gh pr list --repo sunholo-data/ailang --state open --search 'head:dependabot/' --json number,headRefName --limit 1000
-prs-empty.json     gh pr list --repo sunholo-data/ailang --state open --search 'head:fleet/no-such-branch-i197' --json number,headRefName --limit 1000

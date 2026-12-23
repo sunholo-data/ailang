@@ -11,7 +11,7 @@ import (
 	"github.com/sunholo-data/ailang/internal/ai"
 	"github.com/sunholo-data/ailang/internal/modelreg"
 	"github.com/sunholo-data/ailang/internal/ops/coordinator"
-	"github.com/sunholo-data/ailang/internal/ops/mission/quorum"
+	"github.com/sunholo-data/ailang/internal/ops/quorum"
 )
 
 // The review phase (M-AILANG-LANE-EXECUTOR-SHADOW M6, design layer 3): only

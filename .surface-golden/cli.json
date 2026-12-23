@@ -493,16 +493,6 @@
       }
     },
     {
-      "name": "mission",
-      "tier": "internal",
-      "kept": {
-        "spellings": [
-          "mission",
-          "ops mission"
-        ]
-      }
-    },
-    {
       "name": "models",
       "tier": "internal",
       "kept": {
@@ -782,6 +772,16 @@
       "kept": {
         "spellings": [
           "prompt"
+        ]
+      }
+    },
+    {
+      "name": "quota",
+      "tier": "internal",
+      "kept": {
+        "spellings": [
+          "ops quota",
+          "quota"
         ]
       }
     },

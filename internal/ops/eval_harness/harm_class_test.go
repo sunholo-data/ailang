@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/ops/mission/policy"
+	"github.com/sunholo-data/ailang/internal/ops/policy"
 )
 
 // Banked rows fixtured per outcome get their harm class at Log, and it lands

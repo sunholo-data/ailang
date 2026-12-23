@@ -51,8 +51,8 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/ops/mission"
 	"github.com/sunholo-data/ailang/internal/ops/observatory"
+	"github.com/sunholo-data/ailang/internal/ops/quota"
 	"github.com/sunholo-data/ailang/internal/ops/storage"
 	"github.com/sunholo-data/ailang/internal/statedir"
 )
@@ -314,16 +314,16 @@ func recordQuotaSpend(post *observatory.IterationPost) {
 	if len(byBucket) == 0 {
 		return
 	}
-	paths := mission.DefaultPaths()
+	paths := quota.DefaultPaths()
 	now := time.Now().UTC()
 	for bucket, tok := range byBucket {
-		if err := mission.AppendSpend(paths, bucket, tok, stages[bucket], now); err != nil {
+		if err := quota.AppendSpend(paths, bucket, tok, stages[bucket], now); err != nil {
 			fmt.Fprintf(os.Stderr, "chains post-iteration: quota ledger append failed for %s (%v); ration will measure low\n", bucket, err)
 		}
 	}
 	// Best-effort compaction. Skipped silently when another process holds the lock —
 	// the journal is already durable and every reader folds it.
-	if _, err := mission.Consolidate(paths, now); err != nil {
+	if _, err := quota.Consolidate(paths, now); err != nil {
 		fmt.Fprintf(os.Stderr, "chains post-iteration: quota ledger consolidation: %v\n", err)
 	}
 }

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunholo-data/ailang/internal/ops/mission/policy"
+	"github.com/sunholo-data/ailang/internal/ops/policy"
 )
 
 var updateHistogramGolden = flag.Bool("update-histogram-golden", false, "rewrite testdata/weekly_histogram.golden.md")

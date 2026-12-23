@@ -322,7 +322,7 @@ lint_list() {
   local files out
   files=$(lint_files) || { note "could not enumerate suite files"; return 1; }
   if ! out=$(lint_require_files "$files" 2>&1); then note "$out"; return 1; fi
-  if ! grep -Fxq 'tools/launchd/test_mission_base.sh' <<< "$files" ||
+  if ! grep -Fxq 'tools/launchd/test_suite_env.sh' <<< "$files" ||
      ! grep -Fxq 'scripts/hooks/test_pre_push.sh' <<< "$files" ||
      grep -Fxq 'tools/ci/test_require_checks.sh' <<< "$files"; then
     note "suite list is missing an in-scope control or includes an excluded control"
@@ -360,8 +360,8 @@ run_arm GUARD-EMPTY reject d empty guard-dir 'empty mktemp output' # mktemp-guar
 run_arm GUARD-MISSING reject d missing guard-dir 'not an existing directory'
 run_arm GUARD-CWD reject d cwd guard-dir 'resolves to the caller directory'
 run_arm GUARD-OK guard_ok
-run_arm BASE-E2E e2e test_mission_base.sh mission-base
-run_arm FIRE-E2E e2e test_mission_fire_env.sh mission-fire-env
+run_arm SUITE-ENV-E2E e2e test_suite_env.sh suite-env
+run_arm WATCHDOG-E2E e2e test_rig_watchdog_bypass.sh rig-watchdog-bypass
 run_arm LINT-BAD lint_bad
 run_arm LINT-GOOD lint_good
 run_arm LINT-LIST lint_list

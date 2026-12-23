@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/ops/mission/policy"
+	"github.com/sunholo-data/ailang/internal/ops/policy"
 )
 
 // TST-CHD-01

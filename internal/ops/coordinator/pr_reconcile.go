@@ -12,7 +12,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/sunholo-data/ailang/internal/ops/mission/policy"
+	"github.com/sunholo-data/ailang/internal/ops/policy"
 )
 
 // PRVerdict is what a task's status says should happen to its PR.

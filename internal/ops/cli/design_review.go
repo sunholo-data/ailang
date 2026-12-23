@@ -8,7 +8,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/sunholo-data/ailang/internal/ops/mission/quorum"
+	"github.com/sunholo-data/ailang/internal/ops/quorum"
 )
 
 // runDesignReview implements `ailang design-review` (M-MISSION-FLEET-AB Phase B1):

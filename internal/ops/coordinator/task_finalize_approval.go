@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/ops/messaging"
-	"github.com/sunholo-data/ailang/internal/ops/mission/policy"
+	"github.com/sunholo-data/ailang/internal/ops/policy"
 )
 
 // The two effects that create new work: the approval record, and the handoff

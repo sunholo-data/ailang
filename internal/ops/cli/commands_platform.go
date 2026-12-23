@@ -149,18 +149,10 @@ func platformCommands() []Command {
 			Run:     modelsCommand,
 		},
 		{
-			Name:    "mission",
+			Name:    "quota",
 			Group:   groupOps,
-			Summary: "Mission registry, iteration, role dispatch and reports",
-			// mission maps error classes onto exit codes, so it reports and
-			// exits inside its own closure instead of returning the error.
-			Run: func(args []string) error {
-				if err := missionCommand(args); err != nil {
-					fmt.Fprintf(os.Stderr, "%s: %v\n", red("Error"), err)
-					os.Exit(missionErrorExitCode(err))
-				}
-				return nil
-			},
+			Summary: "Subscription quota ledger, provider usage checks, and cloud ration overrides",
+			Run:     missionQuota,
 		},
 		{
 			Name:    "credit-gateway",

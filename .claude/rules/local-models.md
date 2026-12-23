@@ -4,8 +4,6 @@ paths:
   - "tools/launchd/dev.ollama.serve.plist"
   - "tools/launchd/nightly-eval.sh"
   - "tools/launchd/nightly-lang-eval.sh"
-  - "tools/launchd/mission-control.sh"
-  - "tools/launchd/test_mission_memgate.sh"
 ---
 
 # Local Model Rules (ollama on the rig)

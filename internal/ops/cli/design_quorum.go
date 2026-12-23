@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/sunholo-data/ailang/internal/config"
-	"github.com/sunholo-data/ailang/internal/ops/mission"
-	"github.com/sunholo-data/ailang/internal/ops/mission/quorum"
+	"github.com/sunholo-data/ailang/internal/ops/quorum"
+	"github.com/sunholo-data/ailang/internal/ops/quota"
 )
 
 // runDesignQuorum implements `ailang design-quorum` (M-MISSION-FLEET-AB Phase B2):
@@ -197,7 +197,7 @@ func quorumSeatRunner(model, docPath, docBody string, maxCostUSD float64) *quoru
 	if !strings.HasSuffix(model, quorum.ClaudeReviewerSuffix) {
 		return quorum.RunReviewer(model, docPath, docBody, maxCostUSD)
 	}
-	if a := mission.ObserveAnthropicQuota(time.Now()); anthropicSeatRefused(a) {
+	if a := quota.ObserveAnthropicQuota(time.Now()); anthropicSeatRefused(a) {
 		return &quorum.ReviewerOutcome{
 			Model:        model,
 			AbsentReason: quorum.ReasonQuota,
@@ -218,7 +218,7 @@ func quorumSeatRunner(model, docPath, docBody string, maxCostUSD float64) *quoru
 // call itself, which records the seat absent anyway. Every MEASURED refusal still
 // refuses: "over", and "expired" (a stale window, which the driver also refuses).
 // Blocked() itself is unchanged — it drives admission and `mission quota --over` (HD-2a).
-func anthropicSeatRefused(a mission.AnthropicQuotaObservation) bool {
+func anthropicSeatRefused(a quota.AnthropicQuotaObservation) bool {
 	return a.Blocked() && a.State != "unknown"
 }
 

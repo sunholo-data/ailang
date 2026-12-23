@@ -8,7 +8,7 @@ import (
 
 	"github.com/sunholo-data/ailang/internal/ops/coordinator"
 	"github.com/sunholo-data/ailang/internal/ops/messaging"
-	"github.com/sunholo-data/ailang/internal/ops/mission/policy"
+	"github.com/sunholo-data/ailang/internal/ops/policy"
 	"github.com/sunholo-data/ailang/internal/ops/pubsub"
 )
 

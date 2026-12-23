@@ -3,7 +3,7 @@ package cli
 import (
 	"testing"
 
-	"github.com/sunholo-data/ailang/internal/ops/mission"
+	"github.com/sunholo-data/ailang/internal/ops/quota"
 )
 
 // D-FLEET-28: the quorum's Anthropic seat refuses only on a MEASURED refusal and runs
@@ -24,13 +24,13 @@ func TestAnthropicSeatRefused_UnreadableIsNotExhausted(t *testing.T) {
 		{"unknown", false, false},
 	}
 	for _, c := range cases {
-		a := mission.AnthropicQuotaObservation{State: c.state, Enforced: c.enforced}
+		a := quota.AnthropicQuotaObservation{State: c.state, Enforced: c.enforced}
 		if got := anthropicSeatRefused(a); got != c.refuse {
 			t.Errorf("state=%q enforced=%v: anthropicSeatRefused = %v, want %v", c.state, c.enforced, got, c.refuse)
 		}
 	}
 	// The premise of the fix: Blocked() alone would refuse the unknown case.
-	if !(mission.AnthropicQuotaObservation{State: "unknown", Enforced: true}).Blocked() {
+	if !(quota.AnthropicQuotaObservation{State: "unknown", Enforced: true}).Blocked() {
 		t.Fatal("premise changed: Blocked() no longer refuses an unknown reading — revisit anthropicSeatRefused")
 	}
 }

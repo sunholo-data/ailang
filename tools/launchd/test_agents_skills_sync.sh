@@ -17,7 +17,7 @@ bad() { FAIL=$((FAIL+1)); echo "  FAIL: $1 ($2)"; }
 # The synced list, exactly: mission-*/sprint-*/release-manager plus the 16 of D-FLEET-38 A
 # (ruled 2026-11-16). Named one by one; a skill joins only once its .agents copy has no
 # .agents-only content, because the sync is rsync --delete.
-EXPECTED="mission-control mission-brief mission-loop-change sprint-planner sprint-executor sprint-evaluator release-manager
+EXPECTED="sprint-planner sprint-executor sprint-evaluator release-manager
 benchmark-runner builtin-developer cloud-cascade-debug collaboration-hub coordinator-helper eval-analyzer eval-gap-finder gemini-cli-helper
 github-issue-triage local-model-onboarding local-ollama-eval parser-developer pr-monitor prompt-manager trace-debugger use-ailang ailang-pkg-swarm"
 
@@ -45,58 +45,6 @@ for f in .claude/skills/design-doc-creator/scripts/create_planned_doc.sh .agents
   grep -qF '\d' "$ROOT/$f" 2>/dev/null && ddc_bad="$ddc_bad $f:$(grep -nF '\d' "$ROOT/$f" | cut -d: -f1 | tr '\n' ',')"
 done
 if [ -z "$ddc_bad" ]; then ok "design-doc-creator searches use [0-9], not \\d"; else bad "design-doc-creator searches use [0-9], not \\d" "$ddc_bad"; fi
-
-# Check canonical rule 3(c); the equality check above covers the generated mirror.
-# Collect wrapped prose, then inspect only inline commands between (c) and (d).
-if awk '
-  { text = text $0 "\n" }
-  END {
-    start = index(text, "**(c)**")
-    if (!start) exit 1
-    clause = substr(text, start + length("**(c)**"))
-    stop = index(clause, "**(d)**")
-    if (!stop) exit 1
-    clause = substr(clause, 1, stop - 1)
-    # BSD awk split() also breaks on newline, which would flip the inline-code parity.
-    gsub(/\n/, " ", clause)
-    n = split(clause, spans, "`")
-    count = 0; valid = 1
-    for (i = 2; i <= n; i += 2) {
-      # The store scope prefix is checked by the scope arm below; strip it here.
-      s = spans[i]; sub(/^env AILANG_STORAGE_MESSAGING=gcp AILANG_MESSAGES_PROJECT=ailang-multivac /, "", s)
-      if (s ~ /^ailang messages read([[:space:]]|$)/) {
-        count++
-        if (s != "ailang messages read --peek --json <id>") valid = 0
-      }
-    }
-    exit !(count == 1 && valid)
-  }
-' "$ROOT/.claude/skills/mission-control/resources/gate-5-retro.md"; then
-  ok "Gate-5 rule 3(c) preserves unread status with flags before id"
-else
-  bad "Gate-5 rule 3(c) preserves unread status with flags before id" "expected sole inline command: ailang messages read --peek --json <id>; --peek preserves unread status and all flags must precede id"
-fi
-
-# Prescribed message commands must name the prod store: the local store refuses `controlplane`,
-# and only a user dotfile made the sends work. The positive control proves the grep sees the sites.
-# Per occurrence, not per line: the scope must PREFIX each command, and a command whose
-# arguments continue on the next line (`send` at end of line) is still a command.
-cmds=$(grep -rnE 'ailang messages (send|read|ack|unack)( |$)' "$ROOT/.claude/skills/mission-control" | grep -vE 'ailang messages (send|read|ack|unack) (--help|-h)')
-unscoped=$(printf '%s\n' "$cmds" | sed -E 's/(env AILANG_STORAGE_MESSAGING=gcp AILANG_MESSAGES_PROJECT=ailang-multivac |\$MSG )ailang messages/scoped-cmd/g' | grep -E 'ailang messages (send|read|ack|unack)( |$)')
-msg_bad=""
-for f in $(grep -rlF '$MSG ailang messages' "$ROOT/.claude/skills/mission-control"); do
-  grep -qF 'MSG="env AILANG_STORAGE_MESSAGING=gcp AILANG_MESSAGES_PROJECT=ailang-multivac"' "$f" || msg_bad="$msg_bad ${f#$ROOT/}"
-done
-if ! printf '%s\n' "$cmds" | grep -qE 'gate-5-retro\.md:.*send controlplane' || ! printf '%s\n' "$cmds" | grep -qE 'gate-3-route\.md:.*send approvals'; then
-  bad "mission-control prescribed message commands are store-scoped" "positive control failed: grep no longer sees the controlplane or approvals send sites"
-elif [ -n "$unscoped" ] || [ -n "$msg_bad" ]; then
-  where=""
-  while IFS= read -r l; do [ -n "$l" ] && where="$where $(printf '%s\n' "$l" | cut -d: -f1,2)"; done <<< "$unscoped"
-  where=$(for w in $where; do printf '%s ' "${w#$ROOT/}"; done)
-  bad "mission-control prescribed message commands are store-scoped" "${where:+unscoped: $where}${msg_bad:+ \$MSG not defined in:$msg_bad}"
-else
-  ok "mission-control prescribed message commands are store-scoped"
-fi
 
 # Negative control: the check must SEE a drifted copy.
 tmp=$(mc_test_mktemp_d agents-skills-sync) || exit 1
